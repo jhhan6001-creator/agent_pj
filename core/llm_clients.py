@@ -1,0 +1,364 @@
+"""Claude / Gemini / OpenAI 통합 비동기 래퍼 (명세서 5.1).
+
+공통 인터페이스
+    await client.generate_text(provider, model, system_prompt, user_prompt, temperature=0.3)
+        -> (text, usage)
+    await client.generate_structured(provider, model, system_prompt, user_prompt, response_schema)
+        -> (pydantic_instance, usage)
+
+usage 형식: {"provider", "model", "input_tokens", "output_tokens"}
+
+참고
+- 최신 Claude/GPT 추론 모델은 temperature 같은 샘플링 파라미터를 거부하므로
+  temperature 는 Gemini 에만 전달한다.
+- Claude 는 effort(CLAUDE_EFFORT)로 추론 깊이를 조절하고, 안전 거절 시
+  서버측 대체 모델(fallbacks="default")을 사용한다 (CLAUDE_FALLBACKS=off 로 끌 수 있음).
+- MockLLMClient 는 API 호출 없이 동일 인터페이스로 결정적 결과를 돌려준다 (드라이런/테스트용).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import re
+from typing import Any, Optional, Protocol, TypeVar
+
+from pydantic import BaseModel
+
+from .config import Provider, Settings
+
+log = logging.getLogger("rdax.llm")
+
+T = TypeVar("T", bound=BaseModel)
+
+CLAUDE_FALLBACK_BETA = "server-side-fallback-2026-07-01"
+MAX_OUTPUT_TOKENS = 16000
+
+
+class LLMError(RuntimeError):
+    pass
+
+
+class LLMClientProtocol(Protocol):
+    async def generate_text(
+        self, provider: Provider, model: str, system_prompt: str, user_prompt: str, temperature: float = 0.3
+    ) -> tuple[str, dict[str, Any]]: ...
+
+    async def generate_structured(
+        self, provider: Provider, model: str, system_prompt: str, user_prompt: str, response_schema: type[T]
+    ) -> tuple[T, dict[str, Any]]: ...
+
+
+def _usage(provider: str, model: str, input_tokens: Optional[int], output_tokens: Optional[int]) -> dict[str, Any]:
+    return {
+        "provider": provider,
+        "model": model,
+        "input_tokens": int(input_tokens or 0),
+        "output_tokens": int(output_tokens or 0),
+    }
+
+
+def _extract_json(text: str) -> str:
+    """응답 텍스트에서 JSON 본문만 추출 (```json 펜스 허용)."""
+    fence = re.search(r"```(?:json)?\s*(\{.*\})\s*```", text, re.S)
+    if fence:
+        return fence.group(1)
+    start, end = text.find("{"), text.rfind("}")
+    return text[start:end + 1] if start != -1 and end > start else text
+
+
+class LLMClient:
+    """실제 3사 SDK 래퍼. SDK 클라이언트는 처음 사용할 때 생성한다."""
+
+    def __init__(self, settings: Settings):
+        self.settings = settings
+        self._anthropic = None
+        self._openai = None
+        self._gemini = None
+
+    # ------------------------------------------------------------ SDK 클라이언트
+    def _claude(self):
+        if self._anthropic is None:
+            import anthropic
+            self._anthropic = anthropic.AsyncAnthropic(api_key=self.settings.api_keys.get("claude") or None)
+        return self._anthropic
+
+    def _oai(self):
+        if self._openai is None:
+            import openai
+            self._openai = openai.AsyncOpenAI(api_key=self.settings.api_keys.get("openai") or None)
+        return self._openai
+
+    def _gem(self):
+        if self._gemini is None:
+            from google import genai
+            self._gemini = genai.Client(api_key=self.settings.api_keys.get("gemini") or None)
+        return self._gemini
+
+    def _claude_extra(self) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {"output_config": {"effort": self.settings.claude_effort}}
+        if self.settings.claude_fallbacks.lower() not in ("", "off", "none", "0", "false"):
+            kwargs["betas"] = [CLAUDE_FALLBACK_BETA]
+            kwargs["fallbacks"] = self.settings.claude_fallbacks
+        return kwargs
+
+    @staticmethod
+    def _check_claude_stop(response: Any) -> None:
+        if getattr(response, "stop_reason", None) == "refusal":
+            details = getattr(response, "stop_details", None)
+            raise LLMError(f"Claude 가 요청을 거절했습니다: {getattr(details, 'category', None)}")
+        if getattr(response, "stop_reason", None) == "max_tokens":
+            log.warning("Claude 응답이 max_tokens 에서 잘렸습니다.")
+
+    # ------------------------------------------------------------ 텍스트
+    async def generate_text(
+        self, provider: Provider, model: str, system_prompt: str, user_prompt: str, temperature: float = 0.3
+    ) -> tuple[str, dict[str, Any]]:
+        if provider == "claude":
+            resp = await self._claude().beta.messages.create(
+                model=model,
+                max_tokens=MAX_OUTPUT_TOKENS,
+                system=system_prompt,
+                messages=[{"role": "user", "content": user_prompt}],
+                **self._claude_extra(),
+            )
+            self._check_claude_stop(resp)
+            text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+            return text, _usage(provider, model, resp.usage.input_tokens, resp.usage.output_tokens)
+
+        if provider == "openai":
+            resp = await self._oai().responses.create(
+                model=model, instructions=system_prompt, input=user_prompt,
+                max_output_tokens=MAX_OUTPUT_TOKENS,
+            )
+            u = resp.usage
+            return resp.output_text, _usage(provider, model, getattr(u, "input_tokens", 0), getattr(u, "output_tokens", 0))
+
+        if provider == "gemini":
+            from google.genai import types
+            resp = await self._gem().aio.models.generate_content(
+                model=model,
+                contents=user_prompt,
+                config=types.GenerateContentConfig(system_instruction=system_prompt, temperature=temperature),
+            )
+            u = resp.usage_metadata
+            return resp.text or "", _usage(provider, model, getattr(u, "prompt_token_count", 0), getattr(u, "candidates_token_count", 0))
+
+        raise LLMError(f"알 수 없는 provider: {provider}")
+
+    # ------------------------------------------------------------ 구조화 출력
+    async def generate_structured(
+        self, provider: Provider, model: str, system_prompt: str, user_prompt: str, response_schema: type[T]
+    ) -> tuple[T, dict[str, Any]]:
+        if provider == "claude":
+            resp = await self._claude().beta.messages.parse(
+                model=model,
+                max_tokens=MAX_OUTPUT_TOKENS,
+                system=system_prompt,
+                messages=[{"role": "user", "content": user_prompt}],
+                output_format=response_schema,
+                **self._claude_extra(),
+            )
+            self._check_claude_stop(resp)
+            parsed = resp.parsed_output
+            if parsed is None:
+                text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+                parsed = response_schema.model_validate_json(_extract_json(text))
+            return parsed, _usage(provider, model, resp.usage.input_tokens, resp.usage.output_tokens)
+
+        if provider == "openai":
+            resp = await self._oai().responses.parse(
+                model=model, instructions=system_prompt, input=user_prompt,
+                text_format=response_schema, max_output_tokens=MAX_OUTPUT_TOKENS,
+            )
+            parsed = resp.output_parsed
+            if parsed is None:
+                parsed = response_schema.model_validate_json(_extract_json(resp.output_text))
+            u = resp.usage
+            return parsed, _usage(provider, model, getattr(u, "input_tokens", 0), getattr(u, "output_tokens", 0))
+
+        if provider == "gemini":
+            from google.genai import types
+            resp = await self._gem().aio.models.generate_content(
+                model=model,
+                contents=user_prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_prompt,
+                    response_mime_type="application/json",
+                    response_schema=response_schema,
+                ),
+            )
+            parsed = resp.parsed if isinstance(resp.parsed, response_schema) else None
+            if parsed is None:
+                parsed = response_schema.model_validate_json(_extract_json(resp.text or ""))
+            u = resp.usage_metadata
+            return parsed, _usage(provider, model, getattr(u, "prompt_token_count", 0), getattr(u, "candidates_token_count", 0))
+
+        raise LLMError(f"알 수 없는 provider: {provider}")
+
+
+# =============================================================================
+# 모의 LLM (API 키 없이 E2E 드라이런/테스트)
+# =============================================================================
+
+_AGENT_MARK = re.compile(r"\[AGENT:([a-z_]+)\]")
+
+_MOCK_AGENT_TEXT: dict[str, tuple[str, list[str], dict[str, str]]] = {
+    "researcher": (
+        "RF 고주파 진피 가열 기전은 콜라겐 리모델링 가설과 정합",
+        ["진피 40~45℃ 유지 시 콜라겐 수축·신생 보고 다수 [추정]", "경쟁사 A: 1MHz 모노폴라, 접촉 온도 센서 2개",
+         "선행특허 KR10-XXXX 회피 포인트: 전극 패턴 형상"],
+        {"참고문헌_수": "6"},
+    ),
+    "strategist": (
+        "미용기기 범위 내 PoC 가능, 시제품 예산 적정",
+        ["홈뷰티 RF 시장 연 12% 성장 [추정]", "출력·온도 제한 시 일반 미용기기 범위 유지 가능",
+         "레드팀: 화상 민원 시 사업 중단 리스크"],
+        {"est_proto_cost_krw": "18000000"},
+    ),
+    "planner": (
+        "PoC 기획서: '42℃ 5분 유지로 탄력 개선' 가설 검증",
+        ["KPI1: 피부 표면 42±1℃ 5분 유지", "KPI2: 팬텀 진피층 ΔT ≥ 3℃", "Go/No-Go: KPI 2개 모두 충족 시 Go"],
+        {"검증_주차": "8"},
+    ),
+    "hw_eng": (
+        "Eval-Kit + 커스텀 RF 드라이버 보드 조합 권장",
+        ["상용 RF 앰프 모듈 + 자체 매칭 회로", "계측 포인트: 전극 전압/전류, NTC 2ch",
+         "Mouser/Digikey 기준 시제품 BOM 약 120만원"],
+        {"est_proto_cost_krw": "1200000"},
+    ),
+    "fw_eng": (
+        "ESP32 기반 실험용 파라미터 튜닝/로깅 펌웨어",
+        ["BLE 로 출력·듀티 실시간 튜닝", "과열(45℃)·접촉 해제·Watchdog 3중 인터락", "100Hz 온도 로깅 CSV 저장"],
+        {},
+    ),
+    "me_eng": (
+        "SLA 3D 프린팅 핸드피스 목업 + 팬텀 실험 지그",
+        ["피부 접촉부 SUS304 전극 + 실리콘 가이드", "임시 방열: 알루미늄 히트싱크", "팬텀 고정 지그로 압력 일정 유지"],
+        {"est_proto_cost_krw": "800000"},
+    ),
+    "pmo_wbs": (
+        "Benchtop PoC → Working Mockup → 검증 3단계 10주 WBS",
+        ["W1-3 Benchtop PoC", "W4-7 Working Mockup", "W8-10 효능·안전성 검증 및 시연"],
+        {"총_주차": "10"},
+    ),
+    "ppt_builder": (
+        "경영진 보고용 8장 스토리보드",
+        ["1. 배경과 기회", "2. 핵심 가설과 KPI", "3. 시제품 구성과 예산"],
+        {"슬라이드_수": "8"},
+    ),
+}
+
+
+class MockLLMClient:
+    """결정적 모의 LLM. `reject_first` 회만큼 2차 리뷰에서 REJECT 를 반환한다."""
+
+    def __init__(self, reject_first: int = 0, delay: float = 0.0):
+        self.reject_first = reject_first
+        self.delay = delay
+        self.calls: list[dict[str, Any]] = []
+        self._review_calls = 0
+
+    async def generate_text(
+        self, provider: Provider, model: str, system_prompt: str, user_prompt: str, temperature: float = 0.3
+    ) -> tuple[str, dict[str, Any]]:
+        self.calls.append({"kind": "text", "provider": provider, "model": model})
+        await asyncio.sleep(self.delay)
+        return f"[MOCK {provider}] {user_prompt[:200]}", _usage(provider, model, len(user_prompt) // 4, 50)
+
+    async def generate_structured(
+        self, provider: Provider, model: str, system_prompt: str, user_prompt: str, response_schema: type[T]
+    ) -> tuple[T, dict[str, Any]]:
+        from . import schemas as s
+
+        self.calls.append({"kind": "structured", "provider": provider, "model": model, "schema": response_schema.__name__})
+        await asyncio.sleep(self.delay)
+        usage = _usage(provider, model, len(system_prompt + user_prompt) // 4, 300)
+
+        if response_schema is s.RouterDecisionLLM:
+            return self._route(user_prompt), usage  # type: ignore[return-value]
+        if response_schema is s.AgentOutputLLM:
+            m = _AGENT_MARK.search(system_prompt)
+            return self._agent(m.group(1) if m else "researcher", user_prompt), usage  # type: ignore[return-value]
+        if response_schema is s.ReviewLLM:
+            self._review_calls += 1
+            if self._review_calls <= self.reject_first:
+                return s.ReviewLLM(  # type: ignore[return-value]
+                    decision="REJECT",
+                    issues=[s.ReviewIssue(
+                        severity="major", category="grounding",
+                        description="[MOCK] 수치 근거 출처가 없음",
+                        fix_instruction="각 수치에 출처 또는 [추정] 표기를 추가하라",
+                    )],
+                ), usage
+            return s.ReviewLLM(decision="PASS", advisory_notes=["[MOCK] 양산 이관 시 EMC 검토 필요"]), usage  # type: ignore[return-value]
+        raise LLMError(f"MockLLMClient 가 모르는 스키마: {response_schema.__name__}")
+
+    # ---------------------------------------------------------------- helpers
+    @staticmethod
+    def _current_message(user_prompt: str) -> str:
+        m = re.search(r"<request>\s*(.*?)\s*</request>", user_prompt, re.S)
+        return m.group(1) if m else user_prompt
+
+    def _route(self, user_prompt: str):
+        from . import schemas as s
+
+        msg = self._current_message(user_prompt)
+        updates = s.CharterUpdateLLM()
+        budget = re.search(r"(\d[\d,]*)\s*만\s*원", msg)
+        if budget:
+            updates.proto_budget_krw = int(budget.group(1).replace(",", "")) * 10_000
+        weeks = re.search(r"(\d+)\s*주", msg)
+        if weeks:
+            updates.target_demo_weeks = int(weeks.group(1))
+        hyp = re.search(r"가설[은는:]?\s*['\"“]?([^'\"”.\n]+)", msg)
+        if hyp:
+            updates.core_hypothesis = hyp.group(1).strip()
+        charter = updates if updates.to_dict() else None
+
+        table = [
+            (("PoC 제안", "제안서", "PoC 기획"), "pb_poc_proposal"),
+            (("시제품 계획", "프로토 계획", "목업 계획", "WBS"), "pb_proto_plan"),
+            (("트레이드오프", "스펙 변경", "사양 변경"), "pb_spec_tradeoff"),
+            (("기술 조사", "딥다이브", "원리 조사"), "pb_tech_dive"),
+        ]
+        for keywords, pb in table:
+            if any(k in msg for k in keywords):
+                return s.RouterDecisionLLM(tier="tier2_playbook", playbook_id=pb,
+                                           intent_summary=f"[MOCK] {pb} 실행", charter_updates=charter)
+        if any(k in msg for k in ("펌웨어", "인터락", "MCU")):
+            return s.RouterDecisionLLM(
+                tier="tier1_targeted", intent_summary="[MOCK] 펌웨어 단발 검토", charter_updates=charter,
+                targeted_tasks=[s.TargetedTaskLLM(agent_id="fw_eng", instruction=msg)],
+            )
+        if any(k in msg for k in ("회로", "BOM", "전원")):
+            return s.RouterDecisionLLM(
+                tier="tier1_targeted", intent_summary="[MOCK] HW 단발 검토", charter_updates=charter,
+                targeted_tasks=[s.TargetedTaskLLM(agent_id="hw_eng", instruction=msg)],
+            )
+        return s.RouterDecisionLLM(
+            tier="tier0_direct", intent_summary="[MOCK] 단순 질의", charter_updates=charter,
+            direct_answer=f"[MOCK 답변] '{msg[:60]}' 에 대한 간단한 답변입니다.",
+        )
+
+    def _agent(self, agent_id: str, user_prompt: str):
+        from . import schemas as s
+
+        headline, findings, metrics = _MOCK_AGENT_TEXT.get(agent_id, _MOCK_AGENT_TEXT["researcher"])
+        fix = "\n\n## 반영한 수정 지시\n- 리뷰어 지적사항 반영 완료" if "<fix_instructions>" in user_prompt else ""
+        report = (
+            f"# [{agent_id}] {headline}\n\n"
+            "> 이 문서는 MockLLMClient 가 생성한 드라이런용 보고서입니다.\n\n"
+            "## 핵심 내용\n" + "\n".join(f"- {f}" for f in findings) +
+            "\n\n## 상세\n프로토타입(PoC) 관점에서 핵심 가설 검증에 필요한 최소 구성만 다룬다. "
+            "양산 금형/DFM/원가 최적화는 범위에서 제외한다." + fix + "\n"
+        )
+        return s.AgentOutputLLM(
+            report_markdown=report,
+            summary=s.SummaryCardLLM(
+                headline=headline,
+                key_findings=findings,
+                key_metrics=[s.NamedValue(name=k, value=v) for k, v in metrics.items()],
+                open_risks=["[MOCK] 피부 화상 리스크 정량 검증 필요"],
+            ),
+        )
