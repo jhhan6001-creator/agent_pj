@@ -23,7 +23,8 @@ from core.config import Settings
 from core.engine import Engine, EngineResult, format_result
 from core.schemas import Actor, IncomingEvent
 
-HELP = "명령: /approve · /revise <피드백> · /view · /charter · /quit  (그 외 입력은 요청으로 처리)"
+HELP = ("명령: /approve · /revise <피드백> · /view · /charter · /ingest <파일경로> [tier] [domain] · /quit\n"
+        "      (그 외 입력은 요청으로 처리. tier: project|company|domain, domain: general|hw|fw|me|regulatory)")
 
 
 class CliApp:
@@ -68,9 +69,37 @@ class CliApp:
         if line.startswith("/revise"):
             return await self.engine.resume(self.project_id, "revise", line[len("/revise"):].strip() or None,
                                             on_progress=self._progress)
+        if line.startswith("/ingest"):
+            await self.ingest(line[len("/ingest"):].strip())
+            return None
         if line == "/view":
             return await self.engine.resume(self.project_id, "view")
         return await self.send(line)
+
+    async def ingest(self, arg: str, tier: str = "project", domain: str = "general") -> list[dict]:
+        """`/ingest "C:\\경로\\논문.pdf" company hw` — 따옴표로 감싼 경로(공백 포함) 지원."""
+        import shlex
+
+        try:
+            parts = shlex.split(arg, posix=False)
+        except ValueError:
+            parts = [arg]
+        if not parts:
+            self.console.print("[red]사용법: /ingest <파일경로> [tier] [domain][/red]")
+            return []
+        path = parts[0].strip('"\'')
+        if len(parts) > 1:
+            tier = parts[1]
+        if len(parts) > 2:
+            domain = parts[2]
+        results = await self.engine.ingest_attachments(self.project_id, [path], self._progress, tier=tier, domain=domain)
+        if not results:
+            self.console.print("[yellow]PDF/PPTX 파일만 등록할 수 있습니다.[/yellow]")
+        for r in results:
+            if "error" not in r:
+                self.console.print(f"[green]등록: {r['source_file']} · {r['pages']}페이지 · 청크 {r['chunks']}개 · "
+                                   f"{r['tier']}/{r['domain']} · 방식 {r['method']} · 임베딩 {r['embedding']}[/green]")
+        return results
 
     async def run_once(self, message: str, auto_approve: bool = False) -> EngineResult:
         """비대화형 1회 실행 (드라이런). auto_approve 면 PPT 승인 게이트까지 자동 진행."""
@@ -102,4 +131,5 @@ class CliApp:
                 continue
             if result is not None:
                 self._show(result)
+        await self.engine.close()
         self.console.print("종료합니다.")

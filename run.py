@@ -3,6 +3,7 @@
     python run.py --mode cli                       # 대화형 CLI (실제 LLM)
     python run.py --mode cli --mock                # API 키 없이 모의 LLM
     python run.py --mode cli --mock --once "..." --auto-approve   # 비대화형 E2E 드라이런
+    python run.py --mode cli --ingest 논문.pdf        # 문서를 프로젝트 지식창고에 등록
     python run.py --mode slack                     # Slack Socket Mode
 """
 from __future__ import annotations
@@ -31,6 +32,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--project", default="cli_demo", help="CLI 프로젝트 ID (Slack 은 채널 ID 사용)")
     p.add_argument("--once", metavar="MESSAGE", help="CLI: 요청 1건만 실행하고 종료")
     p.add_argument("--auto-approve", action="store_true", help="--once 와 함께: HumanGate 자동 승인")
+    p.add_argument("--ingest", action="append", default=[], metavar="FILE",
+                   help="CLI: 실행 전에 PDF/PPTX 를 프로젝트 지식창고에 등록 (여러 번 사용 가능)")
     p.add_argument("--env", default=None, help=".env 파일 경로 (기본: 프로젝트 루트의 .env)")
     return p.parse_args(argv)
 
@@ -54,16 +57,26 @@ async def main_async(args: argparse.Namespace) -> int:
         from adapters.cli_app import CliApp
 
         app = CliApp(settings, project=args.project)
-        if args.once:
-            result = await app.run_once(args.once, auto_approve=args.auto_approve)
-            return 1 if result.kind == "error" else 0
-        await app.run()
-        return 0
+        try:
+            for path in args.ingest:
+                await app.ingest(f'"{path}"')
+            if args.once:
+                result = await app.run_once(args.once, auto_approve=args.auto_approve)
+                return 1 if result.kind == "error" else 0
+            if args.ingest:
+                return 0
+            await app.run()
+            return 0
+        finally:
+            await app.engine.close()
 
     from adapters.slack_app import SlackAdapter
 
     adapter = SlackAdapter(settings)
-    await adapter.start()
+    try:
+        await adapter.start()
+    finally:
+        await adapter.engine.close()
     return 0
 
 

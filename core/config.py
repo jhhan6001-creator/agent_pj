@@ -10,7 +10,7 @@ import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Optional
 
 from dotenv import load_dotenv
 
@@ -24,6 +24,14 @@ DEFAULT_MODELS: dict[Provider, str] = {
     "claude": "claude-sonnet-5-5",
     "gemini": "gemini-3.1-pro-preview",
     "openai": "gpt-5.5",
+}
+
+# 멀티모달 파싱 / Visual QA 용 Vision 모델 (명세서 v0.2 의 gemini-2.5-flash 대체)
+DEFAULT_VISION_MODEL = "gemini-3.8-flash"
+DEFAULT_EMBEDDING_MODELS: dict[str, str] = {
+    "gemini": "gemini-embedding-001",
+    "openai": "text-embedding-3-small",
+    "mock": "mock-hash-embedding",
 }
 
 _KEY_ENV: dict[Provider, str] = {
@@ -62,6 +70,25 @@ class Settings:
     workspace_dir: Path = PROJECT_ROOT / "workspace"
     log_level: str = "INFO"
     max_review_retries: int = 2
+    # ---- v0.2: 멀티모달 RAG / PPT / MCP ----
+    vision_provider: Provider = "gemini"
+    vision_model: str = DEFAULT_VISION_MODEL
+    embedding_provider: str = "gemini"        # gemini | openai | mock
+    embedding_model: str = DEFAULT_EMBEDDING_MODELS["gemini"]
+    embedding_dim: int = 768
+    qdrant_path: Optional[Path] = None        # 기본: data_dir / qdrant_local
+    rag_collection: str = "rd_ax_knowledge"
+    rag_top_k: int = 5
+    pdf_dpi: int = 150
+    template_path: Path = PROJECT_ROOT / "assets" / "master_template.pptx"
+    mcp_enabled: bool = True
+    mcp_transport: str = "stdio"              # stdio | inprocess
+    ppt_visual_qa: bool = True
+    ppt_qa_max_fix: int = 2
+
+    def __post_init__(self) -> None:
+        if self.qdrant_path is None:
+            self.qdrant_path = self.data_dir / "qdrant_local"
 
     @property
     def db_path(self) -> Path:
@@ -92,6 +119,27 @@ class Settings:
         if reviewer and self.reviewer_models.get(provider):
             return self.reviewer_models[provider]
         return self.models[provider]
+
+    def resolve_vision(self) -> tuple[Provider, str]:
+        """Vision 제공사/모델. 선호 제공사 키가 없으면 다른 제공사의 기본 모델로 대체."""
+        provider = self.resolve_provider(self.vision_provider)
+        if provider == self.vision_provider:
+            return provider, self.vision_model
+        return provider, self.models[provider]
+
+    def resolve_embedding(self) -> tuple[str, str]:
+        """임베딩 제공사/모델. 모의 모드 또는 키가 없으면 mock 해시 임베딩."""
+        if self.mock_llm:
+            return "mock", DEFAULT_EMBEDDING_MODELS["mock"]
+        preferred = self.embedding_provider
+        if preferred in ("gemini", "openai") and self.has_key(preferred):  # type: ignore[arg-type]
+            return preferred, self.embedding_model or DEFAULT_EMBEDDING_MODELS[preferred]
+        for p in ("gemini", "openai"):
+            if self.has_key(p):  # type: ignore[arg-type]
+                log.warning("%s 임베딩 키가 없어 %s 로 대체합니다.", preferred, p)
+                return p, DEFAULT_EMBEDDING_MODELS[p]
+        log.warning("임베딩 API 키(Gemini/OpenAI)가 없어 mock 해시 임베딩을 사용합니다. 검색 품질이 낮습니다.")
+        return "mock", DEFAULT_EMBEDDING_MODELS["mock"]
 
     def ensure_dirs(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
@@ -126,6 +174,11 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
     data_dir = Path(_env("DATA_DIR")) if _env("DATA_DIR") else PROJECT_ROOT / "data"
     workspace_dir = Path(_env("WORKSPACE_DIR")) if _env("WORKSPACE_DIR") else PROJECT_ROOT / "workspace"
 
+    embedding_provider = _env("EMBEDDING_PROVIDER", "gemini").lower()
+    vision_provider = _env("VISION_PROVIDER", "gemini").lower()
+    if vision_provider not in PROVIDERS:
+        vision_provider = "gemini"
+
     settings = Settings(
         slack_bot_token=_env("SLACK_BOT_TOKEN"),
         slack_app_token=_env("SLACK_APP_TOKEN"),
@@ -139,5 +192,18 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         data_dir=data_dir,
         workspace_dir=workspace_dir,
         log_level=_env("LOG_LEVEL", "INFO"),
+        vision_provider=vision_provider,  # type: ignore[arg-type]
+        vision_model=_env("VISION_MODEL", DEFAULT_VISION_MODEL),
+        embedding_provider=embedding_provider,
+        embedding_model=_env("EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODELS.get(embedding_provider, "")),
+        embedding_dim=int(_env("EMBEDDING_DIM", "768")),
+        qdrant_path=Path(_env("QDRANT_PATH")) if _env("QDRANT_PATH") else None,
+        rag_collection=_env("RAG_COLLECTION", "rd_ax_knowledge"),
+        rag_top_k=int(_env("RAG_TOP_K", "5")),
+        pdf_dpi=int(_env("PDF_DPI", "150")),
+        template_path=Path(_env("PPT_TEMPLATE")) if _env("PPT_TEMPLATE") else PROJECT_ROOT / "assets" / "master_template.pptx",
+        mcp_enabled=_env_bool("MCP_ENABLED", True),
+        mcp_transport=_env("MCP_TRANSPORT", "stdio").lower(),
+        ppt_visual_qa=_env_bool("PPT_VISUAL_QA", True),
     )
     return settings

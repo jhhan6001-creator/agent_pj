@@ -7,15 +7,16 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Awaitable, Callable, Optional
 
 from core.blackboard import Blackboard
 from core.config import Provider, Settings
 from core.llm_clients import LLMClientProtocol
 from core.schemas import (
-    Actor, AgentOutputLLM, Artifact, ArtifactType, ProjectBlackboard, SummaryCard,
+    Actor, AgentOutputLLM, Artifact, ArtifactType, PPTAgentOutputLLM, ProjectBlackboard, SummaryCard,
 )
 
 from .prompts import agent_system_prompt
@@ -40,6 +41,14 @@ AGENT_SPECS: dict[str, AgentSpec] = {
     "ppt_builder": AgentSpec("ppt_builder", "PPT Builder", "claude", "ppt"),
 }
 
+log = logging.getLogger("rdax.agents")
+
+# 실행 전에 RAG 지식창고 검색 결과를 자동 주입하는 에이전트 (명세서 v0.2 6.2)
+RAG_AGENTS = {"researcher", "strategist", "hw_eng", "fw_eng", "me_eng"}
+_KNOWLEDGE_CHARS = 900
+
+KnowledgeFn = Callable[[str, str], Awaitable[list[dict[str, Any]]]]
+
 _TEXT_SUFFIXES = {".txt", ".md", ".csv", ".json", ".log"}
 _ATTACH_PREVIEW_CHARS = 4000
 
@@ -53,11 +62,28 @@ def summary_to_text(card: SummaryCard) -> str:
     return json.dumps(card.model_dump(), ensure_ascii=False)
 
 
+def deck_path_for(artifact: Artifact) -> Path:
+    """ppt_builder 산출물의 SlideDeckSpec JSON 경로."""
+    p = Path(artifact.content_path)
+    return p.with_name(f"{p.stem}_deck.json")
+
+
 class AgentRunner:
-    def __init__(self, settings: Settings, llm: LLMClientProtocol, blackboard: Blackboard):
+    def __init__(self, settings: Settings, llm: LLMClientProtocol, blackboard: Blackboard,
+                 knowledge: Optional[KnowledgeFn] = None):
         self.settings = settings
         self.llm = llm
         self.bb = blackboard
+        self.knowledge = knowledge
+
+    async def fetch_knowledge(self, agent_id: str, instruction: str, project_id: str) -> list[dict[str, Any]]:
+        if agent_id not in RAG_AGENTS or self.knowledge is None:
+            return []
+        try:
+            return await self.knowledge(instruction, project_id)
+        except Exception as exc:  # noqa: BLE001  지식창고 장애가 에이전트 실행을 막지 않게
+            log.warning("지식창고 검색 실패(%s): %s", agent_id, exc)
+            return []
 
     def provider_for(self, agent_id: str) -> Provider:
         preferred = self.settings.agent_provider_overrides.get(agent_id, AGENT_SPECS[agent_id].provider)
@@ -70,6 +96,7 @@ class AgentRunner:
         input_artifacts: list[Artifact],
         fix_instructions: Optional[list[str]] = None,
         attachments: Optional[list[str]] = None,
+        knowledge: Optional[list[dict[str, Any]]] = None,
     ) -> str:
         parts = [
             f"<project name=\"{project.project_name}\" phase=\"{project.phase}\" />",
@@ -92,6 +119,12 @@ class AgentRunner:
             ) + "\n</other_verified_summaries>")
         if attachments:
             parts.append("<attachments>\n" + "\n".join(self._attachment_preview(p) for p in attachments) + "\n</attachments>")
+        if knowledge:
+            parts.append("<knowledge>\n지식창고에서 찾은 관련 자료다. 인용할 때는 [파일명 p.페이지] 로 출처를 밝혀라.\n" + "\n".join(
+                f"- [{k.get('source_file')} p.{k.get('page_no')}] ({k.get('tier')}, score {k.get('score')})\n"
+                f"{str(k.get('text', ''))[:_KNOWLEDGE_CHARS]}"
+                for k in knowledge
+            ) + "\n</knowledge>")
         parts.append(f"<instruction>\n{instruction}\n</instruction>")
         if fix_instructions:
             parts.append("<fix_instructions>\n이전 버전이 리뷰에서 반려되었다. 아래 지시를 모두 반영해 다시 작성하라.\n"
@@ -118,10 +151,13 @@ class AgentRunner:
         spec = AGENT_SPECS[agent_id]
         provider = self.provider_for(agent_id)
         model = self.settings.model_for(provider)
-        user_prompt = self.build_user_prompt(project, instruction, input_artifacts or [], fix_instructions, attachments)
+        knowledge = await self.fetch_knowledge(agent_id, instruction, project.project_id)
+        user_prompt = self.build_user_prompt(project, instruction, input_artifacts or [], fix_instructions,
+                                             attachments, knowledge)
 
+        schema = PPTAgentOutputLLM if agent_id == "ppt_builder" else AgentOutputLLM
         output, usage = await self.llm.generate_structured(
-            provider, model, agent_system_prompt(agent_id), user_prompt, AgentOutputLLM
+            provider, model, agent_system_prompt(agent_id), user_prompt, schema
         )
 
         version = self.bb.next_version(project.project_id, spec.artifact_type)
@@ -138,5 +174,10 @@ class AgentRunner:
             summary=output.summary.to_card(),
             content_path=str(content_path),
         )
+        if isinstance(output, PPTAgentOutputLLM):
+            deck_path_for(artifact).parent.mkdir(parents=True, exist_ok=True)
+            deck_path_for(artifact).write_text(output.deck.to_spec().model_dump_json(indent=1), encoding="utf-8")
         self.bb.save_artifact(artifact, content=output.report_markdown)
+        if knowledge:
+            usage = {**usage, "knowledge_hits": len(knowledge)}
         return artifact, usage

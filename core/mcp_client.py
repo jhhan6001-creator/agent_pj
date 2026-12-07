@@ -1,0 +1,129 @@
+"""로컬 MCP 서버 호출 및 도구 바인딩 래퍼 (명세서 v0.2 1장).
+
+- stdio (기본): mcp_servers/*.py 를 현재 파이썬으로 하위 프로세스 실행 (keep_alive 로 재사용)
+- inprocess   : 같은 프로세스에서 FastMCP 서버 객체에 메모리로 연결 (MCP_TRANSPORT=inprocess)
+
+에이전트/엔진은 이 클래스의 ingest_document / search_knowledge / build_presentation 만 쓴다.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import sys
+from typing import Any, Optional
+
+from .config import PROJECT_ROOT, Settings
+
+log = logging.getLogger("rdax.mcp")
+
+SERVERS = {
+    "rag": "rag_server",
+    "ppt": "ppt_builder_server",
+}
+# 문서 파싱·PPT 렌더링은 오래 걸릴 수 있다
+TOOL_TIMEOUT_S = {"ingest_document": 1800, "build_presentation": 900, "search_knowledge": 120}
+
+
+class MCPError(RuntimeError):
+    pass
+
+
+class MCPGateway:
+    def __init__(self, settings: Settings, transport: Optional[str] = None, llm: Any = None):
+        self.settings = settings
+        self.llm = llm  # inprocess 모드에서 서버 서비스에 같은 LLM 클라이언트를 넘김
+        self.transport = (transport or settings.mcp_transport or "stdio").lower()
+        self._clients: dict[str, Any] = {}
+
+    def _env(self) -> dict[str, str]:
+        env = dict(os.environ)  # .env 로 읽은 키까지 하위 프로세스에 전달
+        env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTHONUTF8"] = "1"
+        if self.settings.mock_llm:
+            env["LLM_MOCK"] = "1"
+        # 하위 프로세스도 같은 데이터/작업 폴더를 쓰도록 고정
+        env["DATA_DIR"] = str(self.settings.data_dir)
+        env["WORKSPACE_DIR"] = str(self.settings.workspace_dir)
+        env["QDRANT_PATH"] = str(self.settings.qdrant_path)
+        env["PPT_TEMPLATE"] = str(self.settings.template_path)
+        return env
+
+    def _client(self, server: str) -> Any:
+        if server in self._clients:
+            return self._clients[server]
+        from fastmcp import Client
+
+        module_name = SERVERS[server]
+        if self.transport == "inprocess":
+            import importlib
+
+            module = importlib.import_module(f"mcp_servers.{module_name}")
+            # 같은 프로세스에서는 엔진과 같은 설정/LLM 을 쓰는 서비스를 주입한다
+            service_cls = module.RagService if server == "rag" else module.PptBuilderService
+            module.set_service(service_cls(self.settings, self.llm))
+            client = Client(module.mcp)
+        else:
+            from fastmcp.client.transports import PythonStdioTransport
+
+            script = PROJECT_ROOT / "mcp_servers" / f"{module_name}.py"
+            log_dir = self.settings.data_dir / "logs"
+            log_dir.mkdir(parents=True, exist_ok=True)
+            transport = PythonStdioTransport(
+                script_path=script, env=self._env(), cwd=str(PROJECT_ROOT),
+                python_cmd=sys.executable, keep_alive=True,
+                log_file=log_dir / f"mcp_{server}.log",  # 서버 로그는 화면 대신 파일로
+            )
+            client = Client(transport)
+        self._clients[server] = client
+        return client
+
+    async def call(self, server: str, tool: str, args: dict[str, Any]) -> Any:
+        client = self._client(server)
+        try:
+            async with client:
+                result = await client.call_tool(tool, args, timeout=TOOL_TIMEOUT_S.get(tool, 300))
+        except Exception as exc:  # noqa: BLE001
+            raise MCPError(f"{server}.{tool} 호출 실패: {exc}") from exc
+        data = getattr(result, "data", None)
+        if data is not None:
+            return data
+        structured = getattr(result, "structured_content", None)
+        if structured is not None:
+            return structured.get("result", structured)
+        texts = [getattr(c, "text", "") for c in getattr(result, "content", [])]
+        try:
+            return json.loads("".join(texts))
+        except json.JSONDecodeError:
+            return "".join(texts)
+
+    async def close(self) -> None:
+        for client in self._clients.values():
+            try:
+                await client.close()
+            except Exception:  # noqa: BLE001
+                pass
+        self._clients.clear()
+
+    # ------------------------------------------------------------ 도구 바인딩
+    async def ingest_document(self, file_path: str, tier: str, project_id: str, domain: str = "general") -> dict[str, Any]:
+        return await self.call("rag", "ingest_document",
+                               {"file_path": file_path, "tier": tier, "project_id": project_id, "domain": domain})
+
+    async def search_knowledge(self, query: str, project_id: str, tiers: Optional[list[str]] = None,
+                               domain: Optional[str] = None, top_k: int = 5) -> list[dict[str, Any]]:
+        args: dict[str, Any] = {"query": query, "project_id": project_id, "top_k": top_k}
+        if tiers:
+            args["tiers"] = tiers
+        if domain:
+            args["domain"] = domain
+        res = await self.call("rag", "search_knowledge", args)
+        return list(res or [])
+
+    async def build_presentation(self, deck_spec_json: str, project_id: str,
+                                 output_filename: str = "exec_pitch_v1.pptx",
+                                 enable_visual_qa: bool = True) -> dict[str, Any]:
+        return await self.call("ppt", "build_presentation", {
+            "deck_spec_json": deck_spec_json, "project_id": project_id,
+            "output_filename": output_filename, "enable_visual_qa": enable_visual_qa,
+        })

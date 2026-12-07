@@ -15,7 +15,8 @@ from core.llm_clients import MockLLMClient  # noqa: E402
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(mock_llm=True, data_dir=tmp_path / "data", workspace_dir=tmp_path / "workspace")
+    return Settings(mock_llm=True, data_dir=tmp_path / "data", workspace_dir=tmp_path / "workspace",
+                    mcp_transport="inprocess")
 
 
 @pytest.fixture
@@ -28,3 +29,15 @@ def blackboard(settings: Settings) -> Blackboard:
 
 def make_engine(settings: Settings, reject_first: int = 0) -> Engine:
     return Engine(settings, llm=MockLLMClient(reject_first=reject_first))
+
+
+@pytest.fixture(autouse=True)
+def _reset_mcp_services():
+    """inprocess MCP 서버 모듈의 전역 서비스를 테스트마다 초기화."""
+    yield
+    from mcp_servers import ppt_builder_server, rag_server
+
+    if rag_server._service is not None:
+        rag_server._service.close()
+    rag_server.set_service(None)
+    ppt_builder_server.set_service(None)

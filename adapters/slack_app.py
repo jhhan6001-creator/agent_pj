@@ -33,8 +33,12 @@ def clean_text(text: str) -> str:
     return _MENTION.sub("", text or "").strip()
 
 
+PPTX_TITLE = "경영진 보고용 선행과제 기획안 초안"
+
+
 def gate_blocks(result: EngineResult) -> list[dict[str, Any]]:
     """HumanGate 메시지용 Block Kit (요약 + 버튼 3종)."""
+    approve_label = "✅ 승인 및 PPT 생성" if (result.gate or {}).get("kind") == "ppt_approval" else "✅ 승인 및 다음단계"
     value = json.dumps({"project_id": result.project_id, "thread_id": result.thread_id})
     text = format_result(result)
     if len(text) > _SECTION_LIMIT:
@@ -46,7 +50,7 @@ def gate_blocks(result: EngineResult) -> list[dict[str, Any]]:
             "block_id": "human_gate",
             "elements": [
                 {"type": "button", "action_id": "gate_approve", "style": "primary", "value": value,
-                 "text": {"type": "plain_text", "text": "✅ 승인 및 다음단계", "emoji": True}},
+                 "text": {"type": "plain_text", "text": approve_label, "emoji": True}},
                 {"type": "button", "action_id": "gate_revise", "value": value,
                  "text": {"type": "plain_text", "text": "✏️ 조건 수정 / 피드백", "emoji": True}},
                 {"type": "button", "action_id": "gate_view", "value": value,
@@ -134,6 +138,23 @@ class SlackAdapter:
             text = format_result(result)
             for i in range(0, len(text), 3500):  # Slack 메시지 길이 제한 대비 분할
                 await client.chat_postMessage(channel=channel, thread_ts=thread_ts, text=text[i:i + 3500])
+        await self.upload_files(client, channel, thread_ts, result.files)
+
+    async def upload_files(self, client: Any, channel: str, thread_ts: str, files: list[str]) -> None:
+        """생성된 .pptx 등을 스레드에 직접 업로드 (files:write 권한 필요)."""
+        for path in files:
+            p = Path(path)
+            if not p.exists():
+                continue
+            try:
+                await client.files_upload_v2(
+                    channel=channel, thread_ts=thread_ts, file=str(p), filename=p.name,
+                    title=PPTX_TITLE if p.suffix.lower() == ".pptx" else p.name,
+                )
+            except Exception as exc:  # noqa: BLE001
+                log.exception("파일 업로드 실패: %s", p)
+                await client.chat_postMessage(channel=channel, thread_ts=thread_ts,
+                                              text=f"❌ 파일 업로드 실패({exc}). 로컬 경로: {p}")
 
     # ------------------------------------------------------------ 핸들러
     def _register(self) -> None:
@@ -157,6 +178,11 @@ class SlackAdapter:
                 pass
 
             attachments = await self.download_files(channel, event.get("files", []))
+            progress = _Progress(client, channel, thread_ts)
+            if attachments:  # PDF/PPTX 는 프로젝트 지식창고에 자동 등록
+                await self.engine.ingest_attachments(channel, attachments, progress)
+                if not message:
+                    return
             incoming = IncomingEvent(
                 event_id=f"slack_{channel}_{event['ts']}",
                 project_id=channel,
@@ -166,7 +192,6 @@ class SlackAdapter:
                 message=message or "(첨부 파일 검토 요청)",
                 attachments=attachments,
             )
-            progress = _Progress(client, channel, thread_ts)
             try:
                 result = await self.engine.handle_event(incoming, progress)
             except Exception as exc:  # noqa: BLE001

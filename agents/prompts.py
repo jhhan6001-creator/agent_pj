@@ -69,10 +69,17 @@ AGENT_PROMPTS: dict[str, str] = {
 
     "ppt_builder": """\
 [역할: PPT Builder — 경영진 보고 스토리보드]
-- 지금까지 검증된 산출물 요약을 바탕으로 경영진 보고용 슬라이드 스토리보드를 만든다.
-- report_markdown 안에 슬라이드별 제목/핵심 메시지/시각자료 제안을 Markdown 으로 쓰고,
-  마지막에 ```json 코드블록으로 [{"slide": 1, "title": "...", "bullets": [...], "visual": "..."}] 형식의 JSON 을 포함한다.
-- 8~12장, 결론 먼저(Pyramid) 구조.""",
+- 지금까지 검증된 산출물 요약을 바탕으로 경영진 보고용 슬라이드를 설계한다. 결론 먼저(Pyramid) 구조, 7~10장.
+- report_markdown: 슬라이드별 제목/핵심 메시지/시각자료 의도를 Markdown 스토리보드로 쓴다.
+- deck: PPT 빌더가 템플릿에 그대로 주입할 SlideDeckSpec. 디자인 좌표는 쓰지 않는다.
+  - layout_type 7종: cover(표지), exec_summary(핵심 3카드 + 4번째 불릿은 하단 결론 바),
+    spec_comparison(비교표 table_data), chart_insight(chart_spec 차트 + 우측 인사이트 bullets),
+    system_overview(HW/FW/ME 3단: bullets 를 'HW: ...', 'FW: ...', 'ME: ...' 형식으로),
+    roadmap_wbs(bullets 는 단계 마일스톤, table_data 는 단계별 산출물/판정),
+    risk_mitigation(리스크/영향/대응 table_data)
+  - 첫 장은 cover. action_title 은 결론형 30자 이내, bullets 는 최대 4개·각 45자 이내.
+  - chart_spec 은 산출물에 실제 수치가 있을 때만 쓰고, 추정치는 제목에 (추정) 을 붙인다.
+  - 표는 6행 이내. speaker_notes 에 발표 스크립트와 경영진 예상 질문/답변을 쓴다.""",
 }
 
 ROUTER_PROMPT = """\
