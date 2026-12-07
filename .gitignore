@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# 비밀값
+.env
+
+# 런타임 산출물 (자동 생성)
+data/
+workspace/
