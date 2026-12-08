@@ -169,7 +169,7 @@ class AgentRunner:
             artifact_type=spec.artifact_type,
             version=version,
             author=agent_actor(agent_id),
-            author_model=f"{provider}:{model}",
+            author_model=f"{usage.get('provider', provider)}:{usage.get('model', model)}",  # 대체 실행 시 실제 모델
             status="draft",
             summary=output.summary.to_card(),
             content_path=str(content_path),

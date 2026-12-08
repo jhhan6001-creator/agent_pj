@@ -407,6 +407,8 @@ class Engine:
                 inputs = self.bb.get_verified_artifacts(project_id, input_ids)
                 artifact, u = await self.runner.run(task.agent_id, project, task.instruction, inputs, fixes, attachments)
                 task_usage.append(u)
+                if u.get("fallback_from"):
+                    await _emit(on_progress, f"🔁 [{name}] {u['fallback_from']} 과부하로 {u['provider']}:{u['model']} 로 대체 실행")
                 review, u2 = await self.reviewer.review(
                     artifact, project.charter, require_llm=task.require_llm_review, retry_count=retry)
                 if u2:

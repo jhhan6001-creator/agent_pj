@@ -13,6 +13,7 @@ import asyncio
 import hashlib
 import logging
 import math
+import random
 import re
 import sys
 import uuid
@@ -62,8 +63,24 @@ class Embedder:
     async def embed(self, texts: list[str], *, query: bool = False) -> list[list[float]]:
         out: list[list[float]] = []
         for i in range(0, len(texts), EMBED_BATCH):
-            out.extend(await self._embed_batch(texts[i:i + EMBED_BATCH], query))
+            out.extend(await self._embed_with_retry(texts[i:i + EMBED_BATCH], query))
         return out
+
+    async def _embed_with_retry(self, texts: list[str], query: bool) -> list[list[float]]:
+        """503 과부하 등 일시 장애 재시도. (임베딩은 벡터 공간이 달라 다른 제공사로 대체하지 않음)"""
+        from core.llm_clients import is_transient_error
+
+        retries = max(0, self.settings.llm_max_retries)
+        for attempt in range(retries + 1):
+            try:
+                return await self._embed_batch(texts, query)
+            except Exception as exc:  # noqa: BLE001
+                if attempt >= retries or not is_transient_error(exc):
+                    raise
+                delay = self.settings.llm_retry_base_s * (2 ** attempt) + random.uniform(0, 1)
+                log.warning("임베딩 일시 장애(%s). %.1f초 후 재시도 %d/%d", exc, delay, attempt + 1, retries)
+                await asyncio.sleep(delay)
+        raise RuntimeError("unreachable")
 
     async def _embed_batch(self, texts: list[str], query: bool) -> list[list[float]]:
         if self.provider == "mock":

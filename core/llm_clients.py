@@ -21,6 +21,7 @@ import asyncio
 import base64
 import json
 import logging
+import random
 import re
 from typing import Any, Optional, Protocol, TypeVar
 
@@ -38,6 +39,25 @@ MAX_OUTPUT_TOKENS = 16000
 
 class LLMError(RuntimeError):
     pass
+
+
+# 일시적 장애로 보고 재시도/대체할 HTTP 상태 (과부하 503, 한도 429, Anthropic 과부하 529 등)
+TRANSIENT_STATUS = {408, 409, 429, 500, 502, 503, 504, 529}
+_TRANSIENT_WORDS = ("unavailable", "overloaded", "resource_exhausted", "rate limit", "temporarily",
+                    "timeout", "timed out", "deadline", "try again", "high demand")
+
+
+def is_transient_error(exc: BaseException) -> bool:
+    """과부하·일시 장애 여부. 키 오류(401/403)나 잘못된 요청(400/404)은 False."""
+    for attr in ("status_code", "code", "status"):
+        value = getattr(exc, attr, None)
+        if isinstance(value, int):
+            return value in TRANSIENT_STATUS
+    name = type(exc).__name__.lower()
+    if any(k in name for k in ("timeout", "connection", "servererror", "overloaded", "ratelimit")):
+        return True
+    text = str(exc).lower()
+    return any(w in text for w in _TRANSIENT_WORDS) or bool(re.search(r"\b(429|50[0234]|529)\b", text))
 
 
 class LLMClientProtocol(Protocol):
@@ -116,8 +136,71 @@ class LLMClient:
         if getattr(response, "stop_reason", None) == "max_tokens":
             log.warning("Claude 응답이 max_tokens 에서 잘렸습니다.")
 
-    # ------------------------------------------------------------ 텍스트
+    # ------------------------------------------------------------ 재시도 + 제공사 자동 대체
+    def _fallback_chain(self, provider: Provider, model: str) -> list[tuple[Provider, str]]:
+        chain: list[tuple[Provider, str]] = [(provider, model)]
+        if not self.settings.llm_fallback:
+            return chain
+        for p in ("claude", "openai", "gemini"):
+            if p != provider and self.settings.has_key(p):  # type: ignore[arg-type]
+                chain.append((p, self.settings.models[p]))  # type: ignore[index]
+        return chain
+
+    async def _resilient(self, kind: str, provider: Provider, model: str, call: Any) -> tuple[Any, dict[str, Any]]:
+        """call(provider, model) 를 재시도하고, 계속 과부하면 키가 있는 다른 제공사로 넘긴다."""
+        retries = max(0, self.settings.llm_max_retries)
+        last_exc: Optional[BaseException] = None
+        chain = self._fallback_chain(provider, model)
+        for idx, (p, m) in enumerate(chain):
+            for attempt in range(retries + 1):
+                try:
+                    result, usage = await call(p, m)
+                    if idx > 0:
+                        usage = {**usage, "fallback_from": f"{provider}:{model}"}
+                        log.warning("%s 호출을 %s:%s 로 대체해 완료했습니다.", kind, p, m)
+                    return result, usage
+                except Exception as exc:  # noqa: BLE001
+                    last_exc = exc
+                    if not is_transient_error(exc):
+                        if idx == 0:
+                            raise
+                        log.warning("대체 제공사 %s 실패(일시 장애 아님): %s", p, exc)
+                        break
+                    if attempt < retries:
+                        delay = self.settings.llm_retry_base_s * (2 ** attempt) + random.uniform(0, 1)
+                        log.warning("%s:%s 일시 장애(%s). %.1f초 후 재시도 %d/%d",
+                                    p, m, _short(exc), delay, attempt + 1, retries)
+                        await asyncio.sleep(delay)
+                    else:
+                        nxt = chain[idx + 1][0] if idx + 1 < len(chain) else None
+                        log.warning("%s:%s 재시도 %d회 후에도 실패. %s", p, m, retries,
+                                    f"{nxt} 로 대체합니다." if nxt else "대체할 제공사가 없습니다.")
+        raise LLMError(f"모든 제공사 호출 실패 (마지막 오류: {_short(last_exc)})") from last_exc
+
     async def generate_text(
+        self, provider: Provider, model: str, system_prompt: str, user_prompt: str, temperature: float = 0.3
+    ) -> tuple[str, dict[str, Any]]:
+        return await self._resilient(
+            "text", provider, model,
+            lambda p, m: self._text_once(p, m, system_prompt, user_prompt, temperature))
+
+    async def generate_structured(
+        self, provider: Provider, model: str, system_prompt: str, user_prompt: str, response_schema: type[T]
+    ) -> tuple[T, dict[str, Any]]:
+        return await self._resilient(
+            "structured", provider, model,
+            lambda p, m: self._structured_once(p, m, system_prompt, user_prompt, response_schema))
+
+    async def generate_vision(
+        self, provider: Provider, model: str, system_prompt: str, user_prompt: str,
+        images: list[bytes], response_schema: Optional[type[T]] = None,
+    ) -> tuple[Any, dict[str, Any]]:
+        return await self._resilient(
+            "vision", provider, model,
+            lambda p, m: self._vision_once(p, m, system_prompt, user_prompt, images, response_schema))
+
+    # ------------------------------------------------------------ 텍스트
+    async def _text_once(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str, temperature: float = 0.3
     ) -> tuple[str, dict[str, Any]]:
         if provider == "claude":
@@ -153,7 +236,7 @@ class LLMClient:
         raise LLMError(f"알 수 없는 provider: {provider}")
 
     # ------------------------------------------------------------ 구조화 출력
-    async def generate_structured(
+    async def _structured_once(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str, response_schema: type[T]
     ) -> tuple[T, dict[str, Any]]:
         if provider == "claude":
@@ -205,7 +288,7 @@ class LLMClient:
 
 
     # ------------------------------------------------------------ 멀티모달 (v0.2)
-    async def generate_vision(
+    async def _vision_once(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str,
         images: list[bytes], response_schema: Optional[type[T]] = None,
     ) -> tuple[Any, dict[str, Any]]:
@@ -266,6 +349,10 @@ class LLMClient:
             return parsed, _usage(provider, model, getattr(u, "input_tokens", 0), getattr(u, "output_tokens", 0))
 
         raise LLMError(f"알 수 없는 provider: {provider}")
+
+
+def _short(exc: Optional[BaseException]) -> str:
+    return (f"{type(exc).__name__}: {exc}"[:200]) if exc else "-"
 
 
 # =============================================================================
