@@ -5,6 +5,8 @@
 - 리뷰 REJECT 시 fix_instruction 을 주입해 재실행 (최대 2회), 이후 ESCALATE
 - ESCALATE 또는 pb_poc_proposal 최종 단계에서 pending_human_gate 설정 후 일시 정지
 - resume(project_id, "approve" | "revise" | "view") 로 게이트를 이어서 처리
+- v0.3: PPT 완료 후 start_stage2(경영진 피드백 → 헌장 갱신 → pb_proto_plan → WBS 엑셀)
+        와 start_tradeoff(사양 변경 영향도 분석 → 통합 보고서) 로 다음 단계 진행
 """
 from __future__ import annotations
 
@@ -13,19 +15,35 @@ import logging
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
 from typing import Any, Awaitable, Callable, Literal, Optional
 
-from agents.registry import AGENT_SPECS, AgentRunner, deck_path_for
+from agents.registry import AGENT_SPECS, AgentRunner, deck_path_for, wbs_path_for
 
 from .blackboard import Blackboard, safe_name
 from .config import Settings
 from .llm_clients import LLMClient, LLMClientProtocol, MockLLMClient
 from .mcp_client import MCPGateway
 from .reviewer import Reviewer
-from .router import PLAYBOOK_PHASE, Router
-from .schemas import Actor, Artifact, IncomingEvent, ReviewResult, SubTask, TaskPlan
+from .router import PLAYBOOK_PHASE, Router, load_playbook
+from .schemas import (
+    Actor, Artifact, CharterUpdateLLM, IncomingEvent, PrototypeWBS, ReviewResult, SubTask, TaskPlan,
+)
 
 log = logging.getLogger("rdax.engine")
+
+STAGE2 = "start_stage2"
+TRADEOFF = "start_tradeoff"
+STAGE_LABELS = {
+    STAGE2: "🚀 경영진 승인 완료 → Stage 2 상세 개발계획(WBS) 수립",
+    TRADEOFF: "🔄 스펙/조건 변경 영향도 분석",
+}
+CHARTER_PROMPT = """\
+너는 선행연구 과제 헌장(PoC Charter) 관리자다. 경영진 피드백에서 헌장 변경분만 뽑는다.
+- 예산은 원 단위 정수 (예: '500만 원' → 5000000, '2천만원' → 20000000)
+- 시연 목표는 주 단위 정수 (예: '6주 내 시연' → 6, '두 달' → 8)
+- 핵심 가설·KPI·규제 경계는 피드백에 새로 언급될 때만 채운다. 언급이 없는 항목은 비운다."""
 
 ProgressFn = Optional[Callable[[str], Awaitable[None]]]
 ResultKind = Literal["direct", "completed", "gate", "view", "info", "error"]
@@ -44,6 +62,7 @@ class EngineResult:
     usage: list[dict[str, Any]] = field(default_factory=list)
     files: list[str] = field(default_factory=list)       # Slack 에 업로드할 파일 (.pptx 등)
     notes: list[str] = field(default_factory=list)       # 부가 안내 (PPT QA 결과 등)
+    next_actions: list[str] = field(default_factory=list)  # v0.3: "start_stage2" | "start_tradeoff" 버튼
 
     def usage_totals(self) -> dict[str, dict[str, int]]:
         totals: dict[str, dict[str, int]] = defaultdict(lambda: {"calls": 0, "input_tokens": 0, "output_tokens": 0})
@@ -85,7 +104,8 @@ class Engine:
         self.mcp = mcp
         self.router = Router(settings, self.llm, self.bb)
         self.reviewer = Reviewer(settings, self.llm, self.bb)
-        self.runner = AgentRunner(settings, self.llm, self.bb, knowledge=self._search_knowledge if mcp else None)
+        self.runner = AgentRunner(settings, self.llm, self.bb, knowledge=self._search_knowledge if mcp else None,
+                                  tools=mcp)
         self._locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     async def close(self) -> None:
@@ -154,6 +174,14 @@ class Engine:
             project = self.bb.get_project(event.project_id, project_name)
 
             gate = project.pending_human_gate
+            if gate and gate.get("kind") == "stage_input":  # Stage 2 / 트레이드오프 조건 입력 대기
+                project.pending_human_gate = None
+                self.bb.save_project(project)
+                if gate.get("stage") == TRADEOFF:
+                    return await self._start_tradeoff_locked(event.project_id, gate.get("thread_id") or event.thread_id,
+                                                             event.message, on_progress, event.attachments)
+                return await self._start_stage2_locked(event.project_id, gate.get("thread_id") or event.thread_id,
+                                                       event.message, on_progress, event.attachments)
             if gate and gate.get("awaiting_feedback"):
                 return await self._resume_locked(event.project_id, "revise", event.message, on_progress)
 
@@ -186,6 +214,150 @@ class Engine:
                      feedback: Optional[str] = None, on_progress: ProgressFn = None) -> EngineResult:
         async with self._locks[project_id]:
             return await self._resume_locked(project_id, action, feedback, on_progress)
+
+    # ================================================================ v0.3: Stage 2 / 트레이드오프
+    def request_stage_input(self, project_id: str, thread_id: str, stage: str) -> EngineResult:
+        """모달을 못 열 때: 다음 스레드 메시지를 Stage 2 피드백 / 변경 조건으로 받도록 대기 상태를 건다."""
+        self._set_gate(project_id, {"kind": "stage_input", "stage": stage, "thread_id": thread_id})
+        if stage == TRADEOFF:
+            msg = ("🔄 분석할 사양/조건 변경을 이 스레드에 입력해 주세요.\n"
+                   "예: _배터리를 2000mAh → 1200mAh 로 줄이고 무게 150g 이하_")
+        else:
+            msg = ("🚀 경영진 피드백(예산·일정·조건)을 이 스레드에 입력해 주세요. 없으면 '없음' 이라고 써 주세요.\n"
+                   "예: _예산 500만 원 이내로 줄이고 6주 내 시연_")
+        return EngineResult("info", msg, project_id, thread_id)
+
+    async def start_stage2(self, project_id: str, thread_id: str, feedback: str = "",
+                           on_progress: ProgressFn = None, attachments: Optional[list[str]] = None) -> EngineResult:
+        async with self._locks[project_id]:
+            return await self._start_stage2_locked(project_id, thread_id, feedback, on_progress, attachments or [])
+
+    async def start_tradeoff(self, project_id: str, thread_id: str, change_request: str,
+                             on_progress: ProgressFn = None, attachments: Optional[list[str]] = None) -> EngineResult:
+        async with self._locks[project_id]:
+            return await self._start_tradeoff_locked(project_id, thread_id, change_request, on_progress, attachments or [])
+
+    async def _extract_charter(self, project_id: str, feedback: str) -> tuple[Optional[dict[str, Any]], dict[str, Any]]:
+        if not feedback.strip() or feedback.strip() in ("없음", "없어", "없습니다", "-", "no", "none"):
+            return None, {}
+        project = self.bb.get_project(project_id)
+        provider = self.settings.resolve_provider("claude")
+        model = self.settings.model_for(provider)
+        prompt = ("<current_charter>\n" + project.charter.model_dump_json(indent=1) + "\n</current_charter>\n"
+                  f"<request>\n{feedback}\n</request>")
+        try:
+            upd, usage = await self.llm.generate_structured(provider, model, CHARTER_PROMPT, prompt, CharterUpdateLLM)
+        except Exception as exc:  # noqa: BLE001  헌장 추출 실패는 피드백 원문 지시로 대신한다
+            log.warning("헌장 변경 추출 실패: %s", exc)
+            return None, {}
+        return (upd.to_dict() or None), usage
+
+    async def _start_stage2_locked(self, project_id: str, thread_id: str, feedback: str, on_progress: ProgressFn,
+                                   attachments: list[str]) -> EngineResult:
+        project = self.bb.get_project(project_id)
+        project.pending_human_gate = None
+        self.bb.save_project(project)
+        await _emit(on_progress, "🚀 [Stage 2] 경영진 피드백 반영 → 상세 개발계획(WBS) 수립 시작")
+        updates, u = await self._extract_charter(project_id, feedback)
+        usage = [u] if u else []
+        project = self.bb.apply_charter_updates(self.bb.get_project(project_id), updates)
+        project.phase = "proto_plan"
+        self.bb.save_project(project)
+        if updates:
+            shown = ", ".join(f"{k}={v:,}" if isinstance(v, int) else f"{k}={v}" for k, v in updates.items())
+            await _emit(on_progress, f"📝 PoC 헌장 업데이트: {shown}")
+        fb = feedback.strip()
+        request = "경영진 승인된 PoC 의 시제품 상세 설계와 WBS" + (f" (경영진 피드백: {fb})" if fb else "")
+        plan = TaskPlan(tier="tier2_playbook", playbook_id="pb_proto_plan",
+                        intent_summary="Stage 2 시제품 상세 개발계획(WBS) 수립", charter_updates=updates,
+                        subtasks=load_playbook("pb_proto_plan", request))
+        res = await self._run_plan(project_id, thread_id, plan, {}, attachments, on_progress, final_gate=False)
+        res.usage = usage + res.usage
+        return res
+
+    async def _start_tradeoff_locked(self, project_id: str, thread_id: str, change_request: str, on_progress: ProgressFn,
+                                     attachments: list[str]) -> EngineResult:
+        project = self.bb.get_project(project_id)
+        project.pending_human_gate = None
+        self.bb.save_project(project)
+        if not change_request.strip():
+            return self.request_stage_input(project_id, thread_id, TRADEOFF)
+        await _emit(on_progress, "🔄 [Trade-off] HW/FW/ME/사업 영향도 병렬 분석 시작")
+        plan = TaskPlan(tier="tier2_playbook", playbook_id="pb_spec_tradeoff",
+                        intent_summary=f"사양 변경 영향도 분석: {change_request.strip()[:60]}",
+                        subtasks=load_playbook("pb_spec_tradeoff", change_request.strip()))
+        return await self._run_plan(project_id, thread_id, plan, {}, attachments, on_progress, final_gate=False)
+
+    def _outputs_dir(self, project_id: str) -> Path:
+        path = self.settings.workspace_dir / safe_name(project_id) / "outputs"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def _combined_report(self, project_id: str, title: str, artifacts: list[Artifact], filename: str) -> str:
+        project = self.bb.get_project(project_id)
+        parts = [f"# {project.project_name} — {title}", "",
+                 "## PoC 헌장", "```json", project.charter.model_dump_json(indent=1), "```", ""]
+        for art in artifacts:
+            try:
+                body = Path(art.content_path).read_text(encoding="utf-8")
+            except OSError:
+                body = "(원문 파일을 찾을 수 없음)"
+            parts += [f"---\n\n<!-- {art.artifact_id} · {art.author.name} · {art.author_model} -->", "", body.strip(), ""]
+        out = self._outputs_dir(project_id) / filename
+        out.write_text("\n".join(parts), encoding="utf-8")
+        return str(out)
+
+    async def _build_wbs_xlsx(self, project_id: str, wbs_art: Artifact, on_progress: ProgressFn) -> tuple[list[str], list[str]]:
+        path = wbs_path_for(wbs_art)
+        if not path.exists():
+            return [], ["⚠️ WBS 데이터(JSON)가 없어 엑셀을 만들지 못했습니다."]
+        project = self.bb.get_project(project_id)
+        filename = f"{safe_name(project.project_name)}_proto_wbs_v{wbs_art.version}.xlsx"
+        wbs_json = path.read_text(encoding="utf-8")
+        charter_json = project.charter.model_dump_json()
+        await _emit(on_progress, "📊 [Compute MCP] WBS 간트차트 엑셀 생성 중...")
+        try:
+            if self.mcp is not None:
+                res = await self.mcp.generate_wbs_excel(wbs_json, project_id, filename, charter_json)
+            else:  # MCP 를 끈 경우 같은 생성기를 직접 호출
+                from mcp_servers.compute_excel_server import build_wbs_workbook
+                res = await asyncio.to_thread(build_wbs_workbook, PrototypeWBS.model_validate_json(wbs_json),
+                                              self._outputs_dir(project_id) / filename, project.charter)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("WBS 엑셀 생성 실패")
+            return [], [f"❌ WBS 엑셀 생성 실패: {exc}"]
+        note = (f"📊 WBS 엑셀 생성 완료 (작업 {res.get('task_count')}개, {res.get('weeks')}주, "
+                f"합계 {int(res.get('total_cost_krw') or 0):,}원)")
+        if res.get("over_budget"):
+            note += f" ⚠️ 예산 한도 {int(res.get('budget_krw') or 0):,}원 초과"
+        await _emit(on_progress, note)
+        return [res["xlsx_path"]], [note]
+
+    async def _finalize_playbook(self, project_id: str, plan: TaskPlan, artifacts: list[Artifact],
+                                 on_progress: ProgressFn) -> tuple[list[str], list[str], list[str]]:
+        """Playbook 완료 후 산출 파일 정리. (files, notes, next_actions)"""
+        files: list[str] = []
+        notes: list[str] = []
+        stamp = datetime.now().strftime("%Y%m%d_%H%M")
+        name = safe_name(self.bb.get_project(project_id).project_name)
+        if plan.playbook_id == "pb_proto_plan":
+            design = [a for a in artifacts if a.artifact_type in ("hw", "me", "fw")]
+            if design:
+                files.append(self._combined_report(project_id, "Stage 2 시제품 상세 설계서", design,
+                                                   f"{name}_proto_design_{stamp}.md"))
+            wbs = next((a for a in reversed(artifacts) if a.artifact_type == "wbs"), None)
+            if wbs is not None:
+                f, n = await self._build_wbs_xlsx(project_id, wbs, on_progress)
+                files += f
+                notes += n
+            return files, notes, [TRADEOFF]
+        if plan.playbook_id == "pb_spec_tradeoff":
+            files.append(self._combined_report(project_id, f"사양 변경 영향도 분석 ({plan.intent_summary})", artifacts,
+                                               f"{name}_tradeoff_{stamp}.md"))
+            # Stage 2 전이라면 Stage 2 버튼도 함께 보여준다
+            in_stage2 = self.bb.get_project(project_id).phase == "proto_plan"
+            return files, notes, [TRADEOFF] if in_stage2 else [STAGE2, TRADEOFF]
+        return files, notes, []
 
     # ================================================================ HumanGate
     async def _resume_locked(self, project_id: str, action: str, feedback: Optional[str],
@@ -337,8 +509,14 @@ class Engine:
                 project_id, thread_id, plan=plan, artifacts=final_artifacts, reviews=reviews, gate=gate, usage=usage,
             )
 
+        extra_files, extra_notes, next_actions = await self._finalize_playbook(project_id, plan, final_artifacts, on_progress)
+        files += extra_files
+        notes += extra_notes
+        if any(f.lower().endswith(".pptx") for f in files):  # Stage 1 PPT 완료 → 다음 단계 버튼
+            next_actions = [STAGE2, TRADEOFF]
         return EngineResult("completed", f"🎉 완료: {plan.intent_summary}", project_id, thread_id,
-                            plan=plan, artifacts=final_artifacts, reviews=reviews, usage=usage, files=files, notes=notes)
+                            plan=plan, artifacts=final_artifacts, reviews=reviews, usage=usage, files=files, notes=notes,
+                            next_actions=next_actions)
 
     @staticmethod
     def _collect(outcomes: list[_TaskOutcome], completed: dict[str, str], usage: list[dict[str, Any]]) -> Optional[str]:
@@ -408,7 +586,7 @@ class Engine:
                 artifact, u = await self.runner.run(task.agent_id, project, task.instruction, inputs, fixes, attachments)
                 task_usage.append(u)
                 if u.get("fallback_from"):
-                    await _emit(on_progress, f"🔁 [{name}] {u['fallback_from']} 과부하로 {u['provider']}:{u['model']} 로 대체 실행")
+                    await _emit(on_progress, f"🔁 [{name}] {u['fallback_from']} 사용 불가(과부하·크레딧 부족 등)로 {u['provider']}:{u['model']} 로 대체 실행")
                 review, u2 = await self.reviewer.review(
                     artifact, project.charter, require_llm=task.require_llm_review, retry_count=retry)
                 if u2:

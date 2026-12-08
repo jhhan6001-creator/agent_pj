@@ -1,6 +1,6 @@
 [project]
 name = "rd-ax-core"
-version = "0.2.0"
+version = "0.3.0"
 description = "뷰티디바이스 선행연구팀 AI/AX 멀티 에이전트 코어 + Slack Socket Mode 어댑터"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -22,6 +22,9 @@ dependencies = [
     "matplotlib>=3.9.0",
     "Pillow>=10.4.0",
     'pywin32>=308; sys_platform == "win32"',
+    # v0.3: 외부 리서치 / 계산·엑셀
+    "tavily-python>=0.5.0",
+    "openpyxl>=3.1.5",
 ]
 
 [project.optional-dependencies]

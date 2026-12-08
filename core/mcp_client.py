@@ -3,7 +3,11 @@
 - stdio (기본): mcp_servers/*.py 를 현재 파이썬으로 하위 프로세스 실행 (keep_alive 로 재사용)
 - inprocess   : 같은 프로세스에서 FastMCP 서버 객체에 메모리로 연결 (MCP_TRANSPORT=inprocess)
 
-에이전트/엔진은 이 클래스의 ingest_document / search_knowledge / build_presentation 만 쓴다.
+에이전트/엔진은 이 클래스의 도구 바인딩 메서드만 쓴다.
+- rag    : ingest_document / search_knowledge
+- ppt    : build_presentation
+- web    : search_web_market / search_pubmed_papers / search_patents          (v0.3)
+- compute: run_engineering_calc / generate_wbs_excel                          (v0.3)
 """
 from __future__ import annotations
 
@@ -20,9 +24,13 @@ log = logging.getLogger("rdax.mcp")
 SERVERS = {
     "rag": "rag_server",
     "ppt": "ppt_builder_server",
+    "web": "web_search_server",
+    "compute": "compute_excel_server",
 }
 # 문서 파싱·PPT 렌더링은 오래 걸릴 수 있다
-TOOL_TIMEOUT_S = {"ingest_document": 1800, "build_presentation": 900, "search_knowledge": 120}
+TOOL_TIMEOUT_S = {"ingest_document": 1800, "build_presentation": 900, "search_knowledge": 120,
+                  "search_web_market": 90, "search_patents": 90, "search_pubmed_papers": 90,
+                  "run_engineering_calc": 30, "generate_wbs_excel": 120}
 
 
 class MCPError(RuntimeError):
@@ -60,8 +68,14 @@ class MCPGateway:
 
             module = importlib.import_module(f"mcp_servers.{module_name}")
             # 같은 프로세스에서는 엔진과 같은 설정/LLM 을 쓰는 서비스를 주입한다
-            service_cls = module.RagService if server == "rag" else module.PptBuilderService
-            module.set_service(service_cls(self.settings, self.llm))
+            if server == "rag":
+                module.set_service(module.RagService(self.settings, self.llm))
+            elif server == "ppt":
+                module.set_service(module.PptBuilderService(self.settings, self.llm))
+            elif server == "web":
+                module.set_service(module.WebSearchService(self.settings))
+            else:
+                module.set_service(module.ComputeExcelService(self.settings))
             client = Client(module.mcp)
         else:
             from fastmcp.client.transports import PythonStdioTransport
@@ -126,4 +140,27 @@ class MCPGateway:
         return await self.call("ppt", "build_presentation", {
             "deck_spec_json": deck_spec_json, "project_id": project_id,
             "output_filename": output_filename, "enable_visual_qa": enable_visual_qa,
+        })
+
+    # ---- v0.3: 외부 리서치
+    async def search_web_market(self, query: str, max_results: int = 5) -> list[dict[str, Any]]:
+        return list(await self.call("web", "search_web_market", {"query": query, "max_results": max_results}) or [])
+
+    async def search_pubmed_papers(self, query: str, max_results: int = 5) -> list[dict[str, Any]]:
+        return list(await self.call("web", "search_pubmed_papers", {"query": query, "max_results": max_results}) or [])
+
+    async def search_patents(self, query: str, max_results: int = 5) -> list[dict[str, Any]]:
+        return list(await self.call("web", "search_patents", {"query": query, "max_results": max_results}) or [])
+
+    # ---- v0.3: 계산 / WBS 엑셀
+    async def run_engineering_calc(self, expression_or_script: str,
+                                   variables: Optional[dict[str, float]] = None) -> dict[str, Any]:
+        return await self.call("compute", "run_engineering_calc",
+                               {"expression_or_script": expression_or_script, "variables": variables or {}})
+
+    async def generate_wbs_excel(self, wbs_json: str, project_id: str, output_filename: str = "proto_wbs_v1.xlsx",
+                                 charter_json: str = "") -> dict[str, Any]:
+        return await self.call("compute", "generate_wbs_excel", {
+            "wbs_json": wbs_json, "project_id": project_id,
+            "output_filename": output_filename, "charter_json": charter_json,
         })

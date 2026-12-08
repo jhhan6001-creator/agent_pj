@@ -23,6 +23,7 @@ import json
 import logging
 import random
 import re
+import time
 from typing import Any, Optional, Protocol, TypeVar
 
 from pydantic import BaseModel
@@ -47,6 +48,36 @@ _TRANSIENT_WORDS = ("unavailable", "overloaded", "resource_exhausted", "rate lim
                     "timeout", "timed out", "deadline", "try again", "high demand")
 
 
+# 크레딧 부족·키 오류: 재시도해도 소용없으므로 바로 다른 제공사로 넘긴다
+_QUOTA_AUTH_STATUS = {401, 402, 403}
+_AUTH_WORDS = ("invalid api key", "invalid_api_key", "incorrect api key", "api key not valid", "api_key_invalid",
+               "authentication_error", "permission_denied", "permission denied", "unauthorized")
+# Gemini 는 분당 한도 초과(429)에도 "exceeded your current quota" 문구를 쓰므로 크레딧 문구는 Gemini 에 적용하지 않는다
+_CREDIT_WORDS = ("insufficient_quota", "exceeded your current quota", "credit balance", "billing details",
+                 "out of credits")
+
+
+def is_quota_or_auth_error(exc: BaseException, provider: Optional[str] = None) -> bool:
+    """크레딧 소진 또는 인증 실패 여부 (예: OpenAI 429 insufficient_quota, 401 키 오류)."""
+    body = getattr(exc, "body", None)
+    code = ""
+    if isinstance(body, dict):
+        err = body.get("error", body)
+        if isinstance(err, dict):
+            code = str(err.get("code") or err.get("type") or "").lower()
+    if code in ("insufficient_quota", "invalid_api_key", "billing_hard_limit_reached", "authentication_error",
+                "permission_error"):
+        return True
+    for attr in ("status_code", "code", "status"):
+        value = getattr(exc, attr, None)
+        if isinstance(value, int) and value in _QUOTA_AUTH_STATUS:
+            return True
+    text = str(exc).lower()
+    if any(w in text for w in _AUTH_WORDS):
+        return True
+    return provider != "gemini" and any(w in text for w in _CREDIT_WORDS)
+
+
 def is_transient_error(exc: BaseException) -> bool:
     """과부하·일시 장애 여부. 키 오류(401/403)나 잘못된 요청(400/404)은 False."""
     for attr in ("status_code", "code", "status"):
@@ -66,7 +97,8 @@ class LLMClientProtocol(Protocol):
     ) -> tuple[str, dict[str, Any]]: ...
 
     async def generate_structured(
-        self, provider: Provider, model: str, system_prompt: str, user_prompt: str, response_schema: type[T]
+        self, provider: Provider, model: str, system_prompt: str, user_prompt: str, response_schema: type[T],
+        avoid: Optional[str] = None,
     ) -> tuple[T, dict[str, Any]]: ...
 
     async def generate_vision(
@@ -101,6 +133,9 @@ class LLMClient:
         self._anthropic = None
         self._openai = None
         self._gemini = None
+        # 크레딧 부족/키 오류가 난 제공사는 일정 시간 건너뛴다 (provider -> 다시 시도할 시각)
+        self._dead_until: dict[str, float] = {}
+        self._dead_reason: dict[str, str] = {}
 
     # ------------------------------------------------------------ SDK 클라이언트
     def _claude(self):
@@ -137,30 +172,64 @@ class LLMClient:
             log.warning("Claude 응답이 max_tokens 에서 잘렸습니다.")
 
     # ------------------------------------------------------------ 재시도 + 제공사 자동 대체
-    def _fallback_chain(self, provider: Provider, model: str) -> list[tuple[Provider, str]]:
+    def is_healthy(self, provider: str) -> bool:
+        """크레딧 부족/키 오류로 잠시 제외된 제공사가 아니면 True."""
+        until = self._dead_until.get(provider)
+        if until is None:
+            return True
+        if time.monotonic() >= until:
+            self._dead_until.pop(provider, None)
+            self._dead_reason.pop(provider, None)
+            return True
+        return False
+
+    def mark_dead(self, provider: str, exc: BaseException) -> None:
+        seconds = max(0.0, self.settings.llm_dead_provider_s)
+        if seconds <= 0:
+            return
+        if provider not in self._dead_until:
+            log.warning("%s 를 크레딧 부족/키 오류로 %.0f분간 건너뜁니다: %s", provider, seconds / 60, _short(exc))
+        self._dead_until[provider] = time.monotonic() + seconds
+        self._dead_reason[provider] = _short(exc)
+
+    def _fallback_chain(self, provider: Provider, model: str, avoid: Optional[str] = None) -> list[tuple[Provider, str]]:
         chain: list[tuple[Provider, str]] = [(provider, model)]
         if not self.settings.llm_fallback:
             return chain
-        for p in ("claude", "openai", "gemini"):
-            if p != provider and self.settings.has_key(p):  # type: ignore[arg-type]
-                chain.append((p, self.settings.models[p]))  # type: ignore[index]
-        return chain
+        others = [p for p in ("claude", "openai", "gemini") if p != provider and self.settings.has_key(p)]  # type: ignore[arg-type]
+        if avoid in others:  # 교차 리뷰 등: 피하고 싶은 제공사는 맨 뒤로
+            others.remove(avoid)
+            others.append(avoid)
+        for p in others:
+            chain.append((p, self.settings.models[p]))  # type: ignore[index]
+        healthy = [c for c in chain if self.is_healthy(c[0])]
+        # 잠시 제외된 제공사는 맨 뒤로 (전부 제외 상태면 원래 순서대로 시도)
+        return healthy + [c for c in chain if c not in healthy]
 
-    async def _resilient(self, kind: str, provider: Provider, model: str, call: Any) -> tuple[Any, dict[str, Any]]:
-        """call(provider, model) 를 재시도하고, 계속 과부하면 키가 있는 다른 제공사로 넘긴다."""
+    async def _resilient(self, kind: str, provider: Provider, model: str, call: Any,
+                         avoid: Optional[str] = None) -> tuple[Any, dict[str, Any]]:
+        """call(provider, model) 를 재시도하고, 계속 과부하면 키가 있는 다른 제공사로 넘긴다.
+        크레딧 부족(429 insufficient_quota)·키 오류(401/403)는 재시도 없이 바로 넘긴다."""
         retries = max(0, self.settings.llm_max_retries)
         last_exc: Optional[BaseException] = None
-        chain = self._fallback_chain(provider, model)
+        chain = self._fallback_chain(provider, model, avoid)
+        origin = f"{provider}:{model}"
         for idx, (p, m) in enumerate(chain):
             for attempt in range(retries + 1):
                 try:
                     result, usage = await call(p, m)
-                    if idx > 0:
-                        usage = {**usage, "fallback_from": f"{provider}:{model}"}
+                    if (p, m) != (provider, model):
+                        usage = {**usage, "fallback_from": origin}
                         log.warning("%s 호출을 %s:%s 로 대체해 완료했습니다.", kind, p, m)
                     return result, usage
                 except Exception as exc:  # noqa: BLE001
                     last_exc = exc
+                    if is_quota_or_auth_error(exc, p):
+                        self.mark_dead(p, exc)
+                        nxt = chain[idx + 1][0] if idx + 1 < len(chain) else None
+                        log.warning("%s:%s 크레딧 부족/키 오류(%s). %s", p, m, _short(exc),
+                                    f"{nxt} 로 바로 대체합니다." if nxt else "대체할 제공사가 없습니다.")
+                        break
                     if not is_transient_error(exc):
                         if idx == 0:
                             raise
@@ -185,11 +254,12 @@ class LLMClient:
             lambda p, m: self._text_once(p, m, system_prompt, user_prompt, temperature))
 
     async def generate_structured(
-        self, provider: Provider, model: str, system_prompt: str, user_prompt: str, response_schema: type[T]
+        self, provider: Provider, model: str, system_prompt: str, user_prompt: str, response_schema: type[T],
+        avoid: Optional[str] = None,
     ) -> tuple[T, dict[str, Any]]:
         return await self._resilient(
             "structured", provider, model,
-            lambda p, m: self._structured_once(p, m, system_prompt, user_prompt, response_schema))
+            lambda p, m: self._structured_once(p, m, system_prompt, user_prompt, response_schema), avoid=avoid)
 
     async def generate_vision(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str,
@@ -361,6 +431,37 @@ def _short(exc: Optional[BaseException]) -> str:
 
 _AGENT_MARK = re.compile(r"\[AGENT:([a-z_]+)\]")
 
+def _mock_calc(name: str, expression: str, unit: str, **variables: float):
+    from .schemas import CalcRequestLLM, NamedNumber
+
+    return CalcRequestLLM(name=name, expression=expression, unit=unit,
+                          variables=[NamedNumber(name=k, value=v) for k, v in variables.items()])
+
+
+_MOCK_CALCS: dict[str, list[Any]] = {}
+
+
+def _init_mock_calcs() -> None:
+    if _MOCK_CALCS:
+        return
+    _MOCK_CALCS.update({
+        "hw_eng": [
+            _mock_calc("est_proto_cost_krw", "(rf_amp + mcu_board + ntc + pcb) * qty * 1.1", "원",
+                       rf_amp=250000, mcu_board=40000, ntc=5000, pcb=250000, qty=2),
+            _mock_calc("rf_power_w", "v_rms ** 2 / r_load", "W", v_rms=20, r_load=50),
+        ],
+        "me_eng": [
+            _mock_calc("est_proto_cost_krw", "sla_print * 2 + cnc_jig + heatsink", "원",
+                       sla_print=200000, cnc_jig=350000, heatsink=50000),
+        ],
+        "strategist": [
+            _mock_calc("est_proto_cost_krw", "hw + me + fw_tools + test", "원",
+                       hw=1188000, me=800000, fw_tools=300000, test=500000),
+            _mock_calc("battery_hours", "capacity_mah * 3.7 / 1000 / avg_power_w", "h", capacity_mah=2000, avg_power_w=4.5),
+        ],
+    })
+
+
 _MOCK_AGENT_TEXT: dict[str, tuple[str, list[str], dict[str, str]]] = {
     "researcher": (
         "RF 고주파 진피 가열 기전은 콜라겐 리모델링 가설과 정합",
@@ -425,7 +526,8 @@ class MockLLMClient:
         return f"[MOCK {provider}] {user_prompt[:200]}", _usage(provider, model, len(user_prompt) // 4, 50)
 
     async def generate_structured(
-        self, provider: Provider, model: str, system_prompt: str, user_prompt: str, response_schema: type[T]
+        self, provider: Provider, model: str, system_prompt: str, user_prompt: str, response_schema: type[T],
+        avoid: Optional[str] = None,
     ) -> tuple[T, dict[str, Any]]:
         from . import schemas as s
 
@@ -440,6 +542,14 @@ class MockLLMClient:
             return self._agent(m.group(1) if m else "researcher", user_prompt), usage  # type: ignore[return-value]
         if response_schema is s.PPTAgentOutputLLM:
             return self._ppt_agent(), usage  # type: ignore[return-value]
+        if response_schema is s.PMOAgentOutputLLM:
+            return self._pmo_agent(user_prompt), usage  # type: ignore[return-value]
+        if response_schema is s.SearchQueriesLLM:
+            return s.SearchQueriesLLM(market_query="홈뷰티 RF 리프팅 디바이스 경쟁 제품",  # type: ignore[return-value]
+                                      pubmed_query="radiofrequency skin tightening collagen",
+                                      patent_query="radiofrequency skin treatment device electrode temperature"), usage
+        if response_schema is s.CharterUpdateLLM:
+            return self._charter_from(self._current_message(user_prompt)), usage  # type: ignore[return-value]
         if response_schema is s.ReviewLLM:
             self._review_calls += 1
             if self._review_calls <= self.reject_first:
@@ -481,10 +591,10 @@ class MockLLMClient:
         m = re.search(r"<request>\s*(.*?)\s*</request>", user_prompt, re.S)
         return m.group(1) if m else user_prompt
 
-    def _route(self, user_prompt: str):
+    @staticmethod
+    def _charter_from(msg: str):
         from . import schemas as s
 
-        msg = self._current_message(user_prompt)
         updates = s.CharterUpdateLLM()
         budget = re.search(r"(\d[\d,]*)\s*만\s*원", msg)
         if budget:
@@ -495,6 +605,63 @@ class MockLLMClient:
         hyp = re.search(r"가설[은는:]?\s*['\"“]?([^'\"”.\n]+)", msg)
         if hyp:
             updates.core_hypothesis = hyp.group(1).strip()
+        return updates
+
+    def _pmo_agent(self, user_prompt: str):
+        from . import schemas as s
+
+        budget = 20_000_000
+        weeks = 10
+        m = re.search(r'"proto_budget_krw":\s*(\d+)', user_prompt)
+        if m:
+            budget = int(m.group(1))
+        m = re.search(r'"target_demo_weeks":\s*(\d+)', user_prompt)
+        if m:
+            weeks = max(3, int(m.group(1)))
+        b1, b2 = max(1, weeks * 3 // 10), max(2, weeks * 7 // 10)
+        unit = budget // 20
+        T = s.WBSTask
+        tasks = [
+            T(task_id="T1.1", phase="Benchtop_PoC", discipline="Planner", task_name="PoC 가설·KPI 측정 프로토콜 확정",
+              deliverable="실험 계획서", start_week=1, duration_weeks=1, est_cost_krw=0),
+            T(task_id="T1.2", phase="Benchtop_PoC", discipline="HW", task_name="RF 앰프 Eval-Kit 구성·파형 측정",
+              deliverable="구동 파형 측정 데이터", start_week=1, duration_weeks=b1, est_cost_krw=unit * 4, dependency="T1.1"),
+            T(task_id="T1.3", phase="Benchtop_PoC", discipline="FW", task_name="ESP32 출력 튜닝·온도 로깅 FW",
+              deliverable="튜닝 FW v0.1", start_week=1, duration_weeks=b1, est_cost_krw=unit, dependency="T1.1"),
+            T(task_id="T2.1", phase="Working_Mockup", discipline="ME", task_name="SLA 핸드피스 목업·팬텀 지그 제작",
+              deliverable="목업 2세트", start_week=b1 + 1, duration_weeks=b2 - b1, est_cost_krw=unit * 5, dependency="T1.2"),
+            T(task_id="T2.2", phase="Working_Mockup", discipline="HW", task_name="커스텀 RF 드라이버 PCB 제작",
+              deliverable="PoC PCB 3장", start_week=b1 + 1, duration_weeks=b2 - b1, est_cost_krw=unit * 5, dependency="T1.2"),
+            T(task_id="T2.3", phase="Working_Mockup", discipline="FW", task_name="3중 안전 인터락 구현",
+              deliverable="인터락 FW v0.2", start_week=b1 + 1, duration_weeks=b2 - b1, est_cost_krw=unit, dependency="T1.3"),
+            T(task_id="T3.1", phase="Validation_Demo", discipline="Common", task_name="팬텀 온도·안전성 검증",
+              deliverable="KPI 판정 보고서", start_week=b2 + 1, duration_weeks=max(1, weeks - b2 - 1),
+              est_cost_krw=unit * 2, dependency="T2.1"),
+            T(task_id="T3.2", phase="Validation_Demo", discipline="Planner", task_name="경영진 작동 시연",
+              deliverable="시연 영상·Go/No-Go", start_week=weeks, duration_weeks=1, est_cost_krw=0, dependency="T3.1"),
+        ]
+        wbs = s.PrototypeWBS(project_name="RF 홈뷰티 디바이스 PoC (MOCK)", total_weeks=weeks,
+                             total_budget_krw=budget, tasks=tasks)
+        total = sum(t.est_cost_krw for t in tasks)
+        return s.PMOAgentOutputLLM(
+            report_markdown=f"# [pmo_wbs] {weeks}주 3단계 프로토타입 WBS (MOCK)\n\n"
+                            "> 이 문서는 MockLLMClient 가 생성한 드라이런용 WBS 입니다.\n\n"
+                            "## 크리티컬 패스\nT1.1 → T1.2 → T2.1 → T3.1 → T3.2\n\n"
+                            "## 리드타임\n- RF 앰프 모듈 2주, PCB 외주 1.5주, SLA 출력 3일 [추정]\n",
+            summary=s.SummaryCardLLM(
+                headline=f"{weeks}주 내 시연 가능한 3단계 WBS, 예산 {total:,}원",
+                key_findings=[f"W1-{b1} Benchtop PoC", f"W{b1 + 1}-{b2} Working Mockup", f"W{b2 + 1}-{weeks} 검증·시연"],
+                key_metrics=[s.NamedValue(name="총_주차", value=str(weeks)),
+                             s.NamedValue(name="est_proto_cost_krw", value=str(total))],
+                open_risks=["[MOCK] PCB 외주 리드타임 지연 가능"]),
+            wbs=wbs,
+        )
+
+    def _route(self, user_prompt: str):
+        from . import schemas as s
+
+        msg = self._current_message(user_prompt)
+        updates = self._charter_from(msg)
         charter = updates if updates.to_dict() else None
 
         table = [
@@ -575,6 +742,7 @@ class MockLLMClient:
     def _agent(self, agent_id: str, user_prompt: str):
         from . import schemas as s
 
+        _init_mock_calcs()
         headline, findings, metrics = _MOCK_AGENT_TEXT.get(agent_id, _MOCK_AGENT_TEXT["researcher"])
         fix = "\n\n## 반영한 수정 지시\n- 리뷰어 지적사항 반영 완료" if "<fix_instructions>" in user_prompt else ""
         report = (
@@ -592,4 +760,5 @@ class MockLLMClient:
                 key_metrics=[s.NamedValue(name=k, value=v) for k, v in metrics.items()],
                 open_risks=["[MOCK] 피부 화상 리스크 정량 검증 필요"],
             ),
+            calculations=_MOCK_CALCS.get(agent_id, []),
         )

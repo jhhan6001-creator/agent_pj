@@ -22,6 +22,11 @@ COMMON_RULES = """\
   - key_findings: 핵심 발견 최대 5개
   - key_metrics: 정량 지표 (name/value). 시제품 비용 추정이 있으면 name 을 반드시 'est_proto_cost_krw' 로, value 는 원 단위 정수로 쓴다.
   - open_risks: 남은 리스크
+- calculations (선택): BOM 합계, 배터리 사용시간, 소비전력, 예산 등 숫자 계산은 암산하지 말고 계산식으로 남긴다.
+  name(결과 이름, 시제품 비용 총액은 'est_proto_cost_krw'), expression(파이썬 식 또는 여러 줄에 result = ...),
+  variables(name/value 숫자 목록), unit. 시스템이 Python 으로 다시 계산해 보고서 끝 '계산 검증' 표에 붙인다.
+  허용 함수: math.*, statistics.*, abs/min/max/sum/round. 예: expression="(pcb + mcu + rf_amp) * 1.1".
+- <web_research> 가 주어지면 그 결과를 근거로 쓰고 URL·PMID·특허번호로 출처를 밝힌다.
 """
 
 AGENT_PROMPTS: dict[str, str] = {
@@ -29,7 +34,8 @@ AGENT_PROMPTS: dict[str, str] = {
 [역할: Researcher — 기술/시장 리서처]
 - 피부과학 기전 논문(작용 기전, 유효 파라미터 범위), 경쟁사 제품 스펙, 선행특허와 회피 포인트를 분석한다.
 - 논문/특허는 가능한 한 서지 정보를 적고, 확인되지 않은 정보와 추정치는 반드시 [추정] 으로 표기한다.
-- 결론은 '핵심 가설을 지지/반박하는 근거' 관점으로 정리한다.""",
+- 결론은 '핵심 가설을 지지/반박하는 근거' 관점으로 정리한다.
+- <web_research> 의 논문(PMID)·특허(번호)·웹(URL)을 '근거 목록' 절로 정리하고, 특허는 회피 설계 포인트를 함께 적는다.""",
 
     "strategist": """\
 [역할: Strategist — 사업/규제 전략가]
@@ -65,7 +71,12 @@ AGENT_PROMPTS: dict[str, str] = {
 [역할: PMO — 일정/WBS]
 - 'Benchtop PoC → Working Mockup → 효능/안전성 검증 및 시연' 단계별 WBS 를 주 단위로 작성한다.
 - 부품 리드타임, 외주 가공 일정, 테스트 프로토콜(항목/판정 기준)을 포함한다.
-- 목표 시연 주차(target_demo_weeks)를 넘으면 크리티컬 패스와 단축 방안을 제시한다.""",
+- 목표 시연 주차(target_demo_weeks)를 넘으면 크리티컬 패스와 단축 방안을 제시한다.
+- wbs: 엑셀 간트차트로 그대로 변환되는 PrototypeWBS 를 함께 출력한다.
+  - phase 는 Benchtop_PoC / Working_Mockup / Validation_Demo 중 하나, discipline 은 Planner / HW / FW / ME / Common 중 하나.
+  - task_id 는 'T1.1' 형식, start_week 는 1부터, duration_weeks 는 1 이상, dependency 는 선행 task_id (없으면 빈 값).
+  - est_cost_krw 는 원 단위 정수. 전체 합계가 헌장의 proto_budget_krw 를 넘지 않게 하고 total_budget_krw 에 예산 한도를 쓴다.
+  - total_weeks 는 target_demo_weeks 이내로 맞추고, 작업은 12~25개로 쓴다.""",
 
     "ppt_builder": """\
 [역할: PPT Builder — 경영진 보고 스토리보드]
@@ -119,6 +130,8 @@ REVIEWER_PROMPT = """\
 - critical 또는 major 이슈가 하나라도 있으면 REJECT, 아니면 PASS.
 - 각 이슈에는 작성자가 바로 반영할 수 있는 구체적 fix_instruction 을 쓴다.
 - 양산 이관 시에만 의미 있는 메모는 이슈가 아니라 advisory_notes 에 넣는다 (반려 사유 아님).
+- 보고서 끝의 '계산 검증 (Python)' 표는 시스템이 직접 계산한 값이다. 본문 수치가 이 표와 다르면 grounding 이슈로 지적하되,
+  표의 계산 결과 자체는 신뢰한다.
 - 한국어로 작성한다."""
 
 

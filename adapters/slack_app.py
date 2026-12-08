@@ -5,6 +5,8 @@
 - 첨부 파일은 workspace/{project_id}/inputs/ 로 내려받아 경로 전달
 - 실행 중 진행 메시지를 하나의 스레드 메시지에 누적 업데이트
 - HumanGate 시 SummaryCard 요약 + 버튼 3종 (gate_approve / gate_revise / gate_view)
+- v0.3: PPT 완료 후 다음 단계 버튼 (start_stage2 / start_tradeoff) → 모달 입력 → Stage 2 WBS 엑셀 / 영향도 보고서
+        모달을 열 수 없으면 스레드 입력 대기로 대체
 """
 from __future__ import annotations
 
@@ -19,7 +21,7 @@ import httpx
 
 from core.blackboard import safe_name
 from core.config import Settings
-from core.engine import Engine, EngineResult, format_result
+from core.engine import STAGE2, STAGE_LABELS, TRADEOFF, Engine, EngineResult, format_result
 from core.schemas import Actor, IncomingEvent
 
 log = logging.getLogger("rdax.slack")
@@ -58,6 +60,63 @@ def gate_blocks(result: EngineResult) -> list[dict[str, Any]]:
             ],
         },
     ]
+
+
+FILE_TITLES = {".pptx": PPTX_TITLE, ".xlsx": "프로토타입 WBS 간트차트", ".md": "상세 보고서"}
+MODAL_CALLBACK = {STAGE2: "stage2_modal", TRADEOFF: "tradeoff_modal"}
+
+
+def stage_blocks(result: EngineResult) -> list[dict[str, Any]]:
+    """다음 단계 버튼 (Stage 2 / 트레이드오프)."""
+    value = json.dumps({"project_id": result.project_id, "thread_id": result.thread_id})
+    elements = []
+    for action in result.next_actions:
+        if action not in STAGE_LABELS:
+            continue
+        btn: dict[str, Any] = {"type": "button", "action_id": action, "value": value,
+                               "text": {"type": "plain_text", "text": STAGE_LABELS[action], "emoji": True}}
+        if action == STAGE2:
+            btn["style"] = "primary"
+        elements.append(btn)
+    if not elements:
+        return []
+    return [
+        {"type": "section", "text": {"type": "mrkdwn", "text": "*다음 단계를 선택하세요.*"}},
+        {"type": "actions", "block_id": "next_stage", "elements": elements},
+    ]
+
+
+def stage_modal(stage: str, meta: dict[str, Any]) -> dict[str, Any]:
+    """Stage 2 피드백 / 사양 변경 조건 입력 모달."""
+    if stage == TRADEOFF:
+        title, label, hint, optional = ("영향도 분석", "변경할 사양/조건",
+                                        "예: 배터리를 2000mAh → 1200mAh 로 줄이고 무게 150g 이하", False)
+        block_id = "change"
+    else:
+        title, label, hint, optional = ("Stage 2 시작", "경영진 피드백 (예산·일정·조건)",
+                                        "예: 예산 500만 원 이내로 줄이고 6주 내 시연", True)
+        block_id = "feedback"
+    return {
+        "type": "modal",
+        "callback_id": MODAL_CALLBACK[stage],
+        "private_metadata": json.dumps(meta),
+        "title": {"type": "plain_text", "text": title},
+        "submit": {"type": "plain_text", "text": "실행"},
+        "close": {"type": "plain_text", "text": "취소"},
+        "blocks": [{
+            "type": "input", "block_id": block_id, "optional": optional,
+            "label": {"type": "plain_text", "text": label},
+            "element": {"type": "plain_text_input", "action_id": "value", "multiline": True,
+                        "placeholder": {"type": "plain_text", "text": hint}},
+        }],
+    }
+
+
+def modal_value(view: dict[str, Any], block_id: str) -> str:
+    try:
+        return (view["state"]["values"][block_id]["value"].get("value") or "").strip()
+    except (KeyError, TypeError, AttributeError):
+        return ""
 
 
 class _Progress:
@@ -139,6 +198,10 @@ class SlackAdapter:
             for i in range(0, len(text), 3500):  # Slack 메시지 길이 제한 대비 분할
                 await client.chat_postMessage(channel=channel, thread_ts=thread_ts, text=text[i:i + 3500])
         await self.upload_files(client, channel, thread_ts, result.files)
+        blocks = stage_blocks(result)
+        if blocks:
+            await client.chat_postMessage(channel=channel, thread_ts=thread_ts, text="다음 단계를 선택하세요.",
+                                          blocks=blocks)
 
     async def upload_files(self, client: Any, channel: str, thread_ts: str, files: list[str]) -> None:
         """생성된 .pptx 등을 스레드에 직접 업로드 (files:write 권한 필요)."""
@@ -149,7 +212,7 @@ class SlackAdapter:
             try:
                 await client.files_upload_v2(
                     channel=channel, thread_ts=thread_ts, file=str(p), filename=p.name,
-                    title=PPTX_TITLE if p.suffix.lower() == ".pptx" else p.name,
+                    title=FILE_TITLES.get(p.suffix.lower(), p.name),
                 )
             except Exception as exc:  # noqa: BLE001
                 log.exception("파일 업로드 실패: %s", p)
@@ -221,6 +284,69 @@ class SlackAdapter:
             if action == "revise" and result.kind == "info":
                 result.message = "✏️ 수정 조건이나 피드백을 이 스레드에 봇을 멘션해서 입력해 주세요. (예: @RD-AX-Lead 예산을 1500만원으로 줄여줘)"
             await self.post_result(client, channel, thread_ts, result)
+
+        async def _stage_action(stage: str, ack: Any, body: dict[str, Any], client: Any) -> None:
+            await ack()
+            value = json.loads(body["actions"][0]["value"])
+            project_id, thread_ts = value["project_id"], value["thread_id"]
+            channel = body.get("channel", {}).get("id", project_id)
+            meta = {"project_id": project_id, "thread_id": thread_ts, "channel": channel, "stage": stage}
+            trigger = body.get("trigger_id")
+            if trigger:
+                try:
+                    await client.views_open(trigger_id=trigger, view=stage_modal(stage, meta))
+                    return
+                except Exception:  # noqa: BLE001  모달 실패 시 스레드 입력으로 대체
+                    log.warning("모달 열기 실패, 스레드 입력으로 대체", exc_info=True)
+            result = self.engine.request_stage_input(project_id, thread_ts, stage)
+            result.message += "\n(봇을 멘션해서 입력해 주세요. 예: @RD-AX-Lead 예산 500만 원, 6주 내 시연)"
+            await self.post_result(client, channel, thread_ts, result)
+
+        async def _stage_submit(stage: str, ack: Any, body: dict[str, Any], client: Any) -> None:
+            view = body.get("view", {})
+            block_id = "change" if stage == TRADEOFF else "feedback"
+            text = modal_value(view, block_id)
+            if stage == TRADEOFF and not text:
+                await ack(response_action="errors", errors={block_id: "변경할 사양이나 조건을 입력해 주세요."})
+                return
+            await ack()
+            meta = json.loads(view.get("private_metadata") or "{}")
+            project_id, thread_ts = meta.get("project_id", ""), meta.get("thread_id", "")
+            channel = meta.get("channel", project_id)
+            user = body.get("user", {}).get("id", "")
+            echo = f"🚀 Stage 2 시작 (<@{user}>)" if stage == STAGE2 else f"🔄 영향도 분석 요청 (<@{user}>)"
+            await client.chat_postMessage(channel=channel, thread_ts=thread_ts,
+                                          text=echo + (f"\n> {text}" if text else ""))
+            progress = _Progress(client, channel, thread_ts)
+            try:
+                if stage == STAGE2:
+                    result = await self.engine.start_stage2(project_id, thread_ts, text, progress)
+                else:
+                    result = await self.engine.start_tradeoff(project_id, thread_ts, text, progress)
+            except Exception as exc:  # noqa: BLE001
+                log.exception("%s 실행 실패", stage)
+                await client.chat_postMessage(channel=channel, thread_ts=thread_ts, text=f"❌ 오류: {exc}")
+                return
+            await self.post_result(client, channel, thread_ts, result)
+
+        @app.action(STAGE2)
+        async def on_stage2(ack: Any, body: dict[str, Any], client: Any) -> None:
+            await _stage_action(STAGE2, ack, body, client)
+
+        @app.action(TRADEOFF)
+        async def on_tradeoff(ack: Any, body: dict[str, Any], client: Any) -> None:
+            await _stage_action(TRADEOFF, ack, body, client)
+
+        @app.view(MODAL_CALLBACK[STAGE2])
+        async def on_stage2_submit(ack: Any, body: dict[str, Any], client: Any) -> None:
+            await _stage_submit(STAGE2, ack, body, client)
+
+        @app.view(MODAL_CALLBACK[TRADEOFF])
+        async def on_tradeoff_submit(ack: Any, body: dict[str, Any], client: Any) -> None:
+            await _stage_submit(TRADEOFF, ack, body, client)
+
+        self._stage_action = _stage_action  # 테스트용
+        self._stage_submit = _stage_submit
 
         @app.action("gate_approve")
         async def on_approve(ack: Any, body: dict[str, Any], client: Any) -> None:

@@ -74,6 +74,7 @@ class Settings:
     llm_max_retries: int = 3
     llm_retry_base_s: float = 2.0
     llm_fallback: bool = True
+    llm_dead_provider_s: float = 1800.0       # 크레딧 부족/키 오류 제공사를 건너뛰는 시간(초)
     # ---- v0.2: 멀티모달 RAG / PPT / MCP ----
     vision_provider: Provider = "gemini"
     vision_model: str = DEFAULT_VISION_MODEL
@@ -86,6 +87,7 @@ class Settings:
     pdf_dpi: int = 150
     template_path: Path = PROJECT_ROOT / "assets" / "master_template.pptx"
     mcp_enabled: bool = True
+    web_research: bool = True                 # v0.3: researcher/strategist 실행 전 외부 검색
     mcp_transport: str = "stdio"              # stdio | inprocess
     ppt_visual_qa: bool = True
     ppt_qa_max_fix: int = 2
@@ -199,6 +201,7 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         llm_max_retries=int(_env("LLM_MAX_RETRIES", "3")),
         llm_retry_base_s=float(_env("LLM_RETRY_BASE_SECONDS", "2")),
         llm_fallback=_env_bool("LLM_FALLBACK", True),
+        llm_dead_provider_s=float(_env("LLM_SKIP_FAILED_PROVIDER_MINUTES", "30")) * 60,
         vision_provider=vision_provider,  # type: ignore[arg-type]
         vision_model=_env("VISION_MODEL", DEFAULT_VISION_MODEL),
         embedding_provider=embedding_provider,
@@ -210,6 +213,7 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         pdf_dpi=int(_env("PDF_DPI", "150")),
         template_path=Path(_env("PPT_TEMPLATE")) if _env("PPT_TEMPLATE") else PROJECT_ROOT / "assets" / "master_template.pptx",
         mcp_enabled=_env_bool("MCP_ENABLED", True),
+        web_research=_env_bool("WEB_RESEARCH", True),
         mcp_transport=_env("MCP_TRANSPORT", "stdio").lower(),
         ppt_visual_qa=_env_bool("PPT_VISUAL_QA", True),
     )
