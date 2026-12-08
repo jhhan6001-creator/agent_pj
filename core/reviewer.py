@@ -132,7 +132,7 @@ class Reviewer:
         decision = "REJECT" if (llm_review.decision == "REJECT" or has_blocking(all_issues)) else "PASS"
         return self._finalize(ReviewResult(
             target_artifact_id=artifact.artifact_id,
-            reviewer_model=f"{provider}:{model}",
+            reviewer_model=f"{usage.get('provider', provider)}:{usage.get('model', model)}",
             decision=decision,
             issues=all_issues,
             advisory_notes=llm_review.advisory_notes,

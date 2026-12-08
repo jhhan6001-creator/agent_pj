@@ -70,6 +70,10 @@ class Settings:
     workspace_dir: Path = PROJECT_ROOT / "workspace"
     log_level: str = "INFO"
     max_review_retries: int = 2
+    # LLM 일시 장애(503 과부하 등) 재시도 횟수와 대기 기본값(초, 2배씩 증가), 다른 제공사 자동 대체
+    llm_max_retries: int = 3
+    llm_retry_base_s: float = 2.0
+    llm_fallback: bool = True
     # ---- v0.2: 멀티모달 RAG / PPT / MCP ----
     vision_provider: Provider = "gemini"
     vision_model: str = DEFAULT_VISION_MODEL
@@ -192,6 +196,9 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         data_dir=data_dir,
         workspace_dir=workspace_dir,
         log_level=_env("LOG_LEVEL", "INFO"),
+        llm_max_retries=int(_env("LLM_MAX_RETRIES", "3")),
+        llm_retry_base_s=float(_env("LLM_RETRY_BASE_SECONDS", "2")),
+        llm_fallback=_env_bool("LLM_FALLBACK", True),
         vision_provider=vision_provider,  # type: ignore[arg-type]
         vision_model=_env("VISION_MODEL", DEFAULT_VISION_MODEL),
         embedding_provider=embedding_provider,
