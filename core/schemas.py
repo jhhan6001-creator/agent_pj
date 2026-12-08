@@ -205,9 +205,10 @@ class SummaryCardLLM(BaseModel):
 
 
 class AgentOutputLLM(BaseModel):
-    """에이전트 출력: [Markdown 상세 보고서] + [SummaryCard]"""
+    """에이전트 출력: [Markdown 상세 보고서] + [SummaryCard] (+ Python 검산할 계산식)"""
     report_markdown: str
     summary: SummaryCardLLM
+    calculations: list["CalcRequestLLM"] = Field(default_factory=list)
 
 
 class ReviewLLM(BaseModel):
@@ -301,3 +302,55 @@ class PPTAgentOutputLLM(BaseModel):
     report_markdown: str
     summary: SummaryCardLLM
     deck: SlideDeckSpecLLM
+
+
+# ---------------------------------------------------------------------------
+# v0.3: 프로토타입 WBS / 엔지니어링 계산 / 외부 검색
+# ---------------------------------------------------------------------------
+
+class WBSTask(BaseModel):
+    task_id: str                                # 예: "T1.1"
+    phase: Literal["Benchtop_PoC", "Working_Mockup", "Validation_Demo"]
+    discipline: Literal["Planner", "HW", "FW", "ME", "Common"]
+    task_name: str
+    deliverable: str                            # 산출물 (예: "Eval-Kit 구동 파형 측정 데이터")
+    start_week: int                             # 시작 주차 (1부터 시작)
+    duration_weeks: int                         # 소요 기간 (주)
+    est_cost_krw: int = 0                       # 예상 시제품 제작/부품/외주 비용
+    dependency: str = ""                        # 선행 Task ID
+
+
+class PrototypeWBS(BaseModel):
+    project_name: str
+    total_weeks: int
+    total_budget_krw: int
+    tasks: list[WBSTask]
+
+
+class NamedNumber(BaseModel):
+    name: str
+    value: float
+
+
+class CalcRequestLLM(BaseModel):
+    """에이전트가 암산 대신 Python 으로 검산받을 계산식."""
+    name: str                       # 결과 이름 (예: est_proto_cost_krw, battery_hours)
+    expression: str                 # 예: "sum([pcb, mcu, rf_amp]) * 1.1" 또는 여러 줄 스크립트(result = ...)
+    variables: list[NamedNumber] = Field(default_factory=list)
+    unit: str = ""
+
+
+class SearchQueriesLLM(BaseModel):
+    market_query: str               # 웹/경쟁사 검색어
+    pubmed_query: str               # PubMed 영어 검색어 (예: radiofrequency skin tightening collagen)
+    patent_query: str               # 특허 검색어 (영어 권장)
+
+
+class PMOAgentOutputLLM(BaseModel):
+    """pmo_wbs 에이전트 출력: 보고서 + 요약 + 프로토타입 WBS"""
+    report_markdown: str
+    summary: SummaryCardLLM
+    wbs: PrototypeWBS
+
+
+AgentOutputLLM.model_rebuild()

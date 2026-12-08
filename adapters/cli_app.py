@@ -5,6 +5,8 @@
   /revise <피드백>    조건 수정 / 피드백
   /view              전체 산출물 경로
   /charter           현재 PoC 헌장
+  /stage2 [피드백]    (v0.3) 경영진 승인 후 Stage 2 상세 설계 + WBS 엑셀
+  /tradeoff <변경>    (v0.3) 사양/조건 변경 영향도 분석
   /quit              종료
 그 외 입력은 팀장 요청으로 엔진에 전달된다.
 """
@@ -24,6 +26,7 @@ from core.engine import Engine, EngineResult, format_result
 from core.schemas import Actor, IncomingEvent
 
 HELP = ("명령: /approve · /revise <피드백> · /view · /charter · /ingest <파일경로> [tier] [domain] · /quit\n"
+        "      /stage2 [경영진 피드백] · /tradeoff <변경 조건>\n"
         "      (그 외 입력은 요청으로 처리. tier: project|company|domain, domain: general|hw|fw|me|regulatory)")
 
 
@@ -45,6 +48,13 @@ class CliApp:
         self.console.print(Panel(Text(format_result(result)), title=result.kind, border_style=style))
         if result.kind == "gate":
             self.console.print("[yellow]→ /approve 로 승인, /revise <피드백> 으로 수정 요청, /view 로 산출물 확인[/yellow]")
+        for f in result.files:
+            self.console.print(f"[green]📎 파일: {f}[/green]")
+        hints = {"start_stage2": "/stage2 <경영진 피드백> → Stage 2 상세 설계 + WBS 엑셀",
+                 "start_tradeoff": "/tradeoff <변경 조건> → 사양 변경 영향도 분석"}
+        for a in result.next_actions:
+            if a in hints:
+                self.console.print(f"[cyan]→ 다음 단계: {hints[a]}[/cyan]")
 
     async def send(self, message: str) -> EngineResult:
         event = IncomingEvent(
@@ -69,6 +79,15 @@ class CliApp:
         if line.startswith("/revise"):
             return await self.engine.resume(self.project_id, "revise", line[len("/revise"):].strip() or None,
                                             on_progress=self._progress)
+        if line.startswith("/stage2"):
+            return await self.engine.start_stage2(self.project_id, self.thread_id, line[len("/stage2"):].strip(),
+                                                  self._progress)
+        if line.startswith("/tradeoff"):
+            change = line[len("/tradeoff"):].strip()
+            if not change:
+                self.console.print("[red]사용법: /tradeoff <변경할 사양/조건>[/red]")
+                return None
+            return await self.engine.start_tradeoff(self.project_id, self.thread_id, change, self._progress)
         if line.startswith("/ingest"):
             await self.ingest(line[len("/ingest"):].strip())
             return None

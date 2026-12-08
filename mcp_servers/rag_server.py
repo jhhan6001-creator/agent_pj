@@ -333,11 +333,12 @@ class RagService:
             await asyncio.to_thread(self.qdrant.delete, name, models.FilterSelector(filter=models.Filter(must=[
                 models.FieldCondition(key="project_id", match=models.MatchValue(value=project_id)),
                 models.FieldCondition(key="tier", match=models.MatchValue(value=tier)),
+                models.FieldCondition(key="domain", match=models.MatchValue(value=domain)),
                 models.FieldCondition(key="source_file", match=models.MatchValue(value=path.name)),
             ])))
             points = [
                 models.PointStruct(
-                    id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"{tier}|{project_id}|{path.name}|{p['page_no']}|{p['chunk_no']}")),
+                    id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"{tier}|{project_id}|{domain}|{path.name}|{p['page_no']}|{p['chunk_no']}")),
                     vector=vec, payload=p)
                 for p, vec in zip(points_payload, vectors)
             ]

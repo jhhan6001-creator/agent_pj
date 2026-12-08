@@ -3,6 +3,8 @@
     python run.py --mode cli                       # 대화형 CLI (실제 LLM)
     python run.py --mode cli --mock                # API 키 없이 모의 LLM
     python run.py --mode cli --mock --once "..." --auto-approve   # 비대화형 E2E 드라이런
+    python run.py --mode cli --mock --once "..." --auto-approve --stage2 "예산 500만 원, 6주 내 시연"
+                                                   # PPT 후 Stage 2(WBS 엑셀)까지 드라이런 (v0.3)
     python run.py --mode cli --ingest 논문.pdf        # 문서를 프로젝트 지식창고에 등록
     python run.py --mode slack                     # Slack Socket Mode
 """
@@ -26,12 +28,16 @@ def _setup_console() -> None:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="뷰티디바이스 선행연구팀 AI/AX Core v0.1")
+    p = argparse.ArgumentParser(description="뷰티디바이스 선행연구팀 AI/AX Core v0.3")
     p.add_argument("--mode", choices=["cli", "slack"], default="cli")
     p.add_argument("--mock", action="store_true", help="API 호출 없이 모의 LLM 사용")
     p.add_argument("--project", default="cli_demo", help="CLI 프로젝트 ID (Slack 은 채널 ID 사용)")
     p.add_argument("--once", metavar="MESSAGE", help="CLI: 요청 1건만 실행하고 종료")
     p.add_argument("--auto-approve", action="store_true", help="--once 와 함께: HumanGate 자동 승인")
+    p.add_argument("--stage2", metavar="FEEDBACK", default=None,
+                   help="--once 뒤에 Stage 2(상세 설계 + WBS 엑셀)를 이어서 실행 ('없음' 가능)")
+    p.add_argument("--tradeoff", metavar="CHANGE", default=None,
+                   help="--once 뒤에 사양 변경 영향도 분석을 이어서 실행")
     p.add_argument("--ingest", action="append", default=[], metavar="FILE",
                    help="CLI: 실행 전에 PDF/PPTX 를 프로젝트 지식창고에 등록 (여러 번 사용 가능)")
     p.add_argument("--env", default=None, help=".env 파일 경로 (기본: 프로젝트 루트의 .env)")
@@ -62,6 +68,12 @@ async def main_async(args: argparse.Namespace) -> int:
                 await app.ingest(f'"{path}"')
             if args.once:
                 result = await app.run_once(args.once, auto_approve=args.auto_approve)
+                if result.kind != "error" and args.stage2 is not None:
+                    result = await app.handle_line(f"/stage2 {args.stage2}") or result
+                    app._show(result)
+                if result.kind != "error" and args.tradeoff:
+                    result = await app.handle_line(f"/tradeoff {args.tradeoff}") or result
+                    app._show(result)
                 return 1 if result.kind == "error" else 0
             if args.ingest:
                 return 0

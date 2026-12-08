@@ -1,9 +1,10 @@
-# rd-ax-core — 뷰티디바이스 선행연구팀 AI/AX Core v0.2
+# rd-ax-core — 뷰티디바이스 선행연구팀 AI/AX Core v0.3
 
 팀장 1인의 미니 AX 환경에서 시작해, 팀원이 Slack 으로 합류해도 Core 수정 없이 확장할 수 있는
 경량 멀티 에이전트 코어와 Slack Socket Mode 어댑터입니다. 구현 명세는 [`docs/ai_ax_core_v0_1.md`](docs/ai_ax_core_v0_1.md),
 v0.2(멀티모달 RAG + PPT 빌더 MCP)는 [`docs/ai_ax_v0_2_mcp_rag_ppt.md`](docs/ai_ax_v0_2_mcp_rag_ppt.md) 에 있습니다.
-PC 에서 v0.2 를 확인하는 순서는 [`docs/v0_2_PC_확인_가이드.md`](docs/v0_2_PC_확인_가이드.md) 를 보세요.
+v0.3(외부 리서치·계산/WBS 엑셀 MCP, 사내 KB 일괄 적재, Stage 2)은 [`docs/ai_ax_v0_3_mcp_stage_2.md`](docs/ai_ax_v0_3_mcp_stage_2.md) 입니다.
+PC 확인 순서는 [`docs/v0_3_PC_확인_가이드.md`](docs/v0_3_PC_확인_가이드.md) (v0.2 는 [`docs/v0_2_PC_확인_가이드.md`](docs/v0_2_PC_확인_가이드.md)) 를 보세요.
 
 ## 구조
 
@@ -24,6 +25,10 @@ core/mcp_client.py      로컬 MCP 서버 호출 래퍼 (stdio 하위 프로세�
 mcp_servers/rag_server.py          3-Tier 멀티모달 RAG (PyMuPDF/PowerPoint PNG → Vision 파싱 → Qdrant Local)
 mcp_servers/ppt_builder_server.py  템플릿 .pptx 생성 + 차트 + Visual QA 자가 수정
 mcp_servers/ppt_render.py          7종 레이아웃 슬롯 규격과 렌더링 공통 코드
+mcp_servers/web_search_server.py   (v0.3) Tavily 웹/특허 + PubMed 논문 검색
+mcp_servers/compute_excel_server.py (v0.3) 안전 계산기 + WBS 간트차트 .xlsx 생성
+core/safe_calc.py                  (v0.3) 제한된 Python 계산기 (math/statistics 만 허용, 3초 제한)
+scripts/ingest_company_kb.py       (v0.3) 사내 공용/직군별 문서 일괄 RAG 적재 (SHA-256 중복 방지)
 scripts/create_default_template.py 기본 마스터 템플릿 생성 → assets/master_template.pptx
 tests/                  단위·E2E 테스트 (모의 LLM, 키 불필요)
 ```
@@ -50,9 +55,30 @@ python run.py --mode cli --project rf_device
 # 3) Slack (Socket Mode) — 명세서 6장 순서로 앱 생성 후
 python run.py --mode slack
 
+# 4) (v0.3) PPT 이후 Stage 2(WBS 엑셀)와 영향도 분석까지 드라이런
+python run.py --mode cli --mock --once "RF 홈뷰티 디바이스 PoC 제안서 만들어줘. 예산 2000만원, 10주 안에 시연" --auto-approve --stage2 "예산 500만 원 이내로 줄이고 6주 내 시연" --tradeoff "배터리 1200mAh 로 축소"
+
+# 5) (v0.3) 사내 공용/직군별 문서 일괄 적재 — 봇을 끄고 실행
+python scripts/ingest_company_kb.py --dry-run
+python scripts/ingest_company_kb.py
+
 # 테스트
 python -m pytest
 ```
+
+## v0.3 기능 요약
+
+- **외부 리서치:** researcher 는 실행 전에 웹(Tavily)·PubMed·특허(Google Patents/Justia)를, strategist 는 웹 시장 검색을 자동으로 하고
+  결과를 URL·PMID·특허번호와 함께 참고합니다. `TAVILY_API_KEY` 가 없으면 PubMed 만 씁니다(무료). 끄려면 `WEB_RESEARCH=0`.
+- **계산 검증:** strategist, hw_eng, me_eng 가 BOM 합계·배터리 시간·예산 등을 계산식으로 남기면 Python 으로 다시 계산해
+  보고서 끝에 `## 계산 검증 (Python)` 표를 붙이고, `est_proto_cost_krw` 는 검산값으로 바꿔 예산 검사에 씁니다.
+- **Stage 2:** PPT 가 업로드되면 `🚀 경영진 승인 완료 → Stage 2 상세 개발계획(WBS) 수립` / `🔄 스펙/조건 변경 영향도 분석` 버튼이 붙습니다.
+  Stage 2 는 입력창(모달)에 경영진 피드백을 받아 PoC 헌장(예산·주차)을 갱신하고, HW/ME/FW 상세 설계 → PMO WBS 를 만든 뒤
+  설계서 `.md` 와 간트차트 `.xlsx`(WBS_간트차트 + 예산_및_KPI요약 시트)를 스레드에 올립니다. CLI 는 `/stage2 피드백`, `/tradeoff 변경내용`.
+- **사내 KB 적재:** `workspace\_company_kb\` (공용) 와 `workspace\_domain_kb\{hw,fw,me,regulatory}\` (직군별) 에 PDF/PPTX/MD/TXT 를 넣고
+  `python scripts/ingest_company_kb.py` 를 실행하면 모든 프로젝트에서 검색됩니다. 이미 넣은 파일은 `data\ingest_manifest.json` 의 해시로 건너뜁니다.
+- **크레딧 부족 대응:** OpenAI 크레딧 부족(429 insufficient_quota)이나 키 오류(401/403)는 재시도 없이 바로 Claude/Gemini 로 대체하고,
+  그 제공사를 30분간 건너뜁니다(`LLM_SKIP_FAILED_PROVIDER_MINUTES`). GPT 담당 역할(strategist, me_eng, 교차 리뷰)도 그대로 진행됩니다.
 
 ## v0.2 기능 요약
 
@@ -83,7 +109,7 @@ python -m pytest
 - **과부하 대응:** 503 과부하·429 한도 초과·타임아웃 같은 일시 장애는 `LLM_MAX_RETRIES`(기본 3)회 재시도(2초부터 2배씩 대기)합니다.
   그래도 실패하면 키가 있는 다른 제공사(Claude → OpenAI → Gemini 순)로 같은 요청을 자동 대체합니다(`LLM_FALLBACK=0` 으로 끔).
   대체되면 진행 메시지에 `🔁 ... 로 대체 실행` 이 표시되고, 산출물에는 실제 작성 모델이 기록되어 교차 리뷰도 그 기준으로 고릅니다.
-  키 오류나 잘못된 요청 같은 일시 장애가 아닌 오류는 대체하지 않고 그대로 알립니다. 임베딩은 재시도만 합니다.
+  크레딧 부족·키 오류는 재시도 없이 바로 대체합니다(v0.3). 잘못된 요청(400) 같은 오류는 대체하지 않고 그대로 알립니다. 임베딩은 재시도만 합니다.
 
 ## 동작 요약
 

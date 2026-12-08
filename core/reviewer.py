@@ -85,8 +85,10 @@ class Reviewer:
     def reviewer_provider(self, author_provider: str) -> Provider:
         """교차 모델 선택. 선호 리뷰어 키가 없으면 작성자와 다른 사용 가능한 제공사, 그래도 없으면 동일 제공사."""
         preferred: Provider = "claude" if author_provider == "openai" else "openai"
-        available = self.settings.available_providers()
-        if preferred in available:
+        healthy = getattr(self.llm, "is_healthy", lambda p: True)
+        # 크레딧 부족 등으로 잠시 제외된 제공사는 뒤로 미룬다
+        available = sorted(self.settings.available_providers(), key=lambda p: not healthy(p))
+        if preferred in available and healthy(preferred):
             return preferred
         for p in available:
             if p != author_provider:
@@ -126,7 +128,7 @@ class Reviewer:
             f"<report>\n{content[:_MAX_REVIEW_CHARS]}\n</report>\n</artifact>"
         )
         llm_review, usage = await self.llm.generate_structured(
-            provider, model, REVIEWER_PROMPT, user_prompt, ReviewLLM
+            provider, model, REVIEWER_PROMPT, user_prompt, ReviewLLM, avoid=artifact.author_provider,
         )
         all_issues = issues + llm_review.issues
         decision = "REJECT" if (llm_review.decision == "REJECT" or has_blocking(all_issues)) else "PASS"

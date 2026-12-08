@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from dataclasses import dataclass
@@ -15,8 +16,10 @@ from typing import Any, Awaitable, Callable, Optional
 from core.blackboard import Blackboard
 from core.config import Provider, Settings
 from core.llm_clients import LLMClientProtocol
+from core.safe_calc import safe_calculate
 from core.schemas import (
-    Actor, AgentOutputLLM, Artifact, ArtifactType, PPTAgentOutputLLM, ProjectBlackboard, SummaryCard,
+    Actor, AgentOutputLLM, Artifact, ArtifactType, CalcRequestLLM, PMOAgentOutputLLM, PPTAgentOutputLLM,
+    ProjectBlackboard, SearchQueriesLLM, SummaryCard,
 )
 
 from .prompts import agent_system_prompt
@@ -49,6 +52,24 @@ _KNOWLEDGE_CHARS = 900
 
 KnowledgeFn = Callable[[str, str], Awaitable[list[dict[str, Any]]]]
 
+# v0.3: 실행 전 외부 리서치(웹/논문/특허)를 주입하는 에이전트와 사용할 도구 (명세서 v0.3 7.2)
+WEB_AGENTS: dict[str, tuple[str, ...]] = {
+    "researcher": ("market", "pubmed", "patent"),
+    "strategist": ("market",),
+}
+# v0.3: 출력의 calculations 를 Python 으로 검산하는 에이전트
+CALC_AGENTS = {"strategist", "hw_eng", "me_eng"}
+COST_KEY = "est_proto_cost_krw"
+_WEB_RESULTS = 4
+_WEB_CHARS = 700
+
+QUERY_PROMPT = """\
+너는 뷰티디바이스 선행연구팀의 리서치 검색어 설계자다.
+지시와 PoC 헌장을 읽고 외부 검색에 쓸 검색어 3개를 만든다.
+- market_query: 시장 동향·경쟁 제품 스펙·리뷰를 찾는 웹 검색어 (한국어 또는 영어, 10단어 이내)
+- pubmed_query: PubMed 영어 검색어. 기전·효능·안전성 키워드 3~6개 (예: radiofrequency skin tightening collagen)
+- patent_query: 선행 특허 검색용 영어 검색어 (장치 구성 중심, 10단어 이내)"""
+
 _TEXT_SUFFIXES = {".txt", ".md", ".csv", ".json", ".log"}
 _ATTACH_PREVIEW_CHARS = 4000
 
@@ -62,6 +83,20 @@ def summary_to_text(card: SummaryCard) -> str:
     return json.dumps(card.model_dump(), ensure_ascii=False)
 
 
+def wbs_path_for(artifact: Artifact) -> Path:
+    """pmo_wbs 산출물의 PrototypeWBS JSON 경로."""
+    p = Path(artifact.content_path)
+    return p.with_name(f"{p.stem}_wbs.json")
+
+
+def _fmt_num(value: Any) -> str:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return str(value)
+    if float(value).is_integer():
+        return f"{int(value):,}"
+    return f"{value:,.4g}" if abs(value) >= 1000 else f"{value:.4g}"
+
+
 def deck_path_for(artifact: Artifact) -> Path:
     """ppt_builder 산출물의 SlideDeckSpec JSON 경로."""
     p = Path(artifact.content_path)
@@ -70,11 +105,99 @@ def deck_path_for(artifact: Artifact) -> Path:
 
 class AgentRunner:
     def __init__(self, settings: Settings, llm: LLMClientProtocol, blackboard: Blackboard,
-                 knowledge: Optional[KnowledgeFn] = None):
+                 knowledge: Optional[KnowledgeFn] = None, tools: Any = None):
         self.settings = settings
         self.llm = llm
         self.bb = blackboard
         self.knowledge = knowledge
+        self.tools = tools  # MCPGateway (web / compute 도구). 없으면 웹 리서치 생략, 계산은 로컬 계산기
+        self._web_cache: dict[tuple[str, str, str], dict[str, list[dict[str, Any]]]] = {}
+
+    # ------------------------------------------------------------ v0.3 외부 리서치
+    async def fetch_web(self, agent_id: str, project: ProjectBlackboard, instruction: str) -> dict[str, list[dict[str, Any]]]:
+        kinds = WEB_AGENTS.get(agent_id)
+        if not kinds or self.tools is None or not self.settings.web_research:
+            return {}
+        key = (project.project_id, agent_id, instruction)
+        if key in self._web_cache:  # 반려 후 재작성 때는 같은 검색 결과 재사용
+            return self._web_cache[key]
+        try:
+            provider = self.provider_for(agent_id)
+            queries, _ = await self.llm.generate_structured(
+                provider, self.settings.model_for(provider), QUERY_PROMPT,
+                "<poc_charter>\n" + project.charter.model_dump_json() + "\n</poc_charter>\n"
+                f"<project name=\"{project.project_name}\" />\n<instruction>\n{instruction}\n</instruction>",
+                SearchQueriesLLM)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("검색어 생성 실패(%s): %s", agent_id, exc)
+            return {}
+        calls = {
+            "market": lambda: self.tools.search_web_market(queries.market_query, _WEB_RESULTS),
+            "pubmed": lambda: self.tools.search_pubmed_papers(queries.pubmed_query, _WEB_RESULTS),
+            "patent": lambda: self.tools.search_patents(queries.patent_query, _WEB_RESULTS),
+        }
+
+        async def one(kind: str) -> list[dict[str, Any]]:
+            try:
+                return list(await calls[kind]())
+            except Exception as exc:  # noqa: BLE001  검색 실패가 에이전트 실행을 막지 않게
+                log.warning("외부 검색 실패(%s/%s): %s", agent_id, kind, exc)
+                return []
+
+        results = await asyncio.gather(*[one(k) for k in kinds])
+        web = {k: r for k, r in zip(kinds, results) if r}
+        web["_queries"] = [{"market": queries.market_query, "pubmed": queries.pubmed_query,  # type: ignore[list-item]
+                            "patent": queries.patent_query}]
+        self._web_cache[key] = web
+        return web
+
+    @staticmethod
+    def web_block(web: dict[str, list[dict[str, Any]]]) -> str:
+        lines: list[str] = []
+        for item in web.get("market", []):
+            lines.append(f"- [웹] {item.get('title')} <{item.get('url')}>\n  {str(item.get('content', ''))[:_WEB_CHARS]}")
+        for item in web.get("pubmed", []):
+            lines.append(f"- [논문 PMID {item.get('pmid')}] {item.get('title')} ({item.get('journal')}, {item.get('year')}) "
+                         f"<{item.get('url')}>\n  {str(item.get('abstract', ''))[:_WEB_CHARS]}")
+        for item in web.get("patent", []):
+            lines.append(f"- [특허 {item.get('patent_number') or '번호 미상'}] {item.get('title')} <{item.get('url')}>\n"
+                         f"  {str(item.get('summary', ''))[:_WEB_CHARS]}")
+        if not lines:
+            return ""
+        return ("<web_research>\n외부 검색 결과다. 인용할 때는 반드시 URL 또는 PMID/특허번호를 함께 적고, "
+                "검색 결과에 없는 내용은 [추정] 으로 표기하라.\n" + "\n".join(lines) + "\n</web_research>")
+
+    # ------------------------------------------------------------ v0.3 계산 검증
+    async def _calc(self, calc: CalcRequestLLM) -> dict[str, Any]:
+        variables = {v.name: v.value for v in calc.variables}
+        if self.tools is not None:
+            try:
+                return dict(await self.tools.run_engineering_calc(calc.expression, variables))
+            except Exception as exc:  # noqa: BLE001
+                log.warning("계산 MCP 실패, 로컬 계산기로 대체: %s", exc)
+        return await asyncio.to_thread(safe_calculate, calc.expression, variables)
+
+    async def verify_calculations(self, calcs: list[CalcRequestLLM]) -> tuple[str, dict[str, Any]]:
+        """계산식을 Python 으로 검산해 보고서용 Markdown 표와 덮어쓸 지표를 돌려준다."""
+        if not calcs:
+            return "", {}
+        results = await asyncio.gather(*[self._calc(c) for c in calcs[:12]])
+        rows = ["", "## 계산 검증 (Python)", "",
+                "에이전트가 제시한 계산식을 제한된 Python 계산기로 다시 계산한 값이다. 본문 수치와 다르면 이 표가 우선한다.", "",
+                "| 항목 | 계산식 | 결과 | 단위 |", "|---|---|---|---|"]
+        metrics: dict[str, Any] = {}
+        for c, r in zip(calcs, results):
+            expr = " ".join(c.expression.split()).replace("|", "\\|")[:160]
+            if r.get("ok"):
+                value = r.get("result")
+                if c.name == COST_KEY and isinstance(value, (int, float)):
+                    value = int(round(value))
+                metrics[c.name] = value
+                shown = _fmt_num(value)
+            else:
+                shown = f"계산 오류: {r.get('error')}"
+            rows.append(f"| {c.name} | `{expr}` | {shown} | {c.unit} |")
+        return "\n".join(rows) + "\n", metrics
 
     async def fetch_knowledge(self, agent_id: str, instruction: str, project_id: str) -> list[dict[str, Any]]:
         if agent_id not in RAG_AGENTS or self.knowledge is None:
@@ -97,6 +220,7 @@ class AgentRunner:
         fix_instructions: Optional[list[str]] = None,
         attachments: Optional[list[str]] = None,
         knowledge: Optional[list[dict[str, Any]]] = None,
+        web: Optional[dict[str, list[dict[str, Any]]]] = None,
     ) -> str:
         parts = [
             f"<project name=\"{project.project_name}\" phase=\"{project.phase}\" />",
@@ -125,6 +249,10 @@ class AgentRunner:
                 f"{str(k.get('text', ''))[:_KNOWLEDGE_CHARS]}"
                 for k in knowledge
             ) + "\n</knowledge>")
+        if web:
+            block = self.web_block(web)
+            if block:
+                parts.append(block)
         parts.append(f"<instruction>\n{instruction}\n</instruction>")
         if fix_instructions:
             parts.append("<fix_instructions>\n이전 버전이 리뷰에서 반려되었다. 아래 지시를 모두 반영해 다시 작성하라.\n"
@@ -151,14 +279,32 @@ class AgentRunner:
         spec = AGENT_SPECS[agent_id]
         provider = self.provider_for(agent_id)
         model = self.settings.model_for(provider)
-        knowledge = await self.fetch_knowledge(agent_id, instruction, project.project_id)
+        knowledge, web = await asyncio.gather(
+            self.fetch_knowledge(agent_id, instruction, project.project_id),
+            self.fetch_web(agent_id, project, instruction))
         user_prompt = self.build_user_prompt(project, instruction, input_artifacts or [], fix_instructions,
-                                             attachments, knowledge)
+                                             attachments, knowledge, web)
 
-        schema = PPTAgentOutputLLM if agent_id == "ppt_builder" else AgentOutputLLM
+        schema: type = AgentOutputLLM
+        if agent_id == "ppt_builder":
+            schema = PPTAgentOutputLLM
+        elif agent_id == "pmo_wbs":
+            schema = PMOAgentOutputLLM
         output, usage = await self.llm.generate_structured(
             provider, model, agent_system_prompt(agent_id), user_prompt, schema
         )
+        report = output.report_markdown
+        card = output.summary.to_card()
+        calc_metrics: dict[str, Any] = {}
+        if agent_id in CALC_AGENTS and isinstance(output, AgentOutputLLM) and output.calculations:
+            section, calc_metrics = await self.verify_calculations(output.calculations)
+            report = report.rstrip() + "\n" + section
+            # 같은 이름의 지표와 시제품 비용은 검산값으로 덮어써 리뷰어 예산 검사에 쓰이게 한다
+            for name, value in calc_metrics.items():
+                if name == COST_KEY or name in card.key_metrics:
+                    card.key_metrics[name] = value
+        if isinstance(output, PMOAgentOutputLLM):
+            report = report.rstrip() + "\n\n" + wbs_markdown(output.wbs)
 
         version = self.bb.next_version(project.project_id, spec.artifact_type)
         artifact_id = self.bb.new_artifact_id(project.project_id, spec.artifact_type, version)
@@ -171,13 +317,33 @@ class AgentRunner:
             author=agent_actor(agent_id),
             author_model=f"{usage.get('provider', provider)}:{usage.get('model', model)}",  # 대체 실행 시 실제 모델
             status="draft",
-            summary=output.summary.to_card(),
+            summary=card,
             content_path=str(content_path),
         )
         if isinstance(output, PPTAgentOutputLLM):
             deck_path_for(artifact).parent.mkdir(parents=True, exist_ok=True)
             deck_path_for(artifact).write_text(output.deck.to_spec().model_dump_json(indent=1), encoding="utf-8")
-        self.bb.save_artifact(artifact, content=output.report_markdown)
+        if isinstance(output, PMOAgentOutputLLM):
+            wbs_path_for(artifact).parent.mkdir(parents=True, exist_ok=True)
+            wbs_path_for(artifact).write_text(output.wbs.model_dump_json(indent=1), encoding="utf-8")
+        self.bb.save_artifact(artifact, content=report)
         if knowledge:
             usage = {**usage, "knowledge_hits": len(knowledge)}
+        web_hits = sum(len(v) for k, v in web.items() if not k.startswith("_"))
+        if web_hits:
+            usage = {**usage, "web_hits": web_hits}
+        if calc_metrics:
+            usage = {**usage, "calc_verified": len(calc_metrics)}
         return artifact, usage
+
+
+def wbs_markdown(wbs: Any) -> str:
+    rows = ["## WBS 표", "", f"총 {wbs.total_weeks}주 · 계획 예산 {wbs.total_budget_krw:,}원", "",
+            "| ID | 단계 | 직군 | 작업 | 산출물 | 시작 주 | 기간(주) | 비용(원) | 선행 |",
+            "|---|---|---|---|---|---|---|---|---|"]
+    for t in sorted(wbs.tasks, key=lambda t: (t.start_week, t.task_id)):
+        rows.append(f"| {t.task_id} | {t.phase} | {t.discipline} | {t.task_name} | {t.deliverable} | "
+                    f"{t.start_week} | {t.duration_weeks} | {t.est_cost_krw:,} | {t.dependency or '-'} |")
+    total = sum(t.est_cost_krw for t in wbs.tasks)
+    rows.append(f"\n작업 비용 합계: {total:,}원")
+    return "\n".join(rows) + "\n"

@@ -15,6 +15,9 @@ python-pptx>=1.0.2
 matplotlib>=3.9.0
 Pillow>=10.4.0
 pywin32>=308; sys_platform == "win32"
+# v0.3: 외부 리서치 / 계산·엑셀
+tavily-python>=0.5.0
+openpyxl>=3.1.5
 # 개발/테스트
 pytest>=8.0
 pytest-asyncio>=0.23
