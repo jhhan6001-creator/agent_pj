@@ -15,11 +15,12 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Literal, Optional
 
-from agents.registry import AGENT_SPECS, AgentRunner
+from agents.registry import AGENT_SPECS, AgentRunner, deck_path_for
 
-from .blackboard import Blackboard
+from .blackboard import Blackboard, safe_name
 from .config import Settings
 from .llm_clients import LLMClient, LLMClientProtocol, MockLLMClient
+from .mcp_client import MCPGateway
 from .reviewer import Reviewer
 from .router import PLAYBOOK_PHASE, Router
 from .schemas import Actor, Artifact, IncomingEvent, ReviewResult, SubTask, TaskPlan
@@ -41,6 +42,8 @@ class EngineResult:
     reviews: list[ReviewResult] = field(default_factory=list)
     gate: Optional[dict[str, Any]] = None
     usage: list[dict[str, Any]] = field(default_factory=list)
+    files: list[str] = field(default_factory=list)       # Slack 에 업로드할 파일 (.pptx 등)
+    notes: list[str] = field(default_factory=list)       # 부가 안내 (PPT QA 결과 등)
 
     def usage_totals(self) -> dict[str, dict[str, int]]:
         totals: dict[str, dict[str, int]] = defaultdict(lambda: {"calls": 0, "input_tokens": 0, "output_tokens": 0})
@@ -62,6 +65,8 @@ class _TaskOutcome:
     review: Optional[ReviewResult] = None
     error: str = ""
     usage: list[dict[str, Any]] = field(default_factory=list)
+    files: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
 
 
 def build_llm(settings: Settings) -> LLMClientProtocol:
@@ -69,15 +74,77 @@ def build_llm(settings: Settings) -> LLMClientProtocol:
 
 
 class Engine:
-    def __init__(self, settings: Settings, llm: Optional[LLMClientProtocol] = None, blackboard: Optional[Blackboard] = None):
+    def __init__(self, settings: Settings, llm: Optional[LLMClientProtocol] = None, blackboard: Optional[Blackboard] = None,
+                 mcp: Optional[MCPGateway] = None):
         settings.ensure_dirs()
         self.settings = settings
         self.llm = llm or build_llm(settings)
         self.bb = blackboard or Blackboard(settings.db_path, settings.workspace_dir)
+        if mcp is None and settings.mcp_enabled:
+            mcp = MCPGateway(settings, llm=self.llm)
+        self.mcp = mcp
         self.router = Router(settings, self.llm, self.bb)
         self.reviewer = Reviewer(settings, self.llm, self.bb)
-        self.runner = AgentRunner(settings, self.llm, self.bb)
+        self.runner = AgentRunner(settings, self.llm, self.bb, knowledge=self._search_knowledge if mcp else None)
         self._locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+
+    async def close(self) -> None:
+        if self.mcp is not None:
+            await self.mcp.close()
+
+    # ================================================================ v0.2: RAG / PPT MCP
+    async def _search_knowledge(self, query: str, project_id: str) -> list[dict[str, Any]]:
+        assert self.mcp is not None
+        return await self.mcp.search_knowledge(query, project_id, top_k=self.settings.rag_top_k)
+
+    async def ingest_attachments(self, project_id: str, paths: list[str], on_progress: ProgressFn = None,
+                                 tier: str = "project", domain: str = "general") -> list[dict[str, Any]]:
+        """PDF/PPTX 첨부를 지식창고에 등록. 다른 형식은 건너뛴다."""
+        docs = [p for p in paths if p.lower().endswith((".pdf", ".pptx"))]
+        if not docs:
+            return []
+        if self.mcp is None:
+            await _emit(on_progress, "⚠️ MCP 가 꺼져 있어(MCP_ENABLED=0) 첨부 문서를 지식창고에 등록하지 않았습니다.")
+            return []
+        results = []
+        for path in docs:
+            name = path.replace("\\", "/").rsplit("/", 1)[-1]
+            await _emit(on_progress, f"📚 [RAG] {name} 멀티모달 분석 중...")
+            try:
+                res = await self.mcp.ingest_document(path, tier, project_id, domain)
+                results.append(res)
+                await _emit(on_progress, f"📚 첨부 문서 {res.get('pages', 0)}페이지 멀티모달 분석 및 "
+                                         f"{'프로젝트' if tier == 'project' else tier} 지식창고 등록 완료 ({name})")
+            except Exception as exc:  # noqa: BLE001
+                log.exception("문서 인덱싱 실패: %s", path)
+                results.append({"source_file": name, "error": str(exc)})
+                await _emit(on_progress, f"❌ [RAG] {name} 등록 실패: {exc}")
+        return results
+
+    async def _build_pptx(self, project_id: str, artifact: Artifact, on_progress: ProgressFn) -> tuple[list[str], list[str]]:
+        """ppt_builder 산출물의 SlideDeckSpec 으로 .pptx 생성 (PPT MCP). (files, notes)"""
+        deck_path = deck_path_for(artifact)
+        if not deck_path.exists():
+            return [], ["⚠️ 슬라이드 스펙(JSON)이 없어 .pptx 를 만들지 못했습니다."]
+        if self.mcp is None:
+            return [], [f"ℹ️ MCP 가 꺼져 있어 .pptx 대신 스토리보드만 저장했습니다: {deck_path}"]
+        await _emit(on_progress, "🖼️ [PPT MCP] 템플릿 주입 → 차트 생성 → Visual QA 중...")
+        project = self.bb.get_project(project_id)
+        filename = f"{safe_name(project.project_name)}_exec_pitch_v{artifact.version}.pptx"
+        try:
+            res = await self.mcp.build_presentation(deck_path.read_text(encoding="utf-8"), project_id, filename,
+                                                    self.settings.ppt_visual_qa)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("PPT 생성 실패")
+            return [], [f"❌ .pptx 생성 실패: {exc}"]
+        fixes = len(res.get("qa_fix_log", []))
+        method = res.get("render_method", "")
+        qa = ("QA 통과" if res.get("qa_passed") else "QA 일부 미해결") + (f", 자동 수정 {fixes}건" if fixes else "")
+        if method in ("none", "disabled"):
+            qa += ", 이미지 검수 생략(텍스트 넘침 추정만)"
+        note = f"📎 PPT 생성 완료 ({res.get('slide_count')}장, {qa}): {res.get('pptx_path')}"
+        await _emit(on_progress, note)
+        return [res["pptx_path"]], [note]
 
     # ================================================================ 진입점
     async def handle_event(self, event: IncomingEvent, on_progress: ProgressFn = None,
@@ -182,10 +249,10 @@ class Engine:
                     art = self.bb.get_artifact(aid)
                     if art and art.status == "verified":
                         self.bb.set_artifact_status(aid, "approved")
-                await _emit(on_progress, "✅ 승인 완료. ⚡ [PPT Builder] 경영진 보고 스토리보드 생성 중...")
+                await _emit(on_progress, "✅ 승인 완료. ⚡ [PPT Builder] 경영진 보고 슬라이드 설계 중...")
                 ppt_task = SubTask(
                     task_id="t_ppt", agent_id="ppt_builder",
-                    instruction="지금까지 승인된 PoC 제안 산출물을 경영진 보고용 슬라이드 스토리보드로 정리하라.",
+                    instruction="지금까지 승인된 PoC 제안 산출물을 경영진 보고용 슬라이드(SlideDeckSpec)와 스토리보드로 정리하라.",
                     input_artifact_ids=list(completed.values()),
                 )
                 ppt_plan = TaskPlan(tier="tier1_targeted", intent_summary="PoC 제안 PPT 스토리보드 생성", subtasks=[ppt_task])
@@ -221,6 +288,8 @@ class Engine:
         usage: list[dict[str, Any]] = []
         produced: list[Artifact] = []
         reviews: list[ReviewResult] = []
+        files: list[str] = []
+        notes: list[str] = []
 
         while True:
             pending = [t for t in tasks.values() if t.task_id not in completed]
@@ -240,6 +309,8 @@ class Engine:
                     produced.append(o.artifact)
                 if o.review:
                     reviews.append(o.review)
+                files.extend(o.files)
+                notes.extend(o.notes)
             stop = self._collect(outcomes, completed, usage)
             if stop is not None:
                 res = await self._stop_with(stop, project_id, thread_id, plan, completed, attachments, outcomes, usage,
@@ -262,12 +333,12 @@ class Engine:
             }
             self._set_gate(project_id, gate)
             return EngineResult(
-                "gate", "🛑 [HumanGate] PoC 제안 검토가 끝났습니다. PPT 스토리보드 생성을 승인해 주세요.",
+                "gate", "🛑 [HumanGate] PoC 제안 검토가 끝났습니다. 경영진 보고용 PPT 생성을 승인해 주세요.",
                 project_id, thread_id, plan=plan, artifacts=final_artifacts, reviews=reviews, gate=gate, usage=usage,
             )
 
         return EngineResult("completed", f"🎉 완료: {plan.intent_summary}", project_id, thread_id,
-                            plan=plan, artifacts=final_artifacts, reviews=reviews, usage=usage)
+                            plan=plan, artifacts=final_artifacts, reviews=reviews, usage=usage, files=files, notes=notes)
 
     @staticmethod
     def _collect(outcomes: list[_TaskOutcome], completed: dict[str, str], usage: list[dict[str, Any]]) -> Optional[str]:
@@ -347,6 +418,8 @@ class Engine:
                     tag = f" (리뷰: {review.reviewer_model})" if task.require_llm_review else ""
                     await _emit(on_progress, f"✅ [{name}] 완료: {artifact.summary.headline}{tag}")
                     outcome = _TaskOutcome(task, "ok", artifact, review)
+                    if task.agent_id == "ppt_builder":
+                        outcome.files, outcome.notes = await self._build_pptx(project_id, artifact, on_progress)
                     break
 
                 self.bb.set_artifact_status(artifact.artifact_id, "rejected")
@@ -387,6 +460,8 @@ def format_result(result: EngineResult, max_artifacts: int = 8) -> str:
             lines.append(f"• {f}")
         if card.open_risks:
             lines.append(f"⚠ 리스크: {card.open_risks[0]}")
+    for note in result.notes:
+        lines.append(f"\n{note}")
     if result.gate and result.gate.get("kind") == "escalation":
         for esc in result.gate.get("escalations", []):
             for issue in esc.get("issues", [])[:3]:

@@ -18,6 +18,7 @@ usage 형식: {"provider", "model", "input_tokens", "output_tokens"}
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import logging
 import re
@@ -47,6 +48,11 @@ class LLMClientProtocol(Protocol):
     async def generate_structured(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str, response_schema: type[T]
     ) -> tuple[T, dict[str, Any]]: ...
+
+    async def generate_vision(
+        self, provider: Provider, model: str, system_prompt: str, user_prompt: str,
+        images: list[bytes], response_schema: Optional[type[T]] = None,
+    ) -> tuple[Any, dict[str, Any]]: ...
 
 
 def _usage(provider: str, model: str, input_tokens: Optional[int], output_tokens: Optional[int]) -> dict[str, Any]:
@@ -197,6 +203,71 @@ class LLMClient:
         raise LLMError(f"알 수 없는 provider: {provider}")
 
 
+
+    # ------------------------------------------------------------ 멀티모달 (v0.2)
+    async def generate_vision(
+        self, provider: Provider, model: str, system_prompt: str, user_prompt: str,
+        images: list[bytes], response_schema: Optional[type[T]] = None,
+    ) -> tuple[Any, dict[str, Any]]:
+        """PNG 이미지 + 텍스트 → 텍스트(또는 response_schema 구조화 출력)."""
+        if provider == "gemini":
+            from google.genai import types
+            parts: list[Any] = [types.Part.from_bytes(data=img, mime_type="image/png") for img in images]
+            parts.append(user_prompt)
+            config: dict[str, Any] = {"system_instruction": system_prompt}
+            if response_schema is not None:
+                config.update(response_mime_type="application/json", response_schema=response_schema)
+            resp = await self._gem().aio.models.generate_content(
+                model=model, contents=parts, config=types.GenerateContentConfig(**config))
+            u = resp.usage_metadata
+            usage = _usage(provider, model, getattr(u, "prompt_token_count", 0), getattr(u, "candidates_token_count", 0))
+            if response_schema is None:
+                return resp.text or "", usage
+            parsed = resp.parsed if isinstance(resp.parsed, response_schema) else None
+            return parsed or response_schema.model_validate_json(_extract_json(resp.text or "")), usage
+
+        if provider == "claude":
+            content: list[dict[str, Any]] = [
+                {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(img).decode()}}
+                for img in images
+            ]
+            content.append({"type": "text", "text": user_prompt})
+            kwargs: dict[str, Any] = dict(model=model, max_tokens=MAX_OUTPUT_TOKENS, system=system_prompt,
+                                          messages=[{"role": "user", "content": content}], **self._claude_extra())
+            if response_schema is None:
+                resp = await self._claude().beta.messages.create(**kwargs)
+                self._check_claude_stop(resp)
+                text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+                return text, _usage(provider, model, resp.usage.input_tokens, resp.usage.output_tokens)
+            resp = await self._claude().beta.messages.parse(output_format=response_schema, **kwargs)
+            self._check_claude_stop(resp)
+            parsed = resp.parsed_output
+            if parsed is None:
+                text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+                parsed = response_schema.model_validate_json(_extract_json(text))
+            return parsed, _usage(provider, model, resp.usage.input_tokens, resp.usage.output_tokens)
+
+        if provider == "openai":
+            content_o: list[dict[str, Any]] = [
+                {"type": "input_image", "image_url": "data:image/png;base64," + base64.b64encode(img).decode()}
+                for img in images
+            ]
+            content_o.append({"type": "input_text", "text": user_prompt})
+            inp = [{"role": "user", "content": content_o}]
+            if response_schema is None:
+                resp = await self._oai().responses.create(model=model, instructions=system_prompt, input=inp,
+                                                          max_output_tokens=MAX_OUTPUT_TOKENS)
+                u = resp.usage
+                return resp.output_text, _usage(provider, model, getattr(u, "input_tokens", 0), getattr(u, "output_tokens", 0))
+            resp = await self._oai().responses.parse(model=model, instructions=system_prompt, input=inp,
+                                                     text_format=response_schema, max_output_tokens=MAX_OUTPUT_TOKENS)
+            parsed = resp.output_parsed or response_schema.model_validate_json(_extract_json(resp.output_text))
+            u = resp.usage
+            return parsed, _usage(provider, model, getattr(u, "input_tokens", 0), getattr(u, "output_tokens", 0))
+
+        raise LLMError(f"알 수 없는 provider: {provider}")
+
+
 # =============================================================================
 # 모의 LLM (API 키 없이 E2E 드라이런/테스트)
 # =============================================================================
@@ -280,6 +351,8 @@ class MockLLMClient:
         if response_schema is s.AgentOutputLLM:
             m = _AGENT_MARK.search(system_prompt)
             return self._agent(m.group(1) if m else "researcher", user_prompt), usage  # type: ignore[return-value]
+        if response_schema is s.PPTAgentOutputLLM:
+            return self._ppt_agent(), usage  # type: ignore[return-value]
         if response_schema is s.ReviewLLM:
             self._review_calls += 1
             if self._review_calls <= self.reject_first:
@@ -293,6 +366,27 @@ class MockLLMClient:
                 ), usage
             return s.ReviewLLM(decision="PASS", advisory_notes=["[MOCK] 양산 이관 시 EMC 검토 필요"]), usage  # type: ignore[return-value]
         raise LLMError(f"MockLLMClient 가 모르는 스키마: {response_schema.__name__}")
+
+    async def generate_vision(
+        self, provider: Provider, model: str, system_prompt: str, user_prompt: str,
+        images: list[bytes], response_schema: Optional[type[T]] = None,
+    ) -> tuple[Any, dict[str, Any]]:
+        """모의 Vision: 프롬프트의 <page_text> 를 그대로 구조화 마크다운처럼 돌려주고, QA 는 항상 통과."""
+        self.calls.append({"kind": "vision", "provider": provider, "model": model, "images": len(images),
+                           "schema": response_schema.__name__ if response_schema else None})
+        await asyncio.sleep(self.delay)
+        usage = _usage(provider, model, 258 * len(images), 100)
+        if response_schema is None:
+            m = re.search(r"<page_text>\s*(.*?)\s*</page_text>", user_prompt, re.S)
+            text = (m.group(1) if m else "").strip()
+            return f"## [MOCK 멀티모달 파싱]\n\n{text or '(텍스트 없음)'}", usage
+        fields = response_schema.model_fields
+        data: dict[str, Any] = {}
+        if "passed" in fields:
+            data["passed"] = True
+        if "issues" in fields:
+            data["issues"] = []
+        return response_schema.model_validate(data), usage
 
     # ---------------------------------------------------------------- helpers
     @staticmethod
@@ -339,6 +433,56 @@ class MockLLMClient:
         return s.RouterDecisionLLM(
             tier="tier0_direct", intent_summary="[MOCK] 단순 질의", charter_updates=charter,
             direct_answer=f"[MOCK 답변] '{msg[:60]}' 에 대한 간단한 답변입니다.",
+        )
+
+    def _ppt_agent(self):
+        from . import schemas as s
+
+        deck = s.SlideDeckSpecLLM(
+            deck_title="RF 홈뷰티 디바이스 선행과제 기획안",
+            subtitle="Benchtop PoC → Working Mockup 검증 계획 (MOCK)",
+            slides=[
+                s.SlideItemLLM(slide_no=1, layout_type="cover", action_title="RF 홈뷰티 디바이스 선행과제 기획안",
+                               subtitle="선행연구팀 · 경영진 보고 초안"),
+                s.SlideItemLLM(slide_no=2, layout_type="exec_summary", action_title="10주 내 42℃ 유지 PoC로 탄력 개선 가설 검증",
+                               bullets=["가설: 42℃ 5분 유지로 콜라겐 리모델링", "예산: 시제품 2,000만원 이내",
+                                        "판정: KPI 2개 충족 시 Go", "다음 단계: 승인 시 Benchtop 착수"],
+                               speaker_notes="Q. 의료기기 아닌가? A. 출력·온도 상한으로 미용기기 범위 유지"),
+                s.SlideItemLLM(slide_no=3, layout_type="spec_comparison", action_title="경쟁사 대비 온도 제어 정밀도가 차별점",
+                               table_data=s.TableData(headers=["항목", "자사안", "경쟁사 A", "경쟁사 B"],
+                                                      rows=[["주파수", "1MHz", "1MHz", "0.5MHz"],
+                                                            ["온도 센서", "NTC 2ch", "1ch", "없음"],
+                                                            ["가격대", "미정", "39만원", "29만원"]]),
+                               bullets=["온도 센서 2채널로 화상 리스크 최소화"]),
+                s.SlideItemLLM(slide_no=4, layout_type="chart_insight", action_title="5분 유지 시 진피 온도 3℃ 상승 예상",
+                               chart_spec=s.ChartSpecLLM(chart_type="line", title="시간별 피부 온도 (추정)",
+                                                         labels=["0분", "1분", "2분", "3분", "4분", "5분"],
+                                                         datasets=[s.ChartDatasetLLM(name="표피", values=[32, 38, 41, 42, 42, 42]),
+                                                                   s.ChartDatasetLLM(name="진피", values=[34, 36, 37, 38, 39, 39])],
+                                                         unit="℃"),
+                               bullets=["표피 42℃ 도달까지 약 2분 [추정]", "진피 ΔT 3℃ 이상이 KPI2", "과열 45℃ 인터락 필수"]),
+                s.SlideItemLLM(slide_no=5, layout_type="system_overview", action_title="상용 모듈 조합으로 4주 내 Benchtop 구성",
+                               bullets=["HW: RF 앰프 모듈 + 매칭 회로", "FW: ESP32 BLE 튜닝·로깅", "ME: SLA 핸드피스 + 팬텀 지그"]),
+                s.SlideItemLLM(slide_no=6, layout_type="roadmap_wbs", action_title="10주 3단계 로드맵",
+                               bullets=["W1-3 Benchtop PoC", "W4-7 Working Mockup", "W8-9 효능·안전성 검증", "W10 시연"],
+                               table_data=s.TableData(headers=["단계", "산출물", "판정"],
+                                                      rows=[["Benchtop", "온도 로그", "42±1℃"], ["Mockup", "핸드피스", "조립 완료"],
+                                                            ["검증", "팬텀 데이터", "ΔT≥3℃"]])),
+                s.SlideItemLLM(slide_no=7, layout_type="risk_mitigation", action_title="화상 리스크는 3중 인터락으로 통제",
+                               table_data=s.TableData(headers=["리스크", "영향", "대응"],
+                                                      rows=[["피부 화상", "높음", "45℃ 차단 + 접촉 감지"],
+                                                            ["의료기기 분류", "중간", "출력 상한·효능 표현 제한"],
+                                                            ["부품 리드타임", "낮음", "대체 모듈 2종 확보"]])),
+            ],
+        )
+        return s.PPTAgentOutputLLM(
+            report_markdown="# [ppt_builder] 경영진 보고 스토리보드 (MOCK)\n\n"
+                            + "\n".join(f"{sl.slide_no}. {sl.action_title}" for sl in deck.slides)
+                            + "\n\n이 문서는 MockLLMClient 가 생성한 드라이런용 스토리보드입니다. "
+                              "PoC 핵심 가설 검증 결과를 경영진이 빠르게 판단할 수 있도록 결론 먼저 구성했습니다.\n",
+            summary=s.SummaryCardLLM(headline="경영진 보고용 7장 스토리보드", key_findings=[sl.action_title for sl in deck.slides[1:4]],
+                                     key_metrics=[s.NamedValue(name="슬라이드_수", value="7")]),
+            deck=deck,
         )
 
     def _agent(self, agent_id: str, user_prompt: str):

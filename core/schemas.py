@@ -214,3 +214,90 @@ class ReviewLLM(BaseModel):
     decision: Literal["PASS", "REJECT"]
     issues: list[ReviewIssue] = Field(default_factory=list)
     advisory_notes: list[str] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# v0.2: PPT 빌더 표준 입력 스키마 (SlideDeckSpec)
+# ---------------------------------------------------------------------------
+
+LayoutType = Literal[
+    "cover",             # 0: 표지 (제목, 부제, 날짜/작성자)
+    "exec_summary",      # 1: 핵심 요약 (Action Title + 3단 핵심 카드)
+    "spec_comparison",   # 2: 경쟁사/기술 스펙 비교표
+    "chart_insight",     # 3: 좌측 데이터 차트(PNG) + 우측 핵심 인사이트
+    "system_overview",   # 4: 프로토타입 구성 (HW/FW/ME 3단 요약)
+    "roadmap_wbs",       # 5: Benchtop → Working Mockup → 검증 마일스톤
+    "risk_mitigation",   # 6: 레드팀 리스크 & 대응방안 표
+]
+
+
+class ChartSpec(BaseModel):
+    chart_type: Literal["bar", "line", "pie", "horizontal_bar"]
+    title: str
+    labels: list[str]
+    datasets: list[dict[str, Any]]  # [{"name": "자사안", "values": [10, 20, 30]}]
+    unit: str = ""
+
+
+class TableData(BaseModel):
+    headers: list[str]
+    rows: list[list[str]]
+
+
+class SlideItem(BaseModel):
+    slide_no: int
+    layout_type: LayoutType
+    action_title: str        # 결론형 제목 (30자 이내 권장)
+    subtitle: str = ""
+    bullets: list[str] = Field(default_factory=list)  # 최대 4개, 각 45자 이내
+    table_data: Optional[TableData] = None
+    chart_spec: Optional[ChartSpec] = None
+    speaker_notes: str = ""  # 경영진 예상 질문(Q&A) 및 발표 스크립트
+
+
+class SlideDeckSpec(BaseModel):
+    deck_title: str
+    subtitle: str
+    slides: list[SlideItem]
+
+
+# ---- LLM Structured Output 용 (datasets 를 닫힌 객체로) ----
+
+class ChartDatasetLLM(BaseModel):
+    name: str
+    values: list[float]
+
+
+class ChartSpecLLM(BaseModel):
+    chart_type: Literal["bar", "line", "pie", "horizontal_bar"]
+    title: str
+    labels: list[str]
+    datasets: list[ChartDatasetLLM]
+    unit: str = ""
+
+
+class SlideItemLLM(BaseModel):
+    slide_no: int
+    layout_type: LayoutType
+    action_title: str
+    subtitle: str = ""
+    bullets: list[str] = Field(default_factory=list)
+    table_data: Optional[TableData] = None
+    chart_spec: Optional[ChartSpecLLM] = None
+    speaker_notes: str = ""
+
+
+class SlideDeckSpecLLM(BaseModel):
+    deck_title: str
+    subtitle: str
+    slides: list[SlideItemLLM]
+
+    def to_spec(self) -> SlideDeckSpec:
+        return SlideDeckSpec.model_validate(self.model_dump())
+
+
+class PPTAgentOutputLLM(BaseModel):
+    """ppt_builder 에이전트 출력: 스토리보드 보고서 + 요약 카드 + SlideDeckSpec"""
+    report_markdown: str
+    summary: SummaryCardLLM
+    deck: SlideDeckSpecLLM

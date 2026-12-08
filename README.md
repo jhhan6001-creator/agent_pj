@@ -1,7 +1,9 @@
-# rd-ax-core — 뷰티디바이스 선행연구팀 AI/AX Core v0.1
+# rd-ax-core — 뷰티디바이스 선행연구팀 AI/AX Core v0.2
 
 팀장 1인의 미니 AX 환경에서 시작해, 팀원이 Slack 으로 합류해도 Core 수정 없이 확장할 수 있는
-경량 멀티 에이전트 코어와 Slack Socket Mode 어댑터입니다. 구현 명세는 [`docs/ai_ax_core_v0_1.md`](docs/ai_ax_core_v0_1.md) 에 있습니다.
+경량 멀티 에이전트 코어와 Slack Socket Mode 어댑터입니다. 구현 명세는 [`docs/ai_ax_core_v0_1.md`](docs/ai_ax_core_v0_1.md),
+v0.2(멀티모달 RAG + PPT 빌더 MCP)는 [`docs/ai_ax_v0_2_mcp_rag_ppt.md`](docs/ai_ax_v0_2_mcp_rag_ppt.md) 에 있습니다.
+PC 에서 v0.2 를 확인하는 순서는 [`docs/v0_2_PC_확인_가이드.md`](docs/v0_2_PC_확인_가이드.md) 를 보세요.
 
 ## 구조
 
@@ -17,7 +19,12 @@ core/engine.py          DAG 실행기 (병렬/직렬, 리뷰 루프, HumanGate)
 agents/prompts.py       8개 에이전트 + 라우터 + 리뷰어 프롬프트
 agents/registry.py      에이전트 레지스트리 / 단일 에이전트 실행기
 adapters/cli_app.py     터미널 CLI
-adapters/slack_app.py   Slack Bolt Socket Mode (멘션, 첨부, 버튼 3종)
+adapters/slack_app.py   Slack Bolt Socket Mode (멘션, 첨부 자동 학습, 버튼 3종, .pptx 업로드)
+core/mcp_client.py      로컬 MCP 서버 호출 래퍼 (stdio 하위 프로세스 / inprocess)
+mcp_servers/rag_server.py          3-Tier 멀티모달 RAG (PyMuPDF/PowerPoint PNG → Vision 파싱 → Qdrant Local)
+mcp_servers/ppt_builder_server.py  템플릿 .pptx 생성 + 차트 + Visual QA 자가 수정
+mcp_servers/ppt_render.py          7종 레이아웃 슬롯 규격과 렌더링 공통 코드
+scripts/create_default_template.py 기본 마스터 템플릿 생성 → assets/master_template.pptx
 tests/                  단위·E2E 테스트 (모의 LLM, 키 불필요)
 ```
 
@@ -47,6 +54,17 @@ python run.py --mode slack
 python -m pytest
 ```
 
+## v0.2 기능 요약
+
+- **문서 학습:** Slack 에 PDF/PPTX 를 올리고 봇을 멘션하면 `workspace/{채널}/inputs/` 에 받은 뒤 프로젝트 지식창고에 자동 등록합니다.
+  CLI 에서는 `/ingest "C:\경로\논문.pdf"` 또는 `python run.py --ingest 논문.pdf`. 회사 공용 자료는 `/ingest 경로 company hw` 처럼 tier/domain 을 지정합니다.
+- **지식 주입:** researcher, strategist, hw_eng, fw_eng, me_eng 는 실행 전에 지식창고 상위 5개 청크를 자동으로 참고합니다. 다른 프로젝트 문서는 검색되지 않습니다.
+- **PPT 생성:** PoC 제안 승인 버튼(`✅ 승인 및 PPT 생성`)을 누르면 ppt_builder 가 SlideDeckSpec 을 만들고, PPT MCP 가 `.pptx` 를 만든 뒤 Slack 스레드에 업로드합니다.
+- **Visual QA:** Windows 에서는 PowerPoint 로 슬라이드를 PNG 로 내보내 Vision 모델이 넘침/겹침/여백을 검사하고 최대 2회 자동 수정합니다.
+  PowerPoint 가 없으면 LibreOffice, 둘 다 없으면 글자 수 기반 넘침 추정만 합니다.
+- **템플릿 교체:** 회사 템플릿을 `assets/master_template.pptx` 로 덮어쓰거나 `.env` 의 `PPT_TEMPLATE` 에 경로를 지정합니다. 슬롯 위치는 `mcp_servers/ppt_render.py` 의 `LAYOUTS`.
+- **주의:** 지식창고(Qdrant Local)는 한 번에 한 프로그램만 열 수 있습니다. Slack 봇이 켜져 있을 때 다른 창에서 CLI 로 문서를 등록하면 오류가 납니다.
+
 ## 모델 기본값 (환경변수로 변경 가능)
 
 | 제공사 | 기본값 | 환경변수 | 명세서 v0.1 값 |
@@ -54,6 +72,8 @@ python -m pytest
 | Claude | `claude-sonnet-5-5` | `CLAUDE_MODEL` | claude-sonnet-4-20250514 |
 | Gemini | `gemini-3.1-pro-preview` | `GEMINI_MODEL` | gemini-2.5-pro |
 | OpenAI | `gpt-5.5` | `OPENAI_MODEL` | gpt-4o |
+| Vision (문서 파싱·슬라이드 검수) | `gemini-3.8-flash` | `VISION_MODEL` | gemini-2.5-flash (v0.2) |
+| 임베딩 | `gemini-embedding-001` (768차원) | `EMBEDDING_MODEL`, `EMBEDDING_DIM` | gemini-embedding-001 (v0.2) |
 
 - Gemini 기본값은 preview 모델입니다. 안정판이 필요하면 `GEMINI_MODEL` 로 바꾸세요.
 - 리뷰어만 다른 모델을 쓰려면 `REVIEWER_CLAUDE_MODEL`, `REVIEWER_OPENAI_MODEL` 을 지정합니다.

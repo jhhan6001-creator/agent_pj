@@ -1,0 +1,435 @@
+"""3-Tier 멀티모달 RAG MCP 서버 (명세서 v0.2 4장).
+
+    python mcp_servers/rag_server.py      # stdio MCP 서버로 실행 (보통 core/mcp_client.py 가 자동 실행)
+
+수집: PDF → PyMuPDF 페이지 PNG / PPTX → PowerPoint COM(→ LibreOffice) PNG, 둘 다 안 되면 python-pptx 텍스트·표 추출
+구조화: 페이지 PNG + 추출 텍스트 → Vision 모델(기본 Gemini Flash)이 표·그래프·도면까지 마크다운으로
+저장: Qdrant Local(data/qdrant_local) 컬렉션 rd_ax_knowledge, 3-Tier 메타데이터
+검색 보안: tier=project 는 항상 project_id 일치 조건을 강제
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import logging
+import math
+import re
+import sys
+import uuid
+from pathlib import Path
+from typing import Any, Optional
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from core.blackboard import safe_name  # noqa: E402
+from core.config import PROJECT_ROOT, Settings, load_settings  # noqa: E402
+from core.llm_clients import LLMClientProtocol  # noqa: E402
+
+log = logging.getLogger("rdax.rag")
+
+TIERS = ("company", "project", "domain")
+DOMAINS = ("general", "hw", "fw", "me", "regulatory")
+GLOBAL = "GLOBAL"
+CHUNK_CHARS = 1800
+EMBED_BATCH = 32
+PARSE_CONCURRENCY = 4
+
+PARSE_PROMPT = """\
+너는 뷰티디바이스 선행연구 문서를 지식창고용으로 구조화하는 분석가다.
+이미지는 문서의 한 페이지다. 아래 규칙으로 한국어 Markdown 을 작성하라.
+1. 본문 핵심 내용을 빠짐없이 요약한다 (제목은 ## 로).
+2. 표는 모든 항목과 수치를 Markdown Table 로 그대로 옮긴다. 단위를 유지한다.
+3. 그래프·파형·회로도·기구 도면·블록도는 '### 그림:' 아래에 무엇을 나타내는지, 축/단위, 핵심 수치와 경향, 물리적 의미를 설명한다.
+4. 읽을 수 없는 부분은 추측하지 말고 [판독 불가] 로 표시한다.
+설명 외의 머리말 없이 Markdown 만 출력한다."""
+
+
+# ======================================================================= 임베딩
+class Embedder:
+    def __init__(self, settings: Settings):
+        self.settings = settings
+        self.provider, self.model = settings.resolve_embedding()
+        self.dim = settings.embedding_dim
+        self._client: Any = None
+
+    @property
+    def collection(self) -> str:
+        base = self.settings.rag_collection
+        return base if self.provider == "gemini" else f"{base}_{self.provider}"
+
+    async def embed(self, texts: list[str], *, query: bool = False) -> list[list[float]]:
+        out: list[list[float]] = []
+        for i in range(0, len(texts), EMBED_BATCH):
+            out.extend(await self._embed_batch(texts[i:i + EMBED_BATCH], query))
+        return out
+
+    async def _embed_batch(self, texts: list[str], query: bool) -> list[list[float]]:
+        if self.provider == "mock":
+            return [_hash_embed(t, self.dim) for t in texts]
+        if self.provider == "gemini":
+            from google import genai
+            from google.genai import types
+
+            if self._client is None:
+                self._client = genai.Client(api_key=self.settings.api_keys.get("gemini"))
+            resp = await self._client.aio.models.embed_content(
+                model=self.model, contents=texts,
+                config=types.EmbedContentConfig(
+                    output_dimensionality=self.dim,
+                    task_type="RETRIEVAL_QUERY" if query else "RETRIEVAL_DOCUMENT",
+                ),
+            )
+            return [_normalize(list(e.values)) for e in resp.embeddings]
+        if self.provider == "openai":
+            import openai
+
+            if self._client is None:
+                self._client = openai.AsyncOpenAI(api_key=self.settings.api_keys.get("openai"))
+            resp = await self._client.embeddings.create(model=self.model, input=texts, dimensions=self.dim)
+            return [_normalize(list(d.embedding)) for d in resp.data]
+        raise ValueError(f"알 수 없는 임베딩 제공사: {self.provider}")
+
+
+def _normalize(vec: list[float]) -> list[float]:
+    n = math.sqrt(sum(v * v for v in vec)) or 1.0
+    return [v / n for v in vec]
+
+
+def _hash_embed(text: str, dim: int) -> list[float]:
+    """API 없이 쓰는 문자 bigram 해시 임베딩 (드라이런/테스트용, 어휘 겹침 기반 유사도)."""
+    vec = [0.0] * dim
+    t = re.sub(r"\s+", " ", text.lower())
+    grams = [t[i:i + 2] for i in range(max(len(t) - 1, 1))] + t.split()
+    for g in grams:
+        h = int(hashlib.md5(g.encode("utf-8")).hexdigest(), 16)
+        vec[h % dim] += 1.0 if (h >> 8) & 1 else -1.0
+    return _normalize(vec)
+
+
+# ======================================================================= 페이지 추출
+class PageImage:
+    def __init__(self, page_no: int, image_path: Optional[Path], text: str):
+        self.page_no = page_no
+        self.image_path = image_path
+        self.text = text
+
+
+def pdf_pages(pdf_path: Path, out_dir: Path, stem: str, dpi: int) -> list[PageImage]:
+    import pymupdf
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pages = []
+    with pymupdf.open(str(pdf_path)) as doc:
+        for i, page in enumerate(doc, start=1):
+            png = out_dir / f"{stem}_p{i}.png"
+            page.get_pixmap(dpi=dpi).save(str(png))
+            pages.append(PageImage(i, png, page.get_text("text") or ""))
+    return pages
+
+
+def pptx_text_pages(pptx_path: Path) -> list[PageImage]:
+    """python-pptx 폴백: 슬라이드별 텍스트 + 표(Markdown)."""
+    from pptx import Presentation
+
+    prs = Presentation(str(pptx_path))
+    pages = []
+    for i, slide in enumerate(prs.slides, start=1):
+        lines: list[str] = []
+        for shape in slide.shapes:
+            if getattr(shape, "has_table", False) and shape.has_table:
+                rows = [[c.text.strip().replace("\n", " ") for c in r.cells] for r in shape.table.rows]
+                if rows:
+                    lines.append("| " + " | ".join(rows[0]) + " |")
+                    lines.append("|" + "---|" * len(rows[0]))
+                    lines.extend("| " + " | ".join(r) + " |" for r in rows[1:])
+            elif getattr(shape, "has_text_frame", False) and shape.has_text_frame:
+                txt = shape.text_frame.text.strip()
+                if txt:
+                    lines.append(txt)
+        if slide.has_notes_slide:
+            notes = slide.notes_slide.notes_text_frame.text.strip()
+            if notes:
+                lines.append(f"(발표자 노트) {notes}")
+        pages.append(PageImage(i, None, "\n".join(lines)))
+    return pages
+
+
+def pptx_pages(pptx_path: Path, out_dir: Path, stem: str) -> tuple[list[PageImage], str]:
+    """PPTX → 슬라이드 PNG(+텍스트). (페이지, 방법) 방법: powerpoint | libreoffice | text"""
+    from mcp_servers.ppt_render import export_slides_png
+
+    texts = pptx_text_pages(pptx_path)
+    pngs, method = export_slides_png(pptx_path, out_dir / f"_{stem}_tmp")
+    if not pngs:
+        return texts, "text"
+    pages = []
+    for i, png in enumerate(pngs, start=1):
+        dest = out_dir / f"{stem}_p{i}.png"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        png.replace(dest)
+        text = texts[i - 1].text if i - 1 < len(texts) else ""
+        pages.append(PageImage(i, dest, text))
+    try:
+        (out_dir / f"_{stem}_tmp").rmdir()
+    except OSError:
+        pass
+    return pages, method
+
+
+def chunk_text(text: str, size: int = CHUNK_CHARS) -> list[str]:
+    text = text.strip()
+    if len(text) <= size:
+        return [text] if text else []
+    chunks, buf = [], ""
+    for para in re.split(r"\n(?=#)|\n\n", text):
+        if len(buf) + len(para) + 2 > size and buf:
+            chunks.append(buf.strip())
+            buf = ""
+        while len(para) > size:
+            chunks.append(para[:size])
+            para = para[size:]
+        buf += para + "\n\n"
+    if buf.strip():
+        chunks.append(buf.strip())
+    return chunks
+
+
+# ======================================================================= 서비스
+class RagService:
+    def __init__(self, settings: Settings, llm: Optional[LLMClientProtocol] = None):
+        self.settings = settings
+        if llm is None:
+            from core.engine import build_llm
+            llm = build_llm(settings)
+        self.llm = llm
+        self.embedder = Embedder(settings)
+        self._qdrant: Any = None
+        self._lock = asyncio.Lock()
+
+    # -------------------------------------------------------------- Qdrant
+    @property
+    def qdrant(self) -> Any:
+        if self._qdrant is None:
+            from qdrant_client import QdrantClient
+
+            self.settings.qdrant_path.mkdir(parents=True, exist_ok=True)
+            self._qdrant = QdrantClient(path=str(self.settings.qdrant_path))
+        return self._qdrant
+
+    def close(self) -> None:
+        if self._qdrant is not None:
+            self._qdrant.close()
+            self._qdrant = None
+
+    def _ensure_collection(self) -> str:
+        from qdrant_client import models
+
+        name = self.embedder.collection
+        if not self.qdrant.collection_exists(name):
+            self.qdrant.create_collection(
+                name, vectors_config=models.VectorParams(size=self.embedder.dim, distance=models.Distance.COSINE))
+        else:
+            size = self.qdrant.get_collection(name).config.params.vectors.size
+            if size != self.embedder.dim:
+                raise RuntimeError(
+                    f"컬렉션 '{name}' 의 벡터 크기({size})가 EMBEDDING_DIM({self.embedder.dim})과 다릅니다. "
+                    ".env 의 RAG_COLLECTION 을 다른 이름으로 바꾸거나 EMBEDDING_DIM 을 맞추세요.")
+        return name
+
+    # -------------------------------------------------------------- 파싱
+    async def _parse_page(self, page: PageImage, source: str, sem: asyncio.Semaphore) -> tuple[str, dict[str, Any]]:
+        if page.image_path is None:  # 이미지가 없으면 추출 텍스트를 그대로 사용 (0토큰)
+            return page.text, {}
+        try:
+            provider, model = self.settings.resolve_vision()
+        except RuntimeError:
+            return page.text, {}
+        prompt = (f"문서: {source} / {page.page_no}페이지\n"
+                  f"<page_text>\n{page.text[:6000]}\n</page_text>\n"
+                  "위 텍스트는 PDF에서 기계적으로 추출한 참고용이다. 이미지를 기준으로 구조화하라.")
+        async with sem:
+            try:
+                text, usage = await self.llm.generate_vision(provider, model, PARSE_PROMPT, prompt,
+                                                             [page.image_path.read_bytes()])
+                return str(text), usage
+            except Exception as exc:  # noqa: BLE001  한 페이지 실패가 전체를 막지 않도록 텍스트로 대체
+                log.warning("%s p%d 멀티모달 파싱 실패, 추출 텍스트로 대체: %s", source, page.page_no, exc)
+                return page.text, {}
+
+    # -------------------------------------------------------------- 도구 구현
+    async def ingest_document(self, file_path: str, tier: str, project_id: str, domain: str = "general",
+                              approval_status: str = "verified") -> dict[str, Any]:
+        from qdrant_client import models
+
+        path = Path(file_path)
+        if not path.is_absolute():
+            path = (PROJECT_ROOT / path).resolve()
+        if not path.exists():
+            raise FileNotFoundError(f"파일이 없습니다: {path}")
+        if tier not in TIERS:
+            raise ValueError(f"tier 는 {TIERS} 중 하나여야 합니다.")
+        if domain not in DOMAINS:
+            domain = "general"
+        if approval_status not in ("approved", "verified"):
+            approval_status = "verified"
+        if tier == "project":
+            if not project_id or project_id == GLOBAL:
+                raise ValueError("project tier 문서에는 실제 project_id 가 필요합니다.")
+        else:
+            project_id = GLOBAL
+
+        suffix = path.suffix.lower()
+        stem = safe_name(path.stem)
+        out_dir = self.settings.workspace_dir / safe_name(project_id) / "parsed_pages"
+        method = "pdf"
+        if suffix == ".pdf":
+            pages = await asyncio.to_thread(pdf_pages, path, out_dir, stem, self.settings.pdf_dpi)
+        elif suffix in (".pptx",):
+            pages, method = await asyncio.to_thread(pptx_pages, path, out_dir, stem)
+        elif suffix in (".md", ".txt"):
+            pages, method = [PageImage(1, None, path.read_text(encoding="utf-8", errors="replace"))], "text"
+        else:
+            raise ValueError(f"지원하지 않는 형식입니다: {suffix} (pdf, pptx, md, txt)")
+
+        sem = asyncio.Semaphore(PARSE_CONCURRENCY)
+        parsed = await asyncio.gather(*[self._parse_page(p, path.name, sem) for p in pages])
+
+        points_payload: list[dict[str, Any]] = []
+        texts: list[str] = []
+        for page, (md, _usage) in zip(pages, parsed):
+            for ci, chunk in enumerate(chunk_text(md)):
+                payload = {
+                    "tier": tier, "project_id": project_id, "domain": domain,
+                    "source_file": path.name, "page_no": page.page_no, "chunk_no": ci,
+                    "image_path": str(page.image_path) if page.image_path else "",
+                    "approval_status": approval_status, "text": chunk,
+                }
+                points_payload.append(payload)
+                texts.append(f"[{path.name} p.{page.page_no}]\n{chunk}")
+
+        vectors = await self.embedder.embed(texts) if texts else []
+        async with self._lock:
+            name = await asyncio.to_thread(self._ensure_collection)
+            # 같은 문서를 다시 올리면 기존 청크를 지우고 새로 넣는다
+            await asyncio.to_thread(self.qdrant.delete, name, models.FilterSelector(filter=models.Filter(must=[
+                models.FieldCondition(key="project_id", match=models.MatchValue(value=project_id)),
+                models.FieldCondition(key="tier", match=models.MatchValue(value=tier)),
+                models.FieldCondition(key="source_file", match=models.MatchValue(value=path.name)),
+            ])))
+            points = [
+                models.PointStruct(
+                    id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"{tier}|{project_id}|{path.name}|{p['page_no']}|{p['chunk_no']}")),
+                    vector=vec, payload=p)
+                for p, vec in zip(points_payload, vectors)
+            ]
+            if points:
+                await asyncio.to_thread(self.qdrant.upsert, name, points)
+
+        tokens = sum(u.get("input_tokens", 0) + u.get("output_tokens", 0) for _, u in parsed if u)
+        first = next((md for md, _ in parsed if md.strip()), "")
+        return {
+            "source_file": path.name, "tier": tier, "project_id": project_id, "domain": domain,
+            "pages": len(pages), "chunks": len(points), "method": method,
+            "multimodal_pages": sum(1 for p in pages if p.image_path is not None),
+            "embedding": f"{self.embedder.provider}:{self.embedder.model}", "llm_tokens": tokens,
+            "summary": first.strip()[:300],
+        }
+
+    async def search_knowledge(self, query: str, project_id: str, tiers: Optional[list[str]] = None,
+                               domain: Optional[str] = None, top_k: int = 5) -> list[dict[str, Any]]:
+        from qdrant_client import models
+
+        tiers = [t for t in (tiers or list(TIERS)) if t in TIERS]
+        if not tiers or not query.strip():
+            return []
+        name = self.embedder.collection
+        if not await asyncio.to_thread(self.qdrant.collection_exists, name):
+            return []
+
+        should: list[Any] = []
+        if "project" in tiers and project_id and project_id != GLOBAL:
+            # 보안 격리: project tier 는 반드시 같은 project_id 만
+            should.append(models.Filter(must=[
+                models.FieldCondition(key="tier", match=models.MatchValue(value="project")),
+                models.FieldCondition(key="project_id", match=models.MatchValue(value=project_id)),
+            ]))
+        shared = [t for t in tiers if t != "project"]
+        if shared:
+            should.append(models.Filter(must=[
+                models.FieldCondition(key="tier", match=models.MatchAny(any=shared)),
+                models.FieldCondition(key="project_id", match=models.MatchValue(value=GLOBAL)),
+            ]))
+        if not should:
+            return []
+        must: list[Any] = [models.FieldCondition(key="approval_status", match=models.MatchAny(any=["approved", "verified"]))]
+        if domain:
+            must.append(models.FieldCondition(key="domain", match=models.MatchValue(value=domain)))
+
+        vec = (await self.embedder.embed([query], query=True))[0]
+        res = await asyncio.to_thread(
+            self.qdrant.query_points, name, query=vec, limit=max(1, min(top_k, 20)),
+            query_filter=models.Filter(must=must, should=should), with_payload=True,
+        )
+        out = []
+        for pt in res.points:
+            p = pt.payload or {}
+            out.append({
+                "text": p.get("text", ""), "source_file": p.get("source_file", ""), "page_no": p.get("page_no", 0),
+                "score": round(float(pt.score), 4), "image_path": p.get("image_path", ""),
+                "tier": p.get("tier", ""), "domain": p.get("domain", ""),
+            })
+        return out
+
+
+# ======================================================================= MCP 서버
+_service: Optional[RagService] = None
+
+
+def get_service() -> RagService:
+    global _service
+    if _service is None:
+        settings = load_settings()
+        settings.ensure_dirs()
+        _service = RagService(settings)
+    return _service
+
+
+def set_service(service: Optional[RagService]) -> None:
+    """테스트/인프로세스용 서비스 주입."""
+    global _service
+    _service = service
+
+
+def build_server() -> Any:
+    from fastmcp import FastMCP
+
+    mcp = FastMCP("rd-ax-rag")
+
+    @mcp.tool
+    async def ingest_document(file_path: str, tier: str, project_id: str, domain: str = "general") -> dict:
+        """PDF/PPTX 문서를 페이지 이미지 기반으로 멀티모달 파싱해 지식창고(Qdrant)에 등록한다.
+        tier: company | project | domain. company/domain 은 project_id 가 GLOBAL 로 저장된다."""
+        return await get_service().ingest_document(file_path, tier, project_id, domain)
+
+    @mcp.tool
+    async def search_knowledge(query: str, project_id: str, tiers: list[str] | None = None,
+                               domain: str | None = None, top_k: int = 5) -> list[dict]:
+        """3-Tier 지식창고 검색. project tier 는 같은 project_id 문서만 반환한다."""
+        return await get_service().search_knowledge(query, project_id, tiers, domain, top_k)
+
+    return mcp
+
+
+mcp = build_server()
+
+
+if __name__ == "__main__":
+    for stream in (sys.stderr,):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+        except (AttributeError, ValueError):
+            pass
+    logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    mcp.run(show_banner=False)
