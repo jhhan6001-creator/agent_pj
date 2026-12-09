@@ -163,6 +163,10 @@ class SlackAdapter:
         self.engine = engine or Engine(settings)
         self.app = AsyncApp(token=settings.slack_bot_token)
         self._dedup = _Dedup()
+        # v0.6: Team Pulse (팀원 활동 수집)
+        self.bot_user_id = ""
+        self._user_names: dict[str, str] = {}
+        self._channel_names: dict[str, str] = {}
         self._register()
 
     # ------------------------------------------------------------ 첨부 파일
@@ -248,6 +252,69 @@ class SlackAdapter:
         await self.app.client.chat_update(channel=gate.get("slack_channel") or project_id, ts=ts,
                                           text=f"→ {label}", blocks=[])
 
+    # ------------------------------------------------------------ v0.6: 팀원 활동 수집 (Team Pulse)
+    async def _user_name(self, client: Any, user_id: str) -> str:
+        """Slack 표시 이름 (users:read 권한이 없으면 ID 그대로). 팀원 매핑 표에 있으면 그 이름이 우선."""
+        if not user_id:
+            return ""
+        if user_id not in self._user_names:
+            name = user_id
+            try:
+                info = await client.users_info(user=user_id)
+                prof = (info.get("user") or {}).get("profile") or {}
+                name = prof.get("display_name") or prof.get("real_name") or (info.get("user") or {}).get("name") or user_id
+            except Exception:  # noqa: BLE001
+                pass
+            self._user_names[user_id] = name
+        return self._user_names[user_id]
+
+    async def _channel_name(self, client: Any, channel: str) -> str:
+        if not channel:
+            return ""
+        if channel not in self._channel_names:
+            name = channel
+            try:
+                info = await client.conversations_info(channel=channel)
+                n = (info.get("channel") or {}).get("name")
+                if n:
+                    name = f"#{n}"
+            except Exception:  # noqa: BLE001
+                pass
+            self._channel_names[channel] = name
+        return self._channel_names[channel]
+
+    async def record_activity(self, client: Any, user: str, channel: str, action: str, summary: str = "") -> None:
+        """team_activity_logs 에 기록하고 대시보드로 실시간 전송. 실패해도 본 흐름에는 영향 없음."""
+        try:
+            row = self.engine.ops.log_activity(
+                slack_user_id=user, action_type=action, summary=clean_text(summary), project_id=channel,
+                channel_name=await self._channel_name(client, channel), user_name=await self._user_name(client, user))
+            self.engine.events.broadcast({"type": "team_activity", "project_id": channel,
+                                          "message": f"{row['user_name']}: {row['summary'][:60]}", "activity": row})
+        except Exception:  # noqa: BLE001
+            log.debug("팀원 활동 기록 실패", exc_info=True)
+
+    def extract_milestones(self, channel: str, user: str, text: str) -> list[dict[str, Any]]:
+        """'TODO: …', '[ ] …', '할 일: …' 줄 → 작은 마일스톤 (source=slack_extracted)."""
+        from core.ops_store import extract_micro_milestones
+
+        out = []
+        try:
+            items = extract_micro_milestones(clean_text(text))
+            if not items:
+                return []
+            mapped = self.engine.ops.get_user_by_slack(user)
+            owner = mapped["discipline"] if mapped and mapped["discipline"] != "lead" else ""
+            for it in items:
+                out.append(self.engine.ops.upsert_item(item_type="milestone", project_id=channel, title=it["title"],
+                                                       due_date=it["due_date"], owner_discipline=owner or None,
+                                                       source="slack_extracted"))
+            self.engine.events.broadcast({"type": "milestones", "project_id": channel,
+                                          "message": f"Slack 에서 작은 마일스톤 {len(out)}건 등록"})
+        except Exception:  # noqa: BLE001
+            log.debug("마일스톤 추출 실패", exc_info=True)
+        return out
+
     # ------------------------------------------------------------ 핸들러
     def _register(self) -> None:
         app = self.app
@@ -261,6 +328,11 @@ class SlackAdapter:
             thread_ts = event.get("thread_ts") or event["ts"]
             user = event.get("user", "unknown")
             message = clean_text(event.get("text", ""))
+            await self.record_activity(client, user, channel, "mention", message or "(첨부 파일)")
+            if event.get("files"):
+                names = ", ".join(f.get("name", "") for f in event.get("files", [])[:3])
+                await self.record_activity(client, user, channel, "file_upload", f"파일 업로드: {names}")
+            self.extract_milestones(channel, user, event.get("text", ""))
             if not message and not event.get("files"):
                 await client.chat_postMessage(channel=channel, thread_ts=thread_ts, text="무엇을 도와드릴까요?")
                 return
@@ -299,6 +371,9 @@ class SlackAdapter:
             channel = body.get("channel", {}).get("id", project_id)
             user = body.get("user", {}).get("id", "")
             label = {"approve": "✅ 승인", "revise": "✏️ 수정 요청", "view": "📄 산출물 확인"}[action]
+            if action != "view":
+                await self.record_activity(client, user, channel, "approve" if action == "approve" else "override",
+                                           "게이트 승인" if action == "approve" else "게이트 수정 요청")
 
             if action != "view":  # 중복 클릭 방지: 버튼 제거
                 msg = body.get("message", {})
@@ -344,6 +419,8 @@ class SlackAdapter:
             channel = meta.get("channel", project_id)
             user = body.get("user", {}).get("id", "")
             echo = f"🚀 Stage 2 시작 (<@{user}>)" if stage == STAGE2 else f"🔄 영향도 분석 요청 (<@{user}>)"
+            await self.record_activity(client, user, channel, "approve" if stage == STAGE2 else "override",
+                                       ("Stage 2 시작" if stage == STAGE2 else "사양 변경 영향도 요청") + (f": {text}" if text else ""))
             await client.chat_postMessage(channel=channel, thread_ts=thread_ts,
                                           text=echo + (f"\n> {text}" if text else ""))
             progress = _Progress(client, channel, thread_ts)
@@ -374,6 +451,26 @@ class SlackAdapter:
         async def on_tradeoff_submit(ack: Any, body: dict[str, Any], client: Any) -> None:
             await _stage_submit(TRADEOFF, ack, body, client)
 
+        @app.event("message")
+        async def on_message(event: dict[str, Any], client: Any) -> None:
+            """v0.6: 채널 일반 메시지 → 팀원 활동 (Slack 앱에 message.channels 이벤트를 구독한 경우에만 들어옴)."""
+            if event.get("bot_id") or event.get("subtype") not in (None, "file_share", "thread_broadcast"):
+                return
+            user, channel = event.get("user", ""), event.get("channel", "")
+            text = event.get("text", "") or ""
+            if not user or not channel or (self.bot_user_id and f"<@{self.bot_user_id}>" in text):
+                return  # 봇 멘션은 app_mention 에서 이미 기록
+            key = f"msg:{channel}:{event.get('ts')}"
+            if self._dedup.seen(key):
+                return
+            if event.get("files"):
+                names = ", ".join(f.get("name", "") for f in event.get("files", [])[:3])
+                await self.record_activity(client, user, channel, "file_upload", f"파일 업로드: {names}")
+            if text.strip():
+                await self.record_activity(client, user, channel, "message", text)
+                self.extract_milestones(channel, user, text)
+
+        self._on_message = on_message  # 테스트용
         self._stage_action = _stage_action  # 테스트용
         self._stage_submit = _stage_submit
 
@@ -404,6 +501,7 @@ class SlackAdapter:
         from slack_bolt.adapter.socket_mode.async_handler import AsyncSocketModeHandler
 
         auth = await self.app.client.auth_test()
+        self.bot_user_id = auth.get("user_id", "") or ""
         log.info("Slack 연결: workspace=%s bot=%s", auth.get("team"), auth.get("user"))
         self.handler = AsyncSocketModeHandler(self.app, self.settings.slack_app_token)
         await self.handler.start_async()

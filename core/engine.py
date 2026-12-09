@@ -112,6 +112,10 @@ class Engine:
         # v0.4: 실행 텔레메트리 + 이벤트 버스 (웹 지휘통제실 실시간 연동)
         self.telemetry = Telemetry(settings.db_path)
         self.events = EventBus(self.telemetry)
+        # v0.6: 팀원 활동 · 미팅/마일스톤 · RAG 카탈로그 · 권한 (같은 blackboard.db)
+        from .ops_store import OpsStore
+
+        self.ops = OpsStore(settings.db_path)
         self.runner.rules_fn = lambda agent_id: self.telemetry.rules_prompt(domains_for_agent(agent_id))
         self.reviewer.rules_fn = lambda: self.telemetry.rules_prompt(None)
 
@@ -687,6 +691,7 @@ class Engine:
             "final_gate": final_gate,
         }
         self._set_gate(project_id, gate)
+        self._register_escalation_meeting(project_id, escalations)
         who = ", ".join(AGENT_SPECS[e["agent_id"]].display_name for e in escalations)
         arts = [a for a in (self.bb.get_artifact(e["artifact_id"]) for e in escalations) if a]
         return EngineResult(
@@ -694,6 +699,19 @@ class Engine:
             project_id, thread_id, plan=plan, artifacts=arts,
             reviews=[o.review for o in outcomes if o.review], gate=gate, usage=usage,
         )
+
+    def _register_escalation_meeting(self, project_id: str, escalations: list[dict[str, Any]]) -> None:
+        """v0.6: 리뷰 에스컬레이션(직군 간 충돌 · 판단 필요) → 대시보드 '필요 미팅' 자동 등록."""
+        try:
+            from mcp_servers.meeting_milestone_server import MeetingMilestoneService
+
+            item = MeetingMilestoneService(self.settings, ops=self.ops).meeting_from_escalation(
+                project_id, escalations, {k: v.display_name for k, v in AGENT_SPECS.items()})
+            if item:
+                self.events.broadcast({"type": "milestones", "project_id": project_id,
+                                       "message": f"필요 미팅 등록: {item['title']}"})
+        except Exception:  # noqa: BLE001  미팅 등록 실패가 본 흐름을 막지 않도록
+            log.warning("필요 미팅 자동 등록 실패", exc_info=True)
 
     def _set_gate(self, project_id: str, gate: dict[str, Any]) -> None:
         project = self.bb.get_project(project_id)

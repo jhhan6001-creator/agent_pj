@@ -27,6 +27,7 @@ if str(ROOT) not in sys.path:
 from core.blackboard import safe_name  # noqa: E402
 from core.config import PROJECT_ROOT, Settings, load_settings  # noqa: E402
 from core.llm_clients import LLMClientProtocol  # noqa: E402
+from core.ops_store import rag_doc_id  # noqa: E402
 
 log = logging.getLogger("rdax.rag")
 
@@ -224,6 +225,16 @@ class RagService:
         self.embedder = Embedder(settings)
         self._qdrant: Any = None
         self._lock = asyncio.Lock()
+        self._catalog: Any = None
+
+    @property
+    def catalog(self) -> Any:
+        """v0.6: rag_catalog (SQLite) — Qdrant 문서와 1:1 메타 카탈로그."""
+        if self._catalog is None:
+            from core.ops_store import OpsStore
+
+            self._catalog = OpsStore(self.settings.db_path)
+        return self._catalog
 
     # -------------------------------------------------------------- Qdrant
     @property
@@ -239,6 +250,9 @@ class RagService:
         if self._qdrant is not None:
             self._qdrant.close()
             self._qdrant = None
+        if self._catalog is not None:
+            self._catalog.close()
+            self._catalog = None
 
     def _ensure_collection(self) -> str:
         from qdrant_client import models
@@ -345,6 +359,12 @@ class RagService:
             if points:
                 await asyncio.to_thread(self.qdrant.upsert, name, points)
 
+        try:  # v0.6: 카탈로그 동기화 (재적재 시 카테고리·격리 상태는 유지하되 격리 문서는 다시 활성화)
+            await asyncio.to_thread(self.catalog.upsert_rag_doc, tier=tier, project_id=project_id, domain=domain,
+                                    source_file=path.name, chunk_count=len(points), status="active")
+        except Exception:  # noqa: BLE001
+            log.warning("rag_catalog 갱신 실패", exc_info=True)
+
         tokens = sum(u.get("input_tokens", 0) + u.get("output_tokens", 0) for _, u in parsed if u)
         first = next((md for md, _ in parsed if md.strip()), "")
         return {
@@ -391,13 +411,20 @@ class RagService:
             query_filter=models.Filter(must=must, should=should), with_payload=True,
         )
         out = []
+        hits: set[str] = set()
         for pt in res.points:
             p = pt.payload or {}
+            doc_id = rag_doc_id(p.get("tier", ""), p.get("project_id", ""), p.get("domain", ""), p.get("source_file", ""))
+            hits.add(doc_id)
             out.append({
                 "text": p.get("text", ""), "source_file": p.get("source_file", ""), "page_no": p.get("page_no", 0),
                 "score": round(float(pt.score), 4), "image_path": p.get("image_path", ""),
-                "tier": p.get("tier", ""), "domain": p.get("domain", ""),
+                "tier": p.get("tier", ""), "domain": p.get("domain", ""), "doc_id": doc_id,
             })
+        try:  # v0.6: 검색 히트 수 (RAG 맵에서 자주 쓰이는 문서 확인)
+            await asyncio.to_thread(self.catalog.add_rag_hits, hits)
+        except Exception:  # noqa: BLE001
+            log.debug("히트 수 기록 실패", exc_info=True)
         return out
 
     # ------------------------------------------------------------ v0.4: 문서 관리 (대시보드)
@@ -416,7 +443,8 @@ class RagService:
                 key = (p.get("tier", ""), p.get("project_id", ""), p.get("domain", ""), p.get("source_file", ""))
                 d = docs.setdefault(key, {"tier": key[0], "project_id": key[1], "domain": key[2],
                                           "source_file": key[3], "chunks": 0, "pages": set(),
-                                          "approval_status": p.get("approval_status", "")})
+                                          "approval_status": p.get("approval_status", ""),
+                                          "doc_id": rag_doc_id(*key)})
                 d["chunks"] += 1
                 d["pages"].add(p.get("page_no", 0))
             if offset is None:
@@ -445,7 +473,162 @@ class RagService:
         async with self._lock:
             count = (await asyncio.to_thread(self.qdrant.count, name, count_filter=flt, exact=True)).count
             await asyncio.to_thread(self.qdrant.delete, name, models.FilterSelector(filter=flt))
+        try:
+            await asyncio.to_thread(self.catalog.delete_rag_docs_matching, source_file, tier, project_id)
+        except Exception:  # noqa: BLE001
+            log.warning("rag_catalog 삭제 실패", exc_info=True)
         return {"source_file": source_file, "tier": tier or "", "project_id": project_id or "", "deleted_chunks": count}
+
+    # ------------------------------------------------------------ v0.6: RAG 정화 (rag_admin MCP / 관리자 모드)
+    async def sync_catalog(self) -> dict[str, Any]:
+        """Qdrant 실제 내용 기준으로 rag_catalog 를 맞춘다 (v0.5 이전에 적재한 문서도 카탈로그에 등록)."""
+        docs = await self.list_documents()
+        seen = set()
+        for d in docs:
+            seen.add(d["doc_id"])
+            cur = await asyncio.to_thread(self.catalog.get_rag_doc, d["doc_id"])
+            status = "quarantined" if d.get("approval_status") == "quarantined" else "active"
+            if cur is None or cur["chunk_count"] != d["chunks"] or cur["status"] != status:
+                await asyncio.to_thread(self.catalog.upsert_rag_doc, tier=d["tier"], project_id=d["project_id"],
+                                        domain=d["domain"], source_file=d["source_file"], chunk_count=d["chunks"],
+                                        status=status)
+        removed = 0
+        for row in await asyncio.to_thread(self.catalog.list_rag_docs):
+            if row["doc_id"] not in seen:
+                await asyncio.to_thread(self.catalog.delete_rag_doc, row["doc_id"])
+                removed += 1
+        return {"documents": len(docs), "removed_stale": removed}
+
+    async def _doc(self, doc_id: str) -> dict[str, Any]:
+        row = await asyncio.to_thread(self.catalog.get_rag_doc, doc_id)
+        if row is None:
+            await self.sync_catalog()
+            row = await asyncio.to_thread(self.catalog.get_rag_doc, doc_id)
+        if row is None:
+            raise ValueError(f"문서를 찾을 수 없습니다: {doc_id}")
+        return row
+
+    @staticmethod
+    def _doc_filter(row: dict[str, Any]) -> Any:
+        from qdrant_client import models
+
+        return models.Filter(must=[
+            models.FieldCondition(key=k, match=models.MatchValue(value=row[k]))
+            for k in ("tier", "project_id", "domain", "source_file")
+        ])
+
+    async def inspect_document_chunks(self, doc_id: str) -> list[dict[str, Any]]:
+        row = await self._doc(doc_id)
+        name = self.embedder.collection
+        if not await asyncio.to_thread(self.qdrant.collection_exists, name):
+            return []
+        out: list[dict[str, Any]] = []
+        offset = None
+        while True:
+            points, offset = await asyncio.to_thread(
+                self.qdrant.scroll, name, scroll_filter=self._doc_filter(row), limit=256, offset=offset,
+                with_payload=True, with_vectors=False)
+            for pt in points:
+                p = pt.payload or {}
+                out.append({"chunk_id": str(pt.id), "page_no": p.get("page_no", 0), "chunk_no": p.get("chunk_no", 0),
+                            "text": p.get("text", ""), "image_path": p.get("image_path", ""),
+                            "approval_status": p.get("approval_status", ""), "edited": bool(p.get("edited")),
+                            "edited_at": p.get("edited_at", ""), "source_file": p.get("source_file", ""),
+                            "tier": p.get("tier", ""), "domain": p.get("domain", ""),
+                            "project_id": p.get("project_id", "")})
+            if offset is None:
+                break
+        return sorted(out, key=lambda c: (c["page_no"], c["chunk_no"]))
+
+    async def update_chunk_text(self, doc_id: str, chunk_id: str, corrected_text: str) -> dict[str, Any]:
+        """청크 하나의 텍스트를 고치고 그 청크만 다시 임베딩해 Upsert."""
+        from datetime import datetime, timezone
+
+        from qdrant_client import models
+
+        text = (corrected_text or "").strip()
+        if not text:
+            raise ValueError("수정할 텍스트가 비어 있습니다.")
+        row = await self._doc(doc_id)
+        name = self.embedder.collection
+        found = await asyncio.to_thread(self.qdrant.retrieve, name, ids=[chunk_id], with_payload=True)
+        if not found:
+            raise ValueError(f"청크를 찾을 수 없습니다: {chunk_id}")
+        payload = dict(found[0].payload or {})
+        if any(payload.get(k) != row[k] for k in ("tier", "project_id", "domain", "source_file")):
+            raise ValueError("이 청크는 해당 문서에 속하지 않습니다.")
+        before = payload.get("text", "")
+        payload.update(text=text, edited=True, edited_at=datetime.now(timezone.utc).isoformat())
+        vec = (await self.embedder.embed([f"[{payload.get('source_file', '')} p.{payload.get('page_no', 0)}]\n{text}"]))[0]
+        async with self._lock:
+            await asyncio.to_thread(self.qdrant.upsert, name,
+                                    [models.PointStruct(id=found[0].id, vector=vec, payload=payload)])
+        await asyncio.to_thread(self.catalog.upsert_rag_doc, tier=row["tier"], project_id=row["project_id"],
+                                domain=row["domain"], source_file=row["source_file"], chunk_count=row["chunk_count"])
+        return {"doc_id": doc_id, "chunk_id": chunk_id, "before": before, "after": text, "reembedded": True,
+                "embedding": f"{self.embedder.provider}:{self.embedder.model}"}
+
+    async def set_document_status(self, doc_id: str, action: str) -> dict[str, Any]:
+        """quarantine: 검색 제외 / restore: 되살리기 / delete_permanent: 벡터·카탈로그·적재 기록 영구 삭제."""
+        from qdrant_client import models
+
+        if action not in ("quarantine", "restore", "delete_permanent"):
+            raise ValueError("action 은 quarantine | restore | delete_permanent 중 하나입니다.")
+        row = await self._doc(doc_id)
+        name = self.embedder.collection
+        flt = self._doc_filter(row)
+        exists = await asyncio.to_thread(self.qdrant.collection_exists, name)
+        if action == "delete_permanent":
+            count = 0
+            if exists:
+                async with self._lock:
+                    count = (await asyncio.to_thread(self.qdrant.count, name, count_filter=flt, exact=True)).count
+                    await asyncio.to_thread(self.qdrant.delete, name, models.FilterSelector(filter=flt))
+            await asyncio.to_thread(self.catalog.delete_rag_doc, doc_id)
+            manifest_removed = await asyncio.to_thread(self._remove_from_manifest, row)
+            return {"doc_id": doc_id, "action": action, "deleted_chunks": count,
+                    "manifest_removed": manifest_removed, "source_file": row["source_file"]}
+        if not exists:
+            raise ValueError("지식창고 컬렉션이 없습니다.")
+        points, _ = await asyncio.to_thread(self.qdrant.scroll, name, scroll_filter=flt, limit=1, with_payload=True,
+                                            with_vectors=False)
+        current = (points[0].payload or {}) if points else {}
+        if action == "quarantine":
+            old = current.get("approval_status", "verified")
+            payload = {"approval_status": "quarantined",
+                       "orig_approval_status": old if old != "quarantined" else current.get("orig_approval_status", "verified")}
+            status = "quarantined"
+        else:
+            payload = {"approval_status": current.get("orig_approval_status") or "verified"}
+            status = "active"
+        async with self._lock:
+            await asyncio.to_thread(self.qdrant.set_payload, name, payload=payload,
+                                    points=models.FilterSelector(filter=flt))
+        await asyncio.to_thread(self.catalog.set_rag_status, doc_id, status)
+        return {"doc_id": doc_id, "action": action, "status": status, "source_file": row["source_file"]}
+
+    def _remove_from_manifest(self, row: dict[str, Any]) -> int:
+        """scripts/ingest_company_kb.py 의 data/ingest_manifest.json 에서 같은 파일 기록을 지운다 (다시 적재 가능)."""
+        import json
+
+        path = self.settings.data_dir / "ingest_manifest.json"
+        if not path.exists():
+            return 0
+        try:
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return 0
+        keys = [k for k, v in manifest.items()
+                if k.rsplit("/", 1)[-1] == row["source_file"] and (not isinstance(v, dict) or
+                                                                     (v.get("tier", row["tier"]) == row["tier"] and
+                                                                      v.get("domain", row["domain"]) == row["domain"]))]
+        for k in keys:
+            manifest.pop(k, None)
+        if keys:
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+            tmp.replace(path)
+        return len(keys)
 
 
 # ======================================================================= MCP 서버
@@ -493,6 +676,27 @@ def build_server() -> Any:
     async def delete_document(source_file: str, tier: str | None = None, project_id: str | None = None) -> dict:
         """지식창고에서 문서를 삭제한다. tier / project_id 를 주면 그 범위만 삭제."""
         return await get_service().delete_document(source_file, tier, project_id)
+
+    # ---- v0.6: RAG 정화 (rag_admin MCP 서버 8007 이 이 도구들을 호출한다. Qdrant 잠금을 이 서버만 가지므로)
+    @mcp.tool
+    async def sync_rag_catalog() -> dict:
+        """Qdrant 실제 내용 기준으로 rag_catalog(SQLite) 를 동기화한다."""
+        return await get_service().sync_catalog()
+
+    @mcp.tool
+    async def inspect_document_chunks(doc_id: str) -> list[dict]:
+        """문서(doc_id)의 모든 청크 원문 · 페이지 번호 · 메타데이터."""
+        return await get_service().inspect_document_chunks(doc_id)
+
+    @mcp.tool
+    async def update_chunk_text(doc_id: str, chunk_id: str, corrected_text: str) -> dict:
+        """청크 텍스트를 고치고 그 청크만 다시 임베딩해 저장한다."""
+        return await get_service().update_chunk_text(doc_id, chunk_id, corrected_text)
+
+    @mcp.tool
+    async def set_document_status(doc_id: str, action: str) -> dict:
+        """action: quarantine(검색 제외) | restore(되살리기) | delete_permanent(영구 삭제)."""
+        return await get_service().set_document_status(doc_id, action)
 
     return mcp
 

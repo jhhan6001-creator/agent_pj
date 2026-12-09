@@ -111,7 +111,7 @@ class Settings:
     # ---- v0.4: 웹 지휘통제실 / HTTP MCP 게이트웨이 ----
     lead_mcp_token: str = DEFAULT_LEAD_TOKEN    # X-Lead-Token 헤더 값 (팀장 Antigravity + 본체 내부 호출)
     mcp_host: str = "127.0.0.1"
-    mcp_base_port: int = 8001                 # rag 8001, ppt 8002, research 8003, compute 8004, blackboard 8005
+    mcp_base_port: int = 8001                 # rag 8001 … blackboard 8005, v0.6: curator 8006, rag_admin 8007, meeting 8008, lab 8009
     dashboard_host: str = "127.0.0.1"
     dashboard_port: int = 8000
     # ---- v0.5: 외부 배포(Cloudflare Tunnel + Access) / 보안 ----
@@ -119,6 +119,12 @@ class Settings:
     cf_access_team_domain: str = ""           # 예: myteam.cloudflareaccess.com (+ AUD 를 넣으면 JWT 서명까지 검증)
     cf_access_aud: str = ""                   # Access 애플리케이션의 Application Audience (AUD) Tag
     rate_limit_per_min: int = 10              # 과제 실행·재실행·승인 POST 의 사용자별 분당 최대 요청 수 (0 = 끔)
+    # ---- v0.6: 동적 RBAC / 부분 공유 ----
+    local_dev_role: str = "lead"              # 이 PC 에서 직접(127.0.0.1) 접속할 때의 역할
+    default_role: str = "member"              # users 표에 없는 Cloudflare 로그인 이메일의 역할
+    lead_emails: tuple[str, ...] = ()         # users 표에 없어도 팀장으로 볼 이메일 (처음 설정용)
+    permissions_file: Optional[Path] = None   # 관리자 화면에서 저장하는 권한표 (기본: data/permissions.json)
+    public_share_links: bool = False          # true 면 /share/<토큰> 링크를 Cloudflare 로그인 없이 열람 허용
 
     def __post_init__(self) -> None:
         if self.qdrant_path is None:
@@ -127,6 +133,10 @@ class Settings:
     @property
     def db_path(self) -> Path:
         return self.data_dir / "blackboard.db"
+
+    @property
+    def permissions_path(self) -> Path:
+        return self.permissions_file or self.data_dir / "permissions.json"
 
     def has_key(self, provider: Provider) -> bool:
         return bool(self.api_keys.get(provider))
@@ -253,5 +263,10 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         cf_access_team_domain=_env("CF_ACCESS_TEAM_DOMAIN").removeprefix("https://").rstrip("/"),
         cf_access_aud=_env("CF_ACCESS_AUD"),
         rate_limit_per_min=int(_env("RATE_LIMIT_PER_MIN", "10")),
+        local_dev_role=_env("LOCAL_DEV_ROLE", "lead").lower(),
+        default_role=_env("DEFAULT_ROLE", "member").lower(),
+        lead_emails=tuple(e.strip().lower() for e in _env("LEAD_EMAILS").replace(";", ",").split(",") if e.strip()),
+        permissions_file=Path(_env("PERMISSIONS_FILE")) if _env("PERMISSIONS_FILE") else None,
+        public_share_links=_env_bool("PUBLIC_SHARE_LINKS"),
     )
     return settings

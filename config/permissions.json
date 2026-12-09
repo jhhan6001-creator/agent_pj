@@ -1,0 +1,38 @@
+{
+  "lead": {
+    "view_all_projects": true,
+    "view_private_projects": true,
+    "view_team_pulse": true,
+    "view_milestones_meetings": true,
+    "manage_milestones_meetings": true,
+    "view_artifacts": true,
+    "view_lead_only_artifacts": true,
+    "manage_artifacts": true,
+    "create_partial_share": true,
+    "view_rag_map": true,
+    "edit_delete_rag": true,
+    "view_api_costs": true,
+    "run_commands": true,
+    "approve_gates": true,
+    "manage_rules": true,
+    "manage_users_permissions": true
+  },
+  "member": {
+    "view_all_projects": true,
+    "view_private_projects": false,
+    "view_team_pulse": true,
+    "view_milestones_meetings": true,
+    "manage_milestones_meetings": false,
+    "view_artifacts": true,
+    "view_lead_only_artifacts": false,
+    "manage_artifacts": false,
+    "create_partial_share": false,
+    "view_rag_map": false,
+    "edit_delete_rag": false,
+    "view_api_costs": false,
+    "run_commands": false,
+    "approve_gates": false,
+    "manage_rules": false,
+    "manage_users_permissions": false
+  }
+}
