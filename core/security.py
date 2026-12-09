@@ -83,11 +83,16 @@ class AccessJWTVerifier:
 
 
 class CloudflareAccessMiddleware:
-    def __init__(self, app: Any, *, required: bool, verifier: Optional[AccessJWTVerifier] = None) -> None:
+    def __init__(self, app: Any, *, required: bool, verifier: Optional[AccessJWTVerifier] = None,
+                 public_prefixes: tuple[str, ...] = ()) -> None:
         self.app = app
         self.required = required
         self.verifier = verifier
+        self.public_prefixes = public_prefixes  # v0.6: PUBLIC_SHARE_LINKS=true 이면 ("/share/",)
         self._warned = False
+
+    def _public(self, path: str) -> bool:
+        return path in PUBLIC_PATHS or any(path.startswith(p) for p in self.public_prefixes)
 
     async def _identify(self, scope: dict[str, Any], headers: dict[str, str]) -> tuple[bool, Optional[str], str]:
         """(허용 여부, 이메일, 거부 사유)."""
@@ -97,10 +102,10 @@ class CloudflareAccessMiddleware:
         if self.verifier is not None and (headers.get(JWT_HEADER) or not local):
             token = headers.get(JWT_HEADER, "")
             verified = await self.verifier.verify(token) if token else None
-            if verified is None and not local and path not in PUBLIC_PATHS:
+            if verified is None and not local and not self._public(path):
                 return False, None, "Cloudflare Access 인증 토큰이 없거나 올바르지 않습니다."
             email = verified or (None if not local else email)
-        if path in PUBLIC_PATHS:
+        if self._public(path):
             return True, email or (LOCAL_USER if local else None), ""
         if local:
             return True, email or LOCAL_USER, ""
@@ -133,6 +138,7 @@ class CloudflareAccessMiddleware:
         scope.setdefault("state", {})
         scope["state"]["user_email"] = email
         scope["state"]["client_ip"] = headers.get("cf-connecting-ip") or client_host(scope)
+        scope["state"]["local_direct"] = is_local_direct(scope, headers)  # v0.6 RBAC: LOCAL_DEV_ROLE 적용 여부
         await self.app(scope, receive, send)
 
 

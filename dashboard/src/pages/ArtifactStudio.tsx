@@ -8,6 +8,7 @@ import {
 import {
   api, fmtKrw, fmtTime, type ArtifactBundle, type Charter, type Project, type SpecDiff,
 } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import { Card, Empty } from "../components/ui";
 
 interface Props {
@@ -26,6 +27,7 @@ const DIFF_CLS = {
 function CharterEditor({ projectId, charter, toast, onSaved }: {
   projectId: string; charter: Charter; toast: Props["toast"]; onSaved: () => void;
 }) {
+  const canEdit = useAuth().can("approve_gates");
   const [edit, setEdit] = useState(false);
   const [form, setForm] = useState({ hyp: "", budget: "", weeks: "", reg: "", kpis: "" });
   useEffect(() => {
@@ -70,9 +72,9 @@ function CharterEditor({ projectId, charter, toast, onSaved }: {
           <button className="btn-ghost py-1" onClick={() => setEdit(false)}>취소</button>
           <button className="btn-primary py-1" onClick={save}><Save className="h-4 w-4" />저장 + Slack 알림</button>
         </>
-      ) : (
+      ) : canEdit ? (
         <button className="btn-ghost py-1" onClick={() => setEdit(true)}><Pencil className="h-4 w-4" />수정</button>
-      )}>
+      ) : null}>
       {edit ? (
         <div className="grid gap-3 p-4 md:grid-cols-2">
           <div className="md:col-span-2"><label className="label">핵심 가설</label>
@@ -101,6 +103,7 @@ function CharterEditor({ projectId, charter, toast, onSaved }: {
 }
 
 export default function ArtifactStudio({ projectId, project, tick, toast }: Props) {
+  const canGate = useAuth().can("approve_gates");
   const [diff, setDiff] = useState<SpecDiff | null>(null);
   const [bundle, setBundle] = useState<ArtifactBundle | null>(null);
   const [slide, setSlide] = useState(0);
@@ -279,6 +282,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
               <span className="text-slate-500">대기 중인 승인 요청 없음</span>
             )}
           </div>
+          {canGate && <>
           <button className="btn-ok" disabled={!canApprove || busy} onClick={approve}>
             <CheckCircle2 className="h-4 w-4" /> 승인 및 Slack 전송
           </button>
@@ -287,6 +291,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
           <button className="btn-ghost" disabled={!canApprove || busy || !feedback.trim()} onClick={revise}>
             <Pencil className="h-4 w-4" /> 수정 요청
           </button>
+          </>}
           <div className="ml-auto flex gap-2">
             <a className={`btn-ghost ${bundle?.pptx ? "" : "pointer-events-none opacity-40"}`} href={bundle?.pptx?.url ?? "#"} download>
               <Download className="h-4 w-4" /> PPTX 다운로드

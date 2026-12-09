@@ -29,6 +29,30 @@
       "headers": {
         "X-Lead-Token": "rd-ax-lead-secret-change-me"
       }
+    },
+    "rd_artifact_curator": {
+      "serverUrl": "http://127.0.0.1:8006/mcp",
+      "headers": {
+        "X-Lead-Token": "rd-ax-lead-secret-change-me"
+      }
+    },
+    "rd_rag_admin": {
+      "serverUrl": "http://127.0.0.1:8007/mcp",
+      "headers": {
+        "X-Lead-Token": "rd-ax-lead-secret-change-me"
+      }
+    },
+    "rd_meeting_milestone": {
+      "serverUrl": "http://127.0.0.1:8008/mcp",
+      "headers": {
+        "X-Lead-Token": "rd-ax-lead-secret-change-me"
+      }
+    },
+    "rd_lab_data": {
+      "serverUrl": "http://127.0.0.1:8009/mcp",
+      "headers": {
+        "X-Lead-Token": "rd-ax-lead-secret-change-me"
+      }
     }
   }
 }

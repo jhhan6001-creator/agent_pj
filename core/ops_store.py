@@ -1,0 +1,564 @@
+"""v0.6 운영 데이터 저장소 (data/blackboard.db 의 v0.6 테이블 접근).
+
+- users                  : 이메일 ↔ Slack ID ↔ 직군 ↔ 역할(lead/member)
+- team_activity_logs     : Slack 팀원 활동 (Team Pulse)
+- milestones_and_meetings: 필요 미팅 · 작은 마일스톤
+- rag_catalog            : Qdrant 문서와 1:1 인 RAG 메타 카탈로그 (카테고리·격리·히트 수)
+- project_flags          : 과제 비공개 표시
+- share_links            : 부분 공유 패키지 링크
+- artifacts.sub_category / visibility
+
+여러 프로세스(본체 + MCP 서버)가 같은 DB 를 쓰므로 WAL + busy_timeout.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sqlite3
+import threading
+import uuid
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Iterable, Optional
+
+from .db_v6_migration import DEFAULT_SUB_CATEGORY, migrate
+
+DISCIPLINES = ("lead", "planner", "hw", "fw", "me")
+DISCIPLINE_LABELS = {"lead": "팀장", "planner": "기획", "hw": "회로", "fw": "펌웨어", "me": "기구"}
+ACTION_TYPES = ("mention", "message", "file_upload", "override", "approve")
+ITEM_TYPES = ("meeting", "milestone")
+ITEM_STATUSES = ("open", "in_progress", "done", "dismissed")
+ITEM_SOURCES = ("ai_detected", "slack_extracted", "manual")
+RAG_TIERS = ("company", "project", "domain")
+RAG_CATEGORIES = ("test_report", "paper", "patent", "datasheet", "ppt", "meeting", "spec", "other")
+RAG_CATEGORY_LABELS = {"test_report": "테스트 리포트", "paper": "논문", "patent": "특허", "datasheet": "데이터시트",
+                       "ppt": "과거 PPT", "meeting": "회의록", "spec": "규격·사양", "other": "기타"}
+VISIBILITIES = ("team", "lead_only", "shared_link")
+
+# 산출물 라이브러리 필터 (전체 | 테스트 리포트 | 회로 | 펌웨어 | 기구 | 기획/PPT | 회의록)
+LIBRARY_GROUPS = {"test": "테스트 리포트", "circuit": "회로", "firmware": "펌웨어", "mechanical": "기구",
+                  "planning": "기획/PPT", "meeting": "회의록", "other": "기타"}
+_GROUP_RULES: list[tuple[str, re.Pattern[str]]] = [
+    ("meeting", re.compile(r"meeting|minutes|회의", re.I)),
+    ("test", re.compile(r"test|waveform|measure|thermal|battery|report|검증|측정|시험", re.I)),
+    ("circuit", re.compile(r"circuit|schematic|bom|pcb|hw|회로", re.I)),
+    ("firmware", re.compile(r"firmware|fw|code|펌웨어", re.I)),
+    ("mechanical", re.compile(r"jig|mechanical|me_|enclosure|cad|기구|지그", re.I)),
+    ("planning", re.compile(r"prd|business|research|wbs|ppt|plan|기획", re.I)),
+]
+
+_RAG_CATEGORY_RULES: list[tuple[str, re.Pattern[str]]] = [
+    ("test_report", re.compile(r"test|report|측정|시험|검증|thermal|열화상|오실로|waveform", re.I)),
+    ("patent", re.compile(r"patent|특허|kipris|^(us|kr|ep|wo|jp|cn)[-_ ]?\d{5,}", re.I)),
+    ("paper", re.compile(r"paper|journal|논문|doi|pubmed|arxiv|proceedings", re.I)),
+    ("datasheet", re.compile(r"datasheet|data[-_ ]?sheet|데이터\s*시트|_ds[_.]|\bds\d", re.I)),
+    ("meeting", re.compile(r"meeting|minutes|회의|미팅", re.I)),
+    ("spec", re.compile(r"spec|사양|규격|규정|iec|iso|kc|regulat|가이드라인|guideline|prd", re.I)),
+]
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def library_group(sub_category: str) -> str:
+    for group, pat in _GROUP_RULES:
+        if pat.search(sub_category or ""):
+            return group
+    return "other"
+
+
+def effective_sub_category(artifact_type: str, sub_category: str) -> str:
+    return sub_category or DEFAULT_SUB_CATEGORY.get(artifact_type, "other")
+
+
+def rag_doc_id(tier: str, project_id: str, domain: str, source_file: str) -> str:
+    raw = f"{tier}|{project_id}|{domain}|{source_file}"
+    return "doc_" + hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def infer_rag_category(source_file: str, tier: str = "", domain: str = "") -> str:
+    name = source_file or ""
+    for cat, pat in _RAG_CATEGORY_RULES:
+        if pat.search(name):
+            return cat
+    if name.lower().endswith(".pptx"):
+        return "ppt"
+    if tier == "domain" and domain == "regulatory":
+        return "spec"
+    return "other"
+
+
+def _parse_iso(value: str) -> Optional[datetime]:
+    try:
+        dt = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+class OpsStore:
+    def __init__(self, db_path: Path):
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        migrate(self.db_path)
+        self._lock = threading.RLock()
+        self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False, timeout=15)
+        self._conn.row_factory = sqlite3.Row
+        try:
+            self._conn.execute("PRAGMA journal_mode=WAL")
+            self._conn.execute("PRAGMA busy_timeout=15000")
+        except sqlite3.DatabaseError:
+            pass
+
+    def close(self) -> None:
+        self._conn.close()
+
+    def _rows(self, sql: str, args: Iterable[Any] = ()) -> list[dict[str, Any]]:
+        with self._lock:
+            return [dict(r) for r in self._conn.execute(sql, tuple(args)).fetchall()]
+
+    def _one(self, sql: str, args: Iterable[Any] = ()) -> Optional[dict[str, Any]]:
+        with self._lock:
+            row = self._conn.execute(sql, tuple(args)).fetchone()
+        return dict(row) if row else None
+
+    def _exec(self, sql: str, args: Any = ()) -> int:
+        params = args if isinstance(args, dict) else tuple(args)
+        with self._lock, self._conn:
+            return self._conn.execute(sql, params).rowcount
+
+    # ================================================================ users
+    def list_users(self) -> list[dict[str, Any]]:
+        return [self._user_out(u) for u in self._rows("SELECT * FROM users ORDER BY role, display_name, email")]
+
+    @staticmethod
+    def _user_out(u: dict[str, Any]) -> dict[str, Any]:
+        return {**u, "is_active": bool(u.get("is_active"))}
+
+    def get_user(self, email: str) -> Optional[dict[str, Any]]:
+        if not email:
+            return None
+        u = self._one("SELECT * FROM users WHERE lower(email) = lower(?)", (email.strip(),))
+        return self._user_out(u) if u else None
+
+    def get_user_by_slack(self, slack_user_id: str) -> Optional[dict[str, Any]]:
+        if not slack_user_id:
+            return None
+        u = self._one("SELECT * FROM users WHERE slack_user_id = ? ORDER BY is_active DESC LIMIT 1", (slack_user_id,))
+        return self._user_out(u) if u else None
+
+    def upsert_user(self, email: str, *, slack_user_id: Optional[str] = None, display_name: Optional[str] = None,
+                    discipline: Optional[str] = None, role: Optional[str] = None,
+                    is_active: Optional[bool] = None) -> dict[str, Any]:
+        email = (email or "").strip().lower()
+        if not email or "@" not in email:
+            raise ValueError("올바른 이메일을 입력해 주세요.")
+        if discipline is not None and discipline not in DISCIPLINES:
+            raise ValueError(f"직군은 {DISCIPLINES} 중 하나여야 합니다.")
+        cur = self.get_user(email) or {"email": email, "slack_user_id": "", "display_name": email.split("@")[0],
+                                       "discipline": "planner", "role": "member", "is_active": True,
+                                       "created_at": now_iso()}
+        row = {
+            "email": email,
+            "slack_user_id": (slack_user_id if slack_user_id is not None else cur["slack_user_id"]).strip(),
+            "display_name": (display_name if display_name is not None else cur["display_name"]).strip() or email.split("@")[0],
+            "discipline": discipline or cur["discipline"],
+            "role": (role or cur["role"]).strip(),
+            "is_active": 1 if (cur["is_active"] if is_active is None else is_active) else 0,
+            "created_at": cur["created_at"],
+        }
+        self._exec(
+            "INSERT INTO users(email, slack_user_id, display_name, discipline, role, is_active, created_at) "
+            "VALUES (:email, :slack_user_id, :display_name, :discipline, :role, :is_active, :created_at) "
+            "ON CONFLICT(email) DO UPDATE SET slack_user_id=excluded.slack_user_id, display_name=excluded.display_name, "
+            "discipline=excluded.discipline, role=excluded.role, is_active=excluded.is_active", row)
+        return self.get_user(email)  # type: ignore[return-value]
+
+    def delete_user(self, email: str) -> bool:
+        return self._exec("DELETE FROM users WHERE lower(email) = lower(?)", (email,)) > 0
+
+    # ================================================================ 팀원 활동
+    def log_activity(self, *, slack_user_id: str, action_type: str, summary: str = "", project_id: str = "",
+                     channel_name: str = "", user_name: str = "", discipline: str = "",
+                     created_at: Optional[str] = None) -> dict[str, Any]:
+        if action_type not in ACTION_TYPES:
+            action_type = "message"
+        mapped = self.get_user_by_slack(slack_user_id)
+        if mapped:
+            user_name = mapped["display_name"] or user_name
+            discipline = mapped["discipline"] or discipline
+        row = {"slack_user_id": slack_user_id or "", "user_name": user_name or slack_user_id or "알 수 없음",
+               "discipline": discipline or "", "project_id": project_id or "", "channel_name": channel_name or "",
+               "action_type": action_type, "summary": re.sub(r"\s+", " ", summary or "").strip()[:200],
+               "created_at": created_at or now_iso()}
+        with self._lock, self._conn:
+            cur = self._conn.execute(
+                "INSERT INTO team_activity_logs(slack_user_id, user_name, discipline, project_id, channel_name, "
+                "action_type, summary, created_at) VALUES (:slack_user_id, :user_name, :discipline, :project_id, "
+                ":channel_name, :action_type, :summary, :created_at)", row)
+        return {"id": cur.lastrowid, **row}
+
+    def list_activity(self, *, since: Optional[str] = None, project_ids: Optional[set[str]] = None,
+                      limit: int = 50) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM team_activity_logs"
+        args: list[Any] = []
+        if since:
+            sql += " WHERE created_at >= ?"
+            args.append(since)
+        sql += " ORDER BY created_at DESC, id DESC LIMIT ?"
+        args.append(max(1, min(limit * 4 if project_ids is not None else limit, 2000)))
+        rows = self._rows(sql, args)
+        if project_ids is not None:
+            rows = [r for r in rows if not r["project_id"] or r["project_id"] in project_ids]
+        return rows[:limit]
+
+    def project_ids_for_slack_user(self, slack_user_id: str) -> set[str]:
+        if not slack_user_id:
+            return set()
+        return {r["project_id"] for r in self._rows(
+            "SELECT DISTINCT project_id FROM team_activity_logs WHERE slack_user_id = ? AND project_id != ''",
+            (slack_user_id,))}
+
+    def team_pulse(self, *, days: int = 7, now: Optional[datetime] = None,
+                   hidden_projects: Optional[set[str]] = None) -> dict[str, Any]:
+        """팀원 카드 (최근 활동 · 상태 점) + 타임라인. hidden_projects 의 활동은 요약을 가린다."""
+        now = now or datetime.now(timezone.utc)
+        since = (now - timedelta(days=max(1, days))).isoformat()
+        logs = self._rows("SELECT * FROM team_activity_logs WHERE created_at >= ? ORDER BY created_at DESC, id DESC",
+                          (since,))
+        hidden = hidden_projects or set()
+
+        def mask(r: dict[str, Any]) -> dict[str, Any]:
+            if r["project_id"] in hidden:
+                return {**r, "summary": "(비공개 과제 활동)", "channel_name": "비공개 채널", "project_id": ""}
+            return r
+
+        local_today = now.astimezone().date()
+        members: dict[str, dict[str, Any]] = {}
+        for u in self.list_users():
+            if not u["is_active"]:
+                continue
+            key = u["slack_user_id"] or f"email:{u['email']}"
+            members[key] = {"key": key, "slack_user_id": u["slack_user_id"], "email": u["email"],
+                            "name": u["display_name"], "discipline": u["discipline"], "role": u["role"],
+                            "last_at": None, "last_summary": "", "last_action": "", "last_channel": "",
+                            "channels": [], "today_count": 0, "week_count": 0}
+        for r in logs:  # 최신순
+            key = r["slack_user_id"] or f"name:{r['user_name']}"
+            m = members.get(key)
+            if m is None:
+                m = members[key] = {"key": key, "slack_user_id": r["slack_user_id"], "email": "",
+                                    "name": r["user_name"], "discipline": r["discipline"], "role": "",
+                                    "last_at": None, "last_summary": "", "last_action": "", "last_channel": "",
+                                    "channels": [], "today_count": 0, "week_count": 0}
+            shown = mask(r)
+            if m["last_at"] is None:
+                m.update(last_at=r["created_at"], last_summary=shown["summary"], last_action=r["action_type"],
+                         last_channel=shown["channel_name"])
+            ch = shown["channel_name"]
+            if ch and ch not in m["channels"] and len(m["channels"]) < 4:
+                m["channels"].append(ch)
+            m["week_count"] += 1
+            dt = _parse_iso(r["created_at"])
+            if dt and dt.astimezone().date() == local_today:
+                m["today_count"] += 1
+        for m in members.values():
+            dt = _parse_iso(m["last_at"]) if m["last_at"] else None
+            if dt and now - dt <= timedelta(hours=1):
+                m["status"] = "active"
+            elif dt and dt.astimezone().date() == local_today:
+                m["status"] = "today"
+            else:
+                m["status"] = "idle"
+        order = {"active": 0, "today": 1, "idle": 2}
+        cards = sorted(members.values(), key=lambda m: (order[m["status"]], -(_parse_iso(m["last_at"]).timestamp()
+                                                                              if m["last_at"] else 0), m["name"]))
+        return {"members": cards, "timeline": [mask(r) for r in logs[:40]],
+                "counts": {s: sum(1 for m in cards if m["status"] == s) for s in order}}
+
+    # ================================================================ 미팅 / 마일스톤
+    @staticmethod
+    def _item_out(r: dict[str, Any]) -> dict[str, Any]:
+        try:
+            attendees = json.loads(r.get("attendees_json") or "[]")
+        except json.JSONDecodeError:
+            attendees = []
+        out = {k: v for k, v in r.items() if k != "attendees_json"}
+        out["attendees"] = attendees
+        return out
+
+    def get_item(self, item_id: str) -> Optional[dict[str, Any]]:
+        r = self._one("SELECT * FROM milestones_and_meetings WHERE id = ?", (item_id,))
+        return self._item_out(r) if r else None
+
+    def upsert_item(self, *, item_type: str, title: str, project_id: str = "", item_id: Optional[str] = None,
+                    owner_discipline: Optional[str] = None, attendees: Optional[list[str]] = None,
+                    due_date: Optional[str] = None, status: Optional[str] = None,
+                    agenda_or_notes: Optional[str] = None, source: Optional[str] = None) -> dict[str, Any]:
+        if item_type not in ITEM_TYPES:
+            raise ValueError(f"item_type 은 {ITEM_TYPES} 중 하나입니다.")
+        title = (title or "").strip()
+        cur = self.get_item(item_id) if item_id else None
+        if cur is None and not title:
+            raise ValueError("제목이 필요합니다.")
+        if cur is None and item_id is None:
+            # 같은 과제·같은 제목의 열린 항목이 있으면 새로 만들지 않고 갱신 (AI 자동 감지 중복 방지)
+            dup = self._one("SELECT id FROM milestones_and_meetings WHERE item_type = ? AND project_id = ? AND title = ? "
+                            "AND status IN ('open', 'in_progress')", (item_type, project_id, title))
+            if dup:
+                cur = self.get_item(dup["id"])
+        if status is not None and status not in ITEM_STATUSES:
+            raise ValueError(f"status 는 {ITEM_STATUSES} 중 하나입니다.")
+        if source is not None and source not in ITEM_SOURCES:
+            source = "manual"
+        due = normalize_due_date(due_date) if due_date is not None else None
+        base = cur or {"id": item_id or f"{item_type[:2]}_{uuid.uuid4().hex[:10]}", "item_type": item_type,
+                       "project_id": project_id, "title": title, "owner_discipline": "", "attendees": [],
+                       "due_date": "", "status": "open", "agenda_or_notes": "", "source": source or "manual",
+                       "created_at": now_iso()}
+        row = {
+            "id": base["id"], "item_type": item_type, "project_id": project_id or base["project_id"],
+            "title": title or base["title"],
+            "owner_discipline": owner_discipline if owner_discipline is not None else base["owner_discipline"],
+            "attendees_json": json.dumps(attendees if attendees is not None else base["attendees"], ensure_ascii=False),
+            "due_date": due if due is not None else base["due_date"],
+            "status": status or base["status"],
+            "agenda_or_notes": agenda_or_notes if agenda_or_notes is not None else base["agenda_or_notes"],
+            "source": source or base["source"], "created_at": base["created_at"],
+        }
+        self._exec(
+            "INSERT INTO milestones_and_meetings(id, item_type, project_id, title, owner_discipline, attendees_json, "
+            "due_date, status, agenda_or_notes, source, created_at) VALUES (:id, :item_type, :project_id, :title, "
+            ":owner_discipline, :attendees_json, :due_date, :status, :agenda_or_notes, :source, :created_at) "
+            "ON CONFLICT(id) DO UPDATE SET project_id=excluded.project_id, title=excluded.title, "
+            "owner_discipline=excluded.owner_discipline, attendees_json=excluded.attendees_json, "
+            "due_date=excluded.due_date, status=excluded.status, agenda_or_notes=excluded.agenda_or_notes, "
+            "source=excluded.source", row)
+        return self.get_item(row["id"])  # type: ignore[return-value]
+
+    def delete_item(self, item_id: str) -> bool:
+        return self._exec("DELETE FROM milestones_and_meetings WHERE id = ?", (item_id,)) > 0
+
+    def list_items(self, *, project_id: Optional[str] = None, item_type: Optional[str] = None,
+                   statuses: Optional[Iterable[str]] = None, limit: int = 200) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM milestones_and_meetings WHERE 1=1"
+        args: list[Any] = []
+        if project_id:
+            sql += " AND project_id = ?"
+            args.append(project_id)
+        if item_type:
+            sql += " AND item_type = ?"
+            args.append(item_type)
+        st = list(statuses or [])
+        if st:
+            sql += f" AND status IN ({','.join('?' * len(st))})"
+            args += st
+        sql += " ORDER BY CASE WHEN due_date = '' THEN 1 ELSE 0 END, due_date, created_at DESC LIMIT ?"
+        args.append(limit)
+        return [self._item_out(r) for r in self._rows(sql, args)]
+
+    # ================================================================ RAG 카탈로그
+    def upsert_rag_doc(self, *, tier: str, project_id: str, domain: str, source_file: str, chunk_count: int,
+                       status: Optional[str] = None, category: Optional[str] = None) -> dict[str, Any]:
+        doc_id = rag_doc_id(tier, project_id, domain, source_file)
+        cur = self.get_rag_doc(doc_id)
+        row = {"doc_id": doc_id, "tier": tier, "project_id": project_id, "domain": domain or "general",
+               "source_file": source_file,
+               "category": category or (cur["category"] if cur else infer_rag_category(source_file, tier, domain)),
+               "status": status or (cur["status"] if cur else "active"), "chunk_count": int(chunk_count),
+               "hit_count": cur["hit_count"] if cur else 0, "updated_at": now_iso()}
+        self._exec(
+            "INSERT INTO rag_catalog(doc_id, tier, category, project_id, domain, source_file, status, chunk_count, "
+            "hit_count, updated_at) VALUES (:doc_id, :tier, :category, :project_id, :domain, :source_file, :status, "
+            ":chunk_count, :hit_count, :updated_at) ON CONFLICT(doc_id) DO UPDATE SET category=excluded.category, "
+            "status=excluded.status, chunk_count=excluded.chunk_count, updated_at=excluded.updated_at", row)
+        return row
+
+    def get_rag_doc(self, doc_id: str) -> Optional[dict[str, Any]]:
+        return self._one("SELECT * FROM rag_catalog WHERE doc_id = ?", (doc_id,))
+
+    def list_rag_docs(self, *, tier: Optional[str] = None, category: Optional[str] = None,
+                      status: Optional[str] = None) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM rag_catalog WHERE 1=1"
+        args: list[Any] = []
+        for col, val in (("tier", tier), ("category", category), ("status", status)):
+            if val:
+                sql += f" AND {col} = ?"
+                args.append(val)
+        sql += " ORDER BY tier, category, source_file"
+        return self._rows(sql, args)
+
+    def set_rag_status(self, doc_id: str, status: str) -> None:
+        self._exec("UPDATE rag_catalog SET status = ?, updated_at = ? WHERE doc_id = ?", (status, now_iso(), doc_id))
+
+    def set_rag_category(self, doc_id: str, category: str) -> Optional[dict[str, Any]]:
+        if category not in RAG_CATEGORIES:
+            raise ValueError(f"category 는 {RAG_CATEGORIES} 중 하나입니다.")
+        self._exec("UPDATE rag_catalog SET category = ?, updated_at = ? WHERE doc_id = ?", (category, now_iso(), doc_id))
+        return self.get_rag_doc(doc_id)
+
+    def delete_rag_doc(self, doc_id: str) -> bool:
+        return self._exec("DELETE FROM rag_catalog WHERE doc_id = ?", (doc_id,)) > 0
+
+    def delete_rag_docs_matching(self, source_file: str, tier: Optional[str] = None,
+                                 project_id: Optional[str] = None) -> int:
+        sql = "DELETE FROM rag_catalog WHERE source_file = ?"
+        args: list[Any] = [source_file]
+        if tier:
+            sql += " AND tier = ?"
+            args.append(tier)
+        if project_id:
+            sql += " AND project_id = ?"
+            args.append(project_id)
+        return self._exec(sql, args)
+
+    def add_rag_hits(self, doc_ids: Iterable[str]) -> None:
+        ids = list(doc_ids)
+        if not ids:
+            return
+        with self._lock, self._conn:
+            self._conn.executemany("UPDATE rag_catalog SET hit_count = hit_count + 1 WHERE doc_id = ?",
+                                   [(d,) for d in ids])
+
+    def rag_stats(self) -> dict[str, Any]:
+        """tier × category 별 문서 수 · 청크 수 · 격리 수 · 히트 수."""
+        rows = self._rows(
+            "SELECT tier, category, COUNT(*) AS docs, SUM(chunk_count) AS chunks, "
+            "SUM(CASE WHEN status = 'quarantined' THEN 1 ELSE 0 END) AS quarantined, SUM(hit_count) AS hits "
+            "FROM rag_catalog GROUP BY tier, category ORDER BY tier, category")
+        cells = [{**r, "chunks": r["chunks"] or 0, "hits": r["hits"] or 0,
+                  "category_label": RAG_CATEGORY_LABELS.get(r["category"], r["category"])} for r in rows]
+        tiers: dict[str, dict[str, int]] = {}
+        for c in cells:
+            t = tiers.setdefault(c["tier"], {"docs": 0, "chunks": 0, "quarantined": 0, "hits": 0})
+            for k in ("docs", "chunks", "quarantined", "hits"):
+                t[k] += c[k]
+        total = {k: sum(t[k] for t in tiers.values()) for k in ("docs", "chunks", "quarantined", "hits")}
+        return {"cells": cells, "tiers": tiers, "total": total, "categories": RAG_CATEGORY_LABELS}
+
+    # ================================================================ 과제 비공개
+    def private_projects(self) -> set[str]:
+        return {r["project_id"] for r in self._rows("SELECT project_id FROM project_flags WHERE is_private = 1")}
+
+    def set_project_private(self, project_id: str, is_private: bool) -> None:
+        self._exec("INSERT INTO project_flags(project_id, is_private, updated_at) VALUES (?, ?, ?) "
+                   "ON CONFLICT(project_id) DO UPDATE SET is_private=excluded.is_private, updated_at=excluded.updated_at",
+                   (project_id, 1 if is_private else 0, now_iso()))
+
+    # ================================================================ 산출물 분류
+    def artifact_meta(self, project_id: Optional[str] = None) -> dict[str, dict[str, str]]:
+        sql = "SELECT artifact_id, artifact_type, sub_category, visibility FROM artifacts"
+        args: list[Any] = []
+        if project_id:
+            sql += " WHERE project_id = ?"
+            args.append(project_id)
+        return {r["artifact_id"]: {"sub_category": effective_sub_category(r["artifact_type"], r["sub_category"]),
+                                   "visibility": r["visibility"] or "team"} for r in self._rows(sql, args)}
+
+    def set_artifact_meta(self, artifact_id: str, *, sub_category: Optional[str] = None,
+                          visibility: Optional[str] = None) -> bool:
+        if visibility is not None and visibility not in VISIBILITIES:
+            raise ValueError(f"visibility 는 {VISIBILITIES} 중 하나입니다.")
+        sets, args = [], []
+        if sub_category is not None:
+            sets.append("sub_category = ?")
+            args.append(re.sub(r"[^\w\-]", "_", sub_category.strip().lower())[:40])
+        if visibility is not None:
+            sets.append("visibility = ?")
+            args.append(visibility)
+        if not sets:
+            return False
+        args.append(artifact_id)
+        return self._exec(f"UPDATE artifacts SET {', '.join(sets)} WHERE artifact_id = ?", args) > 0
+
+    # ================================================================ 공유 링크
+    def create_share(self, row: dict[str, Any]) -> dict[str, Any]:
+        row = {"created_at": now_iso(), "revoked": 0, "md_path": "", "project_id": "", "created_by": "",
+               "removed_lines": 0, **row}
+        row["artifact_ids"] = json.dumps(row.get("artifact_ids") or [], ensure_ascii=False)
+        self._exec("INSERT INTO share_links(token, title, artifact_ids, project_id, html_path, md_path, created_by, "
+                   "removed_lines, expires_at, revoked, created_at) VALUES (:token, :title, :artifact_ids, :project_id, "
+                   ":html_path, :md_path, :created_by, :removed_lines, :expires_at, :revoked, :created_at)", row)
+        return self.get_share(row["token"])  # type: ignore[return-value]
+
+    def get_share(self, token: str) -> Optional[dict[str, Any]]:
+        r = self._one("SELECT * FROM share_links WHERE token = ?", (token,))
+        if not r:
+            return None
+        r["artifact_ids"] = json.loads(r["artifact_ids"] or "[]")
+        exp = _parse_iso(r["expires_at"])
+        r["expired"] = bool(exp and exp < datetime.now(timezone.utc))
+        r["revoked"] = bool(r["revoked"])
+        return r
+
+    def list_shares(self) -> list[dict[str, Any]]:
+        return [self.get_share(r["token"]) for r in  # type: ignore[misc]
+                self._rows("SELECT token FROM share_links ORDER BY created_at DESC LIMIT 100")]
+
+    def revoke_share(self, token: str) -> bool:
+        return self._exec("UPDATE share_links SET revoked = 1 WHERE token = ?", (token,)) > 0
+
+
+# ---------------------------------------------------------------- 날짜
+_DUE_PATTERNS = [
+    (re.compile(r"^(\d{4})[-./](\d{1,2})[-./](\d{1,2})$"), "ymd"),
+    (re.compile(r"^(\d{1,2})[-./](\d{1,2})$"), "md"),
+    (re.compile(r"^(\d{1,2})\s*월\s*(\d{1,2})\s*일?$"), "md"),
+    (re.compile(r"^[dD]\s*-\s*(\d{1,3})$"), "dminus"),
+]
+
+
+def normalize_due_date(value: Optional[str], today: Optional[date] = None) -> str:
+    """'2026-12-15', '12/15', '12월 15일', 'D-3', '' → 'YYYY-MM-DD' 또는 ''."""
+    v = (value or "").strip()
+    if not v:
+        return ""
+    today = today or datetime.now().date()
+    for pat, kind in _DUE_PATTERNS:
+        m = pat.match(v)
+        if not m:
+            continue
+        try:
+            if kind == "ymd":
+                return date(int(m.group(1)), int(m.group(2)), int(m.group(3))).isoformat()
+            if kind == "md":
+                d = date(today.year, int(m.group(1)), int(m.group(2)))
+                if d < today - timedelta(days=60):  # 연말에 1월 날짜를 쓰면 내년
+                    d = date(today.year + 1, d.month, d.day)
+                return d.isoformat()
+            return (today + timedelta(days=int(m.group(1)))).isoformat()
+        except ValueError:
+            return ""
+    if v in ("오늘",):
+        return today.isoformat()
+    if v in ("내일",):
+        return (today + timedelta(days=1)).isoformat()
+    if v in ("이번주", "이번 주"):
+        return (today + timedelta(days=(4 - today.weekday()) % 7)).isoformat()
+    return ""
+
+
+# Slack 메시지에서 작은 할 일 추출: "TODO: Eval-Kit 발주 ~12/15", "[ ] 1차 온도 측정 (D-3)", "할 일: ..."
+_TODO_LINE = re.compile(r"^\s*(?:[-*•]\s*)?(?:\[\s?\]|☐|TODO\s*[:：]|할\s*일\s*[:：]|마일스톤\s*[:：]|AI\s*[:：])\s*(.+)$",
+                        re.I | re.M)
+_DUE_IN_TEXT = re.compile(r"(?:~|까지|due\s*[:：]?|마감\s*[:：]?|\()\s*(\d{4}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1,2}|"
+                          r"\d{1,2}\s*월\s*\d{1,2}\s*일|[dD]\s*-\s*\d{1,3})\)?", re.I)
+_DUE_BARE = re.compile(r"(\d{4}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}\s*월\s*\d{1,2}\s*일|[dD]\s*-\s*\d{1,3})\s*(?:까지)?")
+
+
+def extract_micro_milestones(text: str) -> list[dict[str, str]]:
+    """Slack 메시지에서 작은 마일스톤 후보를 뽑는다 (LLM 호출 없음)."""
+    out = []
+    for m in _TODO_LINE.finditer(text or ""):
+        line = m.group(1).strip()
+        due = ""
+        dm = _DUE_IN_TEXT.search(line) or _DUE_BARE.search(line)
+        if dm:
+            due = normalize_due_date(re.sub(r"\s+", "", dm.group(1)))
+            line = (line[:dm.start()] + line[dm.end():]).strip(" -~,()")
+        title = re.sub(r"\s+", " ", line).strip()[:120]
+        if len(title) >= 2:
+            out.append({"title": title, "due_date": due})
+    return out[:10]

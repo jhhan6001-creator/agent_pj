@@ -44,8 +44,8 @@ def test_hosts_forced_to_loopback(monkeypatch, tmp_path):
 def test_health_endpoint(settings):
     with TestClient(create_app(make_engine(settings), FakeSlack())) as client:
         h = client.get("/health").json()
-        assert h["status"] == "ok" and h["version"] == "0.5.0"
-        assert h["mcp_ports"] == [8001, 8002, 8003, 8004, 8005]
+        assert h["status"] == "ok" and h["version"] == "0.6.0"
+        assert h["mcp_ports"] == list(range(8001, 8010))  # v0.6: 8006~8009 추가
         assert h["slack_connected"] is True and isinstance(h["uptime_sec"], int)
     with TestClient(create_app(make_engine(settings))) as client:
         assert client.get("/health").json()["slack_connected"] is False
@@ -118,6 +118,7 @@ def test_rate_limiter_window():
 
 def test_rate_limit_api(settings):
     settings.rate_limit_per_min = 2
+    settings.lead_emails = ("lead@example.com", "lead2@example.com")  # v0.6: 재실행은 팀장 권한
     with TestClient(create_app(make_engine(settings))) as client:
         url = "/api/projects/p1/runs/nope/tasks/t1/rerun"
         assert client.post(url, headers=LEAD).status_code == 404
@@ -125,13 +126,14 @@ def test_rate_limit_api(settings):
         r = client.post(url, headers=LEAD)
         assert r.status_code == 429 and "분당 2회" in r.json()["detail"]
         # 다른 사용자는 영향 없음 / 조회(GET)는 제한 없음
-        other = {**TUNNEL, "Cf-Access-Authenticated-User-Email": "member@example.com"}
+        other = {**TUNNEL, "Cf-Access-Authenticated-User-Email": "lead2@example.com"}
         assert client.post(url, headers=other).status_code == 404
         assert client.get("/api/projects", headers=LEAD).status_code == 200
 
 
 def test_approve_slack_audit_with_email(settings):
     settings.require_cf_access = True
+    settings.lead_emails = ("lead@example.com",)  # v0.6: 승인은 팀장 권한
     engine = make_engine(settings)
     slack = FakeSlack()
     with TestClient(create_app(engine, slack)) as client:

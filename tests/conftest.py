@@ -35,7 +35,9 @@ def make_engine(settings: Settings, reject_first: int = 0) -> Engine:
 def _reset_mcp_services():
     """inprocess MCP 서버 모듈의 전역 서비스를 테스트마다 초기화."""
     yield
-    from mcp_servers import blackboard_server, compute_excel_server, ppt_builder_server, rag_server, web_search_server
+    from mcp_servers import (artifact_curator_server, blackboard_server, compute_excel_server, lab_data_server,
+                             meeting_milestone_server, ppt_builder_server, rag_admin_server, rag_server,
+                             web_search_server)
 
     if rag_server._service is not None:
         rag_server._service.close()
@@ -44,3 +46,5 @@ def _reset_mcp_services():
     web_search_server.set_service(None)
     compute_excel_server.set_service(None)
     blackboard_server.set_service(None)
+    for mod in (artifact_curator_server, rag_admin_server, meeting_milestone_server, lab_data_server):
+        mod.set_service(None)

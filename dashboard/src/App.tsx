@@ -1,28 +1,36 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, Brain, FileStack, LayoutDashboard, Radio, Workflow } from "lucide-react";
-import { api, useEventStream, type BusEvent, type Health, type Me, type Project } from "./api/client";
+import { Activity, Brain, FileStack, Home, LayoutDashboard, Library, Lock, Radio, Workflow } from "lucide-react";
+import { api, useEventStream, type BusEvent, type Health, type Perm, type Project } from "./api/client";
+import OperationsHome from "./pages/OperationsHome";
 import MissionOverview from "./pages/MissionOverview";
 import LivePipeline from "./pages/LivePipeline";
 import ArtifactStudio from "./pages/ArtifactStudio";
+import ArtifactLibrary from "./pages/ArtifactLibrary";
 import BrainAndCost from "./pages/BrainAndCost";
+import AdminConsole from "./pages/AdminConsole";
 import { SignalBadge } from "./components/ui";
+import { useAuth } from "./context/AuthContext";
 
-type Tab = "overview" | "pipeline" | "studio" | "brain";
-const TABS: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
+type Tab = "home" | "overview" | "pipeline" | "studio" | "library" | "brain" | "admin";
+// any: 이 중 하나라도 있으면 탭 표시
+const TABS: { id: Tab; label: string; icon: typeof LayoutDashboard; any?: Perm[] }[] = [
+  { id: "home", label: "운영 홈", icon: Home },
   { id: "overview", label: "전 과제 관제판", icon: LayoutDashboard },
-  { id: "pipeline", label: "실시간 에이전트 흐름도", icon: Workflow },
-  { id: "studio", label: "스펙·산출물 스튜디오", icon: FileStack },
-  { id: "brain", label: "AX 두뇌 & 비용", icon: Brain },
+  { id: "pipeline", label: "에이전트 흐름도", icon: Workflow },
+  { id: "studio", label: "스펙·산출물 스튜디오", icon: FileStack, any: ["view_artifacts"] },
+  { id: "library", label: "산출물 라이브러리", icon: Library, any: ["view_artifacts"] },
+  { id: "brain", label: "AX 두뇌", icon: Brain },
+  { id: "admin", label: "관리자 모드", icon: Lock, any: ["manage_users_permissions", "view_rag_map", "view_api_costs"] },
 ];
 
 export interface Toast { id: number; text: string; tone: "info" | "ok" | "err" }
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>(() => (location.hash.slice(1) as Tab) || "overview");
+  const { me, can, error: authError, reload: reloadAuth, setPreview } = useAuth();
+  const [tab, setTab] = useState<Tab>(() => (location.hash.slice(1) as Tab) || "home");
   const [projects, setProjects] = useState<Project[]>([]);
   const [selected, setSelected] = useState<string>(() => localStorage.getItem("rdax.project") || "");
   const [health, setHealth] = useState<Health | null>(null);
-  const [me, setMe] = useState<Me | null>(null);
   const [tick, setTick] = useState(0);
   const [progress, setProgress] = useState<BusEvent[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -55,6 +63,7 @@ export default function App() {
 
   const connected = useEventStream((e) => {
     if (e.type === "hello") return;
+    if (e.type === "permissions") reloadAuth();
     if (e.type === "progress" || e.type === "result" || e.type === "audit") {
       setProgress((p) => [...p.slice(-199), { ...e, created_at: e.created_at || new Date().toISOString() }]);
     }
@@ -71,7 +80,6 @@ export default function App() {
   useEffect(() => {
     loadProjects();
     api.health().then(setHealth).catch(() => setHealth(null));
-    api.me().then(setMe).catch(() => setMe(null));
     const t = window.setInterval(loadProjects, 15000);
     return () => window.clearInterval(t);
   }, [loadProjects]);
@@ -92,6 +100,17 @@ export default function App() {
   }, [selected]);
 
   const current = useMemo(() => projects.find((p) => p.project_id === selected), [projects, selected]);
+  const tabs = TABS.filter((t) => !t.any || t.any.some((p) => can(p)));
+  // 권한이 바뀌어 지금 탭이 사라지면 운영 홈으로
+  useEffect(() => {
+    if (me && !tabs.some((t) => t.id === tab)) setTab("home");
+  }, [me, tab, tabs]);
+  // 역할이 바뀌면(미리보기·권한 변경) 과제 목록과 화면을 다시 불러온다
+  useEffect(() => { if (me) { loadProjects(); setTick((t) => t + 1); } }, [me?.role, me?.preview, me?.permissions, loadProjects]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 선택한 과제가 목록에서 사라지면(비공개 전환 등) 첫 과제로
+  useEffect(() => {
+    if (projects.length && !projects.some((p) => p.project_id === selected)) setSelected(projects[0].project_id);
+  }, [projects, selected]);
   const open = (projectId: string, to: Tab = "pipeline") => {
     setSelected(projectId);
     setTab(to);
@@ -105,11 +124,11 @@ export default function App() {
             <Radio className="h-5 w-5 text-sky-400" />
             <div>
               <div className="text-sm font-bold tracking-wide text-slate-100">RD-AX 지휘통제실</div>
-              <div className="text-[11px] text-slate-500">뷰티디바이스 선행연구팀 · v0.5</div>
+              <div className="text-[11px] text-slate-500">뷰티디바이스 선행연구팀 · v0.6</div>
             </div>
           </div>
           <nav className="flex flex-wrap gap-1">
-            {TABS.map(({ id, label, icon: Icon }) => (
+            {tabs.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
                 onClick={() => setTab(id)}
@@ -139,9 +158,12 @@ export default function App() {
               <Activity className="h-3.5 w-3.5" />
               {connected ? "실시간" : "재연결 중"}
             </span>
-            {me?.email && !me.local && (
-              <span className="hidden text-xs text-slate-400 lg:inline" title="Cloudflare Access 로그인 계정">
-                👤 {me.email}
+            {me && (
+              <span className="hidden items-center gap-1.5 text-xs text-slate-400 lg:flex" title={me.local ? "이 PC 에서 직접 접속" : "Cloudflare Access 로그인 계정"}>
+                👤 {me.local ? "이 PC" : me.email}
+                <span className={`rounded px-1.5 py-0.5 text-[11px] ${me.role === "lead" ? "bg-amber-900/60 text-amber-200" : "bg-slate-800 text-slate-300"}`}>
+                  {me.role === "lead" ? "팀장" : me.role === "member" ? "팀원" : me.role}
+                </span>
               </span>
             )}
             {health && (
@@ -153,7 +175,21 @@ export default function App() {
         </div>
       </header>
 
+      {me?.preview && (
+        <div className="flex items-center gap-3 border-b border-amber-700/50 bg-amber-950/60 px-5 py-2 text-sm text-amber-100">
+          👀 '{me.role}' 권한 화면 미리보기 중입니다. 숨겨진 메뉴·버튼이 실제 팀원 화면과 같습니다.
+          <button className="btn-ghost py-0.5 text-xs" onClick={() => setPreview(null)}>미리보기 끝내기</button>
+        </div>
+      )}
+      {authError && <div className="border-b border-rose-800 bg-rose-950/60 px-5 py-2 text-sm text-rose-200">{authError}</div>}
+      {me && !me.active && <div className="border-b border-rose-800 bg-rose-950/60 px-5 py-2 text-sm text-rose-200">비활성화된 계정입니다. 팀장에게 문의하세요.</div>}
+
       <main className="flex-1 p-5">
+        {tab === "home" && (
+          <OperationsHome projects={projects} selected={selected} setSelected={setSelected} tick={tick} onOpen={open} toast={toast} />
+        )}
+        {tab === "library" && <ArtifactLibrary projects={projects} tick={tick} toast={toast} />}
+        {tab === "admin" && <AdminConsole tick={tick} projects={projects} toast={toast} reloadProjects={loadProjects} />}
         {tab === "overview" && (
           <MissionOverview projects={projects} progress={progress} tick={tick} onOpen={open} toast={toast} reload={loadProjects} />
         )}

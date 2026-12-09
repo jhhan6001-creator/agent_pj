@@ -1,11 +1,12 @@
 """공용 HTTP MCP 게이트웨이 일괄 실행기 (명세서 v0.4 5.1).
 
-    python scripts/start_mcp_servers.py            # 5개 서버를 127.0.0.1:8001~8005 에 띄우고 Ctrl+C 까지 유지
+    python scripts/start_mcp_servers.py            # 9개 서버를 127.0.0.1:8001~8009 에 띄우고 Ctrl+C 까지 유지
     python scripts/start_mcp_servers.py --mock     # API 키 없이 (모의 LLM/임베딩)
     python scripts/start_mcp_servers.py --write-antigravity-config
                                                    # .env 의 토큰으로 .agents/mcp_config.json 을 만들고 종료
 
   8001 rd_rag | 8002 rd_ppt | 8003 rd_research | 8004 rd_compute | 8005 rd_blackboard
+  8006 rd_artifact_curator | 8007 rd_rag_admin | 8008 rd_meeting_milestone | 8009 rd_lab_data   (v0.6)
 
 서버가 켜져 있으면 `python run.py` 본체도 자동으로 이 HTTP 서버를 쓴다(MCP_TRANSPORT=auto).
 그래서 본체와 팀장님 Antigravity App 이 같은 Qdrant 를 동시에 써도 파일 잠금 충돌이 없다.
@@ -80,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
         except (AttributeError, ValueError):
             pass
-    p = argparse.ArgumentParser(description="rd-ax-core HTTP MCP 서버 5종 일괄 실행")
+    p = argparse.ArgumentParser(description="rd-ax-core HTTP MCP 서버 9종 일괄 실행")
     p.add_argument("--mock", action="store_true", help="모의 LLM/임베딩으로 실행 (API 키 불필요)")
     p.add_argument("--env", default=None, help=".env 파일 경로")
     p.add_argument("--only", nargs="*", choices=list(SERVERS), help="일부 서버만 실행")

@@ -1,4 +1,5 @@
 // 탭 2: 실시간 에이전트 흐름도 — React Flow DAG (Router → Squad A/B/C → Reviewer → Human Gate) + 노드 상세 패널
+import { useAuth } from "../context/AuthContext";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Background, Controls, Handle, MiniMap, Position, ReactFlow, type Edge, type Node, type NodeProps,
@@ -43,6 +44,7 @@ interface Props {
 }
 
 export default function LivePipeline({ projectId, project, tick, progress, toast }: Props) {
+  const canRun = useAuth().can("run_commands");
   const [data, setData] = useState<Pipeline | null>(null);
   const [runId, setRunId] = useState<string>("");
   const [sel, setSel] = useState<string>("");
@@ -234,7 +236,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                   </div>
                 </div>
               )}
-              {selNode.data.task_id && (
+              {selNode.data.task_id && canRun && (
                 <button className="btn-ghost w-full justify-center" onClick={rerun} disabled={!data?.run || project?.busy}>
                   <RotateCcw className="h-4 w-4" /> 이 에이전트 재실행
                 </button>

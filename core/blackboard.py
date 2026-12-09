@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS events_log (
 );
 """
 
+TEXT_SUFFIXES = (".md", ".txt", ".csv", ".json", "")
+
 # Windows 파일명 금지 문자 + 제어문자
 _UNSAFE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
@@ -67,6 +69,10 @@ class Blackboard:
         self._conn.row_factory = sqlite3.Row
         with self._conn:
             self._conn.executescript(_SCHEMA)
+        # v0.6: 신규 테이블 + artifacts.sub_category/visibility (최초 1회 백업 후, 이미 적용됐으면 건너뜀)
+        from .db_v6_migration import migrate
+
+        migrate(self.db_path)
 
     def close(self) -> None:
         self._conn.close()
@@ -194,7 +200,12 @@ class Blackboard:
 
     def read_content(self, artifact: Artifact) -> str:
         path = Path(artifact.content_path)
-        return path.read_text(encoding="utf-8") if path.exists() else ""
+        if not path.is_file() or path.suffix.lower() not in TEXT_SUFFIXES:
+            return ""  # v0.6: 큐레이터가 등록한 PNG/PDF/XLSX 같은 바이너리 산출물
+        try:
+            return path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            return path.read_text(encoding="utf-8", errors="replace")
 
     def list_artifacts(self, project_id: str) -> list[Artifact]:
         with self._lock:
@@ -211,7 +222,7 @@ class Blackboard:
         with self._lock:
             rows = self._conn.execute(
                 "SELECT artifact_type, data_json FROM artifacts "
-                "WHERE project_id = ? AND status IN ('verified', 'approved') "
+                "WHERE project_id = ? AND status IN ('verified', 'approved') AND artifact_type != 'detail' "
                 "ORDER BY version ASC",
                 (project_id,),
             ).fetchall()

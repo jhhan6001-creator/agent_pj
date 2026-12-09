@@ -31,11 +31,18 @@ SERVERS = {
     "web": "web_search_server",
     "compute": "compute_excel_server",
     "blackboard": "blackboard_server",
+    # v0.6
+    "curator": "artifact_curator_server",
+    "rag_admin": "rag_admin_server",
+    "meeting": "meeting_milestone_server",
+    "lab": "lab_data_server",
 }
 # HTTP 포트 = MCP_BASE_PORT(기본 8001) + 순번
-PORT_OFFSETS = {"rag": 0, "ppt": 1, "web": 2, "compute": 3, "blackboard": 4}
+PORT_OFFSETS = {"rag": 0, "ppt": 1, "web": 2, "compute": 3, "blackboard": 4,
+                "curator": 5, "rag_admin": 6, "meeting": 7, "lab": 8}
 ANTIGRAVITY_NAMES = {"rag": "rd_rag", "ppt": "rd_ppt", "web": "rd_research", "compute": "rd_compute",
-                     "blackboard": "rd_blackboard"}
+                     "blackboard": "rd_blackboard", "curator": "rd_artifact_curator", "rag_admin": "rd_rag_admin",
+                     "meeting": "rd_meeting_milestone", "lab": "rd_lab_data"}
 
 
 def server_port(settings: Settings, server: str) -> int:
@@ -55,7 +62,8 @@ def port_open(host: str, port: int, timeout: float = 0.3) -> bool:
 # 문서 파싱·PPT 렌더링은 오래 걸릴 수 있다
 TOOL_TIMEOUT_S = {"ingest_document": 1800, "build_presentation": 900, "search_knowledge": 120,
                   "search_web_market": 90, "search_patents": 90, "search_pubmed_papers": 90,
-                  "run_engineering_calc": 30, "generate_wbs_excel": 120}
+                  "run_engineering_calc": 30, "generate_wbs_excel": 120,
+                  "generate_test_report_from_csv": 300, "update_chunk_text": 120}
 
 
 class MCPError(RuntimeError):
@@ -104,7 +112,10 @@ class MCPGateway:
 
             module = importlib.import_module(f"mcp_servers.{module_name}")
             # 같은 프로세스에서는 엔진과 같은 설정/LLM 을 쓰는 서비스를 주입한다
-            if server == "rag":
+            if hasattr(module, "build_inprocess_service"):  # v0.6 서버
+                if module._service is None:
+                    module.set_service(module.build_inprocess_service(self.settings, self.llm))
+            elif server == "rag":
                 module.set_service(module.RagService(self.settings, self.llm))
             elif server == "ppt":
                 module.set_service(module.PptBuilderService(self.settings, self.llm))

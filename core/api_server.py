@@ -24,11 +24,16 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
 from agents.registry import AGENT_SPECS, deck_path_for
+from mcp_servers.artifact_curator_server import ArtifactCuratorService
 from mcp_servers.blackboard_server import BlackboardService
+from mcp_servers.meeting_milestone_server import MeetingMilestoneService
+from mcp_servers.rag_admin_server import RagAdminService
 
 from .blackboard import safe_name
 from .config import PROJECT_ROOT
 from .mcp_client import SERVERS, port_open, server_port
+from .ops_store import LIBRARY_GROUPS, OpsStore, library_group
+from .rbac import PERMISSION_LABELS, RBAC, UserContext
 from .security import (CloudflareAccessMiddleware, RateLimiter, audit_log, build_verifier, limiter_key,
                        request_user, user_label)
 from .engine import Engine, EngineResult, format_result
@@ -53,7 +58,7 @@ class Notifier(Protocol):
     async def close_gate_message(self, project_id: str, gate: dict[str, Any], label: str) -> None: ...
 
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 
 
 async def slack_connected(notifier: Any) -> bool:
@@ -88,6 +93,53 @@ class CommandBody(BaseModel):
 
 class FeedbackBody(BaseModel):
     feedback: str = ""
+
+
+class MilestoneBody(BaseModel):
+    item_type: str = "milestone"
+    project_id: str = ""
+    title: Optional[str] = None
+    owner_discipline: Optional[str] = None
+    attendees: Optional[list[str]] = None
+    due_date: Optional[str] = None
+    status: Optional[str] = None
+    agenda_or_notes: Optional[str] = None
+
+
+class ShareBody(BaseModel):
+    artifact_ids: list[str]
+    share_title: str = ""
+    include_summary: bool = True
+    expire_days: int = 7
+
+
+class ArtifactMetaBody(BaseModel):
+    sub_category: Optional[str] = None
+    visibility: Optional[str] = None
+
+
+class ChunkBody(BaseModel):
+    corrected_text: str
+
+
+class RagActionBody(BaseModel):
+    action: str
+
+
+class CategoryBody(BaseModel):
+    category: str
+
+
+class UserBody(BaseModel):
+    slack_user_id: Optional[str] = None
+    display_name: Optional[str] = None
+    discipline: Optional[str] = None
+    role: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+class PrivateBody(BaseModel):
+    is_private: bool
 
 
 class RuleBody(BaseModel):
@@ -244,6 +296,81 @@ def pipeline_graph(run: Optional[dict[str, Any]], events: list[dict[str, Any]]) 
             "events": events}
 
 
+# ---------------------------------------------------------------- v0.6 프로젝트 흐름 바
+FLOW_STAGES: list[dict[str, Any]] = [
+    {"key": "ideation", "label": "과제 발의", "types": [], "agents": []},
+    {"key": "research", "label": "기술/사업 리서치", "types": ["research", "business", "prd"],
+     "agents": ["researcher", "strategist", "planner"]},
+    {"key": "review", "label": "HW/FW/ME 검토", "types": ["hw", "fw", "me"], "agents": ["hw_eng", "fw_eng", "me_eng"]},
+    {"key": "test", "label": "테스트/검증", "types": ["wbs", "detail:test"], "agents": ["pmo_wbs"]},
+    {"key": "exec_ppt", "label": "경영진 PPT", "types": ["ppt"], "agents": ["ppt_builder"]},
+]
+
+
+def flow_stages(project: Any, artifacts: list[Any], meta: dict[str, dict[str, str]], run: Optional[dict[str, Any]],
+                events: list[dict[str, Any]], diff_summary: Optional[dict[str, int]] = None) -> dict[str, Any]:
+    """5단계 가로 흐름: 단계별 상태(done | in_progress | conflict | waiting | todo) + 연결된 세부 산출물."""
+    latest_by_agent: dict[str, str] = {}
+    for ev in events:  # 시간순
+        latest_by_agent[ev["agent_id"]] = ev["status"]
+    planned = {t["agent_id"] for t in (run or {}).get("plan", {}).get("subtasks", [])} if run else set()
+    gate = project.pending_human_gate or {}
+    out = []
+    for st in FLOW_STAGES:
+        items = []
+        for a in artifacts:
+            sub = meta.get(a.artifact_id, {}).get("sub_category", "")
+            if a.artifact_type in st["types"] or (a.artifact_type == "detail" and "detail:test" in st["types"]
+                                                  and library_group(sub) == "test"):
+                items.append(a)
+        done_items = [a for a in items if a.status in ("verified", "approved")]
+        agent_states = [latest_by_agent[ag] for ag in st["agents"] if ag in latest_by_agent]
+        if st["key"] == "ideation":
+            started = bool(run) or bool(project.charter.core_hypothesis) or bool(artifacts)
+            status = "done" if started else "todo"
+            if latest_by_agent.get("router") == "running":
+                status = "in_progress"
+            count = 1 if project.charter.core_hypothesis else 0
+        else:
+            count = len(items)
+            if any(s in ("escalated", "failed") for s in agent_states) or any(a.status == "rejected" for a in items[-3:]):
+                status = "conflict"
+            elif any(s in ("running", "reviewing", "queued", "rejected") for s in agent_states):
+                status = "in_progress"
+            elif done_items:
+                status = "done"
+            elif planned & set(st["agents"]):
+                status = "in_progress"
+            else:
+                status = "todo"
+            if st["key"] == "review" and diff_summary and diff_summary.get("CONFLICT"):
+                status = "conflict"
+            if st["key"] == "exec_ppt" and gate.get("kind") == "ppt_approval":
+                status = "waiting"
+            if gate.get("kind") == "escalation" and any(
+                    e.get("agent_id") in st["agents"] for e in gate.get("escalations", [])):
+                status = "conflict"
+        out.append({"key": st["key"], "label": st["label"], "status": status, "artifact_count": count,
+                    "artifacts": [{"artifact_id": a.artifact_id, "artifact_type": a.artifact_type, "version": a.version,
+                                   "status": a.status, "title": a.summary.headline,
+                                   "sub_category": meta.get(a.artifact_id, {}).get("sub_category", ""),
+                                   "visibility": meta.get(a.artifact_id, {}).get("visibility", "team"),
+                                   "created_at": a.created_at.isoformat()} for a in reversed(items)][:20]})
+    current = next((i for i, x in enumerate(out) if x["status"] != "done"), len(out) - 1)
+    return {"stages": out, "current_index": current, "gate_kind": gate.get("kind", "")}
+
+
+WEB_ACTIVITY = {"승인": "approve", "수정 요청": "override", "지시": "message", "헌장 수정": "override",
+                "에이전트 재실행": "override"}
+COST_FIELDS = ("cost_usd", "input_tokens", "output_tokens")
+
+
+def strip_costs(ev: dict[str, Any]) -> dict[str, Any]:
+    if not any(k in ev for k in COST_FIELDS):
+        return ev
+    return {k: v for k, v in ev.items() if k not in COST_FIELDS}
+
+
 # ---------------------------------------------------------------- 앱
 def _web_actor_name(request: Request) -> str:
     email = request_user(request.state)
@@ -268,9 +395,52 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     app.state.started_at = time.time()
     settings = engine.settings
     app.add_middleware(CloudflareAccessMiddleware, required=settings.require_cf_access,
-                       verifier=build_verifier(settings.cf_access_team_domain, settings.cf_access_aud))
+                       verifier=build_verifier(settings.cf_access_team_domain, settings.cf_access_aud),
+                       public_prefixes=("/share/",) if settings.public_share_links else ())
     limiter = RateLimiter(settings.rate_limit_per_min)
     app.state.limiter = limiter
+
+    # ---- v0.6: 동적 RBAC + 운영 서비스 (MCP 서버와 같은 서비스 클래스를 이 프로세스에서 직접 사용)
+    ops: OpsStore = getattr(engine, "ops", None) or OpsStore(settings.db_path)
+    rbac = RBAC(settings, ops)
+    app.state.rbac = rbac
+    need = rbac.require
+    curator = ArtifactCuratorService(settings, bb=engine.bb, ops=ops)
+    meetings = MeetingMilestoneService(settings, ops=ops)
+
+    async def _rag_call(tool: str, args: dict[str, Any]) -> Any:
+        if engine.mcp is None:
+            raise HTTPException(503, "MCP 가 꺼져 있습니다 (MCP_ENABLED=0).")
+        return await engine.mcp.call("rag", tool, args)
+
+    rag_admin = RagAdminService(settings, ops=ops, rag_call=_rag_call)
+
+    def ctx_of(request: Request) -> UserContext:
+        return rbac.context(request)
+
+    def project_filter(ctx: UserContext) -> Any:
+        """이 사용자가 볼 수 있는 과제인지 판별하는 함수."""
+        private = ops.private_projects() if not ctx.can("view_private_projects") else set()
+        mine = None if ctx.can("view_all_projects") else ops.project_ids_for_slack_user(ctx.slack_user_id)
+
+        def ok(project_id: str) -> bool:
+            if not project_id:
+                return True
+            if project_id in private:
+                return False
+            return mine is None or project_id in mine
+        return ok
+
+    def ensure_visible(request: Request, project_id: str) -> UserContext:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다. 팀장에게 문의하세요.")
+        if not project_filter(ctx)(project_id):
+            raise HTTPException(403, "이 과제를 볼 권한이 없습니다.")
+        return ctx
+
+    def lead_only_ids(project_id: Optional[str] = None) -> set[str]:
+        return {aid for aid, m in ops.artifact_meta(project_id).items() if m["visibility"] == "lead_only"}
 
     def rate_limited(request: Request) -> None:
         """과제 실행·재실행·승인 계열 POST 분당 제한 (LLM 과금 폭탄 방지)."""
@@ -285,6 +455,16 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         audit_log.info("%s | %s | %s | %s", who, action, project_id, detail)
         engine.events.broadcast({"type": "audit", "project_id": project_id, "user": who, "action": action,
                                  "message": f"{who}: {action}" + (f" ({detail})" if detail else "")})
+        kind = WEB_ACTIVITY.get(action)
+        if kind and project_id:  # v0.6: 지휘통제실 승인/지시도 팀원 활동(Team Pulse)에 남긴다
+            try:
+                ctx = rbac.context(request)
+                ops.log_activity(slack_user_id=ctx.slack_user_id, action_type=kind,
+                                 summary=f"{action}" + (f": {detail}" if detail else ""), project_id=project_id,
+                                 channel_name="🖥️ 지휘통제실", user_name=ctx.display_name or who,
+                                 discipline=ctx.discipline)
+            except Exception:  # noqa: BLE001
+                log.debug("활동 기록 실패", exc_info=True)
 
     def spawn(coro: Any) -> None:
         t = asyncio.create_task(coro)
@@ -344,6 +524,13 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         email = request_user(request.state)
         return {"email": email, "local": email == "local", "cf_access_required": settings.require_cf_access}
 
+    @app.get("/api/auth/me")
+    async def auth_me(request: Request) -> dict[str, Any]:
+        """v0.6: 로그인 사용자 역할 + 허용된 세부 권한. 대시보드가 탭/버튼/위젯을 자동으로 숨기는 데 쓴다."""
+        ctx = ctx_of(request)
+        return {**ctx.to_dict(), "cf_access_required": settings.require_cf_access, "roles": rbac.store.roles(),
+                "labels": PERMISSION_LABELS}
+
     # ------------------------------------------------------------ 관제
     @app.get("/api/health")
     async def health() -> dict[str, Any]:
@@ -356,19 +543,26 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 "ws_clients": engine.events.subscriber_count}
 
     @app.get("/api/projects")
-    async def projects() -> list[dict[str, Any]]:
-        out = service.list_active_projects()
+    async def projects(request: Request) -> list[dict[str, Any]]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다. 팀장에게 문의하세요.")
+        visible = project_filter(ctx)
+        private = ops.private_projects()
+        out = [p for p in service.list_active_projects() if visible(p["project_id"])]
         for p in out:
             p["busy"] = engine.is_busy(p["project_id"])
+            p["is_private"] = p["project_id"] in private
         return out
 
     @app.get("/api/projects/{project_id}")
-    async def project_detail(project_id: str) -> dict[str, Any]:
+    async def project_detail(project_id: str, request: Request) -> dict[str, Any]:
+        ensure_visible(request, project_id)
         project = project_or_404(project_id)
         return {**project.model_dump(mode="json"), "busy": engine.is_busy(project_id),
                 "runs": engine.telemetry.list_runs(project_id, 20)}
 
-    @app.post("/api/projects/{project_id}/command", dependencies=[Depends(rate_limited)])
+    @app.post("/api/projects/{project_id}/command", dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
     async def command(project_id: str, body: CommandBody, request: Request) -> dict[str, Any]:
         """대시보드에서 직접 지시 (Slack 없이 테스트할 때). 결과는 WebSocket 으로 온다."""
         if not body.message.strip():
@@ -389,16 +583,20 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return {"status": "started", "thread_id": thread_id}
 
     @app.get("/api/projects/{project_id}/pipeline")
-    async def pipeline(project_id: str, run_id: Optional[str] = None) -> dict[str, Any]:
+    async def pipeline(project_id: str, request: Request, run_id: Optional[str] = None) -> dict[str, Any]:
+        ctx = ensure_visible(request, project_id)
         run = engine.telemetry.get_run(run_id) if run_id else engine.telemetry.latest_run(project_id)
         if run and run["project_id"] != project_id:
             raise HTTPException(404, "실행 기록을 찾을 수 없습니다.")
         events = engine.telemetry.list_events(project_id, run_id=run["run_id"], limit=500) if run else []
+        if not ctx.can("view_api_costs"):
+            events = [strip_costs(e) for e in events]
         graph = pipeline_graph(run, events)
         graph["runs"] = engine.telemetry.list_runs(project_id, 20)
         return graph
 
-    @app.post("/api/projects/{project_id}/runs/{run_id}/tasks/{task_id}/rerun", dependencies=[Depends(rate_limited)])
+    @app.post("/api/projects/{project_id}/runs/{run_id}/tasks/{task_id}/rerun",
+              dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
     async def rerun(project_id: str, run_id: str, task_id: str, request: Request) -> dict[str, Any]:
         if engine.is_busy(project_id):
             raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
@@ -412,7 +610,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return {"status": "started"}
 
     @app.get("/api/projects/{project_id}/spec-diff")
-    async def spec_diff_api(project_id: str) -> dict[str, Any]:
+    async def spec_diff_api(project_id: str, request: Request) -> dict[str, Any]:
+        ensure_visible(request, project_id)
         project = project_or_404(project_id)
         cards = engine.bb.get_verified_summaries(project_id)
         authors = {}
@@ -423,13 +622,21 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return spec_diff(project.charter, cards, authors)
 
     @app.get("/api/projects/{project_id}/artifacts")
-    async def artifacts(project_id: str) -> dict[str, Any]:
+    async def artifacts(project_id: str, request: Request) -> dict[str, Any]:
+        ctx = ensure_visible(request, project_id)
+        if not ctx.can("view_artifacts"):
+            raise HTTPException(403, f"권한이 없습니다: {PERMISSION_LABELS['view_artifacts']}")
         project = project_or_404(project_id)
         arts = engine.bb.list_artifacts(project_id)
+        meta = ops.artifact_meta(project_id)
+        if not ctx.can("view_lead_only_artifacts"):
+            arts = [a for a in arts if meta.get(a.artifact_id, {}).get("visibility") != "lead_only"]
         latest_ids = set(project.latest_artifacts.values())
         items = []
         for a in reversed(arts):
             items.append({**a.model_dump(mode="json"), "is_latest": a.artifact_id in latest_ids,
+                          **meta.get(a.artifact_id, {"sub_category": "", "visibility": "team"}),
+                          "file_url": _static_url(engine, Path(a.content_path)) if a.artifact_type == "detail" else None,
                           "content": engine.bb.read_content(a) if a.artifact_id in latest_ids else None})
         proj_dir = engine.settings.workspace_dir / safe_name(project_id)
         files = []
@@ -470,11 +677,18 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                          "escalations": gate.get("escalations", [])} if gate else None}
 
     @app.get("/api/projects/{project_id}/artifacts/{artifact_id}")
-    async def artifact_detail(project_id: str, artifact_id: str) -> dict[str, Any]:
+    async def artifact_detail(project_id: str, artifact_id: str, request: Request) -> dict[str, Any]:
+        ctx = ensure_visible(request, project_id)
+        if not ctx.can("view_artifacts"):
+            raise HTTPException(403, f"권한이 없습니다: {PERMISSION_LABELS['view_artifacts']}")
         art = engine.bb.get_artifact(artifact_id)
         if not art or art.project_id != project_id:
             raise HTTPException(404, "산출물을 찾을 수 없습니다.")
-        return {**art.model_dump(mode="json"), "content": engine.bb.read_content(art)}
+        meta = ops.artifact_meta(project_id).get(artifact_id, {"sub_category": "", "visibility": "team"})
+        if meta["visibility"] == "lead_only" and not ctx.can("view_lead_only_artifacts"):
+            raise HTTPException(403, "팀장 전용 산출물입니다.")
+        return {**art.model_dump(mode="json"), **meta, "content": engine.bb.read_content(art),
+                "file_url": _static_url(engine, Path(art.content_path)) if art.artifact_type == "detail" else None}
 
     # ------------------------------------------------------------ 승인 / 헌장 (Slack 양방향)
     def pending_gate(project_id: str) -> dict[str, Any]:
@@ -486,7 +700,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
         return gate
 
-    @app.post("/api/projects/{project_id}/gate/approve", dependencies=[Depends(rate_limited)])
+    @app.post("/api/projects/{project_id}/gate/approve",
+              dependencies=[Depends(need("approve_gates")), Depends(rate_limited)])
     async def gate_approve(project_id: str, request: Request) -> dict[str, Any]:
         gate = pending_gate(project_id)
         thread_id = gate.get("thread_id", "")
@@ -506,7 +721,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         spawn(run_job(project_id, thread_id, "승인 후 실행", job))
         return {"status": "started", "gate_kind": gate.get("kind"), "slack_notified": slack is not None}
 
-    @app.post("/api/projects/{project_id}/gate/revise", dependencies=[Depends(rate_limited)])
+    @app.post("/api/projects/{project_id}/gate/revise",
+              dependencies=[Depends(need("approve_gates")), Depends(rate_limited)])
     async def gate_revise(project_id: str, body: FeedbackBody, request: Request) -> dict[str, Any]:
         gate = pending_gate(project_id)
         thread_id = gate.get("thread_id", "")
@@ -528,7 +744,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         spawn(run_job(project_id, thread_id, "수정 요청 실행", job))
         return {"status": "started"}
 
-    @app.put("/api/projects/{project_id}/charter")
+    @app.put("/api/projects/{project_id}/charter", dependencies=[Depends(need("approve_gates"))])
     async def put_charter(project_id: str, body: CharterBody, request: Request) -> dict[str, Any]:
         project = project_or_404(project_id)
         before = project.charter.model_dump()
@@ -554,7 +770,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return {"charter": after, "changed": changed, "slack_notified": slack is not None}
 
     # ------------------------------------------------------------ RAG 문서
-    @app.get("/api/rag/documents")
+    @app.get("/api/rag/documents", dependencies=[Depends(need("view_rag_map"))])
     async def rag_documents() -> list[dict[str, Any]]:
         if engine.mcp is None:
             raise HTTPException(503, "MCP 가 꺼져 있습니다 (MCP_ENABLED=0).")
@@ -563,7 +779,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(502, f"RAG 서버 조회 실패: {exc}") from exc
 
-    @app.delete("/api/rag/documents/{source_file:path}")
+    @app.delete("/api/rag/documents/{source_file:path}", dependencies=[Depends(need("edit_delete_rag"))])
     async def rag_delete(source_file: str, tier: Optional[str] = None, project_id: Optional[str] = None) -> dict[str, Any]:
         if engine.mcp is None:
             raise HTTPException(503, "MCP 가 꺼져 있습니다 (MCP_ENABLED=0).")
@@ -595,33 +811,311 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         engine.events.broadcast({"type": "rules", "message": f"규칙 {status}"})
         return rule
 
-    @app.post("/api/rules/{rule_id}/approve")
+    @app.post("/api/rules/{rule_id}/approve", dependencies=[Depends(need("manage_rules"))])
     async def approve_rule(rule_id: str) -> dict[str, Any]:
         return _set_rule(rule_id, "approved")
 
-    @app.post("/api/rules/{rule_id}/reject")
+    @app.post("/api/rules/{rule_id}/reject", dependencies=[Depends(need("manage_rules"))])
     async def reject_rule(rule_id: str) -> dict[str, Any]:
         return _set_rule(rule_id, "archived")
 
     # ------------------------------------------------------------ 비용
-    @app.get("/api/telemetry/costs")
+    @app.get("/api/telemetry/costs", dependencies=[Depends(need("view_api_costs"))])
     async def costs(days: int = 30) -> dict[str, Any]:
         return engine.telemetry.cost_summary(max(1, min(days, 365)))
 
     @app.get("/api/events")
-    async def recent_events(project_id: Optional[str] = None, limit: int = 100) -> list[dict[str, Any]]:
-        return engine.telemetry.list_events(project_id, limit=max(1, min(limit, 1000)))
+    async def recent_events(request: Request, project_id: Optional[str] = None, limit: int = 100) -> list[dict[str, Any]]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        visible = project_filter(ctx)
+        evs = [e for e in engine.telemetry.list_events(project_id, limit=max(1, min(limit, 1000)))
+               if visible(e.get("project_id", ""))]
+        return evs if ctx.can("view_api_costs") else [strip_costs(e) for e in evs]
+
+    # ================================================================ v0.6: 운영 홈 / 팀원 / 미팅 / 산출물 / 관리자
+    @app.get("/api/projects/{project_id}/flow")
+    async def project_flow(project_id: str, request: Request) -> dict[str, Any]:
+        ctx = ensure_visible(request, project_id)
+        project = project_or_404(project_id)
+        arts = engine.bb.list_artifacts(project_id)
+        meta = ops.artifact_meta(project_id)
+        if not ctx.can("view_lead_only_artifacts"):
+            arts = [a for a in arts if meta.get(a.artifact_id, {}).get("visibility") != "lead_only"]
+        run = engine.telemetry.latest_run(project_id)
+        events = engine.telemetry.list_events(project_id, run_id=run["run_id"], limit=500) if run else []
+        diff = spec_diff(project.charter, engine.bb.get_verified_summaries(project_id), {})["summary"]
+        out = flow_stages(project, arts, meta, run, events, diff)
+        if not ctx.can("view_artifacts"):
+            for st in out["stages"]:
+                st["artifacts"] = []
+        out.update(project_id=project_id, project_name=project.project_name, busy=engine.is_busy(project_id),
+                   run_id=run["run_id"] if run else "", spec_conflicts=diff.get("CONFLICT", 0))
+        return out
+
+    @app.get("/api/team-pulse")
+    async def team_pulse(request: Request, days: int = 7) -> dict[str, Any]:
+        ctx = need("view_team_pulse")(request)
+        visible = project_filter(ctx)
+        hidden = {r["project_id"] for r in ops._rows("SELECT DISTINCT project_id FROM team_activity_logs")
+                  if not visible(r["project_id"])}
+        return ops.team_pulse(days=max(1, min(days, 90)), hidden_projects=hidden)
+
+    @app.get("/api/milestones")
+    async def milestones(request: Request, project_id: str = "", include_done: bool = False) -> dict[str, Any]:
+        ctx = need("view_milestones_meetings")(request)
+        if project_id:
+            ensure_visible(request, project_id)
+        visible = project_filter(ctx)
+        data = meetings.list_meetings_and_milestones(project_id, include_done)
+        for k in ("meetings", "milestones"):
+            data[k] = [x for x in data[k] if visible(x["project_id"])]
+        ms = data["milestones"]
+        all_ms = [x for x in ops.list_items(project_id=project_id or None, item_type="milestone",
+                                            statuses=("open", "in_progress", "done")) if visible(x["project_id"])]
+        data["progress"] = {"done": sum(1 for x in all_ms if x["status"] == "done"), "total": len(all_ms)}
+        data["can_manage"] = ctx.can("manage_milestones_meetings")
+        data["open_counts"] = {"meetings": len(data["meetings"]), "milestones": len(ms)}
+        return data
+
+    @app.post("/api/milestones")
+    async def create_milestone(body: MilestoneBody, request: Request) -> dict[str, Any]:
+        need("manage_milestones_meetings")(request)
+        if body.project_id:
+            ensure_visible(request, body.project_id)
+        try:
+            item = ops.upsert_item(item_type=body.item_type, project_id=body.project_id, title=body.title or "",
+                                   owner_discipline=body.owner_discipline, attendees=body.attendees,
+                                   due_date=body.due_date, status=body.status, agenda_or_notes=body.agenda_or_notes,
+                                   source="manual")
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        engine.events.broadcast({"type": "milestones", "project_id": body.project_id, "message": f"등록: {item['title']}"})
+        return item
+
+    @app.patch("/api/milestones/{item_id}")
+    async def update_milestone(item_id: str, body: MilestoneBody, request: Request) -> dict[str, Any]:
+        need("manage_milestones_meetings")(request)
+        cur = ops.get_item(item_id)
+        if cur is None:
+            raise HTTPException(404, "항목을 찾을 수 없습니다.")
+        ensure_visible(request, cur["project_id"])
+        try:
+            item = ops.upsert_item(item_type=cur["item_type"], item_id=item_id, title=body.title or cur["title"],
+                                   project_id=cur["project_id"], owner_discipline=body.owner_discipline,
+                                   attendees=body.attendees, due_date=body.due_date, status=body.status,
+                                   agenda_or_notes=body.agenda_or_notes)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        engine.events.broadcast({"type": "milestones", "project_id": cur["project_id"],
+                                 "message": f"{item['title']} → {item['status']}"})
+        return item
+
+    @app.delete("/api/milestones/{item_id}")
+    async def delete_milestone(item_id: str, request: Request) -> dict[str, Any]:
+        need("manage_milestones_meetings")(request)
+        cur = ops.get_item(item_id)
+        if cur is None:
+            raise HTTPException(404, "항목을 찾을 수 없습니다.")
+        ensure_visible(request, cur["project_id"])
+        ops.delete_item(item_id)
+        engine.events.broadcast({"type": "milestones", "project_id": cur["project_id"], "message": "삭제"})
+        return {"deleted": item_id}
+
+    @app.get("/api/library")
+    async def library(request: Request, project_id: str = "", group: str = "") -> dict[str, Any]:
+        """세부 산출물 라이브러리: 과제별 · 분류별 (본문 제외, 목록만)."""
+        ctx = need("view_artifacts")(request)
+        visible = project_filter(ctx)
+        pids = [project_id] if project_id else [p["project_id"] for p in service.list_active_projects()]
+        names = {p["project_id"]: p["project_name"] for p in service.list_active_projects()}
+        items: list[dict[str, Any]] = []
+        for pid in pids:
+            if not visible(pid):
+                continue
+            meta = ops.artifact_meta(pid)
+            for a in engine.bb.list_artifacts(pid):
+                m = meta.get(a.artifact_id, {"sub_category": "", "visibility": "team"})
+                if m["visibility"] == "lead_only" and not ctx.can("view_lead_only_artifacts"):
+                    continue
+                g = library_group(m["sub_category"])
+                if group and group != "all" and g != group:
+                    continue
+                items.append({"artifact_id": a.artifact_id, "project_id": pid, "project_name": names.get(pid, pid),
+                              "artifact_type": a.artifact_type, "version": a.version, "status": a.status,
+                              "title": a.summary.headline, "key_metrics": a.summary.key_metrics,
+                              "author": a.author.name, "created_at": a.created_at.isoformat(),
+                              "sub_category": m["sub_category"], "visibility": m["visibility"], "group": g,
+                              "file_name": Path(a.content_path).name,
+                              "file_url": _static_url(engine, Path(a.content_path)) if a.artifact_type == "detail" else None})
+        items.sort(key=lambda x: x["created_at"], reverse=True)
+        counts: dict[str, int] = {}
+        for it in items:
+            counts[it["group"]] = counts.get(it["group"], 0) + 1
+        return {"items": items, "groups": LIBRARY_GROUPS, "counts": counts,
+                "can_share": ctx.can("create_partial_share"), "can_manage": ctx.can("manage_artifacts")}
+
+    @app.patch("/api/artifacts/{artifact_id}/meta", dependencies=[Depends(need("manage_artifacts"))])
+    async def artifact_meta(artifact_id: str, body: ArtifactMetaBody, request: Request) -> dict[str, Any]:
+        art = engine.bb.get_artifact(artifact_id)
+        if art is None:
+            raise HTTPException(404, "산출물을 찾을 수 없습니다.")
+        try:
+            ops.set_artifact_meta(artifact_id, sub_category=body.sub_category, visibility=body.visibility)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit(request, "산출물 분류 변경", art.project_id, f"{artifact_id} {body.model_dump(exclude_none=True)}")
+        return {"artifact_id": artifact_id, **ops.artifact_meta(art.project_id)[artifact_id]}
+
+    @app.post("/api/artifacts/share", dependencies=[Depends(need("create_partial_share"))])
+    async def create_share(body: ShareBody, request: Request) -> dict[str, Any]:
+        try:
+            res = await asyncio.to_thread(curator.create_partial_share_package, body.artifact_ids, body.share_title,
+                                          body.include_summary, body.expire_days, request_user(request.state) or "")
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit(request, "부분 공유 생성", "", f"{res['title']} ({len(res['artifact_ids'])}건)")
+        return res
+
+    @app.get("/api/artifacts/shares", dependencies=[Depends(need("create_partial_share"))])
+    async def list_shares() -> list[dict[str, Any]]:
+        return [{k: v for k, v in s.items() if k not in ("html_path", "md_path")} | {"url": f"/share/{s['token']}"}
+                for s in ops.list_shares()]
+
+    @app.delete("/api/artifacts/shares/{token}", dependencies=[Depends(need("create_partial_share"))])
+    async def revoke_share(token: str, request: Request) -> dict[str, Any]:
+        if not ops.revoke_share(token):
+            raise HTTPException(404, "공유 링크를 찾을 수 없습니다.")
+        audit(request, "공유 링크 회수", "", token[:6])
+        return {"revoked": token}
+
+    @app.get("/share/{token}", include_in_schema=False)
+    async def open_share(token: str) -> Any:
+        share = ops.get_share(token)
+        if share is None:
+            raise HTTPException(404, "공유 링크를 찾을 수 없습니다.")
+        if share["revoked"] or share["expired"]:
+            return HTMLResponse("<meta charset='utf-8'><h3>만료되었거나 회수된 공유 링크입니다.</h3>", status_code=410)
+        path = Path(share["html_path"])
+        if not path.is_file():
+            raise HTTPException(404, "공유 파일이 없습니다.")
+        return HTMLResponse(path.read_text(encoding="utf-8"), headers={"X-Robots-Tag": "noindex",
+                                                                         "Cache-Control": "no-store"})
+
+    # ---- 🔒 관리자 모드: RAG 정화
+    @app.get("/api/admin/rag/stats", dependencies=[Depends(need("view_rag_map"))])
+    async def rag_stats(sync: bool = True) -> dict[str, Any]:
+        return await rag_admin.get_rag_category_stats(sync=sync and engine.mcp is not None)
+
+    @app.get("/api/admin/rag/documents", dependencies=[Depends(need("view_rag_map"))])
+    async def rag_catalog_docs(tier: str = "", category: str = "", status: str = "") -> list[dict[str, Any]]:
+        return rag_admin.list_rag_documents(tier, category, status)
+
+    @app.get("/api/admin/rag/documents/{doc_id}/chunks", dependencies=[Depends(need("view_rag_map"))])
+    async def rag_chunks(doc_id: str) -> list[dict[str, Any]]:
+        try:
+            return await rag_admin.inspect_document_chunks(doc_id)
+        except HTTPException:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(502, f"청크 조회 실패: {exc}") from exc
+
+    @app.put("/api/admin/rag/documents/{doc_id}/chunks/{chunk_id}", dependencies=[Depends(need("edit_delete_rag"))])
+    async def rag_update_chunk(doc_id: str, chunk_id: str, body: ChunkBody, request: Request) -> dict[str, Any]:
+        try:
+            res = await rag_admin.update_chunk_text(doc_id, chunk_id, body.corrected_text)
+        except HTTPException:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(400, f"청크 수정 실패: {exc}") from exc
+        audit(request, "RAG 청크 수정", "", f"{doc_id}/{chunk_id[:8]}")
+        engine.events.broadcast({"type": "rag", "message": "RAG 청크 수정"})
+        return res
+
+    @app.post("/api/admin/rag/documents/{doc_id}/action", dependencies=[Depends(need("edit_delete_rag"))])
+    async def rag_action(doc_id: str, body: RagActionBody, request: Request) -> dict[str, Any]:
+        try:
+            res = await rag_admin.quarantine_or_delete_document(doc_id, body.action)
+        except HTTPException:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(400, f"처리 실패: {exc}") from exc
+        label = {"quarantine": "RAG 문서 격리", "restore": "RAG 문서 복구", "delete_permanent": "RAG 문서 영구 삭제"}
+        audit(request, label.get(body.action, body.action), "", res.get("source_file", doc_id))
+        engine.events.broadcast({"type": "rag", "message": f"{label.get(body.action, body.action)}: {res.get('source_file', '')}"})
+        return res
+
+    @app.put("/api/admin/rag/documents/{doc_id}/category", dependencies=[Depends(need("edit_delete_rag"))])
+    async def rag_category(doc_id: str, body: CategoryBody) -> dict[str, Any]:
+        try:
+            return rag_admin.set_document_category(doc_id, body.category)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    # ---- 🔒 관리자 모드: 권한 · 팀원 매핑 · 과제 비공개
+    @app.get("/api/admin/permissions", dependencies=[Depends(need("manage_users_permissions"))])
+    async def get_permissions() -> dict[str, Any]:
+        return {"roles": rbac.store.load(), "labels": PERMISSION_LABELS, "locked": [["lead", "manage_users_permissions"]],
+                "saved_path": str(rbac.store.saved_path)}
+
+    @app.put("/api/admin/permissions", dependencies=[Depends(need("manage_users_permissions"))])
+    async def put_permissions(body: dict[str, dict[str, bool]], request: Request) -> dict[str, Any]:
+        try:
+            roles = rbac.store.update(body)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit(request, "권한 설정 변경", "", ", ".join(f"{r}.{k}={v}" for r, d in body.items() for k, v in d.items())[:200])
+        engine.events.broadcast({"type": "permissions", "message": "권한 설정이 바뀌었습니다."})
+        return {"roles": roles, "labels": PERMISSION_LABELS}
+
+    @app.get("/api/admin/users", dependencies=[Depends(need("manage_users_permissions"))])
+    async def list_users() -> dict[str, Any]:
+        return {"users": ops.list_users(), "roles": rbac.store.roles(),
+                "lead_emails": list(settings.lead_emails), "default_role": settings.default_role}
+
+    @app.put("/api/admin/users/{email}", dependencies=[Depends(need("manage_users_permissions"))])
+    async def put_user(email: str, body: UserBody, request: Request) -> dict[str, Any]:
+        if body.role is not None and body.role not in rbac.store.roles():
+            raise HTTPException(400, f"역할은 {rbac.store.roles()} 중 하나여야 합니다.")
+        try:
+            user = ops.upsert_user(email, **body.model_dump(exclude_none=True))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit(request, "팀원 매핑 저장", "", f"{user['email']} ({user['role']})")
+        return user
+
+    @app.delete("/api/admin/users/{email}", dependencies=[Depends(need("manage_users_permissions"))])
+    async def delete_user(email: str, request: Request) -> dict[str, Any]:
+        if not ops.delete_user(email):
+            raise HTTPException(404, "팀원을 찾을 수 없습니다.")
+        audit(request, "팀원 매핑 삭제", "", email)
+        return {"deleted": email}
+
+    @app.put("/api/admin/projects/{project_id}/private", dependencies=[Depends(need("manage_users_permissions"))])
+    async def put_private(project_id: str, body: PrivateBody, request: Request) -> dict[str, Any]:
+        project_or_404(project_id)
+        ops.set_project_private(project_id, body.is_private)
+        audit(request, "과제 비공개 설정" if body.is_private else "과제 공개 설정", project_id)
+        return {"project_id": project_id, "is_private": body.is_private}
 
     # ------------------------------------------------------------ WebSocket
     @app.websocket("/ws/events")
     async def ws_events(ws: WebSocket) -> None:
+        ctx = rbac.resolve(ws.state, ws.headers)
+        if not ctx.active:
+            await ws.close(code=1008)
+            return
         await ws.accept()
         q = engine.events.subscribe()
+        show_costs = ctx.can("view_api_costs")
         try:
-            await ws.send_json({"type": "hello", "message": "connected"})
+            await ws.send_json({"type": "hello", "message": "connected", "role": ctx.role})
             while True:
                 ev = await q.get()
-                await ws.send_json(ev)
+                if ev.get("project_id") and not project_filter(ctx)(ev["project_id"]):
+                    continue  # 비공개 과제 이벤트는 권한 없는 사용자에게 보내지 않는다
+                await ws.send_json(ev if show_costs else strip_costs(ev))
         except (WebSocketDisconnect, RuntimeError):
             pass
         except Exception:  # noqa: BLE001
@@ -633,15 +1127,34 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     ws_root = engine.settings.workspace_dir.resolve()
 
     @app.get("/static/workspace/{rel_path:path}")
-    async def workspace_file(rel_path: str) -> FileResponse:
+    async def workspace_file(rel_path: str, request: Request) -> FileResponse:
         target = (ws_root / rel_path).resolve()
         try:
-            target.relative_to(ws_root)  # workspace 밖(../) 접근 차단
+            rel = target.relative_to(ws_root)  # workspace 밖(../) 접근 차단
         except ValueError as exc:
             raise HTTPException(404) from exc
-        if not target.is_file() or target.suffix.lower() not in (".png", ".jpg", ".jpeg", ".pptx", ".xlsx", ".md", ".json"):
+        if not target.is_file() or target.suffix.lower() not in (".png", ".jpg", ".jpeg", ".pptx", ".xlsx", ".md", ".json",
+                                                                 ".pdf", ".csv"):
             raise HTTPException(404)
-        return FileResponse(target, filename=target.name if target.suffix.lower() in (".pptx", ".xlsx", ".md") else None)
+        # v0.6: 비공개 과제 폴더 · 팀장 전용 산출물 · 공유 패키지 원본은 권한 확인
+        ctx = ctx_of(request)
+        top = rel.parts[0] if rel.parts else ""
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        if top == "_shares" and not ctx.can("create_partial_share"):
+            raise HTTPException(403, "공유 패키지는 /share 링크로 여세요.")
+        if top and not top.startswith("_"):
+            pid = next((p["project_id"] for p in service.list_active_projects() if safe_name(p["project_id"]) == top), top)
+            if not project_filter(ctx)(pid):
+                raise HTTPException(403, "이 과제를 볼 권한이 없습니다.")
+            if not ctx.can("view_lead_only_artifacts"):
+                hidden = lead_only_ids(pid)
+                for aid in hidden:
+                    a = engine.bb.get_artifact(aid)
+                    if a and Path(a.content_path).resolve() == target:
+                        raise HTTPException(403, "팀장 전용 산출물입니다.")
+        attach = target.suffix.lower() in (".pptx", ".xlsx", ".md", ".csv")
+        return FileResponse(target, filename=target.name if attach else None)
 
     @app.exception_handler(HTTPException)
     async def http_error(_: Any, exc: HTTPException) -> JSONResponse:
@@ -651,7 +1164,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def spa(full_path: str) -> Any:
-        if full_path.startswith(("api/", "ws/", "static/")) or full_path == "health":
+        if full_path.startswith(("api/", "ws/", "static/", "share/")) or full_path == "health":
             raise HTTPException(404)
         if dist.exists():
             candidate = (dist / full_path).resolve()
