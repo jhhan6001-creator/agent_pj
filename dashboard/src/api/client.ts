@@ -19,6 +19,7 @@ export interface Charter {
 }
 
 export interface Project {
+  is_private?: boolean;
   project_id: string;
   project_name: string;
   phase: string;
@@ -54,7 +55,8 @@ export interface ExecEvent {
 }
 
 export interface BusEvent {
-  type: "execution" | "progress" | "result" | "project" | "rules" | "rag" | "hello" | "audit";
+  type: "execution" | "progress" | "result" | "project" | "rules" | "rag" | "hello" | "audit"
+    | "team_activity" | "milestones" | "permissions";
   project_id?: string;
   message?: string;
   kind?: string;
@@ -125,6 +127,9 @@ export interface Artifact {
   created_at: string;
   is_latest: boolean;
   content: string | null;
+  sub_category?: string;
+  visibility?: string;
+  file_url?: string | null;
 }
 
 export interface FileInfo { name: string; kind: string; size: number; url: string; modified: number }
@@ -180,15 +185,119 @@ export interface Health {
   mcp_servers: Record<string, string>;
 }
 
+// ---------------------------------------------------------------- v0.6 타입
+export type Perm =
+  | "view_all_projects" | "view_private_projects" | "view_team_pulse" | "view_milestones_meetings"
+  | "manage_milestones_meetings" | "view_artifacts" | "view_lead_only_artifacts" | "manage_artifacts"
+  | "create_partial_share" | "view_rag_map" | "edit_delete_rag" | "view_api_costs" | "run_commands"
+  | "approve_gates" | "manage_rules" | "manage_users_permissions";
+
+export interface AuthMe {
+  email: string | null;
+  role: string;
+  permissions: Record<string, boolean>;
+  display_name: string;
+  discipline: string;
+  slack_user_id: string;
+  local: boolean;
+  registered: boolean;
+  active: boolean;
+  preview: boolean;
+  cf_access_required: boolean;
+  roles: string[];
+  labels: Record<string, string>;
+}
+
+export type StageStatus = "done" | "in_progress" | "conflict" | "waiting" | "todo";
+export interface FlowArtifact {
+  artifact_id: string; artifact_type: string; version: number; status: string; title: string;
+  sub_category: string; visibility: string; created_at: string;
+}
+export interface FlowStage { key: string; label: string; status: StageStatus; artifact_count: number; artifacts: FlowArtifact[] }
+export interface Flow {
+  project_id: string; project_name: string; stages: FlowStage[]; current_index: number; gate_kind: string;
+  busy: boolean; run_id: string; spec_conflicts: number;
+}
+
+export interface PulseMember {
+  key: string; slack_user_id: string; email: string; name: string; discipline: string; role: string;
+  last_at: string | null; last_summary: string; last_action: string; last_channel: string; channels: string[];
+  today_count: number; week_count: number; status: "active" | "today" | "idle";
+}
+export interface ActivityLog {
+  id: number; slack_user_id: string; user_name: string; discipline: string; project_id: string; channel_name: string;
+  action_type: string; summary: string; created_at: string;
+}
+export interface TeamPulse { members: PulseMember[]; timeline: ActivityLog[]; counts: Record<string, number> }
+
+export interface MMItem {
+  id: string; item_type: "meeting" | "milestone"; project_id: string; title: string; owner_discipline: string;
+  attendees: string[]; due_date: string; status: "open" | "in_progress" | "done" | "dismissed";
+  agenda_or_notes: string; source: "ai_detected" | "slack_extracted" | "manual"; created_at: string;
+}
+export interface Milestones {
+  meetings: MMItem[]; milestones: MMItem[]; progress: { done: number; total: number }; can_manage: boolean;
+}
+
+export interface LibraryItem {
+  artifact_id: string; project_id: string; project_name: string; artifact_type: string; version: number;
+  status: string; title: string; key_metrics: Record<string, any>; author: string; created_at: string;
+  sub_category: string; visibility: string; group: string; file_name: string; file_url: string | null;
+}
+export interface Library {
+  items: LibraryItem[]; groups: Record<string, string>; counts: Record<string, number>; can_share: boolean; can_manage: boolean;
+}
+export interface ShareResult {
+  token: string; url: string; title: string; expires_at: string; artifact_ids: string[]; removed_sensitive_lines: number;
+}
+export interface ShareRow {
+  token: string; url: string; title: string; artifact_ids: string[]; project_id: string; created_by: string;
+  removed_lines: number; expires_at: string; revoked: boolean; expired: boolean; created_at: string;
+}
+
+export interface RagCell { tier: string; category: string; category_label: string; docs: number; chunks: number; quarantined: number; hits: number }
+export interface RagTotals { docs: number; chunks: number; quarantined: number; hits: number }
+export interface RagStats {
+  cells: RagCell[]; tiers: Record<string, RagTotals>; total: RagTotals; categories: Record<string, string>;
+  tier_labels: Record<string, string>; sync: any;
+}
+export interface RagCatalogDoc {
+  doc_id: string; tier: string; category: string; project_id: string; domain: string; source_file: string;
+  status: "active" | "quarantined"; chunk_count: number; hit_count: number; updated_at: string;
+}
+export interface RagChunk {
+  chunk_id: string; page_no: number; chunk_no: number; text: string; image_path: string; approval_status: string;
+  edited: boolean; edited_at: string;
+}
+export interface AdminUser {
+  email: string; slack_user_id: string; display_name: string; discipline: string; role: string; is_active: boolean; created_at: string;
+}
+
+export const DISCIPLINE_LABEL: Record<string, string> = { lead: "팀장", planner: "기획", hw: "회로", fw: "펌웨어", me: "기구" };
+export const DISCIPLINE_COLOR: Record<string, string> = {
+  lead: "bg-sky-900/70 text-sky-200 border-sky-700/60",
+  planner: "bg-violet-900/60 text-violet-200 border-violet-700/60",
+  hw: "bg-amber-900/50 text-amber-200 border-amber-700/60",
+  fw: "bg-emerald-900/50 text-emerald-200 border-emerald-700/60",
+  me: "bg-rose-900/50 text-rose-200 border-rose-700/60",
+};
+
 export const SESSION_EXPIRED = "로그인 세션이 만료되었거나 연결이 끊겼습니다. 새로고침(F5) 후 다시 시도하세요.";
+
+// v0.6: 팀장이 이 PC 에서 '팀원 화면 미리보기'를 켜면 X-Dev-Role 헤더를 붙인다 (서버는 이 PC 직접 접속일 때만 인정)
+export const DEV_ROLE_KEY = "rdax.devRole";
+export const devRole = () => localStorage.getItem(DEV_ROLE_KEY) || "";
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   let res: Response;
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (devRole()) headers["X-Dev-Role"] = devRole();
   try {
     res = await fetch(API_BASE_URL + url, {
       method,
       credentials: "same-origin",
-      headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+      headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -243,6 +352,63 @@ export const api = {
   approveRule: (id: string) => req<Rule>("POST", `/api/rules/${enc(id)}/approve`),
   rejectRule: (id: string) => req<Rule>("POST", `/api/rules/${enc(id)}/reject`),
   costs: (days = 30) => req<Costs>("GET", `/api/telemetry/costs?days=${days}`),
+  // ---- v0.6
+  authMe: () => req<AuthMe>("GET", "/api/auth/me"),
+  flow: (projectId: string) => req<Flow>("GET", `/api/projects/${enc(projectId)}/flow`),
+  teamPulse: (days = 7) => req<TeamPulse>("GET", `/api/team-pulse?days=${days}`),
+  milestones: (projectId = "", includeDone = false) =>
+    req<Milestones>("GET", `/api/milestones?project_id=${enc(projectId)}&include_done=${includeDone}`),
+  createItem: (body: Partial<MMItem> & { item_type: string; title: string }) => req<MMItem>("POST", "/api/milestones", body),
+  updateItem: (id: string, body: Partial<MMItem>) => req<MMItem>("PATCH", `/api/milestones/${enc(id)}`, body),
+  deleteItem: (id: string) => req("DELETE", `/api/milestones/${enc(id)}`),
+  library: (projectId = "", group = "") => req<Library>("GET", `/api/library?project_id=${enc(projectId)}&group=${enc(group)}`),
+  setArtifactMeta: (id: string, body: { sub_category?: string; visibility?: string }) =>
+    req<{ artifact_id: string; sub_category: string; visibility: string }>("PATCH", `/api/artifacts/${enc(id)}/meta`, body),
+  createShare: (artifact_ids: string[], share_title: string, expire_days = 7, include_summary = true) =>
+    req<ShareResult>("POST", "/api/artifacts/share", { artifact_ids, share_title, expire_days, include_summary }),
+  shares: () => req<ShareRow[]>("GET", "/api/artifacts/shares"),
+  revokeShare: (token: string) => req("DELETE", `/api/artifacts/shares/${enc(token)}`),
+  ragStats: (sync = true) => req<RagStats>("GET", `/api/admin/rag/stats?sync=${sync}`),
+  ragCatalog: (tier = "", category = "", status = "") =>
+    req<RagCatalogDoc[]>("GET", `/api/admin/rag/documents?tier=${enc(tier)}&category=${enc(category)}&status=${enc(status)}`),
+  ragChunks: (docId: string) => req<RagChunk[]>("GET", `/api/admin/rag/documents/${enc(docId)}/chunks`),
+  ragUpdateChunk: (docId: string, chunkId: string, text: string) =>
+    req("PUT", `/api/admin/rag/documents/${enc(docId)}/chunks/${enc(chunkId)}`, { corrected_text: text }),
+  ragAction: (docId: string, action: "quarantine" | "restore" | "delete_permanent") =>
+    req<any>("POST", `/api/admin/rag/documents/${enc(docId)}/action`, { action }),
+  ragCategory: (docId: string, category: string) =>
+    req("PUT", `/api/admin/rag/documents/${enc(docId)}/category`, { category }),
+  permissions: () => req<{ roles: Record<string, Record<string, boolean>>; labels: Record<string, string>; locked: string[][]; saved_path: string }>(
+    "GET", "/api/admin/permissions"),
+  putPermissions: (changes: Record<string, Record<string, boolean>>) =>
+    req<{ roles: Record<string, Record<string, boolean>> }>("PUT", "/api/admin/permissions", changes),
+  users: () => req<{ users: AdminUser[]; roles: string[]; lead_emails: string[]; default_role: string }>("GET", "/api/admin/users"),
+  putUser: (email: string, body: Partial<AdminUser>) => req<AdminUser>("PUT", `/api/admin/users/${enc(email)}`, body),
+  deleteUser: (email: string) => req("DELETE", `/api/admin/users/${enc(email)}`),
+  setPrivate: (projectId: string, is_private: boolean) =>
+    req("PUT", `/api/admin/projects/${enc(projectId)}/private`, { is_private }),
+};
+
+/** "10분 전" 같은 상대 시간 */
+export const fmtAgo = (iso?: string | null) => {
+  if (!iso) return "기록 없음";
+  const t = new Date(iso).getTime();
+  if (isNaN(t)) return iso;
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 60) return "방금";
+  if (s < 3600) return `${Math.floor(s / 60)}분 전`;
+  if (s < 86400) return `${Math.floor(s / 3600)}시간 전`;
+  return `${Math.floor(s / 86400)}일 전`;
+};
+
+/** 마감일 D-day 배지 텍스트 */
+export const dday = (due: string) => {
+  if (!due) return null;
+  const d = new Date(due + "T00:00:00");
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const n = Math.round((d.getTime() - today.getTime()) / 86400000);
+  return { n, label: n === 0 ? "D-Day" : n > 0 ? `D-${n}` : `D+${-n}` };
 };
 
 const WS_RETRY_MIN_MS = 3000;

@@ -1,4 +1,5 @@
 // 탭 1: 전 과제 관제판 — KPI 요약 + 과제 카드(신호등) + 지휘통제실 직접 지시 + 실시간 진행 로그
+import { useAuth } from "../context/AuthContext";
 import { useEffect, useState } from "react";
 import { AlertTriangle, CircleDollarSign, FolderKanban, Gauge, Send, ShieldAlert, Terminal } from "lucide-react";
 import { api, fmtKrw, fmtTime, fmtUsd, type BusEvent, type Costs, type Project } from "../api/client";
@@ -14,6 +15,7 @@ interface Props {
 }
 
 export default function MissionOverview({ projects, progress, tick, onOpen, toast, reload }: Props) {
+  const { can } = useAuth();
   const [costs, setCosts] = useState<Costs | null>(null);
   const [pid, setPid] = useState("");
   const [pname, setPname] = useState("");
@@ -21,8 +23,8 @@ export default function MissionOverview({ projects, progress, tick, onOpen, toas
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
-    api.costs(30).then(setCosts).catch(() => setCosts(null));
-  }, [tick]);
+    if (can("view_api_costs")) api.costs(30).then(setCosts).catch(() => setCosts(null));
+  }, [tick, can]);
 
   const active = projects.filter((p) => p.busy || p.latest_run_status === "running").length;
   const gates = projects.filter((p) => p.signal === "gate_waiting").length;
@@ -52,8 +54,8 @@ export default function MissionOverview({ projects, progress, tick, onOpen, toas
           tone={gates ? "text-rose-300" : "text-slate-100"} sub="팀장 승인/판단이 필요한 과제" />
         <Kpi icon={<AlertTriangle className="h-5 w-5" />} label="리뷰 수정 중" value={rejected}
           tone={rejected ? "text-amber-300" : "text-slate-100"} sub="리뷰어 반려 후 재작성" />
-        <Kpi icon={<CircleDollarSign className="h-5 w-5" />} label="오늘 누적 API 비용" value={fmtUsd(costs?.today_cost_usd ?? 0)}
-          sub={`최근 30일 ${fmtUsd(costs?.total_cost_usd ?? 0)}`} />
+        {can("view_api_costs") && <Kpi icon={<CircleDollarSign className="h-5 w-5" />} label="오늘 누적 API 비용" value={fmtUsd(costs?.today_cost_usd ?? 0)}
+          sub={`최근 30일 ${fmtUsd(costs?.total_cost_usd ?? 0)}`} />}
       </div>
 
       <div className="grid gap-5 xl:grid-cols-3">
@@ -102,7 +104,7 @@ export default function MissionOverview({ projects, progress, tick, onOpen, toas
         </div>
 
         <div className="space-y-5">
-          <Card title="지휘통제실 지시" icon={<Send className="h-4 w-4 text-sky-400" />}>
+          {can("run_commands") && <Card title="지휘통제실 지시" icon={<Send className="h-4 w-4 text-sky-400" />}>
             <div className="space-y-3 p-4">
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -129,7 +131,7 @@ export default function MissionOverview({ projects, progress, tick, onOpen, toas
                 Slack 채널 과제는 Slack 에서 지시하세요. 여기서 보낸 지시는 대시보드에서만 진행 상황이 보입니다.
               </p>
             </div>
-          </Card>
+          </Card>}
 
           <Card title="실시간 진행 로그" icon={<Terminal className="h-4 w-4 text-sky-400" />}>
             <div className="h-80 overflow-y-auto px-4 py-3 font-mono text-xs">
