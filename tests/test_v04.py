@@ -189,6 +189,9 @@ def test_api_end_to_end_with_slack_notify(settings):
             r = client.post("/api/projects/C0123ABCD/command", json={"message": POC_MSG, "project_name": "RF"})
             assert r.status_code == 200
             got = ws.receive_json()
+            if got["type"] == "audit":  # v0.5: 감사 로그 이벤트가 먼저 온다
+                assert got["action"] == "지시"
+                got = ws.receive_json()
             assert got["type"] in ("progress", "execution")
         p = _wait(client, "C0123ABCD", lambda p: p["signal"] == "gate_waiting" and not p["busy"])
         assert p["gate_kind"] == "ppt_approval"

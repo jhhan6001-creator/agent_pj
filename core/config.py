@@ -51,6 +51,20 @@ def _env(name: str, default: str = "") -> str:
     return value.strip() if value and value.strip() else default
 
 
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def _loopback_host(name: str) -> str:
+    """v0.5: 서버 바인딩은 127.0.0.1 고정. 외부는 Cloudflare Tunnel 로만 들어온다.
+    정말 사내망에 직접 열어야 하면 ALLOW_EXTERNAL_BIND=1 (권장하지 않음)."""
+    value = _env(name, "127.0.0.1")
+    if value in LOOPBACK_HOSTS or _env_bool("ALLOW_EXTERNAL_BIND"):
+        return value
+    log.warning("%s=%s 는 무시하고 127.0.0.1 로 고정합니다. (외부 접속은 Cloudflare Tunnel 사용. "
+                "정말 필요하면 ALLOW_EXTERNAL_BIND=1)", name, value)
+    return "127.0.0.1"
+
+
 def _env_bool(name: str, default: bool = False) -> bool:
     value = _env(name)
     if not value:
@@ -100,6 +114,11 @@ class Settings:
     mcp_base_port: int = 8001                 # rag 8001, ppt 8002, research 8003, compute 8004, blackboard 8005
     dashboard_host: str = "127.0.0.1"
     dashboard_port: int = 8000
+    # ---- v0.5: 외부 배포(Cloudflare Tunnel + Access) / 보안 ----
+    require_cf_access: bool = False           # true 면 터널로 들어온 요청에 Cloudflare Access 로그인 이메일 필수
+    cf_access_team_domain: str = ""           # 예: myteam.cloudflareaccess.com (+ AUD 를 넣으면 JWT 서명까지 검증)
+    cf_access_aud: str = ""                   # Access 애플리케이션의 Application Audience (AUD) Tag
+    rate_limit_per_min: int = 10              # 과제 실행·재실행·승인 POST 의 사용자별 분당 최대 요청 수 (0 = 끔)
 
     def __post_init__(self) -> None:
         if self.qdrant_path is None:
@@ -226,9 +245,13 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         mcp_transport=_env("MCP_TRANSPORT", "auto").lower(),
         ppt_visual_qa=_env_bool("PPT_VISUAL_QA", True),
         lead_mcp_token=_env("LEAD_MCP_TOKEN", DEFAULT_LEAD_TOKEN),
-        mcp_host=_env("MCP_HOST", "127.0.0.1"),
+        mcp_host=_loopback_host("MCP_HOST"),
         mcp_base_port=int(_env("MCP_BASE_PORT", "8001")),
-        dashboard_host=_env("DASHBOARD_HOST", "127.0.0.1"),
+        dashboard_host=_loopback_host("DASHBOARD_HOST"),
         dashboard_port=int(_env("DASHBOARD_PORT", "8000")),
+        require_cf_access=_env_bool("REQUIRE_CF_ACCESS"),
+        cf_access_team_domain=_env("CF_ACCESS_TEAM_DOMAIN").removeprefix("https://").rstrip("/"),
+        cf_access_aud=_env("CF_ACCESS_AUD"),
+        rate_limit_per_min=int(_env("RATE_LIMIT_PER_MIN", "10")),
     )
     return settings

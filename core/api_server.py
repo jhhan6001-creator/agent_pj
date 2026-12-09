@@ -1,10 +1,13 @@
-"""FastAPI Control Plane (명세서 v0.4 4.3).
+"""FastAPI Control Plane (명세서 v0.4 4.3 + v0.5 보안/헬스체크).
 
 - REST API  : /api/...  (과제 관제, 흐름도, 스펙 비교, 산출물, 승인, 헌장, RAG 문서, 경험 규칙, 비용)
 - WebSocket : /ws/events (EventBus 실시간 스트리밍)
 - 정적 파일 : /static/workspace/... (workspace/ 의 PPT PNG·pptx·xlsx), / (dashboard/dist React 빌드)
 
 Slack 과 양방향: 대시보드에서 승인/헌장 수정 시 notifier(SlackAdapter)로 해당 채널 스레드에 알림을 보낸다.
+
+v0.5: 127.0.0.1 바인딩 고정, Cloudflare Access 이메일 검증(core/security.py), 실행 계열 POST 분당 제한,
+      GET /health (scripts/supervisor.py 감시용).
 """
 from __future__ import annotations
 
@@ -16,7 +19,7 @@ from pathlib import Path
 from typing import Any, Optional, Protocol
 from urllib.parse import quote
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
@@ -25,6 +28,9 @@ from mcp_servers.blackboard_server import BlackboardService
 
 from .blackboard import safe_name
 from .config import PROJECT_ROOT
+from .mcp_client import SERVERS, port_open, server_port
+from .security import (CloudflareAccessMiddleware, RateLimiter, audit_log, build_verifier, limiter_key,
+                       request_user, user_label)
 from .engine import Engine, EngineResult, format_result
 from .reviewer import _to_number
 from .schemas import Actor, IncomingEvent, SlideDeckSpec
@@ -45,6 +51,25 @@ class Notifier(Protocol):
     def progress_for(self, project_id: str, thread_id: str) -> Any: ...
     async def post_engine_result(self, project_id: str, thread_id: str, result: EngineResult) -> None: ...
     async def close_gate_message(self, project_id: str, gate: dict[str, Any], label: str) -> None: ...
+
+
+VERSION = "0.5.0"
+
+
+async def slack_connected(notifier: Any) -> bool:
+    """Slack Socket Mode 연결 상태 (notifier 에 is_connected 가 없으면 존재 여부로 판단)."""
+    if notifier is None:
+        return False
+    fn = getattr(notifier, "is_connected", None)
+    if fn is None:
+        return True
+    try:
+        res = fn()
+        if asyncio.iscoroutine(res):
+            res = await asyncio.wait_for(res, 2)
+        return bool(res)
+    except Exception:  # noqa: BLE001
+        return False
 
 
 # ---------------------------------------------------------------- 요청 본문
@@ -220,6 +245,11 @@ def pipeline_graph(run: Optional[dict[str, Any]], events: list[dict[str, Any]]) 
 
 
 # ---------------------------------------------------------------- 앱
+def _web_actor_name(request: Request) -> str:
+    email = request_user(request.state)
+    return f"{email}(지휘통제실)" if email and email != "local" else "팀장(지휘통제실)"
+
+
 def _static_url(engine: Engine, path: Path) -> Optional[str]:
     try:
         rel = path.resolve().relative_to(engine.settings.workspace_dir.resolve())
@@ -229,12 +259,32 @@ def _static_url(engine: Engine, path: Path) -> Optional[str]:
 
 
 def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
-    app = FastAPI(title="rd-ax-core Command Center", version="0.4.0")
+    app = FastAPI(title="rd-ax-core Command Center", version=VERSION)
     service = BlackboardService(engine.settings, bb=engine.bb, telemetry=engine.telemetry)
     tasks: set[asyncio.Task] = set()
     app.state.engine = engine
     app.state.notifier = notifier
     app.state.tasks = tasks
+    app.state.started_at = time.time()
+    settings = engine.settings
+    app.add_middleware(CloudflareAccessMiddleware, required=settings.require_cf_access,
+                       verifier=build_verifier(settings.cf_access_team_domain, settings.cf_access_aud))
+    limiter = RateLimiter(settings.rate_limit_per_min)
+    app.state.limiter = limiter
+
+    def rate_limited(request: Request) -> None:
+        """과제 실행·재실행·승인 계열 POST 분당 제한 (LLM 과금 폭탄 방지)."""
+        ok, retry = limiter.check(limiter_key(request.state))
+        if not ok:
+            log.warning("요청 제한 초과: %s %s", limiter_key(request.state), request.url.path)
+            raise HTTPException(429, f"요청이 너무 많습니다. {retry}초 후 다시 시도하세요. "
+                                     f"(분당 {limiter.limit}회 제한)")
+
+    def audit(request: Request, action: str, project_id: str, detail: str = "") -> None:
+        who = request_user(request.state) or "unknown"
+        audit_log.info("%s | %s | %s | %s", who, action, project_id, detail)
+        engine.events.broadcast({"type": "audit", "project_id": project_id, "user": who, "action": action,
+                                 "message": f"{who}: {action}" + (f" ({detail})" if detail else "")})
 
     def spawn(coro: Any) -> None:
         t = asyncio.create_task(coro)
@@ -278,11 +328,27 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(404, "과제를 찾을 수 없습니다.")
         return engine.bb.get_project(project_id)
 
+    # ------------------------------------------------------------ 헬스체크 (v0.5, Watchdog 용)
+    @app.get("/health")
+    async def health_root() -> dict[str, Any]:
+        ports = [server_port(settings, name) for name in SERVERS]
+        up = await asyncio.to_thread(lambda: [p for p in ports if port_open(settings.mcp_host, p, 0.2)])
+        return {"status": "ok", "version": VERSION, "uptime_sec": int(time.time() - app.state.started_at),
+                "slack_enabled": app.state.notifier is not None,
+                "slack_connected": await slack_connected(app.state.notifier),
+                "mcp_ports": ports, "mcp_ports_up": up,
+                "running_jobs": len(tasks)}
+
+    @app.get("/api/me")
+    async def me(request: Request) -> dict[str, Any]:
+        email = request_user(request.state)
+        return {"email": email, "local": email == "local", "cf_access_required": settings.require_cf_access}
+
     # ------------------------------------------------------------ 관제
     @app.get("/api/health")
     async def health() -> dict[str, Any]:
         mcp = engine.mcp
-        return {"ok": True, "version": "0.4.0", "mock": engine.settings.mock_llm,
+        return {"ok": True, "version": VERSION, "mock": engine.settings.mock_llm,
                 "slack": app.state.notifier is not None,
                 "providers": engine.settings.available_providers(),
                 "mcp_transport": mcp.transport if mcp else "off",
@@ -302,8 +368,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return {**project.model_dump(mode="json"), "busy": engine.is_busy(project_id),
                 "runs": engine.telemetry.list_runs(project_id, 20)}
 
-    @app.post("/api/projects/{project_id}/command")
-    async def command(project_id: str, body: CommandBody) -> dict[str, Any]:
+    @app.post("/api/projects/{project_id}/command", dependencies=[Depends(rate_limited)])
+    async def command(project_id: str, body: CommandBody, request: Request) -> dict[str, Any]:
         """대시보드에서 직접 지시 (Slack 없이 테스트할 때). 결과는 WebSocket 으로 온다."""
         if not body.message.strip():
             raise HTTPException(400, "메시지가 비어 있습니다.")
@@ -316,7 +382,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             thread_id = gate["thread_id"]  # 입력 대기 중인 스레드로 이어서
         event = IncomingEvent(event_id=f"web_{project_id}_{time.time_ns()}", project_id=project_id,
                               thread_id=thread_id, source="web",
-                              actor=Actor(id="web_lead", name="팀장(지휘통제실)", role="lead"), message=body.message)
+                              actor=Actor(id="web_lead", name=_web_actor_name(request), role="lead"),
+                              message=body.message)
+        audit(request, "지시", project_id, body.message[:80])
         spawn(run_job(project_id, thread_id, "지시 실행", lambda progress: engine.handle_event(event, progress)))
         return {"status": "started", "thread_id": thread_id}
 
@@ -330,14 +398,15 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         graph["runs"] = engine.telemetry.list_runs(project_id, 20)
         return graph
 
-    @app.post("/api/projects/{project_id}/runs/{run_id}/tasks/{task_id}/rerun")
-    async def rerun(project_id: str, run_id: str, task_id: str) -> dict[str, Any]:
+    @app.post("/api/projects/{project_id}/runs/{run_id}/tasks/{task_id}/rerun", dependencies=[Depends(rate_limited)])
+    async def rerun(project_id: str, run_id: str, task_id: str, request: Request) -> dict[str, Any]:
         if engine.is_busy(project_id):
             raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
         run = engine.telemetry.get_run(run_id)
         if not run or run["project_id"] != project_id:
             raise HTTPException(404, "실행 기록을 찾을 수 없습니다.")
         thread_id = run.get("thread_id", "")
+        audit(request, "에이전트 재실행", project_id, task_id)
         spawn(run_job(project_id, thread_id, "에이전트 재실행",
                       lambda progress: engine.rerun_task(project_id, run_id, task_id, progress)))
         return {"status": "started"}
@@ -417,17 +486,19 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
         return gate
 
-    @app.post("/api/projects/{project_id}/gate/approve")
-    async def gate_approve(project_id: str) -> dict[str, Any]:
+    @app.post("/api/projects/{project_id}/gate/approve", dependencies=[Depends(rate_limited)])
+    async def gate_approve(project_id: str, request: Request) -> dict[str, Any]:
         gate = pending_gate(project_id)
         thread_id = gate.get("thread_id", "")
         slack = slack_for(project_id, thread_id)
+        who = user_label(request.state)
+        audit(request, "승인", project_id, str(gate.get("kind", "")))
 
         async def job(progress: Any) -> EngineResult:
             if slack is not None:
                 try:
                     await slack.close_gate_message(project_id, gate, "🖥️ 지휘통제실에서 승인")
-                    await slack.notify(project_id, thread_id, "🖥️ 팀장님이 지휘통제실에서 승인했습니다")
+                    await slack.notify(project_id, thread_id, f"🖥️ {who} 지휘통제실에서 승인했습니다")
                 except Exception:  # noqa: BLE001
                     log.warning("Slack 승인 알림 실패", exc_info=True)
             return await engine.resume_after_gate(project_id, progress)
@@ -435,19 +506,21 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         spawn(run_job(project_id, thread_id, "승인 후 실행", job))
         return {"status": "started", "gate_kind": gate.get("kind"), "slack_notified": slack is not None}
 
-    @app.post("/api/projects/{project_id}/gate/revise")
-    async def gate_revise(project_id: str, body: FeedbackBody) -> dict[str, Any]:
+    @app.post("/api/projects/{project_id}/gate/revise", dependencies=[Depends(rate_limited)])
+    async def gate_revise(project_id: str, body: FeedbackBody, request: Request) -> dict[str, Any]:
         gate = pending_gate(project_id)
         thread_id = gate.get("thread_id", "")
         if not body.feedback.strip():
             raise HTTPException(400, "수정 피드백을 입력해 주세요.")
         slack = slack_for(project_id, thread_id)
+        who = user_label(request.state)
+        audit(request, "수정 요청", project_id, body.feedback[:80])
 
         async def job(progress: Any) -> EngineResult:
             if slack is not None:
                 try:
                     await slack.close_gate_message(project_id, gate, "🖥️ 지휘통제실에서 수정 요청")
-                    await slack.notify(project_id, thread_id, f"🖥️ 팀장님이 지휘통제실에서 수정을 요청했습니다.\n> {body.feedback}")
+                    await slack.notify(project_id, thread_id, f"🖥️ {who} 지휘통제실에서 수정을 요청했습니다.\n> {body.feedback}")
                 except Exception:  # noqa: BLE001
                     log.warning("Slack 알림 실패", exc_info=True)
             return await engine.resume(project_id, "revise", body.feedback, progress)
@@ -456,7 +529,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return {"status": "started"}
 
     @app.put("/api/projects/{project_id}/charter")
-    async def put_charter(project_id: str, body: CharterBody) -> dict[str, Any]:
+    async def put_charter(project_id: str, body: CharterBody, request: Request) -> dict[str, Any]:
         project = project_or_404(project_id)
         before = project.charter.model_dump()
         updates = body.model_dump(exclude_unset=True)
@@ -469,10 +542,13 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         run = engine.telemetry.latest_run(project_id)
         thread_id = gate.get("thread_id") or (run["thread_id"] if run else "")
         slack = slack_for(project_id, thread_id) if changed else None
+        if changed:
+            audit(request, "헌장 수정", project_id, ", ".join(changed))
         if slack is not None:
             shown = "\n".join(f"• {k}: {before.get(k)} → {v}" for k, v in changed.items())
             try:
-                await slack.notify(project_id, thread_id, f"🖥️ 팀장님이 지휘통제실에서 PoC 헌장을 수정했습니다.\n{shown}")
+                await slack.notify(project_id, thread_id,
+                                   f"🖥️ {user_label(request.state)} 지휘통제실에서 PoC 헌장을 수정했습니다.\n{shown}")
             except Exception:  # noqa: BLE001
                 log.warning("Slack 헌장 알림 실패", exc_info=True)
         return {"charter": after, "changed": changed, "slack_notified": slack is not None}
@@ -575,7 +651,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def spa(full_path: str) -> Any:
-        if full_path.startswith(("api/", "ws/", "static/")):
+        if full_path.startswith(("api/", "ws/", "static/")) or full_path == "health":
             raise HTTPException(404)
         if dist.exists():
             candidate = (dist / full_path).resolve()

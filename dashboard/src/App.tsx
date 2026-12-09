@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, Brain, FileStack, LayoutDashboard, Radio, Workflow } from "lucide-react";
-import { api, useEventStream, type BusEvent, type Health, type Project } from "./api/client";
+import { api, useEventStream, type BusEvent, type Health, type Me, type Project } from "./api/client";
 import MissionOverview from "./pages/MissionOverview";
 import LivePipeline from "./pages/LivePipeline";
 import ArtifactStudio from "./pages/ArtifactStudio";
@@ -22,6 +22,7 @@ export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selected, setSelected] = useState<string>(() => localStorage.getItem("rdax.project") || "");
   const [health, setHealth] = useState<Health | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
   const [tick, setTick] = useState(0);
   const [progress, setProgress] = useState<BusEvent[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -54,18 +55,23 @@ export default function App() {
 
   const connected = useEventStream((e) => {
     if (e.type === "hello") return;
-    if (e.type === "progress" || e.type === "result") {
+    if (e.type === "progress" || e.type === "result" || e.type === "audit") {
       setProgress((p) => [...p.slice(-199), { ...e, created_at: e.created_at || new Date().toISOString() }]);
     }
     if (e.type === "result") {
       toast(`${e.project_id ?? ""}: ${e.message ?? ""}`, e.kind === "error" ? "err" : "ok");
     }
     bump();
+  }, () => {
+    // 재연결되면 놓친 상태를 다시 불러온다
+    api.health().then(setHealth).catch(() => undefined);
+    bump();
   });
 
   useEffect(() => {
     loadProjects();
     api.health().then(setHealth).catch(() => setHealth(null));
+    api.me().then(setMe).catch(() => setMe(null));
     const t = window.setInterval(loadProjects, 15000);
     return () => window.clearInterval(t);
   }, [loadProjects]);
@@ -99,7 +105,7 @@ export default function App() {
             <Radio className="h-5 w-5 text-sky-400" />
             <div>
               <div className="text-sm font-bold tracking-wide text-slate-100">RD-AX 지휘통제실</div>
-              <div className="text-[11px] text-slate-500">뷰티디바이스 선행연구팀 · v0.4</div>
+              <div className="text-[11px] text-slate-500">뷰티디바이스 선행연구팀 · v0.5</div>
             </div>
           </div>
           <nav className="flex flex-wrap gap-1">
@@ -133,6 +139,11 @@ export default function App() {
               <Activity className="h-3.5 w-3.5" />
               {connected ? "실시간" : "재연결 중"}
             </span>
+            {me?.email && !me.local && (
+              <span className="hidden text-xs text-slate-400 lg:inline" title="Cloudflare Access 로그인 계정">
+                👤 {me.email}
+              </span>
+            )}
             {health && (
               <span className="hidden text-xs text-slate-500 xl:inline">
                 {health.mock ? "모의 LLM · " : ""}Slack {health.slack ? "연결" : "꺼짐"} · MCP {health.mcp_transport}

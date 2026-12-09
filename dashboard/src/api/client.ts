@@ -1,6 +1,11 @@
 // REST & WebSocket 클라이언트 (rd-ax-core FastAPI Control Plane)
 import { useEffect, useRef, useState } from "react";
 
+// v0.5: 접속 주소(http://localhost:8000 또는 https://rd-ax.도메인)를 자동 감지 → 외부에서는 wss:// 사용
+const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+export const WS_BASE_URL = `${wsProtocol}//${window.location.host}`;
+export const API_BASE_URL = ""; // 동일 출처(Same-Origin) 상대 경로 사용
+
 export type Signal = "ok" | "review_rejected" | "gate_waiting";
 export type NodeStatus =
   | "idle" | "queued" | "running" | "reviewing" | "rejected" | "passed" | "escalated" | "waiting" | "failed";
@@ -49,7 +54,7 @@ export interface ExecEvent {
 }
 
 export interface BusEvent {
-  type: "execution" | "progress" | "result" | "project" | "rules" | "rag" | "hello";
+  type: "execution" | "progress" | "result" | "project" | "rules" | "rag" | "hello" | "audit";
   project_id?: string;
   message?: string;
   kind?: string;
@@ -163,6 +168,8 @@ export interface Costs {
   by_project: CostRow[];
 }
 
+export interface Me { email: string | null; local: boolean; cf_access_required: boolean }
+
 export interface Health {
   ok: boolean;
   version: string;
@@ -173,12 +180,23 @@ export interface Health {
   mcp_servers: Record<string, string>;
 }
 
+export const SESSION_EXPIRED = "로그인 세션이 만료되었거나 연결이 끊겼습니다. 새로고침(F5) 후 다시 시도하세요.";
+
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
-  const res = await fetch(url, {
-    method,
-    headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(API_BASE_URL + url, {
+      method,
+      credentials: "same-origin",
+      headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    // Cloudflare Access 세션 만료 시 로그인 페이지로 리다이렉트되어 fetch 가 실패한다
+    throw new Error(SESSION_EXPIRED);
+  }
+  if (res.redirected && !res.url.startsWith(window.location.origin)) throw new Error(SESSION_EXPIRED);
+  if (res.status === 403 && (res.headers.get("content-type") || "").includes("text/html")) throw new Error(SESSION_EXPIRED);
   if (!res.ok) {
     let detail = res.statusText;
     try {
@@ -196,6 +214,7 @@ const enc = encodeURIComponent;
 
 export const api = {
   health: () => req<Health>("GET", "/api/health"),
+  me: () => req<Me>("GET", "/api/me"),
   projects: () => req<Project[]>("GET", "/api/projects"),
   command: (projectId: string, message: string, projectName?: string) =>
     req<{ status: string; thread_id: string }>("POST", `/api/projects/${enc(projectId)}/command`, {
@@ -226,19 +245,42 @@ export const api = {
   costs: (days = 30) => req<Costs>("GET", `/api/telemetry/costs?days=${days}`),
 };
 
-/** /ws/events 구독. 끊기면 자동 재연결. */
-export function useEventStream(onEvent: (e: BusEvent) => void): boolean {
+const WS_RETRY_MIN_MS = 3000;
+const WS_RETRY_MAX_MS = 30000;
+
+/** /ws/events 구독. 끊기면 3초부터 지수 백오프(최대 30초)로 자동 재연결 (터널 재연결·서버 재시작 대비). */
+export function useEventStream(onEvent: (e: BusEvent) => void, onReconnect?: () => void): boolean {
   const [connected, setConnected] = useState(false);
   const cb = useRef(onEvent);
   cb.current = onEvent;
+  const rc = useRef(onReconnect);
+  rc.current = onReconnect;
   useEffect(() => {
     let ws: WebSocket | null = null;
     let stop = false;
     let timer: number | undefined;
+    let delay = WS_RETRY_MIN_MS;
+    let everOpened = false;
+    const schedule = () => {
+      if (stop) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(connect, delay);
+      delay = Math.min(Math.round(delay * 1.7), WS_RETRY_MAX_MS);
+    };
     const connect = () => {
-      const proto = location.protocol === "https:" ? "wss" : "ws";
-      ws = new WebSocket(`${proto}://${location.host}/ws/events`);
-      ws.onopen = () => setConnected(true);
+      if (stop) return;
+      try {
+        ws = new WebSocket(`${WS_BASE_URL}/ws/events`);
+      } catch {
+        schedule();
+        return;
+      }
+      ws.onopen = () => {
+        setConnected(true);
+        delay = WS_RETRY_MIN_MS;
+        if (everOpened) rc.current?.(); // 끊긴 사이 놓친 상태를 다시 불러오도록
+        everOpened = true;
+      };
       ws.onmessage = (m) => {
         try {
           cb.current(JSON.parse(m.data));
@@ -248,14 +290,26 @@ export function useEventStream(onEvent: (e: BusEvent) => void): boolean {
       };
       ws.onclose = () => {
         setConnected(false);
-        if (!stop) timer = window.setTimeout(connect, 2000);
+        schedule();
       };
       ws.onerror = () => ws?.close();
     };
+    // 노트북/폰이 잠자기에서 깨거나 탭으로 돌아오면 바로 재연결 시도
+    const wake = () => {
+      if (document.visibilityState === "visible" && (!ws || ws.readyState === WebSocket.CLOSED)) {
+        delay = WS_RETRY_MIN_MS;
+        window.clearTimeout(timer);
+        connect();
+      }
+    };
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("online", wake);
     connect();
     return () => {
       stop = true;
       window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("online", wake);
       ws?.close();
     };
   }, []);

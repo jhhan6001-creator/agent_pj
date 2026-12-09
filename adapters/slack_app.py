@@ -389,6 +389,17 @@ class SlackAdapter:
         async def on_view(ack: Any, body: dict[str, Any], client: Any) -> None:
             await _gate_action("view", ack, body, client)
 
+    async def is_connected(self) -> bool:
+        """v0.5 /health 용: Socket Mode WebSocket 연결 상태."""
+        handler = getattr(self, "handler", None)
+        client = getattr(handler, "client", None) if handler is not None else None
+        if client is None:
+            return False
+        try:
+            return bool(await client.is_connected())
+        except Exception:  # noqa: BLE001
+            return False
+
     async def start(self) -> None:
         from slack_bolt.adapter.socket_mode.async_handler import AsyncSocketModeHandler
 

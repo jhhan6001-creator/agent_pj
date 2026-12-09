@@ -27,6 +27,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
+from core.ppt_watch import mark_was_running, render_marker
 from core.schemas import ChartSpec, SlideDeckSpec, SlideItem, TableData
 
 log = logging.getLogger("rdax.ppt")
@@ -494,16 +495,23 @@ def export_with_powerpoint(pptx_path: Path, out_dir: Path, width: int = 1280, he
     import win32com.client  # type: ignore[import-not-found]
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    with render_marker() as marker:  # v0.5: 5분 넘게 멈추면 supervisor 가 우리가 띄운 PowerPoint 만 정리
+        return _export_with_powerpoint(pythoncom, win32com.client, pptx_path, out_dir, width, height, marker)
+
+
+def _export_with_powerpoint(pythoncom: Any, client: Any, pptx_path: Path, out_dir: Path, width: int, height: int,
+                            marker: dict[str, Any]) -> list[Path]:
     pythoncom.CoInitialize()
     app = None
     pres = None
     was_running = False
     try:
-        app = win32com.client.Dispatch("PowerPoint.Application")
+        app = client.Dispatch("PowerPoint.Application")
         try:  # 사용자가 이미 PowerPoint 를 쓰고 있으면 종료하지 않는다
             was_running = app.Presentations.Count > 0
         except Exception:  # noqa: BLE001
             was_running = False
+        mark_was_running(marker, was_running)
         pres = app.Presentations.Open(str(Path(pptx_path).resolve()), True, False, False)  # ReadOnly, Untitled, WithWindow
         paths = []
         for i in range(1, pres.Slides.Count + 1):

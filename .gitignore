@@ -19,3 +19,6 @@ dashboard/*.tsbuildinfo
 
 # v0.4: 실제 토큰이 들어간 Antigravity 설정 (example 파일만 커밋)
 .agents/mcp_config.json
+
+# v0.5: supervisor 로그 (자동 생성)
+logs/

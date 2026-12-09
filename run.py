@@ -30,7 +30,7 @@ def _setup_console() -> None:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="뷰티디바이스 선행연구팀 AI/AX Core v0.4")
+    p = argparse.ArgumentParser(description="뷰티디바이스 선행연구팀 AI/AX Core v0.5")
     p.add_argument("--mode", choices=["cli", "slack", "all", "api"], default="cli",
                    help="cli | slack | all (Slack + 지휘통제실) | api (지휘통제실만)")
     p.add_argument("--port", type=int, default=None, help="지휘통제실 포트 (기본 DASHBOARD_PORT=8000)")
