@@ -9,7 +9,7 @@ retry_count >= max_review_retries(기본 2) 에서 REJECT 이면 ESCALATE 로 �
 from __future__ import annotations
 
 import re
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from agents.prompts import REVIEWER_PROMPT
 
@@ -81,6 +81,15 @@ class Reviewer:
         self.settings = settings
         self.llm = llm
         self.bb = blackboard
+        self.rules_fn: Optional[Callable[[], str]] = None  # v0.4: 승인된 팀 경험 규칙 주입
+
+    def system_prompt(self) -> str:
+        if self.rules_fn is None:
+            return REVIEWER_PROMPT
+        try:
+            return REVIEWER_PROMPT + self.rules_fn()
+        except Exception:  # noqa: BLE001
+            return REVIEWER_PROMPT
 
     def reviewer_provider(self, author_provider: str) -> Provider:
         """교차 모델 선택. 선호 리뷰어 키가 없으면 작성자와 다른 사용 가능한 제공사, 그래도 없으면 동일 제공사."""
@@ -128,7 +137,7 @@ class Reviewer:
             f"<report>\n{content[:_MAX_REVIEW_CHARS]}\n</report>\n</artifact>"
         )
         llm_review, usage = await self.llm.generate_structured(
-            provider, model, REVIEWER_PROMPT, user_prompt, ReviewLLM, avoid=artifact.author_provider,
+            provider, model, self.system_prompt(), user_prompt, ReviewLLM, avoid=artifact.author_provider,
         )
         all_issues = issues + llm_review.issues
         decision = "REJECT" if (llm_review.decision == "REJECT" or has_blocking(all_issues)) else "PASS"

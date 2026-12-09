@@ -1,6 +1,9 @@
 """로컬 MCP 서버 호출 및 도구 바인딩 래퍼 (명세서 v0.2 1장).
 
-- stdio (기본): mcp_servers/*.py 를 현재 파이썬으로 하위 프로세스 실행 (keep_alive 로 재사용)
+- auto (기본, v0.4): 127.0.0.1:800x 의 HTTP MCP 서버가 켜져 있으면 HTTP, 아니면 stdio
+- http        : scripts/start_mcp_servers.py 로 띄운 Streamable HTTP 서버에 X-Lead-Token 헤더로 접속
+                (팀장 Antigravity App 과 같은 서버를 함께 써서 Qdrant 파일 잠금 충돌이 없다)
+- stdio       : mcp_servers/*.py 를 현재 파이썬으로 하위 프로세스 실행 (keep_alive 로 재사용)
 - inprocess   : 같은 프로세스에서 FastMCP 서버 객체에 메모리로 연결 (MCP_TRANSPORT=inprocess)
 
 에이전트/엔진은 이 클래스의 도구 바인딩 메서드만 쓴다.
@@ -14,6 +17,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import socket
 import sys
 from typing import Any, Optional
 
@@ -26,7 +30,28 @@ SERVERS = {
     "ppt": "ppt_builder_server",
     "web": "web_search_server",
     "compute": "compute_excel_server",
+    "blackboard": "blackboard_server",
 }
+# HTTP 포트 = MCP_BASE_PORT(기본 8001) + 순번
+PORT_OFFSETS = {"rag": 0, "ppt": 1, "web": 2, "compute": 3, "blackboard": 4}
+ANTIGRAVITY_NAMES = {"rag": "rd_rag", "ppt": "rd_ppt", "web": "rd_research", "compute": "rd_compute",
+                     "blackboard": "rd_blackboard"}
+
+
+def server_port(settings: Settings, server: str) -> int:
+    return settings.mcp_base_port + PORT_OFFSETS[server]
+
+
+def server_url(settings: Settings, server: str) -> str:
+    return f"http://{settings.mcp_host}:{server_port(settings, server)}/mcp"
+
+
+def port_open(host: str, port: int, timeout: float = 0.3) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
 # 문서 파싱·PPT 렌더링은 오래 걸릴 수 있다
 TOOL_TIMEOUT_S = {"ingest_document": 1800, "build_presentation": 900, "search_knowledge": 120,
                   "search_web_market": 90, "search_patents": 90, "search_pubmed_papers": 90,
@@ -43,6 +68,7 @@ class MCPGateway:
         self.llm = llm  # inprocess 모드에서 서버 서비스에 같은 LLM 클라이언트를 넘김
         self.transport = (transport or settings.mcp_transport or "stdio").lower()
         self._clients: dict[str, Any] = {}
+        self.server_transport: dict[str, str] = {}  # 서버별 실제 사용 방식 (대시보드 표시용)
 
     def _env(self) -> dict[str, str]:
         env = dict(os.environ)  # .env 로 읽은 키까지 하위 프로세스에 전달
@@ -63,7 +89,17 @@ class MCPGateway:
         from fastmcp import Client
 
         module_name = SERVERS[server]
-        if self.transport == "inprocess":
+        mode = self.transport
+        if mode == "auto":
+            mode = "http" if port_open(self.settings.mcp_host, server_port(self.settings, server)) else "stdio"
+            log.info("MCP %s: %s 방식으로 연결", server, mode)
+        self.server_transport[server] = mode
+        if mode == "http":
+            from fastmcp.client.transports import StreamableHttpTransport
+
+            client = Client(StreamableHttpTransport(server_url(self.settings, server),
+                                                    headers={"X-Lead-Token": self.settings.lead_mcp_token}))
+        elif mode == "inprocess":
             import importlib
 
             module = importlib.import_module(f"mcp_servers.{module_name}")
@@ -74,6 +110,8 @@ class MCPGateway:
                 module.set_service(module.PptBuilderService(self.settings, self.llm))
             elif server == "web":
                 module.set_service(module.WebSearchService(self.settings))
+            elif server == "blackboard":
+                module.set_service(module.BlackboardService(self.settings))
             else:
                 module.set_service(module.ComputeExcelService(self.settings))
             client = Client(module.mcp)
@@ -164,3 +202,16 @@ class MCPGateway:
             "wbs_json": wbs_json, "project_id": project_id,
             "output_filename": output_filename, "charter_json": charter_json,
         })
+
+    # ---- v0.4: RAG 문서 관리 (대시보드)
+    async def list_documents(self) -> list[dict[str, Any]]:
+        return list(await self.call("rag", "list_documents", {}) or [])
+
+    async def delete_document(self, source_file: str, tier: Optional[str] = None,
+                              project_id: Optional[str] = None) -> dict[str, Any]:
+        args: dict[str, Any] = {"source_file": source_file}
+        if tier:
+            args["tier"] = tier
+        if project_id:
+            args["project_id"] = project_id
+        return await self.call("rag", "delete_document", args)

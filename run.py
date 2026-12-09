@@ -7,6 +7,8 @@
                                                    # PPT 후 Stage 2(WBS 엑셀)까지 드라이런 (v0.3)
     python run.py --mode cli --ingest 논문.pdf        # 문서를 프로젝트 지식창고에 등록
     python run.py --mode slack                     # Slack Socket Mode
+    python run.py --mode all                       # v0.4: Slack + 웹 지휘통제실(http://localhost:8000) 동시 실행
+    python run.py --mode api --mock                # v0.4: Slack 없이 지휘통제실만 (모의 LLM 데모)
 """
 from __future__ import annotations
 
@@ -28,8 +30,10 @@ def _setup_console() -> None:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="뷰티디바이스 선행연구팀 AI/AX Core v0.3")
-    p.add_argument("--mode", choices=["cli", "slack"], default="cli")
+    p = argparse.ArgumentParser(description="뷰티디바이스 선행연구팀 AI/AX Core v0.5")
+    p.add_argument("--mode", choices=["cli", "slack", "all", "api"], default="cli",
+                   help="cli | slack | all (Slack + 지휘통제실) | api (지휘통제실만)")
+    p.add_argument("--port", type=int, default=None, help="지휘통제실 포트 (기본 DASHBOARD_PORT=8000)")
     p.add_argument("--mock", action="store_true", help="API 호출 없이 모의 LLM 사용")
     p.add_argument("--project", default="cli_demo", help="CLI 프로젝트 ID (Slack 은 채널 ID 사용)")
     p.add_argument("--once", metavar="MESSAGE", help="CLI: 요청 1건만 실행하고 종료")
@@ -82,13 +86,47 @@ async def main_async(args: argparse.Namespace) -> int:
         finally:
             await app.engine.close()
 
-    from adapters.slack_app import SlackAdapter
+    if args.mode == "slack":
+        from adapters.slack_app import SlackAdapter
 
-    adapter = SlackAdapter(settings)
+        adapter = SlackAdapter(settings)
+        try:
+            await adapter.start()
+        finally:
+            await adapter.engine.close()
+        return 0
+
+    # v0.4: --mode all / api → FastAPI 지휘통제실 + (all 이면) Slack 을 같은 이벤트 루프에서 동시 실행
+    from core.api_server import serve_api
+    from core.engine import Engine
+
+    engine = Engine(settings)
+    adapter = None
+    if args.mode == "all":
+        if settings.slack_bot_token and settings.slack_app_token:
+            from adapters.slack_app import SlackAdapter
+
+            adapter = SlackAdapter(settings, engine=engine)
+        else:
+            print("⚠️  SLACK_BOT_TOKEN / SLACK_APP_TOKEN 이 없어 Slack 없이 지휘통제실만 실행합니다.", file=sys.stderr)
+    host = settings.dashboard_host
+    port = args.port or settings.dashboard_port
+    from core.mcp_client import port_open
+
+    if port_open("127.0.0.1" if host == "0.0.0.0" else host, port):
+        print(f"❌ 포트 {port} 를 이미 다른 프로그램이 쓰고 있습니다. 이미 실행 중인 창을 닫거나 --port 8010 처럼 바꿔 주세요.",
+              file=sys.stderr)
+        await engine.close()
+        return 2
+    shown = "localhost" if host in ("127.0.0.1", "0.0.0.0") else host
+    print(f"🖥️  지휘통제실: http://{shown}:{port}" + ("  (+ Slack 연결)" if adapter else ""))
     try:
-        await adapter.start()
+        jobs = [serve_api(engine, adapter, host=host, port=port)]
+        if adapter is not None:
+            jobs.append(adapter.start())
+        await asyncio.gather(*jobs)
     finally:
-        await adapter.engine.close()
+        await engine.close()
     return 0
 
 

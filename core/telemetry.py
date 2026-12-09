@@ -1,0 +1,318 @@
+"""실행 텔레메트리 & 학습 규칙 저장소 (명세서 v0.4 4.1).
+
+data/blackboard.db 에 테이블 3개를 추가한다.
+- execution_events : 에이전트 노드별 상태 변화 + 토큰/비용 (대시보드 실시간 흐름도·비용 차트)
+- pipeline_runs    : 실행(run) 단위 TaskPlan DAG (흐름도 노드·엣지 복원용)
+- learned_rules    : 팀 경험 규칙 승격함. approved 규칙은 에이전트/리뷰어 시스템 프롬프트에 자동 주입
+
+여러 프로세스(본체 + blackboard MCP 서버)가 같은 DB 를 쓰므로 WAL 모드 + busy_timeout 을 건다.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Optional
+
+EVENT_STATUSES = ("queued", "running", "reviewing", "rejected", "passed", "escalated", "waiting", "failed")
+RULE_DOMAINS = ("general", "hw", "fw", "me", "regulatory")
+RULE_STATUSES = ("pending", "approved", "archived")
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS execution_events (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id        TEXT NOT NULL,
+    project_id    TEXT NOT NULL,
+    agent_id      TEXT NOT NULL,
+    task_id       TEXT NOT NULL DEFAULT '',
+    status        TEXT NOT NULL,
+    provider      TEXT NOT NULL DEFAULT '',
+    model         TEXT NOT NULL DEFAULT '',
+    input_tokens  INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd      REAL NOT NULL DEFAULT 0,
+    message       TEXT NOT NULL DEFAULT '',
+    data_json     TEXT NOT NULL DEFAULT '{}',
+    created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_exec_project ON execution_events(project_id, id);
+CREATE INDEX IF NOT EXISTS idx_exec_run ON execution_events(run_id, id);
+CREATE TABLE IF NOT EXISTS pipeline_runs (
+    run_id      TEXT PRIMARY KEY,
+    project_id  TEXT NOT NULL,
+    thread_id   TEXT NOT NULL DEFAULT '',
+    playbook_id TEXT NOT NULL DEFAULT '',
+    intent      TEXT NOT NULL DEFAULT '',
+    plan_json   TEXT NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'running',
+    started_at  TEXT NOT NULL,
+    finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_runs_project ON pipeline_runs(project_id, started_at);
+CREATE TABLE IF NOT EXISTS learned_rules (
+    rule_id           TEXT PRIMARY KEY,
+    domain            TEXT NOT NULL,
+    rule_text         TEXT NOT NULL,
+    source_project_id TEXT NOT NULL DEFAULT '',
+    status            TEXT NOT NULL DEFAULT 'pending',
+    created_at        TEXT NOT NULL
+);
+"""
+
+# 100만 토큰당 USD (입력, 출력). 모델 ID 앞부분이 맞는 첫 항목을 쓴다. 정확한 단가는 각 제공사 요금표 기준으로
+# 조정하세요. 모르는 모델은 제공사 기본값으로 계산한다.
+PRICE_PER_MTOK: list[tuple[str, float, float]] = [
+    # 2026-12 기준 공개 단가 (Anthropic 요금표, Gemini 3.1 Pro 는 200K 토큰 이하 기준)
+    ("claude-opus-5-5", 4.0, 20.0),
+    ("claude-opus", 5.0, 25.0),
+    ("claude-sonnet-5", 2.0, 10.0),
+    ("claude-sonnet", 3.0, 15.0),
+    ("claude-haiku-5-5", 0.1, 0.5),
+    ("claude-haiku", 1.0, 5.0),
+    ("claude-fable-5-2", 8.0, 40.0),
+    ("claude-fable", 10.0, 50.0),
+    ("gemini-3.1-pro", 2.0, 12.0),
+    ("gemini-2.5-pro", 1.25, 10.0),
+    ("gemini-3.8-flash", 0.3, 2.5),
+    ("gemini-3.5-flash-lite", 0.1, 0.4),
+    ("gemini-embedding", 0.15, 0.0),
+    ("gpt-5.5", 1.25, 10.0),
+    ("gpt-5", 1.25, 10.0),
+    ("text-embedding", 0.02, 0.0),
+]
+PROVIDER_DEFAULT_PRICE: dict[str, tuple[float, float]] = {
+    "claude": (2.0, 10.0), "gemini": (1.25, 10.0), "openai": (1.25, 10.0),
+}
+
+
+def cost_usd(provider: str, model: str, input_tokens: int, output_tokens: int) -> float:
+    if not provider or provider in ("mock", "python"):
+        return 0.0
+    m = (model or "").lower()
+    if "mock" in m:
+        return 0.0
+    price = next(((i, o) for prefix, i, o in PRICE_PER_MTOK if m.startswith(prefix)), None)
+    if price is None:
+        price = PROVIDER_DEFAULT_PRICE.get(provider, (0.0, 0.0))
+    return round((input_tokens * price[0] + output_tokens * price[1]) / 1_000_000, 6)
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _now_iso() -> str:
+    return _now().isoformat()
+
+
+class Telemetry:
+    def __init__(self, db_path: Path):
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+        self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False, timeout=15)
+        self._conn.row_factory = sqlite3.Row
+        try:
+            self._conn.execute("PRAGMA journal_mode=WAL")
+        except sqlite3.DatabaseError:
+            pass
+        with self._conn:
+            self._conn.executescript(_SCHEMA)
+
+    def close(self) -> None:
+        self._conn.close()
+
+    # ------------------------------------------------------------ 실행 이벤트
+    def record_event(self, event: dict[str, Any]) -> dict[str, Any]:
+        """이벤트를 저장하고 id·created_at·cost_usd 가 채워진 dict 를 돌려준다."""
+        ev = dict(event)
+        ev.setdefault("run_id", "")
+        ev.setdefault("project_id", "")
+        ev.setdefault("agent_id", "")
+        ev.setdefault("task_id", "")
+        ev.setdefault("status", "running")
+        ev.setdefault("provider", "")
+        ev.setdefault("model", "")
+        ev["input_tokens"] = int(ev.get("input_tokens") or 0)
+        ev["output_tokens"] = int(ev.get("output_tokens") or 0)
+        if not ev.get("cost_usd"):
+            ev["cost_usd"] = cost_usd(ev["provider"], ev["model"], ev["input_tokens"], ev["output_tokens"])
+        ev.setdefault("message", "")
+        ev.setdefault("data", {})
+        ev["created_at"] = ev.get("created_at") or _now_iso()
+        with self._lock, self._conn:
+            cur = self._conn.execute(
+                "INSERT INTO execution_events(run_id, project_id, agent_id, task_id, status, provider, model, "
+                "input_tokens, output_tokens, cost_usd, message, data_json, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (ev["run_id"], ev["project_id"], ev["agent_id"], ev["task_id"], ev["status"], ev["provider"],
+                 ev["model"], ev["input_tokens"], ev["output_tokens"], ev["cost_usd"], ev["message"],
+                 json.dumps(ev["data"], ensure_ascii=False, default=str), ev["created_at"]),
+            )
+        ev["id"] = cur.lastrowid
+        return ev
+
+    @staticmethod
+    def _event_row(row: sqlite3.Row) -> dict[str, Any]:
+        d = dict(row)
+        d["data"] = json.loads(d.pop("data_json") or "{}")
+        return d
+
+    def list_events(self, project_id: Optional[str] = None, run_id: Optional[str] = None,
+                    limit: int = 200) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM execution_events WHERE 1=1"
+        args: list[Any] = []
+        if project_id:
+            sql += " AND project_id = ?"
+            args.append(project_id)
+        if run_id:
+            sql += " AND run_id = ?"
+            args.append(run_id)
+        sql += " ORDER BY id DESC LIMIT ?"
+        args.append(limit)
+        with self._lock:
+            rows = self._conn.execute(sql, args).fetchall()
+        return [self._event_row(r) for r in reversed(rows)]
+
+    # ------------------------------------------------------------ 실행 단위 (DAG)
+    def start_run(self, project_id: str, thread_id: str, plan: dict[str, Any]) -> str:
+        run_id = f"run_{_now().strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        with self._lock, self._conn:
+            self._conn.execute(
+                "INSERT INTO pipeline_runs(run_id, project_id, thread_id, playbook_id, intent, plan_json, status, started_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, 'running', ?)",
+                (run_id, project_id, thread_id or "", plan.get("playbook_id") or "", plan.get("intent_summary") or "",
+                 json.dumps(plan, ensure_ascii=False, default=str), _now_iso()),
+            )
+        return run_id
+
+    def finish_run(self, run_id: str, status: str) -> None:
+        with self._lock, self._conn:
+            self._conn.execute("UPDATE pipeline_runs SET status = ?, finished_at = ? WHERE run_id = ?",
+                               (status, _now_iso(), run_id))
+
+    def get_run(self, run_id: str) -> Optional[dict[str, Any]]:
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM pipeline_runs WHERE run_id = ?", (run_id,)).fetchone()
+        return self._run_row(row) if row else None
+
+    def latest_run(self, project_id: str) -> Optional[dict[str, Any]]:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM pipeline_runs WHERE project_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1",
+                (project_id,)).fetchone()
+        return self._run_row(row) if row else None
+
+    def list_runs(self, project_id: str, limit: int = 20) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM pipeline_runs WHERE project_id = ? ORDER BY started_at DESC, rowid DESC LIMIT ?",
+                (project_id, limit)).fetchall()
+        return [self._run_row(r) for r in rows]
+
+    @staticmethod
+    def _run_row(row: sqlite3.Row) -> dict[str, Any]:
+        d = dict(row)
+        d["plan"] = json.loads(d.pop("plan_json") or "{}")
+        return d
+
+    # ------------------------------------------------------------ 비용 집계
+    def cost_summary(self, days: int = 30) -> dict[str, Any]:
+        since = (_now() - timedelta(days=days)).isoformat()
+        q = ("SELECT {key} AS k, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, "
+             "SUM(cost_usd) AS cost_usd, COUNT(*) AS calls FROM execution_events "
+             "WHERE created_at >= ? AND (input_tokens > 0 OR output_tokens > 0) GROUP BY {key} ORDER BY {key}")
+        with self._lock:
+            by_model = self._conn.execute(q.format(key="provider || ':' || model"), (since,)).fetchall()
+            by_project = self._conn.execute(q.format(key="project_id"), (since,)).fetchall()
+            daily_rows = self._conn.execute(
+                "SELECT substr(created_at, 1, 10) AS day, provider, SUM(input_tokens) AS input_tokens, "
+                "SUM(output_tokens) AS output_tokens, SUM(cost_usd) AS cost_usd FROM execution_events "
+                "WHERE created_at >= ? AND (input_tokens > 0 OR output_tokens > 0) "
+                "GROUP BY day, provider ORDER BY day", (since,)).fetchall()
+        daily: dict[str, dict[str, Any]] = {}
+        for r in daily_rows:
+            d = daily.setdefault(r["day"], {"day": r["day"], "cost_usd": 0.0, "tokens": 0})
+            prov = r["provider"] or "?"
+            d[prov] = round((d.get(prov) or 0) + (r["cost_usd"] or 0), 6)
+            d["cost_usd"] = round(d["cost_usd"] + (r["cost_usd"] or 0), 6)
+            d["tokens"] += (r["input_tokens"] or 0) + (r["output_tokens"] or 0)
+            d[f"{prov}_tokens"] = (d.get(f"{prov}_tokens") or 0) + (r["input_tokens"] or 0) + (r["output_tokens"] or 0)
+
+        def rows(rs: list[sqlite3.Row]) -> list[dict[str, Any]]:
+            return [{"key": r["k"], "input_tokens": r["input_tokens"] or 0, "output_tokens": r["output_tokens"] or 0,
+                     "cost_usd": round(r["cost_usd"] or 0, 6), "calls": r["calls"]} for r in rs]
+
+        today = _now().strftime("%Y-%m-%d")
+        return {
+            "days": days,
+            "today_cost_usd": round(daily.get(today, {}).get("cost_usd", 0.0), 6),
+            "total_cost_usd": round(sum(d["cost_usd"] for d in daily.values()), 6),
+            "daily": list(daily.values()),
+            "by_model": rows(by_model),
+            "by_project": rows(by_project),
+        }
+
+    # ------------------------------------------------------------ 학습 규칙
+    def add_rule(self, domain: str, rule_text: str, source_project_id: str = "",
+                 status: str = "pending") -> dict[str, Any]:
+        text = (rule_text or "").strip()
+        if not text:
+            raise ValueError("rule_text 가 비어 있습니다.")
+        domain = domain if domain in RULE_DOMAINS else "general"
+        status = status if status in RULE_STATUSES else "pending"
+        rule = {"rule_id": f"rule_{uuid.uuid4().hex[:10]}", "domain": domain, "rule_text": text[:1000],
+                "source_project_id": source_project_id or "", "status": status, "created_at": _now_iso()}
+        with self._lock, self._conn:
+            self._conn.execute(
+                "INSERT INTO learned_rules(rule_id, domain, rule_text, source_project_id, status, created_at) "
+                "VALUES (:rule_id, :domain, :rule_text, :source_project_id, :status, :created_at)", rule)
+        return rule
+
+    def list_rules(self, status: Optional[str] = None) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM learned_rules"
+        args: list[Any] = []
+        if status:
+            sql += " WHERE status = ?"
+            args.append(status)
+        sql += " ORDER BY created_at DESC"
+        with self._lock:
+            return [dict(r) for r in self._conn.execute(sql, args).fetchall()]
+
+    def set_rule_status(self, rule_id: str, status: str) -> Optional[dict[str, Any]]:
+        if status not in RULE_STATUSES:
+            raise ValueError(f"status 는 {RULE_STATUSES} 중 하나여야 합니다.")
+        with self._lock, self._conn:
+            cur = self._conn.execute("UPDATE learned_rules SET status = ? WHERE rule_id = ?", (status, rule_id))
+            if cur.rowcount == 0:
+                return None
+            row = self._conn.execute("SELECT * FROM learned_rules WHERE rule_id = ?", (rule_id,)).fetchone()
+        return dict(row)
+
+    def approved_rules(self, domains: Optional[list[str]] = None) -> list[dict[str, Any]]:
+        rules = self.list_rules("approved")
+        if domains is not None:
+            rules = [r for r in rules if r["domain"] in domains]
+        return list(reversed(rules))  # 오래된 규칙부터
+
+    def rules_prompt(self, domains: Optional[list[str]] = None, limit: int = 30) -> str:
+        """시스템 프롬프트에 덧붙일 팀 영구 규칙 블록. 없으면 빈 문자열."""
+        rules = self.approved_rules(domains)[-limit:]
+        if not rules:
+            return ""
+        lines = [f"- [{r['domain']}] {r['rule_text']}" for r in rules]
+        return "\n\n<team_learned_rules>\n팀장이 승인한 팀 경험 규칙이다. 반드시 지켜라.\n" + "\n".join(lines) + "\n</team_learned_rules>"
+
+
+AGENT_RULE_DOMAINS: dict[str, list[str]] = {
+    "hw_eng": ["general", "regulatory", "hw"],
+    "fw_eng": ["general", "regulatory", "fw"],
+    "me_eng": ["general", "regulatory", "me"],
+}
+
+
+def domains_for_agent(agent_id: str) -> list[str]:
+    return AGENT_RULE_DOMAINS.get(agent_id, ["general", "regulatory"])

@@ -190,9 +190,15 @@ class SlackAdapter:
 
     # ------------------------------------------------------------ 결과 게시
     async def post_result(self, client: Any, channel: str, thread_ts: str, result: EngineResult) -> None:
+        self.engine.events.broadcast({"type": "result", "project_id": result.project_id, "kind": result.kind,
+                                      "message": result.message, "files": [Path(f).name for f in result.files]})
         if result.kind == "gate":
-            await client.chat_postMessage(channel=channel, thread_ts=thread_ts,
-                                          text=result.message, blocks=gate_blocks(result))
+            resp = await client.chat_postMessage(channel=channel, thread_ts=thread_ts,
+                                                 text=result.message, blocks=gate_blocks(result))
+            try:  # v0.4: 대시보드에서 승인하면 이 메시지의 버튼을 지우기 위해 기록
+                self.engine.set_gate_meta(result.project_id, slack_ts=resp["ts"], slack_channel=channel)
+            except Exception:  # noqa: BLE001
+                pass
         else:
             text = format_result(result)
             for i in range(0, len(text), 3500):  # Slack 메시지 길이 제한 대비 분할
@@ -218,6 +224,29 @@ class SlackAdapter:
                 log.exception("파일 업로드 실패: %s", p)
                 await client.chat_postMessage(channel=channel, thread_ts=thread_ts,
                                               text=f"❌ 파일 업로드 실패({exc}). 로컬 경로: {p}")
+
+    # ------------------------------------------------------------ v0.4: 지휘통제실 → Slack 알림
+    _SLACK_CHANNEL = re.compile(r"^[CGD][A-Z0-9]{6,}$")
+
+    def can_notify(self, project_id: str, thread_id: str) -> bool:
+        """Slack 채널에서 시작된 과제만 알린다 (CLI/웹 지시 과제는 제외)."""
+        return bool(self._SLACK_CHANNEL.match(project_id or "")) and not (thread_id or "").startswith(("cli", "web"))
+
+    async def notify(self, project_id: str, thread_id: str, text: str) -> None:
+        await self.app.client.chat_postMessage(channel=project_id, thread_ts=thread_id or None, text=text)
+
+    def progress_for(self, project_id: str, thread_id: str) -> "_Progress":
+        return _Progress(self.app.client, project_id, thread_id)
+
+    async def post_engine_result(self, project_id: str, thread_id: str, result: EngineResult) -> None:
+        await self.post_result(self.app.client, project_id, thread_id, result)
+
+    async def close_gate_message(self, project_id: str, gate: dict[str, Any], label: str) -> None:
+        ts = gate.get("slack_ts")
+        if not ts:
+            return
+        await self.app.client.chat_update(channel=gate.get("slack_channel") or project_id, ts=ts,
+                                          text=f"→ {label}", blocks=[])
 
     # ------------------------------------------------------------ 핸들러
     def _register(self) -> None:
@@ -360,10 +389,21 @@ class SlackAdapter:
         async def on_view(ack: Any, body: dict[str, Any], client: Any) -> None:
             await _gate_action("view", ack, body, client)
 
+    async def is_connected(self) -> bool:
+        """v0.5 /health 용: Socket Mode WebSocket 연결 상태."""
+        handler = getattr(self, "handler", None)
+        client = getattr(handler, "client", None) if handler is not None else None
+        if client is None:
+            return False
+        try:
+            return bool(await client.is_connected())
+        except Exception:  # noqa: BLE001
+            return False
+
     async def start(self) -> None:
         from slack_bolt.adapter.socket_mode.async_handler import AsyncSocketModeHandler
 
         auth = await self.app.client.auth_test()
         log.info("Slack 연결: workspace=%s bot=%s", auth.get("team"), auth.get("user"))
-        handler = AsyncSocketModeHandler(self.app, self.settings.slack_app_token)
-        await handler.start_async()
+        self.handler = AsyncSocketModeHandler(self.app, self.settings.slack_app_token)
+        await self.handler.start_async()

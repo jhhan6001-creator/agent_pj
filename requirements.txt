@@ -18,6 +18,12 @@ pywin32>=308; sys_platform == "win32"
 # v0.3: 외부 리서치 / 계산·엑셀
 tavily-python>=0.5.0
 openpyxl>=3.1.5
+# v0.4: 웹 지휘통제실 (FastAPI + WebSocket)
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+websockets>=13.0
+# v0.5: Cloudflare Access JWT 서명 검증 (선택 기능)
+PyJWT[crypto]>=2.8.0
 # 개발/테스트
 pytest>=8.0
 pytest-asyncio>=0.23

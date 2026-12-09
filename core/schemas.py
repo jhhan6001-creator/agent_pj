@@ -39,7 +39,7 @@ class IncomingEvent(BaseModel):
     event_id: str
     project_id: str  # Slack channel_id와 1:1 매핑
     thread_id: str   # Slack thread_ts와 1:1 매핑
-    source: Literal["cli", "slack"]
+    source: Literal["cli", "slack", "web"]
     actor: Actor
     message: str
     attachments: list[str] = Field(default_factory=list)  # 로컬 다운로드된 파일 경로

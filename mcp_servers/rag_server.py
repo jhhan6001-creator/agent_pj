@@ -400,6 +400,53 @@ class RagService:
             })
         return out
 
+    # ------------------------------------------------------------ v0.4: 문서 관리 (대시보드)
+    async def list_documents(self) -> list[dict[str, Any]]:
+        """적재된 문서를 (tier, project_id, domain, source_file) 단위로 묶어 반환한다."""
+        name = self.embedder.collection
+        if not await asyncio.to_thread(self.qdrant.collection_exists, name):
+            return []
+        docs: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+        offset = None
+        while True:
+            points, offset = await asyncio.to_thread(
+                self.qdrant.scroll, name, limit=512, offset=offset, with_payload=True, with_vectors=False)
+            for pt in points:
+                p = pt.payload or {}
+                key = (p.get("tier", ""), p.get("project_id", ""), p.get("domain", ""), p.get("source_file", ""))
+                d = docs.setdefault(key, {"tier": key[0], "project_id": key[1], "domain": key[2],
+                                          "source_file": key[3], "chunks": 0, "pages": set(),
+                                          "approval_status": p.get("approval_status", "")})
+                d["chunks"] += 1
+                d["pages"].add(p.get("page_no", 0))
+            if offset is None:
+                break
+        out = []
+        for d in docs.values():
+            d["pages"] = len(d["pages"])
+            out.append(d)
+        return sorted(out, key=lambda d: (TIERS.index(d["tier"]) if d["tier"] in TIERS else 9, d["source_file"]))
+
+    async def delete_document(self, source_file: str, tier: Optional[str] = None,
+                              project_id: Optional[str] = None) -> dict[str, Any]:
+        from qdrant_client import models
+
+        if not source_file:
+            raise ValueError("source_file 이 필요합니다.")
+        name = self.embedder.collection
+        if not await asyncio.to_thread(self.qdrant.collection_exists, name):
+            return {"source_file": source_file, "deleted_chunks": 0}
+        must: list[Any] = [models.FieldCondition(key="source_file", match=models.MatchValue(value=source_file))]
+        if tier:
+            must.append(models.FieldCondition(key="tier", match=models.MatchValue(value=tier)))
+        if project_id:
+            must.append(models.FieldCondition(key="project_id", match=models.MatchValue(value=project_id)))
+        flt = models.Filter(must=must)
+        async with self._lock:
+            count = (await asyncio.to_thread(self.qdrant.count, name, count_filter=flt, exact=True)).count
+            await asyncio.to_thread(self.qdrant.delete, name, models.FilterSelector(filter=flt))
+        return {"source_file": source_file, "tier": tier or "", "project_id": project_id or "", "deleted_chunks": count}
+
 
 # ======================================================================= MCP 서버
 _service: Optional[RagService] = None
@@ -437,6 +484,16 @@ def build_server() -> Any:
         """3-Tier 지식창고 검색. project tier 는 같은 project_id 문서만 반환한다."""
         return await get_service().search_knowledge(query, project_id, tiers, domain, top_k)
 
+    @mcp.tool
+    async def list_documents() -> list[dict]:
+        """지식창고에 적재된 문서 목록 (tier / project_id / domain / source_file / chunks / pages)."""
+        return await get_service().list_documents()
+
+    @mcp.tool
+    async def delete_document(source_file: str, tier: str | None = None, project_id: str | None = None) -> dict:
+        """지식창고에서 문서를 삭제한다. tier / project_id 를 주면 그 범위만 삭제."""
+        return await get_service().delete_document(source_file, tier, project_id)
+
     return mcp
 
 
@@ -444,10 +501,7 @@ mcp = build_server()
 
 
 if __name__ == "__main__":
-    for stream in (sys.stderr,):
-        try:
-            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
-        except (AttributeError, ValueError):
-            pass
-    logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    mcp.run(show_banner=False)
+    # stdio (기본) 또는 --http --port 8001 (v0.4 HTTP 상주 모드)
+    from mcp_servers.http_runner import serve
+
+    serve(mcp, default_port=8001)

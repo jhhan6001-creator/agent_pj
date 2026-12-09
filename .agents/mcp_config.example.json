@@ -1,0 +1,34 @@
+{
+  "mcpServers": {
+    "rd_rag": {
+      "serverUrl": "http://127.0.0.1:8001/mcp",
+      "headers": {
+        "X-Lead-Token": "rd-ax-lead-secret-change-me"
+      }
+    },
+    "rd_ppt": {
+      "serverUrl": "http://127.0.0.1:8002/mcp",
+      "headers": {
+        "X-Lead-Token": "rd-ax-lead-secret-change-me"
+      }
+    },
+    "rd_research": {
+      "serverUrl": "http://127.0.0.1:8003/mcp",
+      "headers": {
+        "X-Lead-Token": "rd-ax-lead-secret-change-me"
+      }
+    },
+    "rd_compute": {
+      "serverUrl": "http://127.0.0.1:8004/mcp",
+      "headers": {
+        "X-Lead-Token": "rd-ax-lead-secret-change-me"
+      }
+    },
+    "rd_blackboard": {
+      "serverUrl": "http://127.0.0.1:8005/mcp",
+      "headers": {
+        "X-Lead-Token": "rd-ax-lead-secret-change-me"
+      }
+    }
+  }
+}
