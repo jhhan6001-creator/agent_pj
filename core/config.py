@@ -34,6 +34,9 @@ DEFAULT_EMBEDDING_MODELS: dict[str, str] = {
     "mock": "mock-hash-embedding",
 }
 
+# 명세서 v0.4 기본 토큰. 반드시 .env 의 LEAD_MCP_TOKEN 으로 바꿔 쓰세요.
+DEFAULT_LEAD_TOKEN = "rd-ax-lead-secret-change-me"
+
 _KEY_ENV: dict[Provider, str] = {
     "claude": "ANTHROPIC_API_KEY",
     "gemini": "GEMINI_API_KEY",
@@ -88,9 +91,15 @@ class Settings:
     template_path: Path = PROJECT_ROOT / "assets" / "master_template.pptx"
     mcp_enabled: bool = True
     web_research: bool = True                 # v0.3: researcher/strategist 실행 전 외부 검색
-    mcp_transport: str = "stdio"              # stdio | inprocess
+    mcp_transport: str = "auto"               # auto | http | stdio | inprocess (v0.4: auto = HTTP 서버가 켜져 있으면 HTTP)
     ppt_visual_qa: bool = True
     ppt_qa_max_fix: int = 2
+    # ---- v0.4: 웹 지휘통제실 / HTTP MCP 게이트웨이 ----
+    lead_mcp_token: str = DEFAULT_LEAD_TOKEN    # X-Lead-Token 헤더 값 (팀장 Antigravity + 본체 내부 호출)
+    mcp_host: str = "127.0.0.1"
+    mcp_base_port: int = 8001                 # rag 8001, ppt 8002, research 8003, compute 8004, blackboard 8005
+    dashboard_host: str = "127.0.0.1"
+    dashboard_port: int = 8000
 
     def __post_init__(self) -> None:
         if self.qdrant_path is None:
@@ -214,7 +223,12 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         template_path=Path(_env("PPT_TEMPLATE")) if _env("PPT_TEMPLATE") else PROJECT_ROOT / "assets" / "master_template.pptx",
         mcp_enabled=_env_bool("MCP_ENABLED", True),
         web_research=_env_bool("WEB_RESEARCH", True),
-        mcp_transport=_env("MCP_TRANSPORT", "stdio").lower(),
+        mcp_transport=_env("MCP_TRANSPORT", "auto").lower(),
         ppt_visual_qa=_env_bool("PPT_VISUAL_QA", True),
+        lead_mcp_token=_env("LEAD_MCP_TOKEN", DEFAULT_LEAD_TOKEN),
+        mcp_host=_env("MCP_HOST", "127.0.0.1"),
+        mcp_base_port=int(_env("MCP_BASE_PORT", "8001")),
+        dashboard_host=_env("DASHBOARD_HOST", "127.0.0.1"),
+        dashboard_port=int(_env("DASHBOARD_PORT", "8000")),
     )
     return settings

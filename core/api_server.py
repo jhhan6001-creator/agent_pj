@@ -1,0 +1,604 @@
+"""FastAPI Control Plane (명세서 v0.4 4.3).
+
+- REST API  : /api/...  (과제 관제, 흐름도, 스펙 비교, 산출물, 승인, 헌장, RAG 문서, 경험 규칙, 비용)
+- WebSocket : /ws/events (EventBus 실시간 스트리밍)
+- 정적 파일 : /static/workspace/... (workspace/ 의 PPT PNG·pptx·xlsx), / (dashboard/dist React 빌드)
+
+Slack 과 양방향: 대시보드에서 승인/헌장 수정 시 notifier(SlackAdapter)로 해당 채널 스레드에 알림을 보낸다.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+import time
+from pathlib import Path
+from typing import Any, Optional, Protocol
+from urllib.parse import quote
+
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from pydantic import BaseModel
+
+from agents.registry import AGENT_SPECS, deck_path_for
+from mcp_servers.blackboard_server import BlackboardService
+
+from .blackboard import safe_name
+from .config import PROJECT_ROOT
+from .engine import Engine, EngineResult, format_result
+from .reviewer import _to_number
+from .schemas import Actor, IncomingEvent, SlideDeckSpec
+
+log = logging.getLogger("rdax.api")
+
+DIST_DIR = PROJECT_ROOT / "dashboard" / "dist"
+NODE_LABELS = {"router": "Router", "reviewer": "Reviewer", "human_gate": "Human Gate"}
+SQUAD = {"researcher": "A", "strategist": "A", "planner": "A",
+         "hw_eng": "B", "fw_eng": "B", "me_eng": "B", "pmo_wbs": "C", "ppt_builder": "C"}
+
+
+class Notifier(Protocol):
+    """Slack 알림 인터페이스 (adapters.slack_app.SlackAdapter 가 구현)."""
+
+    def can_notify(self, project_id: str, thread_id: str) -> bool: ...
+    async def notify(self, project_id: str, thread_id: str, text: str) -> None: ...
+    def progress_for(self, project_id: str, thread_id: str) -> Any: ...
+    async def post_engine_result(self, project_id: str, thread_id: str, result: EngineResult) -> None: ...
+    async def close_gate_message(self, project_id: str, gate: dict[str, Any], label: str) -> None: ...
+
+
+# ---------------------------------------------------------------- 요청 본문
+class CharterBody(BaseModel):
+    core_hypothesis: Optional[str] = None
+    success_kpis: Optional[dict[str, Any]] = None
+    proto_budget_krw: Optional[int] = None
+    target_demo_weeks: Optional[int] = None
+    regulatory_boundary: Optional[str] = None
+
+
+class CommandBody(BaseModel):
+    message: str
+    project_name: Optional[str] = None
+
+
+class FeedbackBody(BaseModel):
+    feedback: str = ""
+
+
+class RuleBody(BaseModel):
+    domain: str = "general"
+    rule_text: str
+    source_project_id: str = ""
+
+
+# ---------------------------------------------------------------- 스펙 비교
+_COST = re.compile(r"(cost|비용|예산|budget|bom|krw|원가|금액)", re.I)
+_WEEKS = re.compile(r"(week|주차|주$|_주|기간|일정|schedule|duration|개발기간)", re.I)
+_NUM_UNIT = re.compile(r"^\s*([-+]?\d[\d,]*(?:\.\d+)?)\s*(억|천만|백만|만)?\s*(원|주|weeks?|w)?\s*$", re.I)
+
+
+def parse_number(value: Any) -> Optional[float]:
+    n = _to_number(value)
+    if n is not None:
+        return n
+    if isinstance(value, str):
+        m = _NUM_UNIT.match(value)
+        if m:
+            num = float(m.group(1).replace(",", ""))
+            mult = {"억": 1e8, "천만": 1e7, "백만": 1e6, "만": 1e4}.get(m.group(2) or "", 1)
+            return num * mult
+    return None
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[\s_\-()/%]+", "", str(text)).lower()
+
+
+def spec_diff(charter: Any, cards: dict[str, Any], authors: dict[str, str]) -> dict[str, Any]:
+    """PoCCharter 목표치 vs 에이전트 SummaryCard.key_metrics 비교 (OK | WARNING | CONFLICT)."""
+    rows: list[dict[str, Any]] = []
+    others: list[dict[str, Any]] = []
+    budget = charter.proto_budget_krw
+    weeks = charter.target_demo_weeks
+    kpis = {k: v for k, v in (charter.success_kpis or {}).items()}
+    for art_type, card in cards.items():
+        for name, value in (card.key_metrics or {}).items():
+            num = parse_number(value)
+            row = {"artifact_type": art_type, "agent": authors.get(art_type, art_type), "metric": name,
+                   "estimate": value, "target": None, "target_label": "", "status": "OK", "note": ""}
+            if budget and _COST.search(name) and num is not None and num >= 1000:
+                row.update(target=budget, target_label="시제품 예산(원)")
+                if num > budget * 1.3:
+                    row.update(status="CONFLICT", note=f"예산 {num / budget * 100 - 100:.0f}% 초과")
+                elif num > budget:
+                    row.update(status="WARNING", note=f"예산 {num / budget * 100 - 100:.0f}% 초과 (허용 30% 이내)")
+                rows.append(row)
+                continue
+            if weeks and _WEEKS.search(name) and num is not None and 0 < num < 520:
+                row.update(target=weeks, target_label="시연 목표(주)")
+                if num > weeks * 1.25:
+                    row.update(status="CONFLICT", note=f"{num - weeks:.0f}주 지연")
+                elif num > weeks:
+                    row.update(status="WARNING", note=f"{num - weeks:.0f}주 지연")
+                rows.append(row)
+                continue
+            kpi_key = next((k for k in kpis if _norm(k) and (_norm(k) in _norm(name) or _norm(name) in _norm(k))), None)
+            if kpi_key is not None:
+                target = kpis[kpi_key]
+                row.update(target=target, target_label=f"KPI: {kpi_key}")
+                tnum = parse_number(target)
+                if tnum is not None and num is not None:
+                    if tnum and abs(num - tnum) / abs(tnum) > 0.2:
+                        row.update(status="WARNING", note="목표와 20% 이상 차이 (방향 확인 필요)")
+                elif str(target).strip() != str(value).strip():
+                    row.update(status="WARNING", note="목표와 표현이 다름")
+                rows.append(row)
+                continue
+            others.append(row)
+    summary = {s: sum(1 for r in rows if r["status"] == s) for s in ("OK", "WARNING", "CONFLICT")}
+    return {"charter": charter.model_dump(), "rows": rows, "other_metrics": others, "summary": summary}
+
+
+# ---------------------------------------------------------------- 흐름도
+def pipeline_graph(run: Optional[dict[str, Any]], events: list[dict[str, Any]]) -> dict[str, Any]:
+    """TaskPlan DAG + 이벤트 → React Flow 노드/엣지 (위치 포함)."""
+    if not run:
+        return {"run": None, "nodes": [], "edges": [], "events": []}
+    plan = run["plan"]
+    subtasks = plan.get("subtasks", [])
+    ids = {t["task_id"] for t in subtasks}
+    latest: dict[str, dict[str, Any]] = {}
+    for ev in events:  # 시간순
+        key = ev["task_id"] if ev["agent_id"] not in ("router", "reviewer", "human_gate") else ev["agent_id"]
+        latest[key] = ev
+    # 승인 후 이어서 실행(라우팅 없음)한 경우 Router 는 이미 끝난 단계로 표시
+    if "router" not in latest and events:
+        latest["router"] = {"status": "passed", "message": "이전 단계에서 계획됨 (승인 후 이어서 실행)"}
+    # 리뷰어는 진행 중인 리뷰가 있으면 reviewing 으로 표시
+    if any(latest.get(t["task_id"], {}).get("status") == "reviewing" for t in subtasks):
+        latest["reviewer"] = {**latest.get("reviewer", {}), "status": "running"}
+
+    depth: dict[str, int] = {}
+
+    def d(tid: str, seen: frozenset = frozenset()) -> int:
+        if tid in depth:
+            return depth[tid]
+        t = next(x for x in subtasks if x["task_id"] == tid)
+        deps = [x for x in t.get("depends_on", []) if x in ids and x not in seen]
+        depth[tid] = 1 + max((d(x, seen | {tid}) for x in deps), default=0)
+        return depth[tid]
+
+    for t in subtasks:
+        d(t["task_id"])
+    max_depth = max(depth.values(), default=0)
+    col_w, row_h = 260, 120
+    nodes: list[dict[str, Any]] = []
+    by_col: dict[int, list[dict[str, Any]]] = {}
+    for t in subtasks:
+        by_col.setdefault(depth[t["task_id"]], []).append(t)
+    tallest = max((len(v) for v in by_col.values()), default=1)
+
+    def y_for(i: int, n: int) -> float:
+        return (tallest - n) * row_h / 2 + i * row_h
+
+    def node(nid: str, label: str, kind: str, x: float, y: float, extra: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+        ev = latest.get(nid, {})
+        return {"id": nid, "type": "agent", "position": {"x": x, "y": y},
+                "data": {"label": label, "kind": kind, "status": ev.get("status", "idle"),
+                         "message": ev.get("message", ""), "event": ev or None, **(extra or {})}}
+
+    mid = y_for(0, 1)
+    nodes.append(node("router", "Router", "router", 0, mid))
+    for col, ts in sorted(by_col.items()):
+        for i, t in enumerate(ts):
+            spec = AGENT_SPECS.get(t["agent_id"])
+            nodes.append(node(t["task_id"], spec.display_name if spec else t["agent_id"], "agent",
+                              col * col_w, y_for(i, len(ts)),
+                              {"agent_id": t["agent_id"], "task_id": t["task_id"], "squad": SQUAD.get(t["agent_id"], ""),
+                               "instruction": t.get("instruction", ""), "require_llm_review": t.get("require_llm_review")}))
+    nodes.append(node("reviewer", "Reviewer", "reviewer", (max_depth + 1) * col_w, mid))
+    nodes.append(node("human_gate", "Human Gate", "gate", (max_depth + 2) * col_w, mid))
+
+    edges: list[dict[str, Any]] = []
+    has_child = set()
+    for t in subtasks:
+        deps = [x for x in t.get("depends_on", []) if x in ids]
+        for dep in deps:
+            edges.append({"id": f"{dep}->{t['task_id']}", "source": dep, "target": t["task_id"]})
+            has_child.add(dep)
+        if not deps:
+            edges.append({"id": f"router->{t['task_id']}", "source": "router", "target": t["task_id"]})
+    for t in subtasks:
+        if t["task_id"] not in has_child:
+            edges.append({"id": f"{t['task_id']}->reviewer", "source": t["task_id"], "target": "reviewer"})
+    edges.append({"id": "reviewer->human_gate", "source": "reviewer", "target": "human_gate"})
+    for e in edges:
+        st = next((n["data"]["status"] for n in nodes if n["id"] == e["source"]), "idle")
+        e["animated"] = st in ("running", "reviewing")
+    return {"run": {k: v for k, v in run.items() if k != "plan"} | {"plan": plan}, "nodes": nodes, "edges": edges,
+            "events": events}
+
+
+# ---------------------------------------------------------------- 앱
+def _static_url(engine: Engine, path: Path) -> Optional[str]:
+    try:
+        rel = path.resolve().relative_to(engine.settings.workspace_dir.resolve())
+    except ValueError:
+        return None
+    return "/static/workspace/" + "/".join(quote(p) for p in rel.parts)
+
+
+def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
+    app = FastAPI(title="rd-ax-core Command Center", version="0.4.0")
+    service = BlackboardService(engine.settings, bb=engine.bb, telemetry=engine.telemetry)
+    tasks: set[asyncio.Task] = set()
+    app.state.engine = engine
+    app.state.notifier = notifier
+    app.state.tasks = tasks
+
+    def spawn(coro: Any) -> None:
+        t = asyncio.create_task(coro)
+        tasks.add(t)
+        t.add_done_callback(tasks.discard)
+
+    def slack_for(project_id: str, thread_id: str) -> Optional[Notifier]:
+        n = app.state.notifier
+        try:
+            return n if n is not None and n.can_notify(project_id, thread_id) else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    async def finish(project_id: str, thread_id: str, result: EngineResult, slack: Optional[Notifier]) -> None:
+        if slack is None:  # Slack 전송 시에는 SlackAdapter.post_result 가 같은 이벤트를 보낸다
+            engine.events.broadcast({"type": "result", "project_id": project_id, "kind": result.kind,
+                                     "message": result.message, "text": format_result(result),
+                                     "files": [Path(f).name for f in result.files]})
+        else:
+            try:
+                await slack.post_engine_result(project_id, thread_id, result)
+            except Exception:  # noqa: BLE001
+                log.warning("Slack 결과 전송 실패", exc_info=True)
+
+    async def run_job(project_id: str, thread_id: str, label: str, fn: Any) -> None:
+        slack = slack_for(project_id, thread_id)
+        progress = slack.progress_for(project_id, thread_id) if slack else None
+        try:
+            result = await fn(progress)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("%s 실패", label)
+            engine.events.broadcast({"type": "result", "project_id": project_id, "kind": "error",
+                                     "message": f"❌ {label} 실패: {exc}"})
+            return
+        await finish(project_id, thread_id, result, slack)
+
+    def project_or_404(project_id: str) -> Any:
+        with engine.bb._lock:
+            row = engine.bb._conn.execute("SELECT 1 FROM projects WHERE project_id = ?", (project_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, "과제를 찾을 수 없습니다.")
+        return engine.bb.get_project(project_id)
+
+    # ------------------------------------------------------------ 관제
+    @app.get("/api/health")
+    async def health() -> dict[str, Any]:
+        mcp = engine.mcp
+        return {"ok": True, "version": "0.4.0", "mock": engine.settings.mock_llm,
+                "slack": app.state.notifier is not None,
+                "providers": engine.settings.available_providers(),
+                "mcp_transport": mcp.transport if mcp else "off",
+                "mcp_servers": dict(mcp.server_transport) if mcp else {},
+                "ws_clients": engine.events.subscriber_count}
+
+    @app.get("/api/projects")
+    async def projects() -> list[dict[str, Any]]:
+        out = service.list_active_projects()
+        for p in out:
+            p["busy"] = engine.is_busy(p["project_id"])
+        return out
+
+    @app.get("/api/projects/{project_id}")
+    async def project_detail(project_id: str) -> dict[str, Any]:
+        project = project_or_404(project_id)
+        return {**project.model_dump(mode="json"), "busy": engine.is_busy(project_id),
+                "runs": engine.telemetry.list_runs(project_id, 20)}
+
+    @app.post("/api/projects/{project_id}/command")
+    async def command(project_id: str, body: CommandBody) -> dict[str, Any]:
+        """대시보드에서 직접 지시 (Slack 없이 테스트할 때). 결과는 WebSocket 으로 온다."""
+        if not body.message.strip():
+            raise HTTPException(400, "메시지가 비어 있습니다.")
+        if engine.is_busy(project_id):
+            raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
+        thread_id = f"web_{int(time.time())}"
+        project = engine.bb.get_project(project_id, body.project_name or project_id)
+        gate = project.pending_human_gate or {}
+        if gate.get("thread_id") and (gate.get("awaiting_feedback") or gate.get("kind") == "stage_input"):
+            thread_id = gate["thread_id"]  # 입력 대기 중인 스레드로 이어서
+        event = IncomingEvent(event_id=f"web_{project_id}_{time.time_ns()}", project_id=project_id,
+                              thread_id=thread_id, source="web",
+                              actor=Actor(id="web_lead", name="팀장(지휘통제실)", role="lead"), message=body.message)
+        spawn(run_job(project_id, thread_id, "지시 실행", lambda progress: engine.handle_event(event, progress)))
+        return {"status": "started", "thread_id": thread_id}
+
+    @app.get("/api/projects/{project_id}/pipeline")
+    async def pipeline(project_id: str, run_id: Optional[str] = None) -> dict[str, Any]:
+        run = engine.telemetry.get_run(run_id) if run_id else engine.telemetry.latest_run(project_id)
+        if run and run["project_id"] != project_id:
+            raise HTTPException(404, "실행 기록을 찾을 수 없습니다.")
+        events = engine.telemetry.list_events(project_id, run_id=run["run_id"], limit=500) if run else []
+        graph = pipeline_graph(run, events)
+        graph["runs"] = engine.telemetry.list_runs(project_id, 20)
+        return graph
+
+    @app.post("/api/projects/{project_id}/runs/{run_id}/tasks/{task_id}/rerun")
+    async def rerun(project_id: str, run_id: str, task_id: str) -> dict[str, Any]:
+        if engine.is_busy(project_id):
+            raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
+        run = engine.telemetry.get_run(run_id)
+        if not run or run["project_id"] != project_id:
+            raise HTTPException(404, "실행 기록을 찾을 수 없습니다.")
+        thread_id = run.get("thread_id", "")
+        spawn(run_job(project_id, thread_id, "에이전트 재실행",
+                      lambda progress: engine.rerun_task(project_id, run_id, task_id, progress)))
+        return {"status": "started"}
+
+    @app.get("/api/projects/{project_id}/spec-diff")
+    async def spec_diff_api(project_id: str) -> dict[str, Any]:
+        project = project_or_404(project_id)
+        cards = engine.bb.get_verified_summaries(project_id)
+        authors = {}
+        for art_type, aid in project.latest_artifacts.items():
+            art = engine.bb.get_artifact(aid)
+            if art:
+                authors[art_type] = art.author.name
+        return spec_diff(project.charter, cards, authors)
+
+    @app.get("/api/projects/{project_id}/artifacts")
+    async def artifacts(project_id: str) -> dict[str, Any]:
+        project = project_or_404(project_id)
+        arts = engine.bb.list_artifacts(project_id)
+        latest_ids = set(project.latest_artifacts.values())
+        items = []
+        for a in reversed(arts):
+            items.append({**a.model_dump(mode="json"), "is_latest": a.artifact_id in latest_ids,
+                          "content": engine.bb.read_content(a) if a.artifact_id in latest_ids else None})
+        proj_dir = engine.settings.workspace_dir / safe_name(project_id)
+        files = []
+        out_dir = proj_dir / "outputs"
+        if out_dir.exists():
+            for f in sorted(out_dir.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+                if f.is_file():
+                    files.append({"name": f.name, "kind": f.suffix.lower().lstrip("."), "size": f.stat().st_size,
+                                  "url": _static_url(engine, f), "modified": f.stat().st_mtime})
+        # 최신 PPT 의 Vision QA 슬라이드 PNG + 발표 노트
+        slides: list[dict[str, Any]] = []
+        pptx = next((f for f in files if f["kind"] == "pptx"), None)
+        if pptx:
+            qa_dir = proj_dir / "qa" / Path(pptx["name"]).stem
+            tries = sorted([d for d in qa_dir.glob("try*") if d.is_dir()],
+                           key=lambda d: int(re.sub(r"\D", "", d.name) or 0)) if qa_dir.exists() else []
+            pngs = sorted(tries[-1].glob("*.png")) if tries else []
+            notes: dict[int, dict[str, Any]] = {}
+            ppt_art = next((a for a in reversed(arts) if a.artifact_type == "ppt"), None)
+            if ppt_art is not None and deck_path_for(ppt_art).exists():
+                try:
+                    deck = SlideDeckSpec.model_validate_json(deck_path_for(ppt_art).read_text(encoding="utf-8"))
+                    for s in sorted(deck.slides, key=lambda s: s.slide_no):
+                        notes[s.slide_no] = {"title": s.action_title, "notes": s.speaker_notes, "bullets": s.bullets}
+                except Exception:  # noqa: BLE001
+                    log.warning("슬라이드 스펙 읽기 실패", exc_info=True)
+            ordered = sorted(notes)
+            for i, png in enumerate(pngs):
+                no = ordered[i] if i < len(ordered) else i + 1
+                slides.append({"slide_no": no, "image_url": _static_url(engine, png), **notes.get(no, {})})
+            if not pngs:
+                slides = [{"slide_no": no, "image_url": None, **v} for no, v in sorted(notes.items())]
+        gate = project.pending_human_gate or {}
+        return {"artifacts": items, "files": files, "slides": slides, "pptx": pptx,
+                "xlsx": next((f for f in files if f["kind"] == "xlsx"), None),
+                "gate": {"kind": gate.get("kind"), "thread_id": gate.get("thread_id"),
+                         "awaiting_feedback": gate.get("awaiting_feedback", False),
+                         "escalations": gate.get("escalations", [])} if gate else None}
+
+    @app.get("/api/projects/{project_id}/artifacts/{artifact_id}")
+    async def artifact_detail(project_id: str, artifact_id: str) -> dict[str, Any]:
+        art = engine.bb.get_artifact(artifact_id)
+        if not art or art.project_id != project_id:
+            raise HTTPException(404, "산출물을 찾을 수 없습니다.")
+        return {**art.model_dump(mode="json"), "content": engine.bb.read_content(art)}
+
+    # ------------------------------------------------------------ 승인 / 헌장 (Slack 양방향)
+    def pending_gate(project_id: str) -> dict[str, Any]:
+        project = project_or_404(project_id)
+        gate = project.pending_human_gate
+        if not gate or gate.get("kind") == "stage_input":
+            raise HTTPException(409, "대기 중인 승인 요청이 없습니다.")
+        if engine.is_busy(project_id):
+            raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
+        return gate
+
+    @app.post("/api/projects/{project_id}/gate/approve")
+    async def gate_approve(project_id: str) -> dict[str, Any]:
+        gate = pending_gate(project_id)
+        thread_id = gate.get("thread_id", "")
+        slack = slack_for(project_id, thread_id)
+
+        async def job(progress: Any) -> EngineResult:
+            if slack is not None:
+                try:
+                    await slack.close_gate_message(project_id, gate, "🖥️ 지휘통제실에서 승인")
+                    await slack.notify(project_id, thread_id, "🖥️ 팀장님이 지휘통제실에서 승인했습니다")
+                except Exception:  # noqa: BLE001
+                    log.warning("Slack 승인 알림 실패", exc_info=True)
+            return await engine.resume_after_gate(project_id, progress)
+
+        spawn(run_job(project_id, thread_id, "승인 후 실행", job))
+        return {"status": "started", "gate_kind": gate.get("kind"), "slack_notified": slack is not None}
+
+    @app.post("/api/projects/{project_id}/gate/revise")
+    async def gate_revise(project_id: str, body: FeedbackBody) -> dict[str, Any]:
+        gate = pending_gate(project_id)
+        thread_id = gate.get("thread_id", "")
+        if not body.feedback.strip():
+            raise HTTPException(400, "수정 피드백을 입력해 주세요.")
+        slack = slack_for(project_id, thread_id)
+
+        async def job(progress: Any) -> EngineResult:
+            if slack is not None:
+                try:
+                    await slack.close_gate_message(project_id, gate, "🖥️ 지휘통제실에서 수정 요청")
+                    await slack.notify(project_id, thread_id, f"🖥️ 팀장님이 지휘통제실에서 수정을 요청했습니다.\n> {body.feedback}")
+                except Exception:  # noqa: BLE001
+                    log.warning("Slack 알림 실패", exc_info=True)
+            return await engine.resume(project_id, "revise", body.feedback, progress)
+
+        spawn(run_job(project_id, thread_id, "수정 요청 실행", job))
+        return {"status": "started"}
+
+    @app.put("/api/projects/{project_id}/charter")
+    async def put_charter(project_id: str, body: CharterBody) -> dict[str, Any]:
+        project = project_or_404(project_id)
+        before = project.charter.model_dump()
+        updates = body.model_dump(exclude_unset=True)
+        if "success_kpis" in updates and updates["success_kpis"] is None:
+            updates["success_kpis"] = {}
+        charter = await engine.update_charter(project_id, updates)
+        after = charter.model_dump()
+        changed = {k: after[k] for k in after if after[k] != before.get(k)}
+        gate = project.pending_human_gate or {}
+        run = engine.telemetry.latest_run(project_id)
+        thread_id = gate.get("thread_id") or (run["thread_id"] if run else "")
+        slack = slack_for(project_id, thread_id) if changed else None
+        if slack is not None:
+            shown = "\n".join(f"• {k}: {before.get(k)} → {v}" for k, v in changed.items())
+            try:
+                await slack.notify(project_id, thread_id, f"🖥️ 팀장님이 지휘통제실에서 PoC 헌장을 수정했습니다.\n{shown}")
+            except Exception:  # noqa: BLE001
+                log.warning("Slack 헌장 알림 실패", exc_info=True)
+        return {"charter": after, "changed": changed, "slack_notified": slack is not None}
+
+    # ------------------------------------------------------------ RAG 문서
+    @app.get("/api/rag/documents")
+    async def rag_documents() -> list[dict[str, Any]]:
+        if engine.mcp is None:
+            raise HTTPException(503, "MCP 가 꺼져 있습니다 (MCP_ENABLED=0).")
+        try:
+            return await engine.mcp.list_documents()
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(502, f"RAG 서버 조회 실패: {exc}") from exc
+
+    @app.delete("/api/rag/documents/{source_file:path}")
+    async def rag_delete(source_file: str, tier: Optional[str] = None, project_id: Optional[str] = None) -> dict[str, Any]:
+        if engine.mcp is None:
+            raise HTTPException(503, "MCP 가 꺼져 있습니다 (MCP_ENABLED=0).")
+        try:
+            res = await engine.mcp.delete_document(source_file, tier, project_id)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(502, f"RAG 문서 삭제 실패: {exc}") from exc
+        engine.events.broadcast({"type": "rag", "message": f"문서 삭제: {source_file}"})
+        return res
+
+    # ------------------------------------------------------------ 경험 규칙
+    @app.get("/api/rules")
+    async def rules(status: Optional[str] = None) -> list[dict[str, Any]]:
+        return engine.telemetry.list_rules(status)
+
+    @app.post("/api/rules")
+    async def add_rule(body: RuleBody) -> dict[str, Any]:
+        try:
+            rule = engine.telemetry.add_rule(body.domain, body.rule_text, body.source_project_id)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        engine.events.broadcast({"type": "rules", "message": "새 경험 규칙 제안"})
+        return rule
+
+    def _set_rule(rule_id: str, status: str) -> dict[str, Any]:
+        rule = engine.telemetry.set_rule_status(rule_id, status)
+        if rule is None:
+            raise HTTPException(404, "규칙을 찾을 수 없습니다.")
+        engine.events.broadcast({"type": "rules", "message": f"규칙 {status}"})
+        return rule
+
+    @app.post("/api/rules/{rule_id}/approve")
+    async def approve_rule(rule_id: str) -> dict[str, Any]:
+        return _set_rule(rule_id, "approved")
+
+    @app.post("/api/rules/{rule_id}/reject")
+    async def reject_rule(rule_id: str) -> dict[str, Any]:
+        return _set_rule(rule_id, "archived")
+
+    # ------------------------------------------------------------ 비용
+    @app.get("/api/telemetry/costs")
+    async def costs(days: int = 30) -> dict[str, Any]:
+        return engine.telemetry.cost_summary(max(1, min(days, 365)))
+
+    @app.get("/api/events")
+    async def recent_events(project_id: Optional[str] = None, limit: int = 100) -> list[dict[str, Any]]:
+        return engine.telemetry.list_events(project_id, limit=max(1, min(limit, 1000)))
+
+    # ------------------------------------------------------------ WebSocket
+    @app.websocket("/ws/events")
+    async def ws_events(ws: WebSocket) -> None:
+        await ws.accept()
+        q = engine.events.subscribe()
+        try:
+            await ws.send_json({"type": "hello", "message": "connected"})
+            while True:
+                ev = await q.get()
+                await ws.send_json(ev)
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        except Exception:  # noqa: BLE001
+            log.debug("WebSocket 종료", exc_info=True)
+        finally:
+            engine.events.unsubscribe(q)
+
+    # ------------------------------------------------------------ 정적 파일
+    ws_root = engine.settings.workspace_dir.resolve()
+
+    @app.get("/static/workspace/{rel_path:path}")
+    async def workspace_file(rel_path: str) -> FileResponse:
+        target = (ws_root / rel_path).resolve()
+        try:
+            target.relative_to(ws_root)  # workspace 밖(../) 접근 차단
+        except ValueError as exc:
+            raise HTTPException(404) from exc
+        if not target.is_file() or target.suffix.lower() not in (".png", ".jpg", ".jpeg", ".pptx", ".xlsx", ".md", ".json"):
+            raise HTTPException(404)
+        return FileResponse(target, filename=target.name if target.suffix.lower() in (".pptx", ".xlsx", ".md") else None)
+
+    @app.exception_handler(HTTPException)
+    async def http_error(_: Any, exc: HTTPException) -> JSONResponse:
+        return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+
+    dist = DIST_DIR
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def spa(full_path: str) -> Any:
+        if full_path.startswith(("api/", "ws/", "static/")):
+            raise HTTPException(404)
+        if dist.exists():
+            candidate = (dist / full_path).resolve()
+            if full_path and candidate.is_file() and str(candidate).startswith(str(dist.resolve())):
+                return FileResponse(candidate)
+            index = dist / "index.html"
+            if index.exists():
+                return FileResponse(index)
+        return HTMLResponse("<h2>rd-ax-core API 는 실행 중입니다.</h2><p>dashboard/dist 가 없습니다. "
+                            "<code>cd dashboard && npm install && npm run build</code> 후 새로고침하세요.</p>"
+                            "<p><a href='/docs'>API 문서</a></p>")
+
+    return app
+
+
+async def serve_api(engine: Engine, notifier: Optional[Notifier] = None, host: Optional[str] = None,
+                    port: Optional[int] = None) -> None:
+    """같은 asyncio 루프에서 uvicorn 서버를 실행 (run.py --mode all / api)."""
+    import uvicorn
+
+    app = create_app(engine, notifier)
+    config = uvicorn.Config(app, host=host or engine.settings.dashboard_host, port=port or engine.settings.dashboard_port,
+                            log_level="warning", lifespan="on")
+    server = uvicorn.Server(config)
+    log.info("지휘통제실: http://%s:%d", config.host, config.port)
+    await server.serve()

@@ -196,9 +196,7 @@ mcp = build_server()
 
 
 if __name__ == "__main__":
-    try:
-        sys.stderr.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
-    except (AttributeError, ValueError):
-        pass
-    logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    mcp.run(show_banner=False)
+    # stdio (기본) 또는 --http --port 8003 (v0.4 HTTP 상주 모드)
+    from mcp_servers.http_runner import serve
+
+    serve(mcp, default_port=8003)

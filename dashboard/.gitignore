@@ -1,0 +1,2 @@
+node_modules/
+# dist/ 는 PC 에서 npm 없이 바로 쓰도록 저장소에 포함합니다.

@@ -1,0 +1,268 @@
+// 탭 2: 실시간 에이전트 흐름도 — React Flow DAG (Router → Squad A/B/C → Reviewer → Human Gate) + 노드 상세 패널
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Background, Controls, Handle, MiniMap, Position, ReactFlow, type Edge, type Node, type NodeProps,
+} from "@xyflow/react";
+import { Bot, GitBranch, History, RotateCcw, ShieldCheck, UserCheck, Workflow } from "lucide-react";
+import { api, fmtTime, type BusEvent, type ExecEvent, type FlowNodeData, type Pipeline, type Project } from "../api/client";
+import { Card, Empty, STATUS_META, StatusPill } from "../components/ui";
+
+type AgentNode = Node<FlowNodeData, "agent">;
+
+const KIND_ICON = { router: GitBranch, agent: Bot, reviewer: ShieldCheck, gate: UserCheck };
+const SQUAD_TAG: Record<string, string> = { A: "Squad A · 기획", B: "Squad B · 설계", C: "Squad C · 실행" };
+
+function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
+  const meta = STATUS_META[data.status] ?? STATUS_META.idle;
+  const Icon = KIND_ICON[data.kind] ?? Bot;
+  return (
+    <div className={`w-[200px] rounded-xl border-2 px-3 py-2 shadow-lg ${meta.cls} ${selected ? "ring-2 ring-white/60" : ""}`}>
+      <Handle type="target" position={Position.Left} className="!bg-slate-500" />
+      <div className="flex items-center gap-2">
+        <Icon className="h-4 w-4 shrink-0" />
+        <div className="truncate text-sm font-semibold">{data.label}</div>
+      </div>
+      <div className="mt-1 flex items-center justify-between text-[11px] opacity-80">
+        <span>{data.squad ? SQUAD_TAG[data.squad] ?? data.squad : data.kind === "gate" ? "팀장 승인" : data.kind === "reviewer" ? "교차 모델 감사" : "의도 분석"}</span>
+        <span className="font-medium">{meta.label}</span>
+      </div>
+      {data.message && <div className="mt-1 line-clamp-2 text-[11px] opacity-70">{data.message}</div>}
+      <Handle type="source" position={Position.Right} className="!bg-slate-500" />
+    </div>
+  );
+}
+
+const nodeTypes = { agent: AgentNodeView };
+
+interface Props {
+  projectId: string;
+  project?: Project;
+  tick: number;
+  progress: BusEvent[];
+  toast: (t: string, tone?: "info" | "ok" | "err") => void;
+}
+
+export default function LivePipeline({ projectId, project, tick, progress, toast }: Props) {
+  const [data, setData] = useState<Pipeline | null>(null);
+  const [runId, setRunId] = useState<string>("");
+  const [sel, setSel] = useState<string>("");
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    if (!projectId) return;
+    try {
+      setData(await api.pipeline(projectId, runId || undefined));
+      setError("");
+    } catch (e: any) {
+      setError(e.message);
+    }
+  }, [projectId, runId]);
+
+  useEffect(() => {
+    setRunId("");
+    setSel("");
+  }, [projectId]);
+  useEffect(() => {
+    load();
+  }, [load, tick]);
+
+  const nodes: AgentNode[] = useMemo(
+    () => (data?.nodes ?? []).map((n) => ({ ...n, type: "agent" as const, selected: n.id === sel })),
+    [data, sel],
+  );
+  const edges: Edge[] = useMemo(
+    () =>
+      (data?.edges ?? []).map((e) => ({
+        ...e,
+        style: { stroke: e.animated ? "#38bdf8" : "#475569", strokeWidth: e.animated ? 2 : 1.5 },
+      })),
+    [data],
+  );
+
+  const selNode = data?.nodes.find((n) => n.id === sel);
+  const taskEvents: ExecEvent[] = useMemo(() => {
+    if (!data || !selNode) return [];
+    const id = selNode.id;
+    return data.events.filter((e) =>
+      ["router", "reviewer", "human_gate"].includes(id) ? e.agent_id === id : e.task_id === id,
+    );
+  }, [data, selNode]);
+  const reviewEvents = useMemo(
+    () => (data && selNode?.data.task_id ? data.events.filter((e) => e.agent_id === "reviewer" && e.task_id === selNode.data.task_id) : []),
+    [data, selNode],
+  );
+  const lastSummary = [...taskEvents].reverse().find((e) => e.data?.summary)?.data.summary;
+  const runProgress = progress.filter((p) => p.project_id === projectId).slice(-12);
+
+  const rerun = async () => {
+    if (!data?.run || !selNode?.data.task_id) return;
+    try {
+      await api.rerun(projectId, data.run.run_id, selNode.data.task_id);
+      toast(`${selNode.data.label} 재실행을 시작했습니다.`, "ok");
+      setRunId("");
+    } catch (e: any) {
+      toast(`재실행 실패: ${e.message}`, "err");
+    }
+  };
+
+  if (!projectId) return <Empty>과제를 선택하세요.</Empty>;
+
+  return (
+    <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
+      <div className="space-y-5">
+        <Card
+          title={<>실시간 에이전트 흐름도 <span className="font-normal text-slate-500">· {project?.project_name ?? projectId}</span></>}
+          icon={<Workflow className="h-4 w-4 text-sky-400" />}
+          right={
+            <select className="input w-80 py-1 text-xs" value={runId} onChange={(e) => setRunId(e.target.value)}>
+              <option value="">최신 실행 (실시간 따라가기)</option>
+              {data?.runs.map((r) => (
+                <option key={r.run_id} value={r.run_id}>
+                  {fmtTime(r.started_at)} · {r.intent.slice(0, 30)} [{r.status}]
+                </option>
+              ))}
+            </select>
+          }
+        >
+          <div className="h-[560px]">
+            {error ? (
+              <Empty>{error}</Empty>
+            ) : !data?.run ? (
+              <Empty>아직 실행 기록이 없습니다. Slack 이나 관제판에서 지시하면 여기에서 노드가 실시간으로 움직입니다.</Empty>
+            ) : (
+              <ReactFlow
+                nodes={nodes}
+                edges={edges}
+                nodeTypes={nodeTypes}
+                fitView
+                fitViewOptions={{ padding: 0.2 }}
+                nodesDraggable
+                onNodeClick={(_, n) => setSel(n.id)}
+                onPaneClick={() => setSel("")}
+                colorMode="dark"
+                proOptions={{ hideAttribution: true }}
+              >
+                <Background color="#1e293b" gap={20} bgColor="#020617" />
+                <MiniMap pannable zoomable bgColor="#0f172a" maskColor="rgba(2,6,23,0.6)" nodeColor={(n) => {
+                  const s = (n.data as FlowNodeData).status;
+                  return s === "passed" ? "#10b981" : s === "running" || s === "reviewing" ? "#38bdf8" : s === "rejected" ? "#f59e0b" : s === "escalated" || s === "waiting" || s === "failed" ? "#f43f5e" : "#334155";
+                }} />
+                <Controls showInteractive={false} />
+              </ReactFlow>
+            )}
+          </div>
+        </Card>
+
+        <Card title="실행 타임라인" icon={<History className="h-4 w-4 text-sky-400" />}
+          right={data?.run && <span className="text-xs font-normal text-slate-500">{data.run.run_id} · {data.run.status}</span>}>
+          <div className="max-h-72 overflow-y-auto">
+            <table className="w-full">
+              <thead className="sticky top-0 bg-slate-900">
+                <tr><th className="th">시각</th><th className="th">노드</th><th className="th">상태</th><th className="th">내용</th><th className="th text-right">토큰</th></tr>
+              </thead>
+              <tbody>
+                {[...(data?.events ?? [])].reverse().map((e) => (
+                  <tr key={e.id} className="border-t border-slate-800/70">
+                    <td className="td whitespace-nowrap text-xs text-slate-500">{fmtTime(e.created_at)}</td>
+                    <td className="td whitespace-nowrap text-xs">{e.agent_id}{e.task_id ? <span className="text-slate-500"> · {e.task_id}</span> : null}</td>
+                    <td className="td"><StatusPill status={e.status} /></td>
+                    <td className="td text-xs text-slate-300">{e.message}</td>
+                    <td className="td whitespace-nowrap text-right text-xs text-slate-400">
+                      {e.input_tokens + e.output_tokens > 0 ? `${(e.input_tokens + e.output_tokens).toLocaleString()}` : ""}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      </div>
+
+      <div className="space-y-5">
+        <Card title="노드 상세" icon={<Bot className="h-4 w-4 text-sky-400" />}>
+          {!selNode ? (
+            <Empty>흐름도에서 노드를 눌러 SummaryCard 와 리뷰 반려 사유를 확인하세요.</Empty>
+          ) : (
+            <div className="space-y-4 p-4 text-sm">
+              <div className="flex items-center gap-2">
+                <div className="text-base font-semibold text-slate-100">{selNode.data.label}</div>
+                <StatusPill status={selNode.data.status} />
+              </div>
+              {selNode.data.instruction && (
+                <div>
+                  <div className="label">지시</div>
+                  <div className="rounded-lg bg-slate-950 p-2 text-xs text-slate-300">{selNode.data.instruction}</div>
+                </div>
+              )}
+              {lastSummary && (
+                <div>
+                  <div className="label">SummaryCard</div>
+                  <div className="space-y-2 rounded-lg bg-slate-950 p-3">
+                    <div className="font-medium text-slate-100">{lastSummary.headline}</div>
+                    <ul className="list-disc space-y-0.5 pl-4 text-xs text-slate-300">
+                      {(lastSummary.key_findings ?? []).map((f: string, i: number) => <li key={i}>{f}</li>)}
+                    </ul>
+                    {Object.keys(lastSummary.key_metrics ?? {}).length > 0 && (
+                      <div className="grid grid-cols-2 gap-1 text-xs">
+                        {Object.entries(lastSummary.key_metrics).map(([k, v]) => (
+                          <div key={k} className="rounded bg-slate-900 px-2 py-1"><span className="text-slate-500">{k}</span> <span className="text-slate-200">{String(v)}</span></div>
+                        ))}
+                      </div>
+                    )}
+                    {(lastSummary.open_risks ?? []).length > 0 && (
+                      <div className="text-xs text-amber-300">⚠ {lastSummary.open_risks[0]}</div>
+                    )}
+                  </div>
+                </div>
+              )}
+              {reviewEvents.length > 0 && (
+                <div>
+                  <div className="label">리뷰 기록 (ReviewIssue)</div>
+                  <div className="space-y-2">
+                    {reviewEvents.map((r) => (
+                      <div key={r.id} className="rounded-lg border border-slate-800 bg-slate-950 p-2 text-xs">
+                        <div className="flex items-center gap-2"><StatusPill status={r.status} /><span className="text-slate-500">{r.data.reviewer_model}</span></div>
+                        {(r.data.issues ?? []).map((i: any, k: number) => (
+                          <div key={k} className="mt-1.5">
+                            <div className="text-amber-200">[{i.severity}/{i.category}] {i.description}</div>
+                            <div className="text-slate-400">→ {i.fix_instruction}</div>
+                          </div>
+                        ))}
+                        {(r.data.advisory_notes ?? []).map((n: string, k: number) => <div key={k} className="mt-1 text-slate-400">💡 {n}</div>)}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {selNode.data.task_id && (
+                <button className="btn-ghost w-full justify-center" onClick={rerun} disabled={!data?.run || project?.busy}>
+                  <RotateCcw className="h-4 w-4" /> 이 에이전트 재실행
+                </button>
+              )}
+              <div>
+                <div className="label">이 노드의 이벤트</div>
+                <div className="space-y-1 text-xs">
+                  {taskEvents.map((e) => (
+                    <div key={e.id} className="flex gap-2">
+                      <span className="text-slate-500">{fmtTime(e.created_at)}</span>
+                      <StatusPill status={e.status} />
+                      {e.model && <span className="text-slate-500">{e.model}</span>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </Card>
+
+        <Card title="진행 메시지" icon={<History className="h-4 w-4 text-sky-400" />}>
+          <div className="max-h-64 space-y-1 overflow-y-auto p-3 text-xs">
+            {runProgress.length === 0 ? <div className="text-slate-500">아직 없음</div> : runProgress.map((p, i) => (
+              <div key={i}><span className="text-slate-500">{fmtTime(p.created_at)} </span>{p.message}</div>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}

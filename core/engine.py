@@ -23,10 +23,12 @@ from agents.registry import AGENT_SPECS, AgentRunner, deck_path_for, wbs_path_fo
 
 from .blackboard import Blackboard, safe_name
 from .config import Settings
+from .event_bus import EventBus
 from .llm_clients import LLMClient, LLMClientProtocol, MockLLMClient
 from .mcp_client import MCPGateway
 from .reviewer import Reviewer
 from .router import PLAYBOOK_PHASE, Router, load_playbook
+from .telemetry import Telemetry, domains_for_agent
 from .schemas import (
     Actor, Artifact, CharterUpdateLLM, IncomingEvent, PrototypeWBS, ReviewResult, SubTask, TaskPlan,
 )
@@ -107,10 +109,50 @@ class Engine:
         self.runner = AgentRunner(settings, self.llm, self.bb, knowledge=self._search_knowledge if mcp else None,
                                   tools=mcp)
         self._locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+        # v0.4: 실행 텔레메트리 + 이벤트 버스 (웹 지휘통제실 실시간 연동)
+        self.telemetry = Telemetry(settings.db_path)
+        self.events = EventBus(self.telemetry)
+        self.runner.rules_fn = lambda agent_id: self.telemetry.rules_prompt(domains_for_agent(agent_id))
+        self.reviewer.rules_fn = lambda: self.telemetry.rules_prompt(None)
 
     async def close(self) -> None:
         if self.mcp is not None:
             await self.mcp.close()
+
+    # ================================================================ v0.4: 이벤트 발행
+    def is_busy(self, project_id: str) -> bool:
+        return self._locks[project_id].locked()
+
+    def _progress(self, project_id: str, on_progress: ProgressFn) -> ProgressFn:
+        """진행 메시지를 원래 콜백(Slack/CLI)과 대시보드(WebSocket) 양쪽으로 보낸다."""
+        if getattr(on_progress, "_rdax_wrapped", False):
+            return on_progress
+        bus = self.events
+
+        async def wrapped(msg: str) -> None:
+            bus.broadcast({"type": "progress", "project_id": project_id, "message": msg,
+                           "created_at": datetime.now().astimezone().isoformat()})
+            if on_progress is not None:
+                await on_progress(msg)
+
+        wrapped._rdax_wrapped = True  # type: ignore[attr-defined]
+        return wrapped
+
+    async def _publish(self, run_id: str, project_id: str, agent_id: str, status: str, message: str = "",
+                       task_id: str = "", usage: Optional[dict[str, Any]] = None, **data: Any) -> None:
+        u = usage or {}
+        await self.events.publish({
+            "run_id": run_id, "project_id": project_id, "agent_id": agent_id, "task_id": task_id,
+            "status": status, "message": message[:500],
+            "provider": u.get("provider", ""), "model": u.get("model", ""),
+            "input_tokens": u.get("input_tokens", 0), "output_tokens": u.get("output_tokens", 0),
+            # 모의 LLM 은 토큰만 기록하고 비용은 0 (실제 과금 아님)
+            **({"cost_usd": 0.0, "model": f"mock:{u.get('model', '')}"} if self.settings.mock_llm and u else {}),
+            "data": {k: v for k, v in data.items() if v not in (None, "", [], {})},
+        })
+
+    def _gate_status(self, result: "EngineResult") -> str:
+        return {"gate": "gate", "completed": "completed", "error": "error"}.get(result.kind, result.kind)
 
     # ================================================================ v0.2: RAG / PPT MCP
     async def _search_knowledge(self, query: str, project_id: str) -> list[dict[str, Any]]:
@@ -123,6 +165,7 @@ class Engine:
         docs = [p for p in paths if p.lower().endswith((".pdf", ".pptx"))]
         if not docs:
             return []
+        on_progress = self._progress(project_id, on_progress)
         if self.mcp is None:
             await _emit(on_progress, "⚠️ MCP 가 꺼져 있어(MCP_ENABLED=0) 첨부 문서를 지식창고에 등록하지 않았습니다.")
             return []
@@ -169,6 +212,7 @@ class Engine:
     # ================================================================ 진입점
     async def handle_event(self, event: IncomingEvent, on_progress: ProgressFn = None,
                            project_name: Optional[str] = None) -> EngineResult:
+        on_progress = self._progress(event.project_id, on_progress)
         async with self._locks[event.project_id]:
             self.bb.log_event(event)
             project = self.bb.get_project(event.project_id, project_name)
@@ -200,20 +244,73 @@ class Engine:
                 self.bb.save_project(project)
 
             if plan.tier == "tier0_direct":
+                run_id = self.telemetry.start_run(event.project_id, event.thread_id, plan.model_dump(mode="json"))
+                await self._publish(run_id, event.project_id, "router", "passed", f"직접 답변: {plan.intent_summary}",
+                                    usage=u)
+                self.telemetry.finish_run(run_id, "direct")
                 return EngineResult("direct", plan.direct_answer or plan.intent_summary,
                                     event.project_id, event.thread_id, plan=plan, usage=usage)
 
             label = plan.playbook_id or "단발 업무"
             await _emit(on_progress, f"🧭 [Router] {plan.tier} / {label}: {plan.intent_summary}")
             result = await self._run_plan(event.project_id, event.thread_id, plan, {}, event.attachments,
-                                          on_progress, final_gate=True)
+                                          on_progress, final_gate=True,
+                                          pre_usage=[("router", f"{plan.tier} / {label}: {plan.intent_summary}", u)])
             result.usage = usage + result.usage
             return result
 
     async def resume(self, project_id: str, action: Literal["approve", "revise", "view"],
                      feedback: Optional[str] = None, on_progress: ProgressFn = None) -> EngineResult:
+        on_progress = self._progress(project_id, on_progress)
         async with self._locks[project_id]:
             return await self._resume_locked(project_id, action, feedback, on_progress)
+
+    async def resume_after_gate(self, project_id: str, on_progress: ProgressFn = None) -> EngineResult:
+        """v0.4: 대시보드 승인 버튼 → HumanGate 승인 후 이어서 실행."""
+        return await self.resume(project_id, "approve", on_progress=on_progress)
+
+    def set_gate_meta(self, project_id: str, **meta: Any) -> None:
+        """대기 중인 게이트에 부가 정보(Slack 메시지 ts 등)를 기록한다."""
+        project = self.bb.get_project(project_id)
+        if project.pending_human_gate:
+            project.pending_human_gate.update(meta)
+            self.bb.save_project(project)
+
+    async def update_charter(self, project_id: str, updates: dict[str, Any]) -> Any:
+        """v0.4: 대시보드에서 PoC 헌장 직접 수정."""
+        async with self._locks[project_id]:
+            project = self.bb.get_project(project_id)
+            charter = project.charter.model_dump()
+            for key, value in updates.items():
+                if key in charter:
+                    charter[key] = value
+            project.charter = project.charter.model_validate(charter)
+            self.bb.save_project(project)
+            self.events.broadcast({"type": "project", "project_id": project_id, "message": "PoC 헌장 수정"})
+            return project.charter
+
+    async def rerun_task(self, project_id: str, run_id: str, task_id: str, on_progress: ProgressFn = None) -> EngineResult:
+        """v0.4: 대시보드의 [이 에이전트 재실행] — 지난 실행의 같은 태스크를 단독 재실행한다."""
+        on_progress = self._progress(project_id, on_progress)
+        run = self.telemetry.get_run(run_id)
+        if not run or run["project_id"] != project_id:
+            return EngineResult("error", "실행 기록을 찾을 수 없습니다.", project_id)
+        plan = TaskPlan.model_validate(run["plan"])
+        task = next((t for t in plan.subtasks if t.task_id == task_id), None)
+        if task is None:
+            return EngineResult("error", f"태스크 {task_id} 가 실행 계획에 없습니다.", project_id)
+        # 선행 태스크가 남긴 산출물을 입력으로 넘긴다
+        produced: dict[str, str] = {}
+        for ev in self.telemetry.list_events(project_id, limit=2000):
+            if ev["run_id"] == run_id and ev["status"] == "passed" and ev["data"].get("artifact_id"):
+                produced[ev["task_id"]] = ev["data"]["artifact_id"]
+        inputs = list(dict.fromkeys(task.input_artifact_ids + [produced[d] for d in task.depends_on if d in produced]))
+        single = task.model_copy(update={"depends_on": [], "input_artifact_ids": inputs})
+        sub = TaskPlan(tier="tier1_targeted", intent_summary=f"재실행: {AGENT_SPECS[task.agent_id].display_name}",
+                       subtasks=[single])
+        async with self._locks[project_id]:
+            await _emit(on_progress, f"🔄 [지휘통제실] {AGENT_SPECS[task.agent_id].display_name} 재실행")
+            return await self._run_plan(project_id, run.get("thread_id", ""), sub, {}, [], on_progress, final_gate=False)
 
     # ================================================================ v0.3: Stage 2 / 트레이드오프
     def request_stage_input(self, project_id: str, thread_id: str, stage: str) -> EngineResult:
@@ -229,11 +326,13 @@ class Engine:
 
     async def start_stage2(self, project_id: str, thread_id: str, feedback: str = "",
                            on_progress: ProgressFn = None, attachments: Optional[list[str]] = None) -> EngineResult:
+        on_progress = self._progress(project_id, on_progress)
         async with self._locks[project_id]:
             return await self._start_stage2_locked(project_id, thread_id, feedback, on_progress, attachments or [])
 
     async def start_tradeoff(self, project_id: str, thread_id: str, change_request: str,
                              on_progress: ProgressFn = None, attachments: Optional[list[str]] = None) -> EngineResult:
+        on_progress = self._progress(project_id, on_progress)
         async with self._locks[project_id]:
             return await self._start_tradeoff_locked(project_id, thread_id, change_request, on_progress, attachments or [])
 
@@ -271,7 +370,8 @@ class Engine:
         plan = TaskPlan(tier="tier2_playbook", playbook_id="pb_proto_plan",
                         intent_summary="Stage 2 시제품 상세 개발계획(WBS) 수립", charter_updates=updates,
                         subtasks=load_playbook("pb_proto_plan", request))
-        res = await self._run_plan(project_id, thread_id, plan, {}, attachments, on_progress, final_gate=False)
+        res = await self._run_plan(project_id, thread_id, plan, {}, attachments, on_progress, final_gate=False,
+                                   pre_usage=[("router", "경영진 피드백 → 헌장 변경 추출", u)] if u else None)
         res.usage = usage + res.usage
         return res
 
@@ -453,7 +553,30 @@ class Engine:
 
     # ================================================================ DAG
     async def _run_plan(self, project_id: str, thread_id: str, plan: TaskPlan, completed: dict[str, str],
-                        attachments: list[str], on_progress: ProgressFn, *, final_gate: bool) -> EngineResult:
+                        attachments: list[str], on_progress: ProgressFn, *, final_gate: bool,
+                        pre_usage: Optional[list[tuple[str, str, dict[str, Any]]]] = None) -> EngineResult:
+        run_id = self.telemetry.start_run(project_id, thread_id, plan.model_dump(mode="json"))
+        for agent_id, msg, u in pre_usage or []:
+            await self._publish(run_id, project_id, agent_id, "passed", msg, usage=u)
+        try:
+            result = await self._run_plan_inner(run_id, project_id, thread_id, plan, completed, attachments,
+                                                on_progress, final_gate=final_gate)
+        except Exception:
+            self.telemetry.finish_run(run_id, "error")
+            raise
+        if result.gate is not None and result.kind == "gate":
+            self.set_gate_meta(project_id, run_id=run_id)
+            await self._publish(run_id, project_id, "human_gate", "waiting", result.message,
+                                gate_kind=result.gate.get("kind"))
+        elif result.kind == "completed":
+            await self._publish(run_id, project_id, "human_gate", "passed", result.message,
+                                files=[Path(f).name for f in result.files])
+        self.telemetry.finish_run(run_id, self._gate_status(result))
+        return result
+
+    async def _run_plan_inner(self, run_id: str, project_id: str, thread_id: str, plan: TaskPlan,
+                              completed: dict[str, str], attachments: list[str], on_progress: ProgressFn, *,
+                              final_gate: bool) -> EngineResult:
         tasks = {t.task_id: t for t in plan.subtasks}
         for t in tasks.values():  # 존재하지 않는 의존성은 무시
             t.depends_on = [d for d in t.depends_on if d in tasks]
@@ -462,6 +585,12 @@ class Engine:
         reviews: list[ReviewResult] = []
         files: list[str] = []
         notes: list[str] = []
+        for t in tasks.values():
+            if t.task_id in completed:
+                await self._publish(run_id, project_id, t.agent_id, "passed", "이전 단계에서 완료", task_id=t.task_id,
+                                    artifact_id=completed[t.task_id])
+            else:
+                await self._publish(run_id, project_id, t.agent_id, "queued", "대기", task_id=t.task_id)
 
         while True:
             pending = [t for t in tasks.values() if t.task_id not in completed]
@@ -474,7 +603,7 @@ class Engine:
             names = " + ".join(AGENT_SPECS[t.agent_id].display_name for t in ready)
             await _emit(on_progress, f"⚡ [{names}] {'병렬 ' if len(ready) > 1 else ''}실행 중...")
             outcomes = await asyncio.gather(*[
-                self._run_task(project_id, t, completed, attachments, on_progress) for t in ready
+                self._run_task(project_id, t, completed, attachments, on_progress, run_id=run_id) for t in ready
             ])
             for o in outcomes:
                 if o.artifact:
@@ -572,7 +701,8 @@ class Engine:
         self.bb.save_project(project)
 
     async def _run_task(self, project_id: str, task: SubTask, completed: dict[str, str], attachments: list[str],
-                        on_progress: ProgressFn, fix_instructions: Optional[list[str]] = None) -> _TaskOutcome:
+                        on_progress: ProgressFn, fix_instructions: Optional[list[str]] = None,
+                        run_id: str = "") -> _TaskOutcome:
         name = AGENT_SPECS[task.agent_id].display_name
         input_ids = list(dict.fromkeys(task.input_artifact_ids + [completed[d] for d in task.depends_on if d in completed]))
         retry = 0
@@ -583,14 +713,31 @@ class Engine:
             while True:
                 project = self.bb.get_project(project_id)  # 최신 헌장 반영
                 inputs = self.bb.get_verified_artifacts(project_id, input_ids)
+                await self._publish(run_id, project_id, task.agent_id, "running",
+                                    f"{name} 실행 중" + (f" (수정 {retry}회차)" if retry else ""), task_id=task.task_id)
                 artifact, u = await self.runner.run(task.agent_id, project, task.instruction, inputs, fixes, attachments)
                 task_usage.append(u)
+                await self._publish(run_id, project_id, task.agent_id, "reviewing", artifact.summary.headline,
+                                    task_id=task.task_id, usage=u, artifact_id=artifact.artifact_id,
+                                    fallback_from=u.get("fallback_from"))
                 if u.get("fallback_from"):
                     await _emit(on_progress, f"🔁 [{name}] {u['fallback_from']} 사용 불가(과부하·크레딧 부족 등)로 {u['provider']}:{u['model']} 로 대체 실행")
                 review, u2 = await self.reviewer.review(
                     artifact, project.charter, require_llm=task.require_llm_review, retry_count=retry)
                 if u2:
                     task_usage.append(u2)
+                review_status = {"PASS": "passed", "REJECT": "rejected", "ESCALATE": "escalated"}[review.decision]
+                await self._publish(run_id, project_id, "reviewer", review_status,
+                                    f"{name} 리뷰: {review.decision} ({review.reviewer_model})", task_id=task.task_id,
+                                    usage=u2 or None, reviewer_model=review.reviewer_model,
+                                    issues=[i.model_dump() for i in review.issues],
+                                    advisory_notes=review.advisory_notes, artifact_id=artifact.artifact_id)
+                await self._publish(run_id, project_id, task.agent_id, review_status,
+                                    artifact.summary.headline if review.decision == "PASS"
+                                    else "; ".join(i.description for i in review.issues[:3]),
+                                    task_id=task.task_id, artifact_id=artifact.artifact_id,
+                                    summary=artifact.summary.model_dump(),
+                                    issues=[i.model_dump() for i in review.issues], retry=retry)
 
                 if review.decision == "PASS":
                     self.bb.set_artifact_status(artifact.artifact_id, "verified")
@@ -615,6 +762,7 @@ class Engine:
         except Exception as exc:  # noqa: BLE001
             log.exception("%s 실행 실패", task.task_id)
             outcome = _TaskOutcome(task, "error", error=str(exc))
+            await self._publish(run_id, project_id, task.agent_id, "failed", str(exc), task_id=task.task_id)
         outcome.usage = task_usage
         return outcome
 

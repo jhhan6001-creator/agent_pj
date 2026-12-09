@@ -1,15 +1,16 @@
-# rd-ax-core — 뷰티디바이스 선행연구팀 AI/AX Core v0.3
+# rd-ax-core — 뷰티디바이스 선행연구팀 AI/AX Core v0.4
 
 팀장 1인의 미니 AX 환경에서 시작해, 팀원이 Slack 으로 합류해도 Core 수정 없이 확장할 수 있는
 경량 멀티 에이전트 코어와 Slack Socket Mode 어댑터입니다. 구현 명세는 [`docs/ai_ax_core_v0_1.md`](docs/ai_ax_core_v0_1.md),
 v0.2(멀티모달 RAG + PPT 빌더 MCP)는 [`docs/ai_ax_v0_2_mcp_rag_ppt.md`](docs/ai_ax_v0_2_mcp_rag_ppt.md) 에 있습니다.
 v0.3(외부 리서치·계산/WBS 엑셀 MCP, 사내 KB 일괄 적재, Stage 2)은 [`docs/ai_ax_v0_3_mcp_stage_2.md`](docs/ai_ax_v0_3_mcp_stage_2.md) 입니다.
-PC 확인 순서는 [`docs/v0_3_PC_확인_가이드.md`](docs/v0_3_PC_확인_가이드.md) (v0.2 는 [`docs/v0_2_PC_확인_가이드.md`](docs/v0_2_PC_확인_가이드.md)) 를 보세요.
+v0.4(웹 지휘통제실 + 팀장 전용 Antigravity HTTP MCP 연동)는 [`docs/ai_ax_v0_4_antigravity.md`](docs/ai_ax_v0_4_antigravity.md) 입니다.
+PC 확인 순서는 [`docs/v0_4_PC_확인_가이드.md`](docs/v0_4_PC_확인_가이드.md) (v0.3 은 [`docs/v0_3_PC_확인_가이드.md`](docs/v0_3_PC_확인_가이드.md), v0.2 는 [`docs/v0_2_PC_확인_가이드.md`](docs/v0_2_PC_확인_가이드.md)) 를 보세요.
 
 ## 구조
 
 ```text
-run.py                  실행 진입점 (--mode cli | slack, --mock)
+run.py                  실행 진입점 (--mode cli | slack | all | api, --mock)
 core/config.py          .env 로드, 모델 매핑, 키 없는 제공사 자동 대체
 core/schemas.py         5대 핵심 Pydantic 규격 + LLM Structured Output 스키마
 core/blackboard.py      SQLite(data/blackboard.db) + workspace/{project}/artifacts/*.md
@@ -30,6 +31,14 @@ mcp_servers/compute_excel_server.py (v0.3) 안전 계산기 + WBS 간트차트 .
 core/safe_calc.py                  (v0.3) 제한된 Python 계산기 (math/statistics 만 허용, 3초 제한)
 scripts/ingest_company_kb.py       (v0.3) 사내 공용/직군별 문서 일괄 RAG 적재 (SHA-256 중복 방지)
 scripts/create_default_template.py 기본 마스터 템플릿 생성 → assets/master_template.pptx
+core/telemetry.py                  (v0.4) execution_events / pipeline_runs / learned_rules 테이블, 모델별 단가 비용 계산
+core/event_bus.py                  (v0.4) 실행 이벤트 버스 (SQLite 기록 + WebSocket 브로드캐스트)
+core/api_server.py                 (v0.4) FastAPI 지휘통제실 (REST + /ws/events + dashboard/dist 서빙, Slack 양방향 알림)
+mcp_servers/http_runner.py         (v0.4) MCP 서버 Streamable HTTP 모드 + X-Lead-Token 인증
+mcp_servers/blackboard_server.py   (v0.4) 팀장 Antigravity 용 과제 현황/에스컬레이션 조회 + 경험 규칙 제안
+scripts/start_mcp_servers.py       (v0.4) HTTP MCP 서버 5종 일괄 실행 (127.0.0.1:8001~8005) + Antigravity 설정 생성
+dashboard/                         (v0.4) React + Vite + Tailwind + React Flow + Recharts 웹 지휘통제실 (dist/ 빌드 포함)
+.agents/mcp_config.example.json    (v0.4) 팀장 Antigravity App MCP 설정 예시
 tests/                  단위·E2E 테스트 (모의 LLM, 키 불필요)
 ```
 
@@ -62,9 +71,35 @@ python run.py --mode cli --mock --once "RF 홈뷰티 디바이스 PoC 제안서 
 python scripts/ingest_company_kb.py --dry-run
 python scripts/ingest_company_kb.py
 
+# 6) (v0.4) 웹 지휘통제실 + Slack 동시 실행 → http://localhost:8000
+python run.py --mode all
+#    키 없이 지휘통제실만 둘러보기
+python run.py --mode api --mock
+
+# 7) (v0.4) 팀장 Antigravity 용 HTTP MCP 서버 5종 (먼저 켜 두면 본체도 자동으로 HTTP 로 연결)
+python scripts/start_mcp_servers.py
+python scripts/start_mcp_servers.py --write-antigravity-config --global   # Antigravity 설정에 등록
+
 # 테스트
 python -m pytest
 ```
+
+## v0.4 기능 요약
+
+- **실행 텔레메트리**: 노드 상태(`queued → running → reviewing → passed/rejected/escalated`), 토큰, 모델별 단가 기준 비용(USD)을
+  `data/blackboard.db` 의 `execution_events` 에 기록. 실행 계획(DAG)은 `pipeline_runs` 에 저장. 모의 LLM 은 0달러로 기록.
+- **웹 지휘통제실** (`http://localhost:8000`, 4개 탭)
+  1. 전 과제 관제판: KPI 카드, 과제별 신호등(정상/리뷰 수정 중/팀장 판단 대기), 대시보드에서 직접 지시, 실시간 진행 로그
+  2. 실시간 에이전트 흐름도: React Flow DAG (Router → Squad → Reviewer → Human Gate), WebSocket 으로 노드 펄스·색 변화,
+     노드별 SummaryCard·리뷰 반려 사유·이 에이전트 재실행
+  3. 스펙·산출물 스튜디오: PoC 헌장 수정(Slack 알림), 헌장 목표 vs 에이전트 추정치 비교(OK/WARNING/CONFLICT),
+     Vision QA 슬라이드 PNG 뷰어 + 발표 노트, 산출물 마크다운 원문, `승인 및 Slack 전송`, PPTX/WBS XLSX 다운로드
+  4. AX 두뇌 & 비용: 경험 규칙 승격함(승인 시 에이전트·리뷰어 시스템 프롬프트에 자동 주입), 3-Tier RAG 문서 목록/삭제, 일별·모델별·과제별 비용 차트
+- **Slack 양방향**: 대시보드에서 승인하면 Slack 의 승인 버튼이 사라지고 스레드에 `🖥️ 팀장님이 지휘통제실에서 승인했습니다` 와
+  이후 진행/결과가 올라감. Slack 에서 승인해도 대시보드에 실시간 반영.
+- **HTTP MCP 게이트웨이**: 기존 MCP 서버 4종 + blackboard 를 `--http` 로 상주 실행. 모든 요청에 `X-Lead-Token` 필요(틀리면 401).
+  `MCP_TRANSPORT=auto`(기본) 면 본체가 켜져 있는 HTTP 서버를 자동으로 쓰므로 Antigravity 와 Qdrant 를 동시에 써도 잠금 충돌이 없음.
+- 대시보드 소스를 고쳤을 때만 Node.js 20+ 로 `cd dashboard && npm install && npm run build`. 평소에는 포함된 `dashboard/dist` 를 그대로 씀.
 
 ## v0.3 기능 요약
 

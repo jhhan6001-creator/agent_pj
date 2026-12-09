@@ -111,6 +111,8 @@ class AgentRunner:
         self.bb = blackboard
         self.knowledge = knowledge
         self.tools = tools  # MCPGateway (web / compute 도구). 없으면 웹 리서치 생략, 계산은 로컬 계산기
+        # v0.4: 팀장이 승인한 learned_rules 를 시스템 프롬프트에 덧붙이는 함수 (agent_id -> 텍스트)
+        self.rules_fn: Optional[Callable[[str], str]] = None
         self._web_cache: dict[tuple[str, str, str], dict[str, list[dict[str, Any]]]] = {}
 
     # ------------------------------------------------------------ v0.3 외부 리서치
@@ -267,6 +269,15 @@ class AgentRunner:
             return f"- {path.name}:\n{text}"
         return f"- {path.name} (경로: {path})"
 
+    def system_prompt(self, agent_id: str) -> str:
+        base = agent_system_prompt(agent_id)
+        if self.rules_fn is None:
+            return base
+        try:
+            return base + self.rules_fn(agent_id)
+        except Exception:  # noqa: BLE001  규칙 조회 실패가 실행을 막으면 안 됨
+            return base
+
     async def run(
         self,
         agent_id: str,
@@ -291,7 +302,7 @@ class AgentRunner:
         elif agent_id == "pmo_wbs":
             schema = PMOAgentOutputLLM
         output, usage = await self.llm.generate_structured(
-            provider, model, agent_system_prompt(agent_id), user_prompt, schema
+            provider, model, self.system_prompt(agent_id), user_prompt, schema
         )
         report = output.report_markdown
         card = output.summary.to_card()
