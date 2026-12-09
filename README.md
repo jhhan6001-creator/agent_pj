@@ -98,6 +98,28 @@ powershell -ExecutionPolicy Bypass -File scripts\register_task_scheduler.ps1 -St
 python -m pytest
 ```
 
+## v0.62 기능 요약 (데이터 정합성 · 학습 루프)
+
+명세: [docs/ai_ax_v0_62.md](docs/ai_ax_v0_62.md) · PC 확인: [docs/v0_62_PC_확인_가이드.md](docs/v0_62_PC_확인_가이드.md)
+
+- **JSON Envelope** (`core/mcp_response.py`): 조회형 MCP 도구(`search_knowledge`, `list_documents`, `list_rag_documents`,
+  `inspect_document_chunks`, `list_active_projects`, `list_learned_rules`, `get_project_escalations`, `list_detail_artifacts`,
+  `list_meetings_and_milestones`, 웹·논문·특허 검색)는 항상 `{"ok","count","items","filters","message"}` 를 돌려준다.
+  실패는 `ok=false` + `error_code`. 본체는 `MCPGateway.call_list()` 로 items 만 꺼낸다.
+- **테스트 데이터 격리**: `projects` · `rag_catalog` · `execution_events` 에 `is_test`. 실제 Slack 채널 ID(`^[CGD][A-Z0-9]{8,}$`)가
+  아니면서 test/mock/demo/sample 이 들어간 과제와 `rf-demo.*` 문서는 자동으로 테스트. 조회 기본값은 제외(`include_test=false`),
+  대시보드 관리자 모드 `[테스트 항목 포함]` 토글. Qdrant 페이로드에도 `is_test`.
+- **물리 분리**: `RD_AX_ENV=test` → `data/test_blackboard.db`, `data/qdrant_test`. `--mock` 실행은 자동으로 test.
+- **마이그레이션** (`core/db_v62_migration.py`, `scripts/migrate_v062.py`, user_version 7): 백업 → 컬럼 추가 → 테스트 표시 ·
+  `latest_*` 백필 · `pending→proposed`. 프로그램 시작 시 자동 적용, 스크립트는 확인 + Qdrant 표시용.
+- **실행 추적**: `projects.latest_run_id / latest_intent / latest_run_status / latest_run_updated_at` 을 엔진 생명주기에서 원자적으로 갱신
+  (`running → reviewing → waiting_approval | completed | failed | cancelled | interrupted`). 기동 시 좀비 런을 `interrupted` 로 복구.
+- **학습 루프** (`core/rule_learning.py`): 리뷰어 major/critical 반려, Slack 스레드 교정, [✏️ 수정 요청] 피드백 → 경량 LLM 이
+  재사용 규칙 1문장 + domain 추출 → 같은 domain 비슷한 규칙이면 `evidence_count += 1`, 아니면 `proposed`. 승인 규칙은
+  `[팀 누적 경험 규칙]` 으로 에이전트(직군 domain + general)·리뷰어(작성 에이전트 기준)에 근거 많은 순 최대 12건 주입.
+- **시드 지식** (`assets/seed_kb`, `scripts/seed_knowledge.py`): 사내 공용 *미용기기 vs 의료기기 경계*, 규제 직군 *표피 열안전·전기안전*
+  (초안, 팀 검토 필요). rd_rag 서버를 통해 적재, SHA-256 로 중복 적재 방지.
+
 ## v0.61 기능 요약 (안정화 · 사용편의)
 
 - **Qdrant 단일 점유**: RAG 정화 도구(`get_rag_category_stats`, `list_rag_documents`, `inspect_document_chunks`, `update_chunk_text`,

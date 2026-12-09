@@ -22,7 +22,8 @@ from pathlib import Path
 from typing import Any, Iterable, Optional
 
 from .db_utils import connect as db_connect, retry_locked
-from .db_v6_migration import DEFAULT_SUB_CATEGORY, migrate
+from .db_v6_migration import DEFAULT_SUB_CATEGORY
+from .db_v62_migration import migrate
 
 DISCIPLINES = ("lead", "planner", "hw", "fw", "me")
 DISCIPLINE_LABELS = {"lead": "팀장", "planner": "기획", "hw": "회로", "fw": "펌웨어", "me": "기구"}
@@ -374,28 +375,46 @@ class OpsStore:
 
     # ================================================================ RAG 카탈로그
     def upsert_rag_doc(self, *, tier: str, project_id: str, domain: str, source_file: str, chunk_count: int,
-                       status: Optional[str] = None, category: Optional[str] = None) -> dict[str, Any]:
+                       status: Optional[str] = None, category: Optional[str] = None,
+                       is_test: Optional[bool] = None) -> dict[str, Any]:
+        from .blackboard import is_test_source
+        from .db_utils import is_test_env
+
         doc_id = rag_doc_id(tier, project_id, domain, source_file)
         cur = self.get_rag_doc(doc_id)
+        if is_test is None:  # v0.62: rf-demo.* · 테스트 과제 문서 · RD_AX_ENV=test 면 테스트 문서
+            is_test = bool(cur and cur.get("is_test")) or is_test_source(source_file, project_id) or is_test_env()
         row = {"doc_id": doc_id, "tier": tier, "project_id": project_id, "domain": domain or "general",
                "source_file": source_file,
                "category": category or (cur["category"] if cur else infer_rag_category(source_file, tier, domain)),
                "status": status or (cur["status"] if cur else "active"), "chunk_count": int(chunk_count),
-               "hit_count": cur["hit_count"] if cur else 0, "updated_at": now_iso()}
+               "hit_count": cur["hit_count"] if cur else 0, "updated_at": now_iso(), "is_test": int(bool(is_test))}
         self._exec(
             "INSERT INTO rag_catalog(doc_id, tier, category, project_id, domain, source_file, status, chunk_count, "
-            "hit_count, updated_at) VALUES (:doc_id, :tier, :category, :project_id, :domain, :source_file, :status, "
-            ":chunk_count, :hit_count, :updated_at) ON CONFLICT(doc_id) DO UPDATE SET category=excluded.category, "
-            "status=excluded.status, chunk_count=excluded.chunk_count, updated_at=excluded.updated_at", row)
+            "hit_count, updated_at, is_test) VALUES (:doc_id, :tier, :category, :project_id, :domain, :source_file, "
+            ":status, :chunk_count, :hit_count, :updated_at, :is_test) ON CONFLICT(doc_id) DO UPDATE SET "
+            "category=excluded.category, status=excluded.status, chunk_count=excluded.chunk_count, "
+            "updated_at=excluded.updated_at, is_test=excluded.is_test", row)
+        row["is_test"] = bool(row["is_test"])
         return row
+
+    def test_doc_ids(self) -> set[str]:
+        """v0.62: is_test=1 인 RAG 문서 doc_id (search_knowledge 이중 필터용)."""
+        return {r["doc_id"] for r in self._rows("SELECT doc_id FROM rag_catalog WHERE is_test = 1")}
+
+    def set_rag_test_flag(self, doc_id: str, is_test: bool) -> None:
+        self._exec("UPDATE rag_catalog SET is_test = ?, updated_at = ? WHERE doc_id = ?",
+                   (int(bool(is_test)), now_iso(), doc_id))
 
     def get_rag_doc(self, doc_id: str) -> Optional[dict[str, Any]]:
         return self._one("SELECT * FROM rag_catalog WHERE doc_id = ?", (doc_id,))
 
     def list_rag_docs(self, *, tier: Optional[str] = None, category: Optional[str] = None,
-                      status: Optional[str] = None) -> list[dict[str, Any]]:
+                      status: Optional[str] = None, include_test: bool = True) -> list[dict[str, Any]]:
         sql = "SELECT * FROM rag_catalog WHERE 1=1"
         args: list[Any] = []
+        if not include_test:  # v0.62
+            sql += " AND is_test = 0"
         for col, val in (("tier", tier), ("category", category), ("status", status)):
             if val:
                 sql += f" AND {col} = ?"
@@ -436,12 +455,13 @@ class OpsStore:
             self._conn.executemany("UPDATE rag_catalog SET hit_count = hit_count + 1 WHERE doc_id = ?",
                                    [(d,) for d in ids])
 
-    def rag_stats(self) -> dict[str, Any]:
-        """tier × category 별 문서 수 · 청크 수 · 격리 수 · 히트 수."""
+    def rag_stats(self, include_test: bool = True) -> dict[str, Any]:
+        """tier × category 별 문서 수 · 청크 수 · 격리 수 · 히트 수. (v0.62: include_test=False 면 테스트 문서 제외)"""
+        where = "" if include_test else "WHERE is_test = 0 "
         rows = self._rows(
             "SELECT tier, category, COUNT(*) AS docs, SUM(chunk_count) AS chunks, "
             "SUM(CASE WHEN status = 'quarantined' THEN 1 ELSE 0 END) AS quarantined, SUM(hit_count) AS hits "
-            "FROM rag_catalog GROUP BY tier, category ORDER BY tier, category")
+            f"FROM rag_catalog {where}GROUP BY tier, category ORDER BY tier, category")
         cells = [{**r, "chunks": r["chunks"] or 0, "hits": r["hits"] or 0,
                   "category_label": RAG_CATEGORY_LABELS.get(r["category"], r["category"])} for r in rows]
         tiers: dict[str, dict[str, int]] = {}
@@ -450,7 +470,11 @@ class OpsStore:
             for k in ("docs", "chunks", "quarantined", "hits"):
                 t[k] += c[k]
         total = {k: sum(t[k] for t in tiers.values()) for k in ("docs", "chunks", "quarantined", "hits")}
-        return {"cells": cells, "tiers": tiers, "total": total, "categories": RAG_CATEGORY_LABELS}
+        hidden = 0
+        if not include_test:
+            hidden = (self._one("SELECT COUNT(*) AS n FROM rag_catalog WHERE is_test = 1") or {}).get("n", 0)
+        return {"cells": cells, "tiers": tiers, "total": total, "categories": RAG_CATEGORY_LABELS,
+                "include_test": include_test, "hidden_test_docs": hidden}
 
     # ================================================================ 과제 비공개
     def private_projects(self) -> set[str]:

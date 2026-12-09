@@ -256,8 +256,18 @@ class Doctor:
                     self.add("SQLite 무결성", FAIL, str(integrity), "backups 폴더의 최근 백업으로 복원하세요 (가이드 참고).")
                 else:
                     self.add("SQLite WAL", OK, f"WAL · 쓰기 잠금 가능 · 스키마 v{ver} ({db.stat().st_size // 1024:,}KB)")
+                    if ver < 7:  # v0.62
+                        self.add("v0.62 마이그레이션", WARN, f"스키마 v{ver} (v7 필요)",
+                                 "python scripts/migrate_v062.py 를 실행하세요 (프로그램을 켜도 자동 적용됩니다).")
             except sqlite3.OperationalError as exc:
                 self.add("SQLite WAL", FAIL, str(exc), "다른 프로그램(DB Browser 등)이 DB 를 잡고 있으면 닫으세요.")
+        from core.db_utils import is_test_env
+
+        if is_test_env():  # v0.62
+            self.add("실행 환경", WARN, f"RD_AX_ENV=test → {db.name} / {Path(s.qdrant_path).name} 사용",
+                     "운영(실과제) 데이터가 아니라 테스트 DB 입니다. 운영이면 .env 에서 RD_AX_ENV 를 지우세요.")
+        else:
+            self.add("실행 환경", OK, f"운영 (DB {db.name}, 지식창고 {Path(s.qdrant_path).name})")
         qdir = Path(s.qdrant_path)
         try:
             qdir.mkdir(parents=True, exist_ok=True)

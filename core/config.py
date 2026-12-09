@@ -133,12 +133,24 @@ class Settings:
     public_share_links: bool = False          # true 면 /share/<토큰> 링크를 Cloudflare 로그인 없이 열람 허용
 
     def __post_init__(self) -> None:
+        from .db_utils import qdrant_dir_name
+
         if self.qdrant_path is None:
-            self.qdrant_path = self.data_dir / "qdrant_local"
+            # v0.62: RD_AX_ENV=test 면 data/qdrant_test (운영 지식창고와 물리 분리)
+            self.qdrant_path = self.data_dir / qdrant_dir_name()
+
+    @property
+    def is_test_env(self) -> bool:
+        from .db_utils import is_test_env
+
+        return is_test_env()
 
     @property
     def db_path(self) -> Path:
-        return self.data_dir / "blackboard.db"
+        # v0.62: RD_AX_ENV=test 면 data/test_blackboard.db (pytest·목업 실행이 운영 DB 를 오염시키지 않게)
+        from .db_utils import blackboard_db_name
+
+        return self.data_dir / blackboard_db_name()
 
     @property
     def permissions_path(self) -> Path:
@@ -202,6 +214,9 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
     if env_path.exists():
         # Windows 메모장이 붙이는 BOM 을 허용하기 위해 utf-8-sig 사용
         load_dotenv(env_path, encoding="utf-8-sig", override=False)
+    # v0.62: --mock(모의 LLM) 실행은 RD_AX_ENV 를 따로 정하지 않았으면 test 환경으로 (운영 DB/Qdrant 보호)
+    if (mock if mock is not None else _env_bool("LLM_MOCK")):
+        os.environ.setdefault("RD_AX_ENV", "test")
 
     models: dict[Provider, str] = {
         "claude": _env("CLAUDE_MODEL", DEFAULT_MODELS["claude"]),

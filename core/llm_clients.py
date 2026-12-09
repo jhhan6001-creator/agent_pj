@@ -580,6 +580,11 @@ class MockLLMClient:
                                       patent_query="radiofrequency skin treatment device electrode temperature"), usage
         if response_schema is s.CharterUpdateLLM:
             return self._charter_from(self._current_message(user_prompt)), usage  # type: ignore[return-value]
+        if response_schema is s.RuleCandidateLLM:
+            m = re.search(r"<feedback>\s*(.+)", user_prompt)
+            line = (m.group(1) if m else user_prompt).strip().splitlines()[0][:160] if user_prompt.strip() else ""
+            return s.RuleCandidateLLM(reusable=bool(line), domain="general",  # type: ignore[return-value]
+                                      rule_text=f"[MOCK 규칙] {line}" if line else ""), usage
         if response_schema is s.ReviewLLM:
             self._review_calls += 1
             if self._review_calls <= self.reject_first:

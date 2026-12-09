@@ -36,23 +36,30 @@ class RagAdminService:
             raise RuntimeError("RAG 서버 호출 함수가 없습니다.")
         return await self._rag_call(tool, args)
 
-    async def get_rag_category_stats(self, sync: bool = True) -> dict[str, Any]:
+    async def get_rag_category_stats(self, sync: bool = True, include_test: bool = False) -> dict[str, Any]:
         synced: Any = None
         if sync:
             try:
                 synced = await self._call("sync_rag_catalog", {})
             except Exception as exc:  # noqa: BLE001  RAG 서버가 꺼져 있어도 마지막 카탈로그로 보여준다
                 synced = {"error": str(exc)}
-        stats = self.ops.rag_stats()
+        stats = self.ops.rag_stats(include_test=include_test)
         stats["sync"] = synced
         stats["tier_labels"] = TIER_LABELS
         return stats
 
-    def list_rag_documents(self, tier: str = "", category: str = "", status: str = "") -> list[dict[str, Any]]:
-        return self.ops.list_rag_docs(tier=tier or None, category=category or None, status=status or None)
+    def list_rag_documents(self, tier: str = "", category: str = "", status: str = "",
+                           include_test: bool = False) -> list[dict[str, Any]]:
+        return self.ops.list_rag_docs(tier=tier or None, category=category or None, status=status or None,
+                                      include_test=include_test)
 
     async def inspect_document_chunks(self, doc_id: str) -> list[dict[str, Any]]:
-        return list(await self._call("inspect_document_chunks", {"doc_id": doc_id}) or [])
+        from .mcp_response import EnvelopeError, unwrap_items
+
+        try:  # v0.62: rd_rag 조회 도구는 JSON Envelope 로 답한다
+            return unwrap_items(await self._call("inspect_document_chunks", {"doc_id": doc_id}))
+        except EnvelopeError as exc:
+            raise ValueError(str(exc)) from exc
 
     async def update_chunk_text(self, doc_id: str, chunk_id: str, corrected_text: str) -> dict[str, Any]:
         return await self._call("update_chunk_text",

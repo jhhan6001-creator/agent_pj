@@ -125,7 +125,7 @@ export default function App() {
             <Radio className="h-5 w-5 text-sky-400" />
             <div>
               <div className="text-sm font-bold tracking-wide text-slate-100">RD-AX 지휘통제실</div>
-              <div className="text-[11px] text-slate-500">뷰티디바이스 선행연구팀 · v0.61</div>
+              <div className="text-[11px] text-slate-500">뷰티디바이스 선행연구팀 · v0.62</div>
             </div>
           </div>
           <nav className="flex flex-wrap gap-1">

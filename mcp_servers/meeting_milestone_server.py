@@ -19,6 +19,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core.config import Settings, load_settings  # noqa: E402
+from core.mcp_response import guarded_sync  # noqa: E402
 from core.ops_store import DISCIPLINES, OpsStore  # noqa: E402
 
 # 에이전트 → 직군 (자동 감지 미팅의 참석 직군 태그)
@@ -123,8 +124,19 @@ def build_server() -> Any:
 
     @mcp.tool
     def list_meetings_and_milestones(project_id: str = "", include_done: bool = False) -> dict:
-        """필요 미팅 · 작은 마일스톤 목록 (project_id 를 비우면 전체)."""
-        return get_service().list_meetings_and_milestones(project_id, include_done)
+        """필요 미팅 · 작은 마일스톤 목록 (project_id 를 비우면 전체). v0.62 Envelope:
+        {"ok", "count", "items": [미팅+마일스톤], "meetings": [...], "milestones": [...], "filters", "message"}"""
+        filters = {"project_id": project_id, "include_done": include_done}
+        holder: dict = {}
+
+        def run() -> list:
+            holder.update(get_service().list_meetings_and_milestones(project_id, include_done))
+            return holder["meetings"] + holder["milestones"]
+
+        env = guarded_sync("MEETING_STORE_UNAVAILABLE", filters, run)
+        env["meetings"] = holder.get("meetings", [])
+        env["milestones"] = holder.get("milestones", [])
+        return env
 
     @mcp.tool
     def set_item_status(item_id: str, status: str) -> dict:

@@ -23,6 +23,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core.config import Settings, load_settings  # noqa: E402
+from core.mcp_response import guarded  # noqa: E402
 
 log = logging.getLogger("rdax.web")
 
@@ -174,20 +175,23 @@ def build_server() -> Any:
     mcp = FastMCP("rd-ax-web-search")
 
     @mcp.tool
-    async def search_web_market(query: str, max_results: int = 5) -> list[dict]:
-        """최신 뷰티디바이스 시장 동향, 경쟁사 제품 스펙, 리뷰를 웹에서 검색한다 (Tavily). 반환: title, url, content, score"""
-        return await get_service().search_web_market(query, max_results)
+    async def search_web_market(query: str, max_results: int = 5) -> dict:
+        """최신 뷰티디바이스 시장 동향, 경쟁사 제품 스펙, 리뷰를 웹에서 검색한다 (Tavily). 반환(Envelope items): title, url, content, score"""
+        return await guarded("WEB_SEARCH_FAILED", {"query": query, "max_results": max_results},
+                             lambda: get_service().search_web_market(query, max_results))
 
     @mcp.tool
-    async def search_pubmed_papers(query: str, max_results: int = 5) -> list[dict]:
+    async def search_pubmed_papers(query: str, max_results: int = 5) -> dict:
         """PubMed 에서 피부과학 기전·임상 유효성·열 손상 안전성 논문을 검색한다 (영어 검색어 권장).
-        반환: pmid, title, abstract, journal, year, authors, url"""
-        return await get_service().search_pubmed_papers(query, max_results)
+        반환(Envelope items): pmid, title, abstract, journal, year, authors, url"""
+        return await guarded("PUBMED_SEARCH_FAILED", {"query": query, "max_results": max_results},
+                             lambda: get_service().search_pubmed_papers(query, max_results))
 
     @mcp.tool
-    async def search_patents(query: str, max_results: int = 5) -> list[dict]:
-        """Google Patents / Justia 에서 선행 특허를 검색한다. 반환: title, patent_number, url, summary, score"""
-        return await get_service().search_patents(query, max_results)
+    async def search_patents(query: str, max_results: int = 5) -> dict:
+        """Google Patents / Justia 에서 선행 특허를 검색한다. 반환(Envelope items): title, patent_number, url, summary, score"""
+        return await guarded("PATENT_SEARCH_FAILED", {"query": query, "max_results": max_results},
+                             lambda: get_service().search_patents(query, max_results))
 
     return mcp
 

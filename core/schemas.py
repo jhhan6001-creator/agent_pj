@@ -151,6 +151,13 @@ def _coerce_number(value: str) -> Any:
         return value
 
 
+class RuleCandidateLLM(BaseModel):
+    """v0.62 학습 루프: 리뷰 반려 · 사람 교정 피드백에서 뽑은 '다른 과제에도 쓸 수 있는' 일반화 규칙 1문장."""
+    reusable: bool = Field(description="다른 과제에도 재사용할 수 있는 일반 규칙이면 true, 이 과제에만 해당하면 false")
+    domain: Literal["general", "hw", "fw", "me", "regulatory"] = "general"
+    rule_text: str = Field(default="", description="명령형 한 문장 (예: 'RF 전극 표면 온도는 43°C 이하로 FW 인터락을 건다')")
+
+
 class CharterUpdateLLM(BaseModel):
     """대화에서 추출한 PoCCharter 변경분. 언급되지 않은 항목은 null."""
     core_hypothesis: Optional[str] = None

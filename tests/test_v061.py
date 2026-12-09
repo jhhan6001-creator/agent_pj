@@ -164,7 +164,7 @@ async def test_rag_server_exposes_cleanup_tools(settings, tmp_path):
         await gw.ingest_document(str(doc), "company", "GLOBAL")
         stats = await gw.call("rag", "get_rag_category_stats", {})
         assert stats["total"]["docs"] == 1 and stats["sync"]["documents"] == 1
-        docs = await gw.call("rag", "list_rag_documents", {"tier": "company"})
+        docs = (await gw.call("rag", "list_rag_documents", {"tier": "company"}))["items"]  # v0.62 Envelope
         doc_id = docs[0]["doc_id"]
         assert (await gw.call("rag", "set_document_category", {"doc_id": doc_id, "category": "paper"}))["category"] == "paper"
         res = await gw.call("rag", "quarantine_or_delete_document", {"doc_id": doc_id, "action": "delete_permanent"})

@@ -14,6 +14,12 @@ interface Props {
   reload: () => void;
 }
 
+// v0.62: projects.latest_run_status 표준값 → 한국어
+const RUN_LABEL: Record<string, string> = {
+  queued: "대기", running: "실행 중", reviewing: "리뷰 중", waiting_approval: "승인 대기", completed: "완료",
+  failed: "실패", cancelled: "중단됨", interrupted: "끊김(재시작)",
+};
+
 export default function MissionOverview({ projects, progress, tick, onOpen, toast, reload }: Props) {
   const { can } = useAuth();
   const [costs, setCosts] = useState<Costs | null>(null);
@@ -26,7 +32,7 @@ export default function MissionOverview({ projects, progress, tick, onOpen, toas
     if (can("view_api_costs")) api.costs(30).then(setCosts).catch(() => setCosts(null));
   }, [tick, can]);
 
-  const active = projects.filter((p) => p.busy || p.latest_run_status === "running").length;
+  const active = projects.filter((p) => p.busy || p.latest_run_status === "running" || p.latest_run_status === "reviewing").length;
   const gates = projects.filter((p) => p.signal === "gate_waiting").length;
   const rejected = projects.filter((p) => p.signal === "review_rejected").length;
 
@@ -81,6 +87,10 @@ export default function MissionOverview({ projects, progress, tick, onOpen, toas
                     <div className="mt-3 flex flex-wrap gap-2 text-xs">
                       <span className="rounded bg-slate-800 px-2 py-0.5 text-slate-300">Phase: {p.phase_label}</span>
                       {p.busy && <span className="rounded bg-sky-900/60 px-2 py-0.5 text-sky-200">실행 중…</span>}
+                      {p.is_test && <span className="rounded bg-violet-900/60 px-2 py-0.5 text-violet-200">🧪 테스트</span>}
+                      {p.latest_run_status && RUN_LABEL[p.latest_run_status] && (
+                        <span className="rounded bg-slate-800 px-2 py-0.5 text-slate-300">최근 실행: {RUN_LABEL[p.latest_run_status]}</span>
+                      )}
                       {p.gate_kind && (
                         <span className="rounded bg-rose-900/50 px-2 py-0.5 text-rose-200">
                           {p.gate_kind === "ppt_approval" ? "PPT 생성 승인 대기" : p.gate_kind === "escalation" ? "에스컬레이션" : p.gate_kind}

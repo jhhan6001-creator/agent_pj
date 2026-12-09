@@ -81,13 +81,14 @@ class Reviewer:
         self.settings = settings
         self.llm = llm
         self.bb = blackboard
-        self.rules_fn: Optional[Callable[[], str]] = None  # v0.4: 승인된 팀 경험 규칙 주입
+        # v0.4: 승인된 팀 경험 규칙 주입. v0.62: 산출물 작성 에이전트 직군(agent_id) 기준 domain + general
+        self.rules_fn: Optional[Callable[[str], str]] = None
 
-    def system_prompt(self) -> str:
+    def system_prompt(self, agent_id: str = "") -> str:
         if self.rules_fn is None:
             return REVIEWER_PROMPT
         try:
-            return REVIEWER_PROMPT + self.rules_fn()
+            return REVIEWER_PROMPT + self.rules_fn(agent_id)
         except Exception:  # noqa: BLE001
             return REVIEWER_PROMPT
 
@@ -137,7 +138,8 @@ class Reviewer:
             f"<report>\n{content[:_MAX_REVIEW_CHARS]}\n</report>\n</artifact>"
         )
         llm_review, usage = await self.llm.generate_structured(
-            provider, model, self.system_prompt(), user_prompt, ReviewLLM, avoid=artifact.author_provider,
+            provider, model, self.system_prompt(artifact.author.id.removeprefix("agent_")), user_prompt, ReviewLLM,
+            avoid=artifact.author_provider,
         )
         all_issues = issues + llm_review.issues
         decision = "REJECT" if (llm_review.decision == "REJECT" or has_blocking(all_issues)) else "PASS"

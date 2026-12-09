@@ -527,7 +527,7 @@ async def test_new_mcp_servers_inprocess(settings, tmp_path):
                             {"project_id": "p1", "csv_path": str(csv_path), "test_name": "배터리 방전",
                              "target_spec": {"voltage": {"min": 3.5}}})
         assert rep["verdict"] == "PASS" and rep["artifact"]["sub_category"] == "battery_test"
-        listed = await gw.call("curator", "list_detail_artifacts", {"project_id": "p1"})
+        listed = (await gw.call("curator", "list_detail_artifacts", {"project_id": "p1"}))["items"]  # v0.62 Envelope
         assert listed[0]["artifact_id"] == rep["artifact"]["artifact_id"]
         share = await gw.call("curator", "create_partial_share_package",
                               {"artifact_ids": [rep["artifact"]["artifact_id"]], "share_title": "방전 결과"})
@@ -539,8 +539,8 @@ async def test_new_mcp_servers_inprocess(settings, tmp_path):
                                                  "domain": "hw"})
         stats = await gw.call("rag", "get_rag_category_stats", {})
         assert stats["total"]["docs"] == 1 and stats["cells"][0]["category"] == "datasheet"
-        docs = await gw.call("rag", "list_rag_documents", {"tier": "domain"})
-        chunks = await gw.call("rag", "inspect_document_chunks", {"doc_id": docs[0]["doc_id"]})
+        docs = (await gw.call("rag", "list_rag_documents", {"tier": "domain"}))["items"]
+        chunks = (await gw.call("rag", "inspect_document_chunks", {"doc_id": docs[0]["doc_id"]}))["items"]
         assert "승압" in chunks[0]["text"]
         q = await gw.call("rag", "quarantine_or_delete_document",
                           {"doc_id": docs[0]["doc_id"], "action": "quarantine"})

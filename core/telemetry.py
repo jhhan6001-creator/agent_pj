@@ -22,7 +22,39 @@ from .db_utils import connect as db_connect, retry_locked
 EVENT_STATUSES = ("queued", "running", "reviewing", "rejected", "passed", "escalated", "waiting", "failed",
                   "cancelled", "blocked")
 RULE_DOMAINS = ("general", "hw", "fw", "me", "regulatory")
-RULE_STATUSES = ("pending", "approved", "archived")
+RULE_STATUSES = ("proposed", "approved", "archived")
+RULE_STATUS_ALIASES = {"pending": "proposed"}  # v0.62: 옛 이름(pending) 도 받아 준다
+RULE_PROMPT_LIMIT = 12
+RULE_SIMILARITY = 0.82  # 같은 domain 안에서 이 이상 비슷하면 같은 규칙으로 보고 evidence_count 만 올린다
+
+
+def normalize_rule_status(status: Optional[str]) -> Optional[str]:
+    if not status:
+        return None
+    s = status.strip().lower()
+    return RULE_STATUS_ALIASES.get(s, s)
+
+
+def normalize_rule_text(text: str) -> str:
+    """비교용 정규화: 소문자 · 공백/구두점 제거 · 전각 기호 통일."""
+    import re
+    import unicodedata
+
+    t = unicodedata.normalize("NFKC", text or "").lower()
+    t = t.replace("℃", "°c")
+    return re.sub(r"[\s\.,;:!?'\"`~()\[\]{}<>·…\-_/]+", "", t)
+
+
+def rule_similarity(a: str, b: str) -> float:
+    import difflib
+
+    na, nb = normalize_rule_text(a), normalize_rule_text(b)
+    if not na or not nb:
+        return 0.0
+    if na == nb or (min(len(na), len(nb)) >= 12 and (na in nb or nb in na)):
+        return 1.0
+    return difflib.SequenceMatcher(None, na, nb).ratio()
+
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS execution_events (
@@ -119,6 +151,10 @@ class Telemetry:
         self._conn = db_connect(self.db_path)  # v0.61: WAL + synchronous=NORMAL + busy_timeout=5000
         with self._conn:
             self._conn.executescript(_SCHEMA)
+        # v0.62: is_test · evidence_count 등 새 컬럼 (이미 적용됐으면 건너뜀)
+        from .db_v62_migration import migrate
+
+        migrate(self.db_path)
 
     def close(self) -> None:
         self._conn.close()
@@ -142,14 +178,19 @@ class Telemetry:
         ev.setdefault("message", "")
         ev.setdefault("data", {})
         ev["created_at"] = ev.get("created_at") or _now_iso()
+        if "is_test" not in ev:  # v0.62
+            from .blackboard import is_test_project
+
+            ev["is_test"] = is_test_project(ev["project_id"])
+        ev["is_test"] = bool(ev["is_test"])
         with self._lock, self._conn:
             cur = self._conn.execute(
                 "INSERT INTO execution_events(run_id, project_id, agent_id, task_id, status, provider, model, "
-                "input_tokens, output_tokens, cost_usd, message, data_json, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "input_tokens, output_tokens, cost_usd, message, data_json, created_at, is_test) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (ev["run_id"], ev["project_id"], ev["agent_id"], ev["task_id"], ev["status"], ev["provider"],
                  ev["model"], ev["input_tokens"], ev["output_tokens"], ev["cost_usd"], ev["message"],
-                 json.dumps(ev["data"], ensure_ascii=False, default=str), ev["created_at"]),
+                 json.dumps(ev["data"], ensure_ascii=False, default=str), ev["created_at"], int(ev["is_test"])),
             )
         ev["id"] = cur.lastrowid
         return ev
@@ -267,35 +308,76 @@ class Telemetry:
                                      (since,)).fetchone()
         return round(float(row[0] or 0.0), 6)
 
-    # ------------------------------------------------------------ 학습 규칙
+    # ------------------------------------------------------------ 학습 규칙 (v0.62: proposed/approved/archived + 근거 누적)
     @retry_locked
     def add_rule(self, domain: str, rule_text: str, source_project_id: str = "",
-                 status: str = "pending") -> dict[str, Any]:
+                 status: str = "proposed", source_run_id: str = "", evidence_count: int = 1) -> dict[str, Any]:
+        """규칙을 그대로 새로 등록한다 (중복 검사 없음). 학습 루프는 propose_rule() 을 쓴다."""
         text = (rule_text or "").strip()
         if not text:
             raise ValueError("rule_text 가 비어 있습니다.")
         domain = domain if domain in RULE_DOMAINS else "general"
-        status = status if status in RULE_STATUSES else "pending"
+        status = normalize_rule_status(status) or "proposed"
+        status = status if status in RULE_STATUSES else "proposed"
         rule = {"rule_id": f"rule_{uuid.uuid4().hex[:10]}", "domain": domain, "rule_text": text[:1000],
-                "source_project_id": source_project_id or "", "status": status, "created_at": _now_iso()}
+                "source_project_id": source_project_id or "", "status": status, "created_at": _now_iso(),
+                "evidence_count": max(1, int(evidence_count)), "source_run_id": source_run_id or ""}
         with self._lock, self._conn:
             self._conn.execute(
-                "INSERT INTO learned_rules(rule_id, domain, rule_text, source_project_id, status, created_at) "
-                "VALUES (:rule_id, :domain, :rule_text, :source_project_id, :status, :created_at)", rule)
+                "INSERT INTO learned_rules(rule_id, domain, rule_text, source_project_id, status, created_at, "
+                "evidence_count, source_run_id) VALUES (:rule_id, :domain, :rule_text, :source_project_id, :status, "
+                ":created_at, :evidence_count, :source_run_id)", rule)
         return rule
 
-    def list_rules(self, status: Optional[str] = None) -> list[dict[str, Any]]:
-        sql = "SELECT * FROM learned_rules"
+    def find_similar_rule(self, domain: str, rule_text: str,
+                          threshold: float = RULE_SIMILARITY) -> Optional[dict[str, Any]]:
+        """같은 domain 에서 비슷한 규칙(보관된 것 제외)을 찾는다."""
+        best: Optional[dict[str, Any]] = None
+        best_score = 0.0
+        for r in self.list_rules(domain=domain):
+            if r["status"] == "archived":
+                continue
+            score = rule_similarity(rule_text, r["rule_text"])
+            if score >= threshold and score > best_score:
+                best, best_score = r, score
+        return best
+
+    @retry_locked
+    def propose_rule(self, domain: str, rule_text: str, source_project_id: str = "",
+                     source_run_id: str = "") -> dict[str, Any]:
+        """v0.62 학습 루프: 비슷한 규칙이 있으면 evidence_count += 1, 없으면 status=proposed 로 새로 등록.
+        반환 dict 의 created 가 False 면 기존 규칙에 근거가 누적된 것."""
+        text = (rule_text or "").strip()
+        if not text:
+            raise ValueError("rule_text 가 비어 있습니다.")
+        domain = domain if domain in RULE_DOMAINS else "general"
+        same = self.find_similar_rule(domain, text)
+        if same is not None:
+            with self._lock, self._conn:
+                self._conn.execute("UPDATE learned_rules SET evidence_count = evidence_count + 1 WHERE rule_id = ?",
+                                   (same["rule_id"],))
+                row = self._conn.execute("SELECT * FROM learned_rules WHERE rule_id = ?", (same["rule_id"],)).fetchone()
+            return {**dict(row), "created": False}
+        return {**self.add_rule(domain, text, source_project_id, "proposed", source_run_id), "created": True}
+
+    def list_rules(self, status: Optional[str] = None, domain: Optional[str] = None) -> list[dict[str, Any]]:
+        """status / domain 으로 거른 규칙 목록. 근거가 많은 순(evidence_count DESC) → 최신 순."""
+        sql = "SELECT * FROM learned_rules WHERE 1=1"
         args: list[Any] = []
+        status = normalize_rule_status(status)
         if status:
-            sql += " WHERE status = ?"
+            sql += " AND status = ?"
             args.append(status)
-        sql += " ORDER BY created_at DESC"
+        if domain:
+            sql += " AND domain = ?"
+            args.append(domain)
+        sql += " ORDER BY evidence_count DESC, created_at DESC"
         with self._lock:
             return [dict(r) for r in self._conn.execute(sql, args).fetchall()]
 
     @retry_locked
     def set_rule_status(self, rule_id: str, status: str) -> Optional[dict[str, Any]]:
+        status = normalize_rule_status(status) or ""
         if status not in RULE_STATUSES:
             raise ValueError(f"status 는 {RULE_STATUSES} 중 하나여야 합니다.")
         with self._lock, self._conn:
@@ -305,19 +387,25 @@ class Telemetry:
             row = self._conn.execute("SELECT * FROM learned_rules WHERE rule_id = ?", (rule_id,)).fetchone()
         return dict(row)
 
-    def approved_rules(self, domains: Optional[list[str]] = None) -> list[dict[str, Any]]:
+    def approved_rules(self, domains: Optional[list[str]] = None,
+                       limit: int = RULE_PROMPT_LIMIT) -> list[dict[str, Any]]:
+        """승인된 규칙을 근거 많은 순으로 최대 limit 건. domains 를 주면 그 직군 + general 만."""
         rules = self.list_rules("approved")
         if domains is not None:
-            rules = [r for r in rules if r["domain"] in domains]
-        return list(reversed(rules))  # 오래된 규칙부터
+            allowed = set(domains) | {"general"}
+            rules = [r for r in rules if r["domain"] in allowed]
+        return rules[:limit]
 
-    def rules_prompt(self, domains: Optional[list[str]] = None, limit: int = 30) -> str:
-        """시스템 프롬프트에 덧붙일 팀 영구 규칙 블록. 없으면 빈 문자열."""
-        rules = self.approved_rules(domains)[-limit:]
+    def rules_prompt(self, domains: Optional[list[str]] = None, limit: int = RULE_PROMPT_LIMIT) -> str:
+        """시스템 프롬프트에 덧붙일 [팀 누적 경험 규칙] 블록. 없으면 빈 문자열."""
+        rules = self.approved_rules(domains, limit)
         if not rules:
             return ""
-        lines = [f"- [{r['domain']}] {r['rule_text']}" for r in rules]
-        return "\n\n<team_learned_rules>\n팀장이 승인한 팀 경험 규칙이다. 반드시 지켜라.\n" + "\n".join(lines) + "\n</team_learned_rules>"
+        lines = [f"- [{r['domain']}] {r['rule_text']}" + (f" (근거 {r['evidence_count']}회)"
+                                                         if int(r.get("evidence_count") or 1) > 1 else "")
+                 for r in rules]
+        return ("\n\n[팀 누적 경험 규칙]\n<team_learned_rules>\n팀장이 승인한 팀 경험 규칙이다. 반드시 지켜라.\n"
+                + "\n".join(lines) + "\n</team_learned_rules>")
 
 
 AGENT_RULE_DOMAINS: dict[str, list[str]] = {

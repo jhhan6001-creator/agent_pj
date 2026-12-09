@@ -23,7 +23,8 @@ export default function BrainAndCost({ tick, projects, toast }: Props) {
   const loadRules = useCallback(() => api.rules().then(setRules).catch(() => undefined), []);
   useEffect(() => { loadRules(); }, [loadRules, tick]);
 
-  const pending = rules.filter((r) => r.status === "pending");
+  // v0.62: 리뷰 반려 · 사람 교정에서 자동 제안된 규칙 (근거 많은 순)
+  const pending = rules.filter((r) => r.status === "proposed" || (r.status as string) === "pending");
   const approved = rules.filter((r) => r.status === "approved");
 
   const act = async (fn: () => Promise<unknown>, ok: string) => {
@@ -59,13 +60,15 @@ export default function BrainAndCost({ tick, projects, toast }: Props) {
             </div>
             {pending.length === 0 ? (
               <div className="rounded-lg border border-dashed border-slate-700 py-6 text-center text-sm text-slate-500">
-                승격 대기 중인 규칙이 없습니다. 팀장 Antigravity 의 rd_blackboard.propose_learned_rule 로도 올라옵니다.
+                승격 대기 중인 규칙이 없습니다. 리뷰 반려 · Slack 교정 피드백에서 자동으로 제안되고, 팀장 Antigravity 의 rd_blackboard.propose_learned_rule 로도 올라옵니다.
               </div>
             ) : pending.map((r) => (
               <div key={r.rule_id} className="rounded-lg border border-amber-700/40 bg-amber-950/20 p-3">
                 <div className="flex items-start gap-2">
                   <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-slate-300">{DOMAIN_LABEL[r.domain] ?? r.domain}</span>
                   <div className="flex-1 text-sm text-slate-100">{r.rule_text}</div>
+                  {(r.evidence_count ?? 1) > 1 && <span className="rounded bg-amber-900/60 px-1.5 py-0.5 text-[11px] text-amber-200"
+                    title="같은 교훈이 반복해서 나온 횟수">근거 {r.evidence_count}회</span>}
                 </div>
                 <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
                   <span>{r.source_project_id ? `출처: ${projName(r.source_project_id)} · ` : ""}{fmtTime(r.created_at)}</span>
@@ -91,6 +94,7 @@ export default function BrainAndCost({ tick, projects, toast }: Props) {
                 <li key={r.rule_id} className="flex items-start gap-2 px-4 py-2.5 text-sm">
                   <span className="rounded bg-emerald-950 px-1.5 py-0.5 text-[11px] text-emerald-300">{DOMAIN_LABEL[r.domain] ?? r.domain}</span>
                   <span className="flex-1 text-slate-200">{r.rule_text}</span>
+                  {(r.evidence_count ?? 1) > 1 && <span className="text-[11px] text-slate-500">근거 {r.evidence_count}회</span>}
                   {can("manage_rules") && <button className="text-slate-500 hover:text-rose-400" title="보관(비활성)"
                     onClick={() => act(() => api.rejectRule(r.rule_id), "규칙을 보관했습니다. 더 이상 주입되지 않습니다.")}>
                     <X className="h-4 w-4" />

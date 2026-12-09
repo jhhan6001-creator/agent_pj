@@ -37,6 +37,24 @@ RETRY_BASE_S = 0.2
 F = TypeVar("F", bound=Callable[..., Any])
 
 
+# ---------------------------------------------------------------- v0.62: 테스트 환경 물리 분리 (명세서 v0.62 3.2)
+def is_test_env() -> bool:
+    """RD_AX_ENV=test 이면 True. `--mock` 실행은 따로 지정하지 않으면 자동으로 test 환경이 된다."""
+    import os
+
+    return os.environ.get("RD_AX_ENV", "").strip().lower() == "test"
+
+
+def blackboard_db_name() -> str:
+    """운영: blackboard.db / 테스트(RD_AX_ENV=test): test_blackboard.db"""
+    return "test_blackboard.db" if is_test_env() else "blackboard.db"
+
+
+def qdrant_dir_name() -> str:
+    """운영: qdrant_local / 테스트(RD_AX_ENV=test): qdrant_test"""
+    return "qdrant_test" if is_test_env() else "qdrant_local"
+
+
 def is_locked_error(exc: BaseException) -> bool:
     if not isinstance(exc, sqlite3.OperationalError):
         return False

@@ -25,6 +25,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core.blackboard import Blackboard, safe_name  # noqa: E402
+from core.mcp_response import guarded_sync  # noqa: E402
 from core.config import PROJECT_ROOT, Settings, load_settings  # noqa: E402
 from core.ops_store import VISIBILITIES, OpsStore, library_group  # noqa: E402
 from core.schemas import Actor, Artifact, SummaryCard  # noqa: E402
@@ -368,9 +369,10 @@ def build_server() -> Any:
                                                           created_by="antigravity")
 
     @mcp.tool
-    def list_detail_artifacts(project_id: str) -> list[dict]:
-        """과제에 등록된 세부 산출물 목록 (분류 · 공개 범위)."""
-        return get_service().list_detail_artifacts(project_id)
+    def list_detail_artifacts(project_id: str) -> dict:
+        """과제에 등록된 세부 산출물 목록 (분류 · 공개 범위). v0.62 Envelope {"ok","count","items",...}."""
+        return guarded_sync("ARTIFACT_STORE_UNAVAILABLE", {"project_id": project_id},
+                            lambda: get_service().list_detail_artifacts(project_id))
 
     return mcp
 
