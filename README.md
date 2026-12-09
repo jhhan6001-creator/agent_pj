@@ -1,4 +1,4 @@
-# rd-ax-core — 뷰티디바이스 선행연구팀 AI/AX Core v0.5
+# rd-ax-core — 뷰티디바이스 선행연구팀 AI/AX Core v0.61
 
 팀장 1인의 미니 AX 환경에서 시작해, 팀원이 Slack 으로 합류해도 Core 수정 없이 확장할 수 있는
 경량 멀티 에이전트 코어와 Slack Socket Mode 어댑터입니다. 구현 명세는 [`docs/ai_ax_core_v0_1.md`](docs/ai_ax_core_v0_1.md),
@@ -6,7 +6,8 @@ v0.2(멀티모달 RAG + PPT 빌더 MCP)는 [`docs/ai_ax_v0_2_mcp_rag_ppt.md`](do
 v0.3(외부 리서치·계산/WBS 엑셀 MCP, 사내 KB 일괄 적재, Stage 2)은 [`docs/ai_ax_v0_3_mcp_stage_2.md`](docs/ai_ax_v0_3_mcp_stage_2.md) 입니다.
 v0.4(웹 지휘통제실 + 팀장 전용 Antigravity HTTP MCP 연동)는 [`docs/ai_ax_v0_4_antigravity.md`](docs/ai_ax_v0_4_antigravity.md) 입니다.
 v0.5(Cloudflare Tunnel + Access 외부 배포, 보안 강화, 24시간 감시·자동 복구)는 [`docs/ai_ax_v0_5_24.md`](docs/ai_ax_v0_5_24.md) 입니다.
-PC 확인 순서는 [`docs/v0_5_PC_확인_가이드.md`](docs/v0_5_PC_확인_가이드.md) (v0.4 는 [`docs/v0_4_PC_확인_가이드.md`](docs/v0_4_PC_확인_가이드.md), v0.3 은 [`docs/v0_3_PC_확인_가이드.md`](docs/v0_3_PC_확인_가이드.md), v0.2 는 [`docs/v0_2_PC_확인_가이드.md`](docs/v0_2_PC_확인_가이드.md)) 를 보세요.
+v0.61(안정화·사용편의: Qdrant 단일 점유, SQLite WAL, PPT COM 락, LLM 재시도·비용 차단기, 작업 중단/재시도, doctor, 자동 백업)은 [`docs/ai_ax_v0_61.md`](docs/ai_ax_v0_61.md) 입니다.
+최신 PC 확인 순서는 [`docs/v0_61_PC_확인_가이드.md`](docs/v0_61_PC_확인_가이드.md), 이전 버전은 [`docs/v0_5_PC_확인_가이드.md`](docs/v0_5_PC_확인_가이드.md) (v0.4 는 [`docs/v0_4_PC_확인_가이드.md`](docs/v0_4_PC_확인_가이드.md), v0.3 은 [`docs/v0_3_PC_확인_가이드.md`](docs/v0_3_PC_확인_가이드.md), v0.2 는 [`docs/v0_2_PC_확인_가이드.md`](docs/v0_2_PC_확인_가이드.md)) 를 보세요.
 
 ## 구조
 
@@ -96,6 +97,28 @@ powershell -ExecutionPolicy Bypass -File scripts\register_task_scheduler.ps1 -St
 # 테스트
 python -m pytest
 ```
+
+## v0.61 기능 요약 (안정화 · 사용편의)
+
+- **Qdrant 단일 점유**: RAG 정화 도구(`get_rag_category_stats`, `list_rag_documents`, `inspect_document_chunks`, `update_chunk_text`,
+  `quarantine_or_delete_document`, `set_document_category`)를 `rd_rag`(8001)로 통합. 최종 포트 8001 rag · 8002 ppt · 8003 research ·
+  8004 compute · 8005 blackboard · 8006 artifact_curator · 8007 meeting_milestone · 8008 lab_data.
+  `--write-antigravity-config --global` 은 옛 `rd_rag_admin` 항목을 지운다.
+- **SQLite** (`core/db_utils.py`): 모든 연결에 `journal_mode=WAL`, `synchronous=NORMAL`, `busy_timeout=5000`,
+  쓰기 메서드는 `@retry_locked`(locked 시 3회 지수 백오프), `db_transaction()` 컨텍스트 매니저.
+- **PowerPoint COM 전역 락** (`core/ppt_lock.py`): 프로세스 간 파일 락(`data/locks/ppt_com.lock`) + 스레드 락으로 1건씩,
+  `CoInitialize`/`CoUninitialize`·`Close`/`Quit` 보장.
+- **파일명**: Slack 첨부는 `{uuid8}_{정제된 이름}` 으로 저장, 원본 이름은 `uploaded_files` 테이블. 24h 실행은 `PYTHONUTF8=1`.
+- **LLM**: `tenacity` 재시도(3회, 2s→4s→8s+지터) + 호출당 타임아웃 `LLM_TIMEOUT_SECONDS`(기본 180초) 후 다른 제공사 대체.
+- **일일 비용 차단기**: 오늘(PC 시각) 누적 비용이 `DAILY_COST_LIMIT_USD`(기본 20) 이상이면 새 실행·다음 DAG 단계를 막고
+  팀장 Slack DM(`LEAD_SLACK_USER_IDS` 또는 팀원 표의 lead, 하루 1회).
+- **작업 중단 / 이 단계부터 재시도**: `Engine.cancel(project_id)`(run 별 취소 토큰) · `Engine.retry_run(project_id, run_id)`
+  (통과한 단계 재사용). Slack 진행 메시지 `[⏹ 작업 중단]`, 실패·중단 결과 `[🔄 이 단계부터 재시도]`,
+  API `POST /api/projects/{id}/cancel`, `POST /api/projects/{id}/runs/{run_id}/retry`. 실패 원인은 한 줄 요약(예: "Gemini API 일시 지연").
+- **`scripts/doctor.py`**: Python·패키지, .env 키, PowerPoint COM, 포트 8000/8001~8008, SQLite WAL·qdrant 쓰기, 비용 한도·백업 점검.
+- **`scripts/backup.py`** + `scripts/register_backup_task.ps1`(`RD-AX-Daily-Backup`, 매일 03:00): `VACUUM INTO` 스냅샷 +
+  qdrant_local(+내부 SQLite 안전 복사) + workspace + 권한표 → `BACKUP_DIR/rd-ax_YYYY-MM-DD/`, 14일 보관.
+- **대시보드**: WebSocket 상태 배지, 이 PC 접속 시에만 보이는 개발용 팀장/팀원 뷰 전환, 빈 화면 안내 카드, 흐름도의 중단·재시도 버튼.
 
 ## v0.5 기능 요약
 

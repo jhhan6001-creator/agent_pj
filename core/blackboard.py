@@ -8,12 +8,12 @@ from __future__ import annotations
 
 import json
 import re
-import sqlite3
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+from .db_utils import connect as db_connect, retry_locked
 from .schemas import Artifact, IncomingEvent, ProjectBlackboard, SummaryCard
 
 _SCHEMA = """
@@ -54,6 +54,25 @@ def safe_name(value: str) -> str:
     return cleaned[:80] or "default"
 
 
+# v0.61: 업로드 파일 저장명 — 한글·영문·숫자·-_. 만 남기고 나머지(공백·특수문자)는 _ 로
+_UPLOAD_UNSAFE = re.compile(r"[^\w\-.]+", re.UNICODE)
+
+
+def safe_upload_name(original: str, max_len: int = 80) -> str:
+    """Slack 첨부 저장 경로용 이름: {uuid8}_{정제된 파일명}. 원본 이름은 DB(uploaded_files)에만 보관한다."""
+    import unicodedata
+    import uuid
+
+    name = unicodedata.normalize("NFC", (original or "").replace("\\", "/").rsplit("/", 1)[-1])
+    stem, dot, ext = name.rpartition(".")
+    if not dot:
+        stem, ext = name, ""
+    stem = _UPLOAD_UNSAFE.sub("_", stem).strip("._") or "file"
+    ext = _UPLOAD_UNSAFE.sub("", ext)[:10].lower()
+    stem = stem[: max(8, max_len - len(ext) - 10)]
+    return f"{uuid.uuid4().hex[:8]}_{stem}" + (f".{ext}" if ext else "")
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -65,8 +84,7 @@ class Blackboard:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.workspace_dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
-        self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
-        self._conn.row_factory = sqlite3.Row
+        self._conn = db_connect(self.db_path)  # v0.61: WAL + synchronous=NORMAL + busy_timeout=5000
         with self._conn:
             self._conn.executescript(_SCHEMA)
         # v0.6: 신규 테이블 + artifacts.sub_category/visibility (최초 1회 백업 후, 이미 적용됐으면 건너뜀)
@@ -106,6 +124,7 @@ class Blackboard:
         self.save_project(project)
         return project
 
+    @retry_locked
     def save_project(self, project: ProjectBlackboard) -> None:
         with self._lock, self._conn:
             self._conn.execute(
@@ -130,6 +149,7 @@ class Blackboard:
         return project
 
     # ---------------------------------------------------------------- 이벤트
+    @retry_locked
     def log_event(self, event: IncomingEvent) -> None:
         with self._lock, self._conn:
             self._conn.execute(
@@ -163,6 +183,7 @@ class Blackboard:
     def new_artifact_id(self, project_id: str, artifact_type: str, version: int) -> str:
         return f"art_{safe_name(project_id)}_{artifact_type}_v{version}"
 
+    @retry_locked
     def save_artifact(self, artifact: Artifact, content: Optional[str] = None) -> Artifact:
         """Artifact 메타데이터 저장. content 가 있으면 원문 .md 도 UTF-8 로 기록."""
         if content is not None:

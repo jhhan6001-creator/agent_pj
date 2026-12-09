@@ -15,13 +15,13 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import sqlite3
 import threading
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
+from .db_utils import connect as db_connect, retry_locked
 from .db_v6_migration import DEFAULT_SUB_CATEGORY, migrate
 
 DISCIPLINES = ("lead", "planner", "hw", "fw", "me")
@@ -104,13 +104,13 @@ class OpsStore:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         migrate(self.db_path)
         self._lock = threading.RLock()
-        self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False, timeout=15)
-        self._conn.row_factory = sqlite3.Row
-        try:
-            self._conn.execute("PRAGMA journal_mode=WAL")
-            self._conn.execute("PRAGMA busy_timeout=15000")
-        except sqlite3.DatabaseError:
-            pass
+        # v0.61: WAL + synchronous=NORMAL + busy_timeout=5000 (core/db_utils.py)
+        self._conn = db_connect(self.db_path)
+        with self._lock, self._conn:  # v0.61: 업로드 원본 파일명 보관 (디스크에는 정제된 이름으로 저장)
+            self._conn.execute(
+                "CREATE TABLE IF NOT EXISTS uploaded_files (stored_name TEXT PRIMARY KEY, original_name TEXT NOT NULL, "
+                "project_id TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'slack', "
+                "source_file_id TEXT NOT NULL DEFAULT '', uploaded_by TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
 
     def close(self) -> None:
         self._conn.close()
@@ -124,10 +124,22 @@ class OpsStore:
             row = self._conn.execute(sql, tuple(args)).fetchone()
         return dict(row) if row else None
 
+    @retry_locked
     def _exec(self, sql: str, args: Any = ()) -> int:
         params = args if isinstance(args, dict) else tuple(args)
         with self._lock, self._conn:
             return self._conn.execute(sql, params).rowcount
+
+    # ================================================================ v0.61: 업로드 파일명
+    def record_upload(self, *, stored_name: str, original_name: str, project_id: str = "", source: str = "slack",
+                      source_file_id: str = "", uploaded_by: str = "") -> None:
+        self._exec("INSERT OR REPLACE INTO uploaded_files(stored_name, original_name, project_id, source, source_file_id, "
+                   "uploaded_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                   (stored_name, original_name, project_id, source, source_file_id, uploaded_by, now_iso()))
+
+    def original_name(self, stored_name: str) -> str:
+        row = self._one("SELECT original_name FROM uploaded_files WHERE stored_name = ?", (stored_name,))
+        return row["original_name"] if row else stored_name
 
     # ================================================================ users
     def list_users(self) -> list[dict[str, Any]]:
@@ -180,6 +192,7 @@ class OpsStore:
         return self._exec("DELETE FROM users WHERE lower(email) = lower(?)", (email,)) > 0
 
     # ================================================================ 팀원 활동
+    @retry_locked
     def log_activity(self, *, slack_user_id: str, action_type: str, summary: str = "", project_id: str = "",
                      channel_name: str = "", user_name: str = "", discipline: str = "",
                      created_at: Optional[str] = None) -> dict[str, Any]:
@@ -414,6 +427,7 @@ class OpsStore:
             args.append(project_id)
         return self._exec(sql, args)
 
+    @retry_locked
     def add_rag_hits(self, doc_ids: Iterable[str]) -> None:
         ids = list(doc_ids)
         if not ids:

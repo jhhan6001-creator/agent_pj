@@ -1,4 +1,4 @@
-"""계측 데이터 → 테스트 리포트 MCP 서버 (명세서 v0.6 5.4, HTTP 포트 8009).
+"""계측 데이터 → 테스트 리포트 MCP 서버 (명세서 v0.6 5.4, HTTP 포트 8008, v0.61).
 
 - generate_test_report_from_csv(project_id, csv_path, test_name, target_spec, image_paths=[])
   오실로스코프 파형 · 열화상 온도 로그 · 배터리 방전 CSV 를 읽어 평균/최대/최소/표준편차/리플을 Python 으로 계산하고
@@ -366,4 +366,4 @@ mcp = build_server()
 if __name__ == "__main__":
     from mcp_servers.http_runner import serve
 
-    serve(mcp, default_port=8009)
+    serve(mcp, default_port=8008)

@@ -537,12 +537,12 @@ async def test_new_mcp_servers_inprocess(settings, tmp_path):
         doc.write_text("# TPS61088\n\n승압 컨버터 10A", encoding="utf-8")
         await gw.call("rag", "ingest_document", {"file_path": str(doc), "tier": "domain", "project_id": "GLOBAL",
                                                  "domain": "hw"})
-        stats = await gw.call("rag_admin", "get_rag_category_stats", {})
+        stats = await gw.call("rag", "get_rag_category_stats", {})
         assert stats["total"]["docs"] == 1 and stats["cells"][0]["category"] == "datasheet"
-        docs = await gw.call("rag_admin", "list_rag_documents", {"tier": "domain"})
-        chunks = await gw.call("rag_admin", "inspect_document_chunks", {"doc_id": docs[0]["doc_id"]})
+        docs = await gw.call("rag", "list_rag_documents", {"tier": "domain"})
+        chunks = await gw.call("rag", "inspect_document_chunks", {"doc_id": docs[0]["doc_id"]})
         assert "승압" in chunks[0]["text"]
-        q = await gw.call("rag_admin", "quarantine_or_delete_document",
+        q = await gw.call("rag", "quarantine_or_delete_document",
                           {"doc_id": docs[0]["doc_id"], "action": "quarantine"})
         assert q["status"] == "quarantined"
     finally:

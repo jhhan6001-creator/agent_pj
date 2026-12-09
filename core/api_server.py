@@ -27,7 +27,7 @@ from agents.registry import AGENT_SPECS, deck_path_for
 from mcp_servers.artifact_curator_server import ArtifactCuratorService
 from mcp_servers.blackboard_server import BlackboardService
 from mcp_servers.meeting_milestone_server import MeetingMilestoneService
-from mcp_servers.rag_admin_server import RagAdminService
+from core.rag_admin import RagAdminService
 
 from .blackboard import safe_name
 from .config import PROJECT_ROOT
@@ -58,7 +58,7 @@ class Notifier(Protocol):
     async def close_gate_message(self, project_id: str, gate: dict[str, Any], label: str) -> None: ...
 
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 
 
 async def slack_connected(notifier: Any) -> bool:
@@ -482,7 +482,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if slack is None:  # Slack 전송 시에는 SlackAdapter.post_result 가 같은 이벤트를 보낸다
             engine.events.broadcast({"type": "result", "project_id": project_id, "kind": result.kind,
                                      "message": result.message, "text": format_result(result),
-                                     "files": [Path(f).name for f in result.files]})
+                                     "files": [Path(f).name for f in result.files], "run_id": result.run_id})
         else:
             try:
                 await slack.post_engine_result(project_id, thread_id, result)
@@ -552,6 +552,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         out = [p for p in service.list_active_projects() if visible(p["project_id"])]
         for p in out:
             p["busy"] = engine.is_busy(p["project_id"])
+            p["active_run_id"] = engine.active_run(p["project_id"])  # v0.61: 중단 버튼 대상
             p["is_private"] = p["project_id"] in private
         return out
 
@@ -560,6 +561,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         ensure_visible(request, project_id)
         project = project_or_404(project_id)
         return {**project.model_dump(mode="json"), "busy": engine.is_busy(project_id),
+                "active_run_id": engine.active_run(project_id),
                 "runs": engine.telemetry.list_runs(project_id, 20)}
 
     @app.post("/api/projects/{project_id}/command", dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
@@ -607,6 +609,30 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         audit(request, "에이전트 재실행", project_id, task_id)
         spawn(run_job(project_id, thread_id, "에이전트 재실행",
                       lambda progress: engine.rerun_task(project_id, run_id, task_id, progress)))
+        return {"status": "started"}
+
+    # ---- v0.61: [⏹ 작업 중단] / [🔄 이 단계부터 재시도]
+    @app.post("/api/projects/{project_id}/cancel", dependencies=[Depends(need("run_commands"))])
+    async def cancel_run(project_id: str, request: Request) -> dict[str, Any]:
+        ensure_visible(request, project_id)
+        res = engine.cancel(project_id)
+        if not res["ok"]:
+            raise HTTPException(409, res["message"])
+        audit(request, "작업 중단", project_id, res.get("run_id", ""))
+        return res
+
+    @app.post("/api/projects/{project_id}/runs/{run_id}/retry",
+              dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
+    async def retry_run(project_id: str, run_id: str, request: Request) -> dict[str, Any]:
+        ensure_visible(request, project_id)
+        if engine.is_busy(project_id):
+            raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
+        run = engine.telemetry.get_run(run_id)
+        if not run or run["project_id"] != project_id:
+            raise HTTPException(404, "실행 기록을 찾을 수 없습니다.")
+        thread_id = run.get("thread_id", "")
+        audit(request, "실패 단계부터 재시도", project_id, run_id)
+        spawn(run_job(project_id, thread_id, "재시도", lambda progress: engine.retry_run(project_id, run_id, progress)))
         return {"status": "started"}
 
     @app.get("/api/projects/{project_id}/spec-diff")

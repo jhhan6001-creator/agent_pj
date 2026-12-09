@@ -479,7 +479,7 @@ class RagService:
             log.warning("rag_catalog 삭제 실패", exc_info=True)
         return {"source_file": source_file, "tier": tier or "", "project_id": project_id or "", "deleted_chunks": count}
 
-    # ------------------------------------------------------------ v0.6: RAG 정화 (rag_admin MCP / 관리자 모드)
+    # ------------------------------------------------------------ v0.6: RAG 정화 (v0.61 부터 이 서버가 직접 제공 / 관리자 모드)
     async def sync_catalog(self) -> dict[str, Any]:
         """Qdrant 실제 내용 기준으로 rag_catalog 를 맞춘다 (v0.5 이전에 적재한 문서도 카탈로그에 등록)."""
         docs = await self.list_documents()
@@ -498,6 +498,21 @@ class RagService:
                 await asyncio.to_thread(self.catalog.delete_rag_doc, row["doc_id"])
                 removed += 1
         return {"documents": len(docs), "removed_stale": removed}
+
+    async def category_stats(self, sync: bool = True) -> dict[str, Any]:
+        """v0.61: 옛 rd_rag_admin.get_rag_category_stats 를 이 서버로 통합."""
+        from core.rag_admin import TIER_LABELS
+
+        synced: Any = None
+        if sync:
+            try:
+                synced = await self.sync_catalog()
+            except Exception as exc:  # noqa: BLE001
+                synced = {"error": str(exc)}
+        stats = await asyncio.to_thread(self.catalog.rag_stats)
+        stats["sync"] = synced
+        stats["tier_labels"] = TIER_LABELS
+        return stats
 
     async def _doc(self, doc_id: str) -> dict[str, Any]:
         row = await asyncio.to_thread(self.catalog.get_rag_doc, doc_id)
@@ -677,7 +692,34 @@ def build_server() -> Any:
         """지식창고에서 문서를 삭제한다. tier / project_id 를 주면 그 범위만 삭제."""
         return await get_service().delete_document(source_file, tier, project_id)
 
-    # ---- v0.6: RAG 정화 (rag_admin MCP 서버 8007 이 이 도구들을 호출한다. Qdrant 잠금을 이 서버만 가지므로)
+    # ---- v0.6 → v0.61: RAG 정화 도구 통합 (옛 rd_rag_admin 8007 서버는 없앰. Qdrant 폴더는 이 서버만 연다)
+    @mcp.tool
+    async def get_rag_category_stats() -> dict:
+        """RAG 카탈로그를 Qdrant 와 동기화한 뒤 tier × category 별 문서 수 · 청크 수 · 격리 수 · 검색 히트 수를 돌려준다."""
+        return await get_service().category_stats()
+
+    @mcp.tool
+    async def list_rag_documents(tier: str = "", category: str = "", status: str = "") -> list[dict]:
+        """카탈로그 문서 목록. tier: company|project|domain, category: test_report|paper|patent|datasheet|ppt|
+        meeting|spec|other, status: active|quarantined (비우면 전체)."""
+        svc = get_service()
+        return await asyncio.to_thread(svc.catalog.list_rag_docs, tier=tier or None, category=category or None,
+                                       status=status or None)
+
+    @mcp.tool
+    async def quarantine_or_delete_document(doc_id: str, action: str) -> dict:
+        """quarantine: AI 검색(search_knowledge)에서 즉시 제외 / restore: 되살리기 /
+        delete_permanent: Qdrant 벡터 + rag_catalog + ingest_manifest.json 기록을 영구 삭제."""
+        return await get_service().set_document_status(doc_id, action)
+
+    @mcp.tool
+    async def set_document_category(doc_id: str, category: str) -> dict:
+        """문서 카테고리 수동 지정: test_report | paper | patent | datasheet | ppt | meeting | spec | other."""
+        row = await asyncio.to_thread(get_service().catalog.set_rag_category, doc_id, category)
+        if row is None:
+            raise ValueError(f"문서를 찾을 수 없습니다: {doc_id}")
+        return row
+
     @mcp.tool
     async def sync_rag_catalog() -> dict:
         """Qdrant 실제 내용 기준으로 rag_catalog(SQLite) 를 동기화한다."""

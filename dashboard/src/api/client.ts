@@ -8,7 +8,8 @@ export const API_BASE_URL = ""; // 동일 출처(Same-Origin) 상대 경로 사�
 
 export type Signal = "ok" | "review_rejected" | "gate_waiting";
 export type NodeStatus =
-  | "idle" | "queued" | "running" | "reviewing" | "rejected" | "passed" | "escalated" | "waiting" | "failed";
+  | "idle" | "queued" | "running" | "reviewing" | "rejected" | "passed" | "escalated" | "waiting" | "failed"
+  | "cancelled" | "blocked";
 
 export interface Charter {
   core_hypothesis: string;
@@ -34,7 +35,11 @@ export interface Project {
   issues: string[];
   updated_at: string;
   busy: boolean;
+  active_run_id?: string | null; // v0.61: 실행 중인 DAG (중단 버튼 대상)
 }
+
+// v0.61: 실패·중단·비용 차단된 실행은 [🔄 이 단계부터 재시도] 가능
+export const RETRYABLE_RUN = ["error", "cancelled", "blocked", "interrupted", "failed"];
 
 export interface ExecEvent {
   type: "execution";
@@ -56,7 +61,7 @@ export interface ExecEvent {
 
 export interface BusEvent {
   type: "execution" | "progress" | "result" | "project" | "rules" | "rag" | "hello" | "audit"
-    | "team_activity" | "milestones" | "permissions";
+    | "team_activity" | "milestones" | "permissions" | "cost_limit";
   project_id?: string;
   message?: string;
   kind?: string;
@@ -332,6 +337,8 @@ export const api = {
     }),
   pipeline: (projectId: string, runId?: string) =>
     req<Pipeline>("GET", `/api/projects/${enc(projectId)}/pipeline${runId ? `?run_id=${enc(runId)}` : ""}`),
+  cancelRun: (projectId: string) => req<{ ok: boolean; run_id: string; message: string }>("POST", `/api/projects/${enc(projectId)}/cancel`),
+  retryRun: (projectId: string, runId: string) => req("POST", `/api/projects/${enc(projectId)}/runs/${enc(runId)}/retry`),
   rerun: (projectId: string, runId: string, taskId: string) =>
     req("POST", `/api/projects/${enc(projectId)}/runs/${enc(runId)}/tasks/${enc(taskId)}/rerun`),
   specDiff: (projectId: string) => req<SpecDiff>("GET", `/api/projects/${enc(projectId)}/spec-diff`),

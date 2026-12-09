@@ -17,7 +17,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-EVENT_STATUSES = ("queued", "running", "reviewing", "rejected", "passed", "escalated", "waiting", "failed")
+from .db_utils import connect as db_connect, retry_locked
+
+EVENT_STATUSES = ("queued", "running", "reviewing", "rejected", "passed", "escalated", "waiting", "failed",
+                  "cancelled", "blocked")
 RULE_DOMAINS = ("general", "hw", "fw", "me", "regulatory")
 RULE_STATUSES = ("pending", "approved", "archived")
 
@@ -113,12 +116,7 @@ class Telemetry:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
-        self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False, timeout=15)
-        self._conn.row_factory = sqlite3.Row
-        try:
-            self._conn.execute("PRAGMA journal_mode=WAL")
-        except sqlite3.DatabaseError:
-            pass
+        self._conn = db_connect(self.db_path)  # v0.61: WAL + synchronous=NORMAL + busy_timeout=5000
         with self._conn:
             self._conn.executescript(_SCHEMA)
 
@@ -126,6 +124,7 @@ class Telemetry:
         self._conn.close()
 
     # ------------------------------------------------------------ 실행 이벤트
+    @retry_locked
     def record_event(self, event: dict[str, Any]) -> dict[str, Any]:
         """이벤트를 저장하고 id·created_at·cost_usd 가 채워진 dict 를 돌려준다."""
         ev = dict(event)
@@ -178,6 +177,7 @@ class Telemetry:
         return [self._event_row(r) for r in reversed(rows)]
 
     # ------------------------------------------------------------ 실행 단위 (DAG)
+    @retry_locked
     def start_run(self, project_id: str, thread_id: str, plan: dict[str, Any]) -> str:
         run_id = f"run_{_now().strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:6]}"
         with self._lock, self._conn:
@@ -189,6 +189,7 @@ class Telemetry:
             )
         return run_id
 
+    @retry_locked
     def finish_run(self, run_id: str, status: str) -> None:
         with self._lock, self._conn:
             self._conn.execute("UPDATE pipeline_runs SET status = ?, finished_at = ? WHERE run_id = ?",
@@ -256,7 +257,18 @@ class Telemetry:
             "by_project": rows(by_project),
         }
 
+    # ------------------------------------------------------------ v0.61: 일일 비용 차단기
+    def today_cost_usd(self) -> float:
+        """이 PC 시각 기준 오늘 0시부터 지금까지 누적 API 비용(USD)."""
+        local_midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+        since = local_midnight.astimezone(timezone.utc).isoformat()
+        with self._lock:
+            row = self._conn.execute("SELECT COALESCE(SUM(cost_usd), 0) FROM execution_events WHERE created_at >= ?",
+                                     (since,)).fetchone()
+        return round(float(row[0] or 0.0), 6)
+
     # ------------------------------------------------------------ 학습 규칙
+    @retry_locked
     def add_rule(self, domain: str, rule_text: str, source_project_id: str = "",
                  status: str = "pending") -> dict[str, Any]:
         text = (rule_text or "").strip()
@@ -282,6 +294,7 @@ class Telemetry:
         with self._lock:
             return [dict(r) for r in self._conn.execute(sql, args).fetchall()]
 
+    @retry_locked
     def set_rule_status(self, rule_id: str, status: str) -> Optional[dict[str, Any]]:
         if status not in RULE_STATUSES:
             raise ValueError(f"status 는 {RULE_STATUSES} 중 하나여야 합니다.")

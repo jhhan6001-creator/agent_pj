@@ -3,7 +3,7 @@ import { useAuth } from "../context/AuthContext";
 import { useEffect, useState } from "react";
 import { AlertTriangle, CircleDollarSign, FolderKanban, Gauge, Send, ShieldAlert, Terminal } from "lucide-react";
 import { api, fmtKrw, fmtTime, fmtUsd, type BusEvent, type Costs, type Project } from "../api/client";
-import { Card, Empty, Kpi, SIGNAL_META, SignalBadge } from "../components/ui";
+import { Card, GuideCard, Kpi, SIGNAL_META, SignalBadge } from "../components/ui";
 
 interface Props {
   projects: Project[];
@@ -63,7 +63,9 @@ export default function MissionOverview({ projects, progress, tick, onOpen, toas
           <Card title="선행과제 현황" icon={<Gauge className="h-4 w-4 text-sky-400" />}
             right={<span className="text-xs font-normal text-slate-500">카드를 누르면 실시간 흐름도로 이동</span>}>
             {projects.length === 0 ? (
-              <Empty>아직 과제가 없습니다. Slack 에서 봇을 멘션하거나 오른쪽 '지휘통제실 지시'로 시작하세요.</Empty>
+              <GuideCard title={<>Slack 채널에 <b>@AI팀장</b>을 초대해 첫 과제를 시작해 보세요</>}>
+                <div>또는 오른쪽 '지휘통제실 지시' 칸에 바로 지시를 입력해도 됩니다.</div>
+              </GuideCard>
             ) : (
               <div className="grid gap-3 p-4 md:grid-cols-2">
                 {projects.map((p) => (

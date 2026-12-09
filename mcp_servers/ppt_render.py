@@ -494,14 +494,25 @@ def export_with_powerpoint(pptx_path: Path, out_dir: Path, width: int = 1280, he
     import pythoncom  # type: ignore[import-not-found]
     import win32com.client  # type: ignore[import-not-found]
 
+    from core.ppt_lock import ppt_com_lock
+
     out_dir.mkdir(parents=True, exist_ok=True)
-    with render_marker() as marker:  # v0.5: 5분 넘게 멈추면 supervisor 가 우리가 띄운 PowerPoint 만 정리
-        return _export_with_powerpoint(pythoncom, win32com.client, pptx_path, out_dir, width, height, marker)
+    # v0.61: PPT QA(ppt 서버)와 .pptx RAG 파싱(rag 서버)이 동시에 COM 을 쓰지 않도록 전역 락으로 1건씩 처리
+    with ppt_com_lock():
+        with render_marker() as marker:  # v0.5: 5분 넘게 멈추면 supervisor 가 우리가 띄운 PowerPoint 만 정리
+            return _export_with_powerpoint(pythoncom, win32com.client, pptx_path, out_dir, width, height, marker)
 
 
 def _export_with_powerpoint(pythoncom: Any, client: Any, pptx_path: Path, out_dir: Path, width: int, height: int,
                             marker: dict[str, Any]) -> list[Path]:
-    pythoncom.CoInitialize()
+    from core.ppt_lock import com_session
+
+    with com_session(pythoncom):  # CoInitialize → finally CoUninitialize 보장
+        return _export_inner(client, pptx_path, out_dir, width, height, marker)
+
+
+def _export_inner(client: Any, pptx_path: Path, out_dir: Path, width: int, height: int,
+                  marker: dict[str, Any]) -> list[Path]:
     app = None
     pres = None
     was_running = False
@@ -524,11 +535,8 @@ def _export_with_powerpoint(pythoncom: Any, client: Any, pptx_path: Path, out_di
             if pres is not None:
                 pres.Close()
         finally:
-            try:
-                if app is not None and not was_running:
-                    app.Quit()
-            finally:
-                pythoncom.CoUninitialize()
+            if app is not None and not was_running:
+                app.Quit()
 
 
 def export_with_libreoffice(file_path: Path, out_dir: Path, width: int = 1280) -> list[Path]:

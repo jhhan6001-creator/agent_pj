@@ -1,12 +1,13 @@
 """공용 HTTP MCP 게이트웨이 일괄 실행기 (명세서 v0.4 5.1).
 
-    python scripts/start_mcp_servers.py            # 9개 서버를 127.0.0.1:8001~8009 에 띄우고 Ctrl+C 까지 유지
+    python scripts/start_mcp_servers.py            # 8개 서버를 127.0.0.1:8001~8008 에 띄우고 Ctrl+C 까지 유지
     python scripts/start_mcp_servers.py --mock     # API 키 없이 (모의 LLM/임베딩)
     python scripts/start_mcp_servers.py --write-antigravity-config
                                                    # .env 의 토큰으로 .agents/mcp_config.json 을 만들고 종료
 
-  8001 rd_rag | 8002 rd_ppt | 8003 rd_research | 8004 rd_compute | 8005 rd_blackboard
-  8006 rd_artifact_curator | 8007 rd_rag_admin | 8008 rd_meeting_milestone | 8009 rd_lab_data   (v0.6)
+  8001 rd_rag (+RAG 정화 도구 통합, v0.61) | 8002 rd_ppt | 8003 rd_research | 8004 rd_compute | 8005 rd_blackboard
+  8006 rd_artifact_curator | 8007 rd_meeting_milestone | 8008 rd_lab_data
+  (v0.61: rd_rag_admin 은 Qdrant 파일 잠금 충돌을 없애려고 rd_rag 안으로 합쳤다)
 
 서버가 켜져 있으면 `python run.py` 본체도 자동으로 이 HTTP 서버를 쓴다(MCP_TRANSPORT=auto).
 그래서 본체와 팀장님 Antigravity App 이 같은 Qdrant 를 동시에 써도 파일 잠금 충돌이 없다.
@@ -28,7 +29,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core.config import DEFAULT_LEAD_TOKEN, Settings, load_settings  # noqa: E402
-from core.mcp_client import ANTIGRAVITY_NAMES, SERVERS, port_open, server_port, server_url  # noqa: E402
+from core.mcp_client import ANTIGRAVITY_NAMES, RETIRED_ANTIGRAVITY_NAMES, SERVERS, port_open, server_port, server_url  # noqa: E402
 
 
 def antigravity_config(settings: Settings) -> dict:
@@ -56,6 +57,8 @@ def write_antigravity_config(settings: Settings, path: Path | None = None, merge
         except json.JSONDecodeError:
             old = {}
         servers = dict(old.get("mcpServers") or {})
+        for retired in RETIRED_ANTIGRAVITY_NAMES:  # v0.61: 없앤 서버(rd_rag_admin) 설정은 지운다
+            servers.pop(retired, None)
         servers.update(data["mcpServers"])
         data = {**old, "mcpServers": servers}
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -81,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
         except (AttributeError, ValueError):
             pass
-    p = argparse.ArgumentParser(description="rd-ax-core HTTP MCP 서버 9종 일괄 실행")
+    p = argparse.ArgumentParser(description="rd-ax-core HTTP MCP 서버 8종 일괄 실행")
     p.add_argument("--mock", action="store_true", help="모의 LLM/임베딩으로 실행 (API 키 불필요)")
     p.add_argument("--env", default=None, help=".env 파일 경로")
     p.add_argument("--only", nargs="*", choices=list(SERVERS), help="일부 서버만 실행")

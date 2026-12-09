@@ -33,16 +33,19 @@ SERVERS = {
     "blackboard": "blackboard_server",
     # v0.6
     "curator": "artifact_curator_server",
-    "rag_admin": "rag_admin_server",
     "meeting": "meeting_milestone_server",
     "lab": "lab_data_server",
 }
-# HTTP 포트 = MCP_BASE_PORT(기본 8001) + 순번
+# HTTP 포트 = MCP_BASE_PORT(기본 8001) + 순번  (v0.61 최종: 8001~8008)
+#   8001 rag(+RAG 정화 통합) | 8002 ppt | 8003 web | 8004 compute | 8005 blackboard
+#   8006 curator | 8007 meeting | 8008 lab
 PORT_OFFSETS = {"rag": 0, "ppt": 1, "web": 2, "compute": 3, "blackboard": 4,
-                "curator": 5, "rag_admin": 6, "meeting": 7, "lab": 8}
+                "curator": 5, "meeting": 6, "lab": 7}
 ANTIGRAVITY_NAMES = {"rag": "rd_rag", "ppt": "rd_ppt", "web": "rd_research", "compute": "rd_compute",
-                     "blackboard": "rd_blackboard", "curator": "rd_artifact_curator", "rag_admin": "rd_rag_admin",
+                     "blackboard": "rd_blackboard", "curator": "rd_artifact_curator",
                      "meeting": "rd_meeting_milestone", "lab": "rd_lab_data"}
+# v0.61 에서 없앤 Antigravity 서버 이름 (전역 설정에 남아 있으면 지운다)
+RETIRED_ANTIGRAVITY_NAMES = ("rd_rag_admin",)
 
 
 def server_port(settings: Settings, server: str) -> int:

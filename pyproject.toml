@@ -1,6 +1,6 @@
 [project]
 name = "rd-ax-core"
-version = "0.4.0"
+version = "0.6.1"
 description = "뷰티디바이스 선행연구팀 AI/AX 멀티 에이전트 코어 + Slack Socket Mode 어댑터"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -29,6 +29,9 @@ dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.32.0",
     "websockets>=13.0",
+    # v0.5 / v0.61
+    "PyJWT[crypto]>=2.8.0",
+    "tenacity>=8.2.0",
 ]
 
 [project.optional-dependencies]

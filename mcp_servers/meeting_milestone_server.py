@@ -1,4 +1,4 @@
-"""필요 미팅 & 작은 마일스톤 MCP 서버 (명세서 v0.6 5.3, HTTP 포트 8008).
+"""필요 미팅 & 작은 마일스톤 MCP 서버 (명세서 v0.6 5.3, HTTP 포트 8007, v0.61).
 
 - register_needed_meeting(...)  : 직군 간 충돌·Go/No-Go 판단이 필요할 때 대시보드에 '필요 미팅' 등록
 - upsert_micro_milestone(...)   : Eval-Kit 발주, 1차 온도 측정 같은 작은 할 일 등록/완료 처리
@@ -140,4 +140,4 @@ mcp = build_server()
 if __name__ == "__main__":
     from mcp_servers.http_runner import serve
 
-    serve(mcp, default_port=8008)
+    serve(mcp, default_port=8007)
