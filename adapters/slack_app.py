@@ -321,7 +321,7 @@ class SlackAdapter:
             try:
                 await client.files_upload_v2(
                     channel=channel, thread_ts=thread_ts, file=str(p), filename=p.name,
-                    title=FILE_TITLES.get(p.suffix.lower(), p.name),
+                    title="PPT Visual QA 보고서" if p.stem.endswith("_qa_report") else FILE_TITLES.get(p.suffix.lower(), p.name),
                 )
             except Exception as exc:  # noqa: BLE001
                 log.exception("파일 업로드 실패: %s", p)
