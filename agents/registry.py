@@ -46,8 +46,40 @@ AGENT_SPECS: dict[str, AgentSpec] = {
 
 log = logging.getLogger("rdax.agents")
 
+
+def _document_text(path: Path, limit: Optional[int] = None) -> str:
+    """PDF(PyMuPDF) / PPTX(python-pptx) 앞부분 텍스트. 실패하면 빈 문자열."""
+    limit = limit or _ATTACH_PREVIEW_CHARS
+    suffix = path.suffix.lower()
+    chunks: list[str] = []
+    try:
+        if suffix == ".pdf":
+            import fitz  # PyMuPDF
+
+            with fitz.open(str(path)) as doc:
+                for i, page in enumerate(doc):
+                    t = page.get_text().strip()
+                    if t:
+                        chunks.append(f"[p.{i + 1}] {t}")
+                    if sum(len(c) for c in chunks) >= limit:
+                        break
+        elif suffix == ".pptx":
+            from pptx import Presentation
+
+            for i, slide in enumerate(Presentation(str(path)).slides):
+                t = " ".join(sh.text_frame.text for sh in slide.shapes if getattr(sh, "has_text_frame", False)).strip()
+                if t:
+                    chunks.append(f"[slide {i + 1}] {t}")
+                if sum(len(c) for c in chunks) >= limit:
+                    break
+    except Exception:  # noqa: BLE001
+        log.debug("첨부 본문 추출 실패: %s", path, exc_info=True)
+        return ""
+    return "\n".join(chunks)[:limit]
+
 # 실행 전에 RAG 지식창고 검색 결과를 자동 주입하는 에이전트 (명세서 v0.2 6.2)
-RAG_AGENTS = {"researcher", "strategist", "hw_eng", "fw_eng", "me_eng"}
+# v0.62.1: planner(PRD) 추가 — 리서치가 인용한 PDF 를 PRD 도 같은 근거로 볼 수 있게
+RAG_AGENTS = {"researcher", "strategist", "planner", "hw_eng", "fw_eng", "me_eng"}
 _KNOWLEDGE_CHARS = 900
 
 KnowledgeFn = Callable[[str, str], Awaitable[list[dict[str, Any]]]]
@@ -267,7 +299,12 @@ class AgentRunner:
         if path.suffix.lower() in _TEXT_SUFFIXES and path.exists():
             text = path.read_text(encoding="utf-8", errors="replace")[:_ATTACH_PREVIEW_CHARS]
             return f"- {path.name}:\n{text}"
-        return f"- {path.name} (경로: {path})"
+        # v0.62.1: PDF/PPTX 도 앞부분 본문을 직접 넣는다 (이전에는 경로만 있어 '본문 확인 불가'로 오판)
+        text = _document_text(path) if path.exists() else ""
+        if text:
+            return (f"- {path.name} (본문 앞부분 {len(text):,}자 발췌. 전체는 지식창고에 등록되어 <knowledge> 로도 제공된다):\n"
+                    f"{text}")
+        return f"- {path.name} (경로: {path}, 본문 추출 불가 — 이 파일 내용을 근거로 단정하지 말 것)"
 
     def system_prompt(self, agent_id: str) -> str:
         base = agent_system_prompt(agent_id)
@@ -316,6 +353,13 @@ class AgentRunner:
                     card.key_metrics[name] = value
         if isinstance(output, PMOAgentOutputLLM):
             report = report.rstrip() + "\n\n" + wbs_markdown(output.wbs)
+        if isinstance(output, PPTAgentOutputLLM):
+            # v0.62.1: 요약 카드의 슬라이드 수는 LLM 추정 대신 실제 SlideDeckSpec 장수로 고정
+            n_slides = len(output.deck.slides)
+            for k in [k for k in card.key_metrics if "슬라이드" in k or "slide" in k.lower() or k in ("장수", "페이지 수")]:
+                card.key_metrics.pop(k)
+            card.key_metrics["slide_count"] = n_slides
+            report = report.rstrip() + f"\n\n> 실제 생성 슬라이드: {n_slides}장 (SlideDeckSpec 기준, 본문의 장수 표기와 다르면 이 값이 맞습니다)\n"
 
         version = self.bb.next_version(project.project_id, spec.artifact_type)
         artifact_id = self.bb.new_artifact_id(project.project_id, spec.artifact_type, version)

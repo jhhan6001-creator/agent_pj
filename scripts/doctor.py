@@ -149,6 +149,18 @@ class Doctor:
             self.add("LEAD_MCP_TOKEN", WARN, "기본값 그대로", ".env 에 LEAD_MCP_TOKEN=아무도 모르는 긴 문자열 을 넣으세요.")
         else:
             self.add("LEAD_MCP_TOKEN", OK, "설정됨")
+        # v0.62.1: 외부 접속 (Cloudflare Tunnel + Access)
+        if not s.public_url:
+            self.add("Cloudflare Access", WARN, "PUBLIC_URL 없음 (외부 접속 미설정)",
+                     "외부 접속을 쓰려면 docs/ziaco_dev_Cloudflare_연결_가이드.md 를 따라 하세요. 이 PC 에서만 쓰면 무시해도 됩니다.")
+        elif not s.require_cf_access:
+            self.add("Cloudflare Access", FAIL, f"{s.public_url} 인데 REQUIRE_CF_ACCESS=false",
+                     ".env 에 REQUIRE_CF_ACCESS=true 로 바꾸세요. 아니면 로그인 없이 누구나 들어올 수 있습니다.")
+        elif not (s.cf_access_team_domain and s.cf_access_aud):
+            self.add("Cloudflare Access", WARN, f"{s.public_url} · 로그인 필수 · 토큰 서명 검증 꺼짐",
+                     ".env 에 CF_ACCESS_TEAM_DOMAIN 과 CF_ACCESS_AUD 를 넣으면 서명까지 검증합니다 (가이드 4단계).")
+        else:
+            self.add("Cloudflare Access", OK, f"{s.public_url} · 로그인 필수 · 서명 검증 ({s.cf_access_team_domain})")
 
     # ------------------------------------------------------------ 3
     def check_powerpoint(self) -> None:
@@ -291,6 +303,19 @@ class Doctor:
     # ------------------------------------------------------------ +
     def check_ops(self) -> None:
         s = self.settings
+        try:  # v0.62.1: 상위 Tier 공통 시드 지식
+            from scripts.ingest_company_kb import load_manifest
+            from scripts.seed_knowledge import SEEDS
+
+            manifest = load_manifest(s)
+            missing = [rel for rel, _t, _d in SEEDS if rel not in manifest]
+            if missing:
+                self.add("공통 시드 지식", WARN, f"미적재 {len(missing)}건 (company/domain Tier 문서 없음)",
+                         "python scripts/seed_knowledge.py 실행 (24시간 모드가 켜져 있으면 시작 30초 뒤 자동 적재도 시도합니다)")
+            else:
+                self.add("공통 시드 지식", OK, f"{len(SEEDS)}건 적재됨 (company · domain/regulatory)")
+        except Exception as exc:  # noqa: BLE001
+            self.add("공통 시드 지식", WARN, f"확인 실패: {exc}")
         if s.daily_cost_limit_usd > 0:
             spent = None
             if s.db_path.exists():

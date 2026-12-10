@@ -35,15 +35,17 @@ QA_CONCURRENCY = 4
 
 QA_PROMPT = """\
 너는 경영진 보고용 슬라이드의 시각 품질 검수자다. 이미지는 16:9 슬라이드 한 장이다.
-아래 3가지만 검사하라. 사소한 취향 문제는 무시한다.
+아래 4가지만 검사하라. 사소한 취향 문제는 무시한다.
 1. overflow: 텍스트가 도형/표 칸/슬라이드 밖으로 넘치거나 잘림
 2. overlap: 텍스트와 표/차트/도형이 겹침
 3. whitespace: 한쪽이 거의 비어 있는 등 심각한 여백 불균형
+4. label: 차트 축 이름·단위·범례가 세로로 쪼개지거나 글자가 깨져 읽기 어려움
+description 에는 어느 위치(제목/표/차트/좌측 본문 등)의 무엇이 문제인지 한 문장으로 쓴다.
 문제가 없으면 passed=true, issues=[] 로 답한다."""
 
 
 class SlideQAIssue(BaseModel):
-    type: Literal["overflow", "overlap", "whitespace"]
+    type: Literal["overflow", "overlap", "whitespace", "label"]
     description: str
 
 
@@ -153,6 +155,7 @@ class PptBuilderService:
             "remaining_issues": {str(k): v for k, v in problems.items()},
             "slide_count": len(deck.slides),
             "render_method": render_method if do_qa else "disabled",
+            "qa_dir": str(qa_dir) if do_qa and qa_dir.exists() else "",
             "template": str(template) if template else "",
             "llm_tokens": sum(u.get("input_tokens", 0) + u.get("output_tokens", 0) for u in usages),
         }

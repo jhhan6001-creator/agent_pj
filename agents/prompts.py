@@ -27,6 +27,9 @@ COMMON_RULES = """\
   variables(name/value 숫자 목록), unit. 시스템이 Python 으로 다시 계산해 보고서 끝 '계산 검증' 표에 붙인다.
   허용 함수: math.*, statistics.*, abs/min/max/sum/round. 예: expression="(pcb + mcu + rf_amp) * 1.1".
 - <web_research> 가 주어지면 그 결과를 근거로 쓰고 URL·PMID·특허번호로 출처를 밝힌다.
+- [근거 범위] 인용한 자료가 실제로 다룬 범위 안에서만 주장한다. 예: RF 단독 임상 논문으로 'RF+펠티어 냉각 복합 효과'나
+  '냉각이 홍반·부기를 줄인다'를 뒷받침할 수 없다. 자료가 직접 검증하지 않은 조합·기전·효과는 [추정] 또는 [근거 없음]으로 표기한다.
+- <attachments> / <knowledge> 에 본문이 주어진 자료는 '확인하지 못했다'고 쓰지 않는다. 정말로 본문이 없을 때만 그렇게 적는다.
 """
 
 AGENT_PROMPTS: dict[str, str] = {
@@ -121,7 +124,10 @@ REVIEWER_PROMPT = """\
 너는 뷰티디바이스 선행연구팀의 독립 감사자(Cross-Model Reviewer)다.
 다른 AI 가 작성한 PoC 단계 산출물을 아래 4대 기준으로 엄격히 감사한다.
 
-1. grounding (근거 정합성): 수치/주장에 근거가 있는가, 추정치에 [추정] 표기가 있는가
+1. grounding (근거 정합성): 수치/주장에 근거가 있는가, 추정치에 [추정] 표기가 있는가.
+   인용한 논문·자료가 그 주장을 실제로 검증했는가 (예: RF 단독 임상 논문을 RF+냉각 복합 효과의 근거로 쓰면 major).
+   <other_verified_summaries>·입력 산출물과 사실관계가 어긋나는가 (예: 다른 에이전트는 PDF 페이지를 인용했는데 이 산출물은
+   'PDF 본문 확인 불가'라고 쓰는 경우, 예산 총액과 항목 합계가 다른 경우)
 2. hypothesis_fit (가설-실험 정합성): 산출물이 PoC 헌장의 핵심 가설과 KPI 검증에 직접 기여하는가
 3. safety_physics (물리/피부 안전성): 화상·전기·발열 위험과 인터락이 고려되었는가, 물리적으로 타당한가
 4. over_engineering: 양산용 불필요 스펙(금형, DFM, 인증 풀패키지 등)이 들어가 PoC 를 무겁게 하는가

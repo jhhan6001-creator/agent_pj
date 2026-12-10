@@ -131,8 +131,19 @@ class Reviewer:
         # 2단계: 교차 모델 LLM 리뷰
         provider = self.reviewer_provider(artifact.author_provider)
         model = self.settings.model_for(provider, reviewer=True)
+        # v0.62.1: 다른 에이전트의 검증된 요약도 함께 줘서 산출물 간 사실관계·예산 불일치를 잡게 한다
+        others = ""
+        try:
+            summaries = {t: c for t, c in self.bb.get_verified_summaries(artifact.project_id).items()
+                         if t != artifact.artifact_type}
+            if summaries:
+                others = "<other_verified_summaries>\n" + "\n".join(
+                    f"- {t}: {c.headline} | 지표: {c.key_metrics}" for t, c in summaries.items()) + \
+                    "\n</other_verified_summaries>\n\n"
+        except Exception:  # noqa: BLE001
+            others = ""
         user_prompt = (
-            "<poc_charter>\n" + charter.model_dump_json(indent=1) + "\n</poc_charter>\n\n"
+            "<poc_charter>\n" + charter.model_dump_json(indent=1) + "\n</poc_charter>\n\n" + others +
             f"<artifact id=\"{artifact.artifact_id}\" type=\"{artifact.artifact_type}\" author=\"{artifact.author.name}\">\n"
             f"<summary>{artifact.summary.model_dump_json()}</summary>\n"
             f"<report>\n{content[:_MAX_REVIEW_CHARS]}\n</report>\n</artifact>"

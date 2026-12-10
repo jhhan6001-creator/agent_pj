@@ -55,6 +55,35 @@ AlertFn = Optional[Callable[[str, str, str], Awaitable[None]]]  # (project_id, t
 RETRYABLE_RUN_STATUSES = ("error", "cancelled", "blocked", "interrupted", "failed")
 
 
+def qa_remaining_lines(res: dict[str, Any]) -> list[str]:
+    """build_presentation 결과의 remaining_issues → '• 5번 슬라이드: ...' 줄 목록 (슬라이드 번호순)."""
+    rem = res.get("remaining_issues") or {}
+    out: list[str] = []
+    for no in sorted(rem, key=lambda k: int(k) if str(k).isdigit() else 999):
+        for issue in rem[no] or []:
+            out.append(f"• {no}번 슬라이드: {issue}")
+    return out
+
+
+def write_qa_report(pptx_path: Path, res: dict[str, Any]) -> str:
+    """PPT 옆에 {이름}_qa_report.md 저장: 결과 요약, 미해결 항목, 자동 수정 이력, 미리보기 이미지 위치."""
+    path = pptx_path.with_name(pptx_path.stem + "_qa_report.md")
+    lines = [f"# PPT Visual QA 보고서 — {pptx_path.name}", "",
+             f"- 슬라이드: {res.get('slide_count')}장",
+             f"- 결과: {'✅ 통과' if res.get('qa_passed') else '⚠️ 일부 미해결'}",
+             f"- 렌더 방식: {res.get('render_method', '')}", ""]
+    rem = qa_remaining_lines(res)
+    lines += ["## 미해결 항목 (슬라이드별)", ""] + (rem or ["- 없음"]) + [""]
+    lines += ["## 자동 수정 이력", "", "| 회차 | 슬라이드 | 문제 | 조치 |", "|---|---|---|---|"]
+    for f in res.get("qa_fix_log") or []:
+        issues = "; ".join(f.get("issues") or []).replace("|", "/")
+        lines.append(f"| {f.get('attempt')} | {f.get('slide_no')} | {issues} | {f.get('action', '')} |")
+    if res.get("qa_dir"):
+        lines += ["", f"검수에 쓴 슬라이드 이미지: {res['qa_dir']}"]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return str(path)
+
+
 # v0.62: EngineResult.kind → projects.latest_run_status
 LATEST_STATUS = {"gate": "waiting_approval", "completed": "completed", "error": "failed", "blocked": "failed",
                  "cancelled": "cancelled", "direct": "completed", "info": "completed", "view": "completed"}
@@ -197,6 +226,27 @@ class Engine:
         pending = [t for t in self._bg if not t.done()]
         if pending:
             await asyncio.wait(pending, timeout=timeout)
+
+    async def ensure_seed_knowledge(self, delay_s: float = 30.0) -> Optional[dict[str, Any]]:
+        """v0.62.1: 상위 Tier(company/domain) 공통 시드 문서가 지식창고에 없으면 자동 적재 (실패해도 무시).
+        24시간 모드에서는 MCP 서버가 뜰 시간을 주려고 잠깐 기다린다."""
+        if not self.settings.seed_on_start or self.settings.mock_llm or self.mcp is None:
+            return None
+        try:
+            from scripts.ingest_company_kb import load_manifest
+            from scripts.seed_knowledge import SEEDS, seed
+
+            manifest = load_manifest(self.settings)
+            if all(rel in manifest for rel, _t, _d in SEEDS):
+                return None
+            await asyncio.sleep(delay_s)
+            res = await seed(self.settings, gateway=self.mcp, echo=lambda *a: log.info(*a))
+            log.info("공통 시드 지식 자동 적재: 적재 %d · 건너뜀 %d · 실패 %d",
+                     len(res["ingested"]), len(res["skipped"]), len(res["failed"]))
+            return res
+        except Exception:  # noqa: BLE001
+            log.warning("공통 시드 지식 자동 적재 실패 (python scripts/seed_knowledge.py 로 직접 실행 가능)", exc_info=True)
+            return None
 
     def learn_from_review(self, project_id: str, run_id: str, agent_id: str, issues: list[Any]) -> None:
         self._spawn(self.rules.from_review(issues, project_id=project_id, run_id=run_id, agent_id=agent_id))
@@ -372,8 +422,19 @@ class Engine:
         if method in ("none", "disabled"):
             qa += ", 이미지 검수 생략(텍스트 넘침 추정만)"
         note = f"📎 PPT 생성 완료 ({res.get('slide_count')}장, {qa}): {res.get('pptx_path')}"
+        files = [res["pptx_path"]]
+        # v0.62.1: 미해결 QA 항목을 슬라이드별로 Slack·대시보드에 바로 보여주고, 상세 보고서 파일도 남긴다
+        remaining = qa_remaining_lines(res)
+        if remaining:
+            note += "\n🔎 *미해결 QA 항목 (슬라이드별)* — 승인 전에 해당 장을 직접 확인해 주세요\n" + "\n".join(remaining[:8])
+            if len(remaining) > 8:
+                note += f"\n… 외 {len(remaining) - 8}건 (QA 보고서 파일 참고)"
+            try:  # 미해결이 있을 때만 상세 보고서 파일을 함께 올린다
+                files.append(write_qa_report(Path(res["pptx_path"]), res))
+            except Exception:  # noqa: BLE001
+                log.warning("QA 보고서 저장 실패", exc_info=True)
         await _emit(on_progress, note)
-        return [res["pptx_path"]], [note]
+        return files, [note]
 
     # ================================================================ 진입점
     async def handle_event(self, event: IncomingEvent, on_progress: ProgressFn = None,
@@ -703,10 +764,14 @@ class Engine:
                     if art and art.status == "verified":
                         self.bb.set_artifact_status(aid, "approved")
                 await _emit(on_progress, "✅ 승인 완료. ⚡ [PPT Builder] 경영진 보고 슬라이드 설계 중...")
+                from .consistency import ppt_budget_instruction
+
                 ppt_task = SubTask(
                     task_id="t_ppt", agent_id="ppt_builder",
-                    instruction="지금까지 승인된 PoC 제안 산출물을 경영진 보고용 슬라이드(SlideDeckSpec)와 스토리보드로 정리하라.",
+                    instruction="지금까지 승인된 PoC 제안 산출물을 경영진 보고용 슬라이드(SlideDeckSpec)와 스토리보드로 정리하라."
+                                + ppt_budget_instruction(gate.get("budget_check")),
                     input_artifact_ids=list(completed.values()),
+                    require_llm_review=True,  # v0.62.1: PPT 도 교차 모델 검토 (이전에는 python:rules 만)
                 )
                 ppt_plan = TaskPlan(tier="tier1_targeted", intent_summary="PoC 제안 PPT 스토리보드 생성", subtasks=[ppt_task])
                 return await self._run_plan(project_id, thread_id, ppt_plan, {}, attachments, on_progress, final_gate=False)
@@ -850,6 +915,10 @@ class Engine:
         final_artifacts = [a for a in (self.bb.get_artifact(aid) for aid in completed.values()) if a]
 
         if final_gate and plan.playbook_id == "pb_poc_proposal":
+            # v0.62.1: 승인 전에 산출물 간 예산 정합성(전략가 총액 vs HW·FW·ME 합계)을 보여준다
+            from .consistency import budget_reconciliation
+
+            budget = budget_reconciliation(final_artifacts, self.bb.get_project(project_id).charter.proto_budget_krw)
             gate = {
                 "kind": "ppt_approval",
                 "thread_id": thread_id,
@@ -858,11 +927,19 @@ class Engine:
                 "attachments": attachments,
                 "awaiting_feedback": False,
                 "final_gate": False,
+                "budget_check": budget,
             }
             self._set_gate(project_id, gate)
+            msg = "🛑 [HumanGate] PoC 제안 검토가 끝났습니다. 경영진 보고용 PPT 생성을 승인해 주세요."
+            gate_notes: list[str] = []
+            if budget:
+                icon = "✅" if budget["consistent"] and not budget["over_budget"] else "⚠️"
+                gate_notes.append(f"{icon} *예산 정합성 점검*\n{budget['message']}")
+                if not budget["consistent"]:
+                    msg += " (⚠️ 예산 총액과 항목 합계가 다릅니다. 아래 점검 결과를 확인하세요)"
             return EngineResult(
-                "gate", "🛑 [HumanGate] PoC 제안 검토가 끝났습니다. 경영진 보고용 PPT 생성을 승인해 주세요.",
-                project_id, thread_id, plan=plan, artifacts=final_artifacts, reviews=reviews, gate=gate, usage=usage,
+                "gate", msg, project_id, thread_id, plan=plan, artifacts=final_artifacts, reviews=reviews, gate=gate,
+                usage=usage, notes=gate_notes,
             )
 
         extra_files, extra_notes, next_actions = await self._finalize_playbook(project_id, plan, final_artifacts, on_progress)
@@ -1029,6 +1106,9 @@ async def _emit(on_progress: ProgressFn, msg: str) -> None:
 def format_result(result: EngineResult, max_artifacts: int = 8) -> str:
     """CLI/Slack 공용 결과 요약 텍스트 (Markdown)."""
     lines = [result.message]
+    # v0.62.1: 예산 점검 · 미해결 QA 같은 부가 안내를 먼저 (Slack 섹션 길이 제한으로 뒤가 잘려도 보이도록)
+    for note in result.notes:
+        lines.append(f"\n{note}")
     for art in result.artifacts[:max_artifacts]:
         card = art.summary
         lines.append(f"\n*{art.author.name}* · `{art.artifact_id}` [{art.status}]")
@@ -1037,8 +1117,6 @@ def format_result(result: EngineResult, max_artifacts: int = 8) -> str:
             lines.append(f"• {f}")
         if card.open_risks:
             lines.append(f"⚠ 리스크: {card.open_risks[0]}")
-    for note in result.notes:
-        lines.append(f"\n{note}")
     if result.gate and result.gate.get("kind") == "escalation":
         for esc in result.gate.get("escalations", []):
             for issue in esc.get("issues", [])[:3]:

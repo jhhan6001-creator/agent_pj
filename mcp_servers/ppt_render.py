@@ -211,13 +211,19 @@ def render_chart(spec: ChartSpec, out_path: Path, size_in: tuple[float, float] =
                 ax.set_xticks([j + width * (n - 1) / 2 for j in idx], labels)
             elif spec.chart_type == "horizontal_bar":
                 ax.set_yticks([j + width * (n - 1) / 2 for j in idx], labels)
-            if spec.unit:
-                (ax.set_xlabel if spec.chart_type == "horizontal_bar" else ax.set_ylabel)(spec.unit)
+            unit = " ".join(str(spec.unit or "").split())[:24]  # v0.62.1: 줄바꿈 제거 · 길이 제한
+            if unit and spec.chart_type == "horizontal_bar":
+                ax.set_xlabel(unit, fontsize=10)
+            elif unit:
+                # 세로(90°) 회전하면 한글 단위가 세로로 쪼개져 보이므로, y축 위쪽에 가로로 표기한다
+                ax.set_ylabel(unit, rotation=0, ha="left", va="bottom", fontsize=10, color="#555555")
+                ax.yaxis.set_label_coords(-0.02, 1.01)
             ax.spines[["top", "right"]].set_visible(False)
             ax.grid(axis="x" if spec.chart_type == "horizontal_bar" else "y", alpha=0.3)
             if len(datasets) > 1:
                 ax.legend(frameon=False)
-        ax.set_title(spec.title, fontsize=13, fontweight="bold", color="#1B2A4A", loc="left")
+        ax.set_title(spec.title, fontsize=13, fontweight="bold", color="#1B2A4A", loc="left",
+                     pad=22 if (spec.unit and spec.chart_type not in ("pie", "horizontal_bar")) else 6)
         fig.tight_layout()
         out_path.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(out_path, dpi=300, facecolor="white")

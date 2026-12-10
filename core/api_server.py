@@ -59,7 +59,7 @@ class Notifier(Protocol):
     async def close_gate_message(self, project_id: str, gate: dict[str, Any], label: str) -> None: ...
 
 
-VERSION = "0.6.2"
+VERSION = "0.6.21"
 
 
 async def slack_connected(notifier: Any) -> bool:

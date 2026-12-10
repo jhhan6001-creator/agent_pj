@@ -98,6 +98,16 @@ powershell -ExecutionPolicy Bypass -File scripts\register_task_scheduler.ps1 -St
 python -m pytest
 ```
 
+## v0.62.1 (PC 확인 피드백 수정)
+
+PC 확인: [docs/v0_621_PC_확인_가이드.md](docs/v0_621_PC_확인_가이드.md)
+- PPT QA 미해결 항목 슬라이드별 노출 + `_qa_report.md`, 차트 y축 단위 가로 표기, Vision QA `label` 검사
+- 첨부 PDF/PPTX 본문 발췌를 에이전트 입력에 포함, Planner 도 RAG 검색, 근거 범위 규칙(에이전트·리뷰어), 리뷰어에 타 산출물 요약 제공
+- `core/consistency.py`: PPT 승인 전 예산 정합성(전략가 총액 vs HW·FW·ME 합계) 표시, PPT 예산 표기 지시
+- PPT 요약 카드 `slide_count` = 실제 장수, PPT Builder 교차 모델 리뷰, 시작 시 시드 지식 자동 적재(`SEED_KNOWLEDGE_ON_START`)
+- `PUBLIC_URL` (예: `https://rd-ax.ziaco.dev`): Slack 승인 메시지의 지휘통제실 바로가기 · 공유 링크 전체 주소.
+  외부 접속 설정: [docs/ziaco_dev_Cloudflare_연결_가이드.md](docs/ziaco_dev_Cloudflare_연결_가이드.md)
+
 ## v0.62 기능 요약 (데이터 정합성 · 학습 루프)
 
 명세: [docs/ai_ax_v0_62.md](docs/ai_ax_v0_62.md) · PC 확인: [docs/v0_62_PC_확인_가이드.md](docs/v0_62_PC_확인_가이드.md)

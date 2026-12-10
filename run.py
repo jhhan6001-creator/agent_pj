@@ -120,6 +120,7 @@ async def main_async(args: argparse.Namespace) -> int:
         return 2
     shown = "localhost" if host in ("127.0.0.1", "0.0.0.0") else host
     print(f"🖥️  지휘통제실: http://{shown}:{port}" + ("  (+ Slack 연결)" if adapter else ""))
+    engine._spawn(engine.ensure_seed_knowledge())  # v0.62.1: 공통 시드 지식이 없으면 자동 적재
     try:
         jobs = [serve_api(engine, adapter, host=host, port=port)]
         if adapter is not None:

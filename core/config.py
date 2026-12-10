@@ -98,6 +98,7 @@ class Settings:
     lead_slack_user_ids: tuple[str, ...] = () # 비용 경고 DM 받을 팀장 Slack ID (비우면 users 표의 lead)
     backup_dir: Optional[Path] = None         # 일일 백업 폴더 (기본: 프로젝트 폴더/backups)
     backup_keep_days: int = 14
+    seed_on_start: bool = True                # v0.62.1: 시작 시 공통 시드 지식이 없으면 자동 적재 (SEED_KNOWLEDGE_ON_START)
     # ---- v0.2: 멀티모달 RAG / PPT / MCP ----
     vision_provider: Provider = "gemini"
     vision_model: str = DEFAULT_VISION_MODEL
@@ -131,6 +132,7 @@ class Settings:
     lead_emails: tuple[str, ...] = ()         # users 표에 없어도 팀장으로 볼 이메일 (처음 설정용)
     permissions_file: Optional[Path] = None   # 관리자 화면에서 저장하는 권한표 (기본: data/permissions.json)
     public_share_links: bool = False          # true 면 /share/<토큰> 링크를 Cloudflare 로그인 없이 열람 허용
+    public_url: str = ""                      # v0.62.1: 외부 접속 주소 (예: https://rd-ax.ziaco.dev). Slack 링크·공유 링크에 사용
 
     def __post_init__(self) -> None:
         from .db_utils import qdrant_dir_name
@@ -266,6 +268,7 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         lead_slack_user_ids=tuple(u.strip() for u in _env("LEAD_SLACK_USER_IDS").replace(";", ",").split(",") if u.strip()),
         backup_dir=Path(_env("BACKUP_DIR")) if _env("BACKUP_DIR") else None,
         backup_keep_days=int(_env("BACKUP_KEEP_DAYS", "14")),
+        seed_on_start=_env_bool("SEED_KNOWLEDGE_ON_START", True),
         vision_provider=vision_provider,  # type: ignore[arg-type]
         vision_model=_env("VISION_MODEL", DEFAULT_VISION_MODEL),
         embedding_provider=embedding_provider,
@@ -294,5 +297,6 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         lead_emails=tuple(e.strip().lower() for e in _env("LEAD_EMAILS").replace(";", ",").split(",") if e.strip()),
         permissions_file=Path(_env("PERMISSIONS_FILE")) if _env("PERMISSIONS_FILE") else None,
         public_share_links=_env_bool("PUBLIC_SHARE_LINKS"),
+        public_url=_env("PUBLIC_URL", "").strip().rstrip("/"),
     )
     return settings
