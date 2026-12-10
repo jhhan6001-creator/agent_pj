@@ -149,7 +149,7 @@ class AXStore:
 
     def list_evidences(self, *, project_id: str = "", grade: str = "", source_type: str = "", q: str = "",
                        verified_only: bool = False, project_ids: Optional[set[str]] = None,
-                       limit: int = 500) -> list[dict[str, Any]]:
+                       limit: int = 500, dedupe: bool = True) -> list[dict[str, Any]]:
         sql, args = "SELECT * FROM research_evidences WHERE 1=1", []
         if project_id:
             sql += " AND project_id = ?"
@@ -172,6 +172,17 @@ class AXStore:
         rows = self._rows(sql, args)
         if project_ids is not None:
             rows = [r for r in rows if r["project_id"] in project_ids]
+        if dedupe:
+            # 같은 과제에서 리서치를 다시 돌리면 같은 주장·출처가 쌓인다 → 최신 1건만
+            seen: set[tuple[str, str, str]] = set()
+            uniq = []
+            for r in rows:
+                key = (r["project_id"], r["claim_summary"].strip(), r["source_ref"].strip())
+                if key in seen:
+                    continue
+                seen.add(key)
+                uniq.append(r)
+            rows = uniq
         return rows
 
     def evidence_stats(self, days: int = 30) -> dict[str, Any]:

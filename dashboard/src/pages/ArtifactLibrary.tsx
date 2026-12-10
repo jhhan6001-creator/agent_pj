@@ -1,6 +1,6 @@
 // v0.6 세부 산출물 & 부분 공유함
 // 카테고리 필터(전체 | 테스트 리포트 | 회로 | 펌웨어 | 기구 | 기획/PPT | 회의록) + 과제별 그룹핑
-// create_partial_share 권한일 때만 체크박스 + [🔗 선택 항목 부분 공유 패키지 생성]
+// create_partial_share 권한일 때만 체크박스 + [선택 항목 부분 공유 패키지 생성]
 import { useEffect, useMemo, useState } from "react";
 import { Copy, ExternalLink, FileText, Library as LibIcon, Link2, Lock, Trash2 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -11,17 +11,19 @@ import { useAuth } from "../context/AuthContext";
 
 const GROUP_ORDER = ["all", "test", "circuit", "firmware", "mechanical", "planning", "meeting", "other"];
 const VIS: Record<string, { label: string; cls: string }> = {
-  team: { label: "팀 공개", cls: "text-slate-400" },
+  team: { label: "팀 공개", cls: "text-zinc-400" },
   lead_only: { label: "팀장 전용", cls: "text-amber-300" },
-  shared_link: { label: "공유 링크", cls: "text-sky-300" },
+  shared_link: { label: "공유 링크", cls: "text-zinc-300" },
 };
 
-export default function ArtifactLibrary({ projects, tick, toast }: {
+export default function ArtifactLibrary({ projects, tick, toast, lockProject }: {
   projects: Project[]; tick: number; toast: (t: string, tone?: "info" | "ok" | "err") => void;
+  lockProject?: string; // v0.7: 과제 워크스페이스 안에서는 그 과제만
 }) {
   const { can } = useAuth();
   const [group, setGroup] = useState("all");
-  const [pid, setPid] = useState("");
+  const [pidState, setPid] = useState("");
+  const pid = lockProject ?? pidState;
   const [lib, setLib] = useState<Library | null>(null);
   const [err, setErr] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
@@ -64,17 +66,17 @@ export default function ArtifactLibrary({ projects, tick, toast }: {
   return (
     <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
       <div className="space-y-4">
-        <Card title="세부 산출물 라이브러리" icon={<LibIcon className="h-4 w-4 text-sky-400" />}
-          right={
+        <Card title="세부 산출물 라이브러리" icon={<LibIcon className="h-4 w-4 text-zinc-400" />}
+          right={lockProject === undefined ? (
             <select className="input w-52 py-0.5 text-xs font-normal" value={pid} onChange={(e) => setPid(e.target.value)}>
               <option value="">전체 과제</option>
               {projects.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
             </select>
-          }>
-          <div className="flex flex-wrap gap-1 border-b border-slate-800 px-4 py-2">
+          ) : null}>
+          <div className="flex flex-wrap gap-1 border-b border-line px-4 py-2">
             {GROUP_ORDER.map((g) => (
               <button key={g} onClick={() => setGroup(g)}
-                className={`rounded-full px-3 py-1 text-xs ${group === g ? "bg-sky-600 text-white" : "bg-slate-800/70 text-slate-300 hover:bg-slate-700"}`}>
+                className={`seg px-2.5 py-1 text-xs ${group === g ? "seg-on" : ""}`}>
                 {g === "all" ? "전체" : lib?.groups[g] ?? g}
                 <span className="ml-1 opacity-70">{g === "all" ? lib?.items.length ?? 0 : lib?.counts[g] ?? 0}</span>
               </button>
@@ -83,28 +85,28 @@ export default function ArtifactLibrary({ projects, tick, toast }: {
           {err ? <Empty>{err}</Empty> : !lib ? <Empty>불러오는 중…</Empty> : items.length === 0 ? (
             <Empty>이 분류의 산출물이 없습니다. 계측 CSV 는 Antigravity 의 rd_lab_data 로 리포트를 만들면 자동 등록됩니다.</Empty>
           ) : (
-            <div className="divide-y divide-slate-800">
+            <div className="divide-y divide-line">
               {byProject.map(([name, list]) => (
                 <section key={name} className="px-4 py-3">
-                  <h3 className="mb-2 text-xs font-semibold text-slate-400">{name} · {list.length}건</h3>
+                  <h3 className="mb-2 text-xs font-semibold text-zinc-400">{name} · {list.length}건</h3>
                   <ul className="space-y-1.5">
                     {list.map((i) => (
-                      <li key={i.artifact_id} className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-2 text-sm">
+                      <li key={i.artifact_id} className="flex items-center gap-2 rounded-lg border border-line bg-ink-950/50 px-3 py-2 text-sm">
                         {lib.can_share && (
-                          <input type="checkbox" className="h-4 w-4 accent-sky-500" checked={picked.includes(i.artifact_id)}
+                          <input type="checkbox" className="h-4 w-4 accent-zinc-500" checked={picked.includes(i.artifact_id)}
                             onChange={() => toggle(i.artifact_id)} aria-label="부분 공유 선택" />
                         )}
-                        <FileText className="h-4 w-4 shrink-0 text-slate-500" />
-                        <button className="min-w-0 flex-1 truncate text-left text-slate-100 hover:text-sky-300" onClick={() => open(i)}>{i.title}</button>
-                        <span className="hidden rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-slate-300 md:inline">{i.sub_category}</span>
+                        <FileText className="h-4 w-4 shrink-0 text-zinc-500" />
+                        <button className="min-w-0 flex-1 truncate text-left text-zinc-100 hover:text-zinc-300" onClick={() => open(i)}>{i.title}</button>
+                        <span className="hidden rounded bg-ink-800 px-1.5 py-0.5 text-[11px] text-zinc-300 md:inline">{i.sub_category}</span>
                         {lib.can_manage ? (
-                          <select className="rounded border border-slate-700 bg-slate-950 px-1 py-0.5 text-[11px] text-slate-300" value={i.visibility}
+                          <select className="rounded border border-line-strong bg-ink-950 px-1 py-0.5 text-[11px] text-zinc-300" value={i.visibility}
                             onChange={(e) => setVis(i, e.target.value)} title="공개 범위">
                             {Object.entries(VIS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                           </select>
                         ) : <span className={`text-[11px] ${VIS[i.visibility]?.cls}`}>{i.visibility === "lead_only" && <Lock className="mr-0.5 inline h-3 w-3" />}{VIS[i.visibility]?.label}</span>}
-                        {i.file_url && <a className="text-slate-500 hover:text-sky-300" href={i.file_url} target="_blank" rel="noreferrer" title="파일 열기"><ExternalLink className="h-4 w-4" /></a>}
-                        <span className="w-24 text-right text-[11px] text-slate-500">{fmtTime(i.created_at).slice(0, 12)}</span>
+                        {i.file_url && <a className="text-zinc-500 hover:text-zinc-300" href={i.file_url} target="_blank" rel="noreferrer" title="파일 열기"><ExternalLink className="h-4 w-4" /></a>}
+                        <span className="w-24 text-right text-[11px] text-zinc-500">{fmtTime(i.created_at).slice(0, 12)}</span>
                       </li>
                     ))}
                   </ul>
@@ -113,16 +115,16 @@ export default function ArtifactLibrary({ projects, tick, toast }: {
             </div>
           )}
           {lib?.can_share && (
-            <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-slate-800 bg-slate-900/95 px-4 py-3">
-              <span className="text-xs text-slate-400">선택 {picked.length}건</span>
+            <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-line bg-ink-850/95 px-4 py-3">
+              <span className="text-xs text-zinc-400">선택 {picked.length}건</span>
               <input className="input w-64" placeholder="공유 제목 (예: RF 열 테스트 결과 공유)" value={title} onChange={(e) => setTitle(e.target.value)} />
               <select className="input w-24" value={days} onChange={(e) => setDays(Number(e.target.value))}>
                 {[1, 7, 14, 30].map((d) => <option key={d} value={d}>{d}일</option>)}
               </select>
               <button className="btn-primary" disabled={picked.length === 0 || picked.length > 5} onClick={share}>
-                <Link2 className="h-4 w-4" />🔗 선택 항목 부분 공유 패키지 생성
+                <Link2 className="h-4 w-4" />선택 항목 부분 공유 패키지 생성
               </button>
-              <span className="text-[11px] text-slate-500">예산·원가·사업성 줄은 자동으로 빠집니다 (최대 5건).</span>
+              <span className="text-[11px] text-zinc-500">예산·원가·사업성 줄은 자동으로 빠집니다 (최대 5건).</span>
             </div>
           )}
         </Card>
@@ -130,8 +132,8 @@ export default function ArtifactLibrary({ projects, tick, toast }: {
 
       <div className="space-y-4">
         {preview && (
-          <Card title={preview.item.title} icon={<FileText className="h-4 w-4 text-sky-400" />}
-            right={<button className="text-xs font-normal text-slate-500 hover:text-slate-200" onClick={() => setPreview(null)}>닫기</button>}>
+          <Card title={preview.item.title} icon={<FileText className="h-4 w-4 text-zinc-400" />}
+            right={<button className="text-xs font-normal text-zinc-500 hover:text-zinc-200" onClick={() => setPreview(null)}>닫기</button>}>
             <div className="markdown max-h-[520px] overflow-y-auto px-4 py-2 text-sm">
               <ReactMarkdown remarkPlugins={[remarkGfm]}
                 urlTransform={(u) => (preview.item.file_url && !/^(https?:|data:|\/)/.test(u) ? preview.item.file_url.replace(/[^/]+$/, encodeURIComponent(u)) : u)}>
@@ -141,22 +143,22 @@ export default function ArtifactLibrary({ projects, tick, toast }: {
           </Card>
         )}
         {can("create_partial_share") && (
-          <Card title={`공유 링크 (${shares.filter((s) => !s.revoked && !s.expired).length})`} icon={<Link2 className="h-4 w-4 text-sky-400" />}>
+          <Card title={`공유 링크 (${shares.filter((s) => !s.revoked && !s.expired).length})`} icon={<Link2 className="h-4 w-4 text-zinc-400" />}>
             {shares.length === 0 ? <Empty>아직 만든 공유 링크가 없습니다.</Empty> : (
-              <ul className="max-h-96 divide-y divide-slate-800 overflow-y-auto">
+              <ul className="max-h-96 divide-y divide-line overflow-y-auto">
                 {shares.map((s) => (
                   <li key={s.token} className={`px-4 py-2 text-sm ${s.revoked || s.expired ? "opacity-50" : ""}`}>
                     <div className="flex items-center gap-2">
-                      <span className="min-w-0 flex-1 truncate text-slate-200">{s.title}</span>
+                      <span className="min-w-0 flex-1 truncate text-zinc-200">{s.title}</span>
                       {!s.revoked && !s.expired && <>
-                        <a className="text-slate-500 hover:text-sky-300" href={s.url} target="_blank" rel="noreferrer" title="열기"><ExternalLink className="h-4 w-4" /></a>
-                        <button className="text-slate-500 hover:text-sky-300" title="주소 복사"
+                        <a className="text-zinc-500 hover:text-zinc-300" href={s.url} target="_blank" rel="noreferrer" title="열기"><ExternalLink className="h-4 w-4" /></a>
+                        <button className="text-zinc-500 hover:text-zinc-300" title="주소 복사"
                           onClick={() => navigator.clipboard?.writeText(`${window.location.origin}${s.url}`).then(() => toast("주소를 복사했습니다.", "ok"))}><Copy className="h-4 w-4" /></button>
-                        <button className="text-slate-500 hover:text-rose-400" title="회수"
+                        <button className="text-zinc-500 hover:text-rose-400" title="회수"
                           onClick={() => api.revokeShare(s.token).then(() => { toast("공유 링크를 회수했습니다.", "ok"); loadShares(); })}><Trash2 className="h-4 w-4" /></button>
                       </>}
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[11px] text-zinc-500">
                       {s.artifact_ids.length}건 · 민감 {s.removed_lines}줄 제외 · {s.revoked ? "회수됨" : s.expired ? "만료" : `${fmtTime(s.expires_at).slice(0, 6)} 까지`}
                     </div>
                   </li>

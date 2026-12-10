@@ -1,0 +1,115 @@
+// v0.7 좌측 슬림 사이드바(240px) 레이아웃 — "이지템 선행연구팀 AX 현황"
+// 메뉴: 현황 홈 · 리서치·근거 DB · 파이프라인 개선(팀장) / 정식 과제 · 탐색방 목록 / 연결 상태 · 사용자 · 팀원 뷰 미리보기
+import type { ReactNode } from "react";
+import { Database, Home, Lock, Sparkles } from "lucide-react";
+import type { Health, Project } from "../api/client";
+import { useAuth } from "../context/AuthContext";
+
+export type Route = { page: "home" } | { page: "research" } | { page: "improve" } | { page: "project"; id: string };
+
+export const routeToHash = (r: Route) => (r.page === "project" ? `p/${encodeURIComponent(r.id)}` : r.page);
+export const hashToRoute = (h: string): Route => {
+  const v = h.replace(/^#/, "");
+  if (v.startsWith("p/")) return { page: "project", id: decodeURIComponent(v.slice(2)) };
+  if (v === "research" || v === "improve") return { page: v };
+  return { page: "home" };
+};
+
+const SIGNAL_DOT: Record<string, string> = { ok: "bg-zinc-500", review_rejected: "bg-amber-500", gate_waiting: "bg-rose-500" };
+
+function ProjectRow({ p, active, onClick, hollow = false }: { p: Project; active: boolean; onClick: () => void; hollow?: boolean }) {
+  return (
+    <button onClick={onClick} title={p.channel_name || p.project_name}
+      className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition ${
+        active ? "bg-ink-800 text-zinc-100" : "text-zinc-400 hover:bg-ink-850 hover:text-zinc-200"}`}>
+      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${hollow ? "border border-zinc-500" : SIGNAL_DOT[p.signal] ?? "bg-zinc-500"}
+        ${p.busy ? "animate-pulse bg-zinc-200" : ""}`} />
+      <span className="min-w-0 flex-1 truncate">{p.project_name}</span>
+      {p.project_code && <span className="num shrink-0 text-[10px] text-zinc-600">{p.project_code.replace(/^EZ-\d{4}-/, "")}</span>}
+    </button>
+  );
+}
+
+export default function AppShell({ route, go, projects, connected, health, children }: {
+  route: Route; go: (r: Route) => void; projects: Project[]; connected: boolean; health: Health | null; children: ReactNode;
+}) {
+  const { me, can, setPreview } = useAuth();
+  const isLead = can("manage_rules") || can("manage_users_permissions");
+  const active = projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE");
+  const incubating = projects.filter((p) => p.lifecycle_stage === "INCUBATING");
+  const menu: { r: Route; label: string; icon: typeof Home; show: boolean; lock?: boolean }[] = [
+    { r: { page: "home" }, label: "현황 홈", icon: Home, show: true },
+    { r: { page: "research" }, label: "리서치 · 근거 DB", icon: Database, show: can("view_artifacts") },
+    { r: { page: "improve" }, label: "파이프라인 개선", icon: Sparkles, show: isLead, lock: true },
+  ];
+  const name = me?.display_name || (me?.local ? "이 PC" : me?.email || "");
+  const isOn = (r: Route) => r.page === route.page;
+  const projectId = route.page === "project" ? route.id : "";
+
+  return (
+    <div className="flex h-full min-h-screen bg-ink-950 text-zinc-200">
+      <aside className="sticky top-0 flex h-screen w-[240px] shrink-0 flex-col border-r border-line bg-ink-900">
+        <div className="px-4 pb-3 pt-4">
+          <div className="text-[13px] font-semibold tracking-tight text-zinc-100">이지템 선행연구팀 AX</div>
+          <div className="text-[11px] text-zinc-500">v0.7 · 현황</div>
+        </div>
+        <nav className="space-y-0.5 border-t border-line px-2 py-2">
+          {menu.filter((m) => m.show).map(({ r, label, icon: Icon, lock }) => (
+            <button key={label} onClick={() => go(r)}
+              className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition ${
+                isOn(r) ? "bg-ink-800 text-zinc-100" : "text-zinc-400 hover:bg-ink-850 hover:text-zinc-200"}`}>
+              <Icon className="h-4 w-4 text-zinc-500" />
+              <span className="flex-1 text-left">{label}</span>
+              {lock && <Lock className="h-3 w-3 text-zinc-600" />}
+            </button>
+          ))}
+        </nav>
+        <div className="min-h-0 flex-1 overflow-y-auto border-t border-line px-2 py-2">
+          <div className="px-2 pb-1 pt-1 text-[11px] font-medium text-zinc-500">정식 과제 <span className="num">({active.length})</span></div>
+          {active.length === 0 && <div className="px-2 py-1 text-xs text-zinc-600">없음</div>}
+          {active.map((p) => (
+            <ProjectRow key={p.project_id} p={p} active={projectId === p.project_id} onClick={() => go({ page: "project", id: p.project_id })} />
+          ))}
+          <div className="px-2 pb-1 pt-4 text-[11px] font-medium text-zinc-500">탐색방 · 티키타카 <span className="num">({incubating.length})</span></div>
+          {incubating.length === 0 && <div className="px-2 py-1 text-xs text-zinc-600">없음</div>}
+          {incubating.map((p) => (
+            <ProjectRow key={p.project_id} p={p} hollow active={projectId === p.project_id}
+              onClick={() => go({ page: "project", id: p.project_id })} />
+          ))}
+        </div>
+        <div className="space-y-2 border-t border-line px-4 py-3 text-xs">
+          <div className="flex items-center gap-2 text-zinc-500" title="실시간 연결 (끊기면 자동으로 다시 연결합니다)">
+            <span className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-emerald-500" : "bg-amber-500"}`} />
+            {connected ? "실시간 연결됨" : "재연결 중"}
+            {health?.mock && <span className="ml-auto text-zinc-600">모의 LLM</span>}
+          </div>
+          {me && (
+            <div className="flex items-center gap-2">
+              <span className="flex h-6 w-6 items-center justify-center rounded bg-ink-800 text-[11px] font-semibold text-zinc-300">
+                {(name || "?").slice(0, 1)}
+              </span>
+              <div className="min-w-0 flex-1 truncate text-zinc-300">
+                {name} <span className="text-zinc-500">· {me.role === "lead" ? "관리자" : me.role === "member" ? "팀원" : me.role}</span>
+              </div>
+            </div>
+          )}
+          {me?.local && (
+            <button className="w-full rounded-md border border-line px-2 py-1 text-left text-[11px] text-zinc-400 hover:bg-ink-850"
+              title="이 PC(127.0.0.1)에서 접속할 때만 보입니다"
+              onClick={() => setPreview(me.preview ? null : "member")}>
+              {me.preview ? "팀원 뷰 미리보기 끝내기" : "팀원 뷰 미리보기"}
+            </button>
+          )}
+        </div>
+      </aside>
+      <main className="min-w-0 flex-1">
+        {me?.preview && (
+          <div className="border-b border-line bg-ink-900 px-8 py-2 text-xs text-zinc-400">
+            팀원 권한 화면을 미리 보는 중입니다. 숨겨진 메뉴와 버튼은 실제 팀원 화면과 같습니다.
+          </div>
+        )}
+        <div className="mx-auto max-w-[1360px] px-8 py-6">{children}</div>
+      </main>
+    </div>
+  );
+}

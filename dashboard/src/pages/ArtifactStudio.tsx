@@ -66,7 +66,7 @@ function CharterEditor({ projectId, charter, toast, onSaved }: {
   };
 
   return (
-    <Card title="PoC 헌장 (Charter)" icon={<Scale className="h-4 w-4 text-sky-400" />}
+    <Card title="PoC 헌장 (Charter)" icon={<Scale className="h-4 w-4 text-zinc-400" />}
       right={edit ? (
         <>
           <button className="btn-ghost py-1" onClick={() => setEdit(false)}>취소</button>
@@ -90,12 +90,12 @@ function CharterEditor({ projectId, charter, toast, onSaved }: {
         </div>
       ) : (
         <div className="grid gap-3 p-4 text-sm md:grid-cols-4">
-          <div className="md:col-span-4"><div className="label">핵심 가설</div><div className="text-slate-200">{charter.core_hypothesis || "-"}</div></div>
-          <div><div className="label">시제품 예산</div><div className="text-lg font-semibold text-slate-100">{charter.proto_budget_krw ? fmtKrw(charter.proto_budget_krw) : "-"}</div></div>
-          <div><div className="label">시연 목표</div><div className="text-lg font-semibold text-slate-100">{charter.target_demo_weeks ? `${charter.target_demo_weeks}주` : "-"}</div></div>
+          <div className="md:col-span-4"><div className="label">핵심 가설</div><div className="text-zinc-200">{charter.core_hypothesis || "-"}</div></div>
+          <div><div className="label">시제품 예산</div><div className="text-lg font-semibold text-zinc-100">{charter.proto_budget_krw ? fmtKrw(charter.proto_budget_krw) : "-"}</div></div>
+          <div><div className="label">시연 목표</div><div className="text-lg font-semibold text-zinc-100">{charter.target_demo_weeks ? `${charter.target_demo_weeks}주` : "-"}</div></div>
           <div><div className="label">성공 KPI</div>
-            <div className="space-y-0.5 text-xs text-slate-300">{Object.entries(charter.success_kpis ?? {}).map(([k, v]) => <div key={k}>{k}: {String(v)}</div>)}{Object.keys(charter.success_kpis ?? {}).length === 0 && "-"}</div></div>
-          <div><div className="label">규제 경계</div><div className="text-xs text-slate-300">{charter.regulatory_boundary}</div></div>
+            <div className="space-y-0.5 text-xs text-zinc-300">{Object.entries(charter.success_kpis ?? {}).map(([k, v]) => <div key={k}>{k}: {String(v)}</div>)}{Object.keys(charter.success_kpis ?? {}).length === 0 && "-"}</div></div>
+          <div><div className="label">규제 경계</div><div className="text-xs text-zinc-300">{charter.regulatory_boundary}</div></div>
         </div>
       )}
     </Card>
@@ -168,7 +168,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
       {diff && <CharterEditor projectId={projectId} charter={diff.charter} toast={toast} onSaved={load} />}
 
       <div className="grid gap-5 2xl:grid-cols-2">
-        <Card title="Spec Diff 매트릭스 (헌장 목표 vs 에이전트 추정)" icon={<Scale className="h-4 w-4 text-sky-400" />}
+        <Card title="Spec Diff 매트릭스 (헌장 목표 vs 에이전트 추정)" icon={<Scale className="h-4 w-4 text-zinc-400" />}
           right={diff && (
             <div className="flex gap-1.5 text-xs font-normal">
               {(["OK", "WARNING", "CONFLICT"] as const).map((s) => (
@@ -181,28 +181,28 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
           ) : (
             <div className="max-h-[520px] overflow-y-auto">
               <table className="w-full">
-                <thead className="sticky top-0 bg-slate-900">
+                <thead className="sticky top-0 bg-ink-850">
                   <tr><th className="th">에이전트</th><th className="th">지표</th><th className="th">추정치</th><th className="th">목표</th><th className="th">판정</th></tr>
                 </thead>
                 <tbody>
                   {diff.rows.map((r, i) => (
-                    <tr key={i} className={`border-t border-slate-800 ${r.status === "CONFLICT" ? "bg-rose-950/30" : ""}`}>
-                      <td className="td text-xs text-slate-400">{r.agent}</td>
+                    <tr key={i} className={`border-t border-line ${r.status === "CONFLICT" ? "bg-rose-950/30" : ""}`}>
+                      <td className="td text-xs text-zinc-400">{r.agent}</td>
                       <td className="td text-xs">{r.metric}</td>
                       <td className="td font-mono text-xs">{typeof r.estimate === "number" && r.estimate >= 10000 ? fmtKrw(r.estimate) : String(r.estimate)}</td>
-                      <td className="td text-xs"><div className="text-slate-500">{r.target_label}</div>
+                      <td className="td text-xs"><div className="text-zinc-500">{r.target_label}</div>
                         <div className="font-mono">{typeof r.target === "number" && r.target >= 10000 ? fmtKrw(r.target) : String(r.target)}</div></td>
                       <td className="td"><span className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${DIFF_CLS[r.status]}`}>{r.status}</span>
-                        {r.note && <div className="mt-0.5 text-[11px] text-slate-400">{r.note}</div>}</td>
+                        {r.note && <div className="mt-0.5 text-[11px] text-zinc-400">{r.note}</div>}</td>
                     </tr>
                   ))}
                   {diff.other_metrics.map((r, i) => (
-                    <tr key={`o${i}`} className="border-t border-slate-800/50 text-slate-400">
+                    <tr key={`o${i}`} className="border-t border-line/50 text-zinc-400">
                       <td className="td text-xs">{r.agent}</td>
                       <td className="td text-xs">{r.metric}</td>
                       <td className="td font-mono text-xs">{String(r.estimate)}</td>
-                      <td className="td text-xs text-slate-600">헌장 목표 없음</td>
-                      <td className="td text-[11px] text-slate-600">참고</td>
+                      <td className="td text-xs text-zinc-600">헌장 목표 없음</td>
+                      <td className="td text-[11px] text-zinc-600">참고</td>
                     </tr>
                   ))}
                 </tbody>
@@ -211,56 +211,56 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
           )}
         </Card>
 
-        <Card title="PPT 슬라이드 뷰어" icon={<Presentation className="h-4 w-4 text-sky-400" />}
-          right={slides.length > 0 && <span className="text-xs font-normal text-slate-500">{Math.min(slide, slides.length - 1) + 1} / {slides.length}</span>}>
+        <Card title="PPT 슬라이드 뷰어" icon={<Presentation className="h-4 w-4 text-zinc-400" />}
+          right={slides.length > 0 && <span className="text-xs font-normal text-zinc-500">{Math.min(slide, slides.length - 1) + 1} / {slides.length}</span>}>
           {slides.length === 0 || !cur ? (
             <Empty>PPT 가 생성되면 Vision QA 슬라이드 이미지를 여기서 바로 볼 수 있습니다.</Empty>
           ) : (
             <div className="p-4">
-              <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-slate-950">
+              <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-ink-950">
                 {cur.image_url ? (
                   <img src={cur.image_url} alt={`slide ${cur.slide_no}`} className="h-full w-full object-contain" />
                 ) : (
                   <div className="p-6 text-center">
-                    <div className="text-lg font-semibold text-slate-100">{cur.title}</div>
-                    <ul className="mt-3 space-y-1 text-sm text-slate-300">{(cur.bullets ?? []).map((b, i) => <li key={i}>• {b}</li>)}</ul>
-                    <div className="mt-4 text-xs text-slate-500">(이 PC 에서는 슬라이드 이미지 렌더링이 없어 텍스트로 표시합니다)</div>
+                    <div className="text-lg font-semibold text-zinc-100">{cur.title}</div>
+                    <ul className="mt-3 space-y-1 text-sm text-zinc-300">{(cur.bullets ?? []).map((b, i) => <li key={i}>• {b}</li>)}</ul>
+                    <div className="mt-4 text-xs text-zinc-500">(이 PC 에서는 슬라이드 이미지 렌더링이 없어 텍스트로 표시합니다)</div>
                   </div>
                 )}
-                <button className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-slate-900/80 p-1.5 hover:bg-slate-800 disabled:opacity-30"
+                <button className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-ink-850/80 p-1.5 hover:bg-ink-800 disabled:opacity-30"
                   disabled={slide <= 0} onClick={() => setSlide((s) => s - 1)}><ChevronLeft className="h-5 w-5" /></button>
-                <button className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-slate-900/80 p-1.5 hover:bg-slate-800 disabled:opacity-30"
+                <button className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-ink-850/80 p-1.5 hover:bg-ink-800 disabled:opacity-30"
                   disabled={slide >= slides.length - 1} onClick={() => setSlide((s) => s + 1)}><ChevronRight className="h-5 w-5" /></button>
               </div>
               <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1">
                 {slides.map((s, i) => (
                   <button key={i} onClick={() => setSlide(i)}
-                    className={`h-12 w-20 shrink-0 overflow-hidden rounded border ${i === slide ? "border-sky-500" : "border-slate-700"} bg-slate-950 text-[10px] text-slate-400`}>
+                    className={`h-12 w-20 shrink-0 overflow-hidden rounded border ${i === slide ? "border-zinc-500" : "border-line-strong"} bg-ink-950 text-[10px] text-zinc-400`}>
                     {s.image_url ? <img src={s.image_url} className="h-full w-full object-cover" /> : s.slide_no}
                   </button>
                 ))}
               </div>
               <div className="mt-3">
                 <div className="label">발표 노트 / 예상 Q&A</div>
-                <div className="min-h-12 whitespace-pre-wrap rounded-lg bg-slate-950 p-3 text-sm text-slate-300">{cur.notes || "(노트 없음)"}</div>
+                <div className="min-h-12 whitespace-pre-wrap rounded-lg bg-ink-950 p-3 text-sm text-zinc-300">{cur.notes || "(노트 없음)"}</div>
               </div>
             </div>
           )}
         </Card>
       </div>
 
-      <Card title="산출물 원문" icon={<FileText className="h-4 w-4 text-sky-400" />}>
+      <Card title="산출물 원문" icon={<FileText className="h-4 w-4 text-zinc-400" />}>
         {latest.length === 0 ? (
           <Empty>아직 검증된 산출물이 없습니다.</Empty>
         ) : (
           <div className="grid md:grid-cols-[260px_1fr]">
-            <div className="max-h-[600px] overflow-y-auto border-r border-slate-800 p-2">
+            <div className="max-h-[600px] overflow-y-auto border-r border-line p-2">
               {latest.map((a) => (
                 <button key={a.artifact_id} onClick={() => setOpenArt(a.artifact_id)}
-                  className={`mb-1 w-full rounded-lg px-3 py-2 text-left text-sm ${shown?.artifact_id === a.artifact_id ? "bg-sky-900/40 text-sky-100" : "hover:bg-slate-800"}`}>
-                  <div className="font-medium">{a.author.name} <span className="text-xs text-slate-500">v{a.version}</span></div>
-                  <div className="line-clamp-2 text-xs text-slate-400">{a.summary.headline}</div>
-                  <div className="mt-0.5 text-[10px] text-slate-500">{a.status} · {a.author_model} · {fmtTime(a.created_at)}</div>
+                  className={`mb-1 w-full rounded-lg px-3 py-2 text-left text-sm ${shown?.artifact_id === a.artifact_id ? "bg-ink-850/40 text-zinc-100" : "hover:bg-ink-800"}`}>
+                  <div className="font-medium">{a.author.name} <span className="text-xs text-zinc-500">v{a.version}</span></div>
+                  <div className="line-clamp-2 text-xs text-zinc-400">{a.summary.headline}</div>
+                  <div className="mt-0.5 text-[10px] text-zinc-500">{a.status} · {a.author_model} · {fmtTime(a.created_at)}</div>
                 </button>
               ))}
             </div>
@@ -271,15 +271,15 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
         )}
       </Card>
 
-      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-slate-800 bg-slate-950/95 px-5 py-3 backdrop-blur">
+      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-ink-950/95 px-5 py-3 backdrop-blur">
         <div className="flex flex-wrap items-center gap-3">
           <div className="text-sm">
             {gate ? (
               <span className="text-rose-300">
-                🛑 {gate.kind === "ppt_approval" ? "PoC 검토 완료 · PPT 생성 승인 대기" : gate.kind === "escalation" ? "리뷰 2회 반려 · 팀장 판단 필요" : "입력 대기"}
+                {gate.kind === "ppt_approval" ? "PoC 검토 완료 · PPT 생성 승인 대기" : gate.kind === "escalation" ? "리뷰 2회 반려 · 팀장 판단 필요" : "입력 대기"}
               </span>
             ) : (
-              <span className="text-slate-500">대기 중인 승인 요청 없음</span>
+              <span className="text-zinc-500">대기 중인 승인 요청 없음</span>
             )}
           </div>
           {canGate && <>

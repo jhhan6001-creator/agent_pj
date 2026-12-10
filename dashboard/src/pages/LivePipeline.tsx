@@ -18,7 +18,7 @@ function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
   const Icon = KIND_ICON[data.kind] ?? Bot;
   return (
     <div className={`w-[200px] rounded-xl border-2 px-3 py-2 shadow-lg ${meta.cls} ${selected ? "ring-2 ring-white/60" : ""}`}>
-      <Handle type="target" position={Position.Left} className="!bg-slate-500" />
+      <Handle type="target" position={Position.Left} className="!bg-zinc-500" />
       <div className="flex items-center gap-2">
         <Icon className="h-4 w-4 shrink-0" />
         <div className="truncate text-sm font-semibold">{data.label}</div>
@@ -28,7 +28,7 @@ function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
         <span className="font-medium">{meta.label}</span>
       </div>
       {data.message && <div className="mt-1 line-clamp-2 text-[11px] opacity-70">{data.message}</div>}
-      <Handle type="source" position={Position.Right} className="!bg-slate-500" />
+      <Handle type="source" position={Position.Right} className="!bg-zinc-500" />
     </div>
   );
 }
@@ -107,7 +107,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
     }
   };
 
-  // v0.61: [⏹ 작업 중단] / [🔄 이 단계부터 재시도]
+  // v0.61: [작업 중단] / [이 단계부터 재시도]
   const [busyBtn, setBusyBtn] = useState(false);
   const stopRun = async () => {
     if (!window.confirm("실행 중인 에이전트를 멈출까요? 이미 끝난 단계 결과는 남습니다.")) return;
@@ -144,8 +144,8 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
     <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
       <div className="space-y-5">
         <Card
-          title={<>실시간 에이전트 흐름도 <span className="font-normal text-slate-500">· {project?.project_name ?? projectId}</span></>}
-          icon={<Workflow className="h-4 w-4 text-sky-400" />}
+          title={<>실시간 에이전트 흐름도 <span className="font-normal text-zinc-500">· {project?.project_name ?? projectId}</span></>}
+          icon={<Workflow className="h-4 w-4 text-zinc-400" />}
           right={<>
             {project?.busy && canRun && (
               <button className="btn-ghost border-rose-700 py-1 text-xs text-rose-200 hover:bg-rose-950" onClick={stopRun} disabled={busyBtn}
@@ -166,8 +166,8 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
           {canRetry && (
             <div className="flex flex-wrap items-center gap-3 border-b border-rose-900/60 bg-rose-950/40 px-4 py-2.5 text-sm text-rose-100">
               <span>
-                {runStatus === "cancelled" ? "⏹ 작업이 중단되었습니다." : runStatus === "blocked" ? "⛔ 일일 비용 한도로 멈췄습니다." :
-                  runStatus === "interrupted" ? "⚠️ 프로그램 재시작으로 실행이 끊겼습니다." : "❌ 일부 단계가 실패했습니다."}
+                {runStatus === "cancelled" ? "작업이 중단되었습니다." : runStatus === "blocked" ? "일일 비용 한도로 멈췄습니다." :
+                  runStatus === "interrupted" ? "프로그램 재시작으로 실행이 끊겼습니다." : "일부 단계가 실패했습니다."}
                 {failEvent?.message && <span className="text-rose-300"> {failEvent.agent_id}: {failEvent.message.slice(0, 120)}</span>}
               </span>
               <button className="btn-primary ml-auto py-1 text-xs" onClick={retry} disabled={busyBtn}>
@@ -204,21 +204,21 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
           </div>
         </Card>
 
-        <Card title="실행 타임라인" icon={<History className="h-4 w-4 text-sky-400" />}
-          right={data?.run && <span className="text-xs font-normal text-slate-500">{data.run.run_id} · {data.run.status}</span>}>
+        <Card title="실행 타임라인" icon={<History className="h-4 w-4 text-zinc-400" />}
+          right={data?.run && <span className="text-xs font-normal text-zinc-500">{fmtTime(data.run.started_at)} · {data.run.status}</span>}>
           <div className="max-h-72 overflow-y-auto">
             <table className="w-full">
-              <thead className="sticky top-0 bg-slate-900">
+              <thead className="sticky top-0 bg-ink-850">
                 <tr><th className="th">시각</th><th className="th">노드</th><th className="th">상태</th><th className="th">내용</th><th className="th text-right">토큰</th></tr>
               </thead>
               <tbody>
                 {[...(data?.events ?? [])].reverse().map((e) => (
-                  <tr key={e.id} className="border-t border-slate-800/70">
-                    <td className="td whitespace-nowrap text-xs text-slate-500">{fmtTime(e.created_at)}</td>
-                    <td className="td whitespace-nowrap text-xs">{e.agent_id}{e.task_id ? <span className="text-slate-500"> · {e.task_id}</span> : null}</td>
+                  <tr key={e.id} className="border-t border-line/70">
+                    <td className="td whitespace-nowrap text-xs text-zinc-500">{fmtTime(e.created_at)}</td>
+                    <td className="td whitespace-nowrap text-xs">{e.agent_id}{e.task_id ? <span className="text-zinc-500"> · {e.task_id}</span> : null}</td>
                     <td className="td"><StatusPill status={e.status} /></td>
-                    <td className="td text-xs text-slate-300">{e.message}</td>
-                    <td className="td whitespace-nowrap text-right text-xs text-slate-400">
+                    <td className="td text-xs text-zinc-300">{e.message}</td>
+                    <td className="td whitespace-nowrap text-right text-xs text-zinc-400">
                       {e.input_tokens + e.output_tokens > 0 ? `${(e.input_tokens + e.output_tokens).toLocaleString()}` : ""}
                     </td>
                   </tr>
@@ -230,38 +230,38 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
       </div>
 
       <div className="space-y-5">
-        <Card title="노드 상세" icon={<Bot className="h-4 w-4 text-sky-400" />}>
+        <Card title="노드 상세" icon={<Bot className="h-4 w-4 text-zinc-400" />}>
           {!selNode ? (
             <Empty>흐름도에서 노드를 눌러 SummaryCard 와 리뷰 반려 사유를 확인하세요.</Empty>
           ) : (
             <div className="space-y-4 p-4 text-sm">
               <div className="flex items-center gap-2">
-                <div className="text-base font-semibold text-slate-100">{selNode.data.label}</div>
+                <div className="text-base font-semibold text-zinc-100">{selNode.data.label}</div>
                 <StatusPill status={selNode.data.status} />
               </div>
               {selNode.data.instruction && (
                 <div>
                   <div className="label">지시</div>
-                  <div className="rounded-lg bg-slate-950 p-2 text-xs text-slate-300">{selNode.data.instruction}</div>
+                  <div className="rounded-lg bg-ink-950 p-2 text-xs text-zinc-300">{selNode.data.instruction}</div>
                 </div>
               )}
               {lastSummary && (
                 <div>
                   <div className="label">SummaryCard</div>
-                  <div className="space-y-2 rounded-lg bg-slate-950 p-3">
-                    <div className="font-medium text-slate-100">{lastSummary.headline}</div>
-                    <ul className="list-disc space-y-0.5 pl-4 text-xs text-slate-300">
+                  <div className="space-y-2 rounded-lg bg-ink-950 p-3">
+                    <div className="font-medium text-zinc-100">{lastSummary.headline}</div>
+                    <ul className="list-disc space-y-0.5 pl-4 text-xs text-zinc-300">
                       {(lastSummary.key_findings ?? []).map((f: string, i: number) => <li key={i}>{f}</li>)}
                     </ul>
                     {Object.keys(lastSummary.key_metrics ?? {}).length > 0 && (
                       <div className="grid grid-cols-2 gap-1 text-xs">
                         {Object.entries(lastSummary.key_metrics).map(([k, v]) => (
-                          <div key={k} className="rounded bg-slate-900 px-2 py-1"><span className="text-slate-500">{k}</span> <span className="text-slate-200">{String(v)}</span></div>
+                          <div key={k} className="rounded bg-ink-850 px-2 py-1"><span className="text-zinc-500">{k}</span> <span className="text-zinc-200">{String(v)}</span></div>
                         ))}
                       </div>
                     )}
                     {(lastSummary.open_risks ?? []).length > 0 && (
-                      <div className="text-xs text-amber-300">⚠ {lastSummary.open_risks[0]}</div>
+                      <div className="text-xs text-amber-300">{lastSummary.open_risks[0]}</div>
                     )}
                   </div>
                 </div>
@@ -271,15 +271,15 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                   <div className="label">리뷰 기록 (ReviewIssue)</div>
                   <div className="space-y-2">
                     {reviewEvents.map((r) => (
-                      <div key={r.id} className="rounded-lg border border-slate-800 bg-slate-950 p-2 text-xs">
-                        <div className="flex items-center gap-2"><StatusPill status={r.status} /><span className="text-slate-500">{r.data.reviewer_model}</span></div>
+                      <div key={r.id} className="rounded-lg border border-line bg-ink-950 p-2 text-xs">
+                        <div className="flex items-center gap-2"><StatusPill status={r.status} /><span className="text-zinc-500">{r.data.reviewer_model}</span></div>
                         {(r.data.issues ?? []).map((i: any, k: number) => (
                           <div key={k} className="mt-1.5">
                             <div className="text-amber-200">[{i.severity}/{i.category}] {i.description}</div>
-                            <div className="text-slate-400">→ {i.fix_instruction}</div>
+                            <div className="text-zinc-400">→ {i.fix_instruction}</div>
                           </div>
                         ))}
-                        {(r.data.advisory_notes ?? []).map((n: string, k: number) => <div key={k} className="mt-1 text-slate-400">💡 {n}</div>)}
+                        {(r.data.advisory_notes ?? []).map((n: string, k: number) => <div key={k} className="mt-1 text-zinc-400">{n}</div>)}
                       </div>
                     ))}
                   </div>
@@ -295,9 +295,9 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                 <div className="space-y-1 text-xs">
                   {taskEvents.map((e) => (
                     <div key={e.id} className="flex gap-2">
-                      <span className="text-slate-500">{fmtTime(e.created_at)}</span>
+                      <span className="text-zinc-500">{fmtTime(e.created_at)}</span>
                       <StatusPill status={e.status} />
-                      {e.model && <span className="text-slate-500">{e.model}</span>}
+                      {e.model && <span className="text-zinc-500">{e.model}</span>}
                     </div>
                   ))}
                 </div>
@@ -306,10 +306,10 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
           )}
         </Card>
 
-        <Card title="진행 메시지" icon={<History className="h-4 w-4 text-sky-400" />}>
+        <Card title="진행 메시지" icon={<History className="h-4 w-4 text-zinc-400" />}>
           <div className="max-h-64 space-y-1 overflow-y-auto p-3 text-xs">
-            {runProgress.length === 0 ? <div className="text-slate-500">아직 없음</div> : runProgress.map((p, i) => (
-              <div key={i}><span className="text-slate-500">{fmtTime(p.created_at)} </span>{p.message}</div>
+            {runProgress.length === 0 ? <div className="text-zinc-500">아직 없음</div> : runProgress.map((p, i) => (
+              <div key={i}><span className="text-zinc-500">{fmtTime(p.created_at)} </span>{p.message}</div>
             ))}
           </div>
         </Card>

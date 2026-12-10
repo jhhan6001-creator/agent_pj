@@ -38,9 +38,16 @@ export interface Project {
   updated_at: string;
   busy: boolean;
   active_run_id?: string | null; // v0.61: 실행 중인 DAG (중단 버튼 대상)
+  // v0.7
+  lifecycle_stage?: "INCUBATING" | "ACTIVE" | "ARCHIVED";
+  track_type?: string;
+  track_name?: string;
+  project_code?: string;
+  has_brief?: boolean;
+  channel_name?: string;
 }
 
-// v0.61: 실패·중단·비용 차단된 실행은 [🔄 이 단계부터 재시도] 가능
+// v0.61: 실패·중단·비용 차단된 실행은 [이 단계부터 재시도] 가능
 export const RETRYABLE_RUN = ["error", "cancelled", "blocked", "interrupted", "failed"];
 
 export interface ExecEvent {
@@ -226,6 +233,44 @@ export interface FlowStage { key: string; label: string; status: StageStatus; ar
 export interface Flow {
   project_id: string; project_name: string; stages: FlowStage[]; current_index: number; gate_kind: string;
   busy: boolean; run_id: string; spec_conflicts: number;
+  track_type?: string; track_name?: string; lifecycle_stage?: string; project_code?: string;
+}
+
+// ---------------------------------------------------------------- v0.7
+export interface TrackInfo {
+  track_type: string; name: string; example: string; stages: { key: string; label: string }[];
+  excluded_agents: string[]; excluded_label: string; sub_agents: string[];
+}
+export interface WorkPackage { name: string; discipline: string; start_week: number; duration_weeks: number; deliverable: string }
+export interface Brief {
+  title?: string; necessity?: string; background?: string; evidence?: { point: string; source: string }[];
+  core_technologies?: string[]; materials_parts?: string[]; equipment?: string[]; work_packages?: WorkPackage[];
+  total_weeks?: number; recommended_track?: string; track_reason?: string; skippable?: string[];
+  open_questions?: string[]; updated_at?: string;
+}
+export interface BriefInfo {
+  project_id: string; project_name: string; lifecycle_stage: string; track_type: string; project_code: string;
+  brief: Brief; markdown: string; track: TrackInfo; charter: Charter; busy: boolean;
+}
+export interface Evidence {
+  id: string; project_id: string; project_name?: string; project_code?: string; rq_topic: string; claim_summary: string;
+  quantitative_data: string; source_type: string; source_ref: string; source_title: string; evidence_grade: "A" | "B" | "C";
+  verified_by_sub_verifier: number; verifier_note: string; sub_agent: string; created_at: string; artifact_id: string;
+}
+export interface EvidenceList { items: Evidence[]; summary: Record<string, number>; total: number }
+export interface Improvement {
+  id: string; bucket: "RETRIEVAL" | "RESEARCH" | "PLANNING" | "ENGINEERING"; project_id: string; run_id: string;
+  symptom: string; proposed_action: Record<string, any>; status: string; created_at: string; source: string;
+}
+export interface ImproveKpis {
+  days: number; first_pass_rate: number | null; reviewed_tasks: number;
+  evidence: { total: number; A: number; B: number; C: number; ab_ratio: number | null };
+  rag_citation_rate: number | null; agent_tasks: number; approved_improvements: number; approved_rules: number;
+  pending: Record<string, number>;
+}
+export interface GoldenCase {
+  id: string; project_id: string; track_type: string; title: string; brief: Brief; actual_duration_days: number;
+  key_lessons: string; created_at: string;
 }
 
 export interface PulseMember {
@@ -284,11 +329,9 @@ export interface AdminUser {
 
 export const DISCIPLINE_LABEL: Record<string, string> = { lead: "팀장", planner: "기획", hw: "회로", fw: "펌웨어", me: "기구" };
 export const DISCIPLINE_COLOR: Record<string, string> = {
-  lead: "bg-sky-900/70 text-sky-200 border-sky-700/60",
-  planner: "bg-violet-900/60 text-violet-200 border-violet-700/60",
-  hw: "bg-amber-900/50 text-amber-200 border-amber-700/60",
-  fw: "bg-emerald-900/50 text-emerald-200 border-emerald-700/60",
-  me: "bg-rose-900/50 text-rose-200 border-rose-700/60",
+  // v0.7: 직군 색 배지 대신 단색 (Anti-Slop)
+  lead: "border-zinc-500 text-zinc-200", planner: "border-line-strong text-zinc-300", hw: "border-line-strong text-zinc-300",
+  fw: "border-line-strong text-zinc-300", me: "border-line-strong text-zinc-300",
 };
 
 export const SESSION_EXPIRED = "로그인 세션이 만료되었거나 연결이 끊겼습니다. 새로고침(F5) 후 다시 시도하세요.";
@@ -416,6 +459,29 @@ export const api = {
   deleteUser: (email: string) => req("DELETE", `/api/admin/users/${enc(email)}`),
   setPrivate: (projectId: string, is_private: boolean) =>
     req("PUT", `/api/admin/projects/${enc(projectId)}/private`, { is_private }),
+  // v0.7
+  tracks: () => req<TrackInfo[]>("GET", "/api/tracks"),
+  brief: (projectId: string) => req<BriefInfo>("GET", `/api/projects/${enc(projectId)}/brief`),
+  regenerateBrief: (projectId: string) => req("POST", `/api/projects/${enc(projectId)}/brief/regenerate`),
+  promote: (projectId: string, track_type: string) =>
+    req<{ status: string; thread_id: string }>("POST", `/api/projects/${enc(projectId)}/promote`, { track_type, run_research: true }),
+  setTrack: (projectId: string, track_type: string) => req("PUT", `/api/projects/${enc(projectId)}/track`, { track_type }),
+  setLifecycle: (projectId: string, lifecycle_stage: string) =>
+    req("PUT", `/api/projects/${enc(projectId)}/lifecycle`, { lifecycle_stage }),
+  evidences: (q: { project_id?: string; grade?: string; source_type?: string; q?: string; verified_only?: boolean }) => {
+    const p = new URLSearchParams();
+    Object.entries(q).forEach(([k, v]) => { if (v !== undefined && v !== "" && v !== false) p.set(k, String(v)); });
+    return req<EvidenceList>("GET", `/api/evidences?${p.toString()}`);
+  },
+  improvements: (status = "proposed", bucket = "") =>
+    req<{ items: Improvement[]; counts: Record<string, number> }>("GET", `/api/admin/improvements?status=${enc(status)}&bucket=${enc(bucket)}`),
+  approveImprovement: (id: string, edits: Record<string, any> = {}) =>
+    req<{ applied: string[]; message: string }>("POST", `/api/admin/improvements/${enc(id)}/approve`, edits),
+  dismissImprovement: (id: string) => req("POST", `/api/admin/improvements/${enc(id)}/dismiss`),
+  improveKpis: (days = 30) => req<ImproveKpis>("GET", `/api/admin/improvements/kpis?days=${days}`),
+  goldenCases: () => req<GoldenCase[]>("GET", "/api/admin/golden-cases"),
+  addGolden: (projectId: string, key_lessons: string) => req<GoldenCase>("POST", `/api/projects/${enc(projectId)}/golden`, { key_lessons }),
+  deleteGolden: (id: string) => req("DELETE", `/api/admin/golden-cases/${enc(id)}`),
 };
 
 /** "10분 전" 같은 상대 시간 */

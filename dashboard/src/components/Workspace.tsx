@@ -1,0 +1,180 @@
+// v0.7 과제 워크스페이스 공용 부품: 트랙 스테퍼 · 프로젝트 개요서 · 근거 매트릭스 표
+import type { ReactNode } from "react";
+import type { Brief, Evidence, Flow, StageStatus, TrackInfo } from "../api/client";
+import { GradeMark } from "./ui";
+
+const STEP_TONE: Record<StageStatus, { num: string; label: string; hint: string }> = {
+  done: { num: "bg-zinc-200 text-zinc-900", label: "text-zinc-300", hint: "완료" },
+  in_progress: { num: "border border-zinc-300 text-zinc-100 animate-pulsering", label: "text-zinc-100", hint: "진행 중" },
+  conflict: { num: "border border-rose-500 text-rose-300", label: "text-rose-300", hint: "충돌·반려" },
+  waiting: { num: "border border-amber-500 text-amber-300", label: "text-amber-200", hint: "승인 대기" },
+  todo: { num: "border border-line-strong text-zinc-600", label: "text-zinc-500", hint: "대기 전" },
+};
+
+/** 트랙 맞춤형 컴팩트 스테퍼 (트랙에서 빠진 기구/목업 단계는 아예 표시하지 않는다) */
+export function TrackStepper({ flow, selected, onSelect }: { flow: Flow | null; selected?: string; onSelect?: (key: string) => void }) {
+  if (!flow) return <div className="h-10" />;
+  return (
+    <ol className="flex flex-wrap items-center gap-y-2">
+      {flow.stages.map((s, i) => {
+        const t = STEP_TONE[s.status] ?? STEP_TONE.todo;
+        return (
+          <li key={s.key} className="flex items-center">
+            <button onClick={() => onSelect?.(s.key)} title={`${t.hint}${s.artifact_count ? ` · 산출물 ${s.artifact_count}건` : ""}`}
+              className={`flex items-center gap-2 rounded-md px-2 py-1 transition hover:bg-ink-800 ${selected === s.key ? "bg-ink-800" : ""}`}>
+              <span className={`num flex h-5 w-5 items-center justify-center rounded text-[11px] font-semibold ${t.num}`}>{i + 1}</span>
+              <span className={`text-[13px] ${t.label}`}>{s.label}</span>
+              {s.artifact_count > 0 && <span className="num text-[11px] text-zinc-600">{s.artifact_count}</span>}
+            </button>
+            {i < flow.stages.length - 1 && <span className="mx-1 h-px w-6 bg-line-strong" />}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Section({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+  return (
+    <section className="border-t border-line py-4 first:border-t-0 first:pt-0">
+      <h3 className="mb-2 flex items-baseline gap-2 text-[13px] font-semibold text-zinc-200">
+        <span className="num text-zinc-500">{n}.</span>{title}
+      </h3>
+      <div className="space-y-2 text-sm text-zinc-300">{children}</div>
+    </section>
+  );
+}
+
+function Chips({ label, items }: { label: string; items?: string[] }) {
+  if (!items?.length) return null;
+  return (
+    <div className="flex flex-wrap items-baseline gap-1.5">
+      <span className="w-20 shrink-0 text-xs text-zinc-500">{label}</span>
+      {items.map((x, i) => <span key={i} className="tag">{x}</span>)}
+    </div>
+  );
+}
+
+/** 프로젝트 개요서 (필요성·배경·문헌근거 / 기술·재료·장비 / 작업·일정 / 추천 트랙) */
+export function BriefView({ brief, tracks }: { brief: Brief; tracks: TrackInfo[] }) {
+  const rec = tracks.find((t) => t.track_type === brief.recommended_track);
+  const weeks = Math.max(brief.total_weeks ?? 0, ...(brief.work_packages ?? []).map((w) => (w.start_week ?? 1) + (w.duration_weeks ?? 1) - 1), 1);
+  return (
+    <div>
+      <Section n={1} title="과제 필요성 · 배경 · 1차 문헌 근거">
+        {brief.necessity && <p><span className="text-zinc-500">필요성 </span>{brief.necessity}</p>}
+        {brief.background && <p><span className="text-zinc-500">배경 </span>{brief.background}</p>}
+        {!!brief.evidence?.length && (
+          <ul className="space-y-1 pt-1">
+            {brief.evidence.map((e, i) => (
+              <li key={i} className="flex gap-2 text-[13px]">
+                <span className="num w-5 shrink-0 text-zinc-600">{i + 1}</span>
+                <span className="flex-1">{e.point}{e.source && <span className="ml-1.5 text-zinc-500">({e.source})</span>}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+      <Section n={2} title="필요 핵심 기술 · 재료/부품 · 계측장비">
+        <Chips label="핵심 기술" items={brief.core_technologies} />
+        <Chips label="재료/부품" items={brief.materials_parts} />
+        <Chips label="계측장비" items={brief.equipment} />
+      </Section>
+      <Section n={3} title={`세부 수행 작업 & 개략 일정 (총 ${brief.total_weeks ?? "?"}주)`}>
+        <div className="space-y-1">
+          {(brief.work_packages ?? []).map((w, i) => {
+            const start = Math.max(1, w.start_week ?? 1);
+            const dur = Math.max(1, w.duration_weeks ?? 1);
+            return (
+              <div key={i} className="grid grid-cols-[minmax(160px,1fr)_2fr] items-center gap-3 text-[13px]">
+                <div className="truncate" title={w.deliverable}>
+                  {w.name} {w.discipline && <span className="text-zinc-500">· {w.discipline}</span>}
+                </div>
+                <div className="relative h-4 rounded-sm bg-ink-800">
+                  <div className="absolute top-0 h-4 rounded-sm bg-zinc-500/70"
+                    style={{ left: `${((start - 1) / weeks) * 100}%`, width: `${(dur / weeks) * 100}%` }} />
+                  <span className="num absolute right-1 top-0 text-[10px] leading-4 text-zinc-400">W{start}–{start + dur - 1}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </Section>
+      <Section n={4} title="추천 과제 트랙">
+        <p className="text-zinc-100">{rec?.name ?? brief.recommended_track}</p>
+        {rec && <p className="text-xs text-zinc-500">단계: {rec.stages.map((s) => s.label).join(" → ")}</p>}
+        {brief.track_reason && <p className="text-[13px]">{brief.track_reason}</p>}
+        {!!brief.skippable?.length && <p className="text-[13px] text-zinc-400">생략 가능: {brief.skippable.join(", ")}</p>}
+        {!!brief.open_questions?.length && (
+          <div className="pt-2">
+            <div className="text-xs text-zinc-500">팀이 더 정할 것</div>
+            <ul className="mt-1 list-disc pl-5 text-[13px]">{brief.open_questions.map((q, i) => <li key={i}>{q}</li>)}</ul>
+          </div>
+        )}
+      </Section>
+    </div>
+  );
+}
+
+export const SOURCE_LABEL: Record<string, string> = {
+  paper: "논문", patent: "특허", datasheet: "데이터시트", internal_rag: "사내 RAG", web: "웹",
+};
+export const SUB_LABEL: Record<string, string> = {
+  sub_literature: "학술·문헌", sub_patent_reg: "특허·규제", sub_market_need: "배경·시장", sub_tech_part: "부품·기술",
+};
+
+function SourceRef({ e }: { e: Evidence }) {
+  const url = /^https?:\/\//.test(e.source_ref) ? e.source_ref
+    : /^PMID:\s*(\d+)/i.test(e.source_ref) ? `https://pubmed.ncbi.nlm.nih.gov/${e.source_ref.replace(/\D/g, "")}/` : "";
+  const text = e.source_title || e.source_ref;
+  return url
+    ? <a href={url} target="_blank" rel="noreferrer" className="text-zinc-300 underline decoration-zinc-600 underline-offset-2 hover:text-zinc-100" title={e.source_ref}>{text}</a>
+    : <span title={e.source_ref}>{text}</span>;
+}
+
+/** Evidence Matrix 표 (근거 등급 · RQ · 주장 · 정량 값 · 출처) */
+export function EvidenceTable({ items, showProject = false, onOpenProject }: {
+  items: Evidence[]; showProject?: boolean; onOpenProject?: (id: string) => void;
+}) {
+  if (!items.length) return <div className="px-4 py-8 text-center text-sm text-zinc-500">근거가 아직 없습니다. 정식 발의 후 심층리서치가 끝나면 채워집니다.</div>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead className="border-b border-line">
+          <tr>
+            <th className="th w-12 whitespace-nowrap">등급</th>
+            {showProject && <th className="th">과제</th>}
+            <th className="th">RQ</th>
+            <th className="th">주장</th>
+            <th className="th whitespace-nowrap">정량 값</th>
+            <th className="th">출처</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {items.map((e) => (
+            <tr key={e.id} className={e.verified_by_sub_verifier ? "" : "opacity-60"}>
+              <td className="td"><GradeMark grade={e.evidence_grade} /></td>
+              {showProject && (
+                <td className="td max-w-[160px] truncate text-[13px] text-zinc-400">
+                  <button className="hover:text-zinc-100" onClick={() => onOpenProject?.(e.project_id)}>
+                    {e.project_code ? `${e.project_code} ` : ""}{e.project_name}
+                  </button>
+                </td>
+              )}
+              <td className="td max-w-[180px] text-[13px] text-zinc-400">{e.rq_topic}</td>
+              <td className="td min-w-[280px] text-[13px]">
+                {e.claim_summary}
+                {e.verifier_note && <div className="mt-0.5 text-[11px] text-amber-300/80">{e.verifier_note}</div>}
+              </td>
+              <td className="td num whitespace-nowrap text-[13px] text-zinc-300">{e.quantitative_data || "-"}</td>
+              <td className="td max-w-[260px] text-[13px] text-zinc-400">
+                <div className="text-[11px] text-zinc-600">{SOURCE_LABEL[e.source_type] ?? e.source_type}{e.sub_agent ? ` · ${SUB_LABEL[e.sub_agent] ?? e.sub_agent}` : ""}</div>
+                <div className="truncate"><SourceRef e={e} /></div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

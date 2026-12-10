@@ -98,6 +98,18 @@ powershell -ExecutionPolicy Bypass -File scripts\register_task_scheduler.ps1 -St
 python -m pytest
 ```
 
+## v0.7 (이지템 선행연구팀 AX · 실무 워크플로우 · Researcher 5-Subagent)
+
+PC 확인: [docs/v0_7_PC_확인_가이드.md](docs/v0_7_PC_확인_가이드.md) · 스펙: `ax_v0_7_researcher_ui.md`
+- **탐색방(INCUBATING) → 정식 과제(ACTIVE)**: 새 Slack 채널은 탐색방으로 시작. PDF/PPTX 업로드·대화 → `core/intake_brief.py` 가 프로젝트 개요서(필요성·배경·문헌 근거 / 핵심 기술·부품·계측장비 / WBS·개략 일정 / 추천 트랙) 생성·갱신.
+  팀장이 Slack `[정식 과제 발의]` 모달 또는 대시보드에서 트랙을 골라 발의 → 과제 코드 `EZ-YYYY-NN` 발급 + 심층 리서치(`pb_deep_research`). `INCUBATION_MODE=false` 면 예전처럼 바로 정식 과제.
+- **5개 트랙** (`core/tracks.py`): 회로·소자 검증형 / FW·알고리즘형 / 소재·기구형 / 통합 PoC형(기본) / 기술·특허 스터디형. 트랙에 따라 단계(스테퍼)와 참여 에이전트가 달라짐.
+- **Researcher Lead + 서브에이전트** (`agents/researcher/`, `RESEARCHER_MODE=multi`): 문헌·특허/규제·배경/시장·부품/기술을 병렬 조사 후 `sub_verifier` 가 근거 등급 A/B/C 판정. 수집 출처에 없는 인용은 `[근거 부족 — 추가 조사 필요]`. 결과는 `research_evidences` (근거 매트릭스).
+- **파이프라인 개선** (`core/pipeline_improver.py`, `PIPELINE_IMPROVER`): 리뷰 반려·사람 교정 → RESEARCH/PLANNING/ENGINEERING/SCHEDULE 제안 → 관리자 승인 시 `data/pipeline_tuning.json`(동의어·리서치 힌트·WBS 메모·일정 계수) 또는 규칙에 반영. 모범 과제(golden case)는 다음 개요서의 기준선.
+- **DB v8** (`core/db_v07_migration.py`): 시작 시 자동 + 백업 `data/backups/blackboard_before_v0.7_*.db`. 수동: `python scripts/migrate_v07.py --check`.
+- **대시보드 개편** (v0.63 규칙 포함 — v0.63 은 별도 구현되지 않고 여기 반영): 모노크롬 다크 토큰, 이모지·네온·과한 배지 제거, 원시 ID 대신 과제명/채널명, 좌측 사이드바(현황 홈 · 리서치·근거 DB · 파이프라인 개선 · 정식 과제/탐색방 목록), 과제 워크스페이스(트랙 스테퍼 · 개요서 · 근거표 · 결과 PPT). Slack 이름 캐시는 DB(`slack_names`)에 저장.
+- 새 API: `/api/tracks`, `/api/projects/{id}/brief|promote|track|lifecycle|golden`, `/api/evidences`, `/api/admin/improvements|pipeline-tuning|golden-cases`.
+
 ## v0.62.1 (PC 확인 피드백 수정)
 
 PC 확인: [docs/v0_621_PC_확인_가이드.md](docs/v0_621_PC_확인_가이드.md)
