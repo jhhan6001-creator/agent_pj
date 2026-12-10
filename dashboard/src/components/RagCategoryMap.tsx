@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Database, RefreshCw, RotateCcw, Save, Search, ShieldAlert, Trash2, X } from "lucide-react";
 import { api, fmtTime, type Project, type RagCatalogDoc, type RagChunk, type RagStats } from "../api/client";
-import { Card, Empty } from "./ui";
+import { Card, Empty, GuideCard } from "./ui";
 import { useAuth } from "../context/AuthContext";
 
 const TIERS = ["company", "project", "domain"] as const;
@@ -85,8 +85,11 @@ export default function RagCategoryMap({ tick, projects, toast }: {
           </div>
         }>
         {err ? <Empty>{err}</Empty> : !stats ? <Empty>불러오는 중…</Empty> : stats.total.docs === 0 ? (
-          <Empty>지식창고가 비어 있습니다. Slack 에 PDF/PPTX 를 첨부하거나 scripts/ingest_company_kb.py 로 적재하세요.
-            {stats.sync?.error && <div className="mt-1 text-rose-300">RAG 서버 연결 실패: {stats.sync.error}</div>}</Empty>
+          <GuideCard icon="📚" title="아직 지식창고(RAG)에 문서가 없습니다">
+            <div>Slack 과제 채널에 PDF/PPTX 를 첨부해 <code>@AI팀장</code> 을 멘션하면 자동으로 등록됩니다.</div>
+            <div>사내 공용 자료는 <code>python scripts/ingest_company_kb.py</code> 로 한 번에 적재하세요.</div>
+            {stats.sync?.error && <div className="text-rose-300">RAG 서버 연결 실패: {stats.sync.error}</div>}
+          </GuideCard>
         ) : (
           <div className="grid gap-3 p-4 lg:grid-cols-3">
             {TIERS.map((t) => {

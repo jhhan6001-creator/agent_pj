@@ -68,8 +68,9 @@ export default function App() {
       setProgress((p) => [...p.slice(-199), { ...e, created_at: e.created_at || new Date().toISOString() }]);
     }
     if (e.type === "result") {
-      toast(`${e.project_id ?? ""}: ${e.message ?? ""}`, e.kind === "error" ? "err" : "ok");
+      toast(`${e.project_id ?? ""}: ${e.message ?? ""}`, ["error", "blocked", "cancelled"].includes(e.kind ?? "") ? "err" : "ok");
     }
+    if (e.type === "cost_limit") toast(`⛔ ${e.message ?? "일일 비용 한도 초과"}`, "err");
     bump();
   }, () => {
     // 재연결되면 놓친 상태를 다시 불러온다
@@ -124,7 +125,7 @@ export default function App() {
             <Radio className="h-5 w-5 text-sky-400" />
             <div>
               <div className="text-sm font-bold tracking-wide text-slate-100">RD-AX 지휘통제실</div>
-              <div className="text-[11px] text-slate-500">뷰티디바이스 선행연구팀 · v0.6</div>
+              <div className="text-[11px] text-slate-500">뷰티디바이스 선행연구팀 · v0.62</div>
             </div>
           </div>
           <nav className="flex flex-wrap gap-1">
@@ -152,12 +153,24 @@ export default function App() {
             </select>
             {current && <SignalBadge signal={current.signal} />}
             <span
-              className={`flex items-center gap-1.5 text-xs ${connected ? "text-emerald-400" : "text-rose-400"}`}
-              title="실시간 WebSocket 연결 상태"
+              className={`flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs ${
+                connected ? "border-emerald-700/60 bg-emerald-950/40 text-emerald-300" : "border-amber-700/60 bg-amber-950/40 text-amber-300"}`}
+              title="실시간 WebSocket 연결 상태 (끊기면 자동으로 다시 연결합니다)"
             >
               <Activity className="h-3.5 w-3.5" />
-              {connected ? "실시간" : "재연결 중"}
+              {connected ? "🟢 실시간 연결됨" : "🟡 재연결 중..."}
             </span>
+            {me?.local && (
+              <label className="flex items-center gap-1 rounded-lg border border-dashed border-slate-600 px-2 py-0.5 text-[11px] text-slate-400"
+                title="이 PC(127.0.0.1)에서 접속할 때만 보입니다. Cloudflare 외부 접속에서는 자동으로 숨겨집니다.">
+                개발용 뷰
+                <select className="bg-transparent text-slate-200 outline-none" value={me.preview ? me.role : "lead"}
+                  onChange={(e) => setPreview(e.target.value === "lead" ? null : e.target.value)}>
+                  <option value="lead">팀장(lead)</option>
+                  <option value="member">팀원(member)</option>
+                </select>
+              </label>
+            )}
             {me && (
               <span className="hidden items-center gap-1.5 text-xs text-slate-400 lg:flex" title={me.local ? "이 PC 에서 직접 접속" : "Cloudflare Access 로그인 계정"}>
                 👤 {me.local ? "이 PC" : me.email}

@@ -2,7 +2,7 @@
 // 1. RAG DB 카테고리 현황 맵 & 정화 콘솔   2. API 비용·토큰 관제   3. 팀원 매핑 & 동적 권한 설정 (+ 과제 비공개)
 import { useEffect, useState } from "react";
 import { Eye, KeyRound, Plus, Save, Trash2, UserCog } from "lucide-react";
-import { api, DISCIPLINE_LABEL, type AdminUser, type Project } from "../api/client";
+import { api, DISCIPLINE_LABEL, includeTest, setIncludeTest, type AdminUser, type Project } from "../api/client";
 import CostPanel from "../components/CostPanel";
 import RagCategoryMap from "../components/RagCategoryMap";
 import { Card, Empty } from "../components/ui";
@@ -21,6 +21,7 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
   ];
   const visible = sections.filter((s) => s.show);
   const [sec, setSec] = useState<Section>(visible[0]?.id ?? "rag");
+  const [withTest, setWithTest] = useState(includeTest()); // v0.62
   if (visible.length === 0) return <Card><Empty>관리자 권한이 없습니다.</Empty></Card>;
   const cur = visible.some((s) => s.id === sec) ? sec : visible[0].id;
 
@@ -33,8 +34,17 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
             {s.label}
           </button>
         ))}
+        <label className="ml-auto flex cursor-pointer items-center gap-2 px-3 text-xs text-slate-400"
+          title="v03_test · pc_mock · rf-demo.* 같은 테스트/목업 데이터를 과제 목록과 RAG 맵에 함께 보여줍니다 (이 브라우저에만 적용)">
+          <input type="checkbox" checked={withTest} onChange={(e) => {
+            setIncludeTest(e.target.checked);
+            setWithTest(e.target.checked);
+            reloadProjects();
+          }} />
+          [테스트 항목 포함]
+        </label>
       </div>
-      {cur === "rag" && <RagCategoryMap tick={tick} projects={projects} toast={toast} />}
+      {cur === "rag" && <RagCategoryMap key={String(withTest)} tick={tick} projects={projects} toast={toast} />}
       {cur === "cost" && <CostPanel tick={tick} projects={projects} />}
       {cur === "access" && <AccessPanel projects={projects} toast={toast} reloadProjects={reloadProjects} />}
     </div>

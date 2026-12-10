@@ -24,6 +24,8 @@ uvicorn[standard]>=0.32.0
 websockets>=13.0
 # v0.5: Cloudflare Access JWT 서명 검증 (선택 기능)
 PyJWT[crypto]>=2.8.0
+# v0.61: LLM API 재시도(지수 백오프)
+tenacity>=8.2.0
 # 개발/테스트
 pytest>=8.0
 pytest-asyncio>=0.23

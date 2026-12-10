@@ -24,7 +24,9 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core.blackboard import safe_name  # noqa: E402
+from core.blackboard import is_test_source, safe_name  # noqa: E402
+from core.db_utils import is_test_env  # noqa: E402
+from core.mcp_response import guarded  # noqa: E402
 from core.config import PROJECT_ROOT, Settings, load_settings  # noqa: E402
 from core.llm_clients import LLMClientProtocol  # noqa: E402
 from core.ops_store import rag_doc_id  # noqa: E402
@@ -291,7 +293,7 @@ class RagService:
 
     # -------------------------------------------------------------- 도구 구현
     async def ingest_document(self, file_path: str, tier: str, project_id: str, domain: str = "general",
-                              approval_status: str = "verified") -> dict[str, Any]:
+                              approval_status: str = "verified", is_test: Optional[bool] = None) -> dict[str, Any]:
         from qdrant_client import models
 
         path = Path(file_path)
@@ -311,6 +313,8 @@ class RagService:
         else:
             project_id = GLOBAL
 
+        if is_test is None:  # v0.62: rf-demo.* · 테스트 과제 · RD_AX_ENV=test → 테스트 문서
+            is_test = is_test_source(path.name, project_id) or is_test_env()
         suffix = path.suffix.lower()
         stem = safe_name(path.stem)
         out_dir = self.settings.workspace_dir / safe_name(project_id) / "parsed_pages"
@@ -335,7 +339,7 @@ class RagService:
                     "tier": tier, "project_id": project_id, "domain": domain,
                     "source_file": path.name, "page_no": page.page_no, "chunk_no": ci,
                     "image_path": str(page.image_path) if page.image_path else "",
-                    "approval_status": approval_status, "text": chunk,
+                    "approval_status": approval_status, "is_test": bool(is_test), "text": chunk,
                 }
                 points_payload.append(payload)
                 texts.append(f"[{path.name} p.{page.page_no}]\n{chunk}")
@@ -361,7 +365,8 @@ class RagService:
 
         try:  # v0.6: 카탈로그 동기화 (재적재 시 카테고리·격리 상태는 유지하되 격리 문서는 다시 활성화)
             await asyncio.to_thread(self.catalog.upsert_rag_doc, tier=tier, project_id=project_id, domain=domain,
-                                    source_file=path.name, chunk_count=len(points), status="active")
+                                    source_file=path.name, chunk_count=len(points), status="active",
+                                    is_test=bool(is_test))
         except Exception:  # noqa: BLE001
             log.warning("rag_catalog 갱신 실패", exc_info=True)
 
@@ -372,13 +377,17 @@ class RagService:
             "pages": len(pages), "chunks": len(points), "method": method,
             "multimodal_pages": sum(1 for p in pages if p.image_path is not None),
             "embedding": f"{self.embedder.provider}:{self.embedder.model}", "llm_tokens": tokens,
-            "summary": first.strip()[:300],
+            "summary": first.strip()[:300], "is_test": bool(is_test),
         }
 
     async def search_knowledge(self, query: str, project_id: str, tiers: Optional[list[str]] = None,
-                               domain: Optional[str] = None, top_k: int = 5) -> list[dict[str, Any]]:
+                               domain: Optional[str] = None, top_k: int = 5,
+                               include_test: Optional[bool] = None) -> list[dict[str, Any]]:
+        """include_test: None 이면 RD_AX_ENV=test 일 때만 테스트 문서 포함 (운영 기본은 제외)."""
         from qdrant_client import models
 
+        if include_test is None:
+            include_test = is_test_env()
         tiers = [t for t in (tiers or list(TIERS)) if t in TIERS]
         if not tiers or not query.strip():
             return []
@@ -404,22 +413,36 @@ class RagService:
         must: list[Any] = [models.FieldCondition(key="approval_status", match=models.MatchAny(any=["approved", "verified"]))]
         if domain:
             must.append(models.FieldCondition(key="domain", match=models.MatchValue(value=domain)))
+        must_not: list[Any] = []
+        test_docs: set[str] = set()
+        if not include_test:  # v0.62: 테스트/목업 문서 제외 (페이로드 + 카탈로그 이중 확인)
+            must_not.append(models.FieldCondition(key="is_test", match=models.MatchValue(value=True)))
+            try:
+                test_docs = await asyncio.to_thread(self.catalog.test_doc_ids)
+            except Exception:  # noqa: BLE001
+                log.debug("테스트 문서 목록 조회 실패", exc_info=True)
 
+        limit = max(1, min(top_k, 20))
         vec = (await self.embedder.embed([query], query=True))[0]
         res = await asyncio.to_thread(
-            self.qdrant.query_points, name, query=vec, limit=max(1, min(top_k, 20)),
-            query_filter=models.Filter(must=must, should=should), with_payload=True,
+            self.qdrant.query_points, name, query=vec, limit=limit + (10 if test_docs else 0),
+            query_filter=models.Filter(must=must, should=should, must_not=must_not or None), with_payload=True,
         )
         out = []
         hits: set[str] = set()
         for pt in res.points:
             p = pt.payload or {}
             doc_id = rag_doc_id(p.get("tier", ""), p.get("project_id", ""), p.get("domain", ""), p.get("source_file", ""))
+            if not include_test and (doc_id in test_docs or is_test_source(p.get("source_file", ""), "")):
+                continue
+            if len(out) >= limit:
+                break
             hits.add(doc_id)
             out.append({
                 "text": p.get("text", ""), "source_file": p.get("source_file", ""), "page_no": p.get("page_no", 0),
                 "score": round(float(pt.score), 4), "image_path": p.get("image_path", ""),
                 "tier": p.get("tier", ""), "domain": p.get("domain", ""), "doc_id": doc_id,
+                "is_test": bool(p.get("is_test")),
             })
         try:  # v0.6: 검색 히트 수 (RAG 맵에서 자주 쓰이는 문서 확인)
             await asyncio.to_thread(self.catalog.add_rag_hits, hits)
@@ -444,6 +467,7 @@ class RagService:
                 d = docs.setdefault(key, {"tier": key[0], "project_id": key[1], "domain": key[2],
                                           "source_file": key[3], "chunks": 0, "pages": set(),
                                           "approval_status": p.get("approval_status", ""),
+                                          "is_test": bool(p.get("is_test")) or is_test_source(key[3], key[1]),
                                           "doc_id": rag_doc_id(*key)})
                 d["chunks"] += 1
                 d["pages"].add(p.get("page_no", 0))
@@ -479,7 +503,7 @@ class RagService:
             log.warning("rag_catalog 삭제 실패", exc_info=True)
         return {"source_file": source_file, "tier": tier or "", "project_id": project_id or "", "deleted_chunks": count}
 
-    # ------------------------------------------------------------ v0.6: RAG 정화 (rag_admin MCP / 관리자 모드)
+    # ------------------------------------------------------------ v0.6: RAG 정화 (v0.61 부터 이 서버가 직접 제공 / 관리자 모드)
     async def sync_catalog(self) -> dict[str, Any]:
         """Qdrant 실제 내용 기준으로 rag_catalog 를 맞춘다 (v0.5 이전에 적재한 문서도 카탈로그에 등록)."""
         docs = await self.list_documents()
@@ -488,16 +512,61 @@ class RagService:
             seen.add(d["doc_id"])
             cur = await asyncio.to_thread(self.catalog.get_rag_doc, d["doc_id"])
             status = "quarantined" if d.get("approval_status") == "quarantined" else "active"
-            if cur is None or cur["chunk_count"] != d["chunks"] or cur["status"] != status:
+            is_test = bool(d.get("is_test")) or bool(cur and cur.get("is_test"))
+            if (cur is None or cur["chunk_count"] != d["chunks"] or cur["status"] != status
+                    or bool(cur.get("is_test")) != is_test):
                 await asyncio.to_thread(self.catalog.upsert_rag_doc, tier=d["tier"], project_id=d["project_id"],
                                         domain=d["domain"], source_file=d["source_file"], chunk_count=d["chunks"],
-                                        status=status)
+                                        status=status, is_test=is_test)
         removed = 0
         for row in await asyncio.to_thread(self.catalog.list_rag_docs):
             if row["doc_id"] not in seen:
                 await asyncio.to_thread(self.catalog.delete_rag_doc, row["doc_id"])
                 removed += 1
         return {"documents": len(docs), "removed_stale": removed}
+
+    async def apply_test_flags(self) -> dict[str, Any]:
+        """v0.62: Qdrant 페이로드의 is_test 를 카탈로그(rag_catalog.is_test)·rf-demo.* 규칙과 맞춘다.
+        migrate_v062.py 가 한 번 부르고, 이후에는 적재 시점에 바로 기록된다."""
+        from qdrant_client import models
+
+        name = self.embedder.collection
+        if not await asyncio.to_thread(self.qdrant.collection_exists, name):
+            return {"documents": 0, "marked_test": 0, "updated": 0}
+        docs = await self.list_documents()
+        updated = marked = 0
+        for d in docs:
+            cur = await asyncio.to_thread(self.catalog.get_rag_doc, d["doc_id"])
+            want = bool(cur and cur.get("is_test")) or is_test_source(d["source_file"], d["project_id"])
+            marked += int(want)
+            flt = self._doc_filter(d)
+            want_cnt = (await asyncio.to_thread(
+                self.qdrant.count, name, exact=True, count_filter=models.Filter(
+                    must=flt.must, must_not=[models.FieldCondition(key="is_test",
+                                                                   match=models.MatchValue(value=want))]))).count
+            if want_cnt:  # 아직 값이 다르거나 없는 청크가 있으면 갱신
+                async with self._lock:
+                    await asyncio.to_thread(self.qdrant.set_payload, name, payload={"is_test": want},
+                                            points=models.FilterSelector(filter=flt))
+                updated += 1
+            if cur is not None and bool(cur.get("is_test")) != want:
+                await asyncio.to_thread(self.catalog.set_rag_test_flag, d["doc_id"], want)
+        return {"documents": len(docs), "marked_test": marked, "updated": updated}
+
+    async def category_stats(self, sync: bool = True, include_test: bool = True) -> dict[str, Any]:
+        """v0.61: 옛 rd_rag_admin.get_rag_category_stats 를 이 서버로 통합."""
+        from core.rag_admin import TIER_LABELS
+
+        synced: Any = None
+        if sync:
+            try:
+                synced = await self.sync_catalog()
+            except Exception as exc:  # noqa: BLE001
+                synced = {"error": str(exc)}
+        stats = await asyncio.to_thread(self.catalog.rag_stats, include_test)
+        stats["sync"] = synced
+        stats["tier_labels"] = TIER_LABELS
+        return stats
 
     async def _doc(self, doc_id: str) -> dict[str, Any]:
         row = await asyncio.to_thread(self.catalog.get_rag_doc, doc_id)
@@ -661,32 +730,80 @@ def build_server() -> Any:
         tier: company | project | domain. company/domain 은 project_id 가 GLOBAL 로 저장된다."""
         return await get_service().ingest_document(file_path, tier, project_id, domain)
 
+    # v0.62: 조회형 도구는 모두 JSON Envelope {"ok","count","items","filters","message"} 로 돌려준다.
+    #        0건이어도 빈 문자열이 아니라 {"ok": true, "count": 0, "items": []} 이고, 실패면 ok=false + error_code.
     @mcp.tool
     async def search_knowledge(query: str, project_id: str, tiers: list[str] | None = None,
-                               domain: str | None = None, top_k: int = 5) -> list[dict]:
-        """3-Tier 지식창고 검색. project tier 는 같은 project_id 문서만 반환한다."""
-        return await get_service().search_knowledge(query, project_id, tiers, domain, top_k)
+                               domain: str | None = None, top_k: int = 5, include_test: bool = False) -> dict:
+        """3-Tier 지식창고 검색. project tier 는 같은 project_id 문서만 반환한다.
+        include_test=false(기본)면 테스트/목업 문서(rf-demo.* 등)는 제외한다.
+        반환: {"ok", "count", "items": [{text, source_file, page_no, score, tier, domain, doc_id}], "filters", "message"}"""
+        filters = {"project_id": project_id, "tiers": tiers or ["company", "project", "domain"], "domain": domain or "",
+                   "top_k": top_k, "include_test": include_test}
+        return await guarded("RAG_SEARCH_FAILED", filters, lambda: get_service().search_knowledge(
+            query, project_id, tiers, domain, top_k, include_test=include_test or is_test_env()))
 
     @mcp.tool
-    async def list_documents() -> list[dict]:
-        """지식창고에 적재된 문서 목록 (tier / project_id / domain / source_file / chunks / pages)."""
-        return await get_service().list_documents()
+    async def list_documents(include_test: bool = False) -> dict:
+        """지식창고에 적재된 문서 목록 (tier / project_id / domain / source_file / chunks / pages). Envelope 로 반환."""
+        async def run() -> list[dict]:
+            docs = await get_service().list_documents()
+            return docs if include_test or is_test_env() else [d for d in docs if not d.get("is_test")]
+
+        return await guarded("RAG_LIST_FAILED", {"include_test": include_test}, run)
 
     @mcp.tool
     async def delete_document(source_file: str, tier: str | None = None, project_id: str | None = None) -> dict:
         """지식창고에서 문서를 삭제한다. tier / project_id 를 주면 그 범위만 삭제."""
         return await get_service().delete_document(source_file, tier, project_id)
 
-    # ---- v0.6: RAG 정화 (rag_admin MCP 서버 8007 이 이 도구들을 호출한다. Qdrant 잠금을 이 서버만 가지므로)
+    # ---- v0.6 → v0.61: RAG 정화 도구 통합 (옛 rd_rag_admin 8007 서버는 없앰. Qdrant 폴더는 이 서버만 연다)
+    @mcp.tool
+    async def get_rag_category_stats(include_test: bool = False) -> dict:
+        """RAG 카탈로그를 Qdrant 와 동기화한 뒤 tier × category 별 문서 수 · 청크 수 · 격리 수 · 검색 히트 수를 돌려준다.
+        include_test=false(기본)면 테스트/목업 문서는 집계에서 뺀다."""
+        return await get_service().category_stats(include_test=include_test or is_test_env())
+
+    @mcp.tool
+    async def list_rag_documents(tier: str = "", category: str = "", status: str = "",
+                                 include_test: bool = False) -> dict:
+        """카탈로그 문서 목록 (Envelope). tier: company|project|domain, category: test_report|paper|patent|datasheet|
+        ppt|meeting|spec|other, status: active|quarantined (비우면 전체). include_test=false 면 테스트 문서 제외."""
+        svc = get_service()
+        filters = {"tier": tier, "category": category, "status": status, "include_test": include_test}
+        return await guarded("RAG_CATALOG_FAILED", filters, lambda: asyncio.to_thread(
+            svc.catalog.list_rag_docs, tier=tier or None, category=category or None, status=status or None,
+            include_test=include_test or is_test_env()))
+
+    @mcp.tool
+    async def quarantine_or_delete_document(doc_id: str, action: str) -> dict:
+        """quarantine: AI 검색(search_knowledge)에서 즉시 제외 / restore: 되살리기 /
+        delete_permanent: Qdrant 벡터 + rag_catalog + ingest_manifest.json 기록을 영구 삭제."""
+        return await get_service().set_document_status(doc_id, action)
+
+    @mcp.tool
+    async def set_document_category(doc_id: str, category: str) -> dict:
+        """문서 카테고리 수동 지정: test_report | paper | patent | datasheet | ppt | meeting | spec | other."""
+        row = await asyncio.to_thread(get_service().catalog.set_rag_category, doc_id, category)
+        if row is None:
+            raise ValueError(f"문서를 찾을 수 없습니다: {doc_id}")
+        return row
+
     @mcp.tool
     async def sync_rag_catalog() -> dict:
         """Qdrant 실제 내용 기준으로 rag_catalog(SQLite) 를 동기화한다."""
         return await get_service().sync_catalog()
 
     @mcp.tool
-    async def inspect_document_chunks(doc_id: str) -> list[dict]:
-        """문서(doc_id)의 모든 청크 원문 · 페이지 번호 · 메타데이터."""
-        return await get_service().inspect_document_chunks(doc_id)
+    async def inspect_document_chunks(doc_id: str) -> dict:
+        """문서(doc_id)의 모든 청크 원문 · 페이지 번호 · 메타데이터 (Envelope)."""
+        return await guarded("RAG_INSPECT_FAILED", {"doc_id": doc_id},
+                             lambda: get_service().inspect_document_chunks(doc_id))
+
+    @mcp.tool
+    async def apply_test_flags() -> dict:
+        """v0.62: Qdrant 청크 페이로드의 is_test 를 rag_catalog · rf-demo.* 규칙과 맞춘다 (migrate_v062.py 가 호출)."""
+        return await get_service().apply_test_flags()
 
     @mcp.tool
     async def update_chunk_text(doc_id: str, chunk_id: str, corrected_text: str) -> dict:

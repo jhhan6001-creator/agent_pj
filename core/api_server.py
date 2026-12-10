@@ -27,10 +27,11 @@ from agents.registry import AGENT_SPECS, deck_path_for
 from mcp_servers.artifact_curator_server import ArtifactCuratorService
 from mcp_servers.blackboard_server import BlackboardService
 from mcp_servers.meeting_milestone_server import MeetingMilestoneService
-from mcp_servers.rag_admin_server import RagAdminService
+from core.rag_admin import RagAdminService
 
 from .blackboard import safe_name
 from .config import PROJECT_ROOT
+from .db_utils import is_test_env
 from .mcp_client import SERVERS, port_open, server_port
 from .ops_store import LIBRARY_GROUPS, OpsStore, library_group
 from .rbac import PERMISSION_LABELS, RBAC, UserContext
@@ -58,7 +59,7 @@ class Notifier(Protocol):
     async def close_gate_message(self, project_id: str, gate: dict[str, Any], label: str) -> None: ...
 
 
-VERSION = "0.6.0"
+VERSION = "0.6.2"
 
 
 async def slack_connected(notifier: Any) -> bool:
@@ -482,7 +483,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if slack is None:  # Slack 전송 시에는 SlackAdapter.post_result 가 같은 이벤트를 보낸다
             engine.events.broadcast({"type": "result", "project_id": project_id, "kind": result.kind,
                                      "message": result.message, "text": format_result(result),
-                                     "files": [Path(f).name for f in result.files]})
+                                     "files": [Path(f).name for f in result.files], "run_id": result.run_id})
         else:
             try:
                 await slack.post_engine_result(project_id, thread_id, result)
@@ -517,7 +518,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 "slack_enabled": app.state.notifier is not None,
                 "slack_connected": await slack_connected(app.state.notifier),
                 "mcp_ports": ports, "mcp_ports_up": up,
-                "running_jobs": len(tasks)}
+                "running_jobs": len(tasks), "env": "test" if is_test_env() else "prod",
+                "db": settings.db_path.name}
 
     @app.get("/api/me")
     async def me(request: Request) -> dict[str, Any]:
@@ -542,16 +544,21 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 "mcp_servers": dict(mcp.server_transport) if mcp else {},
                 "ws_clients": engine.events.subscriber_count}
 
+    def _with_test(include_test: Optional[bool]) -> bool:
+        """v0.62: 기본은 테스트/목업 데이터 제외. RD_AX_ENV=test(--mock) 실행에서는 기본 포함."""
+        return is_test_env() if include_test is None else bool(include_test)
+
     @app.get("/api/projects")
-    async def projects(request: Request) -> list[dict[str, Any]]:
+    async def projects(request: Request, include_test: Optional[bool] = None) -> list[dict[str, Any]]:
         ctx = ctx_of(request)
         if not ctx.active:
             raise HTTPException(403, "비활성화된 계정입니다. 팀장에게 문의하세요.")
         visible = project_filter(ctx)
         private = ops.private_projects()
-        out = [p for p in service.list_active_projects() if visible(p["project_id"])]
+        out = [p for p in service.list_active_projects(_with_test(include_test)) if visible(p["project_id"])]
         for p in out:
             p["busy"] = engine.is_busy(p["project_id"])
+            p["active_run_id"] = engine.active_run(p["project_id"])  # v0.61: 중단 버튼 대상
             p["is_private"] = p["project_id"] in private
         return out
 
@@ -560,6 +567,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         ensure_visible(request, project_id)
         project = project_or_404(project_id)
         return {**project.model_dump(mode="json"), "busy": engine.is_busy(project_id),
+                "active_run_id": engine.active_run(project_id),
                 "runs": engine.telemetry.list_runs(project_id, 20)}
 
     @app.post("/api/projects/{project_id}/command", dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
@@ -607,6 +615,30 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         audit(request, "에이전트 재실행", project_id, task_id)
         spawn(run_job(project_id, thread_id, "에이전트 재실행",
                       lambda progress: engine.rerun_task(project_id, run_id, task_id, progress)))
+        return {"status": "started"}
+
+    # ---- v0.61: [⏹ 작업 중단] / [🔄 이 단계부터 재시도]
+    @app.post("/api/projects/{project_id}/cancel", dependencies=[Depends(need("run_commands"))])
+    async def cancel_run(project_id: str, request: Request) -> dict[str, Any]:
+        ensure_visible(request, project_id)
+        res = engine.cancel(project_id)
+        if not res["ok"]:
+            raise HTTPException(409, res["message"])
+        audit(request, "작업 중단", project_id, res.get("run_id", ""))
+        return res
+
+    @app.post("/api/projects/{project_id}/runs/{run_id}/retry",
+              dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
+    async def retry_run(project_id: str, run_id: str, request: Request) -> dict[str, Any]:
+        ensure_visible(request, project_id)
+        if engine.is_busy(project_id):
+            raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
+        run = engine.telemetry.get_run(run_id)
+        if not run or run["project_id"] != project_id:
+            raise HTTPException(404, "실행 기록을 찾을 수 없습니다.")
+        thread_id = run.get("thread_id", "")
+        audit(request, "실패 단계부터 재시도", project_id, run_id)
+        spawn(run_job(project_id, thread_id, "재시도", lambda progress: engine.retry_run(project_id, run_id, progress)))
         return {"status": "started"}
 
     @app.get("/api/projects/{project_id}/spec-diff")
@@ -771,11 +803,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     # ------------------------------------------------------------ RAG 문서
     @app.get("/api/rag/documents", dependencies=[Depends(need("view_rag_map"))])
-    async def rag_documents() -> list[dict[str, Any]]:
+    async def rag_documents(include_test: Optional[bool] = None) -> list[dict[str, Any]]:
         if engine.mcp is None:
             raise HTTPException(503, "MCP 가 꺼져 있습니다 (MCP_ENABLED=0).")
         try:
-            return await engine.mcp.list_documents()
+            return await engine.mcp.list_documents(include_test=_with_test(include_test))
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(502, f"RAG 서버 조회 실패: {exc}") from exc
 
@@ -798,7 +830,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     @app.post("/api/rules")
     async def add_rule(body: RuleBody) -> dict[str, Any]:
         try:
-            rule = engine.telemetry.add_rule(body.domain, body.rule_text, body.source_project_id)
+            # v0.62: 비슷한 규칙이 있으면 새로 만들지 않고 근거 수(evidence_count) +1
+            rule = engine.telemetry.propose_rule(body.domain, body.rule_text, body.source_project_id)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         engine.events.broadcast({"type": "rules", "message": "새 경험 규칙 제안"})
@@ -1005,12 +1038,14 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     # ---- 🔒 관리자 모드: RAG 정화
     @app.get("/api/admin/rag/stats", dependencies=[Depends(need("view_rag_map"))])
-    async def rag_stats(sync: bool = True) -> dict[str, Any]:
-        return await rag_admin.get_rag_category_stats(sync=sync and engine.mcp is not None)
+    async def rag_stats(sync: bool = True, include_test: Optional[bool] = None) -> dict[str, Any]:
+        return await rag_admin.get_rag_category_stats(sync=sync and engine.mcp is not None,
+                                                      include_test=_with_test(include_test))
 
     @app.get("/api/admin/rag/documents", dependencies=[Depends(need("view_rag_map"))])
-    async def rag_catalog_docs(tier: str = "", category: str = "", status: str = "") -> list[dict[str, Any]]:
-        return rag_admin.list_rag_documents(tier, category, status)
+    async def rag_catalog_docs(tier: str = "", category: str = "", status: str = "",
+                               include_test: Optional[bool] = None) -> list[dict[str, Any]]:
+        return rag_admin.list_rag_documents(tier, category, status, include_test=_with_test(include_test))
 
     @app.get("/api/admin/rag/documents/{doc_id}/chunks", dependencies=[Depends(need("view_rag_map"))])
     async def rag_chunks(doc_id: str) -> list[dict[str, Any]]:

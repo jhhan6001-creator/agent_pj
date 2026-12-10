@@ -4,7 +4,7 @@ import type { Project } from "../api/client";
 import ActionRadarWidget from "../components/ActionRadarWidget";
 import FlowPipelineBar from "../components/FlowPipelineBar";
 import TeamPulseWidget from "../components/TeamPulseWidget";
-import { Card, Empty, SignalBadge } from "../components/ui";
+import { Card, GuideCard, SignalBadge } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 
 interface Props {
@@ -23,7 +23,14 @@ export default function OperationsHome({ projects, selected, setSelected, tick, 
     <div className="space-y-5">
       <div className="flex flex-wrap gap-2">
         {projects.length === 0 ? (
-          <Card className="w-full"><Empty>볼 수 있는 과제가 없습니다.{me?.role !== "lead" && " (권한은 팀장에게 문의하세요)"}</Empty></Card>
+          <Card className="w-full">
+            <GuideCard title={<>Slack 채널에 <b>@AI팀장</b>을 초대해 첫 과제를 시작해 보세요</>}>
+              <div>1. 과제용 Slack 채널을 만들고 <code>/invite @AI팀장</code> 으로 봇을 초대합니다.</div>
+              <div>2. <code>@AI팀장 저출력 RF 리프팅 디바이스 PoC 제안서 만들어줘</code> 처럼 멘션하면 과제가 자동으로 생깁니다.</div>
+              <div>3. 진행 상황은 이 화면과 '에이전트 흐름도' 탭에서 실시간으로 볼 수 있습니다.</div>
+              {me?.role !== "lead" && <div className="text-amber-300">과제가 있는데 안 보이면 팀장에게 권한을 문의하세요.</div>}
+            </GuideCard>
+          </Card>
         ) : projects.map((p) => (
           <button key={p.project_id} onClick={() => setSelected(p.project_id)}
             className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition ${

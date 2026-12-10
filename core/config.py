@@ -92,6 +92,12 @@ class Settings:
     llm_retry_base_s: float = 2.0
     llm_fallback: bool = True
     llm_dead_provider_s: float = 1800.0       # 크레딧 부족/키 오류 제공사를 건너뛰는 시간(초)
+    # ---- v0.61: 호출당 타임아웃 / 일일 비용 차단기 ----
+    llm_timeout_s: float = 180.0              # LLM 호출 1회 최대 대기(초). 넘으면 일시 장애로 보고 재시도
+    daily_cost_limit_usd: float = 20.0        # 오늘(이 PC 시각 기준) 누적 API 비용 한도. 넘으면 새 실행 차단 (0 = 끔)
+    lead_slack_user_ids: tuple[str, ...] = () # 비용 경고 DM 받을 팀장 Slack ID (비우면 users 표의 lead)
+    backup_dir: Optional[Path] = None         # 일일 백업 폴더 (기본: 프로젝트 폴더/backups)
+    backup_keep_days: int = 14
     # ---- v0.2: 멀티모달 RAG / PPT / MCP ----
     vision_provider: Provider = "gemini"
     vision_model: str = DEFAULT_VISION_MODEL
@@ -111,7 +117,7 @@ class Settings:
     # ---- v0.4: 웹 지휘통제실 / HTTP MCP 게이트웨이 ----
     lead_mcp_token: str = DEFAULT_LEAD_TOKEN    # X-Lead-Token 헤더 값 (팀장 Antigravity + 본체 내부 호출)
     mcp_host: str = "127.0.0.1"
-    mcp_base_port: int = 8001                 # rag 8001 … blackboard 8005, v0.6: curator 8006, rag_admin 8007, meeting 8008, lab 8009
+    mcp_base_port: int = 8001                 # rag 8001 … blackboard 8005, curator 8006, meeting 8007, lab 8008 (v0.61)
     dashboard_host: str = "127.0.0.1"
     dashboard_port: int = 8000
     # ---- v0.5: 외부 배포(Cloudflare Tunnel + Access) / 보안 ----
@@ -127,12 +133,24 @@ class Settings:
     public_share_links: bool = False          # true 면 /share/<토큰> 링크를 Cloudflare 로그인 없이 열람 허용
 
     def __post_init__(self) -> None:
+        from .db_utils import qdrant_dir_name
+
         if self.qdrant_path is None:
-            self.qdrant_path = self.data_dir / "qdrant_local"
+            # v0.62: RD_AX_ENV=test 면 data/qdrant_test (운영 지식창고와 물리 분리)
+            self.qdrant_path = self.data_dir / qdrant_dir_name()
+
+    @property
+    def is_test_env(self) -> bool:
+        from .db_utils import is_test_env
+
+        return is_test_env()
 
     @property
     def db_path(self) -> Path:
-        return self.data_dir / "blackboard.db"
+        # v0.62: RD_AX_ENV=test 면 data/test_blackboard.db (pytest·목업 실행이 운영 DB 를 오염시키지 않게)
+        from .db_utils import blackboard_db_name
+
+        return self.data_dir / blackboard_db_name()
 
     @property
     def permissions_path(self) -> Path:
@@ -196,6 +214,9 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
     if env_path.exists():
         # Windows 메모장이 붙이는 BOM 을 허용하기 위해 utf-8-sig 사용
         load_dotenv(env_path, encoding="utf-8-sig", override=False)
+    # v0.62: --mock(모의 LLM) 실행은 RD_AX_ENV 를 따로 정하지 않았으면 test 환경으로 (운영 DB/Qdrant 보호)
+    if (mock if mock is not None else _env_bool("LLM_MOCK")):
+        os.environ.setdefault("RD_AX_ENV", "test")
 
     models: dict[Provider, str] = {
         "claude": _env("CLAUDE_MODEL", DEFAULT_MODELS["claude"]),
@@ -240,6 +261,11 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         llm_retry_base_s=float(_env("LLM_RETRY_BASE_SECONDS", "2")),
         llm_fallback=_env_bool("LLM_FALLBACK", True),
         llm_dead_provider_s=float(_env("LLM_SKIP_FAILED_PROVIDER_MINUTES", "30")) * 60,
+        llm_timeout_s=float(_env("LLM_TIMEOUT_SECONDS", "180")),
+        daily_cost_limit_usd=float(_env("DAILY_COST_LIMIT_USD", "20")),
+        lead_slack_user_ids=tuple(u.strip() for u in _env("LEAD_SLACK_USER_IDS").replace(";", ",").split(",") if u.strip()),
+        backup_dir=Path(_env("BACKUP_DIR")) if _env("BACKUP_DIR") else None,
+        backup_keep_days=int(_env("BACKUP_KEEP_DAYS", "14")),
         vision_provider=vision_provider,  # type: ignore[arg-type]
         vision_model=_env("VISION_MODEL", DEFAULT_VISION_MODEL),
         embedding_provider=embedding_provider,

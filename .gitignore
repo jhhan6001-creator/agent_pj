@@ -22,3 +22,6 @@ dashboard/*.tsbuildinfo
 
 # v0.5: supervisor 로그 (자동 생성)
 logs/
+
+# v0.61: 일일 백업 기본 위치 (BACKUP_DIR 미설정 시)
+backups/

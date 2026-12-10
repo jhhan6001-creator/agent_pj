@@ -8,7 +8,8 @@ export const API_BASE_URL = ""; // 동일 출처(Same-Origin) 상대 경로 사�
 
 export type Signal = "ok" | "review_rejected" | "gate_waiting";
 export type NodeStatus =
-  | "idle" | "queued" | "running" | "reviewing" | "rejected" | "passed" | "escalated" | "waiting" | "failed";
+  | "idle" | "queued" | "running" | "reviewing" | "rejected" | "passed" | "escalated" | "waiting" | "failed"
+  | "cancelled" | "blocked";
 
 export interface Charter {
   core_hypothesis: string;
@@ -30,11 +31,17 @@ export interface Project {
   latest_intent: string;
   latest_run_id: string;
   latest_run_status: string;
+  latest_run_updated_at?: string; // v0.62
+  is_test?: boolean; // v0.62: 테스트/목업 과제
   thread_id: string;
   issues: string[];
   updated_at: string;
   busy: boolean;
+  active_run_id?: string | null; // v0.61: 실행 중인 DAG (중단 버튼 대상)
 }
+
+// v0.61: 실패·중단·비용 차단된 실행은 [🔄 이 단계부터 재시도] 가능
+export const RETRYABLE_RUN = ["error", "cancelled", "blocked", "interrupted", "failed"];
 
 export interface ExecEvent {
   type: "execution";
@@ -56,7 +63,7 @@ export interface ExecEvent {
 
 export interface BusEvent {
   type: "execution" | "progress" | "result" | "project" | "rules" | "rag" | "hello" | "audit"
-    | "team_activity" | "milestones" | "permissions";
+    | "team_activity" | "milestones" | "permissions" | "cost_limit";
   project_id?: string;
   message?: string;
   kind?: string;
@@ -149,8 +156,10 @@ export interface Rule {
   domain: string;
   rule_text: string;
   source_project_id: string;
-  status: "pending" | "approved" | "archived";
+  status: "proposed" | "approved" | "archived"; // v0.62: pending → proposed
   created_at: string;
+  evidence_count?: number; // v0.62: 같은 교훈이 반복된 횟수 (근거)
+  source_run_id?: string;
 }
 
 export interface RagDoc {
@@ -321,10 +330,28 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
 
 const enc = encodeURIComponent;
 
+// v0.62: 관리자 화면 [테스트 항목 포함] 토글 (이 브라우저에만 저장). 기본은 테스트/목업 데이터 숨김.
+const TEST_KEY = "rdax.includeTest";
+export const includeTest = (): boolean => {
+  try {
+    return localStorage.getItem(TEST_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+export const setIncludeTest = (on: boolean) => {
+  try {
+    localStorage.setItem(TEST_KEY, on ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+};
+const testQ = () => `include_test=${includeTest()}`;
+
 export const api = {
   health: () => req<Health>("GET", "/api/health"),
   me: () => req<Me>("GET", "/api/me"),
-  projects: () => req<Project[]>("GET", "/api/projects"),
+  projects: () => req<Project[]>("GET", `/api/projects?${testQ()}`),
   command: (projectId: string, message: string, projectName?: string) =>
     req<{ status: string; thread_id: string }>("POST", `/api/projects/${enc(projectId)}/command`, {
       message,
@@ -332,6 +359,8 @@ export const api = {
     }),
   pipeline: (projectId: string, runId?: string) =>
     req<Pipeline>("GET", `/api/projects/${enc(projectId)}/pipeline${runId ? `?run_id=${enc(runId)}` : ""}`),
+  cancelRun: (projectId: string) => req<{ ok: boolean; run_id: string; message: string }>("POST", `/api/projects/${enc(projectId)}/cancel`),
+  retryRun: (projectId: string, runId: string) => req("POST", `/api/projects/${enc(projectId)}/runs/${enc(runId)}/retry`),
   rerun: (projectId: string, runId: string, taskId: string) =>
     req("POST", `/api/projects/${enc(projectId)}/runs/${enc(runId)}/tasks/${enc(taskId)}/rerun`),
   specDiff: (projectId: string) => req<SpecDiff>("GET", `/api/projects/${enc(projectId)}/spec-diff`),
@@ -343,7 +372,7 @@ export const api = {
   putCharter: (projectId: string, charter: Partial<Charter>) =>
     req<{ charter: Charter; changed: Record<string, any>; slack_notified: boolean }>(
       "PUT", `/api/projects/${enc(projectId)}/charter`, charter),
-  ragDocs: () => req<RagDoc[]>("GET", "/api/rag/documents"),
+  ragDocs: () => req<RagDoc[]>("GET", `/api/rag/documents?${testQ()}`),
   ragDelete: (d: RagDoc) =>
     req("DELETE", `/api/rag/documents/${enc(d.source_file)}?tier=${enc(d.tier)}&project_id=${enc(d.project_id)}`),
   rules: () => req<Rule[]>("GET", "/api/rules"),
@@ -368,9 +397,9 @@ export const api = {
     req<ShareResult>("POST", "/api/artifacts/share", { artifact_ids, share_title, expire_days, include_summary }),
   shares: () => req<ShareRow[]>("GET", "/api/artifacts/shares"),
   revokeShare: (token: string) => req("DELETE", `/api/artifacts/shares/${enc(token)}`),
-  ragStats: (sync = true) => req<RagStats>("GET", `/api/admin/rag/stats?sync=${sync}`),
+  ragStats: (sync = true) => req<RagStats>("GET", `/api/admin/rag/stats?sync=${sync}&${testQ()}`),
   ragCatalog: (tier = "", category = "", status = "") =>
-    req<RagCatalogDoc[]>("GET", `/api/admin/rag/documents?tier=${enc(tier)}&category=${enc(category)}&status=${enc(status)}`),
+    req<RagCatalogDoc[]>("GET", `/api/admin/rag/documents?tier=${enc(tier)}&category=${enc(category)}&status=${enc(status)}&${testQ()}`),
   ragChunks: (docId: string) => req<RagChunk[]>("GET", `/api/admin/rag/documents/${enc(docId)}/chunks`),
   ragUpdateChunk: (docId: string, chunkId: string, text: string) =>
     req("PUT", `/api/admin/rag/documents/${enc(docId)}/chunks/${enc(chunkId)}`, { corrected_text: text }),

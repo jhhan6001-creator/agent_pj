@@ -48,7 +48,41 @@ CHARTER_PROMPT = """\
 - 핵심 가설·KPI·규제 경계는 피드백에 새로 언급될 때만 채운다. 언급이 없는 항목은 비운다."""
 
 ProgressFn = Optional[Callable[[str], Awaitable[None]]]
-ResultKind = Literal["direct", "completed", "gate", "view", "info", "error"]
+ResultKind = Literal["direct", "completed", "gate", "view", "info", "error", "cancelled", "blocked"]
+AlertFn = Optional[Callable[[str, str, str], Awaitable[None]]]  # (project_id, thread_id, text) → 팀장 DM 등
+
+# v0.61: 재시도 버튼을 띄울 실행 상태
+RETRYABLE_RUN_STATUSES = ("error", "cancelled", "blocked", "interrupted", "failed")
+
+
+# v0.62: EngineResult.kind → projects.latest_run_status
+LATEST_STATUS = {"gate": "waiting_approval", "completed": "completed", "error": "failed", "blocked": "failed",
+                 "cancelled": "cancelled", "direct": "completed", "info": "completed", "view": "completed"}
+
+
+def friendly_error(error: str) -> str:
+    """에이전트 실패 원인을 팀원이 이해할 수 있는 한 줄로 바꾼다. (예: 'Gemini API 일시 지연')"""
+    e = (error or "").lower()
+    who = ("Gemini" if any(k in e for k in ("gemini", "google", "genai")) else
+           "Claude" if any(k in e for k in ("claude", "anthropic")) else
+           "OpenAI" if any(k in e for k in ("openai", "gpt")) else "AI")
+    if "timeout" in e or "timed out" in e or "deadline" in e or "시간" in e and "초과" in e:
+        return f"{who} API 응답 지연(시간 초과)"
+    if any(k in e for k in ("insufficient_quota", "credit", "billing", "크레딧")):
+        return f"{who} API 크레딧 부족"
+    if any(k in e for k in ("api key", "api_key", "unauthorized", "authentication", "permission_denied", "401", "403")):
+        return f"{who} API 키 오류"
+    if any(k in e for k in ("429", "rate limit", "resource_exhausted", "quota")):
+        return f"{who} API 호출 한도 초과(429, 잠시 후 재시도 권장)"
+    if any(k in e for k in ("503", "529", "overloaded", "unavailable", "high demand", "500", "502", "504")):
+        return f"{who} API 일시 지연(서버 과부하)"
+    if "모든 제공사" in error:
+        return "모든 AI 제공사 호출 실패 (네트워크 또는 API 상태 확인)"
+    if "mcp" in e or "호출 실패" in error:
+        return "도구 서버(MCP) 연결 실패"
+    if "connection" in e or "network" in e or "getaddrinfo" in e:
+        return "네트워크 연결 오류"
+    return "예상하지 못한 오류"
 
 
 @dataclass
@@ -65,6 +99,8 @@ class EngineResult:
     files: list[str] = field(default_factory=list)       # Slack 에 업로드할 파일 (.pptx 등)
     notes: list[str] = field(default_factory=list)       # 부가 안내 (PPT QA 결과 등)
     next_actions: list[str] = field(default_factory=list)  # v0.3: "start_stage2" | "start_tradeoff" 버튼
+    run_id: str = ""                                       # v0.61: [🔄 이 단계부터 재시도] 대상 실행
+    failed_step: str = ""                                  # v0.61: 실패한 에이전트 이름
 
     def usage_totals(self) -> dict[str, dict[str, int]]:
         totals: dict[str, dict[str, int]] = defaultdict(lambda: {"calls": 0, "input_tokens": 0, "output_tokens": 0})
@@ -117,15 +153,138 @@ class Engine:
 
         self.ops = OpsStore(settings.db_path)
         self.runner.rules_fn = lambda agent_id: self.telemetry.rules_prompt(domains_for_agent(agent_id))
-        self.reviewer.rules_fn = lambda: self.telemetry.rules_prompt(None)
+        # v0.62: 리뷰어도 산출물 작성 에이전트의 직군 규칙 + general 규칙 (근거 많은 순 최대 12건)
+        self.reviewer.rules_fn = lambda agent_id="": self.telemetry.rules_prompt(
+            domains_for_agent(agent_id) if agent_id else None)
+        # v0.62: 학습 루프 (리뷰 반려 · 사람 교정 → 경험 규칙 자동 제안)
+        from .rule_learning import RuleLearner
+
+        self.rules = RuleLearner(settings, self.llm, self.telemetry)
+        # v0.61: 실행 중단 토큰 (run_id → Event) · 과제별 실행 중인 DAG · 비용 경고 알림
+        self.cancel_flags: dict[str, asyncio.Event] = {}
+        self._active: dict[str, dict[str, Any]] = {}
+        self.alert_fn: AlertFn = None
+        self._cost_alert_day = ""
+        self._bg: set[asyncio.Task] = set()
+        # v0.62: 좀비 런 복구 — 이전 프로세스가 running/reviewing 으로 남긴 실행을 interrupted 로
+        try:
+            stale = self.bb.recover_stale_runs()
+            if stale:
+                log.warning("이전 실행 중 중단된 과제 %d건을 interrupted 로 정리했습니다: %s", len(stale), ", ".join(stale))
+        except Exception:  # noqa: BLE001
+            log.warning("좀비 런 복구 실패", exc_info=True)
+
+    # ================================================================ v0.62: 실행 추적 / 학습 루프
+    def _track(self, project_id: str, run_id: str, status: str, intent: Optional[str] = None) -> None:
+        """projects.latest_* 원자적 갱신. 기록 실패가 실행을 막지 않는다."""
+        try:
+            self.bb.update_project_latest_run(project_id, run_id, intent, status)
+        except Exception:  # noqa: BLE001
+            log.warning("latest_run 갱신 실패 (%s %s %s)", project_id, run_id, status, exc_info=True)
+
+    def _spawn(self, coro: Any) -> None:
+        """백그라운드 작업 (학습 루프 등). 참조를 잡아 두어 GC 로 사라지지 않게 한다."""
+        try:
+            t = asyncio.get_running_loop().create_task(coro)
+        except RuntimeError:
+            coro.close()
+            return
+        self._bg.add(t)
+        t.add_done_callback(self._bg.discard)
+
+    async def drain_background(self, timeout: float = 30.0) -> None:
+        """테스트·종료용: 백그라운드 학습 작업이 끝날 때까지 기다린다."""
+        pending = [t for t in self._bg if not t.done()]
+        if pending:
+            await asyncio.wait(pending, timeout=timeout)
+
+    def learn_from_review(self, project_id: str, run_id: str, agent_id: str, issues: list[Any]) -> None:
+        self._spawn(self.rules.from_review(issues, project_id=project_id, run_id=run_id, agent_id=agent_id))
+
+    def learn_from_human(self, project_id: str, text: str, *, run_id: str = "", force: bool = False) -> None:
+        self._spawn(self.rules.from_human(text, project_id=project_id, run_id=run_id, force=force))
 
     async def close(self) -> None:
+        await self.drain_background(timeout=5.0)
         if self.mcp is not None:
             await self.mcp.close()
 
     # ================================================================ v0.4: 이벤트 발행
     def is_busy(self, project_id: str) -> bool:
         return self._locks[project_id].locked()
+
+    # ================================================================ v0.61: 중단 / 재시도 / 비용 차단기
+    def active_run(self, project_id: str) -> Optional[str]:
+        a = self._active.get(project_id)
+        return a["run_id"] if a else None
+
+    def cancel(self, project_id: str) -> dict[str, Any]:
+        """[⏹ 작업 중단] 실행 중인 DAG 를 안전하게 멈춘다. 이미 끝난 단계 산출물은 그대로 남는다."""
+        a = self._active.get(project_id)
+        if not a:
+            return {"ok": False, "message": "지금 실행 중인 에이전트 작업이 없습니다."}
+        a["cancel"].set()
+        a["task"].cancel()
+        log.info("작업 중단 요청: %s %s", project_id, a["run_id"])
+        return {"ok": True, "run_id": a["run_id"], "message": "⏹ 작업 중단을 요청했습니다."}
+
+    def budget_block(self, project_id: str, thread_id: str = "") -> Optional[EngineResult]:
+        """오늘 누적 비용이 DAILY_COST_LIMIT_USD 를 넘었으면 차단 결과를 돌려준다 (없으면 None)."""
+        limit = self.settings.daily_cost_limit_usd
+        if limit <= 0:
+            return None
+        try:
+            spent = self.telemetry.today_cost_usd()
+        except Exception:  # noqa: BLE001  집계 실패가 실행을 막지 않도록
+            log.warning("오늘 비용 집계 실패", exc_info=True)
+            return None
+        if spent < limit:
+            return None
+        msg = (f"⛔ 오늘 누적 API 비용 ${spent:.2f} 가 일일 한도 ${limit:.2f} (DAILY_COST_LIMIT_USD) 를 넘어 "
+               "새 에이전트 실행을 자동으로 멈췄습니다. 내일 0시에 자동으로 풀립니다. "
+               "급하면 .env 의 DAILY_COST_LIMIT_USD 를 올리고 프로그램을 다시 시작하세요.")
+        self._cost_alert(project_id, thread_id, spent, limit)
+        return EngineResult("blocked", msg, project_id, thread_id)
+
+    def _cost_alert(self, project_id: str, thread_id: str, spent: float, limit: float) -> None:
+        day = datetime.now().strftime("%Y-%m-%d")
+        self.events.broadcast({"type": "cost_limit", "project_id": project_id, "spent_usd": spent, "limit_usd": limit,
+                               "message": f"일일 비용 한도 초과 ${spent:.2f} / ${limit:.2f}"})
+        if self._cost_alert_day == day or self.alert_fn is None:
+            return
+        self._cost_alert_day = day  # 하루 한 번만 DM
+        text = (f"⛔ *[RD-AX 비용 차단기]* 오늘 누적 API 비용이 ${spent:.2f} 로 일일 한도 ${limit:.2f} 를 넘었습니다.\n"
+                f"새 에이전트 실행을 자동 차단했습니다 (요청 과제: {project_id}). "
+                "내일 0시에 자동 해제되며, 한도를 바꾸려면 .env 의 DAILY_COST_LIMIT_USD 를 수정 후 재시작하세요.")
+        try:
+            t = asyncio.get_running_loop().create_task(self.alert_fn(project_id, thread_id, text))
+            self._bg.add(t)
+            t.add_done_callback(self._bg.discard)
+        except RuntimeError:
+            pass
+
+    async def retry_run(self, project_id: str, run_id: str, on_progress: ProgressFn = None) -> EngineResult:
+        """[🔄 이 단계부터 재시도] 실패·중단된 실행에서 이미 통과한 단계는 그대로 쓰고 나머지 단계만 다시 실행한다."""
+        on_progress = self._progress(project_id, on_progress)
+        run = self.telemetry.get_run(run_id)
+        if not run or run["project_id"] != project_id:
+            return EngineResult("error", "실행 기록을 찾을 수 없습니다.", project_id)
+        raw_plan = dict(run["plan"] or {})
+        attachments = [a for a in raw_plan.pop("_attachments", []) or [] if isinstance(a, str)]
+        plan = TaskPlan.model_validate(raw_plan)
+        tasks = {t.task_id for t in plan.subtasks}
+        completed: dict[str, str] = {}
+        for ev in self.telemetry.list_events(project_id, run_id=run_id, limit=5000):
+            aid = ev["data"].get("artifact_id")
+            if ev["status"] == "passed" and aid and ev["task_id"] in tasks:
+                art = self.bb.get_artifact(aid)
+                if art and art.status in ("verified", "approved"):
+                    completed[ev["task_id"]] = aid
+        async with self._locks[project_id]:
+            left = len(tasks) - len(completed)
+            await _emit(on_progress, f"🔄 실패한 단계부터 다시 실행합니다 (완료된 {len(completed)}단계 재사용, 남은 {left}단계)")
+            return await self._run_plan(project_id, run.get("thread_id", ""), plan, completed, attachments, on_progress,
+                                        final_gate=True)
 
     def _progress(self, project_id: str, on_progress: ProgressFn) -> ProgressFn:
         """진행 메시지를 원래 콜백(Slack/CLI)과 대시보드(WebSocket) 양쪽으로 보낸다."""
@@ -145,6 +304,8 @@ class Engine:
     async def _publish(self, run_id: str, project_id: str, agent_id: str, status: str, message: str = "",
                        task_id: str = "", usage: Optional[dict[str, Any]] = None, **data: Any) -> None:
         u = usage or {}
+        if run_id and status in ("running", "reviewing") and agent_id not in ("router", "human_gate"):
+            self._track(project_id, run_id, status)  # v0.62: latest_run_status
         await self.events.publish({
             "run_id": run_id, "project_id": project_id, "agent_id": agent_id, "task_id": task_id,
             "status": status, "message": message[:500],
@@ -156,7 +317,8 @@ class Engine:
         })
 
     def _gate_status(self, result: "EngineResult") -> str:
-        return {"gate": "gate", "completed": "completed", "error": "error"}.get(result.kind, result.kind)
+        return {"gate": "gate", "completed": "completed", "error": "error", "cancelled": "cancelled",
+                "blocked": "blocked"}.get(result.kind, result.kind)
 
     # ================================================================ v0.2: RAG / PPT MCP
     async def _search_knowledge(self, query: str, project_id: str) -> list[dict[str, Any]]:
@@ -233,6 +395,17 @@ class Engine:
             if gate and gate.get("awaiting_feedback"):
                 return await self._resume_locked(event.project_id, "revise", event.message, on_progress)
 
+            # v0.62: AI 결과가 있었던 스레드에 사람이 교정·지적을 남기면 경험 규칙 후보로 학습 (백그라운드)
+            latest = self.bb.get_latest_run(event.project_id)
+            if (event.actor.is_human and latest.get("latest_run_id") and event.thread_id
+                    and not event.thread_id.startswith("cli")):
+                prev = self.telemetry.get_run(latest["latest_run_id"])
+                if prev and prev.get("thread_id") == event.thread_id:
+                    self.learn_from_human(event.project_id, event.message, run_id=latest["latest_run_id"])
+
+            blocked = self.budget_block(event.project_id, event.thread_id)  # v0.61: 일일 비용 차단기
+            if blocked is not None:
+                return blocked
             usage: list[dict[str, Any]] = []
             await _emit(on_progress, "🔄 [Router] 요청 분석 중...")
             try:
@@ -249,9 +422,11 @@ class Engine:
 
             if plan.tier == "tier0_direct":
                 run_id = self.telemetry.start_run(event.project_id, event.thread_id, plan.model_dump(mode="json"))
+                self._track(event.project_id, run_id, "running", plan.intent_summary or event.message)
                 await self._publish(run_id, event.project_id, "router", "passed", f"직접 답변: {plan.intent_summary}",
                                     usage=u)
                 self.telemetry.finish_run(run_id, "direct")
+                self._track(event.project_id, run_id, "completed")
                 return EngineResult("direct", plan.direct_answer or plan.intent_summary,
                                     event.project_id, event.thread_id, plan=plan, usage=usage)
 
@@ -492,6 +667,8 @@ class Engine:
         # 게이트 해제
         project.pending_human_gate = None
         self.bb.save_project(project)
+        if action == "revise" and feedback and feedback.strip():  # v0.62: 사람 교정 → 경험 규칙 후보
+            self.learn_from_human(project_id, feedback, run_id=str(gate.get("run_id") or ""), force=True)
 
         if gate["kind"] == "escalation":
             escalations = gate.get("escalations", [])
@@ -559,15 +736,50 @@ class Engine:
     async def _run_plan(self, project_id: str, thread_id: str, plan: TaskPlan, completed: dict[str, str],
                         attachments: list[str], on_progress: ProgressFn, *, final_gate: bool,
                         pre_usage: Optional[list[tuple[str, str, dict[str, Any]]]] = None) -> EngineResult:
-        run_id = self.telemetry.start_run(project_id, thread_id, plan.model_dump(mode="json"))
+        blocked = self.budget_block(project_id, thread_id)  # v0.61: 일일 비용 차단기
+        if blocked is not None:
+            return blocked
+        plan_dump = plan.model_dump(mode="json")
+        plan_dump["_attachments"] = list(attachments)  # v0.61: [🔄 재시도] 때 첨부까지 복원
+        run_id = self.telemetry.start_run(project_id, thread_id, plan_dump)
+        self._track(project_id, run_id, "running", plan.intent_summary)  # v0.62
+        final_status = "failed"
         for agent_id, msg, u in pre_usage or []:
             await self._publish(run_id, project_id, agent_id, "passed", msg, usage=u)
+        cancel = asyncio.Event()
+        self.cancel_flags[run_id] = cancel
+        inner = asyncio.ensure_future(self._run_plan_inner(run_id, project_id, thread_id, plan, completed, attachments,
+                                                           on_progress, final_gate=final_gate))
+        self._active[project_id] = {"run_id": run_id, "task": inner, "cancel": cancel, "thread_id": thread_id}
         try:
-            result = await self._run_plan_inner(run_id, project_id, thread_id, plan, completed, attachments,
-                                                on_progress, final_gate=final_gate)
+            result = await inner
+            final_status = LATEST_STATUS.get(result.kind, "completed")
+        except asyncio.CancelledError:
+            if not cancel.is_set():  # 프로그램 종료 등 외부 취소
+                final_status = "interrupted"
+                self.telemetry.finish_run(run_id, "interrupted")
+                raise
+            final_status = "cancelled"
+            for t in plan.subtasks:
+                if t.task_id not in completed:
+                    await self._publish(run_id, project_id, t.agent_id, "cancelled", "사용자가 작업을 중단함",
+                                        task_id=t.task_id)
+            self.telemetry.finish_run(run_id, "cancelled")
+            await _emit(on_progress, "⏹ 작업을 중단했습니다.")
+            return EngineResult("cancelled", "⏹ 작업을 중단했습니다. 이미 끝난 단계 결과는 저장되어 있어, "
+                                             "[🔄 재시도] 로 남은 단계부터 이어서 실행할 수 있습니다.",
+                                project_id, thread_id, plan=plan, run_id=run_id)
         except Exception:
+            final_status = "failed"
             self.telemetry.finish_run(run_id, "error")
             raise
+        finally:
+            # v0.62: 정상 · 취소 · 예외 어느 경로든 latest_run_status 와 시각을 반드시 기록
+            self._track(project_id, run_id, final_status)
+            self.cancel_flags.pop(run_id, None)
+            if self._active.get(project_id, {}).get("run_id") == run_id:
+                self._active.pop(project_id, None)
+        result.run_id = run_id
         if result.gate is not None and result.kind == "gate":
             self.set_gate_meta(project_id, run_id=run_id)
             await self._publish(run_id, project_id, "human_gate", "waiting", result.message,
@@ -596,10 +808,21 @@ class Engine:
             else:
                 await self._publish(run_id, project_id, t.agent_id, "queued", "대기", task_id=t.task_id)
 
+        cancel = self.cancel_flags.get(run_id)
         while True:
+            if cancel is not None and cancel.is_set():
+                raise asyncio.CancelledError()
             pending = [t for t in tasks.values() if t.task_id not in completed]
             if not pending:
                 break
+            blocked = self.budget_block(project_id, thread_id)  # v0.61: 실행 도중에도 한도를 넘으면 멈춤
+            if blocked is not None:
+                for t in pending:
+                    await self._publish(run_id, project_id, t.agent_id, "blocked", "일일 비용 한도 초과로 중단",
+                                        task_id=t.task_id)
+                blocked.message += "\n(이미 끝난 단계는 저장됨. 한도가 풀린 뒤 [🔄 재시도] 로 이어서 실행하세요.)"
+                blocked.plan = plan
+                return blocked
             ready = [t for t in pending if all(d in completed for d in t.depends_on)]
             if not ready:
                 return EngineResult("error", "❌ 실행 계획에 순환 의존성이 있습니다.", project_id, thread_id, plan=plan)
@@ -668,8 +891,15 @@ class Engine:
                          attachments: list[str], outcomes: list[_TaskOutcome], usage: list[dict[str, Any]],
                          *, final_gate: bool) -> EngineResult:
         if stop == "error":
-            errs = "; ".join(f"{AGENT_SPECS[o.task.agent_id].display_name}: {o.error}" for o in outcomes if o.status == "error")
-            return EngineResult("error", f"❌ 에이전트 실행 실패: {errs}", project_id, thread_id, plan=plan, usage=usage)
+            failed = [o for o in outcomes if o.status == "error"]
+            names = ", ".join(AGENT_SPECS[o.task.agent_id].display_name for o in failed)
+            reasons = "; ".join(dict.fromkeys(friendly_error(o.error) for o in failed))
+            detail = "; ".join(f"{AGENT_SPECS[o.task.agent_id].display_name}: {o.error[:200]}" for o in failed)
+            done = len(completed)
+            msg = (f"❌ {reasons} 로 [{names}] 단계가 실패했습니다.\n"
+                   f"앞서 끝난 {done}개 단계 결과는 저장되어 있으니 [🔄 이 단계부터 재시도] 를 누르면 실패한 단계부터 다시 실행합니다.\n"
+                   f"_(원인: {detail})_")
+            return EngineResult("error", msg, project_id, thread_id, plan=plan, usage=usage, failed_step=names)
 
         escalations = [
             {
@@ -769,6 +999,7 @@ class Engine:
 
                 self.bb.set_artifact_status(artifact.artifact_id, "rejected")
                 artifact.status = "rejected"
+                self.learn_from_review(project_id, run_id, task.agent_id, review.issues)  # v0.62: 학습 루프
                 if review.decision == "ESCALATE":
                     await _emit(on_progress, f"⚠️ [{name}] {retry}회 재작성 후에도 반려 → 팀장 판단 요청")
                     outcome = _TaskOutcome(task, "escalated", artifact, review)

@@ -21,7 +21,6 @@ import asyncio
 import base64
 import json
 import logging
-import random
 import re
 import time
 from typing import Any, Optional, Protocol, TypeVar
@@ -40,6 +39,10 @@ MAX_OUTPUT_TOKENS = 16000
 
 class LLMError(RuntimeError):
     pass
+
+
+class LLMTimeout(LLMError):
+    """v0.61: 호출당 타임아웃(LLM_TIMEOUT_SECONDS) 초과. 일시 장애로 보고 재시도한다."""
 
 
 # 일시적 장애로 보고 재시도/대체할 HTTP 상태 (과부하 503, 한도 429, Anthropic 과부하 529 등)
@@ -215,36 +218,63 @@ class LLMClient:
         chain = self._fallback_chain(provider, model, avoid)
         origin = f"{provider}:{model}"
         for idx, (p, m) in enumerate(chain):
-            for attempt in range(retries + 1):
-                try:
-                    result, usage = await call(p, m)
-                    if (p, m) != (provider, model):
-                        usage = {**usage, "fallback_from": origin}
-                        log.warning("%s 호출을 %s:%s 로 대체해 완료했습니다.", kind, p, m)
-                    return result, usage
-                except Exception as exc:  # noqa: BLE001
-                    last_exc = exc
-                    if is_quota_or_auth_error(exc, p):
-                        self.mark_dead(p, exc)
-                        nxt = chain[idx + 1][0] if idx + 1 < len(chain) else None
-                        log.warning("%s:%s 크레딧 부족/키 오류(%s). %s", p, m, _short(exc),
-                                    f"{nxt} 로 바로 대체합니다." if nxt else "대체할 제공사가 없습니다.")
-                        break
-                    if not is_transient_error(exc):
-                        if idx == 0:
-                            raise
-                        log.warning("대체 제공사 %s 실패(일시 장애 아님): %s", p, exc)
-                        break
-                    if attempt < retries:
-                        delay = self.settings.llm_retry_base_s * (2 ** attempt) + random.uniform(0, 1)
-                        log.warning("%s:%s 일시 장애(%s). %.1f초 후 재시도 %d/%d",
-                                    p, m, _short(exc), delay, attempt + 1, retries)
-                        await asyncio.sleep(delay)
-                    else:
-                        nxt = chain[idx + 1][0] if idx + 1 < len(chain) else None
-                        log.warning("%s:%s 재시도 %d회 후에도 실패. %s", p, m, retries,
-                                    f"{nxt} 로 대체합니다." if nxt else "대체할 제공사가 없습니다.")
+            try:
+                result, usage = await self._retrying(kind, p, m, call, retries)
+                if (p, m) != (provider, model):
+                    usage = {**usage, "fallback_from": origin}
+                    log.warning("%s 호출을 %s:%s 로 대체해 완료했습니다.", kind, p, m)
+                return result, usage
+            except Exception as exc:  # noqa: BLE001
+                last_exc = exc
+                nxt = chain[idx + 1][0] if idx + 1 < len(chain) else None
+                if is_quota_or_auth_error(exc, p):
+                    self.mark_dead(p, exc)
+                    log.warning("%s:%s 크레딧 부족/키 오류(%s). %s", p, m, _short(exc),
+                                f"{nxt} 로 바로 대체합니다." if nxt else "대체할 제공사가 없습니다.")
+                    continue
+                if not is_transient_error(exc):
+                    if idx == 0:
+                        raise
+                    log.warning("대체 제공사 %s 실패(일시 장애 아님): %s", p, exc)
+                    continue
+                log.warning("%s:%s 재시도 %d회 후에도 실패. %s", p, m, retries,
+                            f"{nxt} 로 대체합니다." if nxt else "대체할 제공사가 없습니다.")
         raise LLMError(f"모든 제공사 호출 실패 (마지막 오류: {_short(last_exc)})") from last_exc
+
+    async def _retrying(self, kind: str, p: Provider, m: str, call: Any, retries: int) -> tuple[Any, dict[str, Any]]:
+        """v0.61: tenacity 로 한 제공사를 재시도한다 (기본 3회, 2s → 4s → 8s + 지터).
+        호출 1회마다 LLM_TIMEOUT_SECONDS(기본 180초) 타임아웃. 타임아웃·429·503 같은 일시 장애만 재시도하고,
+        크레딧 부족/키 오류나 일시 장애가 아닌 오류는 바로 올려 보낸다(다른 제공사 대체는 _resilient 가 판단)."""
+        from tenacity import AsyncRetrying, retry_if_exception, stop_after_attempt, wait_exponential, wait_random
+
+        timeout = self.settings.llm_timeout_s if self.settings.llm_timeout_s > 0 else None
+        base = max(0.0, self.settings.llm_retry_base_s)
+
+        def retryable(exc: BaseException) -> bool:
+            return is_transient_error(exc) and not is_quota_or_auth_error(exc, p)
+
+        def before_sleep(state: Any) -> None:
+            exc = state.outcome.exception() if state.outcome else None
+            wait = getattr(state.next_action, "sleep", 0.0) if state.next_action else 0.0
+            log.warning("%s:%s 일시 장애(%s). %.1f초 후 재시도 %d/%d", p, m, _short(exc), wait,
+                        state.attempt_number, retries)
+
+        async def once() -> tuple[Any, dict[str, Any]]:
+            try:
+                return await asyncio.wait_for(call(p, m), timeout)
+            except asyncio.TimeoutError as exc:
+                raise LLMTimeout(f"{kind} 호출이 {timeout:.0f}초 안에 끝나지 않았습니다 (timeout)") from exc
+
+        retrying = AsyncRetrying(
+            stop=stop_after_attempt(retries + 1),
+            wait=wait_exponential(multiplier=base, exp_base=2, max=60) + wait_random(0, 1 if base > 0 else 0),
+            retry=retry_if_exception(retryable), reraise=True, before_sleep=before_sleep)
+        result: Optional[tuple[Any, dict[str, Any]]] = None
+        async for attempt in retrying:
+            with attempt:
+                result = await once()
+        assert result is not None
+        return result
 
     async def generate_text(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str, temperature: float = 0.3
@@ -550,6 +580,11 @@ class MockLLMClient:
                                       patent_query="radiofrequency skin treatment device electrode temperature"), usage
         if response_schema is s.CharterUpdateLLM:
             return self._charter_from(self._current_message(user_prompt)), usage  # type: ignore[return-value]
+        if response_schema is s.RuleCandidateLLM:
+            m = re.search(r"<feedback>\s*(.+)", user_prompt)
+            line = (m.group(1) if m else user_prompt).strip().splitlines()[0][:160] if user_prompt.strip() else ""
+            return s.RuleCandidateLLM(reusable=bool(line), domain="general",  # type: ignore[return-value]
+                                      rule_text=f"[MOCK 규칙] {line}" if line else ""), usage
         if response_schema is s.ReviewLLM:
             self._review_calls += 1
             if self._review_calls <= self.reject_first:

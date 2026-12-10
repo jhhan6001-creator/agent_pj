@@ -33,16 +33,19 @@ SERVERS = {
     "blackboard": "blackboard_server",
     # v0.6
     "curator": "artifact_curator_server",
-    "rag_admin": "rag_admin_server",
     "meeting": "meeting_milestone_server",
     "lab": "lab_data_server",
 }
-# HTTP 포트 = MCP_BASE_PORT(기본 8001) + 순번
+# HTTP 포트 = MCP_BASE_PORT(기본 8001) + 순번  (v0.61 최종: 8001~8008)
+#   8001 rag(+RAG 정화 통합) | 8002 ppt | 8003 web | 8004 compute | 8005 blackboard
+#   8006 curator | 8007 meeting | 8008 lab
 PORT_OFFSETS = {"rag": 0, "ppt": 1, "web": 2, "compute": 3, "blackboard": 4,
-                "curator": 5, "rag_admin": 6, "meeting": 7, "lab": 8}
+                "curator": 5, "meeting": 6, "lab": 7}
 ANTIGRAVITY_NAMES = {"rag": "rd_rag", "ppt": "rd_ppt", "web": "rd_research", "compute": "rd_compute",
-                     "blackboard": "rd_blackboard", "curator": "rd_artifact_curator", "rag_admin": "rd_rag_admin",
+                     "blackboard": "rd_blackboard", "curator": "rd_artifact_curator",
                      "meeting": "rd_meeting_milestone", "lab": "rd_lab_data"}
+# v0.61 에서 없앤 Antigravity 서버 이름 (전역 설정에 남아 있으면 지운다)
+RETIRED_ANTIGRAVITY_NAMES = ("rd_rag_admin",)
 
 
 def server_port(settings: Settings, server: str) -> int:
@@ -160,6 +163,16 @@ class MCPGateway:
         except json.JSONDecodeError:
             return "".join(texts)
 
+    async def call_list(self, server: str, tool: str, args: dict[str, Any]) -> list[Any]:
+        """v0.62: 조회형 도구 호출 → JSON Envelope 에서 items 만 꺼낸다. ok=false 면 MCPError."""
+        from .mcp_response import EnvelopeError, unwrap_items
+
+        res = await self.call(server, tool, args)
+        try:
+            return unwrap_items(res)
+        except EnvelopeError as exc:
+            raise MCPError(f"{server}.{tool} 조회 실패: {exc}") from exc
+
     async def close(self) -> None:
         for client in self._clients.values():
             try:
@@ -174,14 +187,16 @@ class MCPGateway:
                                {"file_path": file_path, "tier": tier, "project_id": project_id, "domain": domain})
 
     async def search_knowledge(self, query: str, project_id: str, tiers: Optional[list[str]] = None,
-                               domain: Optional[str] = None, top_k: int = 5) -> list[dict[str, Any]]:
+                               domain: Optional[str] = None, top_k: int = 5,
+                               include_test: bool = False) -> list[dict[str, Any]]:
         args: dict[str, Any] = {"query": query, "project_id": project_id, "top_k": top_k}
         if tiers:
             args["tiers"] = tiers
         if domain:
             args["domain"] = domain
-        res = await self.call("rag", "search_knowledge", args)
-        return list(res or [])
+        if include_test:
+            args["include_test"] = True
+        return await self.call_list("rag", "search_knowledge", args)
 
     async def build_presentation(self, deck_spec_json: str, project_id: str,
                                  output_filename: str = "exec_pitch_v1.pptx",
@@ -193,13 +208,13 @@ class MCPGateway:
 
     # ---- v0.3: 외부 리서치
     async def search_web_market(self, query: str, max_results: int = 5) -> list[dict[str, Any]]:
-        return list(await self.call("web", "search_web_market", {"query": query, "max_results": max_results}) or [])
+        return await self.call_list("web", "search_web_market", {"query": query, "max_results": max_results})
 
     async def search_pubmed_papers(self, query: str, max_results: int = 5) -> list[dict[str, Any]]:
-        return list(await self.call("web", "search_pubmed_papers", {"query": query, "max_results": max_results}) or [])
+        return await self.call_list("web", "search_pubmed_papers", {"query": query, "max_results": max_results})
 
     async def search_patents(self, query: str, max_results: int = 5) -> list[dict[str, Any]]:
-        return list(await self.call("web", "search_patents", {"query": query, "max_results": max_results}) or [])
+        return await self.call_list("web", "search_patents", {"query": query, "max_results": max_results})
 
     # ---- v0.3: 계산 / WBS 엑셀
     async def run_engineering_calc(self, expression_or_script: str,
@@ -215,8 +230,8 @@ class MCPGateway:
         })
 
     # ---- v0.4: RAG 문서 관리 (대시보드)
-    async def list_documents(self) -> list[dict[str, Any]]:
-        return list(await self.call("rag", "list_documents", {}) or [])
+    async def list_documents(self, include_test: bool = True) -> list[dict[str, Any]]:
+        return await self.call_list("rag", "list_documents", {"include_test": include_test})
 
     async def delete_document(self, source_file: str, tier: Optional[str] = None,
                               project_id: Optional[str] = None) -> dict[str, Any]:

@@ -4,8 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Background, Controls, Handle, MiniMap, Position, ReactFlow, type Edge, type Node, type NodeProps,
 } from "@xyflow/react";
-import { Bot, GitBranch, History, RotateCcw, ShieldCheck, UserCheck, Workflow } from "lucide-react";
-import { api, fmtTime, type BusEvent, type ExecEvent, type FlowNodeData, type Pipeline, type Project } from "../api/client";
+import { Bot, GitBranch, History, RotateCcw, ShieldCheck, Square, UserCheck, Workflow } from "lucide-react";
+import { api, fmtTime, RETRYABLE_RUN, type BusEvent, type ExecEvent, type FlowNodeData, type Pipeline, type Project } from "../api/client";
 import { Card, Empty, STATUS_META, StatusPill } from "../components/ui";
 
 type AgentNode = Node<FlowNodeData, "agent">;
@@ -107,6 +107,37 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
     }
   };
 
+  // v0.61: [⏹ 작업 중단] / [🔄 이 단계부터 재시도]
+  const [busyBtn, setBusyBtn] = useState(false);
+  const stopRun = async () => {
+    if (!window.confirm("실행 중인 에이전트를 멈출까요? 이미 끝난 단계 결과는 남습니다.")) return;
+    setBusyBtn(true);
+    try {
+      const r = await api.cancelRun(projectId);
+      toast(r.message || "작업 중단을 요청했습니다.", "ok");
+    } catch (e: any) {
+      toast(`중단 실패: ${e.message}`, "err");
+    } finally {
+      setBusyBtn(false);
+    }
+  };
+  const retry = async () => {
+    if (!data?.run) return;
+    setBusyBtn(true);
+    try {
+      await api.retryRun(projectId, data.run.run_id);
+      toast("실패한 단계부터 다시 실행합니다.", "ok");
+      setRunId("");
+    } catch (e: any) {
+      toast(`재시도 실패: ${e.message}`, "err");
+    } finally {
+      setBusyBtn(false);
+    }
+  };
+  const runStatus = data?.run?.status ?? "";
+  const canRetry = canRun && !!data?.run && RETRYABLE_RUN.includes(runStatus) && !project?.busy;
+  const failEvent = [...(data?.events ?? [])].reverse().find((e) => ["failed", "blocked", "cancelled"].includes(e.status));
+
   if (!projectId) return <Empty>과제를 선택하세요.</Empty>;
 
   return (
@@ -115,7 +146,13 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
         <Card
           title={<>실시간 에이전트 흐름도 <span className="font-normal text-slate-500">· {project?.project_name ?? projectId}</span></>}
           icon={<Workflow className="h-4 w-4 text-sky-400" />}
-          right={
+          right={<>
+            {project?.busy && canRun && (
+              <button className="btn-ghost border-rose-700 py-1 text-xs text-rose-200 hover:bg-rose-950" onClick={stopRun} disabled={busyBtn}
+                title="실행 중인 에이전트 파이프라인을 즉시 안전하게 멈춥니다">
+                <Square className="h-3.5 w-3.5" /> 작업 중단
+              </button>
+            )}
             <select className="input w-80 py-1 text-xs" value={runId} onChange={(e) => setRunId(e.target.value)}>
               <option value="">최신 실행 (실시간 따라가기)</option>
               {data?.runs.map((r) => (
@@ -124,8 +161,20 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                 </option>
               ))}
             </select>
-          }
+          </>}
         >
+          {canRetry && (
+            <div className="flex flex-wrap items-center gap-3 border-b border-rose-900/60 bg-rose-950/40 px-4 py-2.5 text-sm text-rose-100">
+              <span>
+                {runStatus === "cancelled" ? "⏹ 작업이 중단되었습니다." : runStatus === "blocked" ? "⛔ 일일 비용 한도로 멈췄습니다." :
+                  runStatus === "interrupted" ? "⚠️ 프로그램 재시작으로 실행이 끊겼습니다." : "❌ 일부 단계가 실패했습니다."}
+                {failEvent?.message && <span className="text-rose-300"> {failEvent.agent_id}: {failEvent.message.slice(0, 120)}</span>}
+              </span>
+              <button className="btn-primary ml-auto py-1 text-xs" onClick={retry} disabled={busyBtn}>
+                <RotateCcw className="h-3.5 w-3.5" /> 이 단계부터 재시도
+              </button>
+            </div>
+          )}
           <div className="h-[560px]">
             {error ? (
               <Empty>{error}</Empty>

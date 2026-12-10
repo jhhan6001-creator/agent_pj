@@ -9,7 +9,7 @@
   1. mcp_gateway(scripts/start_mcp_servers.py)를 먼저 켜고, 3초(포트가 열릴 때까지 최대 90초) 뒤 core_engine 을 켠다.
   2. 10초마다 두 프로세스의 생존 여부와 헬스체크를 본다.
      - core_engine : GET http://127.0.0.1:8000/health (타임아웃 5초)
-     - mcp_gateway : 8001~8009 포트가 모두 열려 있는지
+     - mcp_gateway : 8001~8008 포트가 모두 열려 있는지 (v0.61)
   3. 프로세스가 죽었거나 헬스체크가 3회 연속 실패하면 프로세스 트리를 정리하고 5초 뒤 다시 켠다.
      (계속 바로 죽으면 대기 시간을 5초 → 10초 → … 최대 5분으로 늘린다)
   4. PowerPoint COM 렌더링이 5분 넘게 멈춘 경우(우리가 띄운 PowerPoint 만) 또는 POWERPNT.EXE 가
@@ -431,7 +431,7 @@ class SingleInstance:
 
     def acquire(self) -> bool:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._fh = open(self.path, "a+")
+        self._fh = open(self.path, "a+", encoding="utf-8")
         try:
             if IS_WINDOWS:
                 import msvcrt

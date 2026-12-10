@@ -44,8 +44,8 @@ def test_hosts_forced_to_loopback(monkeypatch, tmp_path):
 def test_health_endpoint(settings):
     with TestClient(create_app(make_engine(settings), FakeSlack())) as client:
         h = client.get("/health").json()
-        assert h["status"] == "ok" and h["version"] == "0.6.0"
-        assert h["mcp_ports"] == list(range(8001, 8010))  # v0.6: 8006~8009 추가
+        assert h["status"] == "ok" and h["version"] == "0.6.2"
+        assert h["mcp_ports"] == list(range(8001, 8009))  # v0.61: rag_admin 통합 → 8001~8008
         assert h["slack_connected"] is True and isinstance(h["uptime_sec"], int)
     with TestClient(create_app(make_engine(settings))) as client:
         assert client.get("/health").json()["slack_connected"] is False

@@ -3,10 +3,12 @@
 팀장님 개인 Antigravity App 에서 지금 돌아가는 선행과제를 조회하고, 개인 실험에서 얻은 교훈을
 팀 경험 규칙(learned_rules) 승격 대기함에 올리는 도구.
 
-- list_active_projects()          : 진행 중 과제 현황 + 이슈 요약
-- get_project_escalations(id)     : 리뷰 반려/에스컬레이션된 기술 트레이드오프 목록
-- propose_learned_rule(...)       : 경험 규칙 승격 대기함(pending)에 등록 → 대시보드에서 팀장 승인
-- list_learned_rules(status)      : 규칙 목록 조회
+- list_active_projects(include_test) : 진행 중 과제 현황 + 이슈 요약 (기본: 테스트 과제 제외)
+- get_project_escalations(id)        : 리뷰 반려/에스컬레이션된 기술 트레이드오프 목록
+- propose_learned_rule(...)          : 경험 규칙 승격 대기함(proposed)에 등록 (비슷한 규칙이면 근거 수 +1)
+- list_learned_rules(status, domain) : 규칙 목록 조회
+
+v0.62: 목록 도구는 모두 JSON Envelope {"ok","count","items","filters","message"} 로 돌려준다.
 
 SQLite(data/blackboard.db) 를 직접 읽고 쓴다. (WAL 모드라 본체와 동시에 써도 안전)
 """
@@ -21,6 +23,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core.blackboard import Blackboard  # noqa: E402
+from core.db_utils import is_test_env  # noqa: E402
+from core.mcp_response import guarded_sync  # noqa: E402
 from core.config import Settings, load_settings  # noqa: E402
 from core.telemetry import RULE_DOMAINS, Telemetry  # noqa: E402
 
@@ -46,16 +50,13 @@ class BlackboardService:
         self.bb = bb or Blackboard(settings.db_path, settings.workspace_dir)
         self.telemetry = telemetry or Telemetry(settings.db_path)
 
-    def _all_projects(self) -> list[Any]:
-        from core.schemas import ProjectBlackboard
-
-        with self.bb._lock:
-            rows = self.bb._conn.execute("SELECT data_json, updated_at FROM projects ORDER BY updated_at DESC").fetchall()
-        return [(ProjectBlackboard.model_validate_json(r["data_json"]), r["updated_at"]) for r in rows]
-
-    def list_active_projects(self) -> list[dict[str, Any]]:
+    def list_active_projects(self, include_test: Optional[bool] = None) -> list[dict[str, Any]]:
+        """include_test: None 이면 RD_AX_ENV=test 일 때만 테스트 과제 포함."""
+        if include_test is None:
+            include_test = is_test_env()
         out = []
-        for project, updated in self._all_projects():
+        for row in self.bb.list_project_rows(include_test=include_test):
+            project, updated = row["project"], row["updated_at"]
             run = self.telemetry.latest_run(project.project_id)
             events = self.telemetry.list_events(project.project_id, run_id=run["run_id"], limit=300) if run else []
             rejected = [e for e in events if e["status"] in ("rejected", "escalated") and e["agent_id"] != "reviewer"]
@@ -72,9 +73,12 @@ class BlackboardService:
                 "signal": project_signal(project, run, events),
                 "gate_kind": gate.get("kind", ""),
                 "charter": project.charter.model_dump(),
-                "latest_intent": run["intent"] if run else "",
-                "latest_run_id": run["run_id"] if run else "",
-                "latest_run_status": run["status"] if run else "",
+                # v0.62: 오케스트레이터가 원자적으로 기록한 projects.latest_* 컬럼 (없으면 실행 기록으로 보충)
+                "latest_intent": row["latest_intent"] or (run["intent"] if run else ""),
+                "latest_run_id": row["latest_run_id"] or (run["run_id"] if run else ""),
+                "latest_run_status": row["latest_run_status"] or (run["status"] if run else ""),
+                "latest_run_updated_at": row["latest_run_updated_at"],
+                "is_test": row["is_test"],
                 "thread_id": gate.get("thread_id") or (run["thread_id"] if run else ""),
                 "issues": [i for i in issues if i][:5],
                 "updated_at": updated,
@@ -96,13 +100,14 @@ class BlackboardService:
                             "issues": ev["data"].get("issues", []), "created_at": ev["created_at"]})
         return out
 
-    def propose_learned_rule(self, domain: str, rule_text: str, source_project_id: str = "") -> dict[str, Any]:
+    def propose_learned_rule(self, domain: str, rule_text: str, source_project_id: str = "",
+                             source_run_id: str = "") -> dict[str, Any]:
         if domain not in RULE_DOMAINS:
             domain = "general"
-        return self.telemetry.add_rule(domain, rule_text, source_project_id, status="pending")
+        return self.telemetry.propose_rule(domain, rule_text, source_project_id, source_run_id)
 
-    def list_learned_rules(self, status: Optional[str] = None) -> list[dict[str, Any]]:
-        return self.telemetry.list_rules(status or None)
+    def list_learned_rules(self, status: Optional[str] = None, domain: Optional[str] = None) -> list[dict[str, Any]]:
+        return self.telemetry.list_rules(status or None, domain or None)
 
 
 _service: Optional[BlackboardService] = None
@@ -126,25 +131,32 @@ def build_server() -> Any:
     mcp = FastMCP("rd-ax-blackboard")
 
     @mcp.tool
-    def list_active_projects() -> list[dict]:
-        """현재 진행 중인 모든 선행과제의 단계, 신호등(ok/gate_waiting), PoC 헌장, 최근 이슈 요약."""
-        return get_service().list_active_projects()
+    def list_active_projects(include_test: bool = False) -> dict:
+        """현재 진행 중인 모든 선행과제의 단계, 신호등(ok/gate_waiting), PoC 헌장, 최근 이슈 요약,
+        latest_run_id / latest_intent / latest_run_status. include_test=false(기본)면 테스트·목업 과제는 제외.
+        반환: {"ok", "count", "items": [...], "filters", "message"}"""
+        return guarded_sync("BLACKBOARD_UNAVAILABLE", {"include_test": include_test},
+                            lambda: get_service().list_active_projects(include_test or is_test_env()))
 
     @mcp.tool
-    def get_project_escalations(project_id: str) -> list[dict]:
-        """리뷰어에서 반려되거나 팀장 판단으로 에스컬레이션된 기술 트레이드오프 목록."""
-        return get_service().get_project_escalations(project_id)
+    def get_project_escalations(project_id: str) -> dict:
+        """리뷰어에서 반려되거나 팀장 판단으로 에스컬레이션된 기술 트레이드오프 목록 (Envelope)."""
+        return guarded_sync("BLACKBOARD_UNAVAILABLE", {"project_id": project_id},
+                            lambda: get_service().get_project_escalations(project_id))
 
     @mcp.tool
     def propose_learned_rule(domain: str, rule_text: str, source_project_id: str = "") -> dict:
-        """개인 실험에서 얻은 교훈을 팀 경험 규칙 승격 대기함(pending)에 등록한다.
-        domain: general | hw | fw | me | regulatory. 대시보드에서 팀장이 승인하면 모든 에이전트 프롬프트에 주입된다."""
+        """개인 실험에서 얻은 교훈을 팀 경험 규칙 승격 대기함(proposed)에 등록한다. 비슷한 규칙이 이미 있으면
+        새로 만들지 않고 근거 수(evidence_count)를 1 올린다. domain: general | hw | fw | me | regulatory.
+        대시보드에서 팀장이 승인하면 에이전트 프롬프트의 [팀 누적 경험 규칙]에 주입된다."""
         return get_service().propose_learned_rule(domain, rule_text, source_project_id)
 
     @mcp.tool
-    def list_learned_rules(status: str = "") -> list[dict]:
-        """팀 경험 규칙 목록. status: pending | approved | archived (비우면 전체)."""
-        return get_service().list_learned_rules(status or None)
+    def list_learned_rules(status: str = "", domain: str = "") -> dict:
+        """팀 경험 규칙 목록 (Envelope, 근거 많은 순). status: proposed | approved | archived (pending 은 proposed 와 같음,
+        비우면 전체), domain: general | hw | fw | me | regulatory (비우면 전체)."""
+        return guarded_sync("BLACKBOARD_UNAVAILABLE", {"status": status, "domain": domain},
+                            lambda: get_service().list_learned_rules(status or None, domain or None))
 
     return mcp
 

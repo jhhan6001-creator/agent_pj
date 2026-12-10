@@ -19,7 +19,7 @@ from typing import Any, Optional
 
 import httpx
 
-from core.blackboard import safe_name
+from core.blackboard import safe_upload_name
 from core.config import Settings
 from core.engine import STAGE2, STAGE_LABELS, TRADEOFF, Engine, EngineResult, format_result
 from core.schemas import Actor, IncomingEvent
@@ -119,24 +119,76 @@ def modal_value(view: dict[str, Any], block_id: str) -> str:
         return ""
 
 
-class _Progress:
-    """하나의 스레드 메시지를 진행 로그로 계속 업데이트한다."""
+def progress_blocks(text: str, project_id: str, thread_ts: str, running: bool = True) -> list[dict[str, Any]]:
+    """v0.61: 진행 로그 + [⏹ 작업 중단] 버튼."""
+    blocks: list[dict[str, Any]] = [{"type": "section", "text": {"type": "mrkdwn", "text": text[:_SECTION_LIMIT] or "…"}}]
+    if running:
+        value = json.dumps({"project_id": project_id, "thread_id": thread_ts})
+        blocks.append({"type": "actions", "block_id": "run_control", "elements": [
+            {"type": "button", "action_id": "run_cancel", "style": "danger", "value": value,
+             "text": {"type": "plain_text", "text": "⏹ 작업 중단", "emoji": True},
+             "confirm": {"title": {"type": "plain_text", "text": "작업 중단"},
+                         "text": {"type": "mrkdwn", "text": "실행 중인 에이전트를 멈출까요? 이미 끝난 단계 결과는 남습니다."},
+                         "confirm": {"type": "plain_text", "text": "중단"},
+                         "deny": {"type": "plain_text", "text": "계속 진행"}}},
+        ]})
+    return blocks
 
-    def __init__(self, client: Any, channel: str, thread_ts: str):
+
+def retry_blocks(result: EngineResult) -> list[dict[str, Any]]:
+    """v0.61: 실패·중단·비용 차단 결과에 [🔄 이 단계부터 재시도] 버튼."""
+    if result.kind not in ("error", "cancelled", "blocked") or not result.run_id:
+        return []
+    value = json.dumps({"project_id": result.project_id, "thread_id": result.thread_id, "run_id": result.run_id})
+    label = "🔄 이 단계부터 재시도" if result.kind == "error" else "🔄 남은 단계 이어서 실행"
+    return [{"type": "actions", "block_id": "run_retry", "elements": [
+        {"type": "button", "action_id": "run_retry", "style": "primary", "value": value,
+         "text": {"type": "plain_text", "text": label, "emoji": True}}]}]
+
+
+class _Progress:
+    """하나의 스레드 메시지를 진행 로그로 계속 업데이트한다. v0.61: [⏹ 작업 중단] 버튼 포함."""
+
+    def __init__(self, client: Any, channel: str, thread_ts: str, registry: Optional[dict[tuple[str, str], Any]] = None):
         self.client = client
         self.channel = channel
         self.thread_ts = thread_ts
         self.ts: Optional[str] = None
         self.lines: list[str] = []
+        self.closed = False
+        self._registry = registry
+
+    def _text(self) -> str:
+        return "\n".join(self.lines[-_PROGRESS_LINES:])
 
     async def __call__(self, msg: str) -> None:
         self.lines.append(msg)
-        text = "\n".join(self.lines[-_PROGRESS_LINES:])
+        text = self._text()
+        blocks = progress_blocks(text, self.channel, self.thread_ts, running=not self.closed)
         if self.ts is None:
-            resp = await self.client.chat_postMessage(channel=self.channel, thread_ts=self.thread_ts, text=text)
+            resp = await self.client.chat_postMessage(channel=self.channel, thread_ts=self.thread_ts, text=text,
+                                                      blocks=blocks)
             self.ts = resp["ts"]
+            if self._registry is not None:
+                self._registry[(self.channel, self.thread_ts)] = self
         else:
-            await self.client.chat_update(channel=self.channel, ts=self.ts, text=text)
+            await self.client.chat_update(channel=self.channel, ts=self.ts, text=text, blocks=blocks)
+
+    async def close(self) -> None:
+        """실행이 끝나면 중단 버튼을 지운다."""
+        if self.closed:
+            return
+        self.closed = True
+        if self._registry is not None and self._registry.get((self.channel, self.thread_ts)) is self:
+            self._registry.pop((self.channel, self.thread_ts), None)
+        if self.ts is None:
+            return
+        try:
+            text = self._text()
+            await self.client.chat_update(channel=self.channel, ts=self.ts, text=text,
+                                          blocks=progress_blocks(text, self.channel, self.thread_ts, running=False))
+        except Exception:  # noqa: BLE001
+            log.debug("진행 메시지 정리 실패", exc_info=True)
 
 
 class _Dedup:
@@ -167,7 +219,42 @@ class SlackAdapter:
         self.bot_user_id = ""
         self._user_names: dict[str, str] = {}
         self._channel_names: dict[str, str] = {}
+        self._progress_msgs: dict[tuple[str, str], _Progress] = {}  # v0.61: 중단 버튼이 달린 진행 메시지
+        self.engine.alert_fn = self.alert_leads  # v0.61: 일일 비용 차단기 → 팀장 DM
         self._register()
+
+    def _progress(self, client: Any, channel: str, thread_ts: str) -> "_Progress":
+        return _Progress(client, channel, thread_ts, self._progress_msgs)
+
+    async def _close_progress(self, channel: str, thread_ts: str) -> None:
+        prog = self._progress_msgs.get((channel, thread_ts))
+        if prog is not None:
+            await prog.close()
+
+    # ------------------------------------------------------------ v0.61: 팀장 DM (비용 차단기 경고)
+    def lead_user_ids(self) -> list[str]:
+        ids = list(self.settings.lead_slack_user_ids)
+        try:
+            ids += [u["slack_user_id"] for u in self.engine.ops.list_users()
+                    if u.get("role") == "lead" and u.get("is_active") and u.get("slack_user_id")]
+        except Exception:  # noqa: BLE001
+            pass
+        return list(dict.fromkeys(ids))
+
+    async def alert_leads(self, project_id: str, thread_id: str, text: str) -> None:
+        client = self.app.client
+        sent = False
+        for uid in self.lead_user_ids():
+            try:
+                await client.chat_postMessage(channel=uid, text=text)  # 봇 DM (chat:write)
+                sent = True
+            except Exception:  # noqa: BLE001
+                log.warning("팀장 DM 실패: %s", uid, exc_info=True)
+        if not sent and self.can_notify(project_id, thread_id or "x"):
+            try:  # 팀장 Slack ID 를 모르면 요청이 들어온 채널 스레드에 남긴다
+                await client.chat_postMessage(channel=project_id, thread_ts=thread_id or None, text=text)
+            except Exception:  # noqa: BLE001
+                log.warning("비용 경고 채널 전송 실패", exc_info=True)
 
     # ------------------------------------------------------------ 첨부 파일
     async def download_files(self, project_id: str, files: list[dict[str, Any]]) -> list[str]:
@@ -181,21 +268,29 @@ class SlackAdapter:
                 url = f.get("url_private_download") or f.get("url_private")
                 if not url:
                     continue
-                name = safe_name(f"{f.get('id', 'file')}_{f.get('name', 'attachment')}")
+                original = f.get("name") or "attachment"
+                name = safe_upload_name(original)  # v0.61: {uuid8}_{정제된 이름}, 원본 이름은 DB 에만
                 try:
                     resp = await http.get(url, headers=headers)
                     resp.raise_for_status()
                     path = Path(target) / name
                     path.write_bytes(resp.content)
                     paths.append(str(path))
+                    try:
+                        self.engine.ops.record_upload(stored_name=name, original_name=original, project_id=project_id,
+                                                      source_file_id=f.get("id", ""), uploaded_by=f.get("user", ""))
+                    except Exception:  # noqa: BLE001
+                        log.debug("업로드 파일명 기록 실패", exc_info=True)
                 except httpx.HTTPError:
                     log.warning("첨부 다운로드 실패: %s", f.get("name"), exc_info=True)
         return paths
 
     # ------------------------------------------------------------ 결과 게시
     async def post_result(self, client: Any, channel: str, thread_ts: str, result: EngineResult) -> None:
+        await self._close_progress(channel, thread_ts)
         self.engine.events.broadcast({"type": "result", "project_id": result.project_id, "kind": result.kind,
-                                      "message": result.message, "files": [Path(f).name for f in result.files]})
+                                      "message": result.message, "files": [Path(f).name for f in result.files],
+                                      "run_id": result.run_id})
         if result.kind == "gate":
             resp = await client.chat_postMessage(channel=channel, thread_ts=thread_ts,
                                                  text=result.message, blocks=gate_blocks(result))
@@ -207,6 +302,10 @@ class SlackAdapter:
             text = format_result(result)
             for i in range(0, len(text), 3500):  # Slack 메시지 길이 제한 대비 분할
                 await client.chat_postMessage(channel=channel, thread_ts=thread_ts, text=text[i:i + 3500])
+            retry = retry_blocks(result)  # v0.61: 실패·중단 → [🔄 이 단계부터 재시도]
+            if retry:
+                await client.chat_postMessage(channel=channel, thread_ts=thread_ts,
+                                              text="실패한 단계부터 다시 실행할 수 있습니다.", blocks=retry)
         await self.upload_files(client, channel, thread_ts, result.files)
         blocks = stage_blocks(result)
         if blocks:
@@ -240,7 +339,7 @@ class SlackAdapter:
         await self.app.client.chat_postMessage(channel=project_id, thread_ts=thread_id or None, text=text)
 
     def progress_for(self, project_id: str, thread_id: str) -> "_Progress":
-        return _Progress(self.app.client, project_id, thread_id)
+        return self._progress(self.app.client, project_id, thread_id)
 
     async def post_engine_result(self, project_id: str, thread_id: str, result: EngineResult) -> None:
         await self.post_result(self.app.client, project_id, thread_id, result)
@@ -342,10 +441,11 @@ class SlackAdapter:
                 pass
 
             attachments = await self.download_files(channel, event.get("files", []))
-            progress = _Progress(client, channel, thread_ts)
+            progress = self._progress(client, channel, thread_ts)
             if attachments:  # PDF/PPTX 는 프로젝트 지식창고에 자동 등록
                 await self.engine.ingest_attachments(channel, attachments, progress)
                 if not message:
+                    await progress.close()
                     return
             incoming = IncomingEvent(
                 event_id=f"slack_{channel}_{event['ts']}",
@@ -360,6 +460,7 @@ class SlackAdapter:
                 result = await self.engine.handle_event(incoming, progress)
             except Exception as exc:  # noqa: BLE001
                 log.exception("엔진 실행 실패")
+                await progress.close()
                 await client.chat_postMessage(channel=channel, thread_ts=thread_ts, text=f"❌ 오류: {exc}")
                 return
             await self.post_result(client, channel, thread_ts, result)
@@ -383,7 +484,7 @@ class SlackAdapter:
                 except Exception:  # noqa: BLE001
                     log.warning("게이트 메시지 업데이트 실패", exc_info=True)
 
-            progress = _Progress(client, channel, thread_ts)
+            progress = self._progress(client, channel, thread_ts)
             result = await self.engine.resume(project_id, action, on_progress=progress)  # type: ignore[arg-type]
             if action == "revise" and result.kind == "info":
                 result.message = "✏️ 수정 조건이나 피드백을 이 스레드에 봇을 멘션해서 입력해 주세요. (예: @RD-AX-Lead 예산을 1500만원으로 줄여줘)"
@@ -423,7 +524,7 @@ class SlackAdapter:
                                        ("Stage 2 시작" if stage == STAGE2 else "사양 변경 영향도 요청") + (f": {text}" if text else ""))
             await client.chat_postMessage(channel=channel, thread_ts=thread_ts,
                                           text=echo + (f"\n> {text}" if text else ""))
-            progress = _Progress(client, channel, thread_ts)
+            progress = self._progress(client, channel, thread_ts)
             try:
                 if stage == STAGE2:
                     result = await self.engine.start_stage2(project_id, thread_ts, text, progress)
@@ -473,6 +574,56 @@ class SlackAdapter:
         self._on_message = on_message  # 테스트용
         self._stage_action = _stage_action  # 테스트용
         self._stage_submit = _stage_submit
+
+        # ---- v0.61: [⏹ 작업 중단] / [🔄 이 단계부터 재시도]
+        async def _run_cancel(ack: Any, body: dict[str, Any], client: Any) -> None:
+            await ack()
+            value = json.loads(body["actions"][0]["value"])
+            project_id, thread_ts = value["project_id"], value.get("thread_id", "")
+            channel = body.get("channel", {}).get("id", project_id)
+            user = body.get("user", {}).get("id", "")
+            res = self.engine.cancel(project_id)
+            text = f"⏹ <@{user}> 님이 작업 중단을 요청했습니다." if res["ok"] else f"ℹ️ {res['message']}"
+            await client.chat_postMessage(channel=channel, thread_ts=thread_ts or None, text=text)
+            if res["ok"]:
+                await self.record_activity(client, user, channel, "override", "작업 중단")
+
+        async def _run_retry(ack: Any, body: dict[str, Any], client: Any) -> None:
+            await ack()
+            value = json.loads(body["actions"][0]["value"])
+            project_id, thread_ts, run_id = value["project_id"], value.get("thread_id", ""), value.get("run_id", "")
+            channel = body.get("channel", {}).get("id", project_id)
+            user = body.get("user", {}).get("id", "")
+            msg = body.get("message", {})
+            if self.engine.is_busy(project_id):
+                await client.chat_postMessage(channel=channel, thread_ts=thread_ts or None,
+                                              text="ℹ️ 이 과제는 지금 다른 작업을 실행 중입니다. 끝난 뒤 다시 눌러 주세요.")
+                return
+            try:  # 중복 클릭 방지
+                await client.chat_update(channel=channel, ts=msg.get("ts"), text=f"→ 🔄 재시도 (<@{user}>)", blocks=[])
+            except Exception:  # noqa: BLE001
+                pass
+            await self.record_activity(client, user, channel, "override", "실패 단계부터 재시도")
+            progress = self._progress(client, channel, thread_ts)
+            try:
+                result = await self.engine.retry_run(project_id, run_id, progress)
+            except Exception as exc:  # noqa: BLE001
+                log.exception("재시도 실패")
+                await progress.close()
+                await client.chat_postMessage(channel=channel, thread_ts=thread_ts or None, text=f"❌ 오류: {exc}")
+                return
+            await self.post_result(client, channel, thread_ts, result)
+
+        @app.action("run_cancel")
+        async def on_run_cancel(ack: Any, body: dict[str, Any], client: Any) -> None:
+            await _run_cancel(ack, body, client)
+
+        @app.action("run_retry")
+        async def on_run_retry(ack: Any, body: dict[str, Any], client: Any) -> None:
+            await _run_retry(ack, body, client)
+
+        self._run_cancel = _run_cancel  # 테스트용
+        self._run_retry = _run_retry
 
         @app.action("gate_approve")
         async def on_approve(ack: Any, body: dict[str, Any], client: Any) -> None:

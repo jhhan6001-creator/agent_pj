@@ -27,6 +27,8 @@ export const STATUS_META: Record<NodeStatus, { label: string; cls: string }> = {
   escalated: { label: "에스컬레이션", cls: "border-rose-500 bg-rose-950 text-rose-200" },
   waiting: { label: "승인 대기", cls: "border-rose-500 bg-rose-950 text-rose-200 animate-pulse" },
   failed: { label: "오류", cls: "border-rose-600 bg-rose-950 text-rose-300" },
+  cancelled: { label: "중단됨", cls: "border-slate-500 bg-slate-900 text-slate-300" },
+  blocked: { label: "비용 차단", cls: "border-orange-500 bg-orange-950 text-orange-200" },
 };
 
 export function StatusPill({ status }: { status: NodeStatus }) {
@@ -53,6 +55,21 @@ export function Card({ title, icon, right, children, className = "" }: {
 
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="px-4 py-8 text-center text-sm text-slate-500">{children}</div>;
+}
+
+/** v0.61: 처음 쓰는 사람을 위한 빈 화면 안내 카드 */
+export function GuideCard({ title, children, icon = "👋" }: { title: ReactNode; children?: ReactNode; icon?: ReactNode }) {
+  return (
+    <div className="mx-auto my-6 max-w-xl rounded-xl border border-sky-800/60 bg-sky-950/30 px-5 py-4 text-sm text-slate-200">
+      <div className="flex items-start gap-3">
+        <div className="text-2xl leading-none">{icon}</div>
+        <div>
+          <div className="font-semibold text-sky-100">{title}</div>
+          {children && <div className="mt-1.5 space-y-1 text-xs text-slate-400">{children}</div>}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function Kpi({ label, value, sub, tone = "text-slate-100", icon }: {

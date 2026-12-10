@@ -37,7 +37,7 @@ def test_cost_table():
 def test_rules_lifecycle_and_prompt(tmp_path):
     t = Telemetry(tmp_path / "bb.db")
     r = t.add_rule("hw", "RF 전극 온도 42도 이하", "p1")
-    assert r["status"] == "pending" and t.rules_prompt() == ""
+    assert r["status"] == "proposed" and t.rules_prompt() == ""  # v0.62: pending → proposed
     t.set_rule_status(r["rule_id"], "approved")
     t.add_rule("fw", "FW 는 워치독 필수", status="approved")
     hw_prompt = t.rules_prompt(domains_for_agent("hw_eng"))
@@ -269,8 +269,8 @@ async def test_blackboard_service(settings):
     projects = svc.list_active_projects()
     assert projects[0]["project_id"] == "bp1" and projects[0]["signal"] == "gate_waiting"
     rule = svc.propose_learned_rule("weird", "새 교훈", "bp1")
-    assert rule["domain"] == "general" and rule["status"] == "pending"
-    assert svc.list_learned_rules("pending")[0]["rule_id"] == rule["rule_id"]
+    assert rule["domain"] == "general" and rule["status"] == "proposed"
+    assert svc.list_learned_rules("pending")[0]["rule_id"] == rule["rule_id"]  # 옛 이름도 받아 줌
     assert isinstance(svc.get_project_escalations("bp1"), list)
     await engine.close()
 
@@ -280,7 +280,7 @@ async def test_gateway_inprocess_blackboard_and_rag_docs(settings):
 
     gw = MCPGateway(settings, transport="inprocess", llm=MockLLMClient())
     res = await gw.call("blackboard", "propose_learned_rule", {"domain": "fw", "rule_text": "워치독 필수"})
-    assert res["status"] == "pending"
+    assert res["status"] == "proposed"
     assert await gw.list_documents() == []
     await gw.close()
 

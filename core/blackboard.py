@@ -8,12 +8,12 @@ from __future__ import annotations
 
 import json
 import re
-import sqlite3
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+from .db_utils import connect as db_connect, retry_locked
 from .schemas import Artifact, IncomingEvent, ProjectBlackboard, SummaryCard
 
 _SCHEMA = """
@@ -54,8 +54,56 @@ def safe_name(value: str) -> str:
     return cleaned[:80] or "default"
 
 
+# v0.61: 업로드 파일 저장명 — 한글·영문·숫자·-_. 만 남기고 나머지(공백·특수문자)는 _ 로
+_UPLOAD_UNSAFE = re.compile(r"[^\w\-.]+", re.UNICODE)
+
+
+def safe_upload_name(original: str, max_len: int = 80) -> str:
+    """Slack 첨부 저장 경로용 이름: {uuid8}_{정제된 파일명}. 원본 이름은 DB(uploaded_files)에만 보관한다."""
+    import unicodedata
+    import uuid
+
+    name = unicodedata.normalize("NFC", (original or "").replace("\\", "/").rsplit("/", 1)[-1])
+    stem, dot, ext = name.rpartition(".")
+    if not dot:
+        stem, ext = name, ""
+    stem = _UPLOAD_UNSAFE.sub("_", stem).strip("._") or "file"
+    ext = _UPLOAD_UNSAFE.sub("", ext)[:10].lower()
+    stem = stem[: max(8, max_len - len(ext) - 10)]
+    return f"{uuid.uuid4().hex[:8]}_{stem}" + (f".{ext}" if ext else "")
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+# ---------------------------------------------------------------- v0.62: 테스트/목업 데이터 자동 판별 (명세서 3.2)
+SLACK_CHANNEL_ID = re.compile(r"^[CGD][A-Z0-9]{8,}$")
+TEST_KEYWORDS = re.compile(r"test|mock|demo|sample", re.IGNORECASE)
+TEST_SOURCE_PREFIXES = ("rf-demo.",)
+# 표준 latest_run_status 값
+RUN_STATUSES = ("queued", "running", "reviewing", "waiting_approval", "completed", "failed", "cancelled", "interrupted")
+STALE_RUN_STATUSES = ("queued", "running", "reviewing")
+
+
+def is_test_project(project_id: str, *, use_env: bool = True) -> bool:
+    """RD_AX_ENV=test 이거나, 실제 Slack 채널 ID 가 아니면서 test/mock/demo/sample 이 들어간 과제 ID 면 True."""
+    from .db_utils import is_test_env
+
+    if use_env and is_test_env():
+        return True
+    pid = (project_id or "").strip()
+    if not pid or SLACK_CHANNEL_ID.match(pid):
+        return False
+    return bool(TEST_KEYWORDS.search(pid))
+
+
+def is_test_source(source_file: str, project_id: str = "") -> bool:
+    """RAG 문서: rf-demo.* 데모 파일이거나 테스트 과제 문서면 True. (환경변수는 보지 않는다)"""
+    name = (source_file or "").replace("\\", "/").rsplit("/", 1)[-1].lower()
+    if name.startswith(TEST_SOURCE_PREFIXES):
+        return True
+    return bool(project_id) and is_test_project(project_id, use_env=False)
 
 
 class Blackboard:
@@ -65,12 +113,11 @@ class Blackboard:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.workspace_dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
-        self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
-        self._conn.row_factory = sqlite3.Row
+        self._conn = db_connect(self.db_path)  # v0.61: WAL + synchronous=NORMAL + busy_timeout=5000
         with self._conn:
             self._conn.executescript(_SCHEMA)
-        # v0.6: 신규 테이블 + artifacts.sub_category/visibility (최초 1회 백업 후, 이미 적용됐으면 건너뜀)
-        from .db_v6_migration import migrate
+        # v0.6 → v0.62: 신규 테이블/컬럼 (최초 1회 백업 후, 이미 적용됐으면 건너뜀)
+        from .db_v62_migration import migrate
 
         migrate(self.db_path)
 
@@ -106,13 +153,85 @@ class Blackboard:
         self.save_project(project)
         return project
 
+    @retry_locked
     def save_project(self, project: ProjectBlackboard) -> None:
+        # v0.62: 처음 만들 때 is_test 자동 판별 (이후 저장에서는 그대로 둔다)
         with self._lock, self._conn:
             self._conn.execute(
-                "INSERT INTO projects(project_id, data_json, updated_at) VALUES (?, ?, ?) "
+                "INSERT INTO projects(project_id, data_json, updated_at, is_test) VALUES (?, ?, ?, ?) "
                 "ON CONFLICT(project_id) DO UPDATE SET data_json=excluded.data_json, updated_at=excluded.updated_at",
-                (project.project_id, project.model_dump_json(), _now_iso()),
+                (project.project_id, project.model_dump_json(), _now_iso(), int(is_test_project(project.project_id))),
             )
+
+    def project_is_test(self, project_id: str) -> bool:
+        with self._lock:
+            row = self._conn.execute("SELECT is_test FROM projects WHERE project_id = ?", (project_id,)).fetchone()
+        return bool(row["is_test"]) if row else is_test_project(project_id)
+
+    def list_project_rows(self, include_test: bool = False) -> list[dict[str, Any]]:
+        """v0.62: 과제 목록 (기본은 테스트 과제 제외). data_json 은 파싱해서 project 로 넣는다."""
+        sql = ("SELECT project_id, data_json, updated_at, is_test, latest_run_id, latest_intent, latest_run_status, "
+               "latest_run_updated_at FROM projects")
+        if not include_test:
+            sql += " WHERE is_test = 0"
+        sql += " ORDER BY updated_at DESC"
+        with self._lock:
+            rows = self._conn.execute(sql).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["project"] = ProjectBlackboard.model_validate_json(d.pop("data_json"))
+            d["is_test"] = bool(d["is_test"])
+            for k in ("latest_run_id", "latest_intent", "latest_run_status", "latest_run_updated_at"):
+                d[k] = d[k] or ""
+            out.append(d)
+        return out
+
+    # ---------------------------------------------------------------- v0.62: 실행 추적 (latest_*)
+    @retry_locked
+    def update_project_latest_run(self, project_id: str, run_id: str, intent: Optional[str], status: str) -> None:
+        """한 UPDATE 문으로 latest_run_id · latest_intent · latest_run_status · latest_run_updated_at 를 원자적으로 갱신.
+        intent 가 None 이면 기존 값을 유지한다 (상태만 바꿀 때)."""
+        if status not in RUN_STATUSES:
+            raise ValueError(f"latest_run_status 는 {RUN_STATUSES} 중 하나여야 합니다: {status}")
+        with self._lock, self._conn:
+            cur = self._conn.execute(
+                "UPDATE projects SET latest_run_id = ?, latest_intent = COALESCE(?, latest_intent), "
+                "latest_run_status = ?, latest_run_updated_at = ? WHERE project_id = ?",
+                (run_id, None if intent is None else intent[:120], status, _now_iso(), project_id))
+            if cur.rowcount == 0:  # 과제 행이 아직 없으면 만든다
+                project = ProjectBlackboard(project_id=project_id, project_name=project_id)
+                self._conn.execute(
+                    "INSERT OR IGNORE INTO projects(project_id, data_json, updated_at, is_test, latest_run_id, "
+                    "latest_intent, latest_run_status, latest_run_updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (project_id, project.model_dump_json(), _now_iso(), int(is_test_project(project_id)), run_id,
+                     (intent or "")[:120], status, _now_iso()))
+
+    def get_latest_run(self, project_id: str) -> dict[str, str]:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT latest_run_id, latest_intent, latest_run_status, latest_run_updated_at FROM projects "
+                "WHERE project_id = ?", (project_id,)).fetchone()
+        return {k: (row[k] or "") for k in row.keys()} if row else {}
+
+    @retry_locked
+    def recover_stale_runs(self) -> list[str]:
+        """좀비 런 복구: 이전 프로세스가 queued/running/reviewing 상태로 남긴 실행을 interrupted 로 바꾼다."""
+        marks = ",".join("?" * len(STALE_RUN_STATUSES))
+        now = _now_iso()
+        with self._lock, self._conn:
+            rows = self._conn.execute(
+                f"SELECT project_id, latest_run_id FROM projects WHERE latest_run_status IN ({marks})",
+                STALE_RUN_STATUSES).fetchall()
+            self._conn.execute(
+                f"UPDATE projects SET latest_run_status = 'interrupted', latest_run_updated_at = ? "
+                f"WHERE latest_run_status IN ({marks})", (now, *STALE_RUN_STATUSES))
+            run_ids = [r["latest_run_id"] for r in rows if r["latest_run_id"]]
+            if run_ids:
+                self._conn.executemany(
+                    "UPDATE pipeline_runs SET status = 'interrupted', finished_at = COALESCE(finished_at, ?) "
+                    "WHERE run_id = ? AND status = 'running'", [(now, rid) for rid in run_ids])
+        return [r["project_id"] for r in rows]
 
     def apply_charter_updates(self, project: ProjectBlackboard, updates: Optional[dict[str, Any]]) -> ProjectBlackboard:
         if not updates:
@@ -130,6 +249,7 @@ class Blackboard:
         return project
 
     # ---------------------------------------------------------------- 이벤트
+    @retry_locked
     def log_event(self, event: IncomingEvent) -> None:
         with self._lock, self._conn:
             self._conn.execute(
@@ -163,6 +283,7 @@ class Blackboard:
     def new_artifact_id(self, project_id: str, artifact_type: str, version: int) -> str:
         return f"art_{safe_name(project_id)}_{artifact_type}_v{version}"
 
+    @retry_locked
     def save_artifact(self, artifact: Artifact, content: Optional[str] = None) -> Artifact:
         """Artifact 메타데이터 저장. content 가 있으면 원문 .md 도 UTF-8 로 기록."""
         if content is not None:
