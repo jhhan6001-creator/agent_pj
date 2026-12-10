@@ -38,15 +38,18 @@ def clean_text(text: str) -> str:
 PPTX_TITLE = "경영진 보고용 선행과제 기획안 초안"
 
 
-def gate_blocks(result: EngineResult) -> list[dict[str, Any]]:
+def gate_blocks(result: EngineResult, public_url: str = "") -> list[dict[str, Any]]:
     """HumanGate 메시지용 Block Kit (요약 + 버튼 3종)."""
     approve_label = "✅ 승인 및 PPT 생성" if (result.gate or {}).get("kind") == "ppt_approval" else "✅ 승인 및 다음단계"
     value = json.dumps({"project_id": result.project_id, "thread_id": result.thread_id})
     text = format_result(result)
     if len(text) > _SECTION_LIMIT:
         text = text[:_SECTION_LIMIT] + "\n…(생략, 전체는 산출물 경로 확인)"
-    return [
-        {"type": "section", "text": {"type": "mrkdwn", "text": text}},
+    blocks: list[dict[str, Any]] = [{"type": "section", "text": {"type": "mrkdwn", "text": text}}]
+    if public_url:  # v0.62.1: 외부 주소가 있으면 지휘통제실 바로가기 (Cloudflare Access 로그인 후 열림)
+        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text":
+                       f"🖥️ <{public_url.rstrip('/')}/|지휘통제실에서 산출물·슬라이드 미리보기>"}]})
+    return blocks + [
         {
             "type": "actions",
             "block_id": "human_gate",
@@ -293,7 +296,8 @@ class SlackAdapter:
                                       "run_id": result.run_id})
         if result.kind == "gate":
             resp = await client.chat_postMessage(channel=channel, thread_ts=thread_ts,
-                                                 text=result.message, blocks=gate_blocks(result))
+                                                 text=result.message,
+                                                 blocks=gate_blocks(result, self.settings.public_url))
             try:  # v0.4: 대시보드에서 승인하면 이 메시지의 버튼을 지우기 위해 기록
                 self.engine.set_gate_meta(result.project_id, slack_ts=resp["ts"], slack_channel=channel)
             except Exception:  # noqa: BLE001

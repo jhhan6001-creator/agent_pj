@@ -132,6 +132,7 @@ class Settings:
     lead_emails: tuple[str, ...] = ()         # users 표에 없어도 팀장으로 볼 이메일 (처음 설정용)
     permissions_file: Optional[Path] = None   # 관리자 화면에서 저장하는 권한표 (기본: data/permissions.json)
     public_share_links: bool = False          # true 면 /share/<토큰> 링크를 Cloudflare 로그인 없이 열람 허용
+    public_url: str = ""                      # v0.62.1: 외부 접속 주소 (예: https://rd-ax.ziaco.dev). Slack 링크·공유 링크에 사용
 
     def __post_init__(self) -> None:
         from .db_utils import qdrant_dir_name
@@ -296,5 +297,6 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         lead_emails=tuple(e.strip().lower() for e in _env("LEAD_EMAILS").replace(";", ",").split(",") if e.strip()),
         permissions_file=Path(_env("PERMISSIONS_FILE")) if _env("PERMISSIONS_FILE") else None,
         public_share_links=_env_bool("PUBLIC_SHARE_LINKS"),
+        public_url=_env("PUBLIC_URL", "").strip().rstrip("/"),
     )
     return settings

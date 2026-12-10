@@ -323,7 +323,9 @@ class ArtifactCuratorService:
                                      "project_id": arts[0].project_id, "html_path": str(html_path),
                                      "md_path": str(md_path), "created_by": created_by, "removed_lines": removed,
                                      "expires_at": expires.isoformat()})
-        return {"token": token, "url": f"/share/{token}", "title": title, "expires_at": row["expires_at"],
+        base = (self.settings.public_url or "").rstrip("/")
+        return {"token": token, "url": f"/share/{token}", "public_url": f"{base}/share/{token}" if base else "",
+                "title": title, "expires_at": row["expires_at"],
                 "artifact_ids": ids, "removed_sensitive_lines": removed, "html_path": str(html_path),
                 "md_path": str(md_path)}
 

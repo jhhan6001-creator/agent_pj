@@ -149,6 +149,18 @@ class Doctor:
             self.add("LEAD_MCP_TOKEN", WARN, "기본값 그대로", ".env 에 LEAD_MCP_TOKEN=아무도 모르는 긴 문자열 을 넣으세요.")
         else:
             self.add("LEAD_MCP_TOKEN", OK, "설정됨")
+        # v0.62.1: 외부 접속 (Cloudflare Tunnel + Access)
+        if not s.public_url:
+            self.add("Cloudflare Access", WARN, "PUBLIC_URL 없음 (외부 접속 미설정)",
+                     "외부 접속을 쓰려면 docs/ziaco_dev_Cloudflare_연결_가이드.md 를 따라 하세요. 이 PC 에서만 쓰면 무시해도 됩니다.")
+        elif not s.require_cf_access:
+            self.add("Cloudflare Access", FAIL, f"{s.public_url} 인데 REQUIRE_CF_ACCESS=false",
+                     ".env 에 REQUIRE_CF_ACCESS=true 로 바꾸세요. 아니면 로그인 없이 누구나 들어올 수 있습니다.")
+        elif not (s.cf_access_team_domain and s.cf_access_aud):
+            self.add("Cloudflare Access", WARN, f"{s.public_url} · 로그인 필수 · 토큰 서명 검증 꺼짐",
+                     ".env 에 CF_ACCESS_TEAM_DOMAIN 과 CF_ACCESS_AUD 를 넣으면 서명까지 검증합니다 (가이드 4단계).")
+        else:
+            self.add("Cloudflare Access", OK, f"{s.public_url} · 로그인 필수 · 서명 검증 ({s.cf_access_team_domain})")
 
     # ------------------------------------------------------------ 3
     def check_powerpoint(self) -> None:

@@ -133,3 +133,14 @@ async def test_seed_on_start_skips_in_mock(settings):
     engine = make_engine(settings)
     assert await engine.ensure_seed_knowledge(delay_s=0) is None
     await engine.close()
+
+
+# ------------------------------------------------------------------ 외부 주소 (PUBLIC_URL)
+def test_public_url_links(settings):
+    from adapters.slack_app import gate_blocks
+    from core.engine import EngineResult
+
+    r = EngineResult("gate", "승인", "p", "t", gate={"kind": "ppt_approval"})
+    blocks = gate_blocks(r, "https://rd-ax.ziaco.dev/")
+    assert blocks[1]["type"] == "context" and "https://rd-ax.ziaco.dev/|" in blocks[1]["elements"][0]["text"]
+    assert gate_blocks(r)[1]["type"] == "actions"
