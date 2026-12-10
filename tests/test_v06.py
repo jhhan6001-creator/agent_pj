@@ -225,7 +225,8 @@ async def test_slack_message_hook_records_activity_and_milestones(settings):
     assert any(e.get("type") == "team_activity" for e in [q.get_nowait() for _ in range(q.qsize())])
     # 게이트 승인 버튼도 활동으로 기록
     await adapter.record_activity(client, "UHW", "C0RF", "approve", "게이트 승인")
-    assert engine.ops.team_pulse()["members"][0]["last_action"] == "approve"
+    pulse = engine.ops.team_pulse()
+    assert {m["slack_user_id"]: m for m in pulse["members"]}["UHW"]["last_action"] == "approve"
 
 
 def test_team_pulse_api_masks_private_projects(settings):
