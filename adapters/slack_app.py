@@ -21,7 +21,7 @@ import httpx
 
 from core.blackboard import safe_upload_name
 from core.config import Settings
-from core.engine import STAGE2, STAGE_LABELS, TRADEOFF, Engine, EngineResult, format_result
+from core.engine import PROMOTE, STAGE2, STAGE_LABELS, TRADEOFF, Engine, EngineResult, format_result
 from core.schemas import Actor, IncomingEvent
 
 log = logging.getLogger("rdax.slack")
@@ -35,7 +35,7 @@ def clean_text(text: str) -> str:
     return _MENTION.sub("", text or "").strip()
 
 
-PPTX_TITLE = "경영진 보고용 선행과제 기획안 초안"
+PPTX_TITLE = "결과 PPT (선행과제 기획안 초안)"
 
 
 def gate_blocks(result: EngineResult, public_url: str = "") -> list[dict[str, Any]]:
@@ -48,7 +48,7 @@ def gate_blocks(result: EngineResult, public_url: str = "") -> list[dict[str, An
     blocks: list[dict[str, Any]] = [{"type": "section", "text": {"type": "mrkdwn", "text": text}}]
     if public_url:  # v0.62.1: 외부 주소가 있으면 지휘통제실 바로가기 (Cloudflare Access 로그인 후 열림)
         blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text":
-                       f"🖥️ <{public_url.rstrip('/')}/|지휘통제실에서 산출물·슬라이드 미리보기>"}]})
+                       f"🖥️ <{public_url.rstrip('/')}/|AX 현황 대시보드에서 산출물·슬라이드 미리보기>"}]})
     return blocks + [
         {
             "type": "actions",
@@ -78,7 +78,7 @@ def stage_blocks(result: EngineResult) -> list[dict[str, Any]]:
             continue
         btn: dict[str, Any] = {"type": "button", "action_id": action, "value": value,
                                "text": {"type": "plain_text", "text": STAGE_LABELS[action], "emoji": True}}
-        if action == STAGE2:
+        if action in (STAGE2, PROMOTE):
             btn["style"] = "primary"
         elements.append(btn)
     if not elements:
@@ -113,6 +113,39 @@ def stage_modal(stage: str, meta: dict[str, Any]) -> dict[str, Any]:
                         "placeholder": {"type": "plain_text", "text": hint}},
         }],
     }
+
+
+PROMOTE_CALLBACK = "promote_modal"
+
+
+def promote_modal(meta: dict[str, Any], recommended: str = "") -> dict[str, Any]:
+    """v0.7: 정식 과제 발의 모달 — 트랙 확정."""
+    from core.tracks import TRACKS, get_track
+
+    options = [{"text": {"type": "plain_text", "text": t.name[:75]}, "value": t.track_type,
+                "description": {"type": "plain_text", "text": f"예: {t.example}"[:75]}} for t in TRACKS.values()]
+    rec = get_track(recommended)
+    initial = next(o for o in options if o["value"] == rec.track_type)
+    return {
+        "type": "modal", "callback_id": PROMOTE_CALLBACK, "private_metadata": json.dumps(meta),
+        "title": {"type": "plain_text", "text": "정식 과제 발의"},
+        "submit": {"type": "plain_text", "text": "발의"}, "close": {"type": "plain_text", "text": "취소"},
+        "blocks": [
+            {"type": "section", "text": {"type": "mrkdwn", "text":
+                "개요서의 추천 트랙을 확인하고 발의하세요. 발의하면 과제 코드가 붙고, 트랙에 맞는 단계만 실행되며 "
+                "심층리서치(Lead + 서브에이전트, 근거 등급)가 바로 시작됩니다."}},
+            {"type": "input", "block_id": "track", "label": {"type": "plain_text", "text": "과제 트랙"},
+             "element": {"type": "static_select", "action_id": "value", "options": options,
+                         "initial_option": initial}},
+        ],
+    }
+
+
+def modal_select(view: dict[str, Any], block_id: str) -> str:
+    try:
+        return ((view["state"]["values"][block_id]["value"].get("selected_option") or {}).get("value") or "").strip()
+    except (KeyError, TypeError, AttributeError):
+        return ""
 
 
 def modal_value(view: dict[str, Any], block_id: str) -> str:
@@ -360,6 +393,11 @@ class SlackAdapter:
         """Slack 표시 이름 (users:read 권한이 없으면 ID 그대로). 팀원 매핑 표에 있으면 그 이름이 우선."""
         if not user_id:
             return ""
+        if user_id not in self._user_names:  # v0.63: DB 캐시 → 없으면 Slack API
+            cached = self._cached_name(user_id)
+            if cached:
+                self._user_names[user_id] = cached
+                return cached
         if user_id not in self._user_names:
             name = user_id
             try:
@@ -369,12 +407,29 @@ class SlackAdapter:
             except Exception:  # noqa: BLE001
                 pass
             self._user_names[user_id] = name
+            self._cache_name(user_id, "user", name)
         return self._user_names[user_id]
+
+    def _cached_name(self, slack_id: str) -> str:
+        try:
+            return self.engine.ax.cached_name(slack_id)
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def _cache_name(self, slack_id: str, kind: str, name: str) -> None:
+        try:
+            self.engine.ax.cache_name(slack_id, kind, name)
+        except Exception:  # noqa: BLE001
+            log.debug("이름 캐시 저장 실패", exc_info=True)
 
     async def _channel_name(self, client: Any, channel: str) -> str:
         if not channel:
             return ""
         if channel not in self._channel_names:
+            cached = self._cached_name(channel)
+            if cached:
+                self._channel_names[channel] = cached
+                return cached
             name = channel
             try:
                 info = await client.conversations_info(channel=channel)
@@ -384,7 +439,32 @@ class SlackAdapter:
             except Exception:  # noqa: BLE001
                 pass
             self._channel_names[channel] = name
+            self._cache_name(channel, "channel", name)
         return self._channel_names[channel]
+
+    async def start_thread(self, project_id: str, text: str) -> str:
+        """v0.7: 대시보드에서 시작한 작업(정식 발의 등)을 위한 채널 새 스레드. 반환: thread ts."""
+        resp = await self.app.client.chat_postMessage(channel=project_id, text=text)
+        return resp["ts"]
+
+    def is_lead(self, user: str) -> bool:
+        """팀장 Slack ID 를 아무도 등록하지 않았으면 누구나 (1인 운영), 등록했으면 팀장만."""
+        leads = self.lead_user_ids()
+        return not leads or user in leads
+
+    async def incubation_brief(self, client: Any, channel: str, thread_ts: str, attachments: list[str],
+                               message: str = "", progress: Any = None) -> bool:
+        """v0.7: 탐색방 채널이면 개요서를 갱신해 스레드에 올린다. 탐색방이 아니면 False."""
+        try:
+            stage = self.engine.ax.lifecycle(channel)
+        except Exception:  # noqa: BLE001
+            return False
+        if stage != "INCUBATING":
+            return False
+        progress = progress or self._progress(client, channel, thread_ts)
+        result = await self.engine.update_brief(channel, thread_ts, attachments, message, progress)
+        await self.post_result(client, channel, thread_ts, result)
+        return True
 
     async def record_activity(self, client: Any, user: str, channel: str, action: str, summary: str = "") -> None:
         """team_activity_logs 에 기록하고 대시보드로 실시간 전송. 실패해도 본 흐름에는 영향 없음."""
@@ -446,9 +526,14 @@ class SlackAdapter:
 
             attachments = await self.download_files(channel, event.get("files", []))
             progress = self._progress(client, channel, thread_ts)
+            # v0.7: 새 채널이면 과제를 만들고(탐색방) 채널 이름을 캐시
+            self.engine.bb.get_project(channel)
             if attachments:  # PDF/PPTX 는 프로젝트 지식창고에 자동 등록
                 await self.engine.ingest_attachments(channel, attachments, progress)
                 if not message:
+                    # v0.7: 탐색방이면 올린 자료로 개요서를 재구성
+                    if await self.incubation_brief(client, channel, thread_ts, attachments, "", progress):
+                        return
                     await progress.close()
                     return
             incoming = IncomingEvent(
@@ -556,6 +641,59 @@ class SlackAdapter:
         async def on_tradeoff_submit(ack: Any, body: dict[str, Any], client: Any) -> None:
             await _stage_submit(TRADEOFF, ack, body, client)
 
+        # ---- v0.7: [✅ 정식 과제 발의]
+        async def _promote_action(ack: Any, body: dict[str, Any], client: Any) -> None:
+            await ack()
+            value = json.loads(body["actions"][0]["value"])
+            project_id, thread_ts = value["project_id"], value["thread_id"]
+            channel = body.get("channel", {}).get("id", project_id)
+            user = body.get("user", {}).get("id", "")
+            if not self.is_lead(user):
+                await client.chat_postMessage(channel=channel, thread_ts=thread_ts,
+                                              text=f"ℹ️ <@{user}> 정식 과제 발의는 팀장만 할 수 있습니다.")
+                return
+            meta = {"project_id": project_id, "thread_id": thread_ts, "channel": channel}
+            rec = self.engine.ax.project_meta(project_id).get("brief", {}).get("recommended_track", "")
+            trigger = body.get("trigger_id")
+            if trigger:
+                try:
+                    await client.views_open(trigger_id=trigger, view=promote_modal(meta, rec))
+                    return
+                except Exception:  # noqa: BLE001
+                    log.warning("발의 모달 열기 실패, 추천 트랙으로 바로 발의", exc_info=True)
+            await _do_promote(client, project_id, channel, thread_ts, user, rec)
+
+        async def _do_promote(client: Any, project_id: str, channel: str, thread_ts: str, user: str, track: str) -> None:
+            await self.record_activity(client, user, channel, "approve", "정식 과제 발의")
+            progress = self._progress(client, channel, thread_ts)
+            try:
+                result = await self.engine.promote(project_id, track, thread_ts, on_progress=progress)
+            except Exception as exc:  # noqa: BLE001
+                log.exception("정식 발의 실패")
+                await progress.close()
+                await client.chat_postMessage(channel=channel, thread_ts=thread_ts, text=f"❌ 오류: {exc}")
+                return
+            await self.post_result(client, channel, thread_ts, result)
+
+        async def _promote_submit(ack: Any, body: dict[str, Any], client: Any) -> None:
+            await ack()
+            view = body.get("view", {})
+            meta = json.loads(view.get("private_metadata") or "{}")
+            user = body.get("user", {}).get("id", "")
+            await _do_promote(client, meta.get("project_id", ""), meta.get("channel", meta.get("project_id", "")),
+                              meta.get("thread_id", ""), user, modal_select(view, "track"))
+
+        @app.action(PROMOTE)
+        async def on_promote(ack: Any, body: dict[str, Any], client: Any) -> None:
+            await _promote_action(ack, body, client)
+
+        @app.view(PROMOTE_CALLBACK)
+        async def on_promote_submit(ack: Any, body: dict[str, Any], client: Any) -> None:
+            await _promote_submit(ack, body, client)
+
+        self._promote_action = _promote_action  # 테스트용
+        self._promote_submit = _promote_submit
+
         @app.event("message")
         async def on_message(event: dict[str, Any], client: Any) -> None:
             """v0.6: 채널 일반 메시지 → 팀원 활동 (Slack 앱에 message.channels 이벤트를 구독한 경우에만 들어옴)."""
@@ -574,6 +712,18 @@ class SlackAdapter:
             if text.strip():
                 await self.record_activity(client, user, channel, "message", text)
                 self.extract_milestones(channel, user, text)
+            # v0.7: 탐색방 채널에 PPT/PDF 를 올리면 (멘션 없이도) 지식창고 등록 + 개요서 재구성
+            docs = [f for f in event.get("files", []) or []
+                    if str(f.get("name", "")).lower().endswith((".pdf", ".pptx"))]
+            if docs:
+                self.engine.bb.get_project(channel)  # 새 채널이면 탐색방 과제로 생성
+            if docs and self.engine.ax.lifecycle(channel) == "INCUBATING":
+                thread_ts = event.get("thread_ts") or event.get("ts", "")
+                attachments = await self.download_files(channel, docs)
+                if attachments:
+                    progress = self._progress(client, channel, thread_ts)
+                    await self.engine.ingest_attachments(channel, attachments, progress)
+                    await self.incubation_brief(client, channel, thread_ts, attachments, text, progress)
 
         self._on_message = on_message  # 테스트용
         self._stage_action = _stage_action  # 테스트용

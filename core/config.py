@@ -112,6 +112,9 @@ class Settings:
     template_path: Path = PROJECT_ROOT / "assets" / "master_template.pptx"
     mcp_enabled: bool = True
     web_research: bool = True                 # v0.3: researcher/strategist 실행 전 외부 검색
+    researcher_mode: str = "multi"            # v0.7: multi = Lead + 5 Sub-Agents (RESEARCHER_MODE=single 이면 예전 단일 리서처)
+    incubation_mode: bool = False             # v0.7: 새 Slack 채널 과제는 탐색방(INCUBATING)으로 시작 (INCUBATION_MODE, .env 기본 켬)
+    pipeline_improver: bool = True            # v0.7: 반려·교정 → 4대 버킷 개선 제안 자동 등록 (PIPELINE_IMPROVER)
     mcp_transport: str = "auto"               # auto | http | stdio | inprocess (v0.4: auto = HTTP 서버가 켜져 있으면 HTTP)
     ppt_visual_qa: bool = True
     ppt_qa_max_fix: int = 2
@@ -281,6 +284,9 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         template_path=Path(_env("PPT_TEMPLATE")) if _env("PPT_TEMPLATE") else PROJECT_ROOT / "assets" / "master_template.pptx",
         mcp_enabled=_env_bool("MCP_ENABLED", True),
         web_research=_env_bool("WEB_RESEARCH", True),
+        researcher_mode="single" if _env("RESEARCHER_MODE", "multi").lower() == "single" else "multi",
+        incubation_mode=_env_bool("INCUBATION_MODE", True),
+        pipeline_improver=_env_bool("PIPELINE_IMPROVER", True),
         mcp_transport=_env("MCP_TRANSPORT", "auto").lower(),
         ppt_visual_qa=_env_bool("PPT_VISUAL_QA", True),
         lead_mcp_token=_env("LEAD_MCP_TOKEN", DEFAULT_LEAD_TOKEN),

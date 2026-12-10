@@ -44,7 +44,7 @@ def test_hosts_forced_to_loopback(monkeypatch, tmp_path):
 def test_health_endpoint(settings):
     with TestClient(create_app(make_engine(settings), FakeSlack())) as client:
         h = client.get("/health").json()
-        assert h["status"] == "ok" and h["version"] == "0.6.21"
+        assert h["status"] == "ok" and h["version"] == "0.7.0"
         assert h["mcp_ports"] == list(range(8001, 8009))  # v0.61: rag_admin 통합 → 8001~8008
         assert h["slack_connected"] is True and isinstance(h["uptime_sec"], int)
     with TestClient(create_app(make_engine(settings))) as client:
@@ -146,7 +146,7 @@ def test_approve_slack_audit_with_email(settings):
             ev = ws.receive_json()
             assert ev["type"] == "audit" and ev["user"] == "lead@example.com" and ev["action"] == "승인"
         _wait(client, "C0999", lambda p: p["signal"] == "ok" and not p["busy"])
-        assert any("🖥️ lead@example.com님이 지휘통제실에서 승인했습니다" in s[2] for s in slack.sent)
+        assert any("🖥️ lead@example.com님이 대시보드에서 승인했습니다" in s[2] for s in slack.sent)
 
 
 # ------------------------------------------------------------------ supervisor

@@ -126,7 +126,7 @@ def test_playbook_structure():
     assert tasks["t1_research"].depends_on == [] and tasks["t2_strategy"].depends_on == []
     assert set(tasks["t3_plan"].depends_on) == {"t1_research", "t2_strategy"}
     assert all(tasks[t].depends_on == ["t3_plan"] for t in ("t4_hw", "t5_fw", "t6_me"))
-    assert set(PLAYBOOKS) == {"pb_poc_proposal", "pb_proto_plan", "pb_tech_dive", "pb_spec_tradeoff"}
+    assert set(PLAYBOOKS) == {"pb_poc_proposal", "pb_proto_plan", "pb_tech_dive", "pb_spec_tradeoff", "pb_deep_research"}
 
 
 def test_decision_to_plan_tier1_and_downgrade():

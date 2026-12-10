@@ -597,7 +597,92 @@ class MockLLMClient:
                     )],
                 ), usage
             return s.ReviewLLM(decision="PASS", advisory_notes=["[MOCK] 양산 이관 시 EMC 검토 필요"]), usage  # type: ignore[return-value]
+        from . import schemas_v07 as v7
+
+        if response_schema is v7.ProjectBriefLLM:
+            return self._brief(user_prompt), usage  # type: ignore[return-value]
+        if response_schema is v7.ResearchPlanLLM:
+            return v7.ResearchPlanLLM(  # type: ignore[return-value]
+                questions=["[MOCK] 핵심 기전과 정량 파라미터는?", "[MOCK] 선행특허 회피 포인트는?",
+                           "[MOCK] 핵심 부품·소재 사양은?"],
+                pubmed_query="radiofrequency skin tightening collagen", literature_query="GaN FET oscillator efficiency",
+                patent_query="radiofrequency skin treatment device electrode", regulatory_query="미용기기 의료기기 경계 RF",
+                market_query="홈뷰티 RF 디바이스 경쟁 제품", part_query="GaN FET datasheet application note"), usage
+        if response_schema is v7.SubAgentFindingsLLM:
+            return self._findings(user_prompt), usage  # type: ignore[return-value]
+        if response_schema is v7.ImprovementLLM:
+            return self._improvement(user_prompt), usage  # type: ignore[return-value]
         raise LLMError(f"MockLLMClient 가 모르는 스키마: {response_schema.__name__}")
+
+    # ---------------------------------------------------------------- v0.7 mock
+    @staticmethod
+    def _brief(user_prompt: str):
+        from . import schemas_v07 as v7
+
+        text = user_prompt
+        track = "integrated_poc"
+        for keys, t in ((("GaN", "발진", "회로", "소자"), "circuit_device"),
+                        (("펌웨어", "알고리즘", "피드백 제어"), "fw_algorithm"),
+                        (("접착", "소재", "방열", "실리콘"), "material_me"),
+                        (("특허", "타당성", "선행기술"), "tech_patent_study")):
+            if any(k in text for k in keys):
+                track = t
+                break
+        m = re.search(r"<title_hint>\s*(.+?)\s*</title_hint>", text, re.S)
+        title = (m.group(1).strip() if m else "") or "[MOCK] 신규 선행과제"
+        W = v7.WorkPackageLLM
+        return v7.ProjectBriefLLM(
+            title=title[:80], necessity="[MOCK] 기존 방식의 효율·안전 한계를 넘기 위해 지금 검증이 필요하다.",
+            background="[MOCK] 업로드 자료와 스레드 대화를 바탕으로 재구성한 배경이다.",
+            evidence=[v7.BriefEvidenceLLM(point="[MOCK] 업로드 자료의 핵심 수치", source="첨부 p.1")],
+            core_technologies=["[MOCK] 핵심 기술 A"], materials_parts=["[MOCK] 부품 A"], equipment=["오실로스코프"],
+            work_packages=[W(name="문헌·특허 조사", discipline="기획", start_week=1, duration_weeks=1, deliverable="근거표"),
+                           W(name="설계·시뮬레이션", discipline="HW", start_week=2, duration_weeks=2, deliverable="회로도"),
+                           W(name="검증", discipline="공통", start_week=4, duration_weeks=2, deliverable="검증 리포트")],
+            total_weeks=6, recommended_track=track, track_reason="[MOCK] 키워드 기반 추천",
+            skippable=["기구(ME)"] if track == "circuit_device" else [], open_questions=["[MOCK] 목표 효율?"])
+
+    @staticmethod
+    def _findings(user_prompt: str):
+        from . import schemas_v07 as v7
+
+        claims = []
+        for m in re.finditer(r"\[[A-Z][\w]*\] type=(\w+) ref=(\S+)[^\n]*\n\s*(.*)", user_prompt):
+            st, ref, excerpt = m.group(1), m.group(2), m.group(3)
+            nums = re.findall(r"\d+(?:\.\d+)?\s*(?:°C|℃|MHz|kHz|%|W)", excerpt)
+            claims.append(v7.ClaimLLM(rq_topic="[MOCK] 핵심 기전", claim_summary=f"[MOCK] {excerpt[:80]}",
+                                      quantitative_data=nums[0] if nums else "", source_type=st, source_ref=ref,
+                                      source_excerpt=excerpt[:200]))
+        claims.append(v7.ClaimLLM(rq_topic="[MOCK] 핵심 기전", claim_summary="[MOCK] 출처에 없는 주장 (검증 테스트용)",
+                                  quantitative_data="99 %", source_type="web",
+                                  source_ref="https://example.org/not-in-sources"))
+        return v7.SubAgentFindingsLLM(claims=claims[:6], gaps=["[MOCK] 장기 안전성 자료 부족"])
+
+    @staticmethod
+    def _improvement(user_prompt: str):
+        from . import schemas_v07 as v7
+
+        m = re.search(r"<feedback>\s*(.+?)\s*</feedback>", user_prompt, re.S)
+        fb = (m.group(1) if m else user_prompt).strip()
+        bucket = "ENGINEERING"
+        for keys, b in ((("검색", "RAG", "문서를 못", "구버전"), "RETRIEVAL"),
+                        (("근거", "출처", "논문", "데이터시트"), "RESEARCH"),
+                        (("일정", "기구 작업", "WBS", "작업분해", "불필요한"), "PLANNING")):
+            if any(k in fb for k in keys):
+                bucket = b
+                break
+        out = v7.ImprovementLLM(bucket=bucket, symptom=f"[MOCK] {fb.splitlines()[0][:120]}")
+        if bucket == "RETRIEVAL":
+            out.synonyms = [v7.SynonymLLM(term="GaN", expansions=["질화갈륨", "gallium nitride"])]
+        elif bucket == "RESEARCH":
+            out.research_query_hint = "[MOCK] 핵심 소자 공식 데이터시트를 반드시 1건 이상 인용"
+        elif bucket == "PLANNING":
+            out.wbs_note = "[MOCK] 회로·소자 트랙에는 기구 작업을 넣지 않는다"
+            out.schedule_factor = 1.2
+        else:
+            out.rule_domain = "hw"
+            out.rule_text = f"[MOCK 규칙] {fb.splitlines()[0][:100]}"
+        return out
 
     async def generate_vision(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str,

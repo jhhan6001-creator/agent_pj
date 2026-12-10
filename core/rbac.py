@@ -49,7 +49,7 @@ PERMISSIONS: dict[str, tuple[str, bool, bool]] = {
     "view_rag_map": ("RAG DB 카테고리 맵 · 청크 열람", True, False),
     "edit_delete_rag": ("RAG 청크 수정 · 격리 · 영구 삭제", True, False),
     "view_api_costs": ("API 비용 · 토큰 보기", True, False),
-    "run_commands": ("지휘통제실에서 과제 지시 · 에이전트 재실행", True, False),
+    "run_commands": ("대시보드에서 과제 지시 · 에이전트 재실행", True, False),
     "approve_gates": ("승인 · 수정 요청 · PoC 헌장 수정", True, False),
     "manage_rules": ("경험 규칙 승인/보관", True, False),
     "manage_users_permissions": ("팀원 매핑 · 권한 설정 (관리자 모드)", True, False),

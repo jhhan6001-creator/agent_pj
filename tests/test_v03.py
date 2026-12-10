@@ -184,7 +184,8 @@ async def test_researcher_gets_web_block_and_calc_section(settings: Settings):
             actor=Actor(id="u", name="팀장", role="lead"), message="RF PoC 제안서 만들어줘"))
         assert res.kind == "gate"
         prompts = [c for c in engine.llm.calls if c.get("schema") == "SearchQueriesLLM"]
-        assert len(prompts) == 2  # researcher + strategist
+        assert len(prompts) == 1  # strategist (v0.7: researcher 는 Lead Researcher 의 ResearchPlanLLM 사용)
+        assert [c for c in engine.llm.calls if c.get("schema") == "ResearchPlanLLM"]
         by_type = {a.artifact_type: a for a in res.artifacts}
         hw = Path(by_type["hw"].content_path).read_text(encoding="utf-8")
         assert "## 계산 검증 (Python)" in hw and "1,199,000" in hw
@@ -298,7 +299,7 @@ def test_stage_blocks_and_modal():
     blocks = stage_blocks(res)
     ids = [e["action_id"] for e in blocks[1]["elements"]]
     assert ids == ["start_stage2", "start_tradeoff"]
-    assert blocks[1]["elements"][0]["text"]["text"].startswith("🚀 경영진 승인 완료")
+    assert blocks[1]["elements"][0]["text"]["text"].startswith("🚀 결과 PPT 승인 완료")
     modal = stage_modal(STAGE2, {"project_id": "C1"})
     assert modal["callback_id"] == "stage2_modal" and json.loads(modal["private_metadata"])["project_id"] == "C1"
     view = {"state": {"values": {"feedback": {"value": {"value": " 6주 "}}}}}

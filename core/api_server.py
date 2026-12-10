@@ -38,6 +38,7 @@ from .rbac import PERMISSION_LABELS, RBAC, UserContext
 from .security import (CloudflareAccessMiddleware, RateLimiter, audit_log, build_verifier, limiter_key,
                        request_user, user_label)
 from .engine import Engine, EngineResult, format_result
+from .tracks import TRACKS, get_track
 from .reviewer import _to_number
 from .schemas import Actor, IncomingEvent, SlideDeckSpec
 
@@ -59,7 +60,7 @@ class Notifier(Protocol):
     async def close_gate_message(self, project_id: str, gate: dict[str, Any], label: str) -> None: ...
 
 
-VERSION = "0.6.21"
+VERSION = "0.7.0"
 
 
 async def slack_connected(notifier: Any) -> bool:
@@ -141,6 +142,19 @@ class UserBody(BaseModel):
 
 class PrivateBody(BaseModel):
     is_private: bool
+
+
+class PromoteBody(BaseModel):
+    track_type: str = ""
+    run_research: bool = True
+
+
+class LifecycleBody(BaseModel):
+    lifecycle_stage: str
+
+
+class GoldenBody(BaseModel):
+    key_lessons: str = ""
 
 
 class RuleBody(BaseModel):
@@ -304,12 +318,21 @@ FLOW_STAGES: list[dict[str, Any]] = [
      "agents": ["researcher", "strategist", "planner"]},
     {"key": "review", "label": "HW/FW/ME 검토", "types": ["hw", "fw", "me"], "agents": ["hw_eng", "fw_eng", "me_eng"]},
     {"key": "test", "label": "테스트/검증", "types": ["wbs", "detail:test"], "agents": ["pmo_wbs"]},
-    {"key": "exec_ppt", "label": "경영진 PPT", "types": ["ppt"], "agents": ["ppt_builder"]},
+    {"key": "exec_ppt", "label": "결과 PPT", "types": ["ppt"], "agents": ["ppt_builder"]},
 ]
 
 
+def track_flow_stages(track_type: str) -> list[dict[str, Any]]:
+    """v0.7: 트랙별 스테퍼 단계 (기구/목업 등 제외 단계는 아예 없다)."""
+    from .tracks import get_track
+
+    return [{"key": "ideation" if st.key == "brief" else st.key, "label": st.label, "types": list(st.types),
+             "agents": list(st.agents)} for st in get_track(track_type).stages]
+
+
 def flow_stages(project: Any, artifacts: list[Any], meta: dict[str, dict[str, str]], run: Optional[dict[str, Any]],
-                events: list[dict[str, Any]], diff_summary: Optional[dict[str, int]] = None) -> dict[str, Any]:
+                events: list[dict[str, Any]], diff_summary: Optional[dict[str, int]] = None,
+                stages: Optional[list[dict[str, Any]]] = None, has_brief: bool = False) -> dict[str, Any]:
     """5단계 가로 흐름: 단계별 상태(done | in_progress | conflict | waiting | todo) + 연결된 세부 산출물."""
     latest_by_agent: dict[str, str] = {}
     for ev in events:  # 시간순
@@ -317,7 +340,7 @@ def flow_stages(project: Any, artifacts: list[Any], meta: dict[str, dict[str, st
     planned = {t["agent_id"] for t in (run or {}).get("plan", {}).get("subtasks", [])} if run else set()
     gate = project.pending_human_gate or {}
     out = []
-    for st in FLOW_STAGES:
+    for st in stages or FLOW_STAGES:
         items = []
         for a in artifacts:
             sub = meta.get(a.artifact_id, {}).get("sub_category", "")
@@ -327,11 +350,11 @@ def flow_stages(project: Any, artifacts: list[Any], meta: dict[str, dict[str, st
         done_items = [a for a in items if a.status in ("verified", "approved")]
         agent_states = [latest_by_agent[ag] for ag in st["agents"] if ag in latest_by_agent]
         if st["key"] == "ideation":
-            started = bool(run) or bool(project.charter.core_hypothesis) or bool(artifacts)
+            started = bool(run) or bool(project.charter.core_hypothesis) or bool(artifacts) or has_brief
             status = "done" if started else "todo"
             if latest_by_agent.get("router") == "running":
                 status = "in_progress"
-            count = 1 if project.charter.core_hypothesis else 0
+            count = 1 if (project.charter.core_hypothesis or has_brief) else 0
         else:
             count = len(items)
             if any(s in ("escalated", "failed") for s in agent_states) or any(a.status == "rejected" for a in items[-3:]):
@@ -344,9 +367,9 @@ def flow_stages(project: Any, artifacts: list[Any], meta: dict[str, dict[str, st
                 status = "in_progress"
             else:
                 status = "todo"
-            if st["key"] == "review" and diff_summary and diff_summary.get("CONFLICT"):
+            if st["key"] in ("review", "design") and diff_summary and diff_summary.get("CONFLICT"):
                 status = "conflict"
-            if st["key"] == "exec_ppt" and gate.get("kind") == "ppt_approval":
+            if st["key"] in ("exec_ppt", "result_ppt") and gate.get("kind") == "ppt_approval":
                 status = "waiting"
             if gate.get("kind") == "escalation" and any(
                     e.get("agent_id") in st["agents"] for e in gate.get("escalations", [])):
@@ -375,7 +398,7 @@ def strip_costs(ev: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------- 앱
 def _web_actor_name(request: Request) -> str:
     email = request_user(request.state)
-    return f"{email}(지휘통제실)" if email and email != "local" else "팀장(지휘통제실)"
+    return f"{email}(대시보드)" if email and email != "local" else "팀장(대시보드)"
 
 
 def _static_url(engine: Engine, path: Path) -> Optional[str]:
@@ -462,7 +485,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 ctx = rbac.context(request)
                 ops.log_activity(slack_user_id=ctx.slack_user_id, action_type=kind,
                                  summary=f"{action}" + (f": {detail}" if detail else ""), project_id=project_id,
-                                 channel_name="🖥️ 지휘통제실", user_name=ctx.display_name or who,
+                                 channel_name="대시보드", user_name=ctx.display_name or who,
                                  discipline=ctx.discipline)
             except Exception:  # noqa: BLE001
                 log.debug("활동 기록 실패", exc_info=True)
@@ -556,7 +579,15 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         visible = project_filter(ctx)
         private = ops.private_projects()
         out = [p for p in service.list_active_projects(_with_test(include_test)) if visible(p["project_id"])]
+        metas = engine.ax.all_project_meta()  # v0.7
+        names = engine.ax.names("channel")  # v0.63: Slack 채널 이름 캐시
         for p in out:
+            m = metas.get(p["project_id"], {})
+            p.update(lifecycle_stage=m.get("lifecycle_stage", "ACTIVE"), track_type=m.get("track_type", "integrated_poc"),
+                     project_code=m.get("project_code", ""), has_brief=m.get("has_brief", False),
+                     track_name=get_track(m.get("track_type")).name, channel_name=names.get(p["project_id"], ""))
+            if p["project_name"] == p["project_id"]:  # Raw ID 대신 개요서 제목 · 채널 이름
+                p["project_name"] = m.get("brief_title") or names.get(p["project_id"]) or p["project_name"]
             p["busy"] = engine.is_busy(p["project_id"])
             p["active_run_id"] = engine.active_run(p["project_id"])  # v0.61: 중단 버튼 대상
             p["is_private"] = p["project_id"] in private
@@ -744,8 +775,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         async def job(progress: Any) -> EngineResult:
             if slack is not None:
                 try:
-                    await slack.close_gate_message(project_id, gate, "🖥️ 지휘통제실에서 승인")
-                    await slack.notify(project_id, thread_id, f"🖥️ {who} 지휘통제실에서 승인했습니다")
+                    await slack.close_gate_message(project_id, gate, "🖥️ 대시보드에서 승인")
+                    await slack.notify(project_id, thread_id, f"🖥️ {who} 대시보드에서 승인했습니다")
                 except Exception:  # noqa: BLE001
                     log.warning("Slack 승인 알림 실패", exc_info=True)
             return await engine.resume_after_gate(project_id, progress)
@@ -767,8 +798,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         async def job(progress: Any) -> EngineResult:
             if slack is not None:
                 try:
-                    await slack.close_gate_message(project_id, gate, "🖥️ 지휘통제실에서 수정 요청")
-                    await slack.notify(project_id, thread_id, f"🖥️ {who} 지휘통제실에서 수정을 요청했습니다.\n> {body.feedback}")
+                    await slack.close_gate_message(project_id, gate, "🖥️ 대시보드에서 수정 요청")
+                    await slack.notify(project_id, thread_id, f"🖥️ {who} 대시보드에서 수정을 요청했습니다.\n> {body.feedback}")
                 except Exception:  # noqa: BLE001
                     log.warning("Slack 알림 실패", exc_info=True)
             return await engine.resume(project_id, "revise", body.feedback, progress)
@@ -796,7 +827,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             shown = "\n".join(f"• {k}: {before.get(k)} → {v}" for k, v in changed.items())
             try:
                 await slack.notify(project_id, thread_id,
-                                   f"🖥️ {user_label(request.state)} 지휘통제실에서 PoC 헌장을 수정했습니다.\n{shown}")
+                                   f"🖥️ {user_label(request.state)} 대시보드에서 PoC 헌장을 수정했습니다.\n{shown}")
             except Exception:  # noqa: BLE001
                 log.warning("Slack 헌장 알림 실패", exc_info=True)
         return {"charter": after, "changed": changed, "slack_notified": slack is not None}
@@ -879,7 +910,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         run = engine.telemetry.latest_run(project_id)
         events = engine.telemetry.list_events(project_id, run_id=run["run_id"], limit=500) if run else []
         diff = spec_diff(project.charter, engine.bb.get_verified_summaries(project_id), {})["summary"]
-        out = flow_stages(project, arts, meta, run, events, diff)
+        pmeta = engine.ax.project_meta(project_id)
+        out = flow_stages(project, arts, meta, run, events, diff, stages=track_flow_stages(pmeta["track_type"]),
+                          has_brief=bool(pmeta.get("brief")))
+        out.update(track_type=pmeta["track_type"], track_name=get_track(pmeta["track_type"]).name,
+                   lifecycle_stage=pmeta["lifecycle_stage"], project_code=pmeta["project_code"])
         if not ctx.can("view_artifacts"):
             for st in out["stages"]:
                 st["artifacts"] = []
@@ -1135,6 +1170,151 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return {"project_id": project_id, "is_private": body.is_private}
 
     # ------------------------------------------------------------ WebSocket
+    # ================================================================ v0.7: 트랙 · 탐색방 · 정식 발의
+    @app.get("/api/tracks")
+    async def tracks() -> list[dict[str, Any]]:
+        return [t.to_dict() for t in TRACKS.values()]
+
+    @app.get("/api/projects/{project_id}/brief")
+    async def project_brief(project_id: str, request: Request) -> dict[str, Any]:
+        from .intake_brief import brief_markdown
+
+        ensure_visible(request, project_id)
+        project = project_or_404(project_id)
+        meta = engine.ax.project_meta(project_id)
+        t = get_track(meta["track_type"])
+        return {**meta, "project_id": project_id, "project_name": project.project_name, "track": t.to_dict(),
+                "markdown": brief_markdown(meta["brief"]) if meta["brief"] else "",
+                "charter": project.charter.model_dump(), "busy": engine.is_busy(project_id)}
+
+    @app.post("/api/projects/{project_id}/brief/regenerate",
+              dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
+    async def brief_regenerate(project_id: str, request: Request) -> dict[str, Any]:
+        project_or_404(project_id)
+        if engine.is_busy(project_id):
+            raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
+        audit(request, "개요서 갱신", project_id)
+        spawn(run_job(project_id, f"web_{int(time.time())}", "개요서 갱신",
+                      lambda progress: engine.update_brief(project_id, f"web_{int(time.time())}", on_progress=progress)))
+        return {"status": "started"}
+
+    @app.post("/api/projects/{project_id}/promote", dependencies=[Depends(need("approve_gates")), Depends(rate_limited)])
+    async def promote(project_id: str, body: PromoteBody, request: Request) -> dict[str, Any]:
+        """탐색방 → 정식 과제 발의 (트랙 확정 · 과제 코드 부여 · 심층리서치 착수)."""
+        project_or_404(project_id)
+        if body.track_type and body.track_type not in TRACKS:
+            raise HTTPException(400, f"track_type 은 {', '.join(TRACKS)} 중 하나여야 합니다.")
+        if engine.is_busy(project_id):
+            raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
+        meta = engine.ax.project_meta(project_id)
+        if meta["lifecycle_stage"] == "ACTIVE" and meta["project_code"]:
+            raise HTTPException(409, f"이미 정식 과제입니다 ({meta['project_code']}).")
+        who = user_label(request.state)
+        audit(request, "정식 과제 발의", project_id, body.track_type)
+        thread_id = f"web_{int(time.time())}"
+        n = app.state.notifier
+        starter = getattr(n, "start_thread", None) if n is not None else None
+        if starter is not None and slack_for(project_id, "thread"):
+            try:  # Slack 채널에 발의 알림을 올리고 그 스레드에서 이어서 진행
+                thread_id = await starter(project_id, f"✅ {who} 대시보드에서 정식 과제를 발의했습니다.")
+            except Exception:  # noqa: BLE001
+                log.warning("Slack 발의 알림 실패", exc_info=True)
+        spawn(run_job(project_id, thread_id, "정식 과제 발의",
+                      lambda progress: engine.promote(project_id, body.track_type, thread_id,
+                                                      run_research=body.run_research, on_progress=progress)))
+        return {"status": "started", "thread_id": thread_id}
+
+    @app.put("/api/projects/{project_id}/track", dependencies=[Depends(need("approve_gates"))])
+    async def put_track(project_id: str, body: PromoteBody, request: Request) -> dict[str, Any]:
+        project_or_404(project_id)
+        if body.track_type not in TRACKS:
+            raise HTTPException(400, f"track_type 은 {', '.join(TRACKS)} 중 하나여야 합니다.")
+        audit(request, "트랙 변경", project_id, body.track_type)
+        engine.ax.set_track(project_id, body.track_type)
+        engine.events.broadcast({"type": "project", "project_id": project_id, "message": "트랙 변경"})
+        return engine.ax.project_meta(project_id)
+
+    @app.put("/api/projects/{project_id}/lifecycle", dependencies=[Depends(need("approve_gates"))])
+    async def put_lifecycle(project_id: str, body: LifecycleBody, request: Request) -> dict[str, Any]:
+        project_or_404(project_id)
+        try:
+            engine.ax.set_lifecycle(project_id, body.lifecycle_stage)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit(request, "생명주기 변경", project_id, body.lifecycle_stage)
+        engine.events.broadcast({"type": "project", "project_id": project_id, "message": body.lifecycle_stage})
+        return engine.ax.project_meta(project_id)
+
+    # ---- 리서치 · 근거 DB
+    @app.get("/api/evidences", dependencies=[Depends(need("view_artifacts"))])
+    async def evidences(request: Request, project_id: str = "", grade: str = "", source_type: str = "", q: str = "",
+                        verified_only: bool = False, limit: int = 500) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        visible = project_filter(ctx)
+        if project_id:
+            ensure_visible(request, project_id)
+        rows = engine.ax.list_evidences(project_id=project_id, grade=grade, source_type=source_type, q=q,
+                                        verified_only=verified_only, limit=limit)
+        rows = [r for r in rows if visible(r["project_id"])]
+        names = {p.project_id: p.project_name for p in (r["project"] for r in engine.bb.list_project_rows(True))}
+        metas = engine.ax.all_project_meta()
+        for r in rows:
+            r["project_name"] = metas.get(r["project_id"], {}).get("brief_title") or names.get(r["project_id"], "")
+            r["project_code"] = metas.get(r["project_id"], {}).get("project_code", "")
+        summary = {g: sum(1 for r in rows if r["evidence_grade"] == g) for g in ("A", "B", "C")}
+        summary["unverified"] = sum(1 for r in rows if not r["verified_by_sub_verifier"])
+        return {"items": rows, "summary": summary, "total": len(rows)}
+
+    # ---- 파이프라인 개선 (팀장 전용)
+    @app.get("/api/admin/improvements", dependencies=[Depends(need("manage_rules"))])
+    async def improvements(status: str = "proposed", bucket: str = "") -> dict[str, Any]:
+        return {"items": engine.ax.list_proposals(status=status, bucket=bucket),
+                "counts": engine.ax.proposal_counts()}
+
+    @app.post("/api/admin/improvements/{pid}/approve", dependencies=[Depends(need("manage_rules"))])
+    async def approve_improvement(pid: str, request: Request, body: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+        try:
+            res = engine.improver.approve(pid, body or None)
+        except KeyError as exc:
+            raise HTTPException(404, "개선 제안을 찾을 수 없습니다.") from exc
+        audit(request, "파이프라인 개선 승인", res["proposal"].get("project_id", ""), res["proposal"].get("bucket", ""))
+        engine.events.broadcast({"type": "rules", "message": "파이프라인 개선 반영"})
+        return res
+
+    @app.post("/api/admin/improvements/{pid}/dismiss", dependencies=[Depends(need("manage_rules"))])
+    async def dismiss_improvement(pid: str, request: Request) -> dict[str, Any]:
+        res = engine.improver.dismiss(pid)
+        if res is None:
+            raise HTTPException(404, "개선 제안을 찾을 수 없습니다.")
+        audit(request, "파이프라인 개선 무시", res.get("project_id", ""), res.get("bucket", ""))
+        return res
+
+    @app.get("/api/admin/improvements/kpis", dependencies=[Depends(need("manage_rules"))])
+    async def improvement_kpis(days: int = 30) -> dict[str, Any]:
+        return engine.improver.kpis(max(1, min(days, 365)))
+
+    @app.get("/api/admin/pipeline-tuning", dependencies=[Depends(need("manage_rules"))])
+    async def pipeline_tuning() -> dict[str, Any]:
+        from .pipeline_improver import load_synonyms, load_tuning
+
+        return {"tuning": load_tuning(settings), "synonyms": load_synonyms(settings)}
+
+    @app.get("/api/admin/golden-cases", dependencies=[Depends(need("manage_rules"))])
+    async def golden_cases(track_type: str = "") -> list[dict[str, Any]]:
+        return engine.ax.list_golden_cases(track_type)
+
+    @app.post("/api/projects/{project_id}/golden", dependencies=[Depends(need("manage_rules"))])
+    async def add_golden(project_id: str, body: GoldenBody, request: Request) -> dict[str, Any]:
+        project_or_404(project_id)
+        audit(request, "모범 과제 등록", project_id)
+        return engine.register_golden_case(project_id, body.key_lessons)
+
+    @app.delete("/api/admin/golden-cases/{gid}", dependencies=[Depends(need("manage_rules"))])
+    async def delete_golden(gid: str) -> dict[str, Any]:
+        if not engine.ax.delete_golden_case(gid):
+            raise HTTPException(404, "모범 과제를 찾을 수 없습니다.")
+        return {"ok": True}
+
     @app.websocket("/ws/events")
     async def ws_events(ws: WebSocket) -> None:
         ctx = rbac.resolve(ws.state, ws.headers)
@@ -1224,5 +1404,5 @@ async def serve_api(engine: Engine, notifier: Optional[Notifier] = None, host: O
     config = uvicorn.Config(app, host=host or engine.settings.dashboard_host, port=port or engine.settings.dashboard_port,
                             log_level="warning", lifespan="on")
     server = uvicorn.Server(config)
-    log.info("지휘통제실: http://%s:%d", config.host, config.port)
+    log.info("AX 현황 대시보드: http://%s:%d", config.host, config.port)
     await server.serve()

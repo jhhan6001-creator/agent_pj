@@ -55,6 +55,11 @@ PLAYBOOKS: dict[str, _PB] = {
         ("t2_hw", "hw_eng", ["t1_research"], True,
          "리서치 요약을 바탕으로 PoC 구현 관점의 HW 적용 가능성과 필요 부품을 정리하라: {request}"),
     ],
+    # v0.7: 정식 발의 직후 심층리서치 (Lead Researcher + 트랙별 Sub-Agents + sub_verifier 근거 등급)
+    "pb_deep_research": [
+        ("t1_research", "researcher", [], True,
+         "정식 발의된 과제의 필요성 · 배경 · 문헌적 근거를 심층 조사하고 Evidence Matrix 를 만들어라: {request}"),
+    ],
     # hw + fw + me + strategist(병렬 영향도) → [Review]
     "pb_spec_tradeoff": [
         ("t1_hw", "hw_eng", [], True, "다음 사양 변경이 HW(회로/전원/BOM)에 미치는 영향을 분석하라: {request}"),

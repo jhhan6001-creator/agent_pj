@@ -152,7 +152,7 @@ class Telemetry:
         with self._conn:
             self._conn.executescript(_SCHEMA)
         # v0.62: is_test · evidence_count 등 새 컬럼 (이미 적용됐으면 건너뜀)
-        from .db_v62_migration import migrate
+        from .db_v07_migration import migrate
 
         migrate(self.db_path)
 
