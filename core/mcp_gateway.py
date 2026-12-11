@@ -270,17 +270,13 @@ def build_context_pack(engine: Any, project_id: str, *, include_lead_only: bool 
 
 
 def mcp_snippets(url: str, token: str = "<여기에_토큰>") -> list[dict[str, str]]:
-    """클라이언트별 복붙용 설정 스니펫."""
+    """클라이언트별 복붙용 설정 스니펫. v0.92: 「내 AI 연결」 안내는 GPT(Codex) · Gemini · Antigravity 만 (Claude 제외)."""
     hdr = {"X-User-Token": token}
     return [
-        {"client": "claude_code", "label": "Claude Code (Claude Pro/Max)", "format": "shell",
-         "where": "터미널에서 한 번 실행",
-         "snippet": f'claude mcp add --transport http {SERVER_NAME} {url} --header "X-User-Token: {token}"'},
-        {"client": "claude_desktop", "label": "Claude Desktop (Claude Pro)", "format": "json",
-         "where": "설정 → 개발자 → 구성 편집 (claude_desktop_config.json). Node.js 필요",
-         "snippet": json.dumps({"mcpServers": {SERVER_NAME: {
-             "command": "npx", "args": ["-y", "mcp-remote", url, "--header", f"X-User-Token:{token}"]}}},
-             ensure_ascii=False, indent=2)},
+        {"client": "codex", "label": "Codex CLI (ChatGPT Plus)", "format": "toml",
+         "where": "~/.codex/config.toml",
+         "snippet": f'[mcp_servers.{SERVER_NAME.replace("-", "_")}]\nurl = "{url}"\n'
+                    f'http_headers = {{ "X-User-Token" = "{token}" }}'},
         {"client": "gemini_cli", "label": "Gemini CLI (Google AI Pro)", "format": "json",
          "where": "~/.gemini/settings.json",
          "snippet": json.dumps({"mcpServers": {SERVER_NAME: {"httpUrl": url, "headers": hdr, "timeout": 60000}}},
@@ -289,10 +285,6 @@ def mcp_snippets(url: str, token: str = "<여기에_토큰>") -> list[dict[str, 
          "where": "Agent 패널 … → MCP Servers → Manage → View raw config (mcp_config.json)",
          "snippet": json.dumps({"mcpServers": {SERVER_NAME: {"serverUrl": url, "headers": hdr}}},
                                ensure_ascii=False, indent=2)},
-        {"client": "codex", "label": "Codex CLI (ChatGPT Plus)", "format": "toml",
-         "where": "~/.codex/config.toml",
-         "snippet": f'[mcp_servers.{SERVER_NAME.replace("-", "_")}]\nurl = "{url}"\n'
-                    f'http_headers = {{ "X-User-Token" = "{token}" }}'},
     ]
 
 

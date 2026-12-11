@@ -231,8 +231,8 @@ class FakeHub:
         self.calls.append({"email": email, "system": system, "prompt": prompt, "provider": provider})
         if self.fail:
             raise RuntimeError("워커 연결이 끊어졌습니다.")
-        return self.text, {"provider": "worker", "model": "claude-subscription", "input_tokens": 0,
-                           "output_tokens": 0, "engine": "claude", "via": "worker"}
+        return self.text, {"provider": "worker", "model": "codex-subscription", "input_tokens": 0,
+                           "output_tokens": 0, "engine": "codex", "via": "worker"}
 
 
 def test_llm_client_routes_requester_to_worker_first(settings):
@@ -278,20 +278,22 @@ def test_worker_hub_engine_pick_and_prefs(tmp_path):
 
     async def send(obj):
         return None
-    conn = WorkerConn(email=MEMBER, send=send, engines=["claude", "gemini"], default_engine="gemini")
+    conn = WorkerConn(email=MEMBER, send=send, engines=["codex", "gemini"], default_engine="gemini")
     hub.register(conn)
     assert hub.available(MEMBER) and not hub.available(LEAD)
-    assert hub.pick_engine(MEMBER, "claude") == "claude"   # 같은 회사 구독
-    assert hub.pick_engine(MEMBER, "openai") == "gemini"   # 없으면 워커 기본
+    assert hub.pick_engine(MEMBER, "openai") == "codex"    # 같은 회사 구독
+    assert hub.pick_engine(MEMBER, "claude") == "gemini"   # v0.92: claude 요청 → 워커 기본 (GPT/Gemini)
     prefs.put(MEMBER, preferred_engine="gemini")
-    assert hub.pick_engine(MEMBER, "claude") == "gemini"   # 대시보드에서 고른 엔진이 우선
+    assert hub.pick_engine(MEMBER, "openai") == "gemini"   # 대시보드에서 고른 엔진이 우선
     with pytest.raises(ValueError):
         prefs.put(MEMBER, preferred_engine="gpt")
+    with pytest.raises(ValueError):
+        prefs.put(MEMBER, preferred_engine="claude")
     prefs.put(MEMBER, enabled=False)
     assert not hub.available(MEMBER)
     prefs.put(MEMBER, enabled=True)
     st = hub.status(MEMBER)
-    assert st["online"] and st["active_engine"] == "gemini" and st["engines"] == ["claude", "gemini"]
+    assert st["online"] and st["active_engine"] == "gemini" and st["engines"] == ["codex", "gemini"]
     hub.unregister(conn)
     assert not hub.available(MEMBER)
 
@@ -313,11 +315,15 @@ def test_worker_websocket_end_to_end_with_member_token(settings):
                 ws.receive_json()
         tunnel = {"Authorization": f"Bearer {tok['token']}", "Cf-Ray": "abc", "Cf-Connecting-Ip": "1.2.3.4"}
         with c.websocket_connect("/ws/worker", headers=tunnel) as ws:
-            ws.send_json({"type": "hello", "engines": ["claude", "codex"], "default_engine": "claude", "hostname": "PC-1"})
+            ws.send_json({"type": "hello", "engines": ["claude", "codex", "gemini"], "default_engine": "claude",
+                          "hostname": "PC-1"})
             welcome = ws.receive_json()
             assert welcome["type"] == "welcome" and welcome["email"] == LEAD
             st = c.get("/api/me/worker").json()
-            assert st["online"] and st["engines"] == ["claude", "codex"] and st["active_engine"] == "claude"
+            # v0.92: hello 의 claude 는 서버가 걸러 낸다
+            assert st["online"] and st["engines"] == ["codex", "gemini"] and st["active_engine"] == "codex"
+            assert c.put("/api/me/worker", json={"preferred_engine": "gemini"}).json()["active_engine"] == "gemini"
+            assert c.put("/api/me/worker", json={"preferred_engine": "claude"}).status_code == 400
             assert c.put("/api/me/worker", json={"preferred_engine": "codex"}).json()["active_engine"] == "codex"
 
             result: dict = {}
@@ -350,7 +356,7 @@ def test_worker_websocket_end_to_end_with_member_token(settings):
 
 
 def test_worker_adapters_with_fake_cli(tmp_path):
-    """가짜 claude / codex / gemini 실행 파일로 어댑터 파싱 · stdin 전달 · 실패 처리 확인."""
+    """가짜 codex / gemini 실행 파일로 어댑터 파싱 · stdin 전달 · 실패 처리 확인."""
     import importlib
     import importlib.util
 
@@ -361,7 +367,6 @@ def test_worker_adapters_with_fake_cli(tmp_path):
     sys.modules["eztem_adapters"] = pkg
     spec.loader.exec_module(pkg)
     AdapterError = pkg.AdapterError
-    ClaudeAdapter = importlib.import_module("eztem_adapters.claude_cli").ClaudeAdapter
     CodexAdapter = importlib.import_module("eztem_adapters.codex_cli").CodexAdapter
     GeminiAdapter = importlib.import_module("eztem_adapters.gemini_cli").GeminiAdapter
 
@@ -377,20 +382,19 @@ def test_worker_adapters_with_fake_cli(tmp_path):
             exe.chmod(0o755)
         return str(exe)
 
-    claude = fake("claude", "import sys, json\nsrc = sys.stdin.read()\n"
-                  "print(json.dumps({'type': 'system', 'subtype': 'init', 'model': 'sonnet'}))\n"
-                  "print(json.dumps({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': '생각 중'}]}}))\n"
-                  "print(json.dumps({'type': 'result', 'subtype': 'success', 'result': 'ANS:' + src[-5:]}))\n")
+    # v0.92: Claude 어댑터는 비활성화 (「내 AI 연결」은 GPT · Gemini 전용)
+    with pytest.raises(AdapterError):
+        pkg.get_adapter("claude")
+    assert not (ROOT / "worker" / "adapters" / "claude_cli.py").exists()
     events: list[str] = []
 
     async def on_ev(t: str) -> None:
         events.append(t)
-    out = asyncio.run(ClaudeAdapter(binary=claude).run("질문입니다", system="규칙", on_event=on_ev))
-    assert out == "ANS:질문입니다" and "생각 중" in events
     codex = fake("codex", "import sys\nargs = sys.argv\nsrc = sys.stdin.read()\n"
                  "p = args[args.index('-o') + 1]\nopen(p, 'w', encoding='utf-8').write('CODEX:' + str('<system_instructions>' in src))\n"
                  "print('working...')\n")
-    assert asyncio.run(CodexAdapter(binary=codex).run("q", system="s")) == "CODEX:True"
+    assert asyncio.run(CodexAdapter(binary=codex).run("q", system="s", on_event=on_ev)) == "CODEX:True"
+    assert "working..." in events
     gemini = fake("gemini", "import sys\nprint('GEM:' + sys.stdin.read().strip())\n")
     assert asyncio.run(GeminiAdapter(binary=gemini).run("안녕")) == "GEM:안녕"
     bad = fake("bad", "import sys\nsys.stderr.write('not logged in')\nsys.exit(3)\n")

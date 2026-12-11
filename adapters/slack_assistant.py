@@ -159,8 +159,8 @@ class SlackAssistant:
             user = body["user"]["id"]
             row = self.engine.ops.get_user_by_slack(user)
             value = (body["actions"][0].get("selected_option") or {}).get("value")
-            if row and row["is_active"] and value in ENGINES:
-                self.engine.workers.prefs.put(row["email"], preferred_engine=value)
+            if row and row["is_active"] and (value in ENGINES or value == "auto"):
+                self.engine.workers.prefs.put(row["email"], preferred_engine="" if value == "auto" else value)
             await self.home(client, user)
 
         @app.action(re.compile(r"^v09_(done|resolve)$"))
@@ -243,13 +243,23 @@ class SlackAssistant:
         worker = hub.status(email)
         conns = hub.connections(email)
         roots = [escape(conn.bridge_root) for conn in conns if conn.bridge_root]
-        status = f"● 연결됨 · {worker['active_label'] or '모델 미등록'}" if worker["online"] else "○ 오프라인"
+        hosted = getattr(self.engine, "hosted_cli", None)
+        hs = hosted.status(email) if hosted is not None else {"profiles": [], "active_label": ""}
+        subs = " · ".join(f"{p['short']} {'연결됨' if p['status'] == 'connected' else ('만료됨' if p['status'] == 'expired' else '미연결')}"
+                          for p in hs["profiles"])
+        status = (f"● 서버 구독 사용 중 · {hs['active_label']}" if hs.get("active_label")
+                  else "○ 브라우저 연결 필요 (대시보드 [내 AI 연결])")
+        if subs:
+            status += f"\n{subs}"
+        if worker["online"]:
+            status += f"\n고급 PC 워커: ● 연결됨 · {worker['active_label'] or '모델 미등록'}"
         if roots:
             status += f" · {roots[0]}"
-        options = [{"text": {"type": "plain_text", "text": ENGINE_SHORT[model]}, "value": model} for model in ENGINES]
+        options = [{"text": {"type": "plain_text", "text": "자동"}, "value": "auto"}] + [
+            {"text": {"type": "plain_text", "text": ENGINE_SHORT[model]}, "value": model} for model in ENGINES]
         selector = {"type": "static_select", "action_id": "v09_default_model",
-                    "placeholder": {"type": "plain_text", "text": "기본 모델 변경"}, "options": options}
-        preferred = next((option for option in options if option["value"] == worker["preferred_engine"]), None)
+                    "placeholder": {"type": "plain_text", "text": "기본 구독 변경"}, "options": options}
+        preferred = next((option for option in options if option["value"] == (worker["preferred_engine"] or "auto")), None)
         if preferred:
             selector["initial_option"] = preferred
         today = datetime.now(timezone(timedelta(hours=9))).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -258,7 +268,7 @@ class SlackAssistant:
         mirrored_ids = {file_id for conn in conns for file_id in conn.mirrored_ids}
         files = [f for f in self.bridge.catalog() if f["file_id"] in mirrored_ids][-3:] if is_member else []
         blocks = [
-            section(f"*내 AI 워커*\n{status}", selector),
+            section(f"*내 AI 구독 (GPT · Gemini)*\n{status}", selector),
             section(f"*내 폴더 브릿지*\n오늘 공유 {drop_count}건 · 최근 미러: "
                     + (", ".join(escape(f["name"]) for f in files) or "없음")),
             section("*참여 중인 아이디어 및 정식 과제*"),

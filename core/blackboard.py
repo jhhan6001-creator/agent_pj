@@ -117,8 +117,8 @@ class Blackboard:
         self._conn = db_connect(self.db_path)  # v0.61: WAL + synchronous=NORMAL + busy_timeout=5000
         with self._conn:
             self._conn.executescript(_SCHEMA)
-        # v0.6 → v0.62 → v0.7: 신규 테이블/컬럼 (최초 1회 백업 후, 이미 적용됐으면 건너뜀)
-        from .db_v09_migration import migrate
+        # v0.6 → … → v0.9 → v0.92: 신규 테이블/컬럼 (최초 1회 백업 후, 이미 적용됐으면 건너뜀)
+        from .db_v092_migration import migrate
 
         migrate(self.db_path)
 

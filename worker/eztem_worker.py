@@ -1,11 +1,11 @@
 """eztem-worker — 팀원 PC 용 초경량 개인 구독 워커 (이지템 선행연구팀 AX v0.85).
 
-내 PC 에 로그인된 Claude Code / Codex / Gemini CLI(월정액 구독)로 팀 AX 의 분석 작업을 대신 실행합니다.
+(v0.92 고급 · 로컬 폴더 브릿지용) 내 PC 에 로그인된 Codex / Gemini CLI(월정액 구독)로 팀 AX 의 분석 작업을 대신 실행합니다.
 → 내가 Slack · 대시보드에서 요청한 작업은 추가 API 비용 0원으로 처리됩니다.
 
     python eztem_worker.py --server wss://mcp.ziaco.dev/ws/worker --token <개인토큰>
     python eztem_worker.py --check            # 이 PC 에서 쓸 수 있는 CLI 확인
-    python eztem_worker.py --test claude      # 서버 없이 CLI 한 번 호출해 보기
+    python eztem_worker.py --test codex       # 서버 없이 CLI 한 번 호출해 보기
 
 - 서버와는 아웃바운드 WebSocket 하나만 씁니다 (사내 방화벽·공유기 설정 불필요). 끊기면 자동 재연결.
 - 토큰은 대시보드 [내 AI 연결] 에서 발급합니다. --token 대신 같은 폴더의 .env 에 EZTEM_TOKEN=... / EZTEM_SERVER=... 를 넣어도 됩니다.
@@ -234,7 +234,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="eztem-worker: 내 PC 의 구독 CLI 로 팀 AX 작업 실행")
     ap.add_argument("--server", default=os.getenv("EZTEM_SERVER", ""), help="wss://mcp.ziaco.dev/ws/worker")
     ap.add_argument("--token", default=os.getenv("EZTEM_TOKEN", ""), help="대시보드 [내 AI 연결] 에서 발급한 개인 토큰")
-    ap.add_argument("--engine", default=os.getenv("EZTEM_ENGINE", ""), choices=["", "claude", "codex", "gemini"],
+    ap.add_argument("--engine", default=os.getenv("EZTEM_ENGINE", ""), choices=["", "codex", "gemini"],
                     help="기본 엔진 (대시보드에서 고른 값이 우선)")
     ap.add_argument("--max-jobs", type=int, default=int(os.getenv("EZTEM_MAX_JOBS", "1")), help="동시에 실행할 작업 수")
     ap.add_argument("--timeout", type=float, default=float(os.getenv("EZTEM_TIMEOUT", "600")), help="작업 1건 최대 초")
@@ -242,17 +242,17 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--mirror-max-mb", type=int, default=int(os.getenv("EZTEM_MIRROR_MAX_MB", "50")))
     ap.add_argument("--no-folder-bridge", action="store_true")
     ap.add_argument("--check", action="store_true", help="쓸 수 있는 CLI 만 확인하고 끝")
-    ap.add_argument("--test", choices=["claude", "codex", "gemini"], help="서버 없이 CLI 한 번 호출")
+    ap.add_argument("--test", choices=["codex", "gemini"], help="서버 없이 CLI 한 번 호출")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     if args.check:
         engines = detect_engines()
-        for e in ("claude", "codex", "gemini"):
+        for e in ("codex", "gemini"):
             a = get_adapter(e)
             print(f"  {'✔' if a.available else '✘'} {e:7s} {a.binary_path or '(설치 안 됨)'}")
-        print("쓸 수 있는 엔진:", ", ".join(engines) or "없음 — Claude Code / Codex / Gemini CLI 중 하나를 설치·로그인하세요.")
+        print("쓸 수 있는 엔진:", ", ".join(engines) or "없음 — Codex / Gemini CLI 중 하나를 설치·로그인하세요.")
         return 0 if engines else 1
     if args.test:
         return asyncio.run(self_test(args.test))
@@ -282,7 +282,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             if bridge:
                 jobs.create_task(bridge.run())
     if not worker.engines:
-        log.warning("이 PC 에서 claude / codex / gemini CLI 를 찾지 못했습니다. 연결은 하지만 작업은 서버가 다른 경로로 처리합니다.")
+        log.warning("이 PC 에서 codex / gemini CLI 를 찾지 못했습니다. 연결은 하지만 작업은 서버가 다른 경로로 처리합니다.")
     log.info("eztem-worker %s 시작 · 엔진: %s · 서버: %s", VERSION, ", ".join(worker.engines) or "없음", args.server)
     try:
         asyncio.run(run())

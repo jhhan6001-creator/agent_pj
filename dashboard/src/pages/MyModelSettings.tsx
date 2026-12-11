@@ -1,5 +1,5 @@
 // v0.8 내 모델 설정 — 팀원 본인이 직접
-//  Track A (BYOK): 개인 API 키(Anthropic/OpenAI/Gemini/OpenRouter) 암호화 등록 → Slack/웹 실행 시 본인 키 우선, [연결 테스트]
+//  Track A (BYOK): 개인 API 키(OpenAI/Gemini/OpenRouter — v0.92 부터 Anthropic 제외) 암호화 등록 → Slack/웹 실행 시 본인 키 우선, [연결 테스트]
 //  Track B (개인 구독 ↔ 공용 HTTP MCP): 개인 MCP 토큰(X-User-Token) 발급 + 클라이언트별 설정 스니펫 원클릭 복사
 import { useCallback, useEffect, useState } from "react";
 import { Check, ClipboardCopy, KeyRound, Plug, Trash2 } from "lucide-react";
@@ -7,8 +7,8 @@ import { api, fmtAgo, type Credential, type MyLLM, type MyMCP, type Snippet } fr
 import { copyText } from "../components/ExternalWorkBar";
 
 const MODEL_HINT: Record<string, string> = {
-  anthropic: "비우면 역할별 기본 (예: claude-sonnet-5-5)", openai: "비우면 역할별 기본 (예: gpt-5.5)",
-  gemini: "비우면 역할별 기본 (예: gemini-3.1-pro-preview)", openrouter: "비우면 역할 모델을 openrouter 이름으로 (예: anthropic/claude-sonnet-5-5)",
+  openai: "비우면 역할별 기본 (예: gpt-5.5)",
+  gemini: "비우면 역할별 기본 (예: gemini-3.1-pro-preview)", openrouter: "비우면 역할 모델을 openrouter 이름으로 (예: openai/gpt-5 · google/gemini-2.5-pro)",
 };
 
 function CredRow({ c, onTest, onToggle, onDelete, testing }: {
@@ -22,10 +22,10 @@ function CredRow({ c, onTest, onToggle, onDelete, testing }: {
       <span className="w-40 shrink-0 text-zinc-100">{c.provider_label}</span>
       <span className="mono w-36 shrink-0 text-zinc-400">{c.masked_key}</span>
       <span className="mono min-w-0 flex-1 truncate text-zinc-400">{c.preferred_model || "역할별 기본 모델"}</span>
-      <span className="w-20 shrink-0 text-xs">{c.is_active ? state : <span className="text-zinc-400">꺼짐</span>}</span>
+      <span className="w-20 shrink-0 text-xs">{c.provider === "anthropic" ? <span className="text-zinc-400" title="v0.92 부터 개인 Claude 키는 쓰지 않습니다. 삭제해 주세요.">지원 종료</span> : c.is_active ? state : <span className="text-zinc-400">꺼짐</span>}</span>
       <span className="mono w-20 shrink-0 text-right text-zinc-400">{c.last_test_at ? fmtAgo(c.last_test_at).replace(" 전", "") : "-"}</span>
-      <button className="btn-ghost shrink-0 px-2 py-0.5 text-xs" disabled={testing || !c.is_active} onClick={onTest}>{testing ? "확인 중…" : "연결 테스트"}</button>
-      <button className="btn-ghost shrink-0 px-2 py-0.5 text-xs" onClick={onToggle}>{c.is_active ? "끄기" : "켜기"}</button>
+      <button className="btn-ghost shrink-0 px-2 py-0.5 text-xs" disabled={testing || !c.is_active || c.provider === "anthropic"} onClick={onTest}>{testing ? "확인 중…" : "연결 테스트"}</button>
+      <button className="btn-ghost shrink-0 px-2 py-0.5 text-xs" disabled={c.provider === "anthropic"} onClick={onToggle}>{c.is_active ? "끄기" : "켜기"}</button>
       <button className="shrink-0 rounded-sm p-1 text-zinc-400 hover:bg-ink-800 hover:text-[#EF4444]" onClick={onDelete} aria-label="삭제"><Trash2 className="h-3.5 w-3.5" /></button>
     </div>
   );
@@ -52,7 +52,7 @@ export default function MyModelSettings({ toast, embedded = false }: { toast: (t
   const [llm, setLlm] = useState<MyLLM | null>(null);
   const [mcp, setMcp] = useState<MyMCP | null>(null);
   const [err, setErr] = useState("");
-  const [form, setForm] = useState({ provider: "anthropic", api_key: "", preferred_model: "" });
+  const [form, setForm] = useState({ provider: "openai", api_key: "", preferred_model: "" });
   const [testing, setTesting] = useState("");
   const [label, setLabel] = useState("");
   const [fresh, setFresh] = useState<{ token: string; snippets: Snippet[] } | null>(null);
@@ -94,7 +94,7 @@ export default function MyModelSettings({ toast, embedded = false }: { toast: (t
       <section className="border-b border-line">
         <div className="sec-h"><KeyRound className="h-3.5 w-3.5" />2순위 백업 · 개인 API 키 (BYOK)</div>
         <div className="border-b border-line px-6 py-3 text-xs leading-relaxed text-zinc-400">
-          내 PC 의 AI 워커가 꺼져 있을 때, 내가 시작한 작업은 <span className="text-zinc-300">내 API 키</span>로 처리합니다 (비용은 내 계정){llm ? ` · 오늘 사용 $${llm.today_personal_usd.toFixed(2)}` : ""}. 내 키가 없거나 실패하면
+          내 AI 구독(GPT · Gemini)이 연결되어 있지 않거나 실패할 때, 내가 시작한 작업은 <span className="text-zinc-300">내 API 키</span>로 처리합니다 (비용은 내 계정){llm ? ` · 오늘 사용 $${llm.today_personal_usd.toFixed(2)}` : ""}. 내 키가 없거나 실패하면
           팀 공용 키로 이어서 처리합니다{llm && llm.team_fallback_limit_usd > 0 ? ` (공용 키 일일 한도 $${llm.team_fallback_limit_usd})` : ""}.
           키는 암호화해 저장하며, 화면에는 끝 4자리만 보입니다. 팀장을 포함해 누구도 원문을 볼 수 없습니다.
           {llm && !llm.vault_ok && <span className="text-[#EF4444]"> 암호화 보관소를 열지 못했습니다 — 관리자에게 doctor 실행을 요청하세요.</span>}
@@ -125,7 +125,7 @@ export default function MyModelSettings({ toast, embedded = false }: { toast: (t
       <section className="border-b border-line">
         <div className="sec-h"><Plug className="h-3.5 w-3.5" />개인 구독 앱 ↔ 이지템 AX MCP (직접 작업용)</div>
         <div className="border-b border-line px-6 py-3 text-xs leading-relaxed text-zinc-400">
-          Claude Pro · Google AI Pro · ChatGPT Plus 구독으로 쓰는 Claude Code / Claude Desktop / Gemini CLI / Antigravity / Codex 에
+          ChatGPT Plus · Google AI Pro 구독으로 쓰는 Codex / Gemini CLI / Antigravity 에
           아래 주소를 연결하면, 내 구독 토큰으로 일하면서 과제 개요서·산출물·지식창고를 읽고 결과를 <span className="mono text-zinc-300">commit_external_work</span> 로
           팀 대시보드와 Slack 에 바로 올릴 수 있습니다.
         </div>
@@ -148,7 +148,7 @@ export default function MyModelSettings({ toast, embedded = false }: { toast: (t
         </div>
         <div className="flex flex-wrap items-end gap-3 px-6 py-4">
           <label className="block w-64"><span className="label">토큰 이름 (어느 앱용인지)</span>
-            <input className="input" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="예: 노트북 Claude Code" /></label>
+            <input className="input" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="예: 노트북 Codex" /></label>
           <button className="btn-primary" disabled={!mcp?.enabled} onClick={issue}>토큰 발급</button>
           {mcp && !mcp.enabled && <span className="text-xs text-[#EF4444]">MCP 게이트웨이가 꺼져 있습니다 (fastmcp 확인 필요).</span>}
         </div>

@@ -147,6 +147,13 @@ class Settings:
     worker_enabled: bool = True               # false 면 워커 연결은 받되 1순위 라우팅을 하지 않음
     worker_timeout_s: float = 300.0           # 워커 작업 1건 최대 대기 (CLI 추론은 API 보다 느릴 수 있음)
     public_worker_url: str = ""               # 워커 접속 주소 (비우면 PUBLIC_MCP_URL 호스트의 wss://<host>/ws/worker)
+    # ---- v0.92: 서버 호스팅 「내 AI 연결」 (팀원 PC 무설치, 서버의 codex / gemini CLI 를 팀원별 격리 프로필로 실행) ----
+    hosted_cli_enabled: bool = True           # false 면 브라우저 연결 · 1순위 서버 구독 실행을 끈다
+    hosted_cli_max_per_user: int = 2          # 팀원 1명 동시 CLI 실행 상한
+    hosted_cli_max_total: int = 6             # 서버 전체 동시 CLI 실행 상한
+    hosted_cli_timeout_s: float = 300.0       # CLI 추론 1건 최대 시간
+    hosted_codex_bin: str = ""                # 비우면 PATH 에서 codex 를 찾는다 (예: C:\Users\me\AppData\Roaming\npm\codex.cmd)
+    hosted_gemini_bin: str = ""               # 비우면 PATH 에서 gemini 를 찾는다
 
     @property
     def worker_ws_url(self) -> str:
@@ -345,5 +352,11 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         worker_enabled=_env_bool("WORKER_ENABLED", True),
         worker_timeout_s=float(_env("WORKER_TIMEOUT_SECONDS", "300")),
         public_worker_url=_env("PUBLIC_WORKER_URL", "").strip().rstrip("/"),
+        hosted_cli_enabled=_env_bool("HOSTED_CLI_ENABLED", True),
+        hosted_cli_max_per_user=max(1, int(_env("HOSTED_CLI_MAX_PER_USER", "2") or 2)),
+        hosted_cli_max_total=max(1, int(_env("HOSTED_CLI_MAX_TOTAL", "6") or 6)),
+        hosted_cli_timeout_s=float(_env("HOSTED_CLI_TIMEOUT_SECONDS", "300") or 300),
+        hosted_codex_bin=_env("HOSTED_CODEX_BIN", "").strip().strip('"'),
+        hosted_gemini_bin=_env("HOSTED_GEMINI_BIN", "").strip().strip('"'),
     )
     return settings

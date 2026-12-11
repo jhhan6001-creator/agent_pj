@@ -69,13 +69,13 @@ def test_vault_encrypts_and_never_returns_plain_key(tmp_path, settings):
     assert Vault("", key_dir=tmp_path / "secrets").decrypt(vault.encrypt("sk-abc")) == "sk-abc"  # 같은 파일 키 재사용
     settings.ensure_dirs()
     store = CredentialStore(settings.db_path, vault)
-    out = store.upsert(MEMBER, "anthropic", "sk-ant-api03-SECRETVALUE9a2f", preferred_model="claude-haiku-5-5")
+    out = store.upsert(MEMBER, "openai", "sk-proj-api03-SECRETVALUE9a2f", preferred_model="gpt-5.5-mini")
     assert out["masked_key"] == "sk-...9a2f" and "SECRET" not in json.dumps(store.list_for(MEMBER))
     raw = sqlite3.connect(settings.db_path).execute("SELECT encrypted_api_key FROM user_llm_credentials").fetchone()[0]
     assert "SECRET" not in raw
     keys = store.active_keys(MEMBER)
-    assert keys[0]["api_key"].endswith("9a2f") and keys[0]["engine_provider"] == "claude"
-    store.upsert(MEMBER, "anthropic", is_active=False)
+    assert keys[0]["api_key"].endswith("9a2f") and keys[0]["engine_provider"] == "openai"
+    store.upsert(MEMBER, "openai", is_active=False)
     assert store.active_keys(MEMBER) == []
     with pytest.raises(ValueError):
         store.upsert(MEMBER, "bogus", "x")
@@ -97,16 +97,16 @@ def _key(provider, engine_provider, key="k-personal", model=""):
 
 async def test_mock_billing_follows_requester():
     llm = MockLLMClient()
-    llm.credentials = _Creds({MEMBER: [_key("anthropic", "claude")], "or@example.com": [_key("openrouter", "openrouter")]})
-    _, u = await llm.generate_text("claude", "m", "s", "u")
+    llm.credentials = _Creds({MEMBER: [_key("openai", "openai")], "or@example.com": [_key("openrouter", "openrouter")]})
+    _, u = await llm.generate_text("openai", "m", "s", "u")
     assert u["billed_to"] == "team"
     with requester_scope(MEMBER):
-        _, u = await llm.generate_text("claude", "m", "s", "u")
-        assert u["billed_to"] == MEMBER and u["byok"] == "anthropic"
+        _, u = await llm.generate_text("openai", "m", "s", "u")
+        assert u["billed_to"] == MEMBER and u["byok"] == "openai"
         _, u = await llm.generate_text("gemini", "m", "s", "u")  # 개인 Gemini 키 없음 → 팀 키
         assert u["billed_to"] == "team"
         with system_scope():  # 시스템 작업은 개인 키를 쓰지 않는다
-            _, u = await llm.generate_text("claude", "m", "s", "u")
+            _, u = await llm.generate_text("openai", "m", "s", "u")
             assert u["billed_to"] == "team"
     with requester_scope("or@example.com"):  # OpenRouter 키 하나로 모든 제공사
         _, u = await llm.generate_text("gemini", "m", "s", "u")
@@ -124,29 +124,29 @@ class _KeyedClient(LLMClient):
     async def _text_once(self, provider, model, system_prompt, user_prompt, temperature=0.3, api_key=None):
         self.calls.append((provider, model, api_key or "team"))
         if api_key and self.fail_personal:
-            import anthropic
             import httpx
+            import openai
 
-            resp = httpx.Response(401, request=httpx.Request("POST", "https://api.anthropic.com"))
-            raise anthropic.AuthenticationError("invalid x-api-key", response=resp, body=None)
+            resp = httpx.Response(401, request=httpx.Request("POST", "https://api.openai.com"))
+            raise openai.AuthenticationError("invalid api key", response=resp, body=None)
         return "ok", {"provider": provider, "model": model, "input_tokens": 1, "output_tokens": 1}
 
 
 async def test_real_client_uses_personal_key_then_falls_back_to_team():
-    s = Settings(api_keys={"claude": "team-key", "gemini": "", "openai": ""}, llm_retry_base_s=0.0, llm_max_retries=1)
+    s = Settings(api_keys={"claude": "", "gemini": "", "openai": "team-key"}, llm_retry_base_s=0.0, llm_max_retries=1)
     ok = _KeyedClient(s, fail_personal=False)
-    ok.credentials = _Creds({MEMBER: [_key("anthropic", "claude", "k-mine", "claude-opus-5-5")]})
+    ok.credentials = _Creds({MEMBER: [_key("openai", "openai", "k-mine", "gpt-5.5-pro")]})
     with requester_scope(MEMBER):
-        _, u = await ok.generate_text("claude", "claude-sonnet-5-5", "s", "u")
-    assert ok.calls == [("claude", "claude-opus-5-5", "k-mine")] and u["billed_to"] == MEMBER
+        _, u = await ok.generate_text("openai", "gpt-5.5", "s", "u")
+    assert ok.calls == [("openai", "gpt-5.5-pro", "k-mine")] and u["billed_to"] == MEMBER
     bad = _KeyedClient(s, fail_personal=True)
     bad.credentials = ok.credentials
     with requester_scope(MEMBER):
-        _, u = await bad.generate_text("claude", "claude-sonnet-5-5", "s", "u")
-        assert u["billed_to"] == "team" and u["byok_failed"] == "anthropic"
+        _, u = await bad.generate_text("openai", "gpt-5.5", "s", "u")
+        assert u["billed_to"] == "team" and u["byok_failed"] == "openai"
         assert [c[2] for c in bad.calls] == ["k-mine", "team"]
         bad.calls.clear()  # 키 오류가 난 개인 키는 잠시 건너뛴다
-        await bad.generate_text("claude", "claude-sonnet-5-5", "s", "u")
+        await bad.generate_text("openai", "gpt-5.5", "s", "u")
         assert [c[2] for c in bad.calls] == ["team"]
 
 
@@ -154,11 +154,11 @@ async def test_slack_mention_bills_member_and_team_fallback_limit(settings):
     settings.team_fallback_daily_limit_usd = 0.000001
     engine = make_engine(settings)
     engine.ops.upsert_user(MEMBER, slack_user_id="U0KIM", display_name="김연구", role="member")
-    engine.credentials.upsert(MEMBER, "anthropic", "sk-ant-member-key-1234")
+    engine.credentials.upsert(MEMBER, "openrouter", "sk-or-member-key-1234")  # v0.92: 개인 키는 GPT/Gemini/OpenRouter
     ev = IncomingEvent(event_id="e1", project_id="cli_byok", thread_id="t1", source="slack",
                        actor=Actor(id="slack_U0KIM", name="U0KIM", role="lead"), message="저출력 RF 리프팅 PoC 기술 검토해줘")
     await engine.handle_event(ev)
-    payers = {c.get("billed_to") for c in engine.llm.calls if c["provider"] == "claude"}
+    payers = {c.get("billed_to") for c in engine.llm.calls if c["provider"] == "claude"}  # claude 요청도 OpenRouter(GPT)로
     assert MEMBER in payers
     rows = sqlite3.connect(settings.db_path).execute(
         "SELECT DISTINCT billed_to FROM execution_events WHERE input_tokens > 0").fetchall()

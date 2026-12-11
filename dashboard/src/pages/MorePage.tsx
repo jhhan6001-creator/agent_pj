@@ -1,4 +1,4 @@
-// v0.91 모바일 [더보기] 탭 — 내 AI 연결(워커 상태) · 글자 크기 · 지식·기준 관리(팀장) · 팀원 뷰 미리보기(팀장) 1열 리스트
+// v0.91/v0.92 모바일 [더보기] 탭 — 내 AI 연결(GPT · Gemini 구독 상태) · 글자 크기 · 지식·기준 관리(팀장) · 팀원 뷰 미리보기(팀장) 1열 리스트
 import { ChevronRight, Lock, Plug, Sparkles, Type, UserRound } from "lucide-react";
 import type { Health } from "../api/client";
 import { useAuth } from "../context/AuthContext";
@@ -52,7 +52,7 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
         )}
       </div>
       <div className="px-4 py-4 text-xs leading-relaxed text-zinc-400">
-        이지템 선행연구팀 AX v0.91 · 홈 화면에 추가하면 앱처럼 전체 화면으로 열립니다
+        이지템 선행연구팀 AX v0.92 · 홈 화면에 추가하면 앱처럼 전체 화면으로 열립니다
         (iPhone: Safari 공유 버튼 → 홈 화면에 추가 · Android: Chrome ⋮ → 홈 화면에 추가).
       </div>
     </div>
