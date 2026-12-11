@@ -1,0 +1,45 @@
+name: RD-AX opt-in auto-merge
+
+on:
+  workflow_run:
+    workflows: [RD-AX CI and deployment]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    concurrency:
+      group: rdax-auto-merge-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Merge the opted-in, tested PR and verify main
+        run: |
+          set -euo pipefail
+          branch="$(jq -r '.workflow_run.head_branch' "$GITHUB_EVENT_PATH")"
+          tested_sha="$(jq -r '.workflow_run.head_sha' "$GITHUB_EVENT_PATH")"
+          owner="${GITHUB_REPOSITORY%%/*}"
+          pull_requests="$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f base=main -f head="$owner:$branch")"
+          number="$(jq -r --arg repo "$GITHUB_REPOSITORY" --arg sha "$tested_sha" '
+            .[] | select(.draft == false and .head.repo.full_name == $repo and .head.sha == $sha)
+                 | select(any(.labels[]; .name == "auto-merge")) | .number' <<< "$pull_requests")"
+          if [[ ! "$number" =~ ^[0-9]+$ ]]; then
+            echo "No open, tested pull request opted into auto-merge."
+            exit 0
+          fi
+          result="$(gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$number/merge" -f sha="$tested_sha" -f merge_method=squash)"
+          jq -e '.merged == true' <<< "$result" >/dev/null
+          # A push made with GITHUB_TOKEN does not start another push workflow.
+          gh workflow run rdax-ci-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main

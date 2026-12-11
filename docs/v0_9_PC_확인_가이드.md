@@ -15,6 +15,18 @@
 
 4. PC에서 `Invoke-RestMethod http://127.0.0.1:8000/health`를 실행해 `version`이 `0.9.0`인지 확인합니다. 운영 주소로 로그인한 뒤 새로고침하여 사이드바에도 `v0.9.0`이 표시되는지 확인합니다.
 
+### 이후 자동 배포
+
+GitHub Actions는 `main`의 테스트와 대시보드 빌드가 통과한 커밋을 `production` 브랜치에 게시합니다. 저장소 내부 PR에 `auto-merge` 라벨을 붙이면 해당 커밋의 테스트가 통과했을 때 GitHub 병합 규칙에 따라 자동 병합을 시도합니다.
+
+사무실 PC의 운영 Git 폴더에 v0.9를 처음 적용한 뒤, `RD-AX-Core-24H` 작업을 실행하는 Windows 사용자로 아래 명령을 한 번 실행합니다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\register_production_deploy.ps1 -StartNow
+```
+
+`RD-AX-Production-Deploy` 작업은 사용자가 로그인한 동안 5분마다 `origin/production`을 확인합니다. 새 커밋이 있으면 로컬 변경 여부를 검사하고, 서비스를 정지하고 SQLite를 백업한 다음 Git 갱신·의존성 설치·마이그레이션·재시작을 수행합니다. 로컬 `/health`에서 운영 버전이 응답한 뒤 적용된 커밋을 기록합니다. 실패 내역은 `logs\production-deploy.log`에 남고, 다음 주기에 다시 확인합니다. 운영 주소와 Cloudflare 설정은 기존 구성을 사용합니다.
+
 ## Slack 앱 설정
 
 1. **RD-AX-Lead → App Manifest**의 기존 설정을 내보내 보관합니다. 워크스페이스에서 추가로 사용 중인 명령이나 이벤트가 있으면 기존 설정과 병합합니다. [Slack 앱 관리](https://api.slack.com/apps)
