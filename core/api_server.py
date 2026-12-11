@@ -1809,8 +1809,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         bn_rows: list[dict[str, Any]] = []
         if "bottleneck" in want:
             ok = bn_visible(ctx)
-            bn_rows = [r for r in bn_store.list(project_id=project_id, statuses=None if include_done else
-                                                ("open", "escalated"), since=s, until=e) if ok(r)]
+            bn_rows = [r for r in bn_store.list(project_id=project_id, statuses=("open", "escalated"),
+                                                since=s, until=e) if ok(r)]
             for r in bn_rows:
                 last = bn_span_end(r)
                 events.append({
