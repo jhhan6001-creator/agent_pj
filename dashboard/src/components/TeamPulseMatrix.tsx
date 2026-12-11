@@ -40,9 +40,9 @@ export default function TeamPulseMatrix({ pulse, onMember, limit = 8 }: {
               {m.name}{m.discipline && <span className="text-zinc-400"> ({DISCIPLINE_LABEL[m.discipline] ?? m.discipline})</span>}
             </span>
             <Spark values={m.daily ?? []} days={pulse?.days} />
-            <span className="w-20 shrink-0 truncate text-xs text-zinc-400">{m.channels[0] ?? "-"}</span>
+            <span className="w-20 shrink-0 truncate text-xs text-zinc-400 max-md:hidden">{m.channels[0] ?? "-"}</span>
             <span className="min-w-0 flex-1 truncate text-xs text-zinc-400">{clean(m.last_summary) || "-"}</span>
-            {(m.byok_providers?.length ?? 0) > 0 && <span className="tag shrink-0" title="개인 API 키 연결됨">BYOK</span>}
+            {(m.byok_providers?.length ?? 0) > 0 && <span className="tag shrink-0 max-md:hidden" title="개인 API 키 연결됨">BYOK</span>}
             <span className="mono w-14 shrink-0 text-right text-zinc-400">{m.last_at ? fmtAgo(m.last_at) : "-"}</span>
           </button>
         ))}

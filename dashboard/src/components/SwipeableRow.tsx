@@ -1,0 +1,169 @@
+// v0.91 리스트 좌·우 스와이프 퀵 액션 (네이티브 터치 이벤트 · 의존성 없음)
+//  - 72px 넘게 밀면 액션 실행 · 세로 스크롤로 시작하면 가로 스와이프 잠금 (touch-action: pan-y)
+//  - 👉 우측 스와이프 = onRight (초록 #10B981: 즉시 승인 · 해소/완료) · 👈 좌측 스와이프 = onLeft (보완 요청 · 일정 연기)
+//  - 되돌리기 어려운 액션은 useUndo().schedule() 로 5초 [실행 취소] 토스트 뒤에 서버에 확정
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+
+export const SWIPE_THRESHOLD = 72;
+const LOCK_PX = 8;
+
+export interface SwipeAction { label: string; tone?: "ok" | "warn" | "info"; run: () => void }
+const TONE: Record<string, string> = { ok: "bg-[#10B981] text-[#04120C]", warn: "bg-[#F59E0B] text-[#1A1003]", info: "bg-[#3B82F6] text-white" };
+
+/** 가로 이동량 → 표시 위치 (임계값 이후는 저항감) — 순수 함수 */
+export function dampen(dx: number, threshold = SWIPE_THRESHOLD): number {
+  const a = Math.abs(dx);
+  const v = a <= threshold ? a : threshold + (a - threshold) * 0.35;
+  return Math.sign(dx) * Math.min(v, threshold * 2);
+}
+/** 처음 몇 px 로 방향 잠금 결정 — 순수 함수 */
+export function lockAxis(dx: number, dy: number): "x" | "y" | null {
+  if (Math.abs(dx) < LOCK_PX && Math.abs(dy) < LOCK_PX) return null;
+  return Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+}
+
+export default function SwipeableRow({ children, onRight, onLeft, className = "" }: {
+  children: ReactNode; onRight?: SwipeAction; onLeft?: SwipeAction; className?: string;
+}) {
+  const [x, setX] = useState(0);
+  const [anim, setAnim] = useState(false);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const axis = useRef<"x" | "y" | null>(null);
+  const moved = useRef(false);
+
+  const onStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    start.current = { x: t.clientX, y: t.clientY };
+    axis.current = null;
+    moved.current = false;
+    setAnim(false);
+  };
+  const onMove = (e: React.TouchEvent) => {
+    if (!start.current) return;
+    const t = e.touches[0];
+    const dx = t.clientX - start.current.x;
+    const dy = t.clientY - start.current.y;
+    if (!axis.current) axis.current = lockAxis(dx, dy);
+    if (axis.current !== "x") return;
+    if ((dx > 0 && !onRight) || (dx < 0 && !onLeft)) { setX(dampen(dx) * 0.15); return; }
+    moved.current = true;
+    setX(dampen(dx));
+  };
+  const onEnd = () => {
+    const dx = x;
+    start.current = null;
+    setAnim(true);
+    setX(0);
+    if (axis.current === "x" && Math.abs(dx) >= SWIPE_THRESHOLD) {
+      try { navigator.vibrate?.(10); } catch { /* ignore */ }
+      if (dx > 0) onRight?.run(); else onLeft?.run();
+    }
+    axis.current = null;
+  };
+  const onCancel = () => {
+    start.current = null;
+    axis.current = null;
+    moved.current = false;
+    setAnim(true);
+    setX(0);
+  };
+  const pastR = x >= SWIPE_THRESHOLD;
+  const pastL = -x >= SWIPE_THRESHOLD;
+  return (
+    <div className={`relative overflow-hidden ${className}`}>
+      {onRight && x > 0 && (
+        <div className={`absolute inset-y-0 left-0 flex items-center overflow-hidden px-3 text-sm font-semibold ${TONE[onRight.tone ?? "ok"]}`}
+          style={{ width: Math.max(x, 0), opacity: pastR ? 1 : 0.75 }} aria-hidden>
+          <span className="whitespace-nowrap">{onRight.label}</span>
+        </div>
+      )}
+      {onLeft && x < 0 && (
+        <div className={`absolute inset-y-0 right-0 flex items-center justify-end overflow-hidden px-3 text-sm font-semibold ${TONE[onLeft.tone ?? "warn"]}`}
+          style={{ width: Math.max(-x, 0), opacity: pastL ? 1 : 0.75 }} aria-hidden>
+          <span className="whitespace-nowrap">{onLeft.label}</span>
+        </div>
+      )}
+      <div className={`relative bg-ink-950 ${anim ? "transition-transform duration-200" : ""}`}
+        style={{ transform: `translate3d(${x}px,0,0)`, touchAction: "pan-y" }}
+        onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onCancel}
+        onClickCapture={(e) => { if (moved.current) { e.stopPropagation(); e.preventDefault(); moved.current = false; } }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ 5초 실행 취소(Undo) 토스트
+export const UNDO_MS = 5000;
+interface UndoItem { key: string; label: string; commit: () => Promise<unknown> | void; timer: number; until: number }
+interface UndoApi {
+  schedule: (key: string, label: string, commit: () => Promise<unknown> | void) => void;
+  pending: (key: string) => boolean;
+}
+const UndoCtx = createContext<UndoApi>({ schedule: (_k, _l, c) => { void c(); }, pending: () => false });
+export const useUndo = () => useContext(UndoCtx);
+
+export function UndoProvider({ children, onError, onDone }: {
+  children: ReactNode; onError: (msg: string) => void; onDone: () => void;
+}) {
+  const [items, setItems] = useState<UndoItem[]>([]);
+  const ref = useRef<UndoItem[]>([]);
+  const [, setNow] = useState(0);
+  const cbs = useRef({ onError, onDone });
+  cbs.current = { onError, onDone };
+
+  const fire = useCallback(async (it: UndoItem) => {
+    if (!ref.current.includes(it)) return;
+    ref.current = ref.current.filter((x) => x !== it);
+    setItems(ref.current);
+    try { await it.commit(); } catch (e: any) { cbs.current.onError(e?.message ?? String(e)); }
+    cbs.current.onDone();
+  }, []);
+  const schedule = useCallback((key: string, label: string, commit: () => Promise<unknown> | void) => {
+    const prev = ref.current.find((x) => x.key === key);
+    if (prev) window.clearTimeout(prev.timer);
+    const it: UndoItem = { key, label, commit, until: Date.now() + UNDO_MS, timer: 0 };
+    it.timer = window.setTimeout(() => fire(it), UNDO_MS);
+    ref.current = [...ref.current.filter((x) => x.key !== key), it];
+    setItems(ref.current);
+  }, [fire]);
+  const undo = (key: string) => {
+    const it = ref.current.find((x) => x.key === key);
+    if (it) window.clearTimeout(it.timer);
+    ref.current = ref.current.filter((x) => x.key !== key);
+    setItems(ref.current);
+  };
+  // 남은 초 표시
+  useEffect(() => {
+    if (!items.length) return;
+    const t = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(t);
+  }, [items.length]);
+  // 앱을 닫거나 다른 페이지로 가면 기다리던 액션을 바로 확정 (사용자가 의도한 동작)
+  useEffect(() => {
+    const flush = () => ref.current.forEach((it) => { window.clearTimeout(it.timer); void fire(it); });
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, [fire]);
+  const value = useMemo<UndoApi>(() => ({ schedule, pending: (k) => items.some((x) => x.key === k) }), [schedule, items]);
+
+  return (
+    <UndoCtx.Provider value={value}>
+      {children}
+      {items.length > 0 && (
+        <div className="fixed inset-x-3 z-[65] flex flex-col gap-2 md:inset-x-auto md:right-4 md:w-96"
+          style={{ bottom: "calc(var(--tabbar-h) + 0.75rem)" }} role="status">
+          {items.map((it) => (
+            <div key={it.key} className="flex min-h-[48px] items-center gap-3 border border-line-strong bg-ink-850 pl-4 pr-1 text-sm text-zinc-100 shadow-lg">
+              <span className="min-w-0 flex-1 truncate">{it.label}</span>
+              <span className="mono shrink-0 text-zinc-400">{Math.max(0, Math.ceil((it.until - Date.now()) / 1000))}s</span>
+              <button className="touch shrink-0 rounded-sm px-3 font-semibold text-[#FAFAFA] underline-offset-2 hover:underline" onClick={() => undo(it.key)}>
+                실행 취소
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </UndoCtx.Provider>
+  );
+}

@@ -106,3 +106,49 @@ body { font-family: theme("fontFamily.sans"); background: #09090B; color: #E4E4E
 /* v0.85: 흐름도 라이브러리 기본 글자(10~12px)도 13px 이상으로 */
 .react-flow__edge-text { font-size: 0.8667rem; }
 .react-flow__node-input, .react-flow__node-default, .react-flow__node-output, .react-flow__node-group { font-size: 0.8667rem; }
+
+/* ================================================================ v0.91 모바일 (< 768px) · PWA
+   PC(≥768px) 화면은 v0.85 규칙(52px 행 · 13px 최소) 그대로 두고, 아래 규칙은 768px 미만에서만 적용한다.
+   - 100vh 대신 100dvh (주소창이 접혔다 펴져도 하단 탭 바가 가려지지 않게)
+   - 노치·홈 인디케이터 안전영역: .pt-safe / .pb-safe / .tabbar-h
+   - iOS Safari 입력창 자동 확대 방지: input · textarea · select 16px
+   - 터치 타겟 44px · 탭 하이라이트 제거 후 눌림 색(#1C1C21)로 피드백 */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --tabbar-h: calc(56px + var(--safe-bottom));
+}
+.h-app { height: 100vh; height: 100dvh; }
+.min-h-app { min-height: 100vh; min-height: 100dvh; }
+.pt-safe { padding-top: var(--safe-top); }
+.pb-safe { padding-bottom: var(--safe-bottom); }
+.pb-tabbar { padding-bottom: calc(var(--tabbar-h) + 5rem); }
+.bottom-tabbar { bottom: var(--tabbar-h); }
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+@media (max-width: 767px) {
+  html, body { overflow-x: hidden; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+  input, textarea, select, .input { font-size: 16px !important; }
+  .btn, .seg, .touch { min-height: 44px; }
+  .touch-icon { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .btn:active, .seg:active, .touch:active, .touch-icon:active { background-color: #1C1C21; }
+  .page-t { font-size: 1.3333rem; line-height: 1.8rem; }
+  /* 표는 페이지 전체가 아니라 자기 칸 안에서만 가로로 움직이게 */
+  .m-table-wrap { overflow-x: auto; max-width: 100%; }
+  .drow { flex-wrap: wrap; row-gap: 0.25rem; }
+  .markdown pre, .markdown table { max-width: 100%; }
+  .markdown table { display: block; overflow-x: auto; }
+  img, svg, video, canvas { max-width: 100%; }
+  /* FullCalendar 모바일: 툴바 2줄 · 목록 글자 15px */
+  .fc .fc-toolbar.fc-header-toolbar { flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
+  .fc .fc-toolbar-title { font-size: 1.0667rem; }
+  .fc .fc-button { min-height: 44px; min-width: 44px; }
+  .fc .fc-list-event td { font-size: 1rem; padding-top: 0.7rem; padding-bottom: 0.7rem; }
+  .fc .fc-daygrid-day-frame { min-height: 4.2rem; }
+  .fc .fc-daygrid-event { font-size: 0.8667rem; }
+}
+
+/* vaul 바텀 시트 */
+[data-vaul-drawer] { touch-action: none; }
+[data-vaul-drawer] .sheet-scroll { touch-action: pan-y; overscroll-behavior: contain; }

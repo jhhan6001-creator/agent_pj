@@ -8,6 +8,8 @@ import {
 import {
   api, fmtKrw, fmtTime, type ArtifactBundle, type Charter, type Project, type SpecDiff,
 } from "../api/client";
+import { useIsMobile } from "../hooks/useIsMobile";
+import MobileSlideViewer from "../components/MobileSlideViewer";
 import { useAuth } from "../context/AuthContext";
 import { Card, Empty } from "../components/ui";
 
@@ -103,7 +105,9 @@ function CharterEditor({ projectId, charter, toast, onSaved }: {
 }
 
 export default function ArtifactStudio({ projectId, project, tick, toast }: Props) {
-  const canGate = useAuth().can("approve_gates");
+  const { can } = useAuth();
+  const canGate = can("approve_gates");
+  const mobile = useIsMobile();
   const [diff, setDiff] = useState<SpecDiff | null>(null);
   const [bundle, setBundle] = useState<ArtifactBundle | null>(null);
   const [slide, setSlide] = useState(0);
@@ -164,7 +168,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
   };
 
   return (
-    <div className="space-y-5 pb-24">
+    <div className={`space-y-5 ${mobile ? "" : "pb-24"}`}>
       {diff && <CharterEditor projectId={projectId} charter={diff.charter} toast={toast} onSaved={load} />}
 
       <div className="grid gap-5 2xl:grid-cols-2">
@@ -179,8 +183,8 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
           {!diff || (diff.rows.length === 0 && diff.other_metrics.length === 0) ? (
             <Empty>검증된 산출물이 생기면 헌장 목표와 비교합니다.</Empty>
           ) : (
-            <div className="max-h-[520px] overflow-y-auto">
-              <table className="w-full">
+            <div className="max-h-[520px] overflow-auto">
+              <table className="w-full max-md:min-w-[36rem]">
                 <thead className="sticky top-0 bg-ink-850">
                   <tr><th className="th">에이전트</th><th className="th">지표</th><th className="th">추정치</th><th className="th">목표</th><th className="th">판정</th></tr>
                 </thead>
@@ -215,6 +219,8 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
           right={slides.length > 0 && <span className="text-xs font-normal text-zinc-400">{Math.min(slide, slides.length - 1) + 1} / {slides.length}</span>}>
           {slides.length === 0 || !cur ? (
             <Empty>PPT 가 생성되면 Vision QA 슬라이드 이미지를 여기서 바로 볼 수 있습니다.</Empty>
+          ) : mobile ? (
+            <div className="p-3"><MobileSlideViewer projectId={projectId} slides={slides} toast={toast} canMemo={can("view_artifacts")} /></div>
           ) : (
             <div className="p-4">
               <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-none bg-ink-950">
@@ -271,6 +277,17 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
         )}
       </Card>
 
+      {/* v0.91 모바일: 승인/보완은 과제 화면 하단 엄지 영역 바(ProjectWorkspace)에서, 여기서는 다운로드만 */}
+      {mobile ? (
+        <div className="grid grid-cols-2 gap-2">
+          <a className={`btn-ghost justify-center ${bundle?.pptx ? "" : "pointer-events-none opacity-40"}`} href={bundle?.pptx?.url ?? "#"} download>
+            <Download className="h-4 w-4" /> PPTX
+          </a>
+          <a className={`btn-ghost justify-center ${bundle?.xlsx ? "" : "pointer-events-none opacity-40"}`} href={bundle?.xlsx?.url ?? "#"} download>
+            <FileSpreadsheet className="h-4 w-4" /> WBS XLSX
+          </a>
+        </div>
+      ) : (
       <div className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-ink-950/95 px-5 py-3 backdrop-blur">
         <div className="flex flex-wrap items-center gap-3">
           <div className="text-sm">
@@ -302,6 +319,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

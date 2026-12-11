@@ -1,7 +1,9 @@
+// v0.91: AdaptiveInspector 로 감싸 모바일(<768px)에서는 vaul 바텀 시트(55% 요약 / 92% 전체)로 열린다
 // v0.8 Master-Detail 인스펙터 — 현황판 KPI/항목 클릭 시 우측 480px 직각 패널 (페이지 이동 없음)
 // URL ?inspect=active_projects | idea_rooms | pending_actions | bottlenecks | agent_runs | member:<key> 와 동기화 (새로고침·링크 공유)
 import { useEffect, useState, type ReactNode } from "react";
-import { X } from "lucide-react";
+import AdaptiveInspector from "./AdaptiveInspector";
+import { useIsMobile } from "../hooks/useIsMobile";
 import {
   api, fmtAgo, type AgentTelemetry, type BnList, type Bottleneck, type BusEvent, type MemberDetail, type PendingAction,
   type Project, type ProjectSegments,
@@ -44,6 +46,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
   toast: (t: string, tone?: "info" | "ok" | "err") => void; reload: () => void;
 }) {
   const { can } = useAuth();
+  const mobile = useIsMobile();
   const [member, setMember] = useState<MemberDetail | null>(null);
   const [now, setNow] = useState(Date.now());
   const [bnModal, setBnModal] = useState<(Partial<Bottleneck> & { mode?: "create" | "resolve" }) | null>(null);
@@ -58,11 +61,6 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
     const t = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(t);
   }, [inspect]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   if (!inspect) return null;
   const act = async (fn: () => Promise<unknown>, ok: string) => {
@@ -227,20 +225,13 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
   }
 
   return (
-    <aside role="dialog" aria-label="상세 인스펙터"
-      className="fixed bottom-0 right-0 top-0 z-40 flex w-[480px] max-w-full animate-slidein flex-col border-l border-line-inspect bg-ink-900">
-      <div className="flex min-h-[3.2rem] shrink-0 items-center gap-2 border-b border-line px-4">
-        <span className="text-xs text-[#A1A1AA]">상세</span>
-        <span className="truncate text-base font-semibold text-zinc-100">
-          {memberKey ? (member?.name ?? "팀원") : title[inspect] ?? ""}
-        </span>
-        <button className="ml-auto rounded-sm p-1 text-zinc-400 hover:bg-ink-800 hover:text-zinc-200" onClick={onClose} aria-label="닫기 (Esc)">
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-      <div className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">{body}</div>
+    <>
+      {/* 모바일: 시트 안(transform)에서는 고정 모달이 갇히므로, 병목 모달을 띄우는 동안 시트를 잠시 내린다 */}
+      <AdaptiveInspector open={!(mobile && bnModal)} onClose={onClose} title={memberKey ? (member?.name ?? "팀원") : title[inspect] ?? ""}>
+        {body}
+      </AdaptiveInspector>
       {bnModal && <BottleneckModal projects={projects} initial={bnModal} toast={toast} onClose={() => setBnModal(null)}
         onSaved={() => { setBnModal(null); reload(); }} />}
-    </aside>
+    </>
   );
 }

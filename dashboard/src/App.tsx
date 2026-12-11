@@ -1,3 +1,4 @@
+// v0.91: 모바일(<768px) 자동 전환 · 복귀 자동 재동기화 · 5초 실행 취소 · Cloudflare 세션 만료 배너
 // v0.85 이지템 선행연구팀 AX — 현황 홈(드릴다운 인스펙터) · 일정·병목 달력 · 과제 워크스페이스 · 리서치·근거 DB · 지식·기준 관리 · 내 AI 연결
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, useEventStream, type BusEvent, type Health, type Project } from "./api/client";
@@ -10,6 +11,9 @@ import MyAiConnectionPage from "./pages/MyAiConnectionPage";
 import ScheduleCalendarPage from "./pages/ScheduleCalendarPage";
 import { clean } from "./components/ui";
 import { useAuth } from "./context/AuthContext";
+import MorePage from "./pages/MorePage";
+import { UndoProvider } from "./components/SwipeableRow";
+import { useMobileReconnect } from "./hooks/useMobileReconnect";
 
 export interface Toast { id: number; text: string; tone: "info" | "ok" | "err" }
 
@@ -65,6 +69,12 @@ export default function App() {
     bump();
   });
 
+  // v0.91: 폰 화면을 다시 켜거나 다른 앱에서 돌아오면 과제 · AI 작업 · 병목을 소리 없이 다시 불러온다 (세션 만료도 여기서 감지)
+  useMobileReconnect(() => {
+    api.health().then(setHealth).catch(() => undefined);
+    bump();
+  });
+
   useEffect(() => {
     loadProjects();
     api.health().then(setHealth).catch(() => setHealth(null));
@@ -96,20 +106,22 @@ export default function App() {
   const open = (projectId: string) => go({ page: "project", id: projectId });
 
   return (
-    <AppShell route={route} go={go} projects={projects} connected={connected} health={health}>
+    <UndoProvider onError={(m) => toast(m, "err")} onDone={bump}>
+    <AppShell route={route} go={go} projects={projects} connected={connected} health={health} toast={toast} onChanged={bump}>
       {authError && <div className="mb-4 rounded-sm border border-rose-900/70 px-4 py-2 text-sm text-rose-300">{authError}</div>}
       {me && !me.active && <div className="mb-4 rounded-sm border border-rose-900/70 px-4 py-2 text-sm text-rose-300">비활성화된 계정입니다. 팀장에게 문의하세요.</div>}
       {route.page === "home" && <StatusHome projects={projects} tick={tick} progress={progress} onOpen={open} toast={toast} reload={loadProjects} />}
       {route.page === "calendar" && <ScheduleCalendarPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "research" && <ResearchDbPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "models" && <MyAiConnectionPage toast={toast} />}
+      {route.page === "more" && <MorePage go={go} connected={connected} health={health} />}
       {route.page === "improve" && <PipelineImprovePage projects={projects} tick={tick} toast={toast} reloadProjects={loadProjects} />}
       {route.page === "project" && (
         <ProjectWorkspace key={route.id} projectId={route.id} project={project} tick={tick} progress={progress}
           toast={toast} reload={loadProjects} />
       )}
 
-      <div className="fixed bottom-4 right-4 z-50 flex w-96 flex-col gap-2">
+      <div className="fixed inset-x-3 z-[75] flex flex-col gap-2 max-md:!bottom-[calc(var(--tabbar-h)+0.75rem)] md:inset-x-auto md:bottom-4 md:right-4 md:w-96">
         {toasts.map((t) => (
           <div key={t.id}
             className={`rounded-sm border bg-ink-850 px-4 py-2.5 text-sm shadow-lg ${
@@ -119,5 +131,6 @@ export default function App() {
         ))}
       </div>
     </AppShell>
+    </UndoProvider>
   );
 }

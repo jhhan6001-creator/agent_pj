@@ -1,3 +1,4 @@
+// v0.91: 768px 미만이면 MobileAppShell(슬림 상단 헤더 + 하단 4탭 바 + 과제 전환 시트 + 빠른 입력 FAB)로 자동 분기
 // v0.85 좌측 사이드바(16rem) — "이지템 선행연구팀 AX" · 1px 헤어라인 분할 · 현황 홈/내 AI 연결은 전체 폭(bleed)
 // 메뉴: 현황 홈 · 일정·병목 달력 · 리서치·근거 DB · 지식·기준 관리(팀장) · 내 AI 연결 / 정식 과제 · 아이디어방 목록
 // 하단: 내 AI 워커 상태 · 실시간 연결 · 글자 크기 [기본 | 크게] · 사용자 · 팀원 뷰 미리보기
@@ -5,21 +6,24 @@ import { useEffect, useState, type ReactNode } from "react";
 import { CalendarDays, Database, Home, Lock, Plug, Sparkles } from "lucide-react";
 import { api, type Health, type MyWorker, type Project } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { useIsMobile } from "../hooks/useIsMobile";
+import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
+import MobileAppShell from "./MobileAppShell";
 
 export type Route = { page: "home" } | { page: "calendar" } | { page: "research" } | { page: "improve" } | { page: "models" }
-  | { page: "project"; id: string };
+  | { page: "more" } | { page: "project"; id: string };
 
 export const routeToHash = (r: Route) => (r.page === "project" ? `p/${encodeURIComponent(r.id)}` : r.page);
 export const hashToRoute = (h: string): Route => {
   const v = h.replace(/^#/, "");
   if (v.startsWith("p/")) return { page: "project", id: decodeURIComponent(v.slice(2)) };
   if (v.startsWith("research")) return { page: "research" };
-  if (v === "calendar" || v === "improve" || v === "models") return { page: v };
+  if (v === "calendar" || v === "improve" || v === "models" || v === "more") return { page: v };
   return { page: "home" };
 };
 
 const FONT_KEY = "rdax.fontSize";
-function useFontSize(): [string, (v: string) => void] {
+export function useFontSize(): [string, (v: string) => void] {
   const [size, setSize] = useState(() => { try { return localStorage.getItem(FONT_KEY) || "base"; } catch { return "base"; } });
   useEffect(() => {
     if (size === "large") document.documentElement.dataset.font = "large"; else delete document.documentElement.dataset.font;
@@ -28,7 +32,7 @@ function useFontSize(): [string, (v: string) => void] {
   return [size, setSize];
 }
 
-function WorkerStatus({ go }: { go: () => void }) {
+export function WorkerStatus({ go }: { go: () => void }) {
   const [w, setW] = useState<MyWorker | null>(null);
   useEffect(() => {
     const load = () => api.myWorker().then(setW).catch(() => setW(null));
@@ -63,9 +67,18 @@ function ProjectRow({ p, active, onClick, hollow = false }: { p: Project; active
   );
 }
 
-export default function AppShell({ route, go, projects, connected, health, children }: {
+export interface ShellProps {
   route: Route; go: (r: Route) => void; projects: Project[]; connected: boolean; health: Health | null; children: ReactNode;
-}) {
+  /** v0.91 모바일 빠른 입력(FAB) 결과 알림 · 목록 새로고침 */
+  toast?: (t: string, tone?: "info" | "ok" | "err") => void; onChanged?: () => void;
+}
+
+export default function AppShell(props: ShellProps) {
+  const mobile = useIsMobile();
+  return mobile ? <MobileAppShell {...props} /> : <DesktopShell {...props} />;
+}
+
+function DesktopShell({ route, go, projects, connected, health, children }: ShellProps) {
   const { me, can, setPreview } = useAuth();
   const isLead = can("manage_rules") || can("manage_users_permissions");
   const active = projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE");
@@ -84,8 +97,8 @@ export default function AppShell({ route, go, projects, connected, health, child
   const projectId = route.page === "project" ? route.id : "";
 
   return (
-    <div className="flex h-full min-h-screen bg-ink-950 text-zinc-200">
-      <aside className="sticky top-0 flex h-screen w-[16rem] shrink-0 flex-col border-r border-line bg-ink-900">
+    <div className="min-h-app flex h-full bg-ink-950 text-zinc-200">
+      <aside className="h-app sticky top-0 flex w-[16rem] max-lg:w-[13rem] shrink-0 flex-col border-r border-line bg-ink-900">
         <div className="flex h-16 flex-col justify-center px-4">
           <div className="text-base font-semibold tracking-tight text-zinc-100">이지템 선행연구팀 AX</div>
           {health?.version && <div className="mono text-xs text-zinc-400">v{health.version}</div>}
@@ -148,6 +161,7 @@ export default function AppShell({ route, go, projects, connected, health, child
         </div>
       </aside>
       <main className="min-w-0 flex-1">
+        <SessionExpiredBanner />
         {me?.preview && (
           <div className="border-b border-line bg-ink-900 px-8 py-2 text-xs text-zinc-400">
             팀원 권한 화면을 미리 보는 중입니다. 숨겨진 메뉴와 버튼은 실제 팀원 화면과 같습니다.
