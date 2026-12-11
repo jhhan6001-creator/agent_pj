@@ -231,6 +231,12 @@ class Engine:
                                                            else f"http://127.0.0.1:{settings.dashboard_port}/mcp")))
         if hasattr(self.llm, "workers"):
             self.llm.workers = self.workers  # type: ignore[attr-defined]
+        # v0.92: 서버 호스팅 「내 AI 연결」 (팀원별 격리 codex / gemini 프로필, 브라우저 로그인) → 1순위
+        from .hosted_cli import build_manager
+
+        self.hosted_cli = build_manager(settings, prefs=self.workers.prefs, broadcast=self.events.broadcast)
+        if hasattr(self.llm, "hosted_cli"):
+            self.llm.hosted_cli = self.hosted_cli  # type: ignore[attr-defined]
         # v0.61: 실행 중단 토큰 (run_id → Event) · 과제별 실행 중인 DAG · 비용 경고 알림
         self.cancel_flags: dict[str, asyncio.Event] = {}
         self._active: dict[str, dict[str, Any]] = {}

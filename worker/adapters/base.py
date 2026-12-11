@@ -2,7 +2,7 @@
 
 - 프롬프트는 stdin 으로 넘긴다 (Windows 명령줄 길이 한도 8~32K 자를 피하려고)
 - 출력은 한 줄씩 읽어 on_event 로 스트리밍 → 대시보드 'AI 분석 작업 현황' 라이브 로그
-- Windows 에서는 npm 으로 깐 CLI 가 claude.cmd / codex.cmd / gemini.cmd 라서 shutil.which 로 실제 경로를 찾는다
+- Windows 에서는 npm 으로 깐 CLI 가 codex.cmd / gemini.cmd 라서 shutil.which 로 실제 경로를 찾는다
 """
 from __future__ import annotations
 
@@ -127,16 +127,19 @@ def merge_prompt(system: str, prompt: str) -> str:
     return f"<system_instructions>\n{system.strip()}\n</system_instructions>\n\n{prompt}"
 
 
+# v0.92: 「내 AI 연결」은 GPT(Codex) · Gemini 전용 (Claude 어댑터는 비활성화)
+ENGINES = ("codex", "gemini")
+
+
 def get_adapter(engine: str, model: str = "") -> Adapter:
-    from .claude_cli import ClaudeAdapter
     from .codex_cli import CodexAdapter
     from .gemini_cli import GeminiAdapter
 
-    cls = {"claude": ClaudeAdapter, "codex": CodexAdapter, "gemini": GeminiAdapter}.get(engine)
+    cls = {"codex": CodexAdapter, "gemini": GeminiAdapter}.get(engine)
     if cls is None:
         raise AdapterError(f"알 수 없는 엔진: {engine}")
     return cls(model=model)
 
 
 def detect_engines() -> list[str]:
-    return [e for e in ("claude", "codex", "gemini") if get_adapter(e).available]
+    return [e for e in ENGINES if get_adapter(e).available]

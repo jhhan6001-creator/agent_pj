@@ -47,6 +47,25 @@ export interface MyWorker {
   active_engine: string; active_label: string; connections: WorkerConnInfo[]; server_url: string; public: boolean;
   engines_all: { id: string; label: string }[]; command: string; tokens: McpToken[]; byok: string[];
   team_fallback_limit_usd: number; routing: string[];
+  hosted?: { server_engines: string[]; profiles: CliProfile[]; active_engine: string; active_label: string; expired: string[] };
+}
+// v0.92 서버 호스팅 「내 AI 연결」 (GPT · Gemini 전용, 브라우저 로그인)
+export type HostedEngine = "codex" | "gemini";
+export interface CliProfile {
+  engine: HostedEngine; label: string; short: string; flow: "device_poll" | "code_submit"; installed: boolean;
+  status: "connected" | "disconnected" | "expired" | string; account_hint: string; last_verified_at: string;
+  last_used_at: string; last_error: string;
+}
+export interface AiConnection {
+  email: string; server_engines: string[]; profiles: CliProfile[]; preferred_engine: "" | HostedEngine; enabled: boolean;
+  server_enabled: boolean; active_engine: string; active_label: string; expired: string[];
+  legacy_worker: { online: boolean; engines: string[]; active_engine: string; connections: WorkerConnInfo[]; server_url: string };
+  routing: string[]; team_fallback_limit_usd: number;
+}
+export interface AiAuthSession {
+  session_id: string; engine: HostedEngine; flow: "device_poll" | "code_submit";
+  status: "starting" | "awaiting_user" | "awaiting_code" | "verifying" | "connected" | "failed" | "expired" | "cancelled";
+  verification_url: string; user_code: string; message: string; expires_in_s: number;
 }
 
 export interface Project {
@@ -601,6 +620,13 @@ export const api = {
   editRule: (id: string, body: { domain?: string; rule_text?: string }) => req<Rule>("PUT", `/api/rules/${enc(id)}`, body),
   deleteRule: (id: string) => req("DELETE", `/api/rules/${enc(id)}`),
   myWorker: () => req<MyWorker>("GET", "/api/me/worker"),
+  aiConnection: () => req<AiConnection>("GET", "/api/me/ai-connection"),
+  aiAuthStart: (engine: HostedEngine) => req<AiAuthSession>("POST", "/api/me/ai-auth/start", { engine }),
+  aiAuthSession: (id: string) => req<AiAuthSession>("GET", `/api/me/ai-auth/sessions/${encodeURIComponent(id)}`),
+  aiAuthSubmit: (id: string, code: string) => req<AiAuthSession>("POST", `/api/me/ai-auth/sessions/${encodeURIComponent(id)}/submit-code`, { code }),
+  aiAuthCancel: (id: string) => req<AiAuthSession>("DELETE", `/api/me/ai-auth/sessions/${encodeURIComponent(id)}`),
+  aiAuthTest: (engine: HostedEngine) => req<{ ok: boolean; engine: string; status: string; message: string }>("POST", `/api/me/ai-auth/${engine}/test`),
+  aiAuthDisconnect: (engine: HostedEngine) => req<{ ok: boolean; engine: string; status: string }>("DELETE", `/api/me/ai-auth/${engine}`),
   putWorker: (body: { preferred_engine?: string; enabled?: boolean }) => req<MyWorker>("PUT", "/api/me/worker", body),
   issueWorkerToken: (label: string) => req<McpToken & { token: string; command: string; server_url: string }>("POST", "/api/me/worker/token", { label }),
   // v0.91 모바일 빠른 입력

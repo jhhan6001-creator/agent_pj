@@ -12,6 +12,7 @@ v0.5: 127.0.0.1 바인딩 고정, Cloudflare Access 이메일 검증(core/securi
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
 import hashlib
 import hmac
 import logging
@@ -66,7 +67,7 @@ class Notifier(Protocol):
     async def close_gate_message(self, project_id: str, gate: dict[str, Any], label: str) -> None: ...
 
 
-VERSION = "0.91.0"
+VERSION = "0.92.0"
 WORKER_BRIDGE_PREFIX = "/api/worker/"
 WORKER_PATH = "/ws/worker"  # v0.85: 팀원 PC 워커는 Cloudflare 로그인 대신 개인 토큰으로 인증 (Bearer)
 MCP_PREFIX = "/mcp"  # v0.8: 팀원 MCP 는 Cloudflare Access 대신 개인 X-User-Token 으로 인증
@@ -123,6 +124,14 @@ class RuleEditBody(BaseModel):
 class WorkerPrefBody(BaseModel):
     preferred_engine: Optional[str] = None
     enabled: Optional[bool] = None
+
+
+class AiAuthStartBody(BaseModel):
+    engine: str
+
+
+class AiAuthCodeBody(BaseModel):
+    code: str
 
 
 class CommandBody(BaseModel):
@@ -561,8 +570,29 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     except Exception:  # noqa: BLE001  fastmcp 버전 문제 등 → 대시보드는 그대로 뜨고 팀원 MCP 만 꺼진다
         log.warning("팀원 MCP 게이트웨이(/mcp)를 만들지 못했습니다.", exc_info=True)
         mcp_asgi = None
-    app = FastAPI(title="rd-ax-core Command Center", version=VERSION,
-                  lifespan=getattr(mcp_asgi, "lifespan", None) if mcp_asgi is not None else None)
+    mcp_lifespan = getattr(mcp_asgi, "lifespan", None) if mcp_asgi is not None else None
+    hosted_mgr = getattr(engine, "hosted_cli", None)
+
+    @asynccontextmanager
+    async def lifespan(app_: FastAPI) -> Any:
+        """v0.92: 인증 세션 정리 태스크 + 종료 시 남은 CLI 프로세스 정리 (팀원 MCP lifespan 은 그대로 감싼다)."""
+        sweeper = asyncio.create_task(hosted_mgr.sweeper()) if hosted_mgr is not None else None
+        try:
+            if mcp_lifespan is not None:
+                async with mcp_lifespan(app_):
+                    yield
+            else:
+                yield
+        finally:
+            if sweeper is not None:
+                sweeper.cancel()
+            if hosted_mgr is not None:
+                try:
+                    await hosted_mgr.shutdown()
+                except Exception:  # noqa: BLE001
+                    log.warning("호스팅 CLI 정리 실패", exc_info=True)
+
+    app = FastAPI(title="rd-ax-core Command Center", version=VERSION, lifespan=lifespan)
     app.state.mcp_tokens = token_store
     app.state.member_mcp = mcp_asgi is not None
     service = BlackboardService(engine.settings, bb=engine.bb, telemetry=engine.telemetry)
@@ -1453,17 +1483,17 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     # ---- 내 모델 설정 (Track A: BYOK)
     @app.get("/api/me/llm")
     async def my_llm(request: Request) -> dict[str, Any]:
-        from .crypto_vault import PROVIDER_LABELS
+        from .crypto_vault import PERSONAL_BYOK_PROVIDERS, PROVIDER_LABELS
 
         ctx, email = me_or_403(request)
         store = engine.credentials
         today_personal = engine.telemetry.today_cost_usd(billed_to=email)
         return {"email": email, "display_name": ctx.display_name, "credentials": store.list_for(email) if store else [],
-                "providers": [{"id": k, "label": v} for k, v in PROVIDER_LABELS.items()],
+                "providers": [{"id": k, "label": PROVIDER_LABELS[k]} for k in PERSONAL_BYOK_PROVIDERS],
                 "vault_ok": store is not None, "vault_source": getattr(getattr(store, "vault", None), "source", ""),
                 "team_models": dict(settings.models), "today_personal_usd": today_personal,
                 "team_fallback_limit_usd": settings.team_fallback_daily_limit_usd,
-                "routing": "개인 키가 있으면 1순위로 쓰고, 실패하거나 없으면 팀 공용 키를 씁니다."}
+                "routing": "내 AI 구독(GPT/Gemini) → 내 개인 API 키(OpenAI/Gemini/OpenRouter) → 팀 공용 백업 키 순서로 씁니다."}
 
     @app.put("/api/me/llm")
     async def put_my_llm(body: CredentialBody, request: Request) -> dict[str, Any]:
@@ -1857,13 +1887,103 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     # ---- 개인 구독 워커 (eztem-worker)
     hub = engine.workers
 
+    hosted = engine.hosted_cli
+    ROUTING_V092 = ["1순위 내 AI 구독 (브라우저 연결 · GPT/Gemini, 추가 비용 0원)",
+                    "2순위 내 개인 API 키 (OpenAI/Gemini/OpenRouter)", "3순위 팀 공용 백업 키"]
+
+    def hosted_error(exc: Exception) -> HTTPException:
+        if isinstance(exc, PermissionError):
+            return HTTPException(403, str(exc))
+        if isinstance(exc, KeyError):
+            return HTTPException(404, "인증 세션을 찾을 수 없습니다. 다시 연결해 주세요.")
+        return HTTPException(400, str(exc))
+
+    def legacy_worker(email: str) -> dict[str, Any]:
+        st = hub.status(email)
+        return {"online": st["online"], "engines": st["engines"], "active_engine": st["active_engine"],
+                "connections": st["connections"], "server_url": settings.worker_ws_url}
+
+    @app.get("/api/me/ai-connection")
+    async def my_ai_connection(request: Request) -> dict[str, Any]:
+        """v0.92 「내 AI 연결」 — 서버 호스팅 GPT/Gemini 구독 상태 (Claude 없음)."""
+        _ctx, email = me_or_403(request)
+        pref = hub.prefs.get(email)
+        hs = hosted.status(email)
+        return {"email": email, "server_engines": hs["server_engines"], "profiles": hs["profiles"],
+                "preferred_engine": pref.get("preferred_engine") or "", "enabled": bool(pref.get("enabled", 1)),
+                "server_enabled": hosted.enabled, "active_engine": hs["active_engine"],
+                "active_label": hs["active_label"], "expired": hs["expired"],
+                "legacy_worker": legacy_worker(email), "routing": ROUTING_V092,
+                "team_fallback_limit_usd": settings.team_fallback_daily_limit_usd}
+
+    @app.post("/api/me/ai-auth/start", dependencies=[Depends(rate_limited)])
+    async def ai_auth_start(body: AiAuthStartBody, request: Request) -> dict[str, Any]:
+        _ctx, email = me_or_403(request)
+        try:
+            out = await hosted.start_auth(email, body.engine)
+        except (ValueError, PermissionError, KeyError) as exc:
+            raise hosted_error(exc) from exc
+        audit_log.info("%s | 내 AI 연결 시작 | %s", email, out["engine"])
+        return out
+
+    @app.get("/api/me/ai-auth/sessions/{session_id}")
+    async def ai_auth_session(session_id: str, request: Request) -> dict[str, Any]:
+        _ctx, email = me_or_403(request)
+        try:
+            return hosted.session_for(email, session_id).public()
+        except (ValueError, PermissionError, KeyError) as exc:
+            raise hosted_error(exc) from exc
+
+    @app.post("/api/me/ai-auth/sessions/{session_id}/submit-code", dependencies=[Depends(rate_limited)])
+    async def ai_auth_submit(session_id: str, body: AiAuthCodeBody, request: Request) -> dict[str, Any]:
+        _ctx, email = me_or_403(request)
+        try:
+            return await hosted.submit_code(email, session_id, body.code)
+        except (ValueError, PermissionError, KeyError) as exc:
+            raise hosted_error(exc) from exc
+
+    @app.delete("/api/me/ai-auth/sessions/{session_id}")
+    async def ai_auth_cancel(session_id: str, request: Request) -> dict[str, Any]:
+        _ctx, email = me_or_403(request)
+        try:
+            return await hosted.cancel(email, session_id)
+        except (ValueError, PermissionError, KeyError) as exc:
+            raise hosted_error(exc) from exc
+
+    @app.post("/api/me/ai-auth/{engine_id}/test", dependencies=[Depends(rate_limited)])
+    async def ai_auth_test(engine_id: str, request: Request) -> dict[str, Any]:
+        from .hosted_cli import check_engine
+
+        _ctx, email = me_or_403(request)
+        try:
+            eng = check_engine(engine_id)
+            if settings.mock_llm and eng in hosted.connected_engines(email):
+                return {"ok": True, "engine": eng, "status": "connected", "message": "모의 모드: 실제 호출 없이 통과 처리"}
+            return await hosted.test(email, eng)
+        except (ValueError, PermissionError, KeyError) as exc:
+            raise hosted_error(exc) from exc
+
+    @app.delete("/api/me/ai-auth/{engine_id}")
+    async def ai_auth_disconnect(engine_id: str, request: Request) -> dict[str, Any]:
+        _ctx, email = me_or_403(request)
+        try:
+            out = await hosted.disconnect(email, engine_id)
+        except (ValueError, PermissionError, KeyError) as exc:
+            raise hosted_error(exc) from exc
+        audit_log.info("%s | 내 AI 연결 해제 | %s", email, out["engine"])
+        return out
+
     @app.get("/api/me/worker")
     async def my_worker(request: Request) -> dict[str, Any]:
         from .worker_hub import ENGINE_LABELS
 
         _ctx, email = me_or_403(request)
         url = settings.worker_ws_url
+        hs = hosted.status(email)
         return {"email": email, **hub.status(email), "server_url": url,
+                "hosted": {"server_engines": hs["server_engines"], "profiles": hs["profiles"],
+                           "active_engine": hs["active_engine"], "active_label": hs["active_label"],
+                           "expired": hs["expired"]},
                 "public": not url.startswith("ws://127.0.0.1"),
                 "engines_all": [{"id": k, "label": v} for k, v in ENGINE_LABELS.items()],
                 "command": f'python eztem_worker.py --server {url} --token <개인토큰>',
@@ -1871,8 +1991,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 "byok": [c["provider"] for c in (engine.credentials.list_for(email) if engine.credentials else [])
                          if c.get("is_active")],
                 "team_fallback_limit_usd": settings.team_fallback_daily_limit_usd,
-                "routing": ["1순위 내 PC 의 AI 워커 (개인 구독, 추가 비용 0원)", "2순위 내 개인 API 키 (BYOK)",
-                            "3순위 팀 공용 백업 키 (일일 한도)"]}
+                "routing": ROUTING_V092}
 
     @app.put("/api/me/worker")
     async def put_my_worker(body: WorkerPrefBody, request: Request) -> dict[str, Any]:
@@ -1881,7 +2000,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             hub.prefs.put(email, preferred_engine=body.preferred_engine, enabled=body.enabled)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-        return hub.status(email)
+        hs = hosted.status(email)
+        return {**hub.status(email), "hosted": {"active_engine": hs["active_engine"], "active_label": hs["active_label"],
+                                                "profiles": hs["profiles"]}}
 
     @app.post("/api/me/worker/token", dependencies=[Depends(rate_limited)])
     async def issue_worker_token(body: TokenBody, request: Request) -> dict[str, Any]:

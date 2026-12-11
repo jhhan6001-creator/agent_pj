@@ -135,7 +135,7 @@ def deploy(check_only: bool = False) -> None:
         run("git", "merge", "--ff-only", target)
         changed = True
         run(sys.executable, "-m", "pip", "install", "-r", "requirements.txt", timeout=900)
-        run(sys.executable, "scripts/migrate_v09.py", timeout=180)
+        run(sys.executable, "scripts/migrate_v092.py", timeout=180)
         version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
         run("schtasks.exe", "/Run", "/TN", CORE_TASK)
         await_version(port, version)

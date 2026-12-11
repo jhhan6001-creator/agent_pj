@@ -41,11 +41,18 @@ export function WorkerStatus({ go }: { go: () => void }) {
     return () => window.clearInterval(t);
   }, []);
   if (!w) return null;
+  // v0.92: 서버 호스팅 구독(브라우저 연결)이 있으면 그 상태를, 없으면 레거시 PC 워커 상태를 보여 준다
+  const hostedLabel = w.hosted?.active_label;
+  const expired = (w.hosted?.expired ?? []).length > 0;
+  const on = !!hostedLabel || w.online;
+  const text = hostedLabel ? `내 AI 연결됨 (${hostedLabel} 구독)`
+    : w.online ? `내 AI 연결됨 (PC 워커 · ${w.active_label || "구독"})`
+      : expired ? "내 AI 로그인 만료 · 재연결" : "내 AI 미연결";
   return (
     <button onClick={go} title="내 AI 연결 열기"
-      className={`flex w-full items-center gap-2 rounded-sm px-1 py-1 text-left text-sm hover:bg-ink-850 ${w.online ? "text-emerald-400" : "text-zinc-400"}`}>
-      <span className={`h-2 w-2 shrink-0 rounded-full ${w.online ? "bg-emerald-500" : "border border-zinc-500"}`} />
-      <span className="truncate">{w.online ? `내 AI 워커 연결됨 (${w.active_label || "구독"})` : "워커 오프라인"}</span>
+      className={`flex w-full items-center gap-2 rounded-sm px-1 py-1 text-left text-sm hover:bg-ink-850 ${on ? "text-emerald-400" : expired ? "text-amber-300" : "text-zinc-400"}`}>
+      <span className={`h-2 w-2 shrink-0 rounded-full ${on ? "bg-emerald-500" : expired ? "bg-amber-500" : "border border-zinc-500"}`} />
+      <span className="truncate">{text}</span>
     </button>
   );
 }

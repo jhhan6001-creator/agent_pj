@@ -77,6 +77,7 @@ class Doctor:
             ("5. 데이터 저장소", self.check_storage),
             ("+ 운영 설정", self.check_ops),
             ("6. 개인 LLM(BYOK)", self.check_byok),
+            ("6-1. 내 AI 연결(서버 CLI)", self.check_hosted_cli),
             ("7. 외부 접속", self.check_external),
         ]
         for label, fn in steps:
@@ -400,6 +401,77 @@ class Doctor:
             self.add("팀 공용 키 한도(개인 키 없는 팀원)", OK, f"${s.team_fallback_daily_limit_usd:.2f}/일")
         else:
             self.add("팀 공용 키 한도(개인 키 없는 팀원)", OK, "끔 (TEAM_FALLBACK_DAILY_LIMIT_USD=0, 전체 한도만 적용)")
+
+    # ------------------------------------------------------------ 6-1 (v0.92) 서버 호스팅 「내 AI 연결」
+    def check_hosted_cli(self) -> None:
+        """서버 PC 의 codex / gemini CLI · 팀원 프로필 폴더 · 만료된 팀원 연결."""
+        import subprocess
+
+        from core.hosted_cli import ALLOWED_ENGINES, find_binary
+
+        s = self.settings
+        if not s.hosted_cli_enabled:
+            self.add("내 AI 연결 (서버 CLI)", WARN, "꺼짐 (HOSTED_CLI_ENABLED=false)", "켜려면 .env 에서 true 로 바꾸세요.")
+            return
+        overrides = {"codex": s.hosted_codex_bin, "gemini": s.hosted_gemini_bin}
+        found = 0
+        for engine in ALLOWED_ENGINES:
+            path = find_binary(engine, overrides[engine])
+            label = {"codex": "GPT (codex CLI)", "gemini": "Gemini (gemini CLI)"}[engine]
+            pkg = {"codex": "@openai/codex", "gemini": "@google/gemini-cli"}[engine]
+            if not path:
+                self.add(label, WARN, "서버 PC 에 설치되어 있지 않음",
+                         f"관리자 PowerShell 에서: npm i -g {pkg}  (Node.js 가 먼저 필요합니다) → 서버 재시작")
+                continue
+            found += 1
+            version = ""
+            if not self.quick:
+                try:
+                    argv = [path, "--version"]
+                    if sys.platform == "win32" and path.lower().endswith((".cmd", ".bat")):
+                        argv = [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/s", "/c", path, "--version"]
+                    out = subprocess.run(argv, capture_output=True, text=True, timeout=20, encoding="utf-8", errors="replace")
+                    version = (out.stdout or out.stderr).strip().splitlines()[-1:][0] if (out.stdout or out.stderr).strip() else ""
+                except Exception as exc:  # noqa: BLE001
+                    version = f"버전 확인 실패: {exc}"
+            self.add(label, OK, f"{path}" + (f" · {version}" if version else ""))
+        if found == 0:
+            self.add("내 AI 연결 (서버 CLI)", WARN, "codex / gemini 가 모두 없어 팀원은 브라우저 연결을 할 수 없습니다",
+                     "docs/v0_92_PC_확인_가이드.md 의 '관리자 1회 설정'을 따라 설치하세요.")
+        if sys.platform == "win32":
+            try:
+                import winpty  # type: ignore[import-not-found]  # noqa: F401
+                self.add("Gemini 로그인용 가상 터미널 (pywinpty)", OK, "설치됨")
+            except ImportError:
+                self.add("Gemini 로그인용 가상 터미널 (pywinpty)", WARN, "없음 (Gemini 브라우저 연결 불가)",
+                         "python -m pip install -r requirements.txt")
+        root = Path(s.data_dir) / "cli_profiles"
+        try:
+            root.mkdir(parents=True, exist_ok=True)
+            probe = root / ".write_test"
+            probe.write_text("ok", encoding="utf-8")
+            probe.unlink()
+            self.add("팀원 프로필 폴더", OK, f"{root} (쓰기 가능)")
+        except OSError as exc:
+            self.add("팀원 프로필 폴더", FAIL, f"{root} 쓰기 실패: {exc}", "폴더 권한을 확인하세요.")
+        if s.db_path.exists():
+            try:
+                import sqlite3
+                from contextlib import closing
+
+                with closing(sqlite3.connect(s.db_path)) as conn:
+                    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                    if "user_cli_profiles" not in tables:
+                        self.add("팀원 내 AI 연결 상태", OK, "아직 DB 업그레이드 전 (서버를 한 번 켜면 자동)")
+                        return
+                    rows = conn.execute("SELECT user_email, engine, status FROM user_cli_profiles").fetchall()
+                connected = sum(1 for r in rows if r[2] == "connected")
+                expired = [f"{r[0]}({r[1]})" for r in rows if r[2] == "expired"]
+                self.add("팀원 내 AI 연결 상태", WARN if expired else OK,
+                         f"연결 {connected}건" + (f" · 만료 {len(expired)}건: {', '.join(expired[:5])}" if expired else ""),
+                         "만료된 팀원에게 대시보드 [내 AI 연결]에서 [브라우저로 연결]을 다시 누르도록 안내하세요." if expired else "")
+            except Exception as exc:  # noqa: BLE001
+                self.add("팀원 내 AI 연결 상태", WARN, f"확인 실패: {exc}")
 
     # ------------------------------------------------------------ 7 (v0.8) 외부 도메인 상시 접속
     @staticmethod

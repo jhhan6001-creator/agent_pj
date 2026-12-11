@@ -3,9 +3,9 @@
 흐름
   1. 팀원 PC 의 worker/eztem_worker.py 가 wss://<공개 주소>/ws/worker 로 접속 (개인 토큰: Authorization: Bearer ...)
      - 토큰은 v0.8 개인 MCP 토큰과 같은 표(user_mcp_tokens)를 쓴다 → 대시보드 [내 AI 연결] 에서 발급
-  2. 워커가 hello {engines: [claude, codex, gemini], default_engine, hostname, version} 를 보낸다
+  2. 워커가 hello {engines: [codex, gemini] (v0.92: claude 는 서버가 걸러 냄), default_engine, hostname, version} 를 보낸다
   3. 그 팀원이 Slack/대시보드에서 작업을 요청하면 LLMClient 가 hub.run(email, ...) 으로 프롬프트를 보낸다 (1순위)
-     → 워커는 로컬 claude / codex / gemini CLI(개인 구독)로 실행하고 stream 이벤트 · 최종 result 를 돌려준다
+     → 워커는 로컬 codex / gemini CLI(개인 구독)로 실행하고 stream 이벤트 · 최종 result 를 돌려준다
   4. 실패·시간초과·오프라인이면 LLMClient 가 2순위(개인 API 키) → 3순위(팀 공용 키)로 넘긴다
 
 프로토콜 (JSON 텍스트 프레임)
@@ -32,11 +32,12 @@ from .db_v085_migration import migrate
 
 log = logging.getLogger("rdax.worker")
 
-ENGINES = ("claude", "codex", "gemini")
-ENGINE_LABELS = {"claude": "Claude (Claude Code 구독)", "codex": "Codex (ChatGPT 구독)", "gemini": "Gemini (Gemini CLI)"}
-ENGINE_SHORT = {"claude": "Claude", "codex": "Codex", "gemini": "Gemini"}
-# 팀 엔진이 요청한 제공사 → 같은 회사 구독 CLI
-PROVIDER_ENGINE = {"claude": "claude", "openai": "codex", "gemini": "gemini"}
+# v0.92: 「내 AI 연결」은 GPT(Codex) · Gemini 전용 — Claude 는 워커에서도 받지 않는다
+ENGINES = ("codex", "gemini")
+ENGINE_LABELS = {"codex": "GPT (Codex · ChatGPT 구독)", "gemini": "Gemini (Gemini 구독)"}
+ENGINE_SHORT = {"codex": "GPT (Codex)", "gemini": "Gemini"}
+# 팀 엔진이 요청한 제공사 → 같은 회사 구독 CLI (claude 요청은 연결된 GPT/Gemini 로 매핑)
+PROVIDER_ENGINE = {"openai": "codex", "gemini": "gemini"}
 PING_INTERVAL_S = 25.0  # Cloudflare 유휴 연결 끊김(100초) 방지
 
 # 지금 실행 중인 과제 (대시보드 'AI 분석 작업 현황' 라이브 로그에 붙일 project_id)
@@ -101,6 +102,8 @@ class WorkerPrefs:
         cur = self.get(email)
         eng = cur["preferred_engine"] if preferred_engine is None else (preferred_engine or "")
         if eng and eng not in ENGINES:
+            if eng in ("claude", "anthropic"):
+                raise ValueError("「내 AI 연결」은 GPT(Codex) · Gemini 만 지원합니다. Claude 는 선택할 수 없습니다.")
             raise ValueError(f"엔진은 {', '.join(ENGINES)} 중 하나입니다.")
         en = int(cur["enabled"] if enabled is None else bool(enabled))
         with self._lock, self._conn:

@@ -85,8 +85,11 @@ def system_scope() -> Iterator[None]:
         _REQUESTER.reset(token)
 
 
-def personal_route(credentials: Any, provider: str, model: str) -> Optional[dict[str, Any]]:
-    """요청자의 개인 키로 갈 경로. 같은 제공사 키 → 그 키, 없으면 OpenRouter 키 → OpenRouter, 없으면 None."""
+def personal_route(credentials: Any, provider: str, model: str,
+                   team_models: Optional[dict[str, str]] = None) -> Optional[dict[str, Any]]:
+    """요청자의 개인 키로 갈 경로. 같은 제공사 키 → 그 키, 없으면 OpenRouter 키 → OpenRouter, 없으면 None.
+    v0.92: 개인 키 영역은 Claude 차단 — anthropic 키는 쓰지 않고, OpenRouter 로 가는 claude 요청은
+    팀 기본 GPT 모델(openai/…)로 바꿔 보낸다. (팀 공용 키 3순위의 claude 는 그대로)"""
     req = current_requester()
     if credentials is None or req is None or req.system or not req.email:
         return None
@@ -95,13 +98,20 @@ def personal_route(credentials: Any, provider: str, model: str) -> Optional[dict
     except Exception:  # noqa: BLE001
         log.warning("개인 키 조회 실패", exc_info=True)
         return None
+    keys = [k for k in keys if k.get("provider") != "anthropic" and k.get("engine_provider") != "claude"]
     same = next((k for k in keys if k["engine_provider"] == provider), None)
     if same:
         return {"provider": provider, "model": same["preferred_model"] or model, "api_key": same["api_key"],
                 "billed_to": req.email, "byok": same["provider"]}
     router = next((k for k in keys if k["engine_provider"] == "openrouter"), None)
     if router:
-        m = router["preferred_model"] or f"{OPENROUTER_PREFIX.get(provider, provider)}/{model}"
+        preferred = router["preferred_model"] or ""
+        if preferred.lower().startswith("anthropic/") or "claude" in preferred.lower():
+            preferred = ""
+        if provider == "claude" or "claude" in (model or "").lower():
+            m = preferred or f"openai/{(team_models or {}).get('openai') or 'gpt-5'}"
+        else:
+            m = preferred or f"{OPENROUTER_PREFIX.get(provider, provider)}/{model}"
         return {"provider": "openrouter", "model": m, "api_key": router["api_key"], "billed_to": req.email,
                 "byok": "openrouter"}
     return None
@@ -213,8 +223,10 @@ class LLMClient:
         # v0.8 BYOK: 팀원 개인 키 보관소 (Engine 이 연결) + 개인 키별 SDK 클라이언트 캐시
         self.credentials: Any = None
         self._keyed: dict[tuple[str, str], Any] = {}
-        # v0.85: 1순위 = 요청한 팀원 PC 의 eztem-worker (개인 구독 CLI, 추가 API 비용 0원). Engine 이 연결
+        # v0.85: 요청한 팀원 PC 의 eztem-worker (레거시 · 로컬 폴더 브릿지용). Engine 이 연결
         self.workers: Any = None
+        # v0.92: 1순위 = 서버 호스팅 내 AI 구독 (팀원별 격리 codex / gemini CLI 프로필, 추가 API 비용 0원). Engine 이 연결
+        self.hosted_cli: Any = None
 
     # ------------------------------------------------------------ SDK 클라이언트
     def _keyed_client(self, kind: str, api_key: str) -> Any:
@@ -308,12 +320,8 @@ class LLMClient:
         # 잠시 제외된 제공사는 맨 뒤로 (전부 제외 상태면 원래 순서대로 시도)
         return healthy + [c for c in chain if c not in healthy]
 
-    async def _via_worker(self, provider: str, job: dict[str, Any]) -> Optional[tuple[Any, dict[str, Any]]]:
-        """v0.85 1순위: 요청한 팀원의 eztem-worker(개인 구독 CLI). 없거나 실패하면 None (→ 개인 키 → 팀 공용 키)."""
-        hub = self.workers
-        req = current_requester()
-        if hub is None or req is None or req.system or not req.email or not hub.available(req.email):
-            return None
+    @staticmethod
+    def _job_prompt(job: dict[str, Any]) -> str:
         schema = job.get("schema")
         prompt = job["user"]
         if schema is not None:
@@ -321,12 +329,42 @@ class LLMClient:
 
             prompt += ("\n\n[출력 형식] 아래 JSON Schema 를 따르는 JSON 객체 하나만 출력하세요. 설명·코드펜스 없이 JSON 만.\n"
                        + _json.dumps(schema.model_json_schema(), ensure_ascii=False))
+        return prompt
+
+    async def _via_worker(self, provider: str, job: dict[str, Any]) -> Optional[tuple[Any, dict[str, Any]]]:
+        """1순위 내 AI 구독. 없거나 실패하면 None (→ 2순위 개인 키 → 3순위 팀 공용 키).
+
+        1-A (v0.92 우선): 서버 호스팅 프로필(codex / gemini)이 연결돼 있으면 그걸로 실행
+        1-B (보조): 호스팅 프로필이 없고 레거시 PC 워커(eztem-worker)가 온라인이면 PC 워커로 실행
+        에이전트가 claude 를 요청해도 연결된 GPT/Gemini 구독으로 매핑한다 (Claude 구독은 쓰지 않음)."""
+        req = current_requester()
+        if req is None or req.system or not req.email:
+            return None
+        schema = job.get("schema")
+        hosted = self.hosted_cli
+        if hosted is not None and hosted.available(req.email):
+            from .hosted_cli import HostedAuthExpired
+
+            try:
+                text, usage = await hosted.run(req.email, system=job["system"], prompt=self._job_prompt(job),
+                                               provider=provider, timeout_s=self.settings.hosted_cli_timeout_s)
+                result: Any = schema.model_validate_json(_extract_json(text)) if schema is not None else text
+            except HostedAuthExpired as exc:
+                log.warning("%s 님의 내 AI 구독 로그인이 만료되었습니다 → 개인 키/팀 공용 키로 대체합니다: %s",
+                            req.email, _short(exc))
+                return None
+            except Exception as exc:  # noqa: BLE001
+                log.warning("%s 님의 내 AI 구독(서버) 실행 실패 → 개인 키/팀 공용 키로 대체합니다: %s", req.email, _short(exc))
+                if "시간" in str(exc) or "초 안에" in str(exc):
+                    hosted.mark_dead(req.email, 60)
+                return None
+            return result, {**usage, "billed_to": req.email}
+        hub = self.workers
+        if hub is None or not hub.available(req.email):
+            return None
         try:
-            text, usage = await hub.run(req.email, system=job["system"], prompt=prompt, provider=provider)
-            if schema is not None:
-                result: Any = schema.model_validate_json(_extract_json(text))
-            else:
-                result = text
+            text, usage = await hub.run(req.email, system=job["system"], prompt=self._job_prompt(job), provider=provider)
+            result = schema.model_validate_json(_extract_json(text)) if schema is not None else text
         except Exception as exc:  # noqa: BLE001
             log.warning("%s 님의 AI 워커 실행 실패 → 개인 키/팀 공용 키로 대체합니다: %s", req.email, _short(exc))
             if "연결" in str(exc) or "시간 초과" in str(exc):
@@ -339,7 +377,7 @@ class LLMClient:
                          ) -> tuple[Any, dict[str, Any]]:
         """call(provider, model) 를 재시도하고, 계속 과부하면 키가 있는 다른 제공사로 넘긴다.
         크레딧 부족(429 insufficient_quota)·키 오류(401/403)는 재시도 없이 바로 넘긴다.
-        v0.85: 1순위 eztem-worker(개인 구독) → 2순위 개인 API 키(BYOK) → 3순위 팀 공용 키."""
+        v0.92: 1순위 내 AI 구독(서버 호스팅 → 레거시 PC 워커) → 2순위 개인 API 키(BYOK) → 3순위 팀 공용 키."""
         retries = max(0, self.settings.llm_max_retries)
         last_exc: Optional[BaseException] = None
         origin = f"{provider}:{model}"
@@ -348,7 +386,7 @@ class LLMClient:
             if done is not None:
                 return done
         # v0.8 BYOK 1순위: 요청한 팀원의 개인 키. 실패하면 팀 공용 키로 이어서 (작업이 멈추지 않게)
-        route = personal_route(self.credentials, provider, model)
+        route = personal_route(self.credentials, provider, model, self.settings.models)
         if route is not None:
             dead_key = f"byok:{route['billed_to']}:{route['byok']}"
             if self.is_healthy(dead_key):

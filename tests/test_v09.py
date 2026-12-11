@@ -158,7 +158,7 @@ async def test_thread_spark_and_cross_model_relay(settings, monkeypatch):
         conn = WorkerConn(email=email, send=send, engines=[model])
         engine.workers.register(conn)
 
-    connect(ALICE, "alice@example.test", "claude", "첫 번째 확장 아이디어")
+    connect(ALICE, "alice@example.test", "codex", "첫 번째 확장 아이디어")
     connect(BOB, "bob@example.test", "gemini", "두 번째 관점 검토")
     ack = AsyncMock()
     url = f"https://easytem.slack.com/archives/{CHANNEL}/p{REPLY_TS.replace('.', '')}"
@@ -166,9 +166,9 @@ async def test_thread_spark_and_cross_model_relay(settings, monkeypatch):
         ack, {"user_id": ALICE, "channel_id": CHANNEL, "team_id": TEAM, "text": f"<{url}> 실험안 추가"}, slack,
     )
     ack.assert_awaited_once()
-    assert jobs[ALICE]["engine"] == "claude" and "팀" not in jobs[ALICE].get("private_file", "")
+    assert jobs[ALICE]["engine"] == "codex" and "팀" not in jobs[ALICE].get("private_file", "")
     assert "RF 출력 개선" in jobs[ALICE]["prompt"] and "team_rules.md" in jobs[ALICE]["prompt"]
-    assert "앨리스 · Claude 구독" in slack.posts[-1]["text"]
+    assert "앨리스 · GPT (Codex) 구독" in slack.posts[-1]["text"]
     slack.chunk_arrived.clear()
     await listener(adapter, "on_mention")(
         {"channel": CHANNEL, "ts": "1796976002.123456", "thread_ts": ROOT_TS,
@@ -291,7 +291,7 @@ async def test_reaction_rules_calendar_canvas_and_private_share(settings):
         assert result.status_code == 200
         assert any(item["extendedProps"]["ref_id"] == rows[0]["id"] for item in result.json()["events"])
 
-    adapter.assistant.drafts["draft"] = Draft(ALICE, "정리된 공유용 아이디어", "claude", time.monotonic() + 100)
+    adapter.assistant.drafts["draft"] = Draft(ALICE, "정리된 공유용 아이디어", "codex", time.monotonic() + 100)
     body = {"channel": {"id": "D0PRIVATE09"}, "message": {"ts": ROOT_TS}, "actions": [{"value": "draft"}]}
     share = listener(adapter, "share")
     await share(AsyncMock(), {**body, "user": {"id": BOB}}, slack)
@@ -314,7 +314,7 @@ async def test_worker_private_reference_only_enters_its_model(tmp_path, monkeypa
     monkeypatch.setattr("worker.eztem_worker.get_adapter", lambda *args: adapter)
     worker = Worker("ws://core.test/ws/worker", "test-token", bridge=bridge)
     worker.send = AsyncMock()
-    job = {"job_id": "job_1", "engine": "claude", "prompt": "비교", "private_file": "lab.txt", "quiet": True}
+    job = {"job_id": "job_1", "engine": "codex", "prompt": "비교", "private_file": "lab.txt", "quiet": True}
     await worker.run_job(job)
     assert original in adapter.run.await_args.args[0]
     assert adapter.run.await_args.kwargs["inference_only"]

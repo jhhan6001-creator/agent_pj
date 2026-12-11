@@ -26,7 +26,14 @@ BYOK_PROVIDERS: dict[str, str] = {"anthropic": "claude", "openai": "openai", "ge
 ENGINE_TO_BYOK: dict[str, str] = {"claude": "anthropic", "openai": "openai", "gemini": "gemini"}
 PROVIDER_LABELS = {"anthropic": "Anthropic (Claude)", "openai": "OpenAI (GPT)", "gemini": "Google Gemini",
                    "openrouter": "OpenRouter"}
+# v0.92: 「내 AI 연결」 개인 BYOK 는 GPT · Gemini · OpenRouter 만 (Anthropic/Claude 차단, 팀 공용 키는 그대로)
+PERSONAL_BYOK_PROVIDERS: dict[str, str] = {"openai": "openai", "gemini": "gemini", "openrouter": "openrouter"}
 KEY_FILE_NAME = "credential_master.key"
+
+
+def is_claude_model(model: str) -> bool:
+    m = (model or "").strip().lower()
+    return m.startswith("anthropic/") or "claude" in m
 
 
 def now_iso() -> str:
@@ -46,8 +53,10 @@ def normalize_provider(provider: str) -> str:
     p = (provider or "").strip().lower()
     alias = {"claude": "anthropic", "google": "gemini", "gpt": "openai"}
     p = alias.get(p, p)
-    if p not in BYOK_PROVIDERS:
-        raise ValueError(f"provider 는 {', '.join(BYOK_PROVIDERS)} 중 하나여야 합니다: {provider}")
+    if p == "anthropic":
+        raise ValueError("개인 API 키는 OpenAI · Gemini · OpenRouter 만 등록할 수 있습니다 (Anthropic/Claude 는 지원하지 않음).")
+    if p not in PERSONAL_BYOK_PROVIDERS:
+        raise ValueError(f"provider 는 {', '.join(PERSONAL_BYOK_PROVIDERS)} 중 하나여야 합니다: {provider}")
     return p
 
 
@@ -140,7 +149,8 @@ class CredentialStore:
     def summary(self) -> dict[str, list[str]]:
         """팀원 이메일 → 연결된 제공사 목록 (팀원 활동 매트릭스의 BYOK 상태 표시용, 키 정보 없음)."""
         out: dict[str, list[str]] = {}
-        for r in self._rows("SELECT user_email, provider FROM user_llm_credentials WHERE is_active = 1"):
+        for r in self._rows("SELECT user_email, provider FROM user_llm_credentials WHERE is_active = 1 "
+                            "AND provider <> 'anthropic'"):
             out.setdefault(r["user_email"].lower(), []).append(r["provider"])
         return out
 
@@ -151,6 +161,8 @@ class CredentialStore:
         if not email:
             raise ValueError("로그인한 사용자만 개인 키를 등록할 수 있습니다.")
         provider = normalize_provider(provider)
+        if preferred_model is not None and is_claude_model(preferred_model):
+            raise ValueError("선호 모델에 Claude(anthropic/…) 모델은 쓸 수 없습니다. 예: openai/gpt-5, google/gemini-2.5-pro")
         now = now_iso()
         existing = self._rows("SELECT * FROM user_llm_credentials WHERE user_email = ? AND provider = ?",
                               (email, provider))
@@ -178,8 +190,10 @@ class CredentialStore:
         return next(c for c in self.list_for(email) if c["provider"] == provider)
 
     def delete(self, email: str, provider: str) -> bool:
+        p = (provider or "").strip().lower()
+        p = "anthropic" if p in ("anthropic", "claude") else normalize_provider(p)  # 예전 Claude 키 정리는 허용
         return self._exec("DELETE FROM user_llm_credentials WHERE lower(user_email) = lower(?) AND provider = ?",
-                          (email, normalize_provider(provider))) > 0
+                          (email, p)) > 0
 
     def record_test(self, email: str, provider: str, ok: bool, error: str = "") -> None:
         self._exec("UPDATE user_llm_credentials SET last_test_ok = ?, last_test_at = ?, last_error = ? "
@@ -196,6 +210,11 @@ class CredentialStore:
             return self._cache[email]
         out = []
         for r in self._rows("SELECT * FROM user_llm_credentials WHERE user_email = ? AND is_active = 1", (email,)):
+            if r["provider"] not in PERSONAL_BYOK_PROVIDERS:  # v0.92: anthropic 등은 무시
+                continue
+            if r["provider"] == "openrouter" and is_claude_model(r["preferred_model"] or ""):
+                log.warning("%s 의 OpenRouter 선호 모델(%s)이 Claude 라서 비워 둡니다.", email, r["preferred_model"])
+                r = {**r, "preferred_model": ""}
             try:
                 key = self.vault.decrypt(r["encrypted_api_key"])
             except Exception:  # noqa: BLE001  마스터 키가 바뀌었으면 복호화 실패 → 그 키는 건너뛴다

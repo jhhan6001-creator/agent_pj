@@ -124,7 +124,7 @@ PROVIDER_DEFAULT_PRICE: dict[str, tuple[float, float]] = {
 
 
 def cost_usd(provider: str, model: str, input_tokens: int, output_tokens: int) -> float:
-    if not provider or provider in ("mock", "python", "worker"):  # v0.85 worker = 개인 구독 (추가 비용 0)
+    if not provider or provider in ("mock", "python", "worker", "hosted_cli"):  # v0.85 worker · v0.92 hosted_cli = 개인 구독 (추가 비용 0)
         return 0.0
     m = (model or "").lower()
     if "mock" in m:
