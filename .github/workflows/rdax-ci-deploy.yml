@@ -54,6 +54,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0 # A fast-forward push needs the current production commit in the local history.
       - name: Publish the tested revision for the Windows host
         run: |
           set -euo pipefail
