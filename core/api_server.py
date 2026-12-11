@@ -67,7 +67,7 @@ class Notifier(Protocol):
     async def close_gate_message(self, project_id: str, gate: dict[str, Any], label: str) -> None: ...
 
 
-VERSION = "0.92.0"
+VERSION = "1.0.0"
 WORKER_BRIDGE_PREFIX = "/api/worker/"
 WORKER_PATH = "/ws/worker"  # v0.85: 팀원 PC 워커는 Cloudflare 로그인 대신 개인 토큰으로 인증 (Bearer)
 MCP_PREFIX = "/mcp"  # v0.8: 팀원 MCP 는 Cloudflare Access 대신 개인 X-User-Token 으로 인증
@@ -2365,6 +2365,21 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not engine.ax.delete_golden_case(gid):
             raise HTTPException(404, "모범 과제를 찾을 수 없습니다.")
         return {"ok": True}
+
+    @app.post("/api/projects/{project_id}/ppt/revise",
+              dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
+    async def revise_ppt_endpoint(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """v1.0: 특정 슬라이드/추가 자료 반영 정밀 PPT 부분 수정."""
+        ctx = ensure_visible(request, project_id)
+        project_or_404(project_id)
+        feedback = str(body.get("feedback") or body.get("text") or "").strip()
+        if not feedback:
+            raise HTTPException(400, "수정 지시(feedback)를 입력하세요.")
+        engine.bind_requester(email=identity(ctx))
+        res = await engine.revise_ppt_slide(project_id, "web_ppt_revise", feedback)
+        audit(request, "PPT 부분 수정", project_id, feedback[:80])
+        return {"ok": res.kind == "completed", "kind": res.kind, "message": res.message,
+                "artifacts": [a.artifact_id for a in res.artifacts], "files": res.files}
 
     @app.websocket("/ws/events")
     async def ws_events(ws: WebSocket) -> None:

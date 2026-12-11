@@ -89,8 +89,19 @@ WEB_AGENTS: dict[str, tuple[str, ...]] = {
     "researcher": ("market", "pubmed", "patent"),
     "strategist": ("market",),
 }
-# v0.3: 출력의 calculations 를 Python 으로 검산하는 에이전트
-CALC_AGENTS = {"strategist", "hw_eng", "me_eng"}
+# v0.3 → v1.0: 출력의 calculations 를 Python 으로 검산하는 에이전트 (fw_eng 제어/타이머 계산 포함)
+CALC_AGENTS = {"strategist", "hw_eng", "fw_eng", "me_eng"}
+# v1.0: Nano Banana Pro 컨셉 예상도 생성 대상 에이전트
+CONCEPT_IMAGE_AGENTS = {"me_eng", "hw_eng"}
+_UPSTREAM_EXCERPT_CHARS = 2800
+_UPSTREAM_TOTAL_CHARS = 7500
+_PRIORITY_SECTION_HINTS: dict[str, tuple[str, ...]] = {
+    "hw_eng": ("계산", "파라미터", "부품", "토폴로지", "회로", "전력", "배터리", "evidence", "근거", "스펙", "비교"),
+    "fw_eng": ("블록", "토폴로지", "회로", "계측", "센서", "파라미터", "인터락", "제어", "계산", "kpi"),
+    "me_eng": ("전극", "열", "방열", "소재", "재질", "기구", "배터리", "블록", "파라미터", "스펙", "근거"),
+    "planner": ("근거", "evidence", "특허", "규제", "경쟁", "파라미터", "kpi", "리스크"),
+    "ppt_builder": ("청사진", "토폴로지", "계산", "evidence", "근거", "비교", "블록", "예상도", "소재", "리스크", "일정"),
+}
 COST_KEY = "est_proto_cost_krw"
 _WEB_RESULTS = 4
 _WEB_CHARS = 700
@@ -127,6 +138,49 @@ def _fmt_num(value: Any) -> str:
     if float(value).is_integer():
         return f"{int(value):,}"
     return f"{value:,.4g}" if abs(value) >= 1000 else f"{value:.4g}"
+
+
+def _extract_technical_excerpt(content: str, target_agent_id: str, limit: int = _UPSTREAM_EXCERPT_CHARS) -> str:
+    """v1.0 Targeted Context Pack: 상위 산출물 원문에서 하위 직군에 최우선인 기술 섹션(표·계산·토폴로지·근거)을 추출.
+    300토큰 요약 카드만으로 수치가 증발하는 문제를 막는다."""
+    text = (content or "").strip()
+    if not text:
+        return ""
+    if len(text) <= limit:
+        return text
+    hints = _PRIORITY_SECTION_HINTS.get(target_agent_id, ("계산", "근거", "evidence", "스펙", "핵심"))
+    sections = []
+    cur_head, cur_lines = "", []
+    for line in text.splitlines():
+        if line.startswith("#"):
+            if cur_lines:
+                sections.append((cur_head, "\n".join(cur_lines).strip()))
+            cur_head, cur_lines = line, [line]
+        else:
+            cur_lines.append(line)
+    if cur_lines:
+        sections.append((cur_head, "\n".join(cur_lines).strip()))
+    scored: list[tuple[int, int, str]] = []
+    for idx, (head, body) in enumerate(sections):
+        low = (head + "\n" + body[:400]).lower()
+        score = sum(2 for h in hints if h in low)
+        if "|---" in body:  # Markdown 정량 표 가산점
+            score += 3
+        if idx == 0:
+            score += 1
+        scored.append((score, idx, body))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    picked: list[tuple[int, str]] = []
+    used = 0
+    for _score, idx, body in scored:
+        if used >= limit:
+            break
+        remain = limit - used
+        chunk = body[:remain]
+        picked.append((idx, chunk))
+        used += len(chunk) + 2
+    picked.sort(key=lambda x: x[0])
+    return "\n\n".join(chunk for _, chunk in picked).strip()
 
 
 def deck_path_for(artifact: Artifact) -> Path:
@@ -263,18 +317,40 @@ class AgentRunner:
         attachments: Optional[list[str]] = None,
         knowledge: Optional[list[dict[str, Any]]] = None,
         web: Optional[dict[str, list[dict[str, Any]]]] = None,
+        *,
+        target_agent_id: str = "",
+        previous_content: str = "",
     ) -> str:
         parts = [
             f"<project name=\"{project.project_name}\" phase=\"{project.phase}\" />",
             "<poc_charter>\n" + project.charter.model_dump_json(indent=1) + "\n</poc_charter>",
         ]
-        # 입력 산출물: 요약 카드 + 원문 경로만 전달 (Pass-by-Reference)
+        # 입력 산출물: 요약 카드 + v1.0 Targeted Context Pack (직군별 핵심 기술 원문 발췌)
         if input_artifacts:
             lines = [
                 f"- {a.artifact_id} ({a.artifact_type}, {a.status}) 원문: {a.content_path}\n  요약: {summary_to_text(a.summary)}"
                 for a in input_artifacts
             ]
             parts.append("<input_artifacts>\n" + "\n".join(lines) + "\n</input_artifacts>")
+            tech_blocks: list[str] = []
+            budget = _UPSTREAM_TOTAL_CHARS
+            for a in input_artifacts:
+                if budget <= 400:
+                    break
+                try:
+                    raw = self.bb.read_content(a)
+                except Exception:  # noqa: BLE001
+                    raw = ""
+                excerpt = _extract_technical_excerpt(raw, target_agent_id, limit=min(_UPSTREAM_EXCERPT_CHARS, budget))
+                if excerpt:
+                    tech_blocks.append(f"### [{a.artifact_id} · {a.artifact_type}]\n{excerpt}")
+                    budget -= len(excerpt)
+            if tech_blocks:
+                parts.append(
+                    "<upstream_technical_context>\n"
+                    "상위 산출물 원문에서 추출한 핵심 기술 근거·표·토폴로지다. 요약 카드만 보지 말고 아래 실제 수치를 반영하라.\n"
+                    + "\n\n".join(tech_blocks) + "\n</upstream_technical_context>"
+                )
         others = {
             t: c for t, c in self.bb.get_verified_summaries(project.project_id).items()
             if t not in {a.artifact_type for a in input_artifacts}
@@ -283,6 +359,12 @@ class AgentRunner:
             parts.append("<other_verified_summaries>\n" + "\n".join(
                 f"- {t}: {summary_to_text(c)}" for t, c in others.items()
             ) + "\n</other_verified_summaries>")
+        if previous_content.strip():
+            parts.append(
+                "<previous_artifact>\n"
+                "이전 버전 산출물 원문이다. 수정 지시가 언급한 부분만 정밀하게 고치고, 문제 없는 기존 구현안과 근거는 유지하라.\n"
+                + previous_content.strip()[:8000] + "\n</previous_artifact>"
+            )
         if attachments:
             parts.append("<attachments>\n" + "\n".join(self._attachment_preview(p) for p in attachments) + "\n</attachments>")
         if knowledge:
@@ -323,6 +405,33 @@ class AgentRunner:
         except Exception:  # noqa: BLE001  규칙 조회 실패가 실행을 막으면 안 됨
             return base
 
+    async def _maybe_generate_concept_image(
+        self, agent_id: str, project_id: str, artifact_id: str, prompt: str
+    ) -> tuple[Optional[Path], Optional[dict[str, Any]]]:
+        """v1.0: Nano Banana Pro (gemini-3-pro-image) 로 제품/기구 예상도 이미지 생성."""
+        if agent_id not in CONCEPT_IMAGE_AGENTS or not (prompt or "").strip():
+            return None, None
+        if not self.settings.concept_image_enabled:
+            return None, None
+        if not self.settings.mock_llm and not self.settings.has_key("gemini"):
+            return None, None
+        gen_fn = getattr(self.llm, "generate_image", None)
+        if gen_fn is None:
+            return None, None
+        from core.llm_clients import system_api_scope
+
+        try:
+            with system_api_scope():
+                img_bytes, mime, img_usage = await gen_fn(prompt.strip(), model=self.settings.image_model)
+        except Exception as exc:  # noqa: BLE001  이미지 생성 실패가 설계 본문을 막지 않게
+            log.warning("컨셉 예상도 이미지 생성 실패(%s): %s", agent_id, exc)
+            return None, None
+        ext = ".jpg" if "jpeg" in (mime or "").lower() or "jpg" in (mime or "").lower() else ".png"
+        out_path = self.bb.artifacts_dir(project_id) / f"{artifact_id}_concept{ext}"
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_bytes(img_bytes)
+        return out_path, img_usage
+
     async def run(
         self,
         agent_id: str,
@@ -331,6 +440,7 @@ class AgentRunner:
         input_artifacts: Optional[list[Artifact]] = None,
         fix_instructions: Optional[list[str]] = None,
         attachments: Optional[list[str]] = None,
+        previous_content: str = "",
     ) -> tuple[Artifact, dict[str, Any]]:
         spec = AGENT_SPECS[agent_id]
         provider = self.provider_for(agent_id)
@@ -345,8 +455,10 @@ class AgentRunner:
             knowledge, web = await asyncio.gather(
                 self.fetch_knowledge(agent_id, instruction, project.project_id),
                 self.fetch_web(agent_id, project, instruction))
-            user_prompt = self.build_user_prompt(project, instruction, input_artifacts or [], fix_instructions,
-                                                 attachments, knowledge, web)
+            user_prompt = self.build_user_prompt(
+                project, instruction, input_artifacts or [], fix_instructions,
+                attachments, knowledge, web, target_agent_id=agent_id, previous_content=previous_content,
+            )
 
             schema: type = AgentOutputLLM
             if agent_id == "ppt_builder":
@@ -382,6 +494,20 @@ class AgentRunner:
         version = self.bb.next_version(project.project_id, spec.artifact_type)
         artifact_id = self.bb.new_artifact_id(project.project_id, spec.artifact_type, version)
         content_path = self.bb.artifacts_dir(project.project_id) / f"{artifact_id}.md"
+        concept_prompt = getattr(output, "visual_concept_prompt", "") if isinstance(output, AgentOutputLLM) else ""
+        concept_path, img_usage = await self._maybe_generate_concept_image(
+            agent_id, project.project_id, artifact_id, concept_prompt
+        )
+        if concept_path is not None:
+            card.key_metrics["concept_image_path"] = str(concept_path)
+            report = (
+                report.rstrip()
+                + f"\n\n## 컨셉 예상도 ({self.settings.image_model})\n\n"
+                + f"![{spec.display_name} 컨셉 예상도]({concept_path.name})\n\n"
+                + f"- 파일 경로: `{concept_path}`\n"
+            )
+            if img_usage:
+                usage = {**usage, "concept_image": str(concept_path), "image_model": img_usage.get("model", "")}
         artifact = Artifact(
             artifact_id=artifact_id,
             project_id=project.project_id,

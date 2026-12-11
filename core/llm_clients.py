@@ -85,6 +85,18 @@ def system_scope() -> Iterator[None]:
         _REQUESTER.reset(token)
 
 
+@contextmanager
+def system_api_scope() -> Iterator[None]:
+    """v1.0 2-Tier 모델 전략: 공학 전문 리뷰 · 최종 PPT · 예상도 이미지 생성 등
+    고부가가치 최종 산출물 단계에서 개인 구독 CLI 를 건너뛰고 AX 시스템 공용 고성능 API 를 사용한다."""
+    cur = current_requester()
+    token = _REQUESTER.set(Requester(cur.email if cur else "", cur.slack_user_id if cur else "", True))
+    try:
+        yield
+    finally:
+        _REQUESTER.reset(token)
+
+
 def personal_route(credentials: Any, provider: str, model: str,
                    team_models: Optional[dict[str, str]] = None) -> Optional[dict[str, Any]]:
     """요청자의 개인 키로 갈 경로. 같은 제공사 키 → 그 키, 없으면 OpenRouter 키 → OpenRouter, 없으면 None.
@@ -185,6 +197,19 @@ class LLMClientProtocol(Protocol):
         avoid: Optional[str] = None,
     ) -> tuple[T, dict[str, Any]]: ...
 
+    async def generate_image(
+        self, prompt: str, *, model: Optional[str] = None
+    ) -> tuple[bytes, str, dict[str, Any]]:
+        """v1.0 모의 이미지 생성 (유효한 1x1 PNG 반환)."""
+        img_model = model or "gemini-3-pro-image"
+        self.calls.append({"kind": "image", "provider": "gemini", "model": img_model, "prompt": prompt[:200]})
+        await asyncio.sleep(self.delay)
+        # 유효한 최소 1x1 PNG 바이트
+        png = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        )
+        return png, "image/png", self._bill("gemini", img_model, _usage("gemini", img_model, len(prompt) // 4, 120))
+
     async def generate_vision(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str,
         images: list[bytes], response_schema: Optional[type[T]] = None,
@@ -284,6 +309,41 @@ class LLMClient:
             raise LLMError(f"Claude 가 요청을 거절했습니다: {getattr(details, 'category', None)}")
         if getattr(response, "stop_reason", None) == "max_tokens":
             log.warning("Claude 응답이 max_tokens 에서 잘렸습니다.")
+
+    async def generate_image(
+        self, prompt: str, *, model: Optional[str] = None
+    ) -> tuple[bytes, str, dict[str, Any]]:
+        """v1.0: Nano Banana Pro (gemini-3-pro-image) 로 제품/기구 컨셉 예상도 이미지 생성."""
+        if not self.settings.has_key("gemini"):
+            raise LLMError("컨셉 예상도 이미지 생성에는 GEMINI_API_KEY 가 필요합니다.")
+        img_model = model or self.settings.image_model
+        from google.genai import types
+
+        def _call() -> Any:
+            return self._gem().models.generate_content(
+                model=img_model,
+                contents=prompt,
+                config=types.GenerateContentConfig(response_modalities=["IMAGE", "TEXT"]),
+            )
+
+        resp = await asyncio.wait_for(asyncio.to_thread(_call), timeout=self.settings.llm_timeout_s)
+        for cand in getattr(resp, "candidates", None) or []:
+            content = getattr(cand, "content", None)
+            for part in getattr(content, "parts", None) or []:
+                inline = getattr(part, "inline_data", None)
+                if inline and getattr(inline, "data", None):
+                    raw = inline.data
+                    if isinstance(raw, str):
+                        raw = base64.b64decode(raw)
+                    mime = str(getattr(inline, "mime_type", "") or "image/png")
+                    um = getattr(resp, "usage_metadata", None)
+                    usage = _usage(
+                        "gemini", img_model,
+                        getattr(um, "prompt_token_count", 0) if um else 0,
+                        getattr(um, "candidates_token_count", 0) if um else 0,
+                    )
+                    return bytes(raw), mime, {**usage, "billed_to": "team", "kind": "image"}
+        raise LLMError(f"{img_model} 응답에서 이미지를 추출하지 못했습니다.")
 
     # ------------------------------------------------------------ 재시도 + 제공사 자동 대체
     def is_healthy(self, provider: str) -> bool:
@@ -480,6 +540,19 @@ class LLMClient:
             "structured", provider, model,
             lambda p, m, k: self._structured_once(p, m, system_prompt, user_prompt, response_schema, **_key(k)),
             avoid=avoid, worker_job={"system": system_prompt, "user": user_prompt, "schema": response_schema})
+
+    async def generate_image(
+        self, prompt: str, *, model: Optional[str] = None
+    ) -> tuple[bytes, str, dict[str, Any]]:
+        """v1.0 모의 이미지 생성 (유효한 1x1 PNG 반환)."""
+        img_model = model or "gemini-3-pro-image"
+        self.calls.append({"kind": "image", "provider": "gemini", "model": img_model, "prompt": prompt[:200]})
+        await asyncio.sleep(self.delay)
+        # 유효한 최소 1x1 PNG 바이트
+        png = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        )
+        return png, "image/png", self._bill("gemini", img_model, _usage("gemini", img_model, len(prompt) // 4, 120))
 
     async def generate_vision(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str,
@@ -929,6 +1002,19 @@ class MockLLMClient:
             out.rule_text = f"[MOCK 규칙] {fb.splitlines()[0][:100]}"
         return out
 
+    async def generate_image(
+        self, prompt: str, *, model: Optional[str] = None
+    ) -> tuple[bytes, str, dict[str, Any]]:
+        """v1.0 모의 이미지 생성 (유효한 1x1 PNG 반환)."""
+        img_model = model or "gemini-3-pro-image"
+        self.calls.append({"kind": "image", "provider": "gemini", "model": img_model, "prompt": prompt[:200]})
+        await asyncio.sleep(self.delay)
+        # 유효한 최소 1x1 PNG 바이트
+        png = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        )
+        return png, "image/png", self._bill("gemini", img_model, _usage("gemini", img_model, len(prompt) // 4, 120))
+
     async def generate_vision(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str,
         images: list[bytes], response_schema: Optional[type[T]] = None,
@@ -1028,6 +1114,18 @@ class MockLLMClient:
         msg = self._current_message(user_prompt)
         updates = self._charter_from(msg)
         charter = updates if updates.to_dict() else None
+
+        if any(k in msg for k in ("애매한 아이디어", "명확화 필요", "질문 먼저")):
+            return s.RouterDecisionLLM(
+                tier="tier_clarify",
+                intent_summary="[MOCK] 핵심 공학 전제 명확화 필요",
+                clarification_questions=[
+                    "목표 에너지원·출력(예: RF 1MHz 10W)과 1회 시술 시간은 어느 정도를 보시나요?",
+                    "핸드헬드 배터리 구동(예: 1S/2S Li-ion)이 필수인가요, 유선 벤치탑부터 시작할까요?",
+                    "최종 산출물은 HW/ME 구현 청사진인가요, 경영진 보고용 PPT까지 필요하신가요?",
+                ],
+                charter_updates=charter,
+            )
 
         table = [
             (("PoC 제안", "제안서", "PoC 기획"), "pb_poc_proposal"),

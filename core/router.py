@@ -92,8 +92,18 @@ def decision_to_plan(decision: RouterDecisionLLM, request: str) -> TaskPlan:
     charter_updates: Optional[dict[str, Any]] = decision.charter_updates.to_dict() if decision.charter_updates else None
     tier = decision.tier
     subtasks: list[SubTask] = []
+    questions = [q.strip() for q in (decision.clarification_questions or []) if q and q.strip()][:5]
+    direct_answer = decision.direct_answer
 
-    if tier == "tier2_playbook":
+    if tier == "tier_clarify":
+        if not questions and not direct_answer:
+            tier = "tier0_direct"
+        elif not direct_answer and questions:
+            direct_answer = (
+                "정확한 공학 구현안을 제안하기 위해 아래 사항을 먼저 확인해 주세요:\n"
+                + "\n".join(f"{i}. {q}" for i, q in enumerate(questions, 1))
+            )
+    elif tier == "tier2_playbook":
         if decision.playbook_id is None:
             # Playbook 미지정이면 가장 일반적인 PoC 제안으로 처리
             decision.playbook_id = "pb_poc_proposal"
@@ -111,7 +121,8 @@ def decision_to_plan(decision: RouterDecisionLLM, request: str) -> TaskPlan:
         tier=tier,
         playbook_id=decision.playbook_id if tier == "tier2_playbook" else None,
         intent_summary=decision.intent_summary,
-        direct_answer=decision.direct_answer if tier == "tier0_direct" else None,
+        direct_answer=direct_answer if tier in ("tier0_direct", "tier_clarify") else None,
+        clarification_questions=questions if tier == "tier_clarify" else [],
         charter_updates=charter_updates or None,
         subtasks=subtasks,
     )

@@ -281,7 +281,7 @@ async def test_reaction_rules_calendar_canvas_and_private_share(settings):
     assert engine.telemetry.list_rules(status="proposed")[0]["source_project_id"] == pid
     assert engine.ax.project_meta(pid)["canvas_id"] == "F0CANVAS09"
     slack.canvases_access_set.assert_awaited_once_with(canvas_id="F0CANVAS09", channel_ids=[CHANNEL], access_level="write")
-    assert engine.bb.list_artifacts(pid)[0].summary.headline == "Slack 아이디어 발화"
+    assert engine.bb.list_artifacts(pid)[0].summary.headline == "Slack 기술 제안"
 
     transport = httpx.ASGITransport(app=create_app(engine, adapter))
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as api:
