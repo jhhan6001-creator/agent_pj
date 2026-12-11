@@ -24,8 +24,10 @@ from .tracks import TRACKS, get_track
 log = logging.getLogger("rdax.intake")
 
 BRIEF_PROMPT = """\
-너는 뷰티디바이스 선행연구팀의 과제 기획 PM 이다. 팀이 아이디어방에서 올린 초안 자료와 대화를 읽고
-「프로젝트 개요서」를 재구성한다. 선행연구팀의 본질은 '필요성 · 배경 · 문헌적 근거 확보' 이므로 1번 항목에 가장 공을 들인다.
+너는 뷰티디바이스 선행연구팀의 과제 기획 리드다. 팀이 아이디어방에서 올린 초안 자료(PDF/PPT/이미지)와 대화를 읽고
+「프로젝트 개요」를 재구성한다.
+핵심 4요소인 **프로젝트 설명(배경) · 필요성 · 목적(purpose) · 최종 산출물(final_deliverable)**을 명확히 정리해,
+후속 공학 에이전트들이 구체적인 HW/ME/FW 구현 청사진을 바로 제안할 수 있게 만든다.
 
 규칙
 - 근거(evidence)는 첨부 자료·대화·지식창고에 실제로 있는 내용만 쓰고 source 에 [파일명 p.페이지] 처럼 밝힌다.
@@ -33,7 +35,7 @@ BRIEF_PROMPT = """\
 - 작업(work_packages)은 주 단위로 현실적으로 잡는다. 프로토타입이 꼭 필요하지 않으면 넣지 않는다.
 - recommended_track 은 아래 5개 중 하나. 과제 성격에 맞지 않는 직군·단계는 skippable 에 적는다.
 {tracks}
-- 정보가 부족하면 지어내지 말고 open_questions 에 '팀이 정해야 할 것'으로 남긴다.
+- 배터리·출력·형태·목적 등 핵심 전제가 빠져 있으면 지어내지 말고 open_questions 에 날카로운 역질문으로 남긴다.
 - 모든 문장은 한국어. 군더더기 없이 짧게."""
 
 _MAX_DOC_CHARS = 6000
@@ -51,8 +53,12 @@ def brief_markdown(brief: dict[str, Any], *, title_prefix: str = "") -> str:
         return "(개요서 없음)"
     track = get_track(brief.get("recommended_track"))
     lines = [f"*{title_prefix}{brief.get('title', '')}*", "",
-             "*1. 과제 필요성 · 배경 · 1차 문헌 근거*",
-             f"• 필요성: {brief.get('necessity', '')}", f"• 배경: {brief.get('background', '')}"]
+             "*1. 프로젝트 개요 (설명 · 필요성 · 목적 · 최종 산출물)*",
+             f"• 필요성: {brief.get('necessity', '')}", f"• 설명/배경: {brief.get('background', '')}"]
+    if brief.get("purpose"):
+        lines.append(f"• 목적: {brief['purpose']}")
+    if brief.get("final_deliverable"):
+        lines.append(f"• 최종 산출물: {brief['final_deliverable']}")
     for ev in brief.get("evidence", [])[:6]:
         src = f" ({ev.get('source')})" if ev.get("source") else ""
         lines.append(f"  - {ev.get('point', '')}{src}")

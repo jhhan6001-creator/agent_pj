@@ -68,10 +68,10 @@ export default function PromoteModal({ projectId, onClose, toast, onDone }: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
-      <div role="dialog" aria-label="정식 프로젝트 발의" className="flex max-h-[90vh] w-[760px] max-w-full flex-col border border-line-inspect bg-ink-900">
+      <div role="dialog" aria-label="정식 프로젝트 등록" className="flex max-h-[90vh] w-[760px] max-w-full flex-col border border-line-inspect bg-ink-900">
         <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-5">
-          <span className="text-xs font-medium text-[#A1A1AA]">Promote</span>
-          <span className="text-xs font-medium text-zinc-100">아이디어방 → 정식 프로젝트 발의</span>
+          <span className="text-xs font-medium text-[#A1A1AA]">Register</span>
+          <span className="text-xs font-medium text-zinc-100">아이디어방 → 정식 프로젝트 등록</span>
           <button className="ml-auto rounded-sm p-1 text-zinc-400 hover:bg-ink-800" onClick={onClose} disabled={busy} aria-label="닫기"><X className="h-4 w-4" /></button>
         </div>
         {!d ? <div className="px-5 py-8 text-zinc-400">불러오는 중…</div> : (
@@ -112,7 +112,7 @@ export default function PromoteModal({ projectId, onClose, toast, onDone }: {
         <div className="flex shrink-0 items-center gap-2 border-t border-line px-5 py-3">
           <span className="text-xs text-zinc-400">확정하면 아이디어방이 정식 과제(ACTIVE)로 바뀌고 Slack 채널에 알림이 갑니다.</span>
           <button className="btn-ghost ml-auto" onClick={onClose} disabled={busy}>취소</button>
-          <button className="btn-primary" disabled={busy || !d || !f.track || !f.title.trim()} onClick={submit}>정식 과제 확정 및 Flow 시작</button>
+          <button className="btn-primary" disabled={busy || !d || !f.track || !f.title.trim()} onClick={submit}>정식 프로젝트 등록 및 Flow 시작</button>
         </div>
       </div>
     </div>

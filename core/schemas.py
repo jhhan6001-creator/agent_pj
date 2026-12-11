@@ -26,7 +26,7 @@ AgentId = Literal[
 # v0.6: detail = 큐레이터가 등록한 세부 산출물(테스트 리포트·회로도·지그 설계 등, 에이전트 컨텍스트에는 넣지 않음)
 ArtifactType = Literal["research", "business", "prd", "hw", "fw", "me", "wbs", "ppt", "detail"]
 PlaybookId = Literal["pb_poc_proposal", "pb_proto_plan", "pb_tech_dive", "pb_spec_tradeoff", "pb_deep_research"]
-Tier = Literal["tier0_direct", "tier1_targeted", "tier2_playbook"]
+Tier = Literal["tier0_direct", "tier_clarify", "tier1_targeted", "tier2_playbook"]
 
 
 class Actor(BaseModel):
@@ -70,6 +70,7 @@ class TaskPlan(BaseModel):
     playbook_id: Optional[PlaybookId] = None
     intent_summary: str
     direct_answer: Optional[str] = None
+    clarification_questions: list[str] = Field(default_factory=list)
     charter_updates: Optional[dict[str, Any]] = None
     subtasks: list[SubTask] = Field(default_factory=list)
 
@@ -193,6 +194,10 @@ class RouterDecisionLLM(BaseModel):
     playbook_id: Optional[PlaybookId] = None
     intent_summary: str
     direct_answer: Optional[str] = None
+    clarification_questions: list[str] = Field(
+        default_factory=list,
+        description="tier_clarify 일 때만 채움: 실행 전 반드시 확정해야 할 날카로운 공학 역질문 2~3개",
+    )
     charter_updates: Optional[CharterUpdateLLM] = None
     targeted_tasks: list[TargetedTaskLLM] = Field(default_factory=list)
 
@@ -213,10 +218,14 @@ class SummaryCardLLM(BaseModel):
 
 
 class AgentOutputLLM(BaseModel):
-    """에이전트 출력: [Markdown 상세 보고서] + [SummaryCard] (+ Python 검산할 계산식)"""
+    """에이전트 출력: [Markdown 상세 보고서] + [SummaryCard] (+ Python 검산할 계산식 + 예상도 프롬프트)"""
     report_markdown: str
     summary: SummaryCardLLM
     calculations: list["CalcRequestLLM"] = Field(default_factory=list)
+    visual_concept_prompt: str = Field(
+        default="",
+        description="v1.0: 기구/제품 컨셉 예상도나 내부 단면 개념도 생성이 도움될 때만 채우는 상세 이미지 프롬프트",
+    )
 
 
 class ReviewLLM(BaseModel):

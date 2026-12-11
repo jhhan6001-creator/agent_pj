@@ -13,13 +13,15 @@ from core.schemas import Actor, Artifact, SummaryCard
 from core.worker_hub import ENGINE_SHORT, WorkerError
 
 LOG = logging.getLogger("rdax.slack.spark")
-SPARK = re.compile(r"^(발화|반론\s*검토|펌웨어\s*관점\s*확장)(?:\s|$)")
+# v1.0: 자연스러운 표현(기술 제안 / 구현안 제안 / 아이디어 분석)을 기본으로 하되 기존 키워드도 하위 호환 유지
+SPARK = re.compile(r"^(기술\s*제안|구현안\s*제안|아이디어\s*분석|발화|반론\s*검토|펌웨어\s*관점\s*확장)(?:\s|$)")
 THREAD_LINK = re.compile(r"https://[\w.-]+\.slack\.com/archives/([CG][A-Z0-9]+)/p(\d{10})(\d{6})(?:\?[^>\s]*)?")
 LOCAL_REF = re.compile(r'^내자료참고\s+(?:"([^"]+)"|(\S+))(?:\s+(.*))?$', re.S)
-CARD = ("네 가지 섹션을 한국어 Markdown으로 작성한다. "
-        "① 핵심 아이디어 3방향 확장안, ② 실현성과 주요 리스크, "
-        "③ 기존 과제·설계 기준과의 연관성, ④ 1주일 내 검증 가능한 최소 실험안. "
-        "문헌과 수치는 제공된 근거를 인용하고, 가설과 미확인 사실을 표시한다.")
+CARD = ("뷰티디바이스 선행연구팀의 선임 엔지니어처럼 자연스럽게 대화하며 한국어 Markdown으로 답한다. "
+        "원론적인 RA 주의사항만 나열하지 말고 ① 구체적 구현 청사진(전력 토폴로지·회로 조합·추천 소재/기구·제어 구조)을 먼저 제안하고, "
+        "② 물리·공학적 핵심 트레이드오프와 검증 포인트를 정리한 뒤, "
+        "③ 요청에서 빠진 핵심 공학 전제가 있으면 대화를 이어갈 날카로운 역질문 1~2개를 끝에 붙인다. "
+        "문헌과 수치는 제공된 근거를 인용하고, 가설과 미확인 사실은 [추정]으로 표시한다.")
 
 
 def escape(text: str) -> str:
@@ -202,7 +204,7 @@ class SlackSpark:
         try:
             text, model = await self.generate(user=user, project_id=project_id, instruction=instruction, stream=stream)
         except WorkerError as exc:
-            await stream.finish(f"개인 워커 발화를 완료하지 못했습니다. {exc}")
+            await stream.finish(f"개인 AI 기술 제안을 완료하지 못했습니다. {exc}")
             return
         name = await self.adapter._user_name(client, user)
         badge = f"{name} · {ENGINE_SHORT.get(model, model)} 구독"
@@ -214,7 +216,7 @@ class SlackSpark:
         if self.engine.ax.lifecycle(project_id) != "IDEA":
             return None
         return [{"type": "actions", "elements": [{
-            "type": "button", "action_id": PROMOTE, "text": {"type": "plain_text", "text": "정식 프로젝트 발의"},
+            "type": "button", "action_id": PROMOTE, "text": {"type": "plain_text", "text": "정식 프로젝트 등록"},
             "value": json.dumps({"project_id": project_id, "thread_id": thread_ts}),
         }]}]
 
@@ -226,7 +228,7 @@ class SlackSpark:
         version = bb.next_version(project_id, "detail")
         artifact_id = bb.new_artifact_id(project_id, "detail", version)
         path = bb.artifacts_dir(project_id) / f"{artifact_id}.md"
-        title = "Slack 아이디어 발화"
+        title = "Slack 기술 제안"
         bb.save_artifact(Artifact(
             artifact_id=artifact_id, project_id=project_id, artifact_type="detail", version=version,
             author=Actor(id=user, name=name, role="ai_agent", is_human=False),

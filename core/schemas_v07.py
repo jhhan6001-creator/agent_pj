@@ -26,6 +26,8 @@ class WorkPackageLLM(BaseModel):
 
 class ProjectBriefLLM(BaseModel):
     title: str = Field(description="과제명 (예: GaN FET 발진회로 설계 및 검증)")
+    purpose: str = Field(default="", description="프로젝트 목적 (무엇을 달성하려는지 1~2문장)")
+    final_deliverable: str = Field(default="", description="최종 산출물 (예: Benchtop 보드 + 파형 검증 리포트 + 임원 보고 PPT)")
     necessity: str = Field(description="1. 과제 필요성 (Why Now). 3~6문장")
     background: str = Field(description="1. 배경 · 기존 기술의 한계")
     evidence: list[BriefEvidenceLLM] = Field(default_factory=list, description="1. 1차 문헌적 근거 (3~6개)")

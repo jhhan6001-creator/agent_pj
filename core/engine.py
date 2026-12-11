@@ -26,7 +26,7 @@ from .blackboard import Blackboard, safe_name
 from .config import Settings
 from .event_bus import EventBus
 from .llm_clients import (LLMClient, LLMClientProtocol, MockLLMClient, Requester, current_requester, set_requester,
-                          system_scope)
+                          system_api_scope, system_scope)
 from .mcp_client import MCPGateway
 from .reviewer import Reviewer
 from .router import PLAYBOOK_PHASE, Router, load_playbook
@@ -39,11 +39,11 @@ log = logging.getLogger("rdax.engine")
 
 STAGE2 = "start_stage2"
 TRADEOFF = "start_tradeoff"
-PROMOTE = "promote_project"  # v0.7: 아이디어방 → 정식 과제 발의
+PROMOTE = "promote_project"  # v0.7 → v1.0: 아이디어방 → 정식 프로젝트 등록
 STAGE_LABELS = {
     STAGE2: "🚀 결과 PPT 승인 완료 → Stage 2 상세 개발계획(WBS) 수립",
     TRADEOFF: "🔄 스펙/조건 변경 영향도 분석",
-    PROMOTE: "✅ 정식 과제 발의",
+    PROMOTE: "✅ 정식 프로젝트 등록",
 }
 # v0.7: 아이디어방(IDEA)에서는 무거운 풀코스 Playbook 대신 개요서만 갱신한다
 HEAVY_PLAYBOOKS = ("pb_poc_proposal", "pb_proto_plan", "pb_spec_tradeoff")
@@ -54,7 +54,7 @@ CHARTER_PROMPT = """\
 - 핵심 가설·KPI·규제 경계는 피드백에 새로 언급될 때만 채운다. 언급이 없는 항목은 비운다."""
 
 ProgressFn = Optional[Callable[[str], Awaitable[None]]]
-ResultKind = Literal["direct", "completed", "gate", "view", "info", "error", "cancelled", "blocked"]
+ResultKind = Literal["direct", "clarify", "completed", "gate", "view", "info", "error", "cancelled", "blocked"]
 AlertFn = Optional[Callable[[str, str, str], Awaitable[None]]]  # (project_id, thread_id, text) → 팀장 DM 등
 
 # v0.61: 재시도 버튼을 띄울 실행 상태
@@ -90,9 +90,35 @@ def write_qa_report(pptx_path: Path, res: dict[str, Any]) -> str:
     return str(path)
 
 
-# v0.62: EngineResult.kind → projects.latest_run_status
+# v0.62 → v1.0: EngineResult.kind → projects.latest_run_status
 LATEST_STATUS = {"gate": "waiting_approval", "completed": "completed", "error": "failed", "blocked": "failed",
-                 "cancelled": "cancelled", "direct": "completed", "info": "completed", "view": "completed"}
+                 "cancelled": "cancelled", "direct": "completed", "clarify": "completed", "info": "completed",
+                 "view": "completed"}
+
+# v1.0: 부분 수정(Surgical Revision) 대상 직군 추론 키워드
+_REVISION_TARGET_CUES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("hw_eng", ("hw", "하드웨어", "회로", "전력", "배터리", "토폴로지", "발진", "증폭", "bom", "pcb", "매칭")),
+    ("me_eng", ("me", "기구", "소재", "재질", "실리콘", "플렉서블", "fpcb", "목업", "방열", "지그", "예상도", "외형")),
+    ("fw_eng", ("fw", "펌웨어", "mcu", "제어", "인터락", "알고리즘", "로깅", "ble", "pwm", "샘플링")),
+    ("researcher", ("리서치", "논문", "특허", "근거", "문헌", "경쟁사")),
+    ("strategist", ("규제", "식약처", "fda", "레드팀", "시장")),
+    ("planner", ("기획", "가설", "kpi", "go/no-go")),
+)
+
+
+def _detect_revision_targets(feedback: str, plan: TaskPlan, completed: dict[str, str]) -> list[SubTask]:
+    """v1.0: 팀장 수정 피드백이 특정 1~2개 직군 산출물에만 해당하는지 판별한다.
+    전체 방향 전환(3개 이상 또는 불명확)이면 빈 리스트를 돌려주어 라우터 판단에 맡긴다."""
+    low = (feedback or "").lower()
+    if not low.strip():
+        return []
+    matched_agents: list[str] = []
+    for agent_id, cues in _REVISION_TARGET_CUES:
+        if any(c in low for c in cues):
+            matched_agents.append(agent_id)
+    if not matched_agents or len(matched_agents) > 2:
+        return []
+    return [t for t in plan.subtasks if t.agent_id in matched_agents and t.task_id in completed]
 
 
 def friendly_error(error: str) -> str:
@@ -177,6 +203,8 @@ class Engine:
         self.mcp = mcp
         self.router = Router(settings, self.llm, self.bb)
         self.reviewer = Reviewer(settings, self.llm, self.bb)
+        if mcp is not None and settings.web_research:
+            self.reviewer.search_fn = lambda q: mcp.search_web_market(q, 3)
         self.runner = AgentRunner(settings, self.llm, self.bb, knowledge=self._search_knowledge if mcp else None,
                                   tools=mcp)
         self._locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
@@ -579,6 +607,19 @@ class Engine:
             usage.append(u)
 
             project = self.bb.apply_charter_updates(project, plan.charter_updates)
+            if plan.tier == "tier_clarify":
+                run_id = self.telemetry.start_run(event.project_id, event.thread_id, plan.model_dump(mode="json"))
+                self._track(event.project_id, run_id, "running", plan.intent_summary or event.message)
+                await self._publish(run_id, event.project_id, "router", "passed",
+                                    f"역질문 명확화: {plan.intent_summary}", usage=u)
+                self.telemetry.finish_run(run_id, "clarify")
+                self._track(event.project_id, run_id, "completed")
+                msg = plan.direct_answer or (
+                    "정확한 공학 구현안을 제안하기 위해 아래 사항을 먼저 확인해 주세요:\n"
+                    + "\n".join(f"{i}. {q}" for i, q in enumerate(plan.clarification_questions, 1))
+                )
+                return EngineResult("clarify", msg, event.project_id, event.thread_id, plan=plan, usage=usage)
+
             if plan.tier == "tier0_direct":
                 run_id = self.telemetry.start_run(event.project_id, event.thread_id, plan.model_dump(mode="json"))
                 self._track(event.project_id, run_id, "running", plan.intent_summary or event.message)
@@ -1078,7 +1119,29 @@ class Engine:
                 )
                 ppt_plan = TaskPlan(tier="tier1_targeted", intent_summary="PoC 제안 PPT 스토리보드 생성", subtasks=[ppt_task])
                 return await self._run_plan(project_id, thread_id, ppt_plan, {}, attachments, on_progress, final_gate=False)
-            # revise: 피드백을 새 요청으로 라우팅
+            # v1.0 Surgical Revision: 특정 1~2개 직군만 겨냥한 수정이면 전체 재라우팅 대신 해당 산출물만 정밀 패치
+            surgical_tasks = _detect_revision_targets(feedback or "", plan, completed)
+            if surgical_tasks:
+                names = ", ".join(AGENT_SPECS[t.agent_id].display_name for t in surgical_tasks)
+                await _emit(on_progress, f"🔧 [부분 수정] 전체 재실행 대신 [{names}] 산출물만 정밀 수정합니다.")
+                outcomes = await asyncio.gather(*[
+                    self._run_task(
+                        project_id, t, completed, attachments, on_progress,
+                        fix_instructions=[f"[팀장 부분 수정 지시] {feedback}"],
+                        previous_artifact_id=completed.get(t.task_id, ""),
+                    )
+                    for t in surgical_tasks
+                ])
+                usage: list[dict[str, Any]] = []
+                stop = self._collect(outcomes, completed, usage)
+                if stop is not None:
+                    return await self._stop_with(stop, project_id, thread_id, plan, completed, attachments, outcomes, usage,
+                                                 final_gate=True)
+                res = await self._run_plan(project_id, thread_id, plan, completed, attachments, on_progress,
+                                           final_gate=True)
+                res.usage = usage + res.usage
+                return res
+            # revise: 범위가 넓거나 모호한 피드백은 라우터로 재계획 (필요 시 tier_clarify 역질문)
             event = IncomingEvent(
                 event_id=f"revise_{uuid.uuid4().hex[:10]}", project_id=project_id, thread_id=thread_id,
                 source="slack" if thread_id and not thread_id.startswith("cli") else "cli",
@@ -1091,6 +1154,9 @@ class Engine:
             project = self.bb.get_project(project_id)
             plan2, u = await self.router.route(project, event)
             self.bb.apply_charter_updates(project, plan2.charter_updates)
+            if plan2.tier == "tier_clarify":
+                return EngineResult("clarify", plan2.direct_answer or plan2.intent_summary, project_id, thread_id,
+                                    plan=plan2, usage=[u])
             if plan2.tier == "tier0_direct":
                 return EngineResult("direct", plan2.direct_answer or plan2.intent_summary, project_id, thread_id,
                                     plan=plan2, usage=[u])
@@ -1329,13 +1395,62 @@ class Engine:
         project.pending_human_gate = gate
         self.bb.save_project(project)
 
+    async def revise_ppt_slide(
+        self, project_id: str, thread_id: str, feedback: str,
+        attachments: Optional[list[str]] = None, on_progress: ProgressFn = None,
+    ) -> EngineResult:
+        """v1.0: 기존 PPT 산출물 원문 + 추가 첨부 자료를 바탕으로 특정 슬라이드만 정밀 수정한다."""
+        on_progress = self._progress(project_id, on_progress)
+        async with self._locks[project_id]:
+            existing = [a for a in self.bb.list_artifacts(project_id) if a.artifact_type == "ppt"]
+            prev_ppt = existing[-1] if existing else None
+            verified_ids = [
+                a.artifact_id for a in self.bb.list_artifacts(project_id)
+                if a.status in ("verified", "approved") and a.artifact_type != "ppt"
+            ]
+            ppt_task = SubTask(
+                task_id="t_ppt_revise", agent_id="ppt_builder",
+                instruction=(
+                    f"[특정 슬라이드 정밀 수정] {feedback}\n"
+                    "기존 스토리보드(<previous_artifact>)에서 지시된 슬라이드와 관련 수치·표·차트만 정밀하게 수정하고, "
+                    "언급되지 않은 슬라이드는 일관성을 유지하라."
+                ),
+                input_artifact_ids=verified_ids,
+                require_llm_review=True,
+            )
+            plan = TaskPlan(tier="tier1_targeted", intent_summary=f"PPT 부분 수정: {feedback[:80]}", subtasks=[ppt_task])
+            prev_id = prev_ppt.artifact_id if prev_ppt else ""
+            await _emit(on_progress, "🔧 [PPT 부분 수정] 기존 슬라이드와 추가 자료를 반영해 수정합니다.")
+            outcome = await self._run_task(
+                project_id, ppt_task, {}, list(attachments or []), on_progress,
+                fix_instructions=[f"[슬라이드 수정 지시] {feedback}"],
+                previous_artifact_id=prev_id,
+            )
+            if outcome.status != "ok" or not outcome.artifact:
+                return EngineResult("error", f"❌ PPT 부분 수정 실패: {outcome.error or '리뷰 반려'}",
+                                    project_id, thread_id, plan=plan, usage=outcome.usage)
+            return EngineResult(
+                "completed", f"✅ PPT 부분 수정 완료: {outcome.artifact.summary.headline}",
+                project_id, thread_id, plan=plan, artifacts=[outcome.artifact],
+                reviews=[outcome.review] if outcome.review else [],
+                usage=outcome.usage, files=outcome.files, notes=outcome.notes,
+            )
+
     async def _run_task(self, project_id: str, task: SubTask, completed: dict[str, str], attachments: list[str],
                         on_progress: ProgressFn, fix_instructions: Optional[list[str]] = None,
-                        run_id: str = "") -> _TaskOutcome:
+                        run_id: str = "", previous_artifact_id: str = "") -> _TaskOutcome:
         name = AGENT_SPECS[task.agent_id].display_name
         input_ids = list(dict.fromkeys(task.input_artifact_ids + [completed[d] for d in task.depends_on if d in completed]))
         retry = 0
         fixes = fix_instructions
+        previous_content = ""
+        if previous_artifact_id:
+            prev_art = self.bb.get_artifact(previous_artifact_id)
+            if prev_art is not None:
+                try:
+                    previous_content = self.bb.read_content(prev_art)
+                except Exception:  # noqa: BLE001
+                    previous_content = ""
         task_usage: list[dict[str, Any]] = []
         outcome: _TaskOutcome
         try:
@@ -1344,7 +1459,18 @@ class Engine:
                 inputs = self.bb.get_verified_artifacts(project_id, input_ids)
                 await self._publish(run_id, project_id, task.agent_id, "running",
                                     f"{name} 실행 중" + (f" (수정 {retry}회차)" if retry else ""), task_id=task.task_id)
-                artifact, u = await self.runner.run(task.agent_id, project, task.instruction, inputs, fixes, attachments)
+                # v1.0 2-Tier 모델 전략: 최종 PPT 스토리보드는 AX 시스템 고성능 API 사용
+                if task.agent_id == "ppt_builder" and self.settings.system_api_for_final:
+                    with system_api_scope():
+                        artifact, u = await self.runner.run(
+                            task.agent_id, project, task.instruction, inputs, fixes, attachments,
+                            previous_content=previous_content,
+                        )
+                else:
+                    artifact, u = await self.runner.run(
+                        task.agent_id, project, task.instruction, inputs, fixes, attachments,
+                        previous_content=previous_content,
+                    )
                 task_usage.append(u)
                 await self._publish(run_id, project_id, task.agent_id, "reviewing", artifact.summary.headline,
                                     task_id=task.task_id, usage=u, artifact_id=artifact.artifact_id,
