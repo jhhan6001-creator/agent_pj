@@ -41,6 +41,7 @@ from .security import (CloudflareAccessMiddleware, RateLimiter, audit_log, build
                        request_user, user_label)
 from .engine import Engine, EngineResult, format_result
 from .llm_clients import set_requester
+from .bottlenecks import CATEGORY_LABELS as BN_CATEGORY_LABELS, _span_end as bn_span_end, inline_tag as bottleneck_inline_tag, parse_bottleneck_report
 from .tracks import TRACKS, get_track
 from .reviewer import _to_number
 from .schemas import Actor, IncomingEvent, SlideDeckSpec
@@ -63,7 +64,8 @@ class Notifier(Protocol):
     async def close_gate_message(self, project_id: str, gate: dict[str, Any], label: str) -> None: ...
 
 
-VERSION = "0.8.0"
+VERSION = "0.85.0"
+WORKER_PATH = "/ws/worker"  # v0.85: 팀원 PC 워커는 Cloudflare 로그인 대신 개인 토큰으로 인증 (Bearer)
 MCP_PREFIX = "/mcp"  # v0.8: 팀원 MCP 는 Cloudflare Access 대신 개인 X-User-Token 으로 인증
 
 
@@ -90,6 +92,34 @@ class CharterBody(BaseModel):
     proto_budget_krw: Optional[int] = None
     target_demo_weeks: Optional[int] = None
     regulatory_boundary: Optional[str] = None
+
+
+class BottleneckBody(BaseModel):
+    project_id: Optional[str] = None
+    title: Optional[str] = None
+    category: Optional[str] = None
+    counterparty: Optional[str] = None
+    impact_summary: Optional[str] = None
+    owner_email: Optional[str] = None
+    expected_resolve_date: Optional[str] = None
+    milestone_id: Optional[str] = None
+    reported_at: Optional[str] = None
+    status: Optional[str] = None
+    resolution_note: Optional[str] = None
+
+
+class ParseBody(BaseModel):
+    text: str = ""
+
+
+class RuleEditBody(BaseModel):
+    domain: Optional[str] = None
+    rule_text: Optional[str] = None
+
+
+class WorkerPrefBody(BaseModel):
+    preferred_engine: Optional[str] = None
+    enabled: Optional[bool] = None
 
 
 class CommandBody(BaseModel):
@@ -535,7 +565,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     settings = engine.settings
     app.add_middleware(CloudflareAccessMiddleware, required=settings.require_cf_access,
                        verifier=build_verifier(settings.cf_access_team_domain, settings.cf_access_aud),
-                       public_prefixes=(("/share/",) if settings.public_share_links else ()) + (MCP_PREFIX,))
+                       public_prefixes=(("/share/",) if settings.public_share_links else ()) + (MCP_PREFIX, WORKER_PATH))
     limiter = RateLimiter(settings.rate_limit_per_min)
     app.state.limiter = limiter
 
@@ -709,7 +739,12 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         out = [p for p in service.list_active_projects(_with_test(include_test)) if visible(p["project_id"])]
         metas = engine.ax.all_project_meta()  # v0.7
         names = engine.ax.names("channel")  # v0.63: Slack 채널 이름 캐시
+        open_bn = engine.bottlenecks.open_by_project()  # v0.85: 병목 인라인 태그
         for p in out:
+            bn = open_bn.get(p["project_id"], [])
+            p["bottleneck_count"] = len(bn)
+            p["bottleneck_tag"] = bottleneck_inline_tag(bn)
+            p["bottleneck_alert"] = "red" if any(b["alert"] == "red" for b in bn) else ("amber" if bn else "")
             m = metas.get(p["project_id"], {})
             p.update(lifecycle_stage=m.get("lifecycle_stage", "ACTIVE"), track_type=m.get("track_type", "integrated_poc"),
                      project_code=m.get("project_code", ""), has_brief=m.get("has_brief", False),
@@ -986,7 +1021,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     async def rules(status: Optional[str] = None) -> list[dict[str, Any]]:
         return engine.telemetry.list_rules(status)
 
-    @app.post("/api/rules")
+    @app.post("/api/rules", dependencies=[Depends(need("propose_rules"))])
     async def add_rule(body: RuleBody) -> dict[str, Any]:
         try:
             # v0.62: 비슷한 규칙이 있으면 새로 만들지 않고 근거 수(evidence_count) +1
@@ -1006,6 +1041,25 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     @app.post("/api/rules/{rule_id}/approve", dependencies=[Depends(need("manage_rules"))])
     async def approve_rule(rule_id: str) -> dict[str, Any]:
         return _set_rule(rule_id, "approved")
+
+    @app.put("/api/rules/{rule_id}", dependencies=[Depends(need("manage_rules"))])
+    async def edit_rule(rule_id: str, body: RuleEditBody) -> dict[str, Any]:
+        """v0.85: 설계·검토 기준 수정 (팀장)."""
+        try:
+            rule = engine.telemetry.update_rule(rule_id, domain=body.domain, rule_text=body.rule_text)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if rule is None:
+            raise HTTPException(404, "기준을 찾을 수 없습니다.")
+        engine.events.broadcast({"type": "rules", "message": "설계·검토 기준 수정"})
+        return rule
+
+    @app.delete("/api/rules/{rule_id}", dependencies=[Depends(need("manage_rules"))])
+    async def delete_rule(rule_id: str) -> dict[str, Any]:
+        if not engine.telemetry.delete_rule(rule_id):
+            raise HTTPException(404, "기준을 찾을 수 없습니다.")
+        engine.events.broadcast({"type": "rules", "message": "설계·검토 기준 삭제"})
+        return {"ok": True}
 
     @app.post("/api/rules/{rule_id}/reject", dependencies=[Depends(need("manage_rules"))])
     async def reject_rule(rule_id: str) -> dict[str, Any]:
@@ -1593,6 +1647,268 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return {**m, "timeline": timeline, "byok_providers": byok,
                 "mcp_last_used": token_store.usage_summary().get(email, "") if email else ""}
 
+
+    # ================================================================ v0.85: 병목·지연 · 일정 달력 · 표준 레퍼런스 · 개인 구독 워커
+    bn_store = engine.bottlenecks
+
+    def bn_visible(ctx: UserContext) -> Any:
+        visible = project_filter(ctx)
+        return lambda r: visible(r["project_id"])
+
+    def project_names() -> dict[str, str]:
+        names = engine.ax.names("channel")
+        metas = engine.ax.all_project_meta()
+        out = {}
+        for p in service.list_active_projects(True):
+            pid = p["project_id"]
+            nm = p["project_name"]
+            if nm == pid:
+                nm = metas.get(pid, {}).get("brief_title") or names.get(pid) or nm
+            out[pid] = nm
+        return out
+
+    def with_names(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        names = project_names()
+        metas = engine.ax.all_project_meta()
+        for r in rows:
+            r["project_name"] = names.get(r["project_id"], r["project_id"] or "공통")
+            r["project_code"] = metas.get(r["project_id"], {}).get("project_code", "")
+        return rows
+
+    @app.get("/api/bottlenecks")
+    async def list_bottlenecks(request: Request, project_id: str = "", status: str = "open") -> dict[str, Any]:
+        """status = open(진행 중+팀장 개입) | resolved | all. 지연 경과일(D+N) 큰 순."""
+        ctx = need("view_milestones_meetings")(request)
+        if project_id:
+            ensure_visible(request, project_id)
+        st = {"open": ("open", "escalated"), "resolved": ("resolved",), "all": None}.get(status, ("open", "escalated"))
+        ok = bn_visible(ctx)
+        rows = [r for r in bn_store.list(project_id=project_id, statuses=st) if ok(r)]
+        open_rows = [r for r in bn_store.list(project_id=project_id, statuses=("open", "escalated")) if ok(r)]
+        return {"items": with_names(rows), "summary": bn_store.summary(open_rows),
+                "categories": [{"id": k, "label": v} for k, v in BN_CATEGORY_LABELS.items()],
+                "can_report": ctx.can("report_bottlenecks"), "can_delete": ctx.can("manage_milestones_meetings")}
+
+    @app.post("/api/bottlenecks/parse")
+    async def parse_bottleneck(body: ParseBody, request: Request) -> dict[str, Any]:
+        """자연어 한 줄 → 입력칸 자동 채우기 (저장하지 않음)."""
+        need("report_bottlenecks")(request)
+        return parse_bottleneck_report(body.text)
+
+    def _bn_broadcast(row: dict[str, Any], message: str) -> None:
+        engine.events.broadcast({"type": "bottleneck", "project_id": row.get("project_id", ""), "message": message,
+                                 "bottleneck_id": row.get("id")})
+
+    @app.post("/api/bottlenecks")
+    async def create_bottleneck(body: BottleneckBody, request: Request) -> dict[str, Any]:
+        ctx = need("report_bottlenecks")(request)
+        if body.project_id:
+            ensure_visible(request, body.project_id)
+        try:
+            row = bn_store.create(project_id=body.project_id or "", title=body.title or "",
+                                  category=body.category or "cross_team", counterparty=body.counterparty or "",
+                                  impact_summary=body.impact_summary or "",
+                                  owner_email=body.owner_email or identity(ctx) or "",
+                                  expected_resolve_date=body.expected_resolve_date or "", milestone_id=body.milestone_id,
+                                  reported_by=ctx.display_name or identity(ctx) or "", source="dashboard",
+                                  reported_at=body.reported_at or None,
+                                  status=body.status if body.status in ("open", "escalated") else "open")
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit(request, "병목 보고", row["project_id"], row["title"])
+        _bn_broadcast(row, f"병목 보고: {row['title']}")
+        await _bn_slack(row, "보고")
+        return with_names([row])[0]
+
+    async def _bn_slack(row: dict[str, Any], verb: str) -> None:
+        n = app.state.notifier
+        pid = row.get("project_id") or ""
+        if n is None or not pid or not slack_for(pid, "thread"):
+            return
+        starter = getattr(n, "start_thread", None)
+        if starter is None:
+            return
+        exp = f" · 해소 예정 {row['expected_resolve_date']}" if row.get("expected_resolve_date") else ""
+        text = (f"*병목·지연 {verb}* ({row['category_label']}) {row['title']}"
+                + (f" — {row['counterparty']}" if row.get("counterparty") else "") + f" · {row['d_label']}{exp}")
+        try:
+            await starter(pid, text)
+        except Exception:  # noqa: BLE001
+            log.debug("병목 Slack 알림 실패", exc_info=True)
+
+    def _bn_or_404(request: Request, bid: str) -> dict[str, Any]:
+        cur = bn_store.get(bid)
+        if cur is None:
+            raise HTTPException(404, "병목 항목을 찾을 수 없습니다.")
+        ensure_visible(request, cur["project_id"])
+        return cur
+
+    @app.patch("/api/bottlenecks/{bid}")
+    async def update_bottleneck(bid: str, body: BottleneckBody, request: Request) -> dict[str, Any]:
+        need("report_bottlenecks")(request)
+        cur = _bn_or_404(request, bid)
+        try:
+            row = bn_store.update(bid, **body.model_dump(exclude={"reported_at"}))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        assert row is not None
+        if body.status and body.status != cur["status"]:
+            label = {"escalated": "팀장 개입 요청", "resolved": "병목 해소", "open": "병목 다시 열기"}[body.status]
+            audit(request, label, row["project_id"], row["title"])
+            if body.status == "escalated":
+                await _bn_slack(row, "팀장 개입 요청")
+        _bn_broadcast(row, f"병목 갱신: {row['title']} → {row['status_label']}")
+        return with_names([row])[0]
+
+    @app.post("/api/bottlenecks/{bid}/resolve")
+    async def resolve_bottleneck(bid: str, body: FeedbackBody, request: Request) -> dict[str, Any]:
+        need("report_bottlenecks")(request)
+        _bn_or_404(request, bid)
+        row = bn_store.resolve(bid, body.feedback)
+        assert row is not None
+        audit(request, "병목 해소", row["project_id"], row["title"])
+        _bn_broadcast(row, f"병목 해소: {row['title']} ({row['d_label']})")
+        await _bn_slack(row, "해소")
+        return with_names([row])[0]
+
+    @app.delete("/api/bottlenecks/{bid}")
+    async def delete_bottleneck(bid: str, request: Request) -> dict[str, Any]:
+        need("manage_milestones_meetings")(request)
+        cur = _bn_or_404(request, bid)
+        bn_store.delete(bid)
+        _bn_broadcast(cur, f"병목 삭제: {cur['title']}")
+        return {"deleted": bid}
+
+    @app.get("/api/calendar/events")
+    async def calendar_events(request: Request, start: str = "", end: str = "", project_id: str = "",
+                              layers: str = "milestone,meeting,bottleneck", include_done: bool = True) -> dict[str, Any]:
+        """FullCalendar 통합 피드: 과제 마일스톤 + 필요 미팅·리뷰 + 병목·지연 구간 (reported_at ~ expected_resolve_date)."""
+        ctx = need("view_milestones_meetings")(request)
+        if project_id:
+            ensure_visible(request, project_id)
+        visible = project_filter(ctx)
+        want = {x.strip() for x in layers.split(",") if x.strip()}
+        s, e = start[:10], end[:10]
+        names = project_names()
+        can_edit = ctx.can("manage_milestones_meetings")
+        events: list[dict[str, Any]] = []
+        statuses = ("open", "in_progress", "done") if include_done else ("open", "in_progress")
+        for it in ops.list_items(project_id=project_id or None, statuses=statuses, limit=2000):
+            kind = it["item_type"]
+            if kind not in want or not it["due_date"] or not visible(it["project_id"]):
+                continue
+            if (s and it["due_date"] < s) or (e and it["due_date"] >= e):
+                continue
+            pname = names.get(it["project_id"], "")
+            events.append({
+                "id": f"mm:{it['id']}", "title": it["title"], "start": it["due_date"], "allDay": True,
+                "classNames": [f"ev-{kind}", f"ev-st-{it['status']}"], "editable": can_edit and kind == "milestone",
+                "extendedProps": {"kind": kind, "ref_id": it["id"], "project_id": it["project_id"], "project_name": pname,
+                                  "status": it["status"], "owner_discipline": it["owner_discipline"],
+                                  "notes": it["agenda_or_notes"], "attendees": it["attendees"], "source": it["source"]}})
+        bn_rows: list[dict[str, Any]] = []
+        if "bottleneck" in want:
+            ok = bn_visible(ctx)
+            bn_rows = [r for r in bn_store.list(project_id=project_id, statuses=None if include_done else
+                                                ("open", "escalated"), since=s, until=e) if ok(r)]
+            for r in bn_rows:
+                last = bn_span_end(r)
+                events.append({
+                    "id": f"bn:{r['id']}", "title": f"{r['title']} {r['d_label']}", "start": r["reported_date"],
+                    "end": (last + timedelta(days=1)).isoformat(), "allDay": True, "editable": False,
+                    "classNames": ["ev-bottleneck", f"ev-bn-{r['status']}", f"ev-alert-{r['alert'] or 'none'}"],
+                    "extendedProps": {"kind": "bottleneck", "ref_id": r["id"], "project_id": r["project_id"],
+                                      "project_name": names.get(r["project_id"], ""), "status": r["status"],
+                                      "status_label": r["status_label"], "category": r["category"],
+                                      "category_label": r["category_label"], "counterparty": r["counterparty"],
+                                      "impact_summary": r["impact_summary"], "d_label": r["d_label"],
+                                      "expected_resolve_date": r["expected_resolve_date"], "overdue": r["overdue"],
+                                      "alert": r["alert"], "owner_email": r["owner_email"]}})
+        open_rows = [r for r in bn_store.list(project_id=project_id, statuses=("open", "escalated"))
+                     if visible(r["project_id"])]
+        return {"events": events, "summary": bn_store.summary(open_rows), "can_edit": can_edit,
+                "can_report": ctx.can("report_bottlenecks")}
+
+    @app.get("/api/golden-cases")
+    async def golden_cases_public(request: Request, track_type: str = "") -> dict[str, Any]:
+        """v0.85: 표준 레퍼런스 과제 — 팀원 전원 열람 (지정/해제는 팀장)."""
+        ctx = need("view_artifacts")(request)
+        return {"items": engine.ax.list_golden_cases(track_type), "can_manage": ctx.can("manage_rules")}
+
+    # ---- 개인 구독 워커 (eztem-worker)
+    hub = engine.workers
+
+    @app.get("/api/me/worker")
+    async def my_worker(request: Request) -> dict[str, Any]:
+        from .worker_hub import ENGINE_LABELS
+
+        _ctx, email = me_or_403(request)
+        url = settings.worker_ws_url
+        return {"email": email, **hub.status(email), "server_url": url,
+                "public": not url.startswith("ws://127.0.0.1"),
+                "engines_all": [{"id": k, "label": v} for k, v in ENGINE_LABELS.items()],
+                "command": f'python eztem_worker.py --server {url} --token <개인토큰>',
+                "tokens": [t for t in token_store.list_for(email) if t["label"].startswith("eztem-worker")],
+                "byok": [c["provider"] for c in (engine.credentials.list_for(email) if engine.credentials else [])
+                         if c.get("is_active")],
+                "team_fallback_limit_usd": settings.team_fallback_daily_limit_usd,
+                "routing": ["1순위 내 PC 의 AI 워커 (개인 구독, 추가 비용 0원)", "2순위 내 개인 API 키 (BYOK)",
+                            "3순위 팀 공용 백업 키 (일일 한도)"]}
+
+    @app.put("/api/me/worker")
+    async def put_my_worker(body: WorkerPrefBody, request: Request) -> dict[str, Any]:
+        _ctx, email = me_or_403(request)
+        try:
+            hub.prefs.put(email, preferred_engine=body.preferred_engine, enabled=body.enabled)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return hub.status(email)
+
+    @app.post("/api/me/worker/token", dependencies=[Depends(rate_limited)])
+    async def issue_worker_token(body: TokenBody, request: Request) -> dict[str, Any]:
+        _ctx, email = me_or_403(request)
+        label = ("eztem-worker " + (body.label or "").strip()).strip()[:40]
+        tok = token_store.issue(email, label)
+        audit_log.info("%s | 워커 토큰 발급 | %s", email, tok["token_id"])
+        url = settings.worker_ws_url
+        return {**tok, "server_url": url, "command": f'python eztem_worker.py --server {url} --token {tok["token"]}'}
+
+    @app.get("/api/me/worker/download")
+    async def download_worker(request: Request) -> Any:
+        """worker/ 폴더를 ZIP 으로 (팀원 PC 에 풀어서 실행)."""
+        me_or_403(request)
+        import io
+        import zipfile
+
+        from fastapi.responses import Response
+
+        root = Path(__file__).resolve().parent.parent / "worker"
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            for f in sorted(root.rglob("*")):
+                if f.is_file() and "__pycache__" not in f.parts and f.suffix not in (".pyc",) and f.name != ".env":
+                    zf.write(f, Path("eztem-worker") / f.relative_to(root))
+        return Response(buf.getvalue(), media_type="application/zip",
+                        headers={"Content-Disposition": 'attachment; filename="eztem-worker.zip"'})
+
+    @app.get("/api/workers", dependencies=[Depends(need("view_team_pulse"))])
+    async def workers_online() -> list[dict[str, Any]]:
+        return hub.all_status()
+
+    @app.websocket(WORKER_PATH)
+    async def ws_worker(ws: WebSocket) -> None:
+        """팀원 PC 워커 접속. Authorization: Bearer <개인토큰> (또는 X-User-Token). Cloudflare Access 는 통과(공개 경로)."""
+        from .worker_hub import serve_worker_socket
+
+        auth = ws.headers.get("authorization", "")
+        token = ws.headers.get("x-user-token", "") or (auth[7:] if auth.lower().startswith("bearer ") else "")
+        email = token_store.verify(token) if token else None
+        user = mcp_user(email) if email else None
+        if not user or not user.get("active", True) or not user["permissions"].get("use_personal_llm"):
+            await ws.close(code=1008)
+            return
+        await ws.accept()
+        await serve_worker_socket(ws, hub, email or "", server_version=VERSION)
 
     # ------------------------------------------------------------ WebSocket
     # ================================================================ v0.7: 트랙 · 아이디어방 · 정식 발의

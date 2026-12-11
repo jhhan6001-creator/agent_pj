@@ -29,24 +29,24 @@ export default function TeamPulseMatrix({ pulse, onMember, limit = 8 }: {
   return (
     <section className="min-w-0">
       <div className="sec-h">
-        Team Pulse <span className="normal-case tracking-normal text-zinc-600">(Slack)</span>
-        {pulse && <span className="ml-auto mono normal-case tracking-normal text-zinc-600">{pulse.counts.active ?? 0} active · {pulse.counts.today ?? 0} today</span>}
+        팀원 활동 <span className="text-sm font-normal text-zinc-400">(Slack · 대시보드)</span>
+        {pulse && <span className="ml-auto mono normal-case tracking-normal text-zinc-400">활동 중 {pulse.counts.active ?? 0} · 오늘 {pulse.counts.today ?? 0}</span>}
       </div>
       <div className="divide-y divide-line">
         {members.map((m) => (
           <button key={m.key} onClick={() => onMember?.(m)} className="drow w-full text-left hover:bg-ink-850" title={clean(m.last_summary)}>
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[m.status]}`} />
             <span className="w-24 shrink-0 truncate text-zinc-200">
-              {m.name}{m.discipline && <span className="text-zinc-500"> ({DISCIPLINE_LABEL[m.discipline] ?? m.discipline})</span>}
+              {m.name}{m.discipline && <span className="text-zinc-400"> ({DISCIPLINE_LABEL[m.discipline] ?? m.discipline})</span>}
             </span>
             <Spark values={m.daily ?? []} days={pulse?.days} />
-            <span className="w-20 shrink-0 truncate text-[12px] text-zinc-500">{m.channels[0] ?? "-"}</span>
-            <span className="min-w-0 flex-1 truncate text-[12px] text-zinc-400">{clean(m.last_summary) || "-"}</span>
+            <span className="w-20 shrink-0 truncate text-xs text-zinc-400">{m.channels[0] ?? "-"}</span>
+            <span className="min-w-0 flex-1 truncate text-xs text-zinc-400">{clean(m.last_summary) || "-"}</span>
             {(m.byok_providers?.length ?? 0) > 0 && <span className="tag shrink-0" title="개인 API 키 연결됨">BYOK</span>}
-            <span className="mono w-14 shrink-0 text-right text-zinc-500">{m.last_at ? fmtAgo(m.last_at) : "-"}</span>
+            <span className="mono w-14 shrink-0 text-right text-zinc-400">{m.last_at ? fmtAgo(m.last_at) : "-"}</span>
           </button>
         ))}
-        {!members.length && <div className="drow text-zinc-600">{pulse ? "활동 기록이 없습니다. 관리자 화면에서 팀원(Slack ID ↔ 이메일)을 등록하세요." : "불러오는 중…"}</div>}
+        {!members.length && <div className="drow text-zinc-400">{pulse ? "활동 기록이 없습니다. 관리자 화면에서 팀원(Slack ID ↔ 이메일)을 등록하세요." : "불러오는 중…"}</div>}
       </div>
     </section>
   );

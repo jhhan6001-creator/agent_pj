@@ -9,17 +9,17 @@ const TONE: Record<string, string> = {
   conflict: "bg-seg-bad",
   todo: "bg-seg-todo",
 };
-const LABEL: Record<string, string> = { done: "완료", in_progress: "진행 중", waiting: "승인 대기", conflict: "반려·충돌", todo: "대기" };
+const LABEL: Record<string, string> = { done: "완료", in_progress: "진행 중", waiting: "승인 대기", conflict: "보완 필요", todo: "대기" };
 
 export function segmentTip(s: Segment) {
   return [`${s.label} · ${LABEL[s.status] ?? s.status}`, `산출물 ${s.artifact_count}건`,
-    s.rejections ? `반려 ${s.rejections}회${s.reject_reason ? `: ${s.reject_reason}` : ""}` : ""].filter(Boolean).join("\n");
+    s.rejections ? `보완 필요 ${s.rejections}회${s.reject_reason ? `: ${s.reject_reason}` : ""}` : ""].filter(Boolean).join("\n");
 }
 
 export default function SegmentedTrackBar({ segments, pct, note, compact = false }: {
   segments: Segment[]; pct?: number; note?: string; compact?: boolean;
 }) {
-  if (!segments.length) return <span className="mono text-zinc-600">-</span>;
+  if (!segments.length) return <span className="mono text-zinc-400">-</span>;
   return (
     <div className="flex min-w-0 items-center gap-3">
       <div className={`flex gap-[2px] ${compact ? "w-24" : "w-36"}`} role="img"
@@ -29,7 +29,7 @@ export default function SegmentedTrackBar({ segments, pct, note, compact = false
         ))}
       </div>
       {pct !== undefined && <span className="mono w-9 text-right text-zinc-300">{pct}%</span>}
-      {note && <span className="truncate text-[12px] text-zinc-500">{note}</span>}
+      {note && <span className="truncate text-xs text-zinc-400">{note}</span>}
     </div>
   );
 }

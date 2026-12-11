@@ -1,31 +1,64 @@
-// v0.8 좌측 슬림 사이드바(240px) — "이지템 선행연구팀 AX" · 1px 헤어라인 분할 · 현황 홈/내 모델 설정은 전체 폭(bleed)
-// 메뉴: 현황 홈 · 리서치·근거 DB · 파이프라인 개선(팀장) / 정식 과제 · 아이디어방 목록 / 연결 상태 · 사용자 · 팀원 뷰 미리보기
-import type { ReactNode } from "react";
-import { Database, Home, KeyRound, Lock, Sparkles } from "lucide-react";
-import type { Health, Project } from "../api/client";
+// v0.85 좌측 사이드바(16rem) — "이지템 선행연구팀 AX" · 1px 헤어라인 분할 · 현황 홈/내 AI 연결은 전체 폭(bleed)
+// 메뉴: 현황 홈 · 일정·병목 달력 · 리서치·근거 DB · 지식·기준 관리(팀장) · 내 AI 연결 / 정식 과제 · 아이디어방 목록
+// 하단: 내 AI 워커 상태 · 실시간 연결 · 글자 크기 [기본 | 크게] · 사용자 · 팀원 뷰 미리보기
+import { useEffect, useState, type ReactNode } from "react";
+import { CalendarDays, Database, Home, Lock, Plug, Sparkles } from "lucide-react";
+import { api, type Health, type MyWorker, type Project } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 
-export type Route = { page: "home" } | { page: "research" } | { page: "improve" } | { page: "models" } | { page: "project"; id: string };
+export type Route = { page: "home" } | { page: "calendar" } | { page: "research" } | { page: "improve" } | { page: "models" }
+  | { page: "project"; id: string };
 
 export const routeToHash = (r: Route) => (r.page === "project" ? `p/${encodeURIComponent(r.id)}` : r.page);
 export const hashToRoute = (h: string): Route => {
   const v = h.replace(/^#/, "");
   if (v.startsWith("p/")) return { page: "project", id: decodeURIComponent(v.slice(2)) };
-  if (v === "research" || v === "improve" || v === "models") return { page: v };
+  if (v.startsWith("research")) return { page: "research" };
+  if (v === "calendar" || v === "improve" || v === "models") return { page: v };
   return { page: "home" };
 };
+
+const FONT_KEY = "rdax.fontSize";
+function useFontSize(): [string, (v: string) => void] {
+  const [size, setSize] = useState(() => { try { return localStorage.getItem(FONT_KEY) || "base"; } catch { return "base"; } });
+  useEffect(() => {
+    if (size === "large") document.documentElement.dataset.font = "large"; else delete document.documentElement.dataset.font;
+    try { localStorage.setItem(FONT_KEY, size); } catch { /* ignore */ }
+  }, [size]);
+  return [size, setSize];
+}
+
+function WorkerStatus({ go }: { go: () => void }) {
+  const [w, setW] = useState<MyWorker | null>(null);
+  useEffect(() => {
+    const load = () => api.myWorker().then(setW).catch(() => setW(null));
+    load();
+    const t = window.setInterval(load, 20000);
+    return () => window.clearInterval(t);
+  }, []);
+  if (!w) return null;
+  return (
+    <button onClick={go} title="내 AI 연결 열기"
+      className={`flex w-full items-center gap-2 rounded-sm px-1 py-1 text-left text-sm hover:bg-ink-850 ${w.online ? "text-emerald-400" : "text-zinc-400"}`}>
+      <span className={`h-2 w-2 shrink-0 rounded-full ${w.online ? "bg-emerald-500" : "border border-zinc-500"}`} />
+      <span className="truncate">{w.online ? `내 AI 워커 연결됨 (${w.active_label || "구독"})` : "워커 오프라인"}</span>
+    </button>
+  );
+}
 
 const SIGNAL_DOT: Record<string, string> = { ok: "bg-zinc-500", review_rejected: "bg-amber-500", gate_waiting: "bg-rose-500" };
 
 function ProjectRow({ p, active, onClick, hollow = false }: { p: Project; active: boolean; onClick: () => void; hollow?: boolean }) {
   return (
     <button onClick={onClick} title={p.channel_name || p.project_name}
-      className={`flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[13px] transition ${
+      className={`flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm transition ${
         active ? "bg-ink-800 text-zinc-100" : "text-zinc-400 hover:bg-ink-850 hover:text-zinc-200"}`}>
       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${hollow ? "border border-zinc-500" : SIGNAL_DOT[p.signal] ?? "bg-zinc-500"}
         ${p.busy ? "animate-pulse bg-zinc-200" : ""}`} />
       <span className="min-w-0 flex-1 truncate">{p.project_name}</span>
-      {p.project_code && <span className="num shrink-0 text-[10px] text-zinc-600">{p.project_code.replace(/^[A-Z]+-\d{2,4}-/, "")}</span>}
+      {!!p.bottleneck_count && <span title={p.bottleneck_tag}
+        className={`h-[6px] w-[6px] shrink-0 rounded-full ${p.bottleneck_alert === "red" ? "bg-[#EF4444]" : "bg-[#F59E0B]"}`} />}
+      {p.project_code && <span className="num shrink-0 text-xs text-zinc-400">{p.project_code.replace(/^[A-Z]+-\d{2,4}-/, "")}</span>}
     </button>
   );
 }
@@ -37,11 +70,13 @@ export default function AppShell({ route, go, projects, connected, health, child
   const isLead = can("manage_rules") || can("manage_users_permissions");
   const active = projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE");
   const incubating = projects.filter((p) => p.lifecycle_stage === "IDEA"); // v0.8 아이디어방
+  const [font, setFont] = useFontSize();
   const menu: { r: Route; label: string; icon: typeof Home; show: boolean; lock?: boolean }[] = [
     { r: { page: "home" }, label: "현황 홈", icon: Home, show: true },
+    { r: { page: "calendar" }, label: "일정 · 병목 달력", icon: CalendarDays, show: can("view_milestones_meetings") },
     { r: { page: "research" }, label: "리서치 · 근거 DB", icon: Database, show: can("view_artifacts") },
-    { r: { page: "improve" }, label: "파이프라인", icon: Sparkles, show: isLead, lock: true },
-    { r: { page: "models" }, label: "내 모델 설정", icon: KeyRound, show: can("use_personal_llm") },
+    { r: { page: "improve" }, label: "지식·기준 관리", icon: Sparkles, show: isLead, lock: true },
+    { r: { page: "models" }, label: "내 AI 연결", icon: Plug, show: can("use_personal_llm") },
   ];
   const bleed = route.page === "home" || route.page === "models";
   const name = me?.display_name || (me?.local ? "이 PC" : me?.email || "");
@@ -50,53 +85,61 @@ export default function AppShell({ route, go, projects, connected, health, child
 
   return (
     <div className="flex h-full min-h-screen bg-ink-950 text-zinc-200">
-      <aside className="sticky top-0 flex h-screen w-[240px] shrink-0 flex-col border-r border-line bg-ink-900">
-        <div className="flex h-14 flex-col justify-center px-4">
-          <div className="text-[13px] font-semibold tracking-tight text-zinc-100">이지템 선행연구팀 AX</div>
-          <div className="mono text-[11px] text-zinc-600">v0.8</div>
+      <aside className="sticky top-0 flex h-screen w-[16rem] shrink-0 flex-col border-r border-line bg-ink-900">
+        <div className="flex h-16 flex-col justify-center px-4">
+          <div className="text-base font-semibold tracking-tight text-zinc-100">이지템 선행연구팀 AX</div>
+          <div className="mono text-xs text-zinc-400">v0.85</div>
         </div>
         <nav className="space-y-0.5 border-t border-line px-2 py-2">
           {menu.filter((m) => m.show).map(({ r, label, icon: Icon, lock }) => (
             <button key={label} onClick={() => go(r)}
-              className={`flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-[13px] transition ${
+              className={`flex w-full items-center gap-2.5 rounded-sm px-2 py-2 text-base transition ${
                 isOn(r) ? "bg-ink-800 text-zinc-100" : "text-zinc-400 hover:bg-ink-850 hover:text-zinc-200"}`}>
-              <Icon className="h-4 w-4 text-zinc-500" />
+              <Icon className="h-4 w-4 text-zinc-400" />
               <span className="flex-1 text-left">{label}</span>
-              {lock && <Lock className="h-3 w-3 text-zinc-600" />}
+              {lock && <Lock className="h-3 w-3 text-zinc-400" />}
             </button>
           ))}
         </nav>
         <div className="min-h-0 flex-1 overflow-y-auto border-t border-line px-2 py-2">
-          <div className="px-2 pb-1 pt-1 text-[11px] font-medium uppercase tracking-wider text-[#71717A]">정식 과제 <span className="mono normal-case">({active.length})</span></div>
-          {active.length === 0 && <div className="px-2 py-1 text-xs text-zinc-600">없음</div>}
+          <div className="px-2 pb-1 pt-1 text-xs font-medium text-[#A1A1AA]">정식 과제 <span className="mono normal-case">({active.length})</span></div>
+          {active.length === 0 && <div className="px-2 py-1 text-xs text-zinc-400">없음</div>}
           {active.map((p) => (
             <ProjectRow key={p.project_id} p={p} active={projectId === p.project_id} onClick={() => go({ page: "project", id: p.project_id })} />
           ))}
-          <div className="px-2 pb-1 pt-4 text-[11px] font-medium uppercase tracking-wider text-[#71717A]">아이디어방 <span className="mono normal-case">({incubating.length})</span></div>
-          {incubating.length === 0 && <div className="px-2 py-1 text-xs text-zinc-600">없음</div>}
+          <div className="px-2 pb-1 pt-4 text-xs font-medium text-[#A1A1AA]">아이디어방 <span className="mono normal-case">({incubating.length})</span></div>
+          {incubating.length === 0 && <div className="px-2 py-1 text-xs text-zinc-400">없음</div>}
           {incubating.map((p) => (
             <ProjectRow key={p.project_id} p={p} hollow active={projectId === p.project_id}
               onClick={() => go({ page: "project", id: p.project_id })} />
           ))}
         </div>
-        <div className="space-y-2 border-t border-line px-4 py-3 text-xs">
-          <div className="flex items-center gap-2 text-zinc-500" title="실시간 연결 (끊기면 자동으로 다시 연결합니다)">
+        <div className="space-y-2 border-t border-line px-4 py-3 text-sm">
+          {can("use_personal_llm") && <WorkerStatus go={() => go({ page: "models" })} />}
+          <div className="flex items-center gap-2" role="group" aria-label="글자 크기">
+            <span className="text-zinc-400">글자 크기</span>
+            <div className="ml-auto flex rounded-sm border border-line p-0.5">
+              <button className={`seg px-2.5 py-0.5 text-xs ${font !== "large" ? "seg-on" : ""}`} onClick={() => setFont("base")}>기본</button>
+              <button className={`seg px-2.5 py-0.5 text-xs ${font === "large" ? "seg-on" : ""}`} onClick={() => setFont("large")}>크게</button>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 text-zinc-400" title="실시간 연결 (끊기면 자동으로 다시 연결합니다)">
             <span className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-emerald-500" : "bg-amber-500"}`} />
             {connected ? "실시간 연결됨" : "재연결 중"}
-            {health?.mock && <span className="ml-auto text-zinc-600">모의 LLM</span>}
+            {health?.mock && <span className="ml-auto text-zinc-400">모의 LLM</span>}
           </div>
           {me && (
             <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded bg-ink-800 text-[11px] font-semibold text-zinc-300">
+              <span className="flex h-6 w-6 items-center justify-center rounded bg-ink-800 text-xs font-semibold text-zinc-300">
                 {(name || "?").slice(0, 1)}
               </span>
               <div className="min-w-0 flex-1 truncate text-zinc-300">
-                {name} <span className="text-zinc-500">· {me.role === "lead" ? "관리자" : me.role === "member" ? "팀원" : me.role}</span>
+                {name} <span className="text-zinc-400">· {me.role === "lead" ? "관리자" : me.role === "member" ? "팀원" : me.role}</span>
               </div>
             </div>
           )}
           {me?.local && (
-            <button className="w-full rounded-sm border border-line px-2 py-1 text-left text-[11px] text-zinc-400 hover:bg-ink-850"
+            <button className="w-full rounded-sm border border-line px-2 py-1 text-left text-xs text-zinc-400 hover:bg-ink-850"
               title="이 PC(127.0.0.1)에서 접속할 때만 보입니다"
               onClick={() => setPreview(me.preview ? null : "member")}>
               {me.preview ? "팀원 뷰 미리보기 끝내기" : "팀원 뷰 미리보기"}

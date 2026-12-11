@@ -118,7 +118,7 @@ class Blackboard:
         with self._conn:
             self._conn.executescript(_SCHEMA)
         # v0.6 → v0.62 → v0.7: 신규 테이블/컬럼 (최초 1회 백업 후, 이미 적용됐으면 건너뜀)
-        from .db_v08_migration import migrate
+        from .db_v085_migration import migrate
 
         migrate(self.db_path)
 

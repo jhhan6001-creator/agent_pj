@@ -124,7 +124,7 @@ PROVIDER_DEFAULT_PRICE: dict[str, tuple[float, float]] = {
 
 
 def cost_usd(provider: str, model: str, input_tokens: int, output_tokens: int) -> float:
-    if not provider or provider in ("mock", "python"):
+    if not provider or provider in ("mock", "python", "worker"):  # v0.85 worker = 개인 구독 (추가 비용 0)
         return 0.0
     m = (model or "").lower()
     if "mock" in m:
@@ -431,6 +431,31 @@ class Telemetry:
             return [dict(r) for r in self._conn.execute(sql, args).fetchall()]
 
     @retry_locked
+    def update_rule(self, rule_id: str, *, domain: Optional[str] = None,
+                    rule_text: Optional[str] = None) -> Optional[dict[str, Any]]:
+        """v0.85: 설계·검토 기준 수정 (팀장)."""
+        sets: dict[str, Any] = {}
+        if domain is not None:
+            if domain not in RULE_DOMAINS:
+                raise ValueError(f"domain 은 {RULE_DOMAINS} 중 하나여야 합니다.")
+            sets["domain"] = domain
+        if rule_text is not None:
+            if not rule_text.strip():
+                raise ValueError("기준 내용이 비어 있습니다.")
+            sets["rule_text"] = rule_text.strip()
+        with self._lock, self._conn:
+            if sets:
+                cur = self._conn.execute(f"UPDATE learned_rules SET {', '.join(k + ' = ?' for k in sets)} WHERE rule_id = ?",
+                                         (*sets.values(), rule_id))
+                if cur.rowcount == 0:
+                    return None
+            row = self._conn.execute("SELECT * FROM learned_rules WHERE rule_id = ?", (rule_id,)).fetchone()
+        return dict(row) if row else None
+
+    def delete_rule(self, rule_id: str) -> bool:
+        with self._lock, self._conn:
+            return self._conn.execute("DELETE FROM learned_rules WHERE rule_id = ?", (rule_id,)).rowcount > 0
+
     def set_rule_status(self, rule_id: str, status: str) -> Optional[dict[str, Any]]:
         status = normalize_rule_status(status) or ""
         if status not in RULE_STATUSES:

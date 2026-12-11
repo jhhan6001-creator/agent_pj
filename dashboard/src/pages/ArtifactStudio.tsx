@@ -190,10 +190,10 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
                       <td className="td text-xs text-zinc-400">{r.agent}</td>
                       <td className="td text-xs">{r.metric}</td>
                       <td className="td font-mono text-xs">{typeof r.estimate === "number" && r.estimate >= 10000 ? fmtKrw(r.estimate) : String(r.estimate)}</td>
-                      <td className="td text-xs"><div className="text-zinc-500">{r.target_label}</div>
+                      <td className="td text-xs"><div className="text-zinc-400">{r.target_label}</div>
                         <div className="font-mono">{typeof r.target === "number" && r.target >= 10000 ? fmtKrw(r.target) : String(r.target)}</div></td>
-                      <td className="td"><span className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${DIFF_CLS[r.status]}`}>{r.status}</span>
-                        {r.note && <div className="mt-0.5 text-[11px] text-zinc-400">{r.note}</div>}</td>
+                      <td className="td"><span className={`rounded border px-1.5 py-0.5 text-xs font-semibold ${DIFF_CLS[r.status]}`}>{r.status}</span>
+                        {r.note && <div className="mt-0.5 text-xs text-zinc-400">{r.note}</div>}</td>
                     </tr>
                   ))}
                   {diff.other_metrics.map((r, i) => (
@@ -201,8 +201,8 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
                       <td className="td text-xs">{r.agent}</td>
                       <td className="td text-xs">{r.metric}</td>
                       <td className="td font-mono text-xs">{String(r.estimate)}</td>
-                      <td className="td text-xs text-zinc-600">헌장 목표 없음</td>
-                      <td className="td text-[11px] text-zinc-600">참고</td>
+                      <td className="td text-xs text-zinc-400">헌장 목표 없음</td>
+                      <td className="td text-xs text-zinc-400">참고</td>
                     </tr>
                   ))}
                 </tbody>
@@ -212,7 +212,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
         </Card>
 
         <Card title="PPT 슬라이드 뷰어" icon={<Presentation className="h-4 w-4 text-zinc-400" />}
-          right={slides.length > 0 && <span className="text-xs font-normal text-zinc-500">{Math.min(slide, slides.length - 1) + 1} / {slides.length}</span>}>
+          right={slides.length > 0 && <span className="text-xs font-normal text-zinc-400">{Math.min(slide, slides.length - 1) + 1} / {slides.length}</span>}>
           {slides.length === 0 || !cur ? (
             <Empty>PPT 가 생성되면 Vision QA 슬라이드 이미지를 여기서 바로 볼 수 있습니다.</Empty>
           ) : (
@@ -224,7 +224,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
                   <div className="p-6 text-center">
                     <div className="text-lg font-semibold text-zinc-100">{cur.title}</div>
                     <ul className="mt-3 space-y-1 text-sm text-zinc-300">{(cur.bullets ?? []).map((b, i) => <li key={i}>• {b}</li>)}</ul>
-                    <div className="mt-4 text-xs text-zinc-500">(이 PC 에서는 슬라이드 이미지 렌더링이 없어 텍스트로 표시합니다)</div>
+                    <div className="mt-4 text-xs text-zinc-400">(이 PC 에서는 슬라이드 이미지 렌더링이 없어 텍스트로 표시합니다)</div>
                   </div>
                 )}
                 <button className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-ink-850/80 p-1.5 hover:bg-ink-800 disabled:opacity-30"
@@ -235,7 +235,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
               <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1">
                 {slides.map((s, i) => (
                   <button key={i} onClick={() => setSlide(i)}
-                    className={`h-12 w-20 shrink-0 overflow-hidden rounded border ${i === slide ? "border-zinc-500" : "border-line-strong"} bg-ink-950 text-[10px] text-zinc-400`}>
+                    className={`h-12 w-20 shrink-0 overflow-hidden rounded border ${i === slide ? "border-zinc-500" : "border-line-strong"} bg-ink-950 text-xs text-zinc-400`}>
                     {s.image_url ? <img src={s.image_url} className="h-full w-full object-cover" /> : s.slide_no}
                   </button>
                 ))}
@@ -258,9 +258,9 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
               {latest.map((a) => (
                 <button key={a.artifact_id} onClick={() => setOpenArt(a.artifact_id)}
                   className={`mb-1 w-full rounded-none px-3 py-2 text-left text-sm ${shown?.artifact_id === a.artifact_id ? "bg-ink-850/40 text-zinc-100" : "hover:bg-ink-800"}`}>
-                  <div className="font-medium">{a.author.name} <span className="text-xs text-zinc-500">v{a.version}</span></div>
+                  <div className="font-medium">{a.author.name} <span className="text-xs text-zinc-400">v{a.version}</span></div>
                   <div className="line-clamp-2 text-xs text-zinc-400">{a.summary.headline}</div>
-                  <div className="mt-0.5 text-[10px] text-zinc-500">{a.status} · {a.author_model} · {fmtTime(a.created_at)}</div>
+                  <div className="mt-0.5 text-xs text-zinc-400">{a.status} · {a.author_model} · {fmtTime(a.created_at)}</div>
                 </button>
               ))}
             </div>
@@ -276,10 +276,10 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
           <div className="text-sm">
             {gate ? (
               <span className="text-rose-300">
-                {gate.kind === "ppt_approval" ? "PoC 검토 완료 · PPT 생성 승인 대기" : gate.kind === "escalation" ? "리뷰 2회 반려 · 팀장 판단 필요" : "입력 대기"}
+                {gate.kind === "ppt_approval" ? "기술 검토 완료 · 결과 PPT 생성 팀장 승인 대기" : gate.kind === "escalation" ? "기술 검토 2회 보완 필요 · 팀장 승인 필요" : "입력 대기"}
               </span>
             ) : (
-              <span className="text-zinc-500">대기 중인 승인 요청 없음</span>
+              <span className="text-zinc-400">대기 중인 승인 요청 없음</span>
             )}
           </div>
           {canGate && <>

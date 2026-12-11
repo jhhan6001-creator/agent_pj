@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import logging
 import uuid
 from collections import defaultdict
@@ -218,6 +219,18 @@ class Engine:
             self.credentials = None
         if hasattr(self.llm, "credentials"):
             self.llm.credentials = self.credentials  # type: ignore[attr-defined]
+        # v0.85: 개인 구독 워커 허브 (/ws/worker) + 병목·지연 저장소
+        from .bottlenecks import BottleneckStore
+        from .worker_hub import WorkerHub, WorkerPrefs
+
+        self.bottlenecks = BottleneckStore(settings.db_path)
+        self.workers = WorkerHub(prefs=WorkerPrefs(settings.db_path), broadcast=self.events.broadcast,
+                                 enabled=settings.worker_enabled, timeout_s=settings.worker_timeout_s,
+                                 mcp_url_fn=lambda: (settings.public_mcp_url if settings.public_mcp_url.endswith("/mcp")
+                                                     else (settings.public_mcp_url + "/mcp" if settings.public_mcp_url
+                                                           else f"http://127.0.0.1:{settings.dashboard_port}/mcp")))
+        if hasattr(self.llm, "workers"):
+            self.llm.workers = self.workers  # type: ignore[attr-defined]
         # v0.61: 실행 중단 토큰 (run_id → Event) · 과제별 실행 중인 DAG · 비용 경고 알림
         self.cancel_flags: dict[str, asyncio.Event] = {}
         self._active: dict[str, dict[str, Any]] = {}
@@ -518,6 +531,9 @@ class Engine:
     async def handle_event(self, event: IncomingEvent, on_progress: ProgressFn = None,
                            project_name: Optional[str] = None) -> EngineResult:
         on_progress = self._progress(event.project_id, on_progress)
+        from .worker_hub import set_current_project
+
+        set_current_project(event.project_id)  # v0.85: 워커 스트림을 이 과제의 'AI 분석 작업 현황'에 표시
         if event.actor.id.startswith("slack_"):  # v0.8: Slack 멘션한 팀원의 개인 키 우선
             self.bind_requester(slack_user_id=event.actor.id[len("slack_"):])
         async with self._locks[event.project_id]:
@@ -810,6 +826,42 @@ class Engine:
             res = await self._run_plan(project_id, thread_id, plan, {}, [], on_progress, final_gate=False)
             res.message = msg + "\n\n" + res.message
             return res
+
+    async def report_bottleneck_from_text(self, project_id: str, text: str, *, reporter: str = "",
+                                          owner_email: str = "", source: str = "slack") -> dict[str, Any]:
+        """v0.85: Slack `@봇 병목 보고: …` → category · counterparty · 해소 예정일 파싱 후 project_bottlenecks 등록.
+        규칙 기반 파서를 먼저 돌리고, 실제 LLM 이 있으면 경량 모델로 한 번 다듬는다 (실패해도 규칙 결과로 등록)."""
+        from .bottlenecks import CATEGORIES, parse_bottleneck_report
+        from .schemas import BottleneckParseLLM
+
+        parsed = parse_bottleneck_report(text)
+        if not self.settings.mock_llm:
+            provider, model = self.settings.resolve_background()
+            system = ("너는 뷰티디바이스 선행연구팀의 일정 관리 비서다. 팀원이 보고한 병목·지연 문장을 구조화한다. "
+                      "category 는 cross_team(타 부서 협조) | vendor(외주·업체 회신) | parts(부품·시편 수급) | "
+                      "internal(내부 기술 이슈) | approval(의사결정 대기) 중 하나. expected_resolve_date 는 "
+                      f"오늘({datetime.now().date().isoformat()}) 기준 YYYY-MM-DD, 모르면 빈 문자열. 없는 사실을 만들지 마라.")
+            try:
+                with system_scope():
+                    out, _u = await asyncio.wait_for(self.llm.generate_structured(
+                        provider, model, system, f"<report>{parsed['raw']}</report>", BottleneckParseLLM), 45)
+                if out.title.strip():
+                    parsed["title"] = out.title.strip()[:80]
+                if out.category in CATEGORIES:
+                    parsed["category"] = out.category
+                parsed["counterparty"] = out.counterparty.strip() or parsed["counterparty"]
+                parsed["impact_summary"] = out.impact_summary.strip() or parsed["impact_summary"]
+                if re.match(r"^\d{4}-\d{2}-\d{2}$", out.expected_resolve_date or ""):
+                    parsed["expected_resolve_date"] = out.expected_resolve_date
+            except Exception:  # noqa: BLE001
+                log.info("병목 보고 LLM 파싱 실패 → 규칙 기반 결과로 등록", exc_info=True)
+        row = self.bottlenecks.create(project_id=project_id, title=parsed["title"], category=parsed["category"],
+                                      counterparty=parsed["counterparty"], impact_summary=parsed["impact_summary"],
+                                      expected_resolve_date=parsed["expected_resolve_date"], owner_email=owner_email,
+                                      reported_by=reporter, source=source)
+        self.events.broadcast({"type": "bottleneck", "project_id": project_id, "message": f"병목 보고: {row['title']}",
+                               "bottleneck_id": row["id"]})
+        return row
 
     async def summarize_idea_room(self, project_id: str, thread_id: str = "") -> EngineResult:
         """v0.8: 아이디어방 가벼운 요약 (`@봇 요약`). 무거운 DAG 없이 경량 모델 + 팀 공용 키로 한 번만 호출."""

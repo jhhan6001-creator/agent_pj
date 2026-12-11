@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import type { AgentRow, AgentTelemetry } from "../api/client";
 
-const STATE: Record<string, string> = { RUN: "text-[#3B82F6]", IDLE: "text-zinc-500", ERR: "text-[#EF4444]" };
+const STATE: Record<string, string> = { RUN: "text-[#3B82F6]", IDLE: "text-zinc-400", ERR: "text-[#EF4444]" };
 
 export function elapsed(fromIso: string, now: number) {
   if (!fromIso) return "-";
@@ -38,8 +38,8 @@ export default function AgentTelemetryPanel({ data, onRow }: { data: AgentTeleme
   return (
     <section className="min-w-0">
       <div className="sec-h">
-        Agent Runtime Telemetry <span className="normal-case tracking-normal text-zinc-600">(최근 {data?.hours ?? 24}h)</span>
-        <span className="ml-auto mono normal-case tracking-normal text-zinc-600">{data ? `${data.running.length} running` : ""}</span>
+        AI 분석 작업 현황 <span className="text-sm font-normal text-zinc-400">(최근 {data?.hours ?? 24}h)</span>
+        <span className="ml-auto mono normal-case tracking-normal text-zinc-400">{data ? `실행 중 ${data.running.length}` : ""}</span>
       </div>
       <div className="divide-y divide-line">
         {rows.map((r) => (
@@ -53,7 +53,7 @@ export default function AgentTelemetryPanel({ data, onRow }: { data: AgentTeleme
             </span>
           </button>
         ))}
-        {!rows.length && <div className="drow text-zinc-600">불러오는 중…</div>}
+        {!rows.length && <div className="drow text-zinc-400">불러오는 중…</div>}
       </div>
     </section>
   );

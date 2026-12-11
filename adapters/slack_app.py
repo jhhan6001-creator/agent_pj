@@ -33,6 +33,40 @@ _PROGRESS_LINES = 15
 
 PROMOTE_WORDS = re.compile(r"정식\s*과제\s*발의|정식\s*프로젝트\s*발의")
 SUMMARY_WORDS = re.compile(r"^\s*(요약|정리|summary)(\s|$|해|좀)", re.I)
+# v0.85: `@봇 병목 보고: 기구개발팀 도면 전달 지연으로 …`
+BOTTLENECK_WORDS = re.compile(r"^\s*(?:병목|지연|블로커|blocker)\s*(?:·\s*지연\s*)?(?:보고|등록)?\s*[:：]", re.I)
+
+
+def bottleneck_blocks(row: dict[str, Any], public_url: str = "") -> list[dict[str, Any]]:
+    """병목·지연 등록 확인 카드 (+ 팀장 개입 요청 / 해소 처리 버튼)."""
+    exp = row.get("expected_resolve_date") or "미정"
+    fields = [
+        {"type": "mrkdwn", "text": f"*분류*\n{row.get('category_label', '')}"},
+        {"type": "mrkdwn", "text": f"*관련 부서·업체*\n{row.get('counterparty') or '-'}"},
+        {"type": "mrkdwn", "text": f"*해소 예정일*\n{exp}"},
+        {"type": "mrkdwn", "text": f"*지연 경과*\n{row.get('d_label', 'D+0')} · {row.get('status_label', '')}"},
+    ]
+    blocks: list[dict[str, Any]] = [
+        {"type": "section", "text": {"type": "mrkdwn", "text": f"*병목·지연 등록됨* — {row.get('title', '')}"}},
+        {"type": "section", "fields": fields},
+    ]
+    if row.get("impact_summary"):
+        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f"영향: {row['impact_summary'][:280]}"}]})
+    if row.get("status") != "resolved":
+        elements = [
+            {"type": "button", "action_id": "bottleneck_resolve", "text": {"type": "plain_text", "text": "병목 해소 처리"},
+             "style": "primary", "value": row["id"]},
+        ]
+        if row.get("status") != "escalated":
+            elements.append({"type": "button", "action_id": "bottleneck_escalate",
+                             "text": {"type": "plain_text", "text": "팀장 개입 요청"}, "value": row["id"]})
+        if public_url:
+            elements.append({"type": "button", "action_id": "bottleneck_view", "text": {"type": "plain_text", "text": "달력에서 보기"},
+                             "url": f"{public_url.rstrip('/')}/#calendar"})
+        blocks.append({"type": "actions", "elements": elements})
+    else:
+        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f"해소됨 · {row.get('resolution_note') or ''}"}]})
+    return blocks
 
 
 def clean_text(text: str) -> str:
@@ -511,6 +545,19 @@ class SlackAdapter:
             log.debug("마일스톤 추출 실패", exc_info=True)
         return out
 
+    async def report_bottleneck(self, client: Any, channel: str, thread_ts: str, user: str, message: str) -> Optional[dict[str, Any]]:
+        try:
+            email = self.engine.email_for_slack(user)
+            row = await self.engine.report_bottleneck_from_text(
+                channel, message, reporter=await self._user_name(client, user), owner_email=email, source="slack")
+        except Exception as exc:  # noqa: BLE001
+            log.exception("병목 보고 등록 실패")
+            await client.chat_postMessage(channel=channel, thread_ts=thread_ts, text=f"병목 보고를 등록하지 못했습니다: {exc}")
+            return None
+        await client.chat_postMessage(channel=channel, thread_ts=thread_ts, text=f"병목·지연 등록됨: {row['title']}",
+                                      blocks=bottleneck_blocks(row, self.settings.public_url))
+        return row
+
     # ------------------------------------------------------------ 핸들러
     def _register(self) -> None:
         app = self.app
@@ -550,6 +597,11 @@ class SlackAdapter:
                         return
                     await progress.close()
                     return
+            # v0.85: `@봇 병목 보고: …` → 병목·지연 등록 + 확인 카드 (무거운 DAG 없이)
+            if message and BOTTLENECK_WORDS.match(message):
+                await progress.close()
+                await self.report_bottleneck(client, channel, thread_ts, user, message)
+                return
             # v0.8: 아이디어방 가벼운 명령 — `@봇 요약` / `@봇 정식과제 발의` (무거운 DAG 없이)
             if self.engine.ax.lifecycle(channel) == "IDEA" and message:
                 if PROMOTE_WORDS.search(message):
@@ -807,6 +859,50 @@ class SlackAdapter:
 
         self._run_cancel = _run_cancel  # 테스트용
         self._run_retry = _run_retry
+
+        async def _bottleneck_action(kind: str, ack: Any, body: dict[str, Any], client: Any) -> None:
+            await ack()
+            action = (body.get("actions") or [{}])[0]
+            bid = action.get("value", "")
+            user = (body.get("user") or {}).get("id", "")
+            channel = (body.get("channel") or {}).get("id", "")
+            msg = body.get("message") or {}
+            store = self.engine.bottlenecks
+            if kind == "resolve":
+                row = store.resolve(bid, f"Slack 에서 해소 처리 ({await self._user_name(client, user)})")
+            else:
+                row = store.update(bid, status="escalated")
+                lead_ids = self.lead_user_ids()
+                if row is not None and lead_ids:
+                    mention = " ".join(f"<@{u}>" for u in lead_ids)
+                    try:
+                        await client.chat_postMessage(channel=channel, thread_ts=msg.get("thread_ts") or msg.get("ts"),
+                                                      text=f"{mention} 팀장 확인이 필요한 병목입니다: {row['title']} ({row['d_label']})")
+                    except Exception:  # noqa: BLE001
+                        pass
+            if row is None:
+                return
+            self.engine.events.broadcast({"type": "bottleneck", "project_id": row["project_id"],
+                                          "message": f"병목 {row['status_label']}: {row['title']}", "bottleneck_id": bid})
+            try:
+                await client.chat_update(channel=channel, ts=msg.get("ts"), text=f"병목·지연: {row['title']}",
+                                         blocks=bottleneck_blocks(row, self.settings.public_url))
+            except Exception:  # noqa: BLE001
+                log.debug("병목 카드 갱신 실패", exc_info=True)
+
+        self._bottleneck_action = _bottleneck_action  # 테스트용
+
+        @app.action("bottleneck_resolve")
+        async def on_bn_resolve(ack: Any, body: dict[str, Any], client: Any) -> None:
+            await _bottleneck_action("resolve", ack, body, client)
+
+        @app.action("bottleneck_escalate")
+        async def on_bn_escalate(ack: Any, body: dict[str, Any], client: Any) -> None:
+            await _bottleneck_action("escalate", ack, body, client)
+
+        @app.action("bottleneck_view")
+        async def on_bn_view(ack: Any, body: dict[str, Any], client: Any) -> None:
+            await ack()
 
         @app.action("gate_approve")
         async def on_approve(ack: Any, body: dict[str, Any], client: Any) -> None:

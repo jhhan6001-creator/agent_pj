@@ -16,7 +16,7 @@ const ACTION: Record<string, string> = {
 
 export function DisciplineBadge({ d }: { d: string }) {
   if (!d) return null;
-  return <span className={`rounded border px-1.5 py-0.5 text-[11px] ${DISCIPLINE_COLOR[d] ?? "border-line-strong text-zinc-300"}`}>{DISCIPLINE_LABEL[d] ?? d}</span>;
+  return <span className={`rounded border px-1.5 py-0.5 text-xs ${DISCIPLINE_COLOR[d] ?? "border-line-strong text-zinc-300"}`}>{DISCIPLINE_LABEL[d] ?? d}</span>;
 }
 
 export default function TeamPulseWidget({ tick }: { tick: number }) {
@@ -47,12 +47,12 @@ export default function TeamPulseWidget({ tick }: { tick: number }) {
           <ul className="max-h-96 divide-y divide-line overflow-y-auto">
             {data.timeline.map((l) => (
               <li key={l.id} className="flex items-start gap-2 px-4 py-2 text-sm">
-                <span className="w-16 shrink-0 text-[11px] text-zinc-500">{fmtAgo(l.created_at)}</span>
+                <span className="w-16 shrink-0 text-xs text-zinc-400">{fmtAgo(l.created_at)}</span>
                 <span className="shrink-0 font-medium text-zinc-200">{l.user_name}</span>
                 <DisciplineBadge d={l.discipline} />
-                <span className="shrink-0 rounded bg-ink-800 px-1.5 text-[11px] text-zinc-300">{ACTION[l.action_type] ?? l.action_type}</span>
+                <span className="shrink-0 rounded bg-ink-800 px-1.5 text-xs text-zinc-300">{ACTION[l.action_type] ?? l.action_type}</span>
                 <span className="min-w-0 flex-1 truncate text-zinc-300" title={l.summary}>{l.summary}</span>
-                <span className="shrink-0 text-[11px] text-zinc-500">{l.channel_name}</span>
+                <span className="shrink-0 text-xs text-zinc-400">{l.channel_name}</span>
               </li>
             ))}
           </ul>
@@ -68,14 +68,14 @@ export default function TeamPulseWidget({ tick }: { tick: number }) {
                   title={DOT[m.status].label} aria-label={DOT[m.status].label} />
                 <span className="font-semibold text-zinc-100">{m.name}</span>
                 <DisciplineBadge d={m.discipline} />
-                <span className="ml-auto text-[11px] text-zinc-500">오늘 {m.today_count}</span>
+                <span className="ml-auto text-xs text-zinc-400">오늘 {m.today_count}</span>
               </div>
               <div className="mt-1.5 truncate text-xs text-zinc-300" title={m.last_summary}>
-                {m.last_at ? <><span className="text-zinc-500">{fmtAgo(m.last_at)}: </span>{m.last_summary}</> : <span className="text-zinc-500">최근 7일 활동 없음</span>}
+                {m.last_at ? <><span className="text-zinc-400">{fmtAgo(m.last_at)}: </span>{m.last_summary}</> : <span className="text-zinc-400">최근 7일 활동 없음</span>}
               </div>
               {m.channels.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap gap-1">
-                  {m.channels.map((c) => <span key={c} className="rounded bg-ink-800 px-1.5 py-0.5 text-[11px] text-zinc-300">{c}</span>)}
+                  {m.channels.map((c) => <span key={c} className="rounded bg-ink-800 px-1.5 py-0.5 text-xs text-zinc-300">{c}</span>)}
                 </div>
               )}
             </div>

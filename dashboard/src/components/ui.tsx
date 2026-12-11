@@ -3,8 +3,8 @@ import type { NodeStatus, Signal } from "../api/client";
 
 export const SIGNAL_META: Record<Signal, { label: string; dot: string; text: string; ring: string }> = {
   ok: { label: "정상", dot: "bg-emerald-500", text: "text-zinc-400", ring: "" },
-  review_rejected: { label: "리뷰 수정 중", dot: "bg-amber-500", text: "text-amber-300/90", ring: "" },
-  gate_waiting: { label: "팀장 판단 대기", dot: "bg-rose-500", text: "text-rose-300/90", ring: "" },
+  review_rejected: { label: "보완 필요", dot: "bg-amber-500", text: "text-amber-300/90", ring: "" },
+  gate_waiting: { label: "팀장 승인 대기", dot: "bg-rose-500", text: "text-rose-300/90", ring: "" },
 };
 
 /** v0.7: 알약 배지 대신 점 + 텍스트 (Anti-Slop) */
@@ -22,9 +22,9 @@ export const STATUS_META: Record<NodeStatus, { label: string; cls: string }> = {
   idle: { label: "대기 전", cls: "border-line-strong bg-ink-850 text-zinc-400" },
   queued: { label: "대기", cls: "border-zinc-600 bg-ink-850 text-zinc-300" },
   running: { label: "실행 중", cls: "border-zinc-400 bg-ink-950 text-zinc-200 animate-pulsering" },
-  reviewing: { label: "리뷰 중", cls: "border-zinc-400 bg-ink-950 text-zinc-200 animate-pulsering" },
-  rejected: { label: "반려", cls: "border-amber-400 bg-amber-950 text-amber-200" },
-  passed: { label: "통과", cls: "border-emerald-500 bg-emerald-950 text-emerald-200" },
+  reviewing: { label: "기술 검토 중", cls: "border-zinc-400 bg-ink-950 text-zinc-200 animate-pulsering" },
+  rejected: { label: "보완 필요", cls: "border-amber-400 bg-amber-950 text-amber-200" },
+  passed: { label: "기술 검토 완료", cls: "border-emerald-500 bg-emerald-950 text-emerald-200" },
   escalated: { label: "에스컬레이션", cls: "border-rose-500 bg-rose-950 text-rose-200" },
   waiting: { label: "승인 대기", cls: "border-rose-500 bg-rose-950 text-rose-200 animate-pulse" },
   failed: { label: "오류", cls: "border-rose-600 bg-rose-950 text-rose-300" },
@@ -36,7 +36,7 @@ export function StatusPill({ status }: { status: NodeStatus }) {
   const m = STATUS_META[status] ?? STATUS_META.idle;
   const tone = /rose/.test(m.cls) ? "text-rose-300/90" : /amber|orange/.test(m.cls) ? "text-amber-300/90"
     : /emerald/.test(m.cls) ? "text-emerald-300/90" : "text-zinc-400";
-  return <span className={`text-[11px] ${tone}`}>{m.label}</span>;
+  return <span className={`text-xs ${tone}`}>{m.label}</span>;
 }
 
 export function Card({ title, icon, right, children, className = "" }: {
@@ -56,8 +56,31 @@ export function Card({ title, icon, right, children, className = "" }: {
   );
 }
 
+/** v0.85: 모든 페이지 상단 — 제목(22px) + 누구나 바로 이해하는 1줄 설명(13px #A1A1AA) */
+export function PageHeader({ title, desc, right, bleed = false }: { title: ReactNode; desc: ReactNode; right?: ReactNode; bleed?: boolean }) {
+  return (
+    <header className={`flex flex-wrap items-end gap-3 ${bleed ? "border-b border-line px-6 py-5" : "pb-1"}`}>
+      <div className="min-w-0 flex-1">
+        <h1 className="page-t">{title}</h1>
+        <p className="page-d mt-1">{desc}</p>
+      </div>
+      {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}
+    </header>
+  );
+}
+
+/** v0.85: 섹션 제목(16px) + 1줄 설명(13px) */
+export function SectionHead({ title, desc, right, icon }: { title: ReactNode; desc?: ReactNode; right?: ReactNode; icon?: ReactNode }) {
+  return (
+    <>
+      <div className="sec-h">{icon}{title}{right && <div className="ml-auto flex items-center gap-2 text-sm font-normal">{right}</div>}</div>
+      {desc && <div className="sec-d">{desc}</div>}
+    </>
+  );
+}
+
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="px-4 py-8 text-center text-sm text-zinc-500">{children}</div>;
+  return <div className="px-4 py-8 text-center text-sm text-zinc-400">{children}</div>;
 }
 
 /** v0.61: 처음 쓰는 사람을 위한 빈 화면 안내 (v0.7: 카드 안 카드 금지 → 테두리 없는 안내 블록) */
@@ -65,7 +88,7 @@ export function GuideCard({ title, children, icon = null }: { title: ReactNode; 
   return (
     <div className="mx-auto my-6 max-w-xl px-5 py-4 text-sm text-zinc-200">
       <div className="flex items-start gap-3">
-        {icon && <div className="mt-0.5 leading-none text-zinc-500">{icon}</div>}
+        {icon && <div className="mt-0.5 leading-none text-zinc-400">{icon}</div>}
         <div>
           <div className="font-semibold text-zinc-100">{title}</div>
           {children && <div className="mt-1.5 space-y-1 text-xs text-zinc-400">{children}</div>}
@@ -81,9 +104,9 @@ export function Kpi({ label, value, sub, tone = "text-zinc-100" }: {
 }) {
   return (
     <div className="card px-5 py-4">
-      <div className="text-xs text-zinc-500">{label}</div>
-      <div className={`num mt-1 text-2xl font-semibold ${tone}`}>{value}</div>
-      {sub && <div className="mt-0.5 text-xs text-zinc-500">{sub}</div>}
+      <div className="text-xs text-zinc-400">{label}</div>
+      <div className={`num mt-1 font-mono text-3xl font-semibold ${tone}`}>{value}</div>
+      {sub && <div className="mt-0.5 text-xs text-zinc-400">{sub}</div>}
     </div>
   );
 }
@@ -96,5 +119,5 @@ export const clean = (t?: string | null) => (t ?? "").replace(EMOJI, "").trim();
 export function GradeMark({ grade }: { grade: string }) {
   const tone = grade === "A" ? "text-zinc-100 border-zinc-400" : grade === "B" ? "text-zinc-300 border-zinc-600"
     : "text-amber-300/90 border-amber-700/70";
-  return <span className={`num inline-flex h-5 w-5 items-center justify-center rounded border text-[11px] font-semibold ${tone}`}>{grade}</span>;
+  return <span className={`num inline-flex h-5 w-5 items-center justify-center rounded border text-xs font-semibold ${tone}`}>{grade}</span>;
 }

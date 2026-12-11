@@ -51,11 +51,14 @@ PERMISSIONS: dict[str, tuple[str, bool, bool]] = {
     "view_api_costs": ("API 비용 · 토큰 보기", True, False),
     "run_commands": ("대시보드에서 과제 지시 · 에이전트 재실행", True, False),
     "approve_gates": ("승인 · 수정 요청 · PoC 헌장 수정", True, False),
-    "manage_rules": ("경험 규칙 승인/보관", True, False),
+    "manage_rules": ("설계·검토 기준 확정/수정/삭제 · 표준 레퍼런스 과제 지정 · 지식·기준 관리", True, False),
     "manage_users_permissions": ("팀원 매핑 · 권한 설정 (관리자 모드)", True, False),
     # v0.8: 팀원별 개인 LLM
     "use_personal_llm": ("내 모델 설정: 개인 API 키 등록 · 개인 MCP 토큰 발급", True, True),
     "commit_external_work": ("개인 AI 작업 결과 커밋 (MCP · 붙여넣기)", True, True),
+    # v0.85: 공용 자산 권한 분리 · 병목 보고
+    "propose_rules": ("설계·검토 기준 신규 제안", True, True),
+    "report_bottlenecks": ("병목·지연 보고 등록 · 해소 처리", True, True),
 }
 DEFAULT_PERMISSIONS: dict[str, dict[str, bool]] = {
     "lead": {k: v[1] for k, v in PERMISSIONS.items()},
