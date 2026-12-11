@@ -255,6 +255,6 @@ def test_v10_terminology_brief_and_version():
     })
     assert "목적: 42℃ 균일 가열 검증" in md
     assert "최종 산출물: Benchtop + 컨셉 예상도 + 임원 보고 PPT" in md
-    assert VERSION == "1.0.0"
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == "1.0.0"
+    assert VERSION == "1.0.1"
+    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == "1.0.1"
     assert (ROOT / "docs" / "v1_0_PC_확인_가이드.md").is_file()

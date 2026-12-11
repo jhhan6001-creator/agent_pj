@@ -19,7 +19,7 @@ MEMBER_H = {"X-Dev-Role": "member"}
 
 
 def test_version_bumped():
-    assert VERSION == "1.0.0"
+    assert VERSION == "1.0.1"
     assert json.loads((DASH / "package.json").read_text(encoding="utf-8"))["version"] == VERSION
     assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == VERSION
 
