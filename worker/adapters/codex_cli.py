@@ -5,6 +5,7 @@ ChatGPT Plus/Pro 로그인 상태여야 한다 (터미널에서 `codex login`).
 """
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 from pathlib import Path
@@ -18,14 +19,29 @@ class CodexAdapter(Adapter):
     label = "Codex"
 
     def build(self, prompt: str, system: str, model: str, workdir: str) -> tuple[list[str], str]:
-        fd, path = tempfile.mkstemp(prefix="eztem_codex_", suffix=".txt")
+        fd, path = tempfile.mkstemp(prefix="eztem_codex_", suffix=".txt", dir=workdir or None)
         os.close(fd)
         self._out = path
         cmd = [self.binary_path, "exec", "--skip-git-repo-check", "--sandbox", "read-only", "-o", path]
+        if self.inference_only:
+            cmd += ["--ephemeral", "--ignore-user-config", "--disable", "shell_tool",
+                    "--disable", "unified_exec", "--disable", "apps"]
+        if self.streaming:
+            cmd += ["--json"]
         if model:
             cmd += ["-m", model]
         cmd.append("-")
         return cmd, merge_prompt(system, prompt)
+
+    def text_chunk(self, line: str) -> str:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            return ""
+        item = event.get("item") or {}
+        if event.get("type") == "item.completed" and item.get("type") == "agent_message":
+            return str(item.get("text") or "")
+        return ""
 
     def final_text(self, stdout_lines: list[str], workdir: str) -> str:
         path = getattr(self, "_out", "")
@@ -39,4 +55,4 @@ class CodexAdapter(Adapter):
                     os.remove(path)
             except OSError:
                 pass
-        return text.strip() or super().final_text(stdout_lines, workdir)
+        return text.strip() if self.inference_only else text.strip() or super().final_text(stdout_lines, workdir)

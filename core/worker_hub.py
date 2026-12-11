@@ -25,7 +25,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Awaitable, Callable, Optional
 
 from .db_utils import connect as db_connect, retry_locked
 from .db_v085_migration import migrate
@@ -63,6 +63,8 @@ class WorkerConn:
     default_engine: str = ""
     hostname: str = ""
     version: str = ""
+    bridge_root: str = ""
+    mirrored_ids: tuple[str, ...] = ()
     conn_id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
     connected_at: str = field(default_factory=now_iso)
     last_seen: float = field(default_factory=time.monotonic)
@@ -119,6 +121,8 @@ class WorkerHub:
         self.timeout_s = timeout_s
         self.mcp_url_fn = mcp_url_fn or (lambda: "")
         self._conns: dict[str, list[WorkerConn]] = {}
+        self._streams: dict[str, asyncio.Queue] = {}
+        self._quiet_jobs: set[str] = set()
         self._pending: dict[str, tuple[asyncio.Future, WorkerConn]] = {}
         self._dead_until: dict[str, float] = {}
 
@@ -195,10 +199,17 @@ class WorkerHub:
         self._dead_until[email.lower()] = time.monotonic() + seconds
 
     async def run(self, email: str, *, system: str, prompt: str, provider: str = "", model: str = "",
-                  timeout_s: Optional[float] = None, project_id: str = "") -> tuple[str, dict[str, Any]]:
+                  timeout_s: Optional[float] = None, project_id: str = "", on_chunk: Optional[Callable[[str], Awaitable[None]]] = None,
+                  private_file: str = "", quiet: bool = False) -> tuple[str, dict[str, Any]]:
         """그 팀원의 워커로 프롬프트를 보내고 최종 텍스트를 받는다. 실패하면 WorkerError."""
         conns = self.connections(email)
+        if private_file:
+            conns = [conn for conn in conns if conn.bridge_root]
+            if len(conns) > 1:
+                raise WorkerError("개인 자료를 읽을 PC의 워커만 연결해 주세요.")
         engine = self.pick_engine(email, provider)
+        if private_file and conns and engine not in conns[0].engines:
+            engine = conns[0].default_engine or next(iter(conns[0].engines), None)
         if not conns or not engine:
             raise WorkerError("연결된 워커가 없습니다.")
         conn = min((c for c in conns if engine in c.engines), key=lambda c: c.jobs, default=conns[0])
@@ -211,13 +222,38 @@ class WorkerHub:
         conn.jobs += 1
         started = time.monotonic()
         label = ENGINE_SHORT.get(engine, engine)
-        self.broadcast({"type": "progress", "project_id": project_id, "source": "worker", "email": email,
-                        "message": f"[내 {label} 구독] {email.split('@')[0]} 님 PC 에서 분석 시작"})
+        stream_task = None
+        if on_chunk is not None:
+            queue: asyncio.Queue = asyncio.Queue(maxsize=256)
+            self._streams[job_id] = queue
+
+            async def stream() -> None:
+                while (chunk := await queue.get()) is not None:
+                    await on_chunk(chunk)
+
+            stream_task = asyncio.create_task(stream())
+        if quiet:
+            self._quiet_jobs.add(job_id)
+        else:
+            self.broadcast({"type": "progress", "project_id": project_id, "source": "worker", "email": email,
+                            "message": f"[내 {label} 구독] {email.split('@')[0]} 님 PC 에서 분석 시작"})
         try:
-            await conn.send({"type": "job", "job_id": job_id, "engine": engine, "system": system, "prompt": prompt,
-                             "model": "", "timeout_s": int(timeout), "mcp_url": self.mcp_url_fn(),
-                             "project_id": project_id})
+            job = {"type": "job", "job_id": job_id, "engine": engine, "system": system, "prompt": prompt,
+                   "model": "", "timeout_s": int(timeout), "mcp_url": self.mcp_url_fn(), "project_id": project_id}
+            if quiet or on_chunk is not None or private_file:
+                job.update(stream=on_chunk is not None, private_file=private_file, quiet=quiet)
+            await conn.send(job)
             text, meta = await asyncio.wait_for(fut, timeout + 15)
+            if stream_task is not None:
+                async def finish_stream() -> None:
+                    await queue.put(None)
+                    await stream_task
+                try:
+                    await asyncio.wait_for(finish_stream(), 20)
+                except asyncio.TimeoutError:
+                    log.debug("워커 스트림 전송 대기 시간이 지났습니다.")
+                except Exception:
+                    log.debug("워커 스트림을 마치지 못했습니다.", exc_info=True)
         except asyncio.TimeoutError as exc:
             conn.failed += 1
             try:
@@ -234,10 +270,16 @@ class WorkerHub:
         finally:
             conn.jobs = max(0, conn.jobs - 1)
             self._pending.pop(job_id, None)
+            self._quiet_jobs.discard(job_id)
+            self._streams.pop(job_id, None)
+            if stream_task is not None and not stream_task.done():
+                stream_task.cancel()
+                await asyncio.gather(stream_task, return_exceptions=True)
         conn.done += 1
         dur = int((time.monotonic() - started) * 1000)
-        self.broadcast({"type": "progress", "project_id": project_id, "source": "worker", "email": email,
-                        "message": f"[내 {label} 구독] 분석 완료 ({dur / 1000:.0f}초)"})
+        if not quiet:
+            self.broadcast({"type": "progress", "project_id": project_id, "source": "worker", "email": email,
+                            "message": f"[내 {label} 구독] 분석 완료 ({dur / 1000:.0f}초)"})
         usage = {"provider": "worker", "model": f"{engine}-subscription", "input_tokens": 0, "output_tokens": 0,
                  "engine": engine, "duration_ms": meta.get("duration_ms", dur), "via": "worker"}
         return text, usage
@@ -246,21 +288,32 @@ class WorkerHub:
     def on_message(self, conn: WorkerConn, msg: dict[str, Any]) -> None:
         conn.last_seen = time.monotonic()
         kind = msg.get("type")
+        if kind == "bridge_status":
+            files = msg.get("mirrored_ids")
+            if conn.bridge_root and isinstance(files, list):
+                conn.mirrored_ids = tuple(f for f in files[-12:] if isinstance(f, str) and len(f) <= 40)
+            return
         jid = str(msg.get("job_id") or "")
         pending = self._pending.get(jid)
-        if kind == "event" and pending:
+        if not pending or pending[1] is not conn or pending[0].done():
+            return
+        if kind == "chunk":
+            queue = self._streams.get(jid)
+            if queue is not None and not queue.full():
+                queue.put_nowait(str(msg.get("text") or "")[:12000])
+        elif kind == "event" and jid not in self._quiet_jobs:
             text = str(msg.get("text") or "").strip()
             if text:
                 self.broadcast({"type": "progress", "project_id": _PROJECT.get() or msg.get("project_id", ""),
                                 "source": "worker", "email": conn.email,
                                 "message": f"[{ENGINE_SHORT.get(msg.get('engine', ''), '워커')}] {text[:160]}"})
-        elif kind == "result" and pending and not pending[0].done():
+        elif kind == "result":
             text = str(msg.get("text") or "")
             if not text.strip():
                 pending[0].set_exception(WorkerError("워커가 빈 결과를 돌려주었습니다."))
             else:
                 pending[0].set_result((text, {"duration_ms": msg.get("duration_ms"), "engine": msg.get("engine")}))
-        elif kind == "error" and pending and not pending[0].done():
+        elif kind == "error":
             pending[0].set_exception(WorkerError(str(msg.get("message") or "워커 실행 실패")[:300]))
 
 
@@ -283,7 +336,8 @@ async def serve_worker_socket(ws: Any, hub: WorkerHub, email: str, *, server_ver
     engines = [e for e in (hello.get("engines") or []) if e in ENGINES]
     conn = WorkerConn(email=email.lower(), send=send, engines=engines,
                       default_engine=hello.get("default_engine") if hello.get("default_engine") in engines else "",
-                      hostname=str(hello.get("hostname") or "")[:60], version=str(hello.get("version") or "")[:20])
+                      hostname=str(hello.get("hostname") or "")[:60], version=str(hello.get("version") or "")[:20],
+                      bridge_root=str(hello.get("bridge_root") or "")[:240])
     await send({"type": "welcome", "email": conn.email, "server_version": server_version,
                 "preferred_engine": (hub.prefs.get(email).get("preferred_engine") if hub.prefs else "") or ""})
     hub.register(conn)

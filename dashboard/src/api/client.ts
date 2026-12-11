@@ -75,6 +75,10 @@ export interface Project {
   project_code?: string;
   has_brief?: boolean;
   channel_name?: string;
+  main_channel_id?: string;
+  thread_ts?: string;
+  canvas_id?: string;
+  canvas_url?: string;
   // v0.85: 병목 인라인 태그 '병목 1건 (기구설계 지연 D+4)'
   bottleneck_count?: number;
   bottleneck_tag?: string;
@@ -288,6 +292,7 @@ export interface Brief {
 export interface BriefInfo {
   project_id: string; project_name: string; lifecycle_stage: string; track_type: string; project_code: string;
   brief: Brief; markdown: string; track: TrackInfo; charter: Charter; busy: boolean;
+  main_channel_id?: string; thread_ts?: string; canvas_id?: string; canvas_url?: string;
 }
 export interface Evidence {
   id: string; project_id: string; project_name?: string; project_code?: string; rq_topic: string; claim_summary: string;

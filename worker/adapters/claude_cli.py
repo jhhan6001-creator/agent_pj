@@ -17,10 +17,23 @@ class ClaudeAdapter(Adapter):
     label = "Claude Code"
 
     def build(self, prompt: str, system: str, model: str, workdir: str) -> tuple[list[str], str]:
-        cmd = [self.binary_path, "-p", "--output-format", "stream-json", "--verbose"]
+        cmd = [self.binary_path, "-p", "--output-format", "stream-json", "--verbose",
+               "--tools", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}']
+        if self.inference_only:
+            cmd += ["--no-session-persistence"]
+        if self.streaming:
+            cmd += ["--include-partial-messages"]
         if model:
             cmd += ["--model", model]
         return cmd, merge_prompt(system, prompt)
+
+    def text_chunk(self, line: str) -> str:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            return ""
+        delta = (event.get("event") or {}).get("delta") or {}
+        return str(delta.get("text") or "") if delta.get("type") == "text_delta" else ""
 
     def parse_line(self, line: str) -> tuple[Optional[str], Optional[str]]:
         line = line.strip()
@@ -43,3 +56,9 @@ class ClaudeAdapter(Adapter):
         if kind == "system" and ev.get("subtype") == "init":
             return f"Claude 세션 시작 ({ev.get('model', '')})", None
         return None, None
+
+
+    def final_text(self, stdout_lines: list[str], workdir: str) -> str:
+        if self.inference_only:
+            return "".join(self.text_chunk(line) for line in stdout_lines)
+        return super().final_text(stdout_lines, workdir)

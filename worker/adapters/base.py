@@ -27,6 +27,8 @@ class Adapter:
     def __init__(self, binary: Optional[str] = None, model: str = ""):
         self.binary_path = binary or shutil.which(self.binary) or ""
         self.model = model
+        self.streaming = False
+        self.inference_only = False
 
     @property
     def available(self) -> bool:
@@ -40,15 +42,21 @@ class Adapter:
         """CLI 출력 한 줄 → (화면에 보일 진행 문구, 최종 결과 텍스트). 둘 다 없을 수 있다."""
         return (line.strip() or None), None
 
+    def text_chunk(self, line: str) -> str:
+        return ""
+
     def final_text(self, stdout_lines: list[str], workdir: str) -> str:
         return "\n".join(stdout_lines).strip()
 
     async def run(self, prompt: str, *, system: str = "", model: str = "", timeout_s: float = 300,
-                  on_event: EventFn = None, workdir: str = "") -> str:
+                  on_event: EventFn = None, workdir: str = "", on_chunk: EventFn = None, inference_only: bool = False) -> str:
         if not self.available:
             raise AdapterError(f"{self.binary} CLI 를 찾지 못했습니다. 설치 후 한 번 로그인하세요.")
+        self.streaming = on_chunk is not None
+        self.inference_only = inference_only
         cmd, stdin_text = self.build(prompt, system, model or self.model, workdir)
         env = {**os.environ, "NO_COLOR": "1", "FORCE_COLOR": "0", "CI": "1"}
+        env.pop("EZTEM_TOKEN", None)
         kwargs = {}
         if sys.platform == "win32":
             kwargs["creationflags"] = 0x08000000  # CREATE_NO_WINDOW
@@ -74,6 +82,10 @@ class Adapter:
                     break
                 line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
                 lines.append(line)
+                if on_chunk is not None:
+                    chunk = self.text_chunk(line)
+                    if chunk:
+                        await on_chunk(chunk)
                 shown, final = self.parse_line(line)
                 if final is not None:
                     result = final

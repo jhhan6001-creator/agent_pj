@@ -76,6 +76,8 @@ def _env_bool(name: str, default: bool = False) -> bool:
 class Settings:
     slack_bot_token: str = ""
     slack_app_token: str = ""
+    slack_main_channel_id: str = ""
+    slack_bridge_max_mb: int = 50
     api_keys: dict[Provider, str] = field(default_factory=dict)
     models: dict[Provider, str] = field(default_factory=lambda: dict(DEFAULT_MODELS))
     reviewer_models: dict[Provider, str] = field(default_factory=dict)
@@ -282,6 +284,8 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
     settings = Settings(
         slack_bot_token=_env("SLACK_BOT_TOKEN"),
         slack_app_token=_env("SLACK_APP_TOKEN"),
+        slack_main_channel_id=_env("SLACK_MAIN_CHANNEL_ID").strip(),
+        slack_bridge_max_mb=max(1, int(_env("SLACK_BRIDGE_MAX_MB", "50"))),
         api_keys={p: _env(_KEY_ENV[p]) for p in PROVIDERS},
         models=models,
         reviewer_models=reviewer_models,
