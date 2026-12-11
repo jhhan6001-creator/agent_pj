@@ -98,6 +98,12 @@ powershell -ExecutionPolicy Bypass -File scripts\register_task_scheduler.ps1 -St
 python -m pytest
 ```
 
+## v0.9 (Slack 통합 운영 · 폴더 브릿지 · 개인 LLM 발화)
+
+`#Easytem_AX`의 스레드를 아이디어방과 정식 과제로 추적합니다. 팀원은 개인 워커로 발화하거나 앞선 답변을 교차 검토하고, 드롭존에서 파일을 공유하거나 팀 파일을 로컬 미러로 받습니다.
+
+[Slack Manifest 적용 및 팀원 PC 확인](docs/v0_9_PC_확인_가이드.md)
+
 ## v0.85 (개인 구독 워커 · 한글 가독성 · 일정·병목 달력)
 
 PC 확인: [docs/v0_85_PC_확인_가이드.md](docs/v0_85_PC_확인_가이드.md) · 스펙: `ax_v0_85.md`

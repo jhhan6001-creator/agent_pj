@@ -118,7 +118,7 @@ class Blackboard:
         with self._conn:
             self._conn.executescript(_SCHEMA)
         # v0.6 → v0.62 → v0.7: 신규 테이블/컬럼 (최초 1회 백업 후, 이미 적용됐으면 건너뜀)
-        from .db_v085_migration import migrate
+        from .db_v09_migration import migrate
 
         migrate(self.db_path)
 
@@ -153,6 +153,18 @@ class Blackboard:
         project = ProjectBlackboard(project_id=project_id, project_name=project_name or project_id)
         self.save_project(project)
         return project
+
+    @retry_locked
+    def get_slack_thread(self, channel: str, thread_ts: str, title: str) -> str:
+        project_id = f"{channel}:{thread_ts}"
+        project = ProjectBlackboard(project_id=project_id, project_name=title.strip()[:80] or "Slack 아이디어")
+        with self._lock, self._conn:
+            self._conn.execute(
+                "INSERT OR IGNORE INTO projects(project_id, data_json, updated_at, is_test, lifecycle_stage, "
+                "main_channel_id, thread_ts) VALUES (?, ?, ?, ?, 'IDEA', ?, ?)",
+                (project_id, project.model_dump_json(), _now_iso(), int(is_test_project(project_id)), channel, thread_ts),
+            )
+        return project_id
 
     def project_exists(self, project_id: str) -> bool:
         """v0.8: 조회만 (get_project 와 달리 없으면 만들지 않는다)."""

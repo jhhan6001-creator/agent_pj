@@ -88,7 +88,7 @@ export default function AppShell({ route, go, projects, connected, health, child
       <aside className="sticky top-0 flex h-screen w-[16rem] shrink-0 flex-col border-r border-line bg-ink-900">
         <div className="flex h-16 flex-col justify-center px-4">
           <div className="text-base font-semibold tracking-tight text-zinc-100">이지템 선행연구팀 AX</div>
-          <div className="mono text-xs text-zinc-400">v0.85</div>
+          {health?.version && <div className="mono text-xs text-zinc-400">v{health.version}</div>}
         </div>
         <nav className="space-y-0.5 border-t border-line px-2 py-2">
           {menu.filter((m) => m.show).map(({ r, label, icon: Icon, lock }) => (
