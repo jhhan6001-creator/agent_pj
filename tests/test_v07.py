@@ -1,4 +1,4 @@
-"""v0.7: 마이그레이션 · 5대 트랙 · 탐색방 개요서 · 정식 발의 · Researcher 5-Subagent · 파이프라인 개선 · 모범 과제 · API."""
+"""v0.7: 마이그레이션 · 5대 트랙 · 아이디어방 개요서 · 정식 발의 · Researcher 5-Subagent · 파이프라인 개선 · 모범 과제 · API."""
 from __future__ import annotations
 
 import sqlite3
@@ -21,7 +21,7 @@ from core.tracks import TRACKS, apply_track, get_track
 
 from .conftest import make_engine
 
-CHAN = "C0GANOSC01"  # 실제 Slack 채널 ID 형식 → 새 과제는 탐색방
+CHAN = "C0GANOSC01"  # 실제 Slack 채널 ID 형식 → 새 과제는 아이디어방
 
 
 def _ev(pid: str, msg: str, n: int = 1, thread: str = "1700000000.0001") -> IncomingEvent:
@@ -97,7 +97,7 @@ def test_verifier_grades_and_flags():
     assert norm_ref("https://doi.org/10.1/ABC/") == norm_ref("doi:10.1/abc")
 
 
-# ------------------------------------------------------------------ 탐색방 → 개요서 → 정식 발의 → 심층리서치
+# ------------------------------------------------------------------ 아이디어방 → 개요서 → 정식 발의 → 심층리서치
 async def test_incubation_brief_then_promote_runs_deep_research(settings):
     settings.incubation_mode = True
     engine = make_engine(settings)
@@ -105,13 +105,13 @@ async def test_incubation_brief_then_promote_runs_deep_research(settings):
         res = await engine.handle_event(_ev(CHAN, "GaN FET 발진회로 설계 및 검증 PoC 제안서 만들어줘"))
         assert res.kind == "info" and res.next_actions == [PROMOTE] and "개요서" in res.message
         meta = engine.ax.project_meta(CHAN)
-        assert meta["lifecycle_stage"] == "INCUBATING" and meta["track_type"] == "circuit_device"
+        assert meta["lifecycle_stage"] == "IDEA" and meta["track_type"] == "circuit_device"
         assert meta["brief"]["recommended_track"] == "circuit_device" and meta["brief"]["work_packages"]
-        assert not engine.bb.list_artifacts(CHAN)  # 탐색방에서는 풀코스를 돌리지 않는다
+        assert not engine.bb.list_artifacts(CHAN)  # 아이디어방에서는 풀코스를 돌리지 않는다
 
         res = await engine.promote(CHAN, "", "1700000000.0001")
         meta = engine.ax.project_meta(CHAN)
-        assert meta["lifecycle_stage"] == "ACTIVE" and meta["project_code"].startswith("EZ-")
+        assert meta["lifecycle_stage"] == "ACTIVE" and meta["project_code"].startswith("EZT-")
         assert meta["project_code"].endswith("-01") and "정식 과제 발의 완료" in res.message
         research = [a for a in engine.bb.list_artifacts(CHAN) if a.artifact_type == "research"]
         assert research and "Evidence Matrix" in Path(research[-1].content_path).read_text(encoding="utf-8")
@@ -229,7 +229,7 @@ def test_api_promote_evidence_and_improvements(settings):
         engine.ax.save_brief(CHAN, {"title": "GaN FET 발진회로 설계 및 검증", "recommended_track": "circuit_device"})
         engine.ax.cache_name(CHAN, "channel", "#poc-gan-osc")
         p = next(x for x in client.get("/api/projects").json() if x["project_id"] == CHAN)
-        assert p["lifecycle_stage"] == "INCUBATING" and p["project_name"] == "GaN FET 발진회로 설계 및 검증"
+        assert p["lifecycle_stage"] == "IDEA" and p["project_name"] == "GaN FET 발진회로 설계 및 검증"
         assert p["channel_name"] == "#poc-gan-osc" and p["has_brief"]
         b = client.get(f"/api/projects/{CHAN}/brief").json()
         assert b["track"]["track_type"] == "integrated_poc" or b["brief"]["title"]
@@ -241,7 +241,7 @@ def test_api_promote_evidence_and_improvements(settings):
         assert [s["label"] for s in flow["stages"]] == ["개요·근거", "심층리서치", "회로·시뮬레이션", "보드·파형검증", "결과 PPT"]
         assert flow["track_type"] == "circuit_device"
         ev = client.get("/api/evidences", params={"project_id": CHAN}).json()
-        assert ev["total"] >= 1 and ev["items"][0]["project_code"].startswith("EZ-")
+        assert ev["total"] >= 1 and ev["items"][0]["project_code"].startswith("EZT-")
         assert client.get("/api/evidences", params={"grade": "A"}).json()["summary"]["B"] == 0
         engine.ax.add_proposal(bucket="PLANNING", symptom="기구 작업 과다", action={"wbs_note": "기구 제외"},
                                project_id=CHAN)

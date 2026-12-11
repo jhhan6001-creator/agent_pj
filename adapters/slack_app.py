@@ -31,6 +31,10 @@ _SECTION_LIMIT = 2900
 _PROGRESS_LINES = 15
 
 
+PROMOTE_WORDS = re.compile(r"정식\s*과제\s*발의|정식\s*프로젝트\s*발의")
+SUMMARY_WORDS = re.compile(r"^\s*(요약|정리|summary)(\s|$|해|좀)", re.I)
+
+
 def clean_text(text: str) -> str:
     return _MENTION.sub("", text or "").strip()
 
@@ -454,17 +458,26 @@ class SlackAdapter:
 
     async def incubation_brief(self, client: Any, channel: str, thread_ts: str, attachments: list[str],
                                message: str = "", progress: Any = None) -> bool:
-        """v0.7: 탐색방 채널이면 개요서를 갱신해 스레드에 올린다. 탐색방이 아니면 False."""
+        """v0.7: 아이디어방 채널이면 개요서를 갱신해 스레드에 올린다. 아이디어방이 아니면 False."""
         try:
             stage = self.engine.ax.lifecycle(channel)
         except Exception:  # noqa: BLE001
             return False
-        if stage != "INCUBATING":
+        if stage != "IDEA":
             return False
         progress = progress or self._progress(client, channel, thread_ts)
         result = await self.engine.update_brief(channel, thread_ts, attachments, message, progress)
         await self.post_result(client, channel, thread_ts, result)
         return True
+
+    def _bind(self, user: str) -> None:
+        """v0.8: 이 Slack 이벤트를 처리하는 동안 LLM 호출은 그 팀원의 개인 API 키를 먼저 쓴다."""
+        if self.engine is None or not user or user == "unknown":
+            return
+        try:
+            self.engine.bind_requester(slack_user_id=user)
+        except Exception:  # noqa: BLE001
+            log.debug("요청자 식별 실패", exc_info=True)
 
     async def record_activity(self, client: Any, user: str, channel: str, action: str, summary: str = "") -> None:
         """team_activity_logs 에 기록하고 대시보드로 실시간 전송. 실패해도 본 흐름에는 영향 없음."""
@@ -510,6 +523,7 @@ class SlackAdapter:
             channel = event["channel"]
             thread_ts = event.get("thread_ts") or event["ts"]
             user = event.get("user", "unknown")
+            self._bind(user)  # v0.8: 멘션한 팀원의 개인 키(BYOK) 우선
             message = clean_text(event.get("text", ""))
             await self.record_activity(client, user, channel, "mention", message or "(첨부 파일)")
             if event.get("files"):
@@ -526,15 +540,24 @@ class SlackAdapter:
 
             attachments = await self.download_files(channel, event.get("files", []))
             progress = self._progress(client, channel, thread_ts)
-            # v0.7: 새 채널이면 과제를 만들고(탐색방) 채널 이름을 캐시
+            # v0.7: 새 채널이면 과제를 만들고(아이디어방) 채널 이름을 캐시
             self.engine.bb.get_project(channel)
             if attachments:  # PDF/PPTX 는 프로젝트 지식창고에 자동 등록
                 await self.engine.ingest_attachments(channel, attachments, progress)
                 if not message:
-                    # v0.7: 탐색방이면 올린 자료로 개요서를 재구성
+                    # v0.7: 아이디어방이면 올린 자료로 개요서를 재구성
                     if await self.incubation_brief(client, channel, thread_ts, attachments, "", progress):
                         return
                     await progress.close()
+                    return
+            # v0.8: 아이디어방 가벼운 명령 — `@봇 요약` / `@봇 정식과제 발의` (무거운 DAG 없이)
+            if self.engine.ax.lifecycle(channel) == "IDEA" and message:
+                if PROMOTE_WORDS.search(message):
+                    await self.incubation_brief(client, channel, thread_ts, attachments, message, progress)
+                    return
+                if SUMMARY_WORDS.match(message):
+                    result = await self.engine.summarize_idea_room(channel, thread_ts)
+                    await self.post_result(client, channel, thread_ts, result)
                     return
             incoming = IncomingEvent(
                 event_id=f"slack_{channel}_{event['ts']}",
@@ -560,6 +583,7 @@ class SlackAdapter:
             project_id, thread_ts = value["project_id"], value["thread_id"]
             channel = body.get("channel", {}).get("id", project_id)
             user = body.get("user", {}).get("id", "")
+            self._bind(user)  # v0.8: 버튼 누른 팀원의 개인 키(BYOK) 우선
             label = {"approve": "✅ 승인", "revise": "✏️ 수정 요청", "view": "📄 산출물 확인"}[action]
             if action != "view":
                 await self.record_activity(client, user, channel, "approve" if action == "approve" else "override",
@@ -608,6 +632,7 @@ class SlackAdapter:
             project_id, thread_ts = meta.get("project_id", ""), meta.get("thread_id", "")
             channel = meta.get("channel", project_id)
             user = body.get("user", {}).get("id", "")
+            self._bind(user)  # v0.8: 버튼 누른 팀원의 개인 키(BYOK) 우선
             echo = f"🚀 Stage 2 시작 (<@{user}>)" if stage == STAGE2 else f"🔄 영향도 분석 요청 (<@{user}>)"
             await self.record_activity(client, user, channel, "approve" if stage == STAGE2 else "override",
                                        ("Stage 2 시작" if stage == STAGE2 else "사양 변경 영향도 요청") + (f": {text}" if text else ""))
@@ -648,6 +673,7 @@ class SlackAdapter:
             project_id, thread_ts = value["project_id"], value["thread_id"]
             channel = body.get("channel", {}).get("id", project_id)
             user = body.get("user", {}).get("id", "")
+            self._bind(user)  # v0.8: 버튼 누른 팀원의 개인 키(BYOK) 우선
             if not self.is_lead(user):
                 await client.chat_postMessage(channel=channel, thread_ts=thread_ts,
                                               text=f"ℹ️ <@{user}> 정식 과제 발의는 팀장만 할 수 있습니다.")
@@ -680,6 +706,7 @@ class SlackAdapter:
             view = body.get("view", {})
             meta = json.loads(view.get("private_metadata") or "{}")
             user = body.get("user", {}).get("id", "")
+            self._bind(user)  # v0.8: 버튼 누른 팀원의 개인 키(BYOK) 우선
             await _do_promote(client, meta.get("project_id", ""), meta.get("channel", meta.get("project_id", "")),
                               meta.get("thread_id", ""), user, modal_select(view, "track"))
 
@@ -712,12 +739,12 @@ class SlackAdapter:
             if text.strip():
                 await self.record_activity(client, user, channel, "message", text)
                 self.extract_milestones(channel, user, text)
-            # v0.7: 탐색방 채널에 PPT/PDF 를 올리면 (멘션 없이도) 지식창고 등록 + 개요서 재구성
+            # v0.7: 아이디어방 채널에 PPT/PDF 를 올리면 (멘션 없이도) 지식창고 등록 + 개요서 재구성
             docs = [f for f in event.get("files", []) or []
                     if str(f.get("name", "")).lower().endswith((".pdf", ".pptx"))]
             if docs:
-                self.engine.bb.get_project(channel)  # 새 채널이면 탐색방 과제로 생성
-            if docs and self.engine.ax.lifecycle(channel) == "INCUBATING":
+                self.engine.bb.get_project(channel)  # 새 채널이면 아이디어방 과제로 생성
+            if docs and self.engine.ax.lifecycle(channel) == "IDEA":
                 thread_ts = event.get("thread_ts") or event.get("ts", "")
                 attachments = await self.download_files(channel, docs)
                 if attachments:
@@ -736,6 +763,7 @@ class SlackAdapter:
             project_id, thread_ts = value["project_id"], value.get("thread_id", "")
             channel = body.get("channel", {}).get("id", project_id)
             user = body.get("user", {}).get("id", "")
+            self._bind(user)  # v0.8: 버튼 누른 팀원의 개인 키(BYOK) 우선
             res = self.engine.cancel(project_id)
             text = f"⏹ <@{user}> 님이 작업 중단을 요청했습니다." if res["ok"] else f"ℹ️ {res['message']}"
             await client.chat_postMessage(channel=channel, thread_ts=thread_ts or None, text=text)
@@ -748,6 +776,7 @@ class SlackAdapter:
             project_id, thread_ts, run_id = value["project_id"], value.get("thread_id", ""), value.get("run_id", "")
             channel = body.get("channel", {}).get("id", project_id)
             user = body.get("user", {}).get("id", "")
+            self._bind(user)  # v0.8: 버튼 누른 팀원의 개인 키(BYOK) 우선
             msg = body.get("message", {})
             if self.engine.is_busy(project_id):
                 await client.chat_postMessage(channel=channel, thread_ts=thread_ts or None,

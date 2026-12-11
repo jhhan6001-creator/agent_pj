@@ -1,10 +1,11 @@
 """v0.7 저장소: 과제 생명주기·트랙·개요서, 근거 매트릭스, 파이프라인 개선 제안, 모범 과제, Slack 이름 캐시.
 
-같은 data/blackboard.db 를 쓴다 (테이블은 core/db_v07_migration.py 가 만든다).
+같은 data/blackboard.db 를 쓴다 (테이블은 core/db_v07_migration.py · db_v08_migration.py 가 만든다).
 """
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 import uuid
@@ -13,10 +14,16 @@ from pathlib import Path
 from typing import Any, Iterable, Optional
 
 from .db_utils import connect as db_connect, retry_locked
-from .db_v07_migration import migrate
+from .db_v08_migration import migrate
 from .tracks import DEFAULT_TRACK, normalize_track
 
-LIFECYCLE_STAGES = ("INCUBATING", "ACTIVE", "ARCHIVED")
+LIFECYCLE_STAGES = ("IDEA", "ACTIVE", "ARCHIVED")
+LEGACY_STAGES = {"INCUBATING": "IDEA"}  # v0.8: 탐색방(INCUBATING) → 아이디어방(IDEA)
+
+
+def normalize_stage(stage: Optional[str]) -> str:
+    s = (stage or "").strip().upper()
+    return LEGACY_STAGES.get(s, s)
 BUCKETS = ("RETRIEVAL", "RESEARCH", "PLANNING", "ENGINEERING")
 GRADES = ("A", "B", "C")
 SOURCE_TYPES = ("paper", "patent", "datasheet", "internal_rag", "web")
@@ -31,6 +38,7 @@ class AXStore:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         migrate(self.db_path)
+        self.code_prefix = (os.getenv("PROJECT_CODE_PREFIX", "") or "EZT").strip().upper()
         self._lock = threading.RLock()
         self._conn = db_connect(self.db_path)
 
@@ -67,7 +75,7 @@ class AXStore:
             brief = json.loads(row["brief_json"] or "{}")
         except ValueError:
             brief = {}
-        return {"lifecycle_stage": row["lifecycle_stage"] or "ACTIVE", "track_type": normalize_track(row["track_type"]),
+        return {"lifecycle_stage": normalize_stage(row["lifecycle_stage"]) or "ACTIVE", "track_type": normalize_track(row["track_type"]),
                 "project_code": row["project_code"] or "", "brief": brief if isinstance(brief, dict) else {}}
 
     def all_project_meta(self) -> dict[str, dict[str, Any]]:
@@ -77,7 +85,7 @@ class AXStore:
                 brief = json.loads(r["brief_json"] or "{}")
             except ValueError:
                 brief = {}
-            out[r["project_id"]] = {"lifecycle_stage": r["lifecycle_stage"] or "ACTIVE",
+            out[r["project_id"]] = {"lifecycle_stage": normalize_stage(r["lifecycle_stage"]) or "ACTIVE",
                                     "track_type": normalize_track(r["track_type"]),
                                     "project_code": r["project_code"] or "",
                                     "has_brief": bool(brief), "brief_title": (brief or {}).get("title", "")}
@@ -87,6 +95,7 @@ class AXStore:
         return self.project_meta(project_id)["lifecycle_stage"]
 
     def set_lifecycle(self, project_id: str, stage: str) -> None:
+        stage = normalize_stage(stage)
         if stage not in LIFECYCLE_STAGES:
             raise ValueError(f"lifecycle_stage 는 {LIFECYCLE_STAGES} 중 하나여야 합니다: {stage}")
         self._exec("UPDATE projects SET lifecycle_stage = ? WHERE project_id = ?", (stage, project_id))
@@ -101,18 +110,20 @@ class AXStore:
                    (json.dumps(brief, ensure_ascii=False), project_id))
 
     def next_project_code(self, year: Optional[int] = None) -> str:
-        """EZ-2026-01 형식. 같은 해 코드 중 가장 큰 번호 + 1."""
+        """v0.8: EZT-26-01 형식 (PROJECT_CODE_PREFIX, 기본 EZT). 같은 해 번호 중 가장 큰 번호 + 1.
+        v0.7 에서 받은 EZ-2026-NN 코드는 그대로 두되, 같은 해 번호는 이어서 센다."""
         year = year or datetime.now().year
-        prefix = f"EZ-{year}-"
+        prefix = f"{self.code_prefix}-{year % 100:02d}-"
         n = 0
-        for r in self._rows("SELECT project_code FROM projects WHERE project_code LIKE ?", (prefix + "%",)):
-            m = re.match(rf"{re.escape(prefix)}(\d+)$", r["project_code"] or "")
+        for r in self._rows("SELECT project_code FROM projects WHERE project_code != ''"):
+            code = r["project_code"] or ""
+            m = re.match(rf"{re.escape(prefix)}(\d+)$", code) or re.match(rf"EZ-{year}-(\d+)$", code)
             if m:
                 n = max(n, int(m.group(1)))
         return f"{prefix}{n + 1:02d}"
 
     def promote(self, project_id: str, track_type: str, project_code: str = "") -> dict[str, Any]:
-        """탐색방 → 정식 과제. 이미 코드가 있으면 유지."""
+        """아이디어방 → 정식 과제. 이미 코드가 있으면 유지."""
         meta = self.project_meta(project_id)
         code = meta["project_code"] or project_code or self.next_project_code()
         track = normalize_track(track_type or meta["track_type"])

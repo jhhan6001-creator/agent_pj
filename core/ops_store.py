@@ -23,7 +23,7 @@ from typing import Any, Iterable, Optional
 
 from .db_utils import connect as db_connect, retry_locked
 from .db_v6_migration import DEFAULT_SUB_CATEGORY
-from .db_v07_migration import migrate
+from .db_v08_migration import migrate
 
 DISCIPLINES = ("lead", "planner", "hw", "fw", "me")
 DISCIPLINE_LABELS = {"lead": "팀장", "planner": "기획", "hw": "회로", "fw": "펌웨어", "me": "기구"}
@@ -259,6 +259,7 @@ class OpsStore:
                             "name": u["display_name"], "discipline": u["discipline"], "role": u["role"],
                             "last_at": None, "last_summary": "", "last_action": "", "last_channel": "",
                             "channels": [], "today_count": 0, "week_count": 0}
+        spark_days = [local_today - timedelta(days=i) for i in range(6, -1, -1)]  # v0.8: 최근 7일 (오늘이 마지막)
         for r in logs:  # 최신순
             key = r["slack_user_id"] or f"name:{r['user_name']}"
             m = members.get(key)
@@ -278,9 +279,14 @@ class OpsStore:
             dt = _parse_iso(r["created_at"])
             if dt and dt.astimezone().date() == local_today:
                 m["today_count"] += 1
+            if dt:
+                d = dt.astimezone().date()
+                if d in spark_days:
+                    m.setdefault("daily", [0] * 7)[spark_days.index(d)] += 1
         for m in members.values():
+            m.setdefault("daily", [0] * 7)
             dt = _parse_iso(m["last_at"]) if m["last_at"] else None
-            if dt and now - dt <= timedelta(hours=1):
+            if dt and now - dt <= timedelta(minutes=30):  # v0.8: 최근 30분 = 초록
                 m["status"] = "active"
             elif dt and dt.astimezone().date() == local_today:
                 m["status"] = "today"
@@ -290,6 +296,7 @@ class OpsStore:
         cards = sorted(members.values(), key=lambda m: (order[m["status"]], -(_parse_iso(m["last_at"]).timestamp()
                                                                               if m["last_at"] else 0), m["name"]))
         return {"members": cards, "timeline": [mask(r) for r in logs[:40]],
+                "days": [d.isoformat() for d in spark_days],
                 "counts": {s: sum(1 for m in cards if m["status"] == s) for s in order}}
 
     # ================================================================ 미팅 / 마일스톤

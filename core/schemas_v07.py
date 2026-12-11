@@ -10,7 +10,7 @@ SourceType = Literal["paper", "patent", "datasheet", "internal_rag", "web"]
 Bucket = Literal["RETRIEVAL", "RESEARCH", "PLANNING", "ENGINEERING"]
 
 
-# ---------------------------------------------------------------- 탐색방 AI Intake → 프로젝트 개요서
+# ---------------------------------------------------------------- 아이디어방 AI Intake → 프로젝트 개요서
 class BriefEvidenceLLM(BaseModel):
     point: str = Field(description="필요성·배경을 뒷받침하는 1차 근거 한 줄")
     source: str = Field(default="", description="첨부 파일명 p.페이지 / URL / 논문 등. 없으면 빈 문자열(추정)")
@@ -37,7 +37,7 @@ class ProjectBriefLLM(BaseModel):
     recommended_track: TrackType = "integrated_poc"
     track_reason: str = Field(default="", description="4. 이 트랙을 추천한 이유")
     skippable: list[str] = Field(default_factory=list, description="4. 생략 가능한 직군/단계 (예: 기구(ME), 워킹목업)")
-    open_questions: list[str] = Field(default_factory=list, description="팀이 탐색방에서 더 정해야 할 것")
+    open_questions: list[str] = Field(default_factory=list, description="팀이 아이디어방에서 더 정해야 할 것")
 
 
 # ---------------------------------------------------------------- Lead Researcher

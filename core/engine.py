@@ -24,7 +24,8 @@ from agents.registry import AGENT_SPECS, AgentRunner, deck_path_for, wbs_path_fo
 from .blackboard import Blackboard, safe_name
 from .config import Settings
 from .event_bus import EventBus
-from .llm_clients import LLMClient, LLMClientProtocol, MockLLMClient
+from .llm_clients import (LLMClient, LLMClientProtocol, MockLLMClient, Requester, current_requester, set_requester,
+                          system_scope)
 from .mcp_client import MCPGateway
 from .reviewer import Reviewer
 from .router import PLAYBOOK_PHASE, Router, load_playbook
@@ -37,13 +38,13 @@ log = logging.getLogger("rdax.engine")
 
 STAGE2 = "start_stage2"
 TRADEOFF = "start_tradeoff"
-PROMOTE = "promote_project"  # v0.7: 탐색방 → 정식 과제 발의
+PROMOTE = "promote_project"  # v0.7: 아이디어방 → 정식 과제 발의
 STAGE_LABELS = {
     STAGE2: "🚀 결과 PPT 승인 완료 → Stage 2 상세 개발계획(WBS) 수립",
     TRADEOFF: "🔄 스펙/조건 변경 영향도 분석",
     PROMOTE: "✅ 정식 과제 발의",
 }
-# v0.7: 탐색방(INCUBATING)에서는 무거운 풀코스 Playbook 대신 개요서만 갱신한다
+# v0.7: 아이디어방(IDEA)에서는 무거운 풀코스 Playbook 대신 개요서만 갱신한다
 HEAVY_PLAYBOOKS = ("pb_poc_proposal", "pb_proto_plan", "pb_spec_tradeoff")
 CHARTER_PROMPT = """\
 너는 선행연구 과제 헌장(PoC Charter) 관리자다. 경영진 피드백에서 헌장 변경분만 뽑는다.
@@ -207,6 +208,16 @@ class Engine:
         self.runner.tuning_fn = lambda: load_tuning(settings)
         self.runner.evidence_sink = lambda pid, rows, aid: self.ax.add_evidences(pid, rows, artifact_id=aid)
         self._synonyms_fn = lambda: load_synonyms(settings)
+        # v0.8 BYOK: 팀원 개인 API 키 보관소 → LLM 클라이언트가 요청자 키를 먼저 쓴다
+        from .crypto_vault import CredentialStore, build_vault
+
+        try:
+            self.credentials: Any = CredentialStore(settings.db_path, build_vault(settings))
+        except Exception:  # noqa: BLE001  암호화 모듈/키 문제로 본체가 멈추지 않게 (개인 키 기능만 꺼짐)
+            log.warning("개인 API 키 보관소를 열지 못했습니다. 팀 공용 키만 사용합니다.", exc_info=True)
+            self.credentials = None
+        if hasattr(self.llm, "credentials"):
+            self.llm.credentials = self.credentials  # type: ignore[attr-defined]
         # v0.61: 실행 중단 토큰 (run_id → Event) · 과제별 실행 중인 DAG · 비용 경고 알림
         self.cancel_flags: dict[str, asyncio.Event] = {}
         self._active: dict[str, dict[str, Any]] = {}
@@ -228,6 +239,32 @@ class Engine:
             self.bb.update_project_latest_run(project_id, run_id, intent, status)
         except Exception:  # noqa: BLE001
             log.warning("latest_run 갱신 실패 (%s %s %s)", project_id, run_id, status, exc_info=True)
+
+    # ================================================================ v0.8: 요청자(BYOK) 식별
+    def email_for_slack(self, slack_user_id: str) -> str:
+        """Slack ID → 팀원 이메일 (관리자 화면의 사용자 표 기준). 모르면 ''."""
+        if not slack_user_id:
+            return ""
+        try:
+            u = self.ops.get_user_by_slack(slack_user_id)
+        except Exception:  # noqa: BLE001
+            return ""
+        return (u or {}).get("email", "") or ""
+
+    def bind_requester(self, *, slack_user_id: str = "", email: str = "") -> Requester:
+        """이 작업(asyncio Task)의 요청자를 정한다 → LLM 호출 시 그 팀원의 개인 키를 먼저 쓴다."""
+        email = (email or self.email_for_slack(slack_user_id)).strip().lower()
+        set_requester(email, slack_user_id)
+        return Requester(email, slack_user_id)
+
+    def has_personal_key(self, email: str = "") -> bool:
+        email = email or ((current_requester() or Requester()).email)
+        if not email or self.credentials is None:
+            return False
+        try:
+            return bool(self.credentials.active_keys(email))
+        except Exception:  # noqa: BLE001
+            return False
 
     def _spawn(self, coro: Any) -> None:
         """백그라운드 작업 (학습 루프 등). 참조를 잡아 두어 GC 로 사라지지 않게 한다."""
@@ -300,7 +337,20 @@ class Engine:
         return {"ok": True, "run_id": a["run_id"], "message": "⏹ 작업 중단을 요청했습니다."}
 
     def budget_block(self, project_id: str, thread_id: str = "") -> Optional[EngineResult]:
-        """오늘 누적 비용이 DAILY_COST_LIMIT_USD 를 넘었으면 차단 결과를 돌려준다 (없으면 None)."""
+        """오늘 누적 비용이 DAILY_COST_LIMIT_USD 를 넘었으면 차단 결과를 돌려준다 (없으면 None).
+        v0.8: 개인 키(BYOK)가 없는 팀원은 팀 공용 키 일일 한도(TEAM_FALLBACK_DAILY_LIMIT_USD)도 적용."""
+        fb = self.settings.team_fallback_daily_limit_usd
+        if fb > 0 and not self.has_personal_key():
+            try:
+                team_spent = self.telemetry.today_cost_usd()
+            except Exception:  # noqa: BLE001
+                team_spent = 0.0
+            if team_spent >= fb:
+                return EngineResult(
+                    "blocked",
+                    f"⛔ 오늘 팀 공용 키 사용액 ${team_spent:.2f} 가 공용 한도 ${fb:.2f} (TEAM_FALLBACK_DAILY_LIMIT_USD) 를 "
+                    "넘었습니다. 대시보드 [내 모델 설정] 에서 개인 API 키를 등록하면 바로 이어서 쓸 수 있습니다.",
+                    project_id, thread_id)
         limit = self.settings.daily_cost_limit_usd
         if limit <= 0:
             return None
@@ -382,6 +432,7 @@ class Engine:
             "status": status, "message": message[:500],
             "provider": u.get("provider", ""), "model": u.get("model", ""),
             "input_tokens": u.get("input_tokens", 0), "output_tokens": u.get("output_tokens", 0),
+            "billed_to": u.get("billed_to") or "team",  # v0.8 BYOK
             # 모의 LLM 은 토큰만 기록하고 비용은 0 (실제 과금 아님)
             **({"cost_usd": 0.0, "model": f"mock:{u.get('model', '')}"} if self.settings.mock_llm and u else {}),
             "data": {k: v for k, v in data.items() if v not in (None, "", [], {})},
@@ -467,6 +518,8 @@ class Engine:
     async def handle_event(self, event: IncomingEvent, on_progress: ProgressFn = None,
                            project_name: Optional[str] = None) -> EngineResult:
         on_progress = self._progress(event.project_id, on_progress)
+        if event.actor.id.startswith("slack_"):  # v0.8: Slack 멘션한 팀원의 개인 키 우선
+            self.bind_requester(slack_user_id=event.actor.id[len("slack_"):])
         async with self._locks[event.project_id]:
             self.bb.log_event(event)
             project = self.bb.get_project(event.project_id, project_name)
@@ -514,11 +567,11 @@ class Engine:
                 return EngineResult("direct", plan.direct_answer or plan.intent_summary,
                                     event.project_id, event.thread_id, plan=plan, usage=usage)
 
-            # v0.7: 탐색방에서는 풀코스 Playbook 대신 개요서 갱신 + [정식 과제 발의] 안내
+            # v0.7: 아이디어방에서는 풀코스 Playbook 대신 개요서 갱신 + [정식 과제 발의] 안내
             meta = self.ax.project_meta(event.project_id)
-            if meta["lifecycle_stage"] == "INCUBATING" and plan.tier == "tier2_playbook" \
+            if meta["lifecycle_stage"] == "IDEA" and plan.tier == "tier2_playbook" \
                     and plan.playbook_id in HEAVY_PLAYBOOKS:
-                await _emit(on_progress, "🧪 탐색방 단계라 정식 파이프라인 대신 프로젝트 개요서를 갱신합니다.")
+                await _emit(on_progress, "🧪 아이디어방 단계라 정식 파이프라인 대신 프로젝트 개요서를 갱신합니다.")
                 res = await self._update_brief_locked(event.project_id, event.thread_id, event.attachments,
                                                       event.message, on_progress)
                 res.usage = usage + res.usage
@@ -667,7 +720,7 @@ class Engine:
         self._apply_track(project_id, plan)
         return await self._run_plan(project_id, thread_id, plan, {}, attachments, on_progress, final_gate=False)
 
-    # ================================================================ v0.7: 트랙 · 탐색방 · 정식 발의
+    # ================================================================ v0.7: 트랙 · 아이디어방 · 정식 발의
     def _apply_track(self, project_id: str, plan: TaskPlan) -> list[str]:
         """트랙에서 제외되는 직군 태스크를 뺀다 (예: 회로·소자 검증형 → 기구(ME) 제외)."""
         if not plan.subtasks:
@@ -704,16 +757,18 @@ class Engine:
         self.telemetry.finish_run(run_id, "direct")
         self.events.broadcast({"type": "project", "project_id": project_id, "message": "개요서 갱신"})
         meta = self.ax.project_meta(project_id)
-        incubating = meta["lifecycle_stage"] == "INCUBATING"
-        head = "🧪 *탐색방 · 프로젝트 개요서 (AI 재구성)*" if incubating else "📝 *프로젝트 개요서 갱신*"
+        incubating = meta["lifecycle_stage"] == "IDEA"
+        head = "🧪 *아이디어방 · 프로젝트 개요서 (AI 재구성)*" if incubating else "📝 *프로젝트 개요서 갱신*"
         tail = ("\n\n_자료를 더 올리거나 스레드에서 논의하면 개요서가 계속 갱신됩니다. 준비되면 팀장님이 [정식 과제 발의] 를 눌러 주세요._"
                 if incubating else "")
         return EngineResult("info", head + "\n\n" + brief_markdown(brief) + tail, project_id, thread_id, usage=[u],
                             next_actions=[PROMOTE] if incubating else [], run_id=run_id)
 
     async def promote(self, project_id: str, track_type: str = "", thread_id: str = "", *,
-                      run_research: bool = True, on_progress: ProgressFn = None) -> EngineResult:
-        """탐색방 → 정식 과제 (트랙·개요서 확정, 과제 코드 부여). run_research 면 심층리서치(5-Subagent)까지 실행."""
+                      run_research: bool = True, on_progress: ProgressFn = None,
+                      brief_updates: Optional[dict[str, Any]] = None, project_code: str = "") -> EngineResult:
+        """아이디어방 → 정식 과제 (트랙·개요서 확정, 과제 코드 부여). run_research 면 심층리서치(5-Subagent)까지 실행.
+        v0.8: 팀장이 발의 모달에서 고친 개요서 항목(brief_updates)과 과제 코드를 먼저 반영한다."""
         on_progress = self._progress(project_id, on_progress)
         async with self._locks[project_id]:
             from .tracks import get_track
@@ -723,8 +778,11 @@ class Engine:
             brief = meta.get("brief") or {}
             if not brief:
                 brief, _u = await self.intake.generate(project_id)
+            if brief_updates:
+                brief = {**brief, **{k: v for k, v in brief_updates.items() if v not in (None, "")}}
+                self.ax.save_brief(project_id, brief)
             track = track_type or brief.get("recommended_track") or meta["track_type"]
-            info = self.ax.promote(project_id, track)
+            info = self.ax.promote(project_id, track, project_code.strip())
             t = get_track(info["track_type"])
             project = self.bb.get_project(project_id)
             updates: dict[str, Any] = {}
@@ -752,6 +810,43 @@ class Engine:
             res = await self._run_plan(project_id, thread_id, plan, {}, [], on_progress, final_gate=False)
             res.message = msg + "\n\n" + res.message
             return res
+
+    async def summarize_idea_room(self, project_id: str, thread_id: str = "") -> EngineResult:
+        """v0.8: 아이디어방 가벼운 요약 (`@봇 요약`). 무거운 DAG 없이 경량 모델 + 팀 공용 키로 한 번만 호출."""
+        import json as _json
+
+        lines: list[str] = []
+        for e in self.bb.recent_events(project_id, limit=40):
+            try:
+                who = _json.loads(e.get("actor_json") or "{}").get("name") or "팀원"
+            except ValueError:
+                who = "팀원"
+            if e.get("message"):
+                lines.append(f"- {who}: {str(e['message'])[:400]}")
+        try:  # Slack 일반 대화(message.channels 구독 시)도 포함
+            for a in self.ops.list_activity(project_ids={project_id})[:40]:
+                if a.get("project_id") == project_id and a.get("action_type") in ("message", "file_upload") \
+                        and a.get("summary"):
+                    lines.append(f"- {a.get('user_name') or '팀원'}: {str(a['summary'])[:300]}")
+        except Exception:  # noqa: BLE001
+            pass
+        brief = self.ax.project_meta(project_id).get("brief") or {}
+        if not lines and not brief:
+            return EngineResult("info", "요약할 대화가 아직 없습니다. 스레드에서 자유롭게 논의하거나 자료를 올려 주세요.",
+                                project_id, thread_id)
+        provider, model = self.settings.resolve_background()
+        prompt = ("<conversation>\n" + "\n".join(lines[-40:]) + "\n</conversation>\n"
+                  + (f"<brief_title>{brief.get('title', '')}</brief_title>" if brief else ""))
+        system = ("너는 뷰티디바이스 선행연구팀 아이디어방의 서기다. 대화를 5줄 이내 불릿으로 요약하고, "
+                  "마지막에 '다음에 정할 것' 2~3개를 적어라. 없는 사실을 만들지 마라. 한국어.")
+        with system_scope():
+            try:
+                text, u = await self.llm.generate_text(provider, model, system, prompt)
+            except Exception as exc:  # noqa: BLE001
+                return EngineResult("error", f"❌ 요약 실패: {friendly_error(str(exc))}", project_id, thread_id)
+        await self._publish("", project_id, "router", "passed", "아이디어방 요약", usage=u)
+        return EngineResult("info", "🧾 *아이디어방 요약*\n" + text.strip(), project_id, thread_id, usage=[u],
+                            next_actions=[PROMOTE] if self.ax.lifecycle(project_id) == "IDEA" else [])
 
     def register_golden_case(self, project_id: str, key_lessons: str = "") -> dict[str, Any]:
         """v0.7: 완료 과제를 모범 과제로 등록 (개요서 · 트랙 · 실제 작업/소요일정 · 근거 매트릭스 요약)."""

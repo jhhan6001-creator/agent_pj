@@ -152,9 +152,11 @@ class Telemetry:
         with self._conn:
             self._conn.executescript(_SCHEMA)
         # v0.62: is_test · evidence_count 등 새 컬럼 (이미 적용됐으면 건너뜀)
-        from .db_v07_migration import migrate
+        from .db_v08_migration import ensure_billed_to, migrate
 
         migrate(self.db_path)
+        with self._lock, self._conn:  # v0.8: billed_to (팀 공용 키 'team' / 팀원 개인 키 이메일)
+            ensure_billed_to(self._conn)
 
     def close(self) -> None:
         self._conn.close()
@@ -177,6 +179,7 @@ class Telemetry:
             ev["cost_usd"] = cost_usd(ev["provider"], ev["model"], ev["input_tokens"], ev["output_tokens"])
         ev.setdefault("message", "")
         ev.setdefault("data", {})
+        ev["billed_to"] = str(ev.get("billed_to") or "team")  # v0.8 BYOK
         ev["created_at"] = ev.get("created_at") or _now_iso()
         if "is_test" not in ev:  # v0.62
             from .blackboard import is_test_project
@@ -186,11 +189,12 @@ class Telemetry:
         with self._lock, self._conn:
             cur = self._conn.execute(
                 "INSERT INTO execution_events(run_id, project_id, agent_id, task_id, status, provider, model, "
-                "input_tokens, output_tokens, cost_usd, message, data_json, created_at, is_test) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "input_tokens, output_tokens, cost_usd, message, data_json, created_at, is_test, billed_to) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (ev["run_id"], ev["project_id"], ev["agent_id"], ev["task_id"], ev["status"], ev["provider"],
                  ev["model"], ev["input_tokens"], ev["output_tokens"], ev["cost_usd"], ev["message"],
-                 json.dumps(ev["data"], ensure_ascii=False, default=str), ev["created_at"], int(ev["is_test"])),
+                 json.dumps(ev["data"], ensure_ascii=False, default=str), ev["created_at"], int(ev["is_test"]),
+                 ev["billed_to"]),
             )
         ev["id"] = cur.lastrowid
         return ev
@@ -300,15 +304,64 @@ class Telemetry:
         }
 
     # ------------------------------------------------------------ v0.61: 일일 비용 차단기
-    def today_cost_usd(self) -> float:
-        """이 PC 시각 기준 오늘 0시부터 지금까지 누적 API 비용(USD)."""
+    def today_cost_usd(self, billed_to: Optional[str] = "team") -> float:
+        """이 PC 시각 기준 오늘 0시부터 지금까지 누적 API 비용(USD).
+        v0.8: 기본은 팀 공용 키로 낸 비용만 (팀원 개인 키 BYOK 비용은 본인 부담이라 팀 한도에서 뺀다).
+        billed_to=None 이면 전체, 이메일이면 그 팀원 개인 키 비용."""
         local_midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
         since = local_midnight.astimezone(timezone.utc).isoformat()
+        sql = "SELECT COALESCE(SUM(cost_usd), 0) FROM execution_events WHERE julianday(created_at) >= julianday(?)"
+        args: list[Any] = [since]
+        if billed_to is not None:
+            sql += " AND billed_to = ?"
+            args.append(billed_to)
         with self._lock:
-            row = self._conn.execute("SELECT COALESCE(SUM(cost_usd), 0) FROM execution_events "
-                                     "WHERE julianday(created_at) >= julianday(?)",
-                                     (since,)).fetchone()
+            row = self._conn.execute(sql, args).fetchone()
         return round(float(row[0] or 0.0), 6)
+
+    def cost_by_payer(self, days: int = 30) -> list[dict[str, Any]]:
+        """v0.8: 누가 냈는지 (team / 팀원 이메일) 별 비용."""
+        since = (_now() - timedelta(days=days)).isoformat()
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT billed_to, SUM(cost_usd) AS cost_usd, SUM(input_tokens + output_tokens) AS tokens, "
+                "COUNT(*) AS calls FROM execution_events WHERE julianday(created_at) >= julianday(?) "
+                "AND (input_tokens > 0 OR output_tokens > 0) GROUP BY billed_to ORDER BY cost_usd DESC",
+                (since,)).fetchall()
+        return [{"billed_to": r["billed_to"] or "team", "cost_usd": round(r["cost_usd"] or 0, 6),
+                 "tokens": r["tokens"] or 0, "calls": r["calls"]} for r in rows]
+
+    def agent_activity(self, hours: int = 24, include_test: bool = False) -> dict[str, Any]:
+        """v0.8 에이전트 가동 텔레메트리: 에이전트별 최근 N시간 1시간 단위 가동 블록 + 마지막 상태."""
+        now = _now()
+        since = (now - timedelta(hours=hours)).isoformat()
+        sql = ("SELECT agent_id, status, created_at, run_id, project_id, message FROM execution_events "
+               "WHERE julianday(created_at) >= julianday(?)")
+        if not include_test:
+            sql += " AND is_test = 0"
+        with self._lock:
+            rows = self._conn.execute(sql + " ORDER BY id", (since,)).fetchall()
+        agents: dict[str, dict[str, Any]] = {}
+        for r in rows:
+            a = agents.setdefault(r["agent_id"], {"agent_id": r["agent_id"], "hours": [0] * hours, "errors": [0] * hours,
+                                                  "last_status": "", "last_at": "", "last_message": "",
+                                                  "last_run_id": "", "last_project_id": "", "started_at": ""})
+            try:
+                dt = datetime.fromisoformat(r["created_at"])
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+            except ValueError:
+                continue
+            idx = hours - 1 - int((now - dt).total_seconds() // 3600)
+            if 0 <= idx < hours:
+                a["hours"][idx] += 1
+                if r["status"] in ("failed", "escalated"):
+                    a["errors"][idx] += 1
+            if r["status"] in ("running", "reviewing") and a["last_status"] not in ("running", "reviewing"):
+                a["started_at"] = r["created_at"]
+            a.update(last_status=r["status"], last_at=r["created_at"], last_message=(r["message"] or "")[:160],
+                     last_run_id=r["run_id"], last_project_id=r["project_id"])
+        return {"hours": hours, "generated_at": now.isoformat(), "agents": list(agents.values())}
 
     # ------------------------------------------------------------ 학습 규칙 (v0.62: proposed/approved/archived + 근거 누적)
     @retry_locked

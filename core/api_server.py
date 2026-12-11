@@ -15,12 +15,14 @@ import asyncio
 import logging
 import re
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional, Protocol
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from starlette.requests import HTTPConnection
 from pydantic import BaseModel
 
 from agents.registry import AGENT_SPECS, deck_path_for
@@ -38,6 +40,7 @@ from .rbac import PERMISSION_LABELS, RBAC, UserContext
 from .security import (CloudflareAccessMiddleware, RateLimiter, audit_log, build_verifier, limiter_key,
                        request_user, user_label)
 from .engine import Engine, EngineResult, format_result
+from .llm_clients import set_requester
 from .tracks import TRACKS, get_track
 from .reviewer import _to_number
 from .schemas import Actor, IncomingEvent, SlideDeckSpec
@@ -60,7 +63,8 @@ class Notifier(Protocol):
     async def close_gate_message(self, project_id: str, gate: dict[str, Any], label: str) -> None: ...
 
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"
+MCP_PREFIX = "/mcp"  # v0.8: 팀원 MCP 는 Cloudflare Access 대신 개인 X-User-Token 으로 인증
 
 
 async def slack_connected(notifier: Any) -> bool:
@@ -147,6 +151,49 @@ class PrivateBody(BaseModel):
 class PromoteBody(BaseModel):
     track_type: str = ""
     run_research: bool = True
+    project_code: str = ""                       # v0.8: 발의 모달에서 고친 과제 코드 (비우면 자동 EZT-26-NN)
+    brief_updates: dict[str, Any] = {}           # v0.8: 발의 모달에서 고친 개요서 항목 (title, necessity, ...)
+
+
+BRIEF_EDITABLE = ("title", "necessity", "background", "core_technologies", "materials_parts", "equipment",
+                  "total_weeks", "evidence", "work_packages", "track_reason")
+
+
+def clean_brief_updates(updates: dict[str, Any]) -> dict[str, Any]:
+    """발의 모달에서 고칠 수 있는 개요서 항목만 (문자열 길이 제한)."""
+    out: dict[str, Any] = {}
+    for k, v in (updates or {}).items():
+        if k not in BRIEF_EDITABLE:
+            continue
+        if isinstance(v, str):
+            out[k] = v.strip()[:4000]
+        elif k == "total_weeks":
+            try:
+                out[k] = max(1, min(int(v), 260))
+            except (TypeError, ValueError):
+                continue
+        elif isinstance(v, list):
+            out[k] = v[:30]
+    return out
+
+
+class CredentialBody(BaseModel):
+    provider: str
+    api_key: str = ""
+    preferred_model: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+class TokenBody(BaseModel):
+    label: str = ""
+
+
+class ExternalCommitBody(BaseModel):
+    stage: str = "research"
+    title: str
+    content_md: str
+    post_to_slack: bool = True
+    client: str = ""
 
 
 class LifecycleBody(BaseModel):
@@ -409,8 +456,71 @@ def _static_url(engine: Engine, path: Path) -> Optional[str]:
     return "/static/workspace/" + "/".join(quote(p) for p in rel.parts)
 
 
+AGENT_GROUPS: list[tuple[str, str, tuple[str, ...]]] = [
+    # (표시 이름, 키, 실행 이벤트 agent_id 접두어) — v0.8 에이전트 가동 텔레메트리 행
+    ("Lead Researcher", "researcher", ("researcher", "lead_researcher", "sub_", "strategist")),
+    ("HW / FW / ME", "engineering", ("hw_eng", "fw_eng", "me_eng", "hw", "fw", "me")),
+    ("Reviewer", "reviewer", ("reviewer",)),
+    ("PPT Builder", "ppt", ("ppt", "ppt_builder")),
+    ("Router · PM", "router", ("router", "pmo", "planner", "human_gate")),
+]
+
+
+def group_agent(agent_id: str) -> str:
+    a = (agent_id or "").lower()
+    for _label, key, prefixes in AGENT_GROUPS:
+        if any(a == p or a.startswith(p) for p in prefixes):
+            return key
+    return "other"
+
+
+def agent_telemetry_rows(activity: dict[str, Any], running: dict[str, str]) -> list[dict[str, Any]]:
+    """Telemetry.agent_activity → 그룹별 24칸 블록 + 상태(RUN/IDLE/ERR)."""
+    hours = activity["hours"]
+    groups: dict[str, dict[str, Any]] = {key: {"key": key, "label": label, "hours": [0] * hours, "errors": [0] * hours,
+                                               "state": "IDLE", "last_at": "", "started_at": "", "last_message": "",
+                                               "agents": []}
+                                         for label, key, _ in AGENT_GROUPS}
+    for a in activity["agents"]:
+        g = groups.get(group_agent(a["agent_id"]))
+        if g is None:
+            continue
+        g["agents"].append(a["agent_id"])
+        g["hours"] = [x + y for x, y in zip(g["hours"], a["hours"])]
+        g["errors"] = [x + y for x, y in zip(g["errors"], a["errors"])]
+        if a["last_at"] > g["last_at"]:
+            g.update(last_at=a["last_at"], last_message=a["last_message"])
+            live = a["last_run_id"] and running.get(a["last_project_id"]) == a["last_run_id"]
+            if a["last_status"] in ("running", "reviewing", "queued") and live:
+                g.update(state="RUN", started_at=a["started_at"] or a["last_at"])
+            elif a["last_status"] in ("failed", "escalated"):
+                g["state"] = "ERR"
+            else:
+                g["state"] = "IDLE"
+    return list(groups.values())
+
+
 def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
-    app = FastAPI(title="rd-ax-core Command Center", version=VERSION)
+    # ---- v0.8: 팀원용 원격 HTTP MCP (https://mcp.<도메인>/mcp → 127.0.0.1:8000/mcp)
+    from .mcp_gateway import MCPTokenStore, build_mcp_asgi, build_member_mcp
+
+    token_store = MCPTokenStore(engine.settings.db_path)
+    member_mcp_holder: dict[str, Any] = {}
+    mcp_asgi: Any = None
+    try:
+        member_mcp_holder["mcp"] = build_member_mcp(
+            engine, can_see_project=lambda user, pid: member_mcp_holder["can_see"](user, pid),
+            notify=lambda pid, text: member_mcp_holder["notify"](pid, text))
+        hosts = [h for h in (re.sub(r"^https?://", "", u).split("/")[0]
+                             for u in (engine.settings.public_mcp_url, engine.settings.public_url)) if h]
+        mcp_asgi = build_mcp_asgi(member_mcp_holder["mcp"], hosts)
+    except Exception:  # noqa: BLE001  fastmcp 버전 문제 등 → 대시보드는 그대로 뜨고 팀원 MCP 만 꺼진다
+        log.warning("팀원 MCP 게이트웨이(/mcp)를 만들지 못했습니다.", exc_info=True)
+        mcp_asgi = None
+    app = FastAPI(title="rd-ax-core Command Center", version=VERSION,
+                  lifespan=getattr(mcp_asgi, "lifespan", None) if mcp_asgi is not None else None)
+    app.state.mcp_tokens = token_store
+    app.state.member_mcp = mcp_asgi is not None
     service = BlackboardService(engine.settings, bb=engine.bb, telemetry=engine.telemetry)
     tasks: set[asyncio.Task] = set()
     app.state.engine = engine
@@ -420,7 +530,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     settings = engine.settings
     app.add_middleware(CloudflareAccessMiddleware, required=settings.require_cf_access,
                        verifier=build_verifier(settings.cf_access_team_domain, settings.cf_access_aud),
-                       public_prefixes=("/share/",) if settings.public_share_links else ())
+                       public_prefixes=(("/share/",) if settings.public_share_links else ()) + (MCP_PREFIX,))
     limiter = RateLimiter(settings.rate_limit_per_min)
     app.state.limiter = limiter
 
@@ -441,6 +551,19 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     def ctx_of(request: Request) -> UserContext:
         return rbac.context(request)
+
+    async def bind_requester(request: HTTPConnection) -> None:
+        """v0.8: 대시보드에서 시작한 실행은 그 팀원의 개인 키(BYOK)를 먼저 쓴다.
+        async 의존성은 엔드포인트와 같은 작업에서 돌기 때문에 contextvar 가 이후 spawn 한 작업까지 전달된다."""
+        if not request.url.path.startswith("/api/"):
+            return
+        try:
+            ctx = ctx_of(request)  # type: ignore[arg-type]
+            set_requester(identity(ctx), ctx.slack_user_id)
+        except Exception:  # noqa: BLE001
+            pass
+
+    app.router.dependencies.append(Depends(bind_requester))
 
     def project_filter(ctx: UserContext) -> Any:
         """이 사용자가 볼 수 있는 과제인지 판별하는 함수."""
@@ -928,7 +1051,14 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         visible = project_filter(ctx)
         hidden = {r["project_id"] for r in ops._rows("SELECT DISTINCT project_id FROM team_activity_logs")
                   if not visible(r["project_id"])}
-        return ops.team_pulse(days=max(1, min(days, 90)), hidden_projects=hidden)
+        out = ops.team_pulse(days=max(1, min(days, 90)), hidden_projects=hidden)
+        byok = engine.credentials.summary() if engine.credentials is not None else {}  # v0.8: 연결 상태만 (키 정보 없음)
+        mcp_used = token_store.usage_summary()
+        for m in out["members"]:
+            email = (m.get("email") or "").lower()
+            m["byok_providers"] = byok.get(email, [])
+            m["mcp_connected"] = bool(mcp_used.get(email))
+        return out
 
     @app.get("/api/milestones")
     async def milestones(request: Request, project_id: str = "", include_done: bool = False) -> dict[str, Any]:
@@ -1169,8 +1299,291 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         audit(request, "과제 비공개 설정" if body.is_private else "과제 공개 설정", project_id)
         return {"project_id": project_id, "is_private": body.is_private}
 
+    # ================================================================ v0.8: 요청자(BYOK) · 팀원 MCP · 드릴다운 · 내 모델 설정
+    def identity(ctx: UserContext) -> str:
+        """개인 키·토큰의 주인 이메일. 이 PC 직접 접속(local)이면 LEAD_EMAILS 첫 번째 (없으면 'local')."""
+        if ctx.local or ctx.email in (None, "", "local"):
+            return settings.lead_emails[0] if (ctx.local and settings.lead_emails) else ("local" if ctx.local else "")
+        return (ctx.email or "").lower()
+
+    def mcp_user(email: str) -> Optional[dict[str, Any]]:
+        u = ops.get_user(email)
+        if u is not None:
+            role = u["role"]
+            active = bool(u["is_active"])
+        else:
+            role = "lead" if email.lower() in settings.lead_emails else settings.default_role
+            active = True
+        return {"email": email.lower(), "role": role, "active": active,
+                "permissions": rbac.store.for_role(role if active else "__none__"),
+                "display_name": (u or {}).get("display_name") or email.split("@")[0],
+                "slack_user_id": (u or {}).get("slack_user_id", "")}
+
+    def mcp_can_see(user: dict[str, Any], project_id: str) -> bool:
+        perms = user.get("permissions", {})
+        if project_id in ops.private_projects() and not perms.get("view_private_projects"):
+            return False
+        if not perms.get("view_all_projects"):
+            return project_id in ops.project_ids_for_slack_user(user.get("slack_user_id", ""))
+        return True
+
+    async def mcp_notify(project_id: str, text: str) -> None:
+        n = app.state.notifier
+        if n is not None and slack_for(project_id, "thread"):
+            starter = getattr(n, "start_thread", None)
+            if starter is not None:
+                await starter(project_id, text)
+
+    member_mcp_holder["can_see"] = mcp_can_see
+    member_mcp_holder["notify"] = mcp_notify
+    if mcp_asgi is not None:
+        from .mcp_gateway import UserTokenMiddleware
+
+        def _resolve(email: str) -> Optional[dict[str, Any]]:
+            user = mcp_user(email)
+            set_requester(email, user.get("slack_user_id", "") if user else "")
+            return user
+
+        from .mcp_gateway import MCPDispatch
+
+        app.add_middleware(MCPDispatch, mcp_app=UserTokenMiddleware(mcp_asgi, token_store, _resolve), prefix=MCP_PREFIX)
+
+    def me_or_403(request: Request) -> tuple[UserContext, str]:
+        ctx = need("use_personal_llm")(request)
+        email = identity(ctx)
+        if not email:
+            raise HTTPException(403, "Cloudflare 로그인한 팀원만 개인 설정을 쓸 수 있습니다.")
+        return ctx, email
+
+    def mcp_url() -> str:
+        if settings.public_mcp_url:
+            u = settings.public_mcp_url
+            return u if u.endswith("/mcp") else u + "/mcp"
+        return f"http://127.0.0.1:{settings.dashboard_port}/mcp"
+
+    def credentials() -> Any:
+        if engine.credentials is None:
+            raise HTTPException(503, "개인 키 보관소를 열지 못했습니다. python scripts/doctor.py 로 확인하세요.")
+        return engine.credentials
+
+    # ---- 내 모델 설정 (Track A: BYOK)
+    @app.get("/api/me/llm")
+    async def my_llm(request: Request) -> dict[str, Any]:
+        from .crypto_vault import PROVIDER_LABELS
+
+        ctx, email = me_or_403(request)
+        store = engine.credentials
+        today_personal = engine.telemetry.today_cost_usd(billed_to=email)
+        return {"email": email, "display_name": ctx.display_name, "credentials": store.list_for(email) if store else [],
+                "providers": [{"id": k, "label": v} for k, v in PROVIDER_LABELS.items()],
+                "vault_ok": store is not None, "vault_source": getattr(getattr(store, "vault", None), "source", ""),
+                "team_models": dict(settings.models), "today_personal_usd": today_personal,
+                "team_fallback_limit_usd": settings.team_fallback_daily_limit_usd,
+                "routing": "개인 키가 있으면 1순위로 쓰고, 실패하거나 없으면 팀 공용 키를 씁니다."}
+
+    @app.put("/api/me/llm")
+    async def put_my_llm(body: CredentialBody, request: Request) -> dict[str, Any]:
+        _ctx, email = me_or_403(request)
+        try:
+            out = credentials().upsert(email, body.provider, body.api_key or None, preferred_model=body.preferred_model,
+                                       is_active=body.is_active)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit_log.info("%s | 개인 API 키 저장 | %s", email, out["provider"])
+        return out
+
+    @app.delete("/api/me/llm/{provider}")
+    async def delete_my_llm(provider: str, request: Request) -> dict[str, Any]:
+        _ctx, email = me_or_403(request)
+        try:
+            ok = credentials().delete(email, provider)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"ok": ok}
+
+    @app.post("/api/me/llm/{provider}/test", dependencies=[Depends(rate_limited)])
+    async def test_my_llm(provider: str, request: Request) -> dict[str, Any]:
+        """[연결 테스트] 등록한 개인 키로 짧은 호출 1회 (비용은 본인 키에 아주 조금)."""
+        from .crypto_vault import normalize_provider
+        from .llm_clients import LLMClient, _short, requester_scope
+
+        _ctx, email = me_or_403(request)
+        try:
+            byok = normalize_provider(provider)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        store = credentials()
+        key = next((k for k in store.active_keys(email) if k["provider"] == byok), None)
+        if key is None:
+            raise HTTPException(404, "등록된(활성) 키가 없습니다.")
+        if settings.mock_llm:
+            store.record_test(email, byok, True)
+            return {"ok": True, "provider": byok, "model": "mock", "message": "모의 모드: 실제 호출 없이 통과 처리"}
+        engine_p = key["engine_provider"]
+        model = key["preferred_model"] or (
+            "openai/gpt-5-mini" if engine_p == "openrouter" else settings.models.get(engine_p, ""))  # type: ignore[arg-type]
+        client = LLMClient(settings)
+        try:
+            with requester_scope(email):
+                text, usage = await asyncio.wait_for(client._text_once(  # noqa: SLF001
+                    engine_p, model, "Reply with OK only.", "ping", api_key=key["api_key"]), 60)  # type: ignore[arg-type]
+        except Exception as exc:  # noqa: BLE001
+            store.record_test(email, byok, False, _short(exc))
+            return {"ok": False, "provider": byok, "model": model, "message": f"연결 실패: {_short(exc)}"}
+        store.record_test(email, byok, True)
+        return {"ok": True, "provider": byok, "model": model, "message": f"연결 성공 ({(text or '').strip()[:20]})",
+                "tokens": (usage.get("input_tokens") or 0) + (usage.get("output_tokens") or 0)}
+
+    # ---- 내 모델 설정 (Track B: 개인 MCP 토큰)
+    @app.get("/api/me/mcp")
+    async def my_mcp(request: Request) -> dict[str, Any]:
+        from .mcp_gateway import mcp_snippets
+
+        _ctx, email = me_or_403(request)
+        return {"email": email, "enabled": app.state.member_mcp, "url": mcp_url(),
+                "public": bool(settings.public_mcp_url), "tokens": token_store.list_for(email),
+                "snippets": mcp_snippets(mcp_url()),
+                "tools": ["rd_list_projects", "rd_get_project", "rd_context_pack", "rd_rag_search", "rd_list_artifacts",
+                          "rd_read_artifact", "commit_external_work"]}
+
+    @app.post("/api/me/mcp/tokens", dependencies=[Depends(rate_limited)])
+    async def issue_token(body: TokenBody, request: Request) -> dict[str, Any]:
+        from .mcp_gateway import mcp_snippets
+
+        _ctx, email = me_or_403(request)
+        try:
+            tok = token_store.issue(email, body.label)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit_log.info("%s | 개인 MCP 토큰 발급 | %s", email, tok["token_id"])
+        return {**tok, "snippets": mcp_snippets(mcp_url(), tok["token"]), "url": mcp_url()}
+
+    @app.delete("/api/me/mcp/tokens/{token_id}")
+    async def revoke_token(token_id: str, request: Request) -> dict[str, Any]:
+        _ctx, email = me_or_403(request)
+        return {"ok": token_store.revoke(email, token_id)}
+
+    # ---- 웹 구독 팀원 폴백: [내 AI용 컨텍스트 복사] / [외부 작업 결과 붙여넣기 & 커밋]
+    @app.get("/api/projects/{project_id}/context-pack")
+    async def context_pack(project_id: str, request: Request) -> dict[str, Any]:
+        from .mcp_gateway import build_context_pack
+
+        ctx = ensure_visible(request, project_id)
+        project_or_404(project_id)
+        return {"project_id": project_id, "markdown": build_context_pack(
+            engine, project_id, include_lead_only=ctx.can("view_lead_only_artifacts"))}
+
+    @app.post("/api/projects/{project_id}/external-commit",
+              dependencies=[Depends(need("commit_external_work")), Depends(rate_limited)])
+    async def external_commit(project_id: str, body: ExternalCommitBody, request: Request) -> dict[str, Any]:
+        from .mcp_gateway import commit_external
+
+        ctx = ensure_visible(request, project_id)
+        project_or_404(project_id)
+        try:
+            res = commit_external(engine, project_id=project_id, stage=body.stage, title=body.title,
+                                  content_md=body.content_md, author_email=identity(ctx) or "local",
+                                  author_name=ctx.display_name, client=body.client or "web")
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit(request, "외부 작업 커밋", project_id, body.title[:60])
+        res["slack"] = False
+        if body.post_to_slack:
+            try:
+                await mcp_notify(project_id, f"📥 *외부 작업 커밋* · {ctx.display_name or identity(ctx)} "
+                                             f"({body.client or '개인 AI'})\n*{res['title']}* · {res['artifact_type']} v{res['version']}")
+                res["slack"] = app.state.notifier is not None
+            except Exception:  # noqa: BLE001
+                log.warning("외부 작업 Slack 알림 실패", exc_info=True)
+        return res
+
+    # ---- 현황판 드릴다운 · 3대 시각화
+    @app.get("/api/agents/telemetry")
+    async def agents_telemetry(request: Request, hours: int = 24, include_test: Optional[bool] = None) -> dict[str, Any]:
+        ctx_of(request)
+        hours = max(6, min(hours, 72))
+        act = engine.telemetry.agent_activity(hours, include_test=_with_test(include_test))
+        running = {pid: a["run_id"] for pid, a in engine._active.items()}  # noqa: SLF001
+        rows = agent_telemetry_rows(act, running)
+        live = [{"project_id": pid, "run_id": rid, "project_name": engine.bb.get_project(pid).project_name}
+                for pid, rid in running.items()]
+        return {"hours": hours, "generated_at": act["generated_at"], "agents": rows, "running": live}
+
+    @app.get("/api/overview/segments")
+    async def overview_segments(request: Request, include_test: Optional[bool] = None) -> list[dict[str, Any]]:
+        """정식 과제별 멀티-트랙 세그먼트 (SegmentedTrackBar)."""
+        ctx = ctx_of(request)
+        visible = project_filter(ctx)
+        metas = engine.ax.all_project_meta()
+        out = []
+        for row in engine.bb.list_project_rows(_with_test(include_test)):
+            pid = row["project"].project_id
+            m = metas.get(pid, {})
+            if not visible(pid) or m.get("lifecycle_stage", "ACTIVE") != "ACTIVE":
+                continue
+            project = row["project"]
+            arts = engine.bb.list_artifacts(pid)
+            meta = ops.artifact_meta(pid)
+            run = engine.telemetry.latest_run(pid)
+            events = engine.telemetry.list_events(pid, run_id=run["run_id"], limit=500) if run else []
+            flow = flow_stages(project, arts, meta, run, events, None, stages=track_flow_stages(m.get("track_type", "")),
+                               has_brief=bool(m.get("has_brief")))
+            stage_agents = {st["key"]: set(st["agents"]) for st in track_flow_stages(m.get("track_type", ""))}
+            segs = []
+            for st in flow["stages"]:
+                rej = [e for e in events if e["status"] in ("rejected", "escalated")
+                       and e["agent_id"] in stage_agents.get(st["key"], set())]
+                segs.append({"key": st["key"], "label": st["label"], "status": st["status"],
+                             "artifact_count": st["artifact_count"], "rejections": len(rej),
+                             "reject_reason": rej[-1]["message"][:160] if rej else ""})
+            done = sum(1 for x in segs if x["status"] == "done")
+            out.append({"project_id": pid, "segments": segs, "current_index": flow["current_index"],
+                        "progress_pct": round(100 * done / len(segs)) if segs else 0,
+                        "rejections": sum(x["rejections"] for x in segs)})
+        return out
+
+    @app.get("/api/pending-actions")
+    async def pending_actions(request: Request, include_test: Optional[bool] = None) -> list[dict[str, Any]]:
+        """판단/승인 대기 큐: 팀장 승인 게이트 + 리뷰어 반려(재작성 중/에스컬레이션)."""
+        ctx = ctx_of(request)
+        visible = project_filter(ctx)
+        out = []
+        for p in service.list_active_projects(_with_test(include_test)):
+            if not visible(p["project_id"]) or p["signal"] == "ok":
+                continue
+            kind = "gate" if p["signal"] == "gate_waiting" else "review"
+            label = {"ppt_approval": "결과 PPT 승인", "escalation": "에스컬레이션 판단", "stage_input": "조건 입력 대기",
+                     "final": "최종 승인"}.get(p["gate_kind"], "팀장 승인") if kind == "gate" else "리뷰어 반려 · 재작성"
+            out.append({"project_id": p["project_id"], "project_name": p["project_name"], "kind": kind, "label": label,
+                        "gate_kind": p["gate_kind"], "issue": (p["issues"] or [""])[0][:200],
+                        "updated_at": p["latest_run_updated_at"] or p["updated_at"],
+                        "can_approve": kind == "gate" and ctx.can("approve_gates")
+                        and p["gate_kind"] not in ("stage_input",)})
+        return sorted(out, key=lambda x: (x["kind"] != "gate", x["updated_at"] or ""), reverse=False)
+
+    @app.get("/api/team/members/{key}")
+    async def member_detail(key: str, request: Request, days: int = 14) -> dict[str, Any]:
+        """팀원 행 클릭: 참여 채널 · 최근 Slack 메시지/업로드 타임라인 · BYOK/MCP 연결 상태 (키 정보 없음)."""
+        ctx = need("view_team_pulse")(request)
+        visible = project_filter(ctx)
+        pulse = ops.team_pulse(days=max(1, min(days, 90)))
+        m = next((x for x in pulse["members"] if x["key"] == key), None)
+        if m is None:
+            raise HTTPException(404, "팀원을 찾을 수 없습니다.")
+        since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        rows = ops.list_activity(since=since, limit=400)
+        mine = [r for r in rows if (m["slack_user_id"] and r["slack_user_id"] == m["slack_user_id"])
+                or (not m["slack_user_id"] and r["user_name"] == m["name"])]
+        timeline = [r if visible(r["project_id"]) else {**r, "summary": "(비공개 과제 활동)", "channel_name": "비공개 채널"}
+                    for r in mine][:60]
+        email = (m.get("email") or "").lower()
+        byok = engine.credentials.summary().get(email, []) if (engine.credentials is not None and email) else []
+        return {**m, "timeline": timeline, "byok_providers": byok,
+                "mcp_last_used": token_store.usage_summary().get(email, "") if email else ""}
+
+
     # ------------------------------------------------------------ WebSocket
-    # ================================================================ v0.7: 트랙 · 탐색방 · 정식 발의
+    # ================================================================ v0.7: 트랙 · 아이디어방 · 정식 발의
     @app.get("/api/tracks")
     async def tracks() -> list[dict[str, Any]]:
         return [t.to_dict() for t in TRACKS.values()]
@@ -1200,12 +1613,14 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     @app.post("/api/projects/{project_id}/promote", dependencies=[Depends(need("approve_gates")), Depends(rate_limited)])
     async def promote(project_id: str, body: PromoteBody, request: Request) -> dict[str, Any]:
-        """탐색방 → 정식 과제 발의 (트랙 확정 · 과제 코드 부여 · 심층리서치 착수)."""
+        """아이디어방 → 정식 과제 발의 (트랙 확정 · 과제 코드 부여 · 심층리서치 착수)."""
         project_or_404(project_id)
         if body.track_type and body.track_type not in TRACKS:
             raise HTTPException(400, f"track_type 은 {', '.join(TRACKS)} 중 하나여야 합니다.")
         if engine.is_busy(project_id):
             raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
+        if body.project_code and not re.fullmatch(r"[A-Z]{2,5}-\d{2,4}-\d{2,3}", body.project_code.strip()):
+            raise HTTPException(400, "과제 코드는 EZT-26-01 형식이어야 합니다.")
         meta = engine.ax.project_meta(project_id)
         if meta["lifecycle_stage"] == "ACTIVE" and meta["project_code"]:
             raise HTTPException(409, f"이미 정식 과제입니다 ({meta['project_code']}).")
@@ -1221,8 +1636,36 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 log.warning("Slack 발의 알림 실패", exc_info=True)
         spawn(run_job(project_id, thread_id, "정식 과제 발의",
                       lambda progress: engine.promote(project_id, body.track_type, thread_id,
-                                                      run_research=body.run_research, on_progress=progress)))
+                                                      run_research=body.run_research, on_progress=progress,
+                                                      brief_updates=clean_brief_updates(body.brief_updates),
+                                                      project_code=body.project_code)))
         return {"status": "started", "thread_id": thread_id}
+
+    @app.get("/api/projects/{project_id}/promote-draft")
+    async def promote_draft(project_id: str, request: Request) -> dict[str, Any]:
+        """v0.8 PromoteModal: 개요서 초안 + 추천 트랙 + 다음 과제 코드. 개요서가 없으면 has_brief=false."""
+        ensure_visible(request, project_id)
+        project = project_or_404(project_id)
+        meta = engine.ax.project_meta(project_id)
+        brief = meta["brief"] or {}
+        return {"project_id": project_id, "project_name": project.project_name, "has_brief": bool(brief),
+                "brief": brief, "lifecycle_stage": meta["lifecycle_stage"],
+                "suggested_code": meta["project_code"] or engine.ax.next_project_code(),
+                "recommended_track": brief.get("recommended_track") or meta["track_type"],
+                "tracks": [t.to_dict() for t in TRACKS.values()], "busy": engine.is_busy(project_id)}
+
+    @app.post("/api/projects/{project_id}/promote-draft",
+              dependencies=[Depends(need("approve_gates")), Depends(rate_limited)])
+    async def promote_draft_generate(project_id: str, request: Request) -> dict[str, Any]:
+        """아이디어방의 대화 · 첨부 PDF/PPT 를 분석해 발의 초안(개요서)을 지금 만든다 (30초~1분)."""
+        project_or_404(project_id)
+        if engine.is_busy(project_id):
+            raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
+        audit(request, "발의 초안 생성", project_id)
+        res = await engine.update_brief(project_id, f"web_{int(time.time())}")
+        if res.kind == "error":
+            raise HTTPException(502, res.message)
+        return await promote_draft(project_id, request)
 
     @app.put("/api/projects/{project_id}/track", dependencies=[Depends(need("approve_gates"))])
     async def put_track(project_id: str, body: PromoteBody, request: Request) -> dict[str, Any]:
@@ -1379,7 +1822,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def spa(full_path: str) -> Any:
-        if full_path.startswith(("api/", "ws/", "static/", "share/")) or full_path == "health":
+        if full_path.startswith(("api/", "ws/", "static/", "share/", "mcp")) or full_path == "health":
             raise HTTPException(404)
         if dist.exists():
             candidate = (dist / full_path).resolve()

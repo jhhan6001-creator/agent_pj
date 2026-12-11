@@ -1,6 +1,6 @@
-"""v0.7 탐색방 AI Intake & Brief 재구성 엔진 (명세서 v0.7 2.1).
+"""v0.7 아이디어방 AI Intake & Brief 재구성 엔진 (명세서 v0.7 2.1).
 
-탐색방(INCUBATING) 채널에 올라온 PPT/PDF 초안과 스레드 대화를 읽어
+아이디어방(IDEA) 채널에 올라온 PPT/PDF 초안과 스레드 대화를 읽어
 「프로젝트 개요서(ProjectBrief)」 4대 항목을 만들고 갱신한다.
 
 1. 과제 필요성 · 배경 · 1차 문헌적 근거 (최우선)
@@ -24,7 +24,7 @@ from .tracks import TRACKS, get_track
 log = logging.getLogger("rdax.intake")
 
 BRIEF_PROMPT = """\
-너는 뷰티디바이스 선행연구팀의 과제 기획 PM 이다. 팀이 탐색방에서 올린 초안 자료와 대화를 읽고
+너는 뷰티디바이스 선행연구팀의 과제 기획 PM 이다. 팀이 아이디어방에서 올린 초안 자료와 대화를 읽고
 「프로젝트 개요서」를 재구성한다. 선행연구팀의 본질은 '필요성 · 배경 · 문헌적 근거 확보' 이므로 1번 항목에 가장 공을 들인다.
 
 규칙
@@ -201,7 +201,7 @@ class IntakeBriefEngine:
         brief["updated_at"] = datetime.now(timezone.utc).isoformat()
         self.store.save_brief(project_id, brief)
         meta = self.store.project_meta(project_id)
-        if meta["lifecycle_stage"] == "INCUBATING":  # 발의 전에는 추천 트랙을 따라간다
+        if meta["lifecycle_stage"] == "IDEA":  # 발의 전에는 추천 트랙을 따라간다
             self.store.set_track(project_id, brief.get("recommended_track", ""))
         if brief.get("title") and project.project_name in ("", project.project_id):
             project.project_name = brief["title"][:80]

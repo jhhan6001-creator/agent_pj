@@ -24,7 +24,7 @@ if str(ROOT) not in sys.path:
 from core.config import load_settings  # noqa: E402
 from core.db_v07_migration import check, migrate  # noqa: E402
 
-STAGE_LABEL = {"INCUBATING": "탐색방", "ACTIVE": "정식 과제", "ARCHIVED": "보관"}
+STAGE_LABEL = {"IDEA": "아이디어방", "ACTIVE": "정식 과제", "ARCHIVED": "보관"}
 
 
 def print_check(info: dict) -> None:

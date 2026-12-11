@@ -53,6 +53,9 @@ PERMISSIONS: dict[str, tuple[str, bool, bool]] = {
     "approve_gates": ("승인 · 수정 요청 · PoC 헌장 수정", True, False),
     "manage_rules": ("경험 규칙 승인/보관", True, False),
     "manage_users_permissions": ("팀원 매핑 · 권한 설정 (관리자 모드)", True, False),
+    # v0.8: 팀원별 개인 LLM
+    "use_personal_llm": ("내 모델 설정: 개인 API 키 등록 · 개인 MCP 토큰 발급", True, True),
+    "commit_external_work": ("개인 AI 작업 결과 커밋 (MCP · 붙여넣기)", True, True),
 }
 DEFAULT_PERMISSIONS: dict[str, dict[str, bool]] = {
     "lead": {k: v[1] for k, v in PERMISSIONS.items()},

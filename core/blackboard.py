@@ -118,7 +118,7 @@ class Blackboard:
         with self._conn:
             self._conn.executescript(_SCHEMA)
         # v0.6 → v0.62 → v0.7: 신규 테이블/컬럼 (최초 1회 백업 후, 이미 적용됐으면 건너뜀)
-        from .db_v07_migration import migrate
+        from .db_v08_migration import migrate
 
         migrate(self.db_path)
 
@@ -154,10 +154,15 @@ class Blackboard:
         self.save_project(project)
         return project
 
+    def project_exists(self, project_id: str) -> bool:
+        """v0.8: 조회만 (get_project 와 달리 없으면 만들지 않는다)."""
+        with self._lock:
+            return self._conn.execute("SELECT 1 FROM projects WHERE project_id = ?", (project_id,)).fetchone() is not None
+
     @retry_locked
     def save_project(self, project: ProjectBlackboard) -> None:
         # v0.62: 처음 만들 때 is_test 자동 판별 (이후 저장에서는 그대로 둔다)
-        # v0.7: 처음 만들 때 lifecycle_stage 결정 (Slack 새 채널 → INCUBATING 탐색방, 그 외 ACTIVE)
+        # v0.7: 처음 만들 때 lifecycle_stage 결정 (Slack 새 채널 → IDEA 아이디어방, 그 외 ACTIVE)
         stage = self.initial_stage(project.project_id)
         with self._lock, self._conn:
             self._conn.execute(
@@ -168,9 +173,9 @@ class Blackboard:
             )
 
     def initial_stage(self, project_id: str) -> str:
-        """v0.7: 새 과제의 생명주기. incubate_new_slack=True 이고 실제 Slack 채널 ID 면 탐색방(INCUBATING)."""
+        """v0.7: 새 과제의 생명주기. incubate_new_slack=True 이고 실제 Slack 채널 ID 면 아이디어방(IDEA)."""
         if self.incubate_new_slack and SLACK_CHANNEL_ID.match(project_id or ""):
-            return "INCUBATING"
+            return "IDEA"
         return "ACTIVE"
 
     def project_is_test(self, project_id: str) -> bool:
