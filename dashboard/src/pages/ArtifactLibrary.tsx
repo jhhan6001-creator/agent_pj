@@ -96,17 +96,17 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
                           <input type="checkbox" className="h-4 w-4 accent-zinc-500" checked={picked.includes(i.artifact_id)}
                             onChange={() => toggle(i.artifact_id)} aria-label="부분 공유 선택" />
                         )}
-                        <FileText className="h-4 w-4 shrink-0 text-zinc-500" />
+                        <FileText className="h-4 w-4 shrink-0 text-zinc-400" />
                         <button className="min-w-0 flex-1 truncate text-left text-zinc-100 hover:text-zinc-300" onClick={() => open(i)}>{i.title}</button>
-                        <span className="hidden rounded bg-ink-800 px-1.5 py-0.5 text-[11px] text-zinc-300 md:inline">{i.sub_category}</span>
+                        <span className="hidden rounded bg-ink-800 px-1.5 py-0.5 text-xs text-zinc-300 md:inline">{i.sub_category}</span>
                         {lib.can_manage ? (
-                          <select className="rounded border border-line-strong bg-ink-950 px-1 py-0.5 text-[11px] text-zinc-300" value={i.visibility}
+                          <select className="rounded border border-line-strong bg-ink-950 px-1 py-0.5 text-xs text-zinc-300" value={i.visibility}
                             onChange={(e) => setVis(i, e.target.value)} title="공개 범위">
                             {Object.entries(VIS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                           </select>
-                        ) : <span className={`text-[11px] ${VIS[i.visibility]?.cls}`}>{i.visibility === "lead_only" && <Lock className="mr-0.5 inline h-3 w-3" />}{VIS[i.visibility]?.label}</span>}
-                        {i.file_url && <a className="text-zinc-500 hover:text-zinc-300" href={i.file_url} target="_blank" rel="noreferrer" title="파일 열기"><ExternalLink className="h-4 w-4" /></a>}
-                        <span className="w-24 text-right text-[11px] text-zinc-500">{fmtTime(i.created_at).slice(0, 12)}</span>
+                        ) : <span className={`text-xs ${VIS[i.visibility]?.cls}`}>{i.visibility === "lead_only" && <Lock className="mr-0.5 inline h-3 w-3" />}{VIS[i.visibility]?.label}</span>}
+                        {i.file_url && <a className="text-zinc-400 hover:text-zinc-300" href={i.file_url} target="_blank" rel="noreferrer" title="파일 열기"><ExternalLink className="h-4 w-4" /></a>}
+                        <span className="w-24 text-right text-xs text-zinc-400">{fmtTime(i.created_at).slice(0, 12)}</span>
                       </li>
                     ))}
                   </ul>
@@ -124,7 +124,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
               <button className="btn-primary" disabled={picked.length === 0 || picked.length > 5} onClick={share}>
                 <Link2 className="h-4 w-4" />선택 항목 부분 공유 패키지 생성
               </button>
-              <span className="text-[11px] text-zinc-500">예산·원가·사업성 줄은 자동으로 빠집니다 (최대 5건).</span>
+              <span className="text-xs text-zinc-400">예산·원가·사업성 줄은 자동으로 빠집니다 (최대 5건).</span>
             </div>
           )}
         </Card>
@@ -133,7 +133,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
       <div className="space-y-4">
         {preview && (
           <Card title={preview.item.title} icon={<FileText className="h-4 w-4 text-zinc-400" />}
-            right={<button className="text-xs font-normal text-zinc-500 hover:text-zinc-200" onClick={() => setPreview(null)}>닫기</button>}>
+            right={<button className="text-xs font-normal text-zinc-400 hover:text-zinc-200" onClick={() => setPreview(null)}>닫기</button>}>
             <div className="markdown max-h-[520px] overflow-y-auto px-4 py-2 text-sm">
               <ReactMarkdown remarkPlugins={[remarkGfm]}
                 urlTransform={(u) => (preview.item.file_url && !/^(https?:|data:|\/)/.test(u) ? preview.item.file_url.replace(/[^/]+$/, encodeURIComponent(u)) : u)}>
@@ -151,14 +151,14 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
                     <div className="flex items-center gap-2">
                       <span className="min-w-0 flex-1 truncate text-zinc-200">{s.title}</span>
                       {!s.revoked && !s.expired && <>
-                        <a className="text-zinc-500 hover:text-zinc-300" href={s.url} target="_blank" rel="noreferrer" title="열기"><ExternalLink className="h-4 w-4" /></a>
-                        <button className="text-zinc-500 hover:text-zinc-300" title="주소 복사"
+                        <a className="text-zinc-400 hover:text-zinc-300" href={s.url} target="_blank" rel="noreferrer" title="열기"><ExternalLink className="h-4 w-4" /></a>
+                        <button className="text-zinc-400 hover:text-zinc-300" title="주소 복사"
                           onClick={() => navigator.clipboard?.writeText(`${window.location.origin}${s.url}`).then(() => toast("주소를 복사했습니다.", "ok"))}><Copy className="h-4 w-4" /></button>
-                        <button className="text-zinc-500 hover:text-rose-400" title="회수"
+                        <button className="text-zinc-400 hover:text-rose-400" title="회수"
                           onClick={() => api.revokeShare(s.token).then(() => { toast("공유 링크를 회수했습니다.", "ok"); loadShares(); })}><Trash2 className="h-4 w-4" /></button>
                       </>}
                     </div>
-                    <div className="text-[11px] text-zinc-500">
+                    <div className="text-xs text-zinc-400">
                       {s.artifact_ids.length}건 · 민감 {s.removed_lines}줄 제외 · {s.revoked ? "회수됨" : s.expired ? "만료" : `${fmtTime(s.expires_at).slice(0, 6)} 까지`}
                     </div>
                   </li>

@@ -16,7 +16,7 @@ const parseEv = (v: string) => v.split("\n").map((l) => l.trim()).filter(Boolean
 function Field({ label, children, wide = false }: { label: string; children: React.ReactNode; wide?: boolean }) {
   return (
     <label className={`block ${wide ? "col-span-2" : ""}`}>
-      <span className="mb-1 block text-[11px] font-medium uppercase tracking-wider text-[#71717A]">{label}</span>
+      <span className="mb-1 block text-xs font-medium text-[#A1A1AA]">{label}</span>
       {children}
     </label>
   );
@@ -70,20 +70,20 @@ export default function PromoteModal({ projectId, onClose, toast, onDone }: {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
       <div role="dialog" aria-label="정식 프로젝트 발의" className="flex max-h-[90vh] w-[760px] max-w-full flex-col border border-line-inspect bg-ink-900">
         <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-5">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-[#71717A]">Promote</span>
-          <span className="text-[13px] font-medium text-zinc-100">아이디어방 → 정식 프로젝트 발의</span>
-          <button className="ml-auto rounded-sm p-1 text-zinc-500 hover:bg-ink-800" onClick={onClose} disabled={busy} aria-label="닫기"><X className="h-4 w-4" /></button>
+          <span className="text-xs font-medium text-[#A1A1AA]">Promote</span>
+          <span className="text-xs font-medium text-zinc-100">아이디어방 → 정식 프로젝트 발의</span>
+          <button className="ml-auto rounded-sm p-1 text-zinc-400 hover:bg-ink-800" onClick={onClose} disabled={busy} aria-label="닫기"><X className="h-4 w-4" /></button>
         </div>
-        {!d ? <div className="px-5 py-8 text-zinc-500">불러오는 중…</div> : (
+        {!d ? <div className="px-5 py-8 text-zinc-400">불러오는 중…</div> : (
           <div className="min-h-0 flex-1 overflow-y-auto">
             {!d.has_brief && (
               <div className="flex items-center gap-3 border-b border-line bg-ink-850 px-5 py-3">
-                <span className="flex-1 text-[13px] text-zinc-300">아직 초안이 없습니다. 아이디어방의 대화와 첨부 PDF/PPT 를 분석해 초안을 자동으로 작성합니다 (30초~1분).</span>
+                <span className="flex-1 text-xs text-zinc-300">아직 초안이 없습니다. 아이디어방의 대화와 첨부 PDF/PPT 를 분석해 초안을 자동으로 작성합니다 (30초~1분).</span>
                 <button className="btn-primary shrink-0" disabled={busy} onClick={draft}>{busy ? "작성 중…" : "초안 자동 작성"}</button>
               </div>
             )}
             {d.has_brief && (
-              <div className="flex items-center gap-3 border-b border-line px-5 py-2 text-[12px] text-zinc-500">
+              <div className="flex items-center gap-3 border-b border-line px-5 py-2 text-xs text-zinc-400">
                 AI 초안 · {d.brief.updated_at ? new Date(d.brief.updated_at).toLocaleString("ko-KR") : ""}
                 <button className="btn-ghost ml-auto px-2 py-1 text-xs" disabled={busy} onClick={draft}>{busy ? "작성 중…" : "대화 반영해 다시 작성"}</button>
               </div>
@@ -96,21 +96,21 @@ export default function PromoteModal({ projectId, onClose, toast, onDone }: {
                   {d.tracks.map((t) => <option key={t.track_type} value={t.track_type}>{t.name}{t.track_type === d.recommended_track ? " (추천)" : ""}</option>)}
                 </select>
               </Field>
-              {track && <div className="col-span-2 -mt-2 text-[12px] text-zinc-500">단계: {track.stages.map((s) => s.label).join(" → ")} · 제외: {track.excluded_label}</div>}
+              {track && <div className="col-span-2 -mt-2 text-xs text-zinc-400">단계: {track.stages.map((s) => s.label).join(" → ")} · 제외: {track.excluded_label}</div>}
               <Field label="필요성" wide><textarea className="input h-20" value={f.necessity} onChange={set("necessity")} /></Field>
               <Field label="배경 · 기존 기술의 한계" wide><textarea className="input h-16" value={f.background} onChange={set("background")} /></Field>
               <Field label="문헌적 근거 (한 줄에 하나 · '내용 — 출처')" wide><textarea className="input mono h-24" value={f.evidence} onChange={set("evidence")} /></Field>
               <Field label="필요 기술 (쉼표)"><input className="input" value={f.tech} onChange={set("tech")} /></Field>
               <Field label="재료 · 부품 (쉼표)"><input className="input" value={f.materials} onChange={set("materials")} /></Field>
               <Field label="개략 일정 (주)"><input className="input mono w-28" type="number" min={1} value={f.weeks} onChange={set("weeks")} /></Field>
-              <label className="flex items-end gap-2 pb-1.5 text-[13px] text-zinc-300">
+              <label className="flex items-end gap-2 pb-1.5 text-xs text-zinc-300">
                 <input type="checkbox" checked={f.research} onChange={set("research")} /> 확정 즉시 심층리서치(Flow) 시작
               </label>
             </div>
           </div>
         )}
         <div className="flex shrink-0 items-center gap-2 border-t border-line px-5 py-3">
-          <span className="text-[12px] text-zinc-500">확정하면 아이디어방이 정식 과제(ACTIVE)로 바뀌고 Slack 채널에 알림이 갑니다.</span>
+          <span className="text-xs text-zinc-400">확정하면 아이디어방이 정식 과제(ACTIVE)로 바뀌고 Slack 채널에 알림이 갑니다.</span>
           <button className="btn-ghost ml-auto" onClick={onClose} disabled={busy}>취소</button>
           <button className="btn-primary" disabled={busy || !d || !f.track || !f.title.trim()} onClick={submit}>정식 과제 확정 및 Flow 시작</button>
         </div>

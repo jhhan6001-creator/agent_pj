@@ -98,6 +98,16 @@ powershell -ExecutionPolicy Bypass -File scripts\register_task_scheduler.ps1 -St
 python -m pytest
 ```
 
+## v0.85 (개인 구독 워커 · 한글 가독성 · 일정·병목 달력)
+
+PC 확인: [docs/v0_85_PC_확인_가이드.md](docs/v0_85_PC_확인_가이드.md) · 스펙: `ax_v0_85.md`
+- **eztem-worker** (`worker/`, `core/worker_hub.py`): 팀원 PC 의 Claude Code / Codex / Gemini CLI 를 개인 구독으로 실행. 서버 `/ws/worker` WebSocket 에 개인 토큰으로 접속하고, 그 팀원이 시킨 텍스트·구조화 LLM 호출을 1순위로 처리 (2순위 개인 API 키, 3순위 팀 백업 키). 비용 0 으로 기록. 기본 주소 `wss://mcp.ziaco.dev/ws/worker` (`PUBLIC_WORKER_URL` 로 바꿈). 화면 `내 AI 연결` 에서 토큰 발급·ZIP 다운로드·명령 복사.
+- **한글 가독성**: 13px 미만 글자 제거, 사이드바 `글자 크기 [기본 15px | 크게 17px]` (rem 기준), 페이지 제목 아래 한 줄 설명, 표 행 52px, R&D 용어(보완 필요 / 기술 검토 완료 / 팀장 승인 대기 / AI 분석 작업 현황 / 설계·검토 기준 / 표준 레퍼런스 과제 / 지식·기준 관리 / 결과 PPT).
+- **리서치·근거 DB 하위 탭**: 문헌·자료 | 설계·검토 기준 | 표준 레퍼런스 과제. 팀원 열람·제안, 팀장 확정·수정·삭제 (`propose_rules`, `manage_rules`).
+- **병목·지연** (`core/bottlenecks.py`, 표 `project_bottlenecks`): Slack `@봇 병목 보고: …` 자동 해석 + 확인 카드([병목 해소 처리] [팀장 개입 요청]), 현황 홈 KPI `병목·지연` → 우측 상세창(D+N 순), 과제 줄 인라인 태그.
+- **일정·병목 달력** (FullCalendar MIT): 마일스톤·회의·병목 기간 레이어, 이벤트 클릭 → 상세창, 날짜 클릭 → 새 일정/병목, 마일스톤 드래그로 날짜 변경.
+- **DB v10** (`core/db_v085_migration.py`): 시작 시 자동 + 백업. 수동 `python scripts/migrate_v085.py --check`.
+
 ## v0.8 (Pro-LLM · BYOK · 개인 구독 MCP · Anti-Slop v2 UI)
 
 PC 확인: [docs/v0_8_PC_확인_가이드.md](docs/v0_8_PC_확인_가이드.md) · 스펙: `ax_v0_8_pro_llm.md`

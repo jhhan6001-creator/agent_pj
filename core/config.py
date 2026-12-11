@@ -141,6 +141,24 @@ class Settings:
     background_model: str = ""
     public_mcp_url: str = ""                  # 팀원 MCP 외부 주소 (예: https://mcp.ziaco.dev/mcp)
     public_url: str = ""                      # v0.62.1: 외부 접속 주소 (예: https://rd-ax.ziaco.dev). Slack 링크·공유 링크에 사용
+    # ---- v0.85: 개인 구독 워커 (eztem-worker) ----
+    worker_enabled: bool = True               # false 면 워커 연결은 받되 1순위 라우팅을 하지 않음
+    worker_timeout_s: float = 300.0           # 워커 작업 1건 최대 대기 (CLI 추론은 API 보다 느릴 수 있음)
+    public_worker_url: str = ""               # 워커 접속 주소 (비우면 PUBLIC_MCP_URL 호스트의 wss://<host>/ws/worker)
+
+    @property
+    def worker_ws_url(self) -> str:
+        """팀원 PC 워커가 접속할 주소. Cloudflare Access 가 없는 mcp.<도메인> 호스트를 기본으로 쓴다
+        (워커는 브라우저 로그인 화면을 통과할 수 없으므로 개인 토큰으로만 인증)."""
+        if self.public_worker_url:
+            return self.public_worker_url
+        import re as _re
+
+        for u in (self.public_mcp_url, self.public_url):
+            host = _re.sub(r"^https?://", "", u or "").split("/")[0]
+            if host:
+                return f"wss://{host}/ws/worker"
+        return f"ws://127.0.0.1:{self.dashboard_port}/ws/worker"
 
     def __post_init__(self) -> None:
         from .db_utils import qdrant_dir_name
@@ -320,5 +338,8 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         background_provider=_env("BACKGROUND_PROVIDER", "").lower(),
         background_model=_env("BACKGROUND_MODEL", ""),
         public_mcp_url=_env("PUBLIC_MCP_URL", "").strip().rstrip("/"),
+        worker_enabled=_env_bool("WORKER_ENABLED", True),
+        worker_timeout_s=float(_env("WORKER_TIMEOUT_SECONDS", "300")),
+        public_worker_url=_env("PUBLIC_WORKER_URL", "").strip().rstrip("/"),
     )
     return settings

@@ -106,7 +106,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
               <tbody>
                 {keys.map((k) => (
                   <tr key={k} className="border-t border-line">
-                    <td className="td"><div className="text-zinc-200">{perms.labels[k]}</div><div className="font-mono text-[10px] text-zinc-500">{k}</div></td>
+                    <td className="td"><div className="text-zinc-200">{perms.labels[k]}</div><div className="font-mono text-xs text-zinc-400">{k}</div></td>
                     {roles.map((r) => {
                       const on = !!perms.roles[r]?.[k];
                       const lk = locked(r, k);
@@ -124,7 +124,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                 ))}
               </tbody>
             </table>
-            <p className="px-4 py-2 text-[11px] text-zinc-500">저장 위치: {perms.saved_path} (기본값은 config/permissions.json). 코드 수정·재시작 없이 바로 적용됩니다.</p>
+            <p className="px-4 py-2 text-xs text-zinc-400">저장 위치: {perms.saved_path} (기본값은 config/permissions.json). 코드 수정·재시작 없이 바로 적용됩니다.</p>
           </div>
         )}
       </Card>
@@ -167,7 +167,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                           <td className="td"><input type="checkbox" className="h-4 w-4 accent-emerald-500" checked={e.is_active} onChange={(ev) => set({ is_active: ev.target.checked })} /></td>
                           <td className="td"><div className="flex gap-1">
                             <button className="btn-ghost py-0.5 text-xs" disabled={!edits[u.email]} onClick={() => saveUser(u.email, edits[u.email])}><Save className="h-3.5 w-3.5" /></button>
-                            <button className="text-zinc-500 hover:text-rose-400" onClick={() => delUser(u.email)}><Trash2 className="h-4 w-4" /></button>
+                            <button className="text-zinc-400 hover:text-rose-400" onClick={() => delUser(u.email)}><Trash2 className="h-4 w-4" /></button>
                           </div></td>
                         </tr>
                       );
@@ -175,7 +175,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                   </tbody>
                 </table>
               )}
-              {users.lead_emails.length > 0 && <p className="text-[11px] text-zinc-500">.env LEAD_EMAILS (표에 없어도 팀장): {users.lead_emails.join(", ")}</p>}
+              {users.lead_emails.length > 0 && <p className="text-xs text-zinc-400">.env LEAD_EMAILS (표에 없어도 팀장): {users.lead_emails.join(", ")}</p>}
             </div>
           )}
         </Card>
@@ -185,7 +185,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
             <ul className="divide-y divide-line">
               {projects.map((p) => (
                 <li key={p.project_id} className="flex items-center gap-3 px-4 py-2 text-sm">
-                  <span className="min-w-0 flex-1 truncate text-zinc-200">{p.project_name} {p.channel_name && <span className="text-xs text-zinc-500">{p.channel_name}</span>}</span>
+                  <span className="min-w-0 flex-1 truncate text-zinc-200">{p.project_name} {p.channel_name && <span className="text-xs text-zinc-400">{p.channel_name}</span>}</span>
                   <label className="flex items-center gap-2 text-xs text-zinc-400">
                     <input type="checkbox" className="h-4 w-4 accent-amber-500" checked={!!p.is_private} onChange={(e) => setPrivate(p, e.target.checked)} />
                     비공개 (팀원 숨김)

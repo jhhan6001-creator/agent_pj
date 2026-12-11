@@ -1,13 +1,52 @@
-// v0.7 리서치 · 근거 DB — Researcher 서브에이전트가 수집·검증한 문헌·특허·데이터시트·사내 RAG 근거 (Evidence Grade 필터)
+// v0.85 리서치 · 근거 DB — 공용 하위 탭: 문헌·자료 | 설계·검토 기준 | 표준 레퍼런스 과제
+//   문헌·자료: Researcher 서브에이전트가 수집·검증한 문헌·특허·데이터시트·사내 RAG 근거 (Evidence Grade 필터)
+//   설계·검토 기준 · 표준 레퍼런스 과제: 팀원 전원 열람·제안, 최종 확정/삭제는 팀장
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { api, type EvidenceList, type Project } from "../api/client";
+import DesignRules from "../components/DesignRules";
+import ReferenceCases from "../components/ReferenceCases";
 import { EvidenceTable, SOURCE_LABEL } from "../components/Workspace";
-import { Card, Kpi } from "../components/ui";
+import { Card, Kpi, PageHeader } from "../components/ui";
+
+type Tab = "docs" | "rules" | "reference";
+const TABS: { id: Tab; label: string; desc: string }[] = [
+  { id: "docs", label: "문헌·자료", desc: "AI 가 모으고 등급을 매긴 논문 · 특허 · 데이터시트 · 사내 리포트 근거입니다." },
+  { id: "rules", label: "설계·검토 기준", desc: "팀 고유의 필수 설계 제약과 체크리스트입니다. 누구나 제안하고, 팀장이 확정합니다." },
+  { id: "reference", label: "표준 레퍼런스 과제", desc: "완료된 우수 과제의 기획 구조 · 작업 분해 · 실제 일정 기준선입니다." },
+];
+const tabFromHash = (): Tab => {
+  const sub = location.hash.replace(/^#research\/?/, "");
+  return sub === "rules" || sub === "reference" ? sub : "docs";
+};
+
+export default function ResearchDbPage({ projects, tick, onOpen, toast }: {
+  projects: Project[]; tick: number; onOpen: (id: string) => void; toast: (t: string, tone?: "info" | "ok" | "err") => void;
+}) {
+  const [tab, setTabState] = useState<Tab>(tabFromHash);
+  const setTab = (t: Tab) => { setTabState(t); history.replaceState(null, "", `#research${t === "docs" ? "" : "/" + t}`); };
+  const cur = TABS.find((t) => t.id === tab)!;
+  return (
+    <div className="space-y-5">
+      <PageHeader title="리서치 · 근거 DB" desc={cur.desc} />
+      <div className="flex gap-1 border-b border-line" role="tablist">
+        {TABS.map((t) => (
+          <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
+            className={`-mb-px border-b-2 px-4 py-2.5 text-base transition ${tab === t.id ? "border-zinc-100 font-semibold text-zinc-100" : "border-transparent text-zinc-400 hover:text-zinc-200"}`}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tab === "docs" && <EvidenceTab projects={projects} tick={tick} onOpen={onOpen} />}
+      {tab === "rules" && <DesignRules tick={tick} projects={projects} toast={toast} />}
+      {tab === "reference" && <ReferenceCases tick={tick} projects={projects} onOpen={onOpen} toast={toast} />}
+    </div>
+  );
+}
 
 const GRADES = ["", "A", "B", "C"];
 
-export default function ResearchDbPage({ projects, tick, onOpen }: {
+function EvidenceTab({ projects, tick, onOpen }: {
   projects: Project[]; tick: number; onOpen: (id: string) => void;
 }) {
   const [pid, setPid] = useState("");
@@ -27,17 +66,13 @@ export default function ResearchDbPage({ projects, tick, onOpen }: {
   const s = data?.summary ?? {};
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-zinc-100">리서치 · 근거 DB</h1>
-        <p className="mt-1 text-sm text-zinc-500">
-          Researcher 서브에이전트(학술·문헌 / 특허·규제 / 배경·시장 / 부품·기술)가 모으고 근거 검증 에이전트가 등급을 매긴 근거입니다.
-          A 는 동료심사 논문·공식 데이터시트·공식 규제 문서, B 는 특허·App Note·사내 검증 리포트, C 는 일반 웹·추정치입니다.
-        </p>
-      </div>
+      <p className="text-xs leading-relaxed text-zinc-400">
+        A 는 동료심사 논문·공식 데이터시트·공식 규제 문서, B 는 특허·App Note·사내 검증 리포트, C 는 일반 웹·추정치입니다.
+      </p>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Grade A" value={s.A ?? 0} sub="논문 · 공식 데이터시트 · 규제 문서" />
         <Kpi label="Grade B" value={s.B ?? 0} sub="특허 · App Note · 사내 리포트" />
-        <Kpi label="Grade C" value={s.C ?? 0} tone={(s.C ?? 0) > 0 ? "text-amber-300/90" : "text-zinc-100"} sub="리뷰어 주의" />
+        <Kpi label="Grade C" value={s.C ?? 0} tone={(s.C ?? 0) > 0 ? "text-amber-300/90" : "text-zinc-100"} sub="기술 검토 시 주의" />
         <Kpi label="출처 미확인" value={s.unverified ?? 0} sub={verified ? "검증 통과만 보는 중" : "목록에 흐리게 표시"} />
       </div>
       <Card>
@@ -56,7 +91,7 @@ export default function ResearchDbPage({ projects, tick, onOpen }: {
             {Object.entries(SOURCE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
           <div className="relative min-w-[220px] flex-1">
-            <Search className="absolute left-2.5 top-2 h-4 w-4 text-zinc-600" />
+            <Search className="absolute left-2.5 top-2 h-4 w-4 text-zinc-400" />
             <input className="input pl-8" placeholder="주장 · RQ · 출처 검색" value={qInput}
               onChange={(e) => setQInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") setQ(qInput.trim()); }}
               onBlur={() => setQ(qInput.trim())} />

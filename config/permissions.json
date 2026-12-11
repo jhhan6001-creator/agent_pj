@@ -17,7 +17,9 @@
     "manage_rules": true,
     "manage_users_permissions": true,
     "use_personal_llm": true,
-    "commit_external_work": true
+    "commit_external_work": true,
+    "propose_rules": true,
+    "report_bottlenecks": true
   },
   "member": {
     "view_all_projects": true,
@@ -37,6 +39,8 @@
     "manage_rules": false,
     "manage_users_permissions": false,
     "use_personal_llm": true,
-    "commit_external_work": true
+    "commit_external_work": true,
+    "propose_rules": true,
+    "report_bottlenecks": true
   }
 }

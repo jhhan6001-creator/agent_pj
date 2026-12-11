@@ -213,6 +213,8 @@ class LLMClient:
         # v0.8 BYOK: 팀원 개인 키 보관소 (Engine 이 연결) + 개인 키별 SDK 클라이언트 캐시
         self.credentials: Any = None
         self._keyed: dict[tuple[str, str], Any] = {}
+        # v0.85: 1순위 = 요청한 팀원 PC 의 eztem-worker (개인 구독 CLI, 추가 API 비용 0원). Engine 이 연결
+        self.workers: Any = None
 
     # ------------------------------------------------------------ SDK 클라이언트
     def _keyed_client(self, kind: str, api_key: str) -> Any:
@@ -306,13 +308,45 @@ class LLMClient:
         # 잠시 제외된 제공사는 맨 뒤로 (전부 제외 상태면 원래 순서대로 시도)
         return healthy + [c for c in chain if c not in healthy]
 
+    async def _via_worker(self, provider: str, job: dict[str, Any]) -> Optional[tuple[Any, dict[str, Any]]]:
+        """v0.85 1순위: 요청한 팀원의 eztem-worker(개인 구독 CLI). 없거나 실패하면 None (→ 개인 키 → 팀 공용 키)."""
+        hub = self.workers
+        req = current_requester()
+        if hub is None or req is None or req.system or not req.email or not hub.available(req.email):
+            return None
+        schema = job.get("schema")
+        prompt = job["user"]
+        if schema is not None:
+            import json as _json
+
+            prompt += ("\n\n[출력 형식] 아래 JSON Schema 를 따르는 JSON 객체 하나만 출력하세요. 설명·코드펜스 없이 JSON 만.\n"
+                       + _json.dumps(schema.model_json_schema(), ensure_ascii=False))
+        try:
+            text, usage = await hub.run(req.email, system=job["system"], prompt=prompt, provider=provider)
+            if schema is not None:
+                result: Any = schema.model_validate_json(_extract_json(text))
+            else:
+                result = text
+        except Exception as exc:  # noqa: BLE001
+            log.warning("%s 님의 AI 워커 실행 실패 → 개인 키/팀 공용 키로 대체합니다: %s", req.email, _short(exc))
+            if "연결" in str(exc) or "시간 초과" in str(exc):
+                hub.mark_dead(req.email, 60)
+            return None
+        return result, {**usage, "billed_to": req.email, "worker": usage.get("engine", "")}
+
     async def _resilient(self, kind: str, provider: Provider, model: str, call: Any,
-                         avoid: Optional[str] = None) -> tuple[Any, dict[str, Any]]:
+                         avoid: Optional[str] = None, worker_job: Optional[dict[str, Any]] = None
+                         ) -> tuple[Any, dict[str, Any]]:
         """call(provider, model) 를 재시도하고, 계속 과부하면 키가 있는 다른 제공사로 넘긴다.
-        크레딧 부족(429 insufficient_quota)·키 오류(401/403)는 재시도 없이 바로 넘긴다."""
+        크레딧 부족(429 insufficient_quota)·키 오류(401/403)는 재시도 없이 바로 넘긴다.
+        v0.85: 1순위 eztem-worker(개인 구독) → 2순위 개인 API 키(BYOK) → 3순위 팀 공용 키."""
         retries = max(0, self.settings.llm_max_retries)
         last_exc: Optional[BaseException] = None
         origin = f"{provider}:{model}"
+        if worker_job is not None:
+            done = await self._via_worker(provider, worker_job)
+            if done is not None:
+                return done
         # v0.8 BYOK 1순위: 요청한 팀원의 개인 키. 실패하면 팀 공용 키로 이어서 (작업이 멈추지 않게)
         route = personal_route(self.credentials, provider, model)
         if route is not None:
@@ -397,7 +431,8 @@ class LLMClient:
     ) -> tuple[str, dict[str, Any]]:
         return await self._resilient(
             "text", provider, model,
-            lambda p, m, k: self._text_once(p, m, system_prompt, user_prompt, temperature, **_key(k)))
+            lambda p, m, k: self._text_once(p, m, system_prompt, user_prompt, temperature, **_key(k)),
+            worker_job={"system": system_prompt, "user": user_prompt})
 
     async def generate_structured(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str, response_schema: type[T],
@@ -406,7 +441,7 @@ class LLMClient:
         return await self._resilient(
             "structured", provider, model,
             lambda p, m, k: self._structured_once(p, m, system_prompt, user_prompt, response_schema, **_key(k)),
-            avoid=avoid)
+            avoid=avoid, worker_job={"system": system_prompt, "user": user_prompt, "schema": response_schema})
 
     async def generate_vision(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str,

@@ -23,11 +23,11 @@ function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
         <Icon className="h-4 w-4 shrink-0" />
         <div className="truncate text-sm font-semibold">{data.label}</div>
       </div>
-      <div className="mt-1 flex items-center justify-between text-[11px] opacity-80">
+      <div className="mt-1 flex items-center justify-between text-xs opacity-80">
         <span>{data.squad ? SQUAD_TAG[data.squad] ?? data.squad : data.kind === "gate" ? "팀장 승인" : data.kind === "reviewer" ? "교차 모델 감사" : "의도 분석"}</span>
         <span className="font-medium">{meta.label}</span>
       </div>
-      {data.message && <div className="mt-1 line-clamp-2 text-[11px] opacity-70">{data.message}</div>}
+      {data.message && <div className="mt-1 line-clamp-2 text-xs opacity-70">{data.message}</div>}
       <Handle type="source" position={Position.Right} className="!bg-zinc-500" />
     </div>
   );
@@ -144,7 +144,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
     <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
       <div className="space-y-5">
         <Card
-          title={<>실시간 에이전트 흐름도 <span className="font-normal text-zinc-500">· {project?.project_name ?? projectId}</span></>}
+          title={<>실시간 에이전트 흐름도 <span className="font-normal text-zinc-400">· {project?.project_name ?? projectId}</span></>}
           icon={<Workflow className="h-4 w-4 text-zinc-400" />}
           right={<>
             {project?.busy && canRun && (
@@ -205,7 +205,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
         </Card>
 
         <Card title="실행 타임라인" icon={<History className="h-4 w-4 text-zinc-400" />}
-          right={data?.run && <span className="text-xs font-normal text-zinc-500">{fmtTime(data.run.started_at)} · {data.run.status}</span>}>
+          right={data?.run && <span className="text-xs font-normal text-zinc-400">{fmtTime(data.run.started_at)} · {data.run.status}</span>}>
           <div className="max-h-72 overflow-y-auto">
             <table className="w-full">
               <thead className="sticky top-0 bg-ink-850">
@@ -214,8 +214,8 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
               <tbody>
                 {[...(data?.events ?? [])].reverse().map((e) => (
                   <tr key={e.id} className="border-t border-line/70">
-                    <td className="td whitespace-nowrap text-xs text-zinc-500">{fmtTime(e.created_at)}</td>
-                    <td className="td whitespace-nowrap text-xs">{e.agent_id}{e.task_id ? <span className="text-zinc-500"> · {e.task_id}</span> : null}</td>
+                    <td className="td whitespace-nowrap text-xs text-zinc-400">{fmtTime(e.created_at)}</td>
+                    <td className="td whitespace-nowrap text-xs">{e.agent_id}{e.task_id ? <span className="text-zinc-400"> · {e.task_id}</span> : null}</td>
                     <td className="td"><StatusPill status={e.status} /></td>
                     <td className="td text-xs text-zinc-300">{e.message}</td>
                     <td className="td whitespace-nowrap text-right text-xs text-zinc-400">
@@ -232,7 +232,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
       <div className="space-y-5">
         <Card title="노드 상세" icon={<Bot className="h-4 w-4 text-zinc-400" />}>
           {!selNode ? (
-            <Empty>흐름도에서 노드를 눌러 SummaryCard 와 리뷰 반려 사유를 확인하세요.</Empty>
+            <Empty>흐름도에서 노드를 눌러 요약 카드와 보완 필요 사유를 확인하세요.</Empty>
           ) : (
             <div className="space-y-4 p-4 text-sm">
               <div className="flex items-center gap-2">
@@ -256,7 +256,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                     {Object.keys(lastSummary.key_metrics ?? {}).length > 0 && (
                       <div className="grid grid-cols-2 gap-1 text-xs">
                         {Object.entries(lastSummary.key_metrics).map(([k, v]) => (
-                          <div key={k} className="rounded bg-ink-850 px-2 py-1"><span className="text-zinc-500">{k}</span> <span className="text-zinc-200">{String(v)}</span></div>
+                          <div key={k} className="rounded bg-ink-850 px-2 py-1"><span className="text-zinc-400">{k}</span> <span className="text-zinc-200">{String(v)}</span></div>
                         ))}
                       </div>
                     )}
@@ -268,11 +268,11 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
               )}
               {reviewEvents.length > 0 && (
                 <div>
-                  <div className="label">리뷰 기록 (ReviewIssue)</div>
+                  <div className="label">기술 검토 기록</div>
                   <div className="space-y-2">
                     {reviewEvents.map((r) => (
                       <div key={r.id} className="rounded-none border border-line bg-ink-950 p-2 text-xs">
-                        <div className="flex items-center gap-2"><StatusPill status={r.status} /><span className="text-zinc-500">{r.data.reviewer_model}</span></div>
+                        <div className="flex items-center gap-2"><StatusPill status={r.status} /><span className="text-zinc-400">{r.data.reviewer_model}</span></div>
                         {(r.data.issues ?? []).map((i: any, k: number) => (
                           <div key={k} className="mt-1.5">
                             <div className="text-amber-200">[{i.severity}/{i.category}] {i.description}</div>
@@ -295,9 +295,9 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                 <div className="space-y-1 text-xs">
                   {taskEvents.map((e) => (
                     <div key={e.id} className="flex gap-2">
-                      <span className="text-zinc-500">{fmtTime(e.created_at)}</span>
+                      <span className="text-zinc-400">{fmtTime(e.created_at)}</span>
                       <StatusPill status={e.status} />
-                      {e.model && <span className="text-zinc-500">{e.model}</span>}
+                      {e.model && <span className="text-zinc-400">{e.model}</span>}
                     </div>
                   ))}
                 </div>
@@ -308,8 +308,8 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
 
         <Card title="진행 메시지" icon={<History className="h-4 w-4 text-zinc-400" />}>
           <div className="max-h-64 space-y-1 overflow-y-auto p-3 text-xs">
-            {runProgress.length === 0 ? <div className="text-zinc-500">아직 없음</div> : runProgress.map((p, i) => (
-              <div key={i}><span className="text-zinc-500">{fmtTime(p.created_at)} </span>{p.message}</div>
+            {runProgress.length === 0 ? <div className="text-zinc-400">아직 없음</div> : runProgress.map((p, i) => (
+              <div key={i}><span className="text-zinc-400">{fmtTime(p.created_at)} </span>{p.message}</div>
             ))}
           </div>
         </Card>

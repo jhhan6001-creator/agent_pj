@@ -55,8 +55,8 @@ export default function ExternalWorkBar({ projectId, toast, onCommitted }: {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6">
           <div role="dialog" aria-label="외부 작업 결과 커밋" className="flex max-h-[90vh] w-[720px] max-w-full flex-col border border-line-inspect bg-ink-900">
             <div className="flex h-12 items-center border-b border-line px-5">
-              <span className="text-[13px] font-medium text-zinc-100">외부 작업 결과 붙여넣기 &amp; 커밋</span>
-              <button className="ml-auto rounded-sm p-1 text-zinc-500 hover:bg-ink-800" onClick={() => setOpen(false)} aria-label="닫기"><X className="h-4 w-4" /></button>
+              <span className="text-xs font-medium text-zinc-100">외부 작업 결과 붙여넣기 &amp; 커밋</span>
+              <button className="ml-auto rounded-sm p-1 text-zinc-400 hover:bg-ink-800" onClick={() => setOpen(false)} aria-label="닫기"><X className="h-4 w-4" /></button>
             </div>
             <div className="grid grid-cols-3 gap-3 overflow-y-auto px-5 py-4">
               <label className="col-span-2 block"><span className="label">제목</span>
@@ -69,12 +69,12 @@ export default function ExternalWorkBar({ projectId, toast, onCommitted }: {
                 <textarea className="input mono h-72" value={f.content} onChange={(e) => setF({ ...f, content: e.target.value })} /></label>
               <label className="block"><span className="label">사용한 AI</span>
                 <input className="input" value={f.client} onChange={(e) => setF({ ...f, client: e.target.value })} /></label>
-              <label className="col-span-2 flex items-end gap-2 pb-1.5 text-[13px] text-zinc-300">
+              <label className="col-span-2 flex items-end gap-2 pb-1.5 text-xs text-zinc-300">
                 <input type="checkbox" checked={f.slack} onChange={(e) => setF({ ...f, slack: e.target.checked })} /> Slack 과제 채널에도 알림
               </label>
             </div>
             <div className="flex items-center gap-2 border-t border-line px-5 py-3">
-              <span className="text-[12px] text-zinc-500">커밋하면 이 과제의 산출물(작성자: 나)로 등록되고 다른 에이전트가 참고합니다.</span>
+              <span className="text-xs text-zinc-400">커밋하면 이 과제의 산출물(작성자: 나)로 등록되고 다른 에이전트가 참고합니다.</span>
               <button className="btn-ghost ml-auto" onClick={() => setOpen(false)}>취소</button>
               <button className="btn-primary" disabled={busy || !f.title.trim() || !f.content.trim()} onClick={commit}>커밋</button>
             </div>

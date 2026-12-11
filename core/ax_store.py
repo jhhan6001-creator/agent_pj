@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Iterable, Optional
 
 from .db_utils import connect as db_connect, retry_locked
-from .db_v08_migration import migrate
+from .db_v085_migration import migrate
 from .tracks import DEFAULT_TRACK, normalize_track
 
 LIFECYCLE_STAGES = ("IDEA", "ACTIVE", "ARCHIVED")

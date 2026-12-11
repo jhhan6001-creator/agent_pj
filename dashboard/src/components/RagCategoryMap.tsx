@@ -101,7 +101,7 @@ export default function RagCategoryMap({ tick, projects, toast }: {
                     <h3 className="text-sm font-semibold text-zinc-100">{stats.tier_labels[t]}</h3>
                     <span className="ml-auto text-xs text-zinc-400">{tot ? `${tot.docs}건 · ${tot.chunks.toLocaleString()}청크` : "0건"}</span>
                   </div>
-                  {cells.length === 0 ? <div className="py-4 text-center text-xs text-zinc-600">문서 없음</div> : (
+                  {cells.length === 0 ? <div className="py-4 text-center text-xs text-zinc-400">문서 없음</div> : (
                     <ul className="space-y-1.5">
                       {cells.map((c) => {
                         const active = sel?.tier === c.tier && sel.category === c.category;
@@ -118,7 +118,7 @@ export default function RagCategoryMap({ tick, projects, toast }: {
                               <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink-800">
                                 <div className="h-full rounded-full" style={{ width: `${Math.max(4, (c.docs / maxDocs) * 100)}%`, background: SEQ }} />
                               </div>
-                              <div className="mt-0.5 flex justify-between text-[10px] text-zinc-500">
+                              <div className="mt-0.5 flex justify-between text-xs text-zinc-400">
                                 <span>청크 {c.chunks.toLocaleString()}</span><span>히트 {c.hits.toLocaleString()}</span>
                               </div>
                             </button>
@@ -137,7 +137,7 @@ export default function RagCategoryMap({ tick, projects, toast }: {
       {sel && stats && (
         <Card title={`${stats.tier_labels[sel.tier]} · ${stats.categories[sel.category] ?? sel.category} 문서 (${docs.length})`}
           icon={<Search className="h-4 w-4 text-zinc-400" />}
-          right={<button className="text-zinc-500 hover:text-zinc-200" onClick={() => setSel(null)}><X className="h-4 w-4" /></button>}>
+          right={<button className="text-zinc-400 hover:text-zinc-200" onClick={() => setSel(null)}><X className="h-4 w-4" /></button>}>
           {docs.length === 0 ? <Empty>문서가 없습니다.</Empty> : (
             <div className="max-h-96 overflow-y-auto">
               <table className="w-full">
@@ -148,7 +148,7 @@ export default function RagCategoryMap({ tick, projects, toast }: {
                 <tbody>
                   {docs.map((d) => (
                     <tr key={d.doc_id} className={`border-t border-line ${open?.doc_id === d.doc_id ? "bg-ink-800/40" : ""}`}>
-                      <td className="td">{d.source_file}<div className="text-[11px] text-zinc-500">{fmtTime(d.updated_at)}</div></td>
+                      <td className="td">{d.source_file}<div className="text-xs text-zinc-400">{fmtTime(d.updated_at)}</div></td>
                       <td className="td text-xs text-zinc-400">{projName(d.project_id)} · {d.domain}</td>
                       <td className="td">
                         <select className="input w-28 py-0.5 text-xs" value={d.category} disabled={!editable} onChange={(e) => setCategory(d, e.target.value)}>
@@ -180,14 +180,14 @@ export default function RagCategoryMap({ tick, projects, toast }: {
 
       {open && (
         <Card title={`청크 열람 · ${open.source_file}`} icon={<Search className="h-4 w-4 text-zinc-400" />}
-          right={<button className="text-zinc-500 hover:text-zinc-200" onClick={() => setOpen(null)}><X className="h-4 w-4" /></button>}>
+          right={<button className="text-zinc-400 hover:text-zinc-200" onClick={() => setOpen(null)}><X className="h-4 w-4" /></button>}>
           {chunks === null ? <Empty>불러오는 중…</Empty> : chunks.length === 0 ? <Empty>청크가 없습니다.</Empty> : (
             <ul className="max-h-[560px] divide-y divide-line overflow-y-auto">
               {chunks.map((c) => {
                 const editing = c.chunk_id in edit;
                 return (
                   <li key={c.chunk_id} className="px-4 py-3">
-                    <div className="mb-1 flex items-center gap-2 text-[11px] text-zinc-500">
+                    <div className="mb-1 flex items-center gap-2 text-xs text-zinc-400">
                       <span className="rounded bg-ink-800 px-1.5 text-zinc-300">p.{c.page_no} · #{c.chunk_no}</span>
                       {c.edited && <span className="text-zinc-300">수정됨 {fmtTime(c.edited_at)}</span>}
                       {c.approval_status === "quarantined" && <span className="text-amber-300">격리</span>}

@@ -2,32 +2,43 @@
 @tailwind components;
 @tailwind utilities;
 
-/* v0.8 · Monochrome Dark · Anti-Slop v2: 둥근 카드(rounded-xl/2xl) 금지 · 카드 사이 gap 금지 → 1px 헤어라인 직각 분할 그리드
-   본문 Pretendard 13px · 수치/코드/시간/토큰 JetBrains Mono 12px tabular-nums · 섹션 헤더 11px uppercase tracking-wider #71717A
+/* v0.85 · 한글 가독성: 13px 미만 금지 · 글자 크기 [기본 15px | 크게 17px] → rem 기반 일괄 확대
+   페이지 제목 22px · 섹션 제목 16px + 1줄 설명 13px #A1A1AA · 본문/표/메뉴 14~15px #E4E4E7 · KPI 30px · 표 행 52px
+   v0.8 · Monochrome Dark · Anti-Slop v2: 둥근 카드(rounded-xl/2xl) 금지 · 카드 사이 gap 금지 → 1px 헤어라인 직각 분할 그리드
+   본문 Pretendard 13px · 수치/코드/시간/토큰 JetBrains Mono 12px tabular-nums · 섹션 헤더 11px #71717A
    버튼·입력창·미니 태그만 rounded-sm(2px) 허용 */
+html { font-size: 15px; }
+html[data-font="large"] { font-size: 17px; }
 html, body, #root { height: 100%; }
-body { font-family: theme("fontFamily.sans"); background: #09090B; color: #E4E4E7; font-size: 13px; font-feature-settings: "tnum" 0; }
+body { font-family: theme("fontFamily.sans"); background: #09090B; color: #E4E4E7; font-size: 0.9333rem; line-height: 1.6; font-feature-settings: "tnum" 0; }
 
 @layer components {
   .card { @apply rounded-none border border-line bg-ink-850; }
-  .card-h { @apply flex h-10 items-center gap-2 border-b border-line px-4 text-[11px] font-medium uppercase tracking-wider text-[#71717A]; }
-  /* v0.8 헤어라인 그리드 */
-  .sec-h { @apply flex h-10 items-center gap-2 border-b border-line px-4 text-[11px] font-medium uppercase tracking-wider text-[#71717A]; }
-  .drow { @apply flex h-10 items-center gap-3 px-4 text-[13px]; }
-  .mono { @apply font-mono text-[12px]; font-variant-numeric: tabular-nums; }
-  .kpi-cell { @apply flex h-[76px] flex-col justify-center border-r border-line px-5 text-left transition hover:bg-ink-850; }
+  .card-h { @apply flex min-h-[3rem] items-center gap-2 border-b border-line px-4 text-base font-semibold text-[#F4F4F5]; }
+  /* v0.8 헤어라인 그리드 · v0.85 섹션 제목 16px */
+  .sec-h { @apply flex min-h-[3rem] items-center gap-2 border-b border-line px-4 text-base font-semibold text-[#F4F4F5]; }
+  .sec-d { @apply border-b border-line px-4 py-2 text-xs leading-relaxed text-[#A1A1AA]; }
+  .drow { @apply flex min-h-[3.4667rem] items-center gap-3 px-4 py-1.5 text-sm leading-relaxed text-[#E4E4E7]; }
+  .mono { @apply font-mono text-xs; font-variant-numeric: tabular-nums; }
+  .kpi-cell { @apply flex h-[6.4rem] flex-col justify-center border-r border-line px-5 text-left transition hover:bg-ink-850; }
+  .kpi-num { @apply font-mono text-3xl font-semibold tabular-nums text-white; }
+  .page-t { @apply text-2xl font-semibold tracking-tight text-[#FAFAFA]; }
+  .page-d { @apply text-xs leading-relaxed text-[#A1A1AA]; }
+  .trow { @apply h-[3.4667rem]; }
   .btn { @apply inline-flex items-center gap-1.5 rounded-sm px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40; }
   .btn-primary { @apply btn bg-zinc-100 text-zinc-900 hover:bg-white; }
   .btn-ok { @apply btn bg-zinc-100 text-zinc-900 hover:bg-white; }
   .btn-danger { @apply btn border border-rose-900/70 text-rose-300 hover:bg-rose-950/40; }
   .btn-ghost { @apply btn border border-line text-zinc-300 hover:bg-ink-800; }
-  .input { @apply w-full rounded-sm border border-line bg-ink-950 px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none; }
-  .label { @apply mb-1 block text-xs font-medium text-zinc-500; }
-  .th { @apply px-3 py-2 text-left text-[11px] font-medium uppercase tracking-wide text-zinc-500; }
-  .td { @apply px-3 py-2 align-top text-sm; }
+  .input { @apply w-full rounded-sm border border-line bg-ink-950 px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-500 focus:outline-none; }
+  .label { @apply mb-1 block text-xs font-medium text-[#A1A1AA]; }
+  .th { @apply px-3 py-2.5 text-left text-xs font-medium text-[#A1A1AA]; }
+  .td { @apply px-3 py-3 align-top text-sm leading-relaxed; }
   .num { font-variant-numeric: tabular-nums; }
-  .tag { @apply inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium text-zinc-400 bg-ink-800; }
-  .seg { @apply rounded-sm px-3 py-1.5 text-sm text-zinc-500 transition hover:text-zinc-200; }
+  .tag { @apply inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium text-zinc-300 bg-ink-800; }
+  .bn-tag { @apply inline-flex max-w-full items-center gap-1.5 truncate rounded-sm border border-amber-800/60 px-1.5 py-0.5 text-xs text-amber-300; }
+  .bn-tag-red { @apply border-rose-800/70 text-rose-300; }
+  .seg { @apply rounded-sm px-3 py-1.5 text-sm text-zinc-400 transition hover:text-zinc-200; }
   .seg-on { @apply bg-ink-800 text-zinc-100; }
 }
 
@@ -47,3 +58,51 @@ body { font-family: theme("fontFamily.sans"); background: #09090B; color: #E4E4E
 .react-flow__attribution { display: none; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: #2E2E34; border-radius: 4px; }
+
+/* ================================================================ v0.85 FullCalendar Monochrome Dark */
+.fc { --fc-border-color: #242429; --fc-page-bg-color: #09090B; --fc-neutral-bg-color: #141417;
+  --fc-neutral-text-color: #A1A1AA; --fc-today-bg-color: rgba(59,130,246,0.08); --fc-list-event-hover-bg-color: #141417;
+  --fc-event-bg-color: #1A1A1E; --fc-event-border-color: #3F3F46; --fc-event-text-color: #E4E4E7;
+  --fc-button-bg-color: #141417; --fc-button-border-color: #2E2E34; --fc-button-text-color: #E4E4E7;
+  --fc-button-hover-bg-color: #1A1A1E; --fc-button-hover-border-color: #3F3F46;
+  --fc-button-active-bg-color: #E4E4E7; --fc-button-active-border-color: #E4E4E7;
+  --fc-highlight-color: rgba(228,228,231,0.08); --fc-now-indicator-color: #EF4444;
+  font-size: 0.9333rem; color: #E4E4E7; }
+.fc .fc-toolbar-title { font-size: 1.2rem; font-weight: 600; color: #FAFAFA; }
+.fc .fc-button { font-size: 0.8667rem; border-radius: 2px; padding: 0.35rem 0.7rem; box-shadow: none !important; text-transform: none; }
+.fc .fc-button-primary:not(:disabled).fc-button-active, .fc .fc-button-primary:not(:disabled):active { color: #09090B; }
+.fc .fc-col-header-cell-cushion, .fc .fc-daygrid-day-number, .fc .fc-list-day-text, .fc .fc-list-day-side-text { color: #A1A1AA; font-size: 0.8667rem; font-weight: 500; text-decoration: none; }
+.fc .fc-day-today .fc-daygrid-day-number { color: #FAFAFA; font-weight: 700; }
+.fc .fc-daygrid-day-frame { min-height: 7rem; }
+.fc .fc-scrollgrid, .fc-theme-standard td, .fc-theme-standard th { border-color: #242429; }
+.fc .fc-event { border-radius: 2px; font-size: 0.8667rem; line-height: 1.35; padding: 1px 4px; cursor: pointer; }
+.fc .fc-daygrid-event-dot { display: none; }
+.fc .fc-event-title { font-weight: 500; }
+.fc .fc-list { border-color: #242429; }
+.fc .fc-list-event td { border-color: #1F1F23; font-size: 0.9333rem; }
+.fc .fc-list-empty { background: #09090B; color: #A1A1AA; }
+.fc .fc-timegrid-slot-label-cushion, .fc .fc-timegrid-axis-cushion { color: #A1A1AA; font-size: 0.8667rem; }
+.fc .fc-more-link { color: #A1A1AA; font-size: 0.8667rem; }
+.fc .fc-popover { background: #0E0E11; border-color: #2E2E34; }
+.fc .fc-popover-header { background: #141417; color: #E4E4E7; }
+/* 과제 마일스톤: 화이트/그레이 보더 바 */
+.fc .ev-milestone { background: #141417; border: 1px solid #E4E4E7; color: #F4F4F5; }
+.fc .ev-milestone.ev-st-done { border-color: #52525B; color: #A1A1AA; text-decoration: line-through; }
+/* 필요 미팅·리뷰: 블루 포인트 바 */
+.fc .ev-meeting { background: rgba(59,130,246,0.16); border: 1px solid #3B82F6; border-left-width: 3px; color: #DBEAFE; }
+.fc .ev-meeting.ev-st-done { opacity: 0.55; }
+/* 병목·지연 구간: 앰버/레드 점선 경고 바 */
+.fc .ev-bottleneck { background: repeating-linear-gradient(135deg, rgba(245,158,11,0.16) 0 6px, rgba(245,158,11,0.06) 6px 12px);
+  border: 1px dashed #F59E0B; color: #FDE68A; }
+.fc .ev-bottleneck.ev-alert-red { background: repeating-linear-gradient(135deg, rgba(239,68,68,0.18) 0 6px, rgba(239,68,68,0.06) 6px 12px);
+  border-color: #EF4444; color: #FECACA; }
+.fc .ev-bottleneck.ev-bn-resolved { background: transparent; border-color: #3F3F46; color: #71717A; text-decoration: line-through; }
+.fc .fc-list-event.ev-milestone, .fc .fc-list-event.ev-meeting, .fc .fc-list-event.ev-bottleneck { background: transparent; border: 0; }
+.fc .fc-list-event-dot { border-color: #E4E4E7; }
+.fc .fc-list-event.ev-meeting .fc-list-event-dot { border-color: #3B82F6; }
+.fc .fc-list-event.ev-bottleneck .fc-list-event-dot { border-color: #F59E0B; }
+.fc .fc-list-event.ev-alert-red .fc-list-event-dot { border-color: #EF4444; }
+.fc-event-mirror { opacity: 0.7; }
+/* v0.85: 흐름도 라이브러리 기본 글자(10~12px)도 13px 이상으로 */
+.react-flow__edge-text { font-size: 0.8667rem; }
+.react-flow__node-input, .react-flow__node-default, .react-flow__node-output, .react-flow__node-group { font-size: 0.8667rem; }

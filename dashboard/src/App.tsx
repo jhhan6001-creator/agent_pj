@@ -1,4 +1,4 @@
-// v0.8 이지템 선행연구팀 AX — 현황 홈(드릴다운 인스펙터) · 과제 워크스페이스 · 리서치·근거 · 파이프라인 · 내 모델 설정
+// v0.85 이지템 선행연구팀 AX — 현황 홈(드릴다운 인스펙터) · 일정·병목 달력 · 과제 워크스페이스 · 리서치·근거 DB · 지식·기준 관리 · 내 AI 연결
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, useEventStream, type BusEvent, type Health, type Project } from "./api/client";
 import AppShell, { hashToRoute, routeToHash, type Route } from "./layouts/AppShell";
@@ -6,7 +6,8 @@ import StatusHome from "./pages/StatusHome";
 import ProjectWorkspace from "./pages/ProjectWorkspace";
 import ResearchDbPage from "./pages/ResearchDbPage";
 import PipelineImprovePage from "./pages/PipelineImprovePage";
-import MyModelSettings from "./pages/MyModelSettings";
+import MyAiConnectionPage from "./pages/MyAiConnectionPage";
+import ScheduleCalendarPage from "./pages/ScheduleCalendarPage";
 import { clean } from "./components/ui";
 import { useAuth } from "./context/AuthContext";
 
@@ -51,7 +52,7 @@ export default function App() {
   const connected = useEventStream((e) => {
     if (e.type === "hello") return;
     if (e.type === "permissions") reloadAuth();
-    if (e.type === "progress" || e.type === "result" || e.type === "audit") {
+    if (e.type === "progress" || e.type === "result" || e.type === "audit" || e.type === "bottleneck") {
       setProgress((p) => [...p.slice(-199), { ...e, created_at: e.created_at || new Date().toISOString() }]);
     }
     if (e.type === "result") {
@@ -86,7 +87,8 @@ export default function App() {
   const isLead = can("manage_rules") || can("manage_users_permissions");
   useEffect(() => {
     if (!me) return;
-    if ((route.page === "improve" && !isLead) || (route.page === "research" && !can("view_artifacts"))) go({ page: "home" });
+    if ((route.page === "improve" && !isLead) || (route.page === "research" && !can("view_artifacts"))
+      || (route.page === "calendar" && !can("view_milestones_meetings"))) go({ page: "home" });
   }, [me, route, isLead, can, go]);
   useEffect(() => { if (me) { loadProjects(); setTick((t) => t + 1); } }, [me?.role, me?.preview, me?.permissions, loadProjects]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -98,8 +100,9 @@ export default function App() {
       {authError && <div className="mb-4 rounded-sm border border-rose-900/70 px-4 py-2 text-sm text-rose-300">{authError}</div>}
       {me && !me.active && <div className="mb-4 rounded-sm border border-rose-900/70 px-4 py-2 text-sm text-rose-300">비활성화된 계정입니다. 팀장에게 문의하세요.</div>}
       {route.page === "home" && <StatusHome projects={projects} tick={tick} progress={progress} onOpen={open} toast={toast} reload={loadProjects} />}
-      {route.page === "research" && <ResearchDbPage projects={projects} tick={tick} onOpen={open} />}
-      {route.page === "models" && <MyModelSettings toast={toast} />}
+      {route.page === "calendar" && <ScheduleCalendarPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
+      {route.page === "research" && <ResearchDbPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
+      {route.page === "models" && <MyAiConnectionPage toast={toast} />}
       {route.page === "improve" && <PipelineImprovePage projects={projects} tick={tick} toast={toast} reloadProjects={loadProjects} />}
       {route.page === "project" && (
         <ProjectWorkspace key={route.id} projectId={route.id} project={project} tick={tick} progress={progress}

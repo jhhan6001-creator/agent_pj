@@ -52,7 +52,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     { id: "brief", label: "개요 · 근거", show: true },
     { id: "spec", label: "스펙 · 산출물 · 결과 PPT", show: can("view_artifacts") && !incubating },
     { id: "files", label: "세부 산출물", show: can("view_artifacts") && !incubating },
-    { id: "flow", label: "에이전트 흐름도", show: !incubating },
+    { id: "flow", label: "AI 분석 흐름도", show: !incubating },
   ];
   const curSub = subs.find((s) => s.id === sub && s.show) ? sub : "brief";
   const verified = evs.filter((e) => e.verified_by_sub_verifier);
@@ -61,16 +61,18 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     <div className="space-y-5">
       <header className="space-y-3">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-zinc-100">{name}</h1>
-          {project?.channel_name && <span className="text-sm text-zinc-500">{project.channel_name}</span>}
-          {info?.project_code && <span className="num text-sm text-zinc-500">{info.project_code}</span>}
+          <h1 className="page-t">{name}</h1>
+          {project?.channel_name && <span className="text-sm text-zinc-400">{project.channel_name}</span>}
+          {info?.project_code && <span className="num text-sm text-zinc-400">{info.project_code}</span>}
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-zinc-400">
+        <p className="page-d">{incubating ? "정식 과제 전, 이슈와 자료를 자유롭게 공유·논의하는 아이디어방입니다." : "이 과제의 개요서 · 근거 · 산출물 · AI 분석 흐름을 단계별로 확인하고 승인합니다."}
+          {project?.bottleneck_tag && <span className={`bn-tag ml-2 ${project.bottleneck_alert === "red" ? "bn-tag-red" : ""}`}>{project.bottleneck_tag}</span>}</p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-400">
           <span>트랙: <span className="text-zinc-200">{incubating ? "미확정 (아이디어방)" : flow?.track_name ?? project?.track_name}</span></span>
-          {incubating ? <span className="text-zinc-500">아이디어방 단계</span>
-            : <span className="flex items-center gap-2">{project && <SignalBadge signal={project.signal} />}<span className="num text-zinc-500">({step}/{flow?.stages.length ?? 0}단계)</span></span>}
+          {incubating ? <span className="text-zinc-400">아이디어방 단계</span>
+            : <span className="flex items-center gap-2">{project && <SignalBadge signal={project.signal} />}<span className="num text-zinc-400">({step}/{flow?.stages.length ?? 0}단계)</span></span>}
           {busy && <span className="text-zinc-300">실행 중</span>}
-          {project?.updated_at && <span className="text-zinc-600">갱신 {fmtAgo(project.updated_at)}</span>}
+          {project?.updated_at && <span className="text-zinc-400">갱신 {fmtAgo(project.updated_at)}</span>}
           <div className="ml-auto"><ExternalWorkBar projectId={projectId} toast={toast} onCommitted={() => { reload(); load(); }} /></div>
         </div>
         {!incubating && <TrackStepper flow={flow} />}
@@ -81,7 +83,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
           <div className="flex flex-wrap items-end gap-3 px-5 py-4">
             <div className="min-w-[240px] flex-1">
               <div className="text-sm font-medium text-zinc-100">아이디어방 · 자유 논의</div>
-              <div className="mt-0.5 text-xs text-zinc-500">
+              <div className="mt-0.5 text-xs text-zinc-400">
                 무거운 파이프라인은 돌지 않습니다. Slack 에서 <span className="mono">@봇 요약</span> · <span className="mono">@봇 근거조사</span> 로 가볍게 쓰고,
                 준비되면 팀장이 [정식 프로젝트 발의] 로 초안(과제명 · 코드 · 트랙 · 필요성/근거 · 일정)을 확인해 정식 과제로 전환합니다.
               </div>
@@ -102,7 +104,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             )}
           </div>
           {track && (
-            <div className="border-t border-line px-5 py-2.5 text-xs text-zinc-500">
+            <div className="border-t border-line px-5 py-2.5 text-xs text-zinc-400">
               {(() => { const t = tracks.find((x) => x.track_type === track); return t ? `단계: ${t.stages.map((s) => s.label).join(" → ")} · 제외: ${t.excluded_label}` : ""; })()}
             </div>
           )}
@@ -124,7 +126,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       {curSub === "brief" && (
         <div className="space-y-5">
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-            <Card title="프로젝트 개요서" right={info?.brief?.updated_at ? <span className="text-xs font-normal text-zinc-500">{fmtAgo(info.brief.updated_at)} 갱신</span> : null}>
+            <Card title="프로젝트 개요서" right={info?.brief?.updated_at ? <span className="text-xs font-normal text-zinc-400">{fmtAgo(info.brief.updated_at)} 갱신</span> : null}>
               <div className="px-5 py-4">
                 {info?.brief && Object.keys(info.brief).length
                   ? <BriefView brief={info.brief} tracks={tracks} />
@@ -146,19 +148,19 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
                 </Card>
               )}
               {!incubating && can("manage_rules") && (
-                <Card title="모범 과제로 등록">
+                <Card title="표준 레퍼런스 과제로 지정">
                   <div className="space-y-2 px-4 py-3">
-                    <div className="text-xs text-zinc-500">완료된 과제의 개요서 · 트랙 · 실제 작업/소요일정 · 근거 매트릭스를 저장해, 다음 아이디어방 개요서의 기준선으로 씁니다.</div>
-                    <textarea className="input h-16" placeholder="핵심 교훈 (예: GaN 보드 외주 리드타임 3주, 프로브 접지 길이 주의)"
+                    <div className="text-xs text-zinc-400">완료된 과제의 개요서 · 트랙 · 실제 작업/소요일정 · 근거 매트릭스를 저장해, 다음 아이디어방 개요서의 기준선으로 씁니다.</div>
+                    <textarea className="input h-16" placeholder="핵심 시사점 (예: GaN 보드 외주 리드타임 3주, 프로브 접지 길이 주의)"
                       value={lessons} onChange={(e) => setLessons(e.target.value)} />
-                    <button className="btn-ghost" onClick={() => act(() => api.addGolden(projectId, lessons), "모범 과제로 등록했습니다.")}>모범 과제로 등록</button>
+                    <button className="btn-ghost" onClick={() => act(() => api.addGolden(projectId, lessons), "표준 레퍼런스 과제로 지정했습니다.")}>표준 레퍼런스 과제로 지정</button>
                   </div>
                 </Card>
               )}
             </div>
           </div>
           {can("view_artifacts") && !incubating && (
-            <Card title="근거 매트릭스 (Evidence Table)" right={<span className="num text-xs font-normal text-zinc-500">
+            <Card title="근거 매트릭스 (Evidence Table)" right={<span className="num text-xs font-normal text-zinc-400">
               검증 {verified.length} · A {verified.filter((e) => e.evidence_grade === "A").length} · B {verified.filter((e) => e.evidence_grade === "B").length} · C {verified.filter((e) => e.evidence_grade === "C").length}
             </span>}>
               <EvidenceTable items={evs} />

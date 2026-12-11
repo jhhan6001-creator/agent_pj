@@ -19,6 +19,35 @@ export interface Charter {
   regulatory_boundary: string;
 }
 
+// ---------------------------------------------------------------- v0.85 병목·지연 / 달력 / 워커
+export type BnCategory = "cross_team" | "vendor" | "parts" | "internal" | "approval";
+export type BnStatus = "open" | "escalated" | "resolved";
+export interface Bottleneck {
+  id: string; project_id: string; project_name?: string; project_code?: string; milestone_id: string | null;
+  category: BnCategory; category_label: string; title: string; counterparty: string; impact_summary: string;
+  owner_email: string; reported_by: string; source: string; reported_at: string; reported_date: string;
+  expected_resolve_date: string; status: BnStatus; status_label: string; resolved_at: string; resolution_note: string;
+  days_open: number; d_label: string; overdue: boolean; days_to_resolve: number | null; alert: "" | "amber" | "red";
+}
+export interface BnSummary {
+  open: number; escalated: number; overdue: number; alert: number; max_days: number;
+  by_category: { category: BnCategory; label: string; count: number }[];
+}
+export interface BnList { items: Bottleneck[]; summary: BnSummary; categories: { id: BnCategory; label: string }[]; can_report: boolean; can_delete: boolean }
+export interface BnParsed { title: string; category: BnCategory; counterparty: string; impact_summary: string; expected_resolve_date: string }
+export interface CalEvent {
+  id: string; title: string; start: string; end?: string; allDay: boolean; classNames: string[]; editable: boolean;
+  extendedProps: Record<string, any> & { kind: "milestone" | "meeting" | "bottleneck"; ref_id: string; project_id: string; project_name: string; status: string };
+}
+export interface CalFeed { events: CalEvent[]; summary: BnSummary; can_edit: boolean; can_report: boolean }
+export interface WorkerConnInfo { conn_id: string; engines: string[]; default_engine: string; hostname: string; version: string; connected_at: string; running_jobs: number; done_jobs: number; failed_jobs: number; last_seen_sec: number }
+export interface MyWorker {
+  email: string; online: boolean; enabled: boolean; server_enabled: boolean; engines: string[]; preferred_engine: string;
+  active_engine: string; active_label: string; connections: WorkerConnInfo[]; server_url: string; public: boolean;
+  engines_all: { id: string; label: string }[]; command: string; tokens: McpToken[]; byok: string[];
+  team_fallback_limit_usd: number; routing: string[];
+}
+
 export interface Project {
   is_private?: boolean;
   project_id: string;
@@ -45,6 +74,10 @@ export interface Project {
   project_code?: string;
   has_brief?: boolean;
   channel_name?: string;
+  // v0.85: 병목 인라인 태그 '병목 1건 (기구설계 지연 D+4)'
+  bottleneck_count?: number;
+  bottleneck_tag?: string;
+  bottleneck_alert?: "" | "amber" | "red";
 }
 
 // v0.61: 실패·중단·비용 차단된 실행은 [이 단계부터 재시도] 가능
@@ -70,7 +103,7 @@ export interface ExecEvent {
 
 export interface BusEvent {
   type: "execution" | "progress" | "result" | "project" | "rules" | "rag" | "hello" | "audit"
-    | "team_activity" | "milestones" | "permissions" | "cost_limit";
+    | "team_activity" | "milestones" | "permissions" | "cost_limit" | "bottleneck" | "worker";
   project_id?: string;
   message?: string;
   kind?: string;
@@ -208,7 +241,8 @@ export type Perm =
   | "manage_milestones_meetings" | "view_artifacts" | "view_lead_only_artifacts" | "manage_artifacts"
   | "create_partial_share" | "view_rag_map" | "edit_delete_rag" | "view_api_costs" | "run_commands"
   | "approve_gates" | "manage_rules" | "manage_users_permissions"
-  | "use_personal_llm" | "commit_external_work"; // v0.8
+  | "use_personal_llm" | "commit_external_work" // v0.8
+  | "propose_rules" | "report_bottlenecks"; // v0.85
 
 export interface AuthMe {
   email: string | null;
@@ -547,6 +581,22 @@ export const api = {
   contextPack: (projectId: string) => req<{ markdown: string }>("GET", `/api/projects/${enc(projectId)}/context-pack`),
   externalCommit: (projectId: string, body: { stage: string; title: string; content_md: string; post_to_slack: boolean; client?: string }) =>
     req<{ artifact_id: string; artifact_type: string; version: number; slack: boolean }>("POST", `/api/projects/${enc(projectId)}/external-commit`, body),
+  // v0.85
+  bottlenecks: (projectId = "", status: "open" | "resolved" | "all" = "open") =>
+    req<BnList>("GET", `/api/bottlenecks?project_id=${enc(projectId)}&status=${status}`),
+  parseBottleneck: (text: string) => req<BnParsed>("POST", "/api/bottlenecks/parse", { text }),
+  createBottleneck: (body: Partial<Bottleneck>) => req<Bottleneck>("POST", "/api/bottlenecks", body),
+  updateBottleneck: (id: string, body: Partial<Bottleneck>) => req<Bottleneck>("PATCH", `/api/bottlenecks/${enc(id)}`, body),
+  resolveBottleneck: (id: string, note: string) => req<Bottleneck>("POST", `/api/bottlenecks/${enc(id)}/resolve`, { feedback: note }),
+  deleteBottleneck: (id: string) => req("DELETE", `/api/bottlenecks/${enc(id)}`),
+  calendar: (start: string, end: string, layers: string[], projectId = "") =>
+    req<CalFeed>("GET", `/api/calendar/events?start=${enc(start)}&end=${enc(end)}&layers=${enc(layers.join(","))}&project_id=${enc(projectId)}`),
+  goldenPublic: () => req<{ items: GoldenCase[]; can_manage: boolean }>("GET", "/api/golden-cases"),
+  editRule: (id: string, body: { domain?: string; rule_text?: string }) => req<Rule>("PUT", `/api/rules/${enc(id)}`, body),
+  deleteRule: (id: string) => req("DELETE", `/api/rules/${enc(id)}`),
+  myWorker: () => req<MyWorker>("GET", "/api/me/worker"),
+  putWorker: (body: { preferred_engine?: string; enabled?: boolean }) => req<MyWorker>("PUT", "/api/me/worker", body),
+  issueWorkerToken: (label: string) => req<McpToken & { token: string; command: string; server_url: string }>("POST", "/api/me/worker/token", { label }),
   newIdea: (name: string, note = "") => req<{ project_id: string }>("POST", "/api/ideas", { name, note }),
   promoteDraft: (projectId: string) => req<PromoteDraft>("GET", `/api/projects/${enc(projectId)}/promote-draft`),
   generateDraft: (projectId: string) => req<PromoteDraft>("POST", `/api/projects/${enc(projectId)}/promote-draft`),

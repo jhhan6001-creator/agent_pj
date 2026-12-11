@@ -362,3 +362,12 @@ class PMOAgentOutputLLM(BaseModel):
 
 
 AgentOutputLLM.model_rebuild()
+
+
+class BottleneckParseLLM(BaseModel):
+    """v0.85: Slack 병목·지연 보고 문장 → 구조화."""
+    title: str
+    category: str = "cross_team"
+    counterparty: str = ""
+    impact_summary: str = ""
+    expected_resolve_date: str = ""

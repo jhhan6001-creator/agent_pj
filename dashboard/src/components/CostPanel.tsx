@@ -58,10 +58,10 @@ export default function CostPanel({ tick, projects }: { tick: number; projects: 
               <ResponsiveContainer>
                 <BarChart data={daily} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid stroke="#1e293b" vertical={false} />
-                  <XAxis dataKey="day" tick={{ fill: "#94a3b8", fontSize: 11 }} axisLine={{ stroke: "#334155" }} tickLine={false} />
-                  <YAxis tick={{ fill: "#94a3b8", fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={(v) => `$${v}`} width={52} />
+                  <XAxis dataKey="day" tick={{ fill: "#94a3b8", fontSize: 13 }} axisLine={{ stroke: "#334155" }} tickLine={false} />
+                  <YAxis tick={{ fill: "#94a3b8", fontSize: 13 }} axisLine={false} tickLine={false} tickFormatter={(v) => `$${v}`} width={52} />
                   <Tooltip content={<ChartTooltip unit="usd" />} cursor={{ fill: "rgba(148,163,184,0.08)" }} />
-                  <Legend wrapperStyle={{ fontSize: 12 }} formatter={(v) => <span style={{ color: "#cbd5e1" }}>{v}</span>} />
+                  <Legend wrapperStyle={{ fontSize: 13 }} formatter={(v) => <span style={{ color: "#cbd5e1" }}>{v}</span>} />
                   {presentProviders.map((p, i) => (
                     <Bar key={p.key} dataKey={p.key} name={p.label} stackId="cost" fill={p.color} stroke={SURFACE} strokeWidth={2}
                       maxBarSize={36} radius={i === presentProviders.length - 1 ? [4, 4, 0, 0] : 0} />
@@ -76,11 +76,11 @@ export default function CostPanel({ tick, projects }: { tick: number; projects: 
               <ResponsiveContainer>
                 <BarChart data={daily} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid stroke="#1e293b" vertical={false} />
-                  <XAxis dataKey="day" tick={{ fill: "#94a3b8", fontSize: 11 }} axisLine={{ stroke: "#334155" }} tickLine={false} />
-                  <YAxis tick={{ fill: "#94a3b8", fontSize: 11 }} axisLine={false} tickLine={false} width={60}
+                  <XAxis dataKey="day" tick={{ fill: "#94a3b8", fontSize: 13 }} axisLine={{ stroke: "#334155" }} tickLine={false} />
+                  <YAxis tick={{ fill: "#94a3b8", fontSize: 13 }} axisLine={false} tickLine={false} width={60}
                     tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} />
                   <Tooltip content={<ChartTooltip unit="tokens" />} cursor={{ fill: "rgba(148,163,184,0.08)" }} />
-                  <Legend wrapperStyle={{ fontSize: 12 }} formatter={(v) => <span style={{ color: "#cbd5e1" }}>{v}</span>} />
+                  <Legend wrapperStyle={{ fontSize: 13 }} formatter={(v) => <span style={{ color: "#cbd5e1" }}>{v}</span>} />
                   {presentProviders.map((p, i) => (
                     <Bar key={p.key} dataKey={`${p.key}_tokens`} name={p.label} stackId="tok" fill={p.color} stroke={SURFACE} strokeWidth={2}
                       maxBarSize={36} radius={i === presentProviders.length - 1 ? [4, 4, 0, 0] : 0} />
@@ -139,7 +139,7 @@ export default function CostPanel({ tick, projects }: { tick: number; projects: 
                 </table>
               </>
             )}
-            <p className="mt-2 text-[11px] text-zinc-500">
+            <p className="mt-2 text-xs text-zinc-400">
               비용은 core/telemetry.py 의 모델별 단가표로 계산한 추정치입니다. 모의(--mock) 실행은 0달러로 기록됩니다.
               PPT Vision QA·문서 파싱(MCP 서버 내부 호출) 토큰은 포함되지 않습니다.
             </p>
