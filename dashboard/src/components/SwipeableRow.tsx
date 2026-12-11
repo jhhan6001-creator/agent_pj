@@ -60,6 +60,13 @@ export default function SwipeableRow({ children, onRight, onLeft, className = ""
     }
     axis.current = null;
   };
+  const onCancel = () => {
+    start.current = null;
+    axis.current = null;
+    moved.current = false;
+    setAnim(true);
+    setX(0);
+  };
   const pastR = x >= SWIPE_THRESHOLD;
   const pastL = -x >= SWIPE_THRESHOLD;
   return (
@@ -78,7 +85,7 @@ export default function SwipeableRow({ children, onRight, onLeft, className = ""
       )}
       <div className={`relative bg-ink-950 ${anim ? "transition-transform duration-200" : ""}`}
         style={{ transform: `translate3d(${x}px,0,0)`, touchAction: "pan-y" }}
-        onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd}
+        onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onCancel}
         onClickCapture={(e) => { if (moved.current) { e.stopPropagation(); e.preventDefault(); moved.current = false; } }}>
         {children}
       </div>
@@ -101,13 +108,14 @@ export function UndoProvider({ children, onError, onDone }: {
 }) {
   const [items, setItems] = useState<UndoItem[]>([]);
   const ref = useRef<UndoItem[]>([]);
-  ref.current = items;
   const [, setNow] = useState(0);
   const cbs = useRef({ onError, onDone });
   cbs.current = { onError, onDone };
 
   const fire = useCallback(async (it: UndoItem) => {
-    setItems((xs) => xs.filter((x) => x.key !== it.key));
+    if (!ref.current.includes(it)) return;
+    ref.current = ref.current.filter((x) => x !== it);
+    setItems(ref.current);
     try { await it.commit(); } catch (e: any) { cbs.current.onError(e?.message ?? String(e)); }
     cbs.current.onDone();
   }, []);
@@ -116,12 +124,14 @@ export function UndoProvider({ children, onError, onDone }: {
     if (prev) window.clearTimeout(prev.timer);
     const it: UndoItem = { key, label, commit, until: Date.now() + UNDO_MS, timer: 0 };
     it.timer = window.setTimeout(() => fire(it), UNDO_MS);
-    setItems((xs) => [...xs.filter((x) => x.key !== key), it]);
+    ref.current = [...ref.current.filter((x) => x.key !== key), it];
+    setItems(ref.current);
   }, [fire]);
   const undo = (key: string) => {
     const it = ref.current.find((x) => x.key === key);
     if (it) window.clearTimeout(it.timer);
-    setItems((xs) => xs.filter((x) => x.key !== key));
+    ref.current = ref.current.filter((x) => x.key !== key);
+    setItems(ref.current);
   };
   // 남은 초 표시
   useEffect(() => {

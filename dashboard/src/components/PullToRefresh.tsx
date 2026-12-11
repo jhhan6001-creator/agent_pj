@@ -14,7 +14,11 @@ export default function PullToRefresh({ onRefresh, children }: { onRefresh: () =
   const startY = useRef<number | null>(null);
   const atTop = () => (document.scrollingElement?.scrollTop ?? window.scrollY) <= 0;
 
-  const onStart = (e: React.TouchEvent) => { startY.current = !busy && atTop() ? e.touches[0].clientY : null; };
+  const onStart = (e: React.TouchEvent) => {
+    // React portals can bubble touches from a bottom sheet into the page behind it.
+    if (!e.currentTarget.contains(e.target as Node)) return;
+    startY.current = !busy && atTop() ? e.touches[0].clientY : null;
+  };
   const onMove = (e: React.TouchEvent) => {
     if (startY.current === null) return;
     const dy = e.touches[0].clientY - startY.current;
@@ -22,6 +26,7 @@ export default function PullToRefresh({ onRefresh, children }: { onRefresh: () =
     setPull(pullDistance(dy));
   };
   const onEnd = async () => {
+    if (startY.current === null) return;
     const d = pull;
     startY.current = null;
     if (d >= PULL_TRIGGER) {
@@ -33,9 +38,14 @@ export default function PullToRefresh({ onRefresh, children }: { onRefresh: () =
       }
     } else setPull(0);
   };
+  const onCancel = () => {
+    if (startY.current === null) return;
+    startY.current = null;
+    setPull(0);
+  };
   const ready = pull >= PULL_TRIGGER;
   return (
-    <div onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd}>
+    <div onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onCancel}>
       <div className="flex items-end justify-center overflow-hidden text-xs text-zinc-400 transition-[height] duration-150"
         style={{ height: pull }} aria-live="polite">
         {pull > 8 && (
