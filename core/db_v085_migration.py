@@ -51,14 +51,14 @@ def _tables(conn: sqlite3.Connection) -> set[str]:
     return {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
 
 
-def backup_db(db_path: Path) -> Path:
+def backup_db(db_path: Path, *, version: str = "0.85") -> Path:
     backup_dir = db_path.parent / "backups"
     backup_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    target = backup_dir / f"{db_path.stem}_before_v0.85_{stamp}.db"
+    target = backup_dir / f"{db_path.stem}_before_v{version}_{stamp}.db"
     n = 1
     while target.exists():
-        target = backup_dir / f"{db_path.stem}_before_v0.85_{stamp}_{n}.db"
+        target = backup_dir / f"{db_path.stem}_before_v{version}_{stamp}_{n}.db"
         n += 1
     src = sqlite3.connect(str(db_path), timeout=30)
     dest = sqlite3.connect(str(target))

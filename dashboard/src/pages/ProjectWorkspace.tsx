@@ -51,7 +51,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const subs: { id: Sub; label: string; show: boolean }[] = [
     { id: "brief", label: "개요 · 근거", show: true },
     { id: "spec", label: "스펙 · 산출물 · 결과 PPT", show: can("view_artifacts") && !incubating },
-    { id: "files", label: "세부 산출물", show: can("view_artifacts") && !incubating },
+    { id: "files", label: "세부 산출물", show: can("view_artifacts") && (!incubating || !!project?.thread_ts) },
     { id: "flow", label: "AI 분석 흐름도", show: !incubating },
   ];
   const curSub = subs.find((s) => s.id === sub && s.show) ? sub : "brief";
@@ -73,6 +73,13 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             : <span className="flex items-center gap-2">{project && <SignalBadge signal={project.signal} />}<span className="num text-zinc-400">({step}/{flow?.stages.length ?? 0}단계)</span></span>}
           {busy && <span className="text-zinc-300">실행 중</span>}
           {project?.updated_at && <span className="text-zinc-400">갱신 {fmtAgo(project.updated_at)}</span>}
+          {project?.main_channel_id && project.thread_ts && (
+            <a className="btn-ghost" target="_blank" rel="noreferrer"
+              href={`https://app.slack.com/archives/${encodeURIComponent(project.main_channel_id)}/p${project.thread_ts.replace(".", "")}`}>Slack 스레드</a>
+          )}
+          {(info?.canvas_url || project?.canvas_url) && (
+            <a className="btn-ghost" target="_blank" rel="noreferrer" href={info?.canvas_url || project?.canvas_url}>Slack Canvas</a>
+          )}
           <div className="ml-auto"><ExternalWorkBar projectId={projectId} toast={toast} onCommitted={() => { reload(); load(); }} /></div>
         </div>
         {!incubating && <TrackStepper flow={flow} />}
@@ -130,7 +137,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               <div className="px-5 py-4">
                 {info?.brief && Object.keys(info.brief).length
                   ? <BriefView brief={info.brief} tracks={tracks} />
-                  : <Empty>아직 개요서가 없습니다. Slack 아이디어방 채널에 PPT/PDF 를 올리거나 봇을 멘션해 논의하면 자동으로 만들어집니다.</Empty>}
+                  : <Empty>아직 개요서가 없습니다. Slack 스레드의 논의를 바탕으로 이 화면에서 개요서를 갱신할 수 있습니다.</Empty>}
               </div>
             </Card>
             <div className="space-y-5">

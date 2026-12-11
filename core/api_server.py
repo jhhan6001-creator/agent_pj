@@ -12,6 +12,8 @@ v0.5: 127.0.0.1 바인딩 고정, Cloudflare Access 이메일 검증(core/securi
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import logging
 import re
 import time
@@ -64,7 +66,8 @@ class Notifier(Protocol):
     async def close_gate_message(self, project_id: str, gate: dict[str, Any], label: str) -> None: ...
 
 
-VERSION = "0.85.0"
+VERSION = "0.9.0"
+WORKER_BRIDGE_PREFIX = "/api/worker/"
 WORKER_PATH = "/ws/worker"  # v0.85: 팀원 PC 워커는 Cloudflare 로그인 대신 개인 토큰으로 인증 (Bearer)
 MCP_PREFIX = "/mcp"  # v0.8: 팀원 MCP 는 Cloudflare Access 대신 개인 X-User-Token 으로 인증
 
@@ -565,7 +568,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     settings = engine.settings
     app.add_middleware(CloudflareAccessMiddleware, required=settings.require_cf_access,
                        verifier=build_verifier(settings.cf_access_team_domain, settings.cf_access_aud),
-                       public_prefixes=(("/share/",) if settings.public_share_links else ()) + (MCP_PREFIX, WORKER_PATH))
+                       public_prefixes=(("/share/",) if settings.public_share_links else ()) + (MCP_PREFIX, WORKER_PATH, WORKER_BRIDGE_PREFIX))
     limiter = RateLimiter(settings.rate_limit_per_min)
     app.state.limiter = limiter
 
@@ -729,6 +732,13 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         """v0.62: 기본은 테스트/목업 데이터 제외. RD_AX_ENV=test(--mock) 실행에서는 기본 포함."""
         return is_test_env() if include_test is None else bool(include_test)
 
+    def canvas_url(meta: dict[str, Any]) -> str:
+        team = getattr(app.state.notifier, "team_id", "")
+        canvas = meta.get("canvas_id", "")
+        if re.fullmatch(r"T[A-Z0-9]+", team) and re.fullmatch(r"F[A-Z0-9]+", canvas):
+            return f"https://app.slack.com/docs/{team}/{canvas}"
+        return ""
+
     @app.get("/api/projects")
     async def projects(request: Request, include_test: Optional[bool] = None) -> list[dict[str, Any]]:
         ctx = ctx_of(request)
@@ -748,7 +758,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             m = metas.get(p["project_id"], {})
             p.update(lifecycle_stage=m.get("lifecycle_stage", "ACTIVE"), track_type=m.get("track_type", "integrated_poc"),
                      project_code=m.get("project_code", ""), has_brief=m.get("has_brief", False),
-                     track_name=get_track(m.get("track_type")).name, channel_name=names.get(p["project_id"], ""))
+                     track_name=get_track(m.get("track_type")).name,
+                     channel_name=names.get(m.get("main_channel_id") or p["project_id"], ""),
+                     main_channel_id=m.get("main_channel_id", ""), thread_ts=m.get("thread_ts", ""),
+                     canvas_id=m.get("canvas_id", ""), canvas_url=canvas_url(m))
             if p["project_name"] == p["project_id"]:  # Raw ID 대신 개요서 제목 · 채널 이름
                 p["project_name"] = m.get("brief_title") or names.get(p["project_id"]) or p["project_name"]
             p["busy"] = engine.is_busy(p["project_id"])
@@ -771,7 +784,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(400, "메시지가 비어 있습니다.")
         if engine.is_busy(project_id):
             raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
-        thread_id = f"web_{int(time.time())}"
+        thread_id = engine.ax.project_meta(project_id).get("thread_ts") or f"web_{int(time.time())}"
         project = engine.bb.get_project(project_id, body.project_name or project_id)
         gate = project.pending_human_gate or {}
         if gate.get("thread_id") and (gate.get("awaiting_feedback") or gate.get("kind") == "stage_input"):
@@ -1895,6 +1908,61 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     async def workers_online() -> list[dict[str, Any]]:
         return hub.all_status()
 
+    async def bridge_identity(request: Request) -> tuple[Any, dict]:
+        notifier = app.state.notifier
+        bridge = getattr(notifier, "bridge", None)
+        if bridge is None or not bridge.channel:
+            raise HTTPException(503, "Slack 폴더 브릿지를 사용할 수 없습니다.")
+        bearer = request.headers.get("authorization", "")
+        token = bearer[7:] if bearer.lower().startswith("bearer ") else ""
+        email = token_store.verify(token) if token else None
+        user = mcp_user(email) if email else None
+        if not user or not user["active"] or not user["permissions"].get("use_personal_llm"):
+            raise HTTPException(401, "유효한 개인 워커 토큰이 필요합니다.")
+        if not await bridge.member(user["slack_user_id"]):
+            raise HTTPException(403, "Slack 팀 채널 멤버십을 확인할 수 없습니다.")
+        return bridge, user
+
+    @app.post(f"{WORKER_BRIDGE_PREFIX}upload-dropzone")
+    async def upload_dropzone(request: Request, destination: str, name: str, sha256: str) -> dict[str, Any]:
+        bridge, user = await bridge_identity(request)
+        if not re.fullmatch(r"[a-f0-9]{64}", sha256) or not name or name in {".", ".."} or len(name) > 255:
+            raise HTTPException(400, "파일 이름과 SHA-256을 확인해 주세요.")
+        if any(char in name for char in ('/', '\\', ':')) or any(ord(char) < 32 for char in name):
+            raise HTTPException(400, "파일 이름에 경로를 사용할 수 없습니다.")
+        body = bytearray()
+        digest = hashlib.sha256()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > bridge.max_bytes:
+                raise HTTPException(413, "브릿지 파일 크기 제한을 초과했습니다.")
+            digest.update(chunk)
+            body.extend(chunk)
+        if not body or not hmac.compare_digest(digest.hexdigest(), sha256):
+            raise HTTPException(400, "파일이 비어 있거나 SHA-256이 일치하지 않습니다.")
+        try:
+            return await bridge.upload(user=user["slack_user_id"], email=user["email"], destination=destination,
+                                       digest=sha256, name=name, content=bytes(body))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except Exception as exc:
+            log.warning("드롭존 Slack 게시 실패", exc_info=True)
+            raise HTTPException(502, "Slack 게시에 실패했습니다. 워커가 다시 시도합니다.") from exc
+
+    @app.get(f"{WORKER_BRIDGE_PREFIX}download-mirror")
+    async def download_mirror(request: Request, file_id: str = "") -> Any:
+        bridge, _user = await bridge_identity(request)
+        if not file_id:
+            return {"files": bridge.catalog()}
+        item = engine.ax.bridge_file(file_id)
+        if (not item or item["project_id"] in ops.private_projects() or item["size"] > bridge.max_bytes
+                or engine.ax.project_meta(item["project_id"]).get("main_channel_id") != bridge.channel):
+            raise HTTPException(404, "동기화 파일을 찾을 수 없습니다.")
+        path = Path(item["path"]).resolve()
+        if not path.is_relative_to(settings.workspace_dir.resolve()) or not path.is_file():
+            raise HTTPException(404, "동기화 파일을 찾을 수 없습니다.")
+        return FileResponse(path, filename=item["name"], media_type="application/octet-stream",
+                            headers={"Cache-Control": "no-store"})
+
     @app.websocket(WORKER_PATH)
     async def ws_worker(ws: WebSocket) -> None:
         """팀원 PC 워커 접속. Authorization: Bearer <개인토큰> (또는 X-User-Token). Cloudflare Access 는 통과(공개 경로)."""
@@ -1924,7 +1992,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         project = project_or_404(project_id)
         meta = engine.ax.project_meta(project_id)
         t = get_track(meta["track_type"])
-        return {**meta, "project_id": project_id, "project_name": project.project_name, "track": t.to_dict(),
+        return {**meta, "canvas_url": canvas_url(meta), "project_id": project_id, "project_name": project.project_name, "track": t.to_dict(),
                 "markdown": brief_markdown(meta["brief"]) if meta["brief"] else "",
                 "charter": project.charter.model_dump(), "busy": engine.is_busy(project_id)}
 

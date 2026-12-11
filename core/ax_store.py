@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Iterable, Optional
 
 from .db_utils import connect as db_connect, retry_locked
-from .db_v085_migration import migrate
+from .db_v09_migration import migrate
 from .tracks import DEFAULT_TRACK, normalize_track
 
 LIFECYCLE_STAGES = ("IDEA", "ACTIVE", "ARCHIVED")
@@ -67,7 +67,7 @@ class AXStore:
 
     # ================================================================ 과제 생명주기 · 트랙 · 개요서
     def project_meta(self, project_id: str) -> dict[str, Any]:
-        row = self._one("SELECT lifecycle_stage, track_type, project_code, brief_json FROM projects WHERE project_id = ?",
+        row = self._one("SELECT lifecycle_stage, track_type, project_code, brief_json, main_channel_id, thread_ts, canvas_id FROM projects WHERE project_id = ?",
                         (project_id,))
         if not row:
             return {"lifecycle_stage": "", "track_type": DEFAULT_TRACK, "project_code": "", "brief": {}}
@@ -76,11 +76,12 @@ class AXStore:
         except ValueError:
             brief = {}
         return {"lifecycle_stage": normalize_stage(row["lifecycle_stage"]) or "ACTIVE", "track_type": normalize_track(row["track_type"]),
-                "project_code": row["project_code"] or "", "brief": brief if isinstance(brief, dict) else {}}
+                "project_code": row["project_code"] or "", "brief": brief if isinstance(brief, dict) else {},
+                **{k: row[k] for k in ("main_channel_id", "thread_ts", "canvas_id")}}
 
     def all_project_meta(self) -> dict[str, dict[str, Any]]:
         out = {}
-        for r in self._rows("SELECT project_id, lifecycle_stage, track_type, project_code, brief_json FROM projects"):
+        for r in self._rows("SELECT project_id, lifecycle_stage, track_type, project_code, brief_json, main_channel_id, thread_ts, canvas_id FROM projects"):
             try:
                 brief = json.loads(r["brief_json"] or "{}")
             except ValueError:
@@ -88,8 +89,62 @@ class AXStore:
             out[r["project_id"]] = {"lifecycle_stage": normalize_stage(r["lifecycle_stage"]) or "ACTIVE",
                                     "track_type": normalize_track(r["track_type"]),
                                     "project_code": r["project_code"] or "",
-                                    "has_brief": bool(brief), "brief_title": (brief or {}).get("title", "")}
+                                    "has_brief": bool(brief), "brief_title": (brief or {}).get("title", ""),
+                                    **{k: r[k] for k in ("main_channel_id", "thread_ts", "canvas_id")}}
         return out
+
+    def set_canvas(self, project_id: str, canvas_id: str) -> None:
+        self._exec("UPDATE projects SET canvas_id=? WHERE project_id=?", (canvas_id, project_id))
+
+    def slack_message(self, channel: str, ts: str) -> Optional[dict[str, Any]]:
+        return self._one("SELECT * FROM slack_thread_messages WHERE channel=? AND ts=?", (channel, ts))
+
+    def save_slack_message(self, channel: str, ts: str, thread_ts: str, user: str, text: str) -> bool:
+        return bool(self._exec(
+            "INSERT OR IGNORE INTO slack_thread_messages(channel, ts, thread_ts, user_id, text) VALUES (?, ?, ?, ?, ?)",
+            (channel, ts, thread_ts, user, text[:12000]),
+        ))
+
+    def slack_messages(self, channel: str, thread_ts: str) -> list[dict[str, Any]]:
+        return self._rows("SELECT * FROM slack_thread_messages WHERE channel=? AND thread_ts=? ORDER BY ts",
+                          (channel, thread_ts))
+
+    def claim_slack_reaction(self, channel: str, ts: str, reaction: str) -> bool:
+        return bool(self._exec("INSERT OR IGNORE INTO slack_thread_reactions VALUES (?, ?, ?)", (channel, ts, reaction)))
+
+    def release_slack_reaction(self, channel: str, ts: str, reaction: str) -> None:
+        self._exec("DELETE FROM slack_thread_reactions WHERE channel=? AND ts=? AND reaction=?", (channel, ts, reaction))
+
+    def bridge_file(self, file_id: str) -> Optional[dict[str, Any]]:
+        return self._one("SELECT * FROM slack_bridge_files WHERE file_id=?", (file_id,))
+
+    def bridge_files(self, project_id: str = "") -> list[dict[str, Any]]:
+        sql = ("SELECT f.*, p.main_channel_id FROM slack_bridge_files f "
+               "JOIN projects p ON p.project_id=f.project_id")
+        return self._rows(sql + (" WHERE f.project_id=?" if project_id else "") + " ORDER BY f.added_at, f.file_id",
+                          (project_id,) if project_id else ())
+
+    def save_bridge_file(self, file_id: str, project_id: str, path: Path, name: str, size: int) -> None:
+        self._exec("INSERT OR IGNORE INTO slack_bridge_files VALUES (?, ?, ?, ?, ?, ?)",
+                   (file_id, project_id, str(path), name, size, now_iso()))
+
+    def drop_upload(self, destination: str, digest: str, owner: str) -> dict[str, Any]:
+        self._exec("INSERT OR IGNORE INTO slack_bridge_uploads(destination,digest,owner,created_at) VALUES (?,?,?,?)",
+                   (destination, digest, owner, now_iso()))
+        return self._one("SELECT * FROM slack_bridge_uploads WHERE destination=? AND digest=?", (destination, digest))
+
+    def update_drop_upload(self, destination: str, digest: str, *, project_id: str, file_id: str,
+                           summary_ts: str = "", indexed: bool = False) -> None:
+        self._exec("UPDATE slack_bridge_uploads SET project_id=?, file_id=?, summary_ts=?, indexed=? "
+                   "WHERE destination=? AND digest=?", (project_id, file_id, summary_ts, int(indexed), destination, digest))
+
+    def is_drop_file(self, file_id: str) -> bool:
+        return self._one("SELECT 1 FROM slack_bridge_uploads WHERE file_id=? LIMIT 1", (file_id,)) is not None
+
+    def drop_count(self, email: str, since: str) -> int:
+        row = self._one("SELECT COUNT(*) AS n FROM slack_bridge_uploads WHERE owner=? AND file_id<>'' AND created_at>=?",
+                        (email, since))
+        return int(row["n"])
 
     def lifecycle(self, project_id: str) -> str:
         return self.project_meta(project_id)["lifecycle_stage"]

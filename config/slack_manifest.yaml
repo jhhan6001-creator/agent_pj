@@ -1,0 +1,67 @@
+display_information:
+  name: RD-AX-Lead
+  description: 이지템 선행연구팀 AX 통합 AI 에이전트 (#Easytem_AX)
+  background_color: "#09090B"
+features:
+  app_home:
+    home_tab_enabled: true
+    messages_tab_enabled: true
+    messages_tab_read_only_enabled: false
+  assistant_view:
+    assistant_description: "#Easytem_AX 팀 자료와 내 PC 작업 폴더를 연결해 아이디어를 발화하고 선행연구를 지원합니다."
+    suggested_prompts:
+      - title: 현재 스레드 핵심 요약
+        message: 현재 보고 있는 스레드의 논의 내용과 결정 사항을 3줄로 요약해줘.
+      - title: 내 PC 자료와 비교 검토
+        message: 내 PC 01_개인작업 폴더의 최신 자료를 참고해서 이 아이디어를 검토해줘.
+      - title: 문헌·특허 근거 조사
+        message: 이 주제의 필요성과 학술 문헌·특허 근거를 조사해줘.
+      - title: 아이디어 발화 및 확장
+        message: 현재 논의를 바탕으로 3가지 확장 아이디어와 1주일 검증 실험안을 제안해줘.
+  bot_user:
+    display_name: RD-AX-Lead
+    always_online: true
+  slash_commands:
+    - command: /spark
+      description: 내 개인 AI 모델로 현재 스레드 아이디어를 발화·확장합니다.
+      usage_hint: "[확장/반론검토/실험안 등 추가 지시]"
+      should_escape: false
+oauth_config:
+  scopes:
+    bot:
+      - app_mentions:read
+      - assistant:write
+      - canvases:read
+      - canvases:write
+      - channels:history
+      - channels:read
+      - chat:write
+      - chat:write.customize
+      - commands
+      - files:read
+      - files:write
+      - groups:history
+      - groups:read
+      - im:history
+      - im:read
+      - im:write
+      - reactions:read
+      - reactions:write
+      - users:read
+settings:
+  event_subscriptions:
+    bot_events:
+      - app_home_opened
+      - app_mention
+      - assistant_thread_context_changed
+      - assistant_thread_started
+      - file_shared
+      - message.channels
+      - message.groups
+      - message.im
+      - reaction_added
+  interactivity:
+    is_enabled: true
+  org_deploy_enabled: false
+  socket_mode_enabled: true
+  token_rotation_enabled: false

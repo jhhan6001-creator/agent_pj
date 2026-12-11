@@ -1,13 +1,14 @@
 [project]
 name = "rd-ax-core"
-version = "0.6.21"
+version = "0.9.0"
 description = "뷰티디바이스 선행연구팀 AI/AX 멀티 에이전트 코어 + Slack Socket Mode 어댑터"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "pydantic>=2.7.0",
     "python-dotenv>=1.0.0",
-    "slack-bolt>=1.20.0",
+    "slack-bolt>=1.27.0,<2",
+    "slack-sdk>=3.40.0,<4",
     "aiohttp>=3.9.0",          # slack-bolt AsyncApp / Socket Mode 런타임
     "anthropic>=0.75.0",       # beta.messages.parse + server-side fallbacks
     "google-genai>=1.0.0",

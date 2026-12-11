@@ -18,11 +18,15 @@ from pathlib import Path
 from typing import Any, Optional
 
 import httpx
+from slack_sdk.errors import SlackApiError
 
 from core.blackboard import safe_upload_name
 from core.config import Settings
 from core.engine import PROMOTE, STAGE2, STAGE_LABELS, TRADEOFF, Engine, EngineResult, format_result
 from core.schemas import Actor, IncomingEvent
+
+from .slack_bridge import TS, SlackBridge
+from .slack_spark import LOCAL_REF, SPARK, THREAD_LINK, SlackSpark
 
 log = logging.getLogger("rdax.slack")
 
@@ -291,11 +295,17 @@ class SlackAdapter:
         self._dedup = _Dedup()
         # v0.6: Team Pulse (팀원 활동 수집)
         self.bot_user_id = ""
+        self.team_id = ""
         self._user_names: dict[str, str] = {}
         self._channel_names: dict[str, str] = {}
         self._progress_msgs: dict[tuple[str, str], _Progress] = {}  # v0.61: 중단 버튼이 달린 진행 메시지
         self.engine.alert_fn = self.alert_leads  # v0.61: 일일 비용 차단기 → 팀장 DM
+        self.bridge = SlackBridge(self)
+        self.spark = SlackSpark(self)
         self._register()
+        from .slack_assistant import SlackAssistant
+        self.assistant = SlackAssistant(self)
+        self.assistant.register()
 
     def _progress(self, client: Any, channel: str, thread_ts: str) -> "_Progress":
         return _Progress(client, channel, thread_ts, self._progress_msgs)
@@ -326,7 +336,7 @@ class SlackAdapter:
                 log.warning("팀장 DM 실패: %s", uid, exc_info=True)
         if not sent and self.can_notify(project_id, thread_id or "x"):
             try:  # 팀장 Slack ID 를 모르면 요청이 들어온 채널 스레드에 남긴다
-                await client.chat_postMessage(channel=project_id, thread_ts=thread_id or None, text=text)
+                await self.notify(project_id, thread_id, text)
             except Exception:  # noqa: BLE001
                 log.warning("비용 경고 채널 전송 실패", exc_info=True)
 
@@ -394,10 +404,13 @@ class SlackAdapter:
             if not p.exists():
                 continue
             try:
-                await client.files_upload_v2(
+                response = await client.files_upload_v2(
                     channel=channel, thread_ts=thread_ts, file=str(p), filename=p.name,
                     title="PPT Visual QA 보고서" if p.stem.endswith("_qa_report") else FILE_TITLES.get(p.suffix.lower(), p.name),
                 )
+                if channel == self.bridge.channel and self.engine.bb.project_exists(f"{channel}:{thread_ts}"):
+                    for file in response.get("files") or ([response["file"]] if response.get("file") else []):
+                        self.engine._spawn(self.bridge.accept_slack_file(client, f"{channel}:{thread_ts}", file))
             except Exception as exc:  # noqa: BLE001
                 log.exception("파일 업로드 실패: %s", p)
                 await client.chat_postMessage(channel=channel, thread_ts=thread_ts,
@@ -406,24 +419,40 @@ class SlackAdapter:
     # ------------------------------------------------------------ v0.4: 지휘통제실 → Slack 알림
     _SLACK_CHANNEL = re.compile(r"^[CGD][A-Z0-9]{6,}$")
 
+    def track_thread(self, channel: str, thread_ts: str, title: str = "") -> str:
+        pid = f"{channel}:{thread_ts}"
+        existed = self.engine.bb.project_exists(pid)
+        pid = self.engine.bb.get_slack_thread(channel, thread_ts, clean_text(title).split("\n", 1)[0])
+        if not existed:
+            self.engine.events.broadcast({"type": "project", "project_id": pid, "message": "Slack 아이디어방 생성"})
+        return pid
+
+    def slack_target(self, project_id: str, thread_id: str) -> tuple[str, str]:
+        meta = self.engine.ax.project_meta(project_id) if ":" in project_id else {}
+        return meta.get("main_channel_id") or project_id, meta.get("thread_ts") or thread_id
+
     def can_notify(self, project_id: str, thread_id: str) -> bool:
-        """Slack 채널에서 시작된 과제만 알린다 (CLI/웹 지시 과제는 제외)."""
-        return bool(self._SLACK_CHANNEL.match(project_id or "")) and not (thread_id or "").startswith(("cli", "web"))
+        """Slack 채널에서 시작된 과제만 알린다."""
+        channel, ts = self.slack_target(project_id, thread_id)
+        return bool(self._SLACK_CHANNEL.fullmatch(channel)) and not (ts or "").startswith(("cli", "web"))
 
     async def notify(self, project_id: str, thread_id: str, text: str) -> None:
-        await self.app.client.chat_postMessage(channel=project_id, thread_ts=thread_id or None, text=text)
+        channel, ts = self.slack_target(project_id, thread_id)
+        await self.app.client.chat_postMessage(channel=channel, thread_ts=ts or None, text=text)
 
     def progress_for(self, project_id: str, thread_id: str) -> "_Progress":
-        return self._progress(self.app.client, project_id, thread_id)
+        channel, ts = self.slack_target(project_id, thread_id)
+        return self._progress(self.app.client, channel, ts)
 
     async def post_engine_result(self, project_id: str, thread_id: str, result: EngineResult) -> None:
-        await self.post_result(self.app.client, project_id, thread_id, result)
+        channel, ts = self.slack_target(project_id, thread_id)
+        await self.post_result(self.app.client, channel, ts, result)
 
     async def close_gate_message(self, project_id: str, gate: dict[str, Any], label: str) -> None:
         ts = gate.get("slack_ts")
         if not ts:
             return
-        await self.app.client.chat_update(channel=gate.get("slack_channel") or project_id, ts=ts,
+        await self.app.client.chat_update(channel=gate.get("slack_channel") or self.slack_target(project_id, "")[0], ts=ts,
                                           text=f"→ {label}", blocks=[])
 
     # ------------------------------------------------------------ v0.6: 팀원 활동 수집 (Team Pulse)
@@ -482,8 +511,9 @@ class SlackAdapter:
 
     async def start_thread(self, project_id: str, text: str) -> str:
         """v0.7: 대시보드에서 시작한 작업(정식 발의 등)을 위한 채널 새 스레드. 반환: thread ts."""
-        resp = await self.app.client.chat_postMessage(channel=project_id, text=text)
-        return resp["ts"]
+        channel, ts = self.slack_target(project_id, "")
+        resp = await self.app.client.chat_postMessage(channel=channel, thread_ts=ts or None, text=text)
+        return ts or resp["ts"]
 
     def is_lead(self, user: str) -> bool:
         """팀장 Slack ID 를 아무도 등록하지 않았으면 누구나 (1인 운영), 등록했으면 팀장만."""
@@ -491,16 +521,16 @@ class SlackAdapter:
         return not leads or user in leads
 
     async def incubation_brief(self, client: Any, channel: str, thread_ts: str, attachments: list[str],
-                               message: str = "", progress: Any = None) -> bool:
+                               message: str = "", progress: Any = None, project_id: str = "") -> bool:
         """v0.7: 아이디어방 채널이면 개요서를 갱신해 스레드에 올린다. 아이디어방이 아니면 False."""
         try:
-            stage = self.engine.ax.lifecycle(channel)
+            stage = self.engine.ax.lifecycle(project_id or channel)
         except Exception:  # noqa: BLE001
             return False
         if stage != "IDEA":
             return False
         progress = progress or self._progress(client, channel, thread_ts)
-        result = await self.engine.update_brief(channel, thread_ts, attachments, message, progress)
+        result = await self.engine.update_brief(project_id or channel, thread_ts, attachments, message, progress)
         await self.post_result(client, channel, thread_ts, result)
         return True
 
@@ -513,13 +543,14 @@ class SlackAdapter:
         except Exception:  # noqa: BLE001
             log.debug("요청자 식별 실패", exc_info=True)
 
-    async def record_activity(self, client: Any, user: str, channel: str, action: str, summary: str = "") -> None:
+    async def record_activity(self, client: Any, user: str, channel: str, action: str, summary: str = "",
+                              *, project_id: str = "") -> None:
         """team_activity_logs 에 기록하고 대시보드로 실시간 전송. 실패해도 본 흐름에는 영향 없음."""
         try:
             row = self.engine.ops.log_activity(
-                slack_user_id=user, action_type=action, summary=clean_text(summary), project_id=channel,
+                slack_user_id=user, action_type=action, summary=clean_text(summary), project_id=project_id or channel,
                 channel_name=await self._channel_name(client, channel), user_name=await self._user_name(client, user))
-            self.engine.events.broadcast({"type": "team_activity", "project_id": channel,
+            self.engine.events.broadcast({"type": "team_activity", "project_id": project_id or channel,
                                           "message": f"{row['user_name']}: {row['summary'][:60]}", "activity": row})
         except Exception:  # noqa: BLE001
             log.debug("팀원 활동 기록 실패", exc_info=True)
@@ -545,11 +576,12 @@ class SlackAdapter:
             log.debug("마일스톤 추출 실패", exc_info=True)
         return out
 
-    async def report_bottleneck(self, client: Any, channel: str, thread_ts: str, user: str, message: str) -> Optional[dict[str, Any]]:
+    async def report_bottleneck(self, client: Any, channel: str, thread_ts: str, user: str, message: str,
+                                *, project_id: str = "") -> Optional[dict[str, Any]]:
         try:
             email = self.engine.email_for_slack(user)
             row = await self.engine.report_bottleneck_from_text(
-                channel, message, reporter=await self._user_name(client, user), owner_email=email, source="slack")
+                project_id or channel, message, reporter=await self._user_name(client, user), owner_email=email, source="slack")
         except Exception as exc:  # noqa: BLE001
             log.exception("병목 보고 등록 실패")
             await client.chat_postMessage(channel=channel, thread_ts=thread_ts, text=f"병목 보고를 등록하지 못했습니다: {exc}")
@@ -558,12 +590,47 @@ class SlackAdapter:
                                       blocks=bottleneck_blocks(row, self.settings.public_url))
         return row
 
+    def observe(self, event: dict, project_id: str, client: Any) -> None:
+        """채널 이벤트만 조용히 저장하고 파일 인덱싱은 백그라운드로 보낸다."""
+        channel, thread_ts = project_id.split(":", 1)
+        text = clean_text(event.get("text", ""))
+        ts = event["ts"]
+        user = event.get("user", "")
+        if not self.engine.ax.save_slack_message(channel, ts, thread_ts, user, text):
+            return
+        self.engine.bb.log_event(IncomingEvent(
+            event_id=f"slack_{channel}_{ts}", project_id=project_id, thread_id=thread_ts,
+            source="slack", actor=Actor(id=f"slack_{user}", name=user, role="lead"), message=text,
+        ))
+        for file in event.get("files") or []:
+            self.engine._spawn(self.bridge.accept_slack_file(client, project_id, file))
+
+    async def get_thread_message(self, client: Any, channel: str, ts: str) -> Optional[dict]:
+        if channel != self.bridge.channel or not TS.fullmatch(ts):
+            return None
+        cached = self.engine.ax.slack_message(channel, ts)
+        if cached:
+            return cached
+        try:
+            response = await client.reactions_get(channel=channel, timestamp=ts)
+        except SlackApiError:
+            return None
+        event = response.get("message") or {}
+        if event.get("ts") != ts:
+            return None
+        text = clean_text(event.get("text", ""))
+        if text.startswith("내자료참고"):
+            return None
+        pid = self.track_thread(channel, event.get("thread_ts") or ts, text)
+        self.observe({**event, "channel": channel}, pid, client)
+        return self.engine.ax.slack_message(channel, ts)
+
     # ------------------------------------------------------------ 핸들러
     def _register(self) -> None:
         app = self.app
 
         @app.event("app_mention")
-        async def on_mention(event: dict[str, Any], client: Any) -> None:
+        async def on_mention(event: dict[str, Any], client: Any, body: dict[str, Any]) -> None:
             key = event.get("client_msg_id") or f"{event.get('channel')}:{event.get('ts')}"
             if self._dedup.seen(key):
                 return
@@ -572,11 +639,36 @@ class SlackAdapter:
             user = event.get("user", "unknown")
             self._bind(user)  # v0.8: 멘션한 팀원의 개인 키(BYOK) 우선
             message = clean_text(event.get("text", ""))
-            await self.record_activity(client, user, channel, "mention", message or "(첨부 파일)")
+            main = channel == self.bridge.channel
+            title = "개인 자료 비교" if message.startswith("내자료참고") else message
+            pid = self.track_thread(channel, thread_ts, title) if main else channel
+            if main and message.startswith("내자료참고"):
+                match = LOCAL_REF.fullmatch(message)
+                if not match:
+                    await client.chat_postEphemeral(channel=channel, user=user, thread_ts=thread_ts,
+                                                    text='사용법: @RD-AX-Lead 내자료참고 "폴더/파일.pdf" 검토 요청')
+                    return
+                await self.assistant.private_mention(client, user, pid, match[1] or match[2], match[3])
+                return
+            if main:
+                self.observe(event, pid, client)
+            await self.record_activity(client, user, channel, "mention", message or "(첨부 파일)", project_id=pid)
+            if main and SPARK.match(message):
+                await self.spark.public(client, channel=channel, thread_ts=thread_ts, user=user,
+                                        team=event.get("user_team") or body.get("team_id") or self.team_id, instruction=message)
+                return
+            if main and PROMOTE_WORDS.fullmatch(message):
+                if not self.lead_user_ids() or not self.is_lead(user):
+                    await client.chat_postEphemeral(channel=channel, user=user, thread_ts=thread_ts,
+                                                    text="정식 과제 발의에는 등록된 팀장 계정이 필요합니다.")
+                    return
+                track = self.engine.ax.project_meta(pid).get("brief", {}).get("recommended_track", "")
+                await _do_promote(client, pid, channel, thread_ts, user, track)
+                return
             if event.get("files"):
                 names = ", ".join(f.get("name", "") for f in event.get("files", [])[:3])
-                await self.record_activity(client, user, channel, "file_upload", f"파일 업로드: {names}")
-            self.extract_milestones(channel, user, event.get("text", ""))
+                await self.record_activity(client, user, channel, "file_upload", f"파일 업로드: {names}", project_id=pid)
+            self.extract_milestones(pid, user, event.get("text", ""))
             if not message and not event.get("files"):
                 await client.chat_postMessage(channel=channel, thread_ts=thread_ts, text="무엇을 도와드릴까요?")
                 return
@@ -585,35 +677,37 @@ class SlackAdapter:
             except Exception:  # noqa: BLE001  반응 실패는 무시
                 pass
 
-            attachments = await self.download_files(channel, event.get("files", []))
+            attachments = await self.download_files(pid, event.get("files", [])) if not main else []
             progress = self._progress(client, channel, thread_ts)
             # v0.7: 새 채널이면 과제를 만들고(아이디어방) 채널 이름을 캐시
-            self.engine.bb.get_project(channel)
+            self.engine.bb.get_project(pid)
             if attachments:  # PDF/PPTX 는 프로젝트 지식창고에 자동 등록
-                await self.engine.ingest_attachments(channel, attachments, progress)
+                await self.engine.ingest_attachments(pid, attachments, progress)
                 if not message:
                     # v0.7: 아이디어방이면 올린 자료로 개요서를 재구성
-                    if await self.incubation_brief(client, channel, thread_ts, attachments, "", progress):
+                    if await self.incubation_brief(client, channel, thread_ts, attachments, "", progress, project_id=pid):
                         return
                     await progress.close()
                     return
             # v0.85: `@봇 병목 보고: …` → 병목·지연 등록 + 확인 카드 (무거운 DAG 없이)
             if message and BOTTLENECK_WORDS.match(message):
                 await progress.close()
-                await self.report_bottleneck(client, channel, thread_ts, user, message)
+                await self.report_bottleneck(client, channel, thread_ts, user, message, project_id=pid)
                 return
             # v0.8: 아이디어방 가벼운 명령 — `@봇 요약` / `@봇 정식과제 발의` (무거운 DAG 없이)
-            if self.engine.ax.lifecycle(channel) == "IDEA" and message:
-                if PROMOTE_WORDS.search(message):
-                    await self.incubation_brief(client, channel, thread_ts, attachments, message, progress)
+            if self.engine.ax.lifecycle(pid) == "IDEA" and message:
+                if not main and PROMOTE_WORDS.search(message):
+                    await self.incubation_brief(client, channel, thread_ts, attachments, message, progress, project_id=pid)
                     return
                 if SUMMARY_WORDS.match(message):
-                    result = await self.engine.summarize_idea_room(channel, thread_ts)
+                    result = await self.engine.summarize_idea_room(pid, thread_ts)
                     await self.post_result(client, channel, thread_ts, result)
                     return
+            if main and not message:
+                return
             incoming = IncomingEvent(
                 event_id=f"slack_{channel}_{event['ts']}",
-                project_id=channel,
+                project_id=pid,
                 thread_id=thread_ts,
                 source="slack",
                 actor=Actor(id=f"slack_{user}", name=user, role="lead"),
@@ -639,7 +733,7 @@ class SlackAdapter:
             label = {"approve": "✅ 승인", "revise": "✏️ 수정 요청", "view": "📄 산출물 확인"}[action]
             if action != "view":
                 await self.record_activity(client, user, channel, "approve" if action == "approve" else "override",
-                                           "게이트 승인" if action == "approve" else "게이트 수정 요청")
+                                           "게이트 승인" if action == "approve" else "게이트 수정 요청", project_id=project_id)
 
             if action != "view":  # 중복 클릭 방지: 버튼 제거
                 msg = body.get("message", {})
@@ -726,7 +820,7 @@ class SlackAdapter:
             channel = body.get("channel", {}).get("id", project_id)
             user = body.get("user", {}).get("id", "")
             self._bind(user)  # v0.8: 버튼 누른 팀원의 개인 키(BYOK) 우선
-            if not self.is_lead(user):
+            if not self.is_lead(user) or (":" in project_id and not self.lead_user_ids()):
                 await client.chat_postMessage(channel=channel, thread_ts=thread_ts,
                                               text=f"ℹ️ <@{user}> 정식 과제 발의는 팀장만 할 수 있습니다.")
                 return
@@ -742,7 +836,14 @@ class SlackAdapter:
             await _do_promote(client, project_id, channel, thread_ts, user, rec)
 
         async def _do_promote(client: Any, project_id: str, channel: str, thread_ts: str, user: str, track: str) -> None:
-            await self.record_activity(client, user, channel, "approve", "정식 과제 발의")
+            if ":" in project_id:
+                if not self.lead_user_ids() or not self.is_lead(user):
+                    return
+                if self.engine.ax.lifecycle(project_id) != "IDEA":
+                    await client.chat_postEphemeral(channel=channel, user=user, thread_ts=thread_ts,
+                                                    text="이미 정식 과제로 발의된 스레드입니다.")
+                    return
+            await self.record_activity(client, user, channel, "approve", "정식 과제 발의", project_id=project_id)
             progress = self._progress(client, channel, thread_ts)
             try:
                 result = await self.engine.promote(project_id, track, thread_ts, on_progress=progress)
@@ -780,10 +881,19 @@ class SlackAdapter:
                 return
             user, channel = event.get("user", ""), event.get("channel", "")
             text = event.get("text", "") or ""
-            if not user or not channel or (self.bot_user_id and f"<@{self.bot_user_id}>" in text):
+            if not user or not channel or channel.startswith("D") or (self.bot_user_id and f"<@{self.bot_user_id}>" in text):
                 return  # 봇 멘션은 app_mention 에서 이미 기록
             key = f"msg:{channel}:{event.get('ts')}"
             if self._dedup.seen(key):
+                return
+            if channel == self.bridge.channel and event.get("ts"):
+                if text.startswith("내자료참고"):
+                    return
+                thread_ts = event.get("thread_ts") or event["ts"]
+                project = self.track_thread(channel, thread_ts, text)
+                self.observe(event, project, client)
+                await self.record_activity(client, user, channel, "message", text, project_id=project)
+                self.extract_milestones(project, user, text)
                 return
             if event.get("files"):
                 names = ", ".join(f.get("name", "") for f in event.get("files", [])[:3])
@@ -803,6 +913,33 @@ class SlackAdapter:
                     progress = self._progress(client, channel, thread_ts)
                     await self.engine.ingest_attachments(channel, attachments, progress)
                     await self.incubation_brief(client, channel, thread_ts, attachments, text, progress)
+
+        @app.command("/spark")
+        async def spark_command(ack: Any, command: dict[str, Any], client: Any) -> None:
+            text = command.get("text", "")
+            link = THREAD_LINK.search(text)
+            channel = command.get("channel_id", "")
+            if not link or channel != self.bridge.channel or link[1] != channel:
+                await ack("사용법: /spark <#Easytem_AX 스레드 메시지 링크> [추가 지시]. 스레드 안에서는 @RD-AX-Lead 발화를 사용할 수 있습니다.")
+                return
+            ts = f"{link[2]}.{link[3]}"
+            await ack()
+            row = await self.get_thread_message(client, channel, ts)
+            if not row:
+                await client.chat_postEphemeral(channel=channel, user=command["user_id"],
+                                                text="스레드를 찾을 수 없습니다. 해당 스레드에서 봇을 멘션해 주세요.")
+                return
+            await self.spark.public(client, channel=channel, thread_ts=row["thread_ts"], user=command["user_id"],
+                                    team=command.get("team_id") or self.team_id, instruction=text[link.end():].strip(" >") or "발화")
+
+        @app.event("reaction_added")
+        async def reaction_added(event: dict[str, Any], client: Any) -> None:
+            await self.assistant.reaction(client, event)
+
+        @app.event("file_shared")
+        async def file_shared(event: dict[str, Any], client: Any) -> None:
+            if self.bridge.channel:
+                await self.bridge.file_shared(client, event)
 
         self._on_message = on_message  # 테스트용
         self._stage_action = _stage_action  # 테스트용
@@ -932,6 +1069,7 @@ class SlackAdapter:
 
         auth = await self.app.client.auth_test()
         self.bot_user_id = auth.get("user_id", "") or ""
+        self.team_id = auth.get("team_id", "") or ""
         log.info("Slack 연결: workspace=%s bot=%s", auth.get("team"), auth.get("user"))
         self.handler = AsyncSocketModeHandler(self.app, self.settings.slack_app_token)
         await self.handler.start_async()
