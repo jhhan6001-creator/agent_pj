@@ -152,7 +152,7 @@ class Telemetry:
         with self._conn:
             self._conn.executescript(_SCHEMA)
         # v0.62: is_test · evidence_count 등 새 컬럼 (이미 적용됐으면 건너뜀)
-        from .db_v62_migration import migrate
+        from .db_v07_migration import migrate
 
         migrate(self.db_path)
 
@@ -266,14 +266,15 @@ class Telemetry:
         since = (_now() - timedelta(days=days)).isoformat()
         q = ("SELECT {key} AS k, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, "
              "SUM(cost_usd) AS cost_usd, COUNT(*) AS calls FROM execution_events "
-             "WHERE created_at >= ? AND (input_tokens > 0 OR output_tokens > 0) GROUP BY {key} ORDER BY {key}")
+             "WHERE julianday(created_at) >= julianday(?) AND (input_tokens > 0 OR output_tokens > 0) "
+             "GROUP BY {key} ORDER BY {key}")
         with self._lock:
             by_model = self._conn.execute(q.format(key="provider || ':' || model"), (since,)).fetchall()
             by_project = self._conn.execute(q.format(key="project_id"), (since,)).fetchall()
             daily_rows = self._conn.execute(
                 "SELECT substr(created_at, 1, 10) AS day, provider, SUM(input_tokens) AS input_tokens, "
                 "SUM(output_tokens) AS output_tokens, SUM(cost_usd) AS cost_usd FROM execution_events "
-                "WHERE created_at >= ? AND (input_tokens > 0 OR output_tokens > 0) "
+                "WHERE julianday(created_at) >= julianday(?) AND (input_tokens > 0 OR output_tokens > 0) "
                 "GROUP BY day, provider ORDER BY day", (since,)).fetchall()
         daily: dict[str, dict[str, Any]] = {}
         for r in daily_rows:
@@ -304,7 +305,8 @@ class Telemetry:
         local_midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
         since = local_midnight.astimezone(timezone.utc).isoformat()
         with self._lock:
-            row = self._conn.execute("SELECT COALESCE(SUM(cost_usd), 0) FROM execution_events WHERE created_at >= ?",
+            row = self._conn.execute("SELECT COALESCE(SUM(cost_usd), 0) FROM execution_events "
+                                     "WHERE julianday(created_at) >= julianday(?)",
                                      (since,)).fetchone()
         return round(float(row[0] or 0.0), 6)
 

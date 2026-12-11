@@ -37,10 +37,14 @@ log = logging.getLogger("rdax.engine")
 
 STAGE2 = "start_stage2"
 TRADEOFF = "start_tradeoff"
+PROMOTE = "promote_project"  # v0.7: 탐색방 → 정식 과제 발의
 STAGE_LABELS = {
-    STAGE2: "🚀 경영진 승인 완료 → Stage 2 상세 개발계획(WBS) 수립",
+    STAGE2: "🚀 결과 PPT 승인 완료 → Stage 2 상세 개발계획(WBS) 수립",
     TRADEOFF: "🔄 스펙/조건 변경 영향도 분석",
+    PROMOTE: "✅ 정식 과제 발의",
 }
+# v0.7: 탐색방(INCUBATING)에서는 무거운 풀코스 Playbook 대신 개요서만 갱신한다
+HEAVY_PLAYBOOKS = ("pb_poc_proposal", "pb_proto_plan", "pb_spec_tradeoff")
 CHARTER_PROMPT = """\
 너는 선행연구 과제 헌장(PoC Charter) 관리자다. 경영진 피드백에서 헌장 변경분만 뽑는다.
 - 예산은 원 단위 정수 (예: '500만 원' → 5000000, '2천만원' → 20000000)
@@ -189,6 +193,20 @@ class Engine:
         from .rule_learning import RuleLearner
 
         self.rules = RuleLearner(settings, self.llm, self.telemetry)
+        # v0.7: 과제 생명주기·트랙·개요서 · 근거 매트릭스 · 파이프라인 개선 · 모범 과제
+        from .ax_store import AXStore
+        from .intake_brief import IntakeBriefEngine
+        from .pipeline_improver import PipelineImprover, load_synonyms, load_tuning
+
+        self.ax = AXStore(settings.db_path)
+        self.bb.incubate_new_slack = settings.incubation_mode
+        self.improver = PipelineImprover(settings, self.llm, self.ax, self.telemetry)
+        self.intake = IntakeBriefEngine(settings, self.llm, self.bb, self.ax, ops=self.ops,
+                                        tuning_fn=lambda: load_tuning(settings))
+        self.runner.meta_fn = self.ax.project_meta
+        self.runner.tuning_fn = lambda: load_tuning(settings)
+        self.runner.evidence_sink = lambda pid, rows, aid: self.ax.add_evidences(pid, rows, artifact_id=aid)
+        self._synonyms_fn = lambda: load_synonyms(settings)
         # v0.61: 실행 중단 토큰 (run_id → Event) · 과제별 실행 중인 DAG · 비용 경고 알림
         self.cancel_flags: dict[str, asyncio.Event] = {}
         self._active: dict[str, dict[str, Any]] = {}
@@ -250,9 +268,12 @@ class Engine:
 
     def learn_from_review(self, project_id: str, run_id: str, agent_id: str, issues: list[Any]) -> None:
         self._spawn(self.rules.from_review(issues, project_id=project_id, run_id=run_id, agent_id=agent_id))
+        # v0.7: 4대 오류 버킷 분류 → 파이프라인 개선 제안
+        self._spawn(self.improver.from_review(issues, project_id=project_id, run_id=run_id, agent_id=agent_id))
 
     def learn_from_human(self, project_id: str, text: str, *, run_id: str = "", force: bool = False) -> None:
         self._spawn(self.rules.from_human(text, project_id=project_id, run_id=run_id, force=force))
+        self._spawn(self.improver.from_human(text, project_id=project_id, run_id=run_id, force=force))
 
     async def close(self) -> None:
         await self.drain_background(timeout=5.0)
@@ -373,6 +394,12 @@ class Engine:
     # ================================================================ v0.2: RAG / PPT MCP
     async def _search_knowledge(self, query: str, project_id: str) -> list[dict[str, Any]]:
         assert self.mcp is not None
+        try:  # v0.7: 팀장이 승인한 동의어·약어로 쿼리 확장 (RETRIEVAL 버킷)
+            from .pipeline_improver import expand_query
+
+            query = expand_query(query, self._synonyms_fn())
+        except Exception:  # noqa: BLE001
+            log.debug("쿼리 확장 실패", exc_info=True)
         return await self.mcp.search_knowledge(query, project_id, top_k=self.settings.rag_top_k)
 
     async def ingest_attachments(self, project_id: str, paths: list[str], on_progress: ProgressFn = None,
@@ -477,10 +504,6 @@ class Engine:
             usage.append(u)
 
             project = self.bb.apply_charter_updates(project, plan.charter_updates)
-            if plan.playbook_id in PLAYBOOK_PHASE:
-                project.phase = PLAYBOOK_PHASE[plan.playbook_id]  # type: ignore[assignment]
-                self.bb.save_project(project)
-
             if plan.tier == "tier0_direct":
                 run_id = self.telemetry.start_run(event.project_id, event.thread_id, plan.model_dump(mode="json"))
                 self._track(event.project_id, run_id, "running", plan.intent_summary or event.message)
@@ -490,6 +513,20 @@ class Engine:
                 self._track(event.project_id, run_id, "completed")
                 return EngineResult("direct", plan.direct_answer or plan.intent_summary,
                                     event.project_id, event.thread_id, plan=plan, usage=usage)
+
+            # v0.7: 탐색방에서는 풀코스 Playbook 대신 개요서 갱신 + [정식 과제 발의] 안내
+            meta = self.ax.project_meta(event.project_id)
+            if meta["lifecycle_stage"] == "INCUBATING" and plan.tier == "tier2_playbook" \
+                    and plan.playbook_id in HEAVY_PLAYBOOKS:
+                await _emit(on_progress, "🧪 탐색방 단계라 정식 파이프라인 대신 프로젝트 개요서를 갱신합니다.")
+                res = await self._update_brief_locked(event.project_id, event.thread_id, event.attachments,
+                                                      event.message, on_progress)
+                res.usage = usage + res.usage
+                return res
+            self._apply_track(event.project_id, plan)
+            if plan.playbook_id in PLAYBOOK_PHASE:
+                project.phase = PLAYBOOK_PHASE[plan.playbook_id]  # type: ignore[assignment]
+                self.bb.save_project(project)
 
             label = plan.playbook_id or "단발 업무"
             await _emit(on_progress, f"🧭 [Router] {plan.tier} / {label}: {plan.intent_summary}")
@@ -549,7 +586,7 @@ class Engine:
         sub = TaskPlan(tier="tier1_targeted", intent_summary=f"재실행: {AGENT_SPECS[task.agent_id].display_name}",
                        subtasks=[single])
         async with self._locks[project_id]:
-            await _emit(on_progress, f"🔄 [지휘통제실] {AGENT_SPECS[task.agent_id].display_name} 재실행")
+            await _emit(on_progress, f"🔄 [대시보드] {AGENT_SPECS[task.agent_id].display_name} 재실행")
             return await self._run_plan(project_id, run.get("thread_id", ""), sub, {}, [], on_progress, final_gate=False)
 
     # ================================================================ v0.3: Stage 2 / 트레이드오프
@@ -610,6 +647,7 @@ class Engine:
         plan = TaskPlan(tier="tier2_playbook", playbook_id="pb_proto_plan",
                         intent_summary="Stage 2 시제품 상세 개발계획(WBS) 수립", charter_updates=updates,
                         subtasks=load_playbook("pb_proto_plan", request))
+        self._apply_track(project_id, plan)
         res = await self._run_plan(project_id, thread_id, plan, {}, attachments, on_progress, final_gate=False,
                                    pre_usage=[("router", "경영진 피드백 → 헌장 변경 추출", u)] if u else None)
         res.usage = usage + res.usage
@@ -626,7 +664,119 @@ class Engine:
         plan = TaskPlan(tier="tier2_playbook", playbook_id="pb_spec_tradeoff",
                         intent_summary=f"사양 변경 영향도 분석: {change_request.strip()[:60]}",
                         subtasks=load_playbook("pb_spec_tradeoff", change_request.strip()))
+        self._apply_track(project_id, plan)
         return await self._run_plan(project_id, thread_id, plan, {}, attachments, on_progress, final_gate=False)
+
+    # ================================================================ v0.7: 트랙 · 탐색방 · 정식 발의
+    def _apply_track(self, project_id: str, plan: TaskPlan) -> list[str]:
+        """트랙에서 제외되는 직군 태스크를 뺀다 (예: 회로·소자 검증형 → 기구(ME) 제외)."""
+        if not plan.subtasks:
+            return []
+        from .tracks import apply_track
+
+        track = self.ax.project_meta(project_id)["track_type"]
+        plan.subtasks, removed = apply_track(plan.subtasks, track)
+        if removed:
+            log.info("트랙 %s: %s 단계 제외", track, ", ".join(removed))
+        return removed
+
+    async def update_brief(self, project_id: str, thread_id: str = "", attachments: Optional[list[str]] = None,
+                           message: str = "", on_progress: ProgressFn = None) -> EngineResult:
+        on_progress = self._progress(project_id, on_progress)
+        async with self._locks[project_id]:
+            return await self._update_brief_locked(project_id, thread_id, attachments or [], message, on_progress)
+
+    async def _update_brief_locked(self, project_id: str, thread_id: str, attachments: list[str], message: str,
+                                   on_progress: ProgressFn) -> EngineResult:
+        from .intake_brief import brief_markdown
+
+        await _emit(on_progress, "📝 [AI Intake] 업로드 자료와 대화를 읽고 프로젝트 개요서를 재구성하는 중...")
+        try:
+            brief, u = await self.intake.generate(project_id, attachments=attachments, message=message)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("개요서 생성 실패")
+            return EngineResult("error", f"❌ 개요서 생성 실패: {friendly_error(str(exc))}", project_id, thread_id)
+        run_id = self.telemetry.start_run(project_id, thread_id, {"tier": "intake", "playbook_id": "intake_brief",
+                                                                  "intent_summary": "AI Intake 개요서 갱신",
+                                                                  "subtasks": []})
+        await self._publish(run_id, project_id, "router", "passed", f"AI Intake 개요서: {brief.get('title', '')}",
+                            usage=u)
+        self.telemetry.finish_run(run_id, "direct")
+        self.events.broadcast({"type": "project", "project_id": project_id, "message": "개요서 갱신"})
+        meta = self.ax.project_meta(project_id)
+        incubating = meta["lifecycle_stage"] == "INCUBATING"
+        head = "🧪 *탐색방 · 프로젝트 개요서 (AI 재구성)*" if incubating else "📝 *프로젝트 개요서 갱신*"
+        tail = ("\n\n_자료를 더 올리거나 스레드에서 논의하면 개요서가 계속 갱신됩니다. 준비되면 팀장님이 [정식 과제 발의] 를 눌러 주세요._"
+                if incubating else "")
+        return EngineResult("info", head + "\n\n" + brief_markdown(brief) + tail, project_id, thread_id, usage=[u],
+                            next_actions=[PROMOTE] if incubating else [], run_id=run_id)
+
+    async def promote(self, project_id: str, track_type: str = "", thread_id: str = "", *,
+                      run_research: bool = True, on_progress: ProgressFn = None) -> EngineResult:
+        """탐색방 → 정식 과제 (트랙·개요서 확정, 과제 코드 부여). run_research 면 심층리서치(5-Subagent)까지 실행."""
+        on_progress = self._progress(project_id, on_progress)
+        async with self._locks[project_id]:
+            from .tracks import get_track
+
+            project = self.bb.get_project(project_id)
+            meta = self.ax.project_meta(project_id)
+            brief = meta.get("brief") or {}
+            if not brief:
+                brief, _u = await self.intake.generate(project_id)
+            track = track_type or brief.get("recommended_track") or meta["track_type"]
+            info = self.ax.promote(project_id, track)
+            t = get_track(info["track_type"])
+            project = self.bb.get_project(project_id)
+            updates: dict[str, Any] = {}
+            if not project.charter.target_demo_weeks and brief.get("total_weeks"):
+                updates["target_demo_weeks"] = int(brief["total_weeks"])
+            if not project.charter.core_hypothesis and brief.get("necessity"):
+                updates["core_hypothesis"] = str(brief["necessity"])[:300]
+            if updates:
+                project = self.bb.apply_charter_updates(project, updates)
+            if brief.get("title") and project.project_name in ("", project_id):
+                project.project_name = brief["title"][:80]
+                self.bb.save_project(project)
+            self.events.broadcast({"type": "project", "project_id": project_id,
+                                   "message": f"정식 과제 발의: {info['project_code']}"})
+            msg = (f"✅ *정식 과제 발의 완료* · {info['project_code']} · 트랙: {t.name}\n"
+                   f"• 단계: {' → '.join(s.label for s in t.stages)}\n• 제외: {t.excluded_label}")
+            await _emit(on_progress, msg)
+            if not run_research:
+                return EngineResult("info", msg, project_id, thread_id)
+            request = (brief.get("title") or project.project_name) + (
+                f" — 필요성: {brief.get('necessity')}" if brief.get("necessity") else "")
+            plan = TaskPlan(tier="tier2_playbook", playbook_id="pb_deep_research",
+                            intent_summary="정식 발의 → 심층리서치 (Lead + Sub-Agents, 근거 등급)",
+                            subtasks=load_playbook("pb_deep_research", request))
+            res = await self._run_plan(project_id, thread_id, plan, {}, [], on_progress, final_gate=False)
+            res.message = msg + "\n\n" + res.message
+            return res
+
+    def register_golden_case(self, project_id: str, key_lessons: str = "") -> dict[str, Any]:
+        """v0.7: 완료 과제를 모범 과제로 등록 (개요서 · 트랙 · 실제 작업/소요일정 · 근거 매트릭스 요약)."""
+        from .pipeline_improver import project_duration_days
+
+        project = self.bb.get_project(project_id)
+        meta = self.ax.project_meta(project_id)
+        brief = dict(meta.get("brief") or {})
+        evs = self.ax.list_evidences(project_id=project_id, verified_only=True, limit=40)
+        brief["evidence_matrix"] = [{k: e[k] for k in ("rq_topic", "claim_summary", "quantitative_data", "source_ref",
+                                                       "evidence_grade")} for e in evs]
+        wbs = next((a for a in reversed(self.bb.list_artifacts(project_id)) if a.artifact_type == "wbs"), None)
+        if wbs is not None and wbs_path_for(wbs).exists():
+            try:
+                w = PrototypeWBS.model_validate_json(wbs_path_for(wbs).read_text(encoding="utf-8"))
+                brief["work_packages"] = [{"name": x.task_name, "discipline": x.discipline, "start_week": x.start_week,
+                                           "duration_weeks": x.duration_weeks, "deliverable": x.deliverable}
+                                          for x in w.tasks]
+                brief["total_weeks"] = w.total_weeks
+            except Exception:  # noqa: BLE001
+                log.debug("WBS 읽기 실패", exc_info=True)
+        return self.ax.add_golden_case(project_id=project_id, track_type=meta["track_type"],
+                                       title=brief.get("title") or project.project_name, brief=brief,
+                                       duration_days=project_duration_days(self.telemetry, project_id),
+                                       key_lessons=key_lessons)
 
     def _outputs_dir(self, project_id: str) -> Path:
         path = self.settings.workspace_dir / safe_name(project_id) / "outputs"
@@ -763,7 +913,7 @@ class Engine:
                     art = self.bb.get_artifact(aid)
                     if art and art.status == "verified":
                         self.bb.set_artifact_status(aid, "approved")
-                await _emit(on_progress, "✅ 승인 완료. ⚡ [PPT Builder] 경영진 보고 슬라이드 설계 중...")
+                await _emit(on_progress, "✅ 승인 완료. ⚡ [PPT Builder] 결과 PPT 슬라이드 설계 중...")
                 from .consistency import ppt_budget_instruction
 
                 ppt_task = SubTask(
@@ -930,7 +1080,7 @@ class Engine:
                 "budget_check": budget,
             }
             self._set_gate(project_id, gate)
-            msg = "🛑 [HumanGate] PoC 제안 검토가 끝났습니다. 경영진 보고용 PPT 생성을 승인해 주세요."
+            msg = "🛑 [HumanGate] PoC 제안 검토가 끝났습니다. 결과 PPT 생성을 승인해 주세요."
             gate_notes: list[str] = []
             if budget:
                 icon = "✅" if budget["consistent"] and not budget["over_budget"] else "⚠️"
@@ -1044,7 +1194,9 @@ class Engine:
                 task_usage.append(u)
                 await self._publish(run_id, project_id, task.agent_id, "reviewing", artifact.summary.headline,
                                     task_id=task.task_id, usage=u, artifact_id=artifact.artifact_id,
-                                    fallback_from=u.get("fallback_from"))
+                                    fallback_from=u.get("fallback_from"), knowledge_hits=u.get("knowledge_hits"),
+                                    web_hits=u.get("web_hits"), evidence_verified=u.get("evidence_verified"),
+                                    evidence_flagged=u.get("evidence_flagged"), sub_agents=u.get("sub_agents"))
                 if u.get("fallback_from"):
                     await _emit(on_progress, f"🔁 [{name}] {u['fallback_from']} 사용 불가(과부하·크레딧 부족 등)로 {u['provider']}:{u['model']} 로 대체 실행")
                 review, u2 = await self.reviewer.review(

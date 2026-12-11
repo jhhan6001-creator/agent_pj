@@ -23,7 +23,7 @@ from typing import Any, Iterable, Optional
 
 from .db_utils import connect as db_connect, retry_locked
 from .db_v6_migration import DEFAULT_SUB_CATEGORY
-from .db_v62_migration import migrate
+from .db_v07_migration import migrate
 
 DISCIPLINES = ("lead", "planner", "hw", "fw", "me")
 DISCIPLINE_LABELS = {"lead": "팀장", "planner": "기획", "hw": "회로", "fw": "펌웨어", "me": "기구"}

@@ -1,6 +1,6 @@
-// v0.6 🔒 RAG DB 카테고리 현황 맵 & 정화 콘솔
+// v0.6 RAG DB 카테고리 현황 맵 & 정화 콘솔
 // 사내 공용 / 프로젝트별 / 직군별 3개 영역 × 카테고리 카드(문서·청크·격리·히트)
-// 카테고리 클릭 → 문서 목록 → [🔍 청크 열람/인라인 수정] [⚠️ 격리] [🗑️ 영구 삭제]
+// 카테고리 클릭 → 문서 목록 → [청크 열람/인라인 수정] [격리] [영구 삭제]
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Database, RefreshCw, RotateCcw, Save, Search, ShieldAlert, Trash2, X } from "lucide-react";
 import { api, fmtTime, type Project, type RagCatalogDoc, type RagChunk, type RagStats } from "../api/client";
@@ -70,14 +70,14 @@ export default function RagCategoryMap({ tick, projects, toast }: {
 
   return (
     <div className="space-y-4">
-      <Card title="RAG DB 카테고리 현황 맵" icon={<Database className="h-4 w-4 text-sky-400" />}
+      <Card title="RAG DB 카테고리 현황 맵" icon={<Database className="h-4 w-4 text-zinc-400" />}
         right={
-          <div className="flex items-center gap-3 text-xs font-normal text-slate-400">
+          <div className="flex items-center gap-3 text-xs font-normal text-zinc-400">
             {stats && <>
-              <span>문서 <b className="text-slate-100">{stats.total.docs}</b></span>
-              <span>청크 <b className="text-slate-100">{stats.total.chunks.toLocaleString()}</b></span>
+              <span>문서 <b className="text-zinc-100">{stats.total.docs}</b></span>
+              <span>청크 <b className="text-zinc-100">{stats.total.chunks.toLocaleString()}</b></span>
               <span className="flex items-center gap-1"><ShieldAlert className="h-3.5 w-3.5 text-amber-400" />격리 <b className="text-amber-200">{stats.total.quarantined}</b></span>
-              <span>검색 히트 <b className="text-slate-100">{stats.total.hits.toLocaleString()}</b></span>
+              <span>검색 히트 <b className="text-zinc-100">{stats.total.hits.toLocaleString()}</b></span>
             </>}
             <button className="btn-ghost py-0.5 text-xs" onClick={() => load(true)} disabled={busy}>
               <RefreshCw className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} />Qdrant 동기화
@@ -85,7 +85,7 @@ export default function RagCategoryMap({ tick, projects, toast }: {
           </div>
         }>
         {err ? <Empty>{err}</Empty> : !stats ? <Empty>불러오는 중…</Empty> : stats.total.docs === 0 ? (
-          <GuideCard icon="📚" title="아직 지식창고(RAG)에 문서가 없습니다">
+          <GuideCard icon="" title="아직 지식창고(RAG)에 문서가 없습니다">
             <div>Slack 과제 채널에 PDF/PPTX 를 첨부해 <code>@AI팀장</code> 을 멘션하면 자동으로 등록됩니다.</div>
             <div>사내 공용 자료는 <code>python scripts/ingest_company_kb.py</code> 로 한 번에 적재하세요.</div>
             {stats.sync?.error && <div className="text-rose-300">RAG 서버 연결 실패: {stats.sync.error}</div>}
@@ -96,12 +96,12 @@ export default function RagCategoryMap({ tick, projects, toast }: {
               const cells = stats.cells.filter((c) => c.tier === t).sort((a, b) => b.docs - a.docs);
               const tot = stats.tiers[t];
               return (
-                <section key={t} className="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+                <section key={t} className="rounded-xl border border-line bg-ink-950/50 p-3">
                   <div className="mb-2 flex items-baseline gap-2">
-                    <h3 className="text-sm font-semibold text-slate-100">{stats.tier_labels[t]}</h3>
-                    <span className="ml-auto text-xs text-slate-400">{tot ? `${tot.docs}건 · ${tot.chunks.toLocaleString()}청크` : "0건"}</span>
+                    <h3 className="text-sm font-semibold text-zinc-100">{stats.tier_labels[t]}</h3>
+                    <span className="ml-auto text-xs text-zinc-400">{tot ? `${tot.docs}건 · ${tot.chunks.toLocaleString()}청크` : "0건"}</span>
                   </div>
-                  {cells.length === 0 ? <div className="py-4 text-center text-xs text-slate-600">문서 없음</div> : (
+                  {cells.length === 0 ? <div className="py-4 text-center text-xs text-zinc-600">문서 없음</div> : (
                     <ul className="space-y-1.5">
                       {cells.map((c) => {
                         const active = sel?.tier === c.tier && sel.category === c.category;
@@ -109,16 +109,16 @@ export default function RagCategoryMap({ tick, projects, toast }: {
                           <li key={c.category}>
                             <button onClick={() => { setSel(active ? null : { tier: c.tier, category: c.category }); setOpen(null); }}
                               title={`${c.category_label}: 문서 ${c.docs} · 청크 ${c.chunks} · 격리 ${c.quarantined} · 히트 ${c.hits}`}
-                              className={`w-full rounded-lg px-2 py-1.5 text-left transition hover:bg-slate-800/80 ${active ? "bg-slate-800 ring-1 ring-sky-500/60" : ""}`}>
+                              className={`w-full rounded-lg px-2 py-1.5 text-left transition hover:bg-ink-800/80 ${active ? "bg-ink-800" : ""}`}>
                               <div className="flex items-center gap-2 text-xs">
-                                <span className="text-slate-200">{c.category_label}</span>
+                                <span className="text-zinc-200">{c.category_label}</span>
                                 {c.quarantined > 0 && <span className="flex items-center gap-0.5 text-amber-300"><AlertTriangle className="h-3 w-3" />격리 {c.quarantined}</span>}
-                                <span className="ml-auto font-mono text-slate-300">{c.docs}건</span>
+                                <span className="ml-auto font-mono text-zinc-300">{c.docs}건</span>
                               </div>
-                              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-800">
+                              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink-800">
                                 <div className="h-full rounded-full" style={{ width: `${Math.max(4, (c.docs / maxDocs) * 100)}%`, background: SEQ }} />
                               </div>
-                              <div className="mt-0.5 flex justify-between text-[10px] text-slate-500">
+                              <div className="mt-0.5 flex justify-between text-[10px] text-zinc-500">
                                 <span>청크 {c.chunks.toLocaleString()}</span><span>히트 {c.hits.toLocaleString()}</span>
                               </div>
                             </button>
@@ -136,20 +136,20 @@ export default function RagCategoryMap({ tick, projects, toast }: {
 
       {sel && stats && (
         <Card title={`${stats.tier_labels[sel.tier]} · ${stats.categories[sel.category] ?? sel.category} 문서 (${docs.length})`}
-          icon={<Search className="h-4 w-4 text-sky-400" />}
-          right={<button className="text-slate-500 hover:text-slate-200" onClick={() => setSel(null)}><X className="h-4 w-4" /></button>}>
+          icon={<Search className="h-4 w-4 text-zinc-400" />}
+          right={<button className="text-zinc-500 hover:text-zinc-200" onClick={() => setSel(null)}><X className="h-4 w-4" /></button>}>
           {docs.length === 0 ? <Empty>문서가 없습니다.</Empty> : (
             <div className="max-h-96 overflow-y-auto">
               <table className="w-full">
-                <thead className="sticky top-0 bg-slate-900"><tr>
+                <thead className="sticky top-0 bg-ink-850"><tr>
                   <th className="th">문서</th><th className="th">과제/도메인</th><th className="th">분류</th>
                   <th className="th text-right">청크</th><th className="th text-right">히트</th><th className="th">상태</th><th className="th" />
                 </tr></thead>
                 <tbody>
                   {docs.map((d) => (
-                    <tr key={d.doc_id} className={`border-t border-slate-800 ${open?.doc_id === d.doc_id ? "bg-slate-800/40" : ""}`}>
-                      <td className="td">{d.source_file}<div className="text-[11px] text-slate-500">{fmtTime(d.updated_at)}</div></td>
-                      <td className="td text-xs text-slate-400">{projName(d.project_id)} · {d.domain}</td>
+                    <tr key={d.doc_id} className={`border-t border-line ${open?.doc_id === d.doc_id ? "bg-ink-800/40" : ""}`}>
+                      <td className="td">{d.source_file}<div className="text-[11px] text-zinc-500">{fmtTime(d.updated_at)}</div></td>
+                      <td className="td text-xs text-zinc-400">{projName(d.project_id)} · {d.domain}</td>
                       <td className="td">
                         <select className="input w-28 py-0.5 text-xs" value={d.category} disabled={!editable} onChange={(e) => setCategory(d, e.target.value)}>
                           {Object.entries(stats.categories).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -162,10 +162,10 @@ export default function RagCategoryMap({ tick, projects, toast }: {
                         : <span className="text-emerald-300">● 검색 중</span>}</td>
                       <td className="td">
                         <div className="flex justify-end gap-1">
-                          <button className="btn-ghost py-0.5 text-xs" onClick={() => openDoc(d)}>🔍 청크 열람{editable ? "/수정" : ""}</button>
+                          <button className="btn-ghost py-0.5 text-xs" onClick={() => openDoc(d)}>청크 열람{editable ? "/수정" : ""}</button>
                           {editable && (d.status === "quarantined"
                             ? <button className="btn-ghost py-0.5 text-xs" onClick={() => action(d, "restore")}><RotateCcw className="h-3.5 w-3.5" />복구</button>
-                            : <button className="btn-ghost py-0.5 text-xs text-amber-200" onClick={() => action(d, "quarantine")}>⚠️ 격리</button>)}
+                            : <button className="btn-ghost py-0.5 text-xs text-amber-200" onClick={() => action(d, "quarantine")}>격리</button>)}
                           {editable && <button className="btn-danger py-0.5 text-xs" onClick={() => action(d, "delete_permanent")}><Trash2 className="h-3.5 w-3.5" />영구 삭제</button>}
                         </div>
                       </td>
@@ -179,17 +179,17 @@ export default function RagCategoryMap({ tick, projects, toast }: {
       )}
 
       {open && (
-        <Card title={`청크 열람 · ${open.source_file}`} icon={<Search className="h-4 w-4 text-sky-400" />}
-          right={<button className="text-slate-500 hover:text-slate-200" onClick={() => setOpen(null)}><X className="h-4 w-4" /></button>}>
+        <Card title={`청크 열람 · ${open.source_file}`} icon={<Search className="h-4 w-4 text-zinc-400" />}
+          right={<button className="text-zinc-500 hover:text-zinc-200" onClick={() => setOpen(null)}><X className="h-4 w-4" /></button>}>
           {chunks === null ? <Empty>불러오는 중…</Empty> : chunks.length === 0 ? <Empty>청크가 없습니다.</Empty> : (
-            <ul className="max-h-[560px] divide-y divide-slate-800 overflow-y-auto">
+            <ul className="max-h-[560px] divide-y divide-line overflow-y-auto">
               {chunks.map((c) => {
                 const editing = c.chunk_id in edit;
                 return (
                   <li key={c.chunk_id} className="px-4 py-3">
-                    <div className="mb-1 flex items-center gap-2 text-[11px] text-slate-500">
-                      <span className="rounded bg-slate-800 px-1.5 text-slate-300">p.{c.page_no} · #{c.chunk_no}</span>
-                      {c.edited && <span className="text-sky-300">수정됨 {fmtTime(c.edited_at)}</span>}
+                    <div className="mb-1 flex items-center gap-2 text-[11px] text-zinc-500">
+                      <span className="rounded bg-ink-800 px-1.5 text-zinc-300">p.{c.page_no} · #{c.chunk_no}</span>
+                      {c.edited && <span className="text-zinc-300">수정됨 {fmtTime(c.edited_at)}</span>}
                       {c.approval_status === "quarantined" && <span className="text-amber-300">격리</span>}
                       {editable && !editing && <button className="btn-ghost ml-auto py-0.5 text-xs" onClick={() => setEdit({ ...edit, [c.chunk_id]: c.text })}>인라인 수정</button>}
                     </div>
@@ -201,7 +201,7 @@ export default function RagCategoryMap({ tick, projects, toast }: {
                           <button className="btn-ghost py-1 text-xs" onClick={() => { const n = { ...edit }; delete n[c.chunk_id]; setEdit(n); }}>취소</button>
                         </div>
                       </div>
-                    ) : <pre className="whitespace-pre-wrap break-words font-sans text-sm text-slate-300">{c.text}</pre>}
+                    ) : <pre className="whitespace-pre-wrap break-words font-sans text-sm text-zinc-300">{c.text}</pre>}
                   </li>
                 );
               })}

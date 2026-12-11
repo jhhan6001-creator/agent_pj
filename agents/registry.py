@@ -146,6 +146,14 @@ class AgentRunner:
         # v0.4: 팀장이 승인한 learned_rules 를 시스템 프롬프트에 덧붙이는 함수 (agent_id -> 텍스트)
         self.rules_fn: Optional[Callable[[str], str]] = None
         self._web_cache: dict[tuple[str, str, str], dict[str, list[dict[str, Any]]]] = {}
+        # v0.7: Lead Researcher + 5 Sub-Agents. meta_fn(project_id) → {track_type, brief, ...},
+        # tuning_fn() → 파이프라인 개선 승인값, evidence_sink(project_id, rows, artifact_id) → research_evidences 저장
+        self.meta_fn: Optional[Callable[[str], dict[str, Any]]] = None
+        self.tuning_fn: Optional[Callable[[], dict[str, Any]]] = None
+        self.evidence_sink: Optional[Callable[[str, list[dict[str, Any]], str], Any]] = None
+        from .researcher import LeadResearcher
+
+        self.lead = LeadResearcher(self)
 
     # ------------------------------------------------------------ v0.3 외부 리서치
     async def fetch_web(self, agent_id: str, project: ProjectBlackboard, instruction: str) -> dict[str, list[dict[str, Any]]]:
@@ -327,22 +335,32 @@ class AgentRunner:
         spec = AGENT_SPECS[agent_id]
         provider = self.provider_for(agent_id)
         model = self.settings.model_for(provider)
-        knowledge, web = await asyncio.gather(
-            self.fetch_knowledge(agent_id, instruction, project.project_id),
-            self.fetch_web(agent_id, project, instruction))
-        user_prompt = self.build_user_prompt(project, instruction, input_artifacts or [], fix_instructions,
-                                             attachments, knowledge, web)
+        evidence_rows: list[dict[str, Any]] = []
+        if agent_id == "researcher" and self.settings.researcher_mode == "multi":
+            # v0.7: Lead Researcher + 트랙별 서브에이전트 병렬 + sub_verifier 근거 등급
+            knowledge, web = [], {}
+            output, usage, evidence_rows = await self.lead.produce(
+                project, instruction, input_artifacts or [], fix_instructions, attachments, provider, model)
+        else:
+            knowledge, web = await asyncio.gather(
+                self.fetch_knowledge(agent_id, instruction, project.project_id),
+                self.fetch_web(agent_id, project, instruction))
+            user_prompt = self.build_user_prompt(project, instruction, input_artifacts or [], fix_instructions,
+                                                 attachments, knowledge, web)
 
-        schema: type = AgentOutputLLM
-        if agent_id == "ppt_builder":
-            schema = PPTAgentOutputLLM
-        elif agent_id == "pmo_wbs":
-            schema = PMOAgentOutputLLM
-        output, usage = await self.llm.generate_structured(
-            provider, model, self.system_prompt(agent_id), user_prompt, schema
-        )
+            schema: type = AgentOutputLLM
+            if agent_id == "ppt_builder":
+                schema = PPTAgentOutputLLM
+            elif agent_id == "pmo_wbs":
+                schema = PMOAgentOutputLLM
+            output, usage = await self.llm.generate_structured(
+                provider, model, self.system_prompt(agent_id), user_prompt, schema
+            )
         report = output.report_markdown
         card = output.summary.to_card()
+        if evidence_rows:  # v0.7: 근거 등급 분포를 요약 카드에도 남긴다
+            for g in ("A", "B", "C"):
+                card.key_metrics[f"evidence_{g}"] = usage.get(f"evidence_{g}", 0)
         calc_metrics: dict[str, Any] = {}
         if agent_id in CALC_AGENTS and isinstance(output, AgentOutputLLM) and output.calculations:
             section, calc_metrics = await self.verify_calculations(output.calculations)
@@ -382,6 +400,11 @@ class AgentRunner:
             wbs_path_for(artifact).parent.mkdir(parents=True, exist_ok=True)
             wbs_path_for(artifact).write_text(output.wbs.model_dump_json(indent=1), encoding="utf-8")
         self.bb.save_artifact(artifact, content=report)
+        if evidence_rows and self.evidence_sink is not None:
+            try:
+                self.evidence_sink(project.project_id, evidence_rows, artifact.artifact_id)
+            except Exception:  # noqa: BLE001  근거 저장 실패가 실행을 막지 않게
+                log.warning("근거 매트릭스 저장 실패", exc_info=True)
         if knowledge:
             usage = {**usage, "knowledge_hits": len(knowledge)}
         web_hits = sum(len(v) for k, v in web.items() if not k.startswith("_"))

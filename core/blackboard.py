@@ -113,11 +113,12 @@ class Blackboard:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.workspace_dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        self.incubate_new_slack = False  # v0.7: Engine 이 INCUBATION_MODE 설정으로 켠다
         self._conn = db_connect(self.db_path)  # v0.61: WAL + synchronous=NORMAL + busy_timeout=5000
         with self._conn:
             self._conn.executescript(_SCHEMA)
-        # v0.6 → v0.62: 신규 테이블/컬럼 (최초 1회 백업 후, 이미 적용됐으면 건너뜀)
-        from .db_v62_migration import migrate
+        # v0.6 → v0.62 → v0.7: 신규 테이블/컬럼 (최초 1회 백업 후, 이미 적용됐으면 건너뜀)
+        from .db_v07_migration import migrate
 
         migrate(self.db_path)
 
@@ -156,12 +157,21 @@ class Blackboard:
     @retry_locked
     def save_project(self, project: ProjectBlackboard) -> None:
         # v0.62: 처음 만들 때 is_test 자동 판별 (이후 저장에서는 그대로 둔다)
+        # v0.7: 처음 만들 때 lifecycle_stage 결정 (Slack 새 채널 → INCUBATING 탐색방, 그 외 ACTIVE)
+        stage = self.initial_stage(project.project_id)
         with self._lock, self._conn:
             self._conn.execute(
-                "INSERT INTO projects(project_id, data_json, updated_at, is_test) VALUES (?, ?, ?, ?) "
+                "INSERT INTO projects(project_id, data_json, updated_at, is_test, lifecycle_stage) VALUES (?, ?, ?, ?, ?) "
                 "ON CONFLICT(project_id) DO UPDATE SET data_json=excluded.data_json, updated_at=excluded.updated_at",
-                (project.project_id, project.model_dump_json(), _now_iso(), int(is_test_project(project.project_id))),
+                (project.project_id, project.model_dump_json(), _now_iso(), int(is_test_project(project.project_id)),
+                 stage),
             )
+
+    def initial_stage(self, project_id: str) -> str:
+        """v0.7: 새 과제의 생명주기. incubate_new_slack=True 이고 실제 Slack 채널 ID 면 탐색방(INCUBATING)."""
+        if self.incubate_new_slack and SLACK_CHANNEL_ID.match(project_id or ""):
+            return "INCUBATING"
+        return "ACTIVE"
 
     def project_is_test(self, project_id: str) -> bool:
         with self._lock:

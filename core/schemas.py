@@ -25,7 +25,7 @@ AgentId = Literal[
 ]
 # v0.6: detail = 큐레이터가 등록한 세부 산출물(테스트 리포트·회로도·지그 설계 등, 에이전트 컨텍스트에는 넣지 않음)
 ArtifactType = Literal["research", "business", "prd", "hw", "fw", "me", "wbs", "ppt", "detail"]
-PlaybookId = Literal["pb_poc_proposal", "pb_proto_plan", "pb_tech_dive", "pb_spec_tradeoff"]
+PlaybookId = Literal["pb_poc_proposal", "pb_proto_plan", "pb_tech_dive", "pb_spec_tradeoff", "pb_deep_research"]
 Tier = Literal["tier0_direct", "tier1_targeted", "tier2_playbook"]
 
 

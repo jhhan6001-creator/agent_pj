@@ -271,6 +271,9 @@ class Doctor:
                     if ver < 7:  # v0.62
                         self.add("v0.62 마이그레이션", WARN, f"스키마 v{ver} (v7 필요)",
                                  "python scripts/migrate_v062.py 를 실행하세요 (프로그램을 켜도 자동 적용됩니다).")
+                    elif ver < 8:  # v0.7
+                        self.add("v0.7 마이그레이션", WARN, f"스키마 v{ver} (v8 필요)",
+                                 "python scripts/migrate_v07.py 를 실행하세요 (프로그램을 켜도 자동 적용됩니다).")
             except sqlite3.OperationalError as exc:
                 self.add("SQLite WAL", FAIL, str(exc), "다른 프로그램(DB Browser 등)이 DB 를 잡고 있으면 닫으세요.")
         from core.db_utils import is_test_env

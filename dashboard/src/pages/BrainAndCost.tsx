@@ -1,5 +1,5 @@
 // 탭: AX 두뇌 — 경험 규칙 승격함 + 팀 영구 규칙
-// (v0.6: RAG 문서 관리·비용 차트는 🔒 관리자 모드로 이동. 승인/보관 버튼은 manage_rules 권한일 때만)
+// (v0.6: RAG 문서 관리·비용 차트는 관리자 모드로 이동. 승인/보관 버튼은 manage_rules 권한일 때만)
 import { useCallback, useEffect, useState } from "react";
 import { BookOpen, Check, Lightbulb, Plus, X } from "lucide-react";
 import { api, fmtTime, type Project, type Rule } from "../api/client";
@@ -59,18 +59,18 @@ export default function BrainAndCost({ tick, projects, toast }: Props) {
               <button className="btn-ghost" onClick={addRule} disabled={!newRule.text.trim()}><Plus className="h-4 w-4" />제안</button>
             </div>
             {pending.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-slate-700 py-6 text-center text-sm text-slate-500">
+              <div className="rounded-lg border border-dashed border-line-strong py-6 text-center text-sm text-zinc-500">
                 승격 대기 중인 규칙이 없습니다. 리뷰 반려 · Slack 교정 피드백에서 자동으로 제안되고, 팀장 Antigravity 의 rd_blackboard.propose_learned_rule 로도 올라옵니다.
               </div>
             ) : pending.map((r) => (
               <div key={r.rule_id} className="rounded-lg border border-amber-700/40 bg-amber-950/20 p-3">
                 <div className="flex items-start gap-2">
-                  <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-slate-300">{DOMAIN_LABEL[r.domain] ?? r.domain}</span>
-                  <div className="flex-1 text-sm text-slate-100">{r.rule_text}</div>
+                  <span className="rounded bg-ink-800 px-1.5 py-0.5 text-[11px] text-zinc-300">{DOMAIN_LABEL[r.domain] ?? r.domain}</span>
+                  <div className="flex-1 text-sm text-zinc-100">{r.rule_text}</div>
                   {(r.evidence_count ?? 1) > 1 && <span className="rounded bg-amber-900/60 px-1.5 py-0.5 text-[11px] text-amber-200"
                     title="같은 교훈이 반복해서 나온 횟수">근거 {r.evidence_count}회</span>}
                 </div>
-                <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+                <div className="mt-2 flex items-center gap-2 text-xs text-zinc-500">
                   <span>{r.source_project_id ? `출처: ${projName(r.source_project_id)} · ` : ""}{fmtTime(r.created_at)}</span>
                   {can("manage_rules") && <div className="ml-auto flex gap-2">
                     <button className="btn-ok py-1 text-xs" onClick={() => act(() => api.approveRule(r.rule_id), "팀 영구 규칙으로 승격했습니다. 다음 실행부터 모든 에이전트에 주입됩니다.")}>
@@ -87,15 +87,15 @@ export default function BrainAndCost({ tick, projects, toast }: Props) {
         </Card>
 
         <Card title={`팀 영구 규칙 (${approved.length})`} icon={<BookOpen className="h-4 w-4 text-emerald-400" />}
-          right={<span className="text-xs font-normal text-slate-500">에이전트·리뷰어 시스템 프롬프트에 자동 주입</span>}>
+          right={<span className="text-xs font-normal text-zinc-500">에이전트·리뷰어 시스템 프롬프트에 자동 주입</span>}>
           {approved.length === 0 ? <Empty>아직 승격된 규칙이 없습니다.</Empty> : (
-            <ul className="max-h-[420px] divide-y divide-slate-800 overflow-y-auto">
+            <ul className="max-h-[420px] divide-y divide-line overflow-y-auto">
               {approved.map((r) => (
                 <li key={r.rule_id} className="flex items-start gap-2 px-4 py-2.5 text-sm">
                   <span className="rounded bg-emerald-950 px-1.5 py-0.5 text-[11px] text-emerald-300">{DOMAIN_LABEL[r.domain] ?? r.domain}</span>
-                  <span className="flex-1 text-slate-200">{r.rule_text}</span>
-                  {(r.evidence_count ?? 1) > 1 && <span className="text-[11px] text-slate-500">근거 {r.evidence_count}회</span>}
-                  {can("manage_rules") && <button className="text-slate-500 hover:text-rose-400" title="보관(비활성)"
+                  <span className="flex-1 text-zinc-200">{r.rule_text}</span>
+                  {(r.evidence_count ?? 1) > 1 && <span className="text-[11px] text-zinc-500">근거 {r.evidence_count}회</span>}
+                  {can("manage_rules") && <button className="text-zinc-500 hover:text-rose-400" title="보관(비활성)"
                     onClick={() => act(() => api.rejectRule(r.rule_id), "규칙을 보관했습니다. 더 이상 주입되지 않습니다.")}>
                     <X className="h-4 w-4" />
                   </button>}

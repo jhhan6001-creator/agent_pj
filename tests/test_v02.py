@@ -213,5 +213,5 @@ async def test_slack_gate_label_and_pptx_upload(settings: Settings, tmp_path: Pa
     gate.kind, gate.files = "completed", [str(pptx)]
     client = _FakeClient()
     await adapter.post_result(client, "C01", "t1", gate)
-    assert client.uploads[0]["title"] == "경영진 보고용 선행과제 기획안 초안"
+    assert client.uploads[0]["title"] == "결과 PPT (선행과제 기획안 초안)"
     assert client.uploads[0]["thread_ts"] == "t1"

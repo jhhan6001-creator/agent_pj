@@ -209,7 +209,7 @@ def test_api_end_to_end_with_slack_notify(settings):
         deadline = time.time() + 10
         while not slack.results and time.time() < deadline:
             time.sleep(0.1)
-        assert any("지휘통제실에서 승인했습니다" in s[2] for s in slack.sent)
+        assert any("대시보드에서 승인했습니다" in s[2] for s in slack.sent)
         assert slack.closed and slack.results == ["completed"]
 
         arts = client.get("/api/projects/C0123ABCD/artifacts").json()

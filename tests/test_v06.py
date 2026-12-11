@@ -225,7 +225,8 @@ async def test_slack_message_hook_records_activity_and_milestones(settings):
     assert any(e.get("type") == "team_activity" for e in [q.get_nowait() for _ in range(q.qsize())])
     # 게이트 승인 버튼도 활동으로 기록
     await adapter.record_activity(client, "UHW", "C0RF", "approve", "게이트 승인")
-    assert engine.ops.team_pulse()["members"][0]["last_action"] == "approve"
+    pulse = engine.ops.team_pulse()
+    assert {m["slack_user_id"]: m for m in pulse["members"]}["UHW"]["last_action"] == "approve"
 
 
 def test_team_pulse_api_masks_private_projects(settings):
@@ -390,7 +391,7 @@ def test_lab_report_from_csv(settings, tmp_path):
     assert art["sub_category"] == "thermal_test" and art["group"] == "test"
     with TestClient(app) as client:
         flow = client.get("/api/projects/p1/flow", headers=MEMBER).json()
-        test_stage = next(s for s in flow["stages"] if s["key"] == "test")
+        test_stage = next(s for s in flow["stages"] if s["key"] == "verify")
         assert test_stage["artifact_count"] == 1 and test_stage["status"] == "done"
         assert test_stage["artifacts"][0]["title"].startswith("RF 1차 온도 측정")
     # CP949 / 헤더 없는 CSV
@@ -410,11 +411,11 @@ def test_flow_after_poc_run(settings):
         flow = client.get("/api/projects/p9/flow").json()
         st = {s["key"]: s for s in flow["stages"]}
         assert st["ideation"]["status"] == "done" and st["research"]["status"] == "done"
-        assert st["research"]["artifact_count"] >= 1 and st["exec_ppt"]["status"] == "waiting"
+        assert st["research"]["artifact_count"] >= 1 and st["result_ppt"]["status"] == "waiting"
         assert flow["current_index"] >= 1
         # 웹 지시도 Team Pulse 에 남는다
         pulse = client.get("/api/team-pulse").json()
-        assert pulse["timeline"] and pulse["timeline"][0]["channel_name"] == "🖥️ 지휘통제실"
+        assert pulse["timeline"] and pulse["timeline"][0]["channel_name"] == "대시보드"
 
 
 # ------------------------------------------------------------------ RAG 정화 (카탈로그 · 청크 수정 · 격리 · 삭제)

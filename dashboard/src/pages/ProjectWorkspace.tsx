@@ -1,0 +1,169 @@
+// v0.7 과제 워크스페이스 — 트랙 스테퍼 + 단계별 상세 (개요·근거 / 스펙·산출물 / 산출물 목록 / 에이전트 흐름도)
+// 탐색방(INCUBATING)이면 개요서 + [정식 과제 발의] 패널, 정식 과제면 트랙 변경 · 모범 과제 등록 (팀장)
+import { useCallback, useEffect, useState } from "react";
+import { RefreshCw, Send } from "lucide-react";
+import { api, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type Project, type TrackInfo } from "../api/client";
+import { BriefView, EvidenceTable, TrackStepper } from "../components/Workspace";
+import { Card, Empty, SignalBadge } from "../components/ui";
+import { useAuth } from "../context/AuthContext";
+import ArtifactStudio from "./ArtifactStudio";
+import ArtifactLibrary from "./ArtifactLibrary";
+import LivePipeline from "./LivePipeline";
+
+type Sub = "brief" | "spec" | "files" | "flow";
+
+export default function ProjectWorkspace({ projectId, project, tick, progress, toast, reload }: {
+  projectId: string; project?: Project; tick: number; progress: BusEvent[];
+  toast: (t: string, tone?: "info" | "ok" | "err") => void; reload: () => void;
+}) {
+  const { can } = useAuth();
+  const [flow, setFlow] = useState<Flow | null>(null);
+  const [info, setInfo] = useState<BriefInfo | null>(null);
+  const [tracks, setTracks] = useState<TrackInfo[]>([]);
+  const [evs, setEvs] = useState<Evidence[]>([]);
+  const [sub, setSub] = useState<Sub>("brief");
+  const [track, setTrack] = useState("");
+  const [msg, setMsg] = useState("");
+  const [lessons, setLessons] = useState("");
+  const [err, setErr] = useState("");
+
+  const load = useCallback(() => {
+    api.flow(projectId).then((f) => { setFlow(f); setErr(""); }).catch((e) => setErr(e.message));
+    api.brief(projectId).then((b) => { setInfo(b); setTrack((t) => t || b.brief?.recommended_track || b.track_type); }).catch(() => undefined);
+    if (can("view_artifacts")) api.evidences({ project_id: projectId }).then((r) => setEvs(r.items)).catch(() => setEvs([]));
+  }, [projectId, can]);
+  useEffect(() => { load(); }, [load, tick]);
+  useEffect(() => { api.tracks().then(setTracks).catch(() => undefined); }, []);
+
+  if (err && !flow) return <Card><Empty>{err}</Empty></Card>;
+  const incubating = (info?.lifecycle_stage ?? project?.lifecycle_stage) === "INCUBATING";
+  const name = info?.project_name || project?.project_name || "과제";
+  const step = flow ? Math.min(flow.current_index + 1, flow.stages.length) : 0;
+  const busy = project?.busy || info?.busy;
+
+  const act = async (fn: () => Promise<unknown>, ok: string) => {
+    try { await fn(); toast(ok, "ok"); reload(); load(); } catch (e: any) { toast(e.message, "err"); }
+  };
+  const subs: { id: Sub; label: string; show: boolean }[] = [
+    { id: "brief", label: "개요 · 근거", show: true },
+    { id: "spec", label: "스펙 · 산출물 · 결과 PPT", show: can("view_artifacts") && !incubating },
+    { id: "files", label: "세부 산출물", show: can("view_artifacts") && !incubating },
+    { id: "flow", label: "에이전트 흐름도", show: !incubating },
+  ];
+  const curSub = subs.find((s) => s.id === sub && s.show) ? sub : "brief";
+  const verified = evs.filter((e) => e.verified_by_sub_verifier);
+
+  return (
+    <div className="space-y-5">
+      <header className="space-y-3">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="text-xl font-semibold tracking-tight text-zinc-100">{name}</h1>
+          {project?.channel_name && <span className="text-sm text-zinc-500">{project.channel_name}</span>}
+          {info?.project_code && <span className="num text-sm text-zinc-500">{info.project_code}</span>}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-zinc-400">
+          <span>트랙: <span className="text-zinc-200">{incubating ? "미확정 (탐색방)" : flow?.track_name ?? project?.track_name}</span></span>
+          {incubating ? <span className="text-zinc-500">탐색방 · 티키타카 단계</span>
+            : <span className="flex items-center gap-2">{project && <SignalBadge signal={project.signal} />}<span className="num text-zinc-500">({step}/{flow?.stages.length ?? 0}단계)</span></span>}
+          {busy && <span className="text-zinc-300">실행 중</span>}
+          {project?.updated_at && <span className="text-zinc-600">갱신 {fmtAgo(project.updated_at)}</span>}
+        </div>
+        {!incubating && <TrackStepper flow={flow} />}
+      </header>
+
+      {incubating && (
+        <Card>
+          <div className="flex flex-wrap items-end gap-3 px-5 py-4">
+            <div className="min-w-[240px] flex-1">
+              <div className="text-sm font-medium text-zinc-100">정식 과제 발의</div>
+              <div className="mt-0.5 text-xs text-zinc-500">
+                트랙을 확정하면 과제 코드가 붙고, 트랙에 맞는 단계만 실행되며 심층리서치(서브에이전트 + 근거 등급)가 바로 시작됩니다.
+              </div>
+            </div>
+            <select className="input w-56" value={track} onChange={(e) => setTrack(e.target.value)} disabled={!can("approve_gates")}>
+              {tracks.map((t) => <option key={t.track_type} value={t.track_type}>{t.name}{t.track_type === info?.brief?.recommended_track ? " (추천)" : ""}</option>)}
+            </select>
+            {can("run_commands") && (
+              <button className="btn-ghost" disabled={!!busy}
+                onClick={() => act(() => api.regenerateBrief(projectId), "개요서를 다시 만들고 있습니다.")}>
+                <RefreshCw className="h-4 w-4" />개요서 다시 만들기
+              </button>
+            )}
+            {can("approve_gates") && (
+              <button className="btn-primary" disabled={!!busy || !track}
+                onClick={() => act(() => api.promote(projectId, track), "정식 과제로 발의했습니다. 심층리서치를 시작합니다.")}>
+                정식 과제 발의
+              </button>
+            )}
+          </div>
+          {track && (
+            <div className="border-t border-line px-5 py-2.5 text-xs text-zinc-500">
+              {(() => { const t = tracks.find((x) => x.track_type === track); return t ? `단계: ${t.stages.map((s) => s.label).join(" → ")} · 제외: ${t.excluded_label}` : ""; })()}
+            </div>
+          )}
+        </Card>
+      )}
+
+      <div className="flex flex-wrap items-center gap-1 border-b border-line pb-2">
+        {subs.filter((s) => s.show).map((s) => (
+          <button key={s.id} onClick={() => setSub(s.id)} className={`seg ${curSub === s.id ? "seg-on" : ""}`}>{s.label}</button>
+        ))}
+        {!incubating && can("approve_gates") && (
+          <select className="input ml-auto w-48 py-1 text-xs" value={info?.track_type ?? ""} title="트랙 변경 (이후 실행부터 적용)"
+            onChange={(e) => act(() => api.setTrack(projectId, e.target.value), "트랙을 바꿨습니다. 다음 실행부터 적용됩니다.")}>
+            {tracks.map((t) => <option key={t.track_type} value={t.track_type}>{t.name}</option>)}
+          </select>
+        )}
+      </div>
+
+      {curSub === "brief" && (
+        <div className="space-y-5">
+          <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+            <Card title="프로젝트 개요서" right={info?.brief?.updated_at ? <span className="text-xs font-normal text-zinc-500">{fmtAgo(info.brief.updated_at)} 갱신</span> : null}>
+              <div className="px-5 py-4">
+                {info?.brief && Object.keys(info.brief).length
+                  ? <BriefView brief={info.brief} tracks={tracks} />
+                  : <Empty>아직 개요서가 없습니다. Slack 탐색방 채널에 PPT/PDF 를 올리거나 봇을 멘션해 논의하면 자동으로 만들어집니다.</Empty>}
+              </div>
+            </Card>
+            <div className="space-y-5">
+              {can("run_commands") && (
+                <Card title="과제 지시">
+                  <div className="flex gap-2 px-4 py-3">
+                    <input className="input" placeholder={incubating ? "예: 경쟁사 스펙도 정리해서 개요서에 반영해줘" : "예: PoC 제안서 만들어줘 / 회로 BOM 검토해줘"}
+                      value={msg} onChange={(e) => setMsg(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter" && msg.trim()) { act(() => api.command(projectId, msg.trim()), "지시를 보냈습니다."); setMsg(""); } }} />
+                    <button className="btn-primary" disabled={!msg.trim() || !!busy}
+                      onClick={() => { act(() => api.command(projectId, msg.trim()), "지시를 보냈습니다."); setMsg(""); }}>
+                      <Send className="h-4 w-4" />
+                    </button>
+                  </div>
+                </Card>
+              )}
+              {!incubating && can("manage_rules") && (
+                <Card title="모범 과제로 등록">
+                  <div className="space-y-2 px-4 py-3">
+                    <div className="text-xs text-zinc-500">완료된 과제의 개요서 · 트랙 · 실제 작업/소요일정 · 근거 매트릭스를 저장해, 다음 탐색방 개요서의 기준선으로 씁니다.</div>
+                    <textarea className="input h-16" placeholder="핵심 교훈 (예: GaN 보드 외주 리드타임 3주, 프로브 접지 길이 주의)"
+                      value={lessons} onChange={(e) => setLessons(e.target.value)} />
+                    <button className="btn-ghost" onClick={() => act(() => api.addGolden(projectId, lessons), "모범 과제로 등록했습니다.")}>모범 과제로 등록</button>
+                  </div>
+                </Card>
+              )}
+            </div>
+          </div>
+          {can("view_artifacts") && !incubating && (
+            <Card title="근거 매트릭스 (Evidence Table)" right={<span className="num text-xs font-normal text-zinc-500">
+              검증 {verified.length} · A {verified.filter((e) => e.evidence_grade === "A").length} · B {verified.filter((e) => e.evidence_grade === "B").length} · C {verified.filter((e) => e.evidence_grade === "C").length}
+            </span>}>
+              <EvidenceTable items={evs} />
+            </Card>
+          )}
+        </div>
+      )}
+      {curSub === "spec" && <ArtifactStudio projectId={projectId} project={project} tick={tick} toast={toast} />}
+      {curSub === "files" && <ArtifactLibrary projects={project ? [project] : []} lockProject={projectId} tick={tick} toast={toast} />}
+      {curSub === "flow" && <LivePipeline projectId={projectId} project={project} tick={tick} progress={progress} toast={toast} />}
+    </div>
+  );
+}

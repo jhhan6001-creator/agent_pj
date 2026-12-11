@@ -1,0 +1,27 @@
+{
+  "_설명": "v0.7 RAG 쿼리 확장용 선행연구 전문 약어·동의어 사전. 검색어에 왼쪽 용어가 있으면 오른쪽 표현을 함께 찾는다. 팀장이 '파이프라인 개선'에서 승인한 동의어는 data/pipeline_tuning.json 에 따로 쌓인다.",
+  "synonyms": {
+    "GaN": ["질화갈륨", "gallium nitride", "GaN FET", "GaN HEMT"],
+    "SiC": ["실리콘 카바이드", "silicon carbide"],
+    "RF": ["고주파", "radiofrequency", "radio frequency"],
+    "EMS": ["전기근육자극", "electrical muscle stimulation"],
+    "MC": ["미세전류", "microcurrent"],
+    "HIFU": ["고강도 집속 초음파", "high intensity focused ultrasound"],
+    "LED": ["광조사", "photobiomodulation", "light therapy"],
+    "발진회로": ["oscillator", "오실레이터", "발진기"],
+    "임피던스": ["impedance", "피부 저항", "bioimpedance"],
+    "PWM": ["펄스폭 변조", "pulse width modulation"],
+    "MOSFET": ["전력 트랜지스터", "power transistor"],
+    "인터락": ["interlock", "안전 차단", "safety cutoff"],
+    "표피 온도": ["epidermal temperature", "skin surface temperature", "피부 표면 온도"],
+    "진피": ["dermis", "dermal"],
+    "콜라겐": ["collagen", "collagen remodeling"],
+    "접착": ["adhesion", "bonding", "본딩"],
+    "실리콘": ["silicone", "LSR", "액상 실리콘"],
+    "방열": ["thermal dissipation", "heat sink", "열관리"],
+    "식약처": ["MFDS", "의료기기 허가", "공산품 미용기기"],
+    "FDA": ["510(k)", "medical device clearance"],
+    "데이터시트": ["datasheet", "data sheet"],
+    "앱노트": ["application note", "app note"]
+  }
+}
