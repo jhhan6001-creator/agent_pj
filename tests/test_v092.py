@@ -410,6 +410,7 @@ async def test_gemini_code_flow_via_pty(tmp_path, clis, secrets_env):
             assert k not in env, k
         assert env["GEMINI_CLI_HOME"] == env["HOME"] == env["USERPROFILE"] == str(path)
     argv = json.loads((path / "argv_exec.json").read_text(encoding="utf-8"))
+    assert "--skip-trust" in argv
     assert argv[argv.index("--extensions") + 1] == "none" and "__eztem_no_mcp__" in argv
     assert argv[argv.index("--approval-mode") + 1] == "default"
     text, usage = await m.run(KIM, system="", prompt="요약해줘", provider="gemini")

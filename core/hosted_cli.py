@@ -1022,7 +1022,8 @@ class HostedCliManager:
                     cfg = Path(workdir) / ".gemini"
                     cfg.mkdir()
                     (cfg / "settings.json").write_text(json.dumps({"tools": {"core": []}}), encoding="utf-8")
-                    argv = [binary, "-p", GEMINI_INSTRUCTION, "--extensions", "none", "--allowed-mcp-server-names",
+                    # Gemini only trusts this server-created temporary workspace for the current invocation.
+                    argv = [binary, "--skip-trust", "-p", GEMINI_INSTRUCTION, "--extensions", "none", "--allowed-mcp-server-names",
                             "__eztem_no_mcp__", "--approval-mode", "default", "--output-format", "stream-json"]
                 proc = await self._spawn(argv, env=env, cwd=workdir, pty=False)
                 key = (email, engine)
