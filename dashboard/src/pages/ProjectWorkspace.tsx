@@ -108,8 +108,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             <div className="min-w-[240px] flex-1">
               <div className="text-sm font-medium text-zinc-100">아이디어방 · 자유 논의</div>
               <div className="mt-0.5 text-xs text-zinc-400">
-                무거운 파이프라인은 돌지 않습니다. Slack 에서 <span className="mono">@봇 요약</span> · <span className="mono">@봇 근거조사</span> 로 가볍게 쓰고,
-                준비되면 팀장이 [정식 프로젝트 발의] 로 초안(과제명 · 코드 · 트랙 · 필요성/근거 · 일정)을 확인해 정식 과제로 전환합니다.
+                무거운 파이프라인은 돌지 않습니다. Slack 에서 자연스럽게 대화하거나 <span className="mono">@봇 요약</span> · <span className="mono">@봇 기술 제안</span> 으로 아이디어를 다듬고,
+                준비되면 팀장이 [정식 프로젝트 등록] 으로 개요(설명 · 필요성 · 목적 · 산출물)를 확정해 정식 과제로 전환합니다.
               </div>
             </div>
             <select className="input w-56" value={track} onChange={(e) => setTrack(e.target.value)} disabled={!can("approve_gates")}>
@@ -123,7 +123,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             )}
             {can("approve_gates") && (
               <button className="btn-primary" disabled={!!busy} onClick={() => setPromoting(true)}>
-                정식 프로젝트 발의
+                정식 프로젝트 등록
               </button>
             )}
           </div>

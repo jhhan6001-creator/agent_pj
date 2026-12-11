@@ -35,7 +35,7 @@ _SECTION_LIMIT = 2900
 _PROGRESS_LINES = 15
 
 
-PROMOTE_WORDS = re.compile(r"정식\s*과제\s*발의|정식\s*프로젝트\s*발의")
+PROMOTE_WORDS = re.compile(r"정식\s*(?:과제|프로젝트)\s*(?:등록|발의)")
 SUMMARY_WORDS = re.compile(r"^\s*(요약|정리|summary)(\s|$|해|좀)", re.I)
 # v0.85: `@봇 병목 보고: 기구개발팀 도면 전달 지연으로 …`
 BOTTLENECK_WORDS = re.compile(r"^\s*(?:병목|지연|블로커|blocker)\s*(?:·\s*지연\s*)?(?:보고|등록)?\s*[:：]", re.I)
@@ -660,7 +660,7 @@ class SlackAdapter:
             if main and PROMOTE_WORDS.fullmatch(message):
                 if not self.lead_user_ids() or not self.is_lead(user):
                     await client.chat_postEphemeral(channel=channel, user=user, thread_ts=thread_ts,
-                                                    text="정식 과제 발의에는 등록된 팀장 계정이 필요합니다.")
+                                                    text="정식 프로젝트 등록에는 등록된 팀장 계정이 필요합니다.")
                     return
                 track = self.engine.ax.project_meta(pid).get("brief", {}).get("recommended_track", "")
                 await _do_promote(client, pid, channel, thread_ts, user, track)

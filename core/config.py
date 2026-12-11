@@ -28,6 +28,8 @@ DEFAULT_MODELS: dict[Provider, str] = {
 
 # 멀티모달 파싱 / Visual QA 용 Vision 모델 (명세서 v0.2 의 gemini-2.5-flash 대체)
 DEFAULT_VISION_MODEL = "gemini-3.8-flash"
+# v1.0: Nano Banana Pro (제품/기구 컨셉 예상도 · 내부 단면 시각화 생성)
+DEFAULT_IMAGE_MODEL = "gemini-3-pro-image"
 DEFAULT_EMBEDDING_MODELS: dict[str, str] = {
     "gemini": "gemini-embedding-001",
     "openai": "text-embedding-3-small",
@@ -155,6 +157,11 @@ class Settings:
     hosted_codex_bin: str = ""                # 비우면 PATH 에서 codex 를 찾는다 (예: C:\Users\me\AppData\Roaming\npm\codex.cmd)
     hosted_gemini_bin: str = ""               # 비우면 PATH 에서 gemini 를 찾는다
     hosted_gemini_cloud_project: str = ""     # Workspace 계정 등 GCP 프로젝트가 필요한 Google 계정용 (GOOGLE_CLOUD_PROJECT 로 전달)
+    # ---- v1.0: Core Engine 정교화 (2-Tier 모델 티어링 · 공학 전문 리뷰 · 컨셉 예상도) ----
+    image_model: str = DEFAULT_IMAGE_MODEL    # Nano Banana Pro (gemini-3-pro-image)
+    concept_image_enabled: bool = True        # ME/HW 구현 청사진에 예상도 이미지 자동 생성
+    review_enforce_budget: bool = False       # v1.0: 예산 30% 초과는 참고 메모로만, 공학 구현 가능성에 집중
+    system_api_for_final: bool = True         # v1.0: 공학 전문 리뷰 · 최종 PPT · 예상도는 AX 고성능 API 사용
 
     @property
     def worker_ws_url(self) -> str:
@@ -360,5 +367,9 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         hosted_codex_bin=_env("HOSTED_CODEX_BIN", "").strip().strip('"'),
         hosted_gemini_bin=_env("HOSTED_GEMINI_BIN", "").strip().strip('"'),
         hosted_gemini_cloud_project=_env("HOSTED_GEMINI_CLOUD_PROJECT", "").strip().strip('"'),
+        image_model=_env("IMAGE_MODEL", DEFAULT_IMAGE_MODEL),
+        concept_image_enabled=_env_bool("CONCEPT_IMAGE_ENABLED", True),
+        review_enforce_budget=_env_bool("REVIEW_ENFORCE_BUDGET", False),
+        system_api_for_final=_env_bool("SYSTEM_API_FOR_FINAL", True),
     )
     return settings

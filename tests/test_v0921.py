@@ -1,4 +1,4 @@
-"""v0.92.1: Gemini 테스트 호출 실패 시 "256-color" 경고가 진짜 오류를 가리던 문제.
+"""v1.0.1 (v0.92.1 수정): Gemini 테스트 호출 실패 시 "256-color" 경고가 진짜 오류를 가리던 문제.
 
 - gemini 실행 환경에 TERM=xterm-256color · COLORTERM=truecolor, 프로필 settings 에 ui.showCompatibilityWarnings=false
 - 출력에서 경고·스택 잡음을 빼고 진짜 오류(stream-json 오류 이벤트 우선)를 뒤쪽 기준으로 보여 준다
@@ -136,7 +136,7 @@ def test_config_and_version(tmp_path, monkeypatch):
     from core.config import load_settings
     from core.hosted_cli import build_manager
 
-    assert VERSION == "0.92.1"
+    assert VERSION == "1.0.1"
     assert "HOSTED_GEMINI_CLOUD_PROJECT=" in (ROOT / ".env.example").read_text(encoding="utf-8")
     monkeypatch.setenv("HOSTED_GEMINI_CLOUD_PROJECT", "team-gcp-1")
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))

@@ -700,7 +700,7 @@ class HostedCliManager:
         if engine == "codex":
             return sanitized_env({"CODEX_HOME": str(path)})
         # TERM/COLORTERM: 파이프 실행이라 색 지원을 못 찾으면 gemini 가 "256-color support not detected" 경고를
-        # stderr 로 내고 그 줄이 진짜 오류를 가렸다 (v0.92.1). 색 출력 자체는 NO_COLOR 로 계속 끈다.
+        # stderr 로 내고 그 줄이 진짜 오류를 가렸다 (v1.0.1). 색 출력 자체는 NO_COLOR 로 계속 끈다.
         extra = {"GEMINI_CLI_HOME": str(path), "HOME": str(path), "USERPROFILE": str(path),
                  "NO_BROWSER": "true", "GEMINI_CLI_NO_RELAUNCH": "true", "TERM": "xterm-256color", "COLORTERM": "truecolor"}
         if self.gemini_cloud_project:  # Workspace 계정 등 GCP 프로젝트가 필요한 계정용 (관리자가 .env 로 지정)
