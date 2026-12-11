@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import tomllib
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -20,6 +21,7 @@ MEMBER_H = {"X-Dev-Role": "member"}
 def test_version_bumped():
     assert VERSION == "0.91.0"
     assert json.loads((DASH / "package.json").read_text(encoding="utf-8"))["version"] == "0.91.0"
+    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == VERSION
 
 
 def test_pwa_manifest_in_public_and_dist():
