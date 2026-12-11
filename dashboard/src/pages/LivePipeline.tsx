@@ -17,7 +17,7 @@ function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
   const meta = STATUS_META[data.status] ?? STATUS_META.idle;
   const Icon = KIND_ICON[data.kind] ?? Bot;
   return (
-    <div className={`w-[200px] rounded-xl border-2 px-3 py-2 shadow-lg ${meta.cls} ${selected ? "ring-2 ring-white/60" : ""}`}>
+    <div className={`w-[200px] rounded-none border-2 px-3 py-2 shadow-lg ${meta.cls} ${selected ? "ring-2 ring-white/60" : ""}`}>
       <Handle type="target" position={Position.Left} className="!bg-zinc-500" />
       <div className="flex items-center gap-2">
         <Icon className="h-4 w-4 shrink-0" />
@@ -242,13 +242,13 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
               {selNode.data.instruction && (
                 <div>
                   <div className="label">지시</div>
-                  <div className="rounded-lg bg-ink-950 p-2 text-xs text-zinc-300">{selNode.data.instruction}</div>
+                  <div className="rounded-none bg-ink-950 p-2 text-xs text-zinc-300">{selNode.data.instruction}</div>
                 </div>
               )}
               {lastSummary && (
                 <div>
                   <div className="label">SummaryCard</div>
-                  <div className="space-y-2 rounded-lg bg-ink-950 p-3">
+                  <div className="space-y-2 rounded-none bg-ink-950 p-3">
                     <div className="font-medium text-zinc-100">{lastSummary.headline}</div>
                     <ul className="list-disc space-y-0.5 pl-4 text-xs text-zinc-300">
                       {(lastSummary.key_findings ?? []).map((f: string, i: number) => <li key={i}>{f}</li>)}
@@ -271,7 +271,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                   <div className="label">리뷰 기록 (ReviewIssue)</div>
                   <div className="space-y-2">
                     {reviewEvents.map((r) => (
-                      <div key={r.id} className="rounded-lg border border-line bg-ink-950 p-2 text-xs">
+                      <div key={r.id} className="rounded-none border border-line bg-ink-950 p-2 text-xs">
                         <div className="flex items-center gap-2"><StatusPill status={r.status} /><span className="text-zinc-500">{r.data.reviewer_model}</span></div>
                         {(r.data.issues ?? []).map((i: any, k: number) => (
                           <div key={k} className="mt-1.5">

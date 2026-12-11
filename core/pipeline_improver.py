@@ -115,7 +115,10 @@ class PipelineImprover:
                   + (f"<track>{track}</track>\n" if track else "")
                   + (f"<context>{context}</context>" if context else ""))
         try:
-            out, _usage = await self.llm.generate_structured(provider, model, IMPROVER_PROMPT, prompt, ImprovementLLM)
+            from .llm_clients import system_scope
+
+            with system_scope():  # v0.8: 시스템 작업 → 팀 공용 키 · 경량 모델
+                out, _usage = await self.llm.generate_structured(provider, model, IMPROVER_PROMPT, prompt, ImprovementLLM)
         except Exception as exc:  # noqa: BLE001
             log.warning("개선 버킷 분류 실패: %s", exc)
             return None

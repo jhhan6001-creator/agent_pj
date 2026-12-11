@@ -46,7 +46,7 @@ export default function ResearchDbPage({ projects, tick, onOpen }: {
             <option value="">전체 과제</option>
             {projects.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_code ? `${p.project_code} ` : ""}{p.project_name}</option>)}
           </select>
-          <div className="flex rounded-md border border-line p-0.5">
+          <div className="flex rounded-sm border border-line p-0.5">
             {GRADES.map((g) => (
               <button key={g || "all"} onClick={() => setGrade(g)} className={`seg px-2.5 py-1 text-xs ${grade === g ? "seg-on" : ""}`}>{g || "전체"}</button>
             ))}

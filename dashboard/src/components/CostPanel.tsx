@@ -17,7 +17,7 @@ function ChartTooltip({ active, payload, label, unit }: any) {
   if (!active || !payload?.length) return null;
   const total = payload.reduce((s: number, p: any) => s + (Number(p.value) || 0), 0);
   return (
-    <div className="rounded-lg border border-line-strong bg-ink-850 px-3 py-2 text-xs text-zinc-200 shadow-lg">
+    <div className="rounded-none border border-line-strong bg-ink-850 px-3 py-2 text-xs text-zinc-200 shadow-lg">
       <div className="mb-1 font-semibold">{label}</div>
       {payload.map((p: any) => (
         <div key={p.dataKey} className="flex items-center gap-2">
@@ -121,6 +121,24 @@ export default function CostPanel({ tick, projects }: { tick: number; projects: 
                 ))}
               </tbody>
             </table>
+            {(costs?.by_payer ?? []).length > 0 && (
+              <>
+                <div className="mb-2 mt-4 text-xs font-medium text-zinc-400">누구 키로 냈나 (팀 키 / 개인 키)</div>
+                <table className="w-full">
+                  <thead><tr><th className="th">청구</th><th className="th text-right">호출</th><th className="th text-right">토큰</th><th className="th text-right">비용</th></tr></thead>
+                  <tbody>
+                    {(costs?.by_payer ?? []).map((r) => (
+                      <tr key={r.billed_to} className="border-t border-line">
+                        <td className="td text-xs">{r.billed_to === "team" ? "팀 공용 키" : r.billed_to}</td>
+                        <td className="td text-right font-mono text-xs">{r.calls}</td>
+                        <td className="td text-right font-mono text-xs">{r.tokens.toLocaleString()}</td>
+                        <td className="td text-right font-mono text-xs">{fmtUsd(r.cost_usd)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
             <p className="mt-2 text-[11px] text-zinc-500">
               비용은 core/telemetry.py 의 모델별 단가표로 계산한 추정치입니다. 모의(--mock) 실행은 0달러로 기록됩니다.
               PPT Vision QA·문서 파싱(MCP 서버 내부 호출) 토큰은 포함되지 않습니다.

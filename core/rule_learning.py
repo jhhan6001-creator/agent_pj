@@ -66,7 +66,10 @@ class RuleLearner:
                   + (f"<agent>{agent_id} (추정 domain: {hint})</agent>\n" if agent_id else "")
                   + (f"<context>\n{context.strip()[:800]}\n</context>" if context else ""))
         try:
-            cand, usage = await self.llm.generate_structured(provider, model, RULE_PROMPT, prompt, RuleCandidateLLM)
+            from .llm_clients import system_scope
+
+            with system_scope():  # v0.8: 시스템 작업 → 팀 공용 키 · 경량 모델
+                cand, usage = await self.llm.generate_structured(provider, model, RULE_PROMPT, prompt, RuleCandidateLLM)
         except Exception as exc:  # noqa: BLE001
             log.warning("규칙 추출 실패: %s", exc)
             return None, {}

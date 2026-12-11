@@ -19,11 +19,15 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextvars
+import hashlib
 import json
 import logging
 import re
 import time
-from typing import Any, Optional, Protocol, TypeVar
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import Any, Iterator, Optional, Protocol, TypeVar
 
 from pydantic import BaseModel
 
@@ -34,6 +38,73 @@ log = logging.getLogger("rdax.llm")
 T = TypeVar("T", bound=BaseModel)
 
 CLAUDE_FALLBACK_BETA = "server-side-fallback-2026-07-01"
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+# OpenRouter 모델 이름 = "<회사>/<모델>" (팀원이 선호 모델을 비워 두면 역할별 기본 모델을 이 접두어로 보낸다)
+OPENROUTER_PREFIX = {"claude": "anthropic", "openai": "openai", "gemini": "google"}
+
+
+# =============================================================================
+# v0.8 BYOK: 요청한 팀원 (Slack 멘션 · 대시보드 실행) → 그 팀원의 개인 API 키 우선
+# =============================================================================
+@dataclass(frozen=True)
+class Requester:
+    email: str = ""            # 팀원 이메일 (users 표 기준, 소문자)
+    slack_user_id: str = ""
+    system: bool = False       # 시스템 백그라운드 작업 (요약·분류·임베딩) → 항상 팀 공용 키 + 경량 모델
+
+
+_REQUESTER: contextvars.ContextVar[Optional[Requester]] = contextvars.ContextVar("rdax_requester", default=None)
+
+
+def current_requester() -> Optional[Requester]:
+    return _REQUESTER.get()
+
+
+def set_requester(email: str = "", slack_user_id: str = "", *, system: bool = False) -> contextvars.Token:
+    """이 asyncio 작업(과 여기서 만드는 하위 작업)의 요청자를 정한다. 반환 토큰으로 reset 가능."""
+    return _REQUESTER.set(Requester((email or "").strip().lower(), slack_user_id or "", system))
+
+
+@contextmanager
+def requester_scope(email: str = "", slack_user_id: str = "", *, system: bool = False) -> Iterator[None]:
+    token = set_requester(email, slack_user_id, system=system)
+    try:
+        yield
+    finally:
+        _REQUESTER.reset(token)
+
+
+@contextmanager
+def system_scope() -> Iterator[None]:
+    """시스템 백그라운드 작업: 팀원 개인 키를 쓰지 않는다 (팀 공용 키 · 최저가 모델)."""
+    cur = current_requester()
+    token = _REQUESTER.set(Requester(cur.email if cur else "", cur.slack_user_id if cur else "", True))
+    try:
+        yield
+    finally:
+        _REQUESTER.reset(token)
+
+
+def personal_route(credentials: Any, provider: str, model: str) -> Optional[dict[str, Any]]:
+    """요청자의 개인 키로 갈 경로. 같은 제공사 키 → 그 키, 없으면 OpenRouter 키 → OpenRouter, 없으면 None."""
+    req = current_requester()
+    if credentials is None or req is None or req.system or not req.email:
+        return None
+    try:
+        keys = credentials.active_keys(req.email)
+    except Exception:  # noqa: BLE001
+        log.warning("개인 키 조회 실패", exc_info=True)
+        return None
+    same = next((k for k in keys if k["engine_provider"] == provider), None)
+    if same:
+        return {"provider": provider, "model": same["preferred_model"] or model, "api_key": same["api_key"],
+                "billed_to": req.email, "byok": same["provider"]}
+    router = next((k for k in keys if k["engine_provider"] == "openrouter"), None)
+    if router:
+        m = router["preferred_model"] or f"{OPENROUTER_PREFIX.get(provider, provider)}/{model}"
+        return {"provider": "openrouter", "model": m, "api_key": router["api_key"], "billed_to": req.email,
+                "byok": "openrouter"}
+    return None
 MAX_OUTPUT_TOKENS = 16000
 
 
@@ -139,21 +210,47 @@ class LLMClient:
         # 크레딧 부족/키 오류가 난 제공사는 일정 시간 건너뛴다 (provider -> 다시 시도할 시각)
         self._dead_until: dict[str, float] = {}
         self._dead_reason: dict[str, str] = {}
+        # v0.8 BYOK: 팀원 개인 키 보관소 (Engine 이 연결) + 개인 키별 SDK 클라이언트 캐시
+        self.credentials: Any = None
+        self._keyed: dict[tuple[str, str], Any] = {}
 
     # ------------------------------------------------------------ SDK 클라이언트
-    def _claude(self):
+    def _keyed_client(self, kind: str, api_key: str) -> Any:
+        ref = (kind, hashlib.sha256(api_key.encode()).hexdigest()[:16])
+        if ref not in self._keyed:
+            if kind == "claude":
+                import anthropic
+                self._keyed[ref] = anthropic.AsyncAnthropic(api_key=api_key)
+            elif kind == "openai":
+                import openai
+                self._keyed[ref] = openai.AsyncOpenAI(api_key=api_key)
+            elif kind == "openrouter":
+                import openai
+                self._keyed[ref] = openai.AsyncOpenAI(api_key=api_key, base_url=OPENROUTER_BASE_URL)
+            else:
+                from google import genai
+                self._keyed[ref] = genai.Client(api_key=api_key)
+        return self._keyed[ref]
+
+    def _claude(self, api_key: Optional[str] = None):
+        if api_key:
+            return self._keyed_client("claude", api_key)
         if self._anthropic is None:
             import anthropic
             self._anthropic = anthropic.AsyncAnthropic(api_key=self.settings.api_keys.get("claude") or None)
         return self._anthropic
 
-    def _oai(self):
+    def _oai(self, api_key: Optional[str] = None):
+        if api_key:
+            return self._keyed_client("openai", api_key)
         if self._openai is None:
             import openai
             self._openai = openai.AsyncOpenAI(api_key=self.settings.api_keys.get("openai") or None)
         return self._openai
 
-    def _gem(self):
+    def _gem(self, api_key: Optional[str] = None):
+        if api_key:
+            return self._keyed_client("gemini", api_key)
         if self._gemini is None:
             from google import genai
             self._gemini = genai.Client(api_key=self.settings.api_keys.get("gemini") or None)
@@ -215,11 +312,30 @@ class LLMClient:
         크레딧 부족(429 insufficient_quota)·키 오류(401/403)는 재시도 없이 바로 넘긴다."""
         retries = max(0, self.settings.llm_max_retries)
         last_exc: Optional[BaseException] = None
-        chain = self._fallback_chain(provider, model, avoid)
         origin = f"{provider}:{model}"
+        # v0.8 BYOK 1순위: 요청한 팀원의 개인 키. 실패하면 팀 공용 키로 이어서 (작업이 멈추지 않게)
+        route = personal_route(self.credentials, provider, model)
+        if route is not None:
+            dead_key = f"byok:{route['billed_to']}:{route['byok']}"
+            if self.is_healthy(dead_key):
+                try:
+                    result, usage = await self._retrying(
+                        kind, route["provider"], route["model"],
+                        lambda p, m: call(p, m, route["api_key"]), retries)
+                    return result, {**usage, "billed_to": route["billed_to"], "byok": route["byok"]}
+                except Exception as exc:  # noqa: BLE001
+                    last_exc = exc
+                    if is_quota_or_auth_error(exc, route["provider"]):
+                        self.mark_dead(dead_key, exc)
+                    log.warning("%s 님의 개인 키(%s) 호출 실패 → 팀 공용 키로 대체합니다: %s",
+                                route["billed_to"], route["byok"], _short(exc))
+        chain = self._fallback_chain(provider, model, avoid)
         for idx, (p, m) in enumerate(chain):
             try:
-                result, usage = await self._retrying(kind, p, m, call, retries)
+                result, usage = await self._retrying(kind, p, m, lambda p_, m_: call(p_, m_, None), retries)
+                usage = {**usage, "billed_to": "team"}
+                if route is not None:
+                    usage["byok_failed"] = route["byok"]
                 if (p, m) != (provider, model):
                     usage = {**usage, "fallback_from": origin}
                     log.warning("%s 호출을 %s:%s 로 대체해 완료했습니다.", kind, p, m)
@@ -233,7 +349,7 @@ class LLMClient:
                                 f"{nxt} 로 바로 대체합니다." if nxt else "대체할 제공사가 없습니다.")
                     continue
                 if not is_transient_error(exc):
-                    if idx == 0:
+                    if idx == 0 and route is None:
                         raise
                     log.warning("대체 제공사 %s 실패(일시 장애 아님): %s", p, exc)
                     continue
@@ -281,7 +397,7 @@ class LLMClient:
     ) -> tuple[str, dict[str, Any]]:
         return await self._resilient(
             "text", provider, model,
-            lambda p, m: self._text_once(p, m, system_prompt, user_prompt, temperature))
+            lambda p, m, k: self._text_once(p, m, system_prompt, user_prompt, temperature, **_key(k)))
 
     async def generate_structured(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str, response_schema: type[T],
@@ -289,7 +405,8 @@ class LLMClient:
     ) -> tuple[T, dict[str, Any]]:
         return await self._resilient(
             "structured", provider, model,
-            lambda p, m: self._structured_once(p, m, system_prompt, user_prompt, response_schema), avoid=avoid)
+            lambda p, m, k: self._structured_once(p, m, system_prompt, user_prompt, response_schema, **_key(k)),
+            avoid=avoid)
 
     async def generate_vision(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str,
@@ -297,14 +414,37 @@ class LLMClient:
     ) -> tuple[Any, dict[str, Any]]:
         return await self._resilient(
             "vision", provider, model,
-            lambda p, m: self._vision_once(p, m, system_prompt, user_prompt, images, response_schema))
+            lambda p, m, k: self._vision_once(p, m, system_prompt, user_prompt, images, response_schema, **_key(k)))
+
+    # ------------------------------------------------------------ v0.8: OpenRouter (팀원 BYOK 전용)
+    async def _openrouter_once(self, model: str, system_prompt: str, parts: list[dict[str, Any]],
+                               response_schema: Any, api_key: str) -> tuple[Any, dict[str, Any]]:
+        """OpenAI 호환 Chat Completions. 구조화 출력은 JSON 모드 + 스키마 안내 후 pydantic 검증."""
+        if not api_key:
+            raise LLMError("OpenRouter 는 팀원 개인 키로만 호출합니다.")
+        client = self._keyed_client("openrouter", api_key)
+        kwargs: dict[str, Any] = {"model": model, "max_tokens": MAX_OUTPUT_TOKENS,
+                                  "messages": _openrouter_messages(system_prompt, parts, response_schema)}
+        if response_schema is not None:
+            kwargs["response_format"] = {"type": "json_object"}
+        resp = await client.chat.completions.create(**kwargs)
+        text = (resp.choices[0].message.content or "") if resp.choices else ""
+        u = getattr(resp, "usage", None)
+        usage = _usage("openrouter", model, getattr(u, "prompt_tokens", 0), getattr(u, "completion_tokens", 0))
+        if response_schema is None:
+            return text, usage
+        return response_schema.model_validate_json(_extract_json(text)), usage
 
     # ------------------------------------------------------------ 텍스트
     async def _text_once(
-        self, provider: Provider, model: str, system_prompt: str, user_prompt: str, temperature: float = 0.3
+        self, provider: Provider, model: str, system_prompt: str, user_prompt: str, temperature: float = 0.3,
+        api_key: Optional[str] = None,
     ) -> tuple[str, dict[str, Any]]:
+        if provider == "openrouter":
+            return await self._openrouter_once(model, system_prompt, [{"type": "text", "text": user_prompt}], None,
+                                               api_key or "")
         if provider == "claude":
-            resp = await self._claude().beta.messages.create(
+            resp = await self._claude(api_key).beta.messages.create(
                 model=model,
                 max_tokens=MAX_OUTPUT_TOKENS,
                 system=system_prompt,
@@ -316,7 +456,7 @@ class LLMClient:
             return text, _usage(provider, model, resp.usage.input_tokens, resp.usage.output_tokens)
 
         if provider == "openai":
-            resp = await self._oai().responses.create(
+            resp = await self._oai(api_key).responses.create(
                 model=model, instructions=system_prompt, input=user_prompt,
                 max_output_tokens=MAX_OUTPUT_TOKENS,
             )
@@ -325,7 +465,7 @@ class LLMClient:
 
         if provider == "gemini":
             from google.genai import types
-            resp = await self._gem().aio.models.generate_content(
+            resp = await self._gem(api_key).aio.models.generate_content(
                 model=model,
                 contents=user_prompt,
                 config=types.GenerateContentConfig(system_instruction=system_prompt, temperature=temperature),
@@ -337,10 +477,14 @@ class LLMClient:
 
     # ------------------------------------------------------------ 구조화 출력
     async def _structured_once(
-        self, provider: Provider, model: str, system_prompt: str, user_prompt: str, response_schema: type[T]
+        self, provider: Provider, model: str, system_prompt: str, user_prompt: str, response_schema: type[T],
+        api_key: Optional[str] = None,
     ) -> tuple[T, dict[str, Any]]:
+        if provider == "openrouter":
+            return await self._openrouter_once(model, system_prompt, [{"type": "text", "text": user_prompt}],
+                                               response_schema, api_key or "")
         if provider == "claude":
-            resp = await self._claude().beta.messages.parse(
+            resp = await self._claude(api_key).beta.messages.parse(
                 model=model,
                 max_tokens=MAX_OUTPUT_TOKENS,
                 system=system_prompt,
@@ -356,7 +500,7 @@ class LLMClient:
             return parsed, _usage(provider, model, resp.usage.input_tokens, resp.usage.output_tokens)
 
         if provider == "openai":
-            resp = await self._oai().responses.parse(
+            resp = await self._oai(api_key).responses.parse(
                 model=model, instructions=system_prompt, input=user_prompt,
                 text_format=response_schema, max_output_tokens=MAX_OUTPUT_TOKENS,
             )
@@ -368,7 +512,7 @@ class LLMClient:
 
         if provider == "gemini":
             from google.genai import types
-            resp = await self._gem().aio.models.generate_content(
+            resp = await self._gem(api_key).aio.models.generate_content(
                 model=model,
                 contents=user_prompt,
                 config=types.GenerateContentConfig(
@@ -390,9 +534,14 @@ class LLMClient:
     # ------------------------------------------------------------ 멀티모달 (v0.2)
     async def _vision_once(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str,
-        images: list[bytes], response_schema: Optional[type[T]] = None,
+        images: list[bytes], response_schema: Optional[type[T]] = None, api_key: Optional[str] = None,
     ) -> tuple[Any, dict[str, Any]]:
         """PNG 이미지 + 텍스트 → 텍스트(또는 response_schema 구조화 출력)."""
+        if provider == "openrouter":
+            parts = [{"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(img).decode()}}
+                     for img in images]
+            parts.append({"type": "text", "text": user_prompt})
+            return await self._openrouter_once(model, system_prompt, parts, response_schema, api_key or "")
         if provider == "gemini":
             from google.genai import types
             parts: list[Any] = [types.Part.from_bytes(data=img, mime_type="image/png") for img in images]
@@ -400,7 +549,7 @@ class LLMClient:
             config: dict[str, Any] = {"system_instruction": system_prompt}
             if response_schema is not None:
                 config.update(response_mime_type="application/json", response_schema=response_schema)
-            resp = await self._gem().aio.models.generate_content(
+            resp = await self._gem(api_key).aio.models.generate_content(
                 model=model, contents=parts, config=types.GenerateContentConfig(**config))
             u = resp.usage_metadata
             usage = _usage(provider, model, getattr(u, "prompt_token_count", 0), getattr(u, "candidates_token_count", 0))
@@ -418,11 +567,11 @@ class LLMClient:
             kwargs: dict[str, Any] = dict(model=model, max_tokens=MAX_OUTPUT_TOKENS, system=system_prompt,
                                           messages=[{"role": "user", "content": content}], **self._claude_extra())
             if response_schema is None:
-                resp = await self._claude().beta.messages.create(**kwargs)
+                resp = await self._claude(api_key).beta.messages.create(**kwargs)
                 self._check_claude_stop(resp)
                 text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
                 return text, _usage(provider, model, resp.usage.input_tokens, resp.usage.output_tokens)
-            resp = await self._claude().beta.messages.parse(output_format=response_schema, **kwargs)
+            resp = await self._claude(api_key).beta.messages.parse(output_format=response_schema, **kwargs)
             self._check_claude_stop(resp)
             parsed = resp.parsed_output
             if parsed is None:
@@ -438,17 +587,30 @@ class LLMClient:
             content_o.append({"type": "input_text", "text": user_prompt})
             inp = [{"role": "user", "content": content_o}]
             if response_schema is None:
-                resp = await self._oai().responses.create(model=model, instructions=system_prompt, input=inp,
+                resp = await self._oai(api_key).responses.create(model=model, instructions=system_prompt, input=inp,
                                                           max_output_tokens=MAX_OUTPUT_TOKENS)
                 u = resp.usage
                 return resp.output_text, _usage(provider, model, getattr(u, "input_tokens", 0), getattr(u, "output_tokens", 0))
-            resp = await self._oai().responses.parse(model=model, instructions=system_prompt, input=inp,
+            resp = await self._oai(api_key).responses.parse(model=model, instructions=system_prompt, input=inp,
                                                      text_format=response_schema, max_output_tokens=MAX_OUTPUT_TOKENS)
             parsed = resp.output_parsed or response_schema.model_validate_json(_extract_json(resp.output_text))
             u = resp.usage
             return parsed, _usage(provider, model, getattr(u, "input_tokens", 0), getattr(u, "output_tokens", 0))
 
         raise LLMError(f"알 수 없는 provider: {provider}")
+
+
+def _key(api_key: Optional[str]) -> dict[str, Any]:
+    """개인 키가 있을 때만 api_key 인자를 넘긴다 (팀 공용 키 경로는 예전 시그니처 그대로)."""
+    return {"api_key": api_key} if api_key else {}
+
+
+def _openrouter_messages(system_prompt: str, parts: list[dict[str, Any]], schema: Any) -> list[dict[str, Any]]:
+    sys_text = system_prompt
+    if schema is not None:
+        sys_text += ("\n\n반드시 아래 JSON Schema 를 따르는 JSON 객체 하나만 출력하세요. 설명 문장 금지.\n"
+                     + json.dumps(schema.model_json_schema(), ensure_ascii=False))
+    return [{"role": "system", "content": sys_text}, {"role": "user", "content": parts}]
 
 
 def _short(exc: Optional[BaseException]) -> str:
@@ -547,13 +709,23 @@ class MockLLMClient:
         self.delay = delay
         self.calls: list[dict[str, Any]] = []
         self._review_calls = 0
+        self.credentials: Any = None  # v0.8 BYOK: 실제 호출은 없지만 누구 키로 과금될지는 기록한다
+
+    def _bill(self, provider: str, model: str, usage: dict[str, Any]) -> dict[str, Any]:
+        route = personal_route(self.credentials, provider, model)
+        payer = route["billed_to"] if route else "team"
+        if self.calls:
+            self.calls[-1]["billed_to"] = payer
+            if route:
+                self.calls[-1]["byok"] = route["byok"]
+        return {**usage, "billed_to": payer, **({"byok": route["byok"]} if route else {})}
 
     async def generate_text(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str, temperature: float = 0.3
     ) -> tuple[str, dict[str, Any]]:
         self.calls.append({"kind": "text", "provider": provider, "model": model})
         await asyncio.sleep(self.delay)
-        return f"[MOCK {provider}] {user_prompt[:200]}", _usage(provider, model, len(user_prompt) // 4, 50)
+        return f"[MOCK {provider}] {user_prompt[:200]}", self._bill(provider, model, _usage(provider, model, len(user_prompt) // 4, 50))
 
     async def generate_structured(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str, response_schema: type[T],
@@ -563,7 +735,7 @@ class MockLLMClient:
 
         self.calls.append({"kind": "structured", "provider": provider, "model": model, "schema": response_schema.__name__})
         await asyncio.sleep(self.delay)
-        usage = _usage(provider, model, len(system_prompt + user_prompt) // 4, 300)
+        usage = self._bill(provider, model, _usage(provider, model, len(system_prompt + user_prompt) // 4, 300))
 
         if response_schema is s.RouterDecisionLLM:
             return self._route(user_prompt), usage  # type: ignore[return-value]
@@ -692,7 +864,7 @@ class MockLLMClient:
         self.calls.append({"kind": "vision", "provider": provider, "model": model, "images": len(images),
                            "schema": response_schema.__name__ if response_schema else None})
         await asyncio.sleep(self.delay)
-        usage = _usage(provider, model, 258 * len(images), 100)
+        usage = self._bill(provider, model, _usage(provider, model, 258 * len(images), 100))
         if response_schema is None:
             m = re.search(r"<page_text>\s*(.*?)\s*</page_text>", user_prompt, re.S)
             text = (m.group(1) if m else "").strip()

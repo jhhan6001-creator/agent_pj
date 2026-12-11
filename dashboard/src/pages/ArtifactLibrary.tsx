@@ -91,7 +91,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
                   <h3 className="mb-2 text-xs font-semibold text-zinc-400">{name} · {list.length}건</h3>
                   <ul className="space-y-1.5">
                     {list.map((i) => (
-                      <li key={i.artifact_id} className="flex items-center gap-2 rounded-lg border border-line bg-ink-950/50 px-3 py-2 text-sm">
+                      <li key={i.artifact_id} className="flex items-center gap-2 rounded-none border border-line bg-ink-950/50 px-3 py-2 text-sm">
                         {lib.can_share && (
                           <input type="checkbox" className="h-4 w-4 accent-zinc-500" checked={picked.includes(i.artifact_id)}
                             onChange={() => toggle(i.artifact_id)} aria-label="부분 공유 선택" />

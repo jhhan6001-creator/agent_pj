@@ -26,6 +26,8 @@ websockets>=13.0
 PyJWT[crypto]>=2.8.0
 # v0.61: LLM API 재시도(지수 백오프)
 tenacity>=8.2.0
+# v0.8: 팀원 개인 API 키(BYOK) Fernet 암호화
+cryptography>=42.0
 # 개발/테스트
 pytest>=8.0
 pytest-asyncio>=0.23

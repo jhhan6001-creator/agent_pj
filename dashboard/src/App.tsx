@@ -1,4 +1,4 @@
-// v0.7 이지템 선행연구팀 AX 현황 — 4대 메뉴 (현황 홈 · 과제 워크스페이스 · 리서치·근거 DB · 파이프라인 개선)
+// v0.8 이지템 선행연구팀 AX — 현황 홈(드릴다운 인스펙터) · 과제 워크스페이스 · 리서치·근거 · 파이프라인 · 내 모델 설정
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, useEventStream, type BusEvent, type Health, type Project } from "./api/client";
 import AppShell, { hashToRoute, routeToHash, type Route } from "./layouts/AppShell";
@@ -6,6 +6,7 @@ import StatusHome from "./pages/StatusHome";
 import ProjectWorkspace from "./pages/ProjectWorkspace";
 import ResearchDbPage from "./pages/ResearchDbPage";
 import PipelineImprovePage from "./pages/PipelineImprovePage";
+import MyModelSettings from "./pages/MyModelSettings";
 import { clean } from "./components/ui";
 import { useAuth } from "./context/AuthContext";
 
@@ -94,10 +95,11 @@ export default function App() {
 
   return (
     <AppShell route={route} go={go} projects={projects} connected={connected} health={health}>
-      {authError && <div className="mb-4 rounded-md border border-rose-900/70 px-4 py-2 text-sm text-rose-300">{authError}</div>}
-      {me && !me.active && <div className="mb-4 rounded-md border border-rose-900/70 px-4 py-2 text-sm text-rose-300">비활성화된 계정입니다. 팀장에게 문의하세요.</div>}
+      {authError && <div className="mb-4 rounded-sm border border-rose-900/70 px-4 py-2 text-sm text-rose-300">{authError}</div>}
+      {me && !me.active && <div className="mb-4 rounded-sm border border-rose-900/70 px-4 py-2 text-sm text-rose-300">비활성화된 계정입니다. 팀장에게 문의하세요.</div>}
       {route.page === "home" && <StatusHome projects={projects} tick={tick} progress={progress} onOpen={open} toast={toast} reload={loadProjects} />}
       {route.page === "research" && <ResearchDbPage projects={projects} tick={tick} onOpen={open} />}
+      {route.page === "models" && <MyModelSettings toast={toast} />}
       {route.page === "improve" && <PipelineImprovePage projects={projects} tick={tick} toast={toast} reloadProjects={loadProjects} />}
       {route.page === "project" && (
         <ProjectWorkspace key={route.id} projectId={route.id} project={project} tick={tick} progress={progress}
@@ -107,7 +109,7 @@ export default function App() {
       <div className="fixed bottom-4 right-4 z-50 flex w-96 flex-col gap-2">
         {toasts.map((t) => (
           <div key={t.id}
-            className={`rounded-md border bg-ink-850 px-4 py-2.5 text-sm shadow-lg ${
+            className={`rounded-sm border bg-ink-850 px-4 py-2.5 text-sm shadow-lg ${
               t.tone === "err" ? "border-rose-900/80 text-rose-200" : "border-line-strong text-zinc-100"}`}>
             {t.text}
           </div>

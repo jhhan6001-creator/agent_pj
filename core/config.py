@@ -113,7 +113,7 @@ class Settings:
     mcp_enabled: bool = True
     web_research: bool = True                 # v0.3: researcher/strategist 실행 전 외부 검색
     researcher_mode: str = "multi"            # v0.7: multi = Lead + 5 Sub-Agents (RESEARCHER_MODE=single 이면 예전 단일 리서처)
-    incubation_mode: bool = False             # v0.7: 새 Slack 채널 과제는 탐색방(INCUBATING)으로 시작 (INCUBATION_MODE, .env 기본 켬)
+    incubation_mode: bool = False             # v0.7: 새 Slack 채널 과제는 아이디어방(IDEA)으로 시작 (INCUBATION_MODE, .env 기본 켬)
     pipeline_improver: bool = True            # v0.7: 반려·교정 → 4대 버킷 개선 제안 자동 등록 (PIPELINE_IMPROVER)
     mcp_transport: str = "auto"               # auto | http | stdio | inprocess (v0.4: auto = HTTP 서버가 켜져 있으면 HTTP)
     ppt_visual_qa: bool = True
@@ -135,6 +135,11 @@ class Settings:
     lead_emails: tuple[str, ...] = ()         # users 표에 없어도 팀장으로 볼 이메일 (처음 설정용)
     permissions_file: Optional[Path] = None   # 관리자 화면에서 저장하는 권한표 (기본: data/permissions.json)
     public_share_links: bool = False          # true 면 /share/<토큰> 링크를 Cloudflare 로그인 없이 열람 허용
+    # ---- v0.8: 팀원별 개인 LLM (BYOK) / 팀원 MCP ----
+    team_fallback_daily_limit_usd: float = 0.0  # 개인 키 없는 팀원이 쓰는 팀 공용 키 일일 한도 (0 = 끔, DAILY_COST_LIMIT_USD 는 별도)
+    background_provider: str = ""             # 시스템 백그라운드 작업(요약·분류) 경량 모델 (기본: Vision 모델)
+    background_model: str = ""
+    public_mcp_url: str = ""                  # 팀원 MCP 외부 주소 (예: https://mcp.ziaco.dev/mcp)
     public_url: str = ""                      # v0.62.1: 외부 접속 주소 (예: https://rd-ax.ziaco.dev). Slack 링크·공유 링크에 사용
 
     def __post_init__(self) -> None:
@@ -207,6 +212,13 @@ class Settings:
                 return p, DEFAULT_EMBEDDING_MODELS[p]
         log.warning("임베딩 API 키(Gemini/OpenAI)가 없어 mock 해시 임베딩을 사용합니다. 검색 품질이 낮습니다.")
         return "mock", DEFAULT_EMBEDDING_MODELS["mock"]
+
+    def resolve_background(self) -> tuple[Provider, str]:
+        """v0.8: 시스템 백그라운드 작업용 최저가 모델 (BACKGROUND_PROVIDER/BACKGROUND_MODEL, 기본 Vision Flash 모델)."""
+        if self.background_provider in PROVIDERS and self.background_model:
+            p = self.resolve_provider(self.background_provider)  # type: ignore[arg-type]
+            return p, (self.background_model if p == self.background_provider else self.models[p])
+        return self.resolve_vision()
 
     def ensure_dirs(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
@@ -304,5 +316,9 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         permissions_file=Path(_env("PERMISSIONS_FILE")) if _env("PERMISSIONS_FILE") else None,
         public_share_links=_env_bool("PUBLIC_SHARE_LINKS"),
         public_url=_env("PUBLIC_URL", "").strip().rstrip("/"),
+        team_fallback_daily_limit_usd=float(_env("TEAM_FALLBACK_DAILY_LIMIT_USD", "0")),
+        background_provider=_env("BACKGROUND_PROVIDER", "").lower(),
+        background_model=_env("BACKGROUND_MODEL", ""),
+        public_mcp_url=_env("PUBLIC_MCP_URL", "").strip().rstrip("/"),
     )
     return settings

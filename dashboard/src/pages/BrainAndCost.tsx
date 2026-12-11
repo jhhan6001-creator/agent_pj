@@ -59,11 +59,11 @@ export default function BrainAndCost({ tick, projects, toast }: Props) {
               <button className="btn-ghost" onClick={addRule} disabled={!newRule.text.trim()}><Plus className="h-4 w-4" />제안</button>
             </div>
             {pending.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-line-strong py-6 text-center text-sm text-zinc-500">
+              <div className="rounded-none border border-dashed border-line-strong py-6 text-center text-sm text-zinc-500">
                 승격 대기 중인 규칙이 없습니다. 리뷰 반려 · Slack 교정 피드백에서 자동으로 제안되고, 팀장 Antigravity 의 rd_blackboard.propose_learned_rule 로도 올라옵니다.
               </div>
             ) : pending.map((r) => (
-              <div key={r.rule_id} className="rounded-lg border border-amber-700/40 bg-amber-950/20 p-3">
+              <div key={r.rule_id} className="rounded-none border border-amber-700/40 bg-amber-950/20 p-3">
                 <div className="flex items-start gap-2">
                   <span className="rounded bg-ink-800 px-1.5 py-0.5 text-[11px] text-zinc-300">{DOMAIN_LABEL[r.domain] ?? r.domain}</span>
                   <div className="flex-1 text-sm text-zinc-100">{r.rule_text}</div>

@@ -15,7 +15,9 @@
     "run_commands": true,
     "approve_gates": true,
     "manage_rules": true,
-    "manage_users_permissions": true
+    "manage_users_permissions": true,
+    "use_personal_llm": true,
+    "commit_external_work": true
   },
   "member": {
     "view_all_projects": true,
@@ -33,6 +35,8 @@
     "run_commands": false,
     "approve_gates": false,
     "manage_rules": false,
-    "manage_users_permissions": false
+    "manage_users_permissions": false,
+    "use_personal_llm": true,
+    "commit_external_work": true
   }
 }

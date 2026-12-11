@@ -10,6 +10,8 @@
   4. 포트 점검: 8000 FastAPI, 8001~8008 HTTP MCP (우리 프로그램이 쓰는 중인지, 다른 프로그램과 충돌인지)
   5. SQLite WAL 모드 + 쓰기 잠금, data/qdrant_local 쓰기 권한
   + 일일 비용 한도, 백업 폴더, 마지막 백업 시각
+  6. (v0.8) 팀원 개인 키 암호화 키 · 등록 현황 · 팀 공용 키 한도
+  7. (v0.8) 외부 접속 종합: cloudflared 서비스 → 127.0.0.1:8000 /health → dashboard/dist → 외부 도메인 HTTPS → /mcp
 FAIL 이 하나라도 있으면 종료 코드 1.
 """
 from __future__ import annotations
@@ -21,6 +23,7 @@ import os
 import sqlite3
 import sys
 import time
+import urllib.error
 import urllib.request
 import uuid
 from dataclasses import dataclass
@@ -41,6 +44,7 @@ REQUIRED_PACKAGES = [
     ("fastmcp", "fastmcp"), ("qdrant_client", "qdrant-client"), ("pymupdf", "pymupdf"), ("pptx", "python-pptx"),
     ("matplotlib", "matplotlib"), ("PIL", "Pillow"), ("tavily", "tavily-python"), ("openpyxl", "openpyxl"),
     ("fastapi", "fastapi"), ("uvicorn", "uvicorn[standard]"), ("jwt", "PyJWT[crypto]"), ("tenacity", "tenacity"),
+    ("cryptography.fernet", "cryptography"),
 ]
 
 
@@ -72,6 +76,8 @@ class Doctor:
             ("4. 포트", self.check_ports),
             ("5. 데이터 저장소", self.check_storage),
             ("+ 운영 설정", self.check_ops),
+            ("6. 개인 LLM(BYOK)", self.check_byok),
+            ("7. 외부 접속", self.check_external),
         ]
         for label, fn in steps:
             try:
@@ -274,6 +280,9 @@ class Doctor:
                     elif ver < 8:  # v0.7
                         self.add("v0.7 마이그레이션", WARN, f"스키마 v{ver} (v8 필요)",
                                  "python scripts/migrate_v07.py 를 실행하세요 (프로그램을 켜도 자동 적용됩니다).")
+                    elif ver < 9:  # v0.8
+                        self.add("v0.8 마이그레이션", WARN, f"스키마 v{ver} (v9 필요)",
+                                 "python scripts/migrate_v08.py 를 실행하세요 (프로그램을 켜도 자동 적용됩니다).")
             except sqlite3.OperationalError as exc:
                 self.add("SQLite WAL", FAIL, str(exc), "다른 프로그램(DB Browser 등)이 DB 를 잡고 있으면 닫으세요.")
         from core.db_utils import is_test_env
@@ -356,6 +365,146 @@ class Doctor:
         else:
             self.add("마지막 백업", WARN, "아직 없음",
                      "powershell -ExecutionPolicy Bypass -File scripts\\register_backup_task.ps1 -RunNow")
+
+
+    # ------------------------------------------------------------ 6 (v0.8)
+    def check_byok(self) -> None:
+        s = self.settings
+        key = os.getenv("CREDENTIAL_MASTER_KEY", "").strip()
+        key_file = Path(s.data_dir) / "secrets" / "credential_master.key"
+        if key:
+            try:
+                from cryptography.fernet import Fernet
+
+                Fernet(key.encode())
+                self.add("개인 키 암호화 키", OK, "CREDENTIAL_MASTER_KEY (.env)")
+            except Exception:  # noqa: BLE001
+                self.add("개인 키 암호화 키", FAIL, "CREDENTIAL_MASTER_KEY 형식 오류 (44자 Fernet 키 아님)",
+                         "python scripts/migrate_v08.py --new-key 로 만든 값을 .env 에 넣으세요. (기존 등록 키는 다시 등록 필요)")
+        elif key_file.exists():
+            self.add("개인 키 암호화 키", WARN, f"파일 키 사용 중: {key_file}",
+                     "이 파일을 지우면 팀원 개인 키를 다시 등록해야 합니다. python scripts/migrate_v08.py --show-key 로 "
+                     "값을 확인해 .env 에 CREDENTIAL_MASTER_KEY=... 로 옮기고 비밀번호 관리자에도 보관하세요.")
+        else:
+            self.add("개인 키 암호화 키", OK, "아직 없음 (첫 실행 때 data/secrets 에 자동 생성)")
+        if s.db_path.exists():
+            try:
+                from core.db_v08_migration import check
+
+                info = check(s.db_path)
+                self.add("팀원 개인 키 · MCP 토큰", OK,
+                         f"개인 키 {info.get('credentials_count', 0)}개 · MCP 토큰 {info.get('mcp_tokens_count', 0)}개 등록")
+            except Exception as exc:  # noqa: BLE001
+                self.add("팀원 개인 키 · MCP 토큰", WARN, f"확인 실패: {exc}")
+        if s.team_fallback_daily_limit_usd > 0:
+            self.add("팀 공용 키 한도(개인 키 없는 팀원)", OK, f"${s.team_fallback_daily_limit_usd:.2f}/일")
+        else:
+            self.add("팀 공용 키 한도(개인 키 없는 팀원)", OK, "끔 (TEAM_FALLBACK_DAILY_LIMIT_USD=0, 전체 한도만 적용)")
+
+    # ------------------------------------------------------------ 7 (v0.8) 외부 도메인 상시 접속
+    @staticmethod
+    def _cloudflared_status() -> tuple[str, str]:
+        """(상태, 설명). Windows 서비스 Cloudflared 가 Running 인지."""
+        if sys.platform != "win32":
+            import shutil
+
+            return ("unknown", "Windows 가 아니어서 서비스 점검 생략") if not shutil.which("cloudflared") else \
+                ("unknown", "cloudflared 설치됨 (서비스 상태는 Windows 에서만 점검)")
+        import subprocess
+
+        try:
+            out = subprocess.run(["sc", "query", "cloudflared"], capture_output=True, text=True, timeout=10,
+                                 encoding="cp949", errors="replace").stdout
+        except Exception as exc:  # noqa: BLE001
+            return "error", str(exc)
+        if "RUNNING" in out:
+            return "running", "Cloudflared 서비스 실행 중"
+        if "STOPPED" in out or "STOP_PENDING" in out:
+            return "stopped", "Cloudflared 서비스가 멈춰 있음"
+        return "missing", "Cloudflared 서비스가 설치되지 않음"
+
+    @staticmethod
+    def _http_status(url: str, timeout: float = 8.0, headers: Optional[dict] = None) -> tuple[int, str]:
+        req = urllib.request.Request(url, headers={"User-Agent": "rd-ax-doctor", **(headers or {})})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310
+                return r.status, r.read(300).decode("utf-8", "replace")
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.read(300).decode("utf-8", "replace") if exc.fp else ""
+        except Exception as exc:  # noqa: BLE001
+            return 0, str(exc)
+
+    def check_external(self) -> None:
+        s = self.settings
+        # 1) cloudflared 서비스
+        state, detail = self._cloudflared_status()
+        if state == "running":
+            self.add("Cloudflare Tunnel (cloudflared)", OK, detail)
+        elif state in ("stopped", "missing"):
+            self.add("Cloudflare Tunnel (cloudflared)", FAIL if s.public_url else WARN, detail,
+                     "관리자 명령 프롬프트: sc start cloudflared  (설치 전이면 ziaco_dev_Cloudflare_연결_가이드.md 2단계)")
+        else:
+            self.add("Cloudflare Tunnel (cloudflared)", SKIP, detail)
+        # 2) 127.0.0.1:8000 리스닝 + /health
+        health = self._health()
+        port = s.dashboard_port
+        if health and health.get("status") == "ok":
+            self.add(f"127.0.0.1:{port} /health", OK, f"v{health.get('version')} 응답 (외부 도메인 502 의 흔한 원인 아님)")
+        else:
+            self.add(f"127.0.0.1:{port} /health", FAIL if s.public_url else WARN,
+                     "응답 없음 → 외부 도메인 접속 시 502 Bad Gateway",
+                     "cloudflared 가 Running 이어도 본체가 꺼져 있으면 502 입니다. 작업 스케줄러에서 RD-AX-Core-24H 실행 "
+                     "또는 scripts\\start_rd_ax_24h.bat 더블클릭.")
+        # 3) dashboard/dist 빌드본 (Vite 5173 이 아니라 8000 통합 서빙)
+        dist = ROOT / "dashboard" / "dist" / "index.html"
+        if dist.exists():
+            self.add("대시보드 빌드본(dist)", OK, f"{dist.relative_to(ROOT)} · 8000 포트에서 통합 서빙")
+        else:
+            self.add("대시보드 빌드본(dist)", FAIL, "dashboard/dist/index.html 없음",
+                     "ZIP 을 새로 받으면 들어 있습니다. 직접 빌드: cd dashboard → npm install → npm run build")
+        if health and dist.exists():
+            code, body = self._http_status(f"http://127.0.0.1:{port}/")
+            if code == 200 and "root" in body:
+                self.add("대시보드 화면(8000)", OK, "index.html 응답")
+            else:
+                self.add("대시보드 화면(8000)", WARN, f"HTTP {code}", "프로그램을 재시작하세요.")
+        # 4) 외부 도메인 HTTPS
+        public = os.getenv("PUBLIC_DASHBOARD_URL", "").strip().rstrip("/") or s.public_url
+        if not public:
+            self.add("외부 도메인", SKIP, "PUBLIC_URL 없음", "외부 접속을 쓰려면 .env 에 PUBLIC_URL=https://rd-ax.ziaco.dev")
+        else:
+            code, body = self._http_status(public + "/health", timeout=12)
+            if code == 200:
+                self.add("외부 도메인", OK, f"{public} → 200 (터널 + 본체 정상)")
+            elif code in (302, 401, 403) or "cloudflareaccess" in body:
+                self.add("외부 도메인", OK, f"{public} → {code} (Cloudflare Access 로그인 화면 = 터널 정상)")
+            elif code in (502, 530, 1033):
+                self.add("외부 도메인", FAIL, f"{public} → {code} Bad Gateway / Tunnel error",
+                         "위 cloudflared 와 127.0.0.1:8000 항목을 먼저 고치세요. 둘 다 OK 면 Cloudflare 대시보드 → "
+                         "Networks → Tunnels 에서 Public Hostname 이 http://localhost:8000 인지 확인.")
+            else:
+                self.add("외부 도메인", WARN, f"{public} → {code or '연결 실패'} {body[:80]}",
+                         "인터넷 연결 · DNS(ziaco.dev) · Cloudflare 터널 Public Hostname 설정을 확인하세요.")
+        # 5) 팀원 MCP 게이트웨이 (mcp.<도메인>)
+        if health:
+            code, _ = self._http_status(f"http://127.0.0.1:{port}/mcp", headers={"Accept": "application/json"})
+            if code == 401:
+                self.add("팀원 MCP 게이트웨이(/mcp)", OK, "토큰 검사 동작 (401 = 토큰 없는 요청 거부)")
+            else:
+                self.add("팀원 MCP 게이트웨이(/mcp)", WARN, f"HTTP {code}", "fastmcp 버전을 확인하세요: pip install -r requirements.txt")
+        if s.public_mcp_url:
+            code, body = self._http_status(s.public_mcp_url, timeout=12, headers={"Accept": "application/json"})
+            if code == 401:
+                self.add("외부 MCP 주소", OK, f"{s.public_mcp_url} → 401 (토큰 검사 = 정상)")
+            elif code in (302, 403) or "cloudflareaccess" in body:
+                self.add("외부 MCP 주소", FAIL, f"{s.public_mcp_url} → Cloudflare Access 로그인으로 막힘",
+                         "Zero Trust → Access → Applications 에서 mcp.ziaco.dev 를 Bypass(또는 Access 앱에서 제외)하세요. "
+                         "팀원 MCP 는 개인 토큰으로 따로 인증합니다.")
+            else:
+                self.add("외부 MCP 주소", WARN, f"{s.public_mcp_url} → {code or '연결 실패'}",
+                         "터널 Public Hostname 에 mcp.ziaco.dev → http://localhost:8000 을 추가했는지 확인하세요.")
+        else:
+            self.add("외부 MCP 주소", SKIP, "PUBLIC_MCP_URL 없음", "팀원 개인 구독 앱 연동: .env 에 PUBLIC_MCP_URL=https://mcp.ziaco.dev/mcp")
 
 
 def print_report(results: list[Check]) -> int:

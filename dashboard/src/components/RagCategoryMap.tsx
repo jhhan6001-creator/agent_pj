@@ -96,7 +96,7 @@ export default function RagCategoryMap({ tick, projects, toast }: {
               const cells = stats.cells.filter((c) => c.tier === t).sort((a, b) => b.docs - a.docs);
               const tot = stats.tiers[t];
               return (
-                <section key={t} className="rounded-xl border border-line bg-ink-950/50 p-3">
+                <section key={t} className="rounded-none border border-line bg-ink-950/50 p-3">
                   <div className="mb-2 flex items-baseline gap-2">
                     <h3 className="text-sm font-semibold text-zinc-100">{stats.tier_labels[t]}</h3>
                     <span className="ml-auto text-xs text-zinc-400">{tot ? `${tot.docs}건 · ${tot.chunks.toLocaleString()}청크` : "0건"}</span>
@@ -109,7 +109,7 @@ export default function RagCategoryMap({ tick, projects, toast }: {
                           <li key={c.category}>
                             <button onClick={() => { setSel(active ? null : { tier: c.tier, category: c.category }); setOpen(null); }}
                               title={`${c.category_label}: 문서 ${c.docs} · 청크 ${c.chunks} · 격리 ${c.quarantined} · 히트 ${c.hits}`}
-                              className={`w-full rounded-lg px-2 py-1.5 text-left transition hover:bg-ink-800/80 ${active ? "bg-ink-800" : ""}`}>
+                              className={`w-full rounded-none px-2 py-1.5 text-left transition hover:bg-ink-800/80 ${active ? "bg-ink-800" : ""}`}>
                               <div className="flex items-center gap-2 text-xs">
                                 <span className="text-zinc-200">{c.category_label}</span>
                                 {c.quarantined > 0 && <span className="flex items-center gap-0.5 text-amber-300"><AlertTriangle className="h-3 w-3" />격리 {c.quarantined}</span>}

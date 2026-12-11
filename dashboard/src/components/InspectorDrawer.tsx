@@ -1,0 +1,209 @@
+// v0.8 Master-Detail 인스펙터 — 현황판 KPI/항목 클릭 시 우측 480px 직각 패널 (페이지 이동 없음)
+// URL ?inspect=active_projects | idea_rooms | pending_actions | agent_runs | member:<key> 와 동기화 (새로고침·링크 공유)
+import { useEffect, useState, type ReactNode } from "react";
+import { X } from "lucide-react";
+import {
+  api, fmtAgo, type AgentTelemetry, type BusEvent, type MemberDetail, type PendingAction, type Project,
+  type ProjectSegments,
+} from "../api/client";
+import { useAuth } from "../context/AuthContext";
+import SegmentedTrackBar from "./SegmentedTrackBar";
+import { elapsed } from "./AgentTelemetryPanel";
+import { Spark } from "./TeamPulseMatrix";
+import { clean } from "./ui";
+
+export type InspectKey = "active_projects" | "idea_rooms" | "pending_actions" | "agent_runs" | `member:${string}`;
+
+export const readInspect = (): InspectKey | null =>
+  (new URLSearchParams(location.search).get("inspect") as InspectKey | null) || null;
+
+export function writeInspect(k: InspectKey | null) {
+  const u = new URL(location.href);
+  if (k) u.searchParams.set("inspect", k); else u.searchParams.delete("inspect");
+  history.replaceState(null, "", u.toString());
+}
+
+const ACTION_LABEL: Record<string, string> = {
+  mention: "멘션", message: "메시지", file_upload: "업로드", approve: "승인", override: "수정 지시",
+};
+const PROVIDER: Record<string, string> = { anthropic: "Claude", openai: "OpenAI", gemini: "Gemini", openrouter: "OpenRouter" };
+
+function Row({ children, onClick, title }: { children: ReactNode; onClick?: () => void; title?: string }) {
+  const cls = "flex min-h-10 w-full items-center gap-3 px-4 py-2 text-left text-[13px]";
+  return onClick
+    ? <button className={`${cls} hover:bg-ink-850`} onClick={onClick} title={title}>{children}</button>
+    : <div className={cls} title={title}>{children}</div>;
+}
+
+export default function InspectorDrawer({ inspect, onClose, projects, segments, pending, telemetry, progress, onOpen,
+  onPromote, toast, reload }: {
+  inspect: InspectKey | null; onClose: () => void; projects: Project[]; segments: ProjectSegments[];
+  pending: PendingAction[]; telemetry: AgentTelemetry | null; progress: BusEvent[];
+  onOpen: (projectId: string) => void; onPromote: (projectId: string) => void;
+  toast: (t: string, tone?: "info" | "ok" | "err") => void; reload: () => void;
+}) {
+  const { can } = useAuth();
+  const [member, setMember] = useState<MemberDetail | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const memberKey = inspect?.startsWith("member:") ? inspect.slice(7) : "";
+
+  useEffect(() => {
+    setMember(null);
+    if (memberKey) api.member(memberKey).then(setMember).catch((e) => toast(e.message, "err"));
+  }, [memberKey, toast]);
+  useEffect(() => {
+    if (inspect !== "agent_runs") return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [inspect]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  if (!inspect) return null;
+  const act = async (fn: () => Promise<unknown>, ok: string) => {
+    try { await fn(); toast(ok, "ok"); reload(); } catch (e: any) { toast(e.message, "err"); }
+  };
+  const active = projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE");
+  const ideas = projects.filter((p) => p.lifecycle_stage === "IDEA");
+  const segOf = (pid: string) => segments.find((s) => s.project_id === pid);
+  const title: Record<string, string> = {
+    active_projects: `정식 과제 ${active.length}`, idea_rooms: `아이디어방 ${ideas.length}`,
+    pending_actions: `판단 · 승인 대기 ${pending.length}`, agent_runs: `가동 에이전트 ${telemetry?.running.length ?? 0}`,
+  };
+
+  let body: ReactNode = null;
+  if (inspect === "active_projects") {
+    body = active.length === 0 ? <Row><span className="text-zinc-500">정식 과제가 없습니다.</span></Row> : active.map((p) => {
+      const s = segOf(p.project_id);
+      const cur = s?.segments[s.current_index];
+      return (
+        <Row key={p.project_id} onClick={() => onOpen(p.project_id)} title="과제 워크스페이스로 이동">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="mono text-zinc-500">{p.project_code || "-"}</span>
+              <span className="truncate text-zinc-100">{p.project_name}</span>
+              <span className="tag ml-auto shrink-0">{p.track_name}</span>
+            </div>
+            <div className="mt-1.5 flex items-center gap-3">
+              <SegmentedTrackBar segments={s?.segments ?? []} pct={s?.progress_pct} compact />
+              <span className="truncate text-[12px] text-zinc-500">{cur ? `현재: ${cur.label}` : ""}</span>
+            </div>
+            {p.issues?.[0] && <div className="mt-1 truncate text-[12px] text-amber-300/80">{clean(p.issues[0])}</div>}
+          </div>
+        </Row>
+      );
+    });
+  } else if (inspect === "idea_rooms") {
+    body = ideas.length === 0 ? <Row><span className="text-zinc-500">아이디어방이 없습니다. [+ 새 아이디어방] 또는 Slack 새 채널로 시작하세요.</span></Row>
+      : ideas.map((p) => (
+        <Row key={p.project_id}>
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full border border-zinc-500" />
+          <button className="min-w-0 flex-1 text-left" onClick={() => onOpen(p.project_id)}>
+            <div className="truncate text-zinc-100">{p.project_name}</div>
+            <div className="truncate text-[12px] text-zinc-500">
+              {p.has_brief ? `개요서 있음 · 추천 ${p.track_name}` : "개요서 작성 전"}{p.channel_name ? ` · ${p.channel_name}` : ""} · {fmtAgo(p.updated_at)}
+            </div>
+          </button>
+          {can("approve_gates") && (
+            <button className="btn-primary shrink-0 px-2 py-1 text-xs" onClick={() => onPromote(p.project_id)}>정식 프로젝트 발의</button>
+          )}
+        </Row>
+      ));
+  } else if (inspect === "pending_actions") {
+    body = pending.length === 0 ? <Row><span className="text-zinc-500">판단·승인을 기다리는 항목이 없습니다.</span></Row>
+      : pending.map((a) => (
+        <Row key={a.project_id}>
+          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${a.kind === "gate" ? "bg-[#EF4444]" : "bg-amber-500"}`} />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2"><span className="truncate text-zinc-100">{a.project_name}</span>
+              <span className="shrink-0 text-[12px] text-zinc-500">{a.label}</span></div>
+            {a.issue && <div className="truncate text-[12px] text-zinc-500">{clean(a.issue)}</div>}
+          </div>
+          {a.can_approve && (
+            <button className="btn-primary shrink-0 px-2 py-1 text-xs"
+              onClick={() => act(() => api.approve(a.project_id), "승인했습니다. 다음 단계를 이어서 실행합니다.")}>승인</button>
+          )}
+          <button className="btn-ghost shrink-0 px-2 py-1 text-xs" onClick={() => onOpen(a.project_id)}>상세</button>
+        </Row>
+      ));
+  } else if (inspect === "agent_runs") {
+    const runs = telemetry?.running ?? [];
+    const pids = new Set(runs.map((r) => r.project_id));
+    const log = progress.filter((e) => e.message && (pids.size === 0 || pids.has(e.project_id ?? ""))).slice(-30).reverse();
+    body = (
+      <>
+        {runs.length === 0 && <Row><span className="text-zinc-500">지금 실행 중인 에이전트가 없습니다.</span></Row>}
+        {runs.map((r) => {
+          const p = projects.find((x) => x.project_id === r.project_id);
+          const ev = [...progress].reverse().find((e) => e.project_id === r.project_id);
+          return (
+            <Row key={r.run_id}>
+              <span className="h-1.5 w-1.5 shrink-0 animate-subtle rounded-full bg-[#3B82F6]" />
+              <button className="min-w-0 flex-1 text-left" onClick={() => onOpen(r.project_id)}>
+                <div className="truncate text-zinc-100">{r.project_name}</div>
+                <div className="truncate text-[12px] text-zinc-500">{clean(ev?.message) || "실행 중"}</div>
+              </button>
+              <span className="mono shrink-0 text-zinc-300">{elapsed(r.started_at || p?.latest_run_updated_at || "", now)}</span>
+              {can("run_commands") && (
+                <button className="btn-danger shrink-0 px-2 py-1 text-xs"
+                  onClick={() => act(() => api.cancelRun(r.project_id), "작업 중단을 요청했습니다.")}>⏹ 중단</button>
+              )}
+            </Row>
+          );
+        })}
+        <div className="sec-h mt-2 border-t">실시간 로그</div>
+        {log.length === 0 && <Row><span className="text-zinc-600">최근 진행 메시지가 없습니다.</span></Row>}
+        {log.map((e, i) => (
+          <div key={i} className="flex gap-3 px-4 py-1.5 text-[12px]">
+            <span className="mono shrink-0 text-zinc-600">{e.created_at ? new Date(e.created_at).toLocaleTimeString("ko-KR", { hour12: false }) : ""}</span>
+            <span className="min-w-0 flex-1 text-zinc-300">{clean(e.message)}</span>
+          </div>
+        ))}
+      </>
+    );
+  } else if (memberKey) {
+    body = !member ? <Row><span className="text-zinc-500">불러오는 중…</span></Row> : (
+      <>
+        <div className="grid grid-cols-3 divide-x divide-line border-b border-line">
+          <div className="px-4 py-3"><div className="text-[11px] uppercase tracking-wider text-[#71717A]">오늘</div><div className="mono mt-1 text-lg text-zinc-100">{member.today_count}</div></div>
+          <div className="px-4 py-3"><div className="text-[11px] uppercase tracking-wider text-[#71717A]">7일</div><div className="mt-1"><Spark values={member.daily ?? []} /></div></div>
+          <div className="px-4 py-3"><div className="text-[11px] uppercase tracking-wider text-[#71717A]">개인 LLM</div>
+            <div className="mt-1 truncate text-[12px] text-zinc-300">
+              {member.byok_providers.length ? member.byok_providers.map((p) => PROVIDER[p] ?? p).join(" · ") : "공용 키 사용"}
+              {member.mcp_last_used && <span className="text-zinc-500"> · MCP</span>}
+            </div></div>
+        </div>
+        <div className="sec-h">참여 채널</div>
+        <Row><span className="text-[12px] text-zinc-300">{member.channels.length ? member.channels.join(" · ") : "-"}</span></Row>
+        <div className="sec-h border-t">최근 메시지 · 업로드</div>
+        {member.timeline.length === 0 && <Row><span className="text-zinc-600">기록 없음</span></Row>}
+        {member.timeline.map((t) => (
+          <div key={t.id} className="flex gap-3 border-b border-line px-4 py-2 text-[12px] last:border-0">
+            <span className="mono w-16 shrink-0 text-zinc-600">{fmtAgo(t.created_at)}</span>
+            <span className="w-12 shrink-0 text-zinc-500">{ACTION_LABEL[t.action_type] ?? t.action_type}</span>
+            <span className="min-w-0 flex-1 text-zinc-300">{clean(t.summary)}<span className="text-zinc-600"> · {t.channel_name}</span></span>
+          </div>
+        ))}
+      </>
+    );
+  }
+
+  return (
+    <aside role="dialog" aria-label="상세 인스펙터"
+      className="fixed bottom-0 right-0 top-0 z-40 flex w-[480px] max-w-full animate-slidein flex-col border-l border-line-inspect bg-ink-900">
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-4">
+        <span className="text-[11px] font-medium uppercase tracking-wider text-[#71717A]">Inspector</span>
+        <span className="truncate text-[13px] font-medium text-zinc-100">
+          {memberKey ? (member?.name ?? "팀원") : title[inspect] ?? ""}
+        </span>
+        <button className="ml-auto rounded-sm p-1 text-zinc-500 hover:bg-ink-800 hover:text-zinc-200" onClick={onClose} aria-label="닫기 (Esc)">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 divide-y divide-line overflow-y-auto">{body}</div>
+    </aside>
+  );
+}

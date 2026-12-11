@@ -217,7 +217,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
             <Empty>PPT 가 생성되면 Vision QA 슬라이드 이미지를 여기서 바로 볼 수 있습니다.</Empty>
           ) : (
             <div className="p-4">
-              <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-ink-950">
+              <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-none bg-ink-950">
                 {cur.image_url ? (
                   <img src={cur.image_url} alt={`slide ${cur.slide_no}`} className="h-full w-full object-contain" />
                 ) : (
@@ -242,7 +242,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
               </div>
               <div className="mt-3">
                 <div className="label">발표 노트 / 예상 Q&A</div>
-                <div className="min-h-12 whitespace-pre-wrap rounded-lg bg-ink-950 p-3 text-sm text-zinc-300">{cur.notes || "(노트 없음)"}</div>
+                <div className="min-h-12 whitespace-pre-wrap rounded-none bg-ink-950 p-3 text-sm text-zinc-300">{cur.notes || "(노트 없음)"}</div>
               </div>
             </div>
           )}
@@ -257,7 +257,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
             <div className="max-h-[600px] overflow-y-auto border-r border-line p-2">
               {latest.map((a) => (
                 <button key={a.artifact_id} onClick={() => setOpenArt(a.artifact_id)}
-                  className={`mb-1 w-full rounded-lg px-3 py-2 text-left text-sm ${shown?.artifact_id === a.artifact_id ? "bg-ink-850/40 text-zinc-100" : "hover:bg-ink-800"}`}>
+                  className={`mb-1 w-full rounded-none px-3 py-2 text-left text-sm ${shown?.artifact_id === a.artifact_id ? "bg-ink-850/40 text-zinc-100" : "hover:bg-ink-800"}`}>
                   <div className="font-medium">{a.author.name} <span className="text-xs text-zinc-500">v{a.version}</span></div>
                   <div className="line-clamp-2 text-xs text-zinc-400">{a.summary.headline}</div>
                   <div className="mt-0.5 text-[10px] text-zinc-500">{a.status} · {a.author_model} · {fmtTime(a.created_at)}</div>
