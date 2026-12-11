@@ -743,7 +743,7 @@ def test_version_092():
     from core.api_server import VERSION
     import tomllib
 
-    assert VERSION == "0.92.0"
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == "0.92.0"
+    assert VERSION == "0.92.1"
+    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == "0.92.1"
     assert (ROOT / "docs" / "v0_92_PC_확인_가이드.md").exists()
     assert 'pywinpty' in (ROOT / "requirements.txt").read_text(encoding="utf-8")

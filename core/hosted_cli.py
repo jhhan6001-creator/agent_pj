@@ -80,6 +80,24 @@ AUTH_ERROR_PATTERNS = (
     "credentials have expired", "no credentials",
 )
 
+# CLI 가 stderr 로 내는 잡음 (진짜 오류를 가리지 않게 걸러 낸다)
+_NOISE_PREFIXES = ("warning:", "loaded cached credentials", "data collection", "[routing]", "deprecat",
+                   "(node:", "(use `node --trace", "error generating content via api. full report available")
+_STACK_RE = re.compile(r"^\s*(at\s+\S|[{}\[\]],?\s*$|status:\s*\d+\s*$|\^+\s*$)")
+# 알려진 Gemini 오류 → 한글 안내 (앞에서부터 먼저 맞는 것)
+GEMINI_ERROR_HINTS = (
+    (("google_cloud_project",), "이 Google 계정(회사·학교 Workspace 계정 등)은 GCP 프로젝트 ID 가 필요합니다. "
+                                "서버 .env 의 HOSTED_GEMINI_CLOUD_PROJECT 에 프로젝트 ID 를 넣고 서버를 재시작하거나, 개인 Gmail 계정으로 다시 연결하세요."),
+    (("ineligibletier", "not eligible", "ineligible"), "이 Google 계정은 Gemini CLI 를 쓸 수 있는 등급이 아닙니다. "
+                                                      "개인 Gmail(또는 Google AI Pro 구독) 계정으로 다시 연결하세요."),
+    (("resource_exhausted", "quota", "429", "rate limit"), "Gemini 사용량 한도에 걸렸습니다. 잠시 후 [연결 테스트]를 다시 눌러 주세요."),
+    (("not running in a trusted directory",), "Gemini 폴더 신뢰 확인에서 막혔습니다. 서버를 최신 버전으로 업데이트하세요."),
+    (("permission_denied", "403"), "Google 이 이 계정의 Gemini 호출을 거부했습니다(권한 없음). 계정의 Gemini 사용 권한을 확인하세요."),
+    (("model not found", "not_found", "404"), "선택된 Gemini 모델을 이 계정에서 쓸 수 없습니다."),
+    (("enotfound", "econnrefused", "etimedout", "econnreset", "fetch failed", "unable to get local issuer",
+      "self-signed certificate", "network"), "서버 PC 에서 Google 서버로 연결하지 못했습니다(네트워크·프록시·방화벽 확인)."),
+)
+
 _ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _URL_CHARS = r"[^\s'\"<>`\]\)]+"
 
@@ -119,6 +137,53 @@ def clean_output(text: str) -> str:
     """ANSI 색·커서 제어 문자를 지우고 줄바꿈을 정리한다."""
     t = _ANSI_RE.sub("", (text or "").replace("\r\n", "\n"))
     return t.replace("\r", "\n")
+
+
+def _is_noise(line: str) -> bool:
+    s = line.strip()
+    return not s or s.lower().startswith(_NOISE_PREFIXES) or bool(_STACK_RE.match(s))
+
+
+def _json_error(line: str) -> str:
+    """stream-json / json 출력의 오류 이벤트에서 메시지만 꺼낸다."""
+    s = line.strip()
+    if not s.startswith("{"):
+        return ""
+    try:
+        ev = json.loads(s)
+    except ValueError:
+        return ""
+    if not isinstance(ev, dict):
+        return ""
+    err = ev.get("error")
+    failed = (ev.get("type") == "result" and ev.get("status") not in (None, "success")) or ev.get("type") == "error"
+    if failed or err:
+        if isinstance(err, dict):
+            return str(err.get("message") or err.get("type") or "").strip()
+        if isinstance(err, str):
+            return err.strip()
+        return str(ev.get("message") or "").strip()
+    return ""
+
+
+def summarize_cli_error(out: str, limit: int = 300) -> str:
+    """CLI 출력(stdout+stderr)에서 경고·스택 잡음을 빼고 진짜 오류만 짧게 (뒤쪽 우선)."""
+    text = clean_output(out)
+    errors = [m for m in (_json_error(ln) for ln in text.splitlines()) if m]
+    if errors:
+        return errors[-1][:limit]
+    lines = [ln.strip() for ln in text.splitlines() if not _is_noise(ln) and not ln.strip().startswith("{\"type\"")]
+    picked = [ln for ln in lines if re.search(r"error|fail|denied|requires|invalid|exception", ln, re.I)] or lines
+    joined = " / ".join(picked[-3:])
+    return joined[-limit:] if len(joined) > limit else joined
+
+
+def gemini_error_hint(text: str) -> str:
+    low = (text or "").lower()
+    for keys, hint in GEMINI_ERROR_HINTS:
+        if any(k in low for k in keys):
+            return hint
+    return ""
 
 
 def sanitized_env(extra: Optional[dict[str, str]] = None, base: Optional[dict[str, str]] = None) -> dict[str, str]:
@@ -549,7 +614,7 @@ class HostedCliManager:
     def __init__(self, *, data_dir: Path, db_path: Path, prefs: Any = None, enabled: bool = True,
                  timeout_s: float = 300.0, max_per_user: int = 2, max_total: int = 6,
                  binaries: Optional[dict[str, str]] = None, spawn: Optional[SpawnFn] = None,
-                 broadcast: Optional[Callable[[dict[str, Any]], None]] = None):
+                 broadcast: Optional[Callable[[dict[str, Any]], None]] = None, gemini_cloud_project: str = ""):
         self.root = Path(data_dir) / "cli_profiles"
         self.store = CliProfileStore(db_path)
         self.prefs = prefs
@@ -558,6 +623,7 @@ class HostedCliManager:
         self.max_per_user = max(1, int(max_per_user))
         self.max_total = max(1, int(max_total))
         self._bin_override = {k: v for k, v in (binaries or {}).items() if v}
+        self.gemini_cloud_project = (gemini_cloud_project or "").strip()
         self._spawn: SpawnFn = spawn or default_spawn
         self.broadcast = broadcast or (lambda ev: None)
         self.sessions: dict[str, AuthSession] = {}
@@ -625,6 +691,7 @@ class HostedCliManager:
             except ValueError:
                 data = {}
             data.setdefault("security", {}).setdefault("auth", {})["selectedType"] = "oauth-personal"
+            data.setdefault("ui", {})["showCompatibilityWarnings"] = False  # 터미널 호환 경고 끔
             settings_file.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
             (path / "workspace").mkdir(exist_ok=True)
         return path
@@ -632,8 +699,13 @@ class HostedCliManager:
     def env_for(self, engine: str, path: Path) -> dict[str, str]:
         if engine == "codex":
             return sanitized_env({"CODEX_HOME": str(path)})
-        return sanitized_env({"GEMINI_CLI_HOME": str(path), "HOME": str(path), "USERPROFILE": str(path),
-                              "NO_BROWSER": "true", "GEMINI_CLI_NO_RELAUNCH": "true"})
+        # TERM/COLORTERM: 파이프 실행이라 색 지원을 못 찾으면 gemini 가 "256-color support not detected" 경고를
+        # stderr 로 내고 그 줄이 진짜 오류를 가렸다 (v0.92.1). 색 출력 자체는 NO_COLOR 로 계속 끈다.
+        extra = {"GEMINI_CLI_HOME": str(path), "HOME": str(path), "USERPROFILE": str(path),
+                 "NO_BROWSER": "true", "GEMINI_CLI_NO_RELAUNCH": "true", "TERM": "xterm-256color", "COLORTERM": "truecolor"}
+        if self.gemini_cloud_project:  # Workspace 계정 등 GCP 프로젝트가 필요한 계정용 (관리자가 .env 로 지정)
+            extra["GOOGLE_CLOUD_PROJECT"] = self.gemini_cloud_project
+        return sanitized_env(extra)
 
     def has_credentials(self, email: str, engine: str) -> bool:
         path = self.profile_dir(email, engine)
@@ -916,7 +988,7 @@ class HostedCliManager:
             await self._exec(s.email, "gemini", "", TEST_PROMPT, timeout_s=120)
         except Exception as exc:  # noqa: BLE001
             s.status = "failed"
-            s.message = f"로그인은 되었지만 테스트 호출에 실패했습니다: {str(exc)[:200]}"
+            s.message = f"로그인은 되었지만 테스트 호출에 실패했습니다: {str(exc)[:400]}"
             return
         self.store.update(s.email, "gemini", status="connected", last_verified_at=now_iso(), last_error="",
                           account_hint=self.account_hint(s.email, "gemini"))
@@ -960,7 +1032,7 @@ class HostedCliManager:
         except Exception as exc:  # noqa: BLE001
             self.store.update(email, engine, last_error=str(exc))
             return {"ok": False, "engine": engine, "status": row.get("status", "disconnected"),
-                    "message": f"연결 테스트 실패: {str(exc)[:200]}"}
+                    "message": f"연결 테스트 실패: {str(exc)[:400]}"}
         self.store.update(email, engine, status="connected", last_verified_at=now_iso(), last_error="",
                           account_hint=self.account_hint(email, engine) or row.get("account_hint", ""))
         self._dead_until.pop(email, None)
@@ -1058,10 +1130,13 @@ class HostedCliManager:
                 else:
                     text = _gemini_text(out)
                 if rc != 0 or not text:
-                    tail = " / ".join(ln for ln in out.strip().splitlines()[-5:] if ln.strip())[:400]
+                    detail = summarize_cli_error(out)
                     if is_auth_error(out) or (engine == "codex" and not (path / "auth.json").is_file()):
-                        raise HostedAuthExpired(tail or "로그인이 만료되었습니다.")
-                    raise HostedCliError(f"{engine} 종료 코드 {rc}: {tail or '빈 결과'}")
+                        raise HostedAuthExpired(detail or "로그인이 만료되었습니다.")
+                    hint = gemini_error_hint(detail) if engine == "gemini" else ""
+                    log.warning("%s %s 실행 실패 (코드 %s): %s", email, engine, rc, out.strip()[-2000:])
+                    # 화면은 앞부분만 보이므로 안내 → 실제 오류 순서로
+                    raise HostedCliError(f"{engine} 종료 코드 {rc}: " + (f"{hint} (원문: {detail})" if hint else (detail or "빈 결과")))
                 return text, int((time.monotonic() - started) * 1000)
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
@@ -1147,8 +1222,7 @@ def _gemini_text(out: str) -> str:
                 parts.append(ev["response"])
     if parts:
         return "".join(parts).strip()
-    noise = ("loaded cached credentials", "data collection", "warning", "deprecat")
-    return "\n".join(p for p in plain if not p.lower().startswith(noise)).strip()
+    return "\n".join(p for p in plain if not _is_noise(p) and not p.lower().startswith(("error", "fatal"))).strip()
 
 
 def build_manager(settings: Any, *, prefs: Any = None, broadcast: Any = None) -> HostedCliManager:
@@ -1157,4 +1231,4 @@ def build_manager(settings: Any, *, prefs: Any = None, broadcast: Any = None) ->
         enabled=getattr(settings, "hosted_cli_enabled", True), timeout_s=getattr(settings, "hosted_cli_timeout_s", 300.0),
         max_per_user=getattr(settings, "hosted_cli_max_per_user", 2), max_total=getattr(settings, "hosted_cli_max_total", 6),
         binaries={"codex": getattr(settings, "hosted_codex_bin", ""), "gemini": getattr(settings, "hosted_gemini_bin", "")},
-        broadcast=broadcast)
+        broadcast=broadcast, gemini_cloud_project=getattr(settings, "hosted_gemini_cloud_project", ""))

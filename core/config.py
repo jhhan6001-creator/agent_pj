@@ -154,6 +154,7 @@ class Settings:
     hosted_cli_timeout_s: float = 300.0       # CLI 추론 1건 최대 시간
     hosted_codex_bin: str = ""                # 비우면 PATH 에서 codex 를 찾는다 (예: C:\Users\me\AppData\Roaming\npm\codex.cmd)
     hosted_gemini_bin: str = ""               # 비우면 PATH 에서 gemini 를 찾는다
+    hosted_gemini_cloud_project: str = ""     # Workspace 계정 등 GCP 프로젝트가 필요한 Google 계정용 (GOOGLE_CLOUD_PROJECT 로 전달)
 
     @property
     def worker_ws_url(self) -> str:
@@ -358,5 +359,6 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         hosted_cli_timeout_s=float(_env("HOSTED_CLI_TIMEOUT_SECONDS", "300") or 300),
         hosted_codex_bin=_env("HOSTED_CODEX_BIN", "").strip().strip('"'),
         hosted_gemini_bin=_env("HOSTED_GEMINI_BIN", "").strip().strip('"'),
+        hosted_gemini_cloud_project=_env("HOSTED_GEMINI_CLOUD_PROJECT", "").strip().strip('"'),
     )
     return settings
