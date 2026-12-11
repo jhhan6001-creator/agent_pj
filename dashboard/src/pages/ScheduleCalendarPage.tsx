@@ -1,3 +1,4 @@
+// v0.91: 모바일(<768px)은 listWeek(주간 목록) 기본 + [주간목록 | 월간] 토글 · 상세는 바텀 시트(AdaptiveInspector)
 // v0.85 일정 · 병목 달력 — FullCalendar(MIT 코어) Monochrome Dark
 //  레이어: 과제 마일스톤(화이트 보더) · 필요 미팅·리뷰(블루) · 병목·지연 구간(앰버/레드 점선, reported_at ~ 해소 예정일)
 //  상단 병목 요약 스트립 · 이벤트 클릭 → 우측 480px 인스펙터 · 날짜 클릭 → 새 마일스톤/미팅/병목 · 마일스톤 드래그 → PATCH
@@ -11,6 +12,8 @@ import type { DatesSetArg, EventClickArg, EventDropArg, EventInput } from "@full
 import type { DateClickArg } from "@fullcalendar/interaction";
 import koLocale from "@fullcalendar/core/locales/ko";
 import { ArrowUpRight, Plus, X } from "lucide-react";
+import AdaptiveInspector from "../components/AdaptiveInspector";
+import { useIsMobile } from "../hooks/useIsMobile";
 import { api, type BnSummary, type Bottleneck, type CalEvent, type Project } from "../api/client";
 import BottleneckModal, { BnDot } from "../components/BottleneckModal";
 import { PageHeader } from "../components/ui";
@@ -75,6 +78,8 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   projects: Project[]; tick: number; onOpen: (id: string) => void; toast: (t: string, tone?: "info" | "ok" | "err") => void;
 }) {
   const { can } = useAuth();
+  const mobile = useIsMobile();
+  const [mView, setMView] = useState<"listWeek" | "dayGridMonth">("listWeek");
   const [layers, setLayers] = useState<Layer[]>(() => {
     try { const v = JSON.parse(localStorage.getItem(LAYER_KEY) || "null"); return Array.isArray(v) && v.length ? v : ["milestone", "meeting", "bottleneck"]; }
     catch { return ["milestone", "meeting", "bottleneck"]; }
@@ -97,11 +102,13 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   }, [range, layers, pid, toast]);
   useEffect(() => { load(); }, [load, tick]);
   useEffect(() => { localStorage.setItem(LAYER_KEY, JSON.stringify(layers)); }, [layers]);
+  // 모바일 ↔ PC 전환 또는 [주간목록 | 월간] 토글 시 FullCalendar 보기 변경
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSel(null); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+    const api_ = calRef.current?.getApi();
+    if (!api_) return;
+    const want = mobile ? mView : "dayGridMonth";
+    if (api_.view.type !== want && (mobile || api_.view.type === "listWeek")) api_.changeView(want);
+  }, [mobile, mView]);
 
   const fcEvents = useMemo<EventInput[]>(() => events.map((e) => ({ ...e })), [events]);
   const toggle = (l: Layer) => setLayers((cur) => (cur.includes(l) ? cur.filter((x) => x !== l) : [...cur, l]));
@@ -132,12 +139,19 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
     <div className="space-y-4">
       <PageHeader title="일정 · 병목 달력"
         desc="전체 과제의 마일스톤 · 필요 미팅 · 병목·지연 구간을 한 달력에서 봅니다. 날짜를 누르면 바로 등록하고, 마일스톤은 끌어서 옮깁니다."
-        right={can("report_bottlenecks") && (
+        right={can("report_bottlenecks") && !mobile && (
           <button className="btn-ghost" onClick={() => setBnModal({ project_id: pid })}><Plus className="h-4 w-4" />병목·지연 보고</button>)} />
+
+      {mobile && (
+        <div className="flex rounded-sm border border-line p-0.5" role="group" aria-label="달력 보기">
+          <button className={`seg flex-1 ${mView === "listWeek" ? "seg-on" : ""}`} onClick={() => setMView("listWeek")}>주간목록</button>
+          <button className={`seg flex-1 ${mView === "dayGridMonth" ? "seg-on" : ""}`} onClick={() => setMView("dayGridMonth")}>월간</button>
+        </div>
+      )}
 
       {/* 상단 병목 요약 스트립 */}
       <div className="flex flex-wrap items-stretch border border-line bg-ink-900">
-        <div className="flex min-w-[11rem] flex-col justify-center border-r border-line px-5 py-3">
+        <div className="flex min-w-[11rem] flex-col justify-center border-r border-line px-5 py-3 max-md:min-w-[50%] max-md:px-4">
           <div className="text-xs text-zinc-400">미해소 병목</div>
           <div className="flex items-baseline gap-2">
             <span className={`kpi-num ${summary?.alert ? "!text-[#EF4444]" : summary?.open ? "!text-[#F59E0B]" : ""}`}>{summary?.open ?? 0}</span>
@@ -146,12 +160,12 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
           </div>
         </div>
         {cats.map((c) => (
-          <div key={c.category} className="flex min-w-[9rem] flex-col justify-center border-r border-line px-5 py-3">
+          <div key={c.category} className="flex min-w-[9rem] flex-col justify-center border-r border-line px-5 py-3 max-md:min-w-[50%] max-md:border-b max-md:px-4">
             <div className="text-xs text-zinc-400">{c.label}</div>
             <div className={`mono !text-xl font-semibold ${c.count ? "text-amber-300" : "text-zinc-400"}`}>{c.count}</div>
           </div>
         ))}
-        <div className="ml-auto flex flex-wrap items-center gap-2 px-4 py-3">
+        <div className="ml-auto flex flex-wrap items-center gap-2 px-4 py-3 max-md:ml-0 max-md:w-full max-md:border-t max-md:border-line">
           {LAYERS.map((l) => (
             <button key={l.id} onClick={() => toggle(l.id)} aria-pressed={layers.includes(l.id)}
               className={`inline-flex items-center gap-2 rounded-sm border px-2.5 py-1.5 text-sm transition ${
@@ -159,35 +173,49 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
               <span className={`inline-block h-3 w-5 rounded-[2px] ${l.swatch}`} />{l.label}
             </button>
           ))}
-          <select className="input h-9 w-56 py-0" value={pid} onChange={(e) => setPid(e.target.value)} aria-label="과제 필터">
+          <select className="input h-9 w-56 py-0 max-md:h-11 max-md:w-full" value={pid} onChange={(e) => setPid(e.target.value)} aria-label="과제 필터">
             <option value="">전체 과제</option>
             {projects.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_code ? `${p.project_code} ` : ""}{p.project_name}</option>)}
           </select>
         </div>
       </div>
 
-      <div className="border border-line bg-ink-950 p-3">
+      <div className="border border-line bg-ink-950 p-3 max-md:p-2">
         <FullCalendar ref={calRef}
           plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
-          locale={koLocale} initialView="dayGridMonth" height="auto" firstDay={1}
-          headerToolbar={{ left: "prev,next today", center: "title", right: "dayGridMonth,timeGridWeek,listWeek" }}
+          locale={koLocale} initialView={mobile ? "listWeek" : "dayGridMonth"} height="auto" firstDay={1}
+          headerToolbar={mobile ? { left: "prev,next", center: "title", right: "today" }
+            : { left: "prev,next today", center: "title", right: "dayGridMonth,timeGridWeek,listWeek" }}
+          dayMaxEvents={mobile ? 2 : 4} longPressDelay={350}
           buttonText={{ today: "오늘", month: "월간", week: "주간", list: "일정 목록" }}
           events={fcEvents} datesSet={onDates} eventClick={onClick} dateClick={onDateClick}
           editable={canEdit} eventDurationEditable={false} eventDrop={onDrop}
-          dayMaxEvents={4} allDayText="종일" noEventsText="이 기간에 표시할 일정이 없습니다." />
+          allDayText="종일" noEventsText="이 기간에 표시할 일정이 없습니다." />
       </div>
 
-      {sel && sp && (
-        <aside role="dialog" aria-label="일정 상세"
-          className="fixed bottom-0 right-0 top-0 z-40 flex w-[480px] max-w-full animate-slidein flex-col border-l border-line-inspect bg-ink-900">
-          <div className="flex min-h-[3.2rem] shrink-0 items-center gap-2 border-b border-line px-4">
-            {sp.kind === "bottleneck" && <BnDot alert={sp.alert} />}
-            <span className="text-xs text-zinc-400">{KIND_LABEL[sp.kind]}</span>
-            <button className="ml-auto rounded-sm p-1 text-zinc-400 hover:bg-ink-800 hover:text-zinc-200" onClick={() => setSel(null)} aria-label="닫기 (Esc)">
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+      <AdaptiveInspector open={!!(sel && sp) && !(mobile && bnModal)} onClose={() => setSel(null)} label="일정 상세" bodyClass=""
+        kicker={sp ? <span className="inline-flex items-center gap-2">{sp.kind === "bottleneck" && <BnDot alert={sp.alert} />}{KIND_LABEL[sp.kind]}</span> : ""}
+        title={sel && sp ? (sp.kind === "bottleneck" ? sel.title.replace(/ D\+\d+$/, "") : sel.title) : ""}
+        footer={sel && sp ? <>
+            {sp.kind === "bottleneck" && sp.status !== "resolved" && can("report_bottlenecks") && (
+              <>
+                {sp.status !== "escalated" && <button className="btn-danger mr-auto"
+                  onClick={() => act(() => api.updateBottleneck(sp.ref_id, { status: "escalated" }), "팀장 개입을 요청했습니다.")}>팀장 개입 요청</button>}
+                <button className="btn-primary" onClick={() => setBnModal({ mode: "resolve", id: sp.ref_id, title: sel.title.replace(/ D\+\d+$/, ""),
+                  category_label: sp.category_label, counterparty: sp.counterparty, d_label: sp.d_label,
+                  expected_resolve_date: sp.expected_resolve_date, status: sp.status as Bottleneck["status"] })}>병목 해소 처리</button>
+              </>
+            )}
+            {sp.kind === "bottleneck" && sp.status === "resolved" && can("report_bottlenecks") && (
+              <button className="btn-ghost" onClick={() => act(() => api.updateBottleneck(sp.ref_id, { status: "open" }), "다시 열었습니다.")}>다시 열기</button>
+            )}
+            {sp.kind !== "bottleneck" && can("manage_milestones_meetings") && (
+              sp.status === "done"
+                ? <button className="btn-ghost" onClick={() => act(() => api.updateItem(sp.ref_id, { status: "open" }), "되돌렸습니다.")}>완료 취소</button>
+                : <button className="btn-primary" onClick={() => act(() => api.updateItem(sp.ref_id, { status: "done" }), "완료 처리했습니다.")}>완료 처리</button>
+            )}
+          </> : undefined}>
+        {sel && sp && <div className="space-y-4 px-5 py-4">
             <div className="text-lg font-semibold leading-snug text-zinc-100">{sp.kind === "bottleneck" ? sel.title.replace(/ D\+\d+$/, "") : sel.title}</div>
             <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-2.5 text-sm">
               <dt className="text-zinc-400">과제</dt>
@@ -216,28 +244,8 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
               )}
             </dl>
             {sp.kind === "milestone" && canEdit && <div className="text-xs text-zinc-400">달력에서 마일스톤을 끌어 다른 날짜에 놓으면 일정이 바로 바뀝니다.</div>}
-          </div>
-          <div className="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3">
-            {sp.kind === "bottleneck" && sp.status !== "resolved" && can("report_bottlenecks") && (
-              <>
-                {sp.status !== "escalated" && <button className="btn-danger mr-auto"
-                  onClick={() => act(() => api.updateBottleneck(sp.ref_id, { status: "escalated" }), "팀장 개입을 요청했습니다.")}>팀장 개입 요청</button>}
-                <button className="btn-primary" onClick={() => setBnModal({ mode: "resolve", id: sp.ref_id, title: sel.title.replace(/ D\+\d+$/, ""),
-                  category_label: sp.category_label, counterparty: sp.counterparty, d_label: sp.d_label,
-                  expected_resolve_date: sp.expected_resolve_date, status: sp.status as Bottleneck["status"] })}>병목 해소 처리</button>
-              </>
-            )}
-            {sp.kind === "bottleneck" && sp.status === "resolved" && can("report_bottlenecks") && (
-              <button className="btn-ghost" onClick={() => act(() => api.updateBottleneck(sp.ref_id, { status: "open" }), "다시 열었습니다.")}>다시 열기</button>
-            )}
-            {sp.kind !== "bottleneck" && can("manage_milestones_meetings") && (
-              sp.status === "done"
-                ? <button className="btn-ghost" onClick={() => act(() => api.updateItem(sp.ref_id, { status: "open" }), "되돌렸습니다.")}>완료 취소</button>
-                : <button className="btn-primary" onClick={() => act(() => api.updateItem(sp.ref_id, { status: "done" }), "완료 처리했습니다.")}>완료 처리</button>
-            )}
-          </div>
-        </aside>
-      )}
+          </div>}
+      </AdaptiveInspector>
 
       {newDate && (
         <NewItemModal date={newDate} projects={projects} toast={toast} onClose={() => setNewDate("")}

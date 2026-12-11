@@ -1,3 +1,4 @@
+// v0.91: 768px 미만이면 MobileStatusHome (2×2 KPI · 필터 칩 · 세그먼트 탭 · 2줄 스와이프 리스트 · 당겨서 새로고침)
 // v0.85 현황 홈 — 1px 헤어라인 직각 분할 그리드 (둥근 카드 · gap 없음)
 //  ┌ 헤더: 현황 홈 + 1줄 설명 ··················· [병목·지연 보고] [+ 새 아이디어방]
 //  ├ KPI 스트립 (클릭 → 우측 480px 인스펙터): 정식 과제 · 아이디어방 · 팀장 승인 대기 · 병목·지연 · AI 분석 작업 · 오늘 활동
@@ -18,6 +19,8 @@ import SegmentedTrackBar from "../components/SegmentedTrackBar";
 import TeamPulseMatrix from "../components/TeamPulseMatrix";
 import { PageHeader, SIGNAL_META, clean } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { useIsMobile } from "../hooks/useIsMobile";
+import MobileStatusHome from "../components/MobileStatusHome";
 
 function KpiCell({ label, value, onClick, tone = "text-white", sub, last = false }: {
   label: string; value: number | string; onClick?: () => void; tone?: string; sub?: string; last?: boolean;
@@ -74,6 +77,7 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
   toast: (t: string, tone?: "info" | "ok" | "err") => void; reload: () => void;
 }) {
   const { can } = useAuth();
+  const mobile = useIsMobile();
   const [inspect, setInspectState] = useState<InspectKey | null>(() => readInspect());
   const [segments, setSegments] = useState<ProjectSegments[]>([]);
   const [telemetry, setTelemetry] = useState<AgentTelemetry | null>(null);
@@ -112,8 +116,34 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
     catch (e: any) { toast(e.message, "err"); }
   };
 
+  const modals = (
+    <>
+      <InspectorDrawer inspect={inspect} onClose={() => setInspect(null)} projects={projects} segments={segments}
+        pending={pending} telemetry={telemetry} progress={progress} toast={toast} bottlenecks={bn}
+        reload={() => { reload(); load(); }}
+        onOpen={(id) => { setInspect(null); onOpen(id); }} onPromote={(id) => setPromoteId(id)} />
+      {promoteId && <PromoteModal projectId={promoteId} onClose={() => setPromoteId("")} toast={toast}
+        onDone={() => { reload(); load(); setInspect(null); }} />}
+      {bnModal && <BottleneckModal projects={projects} toast={toast} onClose={() => setBnModal(false)}
+        onSaved={() => { setBnModal(false); reload(); load(); setInspect("bottlenecks"); }} />}
+      {newIdea && <NewIdeaModal onClose={() => setNewIdea(false)} toast={toast}
+        onCreated={(id) => { setNewIdea(false); reload(); onOpen(id); }} />}
+    </>
+  );
+
+  if (mobile) {
+    return (
+      <div className="min-h-app">
+        <MobileStatusHome projects={projects} segments={segments} pending={pending} bn={bn} telemetry={telemetry} pulse={pulse}
+          progress={progress} setInspect={setInspect} onOpen={onOpen} toast={toast}
+          refresh={async () => { reload(); load(); }} />
+        {modals}
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen">
+    <div className="min-h-app">
       <PageHeader bleed title="현황 홈"
         desc="정식 과제 진행, 팀장 승인 대기, 병목·지연, AI 분석 작업, 팀원 활동을 한 화면에서 봅니다. 숫자를 누르면 오른쪽에 상세 목록이 열립니다."
         right={<>
@@ -160,9 +190,9 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
           <table className="w-full table-fixed text-xs">
             <thead>
               <tr className="h-10 border-b border-line text-left text-xs text-[#A1A1AA]">
-                <th className="w-32 px-4 font-medium">코드</th><th className="px-4 font-medium">과제명</th>
-                <th className="w-36 px-4 font-medium">트랙</th><th className="w-[300px] px-4 font-medium">진행 세그먼트</th>
-                <th className="w-36 px-4 font-medium">상태</th><th className="w-20 px-4 text-right font-medium">갱신</th>
+                <th className="w-32 px-4 font-medium max-lg:hidden">코드</th><th className="px-4 font-medium">과제명</th>
+                <th className="w-36 px-4 font-medium max-lg:w-28">트랙</th><th className="w-[300px] px-4 font-medium max-lg:w-[190px]">진행 세그먼트</th>
+                <th className="w-36 px-4 font-medium">상태</th><th className="w-20 px-4 text-right font-medium max-lg:hidden">갱신</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -172,7 +202,7 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
                 const sig = SIGNAL_META[p.signal] ?? SIGNAL_META.ok;
                 return (
                   <tr key={p.project_id} className="trow cursor-pointer hover:bg-ink-850" onClick={() => onOpen(p.project_id)}>
-                    <td className="mono truncate px-4 text-zinc-400">{p.project_code || "-"}</td>
+                    <td className="mono truncate px-4 text-zinc-400 max-lg:hidden">{p.project_code || "-"}</td>
                     <td className="px-4" title={clean(p.latest_intent)}>
                       <div className="flex min-w-0 items-center gap-2">
                         <span className="truncate text-zinc-100">{p.project_name}</span>
@@ -195,7 +225,7 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
                         {p.busy ? "실행 중" : sig.label}
                       </span>
                     </td>
-                    <td className="mono px-4 text-right text-zinc-400">{fmtAgo(p.latest_run_updated_at || p.updated_at).replace(" 전", "")}</td>
+                    <td className="mono px-4 text-right text-zinc-400 max-lg:hidden">{fmtAgo(p.latest_run_updated_at || p.updated_at).replace(" 전", "")}</td>
                   </tr>
                 );
               })}
@@ -248,16 +278,7 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
         </div>
       )}
 
-      <InspectorDrawer inspect={inspect} onClose={() => setInspect(null)} projects={projects} segments={segments}
-        pending={pending} telemetry={telemetry} progress={progress} toast={toast} bottlenecks={bn}
-        reload={() => { reload(); load(); }}
-        onOpen={(id) => { setInspect(null); onOpen(id); }} onPromote={(id) => setPromoteId(id)} />
-      {promoteId && <PromoteModal projectId={promoteId} onClose={() => setPromoteId("")} toast={toast}
-        onDone={() => { reload(); load(); setInspect(null); }} />}
-      {bnModal && <BottleneckModal projects={projects} toast={toast} onClose={() => setBnModal(false)}
-        onSaved={() => { setBnModal(false); reload(); load(); setInspect("bottlenecks"); }} />}
-      {newIdea && <NewIdeaModal onClose={() => setNewIdea(false)} toast={toast}
-        onCreated={(id) => { setNewIdea(false); reload(); onOpen(id); }} />}
+      {modals}
     </div>
   );
 }

@@ -64,7 +64,7 @@ class Notifier(Protocol):
     async def close_gate_message(self, project_id: str, gate: dict[str, Any], label: str) -> None: ...
 
 
-VERSION = "0.85.0"
+VERSION = "0.91.0"
 WORKER_PATH = "/ws/worker"  # v0.85: 팀원 PC 워커는 Cloudflare 로그인 대신 개인 토큰으로 인증 (Bearer)
 MCP_PREFIX = "/mcp"  # v0.8: 팀원 MCP 는 Cloudflare Access 대신 개인 X-User-Token 으로 인증
 
@@ -217,6 +217,12 @@ class CredentialBody(BaseModel):
 class IdeaBody(BaseModel):
     name: str
     note: str = ""
+
+
+class NoteBody(BaseModel):
+    """v0.91 모바일 빠른 입력: 아이디어방 메모 · 결과 PPT 슬라이드 보완 메모."""
+    text: str
+    post_to_slack: bool = True
 
 
 class TokenBody(BaseModel):
@@ -1987,6 +1993,72 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         engine.events.broadcast({"type": "project", "project_id": pid, "message": "아이디어방 생성"})
         return {"project_id": pid, "project_name": name, "lifecycle_stage": "IDEA"}
 
+    # ================================================================ v0.91: 모바일 빠른 입력 (아이디어방 메모 · 슬라이드 보완 메모)
+    def _web_note(request: Request, project_id: str, text: str, tag: str) -> tuple[UserContext, str]:
+        ctx = ensure_visible(request, project_id)
+        project_or_404(project_id)
+        text = (text or "").strip()
+        if not text:
+            raise HTTPException(400, "메모 내용을 입력하세요.")
+        text = text[:4000]
+        who = ctx.display_name or identity(ctx) or "대시보드"
+        engine.bb.log_event(IncomingEvent(
+            event_id=f"web_{tag}_{int(time.time() * 1000):x}", project_id=project_id, thread_id=f"web_{tag}", source="web",
+            actor=Actor(id=f"web_{identity(ctx) or 'local'}", name=who, role="lead" if ctx.role == "lead" else "planner"),
+            message=text))
+        try:
+            ops.log_activity(slack_user_id=(ops.get_user(identity(ctx)) or {}).get("slack_user_id", ""),
+                             action_type="message", summary=text[:200], project_id=project_id,
+                             channel_name="대시보드(모바일)", user_name=who)
+        except Exception:  # noqa: BLE001
+            log.debug("활동 기록 실패", exc_info=True)
+        engine.events.broadcast({"type": "project", "project_id": project_id, "message": text[:120]})
+        return ctx, who
+
+    async def _note_to_slack(project_id: str, text: str) -> bool:
+        """진행 중인 승인 스레드(없으면 최근 실행 스레드)에 답글, 그것도 없으면 과제 채널에 새 글."""
+        project = project_or_404(project_id)
+        gate = project.pending_human_gate or {}
+        run = engine.telemetry.latest_run(project_id)
+        thread_id = gate.get("thread_id") or (run["thread_id"] if run else "")
+        try:
+            slack = slack_for(project_id, thread_id) if thread_id else None
+            if slack is not None:
+                await slack.notify(project_id, thread_id, text)
+                return True
+            if app.state.notifier is not None and slack_for(project_id, "thread"):
+                await mcp_notify(project_id, text)
+                return True
+        except Exception:  # noqa: BLE001
+            log.warning("Slack 메모 알림 실패", exc_info=True)
+        return False
+
+    @app.post("/api/projects/{project_id}/notes", dependencies=[Depends(rate_limited)])
+    async def project_note(project_id: str, body: NoteBody, request: Request) -> dict[str, Any]:
+        """[+] 빠른 입력 → 아이디어방 메모. Blackboard 대화 기록(개요서 재생성 재료)에 남긴다."""
+        ctx = ctx_of(request)
+        if not (ctx.can("run_commands") or ctx.can("report_bottlenecks")):
+            raise HTTPException(403, "메모를 남길 권한이 없습니다.")
+        _, who = _web_note(request, project_id, body.text, "memo")
+        audit(request, "아이디어방 메모", project_id, body.text[:60])
+        slack = await _note_to_slack(project_id, f"📝 {who} 모바일 메모\n> {body.text.strip()[:1500]}") if body.post_to_slack else False
+        return {"ok": True, "slack": slack}
+
+    @app.post("/api/projects/{project_id}/slides/{slide_no}/feedback", dependencies=[Depends(rate_limited)])
+    async def slide_feedback(project_id: str, slide_no: int, body: NoteBody, request: Request) -> dict[str, Any]:
+        """결과 PPT 뷰어 [이 슬라이드 보완 메모]: 슬라이드 번호를 붙여 Blackboard + Slack 과제 스레드에 등록."""
+        ctx = ctx_of(request)
+        if not ctx.can("view_artifacts"):
+            raise HTTPException(403, f"권한이 없습니다: {PERMISSION_LABELS['view_artifacts']}")
+        if slide_no < 1 or slide_no > 500:
+            raise HTTPException(400, "슬라이드 번호가 올바르지 않습니다.")
+        text = f"[슬라이드 {slide_no} 보완 메모] {(body.text or '').strip()}"
+        _, who = _web_note(request, project_id, text if (body.text or "").strip() else "", f"slide{slide_no}")
+        audit(request, "슬라이드 보완 메모", project_id, f"#{slide_no} {body.text[:50]}")
+        slack = await _note_to_slack(project_id, f"🖼️ {who} · 결과 PPT *슬라이드 {slide_no}* 보완 메모\n> {body.text.strip()[:1500]}") \
+            if body.post_to_slack else False
+        return {"ok": True, "slide_no": slide_no, "slack": slack}
+
     @app.get("/api/projects/{project_id}/promote-draft")
     async def promote_draft(project_id: str, request: Request) -> dict[str, Any]:
         """v0.8 PromoteModal: 개요서 초안 + 추천 트랙 + 다음 과제 코드. 개요서가 없으면 has_brief=false."""
@@ -2173,10 +2245,12 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if dist.exists():
             candidate = (dist / full_path).resolve()
             if full_path and candidate.is_file() and str(candidate).startswith(str(dist.resolve())):
+                if candidate.name in ("index.html", "manifest.json"):  # v0.91 PWA: 업데이트 후 옛 화면이 남지 않도록
+                    return FileResponse(candidate, headers={"Cache-Control": "no-cache"})
                 return FileResponse(candidate)
             index = dist / "index.html"
             if index.exists():
-                return FileResponse(index)
+                return FileResponse(index, headers={"Cache-Control": "no-cache"})
         return HTMLResponse("<h2>rd-ax-core API 는 실행 중입니다.</h2><p>dashboard/dist 가 없습니다. "
                             "<code>cd dashboard && npm install && npm run build</code> 후 새로고침하세요.</p>"
                             "<p><a href='/docs'>API 문서</a></p>")

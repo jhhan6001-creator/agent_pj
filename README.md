@@ -98,6 +98,19 @@ powershell -ExecutionPolicy Bypass -File scripts\register_task_scheduler.ps1 -St
 python -m pytest
 ```
 
+## v0.91 (모바일 반응형 · 터치 인터랙션 · PWA)
+
+PC·폰 확인: [docs/v0_91_PC_확인_가이드.md](docs/v0_91_PC_확인_가이드.md) · 스펙: `ax_v0_91_pwa.md` (v0.9 명세는 없어 v0.85 위에 구현)
+- **768px 미만 = 모바일 전용 UI** (`hooks/useIsMobile.ts`, `layouts/MobileAppShell.tsx`): 48px 상단 헤더(☰ 과제 전환 시트 · 실시간 점) + 하단 4탭 바(현황·리서치·일정·더보기) + 빠른 입력 FAB(병목 보고 · 아이디어방 메모 · 마일스톤 추가). PC(≥768px)는 v0.85 규칙 유지, 태블릿은 사이드바 13rem · 인스펙터 420px · 표 열 축소.
+- **바텀 시트** (`vaul`, MIT): `AdaptiveInspector` 가 PC 우측 480px 패널 ↔ 모바일 시트(55% / 92% 스냅) 자동 전환. 현황 인스펙터 · 달력 상세에 적용.
+- **스와이프 퀵 액션** (`SwipeableRow.tsx`, 72px 임계 · 세로 스크롤 잠금): 승인 대기(→ 즉시 승인 / ← 보완 요청), 병목(→ 해소 / ← +3·+7일 · 지연 사유), 마일스톤(→ 완료 / ← 연기). 확정 전 5초 실행 취소 토스트(`UndoProvider`).
+- **결과 PPT 터치 뷰어** (`MobileSlideViewer.tsx`, `react-zoom-pan-pinch` MIT): scroll-snap 캐러셀 · 핀치 줌 · 더블 탭 2배 · 전체 화면 · [이 슬라이드 보완 메모] → `POST /api/projects/{id}/slides/{n}/feedback` (Blackboard 이벤트 + Slack 스레드).
+- **당겨서 새로고침 · 복귀 재동기화** (`PullToRefresh.tsx`, `useMobileReconnect.ts`): visibilitychange/online/pageshow 시 무음 재조회 + 세션 확인 (WebSocket 재연결은 기존 `useEventStream`).
+- **Cloudflare Access 세션 만료 감지** (`lib/apiClient.ts`): 401 · HTML 응답 · 외부 리다이렉트 · 온라인 상태의 fetch 실패 → 상단 배너 [재인증하기].
+- **PWA**: `public/manifest.json`(standalone · #09090B), 아이콘 192/512/maskable/apple-touch, `viewport-fit=cover`, iOS 메타 태그, `manifest` 는 `crossorigin="use-credentials"`(Access 쿠키). `index.html` · `manifest.json` 은 `Cache-Control: no-cache`.
+- **모바일 CSS 안전장치** (`index.css`): `100dvh`, `env(safe-area-inset-*)`, 입력창 16px(iOS 자동 확대 방지), 44px 터치 타겟, 탭 하이라이트 제거 + `#1C1C21` 눌림.
+- 새 API: `POST /api/projects/{id}/notes` (아이디어방 메모), `POST /api/projects/{id}/slides/{n}/feedback`. DB 변경 없음.
+
 ## v0.85 (개인 구독 워커 · 한글 가독성 · 일정·병목 달력)
 
 PC 확인: [docs/v0_85_PC_확인_가이드.md](docs/v0_85_PC_확인_가이드.md) · 스펙: `ax_v0_85.md`

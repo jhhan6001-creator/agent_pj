@@ -1,8 +1,11 @@
+// v0.91 모바일: 팀장 승인 대기 상태면 하단 엄지 영역(Thumb Zone)에 [보완 요청] / [승인 확정] 50:50 고정 바
 // v0.8 과제 워크스페이스 — 트랙 스테퍼 + 단계별 상세 (개요·근거 / 스펙·산출물 / 산출물 목록 / 에이전트 흐름도)
 // v0.8: 상단 [내 AI용 컨텍스트 복사] · [외부 작업 결과 붙여넣기 & 커밋], 아이디어방은 [정식 프로젝트 발의] 모달
 // 아이디어방(IDEA)이면 개요서 + [정식 과제 발의] 패널, 정식 과제면 트랙 변경 · 모범 과제 등록 (팀장)
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, Send } from "lucide-react";
+import { CheckCircle2, Pencil, RefreshCw, Send } from "lucide-react";
+import { useIsMobile } from "../hooks/useIsMobile";
+import { MemoSheet } from "../components/MobileBottomSheet";
 import { api, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type Project, type TrackInfo } from "../api/client";
 import { BriefView, EvidenceTable, TrackStepper } from "../components/Workspace";
 import { Card, Empty, SignalBadge } from "../components/ui";
@@ -30,6 +33,9 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const [lessons, setLessons] = useState("");
   const [err, setErr] = useState("");
   const [promoting, setPromoting] = useState(false);
+  const mobile = useIsMobile();
+  const [reviseOpen, setReviseOpen] = useState(false);
+  const [gateBusy, setGateBusy] = useState(false);
 
   const load = useCallback(() => {
     api.flow(projectId).then((f) => { setFlow(f); setErr(""); }).catch((e) => setErr(e.message));
@@ -56,9 +62,20 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   ];
   const curSub = subs.find((s) => s.id === sub && s.show) ? sub : "brief";
   const verified = evs.filter((e) => e.verified_by_sub_verifier);
+  const gateKind = project?.gate_kind ?? "";
+  const thumbBar = mobile && can("approve_gates") && !incubating && !busy && (project?.signal === "gate_waiting" || ["ppt_approval", "escalation"].includes(gateKind))
+    && gateKind !== "stage_input";
+  const approveNow = async () => {
+    setGateBusy(true);
+    try {
+      const r = await api.approve(projectId);
+      toast(`승인했습니다${r.slack_notified ? " · Slack 스레드에도 알렸습니다" : ""}. 다음 단계를 실행합니다.`, "ok");
+      reload(); load();
+    } catch (e: any) { toast(e.message, "err"); } finally { setGateBusy(false); }
+  };
 
   return (
-    <div className="space-y-5">
+    <div className={`space-y-5 ${thumbBar ? "pb-20" : ""}`}>
       <header className="space-y-3">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="page-t">{name}</h1>
@@ -173,6 +190,24 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       {curSub === "spec" && <ArtifactStudio projectId={projectId} project={project} tick={tick} toast={toast} />}
       {curSub === "files" && <ArtifactLibrary projects={project ? [project] : []} lockProject={projectId} tick={tick} toast={toast} />}
       {curSub === "flow" && <LivePipeline projectId={projectId} project={project} tick={tick} progress={progress} toast={toast} />}
+
+      {thumbBar && (
+        <div className="fixed inset-x-0 z-20 border-t border-line bg-ink-950/95 px-3 py-2 backdrop-blur" style={{ bottom: "var(--tabbar-h)" }}>
+          <div className="mb-1.5 truncate text-xs text-rose-300">
+            {gateKind === "escalation" ? "기술 검토 2회 보완 필요 · 팀장 승인 필요" : "기술 검토 완료 · 결과 PPT 생성 팀장 승인 대기"}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button className="btn-ghost justify-center" disabled={gateBusy} onClick={() => setReviseOpen(true)}><Pencil className="h-4 w-4" />보완 요청</button>
+            <button className="btn-primary justify-center" disabled={gateBusy} onClick={approveNow}><CheckCircle2 className="h-4 w-4" />승인 확정</button>
+          </div>
+        </div>
+      )}
+      <MemoSheet open={reviseOpen} onClose={() => setReviseOpen(false)} title="보완 요청" kicker={name}
+        placeholder="무엇을 보완할지 적어 주세요 (예: 예산 1,500만원으로 줄여서 다시)" submitLabel="보완 요청 보내기"
+        onSubmit={async (t) => {
+          try { await api.revise(projectId, t); toast("보완 요청을 보냈습니다. 에이전트가 다시 작업합니다.", "ok"); setReviseOpen(false); reload(); load(); }
+          catch (e: any) { toast(e.message, "err"); }
+        }} />
     </div>
   );
 }

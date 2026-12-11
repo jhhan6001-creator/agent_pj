@@ -59,12 +59,12 @@ export function Card({ title, icon, right, children, className = "" }: {
 /** v0.85: 모든 페이지 상단 — 제목(22px) + 누구나 바로 이해하는 1줄 설명(13px #A1A1AA) */
 export function PageHeader({ title, desc, right, bleed = false }: { title: ReactNode; desc: ReactNode; right?: ReactNode; bleed?: boolean }) {
   return (
-    <header className={`flex flex-wrap items-end gap-3 ${bleed ? "border-b border-line px-6 py-5" : "pb-1"}`}>
+    <header className={`flex flex-wrap items-end gap-3 max-md:flex-col max-md:items-stretch ${bleed ? "border-b border-line px-6 py-5 max-md:px-4 max-md:py-4" : "pb-1"}`}>
       <div className="min-w-0 flex-1">
         <h1 className="page-t">{title}</h1>
         <p className="page-d mt-1">{desc}</p>
       </div>
-      {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}
+      {right && <div className="flex shrink-0 flex-wrap items-center gap-2">{right}</div>}
     </header>
   );
 }

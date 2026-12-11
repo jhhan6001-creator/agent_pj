@@ -1,5 +1,6 @@
 // REST & WebSocket 클라이언트 (rd-ax-core FastAPI Control Plane)
 import { useEffect, useRef, useState } from "react";
+import { checkSession, onFetchFailure } from "../lib/apiClient";
 
 // v0.5: 접속 주소(http://localhost:8000 또는 https://rd-ax.도메인)를 자동 감지 → 외부에서는 wss:// 사용
 const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -435,11 +436,11 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
-    // Cloudflare Access 세션 만료 시 로그인 페이지로 리다이렉트되어 fetch 가 실패한다
+    // Cloudflare Access 세션 만료 시 로그인 페이지로 리다이렉트되어 fetch 가 실패한다 (v0.91: 상단 [재인증하기] 배너)
+    onFetchFailure();
     throw new Error(SESSION_EXPIRED);
   }
-  if (res.redirected && !res.url.startsWith(window.location.origin)) throw new Error(SESSION_EXPIRED);
-  if (res.status === 403 && (res.headers.get("content-type") || "").includes("text/html")) throw new Error(SESSION_EXPIRED);
+  if (checkSession(res, url)) throw new Error(SESSION_EXPIRED);
   if (!res.ok) {
     let detail = res.statusText;
     try {
@@ -597,6 +598,10 @@ export const api = {
   myWorker: () => req<MyWorker>("GET", "/api/me/worker"),
   putWorker: (body: { preferred_engine?: string; enabled?: boolean }) => req<MyWorker>("PUT", "/api/me/worker", body),
   issueWorkerToken: (label: string) => req<McpToken & { token: string; command: string; server_url: string }>("POST", "/api/me/worker/token", { label }),
+  // v0.91 모바일 빠른 입력
+  addNote: (projectId: string, text: string) => req<{ ok: boolean; slack: boolean }>("POST", `/api/projects/${enc(projectId)}/notes`, { text }),
+  slideFeedback: (projectId: string, slideNo: number, text: string) =>
+    req<{ ok: boolean; slide_no: number; slack: boolean }>("POST", `/api/projects/${enc(projectId)}/slides/${slideNo}/feedback`, { text }),
   newIdea: (name: string, note = "") => req<{ project_id: string }>("POST", "/api/ideas", { name, note }),
   promoteDraft: (projectId: string) => req<PromoteDraft>("GET", `/api/projects/${enc(projectId)}/promote-draft`),
   generateDraft: (projectId: string) => req<PromoteDraft>("POST", `/api/projects/${enc(projectId)}/promote-draft`),

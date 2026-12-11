@@ -84,7 +84,7 @@ export default function MyModelSettings({ toast, embedded = false }: { toast: (t
   const existing = llm?.credentials.find((c) => c.provider === form.provider);
 
   return (
-    <div className={embedded ? "" : "min-h-screen"}>
+    <div className={embedded ? "" : "min-h-app"}>
       {!embedded && <header className="flex h-14 items-center gap-3 border-b border-line px-6">
         <h1 className="text-base font-semibold tracking-tight text-zinc-100">내 모델 설정</h1>
         <span className="truncate text-xs text-zinc-400">{llm?.display_name || llm?.email} · 내 키와 내 구독으로 이지템 AX 를 씁니다</span>

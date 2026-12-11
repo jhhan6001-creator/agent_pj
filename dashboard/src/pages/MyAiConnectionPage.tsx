@@ -59,7 +59,7 @@ export default function MyAiConnectionPage({ toast }: { toast: (t: string, tone?
 
   const online = !!w?.online;
   return (
-    <div className="min-h-screen">
+    <div className="min-h-app">
       <PageHeader bleed title="내 AI 연결"
         desc="내 PC 에 로그인된 Claude · Codex · Gemini 구독으로 팀 AI 분석을 실행합니다 (추가 API 비용 0원). 워커가 꺼져 있으면 내 API 키, 그다음 팀 공용 키로 이어서 처리합니다."
         right={<button className="btn-ghost" onClick={reload}><RefreshCw className="h-4 w-4" />새로고침</button>} />

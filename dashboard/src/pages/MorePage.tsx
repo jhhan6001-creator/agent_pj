@@ -1,0 +1,60 @@
+// v0.91 모바일 [더보기] 탭 — 내 AI 연결(워커 상태) · 글자 크기 · 지식·기준 관리(팀장) · 팀원 뷰 미리보기(팀장) 1열 리스트
+import { ChevronRight, Lock, Plug, Sparkles, Type, UserRound } from "lucide-react";
+import type { Health } from "../api/client";
+import { useAuth } from "../context/AuthContext";
+import { WorkerStatus, useFontSize, type Route } from "../layouts/AppShell";
+
+export default function MorePage({ go, connected, health }: { go: (r: Route) => void; connected: boolean; health: Health | null }) {
+  const { me, can, setPreview } = useAuth();
+  const [font, setFont] = useFontSize();
+  const isLead = can("manage_rules") || can("manage_users_permissions");
+  const name = me?.display_name || (me?.local ? "이 PC" : me?.email || "");
+  const row = "touch flex w-full items-center gap-3 px-4 py-3 text-left text-[15px] text-zinc-100";
+  return (
+    <div>
+      <div className="border-b border-line px-4 py-4">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-sm bg-ink-800 text-base font-semibold text-zinc-200">{(name || "?").slice(0, 1)}</span>
+          <div className="min-w-0">
+            <div className="truncate text-base font-semibold text-zinc-100">{name || "사용자"}</div>
+            <div className="text-xs text-zinc-400">{me?.role === "lead" ? "관리자" : me?.role === "member" ? "팀원" : me?.role}
+              {" · "}{connected ? "실시간 연결됨" : "재연결 중"}{health?.mock ? " · 모의 LLM" : ""}</div>
+          </div>
+        </div>
+      </div>
+      <div className="divide-y divide-line border-b border-line">
+        {can("use_personal_llm") && (
+          <>
+            <button className={row} onClick={() => go({ page: "models" })}>
+              <Plug className="h-5 w-5 shrink-0 text-zinc-400" /><span className="flex-1">내 AI 연결</span><ChevronRight className="h-4 w-4 text-zinc-500" />
+            </button>
+            <div className="px-3 py-1"><WorkerStatus go={() => go({ page: "models" })} /></div>
+          </>
+        )}
+        <div className="flex min-h-[56px] items-center gap-3 px-4" role="group" aria-label="글자 크기">
+          <Type className="h-5 w-5 shrink-0 text-zinc-400" /><span className="flex-1 text-[15px] text-zinc-100">글자 크기</span>
+          <div className="flex rounded-sm border border-line p-0.5">
+            <button className={`seg px-4 ${font !== "large" ? "seg-on" : ""}`} onClick={() => setFont("base")}>기본</button>
+            <button className={`seg px-4 ${font === "large" ? "seg-on" : ""}`} onClick={() => setFont("large")}>크게</button>
+          </div>
+        </div>
+        {isLead && (
+          <button className={row} onClick={() => go({ page: "improve" })}>
+            <Sparkles className="h-5 w-5 shrink-0 text-zinc-400" /><span className="flex-1">지식·기준 관리</span>
+            <Lock className="h-3.5 w-3.5 text-zinc-500" /><ChevronRight className="h-4 w-4 text-zinc-500" />
+          </button>
+        )}
+        {me?.local && (
+          <button className={row} onClick={() => setPreview(me.preview ? null : "member")}>
+            <UserRound className="h-5 w-5 shrink-0 text-zinc-400" />
+            <span className="flex-1">{me.preview ? "팀원 뷰 미리보기 끝내기" : "팀원 뷰 미리보기"}</span>
+          </button>
+        )}
+      </div>
+      <div className="px-4 py-4 text-xs leading-relaxed text-zinc-400">
+        이지템 선행연구팀 AX v0.91 · 홈 화면에 추가하면 앱처럼 전체 화면으로 열립니다
+        (iPhone: Safari 공유 버튼 → 홈 화면에 추가 · Android: Chrome ⋮ → 홈 화면에 추가).
+      </div>
+    </div>
+  );
+}

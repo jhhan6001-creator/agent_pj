@@ -1,0 +1,18 @@
+{
+  "name": "이지템 선행연구팀 AX",
+  "short_name": "이지템 AX",
+  "description": "이지템 선행연구팀 AX 현황 — 과제 · 승인 · 병목 · 일정",
+  "lang": "ko",
+  "id": "/",
+  "start_url": "/#home",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#09090B",
+  "theme_color": "#09090B",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
