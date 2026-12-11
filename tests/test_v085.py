@@ -142,6 +142,8 @@ def test_bottleneck_api_calendar_feed_and_member_permissions(settings):
         assert res["status"] == "resolved" and res["resolution_note"] == "도면 수령"
         assert c.get("/api/bottlenecks").json()["summary"]["open"] == 0
         assert len(c.get("/api/bottlenecks?status=all").json()["items"]) == 1
+        cal = c.get("/api/calendar/events", params={"start": start, "end": end}).json()
+        assert {e["extendedProps"]["kind"] for e in cal["events"]} == {"milestone", "meeting"}
         assert c.delete(f"/api/bottlenecks/{bn['id']}", headers=MEMBER_H).status_code == 403
         assert c.delete(f"/api/bottlenecks/{bn['id']}").status_code == 200
         assert c.post("/api/bottlenecks", json={"project_id": CHAN, "title": ""}).status_code == 400
