@@ -428,9 +428,9 @@ class Doctor:
         req = urllib.request.Request(url, headers={"User-Agent": "rd-ax-doctor", **(headers or {})})
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310
-                return r.status, r.read(300).decode("utf-8", "replace")
+                return r.status, r.read(1024).decode("utf-8", "replace")
         except urllib.error.HTTPError as exc:
-            return exc.code, exc.read(300).decode("utf-8", "replace") if exc.fp else ""
+            return exc.code, exc.read(1024).decode("utf-8", "replace") if exc.fp else ""
         except Exception as exc:  # noqa: BLE001
             return 0, str(exc)
 
