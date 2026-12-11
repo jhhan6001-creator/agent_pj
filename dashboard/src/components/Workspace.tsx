@@ -21,7 +21,7 @@ export function TrackStepper({ flow, selected, onSelect }: { flow: Flow | null; 
         return (
           <li key={s.key} className="flex items-center">
             <button onClick={() => onSelect?.(s.key)} title={`${t.hint}${s.artifact_count ? ` · 산출물 ${s.artifact_count}건` : ""}`}
-              className={`flex items-center gap-2 rounded-md px-2 py-1 transition hover:bg-ink-800 ${selected === s.key ? "bg-ink-800" : ""}`}>
+              className={`flex items-center gap-2 rounded-sm px-2 py-1 transition hover:bg-ink-800 ${selected === s.key ? "bg-ink-800" : ""}`}>
               <span className={`num flex h-5 w-5 items-center justify-center rounded text-[11px] font-semibold ${t.num}`}>{i + 1}</span>
               <span className={`text-[13px] ${t.label}`}>{s.label}</span>
               {s.artifact_count > 0 && <span className="num text-[11px] text-zinc-600">{s.artifact_count}</span>}

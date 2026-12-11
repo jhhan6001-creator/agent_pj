@@ -292,6 +292,7 @@ def test_drilldown_endpoints_and_promote_with_edits(settings):
         assert [a["label"] for a in tel["agents"]][:4] == ["Lead Researcher", "HW / FW / ME", "Reviewer", "PPT Builder"]
         assert all(len(a["hours"]) == 24 for a in tel["agents"])
         assert client.get("/api/pending-actions").json() == []
+        assert "by_payer" in client.get("/api/telemetry/costs").json()
         # 발의: 팀장이 고친 과제명 · 코드 반영
         r = client.post(f"/api/projects/{CHAN}/promote", json={
             "track_type": "material_me", "run_research": False, "project_code": "EZT-26-07",
@@ -318,3 +319,15 @@ def test_promote_draft_generates_brief(settings):
         d = client.post(f"/api/projects/{CHAN}/promote-draft").json()
         assert d["has_brief"] and d["brief"]["title"] and d["lifecycle_stage"] == "IDEA"
         assert client.post(f"/api/projects/{CHAN}/promote", json={"project_code": "bad code"}).status_code == 400
+
+
+def test_new_idea_room_from_web(settings):
+    engine = make_engine(settings)
+    app = create_app(engine)
+    with TestClient(app) as client:
+        r = client.post("/api/ideas", json={"name": "실리콘 접착 아이디어", "note": "의료용 실리콘 접착제 후보 비교"}).json()
+        assert r["lifecycle_stage"] == "IDEA"
+        p = next(x for x in client.get("/api/projects").json() if x["project_id"] == r["project_id"])
+        assert p["lifecycle_stage"] == "IDEA" and p["project_name"] == "실리콘 접착 아이디어"
+        assert client.post("/api/ideas", json={"name": " "}).status_code == 400
+        assert client.post("/api/ideas", json={"name": "x"}, headers={"X-Dev-Role": "member"}).status_code == 403

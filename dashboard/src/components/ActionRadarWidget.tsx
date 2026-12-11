@@ -52,7 +52,7 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
       {err ? <Empty>{err}</Empty> : !data ? <Empty>불러오는 중…</Empty> : (
         <div className="space-y-4 p-4">
           {form && (
-            <div className="grid gap-2 rounded-lg border border-line-strong bg-ink-950 p-3 sm:grid-cols-[110px_1fr_100px_110px_auto]">
+            <div className="grid gap-2 rounded-none border border-line-strong bg-ink-950 p-3 sm:grid-cols-[110px_1fr_100px_110px_auto]">
               <select className="input" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as any })}>
                 <option value="milestone">마일스톤</option><option value="meeting">필요 미팅</option>
               </select>
@@ -75,7 +75,7 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
             {data.meetings.length === 0 ? <div className="text-xs text-zinc-500">지금 필요한 미팅이 없습니다.</div> : (
               <div className="grid gap-2 md:grid-cols-2">
                 {data.meetings.map((m) => (
-                  <div key={m.id} className="rounded-lg border border-rose-700/50 bg-rose-950/20 p-3">
+                  <div key={m.id} className="rounded-none border border-rose-700/50 bg-rose-950/20 p-3">
                     <div className="flex items-start gap-2">
                       <div className="min-w-0 flex-1">
                         <div className="text-sm font-semibold text-zinc-100">{m.title}</div>
@@ -112,7 +112,7 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
               </span>
             </h3>
             {data.milestones.length === 0 ? <div className="text-xs text-zinc-500">열린 마일스톤이 없습니다. Slack 에 "TODO: …" 또는 "[ ] …" 로 쓰면 자동 등록됩니다.</div> : (
-              <ul className="divide-y divide-line rounded-lg border border-line">
+              <ul className="divide-y divide-line rounded-none border border-line">
                 {data.milestones.map((m) => <MilestoneRow key={m.id} m={m} name={name(m.project_id)} manage={!!manage}
                   onDone={() => act(() => api.updateItem(m.id, { status: "done" }), `완료: ${m.title}`)} />)}
               </ul>

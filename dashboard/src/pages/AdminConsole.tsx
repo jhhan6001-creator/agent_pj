@@ -27,7 +27,7 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-1 rounded-md border border-line p-1">
+      <div className="flex gap-1 rounded-sm border border-line p-1">
         {visible.map((s) => (
           <button key={s.id} onClick={() => setSec(s.id)}
             className={`seg ${cur === s.id ? "seg-on" : ""}`}>

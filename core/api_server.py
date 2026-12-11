@@ -184,6 +184,11 @@ class CredentialBody(BaseModel):
     is_active: Optional[bool] = None
 
 
+class IdeaBody(BaseModel):
+    name: str
+    note: str = ""
+
+
 class TokenBody(BaseModel):
     label: str = ""
 
@@ -1009,7 +1014,13 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     # ------------------------------------------------------------ 비용
     @app.get("/api/telemetry/costs", dependencies=[Depends(need("view_api_costs"))])
     async def costs(days: int = 30) -> dict[str, Any]:
-        return engine.telemetry.cost_summary(max(1, min(days, 365)))
+        d = max(1, min(days, 365))
+        out = engine.telemetry.cost_summary(d)
+        try:
+            out["by_payer"] = engine.telemetry.cost_by_payer(d)  # v0.8: 팀 키 / 팀원 개인 키
+        except Exception:  # noqa: BLE001
+            out["by_payer"] = []
+        return out
 
     @app.get("/api/events")
     async def recent_events(request: Request, project_id: Optional[str] = None, limit: int = 100) -> list[dict[str, Any]]:
@@ -1505,8 +1516,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         act = engine.telemetry.agent_activity(hours, include_test=_with_test(include_test))
         running = {pid: a["run_id"] for pid, a in engine._active.items()}  # noqa: SLF001
         rows = agent_telemetry_rows(act, running)
-        live = [{"project_id": pid, "run_id": rid, "project_name": engine.bb.get_project(pid).project_name}
-                for pid, rid in running.items()]
+        live = [{"project_id": pid, "run_id": a["run_id"], "started_at": a.get("started_at", ""),
+                 "project_name": engine.bb.get_project(pid).project_name}
+                for pid, a in list(engine._active.items())]  # noqa: SLF001
         return {"hours": hours, "generated_at": act["generated_at"], "agents": rows, "running": live}
 
     @app.get("/api/overview/segments")
@@ -1640,6 +1652,24 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                                                       brief_updates=clean_brief_updates(body.brief_updates),
                                                       project_code=body.project_code)))
         return {"status": "started", "thread_id": thread_id}
+
+    @app.post("/api/ideas", dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
+    async def new_idea(body: IdeaBody, request: Request) -> dict[str, Any]:
+        """[+ 새 아이디어방] 웹에서 아이디어방을 연다 (Slack 없이). 무거운 실행은 하지 않는다."""
+        name = body.name.strip()[:80]
+        if not name:
+            raise HTTPException(400, "아이디어방 이름을 입력하세요.")
+        pid = f"web_idea_{int(time.time() * 1000):x}"
+        engine.bb.get_project(pid, name)
+        engine.ax.set_lifecycle(pid, "IDEA")
+        if body.note.strip():
+            ctx = ctx_of(request)
+            engine.bb.log_event(IncomingEvent(event_id=f"web_{pid}_0", project_id=pid, thread_id="web_idea", source="web",
+                                              actor=Actor(id="web_lead", name=ctx.display_name or "팀장", role="lead"),
+                                              message=body.note.strip()[:4000]))
+        audit(request, "아이디어방 생성", pid, name)
+        engine.events.broadcast({"type": "project", "project_id": pid, "message": "아이디어방 생성"})
+        return {"project_id": pid, "project_name": name, "lifecycle_stage": "IDEA"}
 
     @app.get("/api/projects/{project_id}/promote-draft")
     async def promote_draft(project_id: str, request: Request) -> dict[str, Any]:

@@ -1060,7 +1060,8 @@ class Engine:
         self.cancel_flags[run_id] = cancel
         inner = asyncio.ensure_future(self._run_plan_inner(run_id, project_id, thread_id, plan, completed, attachments,
                                                            on_progress, final_gate=final_gate))
-        self._active[project_id] = {"run_id": run_id, "task": inner, "cancel": cancel, "thread_id": thread_id}
+        self._active[project_id] = {"run_id": run_id, "task": inner, "cancel": cancel, "thread_id": thread_id,
+                                    "started_at": datetime.now().astimezone().isoformat()}
         try:
             result = await inner
             final_status = LATEST_STATUS.get(result.kind, "completed")

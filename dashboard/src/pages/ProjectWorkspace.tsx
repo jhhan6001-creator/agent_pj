@@ -1,11 +1,14 @@
-// v0.7 과제 워크스페이스 — 트랙 스테퍼 + 단계별 상세 (개요·근거 / 스펙·산출물 / 산출물 목록 / 에이전트 흐름도)
-// 탐색방(INCUBATING)이면 개요서 + [정식 과제 발의] 패널, 정식 과제면 트랙 변경 · 모범 과제 등록 (팀장)
+// v0.8 과제 워크스페이스 — 트랙 스테퍼 + 단계별 상세 (개요·근거 / 스펙·산출물 / 산출물 목록 / 에이전트 흐름도)
+// v0.8: 상단 [내 AI용 컨텍스트 복사] · [외부 작업 결과 붙여넣기 & 커밋], 아이디어방은 [정식 프로젝트 발의] 모달
+// 아이디어방(IDEA)이면 개요서 + [정식 과제 발의] 패널, 정식 과제면 트랙 변경 · 모범 과제 등록 (팀장)
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Send } from "lucide-react";
 import { api, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type Project, type TrackInfo } from "../api/client";
 import { BriefView, EvidenceTable, TrackStepper } from "../components/Workspace";
 import { Card, Empty, SignalBadge } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import ExternalWorkBar from "../components/ExternalWorkBar";
+import PromoteModal from "../components/PromoteModal";
 import ArtifactStudio from "./ArtifactStudio";
 import ArtifactLibrary from "./ArtifactLibrary";
 import LivePipeline from "./LivePipeline";
@@ -26,6 +29,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const [msg, setMsg] = useState("");
   const [lessons, setLessons] = useState("");
   const [err, setErr] = useState("");
+  const [promoting, setPromoting] = useState(false);
 
   const load = useCallback(() => {
     api.flow(projectId).then((f) => { setFlow(f); setErr(""); }).catch((e) => setErr(e.message));
@@ -36,7 +40,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   useEffect(() => { api.tracks().then(setTracks).catch(() => undefined); }, []);
 
   if (err && !flow) return <Card><Empty>{err}</Empty></Card>;
-  const incubating = (info?.lifecycle_stage ?? project?.lifecycle_stage) === "INCUBATING";
+  const incubating = (info?.lifecycle_stage ?? project?.lifecycle_stage) === "IDEA";
   const name = info?.project_name || project?.project_name || "과제";
   const step = flow ? Math.min(flow.current_index + 1, flow.stages.length) : 0;
   const busy = project?.busy || info?.busy;
@@ -62,11 +66,12 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
           {info?.project_code && <span className="num text-sm text-zinc-500">{info.project_code}</span>}
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-zinc-400">
-          <span>트랙: <span className="text-zinc-200">{incubating ? "미확정 (탐색방)" : flow?.track_name ?? project?.track_name}</span></span>
-          {incubating ? <span className="text-zinc-500">탐색방 · 티키타카 단계</span>
+          <span>트랙: <span className="text-zinc-200">{incubating ? "미확정 (아이디어방)" : flow?.track_name ?? project?.track_name}</span></span>
+          {incubating ? <span className="text-zinc-500">아이디어방 단계</span>
             : <span className="flex items-center gap-2">{project && <SignalBadge signal={project.signal} />}<span className="num text-zinc-500">({step}/{flow?.stages.length ?? 0}단계)</span></span>}
           {busy && <span className="text-zinc-300">실행 중</span>}
           {project?.updated_at && <span className="text-zinc-600">갱신 {fmtAgo(project.updated_at)}</span>}
+          <div className="ml-auto"><ExternalWorkBar projectId={projectId} toast={toast} onCommitted={() => { reload(); load(); }} /></div>
         </div>
         {!incubating && <TrackStepper flow={flow} />}
       </header>
@@ -75,9 +80,10 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         <Card>
           <div className="flex flex-wrap items-end gap-3 px-5 py-4">
             <div className="min-w-[240px] flex-1">
-              <div className="text-sm font-medium text-zinc-100">정식 과제 발의</div>
+              <div className="text-sm font-medium text-zinc-100">아이디어방 · 자유 논의</div>
               <div className="mt-0.5 text-xs text-zinc-500">
-                트랙을 확정하면 과제 코드가 붙고, 트랙에 맞는 단계만 실행되며 심층리서치(서브에이전트 + 근거 등급)가 바로 시작됩니다.
+                무거운 파이프라인은 돌지 않습니다. Slack 에서 <span className="mono">@봇 요약</span> · <span className="mono">@봇 근거조사</span> 로 가볍게 쓰고,
+                준비되면 팀장이 [정식 프로젝트 발의] 로 초안(과제명 · 코드 · 트랙 · 필요성/근거 · 일정)을 확인해 정식 과제로 전환합니다.
               </div>
             </div>
             <select className="input w-56" value={track} onChange={(e) => setTrack(e.target.value)} disabled={!can("approve_gates")}>
@@ -90,9 +96,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               </button>
             )}
             {can("approve_gates") && (
-              <button className="btn-primary" disabled={!!busy || !track}
-                onClick={() => act(() => api.promote(projectId, track), "정식 과제로 발의했습니다. 심층리서치를 시작합니다.")}>
-                정식 과제 발의
+              <button className="btn-primary" disabled={!!busy} onClick={() => setPromoting(true)}>
+                정식 프로젝트 발의
               </button>
             )}
           </div>
@@ -123,7 +128,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               <div className="px-5 py-4">
                 {info?.brief && Object.keys(info.brief).length
                   ? <BriefView brief={info.brief} tracks={tracks} />
-                  : <Empty>아직 개요서가 없습니다. Slack 탐색방 채널에 PPT/PDF 를 올리거나 봇을 멘션해 논의하면 자동으로 만들어집니다.</Empty>}
+                  : <Empty>아직 개요서가 없습니다. Slack 아이디어방 채널에 PPT/PDF 를 올리거나 봇을 멘션해 논의하면 자동으로 만들어집니다.</Empty>}
               </div>
             </Card>
             <div className="space-y-5">
@@ -143,7 +148,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               {!incubating && can("manage_rules") && (
                 <Card title="모범 과제로 등록">
                   <div className="space-y-2 px-4 py-3">
-                    <div className="text-xs text-zinc-500">완료된 과제의 개요서 · 트랙 · 실제 작업/소요일정 · 근거 매트릭스를 저장해, 다음 탐색방 개요서의 기준선으로 씁니다.</div>
+                    <div className="text-xs text-zinc-500">완료된 과제의 개요서 · 트랙 · 실제 작업/소요일정 · 근거 매트릭스를 저장해, 다음 아이디어방 개요서의 기준선으로 씁니다.</div>
                     <textarea className="input h-16" placeholder="핵심 교훈 (예: GaN 보드 외주 리드타임 3주, 프로브 접지 길이 주의)"
                       value={lessons} onChange={(e) => setLessons(e.target.value)} />
                     <button className="btn-ghost" onClick={() => act(() => api.addGolden(projectId, lessons), "모범 과제로 등록했습니다.")}>모범 과제로 등록</button>
@@ -161,6 +166,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
           )}
         </div>
       )}
+      {promoting && <PromoteModal projectId={projectId} onClose={() => setPromoting(false)} toast={toast}
+        onDone={() => { reload(); load(); }} />}
       {curSub === "spec" && <ArtifactStudio projectId={projectId} project={project} tick={tick} toast={toast} />}
       {curSub === "files" && <ArtifactLibrary projects={project ? [project] : []} lockProject={projectId} tick={tick} toast={toast} />}
       {curSub === "flow" && <LivePipeline projectId={projectId} project={project} tick={tick} progress={progress} toast={toast} />}

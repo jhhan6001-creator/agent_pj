@@ -122,7 +122,7 @@ export default function PipelineImprovePage({ projects, tick, toast, reloadProje
       {cur === "golden" && (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <Card title="모범 과제 (Golden Case)">
-            {golden.length === 0 ? <Empty>등록된 모범 과제가 없습니다. 완료된 과제를 등록하면 다음 탐색방 개요서의 기준선이 됩니다.</Empty> : (
+            {golden.length === 0 ? <Empty>등록된 모범 과제가 없습니다. 완료된 과제를 등록하면 다음 아이디어방 개요서의 기준선이 됩니다.</Empty> : (
               <table className="w-full text-sm">
                 <thead className="border-b border-line">
                   <tr><th className="th">과제</th><th className="th">트랙</th><th className="th text-right">실제 소요</th><th className="th">핵심 교훈</th><th className="th" /></tr>
@@ -147,7 +147,7 @@ export default function PipelineImprovePage({ projects, tick, toast, reloadProje
             <div className="space-y-2 px-4 py-3">
               <select className="input" value={gPid} onChange={(e) => setGPid(e.target.value)}>
                 <option value="">과제 선택</option>
-                {projects.filter((p) => p.lifecycle_stage !== "INCUBATING").map((p) => (
+                {projects.filter((p) => p.lifecycle_stage !== "IDEA").map((p) => (
                   <option key={p.project_id} value={p.project_id}>{p.project_code ? `${p.project_code} ` : ""}{p.project_name}</option>
                 ))}
               </select>

@@ -98,6 +98,16 @@ powershell -ExecutionPolicy Bypass -File scripts\register_task_scheduler.ps1 -St
 python -m pytest
 ```
 
+## v0.8 (Pro-LLM · BYOK · 개인 구독 MCP · Anti-Slop v2 UI)
+
+PC 확인: [docs/v0_8_PC_확인_가이드.md](docs/v0_8_PC_확인_가이드.md) · 스펙: `ax_v0_8_pro_llm.md`
+- **아이디어방(IDEA) → 정식 과제(ACTIVE)**: 탐색방/INCUBATING 이름 변경(기존 데이터 자동 변환). 대시보드 `PromoteModal`(AI 초안 편집 + 코드 `EZT-YY-NN` + 트랙), Slack `@봇 정식과제 발의` / `@봇 요약`. 과제 코드 접두어 `PROJECT_CODE_PREFIX`(기본 EZT).
+- **Track A · BYOK** (`core/crypto_vault.py`): 팀원별 개인 키(anthropic/openai/gemini/openrouter)를 Fernet 암호화 저장(`CREDENTIAL_MASTER_KEY`, 비우면 `data/secrets/credential_master.key`). 요청자(Slack ID ↔ 관리자 화면 사용자 이메일)의 키를 1순위로 쓰고 실패 시 팀 키로 이어감. `execution_events.billed_to` 기록, `TEAM_FALLBACK_DAILY_LIMIT_USD` 초과 시 개인 키 없는 요청 차단. 백그라운드 작업은 팀 키 + 저가 모델(`BACKGROUND_PROVIDER/MODEL`).
+- **Track B · 개인 구독 MCP** (`core/mcp_gateway.py`): `:8000/mcp` (Streamable HTTP) + 팀원별 `X-User-Token`. 도구 `rd_list_projects · rd_get_project · rd_context_pack · rd_rag_search · rd_list_artifacts · rd_read_artifact · commit_external_work`. 웹 대체 버튼 [내 AI용 컨텍스트 복사] / [외부 작업 결과 붙여넣기 & 커밋]. 공개 주소 `PUBLIC_MCP_URL`.
+- **Anti-Slop v2 UI**: 둥근 카드 제거, 1px hairline 그리드, 40px 행, 우측 480px Inspector(`?inspect=active_projects|idea_rooms|pending_actions|agent_runs|member:<id>`), SegmentedTrackBar · AgentTelemetryPanel(24h) · TeamPulseMatrix(7일). 새 화면 `내 모델 설정`.
+- **DB v9** (`core/db_v08_migration.py`): 시작 시 자동 + 백업. 수동 `python scripts/migrate_v08.py --check | --new-key | --show-key`.
+- `scripts/doctor.py`: BYOK 점검 + 외부 접속 점검(cloudflared 서비스, :8000/health, dashboard/dist, 공개 URL, /mcp 401).
+
 ## v0.7 (이지템 선행연구팀 AX · 실무 워크플로우 · Researcher 5-Subagent)
 
 PC 확인: [docs/v0_7_PC_확인_가이드.md](docs/v0_7_PC_확인_가이드.md) · 스펙: `ax_v0_7_researcher_ui.md`

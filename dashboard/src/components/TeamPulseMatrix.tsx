@@ -1,0 +1,53 @@
+// v0.8 Slack 팀원 활동 매트릭스 — 40px 행: 상태 점(30분 초록/오늘 앰버/비활성 회색) · 7일 스파크바(SVG) · 주 채널 · 최근 활동 1줄
+import { DISCIPLINE_LABEL, fmtAgo, type Pulse8, type PulseMember } from "../api/client";
+import { clean } from "./ui";
+
+const DOT: Record<string, string> = { active: "bg-emerald-500", today: "bg-amber-500", idle: "bg-zinc-600" };
+
+export function Spark({ values, days }: { values: number[]; days?: string[] }) {
+  const max = Math.max(1, ...values);
+  const w = 7 * 6 - 2;
+  return (
+    <svg width={w} height={14} viewBox={`0 0 ${w} 14`} className="shrink-0" role="img"
+      aria-label={`최근 7일 활동 ${values.join(", ")}`}>
+      {values.map((v, i) => {
+        const h = v ? Math.max(2, Math.round((v / max) * 14)) : 1;
+        return (
+          <rect key={i} x={i * 6} y={14 - h} width={4} height={h} fill={v ? (i === values.length - 1 ? "#E4E4E7" : "#A1A1AA") : "#27272A"}>
+            <title>{`${days?.[i] ?? ""} · ${v}건`}</title>
+          </rect>
+        );
+      })}
+    </svg>
+  );
+}
+
+export default function TeamPulseMatrix({ pulse, onMember, limit = 8 }: {
+  pulse: Pulse8 | null; onMember?: (m: PulseMember) => void; limit?: number;
+}) {
+  const members = (pulse?.members ?? []).slice(0, limit);
+  return (
+    <section className="min-w-0">
+      <div className="sec-h">
+        Team Pulse <span className="normal-case tracking-normal text-zinc-600">(Slack)</span>
+        {pulse && <span className="ml-auto mono normal-case tracking-normal text-zinc-600">{pulse.counts.active ?? 0} active · {pulse.counts.today ?? 0} today</span>}
+      </div>
+      <div className="divide-y divide-line">
+        {members.map((m) => (
+          <button key={m.key} onClick={() => onMember?.(m)} className="drow w-full text-left hover:bg-ink-850" title={clean(m.last_summary)}>
+            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[m.status]}`} />
+            <span className="w-24 shrink-0 truncate text-zinc-200">
+              {m.name}{m.discipline && <span className="text-zinc-500"> ({DISCIPLINE_LABEL[m.discipline] ?? m.discipline})</span>}
+            </span>
+            <Spark values={m.daily ?? []} days={pulse?.days} />
+            <span className="w-20 shrink-0 truncate text-[12px] text-zinc-500">{m.channels[0] ?? "-"}</span>
+            <span className="min-w-0 flex-1 truncate text-[12px] text-zinc-400">{clean(m.last_summary) || "-"}</span>
+            {(m.byok_providers?.length ?? 0) > 0 && <span className="tag shrink-0" title="개인 API 키 연결됨">BYOK</span>}
+            <span className="mono w-14 shrink-0 text-right text-zinc-500">{m.last_at ? fmtAgo(m.last_at) : "-"}</span>
+          </button>
+        ))}
+        {!members.length && <div className="drow text-zinc-600">{pulse ? "활동 기록이 없습니다. 관리자 화면에서 팀원(Slack ID ↔ 이메일)을 등록하세요." : "불러오는 중…"}</div>}
+      </div>
+    </section>
+  );
+}

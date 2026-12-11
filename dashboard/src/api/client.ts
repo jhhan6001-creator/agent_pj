@@ -39,7 +39,7 @@ export interface Project {
   busy: boolean;
   active_run_id?: string | null; // v0.61: 실행 중인 DAG (중단 버튼 대상)
   // v0.7
-  lifecycle_stage?: "INCUBATING" | "ACTIVE" | "ARCHIVED";
+  lifecycle_stage?: "IDEA" | "ACTIVE" | "ARCHIVED"; // v0.8: 탐색방(INCUBATING) → 아이디어방(IDEA)
   track_type?: string;
   track_name?: string;
   project_code?: string;
@@ -187,6 +187,7 @@ export interface Costs {
   daily: Record<string, any>[];
   by_model: CostRow[];
   by_project: CostRow[];
+  by_payer?: { billed_to: string; cost_usd: number; tokens: number; calls: number }[];
 }
 
 export interface Me { email: string | null; local: boolean; cf_access_required: boolean }
@@ -206,7 +207,8 @@ export type Perm =
   | "view_all_projects" | "view_private_projects" | "view_team_pulse" | "view_milestones_meetings"
   | "manage_milestones_meetings" | "view_artifacts" | "view_lead_only_artifacts" | "manage_artifacts"
   | "create_partial_share" | "view_rag_map" | "edit_delete_rag" | "view_api_costs" | "run_commands"
-  | "approve_gates" | "manage_rules" | "manage_users_permissions";
+  | "approve_gates" | "manage_rules" | "manage_users_permissions"
+  | "use_personal_llm" | "commit_external_work"; // v0.8
 
 export interface AuthMe {
   email: string | null;
@@ -257,6 +259,52 @@ export interface Evidence {
   quantitative_data: string; source_type: string; source_ref: string; source_title: string; evidence_grade: "A" | "B" | "C";
   verified_by_sub_verifier: number; verifier_note: string; sub_agent: string; created_at: string; artifact_id: string;
 }
+// ---------------------------------------------------------------- v0.8
+export interface Segment {
+  key: string; label: string; status: StageStatus; artifact_count: number; rejections: number; reject_reason: string;
+}
+export interface ProjectSegments { project_id: string; segments: Segment[]; current_index: number; progress_pct: number; rejections: number }
+export interface AgentRow {
+  key: string; label: string; hours: number[]; errors: number[]; state: "RUN" | "IDLE" | "ERR";
+  last_at: string; started_at: string; last_message: string; agents: string[];
+}
+export interface AgentTelemetry {
+  hours: number; generated_at: string; agents: AgentRow[];
+  running: { project_id: string; run_id: string; project_name: string; started_at: string }[];
+}
+export interface PendingAction {
+  project_id: string; project_name: string; kind: "gate" | "review"; label: string; gate_kind: string;
+  issue: string; updated_at: string; can_approve: boolean;
+}
+export interface PulseMember {
+  key: string; slack_user_id: string; email: string; name: string; discipline: string; role: string;
+  last_at: string | null; last_summary: string; last_action: string; last_channel: string; channels: string[];
+  today_count: number; week_count: number; status: "active" | "today" | "idle"; daily: number[];
+  byok_providers?: string[]; mcp_connected?: boolean;
+}
+export interface Pulse8 { members: PulseMember[]; timeline: TeamLog[]; days: string[]; counts: Record<string, number> }
+export interface TeamLog {
+  id: number; slack_user_id: string; user_name: string; action_type: string; summary: string; project_id: string;
+  channel_name: string; created_at: string; discipline?: string;
+}
+export interface MemberDetail extends PulseMember { timeline: TeamLog[]; byok_providers: string[]; mcp_last_used: string }
+export interface Credential {
+  user_email: string; provider: string; provider_label: string; masked_key: string; preferred_model: string;
+  is_active: boolean; last_test_ok: boolean | null; last_test_at: string; last_error: string; updated_at: string;
+}
+export interface MyLLM {
+  email: string; display_name: string; credentials: Credential[]; providers: { id: string; label: string }[];
+  vault_ok: boolean; vault_source: string; team_models: Record<string, string>; today_personal_usd: number;
+  team_fallback_limit_usd: number; routing: string;
+}
+export interface McpToken { token_id: string; label: string; token_hint: string; created_at: string; last_used_at: string; token?: string }
+export interface Snippet { client: string; label: string; format: string; where: string; snippet: string }
+export interface MyMCP { email: string; enabled: boolean; url: string; public: boolean; tokens: McpToken[]; snippets: Snippet[]; tools: string[] }
+export interface PromoteDraft {
+  project_id: string; project_name: string; has_brief: boolean; brief: Brief; lifecycle_stage: string;
+  suggested_code: string; recommended_track: string; tracks: TrackInfo[]; busy: boolean;
+}
+
 export interface EvidenceList { items: Evidence[]; summary: Record<string, number>; total: number }
 export interface Improvement {
   id: string; bucket: "RETRIEVAL" | "RESEARCH" | "PLANNING" | "ENGINEERING"; project_id: string; run_id: string;
@@ -482,6 +530,28 @@ export const api = {
   goldenCases: () => req<GoldenCase[]>("GET", "/api/admin/golden-cases"),
   addGolden: (projectId: string, key_lessons: string) => req<GoldenCase>("POST", `/api/projects/${enc(projectId)}/golden`, { key_lessons }),
   deleteGolden: (id: string) => req("DELETE", `/api/admin/golden-cases/${enc(id)}`),
+  // v0.8
+  segments: () => req<ProjectSegments[]>("GET", `/api/overview/segments?${testQ()}`),
+  agentTelemetry: (hours = 24) => req<AgentTelemetry>("GET", `/api/agents/telemetry?hours=${hours}&${testQ()}`),
+  pendingActions: () => req<PendingAction[]>("GET", `/api/pending-actions?${testQ()}`),
+  pulse: (days = 7) => req<Pulse8>("GET", `/api/team-pulse?days=${days}`),
+  member: (key: string) => req<MemberDetail>("GET", `/api/team/members/${enc(key)}`),
+  myLLM: () => req<MyLLM>("GET", "/api/me/llm"),
+  putLLM: (body: { provider: string; api_key?: string; preferred_model?: string; is_active?: boolean }) =>
+    req<Credential>("PUT", "/api/me/llm", body),
+  deleteLLM: (provider: string) => req("DELETE", `/api/me/llm/${enc(provider)}`),
+  testLLM: (provider: string) => req<{ ok: boolean; message: string; model: string }>("POST", `/api/me/llm/${enc(provider)}/test`),
+  myMCP: () => req<MyMCP>("GET", "/api/me/mcp"),
+  issueToken: (label: string) => req<McpToken & { token: string; snippets: Snippet[]; url: string }>("POST", "/api/me/mcp/tokens", { label }),
+  revokeToken: (id: string) => req("DELETE", `/api/me/mcp/tokens/${enc(id)}`),
+  contextPack: (projectId: string) => req<{ markdown: string }>("GET", `/api/projects/${enc(projectId)}/context-pack`),
+  externalCommit: (projectId: string, body: { stage: string; title: string; content_md: string; post_to_slack: boolean; client?: string }) =>
+    req<{ artifact_id: string; artifact_type: string; version: number; slack: boolean }>("POST", `/api/projects/${enc(projectId)}/external-commit`, body),
+  newIdea: (name: string, note = "") => req<{ project_id: string }>("POST", "/api/ideas", { name, note }),
+  promoteDraft: (projectId: string) => req<PromoteDraft>("GET", `/api/projects/${enc(projectId)}/promote-draft`),
+  generateDraft: (projectId: string) => req<PromoteDraft>("POST", `/api/projects/${enc(projectId)}/promote-draft`),
+  promoteWith: (projectId: string, body: { track_type: string; run_research: boolean; project_code: string; brief_updates: Partial<Brief> }) =>
+    req<{ status: string }>("POST", `/api/projects/${enc(projectId)}/promote`, body),
 };
 
 /** "10분 전" 같은 상대 시간 */
