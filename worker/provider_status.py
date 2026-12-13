@@ -5,6 +5,7 @@
     python provider_status.py            # 사람이 읽는 표
     python provider_status.py --json     # 서버로 보낼 형태 그대로
     python provider_status.py --active   # 사용자가 '다시 확인'을 누른 경우 (아직 passive 와 같다)
+    python provider_status.py --report   # 서버 보고 본문 (schema rdax.provider-status/0)
 
 지키는 규칙
 - 인증 파일(auth.json, .credentials.json, oauth_creds.json, 키링)은 열지 않는다. 공급자의 공식 명령 결과만 쓴다.
@@ -317,13 +318,29 @@ def check_all(allowed: Optional[dict[str, bool]] = None, **kwargs: Any) -> list[
     return [check_provider(p, allowed=allowed.get(p, True), **kwargs) for p in PROVIDERS]
 
 
+REPORT_SCHEMA = "rdax.provider-status/0"  # 서버 core/connect_status.py 의 변환 계층과 짝
+
+
+def build_report(rows: list[dict[str, Any]], device_id: str = "default", connect_version: str = "") -> dict[str, Any]:
+    """서버로 보낼 보고 본문. 전송(HTTP · WSS)은 Connect 통합 때 붙인다."""
+    import platform
+    return {"schema": REPORT_SCHEMA,
+            "device": {"id": device_id, "name": platform.node()[:60], "os": f"{platform.system()} {platform.release()}",
+                       "connect_version": connect_version or None},
+            "providers": rows}
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="이 PC 의 AI 공급자 연결 상태 점검 (모델 호출 없음)")
     ap.add_argument("--json", action="store_true", help="JSON 으로 출력")
     ap.add_argument("--active", action="store_true", help="사용자가 '다시 확인'을 누른 점검으로 표시")
+    ap.add_argument("--report", action="store_true", help="서버 보고 본문(rdax.provider-status/0) 형태로 출력")
     args = ap.parse_args(argv)
     started = time.monotonic()
     rows = check_all(active=args.active)
+    if args.report:
+        print(json.dumps(build_report(rows), ensure_ascii=False, indent=2))
+        return 0
     if args.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
         return 0

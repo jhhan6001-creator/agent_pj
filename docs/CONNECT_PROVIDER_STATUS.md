@@ -100,6 +100,20 @@ ProviderStatus
 - [ ] Antigravity: Connect 화면의 "다시 확인" 버튼과 오류 안내 문구 배치를 정한다.
 - [ ] 사용자: 팀 Windows PC 1대에서 `codex app-server`의 `account/read`·`account/rateLimits/read`와 `claude auth status`를 실측할 수 있게 허락한다(모델 호출 없음).
 
+## 8. 서버 뼈대와 확장 지점 (2026-12-14 추가)
+
+사용자 결정에 따라 Connect 프로그램이 아니라 RD-AX 웹 서버 쪽에 받을 틀을 먼저 만들었다. 프로토콜은 확정하지 않았다. [ADR 006](adr/006-connect-status-adapter.md)(제안)에 설계 결정을 적었다.
+
+| 층 | 위치 | 바뀌는 시점 |
+|---|---|---|
+| ① 변환 계층 | `core/connect_status.py`의 `PROTOCOL_ADAPTERS`, `register_adapter(schema, fn)`. 지금은 `rdax.provider-status/0`(= `worker/provider_status.py --report`)만 등록 | Connect 프로토콜이 정해질 때 **이것만** 추가한다 |
+| ② 정규화·정책 | `normalize()`(모르는 필드 버림, 값 허용 목록, 이메일·토큰 제거, 시각 ISO 통일), `apply_policy()`(허용·usable은 서버 계산) | 필드 의미가 바뀔 때 |
+| ③ 저장 | `ConnectStatusStore`, 표 `connect_provider_status`(사용자·기기·공급자 단위). 처음 쓸 때 생성, user_version 미변경. `record_success()`는 실제 작업 성공 시 호출용(미연결) | 정식 마이그레이션 편입, 기기 등록(1.1) ID 체계 확정 시 |
+| API | `POST /api/connect/provider-status`(개인 워커 토큰), `GET /api/me/connect/providers`, `GET /api/admin/connect/providers`(사용자·권한 관리 권한, 요금제 값·한도 제외) | 전송 경로가 WSS로 정해지면 수신부만 바꾸고 ①~③ 재사용 |
+| 설정 | `CONNECT_STATUS_ENABLED`(기본 꺼짐, 꺼지면 모든 경로 404·DB 무변경), `CONNECT_ALLOWED_PROVIDERS`(기본 `codex`) | 관리자 콘솔 정책 저장소가 생기면 대체 |
+
+화면: 대시보드 표시는 관리자 콘솔(Codex 1.3.0)과 생성 번들(dashboard/dist) 충돌을 피하려고 이번에 만들지 않았다. 조회 API가 `label`, `message`, `usable`, `summary`를 돌려주므로 화면은 그대로 그리면 된다.
+
 ## 근거
 
 - Codex app-server 프로토콜(생성 스키마, `account/read`, `account/rateLimits/read`): https://github.com/pingdotgg/t3code/tree/main/packages/effect-codex-app-server (기준 커밋 `a57c2c9c`), 사용 예 https://github.com/pingdotgg/t3code/blob/main/apps/server/src/provider/CodexCliAuth.ts
