@@ -28,6 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Iterable, Optional
 
+from .versions import CURRENT
 from .db_utils import connect as db_connect, retry_locked
 from .db_v085_migration import migrate
 
@@ -208,7 +209,7 @@ def commit_external(engine: Any, *, project_id: str, stage: str, title: str, con
     src = f"external:{client or 'mcp'}"
     header = (f"# {title}\n\n> 외부 작업 결과 · 작성 {who} · 도구 {client or '개인 AI'} · 단계 {stage or '-'} · "
               f"{datetime.now().astimezone().strftime('%Y-%m-%d %H:%M')}\n\n")
-    art = Artifact(artifact_id=aid, project_id=project_id, artifact_type=atype, version=version,  # type: ignore[arg-type]
+    art = Artifact(release=CURRENT, artifact_id=aid, project_id=project_id, artifact_type=atype, version=version,  # type: ignore[arg-type]
                    author=Actor(id=f"user_{author_email}", name=who, role="planner"), author_model=src,
                    status="verified", summary=SummaryCard(**summary_from_markdown(title, content_md)),
                    content_path=str(path))

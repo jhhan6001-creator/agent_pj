@@ -1,0 +1,13 @@
+# RD-AX 설계 결정 기록
+
+2026-12-13에 기존 구조와 이번 합의를 정리했다. 001·003·004는 기존 구현을 바탕으로 작성했으며 대안은 현재 비교할 수 있는 선택지다. 결정을 바꿀 때는 새 번호를 부여하고 이전 문서에 대체 문서 링크를 남긴다.
+
+| 결정 | 상태 |
+|---|---|
+| [001 단일 저장소와 배포](001-single-repository.md) | 채택 |
+| [002 Platform과 Engine 버전 분리](002-platform-engine-versioning.md) | 채택 |
+| [003 단계별 모델 선택](003-two-tier-model-routing.md) | 채택 |
+| [004 개인 AI 연결](004-hosted-personal-ai.md) | 채택 |
+| [005 코딩 에이전트 공동 개발](005-multi-agent-development.md) | 채택 |
+
+새 기록에는 결정, 배경, 대안, 영향과 재검토 조건을 포함한다. [공동 개발 기준서](../../PROJECT_CONTEXT.md)

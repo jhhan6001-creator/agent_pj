@@ -86,6 +86,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
           {project?.bottleneck_tag && <span className={`bn-tag ml-2 ${project.bottleneck_alert === "red" ? "bn-tag-red" : ""}`}>{project.bottleneck_tag}</span>}</p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-400">
           <span>트랙: <span className="text-zinc-200">{incubating ? "미확정 (아이디어방)" : flow?.track_name ?? project?.track_name}</span></span>
+          {project?.release && <span title={project.release.build || undefined}>생성 당시 Platform v{project.release.platform_version} · AX Engine v{project.release.engine_version}</span>}
           {incubating ? <span className="text-zinc-400">아이디어방 단계</span>
             : <span className="flex items-center gap-2">{project && <SignalBadge signal={project.signal} />}<span className="num text-zinc-400">({step}/{flow?.stages.length ?? 0}단계)</span></span>}
           {busy && <span className="text-zinc-300">실행 중</span>}

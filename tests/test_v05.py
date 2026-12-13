@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from core.api_server import create_app
+from core.versions import CURRENT
 from core.config import load_settings
 from core.ppt_watch import mark_was_running, render_marker, stale_markers
 from core.security import AccessJWTVerifier, RateLimiter
@@ -44,7 +45,9 @@ def test_hosts_forced_to_loopback(monkeypatch, tmp_path):
 def test_health_endpoint(settings):
     with TestClient(create_app(make_engine(settings), FakeSlack())) as client:
         h = client.get("/health").json()
-        assert h["status"] == "ok" and h["version"] == "1.0.1"
+        assert h["status"] == "ok" and h["version"] == CURRENT.platform_version
+        assert CURRENT.model_dump().items() <= h.items()
+        assert CURRENT.model_dump().items() <= client.get("/api/health").json().items()
         assert h["mcp_ports"] == list(range(8001, 8009))  # v0.61: rag_admin 통합 → 8001~8008
         assert h["slack_connected"] is True and isinstance(h["uptime_sec"], int)
     with TestClient(create_app(make_engine(settings))) as client:

@@ -19,7 +19,11 @@ MEMBER_H = {"X-Dev-Role": "member"}
 
 
 def test_version_bumped():
-    assert VERSION == "1.0.1"
+    from core.versions import ENGINE
+    for version in (VERSION, ENGINE):
+        assert re.fullmatch(r"(?:0|[1-9][0-9]*)(?:[.](?:0|[1-9][0-9]*)){2}", version)
+    lock = json.loads((DASH / "package-lock.json").read_text(encoding="utf-8"))
+    assert lock["version"] == lock["packages"][""]["version"] == VERSION
     assert json.loads((DASH / "package.json").read_text(encoding="utf-8"))["version"] == VERSION
     assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == VERSION
 

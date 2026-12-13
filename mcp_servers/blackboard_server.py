@@ -67,6 +67,7 @@ class BlackboardService:
             issues += [e["message"] for e in rejected[-3:]]
             out.append({
                 "project_id": project.project_id,
+                "release": project.release.model_dump() if project.release else None,
                 "project_name": project.project_name,
                 "phase": project.phase,
                 "phase_label": PHASE_LABELS.get(project.phase, project.phase),

@@ -34,6 +34,7 @@ from mcp_servers.blackboard_server import BlackboardService
 from mcp_servers.meeting_milestone_server import MeetingMilestoneService
 from core.rag_admin import RagAdminService
 
+from .versions import CURRENT, PLATFORM
 from .blackboard import safe_name
 from .config import PROJECT_ROOT
 from .db_utils import is_test_env
@@ -67,7 +68,7 @@ class Notifier(Protocol):
     async def close_gate_message(self, project_id: str, gate: dict[str, Any], label: str) -> None: ...
 
 
-VERSION = "1.0.1"
+VERSION = PLATFORM
 WORKER_BRIDGE_PREFIX = "/api/worker/"
 WORKER_PATH = "/ws/worker"  # v0.85: 팀원 PC 워커는 Cloudflare 로그인 대신 개인 토큰으로 인증 (Bearer)
 MCP_PREFIX = "/mcp"  # v0.8: 팀원 MCP 는 Cloudflare Access 대신 개인 X-User-Token 으로 인증
@@ -734,7 +735,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     async def health_root() -> dict[str, Any]:
         ports = [server_port(settings, name) for name in SERVERS]
         up = await asyncio.to_thread(lambda: [p for p in ports if port_open(settings.mcp_host, p, 0.2)])
-        return {"status": "ok", "version": VERSION, "uptime_sec": int(time.time() - app.state.started_at),
+        return {"status": "ok", "version": VERSION, **CURRENT.model_dump(), "uptime_sec": int(time.time() - app.state.started_at),
                 "slack_enabled": app.state.notifier is not None,
                 "slack_connected": await slack_connected(app.state.notifier),
                 "mcp_ports": ports, "mcp_ports_up": up,
@@ -757,7 +758,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     @app.get("/api/health")
     async def health() -> dict[str, Any]:
         mcp = engine.mcp
-        return {"ok": True, "version": VERSION, "mock": engine.settings.mock_llm,
+        return {"ok": True, "version": VERSION, **CURRENT.model_dump(), "mock": engine.settings.mock_llm,
                 "slack": app.state.notifier is not None,
                 "providers": engine.settings.available_providers(),
                 "mcp_transport": mcp.transport if mcp else "off",

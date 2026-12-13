@@ -13,6 +13,8 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field
 
+from .versions import Release
+
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
@@ -84,6 +86,7 @@ class SummaryCard(BaseModel):
 
 
 class Artifact(BaseModel):
+    release: Release | None = None
     artifact_id: str
     project_id: str
     artifact_type: ArtifactType
@@ -117,6 +120,7 @@ class ReviewResult(BaseModel):
 
 
 class ProjectBlackboard(BaseModel):
+    release: Release | None = None
     project_id: str
     project_name: str
     phase: Literal["ideation", "poc_proposal", "proto_plan", "execution"] = "ideation"

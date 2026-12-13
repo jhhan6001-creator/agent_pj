@@ -267,6 +267,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
                   <div className="font-medium">{a.author.name} <span className="text-xs text-zinc-400">v{a.version}</span></div>
                   <div className="line-clamp-2 text-xs text-zinc-400">{a.summary.headline}</div>
                   <div className="mt-0.5 text-xs text-zinc-400">{a.status} · {a.author_model} · {fmtTime(a.created_at)}</div>
+                  {a.release && <div className="text-xs text-zinc-400" title={a.release.build || undefined}>등록 당시 Platform v{a.release.platform_version} · AX Engine v{a.release.engine_version}</div>}
                 </button>
               ))}
             </div>

@@ -20,6 +20,7 @@ from typing import Any, Optional
 import httpx
 from slack_sdk.errors import SlackApiError
 
+from core.versions import CURRENT
 from core.blackboard import safe_upload_name
 from core.config import Settings
 from core.engine import PROMOTE, STAGE2, STAGE_LABELS, TRADEOFF, Engine, EngineResult, format_result
@@ -639,6 +640,12 @@ class SlackAdapter:
             user = event.get("user", "unknown")
             self._bind(user)  # v0.8: 멘션한 팀원의 개인 키(BYOK) 우선
             message = clean_text(event.get("text", ""))
+            if message.strip().lower() in {"버전", "버젼", "version"}:
+                info = f"Platform v{CURRENT.platform_version} · AX Engine v{CURRENT.engine_version}"
+                if CURRENT.build:
+                    info += f" · Build {CURRENT.build[:8]}"
+                await client.chat_postEphemeral(channel=channel, user=user, thread_ts=thread_ts, text=info)
+                return
             main = channel == self.bridge.channel
             title = "개인 자료 비교" if message.startswith("내자료참고") else message
             pid = self.track_thread(channel, thread_ts, title) if main else channel

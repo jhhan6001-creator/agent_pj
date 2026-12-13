@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+from .versions import CURRENT
 from .db_utils import connect as db_connect, retry_locked
 from .schemas import Artifact, IncomingEvent, ProjectBlackboard, SummaryCard
 
@@ -150,14 +151,14 @@ class Blackboard:
             ).fetchone()
         if row:
             return ProjectBlackboard.model_validate_json(row["data_json"])
-        project = ProjectBlackboard(project_id=project_id, project_name=project_name or project_id)
+        project = ProjectBlackboard(release=CURRENT, project_id=project_id, project_name=project_name or project_id)
         self.save_project(project)
         return project
 
     @retry_locked
     def get_slack_thread(self, channel: str, thread_ts: str, title: str) -> str:
         project_id = f"{channel}:{thread_ts}"
-        project = ProjectBlackboard(project_id=project_id, project_name=title.strip()[:80] or "Slack 아이디어")
+        project = ProjectBlackboard(release=CURRENT, project_id=project_id, project_name=title.strip()[:80] or "Slack 아이디어")
         with self._lock, self._conn:
             self._conn.execute(
                 "INSERT OR IGNORE INTO projects(project_id, data_json, updated_at, is_test, lifecycle_stage, "
@@ -227,7 +228,7 @@ class Blackboard:
                 "latest_run_status = ?, latest_run_updated_at = ? WHERE project_id = ?",
                 (run_id, None if intent is None else intent[:120], status, _now_iso(), project_id))
             if cur.rowcount == 0:  # 과제 행이 아직 없으면 만든다
-                project = ProjectBlackboard(project_id=project_id, project_name=project_id)
+                project = ProjectBlackboard(release=CURRENT, project_id=project_id, project_name=project_id)
                 self._conn.execute(
                     "INSERT OR IGNORE INTO projects(project_id, data_json, updated_at, is_test, latest_run_id, "
                     "latest_intent, latest_run_status, latest_run_updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",

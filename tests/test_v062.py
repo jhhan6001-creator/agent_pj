@@ -176,11 +176,13 @@ async def test_rag_search_excludes_test_docs(settings, tmp_path):
 
 
 def test_api_projects_hide_tests_by_default(settings):
+    from core.versions import CURRENT
     engine = make_engine(settings)
     for pid in (REAL, "v03_test"):
         engine.bb.get_project(pid)
     client = TestClient(create_app(engine))
     assert [p["project_id"] for p in client.get("/api/projects").json()] == [REAL]
+    assert client.get("/api/projects").json()[0]["release"] == CURRENT.model_dump()
     assert len(client.get("/api/projects?include_test=true").json()) == 2
     assert client.get("/health").json()["env"] == "prod"
 
@@ -315,3 +317,11 @@ async def test_seed_knowledge_dod(settings):
         assert (settings.workspace_dir / "_company_kb" / "seed_k_fda_beauty_boundary.md").exists()
     finally:
         await gw.close()
+
+
+def test_legacy_project_keeps_unknown_release(blackboard):
+    from core.schemas import ProjectBlackboard
+
+    legacy = ProjectBlackboard.model_validate_json('{"project_id":"old","project_name":"Legacy"}')
+    blackboard.save_project(legacy)
+    assert blackboard.get_project("old").release is None

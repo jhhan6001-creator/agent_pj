@@ -1,0 +1,19 @@
+# RD-AX 구조와 변경 경로
+
+[공통 기준서](../PROJECT_CONTEXT.md) · [설계 결정](adr/README.md)
+
+## 요청부터 산출물까지
+
+1. [실행 진입점](../run.py)이 실행 모드에 따라 어댑터를 시작한다. 웹은 [대시보드 클라이언트](../dashboard/src/api/client.ts)에서 [API 서버](../core/api_server.py)로, Slack은 [이벤트 처리기](../adapters/slack_app.py)로 들어온다. 버전 조회 같은 단순 요청은 이 단계에서 끝난다.
+2. 연구 요청은 [엔진](../core/engine.py)이 [라우터](../core/router.py)의 판단에 따라 역질문하거나 작업을 분배한다. [에이전트](../agents/registry.py)는 [프롬프트](../agents/prompts.py), [모델 클라이언트](../core/llm_clients.py), [MCP 도구](../mcp_servers/)를 사용한다.
+3. [리뷰어](../core/reviewer.py)와 엔진이 검토·수정·승인을 조율한다. [블랙보드](../core/blackboard.py)가 [데이터 모델](../core/schemas.py)에 따라 SQLite 메타데이터와 작업 공간의 파일을 관리한다. 상태와 결과는 각 어댑터에서 제공한다.
+
+## 변경 영향 확인
+
+| 변경 | 함께 확인할 경계 |
+|---|---|
+| 계정·개인 AI | [접근 제어](../core/rbac.py), [보안](../core/security.py), [서버 CLI](../core/hosted_cli.py), [워커 연결](../core/worker_hub.py) |
+| 버전과 산출물 | [버전 로더](../core/versions.py), 프로젝트 및 산출물 생성 경로, 외부 등록, 과거 데이터 읽기 |
+| 배포 | [CI 워크플로](../.github/workflows/rdax-ci-deploy.yml), dashboard/dist, Windows 서버 실행 리비전 |
+
+main의 검증된 최신 커밋을 워크플로가 production에 게시한다. Windows 호스트의 실제 반영 여부는 실행 중인 서비스의 버전·빌드와 시작 로그로 확인한다.
