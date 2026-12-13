@@ -3,7 +3,7 @@
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [개발 현황](DEVELOPMENT_STATUS.md) · [개인 AI 연결 결정](adr/004-hosted-personal-ai.md)
 
 - 작성: Claude Code, 2026-12-14 KST. 기준 커밋 `085d4e9`(main).
-- 범위: Windows에서 Codex, Antigravity, Claude Code(그리고 비교용 Gemini CLI)의 설치·로그인 상태를 확인하는 **공식** 방법과, 개인 구독을 사내 서비스(RD-AX 서버의 `내 AI 연결`)에 연동할 때의 약관상 허용 범위.
+- 범위: Windows에서 Codex, Antigravity, Claude Code(그리고 비교용 Gemini CLI)의 설치·로그인 상태를 확인하는 **공식** 방법과, 개인 구독을 사내 서비스(RD-AX 서버의 `내 AI 연결`)에 연동할 때의 약관상 허용 범위. 5장은 공동 제품 계획의 분담(Claude Code: 공급자 공식 지원과 T3 Code 재사용 검토)에 따른 T3 Code 재사용 검토다(2026-12-14 추가).
 - 이 문서는 조사 기록이다. 법률 자문이 아니며, 최종 판단은 회사 법무·보안 담당과 각 공급자 약관 원문으로 한다.
 - 코드·버전은 바꾸지 않았다. Connect 설치·인증·대시보드 구현은 Codex 작업 범위이며 이 문서는 그 작업이 참고할 근거만 제공한다.
 
@@ -28,7 +28,8 @@
 1. **Gemini CLI 개인 Google 로그인은 이미 중단됐다.** [문서] 2026-06-18부터 Gemini CLI와 Code Assist IDE 확장은 Code Assist for individuals(무료), Google AI Pro, Google AI Ultra 요청을 처리하지 않는다. 개인 계정의 후속 경로는 Antigravity다. 기업용(Code Assist Standard/Enterprise 라이선스, 유료 Gemini API 키, Vertex AI)은 계속 지원되지만 Code Assist Standard/Enterprise는 2026-10-09부터 신규 구매가 막혔다. → 현재 서버의 Gemini 브라우저 로그인 흐름(v0.92)은 개인 계정 팀원에게 동작하지 않을 가능성이 높다 [판단, 실계정 미확인].
 2. **상태 확인 명령은 공식으로 존재한다.** Codex `codex login status`, Claude Code `claude auth status`(JSON, 종료 코드 0/1). Antigravity CLI와 Gemini CLI는 비대화형 로그인 상태 명령이 문서에 없고, 설치 확인은 `--version`으로 한다.
 3. **개인 구독 공유·대리 사용은 세 회사 모두 금지한다.** 계정·자격 증명을 타인과 공유하거나, 공급자 공식 런타임 밖에서 OAuth 토큰을 쓰거나, 여러 사용자의 권한을 모으는 행위는 금지다. 허용되는 것은 "각 팀원이 **자기** 계정으로, **수정하지 않은 공식 CLI**에, **공급자 자체 로그인 흐름**으로 로그인"하는 형태에 가깝다. 사내 서버가 이를 대신 실행하는 것은 공급자별로 허용 정도가 다르다(3장).
-4. **자동화·공용 환경에는 API 키(또는 기업용 토큰)가 공식 권장 경로다.** OpenAI는 CI 같은 공유 환경에 API 키를, Anthropic은 제품·서비스를 만드는 개발자에게 API 키를, Google은 제3자 도구에 Vertex AI·AI Studio 키를 안내한다.
+4. **T3 Code는 통째로 가져오지 않고 설계와 짧은 부분만 참고하는 것을 권한다(5장).** MIT 라이선스라 재사용은 가능하지만, 개인 1인용 제어판 구조와 대형 TypeScript 코드베이스가 RD-AX의 회사 승인·Python 서버 구조와 맞지 않는다.
+5. **자동화·공용 환경에는 API 키(또는 기업용 토큰)가 공식 권장 경로다.** OpenAI는 CI 같은 공유 환경에 API 키를, Anthropic은 제품·서비스를 만드는 개발자에게 API 키를, Google은 제3자 도구에 Vertex AI·AI Studio 키를 안내한다.
 
 ## 2. Windows에서 설치·로그인 상태 확인
 
@@ -194,6 +195,78 @@ Antigravity(개인 Google 계정의 후속 경로) [문서]
 - [ ] Antigravity를 추가한다면 비대화형 상태 명령이 없으므로 판정 방법과 호출 비용을 먼저 정한다.
 - [ ] 회사 법무·보안과 3.4 표의 "회색" 항목을 확인한다. 특히 서버가 팀원 개인 구독을 대신 실행하는 구조.
 
-## 5. 재검토 조건
+## 5. T3 Code 재사용 검토
 
-공급자 약관·인증 문서가 바뀌거나, Gemini Code Assist Standard/Enterprise 판매 종료 일정(2027-01-31, 2027-03-31, 2027-12-31)에 도달하거나, 팀 Windows PC에서 실측해 문서와 다른 결과가 나오면 이 문서를 갱신하고 확인 날짜를 바꾼다.
+공동 제품 계획(PR 24 초안)의 분담에 따라 Claude Code가 검토했다. 결론은 **포크하거나 내장하지 않고, 상태 판정·권한·Windows 운영 방식을 설계 참고로 쓰고 필요한 짧은 부분만 출처를 밝혀 옮기는 것**이다. 코드는 바꾸지 않았고 채택 여부는 Connect 통합 담당(Codex)과 사용자가 정한다.
+
+### 5.1 확인한 기준과 방법
+
+- [실측] 2026-12-14 KST, 저장소 https://github.com/pingdotgg/t3code main `a57c2c9c`(2026-12-13 커밋)를 얕게 복제해 README, `docs/internals`, `docs/user`, `apps/server/src/provider`의 일부를 읽었다. 빌드·실행·설치는 하지 않았다.
+- [실측] 라이선스는 MIT(Copyright 2026 T3 Tools Inc.). README는 MIT가 **소스 코드에만** 적용되고 T3 Code 이름·로고·아이콘은 쓸 수 없으며, 포크는 자체 브랜드와 "비공식" 표시가 필요하다고 명시한다.
+- [실측] 구성: TypeScript(Effect) 모노레포, Electron 데스크톱, 웹, iOS·Android 앱, 서버(`apps/server`, 패키지 버전 0.1.16, Node 22.16+). `apps`·`packages`의 `.ts` 파일만 약 186만 줄이다.
+
+### 5.2 T3 Code가 하는 일과 RD-AX Connect와의 차이
+
+| 항목 | T3 Code [문서] | RD-AX Connect 계획 | 맞음 여부 [판단] |
+|---|---|---|---|
+| 목적 | 개인이 자기 PC의 코딩 에이전트(Claude Code, Codex, Antigravity, ACP 에이전트 등)를 웹·데스크톱·폰에서 조작 | 회사 승인을 받은 팀원 PC를 연구 엔진의 실행 기기로 등록 | 목적이 다름 |
+| 신원 | 기기 소유자 1인. 원격 연결은 T3 Connect(Clerk 계정, T3 운영 릴레이) 또는 LAN·Tailscale·SSH 페어링 | 회사 로그인, 관리자 승인, 역할·정지 상태를 서버가 판정 | 다름. 관리자 승인 모델이 없음 |
+| 공급자 인증 | 각 CLI의 자체 로그인 흐름을 실행하고 자격 증명은 CLI가 보관. 계정별로 `CODEX_HOME`·`CLAUDE_CONFIG_DIR` 분리 | 개인 AI 인증은 PC에서 관리, 관리자는 상태만 봄 | 맞음 |
+| 정책 | 기기별 managed policy(Windows는 HKLM 레지스트리·GPO 또는 `C:\Program Files\T3Code\policy.json`)로 허용 공급자, 최대 권한 모드, 원격 접근, 업데이트 채널 제한 | 관리자 콘솔에서 서버가 승인·권한 판정 | 개념은 맞음, 배포 방식은 다름 |
+| Windows 상주 | 작업 스케줄러로 창 없이 실행, 로그인 중에만 동작, 종료 시 재시작 | 트레이·자동 시작 선택(1.5 / 0.5) | 참고 가능 |
+| 설치 파일 | NSIS 설치기, Azure Trusted Signing 서명, winget·scoop 배포 | 서명된 설치 파일(1.5 / 0.5) | 참고 가능 |
+| 이름 | 원격 연결 기능 이름이 **T3 Connect** | 제품 이름이 **Connect** | 혼동 주의 |
+
+### 5.3 재사용 방식 비교
+
+| 방식 | 내용 | 장점 | 문제 | 권장 |
+|---|---|---|---|---|
+| A. 포크해서 RD-AX Connect로 개조 | T3 Code를 자체 브랜드로 바꿔 배포 | 데스크톱·모바일·공급자 어댑터를 한 번에 확보 | 코드량과 Effect·Electron·Node 기술 부담, 매일 바뀌는 0.x 추적, 브랜드 교체 의무, Clerk·릴레이를 회사 승인 모델로 바꾸는 큰 개조, 팀원 PC 설치 크기 증가 | 아니오 |
+| B. 팀원 PC에 T3 Code를 그대로 설치하고 RD-AX가 MCP로 호출 | T3의 `/mcp`(OAuth)에 RD-AX가 붙어 `t3_thread_launch` 등으로 작업 위임 | 직접 만들 코드가 적음 | 클라우드에서 부르려면 T3 Connect(외부 계정·릴레이)가 필요해 회사 보안 검토 대상, 관리자 승인·정지를 RD-AX가 강제할 수 없음, 설치 부담 추가 | 지금은 아니오. 개인 실험용으로만 |
+| C. 설계 참고와 짧은 코드 이식 | 아래 5.4 항목을 RD-AX 워커(Python)와 서버에 맞게 다시 구현 | 현재 구조 유지, 설치 부담 없음 | 직접 구현과 시험 필요 | **예** |
+
+### 5.4 가져올 만한 것 (방식 C)
+
+각 항목의 근거 위치는 위 기준 커밋의 경로다.
+
+1. **공급자 상태 판정은 공식 인터페이스로, 인증 파일은 읽지 않는다.** [실측: 코드]
+   - Codex: 짧게 띄운 `codex app-server`에 JSON-RPC `account/read`, 로그인은 `account/login/*`로 하고 `auth.json`은 CLI가 계속 소유한다(`apps/server/src/provider/CodexCliAuth.ts`). 문자열을 파싱하는 `codex login status`보다 구조화된 결과를 얻는다.
+   - Claude Code: `claude auth status --json`과 종료 코드(`ClaudeAuth.ts`).
+   - Antigravity: 공식 ACP 에이전트로 세션을 시작해 성공하면 인증됨으로 표시하고, 한도는 `agy usage`로 읽는다(`AntigravityProvider.ts`, `docs/user/providers-antigravity.md`). 2.2절의 "비대화형 상태 명령 없음" 문제에 대한 실제 해법이다. 세션 시작이 할당량을 쓰는지는 미확인이다.
+   - [판단] 현재 RD-AX `core/hosted_cli.py`의 `account_hint`는 `auth.json`의 `id_token`과 `.gemini/google_accounts.json`을 직접 읽어 이메일을 표시한다. T3 Code는 공급자 로그인 파일에서 신원을 만들지 말라는 규칙을 둔다(`docs/internals/08_product-analytics.md`). Connect 0.4(공급자별 연결 상태)에서 공식 인터페이스로 바꾸는 것을 Codex에 제안한다.
+2. **상태 확인은 수동(passive)으로 유지한다.** 백그라운드 점검은 MCP 서버 시작, 훅 실행, 로그인 흐름을 일으키는 세션을 열지 않고 무거운 점검은 사용자가 누를 때만 한다(`docs/internals/03_providers.md`). 관리자 화면의 "최근 성공·확인 시각" 설계에 그대로 맞다.
+3. **계정별 격리.** 공급자 인스턴스마다 `CODEX_HOME`·`CLAUDE_CONFIG_DIR`을 분리하고, 인스턴스가 설정하지 않은 주변 자격 증명(환경 변수)은 제거한다. 홈 디렉터리를 바꾸지 말고 공급자 전용 변수만 쓰라고 한다(키체인 경로 보존).
+4. **업데이트는 설치 주체가 확실할 때만.** 실행 파일 경로로 설치 방식을 확인하고, 애매하거나 고정된 설치는 수동으로 둔다(`03_providers.md`). Connect가 팀원 CLI를 자동 업데이트할 때의 규칙으로 쓸 수 있다.
+5. **기기 연결과 권한.** 1회용 페어링 코드, 권한 범위를 좁히기만 하는 위임, 기기 승인 코드(10분), 세션 목록에 비밀값 미노출, 웹소켓 URL에 장기 토큰을 넣지 않는 단기 티켓(`docs/internals/04_environment-auth.md`, `docs/user/remote-access.md`). Connect 0.1(기기 등록·해제)과 1.3(기기 접근 통제)의 점검표로 쓸 수 있다. 현재 eztem-worker는 개인 토큰을 명령행 또는 `.env`로 받는다.
+6. **기기 정책.** 관리자가 허용 공급자·최대 권한 모드·원격 접근을 잠그는 JSON 정책과 검증 명령(`t3 policy check`), 정책이 잘못되면 시작을 거부하는 동작(`docs/user/managed-policy.md`). RD-AX는 서버가 판정하므로 그대로 쓰지 않고, 서버가 내려주는 기기별 허용 목록의 필드 설계에 참고한다.
+7. **Windows 상주 방식.** 작업 스케줄러 이름 규칙, 창 없이 실행, 로그인 중에만 동작하고 로그아웃 대신 화면 잠금을 안내(`docs/user/background-service.md`). RD-AX 서버도 이미 작업 스케줄러(`RD-AX-Core-24H`)를 쓰므로 Antigravity의 트레이·자동 시작 설계와 함께 볼 자료다.
+
+### 5.5 이식할 때 지킬 조건
+
+- 옮기는 코드가 짧은 설계·로직 수준이어도, 파일 머리에 원 저장소·커밋·MIT 고지를 남기고 저장소에 `third_party/LICENSE-t3code` 같은 고지 파일을 둔다 [판단].
+- T3 Code 이름·로고·아이콘·"T3 Connect" 표현을 RD-AX 화면과 설치 파일에 쓰지 않는다 [문서].
+- T3 Code의 "ChatGPT 계정 연결"(자체 Codex 런타임에 ChatGPT 로그인)은 3.2절의 OpenAI 약관 검토 대상과 겹치므로 그대로 따라 하지 않는다. RD-AX는 공식 CLI의 자체 로그인만 쓴다 [판단].
+
+### 5.6 Connect 작업에 넘길 확인 항목
+
+- [ ] Codex(통합 담당): 5.4의 1·2번을 Connect 0.4 공급자 상태 설계에 반영할지 결정한다. 특히 `account_hint`의 인증 파일 직접 읽기 교체.
+- [ ] Codex: Connect 0.1 기기 등록 API를 정할 때 5.4의 5번(1회용 코드, 단기 티켓, 비밀값 미노출)을 점검표로 쓴다.
+- [ ] Antigravity: 트레이·자동 시작 설계 시 5.4의 7번과 T3 Code의 Windows 설치기 구성을 참고한다.
+- [ ] 팀 Windows PC 1대에서 `codex app-server`의 `account/read`가 로그인 상태를 돌려주는지 실측한다(유료 호출 없음).
+- [ ] 방식 B(팀원 PC에 T3 Code 설치)를 실험하려면 T3 Connect 사용 여부를 회사 보안 담당과 먼저 확인한다.
+
+근거
+- 저장소와 라이선스: https://github.com/pingdotgg/t3code (README의 License, Trademarks and forks)
+- 구조: https://github.com/pingdotgg/t3code/blob/main/docs/internals/01_architecture.md
+- 공급자 경계와 수동 점검: https://github.com/pingdotgg/t3code/blob/main/docs/internals/03_providers.md
+- 환경 인증: https://github.com/pingdotgg/t3code/blob/main/docs/internals/04_environment-auth.md
+- T3 Connect 릴레이: https://github.com/pingdotgg/t3code/blob/main/docs/internals/06_t3-connect.md
+- 원격 접근: https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md
+- 기기 정책: https://github.com/pingdotgg/t3code/blob/main/docs/user/managed-policy.md
+- 백그라운드 서비스: https://github.com/pingdotgg/t3code/blob/main/docs/user/background-service.md
+- 외부 에이전트 MCP: https://github.com/pingdotgg/t3code/blob/main/docs/user/outside-agents.md
+- 공급자별 안내: https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-codex.md , https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-claude.md , https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-antigravity.md
+
+## 6. 재검토 조건
+
+공급자 약관·인증 문서가 바뀌거나, Gemini Code Assist Standard/Enterprise 판매 종료 일정(2027-01-31, 2027-03-31, 2027-12-31)에 도달하거나, 팀 Windows PC에서 실측해 문서와 다른 결과가 나오면 이 문서를 갱신하고 확인 날짜를 바꾼다. T3 Code는 0.x 단계로 매일 바뀌므로 5장의 코드 위치·동작은 재사용 착수 시점에 기준 커밋을 다시 확인한다.

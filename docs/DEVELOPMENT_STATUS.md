@@ -2,6 +2,17 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Claude Code
+
+브랜치 `claude/project-thread-z6ek93`, 기준 커밋 `085d4e9`(main) 위의 `4a20b9c`(PR 23). 공동 제품 계획 초안(PR 24, 미병합)의 분담 중 Claude Code 몫인 "공급자 공식 지원과 T3 Code 재사용 검토"를 [AI 도구 연결 조사](CONNECT_PROVIDERS.md)에 정리했다. 문서만 바뀌어 Platform 1.0.1 / Engine 2.0.0을 유지한다.
+
+| 범위 | 완료한 작업 | 검증 근거와 한계 |
+|---|---|---|
+| 공급자 공식 지원 (PR 23 내용 포함) | Codex·Antigravity·Claude Code·Gemini CLI의 Windows 설치·로그인 상태 확인 방법과 개인 구독 연동 약관 범위 | 공식 문서 열람만. 팀 Windows PC 실행, 실계정 로그인, 유료 호출은 미검증 |
+| T3 Code 재사용 검토 (5장) | MIT 라이선스·상표 조건, 구조 비교, 재사용 방식 3안 비교, 상태 판정·기기 연결·정책·Windows 상주 참고 항목, Connect 작업에 넘길 확인 항목. 권장은 포크 대신 설계 참고와 짧은 이식 | t3code `a57c2c9c` 문서·코드 일부 열람. 빌드·설치·실행은 하지 않음. 루트 `python -m pytest -q` 248 passed(Linux 컨테이너, Python 3.11), `git diff --check` 통과, 상대 링크 10건 확인 |
+
+다음 행동: Codex(통합 담당)는 CONNECT_PROVIDERS.md 5.6의 항목을 Connect 0.1·0.4 설계에서 채택할지 정한다. 특히 `core/hosted_cli.py`의 `account_hint`가 공급자 인증 파일을 직접 읽는 부분은 공식 상태 인터페이스로 바꾸는 것을 제안한다. 코드는 바꾸지 않았다.
+
 ## 2026-12-13 KST · Codex
 
 기준 커밋은 `0b21097`이다. 버전 분리와 공동 개발 문서는 이를 기반으로 한 work 브랜치의 후속 변경이다. 원격 병합과 배포는 별도 확인한다. 다른 체크아웃에서는 파일 존재와 Git 상태를 다시 확인한다.
