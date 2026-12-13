@@ -35,7 +35,7 @@ ProviderStatus
   auth.method     "subscription" | "api_key" | "enterprise" | null
   plan.value      string | null             공급자가 준 요금제 이름 그대로
   plan.source     "official" | "self_reported" | "unknown"
-  limits[]        { window_minutes, used_percent, resets_at, source: "official" } (없으면 빈 배열)
+  limits[]        { window_minutes, used_percent, resets_at(ISO 8601), source: "official" } (없으면 빈 배열)
   checked_at      ISO 8601
   check_kind      "passive" | "active"      active는 사용자가 누른 점검
   error_code      string | null             3장
@@ -45,6 +45,9 @@ ProviderStatus
 
 - `unsupported_account`는 Gemini CLI에 개인 Google 계정으로 로그인한 경우처럼 로그인은 됐지만 공급자가 그 계정 유형을 더는 처리하지 않는 상태다([조사 3.1](CONNECT_PROVIDERS.md)).
 - `plan.source`가 `official`이면 공급자 공식 인터페이스가 돌려준 값만 쓴다. 본인이 화면에서 입력한 값은 `self_reported`로 따로 둔다. 결제일은 어느 공급자도 공식 인터페이스로 주지 않으므로 항상 본인 신고 또는 미확인이다 [판단].
+- 시각은 모두 ISO 8601(UTC)로 보낸다. Codex의 `resetsAt`(Unix 초)은 PC에서 바꿔 보낸다.
+- 한도 창의 개수와 길이는 요금제마다 다르다. 화면은 받은 창만 그린다. 2026-12-14 Windows 실측에서 Codex free 요금제는 30일(43200분) 창 하나만 돌려줬다.
+- `auth.state`가 `unknown`이면 오류로 표시하지 않고 "로그인 여부를 자동으로 확인할 수 없음" 안내를 `message`로 보여준다. Gemini CLI는 계정 유형을 확인하지 못하므로 `unsupported_account`로 단정하지 않고 개인 계정 중단 사실만 안내한다.
 - 계정 이메일은 상태에 넣지 않는다. 화면에 보여야 하면 PC에서 가린 값(`j***@g***.com`)만 보낸다.
 
 ## 3. 공급자별 판정 방법
@@ -53,8 +56,8 @@ ProviderStatus
 
 | 공급자 | 설치 확인 | 인증 확인 (passive) | 요금제·한도 | 비용 | 근거 등급 |
 |---|---|---|---|---|---|
-| Codex | `codex --version`, `Get-Command codex` | `codex app-server`를 짧게 띄워 JSON-RPC `account/read` (`refreshToken: false`). `account`가 없으면 `signed_out`. 대안은 `codex login status` 종료 코드 | `account/read`의 `account.type`·`planType`(official), `account/rateLimits/read`의 창별 `usedPercent`·`resetsAt`·`windowDurationMins` | 모델 호출 없음 | 프로토콜은 [실측: T3 Code 코드와 생성 스키마], Windows 실행은 미검증 |
-| Claude Code | `claude --version` | `claude auth status` (JSON, 종료 코드 0/1). `authMethod`로 `subscription`(`claude.ai`)·`api_key` 구분 | 공식 비대화형 한도 조회 없음 → `limits` 빈 배열, 요금제 `unknown` | 없음 | [문서] |
+| Codex | `codex --version`, `Get-Command codex` | `codex app-server`를 짧게 띄워 JSON-RPC `account/read` (`refreshToken: false`). `account`가 없으면 `signed_out`. 대안은 `codex login status` 종료 코드(문구는 stderr로 나옴) | `account/read`의 `account.type`·`planType`(official), `account/rateLimits/read`의 창별 `usedPercent`·`resetsAt`·`windowDurationMins` | 모델 호출 없음 | [실측: Windows 11, codex 0.175.0에서 로그인·요금제·한도 정상 판독] |
+| Claude Code | `claude --version` | `claude auth status` (JSON, 종료 코드 0/1). `loggedIn`과 `authMethod`로 `subscription`(`claude.ai`)·`api_key` 구분 | 공식 비대화형 한도 조회 없음 → `limits` 빈 배열, 요금제 `unknown` | 없음 | [실측: Windows 11 claude 2.1.341 로그인됨, Linux 2.1.346 로그인 안 됨 모두 정상 판정] |
 | Antigravity | `agy --version` | 비대화형 상태 명령 없음. passive 점검에서는 `unknown`으로 두고, 사용자가 누른 active 점검에서 공식 ACP 에이전트 세션을 열어 성공하면 `signed_in` | `agy usage`(1.5.22+, Google 로그인) | 세션 시작이 할당량을 쓰는지 미확인 → active만 | [문서]+[실측: T3 Code 코드] |
 | Gemini CLI | `gemini --version` | 비대화형 상태 명령 없음. 개인 Google 계정은 2026-06-18부터 처리 중단이므로 기업용(`GOOGLE_CLOUD_PROJECT`, API 키, Vertex)일 때만 허용 대상 | 없음 | 상태 확인에 모델 호출이 필요하면 active만 | [문서] |
 

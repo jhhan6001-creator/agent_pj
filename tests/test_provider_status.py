@@ -87,7 +87,8 @@ def test_codex_signed_in_reads_plan_and_limits_without_email(tmp_path):
     assert st["installed"] is True and st["version"] == "0.177.0"
     assert st["auth"] == {"state": "signed_in", "method": "subscription"}
     assert st["plan"] == {"value": "plus", "source": "official"}
-    assert st["limits"] == [{"window_minutes": 300, "used_percent": 12, "resets_at": 1800000000, "source": "official"}]
+    assert st["limits"] == [{"window_minutes": 300, "used_percent": 12, "resets_at": "2027-01-15T08:00:00+00:00",
+                             "source": "official"}]
     assert st["error_code"] is None and st["check_kind"] == "passive"
     assert "example.com" not in json.dumps(st)
 
@@ -130,17 +131,20 @@ def test_not_installed_not_allowed_and_no_status_command(tmp_path, monkeypatch):
     agy = fake(tmp_path, "agy", "print('1.5.22')\n")
     st = ps.check_provider("antigravity", which=which_for({"agy": agy}))
     assert st["installed"] is True and st["auth"]["state"] == "unknown" and st["error_code"] is None
+    assert "자동으로 확인할 수 없습니다" in st["message"]
     for k in ("GOOGLE_CLOUD_PROJECT", "GOOGLE_GENAI_USE_VERTEXAI", "GEMINI_API_KEY"):
         monkeypatch.delenv(k, raising=False)
     gem = fake(tmp_path, "gemini", "print('0.40.0')\n")
     st = ps.check_provider("gemini_cli", which=which_for({"gemini": gem}))
-    assert st["error_code"] == "unsupported_account"
+    # 계정을 확인한 것이 아니므로 오류로 단정하지 않고 안내만 한다 (2026-12-14 Windows 실측 피드백)
+    assert st["error_code"] is None and st["auth"]["state"] == "unknown" and "개인 Google 계정" in st["message"]
     monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "synthetic-project")
     st = ps.check_provider("gemini_cli", which=which_for({"gemini": gem}))
-    assert st["error_code"] is None
+    assert st["error_code"] is None and "개인 Google 계정" not in st["message"]
 
 
 def test_scrub_and_install_source():
+    assert ps.epoch_to_iso(1799480047) == "2027-01-09T07:34:07+00:00" and ps.epoch_to_iso(None) is None
     assert ps.scrub("failed for someone@example.com token=abcdefghijkl") == "failed for [email] token=[hidden]"
     assert ps.install_source(r"C:\Users\u\AppData\Roaming\npm\codex.cmd") == "npm"
     assert ps.install_source(r"C:\Users\u\AppData\Local\Programs\OpenAI\Codex\bin\codex.exe") == "official_installer"

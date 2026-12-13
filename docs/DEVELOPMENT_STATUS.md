@@ -10,13 +10,13 @@
 |---|---|---|
 | 공급자 공식 지원 (PR 23 내용 포함) | Codex·Antigravity·Claude Code·Gemini CLI의 Windows 설치·로그인 상태 확인 방법과 개인 구독 연동 약관 범위 | 공식 문서 열람만. 팀 Windows PC 실행, 실계정 로그인, 유료 호출은 미검증 |
 | T3 Code 재사용 검토 ([조사 5장](CONNECT_PROVIDERS.md)) | MIT 라이선스·상표 조건, 구조 비교, 재사용 방식 3안 비교. 권장은 포크 대신 설계 참고와 짧은 이식 | t3code `a57c2c9c` 문서·코드 일부 열람. 빌드·설치·실행은 하지 않음 |
-| 공급자 연결 상태 계약안 ([CONNECT_PROVIDER_STATUS.md](CONNECT_PROVIDER_STATUS.md)) | 기준서 항목별 필드, 상태 값, 공급자별 passive/active 판정 명령, 오류 코드·안내 문구, 점검 주기, 개인정보 노출 범위, 합의 항목 | 합의용 초안. Codex 1.3.0 작업본과 미대조, Windows 실측 없음 |
-| PC 공급자 상태 점검 초안 ([worker/provider_status.py](../worker/provider_status.py)) | 계약안의 PC 쪽 구현. 네 공급자의 설치·버전·로그인·공식 요금제·한도를 모델 호출 없이 판정, 인증 파일 미열람, 이메일·토큰 제외. `python provider_status.py [--json]`. 워커·서버·대시보드와는 미연결. [Platform 이력](CHANGELOG_PLATFORM.md)에 미배정 항목으로 기록, 버전 번호는 통합 담당이 정함 | 가짜 CLI 테스트 `tests/test_provider_status.py` 7개 통과. 컨테이너의 실제 `claude auth status`(로그인 안 됨: `loggedIn` false, `authMethod` none, 종료 코드 1)와 판정 일치. 실제 `codex app-server` 응답과 Windows 실행은 미검증 |
+| 공급자 연결 상태 계약안 ([CONNECT_PROVIDER_STATUS.md](CONNECT_PROVIDER_STATUS.md)) | 기준서 항목별 필드, 상태 값, 공급자별 passive/active 판정 명령, 오류 코드·안내 문구, 점검 주기, 개인정보 노출 범위, 합의 항목 | 합의용 초안. Codex 1.3.0 작업본과 미대조. Codex·Claude 판정 방식은 Windows에서 실측 확인 |
+| PC 공급자 상태 점검 초안 ([worker/provider_status.py](../worker/provider_status.py)) | 계약안의 PC 쪽 구현. 네 공급자의 설치·버전·로그인·공식 요금제·한도를 모델 호출 없이 판정, 인증 파일 미열람, 이메일·토큰 제외. `python provider_status.py [--json]`. 워커·서버·대시보드와는 미연결. [Platform 이력](CHANGELOG_PLATFORM.md)에 미배정 항목으로 기록, 버전 번호는 통합 담당이 정함 | 가짜 CLI 테스트 `tests/test_provider_status.py` 7개 통과. 컨테이너의 실제 `claude auth status`(로그인 안 됨: `loggedIn` false, `authMethod` none, 종료 코드 1)와 판정 일치. 2026-12-14 01:10 KST 사용자 PC 실측(Windows 11 Pro 26H2, Python 3.12.10, 사용자 승인 후 원격 세션, 읽기 전용): codex 0.175.0 로그인·요금제(free, official)·한도(30일 창 하나) 판독, claude 2.1.341 로그인됨, agy 1.5.29·gemini 0.73.0 설치·인증 unknown, 4개 3.0초. 실측 피드백으로 Gemini를 `unsupported_account`로 단정하지 않게 바꾸고, unknown 안내 문구 추가, `resets_at`을 ISO로 통일. Claude 값은 Claude 앱 세션 안에서 잰 것이라 일반 터미널과 다를 수 있음 |
 | 운영 /health 대조 | `https://mcp.ziaco.dev/health` 읽기: build `a681c30` = main·production, platform 1.0.1, engine 2.0.0, Slack 연결, MCP 8001~8008 정상 | 사용자 PC 내장 브라우저로 확인(2026-12-14 00:56 KST). rd-ax.ziaco.dev는 Cloudflare Access 로그인 필요로 미확인. 대시보드·Slack ‘버전’ 비교는 미실시 |
 
 검사: 루트 `python -m pytest -q` 255 passed(Linux 컨테이너, Python 3.13. 운영 대상 Windows·3.11은 미확인), `git diff --check` 통과, 변경 문서의 상대 링크 확인.
 
-다음 행동: Codex(통합 담당)는 CONNECT_PROVIDER_STATUS.md 7장의 합의 항목을 1.3.0 작업본 기준으로 정한다. 특히 `core/hosted_cli.py`의 `account_hint`가 공급자 인증 파일을 직접 읽는 부분은 공식 상태 인터페이스로 바꾸는 것을 제안한다. 사용자 허락 시 Claude Code가 팀 Windows PC에서 `python worker\provider_status.py --json`으로 실측한다(모델 호출 없음). Codex는 워커 연결과 서버 전송 경로를 정할 때 이 모듈을 쓰거나 바꿀 수 있다.
+다음 행동: Codex(통합 담당)는 CONNECT_PROVIDER_STATUS.md 7장의 합의 항목을 1.3.0 작업본 기준으로 정한다. 특히 `core/hosted_cli.py`의 `account_hint`가 공급자 인증 파일을 직접 읽는 부분은 공식 상태 인터페이스로 바꾸는 것을 제안한다. Codex는 워커 연결과 서버 전송 경로를 정할 때 이 모듈을 쓰거나 바꿀 수 있다.
 
 ## 2026-12-13 KST · Codex
 
