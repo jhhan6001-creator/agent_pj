@@ -2,7 +2,7 @@
 // v0.85 좌측 사이드바(16rem) — "이지템 선행연구팀 AX" · 1px 헤어라인 분할 · 현황 홈/내 AI 연결은 전체 폭(bleed)
 // 메뉴: 현황 홈 · 일정·병목 달력 · 리서치·근거 DB · 지식·기준 관리(팀장) · 내 AI 연결 / 정식 과제 · 아이디어방 목록
 // 하단: 내 AI 워커 상태 · 실시간 연결 · 글자 크기 [기본 | 크게] · 사용자 · 팀원 뷰 미리보기
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CalendarDays, Database, Home, Lock, Plug, Sparkles } from "lucide-react";
 import { api, type Health, type MyWorker, type Project } from "../api/client";
 import { useAuth } from "../context/AuthContext";
@@ -62,10 +62,10 @@ const SIGNAL_DOT: Record<string, string> = { ok: "bg-zinc-500", review_rejected:
 function ProjectRow({ p, active, onClick, hollow = false }: { p: Project; active: boolean; onClick: () => void; hollow?: boolean }) {
   return (
     <button onClick={onClick} title={p.channel_name || p.project_name}
-      className={`flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm transition ${
+      className={`flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm transition-colors duration-150 ${
         active ? "bg-ink-800 text-zinc-100" : "text-zinc-400 hover:bg-ink-850 hover:text-zinc-200"}`}>
       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${hollow ? "border border-zinc-500" : SIGNAL_DOT[p.signal] ?? "bg-zinc-500"}
-        ${p.busy ? "animate-pulse bg-zinc-200" : ""}`} />
+        ${p.busy ? "live-dot !bg-[#3B82F6]" : ""}`} />
       <span className="min-w-0 flex-1 truncate">{p.project_name}</span>
       {!!p.bottleneck_count && <span title={p.bottleneck_tag}
         className={`h-[6px] w-[6px] shrink-0 rounded-full ${p.bottleneck_alert === "red" ? "bg-[#EF4444]" : "bg-[#F59E0B]"}`} />}
@@ -102,6 +102,13 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
   const name = me?.display_name || (me?.local ? "이 PC" : me?.email || "");
   const isOn = (r: Route) => r.page === route.page;
   const projectId = route.page === "project" ? route.id : "";
+  // Platform 1.0.2: 활성 메뉴 왼쪽 2px 선이 메뉴 사이를 미끄러져 이동한다 (과제 화면에서는 숨김)
+  const navRef = useRef<HTMLElement>(null);
+  const [ind, setInd] = useState({ y: 0, h: 0 });
+  useLayoutEffect(() => {
+    const el = navRef.current?.querySelector<HTMLElement>("button[data-on]");
+    setInd(el ? { y: el.offsetTop, h: el.offsetHeight } : (v) => ({ ...v, h: 0 }));
+  }, [route.page, font, menu.filter((m) => m.show).length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="min-h-app flex h-full bg-ink-950 text-zinc-200">
@@ -113,12 +120,13 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
             {health.engine_version && <> · AX Engine v{health.engine_version}</>}
           </div>}
         </div>
-        <nav className="space-y-0.5 border-t border-line px-2 py-2">
+        <nav ref={navRef} className="relative space-y-0.5 border-t border-line px-2 py-2">
+          <span className="nav-ind" aria-hidden style={{ top: 0, height: ind.h, transform: `translateY(${ind.y}px)`, opacity: ind.h ? 1 : 0 }} />
           {menu.filter((m) => m.show).map(({ r, label, icon: Icon, lock }) => (
-            <button key={label} onClick={() => go(r)}
-              className={`flex w-full items-center gap-2.5 rounded-sm px-2 py-2 text-base transition ${
+            <button key={label} onClick={() => go(r)} data-on={isOn(r) || undefined} aria-current={isOn(r) ? "page" : undefined}
+              className={`group flex w-full items-center gap-2.5 rounded-sm px-2 py-2 text-base transition-colors duration-150 ${
                 isOn(r) ? "bg-ink-800 text-zinc-100" : "text-zinc-400 hover:bg-ink-850 hover:text-zinc-200"}`}>
-              <Icon className="h-4 w-4 text-zinc-400" />
+              <Icon className={`h-4 w-4 transition-colors duration-150 ${isOn(r) ? "text-zinc-100" : "text-zinc-400 group-hover:text-zinc-200"}`} />
               <span className="flex-1 text-left">{label}</span>
               {lock && <Lock className="h-3 w-3 text-zinc-400" />}
             </button>
@@ -147,7 +155,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
             </div>
           </div>
           <div className="flex items-center gap-2 text-zinc-400" title="실시간 연결 (끊기면 자동으로 다시 연결합니다)">
-            <span className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-emerald-500" : "bg-amber-500"}`} />
+            <span className={`h-1.5 w-1.5 rounded-full transition-colors duration-300 ${connected ? "bg-emerald-500" : "live-dot bg-amber-500"}`} />
             {connected ? "실시간 연결됨" : "재연결 중"}
             {health?.mock && <span className="ml-auto text-zinc-400">모의 LLM</span>}
           </div>

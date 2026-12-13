@@ -25,6 +25,9 @@ internal sealed class Payload {
 
 [DataContract]
 internal sealed class Reply {
+    [DataMember] public string latest;
+    [DataMember] public string dashboard;
+    [DataMember] public bool reporting;
     [DataMember] public string job;
     [DataMember] public string prompt;
     [DataMember] public string email;
@@ -101,12 +104,134 @@ internal sealed class ConnectWindow : Form {
         Controls.Add(control);
     }
 
-    public ConnectWindow() {
+    readonly NotifyIcon tray = new NotifyIcon();
+    readonly Button web = new Button { Text = "대시보드 열기", FlatStyle = FlatStyle.Flat };
+    readonly CheckBox autoStart = new CheckBox { Text = "Windows 로그인 시 트레이로 시작" };
+    readonly ToolStripMenuItem summary = new ToolStripMenuItem("연결 확인 중") { Enabled = false };
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string Product = "RD-AX Connect";
+    string dashboard;
+    string notified;
+    bool exiting, reporting;
+
+    static bool StartupEnabled() {
+        try {
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey))
+                return key != null && key.GetValue(Product) != null;
+        } catch { return false; }
+    }
+
+    void SaveStartup(object sender, EventArgs e) {
+        try {
+            using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey)) {
+                if (autoStart.Checked) key.SetValue(Product, "\"" + Application.ExecutablePath + "\" --tray");
+                else key.DeleteValue(Product, false);
+            }
+        } catch {
+            autoStart.Checked = StartupEnabled();
+            MessageBox.Show("시작 설정을 저장하지 못했습니다. 회사 PC 정책을 확인하세요.");
+        }
+    }
+
+    void RestoreWindow() {
+        Show();
+        WindowState = FormWindowState.Normal;
+        Activate();
+    }
+
+    void OpenDashboard() {
+        if (String.IsNullOrEmpty(dashboard)) {
+            MessageBox.Show("등록 후 서버의 PUBLIC_URL 설정을 확인하세요.");
+            return;
+        }
+        try {
+            string url = DeviceApi.Origin(dashboard) + "/#models";
+            if (Confirm(url + "\n기본 브라우저에서 내 AI 연결을 열까요?"))
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        } catch { MessageBox.Show("대시보드 주소와 기본 브라우저를 확인하세요."); }
+    }
+
+    void ConfigureTray() {
+        Put(web, 375, 37);
+        Put(autoStart, 420, 30);
+        Put(Caption("창을 닫으면 트레이에 남습니다. 종료는 트레이 메뉴에서 선택하세요."), 454, 49);
+        autoStart.Checked = StartupEnabled();
+        autoStart.Click += SaveStartup;
+        web.Click += delegate { OpenDashboard(); };
+        var menu = new ContextMenuStrip();
+        menu.Items.Add(summary);
+        menu.Items.Add("Connect 열기", null, delegate { RestoreWindow(); });
+        menu.Items.Add("대시보드 열기", null, delegate { OpenDashboard(); });
+        menu.Items.Add("업데이트 확인", null, async delegate {
+            if (busy || token == null) { RestoreWindow(); return; }
+            await UpdateDevice("ping");
+            RestoreWindow();
+        });
+        menu.Items.Add("종료", null, delegate {
+            if (busy) { RestoreWindow(); return; }
+            exiting = true;
+            Close();
+        });
+        tray.ContextMenuStrip = menu;
+        tray.Icon = SystemIcons.Application;
+        tray.Text = Product;
+        tray.MouseClick += delegate(object sender, MouseEventArgs e) {
+            if (e.Button == MouseButtons.Left) RestoreWindow();
+        };
+        tray.BalloonTipClicked += delegate { RestoreWindow(); };
+        tray.Visible = true;
+        FormClosed += delegate { tray.Visible = false; tray.Dispose(); menu.Dispose(); };
+        Resize += delegate { if (WindowState == FormWindowState.Minimized) Hide(); };
+    }
+
+    void SyncRelease(Reply result) {
+        reporting = result.reporting;
+        dashboard = result.dashboard;
+        web.Text = "대시보드 열기";
+        Version next;
+        if (Version.TryParse(result.latest, out next) && next > new Version(DeviceApi.Version)) {
+            web.Text = "v" + next + " 업데이트 · 대시보드 열기";
+            if (notified != result.latest) {
+                notified = result.latest;
+                tray.ShowBalloonTip(6000, Product, web.Text, ToolTipIcon.Info);
+            }
+        }
+    }
+
+    static void Install(string target) {
+        if (MessageBox.Show("현재 사용자에게 RD-AX Connect " + DeviceApi.Version +
+                "을 설치하고 시작 메뉴에 추가할까요?\n" + target, Product,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        string temp = target + "." + Guid.NewGuid().ToString("N");
+        try {
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+            if (File.Exists(target) && System.Reflection.AssemblyName.GetAssemblyName(target).Version >
+                System.Reflection.Assembly.GetExecutingAssembly().GetName().Version) {
+                MessageBox.Show("이미 더 높은 버전이 설치되어 있습니다."); return;
+            }
+            File.Copy(Application.ExecutablePath, temp);
+            if (File.Exists(target)) File.Replace(temp, target, null);
+            else File.Move(temp, target);
+            try {
+                var shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+                string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Product + ".lnk");
+                var link = shell.GetType().InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod,
+                    null, shell, new object[] { lnk });
+                link.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, link, new object[] { target });
+                link.GetType().InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, link, null);
+            } catch { MessageBox.Show("시작 메뉴 바로가기를 만들지 못했습니다. 설치 경로에서 실행하세요.\n" + target); }
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) {
+                UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(target) });
+        } catch { MessageBox.Show("설치 실패. 트레이에서 기존 앱을 종료하고 설치 폴더 권한을 확인하세요."); }
+        finally { try { File.Delete(temp); } catch (IOException) { } }
+    }
+
+    public ConnectWindow(bool startHidden) {
         Text = "RD-AX Connect   v" + DeviceApi.Version;
         Font = new Font("Malgun Gothic", 10);
         BackColor = Color.White;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(490, 422);
+        ClientSize = new Size(490, 510);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -125,7 +250,7 @@ internal sealed class ConnectWindow : Form {
         Put(action, 223, 40);
         Put(state, 277, 51);
         Put(forget, 329, 32);
-        Put(Caption("앱을 닫으면 상태 전송이 멈춥니다. 등록은 유지됩니다."), 378, 36);
+        ConfigureTray();
         action.Click += async delegate {
             if (token == null) await UpdateDevice("claim");
             else if (Confirm("이 PC의 서버 등록과 저장된 인증 정보를 삭제할까요?")) await UpdateDevice("disconnect");
@@ -145,14 +270,20 @@ internal sealed class ConnectWindow : Form {
                     token = saved[1];
                 }
                 Render("대시보드의 내 AI 연결에서 발급한 코드를 입력하세요.", false);
-                if (token != null) await UpdateDevice("ping");
+                if (token != null) {
+                    if (startHidden) Hide();
+                    await UpdateDevice("ping");
+                }
             } catch {
                 Render("저장 정보를 읽을 수 없습니다. 삭제 후 다시 등록하세요.", false);
             }
         };
         timer.Tick += async delegate { await UpdateDevice("ping"); };
         FormClosing += delegate(object sender, FormClosingEventArgs e) {
-            if (busy && e.CloseReason == CloseReason.UserClosing) e.Cancel = true;
+            if (!exiting && e.CloseReason == CloseReason.UserClosing) {
+                e.Cancel = true;
+                if (!busy) Hide();
+            }
         };
     }
 
@@ -168,7 +299,11 @@ internal sealed class ConnectWindow : Form {
         checkJob.Visible = token != null;
         checkJob.Enabled = !busy;
         reportProvider.Visible = token != null;
-        reportProvider.Enabled = !busy;
+        reportProvider.Enabled = !busy && reporting;
+        reportProvider.Text = reporting ? "AI 상태 확인 및 공유" : "상태 공유 꺼짐";
+        web.Enabled = token != null && !String.IsNullOrEmpty(dashboard);
+        summary.Text = "v" + DeviceApi.Version + " · " + (token == null ? "미등록" : busy ? "처리 중" : online ? "연결됨" : "확인 중");
+        tray.Text = Product + " " + summary.Text;
         detail.Text = token == null ? "일회용 연결 코드" : "등록된 PC  ·  " + (online ? "온라인" : "연결 확인 중");
         action.Enabled = !busy;
         action.Text = token == null ? "이 PC 연결" : "등록 해제";
@@ -181,6 +316,8 @@ internal sealed class ConnectWindow : Form {
 
     void ClearDevice(string message) {
         token = null;
+        dashboard = null;
+        reporting = false;
         try { File.Delete(KeyPath); }
         catch { message = "저장 파일을 삭제할 수 없습니다. 폴더 권한을 확인하세요."; }
         Render(message, false);
@@ -226,6 +363,7 @@ internal sealed class ConnectWindow : Form {
                     return;
                 }
             }
+            SyncRelease(result);
             message = result.email + "\n마지막 확인  " + DateTime.Now.ToString("HH:mm:ss");
             online = true;
         } catch {
@@ -329,14 +467,20 @@ internal sealed class ConnectWindow : Form {
     }
 
     [STAThread]
-    public static void Main() {
+    public static void Main(string[] args) {
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        string target = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Product, Product + ".exe");
+        if (!String.Equals(target, Application.ExecutablePath, StringComparison.OrdinalIgnoreCase)) {
+            Install(target);
+            return;
+        }
         bool created;
         using (var mutex = new System.Threading.Mutex(true, "Local\\RDAXConnect", out created)) {
-            if (created) Application.Run(new ConnectWindow());
-            else MessageBox.Show("이미 실행 중입니다.", "RD-AX Connect");
+            if (created) Application.Run(new ConnectWindow(Array.IndexOf(args, "--tray") >= 0));
+            else MessageBox.Show("이미 실행 중입니다. 트레이 아이콘을 클릭하세요.", "RD-AX Connect");
         }
     }
 }

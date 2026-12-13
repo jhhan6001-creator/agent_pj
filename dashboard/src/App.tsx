@@ -10,12 +10,15 @@ import PipelineImprovePage from "./pages/PipelineImprovePage";
 import MyAiConnectionPage from "./pages/MyAiConnectionPage";
 import ScheduleCalendarPage from "./pages/ScheduleCalendarPage";
 import { clean } from "./components/ui";
+import { PageEnter } from "./components/motion";
 import { useAuth } from "./context/AuthContext";
 import MorePage from "./pages/MorePage";
 import { UndoProvider } from "./components/SwipeableRow";
 import { useMobileReconnect } from "./hooks/useMobileReconnect";
 
-export interface Toast { id: number; text: string; tone: "info" | "ok" | "err" }
+export interface Toast { id: number; text: string; tone: "info" | "ok" | "err"; leaving?: boolean }
+const TOAST_MS = 6000;
+const TOAST_OUT_MS = 220;
 
 export default function App() {
   const { me, can, error: authError, reload: reloadAuth } = useAuth();
@@ -32,8 +35,13 @@ export default function App() {
   const toast = useCallback((text: string, tone: Toast["tone"] = "info") => {
     const id = Date.now() + Math.random();
     setToasts((t) => [...t, { id, text: clean(text), tone }]);
-    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 6000);
-  }, []);
+    window.setTimeout(() => dismissToast(id), TOAST_MS);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Platform 1.0.2: 사라질 때도 오른쪽으로 빠지는 짧은 퇴장 애니메이션 후 제거 (누르면 바로 닫힘)
+  function dismissToast(id: number) {
+    setToasts((t) => t.map((x) => (x.id === id ? { ...x, leaving: true } : x)));
+    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), TOAST_OUT_MS);
+  }
 
   const loadProjects = useCallback(async () => {
     try {
@@ -110,6 +118,7 @@ export default function App() {
     <AppShell route={route} go={go} projects={projects} connected={connected} health={health} toast={toast} onChanged={bump}>
       {authError && <div className="mb-4 rounded-sm border border-rose-900/70 px-4 py-2 text-sm text-rose-300">{authError}</div>}
       {me && !me.active && <div className="mb-4 rounded-sm border border-rose-900/70 px-4 py-2 text-sm text-rose-300">비활성화된 계정입니다. 팀장에게 문의하세요.</div>}
+      <PageEnter k={route.page === "project" ? `p/${route.id}` : route.page}>
       {route.page === "home" && <StatusHome projects={projects} tick={tick} progress={progress} onOpen={open} toast={toast} reload={loadProjects} />}
       {route.page === "calendar" && <ScheduleCalendarPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "research" && <ResearchDbPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
@@ -120,13 +129,18 @@ export default function App() {
         <ProjectWorkspace key={route.id} projectId={route.id} project={project} tick={tick} progress={progress}
           toast={toast} reload={loadProjects} />
       )}
+      </PageEnter>
 
       <div className="fixed inset-x-3 z-[75] flex flex-col gap-2 max-md:!bottom-[calc(var(--tabbar-h)+0.75rem)] md:inset-x-auto md:bottom-4 md:right-4 md:w-96">
         {toasts.map((t) => (
-          <div key={t.id}
-            className={`rounded-sm border bg-ink-850 px-4 py-2.5 text-sm shadow-lg ${
+          <div key={t.id} role="status" onClick={() => dismissToast(t.id)} title="누르면 닫힙니다"
+            className={`relative cursor-pointer overflow-hidden rounded-sm border bg-ink-850 px-4 py-2.5 text-sm shadow-lg ${
+              t.leaving ? "toast-out" : "toast-in"} ${
               t.tone === "err" ? "border-rose-900/80 text-rose-200" : "border-line-strong text-zinc-100"}`}>
+            {t.tone === "ok" && <span className="mr-2 inline-block h-1.5 w-1.5 translate-y-[-1px] rounded-full bg-emerald-500" />}
+            {t.tone === "err" && <span className="mr-2 inline-block h-1.5 w-1.5 translate-y-[-1px] rounded-full bg-rose-500" />}
             {t.text}
+            <span className="toast-bar" style={{ ["--toast-ms" as string]: `${TOAST_MS}ms` }} />
           </div>
         ))}
       </div>

@@ -266,7 +266,7 @@ export interface Costs {
 }
 
 export interface ConnectStatus {
-  codex_allowed: boolean;
+  setup: boolean; reporting: boolean; codex_allowed: boolean;
   version: string;
   server: string;
   pending: boolean;

@@ -69,8 +69,8 @@ export default function BottleneckModal({ projects, initial, onClose, onSaved, t
   const active = projects.filter((p) => p.lifecycle_stage !== "ARCHIVED");
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-label="병목·지연 보고" className="w-[600px] max-w-full border border-line-inspect bg-ink-900">
+    <div className="overlay-in fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-label="병목·지연 보고" className="modal-in w-[600px] max-w-full border border-line-inspect bg-ink-900">
         <div className="flex min-h-[3.2rem] items-center border-b border-line px-5">
           <div>
             <div className="text-base font-semibold text-zinc-100">{resolving ? "병목 해소 처리" : editing ? "병목·지연 수정" : "병목·지연 보고"}</div>

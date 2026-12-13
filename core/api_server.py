@@ -590,6 +590,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             else:
                 yield
         finally:
+            status_store.close()
             if sweeper is not None:
                 sweeper.cancel()
             if hosted_mgr is not None:
@@ -1549,6 +1550,14 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         user = mcp_user(email)
         return bool(user and user["active"] and user["permissions"].get("use_personal_llm"))
 
+    from . import connect_status
+    status_store = connect_status.ConnectStatusStore(settings.db_path)
+    app.state.connect_status = status_store
+
+    def status_policy(email):
+        return {name for name in connect_status.allowed_providers()
+                if name not in ("codex", "gemini_cli") or engine.workers.prefs.allowed(email, "gemini" if name == "gemini_cli" else name)}
+
     install_connect_routes(app, settings, me_or_403, connect_allowed, rate_limited, engine, need, audit)
 
     def mcp_url() -> str:
@@ -2116,6 +2125,20 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     @app.get("/api/workers", dependencies=[Depends(need("view_team_pulse"))])
     async def workers_online() -> list[dict[str, Any]]:
         return hub.all_status()
+
+    # Connect 공급자 연결 상태 (Platform 1.4 / Connect 0.4 대비 뼈대, CONNECT_STATUS_ENABLED 기본 꺼짐)
+    def connect_device_identity(request: Request) -> str:
+        bearer = request.headers.get("authorization", "")
+        token = bearer[7:] if bearer.lower().startswith("bearer ") else ""
+        email = token_store.verify(token) if token else None
+        user = mcp_user(email) if email else None
+        if not user or not user["active"] or not user["permissions"].get("use_personal_llm"):
+            raise HTTPException(401, "유효한 개인 워커 토큰이 필요합니다.")
+        return user["email"]
+
+    connect_status.register_routes(
+        app, store=status_store, me_or_403=me_or_403, policy=status_policy,
+        device_identity=connect_device_identity, admin_dep=need("manage_users_permissions"), audit=audit_log)
 
     async def bridge_identity(request: Request) -> tuple[Any, dict]:
         notifier = app.state.notifier

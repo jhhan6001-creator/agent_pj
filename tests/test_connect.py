@@ -191,3 +191,24 @@ def device_ids(settings, token):
     from core.connect_devices import digest
     with sqlite3.connect(settings.db_path) as db:
         return {r[0] for r in db.execute("SELECT id FROM connect_devices WHERE token_hash=?", (digest(token),))}
+
+
+def test_setup_requires_pinned_build(settings, tmp_path, monkeypatch):
+    from hashlib import sha256
+    from core import connect_devices as devices
+
+    monkeypatch.setattr(devices, "ROOT", tmp_path)
+    release = tmp_path / "release"
+    release.mkdir()
+    file = release / f"RD-AX-Connect-{CONNECT}-Setup.exe"
+    file.write_bytes(b"MZ-test")
+    monkeypatch.setenv("CONNECT_SETUP_SHA256", sha256(file.read_bytes()).hexdigest())
+    settings.require_cf_access = True
+    engine = make_engine(settings)
+    engine.ops.upsert_user(KIM)
+    with TestClient(create_app(engine)) as c:
+        assert c.get(ME + "/setup", headers=KIM_H).content == b"MZ-test"
+        assert c.get(ME + "/setup", headers=LEE_H).status_code == 403
+        assert c.get(ME, headers=KIM_H).json()["setup"]
+    file.write_bytes(b"MZ-changed")
+    assert devices.approved_setup() is None

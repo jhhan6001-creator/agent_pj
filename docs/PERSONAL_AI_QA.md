@@ -2,7 +2,7 @@
 
 2026-12-13 KST · Codex · Platform 1.0.1 / Engine 2.0.0 · work 91a61d6과 main 085d4e9의 소스 트리 동일. 기존 [개인 AI 연결 결정](adr/004-hosted-personal-ai.md)을 검토하기 위한 자료다.
 
-> 1.0.1 기준 검토 기록이다. 이후 1.1.0에서 구독 비활성화 표시를 수정했다. 현재 [Connect 도입 결정](adr/006-connect.md)과 [설치 범위](CONNECT.md)를 우선한다.
+> 1.0.1 기준 검토 기록이다. 이후 1.1.0에서 구독 비활성화 표시를 수정했다. 현재 [Connect 도입 결정](adr/010-connect.md)과 [설치 범위](CONNECT.md)를 우선한다.
 
 ## 확인한 동작
 

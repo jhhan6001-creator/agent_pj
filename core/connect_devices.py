@@ -5,6 +5,7 @@ from contextlib import closing
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+import os
 import secrets
 import time
 from urllib.parse import urlsplit
@@ -15,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from .db_utils import connect, db_transaction
 from .versions import CONNECT
+from . import connect_status
 from .connect_jobs import install_jobs
 from .provider_admin import install_provider_admin
 
@@ -64,8 +66,26 @@ def bearer(request: Request) -> str:
     return value
 
 
+def approved_setup() -> bytes | None:
+    """Serve only an operator-pinned artifact for the current version."""
+    expected = os.environ.get("CONNECT_SETUP_SHA256", "").strip().lower()
+    if len(expected) != 64:
+        return None
+    try:
+        data = (ROOT / "release" / f"RD-AX-Connect-{CONNECT}-Setup.exe").read_bytes()
+    except OSError:
+        return None
+    return data if data.startswith(b"MZ") and sha256(data).hexdigest() == expected else None
+
+
 def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engine, need, audit):
     db = settings.db_path
+    dashboard = settings.public_url.rstrip("/")
+    setup = approved_setup()
+
+    def client_info():
+        return {"latest": CONNECT, "dashboard": dashboard, "reporting": connect_status.enabled()}
+
     origin = connect_origin(settings.worker_ws_url)
     with closing(connect(db)) as conn:
         conn.executescript("""
@@ -101,8 +121,17 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
             rows = conn.execute("SELECT id, hostname, version, seen, expires FROM connect_devices "
                                 "WHERE email=? AND expires>? ORDER BY seen DESC", (email, now)).fetchall()
             pair = conn.execute("SELECT expires FROM connect_pairs WHERE email=?", (email,)).fetchone()
-        return {"version": CONNECT, "server": origin, "codex_allowed": prefs.allowed(email, "codex"), "pending": bool(pair and pair[0] > now),
+        return {"version": CONNECT, "setup": bool(setup), "reporting": connect_status.enabled(), "server": origin, "codex_allowed": prefs.allowed(email, "codex"), "pending": bool(pair and pair[0] > now),
                 "devices": [{**dict(r), "job": jobs.status(r["id"]), "online": now - r["seen"] < OFFLINE_AFTER} for r in rows]}
+
+    @app.get("/api/me/connect/setup")
+    def download_setup(request: Request):
+        owner(request)
+        if not setup:
+            raise HTTPException(404, "승인된 설치 파일이 없습니다.")
+        return Response(setup, media_type="application/octet-stream", headers={
+            "Content-Disposition": f'attachment; filename="RD-AX-Connect-{CONNECT}-Setup.exe"',
+            "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
     @app.get("/api/me/connect/download")
     def package(request: Request):
@@ -160,7 +189,7 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
                          (secrets.token_hex(16), email, digest(token), info.hostname,
                           info.version, now + DEVICE_TTL, now))
         response.headers["Cache-Control"] = "no-store"
-        return {"email": email, "token": token}
+        return {**client_info(), "email": email, "token": token}
 
     def identify(conn, request: Request):
         token = bearer(request)
@@ -179,7 +208,7 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
                                        (int(time.time()), info.hostname, info.version, row["id"]))
                 if not updated.rowcount:
                     raise HTTPException(401, "등록이 해제되었습니다.")
-        return {"email": row["email"]}
+        return {**client_info(), "email": row["email"]}
 
     @app.post("/api/worker/connect/disconnect")
     def disconnect(request: Request):

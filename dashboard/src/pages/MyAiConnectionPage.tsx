@@ -365,14 +365,14 @@ function ConnectPanel({ toast }: { toast: Toast }) {
     <section className="border-b border-line">
       <SectionHead icon={<Cpu className="h-4 w-4 text-zinc-400" />}
         title={`RD-AX Connect${data ? " v" + data.version : ""} · 내 PC`}
-        desc="PC에서 실행과 결과 공유를 각각 승인합니다. Connect의 ‘AI 상태 확인 및 공유’에서 관리자에게 도구 상태를 알릴 수 있습니다." />
+        desc="PC에서 실행과 결과 공유를 각각 승인합니다. 설치 후 창을 닫아도 트레이에서 연결을 유지합니다." />
       <div className="space-y-3 px-6 py-4 text-sm">
         {error && <p role="alert" className="text-amber-300">{error} <button className="btn-ghost" onClick={refresh}>다시 확인</button></p>}
         {!error && !data && <p>등록된 PC 확인 중…</p>}
         {data && !data.server && <p>관리자에게 HTTPS 연결 주소 설정을 요청하세요.</p>}
         {data?.server && <>
           <div className="flex flex-wrap items-center gap-3">
-            <a className="btn-ghost" href="/api/me/connect/download"><Download className="h-4 w-4" />Windows 설치 ZIP</a>
+            <a className="btn-ghost" href={data.setup ? "/api/me/connect/setup" : "/api/me/connect/download"}><Download className="h-4 w-4" />{data.setup ? "Windows 설치 EXE" : "Windows 설치 ZIP"}</a>
             <button className="btn-primary" disabled={busy} onClick={() => change(async () => {
               const issued = await api.pairDevice();
               setCode(issued.code);
@@ -382,9 +382,10 @@ function ConnectPanel({ toast }: { toast: Toast }) {
               setCode("");
             })}>코드 취소</button>}
           </div>
-          <p className="text-xs leading-relaxed text-zinc-400">압축을 풀고 Install.cmd를 실행한 뒤, 앱의 서버 주소가 {data.server}인지 확인하고 코드를 붙여 넣으세요.</p>
+          <p className="text-xs leading-relaxed text-zinc-400">{data.setup ? "설치 파일을 실행한 뒤 서버 주소를 입력하세요." : "압축을 풀고 Install.cmd를 실행하세요."} 서버 주소 <strong>{data.server}</strong>를 확인하고 연결 코드를 붙여 넣으세요.</p>
           {/^(http:\/\/)(localhost|127\.0\.0\.1|\[::1\])/.test(data.server) &&
             <p className="text-xs text-amber-300">현재 설정은 서버 PC에서만 연결됩니다. 다른 PC에는 PUBLIC_WORKER_URL 설정이 필요합니다.</p>}
+          {data.reporting && <p className="text-xs text-zinc-400">PC의 ‘AI 상태 확인 및 공유’에서 도구별 상태를 공유할 수 있습니다.</p>}
           {code && <div className="max-w-lg space-y-2">
             <CopyLine text={code} label="연결 코드를" toast={toast} />
             <p className="text-xs text-amber-300">발급 후 5분간 한 번만 유효합니다. 공유하지 마세요. 새 코드를 발급하면 이전 코드는 만료됩니다.</p>

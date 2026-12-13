@@ -8,7 +8,7 @@ ADMIN = "/api/admin/providers"
 POLICY = ADMIN + "/" + KIM + "/codex"
 
 
-def test_reports_are_device_scoped_and_minimal(accounts):
+def test_reports_are_device_scoped_and_minimal(accounts, monkeypatch):
     c, engine = accounts
     token = claim(c, issue(c)).json()["token"]
     device = c.get(ME, headers=KIM_H).json()["devices"][0]
@@ -17,7 +17,11 @@ def test_reports_are_device_scoped_and_minimal(accounts):
     assert c.put(ADMIN + "/" + KIM + "/claude", json={"allowed": True}).status_code == 422
     assert c.put(ADMIN + "/nobody@example.com/codex", json={"allowed": False}).status_code == 404
     report = {"provider": "codex", "status": "authenticated"}
+    monkeypatch.delenv("CONNECT_STATUS_ENABLED", raising=False)
+    assert c.post(PC + "/report", headers=auth(token), json=report).status_code == 404
+    monkeypatch.setenv("CONNECT_STATUS_ENABLED", "true")
     assert c.post(PC + "/report", headers=auth(token), json=report).is_success
+    assert c.get(ME + "/providers", headers=KIM_H).json()["summary"]["usable"] == 1
     for bad in [{"provider": "gemini"}, {"provider": "agy"}, {"account": "private"}, {"status": "arbitrary"}]:
         assert c.post(PC + "/report", headers=auth(token), json={**report, **bad}).status_code == 422
     assert c.post(PC + "/report", headers=auth("wrong"), json=report).status_code == 401

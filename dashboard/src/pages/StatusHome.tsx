@@ -19,8 +19,10 @@ import SegmentedTrackBar from "../components/SegmentedTrackBar";
 import TeamPulseMatrix from "../components/TeamPulseMatrix";
 import { PageHeader, SIGNAL_META, clean } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { stagger } from "../lib/motion";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileStatusHome from "../components/MobileStatusHome";
+import { AnimatedNumber } from "../components/motion";
 
 function KpiCell({ label, value, onClick, tone = "text-white", sub, last = false }: {
   label: string; value: number | string; onClick?: () => void; tone?: string; sub?: string; last?: boolean;
@@ -31,7 +33,7 @@ function KpiCell({ label, value, onClick, tone = "text-white", sub, last = false
         {label}{onClick && <ArrowUpRight className="h-3.5 w-3.5 text-zinc-400" />}
       </div>
       <div className="mt-1 flex items-baseline gap-2">
-        <span className={`font-mono text-3xl font-semibold tabular-nums ${tone}`}>{value}</span>
+        <AnimatedNumber value={value} className={`font-mono text-3xl font-semibold tabular-nums transition-colors duration-300 ${tone}`} />
         {sub && <span className="truncate text-xs text-zinc-400">{sub}</span>}
       </div>
     </>
@@ -50,8 +52,8 @@ function NewIdeaModal({ onClose, onCreated, toast }: {
     catch (e: any) { toast(e.message, "err"); }
   };
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-label="새 아이디어방" className="w-[520px] max-w-full border border-line-inspect bg-ink-900">
+    <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-label="새 아이디어방" className="modal-in w-[520px] max-w-full border border-line-inspect bg-ink-900">
         <div className="flex h-12 items-center border-b border-line px-5">
           <span className="text-xs font-medium text-zinc-100">새 아이디어방</span>
           <button className="ml-auto rounded-sm p-1 text-zinc-400 hover:bg-ink-800" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
@@ -196,12 +198,12 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {shown.map((p) => {
+              {shown.map((p, i) => {
                 const s = segOf(p.project_id);
                 const cur = s?.segments[s.current_index];
                 const sig = SIGNAL_META[p.signal] ?? SIGNAL_META.ok;
                 return (
-                  <tr key={p.project_id} className="trow cursor-pointer hover:bg-ink-850" onClick={() => onOpen(p.project_id)}>
+                  <tr key={p.project_id} className="trow rise cursor-pointer hover:bg-ink-850" style={stagger(i, 40)} onClick={() => onOpen(p.project_id)}>
                     <td className="mono truncate px-4 text-zinc-400 max-lg:hidden">{p.project_code || "-"}</td>
                     <td className="px-4" title={clean(p.latest_intent)}>
                       <div className="flex min-w-0 items-center gap-2">
@@ -221,7 +223,7 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
                     </td>
                     <td className="px-4">
                       <span className={`inline-flex items-center gap-1.5 text-xs ${sig.text}`}>
-                        <span className={`h-1.5 w-1.5 rounded-full ${p.busy ? "animate-subtle bg-[#3B82F6]" : sig.dot}`} />
+                        <span className={`h-1.5 w-1.5 rounded-full ${p.busy ? "live-dot bg-[#3B82F6]" : sig.dot}`} />
                         {p.busy ? "실행 중" : sig.label}
                       </span>
                     </td>

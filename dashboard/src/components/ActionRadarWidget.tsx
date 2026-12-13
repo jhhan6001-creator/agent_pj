@@ -6,6 +6,7 @@ import { CalendarClock, Check, Plus, Radar, X } from "lucide-react";
 import { api, dday, type Milestones, type MMItem, type Project } from "../api/client";
 import { Card, Empty } from "./ui";
 import { DisciplineBadge } from "./TeamPulseWidget";
+import { AnimatedNumber } from "./motion";
 
 const SOURCE: Record<string, string> = { ai_detected: "AI 감지", slack_extracted: "Slack", manual: "직접" };
 
@@ -74,8 +75,9 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
             <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-rose-300">필요 미팅 ({data.meetings.length})</h3>
             {data.meetings.length === 0 ? <div className="text-xs text-zinc-400">지금 필요한 미팅이 없습니다.</div> : (
               <div className="grid gap-2 md:grid-cols-2">
-                {data.meetings.map((m) => (
-                  <div key={m.id} className="rounded-none border border-rose-700/50 bg-rose-950/20 p-3">
+                {data.meetings.map((m, i) => (
+                  <div key={m.id} className="rise rounded-none border border-rose-700/50 bg-rose-950/20 p-3 transition-colors duration-200 hover:border-rose-600/70"
+                    style={{ animationDelay: `${i * 40}ms` }}>
                     <div className="flex items-start gap-2">
                       <div className="min-w-0 flex-1">
                         <div className="text-sm font-semibold text-zinc-100">{m.title}</div>
@@ -105,10 +107,10 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
               작은 마일스톤 ({data.milestones.length})
               <span className="ml-auto flex items-center gap-2 font-normal text-zinc-400">
                 완료 {data.progress.done}/{data.progress.total}
-                <span className="h-1.5 w-28 overflow-hidden rounded-full bg-ink-800" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-                  <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
+                <span className="meter w-28" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                  <i style={{ width: `${pct}%` }} />
                 </span>
-                {pct}%
+                <AnimatedNumber value={pct} className="mono w-9 text-right" />%
               </span>
             </h3>
             {data.milestones.length === 0 ? <div className="text-xs text-zinc-400">열린 마일스톤이 없습니다. Slack 에 "TODO: …" 또는 "[ ] …" 로 쓰면 자동 등록됩니다.</div> : (
@@ -128,9 +130,9 @@ function MilestoneRow({ m, name, manage, onDone }: { m: MMItem; name: string; ma
   const d = dday(m.due_date);
   const tone = !d ? "text-zinc-400" : d.n < 0 ? "bg-rose-900/60 text-rose-200" : d.n <= 2 ? "bg-amber-900/60 text-amber-200" : "bg-ink-800 text-zinc-300";
   return (
-    <li className="flex items-center gap-2 px-3 py-2 text-sm">
+    <li className="flex items-center gap-2 px-3 py-2 text-sm transition-colors duration-150 hover:bg-ink-850">
       <button disabled={!manage} onClick={onDone} title={manage ? "완료로 표시" : "팀장만 변경할 수 있습니다"}
-        className="flex h-4 w-4 shrink-0 items-center justify-center rounded border border-zinc-600 hover:border-emerald-400 disabled:cursor-default disabled:hover:border-zinc-600" />
+        className="flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border border-zinc-600 transition-colors duration-150 hover:border-emerald-400 hover:bg-emerald-500/10 disabled:cursor-default disabled:hover:border-zinc-600" />
       <span className="min-w-0 flex-1 truncate text-zinc-200">{m.title}</span>
       <DisciplineBadge d={m.owner_discipline} />
       <span className="hidden text-xs text-zinc-400 md:inline">{name}</span>
