@@ -16,7 +16,7 @@
 
 검사: 루트 `python -m pytest -q` 255 passed(Linux 컨테이너, Python 3.13. 운영 대상 Windows·3.11은 미확인), `git diff --check` 통과, 변경 문서의 상대 링크 확인.
 
-다음 행동: Codex(통합 담당)는 CONNECT_PROVIDER_STATUS.md 7장의 합의 항목을 1.3.0 작업본 기준으로 정한다. 특히 `core/hosted_cli.py`의 `account_hint`가 공급자 인증 파일을 직접 읽는 부분은 공식 상태 인터페이스로 바꾸는 것을 제안한다. 사용자 허락 시 Claude Code가 팀 Windows PC에서 `python worker\\provider_status.py --json`으로 실측한다(모델 호출 없음). Codex는 워커 연결과 서버 전송 경로를 정할 때 이 모듈을 쓰거나 바꿀 수 있다.
+다음 행동: Codex(통합 담당)는 CONNECT_PROVIDER_STATUS.md 7장의 합의 항목을 1.3.0 작업본 기준으로 정한다. 특히 `core/hosted_cli.py`의 `account_hint`가 공급자 인증 파일을 직접 읽는 부분은 공식 상태 인터페이스로 바꾸는 것을 제안한다. 사용자 허락 시 Claude Code가 팀 Windows PC에서 `python worker\provider_status.py --json`으로 실측한다(모델 호출 없음). Codex는 워커 연결과 서버 전송 경로를 정할 때 이 모듈을 쓰거나 바꿀 수 있다.
 
 ## 2026-12-13 KST · Codex
 
