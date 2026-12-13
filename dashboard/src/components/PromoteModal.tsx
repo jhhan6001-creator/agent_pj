@@ -67,8 +67,8 @@ export default function PromoteModal({ projectId, onClose, toast, onDone }: {
   const track = d?.tracks.find((t) => t.track_type === f.track);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
-      <div role="dialog" aria-label="정식 프로젝트 등록" className="flex max-h-[90vh] w-[760px] max-w-full flex-col border border-line-inspect bg-ink-900">
+    <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <div role="dialog" aria-label="정식 프로젝트 등록" className="modal-in flex max-h-[90vh] w-[760px] max-w-full flex-col border border-line-inspect bg-ink-900">
         <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-5">
           <span className="text-xs font-medium text-[#A1A1AA]">Register</span>
           <span className="text-xs font-medium text-zinc-100">아이디어방 → 정식 프로젝트 등록</span>

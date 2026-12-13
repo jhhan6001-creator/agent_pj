@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>RD-AX Connect 화면 시안 (제안)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* 대시보드와 같은 hairline 토큰 (dashboard/tailwind.config.js) */
+:root { --bg:#09090B; --s1:#0E0E11; --s2:#141417; --s3:#1A1A1E; --line:#1F1F23; --line2:#2E2E34; --tx:#E4E4E7; --tx2:#A1A1AA; --tx3:#71717A;
+  --ok:#10B981; --run:#3B82F6; --warn:#F59E0B; --bad:#EF4444; --ease:cubic-bezier(0.16,1,0.3,1); }
+* { box-sizing: border-box; margin: 0; }
+body { background: #050506; color: var(--tx); font: 14px/1.55 Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; padding: 40px; }
+.mono { font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; font-variant-numeric: tabular-nums; }
+h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.lead { color: var(--tx2); font-size: 13px; margin-top: 4px; max-width: 920px; }
+.board { display: grid; grid-template-columns: repeat(3, max-content); gap: 40px 48px; margin-top: 32px; align-items: start; }
+.cap { font-size: 12px; color: var(--tx3); margin-bottom: 10px; letter-spacing: 0.02em; }
+.cap b { color: var(--tx2); font-weight: 600; margin-right: 6px; }
+.win { background: var(--s1); border: 1px solid var(--line2); width: 400px; }
+.wh { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+.wh .t { font-weight: 600; font-size: 14px; }
+.wh .sub { color: var(--tx3); font-size: 12px; margin-left: auto; }
+.row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.row:last-child { border-bottom: 0; }
+.dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.d-ok { background: var(--ok); } .d-run { background: var(--run); } .d-warn { background: var(--warn); } .d-bad { background: var(--bad); }
+.d-off { border: 1px solid #52525B; }
+.d-live { animation: breathe 2.4s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .35; } }
+.muted { color: var(--tx2); } .faint { color: var(--tx3); }
+.small { font-size: 12px; }
+.tag { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; font-size: 11px; color: var(--tx2); border: 1px solid var(--line2); border-radius: 2px; }
+.tag.ok { color: #A7F3D0; border-color: #065F46; } .tag.warn { color: #FCD34D; border-color: #78350F; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 2px; font-size: 13px; font-weight: 500;
+  border: 1px solid var(--line2); color: #D4D4D8; background: transparent; transition: background-color 120ms var(--ease), transform 120ms var(--ease); }
+.btn:hover { background: var(--s3); } .btn:active { transform: translateY(1px); }
+.btn.p { background: #F4F4F5; color: #09090B; border-color: #F4F4F5; } .btn.p:hover { background: #fff; }
+.btn.d { color: #FDA4AF; border-color: #881337; }
+.meter { height: 3px; background: var(--line); position: relative; overflow: hidden; }
+.meter i { position: absolute; inset: 0 auto 0 0; background: var(--tx); }
+.meter.warn i { background: var(--warn); }
+.kv { display: grid; grid-template-columns: 96px 1fr; gap: 6px 12px; font-size: 13px; }
+.kv dt { color: var(--tx3); } .kv dd { color: var(--tx); }
+.foot { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 14px; border-top: 1px solid var(--line); }
+.seg { display: flex; border-bottom: 1px solid var(--line); }
+.seg span { flex: 1; text-align: center; padding: 10px 0; font-size: 13px; color: var(--tx2); border-bottom: 1px solid transparent; margin-bottom: -1px; }
+.seg span.on { color: var(--tx); border-color: var(--tx); font-weight: 600; }
+.menu { background: #111114; border: 1px solid var(--line2); width: 300px; padding: 4px 0; box-shadow: 0 12px 32px rgba(0,0,0,.5); }
+.mi { display: flex; align-items: center; gap: 10px; padding: 7px 14px; font-size: 13px; }
+.mi:hover { background: var(--s3); }
+.mi .k { margin-left: auto; color: var(--tx3); font-size: 12px; }
+.sep { height: 1px; background: var(--line); margin: 4px 0; }
+.taskbar { display: flex; align-items: center; gap: 14px; height: 40px; padding: 0 14px; background: #1C1C1F; border: 1px solid var(--line2); width: 300px; justify-content: flex-end; }
+.ti { width: 16px; height: 16px; position: relative; }
+.legend { display: grid; grid-template-columns: 28px 1fr; gap: 10px 10px; align-items: center; font-size: 13px; margin-top: 14px; width: 300px; }
+.code { font-family: "JetBrains Mono", Consolas, monospace; font-size: 28px; letter-spacing: .3em; text-align: center; padding: 18px 0 6px; }
+.steps { display: flex; gap: 2px; padding: 12px 14px 0; }
+.steps i { flex: 1; height: 3px; background: var(--line2); } .steps i.on { background: var(--tx); }
+.check { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; font-size: 13px; }
+.box { width: 14px; height: 14px; border: 1px solid #52525B; border-radius: 2px; flex: none; margin-top: 3px; display: grid; place-items: center; }
+.box.on { background: var(--tx); border-color: var(--tx); }
+.box.on::after { content: ""; width: 6px; height: 3px; border-left: 1.5px solid #09090B; border-bottom: 1.5px solid #09090B; transform: rotate(-45deg) translate(1px,-1px); }
+.note { padding: 10px 14px; font-size: 12px; color: var(--tx2); border-top: 1px solid var(--line); }
+.toast { width: 360px; background: var(--s2); border: 1px solid var(--line2); padding: 12px 14px; position: relative; overflow: hidden; }
+.toast .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--tx2); transform-origin: left; animation: shrink 8s linear infinite; opacity: .5; }
+@keyframes shrink { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.sweep { position: relative; overflow: hidden; } .sweep::after { content: ""; position: absolute; inset: 0; width: 50%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); animation: sw 1.8s ease-in-out infinite; }
+@keyframes sw { from { transform: translateX(-100%); } to { transform: translateX(220%); } }
+@media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<h1>RD-AX Connect 화면 시안 <span class="faint" style="font-size:14px;font-weight:400">· 제안 · Platform 1.4 / Connect 0.4 대비</span></h1>
+<p class="lead">대시보드와 같은 hairline 톤(1px 선 · 직각 · 모노크롬 + 상태색 4개)을 Windows 트레이 앱에 옮긴 화면 안입니다. 실제 구현은 Codex(Connect 프로그램)와 Antigravity(설치기·트레이·바로가기)가 맡고, 이 시안은 배치·문구·상태 표현을 맞추기 위한 기준입니다. 연결 상태 필드는 docs/CONNECT_PROVIDER_STATUS.md(PR 25 초안)를 따릅니다.</p>
+
+<div class="board">
+
+<!-- ① 트레이 아이콘 상태 -->
+<div>
+  <div class="cap"><b>①</b>트레이 아이콘 4상태 (16px, 단색 글리프 + 상태 점)</div>
+  <div class="taskbar">
+    <svg class="ti" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="none" stroke="#E4E4E7" stroke-width="1.5"/><rect x="5" y="5" width="6" height="6" fill="#E4E4E7"/><circle cx="13" cy="13" r="2.6" fill="#10B981" stroke="#1C1C1F"/></svg>
+    <svg class="ti" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="none" stroke="#E4E4E7" stroke-width="1.5"/><rect x="5" y="5" width="6" height="6" fill="#E4E4E7"/><circle class="d-live" cx="13" cy="13" r="2.6" fill="#3B82F6" stroke="#1C1C1F"/></svg>
+    <svg class="ti" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="none" stroke="#E4E4E7" stroke-width="1.5"/><rect x="5" y="5" width="6" height="6" fill="#E4E4E7"/><circle cx="13" cy="13" r="2.6" fill="#F59E0B" stroke="#1C1C1F"/></svg>
+    <svg class="ti" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="none" stroke="#71717A" stroke-width="1.5" stroke-dasharray="2 1.5"/></svg>
+    <span class="mono faint">오후 4:30</span>
+  </div>
+  <div class="legend">
+    <span class="dot d-ok" style="justify-self:center"></span><span>연결됨 · 승인된 기기, 허용 공급자 1개 이상 사용 가능</span>
+    <span class="dot d-run" style="justify-self:center"></span><span>작업 중 · 점이 천천히 호흡 (깜빡임 금지)</span>
+    <span class="dot d-warn" style="justify-self:center"></span><span>확인 필요 · 로그인 만료, 실행 승인 대기, 한도 80% 이상</span>
+    <span class="dot d-off" style="justify-self:center"></span><span>끊김 · 서버 연결 없음, 일시 중지, 계정 정지(점선 글리프)</span>
+  </div>
+  <p class="small faint" style="width:300px;margin-top:12px">글리프는 로고 제공 시 교체합니다. 색만으로 구분하지 않도록 끊김 상태는 점선 외곽, 툴팁에 상태 문장을 씁니다.</p>
+</div>
+
+<!-- ② 트레이 우클릭 메뉴 -->
+<div>
+  <div class="cap"><b>②</b>트레이 우클릭 메뉴</div>
+  <div class="menu">
+    <div class="mi" style="padding:10px 14px"><span class="dot d-ok"></span><div><div style="font-weight:600">연결됨</div><div class="small faint">김연구 · 개발PC-01 · 2분 전 확인</div></div></div>
+    <div class="sep"></div>
+    <div class="mi">대시보드 열기<span class="k">기본 브라우저</span></div>
+    <div class="mi">연결 상태 보기…</div>
+    <div class="mi"><span>실행 승인 요청</span><span class="tag warn" style="margin-left:auto">2건</span></div>
+    <div class="sep"></div>
+    <div class="mi">일시 중지<span class="k">1시간 · 오늘 · 다시 켤 때까지 ›</span></div>
+    <div class="mi">설정…</div>
+    <div class="mi">도움말과 진단 기록 내보내기</div>
+    <div class="sep"></div>
+    <div class="mi faint">Connect 0.4.0 · 최신</div>
+    <div class="mi">종료</div>
+  </div>
+  <p class="small faint" style="width:300px;margin-top:12px">왼쪽 클릭은 ③ 상태 창을 트레이 위에 띄웁니다. 메뉴 첫 줄은 상태 문장 하나로 요약하고 세부는 창에 둡니다.</p>
+</div>
+
+<!-- ③ 상태 창 -->
+<div>
+  <div class="cap"><b>③</b>상태 창 (트레이 왼쪽 클릭 · 400×560 · 아래에서 8px 올라오며 등장)</div>
+  <div class="win">
+    <div class="wh"><span class="dot d-ok"></span><span class="t">RD-AX Connect</span><span class="sub">개발PC-01 · 승인됨</span></div>
+    <div class="seg"><span class="on">연결 상태</span><span>승인 2</span><span>기록</span><span>설정</span></div>
+    <div class="row">
+      <span class="dot d-ok"></span>
+      <div style="flex:1;min-width:0">
+        <div style="display:flex;gap:6px;align-items:center"><b style="font-weight:600">Codex</b><span class="mono faint">0.177.0</span><span class="tag ok" style="margin-left:auto">사용 가능</span></div>
+        <div class="small muted">구독 로그인 · Plus <span class="faint">(공식 확인)</span></div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:6px"><div class="meter" style="flex:1"><i style="width:34%"></i></div><span class="mono faint">5시간 34% · 2시간 후 초기화</span></div>
+      </div>
+    </div>
+    <div class="row">
+      <span class="dot d-warn"></span>
+      <div style="flex:1;min-width:0">
+        <div style="display:flex;gap:6px;align-items:center"><b style="font-weight:600">Claude Code</b><span class="mono faint">2.1.341</span><span class="tag warn" style="margin-left:auto">관리자 미허용</span></div>
+        <div class="small muted">로그인됨 · 요금제 <span class="faint">미확인</span> · 한도 정보 없음</div>
+      </div>
+    </div>
+    <div class="row">
+      <span class="dot d-off"></span>
+      <div style="flex:1;min-width:0">
+        <div style="display:flex;gap:6px;align-items:center"><b style="font-weight:600">Antigravity</b><span class="mono faint">1.5.29</span><span class="tag" style="margin-left:auto">확인 안 됨</span></div>
+        <div class="small muted">로그인 여부를 자동으로 확인할 수 없습니다.</div>
+      </div>
+      <button class="btn" style="height:28px">다시 확인</button>
+    </div>
+    <div class="row">
+      <span class="dot d-off"></span>
+      <div style="flex:1;min-width:0">
+        <div style="display:flex;gap:6px;align-items:center"><b style="font-weight:600">Gemini CLI</b><span class="tag" style="margin-left:auto">설치 안 됨</span></div>
+        <div class="small muted">개인 Google 계정은 지원이 중단되었습니다. 기업 계정만 연결할 수 있습니다.</div>
+      </div>
+    </div>
+    <div class="note">마지막 자동 확인 <span class="mono">16:28</span> · 30분마다 · 모델을 호출하지 않습니다. 최근 작업 성공 <span class="mono">15:51</span> (Codex)</div>
+    <div class="foot"><button class="btn">진단 기록</button><button class="btn p">대시보드 열기</button></div>
+  </div>
+</div>
+
+<!-- ④ 실행 승인 -->
+<div>
+  <div class="cap"><b>④</b>실행 승인 (대시보드·Slack 요청 → 내 PC)</div>
+  <div class="win">
+    <div class="wh"><span class="dot d-warn"></span><span class="t">이 PC에서 실행할까요?</span><span class="sub mono">요청 14:02</span></div>
+    <div style="padding:14px">
+      <dl class="kv">
+        <dt>요청</dt><dd>대시보드 · 김연구 (본인)</dd>
+        <dt>과제</dt><dd>RF 리프팅 PoC</dd>
+        <dt>공급자</dt><dd>Codex · 내 구독 <span class="faint">(추가 비용 없음)</span></dd>
+        <dt>할 일</dt><dd>회로 블록도 초안 검토 질문 1건</dd>
+        <dt>폴더 접근</dt><dd>없음</dd>
+        <dt>예상 한도</dt><dd><span class="mono">5시간 창 34% → 약 37%</span></dd>
+      </dl>
+    </div>
+    <div class="note">결과는 이 PC에 먼저 저장됩니다. 팀 공유는 실행 후 따로 묻습니다.</div>
+    <div class="foot"><button class="btn d" style="margin-right:auto">거절</button><button class="btn">이번만 허용</button><button class="btn p">이 과제는 항상 허용</button></div>
+  </div>
+</div>
+
+<!-- ⑤ 결과 공유 승인 · 유료 API 동의 -->
+<div>
+  <div class="cap"><b>⑤</b>결과 공유 승인 (실행 승인과 분리)</div>
+  <div class="win">
+    <div class="wh"><span class="dot d-ok"></span><span class="t">결과를 팀과 공유할까요?</span><span class="sub mono">완료 14:03</span></div>
+    <div style="padding:12px 14px" class="small muted">회로 블록도 초안 검토 · Codex · 41초</div>
+    <div style="margin:0 14px 12px;border:1px solid var(--line);padding:10px 12px;font-size:13px;max-height:96px;overflow:hidden;color:#D4D4D8">
+      1) 부스트 컨버터 출력단에 과전압 보호가 없습니다. TVS 다이오드 추가를 권합니다.<br>2) RF 드라이버 IC 방열 경로가 …
+    </div>
+    <div class="check"><span class="box on"></span><span>과제 'RF 리프팅 PoC' 산출물로 등록</span></div>
+    <div class="check"><span class="box"></span><span>Slack 과제 채널에도 요약 게시</span></div>
+    <div class="foot"><button class="btn" style="margin-right:auto">공유 안 함</button><button class="btn">수정 후 공유</button><button class="btn p">공유</button></div>
+  </div>
+  <div class="cap" style="margin-top:28px"><b>⑤-b</b>유료 API 전환 동의 (구독 한도 소진 시에만)</div>
+  <div class="win">
+    <div class="wh"><span class="dot d-warn"></span><span class="t">구독 한도를 모두 썼습니다</span></div>
+    <div style="padding:12px 14px;font-size:13px">2시간 뒤 초기화됩니다. 기다리지 않으려면 <b>팀 API 키</b>로 실행할 수 있으며 이 작업은 약 <span class="mono">$0.04</span>가 청구됩니다.</div>
+    <div class="foot"><button class="btn" style="margin-right:auto">기다리기</button><button class="btn p">이번만 유료로 실행</button></div>
+  </div>
+</div>
+
+<!-- ⑥ 설치·기기 등록 -->
+<div>
+  <div class="cap"><b>⑥</b>설치 마지막 단계 → 기기 등록 (Antigravity 설치기와 연결)</div>
+  <div class="win">
+    <div class="steps"><i class="on"></i><i class="on"></i><i class="on"></i><i class="sweep on" style="background:#3F3F46"></i></div>
+    <div class="wh" style="border-bottom:0"><span class="t">이 PC를 내 계정에 등록합니다</span><span class="sub">4 / 4</span></div>
+    <div style="padding:0 14px" class="small muted">브라우저가 열리면 대시보드에서 아래 코드가 같은지 확인하고 [등록]을 누르세요. 관리자 승인이 필요한 조직은 승인 후 사용할 수 있습니다.</div>
+    <div class="code">K7Q-42M</div>
+    <div style="text-align:center" class="small faint">10분 동안 유효 · <span class="mono">09:41</span> 남음</div>
+    <div class="check" style="margin-top:8px"><span class="box on"></span><span>Windows 시작 시 Connect 자동 실행 <span class="faint">(나중에 설정에서 변경)</span></span></div>
+    <div class="check"><span class="box on"></span><span>바탕화면에 'RD-AX 대시보드' 바로가기</span></div>
+    <div class="foot"><button class="btn" style="margin-right:auto">나중에</button><button class="btn">코드 복사</button><button class="btn p">브라우저에서 등록</button></div>
+  </div>
+  <div class="cap" style="margin-top:28px"><b>⑥-b</b>등록 상태 알림 (Windows 알림 대신 트레이 위 토스트 · 8초)</div>
+  <div class="toast"><span class="dot d-ok" style="display:inline-block;margin-right:8px"></span>개발PC-01 등록이 승인되었습니다. 이제 대시보드에서 내 PC로 질문할 수 있습니다.<span class="bar"></span></div>
+</div>
+
+</div>
+</body>
+</html>

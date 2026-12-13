@@ -20,6 +20,7 @@ import TeamPulseMatrix from "./TeamPulseMatrix";
 import { SIGNAL_META, clean } from "./ui";
 import type { InspectKey } from "./InspectorDrawer";
 import { useAuth } from "../context/AuthContext";
+import { AnimatedNumber } from "./motion";
 
 type Chip = "all" | "active" | "pending" | "bottleneck" | "milestone" | "idea";
 type Tab = "projects" | "team" | "ai";
@@ -41,7 +42,7 @@ function Kpi({ label, value, tone = "text-white", sub, onClick }: { label: strin
     <button onClick={onClick} className="flex min-h-[5.2rem] flex-col justify-center px-4 py-3 text-left transition-colors active:bg-[#1C1C21]">
       <span className="flex items-center gap-1 text-sm text-[#A1A1AA]">{label}<ArrowUpRight className="h-3.5 w-3.5 text-zinc-500" /></span>
       <span className="flex items-baseline gap-2">
-        <span className={`font-mono text-[1.75rem] font-semibold leading-tight tabular-nums ${tone}`}>{value}</span>
+        <AnimatedNumber value={value} className={`font-mono text-[1.75rem] font-semibold leading-tight tabular-nums transition-colors duration-300 ${tone}`} />
         {sub && <span className="truncate text-xs text-zinc-400">{sub}</span>}
       </span>
     </button>
@@ -139,7 +140,7 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
       {runningN > 0 && (
         <button onClick={() => setInspect("agent_runs")}
           className="flex min-h-[44px] w-full items-center gap-2 border-b border-[#1E3A8A]/60 bg-[#0B1220] px-4 text-left text-sm text-[#BFDBFE]">
-          <span className="h-2 w-2 shrink-0 animate-subtle rounded-full bg-[#3B82F6]" />
+          <span className="h-2 w-2 shrink-0 live-dot rounded-full bg-[#3B82F6]" />
           <span className="shrink-0 font-semibold">AI 작업 {runningN}건 실행 중</span>
           <span className="min-w-0 flex-1 truncate text-xs text-[#93C5FD]">{clean(lastMsg?.message)}</span>
           <ChevronRight className="h-4 w-4 shrink-0" />
@@ -255,7 +256,7 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
                             {dd ? ` · ${dd.label}` : ""}
                           </span>
                           <span className={`inline-flex shrink-0 items-center gap-1 text-xs ${p.busy ? "text-[#93C5FD]" : sig.text}`}>
-                            <span className={`h-1.5 w-1.5 rounded-full ${p.busy ? "animate-subtle bg-[#3B82F6]" : sig.dot}`} />
+                            <span className={`h-1.5 w-1.5 rounded-full ${p.busy ? "live-dot bg-[#3B82F6]" : sig.dot}`} />
                             {p.busy ? "실행 중" : sig.label}
                           </span>
                         </span>

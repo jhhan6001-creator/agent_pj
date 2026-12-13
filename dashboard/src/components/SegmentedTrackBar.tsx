@@ -1,10 +1,12 @@
 // v0.8 멀티-트랙 세그먼트 진행 바 — 트랙 단계 수(4~5)만큼 얇은 직사각형(h-2, gap 2px)
 // 완료 #E4E4E7 · 진행 중 #3B82F6(subtle pulse) · 반려·충돌 #EF4444 · 대기 #27272A · 호버 시 단계명/산출물 수/반려 사유
+// Platform 1.0.2: 칸이 왼쪽부터 순서대로 차오르고, 진행 중 칸은 깜빡임 대신 밝은 띠가 지나간다. 호버한 칸만 밝게.
 import type { Segment } from "../api/client";
+import { AnimatedNumber } from "./motion";
 
 const TONE: Record<string, string> = {
   done: "bg-seg-done",
-  in_progress: "bg-seg-run animate-subtle",
+  in_progress: "bg-seg-run seg-run-live",
   waiting: "bg-seg-run",
   conflict: "bg-seg-bad",
   todo: "bg-seg-todo",
@@ -22,13 +24,14 @@ export default function SegmentedTrackBar({ segments, pct, note, compact = false
   if (!segments.length) return <span className="mono text-zinc-400">-</span>;
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <div className={`flex gap-[2px] ${compact ? "w-24" : "w-36"}`} role="img"
+      <div className={`seg-wrap flex gap-[2px] ${compact ? "w-24" : "w-36"}`} role="img"
         aria-label={segments.map((s) => `${s.label} ${LABEL[s.status]}`).join(", ")}>
-        {segments.map((s) => (
-          <div key={s.key} title={segmentTip(s)} className={`h-2 flex-1 ${TONE[s.status] ?? TONE.todo}`} />
+        {segments.map((s, i) => (
+          <div key={s.key} title={segmentTip(s)} style={{ animationDelay: `${i * 70}ms` }}
+            className={`seg-cell h-2 flex-1 ${TONE[s.status] ?? TONE.todo}`} />
         ))}
       </div>
-      {pct !== undefined && <span className="mono w-9 text-right text-zinc-300">{pct}%</span>}
+      {pct !== undefined && <span className="mono w-9 text-right text-zinc-300"><AnimatedNumber value={pct} />%</span>}
       {note && <span className="truncate text-xs text-zinc-400">{note}</span>}
     </div>
   );

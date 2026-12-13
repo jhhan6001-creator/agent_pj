@@ -152,3 +152,111 @@ body { font-family: theme("fontFamily.sans"); background: #09090B; color: #E4E4E
 /* vaul 바텀 시트 */
 [data-vaul-drawer] { touch-action: none; }
 [data-vaul-drawer] .sheet-scroll { touch-action: pan-y; overscroll-behavior: contain; }
+
+/* ================================================================ Platform 1.0.2 · 모션 계층
+   원칙: 헤어라인 톤 유지 — 글로우·그라데이션·바운스 대신 1px 선, 명도, 짧은 이동(≤6px)으로만 반응한다.
+   시간: 즉각 반응 120ms · 상태 전환 200ms · 등장 240~420ms · 데이터 채움 600ms. 감속 곡선 --ease-out.
+   prefers-reduced-motion: reduce 이면 맨 아래 전역 스위치가 모든 애니메이션·전환을 끄고 최종 상태만 그린다. */
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --t-fast: 120ms;
+  --t-base: 200ms;
+  --t-enter: 260ms;
+  --t-fill: 640ms;
+}
+
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes slide-out-right { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(16px); } }
+@keyframes fill-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes fill-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes skel { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.9; } }
+@keyframes tick { 0% { color: #FFFFFF; } 100% { color: inherit; } }
+@keyframes tick-line { from { transform: scaleX(1); opacity: 0.9; } to { transform: scaleX(0); opacity: 0; } }
+@keyframes march { from { background-position: 0 0; } to { background-position: 17px 0; } }
+@keyframes live-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+/* 페이지 전환: 투명도만 (transform 을 쓰면 안쪽 fixed 모달·인스펙터 기준이 흔들린다) */
+.page-enter { animation: fade-in var(--t-enter) var(--ease-out) both; }
+/* 섹션·행 등장 (style={stagger(i)} 로 순차) */
+.rise { animation: rise var(--t-enter) var(--ease-out) both; }
+.overlay-in { animation: fade-in var(--t-base) var(--ease-out) both; }
+.modal-in { animation: pop var(--t-enter) var(--ease-out) both; }
+
+/* 토스트: 오른쪽 아래에서 올라오고, 사라질 때 오른쪽으로 빠진다 */
+.toast-in { animation: rise var(--t-enter) var(--ease-out) both; }
+.toast-out { animation: slide-out-right 220ms var(--ease-in-out) both; }
+.toast-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; transform-origin: left; background: currentColor; opacity: 0.35;
+  animation: tick-line var(--toast-ms, 6000ms) linear both; }
+
+/* 숫자 갱신: 값이 바뀐 순간 흰색에서 원래 색으로 */
+.num-tick { animation: tick 900ms var(--ease-out); }
+
+/* 로딩 자리표시 */
+.skel { display: inline-block; border-radius: 1px; background: #1F1F25; animation: skel 1.4s var(--ease-in-out) infinite both; }
+
+/* 진행 세그먼트: 왼쪽부터 차오름 · 진행 중 칸은 밝은 1px 띠가 지나간다(불투명도 깜빡임 대신) */
+.seg-cell { transform-origin: left center; animation: fill-x var(--t-fill) var(--ease-out) both;
+  transition: background-color var(--t-base) var(--ease-out), filter var(--t-fast) var(--ease-out); }
+.seg-run-live { position: relative; overflow: hidden; }
+.seg-run-live::after { content: ""; position: absolute; inset: 0; width: 60%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent);
+  animation: sweep 1.8s var(--ease-in-out) infinite; }
+.seg-wrap:hover .seg-cell { filter: brightness(0.75); }
+.seg-wrap .seg-cell:hover { filter: brightness(1.25); }
+
+/* 24시간 블록·7일 스파크: 아래에서 자라남 */
+.grow-y { transform-origin: bottom; transform-box: fill-box; animation: fill-y 520ms var(--ease-out) both; }
+.block-cell { transform-origin: bottom; animation: fill-y 420ms var(--ease-out) both; transition: filter var(--t-fast) var(--ease-out); }
+.block-row:hover .block-cell { filter: brightness(1.35); }
+.block-now { box-shadow: inset 0 -1px 0 #E4E4E7; }
+
+/* 완료율 막대: 폭이 부드럽게 따라온다 */
+.meter { position: relative; display: block; height: 4px; overflow: hidden; background: #1F1F23; }
+.meter > i { position: absolute; inset: 0 auto 0 0; background: #E4E4E7; transition: width var(--t-fill) var(--ease-out); }
+
+/* 실시간 점: 부드러운 명도 호흡 */
+.live-dot { animation: live-dot 2.4s var(--ease-in-out) infinite; }
+
+/* 행·셀 반응: 호버 명도 · 클릭 순간 살짝 눌림 */
+.drow, .trow, .kpi-cell { transition: background-color var(--t-fast) var(--ease-out); }
+.kpi-cell { position: relative; }
+.kpi-cell::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: #E4E4E7;
+  transform: scaleX(0); transform-origin: left; transition: transform var(--t-base) var(--ease-out); }
+button.kpi-cell:hover::after, button.kpi-cell:focus-visible::after { transform: scaleX(1); }
+.btn { transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out),
+  color var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-out); }
+.btn:not(:disabled):active { transform: translateY(1px); }
+
+/* 좌측 메뉴 활성 표시: 왼쪽 2px 선이 위아래로 미끄러진다 */
+.nav-ind { position: absolute; left: 0; width: 2px; background: #E4E4E7; transition: transform 280ms var(--ease-out), height 280ms var(--ease-out), opacity var(--t-base); }
+
+/* 키보드 초점: 1px 흰 외곽선 (마우스 클릭에는 표시하지 않음) */
+:where(button, a, select, input, textarea, [tabindex]):focus-visible { outline: 1px solid #E4E4E7; outline-offset: 1px; }
+
+/* 달력: 일정 막대 등장 · 호버 시 테두리 밝힘 · 미해소 병목 사선이 천천히 흐름 · 보기 전환 시 페이드 */
+.fc .fc-view-harness .fc-view { animation: fade-in var(--t-enter) var(--ease-out) both; }
+.fc .fc-event { animation: rise 320ms var(--ease-out) both; transition: border-color var(--t-fast) var(--ease-out),
+  background-color var(--t-fast) var(--ease-out), filter var(--t-fast) var(--ease-out); }
+.fc .fc-event:hover { filter: brightness(1.2); }
+.fc .ev-milestone:hover { border-color: #FFFFFF; }
+/* 이음매 없는 사선 타일(17px) — 기존 v0.85 색 그대로, 위치만 한 타일씩 이동 */
+.fc .ev-bottleneck:not(.ev-bn-resolved) { background-color: rgba(245,158,11,0.06);
+  background-image: linear-gradient(135deg, rgba(245,158,11,0.16) 25%, transparent 25%, transparent 50%, rgba(245,158,11,0.16) 50%, rgba(245,158,11,0.16) 75%, transparent 75%);
+  background-size: 17px 17px; animation: rise 320ms var(--ease-out) both, march 2.4s linear infinite; }
+.fc .ev-bottleneck.ev-alert-red:not(.ev-bn-resolved) { background-color: rgba(239,68,68,0.06);
+  background-image: linear-gradient(135deg, rgba(239,68,68,0.18) 25%, transparent 25%, transparent 50%, rgba(239,68,68,0.18) 50%, rgba(239,68,68,0.18) 75%, transparent 75%); }
+.fc .fc-list-event.ev-bottleneck { background-image: none !important; animation: rise 320ms var(--ease-out) both; }
+.fc .fc-daygrid-day { transition: background-color var(--t-fast) var(--ease-out); }
+.fc .fc-daygrid-day:hover { background-color: rgba(228,228,231,0.025); }
+.fc .fc-day-today .fc-daygrid-day-frame { box-shadow: inset 0 1px 0 #3B82F6; }
+.fc .fc-button { transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out), color var(--t-fast); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important;
+    transition-duration: 1ms !important; scroll-behavior: auto !important; }
+  .seg-run-live::after, .toast-bar { display: none; }
+}
