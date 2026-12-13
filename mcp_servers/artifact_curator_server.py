@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from core.versions import CURRENT  # noqa: E402
 from core.blackboard import Blackboard, safe_name  # noqa: E402
 from core.mcp_response import guarded_sync  # noqa: E402
 from core.config import PROJECT_ROOT, Settings, load_settings  # noqa: E402
@@ -209,6 +210,7 @@ class ArtifactCuratorService:
         self.bb.get_project(project_id)  # 과제가 없으면 만든다
         version = self.bb.next_version(project_id, "detail")
         artifact = Artifact(
+            release=CURRENT,
             artifact_id=f"art_{safe_name(project_id)}_detail_v{version}", project_id=project_id,
             artifact_type="detail", version=version, author=author or CURATOR, author_model="python:artifact_curator",
             status="verified",

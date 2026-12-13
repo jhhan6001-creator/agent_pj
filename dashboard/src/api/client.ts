@@ -68,7 +68,10 @@ export interface AiAuthSession {
   verification_url: string; user_code: string; message: string; expires_in_s: number;
 }
 
+interface Release { platform_version: string; engine_version: string; build: string | null }
+
 export interface Project {
+  release?: Release | null;
   is_private?: boolean;
   project_id: string;
   project_name: string;
@@ -188,6 +191,7 @@ export interface SpecDiff {
 }
 
 export interface Artifact {
+  release?: Release | null;
   artifact_id: string;
   artifact_type: string;
   version: number;
@@ -252,6 +256,9 @@ export interface Me { email: string | null; local: boolean; cf_access_required: 
 export interface Health {
   ok: boolean;
   version: string;
+  platform_version?: string;
+  engine_version?: string;
+  build?: string | null;
   mock: boolean;
   slack: boolean;
   providers: string[];

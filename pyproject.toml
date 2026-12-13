@@ -45,3 +45,6 @@ testpaths = ["tests"]
 
 [tool.setuptools]
 packages = ["core", "agents", "adapters", "mcp_servers"]
+
+[tool.setuptools.package-data]
+core = ["versions.toml"]

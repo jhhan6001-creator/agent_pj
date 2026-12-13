@@ -136,7 +136,8 @@ def test_config_and_version(tmp_path, monkeypatch):
     from core.config import load_settings
     from core.hosted_cli import build_manager
 
-    assert VERSION == "1.0.1"
+    from core.versions import PLATFORM
+    assert VERSION == PLATFORM
     assert "HOSTED_GEMINI_CLOUD_PROJECT=" in (ROOT / ".env.example").read_text(encoding="utf-8")
     monkeypatch.setenv("HOSTED_GEMINI_CLOUD_PROJECT", "team-gcp-1")
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))

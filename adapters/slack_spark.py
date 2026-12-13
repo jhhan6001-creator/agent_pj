@@ -7,6 +7,7 @@ import logging
 import re
 from typing import Any
 
+from core.versions import CURRENT
 from core.engine import PROMOTE
 from core.llm_clients import system_scope
 from core.schemas import Actor, Artifact, SummaryCard
@@ -230,6 +231,7 @@ class SlackSpark:
         path = bb.artifacts_dir(project_id) / f"{artifact_id}.md"
         title = "Slack 기술 제안"
         bb.save_artifact(Artifact(
+            release=CURRENT,
             artifact_id=artifact_id, project_id=project_id, artifact_type="detail", version=version,
             author=Actor(id=user, name=name, role="ai_agent", is_human=False),
             author_model=f"worker:{model}" if model else "system:summary", content_path=str(path),

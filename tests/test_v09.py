@@ -181,6 +181,12 @@ async def test_thread_spark_and_cross_model_relay(settings, monkeypatch):
     assert (await engine.mcp.search_knowledge("check", pid))[0]["source_file"] == "team_rules.md"
 
     call = listener(adapter, "on_mention")
+    from core.versions import CURRENT
+    await call({"channel": CHANNEL, "ts": "1796976002.555555", "user": BOB,
+                "text": "<@U0BOT09> 버전"}, slack, {"team_id": TEAM})
+    info = slack.chat_postEphemeral.await_args.kwargs["text"]
+    assert f"Platform v{CURRENT.platform_version} · AX Engine v{CURRENT.engine_version}" in info
+    slack.chat_postEphemeral.reset_mock()
     promote_event = {"channel": CHANNEL, "thread_ts": ROOT_TS, "text": "<@U0BOT09> 정식과제 발의"}
     await call({**promote_event, "ts": "1796976003.123456", "user": BOB}, slack, {"team_id": TEAM})
     assert engine.ax.lifecycle(pid) == "IDEA"

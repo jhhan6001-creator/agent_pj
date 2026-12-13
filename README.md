@@ -1,4 +1,10 @@
-# rd-ax-core — 뷰티디바이스 선행연구팀 AI/AX Core v0.61
+# RD-AX — 뷰티디바이스 선행연구팀 AI/AX
+
+[공동 개발 기준서](PROJECT_CONTEXT.md) · [개발 현황](docs/DEVELOPMENT_STATUS.md) · [구조도](docs/ARCHITECTURE.md) · [설계 결정](docs/adr/README.md)
+
+[현재 Platform 및 AX Engine 버전](core/versions.toml) · [버전 관리 정책](docs/VERSION_POLICY.md) · [Platform 변경 이력](docs/CHANGELOG_PLATFORM.md) · [Engine 변경 이력](docs/CHANGELOG_ENGINE.md)
+
+PC 점검은 [엔진 기능 확인](docs/v1_0_PC_확인_가이드.md)과 [Gemini 연결 확인](docs/v1_0_1_PC_확인_가이드.md)을 참고하세요.
 
 팀장 1인의 미니 AX 환경에서 시작해, 팀원이 Slack 으로 합류해도 Core 수정 없이 확장할 수 있는
 경량 멀티 에이전트 코어와 Slack Socket Mode 어댑터입니다. 구현 명세는 [`docs/ai_ax_core_v0_1.md`](docs/ai_ax_core_v0_1.md),
@@ -7,7 +13,7 @@ v0.3(외부 리서치·계산/WBS 엑셀 MCP, 사내 KB 일괄 적재, Stage 2)�
 v0.4(웹 지휘통제실 + 팀장 전용 Antigravity HTTP MCP 연동)는 [`docs/ai_ax_v0_4_antigravity.md`](docs/ai_ax_v0_4_antigravity.md) 입니다.
 v0.5(Cloudflare Tunnel + Access 외부 배포, 보안 강화, 24시간 감시·자동 복구)는 [`docs/ai_ax_v0_5_24.md`](docs/ai_ax_v0_5_24.md) 입니다.
 v0.61(안정화·사용편의: Qdrant 단일 점유, SQLite WAL, PPT COM 락, LLM 재시도·비용 차단기, 작업 중단/재시도, doctor, 자동 백업)은 [`docs/ai_ax_v0_61.md`](docs/ai_ax_v0_61.md) 입니다.
-최신 PC 확인 순서는 [`docs/v0_61_PC_확인_가이드.md`](docs/v0_61_PC_확인_가이드.md), 이전 버전은 [`docs/v0_5_PC_확인_가이드.md`](docs/v0_5_PC_확인_가이드.md) (v0.4 는 [`docs/v0_4_PC_확인_가이드.md`](docs/v0_4_PC_확인_가이드.md), v0.3 은 [`docs/v0_3_PC_확인_가이드.md`](docs/v0_3_PC_확인_가이드.md), v0.2 는 [`docs/v0_2_PC_확인_가이드.md`](docs/v0_2_PC_확인_가이드.md)) 를 보세요.
+과거 v0.61 PC 확인 순서는 [`docs/v0_61_PC_확인_가이드.md`](docs/v0_61_PC_확인_가이드.md), 이전 버전은 [`docs/v0_5_PC_확인_가이드.md`](docs/v0_5_PC_확인_가이드.md) (v0.4 는 [`docs/v0_4_PC_확인_가이드.md`](docs/v0_4_PC_확인_가이드.md), v0.3 은 [`docs/v0_3_PC_확인_가이드.md`](docs/v0_3_PC_확인_가이드.md), v0.2 는 [`docs/v0_2_PC_확인_가이드.md`](docs/v0_2_PC_확인_가이드.md)) 를 보세요.
 
 ## 구조
 

@@ -212,6 +212,9 @@ async def test_surgical_revision_updates_only_targeted_discipline(settings):
     engine = make_engine(settings)
     res = await engine.handle_event(_event("RF 디바이스 PoC 제안 부탁해", project="p_surg"))
     assert res.kind == "gate" and res.gate["kind"] == "ppt_approval"
+    from core.versions import CURRENT
+    assert engine.bb.get_project("p_surg").release == CURRENT
+    assert all(a.release == CURRENT for a in engine.bb.list_artifacts("p_surg"))
     before = {a.artifact_type: a.version for a in engine.bb.list_artifacts("p_surg")}
     assert before["hw"] == 1 and before["me"] == 1 and before["research"] == 1
 
@@ -255,6 +258,7 @@ def test_v10_terminology_brief_and_version():
     })
     assert "목적: 42℃ 균일 가열 검증" in md
     assert "최종 산출물: Benchtop + 컨셉 예상도 + 임원 보고 PPT" in md
-    assert VERSION == "1.0.1"
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == "1.0.1"
+    from core.versions import PLATFORM
+    assert VERSION == PLATFORM
+    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == VERSION
     assert (ROOT / "docs" / "v1_0_PC_확인_가이드.md").is_file()

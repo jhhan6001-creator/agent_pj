@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 
+from core.versions import CURRENT
 from core.blackboard import Blackboard
 from core.config import Provider, Settings
 from core.llm_clients import LLMClientProtocol
@@ -509,6 +510,7 @@ class AgentRunner:
             if img_usage:
                 usage = {**usage, "concept_image": str(concept_path), "image_model": img_usage.get("model", "")}
         artifact = Artifact(
+            release=CURRENT,
             artifact_id=artifact_id,
             project_id=project.project_id,
             artifact_type=spec.artifact_type,
