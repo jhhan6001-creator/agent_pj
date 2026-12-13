@@ -89,6 +89,21 @@ class WorkerPrefs:
         self._lock = threading.RLock()
         self._conn = db_connect(self.db_path)
 
+        self._conn.execute("CREATE TABLE IF NOT EXISTS subscription_blocks("
+                           "email TEXT NOT NULL, engine TEXT NOT NULL, PRIMARY KEY(email, engine))")
+
+    def allowed(self, email: str, engine: str) -> bool:
+        with self._lock:
+            return engine in ENGINES and not self._conn.execute(
+                "SELECT 1 FROM subscription_blocks WHERE email=? AND engine=?",
+                (email.strip().lower(), engine)).fetchone()
+
+    def set_allowed(self, email: str, engine: str, allowed: bool) -> None:
+        with self._lock, self._conn:
+            sql = ("DELETE FROM subscription_blocks WHERE email=? AND engine=?" if allowed else
+                   "INSERT OR IGNORE INTO subscription_blocks VALUES(?,?)")
+            self._conn.execute(sql, (email.strip().lower(), engine))
+
     def close(self) -> None:
         self._conn.close()
 
@@ -176,7 +191,7 @@ class WorkerHub:
         conns = self.connections(email)
         if not conns:
             return None
-        engines = [e for c in conns for e in c.engines]
+        engines = [e for c in conns for e in c.engines if not self.prefs or self.prefs.allowed(email, e)]
         if not engines:
             return None
         pref = (self.prefs.get(email).get("preferred_engine") if self.prefs else "") or ""
@@ -213,6 +228,8 @@ class WorkerHub:
         engine = self.pick_engine(email, provider)
         if private_file and conns and engine not in conns[0].engines:
             engine = conns[0].default_engine or next(iter(conns[0].engines), None)
+        if engine and self.prefs and not self.prefs.allowed(email, engine):
+            raise WorkerError("관리자가 이 개인 구독 사용을 제한했습니다.")
         if not conns or not engine:
             raise WorkerError("연결된 워커가 없습니다.")
         conn = min((c for c in conns if engine in c.engines), key=lambda c: c.jobs, default=conns[0])

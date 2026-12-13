@@ -109,7 +109,7 @@ function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCh
           <div className="text-lg font-semibold text-zinc-100">{CARD_TITLE[engine]}</div>
           <div className="text-xs text-zinc-400">{CARD_SUB[engine]}</div>
         </div>
-        <StatusBadge p={p} />
+        {p.allowed === false ? <span className="text-xs text-amber-300">관리자 차단</span> : <StatusBadge p={p} />}
       </div>
 
       {connected && !live && (
@@ -119,7 +119,7 @@ function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCh
             최근 확인 {p.last_verified_at ? fmtAgo(p.last_verified_at) : "-"}{p.last_used_at ? ` · 마지막 사용 ${fmtAgo(p.last_used_at)}` : ""}
           </div>
           <div className="flex flex-wrap gap-2">
-            <button className="btn-ghost touch" disabled={!!busy} onClick={test}>{busy === "test" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}연결 테스트</button>
+            <button className="btn-ghost touch" disabled={p.allowed === false || !!busy} onClick={test}>{busy === "test" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}연결 테스트</button>
             <button className="btn-danger touch" disabled={!!busy} onClick={disconnect}>연결 해제</button>
           </div>
         </div>
@@ -129,7 +129,7 @@ function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCh
         <div className="mt-3 space-y-2">
           {p.status === "expired" && <div className="text-xs text-amber-300">구독 로그인이 만료되었습니다. 다시 연결해 주세요.</div>}
           {p.last_error && p.status !== "connected" && <div className="text-xs text-zinc-400" title={p.last_error}>최근 오류: {p.last_error.slice(0, 120)}</div>}
-          <button className="btn-primary touch" disabled={!p.installed || !!busy} onClick={start}>
+          <button className="btn-primary touch" disabled={p.allowed === false || !p.installed || !!busy} onClick={start}>
             {busy === "start" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}브라우저로 연결
           </button>
           {!p.installed && <div className="text-xs text-zinc-400">서버 PC 에 {engine} CLI 가 아직 없습니다. 관리자에게 설치를 요청하세요.</div>}
@@ -365,7 +365,7 @@ function ConnectPanel({ toast }: { toast: Toast }) {
     <section className="border-b border-line">
       <SectionHead icon={<Cpu className="h-4 w-4 text-zinc-400" />}
         title={`RD-AX Connect${data ? " v" + data.version : ""} · 내 PC`}
-        desc="내 PC의 Codex로 질문합니다. PC에서 실행과 결과 공유를 각각 승인합니다." />
+        desc="PC에서 실행과 결과 공유를 각각 승인합니다. Connect의 ‘AI 상태 확인 및 공유’에서 관리자에게 도구 상태를 알릴 수 있습니다." />
       <div className="space-y-3 px-6 py-4 text-sm">
         {error && <p role="alert" className="text-amber-300">{error} <button className="btn-ghost" onClick={refresh}>다시 확인</button></p>}
         {!error && !data && <p>등록된 PC 확인 중…</p>}
@@ -407,7 +407,7 @@ function ConnectPanel({ toast }: { toast: Toast }) {
                 {d.job.state !== "running" && <button className="btn-ghost" disabled={busy}
                   onClick={() => change(async () => { await api.clearConnect(d.id, d.job!.id); })}>
                   {d.job.state === "pending" ? "요청 취소" : "기록 지우기"}</button>}
-              </div> : d.version !== data.version ? <p className="w-full">새 Windows ZIP으로 업데이트하면 Codex를 사용할 수 있습니다.</p> :
+              </div> : data.codex_allowed === false ? <p className="w-full text-amber-300">관리자가 Codex 개인 구독 사용을 차단했습니다.</p> : d.version !== data.version ? <p className="w-full">새 Windows ZIP으로 업데이트하면 Codex를 사용할 수 있습니다.</p> :
                 d.online && <form className="w-full space-y-2" onSubmit={event => {
                   event.preventDefault();
                   const form = event.currentTarget;

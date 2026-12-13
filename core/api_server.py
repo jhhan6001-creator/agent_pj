@@ -1549,7 +1549,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         user = mcp_user(email)
         return bool(user and user["active"] and user["permissions"].get("use_personal_llm"))
 
-    install_connect_routes(app, settings, me_or_403, connect_allowed, rate_limited)
+    install_connect_routes(app, settings, me_or_403, connect_allowed, rate_limited, engine, need, audit)
 
     def mcp_url() -> str:
         if settings.public_mcp_url:

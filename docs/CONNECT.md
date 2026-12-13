@@ -1,14 +1,14 @@
-# RD-AX Connect 0.3.0 · Windows 시험판
+# RD-AX Connect 0.4.0 · Windows 시험판
 
 본인 PC에 질문을 보내고 두 번의 승인으로 Codex 실행과 답변 공유를 관리한다. 서버는 단일 API 프로세스로 운영한다.
 
 ## 서버 준비
 
-- Platform 1.3.0 소스와 dashboard/dist, connect/windows를 함께 설치한다. 기존 1.0.1 서버에는 Connect 경로가 없다. AX Engine은 2.0.0을 유지한다.
+- Platform 1.4.0 소스와 dashboard/dist, connect/windows를 함께 설치한다. 기존 1.0.1 서버에는 Connect 경로가 없다. AX Engine은 2.0.0을 유지한다.
 - 기존 인증된 대시보드에서 팀원 이메일을 등록하고 개인 AI 사용 권한을 부여한다. LEAD_EMAILS에 등록된 팀장도 사용 가능하다. 로컬 관리자 접속은 설정된 첫 팀장 주소를 사용한다.
 - 대시보드에는 회사 로그인을 적용한다. 외부 환경에서는 Cloudflare Access JWT 발급자·대상을 설정해 검증하고 프록시를 거치지 않는 외부 원본 접근은 차단한다.
 - 다른 PC에서 접속하려면 기존 PUBLIC_WORKER_URL을 확인한다. 예를 들어 `wss://pc.example.org/ws/worker`이면 Connect 주소는 `https://pc.example.org`이다. 미지정 시 PUBLIC_MCP_URL, PUBLIC_URL 순서로 호스트를 결정한다. 로컬 기본값은 같은 PC의 루프백 전용이다.
-- PC에서 HTTPS POST로 `/api/worker/connect/claim`, `/api/worker/connect/ping`, `/api/worker/connect/disconnect`, `/api/worker/connect/jobs`와 그 하위 요청 경로에 접속할 수 있어야 한다. 해당 경로는 앱의 Bearer 인증을 사용하므로 브라우저 로그인으로 리디렉션하지 않는다. `/api/me/connect` 하위 관리 경로는 대시보드 인증을 유지한다. 프록시에서 인증 헤더 및 요청·응답 본문을 로그에 남기지 않는다.
+- PC에서 HTTPS POST로 `/api/worker/connect/claim`, `/api/worker/connect/ping`, `/api/worker/connect/report`, `/api/worker/connect/disconnect`, `/api/worker/connect/jobs`와 그 하위 요청 경로에 접속할 수 있어야 한다. 해당 경로는 앱의 Bearer 인증을 사용하므로 브라우저 로그인으로 리디렉션하지 않는다. `/api/me/connect` 하위 관리 경로는 대시보드 인증을 유지한다. 프록시에서 인증 헤더 및 요청·응답 본문을 로그에 남기지 않는다.
 - 백업 후 시작하면 SQLite에 account_policy, signup_requests, connect_pairs와 connect_devices, 계정 비활성화·삭제 시 연결을 지우는 트리거가 추가된다. 기존 워커 설정은 유지된다.
 
 ## 관리자 승인제 적용
@@ -27,6 +27,14 @@
 3. 앱의 서버 주소와 대시보드 안내 주소를 대조한다. 별도 시험 ZIP은 주소를 직접 입력한다. PC 이름을 확인한 뒤 **연결 코드 발급**을 누른다. 코드를 앱에 붙여 넣고 **이 PC 연결**을 클릭한다. 코드는 5분간 한 번만 유효하며 재발급하면 이전 코드는 무효가 된다. 타인에게 전달하지 않는다.
 4. 앱의 이메일과 대시보드 기기를 확인한다. 앱은 30초마다 상태를 전송한다. 창을 닫으면 전송을 중단하고 마지막 전송 90초 뒤부터 오프라인으로 판정한다. 화면 갱신에는 최대 15초가 더 걸린다.
 5. 다시 열려면 시작 메뉴에서 RD-AX Connect를 찾거나 `%LOCALAPPDATA%\RD-AX Connect\RD-AX Connect.exe`를 실행한다. 등록은 최대 90일간 유지된다. PC마다 별도로 코드를 발급한다.
+
+## AI 연결 현황과 상태 공유
+
+1. PC에서 Connect 0.4.0으로 업데이트하고 **AI 상태 확인 및 공유**를 누른다. 본인이 설치한 공식 실행 파일을 선택한다. 프로그램 이름만으로 배포처의 신뢰성을 확인할 수 없으므로 출처가 불분명한 파일은 실행하지 않는다.
+2. codex.exe는 login status의 ChatGPT 로그인 표시를, claude.exe는 auth status의 성공 종료를 확인한다. gemini.exe, agy.exe와 .cmd 파일은 선택한 파일의 이름으로 설치 여부만 보고한다. 도구별로 한 번씩 진행한다.
+3. 서버 주소와 결과를 검토한 뒤 공유한다. 기기별로 마지막 보고가 남는다. 로그인 변경 후 다시 공유하고 이전 보고를 모두 지우려면 기기 등록을 해제한다. 미보고, 미확인, 확인 실패는 구독 만료를 뜻하지 않는다.
+4. **관리자 모드 → AI 연결 현황**에서 활성 팀원을 검색한다. PC 온라인 상태와 로그인 확인 시각을 구분한다. 현황은 30초마다 갱신된다. PC의 Codex 성공 시각에는 답변 공유를 거절한 실행도 포함한다.
+5. Codex 또는 Gemini CLI 허용 체크를 해제하고 확인하면 해당 사용자의 새 구독 실행을 차단한다. Connect는 Codex만 실행한다. 기존 서버 구독 및 워커는 허용된 다른 구독이나 별도 API 비용 정책의 영향을 받을 수 있다. 대기 중 차단된 요청은 취소할 수 있고 만료 전에 다시 허용하면 실행할 수 있다. Claude Code와 Antigravity는 상태 확인 전용이다.
 
 ## Codex 질문 시험
 

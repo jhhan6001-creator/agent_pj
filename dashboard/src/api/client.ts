@@ -51,7 +51,21 @@ export interface MyWorker {
 }
 // v0.92 서버 호스팅 「내 AI 연결」 (GPT · Gemini 전용, 브라우저 로그인)
 export type HostedEngine = "codex" | "gemini";
+export interface ProviderOverview {
+  version: string;
+  hosted_enabled: boolean;
+  members: {
+    name: string; email: string; eligible: boolean; enabled: boolean;
+    policy: Record<HostedEngine, boolean>;
+    hosted: Pick<CliProfile, "engine" | "status" | "installed" | "last_verified_at" | "last_used_at">[];
+    devices: {
+      hostname: string; version: string; seen: number; online: boolean; last_success: number | null;
+      reports: Record<string, { status: string; checked: number }>;
+    }[];
+  }[];
+}
 export interface CliProfile {
+  allowed: boolean;
   engine: HostedEngine; label: string; short: string; flow: "device_poll" | "code_submit"; installed: boolean;
   status: "connected" | "disconnected" | "expired" | string; account_hint: string; last_verified_at: string;
   last_used_at: string; last_error: string;
@@ -252,6 +266,7 @@ export interface Costs {
 }
 
 export interface ConnectStatus {
+  codex_allowed: boolean;
   version: string;
   server: string;
   pending: boolean;
@@ -577,6 +592,9 @@ export const api = {
     "GET", "/api/admin/permissions"),
   putPermissions: (changes: Record<string, Record<string, boolean>>) =>
     req<{ roles: Record<string, Record<string, boolean>> }>("PUT", "/api/admin/permissions", changes),
+  providerOverview: () => req<ProviderOverview>("GET", "/api/admin/providers"),
+  setSubscription: (email: string, provider: HostedEngine, allowed: boolean) =>
+    req("PUT", "/api/admin/providers/" + enc(email) + "/" + provider, { allowed }),
   signup: () => req("POST", "/api/auth/signup", {}),
   setApproval: (required: boolean) => req("PUT", "/api/admin/approval", { required }),
   approveSignup: (email: string) => req("POST", `/api/admin/users/${enc(email)}/approve`, {}),

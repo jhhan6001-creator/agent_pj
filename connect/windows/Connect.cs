@@ -32,6 +32,12 @@ internal sealed class Reply {
     [DataMember] public bool ok;
 }
 
+[DataContract]
+internal sealed class ProviderReport {
+    [DataMember] public string provider;
+    [DataMember] public string status;
+}
+
 internal static class DeviceApi {
     public const string Version = "__CONNECT_VERSION__";
     static readonly HttpClient Client = new HttpClient(new HttpClientHandler {
@@ -47,11 +53,12 @@ internal static class DeviceApi {
         return url.GetLeftPart(UriPartial.Authority);
     }
 
-    public static async Task<Reply> Post(string origin, string action, string secret, string decision = null, string answer = null) {
+    public static async Task<Reply> Post(string origin, string action, string secret, string decision = null, string answer = null, ProviderReport report = null) {
         using (var request = new HttpRequestMessage(HttpMethod.Post, Origin(origin) + "/api/worker/connect/" + action)) {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
             using (var buf = new MemoryStream()) {
-                new DataContractJsonSerializer(typeof(Payload)).WriteObject(buf, new Payload { action=decision, answer=answer });
+                if (report != null) new DataContractJsonSerializer(typeof(ProviderReport)).WriteObject(buf, report);
+                else new DataContractJsonSerializer(typeof(Payload)).WriteObject(buf, new Payload { action=decision, answer=answer });
                 request.Content = new ByteArrayContent(buf.ToArray());
                 request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
             }
@@ -61,7 +68,7 @@ internal static class DeviceApi {
                 using (var stream = await response.Content.ReadAsStreamAsync()) {
                     var result = (Reply)new DataContractJsonSerializer(typeof(Reply)).ReadObject(stream);
                     if (result == null ||
-                        ((action == "disconnect" || decision != null) ? !result.ok : String.IsNullOrEmpty(result.email)) ||
+                        ((action == "disconnect" || decision != null || report != null) ? !result.ok : String.IsNullOrEmpty(result.email)) ||
                         (action == "claim" && !Regex.IsMatch(result.token ?? "", @"^rdc_[a-zA-Z0-9_-]{43}$")))
                         throw new InvalidDataException();
                     return result;
@@ -77,6 +84,7 @@ internal sealed class ConnectWindow : Form {
     readonly TextBox server = new TextBox();
     readonly TextBox code = new TextBox { MaxLength = 32, UseSystemPasswordChar = true };
     readonly Button action = new Button { FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(22,82,159), ForeColor = Color.White };
+    readonly Button reportProvider = new Button { Text = "AI 상태 확인 및 공유", FlatStyle = FlatStyle.Flat };
     readonly Button checkJob = new Button { Text = "Codex 요청 확인", FlatStyle = FlatStyle.Flat };
     readonly Button forget = new Button { Text = "이 PC에서만 삭제", FlatStyle = FlatStyle.Flat };
     readonly Label state = new Label();
@@ -109,6 +117,10 @@ internal sealed class ConnectWindow : Form {
         Put(detail, 155, 25);
         Put(code, 183, 30);
         Put(checkJob, 181, 36);
+        checkJob.Width = 210;
+        reportProvider.SetBounds(245, 181, 219, 36);
+        Controls.Add(reportProvider);
+        reportProvider.Click += async delegate { await ReportProvider(); };
         checkJob.Click += async delegate { await CheckJob(); };
         Put(action, 223, 40);
         Put(state, 277, 51);
@@ -155,6 +167,8 @@ internal sealed class ConnectWindow : Form {
         code.Visible = token == null;
         checkJob.Visible = token != null;
         checkJob.Enabled = !busy;
+        reportProvider.Visible = token != null;
+        reportProvider.Enabled = !busy;
         detail.Text = token == null ? "일회용 연결 코드" : "등록된 PC  ·  " + (online ? "온라인" : "연결 확인 중");
         action.Enabled = !busy;
         action.Text = token == null ? "이 PC 연결" : "등록 해제";
@@ -236,6 +250,41 @@ internal sealed class ConnectWindow : Form {
             form.ActiveControl = no;
             return form.ShowDialog() == DialogResult.OK;
         }
+    }
+
+    async Task ReportProvider() {
+        if (busy || token == null) return;
+        busy = true;
+        Render("공식 CLI를 선택하세요.", false);
+        string message = "상태를 공유하지 않았습니다.";
+        try {
+            using (var picker = new OpenFileDialog {
+                Title = "공식 설치본 선택 · Codex, Claude Code, Gemini CLI, Antigravity",
+                Filter = "AI CLI|codex.exe;claude.exe;gemini.exe;agy.exe;codex.cmd;claude.cmd;gemini.cmd;agy.cmd"
+            }) {
+                if (picker.ShowDialog() != DialogResult.OK) return;
+                string exe = picker.FileName;
+                string name = Path.GetFileName(exe).ToLowerInvariant();
+                if (!Regex.IsMatch(name, @"^(codex|claude|gemini|agy)\.(exe|cmd)$") || new Uri(exe).IsUnc) return;
+                string provider = Path.GetFileNameWithoutExtension(name);
+                string status = "installed";
+                if (name == "codex.exe" || name == "claude.exe") {
+                    if (!Confirm(exe + "\n공식 설치본인지 확인하세요. 이 프로그램으로 로그인 상태를 확인할까요?")) return;
+                    Render("로그인 상태 확인 중…", false);
+                    status = await Task.Run(() => LocalCodex.CheckLogin(exe));
+                }
+                string label = status == "authenticated" ? "인증 확인" :
+                    status == "installed" ? "설치 확인 · 로그인 미확인" : "설치 확인 · 인증 확인 실패";
+                string origin = DeviceApi.Origin(server.Text);
+                if (!Confirm(origin + "\n" + provider + " · " + label +
+                    "\n관리자에게 이 기기의 도구 이름과 상태를 공유할까요? 경로와 명령 출력은 전송하지 않습니다.")) return;
+                var result = await DeviceApi.Post(origin, "report", token, report: new ProviderReport {
+                    provider = provider, status = status
+                });
+                message = result == null ? "기기 등록을 확인하세요." : provider + " · " + label + " 공유 완료";
+            }
+        } catch { message = "상태 전송 실패. 서버 버전과 연결을 확인하세요."; }
+        finally { busy = false; Render(message, false); }
     }
 
     async Task CheckJob() {
@@ -320,6 +369,22 @@ internal static class LocalCodex {
                 if (!process.HasExited) process.Kill();
             }
         }
+    }
+
+    public static string CheckLogin(string exe) {
+        string cwd = Path.Combine(Path.GetTempPath(), "rdax-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(cwd);
+        try {
+            string name = Path.GetFileName(exe).ToLowerInvariant();
+            if (name == "claude.exe") {
+                Invoke(exe, cwd, "auth status", null, 10000);
+                return "authenticated";
+            }
+            if (name == "codex.exe" && Regex.IsMatch(Invoke(exe, cwd, "login status", null, 10000),
+                    @"(?im)^Logged in using ChatGPT\s*$")) return "authenticated";
+            return "unknown";
+        } catch { return "unknown"; }
+        finally { try { Directory.Delete(cwd, true); } catch (IOException) { } }
     }
 
     public static string Run(string exe, string question) {

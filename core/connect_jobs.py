@@ -52,10 +52,14 @@ class Jobs:
             self.items.pop(device, None)
 
 
-def install_jobs(app, db, owner, identify, rate_limited, offline_after):
+def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs):
     jobs = Jobs()
     me = "/api/me/connect/devices/{device_id}/jobs"
     pc = "/api/worker/connect/jobs"
+
+    def require_codex(email):
+        if not prefs.allowed(email, "codex"):
+            raise HTTPException(403, "관리자가 Codex 개인 구독 사용을 제한했습니다.")
 
     def owned(conn, email, device_id):
         row = conn.execute("SELECT version, seen FROM connect_devices WHERE id=? AND email=? AND expires>?",
@@ -67,6 +71,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after):
     @app.post(me, dependencies=[Depends(rate_limited)])
     def submit(device_id: str, data: Question, request: Request):
         email = owner(request)
+        require_codex(email)
         prompt = data.prompt.strip()
         if not prompt or any(not c.isprintable() and c not in "\n\r\t" for c in prompt):
             raise HTTPException(422, "일반 텍스트로 질문을 입력하세요.")
@@ -96,6 +101,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after):
         response.headers["Cache-Control"] = "no-store"
         with closing(connect(db)) as conn, jobs.lock:
             row = identify(conn, request)
+            require_codex(row["email"])
             job = jobs.current(row["id"])
             return {"email": row["email"], "job": job.id, "prompt": job.prompt} if job and job.state == "pending" else {"email": row["email"]}
 
@@ -104,11 +110,17 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after):
         with closing(connect(db)) as conn, jobs.lock:
             row = identify(conn, request)
             job = jobs.current(row["id"])
+            if data.action == "start":
+                require_codex(row["email"])
             expected = "pending" if data.action in ("start", "decline") else "running"
             if not job or job.id != job_id or job.state != expected:
                 raise HTTPException(409, "만료되었거나 이미 처리했습니다.")
             if (data.action == "complete") != bool(data.answer.strip()):
                 raise HTTPException(422, "응답 본문을 확인하세요.")
+            if data.action in ("complete", "withheld"):
+                with conn:
+                    conn.execute("INSERT OR REPLACE INTO device_success SELECT id,? FROM connect_devices WHERE id=?",
+                                 (int(time.time()), row["id"]))
             job.state = "running" if data.action == "start" else data.action
             job.answer = data.answer if data.action == "complete" else ""
             job.expires = int(time.monotonic()) + 300

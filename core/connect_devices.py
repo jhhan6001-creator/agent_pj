@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from .db_utils import connect, db_transaction
 from .versions import CONNECT
 from .connect_jobs import install_jobs
+from .provider_admin import install_provider_admin
 
 PAIR_TTL = 300
 OFFLINE_AFTER = 90
@@ -63,7 +64,7 @@ def bearer(request: Request) -> str:
     return value
 
 
-def install_connect_routes(app, settings, me_or_403, allowed, rate_limited):
+def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engine, need, audit):
     db = settings.db_path
     origin = connect_origin(settings.worker_ws_url)
     with closing(connect(db)) as conn:
@@ -100,7 +101,7 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited):
             rows = conn.execute("SELECT id, hostname, version, seen, expires FROM connect_devices "
                                 "WHERE email=? AND expires>? ORDER BY seen DESC", (email, now)).fetchall()
             pair = conn.execute("SELECT expires FROM connect_pairs WHERE email=?", (email,)).fetchone()
-        return {"version": CONNECT, "server": origin, "pending": bool(pair and pair[0] > now),
+        return {"version": CONNECT, "server": origin, "codex_allowed": prefs.allowed(email, "codex"), "pending": bool(pair and pair[0] > now),
                 "devices": [{**dict(r), "job": jobs.status(r["id"]), "online": now - r["seen"] < OFFLINE_AFTER} for r in rows]}
 
     @app.get("/api/me/connect/download")
@@ -188,4 +189,6 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited):
         jobs.forget(row["id"])
         return {"ok": True}
 
-    jobs = install_jobs(app, db, owner, identify, rate_limited, OFFLINE_AFTER)
+    prefs = engine.workers.prefs
+    install_provider_admin(app, engine, need, identify, audit, allowed, OFFLINE_AFTER)
+    jobs = install_jobs(app, db, owner, identify, rate_limited, OFFLINE_AFTER, prefs)

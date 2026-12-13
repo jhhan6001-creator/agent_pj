@@ -2,6 +2,13 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Codex · AI 연결 현황
+
+4afb187에서 codex/connect-v0.4 분기. Platform 1.4.0, Connect 0.4.0, Engine 2.0.0 유지. [관리자와 팀원 사용법](CONNECT.md) · [구독 권한 범위](adr/009-provider-status.md). Claude Code PR #23과 #25의 검토를 참고했다.
+
+- npm ci 및 빌드 성공, 큰 번들 경고. 첫 전체 검사에서 빌드 중 dist 누락, 두 번째는 기존 인증 테스트의 SQLite I/O 오류 1회 발생. 단독 재검사 통과, 새 임시 경로에서 전체 pytest 259개 통과, 경고 3건. I/O 오류 원인은 미확정이다.
+- Mono와 임시 서버, 모의 CLI로 Codex와 Claude 인증 보고 및 계정 힌트 비노출, 한글 질문, 해제 확인. Windows 실설치, 실제 구독, 브라우저 조작과 운영 배포는 미검증이다. 실제 계정 확인 전 시험판으로 취급한다.
+
 ## 2026-12-14 KST · Codex · 가입 승인 시험
 
 - [공통 계획 PR #24](https://github.com/jhhan6001-creator/agent_pj/pull/24)는 PROJECT_CONTEXT.md만 변경했다. main과 production의 a681c30을 확인했다. 브랜치 동기화와 운영 서버 재시작은 별도다.

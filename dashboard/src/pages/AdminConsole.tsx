@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import { Eye, KeyRound, Plus, Save, Trash2, UserCog } from "lucide-react";
 import { api, DISCIPLINE_LABEL, includeTest, setIncludeTest, type AdminUser, type Project } from "../api/client";
+import ProviderAdmin from "./ProviderAdmin";
 import CostPanel from "../components/CostPanel";
 import RagCategoryMap from "../components/RagCategoryMap";
 import { Card, Empty } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 
-type Section = "rag" | "cost" | "access";
+type Section = "providers" | "rag" | "cost" | "access";
 
 export default function AdminConsole({ tick, projects, toast, reloadProjects }: {
   tick: number; projects: Project[]; toast: (t: string, tone?: "info" | "ok" | "err") => void; reloadProjects: () => void;
@@ -17,6 +18,7 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
   const sections: { id: Section; label: string; show: boolean }[] = [
     { id: "rag", label: "RAG DB 맵 · 정화", show: can("view_rag_map") },
     { id: "cost", label: "API 비용 · 토큰", show: can("view_api_costs") },
+    { id: "providers", label: "AI 연결 현황", show: can("manage_users_permissions") },
     { id: "access", label: "팀원 · 권한 설정", show: can("manage_users_permissions") },
   ];
   const visible = sections.filter((s) => s.show);
@@ -27,7 +29,7 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-1 rounded-sm border border-line p-1">
+      <div className="flex flex-wrap gap-1 rounded-sm border border-line p-1">
         {visible.map((s) => (
           <button key={s.id} onClick={() => setSec(s.id)}
             className={`seg ${cur === s.id ? "seg-on" : ""}`}>
@@ -46,6 +48,7 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
       </div>
       {cur === "rag" && <RagCategoryMap key={String(withTest)} tick={tick} projects={projects} toast={toast} />}
       {cur === "cost" && <CostPanel tick={tick} projects={projects} />}
+      {cur === "providers" && <ProviderAdmin />}
       {cur === "access" && <AccessPanel projects={projects} toast={toast} reloadProjects={reloadProjects} />}
     </div>
   );
