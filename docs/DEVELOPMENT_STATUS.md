@@ -2,6 +2,14 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Claude Code (PR 25·26 병합)
+
+사용자 요청으로 PR 25(Connect 0.4 준비, PR 23 포함)를 main에 병합(`b54191c`)하고 PR 23은 닫았다. 이어 PR 26(대시보드 모션, Platform 1.0.2) 브랜치에 최신 main을 합쳤다. 충돌은 [Platform 이력](CHANGELOG_PLATFORM.md) 한 곳이며 1.0.2 항목과 미배정 Connect 항목을 모두 남기고, 1.0.2 빌드에 PR 25 코드가 기본 꺼짐으로 포함된다고 적었다. 동작 변경 없음.
+
+- 검사: 합친 리비전에서 루트 `python -m pytest -q` 260 passed(경고 2, Linux 컨테이너 Python 3.13), dashboard `npm ci`·`npm run build` 성공, dist 변경 없음, `git diff --check` 통과.
+- 배포: main 병합 후 자동 배포 대상이다. 운영 `/health`의 build가 병합 커밋과 같은지는 배포 후 확인한다(이 기록 시점 미확인).
+- Codex 1.3.0 / Connect 0.3.0 작업본은 이 시점에도 GitHub에 없다. Codex는 이 main 위로 다시 올린 뒤 versions.toml 번호(현재 1.0.2)를 통합 담당으로 정한다.
+
 ## 2026-12-14 KST · Claude Code
 
 브랜치 `claude/project-thread-z6ek93`, 기준 커밋 `a681c30`(main, PR 24 병합). PR 23 커밋 `4a20b9c`를 포함한다. 공동 기준서의 분담 중 Claude Code 몫인 "공급자 공식 지원과 T3 Code 재사용 검토"를 정리하고, 그 결과를 Connect 0.4 공급자 연결 상태 계약안, PC 점검 초안, 서버 수신 뼈대로 구체화했다. main의 Platform 1.0.1 / Engine 2.0.0 번호는 그대로 두고, Platform 변경은 [Platform 이력](CHANGELOG_PLATFORM.md)에 '미배정'으로 적었다(버전 통합은 Codex 담당). 사용자가 알린 Codex 작업본 Platform 1.3.0 / Connect 0.3.0은 이 시점 GitHub에 없어 대조하지 못했다.
