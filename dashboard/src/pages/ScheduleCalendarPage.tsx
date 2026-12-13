@@ -17,6 +17,7 @@ import { useIsMobile } from "../hooks/useIsMobile";
 import { api, type BnSummary, type Bottleneck, type CalEvent, type Project } from "../api/client";
 import BottleneckModal, { BnDot } from "../components/BottleneckModal";
 import { PageHeader } from "../components/ui";
+import { AnimatedNumber } from "../components/motion";
 import { useAuth } from "../context/AuthContext";
 
 type Layer = "milestone" | "meeting" | "bottleneck";
@@ -42,8 +43,8 @@ function NewItemModal({ date, projects, onClose, onDone, onBottleneck, toast }: 
     catch (e: any) { toast(e.message, "err"); }
   };
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-label="일정 등록" className="w-[520px] max-w-full border border-line-inspect bg-ink-900">
+    <div className="overlay-in fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-label="일정 등록" className="modal-in w-[520px] max-w-full border border-line-inspect bg-ink-900">
         <div className="flex min-h-[3.2rem] items-center border-b border-line px-5">
           <span className="text-base font-semibold text-zinc-100">{date} 에 등록</span>
           <button className="ml-auto rounded-sm p-1 text-zinc-400 hover:bg-ink-800" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
@@ -154,7 +155,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         <div className="flex min-w-[11rem] flex-col justify-center border-r border-line px-5 py-3 max-md:min-w-[50%] max-md:px-4">
           <div className="text-xs text-zinc-400">미해소 병목</div>
           <div className="flex items-baseline gap-2">
-            <span className={`kpi-num ${summary?.alert ? "!text-[#EF4444]" : summary?.open ? "!text-[#F59E0B]" : ""}`}>{summary?.open ?? 0}</span>
+            <AnimatedNumber value={summary?.open ?? 0} className={`kpi-num transition-colors duration-300 ${summary?.alert ? "!text-[#EF4444]" : summary?.open ? "!text-[#F59E0B]" : ""}`} />
             {!!summary?.escalated && <span className="text-xs text-rose-300">팀장 개입 {summary.escalated}</span>}
             {!!summary?.overdue && <span className="text-xs text-rose-300">예정일 초과 {summary.overdue}</span>}
           </div>
@@ -162,13 +163,13 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         {cats.map((c) => (
           <div key={c.category} className="flex min-w-[9rem] flex-col justify-center border-r border-line px-5 py-3 max-md:min-w-[50%] max-md:border-b max-md:px-4">
             <div className="text-xs text-zinc-400">{c.label}</div>
-            <div className={`mono !text-xl font-semibold ${c.count ? "text-amber-300" : "text-zinc-400"}`}>{c.count}</div>
+            <AnimatedNumber value={c.count} className={`mono block !text-xl font-semibold transition-colors duration-300 ${c.count ? "text-amber-300" : "text-zinc-400"}`} />
           </div>
         ))}
         <div className="ml-auto flex flex-wrap items-center gap-2 px-4 py-3 max-md:ml-0 max-md:w-full max-md:border-t max-md:border-line">
           {LAYERS.map((l) => (
             <button key={l.id} onClick={() => toggle(l.id)} aria-pressed={layers.includes(l.id)}
-              className={`inline-flex items-center gap-2 rounded-sm border px-2.5 py-1.5 text-sm transition ${
+              className={`inline-flex items-center gap-2 rounded-sm border px-2.5 py-1.5 text-sm transition duration-200 ${
                 layers.includes(l.id) ? "border-line-strong text-zinc-100" : "border-line text-zinc-400 line-through opacity-60"}`}>
               <span className={`inline-block h-3 w-5 rounded-[2px] ${l.swatch}`} />{l.label}
             </button>

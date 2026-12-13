@@ -11,6 +11,19 @@
 | Platform 1.0.1 / Engine 2.0.0 | 버전 원본, 상태 API, 대시보드와 Slack 조회, 새 프로젝트·산출물 등록 정보, 패키지 버전 동기화 | 이전 작업에서 전체 pytest 247개 통과, 경고 3건. 이후 과거 데이터 호환성 테스트를 추가하고 관련 10개 통과. 중복 포함. 기존 의존성으로 대시보드 빌드 성공 |
 | 공동 개발 문서 | 공통 기준서, 도구별 진입점, 구조도, ADR 001~005 | 버전 유지. 문서 15개에서 상대 참조 92건과 진입점 4개 확인, git diff --check 통과. 도구별 실제 세션 자동 로딩은 미확인 |
 
+## 2026-12-13 KST · Claude Code (UI/UX)
+
+브랜치 `claude/project-thread-258qkk`, 기준 커밋 `a681c30`. Platform 1.0.1 → 1.0.2, Engine 2.0.0 유지.
+
+| 범위 | 완료한 작업 | 검증 근거와 한계 |
+|---|---|---|
+| 대시보드 모션 계층 | [모션 기준](UI_MOTION.md)의 토큰·클래스·훅, 홈·달력·모바일 시각화와 토스트·모달·메뉴 반응 | 자동: 전체 pytest 248개 통과(경고 2), `npm ci` 후 `npm run build` 성공, dist 갱신, `git diff --check` 통과. 모의 데이터(`--mock`, 합성 과제 3·병목 2·마일스톤 4)로 Chromium 1440px·390px 캡처, 콘솔 오류 0, reduced-motion에서 즉시 최종 상태 확인. 미검증: 실제 Windows Edge/Chrome, 실제 폰, 운영 데이터량에서의 체감 성능 |
+| Connect 화면 안 | [Connect 화면 안](CONNECT_UX_PROPOSAL.md), [시안 HTML](mockups/connect_ux.html) | 제안 문서. 구현 없음. PR 25 계약안(미병합)에 맞춤 |
+
+- 손대지 않은 곳: 관리자 콘솔(AdminConsole, CostPanel, RagCategoryMap), 내 AI 연결 화면. Codex 1.3.0 병합 시 index.css 끝부분과 App.tsx 토스트 영역이 겹칠 수 있다.
+- 버전 번호: 1.0.2는 Codex 작업본 1.3.0보다 낮다. 먼저 병합되는 쪽 기준으로 통합 담당이 재배정한다.
+- 다음 행동: 에셋(로고, 앱 아이콘, 웹폰트 사용 여부) 수령 후 반영, LLM 비용 차트 톤 맞춤(Codex 병합 후), Connect 상태 창 구현 방식 합의.
+
 ## 다음 확인 순서
 
 - [ ] 로컬 변경 공유 시 미추적 파일과 교체된 dashboard/dist 번들이 빠지지 않았는지 확인한다. 최종 리비전에서 전체 pytest와 깨끗한 npm 설치 후 빌드를 확인한다.

@@ -1,0 +1,66 @@
+// Platform 1.0.2 · 모션 계층 공통 훅
+//  - 모든 애니메이션은 prefers-reduced-motion: reduce 이면 즉시 최종값으로 그린다 (CSS 쪽은 index.css 의 전역 스위치)
+//  - 숫자는 "변한 만큼만" 부드럽게 이동한다. 처음 그릴 때는 0에서 올라오고, 이후 실시간 갱신은 이전 값에서 출발한다
+import { useEffect, useRef, useState } from "react";
+
+const RM_QUERY = "(prefers-reduced-motion: reduce)";
+
+export function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia(RM_QUERY).matches;
+}
+
+export function useReducedMotion(): boolean {
+  const [rm, setRm] = useState(prefersReducedMotion);
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const mq = window.matchMedia(RM_QUERY);
+    const on = () => setRm(mq.matches);
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, []);
+  return rm;
+}
+
+/** 감속 곡선 (cubic-bezier(0.16, 1, 0.3, 1) 근사 · index.css --ease-out 과 같은 느낌) */
+export const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
+
+/** 정수 카운트업. 값이 바뀌면 이전 표시값에서 새 값까지 duration(ms) 동안 이동한다. */
+export function useCountUp(target: number, duration = 700): number {
+  const rm = useReducedMotion();
+  const [shown, setShown] = useState(() => (rm ? target : 0));
+  const from = useRef(rm ? target : 0);
+  const raf = useRef(0);
+  useEffect(() => {
+    cancelAnimationFrame(raf.current);
+    if (rm || !Number.isFinite(target)) { from.current = target; setShown(target); return; }
+    const start = from.current;
+    if (start === target) { setShown(target); return; }
+    const t0 = performance.now();
+    const span = Math.min(duration, 260 + Math.abs(target - start) * 90);
+    const step = (now: number) => {
+      const p = Math.min(1, (now - t0) / span);
+      const v = start + (target - start) * easeOutExpo(p);
+      from.current = v;
+      setShown(p >= 1 ? target : v);
+      if (p < 1) raf.current = requestAnimationFrame(step);
+    };
+    raf.current = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf.current);
+  }, [target, duration, rm]);
+  return shown;
+}
+
+/** 값이 (첫 렌더 이후) 바뀌었을 때 잠깐 true — 실시간 갱신 표시용. 반환값을 key 로 쓰면 CSS 애니메이션이 다시 시작된다 */
+export function useChangePulse(value: unknown): number {
+  const [n, setN] = useState(0);
+  const prev = useRef(value);
+  useEffect(() => {
+    if (Object.is(prev.current, value)) return;
+    prev.current = value;
+    setN((x) => x + 1);
+  }, [value]);
+  return n;
+}
+
+/** 목록 항목 순차 등장용 지연값 (최대 8개까지만 늦추고 나머지는 같은 시점) */
+export const stagger = (i: number, step = 28, max = 8) => ({ animationDelay: `${Math.min(i, max) * step}ms` });

@@ -26,7 +26,7 @@ function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
     <button key={p.project_id} onClick={() => { onClose(); go({ page: "project", id: p.project_id }); }}
       className={`touch flex w-full items-center gap-3 px-4 py-2 text-left ${current === p.project_id ? "bg-ink-800" : ""}`}>
       <span className={`h-2 w-2 shrink-0 rounded-full ${hollow ? "border border-zinc-500" : p.signal === "gate_waiting" ? "bg-rose-500"
-        : p.signal === "review_rejected" ? "bg-amber-500" : "bg-zinc-500"} ${p.busy ? "animate-pulse !bg-[#3B82F6]" : ""}`} />
+        : p.signal === "review_rejected" ? "bg-amber-500" : "bg-zinc-500"} ${p.busy ? "live-dot !bg-[#3B82F6]" : ""}`} />
       <span className="min-w-0 flex-1 truncate text-[15px] text-zinc-100">{p.project_name}</span>
       {!!p.bottleneck_count && <span className={`h-2 w-2 shrink-0 rounded-full ${p.bottleneck_alert === "red" ? "bg-[#EF4444]" : "bg-[#F59E0B]"}`} />}
       {p.project_code && <span className="num shrink-0 text-xs text-zinc-400">{p.project_code}</span>}
@@ -154,7 +154,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           </button>
           <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-zinc-100">{title}</span>
           <span className="flex shrink-0 items-center gap-1.5 text-xs text-zinc-400" title="실시간 연결 (끊기면 자동으로 다시 연결합니다)">
-            <span className={`h-2 w-2 rounded-full ${connected ? "bg-emerald-500" : "animate-subtle bg-amber-500"}`} />
+            <span className={`h-2 w-2 rounded-full ${connected ? "bg-emerald-500" : "live-dot bg-amber-500"}`} />
             {connected ? "실시간" : "재연결 중"}{health?.mock ? " · 모의" : ""}
           </span>
         </div>
@@ -168,12 +168,17 @@ export default function MobileAppShell({ route, go, projects, connected, health,
       </main>
       {fab && toast && <QuickAdd projects={projects} toast={toast} onChanged={onChanged ?? (() => undefined)} go={go} />}
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-ink-900/95 backdrop-blur" aria-label="하단 메뉴">
-        <div className="grid h-14" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
+        <div className="relative grid h-14" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
+          {/* Platform 1.0.2: 선택한 탭 위 1px 선이 탭 사이를 미끄러져 이동 */}
+          {shown.some((x) => x.on) && (
+            <span aria-hidden className="absolute -top-px left-0 h-px bg-zinc-100 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
+              style={{ width: `${100 / shown.length}%`, transform: `translateX(${shown.findIndex((x) => x.on) * 100}%)` }} />
+          )}
           {shown.map(({ r, label, icon: Icon, on }) => (
             <button key={label} onClick={() => go(r)} aria-current={on ? "page" : undefined}
               className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-xs transition-colors active:bg-[#1C1C21] ${
                 on ? "text-zinc-50" : "text-zinc-400"}`}>
-              <Icon className="h-5 w-5" />
+              <Icon className={`h-5 w-5 transition-transform duration-200 ${on ? "-translate-y-px" : ""}`} />
               <span className={on ? "font-semibold" : ""}>{label}</span>
             </button>
           ))}
