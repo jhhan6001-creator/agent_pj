@@ -5,7 +5,7 @@
 - 작성: Claude Code, 2026-12-14 KST. 기준 커밋 `a681c30`(main, PR 24 병합).
 - 상태: **합의용 초안**. 공동 기준서는 "제품 코드 병렬 수정 전 API 경로·스키마·권한·오류와 담당 파일을 합의한다"고 정한다. 이 문서는 공급자 쪽 사실(판정 명령, 결과의 뜻, 비용, 개인정보)을 Claude Code가 정리한 것이고, API 경로·저장 방식·화면은 통합 담당(Codex)이 정한다.
 - 사용자가 알린 Codex 작업본 Platform 1.3.0 / Connect 0.3.0은 이 문서 작성 시점에 GitHub에 없어 대조하지 못했다. 필드 이름은 그 작업본에 맞춰 바꿔도 된다. 뜻은 유지한다.
-- 코드와 버전은 바꾸지 않았다.
+- PC 쪽 점검 초안을 [worker/provider_status.py](../worker/provider_status.py)로 구현했다(표준 라이브러리만 사용, 아직 워커·서버와 미연결). 버전 번호는 통합 담당이 정한다.
 
 ## 1. 기준서가 요구하는 항목과 대응
 
@@ -88,7 +88,7 @@ ProviderStatus
 ## 6. 현재 코드와 다른 점
 
 - `core/hosted_cli.py`의 `account_hint`는 서버에 저장된 `auth.json`의 `id_token`과 `.gemini/google_accounts.json`을 직접 읽어 이메일을 표시한다. 이 계약안에서는 쓰지 않는 방식이다. Connect 0.4에서 PC 측 공식 판정으로 옮기면 서버 쪽 직접 읽기는 없앨 수 있다.
-- `worker/adapters`는 현재 Codex·Gemini CLI만 다룬다. Claude Code·Antigravity 판정은 새로 필요하다.
+- `worker/adapters`는 현재 Codex·Gemini CLI 실행만 다룬다. 네 공급자의 상태 판정은 `worker/provider_status.py`에 따로 두었고, 실행 어댑터(Claude 실행 비활성, v0.92 결정)는 바꾸지 않았다.
 
 ## 7. 합의가 필요한 항목
 
