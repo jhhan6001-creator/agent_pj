@@ -773,7 +773,7 @@ class HostedCliManager:
         self._dead_until[email.lower()] = time.monotonic() + seconds
 
     def status(self, email: str) -> dict[str, Any]:
-        active = self.pick_engine(email) if email else None
+        active = self.pick_engine(email) if self.available(email) else None
         return {"server_engines": self.server_engines(), "profiles": self.profiles(email) if email else [],
                 "active_engine": active or "", "active_label": ENGINE_SHORT.get(active or "", ""),
                 "expired": [p["engine"] for p in (self.profiles(email) if email else []) if p["status"] == "expired"]}

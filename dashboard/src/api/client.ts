@@ -251,6 +251,13 @@ export interface Costs {
   by_payer?: { billed_to: string; cost_usd: number; tokens: number; calls: number }[];
 }
 
+export interface ConnectStatus {
+  version: string;
+  server: string;
+  pending: boolean;
+  devices: { id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
+}
+
 export interface Me { email: string | null; local: boolean; cf_access_required: boolean }
 
 export interface Health {
@@ -626,6 +633,10 @@ export const api = {
   goldenPublic: () => req<{ items: GoldenCase[]; can_manage: boolean }>("GET", "/api/golden-cases"),
   editRule: (id: string, body: { domain?: string; rule_text?: string }) => req<Rule>("PUT", `/api/rules/${enc(id)}`, body),
   deleteRule: (id: string) => req("DELETE", `/api/rules/${enc(id)}`),
+  connectStatus: () => req<ConnectStatus>("GET", "/api/me/connect"),
+  pairDevice: () => req<{ code: string; expires_in: number }>("POST", "/api/me/connect/pair", {}),
+  cancelPair: () => req<{ ok: boolean }>("DELETE", "/api/me/connect/pair"),
+  forgetDevice: (id: string) => req<{ ok: boolean }>("DELETE", "/api/me/connect/devices/" + enc(id)),
   myWorker: () => req<MyWorker>("GET", "/api/me/worker"),
   aiConnection: () => req<AiConnection>("GET", "/api/me/ai-connection"),
   aiAuthStart: (engine: HostedEngine) => req<AiAuthSession>("POST", "/api/me/ai-auth/start", { engine }),

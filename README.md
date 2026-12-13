@@ -2,7 +2,9 @@
 
 [공동 개발 기준서](PROJECT_CONTEXT.md) · [개발 현황](docs/DEVELOPMENT_STATUS.md) · [구조도](docs/ARCHITECTURE.md) · [설계 결정](docs/adr/README.md)
 
-[현재 Platform 및 AX Engine 버전](core/versions.toml) · [버전 관리 정책](docs/VERSION_POLICY.md) · [Platform 변경 이력](docs/CHANGELOG_PLATFORM.md) · [Engine 변경 이력](docs/CHANGELOG_ENGINE.md)
+[현재 버전](core/versions.toml) · [버전 관리 정책](docs/VERSION_POLICY.md) · [Platform 변경 이력](docs/CHANGELOG_PLATFORM.md) · [Engine 변경 이력](docs/CHANGELOG_ENGINE.md)
+
+[Connect 설치 안내](docs/CONNECT.md) · [Connect 변경 이력](docs/CHANGELOG_CONNECT.md)
 
 PC 점검은 [엔진 기능 확인](docs/v1_0_PC_확인_가이드.md)과 [Gemini 연결 확인](docs/v1_0_1_PC_확인_가이드.md)을 참고하세요.
 

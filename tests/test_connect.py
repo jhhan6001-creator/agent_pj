@@ -1,0 +1,148 @@
+"""RD-AX Connect 0.1, isolated dashboard/PC protocol and legacy user preferences."""
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
+import sqlite3
+from unittest.mock import AsyncMock
+from zipfile import ZipFile
+
+import pytest
+from fastapi.testclient import TestClient
+
+from core.api_server import create_app
+from core.connect_devices import connect_origin
+from core.versions import CONNECT
+from .conftest import make_engine
+from .test_v09 import ALICE, listener, setup_adapter
+from .test_v092 import KIM, KIM_H, LEE, LEE_H, TUNNEL, _connect_codex, clis  # noqa: F401
+
+ME = "/api/me/connect"
+PC = "/api/worker/connect"
+INFO = {"hostname": "LAB-01", "version": CONNECT}
+
+
+@pytest.fixture
+def accounts(settings):
+    settings.public_worker_url = "wss://pc.example.test/ws/worker"
+    settings.require_cf_access = True
+    engine = make_engine(settings)
+    for email in (KIM, LEE):
+        engine.ops.upsert_user(email, role="member")
+    with TestClient(create_app(engine)) as client:
+        yield client, engine
+
+
+def auth(token):
+    return {**TUNNEL, "Authorization": "Bearer " + token}
+
+
+def issue(c):
+    res = c.post(ME + "/pair", headers=KIM_H, json={})
+    assert res.headers["cache-control"] == "no-store"
+    assert res.json()["expires_in"] == 300
+    return res.json()["code"]
+
+
+def claim(c, code):
+    return c.post(PC + "/claim", headers=auth(code), json=INFO)
+
+
+def test_device_package_and_permissions(accounts):
+    c, e = accounts
+    assert c.get(ME, headers=TUNNEL).status_code == 403
+    assert c.post(ME + "/pair", headers={**TUNNEL, "Cf-Access-Authenticated-User-Email": "unknown@example.com"}).status_code == 403
+    assert c.get(ME, headers=KIM_H).json()["server"] == "https://pc.example.test"
+    assert connect_origin("ws://insecure.example/ws/worker") == ""
+    assert connect_origin("ws://127.0.0.1:8000/ws/worker") == "http://127.0.0.1:8000"
+    with ZipFile(BytesIO(c.get(ME + "/download", headers=KIM_H).content)) as z:
+        assert sorted(z.namelist()) == ["Connect.cs", "Install.cmd", "server.txt"]
+        assert z.read("server.txt") == b"https://pc.example.test"
+        assert CONNECT.encode() in z.read("Connect.cs") and b"__CONNECT_VERSION__" not in z.read("Connect.cs")
+        assert b"\r\n" in z.read("Install.cmd")
+    e.ops.upsert_user(KIM, is_active=False)
+    assert c.get(ME + "/download", headers=KIM_H).status_code == 403
+
+
+def test_device_registration_race_and_remote_revoke(accounts, settings):
+    c, _ = accounts
+    first, code = issue(c), issue(c)
+    assert claim(c, first).status_code == 401
+    assert c.get(ME, headers=KIM_H).json()["pending"]
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda _: claim(c, code), range(2)))
+    assert sorted(r.status_code for r in results) == [200, 401]
+    reply = next(r for r in results if r.status_code == 200)
+    assert reply.headers["cache-control"] == "no-store"
+    token = reply.json()["token"]
+    assert reply.json()["email"] == KIM
+    assert c.app.state.mcp_tokens.verify(token) is None
+    assert c.post(PC + "/ping", headers=auth(code), json=INFO).status_code == 401
+    assert c.post(PC + "/ping", headers=auth(token), json=INFO).json()["email"] == KIM
+    user = c.get(ME, headers=KIM_H)
+    assert not user.json()["pending"] and token not in user.text and "token_hash" not in user.text
+    device, = user.json()["devices"]
+    assert device["online"] and device["hostname"] == "LAB-01"
+    assert c.get(ME, headers=LEE_H).json()["devices"] == []
+    revoke = ME + "/devices/" + device["id"]
+    assert c.delete(revoke, headers=LEE_H).status_code == 404
+    with sqlite3.connect(settings.db_path) as db:
+        assert db.execute("SELECT token_hash FROM connect_devices").fetchone()[0] != token
+        db.execute("UPDATE connect_devices SET seen=0")
+    assert not c.get(ME, headers=KIM_H).json()["devices"][0]["online"]
+    assert c.delete(revoke, headers=KIM_H).status_code == 200
+    assert c.post(PC + "/ping", headers=auth(token), json=INFO).status_code == 401
+
+
+def test_cancel_expiry_device_disconnect_and_account_changes(accounts, settings):
+    c, e = accounts
+    code = issue(c)
+    c.delete(ME + "/pair", headers=KIM_H)
+    assert claim(c, code).status_code == 401
+    code = issue(c)
+    with sqlite3.connect(settings.db_path) as db:
+        db.execute("UPDATE connect_pairs SET expires=0")
+    assert claim(c, code).status_code == 401
+    token = claim(c, issue(c)).json()["token"]
+    assert c.post(PC + "/disconnect", headers=auth(token)).json()["ok"]
+    assert not c.get(ME, headers=KIM_H).json()["devices"]
+    token = claim(c, issue(c)).json()["token"]
+    with sqlite3.connect(settings.db_path) as db:
+        db.execute("UPDATE connect_devices SET expires=0")
+    assert c.post(PC + "/ping", headers=auth(token), json=INFO).status_code == 401
+    token = claim(c, issue(c)).json()["token"]
+    code = issue(c)
+    e.ops.upsert_user(KIM, is_active=False)
+    assert claim(c, code).status_code == 401
+    assert c.post(PC + "/ping", headers=auth(token), json=INFO).status_code == 401
+    e.ops.upsert_user(KIM, is_active=True)
+    assert claim(c, code).status_code == 401
+    assert c.post(PC + "/ping", headers=auth(token), json=INFO).status_code == 401
+    token = claim(c, issue(c)).json()["token"]
+    e.ops.delete_user(KIM)
+    e.ops.upsert_user(KIM, role="member")
+    assert c.post(PC + "/ping", headers=auth(token), json=INFO).status_code == 401
+
+
+def test_subscription_preference_round_trip(settings, clis):
+    settings.hosted_codex_bin, settings.hosted_gemini_bin = clis["codex"], clis["gemini"]
+    engine, adapter, slack = setup_adapter(settings)
+    email = "alice@example.test"
+    h = {**TUNNEL, "Cf-Access-Authenticated-User-Email": email}
+
+    def home():
+        asyncio.run(adapter.assistant.home(slack, ALICE))
+        return slack.views_publish.await_args.kwargs["view"]["blocks"][0]
+
+    with TestClient(create_app(engine)) as c:
+        _connect_codex(engine.hosted_cli, email)
+        engine.hosted_cli.prepare_profile(email, "gemini")
+        engine.hosted_cli.store.update(email, "gemini", status="connected")
+        assert c.put("/api/me/worker", json={"preferred_engine": "gemini"}, headers=h).status_code == 200
+        assert home()["accessory"]["initial_option"]["value"] == "gemini"
+        body = {"user": {"id": ALICE}, "actions": [{"selected_option": {"value": "codex"}}]}
+        asyncio.run(listener(adapter, "set_model")(AsyncMock(), body, slack))
+        assert c.get("/api/me/ai-connection", headers=h).json()["preferred_engine"] == "codex"
+        assert c.put("/api/me/worker", json={"enabled": False}, headers=h).status_code == 200
+        assert not engine.hosted_cli.available(email)
+        assert not c.get("/api/me/ai-connection", headers=h).json()["active_label"]
+        assert "구독 사용 꺼짐" in home()["text"]["text"]

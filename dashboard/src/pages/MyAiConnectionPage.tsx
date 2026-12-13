@@ -5,7 +5,7 @@
 //  - 하단 <details>: 고급 · 로컬 폴더 브릿지용 PC 워커 (eztem-worker, 예전 방식)
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, ClipboardCopy, Cpu, Download, ExternalLink, Loader2, RefreshCw, Sparkles } from "lucide-react";
-import { api, fmtAgo, type AiAuthSession, type AiConnection, type CliProfile, type HostedEngine, type MyWorker } from "../api/client";
+import { api, fmtAgo, type AiAuthSession, type AiConnection, type ConnectStatus, type CliProfile, type HostedEngine, type MyWorker } from "../api/client";
 import { copyText } from "../components/ExternalWorkBar";
 import { PageHeader, SectionHead } from "../components/ui";
 import MyModelSettings from "./MyModelSettings";
@@ -13,7 +13,7 @@ import MyModelSettings from "./MyModelSettings";
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 const ENGINE_SHORT: Record<string, string> = { codex: "GPT (Codex)", gemini: "Gemini" };
 const CARD_TITLE: Record<HostedEngine, string> = { codex: "ChatGPT / GPT", gemini: "Google Gemini" };
-const CARD_SUB: Record<HostedEngine, string> = { codex: "ChatGPT Plus · Pro 구독 (Codex)", gemini: "Google 계정 · Gemini 구독" };
+const CARD_SUB: Record<HostedEngine, string> = { codex: "ChatGPT Plus · Pro 구독 (Codex)", gemini: "Gemini CLI · 지원되는 기업 계정" };
 
 export function useMyWorker(poll = 15000) {
   const [w, setW] = useState<MyWorker | null>(null);
@@ -198,13 +198,15 @@ export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
   return (
     <div className="min-h-app">
       <PageHeader bleed title="내 AI 연결"
-        desc="PC 프로그램 설치 없이, 브라우저 로그인 한 번으로 내 ChatGPT(GPT) · Google Gemini 구독을 연결합니다 (추가 API 비용 0원)."
+        desc="내 PC 등록과 서버 AI 연결을 따로 관리합니다. API로 처리하는 작업에는 비용이 발생할 수 있습니다."
         right={<button className="btn-ghost" onClick={load}><RefreshCw className="h-4 w-4" />새로고침</button>} />
+
+      <ConnectPanel toast={toast} />
 
       {expired.length > 0 && (
         <div className="flex items-start gap-2 border-b border-line bg-amber-950/40 px-6 py-3 text-sm text-amber-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          구독 로그인이 만료되어 현재 백업 키로 처리 중입니다. 다시 연결해 주세요. ({expired.map((p) => ENGINE_SHORT[p.engine]).join(" · ")})
+          구독 로그인이 만료되었습니다. 일부 요청은 백업 키로 처리될 수 있습니다. 다시 연결해 주세요. ({expired.map((p) => ENGINE_SHORT[p.engine]).join(" · ")})
         </div>
       )}
 
@@ -228,7 +230,7 @@ export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
           <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-300">
             <input type="checkbox" checked={!!c?.enabled} onChange={(e) => setEnabled(e.target.checked)} />내 AI 구독을 1순위로 사용
           </label>
-          {c && c.active_label && <span className="text-xs text-emerald-400">지금 사용: {c.active_label} 구독</span>}
+          {c && c.active_label && <span className="text-xs text-emerald-400">사용 가능: {c.active_label} 구독</span>}
           {c && !c.server_enabled && <span className="text-xs text-amber-300">서버에서 호스팅 연결이 꺼져 있습니다 (HOSTED_CLI_ENABLED=false).</span>}
         </div>
         <div className="border-t border-line px-6 py-3">
@@ -242,7 +244,7 @@ export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
       <MyModelSettings toast={toast} embedded />
 
       <section className="border-b border-line px-6 py-4 text-xs leading-relaxed text-zinc-400">
-        3순위 · 팀 공용 백업 키: 내 AI 구독과 개인 키가 모두 없을 때만 씁니다{c && c.team_fallback_limit_usd > 0 ? ` (팀원 1인 일일 한도 $${c.team_fallback_limit_usd})` : ""}.
+        3순위 · 팀 공용 백업 키: 개인 연결이 없거나 호출에 실패하면 사용될 수 있습니다{c && c.team_fallback_limit_usd > 0 ? ` (팀원 1인 일일 한도 $${c.team_fallback_limit_usd})` : ""}.
         아이디어방 요약 · 분류 같은 가벼운 백그라운드 작업은 항상 팀 공용 경량 모델로 처리합니다.
       </section>
 
@@ -322,5 +324,85 @@ function LegacyWorkerPanel({ toast }: { toast: Toast }) {
         </div>
       )}
     </details>
+  );
+}
+
+function ConnectPanel({ toast }: { toast: Toast }) {
+  const [data, setData] = useState<ConnectStatus | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState("");
+  const sequence = useRef(0);
+  const refresh = useCallback(async () => {
+    const current = ++sequence.current;
+    try {
+      const status = await api.connectStatus();
+      if (current !== sequence.current) return;
+      setData(status);
+      setError("");
+      if (!status.pending) setCode("");
+    } catch (e) {
+      if (current !== sequence.current) return;
+      setData(null);
+      setCode("");
+      setError(e instanceof Error ? e.message : "기기 목록을 불러오지 못했습니다.");
+    }
+  }, []);
+  useEffect(() => {
+    if (busy) return;
+    refresh();
+    const interval = window.setInterval(refresh, code ? 3000 : 15000);
+    return () => { sequence.current++; window.clearInterval(interval); };
+  }, [busy, code, refresh]);
+
+  const change = async (task: () => Promise<void>) => {
+    setBusy(true);
+    try { await task(); }
+    catch (e) { toast(e instanceof Error ? e.message : "다시 시도하세요.", "err"); }
+    finally { setBusy(false); }
+  };
+  return (
+    <section className="border-b border-line">
+      <SectionHead icon={<Cpu className="h-4 w-4 text-zinc-400" />}
+        title={`RD-AX Connect${data ? " v" + data.version : ""} · 내 PC`}
+        desc="기기 등록과 온라인 상태만 확인합니다. 개인 파일과 AI 계정에 접근하지 않습니다." />
+      <div className="space-y-3 px-6 py-4 text-sm">
+        {error && <p role="alert" className="text-amber-300">{error} <button className="btn-ghost" onClick={refresh}>다시 확인</button></p>}
+        {!error && !data && <p>등록된 PC 확인 중…</p>}
+        {data && !data.server && <p>관리자에게 HTTPS 연결 주소 설정을 요청하세요.</p>}
+        {data?.server && <>
+          <div className="flex flex-wrap items-center gap-3">
+            <a className="btn-ghost" href="/api/me/connect/download"><Download className="h-4 w-4" />Windows 설치 ZIP</a>
+            <button className="btn-primary" disabled={busy} onClick={() => change(async () => {
+              const issued = await api.pairDevice();
+              setCode(issued.code);
+            })}>{data.pending || code ? "새 코드 발급" : "연결 코드 발급"}</button>
+            {(data.pending || code) && <button className="btn-ghost" disabled={busy} onClick={() => change(async () => {
+              await api.cancelPair();
+              setCode("");
+            })}>코드 취소</button>}
+          </div>
+          <p className="text-xs leading-relaxed text-zinc-400">압축을 풀고 Install.cmd를 실행한 뒤, 앱의 서버 주소가 {data.server}인지 확인하고 코드를 붙여 넣으세요.</p>
+          {/^(http:\/\/)(localhost|127\.0\.0\.1|\[::1\])/.test(data.server) &&
+            <p className="text-xs text-amber-300">현재 설정은 서버 PC에서만 연결됩니다. 다른 PC에는 PUBLIC_WORKER_URL 설정이 필요합니다.</p>}
+          {code && <div className="max-w-lg space-y-2">
+            <CopyLine text={code} label="연결 코드를" toast={toast} />
+            <p className="text-xs text-amber-300">발급 후 5분간 한 번만 유효합니다. 공유하지 마세요. 새 코드를 발급하면 이전 코드는 만료됩니다.</p>
+          </div>}
+        </>}
+        {data && (data.devices.length === 0 ? <p className="text-zinc-400">등록된 PC가 없습니다.</p> :
+          <div className="divide-y divide-line border-t border-line" aria-live="polite">
+            {data.devices.map(d => <div className="flex flex-wrap items-center gap-3 py-3" key={d.id}>
+              <span className={d.online ? "text-emerald-400" : "text-zinc-400"}>{d.online ? "● 온라인" : "○ 오프라인"}</span>
+              <span className="break-all">{d.hostname}</span>
+              <span className="text-xs text-zinc-400">v{d.version} · 마지막 확인 {fmtAgo(new Date(d.seen * 1000).toISOString())} · {new Date(d.expires * 1000).toLocaleDateString("ko-KR")} 만료</span>
+              <button className="btn-danger ml-auto" disabled={busy} onClick={() => {
+                if (window.confirm(d.hostname + "의 등록을 해제할까요? 다시 연결하려면 새 코드가 필요합니다."))
+                  change(async () => { await api.forgetDevice(d.id); toast("PC 등록을 해제했습니다.", "ok"); });
+              }}>등록 해제</button>
+            </div>)}
+          </div>)}
+      </div>
+    </section>
   );
 }

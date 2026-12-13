@@ -36,6 +36,7 @@ from core.rag_admin import RagAdminService
 
 from .versions import CURRENT, PLATFORM
 from .blackboard import safe_name
+from .connect_devices import install_connect_routes
 from .config import PROJECT_ROOT
 from .db_utils import is_test_env
 from .mcp_client import SERVERS, port_open, server_port
@@ -1469,6 +1470,15 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not email:
             raise HTTPException(403, "Cloudflare 로그인한 팀원만 개인 설정을 쓸 수 있습니다.")
         return ctx, email
+
+    def connect_allowed(email: str) -> bool:
+        # Deleted accounts must not silently inherit the default member role.
+        if email not in settings.lead_emails and ops.get_user(email) is None:
+            return False
+        user = mcp_user(email)
+        return bool(user and user["active"] and user["permissions"].get("use_personal_llm"))
+
+    install_connect_routes(app, settings, me_or_403, connect_allowed, rate_limited)
 
     def mcp_url() -> str:
         if settings.public_mcp_url:

@@ -1,0 +1,186 @@
+"""Account-bound Connect presence. These credentials never authorize worker jobs or MCP."""
+from __future__ import annotations
+
+from contextlib import closing
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+import secrets
+import time
+from urllib.parse import urlsplit
+from zipfile import ZipFile, ZIP_DEFLATED
+
+from fastapi import Depends, HTTPException, Request, Response
+from pydantic import BaseModel, Field
+
+from .db_utils import connect, db_transaction
+from .versions import CONNECT
+
+PAIR_TTL = 300
+OFFLINE_AFTER = 90
+DEVICE_TTL = 90 * 86400
+ROOT = Path(__file__).resolve().parents[1] / "connect" / "windows"
+
+
+def digest(value: str) -> str:
+    return sha256(value.encode()).hexdigest()
+
+
+def connect_origin(ws_url: str) -> str:
+    try:
+        url = urlsplit(ws_url)
+        if not url.hostname or url.username is not None or url.port == 0:
+            return ""
+    except ValueError:
+        return ""
+    if url.scheme == "wss":
+        return "https://" + url.netloc
+    if url.scheme == "ws" and url.hostname in ("localhost", "127.0.0.1", "::1"):
+        return "http://" + url.netloc
+    return ""
+
+
+def installer(origin: str) -> bytes:
+    data = BytesIO()
+    with ZipFile(data, "w", compression=ZIP_DEFLATED) as archive:
+        for name in ("Install.cmd", "Connect.cs"):
+            text = (ROOT / name).read_text(encoding="utf-8").replace("__CONNECT_VERSION__", CONNECT)
+            archive.writestr(name, text.replace("\n", "\r\n").encode("utf-8"))
+        archive.writestr("server.txt", origin.encode("utf-8"))
+    return data.getvalue()
+
+
+class DeviceInfo(BaseModel):
+    hostname: str = Field(min_length=1, max_length=64, pattern=r"^[\w.\-]+$")
+    version: str = Field(max_length=32, pattern=r"^\d+\.\d+\.\d+$")
+
+
+def bearer(request: Request) -> str:
+    scheme, _, value = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not value or len(value) > 128:
+        raise HTTPException(401, "Connect 인증 정보가 필요합니다.")
+    return value
+
+
+def install_connect_routes(app, settings, me_or_403, allowed, rate_limited):
+    db = settings.db_path
+    origin = connect_origin(settings.worker_ws_url)
+    with closing(connect(db)) as conn:
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS connect_pairs(
+                email TEXT PRIMARY KEY, code_hash TEXT NOT NULL UNIQUE, expires INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS connect_devices(
+                id TEXT PRIMARY KEY, email TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+                hostname TEXT NOT NULL, version TEXT NOT NULL, expires INTEGER NOT NULL, seen INTEGER NOT NULL);
+            CREATE INDEX IF NOT EXISTS connect_owner ON connect_devices(email);
+            CREATE TRIGGER IF NOT EXISTS connect_on_deactivate AFTER UPDATE OF is_active ON users
+            WHEN NEW.is_active=0 BEGIN
+                DELETE FROM connect_pairs WHERE email=lower(OLD.email);
+                DELETE FROM connect_devices WHERE email=lower(OLD.email);
+            END;
+            CREATE TRIGGER IF NOT EXISTS connect_on_delete AFTER DELETE ON users BEGIN
+                DELETE FROM connect_pairs WHERE email=lower(OLD.email);
+                DELETE FROM connect_devices WHERE email=lower(OLD.email);
+            END;
+        """)
+
+    def owner(request: Request) -> str:
+        _, email = me_or_403(request)
+        if not allowed(email):
+            raise HTTPException(403, "등록된 팀원 계정으로 로그인해 주세요.")
+        return email.lower()
+
+    @app.get("/api/me/connect")
+    def devices(request: Request, response: Response):
+        email = owner(request)
+        response.headers["Cache-Control"] = "no-store"
+        now = int(time.time())
+        with closing(connect(db)) as conn:
+            rows = conn.execute("SELECT id, hostname, version, seen, expires FROM connect_devices "
+                                "WHERE email=? AND expires>? ORDER BY seen DESC", (email, now)).fetchall()
+            pair = conn.execute("SELECT expires FROM connect_pairs WHERE email=?", (email,)).fetchone()
+        return {"version": CONNECT, "server": origin, "pending": bool(pair and pair[0] > now),
+                "devices": [{**dict(r), "online": now - r["seen"] < OFFLINE_AFTER} for r in rows]}
+
+    @app.get("/api/me/connect/download")
+    def package(request: Request):
+        owner(request)
+        if not origin:
+            raise HTTPException(503, "PUBLIC_WORKER_URL에 보안 연결 주소를 설정해 주세요.")
+        return Response(installer(origin), media_type="application/zip", headers={
+            "Content-Disposition": f'attachment; filename="RD-AX-Connect-{CONNECT}-Windows.zip"',
+            "Cache-Control": "no-store",
+        })
+
+    @app.post("/api/me/connect/pair", dependencies=[Depends(rate_limited)])
+    def issue(request: Request, response: Response):
+        email = owner(request)
+        if not origin:
+            raise HTTPException(503, "Connect 서버 주소를 확인해 주세요.")
+        now = int(time.time())
+        code = secrets.token_hex(10).upper()
+        with closing(connect(db)) as conn, db_transaction(conn):
+            conn.execute("DELETE FROM connect_pairs WHERE expires<=?", (now,))
+            conn.execute("DELETE FROM connect_devices WHERE expires<=?", (now,))
+            conn.execute("INSERT OR REPLACE INTO connect_pairs VALUES (?,?,?)", (email, digest(code), now + PAIR_TTL))
+        response.headers["Cache-Control"] = "no-store"
+        return {"code": code, "expires_in": PAIR_TTL}
+
+    @app.delete("/api/me/connect/pair")
+    def cancel_pair(request: Request):
+        email = owner(request)
+        with closing(connect(db)) as conn, conn:
+            conn.execute("DELETE FROM connect_pairs WHERE email=?", (email,))
+        return {"ok": True}
+
+    @app.delete("/api/me/connect/devices/{device_id}")
+    def revoke(device_id: str, request: Request):
+        email = owner(request)
+        with closing(connect(db)) as conn, conn:
+            if not conn.execute("DELETE FROM connect_devices WHERE id=? AND email=?", (device_id, email)).rowcount:
+                raise HTTPException(404, "등록된 기기를 찾을 수 없습니다.")
+        return {"ok": True}
+
+    @app.post("/api/worker/connect/claim", dependencies=[Depends(rate_limited)])
+    def claim(info: DeviceInfo, request: Request, response: Response):
+        code = bearer(request)
+        token = "rdc_" + secrets.token_urlsafe(32)
+        with closing(connect(db)) as conn, db_transaction(conn):
+            now = int(time.time())
+            row = conn.execute("SELECT email FROM connect_pairs WHERE code_hash=? AND expires>?",
+                               (digest(code), now)).fetchone()
+            if not row or not allowed(row["email"]):
+                raise HTTPException(401, "연결 코드가 만료되었거나 올바르지 않습니다.")
+            email = row["email"]
+            conn.execute("DELETE FROM connect_pairs WHERE email=?", (email,))
+            conn.execute("INSERT INTO connect_devices VALUES (?,?,?,?,?,?,?)",
+                         (secrets.token_hex(16), email, digest(token), info.hostname,
+                          info.version, now + DEVICE_TTL, now))
+        response.headers["Cache-Control"] = "no-store"
+        return {"email": email, "token": token}
+
+    def identify(conn, request: Request):
+        token = bearer(request)
+        row = conn.execute("SELECT email, id FROM connect_devices WHERE token_hash=? AND expires>?",
+                           (digest(token), int(time.time()))).fetchone()
+        if not row or not allowed(row["email"]):
+            raise HTTPException(401, "등록이 만료되거나 해제되었습니다.")
+        return row
+
+    @app.post("/api/worker/connect/ping")
+    def ping(info: DeviceInfo, request: Request):
+        with closing(connect(db)) as conn:
+            row = identify(conn, request)
+            with conn:
+                updated = conn.execute("UPDATE connect_devices SET seen=?, hostname=?, version=? WHERE id=?",
+                                       (int(time.time()), info.hostname, info.version, row["id"]))
+                if not updated.rowcount:
+                    raise HTTPException(401, "등록이 해제되었습니다.")
+        return {"email": row["email"]}
+
+    @app.post("/api/worker/connect/disconnect")
+    def disconnect(request: Request):
+        with closing(connect(db)) as conn, conn:
+            row = identify(conn, request)
+            conn.execute("DELETE FROM connect_devices WHERE id=?", (row["id"],))
+        return {"ok": True}

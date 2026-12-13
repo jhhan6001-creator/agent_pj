@@ -7,6 +7,7 @@
 | 대시보드, Slack 사용 흐름, 계정 연결, 운영 도구 | [Platform](CHANGELOG_PLATFORM.md) |
 | 프롬프트, 라우팅, 모델 선택, 기술 검토, 지식 전달 | [AX Engine](CHANGELOG_ENGINE.md) |
 | 엔진 기능과 전용 화면을 함께 추가 | 양쪽 |
+| Windows 설치·기기 등록 클라이언트 | [Connect](CHANGELOG_CONNECT.md) |
 | 문서·테스트만 수정 | 유지 |
 
 1. 사용자에게 미치는 영향을 기준으로 호환성 파괴는 major, 호환 기능 추가는 minor, 오류 수정은 patch를 올린다. 하위 숫자는 0으로 초기화한다. 동일 릴리스의 작업은 한 항목으로 묶는다.
