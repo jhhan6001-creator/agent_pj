@@ -49,6 +49,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     can: (perm: Perm) => Boolean(me?.active && me.permissions?.[perm]),
   }), [me, loading, error, reload, setPreview]);
 
+  useEffect(() => {
+    if (!me) return;
+    const timer = window.setInterval(reload, me.active ? 30000 : 10000);
+    return () => window.clearInterval(timer);
+  }, [me, reload]);
+
+  if (loading) return <div className="p-6">계정 확인 중…</div>;
+  if (me && !me.active) {
+    const labels: Record<string, string> = {
+      unregistered: "관리자에게 가입 승인을 요청하세요.",
+      pending: "가입을 요청했습니다. 관리자 승인을 기다리고 있습니다.",
+      rejected: "가입 요청이 거절되었습니다. 관리자에게 문의하세요.",
+      suspended: "계정이 정지되었습니다. 관리자에게 문의하세요.",
+      login: "회사 계정으로 로그인하세요.",
+    };
+    return <main className="grid min-h-app place-items-center bg-zinc-950 p-6 text-zinc-100">
+      <section className="w-full max-w-md space-y-5 rounded-xl border border-zinc-800 bg-zinc-900 p-7">
+        <h1 className="text-xl font-bold">RD-AX · 계정 승인</h1>
+        <p className="text-sm text-zinc-400">{me.email}</p>
+        <p>{labels[me.account_status] || labels.suspended}</p>
+        <div className="flex gap-2">
+          {me.account_status === "unregistered" && <button className="btn-primary" onClick={async () => {
+            try { await api.signup(); await reload(); }
+            catch (e: any) { setError(e.message); }
+          }}>가입 요청</button>}
+          <button className="btn-ghost" onClick={reload}>상태 확인</button>
+        </div>
+        {error && <p role="alert" className="text-sm text-amber-300">{error}</p>}
+      </section>
+    </main>;
+  }
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

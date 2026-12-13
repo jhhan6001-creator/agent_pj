@@ -1,15 +1,24 @@
-# RD-AX Connect 0.2.0 · Windows 시험판
+# RD-AX Connect 0.3.0 · Windows 시험판
 
 본인 PC에 질문을 보내고 두 번의 승인으로 Codex 실행과 답변 공유를 관리한다. 서버는 단일 API 프로세스로 운영한다.
 
 ## 서버 준비
 
-- Platform 1.2.0 소스와 dashboard/dist, connect/windows를 함께 설치한다. 기존 1.0.1 서버에는 Connect 경로가 없다. AX Engine은 2.0.0을 유지한다.
+- Platform 1.3.0 소스와 dashboard/dist, connect/windows를 함께 설치한다. 기존 1.0.1 서버에는 Connect 경로가 없다. AX Engine은 2.0.0을 유지한다.
 - 기존 인증된 대시보드에서 팀원 이메일을 등록하고 개인 AI 사용 권한을 부여한다. LEAD_EMAILS에 등록된 팀장도 사용 가능하다. 로컬 관리자 접속은 설정된 첫 팀장 주소를 사용한다.
 - 대시보드에는 회사 로그인을 적용한다. 외부 환경에서는 Cloudflare Access JWT 발급자·대상을 설정해 검증하고 프록시를 거치지 않는 외부 원본 접근은 차단한다.
 - 다른 PC에서 접속하려면 기존 PUBLIC_WORKER_URL을 확인한다. 예를 들어 `wss://pc.example.org/ws/worker`이면 Connect 주소는 `https://pc.example.org`이다. 미지정 시 PUBLIC_MCP_URL, PUBLIC_URL 순서로 호스트를 결정한다. 로컬 기본값은 같은 PC의 루프백 전용이다.
 - PC에서 HTTPS POST로 `/api/worker/connect/claim`, `/api/worker/connect/ping`, `/api/worker/connect/disconnect`, `/api/worker/connect/jobs`와 그 하위 요청 경로에 접속할 수 있어야 한다. 해당 경로는 앱의 Bearer 인증을 사용하므로 브라우저 로그인으로 리디렉션하지 않는다. `/api/me/connect` 하위 관리 경로는 대시보드 인증을 유지한다. 프록시에서 인증 헤더 및 요청·응답 본문을 로그에 남기지 않는다.
-- 백업 후 시작하면 SQLite에 connect_pairs와 connect_devices, 계정 비활성화·삭제 시 연결을 지우는 트리거가 추가된다. 기존 워커 설정은 유지된다.
+- 백업 후 시작하면 SQLite에 account_policy, signup_requests, connect_pairs와 connect_devices, 계정 비활성화·삭제 시 연결을 지우는 트리거가 추가된다. 기존 워커 설정은 유지된다.
+
+## 관리자 승인제 적용
+
+1. 운영 DB를 백업하고 회사 로그인과 관리자 접근을 검증한다. REQUIRE_CF_ACCESS=true와 JWT 검증, 프록시 외 원본 접근 차단을 확인한다. 서버 PC에서 직접 접속하는 로컬 관리자는 별도 권한이 있으므로 신뢰하는 사용자만 접속할 수 있게 한다.
+2. **관리자 모드 → 팀원 · 권한 설정**에서 기존 팀원 이메일과 Slack ID를 확인한다. 지정 관리자도 Slack을 사용하려면 lead 역할과 본인 Slack ID를 등록한다. 기존에 활성으로 등록된 계정은 승인된 것으로 유지된다. 등록 없이 기본 역할을 쓰던 팀원은 다시 승인이 필요하다.
+3. **승인제 켜기**를 선택한다. 초기값은 꺼짐이다. 승인제를 끄면 미등록 사용자에게 기본 역할이 다시 적용되고, 미등록 Slack 사용자 제한도 풀린다. 기존 정지와 거절 기록은 유지된다.
+4. 새 팀원은 웹에서 회사 계정으로 로그인한 뒤 **가입 요청**을 누른다. 관리자는 가입 승인 카드에서 **새로고침** 후 이메일을 확인하고 승인 또는 거절한다. 승인하면 member로 시작한다. 역할, 개인 AI 권한, Slack ID를 확인한다. 팀원은 **상태 확인**으로 결과를 확인한다.
+5. 정지하려면 활성 체크를 해제하고 저장한다. 재활성화 후에는 기기를 새로 등록하고 MCP 토큰을 다시 발급한다. 등록 삭제 시 미등록 상태로 돌아가므로 접근을 막으려면 정지를 사용한다. 연구 산출물은 삭제하지 않는다.
+6. 운영 전 일반 계정의 직접 API 접근, Slack 요청, PC 등록, 정지 후 재접속을 확인한다. 이미 시작한 PC 작업이나 공개 링크는 별도 관리한다. 이전 서버로 되돌리면 승인 정책을 해석하지 못하므로 외부 접근을 먼저 차단한다.
 
 ## 팀원 설치 및 등록
 

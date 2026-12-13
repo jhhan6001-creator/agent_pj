@@ -192,6 +192,8 @@ class RBAC:
                 if want and want != role and want in self.store.roles() and ctx.can("manage_users_permissions"):
                     ctx.role, ctx.permissions, ctx.preview = want, self.store.for_role(want), True
                 return ctx
+            if self.ops.approval_required():
+                return UserContext(email=None, role="anonymous", active=False)
             # Cloudflare Access 를 끈 상태에서 로그인 없이 들어온 외부 요청 → 기본 역할(member, 조회 위주)
             role = self.settings.default_role
             return UserContext(email=None, role=role, permissions=self.store.for_role(role), display_name="익명")
@@ -205,6 +207,8 @@ class RBAC:
             return UserContext(email=email, role=role, permissions=self.store.for_role(role),
                                display_name=user["display_name"], discipline=user["discipline"],
                                slack_user_id=user["slack_user_id"], local=local, registered=True)
+        if email.lower() not in self.settings.lead_emails and self.ops.approval_required():
+            return UserContext(email=email, role="unregistered", active=False)
         role = "lead" if email.lower() in self.settings.lead_emails else self.settings.default_role
         return UserContext(email=email, role=role, permissions=self.store.for_role(role),
                            display_name=email.split("@")[0], local=local)

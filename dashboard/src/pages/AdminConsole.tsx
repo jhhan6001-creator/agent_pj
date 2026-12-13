@@ -56,7 +56,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
 }) {
   const { reload: reloadAuth, setPreview, me } = useAuth();
   const [perms, setPerms] = useState<{ roles: Record<string, Record<string, boolean>>; labels: Record<string, string>; locked: string[][]; saved_path: string } | null>(null);
-  const [users, setUsers] = useState<{ users: AdminUser[]; roles: string[]; lead_emails: string[]; default_role: string } | null>(null);
+  const [users, setUsers] = useState<Awaited<ReturnType<typeof api.users>> | null>(null);
   const [draft, setDraft] = useState<Partial<AdminUser> & { email: string }>({ email: "", role: "member", discipline: "planner" });
   const [edits, setEdits] = useState<Record<string, Partial<AdminUser>>>({});
 
@@ -75,11 +75,12 @@ function AccessPanel({ projects, toast, reloadProjects }: {
     } catch (e: any) { toast(e.message, "err"); }
   };
   const saveUser = async (email: string, body: Partial<AdminUser>) => {
+    if (body.is_active === false && !window.confirm(email + " 계정을 정지하고 등록된 PC와 토큰을 해제할까요?")) return;
     try { await api.putUser(email, body); toast(`${email} 저장`, "ok"); setEdits((e) => { const n = { ...e }; delete n[email]; return n; }); load(); }
     catch (e: any) { toast(e.message, "err"); }
   };
   const delUser = async (email: string) => {
-    if (!window.confirm(`${email} 매핑을 삭제할까요?`)) return;
+    if (!window.confirm(`${email} 매핑을 삭제할까요? 승인제가 꺼져 있으면 기본 역할로 다시 접근할 수 있습니다.`)) return;
     try { await api.deleteUser(email); load(); } catch (e: any) { toast(e.message, "err"); }
   };
   const setPrivate = async (p: Project, v: boolean) => {
@@ -87,12 +88,45 @@ function AccessPanel({ projects, toast, reloadProjects }: {
     catch (e: any) { toast(e.message, "err"); }
   };
 
+  const pending = users?.users.filter(u => u.account_status === "pending") ?? [];
+  const decide = async (email: string, approve: boolean) => {
+    if (!window.confirm(email + (approve ? " 계정을 팀원으로 승인할까요?" : " 가입을 거절할까요?"))) return;
+    try {
+      if (approve) await api.approveSignup(email);
+      else await api.rejectSignup(email);
+      load();
+    } catch (e: any) { toast(e.message, "err"); }
+  };
   const keys = perms ? Object.keys(perms.labels) : [];
   const roles = perms ? Object.keys(perms.roles) : [];
   const locked = (r: string, k: string) => !!perms?.locked.some(([lr, lk]) => lr === r && lk === k);
 
   return (
     <div className="grid gap-5 2xl:grid-cols-2">
+      {users && <div className="2xl:col-span-2">
+        <Card title="가입 승인" icon={<UserCog className="h-4 w-4 text-sky-300" />}>
+          <div className="space-y-3 p-4 text-sm">
+            <div className="flex flex-wrap items-center gap-3">
+              <strong>승인제 {users.approval_required ? "사용 중" : "꺼짐"}</strong>
+              <span>대기 {pending.length}명 · 활성 {users.users.filter(u => u.is_active).length}명</span>
+              <button className="btn-ghost ml-auto" onClick={load}>새로고침</button>
+              <button className="btn-primary" onClick={async () => {
+                if (!window.confirm(users.approval_required
+                  ? "미등록 이메일에 다시 기본 역할을 부여하고 미등록 Slack 사용자의 접근을 허용할까요?"
+                  : "미등록 사용자의 접근을 차단합니다. 기존 팀원의 이메일과 Slack ID를 등록했나요?")) return;
+                try { await api.setApproval(!users.approval_required); load(); }
+                catch (e: any) { toast(e.message, "err"); }
+              }}>{users.approval_required ? "승인제 끄기" : "승인제 켜기"}</button>
+            </div>
+            <p className="text-xs text-zinc-400">회사 로그인과 팀원 매핑을 먼저 확인하세요. 승인하면 팀원으로 시작합니다. Slack은 아래에서 ID를 등록한 뒤 사용할 수 있습니다.</p>
+            {pending.map(u => <div key={u.email} className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
+              <span>{u.email}</span><span className="text-xs text-zinc-400">{new Date(u.created_at).toLocaleString("ko-KR")}</span>
+              <button className="btn-primary ml-auto" onClick={() => decide(u.email, true)}>팀원 승인</button>
+              <button className="btn-danger" onClick={() => decide(u.email, false)}>거절</button>
+            </div>)}
+          </div>
+        </Card>
+      </div>}
       <Card title="역할별 세부 권한 (토글하면 즉시 반영)" icon={<KeyRound className="h-4 w-4 text-amber-300" />}
         right={me?.local && (
           <button className="btn-ghost py-0.5 text-xs font-normal" onClick={() => setPreview("member")} title="이 PC 에서 팀원 권한 화면으로 전환해 확인">
@@ -148,11 +182,11 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                   <Plus className="h-4 w-4" />추가
                 </button>
               </div>
-              {users.users.length === 0 ? <Empty>등록된 팀원이 없습니다. 등록하지 않은 이메일은 '{users.default_role}' 역할로 접속됩니다.</Empty> : (
+              {users.users.length === 0 ? <Empty>등록된 팀원이 없습니다. {users.approval_required ? "신규 사용자는 승인 후 이용할 수 있습니다." : "미등록 이메일의 기본 역할은 " + users.default_role + "입니다."}</Empty> : (
                 <table className="w-full">
                   <thead><tr><th className="th">이메일</th><th className="th">Slack ID</th><th className="th">이름</th><th className="th">직군</th><th className="th">역할</th><th className="th">활성</th><th className="th" /></tr></thead>
                   <tbody>
-                    {users.users.map((u) => {
+                    {users.users.filter(u => u.account_status !== "pending").map((u) => {
                       const e = { ...u, ...edits[u.email] };
                       const set = (patch: Partial<AdminUser>) => setEdits((x) => ({ ...x, [u.email]: { ...x[u.email], ...patch } }));
                       return (
@@ -164,7 +198,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                             {Object.entries(DISCIPLINE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
                           <td className="td"><select className="input py-0.5 text-xs" value={e.role} onChange={(ev) => set({ role: ev.target.value })}>
                             {users.roles.map((r) => <option key={r} value={r}>{r}</option>)}</select></td>
-                          <td className="td"><input type="checkbox" className="h-4 w-4 accent-emerald-500" checked={e.is_active} onChange={(ev) => set({ is_active: ev.target.checked })} /></td>
+                          <td className="td"><label className="flex items-center gap-1 whitespace-nowrap text-xs">{e.is_active ? "활성" : u.account_status === "rejected" ? "거절" : "정지"}<input type="checkbox" className="h-4 w-4 accent-emerald-500" checked={e.is_active} onChange={(ev) => set({ is_active: ev.target.checked })} /></label></td>
                           <td className="td"><div className="flex gap-1">
                             <button className="btn-ghost py-0.5 text-xs" disabled={!edits[u.email]} onClick={() => saveUser(u.email, edits[u.email])}><Save className="h-3.5 w-3.5" /></button>
                             <button className="text-zinc-400 hover:text-rose-400" onClick={() => delUser(u.email)}><Trash2 className="h-4 w-4" /></button>

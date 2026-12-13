@@ -195,7 +195,7 @@ internal sealed class ConnectWindow : Form {
             busy = false;
             if (result == null) {
                 if (mode == "claim") Render("코드가 만료되었거나 유효하지 않습니다. 새 코드를 발급하세요.", false);
-                else ClearDevice("등록이 해제되었거나 만료되었습니다. 다시 등록하세요.");
+                else ClearDevice("계정 승인 또는 기기 등록을 확인하세요. 승인 후 새 코드로 다시 등록하세요.");
                 return;
             }
             if (mode == "disconnect") { ClearDevice("서버와 이 PC에서 등록을 해제했습니다."); return; }

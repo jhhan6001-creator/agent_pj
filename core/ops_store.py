@@ -113,6 +113,51 @@ class OpsStore:
                 "project_id TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'slack', "
                 "source_file_id TEXT NOT NULL DEFAULT '', uploaded_by TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
 
+            self._conn.executescript("""
+                CREATE TABLE IF NOT EXISTS account_policy(id INTEGER PRIMARY KEY, required INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS signup_requests(email TEXT PRIMARY KEY, status TEXT NOT NULL);
+                CREATE TRIGGER IF NOT EXISTS clear_signup_on_activation AFTER UPDATE OF is_active ON users
+                WHEN NEW.is_active=1 BEGIN DELETE FROM signup_requests WHERE email=NEW.email; END;
+                CREATE TRIGGER IF NOT EXISTS clear_signup_on_delete AFTER DELETE ON users
+                BEGIN DELETE FROM signup_requests WHERE email=OLD.email; END;
+            """)
+
+    def approval_required(self) -> bool:
+        return bool(self._one("SELECT 1 FROM account_policy WHERE required=1"))
+
+    def set_approval(self, required: bool) -> None:
+        self._exec("INSERT OR REPLACE INTO account_policy VALUES(1,?)", (int(required),))
+
+    def access_state(self, email: str) -> str:
+        row = self._one("SELECT status FROM signup_requests WHERE email=?", (email.lower(),))
+        return row["status"] if row else "suspended"
+
+    def request_access(self, email: str) -> bool:
+        email = email.strip().lower()
+        if "@" not in email or len(email) > 254:
+            return False
+        with self._lock, self._conn:
+            inserted = self._conn.execute(
+                "INSERT OR IGNORE INTO users(email,display_name,is_active,created_at) VALUES(?,?,0,?)",
+                (email, email.split("@")[0], now_iso()))
+            if not inserted.rowcount:
+                return False
+            self._conn.execute("INSERT INTO signup_requests VALUES(?, 'pending')", (email,))
+        return True
+
+    def approve_access(self, email: str) -> bool:
+        return bool(self._exec(
+            "UPDATE users SET is_active=1, role='member' WHERE email=? AND is_active=0 "
+            "AND email IN (SELECT email FROM signup_requests WHERE status='pending')", (email.lower(),)))
+
+    def reject_access(self, email: str) -> bool:
+        return bool(self._exec("UPDATE signup_requests SET status='rejected' WHERE email=? AND status='pending'",
+                               (email.lower(),)))
+
+    def slack_allowed(self, user_id: str) -> bool:
+        user = self.get_user_by_slack(user_id)
+        return bool(user["is_active"]) if user else not self.approval_required()
+
     def close(self) -> None:
         self._conn.close()
 

@@ -11,5 +11,6 @@
 | [005 코딩 에이전트 공동 개발](005-multi-agent-development.md) | 채택 |
 | [006 Connect 기기 등록과 실행 권한 분리](006-connect.md) | 채택 |
 | [007 Connect Codex 질문과 승인](007-connect-codex.md) | 시험 적용 |
+| [008 중앙 가입 승인](008-account-approval.md) | 시험 적용 |
 
 새 기록에는 결정, 배경, 대안, 영향과 재검토 조건을 포함한다. [공동 개발 기준서](../../PROJECT_CONTEXT.md)

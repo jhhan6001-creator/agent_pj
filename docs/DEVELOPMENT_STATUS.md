@@ -2,6 +2,13 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Codex · 가입 승인 시험
+
+- [공통 계획 PR #24](https://github.com/jhhan6001-creator/agent_pj/pull/24)는 PROJECT_CONTEXT.md만 변경했다. main과 production의 a681c30을 확인했다. 브랜치 동기화와 운영 서버 재시작은 별도다.
+- 제품 코드는 de3ddce에서 분기한 로컬 codex/connect-v0.3에 a681c30을 병합했다. Platform 1.3.0, Connect 0.3.0, Engine 2.0.0 유지. [가입 승인과 접근 회수](adr/008-account-approval.md), [관리자 적용 절차](CONNECT.md). 기존 팀원 보호를 위해 승인제 기본값은 꺼짐이다.
+- 최초 전체 검사에서 가입 화면 모바일 높이 규칙 위반을 발견해 수정했다. 최종 pytest 256개 통과, 경고 3건. npm ci와 빌드 통과, 큰 번들 경고. 임시 DB에서 동시 승인·거절 단일 반영, 모의 Slack Bolt 미들웨어로 미등록 및 정지 차단 확인. Mono 컴파일 후 모의 CLI 한글 질문·응답과 기기 해제 확인.
+- 다음은 격리된 회사 로그인 환경에서 승인 전후 화면과 직접 API, Slack 매핑, Windows 재등록 및 실제 구독을 확인한다. 승인 UI의 실제 브라우저 조작과 서명, 운영 적용은 미실시다. 공급자별 구독 현황은 다음 단계다.
+
 ## 2026-12-14 KST · Codex · Connect 0.2.0
 
 88a46b6에서 codex/connect-v0.2 분기. Platform 1.2.0, Engine 2.0.0 유지. [Windows 시험 절차](CONNECT.md)와 [승인 정책](adr/007-connect-codex.md) 참고.

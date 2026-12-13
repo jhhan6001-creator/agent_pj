@@ -283,6 +283,7 @@ export type Perm =
   | "propose_rules" | "report_bottlenecks"; // v0.85
 
 export interface AuthMe {
+  account_status: string;
   email: string | null;
   role: string;
   permissions: Record<string, boolean>;
@@ -445,6 +446,7 @@ export interface RagChunk {
   edited: boolean; edited_at: string;
 }
 export interface AdminUser {
+  account_status: "active" | "pending" | "rejected" | "suspended";
   email: string; slack_user_id: string; display_name: string; discipline: string; role: string; is_active: boolean; created_at: string;
 }
 
@@ -575,7 +577,11 @@ export const api = {
     "GET", "/api/admin/permissions"),
   putPermissions: (changes: Record<string, Record<string, boolean>>) =>
     req<{ roles: Record<string, Record<string, boolean>> }>("PUT", "/api/admin/permissions", changes),
-  users: () => req<{ users: AdminUser[]; roles: string[]; lead_emails: string[]; default_role: string }>("GET", "/api/admin/users"),
+  signup: () => req("POST", "/api/auth/signup", {}),
+  setApproval: (required: boolean) => req("PUT", "/api/admin/approval", { required }),
+  approveSignup: (email: string) => req("POST", `/api/admin/users/${enc(email)}/approve`, {}),
+  rejectSignup: (email: string) => req("POST", `/api/admin/users/${enc(email)}/reject`, {}),
+  users: () => req<{ approval_required: boolean; users: AdminUser[]; roles: string[]; lead_emails: string[]; default_role: string }>("GET", "/api/admin/users"),
   putUser: (email: string, body: Partial<AdminUser>) => req<AdminUser>("PUT", `/api/admin/users/${enc(email)}`, body),
   deleteUser: (email: string) => req("DELETE", `/api/admin/users/${enc(email)}`),
   setPrivate: (projectId: string, is_private: boolean) =>

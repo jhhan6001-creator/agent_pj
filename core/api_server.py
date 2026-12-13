@@ -180,6 +180,10 @@ class CategoryBody(BaseModel):
     category: str
 
 
+class ApprovalBody(BaseModel):
+    required: bool
+
+
 class UserBody(BaseModel):
     slack_user_id: Optional[str] = None
     display_name: Optional[str] = None
@@ -631,13 +635,15 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     async def bind_requester(request: HTTPConnection) -> None:
         """v0.8: 대시보드에서 시작한 실행은 그 팀원의 개인 키(BYOK)를 먼저 쓴다.
         async 의존성은 엔드포인트와 같은 작업에서 돌기 때문에 contextvar 가 이후 spawn 한 작업까지 전달된다."""
-        if not request.url.path.startswith("/api/"):
+        path = request.url.path
+        if request.scope["type"] != "http" or path.startswith(WORKER_BRIDGE_PREFIX):
             return
-        try:
-            ctx = ctx_of(request)  # type: ignore[arg-type]
-            set_requester(identity(ctx), ctx.slack_user_id)
-        except Exception:  # noqa: BLE001
-            pass
+        if not path.startswith(("/api/", "/static/workspace/")) and not (path.startswith("/share/") and not settings.public_share_links):
+            return
+        ctx = ctx_of(request)
+        if not ctx.active and path not in {"/api/auth/me", "/api/auth/signup", "/api/health"}:
+            raise HTTPException(403, "관리자 승인이 필요한 계정입니다.")
+        set_requester(identity(ctx), ctx.slack_user_id)
 
     app.router.dependencies.append(Depends(bind_requester))
 
@@ -752,7 +758,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     async def auth_me(request: Request) -> dict[str, Any]:
         """v0.6: 로그인 사용자 역할 + 허용된 세부 권한. 대시보드가 탭/버튼/위젯을 자동으로 숨기는 데 쓴다."""
         ctx = ctx_of(request)
-        return {**ctx.to_dict(), "cf_access_required": settings.require_cf_access, "roles": rbac.store.roles(),
+        state = "active" if ctx.active else (
+            ops.access_state(ctx.email) if ctx.registered else "unregistered" if ctx.email else "login")
+        return {**ctx.to_dict(), "account_status": state, "cf_access_required": settings.require_cf_access, "roles": rbac.store.roles(),
                 "labels": PERMISSION_LABELS}
 
     # ------------------------------------------------------------ 관제
@@ -1385,26 +1393,89 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         engine.events.broadcast({"type": "permissions", "message": "권한 설정이 바뀌었습니다."})
         return {"roles": roles, "labels": PERMISSION_LABELS}
 
+    @app.post("/api/auth/signup", dependencies=[Depends(rate_limited)])
+    async def signup(request: Request):
+        ctx = ctx_of(request)
+        if not ctx.email or ctx.active or ctx.registered or not ops.approval_required():
+            raise HTTPException(403, "가입 요청 대상이 아닙니다.")
+        if not ops.request_access(ctx.email):
+            raise HTTPException(409, "계정 상태를 다시 확인하세요.")
+        return {"status": "pending"}
+
+    @app.put("/api/admin/approval", dependencies=[Depends(need("manage_users_permissions"))])
+    async def approval(body: ApprovalBody, request: Request):
+        ctx = ctx_of(request)
+        if not ctx.local and not ctx.registered and (ctx.email or "").lower() not in settings.lead_emails:
+            raise HTTPException(403, "등록된 관리자가 변경할 수 있습니다.")
+        if body.required and not settings.require_cf_access:
+            raise HTTPException(409, "먼저 REQUIRE_CF_ACCESS=true로 회사 로그인을 적용하세요.")
+        ops.set_approval(body.required)
+        if body.required:
+            for email in hub.online_emails():
+                if not mcp_user(email)["active"]:
+                    revoke_sessions(email)
+        audit(request, "가입 승인제 변경", "", str(body.required))
+        return {"required": ops.approval_required()}
+
+    @app.post("/api/admin/users/{email}/approve", dependencies=[Depends(need("manage_users_permissions"))])
+    async def approve_signup(email: str, request: Request):
+        if not ops.approve_access(email):
+            raise HTTPException(409, "승인 대기 중인 요청만 승인할 수 있습니다.")
+        audit(request, "가입 승인", "", email)
+        return {"status": "active"}
+
+    @app.post("/api/admin/users/{email}/reject", dependencies=[Depends(need("manage_users_permissions"))])
+    async def reject_signup(email: str, request: Request):
+        if not ops.reject_access(email):
+            raise HTTPException(409, "승인 대기 중인 요청만 거절할 수 있습니다.")
+        audit(request, "가입 거절", "", email)
+        return {"status": "rejected"}
+
+    def revoke_sessions(email: str):
+        token_store.revoke_all(email.lower())
+        for conn in hub.connections(email):
+            hub.unregister(conn)
+
+    def protect_admin(request: Request, email: str):
+        if email.strip().lower() in (*settings.lead_emails, identity(ctx_of(request)).lower()):
+            raise HTTPException(409, "본인과 지정된 관리자 계정은 정지·삭제·역할 변경할 수 없습니다.")
+
     @app.get("/api/admin/users", dependencies=[Depends(need("manage_users_permissions"))])
     async def list_users() -> dict[str, Any]:
-        return {"users": ops.list_users(), "roles": rbac.store.roles(),
+        users = ops.list_users()
+        for user in users:
+            user["account_status"] = "active" if user["is_active"] else ops.access_state(user["email"])
+        return {"users": users, "approval_required": ops.approval_required(), "roles": rbac.store.roles(),
                 "lead_emails": list(settings.lead_emails), "default_role": settings.default_role}
 
     @app.put("/api/admin/users/{email}", dependencies=[Depends(need("manage_users_permissions"))])
     async def put_user(email: str, body: UserBody, request: Request) -> dict[str, Any]:
+        email = email.strip().lower()
+        if ops.access_state(email) == "pending":
+            raise HTTPException(409, "가입 요청을 먼저 승인하거나 거절하세요.")
+        if body.is_active is False or (body.role is not None and body.role != "lead"):
+            protect_admin(request, email)
+        if body.slack_user_id:
+            linked = ops.get_user_by_slack(body.slack_user_id.strip())
+            if linked and linked["email"] != email:
+                raise HTTPException(409, "이미 등록된 Slack ID입니다.")
         if body.role is not None and body.role not in rbac.store.roles():
             raise HTTPException(400, f"역할은 {rbac.store.roles()} 중 하나여야 합니다.")
         try:
             user = ops.upsert_user(email, **body.model_dump(exclude_none=True))
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
-        audit(request, "팀원 매핑 저장", "", f"{user['email']} ({user['role']})")
+        if not user["is_active"]:
+            revoke_sessions(email)
+        audit(request, "팀원 매핑 저장", "", f"{email} ({user['role']}, active={user['is_active']})")
         return user
 
     @app.delete("/api/admin/users/{email}", dependencies=[Depends(need("manage_users_permissions"))])
     async def delete_user(email: str, request: Request) -> dict[str, Any]:
+        protect_admin(request, email)
         if not ops.delete_user(email):
             raise HTTPException(404, "팀원을 찾을 수 없습니다.")
+        revoke_sessions(email)
         audit(request, "팀원 매핑 삭제", "", email)
         return {"deleted": email}
 
@@ -1429,7 +1500,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             active = bool(u["is_active"])
         else:
             role = "lead" if email.lower() in settings.lead_emails else settings.default_role
-            active = True
+            active = email.lower() in settings.lead_emails or not ops.approval_required()
         return {"email": email.lower(), "role": role, "active": active,
                 "permissions": rbac.store.for_role(role if active else "__none__"),
                 "display_name": (u or {}).get("display_name") or email.split("@")[0],
@@ -2405,6 +2476,13 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             await ws.send_json({"type": "hello", "message": "connected", "role": ctx.role})
             while True:
                 ev = await q.get()
+                ctx = rbac.resolve(ws.state, ws.headers)
+                if not ctx.active:
+                    await ws.close(code=1008)
+                    return
+                if ev.get("type") == "audit" and not ctx.can("manage_users_permissions"):
+                    continue
+                show_costs = ctx.can("view_api_costs")
                 if ev.get("project_id") and not project_filter(ctx)(ev["project_id"]):
                     continue  # 비공개 과제 이벤트는 권한 없는 사용자에게 보내지 않는다
                 await ws.send_json(ev if show_costs else strip_costs(ev))

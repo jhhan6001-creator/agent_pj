@@ -14,6 +14,7 @@
 |---|---|
 | PC 기기 등록 | [Windows 앱](../connect/windows/Connect.cs), [관리·기기 API](../core/connect_devices.py), [권한 범위](adr/006-connect.md) |
 | PC Codex 질문 | [요청 처리](../core/connect_jobs.py), [실행과 결과 승인](adr/007-connect-codex.md) |
+| 가입과 정지 | [승인 정책](adr/008-account-approval.md), [저장소](../core/ops_store.py), [관리자 화면](../dashboard/src/pages/AdminConsole.tsx) |
 | 계정·개인 AI | [접근 제어](../core/rbac.py), [보안](../core/security.py), [서버 CLI](../core/hosted_cli.py), [워커 연결](../core/worker_hub.py) |
 | 버전과 산출물 | [버전 로더](../core/versions.py), 프로젝트 및 산출물 생성 경로, 외부 등록, 과거 데이터 읽기 |
 | 배포 | [CI 워크플로](../.github/workflows/rdax-ci-deploy.yml), dashboard/dist, Windows 서버 실행 리비전 |
