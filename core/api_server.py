@@ -2036,6 +2036,22 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     async def workers_online() -> list[dict[str, Any]]:
         return hub.all_status()
 
+    # Connect 공급자 연결 상태 (Platform 1.4 / Connect 0.4 대비 뼈대, CONNECT_STATUS_ENABLED 기본 꺼짐)
+    from . import connect_status
+
+    def connect_device_identity(request: Request) -> str:
+        bearer = request.headers.get("authorization", "")
+        token = bearer[7:] if bearer.lower().startswith("bearer ") else ""
+        email = token_store.verify(token) if token else None
+        user = mcp_user(email) if email else None
+        if not user or not user["active"] or not user["permissions"].get("use_personal_llm"):
+            raise HTTPException(401, "유효한 개인 워커 토큰이 필요합니다.")
+        return user["email"]
+
+    connect_status.register_routes(
+        app, store=connect_status.ConnectStatusStore(settings.db_path), me_or_403=me_or_403,
+        device_identity=connect_device_identity, admin_dep=need("manage_users_permissions"), audit=audit_log)
+
     async def bridge_identity(request: Request) -> tuple[Any, dict]:
         notifier = app.state.notifier
         bridge = getattr(notifier, "bridge", None)

@@ -9,5 +9,6 @@
 | [003 단계별 모델 선택](003-two-tier-model-routing.md) | 채택 |
 | [004 개인 AI 연결](004-hosted-personal-ai.md) | 채택 |
 | [005 코딩 에이전트 공동 개발](005-multi-agent-development.md) | 채택 |
+| [006 Connect 상태 수신의 변환 계층 분리](006-connect-status-adapter.md) | 제안 |
 
 새 기록에는 결정, 배경, 대안, 영향과 재검토 조건을 포함한다. [공동 개발 기준서](../../PROJECT_CONTEXT.md)
