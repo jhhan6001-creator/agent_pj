@@ -146,3 +146,48 @@ def test_subscription_preference_round_trip(settings, clis):
         assert not engine.hosted_cli.available(email)
         assert not c.get("/api/me/ai-connection", headers=h).json()["active_label"]
         assert "구독 사용 꺼짐" in home()["text"]["text"]
+
+
+def test_personal_jobs(accounts, settings):
+    c, _ = accounts
+    token, other = [claim(c, issue(c)).json()["token"] for _ in range(2)]
+    device = next(d for d in c.get(ME, headers=KIM_H).json()["devices"]
+                  if d["id"] in device_ids(settings, token))
+    url = ME + "/devices/" + device["id"] + "/jobs"
+    pc = PC + "/jobs"
+
+    def submit(headers=KIM_H):
+        return c.post(url, headers=headers, json={"prompt": "테스트"})
+
+    assert submit(LEE_H).status_code == 404
+    key = "/" + submit().json()["id"]
+    assert submit().status_code == 409
+    assert "job" not in c.post(pc, headers=auth(other)).json()
+    assert c.post(pc, headers=auth(token)).json()["prompt"] == "테스트"
+
+    def act(action, secret=token, answer=""):
+        return c.post(pc + key, headers=auth(secret), json={"action": action, "answer": answer})
+
+    assert act("start", other).status_code == 409
+    assert act("complete", answer="early").status_code == 409
+    assert act("start").is_success
+    assert act("start").status_code == c.delete(url + key, headers=KIM_H).status_code == 409
+    assert act("complete", answer="성공").is_success
+    assert act("complete", answer="again").status_code == 409
+    assert "성공" in c.get(ME, headers=KIM_H).text
+    assert "성공" not in c.get(ME, headers=LEE_H).text
+    assert c.delete(url + key, headers=KIM_H).is_success
+    key = "/" + submit().json()["id"]
+    assert c.delete(url + key, headers=KIM_H).is_success
+    assert act("start").status_code == 409
+    key = "/" + submit().json()["id"]
+    assert act("decline").is_success
+    assert act("start").status_code == 409
+    c.delete(ME + "/devices/" + device["id"], headers=KIM_H)
+    assert c.post(pc, headers=auth(token)).status_code == 401
+
+
+def device_ids(settings, token):
+    from core.connect_devices import digest
+    with sqlite3.connect(settings.db_path) as db:
+        return {r[0] for r in db.execute("SELECT id FROM connect_devices WHERE token_hash=?", (digest(token),))}

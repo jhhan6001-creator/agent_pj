@@ -17,12 +17,16 @@ using System.Windows.Forms;
 
 [DataContract]
 internal sealed class Payload {
+    [DataMember(EmitDefaultValue=false)] public string action;
+    [DataMember(EmitDefaultValue=false)] public string answer;
     [DataMember] public string hostname = Environment.MachineName;
     [DataMember] public string version = DeviceApi.Version;
 }
 
 [DataContract]
 internal sealed class Reply {
+    [DataMember] public string job;
+    [DataMember] public string prompt;
     [DataMember] public string email;
     [DataMember] public string token;
     [DataMember] public bool ok;
@@ -43,11 +47,11 @@ internal static class DeviceApi {
         return url.GetLeftPart(UriPartial.Authority);
     }
 
-    public static async Task<Reply> Post(string origin, string action, string secret) {
+    public static async Task<Reply> Post(string origin, string action, string secret, string decision = null, string answer = null) {
         using (var request = new HttpRequestMessage(HttpMethod.Post, Origin(origin) + "/api/worker/connect/" + action)) {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
             using (var buf = new MemoryStream()) {
-                new DataContractJsonSerializer(typeof(Payload)).WriteObject(buf, new Payload());
+                new DataContractJsonSerializer(typeof(Payload)).WriteObject(buf, new Payload { action=decision, answer=answer });
                 request.Content = new ByteArrayContent(buf.ToArray());
                 request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
             }
@@ -57,7 +61,7 @@ internal static class DeviceApi {
                 using (var stream = await response.Content.ReadAsStreamAsync()) {
                     var result = (Reply)new DataContractJsonSerializer(typeof(Reply)).ReadObject(stream);
                     if (result == null ||
-                        (action == "disconnect" ? !result.ok : String.IsNullOrEmpty(result.email)) ||
+                        ((action == "disconnect" || decision != null) ? !result.ok : String.IsNullOrEmpty(result.email)) ||
                         (action == "claim" && !Regex.IsMatch(result.token ?? "", @"^rdc_[a-zA-Z0-9_-]{43}$")))
                         throw new InvalidDataException();
                     return result;
@@ -73,6 +77,7 @@ internal sealed class ConnectWindow : Form {
     readonly TextBox server = new TextBox();
     readonly TextBox code = new TextBox { MaxLength = 32, UseSystemPasswordChar = true };
     readonly Button action = new Button { FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(22,82,159), ForeColor = Color.White };
+    readonly Button checkJob = new Button { Text = "Codex 요청 확인", FlatStyle = FlatStyle.Flat };
     readonly Button forget = new Button { Text = "이 PC에서만 삭제", FlatStyle = FlatStyle.Flat };
     readonly Label state = new Label();
     readonly Label detail = new Label();
@@ -103,6 +108,8 @@ internal sealed class ConnectWindow : Form {
         Put(server, 112, 30);
         Put(detail, 155, 25);
         Put(code, 183, 30);
+        Put(checkJob, 181, 36);
+        checkJob.Click += async delegate { await CheckJob(); };
         Put(action, 223, 40);
         Put(state, 277, 51);
         Put(forget, 329, 32);
@@ -146,6 +153,8 @@ internal sealed class ConnectWindow : Form {
         server.ReadOnly = busy || token != null;
         code.Enabled = !busy;
         code.Visible = token == null;
+        checkJob.Visible = token != null;
+        checkJob.Enabled = !busy;
         detail.Text = token == null ? "일회용 연결 코드" : "등록된 PC  ·  " + (online ? "온라인" : "연결 확인 중");
         action.Enabled = !busy;
         action.Text = token == null ? "이 PC 연결" : "등록 해제";
@@ -213,6 +222,63 @@ internal sealed class ConnectWindow : Form {
         Render(message, online);
     }
 
+    static bool Review(string title, string text, string accept) {
+        using (var form = new Form { Text = title, Width = 600, Height = 460,
+                StartPosition = FormStartPosition.CenterParent, Font = new Font("Malgun Gothic", 10) }) {
+            var no = new Button { Dock = DockStyle.Bottom, Height = 42, Text = "거절", DialogResult = DialogResult.Cancel };
+            var yes = new Button { Dock = DockStyle.Bottom, Height = 42, Text = accept, DialogResult = DialogResult.OK };
+            var preview = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+                Dock = DockStyle.Fill, Text = text.Replace("\r\n","\n").Replace("\n","\r\n") };
+            form.Controls.Add(preview);
+            form.Controls.Add(yes);
+            form.Controls.Add(no);
+            form.CancelButton = no;
+            form.ActiveControl = no;
+            return form.ShowDialog() == DialogResult.OK;
+        }
+    }
+
+    async Task CheckJob() {
+        if (busy || token == null) return;
+        busy = true;
+        Render("요청 확인 중…", false);
+        string message = "요청 만료 또는 연결 오류. 대시보드에서 상태를 확인하세요.";
+        try {
+            var origin = DeviceApi.Origin(server.Text);
+            var item = await DeviceApi.Post(origin, "jobs", token);
+            if (item == null) return;
+            if (item.job == null) { message = "대기 중인 요청이 없습니다."; return; }
+            if (!Regex.IsMatch(item.job, "^[a-f0-9]{32}$") || String.IsNullOrWhiteSpace(item.prompt)) return;
+            var path = "jobs/" + item.job;
+            bool approved = Review("Codex 실행 검토 · " + item.email,
+                origin + "\nChatGPT로 질문을 보냅니다. 구독 사용량이 차감될 수 있습니다.\n\n" + item.prompt,
+                "이 질문 한 번 실행");
+            if (!approved) {
+                await DeviceApi.Post(origin, path, token, "decline");
+                message = "요청을 거절했습니다.";
+                return;
+            }
+            using (var picker = new OpenFileDialog { Title = "공식 설치본의 codex.exe 선택", Filter = "Codex|codex.exe" }) {
+                if (picker.ShowDialog() != DialogResult.OK) { message = "실행하지 않았습니다. 다시 확인할 수 있습니다."; return; }
+                string exe = picker.FileName;
+                if (!String.Equals(Path.GetFileName(exe), "codex.exe", StringComparison.OrdinalIgnoreCase) || new Uri(exe).IsUnc) return;
+                if (await DeviceApi.Post(origin, path, token, "start") == null) return;
+                Render("Codex 실행 중… 최대 2분", false);
+                string answer;
+                try { answer = await Task.Run(() => LocalCodex.Run(exe, item.prompt)); }
+                catch {
+                    await DeviceApi.Post(origin, path, token, "failed");
+                    message = "Codex 실행 실패. ChatGPT 로그인·CLI 버전·한도를 확인하세요.";
+                    return;
+                }
+                bool share = Review("결과 공유 검토 · " + item.email, answer, origin + " 대시보드로 보내기");
+                if (await DeviceApi.Post(origin, path, token, share ? "complete" : "withheld", share ? answer : "") == null) return;
+                message = share ? "결과를 공유했습니다." : "답변을 전송하지 않았습니다.";
+            }
+        } catch { message = "처리하지 못했습니다. 재시도 전 대시보드에서 상태를 확인하세요."; }
+        finally { busy = false; Render(message, false); }
+    }
+
     [STAThread]
     public static void Main() {
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
@@ -222,6 +288,55 @@ internal sealed class ConnectWindow : Form {
         using (var mutex = new System.Threading.Mutex(true, "Local\\RDAXConnect", out created)) {
             if (created) Application.Run(new ConnectWindow());
             else MessageBox.Show("이미 실행 중입니다.", "RD-AX Connect");
+        }
+    }
+}
+
+// Only the locally selected native CLI is launched. No shell, remote arguments or API fallback.
+internal static class LocalCodex {
+    static string Invoke(string exe, string cwd, string args, string input, int timeout) {
+        var start = new System.Diagnostics.ProcessStartInfo(exe, args) {
+            WorkingDirectory = cwd, UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        start.EnvironmentVariables.Clear();
+        foreach (var key in new [] { "SystemRoot", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "PATH", "ProgramData" }) {
+            string value = Environment.GetEnvironmentVariable(key);
+            if (value != null) start.EnvironmentVariables[key] = value;
+        }
+        using (var process = System.Diagnostics.Process.Start(start)) {
+            var output = process.StandardOutput.ReadToEndAsync();
+            var errors = process.StandardError.ReadToEndAsync();
+            try {
+                if (input != null) {
+                    var bytes = Encoding.UTF8.GetBytes(input);
+                    process.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
+                }
+                process.StandardInput.Close();
+                if (!process.WaitForExit(timeout)) throw new TimeoutException();
+                if (process.ExitCode != 0) throw new InvalidOperationException();
+                return output.Result + "\n" + errors.Result;
+            } finally {
+                if (!process.HasExited) process.Kill();
+            }
+        }
+    }
+
+    public static string Run(string exe, string question) {
+        string cwd = Path.Combine(Path.GetTempPath(), "rdax-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(cwd);
+        try {
+            string login = Invoke(exe, cwd, "login status", null, 10000);
+            if (!Regex.IsMatch(login, @"(?im)^Logged in using ChatGPT\s*$")) throw new InvalidOperationException();
+            Invoke(exe, cwd, "exec --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check " +
+                "--sandbox read-only --disable shell_tool --disable hooks --disable multi_agent " +
+                "-c forced_login_method=chatgpt -c web_search=disabled -c project_doc_max_bytes=0 " +
+                "-o answer.txt -", "Answer only the following question in plain text. Do not use tools or files.\n" + question, 120000);
+            string answer = File.ReadAllText(Path.Combine(cwd, "answer.txt"), Encoding.UTF8).Trim();
+            if (answer.Length == 0 || answer.Length > 8000 || answer.IndexOf('\0') >= 0) throw new InvalidDataException();
+            return answer;
+        } finally {
+            try { Directory.Delete(cwd, true); } catch (IOException) { }
         }
     }
 }

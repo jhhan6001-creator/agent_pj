@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from .db_utils import connect, db_transaction
 from .versions import CONNECT
+from .connect_jobs import install_jobs
 
 PAIR_TTL = 300
 OFFLINE_AFTER = 90
@@ -100,7 +101,7 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited):
                                 "WHERE email=? AND expires>? ORDER BY seen DESC", (email, now)).fetchall()
             pair = conn.execute("SELECT expires FROM connect_pairs WHERE email=?", (email,)).fetchone()
         return {"version": CONNECT, "server": origin, "pending": bool(pair and pair[0] > now),
-                "devices": [{**dict(r), "online": now - r["seen"] < OFFLINE_AFTER} for r in rows]}
+                "devices": [{**dict(r), "job": jobs.status(r["id"]), "online": now - r["seen"] < OFFLINE_AFTER} for r in rows]}
 
     @app.get("/api/me/connect/download")
     def package(request: Request):
@@ -139,6 +140,7 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited):
         with closing(connect(db)) as conn, conn:
             if not conn.execute("DELETE FROM connect_devices WHERE id=? AND email=?", (device_id, email)).rowcount:
                 raise HTTPException(404, "등록된 기기를 찾을 수 없습니다.")
+        jobs.forget(device_id)
         return {"ok": True}
 
     @app.post("/api/worker/connect/claim", dependencies=[Depends(rate_limited)])
@@ -183,4 +185,7 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited):
         with closing(connect(db)) as conn, conn:
             row = identify(conn, request)
             conn.execute("DELETE FROM connect_devices WHERE id=?", (row["id"],))
+        jobs.forget(row["id"])
         return {"ok": True}
+
+    jobs = install_jobs(app, db, owner, identify, rate_limited, OFFLINE_AFTER)

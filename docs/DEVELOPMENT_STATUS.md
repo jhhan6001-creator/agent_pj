@@ -2,6 +2,13 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Codex · Connect 0.2.0
+
+88a46b6에서 codex/connect-v0.2 분기. Platform 1.2.0, Engine 2.0.0 유지. [Windows 시험 절차](CONNECT.md)와 [승인 정책](adr/007-connect-codex.md) 참고.
+
+- Linux에서 전체 pytest 253개 통과, 경고 3건. npm ci 및 npm run build 성공, 큰 번들 경고. Mono 컴파일 후 임시 서버와 모의 CLI로 기기 등록, 한글 질문 조회, 시작, 답변 반환, 해제 확인. 사용자·기기 격리와 취소, 중복 실행 차단은 API 테스트로 확인.
+- 실제 Windows 설치와 승인 창, 대시보드 새 질문 폼의 브라우저 조작, HTTPS, 실계정 호출, 배포는 미검증. 다음은 Windows에서 합성 질문으로 실행·거절·공유 보류를 확인한다. Gemini·Claude는 공급자 검토 대기. Slack과 엔진 자동 실행은 범위 밖이다.
+
 ## 2026-12-14 KST · Codex · Connect 0.1.0
 
 기준은 main 085d4e9, 작업 브랜치는 codex/connect-v0.1이다. Platform 1.1.0과 [Connect 0.1.0](CONNECT.md)을 함께 시험한다. Engine 2.0.0 유지. 기기 등록·상태·해제만 지원한다. 기존 구독 비활성화 표시 오류도 수정했다. 공급자별 실계정 검토는 별도 작업이다.

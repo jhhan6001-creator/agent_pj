@@ -255,7 +255,7 @@ export interface ConnectStatus {
   version: string;
   server: string;
   pending: boolean;
-  devices: { id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
+  devices: { job?: { id: string; state: string; prompt: string; answer: string } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
 }
 
 export interface Me { email: string | null; local: boolean; cf_access_required: boolean }
@@ -633,6 +633,8 @@ export const api = {
   goldenPublic: () => req<{ items: GoldenCase[]; can_manage: boolean }>("GET", "/api/golden-cases"),
   editRule: (id: string, body: { domain?: string; rule_text?: string }) => req<Rule>("PUT", `/api/rules/${enc(id)}`, body),
   deleteRule: (id: string) => req("DELETE", `/api/rules/${enc(id)}`),
+  askConnect: (device: string, prompt: string) => req<{ id: string }>("POST", "/api/me/connect/devices/" + device + "/jobs", { prompt }),
+  clearConnect: (device: string, job: string) => req("DELETE", "/api/me/connect/devices/" + device + "/jobs/" + job),
   connectStatus: () => req<ConnectStatus>("GET", "/api/me/connect"),
   pairDevice: () => req<{ code: string; expires_in: number }>("POST", "/api/me/connect/pair", {}),
   cancelPair: () => req<{ ok: boolean }>("DELETE", "/api/me/connect/pair"),

@@ -365,7 +365,7 @@ function ConnectPanel({ toast }: { toast: Toast }) {
     <section className="border-b border-line">
       <SectionHead icon={<Cpu className="h-4 w-4 text-zinc-400" />}
         title={`RD-AX Connect${data ? " v" + data.version : ""} · 내 PC`}
-        desc="기기 등록과 온라인 상태만 확인합니다. 개인 파일과 AI 계정에 접근하지 않습니다." />
+        desc="내 PC의 Codex로 질문합니다. PC에서 실행과 결과 공유를 각각 승인합니다." />
       <div className="space-y-3 px-6 py-4 text-sm">
         {error && <p role="alert" className="text-amber-300">{error} <button className="btn-ghost" onClick={refresh}>다시 확인</button></p>}
         {!error && !data && <p>등록된 PC 확인 중…</p>}
@@ -400,9 +400,39 @@ function ConnectPanel({ toast }: { toast: Toast }) {
                 if (window.confirm(d.hostname + "의 등록을 해제할까요? 다시 연결하려면 새 코드가 필요합니다."))
                   change(async () => { await api.forgetDevice(d.id); toast("PC 등록을 해제했습니다.", "ok"); });
               }}>등록 해제</button>
+              {d.job ? <div className="w-full space-y-2 rounded-lg border border-line p-3">
+                <p className="text-sky-300">{jobLabel[d.job.state]}</p>
+                <p className="whitespace-pre-wrap break-words">{d.job.prompt}</p>
+                {d.job.answer && <div className="whitespace-pre-wrap break-words border-t border-line pt-3">{d.job.answer}</div>}
+                {d.job.state !== "running" && <button className="btn-ghost" disabled={busy}
+                  onClick={() => change(async () => { await api.clearConnect(d.id, d.job!.id); })}>
+                  {d.job.state === "pending" ? "요청 취소" : "기록 지우기"}</button>}
+              </div> : d.version !== data.version ? <p className="w-full">새 Windows ZIP으로 업데이트하면 Codex를 사용할 수 있습니다.</p> :
+                d.online && <form className="w-full space-y-2" onSubmit={event => {
+                  event.preventDefault();
+                  const form = event.currentTarget;
+                  const prompt = String(new FormData(form).get("prompt")).trim();
+                  if (prompt) change(async () => { await api.askConnect(d.id, prompt); form.reset(); });
+                }}>
+                  <textarea required maxLength={1000} name="prompt" aria-label={d.hostname + "에 보낼 질문"}
+                    className="w-full rounded-lg border border-line bg-transparent p-3" placeholder="Codex에 보낼 질문 · 민감한 정보 제외 (최대 1,000자)" />
+                  <p className="text-xs text-zinc-400">본인 ChatGPT 사용량이 차감될 수 있습니다. API 자동 전환 없음 · 각 단계 5분 후 만료</p>
+                  <button disabled={busy} className="btn-primary">PC로 승인 요청</button>
+                </form>}
+
             </div>)}
           </div>)}
       </div>
     </section>
   );
 }
+
+
+const jobLabel: Record<string, string> = {
+  pending: "승인 대기 · PC에서 Connect의 ‘Codex 요청 확인’을 누르세요.",
+  running: "실행 또는 결과 공유 검토 중 · 중복 요청하지 마세요.",
+  decline: "PC에서 실행을 거절했습니다.",
+  withheld: "PC에서 결과를 공유하지 않았습니다.",
+  failed: "PC에서 실행 실패 · Codex 로그인과 사용 한도를 확인하세요.",
+  complete: "PC에서 공유한 Codex 답변",
+};
