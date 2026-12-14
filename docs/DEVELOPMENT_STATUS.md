@@ -2,6 +2,14 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Claude Code · 비용 차트 톤 (Platform 1.7.1)
+
+브랜치 `claude/project-thread-258qkk`, 기준 커밋 `e0cfedb`(main, PR 30 병합). 사용자가 PR 30 때 "Codex 1.3.0 병합 이후 후속 PR"로 승인한 R10이다. 바꾼 파일은 `dashboard/src/components/CostPanel.tsx` 하나(관리자 콘솔 안, Codex 영역)와 버전·이력 문서뿐이다. 처음 1.6.1 → 1.6.2로 제안했다가 main `bac4ccc`(PR 33, Platform 1.7.0)를 합치며 1.7.1로 다시 매겼다.
+
+- 자동: `tsc -b`, `npm run build` 성공·dist 갱신, 루트 `python -m pytest -q` 276 passed(경고 2, Linux Python 3.13), PR 33을 합친 뒤 291 passed, `git diff --check` 통과(생성 번들의 공백 줄 제외). 팔레트는 dataviz 검증 스크립트로 `--mode dark --surface #141417 --pairs all` 통과.
+- 모의 실행: 합성 비용 응답(14일, 제공사 3개)을 끼워 1440px 캡처, 툴팁 확인, 콘솔 오류 0.
+- 미검증: 실제 비용 기록이 쌓인 운영 화면.
+
 ## 2026-12-14 KST · Claude Code · 라이브 오피스 · 모바일 현장 기능 · 연간 간트 (Platform 1.7.0)
 
 브랜치 `claude/project-thread-9096ba`, 기준 커밋 `e0cfedb`(main, PR 30). 사용자 명세 「Platform 1.7.2」를 구현했다. 명세 기준인 Platform 1.7.1·Connect 0.7.0은 main에 없어 1.6.1 → 1.7.0으로 매겼다(Engine 2.1.0·Connect 0.6.0 유지). 열린 PR 31(비용 차트, 1.6.2 제안)과 같은 파일은 고치지 않았다. 먼저 병합되는 쪽 기준으로 번호를 다시 맞춘다. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.7.0, 결정은 [ADR 012](adr/012-mobile-connect-and-ui-prefs.md).
