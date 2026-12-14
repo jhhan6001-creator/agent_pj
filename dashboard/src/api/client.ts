@@ -297,7 +297,7 @@ export interface Costs {
 }
 
 export interface ConnectStatus {
-  setup: boolean; reporting: boolean; codex_allowed: boolean; claude_allowed: boolean; route: string;
+  setup: boolean; reporting: boolean; codex_allowed: boolean; claude_allowed: boolean; route: string; route_requires_pc?: boolean;
   version: string;
   server: string;
   pending: boolean;
@@ -316,7 +316,7 @@ export interface ConnectAccount {
 export interface ModelPref { model: string; effort: string }
 export interface ChoiceOpt { id: string; label: string }
 export interface Person { email: string; name: string }
-export interface ConnectCheck { provider: string; ok: boolean; detail: string; latency_ms: number | null; hostname: string; checked_at: number }
+export interface ConnectCheck { provider: string; ok: boolean; detail: string; latency_ms: number | null; hostname: string; checked_at: number; device?: string }
 
 export interface Me { email: string | null; local: boolean; cf_access_required: boolean }
 

@@ -569,22 +569,41 @@ class SlackAdapter:
             log.debug("팀원 활동 기록 실패", exc_info=True)
 
     def extract_milestones(self, channel: str, user: str, text: str) -> list[dict[str, Any]]:
-        """'TODO: …', '[ ] …', '할 일: …' 줄 → 작은 마일스톤 (source=slack_extracted)."""
+        """'TODO: …', '[ ] …', '할 일: …' 줄 + Engine 2.5 자연어 일정·미팅 의도 실시간 추출 → 마일스톤/미팅 자동 등록."""
+        from core.daily_assistant import heuristic_extract_intents, resolve_korean_due_date
         from core.ops_store import extract_micro_milestones
 
         out = []
         try:
-            items = extract_micro_milestones(clean_text(text))
-            if not items:
-                return []
+            cleaned = clean_text(text)
+            items = extract_micro_milestones(cleaned)
             mapped = self.engine.ops.get_user_by_slack(user)
             owner = mapped["discipline"] if mapped and mapped["discipline"] != "lead" else ""
+            owner_email = mapped["email"] if mapped else ""
+            seen_titles: set[str] = set()
             for it in items:
-                out.append(self.engine.ops.upsert_item(item_type="milestone", project_id=channel, title=it["title"],
-                                                       due_date=it["due_date"], owner_discipline=owner or None,
-                                                       source="slack_extracted"))
-            self.engine.events.broadcast({"type": "milestones", "project_id": channel,
-                                          "message": f"Slack 에서 작은 마일스톤 {len(out)}건 등록"})
+                seen_titles.add(it["title"])
+                out.append(self.engine.ops.upsert_item(
+                    item_type="milestone", project_id=channel, title=it["title"],
+                    due_date=it["due_date"], owner_discipline=owner or None,
+                    attendees=[user] if user else None, source="slack_extracted",
+                    actor=owner_email, owner_email=owner_email or None,
+                ))
+            for intent in heuristic_extract_intents(cleaned):
+                if intent.title in seen_titles:
+                    continue
+                seen_titles.add(intent.title)
+                due = resolve_korean_due_date(intent.due_date_expr)
+                disc = intent.owner_hint if intent.owner_hint in ("hw", "fw", "me", "planner") else owner
+                out.append(self.engine.ops.upsert_item(
+                    item_type=intent.item_type, project_id=channel, title=intent.title,
+                    due_date=due, owner_discipline=disc or None,
+                    attendees=[user] if user else None, agenda_or_notes=intent.notes,
+                    source="slack_extracted", actor=owner_email, owner_email=owner_email or None,
+                ))
+            if out:
+                self.engine.events.broadcast({"type": "milestones", "project_id": channel,
+                                              "message": f"Slack 에서 일정/할 일 {len(out)}건 실시간 반영"})
         except Exception:  # noqa: BLE001
             log.debug("마일스톤 추출 실패", exc_info=True)
         return out

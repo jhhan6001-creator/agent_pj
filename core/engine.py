@@ -243,6 +243,10 @@ class Engine:
 
         self.graph = EngineeringGraphStore(settings.db_path)
         self.memory = ProjectMemory(settings, self.llm, self.bb, self.ax, self.graph)
+        # Engine 2.5: 실시간 의도 반영 + 개인별 '오늘 할 일 / 일정 비서'
+        from .daily_assistant import DailyAssistant
+
+        self.daily = DailyAssistant(self)
         self.router.memory_fn = self.memory.build_context_block
         self.runner.memory_fn = self.memory.build_context_block
         self.runner.ontology_sink = self._sync_schematic_to_ontology
@@ -660,6 +664,18 @@ class Engine:
                     usage.append(mem_res["usage"])
             except Exception:  # noqa: BLE001
                 log.debug("프로젝트 기억 갱신 실패(%s)", event.project_id, exc_info=True)
+            # Engine 2.5: 팀원 자연어 대화에서 일정/할 일 의도 실시간 추출 및 반영
+            if event.actor.is_human and event.source in ("slack", "web") and (event.message or "").strip():
+                try:
+                    req = current_requester()
+                    await self.daily.extract_and_apply_intent(
+                        event.project_id,
+                        event.message,
+                        slack_user_id=(event.actor.id[len("slack_"):] if event.actor.id.startswith("slack_") else ""),
+                        email=(req.email if req else ""),
+                    )
+                except Exception:  # noqa: BLE001
+                    log.debug("실시간 의도 반영 실패(%s)", event.project_id, exc_info=True)
             await _emit(on_progress, "🔄 [Router] 요청 분석 중...")
             try:
                 plan, u = await self.router.route(project, event)

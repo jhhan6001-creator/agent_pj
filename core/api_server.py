@@ -2629,6 +2629,57 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
         return {"tuning": load_tuning(settings), "synonyms": load_synonyms(settings)}
 
+    # ---- Engine 2.5: 개인별 '오늘 할 일 / 일정 비서' & 실시간 의도 반영
+    @app.get("/api/me/daily-briefing")
+    async def my_daily_briefing(request: Request) -> dict[str, Any]:
+        """로그인한 팀원의 오늘 마감·지연 일정, 열린 병목, 승인 대기 게이트를 우선순위별로 브리핑한다."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        email = identity(ctx)
+        return engine.daily.build_daily_briefing(email=email)
+
+    @app.post("/api/me/intent/capture", dependencies=[Depends(rate_limited)])
+    async def capture_member_intent(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """자연어 메모·대화에서 할 일/미팅 의도를 즉시 추출해 내 일정으로 반영한다."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        text = str(body.get("text") or body.get("message") or "").strip()
+        project_id = str(body.get("project_id") or "").strip()
+        if not text:
+            raise HTTPException(400, "추출할 문장(text)을 입력하세요.")
+        email = identity(ctx)
+        items = await engine.daily.extract_and_apply_intent(project_id, text, email=email)
+        return {"ok": True, "created_count": len(items), "items": items}
+
+    # ---- Engine 2.5: 재귀 개선 폐루프 & AX Engine 품질 벤치마크 자동 채점
+    @app.post("/api/admin/benchmark/run", dependencies=[Depends(need("manage_rules")), Depends(rate_limited)])
+    async def run_benchmark_api(request: Request) -> dict[str, Any]:
+        from .benchmark_harness import run_engine_benchmark
+
+        res = await run_engine_benchmark(engine)
+        audit(request, "엔진 벤치마크 실행", res["project_id"], f"{res['total_score']}/{res['max_score']}")
+        return res
+
+    @app.get("/api/admin/benchmark/history", dependencies=[Depends(need("manage_rules"))])
+    async def benchmark_history_api(limit: int = 20) -> dict[str, Any]:
+        from .benchmark_harness import list_benchmark_history
+
+        items = list_benchmark_history(engine, limit=max(1, min(limit, 100)))
+        return {"items": items, "count": len(items)}
+
+    @app.post("/api/admin/recursive-improve", dependencies=[Depends(need("manage_rules")), Depends(rate_limited)])
+    async def recursive_improve_api(request: Request, body: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+        from .benchmark_harness import run_recursive_improvement_cycle
+
+        opts = body or {}
+        min_ev = int(opts.get("min_evidence", 2))
+        run_bench = bool(opts.get("run_benchmark", True))
+        res = await run_recursive_improvement_cycle(engine, min_evidence=min_ev, run_benchmark=run_bench)
+        audit(request, "재귀 개선 사이클", "", f"규칙 {res['promoted_rules_count']}건 승격")
+        return res
+
     @app.get("/api/admin/golden-cases", dependencies=[Depends(need("manage_rules"))])
     async def golden_cases(track_type: str = "") -> list[dict[str, Any]]:
         return engine.ax.list_golden_cases(track_type)

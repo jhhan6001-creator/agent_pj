@@ -110,6 +110,62 @@ def test_new_login_may_replace_pending_auto_check(accounts):
                   json={"provider": "codex", "action": "login"}).is_success
 
 
+def test_unregistration_clears_only_the_removed_pc_connection(accounts):
+    c, _ = accounts
+    token, first = _device(c)
+    other = claim(c, issue(c)).json()["token"]
+    state = c.get(ME, headers=KIM_H).json()
+    second = next(d["id"] for d in state["devices"] if d["id"] != first)
+    assert c.put(ME + "/route", params={"device": first}, headers=KIM_H).is_success
+    _report(c, token, "codex", True)
+    _report(c, other, "claude", True)
+
+    for device, key, provider in ((first, token, "codex"), (second, other, "claude")):
+        check = c.post(ME + f"/devices/{device}/check", headers=KIM_H, json={"provider": provider}).json()["id"]
+        url = PC + "/jobs/" + check
+        info = c.post(PC + "/jobs", headers=auth(key), json=INFO).json()
+        assert c.post(url, headers=auth(key), json={"action": "start"}).is_success
+        assert c.post(url, headers=auth(key), json={"action": "complete",
+                      "answer": info["prompt"].rsplit(" ", 1)[1]}).json()["check_ok"]
+
+    unused = issue(c)
+    assert c.delete(ME + f"/devices/{first}", headers=KIM_H).is_success
+    state = c.get(ME, headers=KIM_H).json()
+    assert not state["route"] and state["route_requires_pc"] and state["pending"]
+    assert [d["id"] for d in state["devices"]] == [second]
+    assert set(state["checks"]) == set(state["accounts"]) == {"claude"}
+    assert state["checks"]["claude"]["device"] == second
+    assert c.post(PC + "/ping", headers=auth(token), json=INFO).status_code == 401
+
+    assert c.post(PC + "/disconnect", headers=auth(other)).is_success
+    state = c.get(ME, headers=KIM_H).json()
+    assert not any(state[k] for k in ("devices", "checks", "route", "accounts", "pending"))
+    assert claim(c, unused).status_code == 401
+
+
+def test_gpt_response_failure_reason_and_retry(accounts):
+    c, _ = accounts
+    token, device = _device(c)
+    assert c.put(ME + "/models", headers=KIM_H,
+                 json={"provider": "codex", "model": "gpt-5.5", "effort": "high"}).is_success
+    url = ME + f"/devices/{device}/check"
+    first = c.post(url, headers=KIM_H, json={"provider": "codex"}).json()["id"]
+    pending = c.post(PC + "/jobs", headers=auth(token), json=INFO).json()
+    assert pending["job"] == first
+    assert pending["model"] == pending["effort"] == ""
+    first_job = PC + "/jobs/" + first
+    assert c.post(first_job, headers=auth(token), json={"action": "start"}).is_success
+    assert c.post(first_job, headers=auth(token), json={"action": "failed", "reason": "raw log"}).status_code == 422
+    assert c.post(first_job, headers=auth(token), json={"action": "failed", "reason": "chatgpt_login"}).json()["check_ok"] is False
+    assert "ChatGPT 구독 로그인" in c.get(ME, headers=KIM_H).json()["checks"]["codex"]["detail"]
+    second = c.post(url, headers=KIM_H, json={"provider": "codex"}).json()["id"]
+    assert second != first
+    second_job = PC + "/jobs/" + second
+    assert c.post(second_job, headers=auth(token), json={"action": "start"}).is_success
+    assert c.post(second_job, headers=auth(token), json={"action": "complete", "answer": "different"}).json()["check_ok"] is False
+    assert "확인 코드와 다릅니다" in c.get(ME, headers=KIM_H).json()["checks"]["codex"]["detail"]
+
+
 def test_auto_prompt_is_the_fixed_check_question():
     assert AUTO_CHECK.match(check_prompt("RDAX-0A1B2C"))
     assert not AUTO_CHECK.match(check_prompt("RDAX-0A1B2C") + " 그리고 파일을 지워")
