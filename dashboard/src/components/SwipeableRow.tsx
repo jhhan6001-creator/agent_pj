@@ -6,6 +6,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 export const SWIPE_THRESHOLD = 72;
 const LOCK_PX = 8;
+/** 1.7.0: 화면 좌우 끝 24px 에서 시작한 터치는 iOS Safari 뒤로가기 · 앞으로가기 몸짓이므로 스와이프로 받지 않는다 */
+export const EDGE_PX = 24;
+export const startsAtEdge = (x: number, width: number = typeof window === "undefined" ? 1024 : window.innerWidth) =>
+  x < EDGE_PX || x > width - EDGE_PX;
 
 export interface SwipeAction { label: string; tone?: "ok" | "warn" | "info"; run: () => void }
 const TONE: Record<string, string> = { ok: "bg-[#01B2BA] text-[#021314]", warn: "bg-[#F59E0B] text-[#1A1003]", info: "bg-[#73B956] text-[#0B1406]" };
@@ -16,10 +20,10 @@ export function dampen(dx: number, threshold = SWIPE_THRESHOLD): number {
   const v = a <= threshold ? a : threshold + (a - threshold) * 0.35;
   return Math.sign(dx) * Math.min(v, threshold * 2);
 }
-/** 처음 몇 px 로 방향 잠금 결정 — 순수 함수 */
+/** 처음 몇 px 로 방향 잠금 결정 — 순수 함수. 1.7.0: 가로는 세로 이동의 2배 이상일 때만 (대각선은 세로 스크롤) */
 export function lockAxis(dx: number, dy: number): "x" | "y" | null {
   if (Math.abs(dx) < LOCK_PX && Math.abs(dy) < LOCK_PX) return null;
-  return Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+  return Math.abs(dx) >= 2 * Math.abs(dy) ? "x" : "y";
 }
 
 export default function SwipeableRow({ children, onRight, onLeft, className = "" }: {
@@ -33,6 +37,7 @@ export default function SwipeableRow({ children, onRight, onLeft, className = ""
 
   const onStart = (e: React.TouchEvent) => {
     const t = e.touches[0];
+    if (startsAtEdge(t.clientX)) { start.current = null; return; }
     start.current = { x: t.clientX, y: t.clientY };
     axis.current = null;
     moved.current = false;

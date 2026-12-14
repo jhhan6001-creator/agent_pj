@@ -215,6 +215,15 @@ class Blackboard:
             out.append(d)
         return out
 
+    def first_activity_dates(self) -> dict[str, str]:
+        """Platform 1.7.0 연간 간트: 과제별 첫 기록 날짜(대화·산출물 중 가장 이른 것, YYYY-MM-DD)."""
+        sql = ("SELECT project_id, MIN(d) AS d FROM ("
+               "SELECT project_id, MIN(created_at) AS d FROM events_log GROUP BY project_id UNION ALL "
+               "SELECT project_id, MIN(created_at) AS d FROM artifacts GROUP BY project_id) GROUP BY project_id")
+        with self._lock:
+            rows = self._conn.execute(sql).fetchall()
+        return {r["project_id"]: str(r["d"])[:10] for r in rows if r["d"]}
+
     # ---------------------------------------------------------------- v0.62: 실행 추적 (latest_*)
     @retry_locked
     def update_project_latest_run(self, project_id: str, run_id: str, intent: Optional[str], status: str) -> None:
