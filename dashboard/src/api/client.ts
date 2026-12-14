@@ -56,7 +56,7 @@ export interface ProviderOverview {
   hosted_enabled: boolean;
   members: {
     name: string; email: string; eligible: boolean; enabled: boolean;
-    policy: Record<HostedEngine, boolean>;
+    policy: Record<HostedEngine | "claude", boolean>;
     hosted: Pick<CliProfile, "engine" | "status" | "installed" | "last_verified_at" | "last_used_at">[];
     devices: {
       hostname: string; version: string; seen: number; online: boolean; last_success: number | null;
@@ -266,11 +266,11 @@ export interface Costs {
 }
 
 export interface ConnectStatus {
-  setup: boolean; reporting: boolean; codex_allowed: boolean;
+  setup: boolean; reporting: boolean; codex_allowed: boolean; claude_allowed: boolean; route: string;
   version: string;
   server: string;
   pending: boolean;
-  devices: { job?: { id: string; state: string; prompt: string; answer: string } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
+  devices: { job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
 }
 
 export interface Me { email: string | null; local: boolean; cf_access_required: boolean }
@@ -593,7 +593,7 @@ export const api = {
   putPermissions: (changes: Record<string, Record<string, boolean>>) =>
     req<{ roles: Record<string, Record<string, boolean>> }>("PUT", "/api/admin/permissions", changes),
   providerOverview: () => req<ProviderOverview>("GET", "/api/admin/providers"),
-  setSubscription: (email: string, provider: HostedEngine, allowed: boolean) =>
+  setSubscription: (email: string, provider: HostedEngine | "claude", allowed: boolean) =>
     req("PUT", "/api/admin/providers/" + enc(email) + "/" + provider, { allowed }),
   signup: () => req("POST", "/api/auth/signup", {}),
   setApproval: (required: boolean) => req("PUT", "/api/admin/approval", { required }),
@@ -657,7 +657,8 @@ export const api = {
   goldenPublic: () => req<{ items: GoldenCase[]; can_manage: boolean }>("GET", "/api/golden-cases"),
   editRule: (id: string, body: { domain?: string; rule_text?: string }) => req<Rule>("PUT", `/api/rules/${enc(id)}`, body),
   deleteRule: (id: string) => req("DELETE", `/api/rules/${enc(id)}`),
-  askConnect: (device: string, prompt: string) => req<{ id: string }>("POST", "/api/me/connect/devices/" + device + "/jobs", { prompt }),
+  routeConnect: (device: string) => req<{ ok: boolean }>("PUT", "/api/me/connect/route?device=" + encodeURIComponent(device), {}),
+  askConnect: (device: string, prompt: string, provider: string) => req<{ id: string }>("POST", "/api/me/connect/devices/" + device + "/jobs", { prompt, provider }),
   clearConnect: (device: string, job: string) => req("DELETE", "/api/me/connect/devices/" + device + "/jobs/" + job),
   connectStatus: () => req<ConnectStatus>("GET", "/api/me/connect"),
   pairDevice: () => req<{ code: string; expires_in: number }>("POST", "/api/me/connect/pair", {}),

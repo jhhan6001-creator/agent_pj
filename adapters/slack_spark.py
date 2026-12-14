@@ -9,7 +9,7 @@ from typing import Any
 
 from core.versions import CURRENT
 from core.engine import PROMOTE
-from core.llm_clients import system_scope
+from core.llm_clients import LLMError, system_scope
 from core.schemas import Actor, Artifact, SummaryCard
 from core.worker_hub import ENGINE_SHORT, WorkerError
 
@@ -116,8 +116,10 @@ class SlackSpark:
             raise WorkerError("대시보드 사용자 설정에서 본인 Slack 계정을 연결해 주세요.")
         email = row["email"]
         hosted = getattr(self.engine, "hosted_cli", None)
+        if self.engine.workers.prefs and self.engine.workers.prefs.selected_pc(email):
+            return email
         if not self.engine.workers.available(email) and not (hosted is not None and hosted.available(email)):
-            raise WorkerError("대시보드 [내 AI 연결]에서 GPT 또는 Gemini 구독을 브라우저로 연결해 주세요.")
+            raise WorkerError("대시보드 [내 AI 연결]에서 PC를 선택하거나 서버 구독을 연결해 주세요.")
         return email
 
     async def transcript(self, project_id: str) -> str:
@@ -178,6 +180,19 @@ class SlackSpark:
                   "답변은 2,800자 이내로 유지한다. " + CARD)
         prompt = f"<request>\n{instruction}\n</request>\n{context}"
         hosted = getattr(self.engine, "hosted_cli", None)
+        if not private_file and self.engine.workers.prefs and self.engine.workers.prefs.selected_pc(email):
+            run = getattr(self.engine.llm, "connect_run", None)
+            if run is None:
+                raise WorkerError("개인 PC 사용은 대시보드와 함께 실행해야 합니다.")
+            try:
+                result = await run(email, system + "\n\n" + prompt)
+            except LLMError as exc:
+                raise WorkerError(str(exc)) from exc
+            if result is None:
+                raise WorkerError("PC 선택이 변경되었습니다. 다시 요청하세요.")
+            if stream:
+                await stream.append(result[0])
+            return result
         if not private_file and hosted is not None and hosted.available(email):
             # v0.92: 서버 호스팅 내 AI 구독 (PC 무설치). 로컬 파일 참조(private_file)는 PC 워커만 가능
             try:

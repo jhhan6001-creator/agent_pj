@@ -14,7 +14,7 @@ def test_reports_are_device_scoped_and_minimal(accounts, monkeypatch):
     device = c.get(ME, headers=KIM_H).json()["devices"][0]
     assert c.get(ADMIN, headers=KIM_H).status_code == 403
     assert c.put(POLICY, headers=LEE_H, json={"allowed": False}).status_code == 403
-    assert c.put(ADMIN + "/" + KIM + "/claude", json={"allowed": True}).status_code == 422
+    assert c.put(ADMIN + "/" + KIM + "/unknown", json={"allowed": True}).status_code == 422
     assert c.put(ADMIN + "/nobody@example.com/codex", json={"allowed": False}).status_code == 404
     report = {"provider": "codex", "status": "authenticated"}
     monkeypatch.delenv("CONNECT_STATUS_ENABLED", raising=False)

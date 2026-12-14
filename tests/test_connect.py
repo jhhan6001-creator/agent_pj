@@ -212,3 +212,90 @@ def test_setup_requires_pinned_build(settings, tmp_path, monkeypatch):
         assert c.get(ME, headers=KIM_H).json()["setup"]
     file.write_bytes(b"MZ-changed")
     assert devices.approved_setup() is None
+
+
+@pytest.mark.asyncio
+async def test_ax_subscription_sequence(accounts, settings):
+    from core.llm_clients import LLMClient, LLMError, requester_scope
+
+    c, engine = accounts
+    token = claim(c, issue(c)).json()["token"]
+    device = c.get(ME, headers=KIM_H).json()["devices"][0]["id"]
+    url = ME + "/route?device=" + device
+    assert c.put(url, headers=LEE_H).status_code == 404
+    assert c.put(url, headers=KIM_H).is_success
+    llm = LLMClient(settings)
+    llm.connect_run = engine.llm.connect_run
+    llm._text_once = AsyncMock(side_effect=AssertionError("unexpected API billing"))
+    assert await llm.connect_run(LEE, "isolated") is None
+
+    def pending():
+        return c.post(PC + "/jobs", headers=auth(token), json=INFO).json()
+
+    def act(item, action, answer=""):
+        return c.post(PC + "/jobs/" + item["job"], headers=auth(token), json={"action": action, "answer": answer})
+
+    with requester_scope(KIM):
+        task = asyncio.create_task(llm.generate_text("gemini", "test", "system", "hello"))
+        await asyncio.sleep(0)
+        first = pending()
+        assert first["provider"] == "codex" and "hello" in first["prompt"]
+        assert act(first, "start").is_success
+        assert act(first, "quota").is_success
+        second = pending()
+        assert second["provider"] == "claude" and first["job"] != second["job"]
+        assert act(first, "complete", "stale").status_code == 409
+        assert act(second, "start").is_success
+        assert act(second, "complete", "approved").is_success
+        text, usage = await asyncio.wait_for(task, 2)
+        assert text == "approved" and usage["model"] == "claude"
+        task = asyncio.create_task(llm.generate_text("openai", "test", "system", "hello"))
+        await asyncio.sleep(0)
+        assert pending()["provider"] == "claude"
+        assert act(pending(), "decline").is_success
+        with pytest.raises(LLMError):
+            await asyncio.wait_for(task, 2)
+        c.post(PC + "/disconnect", headers=auth(token))
+        with pytest.raises(LLMError):
+            await llm.generate_text("openai", "test", "system", "hello")
+        assert c.put(ME + "/route", headers=KIM_H).is_success
+        assert await llm.connect_run(KIM, "disabled") is None
+
+
+def test_claude_permission_and_failure(accounts):
+    c, _ = accounts
+    token = claim(c, issue(c)).json()["token"]
+    device = c.get(ME, headers=KIM_H).json()["devices"][0]["id"]
+    url = ME + "/devices/" + device + "/jobs"
+    policy = "/api/admin/providers/" + KIM + "/claude"
+    assert c.put(policy, json={"allowed": False}).is_success
+    assert c.post(url, headers=KIM_H, json={"prompt": "q", "provider": "claude"}).status_code == 403
+    assert c.put(policy, json={"allowed": True}).is_success
+    key = c.post(url, headers=KIM_H, json={"prompt": "q"}).json()["id"]
+    for action in ("start", "failed"):
+        assert c.post(PC + "/jobs/" + key, headers=auth(token), json={"action": action}).is_success
+    assert "job" not in c.post(PC + "/jobs", headers=auth(token)).json()
+
+
+@pytest.mark.asyncio
+async def test_slack_uses_selected_pc_and_checks_client(accounts):
+    from adapters.slack_spark import SlackSpark
+    from types import SimpleNamespace
+
+    c, engine = accounts
+    engine.ops.upsert_user(KIM, slack_user_id=ALICE)
+    token = claim(c, issue(c)).json()["token"]
+    device = c.get(ME, headers=KIM_H).json()["devices"][0]["id"]
+    assert c.put(ME + "/route?device=" + device, headers=KIM_H).is_success
+    spark = SlackSpark(SimpleNamespace(engine=engine))
+    spark.context = AsyncMock(return_value="summary")
+    task = asyncio.create_task(spark.generate(user=ALICE, project_id="", instruction="hello"))
+    await asyncio.sleep(0)
+    assert c.post(PC + "/jobs", headers=auth(token)).status_code == 409
+    item = c.post(PC + "/jobs", headers=auth(token), json=INFO).json()
+    assert item["provider"] == "codex" and "hello" in item["prompt"]
+    assert c.post(PC + "/ping", headers=auth(token), json=INFO).json()["job"] == item["job"]
+    for action in ("start", "complete"):
+        assert c.post(PC + "/jobs/" + item["job"], headers=auth(token), json={
+            "action": action, "answer": "done" if action == "complete" else ""}).is_success
+    assert await asyncio.wait_for(task, 2) == ("done", "codex")

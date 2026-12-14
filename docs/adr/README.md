@@ -14,5 +14,6 @@
 | [008 중앙 가입 승인](008-account-approval.md) | 시험 적용 |
 | [009 개인 구독 권한과 PC 상태 공유](009-provider-status.md) | 시험 적용 |
 | [010 Connect 기기 등록과 실행 권한 분리](010-connect.md) | 채택 |
+| [011 사용자 승인 기반 개인 구독 실행](011-connect-personal.md) | 시험 적용 |
 
 새 기록에는 결정, 배경, 대안, 영향과 재검토 조건을 포함한다. [공동 개발 기준서](../../PROJECT_CONTEXT.md)

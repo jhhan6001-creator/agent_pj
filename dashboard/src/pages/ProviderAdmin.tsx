@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { api, type HostedEngine, type ProviderOverview } from "../api/client";
 
-const tools = { codex: "GPT · Codex", gemini: "Gemini CLI", agy: "Antigravity", claude: "Claude Code" };
+const tools = { codex: "GPT · Codex", gemini: "Gemini CLI", agy: "Antigravity", claude: "Claude" };
 const labels: Record<string, string> = {
   authenticated: "인증 확인", installed: "설치 확인 · 인증 미확인", unknown: "인증 확인 실패",
   not_found: "찾지 못함", connected: "연결됨", disconnected: "미연결", expired: "재인증 필요",
@@ -31,7 +31,7 @@ export default function ProviderAdmin() {
     return () => { seq.current++; window.clearInterval(timer); };
   }, [load]);
 
-  async function change(email: string, provider: HostedEngine, allowed: boolean) {
+  async function change(email: string, provider: HostedEngine | "claude", allowed: boolean) {
     if (!window.confirm(email + " · " + tools[provider] + " 개인 구독 사용을 " +
       (allowed ? "허용할까요?" : "차단할까요? 실행 중인 작업은 계속됩니다."))) return;
     setSaving(true);
@@ -51,7 +51,7 @@ export default function ProviderAdmin() {
       <button className="btn-ghost" onClick={load}><RefreshCw className="h-4 w-4" />새로고침</button>
     </div>
     <p className="text-xs leading-relaxed text-zinc-400">개인 구독 권한은 Connect, 서버 구독, 기존 워커에 적용됩니다. 개인·팀 API 키와 비용 대체 규칙은 별도입니다.
-      PC 상태는 팀원이 공유한 시점의 기록입니다. 요금제와 잔여 한도는 미확인입니다. Claude Code와 Antigravity는 상태 확인만 지원합니다.</p>
+      PC 상태는 팀원이 공유한 시점의 기록입니다. 요금제와 잔여 한도는 미확인입니다. Claude 웹은 본인이 직접 사용하며 Claude Code 로그인 상태와 별개입니다.</p>
     {error && <p role="alert" className="text-amber-300">{error}</p>}
     {!data && !error && <p>연결 현황 확인 중…</p>}
     {data && !filtered.length && <div className="text-center"><EmptySearchResult />표시할 팀원이 없습니다.</div>}
@@ -61,7 +61,7 @@ export default function ProviderAdmin() {
         {!m.eligible && <span className="text-amber-300">역할 권한 제한</span>}
         {!m.enabled && <span className="text-amber-300">서버 구독 우선 사용 꺼짐</span>}
         <div className="ml-auto flex flex-wrap gap-4">
-          {(["codex", "gemini"] as const).map(p => <label key={p} className="flex items-center gap-2">
+          {(["codex", "claude", "gemini"] as const).map(p => <label key={p} className="flex items-center gap-2">
             <input type="checkbox" disabled={saving || !m.eligible} className="h-4 w-4 accent-emerald-500"
               checked={m.policy[p]} onChange={e => change(m.email, p, e.target.checked)} />
             {tools[p]} 허용
