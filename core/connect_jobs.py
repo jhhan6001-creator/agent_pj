@@ -77,7 +77,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs):
             raise HTTPException(422, "일반 텍스트로 질문을 입력하세요.")
         with closing(connect(db)) as conn, jobs.lock:
             row = owned(conn, email, device_id)
-            if row["version"] != CONNECT or time.time() - row["seen"] >= offline_after:
+            if row["version"] not in ("0.5.0", CONNECT) or time.time() - row["seen"] >= offline_after:
                 raise HTTPException(409, "최신 Connect를 실행한 뒤 다시 시도하세요.")
             if jobs.current(device_id):
                 raise HTTPException(409, "이전 요청을 먼저 정리하세요.")

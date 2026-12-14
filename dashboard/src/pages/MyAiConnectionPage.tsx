@@ -378,14 +378,14 @@ function ConnectPanel({ toast }: { toast: Toast }) {
             <a className="btn-ghost" href={data.setup ? "/api/me/connect/setup" : "/api/me/connect/download"}><Download className="h-4 w-4" />{data.setup ? "Windows 설치 EXE" : "Windows 설치 ZIP"}</a>
             <span className="text-xs text-zinc-400">{data.setup ? "설치 파일을 실행하세요." : "압축을 풀고 Install.cmd를 실행하세요."} 이미 설치했다면 2단계부터 진행하세요.</span>
           </div>
-          <div className="max-w-lg space-y-2">
-            <strong>2. 앱의 ‘연결 서버’에 아래 주소를 입력하세요.</strong>
+          <details className="max-w-lg space-y-2 text-xs text-zinc-400" open={data.setup && data.server !== "https://mcp.ziaco.dev"}>
+            <summary className="cursor-pointer">연결 서버 자동 설정 · 주소가 비어 있거나 다를 때만 확인하세요.</summary>
             <CopyLine text={data.server} label="서버 주소를" toast={toast} />
-          </div>
+          </details>
           {/^(http:\/\/)(localhost|127\.0\.0\.1|\[::1\])/.test(data.server) &&
             <p className="text-xs text-amber-300">현재 설정은 서버 PC에서만 연결됩니다. 다른 PC에는 PUBLIC_WORKER_URL 설정이 필요합니다.</p>}
           <div className="flex flex-wrap items-center gap-3">
-            <strong>3. 일회용 연결 코드</strong>
+            <strong>2. 일회용 연결 코드</strong>
             <button className="btn-primary" disabled={busy} onClick={() => change(async () => {
               const issued = await api.pairDevice();
               setCode(issued.code);
@@ -419,7 +419,7 @@ function ConnectPanel({ toast }: { toast: Toast }) {
                 {d.job.state !== "running" && <button className="btn-ghost" disabled={busy}
                   onClick={() => change(async () => { await api.clearConnect(d.id, d.job!.id); })}>
                   {d.job.state === "pending" ? "요청 취소" : "기록 지우기"}</button>}
-              </div> : data.codex_allowed === false ? <p className="w-full text-amber-300">관리자가 Codex 개인 구독 사용을 차단했습니다.</p> : d.version !== data.version ? <p className="w-full">새 Windows ZIP으로 업데이트하면 Codex를 사용할 수 있습니다.</p> :
+              </div> : data.codex_allowed === false ? <p className="w-full text-amber-300">관리자가 Codex 개인 구독 사용을 차단했습니다.</p> : d.version !== data.version && d.version !== "0.5.0" ? <p className="w-full">새 Windows ZIP으로 업데이트하면 Codex를 사용할 수 있습니다.</p> :
                 d.online && <form className="w-full space-y-2" onSubmit={event => {
                   event.preventDefault();
                   const form = event.currentTarget;

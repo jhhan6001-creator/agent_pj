@@ -84,7 +84,9 @@ internal static class DeviceApi {
 internal sealed class ConnectWindow : Form {
     readonly string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RD-AX Connect");
     string KeyPath { get { return Path.Combine(directory, "device.bin"); } }
-    readonly TextBox server = new TextBox();
+    const string CompanyServer = "https://mcp.ziaco.dev";
+    const string CompanyDashboard = "https://rd-ax.ziaco.dev";
+    readonly TextBox server = new TextBox { Text = CompanyServer };
     readonly TextBox code = new TextBox { MaxLength = 32, UseSystemPasswordChar = true };
     readonly Button action = new Button { FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(22,82,159), ForeColor = Color.White };
     readonly Button reportProvider = new Button { Text = "AI 상태 확인 및 공유", FlatStyle = FlatStyle.Flat };
@@ -110,7 +112,7 @@ internal sealed class ConnectWindow : Form {
     readonly ToolStripMenuItem summary = new ToolStripMenuItem("연결 확인 중") { Enabled = false };
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string Product = "RD-AX Connect";
-    string dashboard;
+    string dashboard = CompanyDashboard;
     string notified;
     bool exiting, reporting;
 
@@ -186,7 +188,8 @@ internal sealed class ConnectWindow : Form {
 
     void SyncRelease(Reply result) {
         reporting = result.reporting;
-        dashboard = result.dashboard;
+        dashboard = String.IsNullOrEmpty(result.dashboard) && DeviceApi.Origin(server.Text) == CompanyServer
+            ? CompanyDashboard : result.dashboard;
         web.Text = "대시보드 열기";
         Version next;
         if (Version.TryParse(result.latest, out next) && next > new Version(DeviceApi.Version)) {
@@ -237,7 +240,7 @@ internal sealed class ConnectWindow : Form {
         MaximizeBox = false;
         Put(new Label {Text = "RD-AX Connect", Font = new Font(Font, FontStyle.Bold)}, 20, 25);
         Put(Caption("이 PC  ·  " + Environment.MachineName), 50, 25);
-        Put(Caption("연결 서버"), 87, 22);
+        Put(Caption("연결 서버  ·  자동 설정"), 87, 22);
         Put(server, 112, 30);
         Put(detail, 155, 25);
         Put(code, 183, 30);
@@ -262,14 +265,17 @@ internal sealed class ConnectWindow : Form {
         Shown += async delegate {
             try {
                 var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "server.txt");
-                if (File.Exists(path)) server.Text = File.ReadAllText(path).Trim();
+                if (File.Exists(path)) server.Text = DeviceApi.Origin(File.ReadAllText(path));
+                if (server.Text != CompanyServer) dashboard = null;
                 if (File.Exists(KeyPath)) {
                     var saved = Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(KeyPath), null,
                         DataProtectionScope.CurrentUser)).Split('\n');
                     server.Text = DeviceApi.Origin(saved[0]);
+                    dashboard = server.Text == CompanyServer ? CompanyDashboard : null;
                     token = saved[1];
                 }
                 Render("대시보드의 내 AI 연결에서 발급한 코드를 입력하세요.", false);
+                if (token == null) code.Focus();
                 if (token != null) {
                     if (startHidden) Hide();
                     await UpdateDevice("ping");
@@ -301,7 +307,8 @@ internal sealed class ConnectWindow : Form {
         reportProvider.Visible = token != null;
         reportProvider.Enabled = !busy && reporting;
         reportProvider.Text = reporting ? "AI 상태 확인 및 공유" : "상태 공유 꺼짐";
-        web.Enabled = token != null && !String.IsNullOrEmpty(dashboard);
+        web.Enabled = !String.IsNullOrEmpty(dashboard);
+        if (token == null) web.Text = "대시보드에서 연결 코드 받기";
         summary.Text = "v" + DeviceApi.Version + " · " + (token == null ? "미등록" : busy ? "처리 중" : online ? "연결됨" : "확인 중");
         tray.Text = Product + " " + summary.Text;
         detail.Text = token == null ? "일회용 연결 코드" : "등록된 PC  ·  " + (online ? "온라인" : "연결 확인 중");
@@ -316,7 +323,7 @@ internal sealed class ConnectWindow : Form {
 
     void ClearDevice(string message) {
         token = null;
-        dashboard = null;
+        dashboard = CompanyDashboard;
         reporting = false;
         try { File.Delete(KeyPath); }
         catch { message = "저장 파일을 삭제할 수 없습니다. 폴더 권한을 확인하세요."; }
