@@ -28,6 +28,7 @@ import { StatusMark, TrackLabel } from "../components/Glyphs";
 import OnboardingCard, { OnboardingReopen } from "../components/OnboardingCard";
 import LiveOffice from "../components/LiveOffice";
 import DecisionDeck from "../components/DecisionDeck";
+import { EngineGlyph } from "../components/AiSignals";
 
 function KpiCell({ label, value, onClick, tone = "text-white", sub, last = false }: {
   label: string; value: number | string; onClick?: () => void; tone?: string; sub?: string; last?: boolean;
@@ -237,9 +238,9 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                         note={cur ? `(${s && s.rejections ? `보완 필요 ${s.rejections}` : cur.label})` : undefined} />
                     </td>
                     <td className="px-4">
-                      <span className={`inline-flex items-center gap-1.5 whitespace-nowrap ${p.busy ? "text-[#9BD283]" : sig.text}`}>
-                        <StatusMark shape={p.busy ? "run" : sig.shape} live={p.busy} className={p.busy ? "text-[#73B956]" : sig.mark} />
-                        {p.busy ? "실행 중" : sig.label}
+                      <span className={`inline-flex items-center gap-1.5 whitespace-nowrap ${p.busy ? "text-[#5FD4DA]" : sig.text}`}>
+                        {p.busy ? <EngineGlyph size={14} /> : <StatusMark shape={sig.shape} className={sig.mark} />}
+                        {p.busy ? "엔진 실행 중" : sig.label}
                       </span>
                     </td>
                     <td className="mono td-num px-4 text-zinc-400 max-lg:hidden">{fmtAgo(p.latest_run_updated_at || p.updated_at).replace(" 전", "")}</td>

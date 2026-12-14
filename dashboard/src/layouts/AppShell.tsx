@@ -10,7 +10,8 @@ import { useAuth } from "../context/AuthContext";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
 import MobileAppShell from "./MobileAppShell";
-import { BottleneckMark, ProjectMark } from "../components/Glyphs";
+import { BottleneckMark } from "../components/Glyphs";
+import { AiDock, ProjectAiMark } from "../components/AiSignals";
 
 export type Route = { page: "home" } | { page: "calendar" } | { page: "research" } | { page: "improve" } | { page: "models" }
   | { page: "more" } | { page: "project"; id: string };
@@ -84,7 +85,7 @@ function ProjectRow({ p, active, onClick, hollow = false }: { p: Project; active
     <button onClick={onClick} title={p.channel_name || p.project_name}
       className={`flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm transition-colors duration-150 ${
         active ? "bg-ink-800 text-zinc-100" : "text-zinc-400 hover:bg-ink-850 hover:text-zinc-200"}`}>
-      <ProjectMark signal={p.signal} busy={p.busy} hollow={hollow} />
+      <ProjectAiMark p={p} hollow={hollow} />
       <span className="min-w-0 flex-1 truncate">{p.project_name}</span>
       {!!p.bottleneck_count && <BottleneckMark red={p.bottleneck_alert === "red"} title={p.bottleneck_tag} />}
       {p.project_code && <span className="num shrink-0 text-xs text-zinc-400">{p.project_code.replace(/^[A-Z]+-\d{2,4}-/, "")}</span>}
@@ -167,6 +168,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
               onClick={() => go({ page: "project", id: p.project_id })} />
           ))}
         </div>
+        <AiDock open={(id) => go({ page: "project", id })} />
         <div className="space-y-2 border-t border-line px-4 py-3 text-sm">
           {can("use_personal_llm") && <WorkerStatus go={() => go({ page: "models" })} />}
           <div className="flex items-center gap-2" role="group" aria-label="글자 크기">

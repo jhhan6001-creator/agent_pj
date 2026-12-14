@@ -1,6 +1,7 @@
 // v0.91: 모바일(<768px) 자동 전환 · 복귀 자동 재동기화 · 5초 실행 취소 · Cloudflare 세션 만료 배너
 // v0.85 이지템 선행연구팀 AX — 현황 홈(드릴다운 인스펙터) · 일정 및 달력 · 과제 워크스페이스 · 리서치·근거 DB · 지식·기준 관리 · 내 AI 연결
 import { useCallback, useEffect, useRef, useState } from "react";
+import { feedAiEvent, setBusyProjects } from "./lib/aiActivity";
 import { api, useEventStream, type BusEvent, type ExecEvent, type Health, type Project } from "./api/client";
 import AppShell, { hashToRoute, routeToHash, type Route } from "./layouts/AppShell";
 import StatusHome from "./pages/StatusHome";
@@ -73,8 +74,13 @@ export default function App() {
 
   const nameOf = useCallback((pid?: string) => projects.find((p) => p.project_id === pid)?.project_name || "과제", [projects]);
 
+  // 1.12.0: 지금 도는 AI(엔진 · 내 AI)를 한곳에 모은다 → 사이드바 · 과제 목록 · 진행 표시가 같은 값을 쓴다
+  useEffect(() => { setBusyProjects(projects.filter((p) => p.busy)); }, [projects]);
+
   const connected = useEventStream((e) => {
     if (e.type === "hello") return;
+    feedAiEvent(e);
+    if (e.type === "personal_ai") return; // 목록을 다시 불러올 필요 없음
     if (e.type === "permissions") reloadAuth();
     if (e.type === "execution") setExecs((x) => [...x.slice(-199), e as unknown as ExecEvent]);
     if (e.type === "progress" || e.type === "result" || e.type === "audit" || e.type === "bottleneck") {

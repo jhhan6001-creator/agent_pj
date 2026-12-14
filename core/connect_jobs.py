@@ -180,7 +180,7 @@ class Jobs:
             self.cooldown.pop(device, None)
 
 
-def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, eligible):
+def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, eligible, notify=None):
     jobs = Jobs()
     jobs.ai = ai = AiPrefs(db)
     with closing(connect(db)) as conn, conn:
@@ -281,7 +281,20 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         async with queues[device]:
             return await execute(email, device, prompt)
 
+    def tell(email, job, state, host, project):
+        """1.12.0: 내 PC AI 작업 단계를 그 팀원 화면에만 알린다 (본문 · 프롬프트는 보내지 않는다)."""
+        if notify is None:
+            return
+        try:
+            from .worker_hub import now_iso
+            notify({"type": "personal_ai", "owner": email, "project_id": project, "job": job.id[:8], "state": state,
+                    "provider": job.provider, "pc": host, "auto": bool(job.auto), "created_at": now_iso()})
+        except Exception:  # noqa: BLE001
+            pass
+
     async def execute(email, device, prompt):
+        from .worker_hub import current_project
+        project = current_project()
         with closing(connect(db)) as conn, jobs.lock:
             if prefs.selected_pc(email) != device:
                 raise LLMError("사용할 PC가 변경되었습니다. 작업을 다시 요청하세요.")
@@ -296,6 +309,11 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             job = jobs.tune(Job(secrets.token_hex(16), prompt, int(time.monotonic()) + 300,
                                 provider=jobs.preferred(device, prefs, email), ax=True), email)
             jobs.items[device] = job
+            host_row = conn.execute("SELECT hostname FROM connect_devices WHERE id=?", (device,)).fetchone()
+        host = host_row["hostname"] if host_row else ""
+        seen = "approval"
+        tell(email, job, seen, host, project)
+        ok = False
         try:
             while True:
                 await asyncio.sleep(0.3)
@@ -305,10 +323,16 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                     if job.state == "complete":
                         if not eligible(email) or not prefs.allowed(email, job.provider):
                             raise LLMError("개인 구독 권한이 해제되었습니다.")
+                        ok = True
                         return job.answer, job.provider
                     if job.state not in ("pending", "running"):
                         raise LLMError("PC에서 답변을 공유하지 않았습니다. 내 AI 연결을 확인하세요.")
+                    now = "running" if job.state == "running" else "approval"
+                if now != seen:
+                    seen = now
+                    tell(email, job, seen, host, project)
         finally:
+            tell(email, job, "done" if ok else "failed", host, project)
             with jobs.lock:
                 if jobs.items.get(device) is job:
                     del jobs.items[device]

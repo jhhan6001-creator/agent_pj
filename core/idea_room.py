@@ -331,7 +331,9 @@ def install_idea_room(app: Any, *, engine: Any, settings: Any, ensure_visible: C
             return {**base, "ready": False, "reason": "offline", "label": f"{row['hostname']}이(가) 꺼져 있습니다. PC에서 RD-AX Connect를 켜세요."}
         return {**base, "ready": True, "reason": "", "label": f"{row['hostname']}의 " + (" · ".join(providers) or "개인 AI")}
 
-    async def personal(email: str, prompt: str) -> tuple[str, str]:
+    async def personal(email: str, prompt: str, project_id: str = "") -> tuple[str, str]:
+        from .worker_hub import set_current_project
+        set_current_project(project_id)  # 1.12.0: 내 PC AI 단계 알림을 이 과제 화면에 붙인다
         run = getattr(engine.llm, "connect_run", None)
         if run is None:
             raise RuntimeError("내 AI 연결이 준비되지 않았습니다.")
@@ -377,7 +379,8 @@ def install_idea_room(app: Any, *, engine: Any, settings: Any, ensure_visible: C
                 if f["kind"] == "doc":
                     texts[f["stored"]] = await asyncio.to_thread(extract_text, file_path(project_id, f["stored"]))
             emit(project_id, "💻 내 PC의 개인 AI로 의견 정리 중 · PC 알림에서 실행을 승인하세요...")
-            text, provider = await personal(email, build_digest_prompt(display_name(project_id), author, note["body"], note["files"], texts))
+            text, provider = await personal(email, build_digest_prompt(display_name(project_id), author, note["body"], note["files"], texts),
+                                            project_id)
             store.set_note(note_id, status="done", digest=text[:6000], provider=provider, digested_at=now_iso(), error="")
             emit(project_id, "✅ 의견 정리를 저장했습니다")
             write_memory(project_id)
@@ -397,7 +400,7 @@ def install_idea_room(app: Any, *, engine: Any, settings: Any, ensure_visible: C
             prompt = build_draft_prompt(display_name(project_id), brief_markdown(brief) if brief else "", notes,
                                         (prev or {}).get("content_md", ""))
             emit(project_id, "💻 내 PC의 개인 AI로 제안서 초안 쓰는 중 · PC 알림에서 실행을 승인하세요...")
-            text, provider = await personal(email, prompt)
+            text, provider = await personal(email, prompt, project_id)
             store.set_draft(draft_id, status="done", content_md=text[:20000], provider=provider, finished_at=now_iso())
             emit(project_id, "✅ 제안서 초안을 저장했습니다")
             write_memory(project_id)

@@ -48,6 +48,10 @@ def set_current_project(project_id: str) -> None:
     _PROJECT.set(project_id or "")
 
 
+def current_project() -> str:
+    return _PROJECT.get()
+
+
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 

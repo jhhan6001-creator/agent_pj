@@ -11,7 +11,8 @@ import BottleneckModal from "../components/BottleneckModal";
 import MobileBottomSheet from "../components/MobileBottomSheet";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
 import type { Route, ShellProps } from "./AppShell";
-import { BottleneckMark, ProjectMark } from "../components/Glyphs";
+import { BottleneckMark } from "../components/Glyphs";
+import { AiHeaderChip, ProjectAiMark } from "../components/AiSignals";
 import AiQuickSheet from "../components/AiQuickSheet";
 import { FieldCapture, VoiceMemo } from "../components/FieldCapture";
 
@@ -28,7 +29,7 @@ function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
   const row = (p: Project, hollow = false) => (
     <button key={p.project_id} onClick={() => { onClose(); go({ page: "project", id: p.project_id }); }}
       className={`touch flex w-full items-center gap-3 px-4 py-2 text-left ${current === p.project_id ? "bg-ink-800" : ""}`}>
-      <ProjectMark signal={p.signal} busy={p.busy} hollow={hollow} />
+      <ProjectAiMark p={p} hollow={hollow} />
       <span className="min-w-0 flex-1 truncate text-base text-zinc-100">{p.project_name}</span>
       {!!p.bottleneck_count && <BottleneckMark red={p.bottleneck_alert === "red"} title={p.bottleneck_tag} />}
       {p.project_code && <span className="num shrink-0 text-xs text-zinc-400">{p.project_code}</span>}
@@ -162,6 +163,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           </button>
           <img src="/brand/easytem-symbol-ondark.svg" alt="" aria-hidden className="mr-1.5 h-6 w-6 shrink-0" draggable={false} />
           <span className="min-w-0 flex-1 truncate text-base font-semibold text-zinc-100">{title}</span>
+          <AiHeaderChip open={(id) => go({ page: "project", id })} />
           <AiQuickSheet onOpenFull={() => go({ page: "models" })} />
           <span className="flex shrink-0 items-center gap-1.5 pl-1 text-xs text-zinc-400" title="실시간 연결 (끊기면 자동으로 다시 연결합니다)"
             aria-label={connected ? "실시간 연결됨" : "재연결 중"}>
