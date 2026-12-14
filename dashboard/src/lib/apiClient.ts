@@ -4,7 +4,7 @@
 //  로 돌아온다. 이때 빈 화면으로 멈추지 않도록 상단 배너 [재인증하기](window.location.reload()) 를 띄운다.
 import { useEffect, useState } from "react";
 
-export const SESSION_EXPIRED_TEXT = "인증 세션이 만료되었습니다. 다시 로그인해 주세요.";
+export const SESSION_EXPIRED_TEXT = "인증 세션이 만료되었습니다 (기존 PC 연결은 유지됩니다)";
 
 type Listener = (expired: boolean) => void;
 let expired = false;

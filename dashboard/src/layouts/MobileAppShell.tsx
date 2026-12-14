@@ -4,14 +4,16 @@
 //  ├ 빠른 입력 FAB (+) — 하단 탭 바 바로 위 우측: [병목·지연 보고] [아이디어방 메모] [마일스톤 추가]
 //  └ 하단 고정 4탭 바 56px + env(safe-area-inset-bottom): 현황 · 리서치 · 일정 · 더보기
 import { useState } from "react";
-import { AlertTriangle, CalendarDays, CalendarPlus, Database, Home, Menu, MoreHorizontal, NotebookPen, Plus } from "lucide-react";
-import { api, type Project } from "../api/client";
+import { AlertTriangle, CalendarDays, CalendarPlus, Camera, Database, Home, Menu, Mic, MoreHorizontal, NotebookPen, Plus } from "lucide-react";
+import { api, type Bottleneck, type Project } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import BottleneckModal from "../components/BottleneckModal";
 import MobileBottomSheet from "../components/MobileBottomSheet";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
 import type { Route, ShellProps } from "./AppShell";
 import { BottleneckMark, ProjectMark } from "../components/Glyphs";
+import AiQuickSheet from "../components/AiQuickSheet";
+import { FieldCapture, VoiceMemo } from "../components/FieldCapture";
 
 const PAGE_TITLE: Record<string, string> = {
   home: "이지템 AX 현황", calendar: "일정 · 병목", research: "리서치 · 근거 DB", improve: "지식·기준 관리",
@@ -42,7 +44,7 @@ function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
   );
 }
 
-type Quick = "" | "menu" | "idea" | "milestone";
+type Quick = "" | "menu" | "idea" | "milestone" | "photo" | "voice";
 const todayStr = () => new Date().toLocaleDateString("sv-SE");
 
 function QuickAdd({ projects, toast, onChanged, go }: {
@@ -51,6 +53,7 @@ function QuickAdd({ projects, toast, onChanged, go }: {
   const { can } = useAuth();
   const [mode, setMode] = useState<Quick>("");
   const [bn, setBn] = useState(false);
+  const [bnInit, setBnInit] = useState<Partial<Bottleneck> | undefined>(undefined);
   const [pid, setPid] = useState("");
   const [text, setText] = useState("");
   const [title, setTitle] = useState("");
@@ -58,6 +61,8 @@ function QuickAdd({ projects, toast, onChanged, go }: {
   const [busy, setBusy] = useState(false);
   const ideas = projects.filter((p) => p.lifecycle_stage === "IDEA");
   const items = [
+    { id: "photo", label: "실험 사진·파형 찍어 올리기", desc: "오실로스코프 파형 · 열화상 · 시제품 사진을 과제에 첨부", icon: Camera, show: can("run_commands") || can("report_bottlenecks") },
+    { id: "voice", label: "10초 음성 메모", desc: "말하면 병목 보고 또는 아이디어방 메모로 정리", icon: Mic, show: can("run_commands") || can("report_bottlenecks") },
     { id: "bn", label: "병목·지연 보고", desc: "타 부서·업체·부품 지연을 한 줄로 등록", icon: AlertTriangle, show: can("report_bottlenecks") },
     { id: "idea", label: "아이디어방 메모", desc: "아이디어방에 떠오른 생각을 바로 기록", icon: NotebookPen, show: can("run_commands") },
     { id: "milestone", label: "마일스톤 추가", desc: "과제 일정(마일스톤)을 달력에 추가", icon: CalendarPlus, show: can("manage_milestones_meetings") },
@@ -124,8 +129,11 @@ function QuickAdd({ projects, toast, onChanged, go }: {
             <input type="date" className="input" value={due} onChange={(e) => setDue(e.target.value)} /></label>
         </div>
       </MobileBottomSheet>
-      {bn && <BottleneckModal projects={projects} toast={toast} onClose={() => setBn(false)}
-        onSaved={() => { setBn(false); onChanged(); }} />}
+      {bn && <BottleneckModal projects={projects} toast={toast} onClose={() => { setBn(false); setBnInit(undefined); }} initial={bnInit}
+        onSaved={() => { setBn(false); setBnInit(undefined); onChanged(); }} />}
+      <FieldCapture open={mode === "photo"} onClose={close} projects={projects} toast={toast} onDone={onChanged} />
+      <VoiceMemo open={mode === "voice"} onClose={close} projects={projects} toast={toast} onDone={onChanged}
+        onBottleneck={(init) => { setMode(""); setBnInit(init); setBn(true); }} />
     </>
   );
 }
@@ -154,9 +162,11 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           </button>
           <img src="/brand/easytem-symbol-ondark.svg" alt="" aria-hidden className="mr-1.5 h-6 w-6 shrink-0" draggable={false} />
           <span className="min-w-0 flex-1 truncate text-base font-semibold text-zinc-100">{title}</span>
-          <span className="flex shrink-0 items-center gap-1.5 text-xs text-zinc-400" title="실시간 연결 (끊기면 자동으로 다시 연결합니다)">
+          <AiQuickSheet onOpenFull={() => go({ page: "models" })} />
+          <span className="flex shrink-0 items-center gap-1.5 pl-1 text-xs text-zinc-400" title="실시간 연결 (끊기면 자동으로 다시 연결합니다)"
+            aria-label={connected ? "실시간 연결됨" : "재연결 중"}>
             <span className={`h-2 w-2 rounded-full ${connected ? "bg-emerald-500" : "live-dot bg-amber-500"}`} />
-            {connected ? "실시간" : "재연결 중"}{health?.mock ? " · 모의" : ""}
+            {health?.mock ? "모의" : ""}
           </span>
         </div>
       </header>

@@ -7,6 +7,7 @@ import { Drawer } from "vaul";
 import { X } from "lucide-react";
 
 export const SHEET_SNAPS = [0.55, 0.92];
+let sheetCount = 0;
 
 export default function MobileBottomSheet({ open, onClose, title, kicker, children, footer, snap = false, nested = false }: {
   open: boolean; onClose: () => void; title: ReactNode; kicker?: ReactNode; children: ReactNode; footer?: ReactNode;
@@ -14,6 +15,13 @@ export default function MobileBottomSheet({ open, onClose, title, kicker, childr
 }) {
   const [active, setActive] = useState<number | string | null>(SHEET_SNAPS[0]);
   useEffect(() => { if (open) setActive(SHEET_SNAPS[0]); }, [open]);
+  // 1.7.0: 열려 있는 동안 html.sheet-open → body overscroll 잠금 + 당겨서 새로고침 중지 (시트 여러 개면 개수로 센다)
+  useEffect(() => {
+    if (!open) return;
+    sheetCount += 1;
+    document.documentElement.classList.add("sheet-open");
+    return () => { sheetCount = Math.max(0, sheetCount - 1); if (!sheetCount) document.documentElement.classList.remove("sheet-open"); };
+  }, [open]);
   const frac = typeof active === "number" ? active : SHEET_SNAPS[0];
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
   const snapProps = snap ? { snapPoints: SHEET_SNAPS, activeSnapPoint: active, setActiveSnapPoint: setActive, fadeFromIndex: 0 } : {};

@@ -61,10 +61,10 @@ function SecH({ children, count }: { children: string; count: number }) {
 
 const rowCls = "flex min-h-[64px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-[#1C1C21]";
 
-export default function MobileStatusHome({ projects, segments, pending, bn, telemetry, pulse, progress, setInspect, onOpen, toast, refresh }: {
+export default function MobileStatusHome({ projects, segments, pending, bn, telemetry, pulse, progress, setInspect, onOpen, toast, refresh, top }: {
   projects: Project[]; segments: ProjectSegments[]; pending: PendingAction[]; bn: BnList | null; telemetry: AgentTelemetry | null;
   pulse: Pulse8 | null; progress: BusEvent[]; setInspect: (k: InspectKey | null) => void; onOpen: (id: string) => void;
-  toast: (t: string, tone?: "info" | "ok" | "err") => void; refresh: () => Promise<void> | void;
+  toast: (t: string, tone?: "info" | "ok" | "err") => void; refresh: () => Promise<void> | void; top?: React.ReactNode;
 }) {
   const { can } = useAuth();
   const undo = useUndo();
@@ -140,6 +140,7 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
   return (
     <PullToRefresh onRefresh={async () => { await refresh(); loadMs(); }}>
       <OnboardingCard compact />
+      {top}
       {runningN > 0 && (
         <button onClick={() => setInspect("agent_runs")}
           className="flex min-h-[44px] w-full items-center gap-2 border-b border-[#1E3A8A]/60 bg-[#0B1220] px-4 text-left text-sm text-[#BFDBFE]">

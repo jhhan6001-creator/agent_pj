@@ -20,6 +20,9 @@
 | 계정·개인 AI | [접근 제어](../core/rbac.py), [보안](../core/security.py), [서버 CLI](../core/hosted_cli.py), [워커 연결](../core/worker_hub.py) |
 | 버전과 산출물 | [버전 로더](../core/versions.py), 프로젝트 및 산출물 생성 경로, 외부 등록, 과거 데이터 읽기 |
 | Connect 공급자 상태 | [변환 계층과 수신 API](../core/connect_status.py), [PC 점검](../worker/provider_status.py), [계약안](CONNECT_PROVIDER_STATUS.md), [ADR 006](adr/006-connect-status-adapter.md). 기능 플래그 `CONNECT_STATUS_ENABLED` 기본 꺼짐 |
+| 라이브 오피스 · 개인 화면 설정 | [설정 API](../core/ui_prefs.py), [오피스 화면](../dashboard/src/components/LiveOffice.tsx), 실행 이벤트 `/ws/events`, [ADR 012](adr/012-mobile-connect-and-ui-prefs.md) |
+| 연간 간트 | [데이터](../core/annual_plan.py), [화면](../dashboard/src/components/AnnualGanttView.tsx), 마일스톤·병목 저장소 |
+| 모바일 PC 연결 보호 | [표시 상태](../dashboard/src/lib/connectView.ts), [퀵 시트](../dashboard/src/components/AiQuickSheet.tsx), 내 AI 연결 화면 |
 | 배포 | [CI 워크플로](../.github/workflows/rdax-ci-deploy.yml), dashboard/dist, Windows 서버 실행 리비전 |
 
 main의 검증된 최신 커밋을 워크플로가 production에 게시한다. Windows 호스트의 실제 반영 여부는 실행 중인 서비스의 버전·빌드와 시작 로그로 확인한다.
