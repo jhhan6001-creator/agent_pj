@@ -93,10 +93,14 @@ ProviderStatus
 - `core/hosted_cli.py`의 `account_hint`는 서버에 저장된 `auth.json`의 `id_token`과 `.gemini/google_accounts.json`을 직접 읽어 이메일을 표시한다. 이 계약안에서는 쓰지 않는 방식이다. Connect 0.4에서 PC 측 공식 판정으로 옮기면 서버 쪽 직접 읽기는 없앨 수 있다.
 - `worker/adapters`는 현재 Codex·Gemini CLI 실행만 다룬다. 네 공급자의 상태 판정은 `worker/provider_status.py`에 따로 두었고, 실행 어댑터(Claude 실행 비활성, v0.92 결정)는 바꾸지 않았다.
 
-## 7. 합의가 필요한 항목
+## 7. 0.5 통합 결정과 남은 확인
 
-- [ ] Codex: 필드 이름과 전송 경로(현재 워커 WSS 메시지 또는 새 API)를 1.3.0 작업본에 맞춰 확정한다.
-- [ ] Codex: `plan.value`·`limits`의 관리자 노출 범위를 정한다.
+- [x] 기존 워커는 개인 워커 토큰으로 POST /api/connect/provider-status를 사용한다. Windows 앱은 기기 등록 키로 POST /api/worker/connect/report에 provider와 status만 보낸다. 서버가 등록 ID를 붙이고 rdax.windows/0.5 어댑터를 통해 같은 저장소에 넣는다. 기기 등록을 해제하면 해당 보고를 지운다.
+- [x] 두 경로 모두 CONNECT_STATUS_ENABLED 기본 꺼짐을 유지한다. 이 설정은 선택적 상태 보고용이며 PC 등록과 버전 확인은 계속된다. 기존 0.4 시험판의 별도 보고 테이블은 이전하지 않는다. 새로 공유한다.
+- [x] 관리자 모드의 AI 연결 현황은 등록 기기에 한해 보고 시각과 인증 상태를 표시한다. 요금제 값·한도·인증 파일·이메일 힌트는 제외한다. 공통 조회 API의 usable은 상태 정책과 개인별 제한을 적용한 진단값이다. 실제 실행 시 기기, 역할, 실행 공급자와 사용자 동의를 별도로 확인한다.
+- [x] 기존 서버 호스팅 프로필의 account_hint는 본인 화면 호환을 위해 유지한다. 공식 상태 명령만으로 같은 이메일 표시를 보장할 수 없다. Windows 보고에는 이 값을 사용하지 않는다. 보고와 구분되는 성공 시각은 device_success에서 조회한다.
+
+
 - [ ] Antigravity: Connect 화면의 "다시 확인" 버튼과 오류 안내 문구 배치를 정한다.
 - [ ] 사용자: 팀 Windows PC 1대에서 `codex app-server`의 `account/read`·`account/rateLimits/read`와 `claude auth status`를 실측할 수 있게 허락한다(모델 호출 없음).
 

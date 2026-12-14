@@ -16,7 +16,7 @@ function CredRow({ c, onTest, onToggle, onDelete, testing }: {
 }) {
   const state = c.last_test_ok === null ? <span className="text-zinc-400">미검증</span>
     : c.last_test_ok ? <span className="text-emerald-400">연결됨</span>
-      : <span className="text-[#EF4444]" title={c.last_error}>실패</span>;
+      : <span className="text-[#E94F45]" title={c.last_error}>실패</span>;
   return (
     <div className="drow">
       <span className="w-40 shrink-0 text-zinc-100">{c.provider_label}</span>
@@ -26,7 +26,7 @@ function CredRow({ c, onTest, onToggle, onDelete, testing }: {
       <span className="mono w-20 shrink-0 text-right text-zinc-400">{c.last_test_at ? fmtAgo(c.last_test_at).replace(" 전", "") : "-"}</span>
       <button className="btn-ghost shrink-0 px-2 py-0.5 text-xs" disabled={testing || !c.is_active || c.provider === "anthropic"} onClick={onTest}>{testing ? "확인 중…" : "연결 테스트"}</button>
       <button className="btn-ghost shrink-0 px-2 py-0.5 text-xs" disabled={c.provider === "anthropic"} onClick={onToggle}>{c.is_active ? "끄기" : "켜기"}</button>
-      <button className="shrink-0 rounded-sm p-1 text-zinc-400 hover:bg-ink-800 hover:text-[#EF4444]" onClick={onDelete} aria-label="삭제"><Trash2 className="h-3.5 w-3.5" /></button>
+      <button className="shrink-0 rounded-sm p-1 text-zinc-400 hover:bg-ink-800 hover:text-[#E94F45]" onClick={onDelete} aria-label="삭제"><Trash2 className="h-3.5 w-3.5" /></button>
     </div>
   );
 }
@@ -97,7 +97,7 @@ export default function MyModelSettings({ toast, embedded = false }: { toast: (t
           내 AI 구독(GPT · Gemini)이 연결되어 있지 않거나 실패할 때, 내가 시작한 작업은 <span className="text-zinc-300">내 API 키</span>로 처리합니다 (비용은 내 계정){llm ? ` · 오늘 사용 $${llm.today_personal_usd.toFixed(2)}` : ""}. 내 키가 없거나 실패하면
           팀 공용 키로 이어서 처리합니다{llm && llm.team_fallback_limit_usd > 0 ? ` (공용 키 일일 한도 $${llm.team_fallback_limit_usd})` : ""}.
           키는 암호화해 저장하며, 화면에는 끝 4자리만 보입니다. 팀장을 포함해 누구도 원문을 볼 수 없습니다.
-          {llm && !llm.vault_ok && <span className="text-[#EF4444]"> 암호화 보관소를 열지 못했습니다 — 관리자에게 doctor 실행을 요청하세요.</span>}
+          {llm && !llm.vault_ok && <span className="text-[#E94F45]"> 암호화 보관소를 열지 못했습니다 — 관리자에게 doctor 실행을 요청하세요.</span>}
         </div>
         <div className="divide-y divide-line border-b border-line">
           {(llm?.credentials ?? []).map((c) => (
@@ -150,7 +150,7 @@ export default function MyModelSettings({ toast, embedded = false }: { toast: (t
           <label className="block w-64"><span className="label">토큰 이름 (어느 앱용인지)</span>
             <input className="input" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="예: 노트북 Codex" /></label>
           <button className="btn-primary" disabled={!mcp?.enabled} onClick={issue}>토큰 발급</button>
-          {mcp && !mcp.enabled && <span className="text-xs text-[#EF4444]">MCP 게이트웨이가 꺼져 있습니다 (fastmcp 확인 필요).</span>}
+          {mcp && !mcp.enabled && <span className="text-xs text-[#E94F45]">MCP 게이트웨이가 꺼져 있습니다 (fastmcp 확인 필요).</span>}
         </div>
         {fresh && (
           <div className="border-t border-line">

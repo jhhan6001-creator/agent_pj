@@ -12,6 +12,10 @@
 
 | 변경 | 함께 확인할 경계 |
 |---|---|
+| PC 기기 등록 | [Windows 앱](../connect/windows/Connect.cs), [관리·기기 API](../core/connect_devices.py), [권한 범위](adr/010-connect.md) |
+| PC Codex 질문 | [요청 처리](../core/connect_jobs.py), [실행과 결과 승인](adr/007-connect-codex.md) |
+| 가입과 정지 | [승인 정책](adr/008-account-approval.md), [저장소](../core/ops_store.py), [관리자 화면](../dashboard/src/pages/AdminConsole.tsx) |
+| AI 연결 현황 | [관리 API](../core/provider_admin.py), [관리 화면](../dashboard/src/pages/ProviderAdmin.tsx), [보고 범위](adr/009-provider-status.md) |
 | 계정·개인 AI | [접근 제어](../core/rbac.py), [보안](../core/security.py), [서버 CLI](../core/hosted_cli.py), [워커 연결](../core/worker_hub.py) |
 | 버전과 산출물 | [버전 로더](../core/versions.py), 프로젝트 및 산출물 생성 경로, 외부 등록, 과거 데이터 읽기 |
 | Connect 공급자 상태 | [변환 계층과 수신 API](../core/connect_status.py), [PC 점검](../worker/provider_status.py), [계약안](CONNECT_PROVIDER_STATUS.md), [ADR 006](adr/006-connect-status-adapter.md). 기능 플래그 `CONNECT_STATUS_ENABLED` 기본 꺼짐 |

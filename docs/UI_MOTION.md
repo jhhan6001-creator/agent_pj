@@ -39,6 +39,14 @@ Platform 1.0.2(Claude Code, 2026-12-13 KST)에서 대시보드에 공통 모션 
 | `AnimatedNumber`, `useCountUp`, `useChangePulse` | components/motion.tsx, lib/motion.ts | KPI 숫자, 퍼센트 |
 | `useReducedMotion` | lib/motion.ts | JS 애니메이션 분기 |
 
+## 1.0.3 추가
+
+| 이름 | 위치 | 내용 |
+|---|---|---|
+| 첫 로딩 드로잉 `#boot` | dashboard/index.html, main.tsx | EASYTEM 흰 단색 로고 선이 600ms 동안 그려지고 채워짐. 앱 준비 후 최소 820ms 시점에 300ms 페이드. 모션 줄이기면 바로 채워진 로고 |
+| `art-draw` | index.css, EmptyArt.tsx | 빈 화면 선화의 실선이 순차로 그려지고 점선은 뒤이어 나타남 |
+| 색 | tailwind.config.js | `brand`, `st`(상태 4색) 추가, `emerald` 계열을 Teal로, `seg.run` Leaf, `seg.bad` Coral |
+
 ## 시각화 점검 결과 (2026-12-13, 모의 데이터)
 
 | 화면 | 부족했던 점 | 이번 변경 | 남은 일 |

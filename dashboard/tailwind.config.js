@@ -4,6 +4,8 @@
 // v0.8 (B안 Monochrome Dark · Anti-Slop v2): 둥근 카드 금지 → 1px 헤어라인 직각 분할
 //   ink-950 #09090B 앱 배경 · ink-900 #0E0E11 사이드바/인스펙터 · ink-850 #141417 패널 · line #1F1F23 헤어라인
 //   line-inspect #242429 인스펙터 경계 · 상태색: 완료 #E4E4E7 · 진행 #3B82F6 · 반려 #EF4444 · 대기 #27272A
+// Platform 1.0.3 (EASYTEM 에셋 팩): 브랜드 포인트 Teal #01B2BA(주 버튼·활성 선·초점에만) · 진행 Leaf #73B956 · 오류 Coral #E94F45
+//   정상·연결(emerald 계열)은 브랜드 Teal 계열로 바꿔 화면 전체가 같은 뜻의 색을 쓴다. 앰버(주의)는 병목 단계 구분 때문에 유지
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   darkMode: "class",
@@ -12,7 +14,12 @@ export default {
       colors: {
         ink: { 950: "#09090B", 900: "#0E0E11", 850: "#141417", 800: "#1A1A1E", 700: "#202025" },
         line: { DEFAULT: "#1F1F23", strong: "#2E2E34", inspect: "#242429" },
-        seg: { done: "#E4E4E7", run: "#3B82F6", bad: "#EF4444", todo: "#27272A" },
+        seg: { done: "#E4E4E7", run: "#73B956", bad: "#E94F45", todo: "#27272A" },
+        brand: { DEFAULT: "#01B2BA", dark: "#007C83", navy: "#211554", red: "#E94F45", green: "#73B956" },
+        st: { connected: "#01B2BA", working: "#73B956", attention: "#E94F45", disconnected: "#71717A" },
+        // 정상·연결 = 브랜드 Teal (기존 emerald 클래스가 그대로 Teal 계열로 그려진다)
+        emerald: { 50: "#E6F9FA", 100: "#C2F0F2", 200: "#8EE2E6", 300: "#5CD3D8", 400: "#2CC3CA", 500: "#01B2BA",
+                   600: "#019AA1", 700: "#007C83", 800: "#065F64", 900: "#08494D", 950: "#042B2E" },
       },
       fontSize: {
         xs: ["0.8667rem", { lineHeight: "1.3rem" }],
@@ -24,8 +31,8 @@ export default {
         "3xl": ["2rem", { lineHeight: "2.3rem" }],
       },
       fontFamily: {
-        sans: ["Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", "system-ui", "sans-serif"],
-        mono: ["JetBrains Mono", "Consolas", "monospace"],
+        sans: ["Pretendard Variable", "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", "system-ui", "sans-serif"],
+        mono: ["JetBrains Mono Variable", "JetBrains Mono", "Consolas", "monospace"],
       },
       keyframes: {
         subtle: { "0%,100%": { opacity: "1" }, "50%": { opacity: "0.55" } },

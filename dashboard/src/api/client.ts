@@ -51,7 +51,21 @@ export interface MyWorker {
 }
 // v0.92 서버 호스팅 「내 AI 연결」 (GPT · Gemini 전용, 브라우저 로그인)
 export type HostedEngine = "codex" | "gemini";
+export interface ProviderOverview {
+  version: string;
+  hosted_enabled: boolean;
+  members: {
+    name: string; email: string; eligible: boolean; enabled: boolean;
+    policy: Record<HostedEngine, boolean>;
+    hosted: Pick<CliProfile, "engine" | "status" | "installed" | "last_verified_at" | "last_used_at">[];
+    devices: {
+      hostname: string; version: string; seen: number; online: boolean; last_success: number | null;
+      reports: Record<string, { status: string; checked: number }>;
+    }[];
+  }[];
+}
 export interface CliProfile {
+  allowed: boolean;
   engine: HostedEngine; label: string; short: string; flow: "device_poll" | "code_submit"; installed: boolean;
   status: "connected" | "disconnected" | "expired" | string; account_hint: string; last_verified_at: string;
   last_used_at: string; last_error: string;
@@ -251,6 +265,14 @@ export interface Costs {
   by_payer?: { billed_to: string; cost_usd: number; tokens: number; calls: number }[];
 }
 
+export interface ConnectStatus {
+  setup: boolean; reporting: boolean; codex_allowed: boolean;
+  version: string;
+  server: string;
+  pending: boolean;
+  devices: { job?: { id: string; state: string; prompt: string; answer: string } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
+}
+
 export interface Me { email: string | null; local: boolean; cf_access_required: boolean }
 
 export interface Health {
@@ -276,6 +298,7 @@ export type Perm =
   | "propose_rules" | "report_bottlenecks"; // v0.85
 
 export interface AuthMe {
+  account_status: string;
   email: string | null;
   role: string;
   permissions: Record<string, boolean>;
@@ -438,6 +461,7 @@ export interface RagChunk {
   edited: boolean; edited_at: string;
 }
 export interface AdminUser {
+  account_status: "active" | "pending" | "rejected" | "suspended";
   email: string; slack_user_id: string; display_name: string; discipline: string; role: string; is_active: boolean; created_at: string;
 }
 
@@ -568,7 +592,14 @@ export const api = {
     "GET", "/api/admin/permissions"),
   putPermissions: (changes: Record<string, Record<string, boolean>>) =>
     req<{ roles: Record<string, Record<string, boolean>> }>("PUT", "/api/admin/permissions", changes),
-  users: () => req<{ users: AdminUser[]; roles: string[]; lead_emails: string[]; default_role: string }>("GET", "/api/admin/users"),
+  providerOverview: () => req<ProviderOverview>("GET", "/api/admin/providers"),
+  setSubscription: (email: string, provider: HostedEngine, allowed: boolean) =>
+    req("PUT", "/api/admin/providers/" + enc(email) + "/" + provider, { allowed }),
+  signup: () => req("POST", "/api/auth/signup", {}),
+  setApproval: (required: boolean) => req("PUT", "/api/admin/approval", { required }),
+  approveSignup: (email: string) => req("POST", `/api/admin/users/${enc(email)}/approve`, {}),
+  rejectSignup: (email: string) => req("POST", `/api/admin/users/${enc(email)}/reject`, {}),
+  users: () => req<{ approval_required: boolean; users: AdminUser[]; roles: string[]; lead_emails: string[]; default_role: string }>("GET", "/api/admin/users"),
   putUser: (email: string, body: Partial<AdminUser>) => req<AdminUser>("PUT", `/api/admin/users/${enc(email)}`, body),
   deleteUser: (email: string) => req("DELETE", `/api/admin/users/${enc(email)}`),
   setPrivate: (projectId: string, is_private: boolean) =>
@@ -626,6 +657,12 @@ export const api = {
   goldenPublic: () => req<{ items: GoldenCase[]; can_manage: boolean }>("GET", "/api/golden-cases"),
   editRule: (id: string, body: { domain?: string; rule_text?: string }) => req<Rule>("PUT", `/api/rules/${enc(id)}`, body),
   deleteRule: (id: string) => req("DELETE", `/api/rules/${enc(id)}`),
+  askConnect: (device: string, prompt: string) => req<{ id: string }>("POST", "/api/me/connect/devices/" + device + "/jobs", { prompt }),
+  clearConnect: (device: string, job: string) => req("DELETE", "/api/me/connect/devices/" + device + "/jobs/" + job),
+  connectStatus: () => req<ConnectStatus>("GET", "/api/me/connect"),
+  pairDevice: () => req<{ code: string; expires_in: number }>("POST", "/api/me/connect/pair", {}),
+  cancelPair: () => req<{ ok: boolean }>("DELETE", "/api/me/connect/pair"),
+  forgetDevice: (id: string) => req<{ ok: boolean }>("DELETE", "/api/me/connect/devices/" + enc(id)),
   myWorker: () => req<MyWorker>("GET", "/api/me/worker"),
   aiConnection: () => req<AiConnection>("GET", "/api/me/ai-connection"),
   aiAuthStart: (engine: HostedEngine) => req<AiAuthSession>("POST", "/api/me/ai-auth/start", { engine }),

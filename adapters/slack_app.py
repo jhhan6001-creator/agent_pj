@@ -293,6 +293,15 @@ class SlackAdapter:
         self.settings = settings
         self.engine = engine or Engine(settings)
         self.app = AsyncApp(token=settings.slack_bot_token)
+        @self.app.middleware
+        async def check_account(context, next):
+            from slack_bolt.response import BoltResponse
+
+            user_id = context.get("user_id")
+            if not self.engine.ops.slack_allowed(user_id or ""):
+                return BoltResponse(status=200, body="")
+            return await next()
+
         self._dedup = _Dedup()
         # v0.6: Team Pulse (팀원 활동 수집)
         self.bot_user_id = ""
@@ -318,6 +327,9 @@ class SlackAdapter:
 
     # ------------------------------------------------------------ v0.61: 팀장 DM (비용 차단기 경고)
     def lead_user_ids(self) -> list[str]:
+        if self.engine.ops.approval_required():
+            return [u["slack_user_id"] for u in self.engine.ops.list_users()
+                    if u["role"] == "lead" and u["is_active"] and u["slack_user_id"]]
         ids = list(self.settings.lead_slack_user_ids)
         try:
             ids += [u["slack_user_id"] for u in self.engine.ops.list_users()
@@ -519,7 +531,7 @@ class SlackAdapter:
     def is_lead(self, user: str) -> bool:
         """팀장 Slack ID 를 아무도 등록하지 않았으면 누구나 (1인 운영), 등록했으면 팀장만."""
         leads = self.lead_user_ids()
-        return not leads or user in leads
+        return user in leads or (not leads and not self.engine.ops.approval_required())
 
     async def incubation_brief(self, client: Any, channel: str, thread_ts: str, attachments: list[str],
                                message: str = "", progress: Any = None, project_id: str = "") -> bool:

@@ -142,3 +142,15 @@ def test_worker_report_matches_server_adapter(tmp_path):
     device, items = cs.parse_report(ps.build_report(rows, device_id="pc-1"))
     assert device["id"] == "pc-1" and [i["provider"] for i in items] == list(cs.PROVIDERS)
     assert all(i["error_code"] == "not_installed" for i in items)
+
+
+def test_windows_report_adapter():
+    device, items = cs.parse_report({"schema": "rdax.windows/0.5", "device": {"id": "lab"},
+                                     "provider": "codex", "status": "authenticated",
+                                     "token": "untrusted", "allowed": True, "email": "hidden@example.test"})
+    assert device["id"] == "lab" and items[0]["auth_state"] == "signed_in"
+    assert not cs.apply_policy(items[0], set())["usable"]
+    assert "untrusted" not in str(items) and "hidden@" not in str(items)
+    with pytest.raises(cs.ProtocolError):
+        cs.parse_report({"schema": "rdax.windows/0.5", "device": {"id": "lab"},
+                         "provider": "agy", "status": "authenticated"})

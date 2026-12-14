@@ -1,0 +1,558 @@
+// RD-AX Connect for Windows 10/11, .NET Framework 4.8 (C# 5).
+using System;
+using System.Drawing;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+[assembly: System.Reflection.AssemblyVersion("__CONNECT_VERSION__.0")]
+
+[DataContract]
+internal sealed class Payload {
+    [DataMember(EmitDefaultValue=false)] public string action;
+    [DataMember(EmitDefaultValue=false)] public string answer;
+    [DataMember] public string hostname = Environment.MachineName;
+    [DataMember] public string version = DeviceApi.Version;
+}
+
+[DataContract]
+internal sealed class Reply {
+    [DataMember] public string latest;
+    [DataMember] public string dashboard;
+    [DataMember] public bool reporting;
+    [DataMember] public string job;
+    [DataMember] public string prompt;
+    [DataMember] public string email;
+    [DataMember] public string token;
+    [DataMember] public bool ok;
+}
+
+[DataContract]
+internal sealed class ProviderReport {
+    [DataMember] public string provider;
+    [DataMember] public string status;
+}
+
+internal static class DeviceApi {
+    public const string Version = "__CONNECT_VERSION__";
+    static readonly HttpClient Client = new HttpClient(new HttpClientHandler {
+        AllowAutoRedirect = false, UseCookies = false
+    }) { Timeout = TimeSpan.FromSeconds(12), MaxResponseContentBufferSize = 8192 };
+
+    public static string Origin(string value) {
+        Uri url;
+        if (!Uri.TryCreate(value.Trim(), UriKind.Absolute, out url) ||
+            !(url.Scheme == "https" || (url.Scheme == "http" && url.IsLoopback)) ||
+            url.UserInfo.Length != 0 || url.PathAndQuery != "/" || url.Fragment.Length != 0)
+            throw new ArgumentException("HTTPS 서버 주소를 확인하세요.");
+        return url.GetLeftPart(UriPartial.Authority);
+    }
+
+    public static async Task<Reply> Post(string origin, string action, string secret, string decision = null, string answer = null, ProviderReport report = null) {
+        using (var request = new HttpRequestMessage(HttpMethod.Post, Origin(origin) + "/api/worker/connect/" + action)) {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+            using (var buf = new MemoryStream()) {
+                if (report != null) new DataContractJsonSerializer(typeof(ProviderReport)).WriteObject(buf, report);
+                else new DataContractJsonSerializer(typeof(Payload)).WriteObject(buf, new Payload { action=decision, answer=answer });
+                request.Content = new ByteArrayContent(buf.ToArray());
+                request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            }
+            using (var response = await Client.SendAsync(request)) {
+                if (response.StatusCode == HttpStatusCode.Unauthorized) return null;
+                response.EnsureSuccessStatusCode();
+                using (var stream = await response.Content.ReadAsStreamAsync()) {
+                    var result = (Reply)new DataContractJsonSerializer(typeof(Reply)).ReadObject(stream);
+                    if (result == null ||
+                        ((action == "disconnect" || decision != null || report != null) ? !result.ok : String.IsNullOrEmpty(result.email)) ||
+                        (action == "claim" && !Regex.IsMatch(result.token ?? "", @"^rdc_[a-zA-Z0-9_-]{43}$")))
+                        throw new InvalidDataException();
+                    return result;
+                }
+            }
+        }
+    }
+}
+
+internal sealed class ConnectWindow : Form {
+    readonly string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RD-AX Connect");
+    string KeyPath { get { return Path.Combine(directory, "device.bin"); } }
+    const string CompanyServer = "https://mcp.ziaco.dev";
+    const string CompanyDashboard = "https://rd-ax.ziaco.dev";
+    readonly TextBox server = new TextBox { Text = CompanyServer };
+    readonly TextBox code = new TextBox { MaxLength = 32, UseSystemPasswordChar = true };
+    readonly Button action = new Button { FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(22,82,159), ForeColor = Color.White };
+    readonly Button reportProvider = new Button { Text = "AI 상태 확인 및 공유", FlatStyle = FlatStyle.Flat };
+    readonly Button checkJob = new Button { Text = "Codex 요청 확인", FlatStyle = FlatStyle.Flat };
+    readonly Button forget = new Button { Text = "이 PC에서만 삭제", FlatStyle = FlatStyle.Flat };
+    readonly Label state = new Label();
+    readonly Label detail = new Label();
+    readonly Timer timer = new Timer { Interval = 30000 };
+    string token;
+    bool busy;
+
+    static Label Caption(string text) {
+        return new Label { Text = text, ForeColor = Color.FromArgb(51,65,85) };
+    }
+    void Put(Control control, int top, int height) {
+        control.SetBounds(26, top, 438, height);
+        Controls.Add(control);
+    }
+
+    readonly NotifyIcon tray = new NotifyIcon();
+    readonly Button web = new Button { Text = "대시보드 열기", FlatStyle = FlatStyle.Flat };
+    readonly CheckBox autoStart = new CheckBox { Text = "Windows 로그인 시 트레이로 시작" };
+    readonly ToolStripMenuItem summary = new ToolStripMenuItem("연결 확인 중") { Enabled = false };
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string Product = "RD-AX Connect";
+    string dashboard = CompanyDashboard;
+    string notified;
+    bool exiting, reporting;
+
+    static bool StartupEnabled() {
+        try {
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey))
+                return key != null && key.GetValue(Product) != null;
+        } catch { return false; }
+    }
+
+    void SaveStartup(object sender, EventArgs e) {
+        try {
+            using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey)) {
+                if (autoStart.Checked) key.SetValue(Product, "\"" + Application.ExecutablePath + "\" --tray");
+                else key.DeleteValue(Product, false);
+            }
+        } catch {
+            autoStart.Checked = StartupEnabled();
+            MessageBox.Show("시작 설정을 저장하지 못했습니다. 회사 PC 정책을 확인하세요.");
+        }
+    }
+
+    void RestoreWindow() {
+        Show();
+        WindowState = FormWindowState.Normal;
+        Activate();
+    }
+
+    void OpenDashboard() {
+        if (String.IsNullOrEmpty(dashboard)) {
+            MessageBox.Show("등록 후 서버의 PUBLIC_URL 설정을 확인하세요.");
+            return;
+        }
+        try {
+            string url = DeviceApi.Origin(dashboard) + "/#models";
+            if (Confirm(url + "\n기본 브라우저에서 내 AI 연결을 열까요?"))
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        } catch { MessageBox.Show("대시보드 주소와 기본 브라우저를 확인하세요."); }
+    }
+
+    void ConfigureTray() {
+        Put(web, 375, 37);
+        Put(autoStart, 420, 30);
+        Put(Caption("창을 닫으면 트레이에 남습니다. 종료는 트레이 메뉴에서 선택하세요."), 454, 49);
+        autoStart.Checked = StartupEnabled();
+        autoStart.Click += SaveStartup;
+        web.Click += delegate { OpenDashboard(); };
+        var menu = new ContextMenuStrip();
+        menu.Items.Add(summary);
+        menu.Items.Add("Connect 열기", null, delegate { RestoreWindow(); });
+        menu.Items.Add("대시보드 열기", null, delegate { OpenDashboard(); });
+        menu.Items.Add("업데이트 확인", null, async delegate {
+            if (busy || token == null) { RestoreWindow(); return; }
+            await UpdateDevice("ping");
+            RestoreWindow();
+        });
+        menu.Items.Add("종료", null, delegate {
+            if (busy) { RestoreWindow(); return; }
+            exiting = true;
+            Close();
+        });
+        tray.ContextMenuStrip = menu;
+        tray.Icon = SystemIcons.Application;
+        tray.Text = Product;
+        tray.MouseClick += delegate(object sender, MouseEventArgs e) {
+            if (e.Button == MouseButtons.Left) RestoreWindow();
+        };
+        tray.BalloonTipClicked += delegate { RestoreWindow(); };
+        tray.Visible = true;
+        FormClosed += delegate { tray.Visible = false; tray.Dispose(); menu.Dispose(); };
+        Resize += delegate { if (WindowState == FormWindowState.Minimized) Hide(); };
+    }
+
+    void SyncRelease(Reply result) {
+        reporting = result.reporting;
+        dashboard = String.IsNullOrEmpty(result.dashboard) && DeviceApi.Origin(server.Text) == CompanyServer
+            ? CompanyDashboard : result.dashboard;
+        web.Text = "대시보드 열기";
+        Version next;
+        if (Version.TryParse(result.latest, out next) && next > new Version(DeviceApi.Version)) {
+            web.Text = "v" + next + " 업데이트 · 대시보드 열기";
+            if (notified != result.latest) {
+                notified = result.latest;
+                tray.ShowBalloonTip(6000, Product, web.Text, ToolTipIcon.Info);
+            }
+        }
+    }
+
+    static void Install(string target) {
+        if (MessageBox.Show("현재 사용자에게 RD-AX Connect " + DeviceApi.Version +
+                "을 설치하고 시작 메뉴에 추가할까요?\n" + target, Product,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        string temp = target + "." + Guid.NewGuid().ToString("N");
+        try {
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+            if (File.Exists(target) && System.Reflection.AssemblyName.GetAssemblyName(target).Version >
+                System.Reflection.Assembly.GetExecutingAssembly().GetName().Version) {
+                MessageBox.Show("이미 더 높은 버전이 설치되어 있습니다."); return;
+            }
+            File.Copy(Application.ExecutablePath, temp);
+            if (File.Exists(target)) File.Replace(temp, target, null);
+            else File.Move(temp, target);
+            try {
+                var shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+                string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Product + ".lnk");
+                var link = shell.GetType().InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod,
+                    null, shell, new object[] { lnk });
+                link.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, link, new object[] { target });
+                link.GetType().InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, link, null);
+            } catch { MessageBox.Show("시작 메뉴 바로가기를 만들지 못했습니다. 설치 경로에서 실행하세요.\n" + target); }
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target) {
+                UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(target) });
+        } catch { MessageBox.Show("설치 실패. 트레이에서 기존 앱을 종료하고 설치 폴더 권한을 확인하세요."); }
+        finally { try { File.Delete(temp); } catch (IOException) { } }
+    }
+
+    public ConnectWindow(bool startHidden) {
+        Text = "RD-AX Connect   v" + DeviceApi.Version;
+        Font = new Font("Malgun Gothic", 10);
+        BackColor = Color.White;
+        AutoScaleMode = AutoScaleMode.Dpi;
+        ClientSize = new Size(490, 510);
+        StartPosition = FormStartPosition.CenterScreen;
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false;
+        Put(new Label {Text = "RD-AX Connect", Font = new Font(Font, FontStyle.Bold)}, 20, 25);
+        Put(Caption("이 PC  ·  " + Environment.MachineName), 50, 25);
+        Put(Caption("연결 서버  ·  자동 설정"), 87, 22);
+        Put(server, 112, 30);
+        Put(detail, 155, 25);
+        Put(code, 183, 30);
+        Put(checkJob, 181, 36);
+        checkJob.Width = 210;
+        reportProvider.SetBounds(245, 181, 219, 36);
+        Controls.Add(reportProvider);
+        reportProvider.Click += async delegate { await ReportProvider(); };
+        checkJob.Click += async delegate { await CheckJob(); };
+        Put(action, 223, 40);
+        Put(state, 277, 51);
+        Put(forget, 329, 32);
+        ConfigureTray();
+        action.Click += async delegate {
+            if (token == null) await UpdateDevice("claim");
+            else if (Confirm("이 PC의 서버 등록과 저장된 인증 정보를 삭제할까요?")) await UpdateDevice("disconnect");
+        };
+        forget.Click += delegate {
+            if (Confirm("서버 등록은 유지됩니다. 대시보드에서도 해제하세요.\n이 PC의 인증 정보만 삭제할까요?"))
+                ClearDevice("이 PC에서 삭제했습니다. 대시보드 등록도 확인하세요.");
+        };
+        Shown += async delegate {
+            try {
+                var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "server.txt");
+                if (File.Exists(path)) server.Text = DeviceApi.Origin(File.ReadAllText(path));
+                if (server.Text != CompanyServer) dashboard = null;
+                if (File.Exists(KeyPath)) {
+                    var saved = Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(KeyPath), null,
+                        DataProtectionScope.CurrentUser)).Split('\n');
+                    server.Text = DeviceApi.Origin(saved[0]);
+                    dashboard = server.Text == CompanyServer ? CompanyDashboard : null;
+                    token = saved[1];
+                }
+                Render("대시보드의 내 AI 연결에서 발급한 코드를 입력하세요.", false);
+                if (token == null) code.Focus();
+                if (token != null) {
+                    if (startHidden) Hide();
+                    await UpdateDevice("ping");
+                }
+            } catch {
+                Render("저장 정보를 읽을 수 없습니다. 삭제 후 다시 등록하세요.", false);
+            }
+        };
+        timer.Tick += async delegate { await UpdateDevice("ping"); };
+        FormClosing += delegate(object sender, FormClosingEventArgs e) {
+            if (!exiting && e.CloseReason == CloseReason.UserClosing) {
+                e.Cancel = true;
+                if (!busy) Hide();
+            }
+        };
+    }
+
+    bool Confirm(string text) {
+        return MessageBox.Show(this, text, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+            MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+    }
+
+    void Render(string message, bool online) {
+        server.ReadOnly = busy || token != null;
+        code.Enabled = !busy;
+        code.Visible = token == null;
+        checkJob.Visible = token != null;
+        checkJob.Enabled = !busy;
+        reportProvider.Visible = token != null;
+        reportProvider.Enabled = !busy && reporting;
+        reportProvider.Text = reporting ? "AI 상태 확인 및 공유" : "상태 공유 꺼짐";
+        web.Enabled = !String.IsNullOrEmpty(dashboard);
+        if (token == null) web.Text = "대시보드에서 연결 코드 받기";
+        summary.Text = "v" + DeviceApi.Version + " · " + (token == null ? "미등록" : busy ? "처리 중" : online ? "연결됨" : "확인 중");
+        tray.Text = Product + " " + summary.Text;
+        detail.Text = token == null ? "일회용 연결 코드" : "등록된 PC  ·  " + (online ? "온라인" : "연결 확인 중");
+        action.Enabled = !busy;
+        action.Text = token == null ? "이 PC 연결" : "등록 해제";
+        forget.Visible = File.Exists(KeyPath);
+        forget.Enabled = !busy;
+        state.ForeColor = online ? Color.DarkGreen : Color.FromArgb(85,94,110);
+        state.Text = message;
+        timer.Enabled = !busy && token != null;
+    }
+
+    void ClearDevice(string message) {
+        token = null;
+        dashboard = CompanyDashboard;
+        reporting = false;
+        try { File.Delete(KeyPath); }
+        catch { message = "저장 파일을 삭제할 수 없습니다. 폴더 권한을 확인하세요."; }
+        Render(message, false);
+    }
+
+    async Task UpdateDevice(string mode) {
+        if (busy || (token == null && mode != "claim")) return;
+        string origin;
+        try { origin = DeviceApi.Origin(server.Text); }
+        catch { Render("서버 주소를 확인하세요. 예시 https://mcp.example.org", false); return; }
+        var secret = token;
+        if (mode == "claim") {
+            secret = Regex.Replace(code.Text, @"[\s-]", "").ToUpperInvariant();
+            if (!Regex.IsMatch(secret, "^[A-F0-9]{20}$")) {
+                Render("대시보드에서 복사한 20자리 연결 코드를 입력하세요.", false);
+                return;
+            }
+            if (!Confirm(origin + "\n이 서버에 PC 이름과 앱 버전을 전송할까요?")) return;
+        }
+        busy = true;
+        Render("서버 확인 중…", false);
+        string message = "연결을 확인하세요. 등록된 PC는 30초 후 다시 시도합니다.";
+        bool online = false;
+        try {
+            var result = await DeviceApi.Post(origin, mode, secret);
+            busy = false;
+            if (result == null) {
+                if (mode == "claim") Render("코드가 만료되었거나 유효하지 않습니다. 새 코드를 발급하세요.", false);
+                else ClearDevice("계정 승인 또는 기기 등록을 확인하세요. 승인 후 새 코드로 다시 등록하세요.");
+                return;
+            }
+            if (mode == "disconnect") { ClearDevice("서버와 이 PC에서 등록을 해제했습니다."); return; }
+            if (mode == "claim") {
+                code.Clear();
+                token = result.token;
+                try {
+                    Directory.CreateDirectory(directory);
+                    File.WriteAllBytes(KeyPath, ProtectedData.Protect(Encoding.UTF8.GetBytes(origin + "\n" + token),
+                        null, DataProtectionScope.CurrentUser));
+                } catch {
+                    token = null;
+                    Render("저장 실패. 대시보드에서 이 PC를 해제한 뒤 다시 시도하세요.", false);
+                    return;
+                }
+            }
+            SyncRelease(result);
+            message = result.email + "\n마지막 확인  " + DateTime.Now.ToString("HH:mm:ss");
+            online = true;
+        } catch {
+            if (mode == "claim") message = "등록을 확인하지 못했습니다. 서버 주소와 대시보드 등록 목록을 확인하세요.";
+            if (mode == "disconnect") message = "서버 해제에 실패했습니다. 대시보드에서 해제할 수 있습니다.";
+        }
+        busy = false;
+        Render(message, online);
+    }
+
+    static bool Review(string title, string text, string accept) {
+        using (var form = new Form { Text = title, Width = 600, Height = 460,
+                StartPosition = FormStartPosition.CenterParent, Font = new Font("Malgun Gothic", 10) }) {
+            var no = new Button { Dock = DockStyle.Bottom, Height = 42, Text = "거절", DialogResult = DialogResult.Cancel };
+            var yes = new Button { Dock = DockStyle.Bottom, Height = 42, Text = accept, DialogResult = DialogResult.OK };
+            var preview = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+                Dock = DockStyle.Fill, Text = text.Replace("\r\n","\n").Replace("\n","\r\n") };
+            form.Controls.Add(preview);
+            form.Controls.Add(yes);
+            form.Controls.Add(no);
+            form.CancelButton = no;
+            form.ActiveControl = no;
+            return form.ShowDialog() == DialogResult.OK;
+        }
+    }
+
+    async Task ReportProvider() {
+        if (busy || token == null) return;
+        busy = true;
+        Render("공식 CLI를 선택하세요.", false);
+        string message = "상태를 공유하지 않았습니다.";
+        try {
+            using (var picker = new OpenFileDialog {
+                Title = "공식 설치본 선택 · Codex, Claude Code, Gemini CLI, Antigravity",
+                Filter = "AI CLI|codex.exe;claude.exe;gemini.exe;agy.exe;codex.cmd;claude.cmd;gemini.cmd;agy.cmd"
+            }) {
+                if (picker.ShowDialog() != DialogResult.OK) return;
+                string exe = picker.FileName;
+                string name = Path.GetFileName(exe).ToLowerInvariant();
+                if (!Regex.IsMatch(name, @"^(codex|claude|gemini|agy)\.(exe|cmd)$") || new Uri(exe).IsUnc) return;
+                string provider = Path.GetFileNameWithoutExtension(name);
+                string status = "installed";
+                if (name == "codex.exe" || name == "claude.exe") {
+                    if (!Confirm(exe + "\n공식 설치본인지 확인하세요. 이 프로그램으로 로그인 상태를 확인할까요?")) return;
+                    Render("로그인 상태 확인 중…", false);
+                    status = await Task.Run(() => LocalCodex.CheckLogin(exe));
+                }
+                string label = status == "authenticated" ? "인증 확인" :
+                    status == "installed" ? "설치 확인 · 로그인 미확인" : "설치 확인 · 인증 확인 실패";
+                string origin = DeviceApi.Origin(server.Text);
+                if (!Confirm(origin + "\n" + provider + " · " + label +
+                    "\n관리자에게 이 기기의 도구 이름과 상태를 공유할까요? 경로와 명령 출력은 전송하지 않습니다.")) return;
+                var result = await DeviceApi.Post(origin, "report", token, report: new ProviderReport {
+                    provider = provider, status = status
+                });
+                message = result == null ? "기기 등록을 확인하세요." : provider + " · " + label + " 공유 완료";
+            }
+        } catch { message = "상태 전송 실패. 서버 버전과 연결을 확인하세요."; }
+        finally { busy = false; Render(message, false); }
+    }
+
+    async Task CheckJob() {
+        if (busy || token == null) return;
+        busy = true;
+        Render("요청 확인 중…", false);
+        string message = "요청 만료 또는 연결 오류. 대시보드에서 상태를 확인하세요.";
+        try {
+            var origin = DeviceApi.Origin(server.Text);
+            var item = await DeviceApi.Post(origin, "jobs", token);
+            if (item == null) return;
+            if (item.job == null) { message = "대기 중인 요청이 없습니다."; return; }
+            if (!Regex.IsMatch(item.job, "^[a-f0-9]{32}$") || String.IsNullOrWhiteSpace(item.prompt)) return;
+            var path = "jobs/" + item.job;
+            bool approved = Review("Codex 실행 검토 · " + item.email,
+                origin + "\nChatGPT로 질문을 보냅니다. 구독 사용량이 차감될 수 있습니다.\n\n" + item.prompt,
+                "이 질문 한 번 실행");
+            if (!approved) {
+                await DeviceApi.Post(origin, path, token, "decline");
+                message = "요청을 거절했습니다.";
+                return;
+            }
+            using (var picker = new OpenFileDialog { Title = "공식 설치본의 codex.exe 선택", Filter = "Codex|codex.exe" }) {
+                if (picker.ShowDialog() != DialogResult.OK) { message = "실행하지 않았습니다. 다시 확인할 수 있습니다."; return; }
+                string exe = picker.FileName;
+                if (!String.Equals(Path.GetFileName(exe), "codex.exe", StringComparison.OrdinalIgnoreCase) || new Uri(exe).IsUnc) return;
+                if (await DeviceApi.Post(origin, path, token, "start") == null) return;
+                Render("Codex 실행 중… 최대 2분", false);
+                string answer;
+                try { answer = await Task.Run(() => LocalCodex.Run(exe, item.prompt)); }
+                catch {
+                    await DeviceApi.Post(origin, path, token, "failed");
+                    message = "Codex 실행 실패. ChatGPT 로그인·CLI 버전·한도를 확인하세요.";
+                    return;
+                }
+                bool share = Review("결과 공유 검토 · " + item.email, answer, origin + " 대시보드로 보내기");
+                if (await DeviceApi.Post(origin, path, token, share ? "complete" : "withheld", share ? answer : "") == null) return;
+                message = share ? "결과를 공유했습니다." : "답변을 전송하지 않았습니다.";
+            }
+        } catch { message = "처리하지 못했습니다. 재시도 전 대시보드에서 상태를 확인하세요."; }
+        finally { busy = false; Render(message, false); }
+    }
+
+    [STAThread]
+    public static void Main(string[] args) {
+        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        string target = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Product, Product + ".exe");
+        if (!String.Equals(target, Application.ExecutablePath, StringComparison.OrdinalIgnoreCase)) {
+            Install(target);
+            return;
+        }
+        bool created;
+        using (var mutex = new System.Threading.Mutex(true, "Local\\RDAXConnect", out created)) {
+            if (created) Application.Run(new ConnectWindow(Array.IndexOf(args, "--tray") >= 0));
+            else MessageBox.Show("이미 실행 중입니다. 트레이 아이콘을 클릭하세요.", "RD-AX Connect");
+        }
+    }
+}
+
+// Only the locally selected native CLI is launched. No shell, remote arguments or API fallback.
+internal static class LocalCodex {
+    static string Invoke(string exe, string cwd, string args, string input, int timeout) {
+        var start = new System.Diagnostics.ProcessStartInfo(exe, args) {
+            WorkingDirectory = cwd, UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        start.EnvironmentVariables.Clear();
+        foreach (var key in new [] { "SystemRoot", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "PATH", "ProgramData" }) {
+            string value = Environment.GetEnvironmentVariable(key);
+            if (value != null) start.EnvironmentVariables[key] = value;
+        }
+        using (var process = System.Diagnostics.Process.Start(start)) {
+            var output = process.StandardOutput.ReadToEndAsync();
+            var errors = process.StandardError.ReadToEndAsync();
+            try {
+                if (input != null) {
+                    var bytes = Encoding.UTF8.GetBytes(input);
+                    process.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
+                }
+                process.StandardInput.Close();
+                if (!process.WaitForExit(timeout)) throw new TimeoutException();
+                if (process.ExitCode != 0) throw new InvalidOperationException();
+                return output.Result + "\n" + errors.Result;
+            } finally {
+                if (!process.HasExited) process.Kill();
+            }
+        }
+    }
+
+    public static string CheckLogin(string exe) {
+        string cwd = Path.Combine(Path.GetTempPath(), "rdax-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(cwd);
+        try {
+            string name = Path.GetFileName(exe).ToLowerInvariant();
+            if (name == "claude.exe") {
+                Invoke(exe, cwd, "auth status", null, 10000);
+                return "authenticated";
+            }
+            if (name == "codex.exe" && Regex.IsMatch(Invoke(exe, cwd, "login status", null, 10000),
+                    @"(?im)^Logged in using ChatGPT\s*$")) return "authenticated";
+            return "unknown";
+        } catch { return "unknown"; }
+        finally { try { Directory.Delete(cwd, true); } catch (IOException) { } }
+    }
+
+    public static string Run(string exe, string question) {
+        string cwd = Path.Combine(Path.GetTempPath(), "rdax-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(cwd);
+        try {
+            string login = Invoke(exe, cwd, "login status", null, 10000);
+            if (!Regex.IsMatch(login, @"(?im)^Logged in using ChatGPT\s*$")) throw new InvalidOperationException();
+            Invoke(exe, cwd, "exec --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check " +
+                "--sandbox read-only --disable shell_tool --disable hooks --disable multi_agent " +
+                "-c forced_login_method=chatgpt -c web_search=disabled -c project_doc_max_bytes=0 " +
+                "-o answer.txt -", "Answer only the following question in plain text. Do not use tools or files.\n" + question, 120000);
+            string answer = File.ReadAllText(Path.Combine(cwd, "answer.txt"), Encoding.UTF8).Trim();
+            if (answer.Length == 0 || answer.Length > 8000 || answer.IndexOf('\0') >= 0) throw new InvalidDataException();
+            return answer;
+        } finally {
+            try { Directory.Delete(cwd, true); } catch (IOException) { }
+        }
+    }
+}

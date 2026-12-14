@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { EMPTY_ART, type EmptyArtKind } from "./EmptyArt";
 import type { NodeStatus, Signal } from "../api/client";
 
 export const SIGNAL_META: Record<Signal, { label: string; dot: string; text: string; ring: string }> = {
@@ -79,8 +80,15 @@ export function SectionHead({ title, desc, right, icon }: { title: ReactNode; de
   );
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <div className="px-4 py-8 text-center text-sm text-zinc-400">{children}</div>;
+/** 1.0.3: art 를 주면 160×120 선화가 글자 위에 그려진다 (EmptyArt.tsx 12종) */
+export function Empty({ children, art }: { children: ReactNode; art?: EmptyArtKind }) {
+  const Art = art ? EMPTY_ART[art] : null;
+  return (
+    <div className="px-4 py-8 text-center text-sm text-zinc-400">
+      {Art && <div className="mb-3"><Art /></div>}
+      {children}
+    </div>
+  );
 }
 
 /** v0.61: 처음 쓰는 사람을 위한 빈 화면 안내 (v0.7: 카드 안 카드 금지 → 테두리 없는 안내 블록) */

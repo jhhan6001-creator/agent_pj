@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <!-- v0.91: viewport-fit=cover → iPhone 노치·홈바 안전영역(env(safe-area-inset-*)) 사용 -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#09090B" />
@@ -14,9 +15,51 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="이지템 AX" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Platform 1.0.3: iOS 홈 화면 앱 시작 화면(#8) · 공유 링크 미리보기(#9) -->
+    <link rel="apple-touch-startup-image" href="/splash/splash-1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/splash-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/splash-828x1792.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/splash-750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="이지템 선행연구팀 AX" />
+    <meta property="og:description" content="RD-AX · 선행연구팀 연구·실행 관제 플랫폼" />
+    <meta property="og:image" content="/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <title>이지템 선행연구팀 AX 현황</title>
+    <!-- Platform 1.0.3 · 첫 로딩(#37): 로고 선이 0.6초 동안 그려진 뒤 채워진다. 앱이 붙으면 main.tsx 가 지운다 -->
+    <style>
+      #boot { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: #09090B; transition: opacity 300ms cubic-bezier(0.65,0,0.35,1); }
+      #boot.boot-out { opacity: 0; pointer-events: none; }
+      #boot svg { width: min(260px, 60vw); height: auto; overflow: visible; }
+      #boot svg * { fill: transparent; stroke: #FAFAFA; stroke-width: 1.4; stroke-dasharray: 1; stroke-dashoffset: 1;
+        animation: boot-draw 600ms cubic-bezier(0.16,1,0.3,1) forwards, boot-fill 280ms 520ms ease-out forwards; }
+      #boot #wordmark * { animation-delay: 120ms, 600ms; }
+      @keyframes boot-draw { to { stroke-dashoffset: 0; } }
+      @keyframes boot-fill { to { fill: #FAFAFA; stroke-width: 0; } }
+      @media (prefers-reduced-motion: reduce) { #boot svg * { animation: none; fill: #FAFAFA; stroke-width: 0; } }
+    </style>
   </head>
   <body class="bg-ink-950 text-zinc-200">
+    <div id="boot" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 96" fill="none"><g id="symbol">
+    <circle pathLength="1" cx="40" cy="49" r="21"/>
+    <rect pathLength="1" x="71" y="18" width="10.5" height="33" rx="1.5"/>
+    <path pathLength="1" d="M94 30.5 C94 25.5, 99.5 22.5, 103.8 25.2 L129.5 41.8 C133.5 44.3, 133.5 49.7, 129.5 52.2 L103.8 68.8 C99.5 71.5, 94 68.5, 94 63.5 Z"/>
+    <rect pathLength="1" x="139" y="47" width="10.5" height="33" rx="1.5"/>
+    <rect pathLength="1" x="159" y="28" width="41" height="41" rx="11.5"/>
+  </g>
+  <g id="wordmark">
+    <path pathLength="1" d="M224 29 H253 V36 H232 V45 H250 V52 H232 V61 H253 V68 H224 Z"/>
+    <path pathLength="1" d="M274 29 H282 L297 68 H288.5 L278 39.5 L267.5 68 H259 Z"/>
+    <path pathLength="1" d="M303 59.5 C307.5 62, 313 63, 318.5 62.5 C324 62, 327 59.8, 327 56.5 C327 53, 323.5 51.8, 316 50.8 C307 49.5, 301 46.8, 301 39.8 C301 32.5, 308.2 28.5, 317.5 28.5 C323.5 28.5, 329 29.8, 333 32 L330 38.5 C326.2 36.5, 322 35.5, 317.2 35.5 C312 35.5, 309 37.2, 309 40 C309 43, 312 44.2, 319.5 45.2 C328.8 46.5, 335 49.2, 335 56.5 C335 64.2, 327.5 69, 317.5 69 C310.8 69, 304.5 67.5, 300 65 Z"/>
+    <path pathLength="1" d="M339 29 H348 L359.5 47.5 L371 29 H380 L363.5 54.5 V68 H355.5 V54.5 Z"/>
+    <path pathLength="1" d="M383 29 H415 V36 H403 V68 H395 V36 H383 Z"/>
+    <path pathLength="1" d="M420 29 H449 V36 H428 V45 H446 V52 H428 V61 H449 V68 H420 Z"/>
+    <path pathLength="1" d="M456 29 H464.5 L478 51.5 L491.5 29 H500 V68 H492 V42.5 L480.5 61 H475.5 L464 42.5 V68 H456 Z"/>
+  </g></svg></div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

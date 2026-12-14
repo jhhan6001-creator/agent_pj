@@ -247,8 +247,12 @@ class SlackAssistant:
         hs = hosted.status(email) if hosted is not None else {"profiles": [], "active_label": ""}
         subs = " · ".join(f"{p['short']} {'연결됨' if p['status'] == 'connected' else ('만료됨' if p['status'] == 'expired' else '미연결')}"
                           for p in hs["profiles"])
-        status = (f"● 서버 구독 사용 중 · {hs['active_label']}" if hs.get("active_label")
-                  else "○ 브라우저 연결 필요 (대시보드 [내 AI 연결])")
+        if hub.prefs is not None and not hub.prefs.get(email).get("enabled", 1):
+            status = "○ 내 AI 구독 사용 꺼짐"
+        elif hs.get("active_label"):
+            status = f"● 서버 구독 사용 가능 · {hs['active_label']}"
+        else:
+            status = "○ 서버 구독 사용 불가 (대시보드 [내 AI 연결] 확인)"
         if subs:
             status += f"\n{subs}"
         if worker["online"]:

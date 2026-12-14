@@ -25,3 +25,5 @@ logs/
 
 # v0.61: 일일 백업 기본 위치 (BACKUP_DIR 미설정 시)
 backups/
+
+/connect/windows/release/

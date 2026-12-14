@@ -9,6 +9,10 @@
 | [003 단계별 모델 선택](003-two-tier-model-routing.md) | 채택 |
 | [004 개인 AI 연결](004-hosted-personal-ai.md) | 채택 |
 | [005 코딩 에이전트 공동 개발](005-multi-agent-development.md) | 채택 |
-| [006 Connect 상태 수신의 변환 계층 분리](006-connect-status-adapter.md) | 제안 |
+| [006 Connect 상태 수신의 변환 계층 분리](006-connect-status-adapter.md) | 채택 |
+| [007 Connect Codex 질문과 승인](007-connect-codex.md) | 시험 적용 |
+| [008 중앙 가입 승인](008-account-approval.md) | 시험 적용 |
+| [009 개인 구독 권한과 PC 상태 공유](009-provider-status.md) | 시험 적용 |
+| [010 Connect 기기 등록과 실행 권한 분리](010-connect.md) | 채택 |
 
 새 기록에는 결정, 배경, 대안, 영향과 재검토 조건을 포함한다. [공동 개발 기준서](../../PROJECT_CONTEXT.md)

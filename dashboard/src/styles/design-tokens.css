@@ -1,0 +1,38 @@
+/* RD-AX x EASYTEM Design Tokens (Platform 1.0.2+)
+ * Extracted from EASYTEM official logo PNG & 선행연구팀 보고 템플릿.pptx
+ */
+:root {
+  /* Dashboard Base (Dark) */
+  --rdax-bg: #09090B;
+  --rdax-surface: #121216;
+  --rdax-surface-elevated: #18181D;
+  --rdax-border: #27272A;
+  --rdax-text-primary: #FAFAFA;
+  --rdax-text-secondary: #A1A1AA;
+  --rdax-text-muted: #71717A;
+
+  /* EASYTEM Brand Palette (Pixel & PPTX Verified) */
+  --brand-primary: #01B2BA;         /* Brand Accent #3 (Teal — Primary CTA / Active Line) */
+  --brand-primary-dark: #007C83;    /* Hover / Pressed Teal */
+  --brand-navy: #211554;            /* EASYTEM Deep Navy (PPT / Light Surface) */
+  --brand-red: #E94F45;             /* Coral Red (Circle) */
+  --brand-red-dark: #C63A31;        /* Dark Red */
+  --brand-green: #73B956;           /* Leaf Green (Play Triangle) */
+
+  /* RD-AX 4 Status Colors */
+  --status-connected: #01B2BA;      /* 연결됨 / 정상 */
+  --status-working: #73B956;        /* 작업 중 / 완료 */
+  --status-attention: #E94F45;      /* 확인 필요 / 오류 / 이슈 */
+  --status-disconnected: #71717A;   /* 끊김 / 비활성 */
+
+  /* Typography (#4 OFL Webfonts) */
+  --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Empty-State Line Illustration Spec */
+  --illust-width: 160px;
+  --illust-height: 120px;
+  --illust-stroke: 1.5px;
+  --illust-color: #71717A;
+  --illust-accent: #01B2BA;
+}

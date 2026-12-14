@@ -727,6 +727,9 @@ class HostedCliManager:
             return ""
 
     # ------------------------------------------------------------ 상태 조회
+    def allowed(self, email: str, engine: str) -> bool:
+        return self.prefs is None or self.prefs.allowed(email, engine)
+
     def profiles(self, email: str) -> list[dict[str, Any]]:
         rows = {r["engine"]: r for r in self.store.list_for(email)}
         installed = set(self.server_engines())
@@ -735,7 +738,7 @@ class HostedCliManager:
             r = rows.get(e) or {}
             status = r.get("status") or "disconnected"
             out.append({"engine": e, "label": ENGINE_LABELS[e], "short": ENGINE_SHORT[e], "flow": FLOWS[e],
-                        "installed": e in installed, "status": status,
+                        "installed": e in installed, "status": status, "allowed": self.allowed(email, e),
                         "account_hint": r.get("account_hint", ""), "last_verified_at": r.get("last_verified_at", ""),
                         "last_used_at": r.get("last_used_at", ""), "last_error": r.get("last_error", "")})
         return out
@@ -745,7 +748,7 @@ class HostedCliManager:
             return []
         installed = set(self.server_engines())
         rows = {r["engine"]: r for r in self.store.list_for(email)}
-        return [e for e in ALLOWED_ENGINES if e in installed and (rows.get(e) or {}).get("status") == "connected"]
+        return [e for e in ALLOWED_ENGINES if e in installed and self.allowed(email, e) and (rows.get(e) or {}).get("status") == "connected"]
 
     def pick_engine(self, email: str, provider: str = "") -> Optional[str]:
         connected = self.connected_engines(email)
@@ -773,7 +776,7 @@ class HostedCliManager:
         self._dead_until[email.lower()] = time.monotonic() + seconds
 
     def status(self, email: str) -> dict[str, Any]:
-        active = self.pick_engine(email) if email else None
+        active = self.pick_engine(email) if self.available(email) else None
         return {"server_engines": self.server_engines(), "profiles": self.profiles(email) if email else [],
                 "active_engine": active or "", "active_label": ENGINE_SHORT.get(active or "", ""),
                 "expired": [p["engine"] for p in (self.profiles(email) if email else []) if p["status"] == "expired"]}
@@ -782,6 +785,8 @@ class HostedCliManager:
     async def start_auth(self, email: str, engine: str) -> dict[str, Any]:
         engine = check_engine(engine)
         email = (email or "").strip().lower()
+        if not self.allowed(email, engine):
+            raise PermissionError("관리자가 이 개인 구독 사용을 제한했습니다.")
         profile_hash(email)
         if not self.enabled:
             raise ValueError("서버 호스팅 AI 연결이 꺼져 있습니다 (HOSTED_CLI_ENABLED=false).")
@@ -818,6 +823,8 @@ class HostedCliManager:
 
     async def submit_code(self, email: str, session_id: str, code: str) -> dict[str, Any]:
         s = self.session_for(email, session_id)
+        if not self.allowed(email, s.engine):
+            raise PermissionError("관리자가 이 개인 구독 사용을 제한했습니다.")
         if s.flow != "code_submit":
             raise ValueError("이 연결은 인증 코드 입력이 필요 없습니다.")
         if s.status != "awaiting_code":
@@ -1018,6 +1025,8 @@ class HostedCliManager:
     async def test(self, email: str, engine: str) -> dict[str, Any]:
         engine = check_engine(engine)
         email = (email or "").strip().lower()
+        if not self.allowed(email, engine):
+            raise PermissionError("관리자가 이 개인 구독 사용을 제한했습니다.")
         row = self.store.get(email, engine) or {}
         if not self.binary(engine):
             raise ValueError(f"서버에 {engine} CLI 가 설치되어 있지 않습니다.")
@@ -1085,6 +1094,8 @@ class HostedCliManager:
         started = time.monotonic()
         try:
             async with user_sem, total_sem:
+                if not self.allowed(email, engine):
+                    raise HostedCliError("관리자가 이 개인 구독 사용을 제한했습니다.")
                 out_file = Path(workdir) / "last_message.txt"
                 if engine == "codex":
                     argv = [binary, "exec", "--skip-git-repo-check", "--sandbox", "read-only", "--ephemeral",

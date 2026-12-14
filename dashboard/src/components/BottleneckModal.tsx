@@ -137,6 +137,6 @@ export default function BottleneckModal({ projects, initial, onClose, onSaved, t
 
 /** 상태 점 6px (앰버 = 진행 중 3일 이상 · 레드 = 팀장 개입 필요 / 예정일 초과) */
 export function BnDot({ alert }: { alert: string }) {
-  const c = alert === "red" ? "bg-[#EF4444]" : alert === "amber" ? "bg-[#F59E0B]" : "bg-zinc-500";
+  const c = alert === "red" ? "bg-[#E94F45]" : alert === "amber" ? "bg-[#F59E0B]" : "bg-zinc-500";
   return <span className={`inline-block h-[6px] w-[6px] shrink-0 rounded-full ${c}`} />;
 }

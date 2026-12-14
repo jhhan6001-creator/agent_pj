@@ -26,9 +26,9 @@ function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
     <button key={p.project_id} onClick={() => { onClose(); go({ page: "project", id: p.project_id }); }}
       className={`touch flex w-full items-center gap-3 px-4 py-2 text-left ${current === p.project_id ? "bg-ink-800" : ""}`}>
       <span className={`h-2 w-2 shrink-0 rounded-full ${hollow ? "border border-zinc-500" : p.signal === "gate_waiting" ? "bg-rose-500"
-        : p.signal === "review_rejected" ? "bg-amber-500" : "bg-zinc-500"} ${p.busy ? "live-dot !bg-[#3B82F6]" : ""}`} />
+        : p.signal === "review_rejected" ? "bg-amber-500" : "bg-zinc-500"} ${p.busy ? "live-dot !bg-[#73B956]" : ""}`} />
       <span className="min-w-0 flex-1 truncate text-[15px] text-zinc-100">{p.project_name}</span>
-      {!!p.bottleneck_count && <span className={`h-2 w-2 shrink-0 rounded-full ${p.bottleneck_alert === "red" ? "bg-[#EF4444]" : "bg-[#F59E0B]"}`} />}
+      {!!p.bottleneck_count && <span className={`h-2 w-2 shrink-0 rounded-full ${p.bottleneck_alert === "red" ? "bg-[#E94F45]" : "bg-[#F59E0B]"}`} />}
       {p.project_code && <span className="num shrink-0 text-xs text-zinc-400">{p.project_code}</span>}
     </button>
   );
@@ -152,6 +152,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           <button className="touch-icon text-zinc-200" aria-label="과제 · 아이디어방 전환" onClick={() => setSwitcher(true)}>
             <Menu className="h-5 w-5" />
           </button>
+          <img src="/brand/easytem-symbol-ondark.svg" alt="" aria-hidden className="mr-1.5 h-6 w-6 shrink-0" draggable={false} />
           <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-zinc-100">{title}</span>
           <span className="flex shrink-0 items-center gap-1.5 text-xs text-zinc-400" title="실시간 연결 (끊기면 자동으로 다시 연결합니다)">
             <span className={`h-2 w-2 rounded-full ${connected ? "bg-emerald-500" : "live-dot bg-amber-500"}`} />
@@ -171,7 +172,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
         <div className="relative grid h-14" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
           {/* Platform 1.0.2: 선택한 탭 위 1px 선이 탭 사이를 미끄러져 이동 */}
           {shown.some((x) => x.on) && (
-            <span aria-hidden className="absolute -top-px left-0 h-px bg-zinc-100 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
+            <span aria-hidden className="absolute -top-px left-0 h-px bg-brand transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
               style={{ width: `${100 / shown.length}%`, transform: `translateX(${shown.findIndex((x) => x.on) * 100}%)` }} />
           )}
           {shown.map(({ r, label, icon: Icon, on }) => (

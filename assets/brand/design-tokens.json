@@ -1,0 +1,55 @@
+{
+  "meta": {
+    "project": "RD-AX (EASYTEM 선행연구팀)",
+    "version": "1.0.2",
+    "extracted_from": [
+      "easytem-logo-horizontal-original.png",
+      "master_template.pptx"
+    ]
+  },
+  "colors": {
+    "dashboard": {
+      "bg": "#09090B",
+      "surface": "#121216",
+      "surfaceElevated": "#18181D",
+      "border": "#27272A",
+      "textPrimary": "#FAFAFA",
+      "textSecondary": "#A1A1AA",
+      "textMuted": "#71717A"
+    },
+    "brand": {
+      "primaryAccent": "#01B2BA",
+      "primaryAccentDark": "#007C83",
+      "navy": "#211554",
+      "red": "#E94F45",
+      "redDark": "#C63A31",
+      "green": "#73B956"
+    },
+    "status": {
+      "connected": "#01B2BA",
+      "working": "#73B956",
+      "attention": "#E94F45",
+      "disconnected": "#71717A"
+    },
+    "ppt": {
+      "bgLight": "#FBFBFD",
+      "surfaceLight": "#F1F1F6",
+      "navy": "#211554",
+      "textMuted": "#6E6B88",
+      "accentTeal": "#01B2BA",
+      "accentRed": "#E94F45",
+      "accentGreen": "#73B956"
+    }
+  },
+  "typography": {
+    "web": {
+      "sans": "Pretendard",
+      "mono": "JetBrains Mono",
+      "license": "OFL (Free)"
+    },
+    "ppt": {
+      "ko": "Noto Sans KR",
+      "en": "Outfit"
+    }
+  }
+}

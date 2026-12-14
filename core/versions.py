@@ -9,6 +9,7 @@ from pydantic import BaseModel
 _manifest = tomllib.loads(Path(__file__).with_suffix(".toml").read_text(encoding="utf-8"))
 PLATFORM = _manifest["platform"]
 ENGINE = _manifest["engine"]
+CONNECT = _manifest["connect"]
 
 
 def _revision() -> str | None:

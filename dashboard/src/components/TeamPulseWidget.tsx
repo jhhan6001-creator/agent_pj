@@ -43,7 +43,7 @@ export default function TeamPulseWidget({ tick }: { tick: number }) {
         </div>
       )}>
       {err ? <Empty>{err}</Empty> : !data ? <Empty>불러오는 중…</Empty> : showTimeline ? (
-        data.timeline.length === 0 ? <Empty>최근 7일 활동이 없습니다.</Empty> : (
+        data.timeline.length === 0 ? <Empty art="team">최근 7일 활동이 없습니다.</Empty> : (
           <ul className="max-h-96 divide-y divide-line overflow-y-auto">
             {data.timeline.map((l) => (
               <li key={l.id} className="flex items-start gap-2 px-4 py-2 text-sm">
@@ -58,7 +58,7 @@ export default function TeamPulseWidget({ tick }: { tick: number }) {
           </ul>
         )
       ) : data.members.length === 0 ? (
-        <Empty>아직 기록된 팀원 활동이 없습니다. Slack 채널에서 봇을 멘션하거나 관리자 모드에서 팀원을 등록하세요.</Empty>
+        <Empty art="team">아직 기록된 팀원 활동이 없습니다. Slack 채널에서 봇을 멘션하거나 관리자 모드에서 팀원을 등록하세요.</Empty>
       ) : (
         <div className="grid max-h-96 gap-2 overflow-y-auto p-3 sm:grid-cols-2">
           {data.members.map((m) => (

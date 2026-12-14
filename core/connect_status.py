@@ -185,6 +185,24 @@ def adapt_provider_status_v0(body: dict[str, Any]) -> tuple[dict[str, Any], list
 register_adapter("rdax.provider-status/0", adapt_provider_status_v0)
 
 
+def adapt_windows(body: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    providers = {"codex": "codex", "claude": "claude", "agy": "antigravity", "gemini": "gemini_cli"}
+    name, status = body.get("provider"), body.get("status")
+    if not isinstance(name, str) or name not in providers or status not in ("installed", "authenticated", "unknown", "not_found"):
+        raise ProtocolError("지원되지 않는 상태입니다.")
+    if status == "authenticated" and name not in ("codex", "claude"):
+        raise ProtocolError("로그인 확인을 지원하지 않습니다.")
+    state = {"authenticated": "signed_in", "unknown": "error"}.get(status, "unknown")
+    device = body.get("device")
+    if not isinstance(device, dict) or not device.get("id"):
+        raise ProtocolError("기기 등록이 필요합니다.")
+    return {"id": device["id"], "os": "Windows"}, [
+        {"provider": providers[name], "installed": status != "not_found", "auth": {"state": state}}]
+
+
+register_adapter("rdax.windows/0.5", adapt_windows)
+
+
 def parse_report(body: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     if not isinstance(body, dict):
         raise ProtocolError("JSON 객체가 필요합니다.")
@@ -297,8 +315,11 @@ def summary(views: list[dict[str, Any]]) -> dict[str, Any]:
 
 # ------------------------------------------------------------------ API
 def register_routes(app: Any, *, store: ConnectStatusStore, me_or_403: Callable[[Any], tuple[Any, str]],
-                    device_identity: Callable[[Any], str], admin_dep: Any, audit: Any = None) -> None:
+                    device_identity: Callable[[Any], str], admin_dep: Any, audit: Any = None, policy: Callable = None) -> None:
     """FastAPI 라우트 세 개. 기능 플래그가 꺼져 있으면 모두 404 (존재를 드러내지 않는다)."""
+    def effective(email):
+        return policy(email) if policy else allowed_providers()
+
     def flag() -> None:
         if not enabled():
             raise HTTPException(404, "Not Found")
@@ -314,22 +335,24 @@ def register_routes(app: Any, *, store: ConnectStatusStore, me_or_403: Callable[
             device, statuses = parse_report(body)
         except ProtocolError as exc:
             raise HTTPException(400, str(exc)) from exc
+        if device["id"].startswith("pc-registered-"):
+            raise HTTPException(400, "등록 기기 전용 ID입니다.")
         store.save(email, device, statuses)
         if audit is not None:
             audit.info("%s | Connect 공급자 상태 수신 | %s | %d건", email, device["id"], len(statuses))
-        allowed = allowed_providers()
+        allowed = effective(email)
         return {"ok": True, "device_id": device["id"],
                 "providers": [apply_policy(s, allowed) for s in statuses]}
 
     @app.get("/api/me/connect/providers", dependencies=[Depends(flag)])
     async def my_connect_providers(request: Request) -> dict[str, Any]:
         _ctx, email = me_or_403(request)
-        allowed = allowed_providers()
+        allowed = effective(email)
         views = [view(r, allowed, admin=False) for r in store.rows(email)]
         return {"enabled": True, "allowed_providers": sorted(allowed), "items": views, "summary": summary(views)}
 
     @app.get("/api/admin/connect/providers", dependencies=[Depends(flag), Depends(admin_dep)])
     async def admin_connect_providers() -> dict[str, Any]:
         allowed = allowed_providers()
-        views = [view(r, allowed, admin=True) for r in store.rows()]
+        views = [view(r, effective(r["user_email"]), admin=True) for r in store.rows()]
         return {"enabled": True, "allowed_providers": sorted(allowed), "items": views, "summary": summary(views)}
