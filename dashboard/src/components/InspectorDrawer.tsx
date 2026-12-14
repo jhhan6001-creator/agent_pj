@@ -2,6 +2,7 @@
 // v0.8 Master-Detail 인스펙터 — 현황판 KPI/항목 클릭 시 우측 480px 직각 패널 (페이지 이동 없음)
 // URL ?inspect=active_projects | idea_rooms | pending_actions | bottlenecks | agent_runs | member:<key> 와 동기화 (새로고침·링크 공유)
 import { useEffect, useState, type ReactNode } from "react";
+import { Square } from "lucide-react";
 import AdaptiveInspector from "./AdaptiveInspector";
 import { useIsMobile } from "../hooks/useIsMobile";
 import {
@@ -16,6 +17,7 @@ import { Spark } from "./TeamPulseMatrix";
 import { clean } from "./ui";
 import { GuideApproval, GuideBottleneck } from "./GuideArt";
 import { StatusMark } from "./Glyphs";
+import { ProviderIcon } from "./icons/ProviderIcons";
 
 export type InspectKey = "active_projects" | "idea_rooms" | "pending_actions" | "bottlenecks" | "agent_runs" | `member:${string}`;
 
@@ -119,7 +121,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
     body = pending.length === 0 ? <div className="px-4 py-6 text-center text-sm text-zinc-400"><GuideApproval size={240} /><p className="mt-2">판단·승인을 기다리는 항목이 없습니다. 단계 산출물이 준비되면 여기에서 확인하고 승인합니다.</p></div>
       : pending.map((a) => (
         <Row key={a.project_id}>
-          <StatusMark shape={a.kind === "gate" ? "stop" : "warn"} className={a.kind === "gate" ? "text-[#E94F45]" : "text-amber-500"} title={a.kind === "gate" ? "팀장 승인 필요" : "확인 필요"} />
+          <StatusMark shape={a.kind === "gate" ? "stop" : "warn"} className={a.kind === "gate" ? "text-seg-bad" : "text-amber-500"} title={a.kind === "gate" ? "팀장 승인 필요" : "확인 필요"} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2"><span className="truncate text-zinc-100">{a.project_name}</span>
               <span className="shrink-0 text-xs text-zinc-400">{a.label}</span></div>
@@ -176,7 +178,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
           const ev = [...progress].reverse().find((e) => e.project_id === r.project_id);
           return (
             <Row key={r.run_id}>
-              <span className="h-1.5 w-1.5 shrink-0 animate-subtle rounded-full bg-[#73B956]" />
+              <span className="h-1.5 w-1.5 shrink-0 motion-safe:animate-subtle rounded-full bg-brand-green" />
               <button className="min-w-0 flex-1 text-left" onClick={() => onOpen(r.project_id)}>
                 <div className="truncate text-zinc-100">{r.project_name}</div>
                 <div className="truncate text-xs text-zinc-400">{clean(ev?.message) || "실행 중"}</div>
@@ -184,7 +186,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
               <span className="mono shrink-0 text-zinc-300">{elapsed(r.started_at || p?.latest_run_updated_at || "", now)}</span>
               {can("run_commands") && (
                 <button className="btn-danger shrink-0 px-2 py-1 text-xs"
-                  onClick={() => act(() => api.cancelRun(r.project_id), "작업 중단을 요청했습니다.")}>⏹ 중단</button>
+                  onClick={() => act(() => api.cancelRun(r.project_id), "작업 중단을 요청했습니다.")}><Square className="h-3.5 w-3.5" />중단</button>
               )}
             </Row>
           );
@@ -194,6 +196,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
         {log.map((e, i) => (
           <div key={i} className="flex gap-3 px-4 py-1.5 text-xs">
             <span className="mono shrink-0 text-zinc-400">{e.created_at ? new Date(e.created_at).toLocaleTimeString("ko-KR", { hour12: false }) : ""}</span>
+            <ProviderIcon provider={e.provider ?? ""} size={16} title={e.model ? `${e.provider} · ${e.model}` : e.provider} />
             <span className="min-w-0 flex-1 text-zinc-300">{clean(e.message)}</span>
           </div>
         ))}
@@ -203,9 +206,9 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
     body = !member ? <Row><span className="text-zinc-400">불러오는 중…</span></Row> : (
       <>
         <div className="grid grid-cols-3 divide-x divide-line border-b border-line">
-          <div className="px-4 py-3"><div className="text-xs text-[#A1A1AA]">오늘</div><div className="mono mt-1 text-lg text-zinc-100">{member.today_count}</div></div>
-          <div className="px-4 py-3"><div className="text-xs text-[#A1A1AA]">7일</div><div className="mt-1"><Spark values={member.daily ?? []} /></div></div>
-          <div className="px-4 py-3"><div className="text-xs text-[#A1A1AA]">개인 LLM</div>
+          <div className="px-4 py-3"><div className="text-xs text-zinc-400">오늘</div><div className="mono mt-1 text-lg text-zinc-100">{member.today_count}</div></div>
+          <div className="px-4 py-3"><div className="text-xs text-zinc-400">7일</div><div className="mt-1"><Spark values={member.daily ?? []} /></div></div>
+          <div className="px-4 py-3"><div className="text-xs text-zinc-400">개인 LLM</div>
             <div className="mt-1 truncate text-xs text-zinc-300">
               {member.byok_providers.length ? member.byok_providers.map((p) => PROVIDER[p] ?? p).join(" · ") : "공용 키 사용"}
               {member.mcp_last_used && <span className="text-zinc-400"> · MCP</span>}

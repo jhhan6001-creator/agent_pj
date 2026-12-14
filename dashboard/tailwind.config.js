@@ -16,6 +16,7 @@ export default {
         line: { DEFAULT: "#1F1F23", strong: "#2E2E34", inspect: "#242429" },
         seg: { done: "#E4E4E7", run: "#73B956", bad: "#E94F45", todo: "#27272A" },
         brand: { DEFAULT: "#01B2BA", dark: "#007C83", navy: "#211554", red: "#E94F45", green: "#73B956" },
+        status: { live: "#9BD283", error: "#F07A72" },
         st: { connected: "#01B2BA", working: "#73B956", attention: "#E94F45", disconnected: "#71717A" },
         // 정상·연결 = 브랜드 Teal (기존 emerald 클래스가 그대로 Teal 계열로 그려진다)
         emerald: { 50: "#E6F9FA", 100: "#C2F0F2", 200: "#8EE2E6", 300: "#5CD3D8", 400: "#2CC3CA", 500: "#01B2BA",

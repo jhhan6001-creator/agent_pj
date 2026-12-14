@@ -1,4 +1,4 @@
-"""v0.92: PC 무설치 「내 AI 연결」 (서버 호스팅 격리 CLI + 브라우저 인증) · 「내 AI 연결」 영역 Claude 차단.
+"""v0.92: PC 무설치 「내 AI 연결」 (서버 호스팅 격리 CLI + 브라우저 인증).
 
 실제 codex / gemini 대신 같은 출력 형식을 흉내 내는 가짜 CLI(파이썬 스크립트)로 검증한다.
 - 가짜 codex : `login --device-auth` 는 codex-cli 0.177 과 같은 안내 문구를 출력하고 승인 표시 파일이 생기면 auth.json 을 만든다
@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from core.api_server import create_app
 from core.crypto_vault import CredentialStore, Vault
 from core.db_v092_migration import SCHEMA_VERSION, check, migrate
+from core.db_v13_migration import check as check_v13
 from core.db_v09_migration import migrate as migrate_v09
 from core.hosted_cli import (HostedAuthExpired, HostedCliManager, check_engine, clean_output, is_auth_error,
                              parse_codex_device, parse_gemini_url, profile_hash, sanitized_env)
@@ -235,7 +236,8 @@ def test_v091_db_migrates_to_v092(tmp_path):
 
 def test_engine_startup_runs_v092_migration(settings):
     engine = make_engine(settings)
-    assert check(settings.db_path)["version"] == 12
+    latest = check_v13(settings.db_path)
+    assert latest["version"] == 13 and latest["missing_columns"] == []
     assert engine.llm.hosted_cli is engine.hosted_cli if hasattr(engine.llm, "hosted_cli") else True
 
 
@@ -428,13 +430,16 @@ def _api_engine(settings, clis):
     return engine
 
 
-def test_api_auth_sessions_ownership_claude_block_and_disconnect(settings, clis, secrets_env):
+def test_api_auth_sessions_ownership_claude_manual_only_and_disconnect(settings, clis, secrets_env):
     engine = _api_engine(settings, clis)
     with TestClient(create_app(engine)) as c:
         st = c.get("/api/me/ai-connection", headers=KIM_H).json()
         assert st["server_engines"] == ["codex", "gemini"] and [p["engine"] for p in st["profiles"]] == ["codex", "gemini"]
         assert all(p["status"] == "disconnected" for p in st["profiles"]) and st["preferred_engine"] == ""
-        assert st["routing"][0].startswith("1순위 내 AI 구독") and "claude" not in json.dumps(st).lower()
+        assert st["routing"][0].startswith("1순위 내 AI 구독")
+        # Claude model preferences are exposed for manual Claude Web use; personal CLI auth remains blocked.
+        assert "claude" in st["available_models"]
+        assert {p["engine"] for p in st["profiles"]} == {"codex", "gemini"}
         # Claude 차단
         r = c.post("/api/me/ai-auth/start", json={"engine": "claude"}, headers=KIM_H)
         assert r.status_code == 400 and "Claude" in r.json()["detail"]

@@ -262,6 +262,74 @@ async def test_ax_subscription_sequence(accounts, settings):
         assert await llm.connect_run(KIM, "disabled") is None
 
 
+def test_connect_model_preferences_api_persists_without_changing_route(accounts):
+    c, _ = accounts
+    claim(c, issue(c))
+    device = c.get(ME, headers=KIM_H).json()["devices"][0]["id"]
+    assert c.put(ME + "/route?device=" + device, headers=KIM_H).is_success
+
+    current = c.get("/api/me/ai-connection", headers=KIM_H)
+    assert current.status_code == 200
+    assert current.json()["gpt_model"] == "gpt-5.5"
+    assert current.json()["claude_effort"] == "medium"
+    assert {row["id"] for row in current.json()["available_models"]["gpt"]} == {"gpt-5.5", "gpt-5.6"}
+
+    saved = c.put(ME + "/route", headers=KIM_H, json={
+        "gpt_model": "gpt-5.6", "gpt_effort": "high",
+        "claude_model": "claude-opus-5-5", "claude_effort": "low",
+    })
+    assert saved.status_code == 200
+    updated = c.get("/api/me/ai-connection", headers=KIM_H).json()
+    assert (updated["gpt_model"], updated["gpt_effort"]) == ("gpt-5.6", "high")
+    assert (updated["claude_model"], updated["claude_effort"]) == ("claude-opus-5-5", "low")
+    assert c.get(ME, headers=KIM_H).json()["route"] == device
+    assert c.put(ME + "/route", headers=KIM_H, json={"gpt_model": "arbitrary-model"}).status_code == 422
+    assert c.put(ME + "/route", headers=KIM_H, json={"claude_effort": "xhigh"}).status_code == 422
+
+
+def test_agent_telemetry_reports_provider_from_execution_events(accounts):
+    from core.api_server import agent_telemetry_rows
+
+    _, engine = accounts
+    engine.telemetry.record_event({"run_id": "provider-run", "project_id": "provider-project",
+        "agent_id": "hw_eng", "status": "passed", "provider": "openai", "model": "gpt-5.5", "is_test": False})
+    activity = engine.telemetry.agent_activity(24)
+    rows = agent_telemetry_rows(activity, {})
+    engineering = next(row for row in rows if row["key"] == "engineering")
+    assert (engineering["provider"], engineering["model"]) == ("openai", "gpt-5.5")
+    assert engine.telemetry.run_provider_usage("provider-run") == {"providers": ["openai"], "models": ["gpt-5.5"]}
+
+
+@pytest.mark.asyncio
+async def test_connect_model_effort_reach_client_and_quota_fallback(accounts, settings):
+    c, engine = accounts
+    token = claim(c, issue(c)).json()["token"]
+    device = c.get(ME, headers=KIM_H).json()["devices"][0]["id"]
+    assert c.put(ME + "/route?device=" + device, headers=KIM_H).is_success
+    c.put(ME + "/route", headers=KIM_H, json={
+        "gpt_model": "gpt-5.6", "gpt_effort": "high",
+        "claude_model": "claude-opus-5-5", "claude_effort": "low",
+    })
+
+    def pending():
+        return c.post(PC + "/jobs", headers=auth(token), json=INFO).json()
+
+    def act(item, action, answer=""):
+        return c.post(PC + "/jobs/" + item["job"], headers=auth(token), json={"action": action, "answer": answer})
+
+    task = asyncio.create_task(engine.llm.connect_run(KIM, "model setting test"))
+    await asyncio.sleep(0)
+    first = pending()
+    assert (first["provider"], first["model"], first["effort"]) == ("codex", "gpt-5.6", "high")
+    assert act(first, "start").is_success
+    assert act(first, "quota").is_success
+    second = pending()
+    assert (second["provider"], second["model"], second["effort"]) == ("claude", "claude-opus-5-5", "low")
+    assert act(second, "start").is_success
+    assert act(second, "complete", "approved").is_success
+    assert await asyncio.wait_for(task, 2) == ("approved", "claude")
+
+
 def test_claude_permission_and_failure(accounts):
     c, _ = accounts
     token = claim(c, issue(c)).json()["token"]

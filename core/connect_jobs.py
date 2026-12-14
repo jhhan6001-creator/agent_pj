@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from .db_utils import connect
 from .llm_clients import LLMError
 from .versions import CONNECT
+from .connect_preferences import allowed_model
 
 
 class Question(BaseModel):
@@ -23,6 +24,13 @@ class Question(BaseModel):
 
 class ClientInfo(BaseModel):
     version: str = ""
+
+
+class ConnectAiUpdate(BaseModel):
+    gpt_model: str | None = None
+    gpt_effort: Literal["low", "medium", "high"] | None = None
+    claude_model: str | None = None
+    claude_effort: Literal["low", "medium", "high"] | None = None
 
 
 class Decision(BaseModel):
@@ -36,6 +44,8 @@ class Job:
     prompt: str
     expires: int
     provider: str = "codex"
+    model: str = "gpt-5.5"
+    effort: str = "medium"
     ax: bool = False
     state: str = "pending"
     answer: str = ""
@@ -88,22 +98,44 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             raise HTTPException(404, "기기 등록을 확인하세요.")
         return row
 
+    def selected_model(email: str, provider: str) -> tuple[str, str]:
+        settings = prefs.connect_ai_settings(email)
+        prefix = "gpt" if provider == "codex" else "claude"
+        return settings[f"{prefix}_model"], settings[f"{prefix}_effort"]
+
     @app.put("/api/me/connect/route")
-    def route(request: Request, device: str = ""):
+    def route(request: Request, device: str | None = None, body: ConnectAiUpdate | None = None):
         email = owner(request)
+        if device is None and body is None:
+            device = ""  # Preserve the legacy no-body request that clears the selected PC.
         with closing(connect(db)) as conn, jobs.lock, conn:
             if device:
                 row = owned(conn, email, device)
                 if row["version"] != CONNECT or time.time() - row["seen"] >= offline_after:
                     raise HTTPException(409, "최신 Connect를 실행하세요.")
+            updates = {}
+            if body:
+                for field in body.model_fields_set:
+                    value = getattr(body, field)
+                    if value is None:
+                        continue
+                    if field.endswith("_model"):
+                        provider = "gpt" if field.startswith("gpt_") else "claude"
+                        if not allowed_model(provider, value):
+                            raise HTTPException(422, "서버에서 허용한 모델을 선택하세요.")
+                    updates[field] = value
+            if updates:
+                prefs.save_connect_ai_settings(email, updates)
+            if device is not None and device:
                 conn.execute("INSERT OR REPLACE INTO connect_route VALUES (?,?)", (email, device))
-            else:
+            elif device is not None:
                 conn.execute("DELETE FROM connect_route WHERE email=?", (email,))
-            for key, job in list(jobs.items.items()):
-                if job.ax and key != device and conn.execute(
-                        "SELECT 1 FROM connect_devices WHERE email=? AND id=?", (email, key)).fetchone():
-                    jobs.forget(key)
-        return {"ok": True}
+            if device is not None:
+                for key, job in list(jobs.items.items()):
+                    if job.ax and key != device and conn.execute(
+                            "SELECT 1 FROM connect_devices WHERE email=? AND id=?", (email, key)).fetchone():
+                        jobs.forget(key)
+        return {"ok": True, **prefs.connect_ai_settings(email)}
 
     queues = defaultdict(asyncio.Lock)
 
@@ -128,8 +160,10 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 raise LLMError("내 AI 연결에서 선택한 PC의 등록 및 온라인 상태를 확인하세요.")
             if jobs.current(device):
                 raise LLMError("이전 PC 요청을 먼저 마치거나 정리하세요.")
+            provider = jobs.preferred(device, prefs, email)
+            model, effort = selected_model(email, provider)
             job = Job(secrets.token_hex(16), prompt, int(time.monotonic()) + 300,
-                      provider=jobs.preferred(device, prefs, email), ax=True)
+                      provider=provider, model=model, effort=effort, ax=True)
             jobs.items[device] = job
         try:
             while True:
@@ -162,7 +196,9 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 raise HTTPException(409, "최신 Connect를 실행한 뒤 다시 시도하세요.")
             if jobs.current(device_id):
                 raise HTTPException(409, "이전 요청을 먼저 정리하세요.")
-            job = Job(secrets.token_hex(16), prompt, int(time.monotonic()) + 300, provider=data.provider)
+            model, effort = selected_model(email, data.provider)
+            job = Job(secrets.token_hex(16), prompt, int(time.monotonic()) + 300,
+                      provider=data.provider, model=model, effort=effort)
             jobs.items[device_id] = job
             return {"id": job.id}
 
@@ -192,7 +228,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 if (job.ax or job.provider == "claude") and getattr(info, "version", "") != CONNECT:
                     raise HTTPException(409, "최신 Connect를 실행하세요.")
                 check_client(row, job)
-            return {"email": row["email"], "job": job.id, "prompt": job.prompt, "provider": job.provider} if job and job.state == "pending" else {"email": row["email"]}
+            return {"email": row["email"], "job": job.id, "prompt": job.prompt, "provider": job.provider,
+                    "model": job.model, "effort": job.effort} if job and job.state == "pending" else {"email": row["email"]}
 
     @app.post(pc + "/{job_id}")
     def decide(job_id: str, data: Decision, request: Request):
@@ -213,6 +250,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 if prefs.allowed(row["email"], "claude"):
                     job.id = secrets.token_hex(16)
                     job.provider = "claude"
+                    job.model, job.effort = selected_model(row["email"], "claude")
                     job.state = "pending"
                     job.expires = int(time.monotonic()) + 300
                     return {"ok": True, "job": job.id}

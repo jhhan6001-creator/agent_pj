@@ -75,6 +75,9 @@ export interface AiConnection {
   server_enabled: boolean; active_engine: string; active_label: string; expired: string[];
   legacy_worker: { online: boolean; engines: string[]; active_engine: string; connections: WorkerConnInfo[]; server_url: string };
   routing: string[]; team_fallback_limit_usd: number;
+  gpt_model: string; gpt_effort: "low" | "medium" | "high";
+  claude_model: string; claude_effort: "low" | "medium" | "high";
+  available_models: { gpt: { id: string; label: string }[]; claude: { id: string; label: string }[] };
 }
 export interface AiAuthSession {
   session_id: string; engine: HostedEngine; flow: "device_poll" | "code_submit";
@@ -162,6 +165,8 @@ export interface RunInfo {
   started_at: string;
   finished_at: string | null;
   plan?: any;
+  providers?: string[];
+  models?: string[];
 }
 
 export interface FlowNodeData {
@@ -270,7 +275,7 @@ export interface ConnectStatus {
   version: string;
   server: string;
   pending: boolean;
-  devices: { job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
+  devices: { job?: { provider: string; model: string; effort: string; ax: boolean; id: string; state: string; prompt: string; answer: string } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
 }
 
 export interface Me { email: string | null; local: boolean; cf_access_required: boolean }
@@ -356,6 +361,7 @@ export interface ProjectSegments { project_id: string; segments: Segment[]; curr
 export interface AgentRow {
   key: string; label: string; hours: number[]; errors: number[]; state: "RUN" | "IDLE" | "ERR";
   last_at: string; started_at: string; last_message: string; agents: string[];
+  provider?: string; model?: string;
 }
 export interface AgentTelemetry {
   hours: number; generated_at: string; agents: AgentRow[];
@@ -658,6 +664,8 @@ export const api = {
   editRule: (id: string, body: { domain?: string; rule_text?: string }) => req<Rule>("PUT", `/api/rules/${enc(id)}`, body),
   deleteRule: (id: string) => req("DELETE", `/api/rules/${enc(id)}`),
   routeConnect: (device: string) => req<{ ok: boolean }>("PUT", "/api/me/connect/route?device=" + encodeURIComponent(device), {}),
+  updateConnectAiSettings: (body: Pick<AiConnection, "gpt_model" | "gpt_effort" | "claude_model" | "claude_effort">) =>
+    req<Pick<AiConnection, "gpt_model" | "gpt_effort" | "claude_model" | "claude_effort"> & { ok: boolean }>("PUT", "/api/me/connect/route", body),
   askConnect: (device: string, prompt: string, provider: string) => req<{ id: string }>("POST", "/api/me/connect/devices/" + device + "/jobs", { prompt, provider }),
   clearConnect: (device: string, job: string) => req("DELETE", "/api/me/connect/devices/" + device + "/jobs/" + job),
   connectStatus: () => req<ConnectStatus>("GET", "/api/me/connect"),

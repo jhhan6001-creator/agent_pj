@@ -30,6 +30,8 @@ internal sealed class Reply {
     [DataMember] public bool reporting;
     [DataMember] public string job;
     [DataMember] public string provider;
+    [DataMember] public string model;
+    [DataMember] public string effort;
     [DataMember] public string prompt;
     [DataMember] public string email;
     [DataMember] public string token;
@@ -474,7 +476,8 @@ internal sealed class ConnectWindow : Form {
             if (!claude && item.provider != null && item.provider != "codex") return;
             while (true) {
                 var path = "jobs/" + item.job;
-                var notice = claude ? "질문을 클립보드에 복사하고 Claude 웹을 엽니다. 직접 붙여 넣고 전송하세요."
+                var notice = claude ? "권장 모델: " + ConnectModelOptions.SafeModel(item.model, "claude-sonnet-5-5") + " · 추론 강도: " + ConnectModelOptions.SafeEffort(item.effort) +
+                                      "\nClaude 웹에서 해당 모델과 강도를 직접 선택한 뒤, 복사된 질문을 직접 붙여 넣고 전송하세요."
                                     : "ChatGPT로 질문을 보냅니다. 구독 사용량이 차감될 수 있습니다.";
                 if (!Review((claude ? "Claude 웹" : "GPT") + " · " + item.email, origin + "\n" + notice + "\n\n" + item.prompt,
                         claude ? "질문 복사 및 Claude 열기" : "이 질문 한 번 실행")) {
@@ -492,10 +495,21 @@ internal sealed class ConnectWindow : Form {
                 }
                 if (await DeviceApi.Post(origin, path, token, "start") == null) return;
                 string answer;
+                bool quotaHit = false, executionFailed = false;
                 try {
-                    Render(claude ? "Claude 웹 답변 대기 중" : "GPT 실행 중… 최대 2분", false);
-                    answer = claude ? ClaudeWeb(item.prompt) : await Task.Run(() => LocalCodex.Run(trustedCodex, item.prompt));
+                    Render(claude ? "Claude 웹 답변 대기 중 · " + ConnectModelOptions.SafeModel(item.model, "claude-sonnet-5-5") + " · " + ConnectModelOptions.SafeEffort(item.effort)
+                                   : "GPT 실행 중 · " + ConnectModelOptions.SafeModel(item.model, "gpt-5.5") + " · " + ConnectModelOptions.SafeEffort(item.effort) + " · 최대 2분", false);
+                    answer = claude ? ClaudeWeb(item.prompt) : await Task.Run(() => LocalCodex.Run(
+                        trustedCodex, item.prompt, ConnectModelOptions.SafeModel(item.model, "gpt-5.5"), ConnectModelOptions.SafeEffort(item.effort)));
                 } catch (SubscriptionLimit) {
+                    quotaHit = true;
+                    answer = null;
+                } catch {
+                    trustedCodex = null;
+                    executionFailed = true;
+                    answer = null;
+                }
+                if (quotaHit) {
                     var next = await DeviceApi.Post(origin, path, token, "quota");
                     message = "GPT 사용 한도에 도달했습니다.";
                     if (next == null || !Regex.IsMatch(next.job ?? "", "^[a-f0-9]{32}$")) return;
@@ -503,8 +517,8 @@ internal sealed class ConnectWindow : Form {
                     claude = true;
                     Render(message, false);
                     continue;
-                } catch {
-                    trustedCodex = null;
+                }
+                if (executionFailed) {
                     await DeviceApi.Post(origin, path, token, "failed");
                     message = claude ? "클립보드와 기본 브라우저를 확인하세요." : "GPT 로그인과 CLI 버전을 확인하세요.";
                     return;
@@ -540,6 +554,16 @@ internal sealed class ConnectWindow : Form {
 
 // Only the locally selected native CLI is launched. No shell, remote arguments or API fallback.
 internal sealed class SubscriptionLimit : Exception {}
+
+internal static class ConnectModelOptions {
+    public static string SafeModel(string value, string fallback) {
+        return Regex.IsMatch(value ?? "", @"^[a-zA-Z0-9._-]{1,80}$") ? value : fallback;
+    }
+
+    public static string SafeEffort(string value) {
+        return value == "low" || value == "high" ? value : "medium";
+    }
+}
 
 internal static class LocalCodex {
     [DataContract]
@@ -611,7 +635,7 @@ internal static class LocalCodex {
         finally { try { Directory.Delete(cwd, true); } catch (IOException) { } }
     }
 
-    public static string Run(string exe, string question) {
+    public static string Run(string exe, string question, string model, string effort) {
         string cwd = Path.Combine(Path.GetTempPath(), "rdax-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(cwd);
         try {
@@ -619,6 +643,8 @@ internal static class LocalCodex {
             if (!Regex.IsMatch(login, @"(?im)^Logged in using ChatGPT\s*$")) throw new InvalidOperationException();
             Invoke(exe, cwd, "exec --json --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check " +
                 "--sandbox read-only --disable shell_tool --disable hooks --disable multi_agent " +
+                "--model " + ConnectModelOptions.SafeModel(model, "gpt-5.5") + " " +
+                "-c model_reasoning_effort=" + ConnectModelOptions.SafeEffort(effort) + " " +
                 "-c forced_login_method=chatgpt -c web_search=disabled -c project_doc_max_bytes=0 " +
                 "-o answer.txt -", "Answer only the following question in plain text. Do not use tools or files.\n" + question, 120000);
             string answer = File.ReadAllText(Path.Combine(cwd, "answer.txt"), Encoding.UTF8).Trim();

@@ -2,6 +2,16 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Codex · 개인 구독 모델 설정 (Platform 1.7.1)
+
+작업 브랜치 `codex/platform-1-7-1-ai-model-settings`, 기준 `main e0cfedb`(PR #30 병합 및 운영 `/health` 확인). 첨부 `rd_ax_platform_1_7_1_ui_ux.md`를 반영했다. Platform 1.7.1, Engine 2.1.0, Connect 0.7.0. [Platform 이력](CHANGELOG_PLATFORM.md) · [Connect 이력](CHANGELOG_CONNECT.md) · [개인 Connect 권한](adr/011-connect-personal.md).
+
+- 내 AI 연결에서 GPT·Claude 허용 모델과 Low·Medium·High를 저장한다. GPT는 로컬 Codex CLI에 모델과 `model_reasoning_effort`를 전달한다. Claude는 기존 정책대로 웹에서 사용자가 직접 모델·강도를 선택하고 질문·결과 공유를 승인한다. Connect 트레이 요청 안내에 저장된 선택을 표시한다.
+- `/api/me/ai-connection`, `/api/me/connect/route`, SQLite v13, 개인·AX 작업 라우팅 및 실제 provider/model 로그 아이콘을 연결했다. 배포용 dashboard dist를 갱신했다.
+- 검사: Windows Python 3.12 전체 pytest 278 passed, 2 skipped, warnings 4; 관련 회귀 32 passed, 1 skipped. UTF-8 모드로 실행해야 Windows 가짜 CLI의 한글 테스트가 올바르게 동작했다. C# 5 컴파일 및 `npm run build` 통과. Hallmark Floor 대상 6개 화면 파일 0 failures(전체 대시보드의 기존 130건은 범위 밖).
+- 빌드 경고: Vite의 기존 공개 asset placeholder 2개와 1.5MB 초과 청크. 전체 pytest 중 Windows PowerPoint COM `0x80010108` 로그 및 asyncio 파이프 정리 경고 4건이 출력됐으나 실패 테스트는 없었다.
+- 커밋 `3665ad3`, [draft PR #32](https://github.com/jhhan6001-creator/agent_pj/pull/32). GitHub `verify` 성공, PR에서는 운영 배포(`publish-production`)가 건너뛰어졌다. main 병합 전이며 운영 미배포다. 실계정 호출·실제 Claude 웹 선택·사용자 PC 설치는 검증하지 않았다.
+
 ## 2026-12-14 KST · Claude Code · 대시보드 가독성 (Platform 1.6.1)
 
 브랜치 `claude/project-thread-258qkk`, 기준 커밋 `b980c96`(main, PR 28), 이후 main `6bd2e4b`(PR 29)를 합침. PR 27은 Codex가 PR 28에 선별 반영해 같은 브랜치를 최신 main에서 다시 시작했다. 처음 1.5.0 → 1.5.1로 올렸다가 PR 29(Platform 1.6.0, Engine 2.1.0, Connect 0.6.0)를 합치며 Platform 1.6.1로 다시 매겼다. Engine·Connect 번호는 PR 29 그대로. 사용자 승인 범위: 가독성 점검 R1~R9·R11·R12, `RD-AX_Readability_Asset_Pack` 적용, 합성 데이터 화면 녹화. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.6.1.

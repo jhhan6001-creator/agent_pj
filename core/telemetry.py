@@ -259,6 +259,15 @@ class Telemetry:
                 (project_id, limit)).fetchall()
         return [self._run_row(r) for r in rows]
 
+    def run_provider_usage(self, run_id: str) -> dict[str, list[str]]:
+        """Return providers/models recorded by real execution events for a run."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT DISTINCT provider, model FROM execution_events "
+                "WHERE run_id=? AND provider<>'' ORDER BY provider, model", (run_id,)).fetchall()
+        return {"providers": sorted({r["provider"] for r in rows if r["provider"]}),
+                "models": sorted({r["model"] for r in rows if r["model"]})}
+
     @staticmethod
     def _run_row(row: sqlite3.Row) -> dict[str, Any]:
         d = dict(row)
@@ -335,7 +344,7 @@ class Telemetry:
         """v0.8 에이전트 가동 텔레메트리: 에이전트별 최근 N시간 1시간 단위 가동 블록 + 마지막 상태."""
         now = _now()
         since = (now - timedelta(hours=hours)).isoformat()
-        sql = ("SELECT agent_id, status, created_at, run_id, project_id, message FROM execution_events "
+        sql = ("SELECT agent_id, status, created_at, run_id, project_id, message, provider, model FROM execution_events "
                "WHERE julianday(created_at) >= julianday(?)")
         if not include_test:
             sql += " AND is_test = 0"
@@ -345,7 +354,8 @@ class Telemetry:
         for r in rows:
             a = agents.setdefault(r["agent_id"], {"agent_id": r["agent_id"], "hours": [0] * hours, "errors": [0] * hours,
                                                   "last_status": "", "last_at": "", "last_message": "",
-                                                  "last_run_id": "", "last_project_id": "", "started_at": ""})
+                                                  "last_run_id": "", "last_project_id": "", "started_at": "",
+                                                  "last_provider": "", "last_model": "", "provider_at": ""})
             try:
                 dt = datetime.fromisoformat(r["created_at"])
                 if dt.tzinfo is None:
@@ -361,6 +371,8 @@ class Telemetry:
                 a["started_at"] = r["created_at"]
             a.update(last_status=r["status"], last_at=r["created_at"], last_message=(r["message"] or "")[:160],
                      last_run_id=r["run_id"], last_project_id=r["project_id"])
+            if r["provider"]:
+                a.update(last_provider=r["provider"], last_model=r["model"] or "", provider_at=r["created_at"])
         return {"hours": hours, "generated_at": now.isoformat(), "agents": list(agents.values())}
 
     # ------------------------------------------------------------ 학습 규칙 (v0.62: proposed/approved/archived + 근거 누적)

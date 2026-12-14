@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 import type { AgentRow, AgentTelemetry } from "../api/client";
 import { SkeletonRows } from "./motion";
 import { StatusMark } from "./Glyphs";
+import { ProviderIcon } from "./icons/ProviderIcons";
 
-const STATE: Record<string, string> = { RUN: "text-[#9BD283]", IDLE: "text-zinc-500", ERR: "text-[#F07A72]" };
+const STATE: Record<string, string> = { RUN: "text-status-live", IDLE: "text-zinc-500", ERR: "text-status-error" };
 // 1.6.1 (R5): 화면 표시는 한글, 영어 이름은 마우스를 올렸을 때 보조로 보인다
 const STATE_KO: Record<string, string> = { RUN: "실행 중", IDLE: "대기", ERR: "오류" };
 const AGENT_KO: Record<string, string> = {
@@ -25,7 +26,7 @@ function Blocks({ row }: { row: AgentRow }) {
   const n = row.hours.length;
   // 1.6.1 (R4): 24시간 동안 한 번도 안 돈 행은 빈 칸 24개 대신 옅은 기준선 하나로 줄인다
   if (!row.hours.some((v) => v > 0)) {
-    return <div className="flex h-3 flex-1 items-center" aria-hidden><div className="h-px w-full bg-[#27272A]" /></div>;
+    return <div className="flex h-3 flex-1 items-center" aria-hidden><div className="h-px w-full bg-seg-todo" /></div>;
   }
   return (
     <div className="flex h-3 flex-1 items-end gap-[2px]" aria-hidden>
@@ -34,7 +35,7 @@ function Blocks({ row }: { row: AgentRow }) {
         const level = v === 0 ? 0 : Math.max(0.3, v / max);
         return (
           <div key={i} title={`${n - 1 - i}시간 전 · 이벤트 ${v}${err ? ` · 오류 ${row.errors[i]}` : ""}`}
-            className={`block-cell h-full flex-1 ${err ? "bg-[#E94F45]" : v ? "bg-zinc-200" : "bg-seg-todo"} ${i === n - 1 && row.state === "RUN" ? "block-now" : ""}`}
+            className={`block-cell h-full flex-1 ${err ? "bg-seg-bad" : v ? "bg-zinc-200" : "bg-seg-todo"} ${i === n - 1 && row.state === "RUN" ? "block-now" : ""}`}
             style={{ animationDelay: `${i * 14}ms`, ...(v && !err ? { opacity: level } : {}) }} />
         );
       })}
@@ -54,10 +55,13 @@ export default function AgentTelemetryPanel({ data, onRow }: { data: AgentTeleme
       </div>
       <div className="divide-y divide-line">
         {rows.map((r) => (
-          <button key={r.key} onClick={() => onRow?.(r)} className="block-row drow w-full text-left hover:bg-ink-850"
+          <button key={r.key} onClick={() => onRow?.(r)} className="block-row drow w-full text-left hover:bg-ink-850 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             title={`${r.label}${r.last_message ? ` · ${r.last_message}` : " · 최근 24시간 실행 없음"}`}
-            aria-label={`${AGENT_KO[r.key] ?? r.label} ${STATE_KO[r.state] ?? r.state}`}>
-            <span className={`w-36 shrink-0 truncate ${r.state === "IDLE" ? "text-zinc-400" : "text-zinc-100"}`}>{AGENT_KO[r.key] ?? r.label}</span>
+            aria-label={`${AGENT_KO[r.key] ?? r.label} ${STATE_KO[r.state] ?? r.state}${r.provider ? ` · ${r.provider} ${r.model ?? ""}` : ""}`}>
+            <span className={`flex w-36 shrink-0 items-center gap-2 truncate ${r.state === "IDLE" ? "text-zinc-400" : "text-zinc-100"}`}>
+              {r.provider && <ProviderIcon provider={r.provider} size={16} title={`${r.provider}${r.model ? ` · ${r.model}` : ""}`} />}
+              <span className="truncate">{AGENT_KO[r.key] ?? r.label}</span>
+            </span>
             <Blocks row={r} />
             <span className={`inline-flex w-16 shrink-0 items-center gap-1.5 text-xs ${STATE[r.state]}`}>
               <StatusMark shape={r.state === "RUN" ? "run" : r.state === "ERR" ? "stop" : "idle"} live={r.state === "RUN"} />

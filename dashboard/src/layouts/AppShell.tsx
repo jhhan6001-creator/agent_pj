@@ -4,12 +4,13 @@
 // 하단: 내 AI 워커 상태 · 실시간 연결 · 글자 크기 [기본 | 크게] · 사용자 · 팀원 뷰 미리보기
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CalendarDays, Database, Home, Lock, Plug, Sparkles } from "lucide-react";
-import { api, type Health, type MyWorker, type Project } from "../api/client";
+import { api, type ConnectStatus, type Health, type MyWorker, type Project } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
 import MobileAppShell from "./MobileAppShell";
 import { BottleneckMark, ProjectMark } from "../components/Glyphs";
+import { ProviderIcon } from "../components/icons/ProviderIcons";
 
 export type Route = { page: "home" } | { page: "calendar" } | { page: "research" } | { page: "improve" } | { page: "models" }
   | { page: "more" } | { page: "project"; id: string };
@@ -35,24 +36,35 @@ export function useFontSize(): [string, (v: string) => void] {
 
 export function WorkerStatus({ go }: { go: () => void }) {
   const [w, setW] = useState<MyWorker | null>(null);
+  const [connect, setConnect] = useState<ConnectStatus | null>(null);
   useEffect(() => {
     const load = () => api.myWorker().then(setW).catch(() => setW(null));
+    const loadConnect = () => api.connectStatus().then(setConnect).catch(() => setConnect(null));
     load();
+    loadConnect();
     const t = window.setInterval(load, 20000);
-    return () => window.clearInterval(t);
+    const c = window.setInterval(loadConnect, 20000);
+    return () => { window.clearInterval(t); window.clearInterval(c); };
   }, []);
   if (!w) return null;
   // v0.92: 서버 호스팅 구독(브라우저 연결)이 있으면 그 상태를, 없으면 레거시 PC 워커 상태를 보여 준다
   const hostedLabel = w.hosted?.active_label;
   const expired = (w.hosted?.expired ?? []).length > 0;
-  const on = !!hostedLabel || w.online;
-  const text = hostedLabel ? `내 AI 연결됨 (${hostedLabel} 구독)`
+  const selected = connect?.devices.find((device) => device.id === connect.route);
+  const localOn = !!selected?.online && !!(connect?.codex_allowed || connect?.claude_allowed);
+  const on = localOn || !!hostedLabel || w.online;
+  const text = localOn ? `내 AI 연결됨 (${selected?.hostname})`
+    : hostedLabel ? `내 AI 연결됨 (서버 구독)`
     : w.online ? `내 AI 연결됨 (PC 워커 · ${w.active_label || "구독"})`
       : expired ? "내 AI 로그인 만료 · 재연결" : "내 AI 미연결";
   return (
     <button onClick={go} title="내 AI 연결 열기"
-      className={`flex w-full items-center gap-2 rounded-sm px-1 py-1 text-left text-sm hover:bg-ink-850 ${on ? "text-emerald-400" : expired ? "text-amber-300" : "text-zinc-400"}`}>
+      className={`flex min-h-[44px] w-full items-center gap-2 rounded-sm px-1 py-1 text-left text-sm hover:bg-ink-850 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${on ? "text-emerald-400" : expired ? "text-amber-300" : "text-zinc-400"}`}>
       <span className={`h-2 w-2 shrink-0 rounded-full ${on ? "bg-emerald-500" : expired ? "bg-amber-500" : "border border-zinc-500"}`} />
+      {localOn ? <>
+        {connect?.codex_allowed && <ProviderIcon provider="gpt" size={16} />}
+        {connect?.claude_allowed && <ProviderIcon provider="claude" size={16} />}
+      </> : w.active_engine === "codex" && <ProviderIcon provider="gpt" size={16} />}
       <span className="truncate">{text}</span>
     </button>
   );
@@ -135,12 +147,12 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
           ))}
         </nav>
         <div className="min-h-0 flex-1 overflow-y-auto border-t border-line px-2 py-2">
-          <div className="px-2 pb-1 pt-1 text-xs font-medium text-[#A1A1AA]">정식 과제 <span className="mono normal-case">({active.length})</span></div>
+          <div className="px-2 pb-1 pt-1 text-xs font-medium text-zinc-400">정식 과제 <span className="mono normal-case">({active.length})</span></div>
           {active.length === 0 && <div className="px-2 py-1 text-xs text-zinc-400">없음</div>}
           {active.map((p) => (
             <ProjectRow key={p.project_id} p={p} active={projectId === p.project_id} onClick={() => go({ page: "project", id: p.project_id })} />
           ))}
-          <div className="px-2 pb-1 pt-4 text-xs font-medium text-[#A1A1AA]">아이디어방 <span className="mono normal-case">({incubating.length})</span></div>
+          <div className="px-2 pb-1 pt-4 text-xs font-medium text-zinc-400">아이디어방 <span className="mono normal-case">({incubating.length})</span></div>
           {incubating.length === 0 && <div className="px-2 py-1 text-xs text-zinc-400">없음</div>}
           {incubating.map((p) => (
             <ProjectRow key={p.project_id} p={p} hollow active={projectId === p.project_id}

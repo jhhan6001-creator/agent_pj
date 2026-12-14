@@ -28,7 +28,8 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 
 from .db_utils import connect as db_connect, retry_locked
-from .db_v085_migration import migrate
+from .db_v13_migration import migrate
+from .connect_preferences import DEFAULTS
 
 log = logging.getLogger("rdax.worker")
 
@@ -98,6 +99,27 @@ class WorkerPrefs:
         with self._lock:
             row = self._conn.execute("SELECT device FROM connect_route WHERE email=?", (email.strip().lower(),)).fetchone()
             return row[0] if row else ""
+
+    def connect_ai_settings(self, email: str) -> dict[str, str]:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT gpt_model,gpt_effort,claude_model,claude_effort FROM worker_prefs WHERE user_email=?",
+                (email.strip().lower(),)).fetchone()
+        return {**DEFAULTS, **(dict(row) if row else {})}
+
+    def save_connect_ai_settings(self, email: str, updates: dict[str, str]) -> dict[str, str]:
+        key = email.strip().lower()
+        current = self.connect_ai_settings(key)
+        current.update(updates)
+        with self._lock, self._conn:
+            self._conn.execute(
+                "INSERT INTO worker_prefs(user_email,preferred_engine,enabled,updated_at,gpt_model,gpt_effort,claude_model,claude_effort) "
+                "VALUES(?, '', 1, ?, ?, ?, ?, ?) ON CONFLICT(user_email) DO UPDATE SET "
+                "gpt_model=excluded.gpt_model,gpt_effort=excluded.gpt_effort,"
+                "claude_model=excluded.claude_model,claude_effort=excluded.claude_effort,updated_at=excluded.updated_at",
+                (key, now_iso(), current["gpt_model"], current["gpt_effort"],
+                 current["claude_model"], current["claude_effort"]))
+        return self.connect_ai_settings(key)
 
     def allowed(self, email: str, engine: str) -> bool:
         with self._lock:
