@@ -20,8 +20,12 @@ import { PageHeader } from "../components/ui";
 import { AnimatedNumber } from "../components/motion";
 import { EmptySchedule } from "../components/EmptyArt";
 import { useAuth } from "../context/AuthContext";
+import AnnualGanttView from "../components/AnnualGanttView";
 
 type Layer = "milestone" | "meeting" | "bottleneck";
+type CalView = "dayGridMonth" | "timeGridWeek" | "listWeek" | "annual";
+const TABS: [CalView, string][] = [["dayGridMonth", "월간"], ["timeGridWeek", "주간"], ["listWeek", "목록"], ["annual", "연간(간트)"]];
+const MOBILE_TABS: [CalView, string][] = [["listWeek", "주간목록"], ["dayGridMonth", "월간"], ["annual", "연간"]];
 const LAYERS: { id: Layer; label: string; swatch: string }[] = [
   { id: "milestone", label: "과제 마일스톤", swatch: "border border-[#E4E4E7]" },
   { id: "meeting", label: "필요 미팅 · 리뷰", swatch: "bg-[#01B2BA]" },
@@ -81,7 +85,8 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
 }) {
   const { can } = useAuth();
   const mobile = useIsMobile();
-  const [mView, setMView] = useState<"listWeek" | "dayGridMonth">("listWeek");
+  // 1.7.0: 상단 탭 [월간] [주간] [목록] [연간(간트)] — 모바일은 [주간목록] [월간] [연간]
+  const [view, setView] = useState<CalView>(() => (window.matchMedia?.("(max-width: 767px)").matches ? "listWeek" : "dayGridMonth"));
   const [layers, setLayers] = useState<Layer[]>(() => {
     try { const v = JSON.parse(localStorage.getItem(LAYER_KEY) || "null"); return Array.isArray(v) && v.length ? v : ["milestone", "meeting", "bottleneck"]; }
     catch { return ["milestone", "meeting", "bottleneck"]; }
@@ -104,13 +109,14 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   }, [range, layers, pid, toast]);
   useEffect(() => { load(); }, [load, tick]);
   useEffect(() => { localStorage.setItem(LAYER_KEY, JSON.stringify(layers)); }, [layers]);
-  // 모바일 ↔ PC 전환 또는 [주간목록 | 월간] 토글 시 FullCalendar 보기 변경
+  // 탭 · 모바일 전환 시 FullCalendar 보기 변경 (모바일에는 주간 시간표가 없다)
   useEffect(() => {
+    if (view === "annual") return;
     const api_ = calRef.current?.getApi();
     if (!api_) return;
-    const want = mobile ? mView : "dayGridMonth";
-    if (api_.view.type !== want && (mobile || api_.view.type === "listWeek")) api_.changeView(want);
-  }, [mobile, mView]);
+    const want = mobile && view === "timeGridWeek" ? "listWeek" : view;
+    if (api_.view.type !== want) api_.changeView(want);
+  }, [mobile, view]);
 
   const fcEvents = useMemo<EventInput[]>(() => events.map((e) => ({ ...e })), [events]);
   const toggle = (l: Layer) => setLayers((cur) => (cur.includes(l) ? cur.filter((x) => x !== l) : [...cur, l]));
@@ -144,12 +150,14 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         right={can("report_bottlenecks") && !mobile && (
           <button className="btn-ghost" onClick={() => setBnModal({ project_id: pid })}><Plus className="h-4 w-4" />병목·지연 보고</button>)} />
 
-      {mobile && (
-        <div className="flex rounded-sm border border-line p-0.5" role="group" aria-label="달력 보기">
-          <button className={`seg flex-1 ${mView === "listWeek" ? "seg-on" : ""}`} onClick={() => setMView("listWeek")}>주간목록</button>
-          <button className={`seg flex-1 ${mView === "dayGridMonth" ? "seg-on" : ""}`} onClick={() => setMView("dayGridMonth")}>월간</button>
-        </div>
-      )}
+      <div className="flex rounded-sm border border-line p-0.5 md:w-fit" role="tablist" aria-label="달력 보기">
+        {(mobile ? MOBILE_TABS : TABS).map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={view === id} className={`seg flex-1 md:min-w-[6.5rem] ${view === id ? "seg-on" : ""}`}
+            onClick={() => setView(id)}>{label}</button>
+        ))}
+      </div>
+
+      {view === "annual" ? <AnnualGanttView tick={tick} onOpen={onOpen} mobile={mobile} toast={toast} /> : <>
 
       {/* 상단 병목 요약 스트립 */}
       <div className="flex flex-wrap items-stretch border border-line bg-ink-900">
@@ -185,9 +193,9 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
       <div className="border border-line bg-ink-950 p-3 max-md:p-2">
         <FullCalendar ref={calRef}
           plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
-          locale={koLocale} initialView={mobile ? "listWeek" : "dayGridMonth"} height="auto" firstDay={1}
+          locale={koLocale} initialView={mobile && view === "timeGridWeek" ? "listWeek" : view} height="auto" firstDay={1}
           headerToolbar={mobile ? { left: "prev,next", center: "title", right: "today" }
-            : { left: "prev,next today", center: "title", right: "dayGridMonth,timeGridWeek,listWeek" }}
+            : { left: "prev,next today", center: "title", right: "" }}
           dayMaxEvents={mobile ? 2 : 4} longPressDelay={350}
           buttonText={{ today: "오늘", month: "월간", week: "주간", list: "일정 목록" }}
           events={fcEvents} datesSet={onDates} eventClick={onClick} dateClick={onDateClick}
@@ -195,6 +203,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
           allDayText="종일" noEventsContent={() => (
             <div className="py-6 text-center text-sm text-zinc-400"><div className="mb-3"><EmptySchedule /></div>이 기간에 표시할 일정이 없습니다.</div>)} />
       </div>
+      </>}
 
       <AdaptiveInspector open={!!(sel && sp) && !(mobile && bnModal)} onClose={() => setSel(null)} label="일정 상세" bodyClass=""
         kicker={sp ? <span className="inline-flex items-center gap-2">{sp.kind === "bottleneck" && <BnDot alert={sp.alert} />}{KIND_LABEL[sp.kind]}</span> : ""}

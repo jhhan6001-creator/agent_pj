@@ -37,6 +37,8 @@ from core.rag_admin import RagAdminService
 from .versions import CURRENT, PLATFORM
 from .blackboard import safe_name
 from .connect_devices import install_connect_routes
+from .annual_plan import build_annual
+from .ui_prefs import install_ui_prefs_routes
 from .config import PROJECT_ROOT
 from .db_utils import is_test_env
 from .mcp_client import SERVERS, port_open, server_port
@@ -241,6 +243,18 @@ class NoteBody(BaseModel):
     """v0.91 모바일 빠른 입력: 아이디어방 메모 · 결과 PPT 슬라이드 보완 메모."""
     text: str
     post_to_slack: bool = True
+
+
+class PhotoBody(BaseModel):
+    """Platform 1.7.0 모바일 현장 사진: 브라우저에서 줄인 JPEG/PNG data URL + 설명."""
+    name: str = "photo.jpg"
+    data_url: str
+    caption: str = ""
+    post_to_slack: bool = True
+
+
+PHOTO_MAX_BYTES = 3 * 1024 * 1024
+PHOTO_TYPES = {"data:image/jpeg;base64,": (b"\xff\xd8\xff", "jpg"), "data:image/png;base64,": (b"\x89PNG\r\n\x1a\n", "png")}
 
 
 class TokenBody(BaseModel):
@@ -1366,7 +1380,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(400, f"처리 실패: {exc}") from exc
-        label = {"quarantine": "RAG 문서 격리", "restore": "RAG 문서 복구", "delete_permanent": "RAG 문서 영구 삭제"}
+        label = {"quarantine": "자료 검색 제외(보류)", "restore": "자료 검색 다시 포함", "delete_permanent": "자료 영구 삭제"}
         audit(request, label.get(body.action, body.action), "", res.get("source_file", doc_id))
         engine.events.broadcast({"type": "rag", "message": f"{label.get(body.action, body.action)}: {res.get('source_file', '')}"})
         return res
@@ -1559,6 +1573,18 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 if name not in ("codex", "gemini_cli", "claude") or engine.workers.prefs.allowed(email, "gemini" if name == "gemini_cli" else name)}
 
     install_connect_routes(app, settings, me_or_403, connect_allowed, rate_limited, engine, need, audit)
+
+    def ui_owner(request: Request) -> str:
+        """1.7.0 개인 화면 설정의 주인: 활성 계정의 로그인 이메일."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다. 팀장에게 문의하세요.")
+        email = identity(ctx)
+        if not email:
+            raise HTTPException(403, "로그인한 팀원만 개인 화면 설정을 저장할 수 있습니다.")
+        return email
+
+    install_ui_prefs_routes(app, settings.db_path, ui_owner)
 
     def mcp_url() -> str:
         if settings.public_mcp_url:
@@ -1969,6 +1995,37 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return {"events": events, "summary": bn_store.summary(open_rows), "can_edit": can_edit,
                 "can_report": ctx.can("report_bottlenecks")}
 
+    @app.get("/api/calendar/annual")
+    async def calendar_annual(request: Request, year: int = 0, include_test: Optional[bool] = None) -> dict[str, Any]:
+        """1.7.0 연간(간트) 보기: 과제별 시작~목표 종료 막대 + 마일스톤 + 병목·지연 구간."""
+        ctx = need("view_milestones_meetings")(request)
+        year = year or datetime.now().year
+        if not 2000 <= year <= 2100:
+            raise HTTPException(400, "연도를 확인하세요.")
+        visible = project_filter(ctx)
+        metas = engine.ax.all_project_meta()
+        names = engine.ax.names("channel")
+        projects: list[dict[str, Any]] = []
+        for row in engine.bb.list_project_rows(_with_test(include_test)):
+            proj = row["project"]
+            pid = proj.project_id
+            if not visible(pid):
+                continue
+            m = metas.get(pid, {})
+            name = proj.project_name
+            if name == pid:
+                name = m.get("brief_title") or names.get(pid) or name
+            projects.append({"project_id": pid, "project_name": name, "project_code": m.get("project_code", ""),
+                             "track_type": m.get("track_type", "integrated_poc"),
+                             "track_name": get_track(m.get("track_type")).name,
+                             "lifecycle_stage": m.get("lifecycle_stage", "ACTIVE"),
+                             "target_demo_weeks": proj.charter.target_demo_weeks})
+        items = ops.list_items(item_type="milestone", statuses=("open", "in_progress", "done"), limit=5000)
+        ok = bn_visible(ctx)
+        bns = [{**r, "span_end": bn_span_end(r).isoformat()}
+               for r in bn_store.list(statuses=("open", "escalated", "resolved"), limit=5000) if ok(r)]
+        return build_annual(year, projects, engine.bb.first_activity_dates(), items, bns)
+
     @app.get("/api/golden-cases")
     async def golden_cases_public(request: Request, track_type: str = "") -> dict[str, Any]:
         """v0.85: 표준 레퍼런스 과제 — 팀원 전원 열람 (지정/해제는 팀장)."""
@@ -2338,6 +2395,44 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         audit(request, "아이디어방 메모", project_id, body.text[:60])
         slack = await _note_to_slack(project_id, f"📝 {who} 모바일 메모\n> {body.text.strip()[:1500]}") if body.post_to_slack else False
         return {"ok": True, "slack": slack}
+
+    @app.post("/api/projects/{project_id}/photos", dependencies=[Depends(rate_limited)])
+    async def project_photo(project_id: str, body: PhotoBody, request: Request) -> dict[str, Any]:
+        """1.7.0 모바일 [실험 사진·파형 찍어 올리기]: 과제 입력 자료에 저장하고 과제 스레드에 알린다.
+        지식창고(RAG) 등록은 유료 이미지 분석이 필요해 자동으로 하지 않는다."""
+        import base64
+        from .blackboard import safe_upload_name
+
+        ctx = ctx_of(request)
+        if not (ctx.can("run_commands") or ctx.can("report_bottlenecks")):
+            raise HTTPException(403, "사진을 올릴 권한이 없습니다.")
+        prefix = next((k for k in PHOTO_TYPES if body.data_url.startswith(k)), "")
+        if not prefix:
+            raise HTTPException(400, "JPEG 또는 PNG 사진만 올릴 수 있습니다.")
+        try:
+            raw = base64.b64decode(body.data_url[len(prefix):], validate=True)
+        except ValueError:
+            raise HTTPException(400, "사진 파일을 읽을 수 없습니다.") from None
+        sig, ext = PHOTO_TYPES[prefix]
+        if not raw.startswith(sig):
+            raise HTTPException(400, "사진 형식이 올바르지 않습니다.")
+        if len(raw) > PHOTO_MAX_BYTES:
+            raise HTTPException(413, "사진이 너무 큽니다(3MB 이하).")
+        caption = (body.caption or "").strip()[:500]
+        original = (body.name or f"photo.{ext}").rsplit(".", 1)[0][:60] + f".{ext}"
+        stored = safe_upload_name(original)
+        _, who = _web_note(request, project_id, f"[현장 사진] {caption or original} ({stored})", "photo")
+        path = engine.bb.inputs_dir(project_id) / stored
+        path.write_bytes(raw)
+        try:
+            ops.record_upload(stored_name=stored, original_name=original, project_id=project_id, source="dashboard",
+                              uploaded_by=identity(ctx))
+        except Exception:  # noqa: BLE001
+            log.debug("업로드 파일명 기록 실패", exc_info=True)
+        audit(request, "현장 사진 업로드", project_id, original)
+        slack = (await _note_to_slack(project_id, f"📷 {who} 현장 사진: {caption or original}\n(대시보드 과제 입력 자료: {stored})")
+                 if body.post_to_slack else False)
+        return {"ok": True, "stored_name": stored, "bytes": len(raw), "url": _static_url(engine, path), "slack": slack}
 
     @app.post("/api/projects/{project_id}/slides/{slide_no}/feedback", dependencies=[Depends(rate_limited)])
     async def slide_feedback(project_id: str, slide_no: int, body: NoteBody, request: Request) -> dict[str, Any]:

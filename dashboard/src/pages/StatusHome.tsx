@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowUpRight, Plus, X } from "lucide-react";
 import {
-  api, fmtAgo, type AgentTelemetry, type BnList, type BusEvent, type PendingAction, type Project, type ProjectSegments, type Pulse8,
+  api, fmtAgo, type AgentTelemetry, type BnList, type BusEvent, type ExecEvent, type PendingAction, type Project, type ProjectSegments, type Pulse8,
 } from "../api/client";
 import ActionRadarWidget from "../components/ActionRadarWidget";
 import BottleneckModal from "../components/BottleneckModal";
@@ -26,6 +26,8 @@ import { AnimatedNumber } from "../components/motion";
 import { EmptyNoPermission, EmptyTrackRail } from "../components/EmptyArt";
 import { StatusMark, TrackLabel } from "../components/Glyphs";
 import OnboardingCard, { OnboardingReopen } from "../components/OnboardingCard";
+import LiveOffice from "../components/LiveOffice";
+import DecisionDeck from "../components/DecisionDeck";
 
 function KpiCell({ label, value, onClick, tone = "text-white", sub, last = false }: {
   label: string; value: number | string; onClick?: () => void; tone?: string; sub?: string; last?: boolean;
@@ -66,7 +68,7 @@ function NewIdeaModal({ onClose, onCreated, toast }: {
             <input autoFocus className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 실리콘 접착 신소재 검토" /></label>
           <label className="block"><span className="label">첫 메모 (선택)</span>
             <textarea className="input h-24" value={note} onChange={(e) => setNote(e.target.value)} placeholder="배경 · 떠오른 아이디어 · 참고 자료" /></label>
-          <div className="text-xs text-zinc-400">아이디어방에서는 무거운 파이프라인을 자동 실행하지 않습니다. Slack 채널로 시작하려면 새 채널에 봇을 초대하세요.</div>
+          <div className="text-xs text-zinc-400">아이디어방에서는 무거운 자동 분석 단계를 실행하지 않습니다. Slack 채널로 시작하려면 새 채널에 봇을 초대하세요.</div>
         </div>
         <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
           <button className="btn-ghost" onClick={onClose}>취소</button>
@@ -77,8 +79,8 @@ function NewIdeaModal({ onClose, onCreated, toast }: {
   );
 }
 
-export default function StatusHome({ projects, tick, progress, onOpen, toast, reload }: {
-  projects: Project[]; tick: number; progress: BusEvent[]; onOpen: (id: string) => void;
+export default function StatusHome({ projects, tick, progress, execs = [], onOpen, toast, reload }: {
+  projects: Project[]; tick: number; progress: BusEvent[]; execs?: ExecEvent[]; onOpen: (id: string) => void;
   toast: (t: string, tone?: "info" | "ok" | "err") => void; reload: () => void;
 }) {
   const { can } = useAuth();
@@ -141,7 +143,11 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
       <div className="min-h-app">
         <MobileStatusHome projects={projects} segments={segments} pending={pending} bn={bn} telemetry={telemetry} pulse={pulse}
           progress={progress} setInspect={setInspect} onOpen={onOpen} toast={toast}
-          refresh={async () => { reload(); load(); }} />
+          refresh={async () => { reload(); load(); }}
+          top={<>
+            <DecisionDeck pending={pending} bn={bn} toast={toast} onOpen={onOpen} reload={() => { reload(); load(); }} />
+            <LiveOffice execs={execs} projects={projects} tick={tick} mobile onOpen={onOpen} toast={toast} />
+          </>} />
         {modals}
       </div>
     );
@@ -161,6 +167,8 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
         </>} />
 
       <OnboardingCard onNewIdea={can("run_commands") ? () => setNewIdea(true) : undefined} />
+
+      <LiveOffice execs={execs} projects={projects} tick={tick} onOpen={onOpen} toast={toast} />
 
       <div className="grid grid-cols-2 border-b border-line md:grid-cols-3 xl:grid-cols-6">
         <KpiCell label="정식 과제" value={active.length} onClick={() => setInspect("active_projects")}

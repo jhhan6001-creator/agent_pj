@@ -1,6 +1,6 @@
 // v0.6 RAG DB 카테고리 현황 맵 & 정화 콘솔
-// 사내 공용 / 프로젝트별 / 직군별 3개 영역 × 카테고리 카드(문서·청크·격리·히트)
-// 카테고리 클릭 → 문서 목록 → [청크 열람/인라인 수정] [격리] [영구 삭제]
+// 사내 공용 / 프로젝트별 / 직군별 3개 영역 × 카테고리 카드(문서·청크·검색 제외·히트)
+// 카테고리 클릭 → 문서 목록 → [청크 열람/인라인 수정] [검색 제외(보류)] [영구 삭제]  (1.7.0 용어: 격리 → 검색 제외)
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Database, RefreshCw, RotateCcw, Save, Search, ShieldAlert, Trash2, X } from "lucide-react";
 import { api, fmtTime, type Project, type RagCatalogDoc, type RagChunk, type RagStats } from "../api/client";
@@ -42,11 +42,11 @@ export default function RagCategoryMap({ tick, projects, toast }: {
   const action = async (d: RagCatalogDoc, a: "quarantine" | "restore" | "delete_permanent") => {
     const msg = a === "delete_permanent"
       ? `'${d.source_file}' 를 영구 삭제할까요?\n벡터·카탈로그·적재 기록이 모두 지워지며 되돌릴 수 없습니다.`
-      : a === "quarantine" ? `'${d.source_file}' 를 격리할까요? AI 검색에서 즉시 제외됩니다. (나중에 복구 가능)` : null;
+      : a === "quarantine" ? `'${d.source_file}' 를 검색에서 제외(보류)할까요? AI 검색에 바로 쓰이지 않습니다. (나중에 다시 포함 가능)` : null;
     if (msg && !window.confirm(msg)) return;
     try {
       const r = await api.ragAction(d.doc_id, a);
-      toast(a === "delete_permanent" ? `영구 삭제: ${d.source_file} (${r.deleted_chunks}개 청크)` : a === "quarantine" ? `격리: ${d.source_file}` : `복구: ${d.source_file}`, "ok");
+      toast(a === "delete_permanent" ? `영구 삭제: ${d.source_file} (${r.deleted_chunks}개 청크)` : a === "quarantine" ? `검색 제외(보류): ${d.source_file}` : `검색 다시 포함: ${d.source_file}`, "ok");
       if (open?.doc_id === d.doc_id && a === "delete_permanent") setOpen(null);
       load(false);
     } catch (e: any) { toast(e.message, "err"); }
@@ -76,7 +76,7 @@ export default function RagCategoryMap({ tick, projects, toast }: {
             {stats && <>
               <span>문서 <b className="text-zinc-100">{stats.total.docs}</b></span>
               <span>청크 <b className="text-zinc-100">{stats.total.chunks.toLocaleString()}</b></span>
-              <span className="flex items-center gap-1"><ShieldAlert className="h-3.5 w-3.5 text-amber-400" />격리 <b className="text-amber-200">{stats.total.quarantined}</b></span>
+              <span className="flex items-center gap-1"><ShieldAlert className="h-3.5 w-3.5 text-amber-400" />검색 제외 <b className="text-amber-200">{stats.total.quarantined}</b></span>
               <span>검색 히트 <b className="text-zinc-100">{stats.total.hits.toLocaleString()}</b></span>
             </>}
             <button className="btn-ghost py-0.5 text-xs" onClick={() => load(true)} disabled={busy}>
@@ -108,11 +108,11 @@ export default function RagCategoryMap({ tick, projects, toast }: {
                         return (
                           <li key={c.category}>
                             <button onClick={() => { setSel(active ? null : { tier: c.tier, category: c.category }); setOpen(null); }}
-                              title={`${c.category_label}: 문서 ${c.docs} · 청크 ${c.chunks} · 격리 ${c.quarantined} · 히트 ${c.hits}`}
+                              title={`${c.category_label}: 문서 ${c.docs} · 청크 ${c.chunks} · 검색 제외 ${c.quarantined} · 히트 ${c.hits}`}
                               className={`w-full rounded-none px-2 py-1.5 text-left transition hover:bg-ink-800/80 ${active ? "bg-ink-800" : ""}`}>
                               <div className="flex items-center gap-2 text-xs">
                                 <span className="text-zinc-200">{c.category_label}</span>
-                                {c.quarantined > 0 && <span className="flex items-center gap-0.5 text-amber-300"><AlertTriangle className="h-3 w-3" />격리 {c.quarantined}</span>}
+                                {c.quarantined > 0 && <span className="flex items-center gap-0.5 text-amber-300"><AlertTriangle className="h-3 w-3" />검색 제외 {c.quarantined}</span>}
                                 <span className="ml-auto font-mono text-zinc-300">{c.docs}건</span>
                               </div>
                               <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink-800">
@@ -158,14 +158,14 @@ export default function RagCategoryMap({ tick, projects, toast }: {
                       <td className="td text-right font-mono text-xs">{d.chunk_count}</td>
                       <td className="td text-right font-mono text-xs">{d.hit_count}</td>
                       <td className="td text-xs">{d.status === "quarantined"
-                        ? <span className="flex items-center gap-1 text-amber-300"><AlertTriangle className="h-3.5 w-3.5" />격리됨</span>
+                        ? <span className="flex items-center gap-1 text-amber-300"><AlertTriangle className="h-3.5 w-3.5" />검색 제외(보류)</span>
                         : <span className="text-emerald-300">● 검색 중</span>}</td>
                       <td className="td">
                         <div className="flex justify-end gap-1">
                           <button className="btn-ghost py-0.5 text-xs" onClick={() => openDoc(d)}>청크 열람{editable ? "/수정" : ""}</button>
                           {editable && (d.status === "quarantined"
-                            ? <button className="btn-ghost py-0.5 text-xs" onClick={() => action(d, "restore")}><RotateCcw className="h-3.5 w-3.5" />복구</button>
-                            : <button className="btn-ghost py-0.5 text-xs text-amber-200" onClick={() => action(d, "quarantine")}>격리</button>)}
+                            ? <button className="btn-ghost py-0.5 text-xs" onClick={() => action(d, "restore")}><RotateCcw className="h-3.5 w-3.5" />검색 다시 포함</button>
+                            : <button className="btn-ghost py-0.5 text-xs text-amber-200" onClick={() => action(d, "quarantine")}>검색 제외</button>)}
                           {editable && <button className="btn-danger py-0.5 text-xs" onClick={() => action(d, "delete_permanent")}><Trash2 className="h-3.5 w-3.5" />영구 삭제</button>}
                         </div>
                       </td>
@@ -190,7 +190,7 @@ export default function RagCategoryMap({ tick, projects, toast }: {
                     <div className="mb-1 flex items-center gap-2 text-xs text-zinc-400">
                       <span className="rounded bg-ink-800 px-1.5 text-zinc-300">p.{c.page_no} · #{c.chunk_no}</span>
                       {c.edited && <span className="text-zinc-300">수정됨 {fmtTime(c.edited_at)}</span>}
-                      {c.approval_status === "quarantined" && <span className="text-amber-300">격리</span>}
+                      {c.approval_status === "quarantined" && <span className="text-amber-300">검색 제외</span>}
                       {editable && !editing && <button className="btn-ghost ml-auto py-0.5 text-xs" onClick={() => setEdit({ ...edit, [c.chunk_id]: c.text })}>인라인 수정</button>}
                     </div>
                     {editing ? (

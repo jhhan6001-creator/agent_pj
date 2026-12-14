@@ -1,0 +1,200 @@
+// Platform 1.7.0 일정 달력 「연간(간트)」 — 유료 라이선스 없이 그린 경량 12개월 타임라인
+//  - 요약 헤더: [◀ 2026년 ▶] [오늘로 이동] · 트랙 필터 · 전체 · 진행 중 · 완료 · 병목·지연 카운터(누르면 필터)
+//  - 행: 과제명 + 트랙 + 진행률 / 막대: 시작(첫 기록일) ~ 목표 종료(마지막 마일스톤 또는 헌장 목표 기간)
+//    완료 구간(진행률만큼 채움) · 잔여 구간(테두리) · 병목·지연 구간 앰버/레드 해칭 · 마일스톤 ◆ · 오늘 세로선
+//  - 모바일: 과제명 열 고정 + 12개월 가로 스크롤 + [1분기]…[4분기] [오늘] 점프
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { api, type AnnualPlan, type AnnualRow, type ProjectSegments } from "../api/client";
+import AdaptiveInspector from "./AdaptiveInspector";
+import { TrackIcon } from "./Glyphs";
+
+type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
+type Filter = "" | "active" | "done" | "delayed";
+const MONTHS = ["1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"];
+const STATUS_LABEL: Record<AnnualRow["status"], string> = { active: "진행 중", done: "완료", delayed: "병목·지연" };
+
+const daysIn = (y: number) => ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 366 : 365);
+/** 'YYYY-MM-DD' → 해당 연도 안의 위치(0~1). 연도 밖이면 0 또는 1로 자른다 — 순수 함수 */
+export function yearFrac(iso: string, year: number): number {
+  const d = Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
+  const f = (d - Date.UTC(year, 0, 1)) / 86400000 / daysIn(year);
+  return Math.min(1, Math.max(0, f));
+}
+/** 막대 위치(%) — 끝 날짜는 그날 하루를 포함한다 */
+export function barSpan(start: string, end: string, year: number): { left: number; width: number } {
+  const a = yearFrac(start, year);
+  const b = Math.min(1, yearFrac(end, year) + 1 / daysIn(year));
+  return { left: a * 100, width: Math.max(0.6, (b - a) * 100) };
+}
+
+export default function AnnualGanttView({ tick, onOpen, mobile, toast }: { tick: number; onOpen: (id: string) => void; mobile: boolean; toast: Toast }) {
+  const [year, setYear] = useState(new Date().getFullYear());
+  const [plan, setPlan] = useState<AnnualPlan | null>(null);
+  const [segs, setSegs] = useState<ProjectSegments[]>([]);
+  const [filter, setFilter] = useState<Filter>("");
+  const [track, setTrack] = useState("");
+  const [sel, setSel] = useState<AnnualRow | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+
+  const load = useCallback(() => {
+    api.annual(year).then(setPlan).catch((e) => toast(e.message, "err"));
+    api.segments().then(setSegs).catch(() => undefined);
+  }, [year, toast]);
+  useEffect(() => { load(); }, [load, tick]);
+
+  const pct = (pid: string) => segs.find((s) => s.project_id === pid)?.progress_pct;
+  const tracks = useMemo(() => Array.from(new Set((plan?.rows ?? []).map((r) => r.track_name).filter(Boolean))), [plan]);
+  const rows = (plan?.rows ?? []).filter((r) => (!filter || r.status === filter) && (!track || r.track_name === track));
+  const todayFrac = plan && plan.today.startsWith(String(year)) ? yearFrac(plan.today, year) : null;
+  const monthW = mobile ? 84 : 0; // 모바일은 달마다 84px 고정 → 가로 스크롤
+  const nameW = mobile ? 132 : 240;
+
+  const jump = (frac: number) => {
+    const el = scroller.current;
+    if (!el) return;
+    const timeline = el.scrollWidth - nameW;
+    el.scrollTo({ left: Math.max(0, frac * timeline - 16), behavior: "smooth" });
+  };
+  const goToday = () => {
+    const y = new Date().getFullYear();
+    if (y !== year) setYear(y);
+    window.setTimeout(() => jump(yearFrac(new Date().toLocaleDateString("sv-SE"), y) - 0.04), y !== year ? 400 : 0);
+  };
+
+  const s = plan?.summary;
+  const counter = (f: Filter, label: string, n: number | undefined, tone = "text-zinc-100") => (
+    <button onClick={() => setFilter(filter === f ? "" : f)} aria-pressed={filter === f}
+      className={`flex min-w-[6.5rem] flex-1 flex-col justify-center border-r border-line px-4 py-2.5 text-left transition-colors max-md:min-w-[25%] max-md:px-3 ${filter === f ? "bg-ink-850" : "hover:bg-ink-900"}`}>
+      <span className="text-xs text-zinc-400">{label}</span>
+      <span className={`mono text-xl font-semibold tabular-nums ${n ? tone : "text-zinc-500"}`}>{n ?? "-"}</span>
+    </button>
+  );
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-stretch border border-line bg-ink-900">
+        <div className="flex items-center gap-1 border-r border-line px-2 py-2 max-md:w-full max-md:border-b max-md:border-r-0">
+          <button className="touch-icon text-zinc-300" onClick={() => setYear(year - 1)} aria-label="이전 연도"><ChevronLeft className="h-5 w-5" /></button>
+          <span className="mono min-w-[4.5rem] text-center text-lg font-semibold text-zinc-100">{year}년</span>
+          <button className="touch-icon text-zinc-300" onClick={() => setYear(year + 1)} aria-label="다음 연도"><ChevronRight className="h-5 w-5" /></button>
+          <button className="btn-ghost ml-1 px-2.5 py-1 text-sm max-md:ml-auto" onClick={goToday}>오늘로 이동</button>
+        </div>
+        {counter("", "전체 과제", s?.total)}
+        {counter("active", "진행 중", s?.active)}
+        {counter("done", "완료", s?.done)}
+        {counter("delayed", "병목·지연", s?.delayed, "text-[#F59E0B]")}
+        {tracks.length > 1 && (
+          <div className="flex items-center px-3 py-2 max-md:w-full max-md:border-t max-md:border-line">
+            <select className="input h-9 w-48 py-0 max-md:w-full" value={track} onChange={(e) => setTrack(e.target.value)} aria-label="트랙 필터">
+              <option value="">전체 트랙</option>
+              {tracks.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </div>
+        )}
+      </div>
+
+      {mobile && (
+        <div className="grid grid-cols-5 gap-1" role="group" aria-label="분기 이동">
+          {[0, 1, 2, 3].map((q) => <button key={q} className="btn-ghost min-h-[44px] justify-center px-0 text-sm" onClick={() => jump(q * 0.25)}>{q + 1}분기</button>)}
+          <button className="btn-ghost min-h-[44px] justify-center px-0 text-sm" onClick={goToday}>오늘</button>
+        </div>
+      )}
+
+      <div ref={scroller} className="relative overflow-x-auto border border-line bg-ink-950" role="region" aria-label={`${year}년 연간 일정`}>
+        <div style={mobile ? { width: nameW + monthW * 12 } : { minWidth: 960 }}>
+          {/* 월 머리글 */}
+          <div className="sticky top-0 z-[2] flex h-9 border-b border-line bg-ink-900 text-xs text-zinc-400">
+            <div className="sticky left-0 z-[3] flex shrink-0 items-center border-r border-line bg-ink-900 px-3" style={{ width: nameW }}>과제</div>
+            <div className="relative flex flex-1">
+              {MONTHS.map((m, i) => (
+                <div key={m} className={`flex flex-1 items-center border-r border-line/60 px-2 last:border-r-0 ${i % 3 === 0 ? "border-l border-l-line-strong" : ""}`}
+                  style={mobile ? { width: monthW, flex: "none" } : undefined}>{m}</div>
+              ))}
+            </div>
+          </div>
+          {!plan && <div className="px-4 py-8 text-center text-sm text-zinc-400">불러오는 중…</div>}
+          {plan && rows.length === 0 && <div className="px-4 py-8 text-center text-sm text-zinc-400">{year}년에 표시할 과제가 없습니다.</div>}
+          {rows.map((r) => {
+            const span = barSpan(r.start, r.end, year);
+            const p = r.status === "done" ? 100 : pct(r.project_id) ?? 0;
+            return (
+              <div key={r.project_id} className="group flex min-h-[52px] border-b border-line last:border-b-0">
+                <button className="sticky left-0 z-[1] flex shrink-0 flex-col justify-center gap-0.5 border-r border-line bg-ink-950 px-3 py-1.5 text-left group-hover:bg-ink-900"
+                  style={{ width: nameW }} onClick={() => setSel(r)}>
+                  <span className="w-full truncate text-sm text-zinc-100">{r.project_name}</span>
+                  <span className="flex w-full items-center gap-1.5 text-xs text-zinc-400">
+                    <TrackIcon type={r.track_type} name={r.track_name} size={14} />
+                    <span className="min-w-0 truncate max-md:hidden">{r.track_name}</span>
+                    <span className="mono ml-auto tabular-nums text-zinc-300">{p}%</span>
+                  </span>
+                </button>
+                <div className="relative flex-1 group-hover:bg-ink-900/60">
+                  {/* 분기 구분선 */}
+                  {[1, 2, 3].map((q) => <div key={q} className="absolute inset-y-0 w-px bg-[#1F1F25]" style={{ left: `${q * 25}%` }} aria-hidden />)}
+                  <button className="absolute top-1/2 h-4 -translate-y-1/2 text-left" style={{ left: `${span.left}%`, width: `${span.width}%` }}
+                    onClick={() => setSel(r)} aria-label={`${r.project_name} ${r.start} ~ ${r.end}${r.estimated ? " (종료일 추정)" : ""} · ${STATUS_LABEL[r.status]} · 진행률 ${p}%`}
+                    title={`${r.project_name}\n${r.start} ~ ${r.end}${r.estimated ? " (종료일 추정: 시작 후 12주)" : ""}\n${STATUS_LABEL[r.status]} · 진행률 ${p}%`}>
+                    <span className={`absolute inset-0 border ${r.status === "done" ? "border-zinc-600" : r.estimated ? "border-dashed border-zinc-500" : "border-zinc-400"}`} />
+                    <span className={`absolute inset-y-0 left-0 ${r.status === "done" ? "bg-zinc-600" : "bg-zinc-300"}`} style={{ width: `${p}%` }} />
+                  </button>
+                  {r.bottlenecks.map((b) => {
+                    const bs = barSpan(b.start, b.end, year);
+                    if (bs.left >= 100 || (b.end < `${year}-01-01`)) return null;
+                    return <span key={b.id} className={`pointer-events-none absolute top-1/2 h-4 -translate-y-1/2 border ${b.alert === "red" ? "gantt-hatch-red border-[#E94F45]" : "gantt-hatch-amber border-[#F59E0B]"} ${b.open ? "" : "opacity-50"}`}
+                      style={{ left: `${bs.left}%`, width: `${bs.width}%` }} title={`병목: ${b.title}`} aria-hidden />;
+                  })}
+                  {r.milestones.filter((m) => m.date.startsWith(String(year))).map((m) => (
+                    <span key={m.id || m.date + m.title} className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-zinc-100"
+                      style={{ left: `${yearFrac(m.date, year) * 100}%`, background: m.done ? "transparent" : "#FAFAFA", marginTop: -11 }}
+                      title={`◆ ${m.title} (${m.date})${m.done ? " · 완료" : ""}`} aria-hidden />
+                  ))}
+                  {todayFrac !== null && <div className="pointer-events-none absolute inset-y-0 w-px bg-brand" style={{ left: `${todayFrac * 100}%` }} aria-hidden />}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-400">
+        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-6 bg-zinc-300" />완료 구간</span>
+        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-6 border border-zinc-400" />남은 구간</span>
+        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-6 border border-dashed border-zinc-500" />종료일 추정</span>
+        <span className="inline-flex items-center gap-1.5"><span className="gantt-hatch-amber inline-block h-3 w-6 border border-[#F59E0B]" />병목·지연</span>
+        <span className="inline-flex items-center gap-1.5"><span className="gantt-hatch-red inline-block h-3 w-6 border border-[#E94F45]" />경보</span>
+        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rotate-45 border border-zinc-100 bg-[#FAFAFA]" />마일스톤</span>
+        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-px bg-brand" />오늘</span>
+      </div>
+
+      <AdaptiveInspector open={!!sel} onClose={() => setSel(null)} label="과제 일정 상세" kicker="연간 일정" bodyClass=""
+        title={sel?.project_name ?? ""}
+        footer={sel ? <button className="btn-primary" onClick={() => { const id = sel.project_id; setSel(null); onOpen(id); }}>과제 열기<ArrowUpRight className="h-4 w-4" /></button> : undefined}>
+        {sel && (
+          <div className="space-y-4 px-5 py-4 text-sm">
+            <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-2">
+              <dt className="text-zinc-400">트랙</dt><dd className="text-zinc-200">{sel.track_name || "-"}</dd>
+              <dt className="text-zinc-400">기간</dt><dd className="mono text-zinc-200">{sel.start} ~ {sel.end}{sel.estimated ? " (종료일 추정)" : ""}</dd>
+              <dt className="text-zinc-400">상태</dt><dd className="text-zinc-200">{STATUS_LABEL[sel.status]}</dd>
+              <dt className="text-zinc-400">진행률</dt><dd className="mono text-zinc-200">{sel.status === "done" ? 100 : pct(sel.project_id) ?? 0}%</dd>
+            </dl>
+            <div>
+              <div className="label">마일스톤 ({sel.milestones.length})</div>
+              {sel.milestones.length ? <ul className="divide-y divide-line border-y border-line">{sel.milestones.map((m) => (
+                <li key={m.id || m.date + m.title} className="flex items-center gap-2 py-1.5"><span className="mono w-24 shrink-0 text-zinc-400">{m.date}</span>
+                  <span className={`min-w-0 flex-1 ${m.done ? "text-zinc-500 line-through" : "text-zinc-200"}`}>{m.title}</span></li>))}</ul>
+                : <p className="text-zinc-400">등록된 마일스톤이 없습니다.</p>}
+            </div>
+            {sel.bottlenecks.length > 0 && (
+              <div>
+                <div className="label">병목·지연 ({sel.bottlenecks.length})</div>
+                <ul className="divide-y divide-line border-y border-line">{sel.bottlenecks.map((b) => (
+                  <li key={b.id} className="flex items-center gap-2 py-1.5"><span className="mono w-44 shrink-0 text-zinc-400">{b.start} ~ {b.end}</span>
+                    <span className={`min-w-0 flex-1 ${b.open ? "text-amber-200" : "text-zinc-500"}`}>{b.title}{b.open ? "" : " (해소)"}</span></li>))}</ul>
+              </div>
+            )}
+          </div>
+        )}
+      </AdaptiveInspector>
+    </div>
+  );
+}

@@ -121,6 +121,22 @@ export interface Project {
   bottleneck_alert?: "" | "amber" | "red";
 }
 
+// Platform 1.7.0: 현황 홈 라이브 오피스 캐릭터 꾸미기 (이메일별 서버 저장)
+export type OfficePreset = "minimal" | "pixel" | "mascot" | "geometric";
+export interface AgentLook { color?: string; accessory?: string; nickname?: string; avatar?: string }
+export interface UiPrefs {
+  preset: OfficePreset; office_collapsed: boolean; agents: Record<string, AgentLook>; updated_at?: string;
+  presets?: string[]; accessories?: string[];
+}
+// Platform 1.7.0: 연간(간트) 보기
+export interface AnnualRow {
+  project_id: string; project_name: string; project_code: string; track_type: string; track_name: string;
+  start: string; end: string; estimated: boolean; status: "active" | "done" | "delayed";
+  milestones: { id: string; title: string; date: string; done: boolean }[];
+  bottlenecks: { id: string; title: string; start: string; end: string; alert: string; open: boolean }[];
+}
+export interface AnnualPlan { year: number; today: string; rows: AnnualRow[]; summary: { total: number; active: number; done: number; delayed: number } }
+
 // v0.61: 실패·중단·비용 차단된 실행은 [이 단계부터 재시도] 가능
 export const RETRYABLE_RUN = ["error", "cancelled", "blocked", "interrupted", "failed"];
 
@@ -681,6 +697,13 @@ export const api = {
   newIdea: (name: string, note = "") => req<{ project_id: string }>("POST", "/api/ideas", { name, note }),
   promoteDraft: (projectId: string) => req<PromoteDraft>("GET", `/api/projects/${enc(projectId)}/promote-draft`),
   generateDraft: (projectId: string) => req<PromoteDraft>("POST", `/api/projects/${enc(projectId)}/promote-draft`),
+  // Platform 1.7.0
+  uiPrefs: () => req<UiPrefs>("GET", "/api/me/ui-prefs"),
+  putUiPrefs: (body: Omit<UiPrefs, "updated_at" | "presets" | "accessories">) => req<UiPrefs>("PUT", "/api/me/ui-prefs", body),
+  annual: (year: number) => req<AnnualPlan>("GET", `/api/calendar/annual?year=${year}&${testQ()}`),
+  recentEvents: (limit = 60) => req<ExecEvent[]>("GET", `/api/events?limit=${limit}`),
+  uploadPhoto: (projectId: string, body: { name: string; data_url: string; caption: string }) =>
+    req<{ ok: boolean; stored_name: string; slack: boolean }>("POST", `/api/projects/${enc(projectId)}/photos`, body),
   promoteWith: (projectId: string, body: { track_type: string; run_research: boolean; project_code: string; brief_updates: Partial<Brief> }) =>
     req<{ status: string }>("POST", `/api/projects/${enc(projectId)}/promote`, body),
 };

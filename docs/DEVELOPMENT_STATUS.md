@@ -2,13 +2,24 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
-## 2026-12-14 KST · Claude Code · 비용 차트 톤 (Platform 1.6.2)
+## 2026-12-14 KST · Claude Code · 비용 차트 톤 (Platform 1.7.1)
 
-브랜치 `claude/project-thread-258qkk`, 기준 커밋 `e0cfedb`(main, PR 30 병합). 사용자가 PR 30 때 "Codex 1.3.0 병합 이후 후속 PR"로 승인한 R10이다. 바꾼 파일은 `dashboard/src/components/CostPanel.tsx` 하나(관리자 콘솔 안, Codex 영역)와 버전·이력 문서뿐이다. Platform 1.6.1 → 1.6.2.
+브랜치 `claude/project-thread-258qkk`, 기준 커밋 `e0cfedb`(main, PR 30 병합). 사용자가 PR 30 때 "Codex 1.3.0 병합 이후 후속 PR"로 승인한 R10이다. 바꾼 파일은 `dashboard/src/components/CostPanel.tsx` 하나(관리자 콘솔 안, Codex 영역)와 버전·이력 문서뿐이다. 처음 1.6.1 → 1.6.2로 제안했다가 main `bac4ccc`(PR 33, Platform 1.7.0)를 합치며 1.7.1로 다시 매겼다.
 
-- 자동: `tsc -b`, `npm run build` 성공·dist 갱신, 루트 `python -m pytest -q` 276 passed(경고 2, Linux Python 3.13), `git diff --check` 통과. 팔레트는 dataviz 검증 스크립트로 `--mode dark --surface #141417 --pairs all` 통과.
+- 자동: `tsc -b`, `npm run build` 성공·dist 갱신, 루트 `python -m pytest -q` 276 passed(경고 2, Linux Python 3.13), PR 33을 합친 뒤 291 passed, `git diff --check` 통과(생성 번들의 공백 줄 제외). 팔레트는 dataviz 검증 스크립트로 `--mode dark --surface #141417 --pairs all` 통과.
 - 모의 실행: 합성 비용 응답(14일, 제공사 3개)을 끼워 1440px 캡처, 툴팁 확인, 콘솔 오류 0.
 - 미검증: 실제 비용 기록이 쌓인 운영 화면.
+
+## 2026-12-14 KST · Claude Code · 라이브 오피스 · 모바일 현장 기능 · 연간 간트 (Platform 1.7.0)
+
+브랜치 `claude/project-thread-9096ba`, 기준 커밋 `e0cfedb`(main, PR 30). 사용자 명세 「Platform 1.7.2」를 구현했다. 명세 기준인 Platform 1.7.1·Connect 0.7.0은 main에 없어 1.6.1 → 1.7.0으로 매겼다(Engine 2.1.0·Connect 0.6.0 유지). 열린 PR 31(비용 차트, 1.6.2 제안)과 같은 파일은 고치지 않았다. 먼저 병합되는 쪽 기준으로 번호를 다시 맞춘다. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.7.0, 결정은 [ADR 012](adr/012-mobile-connect-and-ui-prefs.md).
+
+- 자동: 루트 `python -m pytest -q` 291 passed(경고 2, Linux Python 3.13, 새 `tests/test_platform_170.py` 15개 포함). 세션 만료 문구가 바뀌어 `tests/test_v091.py`의 문구 확인 1줄을 새 문구로 고쳤다. dashboard `npm ci`·`npm run build` 성공(큰 번들 경고), `tsc -b` 통과, dist 갱신.
+- 모의 실행: `run.py --mode api --mock`에 합성 과제 5·마일스톤 8·병목 2·실행 이벤트 10을 넣고 Chromium 1440px와 iPhone 13 에뮬레이션으로 라이브 오피스, 캐릭터 꾸미기 저장, 연간 간트(분기 이동 포함), 판단함, 퀵 시트, 빠른 입력을 확인했다. 콘솔 오류 0(로컬 모의 계정의 Connect 403 제외), 모바일 가로 넘침 0(scrollWidth 390 = 화면 폭). 겹친 구역 이름·말풍선과 시각 표기는 화면을 보고 고쳤다.
+- 손댄 Codex 영역: `MyAiConnectionPage.tsx`의 Connect 패널에 모바일 잠금과 오류 시 목록 유지만 추가했다. PC 화면 흐름, Connect 서버 API, 관리자 콘솔, CostPanel은 그대로다.
+- 미검증: 실제 폰(iOS Safari 뒤로가기 몸짓, 카메라 캡처, 음성 인식 권한, 진동), PWA 백그라운드 복귀, 실제 Cloudflare Access 만료, 실사용 이벤트량에서의 오피스 성능, 실제 Windows 화면. `sloplint --render`는 이 환경에 없어 실행하지 못했다.
+- 범위 밖으로 남긴 것: 명세 2.4·3.1의 GPT·Claude 모델·Effort 개인 설정과 그 컨트롤(1.7.1 기능이 main에 없음), 사진의 지식창고 자동 등록(유료 비전 호출), 음성 메모의 AI 구조화(규칙 기반으로 대체).
+- 다음 행동: 폰 실사용 확인, Codex가 모델·Effort 설정 API를 올리면 퀵 시트에 연결, 음성 인식 외부 처리 허용 여부 결정.
 
 ## 2026-12-14 KST · Claude Code · 대시보드 가독성 (Platform 1.6.1)
 

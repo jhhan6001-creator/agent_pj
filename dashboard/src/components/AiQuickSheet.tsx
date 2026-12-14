@@ -1,0 +1,93 @@
+// Platform 1.7.0 모바일 상단 헤더 우측 「내 AI 연결」 칩 + 퀵 바텀시트
+//  - 칩: AI 글자 + PC 상태 점 (● 온라인 · ○ 오프라인 · ▲ 세션 만료). 누르면 페이지 이동 없이 시트로 상태 · 대기열 확인
+//  - 시트: 로그인 이메일 · 연결된 PC 이름과 상태 · 현재 작업 · 개인 구독 허용 여부 (1열 스택)
+//  - 모바일에서는 PC 해제 · 새 연결 코드 발급 · 사용 PC 변경을 잠근다(읽기 전용). 상태 조회 API 만 부른다.
+import { useCallback, useEffect, useState } from "react";
+import { ChevronRight, Lock, RefreshCw } from "lucide-react";
+import { api, fmtAgo, SESSION_EXPIRED, type ConnectStatus } from "../api/client";
+import { useAuth } from "../context/AuthContext";
+import { EXPIRED_KEEP_TEXT, connectView } from "../lib/connectView";
+import { useSessionExpired } from "../lib/apiClient";
+import MobileBottomSheet from "./MobileBottomSheet";
+import { StatusMark } from "./Glyphs";
+
+const JOB: Record<string, string> = {
+  pending: "PC 승인 대기", running: "실행 중", decline: "PC에서 거절", withheld: "결과 공유 안 함",
+  quota: "GPT 한도 도달", failed: "실행 실패", complete: "답변 도착",
+};
+
+export default function AiQuickSheet({ onOpenFull }: { onOpenFull: () => void }) {
+  const { me, can } = useAuth();
+  const expired = useSessionExpired();
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState<ConnectStatus | null>(null);
+  const [error, setError] = useState("");
+  const allowed = can("use_personal_llm");
+  const load = useCallback(() => {
+    if (!allowed) return;
+    api.connectStatus().then((d) => { setData(d); setError(""); })
+      .catch((e: Error) => { setError(e.message || "확인 실패"); }); // 실패해도 이전 PC 목록을 지우지 않는다
+  }, [allowed]);
+  useEffect(() => { load(); const t = window.setInterval(load, 30000); return () => window.clearInterval(t); }, [load]);
+  useEffect(() => { if (open) load(); }, [open, load]);
+  if (!allowed) return null;
+  const view = connectView(data, error === SESSION_EXPIRED ? "" : error, expired || error === SESSION_EXPIRED);
+  const dot = view.kind === "online" ? <StatusMark shape="ok" className="text-[#01B2BA]" />
+    : view.kind === "expired" || view.kind === "error" ? <StatusMark shape="warn" className="text-amber-500" />
+      : <StatusMark shape="idle" className="text-zinc-500" />;
+
+  return (
+    <>
+      <button onClick={() => setOpen(true)} aria-label={`내 AI 연결: ${view.label}`}
+        className="touch flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-line-strong px-2 text-xs text-zinc-200 active:bg-[#1C1C21]">
+        <span className="font-mono text-[0.7rem] font-semibold tracking-tight text-zinc-300">AI</span>{dot}
+        <span className="max-w-[5.5rem] truncate">{view.kind === "online" || view.kind === "offline" ? view.host : view.kind === "none" ? "PC 없음" : view.kind === "expired" ? "세션 만료" : view.kind === "loading" ? "…" : view.kind === "forbidden" ? "권한 없음" : "확인"}</span>
+      </button>
+      <MobileBottomSheet open={open} onClose={() => setOpen(false)} title="내 AI 연결" kicker="빠른 확인">
+        <div className="divide-y divide-line">
+          <div className="px-4 py-3 text-sm">
+            <div className="text-xs text-zinc-400">로그인 계정</div>
+            <div className="break-all text-zinc-100">{me?.email || "(로컬 접속)"}</div>
+          </div>
+          {view.kind === "expired" && (
+            <div role="alert" className="flex items-center gap-3 bg-[#1A0B0E] px-4 py-3 text-sm text-rose-200">
+              <span className="min-w-0 flex-1">{EXPIRED_KEEP_TEXT}</span>
+              <button className="btn touch shrink-0 bg-[#FAFAFA] text-[#09090B]" onClick={() => window.location.reload()}><RefreshCw className="h-4 w-4" />다시 로그인</button>
+            </div>
+          )}
+          {view.kind === "error" && <div className="px-4 py-3 text-sm text-amber-300">PC 상태를 지금 확인하지 못했습니다. 서버의 PC 연결은 그대로 유지됩니다. <button className="underline" onClick={load}>다시 확인</button></div>}
+          {view.kind === "forbidden" && <div className="px-4 py-3 text-sm text-zinc-300">개인 AI 연결 권한이 없습니다. 팀장에게 요청하세요.</div>}
+          {view.kind === "none" && <div className="px-4 py-3 text-sm text-zinc-300">아직 연결된 PC가 없습니다. PC 연결은 회사 PC의 대시보드에서 진행하세요.</div>}
+          {(data?.devices ?? []).map((d) => (
+            <div key={d.id} className="space-y-2 px-4 py-3">
+              {/* 1열 스택: 상태 + 이름 / 버전·확인 시각 / 현재 작업 */}
+              <div className="flex items-center gap-2 text-base">
+                <StatusMark shape={d.online ? "ok" : "idle"} className={d.online ? "text-[#01B2BA]" : "text-zinc-500"} />
+                <span className="min-w-0 flex-1 truncate font-semibold text-zinc-100">{d.hostname}</span>
+                <span className={`text-sm ${d.online ? "text-[#67D4D9]" : "text-zinc-400"}`}>{d.online ? "온라인" : "오프라인"}</span>
+              </div>
+              <div className="text-xs text-zinc-400">Connect v{d.version} · 마지막 확인 {fmtAgo(new Date(d.seen * 1000).toISOString())}{data?.route === d.id ? " · AX 작업에 사용 중" : ""}</div>
+              <div className="flex min-h-[44px] items-center rounded-sm border border-line px-3 text-sm">
+                {d.job ? <span className="text-zinc-200">{d.job.provider === "claude" ? "Claude 웹" : "GPT"} · {JOB[d.job.state] ?? d.job.state}</span>
+                  : <span className="text-zinc-400">대기열 비어 있음</span>}
+              </div>
+            </div>
+          ))}
+          {data && (
+            <div className="grid grid-cols-2 divide-x divide-line text-sm">
+              <div className="px-4 py-3"><div className="text-xs text-zinc-400">GPT 개인 구독</div><div className={data.codex_allowed ? "text-zinc-100" : "text-zinc-500"}>{data.codex_allowed ? "사용 허용" : "제한됨"}</div></div>
+              <div className="px-4 py-3"><div className="text-xs text-zinc-400">Claude 개인 구독</div><div className={data.claude_allowed ? "text-zinc-100" : "text-zinc-500"}>{data.claude_allowed ? "사용 허용" : "제한됨"}</div></div>
+            </div>
+          )}
+          <div className="flex items-start gap-2 px-4 py-3 text-xs text-zinc-400">
+            <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            모바일에서는 실수로 연결이 끊기지 않도록 PC 등록 해제 · 새 연결 코드 · 사용 PC 변경을 잠갔습니다. 변경은 PC 화면에서 하세요.
+          </div>
+          <button className="touch flex w-full items-center gap-2 px-4 py-3 text-left text-sm text-zinc-200 active:bg-[#1C1C21]" onClick={() => { setOpen(false); onOpenFull(); }}>
+            <span className="flex-1">내 AI 연결 전체 화면</span><ChevronRight className="h-4 w-4 text-zinc-400" />
+          </button>
+        </div>
+      </MobileBottomSheet>
+    </>
+  );
+}

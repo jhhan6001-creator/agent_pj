@@ -7,6 +7,7 @@ import {
 import { Bot, GitBranch, History, RotateCcw, ShieldCheck, Square, UserCheck, Workflow } from "lucide-react";
 import { api, fmtTime, RETRYABLE_RUN, type BusEvent, type ExecEvent, type FlowNodeData, type Pipeline, type Project } from "../api/client";
 import { Card, Empty, STATUS_META, StatusPill } from "../components/ui";
+import { useIsMobile } from "../hooks/useIsMobile";
 
 type AgentNode = Node<FlowNodeData, "agent">;
 
@@ -35,6 +36,42 @@ function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
 
 const nodeTypes = { agent: AgentNodeView };
 
+/** 1.7.0 모바일(767px 이하): React Flow 대신 세로 아코디언 타임라인 — 터치 스크롤과 충돌하지 않고 노드가 겹치지 않는다 */
+export function orderNodes<T extends { position: { x: number; y: number } }>(nodes: T[]): T[] {
+  return [...nodes].sort((a, b) => a.position.x - b.position.x || a.position.y - b.position.y);
+}
+
+function MobileFlow({ nodes, events, sel, setSel }: { nodes: AgentNode[]; events: ExecEvent[]; sel: string; setSel: (id: string) => void }) {
+  return (
+    <ol className="relative divide-y divide-line" aria-label="에이전트 진행 단계">
+      {orderNodes(nodes).map((n, i) => {
+        const open = sel === n.id;
+        const evs = events.filter((e) => (["router", "reviewer", "human_gate"].includes(n.id) ? e.agent_id === n.id : e.task_id === n.id)).slice(-5).reverse();
+        return (
+          <li key={n.id}>
+            <button className="flex min-h-[52px] w-full items-center gap-3 px-4 py-2 text-left active:bg-[#1C1C21]" aria-expanded={open}
+              onClick={() => setSel(open ? "" : n.id)}>
+              <span className="mono w-5 shrink-0 text-xs text-zinc-500">{i + 1}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-base text-zinc-100">{n.data.label}</span>
+                <span className="block truncate text-xs text-zinc-400">{n.data.squad ? SQUAD_TAG[n.data.squad] ?? n.data.squad : n.data.kind === "gate" ? "팀장 승인" : n.data.kind === "reviewer" ? "교차 모델 검토" : "의도 분석"}</span>
+              </span>
+              <StatusPill status={n.data.status} />
+            </button>
+            {open && (
+              <div className="space-y-2 bg-ink-900 px-4 pb-3 pt-1 text-sm">
+                {n.data.message && <p className="text-zinc-300">{n.data.message}</p>}
+                {n.data.instruction && <p className="text-xs text-zinc-400">지시: {n.data.instruction}</p>}
+                {evs.map((e) => <div key={e.id} className="flex gap-2 text-xs"><span className="mono text-zinc-500">{fmtTime(e.created_at)}</span><span className="text-zinc-300">{e.message || e.status}</span></div>)}
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 interface Props {
   projectId: string;
   project?: Project;
@@ -45,6 +82,7 @@ interface Props {
 
 export default function LivePipeline({ projectId, project, tick, progress, toast }: Props) {
   const canRun = useAuth().can("run_commands");
+  const mobile = useIsMobile();
   const [data, setData] = useState<Pipeline | null>(null);
   const [runId, setRunId] = useState<string>("");
   const [sel, setSel] = useState<string>("");
@@ -149,11 +187,11 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
           right={<>
             {project?.busy && canRun && (
               <button className="btn-ghost border-rose-700 py-1 text-xs text-rose-200 hover:bg-rose-950" onClick={stopRun} disabled={busyBtn}
-                title="실행 중인 에이전트 파이프라인을 즉시 안전하게 멈춥니다">
+                title="실행 중인 AI 분석 단계를 즉시 안전하게 멈춥니다">
                 <Square className="h-3.5 w-3.5" /> 작업 중단
               </button>
             )}
-            <select className="input w-80 py-1 text-xs" value={runId} onChange={(e) => setRunId(e.target.value)}>
+            <select className="input w-80 py-1 text-xs max-md:w-full" value={runId} onChange={(e) => setRunId(e.target.value)}>
               <option value="">최신 실행 (실시간 따라가기)</option>
               {data?.runs.map((r) => (
                 <option key={r.run_id} value={r.run_id}>
@@ -175,8 +213,12 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
               </button>
             </div>
           )}
-          <div className="h-[560px]">
+          <div className={mobile ? "" : "h-[560px]"}>
             {error ? (
+              <Empty>{error}</Empty>
+            ) : mobile && data?.run ? (
+              <MobileFlow nodes={nodes} events={data.events} sel={sel} setSel={setSel} />
+            ) : error ? (
               <Empty>{error}</Empty>
             ) : !data?.run ? (
               <Empty art="flow">아직 실행 기록이 없습니다. Slack 이나 관제판에서 지시하면 여기에서 노드가 실시간으로 움직입니다.</Empty>
