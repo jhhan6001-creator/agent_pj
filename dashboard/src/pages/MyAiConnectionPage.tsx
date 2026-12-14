@@ -728,7 +728,8 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
   };
 
   const pill = loginWaiting ? <StatePill s="busy">로그인 중</StatePill> : checkJob ? <StatePill s="busy">응답 확인 중</StatePill>
-    : on && checkFailed ? <StatePill s="warn">응답 확인 실패</StatePill> : on ? <StatePill s="done">연결 완료</StatePill>
+    : checkFailed ? <StatePill s="warn">응답 확인 실패</StatePill>
+    : on ? (lastCheck?.ok ? <StatePill s="done">연결 완료</StatePill> : <StatePill s="warn">응답 미확인</StatePill>)
     : loggedIn ? <StatePill s="warn">사용 꺼짐</StatePill> : <StatePill s="off">미연결</StatePill>;
 
   let body: ReactNode;
@@ -751,9 +752,8 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
       ["계정 확인", ago(acct!.checked_at)],
     ]} />
     {!acct!.plan && acct!.account && provider === "codex" && <p className="text-xs text-zinc-400">요금제가 보이지 않으면 PC의 Codex를 최신 버전으로 업데이트한 뒤 ‘계정 다시 읽기’를 누르세요.</p>}
-    {checkFailed && on && <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-400/30 px-4 py-3 text-sm text-amber-200">
-      응답을 확인하지 못했습니다. 로그인 · 사용 한도를 확인한 뒤 다시 시도하세요.
-      <button className="btn-ghost touch ml-auto" disabled={!!busy || mobile || !canRecheck} onClick={recheck}>{busy === "check" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}다시 확인</button></div>}
+    {on && !checkJob && !lastCheck?.ok && <button className="btn-ghost touch" disabled={!!busy || mobile || !canRecheck} onClick={recheck}>
+      {busy === "check" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}{checkFailed ? "다시 확인" : "응답 확인"}</button>}
     {!on && <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-400/30 px-4 py-3 text-sm text-amber-200">
       PC에 로그인되어 있지만 AX 작업에 아직 쓰지 않습니다.
       <button className="btn-primary touch ml-auto" disabled={!!busy || mobile} onClick={connect}>이 PC로 {b.label} 사용</button></div>}
@@ -762,6 +762,7 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
     {provider === "codex" && <p className="text-xs text-zinc-400">Codex에서 지원하도록 설정한 옵션입니다. 연결 확인은 계정의 기본 모델과 추론 설정으로 진행합니다.</p>}
   </>;
   else body = <>
+    {checkFailed && <p className="text-sm text-[#E94F45]">{lastCheck.detail}</p>}
     <p className="text-sm leading-relaxed text-zinc-300">{b.plan} 로그인 페이지에서 내 계정으로 로그인하면 <b className="text-zinc-100">{device.hostname}</b>의 공식 {b.cli}가 로그인을 마치고, 응답 확인까지 자동으로 이어집니다. 로그인 정보는 그 PC에만 저장됩니다.</p>
     {acct && !acct.installed && <div className="space-y-2 text-sm">
       <p className="text-amber-300">이 PC에 {b.cli}가 없습니다. PowerShell에 아래 한 줄을 붙여 넣어 설치한 뒤 다시 누르세요.{provider === "codex" ? " (Node.js 필요)" : ""}</p>
