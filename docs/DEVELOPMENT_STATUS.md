@@ -4,13 +4,21 @@
 
 ## 2026-12-14 KST · Claude Code · 내 AI 구독 연결 · 로고 · 라이브 오피스 · 달력 여러 달 끌기 (Platform 1.8.1)
 
-브랜치 `claude/project-thread-k55334`, 기준 커밋 `edeb9c8`(main, PR 35). 대시보드만 바꿨다. Connect 0.8.0 · Engine 2.1.0 유지, 서버 API · DB 변경 없음. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.8.1.
+브랜치 `claude/project-thread-k55334`, 기준 커밋 `edeb9c8`(main, PR 35). 대시보드만 바꿨다. Connect 0.8.0 유지, Engine은 main의 2.2.0(PR 36)을 합쳤다, 서버 API · DB 변경 없음. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.8.1.
 
 - 자동: 루트 `python -m pytest -q` 297 passed(경고 2, Linux Python 3.13). dashboard `tsc -b`·`npm run build` 성공(큰 번들 경고), dist 갱신.
 - 모의 실행: `run.py --mode api --mock`에 합성 실행 이벤트 8개 · Connect 기기 1대 · GPT 응답 확인 1건을 끼워 Chromium 1440px(배율 2)·iPhone 13 확인. 오피스 3초 측정 60fps, 말풍선 겹침 없음. 달력 12/14에서 끌어 오른쪽 아래에 머물자 12월 → 2월로 넘어가 12/14~2/15(64일) 요약표가 열림. 모바일 가로 넘침 0(390), 콘솔 오류 0(로컬 모의 계정 Connect 403 제외).
 - 미검증: 실제 Windows Edge·Chrome에서 오피스 체감 속도와 컨테이너 단위(cqw) 렌더링, 실제 트랙패드 끌기, 실제 폰, 실구독 연결 흐름, 운영 배포. `sloplint --render`는 이 환경에 없다.
 - 결정: 로고는 사용자가 준 이미지를 모양 · 색 변경 없이 벡터로 옮겨 연결 대상 표시에만 쓴다. Claude 작업의 PC 직접 실행(Connect 쪽 변경)은 이번 범위에서 뺐다. Claude 연결 상태 배지는 응답 확인 성공 전까지 「응답 확인 필요」로 둔다.
 - 다음 행동: 병합 · 자동 배포 후 /health 1.8.1 확인 → 내 AI 연결 맨 위 카드에서 GPT 서버 로그인 또는 PC 응답 확인, Claude 응답 확인을 한 번씩 실행.
+
+## 2026-12-14 KST · Antigravity · AX Engine 2.2.0 (Stage 2 멀티모달 LLM-RAG 및 시각 도면 PPT)
+
+브랜치 `feat/engine-2.2-stage2-multimodal-rag-ppt`, 기준 커밋 `edeb9c8`(main, PR 35 병합). Platform `1.8.0` · Connect `0.8.0`은 그대로 유지하고 코어 엔진만 `2.1.0` → **`2.2.0`**으로 올렸다. 내용은 [Engine 이력](CHANGELOG_ENGINE.md) 2.2.0.
+
+- 변경 범위: `mcp_servers/rag_server.py`(Markdown 표 보존 + 180자 오버랩 청킹, PDF 내장 도면·그래프 이미지 자동 추출 `figures/`, 경량 LLM 질의 확장 `RAG_LLM_ASSIST` + 벡터/어휘 하이브리드 재정렬), `core/schemas.py`·`mcp_servers/ppt_render.py`·`mcp_servers/ppt_builder_server.py`(`visual_figure` 레이아웃, 작업 공간 검증 비율 유지 이미지 삽입), `agents/registry.py`·`agents/prompts.py`(`_KNOWLEDGE_CHARS=1800`, 긴 PDF 다중 구간 발췌, `<available_visual_assets>` 주입), `core/engine.py`·`core/api_server.py`(`POST /api/projects/{id}/ppt/revise`의 `slide_no`·`attachments` 지원).
+- 자동: 새 테스트 `tests/test_engine_v22.py` 4개 포함 `python -m pytest -q` 통과 (Windows 11, Python 3.12), `git diff --check` 통과. 대시보드·Connect 파일 미변경.
+- 미검증: 실 LLM API 키 기반 `ENGINE_BENCHMARK.md` 정량 점수 측정, 운영 서버 배포 후 `/health`의 `engine_version = "2.2.0"` 확인.
 
 ## 2026-12-14 KST · Claude Code · 버전 점검 · Connect 자동 업데이트 · 응답 확인 (Platform 1.8.0 / Connect 0.8.0)
 

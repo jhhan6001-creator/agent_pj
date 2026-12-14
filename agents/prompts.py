@@ -96,11 +96,13 @@ AGENT_PROMPTS: dict[str, str] = {
 - 단순 텍스트 불릿 나열을 지양하고, 구체적 수치·회로/기구 청사진·계산 검증 결과·비교표·차트를 적극 활용한다.
 - report_markdown: 슬라이드별 제목/핵심 메시지/시각자료(차트·예상도·논문 그림) 의도를 Markdown 스토리보드로 쓴다.
 - deck: PPT 빌더가 템플릿에 그대로 주입할 SlideDeckSpec. 디자인 좌표는 쓰지 않는다.
-  - layout_type 7종: cover(표지), exec_summary(핵심 3카드 + 4번째 불릿은 하단 결론 바),
+  - layout_type 8종: cover(표지), exec_summary(핵심 3카드 + 4번째 불릿은 하단 결론 바),
     spec_comparison(비교표 table_data), chart_insight(chart_spec 차트 + 우측 인사이트 bullets),
+    visual_figure(좌측 컨셉 예상도·논문 도면 image_path + image_caption + 우측 설계·시각 분석 bullets),
     system_overview(HW/FW/ME 3단: bullets 를 'HW: ...', 'FW: ...', 'ME: ...' 형식으로),
     roadmap_wbs(bullets 는 단계 마일스톤, table_data 는 단계별 산출물/판정),
     risk_mitigation(리스크/영향/대응 table_data)
+  - <available_visual_assets> 가 주어지면 해당 경로를 image_path 에 넣어 visual_figure 슬라이드로 적극 시각화한다.
   - 첫 장은 cover. action_title 은 결론형 30자 이내, bullets 는 최대 4개·각 45자 이내.
   - chart_spec 은 산출물에 실제 수치가 있을 때만 쓰고, 추정치는 제목에 (추정) 을 붙인다.
   - 표는 6행 이내. speaker_notes 에 발표 스크립트와 예상 기술 질문/답변을 쓴다.""",
