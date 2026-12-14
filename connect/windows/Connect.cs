@@ -1,12 +1,14 @@
 // RD-AX Connect for Windows 10/11, .NET Framework 4.8 (C# 5).
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -16,6 +18,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyVersion("__CONNECT_VERSION__.0")]
+[assembly: System.Reflection.AssemblyFileVersion("__CONNECT_VERSION__.1")]
 
 [DataContract]
 internal sealed class Payload {
@@ -48,6 +51,11 @@ internal sealed class ProviderReport {
     [DataMember] public string status;
 }
 
+internal sealed class UpdateHttpError : IOException {
+    public readonly HttpStatusCode Status;
+    public UpdateHttpError(HttpStatusCode status) { Status = status; }
+}
+
 internal static class DeviceApi {
     public const string Version = "__CONNECT_VERSION__";
     static readonly HttpClient Client = new HttpClient(new HttpClientHandler {
@@ -74,6 +82,7 @@ internal static class DeviceApi {
             }
             using (var response = await Client.SendAsync(request)) {
                 if (response.StatusCode == HttpStatusCode.Unauthorized) return null;
+                if (action == "update" && !response.IsSuccessStatusCode) throw new UpdateHttpError(response.StatusCode);
                 response.EnsureSuccessStatusCode();
                 using (var stream = await response.Content.ReadAsStreamAsync()) {
                     var result = (Reply)new DataContractJsonSerializer(typeof(Reply)).ReadObject(stream);
@@ -110,9 +119,26 @@ internal static class Updater {
 
     public static bool Valid(Reply info) {
         Version next;
-        return info != null && Version.TryParse(info.latest, out next) &&
+        return info != null && Version.TryParse(info.latest, out next) && next.Build >= 0 && next.Revision < 0 &&
             (info.package == "source" || info.package == "setup") &&
             Regex.IsMatch(info.sha256 ?? "", "^[a-f0-9]{64}$") && info.size > 0 && info.size <= MaxPackage;
+    }
+
+    public static bool Newer(string latest, string installed) {
+        Version next;
+        Version current;
+        return Version.TryParse(latest, out next) && next.Build >= 0 && next.Revision < 0 &&
+            Version.TryParse(installed, out current) && next > current;
+    }
+
+    public static bool ShouldRunAutomatically(bool enabled, bool idle, bool eligibleVersion,
+                                              DateTime now, DateTime nextAttempt) {
+        return enabled && idle && eligibleVersion && now >= nextAttempt;
+    }
+
+    public static void VerifyPackage(byte[] data, Reply info) {
+        if (!Valid(info) || data == null || data.LongLength != info.size || Hex(data) != info.sha256)
+            throw new InvalidDataException();
     }
 
     public static async Task<byte[]> Download(string origin, string token, Reply info) {
@@ -120,9 +146,9 @@ internal static class Updater {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             request.Content = new ByteArrayContent(new byte[0]);
             using (var response = await Client.SendAsync(request)) {
-                response.EnsureSuccessStatusCode();
+                if (!response.IsSuccessStatusCode) throw new UpdateHttpError(response.StatusCode);
                 var data = await response.Content.ReadAsByteArrayAsync();
-                if (data.LongLength != info.size || Hex(data) != info.sha256) throw new InvalidDataException();
+                VerifyPackage(data, info);
                 return data;
             }
         }
@@ -139,16 +165,21 @@ internal static class Updater {
 
     // Returns the path of a ready EXE inside work, already checked for the expected version.
     public static string Prepare(byte[] data, Reply info, string work) {
+        VerifyPackage(data, info);
         string exe = Path.Combine(work, "RD-AX Connect.exe");
         if (info.package == "setup") {
             if (data.Length < 2 || data[0] != 'M' || data[1] != 'Z') throw new InvalidDataException();
             File.WriteAllBytes(exe, data);
         } else {
             string source = Path.Combine(work, "Connect.cs");
+            string iconFile = Path.Combine(work, "Connect.ico");
             File.WriteAllBytes(source, data);
+            using (var icon = ConnectVisuals.MakeIcon())
+            using (var stream = File.Create(iconFile))
+                icon.Save(stream);
             var start = new System.Diagnostics.ProcessStartInfo(Compiler(),
-                "/nologo /codepage:65001 /target:winexe /optimize+ \"/out:" + exe + "\" " +
-                "/r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll " +
+                "/nologo /langversion:5 /codepage:65001 /target:winexe /optimize+ \"/out:" + exe + "\" " +
+                "\"/win32icon:" + iconFile + "\" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll " +
                 "/r:System.Runtime.Serialization.dll /r:System.Security.dll \"" + source + "\"") {
                 WorkingDirectory = work, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardOutput = true, RedirectStandardError = true
@@ -168,11 +199,68 @@ internal static class Updater {
         return exe;
     }
 
+    public static void StageReplacement(string staged, string target, string backup) {
+        if (File.Exists(backup)) Retry(delegate { File.Delete(backup); });
+        File.Move(target, backup);
+        try { File.Move(staged, target); }
+        catch {
+            Retry(delegate { File.Move(backup, target); });
+            throw;
+        }
+    }
+
+    public static void RestoreReplacement(string target, string backup) {
+        Retry(delegate { if (File.Exists(target)) File.Delete(target); });
+        Retry(delegate { File.Move(backup, target); });
+    }
+
     public static void Retry(Action step) {
         for (int i = 0; ; i++) {
             try { step(); return; }
             catch (IOException) { if (i >= 9) throw; Thread.Sleep(500); }
             catch (UnauthorizedAccessException) { if (i >= 9) throw; Thread.Sleep(500); }
+        }
+    }
+}
+
+internal static class ConnectVisuals {
+    public static readonly Color Ink = Color.FromArgb(18, 34, 54);
+    public static readonly Color Blue = Color.FromArgb(24, 83, 165);
+    public static readonly Color Slate = Color.FromArgb(69, 90, 115);
+    public static readonly Color Paper = Color.FromArgb(246, 249, 253);
+
+    [DllImport("user32.dll")]
+    static extern bool DestroyIcon(IntPtr handle);
+
+    public static void DrawMark(Graphics g, Rectangle area) {
+        var graphicsState = g.Save();
+        g.TranslateTransform(area.Left, area.Top);
+        g.ScaleTransform(area.Width / 32f, area.Height / 32f);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var tile = new SolidBrush(Ink))
+        using (var blue = new SolidBrush(Color.FromArgb(120, 196, 255)))
+        using (var link = new Pen(Color.White, 3.25f))
+        using (var shape = new GraphicsPath()) {
+            shape.AddArc(1, 1, 12, 12, 180, 90);
+            shape.AddArc(19, 1, 12, 12, 270, 90);
+            shape.AddArc(19, 19, 12, 12, 0, 90);
+            shape.AddArc(1, 19, 12, 12, 90, 90);
+            shape.CloseFigure();
+            g.FillPath(tile, shape);
+            g.DrawLine(link, 10, 21, 22, 11);
+            g.FillEllipse(Brushes.White, 6, 17, 8, 8);
+            g.FillEllipse(blue, 18, 7, 8, 8);
+        }
+        g.Restore(graphicsState);
+    }
+
+    public static Icon MakeIcon() {
+        using (var bitmap = new Bitmap(32, 32)) {
+            using (var g = Graphics.FromImage(bitmap)) DrawMark(g, new Rectangle(0, 0, 32, 32));
+            IntPtr handle = bitmap.GetHicon();
+            try {
+                using (var icon = Icon.FromHandle(handle)) return (Icon)icon.Clone();
+            } finally { DestroyIcon(handle); }
         }
     }
 }
@@ -190,15 +278,17 @@ internal sealed class ConnectWindow : Form {
     readonly Button forget = new Button { Text = "이 PC에서만 삭제", FlatStyle = FlatStyle.Flat };
     readonly Label state = new Label();
     readonly Label detail = new Label();
+    readonly Label updateState = new Label();
+    readonly Label connectionBadge = new Label();
     readonly Timer timer = new Timer { Interval = 30000 };
     string token;
     bool busy;
 
     static Label Caption(string text) {
-        return new Label { Text = text, ForeColor = Color.FromArgb(51,65,85) };
+        return new Label { Text = text, ForeColor = SystemInformation.HighContrast ? SystemColors.WindowText : ConnectVisuals.Slate };
     }
     void Put(Control control, int top, int height) {
-        control.SetBounds(26, top, 438, height);
+        control.SetBounds(24, top, 452, height);
         Controls.Add(control);
     }
 
@@ -207,13 +297,21 @@ internal sealed class ConnectWindow : Form {
     readonly NotifyIcon tray = new NotifyIcon();
     readonly Button web = new Button { Text = "대시보드 열기", FlatStyle = FlatStyle.Flat };
     readonly CheckBox autoStart = new CheckBox { Text = "Windows 로그인 시 트레이로 시작" };
+    readonly CheckBox autoUpdate = new CheckBox { Text = "새 버전 자동 설치" };
+    readonly Button updateButton = new Button { Text = "업데이트 확인", FlatStyle = FlatStyle.Flat };
+    readonly ToolStripMenuItem checkUpdateMenu = new ToolStripMenuItem("업데이트 확인");
     readonly ToolStripMenuItem summary = new ToolStripMenuItem("연결 확인 중") { Enabled = false };
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string PrefsKey = @"Software\Easytem\RD-AX Connect";
     const string Product = "RD-AX Connect";
     string dashboard = CompanyDashboard;
-    string notified;
-    bool exiting, reporting, updateReady;
+    bool exiting, reporting, online, hasPendingJob;
+    string latestRelease;
+    string updateMessage = "서버에 연결되면 업데이트를 확인합니다.";
+    DateTime nextAutomaticCheckUtc = DateTime.MinValue;
     readonly bool updated;
+    readonly string updateReadyEvent;
+    Icon appIcon;
 
     static bool StartupEnabled() {
         try {
@@ -232,6 +330,28 @@ internal sealed class ConnectWindow : Form {
             autoStart.Checked = StartupEnabled();
             MessageBox.Show("시작 설정을 저장하지 못했습니다. 회사 PC 정책을 확인하세요.");
         }
+    }
+
+    static bool AutomaticUpdatesEnabled() {
+        try {
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(PrefsKey))
+                return key == null || Convert.ToInt32(key.GetValue("AutoUpdate", 1)) != 0;
+        } catch { return true; }
+    }
+
+    void SaveAutomaticUpdates(object sender, EventArgs e) {
+        try {
+            using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(PrefsKey))
+                key.SetValue("AutoUpdate", autoUpdate.Checked ? 1 : 0, Microsoft.Win32.RegistryValueKind.DWord);
+        } catch {
+            autoUpdate.Checked = AutomaticUpdatesEnabled();
+            updateMessage = "자동 업데이트 설정을 저장할 수 없습니다.";
+            RenderUpdateStatus();
+            return;
+        }
+        nextAutomaticCheckUtc = DateTime.MinValue;
+        updateMessage = autoUpdate.Checked ? "새 버전이 게시되면 자동으로 설치합니다." : "자동 설치를 일시 중지했습니다.";
+        RenderUpdateStatus();
     }
 
     void RestoreWindow() {
@@ -253,31 +373,34 @@ internal sealed class ConnectWindow : Form {
     }
 
     void ConfigureTray() {
-        Put(web, 375, 37);
-        Put(autoStart, 420, 30);
-        Put(Caption("창을 닫으면 트레이에 남습니다. 종료는 트레이 메뉴에서 선택하세요."), 454, 49);
         autoStart.Checked = StartupEnabled();
         autoStart.Click += SaveStartup;
-        web.Click += async delegate { if (updateReady) await SelfUpdate(); else OpenDashboard(); };
+        autoUpdate.Checked = AutomaticUpdatesEnabled();
+        autoUpdate.Click += SaveAutomaticUpdates;
+        web.Click += delegate { OpenDashboard(); };
+        updateButton.Click += async delegate { await SelfUpdate(true); };
         var menu = new ContextMenuStrip();
         menu.Items.Add(summary);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Connect 열기", null, delegate { RestoreWindow(); });
         menu.Items.Add("대시보드 열기", null, delegate { OpenDashboard(); });
-        menu.Items.Add("업데이트 확인", null, async delegate { await SelfUpdate(); });
+        checkUpdateMenu.Click += async delegate { await SelfUpdate(true); };
+        menu.Items.Add(checkUpdateMenu);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("종료", null, delegate {
             if (busy) { RestoreWindow(); return; }
             exiting = true;
             Close();
         });
         tray.ContextMenuStrip = menu;
-        tray.Icon = SystemIcons.Application;
+        tray.Icon = appIcon;
         tray.Text = Product;
         tray.MouseClick += delegate(object sender, MouseEventArgs e) {
             if (e.Button == MouseButtons.Left) RestoreWindow();
         };
         tray.BalloonTipClicked += delegate { RestoreWindow(); };
         tray.Visible = true;
-        FormClosed += delegate { tray.Visible = false; tray.Dispose(); menu.Dispose(); };
+        FormClosed += delegate { tray.Visible = false; tray.Dispose(); menu.Dispose(); appIcon.Dispose(); };
         Resize += delegate { if (WindowState == FormWindowState.Minimized) Hide(); };
     }
 
@@ -285,15 +408,12 @@ internal sealed class ConnectWindow : Form {
         reporting = result.reporting;
         dashboard = String.IsNullOrEmpty(result.dashboard) && DeviceApi.Origin(server.Text) == CompanyServer
             ? CompanyDashboard : result.dashboard;
-        web.Text = "대시보드 열기";
-        Version next;
-        updateReady = Version.TryParse(result.latest, out next) && next > new Version(DeviceApi.Version);
-        if (updateReady) {
-            web.Text = "v" + next + " 업데이트 설치";
-            if (notified != result.latest) {
-                notified = result.latest;
-                tray.ShowBalloonTip(6000, Product, "v" + next + " 업데이트가 있습니다. 트레이 메뉴의 ‘업데이트 확인’을 누르세요.", ToolTipIcon.Info);
-            }
+        if (latestRelease != result.latest) {
+            latestRelease = result.latest;
+            nextAutomaticCheckUtc = DateTime.MinValue;
+            updateMessage = Updater.Newer(latestRelease, DeviceApi.Version)
+                ? "v" + latestRelease + " 업데이트가 있습니다."
+                : "최신 버전입니다 · v" + DeviceApi.Version;
         }
     }
 
@@ -325,26 +445,67 @@ internal sealed class ConnectWindow : Form {
         finally { try { File.Delete(temp); } catch (IOException) { } }
     }
 
-    public ConnectWindow(bool startHidden, bool justUpdated) {
+    public ConnectWindow(bool startHidden, bool justUpdated, string readyEvent) {
         updated = justUpdated;
+        updateReadyEvent = readyEvent;
         Text = "RD-AX Connect   v" + DeviceApi.Version;
         Font = new Font("Malgun Gothic", 10);
-        BackColor = Color.White;
+        BackColor = SystemInformation.HighContrast ? SystemColors.Window : ConnectVisuals.Paper;
+        ForeColor = SystemInformation.HighContrast ? SystemColors.WindowText : ConnectVisuals.Ink;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(490, 510);
+        ClientSize = new Size(500, 548);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
-        Put(new Label {Text = "RD-AX Connect", Font = new Font(Font, FontStyle.Bold)}, 20, 25);
-        Put(Caption("이 PC  ·  " + Environment.MachineName), 50, 25);
-        Put(Caption("연결 서버  ·  자동 설정"), 87, 22);
-        Put(server, 112, 30);
-        Put(detail, 155, 25);
-        Put(code, 183, 30);
-        Put(checkJob, 181, 36);
-        checkJob.Width = 210;
-        reportProvider.SetBounds(245, 181, 219, 36);
+        appIcon = ConnectVisuals.MakeIcon();
+        Icon = appIcon;
+        var mark = new Panel { Bounds = new Rectangle(24, 22, 42, 42), TabStop = false };
+        mark.Paint += delegate(object sender, PaintEventArgs e) { ConnectVisuals.DrawMark(e.Graphics, mark.ClientRectangle); };
+        Controls.Add(mark);
+        var title = new Label { Text = Product, Font = new Font(Font.FontFamily, 17, FontStyle.Bold) };
+        title.SetBounds(78, 18, 230, 35);
+        Controls.Add(title);
+        var machine = Caption(Environment.MachineName + " · v" + DeviceApi.Version);
+        machine.AutoEllipsis = true;
+        machine.SetBounds(80, 55, 255, 25);
+        Controls.Add(machine);
+        connectionBadge.TextAlign = ContentAlignment.MiddleCenter;
+        connectionBadge.Font = new Font(Font, FontStyle.Bold);
+        connectionBadge.SetBounds(352, 27, 124, 31);
+        Controls.Add(connectionBadge);
+
+        Put(Caption("연결 서버"), 96, 24);
+        Put(server, 123, 30);
+        Put(detail, 163, 24);
+        Put(code, 194, 30);
+        Put(checkJob, 194, 38);
+        checkJob.Width = 220;
+        reportProvider.SetBounds(256, 194, 220, 38);
         Controls.Add(reportProvider);
+        Put(state, 245, 62);
+        Put(action, 311, 37);
+        action.Width = 220;
+        forget.SetBounds(256, 311, 220, 37);
+        Controls.Add(forget);
+        Put(web, 360, 37);
+        web.Width = 220;
+        updateButton.SetBounds(256, 360, 220, 37);
+        Controls.Add(updateButton);
+        Put(updateState, 410, 53);
+        Put(autoStart, 468, 29);
+        autoStart.Width = 260;
+        autoUpdate.SetBounds(296, 468, 180, 29);
+        Controls.Add(autoUpdate);
+        Put(Caption("창을 닫아도 트레이에서 계속 실행됩니다."), 510, 25);
+        if (!SystemInformation.HighContrast) {
+            checkJob.BackColor = ConnectVisuals.Blue;
+            checkJob.ForeColor = Color.White;
+            foreach (var button in new[] { reportProvider, forget, web, updateButton })
+                button.BackColor = Color.White;
+        } else {
+            action.BackColor = SystemColors.Control;
+            action.ForeColor = SystemColors.ControlText;
+        }
         reportProvider.Click += async delegate { await ReportProvider(); };
         checkJob.Click += async delegate { await CheckJob(); };
         Put(action, 223, 40);
@@ -360,8 +521,6 @@ internal sealed class ConnectWindow : Form {
                 ClearDevice("이 PC에서 삭제했습니다. 대시보드 등록도 확인하세요.");
         };
         Shown += async delegate {
-            if (updated) FinishUpdate();
-            else try { File.Delete(Application.ExecutablePath + ".old"); } catch { }
             try {
                 var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "server.txt");
                 if (File.Exists(path)) server.Text = DeviceApi.Origin(File.ReadAllText(path));
@@ -369,6 +528,8 @@ internal sealed class ConnectWindow : Form {
                 if (File.Exists(KeyPath)) {
                     var saved = Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(KeyPath), null,
                         DataProtectionScope.CurrentUser)).Split(new char[] { '\n' }, StringSplitOptions.None);
+                    if (saved.Length != 2 || !Regex.IsMatch(saved[1], @"^rdc_[a-zA-Z0-9_-]{43}$"))
+                        throw new InvalidDataException();
                     server.Text = DeviceApi.Origin(saved[0]);
                     dashboard = server.Text == CompanyServer ? CompanyDashboard : null;
                     token = saved[1];
@@ -377,6 +538,7 @@ internal sealed class ConnectWindow : Form {
                 if (token == null) code.Focus();
                 if (token != null) {
                     if (startHidden) Hide();
+                    if (updated) FinishUpdate();
                     await UpdateDevice("ping");
                 }
 
@@ -399,6 +561,7 @@ internal sealed class ConnectWindow : Form {
     }
 
     void Render(string message, bool online) {
+        this.online = online;
         server.ReadOnly = busy || token != null;
         code.Enabled = !busy;
         code.Visible = token == null;
@@ -407,9 +570,15 @@ internal sealed class ConnectWindow : Form {
         reportProvider.Visible = token != null;
         reportProvider.Enabled = !busy && reporting;
         reportProvider.Text = reporting ? "AI 상태 확인 및 공유" : "상태 공유 꺼짐";
-        web.Enabled = !String.IsNullOrEmpty(dashboard);
-        if (token == null) web.Text = "대시보드에서 연결 코드 받기";
-        if (token == null) updateReady = false;
+        web.Enabled = !busy && !String.IsNullOrEmpty(dashboard);
+        web.Text = token == null ? "대시보드에서 코드 받기" : "대시보드 열기";
+        connectionBadge.Text = token == null ? "미등록" : online ? "온라인" : "연결 확인 중";
+        if (!SystemInformation.HighContrast) {
+            connectionBadge.BackColor = online ? Color.FromArgb(222, 246, 236) : Color.FromArgb(230, 237, 246);
+            connectionBadge.ForeColor = online ? Color.FromArgb(0, 87, 58) : ConnectVisuals.Ink;
+            action.BackColor = token == null ? ConnectVisuals.Blue : Color.White;
+            action.ForeColor = token == null ? Color.White : ConnectVisuals.Ink;
+        }
         summary.Text = "v" + DeviceApi.Version + " · " + (token == null ? "미등록" : busy ? "처리 중" : online ? "연결됨" : "확인 중");
         tray.Text = Product + " " + summary.Text;
         detail.Text = token == null ? "일회용 연결 코드" : "등록된 PC  ·  " + (online ? "온라인" : "연결 확인 중");
@@ -417,15 +586,27 @@ internal sealed class ConnectWindow : Form {
         action.Text = token == null ? "이 PC 연결" : "등록 해제";
         forget.Visible = File.Exists(KeyPath);
         forget.Enabled = !busy;
-        state.ForeColor = online ? Color.DarkGreen : Color.FromArgb(85,94,110);
+        state.ForeColor = SystemInformation.HighContrast ? SystemColors.WindowText :
+            online ? Color.FromArgb(0, 87, 58) : ConnectVisuals.Slate;
         state.Text = message;
         timer.Enabled = !busy && token != null;
+        RenderUpdateStatus();
+    }
+
+    void RenderUpdateStatus() {
+        updateState.ForeColor = SystemInformation.HighContrast ? SystemColors.WindowText : ConnectVisuals.Slate;
+        updateState.Text = token == null ? "PC를 등록하면 업데이트를 확인합니다." : updateMessage;
+        updateButton.Enabled = checkUpdateMenu.Enabled = !busy && token != null;
+        autoUpdate.Enabled = !busy;
     }
 
     void ClearDevice(string message) {
         token = null;
         dashboard = CompanyDashboard;
         reporting = false;
+        hasPendingJob = false;
+        latestRelease = null;
+        nextAutomaticCheckUtc = DateTime.MinValue;
         try { File.Delete(KeyPath); }
         catch { message = "저장 파일을 삭제할 수 없습니다. 폴더 권한을 확인하세요."; }
         Render(message, false);
@@ -476,6 +657,7 @@ internal sealed class ConnectWindow : Form {
             if (result.job != null && result.job != notifiedJob)
                 tray.ShowBalloonTip(8000, Product, "새 요청이 있습니다. AI 요청 확인을 누르세요.", ToolTipIcon.Info);
             notifiedJob = result.job;
+            if (mode == "ping") hasPendingJob = result.job != null;
             online = true;
         } catch {
             if (mode == "claim") message = "등록을 확인하지 못했습니다. 서버 주소와 대시보드 등록 목록을 확인하세요.";
@@ -483,6 +665,10 @@ internal sealed class ConnectWindow : Form {
         }
         busy = false;
         Render(message, online);
+        if (mode == "ping" && Updater.ShouldRunAutomatically(autoUpdate.Checked,
+                online && !busy && !hasPendingJob, Updater.Newer(latestRelease, DeviceApi.Version),
+                DateTime.UtcNow, nextAutomaticCheckUtc))
+            await SelfUpdate(false);
     }
 
     static bool Review(string title, string text, string accept) {
@@ -590,11 +776,18 @@ internal sealed class ConnectWindow : Form {
                     }
                 }
                 if (await DeviceApi.Post(origin, path, token, "start") == null) return;
-                string answer;
+                string answer = null;
+                bool quota = false;
+                bool failed = false;
                 try {
                     Render(claude ? "Claude 웹 답변 대기 중" : "GPT 실행 중… 최대 2분", false);
                     answer = claude ? ClaudeWeb(item.prompt) : await Task.Run(() => LocalCodex.Run(trustedCodex, item.prompt));
                 } catch (SubscriptionLimit) {
+                    quota = true;
+                } catch {
+                    failed = true;
+                }
+                if (quota) {
                     var next = await DeviceApi.Post(origin, path, token, "quota");
                     message = "GPT 사용 한도에 도달했습니다.";
                     if (next == null || !Regex.IsMatch(next.job ?? "", "^[a-f0-9]{32}$")) return;
@@ -602,7 +795,8 @@ internal sealed class ConnectWindow : Form {
                     claude = true;
                     Render(message, false);
                     continue;
-                } catch {
+                }
+                if (failed) {
                     trustedCodex = null;
                     await DeviceApi.Post(origin, path, token, "failed");
                     message = claude ? "클립보드와 기본 브라우저를 확인하세요." : "GPT 로그인과 CLI 버전을 확인하세요.";
@@ -648,14 +842,21 @@ internal sealed class ConnectWindow : Form {
         }
         if (await DeviceApi.Post(origin, path, token, "start") == null) return "기기 등록을 확인하세요.";
         Render(name + " 응답 확인 중… 최대 2분", false);
-        string answer;
+        string answer = null;
+        string failure = null;
         try {
             answer = claude ? await Task.Run(() => LocalClaude.Run(trustedClaude, item.prompt))
                             : await Task.Run(() => LocalCodex.Run(trustedCodex, item.prompt));
         } catch (SubscriptionLimit) {
+            failure = "quota";
+        } catch {
+            failure = "failed";
+        }
+        if (failure == "quota") {
             await DeviceApi.Post(origin, path, token, "quota");
             return "GPT 사용 한도에 도달했습니다. 결과를 대시보드에 기록했습니다.";
-        } catch {
+        }
+        if (failure == "failed") {
             if (claude) trustedClaude = null; else trustedCodex = null;
             await DeviceApi.Post(origin, path, token, "failed");
             return name + " 답변을 받지 못했습니다. 로그인 상태를 확인하세요.";
@@ -677,6 +878,11 @@ internal sealed class ConnectWindow : Form {
             return;
         }
         bool justUpdated = Array.IndexOf(args, "--updated") >= 0;
+        string readyEvent = Updater.ReadyEvent;
+        int readyArg = Array.IndexOf(args, "--ready-event");
+        if (justUpdated && readyArg >= 0 && readyArg + 1 < args.Length &&
+                Regex.IsMatch(args[readyArg + 1], @"\A[a-f0-9]{32}\z"))
+            readyEvent += "-" + args[readyArg + 1];
         bool created;
         instance = new Mutex(true, "Local\\RDAXConnect", out created);
         if (!created && justUpdated) {
@@ -685,7 +891,7 @@ internal sealed class ConnectWindow : Form {
         }
         owned = created;
         try {
-            if (created) Application.Run(new ConnectWindow(Array.IndexOf(args, "--tray") >= 0, justUpdated));
+            if (created) Application.Run(new ConnectWindow(Array.IndexOf(args, "--tray") >= 0, justUpdated, readyEvent));
             else if (!justUpdated) MessageBox.Show("이미 실행 중입니다. 트레이 아이콘을 클릭하세요.", "RD-AX Connect");
         } finally {
             if (owned) try { instance.ReleaseMutex(); } catch (ApplicationException) { }
@@ -698,52 +904,94 @@ internal sealed class ConnectWindow : Form {
 
     void FinishUpdate() {
         EventWaitHandle ready;
-        if (EventWaitHandle.TryOpenExisting(Updater.ReadyEvent, out ready)) using (ready) ready.Set();
+        if (EventWaitHandle.TryOpenExisting(updateReadyEvent, out ready)) using (ready) ready.Set();
+        updateMessage = "v" + DeviceApi.Version + " 업데이트가 완료됐습니다.";
         tray.ShowBalloonTip(6000, Product, "v" + DeviceApi.Version + "으로 업데이트했습니다.", ToolTipIcon.Info);
         Task.Delay(20000).ContinueWith(delegate {
             try { File.Delete(Application.ExecutablePath + ".old"); } catch { }
         });
     }
 
-    async Task SelfUpdate() {
-        if (busy || token == null) { RestoreWindow(); return; }
+    async Task SelfUpdate(bool manual) {
+        if (manual) RestoreWindow();
+        if (busy || token == null) return;
+        if (hasPendingJob) {
+            updateMessage = "대기 중인 AI 요청이 끝나면 업데이트를 확인합니다.";
+            RenderUpdateStatus();
+            return;
+        }
         busy = true;
-        Render("업데이트 확인 중…", false);
-        string message = "업데이트하지 못했습니다. 지금 버전을 그대로 사용합니다. 잠시 후 다시 시도하세요.";
+        updateMessage = "서버의 최신 버전을 확인하는 중입니다…";
+        Render(state.Text, online);
+        string message = "업데이트를 완료하지 못했습니다.";
+        nextAutomaticCheckUtc = DateTime.UtcNow.AddMinutes(5);
         string work = null;
         try {
             string origin = DeviceApi.Origin(server.Text);
             var info = await DeviceApi.Post(origin, "update", token);
-            if (info == null) { message = "기기 등록을 확인하세요."; return; }
-            Version next;
-            if (!Version.TryParse(info.latest, out next) || next <= new Version(DeviceApi.Version)) {
-                updateReady = false;
+            if (info == null) { message = "업데이트 권한을 확인할 수 없습니다. 대시보드에서 PC 등록을 확인하세요."; return; }
+            if (!Updater.Valid(info)) throw new InvalidDataException();
+            if (!Updater.Newer(info.latest, DeviceApi.Version)) {
+                latestRelease = info.latest;
                 message = "최신 버전입니다 · v" + DeviceApi.Version;
                 return;
             }
-            if (!Updater.Valid(info)) throw new InvalidDataException();
-            RestoreWindow();
-            if (!Confirm("v" + DeviceApi.Version + " → v" + next + "\n" + origin +
-                    "\n업데이트를 내려받아 설치하고 Connect를 다시 시작할까요?\n새 버전이 시작되지 않으면 지금 버전으로 되돌립니다.")) {
-                message = "업데이트를 미뤘습니다. 트레이 메뉴에서 다시 할 수 있습니다.";
-                return;
-            }
-            Render("v" + next + " 내려받는 중…", false);
+            updateMessage = "v" + info.latest + " 내려받는 중…";
+            RenderUpdateStatus();
             var data = await Updater.Download(origin, token, info);
             work = Path.Combine(directory, "update-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
-            Render("v" + next + " 설치 준비 중… (최대 2분)", false);
+            updateMessage = "v" + info.latest + " 설치 준비 중…";
+            RenderUpdateStatus();
             string built = await Task.Run(() => Updater.Prepare(data, info, work));
-            Render("v" + next + " 시작 중…", false);
+            // Requests may have arrived while the package was being downloaded or compiled.
+            var latestPing = await DeviceApi.Post(origin, "ping", token);
+            if (latestPing == null) { message = "PC 등록이 확인되지 않아 설치를 보류했습니다."; return; }
+            hasPendingJob = latestPing.job != null;
+            if (hasPendingJob) {
+                if (latestPing.job != notifiedJob)
+                    tray.ShowBalloonTip(6000, Product, "AI 요청이 도착했습니다.", ToolTipIcon.Info);
+                notifiedJob = latestPing.job;
+                nextAutomaticCheckUtc = DateTime.MinValue;
+                message = "AI 요청이 끝나면 새 버전을 설치합니다.";
+                return;
+            }
+            if (latestPing.latest != info.latest) {
+                message = "서버 버전이 변경됐습니다. 다음 확인에서 다시 시도합니다.";
+                nextAutomaticCheckUtc = DateTime.MinValue;
+                return;
+            }
+            updateMessage = "v" + info.latest + " 시작 중…";
+            RenderUpdateStatus();
             if (await Swap(built)) return;
             message = "새 버전이 시작되지 않아 v" + DeviceApi.Version + "으로 되돌렸습니다. 관리자에게 알려 주세요.";
+        } catch (UpdateHttpError ex) {
+            message = "서버가 업데이트 요청을 처리하지 못했습니다 (HTTP " + (int)ex.Status +
+                "). 관리자에게 업데이트 주소를 확인해 주세요.";
         } catch (FileNotFoundException) {
-            message = "이 PC에 .NET Framework 4.8 컴파일러가 없어 업데이트하지 못했습니다. 대시보드에서 설치 파일을 받으세요.";
-        } catch { }
+            message = ".NET Framework 4.8 컴파일러를 찾지 못했습니다. 대시보드에서 설치 파일을 받으세요.";
+        } catch (InvalidDataException) {
+            message = "서버의 버전 또는 설치 파일이 일치하지 않아 업데이트를 보류했습니다.";
+        } catch (TaskCanceledException) {
+            message = "다운로드 시간이 초과됐습니다. 연결을 확인하세요.";
+        } catch (HttpRequestException) {
+            message = "업데이트 서버에 연결하지 못했습니다. 네트워크를 확인하세요.";
+        } catch (UnauthorizedAccessException) {
+            message = "설치 폴더에 쓸 수 없습니다. Windows 권한을 확인하세요.";
+        } catch (InvalidOperationException) {
+            message = "설치 파일을 준비하지 못했습니다. 서버의 Connect 패키지를 확인하세요.";
+        } catch (IOException) {
+            message = "설치 파일을 교체하지 못했습니다. 앱 또는 설치 폴더를 확인하세요.";
+        } catch (Exception) {
+            message = "업데이트 중 오류가 발생했습니다. 현재 설치 상태를 확인하세요.";
+        }
         finally {
             if (work != null) try { Directory.Delete(work, true); } catch { }
             busy = false;
-            if (!exiting) Render(message, false);
+            if (!exiting) {
+                updateMessage = message;
+                Render(state.Text, online);
+            }
         }
     }
 
@@ -751,33 +999,37 @@ internal sealed class ConnectWindow : Form {
     async Task<bool> Swap(string built) {
         string target = Application.ExecutablePath;
         string backup = target + ".old";
-        if (File.Exists(backup)) Updater.Retry(delegate { File.Delete(backup); });
-        File.Move(target, backup);
-        try { File.Move(built, target); }
-        catch { File.Move(backup, target); throw; }
         System.Diagnostics.Process child = null;
         bool started = false;
-        using (var ready = new EventWaitHandle(false, EventResetMode.ManualReset, Updater.ReadyEvent)) {
-            ready.Reset();
+        string eventId = Guid.NewGuid().ToString("N");
+        using (var ready = new EventWaitHandle(false, EventResetMode.ManualReset, Updater.ReadyEvent + "-" + eventId)) {
+            Updater.StageReplacement(built, target, backup);
             if (owned) { instance.ReleaseMutex(); owned = false; }
             try {
-                child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target, "--tray --updated") {
+                child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target, "--tray --updated" + " --ready-event " + eventId) {
                     UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(target) });
                 started = await Task.Run(() => ready.WaitOne(30000));
             } catch { started = false; }
         }
         if (started) {
+            if (child != null) child.Dispose();
             exiting = true;
             tray.Visible = false;
             Close();
             return true;
         }
-        try { if (child != null && !child.HasExited) { child.Kill(); child.WaitForExit(5000); } } catch { }
-        await Task.Run(() => {
-            Updater.Retry(delegate { if (File.Exists(target)) File.Delete(target); });
-            Updater.Retry(delegate { File.Move(backup, target); });
-        });
+        if (child != null) {
+            using (child) {
+                if (!child.HasExited) {
+                    child.Kill();
+                    if (!await Task.Run(() => child.WaitForExit(5000)))
+                        throw new IOException("The updated process did not exit.");
+                }
+            }
+        }
         try { owned = instance.WaitOne(5000); } catch (AbandonedMutexException) { owned = true; }
+        if (!owned) throw new IOException("Another Connect process is running.");
+        await Task.Run(() => Updater.RestoreReplacement(target, backup));
         return false;
     }
 }

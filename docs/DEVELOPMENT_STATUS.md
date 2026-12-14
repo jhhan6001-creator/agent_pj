@@ -2,6 +2,12 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Codex · Connect 자동 설치와 Windows 화면
+
+PR 35의 운영 기준 `edeb9c8`에서 작업했다. Windows 기본 C# 5가 기존 Connect 소스의 `catch` 안에 있는 `await` 네 곳을 거부하는 것을 재현하고 수정했다. 서버가 새 Connect 버전을 안내하면 AI 요청이 없는 동안 자동 설치한다. 새 창이 등록 정보를 읽고 준비됐음을 확인한 뒤 이전 앱을 종료한다. 기존 GPT·Claude의 승인 후 응답 확인 경로를 유지했다. [사용법](CONNECT.md)
+
+Platform과 Engine 버전, 대시보드와 백엔드 동작은 유지한다. 공유 버전 원본에서는 Connect 값만 0.8.1로 올렸다. 0.8.0 운영 서버에서 바로 설치할 수 있도록 같은 변경을 0.8.0으로 빌드한 적용판을 별도로 검증했다. .NET Framework 4.8 및 C# 5 컴파일, 업데이트 파일 확인과 교체·복원 테스트를 수행했다. 실제 운영 Windows 트레이와 실구독 응답은 별도 확인 대상이다.
+
 ## 2026-12-14 KST · Claude Code · 버전 점검 · Connect 자동 업데이트 · 응답 확인 (Platform 1.8.0 / Connect 0.8.0)
 
 브랜치 `claude/project-thread-k55334`, 기준 커밋 `3901f37`(main = production). 사용자가 이 작업을 최신 기준으로 하고 당분간 Codex 작업을 멈춘다고 해서 Connect와 내 AI 연결 화면(Codex 영역)을 고쳤다. Engine 2.1.0 유지. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.8.0, [Connect 이력](CHANGELOG_CONNECT.md) 0.8.0, [ADR 014](adr/014-connect-self-update-and-check.md).

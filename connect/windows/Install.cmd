@@ -7,7 +7,7 @@ if not exist "%APP%" mkdir "%APP%" || goto fail
 if exist "RD-AX Connect.exe" (
   copy /y "RD-AX Connect.exe" "%APP%\RD-AX Connect.exe" >nul || goto fail
 ) else (
-  "%CSC%" /nologo /codepage:65001 /target:winexe /optimize+ /out:"%APP%\RD-AX Connect.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll /r:System.Runtime.Serialization.dll /r:System.Security.dll Connect.cs || goto fail
+  "%CSC%" /nologo /langversion:5 /codepage:65001 /target:winexe /optimize+ /out:"%APP%\RD-AX Connect.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll /r:System.Runtime.Serialization.dll /r:System.Security.dll Connect.cs || goto fail
 )
 if exist "server.txt" copy /y "server.txt" "%APP%\server.txt" >nul || goto fail
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([IO.Path]::Combine([Environment]::GetFolderPath('Programs'),'RD-AX Connect.lnk')); $s.TargetPath=[IO.Path]::Combine($env:APP,'RD-AX Connect.exe'); $s.Save()"

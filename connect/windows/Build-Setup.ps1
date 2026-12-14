@@ -18,7 +18,8 @@ try {
     $exe = Join-Path $temp "RD-AX-Connect-$version-Setup.exe"
     $code = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Connect.cs'))
     [IO.File]::WriteAllText($source, $code.Replace('__CONNECT_VERSION__', $version), [Text.Encoding]::UTF8)
-    & $compiler /nologo /target:winexe /optimize+ "/out:$exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll /r:System.Runtime.Serialization.dll /r:System.Security.dll $source
+    $icon = Join-Path $PSScriptRoot 'Connect.ico'
+    & $compiler /nologo /langversion:5 /codepage:65001 /target:winexe /optimize+ "/out:$exe" "/win32icon:$icon" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll /r:System.Runtime.Serialization.dll /r:System.Security.dll $source
     if ($LASTEXITCODE -ne 0) { throw 'Compilation failed' }
     Set-AuthenticodeSignature -FilePath $exe -Certificate $certificate -HashAlgorithm SHA256 -TimestampServer $TimestampServer | Out-Null
     $signature = Get-AuthenticodeSignature -FilePath $exe
