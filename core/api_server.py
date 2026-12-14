@@ -2569,17 +2569,42 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     @app.post("/api/projects/{project_id}/ppt/revise",
               dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
     async def revise_ppt_endpoint(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
-        """v1.0: 특정 슬라이드/추가 자료 반영 정밀 PPT 부분 수정."""
+        """v1.0~Stage2: 특정 슬라이드(slide_no) 및 추가 참조 파일(attachments) 반영 정밀 PPT 부분 수정."""
         ctx = ensure_visible(request, project_id)
         project_or_404(project_id)
         feedback = str(body.get("feedback") or body.get("text") or "").strip()
         if not feedback:
             raise HTTPException(400, "수정 지시(feedback)를 입력하세요.")
+        raw_slide_no = body.get("slide_no")
+        slide_no: Optional[int] = None
+        if raw_slide_no is not None and str(raw_slide_no).strip() != "":
+            try:
+                slide_no = int(raw_slide_no)
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(400, "slide_no 는 정수여야 합니다.") from exc
+            if slide_no < 1 or slide_no > 200:
+                raise HTTPException(400, "slide_no 범위가 올바르지 않습니다.")
+        ws_root_resolved = engine.settings.workspace_dir.resolve()
+        proj_ws_resolved = (ws_root_resolved / safe_name(project_id)).resolve()
+        safe_attachments: list[str] = []
+        for raw_att in (body.get("attachments") or []):
+            if not isinstance(raw_att, str) or not raw_att.strip():
+                continue
+            cand = Path(raw_att.strip())
+            if not cand.is_absolute():
+                cand = (proj_ws_resolved / cand).resolve()
+            else:
+                cand = cand.resolve()
+            if cand.is_file() and cand.is_relative_to(proj_ws_resolved):
+                safe_attachments.append(str(cand))
         engine.bind_requester(email=identity(ctx))
-        res = await engine.revise_ppt_slide(project_id, "web_ppt_revise", feedback)
-        audit(request, "PPT 부분 수정", project_id, feedback[:80])
+        res = await engine.revise_ppt_slide(
+            project_id, "web_ppt_revise", feedback,
+            attachments=safe_attachments or None, slide_no=slide_no,
+        )
+        audit(request, "PPT 부분 수정", project_id, f"{f'#{slide_no} ' if slide_no else ''}{feedback[:80]}")
         return {"ok": res.kind == "completed", "kind": res.kind, "message": res.message,
-                "artifacts": [a.artifact_id for a in res.artifacts], "files": res.files}
+                "slide_no": slide_no, "artifacts": [a.artifact_id for a in res.artifacts], "files": res.files}
 
     @app.websocket("/ws/events")
     async def ws_events(ws: WebSocket) -> None:
