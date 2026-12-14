@@ -43,6 +43,7 @@ internal sealed class Reply {
     [DataMember] public string kind;
     [DataMember] public string model;
     [DataMember] public string effort;
+    [DataMember] public string code;
 }
 
 // Connect 0.9: official status commands only. Account e-mail and plan go to the owner's own dashboard.
@@ -143,7 +144,8 @@ internal static class Updater {
             using (var response = await Client.SendAsync(request)) {
                 response.EnsureSuccessStatusCode();
                 var data = await response.Content.ReadAsByteArrayAsync();
-                if (data.LongLength != info.size || Hex(data) != info.sha256) throw new InvalidDataException();
+                if (data.LongLength != info.size || Hex(data) != info.sha256)
+                    throw new InvalidDataException("package size/hash mismatch: " + data.LongLength + " bytes");
                 return data;
             }
         }
@@ -179,13 +181,14 @@ internal static class Updater {
                 var errors = process.StandardError.ReadToEndAsync();
                 if (!process.WaitForExit(120000)) { try { process.Kill(); } catch { } throw new TimeoutException(); }
                 Task.WaitAll(output, errors);
-                if (process.ExitCode != 0 || !File.Exists(exe)) throw new InvalidOperationException();
+                if (process.ExitCode != 0 || !File.Exists(exe))
+                    throw new InvalidOperationException("compile failed: " + (output.Result + errors.Result).Trim());
             }
         }
         var built = System.Reflection.AssemblyName.GetAssemblyName(exe).Version;
         var expected = new Version(info.latest);
         if (built.Major != expected.Major || built.Minor != expected.Minor || built.Build != expected.Build)
-            throw new InvalidDataException();
+            throw new InvalidDataException("built " + built + " but server says " + expected);
         return exe;
     }
 
@@ -617,13 +620,17 @@ internal sealed class ConnectWindow : Form {
                     return;
                 }
                 if (await DeviceApi.Post(origin, path, token, "start") == null) return;
-                string answer;
+                // C# 5 (Windows 기본 csc) 는 catch 안의 await 를 허용하지 않는다: 결과만 표시하고 밖에서 보낸다
+                string answer = null;
+                bool limit = false, failed = false;
                 try {
                     Render(label + " 실행 중… 최대 " + (claude ? "4분" : "2분"), false);
                     string model = SafeModel(item.model), effort = SafeEffort(item.effort);
                     answer = claude ? await Task.Run(() => LocalClaude.Run(exe, item.prompt, model, effort, 240000))
                                     : await Task.Run(() => LocalCodex.Run(exe, item.prompt, model, effort));
-                } catch (SubscriptionLimit) {
+                } catch (SubscriptionLimit) { limit = true; }
+                catch { failed = true; }
+                if (limit) {
                     var next = await DeviceApi.Post(origin, path, token, "quota");
                     message = "GPT 사용 한도에 도달했습니다.";
                     if (next == null || !Regex.IsMatch(next.job ?? "", "^[a-f0-9]{32}$")) return;
@@ -632,7 +639,8 @@ internal sealed class ConnectWindow : Form {
                     claude = true;
                     Render(message + " Claude로 이어갑니다.", false);
                     continue;
-                } catch {
+                }
+                if (failed) {
                     Cli.Forget(claude ? "claude" : "codex");
                     await DeviceApi.Post(origin, path, token, "failed");
                     message = label + " 답변을 받지 못했습니다. 대시보드의 내 AI 연결에서 로그인 상태를 확인하세요.";
@@ -681,6 +689,7 @@ internal sealed class ConnectWindow : Form {
             await SendAccounts(origin);
             return label + " 연결 완료" + (before.account.Length > 0 ? " · " + before.account : "");
         }
+        if (claude) return await ClaudeCodeLogin(origin, path, exe, label);
         if (!Confirm(label + " 로그인 창을 열까요?\n\n" + item.email + " 의 대시보드에서 요청했습니다.\n" +
                 "검은 창과 브라우저가 열리면 " + (claude ? "Claude(Pro · Max) 계정" : "ChatGPT 계정") + "으로 로그인하세요.\n" +
                 "비밀번호와 로그인 토큰은 이 PC 밖으로 보내지 않습니다.")) {
@@ -697,6 +706,52 @@ internal sealed class ConnectWindow : Form {
             return label + " 연결 완료" + (mine.account.Length > 0 ? " · " + mine.account : "");
         if (!done) await DeviceApi.Post(origin, path, token, "failed");
         return label + " 로그인이 끝나지 않았습니다. 대시보드에서 다시 연결을 누르세요.";
+    }
+
+    // Connect 0.9.1 · T3 Code 와 같은 방식: 수정하지 않은 공식 `claude auth login --claudeai` 를 창 없이 실행하고
+    // CLI 가 출력한 claude.ai 로그인 주소를 대시보드에 보여 준다. 사용자가 그 페이지의 1회용 코드를 대시보드에 붙여 넣으면
+    // 받아서 CLI 의 표준 입력으로만 넘긴다. 로그인 토큰은 CLI 가 이 PC에 저장하고 밖으로 보내지 않는다.
+    async Task<string> ClaudeCodeLogin(string origin, string path, string exe, string label) {
+        if (await DeviceApi.Post(origin, path, token, "start") == null) return "기기 등록을 확인하세요.";
+        tray.ShowBalloonTip(5000, Product, "대시보드에서 Claude 로그인을 진행하세요.", ToolTipIcon.Info);
+        Render("Claude 로그인 · 대시보드에서 코드를 붙여 넣으세요… (최대 9분)", false);
+        System.Diagnostics.Process process = null;
+        var url = new TaskCompletionSource<string>();
+        try { process = ClaudeLogin.Start(exe, delegate(string line) { string u = ClaudeLogin.Url(line); if (u != null) url.TrySetResult(u); }); }
+        catch { process = null; }
+        if (process == null) { await DeviceApi.Post(origin, path, token, "failed"); return "Claude Code 로그인을 시작하지 못했습니다."; }
+        bool ok = false;
+        try {
+            var first = await Task.WhenAny(url.Task, Task.Delay(60000));
+            if (first != url.Task) { await DeviceApi.Post(origin, path, token, "failed"); return "Claude Code가 로그인 주소를 보여 주지 않았습니다. 다시 시도하세요."; }
+            await DeviceApi.Post(origin, path + "/login", token, "url", url.Task.Result);
+            DateTime until = DateTime.UtcNow.AddMinutes(9);
+            string code = null;
+            int misses = 0; // 대시보드에서 취소하면 409 → 세 번 연속 실패면 멈춘다
+            while (code == null && !process.HasExited && DateTime.UtcNow < until && misses < 3) {
+                await Task.Delay(2000);
+                Reply step = null;
+                try { step = await DeviceApi.Post(origin, path + "/login", token, "code"); misses = 0; }
+                catch (HttpRequestException) { misses++; continue; }
+                if (step == null) break;
+                if (!String.IsNullOrEmpty(step.code)) code = step.code;
+            }
+            if (code == null) { await DeviceApi.Post(origin, path, token, "failed"); return "로그인 시간이 지났습니다. 대시보드에서 다시 연결하세요."; }
+            Render("Claude 로그인 확인 중…", false);
+            process.StandardInput.WriteLine(code);
+            process.StandardInput.Flush();
+            ok = await Task.Run(() => process.WaitForExit(90000)) && process.ExitCode == 0;
+        } catch (HttpRequestException) {
+        } finally {
+            try { if (!process.HasExited) process.Kill(); } catch { }
+            process.Dispose();
+        }
+        var after = await SendAccounts(origin);
+        AccountItem mine = null;
+        if (after != null) foreach (var a in after) if (a.provider == "claude") mine = a;
+        if (mine != null && mine.logged_in) return label + " 연결 완료" + (mine.account.Length > 0 ? " · " + mine.account : "");
+        try { await DeviceApi.Post(origin, path, token, "failed"); } catch (HttpRequestException) { } // 계정 보고로 이미 끝난 경우
+        return ok ? "로그인 상태를 확인하지 못했습니다." : "코드가 맞지 않거나 만료되었습니다. 대시보드에서 다시 연결하세요.";
     }
 
     async Task<AccountItem[]> SendAccounts(string origin) {
@@ -735,15 +790,19 @@ internal sealed class ConnectWindow : Form {
         }
         if (await DeviceApi.Post(origin, path, token, "start") == null) return "기기 등록을 확인하세요.";
         Render(name + " 응답 확인 중… 최대 2분", false);
-        string answer;
+        string answer = null;
+        bool limit = false, failed = false;
         try {
             string model = SafeModel(item.model), effort = SafeEffort(item.effort);
             answer = claude ? await Task.Run(() => LocalClaude.Run(exe, item.prompt, model, effort, 120000))
                             : await Task.Run(() => LocalCodex.Run(exe, item.prompt, model, effort));
-        } catch (SubscriptionLimit) {
+        } catch (SubscriptionLimit) { limit = true; }
+        catch { failed = true; }
+        if (limit) {
             await DeviceApi.Post(origin, path, token, "quota");
             return "GPT 사용 한도에 도달했습니다. 결과를 대시보드에 기록했습니다.";
-        } catch {
+        }
+        if (failed || answer == null) {
             Cli.Forget(claude ? "claude" : "codex");
             await DeviceApi.Post(origin, path, token, "failed");
             return name + " 답변을 받지 못했습니다. 로그인 상태를 확인하세요.";
@@ -826,14 +885,27 @@ internal sealed class ConnectWindow : Form {
             Render("v" + next + " 시작 중…", false);
             if (await Swap(built)) return;
             message = "새 버전이 시작되지 않아 v" + DeviceApi.Version + "으로 되돌렸습니다. 관리자에게 알려 주세요.";
-        } catch (FileNotFoundException) {
+        } catch (FileNotFoundException ex) {
             message = "이 PC에 .NET Framework 4.8 컴파일러가 없어 업데이트하지 못했습니다. 대시보드에서 설치 파일을 받으세요.";
-        } catch { }
+            UpdateLog(ex);
+        } catch (Exception ex) {
+            // 0.9.1: 실패 이유를 화면과 %LOCALAPPDATA%\RD-AX Connect\update.log 에 남긴다 (0.8.0 은 이유 없이 실패만 표시)
+            message = "업데이트하지 못했습니다 (" + ex.GetType().Name + "). 지금 버전을 그대로 씁니다. 기록: update.log";
+            UpdateLog(ex);
+        }
         finally {
             if (work != null) try { Directory.Delete(work, true); } catch { }
             busy = false;
             if (!exiting) Render(message, false);
         }
+    }
+
+    void UpdateLog(Exception ex) {
+        try {
+            string text = DateTime.Now.ToString("s") + " v" + DeviceApi.Version + " " + ex.GetType().Name + ": " + ex.Message;
+            if (text.Length > 4000) text = text.Substring(0, 4000);
+            File.AppendAllText(Path.Combine(directory, "update.log"), text + Environment.NewLine, Encoding.UTF8);
+        } catch { }
     }
 
     // Replace the running EXE and hand over to the new one; restore the old EXE when the new one fails.
@@ -1054,6 +1126,38 @@ internal static class Cli {
 }
 
 // Reads only the official status commands. Never opens credential files.
+internal static class ClaudeLogin {
+    static readonly Regex Link = new Regex(@"https://[^\s""'<>]+");
+    static readonly Regex Host = new Regex(@"^(?:[a-z0-9-]+\.)*(?:claude\.ai|claude\.com|anthropic\.com)$");
+
+    // Only an Anthropic https sign-in link the CLI printed; anything else is ignored.
+    public static string Url(string line) {
+        if (String.IsNullOrEmpty(line)) return null;
+        var m = Link.Match(Regex.Replace(line, @"\x1b\[[0-9;?]*[A-Za-z]", ""));
+        Uri uri;
+        if (!m.Success || m.Value.Length > 4096 || !Uri.TryCreate(m.Value, UriKind.Absolute, out uri)) return null;
+        return uri.Scheme == "https" && uri.UserInfo.Length == 0 && uri.IsDefaultPort &&
+            Host.IsMatch(uri.Host.ToLowerInvariant()) ? m.Value : null;
+    }
+
+    public static System.Diagnostics.Process Start(string exe, Action<string> line) {
+        var start = new System.Diagnostics.ProcessStartInfo(exe, "auth login --claudeai") {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+            WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+        };
+        start.EnvironmentVariables["BROWSER"] = "true"; // 브라우저 대신 주소만 출력 (대시보드에서 연다)
+        var process = new System.Diagnostics.Process { StartInfo = start };
+        process.OutputDataReceived += delegate(object sender, System.Diagnostics.DataReceivedEventArgs e) { line(e.Data); };
+        process.ErrorDataReceived += delegate(object sender, System.Diagnostics.DataReceivedEventArgs e) { line(e.Data); };
+        process.Start();
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        return process;
+    }
+}
+
 internal static class Accounts {
     static string Field(string json, string key) {
         var m = Regex.Match(json ?? "", "\"" + key + "\"\\s*:\\s*\"([^\"]{1,254})\"");

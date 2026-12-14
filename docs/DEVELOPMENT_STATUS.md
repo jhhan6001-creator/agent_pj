@@ -10,6 +10,15 @@
 - 자동: `tests/test_engine_v24.py` + `tests/test_engine_v23.py` + `tests/test_engine_v22.py` + `tests/test_platform_190.py` + `tests/test_platform_180.py` 통과(Windows 11, Python 3.12), `git diff --check` 통과. 대시보드·Connect 파일 미변경, 외부 pip 패키지 추가 없음.
 - 미검증: 실 LLM API 호출로 다양한 특수 토폴로지(펠티어 H-Bridge, 초음파 피에조 매칭 등)의 도면·시뮬레이터 체감 품질 점검 및 운영 배포 후 `/health`의 `engine_version = "2.4.0"` 확인.
 
+## 2026-12-14 KST · Claude Code · Connect 업데이트 실패 수정 · Claude 코드 붙여넣기 로그인 (Platform 1.9.1 / Connect 0.9.1)
+
+브랜치 `claude/project-thread-k55334`, 기준 커밋 `5c4cef1`(main, PR 41 · Engine 2.4.0). 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.9.1, [Connect 이력](CHANGELOG_CONNECT.md) 0.9.1, [ADR 015](adr/015-claude-subscription-connect.md) 1.9.1 절.
+
+- 사용자 보고: PC에서 트레이 「업데이트 확인」 후 업데이트 실패. 원인: 0.8.0부터 Connect.cs의 `catch` 안 `await`(C# 6 문법)를 Windows 기본 csc(C# 5)가 거부(CS1985)한다. Mono `mcs -langversion:5`는 이를 검사하지 않아 1.8.0 · 1.9.0 검증에서 놓쳤다. NuGet Microsoft.Net.Compilers 3.11.0의 Roslyn `csc /langversion:5`(Mono 실행)로 수정 전 5곳 오류 재현 → 수정 후 0. 사용자 PC 로그는 이 환경에서 볼 수 없어 추정이 아닌 재현 기준이다(0.7.0 이하 PC라면 「업데이트 확인」은 원래 버전 확인만 한다).
+- 자동: 루트 `python -m pytest -q` 317 passed(Linux Python 3.13), 새 `tests/test_platform_191.py` 3개(소스 C# 5 검사, 코드 붙여넣기 흐름 · 코드 비노출 · 한 번만 전달, 로그인 취소). main `5c4cef1`의 CI verify가 PR 41(Engine 2.4) 이후 빨간색이었다: 테스트 2개가 새 산출물(회로도 업로드 · 실험 셋팅 xlsx)을 몰라 실패 → `tests/test_v061.py` 가짜 Slack 클라이언트에 `files_upload_v2` 추가, `tests/test_v03.py`는 WBS 파일을 이름으로 고르게 고쳤다(검사 내용은 그대로). dashboard `tsc -b` · `npm run build` 성공, dist 갱신. 모의 화면(Claude 코드 입력 단계) 1440px · iPhone 13, 콘솔 오류 0, 가로 넘침 0. 화면은 프로젝트 파일 `ui-ux/platform_1_9_1/`. 이 환경의 Claude Code 2.1.346으로 `BROWSER=true claude auth login --claudeai`가 claude.ai 주소를 출력하고 표준 입력의 코드를 기다리는 것 확인(로그인 완료는 안 함).
+- 미검증: 실제 Windows csc 컴파일과 트레이 업데이트, Windows Claude Code의 같은 출력 · 입력 동작(BROWSER 무시 시 PC 브라우저가 함께 열릴 수 있음), 실제 코드 입력 후 로그인 완료, 운영 배포.
+- 다음 행동: 병합 · 배포 후 사용자 PC는 설치 파일로 한 번 재설치(트레이에서 종료 → 내 PC 탭 설치 파일 → Install.cmd) → 「Claude 연결」 → 코드 붙여넣기 → 연결 완료 확인. 이후 업데이트는 트레이로.
+
 ## 2026-12-14 KST · Claude Code · Claude 한 번 클릭 연결 · GPT/Claude 두 카드 · 모델과 노력 정도 · 달력 담당자와 작성자 (Platform 1.9.0 / Connect 0.9.0)
 
 브랜치 `claude/project-thread-k55334`, 기준 커밋 `0d575b9`(main, PR 38), 이후 main `bc2b998`(PR 39, Engine 2.3.0)을 합쳤다. Engine 번호는 PR 39 그대로. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.9.0, [Connect 이력](CHANGELOG_CONNECT.md) 0.9.0, [ADR 015](adr/015-claude-subscription-connect.md). T3 Code(`8d445f54`)의 Claude 인증 흐름과 Anthropic Claude Code 약관 문서를 다시 읽고, 서버 로그인 없이 PC의 공식 CLI로 연결하는 방식으로 정했다.

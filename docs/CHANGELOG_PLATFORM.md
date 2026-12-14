@@ -1,5 +1,13 @@
 # RD-AX Platform 변경 이력
 
+## 1.9.1 · Claude 연결을 GPT와 같은 코드 붙여넣기로 · Connect 업데이트 실패 수정
+
+Connect 0.9.1과 함께 배포한다. Engine은 main의 2.4.0 그대로.
+
+- Claude 연결: 「Claude 연결」 → 대시보드 카드에 「Claude 로그인 페이지 열기」 → claude.ai 로그인 · Authorize → 표시된 코드를 카드에 붙여 넣기 → 「연결 완료」. GPT 연결과 같은 ①②③ 흐름이다. PC에는 확인 창이 뜨지 않는다(트레이 알림만).
+- 동작: PC의 RD-AX Connect가 수정하지 않은 공식 `claude auth login --claudeai`를 창 없이 실행해 CLI가 출력한 claude.ai 주소를 서버에 올리고(Anthropic 주소만 허용), 사용자가 붙여 넣은 1회용 코드를 받아 CLI 표준 입력으로 넘긴다. T3 Code의 Claude 로그인과 같은 방식이다. 코드는 서버 메모리에 PC가 가져갈 때까지만 있고(한 번 전달 후 삭제, 최대 10분), 화면 응답 · 로그 · DB에 남지 않는다. 로그인 토큰은 PC의 Claude Code가 그 PC에 저장한다.
+- 새 API: `POST /api/me/connect/devices/{id}/login-code`, `POST /api/worker/connect/jobs/{job}/login`(url 등록 · code 가져가기). 진행 중인 Claude 로그인은 대시보드에서 취소할 수 있다.
+
 ## 1.9.0 · GPT 연결 · Claude 연결 두 카드 · Claude 한 번 클릭 연결 · 모델과 노력 정도 · 달력 담당자와 작성자
 
 Connect 0.9.0과 함께 배포한다. Engine은 main의 2.3.0(PR 39)을 합쳤다. 결정은 [ADR 015](adr/015-claude-subscription-connect.md).

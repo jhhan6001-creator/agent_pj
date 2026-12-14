@@ -219,7 +219,8 @@ async def test_stage2_updates_charter_and_makes_xlsx(settings: Settings):
         project = engine.bb.get_project("p1")
         assert project.phase == "proto_plan"
         assert project.charter.proto_budget_krw == 5_000_000 and project.charter.target_demo_weeks == 6
-        xlsx = [f for f in res.files if f.endswith(".xlsx")]
+        # Engine 2.4: 실험 셋팅 워크북(.xlsx)도 함께 나오므로 WBS 파일을 이름으로 고른다
+        xlsx = [f for f in res.files if f.endswith(".xlsx") and "_proto_wbs_" in Path(f).name]
         md = [f for f in res.files if f.endswith(".md")]
         assert xlsx and md and Path(xlsx[0]).exists()
         assert "HW Eng" in Path(md[0]).read_text(encoding="utf-8")

@@ -287,7 +287,7 @@ export interface ConnectStatus {
   version: string;
   server: string;
   pending: boolean;
-  devices: { job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string; check?: string; kind?: string } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
+  devices: { job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string; check?: string; kind?: string; login_url?: string; code_sent?: boolean } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
   /** Platform 1.8.0: 사용자가 누른 응답 확인 결과 (공급자별 마지막 1건) */
   checks?: Partial<Record<"codex" | "claude", ConnectCheck>>;
   /** Platform 1.9.0: 내 PC가 공식 CLI 상태 명령으로 읽어 보낸 계정 (본인에게만) */
@@ -697,6 +697,8 @@ export const api = {
   cancelPair: () => req<{ ok: boolean }>("DELETE", "/api/me/connect/pair"),
   connectAccount: (device: string, provider: "codex" | "claude", action: "login" | "status") =>
     req<{ id: string }>("POST", "/api/me/connect/devices/" + enc(device) + "/account", { provider, action }),
+  claudeLoginCode: (device: string, job: string, code: string) =>
+    req<{ ok: boolean }>("POST", "/api/me/connect/devices/" + enc(device) + "/login-code", { job, code }),
   setConnectModel: (provider: "codex" | "claude", model: string, effort: string) =>
     req<ModelPref>("PUT", "/api/me/connect/models", { provider, model, effort }),
   teamPeople: () => req<{ people: Person[] }>("GET", "/api/team/people"),
