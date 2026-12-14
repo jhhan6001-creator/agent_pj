@@ -2,6 +2,17 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Antigravity
+
+브랜치 `feat/antigravity-connect-and-stage2`, 기준 커밋 `05fc75b`(main, PR 26 병합). 공동 기준서의 Antigravity 분담("Windows 설치·트레이·바로가기 UX 설계")을 독립 설치형 `connect/` 패키지로 구체화하고, AX Engine Stage 2(멀티모달 LLM-RAG 및 시각 도면 PPT, Engine `2.0.0` → `2.1.0`)를 반영했다. 웹에서 개인 AI 구독을 연결하는 기존 경로(`core/hosted_cli.py`, `dashboard/src/pages/MyAiConnectionPage.tsx`)는 Connect 아키텍처 전환 방침에 따라 수정하지 않고 원상 유지했으며, Platform 버전(`1.0.2`)은 통합 담당(Codex) 배정 전까지 그대로 두고 [Platform 이력](CHANGELOG_PLATFORM.md)에 '미배정'으로 기록했다.
+
+| 범위 | 완료한 작업 | 검증 근거와 한계 |
+|---|---|---|
+| Connect 독립 설치기 · 트레이 · 바로가기 ([설계 명세](CONNECT_WINDOWS_INSTALL_TRAY.md), [connect/](../connect/)) | 16·20·24·32px 다중 해상도 4상태(+오류) `.ico`/`.svg` 생성기(`connect/icons.py`, `connect/packaging/icons/` 26개 에셋), Win32 시스템 트레이·우클릭 메뉴·일시 중지(1시간/오늘/다시 켤 때까지)·1분 1회 `다시 확인`·이메일/토큰 마스킹 진단 내보내기(`connect/tray.py`), 사용자 권한(`HKCU`, UAC 불필요) 자동 시작 및 `'RD-AX 대시보드.url'`·`'RD-AX Connect.lnk'` 바로가기(`connect/shortcuts.py`), 4단계 설치·기기 등록 코드(`K7Q-42M`, `/connect/register`) 마법사(`connect/installer.py`), PyInstaller + NSIS 설치 스크립트(`connect/packaging/`) | `tests/test_connect_and_stage2.py` 단위/통합 테스트 통과, Windows 11(Python 3.12)에서 `build_installer.ps1 -IconsOnly`로 26개 `.ico`/`.svg` 에셋 생성 실측 확인. 미검증: NSIS(`makensis.exe`) 설치 파일 실제 패키징·Authenticode 코드 서명(`signtool.exe`), Codex Connect 본체 상태 창(`400×560`)과의 실결합 및 Win32 트레이 실계정 상주 시험 |
+| AX Engine 2.1.0 ([Engine 이력](CHANGELOG_ENGINE.md)) | 표 보존 오버랩 청킹(`CHUNK_OVERLAP=180`), PDF 내장 도면·그래프 래스터 이미지 자동 추출(`extract_pdf_figures` → `<workspace>/<project>/figures/`), 경량 LLM 검색 의도 확장(`RAG_LLM_ASSIST`) + 벡터/어휘 하이브리드 재정렬, 긴 PDF 앞·중간·뒤 다중 발췌 및 `<available_visual_assets>` 주입, `SlideDeckSpec` `visual_figure` 레이아웃(원본 비율 유지 이미지 삽입) 및 `POST /api/projects/{id}/ppt/revise`의 `slide_no`·`attachments` 정밀 수정 | 자동: `tests/test_connect_and_stage2.py` 7개 및 루트 전체 `python -m pytest -q` 265 passed, 2 skipped (Windows 11, Python 3.12). 미검증: 실 LLM API 키 기반 `ENGINE_BENCHMARK.md` 정량 점수 측정 및 운영 서버 배포 |
+
+- 다음 행동: Codex(통합 담당)는 Connect 본체 상태 창(`400×560`)을 `ConnectTrayController(on_open_window=...)` 콜백에 연결하고 대시보드의 `/connect/register` 기기 등록 라우트와 `connect/installer.py`의 `registration_url()`을 맞춘다. 사용자 로고/아이콘 SVG 에셋 수령 시 `connect/icons.py` 글리프와 교체한다.
+
 ## 2026-12-14 KST · Claude Code (PR 25·26 병합)
 
 사용자 요청으로 PR 25(Connect 0.4 준비, PR 23 포함)를 main에 병합(`b54191c`)하고 PR 23은 닫았다. 이어 PR 26(대시보드 모션, Platform 1.0.2) 브랜치에 최신 main을 합쳤다. 충돌은 [Platform 이력](CHANGELOG_PLATFORM.md) 한 곳이며 1.0.2 항목과 미배정 Connect 항목을 모두 남기고, 1.0.2 빌드에 PR 25 코드가 기본 꺼짐으로 포함된다고 적었다. 동작 변경 없음.

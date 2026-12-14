@@ -37,8 +37,16 @@ TIERS = ("company", "project", "domain")
 DOMAINS = ("general", "hw", "fw", "me", "regulatory")
 GLOBAL = "GLOBAL"
 CHUNK_CHARS = 1800
+CHUNK_OVERLAP = 180
 EMBED_BATCH = 32
 PARSE_CONCURRENCY = 4
+MIN_FIGURE_PX = 120
+MAX_FIGURES_PER_DOC = 16
+
+RAG_QUERY_EXPAND_PROMPT = """\
+너는 뷰티디바이스 선행연구 지식창고의 공학 검색 의도 확장기다.
+사용자 질의에서 핵심 물리/회로/제어/기구/소재/임상 동의어와 영문 전문 용어(약어 포함)를 보강한
+단일 검색 질의 문자열(한국어+영문 핵심 키워드, 120자 이내)만 한 줄로 출력하라. 부연 설명은 쓰지 마라."""
 
 PARSE_PROMPT = """\
 너는 뷰티디바이스 선행연구 문서를 지식창고용으로 구조화하는 분석가다.
@@ -130,22 +138,62 @@ def _hash_embed(text: str, dim: int) -> list[float]:
 
 # ======================================================================= 페이지 추출
 class PageImage:
-    def __init__(self, page_no: int, image_path: Optional[Path], text: str):
+    def __init__(self, page_no: int, image_path: Optional[Path], text: str,
+                 figures: Optional[list[Path]] = None):
         self.page_no = page_no
         self.image_path = image_path
         self.text = text
+        self.figures = figures or []
 
 
-def pdf_pages(pdf_path: Path, out_dir: Path, stem: str, dpi: int) -> list[PageImage]:
+def extract_pdf_figures(pdf_path: Path, fig_dir: Path, stem: str,
+                        min_px: int = MIN_FIGURE_PX, max_count: int = MAX_FIGURES_PER_DOC) -> dict[int, list[Path]]:
+    """PDF 내장 래스터 도면·그래프 이미지를 페이지별로 추출해 `<workspace>/<project>/figures/`에 저장한다.
+    아이콘·로고 같은 초소형 이미지(`min_px` 미만)는 제외한다."""
+    import pymupdf
+
+    by_page: dict[int, list[Path]] = {}
+    saved = 0
+    seen_xrefs: set[int] = set()
+    with pymupdf.open(str(pdf_path)) as doc:
+        for page_no, page in enumerate(doc, start=1):
+            if saved >= max_count:
+                break
+            for fig_idx, img_info in enumerate(page.get_images(full=True), start=1):
+                if saved >= max_count:
+                    break
+                xref = int(img_info[0])
+                if xref in seen_xrefs:
+                    continue
+                seen_xrefs.add(xref)
+                try:
+                    pix = pymupdf.Pixmap(doc, xref)
+                    if pix.width < min_px or pix.height < min_px:
+                        continue
+                    if pix.n - pix.alpha > 3:  # CMYK → RGB 변환
+                        pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
+                    fig_dir.mkdir(parents=True, exist_ok=True)
+                    out_png = fig_dir / f"{stem}_p{page_no}_fig{fig_idx}.png"
+                    pix.save(str(out_png))
+                    by_page.setdefault(page_no, []).append(out_png)
+                    saved += 1
+                except Exception:  # noqa: BLE001
+                    continue
+    return by_page
+
+
+def pdf_pages(pdf_path: Path, out_dir: Path, stem: str, dpi: int,
+              fig_dir: Optional[Path] = None) -> list[PageImage]:
     import pymupdf
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    figs_by_page = extract_pdf_figures(pdf_path, fig_dir, stem) if fig_dir is not None else {}
     pages = []
     with pymupdf.open(str(pdf_path)) as doc:
         for i, page in enumerate(doc, start=1):
             png = out_dir / f"{stem}_p{i}.png"
             page.get_pixmap(dpi=dpi).save(str(png))
-            pages.append(PageImage(i, png, page.get_text("text") or ""))
+            pages.append(PageImage(i, png, page.get_text("text") or "", figs_by_page.get(i, [])))
     return pages
 
 
@@ -198,22 +246,106 @@ def pptx_pages(pptx_path: Path, out_dir: Path, stem: str) -> tuple[list[PageImag
     return pages, method
 
 
-def chunk_text(text: str, size: int = CHUNK_CHARS) -> list[str]:
+def _split_blocks_preserving_tables(text: str) -> list[str]:
+    """Markdown 표(`| ... |`)가 청크 경계에서 쪼개지지 않도록 원자 블록으로 묶어 문단 리스트로 나눈다."""
+    blocks: list[str] = []
+    cur: list[str] = []
+    in_table = False
+    for line in text.splitlines():
+        is_tbl = line.lstrip().startswith("|")
+        if is_tbl:
+            if not in_table and cur:
+                joined = "\n".join(cur).strip()
+                if joined:
+                    blocks.extend(p.strip() for p in re.split(r"\n(?=#)|\n\n", joined) if p.strip())
+                cur = []
+            in_table = True
+            cur.append(line)
+        else:
+            if in_table:
+                tbl = "\n".join(cur).strip()
+                if tbl:
+                    blocks.append(tbl)
+                cur = []
+                in_table = False
+            cur.append(line)
+    if cur:
+        joined = "\n".join(cur).strip()
+        if joined:
+            if in_table:
+                blocks.append(joined)
+            else:
+                blocks.extend(p.strip() for p in re.split(r"\n(?=#)|\n\n", joined) if p.strip())
+    return blocks
+
+
+def chunk_text(text: str, size: int = CHUNK_CHARS, overlap: int = CHUNK_OVERLAP) -> list[str]:
+    """Markdown 표 보존 + 문맥 오버랩(`overlap`) 청킹.
+    단일 표가 `size`보다 길어도 헤더 행을 유지한 채 행 단위로 안전하게 나눈다."""
     text = text.strip()
     if len(text) <= size:
         return [text] if text else []
-    chunks, buf = [], ""
-    for para in re.split(r"\n(?=#)|\n\n", text):
-        if len(buf) + len(para) + 2 > size and buf:
-            chunks.append(buf.strip())
+    blocks = _split_blocks_preserving_tables(text)
+    chunks: list[str] = []
+    buf = ""
+
+    def flush_with_overlap(next_seed: str = "") -> str:
+        nonlocal buf
+        clean = buf.strip()
+        if clean:
+            chunks.append(clean)
+        if overlap > 0 and clean and not clean.lstrip().startswith("|"):
+            tail = clean[-overlap:]
+            nl = tail.find("\n")
+            tail = tail[nl + 1:].strip() if nl >= 0 else tail.strip()
+            buf = (tail + "\n\n" + next_seed).strip() + ("\n\n" if next_seed else "")
+        else:
+            buf = (next_seed + "\n\n") if next_seed else ""
+        return buf
+
+    for para in blocks:
+        if len(buf) + len(para) + 2 > size and buf.strip():
+            flush_with_overlap()
+        if len(para) > size:
+            if para.lstrip().startswith("|"):
+                lines = para.splitlines()
+                header = "\n".join(lines[:2]) if len(lines) >= 2 and "---" in lines[1] else ""
+                row_buf = header
+                for r_line in (lines[2:] if header else lines):
+                    if len(row_buf) + len(r_line) + 1 > size and row_buf.strip():
+                        chunks.append(row_buf.strip())
+                        row_buf = (header + "\n" + r_line) if header else r_line
+                    else:
+                        row_buf = (row_buf + "\n" + r_line).strip()
+                if row_buf.strip():
+                    chunks.append(row_buf.strip())
+                buf = ""
+                continue
+            step = max(1, size - max(0, overlap))
+            pos = 0
+            while pos < len(para):
+                piece = para[pos:pos + size].strip()
+                if piece:
+                    chunks.append(piece)
+                if pos + size >= len(para):
+                    break
+                pos += step
             buf = ""
-        while len(para) > size:
-            chunks.append(para[:size])
-            para = para[size:]
-        buf += para + "\n\n"
+        else:
+            buf += para + "\n\n"
     if buf.strip():
         chunks.append(buf.strip())
     return chunks
+
+
+def _lexical_overlap_score(query: str, text: str) -> float:
+    """질의 핵심 토큰(한글 2자+, 영문·숫자·단위 토큰)과 청크 본문의 어휘 일치율 [0.0 ~ 1.0]."""
+    tokens = {t.lower() for t in re.findall(r"[0-9A-Za-z가-힣_.\-]{2,}", query or "")}
+    if not tokens:
+        return 0.0
+    low = (text or "").lower()
+    matched = sum(1 for tok in tokens if tok in low)
+    return matched / len(tokens)
 
 
 # ======================================================================= 서비스
@@ -317,10 +449,12 @@ class RagService:
             is_test = is_test_source(path.name, project_id) or is_test_env()
         suffix = path.suffix.lower()
         stem = safe_name(path.stem)
-        out_dir = self.settings.workspace_dir / safe_name(project_id) / "parsed_pages"
+        proj_ws = self.settings.workspace_dir / safe_name(project_id)
+        out_dir = proj_ws / "parsed_pages"
+        fig_dir = (proj_ws / "figures") if getattr(self.settings, "rag_extract_figures", True) else None
         method = "pdf"
         if suffix == ".pdf":
-            pages = await asyncio.to_thread(pdf_pages, path, out_dir, stem, self.settings.pdf_dpi)
+            pages = await asyncio.to_thread(pdf_pages, path, out_dir, stem, self.settings.pdf_dpi, fig_dir)
         elif suffix in (".pptx",):
             pages, method = await asyncio.to_thread(pptx_pages, path, out_dir, stem)
         elif suffix in (".md", ".txt"):
@@ -333,12 +467,16 @@ class RagService:
 
         points_payload: list[dict[str, Any]] = []
         texts: list[str] = []
+        all_figures: list[str] = []
         for page, (md, _usage) in zip(pages, parsed):
+            fig_paths = [str(fp) for fp in page.figures]
+            all_figures.extend(fig_paths)
             for ci, chunk in enumerate(chunk_text(md)):
                 payload = {
                     "tier": tier, "project_id": project_id, "domain": domain,
                     "source_file": path.name, "page_no": page.page_no, "chunk_no": ci,
                     "image_path": str(page.image_path) if page.image_path else "",
+                    "figure_paths": fig_paths,
                     "approval_status": approval_status, "is_test": bool(is_test), "text": chunk,
                 }
                 points_payload.append(payload)
@@ -376,9 +514,28 @@ class RagService:
             "source_file": path.name, "tier": tier, "project_id": project_id, "domain": domain,
             "pages": len(pages), "chunks": len(points), "method": method,
             "multimodal_pages": sum(1 for p in pages if p.image_path is not None),
+            "extracted_figures": len(all_figures), "figure_paths": all_figures[:10],
             "embedding": f"{self.embedder.provider}:{self.embedder.model}", "llm_tokens": tokens,
             "summary": first.strip()[:300], "is_test": bool(is_test),
         }
+
+    async def _expand_search_query(self, query: str) -> str:
+        """Stage 2 (병목 5 해결): 순수 벡터 검색이 의도를 놓치지 않도록 경량 LLM으로 공학 동의어/영문 약어를 보강한다.
+        모의 모드이거나 `rag_llm_assist=False` 또는 호출 실패 시 원문 질의를 그대로 사용한다."""
+        q = (query or "").strip()
+        if not q or not getattr(self.settings, "rag_llm_assist", True) or self.settings.mock_llm:
+            return q
+        gen_text = getattr(self.llm, "generate_text", None)
+        if gen_text is None:
+            return q
+        try:
+            provider, model = self.settings.resolve_background()
+            expanded, _ = await gen_text(provider, model, RAG_QUERY_EXPAND_PROMPT, q)
+            clean = " ".join(str(expanded or "").splitlines()).strip()
+            return f"{q} {clean[:160]}".strip() if clean else q
+        except Exception as exc:  # noqa: BLE001
+            log.debug("RAG 검색어 LLM 확장 생략: %s", exc)
+            return q
 
     async def search_knowledge(self, query: str, project_id: str, tiers: Optional[list[str]] = None,
                                domain: Optional[str] = None, top_k: int = 5,
@@ -423,27 +580,39 @@ class RagService:
                 log.debug("테스트 문서 목록 조회 실패", exc_info=True)
 
         limit = max(1, min(top_k, 20))
-        vec = (await self.embedder.embed([query], query=True))[0]
+        expanded_query = await self._expand_search_query(query)
+        vec = (await self.embedder.embed([expanded_query], query=True))[0]
+        candidate_pool = max(limit * 3, limit + 10) + (10 if test_docs else 0)
         res = await asyncio.to_thread(
-            self.qdrant.query_points, name, query=vec, limit=limit + (10 if test_docs else 0),
+            self.qdrant.query_points, name, query=vec, limit=candidate_pool,
             query_filter=models.Filter(must=must, should=should, must_not=must_not or None), with_payload=True,
         )
-        out = []
-        hits: set[str] = set()
+        candidates: list[tuple[float, str, dict[str, Any]]] = []
         for pt in res.points:
             p = pt.payload or {}
             doc_id = rag_doc_id(p.get("tier", ""), p.get("project_id", ""), p.get("domain", ""), p.get("source_file", ""))
             if not include_test and (doc_id in test_docs or is_test_source(p.get("source_file", ""), "")):
                 continue
-            if len(out) >= limit:
-                break
-            hits.add(doc_id)
-            out.append({
-                "text": p.get("text", ""), "source_file": p.get("source_file", ""), "page_no": p.get("page_no", 0),
-                "score": round(float(pt.score), 4), "image_path": p.get("image_path", ""),
+            body_text = str(p.get("text", ""))
+            vec_score = float(pt.score)
+            lex_score = _lexical_overlap_score(expanded_query, f"{p.get('source_file', '')}\n{body_text}")
+            # 하이브리드 점수: 벡터 코사인 유사도(80%) + 핵심 공학 용어·수치 일치도(20%) + 표 포함 가산점
+            table_bonus = 0.03 if "|---" in body_text else 0.0
+            hybrid_score = round(vec_score * 0.8 + lex_score * 0.2 + table_bonus, 4)
+            candidates.append((hybrid_score, doc_id, {
+                "text": body_text, "source_file": p.get("source_file", ""), "page_no": p.get("page_no", 0),
+                "score": hybrid_score, "vector_score": round(vec_score, 4),
+                "image_path": p.get("image_path", ""),
+                "figure_paths": list(p.get("figure_paths") or []),
                 "tier": p.get("tier", ""), "domain": p.get("domain", ""), "doc_id": doc_id,
                 "is_test": bool(p.get("is_test")),
-            })
+            }))
+        candidates.sort(key=lambda item: item[0], reverse=True)
+        out = []
+        hits: set[str] = set()
+        for _sc, doc_id, row in candidates[:limit]:
+            hits.add(doc_id)
+            out.append(row)
         try:  # v0.6: 검색 히트 수 (RAG 맵에서 자주 쓰이는 문서 확인)
             await asyncio.to_thread(self.catalog.add_rag_hits, hits)
         except Exception:  # noqa: BLE001

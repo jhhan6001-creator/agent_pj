@@ -115,8 +115,11 @@ class PptBuilderService:
         max_fix = self.settings.ppt_qa_max_fix
         recheck: Optional[set[int]] = None  # None 이면 전체 검수
 
+        allowed_roots = [proj_dir, self.settings.workspace_dir / GLOBAL_DIR] if (GLOBAL_DIR := "GLOBAL") else [proj_dir]
         for attempt in range(max_fix + 1):
-            infos = await asyncio.to_thread(render_deck, deck, out_path, template, chart_dir, font_deltas, project_id)
+            infos = await asyncio.to_thread(
+                render_deck, deck, out_path, template, chart_dir, font_deltas, project_id, allowed_roots
+            )
             # 1) 0토큰 휴리스틱
             problems = {i.slide_no: [f"overflow(추정): {', '.join(i.overflow)}"] for i in infos if i.overflow}
             # 2) 렌더 이미지 기반 Vision QA

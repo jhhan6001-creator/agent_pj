@@ -1398,8 +1398,9 @@ class Engine:
     async def revise_ppt_slide(
         self, project_id: str, thread_id: str, feedback: str,
         attachments: Optional[list[str]] = None, on_progress: ProgressFn = None,
+        slide_no: Optional[int] = None,
     ) -> EngineResult:
-        """v1.0: 기존 PPT 산출물 원문 + 추가 첨부 자료를 바탕으로 특정 슬라이드만 정밀 수정한다."""
+        """v1.0~Stage2: 기존 PPT 산출물(원문 + SlideDeckSpec JSON)과 추가 첨부 자료를 바탕으로 특정 슬라이드만 정밀 수정한다."""
         on_progress = self._progress(project_id, on_progress)
         async with self._locks[project_id]:
             existing = [a for a in self.bb.list_artifacts(project_id) if a.artifact_type == "ppt"]
@@ -1408,12 +1409,21 @@ class Engine:
                 a.artifact_id for a in self.bb.list_artifacts(project_id)
                 if a.status in ("verified", "approved") and a.artifact_type != "ppt"
             ]
+            target_hint = f"[{slide_no}번 슬라이드 집중 수정] " if slide_no else "[특정 슬라이드 정밀 수정] "
+            prev_deck_json = ""
+            if prev_ppt is not None and deck_path_for(prev_ppt).is_file():
+                try:
+                    prev_deck_json = deck_path_for(prev_ppt).read_text(encoding="utf-8")[:6000]
+                except OSError:
+                    prev_deck_json = ""
+            deck_block = f"\n<previous_deck_json>\n{prev_deck_json}\n</previous_deck_json>" if prev_deck_json else ""
             ppt_task = SubTask(
                 task_id="t_ppt_revise", agent_id="ppt_builder",
                 instruction=(
-                    f"[특정 슬라이드 정밀 수정] {feedback}\n"
-                    "기존 스토리보드(<previous_artifact>)에서 지시된 슬라이드와 관련 수치·표·차트만 정밀하게 수정하고, "
-                    "언급되지 않은 슬라이드는 일관성을 유지하라."
+                    f"{target_hint}{feedback}\n"
+                    "기존 스토리보드(<previous_artifact>) 및 <previous_deck_json> 에서 지시된 슬라이드와 관련 수치·표·차트·시각 도면만 "
+                    "정밀하게 수정하고, 언급되지 않은 나머지 슬라이드의 번호·제목·핵심 내용은 그대로 유지하라."
+                    + deck_block
                 ),
                 input_artifact_ids=verified_ids,
                 require_llm_review=True,
@@ -1423,7 +1433,7 @@ class Engine:
             await _emit(on_progress, "🔧 [PPT 부분 수정] 기존 슬라이드와 추가 자료를 반영해 수정합니다.")
             outcome = await self._run_task(
                 project_id, ppt_task, {}, list(attachments or []), on_progress,
-                fix_instructions=[f"[슬라이드 수정 지시] {feedback}"],
+                fix_instructions=[f"{target_hint}{feedback}"],
                 previous_artifact_id=prev_id,
             )
             if outcome.status != "ok" or not outcome.artifact:

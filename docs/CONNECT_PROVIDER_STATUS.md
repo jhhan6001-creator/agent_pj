@@ -97,7 +97,7 @@ ProviderStatus
 
 - [ ] Codex: 필드 이름과 전송 경로(현재 워커 WSS 메시지 또는 새 API)를 1.3.0 작업본에 맞춰 확정한다.
 - [ ] Codex: `plan.value`·`limits`의 관리자 노출 범위를 정한다.
-- [ ] Antigravity: Connect 화면의 "다시 확인" 버튼과 오류 안내 문구 배치를 정한다.
+- [x] Antigravity: Connect 화면의 "다시 확인" 버튼과 오류 안내 문구 배치를 정한다 ([CONNECT_WINDOWS_INSTALL_TRAY.md](CONNECT_WINDOWS_INSTALL_TRAY.md)).
 - [ ] 사용자: 팀 Windows PC 1대에서 `codex app-server`의 `account/read`·`account/rateLimits/read`와 `claude auth status`를 실측할 수 있게 허락한다(모델 호출 없음).
 
 ## 8. 서버 뼈대와 확장 지점 (2026-12-14 추가)

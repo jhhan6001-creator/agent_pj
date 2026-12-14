@@ -74,7 +74,7 @@ Windows "애니메이션 효과" 끄기(`SPI_GETCLIENTAREAANIMATION`)가 꺼져 
 
 - [ ] Codex: 상태 창을 Connect 안 네이티브 창으로 그릴지, 대시보드의 `/connect` 화면을 작은 웹뷰로 띄울지 정한다. 웹뷰면 이 대시보드 모션 계층을 그대로 재사용할 수 있다.
 - [ ] Codex: 실행 승인 요청의 전송 경로와 "항상 허용" 저장 위치(서버 또는 PC)를 정한다.
-- [ ] Antigravity: 트레이 글리프 크기별(16·20·24·32px) 제작, 설치기 4단계 구성과 ⑥ 화면 연결, 바로가기 이름을 확정한다.
+- [x] Antigravity: 트레이 글리프 크기별(16·20·24·32px) 제작, 설치기 4단계 구성과 ⑥ 화면 연결, 바로가기 이름을 확정한다 ([CONNECT_WINDOWS_INSTALL_TRAY.md](CONNECT_WINDOWS_INSTALL_TRAY.md)).
 - [ ] 사용자: 아래 에셋을 제공한다.
 
 ## 7. 필요한 에셋 (사용자 제공 요청)
