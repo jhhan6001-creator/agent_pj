@@ -93,7 +93,7 @@ class AiPrefs:
                 account = str(it.get("account") or "")[:254]
                 if account and not _EMAIL.match(account):
                     account = ""
-                plan = str(it.get("plan") or "").lower()[:32]
+                plan = str(it.get("plan") or "").lower().replace("_", "-")[:32]  # Codex planType 예: self_serve_business_prolite
                 plan = plan if _SAFE.match(plan or "x") else ""
                 method = str(it.get("method") or "").lower()[:32]
                 method = method if _SAFE.match(method or "x") else ""

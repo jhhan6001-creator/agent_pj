@@ -124,5 +124,6 @@ def test_connect_source_has_updater_and_claude_check():
     assert "/api/worker/connect/update/file" in src and "Updater.ReadyEvent" in src
     assert '"--tray --updated"' in src and ".old" in src
     assert "--tools \\\"\\\" --strict-mcp-config --no-session-persistence" in src
-    # No scheduled checks: the response check is only reached from the user-approved job dialog.
-    assert src.count("VerifyJob(") == 2
+    # No scheduled checks: the response check is only reached from a dashboard job — the approval dialog, or
+    # (1.10.0) the automatic check right after a sign-in on this PC (AutoAllowed).
+    assert src.count("VerifyJob(") == 3 and src.count("AutoAllowed(") == 2

@@ -229,7 +229,8 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
             ready = job and job.state == "pending" and prefs.allowed(row["email"], job.provider)
         # Connect 0.9 는 kind 를 보고 계정 작업은 바로, 질문은 승인 창을 띄워 처리한다
         return {**client_info(), "email": row["email"], "job": job.id if ready else None,
-                "kind": job.kind if ready else None, "provider": job.provider if ready else None}
+                "kind": job.kind if ready else None, "provider": job.provider if ready else None,
+                "auto": bool(ready and job.auto)}
 
     package_kind, package = update_package(setup)
     package_hash = sha256(package).hexdigest()
