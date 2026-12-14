@@ -2,6 +2,14 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Antigravity · AX Engine 2.4.0 (벡터 회로도 · 대화형 웹 시뮬레이터 · 실측 입력형 실험 셋팅)
+
+브랜치 `feat/engine-2.4-graphical-sim-lab`, 기준 커밋 `bbe3e4a`(main, PR 40 병합). Platform `1.9.0` · Connect `0.9.0`은 그대로 유지하고 코어 엔진만 `2.3.0` → **`2.4.0`**으로 올렸다. 내용은 [Engine 이력](CHANGELOG_ENGINE.md) 2.4.0.
+
+- 변경 범위: `core/schemas.py`(`SchematicSpecLLM`·`SimulationSpecLLM`·`LabSetupSpecLLM` 추가), `core/engineering_studio.py`(벡터 회로도·블록도 `.svg` + PyMuPDF `.png`, 물리 기반 4분할 비교 그래프 `.png` + 오프라인 HTML5 웹 시뮬레이터 `.html`, 실시간 수식·조건부 서식 실험 셋팅 워크북 `.xlsx`), `agents/prompts.py`·`agents/registry.py`·`core/engine.py`·`core/llm_clients.py`(회로도→공학 온톨로지 `REPLACES`/`REQUIRES`/`DRIVES` 자동 동기화, PPT `<available_visual_assets>` 연동, `EngineResult.files` 자동 첨부), `core/api_server.py`(`.html`·`.svg` 정적 서빙 및 `Content-Security-Policy: sandbox allow-scripts` 격리).
+- 자동: `tests/test_engine_v24.py` + `tests/test_engine_v23.py` + `tests/test_engine_v22.py` + `tests/test_platform_190.py` + `tests/test_platform_180.py` 통과(Windows 11, Python 3.12), `git diff --check` 통과. 대시보드·Connect 파일 미변경, 외부 pip 패키지 추가 없음.
+- 미검증: 실 LLM API 호출로 다양한 특수 토폴로지(펠티어 H-Bridge, 초음파 피에조 매칭 등)의 도면·시뮬레이터 체감 품질 점검 및 운영 배포 후 `/health`의 `engine_version = "2.4.0"` 확인.
+
 ## 2026-12-14 KST · Claude Code · Claude 한 번 클릭 연결 · GPT/Claude 두 카드 · 모델과 노력 정도 · 달력 담당자와 작성자 (Platform 1.9.0 / Connect 0.9.0)
 
 브랜치 `claude/project-thread-k55334`, 기준 커밋 `0d575b9`(main, PR 38), 이후 main `bc2b998`(PR 39, Engine 2.3.0)을 합쳤다. Engine 번호는 PR 39 그대로. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.9.0, [Connect 이력](CHANGELOG_CONNECT.md) 0.9.0, [ADR 015](adr/015-claude-subscription-connect.md). T3 Code(`8d445f54`)의 Claude 인증 흐름과 Anthropic Claude Code 약관 문서를 다시 읽고, 서버 로그인 없이 PC의 공식 CLI로 연결하는 방식으로 정했다.

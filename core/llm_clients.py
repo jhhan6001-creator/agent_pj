@@ -1153,7 +1153,7 @@ class MockLLMClient:
                 tier="tier1_targeted", intent_summary="[MOCK] 펌웨어 단발 검토", charter_updates=charter,
                 targeted_tasks=[s.TargetedTaskLLM(agent_id="fw_eng", instruction=msg)],
             )
-        if any(k in msg for k in ("회로", "BOM", "전원")):
+        if any(k in msg for k in ("회로", "BOM", "전원", "GaN", "증폭기", "토폴로지", "Class-E")):
             return s.RouterDecisionLLM(
                 tier="tier1_targeted", intent_summary="[MOCK] HW 단발 검토", charter_updates=charter,
                 targeted_tasks=[s.TargetedTaskLLM(agent_id="hw_eng", instruction=msg)],
@@ -1226,6 +1226,67 @@ class MockLLMClient:
             "\n\n## 상세\n프로토타입(PoC) 관점에서 핵심 가설 검증에 필요한 최소 구성만 다룬다. "
             "양산 금형/DFM/원가 최적화는 범위에서 제외한다." + fix + "\n"
         )
+        studio_kwargs: dict[str, Any] = {}
+        if agent_id == "hw_eng":
+            part_match = re.search(r"\b(EPC\d{4}[A-Z]*|GS\d{5}[A-Z]*|LMG\d{4}[A-Z]*)\b", user_prompt, re.I)
+            part_no = part_match.group(1).upper() if part_match else "EPC2051"
+            is_gan = bool(re.search(r"gan|epc\d|gs\d|질화갈륨|class[\s\-]*e", user_prompt, re.I))
+            topo = "gan_half_bridge" if is_gan else "sync_boost_power"
+            studio_kwargs = {
+                "schematic_spec": s.SchematicSpecLLM(
+                    topology=topo,
+                    title=f"{part_no} 기반 GaN Half-Bridge 1MHz RF 증폭 · ZVS 매칭 회로도",
+                    replaced_baseline="기존 Si MOSFET Class-E 증폭기" if is_gan else "",
+                    design_notes=[
+                        f"{part_no} 적용으로 V_ds 피크 스트레스를 3.56·Vdd → 1.06·Vdd 로 저감",
+                        "데드타임 12ns 구간 내 ZVS 영전압 스위칭 달성 및 NTC 42°C 폐루프 인터락 연동",
+                    ],
+                    nodes=[
+                        s.SchematicNodeLLM(node_id="v_bus", label="2S Li-ion Boost 전원", part_number="TPS61088", kind="source",
+                                           params=["7.4V → Vbus 24V", "Imax 2.5A"]),
+                        s.SchematicNodeLLM(node_id="mcu", label="HRTIM 발진·PID 제어", part_number="STM32G474", kind="mcu",
+                                           params=["fsw=1.0MHz", "DT=12ns"]),
+                        s.SchematicNodeLLM(node_id="drv", label="GaN 하프브리지 드라이버", part_number="LMG1210", kind="driver",
+                                           params=["Vdrv=5.0V", "켈빈 소스 구동"]),
+                        s.SchematicNodeLLM(node_id="gan", label="GaN HEMT 파워단", part_number=f"{part_no} x2", kind="fet_gan",
+                                           params=["100V / 15mΩ", "Coss=120pF"]),
+                        s.SchematicNodeLLM(node_id="l_res", label="공진 인덕터 L_r", part_number="Coilcraft 3.8uH", kind="inductor",
+                                           params=["Lr=3.8μH", "Q>85 @1MHz"]),
+                        s.SchematicNodeLLM(node_id="c_mat", label="임피던스 매칭 C_s/C_p", part_number="C0G/NP0 250V", kind="capacitor",
+                                           params=["Cs=6.8nF", "Cp=2.2nF"]),
+                        s.SchematicNodeLLM(node_id="r_skin", label="바이폴라 전극 · 피부 부하", part_number="SUS316L + NTC", kind="resistor_load",
+                                           params=["Rload=50~120Ω", "Pout=15W"]),
+                        s.SchematicNodeLLM(node_id="fb", label="전류·온도 피드백 센서", part_number="INA240 + 10k NTC", kind="sensor",
+                                           params=["ADC 2kHz", "42.0°C 제한"]),
+                    ],
+                    connections=[
+                        s.SchematicEdgeLLM(from_id="v_bus", to_id="gan", signal_label="Vbus 24V"),
+                        s.SchematicEdgeLLM(from_id="mcu", to_id="drv", signal_label="PWM 1MHz"),
+                        s.SchematicEdgeLLM(from_id="drv", to_id="gan", signal_label="Vgs 5V (DT 12ns)"),
+                        s.SchematicEdgeLLM(from_id="gan", to_id="l_res", signal_label="SW Node"),
+                        s.SchematicEdgeLLM(from_id="l_res", to_id="c_mat", signal_label="I_rf"),
+                        s.SchematicEdgeLLM(from_id="c_mat", to_id="r_skin", signal_label="RF 15W"),
+                        s.SchematicEdgeLLM(from_id="r_skin", to_id="fb", signal_label="T_skin / Z", is_feedback=True),
+                        s.SchematicEdgeLLM(from_id="fb", to_id="mcu", signal_label="PID Feedback", is_feedback=True),
+                    ],
+                    probe_points=[
+                        s.SchematicProbeLLM(node_id="gan", channel="CH1 V_ds / CH2 V_gs", target_range="0~26V ZVS"),
+                        s.SchematicProbeLLM(node_id="r_skin", channel="CH3 I_rf / NTC1", target_range="≤ 42.0°C"),
+                    ],
+                ),
+                "simulation_spec": s.SimulationSpecLLM(
+                    sim_kind="rf_power_amp",
+                    title=f"{part_no} GaN Half-Bridge vs 기존 Class-E 증폭기 파형·손실·열 시뮬레이터",
+                    proposed_label=f"제안 {part_no} GaN",
+                    baseline_label="기존 Si Class-E",
+                    target_efficiency_pct=88.0,
+                    max_temp_c=42.0,
+                ),
+                "lab_setup_spec": s.LabSetupSpecLLM(
+                    title=f"{part_no} GaN RF 증폭기 벤치탑 실험 셋팅 및 실측 자동판정 시트",
+                    objective=f"{part_no} 기반 하프브리지 증폭기의 ZVS 파형, 전력 효율(≥88%), 5분 구동 시 팬텀 온도(≤42.5°C)를 실측 검증한다.",
+                ),
+            }
         return s.AgentOutputLLM(
             report_markdown=report,
             summary=s.SummaryCardLLM(
@@ -1235,4 +1296,5 @@ class MockLLMClient:
                 open_risks=["[MOCK] 피부 화상 리스크 정량 검증 필요"],
             ),
             calculations=_MOCK_CALCS.get(agent_id, []),
+            **studio_kwargs,
         )

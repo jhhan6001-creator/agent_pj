@@ -2696,8 +2696,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             rel = target.relative_to(ws_root)  # workspace 밖(../) 접근 차단
         except ValueError as exc:
             raise HTTPException(404) from exc
-        if not target.is_file() or target.suffix.lower() not in (".png", ".jpg", ".jpeg", ".pptx", ".xlsx", ".md", ".json",
-                                                                 ".pdf", ".csv"):
+        suffix = target.suffix.lower()
+        if not target.is_file() or suffix not in (".png", ".jpg", ".jpeg", ".svg", ".html", ".pptx", ".xlsx", ".md", ".json",
+                                                  ".pdf", ".csv"):
             raise HTTPException(404)
         # v0.6: 비공개 과제 폴더 · 팀장 전용 산출물 · 공유 패키지 원본은 권한 확인
         ctx = ctx_of(request)
@@ -2716,8 +2717,19 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                     a = engine.bb.get_artifact(aid)
                     if a and Path(a.content_path).resolve() == target:
                         raise HTTPException(403, "팀장 전용 산출물입니다.")
-        attach = target.suffix.lower() in (".pptx", ".xlsx", ".md", ".csv")
-        return FileResponse(target, filename=target.name if attach else None)
+        attach = suffix in (".pptx", ".xlsx", ".md", ".csv")
+        headers: dict[str, str] = {}
+        if suffix == ".html":
+            # Engine 2.4: 대화형 시뮬레이션 웹앱은 불투명 샌드박스 오리진에서 스크립트만 허용 (동일 오리진 쿠키/API 접근 차단)
+            headers["Content-Security-Policy"] = (
+                "sandbox allow-scripts allow-downloads; default-src 'none'; "
+                "script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:;"
+            )
+            headers["X-Content-Type-Options"] = "nosniff"
+        elif suffix == ".svg":
+            headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:;"
+            headers["X-Content-Type-Options"] = "nosniff"
+        return FileResponse(target, filename=target.name if attach else None, headers=headers or None)
 
     @app.exception_handler(HTTPException)
     async def http_error(_: Any, exc: HTTPException) -> JSONResponse:
