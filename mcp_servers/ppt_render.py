@@ -90,6 +90,11 @@ LAYOUTS: dict[str, dict[str, Any]] = {
         "table": Box(0.6, 3.6, 12.1, 3.2),
     },
     "risk_mitigation": {"table": Box(0.6, 1.85, 12.1, 4.5), "note": Box(0.6, 6.4, 12.1, 0.55)},
+    "visual_figure": {
+        "figure": Box(0.6, 1.85, 7.2, 4.55),
+        "caption": Box(0.6, 6.45, 7.2, 0.45),
+        "insights": Box(8.05, 1.85, 4.65, 5.0),
+    },
 }
 
 
@@ -365,6 +370,77 @@ def _bullets_box(slide: Any, box: Box, bullets: list[str], base: float, font_del
     _textbox(slide, box, bullets, size, color=color, bullet=True, name=slot)
 
 
+def _resolve_safe_image_path(raw_path: str, allowed_roots: list[Path]) -> Optional[Path]:
+    """슬라이드에 삽입할 이미지 경로를 검증한다. 허용된 작업 폴더(`workspace_dir` 등) 내부의 `.png/.jpg/.jpeg`만 허용."""
+    clean = (raw_path or "").strip()
+    if not clean:
+        return None
+    cand = Path(clean)
+    if not cand.is_absolute():
+        for root in allowed_roots:
+            probe = (root / cand).resolve()
+            if probe.is_file():
+                cand = probe
+                break
+    try:
+        resolved = cand.resolve()
+    except OSError:
+        return None
+    if not resolved.is_file() or resolved.suffix.lower() not in (".png", ".jpg", ".jpeg"):
+        return None
+    if allowed_roots and not any(resolved.is_relative_to(r.resolve()) for r in allowed_roots if r.exists()):
+        return None
+    return resolved
+
+
+def _image_dimensions_px(img_path: Path) -> Optional[tuple[int, int]]:
+    """PNG / JPEG 헤더에서 픽셀 가로·세로 크기를 읽는다 (외부 이미지 패키지 불필요)."""
+    try:
+        data = img_path.read_bytes()[:65536]
+    except OSError:
+        return None
+    if len(data) >= 24 and data[:8] == b"\x89PNG\r\n\x1a\n":
+        w = int.from_bytes(data[16:20], "big")
+        h = int.from_bytes(data[20:24], "big")
+        return (w, h) if w > 0 and h > 0 else None
+    if len(data) >= 4 and data[:2] == b"\xff\xd8":
+        i = 2
+        while i + 9 < len(data):
+            if data[i] != 0xFF:
+                i += 1
+                continue
+            marker = data[i + 1]
+            if marker in (0xC0, 0xC1, 0xC2, 0xC3):
+                h = int.from_bytes(data[i + 5:i + 7], "big")
+                w = int.from_bytes(data[i + 7:i + 9], "big")
+                return (w, h) if w > 0 and h > 0 else None
+            if marker in (0xD8, 0xD9):
+                i += 2
+                continue
+            seg_len = int.from_bytes(data[i + 2:i + 4], "big")
+            if seg_len < 2:
+                break
+            i += 2 + seg_len
+    return None
+
+
+def _add_fitted_picture(slide: Any, img_path: Path, box: Box) -> Any:
+    """이미지의 원본 가로·세로 비율을 유지한 채 `box` 중앙에 맞춰 삽입한다."""
+    dims = _image_dimensions_px(img_path)
+    if not dims:
+        return slide.shapes.add_picture(str(img_path), *box.emu())
+    img_w, img_h = dims
+    aspect = img_w / max(img_h, 1)
+    box_aspect = box.width / max(box.height, 0.1)
+    if aspect >= box_aspect:
+        draw_w = box.width
+        draw_h = draw_w / aspect
+    else:
+        draw_h = box.height
+        draw_w = draw_h * aspect
+    left = box.left + (box.width - draw_w) / 2.0
+    top = box.top + (box.height - draw_h) / 2.0
+    return slide.shapes.add_picture(str(img_path), Inches(left), Inches(top), Inches(draw_w), Inches(draw_h))
 def _split_label(text: str) -> tuple[str, str]:
     for sep in (":", "："):
         if sep in text:
@@ -375,7 +451,8 @@ def _split_label(text: str) -> tuple[str, str]:
 
 
 def render_slide(prs: Any, item: SlideItem, deck: SlideDeckSpec, chart_dir: Path, page: int,
-                 font_delta: float = 0.0, project_label: str = "") -> SlideRenderInfo:
+                 font_delta: float = 0.0, project_label: str = "",
+                 allowed_image_roots: Optional[list[Path]] = None) -> SlideRenderInfo:
     slide = prs.slides.add_slide(blank_layout(prs))
     info = SlideRenderInfo(item.slide_no, item.layout_type)
     geo = LAYOUTS[item.layout_type]
@@ -465,18 +542,45 @@ def render_slide(prs: Any, item: SlideItem, deck: SlideDeckSpec, chart_dir: Path
             if not ok:
                 info.overflow.append("table")
 
+    elif item.layout_type == "visual_figure":
+        fb = geo["figure"]
+        roots = allowed_image_roots if allowed_image_roots is not None else [chart_dir.parent]
+        img_file = _resolve_safe_image_path(item.image_path, roots)
+        _rect(slide, fb, BG_LIGHT, line=SLATE_LIGHT)
+        if img_file is not None:
+            padded = Box(fb.left + 0.12, fb.top + 0.12, fb.width - 0.24, fb.height - 0.24)
+            _add_fitted_picture(slide, img_file, padded)
+        elif item.chart_spec:
+            png = render_chart(item.chart_spec, chart_dir / f"chart_s{item.slide_no:02d}.png", (fb.width, fb.height))
+            slide.shapes.add_picture(str(png), *fb.emu())
+        else:
+            _textbox(slide, fb, ["[시각 도면 / 컨셉 예상도 영역]"], 14, color=SLATE,
+                     align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE, name="figure_placeholder")
+        cap = (item.image_caption or (img_file.name if img_file else "")).strip()
+        if cap:
+            _textbox(slide, geo["caption"], [cap], 10.5, color=SLATE, name="image_caption")
+        ib = geo["insights"]
+        _rect(slide, ib, BG_LIGHT)
+        _textbox(slide, Box(ib.left + 0.15, ib.top + 0.15, ib.width - 0.3, 0.5), ["설계 · 시각 분석"], 16,
+                 bold=True, color=NAVY, name="insight_head")
+        _bullets_box(slide, Box(ib.left + 0.15, ib.top + 0.75, ib.width - 0.3, ib.height - 0.9), bullets, 15,
+                     font_delta, info, "insights")
+
     if item.speaker_notes:
         slide.notes_slide.notes_text_frame.text = item.speaker_notes
     return info
 
 
 def render_deck(deck: SlideDeckSpec, out_path: Path, template: Optional[Path], chart_dir: Path,
-                font_deltas: Optional[dict[int, float]] = None, project_label: str = "") -> list[SlideRenderInfo]:
+                font_deltas: Optional[dict[int, float]] = None, project_label: str = "",
+                allowed_image_roots: Optional[list[Path]] = None) -> list[SlideRenderInfo]:
     font_deltas = font_deltas or {}
     prs = new_presentation(template)
+    roots = allowed_image_roots if allowed_image_roots is not None else [chart_dir.parent, out_path.parent.parent]
     infos = []
     for page, item in enumerate(sorted(deck.slides, key=lambda s: s.slide_no), start=1):
-        infos.append(render_slide(prs, item, deck, chart_dir, page, font_deltas.get(item.slide_no, 0.0), project_label))
+        infos.append(render_slide(prs, item, deck, chart_dir, page, font_deltas.get(item.slide_no, 0.0),
+                                  project_label, allowed_image_roots=roots))
     out_path.parent.mkdir(parents=True, exist_ok=True)
     prs.save(str(out_path))
     return infos

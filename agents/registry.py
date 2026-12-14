@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 
 from core.versions import CURRENT
-from core.blackboard import Blackboard
+from core.blackboard import Blackboard, safe_name
 from core.config import Provider, Settings
 from core.llm_clients import LLMClientProtocol
 from core.safe_calc import safe_calculate
@@ -49,7 +49,7 @@ log = logging.getLogger("rdax.agents")
 
 
 def _document_text(path: Path, limit: Optional[int] = None) -> str:
-    """PDF(PyMuPDF) / PPTX(python-pptx) 앞부분 텍스트. 실패하면 빈 문자열."""
+    """PDF(PyMuPDF) / PPTX(python-pptx) 다중 섹션(앞·중간·뒤) 텍스트 발췌. 실패하면 빈 문자열."""
     limit = limit or _ATTACH_PREVIEW_CHARS
     suffix = path.suffix.lower()
     chunks: list[str] = []
@@ -58,19 +58,29 @@ def _document_text(path: Path, limit: Optional[int] = None) -> str:
             import fitz  # PyMuPDF
 
             with fitz.open(str(path)) as doc:
-                for i, page in enumerate(doc):
-                    t = page.get_text().strip()
+                total = len(doc)
+                if total <= 6:
+                    indices = list(range(total))
+                else:
+                    # 앞부분(초록/도입) + 중간(실험/회로/표) + 뒷부분(결론) 고르게 샘플링
+                    mid = total // 2
+                    indices = sorted({0, 1, 2, max(0, mid - 1), mid, total - 2, total - 1})
+                per_page = max(400, limit // max(len(indices), 1))
+                for idx in indices:
+                    t = doc[idx].get_text().strip()
                     if t:
-                        chunks.append(f"[p.{i + 1}] {t}")
+                        chunks.append(f"[p.{idx + 1}/{total}] {t[:per_page]}")
                     if sum(len(c) for c in chunks) >= limit:
                         break
         elif suffix == ".pptx":
             from pptx import Presentation
 
-            for i, slide in enumerate(Presentation(str(path)).slides):
+            slides = list(Presentation(str(path)).slides)
+            total = len(slides)
+            for i, slide in enumerate(slides):
                 t = " ".join(sh.text_frame.text for sh in slide.shapes if getattr(sh, "has_text_frame", False)).strip()
                 if t:
-                    chunks.append(f"[slide {i + 1}] {t}")
+                    chunks.append(f"[slide {i + 1}/{total}] {t}")
                 if sum(len(c) for c in chunks) >= limit:
                     break
     except Exception:  # noqa: BLE001
@@ -81,7 +91,8 @@ def _document_text(path: Path, limit: Optional[int] = None) -> str:
 # 실행 전에 RAG 지식창고 검색 결과를 자동 주입하는 에이전트 (명세서 v0.2 6.2)
 # v0.62.1: planner(PRD) 추가 — 리서치가 인용한 PDF 를 PRD 도 같은 근거로 볼 수 있게
 RAG_AGENTS = {"researcher", "strategist", "planner", "hw_eng", "fw_eng", "me_eng"}
-_KNOWLEDGE_CHARS = 900
+_KNOWLEDGE_CHARS = 1800
+_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg"}
 
 KnowledgeFn = Callable[[str, str], Awaitable[list[dict[str, Any]]]]
 
@@ -368,6 +379,10 @@ class AgentRunner:
             )
         if attachments:
             parts.append("<attachments>\n" + "\n".join(self._attachment_preview(p) for p in attachments) + "\n</attachments>")
+        if target_agent_id == "ppt_builder":
+            visual_block = self._visual_assets_block(project.project_id, input_artifacts, attachments)
+            if visual_block:
+                parts.append(visual_block)
         if knowledge:
             parts.append("<knowledge>\n지식창고에서 찾은 관련 자료다. 인용할 때는 [파일명 p.페이지] 로 출처를 밝혀라.\n" + "\n".join(
                 f"- [{k.get('source_file')} p.{k.get('page_no')}] ({k.get('tier')}, score {k.get('score')})\n"
@@ -384,9 +399,62 @@ class AgentRunner:
                          + "\n".join(f"- {f}" for f in fix_instructions) + "\n</fix_instructions>")
         return "\n\n".join(parts)
 
+    def _visual_assets_block(
+        self, project_id: str, input_artifacts: list[Artifact], attachments: Optional[list[str]] = None
+    ) -> str:
+        """Stage 2: PPT Builder 가 `visual_figure` 슬라이드에 직접 삽입할 수 있는 시각 자산(컨셉 예상도, 논문 추출 도면, 첨부 이미지) 목록."""
+        assets: list[str] = []
+        seen: set[str] = set()
+
+        def add_asset(p: Path, label: str) -> None:
+            try:
+                rp = str(p.resolve())
+            except OSError:
+                return
+            if rp not in seen and p.is_file() and p.suffix.lower() in _IMAGE_SUFFIXES:
+                seen.add(rp)
+                assets.append(f"- [{label}] image_path: {p}")
+
+        for art in input_artifacts:
+            cpath = art.summary.key_metrics.get("concept_image_path")
+            if isinstance(cpath, str) and cpath.strip():
+                add_asset(Path(cpath), f"{art.artifact_type.upper()} 컨셉 예상도")
+
+        proj_dir = self.settings.workspace_dir / safe_name(project_id)
+        for sub, tag in (("artifacts", "생성 예상도"), ("figures", "문서 추출 도면/그래프")):
+            folder = proj_dir / sub
+            if folder.is_dir():
+                for img in sorted(folder.iterdir()):
+                    if img.suffix.lower() in _IMAGE_SUFFIXES:
+                        add_asset(img, f"{tag} ({img.name})")
+                    if len(assets) >= 12:
+                        break
+
+        ws_root = self.settings.workspace_dir.resolve()
+        for att in attachments or ():
+            ap = Path(att)
+            if ap.is_file() and ap.suffix.lower() in _IMAGE_SUFFIXES:
+                try:
+                    if ap.resolve().is_relative_to(ws_root):
+                        add_asset(ap, f"첨부 이미지 ({ap.name})")
+                except OSError:
+                    pass
+
+        if not assets:
+            return ""
+        return (
+            "<available_visual_assets>\n"
+            "슬라이드(`layout_type=\"visual_figure\"`)의 `image_path` 에 그대로 넣어 삽입할 수 있는 실제 이미지 파일 목록이다.\n"
+            "컨셉 예상도나 논문 도면이 있으면 최소 1장 이상 `visual_figure` 슬라이드로 시각화하고 `image_caption` 에 출처/설명을 적어라.\n"
+            + "\n".join(assets[:12])
+            + "\n</available_visual_assets>"
+        )
+
     @staticmethod
     def _attachment_preview(path_str: str) -> str:
         path = Path(path_str)
+        if path.suffix.lower() in _IMAGE_SUFFIXES and path.exists():
+            return f"- {path.name} (이미지 파일 첨부됨: `{path}`)"
         if path.suffix.lower() in _TEXT_SUFFIXES and path.exists():
             text = path.read_text(encoding="utf-8", errors="replace")[:_ATTACH_PREVIEW_CHARS]
             return f"- {path.name}:\n{text}"

@@ -250,6 +250,7 @@ LayoutType = Literal[
     "system_overview",   # 4: 프로토타입 구성 (HW/FW/ME 3단 요약)
     "roadmap_wbs",       # 5: Benchtop → Working Mockup → 검증 마일스톤
     "risk_mitigation",   # 6: 레드팀 리스크 & 대응방안 표
+    "visual_figure",     # 7: 좌측 컨셉 예상도/논문·실험 도면 이미지 + 우측 공학 해설
 ]
 
 
@@ -274,6 +275,8 @@ class SlideItem(BaseModel):
     bullets: list[str] = Field(default_factory=list)  # 최대 4개, 각 45자 이내
     table_data: Optional[TableData] = None
     chart_spec: Optional[ChartSpec] = None
+    image_path: str = ""     # visual_figure 등 슬라이드에 삽입할 예상도·논문 도면 이미지 경로 (<available_visual_assets>)
+    image_caption: str = ""  # 이미지 하단 출처·캡션
     speaker_notes: str = ""  # 경영진 예상 질문(Q&A) 및 발표 스크립트
 
 
@@ -306,6 +309,8 @@ class SlideItemLLM(BaseModel):
     bullets: list[str] = Field(default_factory=list)
     table_data: Optional[TableData] = None
     chart_spec: Optional[ChartSpecLLM] = None
+    image_path: str = ""
+    image_caption: str = ""
     speaker_notes: str = ""
 
 
