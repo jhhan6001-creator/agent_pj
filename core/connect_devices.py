@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from .db_utils import connect, db_transaction
 from .versions import CONNECT
 from . import connect_status
-from .connect_jobs import install_jobs
+from .connect_jobs import PC_RECONNECT_REQUIRED, install_jobs
 from .ai_prefs import options as ai_options
 from .provider_admin import install_provider_admin
 
@@ -133,7 +133,10 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
             rows = conn.execute("SELECT id, hostname, version, seen, expires FROM connect_devices "
                                 "WHERE email=? AND expires>? ORDER BY seen DESC", (email, now)).fetchall()
             pair = conn.execute("SELECT expires FROM connect_pairs WHERE email=?", (email,)).fetchone()
-        return {"route": prefs.selected_pc(email), "claude_allowed": prefs.allowed(email, "claude"),
+        route = prefs.selected_pc(email)
+        reconnect = route == PC_RECONNECT_REQUIRED
+        return {"route": "" if reconnect else route, "route_requires_pc": reconnect,
+                "claude_allowed": prefs.allowed(email, "claude"),
                 "checks": jobs.checks(email), "accounts": jobs.ai.accounts(email), "models": jobs.ai.models(email),
                 "model_options": ai_options(),
                 "version": CONNECT, "setup": bool(setup), "reporting": connect_status.enabled(), "server": origin, "codex_allowed": prefs.allowed(email, "codex"), "pending": bool(pair and pair[0] > now),
@@ -179,14 +182,20 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
             conn.execute("DELETE FROM connect_pairs WHERE email=?", (email,))
         return {"ok": True}
 
+    def delete_device(conn, email, device_id):
+        if not conn.execute("DELETE FROM connect_devices WHERE id=? AND email=?", (device_id, email)).rowcount:
+            raise HTTPException(404, "등록된 기기를 찾을 수 없습니다.")
+        conn.execute("DELETE FROM connect_pairs WHERE email=? AND "
+                     "NOT EXISTS (SELECT 1 FROM connect_devices WHERE email=? AND expires>?)",
+                     (email, email, int(time.time())))
+
     @app.delete("/api/me/connect/devices/{device_id}")
     def revoke(device_id: str, request: Request):
         email = owner(request)
-        with closing(connect(db)) as conn, conn:
-            if not conn.execute("DELETE FROM connect_devices WHERE id=? AND email=?", (device_id, email)).rowcount:
-                raise HTTPException(404, "등록된 기기를 찾을 수 없습니다.")
-        jobs.forget(device_id)
-        jobs.ai.forget_device(device_id)
+        with jobs.lock:
+            with closing(connect(db)) as conn, conn:
+                delete_device(conn, email, device_id)
+            jobs.forget(device_id)
         return {"ok": True}
 
     @app.post("/api/worker/connect/claim", dependencies=[Depends(rate_limited)])
@@ -254,11 +263,11 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
 
     @app.post("/api/worker/connect/disconnect")
     def disconnect(request: Request):
-        with closing(connect(db)) as conn, conn:
-            row = identify(conn, request)
-            conn.execute("DELETE FROM connect_devices WHERE id=?", (row["id"],))
-        jobs.forget(row["id"])
-        jobs.ai.forget_device(row["id"])
+        with jobs.lock:
+            with closing(connect(db)) as conn, conn:
+                row = identify(conn, request)
+                delete_device(conn, row["email"], row["id"])
+            jobs.forget(row["id"])
         return {"ok": True}
 
     prefs = engine.workers.prefs

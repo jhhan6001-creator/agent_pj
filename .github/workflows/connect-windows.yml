@@ -1,0 +1,27 @@
+name: RD-AX Connect Windows
+
+on:
+  pull_request:
+    paths:
+      - 'connect/windows/**'
+      - '.github/workflows/connect-windows.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'connect/windows/**'
+      - '.github/workflows/connect-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify-connect:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compile and test Connect on .NET Framework
+        shell: powershell
+        run: .\connect\windows\Test-Update.ps1

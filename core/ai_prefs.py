@@ -114,10 +114,6 @@ class AiPrefs:
         a = self.accounts(email).get(provider)
         return bool(a and a["logged_in"] and a["device"] == device)
 
-    def forget_device(self, device: str) -> None:
-        with closing(connect(self.db)) as conn, conn:
-            conn.execute("DELETE FROM connect_accounts WHERE device=?", (device,))
-
 
 def options() -> dict[str, Any]:
     return {"models": MODEL_OPTIONS, "efforts": EFFORT_OPTIONS}
