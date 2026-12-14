@@ -1,9 +1,4 @@
 import { EmptyAiDisconnected, EmptyOffline } from "../components/EmptyArt";
-// v0.92 내 AI 연결 — PC 무설치 · 브라우저 로그인 한 번으로 내 ChatGPT(GPT) · Google Gemini 구독 연결 (Claude 는 지원 안 함)
-//  1순위 서버 호스팅 내 AI 구독 (팀원별 격리 프로필) · 2순위 개인 API 키(BYOK) · 3순위 팀 공용 백업 키
-//  - GPT 카드: [브라우저로 연결] → ① 1회용 코드 복사 ② OpenAI 인증 페이지 새 창 ③ 완료 대기 (2초 폴링)
-//  - Gemini 카드: [브라우저로 연결] → ① Google 로그인 새 창 ② 인증 코드 붙여넣기 ③ [연결 완료]
-//  - 하단 <details>: 고급 · 로컬 폴더 브릿지용 PC 워커 (eztem-worker, 예전 방식)
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, ClipboardCopy, Cpu, Download, ExternalLink, Loader2, RefreshCw, Sparkles } from "lucide-react";
 import { api, fmtAgo, type AiAuthSession, type AiConnection, type ConnectStatus, type CliProfile, type HostedEngine, type MyWorker } from "../api/client";
@@ -183,28 +178,41 @@ function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCh
 }
 
 export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
+  const [revision, setRevision] = useState(0);
+  const [advanced, setAdvanced] = useState(false);
+  return (
+    <div className="min-h-app">
+      <PageHeader bleed title="내 AI 연결"
+        desc="내 PC를 선택하면 AX 텍스트 요청은 GPT부터 시작합니다. 한도에 도달하면 Claude 웹에서 직접 이어갈 수 있습니다."
+        right={<button className="btn-ghost" onClick={() => setRevision(v => v + 1)}><RefreshCw className="h-4 w-4" />새로고침</button>} />
+
+      <ConnectPanel toast={toast} revision={revision} />
+
+      <details onToggle={event => { if (event.currentTarget.open) setAdvanced(true); }}>
+        <summary className="cursor-pointer px-6 py-4 text-sm text-zinc-400">고급 설정</summary>
+        {advanced && <AdvancedSettings toast={toast} revision={revision} />}
+      </details>
+    </div>
+  );
+}
+
+function AdvancedSettings({ toast, revision }: { toast: Toast; revision: number }) {
   const [c, setC] = useState<AiConnection | null>(null);
   const load = useCallback(() => { api.aiConnection().then(setC).catch(() => setC(null)); }, []);
-  useEffect(() => { load(); const t = window.setInterval(load, 15000); return () => window.clearInterval(t); }, [load]);
+  useEffect(() => { load(); const t = window.setInterval(load, 15000); return () => window.clearInterval(t); }, [load, revision]);
 
   const setEngine = async (engine: string) => {
     try { await api.putWorker({ preferred_engine: engine }); load(); toast(engine ? `기본 구독을 ${ENGINE_SHORT[engine]} 로 정했습니다.` : "기본 구독을 자동 선택으로 바꿨습니다.", "ok"); }
     catch (e: any) { toast(e.message, "err"); }
   };
   const setEnabled = async (enabled: boolean) => {
-    try { await api.putWorker({ enabled }); load(); toast(enabled ? "내 AI 구독을 1순위로 씁니다." : "내 AI 구독을 쓰지 않고 API 키로 처리합니다.", "ok"); }
+    try { await api.putWorker({ enabled }); load(); toast(enabled ? "서버 구독을 켰습니다." : "서버 구독을 껐습니다.", "ok"); }
     catch (e: any) { toast(e.message, "err"); }
   };
   const expired = (c?.profiles ?? []).filter((p) => p.status === "expired");
 
   return (
-    <div className="min-h-app">
-      <PageHeader bleed title="내 AI 연결"
-        desc="내 PC 등록과 서버 AI 연결을 따로 관리합니다. API로 처리하는 작업에는 비용이 발생할 수 있습니다."
-        right={<button className="btn-ghost" onClick={load}><RefreshCw className="h-4 w-4" />새로고침</button>} />
-
-      <ConnectPanel toast={toast} />
-
+    <>
       {expired.length > 0 && (
         <div className="flex items-start gap-2 border-b border-line bg-amber-950/40 px-6 py-3 text-sm text-amber-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -213,7 +221,7 @@ export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
       )}
 
       <section className="border-b border-line">
-        <SectionHead icon={<Sparkles className="h-4 w-4 text-zinc-400" />} title="1순위 · 내 AI 구독 (PC 무설치)"
+        <SectionHead icon={<Sparkles className="h-4 w-4 text-zinc-400" />} title="기존 서버 연결 · PC를 선택하지 않은 경우"
           desc="연결하면 내가 Slack · 대시보드에서 요청한 분석이 서버에서 내 구독으로 실행됩니다. 로그인 정보는 서버에 팀원별로 분리해 보관하고, [연결 해제] 시 바로 삭제합니다." />
         <div className="grid grid-cols-1 border-b border-line md:grid-cols-2">
           {(c?.profiles ?? []).map((p) => <EngineCard key={p.engine} p={p} toast={toast} onChanged={load} />)}
@@ -230,28 +238,15 @@ export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
             </div>
           </div>
           <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-300">
-            <input type="checkbox" checked={!!c?.enabled} onChange={(e) => setEnabled(e.target.checked)} />내 AI 구독을 1순위로 사용
+            <input type="checkbox" checked={!!c?.enabled} onChange={(e) => setEnabled(e.target.checked)} />서버 구독 사용
           </label>
           {c && c.active_label && <span className="text-xs text-emerald-400">사용 가능: {c.active_label} 구독</span>}
           {c && !c.server_enabled && <span className="text-xs text-amber-300">서버에서 호스팅 연결이 꺼져 있습니다 (HOSTED_CLI_ENABLED=false).</span>}
         </div>
-        <div className="border-t border-line px-6 py-3">
-          <div className="text-xs text-zinc-400">실행 순서</div>
-          <ol className="mt-1 space-y-0.5 text-sm text-zinc-200">
-            {(c?.routing ?? []).map((r, i) => <li key={i}><span className="mono mr-1 text-zinc-400">{i + 1}</span>{r.replace(/^\d순위\s*/, "")}</li>)}
-          </ol>
-        </div>
       </section>
-
       <MyModelSettings toast={toast} embedded />
-
-      <section className="border-b border-line px-6 py-4 text-xs leading-relaxed text-zinc-400">
-        3순위 · 팀 공용 백업 키: 개인 연결이 없거나 호출에 실패하면 사용될 수 있습니다{c && c.team_fallback_limit_usd > 0 ? ` (팀원 1인 일일 한도 $${c.team_fallback_limit_usd})` : ""}.
-        아이디어방 요약 · 분류 같은 가벼운 백그라운드 작업은 항상 팀 공용 경량 모델로 처리합니다.
-      </section>
-
       <LegacyWorkerPanel toast={toast} />
-    </div>
+    </>
   );
 }
 
@@ -329,7 +324,8 @@ function LegacyWorkerPanel({ toast }: { toast: Toast }) {
   );
 }
 
-function ConnectPanel({ toast }: { toast: Toast }) {
+function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
+  const [setupOpen, setSetupOpen] = useState(false);
   const [data, setData] = useState<ConnectStatus | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -353,9 +349,9 @@ function ConnectPanel({ toast }: { toast: Toast }) {
   useEffect(() => {
     if (busy) return;
     refresh();
-    const interval = window.setInterval(refresh, code ? 3000 : 15000);
+    const interval = window.setInterval(refresh, code || data?.route ? 3000 : 15000);
     return () => { sequence.current++; window.clearInterval(interval); };
-  }, [busy, code, refresh]);
+  }, [busy, code, refresh, data?.route, revision]);
 
   const change = async (task: () => Promise<void>) => {
     setBusy(true);
@@ -373,7 +369,12 @@ function ConnectPanel({ toast }: { toast: Toast }) {
         {error && <p role="alert" className="text-amber-300">{error} <button className="btn-ghost" onClick={refresh}>다시 확인</button></p>}
         {!error && !data && <p>등록된 PC 확인 중…</p>}
         {data && !data.server && <p>관리자에게 HTTPS 연결 주소 설정을 요청하세요.</p>}
-        {data?.server && <>
+        {data?.route && !data.devices.some(d => d.id === data.route) &&
+          <button className="btn-ghost" onClick={() => change(async () => { await api.routeConnect(""); })}>등록이 만료된 PC 선택 해제</button>}
+        {data?.server && data.devices.length > 0 && <button className="btn-ghost" onClick={() => setSetupOpen(!setupOpen)}>
+          {setupOpen ? "설치 안내 접기" : data.devices.some(d => d.version !== data.version) ? "Connect 업데이트 · PC 추가" : "PC 추가"}
+        </button>}
+        {data?.server && (!data.devices.length || setupOpen) && <>
           {data.devices.length === 0 && <div className="max-w-[260px]"><GuideConnect size={260} /></div>}
           <div className="flex flex-wrap items-center gap-3">
             <strong>1. Connect 설치</strong>
@@ -414,25 +415,42 @@ function ConnectPanel({ toast }: { toast: Toast }) {
                 if (window.confirm(d.hostname + "의 등록을 해제할까요? 다시 연결하려면 새 코드가 필요합니다."))
                   change(async () => { await api.forgetDevice(d.id); toast("PC 등록을 해제했습니다.", "ok"); });
               }}>등록 해제</button>
+              {!data.codex_allowed && !data.claude_allowed && <p className="w-full text-amber-300">관리자에게 개인 AI 사용 권한을 요청하세요.</p>}
+              {d.version === data.version || data.route === d.id ?
+                <label className="flex w-full items-center gap-2">
+                  <input type="checkbox" checked={data.route === d.id} disabled={busy || ((!d.online || (!data.codex_allowed && !data.claude_allowed)) && data.route !== d.id)}
+                    onChange={e => {
+                      const enabled = e.target.checked;
+                      if (!enabled && !window.confirm("PC 사용을 해제하면 기존 서버 설정에 따라 API 요금이 발생할 수 있습니다. 해제할까요?")) return;
+                      change(async () => { await api.routeConnect(enabled ? d.id : ""); });
+                    }} />
+                  AX 텍스트 작업에 이 PC 사용
+                </label> : <p className="w-full text-amber-300">위에서 Connect를 업데이트하면 Claude와 AX 작업을 사용할 수 있습니다.</p>}
+              {data.route === d.id && <p className="w-full text-xs text-zinc-400">요청마다 PC에서 ‘AI 요청 확인’을 누르세요. 연결이 끊겨도 API로 자동 전환하지 않습니다.</p>}
               {d.job ? <div className="w-full space-y-2 rounded-lg border border-line p-3">
-                <p className="text-sky-300">{jobLabel[d.job.state]}</p>
+                <p className="text-sky-300">{d.job.provider === "claude" ? "Claude 웹" : "GPT"} · {jobLabel[d.job.state]}</p>
                 <p className="whitespace-pre-wrap break-words">{d.job.prompt}</p>
                 {d.job.answer && <div className="whitespace-pre-wrap break-words border-t border-line pt-3">{d.job.answer}</div>}
-                {d.job.state !== "running" && <button className="btn-ghost" disabled={busy}
+                {d.job.state !== "running" && (!d.job.ax || d.job.state === "pending") && <button className="btn-ghost" disabled={busy}
                   onClick={() => change(async () => { await api.clearConnect(d.id, d.job!.id); })}>
                   {d.job.state === "pending" ? "요청 취소" : "기록 지우기"}</button>}
-              </div> : data.codex_allowed === false ? <p className="w-full text-amber-300">관리자가 Codex 개인 구독 사용을 차단했습니다.</p> : d.version !== data.version && d.version !== "0.5.0" ? <p className="w-full">새 Windows ZIP으로 업데이트하면 Codex를 사용할 수 있습니다.</p> :
-                d.online && <form className="w-full space-y-2" onSubmit={event => {
-                  event.preventDefault();
-                  const form = event.currentTarget;
-                  const prompt = String(new FormData(form).get("prompt")).trim();
-                  if (prompt) change(async () => { await api.askConnect(d.id, prompt); form.reset(); });
-                }}>
-                  <textarea required maxLength={1000} name="prompt" aria-label={d.hostname + "에 보낼 질문"}
-                    className="w-full rounded-lg border border-line bg-transparent p-3" placeholder="Codex에 보낼 질문 · 민감한 정보 제외 (최대 1,000자)" />
-                  <p className="text-xs text-zinc-400">본인 ChatGPT 사용량이 차감될 수 있습니다. API 자동 전환 없음 · 각 단계 5분 후 만료</p>
-                  <button disabled={busy} className="btn-primary">PC로 승인 요청</button>
-                </form>}
+              </div> : d.online && d.version === data.version && (data.codex_allowed || data.claude_allowed) &&
+                <details className="w-full">
+                  <summary className="cursor-pointer text-xs text-zinc-400">연결 테스트</summary>
+                  <form className="mt-3 space-y-2" onSubmit={event => {
+                    event.preventDefault();
+                    const form = event.currentTarget;
+                    const prompt = String(new FormData(form).get("prompt")).trim();
+                    const provider = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
+                    if (prompt && provider) change(async () => { await api.askConnect(d.id, prompt, provider); form.reset(); });
+                  }}>
+                    <textarea required maxLength={1000} name="prompt" aria-label={d.hostname + "에 보낼 질문"}
+                      className="w-full rounded-lg border border-line bg-transparent p-3" defaultValue="2 W로 3시간 사용하면 몇 Wh인가요?" />
+                    <p className="text-xs text-zinc-400">사용량이 차감될 수 있습니다. PC에서 5분 안에 승인하세요.</p>
+                    {data.codex_allowed && <button disabled={busy} value="codex" className="btn-primary">GPT 테스트</button>}
+                    {data.claude_allowed && <button disabled={busy} value="claude" className="btn-ghost">Claude 웹 테스트</button>}
+                  </form>
+                </details>}
 
             </div>)}
           </div>)}
@@ -443,10 +461,11 @@ function ConnectPanel({ toast }: { toast: Toast }) {
 
 
 const jobLabel: Record<string, string> = {
-  pending: "승인 대기 · PC에서 Connect의 ‘Codex 요청 확인’을 누르세요.",
+  pending: "승인 대기 · PC에서 Connect의 ‘AI 요청 확인’을 누르세요.",
   running: "실행 또는 결과 공유 검토 중 · 중복 요청하지 마세요.",
   decline: "PC에서 실행을 거절했습니다.",
   withheld: "PC에서 결과를 공유하지 않았습니다.",
-  failed: "PC에서 실행 실패 · Codex 로그인과 사용 한도를 확인하세요.",
-  complete: "PC에서 공유한 Codex 답변",
+  quota: "GPT 한도 도달 · Claude 사용 권한을 확인하세요.",
+  failed: "PC에서 실행 실패 · 로그인과 사용 한도를 확인하세요.",
+  complete: "PC에서 공유한 답변",
 };

@@ -47,7 +47,7 @@ Platform 1.0.2(Claude Code, 2026-12-13 KST)에서 대시보드에 공통 모션 
 | `art-draw` | index.css, EmptyArt.tsx | 빈 화면 선화의 실선이 순차로 그려지고 점선은 뒤이어 나타남 |
 | 색 | tailwind.config.js | `brand`, `st`(상태 4색) 추가, `emerald` 계열을 Teal로, `seg.run` Leaf, `seg.bad` Coral |
 
-## 1.5.1 추가
+## 1.6.1 추가
 
 | 대상 | 동작 |
 |---|---|

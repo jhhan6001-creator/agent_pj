@@ -137,7 +137,7 @@ export default function BottleneckModal({ projects, initial, onClose, onSaved, t
 }
 
 /** 상태 점 6px (앰버 = 진행 중 3일 이상 · 레드 = 팀장 개입 필요 / 예정일 초과) */
-// 1.5.1 (R6): 색만이 아니라 모양으로도 — ■ 팀장 개입·예정일 초과 · ▲ 3일 이상 · ○ 막 보고됨
+// 1.6.1 (R6): 색만이 아니라 모양으로도 — ■ 팀장 개입·예정일 초과 · ▲ 3일 이상 · ○ 막 보고됨
 export function BnDot({ alert }: { alert: string }) {
   if (alert === "red") return <StatusMark shape="stop" className="text-[#E94F45]" title="팀장 개입 필요 또는 예정일 초과" />;
   if (alert === "amber") return <StatusMark shape="warn" className="text-[#F59E0B]" title="3일 이상 지연" />;

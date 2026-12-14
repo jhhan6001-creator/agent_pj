@@ -66,7 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       suspended: "계정이 정지되었습니다. 관리자에게 문의하세요.",
       login: "회사 계정으로 로그인하세요.",
     };
-    // 1.5.1: 로그인·가입 화면 배경(auth-bg, 오른쪽 40%만 옅은 선)과 안내 일러스트. 폼은 왼쪽 60% 가운데에 둔다
+    // 1.6.1: 로그인·가입 화면 배경(auth-bg, 오른쪽 40%만 옅은 선)과 안내 일러스트. 폼은 왼쪽 60% 가운데에 둔다
     return <main className="auth-bg grid min-h-app place-items-center p-6 text-zinc-100 md:grid-cols-[60%_40%]">
       <section className="w-full max-w-md space-y-5 rounded-xl border border-zinc-800 bg-zinc-900 p-7">
         {me.account_status === "pending" && <GuideApproval size={300} />}

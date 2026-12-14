@@ -5,7 +5,7 @@ import { SkeletonRows } from "./motion";
 import { StatusMark } from "./Glyphs";
 
 const STATE: Record<string, string> = { RUN: "text-[#9BD283]", IDLE: "text-zinc-500", ERR: "text-[#F07A72]" };
-// 1.5.1 (R5): 화면 표시는 한글, 영어 이름은 마우스를 올렸을 때 보조로 보인다
+// 1.6.1 (R5): 화면 표시는 한글, 영어 이름은 마우스를 올렸을 때 보조로 보인다
 const STATE_KO: Record<string, string> = { RUN: "실행 중", IDLE: "대기", ERR: "오류" };
 const AGENT_KO: Record<string, string> = {
   researcher: "리서치 총괄", engineering: "회로·펌웨어·기구", reviewer: "기술 검토", ppt: "보고서(PPT) 작성", router: "작업 배분·일정",
@@ -23,7 +23,7 @@ export function elapsed(fromIso: string, now: number) {
 function Blocks({ row }: { row: AgentRow }) {
   const max = Math.max(1, ...row.hours);
   const n = row.hours.length;
-  // 1.5.1 (R4): 24시간 동안 한 번도 안 돈 행은 빈 칸 24개 대신 옅은 기준선 하나로 줄인다
+  // 1.6.1 (R4): 24시간 동안 한 번도 안 돈 행은 빈 칸 24개 대신 옅은 기준선 하나로 줄인다
   if (!row.hours.some((v) => v > 0)) {
     return <div className="flex h-3 flex-1 items-center" aria-hidden><div className="h-px w-full bg-[#27272A]" /></div>;
   }

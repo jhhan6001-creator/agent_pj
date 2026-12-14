@@ -1,4 +1,4 @@
-# EASYTEM 브랜드 에셋 (Platform 1.0.3 · 가독성 팩 1.5.1)
+# EASYTEM 브랜드 에셋 (Platform 1.0.3 · 가독성 팩 1.6.1)
 
 사용자가 2026-12-14에 제공한 `RD-AX_Design_Asset_Pack`을 정리한 폴더다. 명세는 [RD-AX_ASSET_SPEC.md](RD-AX_ASSET_SPEC.md), 토큰은 [design-tokens.json](design-tokens.json)과 `dashboard/src/styles/design-tokens.css`.
 

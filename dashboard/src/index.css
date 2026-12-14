@@ -4,7 +4,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 1.5.1 · 가독성 상향: 본문 15px · 보조 14px · 구역 제목 17px 굵게 · 표 머리글 13px (아래 v0.85 수치는 이력)
+/* 1.6.1 · 가독성 상향: 본문 15px · 보조 14px · 구역 제목 17px 굵게 · 표 머리글 13px (아래 v0.85 수치는 이력)
    v0.85 · 한글 가독성: 13px 미만 금지 · 글자 크기 [기본 15px | 크게 17px] → rem 기반 일괄 확대
    페이지 제목 22px · 섹션 제목 16px + 1줄 설명 13px #A1A1AA · 본문/표/메뉴 14~15px #E4E4E7 · KPI 30px · 표 행 52px
    v0.8 · Monochrome Dark · Anti-Slop v2: 둥근 카드(rounded-xl/2xl) 금지 · 카드 사이 gap 금지 → 1px 헤어라인 직각 분할 그리드
@@ -17,7 +17,7 @@ body { font-family: theme("fontFamily.sans"); background: #09090B; color: #E4E4E
 
 @layer components {
   .card { @apply rounded-none border border-line bg-ink-850; }
-  /* 1.5.1 가독성(R2): 구역 제목 17px 굵게 → 본문 15px·표 머리글 13px과 확실히 구분 */
+  /* 1.6.1 가독성(R2): 구역 제목 17px 굵게 → 본문 15px·표 머리글 13px과 확실히 구분 */
   .card-h { @apply flex min-h-[3.4rem] items-center gap-2 border-b border-line px-4 text-lg font-bold text-[#F4F4F5]; }
   /* v0.8 헤어라인 그리드 · v0.85 섹션 제목 16px */
   .sec-h { @apply flex min-h-[3.4rem] items-center gap-2 border-b border-line px-4 text-lg font-bold text-[#F4F4F5]; }
@@ -38,14 +38,14 @@ body { font-family: theme("fontFamily.sans"); background: #09090B; color: #E4E4E
   .input { @apply w-full rounded-sm border border-line bg-ink-950 px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-brand/70 focus:outline-none; }
   .label { @apply mb-1 block text-xs font-medium text-[#A1A1AA]; }
   .th { @apply px-3 py-2.5 text-left text-[0.8667rem] font-medium text-[#A1A1AA]; }
-  /* 1.5.1 (R7): 숫자 열은 오른쪽 정렬 + 고정폭 숫자 */
+  /* 1.6.1 (R7): 숫자 열은 오른쪽 정렬 + 고정폭 숫자 */
   .td-num, .th-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .td { @apply px-3 py-3 align-top text-sm leading-relaxed; }
   .num { font-variant-numeric: tabular-nums; }
-  /* 1.5.1 (R9): 표 행 마우스 올림 배경 */
+  /* 1.6.1 (R9): 표 행 마우스 올림 배경 */
   .trow, .hover-row { transition: background-color var(--t-fast, 120ms) ease; }
   .trow:hover, .hover-row:hover, tr:has(> .td):hover { background-color: #111114; }
-  /* 1.5.1 (R8): 긴 글은 한 줄 70자 안팎, 줄 간격 1.7 */
+  /* 1.6.1 (R8): 긴 글은 한 줄 70자 안팎, 줄 간격 1.7 */
   .readable { max-width: 70ch; line-height: 1.7; }
   .tag { @apply inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium text-zinc-300 bg-ink-800; }
   .bn-tag { @apply inline-flex max-w-full items-center gap-1.5 truncate rounded-sm border border-amber-800/60 px-1.5 py-0.5 text-xs text-amber-300; }
@@ -151,7 +151,7 @@ body { font-family: theme("fontFamily.sans"); background: #09090B; color: #E4E4E
   /* 표는 페이지 전체가 아니라 자기 칸 안에서만 가로로 움직이게 */
   .m-table-wrap { overflow-x: auto; max-width: 100%; }
   .drow { flex-wrap: wrap; row-gap: 0.25rem; }
-  /* 1.5.1 (R11): 표를 카드로 — 머리글은 숨기고 칸마다 data-label 을 작은 제목으로 보여 준다 */
+  /* 1.6.1 (R11): 표를 카드로 — 머리글은 숨기고 칸마다 data-label 을 작은 제목으로 보여 준다 */
   table.m-cards, table.m-cards tbody, table.m-cards tr, table.m-cards td { display: block; width: 100%; max-width: 100%; }
   table.m-cards { table-layout: auto; min-width: 0 !important; }
   table.m-cards thead { display: none; }
@@ -284,10 +284,10 @@ button.kpi-cell:hover::after, button.kpi-cell:focus-visible::after { transform: 
 .art-draw > [stroke-dasharray] { animation: fade-in 420ms 380ms var(--ease-out) both; }
 .art-draw > :nth-child(2) { animation-delay: 60ms; } .art-draw > :nth-child(3) { animation-delay: 120ms; }
 .art-draw > :nth-child(4) { animation-delay: 180ms; } .art-draw > :nth-child(n+5) { animation-delay: 240ms; }
-/* 1.5.1 안내 일러스트(GuideArt): 도형이 더 많아 6번째부터 조금씩 더 늦게, 채운 점은 선이 다 그려진 뒤 켜진다 */
+/* 1.6.1 안내 일러스트(GuideArt): 도형이 더 많아 6번째부터 조금씩 더 늦게, 채운 점은 선이 다 그려진 뒤 켜진다 */
 .art-draw > :nth-child(6) { animation-delay: 300ms; } .art-draw > :nth-child(n+7) { animation-delay: 360ms; }
 .art-draw > .art-dot { stroke-dasharray: none; animation: fade-in 320ms 640ms var(--ease-out) both; }
-/* 1.5.1 로그인·가입 화면 배경 (1.3 관리자 콘솔용). 왼쪽 60%는 비어 있어 폼을 그 위에 둔다 */
+/* 1.6.1 로그인·가입 화면 배경 (1.3 관리자 콘솔용). 왼쪽 60%는 비어 있어 폼을 그 위에 둔다 */
 .auth-bg { background-color: #09090B; background-image: url("/brand/auth-bg.png");
   background-image: image-set(url("/brand/auth-bg.webp") type("image/webp"), url("/brand/auth-bg.png") type("image/png"));
   background-size: cover; background-position: right center; background-repeat: no-repeat; }

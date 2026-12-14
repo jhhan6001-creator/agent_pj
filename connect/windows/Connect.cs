@@ -29,6 +29,7 @@ internal sealed class Reply {
     [DataMember] public string dashboard;
     [DataMember] public bool reporting;
     [DataMember] public string job;
+    [DataMember] public string provider;
     [DataMember] public string prompt;
     [DataMember] public string email;
     [DataMember] public string token;
@@ -45,7 +46,7 @@ internal static class DeviceApi {
     public const string Version = "__CONNECT_VERSION__";
     static readonly HttpClient Client = new HttpClient(new HttpClientHandler {
         AllowAutoRedirect = false, UseCookies = false
-    }) { Timeout = TimeSpan.FromSeconds(12), MaxResponseContentBufferSize = 8192 };
+    }) { Timeout = TimeSpan.FromSeconds(12), MaxResponseContentBufferSize = 262144 };
 
     public static string Origin(string value) {
         Uri url;
@@ -90,7 +91,7 @@ internal sealed class ConnectWindow : Form {
     readonly TextBox code = new TextBox { MaxLength = 32, UseSystemPasswordChar = true };
     readonly Button action = new Button { FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(22,82,159), ForeColor = Color.White };
     readonly Button reportProvider = new Button { Text = "AI 상태 확인 및 공유", FlatStyle = FlatStyle.Flat };
-    readonly Button checkJob = new Button { Text = "Codex 요청 확인", FlatStyle = FlatStyle.Flat };
+    readonly Button checkJob = new Button { Text = "AI 요청 확인", FlatStyle = FlatStyle.Flat };
     readonly Button forget = new Button { Text = "이 PC에서만 삭제", FlatStyle = FlatStyle.Flat };
     readonly Label state = new Label();
     readonly Label detail = new Label();
@@ -106,6 +107,8 @@ internal sealed class ConnectWindow : Form {
         Controls.Add(control);
     }
 
+    string notifiedJob;
+    string trustedCodex;
     readonly NotifyIcon tray = new NotifyIcon();
     readonly Button web = new Button { Text = "대시보드 열기", FlatStyle = FlatStyle.Flat };
     readonly CheckBox autoStart = new CheckBox { Text = "Windows 로그인 시 트레이로 시작" };
@@ -372,6 +375,9 @@ internal sealed class ConnectWindow : Form {
             }
             SyncRelease(result);
             message = result.email + "\n마지막 확인  " + DateTime.Now.ToString("HH:mm:ss");
+            if (result.job != null && result.job != notifiedJob)
+                tray.ShowBalloonTip(8000, Product, "새 요청이 있습니다. AI 요청 확인을 누르세요.", ToolTipIcon.Info);
+            notifiedJob = result.job;
             online = true;
         } catch {
             if (mode == "claim") message = "등록을 확인하지 못했습니다. 서버 주소와 대시보드 등록 목록을 확인하세요.";
@@ -432,6 +438,27 @@ internal sealed class ConnectWindow : Form {
         finally { busy = false; Render(message, false); }
     }
 
+    static string ClaudeWeb(string prompt) {
+        Clipboard.SetText(prompt);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://claude.ai/new") {
+            UseShellExecute = true
+        });
+        using (var form = new Form { Text = "Claude에서 질문을 붙여 넣고 전송한 뒤 아래에 답변을 붙여 넣으세요.",
+                Width = 680, Height = 460, StartPosition = FormStartPosition.CenterScreen }) {
+            var answer = new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical,
+                MaxLength = 8000, Dock = DockStyle.Fill };
+            var cancel = new Button { Text = "취소", Dock = DockStyle.Bottom, Height = 40, DialogResult = DialogResult.Cancel };
+            var next = new Button { Text = "공유 전 검토 · 5분 이내", Dock = DockStyle.Bottom, Height = 40,
+                DialogResult = DialogResult.OK, Enabled = false };
+            answer.TextChanged += delegate { next.Enabled = !String.IsNullOrWhiteSpace(answer.Text); };
+            form.Controls.Add(answer);
+            form.Controls.Add(next);
+            form.Controls.Add(cancel);
+            form.CancelButton = cancel;
+            return form.ShowDialog() == DialogResult.OK ? answer.Text.Trim() : null;
+        }
+    }
+
     async Task CheckJob() {
         if (busy || token == null) return;
         busy = true;
@@ -443,31 +470,50 @@ internal sealed class ConnectWindow : Form {
             if (item == null) return;
             if (item.job == null) { message = "대기 중인 요청이 없습니다."; return; }
             if (!Regex.IsMatch(item.job, "^[a-f0-9]{32}$") || String.IsNullOrWhiteSpace(item.prompt)) return;
-            var path = "jobs/" + item.job;
-            bool approved = Review("Codex 실행 검토 · " + item.email,
-                origin + "\nChatGPT로 질문을 보냅니다. 구독 사용량이 차감될 수 있습니다.\n\n" + item.prompt,
-                "이 질문 한 번 실행");
-            if (!approved) {
-                await DeviceApi.Post(origin, path, token, "decline");
-                message = "요청을 거절했습니다.";
-                return;
-            }
-            using (var picker = new OpenFileDialog { Title = "공식 설치본의 codex.exe 선택", Filter = "Codex|codex.exe" }) {
-                if (picker.ShowDialog() != DialogResult.OK) { message = "실행하지 않았습니다. 다시 확인할 수 있습니다."; return; }
-                string exe = picker.FileName;
-                if (!String.Equals(Path.GetFileName(exe), "codex.exe", StringComparison.OrdinalIgnoreCase) || new Uri(exe).IsUnc) return;
-                if (await DeviceApi.Post(origin, path, token, "start") == null) return;
-                Render("Codex 실행 중… 최대 2분", false);
-                string answer;
-                try { answer = await Task.Run(() => LocalCodex.Run(exe, item.prompt)); }
-                catch {
-                    await DeviceApi.Post(origin, path, token, "failed");
-                    message = "Codex 실행 실패. ChatGPT 로그인·CLI 버전·한도를 확인하세요.";
+            bool claude = item.provider == "claude";
+            if (!claude && item.provider != null && item.provider != "codex") return;
+            while (true) {
+                var path = "jobs/" + item.job;
+                var notice = claude ? "질문을 클립보드에 복사하고 Claude 웹을 엽니다. 직접 붙여 넣고 전송하세요."
+                                    : "ChatGPT로 질문을 보냅니다. 구독 사용량이 차감될 수 있습니다.";
+                if (!Review((claude ? "Claude 웹" : "GPT") + " · " + item.email, origin + "\n" + notice + "\n\n" + item.prompt,
+                        claude ? "질문 복사 및 Claude 열기" : "이 질문 한 번 실행")) {
+                    await DeviceApi.Post(origin, path, token, "decline");
+                    message = "요청을 거절했습니다.";
                     return;
                 }
-                bool share = Review("결과 공유 검토 · " + item.email, answer, origin + " 대시보드로 보내기");
-                if (await DeviceApi.Post(origin, path, token, share ? "complete" : "withheld", share ? answer : "") == null) return;
+                if (!claude && !File.Exists(trustedCodex)) {
+                    using (var picker = new OpenFileDialog { Title = "공식 설치본의 codex.exe 선택", Filter = "Codex|codex.exe" }) {
+                        if (picker.ShowDialog() != DialogResult.OK) { message = "실행하지 않았습니다. 다시 확인할 수 있습니다."; return; }
+                        if (!String.Equals(Path.GetFileName(picker.FileName), "codex.exe", StringComparison.OrdinalIgnoreCase)
+                                || new Uri(picker.FileName).IsUnc) return;
+                        trustedCodex = picker.FileName;
+                    }
+                }
+                if (await DeviceApi.Post(origin, path, token, "start") == null) return;
+                string answer;
+                try {
+                    Render(claude ? "Claude 웹 답변 대기 중" : "GPT 실행 중… 최대 2분", false);
+                    answer = claude ? ClaudeWeb(item.prompt) : await Task.Run(() => LocalCodex.Run(trustedCodex, item.prompt));
+                } catch (SubscriptionLimit) {
+                    var next = await DeviceApi.Post(origin, path, token, "quota");
+                    message = "GPT 사용 한도에 도달했습니다.";
+                    if (next == null || !Regex.IsMatch(next.job ?? "", "^[a-f0-9]{32}$")) return;
+                    item.job = next.job;
+                    claude = true;
+                    Render(message, false);
+                    continue;
+                } catch {
+                    trustedCodex = null;
+                    await DeviceApi.Post(origin, path, token, "failed");
+                    message = claude ? "클립보드와 기본 브라우저를 확인하세요." : "GPT 로그인과 CLI 버전을 확인하세요.";
+                    return;
+                }
+                bool share = answer != null && Review("결과 공유 검토 · " + item.email, answer, origin + " 대시보드로 보내기");
+                string action = answer == null ? "failed" : share ? "complete" : "withheld";
+                if (await DeviceApi.Post(origin, path, token, action, share ? answer : "") == null) return;
                 message = share ? "결과를 공유했습니다." : "답변을 전송하지 않았습니다.";
+                return;
             }
         } catch { message = "처리하지 못했습니다. 재시도 전 대시보드에서 상태를 확인하세요."; }
         finally { busy = false; Render(message, false); }
@@ -493,7 +539,31 @@ internal sealed class ConnectWindow : Form {
 }
 
 // Only the locally selected native CLI is launched. No shell, remote arguments or API fallback.
+internal sealed class SubscriptionLimit : Exception {}
+
 internal static class LocalCodex {
+    [DataContract]
+    sealed class Failure {
+        [DataMember] public string type;
+        [DataMember] public Failure error;
+        [DataMember] public string message;
+    }
+
+    public static bool LimitReached(string events) {
+        foreach (string line in events.Split('\n')) {
+            if (!line.Contains("turn.failed")) continue;
+            try {
+                using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(line))) {
+                    var ev = (Failure)new DataContractJsonSerializer(typeof(Failure)).ReadObject(stream);
+                    if (ev != null && ev.type == "turn.failed" && ev.error != null &&
+                        Regex.IsMatch(ev.error.message ?? "", @"^(?:You['’]ve hit your usage limit\b|Usage limit reached\b|usage_limit_reached\b)", RegexOptions.IgnoreCase))
+                        return true;
+                }
+            } catch (SerializationException) { }
+        }
+        return false;
+    }
+
     static string Invoke(string exe, string cwd, string args, string input, int timeout) {
         var start = new System.Diagnostics.ProcessStartInfo(exe, args) {
             WorkingDirectory = cwd, UseShellExecute = false, CreateNoWindow = true,
@@ -514,7 +584,10 @@ internal static class LocalCodex {
                 }
                 process.StandardInput.Close();
                 if (!process.WaitForExit(timeout)) throw new TimeoutException();
-                if (process.ExitCode != 0) throw new InvalidOperationException();
+                if (process.ExitCode != 0) {
+                    if (input != null && LimitReached(output.Result)) throw new SubscriptionLimit();
+                    throw new InvalidOperationException();
+                }
                 return output.Result + "\n" + errors.Result;
             } finally {
                 if (!process.HasExited) process.Kill();
@@ -544,7 +617,7 @@ internal static class LocalCodex {
         try {
             string login = Invoke(exe, cwd, "login status", null, 10000);
             if (!Regex.IsMatch(login, @"(?im)^Logged in using ChatGPT\s*$")) throw new InvalidOperationException();
-            Invoke(exe, cwd, "exec --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check " +
+            Invoke(exe, cwd, "exec --json --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check " +
                 "--sandbox read-only --disable shell_tool --disable hooks --disable multi_agent " +
                 "-c forced_login_method=chatgpt -c web_search=disabled -c project_doc_max_bytes=0 " +
                 "-o answer.txt -", "Answer only the following question in plain text. Do not use tools or files.\n" + question, 120000);

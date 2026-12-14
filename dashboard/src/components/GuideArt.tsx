@@ -1,4 +1,4 @@
-// Platform 1.5.1 · 처음 쓰는 사람용 안내 일러스트 6종 (RD-AX_Readability_Asset_Pack illustrations/guide)
+// Platform 1.6.1 · 처음 쓰는 사람용 안내 일러스트 6종 (RD-AX_Readability_Asset_Pack illustrations/guide)
 // 규격: viewBox 0 0 320 200 · 선 1.5px #E4E4E7 · 강조 점 1곳(Teal, 병목만 Coral). 원본 SVG는 assets/brand/illustrations/guide/
 // 빈 화면 선화(EmptyArt.tsx)와 같은 .art-draw 로 선이 그려지며 나타난다. 모션 줄이기 설정이면 바로 완성된 그림.
 // 원본의 <g> 묶음은 풀어서 도형마다 직접 자식으로 두었다(그리기 순서·지연을 CSS 가 도형 단위로 주기 때문).

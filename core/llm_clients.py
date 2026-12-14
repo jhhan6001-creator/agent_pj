@@ -252,6 +252,7 @@ class LLMClient:
         self.workers: Any = None
         # v0.92: 1순위 = 서버 호스팅 내 AI 구독 (팀원별 격리 codex / gemini CLI 프로필, 추가 API 비용 0원). Engine 이 연결
         self.hosted_cli: Any = None
+        self.connect_run: Any = None
 
     # ------------------------------------------------------------ SDK 클라이언트
     def _keyed_client(self, kind: str, api_key: str) -> Any:
@@ -392,7 +393,7 @@ class LLMClient:
         return prompt
 
     async def _via_worker(self, provider: str, job: dict[str, Any]) -> Optional[tuple[Any, dict[str, Any]]]:
-        """1순위 내 AI 구독. 없거나 실패하면 None (→ 2순위 개인 키 → 3순위 팀 공용 키).
+        """선택한 Connect PC를 우선하며 실패하면 호출을 중단한다. 미선택 시 기존 정책을 따른다.
 
         1-A (v0.92 우선): 서버 호스팅 프로필(codex / gemini)이 연결돼 있으면 그걸로 실행
         1-B (보조): 호스팅 프로필이 없고 레거시 PC 워커(eztem-worker)가 온라인이면 PC 워커로 실행
@@ -401,6 +402,16 @@ class LLMClient:
         if req is None or req.system or not req.email:
             return None
         schema = job.get("schema")
+        prefs = getattr(self.workers, "prefs", None)
+        if self.connect_run is None and prefs and prefs.selected_pc(req.email):
+            raise LLMError("개인 PC 사용은 대시보드와 함께 실행해야 합니다.")
+        if self.connect_run is not None:
+            reply = await self.connect_run(req.email, job["system"] + "\n\n" + self._job_prompt(job))
+            if reply is not None:
+                text, source = reply
+                result = schema.model_validate_json(_extract_json(text)) if schema is not None else text
+                return result, {"provider": "connect", "model": source, "worker": source,
+                                "billed_to": req.email, "input_tokens": 0, "output_tokens": 0}
         hosted = self.hosted_cli
         if hosted is not None and hosted.available(req.email):
             from .hosted_cli import HostedAuthExpired

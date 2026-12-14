@@ -2,15 +2,29 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
-## 2026-12-14 KST · Claude Code · 대시보드 가독성 (Platform 1.5.1)
+## 2026-12-14 KST · Claude Code · 대시보드 가독성 (Platform 1.6.1)
 
-브랜치 `claude/project-thread-258qkk`, 기준 커밋 `b980c96`(main, PR 28). PR 27은 Codex가 PR 28에 선별 반영해 같은 브랜치를 최신 main에서 다시 시작했다. Platform 1.5.0 → 1.5.1, Engine 2.0.0·Connect 0.5.1 유지. 사용자 승인 범위: 가독성 점검 R1~R9·R11·R12, `RD-AX_Readability_Asset_Pack` 적용, 합성 데이터 화면 녹화. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.5.1.
+브랜치 `claude/project-thread-258qkk`, 기준 커밋 `b980c96`(main, PR 28), 이후 main `6bd2e4b`(PR 29)를 합침. PR 27은 Codex가 PR 28에 선별 반영해 같은 브랜치를 최신 main에서 다시 시작했다. 처음 1.5.0 → 1.5.1로 올렸다가 PR 29(Platform 1.6.0, Engine 2.1.0, Connect 0.6.0)를 합치며 Platform 1.6.1로 다시 매겼다. Engine·Connect 번호는 PR 29 그대로. 사용자 승인 범위: 가독성 점검 R1~R9·R11·R12, `RD-AX_Readability_Asset_Pack` 적용, 합성 데이터 화면 녹화. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.6.1.
 
 - 자동: 루트 `python -m pytest -q` 273 passed(경고 2, Linux Python 3.13), dashboard `npm ci`·`npm run build` 성공·dist 갱신, `tsc -b` 통과, `git diff --check` 통과.
 - 모의 실행: `--mock` 합성 과제 4·병목 3·마일스톤 3으로 Chromium 1440·1280·390px 확인, 콘솔 오류 0(로컬 모의 서버의 Connect 403 제외). 가입 승인 대기·Connect 미등록 화면은 응답을 바꿔 끼워 확인. 기능 사용법 영상 4편(아이디어방 만들기, 병목 보고, 정식 과제 발의, 내 PC 연결 코드 발급)은 저장소 밖 프로젝트 파일에 두었다. 내 PC 연결 영상의 서버 응답은 합성 값이다.
 - 손댄 Codex 영역: `context/AuthContext.tsx` 가입 화면(배경·일러스트·폼 위치), `MyAiConnectionPage.tsx` Connect 설치 안내 일러스트 1곳. 관리자 콘솔·비용 차트·ProviderAdmin은 그대로다.
 - 미검증: 실제 Windows 100%·125% 배율에서 아이콘 선명도(1배율 16px은 회로·펌웨어·기구·기획 아이콘이 뭉개져 18·16px 이상만 사용), 실제 폰, 운영 데이터량에서 글자 상향 후 표 줄바꿈, 화면 낭독기 실사용.
-- 남은 일: R10 비용 차트 톤(Codex 다음 통합 후), 1.6 번호와의 관계는 통합 담당이 정한다.
+- PR 29 병합 충돌: `MyAiConnectionPage.tsx`는 PR 29의 설치 안내 접기·PC 추가 흐름을 그대로 두고 등록 PC가 없을 때만 일러스트를 붙였다. 버전 파일·이력·현황은 양쪽 내용을 모두 남겼다.
+- 남은 일: R10 비용 차트 톤(Codex 다음 통합 후).
+
+## 2026-12-14 KST · Codex · 아키텍처 동기화
+
+[시스템 스냅샷](../SYSTEM_SNAPSHOT.md)은 4220a6a 구현 기준이다. 임시 DB에 초기화한 표·FastAPI 경로와 Git 추적 디렉터리, MCP 등록 8개 서버·31개 내부 도구, 외부 앱 7개 도구를 소스와 대조했다. 문서 링크와 10개 절을 확인했다. 버전 변경은 없다. 운영 Windows 실행 여부와 실구독 검증은 GitHub 게시와 별도로 확인한다.
+
+## 2026-12-14 KST · Codex · Connect 0.6 개인 구독 시험판
+
+main b980c96 기준 codex/connect-v0.6. 기존 PC 연결 성공과 Gemini 연결 실패는 사용자 확인이다. Gemini의 실패 원인은 미확인이다. Platform 1.6.0, Engine 2.1.0, Connect 0.6.0. [실행 정책](adr/011-connect-personal.md)과 [MCP 제안](CONNECT_MCP_PLAN.md)을 확인한다.
+
+- 대시보드와 Slack 기술 제안에서 선택한 PC로 텍스트 작업을 보낸다. GPT 한도 감지 후 Claude 웹으로 이어가며 사용자가 직접 입력하고 결과를 공유한다. Claude 구독 자동 호출과 MCP 자동 등록은 구현하지 않았다.
+- npm ci, npm run build, 버전·배포 번들·문서 링크 검사 통과. 전체 pytest 276개 통과, 경고 3개(차트 범례, fitz, 서브프로세스 정리). 해당 Slack 테스트와 Connect Slack 테스트를 정리 경고 오류 처리로 재실행해 2개 통과했다.
+- Mono C# 5 빌드 및 합성 CLI·로컬 서버로 등록, 재사용 차단, 상태 공유, GPT 응답, 한도 판정과 Claude 요청 전환, 해제 확인. 미서명 시험 EXE의 해시와 ZIP 확인. 공식 공급자 조건은 저장소 검토 기록 기준이며 이번 환경에서는 원문 접근이 차단됐다.
+- 로컬 변경만 완료했다. 다음 검증은 서버와 클라이언트를 함께 업데이트한 시험 환경에서 실제 Windows 설치와 알림, 회사 계정 권한, 대시보드·Slack 및 실구독 한도 신호와 Claude 웹 결과 반환이다. 코드 서명, 운영 배포와 정량 벤치마크는 별도다.
 
 ## 2026-12-14 KST · Codex · 웹 UI 최종 통합
 

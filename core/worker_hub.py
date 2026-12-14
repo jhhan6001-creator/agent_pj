@@ -92,9 +92,16 @@ class WorkerPrefs:
         self._conn.execute("CREATE TABLE IF NOT EXISTS subscription_blocks("
                            "email TEXT NOT NULL, engine TEXT NOT NULL, PRIMARY KEY(email, engine))")
 
+        self._conn.execute("CREATE TABLE IF NOT EXISTS connect_route(email TEXT PRIMARY KEY, device TEXT NOT NULL)")
+
+    def selected_pc(self, email: str) -> str:
+        with self._lock:
+            row = self._conn.execute("SELECT device FROM connect_route WHERE email=?", (email.strip().lower(),)).fetchone()
+            return row[0] if row else ""
+
     def allowed(self, email: str, engine: str) -> bool:
         with self._lock:
-            return engine in ENGINES and not self._conn.execute(
+            return engine in (*ENGINES, "claude") and not self._conn.execute(
                 "SELECT 1 FROM subscription_blocks WHERE email=? AND engine=?",
                 (email.strip().lower(), engine)).fetchone()
 
@@ -191,7 +198,7 @@ class WorkerHub:
         conns = self.connections(email)
         if not conns:
             return None
-        engines = [e for c in conns for e in c.engines if not self.prefs or self.prefs.allowed(email, e)]
+        engines = [e for c in conns for e in c.engines if e in ENGINES and (not self.prefs or self.prefs.allowed(email, e))]
         if not engines:
             return None
         pref = (self.prefs.get(email).get("preferred_engine") if self.prefs else "") or ""
@@ -228,7 +235,7 @@ class WorkerHub:
         engine = self.pick_engine(email, provider)
         if private_file and conns and engine not in conns[0].engines:
             engine = conns[0].default_engine or next(iter(conns[0].engines), None)
-        if engine and self.prefs and not self.prefs.allowed(email, engine):
+        if engine and (engine not in ENGINES or (self.prefs and not self.prefs.allowed(email, engine))):
             raise WorkerError("관리자가 이 개인 구독 사용을 제한했습니다.")
         if not conns or not engine:
             raise WorkerError("연결된 워커가 없습니다.")

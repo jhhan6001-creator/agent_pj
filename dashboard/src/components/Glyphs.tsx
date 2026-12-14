@@ -1,4 +1,4 @@
-// Platform 1.5.1 · 가독성 글리프
+// Platform 1.6.1 · 가독성 글리프
 // - StatusMark: 상태를 색만이 아니라 모양으로도 구분한다(R6). ● 정상·연결 / ▲ 주의 / ■ 정지·오류 / ○ 대기 / ◆ 실행 중
 // - TrackIcon·RoleIcon: RD-AX_Readability_Asset_Pack icons/tracks·roles (24×24, currentColor, 선 1.5px)
 //   원본 SVG는 assets/brand/icons/ 에 있다. 16px 에서도 선이 뭉개지지 않도록 vectorEffect 로 굵기를 고정하지 않고 원본 비율을 그대로 쓴다.

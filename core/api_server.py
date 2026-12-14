@@ -1556,7 +1556,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     def status_policy(email):
         return {name for name in connect_status.allowed_providers()
-                if name not in ("codex", "gemini_cli") or engine.workers.prefs.allowed(email, "gemini" if name == "gemini_cli" else name)}
+                if name not in ("codex", "gemini_cli", "claude") or engine.workers.prefs.allowed(email, "gemini" if name == "gemini_cli" else name)}
 
     install_connect_routes(app, settings, me_or_403, connect_allowed, rate_limited, engine, need, audit)
 

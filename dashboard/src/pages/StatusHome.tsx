@@ -212,7 +212,7 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
                   <tr key={p.project_id} className="trow rise cursor-pointer hover:bg-ink-850" style={stagger(i, 40)} onClick={() => onOpen(p.project_id)}>
                     <td className="mono truncate px-4 text-zinc-400 max-lg:hidden">{p.project_code || "-"}</td>
                     <td className="px-4" title={clean(p.latest_intent)}>
-                      {/* 1.5.1 (R3): 병목 태그가 과제명을 밀어내 "L…"처럼 잘리던 문제 → 과제명 아래 줄로 내린다 */}
+                      {/* 1.6.1 (R3): 병목 태그가 과제명을 밀어내 "L…"처럼 잘리던 문제 → 과제명 아래 줄로 내린다 */}
                       <div className="flex min-w-0 flex-col items-start gap-1 py-1">
                         <span className="max-w-full truncate text-zinc-100">{p.project_name}</span>
                         {p.bottleneck_tag && (

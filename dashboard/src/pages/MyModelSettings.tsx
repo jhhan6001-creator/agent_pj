@@ -92,10 +92,9 @@ export default function MyModelSettings({ toast, embedded = false }: { toast: (t
       </header>}
 
       <section className="border-b border-line">
-        <div className="sec-h"><KeyRound className="h-3.5 w-3.5" />2순위 백업 · 개인 API 키 (BYOK)</div>
+        <div className="sec-h"><KeyRound className="h-3.5 w-3.5" />개인 API 키</div>
         <div className="border-b border-line px-6 py-3 text-xs leading-relaxed text-zinc-400">
-          내 AI 구독(GPT · Gemini)이 연결되어 있지 않거나 실패할 때, 내가 시작한 작업은 <span className="text-zinc-300">내 API 키</span>로 처리합니다 (비용은 내 계정){llm ? ` · 오늘 사용 $${llm.today_personal_usd.toFixed(2)}` : ""}. 내 키가 없거나 실패하면
-          팀 공용 키로 이어서 처리합니다{llm && llm.team_fallback_limit_usd > 0 ? ` (공용 키 일일 한도 $${llm.team_fallback_limit_usd})` : ""}.
+          PC를 선택하지 않은 경우 서버 작업에 API 비용이 발생할 수 있습니다.
           키는 암호화해 저장하며, 화면에는 끝 4자리만 보입니다. 팀장을 포함해 누구도 원문을 볼 수 없습니다.
           {llm && !llm.vault_ok && <span className="text-[#E94F45]"> 암호화 보관소를 열지 못했습니다 — 관리자에게 doctor 실행을 요청하세요.</span>}
         </div>
