@@ -1,5 +1,48 @@
 # RD-AX Platform 변경 이력
 
+## 1.10.0 · 내 PC 먼저 → GPT · Claude 같은 방식 연결 · GPT 계정 · 요금제 · 자동 응답 확인
+
+Connect 0.10.0과 함께 배포한다. Engine은 2.4.0 그대로. 결정은 [ADR 016](adr/016-pc-first-subscription-connect.md).
+
+- 「구독 연결」 탭: ① 내 PC 연결(설치 · 연결 코드 / 업데이트 필요 / PC 꺼짐 / 연결됨) → ② 구독 연결. 최신 Connect를 실행 중인 온라인 PC가 없으면 GPT · Claude 카드 모두 잠근다.
+- GPT 연결을 Claude와 같은 방식으로 바꿨다: 「GPT 연결」 → 내 PC의 공식 Codex가 만든 1회용 코드 · OpenAI 로그인 페이지 → 승인 → 계정 · 요금제 표시. 카드 하나(`ProviderCard`)가 GPT · Claude를 같은 단계로 그린다.
+- 응답 확인: 로그인이 확인되면 서버가 같은 PC에 응답 확인을 바로 이어 보내고(`auto`), 그 PC를 개인 구독 사용 PC로 지정한다. 카드는 로그인 중 → 응답 확인 중 → 연결 완료로 바뀐다. 「응답 확인」 버튼은 실패했을 때 「다시 확인」으로만 보인다.
+- GPT 요금제 이름(Plus · Pro · Pro Lite · Business · Enterprise · Edu 등)을 표시한다. 서버는 `planType`의 밑줄을 하이픈으로 바꿔 저장한다.
+- 서버 ChatGPT 로그인(이전 방식)은 고급 설정 「서버 구독 세부 설정」으로 옮겼다. 남아 있는 연결은 GPT 카드에 한 줄로 알린다.
+- API: `POST /api/worker/connect/jobs/{job}/login`에 `usercode`(Codex 기기 코드) · `wait`(대기 중 취소 확인) 추가, 로그인 주소 검사를 공급자별로(GPT는 `openai.com` · `chatgpt.com`). PC 대기 · ping 응답에 `auto`. 계정 보고(`/api/worker/connect/accounts`)가 로그인 성공을 받으면 응답 확인 작업으로 바꾼다. 로그인 요청은 대기 중인 자동 응답 확인을 대신할 수 있다.
+- 고침: `PUT /api/me/connect/route`가 다른 PC의 AX 작업을 정리할 때 같은 잠금을 두 번 잡아 멈출 수 있던 부분.
+
+## 1.9.1 · Claude 연결을 GPT와 같은 코드 붙여넣기로 · Connect 업데이트 실패 수정
+
+Connect 0.9.1과 함께 배포한다. Engine은 main의 2.4.0 그대로.
+
+- Claude 연결: 「Claude 연결」 → 대시보드 카드에 「Claude 로그인 페이지 열기」 → claude.ai 로그인 · Authorize → 표시된 코드를 카드에 붙여 넣기 → 「연결 완료」. GPT 연결과 같은 ①②③ 흐름이다. PC에는 확인 창이 뜨지 않는다(트레이 알림만).
+- 동작: PC의 RD-AX Connect가 수정하지 않은 공식 `claude auth login --claudeai`를 창 없이 실행해 CLI가 출력한 claude.ai 주소를 서버에 올리고(Anthropic 주소만 허용), 사용자가 붙여 넣은 1회용 코드를 받아 CLI 표준 입력으로 넘긴다. T3 Code의 Claude 로그인과 같은 방식이다. 코드는 서버 메모리에 PC가 가져갈 때까지만 있고(한 번 전달 후 삭제, 최대 10분), 화면 응답 · 로그 · DB에 남지 않는다. 로그인 토큰은 PC의 Claude Code가 그 PC에 저장한다.
+- 새 API: `POST /api/me/connect/devices/{id}/login-code`, `POST /api/worker/connect/jobs/{job}/login`(url 등록 · code 가져가기). 진행 중인 Claude 로그인은 대시보드에서 취소할 수 있다.
+
+## 1.9.0 · GPT 연결 · Claude 연결 두 카드 · Claude 한 번 클릭 연결 · 모델과 노력 정도 · 달력 담당자와 작성자
+
+Connect 0.9.0과 함께 배포한다. Engine은 main의 2.3.0(PR 39)을 합쳤다. 결정은 [ADR 015](adr/015-claude-subscription-connect.md).
+
+- 내 AI 연결을 탭 세 개(구독 연결 · 내 PC(Connect) · 고급 설정)로 나눴다. 구독 연결 탭에는 「GPT 연결」 「Claude 연결」 카드 두 장만 있다. 1.8.1의 「방법 2 · 내 PC의 Codex」 단계 표시는 없앴다.
+- GPT 연결: 버튼 하나 → OpenAI 로그인 페이지 · 1회용 코드(기존 서버 로그인 흐름). 연결되면 계정 · 연결 위치 · 최근 확인 · 마지막 사용과 「연결 완료」를 보여 준다.
+- Claude 연결: 버튼 하나로 내 PC의 RD-AX Connect가 공식 `claude auth login --claudeai`(Anthropic 브라우저 로그인)를 연다. PC는 `claude auth status --json`으로 로그인 여부 · 이메일 · 요금제만 읽어 보내고, 대시보드는 계정과 「연결 완료」를 보여 준 뒤 그 PC를 AX 작업용으로 지정한다. PC가 없으면 카드 안에서 설치 · 연결 코드 단계를 보여 주고, Connect가 0.9 미만이면 업데이트 방법을 알려 준다. Claude Code가 없으면 PC가 공식 설치 명령 창을 연다.
+- 모델 · 노력 정도: 카드마다 고른다. GPT는 서버 로그인 실행(`codex exec -m … -c model_reasoning_effort=…`)과 PC Codex에, Claude는 PC Claude Code(`--model` · `--effort`)에 적용한다. 목록 밖 값은 서버와 PC 모두 거절한다. 새 표 `ai_model_prefs`.
+- 계정 표시: 새 표 `connect_accounts`(본인 화면에만, 관리자 화면 · 다른 팀원 비노출). 토큰 · 인증 파일은 서버로 오지 않는다. PC 등록 해제 · 사용자 삭제 시 함께 지운다.
+- AX 작업 경로: PC에서 로그인이 확인된 구독만 고른다(둘 다 되면 GPT 먼저, GPT 한도 뒤 Claude). Claude 작업은 Claude 웹 복사 · 붙여넣기 대신 PC의 Claude Code 인쇄 모드로 실행하고 요청마다 실행 · 결과 공유를 승인한다.
+- 새 API: `POST /api/me/connect/devices/{id}/account`(login · status), `PUT /api/me/connect/models`, `POST /api/worker/connect/accounts`, `GET /api/team/people`, `PUT /api/projects/{id}/owner`. `/api/me/connect`에 `accounts` · `models` · `model_options`, PC 대기 응답에 `kind` · `provider`.
+- 일정 달력 추적: 마일스톤 · 미팅에 담당자(`owner_email`), 등록한 사람, 마지막 수정한 사람 · 시각, 메모를 마지막으로 쓴 사람 · 시각을 남긴다(열 추가, 이전 행은 빈 값 = 미상으로 두고 추정하지 않음). 달력 칸에 담당자 이름(없으면 과제 담당), 상세 창에 담당자 고르기 · 메모 쓰기 · 기록(등록 · 수정)을 보여 준다. 병목은 보고한 사람 · 시각을 보여 준다. 과제 담당자는 연간(간트) 상세에서 지정하고 누가 언제 지정했는지 남긴다(`project_owners`). 새 과제는 만든 사람을 남기고, 이전 과제는 「기록 없음」.
+
+## 1.8.1 · 내 AI 구독 연결을 맨 위로 · GPT·Claude 로고 · 라이브 오피스 속도와 방 분위기 · 달력 여러 달 끌기
+
+Connect 0.8.0은 그대로이고 Engine은 PR 36의 2.2.0을 합쳤다. 서버 API · DB 변경 없음(대시보드만).
+
+- 내 AI 연결: 1.8.0의 「AI 응답 확인」은 이미 연결된 뒤의 점검이라 주 기능이 아니었다. 화면 맨 위를 「내 AI 구독 연결」로 바꿔 GPT 카드(방법 1 서버에 내 ChatGPT 로그인, 방법 2 내 PC의 Codex)와 Claude 카드(내 PC 등록 → AX 작업에 이 PC 사용 → Claude Code 로그인)를 단계 표시와 함께 보여 준다. 고급 설정 안에 있던 서버 ChatGPT 로그인을 꺼내 왔고, 응답 확인은 각 카드 아래 보조 점검으로 옮겼다. 배지는 연결됨(서버 로그인 또는 응답 확인 성공) · 응답 확인 필요(PC 경로만 준비) · 미연결 세 단계다. Claude 단계에서 PC가 없으면 [내 PC 연결하기]가 아래 Connect 설치 안내를 연다. 고급 설정의 「서버에서 내 구독 쓰기」는 「서버 구독 세부 설정」으로 이름을 바꾸고 GPT 외 공급자만 남겼다.
+- GPT · Claude 표식을 사용자가 제공한 각 회사 로고(벡터로 옮김, `assets/brand/providers/`)로 바꿨다. 모양 · 비율 · 색은 바꾸지 않았고 어두운 화면에서 GPT는 밝은 회색, Claude는 원래 주황으로 그린다. 해당 서비스를 연결 대상으로 가리키는 용도이며 제휴나 보증을 뜻하지 않는다. Gemini · Antigravity는 글자 표식 유지.
+- 라이브 오피스 속도: 배경(바닥 · 벽 · 가구)을 한 번만 그리는 정적 SVG로 분리하고, 캐릭터와 말풍선은 HTML 층에서 `transform`만 바꿔 합성 레이어로 이동한다(컨테이너 단위 `cqw`). 캐릭터 · 말풍선은 상태가 바뀐 것만 다시 그린다. 화면 밖이거나 탭이 숨겨지면 반복 애니메이션과 30초 시계를 멈춘다. 대기 캐릭터의 호흡 애니메이션은 없앴다. 말풍선은 앞줄부터 자리를 잡고 겹치면 위 · 옆으로 비켜 놓는다. 모의 데이터 1440px에서 60fps.
+- 라이브 오피스 방 분위기와 복장: 기획(원목 · 화이트보드 · 포스트잇 · 화분), 리서치(푸른 카펫 · 서가 · 모니터), 엔지니어링 랩(타일 · 공구 보드 · 오실로스코프 · 3D 프린터 · 안전선), 검토 · 회의(벽 스크린 차트 · 회의 테이블), 휴식(러그 · 소파 · 커피 머신 · 조명). 역할별 기본 복장 10종(작업 배분 헤드셋, 기획 블레이저 · 클립보드, 사업 전략 정장 · 태블릿, 리서치 카디건 · 안경 · 책, 회로 실험 가운 · 보안경, 펌웨어 후드티 · 노트북, 기구 안전 조끼 · 안전모, 기술 검토 셔츠 · 체크리스트, PPT 베레모 · 스카프 · 팔레트, 일정 니트 조끼 · 일정표). 모두 자체 도형이고, 사용자가 고른 소품 · 색 · 아바타가 우선한다.
+- 일정 달력(PC 월간): 날짜를 끌다가 이달 마지막 날(또는 다음 달 칸 · 달력 오른쪽 · 아래)에 0.7초 머물면 다음 달로 넘어가 선택이 이어지고, 첫날 쪽에 머물면 이전 달로 간다. 끄는 동안 포인터 옆에 기간 · 일수와 넘어가기 대기 막대를 보여 준다. 놓으면 1.8.0 기간 요약표가 여러 달 · 여러 해 기간으로 열린다. 한 번 클릭 등록, 주간 보기 · 모바일 선택은 그대로. Esc로 취소.
+
 ## 1.8.0 · AI 응답 확인 · 고급 설정 정리 · 달력 기간 요약 · 공급자 표식
 
 Connect 0.8.0과 함께 배포한다. 열린 PR 32(1.7.1 제안)와 34(1.7.2·Connect 0.7.0 제안)는 main에 없고, 사용자 PC에는 PR 34의 Connect 0.7.0 시험판이 설치돼 있어 그보다 높은 1.8.0 / 0.8.0으로 매겼다. [설계 결정 014](adr/014-connect-self-update-and-check.md)

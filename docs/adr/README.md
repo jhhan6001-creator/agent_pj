@@ -17,5 +17,7 @@
 | [011 사용자 승인 기반 개인 구독 실행](011-connect-personal.md) | 시험 적용 |
 | [012 모바일 PC 연결 보호와 개인 화면 설정](012-mobile-connect-and-ui-prefs.md) | 시험 적용 |
 | [014 Connect 자체 업데이트와 응답 확인](014-connect-self-update-and-check.md) | 시험 적용 |
+| [015 Claude 구독 한 번 클릭 연결과 계정 표시](015-claude-subscription-connect.md) | 시험 적용 |
+| [016 내 PC 먼저 연결하고 GPT · Claude를 같은 방식으로 연결](016-pc-first-subscription-connect.md) | 시험 적용 |
 
 새 기록에는 결정, 배경, 대안, 영향과 재검토 조건을 포함한다. [공동 개발 기준서](../../PROJECT_CONTEXT.md)

@@ -1,7 +1,8 @@
-// Platform 1.8.0 · AI 공급자 표시
-// 회사 로고는 각 사 상표 사용 지침을 따라야 하므로 쓰지 않는다. 대신 글자 한 자를 넣은 중립 표식을 쓴다.
-// 색은 비용 차트(CostPanel)의 공급자 색과 같다: OpenAI #00a888 · Claude #338ced · Gemini #e76624.
+// Platform 1.8.0 · AI 공급자 표시 / 1.8.1: GPT · Claude 는 사용자가 제공한 공식 로고(벡터)로 바꿨다.
+// GPT 로고는 어두운 화면에서 글자색(currentColor 대신 #E4E4E7), Claude 로고는 원본 주황(#D97757).
+// Gemini · Antigravity 는 공식 파일이 없어 글자 한 자 중립 표식을 유지한다.
 // 표식만으로 구분하지 않도록 항상 이름 글자와 함께 쓴다(가독성 R6).
+import { CLAUDE_LOGO, GPT_LOGO } from "./providerLogos";
 
 export type ProviderKey = "codex" | "openai" | "gpt" | "claude" | "anthropic" | "gemini" | "google" | "antigravity" | "agy" | string;
 
@@ -33,6 +34,16 @@ export function ProviderMark({ provider, size = 18, title, className = "" }: {
   const key = providerKey(provider);
   if (!key) return null;
   const m = MARKS[key];
+  if (key === "gpt" || key === "claude") {
+    const logo = key === "gpt" ? GPT_LOGO : CLAUDE_LOGO;
+    return (
+      <svg viewBox={logo.viewBox} width={size} height={size} className={`shrink-0 ${className}`}
+        role={title ? "img" : undefined} aria-label={title} aria-hidden={title ? undefined : true}>
+        {title && <title>{title}</title>}
+        <g transform={logo.transform} fill={key === "gpt" ? "#E4E4E7" : "#D97757"}><path fillRule="evenodd" d={logo.d} /></g>
+      </svg>
+    );
+  }
   return (
     <svg viewBox="0 0 18 18" width={size} height={size} className={`shrink-0 ${className}`}
       role={title ? "img" : undefined} aria-label={title} aria-hidden={title ? undefined : true}>

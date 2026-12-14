@@ -221,14 +221,135 @@ class SummaryCardLLM(BaseModel):
         )
 
 
+# ---------------------------------------------------------------------------
+# Engine 2.4.0: 그래픽 회로도·블록도 / 대화형 시뮬레이션 웹앱 / 실험환경 셋팅 엑셀 스키마
+# ---------------------------------------------------------------------------
+
+SchematicTopology = Literal[
+    "gan_half_bridge",
+    "class_e_rf",
+    "sync_boost_power",
+    "closed_loop_control",
+    "thermal_rc_network",
+    "custom_block",
+]
+SchematicNodeKind = Literal[
+    "source",
+    "fet_gan",
+    "fet_si",
+    "inductor",
+    "capacitor",
+    "resistor_load",
+    "driver",
+    "mcu",
+    "sensor",
+    "block",
+]
+SimulationKind = Literal[
+    "rf_power_amp",
+    "battery_power_budget",
+    "thermal_transient",
+    "pid_closed_loop",
+]
+
+
+class SchematicNodeLLM(BaseModel):
+    node_id: str = Field(description="짧은 영문 노드 식별자 (예: v_in, drv, q_gan, l_res, c_match, r_skin)")
+    label: str = Field(description="도면에 표시할 단계/부품 이름 (예: 'GaN Half-Bridge Stage', '공진 매칭 네트워크')")
+    part_number: str = Field(default="", description="핵심 소자·IC 품번 (예: 'EPC2051', 'LMG1210', 'STM32G474')")
+    kind: SchematicNodeKind = "block"
+    params: list[str] = Field(default_factory=list, description="핵심 정격/소자값 최대 3개 (예: ['100V / 15mΩ', 'Coss=120pF', 'fsw=1MHz'])")
+
+
+class SchematicEdgeLLM(BaseModel):
+    from_id: str
+    to_id: str
+    signal_label: str = Field(default="", description="배선/신호 라벨 (예: 'Vbus 24V', 'PWM 1MHz (DT 12ns)', 'RF Out 15W')")
+    is_feedback: bool = Field(default=False, description="센서→MCU 피드백 루프 배선이면 true")
+
+
+class SchematicProbeLLM(BaseModel):
+    node_id: str
+    channel: str = Field(description="계측 채널/프로브명 (예: 'CH1 Vds', 'CH2 Vgs', 'CH3 I_rf', 'NTC1 T_skin')")
+    target_range: str = Field(default="", description="정상 파형/범위 (예: '0~28V ZVS', '≤42.0°C')")
+
+
+class SchematicSpecLLM(BaseModel):
+    """Engine 2.4.0: 벡터 회로도·아키텍처 블록도(SVG+PNG) 생성용 구조화 스펙."""
+    topology: SchematicTopology = "gan_half_bridge"
+    title: str = Field(description="회로도/블록도 제목 (예: 'EPC2051 GaN Half-Bridge 1MHz RF 증폭 및 ZVS 매칭 회로도')")
+    replaced_baseline: str = Field(default="", description="교체 대상 기존 구조가 있으면 기재 (예: '기존 Si MOSFET Class-E 증폭기')")
+    design_notes: list[str] = Field(default_factory=list, description="회로도 하단에 표기할 핵심 설계 포인트 2~3줄")
+    nodes: list[SchematicNodeLLM] = Field(default_factory=list)
+    connections: list[SchematicEdgeLLM] = Field(default_factory=list)
+    probe_points: list[SchematicProbeLLM] = Field(default_factory=list)
+
+
+class SimulationParamLLM(BaseModel):
+    key: str = Field(description="시뮬레이터 변수 키 (예: f_mhz, vdd_v, pout_w, rload_ohm, rds_mohm, coss_pf, qg_nc, deadtime_ns, rth_cw)")
+    label: str = Field(description="슬라이더 한글 라벨 (예: '스위칭 주파수 f_sw', '드레인 전원 V_dd')")
+    unit: str = Field(default="", description="단위 (예: 'MHz', 'V', 'W', 'Ω', 'mΩ', 'pF', 'ns', '°C/W')")
+    min_val: float
+    max_val: float
+    default_val: float
+    step: float = 0.1
+
+
+class SimulationSpecLLM(BaseModel):
+    """Engine 2.4.0: 오프라인 대화형 HTML5 시뮬레이션 웹 프로그램 + 비교 그래프(PNG) 스펙."""
+    sim_kind: SimulationKind = "rf_power_amp"
+    title: str = Field(description="시뮬레이터 제목 (예: 'GaN (EPC2051) vs 기존 Class-E 증폭기 손실·파형·열 시뮬레이터')")
+    proposed_label: str = Field(default="제안 GaN 토폴로지", description="제안 구조 이름")
+    baseline_label: str = Field(default="기존 Si Class-E", description="비교 기준 구조 이름")
+    parameters: list[SimulationParamLLM] = Field(default_factory=list, description="사용자가 웹 슬라이더로 조절할 파라미터 목록 (4~8개)")
+    target_efficiency_pct: float = Field(default=88.0, description="목표 효율 (%)")
+    max_temp_c: float = Field(default=42.0, description="안전 상한 온도 (°C)")
+
+
+class LabEquipmentItemLLM(BaseModel):
+    channel_or_tool: str = Field(description="장비/채널명 (예: 'OSC CH1 (차동 프로브)', 'DC Power Supply', 'NTC 열전대 #1')")
+    measurement_point: str = Field(description="연결 위치/테스트 포인트 (예: 'TP1 Low-side GaN V_ds', '팬텀 표피 중심')")
+    setting: str = Field(description="장비 셋팅값 (예: '10V/div, BW 200MHz, 1GS/s', '24.0V / Current Limit 1.5A')")
+
+
+class LabMetricRowLLM(BaseModel):
+    test_id: str = Field(description="시험 항목 ID (예: 'EXP-01')")
+    condition: str = Field(description="시험 조건 (예: 'f_sw=1.0MHz, R_load=50Ω, P_out=15W')")
+    metric_name: str = Field(description="측정 지표명 (예: '시스템 전력 효율', 'GaN 케이스 온도', '피부 팬텀 표면 온도')")
+    unit: str = Field(default="", description="단위 (예: '%', '°C', 'V', 'W', 'ns')")
+    min_limit: Optional[float] = Field(default=None, description="합격 하한 (없으면 null)")
+    max_limit: Optional[float] = Field(default=None, description="합격 상한 (없으면 null)")
+
+
+class LabSetupSpecLLM(BaseModel):
+    """Engine 2.4.0: 엔지니어가 실측 숫자만 입력하면 평균·편차·PASS/FAIL 자동 판정되는 실험환경 셋팅 엑셀 스펙."""
+    title: str = Field(description="실험 셋팅 시트 제목 (예: 'EPC2051 GaN RF 증폭기 벤치탑 검증 실험 셋팅 및 측정 시트')")
+    objective: str = Field(description="실험 목적 1문장")
+    equipment_setup: list[LabEquipmentItemLLM] = Field(default_factory=list)
+    safety_cutoffs: list[str] = Field(default_factory=list, description="실험 중 즉시 차단 기준 2~4개")
+    measurements: list[LabMetricRowLLM] = Field(default_factory=list, description="측정값만 입력하면 자동 판정할 항목 목록 (4~10개)")
+
+
 class AgentOutputLLM(BaseModel):
-    """에이전트 출력: [Markdown 상세 보고서] + [SummaryCard] (+ Python 검산할 계산식 + 예상도 프롬프트)"""
+    """에이전트 출력: [Markdown 상세 보고서] + [SummaryCard] (+ Python 검산 계산식 + 예상도 프롬프트 + 회로도/시뮬레이션/실험셋팅)"""
     report_markdown: str
     summary: SummaryCardLLM
     calculations: list["CalcRequestLLM"] = Field(default_factory=list)
     visual_concept_prompt: str = Field(
         default="",
         description="v1.0: 기구/제품 컨셉 예상도나 내부 단면 개념도 생성이 도움될 때만 채우는 상세 이미지 프롬프트",
+    )
+    schematic_spec: Optional[SchematicSpecLLM] = Field(
+        default=None,
+        description="Engine 2.4: 회로·전력 토폴로지·제어 루프·열회로 제안 또는 소자 변경 시 벡터 회로도/블록도(SVG/PNG)를 자동 생성하기 위한 구조화 스펙",
+    )
+    simulation_spec: Optional[SimulationSpecLLM] = Field(
+        default=None,
+        description="Engine 2.4: 파형·손실·효율·배터리·열응답·PID 제어를 웹 슬라이더로 즉시 실험할 대화형 HTML5 시뮬레이터 및 비교 그래프(PNG) 스펙",
+    )
+    lab_setup_spec: Optional[LabSetupSpecLLM] = Field(
+        default=None,
+        description="Engine 2.4: 실험실 장비·프로브 연결표를 세팅하고 연구원이 실측값만 입력하면 PASS/FAIL 이 자동 계산되는 실험환경 엑셀(.xlsx) 스펙",
     )
 
 

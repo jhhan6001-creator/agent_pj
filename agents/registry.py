@@ -217,6 +217,10 @@ class AgentRunner:
         self.meta_fn: Optional[Callable[[str], dict[str, Any]]] = None
         self.tuning_fn: Optional[Callable[[], dict[str, Any]]] = None
         self.evidence_sink: Optional[Callable[[str, list[dict[str, Any]], str], Any]] = None
+        # Engine 2.3: Slack 대화 기억(원본/.md) + 공학 온톨로지 그래프 주입 콜백
+        self.memory_fn: Optional[Callable[[str, str], tuple[str, str]]] = None
+        # Engine 2.4: 생성된 회로도 스펙을 공학 온톨로지 그래프에 자동 반영하는 콜백
+        self.ontology_sink: Optional[Callable[[str, Any, str], None]] = None
         from .researcher import LeadResearcher
 
         self.lead = LeadResearcher(self)
@@ -371,6 +375,15 @@ class AgentRunner:
             parts.append("<other_verified_summaries>\n" + "\n".join(
                 f"- {t}: {summary_to_text(c)}" for t, c in others.items()
             ) + "\n</other_verified_summaries>")
+        if self.memory_fn is not None:
+            try:
+                mem_xml, ont_xml = self.memory_fn(project.project_id, instruction)
+                if mem_xml:
+                    parts.append(mem_xml)
+                if ont_xml:
+                    parts.append(ont_xml)
+            except Exception:  # noqa: BLE001
+                log.debug("프로젝트 기억/온톨로지 주입 실패(%s)", project.project_id, exc_info=True)
         if previous_content.strip():
             parts.append(
                 "<previous_artifact>\n"
@@ -416,9 +429,14 @@ class AgentRunner:
                 assets.append(f"- [{label}] image_path: {p}")
 
         for art in input_artifacts:
-            cpath = art.summary.key_metrics.get("concept_image_path")
-            if isinstance(cpath, str) and cpath.strip():
-                add_asset(Path(cpath), f"{art.artifact_type.upper()} 컨셉 예상도")
+            for key, label_suffix in (
+                ("schematic_png_path", "회로도/블록도"),
+                ("sim_plot_path", "시뮬레이션 비교 그래프"),
+                ("concept_image_path", "컨셉 예상도"),
+            ):
+                cpath = art.summary.key_metrics.get(key)
+                if isinstance(cpath, str) and cpath.strip():
+                    add_asset(Path(cpath), f"{art.artifact_type.upper()} {label_suffix}")
 
         proj_dir = self.settings.workspace_dir / safe_name(project_id)
         for sub, tag in (("artifacts", "생성 예상도"), ("figures", "문서 추출 도면/그래프")):
@@ -563,6 +581,14 @@ class AgentRunner:
         version = self.bb.next_version(project.project_id, spec.artifact_type)
         artifact_id = self.bb.new_artifact_id(project.project_id, spec.artifact_type, version)
         content_path = self.bb.artifacts_dir(project.project_id) / f"{artifact_id}.md"
+        if isinstance(output, AgentOutputLLM):
+            studio_md, studio_files = await asyncio.to_thread(
+                self._render_engineering_studio, project.project_id, artifact_id, agent_id, output, card
+            )
+            if studio_md:
+                report = report.rstrip() + "\n\n" + studio_md
+            if studio_files:
+                usage = {**usage, "studio_files": studio_files}
         concept_prompt = getattr(output, "visual_concept_prompt", "") if isinstance(output, AgentOutputLLM) else ""
         concept_path, img_usage = await self._maybe_generate_concept_image(
             agent_id, project.project_id, artifact_id, concept_prompt
@@ -609,6 +635,93 @@ class AgentRunner:
         if calc_metrics:
             usage = {**usage, "calc_verified": len(calc_metrics)}
         return artifact, usage
+
+    def _render_engineering_studio(
+        self,
+        project_id: str,
+        artifact_id: str,
+        agent_id: str,
+        output: AgentOutputLLM,
+        card: SummaryCard,
+    ) -> tuple[str, list[str]]:
+        """Engine 2.4.0: 회로도(SVG+PNG), 물리 시뮬레이션 그래프(PNG) + 웹 시뮬레이터(HTML), 실험셋팅 워크북(XLSX) 생성."""
+        if not (output.schematic_spec or output.simulation_spec or output.lab_setup_spec):
+            return "", []
+        from core.engineering_studio import (
+            build_lab_setup_xlsx,
+            render_interactive_simulator_html,
+            render_schematic_svg,
+            render_simulation_plots_png,
+        )
+
+        proj_dir = self.settings.workspace_dir / safe_name(project_id)
+        fig_dir = proj_dir / "figures"
+        out_dir = proj_dir / "outputs"
+        sections: list[str] = ["## 공학 시각화 · 시뮬레이션 · 실험 셋팅 패키지 (Engine 2.4)"]
+        generated_files: list[str] = []
+
+        if output.schematic_spec is not None:
+            try:
+                svg_path = out_dir / f"{artifact_id}_schematic.svg"
+                png_path = fig_dir / f"{artifact_id}_schematic.png"
+                res = render_schematic_svg(output.schematic_spec, svg_path, png_path)
+                card.key_metrics["schematic_svg_path"] = res["svg_path"]
+                generated_files.append(res["svg_path"])
+                sections.append(f"### 1. 벡터 회로도 · 블록도: {output.schematic_spec.title}")
+                if res.get("png_path"):
+                    card.key_metrics["schematic_png_path"] = res["png_path"]
+                    generated_files.append(res["png_path"])
+                    sections.append(f"![{output.schematic_spec.title}]({Path(res['png_path']).name})")
+                    sections.append(f"- 회로도 PNG (PPT/보고서 삽입용): `{res['png_path']}`")
+                sections.append(f"- 벡터 회로도 SVG (무손실 확대용): `{res['svg_path']}`")
+                if self.ontology_sink is not None:
+                    try:
+                        self.ontology_sink(project_id, output.schematic_spec, artifact_id)
+                    except Exception:  # noqa: BLE001
+                        log.debug("회로도 온톨로지 동기화 실패", exc_info=True)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("회로도 SVG/PNG 생성 실패(%s): %s", agent_id, exc, exc_info=True)
+
+        if output.simulation_spec is not None:
+            try:
+                plot_png = fig_dir / f"{artifact_id}_sim_plots.png"
+                sim_html = out_dir / f"{artifact_id}_simulator.html"
+                plot_res = render_simulation_plots_png(output.simulation_spec, plot_png)
+                render_interactive_simulator_html(output.simulation_spec, sim_html)
+                card.key_metrics["sim_plot_path"] = plot_res["png_path"]
+                card.key_metrics["simulator_html_path"] = str(sim_html)
+                kpi = plot_res.get("kpi", {})
+                if "eff_proposed_pct" in kpi:
+                    card.key_metrics["sim_efficiency_pct"] = kpi["eff_proposed_pct"]
+                generated_files.extend([plot_res["png_path"], str(sim_html)])
+                sections.append(f"### 2. 물리 시뮬레이션 그래프 및 대화형 웹 프로그램: {output.simulation_spec.title}")
+                sections.append(f"![{output.simulation_spec.title}]({plot_png.name})")
+                if kpi:
+                    sections.append(
+                        f"- 기준점 시뮬레이션 요약: 제안 효율 **{kpi.get('eff_proposed_pct')}%** "
+                        f"(비교군 {kpi.get('eff_baseline_pct')}%), 총 소자 손실 **{kpi.get('loss_proposed_w')}W**, "
+                        f"예상 접합부 온도 **{kpi.get('tj_proposed_c')}°C**, 드레인 피크 **{kpi.get('vds_peak_proposed_v')}V**"
+                    )
+                sections.append(f"- 대화형 웹 시뮬레이터 (브라우저 슬라이더 조작): `{sim_html}`")
+                sections.append(f"- 4분할 비교 그래프 PNG: `{plot_png}`")
+            except Exception as exc:  # noqa: BLE001
+                log.warning("시뮬레이션 그래프/웹앱 생성 실패(%s): %s", agent_id, exc, exc_info=True)
+
+        if output.lab_setup_spec is not None:
+            try:
+                lab_xlsx = out_dir / f"{artifact_id}_lab_setup.xlsx"
+                lab_res = build_lab_setup_xlsx(output.lab_setup_spec, lab_xlsx)
+                card.key_metrics["lab_setup_xlsx_path"] = lab_res["xlsx_path"]
+                generated_files.append(lab_res["xlsx_path"])
+                sections.append(f"### 3. 실측값 입력형 실험환경 셋팅 워크북: {output.lab_setup_spec.title}")
+                sections.append(
+                    f"- 실험 셋팅 및 자동 PASS/FAIL 판정 엑셀 ({lab_res['equipment_count']}개 장비 셋팅 · "
+                    f"{lab_res['measurement_count']}개 측정 항목): `{lab_xlsx}`"
+                )
+            except Exception as exc:  # noqa: BLE001
+                log.warning("실험환경 셋팅 엑셀 생성 실패(%s): %s", agent_id, exc, exc_info=True)
+
+        return ("\n\n".join(sections) + "\n" if len(sections) > 1 else ""), generated_files
 
 
 def wbs_markdown(wbs: Any) -> str:

@@ -295,18 +295,38 @@ button.kpi-cell:hover::after, button.kpi-cell:focus-visible::after { transform: 
   background-size: cover; background-position: right center; background-repeat: no-repeat; }
 @media (max-width: 767px) { .auth-bg { background-image: none; } }
 
-/* Platform 1.7.0 라이브 오피스: 구역 사이 이동은 0.9초 보간, 대기는 느린 호흡, 작업은 2px 오르내림 */
-.office-agent { transition: transform 900ms var(--ease-in-out); cursor: pointer; outline: none; }
-.office-agent:focus-visible > g { filter: drop-shadow(0 0 2px #01B2BA); }
+/* Platform 1.7.0 라이브 오피스 → 1.8.1: 배경은 정적 SVG 한 장, 캐릭터는 HTML 층에서 transform 만 바꿔 합성 레이어로 움직인다.
+   --u = 무대 폭 / 640 (SVG 좌표 1단위). 화면 밖·숨긴 탭이면 .office-paused 로 모든 반복 애니메이션을 멈춘다. */
+.office-stage { position: relative; container-type: inline-size; --u: calc(100cqw / 640); }
+.office-agent { position: absolute; left: 0; top: 0; width: 0; height: 0; transition: transform 900ms var(--ease-in-out); will-change: transform; }
+.office-bubbles { position: absolute; inset: 0; z-index: 1000; pointer-events: none; }
+.office-bubble-anchor { will-change: auto; }
+.office-hit { position: absolute; left: calc(-26 * var(--u)); top: calc(-50 * var(--u)); width: calc(52 * var(--u)); height: calc(66 * var(--u));
+  padding: 0; background: none; border: 0; cursor: pointer; outline: none; }
+.office-hit:focus-visible { outline: 2px solid #01B2BA; outline-offset: 1px; }
+.office-bubble { position: absolute; left: 0; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; max-width: 150px;
+  white-space: nowrap; padding: 2px 7px; font-size: clamp(10px, calc(10.5 * var(--u)), 12.5px); line-height: 1.45; color: #E4E4E7;
+  background: #1C1C21; border: 1px solid #3F3F46; pointer-events: none; }
+.office-bubble::after { content: ""; position: absolute; left: var(--tail, 50%); bottom: -5px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg);
+  background: #1C1C21; border-right: 1px solid #3F3F46; border-bottom: 1px solid #3F3F46; }
+.office-bubble.is-err { color: #F8B4AF; border-color: #7F1D1D; } .office-bubble.is-err::after { border-color: #7F1D1D; }
+.office-dots { display: inline-flex; gap: 2px; } .office-dots i { width: 3px; height: 3px; border-radius: 50%; background: #73B956; }
 @keyframes office-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
-@keyframes office-breathe { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.97); } }
 @keyframes office-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
 @keyframes office-dot { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
 .office-bob { animation: office-bob 1.6s var(--ease-in-out) infinite; }
-.office-breathe { transform-origin: 0 0; animation: office-breathe 3.2s var(--ease-in-out) infinite; }
 .office-wiggle { transform-origin: 0 0; animation: office-wiggle 1.2s var(--ease-in-out) infinite; }
-.office-dots circle { animation: office-dot 1.2s var(--ease-in-out) infinite; }
-.office-dots circle:nth-child(2) { animation-delay: 0.2s; } .office-dots circle:nth-child(3) { animation-delay: 0.4s; }
+.office-dots i { animation: office-dot 1.2s var(--ease-in-out) infinite; }
+.office-dots i:nth-child(2) { animation-delay: 0.2s; } .office-dots i:nth-child(3) { animation-delay: 0.4s; }
+.office-paused *, .office-paused *::after { animation-play-state: paused !important; }
+/* Platform 1.8.1 달력 여러 달 끌기: 끄는 동안 글자 선택 금지 · 포인터 옆 기간 표시 · 가장자리 대기 막대 */
+html.cal-span-dragging, html.cal-span-dragging * { user-select: none !important; cursor: col-resize; }
+.span-drag-tip { position: fixed; z-index: 60; pointer-events: none; padding: 4px 8px; font-size: 13px; line-height: 1.5;
+  background: #18181B; border: 1px solid #3F3F46; box-shadow: 0 6px 18px rgba(0,0,0,0.45); white-space: nowrap; }
+.span-drag-edge { display: block; position: relative; margin-top: 2px; padding-bottom: 3px; font-size: 12px; color: #01B2BA; }
+.span-drag-edge::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: #01B2BA;
+  transform-origin: left; animation: span-dwell 700ms linear both; }
+@keyframes span-dwell { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 /* Platform 1.7.0 연간 간트: 병목·지연 구간 해칭 */
 .gantt-hatch-amber { background: repeating-linear-gradient(135deg, rgba(245,158,11,0.55) 0 3px, transparent 3px 6px); }
 .gantt-hatch-red { background: repeating-linear-gradient(135deg, rgba(233,79,69,0.7) 0 3px, transparent 3px 6px); }
@@ -324,5 +344,6 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
     transition-duration: 1ms !important; scroll-behavior: auto !important; }
   .seg-run-live::after, .toast-bar { display: none; }
   .art-draw > * { stroke-dashoffset: 0 !important; }
-  .office-bob, .office-breathe, .office-wiggle, .office-dots circle { animation: none !important; }
+  .office-bob, .office-wiggle, .office-dots i { animation: none !important; }
+  .office-agent { transition: none !important; }
 }

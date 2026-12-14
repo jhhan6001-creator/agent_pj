@@ -3,6 +3,7 @@
 // 데이터는 기존 /api/calendar(기간 이벤트)와 /api/calendar/annual(과제별 기간 막대)을 그대로 쓴다. 서버 변경 없음.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, X } from "lucide-react";
+import { personName } from "./People";
 import { api, type AnnualRow, type CalEvent } from "../api/client";
 import { StatusMark } from "./Glyphs";
 
@@ -25,17 +26,20 @@ export default function RangeSummary({ start, end, x, y, pid, mobile, onClose, o
   const [events, setEvents] = useState<CalEvent[] | null>(null);
   const [rows, setRows] = useState<AnnualRow[] | null>(null);
   const [error, setError] = useState("");
+  const [people, setPeople] = useState<Record<string, string>>({});
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let live = true;
-    const years = Array.from(new Set([Number(start.slice(0, 4)), Number(last.slice(0, 4))]));
+    const y0 = Number(start.slice(0, 4)), y1 = Number(last.slice(0, 4));
+    const years = Array.from({ length: Math.min(5, y1 - y0 + 1) }, (_, i) => y0 + i); // 여러 해에 걸친 기간도 해마다 불러온다(최대 5년)
     Promise.all([
       api.calendar(start, end, ["milestone", "meeting", "bottleneck"], pid),
       Promise.all(years.map((yr) => api.annual(yr))),
     ]).then(([cal, plans]) => {
       if (!live) return;
       setEvents(cal.events);
+      setPeople(Object.assign({}, cal.people ?? {}, ...plans.map((p) => p.people ?? {})));
       const seen = new Map<string, AnnualRow>();
       plans.flatMap((p) => p.rows).forEach((r) => seen.set(r.project_id, r));
       setRows([...seen.values()]);
@@ -105,7 +109,7 @@ export default function RangeSummary({ start, end, x, y, pid, mobile, onClose, o
                   <td className="mono w-[5.5rem] whitespace-nowrap py-1.5 pl-4 align-top text-zinc-300">{fmt(t.start.slice(0, 10))}</td>
                   <td className="py-1.5 pr-4 align-top">
                     <div className="text-zinc-100">{t.title}</div>
-                    <div className="text-xs text-zinc-400">{t.extendedProps.kind === "meeting" ? "미팅 · 리뷰" : "마일스톤"}{t.extendedProps.project_name ? ` · ${t.extendedProps.project_name}` : ""}</div>
+                    <div className="text-xs text-zinc-400">{t.extendedProps.kind === "meeting" ? "미팅 · 리뷰" : "마일스톤"}{t.extendedProps.project_name ? ` · ${t.extendedProps.project_name}` : ""}{t.extendedProps.owner_email ? <> · 담당 <span className="text-zinc-200">{personName(people, t.extendedProps.owner_email)}</span></> : ""}</div>
                   </td>
                 </tr>))}
               </tbody>
@@ -123,7 +127,7 @@ export default function RangeSummary({ start, end, x, y, pid, mobile, onClose, o
                       <button className="inline-flex max-w-full items-center gap-1 text-left text-zinc-100 hover:underline" onClick={() => onOpen(r.project_id)}>
                         <span className="truncate">{r.project_code ? `${r.project_code} ` : ""}{r.project_name}</span><ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
                       </button>
-                      <div className="mono text-xs text-zinc-400">{r.start} ~ {r.end}{r.estimated ? " (추정)" : ""}{inRange ? ` · 기간 내 마일스톤 ${inRange}` : ""}</div>
+                      <div className="mono text-xs text-zinc-400">{r.start} ~ {r.end}{r.estimated ? " (추정)" : ""}{inRange ? ` · 기간 내 마일스톤 ${inRange}` : ""}{r.owner_email ? ` · 담당 ${personName(people, r.owner_email)}` : ""}</div>
                     </td>
                     <td className={`w-24 whitespace-nowrap py-1.5 pr-4 text-right align-top ${st.cls}`}>
                       <span className="inline-flex items-center gap-1.5"><StatusMark shape={st.shape} />{st.label}</span>

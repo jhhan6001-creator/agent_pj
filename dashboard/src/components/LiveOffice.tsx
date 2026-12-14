@@ -3,16 +3,16 @@
 //  ├ 아이소메트릭 연구실(SVG): 5개 구역으로 캐릭터가 부드럽게 이동, 머리 위 말풍선에 현재 작업 1줄
 //  └ 미니 라이브 피드 3줄 · 캐릭터 클릭 → 해당 에이전트 실행 기록
 //  모바일(767px 이하): 컴팩트 캐릭터 스트립. prefers-reduced-motion 이면 이동·호흡 모션 없이 최종 위치만 그린다.
-import { useEffect, useMemo, useState, type ReactElement } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Palette, X } from "lucide-react";
-import { api, type ExecEvent, type Project } from "../api/client";
+import { api, type ExecEvent, type OfficePreset, type Project } from "../api/client";
 import { useUiPrefs } from "../hooks/useUiPrefs";
 import { StatusMark, type MarkShape } from "./Glyphs";
 import MobileBottomSheet from "./MobileBottomSheet";
 import CharacterCustomizer from "./CharacterCustomizer";
 import Character from "./office/Character";
 import {
-  OFFICE_AGENTS, STATE_LABEL, ZONES, countStates, deriveOffice, lookOf, officeAgentOf, type AgentLive, type OfficeState, type Zone,
+  OFFICE_AGENTS, STATE_LABEL, ZONES, countStates, deriveOffice, lookOf, officeAgentOf, type AgentLive, type AgentMeta, type OfficeState, type Zone,
 } from "./office/agents";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
@@ -40,45 +40,131 @@ export function slotOf(zone: Zone, i: number): [number, number] {
   return [x0 + 1 + col * ((x1 - x0 - 2) / Math.max(1, cols - 1)), y0 + 1.6 + row * 1.25];
 }
 
-function IsoBox({ x, y, w, d, h, top = "#1F1F25", side = "#16161A", front = "#1A1A1F" }: {
-  x: number; y: number; w: number; d: number; h: number; top?: string; side?: string; front?: string;
+function IsoBox({ x, y, w, d, h, z = 0, top = "#1F1F25", side = "#16161A", front = "#1A1A1F", stroke = "#2A2A30" }: {
+  x: number; y: number; w: number; d: number; h: number; z?: number; top?: string; side?: string; front?: string; stroke?: string;
 }) {
-  const up = (p: [number, number]): [number, number] => [p[0], p[1] - h];
+  const up = (p: [number, number], k: number): [number, number] => [p[0], p[1] - k];
   const a = iso(x, y), b = iso(x + w, y), c = iso(x + w, y + d), e = iso(x, y + d);
   const s = (...p: [number, number][]) => p.map((q) => q.join(",")).join(" ");
   return (
-    <g stroke="#2A2A30" strokeWidth={0.8}>
-      <polygon points={s(e, c, up(c), up(e))} fill={front} />
-      <polygon points={s(c, b, up(b), up(c))} fill={side} />
-      <polygon points={s(up(a), up(b), up(c), up(e))} fill={top} />
+    <g stroke={stroke} strokeWidth={0.8}>
+      <polygon points={s(up(e, z), up(c, z), up(c, z + h), up(e, z + h))} fill={front} />
+      <polygon points={s(up(c, z), up(b, z), up(b, z + h), up(c, z + h))} fill={side} />
+      <polygon points={s(up(a, z + h), up(b, z + h), up(c, z + h), up(e, z + h))} fill={top} />
     </g>
   );
 }
 
-function Floor() {
-  const lines: ReactElement[] = [];
-  for (let i = 1; i < 12; i++) lines.push(<polyline key={`x${i}`} points={pts([i, 0], [i, 8])} />);
-  for (let j = 1; j < 8; j++) lines.push(<polyline key={`y${j}`} points={pts([0, j], [12, j])} />);
+// 뒷벽(y=0)과 왼벽(x=0) 위의 평면. 벽 위 x(또는 y) 구간, 바닥에서 높이 z0~z1
+const WALL_H = 46;
+const onBack = (x0: number, x1: number, z0: number, z1: number) => {
+  const a = iso(x0, 0), b = iso(x1, 0);
+  return `${a[0]},${a[1] - z0} ${b[0]},${b[1] - z0} ${b[0]},${b[1] - z1} ${a[0]},${a[1] - z1}`;
+};
+const onLeft = (y0: number, y1: number, z0: number, z1: number) => {
+  const a = iso(0, y0), b = iso(0, y1);
+  return `${a[0]},${a[1] - z0} ${b[0]},${b[1] - z0} ${b[0]},${b[1] - z1} ${a[0]},${a[1] - z1}`;
+};
+/** 뒷벽 위 한 점 */
+const bw = (x: number, z: number): [number, number] => { const p = iso(x, 0); return [p[0], p[1] - z]; };
+const lw = (y: number, z: number): [number, number] => { const p = iso(0, y); return [p[0], p[1] - z]; };
+const zoneQuad = (z: Zone) => { const [x0, y0, x1, y1] = ZONE_RECT[z]; return pts([x0, y0], [x1, y0], [x1, y1], [x0, y1]); };
+
+/** 구역별 분위기: 바닥 · 벽 색 (어두운 화면에 맞춘 낮은 채도) */
+const MOOD: Record<Zone, { floor: string; wall: string; line: string }> = {
+  plan: { floor: "#1B1814", wall: "#211D18", line: "#25201A" },      // 따뜻한 원목
+  research: { floor: "#121823", wall: "#161C27", line: "#18202C" },  // 푸른 카펫 · 서가
+  lab: { floor: "#131918", wall: "#18201F", line: "#1D2625" },       // 타일 · 실험대
+  review: { floor: "#17151C", wall: "#1B1922", line: "#1D1B24" },    // 회의실 카펫
+  lounge: { floor: "#191613", wall: "#1E1A16", line: "#211C17" },    // 라운지 원목 · 러그
+};
+
+/** 정적 배경. props 가 없어 처음 한 번만 그려진다 */
+const OfficeScene = memo(function OfficeScene() {
+  const grid = (z: Zone, step: number, dir: "x" | "y" | "both") => {
+    const [x0, y0, x1, y1] = ZONE_RECT[z];
+    const out: ReactElement[] = [];
+    if (dir !== "y") for (let x = x0 + step; x < x1 - 0.01; x += step) out.push(<polyline key={`x${x}`} points={pts([x, y0], [x, y1])} />);
+    if (dir !== "x") for (let y = y0 + step; y < y1 - 0.01; y += step) out.push(<polyline key={`y${y}`} points={pts([x0, y], [x1, y])} />);
+    return <g stroke={MOOD[z].line} strokeWidth={0.6} fill="none">{out}</g>;
+  };
+  const books = (x0: number, x1: number, z: number) => {
+    const out: ReactElement[] = [];
+    const cols = ["#1E3A8A", "#334155", "#0E7490", "#4B5563", "#1D4ED8", "#475569", "#155E75"];
+    let i = 0;
+    for (let x = x0 + 0.05; x < x1 - 0.12; x += 0.13 + (i % 3) * 0.02) {
+      const h = 7 + ((i * 7) % 4);
+      out.push(<polygon key={`${z}-${i}`} points={onBack(x, x + 0.11, z, z + h)} fill={cols[i % cols.length]} />);
+      i += 1;
+    }
+    return out;
+  };
   return (
     <g>
+      {/* 벽: 뒷벽 3구역 · 왼벽 2구역 */}
+      <g stroke="#2A2A30" strokeWidth={0.8}>
+        <polygon points={onBack(0, 4, 0, WALL_H)} fill={MOOD.plan.wall} /><polygon points={onBack(4, 8, 0, WALL_H)} fill={MOOD.research.wall} />
+        <polygon points={onBack(8, 12, 0, WALL_H)} fill={MOOD.lab.wall} />
+        <polygon points={onLeft(0, 4, 0, WALL_H)} fill="#1A1713" /><polygon points={onLeft(4, 8, 0, WALL_H)} fill="#17151D" />
+      </g>
+      {/* 바닥 */}
       <polygon points={pts([0, 0], [12, 0], [12, 8], [0, 8])} fill="#111114" stroke="#242429" />
-      {ZONES.map((z) => {
-        const [x0, y0, x1, y1] = ZONE_RECT[z.id];
-        return <polygon key={z.id} points={pts([x0, y0], [x1, y0], [x1, y1], [x0, y1])} fill={z.id === "lounge" ? "#121216" : "#141418"} stroke="#2A2A30" />;
-      })}
-      <g stroke="#1B1B20" strokeWidth={0.6} fill="none">{lines}</g>
-      {/* 가구: 화이트보드 · 리서치 책상 · 랩 벤치 · 회의 테이블 · 커피 머신 */}
-      <polygon points={[iso(0.4, 0.15), iso(3.6, 0.15)].map(([x, y]) => `${x},${y}`).join(" ") + " " + [iso(3.6, 0.15), iso(0.4, 0.15)].map(([x, y]) => `${x},${y - 34}`).join(" ")}
-        fill="#1F1F25" stroke="#3F3F46" strokeWidth={0.8} />
-      <g stroke="#52525B" strokeWidth={0.8}><polyline fill="none" points={`${iso(1, 0.15)[0]},${iso(1, 0.15)[1] - 24} ${iso(1.8, 0.15)[0]},${iso(1.8, 0.15)[1] - 18} ${iso(2.6, 0.15)[0]},${iso(2.6, 0.15)[1] - 26}`} /></g>
-      <IsoBox x={4.5} y={0.5} w={1.3} d={0.7} h={10} /><IsoBox x={6.3} y={0.5} w={1.3} d={0.7} h={10} />
-      <IsoBox x={4.9} y={0.6} w={0.5} d={0.1} h={20} top="#27272A" side="#0E3B3D" front="#0E3B3D" />
-      <IsoBox x={6.7} y={0.6} w={0.5} d={0.1} h={20} top="#27272A" side="#0E3B3D" front="#0E3B3D" />
-      <IsoBox x={8.4} y={0.4} w={3.2} d={0.8} h={11} />
-      <IsoBox x={9.2} y={0.5} w={0.7} d={0.3} h={19} top="#27272A" side="#173018" front="#173018" />
-      <ellipse cx={iso(3, 6)[0]} cy={iso(3, 6)[1]} rx={46} ry={20} fill="#1C1C21" stroke="#3F3F46" strokeWidth={0.8} />
-      <IsoBox x={11.1} y={4.3} w={0.6} d={0.6} h={22} />
-      <IsoBox x={7} y={7.1} w={2.6} d={0.6} h={6} top="#202026" />
+      {ZONES.map((z) => <polygon key={z.id} points={zoneQuad(z.id)} fill={MOOD[z.id].floor} stroke="#2A2A30" />)}
+      {grid("plan", 0.5, "y")}{grid("lounge", 0.5, "y")}{grid("lab", 0.5, "both")}
+
+      {/* 기획: 화이트보드 · 포스트잇 · 화분 */}
+      <polygon points={onBack(0.4, 3.6, 10, 38)} fill="#2C2C33" stroke="#52525B" strokeWidth={0.8} />
+      <polygon points={onBack(0.5, 3.5, 11, 37)} fill="#3A3A42" />
+      {([[0.8, 28, "#FCD34D"], [1.2, 28, "#F9A8D4"], [0.8, 21, "#73B956"], [2.9, 30, "#60A5FA"], [3.2, 30, "#FCD34D"], [3.05, 23, "#F9A8D4"]] as [number, number, string][]).map(([x, z, c], i) =>
+        <polygon key={i} points={onBack(x, x + 0.3, z, z + 5)} fill={c} opacity={0.7} />)}
+      <polyline fill="none" stroke="#A1A1AA" strokeWidth={0.9} points={[bw(1.7, 20), bw(2.0, 27), bw(2.3, 22), bw(2.6, 31)].map((p) => p.join(",")).join(" ")} />
+      <polygon points={onBack(0.45, 3.55, 8.5, 10)} fill="#52525B" />
+      <IsoBox x={0.15} y={1.0} w={0.5} d={0.5} h={7} top="#3F3A33" side="#2B2722" front="#332E28" />
+      <ellipse cx={iso(0.4, 1.25)[0]} cy={iso(0.4, 1.25)[1] - 16} rx={8} ry={6} fill="#2F5233" />
+      <ellipse cx={iso(0.4, 1.25)[0] + 3} cy={iso(0.4, 1.25)[1] - 20} rx={5} ry={4} fill="#3B6B40" />
+
+      {/* 리서치: 서가 2단 · 모니터 책상 · 스탠드 */}
+      <polygon points={onBack(4.2, 7.8, 0, 40)} fill="#1E2430" stroke="#2F3746" strokeWidth={0.8} />
+      {[3, 14, 25].map((z) => <polygon key={z} points={onBack(4.2, 7.8, z - 1.5, z)} fill="#2F3746" />)}
+      {books(4.25, 7.75, 3)}{books(4.25, 7.75, 14)}{books(4.25, 6.4, 25)}
+      <IsoBox x={4.5} y={0.6} w={1.3} d={0.7} h={10} top="#26303D" side="#1A212B" front="#1F2733" />
+      <IsoBox x={6.3} y={0.6} w={1.3} d={0.7} h={10} top="#26303D" side="#1A212B" front="#1F2733" />
+      <IsoBox x={4.9} y={0.7} w={0.5} d={0.1} h={9} z={10} top="#27272A" side="#0E2A3D" front="#12415E" />
+      <IsoBox x={6.7} y={0.7} w={0.5} d={0.1} h={9} z={10} top="#27272A" side="#0E2A3D" front="#12415E" />
+
+      {/* 엔지니어링 랩: 공구 보드 · 실험대 · 오실로스코프 · 3D 프린터 · 안전선 */}
+      <polygon points={onBack(8.3, 10.5, 16, 38)} fill="#20302E" stroke="#34433F" strokeWidth={0.8} />
+      {[8.6, 9.0, 9.4, 9.8, 10.2].map((x, i) => <polyline key={x} fill="none" stroke={["#94A3B8", "#E94F45", "#94A3B8", "#FCD34D", "#94A3B8"][i]} strokeWidth={1.2}
+        points={[bw(x, 33), bw(x, 23 + (i % 2) * 4)].map((p) => p.join(",")).join(" ")} />)}
+      <IsoBox x={8.4} y={0.4} w={2.3} d={0.8} h={11} top="#2A3533" side="#1A2321" front="#1F2A28" />
+      <IsoBox x={8.7} y={0.5} w={0.8} d={0.4} h={6} z={11} top="#3F3F46" side="#27272A" front="#2E2E33" />
+      <polyline fill="none" stroke="#73B956" strokeWidth={0.9}
+        points={[0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7].map((t, i) => { const p = iso(8.75 + t * 0.85, 0.9); return `${p[0]},${p[1] - 14 - (i % 2 ? 2.4 : -0.6)}`; }).join(" ")} />
+      <IsoBox x={10.95} y={0.35} w={0.8} d={0.7} h={24} top="#27272A" side="#1C1C21" front="#232328" />
+      <IsoBox x={11.1} y={0.5} w={0.5} d={0.4} h={5} z={8} top="#01B2BA" side="#0E3B3D" front="#0E4F52" stroke="#0E3B3D" />
+      <polyline fill="none" stroke="#B45309" strokeWidth={1.4} strokeDasharray="4 3" points={pts([8.15, 3.85], [11.85, 3.85])} />
+
+      {/* 검토 · 회의: 왼벽 스크린 · 회의 테이블 · 의자 */}
+      <polygon points={onLeft(4.5, 7.3, 12, 40)} fill="#202027" stroke="#52525B" strokeWidth={0.8} />
+      <polygon points={onLeft(4.6, 7.2, 13, 39)} fill="#15222A" />
+      {[0, 1, 2, 3].map((i) => { const y = 5.0 + i * 0.5, h = [8, 14, 11, 19][i]; return <polygon key={i} points={onLeft(y, y + 0.3, 17, 17 + h)} fill={i === 3 ? "#01B2BA" : "#3F6E73"} />; })}
+      <polygon points={`${lw(4.6, 39).join(",")} ${lw(7.2, 39).join(",")} ${iso(4.2, 6.8).join(",")} ${iso(1.8, 5.2).join(",")}`} fill="#01B2BA" opacity={0.04} />
+      <ellipse cx={iso(3, 6)[0]} cy={iso(3, 6)[1]} rx={48} ry={21} fill="#24222B" stroke="#3F3F46" strokeWidth={0.8} />
+      <ellipse cx={iso(3, 6)[0]} cy={iso(3, 6)[1] - 1.5} rx={42} ry={17} fill="#2A2832" />
+      {[[2.3, 5.6], [3.4, 6.5]].map(([x, y]) => <IsoBox key={`${x}`} x={x} y={y} w={0.35} d={0.45} h={0.6} z={1} top="#E4E4E7" side="#A1A1AA" front="#D4D4D8" stroke="#71717A" />)}
+
+      {/* 라운지: 러그 · 소파 · 커피 머신 · 화분 · 조명 */}
+      <ellipse cx={iso(9, 6)[0]} cy={iso(9, 6)[1]} rx={88} ry={36} fill="#FCD34D" opacity={0.035} />
+      <polygon points={pts([7.2, 4.8], [10.8, 4.8], [10.8, 7.0], [7.2, 7.0])} fill="#2A211B" stroke="#3B2F26" strokeWidth={0.8} />
+      <polygon points={pts([7.5, 5.05], [10.5, 5.05], [10.5, 6.75], [7.5, 6.75])} fill="none" stroke="#4A3A2E" strokeWidth={0.8} />
+      <IsoBox x={11.1} y={4.3} w={0.6} d={0.6} h={22} top="#3F3F46" side="#232328" front="#2B2B31" />
+      <IsoBox x={11.22} y={4.5} w={0.3} d={0.1} h={6} z={8} top="#71717A" side="#18181B" front="#73B956" stroke="#18181B" />
+      <IsoBox x={7} y={7.1} w={2.6} d={0.6} h={6} top="#3A4A5A" side="#24303B" front="#2C3A47" />
+      <IsoBox x={7} y={7.5} w={2.6} d={0.2} h={12} top="#3A4A5A" side="#24303B" front="#2C3A47" />
+      <IsoBox x={11.2} y={7.2} w={0.5} d={0.5} h={7} top="#3F3A33" side="#2B2722" front="#332E28" />
+      <ellipse cx={iso(11.45, 7.45)[0]} cy={iso(11.45, 7.45)[1] - 18} rx={9} ry={8} fill="#2F5233" />
+      <ellipse cx={iso(11.45, 7.45)[0] - 3} cy={iso(11.45, 7.45)[1] - 24} rx={5} ry={5} fill="#3B6B40" />
+
       {ZONES.map((z) => {
         const [x0, , , y1] = ZONE_RECT[z.id];
         const [lx, ly] = iso(x0 + 0.25, y1 - 0.25); // 구역 앞쪽 왼 모서리 안쪽 (캐릭터 자리와 겹치지 않는다)
@@ -86,24 +172,68 @@ function Floor() {
       })}
     </g>
   );
-}
+});
 
 const p2 = (n: number) => String(n).padStart(2, "0");
 const hhmmss = (iso_: string) => { const d = new Date(iso_); return isNaN(d.getTime()) ? "--:--:--" : `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
 const short = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
 
-function Bubble({ live, x, y }: { live: AgentLive; x: number; y: number }) {
+/** 말풍선 (HTML · 글자는 화면 픽셀로 또렷하게) */
+const bubbleText = (l: AgentLive) => l.state === "error" ? `보완 필요 · ${short(l.message || "오류", 12)}` : short(l.message || STATE_LABEL[l.state], 16);
+
+const Bubble = memo(function Bubble({ live, row, dx, x, y }: { live: AgentLive; row: number; dx: number; x: number; y: number }) {
   if (live.state === "idle") return null;
-  const text = live.state === "error" ? `보완 필요 · ${short(live.message || "오류", 12)}` : short(live.message || STATE_LABEL[live.state], 16);
-  const w = Math.max(48, Math.min(150, text.length * 9 + 16));
+  const err = live.state === "error";
+  const text = bubbleText(live);
   return (
-    <g transform={`translate(${x - w / 2}, ${y})`} className="pointer-events-none">
-      <rect width={w} height={17} fill="#1C1C21" stroke={live.state === "error" ? "#7F1D1D" : "#3F3F46"} strokeWidth={0.8} />
-      <path d={`M${w / 2 - 4} 17 L${w / 2} 21 L${w / 2 + 4} 17`} fill="#1C1C21" stroke={live.state === "error" ? "#7F1D1D" : "#3F3F46"} strokeWidth={0.8} />
-      <text x={6} y={12} fontSize={9.5} fill={live.state === "error" ? "#F8B4AF" : "#E4E4E7"}>{text}</text>
-      {live.state !== "error" && <g className="office-dots" fill="#73B956">{[0, 1, 2].map((i) => <circle key={i} cx={w - 14 + i * 4} cy={8.5} r={1.1} />)}</g>}
-    </g>
+    <div className="office-agent office-bubble-anchor" style={{ transform: `translate3d(calc(${x.toFixed(1)} * var(--u)), calc(${y.toFixed(1)} * var(--u)), 0)` }} aria-hidden>
+      <div className={`office-bubble ${err ? "is-err" : ""}`} style={{ bottom: `calc(${58 + row * 24} * var(--u))`, marginLeft: `calc(${dx} * var(--u))`, ["--tail" as string]: `calc(50% - ${dx} * var(--u))` }}>
+        <span className="truncate">{text}</span>
+        {!err && <span className="office-dots"><i /><i /><i /></span>}
+      </div>
+    </div>
   );
+});
+
+/** 캐릭터 한 명. 위치 이동은 바깥 div 의 transform(합성 레이어)만 바꾼다 */
+const AgentSprite = memo(function AgentSprite({ meta, x, y, live, selected, preset, color, accessory, nickname, avatar, onSelect }: {
+  meta: AgentMeta; x: number; y: number; live: AgentLive; selected: boolean; preset: OfficePreset;
+  color: string; accessory: string; nickname: string; avatar: string; onSelect: (id: string) => void;
+}) {
+  const name = nickname || meta.label;
+  const motion = live.state === "idle" || live.state === "error" ? "" : "office-bob";
+  return (
+    <div className="office-agent" style={{ transform: `translate3d(calc(${x.toFixed(1)} * var(--u)), calc(${y.toFixed(1)} * var(--u)), 0)`, zIndex: Math.round(y) }}>
+      <button type="button" className="office-hit" onClick={() => onSelect(meta.id)} aria-pressed={selected}
+        aria-label={`${name} ${STATE_LABEL[live.state]}${live.message ? `: ${live.message}` : ""}`}
+        title={`${name} (${meta.en}) · ${meta.outfit.desc} · ${STATE_LABEL[live.state]}${live.message ? ` · ${live.message}` : ""}`}>
+        <svg viewBox="-26 -50 52 66" className="h-full w-full overflow-visible" aria-hidden>
+          {selected && <ellipse cx={0} cy={0} rx={15} ry={6} fill="none" stroke="#01B2BA" strokeWidth={1.2} />}
+          <g className={motion}><Character meta={meta} preset={preset} color={color} accessory={accessory} avatar={avatar} state={live.state} uid={meta.id} animate /></g>
+          <text y={12} fontSize={9} textAnchor="middle" fill={live.state === "idle" ? "#71717A" : "#D4D4D8"} className="select-none">{short(name, 7)}</text>
+        </svg>
+      </button>
+    </div>
+  );
+});
+
+/** 화면 밖이거나 탭이 숨겨지면 false. 그 동안 애니메이션과 시계 갱신을 멈춘다 */
+function useAwake(ref: RefObject<HTMLElement | null>) {
+  const [awake, setAwake] = useState(true);
+  useEffect(() => {
+    const el = ref.current;
+    let inView = true, shown = document.visibilityState !== "hidden";
+    const upd = () => setAwake(inView && shown);
+    const onVis = () => { shown = document.visibilityState !== "hidden"; upd(); };
+    document.addEventListener("visibilitychange", onVis);
+    let io: IntersectionObserver | undefined;
+    if (el && "IntersectionObserver" in window) {
+      io = new IntersectionObserver((es) => { inView = es.some((e) => e.isIntersecting); upd(); }, { rootMargin: "80px" });
+      io.observe(el);
+    }
+    return () => { document.removeEventListener("visibilitychange", onVis); io?.disconnect(); };
+  }, [ref]);
+  return awake;
 }
 
 function AgentLog({ id, events, names, onOpen }: { id: string; events: Ev[]; names: Record<string, string>; onOpen?: (pid: string) => void }) {
@@ -133,14 +263,33 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
   const [sel, setSel] = useState("");
   const [custom, setCustom] = useState(false);
   useEffect(() => { api.recentEvents(80).then((r) => setSeed(r)).catch(() => undefined); }, [tick]);
-  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 30000); return () => window.clearInterval(t); }, []);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const awake = useAwake(stageRef);
+  useEffect(() => {
+    if (!awake) return; // 화면에 보이지 않으면 30초 시계도 멈춘다
+    setNow(Date.now());
+    const t = window.setInterval(() => setNow(Date.now()), 30000);
+    return () => window.clearInterval(t);
+  }, [awake]);
+  const onSelect = useCallback((id: string) => setSel((cur) => (cur === id ? "" : id)), []);
 
   const events = useMemo(() => {
     const m = new Map<number | string, Ev>();
     [...seed, ...execs].forEach((e) => m.set(e.id ?? `${e.agent_id}${e.created_at}`, e));
     return [...m.values()].sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""));
   }, [seed, execs]);
-  const live = useMemo(() => deriveOffice(events, Math.max(now, Date.now() - 1)), [events, now]);
+  // 상태가 그대로인 에이전트는 이전 객체를 재사용해 그 캐릭터는 다시 그리지 않는다
+  const liveRef = useRef<Record<string, AgentLive>>({});
+  const live = useMemo(() => {
+    const next = deriveOffice(events, Math.max(now, Date.now() - 1));
+    const prev = liveRef.current;
+    for (const id of Object.keys(next)) {
+      const p = prev[id], n = next[id];
+      if (p && p.state === n.state && p.zone === n.zone && p.message === n.message && p.at === n.at) next[id] = p;
+    }
+    liveRef.current = next;
+    return next;
+  }, [events, now]);
   const counts = countStates(live);
   const names = useMemo(() => Object.fromEntries(projects.map((p) => [p.project_id, p.project_name])), [projects]);
   const feed = events.filter((e) => officeAgentOf(e.agent_id) && e.message).slice(-3).reverse();
@@ -156,13 +305,23 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
     return out;
   }, [live]);
 
-  // 가까이 선 캐릭터끼리 말풍선이 겹치지 않게 같은 구역의 활성 캐릭터는 번갈아 한 줄 위로 올린다
-  const bubbleRow = useMemo(() => {
-    const seen: Record<string, number> = {};
-    const out: Record<string, number> = {};
-    OFFICE_AGENTS.forEach((a) => { const l = live[a.id]; if (l.state === "idle") return; const n = seen[l.zone] ?? 0; seen[l.zone] = n + 1; out[a.id] = n % 2; });
+  // 말풍선 배치: 앞쪽(화면 아래) 캐릭터부터 자리를 잡고, 이미 놓인 말풍선과 겹치면 한 줄 위 · 좌우로 비켜 놓는다 (SVG 좌표)
+  const bubbleAt = useMemo(() => {
+    const placed: [number, number, number, number][] = [];
+    const out: Record<string, { row: number; dx: number }> = {};
+    const act = OFFICE_AGENTS.filter((a) => live[a.id].state !== "idle").sort((a, b) => positions[b.id][1] - positions[a.id][1]);
+    for (const a of act) {
+      const [x, y] = positions[a.id];
+      const w = Math.min(150, bubbleText(live[a.id]).length * 10 + (live[a.id].state === "error" ? 16 : 34));
+      let pick = { row: 0, dx: 0 };
+      search: for (let row = 0; row < 5; row++) for (const dx of [0, -36, 36, -72, 72]) {
+        const r: [number, number, number, number] = [x + dx - w / 2 - 3, y - 58 - row * 24 - 21, x + dx + w / 2 + 3, y - 58 - row * 24];
+        if (!placed.some((q) => r[0] < q[2] && q[0] < r[2] && r[1] < q[3] && q[1] < r[3])) { pick = { row, dx }; placed.push(r); break search; }
+      }
+      out[a.id] = pick;
+    }
     return out;
-  }, [live]);
+  }, [live, positions]);
 
   const strip = (
     <div className="flex min-h-[3.4rem] flex-wrap items-center border-b border-line">
@@ -201,9 +360,9 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
     </>
   );
 
-  const ordered = [...OFFICE_AGENTS].sort((a, b) => ORDER.indexOf(live[a.id].state) - ORDER.indexOf(live[b.id].state));
-  const activeAgents = ordered.filter((a) => live[a.id].state !== "idle");
-  const idleN = ordered.length - activeAgents.length;
+  const activeAgents = useMemo(() => [...OFFICE_AGENTS].filter((a) => live[a.id].state !== "idle")
+    .sort((a, b) => ORDER.indexOf(live[a.id].state) - ORDER.indexOf(live[b.id].state)), [live]);
+  const idleN = OFFICE_AGENTS.length - activeAgents.length;
 
   return (
     <section className="border-b border-line" aria-label="에이전트 라이브 오피스">
@@ -233,26 +392,20 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
       ) : (
         <div className={`grid ${sel ? "xl:grid-cols-[1fr_360px]" : ""}`}>
           <div className="min-w-0">
-            <svg viewBox="0 0 640 340" className="block h-auto w-full max-h-[380px]" role="img"
-              aria-label={`에이전트 ${OFFICE_AGENTS.length}명: ${ORDER.map((s) => `${STATE_LABEL[s]} ${counts[s]}`).join(", ")}`}>
-              <Floor />
+            <div ref={stageRef} className={`office-stage mx-auto max-w-[716px] ${awake ? "" : "office-paused"}`}
+              role="group" aria-label={`에이전트 ${OFFICE_AGENTS.length}명: ${ORDER.map((s) => `${STATE_LABEL[s]} ${counts[s]}`).join(", ")}`}>
+              <svg viewBox="0 0 640 340" className="block h-auto w-full" aria-hidden><OfficeScene /></svg>
               {OFFICE_AGENTS.map((a) => {
                 const [x, y] = positions[a.id];
-                const l = live[a.id];
                 const look = lookOf(a, prefs.agents[a.id]);
-                return (
-                  <g key={a.id} className="office-agent" style={{ transform: `translate(${x}px, ${y}px)` }}
-                    role="button" tabIndex={0} aria-label={`${look.nickname || a.label} ${STATE_LABEL[l.state]}${l.message ? `: ${l.message}` : ""}`}
-                    onClick={() => setSel(sel === a.id ? "" : a.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSel(a.id); } }}>
-                    <title>{`${look.nickname || a.label} (${a.en}) · ${STATE_LABEL[l.state]}${l.message ? ` · ${l.message}` : ""}`}</title>
-                    {sel === a.id && <ellipse cx={0} cy={0} rx={15} ry={6} fill="none" stroke="#01B2BA" strokeWidth={1.2} />}
-                    <Character meta={a} preset={prefs.preset} {...look} state={l.state} uid={a.id} />
-                    <text y={12} fontSize={9} textAnchor="middle" fill={l.state === "idle" ? "#71717A" : "#D4D4D8"} className="select-none">{short(look.nickname || a.label, 7)}</text>
-                    <Bubble live={l} x={0} y={-72 - (bubbleRow[a.id] ?? 0) * 30} />
-                  </g>
-                );
+                return <AgentSprite key={a.id} meta={a} x={x} y={y} live={live[a.id]} selected={sel === a.id}
+                  preset={prefs.preset} color={look.color} accessory={look.accessory} nickname={look.nickname} avatar={look.avatar} onSelect={onSelect} />;
               })}
-            </svg>
+              {/* 말풍선은 캐릭터 위 별도 층 — 앞줄 캐릭터에 가려지지 않는다 */}
+              <div className="office-bubbles">
+                {OFFICE_AGENTS.map((a) => <Bubble key={a.id} live={live[a.id]} row={bubbleAt[a.id]?.row ?? 0} dx={bubbleAt[a.id]?.dx ?? 0} x={positions[a.id][0]} y={positions[a.id][1]} />)}
+              </div>
+            </div>
             <div className="border-t border-line px-4 py-2 font-mono text-xs leading-6 text-zinc-400" aria-live="polite" aria-label="라이브 피드">
               {feed.length ? feed.map((e) => {
                 const a = OFFICE_AGENTS.find((x) => x.id === officeAgentOf(e.agent_id))!;

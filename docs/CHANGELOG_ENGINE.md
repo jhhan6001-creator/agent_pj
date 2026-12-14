@@ -1,5 +1,19 @@
 # RD-AX Engine 변경 이력
 
+## 2.4.0 · 벡터 회로도·블록도 · 대화형 웹 시뮬레이터 · 실측값 입력형 실험 셋팅
+
+- **벡터 회로도 · 시스템 블록도 자동 생성 (`core/engineering_studio.py`, `core/schemas.py`)**: 소자 제안·토폴로지 변경(예: 기존 Si Class-E 증폭기 → EPC2051 기반 GaN Half-Bridge) 시 `SchematicSpecLLM`으로부터 IEEE/IEC 전기 심볼·품번·정격·신호 배선·오실로스코프 프로브 포인트(`CH1 V_ds`, `CH2 V_gs`, `CH3 I_rf`, `NTC T_skin`)가 표기된 무손실 `.svg`와 PyMuPDF 기반 고해상도 `.png`를 자동 생성한다.
+- **물리 기반 4분할 비교 그래프 & 오프라인 대화형 HTML5 웹 시뮬레이터**: `SimulationSpecLLM`을 바탕으로 ① 드레인 스위칭 파형 $V_{ds}(t)$ 및 피크 스트레스, ② 출력 전력($P_{out}$)별 변환 효율 곡선, ③ 소자 손실 분해(전도 / 스위칭·$C_{oss}$ / 게이트·데드타임), ④ 5분 연속 구동 시 소자 $T_j$ 및 피부 온도 응답을 4분할 `.png`로 생성하고, 브라우저 슬라이더로 주파수·전원·부하·`R_ds(on)`·`C_oss`·데드타임·열저항을 실시간 조절하며 CSV로 내보낼 수 있는 독립형 `.html` 시뮬레이터를 함께 생성한다.
+- **실측값만 입력하면 자동 판정되는 실험환경 셋팅 워크북 (`.xlsx`)**: `LabSetupSpecLLM`으로 `1_실험환경_셋팅`(장비·프로브 연결표, 안전 인터락 차단 기준)과 `2_측정값_입력_자동판정`(연노랑 실측 입력 셀, `=AVERAGE`, `=STDEV.P`, `=IF(AND(...),"PASS","FAIL")` 조건부 서식 및 자동 막대 차트) 2개 시트 엑셀을 생성한다.
+- **온톨로지 · PPT 시각 자산 · CSP 샌드박스 서빙 연동 (`agents/registry.py`, `core/engine.py`, `core/api_server.py`)**: 생성된 회로도의 토폴로지·부품·`REPLACES`/`REQUIRES`/`DRIVES` 관계를 `EngineeringGraphStore`에 자동 동기화하고, 회로도·시뮬레이션 `.png`를 `ppt_builder`의 `<available_visual_assets>`에 자동 포함하며, `/static/workspace/*.html`·`*.svg`를 엄격한 `Content-Security-Policy: sandbox allow-scripts` 헤더로 안전하게 서빙한다.
+
+## 2.3.0 · Slack 통합 기억(원본+`.md`) · 공학 온톨로지 · 팀원 개인 구독 컨텍스트 증류
+
+- **공학 온톨로지 그래프 (`core/engineering_graph.py`)**: 프로젝트별 부품·토폴로지·파라미터·소재·제약·결정 엔티티와 의존 관계(`DRIVES`/`REQUIRES`/`CONSTRAINS`/`REPLACES`/`IMPACTS`/`CONFLICTS_WITH`)를 SQLite에 저장하고, 소자·토폴로지 변경 시 최대 2-hop 연쇄 영향 서브그래프(`impact_subgraph`)와 `workspace/{pid}/memory/ontology.md`를 생성한다.
+- **Slack 통합 기억 및 `.md` 축약기 (`core/project_memory.py`)**: Slack 대화 원본(`slack_raw.md`)과 증류 요약(`context_digest.md`), 멀티모달 첨부 요약(`multimodal_digest.md`)을 관리하고, `CONTEXT_MODE=auto|raw|digest`에 따라 원본 또는 축약 `.md`를 `Router`, 모든 정식 에이전트(`hw_eng`/`fw_eng`/`me_eng`/`researcher`/`planner`/`ppt_builder`), `Reviewer`에 자동 주입한다.
+- **팀원 개인 구독 토큰 우선 소비**: Slack 대화 컨텍스트 증류(`ProjectMemory.refresh_context`)와 `adapters/slack_spark.py`의 `team_summary()`가 `system_scope()`를 강제하지 않고 요청한 팀원의 `requester_scope`(Connect PC 개인 구독)를 그대로 사용해 개인 구독 토큰으로 컨텍스트를 파악한다.
+- **Slack 전 채널·멀티모달 수집 보강 (`adapters/slack_app.py`, `adapters/slack_bridge.py`)**: 일반 프로젝트 채널 대화도 `slack_thread_messages` + `slack_raw.md`에 무손실 보관하고, `#Easytem_AX` 메인 채널 첨부 및 이미지(`.png`/`.jpg`)도 멀티모달 요약 후 엔진 추론에 바로 전달한다.
+
 ## 2.2.0 · Stage 2 멀티모달 LLM-RAG 및 시각 도면 PPT
 
 - RAG 적재 시 Markdown 표가 청크 경계에서 잘리지 않도록 원자 블록으로 보존하고 문맥 오버랩(`CHUNK_OVERLAP = 180`)을 추가했다.

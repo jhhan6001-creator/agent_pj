@@ -1,10 +1,34 @@
 # RD-AX Connect 변경 이력
 
-## 0.8.1 · 자동 설치와 Windows 호환성
+## 0.10.1 · 자동 설치와 Windows 호환성
 
-- 서버에 새 Connect 버전이 게시되면 30초 연결 확인 주기에 감지하고, AI 요청이 없는 때 내려받아 설치한다. 자동 설치를 끄거나 **업데이트 확인**으로 바로 확인할 수 있다.
+- 서버에 새 Connect 버전이 게시되면 15초 연결 확인 주기에 감지하고, AI 요청이 없는 때 내려받아 설치한다. 자동 설치를 끄거나 **업데이트 확인**으로 바로 확인할 수 있다.
 - Windows 기본 C# 5 컴파일러에서 소스 설치가 실패하던 구문을 수정했다. 파일의 해시·크기·버전을 점검하고, 새 앱이 등록 정보를 읽고 창을 초기화한 뒤 준비를 알린다. 준비에 실패하면 기존 실행 파일을 복원한다.
 - 창과 트레이에 새 아이콘을 적용했다. 연결 상태, GPT·Claude 요청, 대시보드와 업데이트 상태를 한 화면에서 확인한다.
+
+## 0.10.0 · 업데이트 확인 결과 표시 · GPT 기기 코드 로그인 · 계정 · 요금제 · 자동 응답 확인
+
+- 「업데이트 확인」: 트레이 메뉴에서 눌러도 창을 앞으로 띄우고, 결과(「최신 버전입니다 · vX」, 업데이트 미룸, 실패 이유)를 창과 트레이 알림에 함께 보여 준다. 15초 주기 확인 중이면 끝날 때까지(최대 15초) 기다렸다 진행하고, 그래도 바쁘면 알림으로 알린다. PC 등록 전이면 연결 방법을 알린다. 결과 문구는 10분 동안 주기 확인이 지우지 않는다. 서버가 최신 버전 정보를 주지 않으면 그렇다고 표시한다(이전에는 「최신 버전입니다」로 보였다).
+- GPT 연결: 공식 `codex app-server`의 `account/login/start`(`chatgptDeviceCode`)로 OpenAI 로그인 주소와 기기 코드를 받아 대시보드에 보내고, `account/login/completed`를 기다린다(최대 9분, 대시보드 취소 시 멈춤). 이전 Codex는 0.9처럼 보이는 콘솔 `codex login`을 연다. Codex가 없으면 `npm install -g @openai/codex` 안내를 보여 준다.
+- GPT 계정 표시: 로그인돼 있으면 `codex app-server`의 `account/read`로 ChatGPT 이메일과 요금제(`planType`)를 읽어 보낸다. 로그인 파일은 열지 않는다.
+- 로그인이 확인되면(GPT · Claude 모두) 서버가 이어 보낸 응답 확인을 바로 가져와 승인 창 없이 실행한다. 방금 이 PC에서 로그인한 구독 · 3분 이내 · 고정 확인 질문일 때만이며, 그 밖의 응답 확인 · 질문은 지금처럼 승인한다.
+- Codex 찾기: npm 전역 설치 위치(`%APPDATA%\npm\node_modules\@openai\…\vendor\<triple>\bin\codex.exe`, x64 · arm64)를 추가했다.
+
+## 0.9.1 · 트레이 업데이트 실패 수정 · Claude 코드 붙여넣기 로그인
+
+- 원인: 트레이 「업데이트 확인」과 Install.cmd는 Windows에 기본으로 있는 .NET Framework 컴파일러(`csc.exe`, C# 5)로 소스를 빌드한다. 0.8.0과 0.9.0 소스에는 C# 5가 허용하지 않는 `catch` 블록 안의 `await`가 있어 PC에서 컴파일이 실패했고(CS1985), 0.8.0은 이유 없이 「업데이트하지 못했습니다」만 보여 줬다. 이 환경의 Mono 컴파일러(`mcs -langversion:5`)는 이 규칙을 검사하지 않아 놓쳤다. 이제 Roslyn `csc /langversion:5`로 확인하고, 같은 실수를 막는 자동 검사(`tests/test_platform_191.py`)를 넣었다.
+- 업데이트가 실패하면 예외 종류를 창에 보여 주고 `%LOCALAPPDATA%\RD-AX Connect\update.log`에 이유(컴파일러 출력 · 해시 불일치 · 버전 불일치)를 남긴다.
+- 0.8.0 · 0.9.0 PC는 트레이 업데이트가 계속 실패하므로 한 번만 대시보드 「내 PC」 탭의 설치 파일로 다시 설치한다(트레이에서 종료 → ZIP 압축 풀기 → Install.cmd). 0.9.1부터는 트레이 업데이트가 동작한다.
+- Claude 로그인: 확인 창과 보이는 콘솔 대신 공식 `claude auth login --claudeai`를 창 없이 실행(BROWSER=true)하고 출력된 claude.ai 주소를 대시보드로 보낸 뒤, 대시보드에서 붙여 넣은 코드를 2초마다 받아 CLI 입력으로 넘긴다. 9분 안에 코드가 없거나 대시보드에서 취소하면 멈춘다.
+
+## 0.9.0 · Claude 한 번 클릭 연결 · Claude Code로 AX 작업 · 모델과 노력 정도
+
+- 대시보드 「Claude 연결」 「계정 다시 읽기」 요청(`kind` login · status)을 처리한다. status는 창 없이 `claude auth status --json` · `codex login status`를 읽어 보낸다. login은 이미 로그인돼 있으면 바로 보고하고, 아니면 확인 창 뒤 공식 `claude auth login --claudeai`(Codex는 `codex login`)를 보이는 콘솔로 실행해 최대 9분 기다린 뒤 다시 보고한다. Claude Code가 없으면 Anthropic 공식 설치 명령(`irm https://claude.ai/install.ps1 | iex`)을 PowerShell 창으로 열지 묻는다.
+- Claude 질문 · AX 작업은 Claude 웹 대신 PC의 Claude Code 인쇄 모드(`-p --output-format text --tools "" --strict-mcp-config --no-session-persistence`, 선택한 `--model` · `--effort`)로 실행한다. 실행 전 로그인 상태를 먼저 확인하고 답변은 8,000자로 자른다. 실행 승인 · 결과 공유 승인은 그대로다.
+- GPT(Codex) 실행에도 선택한 모델(`-m`)과 노력 정도(`model_reasoning_effort`, xhigh · max는 high)를 붙인다. 모델 · 노력 정도는 PC에서도 허용 목록으로 다시 확인한다.
+- CLI 위치를 `%USERPROFILE%\.local\bin`, `%LOCALAPPDATA%\Programs`, PATH 순으로 찾고, 사용자가 고른 경로는 `cli.txt`에 기억한다(UNC 경로 거절).
+- 새 요청을 15초마다 확인하고 오면 바로 처리 창을 띄운다. 계정 상태 읽기는 알림을 띄우지 않는다.
+- 0.8.0은 트레이 「업데이트 확인」으로 0.9.0이 된다. 0.7.0 이하는 설치 파일로 한 번 다시 설치한다.
 
 ## 0.8.0 · 트레이 자동 업데이트 · 응답 확인
 

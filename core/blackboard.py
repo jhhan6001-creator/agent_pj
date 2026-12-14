@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -118,6 +119,11 @@ class Blackboard:
         self._conn = db_connect(self.db_path)  # v0.61: WAL + synchronous=NORMAL + busy_timeout=5000
         with self._conn:
             self._conn.executescript(_SCHEMA)
+            # Platform 1.9.0: 과제를 만든 사람 · 담당자 (이전 과제는 미상으로 둔다 — 추정하지 않음)
+            self._conn.execute("CREATE TABLE IF NOT EXISTS project_owners(project_id TEXT PRIMARY KEY, "
+                               "created_by TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '', "
+                               "owner_email TEXT NOT NULL DEFAULT '', owner_set_by TEXT NOT NULL DEFAULT '', "
+                               "owner_set_at TEXT NOT NULL DEFAULT '')")
         # v0.6 → … → v0.9 → v0.92: 신규 테이블/컬럼 (최초 1회 백업 후, 이미 적용됐으면 건너뜀)
         from .db_v092_migration import migrate
 
@@ -160,12 +166,26 @@ class Blackboard:
         project_id = f"{channel}:{thread_ts}"
         project = ProjectBlackboard(release=CURRENT, project_id=project_id, project_name=title.strip()[:80] or "Slack 아이디어")
         with self._lock, self._conn:
-            self._conn.execute(
+            new = self._conn.execute(
                 "INSERT OR IGNORE INTO projects(project_id, data_json, updated_at, is_test, lifecycle_stage, "
                 "main_channel_id, thread_ts) VALUES (?, ?, ?, ?, 'IDEA', ?, ?)",
                 (project_id, project.model_dump_json(), _now_iso(), int(is_test_project(project_id)), channel, thread_ts),
-            )
+            ).rowcount
+            if new:
+                self._record_creator(project_id)
         return project_id
+
+    def _record_creator(self, project_id: str) -> None:
+        """새 과제 행이 생길 때 요청자(웹 로그인 · Slack 매핑 이메일)를 만든 사람으로 남긴다. 요청자가 없으면 비워 둔다."""
+        try:
+            from .llm_clients import current_requester
+
+            req = current_requester()
+            who = (req.email if req and not req.system else "") or ""
+            self._conn.execute("INSERT OR IGNORE INTO project_owners(project_id, created_by, created_at) VALUES (?,?,?)",
+                               (project_id, who, _now_iso()))
+        except sqlite3.Error:
+            pass
 
     def project_exists(self, project_id: str) -> bool:
         """v0.8: 조회만 (get_project 와 달리 없으면 만들지 않는다)."""
@@ -178,12 +198,15 @@ class Blackboard:
         # v0.7: 처음 만들 때 lifecycle_stage 결정 (Slack 새 채널 → IDEA 아이디어방, 그 외 ACTIVE)
         stage = self.initial_stage(project.project_id)
         with self._lock, self._conn:
+            new = self._conn.execute("SELECT 1 FROM projects WHERE project_id = ?", (project.project_id,)).fetchone() is None
             self._conn.execute(
                 "INSERT INTO projects(project_id, data_json, updated_at, is_test, lifecycle_stage) VALUES (?, ?, ?, ?, ?) "
                 "ON CONFLICT(project_id) DO UPDATE SET data_json=excluded.data_json, updated_at=excluded.updated_at",
                 (project.project_id, project.model_dump_json(), _now_iso(), int(is_test_project(project.project_id)),
                  stage),
             )
+            if new:
+                self._record_creator(project.project_id)
 
     def initial_stage(self, project_id: str) -> str:
         """v0.7: 새 과제의 생명주기. incubate_new_slack=True 이고 실제 Slack 채널 ID 면 아이디어방(IDEA)."""

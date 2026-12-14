@@ -93,7 +93,10 @@ class SlackBridge:
             if path.suffix.lower() not in INDEXED_TYPES:
                 name = name or path.name
                 source = path.with_name(f"{path.name}.md")
-                if path.suffix.lower() in {".csv", ".json", ".log"}:
+                if path.suffix.lower() in {".png", ".jpg", ".jpeg"}:
+                    summary = await self.engine.memory.record_multimodal_file(project_id, path, original_name=name)
+                    text = f"# {name}\n\n{summary}" if summary else f"# {name}\n\nSlack 공유 이미지 파일입니다."
+                elif path.suffix.lower() in {".csv", ".json", ".log"}:
                     with path.open(encoding="utf-8-sig", errors="replace") as stream:
                         excerpt = stream.read(100000)
                     text = f"# {name}\n\n{excerpt}"

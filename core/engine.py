@@ -237,6 +237,16 @@ class Engine:
         self.runner.tuning_fn = lambda: load_tuning(settings)
         self.runner.evidence_sink = lambda pid, rows, aid: self.ax.add_evidences(pid, rows, artifact_id=aid)
         self._synonyms_fn = lambda: load_synonyms(settings)
+        # Engine 2.3: 공학 온톨로지 그래프 + Slack 프로젝트 통합 기억(원본/.md 축약, 팀원 개인 구독 토큰 우선)
+        from .engineering_graph import EngineeringGraphStore
+        from .project_memory import ProjectMemory
+
+        self.graph = EngineeringGraphStore(settings.db_path)
+        self.memory = ProjectMemory(settings, self.llm, self.bb, self.ax, self.graph)
+        self.router.memory_fn = self.memory.build_context_block
+        self.runner.memory_fn = self.memory.build_context_block
+        self.runner.ontology_sink = self._sync_schematic_to_ontology
+        self.reviewer.memory_fn = self.memory.build_context_block
         # v0.8 BYOK: 팀원 개인 API 키 보관소 → LLM 클라이언트가 요청자 키를 먼저 쓴다
         from .crypto_vault import CredentialStore, build_vault
 
@@ -358,6 +368,37 @@ class Engine:
     def learn_from_human(self, project_id: str, text: str, *, run_id: str = "", force: bool = False) -> None:
         self._spawn(self.rules.from_human(text, project_id=project_id, run_id=run_id, force=force))
         self._spawn(self.improver.from_human(text, project_id=project_id, run_id=run_id, force=force))
+
+    def _sync_schematic_to_ontology(self, project_id: str, schematic: Any, artifact_id: str) -> None:
+        """Engine 2.4: 생성된 회로도 스펙의 토폴로지·부품·교체 관계를 공학 온톨로지 그래프와 ontology.md 에 동기화한다."""
+        topo_name = f"{schematic.topology} ({schematic.title[:48]})"
+        topo_id = self.graph.upsert_entity(
+            project_id, topo_name, kind="topology", discipline="hw",
+            specs=list(schematic.design_notes or [])[:3], source_ref=artifact_id,
+        )
+        if getattr(schematic, "replaced_baseline", "").strip():
+            old_id = self.graph.upsert_entity(
+                project_id, schematic.replaced_baseline.strip(), kind="topology", discipline="hw", source_ref=artifact_id
+            )
+            self.graph.upsert_relation(project_id, topo_id, "REPLACES", old_id, note=schematic.title[:120])
+        node_ids: dict[str, str] = {}
+        for node in getattr(schematic, "nodes", []) or ():
+            label = f"{node.part_number.strip()} ({node.label.strip()})" if node.part_number.strip() else node.label.strip()
+            if not label:
+                continue
+            disc = "fw" if node.kind == "mcu" else "hw"
+            eid = self.graph.upsert_entity(
+                project_id, label, kind="component", discipline=disc,
+                specs=list(node.params or [])[:4], source_ref=artifact_id,
+            )
+            node_ids[node.node_id] = eid
+            self.graph.upsert_relation(project_id, topo_id, "REQUIRES", eid, note=node.kind)
+        for edge in getattr(schematic, "connections", []) or ():
+            s_id = node_ids.get(edge.from_id)
+            d_id = node_ids.get(edge.to_id)
+            if s_id and d_id and s_id != d_id:
+                self.graph.upsert_relation(project_id, s_id, "DRIVES", d_id, note=edge.signal_label)
+        self.graph.write_markdown(self.memory.ontology_path(project_id), project_id)
 
     async def close(self) -> None:
         await self.drain_background(timeout=5.0)
@@ -598,6 +639,18 @@ class Engine:
             if blocked is not None:
                 return blocked
             usage: list[dict[str, Any]] = []
+            # Engine 2.3: Slack 대화 원본·멀티모달 첨부 → .md 축약 기억 및 온톨로지 동기화 (요청자 개인 구독 토큰 우선)
+            for att_path in event.attachments or ():
+                try:
+                    await self.memory.record_multimodal_file(event.project_id, Path(att_path))
+                except Exception:  # noqa: BLE001
+                    log.debug("멀티모달 기억 요약 실패(%s)", att_path, exc_info=True)
+            try:
+                mem_res = await self.memory.refresh_context(event.project_id, latest_request=event.message)
+                if mem_res.get("usage"):
+                    usage.append(mem_res["usage"])
+            except Exception:  # noqa: BLE001
+                log.debug("프로젝트 기억 갱신 실패(%s)", event.project_id, exc_info=True)
             await _emit(on_progress, "🔄 [Router] 요청 분석 중...")
             try:
                 plan, u = await self.router.route(project, event)
@@ -1514,6 +1567,11 @@ class Engine:
                     outcome = _TaskOutcome(task, "ok", artifact, review)
                     if task.agent_id == "ppt_builder":
                         outcome.files, outcome.notes = await self._build_pptx(project_id, artifact, on_progress)
+                    elif u.get("studio_files"):
+                        outcome.files = [str(p) for p in u["studio_files"] if Path(str(p)).is_file()]
+                        names_str = ", ".join(Path(p).name for p in outcome.files)
+                        if names_str:
+                            outcome.notes = [f"📐 [{name}] 회로도·시뮬레이터·실험셋팅 생성 완료: {names_str}"]
                     break
 
                 self.bb.set_artifact_status(artifact.artifact_id, "rejected")

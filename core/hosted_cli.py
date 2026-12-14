@@ -1100,7 +1100,14 @@ class HostedCliManager:
                 if engine == "codex":
                     argv = [binary, "exec", "--skip-git-repo-check", "--sandbox", "read-only", "--ephemeral",
                             "--ignore-user-config", "--disable", "shell_tool", "--disable", "unified_exec",
-                            "--disable", "apps", "-o", str(out_file), "-"]
+                            "--disable", "apps", "-o", str(out_file)]
+                    pref = getattr(self, "model_pref", None)
+                    model, effort = pref(email) if pref else ("", "")
+                    if model:  # Platform 1.9.0: 내 AI 연결에서 고른 모델 · 노력 정도 (허용 목록 값만 저장됨)
+                        argv += ["-m", model]
+                    if effort:
+                        argv += ["-c", f"model_reasoning_effort={effort}"]
+                    argv.append("-")
                 else:
                     cfg = Path(workdir) / ".gemini"
                     cfg.mkdir()

@@ -696,7 +696,7 @@ class SlackAdapter:
             except Exception:  # noqa: BLE001  반응 실패는 무시
                 pass
 
-            attachments = await self.download_files(pid, event.get("files", [])) if not main else []
+            attachments = await self.download_files(pid, event.get("files", []))
             progress = self._progress(client, channel, thread_ts)
             # v0.7: 새 채널이면 과제를 만들고(아이디어방) 채널 이름을 캐시
             self.engine.bb.get_project(pid)
@@ -918,6 +918,15 @@ class SlackAdapter:
                 names = ", ".join(f.get("name", "") for f in event.get("files", [])[:3])
                 await self.record_activity(client, user, channel, "file_upload", f"파일 업로드: {names}")
             if text.strip():
+                # Engine 2.3: 일반 프로젝트 채널 대화도 slack_thread_messages + memory/slack_raw.md 에 무손실 보관
+                try:
+                    tts = event.get("thread_ts") or event.get("ts") or ""
+                    if event.get("ts"):
+                        self.engine.ax.save_slack_message(channel, event["ts"], tts, user, text)
+                    speaker = self.engine.ax.cached_name(user) or user
+                    self.engine.memory.append_slack_raw(channel, speaker=speaker, text=text)
+                except Exception:  # noqa: BLE001
+                    log.debug("일반 채널 대화 기억 기록 실패", exc_info=True)
                 await self.record_activity(client, user, channel, "message", text)
                 self.extract_milestones(channel, user, text)
             # v0.7: 아이디어방 채널에 PPT/PDF 를 올리면 (멘션 없이도) 지식창고 등록 + 개요서 재구성

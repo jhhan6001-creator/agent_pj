@@ -2,11 +2,65 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
-## 2026-12-14 KST · Codex · Connect 자동 설치와 Windows 화면
+## 2026-12-14 KST · Codex · Connect 0.10.1 자동 설치와 Windows 화면
 
-PR 35의 운영 기준 `edeb9c8`에서 작업했다. Windows 기본 C# 5가 기존 Connect 소스의 `catch` 안에 있는 `await` 네 곳을 거부하는 것을 재현하고 수정했다. 서버가 새 Connect 버전을 안내하면 AI 요청이 없는 동안 자동 설치한다. 새 창이 등록 정보를 읽고 준비됐음을 확인한 뒤 이전 앱을 종료한다. 기존 GPT·Claude의 승인 후 응답 확인 경로를 유지했다. [사용법](CONNECT.md)
+운영 기준 `5c7bbf3`와 PR 43의 GPT·Claude 로그인 및 자동 응답 확인 흐름을 보존하며 PR 37의 변경을 옮겼다. 새 버전 자동 설치, 아이콘, 상태 표시, 파일 검증, 시작 실패 시 복원을 Connect에 적용했다. 공유 버전 파일의 Connect 값만 올렸다. 운영 0.10.0에 한 번 설치할 수 있도록 같은 수정을 0.10.0으로 빌드한 적용판도 제공한다. [Connect 사용법](CONNECT.md)
 
-별도로 병합된 main `44264af`의 Platform 1.8.0과 Engine 2.2.0을 유지한다. 이 변경에서 대시보드와 백엔드 동작은 바꾸지 않는다. 공유 버전 원본에서는 Connect 값만 0.8.1로 올렸다. 0.8.0 운영 서버에서 바로 설치할 수 있도록 같은 변경을 0.8.0으로 빌드한 적용판을 별도로 검증했다. .NET Framework 4.8 및 C# 5 컴파일, 업데이트 파일 확인과 교체·복원 테스트를 수행했다. 실제 운영 Windows 트레이와 실구독 응답은 별도 확인 대상이다.
+## 2026-12-14 KST · Claude Code · 내 PC 먼저 → GPT · Claude 같은 방식 연결 · 업데이트 확인 결과 표시 (Platform 1.10.0 / Connect 0.10.0)
+
+브랜치 `claude/connect-flow-pc-first`, 기준 커밋 `d60e0d2`(main, PR 42 · Platform 1.9.1 / Connect 0.9.1). Engine 2.4.0 그대로. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.10.0, [Connect 이력](CHANGELOG_CONNECT.md) 0.10.0, [ADR 016](adr/016-pc-first-subscription-connect.md).
+
+- 사용자 요청 5건: ① 업데이트 확인 무반응 ② 내 PC 연결 → 구독 연결 흐름 ③ GPT도 PC 연결 전 잠금 · Claude와 같은 방식 ④ GPT 계정 · 요금제 표시(응답 확인 실패 보고) ⑤ 응답 확인 자동화.
+- 변경 범위: `connect/windows/Connect.cs`(SelfUpdate 창 · 알림 표시와 결과 유지, `CodexServer` app-server JSON-RPC 클라이언트, GPT 기기 코드 로그인, `account/read` 계정 · 요금제, 자동 응답 확인, npm Codex 경로), `core/connect_jobs.py`(usercode · wait 단계, 공급자별 로그인 주소 검사, 로그인 성공 → 자동 응답 확인 · 사용 PC 지정, route 잠금 중복 수정), `core/connect_devices.py`(ping `auto`), `core/ai_prefs.py`(planType 밑줄 → 하이픈), `dashboard/src/pages/MyAiConnectionPage.tsx`(①② 단계, `ProviderCard` · `LoginSteps` 통합, 서버 GPT 로그인은 고급 설정으로).
+- 자동: 루트 `python -m pytest -q` 324 passed(Linux Python 3.13; 기준선 317 + 새 `tests/test_platform_1100.py` 7개, 동작이 바뀐 기존 검사 2개 갱신). Mono `mcs -langversion:5`로 Connect.cs 컴파일 성공(경고 0), C# 5 소스 검사 통과. Roslyn csc는 nuget.org 접속이 막혀 실행하지 못했다. `CodexServer`는 Mono에서 실제 Codex 0.177.4(로그아웃 상태 `account/read` → account null)와 가짜 app-server(로그인 · 요금제 · 기기 코드 · 완료 알림)로 확인. dashboard `tsc -b` · `npm run build` 성공, dist 갱신. `git diff --check` 통과.
+- 미검증: Windows 기본 csc 컴파일과 트레이 업데이트, Windows에서 `codex app-server` 기기 코드 발급 · 로그인 완료 · 로그인 상태 `account/read` 응답(이 환경은 auth.openai.com · chatgpt.com 접속 불가), 실제 자동 응답 확인, 화면 모의 캡처, 운영 배포. 1.9.x의 서버 GPT 「응답 확인」 실패 원인은 서버 로그가 없어 확인하지 못했다.
+- 다음 행동: 병합 · 배포 → PC 트레이 「업데이트 확인」으로 0.10.0(창 · 알림에 결과 표시 확인) → 구독 연결 탭 ① 연결됨 확인 → 「GPT 연결」 → 코드 입력 → 계정 · 요금제와 응답 확인 자동 완료 확인 → 「Claude 연결」 같은 확인.
+
+## 2026-12-14 KST · Antigravity · AX Engine 2.4.0 (벡터 회로도 · 대화형 웹 시뮬레이터 · 실측 입력형 실험 셋팅)
+
+브랜치 `feat/engine-2.4-graphical-sim-lab`, 기준 커밋 `bbe3e4a`(main, PR 40 병합). Platform `1.9.0` · Connect `0.9.0`은 그대로 유지하고 코어 엔진만 `2.3.0` → **`2.4.0`**으로 올렸다. 내용은 [Engine 이력](CHANGELOG_ENGINE.md) 2.4.0.
+
+- 변경 범위: `core/schemas.py`(`SchematicSpecLLM`·`SimulationSpecLLM`·`LabSetupSpecLLM` 추가), `core/engineering_studio.py`(벡터 회로도·블록도 `.svg` + PyMuPDF `.png`, 물리 기반 4분할 비교 그래프 `.png` + 오프라인 HTML5 웹 시뮬레이터 `.html`, 실시간 수식·조건부 서식 실험 셋팅 워크북 `.xlsx`), `agents/prompts.py`·`agents/registry.py`·`core/engine.py`·`core/llm_clients.py`(회로도→공학 온톨로지 `REPLACES`/`REQUIRES`/`DRIVES` 자동 동기화, PPT `<available_visual_assets>` 연동, `EngineResult.files` 자동 첨부), `core/api_server.py`(`.html`·`.svg` 정적 서빙 및 `Content-Security-Policy: sandbox allow-scripts` 격리).
+- 자동: `tests/test_engine_v24.py` + `tests/test_engine_v23.py` + `tests/test_engine_v22.py` + `tests/test_platform_190.py` + `tests/test_platform_180.py` 통과(Windows 11, Python 3.12), `git diff --check` 통과. 대시보드·Connect 파일 미변경, 외부 pip 패키지 추가 없음.
+- 미검증: 실 LLM API 호출로 다양한 특수 토폴로지(펠티어 H-Bridge, 초음파 피에조 매칭 등)의 도면·시뮬레이터 체감 품질 점검 및 운영 배포 후 `/health`의 `engine_version = "2.4.0"` 확인.
+
+## 2026-12-14 KST · Claude Code · Connect 업데이트 실패 수정 · Claude 코드 붙여넣기 로그인 (Platform 1.9.1 / Connect 0.9.1)
+
+브랜치 `claude/project-thread-k55334`, 기준 커밋 `5c4cef1`(main, PR 41 · Engine 2.4.0). 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.9.1, [Connect 이력](CHANGELOG_CONNECT.md) 0.9.1, [ADR 015](adr/015-claude-subscription-connect.md) 1.9.1 절.
+
+- 사용자 보고: PC에서 트레이 「업데이트 확인」 후 업데이트 실패. 원인: 0.8.0부터 Connect.cs의 `catch` 안 `await`(C# 6 문법)를 Windows 기본 csc(C# 5)가 거부(CS1985)한다. Mono `mcs -langversion:5`는 이를 검사하지 않아 1.8.0 · 1.9.0 검증에서 놓쳤다. NuGet Microsoft.Net.Compilers 3.11.0의 Roslyn `csc /langversion:5`(Mono 실행)로 수정 전 5곳 오류 재현 → 수정 후 0. 사용자 PC 로그는 이 환경에서 볼 수 없어 추정이 아닌 재현 기준이다(0.7.0 이하 PC라면 「업데이트 확인」은 원래 버전 확인만 한다).
+- 자동: 루트 `python -m pytest -q` 317 passed(Linux Python 3.13), 새 `tests/test_platform_191.py` 3개(소스 C# 5 검사, 코드 붙여넣기 흐름 · 코드 비노출 · 한 번만 전달, 로그인 취소). main `5c4cef1`의 CI verify가 PR 41(Engine 2.4) 이후 빨간색이었다: 테스트 2개가 새 산출물(회로도 업로드 · 실험 셋팅 xlsx)을 몰라 실패 → `tests/test_v061.py` 가짜 Slack 클라이언트에 `files_upload_v2` 추가, `tests/test_v03.py`는 WBS 파일을 이름으로 고르게 고쳤다(검사 내용은 그대로). dashboard `tsc -b` · `npm run build` 성공, dist 갱신. 모의 화면(Claude 코드 입력 단계) 1440px · iPhone 13, 콘솔 오류 0, 가로 넘침 0. 화면은 프로젝트 파일 `ui-ux/platform_1_9_1/`. 이 환경의 Claude Code 2.1.346으로 `BROWSER=true claude auth login --claudeai`가 claude.ai 주소를 출력하고 표준 입력의 코드를 기다리는 것 확인(로그인 완료는 안 함).
+- 미검증: 실제 Windows csc 컴파일과 트레이 업데이트, Windows Claude Code의 같은 출력 · 입력 동작(BROWSER 무시 시 PC 브라우저가 함께 열릴 수 있음), 실제 코드 입력 후 로그인 완료, 운영 배포.
+- 다음 행동: 병합 · 배포 후 사용자 PC는 설치 파일로 한 번 재설치(트레이에서 종료 → 내 PC 탭 설치 파일 → Install.cmd) → 「Claude 연결」 → 코드 붙여넣기 → 연결 완료 확인. 이후 업데이트는 트레이로.
+
+## 2026-12-14 KST · Claude Code · Claude 한 번 클릭 연결 · GPT/Claude 두 카드 · 모델과 노력 정도 · 달력 담당자와 작성자 (Platform 1.9.0 / Connect 0.9.0)
+
+브랜치 `claude/project-thread-k55334`, 기준 커밋 `0d575b9`(main, PR 38), 이후 main `bc2b998`(PR 39, Engine 2.3.0)을 합쳤다. Engine 번호는 PR 39 그대로. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.9.0, [Connect 이력](CHANGELOG_CONNECT.md) 0.9.0, [ADR 015](adr/015-claude-subscription-connect.md). T3 Code(`8d445f54`)의 Claude 인증 흐름과 Anthropic Claude Code 약관 문서를 다시 읽고, 서버 로그인 없이 PC의 공식 CLI로 연결하는 방식으로 정했다.
+
+- DB: 새 표 `ai_model_prefs`, `connect_accounts`, `project_owners`(CREATE IF NOT EXISTS, 사용자 삭제 트리거), `milestones_and_meetings`에 열 6개 추가(ALTER, 기본 빈 값). 이전 행의 작성자 · 담당자는 비워 두고 「기록 없음」으로 표시한다. 되돌릴 때 새 열 · 표는 무시돼도 이전 코드가 그대로 읽는다.
+- 자동: 루트 `python -m pytest -q` 307 passed, PR 39를 합친 뒤 311 passed(경고 2, Linux Python 3.13, 새 `tests/test_platform_190.py` 6개). dashboard `tsc -b` · `npm run build` 성공(큰 번들 경고), dist 갱신. Connect.cs를 Mono `mcs -langversion:5`로 컴파일 성공(Windows csc · 실행은 아님).
+- 모의 실행: `run.py --mode api --mock`에 합성 응답(Connect 0.9 기기 1대, Claude 계정 · 요금제, GPT 서버 로그인, 달력 일정 4 · 팀원 3)을 Playwright로 끼워 1440px(배율 2) · iPhone 13 확인. 연결 완료 · 미연결 · PC 로그인 대기 · PC 없음 네 상태, 내 PC 탭, 달력 칸 담당자 이름, 상세 창 담당자 고르기 · 메모 작성자 · 등록/수정 기록. 콘솔 오류 0, 모바일 가로 넘침 0(390). 화면은 프로젝트 파일 `ui-ux/platform_1_9/`.
+- 미검증: 실제 Windows에서 Connect 0.8 → 0.9 트레이 업데이트, 로그인 콘솔(`claude auth login --claudeai`)과 브라우저 완료 후 상태 보고, 실제 로그인 계정의 `auth status --json` 이메일 · 요금제 필드 이름, Claude Code 인쇄 모드의 `--effort` · 모델 별칭 동작과 사용량, Codex `-m` · `model_reasoning_effort` 실계정 동작, 실제 폰, 운영 배포. `sloplint --render`는 이 환경에 없다.
+- 결정: 서버 Claude 로그인은 약관상 만들지 않는다. Claude 카드의 「연결 해제」는 PC 사용 지정만 끄고 PC 로그인은 남긴다. 서버 GPT와 PC Claude가 함께 연결되면 AX 작업은 PC로 간다(PC에 GPT도 로그인돼 있으면 GPT 먼저). 달력 칸 이름은 일정 담당자, 없으면 과제 담당자다.
+- 다음 행동: 병합 · 자동 배포 후 /health 1.9.0 → 사용자 PC Connect 트레이 「업데이트 확인」으로 0.9.0 → 대시보드 「Claude 연결」 한 번 → 계정 · 요금제가 보이는지와 「응답 확인」 → GPT 카드에서 모델 · 노력 정도 바꾼 뒤 응답 확인. 계정 필드가 비면 PC에서 `claude auth status --json` 출력 키 이름을 알려 주면 맞춘다.
+
+## 2026-12-14 KST · Antigravity · AX Engine 2.3.0 (Slack 통합 기억 · 공학 온톨로지 · 팀원 개인 구독 컨텍스트 증류)
+
+브랜치 `feat/engine-2.3-memory-ontology`, 기준 커밋 `0d575b9`(main, PR 38 병합). Platform `1.8.1` · Connect `0.8.0`은 그대로 유지하고 코어 엔진만 `2.2.0` → **`2.3.0`**으로 올렸다. 내용은 [Engine 이력](CHANGELOG_ENGINE.md) 2.3.0.
+
+- 변경 범위: `core/engineering_graph.py`(SQLite 공학 엔티티·관계 그래프 및 2-hop 연쇄 영향 탐색 `impact_subgraph` + `ontology.md`), `core/project_memory.py`(Slack 원본 `slack_raw.md` + 팀원 개인 구독 기반 축약 `context_digest.md` + 멀티모달 요약 `multimodal_digest.md`, `CONTEXT_MODE=auto|raw|digest`), `core/router.py`·`agents/registry.py`·`core/reviewer.py`·`core/engine.py`(전 단계 `<project_memory>`·`<engineering_ontology>` 주입), `adapters/slack_app.py`·`adapters/slack_bridge.py`·`adapters/slack_spark.py`(전 채널 대화 수집, 메인 채널 첨부 및 이미지 멀티모달 요약, `team_summary()` 팀원 개인 구독 우선 소비).
+- 자동: `tests/test_engine_v23.py` 4개 + `tests/test_engine_v22.py` 4개 통과(Windows 11, Python 3.12), `git diff --check` 통과. 대시보드·Connect 파일 미변경.
+- 미검증: 실 Slack 워크스페이스에서 Connect PC 개인 구독으로 장문 스레드 증류 실측 및 운영 서버 배포 후 `/health`의 `engine_version = "2.3.0"` 확인.
+
+## 2026-12-14 KST · Claude Code · 내 AI 구독 연결 · 로고 · 라이브 오피스 · 달력 여러 달 끌기 (Platform 1.8.1)
+
+브랜치 `claude/project-thread-k55334`, 기준 커밋 `edeb9c8`(main, PR 35). 대시보드만 바꿨다. Connect 0.8.0 유지, Engine은 main의 2.2.0(PR 36)을 합쳤다, 서버 API · DB 변경 없음. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.8.1.
+
+- 자동: 루트 `python -m pytest -q` 297 passed(경고 2, Linux Python 3.13). dashboard `tsc -b`·`npm run build` 성공(큰 번들 경고), dist 갱신.
+- 모의 실행: `run.py --mode api --mock`에 합성 실행 이벤트 8개 · Connect 기기 1대 · GPT 응답 확인 1건을 끼워 Chromium 1440px(배율 2)·iPhone 13 확인. 오피스 3초 측정 60fps, 말풍선 겹침 없음. 달력 12/14에서 끌어 오른쪽 아래에 머물자 12월 → 2월로 넘어가 12/14~2/15(64일) 요약표가 열림. 모바일 가로 넘침 0(390), 콘솔 오류 0(로컬 모의 계정 Connect 403 제외).
+- 미검증: 실제 Windows Edge·Chrome에서 오피스 체감 속도와 컨테이너 단위(cqw) 렌더링, 실제 트랙패드 끌기, 실제 폰, 실구독 연결 흐름, 운영 배포. `sloplint --render`는 이 환경에 없다.
+- 결정: 로고는 사용자가 준 이미지를 모양 · 색 변경 없이 벡터로 옮겨 연결 대상 표시에만 쓴다. Claude 작업의 PC 직접 실행(Connect 쪽 변경)은 이번 범위에서 뺐다. Claude 연결 상태 배지는 응답 확인 성공 전까지 「응답 확인 필요」로 둔다.
+- 다음 행동: 병합 · 자동 배포 후 /health 1.8.1 확인 → 내 AI 연결 맨 위 카드에서 GPT 서버 로그인 또는 PC 응답 확인, Claude 응답 확인을 한 번씩 실행.
 
 ## 2026-12-14 KST · Antigravity · AX Engine 2.2.0 (Stage 2 멀티모달 LLM-RAG 및 시각 도면 PPT)
 

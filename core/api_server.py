@@ -156,6 +156,11 @@ class MilestoneBody(BaseModel):
     due_date: Optional[str] = None
     status: Optional[str] = None
     agenda_or_notes: Optional[str] = None
+    owner_email: Optional[str] = None  # Platform 1.9.0 담당자
+
+
+class OwnerBody(BaseModel):
+    owner_email: str = ""
 
 
 class ShareBody(BaseModel):
@@ -1216,16 +1221,43 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         data["open_counts"] = {"meetings": len(data["meetings"]), "milestones": len(ms)}
         return data
 
+    def valid_owner(email: Optional[str]) -> Optional[str]:
+        """담당자는 등록된 팀원 이메일만. None 은 바꾸지 않음, 빈 값은 담당자 비우기."""
+        if email is None:
+            return None
+        email = email.strip().lower()
+        if email and not ops.get_user(email):
+            raise HTTPException(400, "담당자는 팀원 목록에 있는 이메일이어야 합니다.")
+        return email
+
+    @app.get("/api/team/people")
+    async def team_people(request: Request) -> dict[str, Any]:
+        """Platform 1.9.0: 담당자 고르기 · 이름 표시용 활성 팀원 목록(이메일 · 이름만)."""
+        need("view_milestones_meetings")(request)
+        return {"people": [{"email": u["email"].lower(), "name": u.get("display_name") or u["email"].split("@")[0]}
+                           for u in ops.list_users() if u.get("is_active")]}
+
+    @app.put("/api/projects/{project_id}/owner")
+    async def put_project_owner(project_id: str, body: OwnerBody, request: Request) -> dict[str, Any]:
+        """Platform 1.9.0: 과제 담당자 지정. 누가 언제 바꿨는지 함께 남긴다."""
+        ctx = need("manage_milestones_meetings")(request)
+        ensure_visible(request, project_id)
+        project_or_404(project_id)
+        row = ops.set_project_owner(project_id, valid_owner(body.owner_email) or "", identity(ctx))
+        audit(request, "과제 담당자 지정", project_id, row.get("owner_email", ""))
+        engine.events.broadcast({"type": "project", "project_id": project_id, "message": "담당자 변경"})
+        return row
+
     @app.post("/api/milestones")
     async def create_milestone(body: MilestoneBody, request: Request) -> dict[str, Any]:
-        need("manage_milestones_meetings")(request)
+        ctx = need("manage_milestones_meetings")(request)
         if body.project_id:
             ensure_visible(request, body.project_id)
         try:
             item = ops.upsert_item(item_type=body.item_type, project_id=body.project_id, title=body.title or "",
                                    owner_discipline=body.owner_discipline, attendees=body.attendees,
                                    due_date=body.due_date, status=body.status, agenda_or_notes=body.agenda_or_notes,
-                                   source="manual")
+                                   source="manual", actor=identity(ctx), owner_email=valid_owner(body.owner_email))
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         engine.events.broadcast({"type": "milestones", "project_id": body.project_id, "message": f"등록: {item['title']}"})
@@ -1233,7 +1265,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     @app.patch("/api/milestones/{item_id}")
     async def update_milestone(item_id: str, body: MilestoneBody, request: Request) -> dict[str, Any]:
-        need("manage_milestones_meetings")(request)
+        ctx = need("manage_milestones_meetings")(request)
         cur = ops.get_item(item_id)
         if cur is None:
             raise HTTPException(404, "항목을 찾을 수 없습니다.")
@@ -1242,7 +1274,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             item = ops.upsert_item(item_type=cur["item_type"], item_id=item_id, title=body.title or cur["title"],
                                    project_id=cur["project_id"], owner_discipline=body.owner_discipline,
                                    attendees=body.attendees, due_date=body.due_date, status=body.status,
-                                   agenda_or_notes=body.agenda_or_notes)
+                                   agenda_or_notes=body.agenda_or_notes, actor=identity(ctx),
+                                   owner_email=valid_owner(body.owner_email))
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         engine.events.broadcast({"type": "milestones", "project_id": cur["project_id"],
@@ -1956,6 +1989,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         want = {x.strip() for x in layers.split(",") if x.strip()}
         s, e = start[:10], end[:10]
         names = project_names()
+        owners = ops.project_owners()
         can_edit = ctx.can("manage_milestones_meetings")
         events: list[dict[str, Any]] = []
         statuses = ("open", "in_progress", "done") if include_done else ("open", "in_progress")
@@ -1971,7 +2005,12 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 "classNames": [f"ev-{kind}", f"ev-st-{it['status']}"], "editable": can_edit and kind == "milestone",
                 "extendedProps": {"kind": kind, "ref_id": it["id"], "project_id": it["project_id"], "project_name": pname,
                                   "status": it["status"], "owner_discipline": it["owner_discipline"],
-                                  "notes": it["agenda_or_notes"], "attendees": it["attendees"], "source": it["source"]}})
+                                  "notes": it["agenda_or_notes"], "attendees": it["attendees"], "source": it["source"],
+                                  "owner_email": it.get("owner_email", ""), "created_by": it.get("created_by", ""),
+                                  "created_at": it.get("created_at", ""), "updated_by": it.get("updated_by", ""),
+                                  "updated_at": it.get("updated_at", ""), "notes_by": it.get("notes_by", ""),
+                                  "notes_at": it.get("notes_at", ""),
+                                  "project_owner": owners.get(it["project_id"], {}).get("owner_email", "")}})
         bn_rows: list[dict[str, Any]] = []
         if "bottleneck" in want:
             ok = bn_visible(ctx)
@@ -1989,11 +2028,14 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                                       "category_label": r["category_label"], "counterparty": r["counterparty"],
                                       "impact_summary": r["impact_summary"], "d_label": r["d_label"],
                                       "expected_resolve_date": r["expected_resolve_date"], "overdue": r["overdue"],
-                                      "alert": r["alert"], "owner_email": r["owner_email"]}})
+                                      "alert": r["alert"], "owner_email": r["owner_email"],
+                                      "reported_by": r.get("reported_by", ""), "created_at": r.get("reported_at", "")}})
         open_rows = [r for r in bn_store.list(project_id=project_id, statuses=("open", "escalated"))
                      if visible(r["project_id"])]
+        who = {v for ev in events for k, v in ev["extendedProps"].items()
+               if k in ("owner_email", "created_by", "updated_by", "notes_by", "reported_by", "project_owner") and v}
         return {"events": events, "summary": bn_store.summary(open_rows), "can_edit": can_edit,
-                "can_report": ctx.can("report_bottlenecks")}
+                "can_report": ctx.can("report_bottlenecks"), "people": ops.people(who)}
 
     @app.get("/api/calendar/annual")
     async def calendar_annual(request: Request, year: int = 0, include_test: Optional[bool] = None) -> dict[str, Any]:
@@ -2024,7 +2066,15 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         ok = bn_visible(ctx)
         bns = [{**r, "span_end": bn_span_end(r).isoformat()}
                for r in bn_store.list(statuses=("open", "escalated", "resolved"), limit=5000) if ok(r)]
-        return build_annual(year, projects, engine.bb.first_activity_dates(), items, bns)
+        out = build_annual(year, projects, engine.bb.first_activity_dates(), items, bns)
+        owners = ops.project_owners()
+        for r in out["rows"]:  # Platform 1.9.0: 과제 담당자 · 만든 사람 (이전 과제는 빈 값 = 미상)
+            o = owners.get(r["project_id"], {})
+            r.update({"owner_email": o.get("owner_email", ""), "created_by": o.get("created_by", ""),
+                      "owner_set_by": o.get("owner_set_by", ""), "owner_set_at": o.get("owner_set_at", "")})
+        out["people"] = ops.people(v for r in out["rows"] for v in (r["owner_email"], r["created_by"], r["owner_set_by"]))
+        out["can_edit"] = ctx.can("manage_milestones_meetings")
+        return out
 
     @app.get("/api/golden-cases")
     async def golden_cases_public(request: Request, track_type: str = "") -> dict[str, Any]:
@@ -2646,8 +2696,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             rel = target.relative_to(ws_root)  # workspace 밖(../) 접근 차단
         except ValueError as exc:
             raise HTTPException(404) from exc
-        if not target.is_file() or target.suffix.lower() not in (".png", ".jpg", ".jpeg", ".pptx", ".xlsx", ".md", ".json",
-                                                                 ".pdf", ".csv"):
+        suffix = target.suffix.lower()
+        if not target.is_file() or suffix not in (".png", ".jpg", ".jpeg", ".svg", ".html", ".pptx", ".xlsx", ".md", ".json",
+                                                  ".pdf", ".csv"):
             raise HTTPException(404)
         # v0.6: 비공개 과제 폴더 · 팀장 전용 산출물 · 공유 패키지 원본은 권한 확인
         ctx = ctx_of(request)
@@ -2666,8 +2717,19 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                     a = engine.bb.get_artifact(aid)
                     if a and Path(a.content_path).resolve() == target:
                         raise HTTPException(403, "팀장 전용 산출물입니다.")
-        attach = target.suffix.lower() in (".pptx", ".xlsx", ".md", ".csv")
-        return FileResponse(target, filename=target.name if attach else None)
+        attach = suffix in (".pptx", ".xlsx", ".md", ".csv")
+        headers: dict[str, str] = {}
+        if suffix == ".html":
+            # Engine 2.4: 대화형 시뮬레이션 웹앱은 불투명 샌드박스 오리진에서 스크립트만 허용 (동일 오리진 쿠키/API 접근 차단)
+            headers["Content-Security-Policy"] = (
+                "sandbox allow-scripts allow-downloads; default-src 'none'; "
+                "script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:;"
+            )
+            headers["X-Content-Type-Options"] = "nosniff"
+        elif suffix == ".svg":
+            headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:;"
+            headers["X-Content-Type-Options"] = "nosniff"
+        return FileResponse(target, filename=target.name if attach else None, headers=headers or None)
 
     @app.exception_handler(HTTPException)
     async def http_error(_: Any, exc: HTTPException) -> JSONResponse:
