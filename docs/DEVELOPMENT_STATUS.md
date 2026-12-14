@@ -2,6 +2,14 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Antigravity · AX Engine 2.3.0 (Slack 통합 기억 · 공학 온톨로지 · 팀원 개인 구독 컨텍스트 증류)
+
+브랜치 `feat/engine-2.3-memory-ontology`, 기준 커밋 `0d575b9`(main, PR 38 병합). Platform `1.8.1` · Connect `0.8.0`은 그대로 유지하고 코어 엔진만 `2.2.0` → **`2.3.0`**으로 올렸다. 내용은 [Engine 이력](CHANGELOG_ENGINE.md) 2.3.0.
+
+- 변경 범위: `core/engineering_graph.py`(SQLite 공학 엔티티·관계 그래프 및 2-hop 연쇄 영향 탐색 `impact_subgraph` + `ontology.md`), `core/project_memory.py`(Slack 원본 `slack_raw.md` + 팀원 개인 구독 기반 축약 `context_digest.md` + 멀티모달 요약 `multimodal_digest.md`, `CONTEXT_MODE=auto|raw|digest`), `core/router.py`·`agents/registry.py`·`core/reviewer.py`·`core/engine.py`(전 단계 `<project_memory>`·`<engineering_ontology>` 주입), `adapters/slack_app.py`·`adapters/slack_bridge.py`·`adapters/slack_spark.py`(전 채널 대화 수집, 메인 채널 첨부 및 이미지 멀티모달 요약, `team_summary()` 팀원 개인 구독 우선 소비).
+- 자동: `tests/test_engine_v23.py` 4개 + `tests/test_engine_v22.py` 4개 통과(Windows 11, Python 3.12), `git diff --check` 통과. 대시보드·Connect 파일 미변경.
+- 미검증: 실 Slack 워크스페이스에서 Connect PC 개인 구독으로 장문 스레드 증류 실측 및 운영 서버 배포 후 `/health`의 `engine_version = "2.3.0"` 확인.
+
 ## 2026-12-14 KST · Claude Code · 내 AI 구독 연결 · 로고 · 라이브 오피스 · 달력 여러 달 끌기 (Platform 1.8.1)
 
 브랜치 `claude/project-thread-k55334`, 기준 커밋 `edeb9c8`(main, PR 35). 대시보드만 바꿨다. Connect 0.8.0 유지, Engine은 main의 2.2.0(PR 36)을 합쳤다, 서버 API · DB 변경 없음. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.8.1.

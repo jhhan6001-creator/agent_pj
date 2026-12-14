@@ -237,6 +237,15 @@ class Engine:
         self.runner.tuning_fn = lambda: load_tuning(settings)
         self.runner.evidence_sink = lambda pid, rows, aid: self.ax.add_evidences(pid, rows, artifact_id=aid)
         self._synonyms_fn = lambda: load_synonyms(settings)
+        # Engine 2.3: 공학 온톨로지 그래프 + Slack 프로젝트 통합 기억(원본/.md 축약, 팀원 개인 구독 토큰 우선)
+        from .engineering_graph import EngineeringGraphStore
+        from .project_memory import ProjectMemory
+
+        self.graph = EngineeringGraphStore(settings.db_path)
+        self.memory = ProjectMemory(settings, self.llm, self.bb, self.ax, self.graph)
+        self.router.memory_fn = self.memory.build_context_block
+        self.runner.memory_fn = self.memory.build_context_block
+        self.reviewer.memory_fn = self.memory.build_context_block
         # v0.8 BYOK: 팀원 개인 API 키 보관소 → LLM 클라이언트가 요청자 키를 먼저 쓴다
         from .crypto_vault import CredentialStore, build_vault
 
@@ -598,6 +607,18 @@ class Engine:
             if blocked is not None:
                 return blocked
             usage: list[dict[str, Any]] = []
+            # Engine 2.3: Slack 대화 원본·멀티모달 첨부 → .md 축약 기억 및 온톨로지 동기화 (요청자 개인 구독 토큰 우선)
+            for att_path in event.attachments or ():
+                try:
+                    await self.memory.record_multimodal_file(event.project_id, Path(att_path))
+                except Exception:  # noqa: BLE001
+                    log.debug("멀티모달 기억 요약 실패(%s)", att_path, exc_info=True)
+            try:
+                mem_res = await self.memory.refresh_context(event.project_id, latest_request=event.message)
+                if mem_res.get("usage"):
+                    usage.append(mem_res["usage"])
+            except Exception:  # noqa: BLE001
+                log.debug("프로젝트 기억 갱신 실패(%s)", event.project_id, exc_info=True)
             await _emit(on_progress, "🔄 [Router] 요청 분석 중...")
             try:
                 plan, u = await self.router.route(project, event)

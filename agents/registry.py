@@ -217,6 +217,8 @@ class AgentRunner:
         self.meta_fn: Optional[Callable[[str], dict[str, Any]]] = None
         self.tuning_fn: Optional[Callable[[], dict[str, Any]]] = None
         self.evidence_sink: Optional[Callable[[str, list[dict[str, Any]], str], Any]] = None
+        # Engine 2.3: Slack 대화 기억(원본/.md) + 공학 온톨로지 그래프 주입 콜백
+        self.memory_fn: Optional[Callable[[str, str], tuple[str, str]]] = None
         from .researcher import LeadResearcher
 
         self.lead = LeadResearcher(self)
@@ -371,6 +373,15 @@ class AgentRunner:
             parts.append("<other_verified_summaries>\n" + "\n".join(
                 f"- {t}: {summary_to_text(c)}" for t, c in others.items()
             ) + "\n</other_verified_summaries>")
+        if self.memory_fn is not None:
+            try:
+                mem_xml, ont_xml = self.memory_fn(project.project_id, instruction)
+                if mem_xml:
+                    parts.append(mem_xml)
+                if ont_xml:
+                    parts.append(ont_xml)
+            except Exception:  # noqa: BLE001
+                log.debug("프로젝트 기억/온톨로지 주입 실패(%s)", project.project_id, exc_info=True)
         if previous_content.strip():
             parts.append(
                 "<previous_artifact>\n"

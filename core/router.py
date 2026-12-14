@@ -133,6 +133,7 @@ class Router:
         self.settings = settings
         self.llm = llm
         self.bb = blackboard
+        self.memory_fn: Optional[Any] = None  # Engine 2.3: (project_id, query) -> (memory_xml, ontology_xml)
 
     def build_prompt(self, project: ProjectBlackboard, event: IncomingEvent) -> str:
         summaries = self.bb.get_verified_summaries(project.project_id)
@@ -144,6 +145,15 @@ class Router:
         if summaries:
             parts.append("<verified_summaries>\n" + "\n".join(
                 f"- {t}: {summary_to_text(c)}" for t, c in summaries.items()) + "\n</verified_summaries>")
+        if self.memory_fn is not None:
+            try:
+                mem_xml, ont_xml = self.memory_fn(project.project_id, event.message)
+                if mem_xml:
+                    parts.append(mem_xml)
+                if ont_xml:
+                    parts.append(ont_xml)
+            except Exception:  # noqa: BLE001
+                pass
         prior = [h for h in history if h["event_id"] != event.event_id]
         if prior:
             parts.append("<thread_history>\n" + "\n".join(
