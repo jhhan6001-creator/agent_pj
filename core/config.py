@@ -162,6 +162,8 @@ class Settings:
     concept_image_enabled: bool = True        # ME/HW 구현 청사진에 예상도 이미지 자동 생성
     review_enforce_budget: bool = False       # v1.0: 예산 30% 초과는 참고 메모로만, 공학 구현 가능성에 집중
     system_api_for_final: bool = True         # v1.0: 공학 전문 리뷰 · 최종 PPT · 예상도는 AX 고성능 API 사용
+    rag_llm_assist: bool = True               # Stage 2: RAG 검색 시 LLM 의도 확장 + 하이브리드 어휘/벡터 재정렬
+    rag_extract_figures: bool = True          # Stage 2: PDF 내장 도면·그래프 이미지를 추출해 PPT 시각 자산으로 활용
 
     @property
     def worker_ws_url(self) -> str:
@@ -371,5 +373,7 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         concept_image_enabled=_env_bool("CONCEPT_IMAGE_ENABLED", True),
         review_enforce_budget=_env_bool("REVIEW_ENFORCE_BUDGET", False),
         system_api_for_final=_env_bool("SYSTEM_API_FOR_FINAL", True),
+        rag_llm_assist=_env_bool("RAG_LLM_ASSIST", True),
+        rag_extract_figures=_env_bool("RAG_EXTRACT_FIGURES", True),
     )
     return settings
