@@ -24,6 +24,7 @@ import { useAuth } from "../context/AuthContext";
 import AnnualGanttView from "../components/AnnualGanttView";
 import RangeSummary from "../components/RangeSummary";
 import { addDays, useMonthSpanDrag } from "../hooks/useMonthSpanDrag";
+import { OwnerSelect, personName, stampText, useTeamPeople } from "../components/People";
 
 type Layer = "milestone" | "meeting" | "bottleneck";
 type CalView = "dayGridMonth" | "timeGridWeek" | "listWeek" | "annual";
@@ -46,8 +47,10 @@ function NewItemModal({ date, projects, onClose, onDone, onBottleneck, toast }: 
   const [title, setTitle] = useState("");
   const [pid, setPid] = useState("");
   const [due, setDue] = useState(date);
+  const [owner, setOwner] = useState("");
+  const people = useTeamPeople(true);
   const save = async () => {
-    try { await api.createItem({ item_type: kind, title: title.trim(), project_id: pid, due_date: due }); toast("등록했습니다.", "ok"); onDone(); }
+    try { await api.createItem({ item_type: kind, title: title.trim(), project_id: pid, due_date: due, owner_email: owner }); toast("등록했습니다.", "ok"); onDone(); }
     catch (e: any) { toast(e.message, "err"); }
   };
   return (
@@ -71,8 +74,13 @@ function NewItemModal({ date, projects, onClose, onDone, onBottleneck, toast }: 
           <label className="block"><span className="label">제목</span>
             <input autoFocus className="input" value={title} onChange={(e) => setTitle(e.target.value)}
               placeholder={kind === "milestone" ? "예: 1차 목업 조립 완료" : "예: 기구·회로 인터페이스 협의"} /></label>
-          <label className="block"><span className="label">날짜</span>
-            <input type="date" className="input" value={due} onChange={(e) => setDue(e.target.value)} /></label>
+          <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+            <label className="block"><span className="label">날짜</span>
+              <input type="date" className="input" value={due} onChange={(e) => setDue(e.target.value)} /></label>
+            <label className="block"><span className="label">담당자</span>
+              <OwnerSelect value={owner} onChange={setOwner} people={people} /></label>
+          </div>
+          <p className="text-xs text-zinc-400">등록하면 작성자(나)와 시각이 함께 기록됩니다.</p>
         </div>
         <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
           <button className="btn-ghost" onClick={onClose}>취소</button>
@@ -99,6 +107,9 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   const [events, setEvents] = useState<CalEvent[]>([]);
   const [summary, setSummary] = useState<BnSummary | null>(null);
   const [canEdit, setCanEdit] = useState(false);
+  const [people, setPeopleMap] = useState<Record<string, string>>({});
+  const [memo, setMemo] = useState<string | null>(null);
+  const team = useTeamPeople(canEdit);
   const [sel, setSel] = useState<CalEvent | null>(null);
   const [newDate, setNewDate] = useState("");
   const [bnModal, setBnModal] = useState<(Partial<Bottleneck> & { mode?: "create" | "resolve" }) | null>(null);
@@ -114,7 +125,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   const load = useCallback(() => {
     if (!range) return;
     api.calendar(range.start, range.end, layers, pid)
-      .then((d) => { setEvents(d.events); setSummary(d.summary); setCanEdit(d.can_edit); })
+      .then((d) => { setEvents(d.events); setSummary(d.summary); setCanEdit(d.can_edit); setPeopleMap(d.people ?? {}); })
       .catch((e) => toast(e.message, "err"));
   }, [range, layers, pid, toast]);
   useEffect(() => { load(); }, [load, tick]);
@@ -128,10 +139,15 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
     if (api_.view.type !== want) api_.changeView(want);
   }, [mobile, view]);
 
-  const fcEvents = useMemo<EventInput[]>(() => events.map((e) => ({ ...e })), [events]);
+  // 1.9.0: 달력 칸에도 담당자 이름을 붙여 누구 일정인지 바로 보이게 한다
+  const fcEvents = useMemo<EventInput[]>(() => events.map((e) => {
+    const p = e.extendedProps;
+    const who = personName(people, p.kind === "bottleneck" ? p.owner_email : p.owner_email || p.project_owner);
+    return { ...e, title: who && p.kind !== "bottleneck" ? `${e.title} · ${who}` : e.title };
+  }), [events, people]);
   const toggle = (l: Layer) => setLayers((cur) => (cur.includes(l) ? cur.filter((x) => x !== l) : [...cur, l]));
   const onDates = (a: DatesSetArg) => setRange({ start: a.startStr.slice(0, 10), end: a.endStr.slice(0, 10) });
-  const onClick = (a: EventClickArg) => { a.jsEvent.preventDefault(); setSel(events.find((e) => e.id === a.event.id) ?? null); };
+  const onClick = (a: EventClickArg) => { a.jsEvent.preventDefault(); setMemo(null); setSel(events.find((e) => e.id === a.event.id) ?? null); };
   const onDateClick = (a: DateClickArg) => {
     if (suppressClick.current) return; // 끌기 끝에 같은 칸으로 돌아와 놓은 경우
     const d = a.dateStr.slice(0, 10);
@@ -265,7 +281,8 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
                   <dt className="text-zinc-400">해소 예정일</dt>
                   <dd className={`mono ${sp.overdue ? "text-rose-300" : "text-zinc-200"}`}>{sp.expected_resolve_date || "미정"}{sp.overdue ? " (초과)" : ""}</dd>
                   <dt className="text-zinc-400">영향 범위</dt><dd className="text-zinc-200">{sp.impact_summary || "-"}</dd>
-                  <dt className="text-zinc-400">팔로업 담당</dt><dd className="text-zinc-200">{sp.owner_email || "-"}</dd>
+                  <dt className="text-zinc-400">팔로업 담당</dt><dd className="text-zinc-200">{sp.owner_email ? personName(people, sp.owner_email) : "-"}</dd>
+                  <dt className="text-zinc-400">보고한 사람</dt><dd className="text-zinc-200">{sp.reported_by ? <>{personName(people, sp.reported_by)} <span className="mono text-xs text-zinc-400">{stampText(sp.created_at)}</span></> : <span className="text-zinc-400">기록 없음</span>}</dd>
                 </>
               ) : (
                 <>
@@ -273,11 +290,41 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
                   <dt className="text-zinc-400">상태</dt><dd className="text-zinc-200">{STATUS_LABEL[sp.status] ?? sp.status}</dd>
                   {sp.owner_discipline && <><dt className="text-zinc-400">담당 직군</dt><dd className="text-zinc-200">{sp.owner_discipline}</dd></>}
                   {sp.attendees?.length > 0 && <><dt className="text-zinc-400">참석</dt><dd className="text-zinc-200">{sp.attendees.join(", ")}</dd></>}
-                  {sp.notes && <><dt className="text-zinc-400">메모</dt><dd className="whitespace-pre-wrap text-zinc-200">{sp.notes}</dd></>}
-                  <dt className="text-zinc-400">출처</dt><dd className="text-zinc-400">{sp.source === "manual" ? "직접 등록" : sp.source === "slack_extracted" ? "Slack 에서 추출" : "AI 감지"}</dd>
+                  <dt className="text-zinc-400">담당자</dt>
+                  <dd>{canEdit
+                    ? <OwnerSelect className="h-9 py-0" value={sp.owner_email || ""} people={team}
+                        onChange={(email) => act(() => api.updateItem(sp.ref_id, { owner_email: email }), email ? `담당자를 ${personName(people, email) || email.split("@")[0]} 님으로 정했습니다.` : "담당자를 비웠습니다.")} />
+                    : <span className="text-zinc-100">{personName(people, sp.owner_email) || <span className="text-zinc-400">지정 안 됨</span>}</span>}</dd>
+                  {sp.project_owner && <><dt className="text-zinc-400">과제 담당</dt><dd className="text-zinc-200">{personName(people, sp.project_owner)}</dd></>}
                 </>
               )}
             </dl>
+            {sp.kind !== "bottleneck" && <section className="space-y-2 border-t border-line pt-4" aria-label="메모">
+              <div className="flex items-baseline gap-2">
+                <h3 className="text-base font-semibold text-zinc-100">메모</h3>
+                {sp.notes && <span className="text-xs text-zinc-400">{sp.notes_by ? <>마지막 작성 <b className="font-medium text-zinc-200">{personName(people, sp.notes_by)}</b> · <span className="mono">{stampText(sp.notes_at)}</span></> : "작성자 기록 없음 (이전 데이터)"}</span>}
+              </div>
+              {memo === null
+                ? <>{sp.notes ? <p className="whitespace-pre-wrap rounded-md border border-line bg-ink-950 p-3 text-sm text-zinc-200">{sp.notes}</p> : <p className="text-sm text-zinc-400">메모가 없습니다.</p>}
+                    {canEdit && <button className="btn-ghost text-sm" onClick={() => setMemo(sp.notes || "")}>{sp.notes ? "메모 수정" : "메모 쓰기"}</button>}</>
+                : <>
+                    <textarea autoFocus className="input min-h-[6rem]" value={memo} maxLength={4000} onChange={(e) => setMemo(e.target.value)} aria-label="메모 내용" />
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-zinc-400">저장하면 내 이름과 시각이 함께 남습니다.</span>
+                      <button className="btn-ghost ml-auto text-sm" onClick={() => setMemo(null)}>취소</button>
+                      <button className="btn-primary text-sm" onClick={() => act(() => api.updateItem(sp.ref_id, { agenda_or_notes: memo }), "메모를 저장했습니다.")}>저장</button>
+                    </div>
+                  </>}
+            </section>}
+            {sp.kind !== "bottleneck" && <section className="space-y-1.5 border-t border-line pt-4 text-sm" aria-label="기록">
+              <h3 className="text-base font-semibold text-zinc-100">기록</h3>
+              <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1.5">
+                <dt className="text-zinc-400">등록</dt>
+                <dd className="text-zinc-200">{sp.created_by ? <>{personName(people, sp.created_by)} <span className="mono text-xs text-zinc-400">{stampText(sp.created_at)}</span></>
+                  : <span className="text-zinc-400">{sp.source === "manual" ? "작성자 기록 없음 (이전 데이터)" : sp.source === "slack_extracted" ? "Slack 대화에서 자동 추출" : "AI 자동 감지"} <span className="mono text-xs">{stampText(sp.created_at)}</span></span>}</dd>
+                {sp.updated_by && <><dt className="text-zinc-400">마지막 수정</dt><dd className="text-zinc-200">{personName(people, sp.updated_by)} <span className="mono text-xs text-zinc-400">{stampText(sp.updated_at)}</span></dd></>}
+              </dl>
+            </section>}
             {sp.kind === "milestone" && canEdit && <div className="text-xs text-zinc-400">달력에서 마일스톤을 끌어 다른 날짜에 놓으면 일정이 바로 바뀝니다.</div>}
           </div>}
       </AdaptiveInspector>

@@ -69,7 +69,7 @@ export default function AiQuickSheet({ onOpenFull }: { onOpenFull: () => void })
               </div>
               <div className="text-xs text-zinc-400">Connect v{d.version} · 마지막 확인 {fmtAgo(new Date(d.seen * 1000).toISOString())}{data?.route === d.id ? " · AX 작업에 사용 중" : ""}</div>
               <div className="flex min-h-[44px] items-center rounded-sm border border-line px-3 text-sm">
-                {d.job ? <span className="inline-flex items-center gap-1.5 text-zinc-200"><ProviderMark provider={d.job.provider} size={16} />{d.job.provider === "claude" ? (d.job.check ? "Claude" : "Claude 웹") : "GPT"}{d.job.check ? " 응답 확인" : ""} · {JOB[d.job.state] ?? d.job.state}</span>
+                {d.job ? <span className="inline-flex items-center gap-1.5 text-zinc-200"><ProviderMark provider={d.job.provider} size={16} />{d.job.provider === "claude" ? "Claude" : "GPT"}{d.job.kind === "login" ? " 로그인" : d.job.kind === "status" ? " 계정 확인" : d.job.check ? " 응답 확인" : ""} · {JOB[d.job.state] ?? d.job.state}</span>
                   : <span className="text-zinc-400">대기열 비어 있음</span>}
               </div>
             </div>

@@ -1,5 +1,18 @@
 # RD-AX Platform 변경 이력
 
+## 1.9.0 · GPT 연결 · Claude 연결 두 카드 · Claude 한 번 클릭 연결 · 모델과 노력 정도 · 달력 담당자와 작성자
+
+Connect 0.9.0과 함께 배포한다. Engine은 main의 2.3.0(PR 39)을 합쳤다. 결정은 [ADR 015](adr/015-claude-subscription-connect.md).
+
+- 내 AI 연결을 탭 세 개(구독 연결 · 내 PC(Connect) · 고급 설정)로 나눴다. 구독 연결 탭에는 「GPT 연결」 「Claude 연결」 카드 두 장만 있다. 1.8.1의 「방법 2 · 내 PC의 Codex」 단계 표시는 없앴다.
+- GPT 연결: 버튼 하나 → OpenAI 로그인 페이지 · 1회용 코드(기존 서버 로그인 흐름). 연결되면 계정 · 연결 위치 · 최근 확인 · 마지막 사용과 「연결 완료」를 보여 준다.
+- Claude 연결: 버튼 하나로 내 PC의 RD-AX Connect가 공식 `claude auth login --claudeai`(Anthropic 브라우저 로그인)를 연다. PC는 `claude auth status --json`으로 로그인 여부 · 이메일 · 요금제만 읽어 보내고, 대시보드는 계정과 「연결 완료」를 보여 준 뒤 그 PC를 AX 작업용으로 지정한다. PC가 없으면 카드 안에서 설치 · 연결 코드 단계를 보여 주고, Connect가 0.9 미만이면 업데이트 방법을 알려 준다. Claude Code가 없으면 PC가 공식 설치 명령 창을 연다.
+- 모델 · 노력 정도: 카드마다 고른다. GPT는 서버 로그인 실행(`codex exec -m … -c model_reasoning_effort=…`)과 PC Codex에, Claude는 PC Claude Code(`--model` · `--effort`)에 적용한다. 목록 밖 값은 서버와 PC 모두 거절한다. 새 표 `ai_model_prefs`.
+- 계정 표시: 새 표 `connect_accounts`(본인 화면에만, 관리자 화면 · 다른 팀원 비노출). 토큰 · 인증 파일은 서버로 오지 않는다. PC 등록 해제 · 사용자 삭제 시 함께 지운다.
+- AX 작업 경로: PC에서 로그인이 확인된 구독만 고른다(둘 다 되면 GPT 먼저, GPT 한도 뒤 Claude). Claude 작업은 Claude 웹 복사 · 붙여넣기 대신 PC의 Claude Code 인쇄 모드로 실행하고 요청마다 실행 · 결과 공유를 승인한다.
+- 새 API: `POST /api/me/connect/devices/{id}/account`(login · status), `PUT /api/me/connect/models`, `POST /api/worker/connect/accounts`, `GET /api/team/people`, `PUT /api/projects/{id}/owner`. `/api/me/connect`에 `accounts` · `models` · `model_options`, PC 대기 응답에 `kind` · `provider`.
+- 일정 달력 추적: 마일스톤 · 미팅에 담당자(`owner_email`), 등록한 사람, 마지막 수정한 사람 · 시각, 메모를 마지막으로 쓴 사람 · 시각을 남긴다(열 추가, 이전 행은 빈 값 = 미상으로 두고 추정하지 않음). 달력 칸에 담당자 이름(없으면 과제 담당), 상세 창에 담당자 고르기 · 메모 쓰기 · 기록(등록 · 수정)을 보여 준다. 병목은 보고한 사람 · 시각을 보여 준다. 과제 담당자는 연간(간트) 상세에서 지정하고 누가 언제 지정했는지 남긴다(`project_owners`). 새 과제는 만든 사람을 남기고, 이전 과제는 「기록 없음」.
+
 ## 1.8.1 · 내 AI 구독 연결을 맨 위로 · GPT·Claude 로고 · 라이브 오피스 속도와 방 분위기 · 달력 여러 달 끌기
 
 Connect 0.8.0은 그대로이고 Engine은 PR 36의 2.2.0을 합쳤다. 서버 API · DB 변경 없음(대시보드만).

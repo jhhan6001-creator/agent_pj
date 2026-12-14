@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from .db_utils import connect
 from .llm_clients import LLMError
 from .versions import CONNECT
+from .ai_prefs import AiPrefs
 
 
 class Question(BaseModel):
@@ -33,6 +34,31 @@ CHECK_FAIL = {"decline": "PC에서 확인을 거절했습니다.", "failed": "PC
 
 def check_prompt(code: str) -> str:
     return f"RD-AX 연결 확인입니다. 다른 말 없이 다음 확인 코드만 그대로 답하세요: {code}"
+
+
+class AccountAction(BaseModel):
+    provider: Literal["codex", "claude"]
+    action: Literal["login", "status"] = "status"
+
+
+class ModelChoice(BaseModel):
+    provider: Literal["codex", "claude"]
+    model: str = Field(default="", max_length=40)
+    effort: str = Field(default="", max_length=16)
+
+
+class AccountItem(BaseModel):
+    provider: str = Field(max_length=16)
+    installed: bool = False
+    logged_in: bool = False
+    account: str = Field(default="", max_length=254)
+    plan: str = Field(default="", max_length=64)
+    method: str = Field(default="", max_length=64)
+    version: str = Field(default="", max_length=64)
+
+
+class AccountReport(BaseModel):
+    items: list[AccountItem] = Field(default_factory=list, max_length=4)
 
 
 class ClientInfo(BaseModel):
@@ -55,6 +81,9 @@ class Job:
     answer: str = ""
     check: str = ""  # Platform 1.8.0: 응답 확인 코드. 있으면 짧은 고정 질문이고 결과를 connect_checks에 남긴다.
     started: float = 0.0
+    kind: str = "ask"  # Platform 1.9.0: ask(질문) · check(응답 확인) · login(PC에서 공식 로그인 열기) · status(계정 상태 읽기)
+    model: str = ""
+    effort: str = ""
 
 
 class Jobs:
@@ -65,11 +94,22 @@ class Jobs:
         self.cooldown: dict[str, float] = {}
 
     def preferred(self, device, prefs, email):
-        if not prefs.allowed(email, "codex") or self.cooldown.get(device, 0) > time.monotonic():
-            if prefs.allowed(email, "claude"):
-                return "claude"
-            raise LLMError("사용 가능한 개인 구독이 없습니다.")
-        return "codex"
+        """PC에서 로그인이 확인된 구독을 고른다. 둘 다 되면 GPT 먼저, GPT 한도 뒤 5분은 Claude."""
+        ai = getattr(self, "ai", None)
+        on = (lambda p: ai.logged_in_on(email, device, p)) if ai else (lambda p: True)
+        codex_ok = prefs.allowed(email, "codex") and self.cooldown.get(device, 0) <= time.monotonic()
+        claude_ok = prefs.allowed(email, "claude")
+        if codex_ok and (on("codex") or not (claude_ok and on("claude"))):
+            return "codex"
+        if claude_ok:
+            return "claude"
+        raise LLMError("사용 가능한 개인 구독이 없습니다.")
+
+    def tune(self, job, email):
+        """사용자가 고른 모델 · 노력 정도를 작업에 붙인다(PC가 허용 목록으로 다시 확인한다)."""
+        ai = getattr(self, "ai", None)
+        job.model, job.effort = ai.model(email, job.provider) if ai else ("", "")
+        return job
 
     def current(self, device):
         now = time.monotonic()
@@ -90,6 +130,7 @@ class Jobs:
 
 def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, eligible):
     jobs = Jobs()
+    jobs.ai = ai = AiPrefs(db)
     with closing(connect(db)) as conn, conn:
         conn.executescript("""
             CREATE TABLE IF NOT EXISTS connect_checks(
@@ -170,8 +211,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 raise LLMError("내 AI 연결에서 선택한 PC의 등록 및 온라인 상태를 확인하세요.")
             if jobs.current(device):
                 raise LLMError("이전 PC 요청을 먼저 마치거나 정리하세요.")
-            job = Job(secrets.token_hex(16), prompt, int(time.monotonic()) + 300,
-                      provider=jobs.preferred(device, prefs, email), ax=True)
+            job = jobs.tune(Job(secrets.token_hex(16), prompt, int(time.monotonic()) + 300,
+                                provider=jobs.preferred(device, prefs, email), ax=True), email)
             jobs.items[device] = job
         try:
             while True:
@@ -204,7 +245,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 raise HTTPException(409, "최신 Connect를 실행한 뒤 다시 시도하세요.")
             if jobs.current(device_id):
                 raise HTTPException(409, "이전 요청을 먼저 정리하세요.")
-            job = Job(secrets.token_hex(16), prompt, int(time.monotonic()) + 300, provider=data.provider)
+            job = jobs.tune(Job(secrets.token_hex(16), prompt, int(time.monotonic()) + 300, provider=data.provider), email)
             jobs.items[device_id] = job
             return {"id": job.id}
 
@@ -220,10 +261,54 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             if jobs.current(device_id):
                 raise HTTPException(409, "이전 요청을 먼저 정리하세요.")
             code = "RDAX-" + secrets.token_hex(3).upper()
-            job = Job(secrets.token_hex(16), check_prompt(code), int(time.monotonic()) + 300,
-                      provider=data.provider, check=code)
+            job = jobs.tune(Job(secrets.token_hex(16), check_prompt(code), int(time.monotonic()) + 300,
+                                provider=data.provider, check=code, kind="check"), email)
             jobs.items[device_id] = job
             return {"id": job.id}
+
+    @app.post("/api/me/connect/devices/{device_id}/account", dependencies=[Depends(rate_limited)])
+    def account_action(device_id: str, data: AccountAction, request: Request):
+        """Platform 1.9.0: 「Claude 연결」 · 「GPT 연결(PC)」 버튼. PC의 Connect 가 공식 CLI 로
+        login(브라우저 로그인 창 열기, PC에서 한 번 승인) 또는 status(로그인 상태 읽기)를 실행하고 계정을 보고한다.
+        모델 호출이 없어 구독 사용량이 들지 않는다. 비밀번호 · 토큰은 서버로 오지 않는다."""
+        email = owner(request)
+        require_provider(email, data.provider)
+        with closing(connect(db)) as conn, jobs.lock:
+            row = owned(conn, email, device_id)
+            if row["version"] != CONNECT or time.time() - row["seen"] >= offline_after:
+                raise HTTPException(409, f"Connect v{CONNECT}를 실행 중인 온라인 PC가 필요합니다. 트레이 메뉴의 ‘업데이트 확인’을 누르세요.")
+            cur = jobs.current(device_id)
+            if cur and cur.state == "running":
+                raise HTTPException(409, "PC에서 처리 중인 요청이 끝난 뒤 다시 시도하세요.")
+            if cur and cur.kind not in ("login", "status"):
+                raise HTTPException(409, "이전 요청을 먼저 정리하세요.")
+            ttl = 600 if data.action == "login" else 120
+            job = Job(secrets.token_hex(16), data.action, int(time.monotonic()) + ttl, provider=data.provider, kind=data.action)
+            jobs.items[device_id] = job
+        return {"id": job.id}
+
+    @app.put("/api/me/connect/models")
+    def set_models(data: ModelChoice, request: Request):
+        email = owner(request)
+        try:
+            return ai.set_model(email, data.provider, data.model, data.effort)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.post("/api/worker/connect/accounts")
+    def report_accounts(data: AccountReport, request: Request):
+        """Connect 0.9: 공식 상태 명령 결과(로그인 여부 · 계정 이메일 · 요금제 · CLI 버전)만 받는다."""
+        with closing(connect(db)) as conn:
+            row = identify(conn, request)
+            host = conn.execute("SELECT hostname FROM connect_devices WHERE id=?", (row["id"],)).fetchone()
+        ai.save_accounts(row["email"], row["id"], host["hostname"] if host else "",
+                         [i.model_dump() for i in data.items if prefs.allowed(row["email"], i.provider)])
+        with jobs.lock:
+            job = jobs.current(row["id"])
+            if job and job.kind in ("login", "status") and job.state in ("pending", "running"):
+                job.state = "complete"
+                job.expires = int(time.monotonic()) + 60
+        return {"ok": True}
 
     @app.delete(me + "/{job_id}")
     def remove(device_id: str, job_id: str, request: Request):
@@ -252,7 +337,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                     raise HTTPException(409, "최신 Connect를 실행하세요.")
                 check_client(row, job)
             return {"email": row["email"], "job": job.id, "prompt": job.prompt, "provider": job.provider,
-                    "check": bool(job.check)} if job and job.state == "pending" else {"email": row["email"]}
+                    "check": bool(job.check), "kind": job.kind, "model": job.model, "effort": job.effort
+                    } if job and job.state == "pending" else {"email": row["email"]}
 
     @app.post(pc + "/{job_id}")
     def decide(job_id: str, data: Decision, request: Request):
@@ -264,6 +350,13 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 raise HTTPException(409, "만료되었거나 이미 처리했습니다.")
             if data.action in ("start", "complete"):
                 check_client(row, job)
+            if job.kind in ("login", "status"):
+                # 계정 작업은 결과를 /accounts 로 따로 보고한다. 여기서는 진행 상태만 바꾼다.
+                if data.action not in ("start", "decline", "failed", "complete"):
+                    raise HTTPException(422, "계정 작업에 맞지 않는 응답입니다.")
+                job.state = "running" if data.action == "start" else data.action
+                job.expires = int(time.monotonic()) + (600 if data.action == "start" else 60)
+                return {"ok": True}
             if (data.action == "complete") != bool(data.answer.strip()):
                 raise HTTPException(422, "응답 본문을 확인하세요.")
             if job.check:
@@ -291,6 +384,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 if prefs.allowed(row["email"], "claude"):
                     job.id = secrets.token_hex(16)
                     job.provider = "claude"
+                    jobs.tune(job, row["email"])
                     job.state = "pending"
                     job.expires = int(time.monotonic()) + 300
                     return {"ok": True, "job": job.id}

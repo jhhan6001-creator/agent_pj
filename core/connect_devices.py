@@ -18,6 +18,7 @@ from .db_utils import connect, db_transaction
 from .versions import CONNECT
 from . import connect_status
 from .connect_jobs import install_jobs
+from .ai_prefs import options as ai_options
 from .provider_admin import install_provider_admin
 
 PAIR_TTL = 300
@@ -133,7 +134,8 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
                                 "WHERE email=? AND expires>? ORDER BY seen DESC", (email, now)).fetchall()
             pair = conn.execute("SELECT expires FROM connect_pairs WHERE email=?", (email,)).fetchone()
         return {"route": prefs.selected_pc(email), "claude_allowed": prefs.allowed(email, "claude"),
-                "checks": jobs.checks(email),
+                "checks": jobs.checks(email), "accounts": jobs.ai.accounts(email), "models": jobs.ai.models(email),
+                "model_options": ai_options(),
                 "version": CONNECT, "setup": bool(setup), "reporting": connect_status.enabled(), "server": origin, "codex_allowed": prefs.allowed(email, "codex"), "pending": bool(pair and pair[0] > now),
                 "devices": [{**dict(r), "job": jobs.status(r["id"]), "online": now - r["seen"] < OFFLINE_AFTER} for r in rows]}
 
@@ -184,6 +186,7 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
             if not conn.execute("DELETE FROM connect_devices WHERE id=? AND email=?", (device_id, email)).rowcount:
                 raise HTTPException(404, "등록된 기기를 찾을 수 없습니다.")
         jobs.forget(device_id)
+        jobs.ai.forget_device(device_id)
         return {"ok": True}
 
     @app.post("/api/worker/connect/claim", dependencies=[Depends(rate_limited)])
@@ -223,8 +226,10 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
                     raise HTTPException(401, "등록이 해제되었습니다.")
         with jobs.lock:
             job = jobs.current(row["id"])
-            pending = job.id if job and job.state == "pending" and prefs.allowed(row["email"], job.provider) else None
-        return {**client_info(), "email": row["email"], "job": pending}
+            ready = job and job.state == "pending" and prefs.allowed(row["email"], job.provider)
+        # Connect 0.9 는 kind 를 보고 계정 작업은 바로, 질문은 승인 창을 띄워 처리한다
+        return {**client_info(), "email": row["email"], "job": job.id if ready else None,
+                "kind": job.kind if ready else None, "provider": job.provider if ready else None}
 
     package_kind, package = update_package(setup)
     package_hash = sha256(package).hexdigest()
@@ -252,8 +257,12 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
             row = identify(conn, request)
             conn.execute("DELETE FROM connect_devices WHERE id=?", (row["id"],))
         jobs.forget(row["id"])
+        jobs.ai.forget_device(row["id"])
         return {"ok": True}
 
     prefs = engine.workers.prefs
     install_provider_admin(app, engine, need, identify, audit, allowed, OFFLINE_AFTER)
     jobs, engine.llm.connect_run = install_jobs(app, db, owner, identify, rate_limited, OFFLINE_AFTER, prefs, allowed)
+    hosted = getattr(engine, "hosted_cli", None)
+    if hosted is not None:  # Platform 1.9.0: 서버 GPT 로그인 실행에도 같은 모델 · 노력 정도
+        hosted.model_pref = lambda email: jobs.ai.model(email, "codex")

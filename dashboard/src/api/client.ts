@@ -40,7 +40,7 @@ export interface CalEvent {
   id: string; title: string; start: string; end?: string; allDay: boolean; classNames: string[]; editable: boolean;
   extendedProps: Record<string, any> & { kind: "milestone" | "meeting" | "bottleneck"; ref_id: string; project_id: string; project_name: string; status: string };
 }
-export interface CalFeed { events: CalEvent[]; summary: BnSummary; can_edit: boolean; can_report: boolean }
+export interface CalFeed { events: CalEvent[]; summary: BnSummary; can_edit: boolean; can_report: boolean; people?: Record<string, string> }
 export interface WorkerConnInfo { conn_id: string; engines: string[]; default_engine: string; hostname: string; version: string; connected_at: string; running_jobs: number; done_jobs: number; failed_jobs: number; last_seen_sec: number }
 export interface MyWorker {
   email: string; online: boolean; enabled: boolean; server_enabled: boolean; engines: string[]; preferred_engine: string;
@@ -132,10 +132,11 @@ export interface UiPrefs {
 export interface AnnualRow {
   project_id: string; project_name: string; project_code: string; track_type: string; track_name: string;
   start: string; end: string; estimated: boolean; status: "active" | "done" | "delayed";
+  owner_email?: string; created_by?: string; owner_set_by?: string; owner_set_at?: number | string;
   milestones: { id: string; title: string; date: string; done: boolean }[];
   bottlenecks: { id: string; title: string; start: string; end: string; alert: string; open: boolean }[];
 }
-export interface AnnualPlan { year: number; today: string; rows: AnnualRow[]; summary: { total: number; active: number; done: number; delayed: number } }
+export interface AnnualPlan { year: number; today: string; rows: AnnualRow[]; summary: { total: number; active: number; done: number; delayed: number }; people?: Record<string, string>; can_edit?: boolean }
 
 // v0.61: 실패·중단·비용 차단된 실행은 [이 단계부터 재시도] 가능
 export const RETRYABLE_RUN = ["error", "cancelled", "blocked", "interrupted", "failed"];
@@ -286,10 +287,21 @@ export interface ConnectStatus {
   version: string;
   server: string;
   pending: boolean;
-  devices: { job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string; check?: string } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
+  devices: { job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string; check?: string; kind?: string } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
   /** Platform 1.8.0: 사용자가 누른 응답 확인 결과 (공급자별 마지막 1건) */
   checks?: Partial<Record<"codex" | "claude", ConnectCheck>>;
+  /** Platform 1.9.0: 내 PC가 공식 CLI 상태 명령으로 읽어 보낸 계정 (본인에게만) */
+  accounts?: Partial<Record<"codex" | "claude", ConnectAccount>>;
+  models?: Record<"codex" | "claude", ModelPref>;
+  model_options?: { models: Record<"codex" | "claude", ChoiceOpt[]>; efforts: Record<"codex" | "claude", ChoiceOpt[]> };
 }
+export interface ConnectAccount {
+  provider: string; installed: boolean; logged_in: boolean; account: string; plan: string; method: string;
+  cli_version: string; device: string; hostname: string; checked_at: number;
+}
+export interface ModelPref { model: string; effort: string }
+export interface ChoiceOpt { id: string; label: string }
+export interface Person { email: string; name: string }
 export interface ConnectCheck { provider: string; ok: boolean; detail: string; latency_ms: number | null; hostname: string; checked_at: number }
 
 export interface Me { email: string | null; local: boolean; cf_access_required: boolean }
@@ -444,6 +456,7 @@ export interface MMItem {
   id: string; item_type: "meeting" | "milestone"; project_id: string; title: string; owner_discipline: string;
   attendees: string[]; due_date: string; status: "open" | "in_progress" | "done" | "dismissed";
   agenda_or_notes: string; source: "ai_detected" | "slack_extracted" | "manual"; created_at: string;
+  owner_email?: string; created_by?: string; updated_by?: string; updated_at?: string; notes_by?: string; notes_at?: string;
 }
 export interface Milestones {
   meetings: MMItem[]; milestones: MMItem[]; progress: { done: number; total: number }; can_manage: boolean;
@@ -682,6 +695,12 @@ export const api = {
   connectStatus: () => req<ConnectStatus>("GET", "/api/me/connect"),
   pairDevice: () => req<{ code: string; expires_in: number }>("POST", "/api/me/connect/pair", {}),
   cancelPair: () => req<{ ok: boolean }>("DELETE", "/api/me/connect/pair"),
+  connectAccount: (device: string, provider: "codex" | "claude", action: "login" | "status") =>
+    req<{ id: string }>("POST", "/api/me/connect/devices/" + enc(device) + "/account", { provider, action }),
+  setConnectModel: (provider: "codex" | "claude", model: string, effort: string) =>
+    req<ModelPref>("PUT", "/api/me/connect/models", { provider, model, effort }),
+  teamPeople: () => req<{ people: Person[] }>("GET", "/api/team/people"),
+  setProjectOwner: (projectId: string, owner_email: string) => req<{ ok: boolean }>("PUT", `/api/projects/${enc(projectId)}/owner`, { owner_email }),
   checkConnect: (device: string, provider: "codex" | "claude") => req<{ id: string }>("POST", "/api/me/connect/devices/" + enc(device) + "/check", { provider }),
   forgetDevice: (id: string) => req<{ ok: boolean }>("DELETE", "/api/me/connect/devices/" + enc(id)),
   myWorker: () => req<MyWorker>("GET", "/api/me/worker"),

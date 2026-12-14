@@ -1,7 +1,7 @@
 import { EmptyAiDisconnected, EmptyOffline } from "../components/EmptyArt";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Check, ClipboardCopy, Cpu, Download, ExternalLink, Loader2, RefreshCw, Sparkles } from "lucide-react";
-import { api, fmtAgo, type AiAuthSession, type AiConnection, type ConnectCheck, type ConnectStatus, type CliProfile, type HostedEngine, type MyWorker } from "../api/client";
+import { api, fmtAgo, type AiAuthSession, type AiConnection, type ConnectStatus, type CliProfile, type HostedEngine, type MyWorker } from "../api/client";
 import { copyText } from "../components/ExternalWorkBar";
 import { PageHeader, SectionHead } from "../components/ui";
 import { McpConnect, PersonalKeys } from "./MyModelSettings";
@@ -46,13 +46,12 @@ function StatusBadge({ p }: { p: CliProfile }) {
 
 const ACTIVE = ["starting", "awaiting_user", "awaiting_code", "verifying"];
 
-function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onChanged: () => void }) {
+/** 서버 로그인(ChatGPT 기기 코드 · Gemini 코드 붙여넣기) 진행 상태. GPT 연결 카드와 고급 설정의 Gemini 카드가 함께 쓴다. */
+function useHostedLogin(engine: HostedEngine, toast: Toast, onChanged: () => void) {
   const [sess, setSess] = useState<AiAuthSession | null>(null);
   const [busy, setBusy] = useState("");
   const [code, setCode] = useState("");
   const timer = useRef<number | null>(null);
-  const engine = p.engine;
-
   const stopPoll = () => { if (timer.current) { window.clearInterval(timer.current); timer.current = null; } };
   useEffect(() => () => stopPoll(), []);
   const poll = (id: string) => {
@@ -101,8 +100,58 @@ function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCh
     try { await api.aiAuthDisconnect(engine); toast("연결을 해제하고 로그인 정보를 삭제했습니다.", "ok"); onChanged(); }
     catch (e: any) { toast(e.message, "err"); } finally { setBusy(""); }
   };
+  const live = !!sess && ACTIVE.includes(sess.status);
+  return { engine, sess, live, busy, code, setCode, start, cancel, submit, test, disconnect };
+}
+type HostedLogin = ReturnType<typeof useHostedLogin>;
 
-  const live = sess && ACTIVE.includes(sess.status);
+/** 로그인 진행 단계 (①②③). 단계마다 한 줄 · 한 동작만 둔다. */
+function HostedSteps({ h, toast }: { h: HostedLogin; toast: Toast }) {
+  const sess = h.sess!;
+  const Num = ({ n }: { n: number }) => <span className="mono mr-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line-strong text-xs text-zinc-300">{n}</span>;
+  return (
+    <div className="space-y-3 rounded-md border border-line-strong bg-ink-950 p-4">
+      {sess.flow === "device_poll" ? (
+        <>
+          <div className="flex items-center text-sm text-zinc-100"><Num n={1} />아래 1회용 코드를 복사하세요</div>
+          {sess.user_code ? <CopyLine text={sess.user_code} label="1회용 코드를" toast={toast} big />
+            : <div className="text-xs text-zinc-400">코드가 화면에 바로 나오지 않으면 인증 페이지 안내를 따라 주세요.</div>}
+          <div className="flex items-center text-sm text-zinc-100"><Num n={2} />OpenAI 페이지에서 로그인하고 코드를 붙여 넣으세요</div>
+          <a className="btn-primary touch inline-flex" href={sess.verification_url} target="_blank" rel="noopener noreferrer">
+            <ExternalLink className="h-4 w-4" />OpenAI 로그인 페이지 열기</a>
+          <div className="flex items-center text-sm text-zinc-300"><Num n={3} />
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />{sess.status === "verifying" ? "로그인 확인 중…" : "승인되면 자동으로 연결 완료됩니다"}</div>
+        </>
+      ) : (
+        <>
+          <div className="flex items-center text-sm text-zinc-100"><Num n={1} />Google 계정으로 로그인하고 승인하세요</div>
+          {sess.verification_url
+            ? <a className="btn-primary touch inline-flex" href={sess.verification_url} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" />Google 로그인 열기</a>
+            : <div className="flex items-center gap-2 text-sm text-zinc-400"><Loader2 className="h-4 w-4 animate-spin" />로그인 주소를 준비하는 중…</div>}
+          <div className="flex items-center text-sm text-zinc-100"><Num n={2} />화면에 나온 인증 코드를 붙여 넣으세요</div>
+          <input className="input mono" autoComplete="off" inputMode="text" value={h.code} onChange={(e) => h.setCode(e.target.value)}
+            placeholder="4/0Ab… 형태의 인증 코드" disabled={sess.status !== "awaiting_code"}
+            onKeyDown={(e) => { if (e.key === "Enter") h.submit(); }} />
+          <div className="flex items-center gap-2">
+            <Num n={3} />
+            <button className="btn-primary touch" disabled={sess.status !== "awaiting_code" || !h.code.trim() || !!h.busy} onClick={h.submit}>
+              {sess.status === "verifying" || h.busy === "submit" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}연결 완료</button>
+            {sess.status === "verifying" && <span className="text-xs text-zinc-400">코드 확인 · 테스트 호출 중…</span>}
+          </div>
+        </>
+      )}
+      <div className="flex items-center gap-2 border-t border-line pt-3 text-xs text-zinc-400">
+        <span>남은 시간 {Math.floor(sess.expires_in_s / 60)}분</span>
+        <button className="btn-ghost touch ml-auto px-2 py-1 text-xs" onClick={h.cancel}>취소</button>
+      </div>
+    </div>
+  );
+}
+
+/** 고급 설정 · 서버 구독(Gemini 기업 계정 등) 카드 */
+function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onChanged: () => void }) {
+  const h = useHostedLogin(p.engine, toast, onChanged);
+  const engine = p.engine;
   const connected = p.status === "connected";
   return (
     <div className="flex flex-col border-b border-line px-5 py-5 md:border-b-0 md:border-r md:last:border-r-0">
@@ -114,98 +163,82 @@ function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCh
         </div>
         {p.allowed === false ? <span className="text-xs text-amber-300">관리자 차단</span> : <StatusBadge p={p} />}
       </div>
-
-      {connected && !live && (
+      {connected && !h.live && (
         <div className="mt-3 space-y-2">
           <div className="text-sm text-zinc-300">
             {p.account_hint && <span className="mono mr-2 text-zinc-200">{p.account_hint}</span>}
             최근 확인 {p.last_verified_at ? fmtAgo(p.last_verified_at) : "-"}{p.last_used_at ? ` · 마지막 사용 ${fmtAgo(p.last_used_at)}` : ""}
           </div>
           <div className="flex flex-wrap gap-2">
-            <button className="btn-ghost touch" disabled={p.allowed === false || !!busy} onClick={test}>{busy === "test" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}연결 테스트</button>
-            <button className="btn-danger touch" disabled={!!busy} onClick={disconnect}>연결 해제</button>
+            <button className="btn-ghost touch" disabled={p.allowed === false || !!h.busy} onClick={h.test}>{h.busy === "test" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}연결 테스트</button>
+            <button className="btn-danger touch" disabled={!!h.busy} onClick={h.disconnect}>연결 해제</button>
           </div>
         </div>
       )}
-
-      {!connected && !live && (
+      {!connected && !h.live && (
         <div className="mt-3 space-y-2">
           {p.status === "expired" && <div className="text-xs text-amber-300">구독 로그인이 만료되었습니다. 다시 연결해 주세요.</div>}
-          {p.last_error && p.status !== "connected" && <div className="text-xs text-zinc-400" title={p.last_error}>최근 오류: {p.last_error.slice(0, 120)}</div>}
-          <button className="btn-primary touch" disabled={p.allowed === false || !p.installed || !!busy} onClick={start}>
-            {busy === "start" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}브라우저로 연결
+          {p.last_error && <div className="text-xs text-zinc-400" title={p.last_error}>최근 오류: {p.last_error.slice(0, 120)}</div>}
+          <button className="btn-primary touch" disabled={p.allowed === false || !p.installed || !!h.busy} onClick={h.start}>
+            {h.busy === "start" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}브라우저로 연결
           </button>
           {!p.installed && <div className="text-xs text-zinc-400">서버 PC 에 {engine} CLI 가 아직 없습니다. 관리자에게 설치를 요청하세요.</div>}
-          {(p.status === "expired") && p.installed && (
-            <button className="btn-danger touch ml-2" disabled={!!busy} onClick={disconnect}>로그인 정보 삭제</button>
-          )}
         </div>
       )}
-
-      {live && sess && (
-        <div className="mt-3 space-y-3 border border-line bg-ink-900 p-3">
-          {sess.flow === "device_poll" ? (
-            <>
-              <div className="text-sm text-zinc-200"><span className="mono mr-1 text-zinc-400">①</span>1회용 코드를 복사하세요</div>
-              {sess.user_code ? <CopyLine text={sess.user_code} label="1회용 코드를" toast={toast} big />
-                : <div className="text-xs text-zinc-400">코드가 화면에 바로 나오지 않으면 인증 페이지 안내를 따라 주세요.</div>}
-              <div className="text-sm text-zinc-200"><span className="mono mr-1 text-zinc-400">②</span>OpenAI 인증 페이지에서 로그인하고 코드를 입력하세요</div>
-              <a className="btn-primary touch inline-flex" href={sess.verification_url} target="_blank" rel="noopener noreferrer">
-                <ExternalLink className="h-4 w-4" />OpenAI 인증 페이지 열기</a>
-              <div className="flex items-center gap-2 text-sm text-zinc-300"><span className="mono mr-1 text-zinc-400">③</span>
-                <Loader2 className="h-4 w-4 animate-spin" />{sess.status === "verifying" ? "로그인 확인 중…" : "브라우저에서 승인을 기다리는 중…"}</div>
-            </>
-          ) : (
-            <>
-              <div className="text-sm text-zinc-200"><span className="mono mr-1 text-zinc-400">①</span>Google 계정으로 로그인하고 승인하세요</div>
-              {sess.verification_url
-                ? <a className="btn-primary touch inline-flex" href={sess.verification_url} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" />Google 로그인 열기</a>
-                : <div className="flex items-center gap-2 text-sm text-zinc-400"><Loader2 className="h-4 w-4 animate-spin" />로그인 주소를 준비하는 중…</div>}
-              <div className="text-sm text-zinc-200"><span className="mono mr-1 text-zinc-400">②</span>화면에 나온 인증 코드를 붙여넣으세요</div>
-              <input className="input mono" autoComplete="off" inputMode="text" value={code} onChange={(e) => setCode(e.target.value)}
-                placeholder="4/0Ab… 형태의 인증 코드" disabled={sess.status !== "awaiting_code"}
-                onKeyDown={(e) => { if (e.key === "Enter") submit(); }} />
-              <div className="flex items-center gap-2">
-                <span className="mono text-zinc-400">③</span>
-                <button className="btn-primary touch" disabled={sess.status !== "awaiting_code" || !code.trim() || !!busy} onClick={submit}>
-                  {sess.status === "verifying" || busy === "submit" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}연결 완료</button>
-                {sess.status === "verifying" && <span className="text-xs text-zinc-400">코드 확인 · 테스트 호출 중…</span>}
-              </div>
-            </>
-          )}
-          <div className="flex items-center gap-2 text-xs text-zinc-400">
-            <span>남은 시간 {Math.floor(sess.expires_in_s / 60)}분</span>
-            <button className="btn-ghost touch ml-auto px-2 py-1 text-xs" onClick={cancel}>취소</button>
-          </div>
-        </div>
-      )}
+      {h.live && <div className="mt-3"><HostedSteps h={h} toast={toast} /></div>}
     </div>
   );
 }
 
+/** 내 PC(Connect) 상태. 로그인 · 확인 요청이 진행 중이면 3초, 아니면 15초마다 다시 읽는다. */
+function useConnectStatus(revision: number) {
+  const [data, setData] = useState<ConnectStatus | null>(null);
+  const [error, setError] = useState("");
+  const seq = useRef(0);
+  const refresh = useCallback(async () => {
+    const cur = ++seq.current;
+    try { const s = await api.connectStatus(); if (cur === seq.current) { setData(s); setError(""); } }
+    catch (e) { if (cur === seq.current) setError(e instanceof Error ? e.message : "PC 상태를 불러오지 못했습니다."); }
+  }, []);
+  const busyJob = !!data?.devices.some((d) => d.job && ["pending", "running"].includes(d.job.state));
+  const fast = busyJob || !!data?.pending;
+  useEffect(() => {
+    refresh();
+    const t = window.setInterval(refresh, fast ? 3000 : 15000);
+    return () => { seq.current++; window.clearInterval(t); };
+  }, [refresh, fast, revision]);
+  return { data, error, refresh };
+}
+
+type Tab = "subs" | "pc" | "adv";
+const TAB_KEY = "rdax.aiTab";
+
 export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
   const [revision, setRevision] = useState(0);
-  const [advanced, setAdvanced] = useState(false);
-  const [pc, setPc] = useState<ConnectStatus | null>(null);
-  const [setupSignal, setSetupSignal] = useState(0);
-  const pcRef = useRef<HTMLDivElement>(null);
-  const openPcSetup = () => { setSetupSignal((n) => n + 1); pcRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  const [tab, setTabState] = useState<Tab>(() => (sessionStorage.getItem(TAB_KEY) as Tab) || "subs");
+  const setTab = (t: Tab) => { setTabState(t); sessionStorage.setItem(TAB_KEY, t); };
+  const TABS: [Tab, string, string][] = [
+    ["subs", "구독 연결", "GPT · Claude 계정 연결"],
+    ["pc", "내 PC (Connect)", "등록한 PC · 직접 질문"],
+    ["adv", "고급 설정", "API 키 · MCP · Gemini"],
+  ];
   return (
     <div className="min-h-app">
       <PageHeader bleed title="내 AI 연결"
-        desc="내 ChatGPT · Claude 구독을 이지템 AX에 연결하면 분석 · 검토 요청이 API 요금 대신 내 구독으로 처리됩니다."
+        desc="내 ChatGPT · Claude 구독을 연결하면 분석 · 검토 요청이 팀 API 요금 대신 내 구독으로 처리됩니다."
         right={<button className="btn-ghost" onClick={() => setRevision(v => v + 1)}><RefreshCw className="h-4 w-4" />새로고침</button>} />
-
-      <SubscriptionHub toast={toast} revision={revision} pc={pc} onPcSetup={openPcSetup} onChanged={() => setRevision((v) => v + 1)} />
-
-      <div ref={pcRef} className="scroll-mt-4">
-        <ConnectPanel toast={toast} revision={revision} onData={setPc} setupSignal={setupSignal} />
-      </div>
-
-      <details onToggle={event => { if (event.currentTarget.open) setAdvanced(true); }}>
-        <summary className="cursor-pointer px-6 py-4 text-sm text-zinc-400">고급 설정 <span className="text-zinc-500">· 개인 API 키 · 서버에서 내 구독 · 내 AI 앱 연결(MCP)</span></summary>
-        {advanced && <AdvancedSettings toast={toast} revision={revision} />}
-      </details>
+      <nav className="ai-tabs flex overflow-x-auto border-b border-line bg-ink-900 px-4 max-md:px-2" role="tablist" aria-label="내 AI 연결 메뉴">
+        {TABS.map(([id, title, sub]) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+            className={`touch shrink-0 border-b-2 px-4 py-3 text-left transition-colors ${tab === id ? "border-brand text-zinc-100" : "border-transparent text-zinc-400 hover:text-zinc-200"}`}>
+            <div className="text-base font-semibold">{title}</div>
+            <div className="text-xs text-zinc-500 max-md:hidden">{sub}</div>
+          </button>
+        ))}
+      </nav>
+      {tab === "subs" && <SubscriptionHub toast={toast} revision={revision} onChanged={() => setRevision((v) => v + 1)} onOpenPc={() => setTab("pc")} />}
+      {tab === "pc" && <ConnectPanel toast={toast} revision={revision} />}
+      {tab === "adv" && <AdvancedSettings toast={toast} revision={revision} />}
     </div>
   );
 }
@@ -255,10 +288,10 @@ function AdvancedSettings({ toast, revision }: { toast: Toast; revision: number 
 
       <section className="border-b border-line">
         <SectionHead icon={<Sparkles className="h-4 w-4 text-zinc-400" />} title="서버에서 내 구독 쓰기 · PC를 선택하지 않은 경우"
-          desc="PC 없이도 Slack · 대시보드 요청을 서버가 내 ChatGPT 구독으로 처리합니다. 로그인 정보는 팀원별로 따로 보관하고 [연결 해제]하면 바로 지웁니다. Claude 는 약관상 서버 로그인을 하지 않고, 위 ‘내 PC’에서 씁니다." />
+          desc="PC 없이도 Slack · 대시보드 요청을 서버가 내 ChatGPT 구독으로 처리합니다. 로그인 정보는 팀원별로 따로 보관하고 [연결 해제]하면 바로 지웁니다. Claude 는 약관상 서버 로그인을 하지 않고 ‘구독 연결’ 탭에서 내 PC로 연결합니다." />
         <div className="grid grid-cols-1 border-b border-line md:grid-cols-2">
           {(c?.profiles ?? []).filter((p) => p.engine !== "codex").map((p) => <EngineCard key={p.engine} p={p} toast={toast} onChanged={load} />)}
-          {c && !c.profiles.some((p) => p.engine !== "codex") && <div className="px-6 py-5 text-sm text-zinc-400">ChatGPT 연결은 화면 맨 위 ‘내 AI 구독 연결’에서 합니다.</div>}
+          {c && !c.profiles.some((p) => p.engine !== "codex") && <div className="px-6 py-5 text-sm text-zinc-400">ChatGPT 연결은 ‘구독 연결’ 탭에서 합니다.</div>}
           {!c && <div className="px-6 py-6 text-sm text-zinc-400">불러오는 중…</div>}
         </div>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-6 py-4">
@@ -358,148 +391,107 @@ function LegacyWorkerPanel({ toast }: { toast: Toast }) {
   );
 }
 
-function ConnectPanel({ toast, revision, onData, setupSignal = 0 }: { toast: Toast; revision: number; onData?: (s: ConnectStatus) => void; setupSignal?: number }) {
+function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
   // 1.7.0: 모바일에서는 PC 해제 · 새 연결 코드 · 사용 PC 변경을 잠근다 (상태 확인만)
   const mobile = useIsMobile();
   const [setupOpen, setSetupOpen] = useState(false);
-  useEffect(() => { if (setupSignal) setSetupOpen(true); }, [setupSignal]);
-  const [data, setData] = useState<ConnectStatus | null>(null);
-  const [error, setError] = useState("");
+  const { data, error, refresh } = useConnectStatus(revision);
   const [busy, setBusy] = useState(false);
-  const [code, setCode] = useState("");
-  const sequence = useRef(0);
-  const refresh = useCallback(async () => {
-    const current = ++sequence.current;
-    try {
-      const status = await api.connectStatus();
-      if (current !== sequence.current) return;
-      setData(status);
-      onData?.(status);
-      setError("");
-      if (!status.pending) setCode("");
-    } catch (e) {
-      if (current !== sequence.current) return;
-      // 1.7.0: 세션 만료 · 네트워크 오류일 때 "등록된 PC 없음"으로 보이지 않게 이전 목록을 지우지 않는다
-      setCode("");
-      setError(e instanceof Error ? e.message : "기기 목록을 불러오지 못했습니다.");
-    }
-  }, []);
-  useEffect(() => {
-    if (busy) return;
-    refresh();
-    const interval = window.setInterval(refresh, code || data?.route ? 3000 : 15000);
-    return () => { sequence.current++; window.clearInterval(interval); };
-  }, [busy, code, refresh, data?.route, revision]);
-
   const change = async (task: () => Promise<void>) => {
     setBusy(true);
-    try { await task(); }
+    try { await task(); refresh(); }
     catch (e) { toast(e instanceof Error ? e.message : "다시 시도하세요.", "err"); }
     finally { setBusy(false); }
   };
+  const jobTitle = (j: NonNullable<ConnectStatus["devices"][number]["job"]>) => {
+    const who = j.provider === "claude" ? "Claude" : "GPT";
+    if (j.kind === "login") return `${who} 로그인`;
+    if (j.kind === "status") return `${who} 계정 확인`;
+    if (j.check) return `${who} 응답 확인`;
+    return who;
+  };
   return (
-    <section className="border-b border-line">
-      <SectionHead icon={<Cpu className="h-4 w-4 text-zinc-400" />}
-        title={`내 PC · RD-AX Connect${data ? " v" + data.version : ""}`}
-        desc="Claude 구독과 PC의 GPT 구독은 이 프로그램으로 연결합니다. PC에서 실행과 결과 공유를 각각 승인하고, 창을 닫아도 트레이에서 연결을 유지합니다." />
-      <div className="space-y-3 px-6 py-4 text-sm">
-        {error && !navigator.onLine && <EmptyOffline />}
-        {error && <p role="alert" className="text-amber-300">{error === SESSION_EXPIRED ? EXPIRED_KEEP_TEXT : `${error} (PC 연결은 서버에 그대로 유지됩니다)`} <button className="btn-ghost" onClick={refresh}>다시 확인</button></p>}
-        {mobile && data && <p className="text-xs text-zinc-400">모바일에서는 실수로 연결이 끊기지 않도록 PC 등록 해제 · 새 연결 코드 · 사용 PC 변경을 잠갔습니다. 변경은 PC 화면에서 하세요.</p>}
-        {!error && !data && <p>등록된 PC 확인 중…</p>}
-        {data && !data.server && <p>관리자에게 HTTPS 연결 주소 설정을 요청하세요.</p>}
-        {!mobile && data?.route && !data.devices.some(d => d.id === data.route) &&
-          <button className="btn-ghost" onClick={() => change(async () => { await api.routeConnect(""); })}>등록이 만료된 PC 선택 해제</button>}
-        {!mobile && data?.server && data.devices.length > 0 && <button className="btn-ghost" onClick={() => setSetupOpen(!setupOpen)}>
-          {setupOpen ? "설치 안내 접기" : data.devices.some(d => d.version !== data.version) ? "Connect 업데이트 · PC 추가" : "PC 추가"}
-        </button>}
-        {!mobile && data?.server && (!data.devices.length || setupOpen) && <>
-          {data.devices.length === 0 && <div className="max-w-[260px]"><GuideConnect size={260} /></div>}
-          <div className="flex flex-wrap items-center gap-3">
-            <strong>1. Connect 설치</strong>
-            <a className="btn-ghost" href={data.setup ? "/api/me/connect/setup" : "/api/me/connect/download"}><Download className="h-4 w-4" />{data.setup ? "Windows 설치 EXE" : "Windows 설치 ZIP"}</a>
-            <span className="text-xs text-zinc-400">{data.setup ? "설치 파일을 실행하세요." : "압축을 풀고 Install.cmd를 실행하세요."} 이미 설치했다면 2단계부터 진행하세요.</span>
-          </div>
-          <details className="max-w-lg space-y-2 text-xs text-zinc-400" open={data.setup && data.server !== "https://mcp.ziaco.dev"}>
-            <summary className="cursor-pointer">연결 서버 자동 설정 · 주소가 비어 있거나 다를 때만 확인하세요.</summary>
-            <CopyLine text={data.server} label="서버 주소를" toast={toast} />
-          </details>
-          {/^(http:\/\/)(localhost|127\.0\.0\.1|\[::1\])/.test(data.server) &&
-            <p className="text-xs text-amber-300">현재 설정은 서버 PC에서만 연결됩니다. 다른 PC에는 PUBLIC_WORKER_URL 설정이 필요합니다.</p>}
-          <div className="flex flex-wrap items-center gap-3">
-            <strong>2. 일회용 연결 코드</strong>
-            <button className="btn-primary" disabled={busy} onClick={() => change(async () => {
-              const issued = await api.pairDevice();
-              setCode(issued.code);
-            })}>{data.pending || code ? "새 코드 발급" : "연결 코드 발급"}</button>
-            {(data.pending || code) && <button className="btn-ghost" disabled={busy} onClick={() => change(async () => {
-              await api.cancelPair();
-              setCode("");
-            })}>코드 취소</button>}
-          </div>
-          {data.reporting && <p className="text-xs text-zinc-400">PC의 ‘AI 상태 확인 및 공유’에서 도구별 상태를 공유할 수 있습니다.</p>}
-          {code && <div className="max-w-lg space-y-2">
-            <p>앱에 코드를 붙여 넣고 ‘이 PC 연결’을 누르세요.</p>
-            <CopyLine key={code} text={code} label="연결 코드를" toast={toast} />
-            <p className="text-xs text-amber-300">발급 후 5분간 한 번만 유효합니다. 공유하지 마세요. 새 코드를 발급하면 이전 코드는 만료됩니다.</p>
-          </div>}
-        </>}
-        {data && (data.devices.length === 0 ? <div className="text-zinc-400">{mobile ? "아직 등록된 PC가 없습니다. PC 연결은 회사 PC의 대시보드에서 진행하세요." : data.server ? "아직 등록된 PC가 없습니다. 위 1·2단계를 따라 연결하세요." : <div className="text-center"><EmptyAiDisconnected />아직 등록된 PC가 없습니다.</div>}</div> :
-          <div className="divide-y divide-line border-t border-line" aria-live="polite">
-            {data.devices.map(d => <div className="flex flex-wrap items-center gap-3 py-3" key={d.id}>
-              <span className={d.online ? "text-emerald-400" : "text-zinc-400"}>{d.online ? "● 온라인" : "○ 오프라인"}</span>
-              <span className="break-all">{d.hostname}</span>
-              <span className="text-xs text-zinc-400">v{d.version} · 마지막 확인 {fmtAgo(new Date(d.seen * 1000).toISOString())} · {new Date(d.expires * 1000).toLocaleDateString("ko-KR")} 만료</span>
-              {!mobile && <button className="btn-danger ml-auto" disabled={busy} onClick={() => {
-                if (window.confirm(d.hostname + "의 등록을 해제할까요? 다시 연결하려면 새 코드가 필요합니다."))
-                  change(async () => { await api.forgetDevice(d.id); toast("PC 등록을 해제했습니다.", "ok"); });
-              }}>등록 해제</button>}
-              {!data.codex_allowed && !data.claude_allowed && <p className="w-full text-amber-300">관리자에게 개인 AI 사용 권한을 요청하세요.</p>}
-              {d.version === data.version || data.route === d.id ?
-                <label className="flex w-full items-center gap-2">
-                  <input type="checkbox" checked={data.route === d.id} disabled={mobile || busy || ((!d.online || (!data.codex_allowed && !data.claude_allowed)) && data.route !== d.id)}
-                    onChange={e => {
-                      const enabled = e.target.checked;
-                      if (!enabled && !window.confirm("PC 사용을 해제하면 기존 서버 설정에 따라 API 요금이 발생할 수 있습니다. 해제할까요?")) return;
-                      change(async () => { await api.routeConnect(enabled ? d.id : ""); });
-                    }} />
-                  AX 텍스트 작업에 이 PC 사용
-                </label> : <p className="w-full text-amber-300">{olderThan(d.version, "0.8.0")
-                  ? "이 PC의 Connect는 자동 업데이트 이전 버전입니다. 이번 한 번만 위 ‘Connect 업데이트’의 설치 파일로 다시 설치하세요. 다음부터는 트레이 메뉴 ‘업데이트 확인’으로 자동 업데이트됩니다."
-                  : `PC 트레이 아이콘 메뉴에서 ‘업데이트 확인’을 누르면 v${data.version}으로 자동 업데이트됩니다.`}</p>}
-              {data.route === d.id && <p className="w-full text-xs text-zinc-400">요청마다 PC에서 ‘AI 요청 확인’을 누르세요. 연결이 끊겨도 API로 자동 전환하지 않습니다.</p>}
-              {d.job ? <div className="w-full space-y-2 rounded-lg border border-line p-3">
-                <p className="inline-flex items-center gap-2 text-sky-300"><ProviderMark provider={d.job.provider} size={16} />{d.job.check ? `${d.job.provider === "claude" ? "Claude" : "GPT"} 응답 확인` : d.job.provider === "claude" ? "Claude 웹" : "GPT"} · {d.job.check && d.job.state === "complete" ? "PC에서 답변을 받았습니다." : jobLabel[d.job.state]}</p>
-                <p className="whitespace-pre-wrap break-words">{d.job.prompt}</p>
-                {d.job.answer && <div className="whitespace-pre-wrap break-words border-t border-line pt-3">{d.job.answer}</div>}
-                {d.job.state !== "running" && (!d.job.ax || d.job.state === "pending") && <button className="btn-ghost" disabled={busy}
-                  onClick={() => change(async () => { await api.clearConnect(d.id, d.job!.id); })}>
-                  {d.job.state === "pending" ? "요청 취소" : "기록 지우기"}</button>}
-              </div> : !mobile && d.online && d.version === data.version && (data.codex_allowed || data.claude_allowed) &&
-                <details className="w-full">
-                  <summary className="cursor-pointer text-xs text-zinc-400">직접 질문해 보기</summary>
-                  <form className="mt-3 space-y-2" onSubmit={event => {
-                    event.preventDefault();
-                    const form = event.currentTarget;
-                    const prompt = String(new FormData(form).get("prompt")).trim();
-                    const provider = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
-                    if (prompt && provider) change(async () => { await api.askConnect(d.id, prompt, provider); form.reset(); });
-                  }}>
-                    <textarea required maxLength={1000} name="prompt" aria-label={d.hostname + "에 보낼 질문"}
-                      className="w-full rounded-lg border border-line bg-transparent p-3" defaultValue="2 W로 3시간 사용하면 몇 Wh인가요?" />
-                    <p className="text-xs text-zinc-400">사용량이 차감될 수 있습니다. PC에서 5분 안에 승인하세요.</p>
-                    {data.codex_allowed && <button disabled={busy} value="codex" className="btn-primary"><ProviderMark provider="gpt" size={16} />GPT 테스트</button>}
-                    {data.claude_allowed && <button disabled={busy} value="claude" className="btn-ghost ml-2"><ProviderMark provider="claude" size={16} />Claude 웹 테스트</button>}
-                  </form>
-                </details>}
-
-            </div>)}
-          </div>)}
+    <section className="space-y-5 px-6 py-6 max-md:px-3 max-md:py-4">
+      <div>
+        <h2 className="text-2xl font-bold text-zinc-50">내 PC · RD-AX Connect{data ? <span className="ml-2 text-base font-normal text-zinc-400">v{data.version}</span> : null}</h2>
+        <p className="mt-1 text-sm text-zinc-400">Claude 구독과 PC의 GPT(Codex)는 이 프로그램으로 씁니다. 요청마다 PC에서 실행과 결과 공유를 각각 승인하고, 창을 닫아도 트레이에서 연결을 유지합니다.</p>
       </div>
+      {error && !navigator.onLine && <EmptyOffline />}
+      {error && <p role="alert" className="text-sm text-amber-300">{error === SESSION_EXPIRED ? EXPIRED_KEEP_TEXT : `${error} (PC 연결은 서버에 그대로 유지됩니다)`} <button className="btn-ghost" onClick={refresh}>다시 확인</button></p>}
+      {mobile && data && <p className="text-xs text-zinc-400">모바일에서는 실수로 연결이 끊기지 않도록 PC 등록 해제 · 새 연결 코드 · 사용 PC 변경을 잠갔습니다. 변경은 PC 화면에서 하세요.</p>}
+      {!error && !data && <p className="text-sm text-zinc-400">등록된 PC 확인 중…</p>}
+      {!mobile && data?.route && !data.devices.some(d => d.id === data.route) &&
+        <button className="btn-ghost" onClick={() => change(async () => { await api.routeConnect(""); })}>등록이 만료된 PC 선택 해제</button>}
+
+      {data && !mobile && (data.devices.length === 0 || setupOpen) && (
+        <div className="rounded-lg border border-line-strong bg-ink-900 p-5">
+          {data.devices.length === 0 && <div className="mb-4 max-w-[220px]"><GuideConnect size={220} /></div>}
+          <PairSteps data={data} toast={toast} onChanged={refresh} />
+          {data.reporting && <p className="mt-4 text-xs text-zinc-400">PC의 ‘AI 상태 확인 및 공유’에서 도구별 상태를 공유할 수 있습니다.</p>}
+        </div>
+      )}
+      {data && data.devices.length === 0 && mobile && <p className="text-sm text-zinc-400">아직 등록된 PC가 없습니다. PC 연결은 회사 PC의 대시보드에서 진행하세요.</p>}
+      {data && data.devices.length === 0 && !data.server && <div className="text-center"><EmptyAiDisconnected /></div>}
+
+      {data && data.devices.length > 0 && <div className="space-y-3" aria-live="polite">
+        <div className="flex items-center">
+          <h3 className="text-lg font-semibold text-zinc-100">등록한 PC</h3>
+          {!mobile && data.server && <button className="btn-ghost ml-auto text-sm" onClick={() => setSetupOpen(!setupOpen)}>
+            {setupOpen ? "설치 안내 접기" : data.devices.some(d => d.version !== data.version) ? "Connect 설치 파일 · PC 추가" : "PC 추가"}</button>}
+        </div>
+        {data.devices.map(d => <div className="space-y-3 rounded-lg border border-line-strong bg-ink-900 p-4 text-sm" key={d.id}>
+          <div className="flex flex-wrap items-center gap-3">
+            <StatePill s={d.online ? "done" : "off"}>{d.online ? "켜짐" : "꺼짐"}</StatePill>
+            <span className="break-all text-base font-semibold text-zinc-100">{d.hostname}</span>
+            <span className="text-xs text-zinc-400">v{d.version} · 마지막 확인 {fmtAgo(new Date(d.seen * 1000).toISOString())} · {new Date(d.expires * 1000).toLocaleDateString("ko-KR")} 만료</span>
+            {!mobile && <button className="btn-danger ml-auto" disabled={busy} onClick={() => {
+              if (window.confirm(d.hostname + "의 등록을 해제할까요? 다시 연결하려면 새 코드가 필요합니다."))
+                change(async () => { await api.forgetDevice(d.id); toast("PC 등록을 해제했습니다.", "ok"); });
+            }}>등록 해제</button>}
+          </div>
+          {!data.codex_allowed && !data.claude_allowed && <p className="text-amber-300">관리자에게 개인 AI 사용 권한을 요청하세요.</p>}
+          {d.version === data.version || data.route === d.id ?
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={data.route === d.id} disabled={mobile || busy || ((!d.online || (!data.codex_allowed && !data.claude_allowed)) && data.route !== d.id)}
+                onChange={e => {
+                  const enabled = e.target.checked;
+                  if (!enabled && !window.confirm("PC 사용을 해제하면 기존 서버 설정에 따라 API 요금이 발생할 수 있습니다. 해제할까요?")) return;
+                  change(async () => { await api.routeConnect(enabled ? d.id : ""); });
+                }} />
+              AX 텍스트 작업에 이 PC 사용
+            </label> : <p className="text-amber-300">{olderThan(d.version, "0.8.0")
+              ? "이 PC의 Connect는 자동 업데이트 이전 버전입니다. 이번 한 번만 위 ‘Connect 설치 파일’로 다시 설치하세요. 다음부터는 트레이 메뉴 ‘업데이트 확인’으로 자동 업데이트됩니다."
+              : `PC 트레이 아이콘 메뉴에서 ‘업데이트 확인’을 누르면 v${data.version}으로 자동 업데이트됩니다.`}</p>}
+          {data.route === d.id && <p className="text-xs text-zinc-400">요청마다 PC에서 ‘AI 요청 확인’을 누르세요. 연결이 끊겨도 API로 자동 전환하지 않습니다.</p>}
+          {d.job ? <div className="space-y-2 rounded-md border border-line p-3">
+            <p className="inline-flex items-center gap-2 text-sky-300"><ProviderMark provider={d.job.provider} size={16} />{jobTitle(d.job)} · {d.job.check && d.job.state === "complete" ? "PC에서 답변을 받았습니다." : (d.job.kind === "login" || d.job.kind === "status") && d.job.state === "complete" ? "PC에서 계정을 보고했습니다." : jobLabel[d.job.state]}</p>
+            {!d.job.kind || d.job.kind === "ask" || d.job.kind === "check" ? <p className="whitespace-pre-wrap break-words">{d.job.prompt}</p> : null}
+            {d.job.answer && <div className="whitespace-pre-wrap break-words border-t border-line pt-3">{d.job.answer}</div>}
+            {d.job.state !== "running" && (!d.job.ax || d.job.state === "pending") && <button className="btn-ghost" disabled={busy}
+              onClick={() => change(async () => { await api.clearConnect(d.id, d.job!.id); })}>
+              {d.job.state === "pending" ? "요청 취소" : "기록 지우기"}</button>}
+          </div> : !mobile && d.online && d.version === data.version && (data.codex_allowed || data.claude_allowed) &&
+            <details>
+              <summary className="cursor-pointer text-xs text-zinc-400">직접 질문해 보기</summary>
+              <form className="mt-3 space-y-2" onSubmit={event => {
+                event.preventDefault();
+                const form = event.currentTarget;
+                const prompt = String(new FormData(form).get("prompt")).trim();
+                const provider = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
+                if (prompt && provider) change(async () => { await api.askConnect(d.id, prompt, provider); form.reset(); });
+              }}>
+                <textarea required maxLength={1000} name="prompt" aria-label={d.hostname + "에 보낼 질문"}
+                  className="w-full rounded-lg border border-line bg-transparent p-3" defaultValue="2 W로 3시간 사용하면 몇 Wh인가요?" />
+                <p className="text-xs text-zinc-400">사용량이 차감될 수 있습니다. PC에서 5분 안에 승인하세요.</p>
+                {data.codex_allowed && <button disabled={busy} value="codex" className="btn-primary"><ProviderMark provider="gpt" size={16} />GPT에 질문</button>}
+                {data.claude_allowed && <button disabled={busy} value="claude" className="btn-ghost ml-2"><ProviderMark provider="claude" size={16} />Claude에 질문</button>}
+              </form>
+            </details>}
+        </div>)}
+      </div>}
     </section>
   );
 }
-
 
 const jobLabel: Record<string, string> = {
   pending: "승인 대기 · PC에서 Connect의 ‘AI 요청 확인’을 누르세요.",
@@ -517,115 +509,301 @@ function olderThan(version: string, than: string) {
   return false;
 }
 
-/** Platform 1.8.1: 화면 맨 위 「내 AI 구독 연결」 — 이 페이지의 핵심.
- *  GPT: 서버 로그인(브라우저 연결) 또는 내 PC(Connect)의 Codex. Claude: 약관상 서버 로그인 없이 내 PC(Connect)의 Claude Code · Claude 웹.
- *  연결한 뒤 [응답 확인]으로 실제 답변을 확인한다(누를 때만 1회, 정기 실행 없음). */
-function SubscriptionHub({ toast, revision, pc, onPcSetup, onChanged }: {
-  toast: Toast; revision: number; pc: ConnectStatus | null; onPcSetup: () => void; onChanged: () => void;
+/** Connect 설치 + 1회용 연결 코드. 「내 PC」 탭과 Claude 연결 카드가 함께 쓴다. */
+function PairSteps({ data, toast, onChanged }: { data: ConnectStatus; toast: Toast; onChanged: () => void }) {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (!data.pending) setCode(""); }, [data.pending]);
+  const run = async (task: () => Promise<void>) => {
+    setBusy(true);
+    try { await task(); onChanged(); } catch (e) { toast(e instanceof Error ? e.message : "다시 시도하세요.", "err"); } finally { setBusy(false); }
+  };
+  if (!data.server) return <p className="text-sm text-amber-300">관리자에게 HTTPS 연결 주소 설정을 요청하세요.</p>;
+  return (
+    <ol className="space-y-4 text-sm">
+      <li className="space-y-2">
+        <div className="font-semibold text-zinc-100">1. 이 PC에 RD-AX Connect 설치 <span className="font-normal text-zinc-400">(한 번만)</span></div>
+        <div className="flex flex-wrap items-center gap-3">
+          <a className="btn-ghost touch" href={data.setup ? "/api/me/connect/setup" : "/api/me/connect/download"}><Download className="h-4 w-4" />{data.setup ? "Windows 설치 파일" : "Windows 설치 ZIP"}</a>
+          <span className="text-xs text-zinc-400">{data.setup ? "내려받은 파일을 실행하세요." : "압축을 풀고 Install.cmd를 실행하세요."} 이미 설치했다면 2번으로.</span>
+        </div>
+        {data.server !== "https://mcp.ziaco.dev" && <details className="max-w-lg text-xs text-zinc-400">
+          <summary className="cursor-pointer">연결 서버 주소 (앱에 비어 있을 때만)</summary>
+          <div className="mt-2"><CopyLine text={data.server} label="서버 주소를" toast={toast} /></div>
+        </details>}
+      </li>
+      <li className="space-y-2">
+        <div className="font-semibold text-zinc-100">2. 연결 코드를 앱에 붙여 넣고 ‘이 PC 연결’</div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button className="btn-primary touch" disabled={busy} onClick={() => run(async () => setCode((await api.pairDevice()).code))}>
+            {data.pending || code ? "새 코드 발급" : "연결 코드 발급"}</button>
+          {(data.pending || code) && <button className="btn-ghost touch" disabled={busy} onClick={() => run(async () => { await api.cancelPair(); setCode(""); })}>코드 취소</button>}
+        </div>
+        {code && <div className="max-w-lg space-y-1">
+          <CopyLine key={code} text={code} label="연결 코드를" toast={toast} big />
+          <p className="text-xs text-amber-300">5분 동안 한 번만 쓸 수 있습니다. 다른 사람에게 보여 주지 마세요.</p>
+        </div>}
+      </li>
+    </ol>
+  );
+}
+
+const PLAN_LABEL: Record<string, string> = {
+  max: "Max", pro: "Pro", plus: "Plus", team: "Team", enterprise: "Enterprise", free: "Free", business: "Business",
+};
+const planText = (brand: string, plan?: string) => (plan ? `${brand} ${PLAN_LABEL[plan] ?? plan}` : "");
+
+/** 사용 모델 · 노력 정도. 바꾸는 즉시 저장하고 다음 요청부터 적용된다. */
+function ModelPicker({ provider, pc, toast, onSaved }: { provider: "codex" | "claude"; pc: ConnectStatus | null; toast: Toast; onSaved: () => void }) {
+  const opts = pc?.model_options;
+  const cur = pc?.models?.[provider] ?? { model: "", effort: "" };
+  const [saving, setSaving] = useState(false);
+  if (!opts) return null;
+  const save = async (model: string, effort: string) => {
+    setSaving(true);
+    try { await api.setConnectModel(provider, model, effort); toast("다음 요청부터 적용합니다.", "ok"); onSaved(); }
+    catch (e: any) { toast(e.message, "err"); } finally { setSaving(false); }
+  };
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <label className="block"><span className="label">사용 모델</span>
+        <select className="input touch" disabled={saving} value={cur.model} onChange={(e) => save(e.target.value, cur.effort)}>
+          {opts.models[provider].map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        </select></label>
+      <label className="block"><span className="label">노력 정도 <span className="font-normal text-zinc-500">(높을수록 꼼꼼 · 느림 · 사용량 많음)</span></span>
+        <select className="input touch" disabled={saving} value={cur.effort} onChange={(e) => save(cur.model, e.target.value)}>
+          {opts.efforts[provider].map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+        </select></label>
+    </div>
+  );
+}
+
+type Pill = "done" | "busy" | "warn" | "off";
+function StatePill({ s, children }: { s: Pill; children: ReactNode }) {
+  const cls = {
+    done: "border-emerald-500/50 bg-emerald-500/10 text-emerald-300",
+    busy: "border-sky-400/40 bg-sky-400/10 text-sky-300",
+    warn: "border-amber-400/40 bg-amber-400/10 text-amber-300",
+    off: "border-line-strong text-zinc-400",
+  }[s];
+  const shape = { done: "ok", busy: "run", warn: "warn", off: "idle" }[s] as "ok" | "run" | "warn" | "idle";
+  return <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium ${cls}`}><StatusMark shape={shape} live={s === "busy"} />{children}</span>;
+}
+
+/** 연결 완료 후 계정 정보 표. 값이 없으면 줄을 숨긴다. */
+function AccountInfo({ rows }: { rows: [string, ReactNode][] }) {
+  return (
+    <dl className="grid grid-cols-[5.5rem_1fr] gap-x-4 gap-y-2 rounded-md border border-emerald-500/25 bg-emerald-500/[0.04] p-4 text-sm">
+      {rows.filter(([, v]) => v).map(([k, v]) => <Fragment key={k}><dt className="text-zinc-400">{k}</dt><dd className="min-w-0 break-all text-zinc-100">{v}</dd></Fragment>)}
+    </dl>
+  );
+}
+
+function CardShell({ provider, title, sub, pill, children, foot }: {
+  provider: "gpt" | "claude"; title: string; sub: string; pill: ReactNode; children: ReactNode; foot?: ReactNode;
 }) {
+  return (
+    <article className="flex min-w-0 flex-col rounded-lg border border-line-strong bg-ink-900" aria-label={title}>
+      <header className="flex items-center gap-4 border-b border-line px-5 py-4">
+        <ProviderMark provider={provider} size={36} />
+        <div className="min-w-0 flex-1">
+          <h3 className="text-xl font-bold text-zinc-50">{title}</h3>
+          <div className="text-sm text-zinc-400">{sub}</div>
+        </div>
+        {pill}
+      </header>
+      <div className="flex-1 space-y-4 px-5 py-5">{children}</div>
+      {foot && <footer className="flex flex-wrap items-center gap-2 border-t border-line px-5 py-3">{foot}</footer>}
+    </article>
+  );
+}
+
+function SectionLabel({ children }: { children: ReactNode }) {
+  return <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500">{children}</div>;
+}
+
+/** GPT 연결: 이지템 AX 서버에 내 ChatGPT 로그인(기기 코드). PC를 켜 두지 않아도 된다. */
+function GptCard({ c, pc, toast, reload }: { c: AiConnection | null; pc: ConnectStatus | null; toast: Toast; reload: () => void }) {
+  const p = c?.profiles.find((x) => x.engine === "codex");
+  const h = useHostedLogin("codex", toast, reload);
+  const pcAcct = pc?.accounts?.codex;
+  const hostedOn = p?.status === "connected";
+  const pcOn = !!pcAcct?.logged_in && pc?.route === pcAcct.device;
+  const on = hostedOn || pcOn;
+  const pill = h.live ? <StatePill s="busy">연결 중</StatePill> : on ? <StatePill s="done">연결 완료</StatePill>
+    : p?.status === "expired" ? <StatePill s="warn">다시 연결 필요</StatePill> : <StatePill s="off">미연결</StatePill>;
+  return (
+    <CardShell provider="gpt" title="GPT 연결" sub="ChatGPT Plus · Pro 구독" pill={pill}
+      foot={on && !h.live ? <>
+        {hostedOn && <button className="btn-ghost touch text-sm" disabled={!!h.busy || p?.allowed === false} onClick={h.test}
+          title="짧은 질문 1회로 실제 답변을 확인합니다(사용량 소량)">{h.busy === "test" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}응답 확인</button>}
+        {hostedOn && <button className="btn-danger touch ml-auto text-sm" disabled={!!h.busy} onClick={h.disconnect}>연결 해제</button>}
+      </> : undefined}>
+      {!c && <p className="text-sm text-zinc-400">불러오는 중…</p>}
+      {c && !p && <p className="text-sm text-amber-300">서버에서 ChatGPT 연결을 쓸 수 없습니다. 관리자에게 문의하세요.</p>}
+      {p?.allowed === false && <p className="text-sm text-amber-300">관리자가 GPT 개인 구독 사용을 제한했습니다.</p>}
+      {h.live && <HostedSteps h={h} toast={toast} />}
+      {p && !h.live && on && <>
+        <SectionLabel>계정</SectionLabel>
+        <AccountInfo rows={hostedOn ? [
+          ["계정", p.account_hint ? <span className="mono">{p.account_hint}</span> : "ChatGPT 로그인 확인됨"],
+          ["연결 위치", "이지템 AX 서버 · PC를 꺼도 됩니다"],
+          ["최근 확인", p.last_verified_at ? fmtAgo(p.last_verified_at) : ""],
+          ["마지막 사용", p.last_used_at ? fmtAgo(p.last_used_at) : ""],
+        ] : [
+          ["계정", pcAcct?.account ? <span className="mono">{pcAcct.account}</span> : "Codex 로그인 확인됨"],
+          ["요금제", planText("ChatGPT", pcAcct?.plan)],
+          ["연결 위치", `내 PC · ${pcAcct?.hostname}`],
+          ["최근 확인", pcAcct ? fmtAgo(new Date(pcAcct.checked_at * 1000).toISOString()) : ""],
+        ]} />
+        <SectionLabel>사용 설정</SectionLabel>
+        <ModelPicker provider="codex" pc={pc} toast={toast} onSaved={reload} />
+      </>}
+      {p && !h.live && !on && <>
+        <p className="text-sm leading-relaxed text-zinc-300">OpenAI 로그인 페이지에서 내 ChatGPT 계정으로 로그인하고 1회용 코드를 넣으면 끝납니다. 비밀번호는 이지템 AX에 저장되지 않습니다.</p>
+        {p.status === "expired" && <p className="text-sm text-amber-300">로그인이 만료되었습니다. 다시 연결해 주세요.</p>}
+        {p.last_error && p.status !== "connected" && <p className="text-xs text-zinc-400" title={p.last_error}>최근 오류: {p.last_error.slice(0, 120)}</p>}
+        <button className="btn-primary touch w-full justify-center py-2.5 text-base sm:w-auto" disabled={p.allowed === false || !p.installed || !!h.busy} onClick={h.start}>
+          {h.busy === "start" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ProviderMark provider="gpt" size={18} />}GPT 연결</button>
+        {!p.installed && <p className="text-xs text-zinc-400">서버 PC에 Codex CLI가 아직 없습니다. 관리자에게 설치를 요청하세요.</p>}
+      </>}
+    </CardShell>
+  );
+}
+
+const CLAUDE_INSTALL = "irm https://claude.ai/install.ps1 | iex";
+
+/** Claude 연결: 약관상 서버 로그인은 하지 않는다. 버튼 하나로 내 PC의 RD-AX Connect 가
+ *  공식 Claude Code 로그인(`claude auth login`, Anthropic 브라우저 로그인)을 열고, 끝나면 계정을 보고한다. */
+function ClaudeCard({ pc, pcError, toast, reload, onOpenPc }: { pc: ConnectStatus | null; pcError: string; toast: Toast; reload: () => void; onOpenPc: () => void }) {
   const mobile = useIsMobile();
-  const [c, setC] = useState<AiConnection | null>(null);
   const [busy, setBusy] = useState("");
-  const load = useCallback(() => { api.aiConnection().then(setC).catch(() => setC(null)); }, []);
-  useEffect(() => { load(); const t = window.setInterval(load, 15000); return () => window.clearInterval(t); }, [load, revision]);
+  const wantRoute = useRef(false);
+  const acct = pc?.accounts?.claude;
+  const devices = pc?.devices ?? [];
+  const current = devices.filter((d) => d.version === pc?.version && d.online);
+  const device = current.find((d) => d.id === pc?.route) ?? current.find((d) => d.id === acct?.device) ?? current[0];
+  const older = devices.find((d) => d.online && pc && olderThan(d.version, pc.version));
+  const job = device?.job && (device.job.kind === "login" || device.job.kind === "status") && device.job.provider === "claude" ? device.job : null;
+  const checkJob = device?.job?.check && device.job.provider === "claude" && ["pending", "running"].includes(device.job.state) ? device.job : null;
+  const loggedIn = !!acct?.logged_in && (!device || acct.device === device.id);
+  const routed = !!acct && pc?.route === acct.device;
+  const on = loggedIn && routed;
+  const waiting = !!job && ["pending", "running"].includes(job.state);
 
-  const gptHosted = c?.profiles.find((p) => p.engine === "codex");
-  const current = (pc?.devices ?? []).filter((d) => d.version === pc!.version && d.online);
-  const device = current.find((d) => d.id === pc?.route) ?? current[0];
-  const registered = (pc?.devices ?? []).length > 0;
-  const routed = !!pc?.route && !!device && device.id === pc.route;
-  const pending = device?.job?.check && ["pending", "running"].includes(device.job.state) ? device.job : null;
+  // 로그인이 확인되면 그 PC를 AX 작업용으로 바로 지정 (사용자가 「Claude 연결」을 누른 경우만)
+  useEffect(() => {
+    if (wantRoute.current && device && acct?.logged_in && acct.device === device.id && pc?.route !== device.id) {
+      wantRoute.current = false;
+      api.routeConnect(device.id).then(() => { toast("Claude 연결을 마쳤습니다.", "ok"); reload(); }).catch((e) => toast(e.message, "err"));
+    }
+  }, [acct?.logged_in, acct?.device, device?.id, pc?.route]);
 
-  const ask = async (provider: "codex" | "claude") => {
-    if (!device) { onPcSetup(); return; }
-    setBusy(provider);
-    try { await api.checkConnect(device.id, provider); toast("PC에서 Connect의 ‘AI 요청 확인’을 눌러 승인하세요.", "info"); onChanged(); }
-    catch (e: any) { toast(e.message, "err"); } finally { setBusy(""); }
+  const act = async (kind: string, task: () => Promise<unknown>, msg?: string) => {
+    setBusy(kind);
+    try { await task(); if (msg) toast(msg, "info"); reload(); } catch (e: any) { toast(e.message, "err"); } finally { setBusy(""); }
   };
-  const checkLine = (k: "codex" | "claude") => {
-    const ch: ConnectCheck | undefined = pc?.checks?.[k];
-    if (pending?.provider === k) return <span className="inline-flex items-center gap-1.5 text-sky-300"><Loader2 className="h-3.5 w-3.5 animate-spin" />{pending.state === "pending" ? "PC에서 ‘AI 요청 확인’을 눌러 승인하세요" : "PC에서 답변을 기다리는 중"}</span>;
-    if (!ch) return <span className="text-zinc-400">응답 확인 전</span>;
-    const when = fmtAgo(new Date(ch.checked_at * 1000).toISOString());
-    return ch.ok ? <span className="inline-flex flex-wrap items-center gap-1.5 text-emerald-400"><StatusMark shape="ok" />답변 확인됨 <span className="text-xs text-zinc-400">{when} · {ch.hostname}{ch.latency_ms != null ? ` · ${(ch.latency_ms / 1000).toFixed(1)}초` : ""}</span></span>
-      : <span className="inline-flex flex-wrap items-center gap-1.5 text-[#E94F45]"><StatusMark shape="stop" />{ch.detail} <span className="text-xs text-zinc-400">{when}</span></span>;
+  const connect = () => act("login", async () => {
+    if (!device) return;
+    wantRoute.current = true;
+    if (loggedIn) { await api.routeConnect(device.id); wantRoute.current = false; return; }
+    await api.connectAccount(device.id, "claude", "login");
+  }, loggedIn ? undefined : "PC 화면을 확인하세요. Claude 로그인 창이 열립니다.");
+  const refreshAcct = () => device && act("status", () => api.connectAccount(device.id, "claude", "status"), "PC에서 Claude 로그인 상태를 다시 읽습니다.");
+  const check = () => device && act("check", () => api.checkConnect(device.id, "claude"), "PC에서 Connect의 ‘AI 요청 확인’을 눌러 승인하세요.");
+  const stopUse = () => {
+    if (!window.confirm("이 PC를 AX 작업에 쓰지 않을까요? PC의 Claude 로그인은 그대로 남습니다.")) return;
+    act("off", () => api.routeConnect(""), undefined);
   };
-  const CheckButton = ({ k }: { k: "codex" | "claude" }) => (
-    <button className="btn-ghost touch" disabled={!!busy || mobile || !device || !!device.job || (k === "codex" ? !pc?.codex_allowed : !pc?.claude_allowed)}
-      title={mobile ? "PC 화면에서 확인하세요." : !device ? "켜져 있는 내 PC(Connect)가 있어야 확인할 수 있습니다." : "짧은 질문 1회로 실제 답변을 확인합니다(구독 사용량 소량)."}
-      onClick={() => ask(k)}>{busy === k ? <Loader2 className="h-4 w-4 animate-spin" /> : null}응답 확인</button>
-  );
-  const Step = ({ done, children }: { done: boolean; children: ReactNode }) => (
-    <li className="flex items-start gap-2"><StatusMark shape={done ? "ok" : "idle"} className={`mt-1.5 ${done ? "text-emerald-400" : "text-zinc-500"}`} /><span className={done ? "text-zinc-300" : "text-zinc-200"}>{children}</span></li>
-  );
+  const lastCheck = pc?.checks?.claude;
 
-  // 연결됨 = 서버 로그인 완료이거나 PC 응답 확인 성공. PC 경로만 준비된 상태는 「확인 필요」로 구분한다
-  type Level = "on" | "ready" | "off";
-  const gptOn: Level = gptHosted?.status === "connected" || (routed && pc?.checks?.codex?.ok) ? "on" : routed && pc?.codex_allowed ? "ready" : "off";
-  const claudeOn: Level = routed && pc?.checks?.claude?.ok ? "on" : routed && pc?.claude_allowed ? "ready" : "off";
-  const Badge = ({ on, label }: { on: Level; label: string }) => on === "on"
-    ? <span className="inline-flex items-center gap-1.5 rounded-sm border border-emerald-500/40 px-2 py-0.5 text-sm text-emerald-400"><StatusMark shape="ok" />{label}</span>
-    : on === "ready"
-      ? <span className="inline-flex items-center gap-1.5 rounded-sm border border-amber-400/40 px-2 py-0.5 text-sm text-amber-300" title="PC 경로는 준비됐습니다. 응답 확인을 한 번 눌러 실제 답변을 확인하세요."><StatusMark shape="warn" />응답 확인 필요</span>
-      : <span className="inline-flex items-center gap-1.5 rounded-sm border border-line px-2 py-0.5 text-sm text-zinc-400"><StatusMark shape="idle" />미연결</span>;
+  const pill = waiting ? <StatePill s="busy">PC에서 로그인 중</StatePill> : on ? <StatePill s="done">연결 완료</StatePill>
+    : loggedIn ? <StatePill s="warn">사용 꺼짐</StatePill> : <StatePill s="off">미연결</StatePill>;
+
+  let body: ReactNode;
+  if (!pc) body = <p className="text-sm text-zinc-400">{pcError ? `${pcError === SESSION_EXPIRED ? EXPIRED_KEEP_TEXT : pcError}` : "불러오는 중…"}</p>;
+  else if (!pc.claude_allowed) body = <p className="text-sm text-amber-300">관리자가 Claude 개인 구독 사용을 제한했습니다. 관리자에게 요청하세요.</p>;
+  else if (on || (loggedIn && device)) body = <>
+    <SectionLabel>계정</SectionLabel>
+    <AccountInfo rows={[
+      ["계정", acct!.account ? <span className="mono">{acct!.account}</span> : "Claude 로그인 확인됨"],
+      ["요금제", planText("Claude", acct!.plan)],
+      ["연결 위치", `내 PC · ${acct!.hostname}${device ? "" : " (꺼짐)"}`],
+      ["최근 확인", fmtAgo(new Date(acct!.checked_at * 1000).toISOString())],
+      ["응답 확인", lastCheck ? (lastCheck.ok ? <span className="text-emerald-300">답변 받음 · {fmtAgo(new Date(lastCheck.checked_at * 1000).toISOString())}</span> : <span className="text-[#E94F45]">{lastCheck.detail}</span>) : ""],
+    ]} />
+    {!on && <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-400/30 px-4 py-3 text-sm text-amber-200">
+      PC에 로그인되어 있지만 AX 작업에 아직 쓰지 않습니다.
+      <button className="btn-primary touch ml-auto" disabled={!!busy || mobile || !device} onClick={connect}>이 PC로 Claude 사용</button></div>}
+    {checkJob && <p className="flex items-center gap-2 text-sm text-sky-300"><Loader2 className="h-4 w-4 animate-spin" />{checkJob.state === "pending" ? "PC에서 ‘AI 요청 확인’을 눌러 승인하세요" : "PC에서 답변을 기다리는 중"}</p>}
+    <SectionLabel>사용 설정</SectionLabel>
+    <ModelPicker provider="claude" pc={pc} toast={toast} onSaved={reload} />
+    <p className="text-xs leading-relaxed text-zinc-400">AX 작업은 내 PC의 Claude Code가 처리합니다. 요청마다 PC에서 실행과 결과 공유를 한 번씩 승인합니다. PC가 꺼져 있으면 Claude 작업은 멈추고 팀 API로 몰래 넘기지 않습니다.</p>
+  </>;
+  else if (waiting) body = <ol className="space-y-3 rounded-md border border-line-strong bg-ink-950 p-4 text-sm">
+    <li className="text-zinc-100"><b className="mono mr-2 text-zinc-400">1</b>{device?.hostname} 화면에 뜬 RD-AX Connect 창 <b>‘Claude 로그인 창을 열까요?’</b>에서 [예]</li>
+    <li className="text-zinc-100"><b className="mono mr-2 text-zinc-400">2</b>열린 브라우저에서 내 Claude 계정으로 로그인 → [승인]</li>
+    <li className="flex items-center text-zinc-300"><b className="mono mr-2 text-zinc-400">3</b><Loader2 className="mr-2 h-4 w-4 animate-spin" />끝나면 여기에 계정이 뜨고 ‘연결 완료’로 바뀝니다 (최대 10분)</li>
+    <li className="pt-1"><button className="btn-ghost touch text-xs" onClick={() => act("cancel", () => api.clearConnect(device!.id, job!.id))}>요청 취소</button></li>
+  </ol>;
+  else if (!devices.length) body = <>
+    <p className="text-sm leading-relaxed text-zinc-300">Claude는 Anthropic 약관상 이지템 AX 서버에서 대신 로그인할 수 없어 <b className="text-zinc-100">내 PC</b>에서 공식 로그인 창으로 연결합니다. 처음 한 번만 PC 프로그램을 설치하세요.</p>
+    {mobile ? <p className="text-sm text-zinc-400">PC 등록은 회사 PC의 대시보드에서 진행하세요.</p> : <PairSteps data={pc} toast={toast} onChanged={reload} />}
+  </>;
+  else if (!device) body = older
+    ? <p className="text-sm leading-relaxed text-amber-300">{older.hostname}의 RD-AX Connect(v{older.version})를 v{pc.version}으로 올려야 Claude를 연결할 수 있습니다. {olderThan(older.version, "0.8.0")
+      ? "이번 한 번만 ‘내 PC’ 탭의 설치 파일로 다시 설치하세요." : "PC 작업 표시줄의 RD-AX Connect 아이콘 → ‘업데이트 확인’을 누르세요."}</p>
+    : <p className="text-sm leading-relaxed text-zinc-300">등록한 PC({devices.map((d) => d.hostname).join(", ")})가 꺼져 있습니다. PC에서 RD-AX Connect를 켜면 바로 연결할 수 있습니다.</p>;
+  else body = <>
+    <p className="text-sm leading-relaxed text-zinc-300">버튼을 누르면 <b className="text-zinc-100">{device.hostname}</b>에서 Claude 공식 로그인 창이 열립니다. 로그인만 하면 계정이 자동으로 표시됩니다. 비밀번호 · 토큰은 PC 밖으로 나가지 않습니다.</p>
+    {acct && !acct.installed ? null : job && job.state !== "complete" && <p className="text-sm text-amber-300">{job.state === "decline" ? "PC에서 로그인을 취소했습니다." : "PC에서 로그인을 마치지 못했습니다."} 다시 눌러 주세요.</p>}
+    {acct && !acct.installed && <div className="space-y-2 text-sm">
+      <p className="text-amber-300">이 PC에 Claude Code가 없습니다. PC에 뜬 안내대로 설치하거나 PowerShell에 아래 한 줄을 붙여 넣은 뒤 다시 누르세요.</p>
+      <CopyLine text={CLAUDE_INSTALL} label="설치 명령을" toast={toast} />
+    </div>}
+    {job?.state === "complete" && acct?.installed && !acct.logged_in && <p className="text-sm text-amber-300">로그인이 확인되지 않았습니다. 브라우저 로그인을 마친 뒤 다시 눌러 주세요.</p>}
+    <button className="btn-primary touch w-full justify-center py-2.5 text-base sm:w-auto" disabled={!!busy || mobile} onClick={connect}
+      title={mobile ? "PC 화면에서 연결하세요." : undefined}>
+      {busy === "login" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ProviderMark provider="claude" size={18} />}Claude 연결</button>
+    <p className="text-xs text-zinc-400">Claude Pro · Max 구독 계정이 필요합니다. PC에 Claude Code가 없으면 설치 창부터 엽니다.</p>
+  </>;
 
   return (
-    <section className="border-b border-line" aria-labelledby="sub-hub">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-6 pb-2 pt-5">
-        <h2 id="sub-hub" className="text-xl font-bold text-zinc-100">내 AI 구독 연결</h2>
-        <span className="text-sm text-zinc-400">연결한 구독이 있으면 내 요청은 팀 API 키 대신 내 구독으로 처리됩니다.</span>
+    <CardShell provider="claude" title="Claude 연결" sub="Claude Pro · Max 구독 · 내 PC에서 실행" pill={pill}
+      foot={pc && pc.claude_allowed && device && !waiting ? <>
+        {loggedIn && <button className="btn-ghost touch text-sm" disabled={!!busy || mobile || !!device.job} onClick={check}
+          title="짧은 질문 1회로 실제 답변을 확인합니다(사용량 소량)">{busy === "check" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}응답 확인</button>}
+        <button className="btn-ghost touch text-sm" disabled={!!busy || !!device.job} onClick={refreshAcct}>{busy === "status" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}계정 다시 읽기</button>
+        <button className="text-sm text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline" onClick={onOpenPc}>PC 관리</button>
+        {on && !mobile && <button className="btn-danger touch ml-auto text-sm" disabled={!!busy} onClick={stopUse}>연결 해제</button>}
+      </> : undefined}>
+      {body}
+    </CardShell>
+  );
+}
+
+/** Platform 1.9.0: 「구독 연결」 탭 — GPT 연결 · Claude 연결 두 카드만 보인다. */
+function SubscriptionHub({ toast, revision, onChanged, onOpenPc }: { toast: Toast; revision: number; onChanged: () => void; onOpenPc: () => void }) {
+  const [c, setC] = useState<AiConnection | null>(null);
+  const load = useCallback(() => { api.aiConnection().then(setC).catch(() => setC(null)); }, []);
+  useEffect(() => { load(); const t = window.setInterval(load, 15000); return () => window.clearInterval(t); }, [load, revision]);
+  const { data: pc, error, refresh } = useConnectStatus(revision);
+  const reload = () => { load(); refresh(); };
+  void onChanged;
+  return (
+    <section className="space-y-5 px-6 py-6 max-md:px-3 max-md:py-4" aria-labelledby="sub-hub">
+      <div>
+        <h2 id="sub-hub" className="text-2xl font-bold text-zinc-50">내 AI 구독 연결</h2>
+        <p className="mt-1 text-sm text-zinc-400">연결은 한 번이면 됩니다. 연결된 구독이 있으면 내 요청은 팀 API 키 대신 내 구독으로 처리됩니다.</p>
       </div>
-      <div className="grid grid-cols-1 gap-px border-t border-line bg-[#1F1F23] lg:grid-cols-2">
-        {/* GPT */}
-        <div className="flex flex-col bg-ink-950">
-          <div className="flex items-center gap-3 border-b border-line px-5 py-4">
-            <ProviderMark provider="gpt" size={32} />
-            <div className="min-w-0 flex-1">
-              <div className="text-lg font-semibold text-zinc-100">ChatGPT · GPT</div>
-              <div className="text-xs text-zinc-400">ChatGPT Plus · Pro 구독</div>
-            </div>
-            <Badge on={gptOn} label="연결됨" />
-          </div>
-          <div className="space-y-3 px-5 py-4 text-sm">
-            <p className="font-semibold text-zinc-200">방법 1 · 서버에 내 ChatGPT 로그인 <span className="text-xs font-normal text-zinc-400">(PC를 켜 두지 않아도 됩니다)</span></p>
-            {gptHosted ? <div className="-mx-5 border-y border-line"><EngineCard p={gptHosted} toast={toast} onChanged={load} /></div>
-              : <p className="text-zinc-400">{c ? "서버에서 ChatGPT 로그인을 쓸 수 없습니다. 관리자에게 문의하거나 방법 2를 쓰세요." : "불러오는 중…"}</p>}
-            <p className="pt-1 font-semibold text-zinc-200">방법 2 · 내 PC의 Codex</p>
-            <ul className="space-y-1">
-              <Step done={registered}>{registered ? `RD-AX Connect 등록됨${device ? ` · ${device.hostname} 켜짐` : " · PC 꺼짐"}` : <>RD-AX Connect 설치 · 등록 <button className="ml-1 text-[#01B2BA] hover:underline" onClick={onPcSetup}>내 PC 연결하기</button></>}</Step>
-              <Step done={routed}>{routed ? "AX 텍스트 작업에 이 PC 사용 중" : "아래 ‘내 PC’에서 ‘AX 텍스트 작업에 이 PC 사용’ 켜기"}</Step>
-            </ul>
-            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
-              <CheckButton k="codex" /><span className="min-w-0 flex-1">{checkLine("codex")}</span>
-            </div>
-          </div>
-        </div>
-        {/* Claude */}
-        <div className="flex flex-col bg-ink-950">
-          <div className="flex items-center gap-3 border-b border-line px-5 py-4">
-            <ProviderMark provider="claude" size={32} />
-            <div className="min-w-0 flex-1">
-              <div className="text-lg font-semibold text-zinc-100">Claude</div>
-              <div className="text-xs text-zinc-400">Claude Pro · Max 구독</div>
-            </div>
-            <Badge on={claudeOn} label="연결됨" />
-          </div>
-          <div className="space-y-3 px-5 py-4 text-sm">
-            <p className="text-zinc-300">Claude 는 약관상 서버에서 로그인하지 않고 <b className="text-zinc-100">내 PC</b>에서 연결합니다. 요청마다 PC에서 승인한 뒤 Claude Code 로 바로 실행하거나 Claude 웹에서 직접 이어갑니다.</p>
-            <ul className="space-y-1">
-              <Step done={registered}>{registered ? `RD-AX Connect 등록됨${device ? ` · ${device.hostname} 켜짐` : " · PC 꺼짐"}` : <>RD-AX Connect 설치 · 등록 <button className="ml-1 text-[#01B2BA] hover:underline" onClick={onPcSetup}>내 PC 연결하기</button></>}</Step>
-              <Step done={routed}>{routed ? "AX 텍스트 작업에 이 PC 사용 중" : "아래 ‘내 PC’에서 ‘AX 텍스트 작업에 이 PC 사용’ 켜기"}</Step>
-              <Step done={!!pc?.checks?.claude?.ok}>PC에 Claude Code 설치 · 로그인 (<span className="mono">claude</span> 실행 후 /login)</Step>
-            </ul>
-            {pc && !pc.claude_allowed && <p className="text-amber-300">관리자가 Claude 개인 구독 사용을 제한했습니다.</p>}
-            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
-              {registered ? <CheckButton k="claude" /> : <button className="btn-primary touch" onClick={onPcSetup}>내 PC 연결하기</button>}
-              <span className="min-w-0 flex-1">{checkLine("claude")}</span>
-            </div>
-          </div>
-        </div>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <GptCard c={c} pc={pc} toast={toast} reload={reload} />
+        <ClaudeCard pc={pc} pcError={error} toast={toast} reload={reload} onOpenPc={onOpenPc} />
       </div>
-      <p className="px-6 py-3 text-xs text-zinc-400">응답 확인은 누를 때만 짧은 질문 1회를 보냅니다(구독 사용량 소량 차감, 자동 · 정기 실행 없음). 연결 순서: 기본은 GPT부터, GPT 한도에 닿으면 Claude 로 이어갑니다.</p>
+      <div className="rounded-md border border-line bg-ink-900 px-4 py-3 text-sm leading-relaxed text-zinc-400">
+        <b className="text-zinc-300">어느 구독이 먼저 쓰이나요?</b> Claude를 연결하면 AX 작업은 내 PC로 가서 Claude Code가 처리합니다(PC에 GPT도 로그인되어 있으면 GPT 먼저, 한도에 닿으면 Claude). Claude를 연결하지 않으면 서버에 연결한 GPT가 처리합니다.
+        응답 확인은 누를 때만 짧은 질문 1회를 보냅니다.
+      </div>
     </section>
   );
 }
