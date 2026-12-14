@@ -1,5 +1,14 @@
 # RD-AX Engine 변경 이력
 
+## 2.5.0 · 재귀 개선 폐루프 · 벤치마크 자동 채점 · 실시간 의도 반영 & 개인 일정 비서
+
+- **실시간 팀원 의도 반영 & 개인별 '오늘 할 일 / 일정 비서' (`core/daily_assistant.py`)**:
+  - Slack 대화 및 대시보드 입력에서 한국어 자연어 날짜(`오늘`, `내일`, `모레`, `금요일`, `다음주 수요일`, `12/20`, `D-3`)와 액션·미팅 의도를 실시간 추출해 `milestones_and_meetings`에 담당자(`owner_email`)·마감일과 함께 자동 등록한다(`adapters/slack_app.py`, `core/engine.py`, `POST /api/me/intent/capture`).
+  - 로그인한 팀원 기준으로 지연(`P0_OVERDUE`), 오늘 마감(`P1_TODAY`), 승인/판단 대기 게이트(`P1_GATE`), 담당·참여 과제 병목(`P2_BOTTLENECK`), 이번 주 예정 일정(`P3_UPCOMING`)을 우선순위 정렬해 JSON 및 한국어 브리핑 Markdown으로 제공한다(`GET /api/me/daily-briefing`).
+- **재귀 개선 폐루프 & `ENGINE_BENCHMARK.md` 자동 채점 하네스 (`core/benchmark_harness.py`)**:
+  - `docs/ENGINE_BENCHMARK.md`의 3단계 공학 평가 시나리오(누락 조건 역질문 → 10Wh/4W/80% 2.0h 설계·검산·시각화 → 5W 1.6h 변경)를 자동 실행하고 7개 항목 100점 만점으로 채점해 `workspace/_benchmarks/benchmark_*.json`에 누적 기록한다(`POST /api/admin/benchmark/run`, `GET /api/admin/benchmark/history`).
+  - 반복 근거가 누적된 경험 규칙(`evidence_count >= 2`) 자동 승격 + RETRIEVAL 동의어 제안 자동 반영 + 개선 후 벤치마크 점수 검증까지 원클릭 폐루프 사이클로 실행한다(`POST /api/admin/recursive-improve`).
+
 ## 2.4.0 · 벡터 회로도·블록도 · 대화형 웹 시뮬레이터 · 실측값 입력형 실험 셋팅
 
 - **벡터 회로도 · 시스템 블록도 자동 생성 (`core/engineering_studio.py`, `core/schemas.py`)**: 소자 제안·토폴로지 변경(예: 기존 Si Class-E 증폭기 → EPC2051 기반 GaN Half-Bridge) 시 `SchematicSpecLLM`으로부터 IEEE/IEC 전기 심볼·품번·정격·신호 배선·오실로스코프 프로브 포인트(`CH1 V_ds`, `CH2 V_gs`, `CH3 I_rf`, `NTC T_skin`)가 표기된 무손실 `.svg`와 PyMuPDF 기반 고해상도 `.png`를 자동 생성한다.

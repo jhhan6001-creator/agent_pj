@@ -2,6 +2,14 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Antigravity · AX Engine 2.5.0 (재귀 개선 폐루프 · 벤치마크 자동 채점 · 실시간 의도 반영 & 개인 일정 비서)
+
+브랜치 `feat/engine-2.5-recursive-secretary`, 기준 커밋 `4d77b2d`(main, Platform 1.10.0 / Connect 0.10.1). Platform `1.10.0` · Connect `0.10.1`은 그대로 유지하고 코어 엔진만 `2.4.0` → **`2.5.0`**으로 올렸다. 내용은 [Engine 이력](CHANGELOG_ENGINE.md) 2.5.0.
+
+- 변경 범위: `core/daily_assistant.py`(한국어 자연어 날짜·할 일·미팅 의도 실시간 추출 + 개인별 '오늘 할 일 / 일정 비서' 우선순위 브리핑), `core/benchmark_harness.py`(`ENGINE_BENCHMARK.md` 3단계 100점 자동 채점기 + 반복 근거 규칙 자동 승격 & RETRIEVAL 제안 자동 반영 재귀 개선 폐루프), `core/engine.py`·`adapters/slack_app.py`(Slack/Web 자연어 의도 실시간 DB 반영 연동), `core/api_server.py`(`GET /api/me/daily-briefing`, `POST /api/me/intent/capture`, `POST /api/admin/benchmark/run`, `GET /api/admin/benchmark/history`, `POST /api/admin/recursive-improve`).
+- 자동: `tests/test_engine_v25.py` + `tests/test_engine_v24.py` + `tests/test_engine_v23.py` + `tests/test_engine_v22.py` + `tests/test_platform_1100.py` 통과(Windows 11, Python 3.12), `git diff --check` 통과. 대시보드·Connect 파일 미변경, 외부 pip 패키지 추가 없음.
+- 미검증: 실 LLM API 모드에서의 `POST /api/admin/benchmark/run` 정량 점수 실측 및 대시보드 UI 위젯에서 `/api/me/daily-briefing` 카드 표시 연결.
+
 ## 2026-12-14 KST · Codex · Connect 0.10.1 자동 설치와 Windows 화면
 
 운영 기준 `5c7bbf3`와 PR 43의 GPT·Claude 로그인 및 자동 응답 확인 흐름을 보존하며 PR 37의 변경을 옮겼다. 새 버전 자동 설치, 아이콘, 상태 표시, 파일 검증, 시작 실패 시 복원을 Connect에 적용했다. 공유 버전 파일의 Connect 값만 올렸다. 운영 0.10.0에 한 번 설치할 수 있도록 같은 수정을 0.10.0으로 빌드한 적용판도 제공한다. [Connect 사용법](CONNECT.md)
