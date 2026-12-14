@@ -2,6 +2,14 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Claude Code · 비용 차트 톤 (Platform 1.6.2)
+
+브랜치 `claude/project-thread-258qkk`, 기준 커밋 `e0cfedb`(main, PR 30 병합). 사용자가 PR 30 때 "Codex 1.3.0 병합 이후 후속 PR"로 승인한 R10이다. 바꾼 파일은 `dashboard/src/components/CostPanel.tsx` 하나(관리자 콘솔 안, Codex 영역)와 버전·이력 문서뿐이다. Platform 1.6.1 → 1.6.2.
+
+- 자동: `tsc -b`, `npm run build` 성공·dist 갱신, 루트 `python -m pytest -q` 276 passed(경고 2, Linux Python 3.13), `git diff --check` 통과. 팔레트는 dataviz 검증 스크립트로 `--mode dark --surface #141417 --pairs all` 통과.
+- 모의 실행: 합성 비용 응답(14일, 제공사 3개)을 끼워 1440px 캡처, 툴팁 확인, 콘솔 오류 0.
+- 미검증: 실제 비용 기록이 쌓인 운영 화면.
+
 ## 2026-12-14 KST · Claude Code · 대시보드 가독성 (Platform 1.6.1)
 
 브랜치 `claude/project-thread-258qkk`, 기준 커밋 `b980c96`(main, PR 28), 이후 main `6bd2e4b`(PR 29)를 합침. PR 27은 Codex가 PR 28에 선별 반영해 같은 브랜치를 최신 main에서 다시 시작했다. 처음 1.5.0 → 1.5.1로 올렸다가 PR 29(Platform 1.6.0, Engine 2.1.0, Connect 0.6.0)를 합치며 Platform 1.6.1로 다시 매겼다. Engine·Connect 번호는 PR 29 그대로. 사용자 승인 범위: 가독성 점검 R1~R9·R11·R12, `RD-AX_Readability_Asset_Pack` 적용, 합성 데이터 화면 녹화. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.6.1.
