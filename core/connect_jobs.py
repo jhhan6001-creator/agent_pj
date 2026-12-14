@@ -64,7 +64,8 @@ class AccountReport(BaseModel):
 
 
 class LoginStep(BaseModel):
-    action: Literal["url", "code"]
+    # Platform 1.10.0: usercode(Codex 기기 코드 등록) · wait(로그인 대기 중 취소 여부 확인) 추가
+    action: Literal["url", "usercode", "code", "wait"]
     answer: str = Field(default="", max_length=4096)
 
 
@@ -74,17 +75,22 @@ class LoginCode(BaseModel):
 
 
 LOGIN_HOSTS = re.compile(r"^(?:[a-z0-9-]+\.)*(?:claude\.ai|claude\.com|anthropic\.com)$")
+OPENAI_HOSTS = re.compile(r"^(?:[a-z0-9-]+\.)*(?:openai\.com|chatgpt\.com)$")
+USER_CODE = re.compile(r"^[A-Za-z0-9]{3,12}(?:-[A-Za-z0-9]{3,12}){0,3}$")
+# 자동 응답 확인은 이 고정 질문만 허용한다(PC도 같은 정규식으로 다시 확인한다).
+AUTO_CHECK = re.compile(r"^RD-AX 연결 확인입니다\. 다른 말 없이 다음 확인 코드만 그대로 답하세요: RDAX-[0-9A-F]{6}$")
 LOGIN_CODE = re.compile(r"^[\x21-\x7e]{4,2048}$")
 
 
-def login_url_ok(url: str) -> bool:
-    """공식 CLI 가 출력한 Anthropic 로그인 주소만 대시보드에 보여 준다."""
+def login_url_ok(url: str, provider: str = "claude") -> bool:
+    """공식 CLI 가 출력한 로그인 주소(Claude=Anthropic, GPT=OpenAI)만 대시보드에 보여 준다."""
     try:
         u = urlsplit(url)
     except ValueError:
         return False
     return (u.scheme == "https" and not u.username and not u.password and u.port is None and len(url) <= 4096
-            and not any(c.isspace() for c in url) and bool(LOGIN_HOSTS.match((u.hostname or "").lower())))
+            and not any(c.isspace() for c in url)
+            and bool((OPENAI_HOSTS if provider == "codex" else LOGIN_HOSTS).match((u.hostname or "").lower())))
 
 
 class ClientInfo(BaseModel):
@@ -115,6 +121,10 @@ class Job:
     login_url: str = ""
     login_code: str = ""
     code_sent: bool = False
+    # Platform 1.10.0: Codex 기기 코드 로그인(공식 app-server 가 발급한 코드, 사용자가 OpenAI 페이지에 입력)과
+    # 로그인 직후 자동 응답 확인 표시
+    user_code: str = ""
+    auto: bool = False
 
 
 class Jobs:
@@ -216,7 +226,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             for key, job in list(jobs.items.items()):
                 if job.ax and key != device and conn.execute(
                         "SELECT 1 FROM connect_devices WHERE email=? AND id=?", (email, key)).fetchone():
-                    jobs.forget(key)
+                    jobs.items.pop(key, None)  # jobs.lock 을 이미 잡고 있으므로 forget() 대신 직접 정리
+                    jobs.cooldown.pop(key, None)
         return {"ok": True}
 
     queues = defaultdict(asyncio.Lock)
@@ -311,7 +322,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             cur = jobs.current(device_id)
             if cur and cur.state == "running":
                 raise HTTPException(409, "PC에서 처리 중인 요청이 끝난 뒤 다시 시도하세요.")
-            if cur and cur.kind not in ("login", "status"):
+            if cur and cur.kind not in ("login", "status") and not (cur.auto and cur.state == "pending"):
                 raise HTTPException(409, "이전 요청을 먼저 정리하세요.")
             ttl = 600 if data.action == "login" else 120
             job = Job(secrets.token_hex(16), data.action, int(time.monotonic()) + ttl, provider=data.provider, kind=data.action)
@@ -345,19 +356,38 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 
+    def auto_check(conn, row, job):
+        """Platform 1.10.0: 로그인이 확인되면 같은 PC에서 응답 확인을 바로 이어 간다(별도 버튼 없음).
+        확인 코드만 답하는 고정 질문 1회이며, PC는 방금 로그인한 구독에 한해 승인 창 없이 실행한다.
+        최신 Connect 라면 이 PC를 개인 구독 사용 PC로 지정한다."""
+        code = "RDAX-" + secrets.token_hex(3).upper()
+        prompt = check_prompt(code)
+        new = jobs.tune(Job(secrets.token_hex(16), prompt, int(time.monotonic()) + 300,
+                            provider=job.provider, check=code, kind="check", auto=bool(AUTO_CHECK.match(prompt))),
+                        row["email"])
+        jobs.items[row["id"]] = new
+        if row["version"] == CONNECT:
+            with conn:
+                conn.execute("INSERT OR REPLACE INTO connect_route VALUES (?,?)", (row["email"], row["id"]))
+        return new
+
     @app.post("/api/worker/connect/accounts")
     def report_accounts(data: AccountReport, request: Request):
         """Connect 0.9: 공식 상태 명령 결과(로그인 여부 · 계정 이메일 · 요금제 · CLI 버전)만 받는다."""
         with closing(connect(db)) as conn:
             row = identify(conn, request)
             host = conn.execute("SELECT hostname FROM connect_devices WHERE id=?", (row["id"],)).fetchone()
-        ai.save_accounts(row["email"], row["id"], host["hostname"] if host else "",
-                         [i.model_dump() for i in data.items if prefs.allowed(row["email"], i.provider)])
-        with jobs.lock:
-            job = jobs.current(row["id"])
-            if job and job.kind in ("login", "status") and job.state in ("pending", "running"):
-                job.state = "complete"
-                job.expires = int(time.monotonic()) + 60
+            items = [i for i in data.items if prefs.allowed(row["email"], i.provider)]
+            ai.save_accounts(row["email"], row["id"], host["hostname"] if host else "", [i.model_dump() for i in items])
+            with jobs.lock:
+                job = jobs.current(row["id"])
+                if job and job.kind in ("login", "status") and job.state in ("pending", "running"):
+                    mine = next((i for i in items if i.provider == job.provider), None)
+                    if job.kind == "login" and mine and mine.logged_in:
+                        auto_check(conn, row, job)
+                    else:
+                        job.state = "complete"
+                        job.expires = int(time.monotonic()) + 60
         return {"ok": True}
 
     @app.delete(me + "/{job_id}")
@@ -388,23 +418,35 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                     raise HTTPException(409, "최신 Connect를 실행하세요.")
                 check_client(row, job)
             return {"email": row["email"], "job": job.id, "prompt": job.prompt, "provider": job.provider,
-                    "check": bool(job.check), "kind": job.kind, "model": job.model, "effort": job.effort
-                    } if job and job.state == "pending" else {"email": row["email"]}
+                    "check": bool(job.check), "kind": job.kind, "model": job.model, "effort": job.effort,
+                    "auto": job.auto}  if job and job.state == "pending" else {"email": row["email"]}
 
     @app.post(pc + "/{job_id}/login")
     def login_step(job_id: str, data: LoginStep, request: Request):
-        """Connect 0.9.1: url = CLI 가 출력한 로그인 주소 등록, code = 사용자가 붙여 넣은 코드 한 번 가져가기."""
+        """Connect 0.9.1: url = CLI 가 출력한 로그인 주소 등록, code = 사용자가 붙여 넣은 코드 한 번 가져가기.
+        Connect 0.10.0: GPT(Codex) 는 공식 app-server 기기 코드 로그인 — url(OpenAI 주소) · usercode(기기 코드) 를 등록한다.
+        wait = 로그인을 기다리는 동안 대시보드에서 취소했는지 확인(취소 · 만료면 409)."""
         with closing(connect(db)) as conn, jobs.lock:
             row = identify(conn, request)
             job = jobs.current(row["id"])
-            if not job or job.id != job_id or job.kind != "login" or job.provider != "claude" or job.state != "running":
+            if not job or job.id != job_id or job.kind != "login" or job.state != "running":
                 raise HTTPException(409, "만료되었거나 이미 처리했습니다.")
+            if data.action == "wait":
+                return {"ok": True}
             if data.action == "url":
                 url = data.answer.strip()
-                if not login_url_ok(url):
-                    raise HTTPException(422, "Anthropic 로그인 주소가 아닙니다.")
+                if not login_url_ok(url, job.provider):
+                    raise HTTPException(422, "공식 로그인 주소가 아닙니다.")
                 job.login_url = url
                 return {"ok": True}
+            if data.action == "usercode":
+                user_code = data.answer.strip()
+                if job.provider != "codex" or not USER_CODE.match(user_code):
+                    raise HTTPException(422, "기기 코드 형식이 아닙니다.")
+                job.user_code = user_code
+                return {"ok": True}
+            if job.provider != "claude":
+                raise HTTPException(409, "Claude 로그인에서만 코드를 붙여 넣습니다.")
             code, job.login_code = job.login_code, ""
             return {"ok": True, "code": code}
 

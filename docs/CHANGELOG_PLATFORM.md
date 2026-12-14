@@ -1,5 +1,17 @@
 # RD-AX Platform 변경 이력
 
+## 1.10.0 · 내 PC 먼저 → GPT · Claude 같은 방식 연결 · GPT 계정 · 요금제 · 자동 응답 확인
+
+Connect 0.10.0과 함께 배포한다. Engine은 2.4.0 그대로. 결정은 [ADR 016](adr/016-pc-first-subscription-connect.md).
+
+- 「구독 연결」 탭: ① 내 PC 연결(설치 · 연결 코드 / 업데이트 필요 / PC 꺼짐 / 연결됨) → ② 구독 연결. 최신 Connect를 실행 중인 온라인 PC가 없으면 GPT · Claude 카드 모두 잠근다.
+- GPT 연결을 Claude와 같은 방식으로 바꿨다: 「GPT 연결」 → 내 PC의 공식 Codex가 만든 1회용 코드 · OpenAI 로그인 페이지 → 승인 → 계정 · 요금제 표시. 카드 하나(`ProviderCard`)가 GPT · Claude를 같은 단계로 그린다.
+- 응답 확인: 로그인이 확인되면 서버가 같은 PC에 응답 확인을 바로 이어 보내고(`auto`), 그 PC를 개인 구독 사용 PC로 지정한다. 카드는 로그인 중 → 응답 확인 중 → 연결 완료로 바뀐다. 「응답 확인」 버튼은 실패했을 때 「다시 확인」으로만 보인다.
+- GPT 요금제 이름(Plus · Pro · Pro Lite · Business · Enterprise · Edu 등)을 표시한다. 서버는 `planType`의 밑줄을 하이픈으로 바꿔 저장한다.
+- 서버 ChatGPT 로그인(이전 방식)은 고급 설정 「서버 구독 세부 설정」으로 옮겼다. 남아 있는 연결은 GPT 카드에 한 줄로 알린다.
+- API: `POST /api/worker/connect/jobs/{job}/login`에 `usercode`(Codex 기기 코드) · `wait`(대기 중 취소 확인) 추가, 로그인 주소 검사를 공급자별로(GPT는 `openai.com` · `chatgpt.com`). PC 대기 · ping 응답에 `auto`. 계정 보고(`/api/worker/connect/accounts`)가 로그인 성공을 받으면 응답 확인 작업으로 바꾼다. 로그인 요청은 대기 중인 자동 응답 확인을 대신할 수 있다.
+- 고침: `PUT /api/me/connect/route`가 다른 PC의 AX 작업을 정리할 때 같은 잠금을 두 번 잡아 멈출 수 있던 부분.
+
 ## 1.9.1 · Claude 연결을 GPT와 같은 코드 붙여넣기로 · Connect 업데이트 실패 수정
 
 Connect 0.9.1과 함께 배포한다. Engine은 main의 2.4.0 그대로.
