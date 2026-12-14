@@ -233,9 +233,9 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
                     <div className="mt-4 text-xs text-zinc-400">(이 PC 에서는 슬라이드 이미지 렌더링이 없어 텍스트로 표시합니다)</div>
                   </div>
                 )}
-                <button className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-ink-850/80 p-1.5 hover:bg-ink-800 disabled:opacity-30"
+                <button aria-label="이전 슬라이드" className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-ink-850/80 p-1.5 hover:bg-ink-800 disabled:opacity-30"
                   disabled={slide <= 0} onClick={() => setSlide((s) => s - 1)}><ChevronLeft className="h-5 w-5" /></button>
-                <button className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-ink-850/80 p-1.5 hover:bg-ink-800 disabled:opacity-30"
+                <button aria-label="다음 슬라이드" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-ink-850/80 p-1.5 hover:bg-ink-800 disabled:opacity-30"
                   disabled={slide >= slides.length - 1} onClick={() => setSlide((s) => s + 1)}><ChevronRight className="h-5 w-5" /></button>
               </div>
               <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1">

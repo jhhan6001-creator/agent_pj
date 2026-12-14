@@ -1,4 +1,4 @@
-// v0.85 지식·기준 관리 (팀장 전용, 구 '파이프라인 개선') — 품질 추세 KPI · 4대 버킷 개선 대기함 · 문헌 DB 정합성 · 비용 · 권한
+// v0.85 지식·기준 관리 (팀장 전용, 구 '파이프라인 개선') — 품질 추세 KPI · 4대 버킷 개선 대기함 · 자료 오류 점검 · 비용 · 권한
 //   설계·검토 기준 · 표준 레퍼런스 과제는 공용 '리서치·근거 DB' 하위 탭으로 이동 (팀원 열람·제안 가능)
 import { useCallback, useEffect, useState } from "react";
 import { api, fmtAgo, type ImproveKpis, type Improvement, type Project } from "../api/client";
@@ -55,7 +55,7 @@ export default function PipelineImprovePage({ projects, tick, toast, reloadProje
   };
   const secs: { id: Sec; label: string; show: boolean }[] = [
     { id: "inbox", label: "AI 품질 개선 대기함", show: can("manage_rules") },
-    { id: "ops", label: "문헌 DB 정합성 · 비용 · 권한", show: can("view_rag_map") || can("view_api_costs") || can("manage_users_permissions") },
+    { id: "ops", label: "자료 오류 점검 · 비용 · 권한", show: can("view_rag_map") || can("view_api_costs") || can("manage_users_permissions") },
   ];
   const cur = secs.find((s) => s.id === sec && s.show)?.id ?? secs.find((s) => s.show)?.id ?? "inbox";
   const ev = kpis?.evidence;

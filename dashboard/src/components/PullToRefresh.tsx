@@ -1,9 +1,10 @@
-// v0.91 당겨서 새로고침: 화면 맨 위(scrollY 0)에서 아래로 64px 이상 당기면 상단 슬림 인디케이터 → onRefresh
+// v0.91 당겨서 새로고침: 화면 맨 위(scrollY 0)에서 아래로 당기면 상단 슬림 인디케이터 → onRefresh
+// 1.7.0: 임계치 80px, 바텀 시트가 열려 있으면(html.sheet-open) 동작하지 않는다 (시트 스크롤과 동시 발동 방지)
 import { useRef, useState, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 
-export const PULL_TRIGGER = 64;
-const MAX_PULL = 110;
+export const PULL_TRIGGER = 80;
+const MAX_PULL = 130;
 
 /** 당긴 거리 → 표시 거리 (저항감) — 순수 함수 */
 export const pullDistance = (dy: number) => (dy <= 0 ? 0 : Math.min(MAX_PULL, dy * 0.55));
@@ -17,7 +18,8 @@ export default function PullToRefresh({ onRefresh, children }: { onRefresh: () =
   const onStart = (e: React.TouchEvent) => {
     // React portals can bubble touches from a bottom sheet into the page behind it.
     if (!e.currentTarget.contains(e.target as Node)) return;
-    startY.current = !busy && atTop() ? e.touches[0].clientY : null;
+    const sheet = document.documentElement.classList.contains("sheet-open");
+    startY.current = !busy && !sheet && atTop() ? e.touches[0].clientY : null;
   };
   const onMove = (e: React.TouchEvent) => {
     if (startY.current === null) return;

@@ -70,8 +70,8 @@ def test_dashboard_dependencies_and_mobile_css_rules():
     # h-screen(100vh) 은 쓰지 않는다
     for f in src.rglob("*.tsx"):
         assert not re.search(r'["\s]h-screen["\s]|min-h-screen', f.read_text(encoding="utf-8")), f
-    # 세션 만료 문구 · 재인증 버튼
-    assert "인증 세션이 만료되었습니다. 다시 로그인해 주세요." in (src / "lib" / "apiClient.ts").read_text(encoding="utf-8")
+    # 세션 만료 문구 · 재인증 버튼 (1.7.0: PC 연결은 유지된다고 명시)
+    assert "인증 세션이 만료되었습니다 (기존 PC 연결은 유지됩니다)" in (src / "lib" / "apiClient.ts").read_text(encoding="utf-8")
     assert "window.location.reload()" in (src / "components" / "SessionExpiredBanner.tsx").read_text(encoding="utf-8")
     # 빌드 산출물에도 반영되어 있어야 한다 (PC 에는 npm 이 없다)
     js = "".join(p.read_text(encoding="utf-8", errors="ignore") for p in (DASH / "dist" / "assets").glob("*.js"))

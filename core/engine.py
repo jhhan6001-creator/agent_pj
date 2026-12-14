@@ -1304,7 +1304,7 @@ class Engine:
             gate_notes: list[str] = []
             if budget:
                 icon = "✅" if budget["consistent"] and not budget["over_budget"] else "⚠️"
-                gate_notes.append(f"{icon} *예산 정합성 점검*\n{budget['message']}")
+                gate_notes.append(f"{icon} *예산 수치 일치 확인*\n{budget['message']}")
                 if not budget["consistent"]:
                     msg += " (⚠️ 예산 총액과 항목 합계가 다릅니다. 아래 점검 결과를 확인하세요)"
             return EngineResult(

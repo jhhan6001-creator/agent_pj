@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" fill="none">
+  <g stroke="#E4E4E7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- 말풍선 -->
+    <path d="M76 74a2 2 0 0 1 2-2h58a2 2 0 0 1 2 2v40a2 2 0 0 1-2 2h-36l-14 12v-12h-8a2 2 0 0 1-2-2V74Z"/>
+    <path d="M90 90h34M90 102h22" opacity="0.7"/>
+    <!-- 연결 화살표 -->
+    <path d="M150 96h24"/>
+    <path d="M168 90l6 6-6 6"/>
+    <!-- 문서 한 장 -->
+    <path d="M188 64h42l12 12v60a2 2 0 0 1-2 2h-52a2 2 0 0 1-2-2V66a2 2 0 0 1 2-2Z"/>
+    <path d="M230 64v12h12"/>
+    <path d="M198 92h32M198 106h32M198 120h20" opacity="0.7"/>
+  </g>
+  <!-- 강조 Teal 점 1개 -->
+  <circle cx="162" cy="96" r="3.5" fill="#01B2BA"/>
+</svg>

@@ -5,6 +5,10 @@ import { api, fmtAgo, type AiAuthSession, type AiConnection, type ConnectStatus,
 import { copyText } from "../components/ExternalWorkBar";
 import { PageHeader, SectionHead } from "../components/ui";
 import MyModelSettings from "./MyModelSettings";
+import { GuideConnect } from "../components/GuideArt";
+import { useIsMobile } from "../hooks/useIsMobile";
+import { EXPIRED_KEEP_TEXT } from "../lib/connectView";
+import { SESSION_EXPIRED } from "../api/client";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 const ENGINE_SHORT: Record<string, string> = { codex: "GPT (Codex)" };
@@ -292,6 +296,8 @@ function LegacyWorkerPanel({ toast }: { toast: Toast }) {
 }
 
 function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
+  // 1.7.0: 모바일에서는 PC 해제 · 새 연결 코드 · 사용 PC 변경을 잠근다 (상태 확인만)
+  const mobile = useIsMobile();
   const [setupOpen, setSetupOpen] = useState(false);
   const [data, setData] = useState<ConnectStatus | null>(null);
   const [error, setError] = useState("");
@@ -308,7 +314,7 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
       if (!status.pending) setCode("");
     } catch (e) {
       if (current !== sequence.current) return;
-      setData(null);
+      // 1.7.0: 세션 만료 · 네트워크 오류일 때 "등록된 PC 없음"으로 보이지 않게 이전 목록을 지우지 않는다
       setCode("");
       setError(e instanceof Error ? e.message : "기기 목록을 불러오지 못했습니다.");
     }
@@ -333,15 +339,17 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
         desc="PC에서 실행과 결과 공유를 각각 승인합니다. 설치 후 창을 닫아도 트레이에서 연결을 유지합니다." />
       <div className="space-y-3 px-6 py-4 text-sm">
         {error && !navigator.onLine && <EmptyOffline />}
-        {error && <p role="alert" className="text-amber-300">{error} <button className="btn-ghost" onClick={refresh}>다시 확인</button></p>}
+        {error && <p role="alert" className="text-amber-300">{error === SESSION_EXPIRED ? EXPIRED_KEEP_TEXT : `${error} (PC 연결은 서버에 그대로 유지됩니다)`} <button className="btn-ghost" onClick={refresh}>다시 확인</button></p>}
+        {mobile && data && <p className="text-xs text-zinc-400">모바일에서는 실수로 연결이 끊기지 않도록 PC 등록 해제 · 새 연결 코드 · 사용 PC 변경을 잠갔습니다. 변경은 PC 화면에서 하세요.</p>}
         {!error && !data && <p>등록된 PC 확인 중…</p>}
         {data && !data.server && <p>관리자에게 HTTPS 연결 주소 설정을 요청하세요.</p>}
-        {data?.route && !data.devices.some(d => d.id === data.route) &&
+        {!mobile && data?.route && !data.devices.some(d => d.id === data.route) &&
           <button className="btn-ghost" onClick={() => change(async () => { await api.routeConnect(""); })}>등록이 만료된 PC 선택 해제</button>}
-        {data?.server && data.devices.length > 0 && <button className="btn-ghost" onClick={() => setSetupOpen(!setupOpen)}>
+        {!mobile && data?.server && data.devices.length > 0 && <button className="btn-ghost" onClick={() => setSetupOpen(!setupOpen)}>
           {setupOpen ? "설치 안내 접기" : data.devices.some(d => d.version !== data.version) ? "Connect 업데이트 · PC 추가" : "PC 추가"}
         </button>}
-        {data?.server && (!data.devices.length || setupOpen) && <>
+        {!mobile && data?.server && (!data.devices.length || setupOpen) && <>
+          {data.devices.length === 0 && <div className="max-w-[260px]"><GuideConnect size={260} /></div>}
           <div className="flex flex-wrap items-center gap-3">
             <strong>1. Connect 설치</strong>
             <a className="btn-ghost" href={data.setup ? "/api/me/connect/setup" : "/api/me/connect/download"}><Download className="h-4 w-4" />{data.setup ? "Windows 설치 EXE" : "Windows 설치 ZIP"}</a>
@@ -371,20 +379,20 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
             <p className="text-xs text-amber-300">발급 후 5분간 한 번만 유효합니다. 공유하지 마세요. 새 코드를 발급하면 이전 코드는 만료됩니다.</p>
           </div>}
         </>}
-        {data && (data.devices.length === 0 ? <div className="text-center text-zinc-400"><EmptyAiDisconnected />아직 등록된 PC가 없습니다.</div> :
+        {data && (data.devices.length === 0 ? <div className="text-zinc-400">{mobile ? "아직 등록된 PC가 없습니다. PC 연결은 회사 PC의 대시보드에서 진행하세요." : data.server ? "아직 등록된 PC가 없습니다. 위 1·2단계를 따라 연결하세요." : <div className="text-center"><EmptyAiDisconnected />아직 등록된 PC가 없습니다.</div>}</div> :
           <div className="divide-y divide-line border-t border-line" aria-live="polite">
             {data.devices.map(d => <div className="flex flex-wrap items-center gap-3 py-3" key={d.id}>
               <span className={d.online ? "text-emerald-400" : "text-zinc-400"}>{d.online ? "● 온라인" : "○ 오프라인"}</span>
               <span className="break-all">{d.hostname}</span>
               <span className="text-xs text-zinc-400">v{d.version} · 마지막 확인 {fmtAgo(new Date(d.seen * 1000).toISOString())} · {new Date(d.expires * 1000).toLocaleDateString("ko-KR")} 만료</span>
-              <button className="btn-danger ml-auto" disabled={busy} onClick={() => {
+              {!mobile && <button className="btn-danger ml-auto" disabled={busy} onClick={() => {
                 if (window.confirm(d.hostname + "의 등록을 해제할까요? 다시 연결하려면 새 코드가 필요합니다."))
                   change(async () => { await api.forgetDevice(d.id); toast("PC 등록을 해제했습니다.", "ok"); });
-              }}>등록 해제</button>
+              }}>등록 해제</button>}
               {!data.codex_allowed && !data.claude_allowed && <p className="w-full text-amber-300">관리자에게 개인 AI 사용 권한을 요청하세요.</p>}
               {d.version === data.version || data.route === d.id ?
                 <label className="flex w-full items-center gap-2">
-                  <input type="checkbox" checked={data.route === d.id} disabled={busy || ((!d.online || (!data.codex_allowed && !data.claude_allowed)) && data.route !== d.id)}
+                  <input type="checkbox" checked={data.route === d.id} disabled={mobile || busy || ((!d.online || (!data.codex_allowed && !data.claude_allowed)) && data.route !== d.id)}
                     onChange={e => {
                       const enabled = e.target.checked;
                       if (!enabled && !window.confirm("PC 사용을 해제하면 기존 서버 설정에 따라 API 요금이 발생할 수 있습니다. 해제할까요?")) return;
@@ -405,7 +413,7 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
                 {d.job.state !== "running" && (!d.job.ax || d.job.state === "pending") && <button className="btn-ghost" disabled={busy}
                   onClick={() => change(async () => { await api.clearConnect(d.id, d.job!.id); })}>
                   {d.job.state === "pending" ? "요청 취소" : "기록 지우기"}</button>}
-              </div> : d.online && d.version === data.version && (data.codex_allowed || data.claude_allowed) &&
+              </div> : !mobile && d.online && d.version === data.version && (data.codex_allowed || data.claude_allowed) &&
                 <details className="w-full">
                   <summary className="cursor-pointer text-xs text-zinc-400">연결 테스트</summary>
                   <form className="mt-3 space-y-2" onSubmit={event => {

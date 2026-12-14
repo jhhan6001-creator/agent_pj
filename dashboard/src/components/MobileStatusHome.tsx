@@ -21,6 +21,8 @@ import { SIGNAL_META, clean } from "./ui";
 import type { InspectKey } from "./InspectorDrawer";
 import { useAuth } from "../context/AuthContext";
 import { AnimatedNumber } from "./motion";
+import { BottleneckMark, StatusMark, TrackIcon } from "./Glyphs";
+import OnboardingCard from "./OnboardingCard";
 
 type Chip = "all" | "active" | "pending" | "bottleneck" | "milestone" | "idea";
 type Tab = "projects" | "team" | "ai";
@@ -59,10 +61,10 @@ function SecH({ children, count }: { children: string; count: number }) {
 
 const rowCls = "flex min-h-[64px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-[#1C1C21]";
 
-export default function MobileStatusHome({ projects, segments, pending, bn, telemetry, pulse, progress, setInspect, onOpen, toast, refresh }: {
+export default function MobileStatusHome({ projects, segments, pending, bn, telemetry, pulse, progress, setInspect, onOpen, toast, refresh, top }: {
   projects: Project[]; segments: ProjectSegments[]; pending: PendingAction[]; bn: BnList | null; telemetry: AgentTelemetry | null;
   pulse: Pulse8 | null; progress: BusEvent[]; setInspect: (k: InspectKey | null) => void; onOpen: (id: string) => void;
-  toast: (t: string, tone?: "info" | "ok" | "err") => void; refresh: () => Promise<void> | void;
+  toast: (t: string, tone?: "info" | "ok" | "err") => void; refresh: () => Promise<void> | void; top?: React.ReactNode;
 }) {
   const { can } = useAuth();
   const undo = useUndo();
@@ -137,6 +139,8 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
 
   return (
     <PullToRefresh onRefresh={async () => { await refresh(); loadMs(); }}>
+      <OnboardingCard compact />
+      {top}
       {runningN > 0 && (
         <button onClick={() => setInspect("agent_runs")}
           className="flex min-h-[44px] w-full items-center gap-2 border-b border-[#1E3A8A]/60 bg-[#0B1220] px-4 text-left text-sm text-[#BFDBFE]">
@@ -190,9 +194,9 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
               <div className="divide-y divide-line">
                 {pendingShown.map((a) => pendingRow(a, a.project_id, (
                   <button className={rowCls} onClick={() => onOpen(a.project_id)}>
-                    <span className={`h-2 w-2 shrink-0 rounded-full ${a.kind === "gate" ? "bg-[#E94F45]" : "bg-amber-500"}`} />
+                    <StatusMark shape={a.kind === "gate" ? "stop" : "warn"} className={a.kind === "gate" ? "text-[#E94F45]" : "text-amber-500"} title={a.kind === "gate" ? "팀장 승인 필요" : "확인 필요"} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] text-zinc-100">{a.project_name}</span>
+                      <span className="block truncate text-base text-zinc-100">{a.project_name}</span>
                       <span className="block truncate text-xs text-zinc-400">{a.label}{a.issue ? ` · ${clean(a.issue)}` : ""}</span>
                     </span>
                     <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
@@ -212,10 +216,10 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
                     onRight={canBn ? { label: "해소 처리", tone: "ok", run: () => resolveBn(b) } : undefined}
                     onLeft={canBn ? { label: "연기 · 사유", tone: "warn", run: () => setPostpone({ kind: "bn", b }) } : undefined}>
                     <button className={rowCls} onClick={() => setInspect("bottlenecks")}>
-                      <span className={`h-2 w-2 shrink-0 rounded-full ${b.alert === "red" ? "bg-[#E94F45]" : "bg-[#F59E0B]"}`} />
+                      <BottleneckMark red={b.alert === "red"} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2">
-                          <span className="min-w-0 flex-1 truncate text-[15px] text-zinc-100">{b.title}</span>
+                          <span className="min-w-0 flex-1 truncate text-base text-zinc-100">{b.title}</span>
                           <span className={`mono shrink-0 ${b.alert === "red" ? "text-rose-300" : "text-amber-300"}`}>{b.d_label}</span>
                         </span>
                         <span className="block truncate text-xs text-zinc-400">
@@ -246,8 +250,8 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
                     <button className={rowCls} onClick={() => onOpen(p.project_id)}>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2">
-                          <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-zinc-100">{p.project_name}</span>
-                          {p.track_name && <span className="tag max-w-[7rem] shrink-0 truncate">{p.track_name}</span>}
+                          <span className="min-w-0 flex-1 truncate text-base font-medium text-zinc-100">{p.project_name}</span>
+                          {p.track_name && <span className="tag max-w-[9rem] shrink-0 gap-1"><TrackIcon type={p.track_type} name={p.track_name} size={16} className="" /><span className="truncate">{p.track_name}</span></span>}
                         </span>
                         <span className="mt-1 flex items-center gap-2">
                           <SegmentedTrackBar segments={s?.segments ?? []} compact />
@@ -256,7 +260,7 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
                             {dd ? ` · ${dd.label}` : ""}
                           </span>
                           <span className={`inline-flex shrink-0 items-center gap-1 text-xs ${p.busy ? "text-[#93C5FD]" : sig.text}`}>
-                            <span className={`h-1.5 w-1.5 rounded-full ${p.busy ? "live-dot bg-[#73B956]" : sig.dot}`} />
+                            <StatusMark shape={p.busy ? "run" : sig.shape} live={p.busy} className={p.busy ? "text-[#73B956]" : sig.mark} />
                             {p.busy ? "실행 중" : sig.label}
                           </span>
                         </span>
@@ -286,7 +290,7 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
                       <button className={rowCls} onClick={() => m.project_id && onOpen(m.project_id)}>
                         <span className="h-2 w-2 shrink-0 border border-zinc-300" />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[15px] text-zinc-100">{m.title}</span>
+                          <span className="block truncate text-base text-zinc-100">{m.title}</span>
                           <span className="block truncate text-xs text-zinc-400">{pname} · {m.due_date}</span>
                         </span>
                         {dd && <span className={`mono shrink-0 ${dd.n < 0 ? "text-rose-300" : dd.n <= 3 ? "text-amber-300" : "text-zinc-400"}`}>{dd.label}</span>}
@@ -304,9 +308,9 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
               <div className="divide-y divide-line">
                 {ideas.map((p) => (
                   <button key={p.project_id} className={rowCls} onClick={() => onOpen(p.project_id)}>
-                    <span className="h-2 w-2 shrink-0 rounded-full border border-zinc-500" />
+                    <StatusMark shape="idle" className="text-zinc-500" title="아이디어방" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[15px] text-zinc-100">{p.project_name}</span>
+                      <span className="block truncate text-base text-zinc-100">{p.project_name}</span>
                       <span className="block truncate text-xs text-zinc-400">{p.has_brief ? `개요서 · 추천 ${p.track_name}` : "자유 논의 중"}{p.channel_name ? ` · ${p.channel_name}` : ""}</span>
                     </span>
                     <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />

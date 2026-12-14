@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { Wand2, X } from "lucide-react";
 import { api, type BnCategory, type Bottleneck, type Project } from "../api/client";
+import { StatusMark } from "./Glyphs";
 
 export const BN_CATEGORIES: { id: BnCategory; label: string; hint: string }[] = [
   { id: "cross_team", label: "타 부서 협조", hint: "예: 기구개발팀 도면 전달 지연" },
@@ -136,7 +137,9 @@ export default function BottleneckModal({ projects, initial, onClose, onSaved, t
 }
 
 /** 상태 점 6px (앰버 = 진행 중 3일 이상 · 레드 = 팀장 개입 필요 / 예정일 초과) */
+// 1.6.1 (R6): 색만이 아니라 모양으로도 — ■ 팀장 개입·예정일 초과 · ▲ 3일 이상 · ○ 막 보고됨
 export function BnDot({ alert }: { alert: string }) {
-  const c = alert === "red" ? "bg-[#E94F45]" : alert === "amber" ? "bg-[#F59E0B]" : "bg-zinc-500";
-  return <span className={`inline-block h-[6px] w-[6px] shrink-0 rounded-full ${c}`} />;
+  if (alert === "red") return <StatusMark shape="stop" className="text-[#E94F45]" title="팀장 개입 필요 또는 예정일 초과" />;
+  if (alert === "amber") return <StatusMark shape="warn" className="text-[#F59E0B]" title="3일 이상 지연" />;
+  return <StatusMark shape="idle" className="text-zinc-500" title="보고됨" />;
 }

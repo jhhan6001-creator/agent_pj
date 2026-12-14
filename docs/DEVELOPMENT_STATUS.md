@@ -2,11 +2,33 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
-## 2026-12-14 KST · Codex · Platform 1.7.0 / Engine 2.1.1 / Connect 0.7.0 시험판
+## 2026-12-14 KST · Codex · Connect 0.7.0 통합
 
-[전환 절차와 제약](adr/012-connect-recovery.md) · [사용법](CONNECT.md). 이전 시스템 스냅샷은 1.6 기준이다. 운영 배포 전 Windows .NET Framework 4.8 실행, 서명, 실구독 한도 전환, Slack 실채널, 운영 백업 복호화와 오프라인 재색인, 실제 PDF/PPT 비전 검증이 남았다. 현재 대시보드는 기기별 대기 건수를 제공한다. Slack 기술 제안은 접수 시 대기 순번을 요청자에게 알린다.
-기준 커밋 `6bd2e4b`, 브랜치 `codex/connect-v0.7`. 전체 pytest 275건 통과 후 순번 기능을 추가하고 Connect 관련 15건을 재검증했다. npm ci와 빌드, Mono C# 컴파일과 모의 기기 등록·한도·웹 전환·해제, 임시 DB와 모의 임베딩 재색인·검색·복원 검사를 통과했다. 운영 반영 전 위 절차를 따른다.
+브랜치 `codex/connect-v0.7`에 main `bac4ccc`를 반영했다. Platform 1.7.0은 이미 병합됐으며 PR 32가 1.7.1을 사용해 이번 통합본은 Platform 1.7.2 / Engine 2.1.1 / Connect 0.7.0으로 지정한다. 이전 시스템 스냅샷은 1.6 기준이다.
 
+통합 전 pytest 275건, Connect 후속 검사 15건, 대시보드 빌드와 C# Mono 컴파일, 모의 등록·한도·웹 전환·해제, 임시 DB와 모의 임베딩 재색인·검색·복원을 확인했다. 실제 Windows 트레이, 서명, 실구독 한도 전환, Slack 실채널, 운영 백업 복호화와 오프라인 재색인, 실제 PDF/PPT 비전은 추가 확인 대상이다. [전환 절차](adr/013-connect-recovery.md) · [사용법](CONNECT.md)
+
+## 2026-12-14 KST · Claude Code · 라이브 오피스 · 모바일 현장 기능 · 연간 간트 (Platform 1.7.0)
+
+브랜치 `claude/project-thread-9096ba`, 기준 커밋 `e0cfedb`(main, PR 30). 사용자 명세 「Platform 1.7.2」를 구현했다. 명세 기준인 Platform 1.7.1·Connect 0.7.0은 main에 없어 1.6.1 → 1.7.0으로 매겼다(Engine 2.1.0·Connect 0.6.0 유지). 열린 PR 31(비용 차트, 1.6.2 제안)과 같은 파일은 고치지 않았다. 먼저 병합되는 쪽 기준으로 번호를 다시 맞춘다. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.7.0, 결정은 [ADR 012](adr/012-mobile-connect-and-ui-prefs.md).
+
+- 자동: 루트 `python -m pytest -q` 291 passed(경고 2, Linux Python 3.13, 새 `tests/test_platform_170.py` 15개 포함). 세션 만료 문구가 바뀌어 `tests/test_v091.py`의 문구 확인 1줄을 새 문구로 고쳤다. dashboard `npm ci`·`npm run build` 성공(큰 번들 경고), `tsc -b` 통과, dist 갱신.
+- 모의 실행: `run.py --mode api --mock`에 합성 과제 5·마일스톤 8·병목 2·실행 이벤트 10을 넣고 Chromium 1440px와 iPhone 13 에뮬레이션으로 라이브 오피스, 캐릭터 꾸미기 저장, 연간 간트(분기 이동 포함), 판단함, 퀵 시트, 빠른 입력을 확인했다. 콘솔 오류 0(로컬 모의 계정의 Connect 403 제외), 모바일 가로 넘침 0(scrollWidth 390 = 화면 폭). 겹친 구역 이름·말풍선과 시각 표기는 화면을 보고 고쳤다.
+- 손댄 Codex 영역: `MyAiConnectionPage.tsx`의 Connect 패널에 모바일 잠금과 오류 시 목록 유지만 추가했다. PC 화면 흐름, Connect 서버 API, 관리자 콘솔, CostPanel은 그대로다.
+- 미검증: 실제 폰(iOS Safari 뒤로가기 몸짓, 카메라 캡처, 음성 인식 권한, 진동), PWA 백그라운드 복귀, 실제 Cloudflare Access 만료, 실사용 이벤트량에서의 오피스 성능, 실제 Windows 화면. `sloplint --render`는 이 환경에 없어 실행하지 못했다.
+- 범위 밖으로 남긴 것: 명세 2.4·3.1의 GPT·Claude 모델·Effort 개인 설정과 그 컨트롤(1.7.1 기능이 main에 없음), 사진의 지식창고 자동 등록(유료 비전 호출), 음성 메모의 AI 구조화(규칙 기반으로 대체).
+- 다음 행동: 폰 실사용 확인, Codex가 모델·Effort 설정 API를 올리면 퀵 시트에 연결, 음성 인식 외부 처리 허용 여부 결정.
+
+## 2026-12-14 KST · Claude Code · 대시보드 가독성 (Platform 1.6.1)
+
+브랜치 `claude/project-thread-258qkk`, 기준 커밋 `b980c96`(main, PR 28), 이후 main `6bd2e4b`(PR 29)를 합침. PR 27은 Codex가 PR 28에 선별 반영해 같은 브랜치를 최신 main에서 다시 시작했다. 처음 1.5.0 → 1.5.1로 올렸다가 PR 29(Platform 1.6.0, Engine 2.1.0, Connect 0.6.0)를 합치며 Platform 1.6.1로 다시 매겼다. Engine·Connect 번호는 PR 29 그대로. 사용자 승인 범위: 가독성 점검 R1~R9·R11·R12, `RD-AX_Readability_Asset_Pack` 적용, 합성 데이터 화면 녹화. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.6.1.
+
+- 자동: 루트 `python -m pytest -q` 273 passed(경고 2, Linux Python 3.13), PR 29 합친 뒤 276 passed, dashboard `npm ci`·`npm run build` 성공·dist 갱신, `tsc -b` 통과, `git diff --check` 통과.
+- 모의 실행: `--mock` 합성 과제 4·병목 3·마일스톤 3으로 Chromium 1440·1280·390px 확인, 콘솔 오류 0(로컬 모의 서버의 Connect 403 제외). 가입 승인 대기·Connect 미등록 화면은 응답을 바꿔 끼워 확인. 기능 사용법 영상 4편(아이디어방 만들기, 병목 보고, 정식 과제 발의, 내 PC 연결 코드 발급)은 저장소 밖 프로젝트 파일에 두었다. 내 PC 연결 영상의 서버 응답은 합성 값이다.
+- 손댄 Codex 영역: `context/AuthContext.tsx` 가입 화면(배경·일러스트·폼 위치), `MyAiConnectionPage.tsx` Connect 설치 안내 일러스트 1곳. 관리자 콘솔·비용 차트·ProviderAdmin은 그대로다.
+- 미검증: 실제 Windows 100%·125% 배율에서 아이콘 선명도(1배율 16px은 회로·펌웨어·기구·기획 아이콘이 뭉개져 18·16px 이상만 사용), 실제 폰, 운영 데이터량에서 글자 상향 후 표 줄바꿈, 화면 낭독기 실사용.
+- PR 29 병합 충돌: `MyAiConnectionPage.tsx`는 PR 29의 설치 안내 접기·PC 추가 흐름을 그대로 두고 등록 PC가 없을 때만 일러스트를 붙였다. 버전 파일·이력·현황은 양쪽 내용을 모두 남겼다.
+- 남은 일: R10 비용 차트 톤(Codex 다음 통합 후).
 
 ## 2026-12-14 KST · Codex · 아키텍처 동기화
 

@@ -24,7 +24,7 @@ RD-AX는 뷰티디바이스 선행연구팀이 아이디어를 공학적 구현�
 | 1.4 / 0.4 | 공급자별 연결 상태와 관리 화면 |
 | 1.5 / 0.5 | 서명된 설치 파일, 트레이, 자동 시작 선택, 업데이트 |
 | 1.6 / 0.6 | GPT 개인 구독과 사용자 승인 기반 Claude 웹 전환 |
-| 1.7 / 0.7 | [기기 작업 복구와 Slack 재시도, OpenAI 임베딩 전환](docs/adr/012-connect-recovery.md) · 사용량·비용 관리는 후속 |
+| 1.7 / 0.7 | [기기 작업 복구와 Slack 재시도, OpenAI 임베딩 전환](docs/adr/013-connect-recovery.md) · 사용량·비용 관리는 후속 |
 | 정식 / 1.0 | 실제 Windows·조직 인증·보안·복구 검증 후 배포 판단 |
 
 AX Engine 2.0의 검증 범위는 기능 확인이다. 2.1은 [개인 구독 경로](docs/adr/011-connect-personal.md)를 추가한다. 정량 벤치마크는 추후 진행한다. [MCP 자동화](docs/CONNECT_MCP_PLAN.md)는 제안 단계다.

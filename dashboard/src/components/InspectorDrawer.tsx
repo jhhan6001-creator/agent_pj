@@ -14,6 +14,8 @@ import SegmentedTrackBar from "./SegmentedTrackBar";
 import { elapsed } from "./AgentTelemetryPanel";
 import { Spark } from "./TeamPulseMatrix";
 import { clean } from "./ui";
+import { GuideApproval, GuideBottleneck } from "./GuideArt";
+import { StatusMark } from "./Glyphs";
 
 export type InspectKey = "active_projects" | "idea_rooms" | "pending_actions" | "bottlenecks" | "agent_runs" | `member:${string}`;
 
@@ -101,7 +103,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
     body = ideas.length === 0 ? <Row><span className="text-zinc-400">아이디어방이 없습니다. [+ 새 아이디어방] 또는 Slack 새 채널로 시작하세요.</span></Row>
       : ideas.map((p) => (
         <Row key={p.project_id}>
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full border border-zinc-500" />
+          <StatusMark shape="idle" className="text-zinc-500" title="아이디어방" />
           <button className="min-w-0 flex-1 text-left" onClick={() => onOpen(p.project_id)}>
             <div className="truncate text-zinc-100">{p.project_name}</div>
             <div className="truncate text-xs text-zinc-400">
@@ -114,10 +116,10 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
         </Row>
       ));
   } else if (inspect === "pending_actions") {
-    body = pending.length === 0 ? <Row><span className="text-zinc-400">판단·승인을 기다리는 항목이 없습니다.</span></Row>
+    body = pending.length === 0 ? <div className="px-4 py-6 text-center text-sm text-zinc-400"><GuideApproval size={240} /><p className="mt-2">판단·승인을 기다리는 항목이 없습니다. 단계 산출물이 준비되면 여기에서 확인하고 승인합니다.</p></div>
       : pending.map((a) => (
         <Row key={a.project_id}>
-          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${a.kind === "gate" ? "bg-[#E94F45]" : "bg-amber-500"}`} />
+          <StatusMark shape={a.kind === "gate" ? "stop" : "warn"} className={a.kind === "gate" ? "text-[#E94F45]" : "text-amber-500"} title={a.kind === "gate" ? "팀장 승인 필요" : "확인 필요"} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2"><span className="truncate text-zinc-100">{a.project_name}</span>
               <span className="shrink-0 text-xs text-zinc-400">{a.label}</span></div>
@@ -135,7 +137,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
     body = (
       <>
         <div className="sec-d">지연 경과일(D+N)이 긴 순서입니다. 빨간 점은 팀장 개입 필요 또는 해소 예정일 초과입니다.</div>
-        {items.length === 0 && <Row><span className="text-zinc-400">지금 걸려 있는 병목·지연이 없습니다.</span></Row>}
+        {items.length === 0 && <div className="px-4 py-6 text-center text-sm text-zinc-400"><GuideBottleneck size={240} /><p className="mt-2">지금 걸려 있는 병목·지연이 없습니다. 일이 막히면 아래 [병목·지연 보고]나 Slack에서 `@봇 병목 보고:`로 남기세요.</p></div>}
         {items.map((b) => (
           <div key={b.id} className="flex min-h-[3.4667rem] w-full items-start gap-3 px-4 py-3 text-sm">
             <span className="mt-2"><BnDot alert={b.alert} /></span>

@@ -1,7 +1,7 @@
 // v0.91: 모바일(<768px) 자동 전환 · 복귀 자동 재동기화 · 5초 실행 취소 · Cloudflare 세션 만료 배너
 // v0.85 이지템 선행연구팀 AX — 현황 홈(드릴다운 인스펙터) · 일정·병목 달력 · 과제 워크스페이스 · 리서치·근거 DB · 지식·기준 관리 · 내 AI 연결
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, useEventStream, type BusEvent, type Health, type Project } from "./api/client";
+import { api, useEventStream, type BusEvent, type ExecEvent, type Health, type Project } from "./api/client";
 import AppShell, { hashToRoute, routeToHash, type Route } from "./layouts/AppShell";
 import StatusHome from "./pages/StatusHome";
 import ProjectWorkspace from "./pages/ProjectWorkspace";
@@ -20,6 +20,17 @@ export interface Toast { id: number; text: string; tone: "info" | "ok" | "err"; 
 const TOAST_MS = 6000;
 const TOAST_OUT_MS = 220;
 
+/** 1.7.0: PWA 가 백그라운드에서 돌아왔을 때 멈춘 채 남은 등장·전환 애니메이션을 끝 상태로 보낸다 (무한 반복은 그대로) */
+export function finishStuckAnimations(): number {
+  if (typeof document === "undefined" || !document.getAnimations) return 0;
+  let n = 0;
+  for (const a of document.getAnimations()) {
+    const t = a.effect?.getComputedTiming();
+    if (t && t.endTime !== Infinity && a.playState !== "finished") { try { a.finish(); n += 1; } catch { /* 무한·취소된 애니메이션 */ } }
+  }
+  return n;
+}
+
 export default function App() {
   const { me, can, error: authError, reload: reloadAuth } = useAuth();
   const [route, setRoute] = useState<Route>(() => hashToRoute(location.hash));
@@ -27,6 +38,7 @@ export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const [tick, setTick] = useState(0);
   const [progress, setProgress] = useState<BusEvent[]>([]);
+  const [execs, setExecs] = useState<ExecEvent[]>([]); // 1.7.0 라이브 오피스
   const [toasts, setToasts] = useState<Toast[]>([]);
   const refreshTimer = useRef<number | undefined>(undefined);
 
@@ -64,6 +76,7 @@ export default function App() {
   const connected = useEventStream((e) => {
     if (e.type === "hello") return;
     if (e.type === "permissions") reloadAuth();
+    if (e.type === "execution") setExecs((x) => [...x.slice(-199), e as unknown as ExecEvent]);
     if (e.type === "progress" || e.type === "result" || e.type === "audit" || e.type === "bottleneck") {
       setProgress((p) => [...p.slice(-199), { ...e, created_at: e.created_at || new Date().toISOString() }]);
     }
@@ -81,6 +94,7 @@ export default function App() {
   useMobileReconnect(() => {
     api.health().then(setHealth).catch(() => undefined);
     bump();
+    finishStuckAnimations();
   });
 
   useEffect(() => {
@@ -119,7 +133,7 @@ export default function App() {
       {authError && <div className="mb-4 rounded-sm border border-rose-900/70 px-4 py-2 text-sm text-rose-300">{authError}</div>}
       {me && !me.active && <div className="mb-4 rounded-sm border border-rose-900/70 px-4 py-2 text-sm text-rose-300">비활성화된 계정입니다. 팀장에게 문의하세요.</div>}
       <PageEnter k={route.page === "project" ? `p/${route.id}` : route.page}>
-      {route.page === "home" && <StatusHome projects={projects} tick={tick} progress={progress} onOpen={open} toast={toast} reload={loadProjects} />}
+      {route.page === "home" && <StatusHome projects={projects} tick={tick} progress={progress} execs={execs} onOpen={open} toast={toast} reload={loadProjects} />}
       {route.page === "calendar" && <ScheduleCalendarPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "research" && <ResearchDbPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "models" && <MyAiConnectionPage toast={toast} />}

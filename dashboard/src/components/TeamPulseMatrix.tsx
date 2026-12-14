@@ -3,8 +3,13 @@ import { DISCIPLINE_LABEL, fmtAgo, type Pulse8, type PulseMember } from "../api/
 import { clean } from "./ui";
 import { SkeletonRows } from "./motion";
 import { EmptyTeamActivity } from "./EmptyArt";
+import { RoleIcon, StatusMark } from "./Glyphs";
 
-const DOT: Record<string, string> = { active: "bg-emerald-500", today: "bg-amber-500", idle: "bg-zinc-600" };
+const MARK: Record<string, { shape: "ok" | "warn" | "idle"; cls: string; label: string }> = {
+  active: { shape: "ok", cls: "text-emerald-500", label: "활동 중" }, today: { shape: "warn", cls: "text-amber-500", label: "오늘 활동" },
+  idle: { shape: "idle", cls: "text-zinc-500", label: "비활성" },
+};
+
 
 export function Spark({ values, days }: { values: number[]; days?: string[] }) {
   const max = Math.max(1, ...values);
@@ -38,15 +43,18 @@ export default function TeamPulseMatrix({ pulse, onMember, limit = 8 }: {
       <div className="divide-y divide-line">
         {members.map((m) => (
           <button key={m.key} onClick={() => onMember?.(m)} className="drow w-full text-left hover:bg-ink-850" title={clean(m.last_summary)}>
-            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[m.status]} ${m.status === "active" ? "live-dot" : ""}`} />
-            <span className="w-24 shrink-0 truncate text-zinc-200">
-              {m.name}{m.discipline && <span className="text-zinc-400"> ({DISCIPLINE_LABEL[m.discipline] ?? m.discipline})</span>}
+            <StatusMark shape={MARK[m.status]?.shape ?? "idle"} className={MARK[m.status]?.cls ?? "text-zinc-500"}
+              live={m.status === "active"} title={MARK[m.status]?.label} />
+            <span className="flex w-36 shrink-0 items-center gap-1.5 text-zinc-200">
+              <span className="truncate">{m.name}</span>
+              {m.discipline && <span className="inline-flex shrink-0 items-center gap-1 text-xs text-zinc-400">
+                <RoleIcon role={m.discipline} size={16} />{DISCIPLINE_LABEL[m.discipline] ?? m.discipline}</span>}
             </span>
             <Spark values={m.daily ?? []} days={pulse?.days} />
             <span className="w-20 shrink-0 truncate text-xs text-zinc-400 max-md:hidden">{m.channels[0] ?? "-"}</span>
             <span className="min-w-0 flex-1 truncate text-xs text-zinc-400">{clean(m.last_summary) || "-"}</span>
             {(m.byok_providers?.length ?? 0) > 0 && <span className="tag shrink-0 max-md:hidden" title="개인 API 키 연결됨">BYOK</span>}
-            <span className="mono w-16 shrink-0 whitespace-nowrap text-right text-zinc-400">{m.last_at ? fmtAgo(m.last_at) : "-"}</span>
+            <span className="mono td-num w-20 shrink-0 text-zinc-400">{m.last_at ? fmtAgo(m.last_at) : "-"}</span>
           </button>
         ))}
         {!members.length && (pulse ? <div className="px-4 py-6 text-center text-sm text-zinc-400"><div className="mb-3"><EmptyTeamActivity /></div>활동 기록이 없습니다. 관리자 화면에서 팀원(Slack ID ↔ 이메일)을 등록하세요.</div>

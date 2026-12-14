@@ -11,7 +11,7 @@
 
 ## 서버 준비
 
-- Platform 1.7.0 소스와 dashboard/dist, connect/windows를 함께 설치한다. 기존 1.0.1 서버에는 Connect 경로가 없다. AX Engine 2.1.1을 사용한다.
+- Platform 1.7.2 소스와 dashboard/dist, connect/windows를 함께 설치한다. 기존 1.0.1 서버에는 Connect 경로가 없다. AX Engine 2.1.1을 사용한다.
 - 기존 인증된 대시보드에서 팀원 이메일을 등록하고 개인 AI 사용 권한을 부여한다. LEAD_EMAILS에 등록된 팀장도 사용 가능하다. 로컬 관리자 접속은 설정된 첫 팀장 주소를 사용한다.
 - 대시보드에는 회사 로그인을 적용한다. 외부 환경에서는 Cloudflare Access JWT 발급자·대상을 설정해 검증하고 프록시를 거치지 않는 외부 원본 접근은 차단한다.
 - 다른 PC에서 접속하려면 기존 PUBLIC_WORKER_URL을 확인한다. 예를 들어 `wss://pc.example.org/ws/worker`이면 Connect 주소는 `https://pc.example.org`이다. 미지정 시 PUBLIC_MCP_URL, PUBLIC_URL 순서로 호스트를 결정한다. 로컬 기본값은 같은 PC의 루프백 전용이다.

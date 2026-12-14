@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { EMPTY_ART, type EmptyArtKind } from "./EmptyArt";
 import type { NodeStatus, Signal } from "../api/client";
+import { StatusMark, type MarkShape } from "./Glyphs";
 
-export const SIGNAL_META: Record<Signal, { label: string; dot: string; text: string; ring: string }> = {
-  ok: { label: "정상", dot: "bg-emerald-500", text: "text-zinc-400", ring: "" },
-  review_rejected: { label: "보완 필요", dot: "bg-amber-500", text: "text-amber-300/90", ring: "" },
-  gate_waiting: { label: "팀장 승인 대기", dot: "bg-rose-500", text: "text-rose-300/90", ring: "" },
+export const SIGNAL_META: Record<Signal, { label: string; dot: string; text: string; ring: string; shape: MarkShape; mark: string }> = {
+  ok: { label: "정상", dot: "bg-emerald-500", text: "text-zinc-300", ring: "", shape: "ok", mark: "text-emerald-500" },
+  review_rejected: { label: "보완 필요", dot: "bg-amber-500", text: "text-amber-300/90", ring: "", shape: "warn", mark: "text-amber-500" },
+  gate_waiting: { label: "팀장 승인 대기", dot: "bg-rose-500", text: "text-rose-300/90", ring: "", shape: "stop", mark: "text-rose-500" },
 };
 
 /** v0.7: 알약 배지 대신 점 + 텍스트 (Anti-Slop) */
@@ -13,7 +14,7 @@ export function SignalBadge({ signal }: { signal: Signal }) {
   const m = SIGNAL_META[signal] ?? SIGNAL_META.ok;
   return (
     <span className={`inline-flex items-center gap-1.5 text-xs ${m.text}`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${m.dot}`} />
+      <StatusMark shape={m.shape} className={m.mark} />
       {m.label}
     </span>
   );
@@ -37,7 +38,9 @@ export function StatusPill({ status }: { status: NodeStatus }) {
   const m = STATUS_META[status] ?? STATUS_META.idle;
   const tone = /rose/.test(m.cls) ? "text-rose-300/90" : /amber|orange/.test(m.cls) ? "text-amber-300/90"
     : /emerald/.test(m.cls) ? "text-emerald-300/90" : "text-zinc-400";
-  return <span className={`text-xs ${tone}`}>{m.label}</span>;
+  const shape: MarkShape = /rose/.test(m.cls) ? "stop" : /amber|orange/.test(m.cls) ? "warn" : /emerald/.test(m.cls) ? "ok"
+    : status === "running" || status === "reviewing" ? "run" : "idle";
+  return <span className={`inline-flex items-center gap-1.5 text-xs ${tone}`}><StatusMark shape={shape} />{m.label}</span>;
 }
 
 export function Card({ title, icon, right, children, className = "" }: {
@@ -99,7 +102,7 @@ export function GuideCard({ title, children, icon = null }: { title: ReactNode; 
         {icon && <div className="mt-0.5 leading-none text-zinc-400">{icon}</div>}
         <div>
           <div className="font-semibold text-zinc-100">{title}</div>
-          {children && <div className="mt-1.5 space-y-1 text-xs text-zinc-400">{children}</div>}
+          {children && <div className="readable mt-1.5 space-y-1 text-sm text-zinc-400">{children}</div>}
         </div>
       </div>
     </div>
