@@ -426,6 +426,10 @@ class _Client:
     async def users_info(self, user):
         return {"user": {"name": user}}
 
+    async def files_upload_v2(self, **kw):  # Engine 2.4 부터 회로도 SVG/PNG 도 올린다
+        self.uploads = getattr(self, "uploads", []) + [kw]
+        return {"ok": True, "files": []}
+
     async def conversations_info(self, channel):
         return {"channel": {"name": "rf"}}
 

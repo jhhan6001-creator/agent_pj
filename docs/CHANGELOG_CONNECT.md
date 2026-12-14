@@ -1,5 +1,12 @@
 # RD-AX Connect 변경 이력
 
+## 0.9.1 · 트레이 업데이트 실패 수정 · Claude 코드 붙여넣기 로그인
+
+- 원인: 트레이 「업데이트 확인」과 Install.cmd는 Windows에 기본으로 있는 .NET Framework 컴파일러(`csc.exe`, C# 5)로 소스를 빌드한다. 0.8.0과 0.9.0 소스에는 C# 5가 허용하지 않는 `catch` 블록 안의 `await`가 있어 PC에서 컴파일이 실패했고(CS1985), 0.8.0은 이유 없이 「업데이트하지 못했습니다」만 보여 줬다. 이 환경의 Mono 컴파일러(`mcs -langversion:5`)는 이 규칙을 검사하지 않아 놓쳤다. 이제 Roslyn `csc /langversion:5`로 확인하고, 같은 실수를 막는 자동 검사(`tests/test_platform_191.py`)를 넣었다.
+- 업데이트가 실패하면 예외 종류를 창에 보여 주고 `%LOCALAPPDATA%\RD-AX Connect\update.log`에 이유(컴파일러 출력 · 해시 불일치 · 버전 불일치)를 남긴다.
+- 0.8.0 · 0.9.0 PC는 트레이 업데이트가 계속 실패하므로 한 번만 대시보드 「내 PC」 탭의 설치 파일로 다시 설치한다(트레이에서 종료 → ZIP 압축 풀기 → Install.cmd). 0.9.1부터는 트레이 업데이트가 동작한다.
+- Claude 로그인: 확인 창과 보이는 콘솔 대신 공식 `claude auth login --claudeai`를 창 없이 실행(BROWSER=true)하고 출력된 claude.ai 주소를 대시보드로 보낸 뒤, 대시보드에서 붙여 넣은 코드를 2초마다 받아 CLI 입력으로 넘긴다. 9분 안에 코드가 없거나 대시보드에서 취소하면 멈춘다.
+
 ## 0.9.0 · Claude 한 번 클릭 연결 · Claude Code로 AX 작업 · 모델과 노력 정도
 
 - 대시보드 「Claude 연결」 「계정 다시 읽기」 요청(`kind` login · status)을 처리한다. status는 창 없이 `claude auth status --json` · `codex login status`를 읽어 보낸다. login은 이미 로그인돼 있으면 바로 보고하고, 아니면 확인 창 뒤 공식 `claude auth login --claudeai`(Codex는 `codex login`)를 보이는 콘솔로 실행해 최대 9분 기다린 뒤 다시 보고한다. Claude Code가 없으면 Anthropic 공식 설치 명령(`irm https://claude.ai/install.ps1 | iex`)을 PowerShell 창으로 열지 묻는다.

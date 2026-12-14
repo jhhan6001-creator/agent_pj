@@ -708,7 +708,7 @@ function ClaudeCard({ pc, pcError, toast, reload, onOpenPc }: { pc: ConnectStatu
     wantRoute.current = true;
     if (loggedIn) { await api.routeConnect(device.id); wantRoute.current = false; return; }
     await api.connectAccount(device.id, "claude", "login");
-  }, loggedIn ? undefined : "PC 화면을 확인하세요. Claude 로그인 창이 열립니다.");
+  }, loggedIn ? undefined : "Claude 로그인 주소를 준비합니다. 잠시만 기다리세요.");
   const refreshAcct = () => device && act("status", () => api.connectAccount(device.id, "claude", "status"), "PC에서 Claude 로그인 상태를 다시 읽습니다.");
   const check = () => device && act("check", () => api.checkConnect(device.id, "claude"), "PC에서 Connect의 ‘AI 요청 확인’을 눌러 승인하세요.");
   const stopUse = () => {
@@ -717,7 +717,7 @@ function ClaudeCard({ pc, pcError, toast, reload, onOpenPc }: { pc: ConnectStatu
   };
   const lastCheck = pc?.checks?.claude;
 
-  const pill = waiting ? <StatePill s="busy">PC에서 로그인 중</StatePill> : on ? <StatePill s="done">연결 완료</StatePill>
+  const pill = waiting ? <StatePill s="busy">로그인 중</StatePill> : on ? <StatePill s="done">연결 완료</StatePill>
     : loggedIn ? <StatePill s="warn">사용 꺼짐</StatePill> : <StatePill s="off">미연결</StatePill>;
 
   let body: ReactNode;
@@ -740,12 +740,8 @@ function ClaudeCard({ pc, pcError, toast, reload, onOpenPc }: { pc: ConnectStatu
     <ModelPicker provider="claude" pc={pc} toast={toast} onSaved={reload} />
     <p className="text-xs leading-relaxed text-zinc-400">AX 작업은 내 PC의 Claude Code가 처리합니다. 요청마다 PC에서 실행과 결과 공유를 한 번씩 승인합니다. PC가 꺼져 있으면 Claude 작업은 멈추고 팀 API로 몰래 넘기지 않습니다.</p>
   </>;
-  else if (waiting) body = <ol className="space-y-3 rounded-md border border-line-strong bg-ink-950 p-4 text-sm">
-    <li className="text-zinc-100"><b className="mono mr-2 text-zinc-400">1</b>{device?.hostname} 화면에 뜬 RD-AX Connect 창 <b>‘Claude 로그인 창을 열까요?’</b>에서 [예]</li>
-    <li className="text-zinc-100"><b className="mono mr-2 text-zinc-400">2</b>열린 브라우저에서 내 Claude 계정으로 로그인 → [승인]</li>
-    <li className="flex items-center text-zinc-300"><b className="mono mr-2 text-zinc-400">3</b><Loader2 className="mr-2 h-4 w-4 animate-spin" />끝나면 여기에 계정이 뜨고 ‘연결 완료’로 바뀝니다 (최대 10분)</li>
-    <li className="pt-1"><button className="btn-ghost touch text-xs" onClick={() => act("cancel", () => api.clearConnect(device!.id, job!.id))}>요청 취소</button></li>
-  </ol>;
+  else if (waiting) body = <ClaudeCodeSteps device={device!} job={job!} toast={toast} reload={reload}
+    onCancel={() => act("cancel", () => api.clearConnect(device!.id, job!.id))} />;
   else if (!devices.length) body = <>
     <p className="text-sm leading-relaxed text-zinc-300">Claude는 Anthropic 약관상 이지템 AX 서버에서 대신 로그인할 수 없어 <b className="text-zinc-100">내 PC</b>에서 공식 로그인 창으로 연결합니다. 처음 한 번만 PC 프로그램을 설치하세요.</p>
     {mobile ? <p className="text-sm text-zinc-400">PC 등록은 회사 PC의 대시보드에서 진행하세요.</p> : <PairSteps data={pc} toast={toast} onChanged={reload} />}
@@ -755,7 +751,7 @@ function ClaudeCard({ pc, pcError, toast, reload, onOpenPc }: { pc: ConnectStatu
       ? "이번 한 번만 ‘내 PC’ 탭의 설치 파일로 다시 설치하세요." : "PC 작업 표시줄의 RD-AX Connect 아이콘 → ‘업데이트 확인’을 누르세요."}</p>
     : <p className="text-sm leading-relaxed text-zinc-300">등록한 PC({devices.map((d) => d.hostname).join(", ")})가 꺼져 있습니다. PC에서 RD-AX Connect를 켜면 바로 연결할 수 있습니다.</p>;
   else body = <>
-    <p className="text-sm leading-relaxed text-zinc-300">버튼을 누르면 <b className="text-zinc-100">{device.hostname}</b>에서 Claude 공식 로그인 창이 열립니다. 로그인만 하면 계정이 자동으로 표시됩니다. 비밀번호 · 토큰은 PC 밖으로 나가지 않습니다.</p>
+    <p className="text-sm leading-relaxed text-zinc-300">GPT와 같은 방식입니다. Claude 로그인 페이지에서 로그인한 뒤 나온 코드를 여기 붙여 넣으면 끝납니다. 로그인은 <b className="text-zinc-100">{device.hostname}</b>의 공식 Claude Code가 처리하고, 로그인 정보는 그 PC에만 저장됩니다.</p>
     {acct && !acct.installed ? null : job && job.state !== "complete" && <p className="text-sm text-amber-300">{job.state === "decline" ? "PC에서 로그인을 취소했습니다." : "PC에서 로그인을 마치지 못했습니다."} 다시 눌러 주세요.</p>}
     {acct && !acct.installed && <div className="space-y-2 text-sm">
       <p className="text-amber-300">이 PC에 Claude Code가 없습니다. PC에 뜬 안내대로 설치하거나 PowerShell에 아래 한 줄을 붙여 넣은 뒤 다시 누르세요.</p>
@@ -779,6 +775,49 @@ function ClaudeCard({ pc, pcError, toast, reload, onOpenPc }: { pc: ConnectStatu
       </> : undefined}>
       {body}
     </CardShell>
+  );
+}
+
+/** Platform 1.9.1: Claude 로그인 — GPT 와 같은 ①②③. 주소는 PC의 공식 `claude auth login` 이 출력한 것,
+ *  붙여 넣은 코드는 서버 메모리를 거쳐 그 CLI 의 입력으로만 들어간다(저장 · 기록 없음). */
+function ClaudeCodeSteps({ device, job, toast, reload, onCancel }: {
+  device: ConnectStatus["devices"][number]; job: NonNullable<ConnectStatus["devices"][number]["job"]>;
+  toast: Toast; reload: () => void; onCancel: () => void;
+}) {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const Num = ({ n }: { n: number }) => <span className="mono mr-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line-strong text-xs text-zinc-300">{n}</span>;
+  const submit = async () => {
+    if (!code.trim()) return;
+    setBusy(true);
+    try { await api.claudeLoginCode(device.id, job.id, code.trim()); setCode(""); toast("코드를 PC로 보냈습니다. 확인 중입니다.", "info"); reload(); }
+    catch (e: any) { toast(e.message, "err"); } finally { setBusy(false); }
+  };
+  return (
+    <div className="space-y-3 rounded-md border border-line-strong bg-ink-950 p-4">
+      {!job.login_url ? (
+        <div className="flex items-center gap-2 text-sm text-zinc-300"><Loader2 className="h-4 w-4 animate-spin" />{device.hostname}에서 Claude 로그인 주소를 준비하는 중… (PC의 RD-AX Connect가 켜져 있어야 합니다)</div>
+      ) : job.code_sent ? (
+        <div className="flex items-center gap-2 text-sm text-zinc-200"><Loader2 className="h-4 w-4 animate-spin" />로그인 확인 중… 끝나면 계정이 표시되고 ‘연결 완료’로 바뀝니다.</div>
+      ) : (
+        <>
+          <div className="flex items-center text-sm text-zinc-100"><Num n={1} />Claude 로그인 페이지에서 내 Claude 계정으로 로그인하세요</div>
+          <a className="btn-primary touch inline-flex" href={job.login_url} target="_blank" rel="noopener noreferrer">
+            <ExternalLink className="h-4 w-4" />Claude 로그인 페이지 열기</a>
+          <div className="flex items-center text-sm text-zinc-100"><Num n={2} />[Authorize] 후 화면에 나온 코드를 복사해 붙여 넣으세요</div>
+          <input className="input mono" autoComplete="off" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)}
+            placeholder="claude.ai 에 표시된 인증 코드" onKeyDown={(e) => { if (e.key === "Enter") submit(); }} aria-label="Claude 인증 코드" />
+          <div className="flex items-center gap-2">
+            <Num n={3} />
+            <button className="btn-primary touch" disabled={!code.trim() || busy} onClick={submit}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}연결 완료</button>
+          </div>
+        </>
+      )}
+      <div className="flex items-center gap-2 border-t border-line pt-3 text-xs text-zinc-400">
+        <span>코드는 한 번만 쓰이고 저장되지 않습니다.</span>
+        <button className="btn-ghost touch ml-auto px-2 py-1 text-xs" onClick={onCancel} disabled={job.state === "running" && !!job.code_sent}>취소</button>
+      </div>
+    </div>
   );
 }
 

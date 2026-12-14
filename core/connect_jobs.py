@@ -3,10 +3,12 @@ from collections import defaultdict
 from contextlib import closing
 from dataclasses import dataclass, asdict
 import asyncio
+import re
 import secrets
 from threading import Lock
 import time
 from typing import Literal
+from urllib.parse import urlsplit
 
 from fastapi import Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
@@ -61,6 +63,30 @@ class AccountReport(BaseModel):
     items: list[AccountItem] = Field(default_factory=list, max_length=4)
 
 
+class LoginStep(BaseModel):
+    action: Literal["url", "code"]
+    answer: str = Field(default="", max_length=4096)
+
+
+class LoginCode(BaseModel):
+    job: str = Field(pattern=r"^[a-f0-9]{32}$")
+    code: str = Field(min_length=1, max_length=2048)
+
+
+LOGIN_HOSTS = re.compile(r"^(?:[a-z0-9-]+\.)*(?:claude\.ai|claude\.com|anthropic\.com)$")
+LOGIN_CODE = re.compile(r"^[\x21-\x7e]{4,2048}$")
+
+
+def login_url_ok(url: str) -> bool:
+    """공식 CLI 가 출력한 Anthropic 로그인 주소만 대시보드에 보여 준다."""
+    try:
+        u = urlsplit(url)
+    except ValueError:
+        return False
+    return (u.scheme == "https" and not u.username and not u.password and u.port is None and len(url) <= 4096
+            and not any(c.isspace() for c in url) and bool(LOGIN_HOSTS.match((u.hostname or "").lower())))
+
+
 class ClientInfo(BaseModel):
     version: str = ""
 
@@ -84,6 +110,11 @@ class Job:
     kind: str = "ask"  # Platform 1.9.0: ask(질문) · check(응답 확인) · login(PC에서 공식 로그인 열기) · status(계정 상태 읽기)
     model: str = ""
     effort: str = ""
+    # Platform 1.9.1 Claude 로그인 코드 붙여넣기: PC의 공식 `claude auth login` 이 보여 준 claude.ai 주소와,
+    # 사용자가 붙여 넣은 1회용 코드(메모리에만, PC가 가져가면 바로 지움 · 로그 · DB 저장 없음)
+    login_url: str = ""
+    login_code: str = ""
+    code_sent: bool = False
 
 
 class Jobs:
@@ -120,7 +151,7 @@ class Jobs:
     def status(self, device):
         with self.lock:
             job = self.current(device)
-            return {k: v for k, v in asdict(job).items() if k != "expires"} if job else None
+            return {k: v for k, v in asdict(job).items() if k not in ("expires", "login_code")} if job else None
 
     def forget(self, device):
         with self.lock:
@@ -287,6 +318,25 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             jobs.items[device_id] = job
         return {"id": job.id}
 
+    @app.post("/api/me/connect/devices/{device_id}/login-code", dependencies=[Depends(rate_limited)])
+    def submit_login_code(device_id: str, data: LoginCode, request: Request):
+        """Platform 1.9.1: claude.ai 가 보여 준 1회용 코드를 내 PC의 `claude auth login` 으로 넘긴다.
+        코드는 서버 메모리에 PC가 가져갈 때까지만 있고(최대 10분), 기록 · 로그 · DB 에 남기지 않는다."""
+        email = owner(request)
+        code = data.code.strip()
+        if not LOGIN_CODE.match(code):
+            raise HTTPException(422, "claude.ai 에 표시된 코드를 공백 없이 붙여 넣으세요.")
+        with closing(connect(db)) as conn, jobs.lock:
+            owned(conn, email, device_id)
+            job = jobs.current(device_id)
+            if not job or job.id != data.job or job.kind != "login" or job.provider != "claude" \
+                    or job.state != "running" or not job.login_url:
+                raise HTTPException(409, "로그인 요청이 만료되었습니다. ‘Claude 연결’을 다시 누르세요.")
+            if job.code_sent:
+                raise HTTPException(409, "이미 코드를 보냈습니다. 다시 하려면 ‘Claude 연결’을 다시 누르세요.")
+            job.login_code, job.code_sent = code, True
+        return {"ok": True}
+
     @app.put("/api/me/connect/models")
     def set_models(data: ModelChoice, request: Request):
         email = owner(request)
@@ -316,7 +366,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         with closing(connect(db)) as conn, jobs.lock:
             owned(conn, email, device_id)
             job = jobs.current(device_id)
-            if not job or job.id != job_id or job.state == "running":
+            # 1.9.1: Claude 로그인 대기는 실행 중이어도 취소할 수 있다 (PC는 코드 대신 409 를 받고 멈춘다)
+            if not job or job.id != job_id or (job.state == "running" and job.kind != "login"):
                 raise HTTPException(409, "이미 실행 중이거나 만료되었습니다.")
             del jobs.items[device_id]
         return {"ok": True}
@@ -339,6 +390,23 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             return {"email": row["email"], "job": job.id, "prompt": job.prompt, "provider": job.provider,
                     "check": bool(job.check), "kind": job.kind, "model": job.model, "effort": job.effort
                     } if job and job.state == "pending" else {"email": row["email"]}
+
+    @app.post(pc + "/{job_id}/login")
+    def login_step(job_id: str, data: LoginStep, request: Request):
+        """Connect 0.9.1: url = CLI 가 출력한 로그인 주소 등록, code = 사용자가 붙여 넣은 코드 한 번 가져가기."""
+        with closing(connect(db)) as conn, jobs.lock:
+            row = identify(conn, request)
+            job = jobs.current(row["id"])
+            if not job or job.id != job_id or job.kind != "login" or job.provider != "claude" or job.state != "running":
+                raise HTTPException(409, "만료되었거나 이미 처리했습니다.")
+            if data.action == "url":
+                url = data.answer.strip()
+                if not login_url_ok(url):
+                    raise HTTPException(422, "Anthropic 로그인 주소가 아닙니다.")
+                job.login_url = url
+                return {"ok": True}
+            code, job.login_code = job.login_code, ""
+            return {"ok": True, "code": code}
 
     @app.post(pc + "/{job_id}")
     def decide(job_id: str, data: Decision, request: Request):

@@ -1,6 +1,6 @@
 # 015 · Claude 구독 한 번 클릭 연결과 계정 표시
 
-상태: 시험 적용 · 2026-12-14 · Platform 1.9.0 / Connect 0.9.0
+상태: 시험 적용 · 2026-12-14 · Platform 1.9.0 / Connect 0.9.0, 1.9.1 / 0.9.1에서 코드 붙여넣기로 변경
 
 ## 결정
 
@@ -8,6 +8,12 @@
 - PC는 `claude auth status --json`의 로그인 여부 · 인증 방식 · 이메일 · 요금제와 CLI 버전만 보낸다(`connect_accounts`). 본인 화면에만 보이고 관리자 콘솔 · 다른 팀원에게는 보이지 않는다.
 - Claude AX 작업은 그 PC의 Claude Code 인쇄 모드로 실행하고, 요청마다 PC에서 실행과 결과 공유를 승인한다. 도구 · MCP · 세션 저장은 끈다. PC가 꺼져 있으면 Claude 작업은 실패로 끝내고 팀 API로 조용히 넘기지 않는다.
 - 모델 · 노력 정도는 서버와 PC 양쪽의 허용 목록(`core/ai_prefs.py`, `Connect.cs SafeModel/SafeEffort`)으로만 고른다.
+
+## 1.9.1 변경 · 코드 붙여넣기
+
+사용자가 GPT와 같은 코드 입력 방식을 원해 바꿨다. 로그인 실행 주체는 그대로 팀원 PC의 수정하지 않은 공식 Claude Code다. PC가 `claude auth login --claudeai`를 창 없이 실행하고 CLI가 출력한 claude.ai 주소(호스트 검사)를 대시보드에 보여 준다. 사용자가 claude.ai에서 받은 1회용 인증 코드를 대시보드에 붙여 넣으면 서버는 그것을 메모리에 잠시 들고 있다가 PC가 가져가는 즉시 지운다. PC는 그 코드를 CLI 표준 입력으로만 넘긴다(T3 Code `ClaudeAuth.ts`와 같은 방식). 서버는 로그인 토큰 · 세션을 받거나 저장하지 않고 Claude 요청을 대신 보내지 않는다. 1회용 코드가 서버를 한 번 거쳐 가는 점은 남는 위험이라 로그 · DB · 화면 응답에서 빼고, 본인 계정 · 본인 PC의 진행 중 로그인에만 받는다. 이 컨테이너의 Claude Code 2.1.346에서 `BROWSER=true claude auth login --claudeai`가 주소를 출력하고 `Paste code here if prompted >`로 표준 입력을 기다리는 것을 확인했다. Windows에서 같은 동작인지는 미검증이다.
+
+사용자는 "약관을 무시하고"라고 했지만 서버가 Claude 로그인을 직접 받는 방식은 만들지 않았다. 화면에서 보이는 단계는 GPT와 같고, 차이는 로그인이 서버 대신 본인 PC에서 끝난다는 점뿐이다.
 
 ## 배경
 
