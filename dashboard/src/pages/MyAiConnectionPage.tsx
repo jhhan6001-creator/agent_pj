@@ -500,7 +500,7 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
 }
 
 const jobLabel: Record<string, string> = {
-  pending: "승인 대기 · PC에서 Connect의 ‘AI 요청 확인’을 누르세요.",
+  pending: "PC 확인 대기 · Connect가 요청을 받으면 알림이 표시됩니다.",
   running: "실행 또는 결과 공유 검토 중 · 중복 요청하지 마세요.",
   decline: "PC에서 실행을 거절했습니다.",
   withheld: "PC에서 결과를 공유하지 않았습니다.",
