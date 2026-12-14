@@ -4,19 +4,25 @@ import type { AgentLook, ExecEvent } from "../../api/client";
 export type Zone = "plan" | "research" | "lab" | "review" | "lounge";
 export type OfficeState = "working" | "review" | "research" | "idle" | "error";
 
-export interface AgentMeta { id: string; label: string; en: string; home: Zone; color: string; shape: "circle" | "square" | "triangle" | "diamond" | "hex" }
+/** Platform 1.8.1 역할별 기본 복장: 상의 · 머리 · 손에 든 소품 (사용자 소품이 머리 자리를 쓰면 머리 복장은 숨긴다) */
+export type Torso = "polo" | "blazer" | "suit" | "cardigan" | "labcoat" | "hoodie" | "safety" | "shirt" | "scarf" | "knitvest";
+export type HeadWear = "" | "headset" | "glasses" | "goggles" | "helmet" | "beret";
+export type Prop = "" | "clipboard" | "tablet" | "book" | "probe" | "laptop" | "caliper" | "checklist" | "palette" | "calendar";
+export interface Outfit { torso: Torso; head: HeadWear; prop: Prop; desc: string }
+
+export interface AgentMeta { id: string; label: string; en: string; home: Zone; color: string; shape: "circle" | "square" | "triangle" | "diamond" | "hex"; outfit: Outfit }
 
 export const OFFICE_AGENTS: AgentMeta[] = [
-  { id: "router", label: "작업 배분", en: "Router", home: "plan", color: "#A1A1AA", shape: "diamond" },
-  { id: "planner", label: "기획", en: "Planner", home: "plan", color: "#D6C7A1", shape: "square" },
-  { id: "strategist", label: "사업 전략", en: "Strategist", home: "plan", color: "#C4B5FD", shape: "triangle" },
-  { id: "researcher", label: "리서치", en: "Researcher", home: "research", color: "#60A5FA", shape: "circle" },
-  { id: "hw_eng", label: "회로", en: "HW Eng", home: "lab", color: "#01B2BA", shape: "square" },
-  { id: "fw_eng", label: "펌웨어", en: "FW Eng", home: "lab", color: "#73B956", shape: "hex" },
-  { id: "me_eng", label: "기구", en: "ME Eng", home: "lab", color: "#94A3B8", shape: "triangle" },
-  { id: "reviewer", label: "기술 검토", en: "Reviewer", home: "review", color: "#E4E4E7", shape: "circle" },
-  { id: "ppt_builder", label: "보고서(PPT)", en: "PPT Builder", home: "review", color: "#F9A8D4", shape: "square" },
-  { id: "pmo_wbs", label: "일정·WBS", en: "PMO", home: "review", color: "#FCD34D", shape: "diamond" },
+  { id: "router", label: "작업 배분", en: "Router", home: "plan", color: "#A1A1AA", shape: "diamond", outfit: { torso: "polo", head: "headset", prop: "", desc: "폴로셔츠 · 헤드셋" } },
+  { id: "planner", label: "기획", en: "Planner", home: "plan", color: "#D6C7A1", shape: "square", outfit: { torso: "blazer", head: "", prop: "clipboard", desc: "블레이저 · 클립보드" } },
+  { id: "strategist", label: "사업 전략", en: "Strategist", home: "plan", color: "#C4B5FD", shape: "triangle", outfit: { torso: "suit", head: "", prop: "tablet", desc: "정장 · 넥타이 · 태블릿" } },
+  { id: "researcher", label: "리서치", en: "Researcher", home: "research", color: "#60A5FA", shape: "circle", outfit: { torso: "cardigan", head: "glasses", prop: "book", desc: "카디건 · 안경 · 책" } },
+  { id: "hw_eng", label: "회로", en: "HW Eng", home: "lab", color: "#01B2BA", shape: "square", outfit: { torso: "labcoat", head: "goggles", prop: "probe", desc: "실험 가운 · 보안경 · 프로브" } },
+  { id: "fw_eng", label: "펌웨어", en: "FW Eng", home: "lab", color: "#73B956", shape: "hex", outfit: { torso: "hoodie", head: "", prop: "laptop", desc: "후드티 · 노트북" } },
+  { id: "me_eng", label: "기구", en: "ME Eng", home: "lab", color: "#94A3B8", shape: "triangle", outfit: { torso: "safety", head: "helmet", prop: "caliper", desc: "안전 조끼 · 안전모 · 캘리퍼스" } },
+  { id: "reviewer", label: "기술 검토", en: "Reviewer", home: "review", color: "#E4E4E7", shape: "circle", outfit: { torso: "shirt", head: "glasses", prop: "checklist", desc: "셔츠 · 안경 · 체크리스트" } },
+  { id: "ppt_builder", label: "보고서(PPT)", en: "PPT Builder", home: "review", color: "#F9A8D4", shape: "square", outfit: { torso: "scarf", head: "beret", prop: "palette", desc: "스카프 · 베레모 · 팔레트" } },
+  { id: "pmo_wbs", label: "일정·WBS", en: "PMO", home: "review", color: "#FCD34D", shape: "diamond", outfit: { torso: "knitvest", head: "", prop: "calendar", desc: "니트 조끼 · 일정표" } },
 ];
 
 export const ZONES: { id: Zone; label: string; sub: string }[] = [
