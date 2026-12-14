@@ -1,3 +1,4 @@
+import { EmptyAiDisconnected, EmptyOffline } from "../components/EmptyArt";
 // v0.92 내 AI 연결 — PC 무설치 · 브라우저 로그인 한 번으로 내 ChatGPT(GPT) · Google Gemini 구독 연결 (Claude 는 지원 안 함)
 //  1순위 서버 호스팅 내 AI 구독 (팀원별 격리 프로필) · 2순위 개인 API 키(BYOK) · 3순위 팀 공용 백업 키
 //  - GPT 카드: [브라우저로 연결] → ① 1회용 코드 복사 ② OpenAI 인증 페이지 새 창 ③ 완료 대기 (2초 폴링)
@@ -367,12 +368,24 @@ function ConnectPanel({ toast }: { toast: Toast }) {
         title={`RD-AX Connect${data ? " v" + data.version : ""} · 내 PC`}
         desc="PC에서 실행과 결과 공유를 각각 승인합니다. 설치 후 창을 닫아도 트레이에서 연결을 유지합니다." />
       <div className="space-y-3 px-6 py-4 text-sm">
+        {error && !navigator.onLine && <EmptyOffline />}
         {error && <p role="alert" className="text-amber-300">{error} <button className="btn-ghost" onClick={refresh}>다시 확인</button></p>}
         {!error && !data && <p>등록된 PC 확인 중…</p>}
         {data && !data.server && <p>관리자에게 HTTPS 연결 주소 설정을 요청하세요.</p>}
         {data?.server && <>
           <div className="flex flex-wrap items-center gap-3">
+            <strong>1. Connect 설치</strong>
             <a className="btn-ghost" href={data.setup ? "/api/me/connect/setup" : "/api/me/connect/download"}><Download className="h-4 w-4" />{data.setup ? "Windows 설치 EXE" : "Windows 설치 ZIP"}</a>
+            <span className="text-xs text-zinc-400">{data.setup ? "설치 파일을 실행하세요." : "압축을 풀고 Install.cmd를 실행하세요."} 이미 설치했다면 2단계부터 진행하세요.</span>
+          </div>
+          <div className="max-w-lg space-y-2">
+            <strong>2. 앱의 ‘연결 서버’에 아래 주소를 입력하세요.</strong>
+            <CopyLine text={data.server} label="서버 주소를" toast={toast} />
+          </div>
+          {/^(http:\/\/)(localhost|127\.0\.0\.1|\[::1\])/.test(data.server) &&
+            <p className="text-xs text-amber-300">현재 설정은 서버 PC에서만 연결됩니다. 다른 PC에는 PUBLIC_WORKER_URL 설정이 필요합니다.</p>}
+          <div className="flex flex-wrap items-center gap-3">
+            <strong>3. 일회용 연결 코드</strong>
             <button className="btn-primary" disabled={busy} onClick={() => change(async () => {
               const issued = await api.pairDevice();
               setCode(issued.code);
@@ -382,16 +395,14 @@ function ConnectPanel({ toast }: { toast: Toast }) {
               setCode("");
             })}>코드 취소</button>}
           </div>
-          <p className="text-xs leading-relaxed text-zinc-400">{data.setup ? "설치 파일을 실행한 뒤 서버 주소를 입력하세요." : "압축을 풀고 Install.cmd를 실행하세요."} 서버 주소 <strong>{data.server}</strong>를 확인하고 연결 코드를 붙여 넣으세요.</p>
-          {/^(http:\/\/)(localhost|127\.0\.0\.1|\[::1\])/.test(data.server) &&
-            <p className="text-xs text-amber-300">현재 설정은 서버 PC에서만 연결됩니다. 다른 PC에는 PUBLIC_WORKER_URL 설정이 필요합니다.</p>}
           {data.reporting && <p className="text-xs text-zinc-400">PC의 ‘AI 상태 확인 및 공유’에서 도구별 상태를 공유할 수 있습니다.</p>}
           {code && <div className="max-w-lg space-y-2">
-            <CopyLine text={code} label="연결 코드를" toast={toast} />
+            <p>앱에 코드를 붙여 넣고 ‘이 PC 연결’을 누르세요.</p>
+            <CopyLine key={code} text={code} label="연결 코드를" toast={toast} />
             <p className="text-xs text-amber-300">발급 후 5분간 한 번만 유효합니다. 공유하지 마세요. 새 코드를 발급하면 이전 코드는 만료됩니다.</p>
           </div>}
         </>}
-        {data && (data.devices.length === 0 ? <p className="text-zinc-400">등록된 PC가 없습니다.</p> :
+        {data && (data.devices.length === 0 ? <div className="text-center text-zinc-400"><EmptyAiDisconnected />아직 등록된 PC가 없습니다.</div> :
           <div className="divide-y divide-line border-t border-line" aria-live="polite">
             {data.devices.map(d => <div className="flex flex-wrap items-center gap-3 py-3" key={d.id}>
               <span className={d.online ? "text-emerald-400" : "text-zinc-400"}>{d.online ? "● 온라인" : "○ 오프라인"}</span>

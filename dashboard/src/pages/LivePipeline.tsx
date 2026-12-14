@@ -179,7 +179,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
             {error ? (
               <Empty>{error}</Empty>
             ) : !data?.run ? (
-              <Empty>아직 실행 기록이 없습니다. Slack 이나 관제판에서 지시하면 여기에서 노드가 실시간으로 움직입니다.</Empty>
+              <Empty art="flow">아직 실행 기록이 없습니다. Slack 이나 관제판에서 지시하면 여기에서 노드가 실시간으로 움직입니다.</Empty>
             ) : (
               <ReactFlow
                 nodes={nodes}

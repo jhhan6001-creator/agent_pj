@@ -83,7 +83,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
             ))}
           </div>
           {err ? <Empty>{err}</Empty> : !lib ? <Empty>불러오는 중…</Empty> : items.length === 0 ? (
-            <Empty>이 분류의 산출물이 없습니다. 계측 CSV 는 Antigravity 의 rd_lab_data 로 리포트를 만들면 자동 등록됩니다.</Empty>
+            <Empty art="artifacts">이 분류의 산출물이 없습니다. 계측 CSV 는 Antigravity 의 rd_lab_data 로 리포트를 만들면 자동 등록됩니다.</Empty>
           ) : (
             <div className="divide-y divide-line">
               {byProject.map(([name, list]) => (

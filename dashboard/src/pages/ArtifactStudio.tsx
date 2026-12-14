@@ -257,7 +257,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
 
       <Card title="산출물 원문" icon={<FileText className="h-4 w-4 text-zinc-400" />}>
         {latest.length === 0 ? (
-          <Empty>아직 검증된 산출물이 없습니다.</Empty>
+          <Empty art="artifacts">아직 검증된 산출물이 없습니다.</Empty>
         ) : (
           <div className="grid md:grid-cols-[260px_1fr]">
             <div className="max-h-[600px] overflow-y-auto border-r border-line p-2">

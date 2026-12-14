@@ -1,3 +1,4 @@
+import { EmptySearchResult } from "../components/EmptyArt";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { api, type HostedEngine, type ProviderOverview } from "../api/client";
@@ -53,7 +54,7 @@ export default function ProviderAdmin() {
       PC 상태는 팀원이 공유한 시점의 기록입니다. 요금제와 잔여 한도는 미확인입니다. Claude Code와 Antigravity는 상태 확인만 지원합니다.</p>
     {error && <p role="alert" className="text-amber-300">{error}</p>}
     {!data && !error && <p>연결 현황 확인 중…</p>}
-    {data && !filtered.length && <p>표시할 팀원이 없습니다.</p>}
+    {data && !filtered.length && <div className="text-center"><EmptySearchResult />표시할 팀원이 없습니다.</div>}
     {filtered.map(m => <article key={m.email} className="overflow-hidden rounded-lg border border-line">
       <header className="flex flex-wrap items-center gap-3 bg-white/5 px-4 py-3">
         <strong>{m.name}</strong><span className="break-all text-zinc-400">{m.email}</span>

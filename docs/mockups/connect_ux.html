@@ -7,7 +7,7 @@
 <style>
 /* 대시보드와 같은 hairline 토큰 (dashboard/tailwind.config.js) */
 :root { --bg:#09090B; --s1:#0E0E11; --s2:#141417; --s3:#1A1A1E; --line:#1F1F23; --line2:#2E2E34; --tx:#E4E4E7; --tx2:#A1A1AA; --tx3:#71717A;
-  --ok:#10B981; --run:#3B82F6; --warn:#F59E0B; --bad:#EF4444; --ease:cubic-bezier(0.16,1,0.3,1); }
+  --ok:#01B2BA; --run:#73B956; --warn:#E94F45; --bad:#E94F45; --ease:cubic-bezier(0.16,1,0.3,1); }
 * { box-sizing: border-box; margin: 0; }
 body { background: #050506; color: var(--tx); font: 14px/1.55 Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; padding: 40px; }
 .mono { font-family: "JetBrains Mono", Consolas, monospace; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -30,7 +30,7 @@ h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
 .muted { color: var(--tx2); } .faint { color: var(--tx3); }
 .small { font-size: 12px; }
 .tag { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; font-size: 11px; color: var(--tx2); border: 1px solid var(--line2); border-radius: 2px; }
-.tag.ok { color: #A7F3D0; border-color: #065F46; } .tag.warn { color: #FCD34D; border-color: #78350F; }
+.tag.ok { color: #8EE2E6; border-color: #065F64; } .tag.warn { color: #F6B3AD; border-color: #7A2A24; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 2px; font-size: 13px; font-weight: 500;
   border: 1px solid var(--line2); color: #D4D4D8; background: transparent; transition: background-color 120ms var(--ease), transform 120ms var(--ease); }
 .btn:hover { background: var(--s3); } .btn:active { transform: translateY(1px); }
@@ -78,21 +78,21 @@ h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
 
 <!-- ① 트레이 아이콘 상태 -->
 <div>
-  <div class="cap"><b>①</b>트레이 아이콘 4상태 (16px, 단색 글리프 + 상태 점)</div>
+  <div class="cap"><b>①</b>트레이 아이콘 4상태 (EASYTEM 심볼 + 오른쪽 위 상태 점, assets/brand/connect/tray)</div>
   <div class="taskbar">
-    <svg class="ti" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="none" stroke="#E4E4E7" stroke-width="1.5"/><rect x="5" y="5" width="6" height="6" fill="#E4E4E7"/><circle cx="13" cy="13" r="2.6" fill="#10B981" stroke="#1C1C1F"/></svg>
-    <svg class="ti" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="none" stroke="#E4E4E7" stroke-width="1.5"/><rect x="5" y="5" width="6" height="6" fill="#E4E4E7"/><circle class="d-live" cx="13" cy="13" r="2.6" fill="#3B82F6" stroke="#1C1C1F"/></svg>
-    <svg class="ti" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="none" stroke="#E4E4E7" stroke-width="1.5"/><rect x="5" y="5" width="6" height="6" fill="#E4E4E7"/><circle cx="13" cy="13" r="2.6" fill="#F59E0B" stroke="#1C1C1F"/></svg>
-    <svg class="ti" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" fill="none" stroke="#71717A" stroke-width="1.5" stroke-dasharray="2 1.5"/></svg>
+    <img class="ti" style="width:20px;height:20px" alt="connected" src="../../assets/brand/connect/tray/preview/tray-connected-dark-32.png">
+    <img class="ti" style="width:20px;height:20px" alt="working" src="../../assets/brand/connect/tray/preview/tray-working-dark-32.png">
+    <img class="ti" style="width:20px;height:20px" alt="attention" src="../../assets/brand/connect/tray/preview/tray-attention-dark-32.png">
+    <img class="ti" style="width:20px;height:20px" alt="disconnected" src="../../assets/brand/connect/tray/preview/tray-disconnected-dark-32.png">
     <span class="mono faint">오후 4:30</span>
   </div>
   <div class="legend">
     <span class="dot d-ok" style="justify-self:center"></span><span>연결됨 · 승인된 기기, 허용 공급자 1개 이상 사용 가능</span>
-    <span class="dot d-run" style="justify-self:center"></span><span>작업 중 · 점이 천천히 호흡 (깜빡임 금지)</span>
+    <span class="dot d-run" style="justify-self:center"></span><span>작업 중 · Leaf 점이 천천히 호흡 (깜빡임 금지)</span>
     <span class="dot d-warn" style="justify-self:center"></span><span>확인 필요 · 로그인 만료, 실행 승인 대기, 한도 80% 이상</span>
-    <span class="dot d-off" style="justify-self:center"></span><span>끊김 · 서버 연결 없음, 일시 중지, 계정 정지(점선 글리프)</span>
+    <span class="dot d-off" style="justify-self:center"></span><span>끊김 · 서버 연결 없음, 일시 중지, 계정 정지(심볼 50% 흐림)</span>
   </div>
-  <p class="small faint" style="width:300px;margin-top:12px">글리프는 로고 제공 시 교체합니다. 색만으로 구분하지 않도록 끊김 상태는 점선 외곽, 툴팁에 상태 문장을 씁니다.</p>
+  <p class="small faint" style="width:300px;margin-top:12px">색만으로 구분하지 않도록 끊김은 심볼을 흐리게, 툴팁에는 상태 문장을 씁니다. 16px에서는 확인 필요(Coral) 점이 심볼의 빨간 원과 비슷해 보일 수 있어 실제 작업 표시줄에서 확인이 필요합니다.</p>
 </div>
 
 <!-- ② 트레이 우클릭 메뉴 -->

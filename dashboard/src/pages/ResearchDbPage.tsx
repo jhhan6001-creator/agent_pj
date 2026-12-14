@@ -32,7 +32,7 @@ export default function ResearchDbPage({ projects, tick, onOpen, toast }: {
       <div className="flex gap-1 border-b border-line" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-            className={`-mb-px border-b-2 px-4 py-2.5 text-base transition ${tab === t.id ? "border-zinc-100 font-semibold text-zinc-100" : "border-transparent text-zinc-400 hover:text-zinc-200"}`}>
+            className={`-mb-px border-b-2 px-4 py-2.5 text-base transition ${tab === t.id ? "border-brand font-semibold text-zinc-100" : "border-transparent text-zinc-400 hover:text-zinc-200"}`}>
             {t.label}
           </button>
         ))}

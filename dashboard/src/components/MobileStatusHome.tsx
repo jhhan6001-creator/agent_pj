@@ -140,7 +140,7 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
       {runningN > 0 && (
         <button onClick={() => setInspect("agent_runs")}
           className="flex min-h-[44px] w-full items-center gap-2 border-b border-[#1E3A8A]/60 bg-[#0B1220] px-4 text-left text-sm text-[#BFDBFE]">
-          <span className="h-2 w-2 shrink-0 live-dot rounded-full bg-[#3B82F6]" />
+          <span className="h-2 w-2 shrink-0 live-dot rounded-full bg-[#73B956]" />
           <span className="shrink-0 font-semibold">AI 작업 {runningN}건 실행 중</span>
           <span className="min-w-0 flex-1 truncate text-xs text-[#93C5FD]">{clean(lastMsg?.message)}</span>
           <ChevronRight className="h-4 w-4 shrink-0" />
@@ -150,22 +150,22 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
         <Kpi label="정식 과제" value={active.length} onClick={() => setInspect("active_projects")}
           sub={segments.some((s) => s.rejections) ? `보완 ${segments.reduce((n, s) => n + s.rejections, 0)}` : undefined} />
         <Kpi label="승인·보완" value={pending.length} onClick={() => setInspect("pending_actions")}
-          tone={pending.some((p) => p.kind === "gate") ? "text-[#EF4444]" : "text-white"} />
+          tone={pending.some((p) => p.kind === "gate") ? "text-[#E94F45]" : "text-white"} />
       </div>
       <div className="grid grid-cols-2 divide-x divide-line border-b border-line">
         <Kpi label="아이디어방" value={ideas.length} onClick={() => setInspect("idea_rooms")} />
         {can("view_milestones_meetings")
           ? <Kpi label="병목·지연" value={bn?.summary.open ?? 0} onClick={() => setInspect("bottlenecks")}
-            tone={bn?.summary.alert ? "text-[#EF4444]" : bn?.summary.open ? "text-[#F59E0B]" : "text-white"}
+            tone={bn?.summary.alert ? "text-[#E94F45]" : bn?.summary.open ? "text-[#F59E0B]" : "text-white"}
             sub={bn?.summary.open ? `최장 D+${bn.summary.max_days}` : undefined} />
-          : <Kpi label="AI 작업" value={runningN} onClick={() => setInspect("agent_runs")} tone={runningN ? "text-[#3B82F6]" : "text-white"} />}
+          : <Kpi label="AI 작업" value={runningN} onClick={() => setInspect("agent_runs")} tone={runningN ? "text-[#73B956]" : "text-white"} />}
       </div>
 
       <div className="flex border-b border-line" role="tablist" aria-label="보기 전환">
         {([["projects", "과제"], ["team", "팀원활동"], ["ai", "AI작업"]] as [Tab, string][]).map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
             className={`min-h-[44px] flex-1 border-b-2 text-sm transition-colors active:bg-[#1C1C21] ${
-              tab === id ? "border-zinc-100 font-semibold text-zinc-50" : "border-transparent text-zinc-400"}`}>{label}</button>
+              tab === id ? "border-brand font-semibold text-zinc-50" : "border-transparent text-zinc-400"}`}>{label}</button>
         ))}
       </div>
 
@@ -190,7 +190,7 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
               <div className="divide-y divide-line">
                 {pendingShown.map((a) => pendingRow(a, a.project_id, (
                   <button className={rowCls} onClick={() => onOpen(a.project_id)}>
-                    <span className={`h-2 w-2 shrink-0 rounded-full ${a.kind === "gate" ? "bg-[#EF4444]" : "bg-amber-500"}`} />
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${a.kind === "gate" ? "bg-[#E94F45]" : "bg-amber-500"}`} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[15px] text-zinc-100">{a.project_name}</span>
                       <span className="block truncate text-xs text-zinc-400">{a.label}{a.issue ? ` · ${clean(a.issue)}` : ""}</span>
@@ -212,7 +212,7 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
                     onRight={canBn ? { label: "해소 처리", tone: "ok", run: () => resolveBn(b) } : undefined}
                     onLeft={canBn ? { label: "연기 · 사유", tone: "warn", run: () => setPostpone({ kind: "bn", b }) } : undefined}>
                     <button className={rowCls} onClick={() => setInspect("bottlenecks")}>
-                      <span className={`h-2 w-2 shrink-0 rounded-full ${b.alert === "red" ? "bg-[#EF4444]" : "bg-[#F59E0B]"}`} />
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${b.alert === "red" ? "bg-[#E94F45]" : "bg-[#F59E0B]"}`} />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2">
                           <span className="min-w-0 flex-1 truncate text-[15px] text-zinc-100">{b.title}</span>
@@ -256,7 +256,7 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
                             {dd ? ` · ${dd.label}` : ""}
                           </span>
                           <span className={`inline-flex shrink-0 items-center gap-1 text-xs ${p.busy ? "text-[#93C5FD]" : sig.text}`}>
-                            <span className={`h-1.5 w-1.5 rounded-full ${p.busy ? "live-dot bg-[#3B82F6]" : sig.dot}`} />
+                            <span className={`h-1.5 w-1.5 rounded-full ${p.busy ? "live-dot bg-[#73B956]" : sig.dot}`} />
                             {p.busy ? "실행 중" : sig.label}
                           </span>
                         </span>

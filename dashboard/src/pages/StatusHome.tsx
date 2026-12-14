@@ -23,6 +23,7 @@ import { stagger } from "../lib/motion";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileStatusHome from "../components/MobileStatusHome";
 import { AnimatedNumber } from "../components/motion";
+import { EmptyNoPermission, EmptyTrackRail } from "../components/EmptyArt";
 
 function KpiCell({ label, value, onClick, tone = "text-white", sub, last = false }: {
   label: string; value: number | string; onClick?: () => void; tone?: string; sub?: string; last?: boolean;
@@ -162,14 +163,14 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
           sub={segments.some((s) => s.rejections) ? `보완 필요 ${segments.reduce((n, s) => n + s.rejections, 0)}` : undefined} />
         <KpiCell label="아이디어방" value={ideas.length} onClick={() => setInspect("idea_rooms")} />
         <KpiCell label="팀장 승인 대기" value={pending.length} onClick={() => setInspect("pending_actions")}
-          tone={pending.some((p) => p.kind === "gate") ? "text-[#EF4444]" : "text-white"} />
+          tone={pending.some((p) => p.kind === "gate") ? "text-[#E94F45]" : "text-white"} />
         {can("view_milestones_meetings") && (
           <KpiCell label="병목·지연" value={bn?.summary.open ?? 0} onClick={() => setInspect("bottlenecks")}
-            tone={bn?.summary.alert ? "text-[#EF4444]" : bn?.summary.open ? "text-[#F59E0B]" : "text-white"}
+            tone={bn?.summary.alert ? "text-[#E94F45]" : bn?.summary.open ? "text-[#F59E0B]" : "text-white"}
             sub={bn?.summary.open ? `최장 D+${bn.summary.max_days}${bn.summary.escalated ? ` · 팀장 개입 ${bn.summary.escalated}` : ""}` : undefined} />
         )}
         <KpiCell label="AI 분석 작업" value={runningN} onClick={() => setInspect("agent_runs")}
-          tone={runningN ? "text-[#3B82F6]" : "text-white"} />
+          tone={runningN ? "text-[#73B956]" : "text-white"} />
         <KpiCell label="오늘 활동" value={todayActs} sub="Slack · 대시보드" last />
       </div>
 
@@ -185,7 +186,8 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
           )}
         </div>
         {shown.length === 0 ? (
-          <div className="px-6 py-8 text-xs text-zinc-400">
+          <div className="px-6 py-8 text-center text-xs text-zinc-400">
+            <div className="mb-3"><EmptyTrackRail /></div>
             정식 과제가 없습니다. Slack 과제 채널에 봇을 초대해 아이디어방을 열고, 개요서가 정리되면 [정식 프로젝트 발의]로 전환하세요.
           </div>
         ) : (
@@ -223,7 +225,7 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
                     </td>
                     <td className="px-4">
                       <span className={`inline-flex items-center gap-1.5 text-xs ${sig.text}`}>
-                        <span className={`h-1.5 w-1.5 rounded-full ${p.busy ? "live-dot bg-[#3B82F6]" : sig.dot}`} />
+                        <span className={`h-1.5 w-1.5 rounded-full ${p.busy ? "live-dot bg-[#73B956]" : sig.dot}`} />
                         {p.busy ? "실행 중" : sig.label}
                       </span>
                     </td>
@@ -262,7 +264,7 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
           <AgentTelemetryPanel data={telemetry} onRow={() => setInspect("agent_runs")} />
         </div>
         {can("view_team_pulse") ? <TeamPulseMatrix pulse={pulse} onMember={(m) => setInspect(`member:${m.key}`)} />
-          : <div className="px-6 py-8 text-xs text-zinc-400">팀원 활동 보기 권한이 없습니다.</div>}
+          : <div className="px-6 py-8 text-center text-xs text-zinc-400"><div className="mb-3"><EmptyNoPermission /></div>팀원 활동 보기 권한이 없습니다.</div>}
       </div>
 
       {can("view_milestones_meetings") && (

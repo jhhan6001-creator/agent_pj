@@ -2,6 +2,13 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Codex · 웹 UI 최종 통합
+
+main 05fc75b와 Connect 통합본 9c5700a 기준. Claude Code PR #27의 07e23bd에서 웹 UI, 브랜드 에셋, 생성기와 관련 문서를 선별 반영했다. PPT 마스터 교체는 별도 검토 대상으로 남겼다. Platform 1.5.0, Connect 0.5.0, Engine 2.0.0 유지. 가입·기기 연결·검색 안내를 보완했다. 인증서 구매는 보류 상태다.
+
+- npm ci와 빌드 후 배포 번들에 새 아이콘과 폰트, 연결 코드 발급 및 주소 복사 안내가 포함됐음을 확인했다. 전체 pytest와 빌드 재현 결과는 통합 PR의 verify에서 확인한다.
+- 운영 반영 후 /health의 build, 회사 로그인 후 /#models의 주소·코드 발급, 폰 홈 화면과 Windows 등록을 확인한다. Cloudflare에서 아이콘과 시작 화면 리소스 접근도 확인한다. 기존 가입 승인과 상태 공유 기본 설정은 유지한다.
+
 ## 2026-12-14 KST · Codex · Connect 0.5 통합
 
 로컬 097e6a8에 main 05fc75b를 통합했다. codex/platform-1.5-connect-0.5에서 Platform 1.5.0, Connect 0.5.0, Engine 2.0.0 유지. PR 25 변환 계층과 PR 26 모션을 보존했다. ADR 006은 상태 수신 설계로 채택하고 로컬 기기 권한 기록은 010으로 옮겼다. [관리자 설치·업데이트](CONNECT.md)와 [상태 공유 결정 7장](CONNECT_PROVIDER_STATUS.md)을 확인한다.

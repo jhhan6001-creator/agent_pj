@@ -18,12 +18,13 @@ import { api, type BnSummary, type Bottleneck, type CalEvent, type Project } fro
 import BottleneckModal, { BnDot } from "../components/BottleneckModal";
 import { PageHeader } from "../components/ui";
 import { AnimatedNumber } from "../components/motion";
+import { EmptySchedule } from "../components/EmptyArt";
 import { useAuth } from "../context/AuthContext";
 
 type Layer = "milestone" | "meeting" | "bottleneck";
 const LAYERS: { id: Layer; label: string; swatch: string }[] = [
   { id: "milestone", label: "과제 마일스톤", swatch: "border border-[#E4E4E7]" },
-  { id: "meeting", label: "필요 미팅 · 리뷰", swatch: "bg-[#3B82F6]" },
+  { id: "meeting", label: "필요 미팅 · 리뷰", swatch: "bg-[#01B2BA]" },
   { id: "bottleneck", label: "병목·지연 구간", swatch: "border border-dashed border-[#F59E0B] bg-[#F59E0B]/20" },
 ];
 const LAYER_KEY = "rdax.calLayers";
@@ -155,7 +156,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         <div className="flex min-w-[11rem] flex-col justify-center border-r border-line px-5 py-3 max-md:min-w-[50%] max-md:px-4">
           <div className="text-xs text-zinc-400">미해소 병목</div>
           <div className="flex items-baseline gap-2">
-            <AnimatedNumber value={summary?.open ?? 0} className={`kpi-num transition-colors duration-300 ${summary?.alert ? "!text-[#EF4444]" : summary?.open ? "!text-[#F59E0B]" : ""}`} />
+            <AnimatedNumber value={summary?.open ?? 0} className={`kpi-num transition-colors duration-300 ${summary?.alert ? "!text-[#E94F45]" : summary?.open ? "!text-[#F59E0B]" : ""}`} />
             {!!summary?.escalated && <span className="text-xs text-rose-300">팀장 개입 {summary.escalated}</span>}
             {!!summary?.overdue && <span className="text-xs text-rose-300">예정일 초과 {summary.overdue}</span>}
           </div>
@@ -191,7 +192,8 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
           buttonText={{ today: "오늘", month: "월간", week: "주간", list: "일정 목록" }}
           events={fcEvents} datesSet={onDates} eventClick={onClick} dateClick={onDateClick}
           editable={canEdit} eventDurationEditable={false} eventDrop={onDrop}
-          allDayText="종일" noEventsText="이 기간에 표시할 일정이 없습니다." />
+          allDayText="종일" noEventsContent={() => (
+            <div className="py-6 text-center text-sm text-zinc-400"><div className="mb-3"><EmptySchedule /></div>이 기간에 표시할 일정이 없습니다.</div>)} />
       </div>
 
       <AdaptiveInspector open={!!(sel && sp) && !(mobile && bnModal)} onClose={() => setSel(null)} label="일정 상세" bodyClass=""

@@ -1,3 +1,4 @@
+import { EmptyAccountSuspended, EmptyPendingApproval } from "../components/EmptyArt";
 // v0.6: 로그인 사용자 역할과 허용된 세부 권한을 앱 전체에 제공한다.
 // 권한이 false 인 탭/버튼/위젯은 화면에서 자동으로 숨긴다. (서버도 같은 권한표로 403 을 돌려주므로 이중 방어)
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -66,6 +67,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     return <main className="grid min-h-app place-items-center bg-zinc-950 p-6 text-zinc-100">
       <section className="w-full max-w-md space-y-5 rounded-xl border border-zinc-800 bg-zinc-900 p-7">
+        {me.account_status === "pending" && <EmptyPendingApproval />}
+        {["suspended", "rejected"].includes(me.account_status) && <EmptyAccountSuspended />}
         <h1 className="text-xl font-bold">RD-AX · 계정 승인</h1>
         <p className="text-sm text-zinc-400">{me.email}</p>
         <p>{labels[me.account_status] || labels.suspended}</p>

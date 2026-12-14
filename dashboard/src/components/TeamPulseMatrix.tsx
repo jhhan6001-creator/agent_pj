@@ -2,6 +2,7 @@
 import { DISCIPLINE_LABEL, fmtAgo, type Pulse8, type PulseMember } from "../api/client";
 import { clean } from "./ui";
 import { SkeletonRows } from "./motion";
+import { EmptyTeamActivity } from "./EmptyArt";
 
 const DOT: Record<string, string> = { active: "bg-emerald-500", today: "bg-amber-500", idle: "bg-zinc-600" };
 
@@ -45,10 +46,10 @@ export default function TeamPulseMatrix({ pulse, onMember, limit = 8 }: {
             <span className="w-20 shrink-0 truncate text-xs text-zinc-400 max-md:hidden">{m.channels[0] ?? "-"}</span>
             <span className="min-w-0 flex-1 truncate text-xs text-zinc-400">{clean(m.last_summary) || "-"}</span>
             {(m.byok_providers?.length ?? 0) > 0 && <span className="tag shrink-0 max-md:hidden" title="개인 API 키 연결됨">BYOK</span>}
-            <span className="mono w-14 shrink-0 text-right text-zinc-400">{m.last_at ? fmtAgo(m.last_at) : "-"}</span>
+            <span className="mono w-16 shrink-0 whitespace-nowrap text-right text-zinc-400">{m.last_at ? fmtAgo(m.last_at) : "-"}</span>
           </button>
         ))}
-        {!members.length && (pulse ? <div className="drow text-zinc-400">활동 기록이 없습니다. 관리자 화면에서 팀원(Slack ID ↔ 이메일)을 등록하세요.</div>
+        {!members.length && (pulse ? <div className="px-4 py-6 text-center text-sm text-zinc-400"><div className="mb-3"><EmptyTeamActivity /></div>활동 기록이 없습니다. 관리자 화면에서 팀원(Slack ID ↔ 이메일)을 등록하세요.</div>
           : <SkeletonRows rows={4} cols={[6, 2.6, 16, 3]} />)}
       </div>
     </section>

@@ -108,7 +108,7 @@ export default function DesignRules({ tick, projects, toast }: { tick: number; p
           <button className="btn-ghost" disabled={!form.text.trim()} onClick={propose}><Plus className="h-4 w-4" />신규 기준 제안</button>
         </div>
       )}
-      {proposed.length === 0 ? <Empty>검토를 기다리는 제안이 없습니다.</Empty>
+      {proposed.length === 0 ? <Empty art="done">검토를 기다리는 제안이 없습니다.</Empty>
         : <ul className="divide-y divide-line">{proposed.map((r) => <RuleRow key={r.rule_id} r={r} projName={projName} onDone={load} toast={toast} />)}</ul>}
     </div>
   );

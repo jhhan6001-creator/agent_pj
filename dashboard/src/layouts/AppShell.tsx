@@ -65,10 +65,10 @@ function ProjectRow({ p, active, onClick, hollow = false }: { p: Project; active
       className={`flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm transition-colors duration-150 ${
         active ? "bg-ink-800 text-zinc-100" : "text-zinc-400 hover:bg-ink-850 hover:text-zinc-200"}`}>
       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${hollow ? "border border-zinc-500" : SIGNAL_DOT[p.signal] ?? "bg-zinc-500"}
-        ${p.busy ? "live-dot !bg-[#3B82F6]" : ""}`} />
+        ${p.busy ? "live-dot !bg-[#73B956]" : ""}`} />
       <span className="min-w-0 flex-1 truncate">{p.project_name}</span>
       {!!p.bottleneck_count && <span title={p.bottleneck_tag}
-        className={`h-[6px] w-[6px] shrink-0 rounded-full ${p.bottleneck_alert === "red" ? "bg-[#EF4444]" : "bg-[#F59E0B]"}`} />}
+        className={`h-[6px] w-[6px] shrink-0 rounded-full ${p.bottleneck_alert === "red" ? "bg-[#E94F45]" : "bg-[#F59E0B]"}`} />}
       {p.project_code && <span className="num shrink-0 text-xs text-zinc-400">{p.project_code.replace(/^[A-Z]+-\d{2,4}-/, "")}</span>}
     </button>
   );
@@ -113,8 +113,12 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
   return (
     <div className="min-h-app flex h-full bg-ink-950 text-zinc-200">
       <aside className="h-app sticky top-0 flex w-[16rem] max-lg:w-[13rem] shrink-0 flex-col border-r border-line bg-ink-900">
-        <div className="flex h-16 flex-col justify-center px-4">
-          <div className="text-base font-semibold tracking-tight text-zinc-100">이지템 선행연구팀 AX</div>
+        <div className="flex min-h-[5rem] flex-col justify-center gap-1.5 px-4 py-3">
+          {/* Platform 1.0.3: EASYTEM 로고(다크 배경용) + 서비스 이름 */}
+          <button onClick={() => go({ page: "home" })} className="-mx-1 w-fit rounded-sm px-1" aria-label="이지템 선행연구팀 AX 현황 홈">
+            <img src="/brand/easytem-logo-horizontal-darkbg.svg" alt="EASYTEM" className="h-[18px] w-auto" draggable={false} />
+          </button>
+          <div className="text-base font-semibold tracking-tight text-zinc-100">선행연구팀 AX</div>
           {health?.version && <div className="text-xs text-zinc-400" title={health.build || undefined}>
             Platform v{health.platform_version || health.version}
             {health.engine_version && <> · AX Engine v{health.engine_version}</>}

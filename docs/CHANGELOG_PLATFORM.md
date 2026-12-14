@@ -1,6 +1,9 @@
 # RD-AX Platform 변경 이력
 
-## 1.5.0 · Connect 배포 및 상태 통합
+## 1.5.0 · Connect 배포와 EASYTEM 웹 UI 통합
+
+- Claude Code [PR #27](https://github.com/jhhan6001-creator/agent_pj/pull/27)의 웹 변경(1.0.3 제안)을 포함한다. 로고·폰트·상태색·PWA 아이콘과 모바일 시작 화면을 적용했다. [에셋](../assets/brand/README.md) · [모션](UI_MOTION.md)
+- 가입 대기, 계정 정지, AI 미연결, 검색 결과 없음, 오프라인 안내에 일러스트를 연결했다. 내 AI 연결에서 서버 주소와 일회용 코드를 각각 복사할 수 있다.
 
 - 1.0.2 모션 계층을 유지하고 PR 25 상태 수신부와 Windows 보고를 통합했다. CONNECT_STATUS_ENABLED 기본 꺼짐. 서버가 버전과 SHA-256을 확인한 설치 EXE 또는 소스 ZIP을 제공한다. [관리자 설정](CONNECT.md)
 

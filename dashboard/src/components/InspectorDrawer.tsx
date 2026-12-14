@@ -117,7 +117,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
     body = pending.length === 0 ? <Row><span className="text-zinc-400">판단·승인을 기다리는 항목이 없습니다.</span></Row>
       : pending.map((a) => (
         <Row key={a.project_id}>
-          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${a.kind === "gate" ? "bg-[#EF4444]" : "bg-amber-500"}`} />
+          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${a.kind === "gate" ? "bg-[#E94F45]" : "bg-amber-500"}`} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2"><span className="truncate text-zinc-100">{a.project_name}</span>
               <span className="shrink-0 text-xs text-zinc-400">{a.label}</span></div>
@@ -174,7 +174,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
           const ev = [...progress].reverse().find((e) => e.project_id === r.project_id);
           return (
             <Row key={r.run_id}>
-              <span className="h-1.5 w-1.5 shrink-0 animate-subtle rounded-full bg-[#3B82F6]" />
+              <span className="h-1.5 w-1.5 shrink-0 animate-subtle rounded-full bg-[#73B956]" />
               <button className="min-w-0 flex-1 text-left" onClick={() => onOpen(r.project_id)}>
                 <div className="truncate text-zinc-100">{r.project_name}</div>
                 <div className="truncate text-xs text-zinc-400">{clean(ev?.message) || "실행 중"}</div>

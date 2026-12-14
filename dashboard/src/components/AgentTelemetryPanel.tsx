@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { AgentRow, AgentTelemetry } from "../api/client";
 import { SkeletonRows } from "./motion";
 
-const STATE: Record<string, string> = { RUN: "text-[#3B82F6]", IDLE: "text-zinc-400", ERR: "text-[#EF4444]" };
+const STATE: Record<string, string> = { RUN: "text-[#73B956]", IDLE: "text-zinc-400", ERR: "text-[#E94F45]" };
 
 export function elapsed(fromIso: string, now: number) {
   if (!fromIso) return "-";
@@ -24,7 +24,7 @@ function Blocks({ row }: { row: AgentRow }) {
         const level = v === 0 ? 0 : Math.max(0.3, v / max);
         return (
           <div key={i} title={`${n - 1 - i}시간 전 · 이벤트 ${v}${err ? ` · 오류 ${row.errors[i]}` : ""}`}
-            className={`block-cell h-full flex-1 ${err ? "bg-[#EF4444]" : v ? "bg-zinc-200" : "bg-seg-todo"} ${i === n - 1 && row.state === "RUN" ? "block-now" : ""}`}
+            className={`block-cell h-full flex-1 ${err ? "bg-[#E94F45]" : v ? "bg-zinc-200" : "bg-seg-todo"} ${i === n - 1 && row.state === "RUN" ? "block-now" : ""}`}
             style={{ animationDelay: `${i * 14}ms`, ...(v && !err ? { opacity: level } : {}) }} />
         );
       })}
@@ -49,7 +49,7 @@ export default function AgentTelemetryPanel({ data, onRow }: { data: AgentTeleme
             <span className="w-32 shrink-0 truncate text-zinc-200">{r.label}</span>
             <Blocks row={r} />
             <span className={`mono inline-flex w-10 shrink-0 items-center gap-1 ${STATE[r.state]}`}>
-              {r.state === "RUN" && <span className="live-dot h-1.5 w-1.5 rounded-full bg-[#3B82F6]" />}{r.state}
+              {r.state === "RUN" && <span className="live-dot h-1.5 w-1.5 rounded-full bg-[#73B956]" />}{r.state}
             </span>
             <span className="mono w-16 shrink-0 text-right text-zinc-400">
               {r.state === "RUN" ? elapsed(r.started_at, now) : r.last_at ? `${elapsed(r.last_at, now)}전` : "-"}
