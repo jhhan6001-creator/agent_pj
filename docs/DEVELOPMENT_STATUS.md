@@ -2,6 +2,14 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Antigravity · AX Engine 2.6.0 (관리자 계정·접속 관제 · 로컬 DB/멀티모달 모니터링 · 공용 API 토큰·비용 관제 · 저활용 자동 진단)
+
+브랜치 `feat/engine-2.6-admin-monitor-analytics`, 기준 커밋 `7c94d50`(main, PR 45 병합 · Platform 1.10.0 / Connect 0.10.1). Platform `1.10.0` · Connect `0.10.1`은 그대로 유지하고 코어 엔진만 `2.5.0` → **`2.6.0`**으로 올렸다. 내용은 [Engine 이력](CHANGELOG_ENGINE.md) 2.6.0 및 [관리자 관제 가이드](ADMIN_ACCESS_AND_MONITORING.md).
+
+- 변경 범위: `core/system_monitor.py`(SQLite `user_access_sessions` 기반 PC·모바일 기기별 접속 세션 영구 추적 및 실시간 온라인 집계, 로컬 DB·Qdrant·멀티모달 자산·벤치마크 통합 관제, `billed_to='team'` 공용 API 토큰·비용·일일 한도 소진율 및 개인 구독 분담률 정밀 집계, 저활용 영역 자동 진단 및 패치 권고), `core/engine.py`·`core/api_server.py`(인증 요청 자동 접속 기록 + `GET /api/admin/monitor/users`, `POST /api/admin/users/{email}/designate-admin`, `GET /api/admin/monitor/overview`, `GET /api/admin/monitor/api-usage`, `GET /api/admin/monitor/underutilized`), `docs/ADMIN_ACCESS_AND_MONITORING.md`.
+- 자동: `tests/test_engine_v26.py` + `tests/test_engine_v25.py` + `tests/test_engine_v24.py` + `tests/test_engine_v23.py` + `tests/test_engine_v22.py` + `tests/test_platform_1100.py` 통과(Windows 11, Python 3.12), `git diff --check` 통과. 대시보드·Connect 파일 미변경, 외부 pip 패키지 추가 없음.
+- 미검증: 대시보드 관리자 콘솔 프론트엔드 화면에 새 관제 엔드포인트 4종(`/api/admin/monitor/*`) 차트·카드 위젯 연결(Platform 영역).
+
 ## 2026-12-14 KST · Antigravity · AX Engine 2.5.0 (재귀 개선 폐루프 · 벤치마크 자동 채점 · 실시간 의도 반영 & 개인 일정 비서)
 
 브랜치 `feat/engine-2.5-recursive-secretary`, 기준 커밋 `4d77b2d`(main, Platform 1.10.0 / Connect 0.10.1). Platform `1.10.0` · Connect `0.10.1`은 그대로 유지하고 코어 엔진만 `2.4.0` → **`2.5.0`**으로 올렸다. 내용은 [Engine 이력](CHANGELOG_ENGINE.md) 2.5.0.

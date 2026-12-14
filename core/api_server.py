@@ -661,9 +661,21 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not path.startswith(("/api/", "/static/workspace/")) and not (path.startswith("/share/") and not settings.public_share_links):
             return
         ctx = ctx_of(request)
+        resolved_id = identity(ctx) or (ctx.email or "")
+        if resolved_id and getattr(engine, "monitor", None) is not None:
+            try:
+                engine.monitor.record_access(
+                    email=resolved_id,
+                    path=path,
+                    user_agent=request.headers.get("user-agent", ""),
+                    client_ip=getattr(request.state, "client_ip", ""),
+                    local_direct=bool(getattr(request.state, "local_direct", False)),
+                )
+            except Exception:  # noqa: BLE001
+                log.debug("접속 세션 기록 실패", exc_info=True)
         if not ctx.active and path not in {"/api/auth/me", "/api/auth/signup", "/api/health"}:
             raise HTTPException(403, "관리자 승인이 필요한 계정입니다.")
-        set_requester(identity(ctx), ctx.slack_user_id)
+        set_requester(resolved_id, ctx.slack_user_id)
 
     app.router.dependencies.append(Depends(bind_requester))
 
@@ -2650,6 +2662,40 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         res = await run_recursive_improvement_cycle(engine, min_evidence=min_ev, run_benchmark=run_bench)
         audit(request, "재귀 개선 사이클", "", f"규칙 {res['promoted_rules_count']}건 승격")
         return res
+
+    # ---- Engine 2.6: 관리자 통합 관제 (계정·허가·실시간 접속자 / 로컬 DB·멀티모달·벤치마크 파이프라인 / 저활용 영역 자동 진단)
+    @app.get("/api/admin/monitor/users", dependencies=[Depends(need("manage_users_permissions"))])
+    async def admin_monitor_users() -> dict[str, Any]:
+        """전체 팀원 허가 상태, 관리자 지정 현황, PC/모바일 실시간 접속자, Connect 기기 및 Slack 활동 통합 점검."""
+        return engine.monitor.admin_users_overview()
+
+    @app.post("/api/admin/users/{email}/designate-admin", dependencies=[Depends(need("manage_users_permissions"))])
+    async def designate_admin(email: str, request: Request, body: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+        """특정 팀원을 관리자(role='lead')로 지정하거나 일반 팀원(role='member')으로 변경한다."""
+        clean_email = email.strip().lower()
+        make_admin = True if body is None else bool(body.get("is_admin", True))
+        if not make_admin:
+            protect_admin(request, clean_email)
+        new_role = "lead" if make_admin else "member"
+        user = ops.upsert_user(clean_email, role=new_role, is_active=True)
+        audit(request, "관리자 권한 지정" if make_admin else "관리자 권한 해제", "", f"{clean_email} → {new_role}")
+        engine.events.broadcast({"type": "permissions", "message": f"계정 권한 변경: {clean_email} ({new_role})"})
+        return {"ok": True, "user": user}
+
+    @app.get("/api/admin/monitor/overview", dependencies=[Depends(need("manage_users_permissions"))])
+    async def admin_monitor_overview(days: int = 30) -> dict[str, Any]:
+        """로컬 DB 용량·테이블 수, Qdrant 벡터 저장소, 멀티모달 자산 분포, 공용 API 토큰·비용, 벤치마크 추이, 파이프라인 건강도 통합 스냅샷."""
+        return engine.monitor.system_overview(days=max(1, min(days, 365)))
+
+    @app.get("/api/admin/monitor/api-usage", dependencies=[Depends(need("manage_users_permissions"))])
+    async def admin_monitor_api_usage(days: int = 30) -> dict[str, Any]:
+        """AX 시스템에 부여된 공용 API(billed_to='team') 토큰 사용량·비용·일일 예산 잔액·제공사/모델/에이전트/과제별 분석 및 개인 구독 분담률."""
+        return engine.monitor.shared_api_usage_overview(days=max(1, min(days, 365)))
+
+    @app.get("/api/admin/monitor/underutilized", dependencies=[Depends(need("manage_users_permissions"))])
+    async def admin_monitor_underutilized(days: int = 30) -> dict[str, Any]:
+        """시스템에서 가장 활용이 안 되거나 반려율이 높은 사각지대를 자동 진단하고 업데이트·패치 권고안을 반환한다."""
+        return engine.monitor.analyze_underutilization(days=max(1, min(days, 365)))
 
     @app.get("/api/admin/golden-cases", dependencies=[Depends(need("manage_rules"))])
     async def golden_cases(track_type: str = "") -> list[dict[str, Any]]:

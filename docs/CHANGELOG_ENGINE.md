@@ -1,5 +1,17 @@
 # RD-AX Engine 변경 이력
 
+## 2.6.0 · 관리자 계정·접속 관제 · 로컬 DB/멀티모달 모니터링 · 공용 API 비용 관제 · 저활용 자동 진단
+
+- **계정 허가제 강화 · 관리자 동적 지정 · PC/스마트폰 접속 세션 영구 추적 (`core/system_monitor.py`, `docs/ADMIN_ACCESS_AND_MONITORING.md`)**:
+  - `user_access_sessions` SQLite 테이블로 한 번 허가(`active`)받은 팀원의 PC(`desktop`), 스마트폰(`mobile`), 태블릿(`tablet`) 접속 기기·마지막 접속 시각·누적 방문 수를 영구 기록하고 최근 10분 이내 실시간 온라인 인원(`online_now`) 및 Connect PC 연결 상태를 통합 집계한다(`GET /api/admin/monitor/users`).
+  - 관리자 지정 3대 경로(`.env` `LEAD_EMAILS`, `POST /api/admin/users/{email}/designate-admin`, 호스트 `127.0.0.1` 직접 접속)를 제공하고 지정 관리자의 실수 강등·삭제를 방지한다.
+- **내 컴퓨터 로컬 DB · 멀티모달 자산 · 벤치마크 통합 파이프라인 관제 (`GET /api/admin/monitor/overview`)**:
+  - `blackboard.db` 바이트 용량 및 12개 핵심 테이블 레코드 수, `qdrant_local` 벡터 DB 용량·청크·검색 히트 수, `workspace/` 멀티모달 데이터 분포(`PDF`, `PPTX`, `PNG/JPG`, `회로도 SVG`, `웹 시뮬레이터 HTML`, `실험 셋팅 XLSX`, `Slack 기억 MD`, `공학 온톨로지 엔티티/관계`)와 벤치마크 점수 추이·에이전트 통과/반려 통계를 한 번에 점검한다.
+- **AX 공용 API(`billed_to='team'`) 토큰 사용량 · 비용 · 일일 예산 소진율 정밀 관제 (`GET /api/admin/monitor/api-usage`)**:
+  - 오늘 및 기간별 공용 API 입력·출력 토큰과 비용(USD), 일일 한도(`DAILY_COST_LIMIT_USD`) 대비 소진율·잔여 예산·차단 여부, 제공사(`claude`/`openai`/`gemini`)·모델·에이전트·과제별 비용 분해, 그리고 팀원 개인 구독으로 분산된 **토큰 분담률(`token_offload_ratio_pct`)**과 일별 시계열을 API 키 원문 노출 없이 제공한다.
+- **시스템 저활용 영역 자동 진단 & 업데이트/패치 권고 (`GET /api/admin/monitor/underutilized`)**:
+  - 미활용 에이전트, 그래픽 스튜디오(회로도/시뮬레이터/엑셀) 활용률, 검색 히트 0건인 죽은 RAG 문서 비율, 리뷰 고반려 단계, 승인 대기·미접속 팀원, 공용 API 일일 한도 80% 초과 경보 및 낮은 개인 구독 분담률을 자동 분석해 우선순위(`HIGH`/`MEDIUM`)별 구체적 패치·조치 권고안을 반환한다.
+
 ## 2.5.0 · 재귀 개선 폐루프 · 벤치마크 자동 채점 · 실시간 의도 반영 & 개인 일정 비서
 
 - **실시간 팀원 의도 반영 & 개인별 '오늘 할 일 / 일정 비서' (`core/daily_assistant.py`)**:
