@@ -2,6 +2,17 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Claude Code · 내 PC 먼저 연결 · GPT도 PC 로그인 · 자동 응답 확인 · 업데이트 결과 알림 (Platform 1.10.0 / Connect 0.10.0)
+
+브랜치 `claude/project-thread-k55334`, 기준 커밋 `d60e0d2`(main, PR 42). Engine 2.4.0 유지. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.10.0, [Connect 이력](CHANGELOG_CONNECT.md) 0.10.0, [ADR 015](adr/015-claude-subscription-connect.md) 1.10.0 절.
+
+- 사용자 보고 1: 트레이 「업데이트 확인」에 반응이 없음. 원인: 0.8.0~0.9.1은 결과(최신 버전 등)를 트레이에 숨은 창에만 적었다. 이제 모든 결과를 트레이 알림으로 띄운다.
+- 사용자 보고 3: GPT 응답 확인을 받지 못함. 사용자 PC · 서버 로그를 볼 수 없어 원인은 확정하지 못했다. 코드로 찾은 후보: ① 응답 확인 · 연결은 서버의 최신 Connect 버전과 정확히 같아야 하는데 업데이트가 실패해 PC가 옛 버전에 머묾, ② npm으로 설치한 Codex는 PATH에 `codex.cmd`만 있어 Connect가 `codex.exe`를 못 찾음(이번에 node_modules 안 실제 위치를 찾게 함), ③ 서버 로그인 경로의 시험 호출 실패(이유 미확인). 다음부터는 실패 이유가 카드에 표시된다.
+- 자동: 루트 `python -m pytest -q` 323 passed(Linux Python 3.13, 새 `tests/test_platform_1100.py` 6개, `tests/test_platform_190.py`의 로그인 후 상태 기대값을 「응답 확인 대기」로 바꿈). Connect.cs를 Roslyn `csc /langversion:5`(NuGet Microsoft.Net.Compilers 3.11.0, Mono 실행)로 컴파일 오류 0. `CodexLogin.Parse`를 Codex 0.177 출력 형식(ANSI 포함)으로 확인, 다른 호스트 거부 확인. 실제 Codex 0.177.4(npm)로 `app-server` initialize → account/read 응답 형식(`account`: null, 미로그인) 확인. dashboard `tsc -b` · `npm run build` 성공, dist 갱신.
+- 모의 화면: `run.py --mode api --mock` + 합성 `/api/me/connect` 4상태(PC 없음 · 옛 버전 · GPT 코드 로그인 중 + Claude 연결 완료 · GPT 응답 확인 중 + Claude 실패 이유)를 1440px(배율 2) · iPhone 13로 확인. 콘솔 오류 0, 모바일 가로 넘침 0(390). 화면은 프로젝트 파일 `ui-ux/platform_1_10/`.
+- 미검증: 실제 Windows csc 컴파일과 트레이 알림, Windows의 `codex login --device-auth` 출력과 창 없는 실행, 실제 ChatGPT 계정의 `account/read` 이메일 · planType, npm 설치 경로 실제 위치, 실구독 응답 확인, 운영 배포.
+- 다음 행동: 병합 · 배포 후 사용자 PC가 0.9.1이면 트레이 「업데이트 확인」(이번엔 결과 알림이 뜸), 0.9.1 미만이면 설치 파일로 한 번 재설치 → 구독 연결 탭 ① 확인 → GPT 연결 → OpenAI 페이지에 코드 입력 → 계정 · 요금제 · 응답 확인 결과 확인.
+
 ## 2026-12-14 KST · Antigravity · AX Engine 2.4.0 (벡터 회로도 · 대화형 웹 시뮬레이터 · 실측 입력형 실험 셋팅)
 
 브랜치 `feat/engine-2.4-graphical-sim-lab`, 기준 커밋 `bbe3e4a`(main, PR 40 병합). Platform `1.9.0` · Connect `0.9.0`은 그대로 유지하고 코어 엔진만 `2.3.0` → **`2.4.0`**으로 올렸다. 내용은 [Engine 이력](CHANGELOG_ENGINE.md) 2.4.0.

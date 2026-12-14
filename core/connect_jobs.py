@@ -64,7 +64,7 @@ class AccountReport(BaseModel):
 
 
 class LoginStep(BaseModel):
-    action: Literal["url", "code"]
+    action: Literal["url", "device", "code"]
     answer: str = Field(default="", max_length=4096)
 
 
@@ -75,16 +75,28 @@ class LoginCode(BaseModel):
 
 LOGIN_HOSTS = re.compile(r"^(?:[a-z0-9-]+\.)*(?:claude\.ai|claude\.com|anthropic\.com)$")
 LOGIN_CODE = re.compile(r"^[\x21-\x7e]{4,2048}$")
+# Platform 1.10.0: GPT 로그인 = PC의 공식 `codex login --device-auth` 가 출력한 OpenAI 주소 + 사용자가 그 페이지에 넣을 코드
+OPENAI_HOSTS = re.compile(r"^(?:[a-z0-9-]+\.)*(?:openai\.com|chatgpt\.com)$")
+DEVICE_CODE = re.compile(r"^[A-Z0-9]{3,12}(?:-[A-Z0-9]{3,12}){1,3}$")
 
 
-def login_url_ok(url: str) -> bool:
-    """공식 CLI 가 출력한 Anthropic 로그인 주소만 대시보드에 보여 준다."""
+def login_url_ok(url: str, hosts: re.Pattern = LOGIN_HOSTS) -> bool:
+    """공식 CLI 가 출력한 공급자(Anthropic · OpenAI) 로그인 주소만 대시보드에 보여 준다."""
     try:
         u = urlsplit(url)
     except ValueError:
         return False
     return (u.scheme == "https" and not u.username and not u.password and u.port is None and len(url) <= 4096
-            and not any(c.isspace() for c in url) and bool(LOGIN_HOSTS.match((u.hostname or "").lower())))
+            and not any(c.isspace() for c in url) and bool(hosts.match((u.hostname or "").lower())))
+
+
+_SECRETISH = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+|[A-Za-z0-9_\-]{24,}|https?://\S+")
+
+
+def failure_reason(text: str) -> str:
+    """PC가 보낸 실패 이유 한 줄(CLI 오류 마지막 줄). 이메일 · 긴 토큰 모양 · 주소는 지우고 160자로 자른다."""
+    line = " ".join((text or "").split())
+    return _SECRETISH.sub("…", line)[:160]
 
 
 class ClientInfo(BaseModel):
@@ -115,6 +127,8 @@ class Job:
     login_url: str = ""
     login_code: str = ""
     code_sent: bool = False
+    # Platform 1.10.0 GPT(기기 코드): 사용자가 OpenAI 페이지에 직접 입력할 코드. 본인 대시보드에만 보인다.
+    device_code: str = ""
 
 
 class Jobs:
@@ -358,6 +372,15 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             if job and job.kind in ("login", "status") and job.state in ("pending", "running"):
                 job.state = "complete"
                 job.expires = int(time.monotonic()) + 60
+                # Platform 1.10.0: 연결(로그인)이 확인되면 응답 확인을 바로 이어서 한다. 고정 질문 1회이고
+                # Connect 0.10 은 이 고정 질문만 승인 창 없이 실행한다.
+                mine = next((i for i in data.items if i.provider == job.provider), None)
+                if job.kind == "login" and mine and mine.logged_in and prefs.allowed(row["email"], job.provider) \
+                        and row["version"] == CONNECT:
+                    code = "RDAX-" + secrets.token_hex(3).upper()
+                    jobs.items[row["id"]] = jobs.tune(Job(secrets.token_hex(16), check_prompt(code),
+                                                          int(time.monotonic()) + 300, provider=job.provider,
+                                                          check=code, kind="check"), row["email"])
         return {"ok": True}
 
     @app.delete(me + "/{job_id}")
@@ -393,18 +416,29 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
 
     @app.post(pc + "/{job_id}/login")
     def login_step(job_id: str, data: LoginStep, request: Request):
-        """Connect 0.9.1: url = CLI 가 출력한 로그인 주소 등록, code = 사용자가 붙여 넣은 코드 한 번 가져가기."""
+        """Connect 0.9.1: url = Claude CLI 가 출력한 로그인 주소 등록, code = 사용자가 붙여 넣은 코드 한 번 가져가기.
+        Connect 0.10.0: device = Codex CLI 가 출력한 OpenAI 주소와 기기 코드 등록(GPT). GPT 의 code 는 취소 확인용."""
         with closing(connect(db)) as conn, jobs.lock:
             row = identify(conn, request)
             job = jobs.current(row["id"])
-            if not job or job.id != job_id or job.kind != "login" or job.provider != "claude" or job.state != "running":
+            if not job or job.id != job_id or job.kind != "login" or job.state != "running":
                 raise HTTPException(409, "만료되었거나 이미 처리했습니다.")
-            if data.action == "url":
+            claude = job.provider == "claude"
+            if data.action == "url" and claude:
                 url = data.answer.strip()
                 if not login_url_ok(url):
                     raise HTTPException(422, "Anthropic 로그인 주소가 아닙니다.")
                 job.login_url = url
                 return {"ok": True}
+            if data.action == "device" and not claude:
+                url, _, code = data.answer.strip().partition("\n")
+                url, code = url.strip(), code.strip()
+                if not login_url_ok(url, OPENAI_HOSTS) or not DEVICE_CODE.match(code):
+                    raise HTTPException(422, "OpenAI 로그인 주소 · 코드가 아닙니다.")
+                job.login_url, job.device_code = url, code
+                return {"ok": True}
+            if data.action != "code":
+                raise HTTPException(422, "이 공급자에 맞지 않는 로그인 단계입니다.")
             code, job.login_code = job.login_code, ""
             return {"ok": True, "code": code}
 
@@ -425,7 +459,9 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 job.state = "running" if data.action == "start" else data.action
                 job.expires = int(time.monotonic()) + (600 if data.action == "start" else 60)
                 return {"ok": True}
-            if (data.action == "complete") != bool(data.answer.strip()):
+            # 1.10.0: 응답 확인 실패는 이유 한 줄을 함께 받을 수 있다(대시보드에 그대로 보여 준다)
+            if data.action == "complete" and not data.answer.strip() or \
+                    data.action != "complete" and data.answer.strip() and not (job.check and data.action == "failed"):
                 raise HTTPException(422, "응답 본문을 확인하세요.")
             if job.check:
                 # 응답 확인: 결과만 기록하고 Claude로 전환하거나 AX 작업 대기열에 섞지 않는다.
@@ -435,6 +471,9 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                     ok = data.action == "complete" and job.check in data.answer
                     detail = (f"{CHECK_LABEL[job.provider]} 답변 확인" if ok else
                               CHECK_FAIL["mismatch" if data.action == "complete" else data.action])
+                    reason = failure_reason(data.answer) if data.action == "failed" else ""
+                    if reason:
+                        detail = f"{detail} ({reason})"
                     record(conn, row["email"], row["id"], job, ok, detail)
                     if data.action == "complete":
                         with conn:

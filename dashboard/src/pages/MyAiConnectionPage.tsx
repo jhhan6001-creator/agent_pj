@@ -236,7 +236,7 @@ export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
           </button>
         ))}
       </nav>
-      {tab === "subs" && <SubscriptionHub toast={toast} revision={revision} onChanged={() => setRevision((v) => v + 1)} onOpenPc={() => setTab("pc")} />}
+      {tab === "subs" && <SubscriptionHub toast={toast} revision={revision} onOpenPc={() => setTab("pc")} />}
       {tab === "pc" && <ConnectPanel toast={toast} revision={revision} />}
       {tab === "adv" && <AdvancedSettings toast={toast} revision={revision} />}
     </div>
@@ -288,10 +288,9 @@ function AdvancedSettings({ toast, revision }: { toast: Toast; revision: number 
 
       <section className="border-b border-line">
         <SectionHead icon={<Sparkles className="h-4 w-4 text-zinc-400" />} title="서버에서 내 구독 쓰기 · PC를 선택하지 않은 경우"
-          desc="PC 없이도 Slack · 대시보드 요청을 서버가 내 ChatGPT 구독으로 처리합니다. 로그인 정보는 팀원별로 따로 보관하고 [연결 해제]하면 바로 지웁니다. Claude 는 약관상 서버 로그인을 하지 않고 ‘구독 연결’ 탭에서 내 PC로 연결합니다." />
+          desc="이전 방식입니다. 기본은 ‘구독 연결’ 탭에서 내 PC로 연결하는 것이고, PC를 쓸 수 없을 때만 서버에 ChatGPT를 로그인해 두세요. 로그인 정보는 팀원별로 따로 보관하고 [연결 해제]하면 바로 지웁니다. Claude 는 약관상 서버 로그인을 하지 않습니다." />
         <div className="grid grid-cols-1 border-b border-line md:grid-cols-2">
-          {(c?.profiles ?? []).filter((p) => p.engine !== "codex").map((p) => <EngineCard key={p.engine} p={p} toast={toast} onChanged={load} />)}
-          {c && !c.profiles.some((p) => p.engine !== "codex") && <div className="px-6 py-5 text-sm text-zinc-400">ChatGPT 연결은 ‘구독 연결’ 탭에서 합니다.</div>}
+          {(c?.profiles ?? []).map((p) => <EngineCard key={p.engine} p={p} toast={toast} onChanged={load} />)}
           {!c && <div className="px-6 py-6 text-sm text-zinc-400">불러오는 중…</div>}
         </div>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-6 py-4">
@@ -459,8 +458,8 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
                   change(async () => { await api.routeConnect(enabled ? d.id : ""); });
                 }} />
               AX 텍스트 작업에 이 PC 사용
-            </label> : <p className="text-amber-300">{olderThan(d.version, "0.8.0")
-              ? "이 PC의 Connect는 자동 업데이트 이전 버전입니다. 이번 한 번만 위 ‘Connect 설치 파일’로 다시 설치하세요. 다음부터는 트레이 메뉴 ‘업데이트 확인’으로 자동 업데이트됩니다."
+            </label> : <p className="text-amber-300">{olderThan(d.version, "0.9.1")
+              ? "이 PC의 Connect는 자동 업데이트가 동작하지 않는 버전입니다. 이번 한 번만 위 ‘Connect 설치 파일’로 다시 설치하세요. 다음부터는 트레이 메뉴 ‘업데이트 확인’으로 자동 업데이트됩니다."
               : `PC 트레이 아이콘 메뉴에서 ‘업데이트 확인’을 누르면 v${data.version}으로 자동 업데이트됩니다.`}</p>}
           {data.route === d.id && <p className="text-xs text-zinc-400">요청마다 PC에서 ‘AI 요청 확인’을 누르세요. 연결이 끊겨도 API로 자동 전환하지 않습니다.</p>}
           {d.job ? <div className="space-y-2 rounded-md border border-line p-3">
@@ -622,171 +621,225 @@ function SectionLabel({ children }: { children: ReactNode }) {
   return <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500">{children}</div>;
 }
 
-/** GPT 연결: 이지템 AX 서버에 내 ChatGPT 로그인(기기 코드). PC를 켜 두지 않아도 된다. */
-function GptCard({ c, pc, toast, reload }: { c: AiConnection | null; pc: ConnectStatus | null; toast: Toast; reload: () => void }) {
-  const p = c?.profiles.find((x) => x.engine === "codex");
-  const h = useHostedLogin("codex", toast, reload);
-  const pcAcct = pc?.accounts?.codex;
-  const hostedOn = p?.status === "connected";
-  const pcOn = !!pcAcct?.logged_in && pc?.route === pcAcct.device;
-  const on = hostedOn || pcOn;
-  const pill = h.live ? <StatePill s="busy">연결 중</StatePill> : on ? <StatePill s="done">연결 완료</StatePill>
-    : p?.status === "expired" ? <StatePill s="warn">다시 연결 필요</StatePill> : <StatePill s="off">미연결</StatePill>;
+const INSTALL: Record<"codex" | "claude", string> = {
+  codex: "npm i -g @openai/codex",
+  claude: "irm https://claude.ai/install.ps1 | iex",
+};
+const PROVIDER = {
+  codex: { brand: "GPT", mark: "gpt" as const, plan: "ChatGPT", cli: "Codex", sub: "ChatGPT 구독 · 내 PC의 Codex",
+    how: "버튼을 누르면 여기에 OpenAI 로그인 페이지와 1회용 코드가 나옵니다. 페이지에서 로그인하고 코드를 넣으면 끝납니다.",
+    need: "ChatGPT 계정 보안 설정에서 ‘Codex 기기 코드 로그인’이 켜져 있어야 합니다." },
+  claude: { brand: "Claude", mark: "claude" as const, plan: "Claude", cli: "Claude Code", sub: "Claude Pro · Max 구독 · 내 PC의 Claude Code",
+    how: "버튼을 누르면 여기에 Claude 로그인 페이지가 나옵니다. 로그인 후 화면에 나온 코드를 붙여 넣으면 끝납니다.",
+    need: "Claude Pro · Max 구독 계정이 필요합니다." },
+};
+type Device = ConnectStatus["devices"][number];
+type DeviceJob = NonNullable<Device["job"]>;
+const Num = ({ n }: { n: number }) => <span className="mono mr-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line-strong text-xs text-zinc-300">{n}</span>;
+const ago = (sec: number) => fmtAgo(new Date(sec * 1000).toISOString());
+
+/** Platform 1.10.0: 단계 머리글. 완료 · 진행 · 잠김을 숫자 원 색으로 구분한다. */
+function StepHead({ n, title, desc, state }: { n: number; title: string; desc: string; state: "done" | "now" | "locked" }) {
+  const ring = state === "done" ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-300"
+    : state === "now" ? "border-brand bg-brand/10 text-zinc-50" : "border-line-strong text-zinc-500";
   return (
-    <CardShell provider="gpt" title="GPT 연결" sub="ChatGPT Plus · Pro 구독" pill={pill}
-      foot={on && !h.live ? <>
-        {hostedOn && <button className="btn-ghost touch text-sm" disabled={!!h.busy || p?.allowed === false} onClick={h.test}
-          title="짧은 질문 1회로 실제 답변을 확인합니다(사용량 소량)">{h.busy === "test" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}응답 확인</button>}
-        {hostedOn && <button className="btn-danger touch ml-auto text-sm" disabled={!!h.busy} onClick={h.disconnect}>연결 해제</button>}
-      </> : undefined}>
-      {!c && <p className="text-sm text-zinc-400">불러오는 중…</p>}
-      {c && !p && <p className="text-sm text-amber-300">서버에서 ChatGPT 연결을 쓸 수 없습니다. 관리자에게 문의하세요.</p>}
-      {p?.allowed === false && <p className="text-sm text-amber-300">관리자가 GPT 개인 구독 사용을 제한했습니다.</p>}
-      {h.live && <HostedSteps h={h} toast={toast} />}
-      {p && !h.live && on && <>
-        <SectionLabel>계정</SectionLabel>
-        <AccountInfo rows={hostedOn ? [
-          ["계정", p.account_hint ? <span className="mono">{p.account_hint}</span> : "ChatGPT 로그인 확인됨"],
-          ["연결 위치", "이지템 AX 서버 · PC를 꺼도 됩니다"],
-          ["최근 확인", p.last_verified_at ? fmtAgo(p.last_verified_at) : ""],
-          ["마지막 사용", p.last_used_at ? fmtAgo(p.last_used_at) : ""],
-        ] : [
-          ["계정", pcAcct?.account ? <span className="mono">{pcAcct.account}</span> : "Codex 로그인 확인됨"],
-          ["요금제", planText("ChatGPT", pcAcct?.plan)],
-          ["연결 위치", `내 PC · ${pcAcct?.hostname}`],
-          ["최근 확인", pcAcct ? fmtAgo(new Date(pcAcct.checked_at * 1000).toISOString()) : ""],
-        ]} />
-        <SectionLabel>사용 설정</SectionLabel>
-        <ModelPicker provider="codex" pc={pc} toast={toast} onSaved={reload} />
-      </>}
-      {p && !h.live && !on && <>
-        <p className="text-sm leading-relaxed text-zinc-300">OpenAI 로그인 페이지에서 내 ChatGPT 계정으로 로그인하고 1회용 코드를 넣으면 끝납니다. 비밀번호는 이지템 AX에 저장되지 않습니다.</p>
-        {p.status === "expired" && <p className="text-sm text-amber-300">로그인이 만료되었습니다. 다시 연결해 주세요.</p>}
-        {p.last_error && p.status !== "connected" && <p className="text-xs text-zinc-400" title={p.last_error}>최근 오류: {p.last_error.slice(0, 120)}</p>}
-        <button className="btn-primary touch w-full justify-center py-2.5 text-base sm:w-auto" disabled={p.allowed === false || !p.installed || !!h.busy} onClick={h.start}>
-          {h.busy === "start" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ProviderMark provider="gpt" size={18} />}GPT 연결</button>
-        {!p.installed && <p className="text-xs text-zinc-400">서버 PC에 Codex CLI가 아직 없습니다. 관리자에게 설치를 요청하세요.</p>}
-      </>}
-    </CardShell>
+    <div className="flex items-start gap-3">
+      <span className={`mono inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold ${ring}`}>
+        {state === "done" ? <Check className="h-4 w-4" /> : n}</span>
+      <div className="min-w-0">
+        <h3 className={`text-lg font-semibold ${state === "locked" ? "text-zinc-400" : "text-zinc-50"}`}>{title}</h3>
+        <p className="text-sm text-zinc-400">{desc}</p>
+      </div>
+    </div>
   );
 }
 
-const CLAUDE_INSTALL = "irm https://claude.ai/install.ps1 | iex";
+/** 1단계: 내 PC(RD-AX Connect). 이 단계가 끝나야 GPT · Claude 연결이 열린다. */
+function PcStep({ pc, error, device, toast, reload, onOpenPc }: {
+  pc: ConnectStatus | null; error: string; device?: Device; toast: Toast; reload: () => void; onOpenPc: () => void;
+}) {
+  const mobile = useIsMobile();
+  const devices = pc?.devices ?? [];
+  const older = devices.find((d) => pc && olderThan(d.version, pc.version));
+  const offline = devices.find((d) => pc && d.version === pc.version && !d.online);
+  const [busy, setBusy] = useState(false);
+  const setRoute = async (id: string) => {
+    if (!id && !window.confirm("이 PC를 AX 작업에 쓰지 않을까요? GPT · Claude 모두 멈추고, PC의 로그인은 그대로 남습니다.")) return;
+    setBusy(true);
+    try { await api.routeConnect(id); reload(); } catch (e: any) { toast(e.message, "err"); } finally { setBusy(false); }
+  };
+  let body: ReactNode;
+  if (!pc) body = <p className="text-sm text-zinc-400">{error ? (error === SESSION_EXPIRED ? EXPIRED_KEEP_TEXT : error) : "불러오는 중…"}</p>;
+  else if (device) body = <div className="flex flex-wrap items-center gap-3">
+    <StatePill s="done">연결 완료</StatePill>
+    <span className="text-base font-semibold text-zinc-100">{device.hostname}</span>
+    <span className="text-sm text-zinc-400">RD-AX Connect v{device.version} · 켜짐 · 마지막 확인 {ago(device.seen)}</span>
+    <div className="ml-auto flex items-center gap-2">
+      {pc.route === device.id
+        ? <button className="btn-ghost touch text-sm" disabled={busy || mobile} onClick={() => setRoute("")}>AX 작업에 사용 중지</button>
+        : null}
+      <button className="text-sm text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline" onClick={onOpenPc}>PC 관리</button>
+    </div>
+  </div>;
+  else if (older) body = <div className="space-y-3 text-sm">
+    <p className="text-amber-300">{older.hostname}의 RD-AX Connect가 v{older.version}입니다. v{pc.version}으로 올려야 구독을 연결할 수 있습니다.</p>
+    {olderThan(older.version, "0.9.1")
+      ? <ol className="list-decimal space-y-1 pl-5 text-zinc-300">
+          <li>PC 작업 표시줄의 RD-AX Connect 아이콘을 오른쪽 클릭 → 종료</li>
+          <li><a className="text-brand underline" href={pc.setup ? "/api/me/connect/setup" : "/api/me/connect/download"}>Connect 설치 파일 받기</a> → {pc.setup ? "실행" : "압축 풀고 Install.cmd 실행"}</li>
+          <li>이번 한 번만 이렇게 설치하면 다음부터는 트레이의 ‘업데이트 확인’으로 올라갑니다.</li>
+        </ol>
+      : <p className="text-zinc-300">PC 작업 표시줄의 RD-AX Connect 아이콘을 오른쪽 클릭 → ‘업데이트 확인’을 누르세요. 결과가 알림으로 뜹니다.</p>}
+  </div>;
+  else if (offline) body = <p className="text-sm text-amber-300">{offline.hostname}의 RD-AX Connect가 꺼져 있습니다(마지막 확인 {ago(offline.seen)}). PC에서 시작 메뉴 → RD-AX Connect를 실행하세요.</p>;
+  else body = mobile ? <p className="text-sm text-zinc-400">PC 연결은 회사 PC의 대시보드에서 진행하세요.</p>
+    : <div className="flex flex-wrap items-start gap-6"><div className="w-[160px] shrink-0 max-md:hidden"><GuideConnect size={160} /></div>
+        <div className="min-w-0 flex-1"><PairSteps data={pc} toast={toast} onChanged={reload} /></div></div>;
+  return (
+    <section className="space-y-4 rounded-lg border border-line-strong bg-ink-900 p-5" aria-label="1단계 내 PC 연결">
+      <StepHead n={1} state={device ? "done" : "now"} title="내 PC 연결"
+        desc="GPT · Claude 로그인은 내 PC의 공식 프로그램이 합니다. RD-AX Connect를 한 번 설치하고 이 PC를 연결하세요." />
+      <div className="pl-11 max-md:pl-0">{body}</div>
+    </section>
+  );
+}
 
-/** Claude 연결: 약관상 서버 로그인은 하지 않는다. 버튼 하나로 내 PC의 RD-AX Connect 가
- *  공식 Claude Code 로그인(`claude auth login`, Anthropic 브라우저 로그인)을 열고, 끝나면 계정을 보고한다. */
-function ClaudeCard({ pc, pcError, toast, reload, onOpenPc }: { pc: ConnectStatus | null; pcError: string; toast: Toast; reload: () => void; onOpenPc: () => void }) {
+/** Platform 1.10.0: GPT · Claude 같은 카드. 내 PC가 연결돼야 열리고, 로그인 → 계정 · 요금제 → 응답 확인(자동) 순서. */
+function PcAiCard({ provider, pc, device, toast, reload }: {
+  provider: "codex" | "claude"; pc: ConnectStatus | null; device?: Device; toast: Toast; reload: () => void;
+}) {
+  const P = PROVIDER[provider];
   const mobile = useIsMobile();
   const [busy, setBusy] = useState("");
   const wantRoute = useRef(false);
-  const acct = pc?.accounts?.claude;
-  const devices = pc?.devices ?? [];
-  const current = devices.filter((d) => d.version === pc?.version && d.online);
-  const device = current.find((d) => d.id === pc?.route) ?? current.find((d) => d.id === acct?.device) ?? current[0];
-  const older = devices.find((d) => d.online && pc && olderThan(d.version, pc.version));
-  const job = device?.job && (device.job.kind === "login" || device.job.kind === "status") && device.job.provider === "claude" ? device.job : null;
-  const checkJob = device?.job?.check && device.job.provider === "claude" && ["pending", "running"].includes(device.job.state) ? device.job : null;
-  const loggedIn = !!acct?.logged_in && (!device || acct.device === device.id);
-  const routed = !!acct && pc?.route === acct.device;
-  const on = loggedIn && routed;
-  const waiting = !!job && ["pending", "running"].includes(job.state);
+  const acct = pc?.accounts?.[provider];
+  const allowed = provider === "codex" ? pc?.codex_allowed : pc?.claude_allowed;
+  const locked = !device;
+  const mine = device?.job && device.job.provider === provider ? device.job : null;
+  const job = mine && (mine.kind === "login" || mine.kind === "status") ? mine : null;
+  const checking = mine && (mine.kind === "check" || mine.check) && ["pending", "running"].includes(mine.state) ? mine : null;
+  const loggedIn = !!device && !!acct?.logged_in && acct.device === device.id;
+  const on = loggedIn && pc?.route === device!.id;
+  const waiting = !!job && job.kind === "login" && ["pending", "running"].includes(job.state);
+  const otherBusy = !!device?.job && ["pending", "running"].includes(device.job.state) && !mine;
+  const lastCheck = pc?.checks?.[provider];
 
-  // 로그인이 확인되면 그 PC를 AX 작업용으로 바로 지정 (사용자가 「Claude 연결」을 누른 경우만)
+  // 로그인이 확인되면 그 PC를 AX 작업용으로 지정 (사용자가 연결을 누른 경우만). 응답 확인은 서버가 바로 이어 붙인다.
   useEffect(() => {
-    if (wantRoute.current && device && acct?.logged_in && acct.device === device.id && pc?.route !== device.id) {
+    if (wantRoute.current && device && loggedIn && pc?.route !== device.id) {
       wantRoute.current = false;
-      api.routeConnect(device.id).then(() => { toast("Claude 연결을 마쳤습니다.", "ok"); reload(); }).catch((e) => toast(e.message, "err"));
+      api.routeConnect(device.id).then(reload).catch((e) => toast(e.message, "err"));
     }
-  }, [acct?.logged_in, acct?.device, device?.id, pc?.route]);
+  }, [loggedIn, device?.id, pc?.route]);
 
   const act = async (kind: string, task: () => Promise<unknown>, msg?: string) => {
     setBusy(kind);
     try { await task(); if (msg) toast(msg, "info"); reload(); } catch (e: any) { toast(e.message, "err"); } finally { setBusy(""); }
   };
-  const connect = () => act("login", async () => {
-    if (!device) return;
+  const connect = () => device && act("login", async () => {
     wantRoute.current = true;
-    if (loggedIn) { await api.routeConnect(device.id); wantRoute.current = false; return; }
-    await api.connectAccount(device.id, "claude", "login");
-  }, loggedIn ? undefined : "Claude 로그인 주소를 준비합니다. 잠시만 기다리세요.");
-  const refreshAcct = () => device && act("status", () => api.connectAccount(device.id, "claude", "status"), "PC에서 Claude 로그인 상태를 다시 읽습니다.");
-  const check = () => device && act("check", () => api.checkConnect(device.id, "claude"), "PC에서 Connect의 ‘AI 요청 확인’을 눌러 승인하세요.");
-  const stopUse = () => {
-    if (!window.confirm("이 PC를 AX 작업에 쓰지 않을까요? PC의 Claude 로그인은 그대로 남습니다.")) return;
-    act("off", () => api.routeConnect(""), undefined);
-  };
-  const lastCheck = pc?.checks?.claude;
+    if (loggedIn) {
+      wantRoute.current = false;
+      if (pc?.route !== device.id) await api.routeConnect(device.id);
+      await api.checkConnect(device.id, provider);
+      return;
+    }
+    await api.connectAccount(device.id, provider, "login");
+  }, loggedIn ? `${P.brand} 응답을 확인합니다.` : `${P.brand} 로그인을 준비합니다. 잠시만 기다리세요.`);
+  const check = () => device && act("check", () => api.checkConnect(device.id, provider), `${P.brand} 응답을 확인합니다.`);
+  const refreshAcct = () => device && act("status", () => api.connectAccount(device.id, provider, "status"), `PC에서 ${P.brand} 계정을 다시 읽습니다.`);
 
-  const pill = waiting ? <StatePill s="busy">로그인 중</StatePill> : on ? <StatePill s="done">연결 완료</StatePill>
+  const pill = locked ? <StatePill s="off">PC 연결 필요</StatePill>
+    : waiting ? <StatePill s="busy">로그인 중</StatePill>
+    : checking ? <StatePill s="busy">응답 확인 중</StatePill>
+    : on && lastCheck && !lastCheck.ok ? <StatePill s="warn">응답 실패</StatePill>
+    : on ? <StatePill s="done">연결 완료</StatePill>
     : loggedIn ? <StatePill s="warn">사용 꺼짐</StatePill> : <StatePill s="off">미연결</StatePill>;
 
   let body: ReactNode;
-  if (!pc) body = <p className="text-sm text-zinc-400">{pcError ? `${pcError === SESSION_EXPIRED ? EXPIRED_KEEP_TEXT : pcError}` : "불러오는 중…"}</p>;
-  else if (!pc.claude_allowed) body = <p className="text-sm text-amber-300">관리자가 Claude 개인 구독 사용을 제한했습니다. 관리자에게 요청하세요.</p>;
-  else if (on || (loggedIn && device)) body = <>
+  if (locked) body = <>
+    <p className="text-sm leading-relaxed text-zinc-400">1단계에서 내 PC를 먼저 연결하면 열립니다.</p>
+    <button className="btn-primary touch w-full justify-center py-2.5 text-base opacity-50 sm:w-auto" disabled>
+      <ProviderMark provider={P.mark} size={18} />{P.brand} 연결</button>
+  </>;
+  else if (allowed === false) body = <p className="text-sm text-amber-300">관리자가 {P.brand} 개인 구독 사용을 제한했습니다. 관리자에게 요청하세요.</p>;
+  else if (waiting) body = provider === "claude"
+    ? <ClaudeCodeSteps device={device!} job={job!} toast={toast} reload={reload} onCancel={() => act("cancel", () => api.clearConnect(device!.id, job!.id))} />
+    : <GptDeviceSteps device={device!} job={job!} toast={toast} onCancel={() => act("cancel", () => api.clearConnect(device!.id, job!.id))} />;
+  else if (loggedIn) body = <>
     <SectionLabel>계정</SectionLabel>
     <AccountInfo rows={[
-      ["계정", acct!.account ? <span className="mono">{acct!.account}</span> : "Claude 로그인 확인됨"],
-      ["요금제", planText("Claude", acct!.plan)],
-      ["연결 위치", `내 PC · ${acct!.hostname}${device ? "" : " (꺼짐)"}`],
-      ["최근 확인", fmtAgo(new Date(acct!.checked_at * 1000).toISOString())],
-      ["응답 확인", lastCheck ? (lastCheck.ok ? <span className="text-emerald-300">답변 받음 · {fmtAgo(new Date(lastCheck.checked_at * 1000).toISOString())}</span> : <span className="text-[#E94F45]">{lastCheck.detail}</span>) : ""],
+      ["계정", acct!.account ? <span className="mono">{acct!.account}</span> : `${P.cli} 로그인 확인됨`],
+      ["요금제", planText(P.plan, acct!.plan) || "확인 안 됨"],
+      ["연결 위치", `내 PC · ${acct!.hostname}`],
+      ["최근 확인", ago(acct!.checked_at)],
+      ["응답 확인", checking ? <span className="inline-flex items-center gap-2 text-sky-300"><Loader2 className="h-4 w-4 animate-spin" />확인 중… (최대 2분)</span>
+        : lastCheck ? (lastCheck.ok ? <span className="text-emerald-300">답변 받음 · {ago(lastCheck.checked_at)}{lastCheck.latency_ms ? ` · ${(lastCheck.latency_ms / 1000).toFixed(1)}초` : ""}</span>
+          : <span className="text-[#E94F45]">{lastCheck.detail} · {ago(lastCheck.checked_at)}</span>) : "아직 안 함"],
     ]} />
     {!on && <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-400/30 px-4 py-3 text-sm text-amber-200">
       PC에 로그인되어 있지만 AX 작업에 아직 쓰지 않습니다.
-      <button className="btn-primary touch ml-auto" disabled={!!busy || mobile || !device} onClick={connect}>이 PC로 Claude 사용</button></div>}
-    {checkJob && <p className="flex items-center gap-2 text-sm text-sky-300"><Loader2 className="h-4 w-4 animate-spin" />{checkJob.state === "pending" ? "PC에서 ‘AI 요청 확인’을 눌러 승인하세요" : "PC에서 답변을 기다리는 중"}</p>}
+      <button className="btn-primary touch ml-auto" disabled={!!busy || mobile || otherBusy} onClick={connect}>이 PC로 {P.brand} 사용</button></div>}
     <SectionLabel>사용 설정</SectionLabel>
-    <ModelPicker provider="claude" pc={pc} toast={toast} onSaved={reload} />
-    <p className="text-xs leading-relaxed text-zinc-400">AX 작업은 내 PC의 Claude Code가 처리합니다. 요청마다 PC에서 실행과 결과 공유를 한 번씩 승인합니다. PC가 꺼져 있으면 Claude 작업은 멈추고 팀 API로 몰래 넘기지 않습니다.</p>
+    <ModelPicker provider={provider} pc={pc} toast={toast} onSaved={reload} />
   </>;
-  else if (waiting) body = <ClaudeCodeSteps device={device!} job={job!} toast={toast} reload={reload}
-    onCancel={() => act("cancel", () => api.clearConnect(device!.id, job!.id))} />;
-  else if (!devices.length) body = <>
-    <p className="text-sm leading-relaxed text-zinc-300">Claude는 Anthropic 약관상 이지템 AX 서버에서 대신 로그인할 수 없어 <b className="text-zinc-100">내 PC</b>에서 공식 로그인 창으로 연결합니다. 처음 한 번만 PC 프로그램을 설치하세요.</p>
-    {mobile ? <p className="text-sm text-zinc-400">PC 등록은 회사 PC의 대시보드에서 진행하세요.</p> : <PairSteps data={pc} toast={toast} onChanged={reload} />}
-  </>;
-  else if (!device) body = older
-    ? <p className="text-sm leading-relaxed text-amber-300">{older.hostname}의 RD-AX Connect(v{older.version})를 v{pc.version}으로 올려야 Claude를 연결할 수 있습니다. {olderThan(older.version, "0.8.0")
-      ? "이번 한 번만 ‘내 PC’ 탭의 설치 파일로 다시 설치하세요." : "PC 작업 표시줄의 RD-AX Connect 아이콘 → ‘업데이트 확인’을 누르세요."}</p>
-    : <p className="text-sm leading-relaxed text-zinc-300">등록한 PC({devices.map((d) => d.hostname).join(", ")})가 꺼져 있습니다. PC에서 RD-AX Connect를 켜면 바로 연결할 수 있습니다.</p>;
   else body = <>
-    <p className="text-sm leading-relaxed text-zinc-300">GPT와 같은 방식입니다. Claude 로그인 페이지에서 로그인한 뒤 나온 코드를 여기 붙여 넣으면 끝납니다. 로그인은 <b className="text-zinc-100">{device.hostname}</b>의 공식 Claude Code가 처리하고, 로그인 정보는 그 PC에만 저장됩니다.</p>
-    {acct && !acct.installed ? null : job && job.state !== "complete" && <p className="text-sm text-amber-300">{job.state === "decline" ? "PC에서 로그인을 취소했습니다." : "PC에서 로그인을 마치지 못했습니다."} 다시 눌러 주세요.</p>}
-    {acct && !acct.installed && <div className="space-y-2 text-sm">
-      <p className="text-amber-300">이 PC에 Claude Code가 없습니다. PC에 뜬 안내대로 설치하거나 PowerShell에 아래 한 줄을 붙여 넣은 뒤 다시 누르세요.</p>
-      <CopyLine text={CLAUDE_INSTALL} label="설치 명령을" toast={toast} />
-    </div>}
-    {job?.state === "complete" && acct?.installed && !acct.logged_in && <p className="text-sm text-amber-300">로그인이 확인되지 않았습니다. 브라우저 로그인을 마친 뒤 다시 눌러 주세요.</p>}
-    <button className="btn-primary touch w-full justify-center py-2.5 text-base sm:w-auto" disabled={!!busy || mobile} onClick={connect}
-      title={mobile ? "PC 화면에서 연결하세요." : undefined}>
-      {busy === "login" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ProviderMark provider="claude" size={18} />}Claude 연결</button>
-    <p className="text-xs text-zinc-400">Claude Pro · Max 구독 계정이 필요합니다. PC에 Claude Code가 없으면 설치 창부터 엽니다.</p>
+    <p className="text-sm leading-relaxed text-zinc-300">{P.how}</p>
+    {acct && !acct.installed ? <div className="space-y-2 text-sm">
+      <p className="text-amber-300">이 PC에 {P.cli}가 없습니다. PowerShell에 아래 한 줄을 붙여 넣어 설치한 뒤 다시 누르세요.{provider === "codex" ? " (Node.js가 필요합니다)" : ""}</p>
+      <CopyLine text={INSTALL[provider]} label="설치 명령을" toast={toast} />
+    </div> : job && job.state !== "complete" && <p className="text-sm text-amber-300">{job.state === "decline" ? "PC에서 로그인을 취소했습니다." : "로그인을 마치지 못했습니다."} 다시 눌러 주세요.</p>}
+    {job?.state === "complete" && acct?.installed && !acct.logged_in && <p className="text-sm text-amber-300">로그인이 확인되지 않았습니다. 다시 눌러 주세요.</p>}
+    <button className="btn-primary touch w-full justify-center py-2.5 text-base sm:w-auto" disabled={!!busy || mobile || otherBusy} onClick={connect}
+      title={mobile ? "PC 화면에서 연결하세요." : otherBusy ? "PC에서 처리 중인 요청이 끝난 뒤 누르세요." : undefined}>
+      {busy === "login" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ProviderMark provider={P.mark} size={18} />}{P.brand} 연결</button>
+    <p className="text-xs leading-relaxed text-zinc-400">{P.need} 로그인은 내 PC의 공식 {P.cli}가 하고 비밀번호 · 토큰은 이지템 AX 서버에 저장되지 않습니다. 연결되면 응답 확인을 자동으로 한 번 합니다.</p>
   </>;
 
   return (
-    <CardShell provider="claude" title="Claude 연결" sub="Claude Pro · Max 구독 · 내 PC에서 실행" pill={pill}
-      foot={pc && pc.claude_allowed && device && !waiting ? <>
-        {loggedIn && <button className="btn-ghost touch text-sm" disabled={!!busy || mobile || !!device.job} onClick={check}
-          title="짧은 질문 1회로 실제 답변을 확인합니다(사용량 소량)">{busy === "check" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}응답 확인</button>}
-        <button className="btn-ghost touch text-sm" disabled={!!busy || !!device.job} onClick={refreshAcct}>{busy === "status" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}계정 다시 읽기</button>
-        <button className="text-sm text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline" onClick={onOpenPc}>PC 관리</button>
-        {on && !mobile && <button className="btn-danger touch ml-auto text-sm" disabled={!!busy} onClick={stopUse}>연결 해제</button>}
+    <CardShell provider={P.mark} title={`${P.brand} 연결`} sub={P.sub} pill={pill}
+      foot={!locked && allowed !== false && loggedIn && !waiting ? <>
+        <button className="btn-ghost touch text-sm" disabled={!!busy || mobile || !!device?.job && ["pending", "running"].includes(device.job.state)} onClick={check}
+          title="짧은 질문 1회로 실제 답변을 확인합니다(사용량 소량)">{busy === "check" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}응답 다시 확인</button>
+        <button className="btn-ghost touch text-sm" disabled={!!busy || !!device?.job && ["pending", "running"].includes(device.job.state)} onClick={refreshAcct}>
+          {busy === "status" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}계정 다시 읽기</button>
       </> : undefined}>
-      {body}
+      <div className={locked ? "opacity-60" : undefined}>{body}</div>
     </CardShell>
   );
 }
 
-/** Platform 1.9.1: Claude 로그인 — GPT 와 같은 ①②③. 주소는 PC의 공식 `claude auth login` 이 출력한 것,
+/** GPT 로그인 — PC의 공식 `codex login --device-auth` 가 출력한 OpenAI 주소와 1회용 코드. 입력은 OpenAI 페이지에서 한다. */
+function GptDeviceSteps({ device, job, toast, onCancel }: { device: Device; job: DeviceJob; toast: Toast; onCancel: () => void }) {
+  return (
+    <div className="space-y-3 rounded-md border border-line-strong bg-ink-950 p-4">
+      {!job.login_url || !job.device_code ? (
+        <div className="flex items-center gap-2 text-sm text-zinc-300"><Loader2 className="h-4 w-4 animate-spin" />{device.hostname}에서 OpenAI 로그인 코드를 준비하는 중…</div>
+      ) : (
+        <>
+          <div className="flex items-center text-sm text-zinc-100"><Num n={1} />OpenAI 로그인 페이지를 열고 내 ChatGPT 계정으로 로그인하세요</div>
+          <a className="btn-primary touch inline-flex" href={job.login_url} target="_blank" rel="noopener noreferrer">
+            <ExternalLink className="h-4 w-4" />OpenAI 로그인 페이지 열기</a>
+          <div className="flex items-center text-sm text-zinc-100"><Num n={2} />페이지에 이 코드를 입력하세요</div>
+          <div className="max-w-sm"><CopyLine text={job.device_code} label="로그인 코드를" toast={toast} big /></div>
+          <div className="flex items-center text-sm text-zinc-300"><Num n={3} /><Loader2 className="mr-2 h-4 w-4 animate-spin" />입력을 마치면 계정이 표시되고 응답 확인까지 자동으로 이어집니다.</div>
+        </>
+      )}
+      <div className="flex items-center gap-2 border-t border-line pt-3 text-xs text-zinc-400">
+        <span>코드는 15분 동안 한 번만 쓸 수 있습니다. 다른 사람에게 보여 주지 마세요.</span>
+        <button className="btn-ghost touch ml-auto px-2 py-1 text-xs" onClick={onCancel}>취소</button>
+      </div>
+    </div>
+  );
+}
+
+/** Platform 1.9.1: Claude 로그인 ①②③. 주소는 PC의 공식 `claude auth login` 이 출력한 것,
  *  붙여 넣은 코드는 서버 메모리를 거쳐 그 CLI 의 입력으로만 들어간다(저장 · 기록 없음). */
 function ClaudeCodeSteps({ device, job, toast, reload, onCancel }: {
-  device: ConnectStatus["devices"][number]; job: NonNullable<ConnectStatus["devices"][number]["job"]>;
-  toast: Toast; reload: () => void; onCancel: () => void;
+  device: Device; job: DeviceJob; toast: Toast; reload: () => void; onCancel: () => void;
 }) {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const Num = ({ n }: { n: number }) => <span className="mono mr-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line-strong text-xs text-zinc-300">{n}</span>;
   const submit = async () => {
     if (!code.trim()) return;
     setBusy(true);
@@ -796,12 +849,12 @@ function ClaudeCodeSteps({ device, job, toast, reload, onCancel }: {
   return (
     <div className="space-y-3 rounded-md border border-line-strong bg-ink-950 p-4">
       {!job.login_url ? (
-        <div className="flex items-center gap-2 text-sm text-zinc-300"><Loader2 className="h-4 w-4 animate-spin" />{device.hostname}에서 Claude 로그인 주소를 준비하는 중… (PC의 RD-AX Connect가 켜져 있어야 합니다)</div>
+        <div className="flex items-center gap-2 text-sm text-zinc-300"><Loader2 className="h-4 w-4 animate-spin" />{device.hostname}에서 Claude 로그인 주소를 준비하는 중…</div>
       ) : job.code_sent ? (
-        <div className="flex items-center gap-2 text-sm text-zinc-200"><Loader2 className="h-4 w-4 animate-spin" />로그인 확인 중… 끝나면 계정이 표시되고 ‘연결 완료’로 바뀝니다.</div>
+        <div className="flex items-center gap-2 text-sm text-zinc-200"><Loader2 className="h-4 w-4 animate-spin" />로그인 확인 중… 끝나면 계정이 표시되고 응답 확인까지 자동으로 이어집니다.</div>
       ) : (
         <>
-          <div className="flex items-center text-sm text-zinc-100"><Num n={1} />Claude 로그인 페이지에서 내 Claude 계정으로 로그인하세요</div>
+          <div className="flex items-center text-sm text-zinc-100"><Num n={1} />Claude 로그인 페이지를 열고 내 Claude 계정으로 로그인하세요</div>
           <a className="btn-primary touch inline-flex" href={job.login_url} target="_blank" rel="noopener noreferrer">
             <ExternalLink className="h-4 w-4" />Claude 로그인 페이지 열기</a>
           <div className="flex items-center text-sm text-zinc-100"><Num n={2} />[Authorize] 후 화면에 나온 코드를 복사해 붙여 넣으세요</div>
@@ -821,27 +874,30 @@ function ClaudeCodeSteps({ device, job, toast, reload, onCancel }: {
   );
 }
 
-/** Platform 1.9.0: 「구독 연결」 탭 — GPT 연결 · Claude 연결 두 카드만 보인다. */
-function SubscriptionHub({ toast, revision, onChanged, onOpenPc }: { toast: Toast; revision: number; onChanged: () => void; onOpenPc: () => void }) {
-  const [c, setC] = useState<AiConnection | null>(null);
-  const load = useCallback(() => { api.aiConnection().then(setC).catch(() => setC(null)); }, []);
-  useEffect(() => { load(); const t = window.setInterval(load, 15000); return () => window.clearInterval(t); }, [load, revision]);
+/** Platform 1.10.0: 「구독 연결」 탭 — ① 내 PC 연결 → ② GPT · Claude 를 같은 방식으로 연결 (PC 전에는 잠김). */
+function SubscriptionHub({ toast, revision, onOpenPc }: { toast: Toast; revision: number; onOpenPc: () => void }) {
   const { data: pc, error, refresh } = useConnectStatus(revision);
-  const reload = () => { load(); refresh(); };
-  void onChanged;
+  const ready = (pc?.devices ?? []).filter((d) => d.version === pc?.version && d.online);
+  const device = ready.find((d) => d.id === pc?.route) ?? ready.find((d) => d.id === pc?.accounts?.claude?.device || d.id === pc?.accounts?.codex?.device) ?? ready[0];
+  const anyOn = !!device && pc?.route === device.id && (["codex", "claude"] as const).some((p) => pc?.accounts?.[p]?.logged_in && pc.accounts[p]!.device === device.id);
   return (
     <section className="space-y-5 px-6 py-6 max-md:px-3 max-md:py-4" aria-labelledby="sub-hub">
       <div>
         <h2 id="sub-hub" className="text-2xl font-bold text-zinc-50">내 AI 구독 연결</h2>
-        <p className="mt-1 text-sm text-zinc-400">연결은 한 번이면 됩니다. 연결된 구독이 있으면 내 요청은 팀 API 키 대신 내 구독으로 처리됩니다.</p>
+        <p className="mt-1 text-sm text-zinc-400">① 내 PC를 연결하고 ② GPT · Claude 구독을 같은 방법으로 연결하면, 내 요청은 팀 API 키 대신 내 구독으로 처리됩니다.</p>
       </div>
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <GptCard c={c} pc={pc} toast={toast} reload={reload} />
-        <ClaudeCard pc={pc} pcError={error} toast={toast} reload={reload} onOpenPc={onOpenPc} />
-      </div>
+      <PcStep pc={pc} error={error} device={device} toast={toast} reload={refresh} onOpenPc={onOpenPc} />
+      <section className="space-y-4 rounded-lg border border-line-strong bg-ink-900/60 p-5" aria-label="2단계 구독 연결">
+        <StepHead n={2} state={!device ? "locked" : anyOn ? "done" : "now"} title="GPT · Claude 구독 연결"
+          desc={device ? "쓰는 구독만 연결하면 됩니다. 연결이 끝나면 짧은 응답 확인이 자동으로 이어집니다." : "1단계를 마치면 열립니다."} />
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+          <PcAiCard provider="codex" pc={pc} device={device} toast={toast} reload={refresh} />
+          <PcAiCard provider="claude" pc={pc} device={device} toast={toast} reload={refresh} />
+        </div>
+      </section>
       <div className="rounded-md border border-line bg-ink-900 px-4 py-3 text-sm leading-relaxed text-zinc-400">
-        <b className="text-zinc-300">어느 구독이 먼저 쓰이나요?</b> Claude를 연결하면 AX 작업은 내 PC로 가서 Claude Code가 처리합니다(PC에 GPT도 로그인되어 있으면 GPT 먼저, 한도에 닿으면 Claude). Claude를 연결하지 않으면 서버에 연결한 GPT가 처리합니다.
-        응답 확인은 누를 때만 짧은 질문 1회를 보냅니다.
+        <b className="text-zinc-300">어느 구독이 먼저 쓰이나요?</b> 둘 다 연결하면 GPT가 먼저 처리하고, GPT 사용 한도에 닿으면 Claude가 이어서 처리합니다. PC가 꺼져 있으면 작업은 멈추고 팀 API로 몰래 넘기지 않습니다.
+        이전 방식인 ‘서버에 ChatGPT 로그인’은 고급 설정 → 서버 구독 세부 설정에 있습니다.
       </div>
     </section>
   );

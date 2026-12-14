@@ -33,7 +33,9 @@ def test_claude_connect_button_runs_login_on_pc_and_shows_account(accounts):
     claude = me["accounts"]["claude"]
     assert claude["logged_in"] and claude["account"] == "kim@personal.test" and claude["plan"] == "max"
     assert claude["hostname"] == INFO["hostname"] and "evil" not in me["accounts"]
-    assert me["devices"][0]["job"]["state"] == "complete"
+    # 1.10.0: 로그인이 확인되면 로그인 작업은 끝나고 응답 확인(고정 질문)이 바로 이어진다
+    job = me["devices"][0]["job"]
+    assert job["kind"] == "check" and job["provider"] == "claude" and job["state"] == "pending"
     # 다른 팀원에게는 보이지 않는다
     assert c.get(ME, headers=LEE_H).json()["accounts"] == {}
 

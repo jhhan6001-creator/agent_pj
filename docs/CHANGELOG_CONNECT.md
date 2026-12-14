@@ -1,5 +1,14 @@
 # RD-AX Connect 변경 이력
 
+## 0.10.0 · 업데이트 결과 알림 · GPT PC 로그인 · 계정 · 요금제 · 자동 응답 확인
+
+- 트레이 「업데이트 확인」: 결과(최신 버전 · 업데이트 있음 · 실패 이유 · 서버 연결 실패 · 다른 작업 중 · 미등록)를 항상 트레이 알림으로 보여 준다. 0.8.0~0.9.1은 결과를 숨겨진 창에만 적어 트레이에서는 반응이 없는 것처럼 보였다.
+- GPT 로그인: 공식 `codex login --device-auth`를 창 없이 실행하고 출력된 OpenAI 주소와 1회용 코드를 대시보드로 보낸다. 사용자가 OpenAI 페이지에 코드를 넣으면 CLI가 끝나고 계정을 보고한다(최대 15분, 대시보드 취소 시 멈춤). PC 확인 창은 없다.
+- Codex 찾기: `npm i -g @openai/codex`로 설치하면 PATH에는 `codex.cmd`만 있고 실제 `codex.exe`는 `%APPDATA%\npm\node_modules\@openai\...\vendor\<플랫폼>\bin`에 있다. 이 위치도 찾는다(0.9.x는 못 찾아 GPT가 PC에서 동작하지 않을 수 있었다).
+- 계정 읽기: `codex app-server` JSON-RPC `account/read`로 이메일 · 요금제(planType), 실패하면 `codex login status`로 로그인 여부만.
+- 응답 확인: 서버의 고정 확인 문장(확인 코드만 바뀜)과 정확히 같을 때만 앱이 그 문장을 스스로 다시 만들어 확인 창 없이 실행한다. 다른 질문은 그대로 PC 승인이 필요하다. 실패하면 CLI 오류 마지막 줄을 함께 보낸다. 로그인 직후 서버가 붙인 응답 확인은 15초 주기를 기다리지 않고 바로 가져온다.
+- CLI에 넘기는 환경 변수에 `CODEX_HOME`과 기본 셸 변수(ComSpec · PATHEXT · HOMEDRIVE 등)를 더했다. API 키 등 다른 값은 여전히 넘기지 않는다.
+
 ## 0.9.1 · 트레이 업데이트 실패 수정 · Claude 코드 붙여넣기 로그인
 
 - 원인: 트레이 「업데이트 확인」과 Install.cmd는 Windows에 기본으로 있는 .NET Framework 컴파일러(`csc.exe`, C# 5)로 소스를 빌드한다. 0.8.0과 0.9.0 소스에는 C# 5가 허용하지 않는 `catch` 블록 안의 `await`가 있어 PC에서 컴파일이 실패했고(CS1985), 0.8.0은 이유 없이 「업데이트하지 못했습니다」만 보여 줬다. 이 환경의 Mono 컴파일러(`mcs -langversion:5`)는 이 규칙을 검사하지 않아 놓쳤다. 이제 Roslyn `csc /langversion:5`로 확인하고, 같은 실수를 막는 자동 검사(`tests/test_platform_191.py`)를 넣었다.

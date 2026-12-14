@@ -3,7 +3,7 @@
 ## 등록을 마친 사용자
 
 1. 0.8.0부터는 트레이 아이콘 메뉴의 **업데이트 확인**을 누르면 내려받기·확인·교체·다시 시작까지 자동으로 한다. 실패하면 이전 버전으로 되돌린다([014](adr/014-connect-self-update-and-check.md)). 0.7.0 이하는 한 번만 트레이에서 기존 Connect를 종료하고 설치 파일로 업데이트한다. 대시보드 **내 AI 연결**에서 PC가 온라인인지 확인한다.
-2. 0.9.1부터 대시보드 **내 AI 연결 → 구독 연결 → Claude 연결**을 누르면 카드에 **Claude 로그인 페이지 열기**와 코드 입력칸이 나온다. claude.ai에서 로그인 · Authorize 후 나온 코드를 붙여 넣으면 PC의 공식 Claude Code(`claude auth login --claudeai`)가 로그인을 마치고 대시보드에 계정과 **연결 완료**가 표시된다. 0.8.0 · 0.9.0은 트레이 업데이트가 컴파일 오류로 실패하므로 한 번만 설치 파일로 다시 설치한다. Claude Code가 없으면 공식 설치 명령(`irm https://claude.ai/install.ps1 | iex`)을 PowerShell 창으로 열지 묻는다. GPT는 같은 화면의 **GPT 연결**(서버 로그인)을 쓴다([015](adr/015-claude-subscription-connect.md)).
+2. 1.10.0 / 0.10.0부터 대시보드 **내 AI 연결 → 구독 연결**은 순서형이다. **① 내 PC 연결**(Connect 설치 · 연결 코드)이 끝나야 **② GPT 연결 · Claude 연결**이 열린다. 두 카드는 같은 흐름이다: 버튼 → 카드에 공급자 로그인 페이지 열기 → GPT는 페이지에 카드의 1회용 코드를 입력, Claude는 페이지에 나온 코드를 카드에 붙여 넣기 → 계정 · 요금제와 **연결 완료** → 응답 확인 자동 1회. 로그인은 PC의 공식 CLI(`codex login --device-auth`, `claude auth login --claudeai`)가 하고 토큰은 PC에 남는다. Codex가 없으면 `npm i -g @openai/codex`, Claude Code가 없으면 `irm https://claude.ai/install.ps1 | iex`를 카드에서 복사해 설치한다. 0.9.1 미만은 트레이 업데이트가 실패하므로 한 번만 설치 파일로 다시 설치한다. 서버 ChatGPT 로그인(이전 방식)은 고급 설정 → 서버 구독 세부 설정에 있다([015](adr/015-claude-subscription-connect.md)).
 3. Claude 연결이 끝나면 그 PC가 AX 텍스트 작업용으로 지정된다. 요청마다 내용을 검토하고 승인한다. PC에 GPT(Codex)도 로그인돼 있으면 GPT 먼저, 한도가 감지되면 Claude Code로 이어간다. 일반 오류나 답변 공유 거절 시 해당 호출은 중단한다. API로 자동 전환하지 않는다. 카드의 **연결 해제**는 PC 사용만 끄고 PC의 Claude 로그인은 남긴다(완전히 지우려면 PC에서 `claude auth logout`).
 4. 웹과 Slack은 같은 프로세스에서 운영한다. AX 입력은 32,000자, 답변은 8,000자 이내이며 단계마다 5분이 지나면 만료된다. 구조화 요청은 지정된 JSON 형식으로 답해야 한다. 이미지·비전과 공용 백그라운드 작업은 기존 정책을 따른다.
 
