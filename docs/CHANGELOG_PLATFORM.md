@@ -2,7 +2,7 @@
 
 ## 1.9.0 · GPT 연결 · Claude 연결 두 카드 · Claude 한 번 클릭 연결 · 모델과 노력 정도 · 달력 담당자와 작성자
 
-Connect 0.9.0과 함께 배포한다. Engine 2.2.0 유지. 결정은 [ADR 015](adr/015-claude-subscription-connect.md).
+Connect 0.9.0과 함께 배포한다. Engine은 main의 2.3.0(PR 39)을 합쳤다. 결정은 [ADR 015](adr/015-claude-subscription-connect.md).
 
 - 내 AI 연결을 탭 세 개(구독 연결 · 내 PC(Connect) · 고급 설정)로 나눴다. 구독 연결 탭에는 「GPT 연결」 「Claude 연결」 카드 두 장만 있다. 1.8.1의 「방법 2 · 내 PC의 Codex」 단계 표시는 없앴다.
 - GPT 연결: 버튼 하나 → OpenAI 로그인 페이지 · 1회용 코드(기존 서버 로그인 흐름). 연결되면 계정 · 연결 위치 · 최근 확인 · 마지막 사용과 「연결 완료」를 보여 준다.

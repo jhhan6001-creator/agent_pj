@@ -87,6 +87,8 @@ class Reviewer:
         self.rules_fn: Optional[Callable[[str], str]] = None
         # v1.0: 공학 전문 리뷰어가 최신 기술·부품 검색 결과를 참고하기 위한 선택적 검색 콜백
         self.search_fn: Optional[Callable[[str], Awaitable[list[dict[str, Any]]]]] = None
+        # Engine 2.3: Slack 프로젝트 기억(원본/.md) + 공학 온톨로지(충돌/의존성) 주입 콜백
+        self.memory_fn: Optional[Callable[[str, str], tuple[str, str]]] = None
 
     def system_prompt(self, agent_id: str = "") -> str:
         prompt = REVIEWER_PROMPT + DOMAIN_RUBRICS.get(agent_id, "")
@@ -162,8 +164,18 @@ class Reviewer:
                         latest_ref = "<latest_tech_reference>\n" + "\n".join(lines) + "\n</latest_tech_reference>\n\n"
                 except Exception:  # noqa: BLE001
                     latest_ref = ""
+        memory_block = ""
+        if self.memory_fn is not None:
+            try:
+                mem_xml, ont_xml = self.memory_fn(artifact.project_id, artifact.summary.headline)
+                chunks_m = [x for x in (mem_xml, ont_xml) if x]
+                if chunks_m:
+                    memory_block = "\n\n".join(chunks_m) + "\n\n"
+            except Exception:  # noqa: BLE001
+                memory_block = ""
         user_prompt = (
-            "<poc_charter>\n" + charter.model_dump_json(indent=1) + "\n</poc_charter>\n\n" + others + latest_ref +
+            "<poc_charter>\n" + charter.model_dump_json(indent=1) + "\n</poc_charter>\n\n"
+            + others + memory_block + latest_ref +
             f"<artifact id=\"{artifact.artifact_id}\" type=\"{artifact.artifact_type}\" author=\"{artifact.author.name}\">\n"
             f"<summary>{artifact.summary.model_dump_json()}</summary>\n"
             f"<report>\n{content[:_MAX_REVIEW_CHARS]}\n</report>\n</artifact>"
