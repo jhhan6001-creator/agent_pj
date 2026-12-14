@@ -2,6 +2,16 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Claude Code · 대시보드 가독성 (Platform 1.5.1)
+
+브랜치 `claude/project-thread-258qkk`, 기준 커밋 `b980c96`(main, PR 28). PR 27은 Codex가 PR 28에 선별 반영해 같은 브랜치를 최신 main에서 다시 시작했다. Platform 1.5.0 → 1.5.1, Engine 2.0.0·Connect 0.5.1 유지. 사용자 승인 범위: 가독성 점검 R1~R9·R11·R12, `RD-AX_Readability_Asset_Pack` 적용, 합성 데이터 화면 녹화. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.5.1.
+
+- 자동: 루트 `python -m pytest -q` 273 passed(경고 2, Linux Python 3.13), dashboard `npm ci`·`npm run build` 성공·dist 갱신, `tsc -b` 통과, `git diff --check` 통과.
+- 모의 실행: `--mock` 합성 과제 4·병목 3·마일스톤 3으로 Chromium 1440·1280·390px 확인, 콘솔 오류 0(로컬 모의 서버의 Connect 403 제외). 가입 승인 대기·Connect 미등록 화면은 응답을 바꿔 끼워 확인. 기능 사용법 영상 4편(아이디어방 만들기, 병목 보고, 정식 과제 발의, 내 PC 연결 코드 발급)은 저장소 밖 프로젝트 파일에 두었다. 내 PC 연결 영상의 서버 응답은 합성 값이다.
+- 손댄 Codex 영역: `context/AuthContext.tsx` 가입 화면(배경·일러스트·폼 위치), `MyAiConnectionPage.tsx` Connect 설치 안내 일러스트 1곳. 관리자 콘솔·비용 차트·ProviderAdmin은 그대로다.
+- 미검증: 실제 Windows 100%·125% 배율에서 아이콘 선명도(1배율 16px은 회로·펌웨어·기구·기획 아이콘이 뭉개져 18·16px 이상만 사용), 실제 폰, 운영 데이터량에서 글자 상향 후 표 줄바꿈, 화면 낭독기 실사용.
+- 남은 일: R10 비용 차트 톤(Codex 다음 통합 후), 1.6 번호와의 관계는 통합 담당이 정한다.
+
 ## 2026-12-14 KST · Codex · 웹 UI 최종 통합
 
 main 05fc75b와 Connect 통합본 9c5700a 기준. Claude Code PR #27의 07e23bd에서 웹 UI, 브랜드 에셋, 생성기와 관련 문서를 선별 반영했다. PPT 마스터 교체는 별도 검토 대상으로 남겼다. Platform 1.5.0, Connect 0.5.1, Engine 2.0.0 유지. 신규 설치 기본 서버 주소와 등록 전 코드 발급 화면 바로가기를 추가했다. 가입·기기 연결·검색 안내를 보완했다. 인증서 구매는 보류 상태다.

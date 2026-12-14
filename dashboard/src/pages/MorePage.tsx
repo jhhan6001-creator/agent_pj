@@ -3,13 +3,14 @@ import { ChevronRight, Lock, Plug, Sparkles, Type, UserRound } from "lucide-reac
 import type { Health } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { WorkerStatus, useFontSize, type Route } from "../layouts/AppShell";
+import { OnboardingReopen } from "../components/OnboardingCard";
 
 export default function MorePage({ go, connected, health }: { go: (r: Route) => void; connected: boolean; health: Health | null }) {
   const { me, can, setPreview } = useAuth();
   const [font, setFont] = useFontSize();
   const isLead = can("manage_rules") || can("manage_users_permissions");
   const name = me?.display_name || (me?.local ? "이 PC" : me?.email || "");
-  const row = "touch flex w-full items-center gap-3 px-4 py-3 text-left text-[15px] text-zinc-100";
+  const row = "touch flex w-full items-center gap-3 px-4 py-3 text-left text-base text-zinc-100";
   return (
     <div>
       <div className="border-b border-line px-4 py-4">
@@ -32,7 +33,7 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
           </>
         )}
         <div className="flex min-h-[56px] items-center gap-3 px-4" role="group" aria-label="글자 크기">
-          <Type className="h-5 w-5 shrink-0 text-zinc-400" /><span className="flex-1 text-[15px] text-zinc-100">글자 크기</span>
+          <Type className="h-5 w-5 shrink-0 text-zinc-400" /><span className="flex-1 text-base text-zinc-100">글자 크기</span>
           <div className="flex rounded-sm border border-line p-0.5">
             <button className={`seg px-4 ${font !== "large" ? "seg-on" : ""}`} onClick={() => setFont("base")}>기본</button>
             <button className={`seg px-4 ${font === "large" ? "seg-on" : ""}`} onClick={() => setFont("large")}>크게</button>
@@ -52,7 +53,8 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
         )}
       </div>
       <div className="px-4 py-4 text-xs leading-relaxed text-zinc-400">
-        이지템 선행연구팀 AX v0.92 · 홈 화면에 추가하면 앱처럼 전체 화면으로 열립니다
+        <div className="mb-2"><OnboardingReopen /></div>
+        이지템 선행연구팀 AX · 홈 화면에 추가하면 앱처럼 전체 화면으로 열립니다
         (iPhone: Safari 공유 버튼 → 홈 화면에 추가 · Android: Chrome ⋮ → 홈 화면에 추가).
       </div>
     </div>

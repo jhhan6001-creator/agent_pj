@@ -47,6 +47,13 @@ Platform 1.0.2(Claude Code, 2026-12-13 KST)에서 대시보드에 공통 모션 
 | `art-draw` | index.css, EmptyArt.tsx | 빈 화면 선화의 실선이 순차로 그려지고 점선은 뒤이어 나타남 |
 | 색 | tailwind.config.js | `brand`, `st`(상태 4색) 추가, `emerald` 계열을 Teal로, `seg.run` Leaf, `seg.bad` Coral |
 
+## 1.5.1 추가
+
+| 대상 | 동작 |
+|---|---|
+| 안내 일러스트 6종(`GuideArt.tsx`) | 빈 화면 선화와 같은 `.art-draw`. 도형이 순서대로 그려지고(최대 360ms 지연), 채운 점(`.art-dot`)은 640ms 뒤 켜진다. 모션 줄이기면 바로 완성 |
+| 상태 기호(`StatusMark`) | 실행 중 ◆만 기존 `live-dot` 깜빡임. 나머지는 정지 |
+
 ## 시각화 점검 결과 (2026-12-13, 모의 데이터)
 
 | 화면 | 부족했던 점 | 이번 변경 | 남은 일 |

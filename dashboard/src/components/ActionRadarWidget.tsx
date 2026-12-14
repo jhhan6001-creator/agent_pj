@@ -66,7 +66,7 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
               <input className="input" placeholder="12/15 또는 D-3" value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} />
               <div className="flex gap-1">
                 <button className="btn-primary" onClick={save}>저장</button>
-                <button className="btn-ghost" onClick={() => setForm(null)}><X className="h-4 w-4" /></button>
+                <button aria-label="입력 닫기" className="btn-ghost" onClick={() => setForm(null)}><X className="h-4 w-4" /></button>
               </div>
             </div>
           )}
@@ -85,8 +85,8 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
                       </div>
                       {manage && (
                         <div className="flex gap-1">
-                          <button title="완료" className="text-zinc-400 hover:text-emerald-400" onClick={() => act(() => api.updateItem(m.id, { status: "done" }), "미팅 완료 처리")}><Check className="h-4 w-4" /></button>
-                          <button title="불필요" className="text-zinc-400 hover:text-rose-400" onClick={() => act(() => api.updateItem(m.id, { status: "dismissed" }), "보관했습니다")}><X className="h-4 w-4" /></button>
+                          <button aria-label="완료" title="완료" className="text-zinc-400 hover:text-emerald-400" onClick={() => act(() => api.updateItem(m.id, { status: "done" }), "미팅 완료 처리")}><Check className="h-4 w-4" /></button>
+                          <button aria-label="불필요" title="불필요" className="text-zinc-400 hover:text-rose-400" onClick={() => act(() => api.updateItem(m.id, { status: "dismissed" }), "보관했습니다")}><X className="h-4 w-4" /></button>
                         </div>
                       )}
                     </div>

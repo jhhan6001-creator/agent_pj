@@ -24,6 +24,8 @@ import { useIsMobile } from "../hooks/useIsMobile";
 import MobileStatusHome from "../components/MobileStatusHome";
 import { AnimatedNumber } from "../components/motion";
 import { EmptyNoPermission, EmptyTrackRail } from "../components/EmptyArt";
+import { StatusMark, TrackLabel } from "../components/Glyphs";
+import OnboardingCard, { OnboardingReopen } from "../components/OnboardingCard";
 
 function KpiCell({ label, value, onClick, tone = "text-white", sub, last = false }: {
   label: string; value: number | string; onClick?: () => void; tone?: string; sub?: string; last?: boolean;
@@ -56,7 +58,7 @@ function NewIdeaModal({ onClose, onCreated, toast }: {
     <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-label="새 아이디어방" className="modal-in w-[520px] max-w-full border border-line-inspect bg-ink-900">
         <div className="flex h-12 items-center border-b border-line px-5">
-          <span className="text-xs font-medium text-zinc-100">새 아이디어방</span>
+          <span className="text-base font-semibold text-zinc-100">새 아이디어방</span>
           <button className="ml-auto rounded-sm p-1 text-zinc-400 hover:bg-ink-800" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
         </div>
         <div className="space-y-3 px-5 py-4">
@@ -158,6 +160,8 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
           )}
         </>} />
 
+      <OnboardingCard onNewIdea={can("run_commands") ? () => setNewIdea(true) : undefined} />
+
       <div className="grid grid-cols-2 border-b border-line md:grid-cols-3 xl:grid-cols-6">
         <KpiCell label="정식 과제" value={active.length} onClick={() => setInspect("active_projects")}
           sub={segments.some((s) => s.rejections) ? `보완 필요 ${segments.reduce((n, s) => n + s.rejections, 0)}` : undefined} />
@@ -178,7 +182,7 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
         <div className="sec-h">
           정식 과제 <span className="mono font-normal text-zinc-400">({shown.length})</span>
           {tracks.length > 1 && (
-            <select className="input ml-auto h-7 w-44 py-0 text-xs normal-case tracking-normal" value={trackFilter}
+            <select className="input ml-auto h-7 w-44 py-0 text-xs font-normal normal-case tracking-normal" value={trackFilter}
               onChange={(e) => setTrackFilter(e.target.value)} aria-label="트랙 필터">
               <option value="">필터: 전체 트랙</option>
               {tracks.map((t) => <option key={t} value={t}>{t}</option>)}
@@ -186,17 +190,17 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
           )}
         </div>
         {shown.length === 0 ? (
-          <div className="px-6 py-8 text-center text-xs text-zinc-400">
+          <div className="px-6 py-8 text-center text-sm text-zinc-400">
             <div className="mb-3"><EmptyTrackRail /></div>
             정식 과제가 없습니다. Slack 과제 채널에 봇을 초대해 아이디어방을 열고, 개요서가 정리되면 [정식 프로젝트 발의]로 전환하세요.
           </div>
         ) : (
-          <table className="w-full table-fixed text-xs">
+          <table className="w-full table-fixed text-sm">
             <thead>
-              <tr className="h-10 border-b border-line text-left text-xs text-[#A1A1AA]">
+              <tr className="h-10 border-b border-line text-left text-[0.8667rem] text-[#A1A1AA]">
                 <th className="w-32 px-4 font-medium max-lg:hidden">코드</th><th className="px-4 font-medium">과제명</th>
-                <th className="w-36 px-4 font-medium max-lg:w-28">트랙</th><th className="w-[300px] px-4 font-medium max-lg:w-[190px]">진행 세그먼트</th>
-                <th className="w-36 px-4 font-medium">상태</th><th className="w-20 px-4 text-right font-medium max-lg:hidden">갱신</th>
+                <th className="w-44 px-4 font-medium max-lg:w-36 2xl:w-48">트랙</th><th className="w-[270px] px-4 font-medium max-lg:w-[200px] 2xl:w-[340px]">진행 세그먼트</th>
+                <th className="w-36 px-4 font-medium 2xl:w-40">상태</th><th className="th-num w-24 px-4 font-medium max-lg:hidden">갱신</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -208,28 +212,29 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
                   <tr key={p.project_id} className="trow rise cursor-pointer hover:bg-ink-850" style={stagger(i, 40)} onClick={() => onOpen(p.project_id)}>
                     <td className="mono truncate px-4 text-zinc-400 max-lg:hidden">{p.project_code || "-"}</td>
                     <td className="px-4" title={clean(p.latest_intent)}>
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-zinc-100">{p.project_name}</span>
+                      {/* 1.5.1 (R3): 병목 태그가 과제명을 밀어내 "L…"처럼 잘리던 문제 → 과제명 아래 줄로 내린다 */}
+                      <div className="flex min-w-0 flex-col items-start gap-1 py-1">
+                        <span className="max-w-full truncate text-zinc-100">{p.project_name}</span>
                         {p.bottleneck_tag && (
-                          <button className={`bn-tag shrink-0 ${p.bottleneck_alert === "red" ? "bn-tag-red" : ""}`}
+                          <button className={`bn-tag max-w-full ${p.bottleneck_alert === "red" ? "bn-tag-red" : ""}`}
                             onClick={(e) => { e.stopPropagation(); setInspect("bottlenecks"); }} title="병목·지연 목록 보기">
                             {p.bottleneck_tag}
                           </button>
                         )}
                       </div>
                     </td>
-                    <td className="truncate px-4 text-zinc-400">{p.track_name}</td>
+                    <td className="px-4 text-zinc-300"><TrackLabel type={p.track_type} name={p.track_name} /></td>
                     <td className="px-4">
                       <SegmentedTrackBar segments={s?.segments ?? []} pct={s?.progress_pct}
                         note={cur ? `(${s && s.rejections ? `보완 필요 ${s.rejections}` : cur.label})` : undefined} />
                     </td>
                     <td className="px-4">
-                      <span className={`inline-flex items-center gap-1.5 text-xs ${sig.text}`}>
-                        <span className={`h-1.5 w-1.5 rounded-full ${p.busy ? "live-dot bg-[#73B956]" : sig.dot}`} />
+                      <span className={`inline-flex items-center gap-1.5 whitespace-nowrap ${p.busy ? "text-[#9BD283]" : sig.text}`}>
+                        <StatusMark shape={p.busy ? "run" : sig.shape} live={p.busy} className={p.busy ? "text-[#73B956]" : sig.mark} />
                         {p.busy ? "실행 중" : sig.label}
                       </span>
                     </td>
-                    <td className="mono px-4 text-right text-zinc-400 max-lg:hidden">{fmtAgo(p.latest_run_updated_at || p.updated_at).replace(" 전", "")}</td>
+                    <td className="mono td-num px-4 text-zinc-400 max-lg:hidden">{fmtAgo(p.latest_run_updated_at || p.updated_at).replace(" 전", "")}</td>
                   </tr>
                 );
               })}
@@ -244,14 +249,14 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
           <div className="divide-y divide-line">
             {ideas.map((p) => (
               <div key={p.project_id} className="drow hover:bg-ink-850">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full border border-zinc-500" />
+                <StatusMark shape="idle" className="text-zinc-500" title="아이디어방" />
                 <button className="min-w-0 flex-1 truncate text-left text-zinc-100" onClick={() => onOpen(p.project_id)}>{p.project_name}</button>
-                <span className="w-56 shrink-0 truncate text-xs text-zinc-400">
+                <span className="w-64 shrink-0 truncate text-xs text-zinc-400">
                   {p.has_brief ? `개요서 · 추천 ${p.track_name}` : "자유 논의 중"}{p.channel_name ? ` · ${p.channel_name}` : ""}
                 </span>
-                <span className="mono w-16 shrink-0 text-right text-zinc-400">{fmtAgo(p.updated_at).replace(" 전", "")}</span>
+                <span className="mono td-num w-20 shrink-0 text-zinc-400">{fmtAgo(p.updated_at).replace(" 전", "")}</span>
                 {can("approve_gates") && (
-                  <button className="btn-ghost shrink-0 px-2 py-0.5 text-xs" onClick={() => setPromoteId(p.project_id)}>발의</button>
+                  <button className="btn-ghost shrink-0 px-2 py-0.5 text-xs" onClick={() => setPromoteId(p.project_id)} aria-label={`${p.project_name} 정식 프로젝트 발의`}>발의</button>
                 )}
               </div>
             ))}
@@ -281,6 +286,8 @@ export default function StatusHome({ projects, tick, progress, onOpen, toast, re
           <button className="btn-primary h-8 py-0" disabled={!msg.trim()} onClick={start}>지시</button>
         </div>
       )}
+
+      <div className="flex justify-end px-4 py-3"><OnboardingReopen /></div>
 
       {modals}
     </div>

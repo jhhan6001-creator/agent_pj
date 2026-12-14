@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" fill="none">
+  <g stroke="#E4E4E7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- 노트북 -->
+    <rect x="74" y="76" width="54" height="36" rx="2"/>
+    <path d="M66 118h70"/>
+    <!-- 연결 점선 -->
+    <path d="M138 98h48" stroke-dasharray="4 4"/>
+    <!-- 서버 랙 -->
+    <rect x="196" y="66" width="48" height="28" rx="2"/>
+    <rect x="196" y="102" width="48" height="28" rx="2"/>
+    <path d="M206 80h18M206 116h18" opacity="0.7"/>
+    <circle cx="234" cy="80" r="1.5" fill="#E4E4E7" stroke="none"/>
+    <circle cx="234" cy="116" r="1.5" fill="#E4E4E7" stroke="none"/>
+  </g>
+  <!-- 연결 지점 Teal 점 1개 -->
+  <circle cx="162" cy="98" r="4.5" fill="#01B2BA"/>
+</svg>

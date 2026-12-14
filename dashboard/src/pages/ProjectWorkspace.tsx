@@ -15,6 +15,7 @@ import PromoteModal from "../components/PromoteModal";
 import ArtifactStudio from "./ArtifactStudio";
 import ArtifactLibrary from "./ArtifactLibrary";
 import LivePipeline from "./LivePipeline";
+import { TrackLabel } from "../components/Glyphs";
 
 type Sub = "brief" | "spec" | "files" | "flow";
 
@@ -85,7 +86,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         <p className="page-d">{incubating ? "정식 과제 전, 이슈와 자료를 자유롭게 공유·논의하는 아이디어방입니다." : "이 과제의 개요서 · 근거 · 산출물 · AI 분석 흐름을 단계별로 확인하고 승인합니다."}
           {project?.bottleneck_tag && <span className={`bn-tag ml-2 ${project.bottleneck_alert === "red" ? "bn-tag-red" : ""}`}>{project.bottleneck_tag}</span>}</p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-400">
-          <span>트랙: <span className="text-zinc-200">{incubating ? "미확정 (아이디어방)" : flow?.track_name ?? project?.track_name}</span></span>
+          <span className="inline-flex items-center gap-1.5">트랙: {incubating ? <span className="text-zinc-200">미확정 (아이디어방)</span> : <TrackLabel className="text-zinc-200" type={project?.track_type} name={flow?.track_name ?? project?.track_name} />}</span>
           {project?.release && <span title={project.release.build || undefined}>생성 당시 Platform v{project.release.platform_version} · AX Engine v{project.release.engine_version}</span>}
           {incubating ? <span className="text-zinc-400">아이디어방 단계</span>
             : <span className="flex items-center gap-2">{project && <SignalBadge signal={project.signal} />}<span className="num text-zinc-400">({step}/{flow?.stages.length ?? 0}단계)</span></span>}
@@ -165,7 +166,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
                     <input className="input" placeholder={incubating ? "예: 경쟁사 스펙도 정리해서 개요서에 반영해줘" : "예: PoC 제안서 만들어줘 / 회로 BOM 검토해줘"}
                       value={msg} onChange={(e) => setMsg(e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Enter" && msg.trim()) { act(() => api.command(projectId, msg.trim()), "지시를 보냈습니다."); setMsg(""); } }} />
-                    <button className="btn-primary" disabled={!msg.trim() || !!busy}
+                    <button aria-label="지시 보내기" className="btn-primary" disabled={!msg.trim() || !!busy}
                       onClick={() => { act(() => api.command(projectId, msg.trim()), "지시를 보냈습니다."); setMsg(""); }}>
                       <Send className="h-4 w-4" />
                     </button>

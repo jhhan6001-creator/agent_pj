@@ -2,8 +2,14 @@
 import { useEffect, useState } from "react";
 import type { AgentRow, AgentTelemetry } from "../api/client";
 import { SkeletonRows } from "./motion";
+import { StatusMark } from "./Glyphs";
 
-const STATE: Record<string, string> = { RUN: "text-[#73B956]", IDLE: "text-zinc-400", ERR: "text-[#E94F45]" };
+const STATE: Record<string, string> = { RUN: "text-[#9BD283]", IDLE: "text-zinc-500", ERR: "text-[#F07A72]" };
+// 1.5.1 (R5): 화면 표시는 한글, 영어 이름은 마우스를 올렸을 때 보조로 보인다
+const STATE_KO: Record<string, string> = { RUN: "실행 중", IDLE: "대기", ERR: "오류" };
+const AGENT_KO: Record<string, string> = {
+  researcher: "리서치 총괄", engineering: "회로·펌웨어·기구", reviewer: "기술 검토", ppt: "보고서(PPT) 작성", router: "작업 배분·일정",
+};
 
 export function elapsed(fromIso: string, now: number) {
   if (!fromIso) return "-";
@@ -17,6 +23,10 @@ export function elapsed(fromIso: string, now: number) {
 function Blocks({ row }: { row: AgentRow }) {
   const max = Math.max(1, ...row.hours);
   const n = row.hours.length;
+  // 1.5.1 (R4): 24시간 동안 한 번도 안 돈 행은 빈 칸 24개 대신 옅은 기준선 하나로 줄인다
+  if (!row.hours.some((v) => v > 0)) {
+    return <div className="flex h-3 flex-1 items-center" aria-hidden><div className="h-px w-full bg-[#27272A]" /></div>;
+  }
   return (
     <div className="flex h-3 flex-1 items-end gap-[2px]" aria-hidden>
       {row.hours.map((v, i) => {
@@ -45,13 +55,15 @@ export default function AgentTelemetryPanel({ data, onRow }: { data: AgentTeleme
       <div className="divide-y divide-line">
         {rows.map((r) => (
           <button key={r.key} onClick={() => onRow?.(r)} className="block-row drow w-full text-left hover:bg-ink-850"
-            title={r.last_message || "최근 24시간 실행 없음"}>
-            <span className="w-32 shrink-0 truncate text-zinc-200">{r.label}</span>
+            title={`${r.label}${r.last_message ? ` · ${r.last_message}` : " · 최근 24시간 실행 없음"}`}
+            aria-label={`${AGENT_KO[r.key] ?? r.label} ${STATE_KO[r.state] ?? r.state}`}>
+            <span className={`w-36 shrink-0 truncate ${r.state === "IDLE" ? "text-zinc-400" : "text-zinc-100"}`}>{AGENT_KO[r.key] ?? r.label}</span>
             <Blocks row={r} />
-            <span className={`mono inline-flex w-10 shrink-0 items-center gap-1 ${STATE[r.state]}`}>
-              {r.state === "RUN" && <span className="live-dot h-1.5 w-1.5 rounded-full bg-[#73B956]" />}{r.state}
+            <span className={`inline-flex w-16 shrink-0 items-center gap-1.5 text-xs ${STATE[r.state]}`}>
+              <StatusMark shape={r.state === "RUN" ? "run" : r.state === "ERR" ? "stop" : "idle"} live={r.state === "RUN"} />
+              {STATE_KO[r.state] ?? r.state}
             </span>
-            <span className="mono w-16 shrink-0 text-right text-zinc-400">
+            <span className="mono td-num w-16 shrink-0 text-zinc-400">
               {r.state === "RUN" ? elapsed(r.started_at, now) : r.last_at ? `${elapsed(r.last_at, now)}전` : "-"}
             </span>
           </button>

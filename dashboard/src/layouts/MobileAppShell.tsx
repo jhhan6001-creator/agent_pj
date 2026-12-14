@@ -11,6 +11,7 @@ import BottleneckModal from "../components/BottleneckModal";
 import MobileBottomSheet from "../components/MobileBottomSheet";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
 import type { Route, ShellProps } from "./AppShell";
+import { BottleneckMark, ProjectMark } from "../components/Glyphs";
 
 const PAGE_TITLE: Record<string, string> = {
   home: "이지템 AX 현황", calendar: "일정 · 병목", research: "리서치 · 근거 DB", improve: "지식·기준 관리",
@@ -25,10 +26,9 @@ function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
   const row = (p: Project, hollow = false) => (
     <button key={p.project_id} onClick={() => { onClose(); go({ page: "project", id: p.project_id }); }}
       className={`touch flex w-full items-center gap-3 px-4 py-2 text-left ${current === p.project_id ? "bg-ink-800" : ""}`}>
-      <span className={`h-2 w-2 shrink-0 rounded-full ${hollow ? "border border-zinc-500" : p.signal === "gate_waiting" ? "bg-rose-500"
-        : p.signal === "review_rejected" ? "bg-amber-500" : "bg-zinc-500"} ${p.busy ? "live-dot !bg-[#73B956]" : ""}`} />
-      <span className="min-w-0 flex-1 truncate text-[15px] text-zinc-100">{p.project_name}</span>
-      {!!p.bottleneck_count && <span className={`h-2 w-2 shrink-0 rounded-full ${p.bottleneck_alert === "red" ? "bg-[#E94F45]" : "bg-[#F59E0B]"}`} />}
+      <ProjectMark signal={p.signal} busy={p.busy} hollow={hollow} />
+      <span className="min-w-0 flex-1 truncate text-base text-zinc-100">{p.project_name}</span>
+      {!!p.bottleneck_count && <BottleneckMark red={p.bottleneck_alert === "red"} title={p.bottleneck_tag} />}
       {p.project_code && <span className="num shrink-0 text-xs text-zinc-400">{p.project_code}</span>}
     </button>
   );
@@ -88,7 +88,7 @@ function QuickAdd({ projects, toast, onChanged, go }: {
             <button key={id} className="touch flex w-full items-center gap-3 px-4 py-3 text-left"
               onClick={() => { if (id === "bn") { setMode(""); setBn(true); } else setMode(id as Quick); }}>
               <Icon className="h-5 w-5 shrink-0 text-zinc-300" />
-              <span className="min-w-0 flex-1"><span className="block text-[15px] text-zinc-100">{label}</span>
+              <span className="min-w-0 flex-1"><span className="block text-base text-zinc-100">{label}</span>
                 <span className="block truncate text-xs text-zinc-400">{desc}</span></span>
             </button>
           ))}
@@ -153,7 +153,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
             <Menu className="h-5 w-5" />
           </button>
           <img src="/brand/easytem-symbol-ondark.svg" alt="" aria-hidden className="mr-1.5 h-6 w-6 shrink-0" draggable={false} />
-          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-zinc-100">{title}</span>
+          <span className="min-w-0 flex-1 truncate text-base font-semibold text-zinc-100">{title}</span>
           <span className="flex shrink-0 items-center gap-1.5 text-xs text-zinc-400" title="실시간 연결 (끊기면 자동으로 다시 연결합니다)">
             <span className={`h-2 w-2 rounded-full ${connected ? "bg-emerald-500" : "live-dot bg-amber-500"}`} />
             {connected ? "실시간" : "재연결 중"}{health?.mock ? " · 모의" : ""}

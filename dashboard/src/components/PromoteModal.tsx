@@ -71,7 +71,7 @@ export default function PromoteModal({ projectId, onClose, toast, onDone }: {
       <div role="dialog" aria-label="정식 프로젝트 등록" className="modal-in flex max-h-[90vh] w-[760px] max-w-full flex-col border border-line-inspect bg-ink-900">
         <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-5">
           <span className="text-xs font-medium text-[#A1A1AA]">Register</span>
-          <span className="text-xs font-medium text-zinc-100">아이디어방 → 정식 프로젝트 등록</span>
+          <span className="text-base font-semibold text-zinc-100">아이디어방 → 정식 프로젝트 등록</span>
           <button className="ml-auto rounded-sm p-1 text-zinc-400 hover:bg-ink-800" onClick={onClose} disabled={busy} aria-label="닫기"><X className="h-4 w-4" /></button>
         </div>
         {!d ? <div className="px-5 py-8 text-zinc-400">불러오는 중…</div> : (

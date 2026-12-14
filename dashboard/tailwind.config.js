@@ -22,12 +22,13 @@ export default {
                    600: "#019AA1", 700: "#007C83", 800: "#065F64", 900: "#08494D", 950: "#042B2E" },
       },
       fontSize: {
-        xs: ["0.8667rem", { lineHeight: "1.3rem" }],
-        sm: ["0.9333rem", { lineHeight: "1.45rem" }],
-        base: ["1rem", { lineHeight: "1.6rem" }],
-        lg: ["1.0667rem", { lineHeight: "1.6rem" }],
-        xl: ["1.2rem", { lineHeight: "1.7rem" }],
-        "2xl": ["1.4667rem", { lineHeight: "1.9rem" }],
+        // 1.5.1 가독성(R1): 보조 13→14px, 본문 14→15px. 기본 15px 기준이며 글자 크기 "크게"(17px)도 같은 비율로 커진다
+        xs: ["0.9333rem", { lineHeight: "1.4rem" }],
+        sm: ["1rem", { lineHeight: "1.6rem" }],
+        base: ["1.0667rem", { lineHeight: "1.65rem" }],
+        lg: ["1.1333rem", { lineHeight: "1.7rem" }],
+        xl: ["1.2667rem", { lineHeight: "1.8rem" }],
+        "2xl": ["1.4667rem", { lineHeight: "1.95rem" }],
         "3xl": ["2rem", { lineHeight: "2.3rem" }],
       },
       fontFamily: {
