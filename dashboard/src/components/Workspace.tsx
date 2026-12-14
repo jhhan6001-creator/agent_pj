@@ -1,4 +1,5 @@
 // v0.7 과제 워크스페이스 공용 부품: 트랙 스테퍼 · 프로젝트 개요서 · 근거 매트릭스 표
+import { projectLabel } from "../api/client";
 import type { ReactNode } from "react";
 import type { Brief, Evidence, Flow, StageStatus, TrackInfo } from "../api/client";
 import { GradeMark } from "./ui";
@@ -158,7 +159,7 @@ export function EvidenceTable({ items, showProject = false, onOpenProject }: {
               {showProject && (
                 <td className="td max-w-[160px] truncate text-xs text-zinc-400" data-label="과제">
                   <button className="hover:text-zinc-100" onClick={() => onOpenProject?.(e.project_id)}>
-                    {e.project_code ? `${e.project_code} ` : ""}{e.project_name}
+                    {projectLabel(e)}
                   </button>
                 </td>
               )}

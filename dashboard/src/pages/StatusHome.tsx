@@ -68,7 +68,7 @@ function NewIdeaModal({ onClose, onCreated, toast }: {
             <input autoFocus className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 실리콘 접착 신소재 검토" /></label>
           <label className="block"><span className="label">첫 메모 (선택)</span>
             <textarea className="input h-24" value={note} onChange={(e) => setNote(e.target.value)} placeholder="배경 · 떠오른 아이디어 · 참고 자료" /></label>
-          <div className="text-xs text-zinc-400">아이디어방에서는 무거운 자동 분석 단계를 실행하지 않습니다. Slack 채널로 시작하려면 새 채널에 봇을 초대하세요.</div>
+          <div className="text-xs text-zinc-400">의견과 자료를 모아 제안서로 키웁니다.</div>
         </div>
         <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
           <button className="btn-ghost" onClick={onClose}>취소</button>
@@ -156,7 +156,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   return (
     <div className="min-h-app">
       <PageHeader bleed title="현황 홈"
-        desc="정식 과제 진행, 팀장 승인 대기, 병목·지연, AI 분석 작업, 팀원 활동을 한 화면에서 봅니다. 숫자를 누르면 오른쪽에 상세 목록이 열립니다."
+        desc="과제 · 승인 · 병목 · AI 작업 한눈에 보기"
         right={<>
           {can("report_bottlenecks") && (
             <button className="btn-ghost" onClick={() => setBnModal(true)}><AlertTriangle className="h-4 w-4" />병목·지연 보고</button>
@@ -200,7 +200,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
         {shown.length === 0 ? (
           <div className="px-6 py-8 text-center text-sm text-zinc-400">
             <div className="mb-3"><EmptyTrackRail /></div>
-            정식 과제가 없습니다. Slack 과제 채널에 봇을 초대해 아이디어방을 열고, 개요서가 정리되면 [정식 프로젝트 발의]로 전환하세요.
+            정식 과제가 없습니다. 아이디어방에서 발의하세요.
           </div>
         ) : (
           <table className="w-full table-fixed text-sm">

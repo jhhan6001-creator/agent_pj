@@ -245,7 +245,7 @@ function AgentLog({ id, events, names, onOpen }: { id: string; events: Ev[]; nam
         <li key={e.id} className="px-4 py-2">
           <div className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-400">
             <span className="mono whitespace-nowrap">{hhmmss(e.created_at)}</span><span className="whitespace-nowrap">{e.agent_id} · {e.status}</span>
-            {e.project_id && onOpen && <button className="ml-auto max-w-full truncate text-zinc-300 hover:underline" onClick={() => onOpen(e.project_id)}>{names[e.project_id] || e.project_id}</button>}
+            {e.project_id && onOpen && <button className="ml-auto max-w-full truncate text-zinc-300 hover:underline" onClick={() => onOpen(e.project_id)}>{names[e.project_id] || "제목 미정 과제"}</button>}
           </div>
           <div className="mt-0.5 break-words text-zinc-200">{e.message || "-"}</div>
         </li>

@@ -65,7 +65,7 @@ export default function DesignRules({ tick, projects, toast }: { tick: number; p
   const [domain, setDomain] = useState("");
   const load = useCallback(() => api.rules().then(setRules).catch(() => undefined), []);
   useEffect(() => { load(); }, [load, tick]);
-  const projName = (id: string) => projects.find((p) => p.project_id === id)?.project_name ?? id;
+  const projName = (id: string) => projects.find((p) => p.project_id === id)?.project_name ?? "제목 미정 과제";
   const byDomain = (r: Rule) => !domain || r.domain === domain;
   const proposed = rules.filter((r) => (r.status === "proposed" || (r.status as string) === "pending") && byDomain(r));
   const approved = rules.filter((r) => r.status === "approved" && byDomain(r));
@@ -83,7 +83,7 @@ export default function DesignRules({ tick, projects, toast }: { tick: number; p
   return (
     <div className="border border-line bg-ink-900">
       <SectionHead title={`팀 공용 설계·검토 기준 (${approved.length})`}
-        desc="과거 실험·과제에서 쌓인 필수 설계 제약과 체크리스트입니다. 확정된 기준은 AI 분석과 기술 검토에 자동으로 반영됩니다."
+        desc="확정 기준은 AI 분석 · 기술 검토에 자동 반영"
         right={<div className="flex flex-wrap gap-1">
           {["", ...DOMAINS].map((d) => (
             <button key={d || "all"} className={`seg px-2.5 py-1 text-xs ${domain === d ? "seg-on" : ""}`} onClick={() => setDomain(d)}>{d ? DOMAIN_LABEL[d] : "전체"}</button>
@@ -94,7 +94,7 @@ export default function DesignRules({ tick, projects, toast }: { tick: number; p
 
       <div className="border-t border-line" />
       <SectionHead title={`제안된 기준 (${proposed.length})`}
-        desc="팀원 누구나 새 기준을 제안할 수 있습니다. 기술 검토에서 '보완 필요'가 반복되면 AI 가 자동으로 제안하기도 합니다. 공용 확정 · 수정 · 삭제는 팀장만 합니다." />
+        desc="누구나 제안 · 팀장이 확정" />
       {can("propose_rules") && (
         <div className="flex flex-wrap gap-2 border-b border-line px-4 py-3">
           <select className="input w-36" value={form.domain} onChange={(e) => setForm({ ...form, domain: e.target.value })}>

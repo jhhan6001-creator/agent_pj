@@ -82,7 +82,7 @@ export default function AiQuickSheet({ onOpenFull }: { onOpenFull: () => void })
           )}
           <div className="flex items-start gap-2 px-4 py-3 text-xs text-zinc-400">
             <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            모바일에서는 실수로 연결이 끊기지 않도록 PC 등록 해제 · 새 연결 코드 · 사용 PC 변경을 잠갔습니다. 변경은 PC 화면에서 하세요.
+            PC 연결 변경은 PC 화면에서만 할 수 있습니다.
           </div>
           <button className="touch flex w-full items-center gap-2 px-4 py-3 text-left text-sm text-zinc-200 active:bg-[#1C1C21]" onClick={() => { setOpen(false); onOpenFull(); }}>
             <span className="flex-1">내 AI 연결 전체 화면</span><ChevronRight className="h-4 w-4 text-zinc-400" />

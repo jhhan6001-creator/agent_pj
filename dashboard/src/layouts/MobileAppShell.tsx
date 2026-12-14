@@ -5,7 +5,7 @@
 //  └ 하단 고정 4탭 바 56px + env(safe-area-inset-bottom): 현황 · 리서치 · 일정 · 더보기
 import { useState } from "react";
 import { AlertTriangle, CalendarDays, CalendarPlus, Camera, Database, Home, Menu, Mic, MoreHorizontal, NotebookPen, Plus } from "lucide-react";
-import { api, type Bottleneck, type Project } from "../api/client";
+import { api, type Bottleneck, type Project, projectLabel } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import BottleneckModal from "../components/BottleneckModal";
 import MobileBottomSheet from "../components/MobileBottomSheet";
@@ -16,7 +16,7 @@ import AiQuickSheet from "../components/AiQuickSheet";
 import { FieldCapture, VoiceMemo } from "../components/FieldCapture";
 
 const PAGE_TITLE: Record<string, string> = {
-  home: "이지템 AX 현황", calendar: "일정 · 병목", research: "리서치 · 근거 DB", improve: "지식·기준 관리",
+  home: "이지템 AX 현황", calendar: "일정 및 달력", research: "리서치 · 근거 DB", improve: "지식·기준 관리",
   models: "내 AI 연결", more: "더보기",
 };
 
@@ -121,7 +121,7 @@ function QuickAdd({ projects, toast, onChanged, go }: {
           <label className="block"><span className="label">과제</span>
             <select className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
               <option value="">공통 일정 (과제 없음)</option>
-              {projects.filter((p) => p.lifecycle_stage !== "IDEA").map((p) => <option key={p.project_id} value={p.project_id}>{p.project_code ? `${p.project_code} ` : ""}{p.project_name}</option>)}
+              {projects.filter((p) => p.lifecycle_stage !== "IDEA").map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
             </select></label>
           <label className="block"><span className="label">제목</span>
             <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 1차 목업 조립 완료" /></label>

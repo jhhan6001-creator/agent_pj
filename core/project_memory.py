@@ -91,6 +91,9 @@ class ProjectMemory:
     def multimodal_path(self, project_id: str) -> Path:
         return self.memory_dir(project_id) / "multimodal_digest.md"
 
+    def idea_room_path(self, project_id: str) -> Path:
+        return self.memory_dir(project_id) / "idea_room.md"
+
     def ontology_path(self, project_id: str) -> Path:
         return self.memory_dir(project_id) / "ontology.md"
 
@@ -350,6 +353,12 @@ class ProjectMemory:
         elif raw_text.strip():
             mem_parts.append(raw_text.strip()[-4500:])
 
+        ip = self.idea_room_path(project_id)  # 1.11.0 / Engine 2.4.1: 아이디어방 제안서 · 팀원 자유의견(개인 AI 정리)
+        if ip.is_file():
+            idea = ip.read_text(encoding="utf-8", errors="replace").strip()
+            if idea:
+                mem_parts.append(idea[:2500])
+
         mp = self.multimodal_path(project_id)
         if mp.is_file():
             mm = mp.read_text(encoding="utf-8", errors="replace").strip()
@@ -361,7 +370,7 @@ class ProjectMemory:
             body = "\n\n".join(mem_parts)[:MAX_INJECT_CHARS]
             memory_xml = (
                 "<project_memory>\n"
-                "팀원들이 Slack에서 나눈 프로젝트 대화(원본 또는 .md 축약본)와 멀티모달 자료 요약이다.\n"
+                "팀원들이 Slack에서 나눈 프로젝트 대화(원본 또는 .md 축약본), 아이디어방 제안서 · 자유의견, 멀티모달 자료 요약이다.\n"
                 "이미 합의된 소자·파라미터·제약·방향성을 반드시 반영하고, 결정된 내용을 무시하지 마라.\n"
                 + body
                 + "\n</project_memory>"

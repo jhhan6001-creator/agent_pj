@@ -26,7 +26,7 @@ from urllib.parse import quote
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.requests import HTTPConnection
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from agents.registry import AGENT_SPECS, deck_path_for
 from mcp_servers.artifact_curator_server import ArtifactCuratorService
@@ -36,6 +36,7 @@ from core.rag_admin import RagAdminService
 
 from .versions import CURRENT, PLATFORM
 from .blackboard import safe_name
+from .project_names import display_name, looks_like_id
 from .connect_devices import install_connect_routes
 from .annual_plan import build_annual
 from .ui_prefs import install_ui_prefs_routes
@@ -248,6 +249,11 @@ class NoteBody(BaseModel):
     """v0.91 모바일 빠른 입력: 아이디어방 메모 · 결과 PPT 슬라이드 보완 메모."""
     text: str
     post_to_slack: bool = True
+
+
+class RenameBody(BaseModel):
+    """1.11.0 과제 이름 고치기."""
+    name: str = Field(min_length=1, max_length=80)
 
 
 class PhotoBody(BaseModel):
@@ -828,8 +834,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                      channel_name=names.get(m.get("main_channel_id") or p["project_id"], ""),
                      main_channel_id=m.get("main_channel_id", ""), thread_ts=m.get("thread_ts", ""),
                      canvas_id=m.get("canvas_id", ""), canvas_url=canvas_url(m))
-            if p["project_name"] == p["project_id"]:  # Raw ID 대신 개요서 제목 · 채널 이름
-                p["project_name"] = m.get("brief_title") or names.get(p["project_id"]) or p["project_name"]
+            # 1.11.0: Raw ID 대신 개요서 제목 · 저장된 이름 · 채널 이름 (ID 모양은 절대 이름으로 쓰지 않는다)
+            p["project_name"] = display_name(p["project_id"], p["project_name"], {**m, "lifecycle_stage": p["lifecycle_stage"]}, names)
             p["busy"] = engine.is_busy(p["project_id"])
             p["active_run_id"] = engine.active_run(p["project_id"])  # v0.61: 중단 버튼 대상
             p["is_private"] = p["project_id"] in private
@@ -1185,7 +1191,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not ctx.can("view_artifacts"):
             for st in out["stages"]:
                 st["artifacts"] = []
-        out.update(project_id=project_id, project_name=project.project_name, busy=engine.is_busy(project_id),
+        shown = display_name(project_id, project.project_name, {**pmeta, "brief_title": (pmeta.get("brief") or {}).get("title", "")},
+                             engine.ax.names("channel"))
+        out.update(project_id=project_id, project_name=shown, busy=engine.is_busy(project_id),
                    run_id=run["run_id"] if run else "", spec_conflicts=diff.get("CONFLICT", 0))
         return out
 
@@ -1299,7 +1307,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         ctx = need("view_artifacts")(request)
         visible = project_filter(ctx)
         pids = [project_id] if project_id else [p["project_id"] for p in service.list_active_projects()]
-        names = {p["project_id"]: p["project_name"] for p in service.list_active_projects()}
+        names = project_names()
         items: list[dict[str, Any]] = []
         for pid in pids:
             if not visible(pid):
@@ -1606,6 +1614,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 if name not in ("codex", "gemini_cli", "claude") or engine.workers.prefs.allowed(email, "gemini" if name == "gemini_cli" else name)}
 
     install_connect_routes(app, settings, me_or_403, connect_allowed, rate_limited, engine, need, audit)
+    from .idea_room import install_idea_room
+    install_idea_room(app, engine=engine, settings=settings, ensure_visible=ensure_visible, project_or_404=project_or_404,
+                      identity=identity, rate_limited=rate_limited, audit=audit, spawn=spawn,
+                      display_name=lambda pid: project_names().get(pid) or display_name(pid))
 
     def ui_owner(request: Request) -> str:
         """1.7.0 개인 화면 설정의 주인: 활성 계정의 로그인 이메일."""
@@ -1770,7 +1782,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         running = {pid: a["run_id"] for pid, a in engine._active.items()}  # noqa: SLF001
         rows = agent_telemetry_rows(act, running)
         live = [{"project_id": pid, "run_id": a["run_id"], "started_at": a.get("started_at", ""),
-                 "project_name": engine.bb.get_project(pid).project_name}
+                 "project_name": project_names().get(pid) or display_name(pid)}
                 for pid, a in list(engine._active.items())]  # noqa: SLF001
         return {"hours": hours, "generated_at": act["generated_at"], "agents": rows, "running": live}
 
@@ -1813,13 +1825,14 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         ctx = ctx_of(request)
         visible = project_filter(ctx)
         out = []
+        shown = project_names()
         for p in service.list_active_projects(_with_test(include_test)):
             if not visible(p["project_id"]) or p["signal"] == "ok":
                 continue
             kind = "gate" if p["signal"] == "gate_waiting" else "review"
             label = {"ppt_approval": "결과 PPT 승인", "escalation": "에스컬레이션 판단", "stage_input": "조건 입력 대기",
                      "final": "최종 승인"}.get(p["gate_kind"], "팀장 승인") if kind == "gate" else "리뷰어 반려 · 재작성"
-            out.append({"project_id": p["project_id"], "project_name": p["project_name"], "kind": kind, "label": label,
+            out.append({"project_id": p["project_id"], "project_name": shown.get(p["project_id"], p["project_name"]), "kind": kind, "label": label,
                         "gate_kind": p["gate_kind"], "issue": (p["issues"] or [""])[0][:200],
                         "updated_at": p["latest_run_updated_at"] or p["updated_at"],
                         "can_approve": kind == "gate" and ctx.can("approve_gates")
@@ -1860,10 +1873,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         out = {}
         for p in service.list_active_projects(True):
             pid = p["project_id"]
-            nm = p["project_name"]
-            if nm == pid:
-                nm = metas.get(pid, {}).get("brief_title") or names.get(pid) or nm
-            out[pid] = nm
+            out[pid] = display_name(pid, p["project_name"], metas.get(pid, {}), names)
         return out
 
     def with_names(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -2054,9 +2064,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             if not visible(pid):
                 continue
             m = metas.get(pid, {})
-            name = proj.project_name
-            if name == pid:
-                name = m.get("brief_title") or names.get(pid) or name
+            name = display_name(pid, proj.project_name, m, names)
             projects.append({"project_id": pid, "project_name": name, "project_code": m.get("project_code", ""),
                              "track_type": m.get("track_type", "integrated_poc"),
                              "track_name": get_track(m.get("track_type")).name,
@@ -2331,9 +2339,29 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         project = project_or_404(project_id)
         meta = engine.ax.project_meta(project_id)
         t = get_track(meta["track_type"])
-        return {**meta, "canvas_url": canvas_url(meta), "project_id": project_id, "project_name": project.project_name, "track": t.to_dict(),
+        shown = display_name(project_id, project.project_name, {**meta, "brief_title": (meta.get("brief") or {}).get("title", "")},
+                             engine.ax.names("channel"))
+        return {**meta, "canvas_url": canvas_url(meta), "project_id": project_id, "project_name": shown, "track": t.to_dict(),
                 "markdown": brief_markdown(meta["brief"]) if meta["brief"] else "",
                 "charter": project.charter.model_dump(), "busy": engine.is_busy(project_id)}
+
+    @app.put("/api/projects/{project_id}/name", dependencies=[Depends(need("run_commands"))])
+    async def rename_project(project_id: str, body: RenameBody, request: Request) -> dict[str, Any]:
+        """1.11.0: 과제 이름을 사람이 읽는 한글 이름으로 고친다. 개요서 제목도 같이 바꿔 다음 갱신에서 되돌아가지 않게 한다."""
+        ensure_visible(request, project_id)
+        project_or_404(project_id)
+        name = " ".join(body.name.split())[:80]
+        if not name or looks_like_id(name):
+            raise HTTPException(400, "알아볼 수 있는 과제 이름을 입력하세요.")
+        project = engine.bb.get_project(project_id)
+        project.project_name = name
+        engine.bb.save_project(project)
+        brief = engine.ax.project_meta(project_id).get("brief") or {}
+        if brief:
+            engine.ax.save_brief(project_id, {**brief, "title": name})
+        audit(request, "과제 이름 변경", project_id, name)
+        engine.events.broadcast({"type": "project", "project_id": project_id, "message": "과제 이름 변경"})
+        return {"ok": True, "project_name": name}
 
     @app.post("/api/projects/{project_id}/brief/regenerate",
               dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
@@ -2506,7 +2534,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         project = project_or_404(project_id)
         meta = engine.ax.project_meta(project_id)
         brief = meta["brief"] or {}
-        return {"project_id": project_id, "project_name": project.project_name, "has_brief": bool(brief),
+        return {"project_id": project_id, "project_name": project_names().get(project_id) or display_name(project_id, project.project_name),
+                "has_brief": bool(brief),
                 "brief": brief, "lifecycle_stage": meta["lifecycle_stage"],
                 "suggested_code": meta["project_code"] or engine.ax.next_project_code(),
                 "recommended_track": brief.get("recommended_track") or meta["track_type"],
@@ -2557,10 +2586,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         rows = engine.ax.list_evidences(project_id=project_id, grade=grade, source_type=source_type, q=q,
                                         verified_only=verified_only, limit=limit)
         rows = [r for r in rows if visible(r["project_id"])]
-        names = {p.project_id: p.project_name for p in (r["project"] for r in engine.bb.list_project_rows(True))}
+        names = project_names()
         metas = engine.ax.all_project_meta()
         for r in rows:
-            r["project_name"] = metas.get(r["project_id"], {}).get("brief_title") or names.get(r["project_id"], "")
+            r["project_name"] = names.get(r["project_id"]) or display_name(r["project_id"], "", metas.get(r["project_id"], {}))
             r["project_code"] = metas.get(r["project_id"], {}).get("project_code", "")
         summary = {g: sum(1 for r in rows if r["evidence_grade"] == g) for g in ("A", "B", "C")}
         summary["unverified"] = sum(1 for r in rows if not r["verified_by_sub_verifier"])

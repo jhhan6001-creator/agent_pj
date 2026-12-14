@@ -1,5 +1,5 @@
 // v0.91: 모바일(<768px)은 listWeek(주간 목록) 기본 + [주간목록 | 월간] 토글 · 상세는 바텀 시트(AdaptiveInspector)
-// v0.85 일정 · 병목 달력 — FullCalendar(MIT 코어) Monochrome Dark
+// v0.85 일정 및 달력 — FullCalendar(MIT 코어) Monochrome Dark
 //  레이어: 과제 마일스톤(화이트 보더) · 필요 미팅·리뷰(블루) · 병목·지연 구간(앰버/레드 점선, reported_at ~ 해소 예정일)
 //  상단 병목 요약 스트립 · 이벤트 클릭 → 우측 480px 인스펙터 · 날짜 클릭 → 새 마일스톤/미팅/병목 · 마일스톤 드래그 → PATCH
 //  1.8.0: 빈 날짜를 끌어 기간을 잡으면 그 기간의 남은 업무 · 진행 과제 · 병목 요약표(RangeSummary)
@@ -15,7 +15,7 @@ import koLocale from "@fullcalendar/core/locales/ko";
 import { ArrowUpRight, Plus, X } from "lucide-react";
 import AdaptiveInspector from "../components/AdaptiveInspector";
 import { useIsMobile } from "../hooks/useIsMobile";
-import { api, type BnSummary, type Bottleneck, type CalEvent, type Project } from "../api/client";
+import { api, type BnSummary, type Bottleneck, type CalEvent, type Project, projectLabel } from "../api/client";
 import BottleneckModal, { BnDot } from "../components/BottleneckModal";
 import { PageHeader } from "../components/ui";
 import { AnimatedNumber } from "../components/motion";
@@ -69,7 +69,7 @@ function NewItemModal({ date, projects, onClose, onDone, onBottleneck, toast }: 
           <label className="block"><span className="label">과제</span>
             <select className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
               <option value="">과제 선택 (공통 일정이면 비움)</option>
-              {projects.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_code ? `${p.project_code} ` : ""}{p.project_name}</option>)}
+              {projects.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
             </select></label>
           <label className="block"><span className="label">제목</span>
             <input autoFocus className="input" value={title} onChange={(e) => setTitle(e.target.value)}
@@ -118,7 +118,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   const closeSpan = useCallback(() => { setSpan(null); calRef.current?.getApi().unselect(); }, []);
   // 1.8.1: PC 월간 보기는 직접 끌기를 따라가 여러 달에 걸친 기간도 잡는다 (가장자리에 0.7초 머물면 다음 · 이전 달로)
   const calBox = useRef<HTMLDivElement>(null);
-  const monthDrag = !mobile && view === "dayGridMonth";
+  const monthDrag = !mobile && (view === "dayGridMonth" || view === "timeGridWeek"); // 1.11.0: 주간도 직접 끌기
   const { drag, suppressClick } = useMonthSpanDrag(calRef, calBox, monthDrag,
     useCallback((start: string, end: string, x: number, y: number) => setSpan({ start, end, x, y }), []));
 
@@ -182,8 +182,8 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
 
   return (
     <div className="space-y-4">
-      <PageHeader title="일정 · 병목 달력"
-        desc="전체 과제의 마일스톤 · 필요 미팅 · 병목·지연 구간을 한 달력에서 봅니다. 날짜를 누르면 바로 등록하고, 빈 날짜를 끌면 그 기간 요약을 보여 줍니다. 마일스톤은 끌어서 옮깁니다."
+      <PageHeader title="일정 및 달력"
+        desc="마일스톤 · 미팅 · 병목 일정 · 끌어서 기간 요약"
         right={can("report_bottlenecks") && !mobile && (
           <button className="btn-ghost" onClick={() => setBnModal({ project_id: pid })}><Plus className="h-4 w-4" />병목·지연 보고</button>)} />
 
@@ -194,7 +194,8 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         ))}
       </div>
 
-      {view === "annual" ? <AnnualGanttView tick={tick} onOpen={onOpen} mobile={mobile} toast={toast} /> : <>
+      {view === "annual" ? <AnnualGanttView tick={tick} onOpen={onOpen} mobile={mobile} toast={toast}
+        onRange={(start, end, x, y) => setSpan({ start, end, x, y })} /> : <>
 
       {/* 상단 병목 요약 스트립 */}
       <div className="flex flex-wrap items-stretch border border-line bg-ink-900">
@@ -222,7 +223,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
           ))}
           <select className="input h-9 w-56 py-0 max-md:h-11 max-md:w-full" value={pid} onChange={(e) => setPid(e.target.value)} aria-label="과제 필터">
             <option value="">전체 과제</option>
-            {projects.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_code ? `${p.project_code} ` : ""}{p.project_name}</option>)}
+            {projects.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
           </select>
         </div>
       </div>
@@ -271,7 +272,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
             <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-2.5 text-sm">
               <dt className="text-zinc-400">과제</dt>
               <dd>{sp.project_id ? <button className="inline-flex items-center gap-1 text-zinc-100 hover:underline" onClick={() => onOpen(sp.project_id)}>
-                {sp.project_name || sp.project_id}<ArrowUpRight className="h-3.5 w-3.5" /></button> : <span className="text-zinc-400">공통</span>}</dd>
+                {sp.project_name || "제목 미정 과제"}<ArrowUpRight className="h-3.5 w-3.5" /></button> : <span className="text-zinc-400">공통</span>}</dd>
               {sp.kind === "bottleneck" ? (
                 <>
                   <dt className="text-zinc-400">분류</dt><dd className="text-zinc-200">{sp.category_label}</dd>
@@ -325,7 +326,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
                 {sp.updated_by && <><dt className="text-zinc-400">마지막 수정</dt><dd className="text-zinc-200">{personName(people, sp.updated_by)} <span className="mono text-xs text-zinc-400">{stampText(sp.updated_at)}</span></dd></>}
               </dl>
             </section>}
-            {sp.kind === "milestone" && canEdit && <div className="text-xs text-zinc-400">달력에서 마일스톤을 끌어 다른 날짜에 놓으면 일정이 바로 바뀝니다.</div>}
+            {sp.kind === "milestone" && canEdit && <div className="text-xs text-zinc-400">달력에서 끌어 날짜 변경</div>}
           </div>}
       </AdaptiveInspector>
 
@@ -333,10 +334,10 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         <div className="span-drag-tip mono" style={{ left: Math.min(drag.x + 14, window.innerWidth - 240), top: drag.y + 76 > window.innerHeight ? drag.y - 64 : drag.y + 16 }} role="status" aria-live="polite">
           <span className="text-zinc-100">{drag.start.slice(5).replace("-", "/")} ~ {drag.last.slice(5).replace("-", "/")}</span>
           <span className="text-zinc-400"> · {Math.round((new Date(addDays(drag.last, 1) + "T00:00:00").getTime() - new Date(drag.start + "T00:00:00").getTime()) / 86400000)}일</span>
-          {drag.edge && <span className="span-drag-edge">{drag.edge === "next" ? "잠시 후 다음 달로 →" : "← 잠시 후 이전 달로"}</span>}
+          {drag.edge && <span className="span-drag-edge">{drag.edge === "next" ? `잠시 후 다음 ${drag.unit}로 →` : `← 잠시 후 이전 ${drag.unit}로`}</span>}
         </div>
       )}
-      {span && view !== "annual" && (
+      {span && (
         <RangeSummary key={span.start + span.end} start={span.start} end={span.end} x={span.x} y={span.y} pid={pid} mobile={mobile}
           onClose={closeSpan} onOpen={(id) => { closeSpan(); onOpen(id); }} />
       )}

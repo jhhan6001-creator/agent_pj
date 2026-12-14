@@ -3,7 +3,7 @@
 //  - 해소: 해소 메모 입력 → [병목 해소 처리]  /  [팀장 개입 요청]
 import { useEffect, useState } from "react";
 import { Wand2, X } from "lucide-react";
-import { api, type BnCategory, type Bottleneck, type Project } from "../api/client";
+import { api, type BnCategory, type Bottleneck, type Project, projectLabel } from "../api/client";
 import { StatusMark } from "./Glyphs";
 
 export const BN_CATEGORIES: { id: BnCategory; label: string; hint: string }[] = [
@@ -104,7 +104,7 @@ export default function BottleneckModal({ projects, initial, onClose, onSaved, t
               <label className="col-span-2 block"><span className="label">과제</span>
                 <select className="input" value={f.project_id} onChange={(e) => setF({ ...f, project_id: e.target.value })}>
                   <option value="">과제 선택</option>
-                  {active.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_code ? `${p.project_code} ` : ""}{p.project_name}</option>)}
+                  {active.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
                 </select></label>
               <label className="col-span-2 block"><span className="label">무엇이 막혔나요</span>
                 <input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="예: 타팀 기구설계 도면 전달 지연" /></label>

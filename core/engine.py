@@ -499,6 +499,15 @@ class Engine:
             return await self._run_plan(project_id, run.get("thread_id", ""), plan, completed, attachments, on_progress,
                                         final_gate=True)
 
+    def _personal_pc(self) -> bool:
+        """1.11.0: 지금 요청한 팀원이 개인 구독 PC 를 지정했는지 (진행 표시 문구용)."""
+        req = current_requester()
+        prefs = getattr(getattr(self, "workers", None), "prefs", None)
+        try:
+            return bool(req and req.email and not req.system and prefs and prefs.selected_pc(req.email))
+        except Exception:  # noqa: BLE001
+            return False
+
     def _progress(self, project_id: str, on_progress: ProgressFn) -> ProgressFn:
         """진행 메시지를 원래 콜백(Slack/CLI)과 대시보드(WebSocket) 양쪽으로 보낸다."""
         if getattr(on_progress, "_rdax_wrapped", False):
@@ -875,12 +884,17 @@ class Engine:
                                    on_progress: ProgressFn) -> EngineResult:
         from .intake_brief import brief_markdown
 
-        await _emit(on_progress, "📝 [AI Intake] 업로드 자료와 대화를 읽고 프로젝트 개요서를 재구성하는 중...")
+        await _emit(on_progress, "📝 [AI Intake] 업로드 자료와 대화를 읽는 중...")
+        if self._personal_pc():
+            await _emit(on_progress, "💻 내 PC의 개인 AI로 개요서 쓰는 중 · PC 알림에서 실행을 승인하세요...")
+        else:
+            await _emit(on_progress, "🧠 AI가 개요서를 다시 쓰는 중...")
         try:
             brief, u = await self.intake.generate(project_id, attachments=attachments, message=message)
         except Exception as exc:  # noqa: BLE001
             log.exception("개요서 생성 실패")
             return EngineResult("error", f"❌ 개요서 생성 실패: {friendly_error(str(exc))}", project_id, thread_id)
+        await _emit(on_progress, "💾 개요서를 저장하고 화면에 반영하는 중...")
         run_id = self.telemetry.start_run(project_id, thread_id, {"tier": "intake", "playbook_id": "intake_brief",
                                                                   "intent_summary": "AI Intake 개요서 갱신",
                                                                   "subtasks": []})
