@@ -449,7 +449,8 @@ def test_api_auth_sessions_ownership_claude_block_and_disconnect(settings, clis,
         provs = [p["id"] for p in c.get("/api/me/llm", headers=KIM_H).json()["providers"]]
         assert provs == ["openai", "gemini", "openrouter"]
         snippets = [s["client"] for s in c.get("/api/me/mcp", headers=KIM_H).json()["snippets"]]
-        assert snippets == ["codex", "gemini_cli", "antigravity"]
+        # Platform 1.8.0: 본인 Claude Code → 이지템 AX MCP 방향(서버 Claude 로그인 아님)을 추가
+        assert snippets == ["codex", "claude_code", "gemini_cli", "antigravity"]
         # 미설치 엔진 → 400
         engine.hosted_cli._bin_override["gemini"] = str(Path(clis["gemini"]).parent / "nope")
         assert c.post("/api/me/ai-auth/start", json={"engine": "gemini"}, headers=KIM_H).status_code == 400

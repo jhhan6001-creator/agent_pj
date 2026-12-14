@@ -286,8 +286,11 @@ export interface ConnectStatus {
   version: string;
   server: string;
   pending: boolean;
-  devices: { job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
+  devices: { job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string; check?: string } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
+  /** Platform 1.8.0: 사용자가 누른 응답 확인 결과 (공급자별 마지막 1건) */
+  checks?: Partial<Record<"codex" | "claude", ConnectCheck>>;
 }
+export interface ConnectCheck { provider: string; ok: boolean; detail: string; latency_ms: number | null; hostname: string; checked_at: number }
 
 export interface Me { email: string | null; local: boolean; cf_access_required: boolean }
 
@@ -679,6 +682,7 @@ export const api = {
   connectStatus: () => req<ConnectStatus>("GET", "/api/me/connect"),
   pairDevice: () => req<{ code: string; expires_in: number }>("POST", "/api/me/connect/pair", {}),
   cancelPair: () => req<{ ok: boolean }>("DELETE", "/api/me/connect/pair"),
+  checkConnect: (device: string, provider: "codex" | "claude") => req<{ id: string }>("POST", "/api/me/connect/devices/" + enc(device) + "/check", { provider }),
   forgetDevice: (id: string) => req<{ ok: boolean }>("DELETE", "/api/me/connect/devices/" + enc(id)),
   myWorker: () => req<MyWorker>("GET", "/api/me/worker"),
   aiConnection: () => req<AiConnection>("GET", "/api/me/ai-connection"),

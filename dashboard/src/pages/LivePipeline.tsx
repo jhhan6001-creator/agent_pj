@@ -7,6 +7,7 @@ import {
 import { Bot, GitBranch, History, RotateCcw, ShieldCheck, Square, UserCheck, Workflow } from "lucide-react";
 import { api, fmtTime, RETRYABLE_RUN, type BusEvent, type ExecEvent, type FlowNodeData, type Pipeline, type Project } from "../api/client";
 import { Card, Empty, STATUS_META, StatusPill } from "../components/ui";
+import { ProviderMark } from "../components/ProviderMark";
 import { useIsMobile } from "../hooks/useIsMobile";
 
 type AgentNode = Node<FlowNodeData, "agent">;
@@ -314,7 +315,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                   <div className="space-y-2">
                     {reviewEvents.map((r) => (
                       <div key={r.id} className="rounded-none border border-line bg-ink-950 p-2 text-xs">
-                        <div className="flex items-center gap-2"><StatusPill status={r.status} /><span className="text-zinc-400">{r.data.reviewer_model}</span></div>
+                        <div className="flex items-center gap-2"><StatusPill status={r.status} /><span className="inline-flex items-center gap-1 text-zinc-400"><ProviderMark provider={String(r.data.reviewer_model ?? "")} size={14} />{r.data.reviewer_model}</span></div>
                         {(r.data.issues ?? []).map((i: any, k: number) => (
                           <div key={k} className="mt-1.5">
                             <div className="text-amber-200">[{i.severity}/{i.category}] {i.description}</div>
@@ -339,7 +340,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                     <div key={e.id} className="flex gap-2">
                       <span className="text-zinc-400">{fmtTime(e.created_at)}</span>
                       <StatusPill status={e.status} />
-                      {e.model && <span className="text-zinc-400">{e.model}</span>}
+                      {e.model && <span className="inline-flex items-center gap-1 text-zinc-400"><ProviderMark provider={e.model} size={14} />{e.model}</span>}
                     </div>
                   ))}
                 </div>
