@@ -23,6 +23,16 @@ try { if (localStorage.getItem("rdax.fontSize") === "large") document.documentEl
   }, wait);
 }
 
+// Platform 1.6.1 (R3): 말줄임(…)으로 잘린 글자는 마우스를 올리거나 키보드로 초점을 주면 전체 문장을 보여 준다.
+//   .truncate 를 쓰는 모든 곳에 한 번에 적용된다. 이미 title 이 있으면 건드리지 않는다
+const showFullText = (e: Event) => {
+  const el = (e.target as HTMLElement | null)?.closest?.(".truncate") as HTMLElement | null;
+  if (!el || el.hasAttribute("title")) return;
+  if (el.scrollWidth > el.clientWidth + 1) el.title = (el.textContent ?? "").trim();
+};
+document.addEventListener("mouseover", showFullText, { passive: true });
+document.addEventListener("focusin", showFullText);
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AuthProvider>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" fill="none">
+  <g stroke="#E4E4E7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- 가로 좁아지는 깔때기/파이프 -->
+    <path d="M84 64h46l36 26h70"/>
+    <path d="M84 136h46l36-26h70"/>
+    <!-- 왼쪽 유입 흐름선 -->
+    <path d="M96 84h24M96 100h34M96 116h24" opacity="0.55"/>
+    <!-- 오른쪽 좁아진 출력선(점선) -->
+    <path d="M188 100h42" stroke-dasharray="3 4" opacity="0.55"/>
+  </g>
+  <!-- 병목 지점 Coral 점 1개 -->
+  <circle cx="168" cy="100" r="5" fill="#E94F45"/>
+</svg>

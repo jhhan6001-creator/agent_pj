@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type GoldenCase, type Project } from "../api/client";
 import { Empty, SectionHead } from "./ui";
+import { TrackLabel } from "./Glyphs";
 
 export default function ReferenceCases({ tick, projects, onOpen, toast }: { tick: number; projects: Project[];
   onOpen: (id: string) => void; toast: (t: string, tone?: "info" | "ok" | "err") => void }) {
@@ -21,19 +22,19 @@ export default function ReferenceCases({ tick, projects, onOpen, toast }: { tick
       <SectionHead title={`표준 레퍼런스 과제 (${items.length})`}
         desc="완료된 우수 과제의 기획 구조 · 작업 분해 · 실제 일정입니다. 새 아이디어방 개요서와 일정 추정의 기준선으로 씁니다." />
       {items.length === 0 ? <Empty>지정된 표준 레퍼런스 과제가 없습니다.{canManage ? " 아래에서 완료된 과제를 지정하세요." : ""}</Empty> : (
-        <table className="w-full table-fixed text-sm">
+        <table className="m-cards w-full table-fixed text-sm">
           <thead className="border-b border-line">
-            <tr><th className="th">과제</th><th className="th w-44">트랙</th><th className="th w-28 text-right">실제 소요</th>
+            <tr><th className="th">과제</th><th className="th w-44">트랙</th><th className="th th-num w-28">실제 소요</th>
               <th className="th">핵심 시사점</th>{canManage && <th className="th w-24" />}</tr>
           </thead>
           <tbody className="divide-y divide-line">
             {items.map((g) => (
               <tr key={g.id} className="trow">
-                <td className="td"><button className="text-left text-zinc-100 hover:underline" onClick={() => onOpen(g.project_id)}>{g.title}</button>
+                <td className="td" data-label="과제"><button className="text-left text-zinc-100 hover:underline" onClick={() => onOpen(g.project_id)}>{g.title}</button>
                   {g.brief?.work_packages?.length ? <div className="text-xs text-zinc-400">작업 패키지 {g.brief.work_packages.length}개</div> : null}</td>
-                <td className="td text-zinc-300">{trackName(g.track_type)}</td>
-                <td className="td mono text-right text-zinc-200">{g.actual_duration_days}일</td>
-                <td className="td text-zinc-300">{g.key_lessons || "-"}</td>
+                <td className="td text-zinc-300" data-label="트랙"><TrackLabel type={g.track_type} name={trackName(g.track_type)} /></td>
+                <td className="td mono td-num text-zinc-200" data-label="실제 소요">{g.actual_duration_days}일</td>
+                <td className="td readable text-zinc-300" data-label="핵심 시사점">{g.key_lessons || "-"}</td>
                 {canManage && <td className="td text-right">
                   <button className="btn-ghost py-0.5 text-xs" onClick={() => act(() => api.deleteGolden(g.id), "지정을 해제했습니다.")}>해제</button></td>}
               </tr>

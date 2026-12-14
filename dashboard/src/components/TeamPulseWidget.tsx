@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Users } from "lucide-react";
 import { api, DISCIPLINE_COLOR, DISCIPLINE_LABEL, fmtAgo, type TeamPulse } from "../api/client";
 import { Card, Empty } from "./ui";
+import { RoleIcon } from "./Glyphs";
 
 const DOT: Record<string, { cls: string; label: string }> = {
   active: { cls: "bg-emerald-400", label: "최근 1시간 활동" },
@@ -16,7 +17,8 @@ const ACTION: Record<string, string> = {
 
 export function DisciplineBadge({ d }: { d: string }) {
   if (!d) return null;
-  return <span className={`rounded border px-1.5 py-0.5 text-xs ${DISCIPLINE_COLOR[d] ?? "border-line-strong text-zinc-300"}`}>{DISCIPLINE_LABEL[d] ?? d}</span>;
+  return <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs ${DISCIPLINE_COLOR[d] ?? "border-line-strong text-zinc-300"}`}>
+    <RoleIcon role={d} size={16} className="" />{DISCIPLINE_LABEL[d] ?? d}</span>;
 }
 
 export default function TeamPulseWidget({ tick }: { tick: number }) {

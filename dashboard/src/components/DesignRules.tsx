@@ -1,4 +1,5 @@
 // v0.85 설계·검토 기준 (구 '경험 규칙' learned_rules) — 팀원 전원 열람 · 신규 제안 / 팀장 확정 · 수정 · 삭제
+import { RoleIcon } from "./Glyphs";
 import { useCallback, useEffect, useState } from "react";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { api, fmtTime, type Project, type Rule } from "../api/client";
@@ -20,7 +21,7 @@ function RuleRow({ r, projName, onDone, toast }: { r: Rule; projName: (id: strin
   };
   return (
     <li className="flex min-h-[3.4667rem] items-start gap-3 px-4 py-3">
-      <span className="tag mt-0.5 shrink-0">{DOMAIN_LABEL[r.domain] ?? r.domain}</span>
+      <span className="tag mt-0.5 shrink-0 gap-1"><RoleIcon role={r.domain} size={16} />{DOMAIN_LABEL[r.domain] ?? r.domain}</span>
       {edit ? (
         <div className="flex min-w-0 flex-1 flex-wrap gap-2">
           <select className="input w-36" value={domain} onChange={(e) => setDomain(e.target.value)}>
@@ -45,10 +46,10 @@ function RuleRow({ r, projName, onDone, toast }: { r: Rule; projName: (id: strin
             <button className="btn-primary py-1 text-xs" onClick={() => act(() => api.approveRule(r.rule_id), "팀 공용 기준으로 확정했습니다. 다음 실행부터 AI 분석에 반영됩니다.")}>
               <Check className="h-3.5 w-3.5" />공용 확정</button>
           )}
-          <button className="rounded-sm p-1.5 text-zinc-400 hover:bg-ink-800 hover:text-zinc-100" title="수정" onClick={() => setEdit(true)}><Pencil className="h-4 w-4" /></button>
-          <button className="rounded-sm p-1.5 text-zinc-400 hover:bg-ink-800 hover:text-rose-300" title={r.status === "approved" ? "적용 중지(보관)" : "보류(보관)"}
+          <button aria-label="수정" className="rounded-sm p-1.5 text-zinc-400 hover:bg-ink-800 hover:text-zinc-100" title="수정" onClick={() => setEdit(true)}><Pencil className="h-4 w-4" /></button>
+          <button aria-label={r.status === "approved" ? "적용 중지(보관)" : "보류(보관)"} className="rounded-sm p-1.5 text-zinc-400 hover:bg-ink-800 hover:text-rose-300" title={r.status === "approved" ? "적용 중지(보관)" : "보류(보관)"}
             onClick={() => act(() => api.rejectRule(r.rule_id), r.status === "approved" ? "적용을 멈추고 보관했습니다." : "보류(보관)했습니다.")}><X className="h-4 w-4" /></button>
-          <button className="rounded-sm p-1.5 text-zinc-400 hover:bg-ink-800 hover:text-rose-300" title="삭제"
+          <button aria-label="삭제" className="rounded-sm p-1.5 text-zinc-400 hover:bg-ink-800 hover:text-rose-300" title="삭제"
             onClick={() => { if (window.confirm("이 기준을 완전히 삭제할까요?")) act(() => api.deleteRule(r.rule_id), "삭제했습니다."); }}><Trash2 className="h-4 w-4" /></button>
         </div>
       )}

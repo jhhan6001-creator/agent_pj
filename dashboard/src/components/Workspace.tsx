@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import type { Brief, Evidence, Flow, StageStatus, TrackInfo } from "../api/client";
 import { GradeMark } from "./ui";
+import { TrackLabel } from "./Glyphs";
 
 const STEP_TONE: Record<StageStatus, { num: string; label: string; hint: string }> = {
   done: { num: "bg-zinc-200 text-zinc-900", label: "text-zinc-300", hint: "완료" },
@@ -101,7 +102,7 @@ export function BriefView({ brief, tracks }: { brief: Brief; tracks: TrackInfo[]
         </div>
       </Section>
       <Section n={4} title="추천 과제 트랙">
-        <p className="text-zinc-100">{rec?.name ?? brief.recommended_track}</p>
+        <p className="text-zinc-100"><TrackLabel type={brief.recommended_track} name={rec?.name ?? brief.recommended_track} /></p>
         {rec && <p className="text-xs text-zinc-400">단계: {rec.stages.map((s) => s.label).join(" → ")}</p>}
         {brief.track_reason && <p className="text-xs">{brief.track_reason}</p>}
         {!!brief.skippable?.length && <p className="text-xs text-zinc-400">생략 가능: {brief.skippable.join(", ")}</p>}
@@ -139,7 +140,7 @@ export function EvidenceTable({ items, showProject = false, onOpenProject }: {
   if (!items.length) return <div className="px-4 py-8 text-center text-sm text-zinc-400">근거가 아직 없습니다. 정식 발의 후 심층리서치가 끝나면 채워집니다.</div>;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className="m-cards w-full text-sm">
         <thead className="border-b border-line">
           <tr>
             <th className="th w-12 whitespace-nowrap">등급</th>
@@ -153,21 +154,21 @@ export function EvidenceTable({ items, showProject = false, onOpenProject }: {
         <tbody className="divide-y divide-line">
           {items.map((e) => (
             <tr key={e.id} className={e.verified_by_sub_verifier ? "" : "opacity-60"}>
-              <td className="td"><GradeMark grade={e.evidence_grade} /></td>
+              <td className="td" data-label="등급"><GradeMark grade={e.evidence_grade} /></td>
               {showProject && (
-                <td className="td max-w-[160px] truncate text-xs text-zinc-400">
+                <td className="td max-w-[160px] truncate text-xs text-zinc-400" data-label="과제">
                   <button className="hover:text-zinc-100" onClick={() => onOpenProject?.(e.project_id)}>
                     {e.project_code ? `${e.project_code} ` : ""}{e.project_name}
                   </button>
                 </td>
               )}
-              <td className="td max-w-[180px] text-xs text-zinc-400">{e.rq_topic}</td>
-              <td className="td min-w-[280px] text-xs">
+              <td className="td max-w-[180px] text-xs text-zinc-400" data-label="RQ">{e.rq_topic}</td>
+              <td className="td readable min-w-[280px] text-sm" data-label="주장">
                 {e.claim_summary}
                 {e.verifier_note && <div className="mt-0.5 text-xs text-amber-300/80">{e.verifier_note}</div>}
               </td>
-              <td className="td num whitespace-nowrap text-xs text-zinc-300">{e.quantitative_data || "-"}</td>
-              <td className="td max-w-[260px] text-xs text-zinc-400">
+              <td className="td num whitespace-nowrap text-sm text-zinc-300" data-label="정량 값">{e.quantitative_data || "-"}</td>
+              <td className="td max-w-[260px] text-xs text-zinc-400" data-label="출처">
                 <div className="text-xs text-zinc-400">{SOURCE_LABEL[e.source_type] ?? e.source_type}{e.sub_agent ? ` · ${SUB_LABEL[e.sub_agent] ?? e.sub_agent}` : ""}</div>
                 <div className="truncate"><SourceRef e={e} /></div>
               </td>

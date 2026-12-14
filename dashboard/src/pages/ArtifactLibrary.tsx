@@ -152,9 +152,9 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
                       <span className="min-w-0 flex-1 truncate text-zinc-200">{s.title}</span>
                       {!s.revoked && !s.expired && <>
                         <a className="text-zinc-400 hover:text-zinc-300" href={s.url} target="_blank" rel="noreferrer" title="열기"><ExternalLink className="h-4 w-4" /></a>
-                        <button className="text-zinc-400 hover:text-zinc-300" title="주소 복사"
+                        <button aria-label="주소 복사" className="text-zinc-400 hover:text-zinc-300" title="주소 복사"
                           onClick={() => navigator.clipboard?.writeText(`${window.location.origin}${s.url}`).then(() => toast("주소를 복사했습니다.", "ok"))}><Copy className="h-4 w-4" /></button>
-                        <button className="text-zinc-400 hover:text-rose-400" title="회수"
+                        <button aria-label="회수" className="text-zinc-400 hover:text-rose-400" title="회수"
                           onClick={() => api.revokeShare(s.token).then(() => { toast("공유 링크를 회수했습니다.", "ok"); loadShares(); })}><Trash2 className="h-4 w-4" /></button>
                       </>}
                     </div>

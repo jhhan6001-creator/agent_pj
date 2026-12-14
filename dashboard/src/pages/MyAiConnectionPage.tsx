@@ -5,6 +5,7 @@ import { api, fmtAgo, type AiAuthSession, type AiConnection, type ConnectStatus,
 import { copyText } from "../components/ExternalWorkBar";
 import { PageHeader, SectionHead } from "../components/ui";
 import MyModelSettings from "./MyModelSettings";
+import { GuideConnect } from "../components/GuideArt";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 const ENGINE_SHORT: Record<string, string> = { codex: "GPT (Codex)", gemini: "Gemini" };
@@ -374,6 +375,7 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
           {setupOpen ? "설치 안내 접기" : data.devices.some(d => d.version !== data.version) ? "Connect 업데이트 · PC 추가" : "PC 추가"}
         </button>}
         {data?.server && (!data.devices.length || setupOpen) && <>
+          {data.devices.length === 0 && <div className="max-w-[260px]"><GuideConnect size={260} /></div>}
           <div className="flex flex-wrap items-center gap-3">
             <strong>1. Connect 설치</strong>
             <a className="btn-ghost" href={data.setup ? "/api/me/connect/setup" : "/api/me/connect/download"}><Download className="h-4 w-4" />{data.setup ? "Windows 설치 EXE" : "Windows 설치 ZIP"}</a>
@@ -403,7 +405,7 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
             <p className="text-xs text-amber-300">발급 후 5분간 한 번만 유효합니다. 공유하지 마세요. 새 코드를 발급하면 이전 코드는 만료됩니다.</p>
           </div>}
         </>}
-        {data && (data.devices.length === 0 ? <div className="text-center text-zinc-400"><EmptyAiDisconnected />아직 등록된 PC가 없습니다.</div> :
+        {data && (data.devices.length === 0 ? <div className="text-zinc-400">{data.server ? "아직 등록된 PC가 없습니다. 위 1·2단계를 따라 연결하세요." : <div className="text-center"><EmptyAiDisconnected />아직 등록된 PC가 없습니다.</div>}</div> :
           <div className="divide-y divide-line border-t border-line" aria-live="polite">
             {data.devices.map(d => <div className="flex flex-wrap items-center gap-3 py-3" key={d.id}>
               <span className={d.online ? "text-emerald-400" : "text-zinc-400"}>{d.online ? "● 온라인" : "○ 오프라인"}</span>

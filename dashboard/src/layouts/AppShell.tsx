@@ -9,6 +9,7 @@ import { useAuth } from "../context/AuthContext";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
 import MobileAppShell from "./MobileAppShell";
+import { BottleneckMark, ProjectMark } from "../components/Glyphs";
 
 export type Route = { page: "home" } | { page: "calendar" } | { page: "research" } | { page: "improve" } | { page: "models" }
   | { page: "more" } | { page: "project"; id: string };
@@ -57,18 +58,15 @@ export function WorkerStatus({ go }: { go: () => void }) {
   );
 }
 
-const SIGNAL_DOT: Record<string, string> = { ok: "bg-zinc-500", review_rejected: "bg-amber-500", gate_waiting: "bg-rose-500" };
 
 function ProjectRow({ p, active, onClick, hollow = false }: { p: Project; active: boolean; onClick: () => void; hollow?: boolean }) {
   return (
     <button onClick={onClick} title={p.channel_name || p.project_name}
       className={`flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm transition-colors duration-150 ${
         active ? "bg-ink-800 text-zinc-100" : "text-zinc-400 hover:bg-ink-850 hover:text-zinc-200"}`}>
-      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${hollow ? "border border-zinc-500" : SIGNAL_DOT[p.signal] ?? "bg-zinc-500"}
-        ${p.busy ? "live-dot !bg-[#73B956]" : ""}`} />
+      <ProjectMark signal={p.signal} busy={p.busy} hollow={hollow} />
       <span className="min-w-0 flex-1 truncate">{p.project_name}</span>
-      {!!p.bottleneck_count && <span title={p.bottleneck_tag}
-        className={`h-[6px] w-[6px] shrink-0 rounded-full ${p.bottleneck_alert === "red" ? "bg-[#E94F45]" : "bg-[#F59E0B]"}`} />}
+      {!!p.bottleneck_count && <BottleneckMark red={p.bottleneck_alert === "red"} title={p.bottleneck_tag} />}
       {p.project_code && <span className="num shrink-0 text-xs text-zinc-400">{p.project_code.replace(/^[A-Z]+-\d{2,4}-/, "")}</span>}
     </button>
   );

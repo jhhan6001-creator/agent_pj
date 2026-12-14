@@ -209,7 +209,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
           <div className="max-h-72 overflow-y-auto">
             <table className="w-full">
               <thead className="sticky top-0 bg-ink-850">
-                <tr><th className="th">시각</th><th className="th">노드</th><th className="th">상태</th><th className="th">내용</th><th className="th text-right">토큰</th></tr>
+                <tr><th className="th">시각</th><th className="th">노드</th><th className="th">상태</th><th className="th">내용</th><th className="th th-num">토큰</th></tr>
               </thead>
               <tbody>
                 {[...(data?.events ?? [])].reverse().map((e) => (
@@ -218,7 +218,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                     <td className="td whitespace-nowrap text-xs">{e.agent_id}{e.task_id ? <span className="text-zinc-400"> · {e.task_id}</span> : null}</td>
                     <td className="td"><StatusPill status={e.status} /></td>
                     <td className="td text-xs text-zinc-300">{e.message}</td>
-                    <td className="td whitespace-nowrap text-right text-xs text-zinc-400">
+                    <td className="td td-num text-xs text-zinc-400">
                       {e.input_tokens + e.output_tokens > 0 ? `${(e.input_tokens + e.output_tokens).toLocaleString()}` : ""}
                     </td>
                   </tr>
