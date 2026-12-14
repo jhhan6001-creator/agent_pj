@@ -164,6 +164,8 @@ class Settings:
     system_api_for_final: bool = True         # v1.0: 공학 전문 리뷰 · 최종 PPT · 예상도는 AX 고성능 API 사용
     rag_llm_assist: bool = True               # Stage 2: RAG 검색 시 LLM 의도 확장 + 하이브리드 어휘/벡터 재정렬
     rag_extract_figures: bool = True          # Stage 2: PDF 내장 도면·그래프 이미지를 추출해 PPT 시각 자산으로 활용
+    context_mode: str = "auto"                # Engine 2.3: auto | raw | digest (Slack 대화 원본 vs .md 축약 주입 모드)
+    context_raw_threshold_chars: int = 6000   # auto 모드에서 이 길이를 넘으면 팀원 개인 구독으로 context_digest.md 생성
 
     @property
     def worker_ws_url(self) -> str:
@@ -375,5 +377,7 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         system_api_for_final=_env_bool("SYSTEM_API_FOR_FINAL", True),
         rag_llm_assist=_env_bool("RAG_LLM_ASSIST", True),
         rag_extract_figures=_env_bool("RAG_EXTRACT_FIGURES", True),
+        context_mode=_env("CONTEXT_MODE", "auto").lower(),
+        context_raw_threshold_chars=max(1000, int(_env("CONTEXT_RAW_THRESHOLD_CHARS", "6000") or 6000)),
     )
     return settings

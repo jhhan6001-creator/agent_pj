@@ -30,8 +30,8 @@ def _make_png(width: int = 32, height: int = 32) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
 
 
-def test_engine_version_is_2_2_0():
-    assert ENGINE == "2.2.0"
+def test_engine_version_is_at_least_2_2_0():
+    assert tuple(int(x) for x in ENGINE.split(".")[:3]) >= (2, 2, 0)
 
 
 def test_stage2_chunk_text_preserves_markdown_tables_and_adds_overlap():

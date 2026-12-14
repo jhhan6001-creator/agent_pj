@@ -1,5 +1,12 @@
 # RD-AX Engine 변경 이력
 
+## 2.3.0 · Slack 통합 기억(원본+`.md`) · 공학 온톨로지 · 팀원 개인 구독 컨텍스트 증류
+
+- **공학 온톨로지 그래프 (`core/engineering_graph.py`)**: 프로젝트별 부품·토폴로지·파라미터·소재·제약·결정 엔티티와 의존 관계(`DRIVES`/`REQUIRES`/`CONSTRAINS`/`REPLACES`/`IMPACTS`/`CONFLICTS_WITH`)를 SQLite에 저장하고, 소자·토폴로지 변경 시 최대 2-hop 연쇄 영향 서브그래프(`impact_subgraph`)와 `workspace/{pid}/memory/ontology.md`를 생성한다.
+- **Slack 통합 기억 및 `.md` 축약기 (`core/project_memory.py`)**: Slack 대화 원본(`slack_raw.md`)과 증류 요약(`context_digest.md`), 멀티모달 첨부 요약(`multimodal_digest.md`)을 관리하고, `CONTEXT_MODE=auto|raw|digest`에 따라 원본 또는 축약 `.md`를 `Router`, 모든 정식 에이전트(`hw_eng`/`fw_eng`/`me_eng`/`researcher`/`planner`/`ppt_builder`), `Reviewer`에 자동 주입한다.
+- **팀원 개인 구독 토큰 우선 소비**: Slack 대화 컨텍스트 증류(`ProjectMemory.refresh_context`)와 `adapters/slack_spark.py`의 `team_summary()`가 `system_scope()`를 강제하지 않고 요청한 팀원의 `requester_scope`(Connect PC 개인 구독)를 그대로 사용해 개인 구독 토큰으로 컨텍스트를 파악한다.
+- **Slack 전 채널·멀티모달 수집 보강 (`adapters/slack_app.py`, `adapters/slack_bridge.py`)**: 일반 프로젝트 채널 대화도 `slack_thread_messages` + `slack_raw.md`에 무손실 보관하고, `#Easytem_AX` 메인 채널 첨부 및 이미지(`.png`/`.jpg`)도 멀티모달 요약 후 엔진 추론에 바로 전달한다.
+
 ## 2.2.0 · Stage 2 멀티모달 LLM-RAG 및 시각 도면 PPT
 
 - RAG 적재 시 Markdown 표가 청크 경계에서 잘리지 않도록 원자 블록으로 보존하고 문맥 오버랩(`CHUNK_OVERLAP = 180`)을 추가했다.
