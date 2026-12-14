@@ -2,6 +2,10 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Codex · 아키텍처 동기화
+
+[시스템 스냅샷](../SYSTEM_SNAPSHOT.md)은 4220a6a 구현 기준이다. 임시 DB에 초기화한 표·FastAPI 경로와 Git 추적 디렉터리, MCP 등록 8개 서버·31개 내부 도구, 외부 앱 7개 도구를 소스와 대조했다. 문서 링크와 10개 절을 확인했다. 버전 변경은 없다. 운영 Windows 실행 여부와 실구독 검증은 GitHub 게시와 별도로 확인한다.
+
 ## 2026-12-14 KST · Codex · Connect 0.6 개인 구독 시험판
 
 main b980c96 기준 codex/connect-v0.6. 기존 PC 연결 성공과 Gemini 연결 실패는 사용자 확인이다. Gemini의 실패 원인은 미확인이다. Platform 1.6.0, Engine 2.1.0, Connect 0.6.0. [실행 정책](adr/011-connect-personal.md)과 [MCP 제안](CONNECT_MCP_PLAN.md)을 확인한다.
