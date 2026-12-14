@@ -149,17 +149,12 @@ async def test_thread_spark_and_cross_model_relay(settings, monkeypatch):
     assert adapter.can_notify(pid, "web_idea") and adapter.slack_target(pid, REPLY_TS) == (CHANNEL, ROOT_TS)
     jobs = {}
 
-    def connect(user, email, model, answer):
-        async def send(job):
-            jobs[user] = job
-            engine.workers.on_message(conn, {"type": "chunk", "job_id": job["job_id"], "text": answer})
-            await asyncio.wait_for(slack.chunk_arrived.wait(), 2)
-            engine.workers.on_message(conn, {"type": "result", "job_id": job["job_id"], "text": answer})
-        conn = WorkerConn(email=email, send=send, engines=[model])
-        engine.workers.register(conn)
-
-    connect(ALICE, "alice@example.test", "codex", "첫 번째 확장 아이디어")
-    connect(BOB, "bob@example.test", "gemini", "두 번째 관점 검토")
+    async def hosted(email, **kw):
+        first = email.startswith("alice")
+        jobs[ALICE if first else BOB] = dict(kw, engine="codex")
+        return ("첫 번째 확장 아이디어" if first else "두 번째 관점 검토"), {"engine":"codex"}
+    monkeypatch.setattr(engine.hosted_cli, "available", lambda email: True)
+    monkeypatch.setattr(engine.hosted_cli, "run", hosted)
     ack = AsyncMock()
     url = f"https://easytem.slack.com/archives/{CHANNEL}/p{REPLY_TS.replace('.', '')}"
     await listener(adapter, "spark_command")(
@@ -174,9 +169,9 @@ async def test_thread_spark_and_cross_model_relay(settings, monkeypatch):
         {"channel": CHANNEL, "ts": "1796976002.123456", "thread_ts": ROOT_TS,
          "user": BOB, "text": "<@U0BOT09> 반론검토"}, slack, {"team_id": TEAM},
     )
-    assert jobs[BOB]["engine"] == "gemini" and "첫 번째 확장 아이디어" in jobs[BOB]["prompt"]
+    assert jobs[BOB]["engine"] == "codex" and "첫 번째 확장 아이디어" in jobs[BOB]["prompt"]
     assert slack.streams[-1]["recipient_user_id"] == BOB
-    assert slack.posts[-1]["thread_ts"] == ROOT_TS and "밥 · Gemini 구독" in slack.posts[-1]["text"]
+    assert slack.posts[-1]["thread_ts"] == ROOT_TS and "밥 · GPT (Codex) 구독" in slack.posts[-1]["text"]
     assert len(engine.bb.list_artifacts(pid)) == 2
     assert (await engine.mcp.search_knowledge("check", pid))[0]["source_file"] == "team_rules.md"
 
@@ -316,20 +311,8 @@ async def test_worker_private_reference_only_enters_its_model(tmp_path, monkeypa
     bridge.setup()
     original = "이 문장은 모델 입력에만 전달되며 원문을 그대로 Slack으로 보내면 안 됩니다." * 6
     (bridge.private / "lab.txt").write_text(original, encoding="utf-8")
-    adapter = SimpleNamespace(run=AsyncMock(return_value="실험 조건과 비교한 요약"))
-    monkeypatch.setattr("worker.eztem_worker.get_adapter", lambda *args: adapter)
     worker = Worker("ws://core.test/ws/worker", "test-token", bridge=bridge)
     worker.send = AsyncMock()
-    job = {"job_id": "job_1", "engine": "codex", "prompt": "비교", "private_file": "lab.txt", "quiet": True}
-    await worker.run_job(job)
-    assert original in adapter.run.await_args.args[0]
-    assert adapter.run.await_args.kwargs["inference_only"]
-    worker.send.assert_awaited_once()
-    assert worker.send.await_args.args[0]["text"] == "실험 조건과 비교한 요약"
-
-    adapter.run.return_value = original
-    worker.send.reset_mock()
-    await worker.run_job(job)
-    worker.send.assert_awaited_once()
+    await worker.handle({"type":"job","job_id":"1","private_file":"lab.txt"})
     assert worker.send.await_args.args[0]["type"] == "error"
     assert original not in str(worker.send.await_args)

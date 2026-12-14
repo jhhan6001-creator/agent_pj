@@ -123,7 +123,7 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
             pair = conn.execute("SELECT expires FROM connect_pairs WHERE email=?", (email,)).fetchone()
         return {"route": prefs.selected_pc(email), "claude_allowed": prefs.allowed(email, "claude"),
                 "version": CONNECT, "setup": bool(setup), "reporting": connect_status.enabled(), "server": origin, "codex_allowed": prefs.allowed(email, "codex"), "pending": bool(pair and pair[0] > now),
-                "devices": [{**dict(r), "job": jobs.status(r["id"]), "online": now - r["seen"] < OFFLINE_AFTER} for r in rows]}
+                "devices": [{**dict(r), "job": jobs.status(r["id"]), "waiting": jobs.waiting[r["id"]], "online": now - r["seen"] < OFFLINE_AFTER} for r in rows]}
 
     @app.get("/api/me/connect/setup")
     def download_setup(request: Request):

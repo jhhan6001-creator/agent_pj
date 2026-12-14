@@ -33,9 +33,9 @@ from fastapi import Depends, HTTPException, Request
 
 from .db_utils import connect as db_connect, retry_locked
 
-PROVIDERS = ("codex", "claude", "antigravity", "gemini_cli")
+PROVIDERS = ("codex", "claude", "antigravity")
 LABELS = {"codex": "Codex (OpenAI)", "claude": "Claude Code (Anthropic)",
-          "antigravity": "Antigravity (Google)", "gemini_cli": "Gemini CLI (Google)"}
+          "antigravity": "Antigravity (Google)"}
 AUTH_STATES = ("signed_in", "signed_out", "expired", "unsupported_account", "error", "unknown")
 AUTH_METHODS = ("subscription", "api_key", "enterprise")
 PLAN_SOURCES = ("official", "self_reported", "unknown")
@@ -186,7 +186,7 @@ register_adapter("rdax.provider-status/0", adapt_provider_status_v0)
 
 
 def adapt_windows(body: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    providers = {"codex": "codex", "claude": "claude", "agy": "antigravity", "gemini": "gemini_cli"}
+    providers = {"codex": "codex", "claude": "claude", "agy": "antigravity"}
     name, status = body.get("provider"), body.get("status")
     if not isinstance(name, str) or name not in providers or status not in ("installed", "authenticated", "unknown", "not_found"):
         raise ProtocolError("지원되지 않는 상태입니다.")
@@ -295,7 +295,7 @@ class ConnectStatusStore:
             args = ((email or "").lower(),)
         with self._lock:
             found = self._conn.execute(sql + " ORDER BY user_email, device_id, provider", args).fetchall()
-        return [dict(r) for r in found]
+        return [dict(r) for r in found if r["provider"] in PROVIDERS]
 
 
 def view(row: dict[str, Any], allowed: set[str], *, admin: bool) -> dict[str, Any]:

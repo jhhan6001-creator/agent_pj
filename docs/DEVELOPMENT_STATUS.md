@@ -2,6 +2,12 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Codex · Platform 1.7.0 / Engine 2.1.1 / Connect 0.7.0 시험판
+
+[전환 절차와 제약](adr/012-connect-recovery.md) · [사용법](CONNECT.md). 이전 시스템 스냅샷은 1.6 기준이다. 운영 배포 전 Windows .NET Framework 4.8 실행, 서명, 실구독 한도 전환, Slack 실채널, 운영 백업 복호화와 오프라인 재색인, 실제 PDF/PPT 비전 검증이 남았다. 현재 대시보드는 기기별 대기 건수를 제공한다. Slack 기술 제안은 접수 시 대기 순번을 요청자에게 알린다.
+기준 커밋 `6bd2e4b`, 브랜치 `codex/connect-v0.7`. 전체 pytest 275건 통과 후 순번 기능을 추가하고 Connect 관련 15건을 재검증했다. npm ci와 빌드, Mono C# 컴파일과 모의 기기 등록·한도·웹 전환·해제, 임시 DB와 모의 임베딩 재색인·검색·복원 검사를 통과했다. 운영 반영 전 위 절차를 따른다.
+
+
 ## 2026-12-14 KST · Codex · 아키텍처 동기화
 
 [시스템 스냅샷](../SYSTEM_SNAPSHOT.md)은 4220a6a 구현 기준이다. 임시 DB에 초기화한 표·FastAPI 경로와 Git 추적 디렉터리, MCP 등록 8개 서버·31개 내부 도구, 외부 앱 7개 도구를 소스와 대조했다. 문서 링크와 10개 절을 확인했다. 버전 변경은 없다. 운영 Windows 실행 여부와 실구독 검증은 GitHub 게시와 별도로 확인한다.

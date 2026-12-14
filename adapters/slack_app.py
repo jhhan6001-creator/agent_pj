@@ -933,6 +933,17 @@ class SlackAdapter:
                     await self.engine.ingest_attachments(channel, attachments, progress)
                     await self.incubation_brief(client, channel, thread_ts, attachments, text, progress)
 
+        @app.action("spark_retry")
+        async def spark_retry(ack: Any, body: dict[str, Any], client: Any) -> None:
+            await ack()
+            channel, user = body["channel"]["id"], body["user"]["id"]
+            args = self.spark.take_retry(body["actions"][0]["value"], channel, user)
+            if args and channel == self.bridge.channel:
+                await self.spark.public(client, **args)
+            else:
+                await client.chat_postEphemeral(channel=channel, user=user,
+                    text="요청자만 5분 이내에 한 번 다시 시도할 수 있습니다.")
+
         @app.command("/spark")
         async def spark_command(ack: Any, command: dict[str, Any], client: Any) -> None:
             text = command.get("text", "")

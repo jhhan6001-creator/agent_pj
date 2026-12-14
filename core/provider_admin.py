@@ -12,7 +12,7 @@ from .db_utils import connect
 from . import connect_status as cs
 from .versions import CONNECT
 
-Provider = Literal["codex", "gemini", "claude", "agy", "claude"]
+Provider = Literal["codex", "claude", "agy"]
 
 
 class Report(BaseModel):
@@ -42,7 +42,7 @@ def install_provider_admin(app, engine, need, identify, audit, eligible, offline
     def report(data: Report, request: Request):
         if not cs.enabled():
             raise HTTPException(404, "상태 공유가 꺼져 있습니다.")
-        if data.provider in ("agy", "gemini") and data.status == "authenticated":
+        if data.provider == "agy" and data.status == "authenticated":
             raise HTTPException(422, "설치 상태만 확인할 수 있습니다.")
         with closing(connect(db)) as conn:
             row = identify(conn, request)
@@ -59,7 +59,7 @@ def install_provider_admin(app, engine, need, identify, audit, eligible, offline
         return {"ok": True}
 
     @app.put("/api/admin/providers/{email}/{provider}", dependencies=admin)
-    def policy(email: str, provider: Literal["codex", "gemini", "claude"], body: Policy, request: Request):
+    def policy(email: str, provider: Literal["codex", "claude"], body: Policy, request: Request):
         email = email.lower().strip()
         if not engine.ops.get_user(email) and email not in engine.settings.lead_emails:
             raise HTTPException(404, "등록된 팀원이 아닙니다.")
@@ -95,7 +95,7 @@ def install_provider_admin(app, engine, need, identify, audit, eligible, offline
                 if device is None:
                     continue
                 st = json.loads(row["status_json"])
-                name = {"gemini_cli": "gemini", "antigravity": "agy"}.get(row["provider"], row["provider"])
+                name = {"antigravity": "agy"}.get(row["provider"], row["provider"])
                 status = {"signed_in": "authenticated", "error": "unknown"}.get(st["auth_state"], "installed")
                 device["reports"][name] = {"status": status if st["installed"] else "not_found",
                                            "checked": int(datetime.fromisoformat(row["received_at"]).timestamp())}
@@ -107,7 +107,7 @@ def install_provider_admin(app, engine, need, identify, audit, eligible, offline
                 "devices": list(devices.get(email, {}).values()),
                 "hosted": [{key: p[key] for key in ("engine", "installed", "status", "last_verified_at", "last_used_at")}
                            for p in hosted],
-                "policy": {p: prefs.allowed(email, p) for p in ("codex", "gemini", "claude")},
+                "policy": {p: prefs.allowed(email, p) for p in ("codex", "claude")},
                 "enabled": bool(prefs.get(email)["enabled"]),
             })
         return {"members": members, "version": CONNECT, "hosted_enabled": engine.hosted_cli.enabled}

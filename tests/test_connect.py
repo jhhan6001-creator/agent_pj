@@ -135,10 +135,8 @@ def test_subscription_preference_round_trip(settings, clis):
 
     with TestClient(create_app(engine)) as c:
         _connect_codex(engine.hosted_cli, email)
-        engine.hosted_cli.prepare_profile(email, "gemini")
-        engine.hosted_cli.store.update(email, "gemini", status="connected")
-        assert c.put("/api/me/worker", json={"preferred_engine": "gemini"}, headers=h).status_code == 200
-        assert home()["accessory"]["initial_option"]["value"] == "gemini"
+        assert c.put("/api/me/worker", json={"preferred_engine": "gemini"}, headers=h).status_code == 400
+        assert home()["accessory"]["initial_option"]["value"] == "auto"
         body = {"user": {"id": ALICE}, "actions": [{"selected_option": {"value": "codex"}}]}
         asyncio.run(listener(adapter, "set_model")(AsyncMock(), body, slack))
         assert c.get("/api/me/ai-connection", headers=h).json()["preferred_engine"] == "codex"
@@ -236,7 +234,7 @@ async def test_ax_subscription_sequence(accounts, settings):
         return c.post(PC + "/jobs/" + item["job"], headers=auth(token), json={"action": action, "answer": answer})
 
     with requester_scope(KIM):
-        task = asyncio.create_task(llm.generate_text("gemini", "test", "system", "hello"))
+        task = asyncio.create_task(llm.generate_text("openai", "test", "system", "hello"))
         await asyncio.sleep(0)
         first = pending()
         assert first["provider"] == "codex" and "hello" in first["prompt"]

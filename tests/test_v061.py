@@ -303,8 +303,8 @@ def test_backoff_schedule_is_2_4_8():
 
 
 def test_friendly_error_messages():
-    assert friendly_error("gemini 503 UNAVAILABLE overloaded") == "Gemini API 일시 지연(서버 과부하)"
-    assert "시간 초과" in friendly_error("structured 호출이 90초 안에 끝나지 않았습니다 (timeout) gemini")
+    assert friendly_error("openai 503 UNAVAILABLE overloaded") == "OpenAI API 일시 지연(서버 과부하)"
+    assert "시간 초과" in friendly_error("structured 호출이 90초 안에 끝나지 않았습니다 (timeout) openai")
     assert "크레딧" in friendly_error("openai insufficient_quota")
     assert "429" in friendly_error("claude rate limit 429")
     assert friendly_error("rag.search_knowledge 호출 실패: x") == "도구 서버(MCP) 연결 실패"
@@ -382,13 +382,13 @@ async def test_failed_step_has_friendly_message_and_retry_reuses_done_steps(sett
         calls.append(agent_id)
         if fail.get(agent_id):
             fail[agent_id] -= 1
-            raise LLMError("모든 제공사 호출 실패 (마지막 오류: gemini 503 UNAVAILABLE)")
+            raise LLMError("모든 제공사 호출 실패 (마지막 오류: openai 503 UNAVAILABLE)")
         return await original(agent_id, *a, **kw)
 
     engine.runner.run = flaky
     res = await engine.handle_event(_event("pD", POC_MSG))
     assert res.kind == "error" and res.run_id and "이 단계부터 재시도" in res.message
-    assert "Gemini API 일시 지연" in res.message and res.failed_step
+    assert "OpenAI API 일시 지연" in res.message and res.failed_step
     first_calls = list(calls)
     calls.clear()
     res2 = await engine.retry_run("pD", res.run_id)
@@ -465,7 +465,7 @@ async def test_slack_progress_has_stop_button_and_retry_flow(settings):
     async def flaky(agent_id, *a, **kw):
         if fail.get(agent_id):
             fail[agent_id] -= 1
-            raise LLMError("timeout gemini")
+            raise LLMError("timeout openai")
         return await original(agent_id, *a, **kw)
 
     engine.runner.run = flaky

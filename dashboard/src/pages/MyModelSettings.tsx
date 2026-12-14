@@ -1,5 +1,5 @@
 // v0.8 내 모델 설정 — 팀원 본인이 직접
-//  Track A (BYOK): 개인 API 키(OpenAI/Gemini/OpenRouter — v0.92 부터 Anthropic 제외) 암호화 등록 → Slack/웹 실행 시 본인 키 우선, [연결 테스트]
+//  Track A (BYOK): 개인 API 키(OpenAI/OpenRouter — v0.92 부터 Anthropic 제외) 암호화 등록 → Slack/웹 실행 시 본인 키 우선, [연결 테스트]
 //  Track B (개인 구독 ↔ 공용 HTTP MCP): 개인 MCP 토큰(X-User-Token) 발급 + 클라이언트별 설정 스니펫 원클릭 복사
 import { useCallback, useEffect, useState } from "react";
 import { Check, ClipboardCopy, KeyRound, Plug, Trash2 } from "lucide-react";
@@ -8,7 +8,7 @@ import { copyText } from "../components/ExternalWorkBar";
 
 const MODEL_HINT: Record<string, string> = {
   openai: "비우면 역할별 기본 (예: gpt-5.5)",
-  gemini: "비우면 역할별 기본 (예: gemini-3.1-pro-preview)", openrouter: "비우면 역할 모델을 openrouter 이름으로 (예: openai/gpt-5 · google/gemini-2.5-pro)",
+  openrouter: "비우면 역할 모델을 openrouter 이름으로 (예: openai/gpt-5)",
 };
 
 function CredRow({ c, onTest, onToggle, onDelete, testing }: {
@@ -124,7 +124,7 @@ export default function MyModelSettings({ toast, embedded = false }: { toast: (t
       <section className="border-b border-line">
         <div className="sec-h"><Plug className="h-3.5 w-3.5" />개인 구독 앱 ↔ 이지템 AX MCP (직접 작업용)</div>
         <div className="border-b border-line px-6 py-3 text-xs leading-relaxed text-zinc-400">
-          ChatGPT Plus · Google AI Pro 구독으로 쓰는 Codex / Gemini CLI / Antigravity 에
+          ChatGPT Plus · Google AI Pro 구독으로 쓰는 Codex / Antigravity 에
           아래 주소를 연결하면, 내 구독 토큰으로 일하면서 과제 개요서·산출물·지식창고를 읽고 결과를 <span className="mono text-zinc-300">commit_external_work</span> 로
           팀 대시보드와 Slack 에 바로 올릴 수 있습니다.
         </div>

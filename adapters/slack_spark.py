@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import re
+import secrets
 from typing import Any
 
 from core.versions import CURRENT
@@ -109,6 +110,13 @@ class SlackSpark:
     def __init__(self, adapter: Any):
         self.adapter = adapter
         self.engine = adapter.engine
+        self.retries: dict[str, dict[str, str]] = {}
+
+    def take_retry(self, key, channel, user):
+        args = self.retries.get(key)
+        if args and args["channel"] == channel and args["user"] == user:
+            return self.retries.pop(key)
+        return None
 
     def worker_email(self, user: str) -> str:
         row = self.engine.ops.get_user_by_slack(user)
@@ -184,8 +192,17 @@ class SlackSpark:
             run = getattr(self.engine.llm, "connect_run", None)
             if run is None:
                 raise WorkerError("개인 PC 사용은 대시보드와 함께 실행해야 합니다.")
+            async def notify_position(position):
+                try:
+                    await stream.client.chat_postEphemeral(
+                        channel=stream.channel, user=user, thread_ts=stream.thread_ts,
+                        text=f"개인 PC에서 다른 작업 실행 중 · 접수 시 대기 {position}번째 · 최대 60초 대기")
+                except Exception:
+                    LOG.debug("Slack 대기 순번 안내 실패", exc_info=True)
+
             try:
-                result = await run(email, system + "\n\n" + prompt)
+                result = await run(email, system + "\n\n" + prompt, quick=True,
+                                   on_wait=notify_position if stream else None)
             except LLMError as exc:
                 raise WorkerError(str(exc)) from exc
             if result is None:
@@ -220,7 +237,17 @@ class SlackSpark:
         try:
             text, model = await self.generate(user=user, project_id=project_id, instruction=instruction, stream=stream)
         except WorkerError as exc:
-            await stream.finish(f"개인 AI 기술 제안을 완료하지 못했습니다. {exc}")
+            key = secrets.token_urlsafe(24)
+            if len(self.retries) >= 256:
+                self.retries.pop(next(iter(self.retries)))
+            self.retries[key] = dict(channel=channel, thread_ts=thread_ts, user=user,
+                                     team=team, instruction=instruction)
+            asyncio.get_running_loop().call_later(300, self.retries.pop, key, None)
+            blocks = [{"type": "actions", "elements": [{
+                "type": "button", "action_id": "spark_retry", "value": key,
+                "text": {"type": "plain_text", "text": "다시 시도"},
+            }]}]
+            await stream.finish(f"개인 AI 기술 제안을 완료하지 못했습니다. {exc}", blocks)
             return
         name = await self.adapter._user_name(client, user)
         badge = f"{name} · {ENGINE_SHORT.get(model, model)} 구독"

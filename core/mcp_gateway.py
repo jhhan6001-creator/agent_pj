@@ -1,6 +1,6 @@
 """v0.8 팀원용 원격 HTTP MCP 게이트웨이 (명세서 v0.8 4.2 Track B).
 
-팀원이 개인 구독 앱(Claude Desktop/Code, Gemini CLI, Antigravity, Codex CLI)에서 본인 구독 토큰으로 일하면서
+팀원이 개인 구독 앱(Claude Desktop/Code, Antigravity, Codex CLI)에서 본인 구독 토큰으로 일하면서
 이지템 AX Core(Slack · 대시보드 · Blackboard)와 결과를 합친다.
 
     https://mcp.ziaco.dev/mcp   ← Cloudflare Tunnel → http://127.0.0.1:8000/mcp (대시보드와 같은 프로세스)
@@ -271,17 +271,13 @@ def build_context_pack(engine: Any, project_id: str, *, include_lead_only: bool 
 
 
 def mcp_snippets(url: str, token: str = "<여기에_토큰>") -> list[dict[str, str]]:
-    """클라이언트별 복붙용 설정 스니펫. v0.92: 「내 AI 연결」 안내는 GPT(Codex) · Gemini · Antigravity 만 (Claude 제외)."""
+    """클라이언트별 복붙용 설정 스니펫. v0.92: 「내 AI 연결」 안내는 GPT(Codex) · Antigravity 만 (Claude 제외)."""
     hdr = {"X-User-Token": token}
     return [
         {"client": "codex", "label": "Codex CLI (ChatGPT Plus)", "format": "toml",
          "where": "~/.codex/config.toml",
          "snippet": f'[mcp_servers.{SERVER_NAME.replace("-", "_")}]\nurl = "{url}"\n'
                     f'http_headers = {{ "X-User-Token" = "{token}" }}'},
-        {"client": "gemini_cli", "label": "Gemini CLI (Google AI Pro)", "format": "json",
-         "where": "~/.gemini/settings.json",
-         "snippet": json.dumps({"mcpServers": {SERVER_NAME: {"httpUrl": url, "headers": hdr, "timeout": 60000}}},
-                               ensure_ascii=False, indent=2)},
         {"client": "antigravity", "label": "Antigravity (Google AI Pro)", "format": "json",
          "where": "Agent 패널 … → MCP Servers → Manage → View raw config (mcp_config.json)",
          "snippet": json.dumps({"mcpServers": {SERVER_NAME: {"serverUrl": url, "headers": hdr}}},

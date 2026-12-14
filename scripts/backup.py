@@ -114,6 +114,7 @@ def _new_target(root: Path) -> Path:
 
 def run_backup(settings: Settings, *, include_env: bool = False, dry_run: bool = False,
                keep_days: Optional[int] = None) -> dict[str, Any]:
+    print("복구 전 CREDENTIAL_MASTER_KEY 또는 data/secrets/credential_master.key의 별도 보관을 확인하세요.", file=sys.stderr)
     root = backup_root(settings)
     target = _new_target(root)
     plan: list[tuple[str, Path]] = [

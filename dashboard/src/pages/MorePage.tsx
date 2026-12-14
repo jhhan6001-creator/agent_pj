@@ -1,4 +1,4 @@
-// v0.91/v0.92 모바일 [더보기] 탭 — 내 AI 연결(GPT · Gemini 구독 상태) · 글자 크기 · 지식·기준 관리(팀장) · 팀원 뷰 미리보기(팀장) 1열 리스트
+// v0.91/v0.92 모바일 [더보기] 탭 — 내 AI 연결(GPT 구독 상태) · 글자 크기 · 지식·기준 관리(팀장) · 팀원 뷰 미리보기(팀장) 1열 리스트
 import { ChevronRight, Lock, Plug, Sparkles, Type, UserRound } from "lucide-react";
 import type { Health } from "../api/client";
 import { useAuth } from "../context/AuthContext";

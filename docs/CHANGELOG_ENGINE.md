@@ -1,5 +1,9 @@
 # RD-AX Engine 변경 이력
 
+## 2.1.1 · 모델 경로와 검색 변경
+
+Gemini 실행 경로를 제거했다. 경량 작업은 GPT-4o mini 또는 Claude Haiku, 비전 기본값은 GPT-4o mini, 검색 임베딩은 OpenAI text-embedding-3-small 768차원이다. 이전 문서는 재색인이 필요하다.
+
 ## 2.1.0 · 선택한 PC의 개인 구독 라우팅
 
 사용자 텍스트·구조화 요청을 선택한 PC에서 순차 처리한다. GPT 한도가 확인되면 Claude 웹에서 이어갈 수 있다. [결정과 제한](adr/011-connect-personal.md). 공학 프롬프트와 검토 기준은 유지한다.

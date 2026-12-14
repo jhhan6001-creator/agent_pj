@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import anthropic
 import pytest
-from google.genai import errors as genai_errors
+class HttpError(Exception):
+    def __init__(self, code, body):
+        self.status_code = code
+        super().__init__(str(body))
 
 from core.config import Settings
 from core.llm_clients import LLMClient, LLMError, is_transient_error
@@ -11,7 +14,7 @@ from core.schemas import AgentOutputLLM, NamedValue, SummaryCardLLM
 
 
 def _overloaded() -> Exception:
-    return genai_errors.ServerError(503, {"error": {"code": 503, "message": "The model is overloaded.",
+    return HttpError(503, {"error": {"code": 503, "message": "The model is overloaded.",
                                                      "status": "UNAVAILABLE"}})
 
 
@@ -53,8 +56,8 @@ def _settings(**keys: str) -> Settings:
 
 def test_transient_detection():
     assert is_transient_error(_overloaded())
-    assert is_transient_error(genai_errors.ClientError(429, {"error": {"code": 429, "message": "quota"}}))
-    assert not is_transient_error(genai_errors.ClientError(400, {"error": {"code": 400, "message": "bad"}}))
+    assert is_transient_error(HttpError(429, {"error": {"code": 429, "message": "quota"}}))
+    assert not is_transient_error(HttpError(400, {"error": {"code": 400, "message": "bad"}}))
     import httpx2
     resp = httpx2.Response(529, request=httpx2.Request("POST", "https://api.anthropic.com"))
     assert is_transient_error(anthropic.InternalServerError("overloaded", response=resp, body=None))
@@ -90,8 +93,8 @@ async def test_vision_falls_back_too():
 
 async def test_non_transient_error_is_not_masked():
     c = _ScriptedClient(_settings(gemini="k", claude="k"),
-                        {"gemini": genai_errors.ClientError(400, {"error": {"code": 400, "message": "bad"}})})
-    with pytest.raises(genai_errors.ClientError):
+                        {"gemini": HttpError(400, {"error": {"code": 400, "message": "bad"}})})
+    with pytest.raises(HttpError):
         await c.generate_structured("gemini", "gemini-x", "s", "u", AgentOutputLLM)
     assert c.calls == ["gemini"]
 
@@ -117,8 +120,8 @@ async def test_engine_records_actual_author_model(settings: Settings):
     class _FallbackMock(MockLLMClient):
         async def generate_structured(self, provider, model, system_prompt, user_prompt, response_schema):
             out, usage = await super().generate_structured(provider, model, system_prompt, user_prompt, response_schema)
-            if provider == "gemini":
-                usage = {**usage, "provider": "claude", "model": "claude-sonnet-5-5", "fallback_from": f"gemini:{model}"}
+            if provider == "openai":
+                usage = {**usage, "provider": "claude", "model": "claude-sonnet-5-5", "fallback_from": f"openai:{model}"}
             return out, usage
 
     progress: list[str] = []

@@ -49,8 +49,8 @@ export interface MyWorker {
   team_fallback_limit_usd: number; routing: string[];
   hosted?: { server_engines: string[]; profiles: CliProfile[]; active_engine: string; active_label: string; expired: string[] };
 }
-// v0.92 서버 호스팅 「내 AI 연결」 (GPT · Gemini 전용, 브라우저 로그인)
-export type HostedEngine = "codex" | "gemini";
+// v0.92 서버 호스팅 「내 AI 연결」 (GPT 전용, 브라우저 로그인)
+export type HostedEngine = "codex";
 export interface ProviderOverview {
   version: string;
   hosted_enabled: boolean;
@@ -270,7 +270,7 @@ export interface ConnectStatus {
   version: string;
   server: string;
   pending: boolean;
-  devices: { job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
+  devices: { waiting: number; job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
 }
 
 export interface Me { email: string | null; local: boolean; cf_access_required: boolean }
@@ -658,7 +658,7 @@ export const api = {
   editRule: (id: string, body: { domain?: string; rule_text?: string }) => req<Rule>("PUT", `/api/rules/${enc(id)}`, body),
   deleteRule: (id: string) => req("DELETE", `/api/rules/${enc(id)}`),
   routeConnect: (device: string) => req<{ ok: boolean }>("PUT", "/api/me/connect/route?device=" + encodeURIComponent(device), {}),
-  askConnect: (device: string, prompt: string, provider: string) => req<{ id: string }>("POST", "/api/me/connect/devices/" + device + "/jobs", { prompt, provider }),
+  askConnect: (device: string, prompt: string, provider: string, retry_id?: string) => req<{ id: string }>("POST", "/api/me/connect/devices/" + device + "/jobs", { prompt, provider, retry_id }),
   clearConnect: (device: string, job: string) => req("DELETE", "/api/me/connect/devices/" + device + "/jobs/" + job),
   connectStatus: () => req<ConnectStatus>("GET", "/api/me/connect"),
   pairDevice: () => req<{ code: string; expires_in: number }>("POST", "/api/me/connect/pair", {}),
@@ -745,7 +745,9 @@ export function useEventStream(onEvent: (e: BusEvent) => void, onReconnect?: () 
       };
       ws.onmessage = (m) => {
         try {
-          cb.current(JSON.parse(m.data));
+          const event = JSON.parse(m.data);
+          if (event.type === "resync_required") rc.current?.();
+          else cb.current(event);
         } catch {
           /* ignore */
         }

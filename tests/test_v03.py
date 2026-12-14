@@ -389,9 +389,7 @@ def _keys() -> Settings:
 def test_quota_detection():
     assert is_quota_or_auth_error(_quota_error())
     assert is_transient_error(_quota_error())  # 429 이지만 재시도 대신 즉시 대체
-    from google.genai import errors as genai_errors
-    rpm = genai_errors.ClientError(429, {"error": {"code": 429, "message": "You exceeded your current quota"}})
-    assert not is_quota_or_auth_error(rpm, "gemini")  # Gemini 분당 한도는 재시도 대상
+    assert not is_quota_or_auth_error(RuntimeError("rate limited"), "openai")
 
 
 async def test_openai_quota_falls_back_immediately_and_is_skipped_next_time():
@@ -406,11 +404,11 @@ async def test_openai_quota_falls_back_immediately_and_is_skipped_next_time():
     assert usage["provider"] == "claude"
 
 
-async def test_reviewer_avoids_author_when_openai_has_no_credit():
+async def test_reviewer_uses_remaining_provider_when_openai_has_no_credit():
     client = _QuotaClient(_keys())
     _, usage = await client.generate_structured("openai", "gpt-5.5", "s", "u", AgentOutputLLM, avoid="claude")
-    assert usage["provider"] == "gemini"                 # 작성자(claude)와 다른 제공사로 교차 리뷰
+    assert usage["provider"] == "claude"
     from core.blackboard import Blackboard
     from core.reviewer import Reviewer
     rv = Reviewer(_keys(), client, Blackboard.__new__(Blackboard))
-    assert rv.reviewer_provider("claude") == "gemini"     # OpenAI 제외 중이면 Gemini 가 리뷰
+    assert rv.reviewer_provider("claude") == "claude"

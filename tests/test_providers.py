@@ -53,7 +53,7 @@ def test_policy_blocks_pending_and_new_jobs(accounts, settings):
     assert c.post("/api/me/ai-auth/start", headers=KIM_H, json={"engine": "codex"}).status_code == 403
     assert c.post("/api/me/ai-auth/codex/test", headers=KIM_H).status_code == 403
     prefs = WorkerPrefs(settings.db_path)
-    assert not prefs.allowed(KIM, "codex") and prefs.allowed(LEE, "codex") and prefs.allowed(KIM, "gemini")
+    assert not prefs.allowed(KIM, "codex") and prefs.allowed(LEE, "codex") and not prefs.allowed(KIM, "gemini")
     prefs.close()
     assert c.put(POLICY, json={"allowed": True}).is_success
     assert c.post(job, headers=auth(token), json={"action": "start"}).is_success
@@ -74,6 +74,6 @@ async def test_blocked_worker_cannot_use_private_file_fallback(accounts, monkeyp
     assert c.put(POLICY, json={"allowed": False}).is_success
     assert not hosted.pick_engine(KIM) and not hub.pick_engine(KIM, "")
     hub.register(WorkerConn(KIM, None, engines=["gemini"]))
-    assert hub.pick_engine(KIM, "") == "gemini"
+    assert hub.pick_engine(KIM, "") is None
     with pytest.raises(WorkerError):
         await hub.run(KIM, system="", prompt="test", private_file="example")

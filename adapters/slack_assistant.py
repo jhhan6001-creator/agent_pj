@@ -272,7 +272,7 @@ class SlackAssistant:
         mirrored_ids = {file_id for conn in conns for file_id in conn.mirrored_ids}
         files = [f for f in self.bridge.catalog() if f["file_id"] in mirrored_ids][-3:] if is_member else []
         blocks = [
-            section(f"*내 AI 구독 (GPT · Gemini)*\n{status}", selector),
+            section(f"*내 AI 구독 (GPT)*\n{status}", selector),
             section(f"*내 폴더 브릿지*\n오늘 공유 {drop_count}건 · 최근 미러: "
                     + (", ".join(escape(f["name"]) for f in files) or "없음")),
             section("*참여 중인 아이디어 및 정식 과제*"),

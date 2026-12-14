@@ -1,5 +1,9 @@
 # RD-AX Connect 변경 이력
 
+## 0.7.0 · Windows 호환성과 요청 복구
+
+.NET Framework용 문자열 분리 호출을 수정하고 net48 빌드를 CI에 추가했다. 긴 응답은 잘림 상태로 알린다. GPT 한도 이후 Claude 웹으로 이어갈 때 사용자가 전송과 공유를 확인한다. [시험판 안내](CONNECT.md)
+
 ## 0.6.0 · GPT와 Claude 웹
 
 새 요청 트레이 알림과 GPT 한도 감지, 사용자 승인 후 Claude 웹에서 이어가기 및 결과 검토를 추가했다. 공식 Codex 실행 경로는 앱 실행 중에만 기억한다. [사용 방법](CONNECT.md)

@@ -6,7 +6,7 @@
 - 선임 엔지니어 청사진 프롬프트 (HW 배터리/토폴로지/발진+증폭, ME FPCB/소재/예상도) 및 RA 잔소리 금지
 - 공학 전문 리뷰어 (예산 30% 초과 비차단 + 직군별 도메인 루브릭 + 최신 기술 검색 참조)
 - 2-Tier 모델 티어링 (탐색=개인 구독, 공학 리뷰/최종 PPT/컨셉 예상도=system_api_scope AX 고성능 API)
-- Nano Banana Pro (gemini-3-pro-image) 컨셉 예상도 이미지 자동 생성 및 보고서 삽입
+- Nano Banana Pro (gpt-image-1) 컨셉 예상도 이미지 자동 생성 및 보고서 삽입
 - 부분 수정 (Surgical Revision): 특정 직군/특정 슬라이드만 정밀 패치 + <previous_artifact> 주입
 - 용어 정리 (정식 프로젝트 등록 · 기술 제안 · 프로젝트 개요 4요소 · 버전 1.0.0)
 """
@@ -73,7 +73,7 @@ def test_v10_prompts_enforce_blueprint_and_ban_ra_nagging():
     assert "RA식 원론" in COMMON_RULES and "구현 청사진" in COMMON_RULES
     assert "배터리" in AGENT_PROMPTS["hw_eng"] and "전력 토폴로지" in AGENT_PROMPTS["hw_eng"]
     assert "발진회로" in AGENT_PROMPTS["hw_eng"] and "증폭" in AGENT_PROMPTS["hw_eng"]
-    assert "FPCB" in AGENT_PROMPTS["me_eng"] and "gemini-3-pro-image" in AGENT_PROMPTS["me_eng"]
+    assert "FPCB" in AGENT_PROMPTS["me_eng"] and "GPT Image" in AGENT_PROMPTS["me_eng"]
     assert "tier_clarify" in ROUTER_PROMPT
     assert "구현 가능" in REVIEWER_PROMPT and "예산" in REVIEWER_PROMPT
     assert {"hw_eng", "me_eng", "fw_eng", "ppt_builder"} <= set(DOMAIN_RUBRICS)
@@ -186,7 +186,7 @@ async def test_two_tier_routing_personal_for_explore_system_api_for_ppt(settings
 
 
 # ------------------------------------------------------------------ 4. Nano Banana Pro 컨셉 예상도
-async def test_me_eng_generates_concept_image_via_nano_banana_pro(settings):
+async def test_me_eng_generates_concept_image_via_gpt_image(settings):
     class ConceptLLM(MockLLMClient):
         async def generate_structured(self, provider, model, system_prompt, user_prompt, response_schema, avoid=None):
             out, usage = await super().generate_structured(provider, model, system_prompt, user_prompt, response_schema, avoid=avoid)
@@ -202,7 +202,7 @@ async def test_me_eng_generates_concept_image_via_nano_banana_pro(settings):
     art, usage = await engine.runner.run("me_eng", project, "FPCB에 맞는 플렉서블 실리콘 기구 제안해줘")
     img_path = Path(art.summary.key_metrics["concept_image_path"])
     assert img_path.is_file() and img_path.suffix == ".png"
-    assert usage.get("image_model") == settings.image_model == "gemini-3-pro-image"
+    assert usage.get("image_model") == settings.image_model == "gpt-image-1"
     content = engine.bb.read_content(art)
     assert "컨셉 예상도" in content and img_path.name in content
 

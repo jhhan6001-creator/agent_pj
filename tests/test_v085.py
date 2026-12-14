@@ -280,11 +280,9 @@ def test_worker_hub_engine_pick_and_prefs(tmp_path):
         return None
     conn = WorkerConn(email=MEMBER, send=send, engines=["codex", "gemini"], default_engine="gemini")
     hub.register(conn)
-    assert hub.available(MEMBER) and not hub.available(LEAD)
-    assert hub.pick_engine(MEMBER, "openai") == "codex"    # 같은 회사 구독
-    assert hub.pick_engine(MEMBER, "claude") == "gemini"   # v0.92: claude 요청 → 워커 기본 (GPT/Gemini)
-    prefs.put(MEMBER, preferred_engine="gemini")
-    assert hub.pick_engine(MEMBER, "openai") == "gemini"   # 대시보드에서 고른 엔진이 우선
+    assert not hub.available(MEMBER)
+    with pytest.raises(ValueError):
+        prefs.put(MEMBER, preferred_engine="gemini")
     with pytest.raises(ValueError):
         prefs.put(MEMBER, preferred_engine="gpt")
     with pytest.raises(ValueError):
@@ -293,7 +291,7 @@ def test_worker_hub_engine_pick_and_prefs(tmp_path):
     assert not hub.available(MEMBER)
     prefs.put(MEMBER, enabled=True)
     st = hub.status(MEMBER)
-    assert st["online"] and st["active_engine"] == "gemini" and st["engines"] == ["codex", "gemini"]
+    assert st["online"] and not st["active_engine"] and not st["engines"]
     hub.unregister(conn)
     assert not hub.available(MEMBER)
 
@@ -321,85 +319,14 @@ def test_worker_websocket_end_to_end_with_member_token(settings):
             assert welcome["type"] == "welcome" and welcome["email"] == LEAD
             st = c.get("/api/me/worker").json()
             # v0.92: hello 의 claude 는 서버가 걸러 낸다
-            assert st["online"] and st["engines"] == ["codex", "gemini"] and st["active_engine"] == "codex"
-            assert c.put("/api/me/worker", json={"preferred_engine": "gemini"}).json()["active_engine"] == "gemini"
-            assert c.put("/api/me/worker", json={"preferred_engine": "claude"}).status_code == 400
-            assert c.put("/api/me/worker", json={"preferred_engine": "codex"}).json()["active_engine"] == "codex"
-
-            result: dict = {}
-
-            def call() -> None:
-                async def go():
-                    with requester_scope(LEAD):
-                        return await engine.workers.run(LEAD, system="sys", prompt="회로 검토해줘", provider="claude")
-                fut = asyncio.run_coroutine_threadsafe(go(), app.state.loop)
-                result["out"] = fut.result(20)
-
-            # TestClient 의 이벤트 루프에서 hub.run 을 실행
-            app.state.loop = c.portal.call(asyncio.get_running_loop)
-            t = threading.Thread(target=call)
-            t.start()
-            job = ws.receive_json()
-            while job["type"] != "job":
-                job = ws.receive_json()
-            assert job["engine"] == "codex" and job["prompt"] == "회로 검토해줘" and job["mcp_url"].endswith("/mcp")
-            ws.send_json({"type": "event", "job_id": job["job_id"], "text": "분석 중"})
-            ws.send_json({"type": "result", "job_id": job["job_id"], "engine": "codex", "text": "검토 결과: OK",
-                          "duration_ms": 1200})
-            t.join(20)
-            text, usage = result["out"]
-            assert text == "검토 결과: OK" and usage["provider"] == "worker" and usage["model"] == "codex-subscription"
+            assert st["online"] and not st["engines"] and not st["active_engine"]
+            assert c.put("/api/me/worker", json={"preferred_engine": "gemini"}).status_code == 400
         time.sleep(0.2)
         assert c.get("/api/me/worker").json()["online"] is False
         z = c.get("/api/me/worker/download")
         assert z.status_code == 200 and z.headers["content-type"] == "application/zip" and len(z.content) > 500
 
 
-def test_worker_adapters_with_fake_cli(tmp_path):
-    """가짜 codex / gemini 실행 파일로 어댑터 파싱 · stdin 전달 · 실패 처리 확인."""
-    import importlib
-    import importlib.util
-
-    # 저장소 루트의 adapters(Slack) 패키지와 이름이 같아서 다른 이름으로 불러온다 (팀원 PC 에서는 worker 폴더만 쓴다)
-    spec = importlib.util.spec_from_file_location("eztem_adapters", ROOT / "worker" / "adapters" / "__init__.py",
-                                                  submodule_search_locations=[str(ROOT / "worker" / "adapters")])
-    pkg = importlib.util.module_from_spec(spec)
-    sys.modules["eztem_adapters"] = pkg
-    spec.loader.exec_module(pkg)
-    AdapterError = pkg.AdapterError
-    CodexAdapter = importlib.import_module("eztem_adapters.codex_cli").CodexAdapter
-    GeminiAdapter = importlib.import_module("eztem_adapters.gemini_cli").GeminiAdapter
-
-    def fake(name: str, body: str) -> str:
-        py = tmp_path / f"{name}.py"
-        py.write_text(body, encoding="utf-8")
-        if sys.platform == "win32":
-            exe = tmp_path / f"{name}.cmd"
-            exe.write_text(f'@"{sys.executable}" "{py}" %*\n', encoding="utf-8")
-        else:
-            exe = tmp_path / name
-            exe.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{py}" "$@"\n', encoding="utf-8")
-            exe.chmod(0o755)
-        return str(exe)
-
-    # v0.92: Claude 어댑터는 비활성화 (「내 AI 연결」은 GPT · Gemini 전용)
-    with pytest.raises(AdapterError):
-        pkg.get_adapter("claude")
-    assert not (ROOT / "worker" / "adapters" / "claude_cli.py").exists()
-    events: list[str] = []
-
-    async def on_ev(t: str) -> None:
-        events.append(t)
-    codex = fake("codex", "import sys\nargs = sys.argv\nsrc = sys.stdin.read()\n"
-                 "p = args[args.index('-o') + 1]\nopen(p, 'w', encoding='utf-8').write('CODEX:' + str('<system_instructions>' in src))\n"
-                 "print('working...')\n")
-    assert asyncio.run(CodexAdapter(binary=codex).run("q", system="s", on_event=on_ev)) == "CODEX:True"
-    assert "working..." in events
-    gemini = fake("gemini", "import sys\nprint('GEM:' + sys.stdin.read().strip())\n")
-    assert asyncio.run(GeminiAdapter(binary=gemini).run("안녕")) == "GEM:안녕"
-    bad = fake("bad", "import sys\nsys.stderr.write('not logged in')\nsys.exit(3)\n")
-    with pytest.raises(AdapterError, match="not logged in"):
-        asyncio.run(GeminiAdapter(binary=bad).run("x"))
-    slow = fake("slow", "import time\ntime.sleep(5)\n")
-    with pytest.raises(AdapterError, match="초 안에"):
-        asyncio.run(GeminiAdapter(binary=slow).run("x", timeout_s=0.5))
+def test_bridge_has_no_model_adapters():
+    from worker.eztem_worker import Worker
+    assert not hasattr(Worker, "run_job")

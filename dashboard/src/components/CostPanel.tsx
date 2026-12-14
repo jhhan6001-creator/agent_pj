@@ -8,7 +8,6 @@ import { Card, Empty } from "./ui";
 // 제공사 색상: 고정 순서(검증된 다크 팔레트 1~3번 슬롯). 제공사 → 색이 바뀌지 않는다.
 const PROVIDERS = [
   { key: "claude", label: "Claude", color: "#338ced" },
-  { key: "gemini", label: "Gemini", color: "#e76624" },
   { key: "openai", label: "OpenAI", color: "#00a888" },
 ] as const;
 const SURFACE = "#0f172a";

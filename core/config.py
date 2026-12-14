@@ -14,24 +14,20 @@ from typing import Literal, Optional
 
 from dotenv import load_dotenv
 
-Provider = Literal["claude", "gemini", "openai"]
-PROVIDERS: tuple[Provider, ...] = ("claude", "gemini", "openai")
+Provider = Literal["claude", "openai"]
+PROVIDERS: tuple[Provider, ...] = ("claude", "openai")
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-# 2026-12 기준 최신 모델. 명세서(v0.1)의 claude-sonnet-4 / gemini-2.5-pro / gpt-4o 를 대체.
 DEFAULT_MODELS: dict[Provider, str] = {
     "claude": "claude-sonnet-5-5",
-    "gemini": "gemini-3.1-pro-preview",
     "openai": "gpt-5.5",
 }
 
-# 멀티모달 파싱 / Visual QA 용 Vision 모델 (명세서 v0.2 의 gemini-2.5-flash 대체)
-DEFAULT_VISION_MODEL = "gemini-3.8-flash"
-# v1.0: Nano Banana Pro (제품/기구 컨셉 예상도 · 내부 단면 시각화 생성)
-DEFAULT_IMAGE_MODEL = "gemini-3-pro-image"
+DEFAULT_VISION_MODEL = "gpt-4o-mini"
+# v1.0: GPT Image (제품/기구 컨셉 예상도 · 내부 단면 시각화 생성)
+DEFAULT_IMAGE_MODEL = "gpt-image-1"
 DEFAULT_EMBEDDING_MODELS: dict[str, str] = {
-    "gemini": "gemini-embedding-001",
     "openai": "text-embedding-3-small",
     "mock": "mock-hash-embedding",
 }
@@ -41,7 +37,6 @@ DEFAULT_LEAD_TOKEN = "rd-ax-lead-secret-change-me"
 
 _KEY_ENV: dict[Provider, str] = {
     "claude": "ANTHROPIC_API_KEY",
-    "gemini": "GEMINI_API_KEY",
     "openai": "OPENAI_API_KEY",
 }
 
@@ -104,10 +99,10 @@ class Settings:
     backup_keep_days: int = 14
     seed_on_start: bool = True                # v0.62.1: 시작 시 공통 시드 지식이 없으면 자동 적재 (SEED_KNOWLEDGE_ON_START)
     # ---- v0.2: 멀티모달 RAG / PPT / MCP ----
-    vision_provider: Provider = "gemini"
+    vision_provider: Provider = "openai"
     vision_model: str = DEFAULT_VISION_MODEL
-    embedding_provider: str = "gemini"        # gemini | openai | mock
-    embedding_model: str = DEFAULT_EMBEDDING_MODELS["gemini"]
+    embedding_provider: str = "openai"        # openai | mock
+    embedding_model: str = DEFAULT_EMBEDDING_MODELS["openai"]
     embedding_dim: int = 768
     qdrant_path: Optional[Path] = None        # 기본: data_dir / qdrant_local
     rag_collection: str = "rd_ax_knowledge"
@@ -149,16 +144,14 @@ class Settings:
     worker_enabled: bool = True               # false 면 워커 연결은 받되 1순위 라우팅을 하지 않음
     worker_timeout_s: float = 300.0           # 워커 작업 1건 최대 대기 (CLI 추론은 API 보다 느릴 수 있음)
     public_worker_url: str = ""               # 워커 접속 주소 (비우면 PUBLIC_MCP_URL 호스트의 wss://<host>/ws/worker)
-    # ---- v0.92: 서버 호스팅 「내 AI 연결」 (팀원 PC 무설치, 서버의 codex / gemini CLI 를 팀원별 격리 프로필로 실행) ----
+    # ---- v0.92: 서버 호스팅 「내 AI 연결」 (팀원 PC 무설치, 서버의 codex CLI 를 팀원별 격리 프로필로 실행) ----
     hosted_cli_enabled: bool = True           # false 면 브라우저 연결 · 1순위 서버 구독 실행을 끈다
     hosted_cli_max_per_user: int = 2          # 팀원 1명 동시 CLI 실행 상한
     hosted_cli_max_total: int = 6             # 서버 전체 동시 CLI 실행 상한
     hosted_cli_timeout_s: float = 300.0       # CLI 추론 1건 최대 시간
     hosted_codex_bin: str = ""                # 비우면 PATH 에서 codex 를 찾는다 (예: C:\Users\me\AppData\Roaming\npm\codex.cmd)
-    hosted_gemini_bin: str = ""               # 비우면 PATH 에서 gemini 를 찾는다
-    hosted_gemini_cloud_project: str = ""     # Workspace 계정 등 GCP 프로젝트가 필요한 Google 계정용 (GOOGLE_CLOUD_PROJECT 로 전달)
     # ---- v1.0: Core Engine 정교화 (2-Tier 모델 티어링 · 공학 전문 리뷰 · 컨셉 예상도) ----
-    image_model: str = DEFAULT_IMAGE_MODEL    # Nano Banana Pro (gemini-3-pro-image)
+    image_model: str = DEFAULT_IMAGE_MODEL    # GPT Image (gpt-image-1)
     concept_image_enabled: bool = True        # ME/HW 구현 청사진에 예상도 이미지 자동 생성
     review_enforce_budget: bool = False       # v1.0: 예산 30% 초과는 참고 메모로만, 공학 구현 가능성에 집중
     system_api_for_final: bool = True         # v1.0: 공학 전문 리뷰 · 최종 PPT · 예상도는 AX 고성능 API 사용
@@ -179,7 +172,15 @@ class Settings:
 
     def __post_init__(self) -> None:
         from .db_utils import qdrant_dir_name
-
+        self.embedding_provider = "openai"
+        if "gemini" in self.embedding_model.lower():
+            self.embedding_model = DEFAULT_EMBEDDING_MODELS["openai"]
+        if "gemini" in self.vision_model.lower() or self.vision_provider not in PROVIDERS:
+            self.vision_provider, self.vision_model = "openai", DEFAULT_VISION_MODEL
+        if "gemini" in self.image_model.lower():
+            self.image_model = DEFAULT_IMAGE_MODEL
+        if "gemini" in self.background_model.lower():
+            self.background_model = ""
         if self.qdrant_path is None:
             # v0.62: RD_AX_ENV=test 면 data/qdrant_test (운영 지식창고와 물리 분리)
             self.qdrant_path = self.data_dir / qdrant_dir_name()
@@ -214,7 +215,7 @@ class Settings:
         available = self.available_providers()
         if preferred in available:
             return preferred
-        for p in ("claude", "openai", "gemini"):
+        for p in ("claude", "openai"):
             if p in available:
                 log.warning("%s API 키가 없어 %s 로 대체합니다.", preferred, p)
                 return p  # type: ignore[return-value]
@@ -235,25 +236,19 @@ class Settings:
         return provider, self.models[provider]
 
     def resolve_embedding(self) -> tuple[str, str]:
-        """임베딩 제공사/모델. 모의 모드 또는 키가 없으면 mock 해시 임베딩."""
+        """임베딩 제공사/모델. 모의 모드에서만 mock 해시 임베딩."""
         if self.mock_llm:
             return "mock", DEFAULT_EMBEDDING_MODELS["mock"]
-        preferred = self.embedding_provider
-        if preferred in ("gemini", "openai") and self.has_key(preferred):  # type: ignore[arg-type]
-            return preferred, self.embedding_model or DEFAULT_EMBEDDING_MODELS[preferred]
-        for p in ("gemini", "openai"):
-            if self.has_key(p):  # type: ignore[arg-type]
-                log.warning("%s 임베딩 키가 없어 %s 로 대체합니다.", preferred, p)
-                return p, DEFAULT_EMBEDDING_MODELS[p]
-        log.warning("임베딩 API 키(Gemini/OpenAI)가 없어 mock 해시 임베딩을 사용합니다. 검색 품질이 낮습니다.")
-        return "mock", DEFAULT_EMBEDDING_MODELS["mock"]
+
+        if self.has_key("openai"):
+            return "openai", self.embedding_model or DEFAULT_EMBEDDING_MODELS["openai"]
+        raise RuntimeError("RAG 색인에는 OPENAI_API_KEY가 필요합니다.")
 
     def resolve_background(self) -> tuple[Provider, str]:
-        """v0.8: 시스템 백그라운드 작업용 최저가 모델 (BACKGROUND_PROVIDER/BACKGROUND_MODEL, 기본 Vision Flash 모델)."""
-        if self.background_provider in PROVIDERS and self.background_model:
-            p = self.resolve_provider(self.background_provider)  # type: ignore[arg-type]
-            return p, (self.background_model if p == self.background_provider else self.models[p])
-        return self.resolve_vision()
+        provider = self.resolve_provider(self.background_provider if self.background_provider in PROVIDERS else "openai")
+        if provider == self.background_provider and self.background_model:
+            return provider, self.background_model
+        return provider, "gpt-4o-mini" if provider == "openai" else "claude-haiku-4-5"
 
     def ensure_dirs(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)
@@ -272,7 +267,6 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
 
     models: dict[Provider, str] = {
         "claude": _env("CLAUDE_MODEL", DEFAULT_MODELS["claude"]),
-        "gemini": _env("GEMINI_MODEL", DEFAULT_MODELS["gemini"]),
         "openai": _env("OPENAI_MODEL", DEFAULT_MODELS["openai"]),
     }
     reviewer_models: dict[Provider, str] = {}
@@ -291,10 +285,10 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
     data_dir = Path(_env("DATA_DIR")) if _env("DATA_DIR") else PROJECT_ROOT / "data"
     workspace_dir = Path(_env("WORKSPACE_DIR")) if _env("WORKSPACE_DIR") else PROJECT_ROOT / "workspace"
 
-    embedding_provider = _env("EMBEDDING_PROVIDER", "gemini").lower()
-    vision_provider = _env("VISION_PROVIDER", "gemini").lower()
+    embedding_provider = "openai"
+    vision_provider = _env("VISION_PROVIDER", "openai").lower()
     if vision_provider not in PROVIDERS:
-        vision_provider = "gemini"
+        vision_provider = "openai"
 
     settings = Settings(
         slack_bot_token=_env("SLACK_BOT_TOKEN"),
@@ -322,7 +316,7 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         backup_keep_days=int(_env("BACKUP_KEEP_DAYS", "14")),
         seed_on_start=_env_bool("SEED_KNOWLEDGE_ON_START", True),
         vision_provider=vision_provider,  # type: ignore[arg-type]
-        vision_model=_env("VISION_MODEL", DEFAULT_VISION_MODEL),
+        vision_model=_env("VISION_MODEL", models["claude"] if vision_provider == "claude" else DEFAULT_VISION_MODEL),
         embedding_provider=embedding_provider,
         embedding_model=_env("EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODELS.get(embedding_provider, "")),
         embedding_dim=int(_env("EMBEDDING_DIM", "768")),
@@ -365,8 +359,6 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         hosted_cli_max_total=max(1, int(_env("HOSTED_CLI_MAX_TOTAL", "6") or 6)),
         hosted_cli_timeout_s=float(_env("HOSTED_CLI_TIMEOUT_SECONDS", "300") or 300),
         hosted_codex_bin=_env("HOSTED_CODEX_BIN", "").strip().strip('"'),
-        hosted_gemini_bin=_env("HOSTED_GEMINI_BIN", "").strip().strip('"'),
-        hosted_gemini_cloud_project=_env("HOSTED_GEMINI_CLOUD_PROJECT", "").strip().strip('"'),
         image_model=_env("IMAGE_MODEL", DEFAULT_IMAGE_MODEL),
         concept_image_enabled=_env_bool("CONCEPT_IMAGE_ENABLED", True),
         review_enforce_budget=_env_bool("REVIEW_ENFORCE_BUDGET", False),

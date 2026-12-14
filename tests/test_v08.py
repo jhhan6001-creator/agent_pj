@@ -158,7 +158,7 @@ async def test_slack_mention_bills_member_and_team_fallback_limit(settings):
     ev = IncomingEvent(event_id="e1", project_id="cli_byok", thread_id="t1", source="slack",
                        actor=Actor(id="slack_U0KIM", name="U0KIM", role="lead"), message="저출력 RF 리프팅 PoC 기술 검토해줘")
     await engine.handle_event(ev)
-    payers = {c.get("billed_to") for c in engine.llm.calls if c["provider"] == "claude"}  # claude 요청도 OpenRouter(GPT)로
+    payers = {c.get("billed_to") for c in engine.llm.calls if c["provider"] == "openai"}  # claude 요청도 OpenRouter(GPT)로
     assert MEMBER in payers
     rows = sqlite3.connect(settings.db_path).execute(
         "SELECT DISTINCT billed_to FROM execution_events WHERE input_tokens > 0").fetchall()
@@ -277,7 +277,7 @@ def test_drilldown_endpoints_and_promote_with_edits(settings):
     engine.ops.upsert_user(MEMBER, slack_user_id="U0KIM", display_name="김연구", role="member", discipline="hw")
     engine.ops.log_activity(slack_user_id="U0KIM", action_type="mention", summary="GaN 결과 공유", project_id=CHAN,
                             channel_name="#poc-gan", user_name="김연구")
-    engine.credentials.upsert(MEMBER, "gemini", "AIzaSyMEMBERKEY0001")
+    engine.credentials.upsert(MEMBER, "openai", "AIzaSyMEMBERKEY0001")
     engine.bb.get_project(CHAN)
     engine.ax.save_brief(CHAN, {"title": "실리콘 접착 검토", "recommended_track": "material_me", "necessity": "n"})
     app = create_app(engine)
@@ -285,7 +285,7 @@ def test_drilldown_endpoints_and_promote_with_edits(settings):
         pulse = client.get("/api/team-pulse").json()
         kim = next(m for m in pulse["members"] if m["slack_user_id"] == "U0KIM")
         assert kim["status"] == "active" and len(kim["daily"]) == 7 and kim["daily"][-1] == 1
-        assert kim["byok_providers"] == ["gemini"] and len(pulse["days"]) == 7
+        assert kim["byok_providers"] == ["openai"] and len(pulse["days"]) == 7
         detail = client.get(f"/api/team/members/{kim['key']}").json()
         assert detail["timeline"][0]["summary"] == "GaN 결과 공유" and "AIza" not in json.dumps(detail)
         tel = client.get("/api/agents/telemetry").json()

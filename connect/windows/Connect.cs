@@ -272,7 +272,7 @@ internal sealed class ConnectWindow : Form {
                 if (server.Text != CompanyServer) dashboard = null;
                 if (File.Exists(KeyPath)) {
                     var saved = Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(KeyPath), null,
-                        DataProtectionScope.CurrentUser)).Split('\n');
+                        DataProtectionScope.CurrentUser)).Split(new char[] { '\n' }, StringSplitOptions.None);
                     server.Text = DeviceApi.Origin(saved[0]);
                     dashboard = server.Text == CompanyServer ? CompanyDashboard : null;
                     token = saved[1];
@@ -410,13 +410,13 @@ internal sealed class ConnectWindow : Form {
         string message = "상태를 공유하지 않았습니다.";
         try {
             using (var picker = new OpenFileDialog {
-                Title = "공식 설치본 선택 · Codex, Claude Code, Gemini CLI, Antigravity",
-                Filter = "AI CLI|codex.exe;claude.exe;gemini.exe;agy.exe;codex.cmd;claude.cmd;gemini.cmd;agy.cmd"
+                Title = "공식 설치본 선택 · Codex, Claude Code, Antigravity",
+                Filter = "AI CLI|codex.exe;claude.exe;agy.exe;codex.cmd;claude.cmd;agy.cmd"
             }) {
                 if (picker.ShowDialog() != DialogResult.OK) return;
                 string exe = picker.FileName;
                 string name = Path.GetFileName(exe).ToLowerInvariant();
-                if (!Regex.IsMatch(name, @"^(codex|claude|gemini|agy)\.(exe|cmd)$") || new Uri(exe).IsUnc) return;
+                if (!Regex.IsMatch(name, @"^(codex|claude|agy)\.(exe|cmd)$") || new Uri(exe).IsUnc) return;
                 string provider = Path.GetFileNameWithoutExtension(name);
                 string status = "installed";
                 if (name == "codex.exe" || name == "claude.exe") {
@@ -446,7 +446,7 @@ internal sealed class ConnectWindow : Form {
         using (var form = new Form { Text = "Claude에서 질문을 붙여 넣고 전송한 뒤 아래에 답변을 붙여 넣으세요.",
                 Width = 680, Height = 460, StartPosition = FormStartPosition.CenterScreen }) {
             var answer = new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical,
-                MaxLength = 8000, Dock = DockStyle.Fill };
+                MaxLength = 8001, Dock = DockStyle.Fill };
             var cancel = new Button { Text = "취소", Dock = DockStyle.Bottom, Height = 40, DialogResult = DialogResult.Cancel };
             var next = new Button { Text = "공유 전 검토 · 5분 이내", Dock = DockStyle.Bottom, Height = 40,
                 DialogResult = DialogResult.OK, Enabled = false };
@@ -509,6 +509,11 @@ internal sealed class ConnectWindow : Form {
                     message = claude ? "클립보드와 기본 브라우저를 확인하세요." : "GPT 로그인과 CLI 버전을 확인하세요.";
                     return;
                 }
+                if (answer != null && answer.Length > 8000) {
+                    await DeviceApi.Post(origin, path, token, "truncated_response");
+                    message = "답변이 8,000자를 초과했습니다. 나눠서 다시 요청하세요.";
+                    return;
+                }
                 bool share = answer != null && Review("결과 공유 검토 · " + item.email, answer, origin + " 대시보드로 보내기");
                 string action = answer == null ? "failed" : share ? "complete" : "withheld";
                 if (await DeviceApi.Post(origin, path, token, action, share ? answer : "") == null) return;
@@ -550,7 +555,7 @@ internal static class LocalCodex {
     }
 
     public static bool LimitReached(string events) {
-        foreach (string line in events.Split('\n')) {
+        foreach (string line in events.Split(new char[] { '\n' }, StringSplitOptions.None)) {
             if (!line.Contains("turn.failed")) continue;
             try {
                 using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(line))) {
@@ -622,7 +627,7 @@ internal static class LocalCodex {
                 "-c forced_login_method=chatgpt -c web_search=disabled -c project_doc_max_bytes=0 " +
                 "-o answer.txt -", "Answer only the following question in plain text. Do not use tools or files.\n" + question, 120000);
             string answer = File.ReadAllText(Path.Combine(cwd, "answer.txt"), Encoding.UTF8).Trim();
-            if (answer.Length == 0 || answer.Length > 8000 || answer.IndexOf('\0') >= 0) throw new InvalidDataException();
+            if (answer.Length == 0 || answer.IndexOf('\0') >= 0) throw new InvalidDataException();
             return answer;
         } finally {
             try { Directory.Delete(cwd, true); } catch (IOException) { }

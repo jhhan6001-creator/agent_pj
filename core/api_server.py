@@ -1556,7 +1556,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     def status_policy(email):
         return {name for name in connect_status.allowed_providers()
-                if name not in ("codex", "gemini_cli", "claude") or engine.workers.prefs.allowed(email, "gemini" if name == "gemini_cli" else name)}
+                if name not in ("codex", "claude") or engine.workers.prefs.allowed(email, name)}
 
     install_connect_routes(app, settings, me_or_403, connect_allowed, rate_limited, engine, need, audit)
 
@@ -1584,7 +1584,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 "vault_ok": store is not None, "vault_source": getattr(getattr(store, "vault", None), "source", ""),
                 "team_models": dict(settings.models), "today_personal_usd": today_personal,
                 "team_fallback_limit_usd": settings.team_fallback_daily_limit_usd,
-                "routing": "내 AI 구독(GPT/Gemini) → 내 개인 API 키(OpenAI/Gemini/OpenRouter) → 팀 공용 백업 키 순서로 씁니다."}
+                "routing": "내 AI 구독(GPT) → 내 개인 API 키(OpenAI/OpenRouter) → 팀 공용 백업 키 순서로 씁니다."}
 
     @app.put("/api/me/llm")
     async def put_my_llm(body: CredentialBody, request: Request) -> dict[str, Any]:
@@ -1979,8 +1979,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     hub = engine.workers
 
     hosted = engine.hosted_cli
-    ROUTING_V092 = ["1순위 내 AI 구독 (브라우저 연결 · GPT/Gemini, 추가 비용 0원)",
-                    "2순위 내 개인 API 키 (OpenAI/Gemini/OpenRouter)", "3순위 팀 공용 백업 키"]
+    ROUTING_V092 = ["1순위 내 AI 구독 (브라우저 연결 · GPT, 추가 비용 0원)",
+                    "2순위 내 개인 API 키 (OpenAI/OpenRouter)", "3순위 팀 공용 백업 키"]
 
     def hosted_error(exc: Exception) -> HTTPException:
         if isinstance(exc, PermissionError):
@@ -1996,7 +1996,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     @app.get("/api/me/ai-connection")
     async def my_ai_connection(request: Request) -> dict[str, Any]:
-        """v0.92 「내 AI 연결」 — 서버 호스팅 GPT/Gemini 구독 상태 (Claude 없음)."""
+        """v0.92 「내 AI 연결」 — 서버 호스팅 GPT 구독 상태 (Claude 없음)."""
         _ctx, email = me_or_403(request)
         pref = hub.prefs.get(email)
         hs = hosted.status(email)
@@ -2022,14 +2022,6 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         _ctx, email = me_or_403(request)
         try:
             return hosted.session_for(email, session_id).public()
-        except (ValueError, PermissionError, KeyError) as exc:
-            raise hosted_error(exc) from exc
-
-    @app.post("/api/me/ai-auth/sessions/{session_id}/submit-code", dependencies=[Depends(rate_limited)])
-    async def ai_auth_submit(session_id: str, body: AiAuthCodeBody, request: Request) -> dict[str, Any]:
-        _ctx, email = me_or_403(request)
-        try:
-            return await hosted.submit_code(email, session_id, body.code)
         except (ValueError, PermissionError, KeyError) as exc:
             raise hosted_error(exc) from exc
 

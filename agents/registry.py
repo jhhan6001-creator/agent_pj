@@ -35,7 +35,7 @@ class AgentSpec:
 
 
 AGENT_SPECS: dict[str, AgentSpec] = {
-    "researcher": AgentSpec("researcher", "Researcher", "gemini", "research"),
+    "researcher": AgentSpec("researcher", "Researcher", "openai", "research"),
     "strategist": AgentSpec("strategist", "Strategist", "openai", "business"),
     "planner": AgentSpec("planner", "Planner", "claude", "prd"),
     "hw_eng": AgentSpec("hw_eng", "HW Eng", "claude", "hw"),
@@ -55,7 +55,7 @@ def _document_text(path: Path, limit: Optional[int] = None) -> str:
     chunks: list[str] = []
     try:
         if suffix == ".pdf":
-            import fitz  # PyMuPDF
+            import pymupdf as fitz  # PyMuPDF
 
             with fitz.open(str(path)) as doc:
                 for i, page in enumerate(doc):
@@ -409,12 +409,12 @@ class AgentRunner:
     async def _maybe_generate_concept_image(
         self, agent_id: str, project_id: str, artifact_id: str, prompt: str
     ) -> tuple[Optional[Path], Optional[dict[str, Any]]]:
-        """v1.0: Nano Banana Pro (gemini-3-pro-image) 로 제품/기구 예상도 이미지 생성."""
+        """v1.0: GPT Image 로 제품/기구 예상도 이미지 생성."""
         if agent_id not in CONCEPT_IMAGE_AGENTS or not (prompt or "").strip():
             return None, None
         if not self.settings.concept_image_enabled:
             return None, None
-        if not self.settings.mock_llm and not self.settings.has_key("gemini"):
+        if not self.settings.mock_llm and not self.settings.has_key("openai"):
             return None, None
         gen_fn = getattr(self.llm, "generate_image", None)
         if gen_fn is None:
