@@ -1,5 +1,5 @@
 import { EmptyAiDisconnected, EmptyOffline } from "../components/EmptyArt";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Check, ClipboardCopy, Cpu, Download, ExternalLink, Loader2, RefreshCw, Sparkles } from "lucide-react";
 import { api, fmtAgo, type AiAuthSession, type AiConnection, type ConnectCheck, type ConnectStatus, type CliProfile, type HostedEngine, type MyWorker } from "../api/client";
 import { copyText } from "../components/ExternalWorkBar";
@@ -186,13 +186,21 @@ function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCh
 export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
   const [revision, setRevision] = useState(0);
   const [advanced, setAdvanced] = useState(false);
+  const [pc, setPc] = useState<ConnectStatus | null>(null);
+  const [setupSignal, setSetupSignal] = useState(0);
+  const pcRef = useRef<HTMLDivElement>(null);
+  const openPcSetup = () => { setSetupSignal((n) => n + 1); pcRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); };
   return (
     <div className="min-h-app">
       <PageHeader bleed title="내 AI 연결"
-        desc="내 PC를 선택하면 AX 텍스트 요청은 GPT부터 시작합니다. 한도에 도달하면 Claude 웹에서 직접 이어갈 수 있습니다."
+        desc="내 ChatGPT · Claude 구독을 이지템 AX에 연결하면 분석 · 검토 요청이 API 요금 대신 내 구독으로 처리됩니다."
         right={<button className="btn-ghost" onClick={() => setRevision(v => v + 1)}><RefreshCw className="h-4 w-4" />새로고침</button>} />
 
-      <ConnectPanel toast={toast} revision={revision} />
+      <SubscriptionHub toast={toast} revision={revision} pc={pc} onPcSetup={openPcSetup} onChanged={() => setRevision((v) => v + 1)} />
+
+      <div ref={pcRef} className="scroll-mt-4">
+        <ConnectPanel toast={toast} revision={revision} onData={setPc} setupSignal={setupSignal} />
+      </div>
 
       <details onToggle={event => { if (event.currentTarget.open) setAdvanced(true); }}>
         <summary className="cursor-pointer px-6 py-4 text-sm text-zinc-400">고급 설정 <span className="text-zinc-500">· 개인 API 키 · 서버에서 내 구독 · 내 AI 앱 연결(MCP)</span></summary>
@@ -220,7 +228,7 @@ function AdvancedSettings({ toast, revision }: { toast: Toast; revision: number 
   const TABS: [typeof tab, string, string][] = [
     ["mcp", "내 AI 앱에서 이지템 AX 쓰기", "Codex · Claude Code · Antigravity 에 연결 (MCP)"],
     ["keys", "내 API 키로 쓰기", "요금이 내 API 계정으로 청구"],
-    ["hosted", "서버에서 내 구독 쓰기", "PC 없이 ChatGPT 구독 로그인"],
+    ["hosted", "서버 구독 세부 설정", "기본 구독 · Gemini(기업 계정) · 이전 PC 워커"],
   ];
 
   return (
@@ -249,7 +257,8 @@ function AdvancedSettings({ toast, revision }: { toast: Toast; revision: number 
         <SectionHead icon={<Sparkles className="h-4 w-4 text-zinc-400" />} title="서버에서 내 구독 쓰기 · PC를 선택하지 않은 경우"
           desc="PC 없이도 Slack · 대시보드 요청을 서버가 내 ChatGPT 구독으로 처리합니다. 로그인 정보는 팀원별로 따로 보관하고 [연결 해제]하면 바로 지웁니다. Claude 는 약관상 서버 로그인을 하지 않고, 위 ‘내 PC’에서 씁니다." />
         <div className="grid grid-cols-1 border-b border-line md:grid-cols-2">
-          {(c?.profiles ?? []).map((p) => <EngineCard key={p.engine} p={p} toast={toast} onChanged={load} />)}
+          {(c?.profiles ?? []).filter((p) => p.engine !== "codex").map((p) => <EngineCard key={p.engine} p={p} toast={toast} onChanged={load} />)}
+          {c && !c.profiles.some((p) => p.engine !== "codex") && <div className="px-6 py-5 text-sm text-zinc-400">ChatGPT 연결은 화면 맨 위 ‘내 AI 구독 연결’에서 합니다.</div>}
           {!c && <div className="px-6 py-6 text-sm text-zinc-400">불러오는 중…</div>}
         </div>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-6 py-4">
@@ -349,10 +358,11 @@ function LegacyWorkerPanel({ toast }: { toast: Toast }) {
   );
 }
 
-function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
+function ConnectPanel({ toast, revision, onData, setupSignal = 0 }: { toast: Toast; revision: number; onData?: (s: ConnectStatus) => void; setupSignal?: number }) {
   // 1.7.0: 모바일에서는 PC 해제 · 새 연결 코드 · 사용 PC 변경을 잠근다 (상태 확인만)
   const mobile = useIsMobile();
   const [setupOpen, setSetupOpen] = useState(false);
+  useEffect(() => { if (setupSignal) setSetupOpen(true); }, [setupSignal]);
   const [data, setData] = useState<ConnectStatus | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -364,6 +374,7 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
       const status = await api.connectStatus();
       if (current !== sequence.current) return;
       setData(status);
+      onData?.(status);
       setError("");
       if (!status.pending) setCode("");
     } catch (e) {
@@ -389,10 +400,8 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
   return (
     <section className="border-b border-line">
       <SectionHead icon={<Cpu className="h-4 w-4 text-zinc-400" />}
-        title={`RD-AX Connect${data ? " v" + data.version : ""} · 내 PC`}
-        desc="PC에서 실행과 결과 공유를 각각 승인합니다. 설치 후 창을 닫아도 트레이에서 연결을 유지합니다." />
-      {data && data.devices.length > 0 && <ResponseCheck data={data} busy={busy} mobile={mobile} toast={toast}
-        onAsk={(device, provider) => change(async () => { await api.checkConnect(device, provider); toast("PC에서 Connect의 ‘AI 요청 확인’을 눌러 승인하세요.", "info"); await refresh(); })} />}
+        title={`내 PC · RD-AX Connect${data ? " v" + data.version : ""}`}
+        desc="Claude 구독과 PC의 GPT 구독은 이 프로그램으로 연결합니다. PC에서 실행과 결과 공유를 각각 승인하고, 창을 닫아도 트레이에서 연결을 유지합니다." />
       <div className="space-y-3 px-6 py-4 text-sm">
         {error && !navigator.onLine && <EmptyOffline />}
         {error && <p role="alert" className="text-amber-300">{error === SESSION_EXPIRED ? EXPIRED_KEEP_TEXT : `${error} (PC 연결은 서버에 그대로 유지됩니다)`} <button className="btn-ghost" onClick={refresh}>다시 확인</button></p>}
@@ -508,54 +517,115 @@ function olderThan(version: string, than: string) {
   return false;
 }
 
-/** Platform 1.8.0: GPT · Claude 가 실제로 답하는지 사용자가 누를 때만 확인한다(정기 실행 없음). */
-function ResponseCheck({ data, busy, mobile, toast, onAsk }: {
-  data: ConnectStatus; busy: boolean; mobile: boolean; toast: Toast; onAsk: (device: string, provider: "codex" | "claude") => void;
+/** Platform 1.8.1: 화면 맨 위 「내 AI 구독 연결」 — 이 페이지의 핵심.
+ *  GPT: 서버 로그인(브라우저 연결) 또는 내 PC(Connect)의 Codex. Claude: 약관상 서버 로그인 없이 내 PC(Connect)의 Claude Code · Claude 웹.
+ *  연결한 뒤 [응답 확인]으로 실제 답변을 확인한다(누를 때만 1회, 정기 실행 없음). */
+function SubscriptionHub({ toast, revision, pc, onPcSetup, onChanged }: {
+  toast: Toast; revision: number; pc: ConnectStatus | null; onPcSetup: () => void; onChanged: () => void;
 }) {
-  const current = data.devices.filter((d) => d.version === data.version && d.online);
-  const device = current.find((d) => d.id === data.route) ?? current[0];
-  const rows: { key: "codex" | "claude"; name: string; allowed: boolean; how: string }[] = [
-    { key: "codex", name: "GPT", allowed: data.codex_allowed, how: "PC의 Codex(codex.exe)로 확인" },
-    { key: "claude", name: "Claude", allowed: data.claude_allowed, how: "PC의 Claude Code(claude.exe)로 확인" },
-  ];
+  const mobile = useIsMobile();
+  const [c, setC] = useState<AiConnection | null>(null);
+  const [busy, setBusy] = useState("");
+  const load = useCallback(() => { api.aiConnection().then(setC).catch(() => setC(null)); }, []);
+  useEffect(() => { load(); const t = window.setInterval(load, 15000); return () => window.clearInterval(t); }, [load, revision]);
+
+  const gptHosted = c?.profiles.find((p) => p.engine === "codex");
+  const current = (pc?.devices ?? []).filter((d) => d.version === pc!.version && d.online);
+  const device = current.find((d) => d.id === pc?.route) ?? current[0];
+  const registered = (pc?.devices ?? []).length > 0;
+  const routed = !!pc?.route && !!device && device.id === pc.route;
   const pending = device?.job?.check && ["pending", "running"].includes(device.job.state) ? device.job : null;
-  const reason = !device ? (data.devices.some((d) => d.version !== data.version)
-    ? `Connect v${data.version}로 업데이트한 PC가 켜져 있어야 확인할 수 있습니다.` : "등록한 PC가 켜져 있고 Connect가 실행 중이어야 확인할 수 있습니다.")
-    : device.job && !pending ? "PC에 남은 요청 기록을 아래에서 지운 뒤 확인하세요." : "";
+
+  const ask = async (provider: "codex" | "claude") => {
+    if (!device) { onPcSetup(); return; }
+    setBusy(provider);
+    try { await api.checkConnect(device.id, provider); toast("PC에서 Connect의 ‘AI 요청 확인’을 눌러 승인하세요.", "info"); onChanged(); }
+    catch (e: any) { toast(e.message, "err"); } finally { setBusy(""); }
+  };
+  const checkLine = (k: "codex" | "claude") => {
+    const ch: ConnectCheck | undefined = pc?.checks?.[k];
+    if (pending?.provider === k) return <span className="inline-flex items-center gap-1.5 text-sky-300"><Loader2 className="h-3.5 w-3.5 animate-spin" />{pending.state === "pending" ? "PC에서 ‘AI 요청 확인’을 눌러 승인하세요" : "PC에서 답변을 기다리는 중"}</span>;
+    if (!ch) return <span className="text-zinc-400">응답 확인 전</span>;
+    const when = fmtAgo(new Date(ch.checked_at * 1000).toISOString());
+    return ch.ok ? <span className="inline-flex flex-wrap items-center gap-1.5 text-emerald-400"><StatusMark shape="ok" />답변 확인됨 <span className="text-xs text-zinc-400">{when} · {ch.hostname}{ch.latency_ms != null ? ` · ${(ch.latency_ms / 1000).toFixed(1)}초` : ""}</span></span>
+      : <span className="inline-flex flex-wrap items-center gap-1.5 text-[#E94F45]"><StatusMark shape="stop" />{ch.detail} <span className="text-xs text-zinc-400">{when}</span></span>;
+  };
+  const CheckButton = ({ k }: { k: "codex" | "claude" }) => (
+    <button className="btn-ghost touch" disabled={!!busy || mobile || !device || !!device.job || (k === "codex" ? !pc?.codex_allowed : !pc?.claude_allowed)}
+      title={mobile ? "PC 화면에서 확인하세요." : !device ? "켜져 있는 내 PC(Connect)가 있어야 확인할 수 있습니다." : "짧은 질문 1회로 실제 답변을 확인합니다(구독 사용량 소량)."}
+      onClick={() => ask(k)}>{busy === k ? <Loader2 className="h-4 w-4 animate-spin" /> : null}응답 확인</button>
+  );
+  const Step = ({ done, children }: { done: boolean; children: ReactNode }) => (
+    <li className="flex items-start gap-2"><StatusMark shape={done ? "ok" : "idle"} className={`mt-1.5 ${done ? "text-emerald-400" : "text-zinc-500"}`} /><span className={done ? "text-zinc-300" : "text-zinc-200"}>{children}</span></li>
+  );
+
+  // 연결됨 = 서버 로그인 완료이거나 PC 응답 확인 성공. PC 경로만 준비된 상태는 「확인 필요」로 구분한다
+  type Level = "on" | "ready" | "off";
+  const gptOn: Level = gptHosted?.status === "connected" || (routed && pc?.checks?.codex?.ok) ? "on" : routed && pc?.codex_allowed ? "ready" : "off";
+  const claudeOn: Level = routed && pc?.checks?.claude?.ok ? "on" : routed && pc?.claude_allowed ? "ready" : "off";
+  const Badge = ({ on, label }: { on: Level; label: string }) => on === "on"
+    ? <span className="inline-flex items-center gap-1.5 rounded-sm border border-emerald-500/40 px-2 py-0.5 text-sm text-emerald-400"><StatusMark shape="ok" />{label}</span>
+    : on === "ready"
+      ? <span className="inline-flex items-center gap-1.5 rounded-sm border border-amber-400/40 px-2 py-0.5 text-sm text-amber-300" title="PC 경로는 준비됐습니다. 응답 확인을 한 번 눌러 실제 답변을 확인하세요."><StatusMark shape="warn" />응답 확인 필요</span>
+      : <span className="inline-flex items-center gap-1.5 rounded-sm border border-line px-2 py-0.5 text-sm text-zinc-400"><StatusMark shape="idle" />미연결</span>;
+
   return (
-    <div className="border-b border-line px-6 py-4">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h3 className="text-base font-semibold text-zinc-100">AI 응답 확인</h3>
-        <span className="text-xs text-zinc-400">누를 때만 짧은 질문 1회를 보냅니다 · 구독 사용량이 아주 조금 차감될 수 있습니다 · 자동·정기 실행 없음</span>
+    <section className="border-b border-line" aria-labelledby="sub-hub">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-6 pb-2 pt-5">
+        <h2 id="sub-hub" className="text-xl font-bold text-zinc-100">내 AI 구독 연결</h2>
+        <span className="text-sm text-zinc-400">연결한 구독이 있으면 내 요청은 팀 API 키 대신 내 구독으로 처리됩니다.</span>
       </div>
-      <div className="mt-3 divide-y divide-line border border-line">
-        {rows.map((r) => {
-          const c: ConnectCheck | undefined = data.checks?.[r.key];
-          const waiting = pending?.provider === r.key;
-          return (
-            <div key={r.key} className="drow">
-              <ProviderMark provider={r.key} size={20} />
-              <span className="w-16 shrink-0 font-semibold text-zinc-100">{r.name}</span>
-              <span className="min-w-0 flex-1 text-sm" aria-live="polite">
-                {!r.allowed ? <span className="text-amber-300">관리자가 사용을 제한했습니다</span>
-                  : waiting ? <span className="inline-flex items-center gap-1.5 text-sky-300"><Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      {pending!.state === "pending" ? "PC에서 ‘AI 요청 확인’을 눌러 승인하세요" : "PC에서 답변을 기다리는 중"}</span>
-                  : !c ? <span className="inline-flex items-center gap-1.5 text-zinc-400"><StatusMark shape="idle" />아직 확인하지 않았습니다</span>
-                  : c.ok ? <span className="inline-flex flex-wrap items-center gap-1.5 text-emerald-400"><StatusMark shape="ok" />답변 확인됨
-                      <span className="text-xs text-zinc-400">{fmtAgo(new Date(c.checked_at * 1000).toISOString())} · {c.hostname}{c.latency_ms != null ? ` · ${(c.latency_ms / 1000).toFixed(1)}초` : ""}</span></span>
-                  : <span className="inline-flex flex-wrap items-center gap-1.5 text-[#E94F45]"><StatusMark shape="stop" />{c.detail}
-                      <span className="text-xs text-zinc-400">{fmtAgo(new Date(c.checked_at * 1000).toISOString())} · {c.hostname}</span></span>}
-              </span>
-              <span className="hidden text-xs text-zinc-400 lg:inline">{r.how}</span>
-              <button className="btn-ghost shrink-0 px-3 py-1 text-sm" disabled={busy || mobile || !r.allowed || !device || !!device.job}
-                title={mobile ? "PC 화면에서 확인하세요." : reason || r.how}
-                onClick={() => { if (device) onAsk(device.id, r.key); else toast(reason, "info"); }}>응답 확인</button>
+      <div className="grid grid-cols-1 gap-px border-t border-line bg-[#1F1F23] lg:grid-cols-2">
+        {/* GPT */}
+        <div className="flex flex-col bg-ink-950">
+          <div className="flex items-center gap-3 border-b border-line px-5 py-4">
+            <ProviderMark provider="gpt" size={32} />
+            <div className="min-w-0 flex-1">
+              <div className="text-lg font-semibold text-zinc-100">ChatGPT · GPT</div>
+              <div className="text-xs text-zinc-400">ChatGPT Plus · Pro 구독</div>
             </div>
-          );
-        })}
+            <Badge on={gptOn} label="연결됨" />
+          </div>
+          <div className="space-y-3 px-5 py-4 text-sm">
+            <p className="font-semibold text-zinc-200">방법 1 · 서버에 내 ChatGPT 로그인 <span className="text-xs font-normal text-zinc-400">(PC를 켜 두지 않아도 됩니다)</span></p>
+            {gptHosted ? <div className="-mx-5 border-y border-line"><EngineCard p={gptHosted} toast={toast} onChanged={load} /></div>
+              : <p className="text-zinc-400">{c ? "서버에서 ChatGPT 로그인을 쓸 수 없습니다. 관리자에게 문의하거나 방법 2를 쓰세요." : "불러오는 중…"}</p>}
+            <p className="pt-1 font-semibold text-zinc-200">방법 2 · 내 PC의 Codex</p>
+            <ul className="space-y-1">
+              <Step done={registered}>{registered ? `RD-AX Connect 등록됨${device ? ` · ${device.hostname} 켜짐` : " · PC 꺼짐"}` : <>RD-AX Connect 설치 · 등록 <button className="ml-1 text-[#01B2BA] hover:underline" onClick={onPcSetup}>내 PC 연결하기</button></>}</Step>
+              <Step done={routed}>{routed ? "AX 텍스트 작업에 이 PC 사용 중" : "아래 ‘내 PC’에서 ‘AX 텍스트 작업에 이 PC 사용’ 켜기"}</Step>
+            </ul>
+            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
+              <CheckButton k="codex" /><span className="min-w-0 flex-1">{checkLine("codex")}</span>
+            </div>
+          </div>
+        </div>
+        {/* Claude */}
+        <div className="flex flex-col bg-ink-950">
+          <div className="flex items-center gap-3 border-b border-line px-5 py-4">
+            <ProviderMark provider="claude" size={32} />
+            <div className="min-w-0 flex-1">
+              <div className="text-lg font-semibold text-zinc-100">Claude</div>
+              <div className="text-xs text-zinc-400">Claude Pro · Max 구독</div>
+            </div>
+            <Badge on={claudeOn} label="연결됨" />
+          </div>
+          <div className="space-y-3 px-5 py-4 text-sm">
+            <p className="text-zinc-300">Claude 는 약관상 서버에서 로그인하지 않고 <b className="text-zinc-100">내 PC</b>에서 연결합니다. 요청마다 PC에서 승인한 뒤 Claude Code 로 바로 실행하거나 Claude 웹에서 직접 이어갑니다.</p>
+            <ul className="space-y-1">
+              <Step done={registered}>{registered ? `RD-AX Connect 등록됨${device ? ` · ${device.hostname} 켜짐` : " · PC 꺼짐"}` : <>RD-AX Connect 설치 · 등록 <button className="ml-1 text-[#01B2BA] hover:underline" onClick={onPcSetup}>내 PC 연결하기</button></>}</Step>
+              <Step done={routed}>{routed ? "AX 텍스트 작업에 이 PC 사용 중" : "아래 ‘내 PC’에서 ‘AX 텍스트 작업에 이 PC 사용’ 켜기"}</Step>
+              <Step done={!!pc?.checks?.claude?.ok}>PC에 Claude Code 설치 · 로그인 (<span className="mono">claude</span> 실행 후 /login)</Step>
+            </ul>
+            {pc && !pc.claude_allowed && <p className="text-amber-300">관리자가 Claude 개인 구독 사용을 제한했습니다.</p>}
+            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
+              {registered ? <CheckButton k="claude" /> : <button className="btn-primary touch" onClick={onPcSetup}>내 PC 연결하기</button>}
+              <span className="min-w-0 flex-1">{checkLine("claude")}</span>
+            </div>
+          </div>
+        </div>
       </div>
-      {reason && <p className="mt-2 text-xs text-amber-300">{reason}</p>}
-      {device && !reason && <p className="mt-2 text-xs text-zinc-400">확인할 PC: {device.hostname}. Claude는 이 PC에 Claude Code가 설치·로그인되어 있어야 합니다.</p>}
-    </div>
+      <p className="px-6 py-3 text-xs text-zinc-400">응답 확인은 누를 때만 짧은 질문 1회를 보냅니다(구독 사용량 소량 차감, 자동 · 정기 실행 없음). 연결 순서: 기본은 GPT부터, GPT 한도에 닿으면 Claude 로 이어갑니다.</p>
+    </section>
   );
 }

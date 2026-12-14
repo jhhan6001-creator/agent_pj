@@ -29,7 +29,8 @@ export default function RangeSummary({ start, end, x, y, pid, mobile, onClose, o
 
   useEffect(() => {
     let live = true;
-    const years = Array.from(new Set([Number(start.slice(0, 4)), Number(last.slice(0, 4))]));
+    const y0 = Number(start.slice(0, 4)), y1 = Number(last.slice(0, 4));
+    const years = Array.from({ length: Math.min(5, y1 - y0 + 1) }, (_, i) => y0 + i); // 여러 해에 걸친 기간도 해마다 불러온다(최대 5년)
     Promise.all([
       api.calendar(start, end, ["milestone", "meeting", "bottleneck"], pid),
       Promise.all(years.map((yr) => api.annual(yr))),

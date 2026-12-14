@@ -23,6 +23,7 @@ import { EmptySchedule } from "../components/EmptyArt";
 import { useAuth } from "../context/AuthContext";
 import AnnualGanttView from "../components/AnnualGanttView";
 import RangeSummary from "../components/RangeSummary";
+import { addDays, useMonthSpanDrag } from "../hooks/useMonthSpanDrag";
 
 type Layer = "milestone" | "meeting" | "bottleneck";
 type CalView = "dayGridMonth" | "timeGridWeek" | "listWeek" | "annual";
@@ -104,6 +105,11 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   const calRef = useRef<FullCalendar>(null);
   const [span, setSpan] = useState<{ start: string; end: string; x: number; y: number } | null>(null);
   const closeSpan = useCallback(() => { setSpan(null); calRef.current?.getApi().unselect(); }, []);
+  // 1.8.1: PC 월간 보기는 직접 끌기를 따라가 여러 달에 걸친 기간도 잡는다 (가장자리에 0.7초 머물면 다음 · 이전 달로)
+  const calBox = useRef<HTMLDivElement>(null);
+  const monthDrag = !mobile && view === "dayGridMonth";
+  const { drag, suppressClick } = useMonthSpanDrag(calRef, calBox, monthDrag,
+    useCallback((start: string, end: string, x: number, y: number) => setSpan({ start, end, x, y }), []));
 
   const load = useCallback(() => {
     if (!range) return;
@@ -127,11 +133,13 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   const onDates = (a: DatesSetArg) => setRange({ start: a.startStr.slice(0, 10), end: a.endStr.slice(0, 10) });
   const onClick = (a: EventClickArg) => { a.jsEvent.preventDefault(); setSel(events.find((e) => e.id === a.event.id) ?? null); };
   const onDateClick = (a: DateClickArg) => {
+    if (suppressClick.current) return; // 끌기 끝에 같은 칸으로 돌아와 놓은 경우
     const d = a.dateStr.slice(0, 10);
     if (can("manage_milestones_meetings")) setNewDate(d);
     else if (can("report_bottlenecks")) setBnModal({ project_id: pid, reported_date: d }); // 팀원: 병목 보고만
   };
   const onSelect = (a: DateSelectArg) => {
+    if (monthDrag) return; // PC 월간 보기는 useMonthSpanDrag 가 처리한다
     const ev = a.jsEvent as MouseEvent | null;
     const rect = (ev?.target as Element | null)?.getBoundingClientRect?.();
     const start = a.startStr.slice(0, 10);
@@ -203,7 +211,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         </div>
       </div>
 
-      <div className="border border-line bg-ink-950 p-3 max-md:p-2">
+      <div ref={calBox} className="border border-line bg-ink-950 p-3 max-md:p-2">
         <FullCalendar ref={calRef}
           plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
           locale={koLocale} initialView={mobile && view === "timeGridWeek" ? "listWeek" : view} height="auto" firstDay={1}
@@ -212,7 +220,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
           dayMaxEvents={mobile ? 2 : 4} longPressDelay={350}
           buttonText={{ today: "오늘", month: "월간", week: "주간", list: "일정 목록" }}
           events={fcEvents} datesSet={onDates} eventClick={onClick} dateClick={onDateClick}
-          selectable selectMinDistance={mobile ? 0 : 6} select={onSelect} unselectAuto={false}
+          selectable={!monthDrag} selectMinDistance={mobile ? 0 : 6} select={onSelect} unselectAuto={false}
           selectAllow={(info) => !mobile || info.end.getTime() - info.start.getTime() > 86400000}
           editable={canEdit} eventDurationEditable={false} eventDrop={onDrop}
           allDayText="종일" noEventsContent={() => (
@@ -274,6 +282,13 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
           </div>}
       </AdaptiveInspector>
 
+      {drag && (
+        <div className="span-drag-tip mono" style={{ left: Math.min(drag.x + 14, window.innerWidth - 240), top: drag.y + 76 > window.innerHeight ? drag.y - 64 : drag.y + 16 }} role="status" aria-live="polite">
+          <span className="text-zinc-100">{drag.start.slice(5).replace("-", "/")} ~ {drag.last.slice(5).replace("-", "/")}</span>
+          <span className="text-zinc-400"> · {Math.round((new Date(addDays(drag.last, 1) + "T00:00:00").getTime() - new Date(drag.start + "T00:00:00").getTime()) / 86400000)}일</span>
+          {drag.edge && <span className="span-drag-edge">{drag.edge === "next" ? "잠시 후 다음 달로 →" : "← 잠시 후 이전 달로"}</span>}
+        </div>
+      )}
       {span && view !== "annual" && (
         <RangeSummary key={span.start + span.end} start={span.start} end={span.end} x={span.x} y={span.y} pid={pid} mobile={mobile}
           onClose={closeSpan} onOpen={(id) => { closeSpan(); onOpen(id); }} />
