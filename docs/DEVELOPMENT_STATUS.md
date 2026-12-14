@@ -2,6 +2,18 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Claude Code · 아이디어방 자유의견 · 내 AI 제안서 · AI 진행 표시 · 과제 이름 · 달력 끌기 (Platform 1.11.0 / Engine 2.5.1)
+
+브랜치 `claude/project-thread-v4a5yw`, 기준 커밋 `5c7bbf3`(main, PR 43), 이후 main `7c94d50`(PR 45 Engine 2.5.0 · Connect 0.10.1)을 합쳤다. Connect 0.10.1 그대로. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.11.0, [Engine 이력](CHANGELOG_ENGINE.md) 2.5.1.
+
+- 사용자 요청 9건: ① 캐릭터 꾸미기 창 뒤 캐릭터 겹침 ② 「일정 및 달력」 ③ 주간 · 연간 끌기 ④ 회색 설명 줄이기 ⑤ Grade → 등급 ⑥ 코드 대신 한글 과제 이름 ⑦⑨ 아이디어방을 개인 AI 제안서 · 멀티모달 자유의견으로 ⑧ AI 진행 표시.
+- 변경 범위: 새 `core/idea_room.py`(표 `idea_notes` · `idea_drafts`, 업로드 검사 · 글자 추출, 개인 AI 정리 · 제안서, `memory/idea_room.md`), 새 `core/project_names.py`, `core/api_server.py`(이름 정하기 통일, 이름 고치기 API, 아이디어방 설치), `core/project_memory.py`(idea_room.md 주입), `core/engine.py`(개요서 진행 단계), `agents/researcher/*`(등급 표기), 대시보드 `IdeaRoomPanel` · `AiWorking` · `ProjectWorkspace` · `ExternalWorkBar` · 달력 · 연간 간트 · `useMonthSpanDrag` · `CharacterCustomizer` · 설명 글.
+- 개인 AI만: 의견 정리 · 제안서는 `engine.llm.connect_run`(본인이 지정한 Connect PC)만 부른다. PC가 없으면 저장만 하고 AI를 부르지 않는다(테스트로 확인). 남의 의견은 내 AI로 다시 정리할 수 없다.
+- 자동: 루트 `python -m pytest -q` 338 passed(Linux Python 3.13; 새 `tests/test_platform_1110.py` 8개). dashboard `npm ci` · `tsc -b` · `npm run build` 성공, dist 갱신.
+- 모의 실행: `run.py --mode api --mock` + 합성 아이디어방(의견 3 · 그림 1 · CSV 1 · 제안서 v1)으로 Chromium 1440px · iPhone 13 확인. 아이디어방 화면, 정리 중 표시, 주간 끌기(12/15~12/18 4일), 연간 끌기 → 기간 요약, 캐릭터 꾸미기 창이 사무실 위에 뜨는 것. 모바일 가로 넘침 0(390), 콘솔 오류는 로컬 모의 계정의 Connect 403뿐. 화면은 프로젝트 파일 `ui-ux/platform_1_11/`.
+- 미검증: 실제 Connect PC로 의견 정리 · 제안서 작성(PC 승인 창 포함), 실제 PDF · PPT 자료의 정리 품질, 정식 발의 뒤 에이전트가 idea_room.md를 반영하는지 실모델 확인, 운영 배포. 그림은 현재 PC AI에 넘기지 못한다(Connect가 글만 주고받음) → 다음 Connect 버전에서 그림 파일 전달(`codex -i`, Claude 파일 읽기)이 필요하다.
+- 다음 행동: 배포 후 /health 1.11.0 · 2.5.1 → 아이디어방에서 의견 + PDF 올리기 → PC 승인 → 정리 확인 → 「내 AI로 초안 쓰기」 → 정식 발의.
+
 ## 2026-12-14 KST · Antigravity · AX Engine 2.5.0 (재귀 개선 폐루프 · 벤치마크 자동 채점 · 실시간 의도 반영 & 개인 일정 비서)
 
 브랜치 `feat/engine-2.5-recursive-secretary`, 기준 커밋 `4d77b2d`(main, Platform 1.10.0 / Connect 0.10.1). Platform `1.10.0` · Connect `0.10.1`은 그대로 유지하고 코어 엔진만 `2.4.0` → **`2.5.0`**으로 올렸다. 내용은 [Engine 이력](CHANGELOG_ENGINE.md) 2.5.0.
