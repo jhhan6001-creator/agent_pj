@@ -2,6 +2,12 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Codex · Connect 0.10.1 자동 설치와 Windows 화면
+
+운영 기준 `5c7bbf3`와 PR 43의 GPT·Claude 로그인 및 자동 응답 확인 흐름을 보존하며 PR 37의 변경을 옮겼다. 새 버전 자동 설치, 아이콘, 상태 표시, 파일 검증, 시작 실패 시 복원을 Connect에 적용했다. 공유 버전 파일의 Connect 값만 올렸다. 운영 0.10.0에 한 번 설치할 수 있도록 같은 수정을 0.10.0으로 빌드한 적용판도 제공한다. [Connect 사용법](CONNECT.md)
+
+수동 AI 요청 확인과 이전 관리자 상태 공유 조작을 제거했다. 등록 해제는 기기별 연결 정보와 응답 기록을 정리한다. GPT 응답 확인에 Codex 로그인과 동일한 홈 설정을 사용하고 기본 모델 및 추론으로 진단한다. 엔진·모델 허용 목록은 수정하지 않았다. 실제 사용자 실패 당시의 코드나 로그는 확보하지 못했다.
+
 ## 2026-12-14 KST · Claude Code · 내 PC 먼저 → GPT · Claude 같은 방식 연결 · 업데이트 확인 결과 표시 (Platform 1.10.0 / Connect 0.10.0)
 
 브랜치 `claude/connect-flow-pc-first`, 기준 커밋 `d60e0d2`(main, PR 42 · Platform 1.9.1 / Connect 0.9.1). Engine 2.4.0 그대로. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.10.0, [Connect 이력](CHANGELOG_CONNECT.md) 0.10.0, [ADR 016](adr/016-pc-first-subscription-connect.md).
