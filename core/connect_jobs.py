@@ -21,6 +21,20 @@ class Question(BaseModel):
     prompt: str = Field(min_length=1, max_length=1000)
 
 
+class CheckRequest(BaseModel):
+    provider: Literal["codex", "claude"]
+
+
+CHECK_LABEL = {"codex": "GPT", "claude": "Claude"}
+CHECK_FAIL = {"decline": "PC에서 확인을 거절했습니다.", "failed": "PC에서 답변을 받지 못했습니다. 로그인 상태를 확인하세요.",
+              "quota": "사용 한도에 도달했습니다.", "withheld": "PC에서 결과를 보내지 않았습니다.",
+              "mismatch": "답변이 왔지만 확인 코드와 다릅니다."}
+
+
+def check_prompt(code: str) -> str:
+    return f"RD-AX 연결 확인입니다. 다른 말 없이 다음 확인 코드만 그대로 답하세요: {code}"
+
+
 class ClientInfo(BaseModel):
     version: str = ""
 
@@ -39,6 +53,8 @@ class Job:
     ax: bool = False
     state: str = "pending"
     answer: str = ""
+    check: str = ""  # Platform 1.8.0: 응답 확인 코드. 있으면 짧은 고정 질문이고 결과를 connect_checks에 남긴다.
+    started: float = 0.0
 
 
 class Jobs:
@@ -74,6 +90,32 @@ class Jobs:
 
 def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, eligible):
     jobs = Jobs()
+    with closing(connect(db)) as conn, conn:
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS connect_checks(
+                email TEXT NOT NULL, provider TEXT NOT NULL, ok INTEGER NOT NULL, detail TEXT NOT NULL,
+                latency_ms INTEGER, hostname TEXT NOT NULL, checked_at INTEGER NOT NULL,
+                PRIMARY KEY(email, provider));
+            CREATE TRIGGER IF NOT EXISTS connect_checks_on_delete AFTER DELETE ON users BEGIN
+                DELETE FROM connect_checks WHERE email=lower(OLD.email);
+            END;
+        """)
+
+    def record(conn, email, device, job, ok, detail):
+        host = conn.execute("SELECT hostname FROM connect_devices WHERE id=?", (device,)).fetchone()
+        latency = int((time.monotonic() - job.started) * 1000) if job.started else None
+        with conn:
+            conn.execute("INSERT OR REPLACE INTO connect_checks VALUES (?,?,?,?,?,?,?)",
+                         (email, job.provider, int(ok), detail, latency if ok else None,
+                          host["hostname"] if host else "", int(time.time())))
+
+    def checks(email):
+        with closing(connect(db)) as conn:
+            rows = conn.execute("SELECT provider, ok, detail, latency_ms, hostname, checked_at FROM connect_checks "
+                                "WHERE email=?", (email,)).fetchall()
+        return {r["provider"]: {**dict(r), "ok": bool(r["ok"])} for r in rows}
+
+    jobs.checks = checks
     me = "/api/me/connect/devices/{device_id}/jobs"
     pc = "/api/worker/connect/jobs"
 
@@ -166,6 +208,23 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             jobs.items[device_id] = job
             return {"id": job.id}
 
+    @app.post("/api/me/connect/devices/{device_id}/check", dependencies=[Depends(rate_limited)])
+    def request_check(device_id: str, data: CheckRequest, request: Request):
+        """Platform 1.8.0: 사용자가 누를 때만 짧은 고정 질문 1회. 정기 실행 없음. PC에서 승인해야 실행된다."""
+        email = owner(request)
+        require_provider(email, data.provider)
+        with closing(connect(db)) as conn, jobs.lock:
+            row = owned(conn, email, device_id)
+            if row["version"] != CONNECT or time.time() - row["seen"] >= offline_after:
+                raise HTTPException(409, f"Connect v{CONNECT}를 실행 중인 온라인 PC에서만 확인할 수 있습니다.")
+            if jobs.current(device_id):
+                raise HTTPException(409, "이전 요청을 먼저 정리하세요.")
+            code = "RDAX-" + secrets.token_hex(3).upper()
+            job = Job(secrets.token_hex(16), check_prompt(code), int(time.monotonic()) + 300,
+                      provider=data.provider, check=code)
+            jobs.items[device_id] = job
+            return {"id": job.id}
+
     @app.delete(me + "/{job_id}")
     def remove(device_id: str, job_id: str, request: Request):
         email = owner(request)
@@ -192,7 +251,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 if (job.ax or job.provider == "claude") and getattr(info, "version", "") != CONNECT:
                     raise HTTPException(409, "최신 Connect를 실행하세요.")
                 check_client(row, job)
-            return {"email": row["email"], "job": job.id, "prompt": job.prompt, "provider": job.provider} if job and job.state == "pending" else {"email": row["email"]}
+            return {"email": row["email"], "job": job.id, "prompt": job.prompt, "provider": job.provider,
+                    "check": bool(job.check)} if job and job.state == "pending" else {"email": row["email"]}
 
     @app.post(pc + "/{job_id}")
     def decide(job_id: str, data: Decision, request: Request):
@@ -206,6 +266,24 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 check_client(row, job)
             if (data.action == "complete") != bool(data.answer.strip()):
                 raise HTTPException(422, "응답 본문을 확인하세요.")
+            if job.check:
+                # 응답 확인: 결과만 기록하고 Claude로 전환하거나 AX 작업 대기열에 섞지 않는다.
+                if data.action == "start":
+                    job.started = time.monotonic()
+                else:
+                    ok = data.action == "complete" and job.check in data.answer
+                    detail = (f"{CHECK_LABEL[job.provider]} 답변 확인" if ok else
+                              CHECK_FAIL["mismatch" if data.action == "complete" else data.action])
+                    record(conn, row["email"], row["id"], job, ok, detail)
+                    if data.action == "complete":
+                        with conn:
+                            conn.execute("UPDATE connect_devices SET seen=? WHERE id=?", (int(time.time()), row["id"]))
+                            conn.execute("INSERT OR REPLACE INTO device_success SELECT id,? FROM connect_devices WHERE id=?",
+                                         (int(time.time()), row["id"]))
+                job.state = "running" if data.action == "start" else data.action
+                job.answer = data.answer[:500] if data.action == "complete" else ""
+                job.expires = int(time.monotonic()) + 300
+                return {"ok": True}
             if data.action == "quota":
                 if job.provider != "codex" or owned(conn, row["email"], row["id"])["version"] != CONNECT:
                     raise HTTPException(409, "GPT 요청만 전환할 수 있습니다.")

@@ -2,13 +2,14 @@
 // v0.85 일정 · 병목 달력 — FullCalendar(MIT 코어) Monochrome Dark
 //  레이어: 과제 마일스톤(화이트 보더) · 필요 미팅·리뷰(블루) · 병목·지연 구간(앰버/레드 점선, reported_at ~ 해소 예정일)
 //  상단 병목 요약 스트립 · 이벤트 클릭 → 우측 480px 인스펙터 · 날짜 클릭 → 새 마일스톤/미팅/병목 · 마일스톤 드래그 → PATCH
+//  1.8.0: 빈 날짜를 끌어 기간을 잡으면 그 기간의 남은 업무 · 진행 과제 · 병목 요약표(RangeSummary)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import listPlugin from "@fullcalendar/list";
 import interactionPlugin from "@fullcalendar/interaction";
-import type { DatesSetArg, EventClickArg, EventDropArg, EventInput } from "@fullcalendar/core";
+import type { DateSelectArg, DatesSetArg, EventClickArg, EventDropArg, EventInput } from "@fullcalendar/core";
 import type { DateClickArg } from "@fullcalendar/interaction";
 import koLocale from "@fullcalendar/core/locales/ko";
 import { ArrowUpRight, Plus, X } from "lucide-react";
@@ -21,6 +22,7 @@ import { AnimatedNumber } from "../components/motion";
 import { EmptySchedule } from "../components/EmptyArt";
 import { useAuth } from "../context/AuthContext";
 import AnnualGanttView from "../components/AnnualGanttView";
+import RangeSummary from "../components/RangeSummary";
 
 type Layer = "milestone" | "meeting" | "bottleneck";
 type CalView = "dayGridMonth" | "timeGridWeek" | "listWeek" | "annual";
@@ -100,6 +102,8 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   const [newDate, setNewDate] = useState("");
   const [bnModal, setBnModal] = useState<(Partial<Bottleneck> & { mode?: "create" | "resolve" }) | null>(null);
   const calRef = useRef<FullCalendar>(null);
+  const [span, setSpan] = useState<{ start: string; end: string; x: number; y: number } | null>(null);
+  const closeSpan = useCallback(() => { setSpan(null); calRef.current?.getApi().unselect(); }, []);
 
   const load = useCallback(() => {
     if (!range) return;
@@ -127,6 +131,15 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
     if (can("manage_milestones_meetings")) setNewDate(d);
     else if (can("report_bottlenecks")) setBnModal({ project_id: pid, reported_date: d }); // 팀원: 병목 보고만
   };
+  const onSelect = (a: DateSelectArg) => {
+    const ev = a.jsEvent as MouseEvent | null;
+    const rect = (ev?.target as Element | null)?.getBoundingClientRect?.();
+    const start = a.startStr.slice(0, 10);
+    let end = a.endStr.slice(0, 10);
+    if (end <= start) { const t = new Date(start + "T00:00:00"); t.setDate(t.getDate() + 1); end = t.toLocaleDateString("sv-SE"); }
+    setSpan({ start, end,
+      x: ev?.clientX ?? rect?.left ?? 200, y: ev?.clientY ?? rect?.bottom ?? 200 });
+  };
   const onDrop = async (a: EventDropArg) => {
     const p = a.event.extendedProps as CalEvent["extendedProps"];
     if (p.kind !== "milestone") { a.revert(); return; }
@@ -146,7 +159,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   return (
     <div className="space-y-4">
       <PageHeader title="일정 · 병목 달력"
-        desc="전체 과제의 마일스톤 · 필요 미팅 · 병목·지연 구간을 한 달력에서 봅니다. 날짜를 누르면 바로 등록하고, 마일스톤은 끌어서 옮깁니다."
+        desc="전체 과제의 마일스톤 · 필요 미팅 · 병목·지연 구간을 한 달력에서 봅니다. 날짜를 누르면 바로 등록하고, 빈 날짜를 끌면 그 기간 요약을 보여 줍니다. 마일스톤은 끌어서 옮깁니다."
         right={can("report_bottlenecks") && !mobile && (
           <button className="btn-ghost" onClick={() => setBnModal({ project_id: pid })}><Plus className="h-4 w-4" />병목·지연 보고</button>)} />
 
@@ -199,6 +212,8 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
           dayMaxEvents={mobile ? 2 : 4} longPressDelay={350}
           buttonText={{ today: "오늘", month: "월간", week: "주간", list: "일정 목록" }}
           events={fcEvents} datesSet={onDates} eventClick={onClick} dateClick={onDateClick}
+          selectable selectMinDistance={mobile ? 0 : 6} select={onSelect} unselectAuto={false}
+          selectAllow={(info) => !mobile || info.end.getTime() - info.start.getTime() > 86400000}
           editable={canEdit} eventDurationEditable={false} eventDrop={onDrop}
           allDayText="종일" noEventsContent={() => (
             <div className="py-6 text-center text-sm text-zinc-400"><div className="mb-3"><EmptySchedule /></div>이 기간에 표시할 일정이 없습니다.</div>)} />
@@ -259,6 +274,10 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
           </div>}
       </AdaptiveInspector>
 
+      {span && view !== "annual" && (
+        <RangeSummary key={span.start + span.end} start={span.start} end={span.end} x={span.x} y={span.y} pid={pid} mobile={mobile}
+          onClose={closeSpan} onOpen={(id) => { closeSpan(); onOpen(id); }} />
+      )}
       {newDate && (
         <NewItemModal date={newDate} projects={projects} toast={toast} onClose={() => setNewDate("")}
           onDone={() => { setNewDate(""); load(); }}

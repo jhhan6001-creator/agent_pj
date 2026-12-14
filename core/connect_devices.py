@@ -44,6 +44,17 @@ def connect_origin(ws_url: str) -> str:
     return ""
 
 
+def update_source() -> bytes:
+    """Connect.cs for the current release, compiled on the PC by the self-updater (same as Install.cmd)."""
+    text = (ROOT / "Connect.cs").read_text(encoding="utf-8").replace("__CONNECT_VERSION__", CONNECT)
+    return text.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8")
+
+
+def update_package(setup: bytes | None) -> tuple[str, bytes]:
+    """The signed setup EXE when the operator pinned one, otherwise the source package."""
+    return ("setup", setup) if setup else ("source", update_source())
+
+
 def installer(origin: str) -> bytes:
     data = BytesIO()
     with ZipFile(data, "w", compression=ZIP_DEFLATED) as archive:
@@ -122,6 +133,7 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
                                 "WHERE email=? AND expires>? ORDER BY seen DESC", (email, now)).fetchall()
             pair = conn.execute("SELECT expires FROM connect_pairs WHERE email=?", (email,)).fetchone()
         return {"route": prefs.selected_pc(email), "claude_allowed": prefs.allowed(email, "claude"),
+                "checks": jobs.checks(email),
                 "version": CONNECT, "setup": bool(setup), "reporting": connect_status.enabled(), "server": origin, "codex_allowed": prefs.allowed(email, "codex"), "pending": bool(pair and pair[0] > now),
                 "devices": [{**dict(r), "job": jobs.status(r["id"]), "online": now - r["seen"] < OFFLINE_AFTER} for r in rows]}
 
@@ -213,6 +225,26 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
             job = jobs.current(row["id"])
             pending = job.id if job and job.state == "pending" and prefs.allowed(row["email"], job.provider) else None
         return {**client_info(), "email": row["email"], "job": pending}
+
+    package_kind, package = update_package(setup)
+    package_hash = sha256(package).hexdigest()
+
+    @app.post("/api/worker/connect/update")
+    def update_manifest(request: Request, response: Response):
+        """Connect 0.8+: tray 「업데이트 확인」. Hash and size are checked by the PC before replacing itself."""
+        response.headers["Cache-Control"] = "no-store"
+        with closing(connect(db)) as conn:
+            row = identify(conn, request)
+        return {**client_info(), "email": row["email"], "package": package_kind,
+                "sha256": package_hash, "size": len(package)}
+
+    @app.post("/api/worker/connect/update/file")
+    def update_file(request: Request):
+        with closing(connect(db)) as conn:
+            identify(conn, request)
+        return Response(package, media_type="application/octet-stream", headers={
+            "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+            "X-Connect-Version": CONNECT, "X-Connect-Package": package_kind})
 
     @app.post("/api/worker/connect/disconnect")
     def disconnect(request: Request):

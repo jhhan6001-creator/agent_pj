@@ -2,6 +2,7 @@
 //  - 칩: AI 글자 + PC 상태 점 (● 온라인 · ○ 오프라인 · ▲ 세션 만료). 누르면 페이지 이동 없이 시트로 상태 · 대기열 확인
 //  - 시트: 로그인 이메일 · 연결된 PC 이름과 상태 · 현재 작업 · 개인 구독 허용 여부 (1열 스택)
 //  - 모바일에서는 PC 해제 · 새 연결 코드 발급 · 사용 PC 변경을 잠근다(읽기 전용). 상태 조회 API 만 부른다.
+import { ProviderMark } from "./ProviderMark";
 import { useCallback, useEffect, useState } from "react";
 import { ChevronRight, Lock, RefreshCw } from "lucide-react";
 import { api, fmtAgo, SESSION_EXPIRED, type ConnectStatus } from "../api/client";
@@ -68,7 +69,7 @@ export default function AiQuickSheet({ onOpenFull }: { onOpenFull: () => void })
               </div>
               <div className="text-xs text-zinc-400">Connect v{d.version} · 마지막 확인 {fmtAgo(new Date(d.seen * 1000).toISOString())}{data?.route === d.id ? " · AX 작업에 사용 중" : ""}</div>
               <div className="flex min-h-[44px] items-center rounded-sm border border-line px-3 text-sm">
-                {d.job ? <span className="text-zinc-200">{d.job.provider === "claude" ? "Claude 웹" : "GPT"} · {JOB[d.job.state] ?? d.job.state}</span>
+                {d.job ? <span className="inline-flex items-center gap-1.5 text-zinc-200"><ProviderMark provider={d.job.provider} size={16} />{d.job.provider === "claude" ? (d.job.check ? "Claude" : "Claude 웹") : "GPT"}{d.job.check ? " 응답 확인" : ""} · {JOB[d.job.state] ?? d.job.state}</span>
                   : <span className="text-zinc-400">대기열 비어 있음</span>}
               </div>
             </div>

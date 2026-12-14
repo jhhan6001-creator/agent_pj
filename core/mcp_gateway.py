@@ -271,14 +271,22 @@ def build_context_pack(engine: Any, project_id: str, *, include_lead_only: bool 
 
 
 def mcp_snippets(url: str, token: str = "<여기에_토큰>") -> list[dict[str, str]]:
-    """클라이언트별 복붙용 설정 스니펫. v0.92: 「내 AI 연결」 안내는 GPT(Codex) · Gemini · Antigravity 만 (Claude 제외)."""
+    """클라이언트별 복붙용 설정 스니펫.
+
+    v0.92: GPT(Codex) · Gemini · Antigravity. Platform 1.8.0: 본인 PC의 Claude Code 가 이 MCP 를 부르는 방향
+    (명령 한 줄)을 추가했다. 서버가 Claude 개인 로그인을 쓰는 것이 아니므로 v0.92 의 서버 Claude 차단과는 별개다.
+    Gemini CLI 는 2026-06 이후 개인 Google 계정을 지원하지 않아 기업 계정용으로 표시한다."""
     hdr = {"X-User-Token": token}
     return [
         {"client": "codex", "label": "Codex CLI (ChatGPT Plus)", "format": "toml",
          "where": "~/.codex/config.toml",
          "snippet": f'[mcp_servers.{SERVER_NAME.replace("-", "_")}]\nurl = "{url}"\n'
                     f'http_headers = {{ "X-User-Token" = "{token}" }}'},
-        {"client": "gemini_cli", "label": "Gemini CLI (Google AI Pro)", "format": "json",
+        {"client": "claude_code", "label": "Claude Code", "format": "shell",
+         "where": "PowerShell 또는 터미널에 붙여 넣고 실행",
+         "snippet": f'claude mcp add --transport http --scope user {SERVER_NAME} {url} '
+                    f'--header "X-User-Token: {token}"'},
+        {"client": "gemini_cli", "label": "Gemini CLI (기업 계정)", "format": "json",
          "where": "~/.gemini/settings.json",
          "snippet": json.dumps({"mcpServers": {SERVER_NAME: {"httpUrl": url, "headers": hdr, "timeout": 60000}}},
                                ensure_ascii=False, indent=2)},

@@ -1,4 +1,5 @@
 // 탭 3: 스펙·산출물 스튜디오 — PoC 헌장 편집 + Spec Diff 매트릭스 + PPT 슬라이드 뷰어 + 산출물 원문 + 승인 액션 바
+import { ProviderMark } from "../components/ProviderMark";
 import { useCallback, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -266,7 +267,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
                   className={`mb-1 w-full rounded-none px-3 py-2 text-left text-sm ${shown?.artifact_id === a.artifact_id ? "bg-ink-850/40 text-zinc-100" : "hover:bg-ink-800"}`}>
                   <div className="font-medium">{a.author.name} <span className="text-xs text-zinc-400">v{a.version}</span></div>
                   <div className="line-clamp-2 text-xs text-zinc-400">{a.summary.headline}</div>
-                  <div className="mt-0.5 text-xs text-zinc-400">{a.status} · {a.author_model} · {fmtTime(a.created_at)}</div>
+                  <div className="mt-0.5 flex items-center gap-1 text-xs text-zinc-400">{a.status} · <ProviderMark provider={a.author_model || ""} size={14} />{a.author_model} · {fmtTime(a.created_at)}</div>
                   {a.release && <div className="text-xs text-zinc-400" title={a.release.build || undefined}>등록 당시 Platform v{a.release.platform_version} · AX Engine v{a.release.engine_version}</div>}
                 </button>
               ))}

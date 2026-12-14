@@ -2,7 +2,18 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
-## 2026-12-14 KST · Claude Code · 비용 차트 톤 (Platform 1.7.1)
+## 2026-12-14 KST · Claude Code · 버전 점검 · Connect 자동 업데이트 · 응답 확인 (Platform 1.8.0 / Connect 0.8.0)
+
+브랜치 `claude/project-thread-k55334`, 기준 커밋 `3901f37`(main = production). 사용자가 이 작업을 최신 기준으로 하고 당분간 Codex 작업을 멈춘다고 해서 Connect와 내 AI 연결 화면(Codex 영역)을 고쳤다. Engine 2.1.0 유지. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.8.0, [Connect 이력](CHANGELOG_CONNECT.md) 0.8.0, [ADR 014](adr/014-connect-self-update-and-check.md).
+
+- 운영 대조(2026-12-14 14:05 KST, 사용자 PC 내장 브라우저·읽기 전용): `mcp.ziaco.dev/health` build `3901f37` = main·production, Platform 1.7.1, Engine 2.1.0, Slack 연결, MCP 8001~8008 정상. 서버가 안내하는 Connect는 0.6.0인데 사용자 PC(desktop-hh)의 `%LOCALAPPDATA%\RD-AX Connect\RD-AX Connect.exe`는 0.7.0(열린 PR 34 시험판, Gemini 제외판)이다. 0.7.0이 서버 0.6.0보다 높아 개인 구독 작업이 "최신 Connect" 검사에서 막힐 수 있었다. 0.7.0 이하에는 자동 업데이트가 없어 0.8.0 배포 후 한 번은 설치 파일로 직접 업데이트해야 한다. rd-ax.ziaco.dev는 Access 로그인 화면이라 대시보드·등록 PC 목록은 보지 않았다.
+- 열린 PR: 32(Codex, 1.7.1 모델·Effort, 충돌 상태), 34(Codex 초안, 1.7.2·Engine 2.1.1·Connect 0.7.0, Qdrant 재색인 선행 필요), 13(오래된 v0.85). 이 작업과 Connect.cs·MyAiConnectionPage·versions.toml이 겹친다. 나중에 병합하는 쪽이 번호를 1.8.x / 0.8.x 위로 다시 매긴다. PR 34의 Connect `Split` 호환 수정만 옮겼다.
+- 자동: 루트 `python -m pytest -q` 297 passed(경고 2, Linux Python 3.13, 새 `tests/test_platform_180.py` 6개 포함, `tests/test_v092.py` MCP 안내 목록에 claude_code 추가). Connect.cs를 Mono `mcs -langversion:5`로 컴파일 성공(Windows csc·실행은 아님). dashboard `npm ci`·`tsc -b`·`npm run build` 성공(큰 번들 경고), dist 갱신.
+- 모의 실행: `run.py --mode api --mock` + 합성 응답(Connect 기기 2대·응답 확인 1건, 달력 이벤트 6·과제 3)을 Playwright로 끼워 1440px·iPhone 13 확인. 달력 드래그 → 기간 요약, 한 번 클릭 → 기존 등록 창 유지, 고급 설정 MCP 3단계(Claude Code 연결 생성)와 키 탭, 콘솔 오류 0, 모바일 가로 넘침 0(390).
+- 미검증: 실제 Windows에서 트레이 업데이트(컴파일·교체·재시작·되돌리기), 백신·AppLocker 반응, Claude Code `-p` 인쇄 모드의 Windows 동작과 haiku 사용 가능 여부, 실구독 GPT·Claude 응답 확인, 운영 배포. `sloplint --render`는 이 환경에 없다.
+- 다음 행동: 병합·자동 배포 후 /health가 1.8.0인지 확인 → 사용자 PC Connect를 0.8.0 설치 파일로 한 번 업데이트 → 트레이 「업데이트 확인」이 "최신 버전" 응답하는지, 대시보드 「AI 응답 확인」 GPT·Claude 각각 실행. Codex는 PR 32·34를 이 위로 다시 올릴 때 번호와 ADR 013/014를 맞춘다.
+
+
 
 브랜치 `claude/project-thread-258qkk`, 기준 커밋 `e0cfedb`(main, PR 30 병합). 사용자가 PR 30 때 "Codex 1.3.0 병합 이후 후속 PR"로 승인한 R10이다. 바꾼 파일은 `dashboard/src/components/CostPanel.tsx` 하나(관리자 콘솔 안, Codex 영역)와 버전·이력 문서뿐이다. 처음 1.6.1 → 1.6.2로 제안했다가 main `bac4ccc`(PR 33, Platform 1.7.0)를 합치며 1.7.1로 다시 매겼다.
 

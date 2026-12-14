@@ -10,6 +10,8 @@ using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
+using Timer = System.Windows.Forms.Timer;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -34,6 +36,10 @@ internal sealed class Reply {
     [DataMember] public string email;
     [DataMember] public string token;
     [DataMember] public bool ok;
+    [DataMember] public bool check;
+    [DataMember] public string package;
+    [DataMember] public string sha256;
+    [DataMember] public long size;
 }
 
 [DataContract]
@@ -82,6 +88,95 @@ internal static class DeviceApi {
     }
 }
 
+// Self-update: the company server (HTTPS, device token) is the only source. The package hash and size come
+// from a separate manifest call and are checked before anything is replaced. A "source" package is compiled
+// on this PC with the .NET Framework compiler, the same way Install.cmd does it, so no unsigned download is run.
+// The running EXE is renamed to .old, the new EXE takes its place and must report ready within 30 seconds,
+// otherwise the old EXE is put back.
+internal static class Updater {
+    public const string ReadyEvent = "Local\\RDAXConnectUpdated";
+    public const long MaxPackage = 8 * 1024 * 1024;
+    static readonly HttpClient Client = new HttpClient(new HttpClientHandler {
+        AllowAutoRedirect = false, UseCookies = false
+    }) { Timeout = TimeSpan.FromSeconds(90), MaxResponseContentBufferSize = MaxPackage };
+
+    public static string Hex(byte[] data) {
+        using (var sha = SHA256.Create()) {
+            var builder = new StringBuilder();
+            foreach (byte b in sha.ComputeHash(data)) builder.Append(b.ToString("x2"));
+            return builder.ToString();
+        }
+    }
+
+    public static bool Valid(Reply info) {
+        Version next;
+        return info != null && Version.TryParse(info.latest, out next) &&
+            (info.package == "source" || info.package == "setup") &&
+            Regex.IsMatch(info.sha256 ?? "", "^[a-f0-9]{64}$") && info.size > 0 && info.size <= MaxPackage;
+    }
+
+    public static async Task<byte[]> Download(string origin, string token, Reply info) {
+        using (var request = new HttpRequestMessage(HttpMethod.Post, DeviceApi.Origin(origin) + "/api/worker/connect/update/file")) {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            request.Content = new ByteArrayContent(new byte[0]);
+            using (var response = await Client.SendAsync(request)) {
+                response.EnsureSuccessStatusCode();
+                var data = await response.Content.ReadAsByteArrayAsync();
+                if (data.LongLength != info.size || Hex(data) != info.sha256) throw new InvalidDataException();
+                return data;
+            }
+        }
+    }
+
+    static string Compiler() {
+        string root = Environment.GetEnvironmentVariable("SystemRoot") ?? @"C:\Windows";
+        foreach (var dir in new [] { "Framework64", "Framework" }) {
+            string csc = Path.Combine(root, "Microsoft.NET", dir, "v4.0.30319", "csc.exe");
+            if (File.Exists(csc)) return csc;
+        }
+        throw new FileNotFoundException(".NET Framework 4.8 compiler");
+    }
+
+    // Returns the path of a ready EXE inside work, already checked for the expected version.
+    public static string Prepare(byte[] data, Reply info, string work) {
+        string exe = Path.Combine(work, "RD-AX Connect.exe");
+        if (info.package == "setup") {
+            if (data.Length < 2 || data[0] != 'M' || data[1] != 'Z') throw new InvalidDataException();
+            File.WriteAllBytes(exe, data);
+        } else {
+            string source = Path.Combine(work, "Connect.cs");
+            File.WriteAllBytes(source, data);
+            var start = new System.Diagnostics.ProcessStartInfo(Compiler(),
+                "/nologo /codepage:65001 /target:winexe /optimize+ \"/out:" + exe + "\" " +
+                "/r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll " +
+                "/r:System.Runtime.Serialization.dll /r:System.Security.dll \"" + source + "\"") {
+                WorkingDirectory = work, UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardOutput = true, RedirectStandardError = true
+            };
+            using (var process = System.Diagnostics.Process.Start(start)) {
+                var output = process.StandardOutput.ReadToEndAsync();
+                var errors = process.StandardError.ReadToEndAsync();
+                if (!process.WaitForExit(120000)) { try { process.Kill(); } catch { } throw new TimeoutException(); }
+                Task.WaitAll(output, errors);
+                if (process.ExitCode != 0 || !File.Exists(exe)) throw new InvalidOperationException();
+            }
+        }
+        var built = System.Reflection.AssemblyName.GetAssemblyName(exe).Version;
+        var expected = new Version(info.latest);
+        if (built.Major != expected.Major || built.Minor != expected.Minor || built.Build != expected.Build)
+            throw new InvalidDataException();
+        return exe;
+    }
+
+    public static void Retry(Action step) {
+        for (int i = 0; ; i++) {
+            try { step(); return; }
+            catch (IOException) { if (i >= 9) throw; Thread.Sleep(500); }
+            catch (UnauthorizedAccessException) { if (i >= 9) throw; Thread.Sleep(500); }
+        }
+    }
+}
+
 internal sealed class ConnectWindow : Form {
     readonly string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RD-AX Connect");
     string KeyPath { get { return Path.Combine(directory, "device.bin"); } }
@@ -108,7 +203,7 @@ internal sealed class ConnectWindow : Form {
     }
 
     string notifiedJob;
-    string trustedCodex;
+    string trustedCodex, trustedClaude;
     readonly NotifyIcon tray = new NotifyIcon();
     readonly Button web = new Button { Text = "대시보드 열기", FlatStyle = FlatStyle.Flat };
     readonly CheckBox autoStart = new CheckBox { Text = "Windows 로그인 시 트레이로 시작" };
@@ -117,7 +212,8 @@ internal sealed class ConnectWindow : Form {
     const string Product = "RD-AX Connect";
     string dashboard = CompanyDashboard;
     string notified;
-    bool exiting, reporting;
+    bool exiting, reporting, updateReady;
+    readonly bool updated;
 
     static bool StartupEnabled() {
         try {
@@ -162,16 +258,12 @@ internal sealed class ConnectWindow : Form {
         Put(Caption("창을 닫으면 트레이에 남습니다. 종료는 트레이 메뉴에서 선택하세요."), 454, 49);
         autoStart.Checked = StartupEnabled();
         autoStart.Click += SaveStartup;
-        web.Click += delegate { OpenDashboard(); };
+        web.Click += async delegate { if (updateReady) await SelfUpdate(); else OpenDashboard(); };
         var menu = new ContextMenuStrip();
         menu.Items.Add(summary);
         menu.Items.Add("Connect 열기", null, delegate { RestoreWindow(); });
         menu.Items.Add("대시보드 열기", null, delegate { OpenDashboard(); });
-        menu.Items.Add("업데이트 확인", null, async delegate {
-            if (busy || token == null) { RestoreWindow(); return; }
-            await UpdateDevice("ping");
-            RestoreWindow();
-        });
+        menu.Items.Add("업데이트 확인", null, async delegate { await SelfUpdate(); });
         menu.Items.Add("종료", null, delegate {
             if (busy) { RestoreWindow(); return; }
             exiting = true;
@@ -195,11 +287,12 @@ internal sealed class ConnectWindow : Form {
             ? CompanyDashboard : result.dashboard;
         web.Text = "대시보드 열기";
         Version next;
-        if (Version.TryParse(result.latest, out next) && next > new Version(DeviceApi.Version)) {
-            web.Text = "v" + next + " 업데이트 · 대시보드 열기";
+        updateReady = Version.TryParse(result.latest, out next) && next > new Version(DeviceApi.Version);
+        if (updateReady) {
+            web.Text = "v" + next + " 업데이트 설치";
             if (notified != result.latest) {
                 notified = result.latest;
-                tray.ShowBalloonTip(6000, Product, web.Text, ToolTipIcon.Info);
+                tray.ShowBalloonTip(6000, Product, "v" + next + " 업데이트가 있습니다. 트레이 메뉴의 ‘업데이트 확인’을 누르세요.", ToolTipIcon.Info);
             }
         }
     }
@@ -232,7 +325,8 @@ internal sealed class ConnectWindow : Form {
         finally { try { File.Delete(temp); } catch (IOException) { } }
     }
 
-    public ConnectWindow(bool startHidden) {
+    public ConnectWindow(bool startHidden, bool justUpdated) {
+        updated = justUpdated;
         Text = "RD-AX Connect   v" + DeviceApi.Version;
         Font = new Font("Malgun Gothic", 10);
         BackColor = Color.White;
@@ -266,13 +360,15 @@ internal sealed class ConnectWindow : Form {
                 ClearDevice("이 PC에서 삭제했습니다. 대시보드 등록도 확인하세요.");
         };
         Shown += async delegate {
+            if (updated) FinishUpdate();
+            else try { File.Delete(Application.ExecutablePath + ".old"); } catch { }
             try {
                 var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "server.txt");
                 if (File.Exists(path)) server.Text = DeviceApi.Origin(File.ReadAllText(path));
                 if (server.Text != CompanyServer) dashboard = null;
                 if (File.Exists(KeyPath)) {
                     var saved = Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(KeyPath), null,
-                        DataProtectionScope.CurrentUser)).Split('\n');
+                        DataProtectionScope.CurrentUser)).Split(new char[] { '\n' }, StringSplitOptions.None);
                     server.Text = DeviceApi.Origin(saved[0]);
                     dashboard = server.Text == CompanyServer ? CompanyDashboard : null;
                     token = saved[1];
@@ -283,6 +379,7 @@ internal sealed class ConnectWindow : Form {
                     if (startHidden) Hide();
                     await UpdateDevice("ping");
                 }
+
             } catch {
                 Render("저장 정보를 읽을 수 없습니다. 삭제 후 다시 등록하세요.", false);
             }
@@ -312,6 +409,7 @@ internal sealed class ConnectWindow : Form {
         reportProvider.Text = reporting ? "AI 상태 확인 및 공유" : "상태 공유 꺼짐";
         web.Enabled = !String.IsNullOrEmpty(dashboard);
         if (token == null) web.Text = "대시보드에서 연결 코드 받기";
+        if (token == null) updateReady = false;
         summary.Text = "v" + DeviceApi.Version + " · " + (token == null ? "미등록" : busy ? "처리 중" : online ? "연결됨" : "확인 중");
         tray.Text = Product + " " + summary.Text;
         detail.Text = token == null ? "일회용 연결 코드" : "등록된 PC  ·  " + (online ? "온라인" : "연결 확인 중");
@@ -472,6 +570,7 @@ internal sealed class ConnectWindow : Form {
             if (!Regex.IsMatch(item.job, "^[a-f0-9]{32}$") || String.IsNullOrWhiteSpace(item.prompt)) return;
             bool claude = item.provider == "claude";
             if (!claude && item.provider != null && item.provider != "codex") return;
+            if (item.check) { message = await VerifyJob(origin, item, claude); return; }
             while (true) {
                 var path = "jobs/" + item.job;
                 var notice = claude ? "질문을 클립보드에 복사하고 Claude 웹을 엽니다. 직접 붙여 넣고 전송하세요."
@@ -519,6 +618,53 @@ internal sealed class ConnectWindow : Form {
         finally { busy = false; Render(message, false); }
     }
 
+    static string PickCli(string name, string title) {
+        using (var picker = new OpenFileDialog { Title = title, Filter = name + "|" + name }) {
+            if (picker.ShowDialog() != DialogResult.OK) return null;
+            if (!String.Equals(Path.GetFileName(picker.FileName), name, StringComparison.OrdinalIgnoreCase)
+                    || new Uri(picker.FileName).IsUnc) return null;
+            return picker.FileName;
+        }
+    }
+
+    // Response check requested from the dashboard: one short fixed question, run only after approval here.
+    // The answer is only the check code, so it is sent back without a second review.
+    async Task<string> VerifyJob(string origin, Reply item, bool claude) {
+        string path = "jobs/" + item.job;
+        string name = claude ? "Claude" : "GPT";
+        if (!Review(name + " 응답 확인 · " + item.email, origin +
+                "\n대시보드에서 요청한 연결 확인입니다. 아래 짧은 질문을 한 번 보내고 답변이 오는지 확인합니다." +
+                "\n개인 구독 사용량이 아주 조금 차감될 수 있습니다.\n" +
+                (claude ? "이 PC의 Claude Code(claude.exe)로 확인합니다." : "이 PC의 Codex(codex.exe)로 확인합니다.") +
+                "\n\n" + item.prompt, "확인 실행")) {
+            await DeviceApi.Post(origin, path, token, "decline");
+            return "응답 확인을 거절했습니다.";
+        }
+        if (claude && !File.Exists(trustedClaude)) trustedClaude = PickCli("claude.exe", "공식 설치본의 claude.exe 선택 (Claude Code)");
+        if (!claude && !File.Exists(trustedCodex)) trustedCodex = PickCli("codex.exe", "공식 설치본의 codex.exe 선택");
+        if ((claude ? trustedClaude : trustedCodex) == null) {
+            await DeviceApi.Post(origin, path, token, "decline");
+            return "실행 파일을 선택하지 않아 확인하지 않았습니다.";
+        }
+        if (await DeviceApi.Post(origin, path, token, "start") == null) return "기기 등록을 확인하세요.";
+        Render(name + " 응답 확인 중… 최대 2분", false);
+        string answer;
+        try {
+            answer = claude ? await Task.Run(() => LocalClaude.Run(trustedClaude, item.prompt))
+                            : await Task.Run(() => LocalCodex.Run(trustedCodex, item.prompt));
+        } catch (SubscriptionLimit) {
+            await DeviceApi.Post(origin, path, token, "quota");
+            return "GPT 사용 한도에 도달했습니다. 결과를 대시보드에 기록했습니다.";
+        } catch {
+            if (claude) trustedClaude = null; else trustedCodex = null;
+            await DeviceApi.Post(origin, path, token, "failed");
+            return name + " 답변을 받지 못했습니다. 로그인 상태를 확인하세요.";
+        }
+        if (answer.Length > 500) answer = answer.Substring(0, 500);
+        if (await DeviceApi.Post(origin, path, token, "complete", answer) == null) return "기기 등록을 확인하세요.";
+        return name + " 답변을 받았습니다. 대시보드에서 결과를 확인하세요.";
+    }
+
     [STAThread]
     public static void Main(string[] args) {
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
@@ -530,11 +676,109 @@ internal sealed class ConnectWindow : Form {
             Install(target);
             return;
         }
+        bool justUpdated = Array.IndexOf(args, "--updated") >= 0;
         bool created;
-        using (var mutex = new System.Threading.Mutex(true, "Local\\RDAXConnect", out created)) {
-            if (created) Application.Run(new ConnectWindow(Array.IndexOf(args, "--tray") >= 0));
-            else MessageBox.Show("이미 실행 중입니다. 트레이 아이콘을 클릭하세요.", "RD-AX Connect");
+        instance = new Mutex(true, "Local\\RDAXConnect", out created);
+        if (!created && justUpdated) {
+            // The previous version releases the lock right before starting this one.
+            try { created = instance.WaitOne(20000); } catch (AbandonedMutexException) { created = true; }
         }
+        owned = created;
+        try {
+            if (created) Application.Run(new ConnectWindow(Array.IndexOf(args, "--tray") >= 0, justUpdated));
+            else if (!justUpdated) MessageBox.Show("이미 실행 중입니다. 트레이 아이콘을 클릭하세요.", "RD-AX Connect");
+        } finally {
+            if (owned) try { instance.ReleaseMutex(); } catch (ApplicationException) { }
+            instance.Dispose();
+        }
+    }
+
+    static Mutex instance;
+    static bool owned;
+
+    void FinishUpdate() {
+        EventWaitHandle ready;
+        if (EventWaitHandle.TryOpenExisting(Updater.ReadyEvent, out ready)) using (ready) ready.Set();
+        tray.ShowBalloonTip(6000, Product, "v" + DeviceApi.Version + "으로 업데이트했습니다.", ToolTipIcon.Info);
+        Task.Delay(20000).ContinueWith(delegate {
+            try { File.Delete(Application.ExecutablePath + ".old"); } catch { }
+        });
+    }
+
+    async Task SelfUpdate() {
+        if (busy || token == null) { RestoreWindow(); return; }
+        busy = true;
+        Render("업데이트 확인 중…", false);
+        string message = "업데이트하지 못했습니다. 지금 버전을 그대로 사용합니다. 잠시 후 다시 시도하세요.";
+        string work = null;
+        try {
+            string origin = DeviceApi.Origin(server.Text);
+            var info = await DeviceApi.Post(origin, "update", token);
+            if (info == null) { message = "기기 등록을 확인하세요."; return; }
+            Version next;
+            if (!Version.TryParse(info.latest, out next) || next <= new Version(DeviceApi.Version)) {
+                updateReady = false;
+                message = "최신 버전입니다 · v" + DeviceApi.Version;
+                return;
+            }
+            if (!Updater.Valid(info)) throw new InvalidDataException();
+            RestoreWindow();
+            if (!Confirm("v" + DeviceApi.Version + " → v" + next + "\n" + origin +
+                    "\n업데이트를 내려받아 설치하고 Connect를 다시 시작할까요?\n새 버전이 시작되지 않으면 지금 버전으로 되돌립니다.")) {
+                message = "업데이트를 미뤘습니다. 트레이 메뉴에서 다시 할 수 있습니다.";
+                return;
+            }
+            Render("v" + next + " 내려받는 중…", false);
+            var data = await Updater.Download(origin, token, info);
+            work = Path.Combine(directory, "update-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(work);
+            Render("v" + next + " 설치 준비 중… (최대 2분)", false);
+            string built = await Task.Run(() => Updater.Prepare(data, info, work));
+            Render("v" + next + " 시작 중…", false);
+            if (await Swap(built)) return;
+            message = "새 버전이 시작되지 않아 v" + DeviceApi.Version + "으로 되돌렸습니다. 관리자에게 알려 주세요.";
+        } catch (FileNotFoundException) {
+            message = "이 PC에 .NET Framework 4.8 컴파일러가 없어 업데이트하지 못했습니다. 대시보드에서 설치 파일을 받으세요.";
+        } catch { }
+        finally {
+            if (work != null) try { Directory.Delete(work, true); } catch { }
+            busy = false;
+            if (!exiting) Render(message, false);
+        }
+    }
+
+    // Replace the running EXE and hand over to the new one; restore the old EXE when the new one fails.
+    async Task<bool> Swap(string built) {
+        string target = Application.ExecutablePath;
+        string backup = target + ".old";
+        if (File.Exists(backup)) Updater.Retry(delegate { File.Delete(backup); });
+        File.Move(target, backup);
+        try { File.Move(built, target); }
+        catch { File.Move(backup, target); throw; }
+        System.Diagnostics.Process child = null;
+        bool started = false;
+        using (var ready = new EventWaitHandle(false, EventResetMode.ManualReset, Updater.ReadyEvent)) {
+            ready.Reset();
+            if (owned) { instance.ReleaseMutex(); owned = false; }
+            try {
+                child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(target, "--tray --updated") {
+                    UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(target) });
+                started = await Task.Run(() => ready.WaitOne(30000));
+            } catch { started = false; }
+        }
+        if (started) {
+            exiting = true;
+            tray.Visible = false;
+            Close();
+            return true;
+        }
+        try { if (child != null && !child.HasExited) { child.Kill(); child.WaitForExit(5000); } } catch { }
+        await Task.Run(() => {
+            Updater.Retry(delegate { if (File.Exists(target)) File.Delete(target); });
+            Updater.Retry(delegate { File.Move(backup, target); });
+        });
+        try { owned = instance.WaitOne(5000); } catch (AbandonedMutexException) { owned = true; }
+        return false;
     }
 }
 
@@ -550,7 +794,7 @@ internal static class LocalCodex {
     }
 
     public static bool LimitReached(string events) {
-        foreach (string line in events.Split('\n')) {
+        foreach (string line in events.Split(new char[] { '\n' }, StringSplitOptions.None)) {
             if (!line.Contains("turn.failed")) continue;
             try {
                 using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(line))) {
@@ -564,13 +808,17 @@ internal static class LocalCodex {
         return false;
     }
 
-    static string Invoke(string exe, string cwd, string args, string input, int timeout) {
+    internal static string Invoke(string exe, string cwd, string args, string input, int timeout, bool outputOnly = false, string[] extraEnv = null) {
         var start = new System.Diagnostics.ProcessStartInfo(exe, args) {
             WorkingDirectory = cwd, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
         start.EnvironmentVariables.Clear();
         foreach (var key in new [] { "SystemRoot", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "PATH", "ProgramData" }) {
+            string value = Environment.GetEnvironmentVariable(key);
+            if (value != null) start.EnvironmentVariables[key] = value;
+        }
+        foreach (var key in extraEnv ?? new string[0]) {
             string value = Environment.GetEnvironmentVariable(key);
             if (value != null) start.EnvironmentVariables[key] = value;
         }
@@ -588,7 +836,7 @@ internal static class LocalCodex {
                     if (input != null && LimitReached(output.Result)) throw new SubscriptionLimit();
                     throw new InvalidOperationException();
                 }
-                return output.Result + "\n" + errors.Result;
+                return outputOnly ? output.Result : output.Result + "\n" + errors.Result;
             } finally {
                 if (!process.HasExited) process.Kill();
             }
@@ -623,6 +871,25 @@ internal static class LocalCodex {
                 "-o answer.txt -", "Answer only the following question in plain text. Do not use tools or files.\n" + question, 120000);
             string answer = File.ReadAllText(Path.Combine(cwd, "answer.txt"), Encoding.UTF8).Trim();
             if (answer.Length == 0 || answer.Length > 8000 || answer.IndexOf('\0') >= 0) throw new InvalidDataException();
+            return answer;
+        } finally {
+            try { Directory.Delete(cwd, true); } catch (IOException) { }
+        }
+    }
+}
+
+// Claude Code is used only for the user-approved response check: print mode, no tools, no MCP, no saved session.
+internal static class LocalClaude {
+    public static string Run(string exe, string question) {
+        string cwd = Path.Combine(Path.GetTempPath(), "rdax-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(cwd);
+        try {
+            LocalCodex.Invoke(exe, cwd, "auth status", null, 10000);
+            string answer = LocalCodex.Invoke(exe, cwd,
+                "-p --output-format text --model haiku --tools \"\" --strict-mcp-config --no-session-persistence",
+                question, 120000, true, new [] { "HOMEDRIVE", "HOMEPATH", "USERNAME", "PATHEXT", "ProgramFiles",
+                    "ProgramFiles(x86)", "CLAUDE_CODE_GIT_BASH_PATH" }).Trim();
+            if (answer.Length == 0 || answer.IndexOf('\0') >= 0) throw new InvalidDataException();
             return answer;
         } finally {
             try { Directory.Delete(cwd, true); } catch (IOException) { }

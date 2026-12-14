@@ -4,7 +4,8 @@
 // 하단: 내 AI 워커 상태 · 실시간 연결 · 글자 크기 [기본 | 크게] · 사용자 · 팀원 뷰 미리보기
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CalendarDays, Database, Home, Lock, Plug, Sparkles } from "lucide-react";
-import { api, type Health, type MyWorker, type Project } from "../api/client";
+import { api, type ConnectStatus, type Health, type MyWorker, type Project } from "../api/client";
+import { ProviderMark } from "../components/ProviderMark";
 import { useAuth } from "../context/AuthContext";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
@@ -35,25 +36,44 @@ export function useFontSize(): [string, (v: string) => void] {
 
 export function WorkerStatus({ go }: { go: () => void }) {
   const [w, setW] = useState<MyWorker | null>(null);
+  const [pc, setPc] = useState<ConnectStatus | null>(null);
   useEffect(() => {
-    const load = () => api.myWorker().then(setW).catch(() => setW(null));
+    const load = () => {
+      api.myWorker().then(setW).catch(() => setW(null));
+      api.connectStatus().then(setPc).catch(() => setPc(null));
+    };
     load();
     const t = window.setInterval(load, 20000);
     return () => window.clearInterval(t);
   }, []);
   if (!w) return null;
-  // v0.92: 서버 호스팅 구독(브라우저 연결)이 있으면 그 상태를, 없으면 레거시 PC 워커 상태를 보여 준다
+  // 1.8.0: 내 PC(Connect)를 쓰면 그 PC 상태와 GPT·Claude 응답 확인 결과를, 아니면 서버 구독 · 레거시 워커 상태를 보여 준다
+  const selected = pc?.devices.find((d) => d.id === pc.route);
+  const pcOn = !!selected?.online;
   const hostedLabel = w.hosted?.active_label;
   const expired = (w.hosted?.expired ?? []).length > 0;
-  const on = !!hostedLabel || w.online;
-  const text = hostedLabel ? `내 AI 연결됨 (${hostedLabel} 구독)`
+  const on = pcOn || !!hostedLabel || w.online;
+  const text = pcOn ? `내 AI 연결됨 (내 PC)`
+    : selected ? "내 PC 꺼짐 · Connect 확인"
+    : hostedLabel ? `내 AI 연결됨 (${hostedLabel} 구독)`
     : w.online ? `내 AI 연결됨 (PC 워커 · ${w.active_label || "구독"})`
       : expired ? "내 AI 로그인 만료 · 재연결" : "내 AI 미연결";
+  const marks = pcOn ? (["codex", "claude"] as const).filter((k) => k === "codex" ? pc!.codex_allowed : pc!.claude_allowed)
+    : hostedLabel ? [w.hosted?.active_engine || ""] : [];
+  const checkTitle = (k: string) => {
+    const c = pc?.checks?.[k as "codex" | "claude"];
+    const name = k === "claude" ? "Claude" : "GPT";
+    return !c ? `${name} · 응답 확인 전` : c.ok ? `${name} · 답변 확인됨` : `${name} · ${c.detail}`;
+  };
   return (
     <button onClick={go} title="내 AI 연결 열기"
       className={`flex w-full items-center gap-2 rounded-sm px-1 py-1 text-left text-sm hover:bg-ink-850 ${on ? "text-emerald-400" : expired ? "text-amber-300" : "text-zinc-400"}`}>
-      <span className={`h-2 w-2 shrink-0 rounded-full ${on ? "bg-emerald-500" : expired ? "bg-amber-500" : "border border-zinc-500"}`} />
+      <span className={`h-2 w-2 shrink-0 rounded-full ${on ? "bg-emerald-500" : expired || selected ? "bg-amber-500" : "border border-zinc-500"}`} />
       <span className="truncate">{text}</span>
+      {marks.length > 0 && <span className="ml-auto inline-flex shrink-0 items-center gap-1">
+        {marks.map((k) => <span key={k} className={`relative ${pcOn && !pc?.checks?.[k as "codex" | "claude"]?.ok ? "opacity-50" : ""}`}>
+          <ProviderMark provider={k} size={16} title={pcOn ? checkTitle(k) : undefined} /></span>)}
+      </span>}
     </button>
   );
 }

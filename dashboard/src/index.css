@@ -80,7 +80,7 @@ body { font-family: theme("fontFamily.sans"); background: #09090B; color: #E4E4E
   --fc-button-bg-color: #141417; --fc-button-border-color: #2E2E34; --fc-button-text-color: #E4E4E7;
   --fc-button-hover-bg-color: #1A1A1E; --fc-button-hover-border-color: #3F3F46;
   --fc-button-active-bg-color: #E4E4E7; --fc-button-active-border-color: #E4E4E7;
-  --fc-highlight-color: rgba(228,228,231,0.08); --fc-now-indicator-color: #E94F45;
+  --fc-highlight-color: rgba(1,178,186,0.16); --fc-now-indicator-color: #E94F45;
   font-size: 1rem; color: #E4E4E7; }
 .fc .fc-toolbar-title { font-size: 1.2rem; font-weight: 600; color: #FAFAFA; }
 .fc .fc-button { font-size: 0.9333rem; border-radius: 2px; padding: 0.35rem 0.7rem; box-shadow: none !important; text-transform: none; }
@@ -207,6 +207,8 @@ body { font-family: theme("fontFamily.sans"); background: #09090B; color: #E4E4E
 /* 섹션·행 등장 (style={stagger(i)} 로 순차) */
 .rise { animation: rise var(--t-enter) var(--ease-out) both; }
 .overlay-in { animation: fade-in var(--t-base) var(--ease-out) both; }
+/* 1.8.0 달력 기간 요약 팝오버 */
+.range-pop { animation: rise var(--t-base) var(--ease-out) both; }
 .modal-in { animation: pop var(--t-enter) var(--ease-out) both; }
 
 /* 토스트: 오른쪽 아래에서 올라오고, 사라질 때 오른쪽으로 빠진다 */
