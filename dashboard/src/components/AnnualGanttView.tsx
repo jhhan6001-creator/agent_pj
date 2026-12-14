@@ -3,7 +3,8 @@
 //  - 행: 과제명 + 트랙 + 진행률 / 막대: 시작(첫 기록일) ~ 목표 종료(마지막 마일스톤 또는 헌장 목표 기간)
 //    완료 구간(진행률만큼 채움) · 잔여 구간(테두리) · 병목·지연 구간 앰버/레드 해칭 · 마일스톤 ◆ · 오늘 세로선
 //  - 모바일: 과제명 열 고정 + 12개월 가로 스크롤 + [1분기]…[4분기] [오늘] 점프
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+//  - 1.11.0: PC에서 타임라인을 끌면 그 기간 요약(RangeSummary)을 연다 — 월간 · 주간과 같은 동작
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { api, type AnnualPlan, type AnnualRow, type ProjectSegments } from "../api/client";
 import AdaptiveInspector from "./AdaptiveInspector";
@@ -29,7 +30,17 @@ export function barSpan(start: string, end: string, year: number): { left: numbe
   return { left: a * 100, width: Math.max(0.6, (b - a) * 100) };
 }
 
-export default function AnnualGanttView({ tick, onOpen, mobile, toast }: { tick: number; onOpen: (id: string) => void; mobile: boolean; toast: Toast }) {
+/** 연도 안 위치(0~1) → 'YYYY-MM-DD' (순수 함수) */
+export function fracDate(frac: number, year: number): string {
+  const day = Math.min(daysIn(year) - 1, Math.max(0, Math.floor(frac * daysIn(year))));
+  return new Date(Date.UTC(year, 0, 1 + day)).toISOString().slice(0, 10);
+}
+const nextDay = (iso: string) => new Date(Date.parse(iso + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
+
+export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }: {
+  tick: number; onOpen: (id: string) => void; mobile: boolean; toast: Toast;
+  onRange?: (start: string, end: string, x: number, y: number) => void;
+}) {
   const [year, setYear] = useState(new Date().getFullYear());
   const [plan, setPlan] = useState<AnnualPlan | null>(null);
   const [segs, setSegs] = useState<ProjectSegments[]>([]);
@@ -37,6 +48,9 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast }: { tick:
   const [track, setTrack] = useState("");
   const [sel, setSel] = useState<AnnualRow | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const [span, setSpan] = useState<{ a: number; b: number; x: number; y: number } | null>(null);
+  const swallowClick = useRef(false);
   const team = useTeamPeople(!!plan?.can_edit);
   const who = (email?: string) => personName(plan?.people, email);
   const setOwner = async (pid: string, email: string) => {
@@ -73,6 +87,43 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast }: { tick:
     window.setTimeout(() => jump(yearFrac(new Date().toLocaleDateString("sv-SE"), y) - 0.04), y !== year ? 400 : 0);
   };
 
+  // 1.11.0: 타임라인 끌기 → 기간 요약
+  const fracAt = (clientX: number) => {
+    const r = sheet.current?.getBoundingClientRect();
+    if (!r) return 0;
+    return Math.min(1, Math.max(0, (clientX - r.left - nameW) / Math.max(1, r.width - nameW)));
+  };
+  const startDrag = (e: RMouseEvent) => {
+    if (mobile || !onRange || e.button !== 0) return;
+    const r = sheet.current?.getBoundingClientRect();
+    if (!r || e.clientX < r.left + nameW) return;
+    const a = fracAt(e.clientX);
+    const sx = e.clientX;
+    let moved = false;
+    let cur = { a, b: a, x: e.clientX, y: e.clientY };
+    const move = (ev: MouseEvent) => {
+      if (!moved && Math.abs(ev.clientX - sx) < 6) return;
+      moved = true;
+      cur = { a, b: fracAt(ev.clientX), x: ev.clientX, y: ev.clientY };
+      setSpan(cur);
+    };
+    const up = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      document.documentElement.classList.remove("cal-span-dragging");
+      setSpan(null);
+      if (!moved) return;
+      swallowClick.current = true;
+      window.setTimeout(() => { swallowClick.current = false; }, 0);
+      const s0 = fracDate(Math.min(cur.a, cur.b), year);
+      const s1 = fracDate(Math.max(cur.a, cur.b), year);
+      onRange(s0, nextDay(s1), cur.x, cur.y);
+    };
+    e.preventDefault();
+    document.documentElement.classList.add("cal-span-dragging");
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
   const s = plan?.summary;
   const counter = (f: Filter, label: string, n: number | undefined, tone = "text-zinc-100") => (
     <button onClick={() => setFilter(filter === f ? "" : f)} aria-pressed={filter === f}
@@ -113,7 +164,20 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast }: { tick:
       )}
 
       <div ref={scroller} className="relative overflow-x-auto border border-line bg-ink-950" role="region" aria-label={`${year}년 연간 일정`}>
-        <div style={mobile ? { width: nameW + monthW * 12 } : { minWidth: 960 }}>
+        <div ref={sheet} className="relative" style={mobile ? { width: nameW + monthW * 12 } : { minWidth: 960 }}
+          onMouseDown={startDrag} onClickCapture={(e) => { if (swallowClick.current) { e.stopPropagation(); e.preventDefault(); } }}>
+          {span && (() => {
+            const lo = Math.min(span.a, span.b), hi = Math.max(span.a, span.b);
+            const d0 = fracDate(lo, year), d1 = fracDate(hi, year);
+            return <>
+              <div className="pointer-events-none absolute inset-y-0 z-[4] border-x border-brand bg-brand/10" aria-hidden
+                style={{ left: `calc(${nameW}px + (100% - ${nameW}px) * ${lo})`, width: `calc((100% - ${nameW}px) * ${hi - lo})` }} />
+              <div className="span-drag-tip mono" style={{ position: "fixed", left: Math.min(span.x + 14, window.innerWidth - 240), top: span.y + 16 }} role="status" aria-live="polite">
+                <span className="text-zinc-100">{d0.slice(5).replace("-", "/")} ~ {d1.slice(5).replace("-", "/")}</span>
+                <span className="text-zinc-400"> · {Math.round((Date.parse(d1) - Date.parse(d0)) / 86400000) + 1}일</span>
+              </div>
+            </>;
+          })()}
           {/* 월 머리글 */}
           <div className="sticky top-0 z-[2] flex h-9 border-b border-line bg-ink-900 text-xs text-zinc-400">
             <div className="sticky left-0 z-[3] flex shrink-0 items-center border-r border-line bg-ink-900 px-3" style={{ width: nameW }}>과제</div>

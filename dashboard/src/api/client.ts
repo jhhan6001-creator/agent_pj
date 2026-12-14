@@ -159,6 +159,20 @@ export interface ExecEvent {
   created_at: string;
 }
 
+// Platform 1.11.0 아이디어방 자유의견 · 내 AI 제안서
+export interface IdeaFile { name: string; stored: string; kind: "image" | "doc"; bytes: number; url: string }
+export interface IdeaNote {
+  id: number; project_id: string; author_email: string; author_name: string; body: string; files: IdeaFile[];
+  digest: string; provider: string; status: "waiting" | "running" | "done" | "error"; error: string;
+  created_at: string; digested_at: string; mine: boolean;
+}
+export interface IdeaDraft {
+  id: number; author_email: string; author_name: string; content_md: string; provider: string;
+  status: "running" | "done" | "error"; error: string; note_count: number; created_at: string; finished_at: string; version?: number;
+}
+export interface MyLlm { ready: boolean; reason: string; label: string; pc?: string; providers?: string[] }
+export interface IdeaRoom { notes: IdeaNote[]; drafts: IdeaDraft[]; my_llm: MyLlm; me: string; can_moderate: boolean }
+
 export interface BusEvent {
   type: "execution" | "progress" | "result" | "project" | "rules" | "rag" | "hello" | "audit"
     | "team_activity" | "milestones" | "permissions" | "cost_limit" | "bottleneck" | "worker";
@@ -640,6 +654,7 @@ export const api = {
   tracks: () => req<TrackInfo[]>("GET", "/api/tracks"),
   brief: (projectId: string) => req<BriefInfo>("GET", `/api/projects/${enc(projectId)}/brief`),
   regenerateBrief: (projectId: string) => req("POST", `/api/projects/${enc(projectId)}/brief/regenerate`),
+  renameProject: (projectId: string, name: string) => req<{ ok: boolean; project_name: string }>("PUT", `/api/projects/${enc(projectId)}/name`, { name }),
   promote: (projectId: string, track_type: string) =>
     req<{ status: string; thread_id: string }>("POST", `/api/projects/${enc(projectId)}/promote`, { track_type, run_research: true }),
   setTrack: (projectId: string, track_type: string) => req("PUT", `/api/projects/${enc(projectId)}/track`, { track_type }),
@@ -729,11 +744,23 @@ export const api = {
   recentEvents: (limit = 60) => req<ExecEvent[]>("GET", `/api/events?limit=${limit}`),
   uploadPhoto: (projectId: string, body: { name: string; data_url: string; caption: string }) =>
     req<{ ok: boolean; stored_name: string; slack: boolean }>("POST", `/api/projects/${enc(projectId)}/photos`, body),
+  ideaRoom: (projectId: string) => req<IdeaRoom>("GET", `/api/projects/${enc(projectId)}/idea`),
+  addIdeaNote: (projectId: string, body: { text: string; files: { name: string; data_url: string }[] }) =>
+    req<{ ok: boolean; id: number; digesting: boolean }>("POST", `/api/projects/${enc(projectId)}/idea/notes`, body),
+  digestIdeaNote: (projectId: string, id: number) => req("POST", `/api/projects/${enc(projectId)}/idea/notes/${id}/digest`),
+  deleteIdeaNote: (projectId: string, id: number) => req("DELETE", `/api/projects/${enc(projectId)}/idea/notes/${id}`),
+  ideaDraft: (projectId: string) => req<{ ok: boolean; id: number }>("POST", `/api/projects/${enc(projectId)}/idea/drafts`),
   promoteWith: (projectId: string, body: { track_type: string; run_research: boolean; project_code: string; brief_updates: Partial<Brief> }) =>
     req<{ status: string }>("POST", `/api/projects/${enc(projectId)}/promote`, body),
 };
 
 /** "10분 전" 같은 상대 시간 */
+/** 1.11.0: 과제 선택 목록 · 표에 쓰는 이름. 한글 이름을 먼저, 과제 코드는 뒤 괄호에 */
+export function projectLabel(p: { project_name?: string; project_code?: string }): string {
+  const name = p.project_name || "제목 미정 과제";
+  return p.project_code ? `${name} (${p.project_code})` : name;
+}
+
 export const fmtAgo = (iso?: string | null) => {
   if (!iso) return "기록 없음";
   const t = new Date(iso).getTime();

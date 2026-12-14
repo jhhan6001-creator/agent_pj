@@ -110,7 +110,7 @@ export default function PromoteModal({ projectId, onClose, toast, onDone }: {
           </div>
         )}
         <div className="flex shrink-0 items-center gap-2 border-t border-line px-5 py-3">
-          <span className="text-xs text-zinc-400">확정하면 아이디어방이 정식 과제(ACTIVE)로 바뀌고 Slack 채널에 알림이 갑니다.</span>
+          <span className="text-xs text-zinc-400">확정하면 정식 과제로 바뀌고 제안서 · 자유의견이 리서치 · 전문 에이전트에 넘어갑니다.</span>
           <button className="btn-ghost ml-auto" onClick={onClose} disabled={busy}>취소</button>
           <button className="btn-primary" disabled={busy || !d || !f.track || !f.title.trim()} onClick={submit}>정식 프로젝트 등록 및 Flow 시작</button>
         </div>

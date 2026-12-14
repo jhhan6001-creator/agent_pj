@@ -130,5 +130,5 @@ export const clean = (t?: string | null) => (t ?? "").replace(EMOJI, "").trim();
 export function GradeMark({ grade }: { grade: string }) {
   const tone = grade === "A" ? "text-zinc-100 border-zinc-400" : grade === "B" ? "text-zinc-300 border-zinc-600"
     : "text-amber-300/90 border-amber-700/70";
-  return <span className={`num inline-flex h-5 w-5 items-center justify-center rounded border text-xs font-semibold ${tone}`}>{grade}</span>;
+  return <span title={`${grade}등급`} aria-label={`${grade}등급`} className={`num inline-flex h-5 w-5 items-center justify-center rounded border text-xs font-semibold ${tone}`}>{grade}</span>;
 }

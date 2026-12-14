@@ -9,7 +9,7 @@ import AdminConsole from "./AdminConsole";
 type Sec = "inbox" | "ops";
 const BUCKETS: { id: string; label: string; hint: string }[] = [
   { id: "RETRIEVAL", label: "문헌 검색", hint: "문서를 못 찾았거나 잘못된 청크 → 동의어·약어 사전 확장" },
-  { id: "RESEARCH", label: "근거 빈약", hint: "Grade C 남발·핵심 논문/데이터시트 누락 → 필수 검색 기준 강화" },
+  { id: "RESEARCH", label: "근거 빈약", hint: "C등급 남발·핵심 논문/데이터시트 누락 → 필수 검색 기준 강화" },
   { id: "PLANNING", label: "기획·일정", hint: "불필요한 작업·일정 과소추정 → 트랙 WBS 주의점·일정 보정" },
   { id: "ENGINEERING", label: "설계 조건", hint: "기생 성분·온도 한계 누락 → 직군별 영구 체크리스트 규칙" },
 ];
@@ -62,7 +62,7 @@ export default function PipelineImprovePage({ projects, tick, toast, reloadProje
 
   return (
     <div className="space-y-5">
-      <PageHeader title="지식·기준 관리" desc="기술 검토의 '보완 필요'와 Slack 교정을 4대 유형으로 묶어 개선안을 제안합니다. 승인하면 문헌 검색 · 리서치 기준 · 일정 추정 · 체크리스트에 바로 반영됩니다. (팀장 전용)" />
+      <PageHeader title="지식·기준 관리" desc="반복되는 보완 요청을 묶어 기준 개선안 제안 · 팀장 승인 시 반영" />
       {kpis && (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Kpi label="기술 검토 1차 완료율 (30일)" value={pct(kpis.first_pass_rate)} sub={`검토 ${kpis.reviewed_tasks}건 기준`} />

@@ -113,7 +113,7 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
                 <AnimatedNumber value={pct} className="mono w-9 text-right" />%
               </span>
             </h3>
-            {data.milestones.length === 0 ? <div className="text-xs text-zinc-400">열린 마일스톤이 없습니다. Slack 에 "TODO: …" 또는 "[ ] …" 로 쓰면 자동 등록됩니다.</div> : (
+            {data.milestones.length === 0 ? <div className="text-xs text-zinc-400">열린 마일스톤 없음</div> : (
               <ul className="divide-y divide-line rounded-none border border-line">
                 {data.milestones.map((m) => <MilestoneRow key={m.id} m={m} name={name(m.project_id)} manage={!!manage}
                   onDone={() => act(() => api.updateItem(m.id, { status: "done" }), `완료: ${m.title}`)} />)}

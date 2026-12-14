@@ -100,7 +100,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
       );
     });
   } else if (inspect === "idea_rooms") {
-    body = ideas.length === 0 ? <Row><span className="text-zinc-400">아이디어방이 없습니다. [+ 새 아이디어방] 또는 Slack 새 채널로 시작하세요.</span></Row>
+    body = ideas.length === 0 ? <Row><span className="text-zinc-400">아이디어방이 없습니다.</span></Row>
       : ideas.map((p) => (
         <Row key={p.project_id}>
           <StatusMark shape="idle" className="text-zinc-500" title="아이디어방" />
@@ -136,7 +136,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
     const items = bottlenecks?.items ?? [];
     body = (
       <>
-        <div className="sec-d">지연 경과일(D+N)이 긴 순서입니다. 빨간 점은 팀장 개입 필요 또는 해소 예정일 초과입니다.</div>
+        <div className="sec-d">오래 걸린 순 · 빨간 점은 팀장 개입 필요</div>
         {items.length === 0 && <div className="px-4 py-6 text-center text-sm text-zinc-400"><GuideBottleneck size={240} /><p className="mt-2">지금 걸려 있는 병목·지연이 없습니다. 일이 막히면 아래 [병목·지연 보고]나 Slack에서 `@봇 병목 보고:`로 남기세요.</p></div>}
         {items.map((b) => (
           <div key={b.id} className="flex min-h-[3.4667rem] w-full items-start gap-3 px-4 py-3 text-sm">

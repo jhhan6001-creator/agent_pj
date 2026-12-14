@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, X } from "lucide-react";
 import { personName } from "./People";
-import { api, type AnnualRow, type CalEvent } from "../api/client";
+import { api, type AnnualRow, type CalEvent, projectLabel } from "../api/client";
 import { StatusMark } from "./Glyphs";
 
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
@@ -125,7 +125,7 @@ export default function RangeSummary({ start, end, x, y, pid, mobile, onClose, o
                   <tr key={r.project_id} className="border-t border-line">
                     <td className="py-1.5 pl-4 align-top">
                       <button className="inline-flex max-w-full items-center gap-1 text-left text-zinc-100 hover:underline" onClick={() => onOpen(r.project_id)}>
-                        <span className="truncate">{r.project_code ? `${r.project_code} ` : ""}{r.project_name}</span><ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{projectLabel(r)}</span><ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
                       </button>
                       <div className="mono text-xs text-zinc-400">{r.start} ~ {r.end}{r.estimated ? " (추정)" : ""}{inRange ? ` · 기간 내 마일스톤 ${inRange}` : ""}{r.owner_email ? ` · 담당 ${personName(people, r.owner_email)}` : ""}</div>
                     </td>

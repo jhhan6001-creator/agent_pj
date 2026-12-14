@@ -1,6 +1,6 @@
 // v0.91: 768px 미만이면 MobileAppShell(슬림 상단 헤더 + 하단 4탭 바 + 과제 전환 시트 + 빠른 입력 FAB)로 자동 분기
 // v0.85 좌측 사이드바(16rem) — "이지템 선행연구팀 AX" · 1px 헤어라인 분할 · 현황 홈/내 AI 연결은 전체 폭(bleed)
-// 메뉴: 현황 홈 · 일정·병목 달력 · 리서치·근거 DB · 지식·기준 관리(팀장) · 내 AI 연결 / 정식 과제 · 아이디어방 목록
+// 메뉴: 현황 홈 · 일정 및 달력 · 리서치·근거 DB · 지식·기준 관리(팀장) · 내 AI 연결 / 정식 과제 · 아이디어방 목록
 // 하단: 내 AI 워커 상태 · 실시간 연결 · 글자 크기 [기본 | 크게] · 사용자 · 팀원 뷰 미리보기
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CalendarDays, Database, Home, Lock, Plug, Sparkles } from "lucide-react";
@@ -111,7 +111,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
   const [font, setFont] = useFontSize();
   const menu: { r: Route; label: string; icon: typeof Home; show: boolean; lock?: boolean }[] = [
     { r: { page: "home" }, label: "현황 홈", icon: Home, show: true },
-    { r: { page: "calendar" }, label: "일정 · 병목 달력", icon: CalendarDays, show: can("view_milestones_meetings") },
+    { r: { page: "calendar" }, label: "일정 및 달력", icon: CalendarDays, show: can("view_milestones_meetings") },
     { r: { page: "research" }, label: "리서치 · 근거 DB", icon: Database, show: can("view_artifacts") },
     { r: { page: "improve" }, label: "지식·기준 관리", icon: Sparkles, show: isLead, lock: true },
     { r: { page: "models" }, label: "내 AI 연결", icon: Plug, show: can("use_personal_llm") },

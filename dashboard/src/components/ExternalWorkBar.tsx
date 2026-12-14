@@ -24,18 +24,13 @@ export default function ExternalWorkBar({ projectId, toast, onCommitted }: {
   const [busy, setBusy] = useState(false);
   const [f, setF] = useState({ stage: "research", title: "", content: "", client: "ChatGPT 웹", slack: true });
 
-  const copy = async (app?: "ChatGPT" | "Claude") => {
-    const tab = app ? window.open("about:blank", "_blank") : null;
-    if (tab) tab.opener = null;
+  // 1.11.0: 외부 채팅 바로가기 버튼은 없앴다. 아이디어방은 내 AI(개인 구독)로 앱 안에서 정리 · 제안서를 쓴다.
+  const copy = async () => {
     try {
       const { markdown } = await api.contextPack(projectId);
       if (!(await copyText(markdown))) throw new Error("복사할 수 없습니다. 클립보드 권한을 확인하세요.");
-      if (app && tab) {
-        tab.location.replace(app === "Claude" ? "https://claude.ai/new" : "https://chatgpt.com/");
-        setF(x => ({ ...x, client: app + " 웹" }));
-      }
-      toast(app && !tab ? "복사했습니다. 팝업이 차단돼 직접 채팅을 열어 주세요." : "과제 요약을 복사했습니다. 채팅창에 붙여 넣고 검토 후 보내세요.", "ok");
-    } catch (e: any) { tab?.close(); toast(e.message, "err"); }
+      toast("과제 요약을 복사했습니다.", "ok");
+    } catch (e: any) { toast(e.message, "err"); }
   };
   const commit = async () => {
     setBusy(true);
@@ -49,10 +44,7 @@ export default function ExternalWorkBar({ projectId, toast, onCommitted }: {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        {(["ChatGPT", "Claude"] as const).map(app =>
-          <button key={app} className="btn-ghost px-2.5 py-1 text-xs" onClick={() => copy(app)}
-            title="과제 요약을 클립보드에 복사하고 새 탭에서 열기">{app}로 이어가기</button>)}
-        <button className="btn-ghost px-2.5 py-1 text-xs" onClick={() => copy()} title="개요서 · 헌장 · 최신 산출물 요약 · 검증 근거를 마크다운으로 복사">
+        <button className="btn-ghost px-2.5 py-1 text-xs" onClick={copy} title="개요서 · 헌장 · 최신 산출물 요약 · 검증 근거를 마크다운으로 복사">
           <ClipboardCopy className="h-3.5 w-3.5" />요약 복사
         </button>
         {can("commit_external_work") && (

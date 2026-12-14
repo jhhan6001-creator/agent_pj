@@ -4,7 +4,7 @@
 //  - [10초 음성 메모]: 브라우저 음성 인식으로 받아 적고, 규칙 기반(모델 호출 없음)으로 병목 보고 / 아이디어방 메모로 정리
 import { useEffect, useRef, useState } from "react";
 import { Camera, Mic, Square } from "lucide-react";
-import { api, type Bottleneck, type Project } from "../api/client";
+import { api, type Bottleneck, type Project, projectLabel } from "../api/client";
 import MobileBottomSheet from "./MobileBottomSheet";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
@@ -46,7 +46,7 @@ function ProjectSelect({ value, onChange, projects, ideasOnly = false }: { value
     <label className="block"><span className="label">{ideasOnly ? "아이디어방" : "과제 (스레드에 첨부)"}</span>
       <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">선택하세요</option>
-        {list.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_code ? `${p.project_code} ` : ""}{p.project_name}</option>)}
+        {list.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
       </select></label>
   );
 }
@@ -83,7 +83,7 @@ export function FieldCapture({ open, onClose, projects, toast, onDone }: { open:
         {photo && <img src={photo.data} alt="첨부할 사진 미리보기" className="max-h-56 w-full border border-line object-contain" />}
         <textarea className="input h-20" value={caption} onChange={(e) => setCaption(e.target.value)} maxLength={500}
           placeholder="무엇을 찍었는지 (예: 2차 시제품 RF 출력 파형, 3 W · 1 MHz)" />
-        <p className="text-xs text-zinc-400">과제 입력 자료에 저장하고 과제 스레드에 알립니다. 지식창고 검색 등록은 PC에서 자료 등록으로 진행하세요.</p>
+        <p className="text-xs text-zinc-400">과제 자료에 저장 · 스레드에 알림</p>
       </div>
     </MobileBottomSheet>
   );

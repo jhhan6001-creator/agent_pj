@@ -2,6 +2,7 @@
 //  1) 전체 테마 프리셋 4종  2) 에이전트별 색 · 소품 · 표시 별명  3) 개인 아바타(PNG·JPG·GIF·SVG ≤512KB → 64×64 PNG)
 //  저장하면 내 계정(이메일)에만 적용되고 PC·모바일 어디서 접속해도 같게 보인다. 다른 팀원 화면은 바뀌지 않는다.
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Upload, X } from "lucide-react";
 import type { AgentLook, OfficePreset, UiPrefs } from "../api/client";
 import { useUiPrefs } from "../hooks/useUiPrefs";
@@ -91,7 +92,7 @@ function Body({ draft, setDraft, toast }: { draft: UiPrefs; setDraft: (p: UiPref
               <input className="input" maxLength={12} value={cur.nickname ?? ""} placeholder={meta.label}
                 onChange={(e) => patch({ nickname: e.target.value })} /></label>
             <div>
-              <div className="mb-1 text-xs text-zinc-400">내 이미지로 바꾸기 (PNG·JPG·GIF·SVG, 512KB 이하 → 64×64로 줄여 저장. GIF 는 첫 장면만)</div>
+              <div className="mb-1 text-xs text-zinc-400">내 이미지 (512KB 이하)</div>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="btn-ghost touch cursor-pointer"><Upload className="h-4 w-4" />이미지 선택
                   <input type="file" className="sr-only" accept="image/png,image/jpeg,image/gif,image/svg+xml,image/webp"
@@ -102,7 +103,7 @@ function Body({ draft, setDraft, toast }: { draft: UiPrefs; setDraft: (p: UiPref
           </div>
         </div>
       </fieldset>
-      <p className="text-xs text-zinc-400">내 계정에만 저장됩니다. PC와 모바일에서 같게 보이고, 다른 팀원 화면은 바뀌지 않습니다.</p>
+      <p className="text-xs text-zinc-400">내 화면에만 적용</p>
     </div>
   );
 }
@@ -130,7 +131,8 @@ export default function CharacterCustomizer({ open, onClose, mobile, toast }: { 
     </MobileBottomSheet>;
   }
   if (!open) return null;
-  return (
+  // 사무실 캐릭터 층(z-index)과 섞이지 않도록 body 바로 아래에 띄운다
+  return createPortal(
     <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-label="캐릭터 꾸미기" className="modal-in flex max-h-[90vh] w-[760px] max-w-full flex-col border border-line-inspect bg-ink-900">
         <div className="flex h-12 shrink-0 items-center border-b border-line px-5">
@@ -140,6 +142,7 @@ export default function CharacterCustomizer({ open, onClose, mobile, toast }: { 
         <div className="min-h-0 flex-1 overflow-y-auto"><Body draft={draft} setDraft={setDraft} toast={toast} /></div>
         <div className="shrink-0 border-t border-line px-5 py-3">{footer}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

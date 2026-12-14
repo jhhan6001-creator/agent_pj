@@ -52,7 +52,7 @@ export default function CostPanel({ tick, projects }: { tick: number; projects: 
   useEffect(() => { api.costs(days).then(setCosts).catch(() => setCosts(null)); }, [days, tick]);
   const daily: Record<string, any>[] = useMemo(() => (costs?.daily ?? []).map((d) => ({ ...d, day: String(d.day).slice(5) })), [costs]);
   const presentProviders = PROVIDERS.filter((p) => daily.some((d) => (d[`${p.key}_tokens`] ?? 0) > 0));
-  const projName = (id: string) => projects.find((p) => p.project_id === id)?.project_name ?? id;
+  const projName = (id: string) => projects.find((p) => p.project_id === id)?.project_name ?? "제목 미정 과제";
   return (
     <Card title="LLM 비용 관제" icon={<CircleDollarSign className="h-4 w-4 text-zinc-400" />}
       right={

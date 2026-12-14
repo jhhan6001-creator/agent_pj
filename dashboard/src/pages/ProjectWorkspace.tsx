@@ -3,7 +3,7 @@
 // v0.8: 상단 [내 AI용 컨텍스트 복사] · [외부 작업 결과 붙여넣기 & 커밋], 아이디어방은 [정식 프로젝트 발의] 모달
 // 아이디어방(IDEA)이면 개요서 + [정식 과제 발의] 패널, 정식 과제면 트랙 변경 · 모범 과제 등록 (팀장)
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Pencil, RefreshCw, Send } from "lucide-react";
+import { Check, CheckCircle2, Pencil, RefreshCw, Send, X } from "lucide-react";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { MemoSheet } from "../components/MobileBottomSheet";
 import { api, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type Project, type TrackInfo } from "../api/client";
@@ -16,6 +16,8 @@ import ArtifactStudio from "./ArtifactStudio";
 import ArtifactLibrary from "./ArtifactLibrary";
 import LivePipeline from "./LivePipeline";
 import { TrackLabel } from "../components/Glyphs";
+import AiWorking from "../components/AiWorking";
+import IdeaRoomPanel from "../components/IdeaRoomPanel";
 
 type Sub = "brief" | "spec" | "files" | "flow";
 
@@ -37,6 +39,16 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const mobile = useIsMobile();
   const [reviseOpen, setReviseOpen] = useState(false);
   const [gateBusy, setGateBusy] = useState(false);
+  // 1.11.0: AI 작업 진행 표시 — 누른 순간부터 끝날 때까지
+  const [job, setJob] = useState<{ title: string; since: number } | null>(null);
+  const [editName, setEditName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!job) return;
+    const ended = progress.some((e) => e.project_id === projectId && (e.type === "result" || (e.type === "project" && e.message === "개요서 갱신"))
+      && Date.parse(e.created_at || "") >= job.since - 1000);
+    if (ended) setJob(null);
+  }, [progress, job, projectId]);
+  useEffect(() => { if (!job) return; const t = window.setTimeout(() => setJob(null), 10 * 60 * 1000); return () => window.clearTimeout(t); }, [job]);
 
   const load = useCallback(() => {
     api.flow(projectId).then((f) => { setFlow(f); setErr(""); }).catch((e) => setErr(e.message));
@@ -51,6 +63,13 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const name = info?.project_name || project?.project_name || "과제";
   const step = flow ? Math.min(flow.current_index + 1, flow.stages.length) : 0;
   const busy = project?.busy || info?.busy;
+  const working = job ?? (busy ? { title: "AI가 이 과제를 처리하는 중", since: Date.parse(project?.updated_at || "") || Date.now() } : null);
+  const saveName = async () => {
+    const v = (editName ?? "").trim();
+    if (!v) return;
+    try { await api.renameProject(projectId, v); toast("과제 이름을 바꿨습니다.", "ok"); setEditName(null); reload(); load(); }
+    catch (e: any) { toast(e.message, "err"); }
+  };
 
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     try { await fn(); toast(ok, "ok"); reload(); load(); } catch (e: any) { toast(e.message, "err"); }
@@ -79,18 +98,28 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     <div className={`space-y-5 ${thumbBar ? "pb-20" : ""}`}>
       <header className="space-y-3">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="page-t">{name}</h1>
+          {editName === null ? (
+            <h1 className="page-t inline-flex items-baseline gap-2">{name}
+              {can("run_commands") && <button className="self-center text-zinc-500 hover:text-zinc-200" aria-label="과제 이름 고치기" title="과제 이름 고치기"
+                onClick={() => setEditName(name)}><Pencil className="h-4 w-4" /></button>}</h1>
+          ) : (
+            <span className="flex items-center gap-1.5">
+              <input autoFocus className="input h-10 w-[22rem] max-w-full text-lg" maxLength={80} value={editName} aria-label="과제 이름"
+                onChange={(e) => setEditName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") saveName(); if (e.key === "Escape") setEditName(null); }} />
+              <button className="btn-primary px-2" onClick={saveName} aria-label="이름 저장"><Check className="h-4 w-4" /></button>
+              <button className="btn-ghost px-2" onClick={() => setEditName(null)} aria-label="취소"><X className="h-4 w-4" /></button>
+            </span>
+          )}
           {project?.channel_name && <span className="text-sm text-zinc-400">{project.channel_name}</span>}
           {info?.project_code && <span className="num text-sm text-zinc-400">{info.project_code}</span>}
         </div>
-        <p className="page-d">{incubating ? "정식 과제 전, 이슈와 자료를 자유롭게 공유·논의하는 아이디어방입니다." : "이 과제의 개요서 · 근거 · 산출물 · AI 분석 흐름을 단계별로 확인하고 승인합니다."}
+        <p className="page-d">{incubating ? "의견과 자료를 모아 제안서로 키우는 아이디어방" : "개요서 · 근거 · 산출물 · AI 분석 흐름"}
           {project?.bottleneck_tag && <span className={`bn-tag ml-2 ${project.bottleneck_alert === "red" ? "bn-tag-red" : ""}`}>{project.bottleneck_tag}</span>}</p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-400">
           <span className="inline-flex items-center gap-1.5">트랙: {incubating ? <span className="text-zinc-200">미확정 (아이디어방)</span> : <TrackLabel className="text-zinc-200" type={project?.track_type} name={flow?.track_name ?? project?.track_name} />}</span>
           {project?.release && <span title={project.release.build || undefined}>생성 당시 Platform v{project.release.platform_version} · AX Engine v{project.release.engine_version}</span>}
           {incubating ? <span className="text-zinc-400">아이디어방 단계</span>
             : <span className="flex items-center gap-2">{project && <SignalBadge signal={project.signal} />}<span className="num text-zinc-400">({step}/{flow?.stages.length ?? 0}단계)</span></span>}
-          {busy && <span className="text-zinc-300">실행 중</span>}
           {project?.updated_at && <span className="text-zinc-400">갱신 {fmtAgo(project.updated_at)}</span>}
           {project?.main_channel_id && project.thread_ts && (
             <a className="btn-ghost" target="_blank" rel="noreferrer"
@@ -99,27 +128,25 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
           {(info?.canvas_url || project?.canvas_url) && (
             <a className="btn-ghost" target="_blank" rel="noreferrer" href={info?.canvas_url || project?.canvas_url}>Slack Canvas</a>
           )}
-          <div className="ml-auto"><ExternalWorkBar projectId={projectId} toast={toast} onCommitted={() => { reload(); load(); }} /></div>
+          {!incubating && <div className="ml-auto"><ExternalWorkBar projectId={projectId} toast={toast} onCommitted={() => { reload(); load(); }} /></div>}
         </div>
         {!incubating && <TrackStepper flow={flow} />}
+        {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} />}
       </header>
 
       {incubating && (
         <Card>
           <div className="flex flex-wrap items-end gap-3 px-5 py-4">
             <div className="min-w-[240px] flex-1">
-              <div className="text-sm font-medium text-zinc-100">아이디어방 · 자유 논의</div>
-              <div className="mt-0.5 text-xs text-zinc-400">
-                무거운 자동 분석 단계는 실행하지 않습니다. Slack 에서 자연스럽게 대화하거나 <span className="mono">@봇 요약</span> · <span className="mono">@봇 기술 제안</span> 으로 아이디어를 다듬고,
-                준비되면 팀장이 [정식 프로젝트 등록] 으로 개요(설명 · 필요성 · 목적 · 산출물)를 확정해 정식 과제로 전환합니다.
-              </div>
+              <div className="text-sm font-medium text-zinc-100">아이디어방</div>
+              <div className="mt-0.5 text-xs text-zinc-400">발의하면 리서치 · 전문 에이전트가 제안서를 이어 받습니다.</div>
             </div>
             <select className="input w-56" value={track} onChange={(e) => setTrack(e.target.value)} disabled={!can("approve_gates")}>
               {tracks.map((t) => <option key={t.track_type} value={t.track_type}>{t.name}{t.track_type === info?.brief?.recommended_track ? " (추천)" : ""}</option>)}
             </select>
             {can("run_commands") && (
               <button className="btn-ghost" disabled={!!busy}
-                onClick={() => act(() => api.regenerateBrief(projectId), "개요서를 다시 만들고 있습니다.")}>
+                onClick={() => { setJob({ title: "AI가 개요서를 다시 만드는 중", since: Date.now() }); act(() => api.regenerateBrief(projectId), "개요서를 다시 만들기 시작했습니다."); }}>
                 <RefreshCw className="h-4 w-4" />개요서 다시 만들기
               </button>
             )}
@@ -151,19 +178,20 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
 
       {curSub === "brief" && (
         <div className="space-y-5">
-          <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          {incubating && <IdeaRoomPanel projectId={projectId} tick={tick} progress={progress} toast={toast} />}
+          <div className={`grid gap-5 ${incubating ? "" : "xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"}`}>
             <Card title="프로젝트 개요서" right={info?.brief?.updated_at ? <span className="text-xs font-normal text-zinc-400">{fmtAgo(info.brief.updated_at)} 갱신</span> : null}>
               <div className="px-5 py-4">
                 {info?.brief && Object.keys(info.brief).length
                   ? <BriefView brief={info.brief} tracks={tracks} />
-                  : <Empty>아직 개요서가 없습니다. Slack 스레드의 논의를 바탕으로 이 화면에서 개요서를 갱신할 수 있습니다.</Empty>}
+                  : <Empty>아직 개요서가 없습니다. 「개요서 다시 만들기」로 만드세요.</Empty>}
               </div>
             </Card>
-            <div className="space-y-5">
-              {can("run_commands") && (
+            <div className={incubating ? "hidden" : "space-y-5"}>
+              {can("run_commands") && !incubating && (
                 <Card title="과제 지시">
                   <div className="flex gap-2 px-4 py-3">
-                    <input className="input" placeholder={incubating ? "예: 경쟁사 스펙도 정리해서 개요서에 반영해줘" : "예: PoC 제안서 만들어줘 / 회로 BOM 검토해줘"}
+                    <input className="input" placeholder="예: PoC 제안서 만들어줘 / 회로 BOM 검토해줘"
                       value={msg} onChange={(e) => setMsg(e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Enter" && msg.trim()) { act(() => api.command(projectId, msg.trim()), "지시를 보냈습니다."); setMsg(""); } }} />
                     <button aria-label="지시 보내기" className="btn-primary" disabled={!msg.trim() || !!busy}
@@ -176,7 +204,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               {!incubating && can("manage_rules") && (
                 <Card title="표준 레퍼런스 과제로 지정">
                   <div className="space-y-2 px-4 py-3">
-                    <div className="text-xs text-zinc-400">완료된 과제의 개요서 · 트랙 · 실제 작업/소요일정 · 근거 매트릭스를 저장해, 다음 아이디어방 개요서의 기준선으로 씁니다.</div>
+                    <div className="text-xs text-zinc-400">다음 아이디어방 개요서의 기준선으로 씁니다.</div>
                     <textarea className="input h-16" placeholder="핵심 시사점 (예: GaN 보드 외주 리드타임 3주, 프로브 접지 길이 주의)"
                       value={lessons} onChange={(e) => setLessons(e.target.value)} />
                     <button className="btn-ghost" onClick={() => act(() => api.addGolden(projectId, lessons), "표준 레퍼런스 과제로 지정했습니다.")}>표준 레퍼런스 과제로 지정</button>
@@ -186,8 +214,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             </div>
           </div>
           {can("view_artifacts") && !incubating && (
-            <Card title="근거 매트릭스 (Evidence Table)" right={<span className="num text-xs font-normal text-zinc-400">
-              검증 {verified.length} · A {verified.filter((e) => e.evidence_grade === "A").length} · B {verified.filter((e) => e.evidence_grade === "B").length} · C {verified.filter((e) => e.evidence_grade === "C").length}
+            <Card title="근거 매트릭스" right={<span className="num text-xs font-normal text-zinc-400">
+              검증 {verified.length} · A등급 {verified.filter((e) => e.evidence_grade === "A").length} · B등급 {verified.filter((e) => e.evidence_grade === "B").length} · C등급 {verified.filter((e) => e.evidence_grade === "C").length}
             </span>}>
               <EvidenceTable items={evs} />
             </Card>

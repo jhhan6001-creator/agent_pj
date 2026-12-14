@@ -1,6 +1,6 @@
 // v0.85 표준 레퍼런스 과제 (구 '모범 과제' golden_cases) — 팀원 전원 열람 / 지정 · 해제는 팀장
 import { useCallback, useEffect, useState } from "react";
-import { api, type GoldenCase, type Project } from "../api/client";
+import { api, type GoldenCase, type Project, projectLabel } from "../api/client";
 import { Empty, SectionHead } from "./ui";
 import { TrackLabel } from "./Glyphs";
 
@@ -20,7 +20,7 @@ export default function ReferenceCases({ tick, projects, onOpen, toast }: { tick
   return (
     <div className="border border-line bg-ink-900">
       <SectionHead title={`표준 레퍼런스 과제 (${items.length})`}
-        desc="완료된 우수 과제의 기획 구조 · 작업 분해 · 실제 일정입니다. 새 아이디어방 개요서와 일정 추정의 기준선으로 씁니다." />
+        desc="완료 과제의 구조 · 일정 기준선" />
       {items.length === 0 ? <Empty>지정된 표준 레퍼런스 과제가 없습니다.{canManage ? " 아래에서 완료된 과제를 지정하세요." : ""}</Empty> : (
         <table className="m-cards w-full table-fixed text-sm">
           <thead className="border-b border-line">
@@ -48,7 +48,7 @@ export default function ReferenceCases({ tick, projects, onOpen, toast }: { tick
             <select className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
               <option value="">과제 선택</option>
               {projects.filter((p) => p.lifecycle_stage !== "IDEA").map((p) => (
-                <option key={p.project_id} value={p.project_id}>{p.project_code ? `${p.project_code} ` : ""}{p.project_name}</option>))}
+                <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>))}
             </select></label>
           <label className="block min-w-[18rem] flex-1"><span className="label">핵심 시사점</span>
             <input className="input" value={lessons} onChange={(e) => setLessons(e.target.value)} placeholder="예: 기구 협의는 착수 1주 차에 잡아야 일정이 맞는다" /></label>
