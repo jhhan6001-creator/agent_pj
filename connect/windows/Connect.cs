@@ -24,6 +24,7 @@ using System.Windows.Forms;
 internal sealed class Payload {
     [DataMember(EmitDefaultValue=false)] public string action;
     [DataMember(EmitDefaultValue=false)] public string answer;
+    [DataMember(EmitDefaultValue=false)] public string reason;
     [DataMember] public string hostname = Environment.MachineName;
     [DataMember] public string version = DeviceApi.Version;
 }
@@ -32,7 +33,6 @@ internal sealed class Payload {
 internal sealed class Reply {
     [DataMember] public string latest;
     [DataMember] public string dashboard;
-    [DataMember] public bool reporting;
     [DataMember] public string job;
     [DataMember] public string provider;
     [DataMember] public string prompt;
@@ -40,6 +40,7 @@ internal sealed class Reply {
     [DataMember] public string token;
     [DataMember] public bool ok;
     [DataMember] public bool check;
+    [DataMember] public bool? check_ok;
     [DataMember] public string package;
     [DataMember] public string sha256;
     [DataMember] public long size;
@@ -67,12 +68,6 @@ internal sealed class AccountReport {
     [DataMember] public AccountItem[] items;
 }
 
-[DataContract]
-internal sealed class ProviderReport {
-    [DataMember] public string provider;
-    [DataMember] public string status;
-}
-
 internal sealed class UpdateHttpError : IOException {
     public readonly HttpStatusCode Status;
     public UpdateHttpError(HttpStatusCode status) { Status = status; }
@@ -93,13 +88,12 @@ internal static class DeviceApi {
         return url.GetLeftPart(UriPartial.Authority);
     }
 
-    public static async Task<Reply> Post(string origin, string action, string secret, string decision = null, string answer = null, ProviderReport report = null, AccountReport accounts = null) {
+    public static async Task<Reply> Post(string origin, string action, string secret, string decision = null, string answer = null, AccountReport accounts = null, string reason = null) {
         using (var request = new HttpRequestMessage(HttpMethod.Post, Origin(origin) + "/api/worker/connect/" + action)) {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret);
             using (var buf = new MemoryStream()) {
                 if (accounts != null) new DataContractJsonSerializer(typeof(AccountReport)).WriteObject(buf, accounts);
-                else if (report != null) new DataContractJsonSerializer(typeof(ProviderReport)).WriteObject(buf, report);
-                else new DataContractJsonSerializer(typeof(Payload)).WriteObject(buf, new Payload { action=decision, answer=answer });
+                else new DataContractJsonSerializer(typeof(Payload)).WriteObject(buf, new Payload { action=decision, answer=answer, reason=reason });
                 request.Content = new ByteArrayContent(buf.ToArray());
                 request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
             }
@@ -110,7 +104,7 @@ internal static class DeviceApi {
                 using (var stream = await response.Content.ReadAsStreamAsync()) {
                     var result = (Reply)new DataContractJsonSerializer(typeof(Reply)).ReadObject(stream);
                     if (result == null ||
-                        ((action == "disconnect" || decision != null || report != null || accounts != null) ? !result.ok : String.IsNullOrEmpty(result.email)) ||
+                        ((action == "disconnect" || decision != null || accounts != null) ? !result.ok : String.IsNullOrEmpty(result.email)) ||
                         (action == "claim" && !Regex.IsMatch(result.token ?? "", @"^rdc_[a-zA-Z0-9_-]{43}$")))
                         throw new InvalidDataException();
                     return result;
@@ -297,9 +291,6 @@ internal sealed class ConnectWindow : Form {
     readonly TextBox server = new TextBox { Text = CompanyServer };
     readonly TextBox code = new TextBox { MaxLength = 32, UseSystemPasswordChar = true };
     readonly Button action = new Button { FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(22,82,159), ForeColor = Color.White };
-    readonly Button reportProvider = new Button { Text = "AI 상태 확인 및 공유", FlatStyle = FlatStyle.Flat };
-    readonly Button checkJob = new Button { Text = "AI 요청 확인", FlatStyle = FlatStyle.Flat };
-    readonly Button forget = new Button { Text = "이 PC에서만 삭제", FlatStyle = FlatStyle.Flat };
     readonly Label state = new Label();
     readonly Label detail = new Label();
     readonly Label updateState = new Label();
@@ -337,7 +328,10 @@ internal sealed class ConnectWindow : Form {
     const string PrefsKey = @"Software\Easytem\RD-AX Connect";
     const string Product = "RD-AX Connect";
     string dashboard = CompanyDashboard;
-    bool exiting, reporting, online, hasPendingJob;
+    bool exiting, online, hasPendingJob, checkingRegistration, resetIncomplete;
+    CancellationTokenSource registration = new CancellationTokenSource();
+    string resetMessage;
+    Form pendingReview;
     string latestRelease;
     string updateMessage = "서버에 연결되면 업데이트를 확인합니다.";
     DateTime nextAutomaticCheckUtc = DateTime.MinValue;
@@ -432,12 +426,18 @@ internal sealed class ConnectWindow : Form {
         };
         tray.BalloonTipClicked += delegate { RestoreWindow(); };
         tray.Visible = true;
-        FormClosed += delegate { tray.Visible = false; tray.Dispose(); menu.Dispose(); appIcon.Dispose(); };
+        FormClosed += delegate {
+            registration.Cancel();
+            registration.Dispose();
+            tray.Visible = false;
+            tray.Dispose();
+            menu.Dispose();
+            appIcon.Dispose();
+        };
         Resize += delegate { if (WindowState == FormWindowState.Minimized) Hide(); };
     }
 
     void SyncRelease(Reply result) {
-        reporting = result.reporting;
         dashboard = String.IsNullOrEmpty(result.dashboard) && DeviceApi.Origin(server.Text) == CompanyServer
             ? CompanyDashboard : result.dashboard;
         if (latestRelease != result.latest) {
@@ -510,15 +510,8 @@ internal sealed class ConnectWindow : Form {
         Put(server, 123, 30);
         Put(detail, 163, 24);
         Put(code, 194, 30);
-        Put(checkJob, 194, 38);
-        checkJob.Width = 220;
-        reportProvider.SetBounds(256, 194, 220, 38);
-        Controls.Add(reportProvider);
         Put(state, 245, 62);
         Put(action, 311, 37);
-        action.Width = 220;
-        forget.SetBounds(256, 311, 220, 37);
-        Controls.Add(forget);
         Put(web, 360, 37);
         web.Width = 220;
         updateButton.SetBounds(256, 360, 220, 37);
@@ -530,27 +523,20 @@ internal sealed class ConnectWindow : Form {
         Controls.Add(autoUpdate);
         Put(Caption("창을 닫아도 트레이에서 계속 실행됩니다."), 510, 25);
         if (!SystemInformation.HighContrast) {
-            checkJob.BackColor = ConnectVisuals.Blue;
-            checkJob.ForeColor = Color.White;
-            foreach (var button in new[] { reportProvider, forget, web, updateButton })
+            foreach (var button in new[] { web, updateButton })
                 button.BackColor = Color.White;
         } else {
             action.BackColor = SystemColors.Control;
             action.ForeColor = SystemColors.ControlText;
         }
-        reportProvider.Click += async delegate { await ReportProvider(); };
-        checkJob.Click += async delegate { await CheckJob(); };
         Put(action, 223, 40);
         Put(state, 277, 51);
-        Put(forget, 329, 32);
         ConfigureTray();
         action.Click += async delegate {
-            if (token == null) await UpdateDevice("claim");
+            if (token == null && (resetIncomplete || File.Exists(KeyPath)))
+                ClearDevice("이 PC의 저장 정보를 초기화했습니다. 새 코드로 연결하세요.");
+            else if (token == null) await UpdateDevice("claim");
             else if (Confirm("이 PC의 서버 등록과 저장된 인증 정보를 삭제할까요?")) await UpdateDevice("disconnect");
-        };
-        forget.Click += delegate {
-            if (Confirm("서버 등록은 유지됩니다. 대시보드에서도 해제하세요.\n이 PC의 인증 정보만 삭제할까요?"))
-                ClearDevice("이 PC에서 삭제했습니다. 대시보드 등록도 확인하세요.");
         };
         Shown += async delegate {
             try {
@@ -578,7 +564,11 @@ internal sealed class ConnectWindow : Form {
                 Render("저장 정보를 읽을 수 없습니다. 삭제 후 다시 등록하세요.", false);
             }
         };
-        timer.Tick += async delegate { await UpdateDevice("ping"); };
+        timer.Tick += async delegate {
+            if (checkingRegistration) return;
+            if (busy) await CheckRegistration();
+            else await UpdateDevice("ping");
+        };
         FormClosing += delegate(object sender, FormClosingEventArgs e) {
             if (!exiting && e.CloseReason == CloseReason.UserClosing) {
                 e.Cancel = true;
@@ -597,11 +587,6 @@ internal sealed class ConnectWindow : Form {
         server.ReadOnly = busy || token != null;
         code.Enabled = !busy;
         code.Visible = token == null;
-        checkJob.Visible = token != null;
-        checkJob.Enabled = !busy;
-        reportProvider.Visible = token != null;
-        reportProvider.Enabled = !busy && reporting;
-        reportProvider.Text = reporting ? "AI 상태 확인 및 공유" : "상태 공유 꺼짐";
         web.Enabled = !busy && !String.IsNullOrEmpty(dashboard);
         web.Text = token == null ? "대시보드에서 코드 받기" : "대시보드 열기";
         connectionBadge.Text = token == null ? "미등록" : online ? "온라인" : "연결 확인 중";
@@ -613,15 +598,13 @@ internal sealed class ConnectWindow : Form {
         }
         summary.Text = "v" + DeviceApi.Version + " · " + (token == null ? "미등록" : busy ? "처리 중" : online ? "연결됨" : "확인 중");
         tray.Text = Product + " " + summary.Text;
-        detail.Text = token == null ? "일회용 연결 코드" : "등록된 PC  ·  " + (online ? "온라인" : "연결 확인 중");
+        detail.Text = token == null ? "일회용 연결 코드" : "대시보드에서 보낸 요청이 이곳에 표시됩니다.";
         action.Enabled = !busy;
-        action.Text = token == null ? "이 PC 연결" : "등록 해제";
-        forget.Visible = File.Exists(KeyPath);
-        forget.Enabled = !busy;
+        action.Text = token != null ? "등록 해제" : (resetIncomplete || File.Exists(KeyPath)) ? "저장 정보 초기화" : "이 PC 연결";
         state.ForeColor = SystemInformation.HighContrast ? SystemColors.WindowText :
             online ? Color.FromArgb(0, 87, 58) : ConnectVisuals.Slate;
-        state.Text = message;
-        timer.Enabled = !busy && token != null;
+        state.Text = token == null && resetMessage != null ? resetMessage : message;
+        timer.Enabled = token != null;
         RenderUpdateStatus();
     }
 
@@ -632,16 +615,49 @@ internal sealed class ConnectWindow : Form {
         autoUpdate.Enabled = !busy;
     }
 
+    const string RevokedMessage = "등록이 해제되었습니다. 대시보드에서 새 연결 코드를 받아 주세요.";
+
     void ClearDevice(string message) {
         token = null;
+        registration.Cancel();
+        if (pendingReview != null) pendingReview.DialogResult = DialogResult.Cancel;
+        server.Text = CompanyServer;
         dashboard = CompanyDashboard;
-        reporting = false;
-        hasPendingJob = false;
-        latestRelease = null;
-        nextAutomaticCheckUtc = DateTime.MinValue;
-        try { File.Delete(KeyPath); }
-        catch { message = "저장 파일을 삭제할 수 없습니다. 폴더 권한을 확인하세요."; }
-        Render(message, false);
+        code.Clear();
+        hasPendingJob = dispatch = autoNext = false;
+        notifiedJob = latestRelease = lastNote = autoProvider = null;
+        autoUntil = lastNoteUntil = nextAutomaticCheckUtc = DateTime.MinValue;
+        updateMessage = "서버에 연결되면 업데이트를 확인합니다.";
+        resetMessage = message;
+        resetIncomplete = !RegistrationFiles.Reset(directory);
+        if (resetIncomplete)
+            resetMessage = "저장 정보를 모두 지우지 못했습니다. Windows 폴더 권한을 확인하세요.";
+        Render(resetMessage, false);
+    }
+
+    async Task<Reply> RegisteredPost(string origin, string action, string decision = null, string answer = null,
+                                     AccountReport accounts = null, string reason = null) {
+        string secret = token;
+        if (secret == null) return null;
+        var result = await DeviceApi.Post(origin, action, secret, decision, answer, accounts, reason);
+        if (token != secret) return null;
+        if (result == null) ClearDevice(RevokedMessage);
+        return result;
+    }
+
+    async Task CheckRegistration() {
+        if (checkingRegistration || token == null) return;
+        checkingRegistration = true;
+        try {
+            await RegisteredPost(DeviceApi.Origin(server.Text), "ping");
+        } catch (HttpRequestException) {
+            // A network failure alone does not revoke a valid device.
+        } catch (TaskCanceledException) {
+        } catch (IOException) {
+        } catch (SerializationException) {
+        } finally {
+            checkingRegistration = false;
+        }
     }
 
     async Task UpdateDevice(string mode) {
@@ -652,6 +668,7 @@ internal sealed class ConnectWindow : Form {
         catch { Render("서버 주소를 확인하세요. 예시 https://mcp.example.org", false); return; }
         var secret = token;
         if (mode == "claim") {
+            resetMessage = null;
             secret = Regex.Replace(code.Text, @"[\s-]", "").ToUpperInvariant();
             if (!Regex.IsMatch(secret, "^[A-F0-9]{20}$")) {
                 Render("대시보드에서 복사한 20자리 연결 코드를 입력하세요.", false);
@@ -668,13 +685,15 @@ internal sealed class ConnectWindow : Form {
             busy = false;
             if (result == null) {
                 if (mode == "claim") Render("코드가 만료되었거나 유효하지 않습니다. 새 코드를 발급하세요.", false);
-                else ClearDevice("계정 승인 또는 기기 등록을 확인하세요. 승인 후 새 코드로 다시 등록하세요.");
+                else ClearDevice(RevokedMessage);
                 return;
             }
             if (mode == "disconnect") { ClearDevice("서버와 이 PC에서 등록을 해제했습니다."); return; }
             if (mode == "claim") {
                 code.Clear();
                 token = result.token;
+                registration.Dispose();
+                registration = new CancellationTokenSource();
                 try {
                     Directory.CreateDirectory(directory);
                     File.WriteAllBytes(KeyPath, ProtectedData.Protect(Encoding.UTF8.GetBytes(origin + "\n" + token),
@@ -692,7 +711,7 @@ internal sealed class ConnectWindow : Form {
                 tray.ShowBalloonTip(8000, Product, result.kind == "login" ? "대시보드에서 AI 연결을 요청했습니다." :
                     result.auto ? "로그인을 확인했습니다. 응답 확인을 이어서 진행합니다." :
                     "새 요청이 있습니다. 확인 창을 엽니다.", ToolTipIcon.Info);
-            dispatch = result.job != null && result.job != notifiedJob;
+            dispatch = result.job != null;
             notifiedJob = result.job;
             hasPendingJob = result.job != null;
             online = true;
@@ -712,7 +731,8 @@ internal sealed class ConnectWindow : Form {
 
     bool dispatch;
 
-    static bool Review(string title, string text, string accept) {
+    bool Review(string title, string text, string accept) {
+        if (token == null) return false;
         using (var form = new Form { Text = title, Width = 600, Height = 460,
                 StartPosition = FormStartPosition.CenterParent, Font = new Font("Malgun Gothic", 10) }) {
             var no = new Button { Dock = DockStyle.Bottom, Height = 42, Text = "거절", DialogResult = DialogResult.Cancel };
@@ -724,43 +744,10 @@ internal sealed class ConnectWindow : Form {
             form.Controls.Add(no);
             form.CancelButton = no;
             form.ActiveControl = no;
-            return form.ShowDialog() == DialogResult.OK;
+            pendingReview = form;
+            try { return form.ShowDialog(this) == DialogResult.OK && token != null; }
+            finally { pendingReview = null; }
         }
-    }
-
-    async Task ReportProvider() {
-        if (busy || token == null) return;
-        busy = true;
-        Render("공식 CLI를 선택하세요.", false);
-        string message = "상태를 공유하지 않았습니다.";
-        try {
-            using (var picker = new OpenFileDialog {
-                Title = "공식 설치본 선택 · Codex, Claude Code, Gemini CLI, Antigravity",
-                Filter = "AI CLI|codex.exe;claude.exe;gemini.exe;agy.exe;codex.cmd;claude.cmd;gemini.cmd;agy.cmd"
-            }) {
-                if (picker.ShowDialog() != DialogResult.OK) return;
-                string exe = picker.FileName;
-                string name = Path.GetFileName(exe).ToLowerInvariant();
-                if (!Regex.IsMatch(name, @"^(codex|claude|gemini|agy)\.(exe|cmd)$") || new Uri(exe).IsUnc) return;
-                string provider = Path.GetFileNameWithoutExtension(name);
-                string status = "installed";
-                if (name == "codex.exe" || name == "claude.exe") {
-                    if (!Confirm(exe + "\n공식 설치본인지 확인하세요. 이 프로그램으로 로그인 상태를 확인할까요?")) return;
-                    Render("로그인 상태 확인 중…", false);
-                    status = await Task.Run(() => LocalCodex.CheckLogin(exe));
-                }
-                string label = status == "authenticated" ? "인증 확인" :
-                    status == "installed" ? "설치 확인 · 로그인 미확인" : "설치 확인 · 인증 확인 실패";
-                string origin = DeviceApi.Origin(server.Text);
-                if (!Confirm(origin + "\n" + provider + " · " + label +
-                    "\n관리자에게 이 기기의 도구 이름과 상태를 공유할까요? 경로와 명령 출력은 전송하지 않습니다.")) return;
-                var result = await DeviceApi.Post(origin, "report", token, report: new ProviderReport {
-                    provider = provider, status = status
-                });
-                message = result == null ? "기기 등록을 확인하세요." : provider + " · " + label + " 공유 완료";
-            }
-        } catch { message = "상태 전송 실패. 서버 버전과 연결을 확인하세요."; }
-        finally { busy = false; Render(message, false); }
     }
 
     // Values from the server are only accepted from this fixed list (the dashboard offers the same list).
@@ -785,13 +772,22 @@ internal sealed class ConnectWindow : Form {
     }
 
     async Task CheckJob() {
+        await ProcessPendingJob();
+        // A successful login can enqueue a follow-up check before the next poll.
+        if (autoNext && !exiting && token != null) {
+            autoNext = false;
+            await ProcessPendingJob();
+        }
+    }
+
+    async Task ProcessPendingJob() {
         if (busy || token == null) return;
         busy = true;
         Render("요청 확인 중…", false);
         string message = "요청 만료 또는 연결 오류. 대시보드에서 상태를 확인하세요.";
         try {
             var origin = DeviceApi.Origin(server.Text);
-            var item = await DeviceApi.Post(origin, "jobs", token);
+            var item = await RegisteredPost(origin, "jobs");
             if (item == null) return;
             if (item.job == null) { message = "대기 중인 요청이 없습니다."; return; }
             if (!Regex.IsMatch(item.job, "^[a-f0-9]{32}$") || String.IsNullOrWhiteSpace(item.prompt)) return;
@@ -808,32 +804,33 @@ internal sealed class ConnectWindow : Form {
                 if (!Review(label + " · " + item.email, origin + "\n이 PC의 " + (claude ? "Claude Code" : "Codex") +
                         "로 질문을 한 번 보냅니다 (" + Choice(item) + "). 개인 구독 사용량이 차감됩니다.\n\n" + item.prompt,
                         "이 질문 한 번 실행")) {
-                    await DeviceApi.Post(origin, path, token, "decline");
+                    await RegisteredPost(origin, path, "decline");
                     message = "요청을 거절했습니다.";
                     return;
                 }
                 string exe = claude ? FindOrPick("claude", "Claude Code") : FindOrPick("codex", "Codex");
                 if (exe == null) {
-                    await DeviceApi.Post(origin, path, token, "decline");
+                    await RegisteredPost(origin, path, "decline");
                     message = "실행 파일이 없어 실행하지 않았습니다. 대시보드의 연결 버튼으로 설치 · 로그인하세요.";
                     return;
                 }
-                if (await DeviceApi.Post(origin, path, token, "start") == null) return;
+                if (await RegisteredPost(origin, path, "start") == null) return;
                 // C# 5 (Windows 기본 csc) 는 catch 안의 await 를 허용하지 않는다: 결과만 표시하고 밖에서 보낸다
                 string answer = null;
                 bool limit = false, failed = false;
                 try {
                     Render(label + " 실행 중… 최대 " + (claude ? "4분" : "2분"), false);
                     string model = SafeModel(item.model), effort = SafeEffort(item.effort);
-                    answer = claude ? await Task.Run(() => LocalClaude.Run(exe, item.prompt, model, effort, 240000))
-                                    : await Task.Run(() => LocalCodex.Run(exe, item.prompt, model, effort));
+                    answer = claude ? await Task.Run(() => LocalClaude.Run(exe, item.prompt, model, effort, 240000, registration.Token))
+                                    : await Task.Run(() => LocalCodex.Run(exe, item.prompt, model, effort, registration.Token));
                 } catch (SubscriptionLimit) { limit = true; }
                 catch { failed = true; }
+                if (token == null) { message = RevokedMessage; return; }
                 if (limit) {
-                    var next = await DeviceApi.Post(origin, path, token, "quota");
+                    var next = await RegisteredPost(origin, path, "quota");
                     message = "GPT 사용 한도에 도달했습니다.";
                     if (next == null || !Regex.IsMatch(next.job ?? "", "^[a-f0-9]{32}$")) return;
-                    item = await DeviceApi.Post(origin, "jobs", token) ?? item;
+                    item = await RegisteredPost(origin, "jobs") ?? item;
                     item.job = next.job;
                     claude = true;
                     Render(message + " Claude로 이어갑니다.", false);
@@ -841,20 +838,18 @@ internal sealed class ConnectWindow : Form {
                 }
                 if (failed) {
                     Cli.Forget(claude ? "claude" : "codex");
-                    await DeviceApi.Post(origin, path, token, "failed");
+                    await RegisteredPost(origin, path, "failed");
                     message = label + " 답변을 받지 못했습니다. 대시보드의 내 AI 연결에서 로그인 상태를 확인하세요.";
                     return;
                 }
                 bool share = answer != null && Review("결과 공유 검토 · " + item.email, answer, origin + " 대시보드로 보내기");
                 string action = answer == null ? "failed" : share ? "complete" : "withheld";
-                if (await DeviceApi.Post(origin, path, token, action, share ? answer : "") == null) return;
+                if (await RegisteredPost(origin, path, action, share ? answer : "") == null) return;
                 message = share ? "결과를 공유했습니다." : "답변을 전송하지 않았습니다.";
                 return;
             }
         } catch { message = "처리하지 못했습니다. 재시도 전 대시보드에서 상태를 확인하세요."; }
         finally { busy = false; Render(message, false); }
-        // 로그인 직후: 서버가 이어 보낸 응답 확인을 15초 주기를 기다리지 않고 바로 가져온다 (C# 5: finally 밖에서 await)
-        if (autoNext && !exiting) { autoNext = false; await CheckJob(); }
     }
 
     // 방금 이 PC에서 로그인한 구독 · 3분 이내 · 고정 확인 질문일 때만 승인 창 없이 실행한다. 한 번 쓰면 해제한다.
@@ -866,6 +861,7 @@ internal sealed class ConnectWindow : Form {
     }
 
     void ArmAuto(string provider) {
+        if (token == null) return;
         autoProvider = provider;
         autoUntil = DateTime.UtcNow.AddMinutes(3);
         autoNext = true;
@@ -886,7 +882,7 @@ internal sealed class ConnectWindow : Form {
         string name = claude ? "claude" : "codex";
         string label = claude ? "Claude" : "GPT";
         if (item.kind == "status") {
-            if (await DeviceApi.Post(origin, path, token, "start") == null) return "기기 등록을 확인하세요.";
+            if (await RegisteredPost(origin, path, "start") == null) return "기기 등록을 확인하세요.";
             await SendAccounts(origin);
             return "AI 계정 상태를 대시보드에 보냈습니다.";
         }
@@ -894,8 +890,9 @@ internal sealed class ConnectWindow : Form {
         string exe = Cli.Find(name);
         if (exe == null) {
             // 아직 시작 전(pending)이라 failed 대신 decline 으로 끝낸다. 설치 여부는 accounts 보고로 대시보드에 보인다.
-            await DeviceApi.Post(origin, path, token, "decline");
+            await RegisteredPost(origin, path, "decline");
             await SendAccounts(origin);
+            if (token == null) return RevokedMessage;
             if (claude && Confirm("이 PC에 Claude Code가 없습니다.\nAnthropic 공식 설치 명령을 PowerShell 창에서 실행할까요?\n\n" +
                     "irm https://claude.ai/install.ps1 | iex\n\n설치가 끝나면 대시보드에서 ‘Claude 연결’을 다시 누르세요.")) {
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe",
@@ -909,7 +906,7 @@ internal sealed class ConnectWindow : Form {
         Render(label + " 로그인 상태 확인 중…", false);
         var before = await Task.Run(() => claude ? Accounts.Claude(exe) : Accounts.Codex(exe));
         if (before.logged_in) {
-            await DeviceApi.Post(origin, path, token, "start");
+            await RegisteredPost(origin, path, "start");
             return await LoginResult(origin, path, name, label, true);
         }
         if (claude) return await ClaudeCodeLogin(origin, path, exe, label);
@@ -925,7 +922,7 @@ internal sealed class ConnectWindow : Form {
             ArmAuto(name);
             return label + " 로그인 확인" + (mine.account.Length > 0 ? " · " + mine.account : "") + " · 응답 확인을 이어서 진행합니다.";
         }
-        try { await DeviceApi.Post(origin, path, token, "failed"); } catch (HttpRequestException) { } // 계정 보고로 이미 끝난 경우
+        try { await RegisteredPost(origin, path, "failed"); } catch (HttpRequestException) { } // 계정 보고로 이미 끝난 경우
         return tried ? label + " 로그인 상태를 확인하지 못했습니다. 대시보드에서 다시 연결하세요."
                      : label + " 로그인이 끝나지 않았습니다. 대시보드에서 다시 연결을 누르세요.";
     }
@@ -934,7 +931,7 @@ internal sealed class ConnectWindow : Form {
     // 로그인을 시작한다. OpenAI 로그인 주소와 기기 코드만 대시보드에 보여 주고, 사용자가 OpenAI 페이지에서 코드를 입력해
     // 승인하면 Codex 가 이 PC에 로그인 정보를 저장한다. 비밀번호 · 토큰은 이 앱과 서버를 거치지 않는다.
     async Task<string> CodexDeviceLogin(string origin, string path, string exe, string label, Reply item) {
-        if (await DeviceApi.Post(origin, path, token, "start") == null) return "기기 등록을 확인하세요.";
+        if (await RegisteredPost(origin, path, "start") == null) return "기기 등록을 확인하세요.";
         Render("GPT 로그인 준비 중…", false);
         CodexServer.Login login = null;
         CodexServer rpc = null;
@@ -946,34 +943,35 @@ internal sealed class ConnectWindow : Form {
                 return s;
             });
         } catch { rpc = null; }
+        if (token == null) { if (rpc != null) rpc.Dispose(); return RevokedMessage; }
         if (rpc == null || login == null) {
             if (rpc != null) rpc.Dispose();
             // 이전 Codex(app-server 기기 코드 미지원): 0.9 방식대로 이 PC에 공식 로그인 창을 연다
             if (!Confirm(label + " 로그인 창을 열까요?\n\n" + item.email + " 의 대시보드에서 요청했습니다.\n" +
                     "검은 창과 브라우저가 열리면 ChatGPT 계정으로 로그인하세요.\n" +
                     "비밀번호와 로그인 토큰은 이 PC 밖으로 보내지 않습니다.")) {
-                try { await DeviceApi.Post(origin, path, token, "failed"); } catch (HttpRequestException) { }
+                try { await RegisteredPost(origin, path, "failed"); } catch (HttpRequestException) { }
                 return "로그인을 취소했습니다.";
             }
             Render(label + " 로그인 창에서 로그인을 마치세요… (최대 9분)", false);
-            bool done = await Task.Run(() => Accounts.Login(exe, false));
+            bool done = await Task.Run(() => Accounts.Login(exe, false, registration.Token));
             return await LoginResult(origin, path, "codex", label, done);
         }
         tray.ShowBalloonTip(5000, Product, "대시보드에 표시된 코드로 ChatGPT 로그인을 진행하세요.", ToolTipIcon.Info);
         Render("GPT 로그인 · 대시보드에 표시된 코드로 ChatGPT에 로그인하세요… (최대 9분)", false);
         bool ok = false;
         try {
-            await DeviceApi.Post(origin, path + "/login", token, "url", login.Url);
-            await DeviceApi.Post(origin, path + "/login", token, "usercode", login.UserCode);
+            await RegisteredPost(origin, path + "/login", "url", login.Url);
+            await RegisteredPost(origin, path + "/login", "usercode", login.UserCode);
             DateTime until = DateTime.UtcNow.AddMinutes(9);
             int misses = 0; // 대시보드에서 취소하면 409 → 세 번 연속 실패면 멈춘다
             string id = login.Id;
             CodexServer live = rpc;
-            while (DateTime.UtcNow < until && misses < 3) {
+            while (token != null && DateTime.UtcNow < until && misses < 3) {
                 bool? result = await Task.Run(() => live.WaitLogin(id, 3000));
                 if (result != null) { ok = result.Value; break; }
                 Reply step = null;
-                try { step = await DeviceApi.Post(origin, path + "/login", token, "wait"); misses = 0; }
+                try { step = await RegisteredPost(origin, path + "/login", "wait"); misses = 0; }
                 catch (HttpRequestException) { misses++; continue; }
                 if (step == null) break;
             }
@@ -983,6 +981,7 @@ internal sealed class ConnectWindow : Form {
             if (!ok) rpc.Cancel(login.Id);
             rpc.Dispose();
         }
+        if (token == null) return RevokedMessage;
         Render("GPT 로그인 확인 중…", false);
         return await LoginResult(origin, path, "codex", label, ok);
     }
@@ -991,47 +990,53 @@ internal sealed class ConnectWindow : Form {
     // CLI 가 출력한 claude.ai 로그인 주소를 대시보드에 보여 준다. 사용자가 그 페이지의 1회용 코드를 대시보드에 붙여 넣으면
     // 받아서 CLI 의 표준 입력으로만 넘긴다. 로그인 토큰은 CLI 가 이 PC에 저장하고 밖으로 보내지 않는다.
     async Task<string> ClaudeCodeLogin(string origin, string path, string exe, string label) {
-        if (await DeviceApi.Post(origin, path, token, "start") == null) return "기기 등록을 확인하세요.";
+        if (await RegisteredPost(origin, path, "start") == null) return "기기 등록을 확인하세요.";
         tray.ShowBalloonTip(5000, Product, "대시보드에서 Claude 로그인을 진행하세요.", ToolTipIcon.Info);
         Render("Claude 로그인 · 대시보드에서 코드를 붙여 넣으세요… (최대 9분)", false);
         System.Diagnostics.Process process = null;
         var url = new TaskCompletionSource<string>();
         try { process = ClaudeLogin.Start(exe, delegate(string line) { string u = ClaudeLogin.Url(line); if (u != null) url.TrySetResult(u); }); }
         catch { process = null; }
-        if (process == null) { await DeviceApi.Post(origin, path, token, "failed"); return "Claude Code 로그인을 시작하지 못했습니다."; }
+        if (process == null) { await RegisteredPost(origin, path, "failed"); return "Claude Code 로그인을 시작하지 못했습니다."; }
         bool ok = false;
+        var cancelLogin = registration.Token.Register(() => LocalCodex.Stop(process));
         try {
-            var first = await Task.WhenAny(url.Task, Task.Delay(60000));
-            if (first != url.Task) { await DeviceApi.Post(origin, path, token, "failed"); return "Claude Code가 로그인 주소를 보여 주지 않았습니다. 다시 시도하세요."; }
-            await DeviceApi.Post(origin, path + "/login", token, "url", url.Task.Result);
+            var first = await Task.WhenAny(url.Task, Task.Delay(60000, registration.Token));
+            if (token == null) return RevokedMessage;
+            if (first != url.Task) { await RegisteredPost(origin, path, "failed"); return "Claude Code가 로그인 주소를 보여 주지 않았습니다. 다시 시도하세요."; }
+            await RegisteredPost(origin, path + "/login", "url", url.Task.Result);
             DateTime until = DateTime.UtcNow.AddMinutes(9);
             string code = null;
             int misses = 0; // 대시보드에서 취소하면 409 → 세 번 연속 실패면 멈춘다
             while (code == null && !process.HasExited && DateTime.UtcNow < until && misses < 3) {
                 await Task.Delay(2000);
                 Reply step = null;
-                try { step = await DeviceApi.Post(origin, path + "/login", token, "code"); misses = 0; }
+                try { step = await RegisteredPost(origin, path + "/login", "code"); misses = 0; }
                 catch (HttpRequestException) { misses++; continue; }
                 if (step == null) break;
                 if (!String.IsNullOrEmpty(step.code)) code = step.code;
             }
-            if (code == null) { await DeviceApi.Post(origin, path, token, "failed"); return "로그인 시간이 지났습니다. 대시보드에서 다시 연결하세요."; }
+            if (token == null) return RevokedMessage;
+            if (code == null) { await RegisteredPost(origin, path, "failed"); return "로그인 시간이 지났습니다. 대시보드에서 다시 연결하세요."; }
             Render("Claude 로그인 확인 중…", false);
             process.StandardInput.WriteLine(code);
             process.StandardInput.Flush();
             ok = await Task.Run(() => process.WaitForExit(90000)) && process.ExitCode == 0;
         } catch (HttpRequestException) {
         } finally {
-            try { if (!process.HasExited) process.Kill(); } catch { }
+            cancelLogin.Dispose();
+            LocalCodex.Stop(process);
             process.Dispose();
         }
+        if (token == null) return RevokedMessage;
         string result = await LoginResult(origin, path, "claude", label, ok);
         return autoNext || ok ? result : "코드가 맞지 않거나 만료되었습니다. 대시보드에서 다시 연결하세요.";
     }
 
     async Task<AccountItem[]> SendAccounts(string origin) {
+        if (token == null) return null;
         var items = await Task.Run(() => new [] { Accounts.Claude(Cli.Find("claude")), Accounts.Codex(Cli.Find("codex")) });
-        try { await DeviceApi.Post(origin, "accounts", token, accounts: new AccountReport { items = items }); }
+        try { if (await RegisteredPost(origin, "accounts", accounts: new AccountReport { items = items }) == null) return null; }
         catch { return null; }
         return items;
     }
@@ -1054,41 +1059,53 @@ internal sealed class ConnectWindow : Form {
         if (!auto && !Review(name + " 응답 확인 · " + item.email, origin +
                 "\n대시보드에서 요청한 연결 확인입니다. 아래 짧은 질문을 한 번 보내고 답변이 오는지 확인합니다." +
                 "\n개인 구독 사용량이 아주 조금 차감될 수 있습니다.\n" +
-                (claude ? "이 PC의 Claude Code로 확인합니다 (" : "이 PC의 Codex로 확인합니다 (") + Choice(item) + ")" +
+                (claude ? "이 PC의 Claude Code로 확인합니다 (" + Choice(item) + ")"
+                        : "이 PC의 Codex에서 계정 기본 모델과 추론 설정으로 연결을 확인합니다.") +
                 "\n\n" + item.prompt, "확인 실행")) {
-            await DeviceApi.Post(origin, path, token, "decline");
+            await RegisteredPost(origin, path, "decline");
             return "응답 확인을 거절했습니다.";
         }
         string exe = auto ? Cli.Find(claude ? "claude" : "codex")
                           : claude ? FindOrPick("claude", "Claude Code") : FindOrPick("codex", "Codex");
         if (exe == null) {
-            await DeviceApi.Post(origin, path, token, "decline");
+            await RegisteredPost(origin, path, "decline");
             return "실행 파일을 찾지 못해 확인하지 않았습니다.";
         }
-        if (await DeviceApi.Post(origin, path, token, "start") == null) return "기기 등록을 확인하세요.";
+        if (await RegisteredPost(origin, path, "start") == null) return "기기 등록을 확인하세요.";
         Render(name + " 응답 확인 중… 최대 2분", false);
         string answer = null;
-        bool limit = false, failed = false;
+        bool limit = false;
+        string reason = null;
         try {
-            string model = SafeModel(item.model), effort = SafeEffort(item.effort);
-            answer = claude ? await Task.Run(() => LocalClaude.Run(exe, item.prompt, model, effort, 120000))
-                            : await Task.Run(() => LocalCodex.Run(exe, item.prompt, model, effort));
+            answer = claude ? await Task.Run(() => LocalClaude.Run(exe, item.prompt, SafeModel(item.model), SafeEffort(item.effort), 120000, registration.Token))
+                            : await Task.Run(() => LocalCodex.Run(exe, item.prompt, cancel: registration.Token));
         } catch (SubscriptionLimit) { limit = true; }
-        catch { failed = true; }
+        catch (ChatGptLoginRequired) { reason = "chatgpt_login"; }
+        catch (TimeoutException) { reason = "timeout"; }
+        catch (InvalidDataException) { reason = "empty_response"; }
+        catch (FileNotFoundException) { reason = "empty_response"; }
+        catch (System.ComponentModel.Win32Exception) { reason = "cli_start"; }
+        catch { reason = "cli_failed"; }
+        if (token == null) return RevokedMessage;
         if (limit) {
-            await DeviceApi.Post(origin, path, token, "quota");
+            await RegisteredPost(origin, path, "quota");
             return "GPT 사용 한도에 도달했습니다. 결과를 대시보드에 기록했습니다.";
         }
-        if (failed || answer == null) {
-            Cli.Forget(claude ? "claude" : "codex");
-            await DeviceApi.Post(origin, path, token, "failed");
-            return name + " 답변을 받지 못했습니다. 로그인 상태를 확인하세요.";
+        if (reason != null || answer == null) {
+            await RegisteredPost(origin, path, "failed", reason: reason ?? "empty_response");
+            if (reason == "chatgpt_login") return "Codex의 ChatGPT 구독 로그인을 확인하세요.";
+            if (reason == "timeout") return name + " 응답 확인 시간이 초과되었습니다.";
+            return name + " 응답을 확인하지 못했습니다. 대시보드에 기록된 이유를 확인하세요.";
         }
         if (answer.Length > 500) answer = answer.Substring(0, 500);
-        if (await DeviceApi.Post(origin, path, token, "complete", answer) == null) return "기기 등록을 확인하세요.";
+        var result = await RegisteredPost(origin, path, "complete", answer);
+        if (result == null) return "기기 등록을 확인하세요.";
+        if (result.check_ok == false) return "답변을 받았지만 확인 코드가 일치하지 않았습니다.";
         await SendAccounts(origin);
-        if (auto) tray.ShowBalloonTip(5000, Product, name + " 연결 완료 · 응답을 확인했습니다.", ToolTipIcon.Info);
-        return auto ? name + " 연결 완료 · 응답 확인을 마쳤습니다." : name + " 답변을 받았습니다. 대시보드에서 결과를 확인하세요.";
+        if (token == null) return RevokedMessage;
+        if (auto && result.check_ok == true)
+            tray.ShowBalloonTip(5000, Product, name + " 연결 완료 · 응답을 확인했습니다.", ToolTipIcon.Info);
+        return result.check_ok == true ? name + " 응답을 확인했습니다." : name + " 답변을 받았습니다. 대시보드에서 결과를 확인하세요.";
     }
 
     [STAThread]
@@ -1160,7 +1177,7 @@ internal sealed class ConnectWindow : Form {
         string work = null;
         try {
             string origin = DeviceApi.Origin(server.Text);
-            var info = await DeviceApi.Post(origin, "update", token);
+            var info = await RegisteredPost(origin, "update");
             if (info == null) { message = "업데이트 권한을 확인할 수 없습니다. 대시보드에서 PC 등록을 확인하세요."; return; }
             if (!Updater.Valid(info)) throw new InvalidDataException();
             if (!Updater.Newer(info.latest, DeviceApi.Version)) {
@@ -1177,7 +1194,7 @@ internal sealed class ConnectWindow : Form {
             RenderUpdateStatus();
             string built = await Task.Run(() => Updater.Prepare(data, info, work));
             // Requests may have arrived while the package was being downloaded or compiled.
-            var latestPing = await DeviceApi.Post(origin, "ping", token);
+            var latestPing = await RegisteredPost(origin, "ping");
             if (latestPing == null) { message = "PC 등록이 확인되지 않아 설치를 보류했습니다."; return; }
             hasPendingJob = latestPing.job != null;
             if (hasPendingJob) {
@@ -1285,9 +1302,31 @@ internal sealed class ConnectWindow : Form {
 }
 
 // Only the locally selected native CLI is launched. No shell, remote arguments or API fallback.
+internal static class RegistrationFiles {
+    public static bool Reset(string directory) {
+        bool cleared = true;
+        foreach (string name in new[] { "device.bin", "server.txt", "cli.txt" }) {
+            try { File.Delete(Path.Combine(directory, name)); }
+            catch (DirectoryNotFoundException) { }
+            catch (IOException) { cleared = false; }
+            catch (UnauthorizedAccessException) { cleared = false; }
+        }
+        return cleared;
+    }
+}
+
 internal sealed class SubscriptionLimit : Exception {}
+internal sealed class ChatGptLoginRequired : Exception {}
 
 internal static class LocalCodex {
+    internal static readonly string[] Env = { "CODEX_HOME" };
+
+    internal static void Stop(System.Diagnostics.Process process) {
+        try { if (process != null && !process.HasExited) process.Kill(); }
+        catch (InvalidOperationException) { }
+        catch (System.ComponentModel.Win32Exception) { }
+    }
+
     [DataContract]
     sealed class Failure {
         [DataMember] public string type;
@@ -1310,7 +1349,8 @@ internal static class LocalCodex {
         return false;
     }
 
-    internal static string Invoke(string exe, string cwd, string args, string input, int timeout, bool outputOnly = false, string[] extraEnv = null, bool anyExit = false) {
+    internal static string Invoke(string exe, string cwd, string args, string input, int timeout, bool outputOnly = false, string[] extraEnv = null, bool anyExit = false, CancellationToken cancel = default(CancellationToken)) {
+        cancel.ThrowIfCancellationRequested();
         var start = new System.Diagnostics.ProcessStartInfo(exe, args) {
             WorkingDirectory = cwd, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
@@ -1324,7 +1364,8 @@ internal static class LocalCodex {
             string value = Environment.GetEnvironmentVariable(key);
             if (value != null) start.EnvironmentVariables[key] = value;
         }
-        using (var process = System.Diagnostics.Process.Start(start)) {
+        using (var process = System.Diagnostics.Process.Start(start))
+        using (cancel.Register(() => Stop(process))) {
             var output = process.StandardOutput.ReadToEndAsync();
             var errors = process.StandardError.ReadToEndAsync();
             try {
@@ -1334,45 +1375,30 @@ internal static class LocalCodex {
                 }
                 process.StandardInput.Close();
                 if (!process.WaitForExit(timeout)) throw new TimeoutException();
+                cancel.ThrowIfCancellationRequested();
                 if (process.ExitCode != 0 && !anyExit) {
                     if (input != null && LimitReached(output.Result)) throw new SubscriptionLimit();
                     throw new InvalidOperationException();
                 }
                 return outputOnly ? output.Result : output.Result + "\n" + errors.Result;
             } finally {
-                if (!process.HasExited) process.Kill();
+                Stop(process);
             }
         }
     }
 
-    public static string CheckLogin(string exe) {
+    public static string Run(string exe, string question, string model = "", string effort = "", CancellationToken cancel = default(CancellationToken)) {
         string cwd = Path.Combine(Path.GetTempPath(), "rdax-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(cwd);
         try {
-            string name = Path.GetFileName(exe).ToLowerInvariant();
-            if (name == "claude.exe") {
-                Invoke(exe, cwd, "auth status", null, 10000);
-                return "authenticated";
-            }
-            if (name == "codex.exe" && Regex.IsMatch(Invoke(exe, cwd, "login status", null, 10000),
-                    @"(?im)^Logged in using ChatGPT\s*$")) return "authenticated";
-            return "unknown";
-        } catch { return "unknown"; }
-        finally { try { Directory.Delete(cwd, true); } catch (IOException) { } }
-    }
-
-    public static string Run(string exe, string question, string model = "", string effort = "") {
-        string cwd = Path.Combine(Path.GetTempPath(), "rdax-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(cwd);
-        try {
-            string login = Invoke(exe, cwd, "login status", null, 10000);
-            if (!Regex.IsMatch(login, @"(?im)^Logged in using ChatGPT\s*$")) throw new InvalidOperationException();
+            string login = Invoke(exe, cwd, "login status", null, 10000, extraEnv: Env, anyExit: true, cancel: cancel);
+            if (!Regex.IsMatch(login, @"(?im)^Logged in using ChatGPT\s*$")) throw new ChatGptLoginRequired();
             string choice = (model.Length > 0 ? "-m " + model + " " : "") +
                 (effort.Length > 0 ? "-c model_reasoning_effort=" + (effort == "xhigh" || effort == "max" ? "high" : effort) + " " : "");
             Invoke(exe, cwd, "exec --json --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check " +
                 "--sandbox read-only --disable shell_tool --disable hooks --disable multi_agent " +
                 "-c forced_login_method=chatgpt -c web_search=disabled -c project_doc_max_bytes=0 " + choice +
-                "-o answer.txt -", "Answer only the following question in plain text. Do not use tools or files.\n" + question, 120000);
+                "-o answer.txt -", "Answer only the following question in plain text. Do not use tools or files.\n" + question, 120000, extraEnv: Env, cancel: cancel);
             string answer = File.ReadAllText(Path.Combine(cwd, "answer.txt"), Encoding.UTF8).Trim();
             if (answer.Length == 0 || answer.Length > 8000 || answer.IndexOf('\0') >= 0) throw new InvalidDataException();
             return answer;
@@ -1387,7 +1413,7 @@ internal static class LocalClaude {
     internal static readonly string[] Env = { "HOMEDRIVE", "HOMEPATH", "USERNAME", "PATHEXT", "ProgramFiles",
         "ProgramFiles(x86)", "CLAUDE_CODE_GIT_BASH_PATH", "CLAUDE_CONFIG_DIR" };
 
-    public static string Run(string exe, string question, string model, string effort, int timeout) {
+    public static string Run(string exe, string question, string model, string effort, int timeout, CancellationToken cancel = default(CancellationToken)) {
         string cwd = Path.Combine(Path.GetTempPath(), "rdax-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(cwd);
         try {
@@ -1397,7 +1423,7 @@ internal static class LocalClaude {
                 (effort.Length > 0 ? " --effort " + effort : "") +
                 " --tools \"\" --strict-mcp-config --no-session-persistence",
                 "Answer only the following request in plain text. Do not use tools or files.\n" + question,
-                timeout, true, Env).Trim();
+                timeout, true, Env, cancel: cancel).Trim();
             if (answer.Length == 0 || answer.IndexOf('\0') >= 0) throw new InvalidDataException();
             if (answer.Length > 8000) answer = answer.Substring(0, 8000);
             return answer;
@@ -1691,8 +1717,8 @@ internal static class Accounts {
         string cwd = Path.Combine(Path.GetTempPath(), "rdax-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(cwd);
         try {
-            item.version = Version(exe, cwd, null);
-            string text = LocalCodex.Invoke(exe, cwd, "login status", null, 10000, false, null, true);
+            item.version = Version(exe, cwd, LocalCodex.Env);
+            string text = LocalCodex.Invoke(exe, cwd, "login status", null, 10000, false, LocalCodex.Env, true);
             item.logged_in = Regex.IsMatch(text, @"(?im)^Logged in using ChatGPT\s*$");
             item.method = item.logged_in ? "chatgpt" : "";
             if (item.logged_in) {
@@ -1711,12 +1737,14 @@ internal static class Accounts {
     }
 
     // Opens the provider's own sign-in in a visible console window and waits for it to finish.
-    public static bool Login(string exe, bool claude) {
+    public static bool Login(string exe, bool claude, CancellationToken cancel = default(CancellationToken)) {
+        cancel.ThrowIfCancellationRequested();
         var start = new System.Diagnostics.ProcessStartInfo(exe, claude ? "auth login --claudeai" : "login") {
             UseShellExecute = false, CreateNoWindow = false,
             WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
         };
-        using (var process = System.Diagnostics.Process.Start(start)) {
+        using (var process = System.Diagnostics.Process.Start(start))
+        using (cancel.Register(() => LocalCodex.Stop(process))) {
             if (!process.WaitForExit(9 * 60 * 1000)) { try { process.Kill(); } catch { } return false; }
             return process.ExitCode == 0;
         }

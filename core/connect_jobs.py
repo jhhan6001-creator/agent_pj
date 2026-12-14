@@ -5,7 +5,7 @@ from dataclasses import dataclass, asdict
 import asyncio
 import re
 import secrets
-from threading import Lock
+from threading import RLock
 import time
 from typing import Literal
 from urllib.parse import urlsplit
@@ -29,6 +29,14 @@ class CheckRequest(BaseModel):
 
 
 CHECK_LABEL = {"codex": "GPT", "claude": "Claude"}
+PC_RECONNECT_REQUIRED = "@reconnect"
+CHECK_ERRORS = {
+    "chatgpt_login": "Codex에서 ChatGPT 구독 로그인이 확인되지 않았습니다.",
+    "timeout": "PC의 AI 프로그램이 제한 시간 안에 답을 보내지 않았습니다.",
+    "empty_response": "PC에서 확인할 수 있는 답변을 받지 못했습니다.",
+    "cli_start": "PC에서 공식 AI 프로그램을 시작하지 못했습니다.",
+    "cli_failed": "PC의 AI 프로그램이 실행을 완료하지 못했습니다. 버전과 연결 상태를 확인하세요.",
+}
 CHECK_FAIL = {"decline": "PC에서 확인을 거절했습니다.", "failed": "PC에서 답변을 받지 못했습니다. 로그인 상태를 확인하세요.",
               "quota": "사용 한도에 도달했습니다.", "withheld": "PC에서 결과를 보내지 않았습니다.",
               "mismatch": "답변이 왔지만 확인 코드와 다릅니다."}
@@ -100,6 +108,7 @@ class ClientInfo(BaseModel):
 class Decision(BaseModel):
     action: Literal["start", "decline", "complete", "failed", "withheld", "quota"]
     answer: str = Field(default="", max_length=8000)
+    reason: Literal["chatgpt_login", "timeout", "empty_response", "cli_start", "cli_failed"] | None = None
 
 
 @dataclass
@@ -129,7 +138,7 @@ class Job:
 
 class Jobs:
     def __init__(self):
-        self.lock = Lock()
+        self.lock = RLock()
         self.items: dict[str, Job] = {}
 
         self.cooldown: dict[str, float] = {}
@@ -148,6 +157,8 @@ class Jobs:
 
     def tune(self, job, email):
         """사용자가 고른 모델 · 노력 정도를 작업에 붙인다(PC가 허용 목록으로 다시 확인한다)."""
+        if job.check and job.provider == "codex":
+            return job  # Check subscription connectivity with the account defaults.
         ai = getattr(self, "ai", None)
         job.model, job.effort = ai.model(email, job.provider) if ai else ("", "")
         return job
@@ -177,23 +188,50 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             CREATE TABLE IF NOT EXISTS connect_checks(
                 email TEXT NOT NULL, provider TEXT NOT NULL, ok INTEGER NOT NULL, detail TEXT NOT NULL,
                 latency_ms INTEGER, hostname TEXT NOT NULL, checked_at INTEGER NOT NULL,
+                device TEXT NOT NULL DEFAULT '',
                 PRIMARY KEY(email, provider));
             CREATE TRIGGER IF NOT EXISTS connect_checks_on_delete AFTER DELETE ON users BEGIN
                 DELETE FROM connect_checks WHERE email=lower(OLD.email);
             END;
+        """)
+        if "device" not in {r["name"] for r in conn.execute("PRAGMA table_info(connect_checks)")}:
+            conn.execute("ALTER TABLE connect_checks ADD COLUMN device TEXT NOT NULL DEFAULT ''")
+        conn.executescript("""
+            UPDATE connect_checks SET device=COALESCE((
+                SELECT min(id) FROM connect_devices
+                WHERE email=connect_checks.email AND hostname=connect_checks.hostname
+                HAVING count(*)=1
+            ), '') WHERE device='';
+            CREATE TRIGGER IF NOT EXISTS clear_connect_device_binding
+            AFTER DELETE ON connect_devices BEGIN
+                UPDATE connect_route SET device='@reconnect' WHERE email=OLD.email AND device=OLD.id;
+                DELETE FROM connect_accounts WHERE email=OLD.email AND device=OLD.id;
+                DELETE FROM connect_checks WHERE email=OLD.email AND (device=OLD.id OR
+                    (device='' AND hostname=OLD.hostname AND NOT EXISTS (
+                        SELECT 1 FROM connect_devices WHERE email=OLD.email AND hostname=OLD.hostname)));
+            END;
+            UPDATE connect_route SET device='@reconnect' WHERE device!='@reconnect' AND NOT EXISTS (
+                SELECT 1 FROM connect_devices WHERE id=connect_route.device AND email=connect_route.email);
+            DELETE FROM connect_accounts WHERE NOT EXISTS (
+                SELECT 1 FROM connect_devices WHERE id=connect_accounts.device AND email=connect_accounts.email);
+            DELETE FROM connect_checks WHERE NOT EXISTS (
+                SELECT 1 FROM connect_devices WHERE email=connect_checks.email AND
+                    (id=connect_checks.device OR (connect_checks.device='' AND hostname=connect_checks.hostname)));
         """)
 
     def record(conn, email, device, job, ok, detail):
         host = conn.execute("SELECT hostname FROM connect_devices WHERE id=?", (device,)).fetchone()
         latency = int((time.monotonic() - job.started) * 1000) if job.started else None
         with conn:
-            conn.execute("INSERT OR REPLACE INTO connect_checks VALUES (?,?,?,?,?,?,?)",
+            conn.execute("""INSERT OR REPLACE INTO connect_checks
+                         (email, provider, ok, detail, latency_ms, hostname, checked_at, device)
+                         VALUES (?,?,?,?,?,?,?,?)""",
                          (email, job.provider, int(ok), detail, latency if ok else None,
-                          host["hostname"] if host else "", int(time.time())))
+                          host["hostname"] if host else "", int(time.time()), device))
 
     def checks(email):
         with closing(connect(db)) as conn:
-            rows = conn.execute("SELECT provider, ok, detail, latency_ms, hostname, checked_at FROM connect_checks "
+            rows = conn.execute("SELECT provider, ok, detail, latency_ms, hostname, checked_at, device FROM connect_checks "
                                 "WHERE email=?", (email,)).fetchall()
         return {r["provider"]: {**dict(r), "ok": bool(r["ok"])} for r in rows}
 
@@ -234,6 +272,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
 
     async def run(email, prompt):
         device = prefs.selected_pc(email)
+        if device == PC_RECONNECT_REQUIRED:
+            raise LLMError("선택했던 PC가 등록 해제되었습니다. 내 AI 연결에서 PC를 다시 연결해 주세요.")
         if not device:
             return None
         # A research task may request several specialist responses concurrently.
@@ -300,7 +340,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             row = owned(conn, email, device_id)
             if row["version"] != CONNECT or time.time() - row["seen"] >= offline_after:
                 raise HTTPException(409, f"Connect v{CONNECT}를 실행 중인 온라인 PC에서만 확인할 수 있습니다.")
-            if jobs.current(device_id):
+            current = jobs.current(device_id)
+            if current and (not current.check or current.state in ("pending", "running")):
                 raise HTTPException(409, "이전 요청을 먼저 정리하세요.")
             code = "RDAX-" + secrets.token_hex(3).upper()
             job = jobs.tune(Job(secrets.token_hex(16), check_prompt(code), int(time.monotonic()) + 300,
@@ -374,20 +415,19 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
     @app.post("/api/worker/connect/accounts")
     def report_accounts(data: AccountReport, request: Request):
         """Connect 0.9: 공식 상태 명령 결과(로그인 여부 · 계정 이메일 · 요금제 · CLI 버전)만 받는다."""
-        with closing(connect(db)) as conn:
+        with jobs.lock, closing(connect(db)) as conn:
             row = identify(conn, request)
             host = conn.execute("SELECT hostname FROM connect_devices WHERE id=?", (row["id"],)).fetchone()
             items = [i for i in data.items if prefs.allowed(row["email"], i.provider)]
             ai.save_accounts(row["email"], row["id"], host["hostname"] if host else "", [i.model_dump() for i in items])
-            with jobs.lock:
-                job = jobs.current(row["id"])
-                if job and job.kind in ("login", "status") and job.state in ("pending", "running"):
-                    mine = next((i for i in items if i.provider == job.provider), None)
-                    if job.kind == "login" and mine and mine.logged_in:
-                        auto_check(conn, row, job)
-                    else:
-                        job.state = "complete"
-                        job.expires = int(time.monotonic()) + 60
+            job = jobs.current(row["id"])
+            if job and job.kind in ("login", "status") and job.state in ("pending", "running"):
+                mine = next((i for i in items if i.provider == job.provider), None)
+                if job.kind == "login" and mine and mine.logged_in:
+                    auto_check(conn, row, job)
+                else:
+                    job.state = "complete"
+                    job.expires = int(time.monotonic()) + 60
         return {"ok": True}
 
     @app.delete(me + "/{job_id}")
@@ -475,18 +515,21 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                     job.started = time.monotonic()
                 else:
                     ok = data.action == "complete" and job.check in data.answer
-                    detail = (f"{CHECK_LABEL[job.provider]} 답변 확인" if ok else
-                              CHECK_FAIL["mismatch" if data.action == "complete" else data.action])
+                    failure = "mismatch" if data.action == "complete" else data.action
+                    detail = f"{CHECK_LABEL[job.provider]} 답변 확인" if ok else CHECK_FAIL[failure]
+                    if data.action == "failed" and data.reason:
+                        detail = CHECK_ERRORS[data.reason]
                     record(conn, row["email"], row["id"], job, ok, detail)
                     if data.action == "complete":
                         with conn:
                             conn.execute("UPDATE connect_devices SET seen=? WHERE id=?", (int(time.time()), row["id"]))
-                            conn.execute("INSERT OR REPLACE INTO device_success SELECT id,? FROM connect_devices WHERE id=?",
-                                         (int(time.time()), row["id"]))
+                            if ok:
+                                conn.execute("INSERT OR REPLACE INTO device_success SELECT id,? FROM connect_devices WHERE id=?",
+                                             (int(time.time()), row["id"]))
                 job.state = "running" if data.action == "start" else data.action
                 job.answer = data.answer[:500] if data.action == "complete" else ""
                 job.expires = int(time.monotonic()) + 300
-                return {"ok": True}
+                return {"ok": True} if data.action == "start" else {"ok": True, "check_ok": ok}
             if data.action == "quota":
                 if job.provider != "codex" or owned(conn, row["email"], row["id"])["version"] != CONNECT:
                     raise HTTPException(409, "GPT 요청만 전환할 수 있습니다.")

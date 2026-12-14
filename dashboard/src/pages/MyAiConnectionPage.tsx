@@ -420,6 +420,13 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
       {error && <p role="alert" className="text-sm text-amber-300">{error === SESSION_EXPIRED ? EXPIRED_KEEP_TEXT : `${error} (PC 연결은 서버에 그대로 유지됩니다)`} <button className="btn-ghost" onClick={refresh}>다시 확인</button></p>}
       {mobile && data && <p className="text-xs text-zinc-400">모바일에서는 실수로 연결이 끊기지 않도록 PC 등록 해제 · 새 연결 코드 · 사용 PC 변경을 잠갔습니다. 변경은 PC 화면에서 하세요.</p>}
       {!error && !data && <p className="text-sm text-zinc-400">등록된 PC 확인 중…</p>}
+      {data?.route_requires_pc && <div className="flex flex-wrap items-center gap-2 text-sm text-amber-300">
+        <p>기존 PC의 등록이 해제되었습니다. 개인 구독으로 AX 작업을 하려면 PC를 다시 연결하세요.</p>
+        {!mobile && <button className="btn-ghost" disabled={busy} onClick={() => {
+          if (window.confirm("개인 PC 사용을 끄면 기존 설정에 따라 API 요금이 발생할 수 있습니다. 계속할까요?"))
+            change(async () => { await api.routeConnect(""); });
+        }}>개인 PC 사용 끄기</button>}
+      </div>}
       {!mobile && data?.route && !data.devices.some(d => d.id === data.route) &&
         <button className="btn-ghost" onClick={() => change(async () => { await api.routeConnect(""); })}>등록이 만료된 PC 선택 해제</button>}
 
@@ -427,7 +434,6 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
         <div className="rounded-lg border border-line-strong bg-ink-900 p-5">
           {data.devices.length === 0 && <div className="mb-4 max-w-[220px]"><GuideConnect size={220} /></div>}
           <PairSteps data={data} toast={toast} onChanged={refresh} />
-          {data.reporting && <p className="mt-4 text-xs text-zinc-400">PC의 ‘AI 상태 확인 및 공유’에서 도구별 상태를 공유할 수 있습니다.</p>}
         </div>
       )}
       {data && data.devices.length === 0 && mobile && <p className="text-sm text-zinc-400">아직 등록된 PC가 없습니다. PC 연결은 회사 PC의 대시보드에서 진행하세요.</p>}
@@ -445,8 +451,8 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
             <span className="break-all text-base font-semibold text-zinc-100">{d.hostname}</span>
             <span className="text-xs text-zinc-400">v{d.version} · 마지막 확인 {fmtAgo(new Date(d.seen * 1000).toISOString())} · {new Date(d.expires * 1000).toLocaleDateString("ko-KR")} 만료</span>
             {!mobile && <button className="btn-danger ml-auto" disabled={busy} onClick={() => {
-              if (window.confirm(d.hostname + "의 등록을 해제할까요? 다시 연결하려면 새 코드가 필요합니다."))
-                change(async () => { await api.forgetDevice(d.id); toast("PC 등록을 해제했습니다.", "ok"); });
+              if (window.confirm(d.hostname + "의 등록과 Connect 연결 기록을 초기화할까요? 다시 연결하려면 새 코드가 필요합니다."))
+                change(async () => { await api.forgetDevice(d.id); toast("등록을 해제했습니다. 해당 PC가 서버에 접속하면 저장된 연결 정보가 초기화됩니다.", "ok"); });
             }}>등록 해제</button>}
           </div>
           {!data.codex_allowed && !data.claude_allowed && <p className="text-amber-300">관리자에게 개인 AI 사용 권한을 요청하세요.</p>}
@@ -462,7 +468,7 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
             </label> : <p className="text-amber-300">{olderThan(d.version, "0.8.0")
               ? "이 PC의 Connect는 자동 업데이트 이전 버전입니다. 이번 한 번만 위 ‘Connect 설치 파일’로 다시 설치하세요. 다음부터는 트레이 메뉴 ‘업데이트 확인’으로 자동 업데이트됩니다."
               : `PC 트레이 아이콘 메뉴에서 ‘업데이트 확인’을 누르면 v${data.version}으로 자동 업데이트됩니다.`}</p>}
-          {data.route === d.id && <p className="text-xs text-zinc-400">요청마다 PC에서 ‘AI 요청 확인’을 누르세요. 연결이 끊겨도 API로 자동 전환하지 않습니다.</p>}
+          {data.route === d.id && <p className="text-xs text-zinc-400">요청이 도착하면 Connect에서 승인 창이 열립니다. 연결이 끊겨도 API로 자동 전환하지 않습니다.</p>}
           {d.job ? <div className="space-y-2 rounded-md border border-line p-3">
             <p className="inline-flex items-center gap-2 text-sky-300"><ProviderMark provider={d.job.provider} size={16} />{jobTitle(d.job)} · {d.job.check && d.job.state === "complete" ? "PC에서 답변을 받았습니다." : (d.job.kind === "login" || d.job.kind === "status") && d.job.state === "complete" ? "PC에서 계정을 보고했습니다." : jobLabel[d.job.state]}</p>
             {!d.job.kind || d.job.kind === "ask" || d.job.kind === "check" ? <p className="whitespace-pre-wrap break-words">{d.job.prompt}</p> : null}
@@ -700,8 +706,11 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
   const loginWaiting = !!job && job.kind === "login" && ["pending", "running"].includes(job.state);
   const loggedIn = !!acct?.logged_in && !!device && acct.device === device.id;
   const on = loggedIn && pc?.route === device!.id;
-  const lastCheck = pc?.checks?.[provider];
+  const check = pc?.checks?.[provider];
+  const lastCheck = device && check && (check.device ? check.device === device.id : check.hostname === device.hostname)
+    ? check : undefined;
   const checkFailed = !!lastCheck && !lastCheck.ok && !checkJob;
+  const canRecheck = !device?.job || (!!device.job.check && !["pending", "running"].includes(device.job.state));
 
   const act = async (kind: string, task: () => Promise<unknown>, msg?: string) => {
     setBusy(kind);
@@ -726,7 +735,7 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
   if (!pc) body = <p className="text-sm text-zinc-400">불러오는 중…</p>;
   else if (!allowed) body = <p className="text-sm text-amber-300">관리자가 {b.label} 개인 구독 사용을 제한했습니다. 관리자에게 요청하세요.</p>;
   else if (!device) body = <p className="flex items-center gap-2 text-sm text-zinc-400"><Lock className="h-4 w-4" />① 내 PC 연결을 먼저 마치면 이 단계가 열립니다.</p>;
-  else if (loginWaiting) body = <LoginSteps provider={provider} device={device} job={job!} toast={toast} reload={reload}
+  else if (loginWaiting) body = <LoginSteps key={job!.id} provider={provider} device={device} job={job!} toast={toast} reload={reload}
     onCancel={() => act("cancel", () => api.clearConnect(device.id, job!.id))} />;
   else if (loggedIn) body = <>
     {checkJob && <p className="flex items-center gap-2 rounded-md border border-sky-400/30 px-4 py-3 text-sm text-sky-200">
@@ -744,12 +753,13 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
     {!acct!.plan && acct!.account && provider === "codex" && <p className="text-xs text-zinc-400">요금제가 보이지 않으면 PC의 Codex를 최신 버전으로 업데이트한 뒤 ‘계정 다시 읽기’를 누르세요.</p>}
     {checkFailed && on && <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-400/30 px-4 py-3 text-sm text-amber-200">
       응답을 확인하지 못했습니다. 로그인 · 사용 한도를 확인한 뒤 다시 시도하세요.
-      <button className="btn-ghost touch ml-auto" disabled={!!busy || mobile || !!device.job} onClick={recheck}>{busy === "check" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}다시 확인</button></div>}
+      <button className="btn-ghost touch ml-auto" disabled={!!busy || mobile || !canRecheck} onClick={recheck}>{busy === "check" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}다시 확인</button></div>}
     {!on && <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-400/30 px-4 py-3 text-sm text-amber-200">
       PC에 로그인되어 있지만 AX 작업에 아직 쓰지 않습니다.
       <button className="btn-primary touch ml-auto" disabled={!!busy || mobile} onClick={connect}>이 PC로 {b.label} 사용</button></div>}
     <SectionLabel>사용 설정</SectionLabel>
     <ModelPicker provider={provider} pc={pc} toast={toast} onSaved={reload} />
+    {provider === "codex" && <p className="text-xs text-zinc-400">Codex에서 지원하도록 설정한 옵션입니다. 연결 확인은 계정의 기본 모델과 추론 설정으로 진행합니다.</p>}
   </>;
   else body = <>
     <p className="text-sm leading-relaxed text-zinc-300">{b.plan} 로그인 페이지에서 내 계정으로 로그인하면 <b className="text-zinc-100">{device.hostname}</b>의 공식 {b.cli}가 로그인을 마치고, 응답 확인까지 자동으로 이어집니다. 로그인 정보는 그 PC에만 저장됩니다.</p>
@@ -794,7 +804,10 @@ function LoginSteps({ provider, device, job, toast, reload, onCancel }: {
   return (
     <div className="space-y-3 rounded-md border border-line-strong bg-ink-950 p-4">
       {!ready ? (
-        <div className="flex items-center gap-2 text-sm text-zinc-300"><Loader2 className="h-4 w-4 animate-spin" />{device.hostname}에서 {BRAND[provider].plan} 로그인 {provider === "codex" ? "코드" : "주소"}를 준비하는 중… (PC의 RD-AX Connect가 켜져 있어야 합니다)</div>
+        <div className="space-y-2 text-sm text-zinc-300">
+          <p className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />{device.hostname}에서 {BRAND[provider].plan} 로그인 {provider === "codex" ? "코드" : "주소"}를 준비하는 중…</p>
+          {provider === "codex" && <p>코드를 받을 수 없으면 Connect가 이 PC에서 Codex의 공식 브라우저 로그인을 열도록 안내합니다.</p>}
+        </div>
       ) : provider === "codex" ? (
         <>
           <div className="flex items-center text-sm text-zinc-100"><Num n={1} />아래 1회용 코드를 복사하세요</div>

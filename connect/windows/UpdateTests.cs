@@ -42,6 +42,11 @@ internal static class ConnectUpdateTests {
         string work = Path.Combine(Path.GetTempPath(), "rdax-connect-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
         try {
+            foreach (var name in new[] { "device.bin", "server.txt", "cli.txt", "RD-AX Connect.exe" })
+                File.WriteAllText(Path.Combine(work, name), name);
+            Check(RegistrationFiles.Reset(work) && !File.Exists(Path.Combine(work, "device.bin")) &&
+                !File.Exists(Path.Combine(work, "server.txt")) && !File.Exists(Path.Combine(work, "cli.txt")) &&
+                File.Exists(Path.Combine(work, "RD-AX Connect.exe")), "reset connection files without removing the app");
             if (Environment.OSVersion.Platform == PlatformID.Win32NT) {
                 var source = File.ReadAllBytes(args[1]);
                 var sourceInfo = new Reply {
