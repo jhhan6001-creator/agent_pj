@@ -11,9 +11,9 @@ import { EXPIRED_KEEP_TEXT } from "../lib/connectView";
 import { SESSION_EXPIRED } from "../api/client";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
-const ENGINE_SHORT: Record<string, string> = { codex: "GPT (Codex)", gemini: "Gemini" };
-const CARD_TITLE: Record<HostedEngine, string> = { codex: "ChatGPT / GPT", gemini: "Google Gemini" };
-const CARD_SUB: Record<HostedEngine, string> = { codex: "ChatGPT Plus · Pro 구독 (Codex)", gemini: "Gemini CLI · 지원되는 기업 계정" };
+const ENGINE_SHORT: Record<string, string> = { codex: "GPT (Codex)" };
+const CARD_TITLE: Record<HostedEngine, string> = { codex: "ChatGPT / GPT" };
+const CARD_SUB: Record<HostedEngine, string> = { codex: "ChatGPT Plus · Pro 구독 (Codex)" };
 
 export function useMyWorker(poll = 15000) {
   const [w, setW] = useState<MyWorker | null>(null);
@@ -47,7 +47,6 @@ const ACTIVE = ["starting", "awaiting_user", "awaiting_code", "verifying"];
 function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onChanged: () => void }) {
   const [sess, setSess] = useState<AiAuthSession | null>(null);
   const [busy, setBusy] = useState("");
-  const [code, setCode] = useState("");
   const timer = useRef<number | null>(null);
   const engine = p.engine;
 
@@ -61,7 +60,7 @@ function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCh
         setSess(s);
         if (!ACTIVE.includes(s.status)) {
           stopPoll();
-          if (s.status === "connected") { toast(s.message || `${CARD_TITLE[engine]} 구독이 연결되었습니다.`, "ok"); setSess(null); setCode(""); }
+          if (s.status === "connected") { toast(s.message || `${CARD_TITLE[engine]} 구독이 연결되었습니다.`, "ok"); setSess(null); }
           else if (s.status !== "cancelled") toast(s.message || "연결하지 못했습니다.", "err");
           onChanged();
         }
@@ -72,7 +71,7 @@ function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCh
     setBusy("start");
     try {
       const s = await api.aiAuthStart(engine);
-      setSess(s); setCode("");
+      setSess(s);
       if (s.status === "failed") toast(s.message, "err"); else poll(s.session_id);
     } catch (e: any) { toast(e.message, "err"); } finally { setBusy(""); }
   };
@@ -80,13 +79,7 @@ function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCh
     if (!sess) return;
     stopPoll();
     try { await api.aiAuthCancel(sess.session_id); } catch { /* 이미 끝난 세션 */ }
-    setSess(null); setCode(""); toast("연결을 취소했습니다.", "info");
-  };
-  const submit = async () => {
-    if (!sess || !code.trim()) return;
-    setBusy("submit");
-    try { const s = await api.aiAuthSubmit(sess.session_id, code.trim()); setSess(s); poll(s.session_id); }
-    catch (e: any) { toast(e.message, "err"); } finally { setBusy(""); }
+    setSess(null); toast("연결을 취소했습니다.", "info");
   };
   const test = async () => {
     setBusy("test");
@@ -141,7 +134,6 @@ function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCh
 
       {live && sess && (
         <div className="mt-3 space-y-3 border border-line bg-ink-900 p-3">
-          {sess.flow === "device_poll" ? (
             <>
               <div className="text-sm text-zinc-200"><span className="mono mr-1 text-zinc-400">①</span>1회용 코드를 복사하세요</div>
               {sess.user_code ? <CopyLine text={sess.user_code} label="1회용 코드를" toast={toast} big />
@@ -152,24 +144,6 @@ function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCh
               <div className="flex items-center gap-2 text-sm text-zinc-300"><span className="mono mr-1 text-zinc-400">③</span>
                 <Loader2 className="h-4 w-4 animate-spin" />{sess.status === "verifying" ? "로그인 확인 중…" : "브라우저에서 승인을 기다리는 중…"}</div>
             </>
-          ) : (
-            <>
-              <div className="text-sm text-zinc-200"><span className="mono mr-1 text-zinc-400">①</span>Google 계정으로 로그인하고 승인하세요</div>
-              {sess.verification_url
-                ? <a className="btn-primary touch inline-flex" href={sess.verification_url} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" />Google 로그인 열기</a>
-                : <div className="flex items-center gap-2 text-sm text-zinc-400"><Loader2 className="h-4 w-4 animate-spin" />로그인 주소를 준비하는 중…</div>}
-              <div className="text-sm text-zinc-200"><span className="mono mr-1 text-zinc-400">②</span>화면에 나온 인증 코드를 붙여넣으세요</div>
-              <input className="input mono" autoComplete="off" inputMode="text" value={code} onChange={(e) => setCode(e.target.value)}
-                placeholder="4/0Ab… 형태의 인증 코드" disabled={sess.status !== "awaiting_code"}
-                onKeyDown={(e) => { if (e.key === "Enter") submit(); }} />
-              <div className="flex items-center gap-2">
-                <span className="mono text-zinc-400">③</span>
-                <button className="btn-primary touch" disabled={sess.status !== "awaiting_code" || !code.trim() || !!busy} onClick={submit}>
-                  {sess.status === "verifying" || busy === "submit" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}연결 완료</button>
-                {sess.status === "verifying" && <span className="text-xs text-zinc-400">코드 확인 · 테스트 호출 중…</span>}
-              </div>
-            </>
-          )}
           <div className="flex items-center gap-2 text-xs text-zinc-400">
             <span>남은 시간 {Math.floor(sess.expires_in_s / 60)}분</span>
             <button className="btn-ghost touch ml-auto px-2 py-1 text-xs" onClick={cancel}>취소</button>
@@ -235,7 +209,7 @@ function AdvancedSettings({ toast, revision }: { toast: Toast; revision: number 
             <span className="text-xs text-zinc-400">기본 구독</span>
             <div className="flex rounded-sm border border-line p-0.5">
               <button className={`seg touch ${!c?.preferred_engine ? "seg-on" : ""}`} onClick={() => setEngine("")} title="요청한 모델과 같은 회사 구독을 먼저, 없으면 연결된 구독을 씁니다">자동</button>
-              {(["codex", "gemini"] as HostedEngine[]).map((e) => (
+              {(["codex"] as HostedEngine[]).map((e) => (
                 <button key={e} className={`seg touch ${c?.preferred_engine === e ? "seg-on" : ""}`} onClick={() => setEngine(e)}>{ENGINE_SHORT[e]}</button>
               ))}
             </div>
@@ -283,18 +257,12 @@ function LegacyWorkerPanel({ toast }: { toast: Toast }) {
           </div>
           <div className={`flex items-center gap-2 text-sm ${online ? "text-emerald-400" : "text-zinc-400"}`}>
             <span className={`h-2 w-2 rounded-full ${online ? "bg-emerald-500" : "border border-zinc-500"}`} />
-            {online ? `PC 워커 연결됨 (${w?.active_label || "-"})` : "PC 워커 꺼짐"}
+            {online ? `폴더 브리지 연결됨` : "PC 워커 꺼짐"}
           </div>
           <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-zinc-200">
-            <li>Codex 또는 Gemini CLI 를 내 PC 에 설치하고 로그인합니다.
-              <ul className="mt-1 space-y-0.5 text-xs text-zinc-400">
-                <li><span className="text-zinc-300">GPT (Codex)</span> · npm i -g @openai/codex → codex login</li>
-                <li><span className="text-zinc-300">Gemini</span> · npm i -g @google/gemini-cli → gemini 실행 후 Google 계정 로그인</li>
-              </ul>
-            </li>
             <li>워커 파일을 내려받아 압축을 풉니다.
               <a className="btn-ghost ml-2 inline-flex py-1 text-xs" href="/api/me/worker/download"><Download className="h-3.5 w-3.5" />eztem-worker.zip</a></li>
-            <li>그 폴더에서 PowerShell 을 열고 <span className="mono text-zinc-100">python -m pip install websockets</span> 를 한 번 실행합니다.</li>
+            <li>그 폴더에서 PowerShell 을 열고 <span className="mono text-zinc-100">python -m pip install -r requirements.txt</span> 를 한 번 실행합니다.</li>
             <li>아래에서 연결 토큰을 발급하고, 나온 1줄 명령을 PowerShell 에 붙여 넣습니다.</li>
           </ol>
           <div className="flex flex-wrap items-end gap-3">
@@ -434,9 +402,14 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
                 </label> : <p className="w-full text-amber-300">위에서 Connect를 업데이트하면 Claude와 AX 작업을 사용할 수 있습니다.</p>}
               {data.route === d.id && <p className="w-full text-xs text-zinc-400">요청마다 PC에서 ‘AI 요청 확인’을 누르세요. 연결이 끊겨도 API로 자동 전환하지 않습니다.</p>}
               {d.job ? <div className="w-full space-y-2 rounded-lg border border-line p-3">
-                <p className="text-sky-300">{d.job.provider === "claude" ? "Claude 웹" : "GPT"} · {jobLabel[d.job.state]}</p>
+                <p className="text-sky-300">{d.job.provider === "claude" ? "Claude 웹" : "GPT"} · {jobLabel[d.job.state]} · 대기 {d.waiting}건</p>
                 <p className="whitespace-pre-wrap break-words">{d.job.prompt}</p>
                 {d.job.answer && <div className="whitespace-pre-wrap break-words border-t border-line pt-3">{d.job.answer}</div>}
+                {!d.job.ax && d.job.prompt.length <= 1000 && ["failed", "quota", "truncated_response", "expired"].includes(d.job.state) &&
+                  <button className="btn-ghost" disabled={busy} onClick={() => change(async () => {
+                    const job = d.job!;
+                    await api.askConnect(d.id, job.prompt, job.provider, job.id);
+                  })}>다시 요청</button>}
                 {d.job.state !== "running" && (!d.job.ax || d.job.state === "pending") && <button className="btn-ghost" disabled={busy}
                   onClick={() => change(async () => { await api.clearConnect(d.id, d.job!.id); })}>
                   {d.job.state === "pending" ? "요청 취소" : "기록 지우기"}</button>}
@@ -467,6 +440,8 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
 
 
 const jobLabel: Record<string, string> = {
+  expired: "Claude 요청 만료 · PC 연결과 로그인, 한도를 확인하세요.",
+  truncated_response: "답변이 8,000자를 넘었습니다. 요청을 나눠 주세요.",
   pending: "승인 대기 · PC에서 Connect의 ‘AI 요청 확인’을 누르세요.",
   running: "실행 또는 결과 공유 검토 중 · 중복 요청하지 마세요.",
   decline: "PC에서 실행을 거절했습니다.",

@@ -134,13 +134,7 @@ def test_not_installed_not_allowed_and_no_status_command(tmp_path, monkeypatch):
     assert "자동으로 확인할 수 없습니다" in st["message"]
     for k in ("GOOGLE_CLOUD_PROJECT", "GOOGLE_GENAI_USE_VERTEXAI", "GEMINI_API_KEY"):
         monkeypatch.delenv(k, raising=False)
-    gem = fake(tmp_path, "gemini", "print('0.40.0')\n")
-    st = ps.check_provider("gemini_cli", which=which_for({"gemini": gem}))
-    # 계정을 확인한 것이 아니므로 오류로 단정하지 않고 안내만 한다 (2026-12-14 Windows 실측 피드백)
-    assert st["error_code"] is None and st["auth"]["state"] == "unknown" and "개인 Google 계정" in st["message"]
-    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "synthetic-project")
-    st = ps.check_provider("gemini_cli", which=which_for({"gemini": gem}))
-    assert st["error_code"] is None and "개인 Google 계정" not in st["message"]
+    assert "gemini_cli" not in ps.PROVIDERS
 
 
 def test_scrub_and_install_source():

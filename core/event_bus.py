@@ -36,10 +36,9 @@ class EventBus:
     def broadcast(self, event: dict[str, Any]) -> None:
         for q in list(self._subscribers):
             if q.full():
-                try:
+                while not q.empty():
                     q.get_nowait()
-                except asyncio.QueueEmpty:
-                    pass
+                q.put_nowait({"type": "resync_required"})
             try:
                 q.put_nowait(event)
             except asyncio.QueueFull:

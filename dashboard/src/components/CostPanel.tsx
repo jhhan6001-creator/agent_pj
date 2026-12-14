@@ -8,7 +8,6 @@ import { Card, Empty } from "./ui";
 // 제공사 색상: 고정 순서(검증된 다크 팔레트 1~3번 슬롯). 제공사 → 색이 바뀌지 않는다.
 const PROVIDERS = [
   { key: "claude", label: "Claude", color: "#338ced" },
-  { key: "gemini", label: "Gemini", color: "#e76624" },
   { key: "openai", label: "OpenAI", color: "#00a888" },
 ] as const;
 // 1.6.2 (R10): 헤어라인 톤 — 막대 사이 간격은 패널 바탕(ink-850), 격자·축은 공통 회색, 글자는 텍스트 색(계열 색 금지)

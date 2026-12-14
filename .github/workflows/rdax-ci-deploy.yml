@@ -12,6 +12,11 @@ permissions:
   contents: read
 
 jobs:
+  windows-connect:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: dotnet build connect/windows/Connect.csproj -c Release
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -41,7 +46,7 @@ jobs:
           fi
 
   publish-production:
-    needs: verify
+    needs: [verify, windows-connect]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5

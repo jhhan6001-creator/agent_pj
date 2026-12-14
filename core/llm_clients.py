@@ -1,4 +1,4 @@
-"""Claude / Gemini / OpenAI 통합 비동기 래퍼 (명세서 5.1).
+"""Claude / OpenAI 통합 비동기 래퍼 (명세서 5.1).
 
 공통 인터페이스
     await client.generate_text(provider, model, system_prompt, user_prompt, temperature=0.3)
@@ -10,7 +10,6 @@ usage 형식: {"provider", "model", "input_tokens", "output_tokens"}
 
 참고
 - 최신 Claude/GPT 추론 모델은 temperature 같은 샘플링 파라미터를 거부하므로
-  temperature 는 Gemini 에만 전달한다.
 - Claude 는 effort(CLAUDE_EFFORT)로 추론 깊이를 조절하고, 안전 거절 시
   서버측 대체 모델(fallbacks="default")을 사용한다 (CLAUDE_FALLBACKS=off 로 끌 수 있음).
 - MockLLMClient 는 API 호출 없이 동일 인터페이스로 결정적 결과를 돌려준다 (드라이런/테스트용).
@@ -40,7 +39,7 @@ T = TypeVar("T", bound=BaseModel)
 CLAUDE_FALLBACK_BETA = "server-side-fallback-2026-07-01"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 # OpenRouter 모델 이름 = "<회사>/<모델>" (팀원이 선호 모델을 비워 두면 역할별 기본 모델을 이 접두어로 보낸다)
-OPENROUTER_PREFIX = {"claude": "anthropic", "openai": "openai", "gemini": "google"}
+OPENROUTER_PREFIX = {"claude": "anthropic", "openai": "openai"}
 
 
 # =============================================================================
@@ -118,7 +117,7 @@ def personal_route(credentials: Any, provider: str, model: str,
     router = next((k for k in keys if k["engine_provider"] == "openrouter"), None)
     if router:
         preferred = router["preferred_model"] or ""
-        if preferred.lower().startswith("anthropic/") or "claude" in preferred.lower():
+        if not preferred.lower().startswith("openai/") or "claude" in preferred.lower():
             preferred = ""
         if provider == "claude" or "claude" in (model or "").lower():
             m = preferred or f"openai/{(team_models or {}).get('openai') or 'gpt-5'}"
@@ -148,7 +147,6 @@ _TRANSIENT_WORDS = ("unavailable", "overloaded", "resource_exhausted", "rate lim
 _QUOTA_AUTH_STATUS = {401, 402, 403}
 _AUTH_WORDS = ("invalid api key", "invalid_api_key", "incorrect api key", "api key not valid", "api_key_invalid",
                "authentication_error", "permission_denied", "permission denied", "unauthorized")
-# Gemini 는 분당 한도 초과(429)에도 "exceeded your current quota" 문구를 쓰므로 크레딧 문구는 Gemini 에 적용하지 않는다
 _CREDIT_WORDS = ("insufficient_quota", "exceeded your current quota", "credit balance", "billing details",
                  "out of credits")
 
@@ -171,7 +169,7 @@ def is_quota_or_auth_error(exc: BaseException, provider: Optional[str] = None) -
     text = str(exc).lower()
     if any(w in text for w in _AUTH_WORDS):
         return True
-    return provider != "gemini" and any(w in text for w in _CREDIT_WORDS)
+    return any(w in text for w in _CREDIT_WORDS)
 
 
 def is_transient_error(exc: BaseException) -> bool:
@@ -199,16 +197,7 @@ class LLMClientProtocol(Protocol):
 
     async def generate_image(
         self, prompt: str, *, model: Optional[str] = None
-    ) -> tuple[bytes, str, dict[str, Any]]:
-        """v1.0 모의 이미지 생성 (유효한 1x1 PNG 반환)."""
-        img_model = model or "gemini-3-pro-image"
-        self.calls.append({"kind": "image", "provider": "gemini", "model": img_model, "prompt": prompt[:200]})
-        await asyncio.sleep(self.delay)
-        # 유효한 최소 1x1 PNG 바이트
-        png = base64.b64decode(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
-        )
-        return png, "image/png", self._bill("gemini", img_model, _usage("gemini", img_model, len(prompt) // 4, 120))
+    ) -> tuple[bytes, str, dict[str, Any]]: ...
 
     async def generate_vision(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str,
@@ -241,7 +230,6 @@ class LLMClient:
         self.settings = settings
         self._anthropic = None
         self._openai = None
-        self._gemini = None
         # 크레딧 부족/키 오류가 난 제공사는 일정 시간 건너뛴다 (provider -> 다시 시도할 시각)
         self._dead_until: dict[str, float] = {}
         self._dead_reason: dict[str, str] = {}
@@ -250,7 +238,7 @@ class LLMClient:
         self._keyed: dict[tuple[str, str], Any] = {}
         # v0.85: 요청한 팀원 PC 의 eztem-worker (레거시 · 로컬 폴더 브릿지용). Engine 이 연결
         self.workers: Any = None
-        # v0.92: 1순위 = 서버 호스팅 내 AI 구독 (팀원별 격리 codex / gemini CLI 프로필, 추가 API 비용 0원). Engine 이 연결
+        # v0.92: 1순위 = 서버 호스팅 내 AI 구독 (팀원별 격리 codex CLI 프로필, 추가 API 비용 0원). Engine 이 연결
         self.hosted_cli: Any = None
         self.connect_run: Any = None
 
@@ -268,8 +256,7 @@ class LLMClient:
                 import openai
                 self._keyed[ref] = openai.AsyncOpenAI(api_key=api_key, base_url=OPENROUTER_BASE_URL)
             else:
-                from google import genai
-                self._keyed[ref] = genai.Client(api_key=api_key)
+                raise LLMError("지원되지 않는 공급자")
         return self._keyed[ref]
 
     def _claude(self, api_key: Optional[str] = None):
@@ -287,14 +274,6 @@ class LLMClient:
             import openai
             self._openai = openai.AsyncOpenAI(api_key=self.settings.api_keys.get("openai") or None)
         return self._openai
-
-    def _gem(self, api_key: Optional[str] = None):
-        if api_key:
-            return self._keyed_client("gemini", api_key)
-        if self._gemini is None:
-            from google import genai
-            self._gemini = genai.Client(api_key=self.settings.api_keys.get("gemini") or None)
-        return self._gemini
 
     def _claude_extra(self) -> dict[str, Any]:
         kwargs: dict[str, Any] = {"output_config": {"effort": self.settings.claude_effort}}
@@ -314,37 +293,16 @@ class LLMClient:
     async def generate_image(
         self, prompt: str, *, model: Optional[str] = None
     ) -> tuple[bytes, str, dict[str, Any]]:
-        """v1.0: Nano Banana Pro (gemini-3-pro-image) 로 제품/기구 컨셉 예상도 이미지 생성."""
-        if not self.settings.has_key("gemini"):
-            raise LLMError("컨셉 예상도 이미지 생성에는 GEMINI_API_KEY 가 필요합니다.")
-        img_model = model or self.settings.image_model
-        from google.genai import types
-
-        def _call() -> Any:
-            return self._gem().models.generate_content(
-                model=img_model,
-                contents=prompt,
-                config=types.GenerateContentConfig(response_modalities=["IMAGE", "TEXT"]),
-            )
-
-        resp = await asyncio.wait_for(asyncio.to_thread(_call), timeout=self.settings.llm_timeout_s)
-        for cand in getattr(resp, "candidates", None) or []:
-            content = getattr(cand, "content", None)
-            for part in getattr(content, "parts", None) or []:
-                inline = getattr(part, "inline_data", None)
-                if inline and getattr(inline, "data", None):
-                    raw = inline.data
-                    if isinstance(raw, str):
-                        raw = base64.b64decode(raw)
-                    mime = str(getattr(inline, "mime_type", "") or "image/png")
-                    um = getattr(resp, "usage_metadata", None)
-                    usage = _usage(
-                        "gemini", img_model,
-                        getattr(um, "prompt_token_count", 0) if um else 0,
-                        getattr(um, "candidates_token_count", 0) if um else 0,
-                    )
-                    return bytes(raw), mime, {**usage, "billed_to": "team", "kind": "image"}
-        raise LLMError(f"{img_model} 응답에서 이미지를 추출하지 못했습니다.")
+        if not self.settings.has_key("openai"):
+            raise LLMError("예상도 생성에는 OPENAI_API_KEY가 필요합니다.")
+        name = model or self.settings.image_model
+        response = await self._oai().images.generate(model=name, prompt=prompt, n=1, size="1024x1024")
+        data = response.data[0].b64_json if response.data else None
+        if not data:
+            raise LLMError("이미지 데이터가 없습니다.")
+        u = getattr(response, "usage", None)
+        usage = _usage("openai", name, getattr(u, "input_tokens", 0), getattr(u, "output_tokens", 0))
+        return base64.b64decode(data), "image/png", {**usage, "billed_to": "team", "kind": "image"}
 
     # ------------------------------------------------------------ 재시도 + 제공사 자동 대체
     def is_healthy(self, provider: str) -> bool:
@@ -371,7 +329,7 @@ class LLMClient:
         chain: list[tuple[Provider, str]] = [(provider, model)]
         if not self.settings.llm_fallback:
             return chain
-        others = [p for p in ("claude", "openai", "gemini") if p != provider and self.settings.has_key(p)]  # type: ignore[arg-type]
+        others = [p for p in ("claude", "openai") if p != provider and self.settings.has_key(p)]  # type: ignore[arg-type]
         if avoid in others:  # 교차 리뷰 등: 피하고 싶은 제공사는 맨 뒤로
             others.remove(avoid)
             others.append(avoid)
@@ -395,9 +353,9 @@ class LLMClient:
     async def _via_worker(self, provider: str, job: dict[str, Any]) -> Optional[tuple[Any, dict[str, Any]]]:
         """선택한 Connect PC를 우선하며 실패하면 호출을 중단한다. 미선택 시 기존 정책을 따른다.
 
-        1-A (v0.92 우선): 서버 호스팅 프로필(codex / gemini)이 연결돼 있으면 그걸로 실행
+        1-A (v0.92 우선): 서버 호스팅 프로필(codex)이 연결돼 있으면 그걸로 실행
         1-B (보조): 호스팅 프로필이 없고 레거시 PC 워커(eztem-worker)가 온라인이면 PC 워커로 실행
-        에이전트가 claude 를 요청해도 연결된 GPT/Gemini 구독으로 매핑한다 (Claude 구독은 쓰지 않음)."""
+        에이전트가 claude 를 요청해도 연결된 GPT 구독으로 매핑한다 (Claude 구독은 쓰지 않음)."""
         req = current_requester()
         if req is None or req.system or not req.email:
             return None
@@ -409,7 +367,10 @@ class LLMClient:
             reply = await self.connect_run(req.email, job["system"] + "\n\n" + self._job_prompt(job))
             if reply is not None:
                 text, source = reply
-                result = schema.model_validate_json(_extract_json(text)) if schema is not None else text
+                try:
+                    result = schema.model_validate_json(_extract_json(text)) if schema is not None else text
+                except ValueError:
+                    raise LLMError("Connect 응답 JSON이 잘렸거나 형식이 잘못되었습니다. 요청을 나눠 다시 시도하세요.") from None
                 return result, {"provider": "connect", "model": source, "worker": source,
                                 "billed_to": req.email, "input_tokens": 0, "output_tokens": 0}
         hosted = self.hosted_cli
@@ -552,19 +513,6 @@ class LLMClient:
             lambda p, m, k: self._structured_once(p, m, system_prompt, user_prompt, response_schema, **_key(k)),
             avoid=avoid, worker_job={"system": system_prompt, "user": user_prompt, "schema": response_schema})
 
-    async def generate_image(
-        self, prompt: str, *, model: Optional[str] = None
-    ) -> tuple[bytes, str, dict[str, Any]]:
-        """v1.0 모의 이미지 생성 (유효한 1x1 PNG 반환)."""
-        img_model = model or "gemini-3-pro-image"
-        self.calls.append({"kind": "image", "provider": "gemini", "model": img_model, "prompt": prompt[:200]})
-        await asyncio.sleep(self.delay)
-        # 유효한 최소 1x1 PNG 바이트
-        png = base64.b64decode(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
-        )
-        return png, "image/png", self._bill("gemini", img_model, _usage("gemini", img_model, len(prompt) // 4, 120))
-
     async def generate_vision(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str,
         images: list[bytes], response_schema: Optional[type[T]] = None,
@@ -620,16 +568,6 @@ class LLMClient:
             u = resp.usage
             return resp.output_text, _usage(provider, model, getattr(u, "input_tokens", 0), getattr(u, "output_tokens", 0))
 
-        if provider == "gemini":
-            from google.genai import types
-            resp = await self._gem(api_key).aio.models.generate_content(
-                model=model,
-                contents=user_prompt,
-                config=types.GenerateContentConfig(system_instruction=system_prompt, temperature=temperature),
-            )
-            u = resp.usage_metadata
-            return resp.text or "", _usage(provider, model, getattr(u, "prompt_token_count", 0), getattr(u, "candidates_token_count", 0))
-
         raise LLMError(f"알 수 없는 provider: {provider}")
 
     # ------------------------------------------------------------ 구조화 출력
@@ -667,23 +605,6 @@ class LLMClient:
             u = resp.usage
             return parsed, _usage(provider, model, getattr(u, "input_tokens", 0), getattr(u, "output_tokens", 0))
 
-        if provider == "gemini":
-            from google.genai import types
-            resp = await self._gem(api_key).aio.models.generate_content(
-                model=model,
-                contents=user_prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_prompt,
-                    response_mime_type="application/json",
-                    response_schema=response_schema,
-                ),
-            )
-            parsed = resp.parsed if isinstance(resp.parsed, response_schema) else None
-            if parsed is None:
-                parsed = response_schema.model_validate_json(_extract_json(resp.text or ""))
-            u = resp.usage_metadata
-            return parsed, _usage(provider, model, getattr(u, "prompt_token_count", 0), getattr(u, "candidates_token_count", 0))
-
         raise LLMError(f"알 수 없는 provider: {provider}")
 
 
@@ -699,22 +620,6 @@ class LLMClient:
                      for img in images]
             parts.append({"type": "text", "text": user_prompt})
             return await self._openrouter_once(model, system_prompt, parts, response_schema, api_key or "")
-        if provider == "gemini":
-            from google.genai import types
-            parts: list[Any] = [types.Part.from_bytes(data=img, mime_type="image/png") for img in images]
-            parts.append(user_prompt)
-            config: dict[str, Any] = {"system_instruction": system_prompt}
-            if response_schema is not None:
-                config.update(response_mime_type="application/json", response_schema=response_schema)
-            resp = await self._gem(api_key).aio.models.generate_content(
-                model=model, contents=parts, config=types.GenerateContentConfig(**config))
-            u = resp.usage_metadata
-            usage = _usage(provider, model, getattr(u, "prompt_token_count", 0), getattr(u, "candidates_token_count", 0))
-            if response_schema is None:
-                return resp.text or "", usage
-            parsed = resp.parsed if isinstance(resp.parsed, response_schema) else None
-            return parsed or response_schema.model_validate_json(_extract_json(resp.text or "")), usage
-
         if provider == "claude":
             content: list[dict[str, Any]] = [
                 {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(img).decode()}}
@@ -1017,14 +922,14 @@ class MockLLMClient:
         self, prompt: str, *, model: Optional[str] = None
     ) -> tuple[bytes, str, dict[str, Any]]:
         """v1.0 모의 이미지 생성 (유효한 1x1 PNG 반환)."""
-        img_model = model or "gemini-3-pro-image"
-        self.calls.append({"kind": "image", "provider": "gemini", "model": img_model, "prompt": prompt[:200]})
+        img_model = model or "gpt-image-1"
+        self.calls.append({"kind": "image", "provider": "openai", "model": img_model, "prompt": prompt[:200]})
         await asyncio.sleep(self.delay)
         # 유효한 최소 1x1 PNG 바이트
         png = base64.b64decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
         )
-        return png, "image/png", self._bill("gemini", img_model, _usage("gemini", img_model, len(prompt) // 4, 120))
+        return png, "image/png", self._bill("openai", img_model, _usage("openai", img_model, len(prompt) // 4, 120))
 
     async def generate_vision(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str,

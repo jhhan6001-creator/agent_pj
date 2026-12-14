@@ -2,7 +2,7 @@
 
 1단계 (0토큰): Python 규칙 검증 — 스키마 누락, 원문 길이, 예산 초과
 2단계 (교차 모델): require_llm_review=True 일 때만. 작성자와 다른 제공사가 감사
-  - 작성자 claude/gemini → OpenAI 리뷰
+  - 작성자 claude → OpenAI 리뷰
   - 작성자 openai        → Claude 리뷰
 retry_count >= max_review_retries(기본 2) 에서 REJECT 이면 ESCALATE 로 전환.
 """
@@ -106,9 +106,9 @@ class Reviewer:
         if preferred in available and healthy(preferred):
             return preferred
         for p in available:
-            if p != author_provider:
+            if p != author_provider and healthy(p):
                 return p
-        return self.settings.resolve_provider(preferred)
+        return available[0] if available else self.settings.resolve_provider(preferred)
 
     def _finalize(self, result: ReviewResult) -> ReviewResult:
         if result.decision == "REJECT" and result.retry_count >= self.settings.max_review_retries:

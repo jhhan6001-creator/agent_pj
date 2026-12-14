@@ -155,8 +155,7 @@ class Router:
         return "\n\n".join(parts)
 
     async def route(self, project: ProjectBlackboard, event: IncomingEvent) -> tuple[TaskPlan, dict[str, Any]]:
-        provider = self.settings.resolve_provider("claude")
-        model = self.settings.model_for(provider)
+        provider, model = self.settings.resolve_background()
         decision, usage = await self.llm.generate_structured(
             provider, model, ROUTER_PROMPT, self.build_prompt(project, event), RouterDecisionLLM
         )

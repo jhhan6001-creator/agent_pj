@@ -31,7 +31,7 @@ export function writeInspect(k: InspectKey | null) {
 const ACTION_LABEL: Record<string, string> = {
   mention: "멘션", message: "메시지", file_upload: "업로드", approve: "승인", override: "수정 지시",
 };
-const PROVIDER: Record<string, string> = { anthropic: "Claude", openai: "OpenAI", gemini: "Gemini", openrouter: "OpenRouter" };
+const PROVIDER: Record<string, string> = { anthropic: "Claude", openai: "OpenAI", openrouter: "OpenRouter" };
 
 function Row({ children, onClick, title }: { children: ReactNode; onClick?: () => void; title?: string }) {
   const cls = "flex min-h-[3.4667rem] w-full items-center gap-3 px-4 py-2 text-left text-sm";

@@ -5,7 +5,7 @@
 
 처음 세팅하거나 PC 재부팅 후 뭔가 안 될 때 5초 안에 원인을 찾아준다.
   1. Python 3.11+ 및 필수 패키지 설치 여부
-  2. .env 필수 키 (Anthropic · Gemini · OpenAI · Slack Bot/App Token · Lead Token)
+  2. .env 필수 키 (Anthropic · OpenAI · Slack Bot/App Token · Lead Token)
   3. MS PowerPoint COM(pywin32) 기동·종료 테스트 (Windows)
   4. 포트 점검: 8000 FastAPI, 8001~8008 HTTP MCP (우리 프로그램이 쓰는 중인지, 다른 프로그램과 충돌인지)
   5. SQLite WAL 모드 + 쓰기 잠금, data/qdrant_local 쓰기 권한
@@ -40,7 +40,7 @@ ICON = {OK: "✅ OK  ", WARN: "⚠️  WARN", FAIL: "❌ FAIL", SKIP: "⏭  SKIP
 # (import 이름, pip 패키지 이름)
 REQUIRED_PACKAGES = [
     ("pydantic", "pydantic"), ("dotenv", "python-dotenv"), ("slack_bolt", "slack-bolt"), ("aiohttp", "aiohttp"),
-    ("anthropic", "anthropic"), ("google.genai", "google-genai"), ("openai", "openai"), ("httpx", "httpx"),
+    ("anthropic", "anthropic"), ("openai", "openai"), ("httpx", "httpx"),
     ("fastmcp", "fastmcp"), ("qdrant_client", "qdrant-client"), ("pymupdf", "pymupdf"), ("pptx", "python-pptx"),
     ("matplotlib", "matplotlib"), ("PIL", "Pillow"), ("tavily", "tavily-python"), ("openpyxl", "openpyxl"),
     ("fastapi", "fastapi"), ("uvicorn", "uvicorn[standard]"), ("jwt", "PyJWT[crypto]"), ("tenacity", "tenacity"),
@@ -130,17 +130,17 @@ class Doctor:
             return
         self.add(".env 파일", OK, str(self.env_path))
         s = self.settings
-        llm = {"ANTHROPIC_API_KEY": s.api_keys.get("claude"), "GEMINI_API_KEY": s.api_keys.get("gemini"),
+        llm = {"ANTHROPIC_API_KEY": s.api_keys.get("claude"),
                "OPENAI_API_KEY": s.api_keys.get("openai")}
         have = [k for k, v in llm.items() if v]
         lack = [k for k, v in llm.items() if not v]
         if not have:
-            self.add("LLM API 키", FAIL, "3개 모두 없음", ".env 에 ANTHROPIC_API_KEY / GEMINI_API_KEY / OPENAI_API_KEY 를 넣으세요.")
+            self.add("LLM API 키", FAIL, "2개 모두 없음", ".env 에 ANTHROPIC_API_KEY / OPENAI_API_KEY 를 넣으세요.")
         elif lack:
             self.add("LLM API 키", WARN, f"있음: {', '.join(have)} / 없음: {', '.join(lack)}",
-                     "없는 제공사는 키가 있는 제공사로 자동 대체됩니다. 교차 리뷰 품질을 위해 3개 모두 권장.")
+                     "없는 제공사는 키가 있는 제공사로 자동 대체됩니다. 교차 리뷰 품질을 위해 2개 모두 권장.")
         else:
-            self.add("LLM API 키", OK, "Anthropic · Gemini · OpenAI")
+            self.add("LLM API 키", OK, "Anthropic · OpenAI")
         slack_missing = [k for k, v in (("SLACK_BOT_TOKEN", s.slack_bot_token), ("SLACK_APP_TOKEN", s.slack_app_token)) if not v]
         if slack_missing:
             self.add("Slack 토큰", FAIL, "없음: " + ", ".join(slack_missing),
@@ -404,7 +404,7 @@ class Doctor:
 
     # ------------------------------------------------------------ 6-1 (v0.92) 서버 호스팅 「내 AI 연결」
     def check_hosted_cli(self) -> None:
-        """서버 PC 의 codex / gemini CLI · 팀원 프로필 폴더 · 만료된 팀원 연결."""
+        """서버 PC 의 codex CLI · 팀원 프로필 폴더 · 만료된 팀원 연결."""
         import subprocess
 
         from core.hosted_cli import ALLOWED_ENGINES, find_binary
@@ -413,12 +413,12 @@ class Doctor:
         if not s.hosted_cli_enabled:
             self.add("내 AI 연결 (서버 CLI)", WARN, "꺼짐 (HOSTED_CLI_ENABLED=false)", "켜려면 .env 에서 true 로 바꾸세요.")
             return
-        overrides = {"codex": s.hosted_codex_bin, "gemini": s.hosted_gemini_bin}
+        overrides = {"codex": s.hosted_codex_bin}
         found = 0
         for engine in ALLOWED_ENGINES:
             path = find_binary(engine, overrides[engine])
-            label = {"codex": "GPT (codex CLI)", "gemini": "Gemini (gemini CLI)"}[engine]
-            pkg = {"codex": "@openai/codex", "gemini": "@google/gemini-cli"}[engine]
+            label = {"codex": "GPT (codex CLI)"}[engine]
+            pkg = {"codex": "@openai/codex"}[engine]
             if not path:
                 self.add(label, WARN, "서버 PC 에 설치되어 있지 않음",
                          f"관리자 PowerShell 에서: npm i -g {pkg}  (Node.js 가 먼저 필요합니다) → 서버 재시작")
@@ -436,15 +436,8 @@ class Doctor:
                     version = f"버전 확인 실패: {exc}"
             self.add(label, OK, f"{path}" + (f" · {version}" if version else ""))
         if found == 0:
-            self.add("내 AI 연결 (서버 CLI)", WARN, "codex / gemini 가 모두 없어 팀원은 브라우저 연결을 할 수 없습니다",
+            self.add("내 AI 연결 (서버 CLI)", WARN, "codex 가 모두 없어 팀원은 브라우저 연결을 할 수 없습니다",
                      "docs/v0_92_PC_확인_가이드.md 의 '관리자 1회 설정'을 따라 설치하세요.")
-        if sys.platform == "win32":
-            try:
-                import winpty  # type: ignore[import-not-found]  # noqa: F401
-                self.add("Gemini 로그인용 가상 터미널 (pywinpty)", OK, "설치됨")
-            except ImportError:
-                self.add("Gemini 로그인용 가상 터미널 (pywinpty)", WARN, "없음 (Gemini 브라우저 연결 불가)",
-                         "python -m pip install -r requirements.txt")
         root = Path(s.data_dir) / "cli_profiles"
         try:
             root.mkdir(parents=True, exist_ok=True)

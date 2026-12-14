@@ -185,7 +185,7 @@ def plot_columns(x: Optional[list[Optional[float]]], x_label: str, series: dict[
         ax.set_ylabel(name)
         ax.grid(alpha=0.3)
         if cond:
-            ax.legend(loc="upper right", fontsize=8)
+            if ax.get_legend_handles_labels()[0]: ax.legend(loc="upper right", fontsize=8)
     axes[-1, 0].set_xlabel(x_label or "sample")
     fig.suptitle(title)
     out_png.parent.mkdir(parents=True, exist_ok=True)

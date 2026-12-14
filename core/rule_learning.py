@@ -4,7 +4,7 @@
 1. 리뷰어가 severity major/critical 이슈로 반려(REJECT/ESCALATE) 했을 때 (schema 형식 오류는 제외)
 2. 사람(팀장·팀원)이 Slack 스레드나 [✏️ 수정 요청] 으로 AI 산출물에 명시적 수정·지적을 남겼을 때
 
-흐름: 경량 LLM(기본 VISION_MODEL = Gemini Flash 계열)으로 '다른 과제에도 쓸 수 있는 일반화 규칙 1문장 + domain' 추출
+흐름: 경량 LLM(기본 GPT mini / Claude Haiku 계열)으로 '다른 과제에도 쓸 수 있는 일반화 규칙 1문장 + domain' 추출
 → Telemetry.propose_rule(): 같은 domain 에 비슷한 규칙이 있으면 evidence_count += 1, 없으면 status=proposed 로 등록
 → 관리자 화면 승격 대기함에 노출 → 팀장이 승인하면 [팀 누적 경험 규칙] 으로 프롬프트에 주입.
 
@@ -57,7 +57,7 @@ class RuleLearner:
 
     def _model(self) -> tuple[Any, str]:
         """경량 모델: Vision 용 Flash 계열을 재사용 (키가 없으면 다른 제공사 기본 모델)."""
-        return self.settings.resolve_vision()
+        return self.settings.resolve_background()
 
     async def extract(self, feedback: str, *, agent_id: str = "", context: str = "") -> tuple[Optional[RuleCandidateLLM], dict[str, Any]]:
         provider, model = self._model()

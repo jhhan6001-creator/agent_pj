@@ -21,13 +21,13 @@ from .db_v085_migration import migrate
 log = logging.getLogger("rdax.vault")
 
 # 팀원이 등록할 수 있는 제공사 → 엔진 내부 제공사 이름
-BYOK_PROVIDERS: dict[str, str] = {"anthropic": "claude", "openai": "openai", "gemini": "gemini",
+BYOK_PROVIDERS: dict[str, str] = {"anthropic": "claude", "openai": "openai",
                                   "openrouter": "openrouter"}
-ENGINE_TO_BYOK: dict[str, str] = {"claude": "anthropic", "openai": "openai", "gemini": "gemini"}
-PROVIDER_LABELS = {"anthropic": "Anthropic (Claude)", "openai": "OpenAI (GPT)", "gemini": "Google Gemini",
+ENGINE_TO_BYOK: dict[str, str] = {"claude": "anthropic", "openai": "openai"}
+PROVIDER_LABELS = {"anthropic": "Anthropic (Claude)", "openai": "OpenAI (GPT)",
                    "openrouter": "OpenRouter"}
-# v0.92: 「내 AI 연결」 개인 BYOK 는 GPT · Gemini · OpenRouter 만 (Anthropic/Claude 차단, 팀 공용 키는 그대로)
-PERSONAL_BYOK_PROVIDERS: dict[str, str] = {"openai": "openai", "gemini": "gemini", "openrouter": "openrouter"}
+# v0.92: 「내 AI 연결」 개인 BYOK 는 GPT · OpenRouter 만 (Anthropic/Claude 차단, 팀 공용 키는 그대로)
+PERSONAL_BYOK_PROVIDERS: dict[str, str] = {"openai": "openai", "openrouter": "openrouter"}
 KEY_FILE_NAME = "credential_master.key"
 
 
@@ -51,10 +51,10 @@ def mask_key(api_key: str) -> str:
 
 def normalize_provider(provider: str) -> str:
     p = (provider or "").strip().lower()
-    alias = {"claude": "anthropic", "google": "gemini", "gpt": "openai"}
+    alias = {"claude": "anthropic", "gpt": "openai"}
     p = alias.get(p, p)
     if p == "anthropic":
-        raise ValueError("개인 API 키는 OpenAI · Gemini · OpenRouter 만 등록할 수 있습니다 (Anthropic/Claude 는 지원하지 않음).")
+        raise ValueError("개인 API 키는 OpenAI · OpenRouter 만 등록할 수 있습니다 (Anthropic/Claude 는 지원하지 않음).")
     if p not in PERSONAL_BYOK_PROVIDERS:
         raise ValueError(f"provider 는 {', '.join(PERSONAL_BYOK_PROVIDERS)} 중 하나여야 합니다: {provider}")
     return p
@@ -144,13 +144,13 @@ class CredentialStore:
     # ------------------------------------------------------------ 조회 (마스킹)
     def list_for(self, email: str) -> list[dict[str, Any]]:
         return [self._public(r) for r in self._rows(
-            "SELECT * FROM user_llm_credentials WHERE lower(user_email) = lower(?) ORDER BY provider", (email,))]
+            "SELECT * FROM user_llm_credentials WHERE lower(user_email) = lower(?) AND provider IN ('openai','openrouter','anthropic') ORDER BY provider", (email,))]
 
     def summary(self) -> dict[str, list[str]]:
         """팀원 이메일 → 연결된 제공사 목록 (팀원 활동 매트릭스의 BYOK 상태 표시용, 키 정보 없음)."""
         out: dict[str, list[str]] = {}
         for r in self._rows("SELECT user_email, provider FROM user_llm_credentials WHERE is_active = 1 "
-                            "AND provider <> 'anthropic'"):
+                            "AND provider IN ('openai','openrouter')"):
             out.setdefault(r["user_email"].lower(), []).append(r["provider"])
         return out
 
@@ -162,7 +162,10 @@ class CredentialStore:
             raise ValueError("로그인한 사용자만 개인 키를 등록할 수 있습니다.")
         provider = normalize_provider(provider)
         if preferred_model is not None and is_claude_model(preferred_model):
-            raise ValueError("선호 모델에 Claude(anthropic/…) 모델은 쓸 수 없습니다. 예: openai/gpt-5, google/gemini-2.5-pro")
+            raise ValueError("선호 모델에 Claude(anthropic/…) 모델은 쓸 수 없습니다. 예: openai/gpt-5")
+        if preferred_model and ("gemini" in preferred_model.lower() or
+                                (provider == "openrouter" and not preferred_model.lower().startswith("openai/"))):
+            raise ValueError("OpenAI 모델을 선택하세요.")
         now = now_iso()
         existing = self._rows("SELECT * FROM user_llm_credentials WHERE user_email = ? AND provider = ?",
                               (email, provider))

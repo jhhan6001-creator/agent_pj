@@ -61,7 +61,7 @@ class Embedder:
     @property
     def collection(self) -> str:
         base = self.settings.rag_collection
-        return base if self.provider == "gemini" else f"{base}_{self.provider}"
+        return f"{base}_{self.provider}"
 
     async def embed(self, texts: list[str], *, query: bool = False) -> list[list[float]]:
         out: list[list[float]] = []
@@ -88,20 +88,6 @@ class Embedder:
     async def _embed_batch(self, texts: list[str], query: bool) -> list[list[float]]:
         if self.provider == "mock":
             return [_hash_embed(t, self.dim) for t in texts]
-        if self.provider == "gemini":
-            from google import genai
-            from google.genai import types
-
-            if self._client is None:
-                self._client = genai.Client(api_key=self.settings.api_keys.get("gemini"))
-            resp = await self._client.aio.models.embed_content(
-                model=self.model, contents=texts,
-                config=types.EmbedContentConfig(
-                    output_dimensionality=self.dim,
-                    task_type="RETRIEVAL_QUERY" if query else "RETRIEVAL_DOCUMENT",
-                ),
-            )
-            return [_normalize(list(e.values)) for e in resp.embeddings]
         if self.provider == "openai":
             import openai
 
@@ -507,6 +493,8 @@ class RagService:
     async def sync_catalog(self) -> dict[str, Any]:
         """Qdrant 실제 내용 기준으로 rag_catalog 를 맞춘다 (v0.5 이전에 적재한 문서도 카탈로그에 등록)."""
         docs = await self.list_documents()
+        if not docs and self.catalog.list_rag_docs():
+            raise RuntimeError("빈 컬렉션으로 카탈로그를 덮어쓸 수 없습니다. migrate_v17_reindex.py를 확인하세요.")
         seen = set()
         for d in docs:
             seen.add(d["doc_id"])

@@ -29,10 +29,10 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Callable, Optional
 
-PROVIDERS = ("codex", "claude", "antigravity", "gemini_cli")
-BINARIES = {"codex": "codex", "claude": "claude", "antigravity": "agy", "gemini_cli": "gemini"}
+PROVIDERS = ("codex", "claude", "antigravity")
+BINARIES = {"codex": "codex", "claude": "claude", "antigravity": "agy"}
 LABELS = {"codex": "Codex (OpenAI)", "claude": "Claude Code (Anthropic)",
-          "antigravity": "Antigravity (Google)", "gemini_cli": "Gemini CLI (Google)"}
+          "antigravity": "Antigravity (Google)"}
 
 MESSAGES = {  # 대시보드 · Slack · Connect 에서 같은 문구를 쓴다 (계약안 3장)
     "not_installed": "PC에 {label}가 설치되어 있지 않습니다. 설치 안내를 따라 설치한 뒤 다시 확인하세요.",
@@ -271,20 +271,15 @@ def probe_claude(status: dict[str, Any], binary: str, run: Runner, timeout: floa
         status["error_code"] = "signed_out"
 
 
-# ---------------------------------------------------------------- Antigravity · Gemini CLI
+# ---------------------------------------------------------------- Antigravity
 def probe_no_status_command(status: dict[str, Any], provider: str) -> None:
-    """agy · gemini 는 비대화형 로그인 상태 명령이 문서에 없다. passive 점검은 설치·버전까지만 본다.
+    """agy 는 비대화형 로그인 상태 명령이 문서에 없다. passive 점검은 설치·버전까지만 본다.
 
     계정 유형을 확인한 것이 아니므로 오류로 단정하지 않고(error_code 없음) 안내 문구만 붙인다.
     """
     status["auth"] = {"state": "unknown", "method": None}
     label = LABELS[provider]
     msg = f"{label}는 로그인 여부를 자동으로 확인할 수 없습니다. 사용 중 문제가 있으면 PC에서 직접 로그인 상태를 확인하세요."
-    if provider == "gemini_cli":
-        # 개인 Google 계정 처리는 2026-06-18 중단. 기업용 설정 흔적이 없으면 그 사실만 알린다 (계정은 확인하지 않음).
-        enterprise = any(os.environ.get(k) for k in ("GOOGLE_CLOUD_PROJECT", "GOOGLE_GENAI_USE_VERTEXAI", "GEMINI_API_KEY"))
-        if not enterprise:
-            msg += " 개인 Google 계정은 2026-06-18부터 Gemini CLI에서 처리되지 않으니, 회사용 설정(Google Cloud 프로젝트·API 키)이 있는지 확인하세요."
     status["message"] = msg
 
 

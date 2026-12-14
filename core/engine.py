@@ -122,9 +122,9 @@ def _detect_revision_targets(feedback: str, plan: TaskPlan, completed: dict[str,
 
 
 def friendly_error(error: str) -> str:
-    """에이전트 실패 원인을 팀원이 이해할 수 있는 한 줄로 바꾼다. (예: 'Gemini API 일시 지연')"""
+    """에이전트 실패 원인을 팀원이 이해할 수 있는 한 줄로 바꾼다. (예: 'OpenAI API 일시 지연')"""
     e = (error or "").lower()
-    who = ("Gemini" if any(k in e for k in ("gemini", "google", "genai")) else
+    who = (
            "Claude" if any(k in e for k in ("claude", "anthropic")) else
            "OpenAI" if any(k in e for k in ("openai", "gpt")) else "AI")
     if "timeout" in e or "timed out" in e or "deadline" in e or "시간" in e and "초과" in e:
@@ -259,7 +259,7 @@ class Engine:
                                                            else f"http://127.0.0.1:{settings.dashboard_port}/mcp")))
         if hasattr(self.llm, "workers"):
             self.llm.workers = self.workers  # type: ignore[attr-defined]
-        # v0.92: 서버 호스팅 「내 AI 연결」 (팀원별 격리 codex / gemini 프로필, 브라우저 로그인) → 1순위
+        # v0.92: 서버 호스팅 「내 AI 연결」 (팀원별 격리 codex 프로필, 브라우저 로그인) → 1순위
         from .hosted_cli import build_manager
 
         self.hosted_cli = build_manager(settings, prefs=self.workers.prefs, broadcast=self.events.broadcast)

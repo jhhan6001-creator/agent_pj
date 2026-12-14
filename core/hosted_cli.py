@@ -1,26 +1,4 @@
-"""v0.92 서버 호스팅 「내 AI 연결」 — 팀원 PC 무설치 · 브라우저 로그인 · 팀원별 격리 CLI 프로필.
-
-관리자가 팀 서버 PC 에 `codex` · `gemini` CLI 를 한 번만 설치하면, 팀원은 대시보드에서 브라우저 로그인만으로
-본인 ChatGPT(Codex) · Google Gemini 개인 구독을 연결한다. 「내 AI 연결」 영역은 GPT · Gemini 전용이다 (Claude 차단).
-
-프로필 격리 (팀원마다 완전히 분리)
-  <data_dir>/cli_profiles/<sha256(email.lower())[:16]>/codex/   ← CODEX_HOME (config.toml: file 저장소 강제 → auth.json)
-  <data_dir>/cli_profiles/<sha256(email.lower())[:16]>/gemini/  ← GEMINI_CLI_HOME = HOME = USERPROFILE (.gemini/)
-
-시크릿 위생
-  CLI 서브프로세스 환경에서는 서버의 API 키·토큰(OPENAI_API_KEY, GEMINI_API_KEY, ANTHROPIC_API_KEY, SLACK_*,
-  CREDENTIAL_MASTER_KEY ...)을 모두 지운다. 지우지 않으면 CLI 가 팀원 구독 대신 팀 공용 키로 과금될 수 있다.
-
-인증 흐름
-  Codex  (flow=device_poll) : `codex login --device-auth` 출력에서 인증 주소 + 1회용 코드 → 팀원이 브라우저에서 입력
-                              → 프로세스 종료 코드 0 → `codex login status` 로 최종 확인 → connected
-  Gemini (flow=code_submit) : `gemini` 를 가상 터미널(PTY)로 띄워 (NO_BROWSER=true) Google 로그인 주소를 받는다
-                              → 팀원이 받은 인증 코드를 대시보드에 붙여넣기 → 그 코드를 CLI 입력으로 전달
-                              → oauth_creds.json 생성 + `gemini -p` 초경량 'OK' 테스트 → connected
-  * Gemini CLI 는 터미널이 아닌 입력(파이프)에서는 로그인 코드 입력을 거부하므로 PTY 가 필요하다
-    (Windows: pywinpty / 그 외: 표준 pty 모듈).
-  * CLI 출력 형식은 버전마다 바뀔 수 있어 주소·코드 파싱은 여러 패턴을 순서대로 시도한다.
-"""
+"""Isolated Codex device authentication and execution."""
 from __future__ import annotations
 
 import asyncio
@@ -48,17 +26,15 @@ from .db_v092_migration import migrate
 
 log = logging.getLogger("rdax.hosted_cli")
 
-ALLOWED_ENGINES = ("codex", "gemini")
-ENGINE_LABELS = {"codex": "ChatGPT / GPT (Codex 구독)", "gemini": "Google Gemini (Gemini 구독)"}
-ENGINE_SHORT = {"codex": "GPT", "gemini": "Gemini"}
-FLOWS = {"codex": "device_poll", "gemini": "code_submit"}
-# 팀 엔진이 요청한 제공사 → 같은 회사 구독 CLI (Claude 요청은 연결된 GPT/Gemini 로 매핑)
-PROVIDER_ENGINE = {"openai": "codex", "gemini": "gemini"}
+ALLOWED_ENGINES = ("codex",)
+ENGINE_LABELS = {"codex": "ChatGPT / GPT (Codex 구독)"}
+ENGINE_SHORT = {"codex": "GPT"}
+FLOWS = {"codex": "device_poll"}
+# 팀 엔진이 요청한 제공사 → 같은 회사 구독 CLI (Claude 요청은 연결된 GPT 로 매핑)
+PROVIDER_ENGINE = {"openai": "codex"}
 AUTH_TTL_S = 600.0
 READY_TIMEOUT_S = 30.0
 TEST_PROMPT = "연결 테스트입니다. OK만 답하세요."
-GEMINI_INSTRUCTION = "아래 입력(stdin)의 지시를 그대로 수행하고 결과만 출력하세요. 파일을 만들거나 도구를 쓰지 마세요."
-PTY_COLS = 2000  # 긴 OAuth 주소가 줄바꿈되지 않게
 
 # 서버 시크릿 — 호스팅 CLI 서브프로세스에 절대 넘기지 않는다
 SECRET_ENV_KEYS = (
@@ -84,19 +60,6 @@ AUTH_ERROR_PATTERNS = (
 _NOISE_PREFIXES = ("warning:", "loaded cached credentials", "data collection", "[routing]", "deprecat",
                    "(node:", "(use `node --trace", "error generating content via api. full report available")
 _STACK_RE = re.compile(r"^\s*(at\s+\S|[{}\[\]],?\s*$|status:\s*\d+\s*$|\^+\s*$)")
-# 알려진 Gemini 오류 → 한글 안내 (앞에서부터 먼저 맞는 것)
-GEMINI_ERROR_HINTS = (
-    (("google_cloud_project",), "이 Google 계정(회사·학교 Workspace 계정 등)은 GCP 프로젝트 ID 가 필요합니다. "
-                                "서버 .env 의 HOSTED_GEMINI_CLOUD_PROJECT 에 프로젝트 ID 를 넣고 서버를 재시작하거나, 개인 Gmail 계정으로 다시 연결하세요."),
-    (("ineligibletier", "not eligible", "ineligible"), "이 Google 계정은 Gemini CLI 를 쓸 수 있는 등급이 아닙니다. "
-                                                      "개인 Gmail(또는 Google AI Pro 구독) 계정으로 다시 연결하세요."),
-    (("resource_exhausted", "quota", "429", "rate limit"), "Gemini 사용량 한도에 걸렸습니다. 잠시 후 [연결 테스트]를 다시 눌러 주세요."),
-    (("not running in a trusted directory",), "Gemini 폴더 신뢰 확인에서 막혔습니다. 서버를 최신 버전으로 업데이트하세요."),
-    (("permission_denied", "403"), "Google 이 이 계정의 Gemini 호출을 거부했습니다(권한 없음). 계정의 Gemini 사용 권한을 확인하세요."),
-    (("model not found", "not_found", "404"), "선택된 Gemini 모델을 이 계정에서 쓸 수 없습니다."),
-    (("enotfound", "econnrefused", "etimedout", "econnreset", "fetch failed", "unable to get local issuer",
-      "self-signed certificate", "network"), "서버 PC 에서 Google 서버로 연결하지 못했습니다(네트워크·프록시·방화벽 확인)."),
-)
 
 _ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _URL_CHARS = r"[^\s'\"<>`\]\)]+"
@@ -121,7 +84,7 @@ def check_engine(engine: str) -> str:
     e = (engine or "").strip().lower()
     if e not in ALLOWED_ENGINES:
         if e in ("claude", "anthropic", "claude-code", "claude_code"):
-            raise ValueError("「내 AI 연결」은 GPT(Codex) · Gemini 만 지원합니다. Claude 는 연결할 수 없습니다.")
+            raise ValueError("「내 AI 연결」은 GPT(Codex) 만 지원합니다. Claude 는 연결할 수 없습니다.")
         raise ValueError(f"엔진은 {', '.join(ALLOWED_ENGINES)} 중 하나입니다.")
     return e
 
@@ -178,14 +141,6 @@ def summarize_cli_error(out: str, limit: int = 300) -> str:
     return joined[-limit:] if len(joined) > limit else joined
 
 
-def gemini_error_hint(text: str) -> str:
-    low = (text or "").lower()
-    for keys, hint in GEMINI_ERROR_HINTS:
-        if any(k in low for k in keys):
-            return hint
-    return ""
-
-
 def sanitized_env(extra: Optional[dict[str, str]] = None, base: Optional[dict[str, str]] = None) -> dict[str, str]:
     """서버 환경에서 시크릿/API 키를 모두 지운 서브프로세스 환경."""
     env = dict(os.environ if base is None else base)
@@ -233,20 +188,6 @@ def parse_codex_device(text: str) -> tuple[str, str]:
     return url, code
 
 
-def parse_gemini_url(text: str) -> str:
-    """Gemini CLI (NO_BROWSER) 출력 → Google OAuth 주소. 줄바꿈으로 잘린 주소도 이어 붙인다."""
-    t = clean_output(text)
-    start = t.find("https://accounts.google.com")
-    if start < 0:
-        m = re.search(r"https://[\w.-]*google\.com/o/oauth2" + _URL_CHARS, t)
-        return m.group(0) if m else ""
-    end_markers = [t.find(m, start) for m in ("Enter the authorization code", "authorization code:", "\n\n")]
-    end = min([e for e in end_markers if e > start] or [len(t)])
-    joined = re.sub(r"\s+", "", t[start:end])
-    m = re.match(r"https://accounts\.google\.com/" + _URL_CHARS, joined)
-    return m.group(0) if m else ""
-
-
 def is_auth_error(text: str) -> bool:
     low = (text or "").lower()
     return any(p in low for p in AUTH_ERROR_PATTERNS)
@@ -284,7 +225,7 @@ def _kill_tree(pid: Optional[int], *, group: bool) -> None:
 
 
 def find_binary(engine: str, override: str = "") -> str:
-    """서버 PC 의 codex / gemini 실행 파일. HOSTED_*_BIN → PATH → (Windows) %APPDATA%\\npm 순서."""
+    """서버 PC 의 codex 실행 파일. HOSTED_*_BIN → PATH → (Windows) %APPDATA%\\npm 순서."""
     engine = check_engine(engine)
     if override:
         return override if Path(override).is_file() else (shutil.which(override) or "")
@@ -297,7 +238,7 @@ def find_binary(engine: str, override: str = "") -> str:
 
 
 def _win_argv(argv: list[str]) -> list[str]:
-    """Windows 의 npm 전역 CLI 는 codex.cmd / gemini.cmd → cmd.exe /c 로 실행 (인자는 고정값만 넘긴다)."""
+    """Windows 의 npm 전역 CLI 는 codex.cmd → cmd.exe /c 로 실행 (인자는 고정값만 넘긴다)."""
     if sys.platform == "win32" and argv and argv[0].lower().endswith((".cmd", ".bat")):
         return [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/s", "/c", *argv]
     return argv
@@ -393,133 +334,19 @@ class PipeProc(CliProc):
             _kill_tree(self.pid, group=sys.platform != "win32")
             try:
                 self.proc.kill()
-            except OSError:
+                self.proc.wait(timeout=3)
+            except (OSError, subprocess.TimeoutExpired):
                 pass
 
     @property
     def returncode(self) -> Optional[int]:
         return self.proc.poll()
-
-
-class PosixPtyProc(CliProc):
-    pty = True
-
-    def __init__(self, argv: list[str], *, env: dict[str, str], cwd: str):
-        super().__init__()
-        import fcntl
-        import pty
-        import struct
-        import termios
-
-        self.master, slave = pty.openpty()
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 50, PTY_COLS, 0, 0))
-        try:
-            self.proc = subprocess.Popen(argv, stdin=slave, stdout=slave, stderr=slave, env=env, cwd=cwd or None,
-                                         close_fds=True, start_new_session=True)
-        finally:
-            os.close(slave)
-        self.pid = self.proc.pid
-        threading.Thread(target=self._reader, daemon=True, name=f"hosted-pty-{self.pid}").start()
-
-    def _reader(self) -> None:
-        dec = codecs.getincrementaldecoder("utf-8")(errors="replace")
-        while True:
-            try:
-                chunk = os.read(self.master, 4096)
-            except OSError:
-                break
-            if not chunk:
-                break
-            self._emit(dec.decode(chunk))
-        self._emit(None)
-
-    async def write(self, text: str) -> None:
-        await self.loop.run_in_executor(None, os.write, self.master, text.encode("utf-8"))
-
-    async def wait(self) -> int:
-        return await self.loop.run_in_executor(None, self.proc.wait)
-
-    def kill(self) -> None:
-        self.killed = True
-        if self.proc.poll() is None:
-            _kill_tree(self.pid, group=True)
-            try:
-                self.proc.kill()
-            except OSError:
-                pass
-        try:
-            self.proc.wait(5)
-        except Exception:  # noqa: BLE001
-            pass
-        try:
-            os.close(self.master)
-        except OSError:
-            pass
-
-    @property
-    def returncode(self) -> Optional[int]:
-        return self.proc.poll()
-
-
-class WinPtyProc(CliProc):
-    """Windows ConPTY (pywinpty). requirements.txt: pywinpty; sys_platform == 'win32'."""
-
-    pty = True
-
-    def __init__(self, argv: list[str], *, env: dict[str, str], cwd: str):
-        super().__init__()
-        try:
-            from winpty import PtyProcess  # type: ignore[import-not-found]
-        except ImportError as exc:  # pragma: no cover - Windows 전용
-            raise HostedCliError("pywinpty 가 설치되어 있지 않습니다. pip install -r requirements.txt 를 다시 실행하세요.") from exc
-        self.proc = PtyProcess.spawn(_win_argv(argv), cwd=cwd or None, env=env, dimensions=(50, PTY_COLS))
-        self.pid = self.proc.pid
-        threading.Thread(target=self._reader, daemon=True, name=f"hosted-winpty-{self.pid}").start()
-
-    def _reader(self) -> None:  # pragma: no cover - Windows 전용
-        while True:
-            try:
-                chunk = self.proc.read(4096)
-            except (EOFError, OSError):
-                break
-            if chunk:
-                self._emit(chunk if isinstance(chunk, str) else chunk.decode("utf-8", errors="replace"))
-            elif not self.proc.isalive():
-                break
-        self._emit(None)
-
-    async def write(self, text: str) -> None:  # pragma: no cover
-        await self.loop.run_in_executor(None, self.proc.write, text)
-
-    async def wait(self) -> int:  # pragma: no cover
-        def go() -> int:
-            while self.proc.isalive():
-                time.sleep(0.2)
-            return int(self.proc.exitstatus or 0)
-        return await self.loop.run_in_executor(None, go)
-
-    def kill(self) -> None:  # pragma: no cover
-        self.killed = True
-        _kill_tree(self.pid, group=False)
-        try:
-            self.proc.terminate(force=True)
-        except Exception:  # noqa: BLE001
-            pass
-
-    @property
-    def returncode(self) -> Optional[int]:  # pragma: no cover
-        return None if self.proc.isalive() else int(self.proc.exitstatus or 0)
-
-
-SpawnFn = Callable[..., Awaitable[CliProc]]
 
 
 async def default_spawn(argv: list[str], *, env: dict[str, str], cwd: str, pty: bool = False) -> CliProc:
     if not pty:
         return PipeProc(argv, env=env, cwd=cwd)
-    if sys.platform == "win32":
-        return WinPtyProc(argv, env=env, cwd=cwd)
-    return PosixPtyProc(argv, env=env, cwd=cwd)
+    raise ValueError("PTY 로그인을 지원하지 않습니다.")
 
 
 # =============================================================================
@@ -614,7 +441,7 @@ class HostedCliManager:
     def __init__(self, *, data_dir: Path, db_path: Path, prefs: Any = None, enabled: bool = True,
                  timeout_s: float = 300.0, max_per_user: int = 2, max_total: int = 6,
                  binaries: Optional[dict[str, str]] = None, spawn: Optional[SpawnFn] = None,
-                 broadcast: Optional[Callable[[dict[str, Any]], None]] = None, gemini_cloud_project: str = ""):
+                 broadcast: Optional[Callable[[dict[str, Any]], None]] = None):
         self.root = Path(data_dir) / "cli_profiles"
         self.store = CliProfileStore(db_path)
         self.prefs = prefs
@@ -623,7 +450,6 @@ class HostedCliManager:
         self.max_per_user = max(1, int(max_per_user))
         self.max_total = max(1, int(max_total))
         self._bin_override = {k: v for k, v in (binaries or {}).items() if v}
-        self.gemini_cloud_project = (gemini_cloud_project or "").strip()
         self._spawn: SpawnFn = spawn or default_spawn
         self.broadcast = broadcast or (lambda ev: None)
         self.sessions: dict[str, AuthSession] = {}
@@ -682,36 +508,17 @@ class HostedCliManager:
             lines = [ln for ln in (cfg.read_text(encoding="utf-8").splitlines() if cfg.exists() else [])
                      if not ln.strip().startswith("cli_auth_credentials_store")]
             cfg.write_text('cli_auth_credentials_store = "file"\n' + "\n".join(lines).strip() + "\n", encoding="utf-8")
-        else:
-            gdir = path / ".gemini"
-            gdir.mkdir(exist_ok=True)
-            settings_file = gdir / "settings.json"
-            try:
-                data = json.loads(settings_file.read_text(encoding="utf-8")) if settings_file.exists() else {}
-            except ValueError:
-                data = {}
-            data.setdefault("security", {}).setdefault("auth", {})["selectedType"] = "oauth-personal"
-            data.setdefault("ui", {})["showCompatibilityWarnings"] = False  # 터미널 호환 경고 끔
-            settings_file.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-            (path / "workspace").mkdir(exist_ok=True)
         return path
 
     def env_for(self, engine: str, path: Path) -> dict[str, str]:
         if engine == "codex":
             return sanitized_env({"CODEX_HOME": str(path)})
-        # TERM/COLORTERM: 파이프 실행이라 색 지원을 못 찾으면 gemini 가 "256-color support not detected" 경고를
-        # stderr 로 내고 그 줄이 진짜 오류를 가렸다 (v1.0.1). 색 출력 자체는 NO_COLOR 로 계속 끈다.
-        extra = {"GEMINI_CLI_HOME": str(path), "HOME": str(path), "USERPROFILE": str(path),
-                 "NO_BROWSER": "true", "GEMINI_CLI_NO_RELAUNCH": "true", "TERM": "xterm-256color", "COLORTERM": "truecolor"}
-        if self.gemini_cloud_project:  # Workspace 계정 등 GCP 프로젝트가 필요한 계정용 (관리자가 .env 로 지정)
-            extra["GOOGLE_CLOUD_PROJECT"] = self.gemini_cloud_project
-        return sanitized_env(extra)
+        raise ValueError("Codex만 지원합니다.")
 
     def has_credentials(self, email: str, engine: str) -> bool:
         path = self.profile_dir(email, engine)
         if engine == "codex":
             return (path / "auth.json").is_file()
-        return (path / ".gemini" / "oauth_creds.json").is_file()
 
     def account_hint(self, email: str, engine: str) -> str:
         path = self.profile_dir(email, engine)
@@ -721,8 +528,6 @@ class HostedCliManager:
                 tok = (data.get("tokens") or {}).get("id_token") or ""
                 payload = _jwt_payload(tok) if isinstance(tok, str) else {}
                 return mask_email(payload.get("email") or "")
-            data = json.loads((path / ".gemini" / "google_accounts.json").read_text(encoding="utf-8"))
-            return mask_email(data.get("active") or "")
         except Exception:  # noqa: BLE001
             return ""
 
@@ -821,24 +626,6 @@ class HostedCliManager:
             self._kill_session(s)
         return s
 
-    async def submit_code(self, email: str, session_id: str, code: str) -> dict[str, Any]:
-        s = self.session_for(email, session_id)
-        if not self.allowed(email, s.engine):
-            raise PermissionError("관리자가 이 개인 구독 사용을 제한했습니다.")
-        if s.flow != "code_submit":
-            raise ValueError("이 연결은 인증 코드 입력이 필요 없습니다.")
-        if s.status != "awaiting_code":
-            raise ValueError("지금은 인증 코드를 받을 수 없습니다. 다시 연결해 주세요.")
-        code = (code or "").strip()
-        if not code or len(code) > 512 or any(ord(c) < 32 or c.isspace() for c in code):
-            raise ValueError("인증 코드를 그대로 붙여넣어 주세요.")
-        assert s.proc is not None
-        s.status, s.message = "verifying", "인증 코드를 확인하고 있습니다…"
-        s.output = ""
-        await s.proc.write(code + ("\r" if s.proc.pty else "\n"))
-        s.code_event.set()
-        return s.public()
-
     async def cancel(self, email: str, session_id: str) -> dict[str, Any]:
         s = self.session_for(email, session_id)
         if not s.done:
@@ -895,9 +682,6 @@ class HostedCliManager:
         if s.engine == "codex":
             s.proc = await self._spawn([binary, "login", "--device-auth"], env=env, cwd=str(path), pty=False)
             await self._codex_flow(s, binary, path, env)
-        else:
-            s.proc = await self._spawn([binary], env=env, cwd=str(path / "workspace"), pty=True)
-            await self._gemini_flow(s, binary, path)
 
     async def _codex_flow(self, s: AuthSession, binary: str, path: Path, env: dict[str, str]) -> None:
         idle_since = time.monotonic()
@@ -943,66 +727,6 @@ class HostedCliManager:
         self._dead_until.pop(s.email, None)
         self.broadcast({"type": "hosted_cli", "email": s.email, "engine": "codex", "status": "connected",
                         "message": f"{s.email.split('@')[0]} 님의 GPT 구독이 연결되었습니다"})
-
-    async def _gemini_flow(self, s: AuthSession, binary: str, path: Path) -> None:
-        creds = path / ".gemini" / "oauth_creds.json"
-        idle_since = time.monotonic()
-        eof = False
-        while not eof and s.status == "starting":
-            chunk = await self._read(s, 0.5)
-            if chunk is None:
-                eof = True
-            elif chunk:
-                idle_since = time.monotonic()
-            url = parse_gemini_url(s.output)
-            prompt = "authorization code" in clean_output(s.output).lower()
-            if url and (prompt or time.monotonic() - idle_since > 3):
-                s.verification_url = url
-                s.status = "awaiting_code"
-                s.message = "① Google 로그인 창에서 승인하고 ② 화면에 나온 인증 코드를 붙여넣으세요."
-                s.ready.set()
-            elif creds.is_file():
-                break
-        if s.status == "starting" and not creds.is_file():
-            s.status = "failed"
-            tail = clean_output(s.output).strip().splitlines()[-1:] or [""]
-            s.message = "Google 로그인 주소를 받지 못했습니다." + (f" ({tail[0][:160]})" if tail[0] else "")
-            return
-        if s.status == "awaiting_code":
-            # 코드 입력 대기 (출력은 계속 비워 준다)
-            while not s.code_event.is_set():
-                if await self._read(s, 0.5) is None:
-                    s.status, s.message = "failed", "Gemini 로그인 프로세스가 종료되었습니다. 다시 연결해 주세요."
-                    return
-            # 코드 확인: 자격증명 파일 생성 = 성공 / 실패 문구 = 실패
-            while True:
-                if creds.is_file():
-                    break
-                chunk = await self._read(s, 0.5)
-                low = clean_output(s.output).lower()
-                if ("failed to authenticate" in low or "invalid_grant" in low or "authorization code is required" in low
-                        or chunk is None):
-                    if creds.is_file():
-                        break
-                    s.status = "failed"
-                    s.message = "인증 코드가 올바르지 않거나 만료되었습니다. [브라우저로 연결]을 다시 눌러 주세요."
-                    return
-        await asyncio.sleep(0.5)  # 파일 쓰기 마무리
-        assert s.proc is not None
-        s.proc.kill()
-        s.status, s.message = "verifying", "Gemini 구독으로 테스트 호출 중입니다…"
-        try:
-            await self._exec(s.email, "gemini", "", TEST_PROMPT, timeout_s=120)
-        except Exception as exc:  # noqa: BLE001
-            s.status = "failed"
-            s.message = f"로그인은 되었지만 테스트 호출에 실패했습니다: {str(exc)[:400]}"
-            return
-        self.store.update(s.email, "gemini", status="connected", last_verified_at=now_iso(), last_error="",
-                          account_hint=self.account_hint(s.email, "gemini"))
-        s.status, s.message = "connected", "Google Gemini 구독이 연결되었습니다."
-        self._dead_until.pop(s.email, None)
-        self.broadcast({"type": "hosted_cli", "email": s.email, "engine": "gemini", "status": "connected",
-                        "message": f"{s.email.split('@')[0]} 님의 Gemini 구독이 연결되었습니다"})
 
     async def _simple(self, binary: str, args: list[str], env: dict[str, str], cwd: str,
                       timeout: float) -> tuple[str, int]:
@@ -1101,13 +825,6 @@ class HostedCliManager:
                     argv = [binary, "exec", "--skip-git-repo-check", "--sandbox", "read-only", "--ephemeral",
                             "--ignore-user-config", "--disable", "shell_tool", "--disable", "unified_exec",
                             "--disable", "apps", "-o", str(out_file), "-"]
-                else:
-                    cfg = Path(workdir) / ".gemini"
-                    cfg.mkdir()
-                    (cfg / "settings.json").write_text(json.dumps({"tools": {"core": []}}), encoding="utf-8")
-                    # Gemini only trusts this server-created temporary workspace for the current invocation.
-                    argv = [binary, "--skip-trust", "-p", GEMINI_INSTRUCTION, "--extensions", "none", "--allowed-mcp-server-names",
-                            "__eztem_no_mcp__", "--approval-mode", "default", "--output-format", "stream-json"]
                 proc = await self._spawn(argv, env=env, cwd=workdir, pty=False)
                 key = (email, engine)
                 self._running.setdefault(key, set()).add(proc)
@@ -1138,16 +855,13 @@ class HostedCliManager:
                 out = clean_output("".join(chunks))
                 if engine == "codex":
                     text = out_file.read_text(encoding="utf-8", errors="replace").strip() if out_file.is_file() else ""
-                else:
-                    text = _gemini_text(out)
                 if rc != 0 or not text:
                     detail = summarize_cli_error(out)
                     if is_auth_error(out) or (engine == "codex" and not (path / "auth.json").is_file()):
                         raise HostedAuthExpired(detail or "로그인이 만료되었습니다.")
-                    hint = gemini_error_hint(detail) if engine == "gemini" else ""
                     log.warning("%s %s 실행 실패 (코드 %s): %s", email, engine, rc, out.strip()[-2000:])
                     # 화면은 앞부분만 보이므로 안내 → 실제 오류 순서로
-                    raise HostedCliError(f"{engine} 종료 코드 {rc}: " + (f"{hint} (원문: {detail})" if hint else (detail or "빈 결과")))
+                    raise HostedCliError(f"{engine} 종료 코드 {rc}: " + (detail or "빈 결과"))
                 return text, int((time.monotonic() - started) * 1000)
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
@@ -1213,33 +927,10 @@ class HostedCliManager:
             await asyncio.gather(*tasks, return_exceptions=True)
 
 
-def _gemini_text(out: str) -> str:
-    """`--output-format stream-json` → 어시스턴트 답변. JSON 이 아니면 일반 텍스트 줄을 쓴다."""
-    parts: list[str] = []
-    plain: list[str] = []
-    for line in out.splitlines():
-        s = line.strip()
-        if not s:
-            continue
-        try:
-            ev = json.loads(s)
-        except ValueError:
-            plain.append(s)
-            continue
-        if isinstance(ev, dict):
-            if ev.get("type") == "message" and ev.get("role") == "assistant":
-                parts.append(str(ev.get("content") or ""))
-            elif ev.get("type") == "result" and isinstance(ev.get("response"), str) and not parts:
-                parts.append(ev["response"])
-    if parts:
-        return "".join(parts).strip()
-    return "\n".join(p for p in plain if not _is_noise(p) and not p.lower().startswith(("error", "fatal"))).strip()
-
-
 def build_manager(settings: Any, *, prefs: Any = None, broadcast: Any = None) -> HostedCliManager:
     return HostedCliManager(
         data_dir=Path(settings.data_dir), db_path=settings.db_path, prefs=prefs,
         enabled=getattr(settings, "hosted_cli_enabled", True), timeout_s=getattr(settings, "hosted_cli_timeout_s", 300.0),
         max_per_user=getattr(settings, "hosted_cli_max_per_user", 2), max_total=getattr(settings, "hosted_cli_max_total", 6),
-        binaries={"codex": getattr(settings, "hosted_codex_bin", ""), "gemini": getattr(settings, "hosted_gemini_bin", "")},
-        broadcast=broadcast, gemini_cloud_project=getattr(settings, "hosted_gemini_cloud_project", ""))
+        binaries={"codex": getattr(settings, "hosted_codex_bin", "")},
+        broadcast=broadcast)

@@ -24,7 +24,7 @@ from core.crypto_vault import CredentialStore, Vault
 from core.db_v092_migration import SCHEMA_VERSION, check, migrate
 from core.db_v09_migration import migrate as migrate_v09
 from core.hosted_cli import (HostedAuthExpired, HostedCliManager, check_engine, clean_output, is_auth_error,
-                             parse_codex_device, parse_gemini_url, profile_hash, sanitized_env)
+                             parse_codex_device, profile_hash, sanitized_env)
 from core.llm_clients import LLMClient, requester_scope
 from core.worker_hub import WorkerHub, WorkerPrefs, serve_worker_socket
 
@@ -251,9 +251,6 @@ def test_parsers_handle_real_and_variant_formats():
     wrapped = ("Please visit the following URL to authorize the application:\n\n"
                "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fcode\r\nassist.google.com&state=s1\n\n"
                "Enter the authorization code: ")
-    assert parse_gemini_url(wrapped) == "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fcodeassist.google.com&state=s1"
-    assert parse_gemini_url("\x1b[2Khttps://accounts.google.com/o/oauth2/auth?a=1&state=z") == "https://accounts.google.com/o/oauth2/auth?a=1&state=z"
-    assert parse_gemini_url("no url") == ""
     assert clean_output("\x1b[31mred\x1b[0m\r\n") == "red\n"
     assert is_auth_error("Error: 401 Unauthorized") and is_auth_error("Manual authorization is required")
     assert not is_auth_error("rate limit exceeded")
@@ -279,14 +276,13 @@ def test_profiles_are_isolated_per_member_and_reject_links(tmp_path, clis):
     m = _manager(tmp_path, clis)
     a = m.prepare_profile(KIM, "codex")
     b = m.prepare_profile(LEE, "codex")
-    g = m.prepare_profile(KIM, "gemini")
+    with pytest.raises(ValueError):
+        m.prepare_profile(KIM, "gemini")
     root = (tmp_path / "data" / "cli_profiles").resolve()
-    assert a != b and a.parent == g.parent and a.parent.name == profile_hash(KIM)
+    assert a != b and a.parent.name == profile_hash(KIM)
     assert KIM not in str(a) and "kim" not in a.parent.name  # 이메일 원문을 폴더명으로 쓰지 않는다
     assert a.resolve().is_relative_to(root) and b.resolve().is_relative_to(root)
     assert 'cli_auth_credentials_store = "file"' in (a / "config.toml").read_text(encoding="utf-8")
-    gs = json.loads((g / ".gemini" / "settings.json").read_text(encoding="utf-8"))
-    assert gs["security"]["auth"]["selectedType"] == "oauth-personal"
     # 사용자가 config.toml 을 바꿔도 file 저장소로 다시 강제
     (a / "config.toml").write_text('cli_auth_credentials_store = "keyring"\nmodel = "gpt-5.5"\n', encoding="utf-8")
     m.prepare_profile(KIM, "codex")
@@ -294,8 +290,6 @@ def test_profiles_are_isolated_per_member_and_reject_links(tmp_path, clis):
     assert 'cli_auth_credentials_store = "file"' in text and "keyring" not in text and 'model = "gpt-5.5"' in text
     env_a, env_b = m.env_for("codex", a), m.env_for("codex", b)
     assert env_a["CODEX_HOME"] != env_b["CODEX_HOME"]
-    env_g = m.env_for("gemini", g)
-    assert env_g["GEMINI_CLI_HOME"] == env_g["HOME"] == env_g["USERPROFILE"] == str(g) and env_g["NO_BROWSER"] == "true"
     if sys.platform != "win32":
         evil = tmp_path / "outside"
         evil.mkdir()
@@ -312,7 +306,7 @@ def test_profiles_are_isolated_per_member_and_reject_links(tmp_path, clis):
 # ------------------------------------------------------------------ 4. Codex device_poll
 async def test_codex_device_flow_connects_and_isolates_env(tmp_path, clis, secrets_env):
     m = _manager(tmp_path, clis)
-    assert m.server_engines() == ["codex", "gemini"]
+    assert m.server_engines() == ["codex"]
     out = await m.start_auth(KIM, "codex")
     assert out["flow"] == "device_poll" and out["status"] == "awaiting_user", out
     assert out["verification_url"] == "https://auth.openai.com/codex/device" and out["user_code"] == "WXYZ-12345"
@@ -379,43 +373,9 @@ async def test_shutdown_kills_pending_auth_processes(tmp_path, clis):
     assert proc.returncode is not None and m.sessions[out["session_id"]].status == "cancelled"
 
 
-# ------------------------------------------------------------------ 5. Gemini code_submit (PTY)
-@posix_only
-async def test_gemini_code_flow_via_pty(tmp_path, clis, secrets_env):
-    m = _manager(tmp_path, clis)
-    out = await m.start_auth(KIM, "gemini")
-    assert out["flow"] == "code_submit" and out["status"] == "awaiting_code", out
-    assert out["verification_url"].startswith("https://accounts.google.com/o/oauth2/v2/auth?")
-    assert "state=abc123" in out["verification_url"] and out["user_code"] == ""
-    # 잘못된 코드 → failed + 한글 안내
-    await m.submit_code(KIM, out["session_id"], "WRONG")
-    s = await _wait(m, KIM, out["session_id"], ("failed", "connected"))
-    assert s.status == "failed" and "인증 코드" in s.message
+async def test_retired_auth(tmp_path, clis):
     with pytest.raises(ValueError):
-        await m.submit_code(KIM, out["session_id"], "GOODCODE")  # 끝난 세션
-    # 다시 연결 → 올바른 코드
-    out = await m.start_auth(KIM, "gemini")
-    with pytest.raises(ValueError):
-        await m.submit_code(KIM, out["session_id"], "bad code\nrm -rf")  # 공백·줄바꿈 거부
-    await m.submit_code(KIM, out["session_id"], "  GOODCODE  ")
-    s = await _wait(m, KIM, out["session_id"], ("connected", "failed"))
-    assert s.status == "connected", s.message
-    row = m.store.get(KIM, "gemini")
-    assert row["status"] == "connected" and row["account_hint"] == "ki***@gmail.com" and row["last_verified_at"]
-    path = m.profile_dir(KIM, "gemini")
-    login_env = json.loads((path / "env_login.json").read_text(encoding="utf-8"))
-    exec_env = json.loads((path / "env_exec.json").read_text(encoding="utf-8"))
-    for env in (login_env, exec_env):
-        for k in SERVER_SECRETS:
-            assert k not in env, k
-        assert env["GEMINI_CLI_HOME"] == env["HOME"] == env["USERPROFILE"] == str(path)
-    argv = json.loads((path / "argv_exec.json").read_text(encoding="utf-8"))
-    assert "--skip-trust" in argv
-    assert argv[argv.index("--extensions") + 1] == "none" and "__eztem_no_mcp__" in argv
-    assert argv[argv.index("--approval-mode") + 1] == "default"
-    text, usage = await m.run(KIM, system="", prompt="요약해줘", provider="gemini")
-    assert text.startswith("GEM:") and usage["model"] == "gemini-subscription"
-    await m.shutdown()
+        await _manager(tmp_path, clis).start_auth(KIM, "gemini")
 
 
 # ------------------------------------------------------------------ 6. 소유권 · API · Claude 차단
@@ -432,7 +392,7 @@ def test_api_auth_sessions_ownership_claude_block_and_disconnect(settings, clis,
     engine = _api_engine(settings, clis)
     with TestClient(create_app(engine)) as c:
         st = c.get("/api/me/ai-connection", headers=KIM_H).json()
-        assert st["server_engines"] == ["codex", "gemini"] and [p["engine"] for p in st["profiles"]] == ["codex", "gemini"]
+        assert st["server_engines"] == ["codex"] and [p["engine"] for p in st["profiles"]] == ["codex"]
         assert all(p["status"] == "disconnected" for p in st["profiles"]) and st["preferred_engine"] == ""
         assert st["routing"][0].startswith("1순위 내 AI 구독") and "claude" not in json.dumps(st).lower()
         # Claude 차단
@@ -447,9 +407,9 @@ def test_api_auth_sessions_ownership_claude_block_and_disconnect(settings, clis,
         assert c.put("/api/me/llm", json={"provider": "openrouter", "api_key": "sk-or-x",
                                           "preferred_model": "openai/gpt-5"}, headers=KIM_H).status_code == 200
         provs = [p["id"] for p in c.get("/api/me/llm", headers=KIM_H).json()["providers"]]
-        assert provs == ["openai", "gemini", "openrouter"]
+        assert provs == ["openai", "openrouter"]
         snippets = [s["client"] for s in c.get("/api/me/mcp", headers=KIM_H).json()["snippets"]]
-        assert snippets == ["codex", "gemini_cli", "antigravity"]
+        assert snippets == ["codex", "antigravity"]
         # 미설치 엔진 → 400
         engine.hosted_cli._bin_override["gemini"] = str(Path(clis["gemini"]).parent / "nope")
         assert c.post("/api/me/ai-auth/start", json={"engine": "gemini"}, headers=KIM_H).status_code == 400
@@ -460,10 +420,10 @@ def test_api_auth_sessions_ownership_claude_block_and_disconnect(settings, clis,
         sid = out["session_id"]
         assert out["status"] == "awaiting_user" and out["user_code"] == "WXYZ-12345"
         assert c.get(f"/api/me/ai-auth/sessions/{sid}", headers=LEE_H).status_code == 403
-        assert c.post(f"/api/me/ai-auth/sessions/{sid}/submit-code", json={"code": "x"}, headers=LEE_H).status_code == 403
+        assert c.post(f"/api/me/ai-auth/sessions/{sid}/submit-code", json={"code": "x"}, headers=LEE_H).status_code in (404, 405)
         assert c.delete(f"/api/me/ai-auth/sessions/{sid}", headers=LEE_H).status_code == 403
         assert c.get("/api/me/ai-auth/sessions/nope", headers=KIM_H).status_code == 404
-        assert c.post(f"/api/me/ai-auth/sessions/{sid}/submit-code", json={"code": "x"}, headers=KIM_H).status_code == 400
+        assert c.post(f"/api/me/ai-auth/sessions/{sid}/submit-code", json={"code": "x"}, headers=KIM_H).status_code in (404, 405)
         assert c.get(f"/api/me/ai-auth/sessions/{sid}", headers=KIM_H).json()["status"] == "awaiting_user"
         (engine.hosted_cli.profile_dir(KIM, "codex") / "approve").write_text("1")
         for _ in range(200):
@@ -492,8 +452,8 @@ def test_api_auth_sessions_ownership_claude_block_and_disconnect(settings, clis,
         assert engine.hosted_cli.store.get(KIM, "codex")["status"] == "disconnected"
         assert c.get("/api/me/ai-connection", headers=KIM_H).json()["active_engine"] == ""
         # 기본 구독 선택
-        assert c.put("/api/me/worker", json={"preferred_engine": "gemini"}, headers=KIM_H).status_code == 200
-        assert c.get("/api/me/ai-connection", headers=KIM_H).json()["preferred_engine"] == "gemini"
+        assert c.put("/api/me/worker", json={"preferred_engine": "gemini"}, headers=KIM_H).status_code == 400
+        assert c.get("/api/me/ai-connection", headers=KIM_H).json()["preferred_engine"] == ""
 
 
 def test_byok_vault_blocks_anthropic(tmp_path, settings):
@@ -505,7 +465,7 @@ def test_byok_vault_blocks_anthropic(tmp_path, settings):
         store.upsert(KIM, "openrouter", "sk-or-x", preferred_model="anthropic/claude-sonnet-4")
     with pytest.raises(ValueError):
         store.upsert(KIM, "openrouter", "sk-or-x", preferred_model="claude-opus")
-    store.upsert(KIM, "openrouter", "sk-or-x", preferred_model="google/gemini-2.5-pro")
+    store.upsert(KIM, "openrouter", "sk-or-x", preferred_model="openai/gpt-5")
     # 예전(v0.91) 에 들어간 anthropic 행 · Claude 선호 모델은 active_keys 에서 무시
     with sqlite3.connect(settings.db_path) as conn:
         conn.execute("INSERT INTO user_llm_credentials(user_email, provider, encrypted_api_key, key_last4, preferred_model, "
@@ -548,31 +508,20 @@ async def test_worker_hello_filters_claude(tmp_path):
     registered = []
     hub.register = lambda conn: (registered.append((list(conn.engines), conn.default_engine)), orig_register(conn))[1]
     await serve_worker_socket(ws, hub, KIM)
-    assert registered == [(["codex", "gemini"], "")]
+    assert registered == [([], "")]
     assert ws.seen[-1] == []  # 두 번째 hello 의 claude 도 걸러진다
     with pytest.raises(ValueError, match="Claude"):
         hub.prefs.put(KIM, preferred_engine="claude")
 
 
 def test_legacy_worker_cli_and_slack_home_have_no_claude():
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("eztem_adapters92", ROOT / "worker" / "adapters" / "__init__.py",
-                                                  submodule_search_locations=[str(ROOT / "worker" / "adapters")])
-    pkg = importlib.util.module_from_spec(spec)
-    sys.modules["eztem_adapters92"] = pkg
-    spec.loader.exec_module(pkg)
-    base = sys.modules["eztem_adapters92.base"]
-    assert base.ENGINES == ("codex", "gemini")
-    with pytest.raises(pkg.AdapterError):
-        pkg.get_adapter("claude")
     from worker import eztem_worker
     with pytest.raises(SystemExit):
         eztem_worker.main(["--test", "claude"])
     from core.worker_hub import ENGINE_LABELS, ENGINE_SHORT, ENGINES
-    assert ENGINES == ("codex", "gemini") and "claude" not in ENGINE_LABELS and "claude" not in ENGINE_SHORT
+    assert ENGINES == ("codex",) and "claude" not in ENGINE_LABELS and "claude" not in ENGINE_SHORT
     src = (ROOT / "adapters" / "slack_assistant.py").read_text(encoding="utf-8")
-    assert "내 AI 구독 (GPT · Gemini)" in src
+    assert "내 AI 구독 (GPT)" in src
     page = (ROOT / "dashboard" / "src" / "pages" / "MyAiConnectionPage.tsx").read_text(encoding="utf-8")
     assert "claude-code" not in page and "@anthropic-ai" not in page and "<details" in page
     settings_page = (ROOT / "dashboard" / "src" / "pages" / "MyModelSettings.tsx").read_text(encoding="utf-8")
@@ -688,13 +637,8 @@ async def test_pick_engine_prefers_choice_then_provider(tmp_path, clis):
     m = _manager(tmp_path, clis, prefs=prefs)
     assert m.pick_engine(KIM, "openai") is None and not m.available(KIM)
     _connect_codex(m, KIM)
-    m.prepare_profile(KIM, "gemini")
-    m.store.update(KIM, "gemini", status="connected")
-    assert m.pick_engine(KIM, "gemini") == "gemini" and m.pick_engine(KIM, "openai") == "codex"
-    assert m.pick_engine(KIM, "claude") == "codex"  # claude → 연결된 엔진 중 첫 번째
-    prefs.put(KIM, preferred_engine="gemini")
-    assert m.pick_engine(KIM, "openai") == "gemini"
-    m._bin_override["gemini"] = str(tmp_path / "missing")  # 서버에서 CLI 가 사라지면 고르지 않는다
+    with pytest.raises(ValueError):
+        prefs.put(KIM, preferred_engine="gemini")
     assert m.pick_engine(KIM, "openai") == "codex"
 
 
@@ -735,7 +679,7 @@ def test_doctor_reports_hosted_cli(tmp_path, monkeypatch, clis):
     d.check_hosted_cli()
     names = {r.name: r for r in d.results}
     assert names["GPT (codex CLI)"].status == doctor.OK
-    assert names["Gemini (gemini CLI)"].status == doctor.WARN and "npm i -g @google/gemini-cli" in names["Gemini (gemini CLI)"].fix
+    assert "Gemini (gemini CLI)" not in names
     assert names["팀원 프로필 폴더"].status == doctor.OK
 
 
@@ -745,4 +689,4 @@ def test_version_092():
 
     assert VERSION == tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     assert (ROOT / "docs" / "v0_92_PC_확인_가이드.md").exists()
-    assert 'pywinpty' in (ROOT / "requirements.txt").read_text(encoding="utf-8")
+    assert 'pywinpty' not in (ROOT / "requirements.txt").read_text(encoding="utf-8")
