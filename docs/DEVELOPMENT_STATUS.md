@@ -2,6 +2,19 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Codex · 아키텍처 동기화
+
+[시스템 스냅샷](../SYSTEM_SNAPSHOT.md)은 4220a6a 구현 기준이다. 임시 DB에 초기화한 표·FastAPI 경로와 Git 추적 디렉터리, MCP 등록 8개 서버·31개 내부 도구, 외부 앱 7개 도구를 소스와 대조했다. 문서 링크와 10개 절을 확인했다. 버전 변경은 없다. 운영 Windows 실행 여부와 실구독 검증은 GitHub 게시와 별도로 확인한다.
+
+## 2026-12-14 KST · Codex · Connect 0.6 개인 구독 시험판
+
+main b980c96 기준 codex/connect-v0.6. 기존 PC 연결 성공과 Gemini 연결 실패는 사용자 확인이다. Gemini의 실패 원인은 미확인이다. Platform 1.6.0, Engine 2.1.0, Connect 0.6.0. [실행 정책](adr/011-connect-personal.md)과 [MCP 제안](CONNECT_MCP_PLAN.md)을 확인한다.
+
+- 대시보드와 Slack 기술 제안에서 선택한 PC로 텍스트 작업을 보낸다. GPT 한도 감지 후 Claude 웹으로 이어가며 사용자가 직접 입력하고 결과를 공유한다. Claude 구독 자동 호출과 MCP 자동 등록은 구현하지 않았다.
+- npm ci, npm run build, 버전·배포 번들·문서 링크 검사 통과. 전체 pytest 276개 통과, 경고 3개(차트 범례, fitz, 서브프로세스 정리). 해당 Slack 테스트와 Connect Slack 테스트를 정리 경고 오류 처리로 재실행해 2개 통과했다.
+- Mono C# 5 빌드 및 합성 CLI·로컬 서버로 등록, 재사용 차단, 상태 공유, GPT 응답, 한도 판정과 Claude 요청 전환, 해제 확인. 미서명 시험 EXE의 해시와 ZIP 확인. 공식 공급자 조건은 저장소 검토 기록 기준이며 이번 환경에서는 원문 접근이 차단됐다.
+- 로컬 변경만 완료했다. 다음 검증은 서버와 클라이언트를 함께 업데이트한 시험 환경에서 실제 Windows 설치와 알림, 회사 계정 권한, 대시보드·Slack 및 실구독 한도 신호와 Claude 웹 결과 반환이다. 코드 서명, 운영 배포와 정량 벤치마크는 별도다.
+
 ## 2026-12-14 KST · Codex · 웹 UI 최종 통합
 
 main 05fc75b와 Connect 통합본 9c5700a 기준. Claude Code PR #27의 07e23bd에서 웹 UI, 브랜드 에셋, 생성기와 관련 문서를 선별 반영했다. PPT 마스터 교체는 별도 검토 대상으로 남겼다. Platform 1.5.0, Connect 0.5.1, Engine 2.0.0 유지. 신규 설치 기본 서버 주소와 등록 전 코드 발급 화면 바로가기를 추가했다. 가입·기기 연결·검색 안내를 보완했다. 인증서 구매는 보류 상태다.

@@ -121,7 +121,8 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
             rows = conn.execute("SELECT id, hostname, version, seen, expires FROM connect_devices "
                                 "WHERE email=? AND expires>? ORDER BY seen DESC", (email, now)).fetchall()
             pair = conn.execute("SELECT expires FROM connect_pairs WHERE email=?", (email,)).fetchone()
-        return {"version": CONNECT, "setup": bool(setup), "reporting": connect_status.enabled(), "server": origin, "codex_allowed": prefs.allowed(email, "codex"), "pending": bool(pair and pair[0] > now),
+        return {"route": prefs.selected_pc(email), "claude_allowed": prefs.allowed(email, "claude"),
+                "version": CONNECT, "setup": bool(setup), "reporting": connect_status.enabled(), "server": origin, "codex_allowed": prefs.allowed(email, "codex"), "pending": bool(pair and pair[0] > now),
                 "devices": [{**dict(r), "job": jobs.status(r["id"]), "online": now - r["seen"] < OFFLINE_AFTER} for r in rows]}
 
     @app.get("/api/me/connect/setup")
@@ -193,7 +194,7 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
 
     def identify(conn, request: Request):
         token = bearer(request)
-        row = conn.execute("SELECT email, id FROM connect_devices WHERE token_hash=? AND expires>?",
+        row = conn.execute("SELECT email, id, version FROM connect_devices WHERE token_hash=? AND expires>?",
                            (digest(token), int(time.time()))).fetchone()
         if not row or not allowed(row["email"]):
             raise HTTPException(401, "등록이 만료되거나 해제되었습니다.")
@@ -208,7 +209,10 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
                                        (int(time.time()), info.hostname, info.version, row["id"]))
                 if not updated.rowcount:
                     raise HTTPException(401, "등록이 해제되었습니다.")
-        return {**client_info(), "email": row["email"]}
+        with jobs.lock:
+            job = jobs.current(row["id"])
+            pending = job.id if job and job.state == "pending" and prefs.allowed(row["email"], job.provider) else None
+        return {**client_info(), "email": row["email"], "job": pending}
 
     @app.post("/api/worker/connect/disconnect")
     def disconnect(request: Request):
@@ -220,4 +224,4 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
 
     prefs = engine.workers.prefs
     install_provider_admin(app, engine, need, identify, audit, allowed, OFFLINE_AFTER)
-    jobs = install_jobs(app, db, owner, identify, rate_limited, OFFLINE_AFTER, prefs)
+    jobs, engine.llm.connect_run = install_jobs(app, db, owner, identify, rate_limited, OFFLINE_AFTER, prefs, allowed)

@@ -1,5 +1,9 @@
 # RD-AX Platform 변경 이력
 
+## 1.6.0 · 내 AI 연결 간소화
+
+기기별 AX 사용 선택, 관리자 Claude 권한, Slack 기술 제안, 과제에서 ChatGPT·Claude 웹으로 이어가기를 추가했다. 기존 서버 구독과 API 키, 수동 MCP 설정은 고급 설정으로 옮겼다.
+
 ## 1.5.0 · Connect 배포와 EASYTEM 웹 UI 통합
 
 - Claude Code [PR #27](https://github.com/jhhan6001-creator/agent_pj/pull/27)의 웹 변경(1.0.3 제안)을 포함한다. 로고·폰트·상태색·PWA 아이콘과 모바일 시작 화면을 적용했다. [에셋](../assets/brand/README.md) · [모션](UI_MOTION.md)

@@ -12,6 +12,7 @@
 
 | 변경 | 함께 확인할 경계 |
 |---|---|
+| 개인 구독 실행 | [작업 관리](../core/connect_jobs.py), [호출](../core/llm_clients.py), [Slack](../adapters/slack_spark.py), [ADR 011](adr/011-connect-personal.md) |
 | PC 기기 등록 | [Windows 앱](../connect/windows/Connect.cs), [관리·기기 API](../core/connect_devices.py), [권한 범위](adr/010-connect.md) |
 | PC Codex 질문 | [요청 처리](../core/connect_jobs.py), [실행과 결과 승인](adr/007-connect-codex.md) |
 | 가입과 정지 | [승인 정책](adr/008-account-approval.md), [저장소](../core/ops_store.py), [관리자 화면](../dashboard/src/pages/AdminConsole.tsx) |

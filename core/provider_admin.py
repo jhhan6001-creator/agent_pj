@@ -12,7 +12,7 @@ from .db_utils import connect
 from . import connect_status as cs
 from .versions import CONNECT
 
-Provider = Literal["codex", "gemini", "agy", "claude"]
+Provider = Literal["codex", "gemini", "claude", "agy", "claude"]
 
 
 class Report(BaseModel):
@@ -59,7 +59,7 @@ def install_provider_admin(app, engine, need, identify, audit, eligible, offline
         return {"ok": True}
 
     @app.put("/api/admin/providers/{email}/{provider}", dependencies=admin)
-    def policy(email: str, provider: Literal["codex", "gemini"], body: Policy, request: Request):
+    def policy(email: str, provider: Literal["codex", "gemini", "claude"], body: Policy, request: Request):
         email = email.lower().strip()
         if not engine.ops.get_user(email) and email not in engine.settings.lead_emails:
             raise HTTPException(404, "등록된 팀원이 아닙니다.")
@@ -107,7 +107,7 @@ def install_provider_admin(app, engine, need, identify, audit, eligible, offline
                 "devices": list(devices.get(email, {}).values()),
                 "hosted": [{key: p[key] for key in ("engine", "installed", "status", "last_verified_at", "last_used_at")}
                            for p in hosted],
-                "policy": {p: prefs.allowed(email, p) for p in ("codex", "gemini")},
+                "policy": {p: prefs.allowed(email, p) for p in ("codex", "gemini", "claude")},
                 "enabled": bool(prefs.get(email)["enabled"]),
             })
         return {"members": members, "version": CONNECT, "hosted_enabled": engine.hosted_cli.enabled}
