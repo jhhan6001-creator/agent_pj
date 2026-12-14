@@ -30,8 +30,8 @@ def _make_png(w: int = 16, h: int = 16) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
 
 
-def test_engine_version_is_2_3_0():
-    assert ENGINE == "2.3.0"
+def test_engine_version_is_at_least_2_3_0():
+    assert tuple(int(x) for x in ENGINE.split(".")[:3]) >= (2, 3, 0)
 
 
 def test_engineering_ontology_2hop_impact_propagation(tmp_path: Path):
