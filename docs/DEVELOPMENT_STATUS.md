@@ -10,7 +10,7 @@
 - `/api/me/ai-connection`, `/api/me/connect/route`, SQLite v13, 개인·AX 작업 라우팅 및 실제 provider/model 로그 아이콘을 연결했다. 배포용 dashboard dist를 갱신했다.
 - 검사: Windows Python 3.12 전체 pytest 278 passed, 2 skipped, warnings 4; 관련 회귀 32 passed, 1 skipped. UTF-8 모드로 실행해야 Windows 가짜 CLI의 한글 테스트가 올바르게 동작했다. C# 5 컴파일 및 `npm run build` 통과. Hallmark Floor 대상 6개 화면 파일 0 failures(전체 대시보드의 기존 130건은 범위 밖).
 - 빌드 경고: Vite의 기존 공개 asset placeholder 2개와 1.5MB 초과 청크. 전체 pytest 중 Windows PowerPoint COM `0x80010108` 로그 및 asyncio 파이프 정리 경고 4건이 출력됐으나 실패 테스트는 없었다.
-- 이 시점에는 새 1.7.1 코드가 미커밋·미배포다. 별도 draft PR에서 CI를 확인한다. 실계정 호출·실제 Claude 웹 선택·사용자 PC 설치는 검증하지 않았다.
+- 커밋 `3665ad3`, [draft PR #32](https://github.com/jhhan6001-creator/agent_pj/pull/32). GitHub `verify` 성공, PR에서는 운영 배포(`publish-production`)가 건너뛰어졌다. main 병합 전이며 운영 미배포다. 실계정 호출·실제 Claude 웹 선택·사용자 PC 설치는 검증하지 않았다.
 
 ## 2026-12-14 KST · Claude Code · 대시보드 가독성 (Platform 1.6.1)
 
