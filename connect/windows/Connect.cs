@@ -491,11 +491,18 @@ internal sealed class ConnectWindow : Form {
                     }
                 }
                 if (await DeviceApi.Post(origin, path, token, "start") == null) return;
-                string answer;
+                string answer = null;
+                string failure = null;
                 try {
                     Render(claude ? "Claude 웹 답변 대기 중" : "GPT 실행 중… 최대 2분", false);
                     answer = claude ? ClaudeWeb(item.prompt) : await Task.Run(() => LocalCodex.Run(trustedCodex, item.prompt));
                 } catch (SubscriptionLimit) {
+                    failure = "quota";
+                } catch {
+                    trustedCodex = null;
+                    failure = "failed";
+                }
+                if (failure == "quota") {
                     var next = await DeviceApi.Post(origin, path, token, "quota");
                     message = "GPT 사용 한도에 도달했습니다.";
                     if (next == null || !Regex.IsMatch(next.job ?? "", "^[a-f0-9]{32}$")) return;
@@ -503,8 +510,8 @@ internal sealed class ConnectWindow : Form {
                     claude = true;
                     Render(message, false);
                     continue;
-                } catch {
-                    trustedCodex = null;
+                }
+                if (failure == "failed") {
                     await DeviceApi.Post(origin, path, token, "failed");
                     message = claude ? "클립보드와 기본 브라우저를 확인하세요." : "GPT 로그인과 CLI 버전을 확인하세요.";
                     return;
