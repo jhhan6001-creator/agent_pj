@@ -51,7 +51,7 @@ export default function ProviderAdmin() {
       <button className="btn-ghost" onClick={load}><RefreshCw className="h-4 w-4" />새로고침</button>
     </div>
     <p className="text-xs leading-relaxed text-zinc-400">개인 구독 권한은 Connect, 서버 구독, 기존 워커에 적용됩니다. 개인·팀 API 키와 비용 대체 규칙은 별도입니다.
-      PC 상태는 팀원이 공유한 시점의 기록입니다. 요금제와 잔여 한도는 미확인입니다. Claude 웹은 본인이 직접 사용하며 Claude Code 로그인 상태와 별개입니다.</p>
+      PC 상태는 팀원이 공유한 시점의 기록입니다. 요금제와 잔여 한도는 미확인입니다. 팀원의 Claude · GPT 계정 이메일과 요금제는 본인 화면에만 보이고 여기에는 나오지 않습니다.</p>
     {error && <p role="alert" className="text-amber-300">{error}</p>}
     {!data && !error && <p>연결 현황 확인 중…</p>}
     {data && !filtered.length && <div className="text-center"><EmptySearchResult />표시할 팀원이 없습니다.</div>}

@@ -99,6 +99,9 @@ def _parse_iso(value: str) -> Optional[datetime]:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
+ITEM_AUTHOR_COLUMNS = ("owner_email", "created_by", "updated_by", "updated_at", "notes_by", "notes_at")
+
+
 class OpsStore:
     def __init__(self, db_path: Path):
         self.db_path = Path(db_path)
@@ -120,7 +123,16 @@ class OpsStore:
                 WHEN NEW.is_active=1 BEGIN DELETE FROM signup_requests WHERE email=NEW.email; END;
                 CREATE TRIGGER IF NOT EXISTS clear_signup_on_delete AFTER DELETE ON users
                 BEGIN DELETE FROM signup_requests WHERE email=OLD.email; END;
+                CREATE TABLE IF NOT EXISTS project_owners(project_id TEXT PRIMARY KEY,
+                    created_by TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '',
+                    owner_email TEXT NOT NULL DEFAULT '', owner_set_by TEXT NOT NULL DEFAULT '',
+                    owner_set_at TEXT NOT NULL DEFAULT '');
             """)
+            # Platform 1.9.0: 일정 · 마일스톤의 담당자와 작성 · 수정 · 메모 작성자(추적용). 이전 행은 빈 값(미상)으로 둔다.
+            have = {r[1] for r in self._conn.execute("PRAGMA table_info(milestones_and_meetings)")}
+            for col in ITEM_AUTHOR_COLUMNS:
+                if have and col not in have:
+                    self._conn.execute(f"ALTER TABLE milestones_and_meetings ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
 
     def approval_required(self) -> bool:
         return bool(self._one("SELECT 1 FROM account_policy WHERE required=1"))
@@ -362,7 +374,9 @@ class OpsStore:
     def upsert_item(self, *, item_type: str, title: str, project_id: str = "", item_id: Optional[str] = None,
                     owner_discipline: Optional[str] = None, attendees: Optional[list[str]] = None,
                     due_date: Optional[str] = None, status: Optional[str] = None,
-                    agenda_or_notes: Optional[str] = None, source: Optional[str] = None) -> dict[str, Any]:
+                    agenda_or_notes: Optional[str] = None, source: Optional[str] = None,
+                    actor: str = "", owner_email: Optional[str] = None) -> dict[str, Any]:
+        """actor: 등록 · 수정한 사람 이메일(웹 로그인). AI · MCP 자동 등록은 빈 값이고 source 로 구분한다."""
         if item_type not in ITEM_TYPES:
             raise ValueError(f"item_type 은 {ITEM_TYPES} 중 하나입니다.")
         title = (title or "").strip()
@@ -383,7 +397,11 @@ class OpsStore:
         base = cur or {"id": item_id or f"{item_type[:2]}_{uuid.uuid4().hex[:10]}", "item_type": item_type,
                        "project_id": project_id, "title": title, "owner_discipline": "", "attendees": [],
                        "due_date": "", "status": "open", "agenda_or_notes": "", "source": source or "manual",
-                       "created_at": now_iso()}
+                       "created_at": now_iso(), **{c: "" for c in ITEM_AUTHOR_COLUMNS}}
+        actor = (actor or "").strip().lower()
+        stamp = now_iso()
+        notes = agenda_or_notes if agenda_or_notes is not None else base["agenda_or_notes"]
+        notes_changed = (notes or "") != (base.get("agenda_or_notes") or "") and bool((notes or "").strip())
         row = {
             "id": base["id"], "item_type": item_type, "project_id": project_id or base["project_id"],
             "title": title or base["title"],
@@ -393,16 +411,48 @@ class OpsStore:
             "status": status or base["status"],
             "agenda_or_notes": agenda_or_notes if agenda_or_notes is not None else base["agenda_or_notes"],
             "source": source or base["source"], "created_at": base["created_at"],
+            "owner_email": (owner_email.strip().lower() if owner_email is not None else base.get("owner_email", "")) or "",
+            "created_by": base.get("created_by", "") if cur else actor,
+            "updated_by": actor if cur else base.get("updated_by", ""),
+            "updated_at": stamp if cur else base.get("updated_at", ""),
+            "notes_by": actor if notes_changed else base.get("notes_by", ""),
+            "notes_at": stamp if notes_changed else base.get("notes_at", ""),
         }
         self._exec(
             "INSERT INTO milestones_and_meetings(id, item_type, project_id, title, owner_discipline, attendees_json, "
-            "due_date, status, agenda_or_notes, source, created_at) VALUES (:id, :item_type, :project_id, :title, "
-            ":owner_discipline, :attendees_json, :due_date, :status, :agenda_or_notes, :source, :created_at) "
+            "due_date, status, agenda_or_notes, source, created_at, owner_email, created_by, updated_by, updated_at, "
+            "notes_by, notes_at) VALUES (:id, :item_type, :project_id, :title, "
+            ":owner_discipline, :attendees_json, :due_date, :status, :agenda_or_notes, :source, :created_at, "
+            ":owner_email, :created_by, :updated_by, :updated_at, :notes_by, :notes_at) "
             "ON CONFLICT(id) DO UPDATE SET project_id=excluded.project_id, title=excluded.title, "
             "owner_discipline=excluded.owner_discipline, attendees_json=excluded.attendees_json, "
             "due_date=excluded.due_date, status=excluded.status, agenda_or_notes=excluded.agenda_or_notes, "
-            "source=excluded.source", row)
+            "source=excluded.source, owner_email=excluded.owner_email, updated_by=excluded.updated_by, "
+            "updated_at=excluded.updated_at, notes_by=excluded.notes_by, notes_at=excluded.notes_at", row)
         return self.get_item(row["id"])  # type: ignore[return-value]
+
+    # ---------------------------------------------------------------- Platform 1.9.0 사람 표시 · 과제 담당자
+    def people(self, emails: Iterable[str]) -> dict[str, str]:
+        """이메일 → 표시 이름(없으면 이메일 앞부분). 달력 · 간트에서 담당자 · 작성자를 보여 줄 때 쓴다."""
+        want = sorted({(e or "").strip().lower() for e in emails if e and "@" in e})
+        out: dict[str, str] = {}
+        for i in range(0, len(want), 200):
+            chunk = want[i:i + 200]
+            for r in self._rows(f"SELECT lower(email) AS email, display_name FROM users WHERE lower(email) IN "
+                                f"({','.join('?' * len(chunk))})", chunk):
+                out[r["email"]] = r["display_name"] or ""
+        return {e: out.get(e) or e.split("@")[0] for e in want}
+
+    def project_owners(self) -> dict[str, dict[str, Any]]:
+        return {r["project_id"]: dict(r) for r in self._rows("SELECT * FROM project_owners", [])}
+
+    def set_project_owner(self, project_id: str, owner_email: str, actor: str) -> dict[str, Any]:
+        stamp = now_iso()
+        self._exec("INSERT INTO project_owners(project_id, owner_email, owner_set_by, owner_set_at) VALUES (?,?,?,?) "
+                   "ON CONFLICT(project_id) DO UPDATE SET owner_email=excluded.owner_email, "
+                   "owner_set_by=excluded.owner_set_by, owner_set_at=excluded.owner_set_at",
+                   (project_id, (owner_email or "").strip().lower(), (actor or "").lower(), stamp))
+        return self._one("SELECT * FROM project_owners WHERE project_id=?", (project_id,)) or {}
 
     def delete_item(self, item_id: str) -> bool:
         return self._exec("DELETE FROM milestones_and_meetings WHERE id = ?", (item_id,)) > 0

@@ -1,5 +1,14 @@
 # RD-AX Connect 변경 이력
 
+## 0.9.0 · Claude 한 번 클릭 연결 · Claude Code로 AX 작업 · 모델과 노력 정도
+
+- 대시보드 「Claude 연결」 「계정 다시 읽기」 요청(`kind` login · status)을 처리한다. status는 창 없이 `claude auth status --json` · `codex login status`를 읽어 보낸다. login은 이미 로그인돼 있으면 바로 보고하고, 아니면 확인 창 뒤 공식 `claude auth login --claudeai`(Codex는 `codex login`)를 보이는 콘솔로 실행해 최대 9분 기다린 뒤 다시 보고한다. Claude Code가 없으면 Anthropic 공식 설치 명령(`irm https://claude.ai/install.ps1 | iex`)을 PowerShell 창으로 열지 묻는다.
+- Claude 질문 · AX 작업은 Claude 웹 대신 PC의 Claude Code 인쇄 모드(`-p --output-format text --tools "" --strict-mcp-config --no-session-persistence`, 선택한 `--model` · `--effort`)로 실행한다. 실행 전 로그인 상태를 먼저 확인하고 답변은 8,000자로 자른다. 실행 승인 · 결과 공유 승인은 그대로다.
+- GPT(Codex) 실행에도 선택한 모델(`-m`)과 노력 정도(`model_reasoning_effort`, xhigh · max는 high)를 붙인다. 모델 · 노력 정도는 PC에서도 허용 목록으로 다시 확인한다.
+- CLI 위치를 `%USERPROFILE%\.local\bin`, `%LOCALAPPDATA%\Programs`, PATH 순으로 찾고, 사용자가 고른 경로는 `cli.txt`에 기억한다(UNC 경로 거절).
+- 새 요청을 15초마다 확인하고 오면 바로 처리 창을 띄운다. 계정 상태 읽기는 알림을 띄우지 않는다.
+- 0.8.0은 트레이 「업데이트 확인」으로 0.9.0이 된다. 0.7.0 이하는 설치 파일로 한 번 다시 설치한다.
+
 ## 0.8.0 · 트레이 자동 업데이트 · 응답 확인
 
 - 트레이 「업데이트 확인」이 실제로 업데이트한다: 서버에서 버전·해시·크기를 받고, 패키지를 내려받아 SHA-256과 크기를 확인한 뒤, 서명된 설치 EXE가 고정돼 있으면 그것을, 아니면 소스를 이 PC의 .NET Framework 컴파일러로 빌드해 버전을 다시 확인한다. 실행 중인 EXE를 `.old`로 바꾸고 새 EXE를 시작해 30초 안에 준비 신호가 오면 넘겨주고, 오지 않으면 이전 EXE로 되돌린다. 새 버전이 있으면 창의 버튼도 「vX 업데이트 설치」로 바뀐다. `POST /api/worker/connect/update`, `/update/file`.

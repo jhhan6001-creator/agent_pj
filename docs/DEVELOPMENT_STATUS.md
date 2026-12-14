@@ -2,6 +2,17 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Claude Code · Claude 한 번 클릭 연결 · GPT/Claude 두 카드 · 모델과 노력 정도 · 달력 담당자와 작성자 (Platform 1.9.0 / Connect 0.9.0)
+
+브랜치 `claude/project-thread-k55334`, 기준 커밋 `0d575b9`(main, PR 38). Engine 2.2.0 유지. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.9.0, [Connect 이력](CHANGELOG_CONNECT.md) 0.9.0, [ADR 015](adr/015-claude-subscription-connect.md). T3 Code(`8d445f54`)의 Claude 인증 흐름과 Anthropic Claude Code 약관 문서를 다시 읽고, 서버 로그인 없이 PC의 공식 CLI로 연결하는 방식으로 정했다.
+
+- DB: 새 표 `ai_model_prefs`, `connect_accounts`, `project_owners`(CREATE IF NOT EXISTS, 사용자 삭제 트리거), `milestones_and_meetings`에 열 6개 추가(ALTER, 기본 빈 값). 이전 행의 작성자 · 담당자는 비워 두고 「기록 없음」으로 표시한다. 되돌릴 때 새 열 · 표는 무시돼도 이전 코드가 그대로 읽는다.
+- 자동: 루트 `python -m pytest -q` 307 passed(경고 2, Linux Python 3.13, 새 `tests/test_platform_190.py` 6개). dashboard `tsc -b` · `npm run build` 성공(큰 번들 경고), dist 갱신. Connect.cs를 Mono `mcs -langversion:5`로 컴파일 성공(Windows csc · 실행은 아님).
+- 모의 실행: `run.py --mode api --mock`에 합성 응답(Connect 0.9 기기 1대, Claude 계정 · 요금제, GPT 서버 로그인, 달력 일정 4 · 팀원 3)을 Playwright로 끼워 1440px(배율 2) · iPhone 13 확인. 연결 완료 · 미연결 · PC 로그인 대기 · PC 없음 네 상태, 내 PC 탭, 달력 칸 담당자 이름, 상세 창 담당자 고르기 · 메모 작성자 · 등록/수정 기록. 콘솔 오류 0, 모바일 가로 넘침 0(390). 화면은 프로젝트 파일 `ui-ux/platform_1_9/`.
+- 미검증: 실제 Windows에서 Connect 0.8 → 0.9 트레이 업데이트, 로그인 콘솔(`claude auth login --claudeai`)과 브라우저 완료 후 상태 보고, 실제 로그인 계정의 `auth status --json` 이메일 · 요금제 필드 이름, Claude Code 인쇄 모드의 `--effort` · 모델 별칭 동작과 사용량, Codex `-m` · `model_reasoning_effort` 실계정 동작, 실제 폰, 운영 배포. `sloplint --render`는 이 환경에 없다.
+- 결정: 서버 Claude 로그인은 약관상 만들지 않는다. Claude 카드의 「연결 해제」는 PC 사용 지정만 끄고 PC 로그인은 남긴다. 서버 GPT와 PC Claude가 함께 연결되면 AX 작업은 PC로 간다(PC에 GPT도 로그인돼 있으면 GPT 먼저). 달력 칸 이름은 일정 담당자, 없으면 과제 담당자다.
+- 다음 행동: 병합 · 자동 배포 후 /health 1.9.0 → 사용자 PC Connect 트레이 「업데이트 확인」으로 0.9.0 → 대시보드 「Claude 연결」 한 번 → 계정 · 요금제가 보이는지와 「응답 확인」 → GPT 카드에서 모델 · 노력 정도 바꾼 뒤 응답 확인. 계정 필드가 비면 PC에서 `claude auth status --json` 출력 키 이름을 알려 주면 맞춘다.
+
 ## 2026-12-14 KST · Claude Code · 내 AI 구독 연결 · 로고 · 라이브 오피스 · 달력 여러 달 끌기 (Platform 1.8.1)
 
 브랜치 `claude/project-thread-k55334`, 기준 커밋 `edeb9c8`(main, PR 35). 대시보드만 바꿨다. Connect 0.8.0 유지, Engine은 main의 2.2.0(PR 36)을 합쳤다, 서버 API · DB 변경 없음. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.8.1.

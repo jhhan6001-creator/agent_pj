@@ -8,6 +8,7 @@ import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { api, type AnnualPlan, type AnnualRow, type ProjectSegments } from "../api/client";
 import AdaptiveInspector from "./AdaptiveInspector";
 import { TrackIcon } from "./Glyphs";
+import { OwnerSelect, personName, stampText, useTeamPeople } from "./People";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 type Filter = "" | "active" | "done" | "delayed";
@@ -36,6 +37,16 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast }: { tick:
   const [track, setTrack] = useState("");
   const [sel, setSel] = useState<AnnualRow | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const team = useTeamPeople(!!plan?.can_edit);
+  const who = (email?: string) => personName(plan?.people, email);
+  const setOwner = async (pid: string, email: string) => {
+    try {
+      await api.setProjectOwner(pid, email);
+      toast(email ? "과제 담당자를 정했습니다." : "과제 담당자를 비웠습니다.", "ok");
+      setSel((cur) => (cur && cur.project_id === pid ? { ...cur, owner_email: email } : cur));
+      load();
+    } catch (e: any) { toast(e.message, "err"); }
+  };
 
   const load = useCallback(() => {
     api.annual(year).then(setPlan).catch((e) => toast(e.message, "err"));
@@ -126,6 +137,7 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast }: { tick:
                   <span className="flex w-full items-center gap-1.5 text-xs text-zinc-400">
                     <TrackIcon type={r.track_type} name={r.track_name} size={14} />
                     <span className="min-w-0 truncate max-md:hidden">{r.track_name}</span>
+                    {r.owner_email && <span className="shrink-0 truncate text-zinc-300" title={`담당 ${who(r.owner_email)}`}>· {who(r.owner_email)}</span>}
                     <span className="mono ml-auto tabular-nums text-zinc-300">{p}%</span>
                   </span>
                 </button>
@@ -176,6 +188,12 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast }: { tick:
               <dt className="text-zinc-400">기간</dt><dd className="mono text-zinc-200">{sel.start} ~ {sel.end}{sel.estimated ? " (종료일 추정)" : ""}</dd>
               <dt className="text-zinc-400">상태</dt><dd className="text-zinc-200">{STATUS_LABEL[sel.status]}</dd>
               <dt className="text-zinc-400">진행률</dt><dd className="mono text-zinc-200">{sel.status === "done" ? 100 : pct(sel.project_id) ?? 0}%</dd>
+              <dt className="text-zinc-400">과제 담당</dt>
+              <dd>{plan?.can_edit
+                ? <OwnerSelect className="h-9 py-0" value={sel.owner_email || ""} people={team} label="과제 담당자" onChange={(e) => setOwner(sel.project_id, e)} />
+                : <span className="text-zinc-100">{who(sel.owner_email) || <span className="text-zinc-400">지정 안 됨</span>}</span>}</dd>
+              {sel.owner_set_by && <><dt className="text-zinc-400">담당 지정</dt><dd className="text-zinc-300">{who(sel.owner_set_by)} <span className="mono text-xs text-zinc-400">{stampText(String(sel.owner_set_at || ""))}</span></dd></>}
+              <dt className="text-zinc-400">만든 사람</dt><dd className="text-zinc-300">{sel.created_by ? who(sel.created_by) : <span className="text-zinc-400">기록 없음 (이전 과제)</span>}</dd>
             </dl>
             <div>
               <div className="label">마일스톤 ({sel.milestones.length})</div>
