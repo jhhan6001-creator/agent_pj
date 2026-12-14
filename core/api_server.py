@@ -538,7 +538,7 @@ def agent_telemetry_rows(activity: dict[str, Any], running: dict[str, str]) -> l
     hours = activity["hours"]
     groups: dict[str, dict[str, Any]] = {key: {"key": key, "label": label, "hours": [0] * hours, "errors": [0] * hours,
                                                "state": "IDLE", "last_at": "", "started_at": "", "last_message": "",
-                                               "agents": []}
+                                               "agents": [], "provider": "", "model": "", "provider_at": ""}
                                          for label, key, _ in AGENT_GROUPS}
     for a in activity["agents"]:
         g = groups.get(group_agent(a["agent_id"]))
@@ -556,6 +556,8 @@ def agent_telemetry_rows(activity: dict[str, Any], running: dict[str, str]) -> l
                 g["state"] = "ERR"
             else:
                 g["state"] = "IDLE"
+        if a.get("last_provider") and a.get("provider_at", "") >= g["provider_at"]:
+            g.update(provider=a["last_provider"], model=a.get("last_model", ""), provider_at=a["provider_at"])
     return list(groups.values())
 
 
@@ -820,9 +822,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     async def project_detail(project_id: str, request: Request) -> dict[str, Any]:
         ensure_visible(request, project_id)
         project = project_or_404(project_id)
+        runs = [dict(item, **engine.telemetry.run_provider_usage(item["run_id"]))
+                for item in engine.telemetry.list_runs(project_id, 20)]
         return {**project.model_dump(mode="json"), "busy": engine.is_busy(project_id),
                 "active_run_id": engine.active_run(project_id),
-                "runs": engine.telemetry.list_runs(project_id, 20)}
+                "runs": runs}
 
     @app.post("/api/projects/{project_id}/command", dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
     async def command(project_id: str, body: CommandBody, request: Request) -> dict[str, Any]:
@@ -854,7 +858,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not ctx.can("view_api_costs"):
             events = [strip_costs(e) for e in events]
         graph = pipeline_graph(run, events)
-        graph["runs"] = engine.telemetry.list_runs(project_id, 20)
+        if run:
+            graph["run"] = dict(run, **engine.telemetry.run_provider_usage(run["run_id"]))
+        graph["runs"] = [dict(item, **engine.telemetry.run_provider_usage(item["run_id"]))
+                          for item in engine.telemetry.list_runs(project_id, 20)]
         return graph
 
     @app.post("/api/projects/{project_id}/runs/{run_id}/tasks/{task_id}/rerun",
@@ -1996,11 +2003,15 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     @app.get("/api/me/ai-connection")
     async def my_ai_connection(request: Request) -> dict[str, Any]:
-        """v0.92 「내 AI 연결」 — 서버 호스팅 GPT/Gemini 구독 상태 (Claude 없음)."""
+        """Hosted connection status plus personal Connect model settings."""
         _ctx, email = me_or_403(request)
         pref = hub.prefs.get(email)
+        from .connect_preferences import AVAILABLE_MODELS
+
+        connect_settings = hub.prefs.connect_ai_settings(email)
         hs = hosted.status(email)
         return {"email": email, "server_engines": hs["server_engines"], "profiles": hs["profiles"],
+                **connect_settings, "available_models": AVAILABLE_MODELS,
                 "preferred_engine": pref.get("preferred_engine") or "", "enabled": bool(pref.get("enabled", 1)),
                 "server_enabled": hosted.enabled, "active_engine": hs["active_engine"],
                 "active_label": hs["active_label"], "expired": hs["expired"],

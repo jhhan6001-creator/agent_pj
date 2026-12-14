@@ -6,6 +6,7 @@ import { copyText } from "../components/ExternalWorkBar";
 import { PageHeader, SectionHead } from "../components/ui";
 import MyModelSettings from "./MyModelSettings";
 import { GuideConnect } from "../components/GuideArt";
+import { ProviderIcon } from "../components/icons/ProviderIcons";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 const ENGINE_SHORT: Record<string, string> = { codex: "GPT (Codex)", gemini: "Gemini" };
@@ -116,7 +117,7 @@ function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCh
             최근 확인 {p.last_verified_at ? fmtAgo(p.last_verified_at) : "-"}{p.last_used_at ? ` · 마지막 사용 ${fmtAgo(p.last_used_at)}` : ""}
           </div>
           <div className="flex flex-wrap gap-2">
-            <button className="btn-ghost touch" disabled={p.allowed === false || !!busy} onClick={test}>{busy === "test" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}연결 테스트</button>
+            <button className="btn-ghost touch" disabled={p.allowed === false || !!busy} onClick={test}>{busy === "test" ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" /> : null}연결 테스트</button>
             <button className="btn-danger touch" disabled={!!busy} onClick={disconnect}>연결 해제</button>
           </div>
         </div>
@@ -127,7 +128,7 @@ function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCh
           {p.status === "expired" && <div className="text-xs text-amber-300">구독 로그인이 만료되었습니다. 다시 연결해 주세요.</div>}
           {p.last_error && p.status !== "connected" && <div className="text-xs text-zinc-400" title={p.last_error}>최근 오류: {p.last_error.slice(0, 120)}</div>}
           <button className="btn-primary touch" disabled={p.allowed === false || !p.installed || !!busy} onClick={start}>
-            {busy === "start" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}브라우저로 연결
+            {busy === "start" ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" /> : <ExternalLink className="h-4 w-4" />}브라우저로 연결
           </button>
           {!p.installed && <div className="text-xs text-zinc-400">서버 PC 에 {engine} CLI 가 아직 없습니다. 관리자에게 설치를 요청하세요.</div>}
           {(p.status === "expired") && p.installed && (
@@ -147,14 +148,14 @@ function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCh
               <a className="btn-primary touch inline-flex" href={sess.verification_url} target="_blank" rel="noopener noreferrer">
                 <ExternalLink className="h-4 w-4" />OpenAI 인증 페이지 열기</a>
               <div className="flex items-center gap-2 text-sm text-zinc-300"><span className="mono mr-1 text-zinc-400">③</span>
-                <Loader2 className="h-4 w-4 animate-spin" />{sess.status === "verifying" ? "로그인 확인 중…" : "브라우저에서 승인을 기다리는 중…"}</div>
+                <Loader2 className="h-4 w-4 motion-safe:animate-spin" />{sess.status === "verifying" ? "로그인 확인 중…" : "브라우저에서 승인을 기다리는 중…"}</div>
             </>
           ) : (
             <>
               <div className="text-sm text-zinc-200"><span className="mono mr-1 text-zinc-400">①</span>Google 계정으로 로그인하고 승인하세요</div>
               {sess.verification_url
                 ? <a className="btn-primary touch inline-flex" href={sess.verification_url} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" />Google 로그인 열기</a>
-                : <div className="flex items-center gap-2 text-sm text-zinc-400"><Loader2 className="h-4 w-4 animate-spin" />로그인 주소를 준비하는 중…</div>}
+                : <div className="flex items-center gap-2 text-sm text-zinc-400"><Loader2 className="h-4 w-4 motion-safe:animate-spin" />로그인 주소를 준비하는 중…</div>}
               <div className="text-sm text-zinc-200"><span className="mono mr-1 text-zinc-400">②</span>화면에 나온 인증 코드를 붙여넣으세요</div>
               <input className="input mono" autoComplete="off" inputMode="text" value={code} onChange={(e) => setCode(e.target.value)}
                 placeholder="4/0Ab… 형태의 인증 코드" disabled={sess.status !== "awaiting_code"}
@@ -162,7 +163,7 @@ function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCh
               <div className="flex items-center gap-2">
                 <span className="mono text-zinc-400">③</span>
                 <button className="btn-primary touch" disabled={sess.status !== "awaiting_code" || !code.trim() || !!busy} onClick={submit}>
-                  {sess.status === "verifying" || busy === "submit" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}연결 완료</button>
+                  {sess.status === "verifying" || busy === "submit" ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" /> : null}연결 완료</button>
                 {sess.status === "verifying" && <span className="text-xs text-zinc-400">코드 확인 · 테스트 호출 중…</span>}
               </div>
             </>
@@ -364,6 +365,7 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
       <SectionHead icon={<Cpu className="h-4 w-4 text-zinc-400" />}
         title={`RD-AX Connect${data ? " v" + data.version : ""} · 내 PC`}
         desc="PC에서 실행과 결과 공유를 각각 승인합니다. 설치 후 창을 닫아도 트레이에서 연결을 유지합니다." />
+      <ConnectModelSettings toast={toast} status={data} />
       <div className="space-y-3 px-6 py-4 text-sm">
         {error && !navigator.onLine && <EmptyOffline />}
         {error && <p role="alert" className="text-amber-300">{error} <button className="btn-ghost" onClick={refresh}>다시 확인</button></p>}
@@ -410,7 +412,11 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
             {data.devices.map(d => <div className="flex flex-wrap items-center gap-3 py-3" key={d.id}>
               <span className={d.online ? "text-emerald-400" : "text-zinc-400"}>{d.online ? "● 온라인" : "○ 오프라인"}</span>
               <span className="break-all">{d.hostname}</span>
-              <span className="text-xs text-zinc-400">v{d.version} · 마지막 확인 {fmtAgo(new Date(d.seen * 1000).toISOString())} · {new Date(d.expires * 1000).toLocaleDateString("ko-KR")} 만료</span>
+              <div className="flex flex-wrap items-center text-xs text-zinc-400">
+                <span className="pr-2">Connect v{d.version}</span>
+                <span className="border-l border-line px-2">최근 확인 {fmtAgo(new Date(d.seen * 1000).toISOString())}</span>
+                <span className="border-l border-line px-2">만료 {new Date(d.expires * 1000).toLocaleDateString("ko-KR")}</span>
+              </div>
               <button className="btn-danger ml-auto" disabled={busy} onClick={() => {
                 if (window.confirm(d.hostname + "의 등록을 해제할까요? 다시 연결하려면 새 코드가 필요합니다."))
                   change(async () => { await api.forgetDevice(d.id); toast("PC 등록을 해제했습니다.", "ok"); });
@@ -427,8 +433,9 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
                   AX 텍스트 작업에 이 PC 사용
                 </label> : <p className="w-full text-amber-300">위에서 Connect를 업데이트하면 Claude와 AX 작업을 사용할 수 있습니다.</p>}
               {data.route === d.id && <p className="w-full text-xs text-zinc-400">요청마다 PC에서 ‘AI 요청 확인’을 누르세요. 연결이 끊겨도 API로 자동 전환하지 않습니다.</p>}
-              {d.job ? <div className="w-full space-y-2 rounded-lg border border-line p-3">
-                <p className="text-sky-300">{d.job.provider === "claude" ? "Claude 웹" : "GPT"} · {jobLabel[d.job.state]}</p>
+              {d.job ? <div className="w-full space-y-2 rounded-sm border border-line p-3">
+                <p className="flex flex-wrap items-center gap-2 text-sky-300"><ProviderIcon provider={d.job.provider} size={16} />
+                  {d.job.provider === "claude" ? "Claude 웹" : "GPT"} · {d.job.model} · {d.job.effort} · {jobLabel[d.job.state]}</p>
                 <p className="whitespace-pre-wrap break-words">{d.job.prompt}</p>
                 {d.job.answer && <div className="whitespace-pre-wrap break-words border-t border-line pt-3">{d.job.answer}</div>}
                 {d.job.state !== "running" && (!d.job.ax || d.job.state === "pending") && <button className="btn-ghost" disabled={busy}
@@ -456,6 +463,112 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
           </div>)}
       </div>
     </section>
+  );
+}
+
+type ConnectPrefs = Pick<AiConnection, "gpt_model" | "gpt_effort" | "claude_model" | "claude_effort" | "available_models">;
+type ProviderName = "gpt" | "claude";
+
+function ConnectModelSettings({ toast, status }: { toast: Toast; status: ConnectStatus | null }) {
+  const [settings, setSettings] = useState<ConnectPrefs | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const value = await api.aiConnection();
+      setSettings({ gpt_model: value.gpt_model, gpt_effort: value.gpt_effort,
+        claude_model: value.claude_model, claude_effort: value.claude_effort,
+        available_models: value.available_models });
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "AI 연결 설정을 불러오지 못했습니다.");
+    } finally { setLoading(false); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const save = async (patch: Partial<ConnectPrefs>) => {
+    if (!settings || saving) return;
+    const next = { ...settings, ...patch };
+    setSaving(true);
+    try {
+      const saved = await api.updateConnectAiSettings({ gpt_model: next.gpt_model, gpt_effort: next.gpt_effort,
+        claude_model: next.claude_model, claude_effort: next.claude_effort });
+      setSettings({ ...next, ...saved });
+      toast("개인 구독 모델 설정을 저장했습니다.", "ok");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "설정을 저장하지 못했습니다.", "err");
+      void load();
+    } finally { setSaving(false); }
+  };
+
+  const providerStatus = (provider: ProviderName) => {
+    if (!status) return { text: "PC 상태 확인 중", online: false };
+    const allowed = provider === "gpt" ? status.codex_allowed : status.claude_allowed;
+    if (!allowed) return { text: "관리자 차단", online: false };
+    const selected = status.devices.find((device) => device.id === status.route);
+    if (!selected) return { text: status.devices.length ? "사용 PC 선택 후 실행" : "PC 등록 후 사용", online: false };
+    if (!selected.online) return { text: `${selected.hostname} · 오프라인`, online: false };
+    return provider === "gpt"
+      ? { text: `${selected.hostname} · 실행 전 승인`, online: true }
+      : { text: `${selected.hostname} · GPT 한도 시 대기`, online: true };
+  };
+
+  const row = (provider: ProviderName, title: string, modelKey: "gpt_model" | "claude_model",
+    effortKey: "gpt_effort" | "claude_effort") => {
+    const state = providerStatus(provider);
+    const models = settings?.available_models?.[provider] ?? [];
+    return (
+      <div className="grid gap-3 px-4 py-4 md:grid-cols-[minmax(190px,1fr)_minmax(180px,0.9fr)_minmax(250px,1fr)] md:items-center md:px-5">
+        <div className="min-w-0">
+          <div className="flex min-h-8 items-center gap-2 text-sm font-medium text-zinc-100">
+            <ProviderIcon provider={provider} size={18} />{title}
+          </div>
+          <div className={`mt-1 flex items-center gap-2 text-xs ${state.online ? "text-emerald-400" : "text-zinc-400"}`}>
+            <span className={`h-1.5 w-1.5 shrink-0 ${state.online ? "bg-emerald-500" : "border border-zinc-500"}`} />{state.text}
+          </div>
+        </div>
+        <label className="block min-w-0">
+          <span className="mb-1 block text-xs text-zinc-400">모델</span>
+          <select className="input min-h-[44px] w-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand" value={settings?.[modelKey] ?? ""}
+            disabled={!settings || saving || !models.length}
+            onChange={(event) => void save({ [modelKey]: event.target.value })}>
+            {models.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
+          </select>
+        </label>
+        <div>
+          <span className="mb-1 block text-xs text-zinc-400">추론 강도</span>
+          <div className="grid grid-cols-3 border border-line" role="group" aria-label={`${title} 추론 강도`}>
+            {(["low", "medium", "high"] as const).map((effort) => (
+              <button key={effort} type="button" disabled={!settings || saving}
+                aria-pressed={settings?.[effortKey] === effort}
+                onClick={() => void save({ [effortKey]: effort })}
+                className={`min-h-[44px] border-r border-line px-2 text-sm last:border-r-0 hover:bg-ink-850 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60 ${settings?.[effortKey] === effort ? "bg-ink-800 text-zinc-50" : "text-zinc-400"}`}>
+                {effort === "medium" ? "Medium" : effort[0].toUpperCase() + effort.slice(1)}
+              </button>
+            ))}
+          </div>
+        </div>
+        {provider === "claude" && <p className="text-xs leading-relaxed text-zinc-400 md:col-start-2 md:col-span-2">
+          Claude는 PC에서 Claude 웹을 직접 여는 방식입니다. 이 설정은 Connect 요청에 함께 전달되며, 실제 모델과 강도는 Claude 웹에서 본인이 선택합니다.
+        </p>}
+      </div>
+    );
+  };
+
+  return (
+    <div className="border-b border-line">
+      <div className="flex flex-wrap items-end gap-x-3 gap-y-1 px-5 pt-4 pb-3 md:px-6">
+        <h3 className="text-sm font-semibold text-zinc-100">개인 구독 모델·추론 강도</h3>
+        <span className="text-xs text-zinc-400">서버 허용 목록에서 선택 · PC 실행은 매번 본인 승인</span>
+      </div>
+      {loading && !settings ? <div className="px-5 py-5 text-sm text-zinc-400" role="status">모델 설정을 불러오는 중…</div>
+        : error && !settings ? <div className="px-5 py-5 text-sm text-amber-300" role="alert">{error} <button className="btn-ghost touch ml-2" onClick={() => void load()}>다시 확인</button></div>
+          : !settings?.available_models?.gpt?.length || !settings.available_models.claude.length
+            ? <div className="px-5 py-5 text-sm text-zinc-400" role="status">서버에서 허용 모델 목록을 받지 못했습니다. 관리자에게 설정 확인을 요청하세요.</div>
+            : <div className="divide-y divide-line border-t border-line">{row("gpt", "ChatGPT 구독", "gpt_model", "gpt_effort")}{row("claude", "Claude 구독", "claude_model", "claude_effort")}</div>}
+    </div>
   );
 }
 

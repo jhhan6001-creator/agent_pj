@@ -7,6 +7,7 @@ import {
 import { Bot, GitBranch, History, RotateCcw, ShieldCheck, Square, UserCheck, Workflow } from "lucide-react";
 import { api, fmtTime, RETRYABLE_RUN, type BusEvent, type ExecEvent, type FlowNodeData, type Pipeline, type Project } from "../api/client";
 import { Card, Empty, STATUS_META, StatusPill } from "../components/ui";
+import { ProviderIcons } from "../components/icons/ProviderIcons";
 
 type AgentNode = Node<FlowNodeData, "agent">;
 
@@ -82,6 +83,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
   );
 
   const selNode = data?.nodes.find((n) => n.id === sel);
+  const selectedRun = data?.runs.find((run) => run.run_id === runId) ?? data?.run;
   const taskEvents: ExecEvent[] = useMemo(() => {
     if (!data || !selNode) return [];
     const id = selNode.id;
@@ -153,11 +155,15 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                 <Square className="h-3.5 w-3.5" /> 작업 중단
               </button>
             )}
-            <select className="input w-80 py-1 text-xs" value={runId} onChange={(e) => setRunId(e.target.value)}>
+            <span className="inline-flex items-center gap-2" title={selectedRun?.models?.join(" · ") || "실행 이벤트에서 공급자 기록을 찾지 못했습니다."}>
+              <ProviderIcons providers={selectedRun?.providers ?? []} size={16} />
+              {selectedRun?.models?.length ? <span className="max-w-40 truncate text-xs text-zinc-400">{selectedRun.models.join(" · ")}</span> : null}
+            </span>
+            <select className="input min-h-[44px] w-80 py-1 text-xs" value={runId} onChange={(e) => setRunId(e.target.value)}>
               <option value="">최신 실행 (실시간 따라가기)</option>
               {data?.runs.map((r) => (
                 <option key={r.run_id} value={r.run_id}>
-                  {fmtTime(r.started_at)} · {r.intent.slice(0, 30)} [{r.status}]
+                  {fmtTime(r.started_at)} · {r.intent.slice(0, 30)}{r.providers?.length ? ` · ${r.providers.join("/")}` : ""} [{r.status}]
                 </option>
               ))}
             </select>
