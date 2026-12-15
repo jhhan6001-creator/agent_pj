@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from contextlib import closing
+import json
 import re
 import time
 from typing import Any
@@ -26,18 +27,63 @@ EFFORT_OPTIONS: dict[str, list[dict[str, str]]] = {
     "claude": [{"id": "", "label": "기본"}, {"id": "low", "label": "낮음 (빠름)"}, {"id": "medium", "label": "보통"},
                {"id": "high", "label": "높음"}, {"id": "xhigh", "label": "매우 높음"}, {"id": "max", "label": "최대 (느림)"}],
 }
+# Platform 1.17.1: Codex(`codex app-server` model/list)가 알려 주는 노력 정도 중 이 화면이 아는 값. 순서 = 표시 순서.
+CODEX_EFFORT_LABELS: dict[str, str] = {
+    "none": "없음 (가장 빠름)", "minimal": "최소", "low": "낮음 (빠름)", "medium": "보통", "high": "높음 (꼼꼼함)",
+    "xhigh": "매우 높음", "max": "최대 (느림)",
+}
+MAX_CATALOG = 30
 PROVIDERS = ("codex", "claude")
 _SAFE = re.compile(r"^[a-z0-9][a-z0-9.\-]{0,40}$")
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}$")
 
 
-def valid_choice(provider: str, model: str, effort: str) -> tuple[str, str]:
+def clean_catalog(models: Any) -> list[dict[str, Any]]:
+    """PC 가 보낸 Codex 모델 목록을 안전한 값만 남겨 정리한다. 이상한 항목은 버린다."""
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for m in models if isinstance(models, list) else []:
+        if not isinstance(m, dict):
+            continue
+        mid = str(m.get("id") or "")
+        if not _SAFE.match(mid) or mid in seen:
+            continue
+        label = re.sub(r"[\x00-\x1f<>]", "", str(m.get("label") or ""))[:60].strip() or mid
+        efforts = [e for e in CODEX_EFFORT_LABELS if e in {str(x) for x in (m.get("efforts") or [])}]
+        default_effort = str(m.get("default_effort") or "")
+        out.append({"id": mid, "label": label, "efforts": efforts,
+                    "default_effort": default_effort if default_effort in efforts else "",
+                    "is_default": bool(m.get("is_default"))})
+        seen.add(mid)
+        if len(out) >= MAX_CATALOG:
+            break
+    return out
+
+
+def options_for(provider: str, catalog: list[dict[str, Any]] | None = None) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """화면에 보여 줄 모델 · 노력 정도 목록. Codex 는 내 PC 가 보낸 목록이 있으면 그것을, 없으면 고정 목록을 쓴다."""
+    if provider != "codex" or not catalog:
+        return MODEL_OPTIONS[provider], EFFORT_OPTIONS[provider]
+    models: list[dict[str, Any]] = [{"id": "", "label": "기본 (ChatGPT 계정 기본 모델)", "efforts": []}]
+    used: set[str] = set()
+    for m in catalog:
+        label = m["label"] if m["label"] == m["id"] else f'{m["label"]} ({m["id"]})'
+        models.append({"id": m["id"], "label": label + (" · 기본" if m.get("is_default") else ""), "efforts": m["efforts"]})
+        used.update(m["efforts"])
+    efforts = [{"id": "", "label": "기본"}] + [{"id": e, "label": l} for e, l in CODEX_EFFORT_LABELS.items() if e in used]
+    return models, efforts
+
+
+def valid_choice(provider: str, model: str, effort: str, catalog: list[dict[str, Any]] | None = None) -> tuple[str, str]:
     if provider not in PROVIDERS:
         raise ValueError("GPT 또는 Claude 만 설정할 수 있습니다.")
-    models = {o["id"] for o in MODEL_OPTIONS[provider]}
-    efforts = {o["id"] for o in EFFORT_OPTIONS[provider]}
-    if model not in models or effort not in efforts:
+    model_opts, effort_opts = options_for(provider, catalog)
+    chosen = next((o for o in model_opts if o["id"] == model), None)
+    efforts = {o["id"] for o in effort_opts}
+    if chosen is None or effort not in efforts:
         raise ValueError("목록에 있는 모델과 노력 정도를 고르세요.")
+    if effort and chosen.get("efforts") and effort not in chosen["efforts"]:
+        raise ValueError("이 모델이 지원하지 않는 노력 정도입니다. 다른 값을 고르세요.")
     return model, effort
 
 
@@ -68,6 +114,10 @@ class AiPrefs:
                     DELETE FROM connect_device_accounts WHERE email=lower(OLD.email);
                 END;
             """)
+            # Platform 1.17.1: 기기가 보낸 Codex 모델 목록(JSON). 빈 값 = 목록 없음(0.10.3 이하 Connect) → 고정 목록.
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(connect_device_accounts)")}
+            if "models" not in cols:
+                conn.execute("ALTER TABLE connect_device_accounts ADD COLUMN models TEXT NOT NULL DEFAULT ''")
 
     # ---------------------------------------------------------------- 모델 · 노력 정도
     def model(self, email: str, provider: str) -> tuple[str, str]:
@@ -77,15 +127,38 @@ class AiPrefs:
         if not r:
             return "", ""
         try:
-            return valid_choice(provider, r["model"], r["effort"])
+            return valid_choice(provider, r["model"], r["effort"], self.catalog(email, provider))
         except ValueError:  # 목록에서 빠진 옛 값은 기본값으로
             return "", ""
 
     def models(self, email: str) -> dict[str, dict[str, str]]:
         return {p: dict(zip(("model", "effort"), self.model(email, p))) for p in PROVIDERS}
 
+    def catalog(self, email: str, provider: str) -> list[dict[str, Any]] | None:
+        """내 기기 중 로그인된 채 가장 최근에 모델 목록을 보낸 기기의 목록. 없으면 None(고정 목록 사용)."""
+        if provider != "codex":
+            return None
+        with closing(connect(self.db)) as conn:
+            r = conn.execute("SELECT models FROM connect_device_accounts WHERE email=? AND provider=? AND logged_in=1 "
+                             "AND models!='' ORDER BY checked_at DESC LIMIT 1",
+                             ((email or "").lower(), provider)).fetchone()
+        if not r:
+            return None
+        try:
+            return clean_catalog(json.loads(r["models"])) or None
+        except ValueError:
+            return None
+
+    def options(self, email: str) -> dict[str, Any]:
+        out: dict[str, Any] = {"models": {}, "efforts": {}, "source": {}}
+        for p in PROVIDERS:
+            cat = self.catalog(email, p)
+            out["models"][p], out["efforts"][p] = options_for(p, cat)
+            out["source"][p] = "pc" if cat else "builtin"
+        return out
+
     def set_model(self, email: str, provider: str, model: str, effort: str) -> dict[str, str]:
-        model, effort = valid_choice(provider, model or "", effort or "")
+        model, effort = valid_choice(provider, model or "", effort or "", self.catalog(email, provider))
         with closing(connect(self.db)) as conn, conn:
             conn.execute("INSERT OR REPLACE INTO ai_model_prefs VALUES (?,?,?,?,?)",
                          (email.lower(), provider, model, effort, int(time.time())))
@@ -111,8 +184,11 @@ class AiPrefs:
                 conn.execute("INSERT OR REPLACE INTO connect_accounts VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                              (email.lower(), provider, int(bool(it.get("installed"))), int(bool(it.get("logged_in"))),
                               account, plan, method, ver, device, hostname, now))
-                conn.execute("INSERT OR REPLACE INTO connect_device_accounts VALUES (?,?,?,?,?,?,?)",
-                             (email.lower(), device, provider, int(bool(it.get("logged_in"))), account, plan, now))
+                catalog = clean_catalog(it.get("models")) if provider == "codex" and it.get("logged_in") else []
+                conn.execute("INSERT OR REPLACE INTO connect_device_accounts(email, device, provider, logged_in, account, "
+                             "plan, checked_at, models) VALUES (?,?,?,?,?,?,?,?)",
+                             (email.lower(), device, provider, int(bool(it.get("logged_in"))), account, plan, now,
+                              json.dumps(catalog, ensure_ascii=False) if catalog else ""))
 
     def accounts(self, email: str) -> dict[str, dict[str, Any]]:
         with closing(connect(self.db)) as conn:

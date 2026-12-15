@@ -574,7 +574,13 @@ function ModelPicker({ provider, pc, toast, onSaved }: { provider: "codex" | "cl
   const cur = pc?.models?.[provider] ?? { model: "", effort: "" };
   const [saving, setSaving] = useState(false);
   if (!opts) return null;
+  // 1.17.1: 모델마다 받는 노력 정도가 다르다(PC Codex 목록). 고른 모델이 모르는 값은 감춘다.
+  const allowed = (model: string) => opts.models[provider].find((o) => o.id === model)?.efforts ?? [];
+  const efforts = opts.efforts[provider].filter((o) => !o.id || !allowed(cur.model).length || allowed(cur.model).includes(o.id));
+  const fromPc = opts.source?.[provider] === "pc";
   const save = async (model: string, effort: string) => {
+    const ok = allowed(model);
+    if (effort && ok.length && !ok.includes(effort)) effort = "";
     setSaving(true);
     try { await api.setConnectModel(provider, model, effort); toast("다음 요청부터 적용합니다.", "ok"); onSaved(); }
     catch (e: any) { toast(e.message, "err"); } finally { setSaving(false); }
@@ -587,8 +593,13 @@ function ModelPicker({ provider, pc, toast, onSaved }: { provider: "codex" | "cl
         </select></label>
       <label className="block"><span className="label">노력 정도 <span className="font-normal text-zinc-500">(높을수록 꼼꼼 · 느림 · 사용량 많음)</span></span>
         <select className="input touch" disabled={saving} value={cur.effort} onChange={(e) => save(cur.model, e.target.value)}>
-          {opts.efforts[provider].map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          {efforts.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
         </select></label>
+      {provider === "codex" && (
+        <p className="text-sm text-zinc-400 sm:col-span-2">
+          {fromPc ? "내 PC의 Codex가 이 ChatGPT 계정에서 쓸 수 있다고 알려 준 모델입니다." : "기본 목록입니다. PC에서 GPT를 연결하면 이 계정에서 쓸 수 있는 모델이 모두 보입니다."}
+        </p>
+      )}
     </div>
   );
 }
