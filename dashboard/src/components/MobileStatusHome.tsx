@@ -1,20 +1,18 @@
-// v0.91 모바일 현황 (< 768px) — StatusHome 이 같은 데이터를 넘겨 준다
-//  ┌ AI 작업 슬림 라이브 배너 (실행 중일 때만)
-//  ├ 1px 헤어라인 2×2 KPI: 정식 과제 · 승인·보완 · 아이디어방 · 병목·지연 (누르면 바텀 시트)
-//  ├ 가로 스냅 필터 칩: 전체 · 정식 과제 · 승인 대기 · 병목 · 마일스톤 · 아이디어방
-//  ├ 세그먼트 탭: 과제 | 팀원활동 | AI작업
-//  └ 2줄 고밀도 리스트(최소 64px) + 좌·우 스와이프 퀵 액션 (승인/보완 요청 · 해소/연기 · 완료/연기)
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, ChevronRight } from "lucide-react";
+// Platform 1.16.0 모바일 요약 우선 현황 홈 (< 768px)
+//  ┌ Zone 1: Executive Briefing Hero 카드 (/api/me/daily-briefing 요약 + 3단 핵심 지표 + 원탭 [AI 바로 돌리기] 바)
+//  ├ Zone 2: AI 실행 중 라이브 카드 (BorderBeam + EngineGlyph, 실행 중일 때만)
+//  ├ Zone 3: 세그먼트 탭 (과제 요약 | 팀 활동 | AI 작업) + 필터 알약
+//  └ 요약 카드 피드 (MobileTactileCard: 2줄 keep-all 제목 · 아코디언 미리보기 · 카드 내 [AI 지시] · 스와이프 퀵 액션)
+//  ※ 데스크톱용 LiveOffice는 홈 첫 화면에서 빼고 [AI 작업] 탭 접이식 토글로 이동
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronRight, Sparkles } from "lucide-react";
 import {
-  api, dday, type AgentTelemetry, type BnList, type Bottleneck, type BusEvent, type MMItem, type PendingAction, type Project,
-  type ProjectSegments, type Pulse8,
+  api, dday, type AgentTelemetry, type BnList, type Bottleneck, type BusEvent, type DailyBriefing,
+  type MMItem, type PendingAction, type Project, type ProjectSegments, type Pulse8,
 } from "../api/client";
 import AgentTelemetryPanel from "./AgentTelemetryPanel";
-import { MemoSheet } from "./MobileBottomSheet";
-import MobileBottomSheet from "./MobileBottomSheet";
+import MobileBottomSheet, { MemoSheet } from "./MobileBottomSheet";
 import PullToRefresh from "./PullToRefresh";
-import SegmentedTrackBar from "./SegmentedTrackBar";
 import SwipeableRow, { useUndo } from "./SwipeableRow";
 import TeamPulseMatrix from "./TeamPulseMatrix";
 import { SIGNAL_META, clean } from "./ui";
@@ -22,14 +20,19 @@ import type { InspectKey } from "./InspectorDrawer";
 import { useAuth } from "../context/AuthContext";
 import { AnimatedNumber } from "./motion";
 import { BottleneckMark, StatusMark, TrackIcon } from "./Glyphs";
-import OnboardingCard from "./OnboardingCard";
 import { EngineGlyph } from "./AiSignals";
+import { BorderBeam, MobileTactileCard } from "./fx";
+import { openMobileAiComposer } from "./MobileAiCommandSheet";
 
 type Chip = "all" | "active" | "pending" | "bottleneck" | "milestone" | "idea";
 type Tab = "projects" | "team" | "ai";
 const CHIPS: { id: Chip; label: string }[] = [
-  { id: "all", label: "전체" }, { id: "active", label: "정식 과제" }, { id: "pending", label: "승인 대기" },
-  { id: "bottleneck", label: "병목" }, { id: "milestone", label: "마일스톤" }, { id: "idea", label: "아이디어방" },
+  { id: "all", label: "전체" },
+  { id: "active", label: "진행 과제" },
+  { id: "pending", label: "승인 대기" },
+  { id: "bottleneck", label: "병목" },
+  { id: "milestone", label: "마일스톤" },
+  { id: "idea", label: "아이디어방" },
 ];
 
 /** 날짜 문자열(YYYY-MM-DD)에 n일 더하기 — 순수 함수 */
@@ -40,39 +43,31 @@ export function addDays(base: string, n: number): string {
   return d.toLocaleDateString("sv-SE");
 }
 
-function Kpi({ label, value, tone = "text-white", sub, onClick }: { label: string; value: number; tone?: string; sub?: string; onClick: () => void }) {
+function SectionHeading({ title, count }: { title: string; count: number }) {
   return (
-    <button onClick={onClick} className="flex min-h-[5.2rem] flex-col justify-center px-4 py-3 text-left transition-colors active:bg-press">
-      <span className="flex items-center gap-1 text-sm text-fg-muted">{label}<ArrowUpRight className="h-3.5 w-3.5 text-zinc-500" /></span>
-      <span className="flex items-baseline gap-2">
-        <AnimatedNumber value={value} className={`font-mono text-[1.75rem] font-semibold leading-tight tabular-nums transition-colors duration-300 ${tone}`} />
-        {sub && <span className="truncate text-xs text-zinc-400">{sub}</span>}
-      </span>
-    </button>
-  );
-}
-
-function SecH({ children, count }: { children: string; count: number }) {
-  return (
-    <div className="flex min-h-[2.6rem] items-center gap-2 border-b border-line px-4 text-xs font-semibold uppercase tracking-wide text-fg-muted">
-      {children}<span className="mono font-normal normal-case">{count}</span>
+    <div className="mb-2.5 flex items-center justify-between px-1">
+      <h2 className="text-[0.84rem] font-bold tracking-tight text-zinc-200">{title}</h2>
+      <span className="mono rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] text-zinc-400">{count}</span>
     </div>
   );
 }
 
-const rowCls = "flex min-h-[64px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-press";
-
-export default function MobileStatusHome({ projects, segments, pending, bn, telemetry, pulse, progress, setInspect, onOpen, toast, refresh, top }: {
+export default function MobileStatusHome({
+  projects, segments, pending, bn, telemetry, pulse, progress, setInspect, onOpen, toast, refresh, top, liveOffice,
+}: {
   projects: Project[]; segments: ProjectSegments[]; pending: PendingAction[]; bn: BnList | null; telemetry: AgentTelemetry | null;
   pulse: Pulse8 | null; progress: BusEvent[]; setInspect: (k: InspectKey | null) => void; onOpen: (id: string) => void;
-  toast: (t: string, tone?: "info" | "ok" | "err") => void; refresh: () => Promise<void> | void; top?: React.ReactNode;
+  toast: (t: string, tone?: "info" | "ok" | "err") => void; refresh: () => Promise<void> | void;
+  top?: ReactNode; liveOffice?: ReactNode;
 }) {
-  const { can } = useAuth();
+  const { me, can } = useAuth();
   const undo = useUndo();
   const [chip, setChip] = useState<Chip>("all");
   const [tab, setTab] = useState<Tab>("projects");
   const [ms, setMs] = useState<MMItem[]>([]);
   const [msManage, setMsManage] = useState(false);
+  const [briefing, setBriefing] = useState<DailyBriefing | null>(null);
+  const [officeOpen, setOfficeOpen] = useState(false);
   const [revise, setRevise] = useState<PendingAction | null>(null);
   const [postpone, setPostpone] = useState<{ kind: "bn"; b: Bottleneck } | { kind: "ms"; m: MMItem } | null>(null);
   const [reason, setReason] = useState<Bottleneck | null>(null);
@@ -81,7 +76,12 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
     if (!can("view_milestones_meetings")) return;
     api.milestones("", false).then((r) => { setMs(r.milestones); setMsManage(r.can_manage); }).catch(() => undefined);
   }, [can]);
+  const loadBriefing = useCallback(() => {
+    api.dailyBriefing().then(setBriefing).catch(() => undefined);
+  }, []);
+
   useEffect(() => { loadMs(); }, [loadMs, projects]);
+  useEffect(() => { loadBriefing(); }, [loadBriefing, projects.length, pending.length]);
 
   const active = projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE");
   const ideas = projects.filter((p) => p.lifecycle_stage === "IDEA");
@@ -92,10 +92,11 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
   const pendingShown = pending.filter((a) => !undo.pending(`approve:${a.project_id}`));
   const bnItems = (bn?.items ?? []).filter((b) => !undo.pending(`bn:${b.id}`));
   const msItems = useMemo(() => ms.filter((m) => m.status !== "done" && m.due_date && !undo.pending(`ms:${m.id}`))
-    .sort((a, b) => a.due_date.localeCompare(b.due_date)).slice(0, 8), [ms, undo]);
+    .sort((a, b) => a.due_date.localeCompare(b.due_date)).slice(0, 6), [ms, undo]);
   const nextDue = (pid: string) => ms.filter((m) => m.project_id === pid && m.status !== "done" && m.due_date)
     .sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
   const show = (c: Chip) => chip === "all" || chip === c;
+  const urgentCount = pendingShown.length + (bn?.summary.open ?? 0);
 
   const approve = (a: PendingAction) => undo.schedule(`approve:${a.project_id}`, `'${a.project_name}' 승인`, async () => {
     const r = await api.approve(a.project_id);
@@ -127,11 +128,15 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
       await refresh();
     } catch (e: any) { toast(e.message, "err"); }
   };
+
   const canGate = can("approve_gates");
   const canBn = !!bn?.can_report;
+  const canRun = can("run_commands");
+  const greetingName = briefing?.user?.name || me?.display_name || "연구팀";
+  const topActions = (briefing?.priority_actions ?? []).slice(0, 2);
 
-  const pendingRow = (a: PendingAction, key: string, body: React.ReactNode) => (
-    <SwipeableRow key={key}
+  const pendingRow = (a: PendingAction, key: string, body: ReactNode) => (
+    <SwipeableRow key={key} className="rounded-2xl"
       onRight={a.can_approve && canGate ? { label: "즉시 승인", tone: "ok", run: () => approve(a) } : undefined}
       onLeft={a.can_approve && canGate ? { label: "보완 요청", tone: "warn", run: () => setRevise(a) } : undefined}>
       {body}
@@ -139,202 +144,462 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
   );
 
   return (
-    <PullToRefresh onRefresh={async () => { await refresh(); loadMs(); }}>
-      <OnboardingCard compact />
-      {top}
-      {runningN > 0 && (
-        <button onClick={() => setInspect("agent_runs")}
-          className="flex min-h-[44px] w-full items-center gap-2 border-b border-[#1E3A8A]/60 bg-[#0B1220] px-4 text-left text-sm text-[#BFDBFE]">
-          <span className="h-2 w-2 shrink-0 live-dot rounded-full bg-run" />
-          <span className="shrink-0 font-semibold">AI 작업 {runningN}건 실행 중</span>
-          <span className="min-w-0 flex-1 truncate text-xs text-[#93C5FD]">{clean(lastMsg?.message)}</span>
-          <ChevronRight className="h-4 w-4 shrink-0" />
-        </button>
-      )}
-      <div className="grid grid-cols-2 divide-x divide-line border-b border-line">
-        <Kpi label="정식 과제" value={active.length} onClick={() => setInspect("active_projects")}
-          sub={segments.some((s) => s.rejections) ? `보완 ${segments.reduce((n, s) => n + s.rejections, 0)}` : undefined} />
-        <Kpi label="승인·보완" value={pending.length} onClick={() => setInspect("pending_actions")}
-          tone={pending.some((p) => p.kind === "gate") ? "text-danger" : "text-white"} />
-      </div>
-      <div className="grid grid-cols-2 divide-x divide-line border-b border-line">
-        <Kpi label="아이디어방" value={ideas.length} onClick={() => setInspect("idea_rooms")} />
-        {can("view_milestones_meetings")
-          ? <Kpi label="병목·지연" value={bn?.summary.open ?? 0} onClick={() => setInspect("bottlenecks")}
-            tone={bn?.summary.alert ? "text-danger" : bn?.summary.open ? "text-warn" : "text-white"}
-            sub={bn?.summary.open ? `최장 D+${bn.summary.max_days}` : undefined} />
-          : <Kpi label="AI 작업" value={runningN} onClick={() => setInspect("agent_runs")} tone={runningN ? "text-run" : "text-white"} />}
-      </div>
+    <PullToRefresh onRefresh={async () => { await refresh(); loadMs(); loadBriefing(); }}>
+      <div className="space-y-4 px-3.5 pb-4 pt-3">
+        {/* Zone 1 · Executive Summary & 오늘의 요약 브리핑 카드 */}
+        <section className="relative overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0F1218] p-4 shadow-[0_12px_36px_-18px_rgba(1,178,186,0.35)]">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 opacity-40"
+            style={{
+              backgroundImage: "url('/brand/hero-mesh-dark.webp')",
+              backgroundSize: "cover",
+              backgroundPosition: "center",
+            }}
+          />
+          <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0C1017]/55 via-[#0E1218]/80 to-[#0E1218]" />
 
-      <div className="flex border-b border-line" role="tablist" aria-label="보기 전환">
-        {([["projects", "과제"], ["team", "팀원활동"], ["ai", "AI작업"]] as [Tab, string][]).map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-            className={`min-h-[44px] flex-1 border-b-2 text-sm transition-colors active:bg-press ${
-              tab === id ? "border-brand font-semibold text-zinc-50" : "border-transparent text-zinc-400"}`}>{label}</button>
-        ))}
-      </div>
+          <div className="relative z-10 space-y-3.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5EEAD4]">
+                  {briefing?.date || "TODAY BRIEFING"}
+                </p>
+                <h1 className="mt-0.5 break-keep text-[1.18rem] font-bold leading-snug text-zinc-50">
+                  {greetingName}님, 한눈에 보는 현황
+                </h1>
+              </div>
+              {runningN > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setInspect("agent_runs")}
+                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full border border-[#01B2BA]/40 bg-[#01B2BA]/15 px-2.5 text-xs font-semibold text-[#6EE7EB] active:scale-95"
+                >
+                  <EngineGlyph size={14} />
+                  <span>AI {runningN}건</span>
+                </button>
+              )}
+            </div>
 
-      {tab === "projects" && (
-        <>
-          <div className="no-scrollbar flex snap-x gap-2 overflow-x-auto border-b border-line px-4 py-2.5">
-            {CHIPS.map((c) => (
-              <button key={c.id} onClick={() => setChip(c.id)} aria-pressed={chip === c.id}
-                className={`min-h-[36px] shrink-0 snap-start rounded-sm border px-3 text-sm transition-colors ${
-                  chip === c.id ? "border-zinc-200 bg-zinc-100 text-zinc-900" : "border-line-strong text-zinc-300 active:bg-press"}`}>
-                {c.label}
+            {/* 3단 컴팩트 상태 지표 (기존 4칸 직각 표 대체) */}
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => { setTab("projects"); setChip("active"); }}
+                className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5 text-left transition-transform active:scale-95"
+              >
+                <span className="block text-[11px] font-medium text-zinc-400">진행 과제</span>
+                <AnimatedNumber value={active.length} className="mt-0.5 block font-mono text-xl font-bold tabular-nums text-zinc-50" />
               </button>
-            ))}
-          </div>
-          {(canGate || canBn) && (
-            <div className="border-b border-line px-4 py-1.5 text-xs text-zinc-400">항목을 오른쪽으로 밀면 승인·해소·완료, 왼쪽으로 밀면 보완 요청·연기입니다.</div>
-          )}
+              <button
+                type="button"
+                onClick={() => setInspect(pendingShown.length ? "pending_actions" : "bottlenecks")}
+                className={`rounded-xl border px-3 py-2.5 text-left transition-transform active:scale-95 ${
+                  urgentCount > 0 ? "border-rose-500/35 bg-rose-500/10" : "border-white/[0.08] bg-white/[0.04]"
+                }`}
+              >
+                <span className="block text-[11px] font-medium text-zinc-400">승인·병목</span>
+                <AnimatedNumber value={urgentCount} className={`mt-0.5 block font-mono text-xl font-bold tabular-nums ${
+                  urgentCount > 0 ? "text-rose-300" : "text-zinc-50"
+                }`} />
+              </button>
+              <button
+                type="button"
+                onClick={() => { setTab("projects"); setChip("idea"); }}
+                className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5 text-left transition-transform active:scale-95"
+              >
+                <span className="block text-[11px] font-medium text-zinc-400">아이디어</span>
+                <AnimatedNumber value={ideas.length} className="mt-0.5 block font-mono text-xl font-bold tabular-nums text-zinc-50" />
+              </button>
+            </div>
 
-          {show("pending") && pendingShown.length > 0 && (
-            <section className="border-b border-line">
-              <SecH count={pendingShown.length}>승인 대기</SecH>
-              <div className="divide-y divide-line">
-                {pendingShown.map((a) => pendingRow(a, a.project_id, (
-                  <button className={rowCls} onClick={() => onOpen(a.project_id)}>
-                    <StatusMark shape={a.kind === "gate" ? "stop" : "warn"} className={a.kind === "gate" ? "text-danger" : "text-amber-500"} title={a.kind === "gate" ? "팀장 승인 필요" : "확인 필요"} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-base text-zinc-100">{a.project_name}</span>
-                      <span className="block truncate text-xs text-zinc-400">{a.label}{a.issue ? ` · ${clean(a.issue)}` : ""}</span>
-                    </span>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
-                  </button>
-                )))}
-              </div>
-            </section>
-          )}
-
-          {show("bottleneck") && can("view_milestones_meetings") && (chip === "bottleneck" || bnItems.length > 0) && (
-            <section className="border-b border-line">
-              <SecH count={bnItems.length}>병목·지연</SecH>
-              {bnItems.length === 0 && <div className="px-4 py-4 text-sm text-zinc-400">지금 걸려 있는 병목·지연이 없습니다.</div>}
-              <div className="divide-y divide-line">
-                {bnItems.map((b) => (
-                  <SwipeableRow key={b.id}
-                    onRight={canBn ? { label: "해소 처리", tone: "ok", run: () => resolveBn(b) } : undefined}
-                    onLeft={canBn ? { label: "연기 · 사유", tone: "warn", run: () => setPostpone({ kind: "bn", b }) } : undefined}>
-                    <button className={rowCls} onClick={() => setInspect("bottlenecks")}>
-                      <BottleneckMark red={b.alert === "red"} />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-2">
-                          <span className="min-w-0 flex-1 truncate text-base text-zinc-100">{b.title}</span>
-                          <span className={`mono shrink-0 ${b.alert === "red" ? "text-rose-300" : "text-amber-300"}`}>{b.d_label}</span>
-                        </span>
-                        <span className="block truncate text-xs text-zinc-400">
-                          {b.project_name || "공통"} · {b.category_label}{b.counterparty ? ` · ${b.counterparty}` : ""}
-                          {b.expected_resolve_date ? ` · 해소 예정 ${b.expected_resolve_date.slice(5)}${b.overdue ? " (초과)" : ""}` : ""}
-                        </span>
-                      </span>
-                    </button>
-                  </SwipeableRow>
+            {/* 오늘의 최우선 브리핑 2건 (있을 때만 1줄 요약) */}
+            {topActions.length > 0 && (
+              <div className="space-y-1.5 rounded-xl border border-white/[0.07] bg-black/30 px-3 py-2.5">
+                <div className="text-[11px] font-semibold text-zinc-400">오늘 먼저 챙길 일</div>
+                {topActions.map((act, i) => (
+                  <div key={`${act.ref_id}-${i}`} className="flex items-start gap-2 text-xs leading-snug text-zinc-200">
+                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#2DD4BF]" />
+                    <span className="line-clamp-2 break-keep">{act.label}</span>
+                  </div>
                 ))}
               </div>
-            </section>
-          )}
+            )}
 
-          {show("active") && (
-            <section className="border-b border-line">
-              <SecH count={active.length}>Active Projects</SecH>
-              {active.length === 0 && <div className="px-4 py-5 text-sm text-zinc-400">정식 과제가 없습니다. 아이디어방에서 개요서가 정리되면 [정식 프로젝트 발의]로 전환하세요.</div>}
-              <div className="divide-y divide-line">
-                {active.map((p) => {
-                  const s = segOf(p.project_id);
-                  const cur = s?.segments[s.current_index];
-                  const sig = SIGNAL_META[p.signal] ?? SIGNAL_META.ok;
-                  const due = nextDue(p.project_id);
-                  const dd = due ? dday(due.due_date) : null;
-                  const pa = pending.find((a) => a.project_id === p.project_id);
-                  const row = (
-                    <button className={rowCls} onClick={() => onOpen(p.project_id)}>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-2">
-                          <span className="min-w-0 flex-1 truncate text-base font-medium text-zinc-100">{p.project_name}</span>
-                          {p.track_name && <span className="tag max-w-[9rem] shrink-0 gap-1"><TrackIcon type={p.track_type} name={p.track_name} size={16} className="" /><span className="truncate">{p.track_name}</span></span>}
-                        </span>
-                        <span className="mt-1 flex items-center gap-2">
-                          <SegmentedTrackBar segments={s?.segments ?? []} compact />
-                          <span className="min-w-0 flex-1 truncate text-xs text-zinc-400">
-                            {s ? `${s.progress_pct}%` : ""}{cur ? ` · ${s && s.rejections ? "보완 필요" : cur.label}` : ""}
-                            {dd ? ` · ${dd.label}` : ""}
-                          </span>
-                          <span className={`inline-flex shrink-0 items-center gap-1 text-xs ${p.busy ? "text-[#5FD4DA]" : sig.text}`}>
-                            {p.busy ? <EngineGlyph size={14} /> : <StatusMark shape={sig.shape} className={sig.mark} />}
-                            {p.busy ? "엔진 실행 중" : sig.label}
-                          </span>
-                        </span>
-                        {p.bottleneck_tag && <span className={`bn-tag mt-1 ${p.bottleneck_alert === "red" ? "bn-tag-red" : ""}`}>{p.bottleneck_tag}</span>}
-                      </span>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
-                    </button>
-                  );
-                  return pa && !undo.pending(`approve:${pa.project_id}`) ? pendingRow(pa, p.project_id, row) : <div key={p.project_id}>{row}</div>;
-                })}
-              </div>
-            </section>
-          )}
-
-          {show("milestone") && can("view_milestones_meetings") && (chip === "milestone" || msItems.length > 0) && (
-            <section className="border-b border-line">
-              <SecH count={msItems.length}>다가오는 마일스톤</SecH>
-              {msItems.length === 0 && <div className="px-4 py-4 text-sm text-zinc-400">예정된 마일스톤이 없습니다.</div>}
-              <div className="divide-y divide-line">
-                {msItems.map((m) => {
-                  const dd = dday(m.due_date);
-                  const pname = projects.find((p) => p.project_id === m.project_id)?.project_name || "공통";
-                  return (
-                    <SwipeableRow key={m.id}
-                      onRight={msManage ? { label: "완료 처리", tone: "ok", run: () => doneMs(m) } : undefined}
-                      onLeft={msManage ? { label: "일정 연기", tone: "warn", run: () => setPostpone({ kind: "ms", m }) } : undefined}>
-                      <button className={rowCls} onClick={() => m.project_id && onOpen(m.project_id)}>
-                        <span className="h-2 w-2 shrink-0 border border-zinc-300" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-base text-zinc-100">{m.title}</span>
-                          <span className="block truncate text-xs text-zinc-400">{pname} · {m.due_date}</span>
-                        </span>
-                        {dd && <span className={`mono shrink-0 ${dd.n < 0 ? "text-rose-300" : dd.n <= 3 ? "text-amber-300" : "text-zinc-400"}`}>{dd.label}</span>}
-                      </button>
-                    </SwipeableRow>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
-          {show("idea") && ideas.length > 0 && (
-            <section className="border-b border-line">
-              <SecH count={ideas.length}>아이디어방</SecH>
-              <div className="divide-y divide-line">
-                {ideas.map((p) => (
-                  <button key={p.project_id} className={rowCls} onClick={() => onOpen(p.project_id)}>
-                    <StatusMark shape="idle" className="text-zinc-500" title="아이디어방" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-base text-zinc-100">{p.project_name}</span>
-                      <span className="block truncate text-xs text-zinc-400">{p.has_brief ? `개요서 · 추천 ${p.track_name}` : "자유 논의 중"}{p.channel_name ? ` · ${p.channel_name}` : ""}</span>
-                    </span>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
-        </>
-      )}
-
-      {tab === "team" && (can("view_team_pulse")
-        ? <TeamPulseMatrix pulse={pulse} onMember={(m) => setInspect(`member:${m.key}`)} limit={30} />
-        : <div className="px-4 py-8 text-sm text-zinc-400">팀원 활동 보기 권한이 없습니다.</div>)}
-
-      {tab === "ai" && (
-        <>
-          <AgentTelemetryPanel data={telemetry} onRow={() => setInspect("agent_runs")} />
-          <div className="border-t border-line px-4 py-3">
-            <button className="btn-ghost w-full justify-center" onClick={() => setInspect("agent_runs")}>실행 중 작업 · 실시간 로그 보기</button>
+            {/* 원탭 AI 실행 트리거 바 ("집에서도 바로 돌리기") */}
+            {canRun && (
+              <button
+                type="button"
+                onClick={() => openMobileAiComposer()}
+                className="flex min-h-[48px] w-full items-center gap-2.5 rounded-xl border border-[#01B2BA]/40 bg-gradient-to-r from-[#01B2BA]/20 via-[#0F2429]/80 to-[#121620] px-3.5 text-left transition-transform active:scale-[0.98]"
+              >
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-[#01B2BA] to-[#2DD4BF] text-[#041416]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                </span>
+                <span className="min-w-0 flex-1 break-keep text-sm font-semibold text-zinc-100">
+                  AI에게 지시 · 분석 바로 돌리기
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-[#5EEAD4]" />
+              </button>
+            )}
           </div>
-        </>
-      )}
+        </section>
+
+        {/* 긴급 의사결정 덱 (있을 때만 표시) */}
+        {top}
+
+        {/* Zone 2 · AI 라이브 실행 중 카드 (BorderBeam) */}
+        {runningN > 0 && (
+          <button
+            type="button"
+            onClick={() => setInspect("agent_runs")}
+            className="relative flex w-full items-center gap-3 overflow-hidden rounded-2xl border border-[#01B2BA]/35 bg-[#0C171B] px-4 py-3 text-left transition-transform active:scale-[0.98]"
+          >
+            <BorderBeam durationSec={4.5} colorFrom="#01B2BA" colorTo="#38BDF8" />
+            <EngineGlyph size={22} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-[#7CEAEF]">AI 작업 {runningN}건 실행 중</span>
+              <span className="mt-0.5 line-clamp-2 break-keep text-xs text-zinc-300">
+                {clean(lastMsg?.message) || "에이전트가 단계별 분석을 진행하고 있습니다."}
+              </span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-[#5EEAD4]" />
+          </button>
+        )}
+
+        {/* Zone 3 · 세그먼트 알약 탭 (과제 요약 | 팀 활동 | AI 작업) */}
+        <div className="grid grid-cols-3 rounded-2xl border border-white/[0.08] bg-[#101218] p-1" role="tablist" aria-label="보기 전환">
+          {([["projects", "과제 요약"], ["team", "팀 활동"], ["ai", "AI 작업"]] as [Tab, string][]).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => { try { navigator.vibrate?.(5); } catch { /* ignore */ } setTab(id); }}
+              className={`min-h-[40px] rounded-xl text-xs font-semibold transition-all ${
+                tab === id
+                  ? "bg-white/[0.11] text-zinc-50 shadow-sm"
+                  : "text-zinc-400 active:text-zinc-200"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === "projects" && (
+          <div className="space-y-5">
+            {/* 가로 스크롤 필터 알약 */}
+            <div className="no-scrollbar -mx-3.5 flex snap-x gap-1.5 overflow-x-auto px-3.5">
+              {CHIPS.map((c) => {
+                const on = chip === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setChip(c.id)}
+                    aria-pressed={on}
+                    className={`min-h-[36px] shrink-0 snap-start rounded-full border px-3.5 text-xs font-semibold transition-all active:scale-95 ${
+                      on
+                        ? "border-[#01B2BA] bg-[#01B2BA]/20 text-[#7CEAEF]"
+                        : "border-white/[0.09] bg-[#101218] text-zinc-300"
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 승인 대기 */}
+            {show("pending") && pendingShown.length > 0 && (
+              <section>
+                <SectionHeading title="승인 대기 · 확인 필요" count={pendingShown.length} />
+                <div className="space-y-2.5">
+                  {pendingShown.map((a) =>
+                    pendingRow(
+                      a,
+                      a.project_id,
+                      <MobileTactileCard
+                        tone={a.kind === "gate" ? "danger" : "warn"}
+                        title={a.project_name}
+                        kicker={
+                          <>
+                            <StatusMark
+                              shape={a.kind === "gate" ? "stop" : "warn"}
+                              className={a.kind === "gate" ? "text-danger" : "text-amber-400"}
+                            />
+                            <span>{a.label}</span>
+                          </>
+                        }
+                        summary={a.issue ? clean(a.issue) : "오른쪽으로 밀면 즉시 승인, 왼쪽으로 밀면 보완 요청"}
+                        onPress={() => onOpen(a.project_id)}
+                      />
+                    )
+                  )}
+                </div>
+              </section>
+            )}
+
+            {/* 병목·지연 */}
+            {show("bottleneck") && can("view_milestones_meetings") && (chip === "bottleneck" || bnItems.length > 0) && (
+              <section>
+                <SectionHeading title="병목 · 지연" count={bnItems.length} />
+                {bnItems.length === 0 ? (
+                  <div className="rounded-2xl border border-white/[0.07] bg-[#101218] px-4 py-4 text-sm text-zinc-400">
+                    지금 걸려 있는 병목·지연이 없습니다.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {bnItems.map((b) => (
+                      <SwipeableRow
+                        key={b.id}
+                        className="rounded-2xl"
+                        onRight={canBn ? { label: "해소 처리", tone: "ok", run: () => resolveBn(b) } : undefined}
+                        onLeft={canBn ? { label: "연기 · 사유", tone: "warn", run: () => setPostpone({ kind: "bn", b }) } : undefined}
+                      >
+                        <MobileTactileCard
+                          tone={b.alert === "red" ? "danger" : "warn"}
+                          title={b.title}
+                          kicker={
+                            <>
+                              <BottleneckMark red={b.alert === "red"} />
+                              <span className="truncate">{b.project_name || "공통"} · {b.category_label}</span>
+                            </>
+                          }
+                          statusBadge={
+                            <span className={`mono rounded-full px-2 py-0.5 text-xs font-semibold ${
+                              b.alert === "red" ? "bg-rose-500/20 text-rose-300" : "bg-amber-500/20 text-amber-300"
+                            }`}>
+                              {b.d_label}
+                            </span>
+                          }
+                          summary={
+                            [
+                              b.counterparty && `대상 ${b.counterparty}`,
+                              b.expected_resolve_date && `해소 예정 ${b.expected_resolve_date.slice(5)}${b.overdue ? " (초과)" : ""}`,
+                              b.impact_summary,
+                            ].filter(Boolean).join(" · ")
+                          }
+                          onPress={() => setInspect("bottlenecks")}
+                        />
+                      </SwipeableRow>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* 진행 중인 과제 (요약 우선 카드 + 아코디언 미리보기 + 원탭 AI 지시) */}
+            {show("active") && (
+              <section>
+                <SectionHeading title="진행 중인 과제" count={active.length} />
+                {active.length === 0 ? (
+                  <div className="rounded-2xl border border-white/[0.07] bg-[#101218] px-4 py-5 text-sm text-zinc-400">
+                    진행 중인 과제가 없습니다. 아이디어방에서 개요서가 정리되면 정식 과제로 발의하세요.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {active.map((p) => {
+                      const s = segOf(p.project_id);
+                      const cur = s?.segments[s.current_index];
+                      const sig = SIGNAL_META[p.signal] ?? SIGNAL_META.ok;
+                      const due = nextDue(p.project_id);
+                      const dd = due ? dday(due.due_date) : null;
+                      const pa = pending.find((a) => a.project_id === p.project_id);
+                      const tone = p.busy ? "active" : p.signal === "gate_waiting" ? "danger" : p.bottleneck_alert === "red" ? "danger" : p.signal === "review_rejected" ? "warn" : "default";
+
+                      const summaryText = [
+                        cur ? (s && s.rejections ? `보완 필요 (${cur.label})` : `현재 단계: ${cur.label}`) : p.phase_label,
+                        dd ? `다음 일정 ${dd.label}` : "",
+                        p.bottleneck_tag ? p.bottleneck_tag : "",
+                      ].filter(Boolean).join(" · ");
+
+                      const previewLines = [
+                        p.latest_intent ? clean(p.latest_intent) : "",
+                        ...(p.issues ?? []).slice(0, 2).map((x) => `주의: ${clean(x)}`),
+                      ].filter(Boolean);
+
+                      const card = (
+                        <MobileTactileCard
+                          tone={tone}
+                          title={p.project_name}
+                          kicker={
+                            <>
+                              {p.track_name && (
+                                <span className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2 py-0.5 text-[11px] text-zinc-300">
+                                  <TrackIcon type={p.track_type} name={p.track_name} size={14} className="" />
+                                  <span className="truncate max-w-[10rem]">{p.track_name}</span>
+                                </span>
+                              )}
+                              {p.project_code && <span className="mono text-[11px] text-zinc-500">{p.project_code}</span>}
+                            </>
+                          }
+                          statusBadge={
+                            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                              p.busy ? "bg-[#01B2BA]/20 text-[#7CEAEF]" : "bg-white/[0.06] " + sig.text
+                            }`}>
+                              {p.busy ? <EngineGlyph size={13} /> : <StatusMark shape={sig.shape} className={sig.mark} />}
+                              {p.busy ? "실행 중" : sig.label}
+                            </span>
+                          }
+                          summary={summaryText}
+                          progressPct={s?.progress_pct}
+                          onPress={() => onOpen(p.project_id)}
+                          expandableDetail={
+                            previewLines.length > 0 ? (
+                              <div className="space-y-1.5 text-xs leading-relaxed text-zinc-300">
+                                {previewLines.map((line, idx) => (
+                                  <p key={idx} className="break-keep">{line}</p>
+                                ))}
+                              </div>
+                            ) : undefined
+                          }
+                          footer={
+                            canRun ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openMobileAiComposer(p.project_id);
+                                }}
+                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#01B2BA]/15 px-3 text-xs font-semibold text-[#6EE7EB] transition-transform active:scale-95"
+                              >
+                                <Sparkles className="h-3.5 w-3.5" />
+                                <span>이 과제 AI 지시</span>
+                              </button>
+                            ) : undefined
+                          }
+                        />
+                      );
+
+                      return pa && !undo.pending(`approve:${pa.project_id}`)
+                        ? pendingRow(pa, p.project_id, card)
+                        : <div key={p.project_id}>{card}</div>;
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* 다가오는 마일스톤 */}
+            {show("milestone") && can("view_milestones_meetings") && (chip === "milestone" || msItems.length > 0) && (
+              <section>
+                <SectionHeading title="다가오는 마일스톤" count={msItems.length} />
+                {msItems.length === 0 ? (
+                  <div className="rounded-2xl border border-white/[0.07] bg-[#101218] px-4 py-4 text-sm text-zinc-400">
+                    예정된 마일스톤이 없습니다.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {msItems.map((m) => {
+                      const dd = dday(m.due_date);
+                      const pname = projects.find((p) => p.project_id === m.project_id)?.project_name || "공통";
+                      return (
+                        <SwipeableRow
+                          key={m.id}
+                          className="rounded-2xl"
+                          onRight={msManage ? { label: "완료 처리", tone: "ok", run: () => doneMs(m) } : undefined}
+                          onLeft={msManage ? { label: "일정 연기", tone: "warn", run: () => setPostpone({ kind: "ms", m }) } : undefined}
+                        >
+                          <MobileTactileCard
+                            title={m.title}
+                            kicker={<span className="truncate">{pname} · {m.due_date}</span>}
+                            statusBadge={
+                              dd && (
+                                <span className={`mono rounded-full px-2 py-0.5 text-xs font-semibold ${
+                                  dd.n < 0 ? "bg-rose-500/20 text-rose-300" : dd.n <= 3 ? "bg-amber-500/20 text-amber-300" : "bg-white/[0.06] text-zinc-300"
+                                }`}>
+                                  {dd.label}
+                                </span>
+                              )
+                            }
+                            onPress={() => m.project_id && onOpen(m.project_id)}
+                          />
+                        </SwipeableRow>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* 아이디어방 */}
+            {show("idea") && ideas.length > 0 && (
+              <section>
+                <SectionHeading title="아이디어방" count={ideas.length} />
+                <div className="space-y-2.5">
+                  {ideas.map((p) => (
+                    <MobileTactileCard
+                      key={p.project_id}
+                      title={p.project_name}
+                      kicker={
+                        <>
+                          <StatusMark shape="idle" className="text-zinc-400" />
+                          <span>{p.has_brief ? `추천 ${p.track_name || "트랙 검토"}` : "자유 논의 중"}</span>
+                        </>
+                      }
+                      summary={p.channel_name ? `Slack #${p.channel_name.replace(/^#/, "")}` : "의견과 자료를 모아 제안서 초안을 키웁니다."}
+                      onPress={() => onOpen(p.project_id)}
+                      footer={
+                        canRun ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openMobileAiComposer(p.project_id);
+                            }}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-white/[0.07] px-3 text-xs font-semibold text-zinc-200 active:scale-95"
+                          >
+                            <Sparkles className="h-3.5 w-3.5 text-[#5EEAD4]" />
+                            <span>의견 · 초안 AI 실행</span>
+                          </button>
+                        ) : undefined
+                      }
+                    />
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+        )}
+
+        {tab === "team" && (
+          <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#101218]">
+            {can("view_team_pulse")
+              ? <TeamPulseMatrix pulse={pulse} onMember={(m) => setInspect(`member:${m.key}`)} limit={30} />
+              : <div className="px-4 py-8 text-sm text-zinc-400">팀원 활동 보기 권한이 없습니다.</div>}
+          </div>
+        )}
+
+        {tab === "ai" && (
+          <div className="space-y-3">
+            <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#101218]">
+              <AgentTelemetryPanel data={telemetry} onRow={() => setInspect("agent_runs")} />
+              <div className="border-t border-white/[0.07] p-3">
+                <button className="btn-ghost w-full justify-center rounded-xl" onClick={() => setInspect("agent_runs")}>
+                  실행 중 작업 · 실시간 로그 보기
+                </button>
+              </div>
+            </div>
+            {/* 데스크톱 픽셀 라이브 오피스는 모바일 홈에서 빼고 필요할 때만 펼쳐 보기 */}
+            {liveOffice && (
+              <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#101218]">
+                <button
+                  type="button"
+                  onClick={() => setOfficeOpen((v) => !v)}
+                  aria-expanded={officeOpen}
+                  className="flex min-h-[48px] w-full items-center justify-between px-4 text-sm font-semibold text-zinc-200 active:bg-white/[0.04]"
+                >
+                  <span>라이브 오피스 보기 (선택)</span>
+                  <ChevronDown className={`h-4 w-4 text-zinc-400 transition-transform duration-200 ${officeOpen ? "rotate-180" : ""}`} />
+                </button>
+                {officeOpen && <div className="border-t border-white/[0.07]">{liveOffice}</div>}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       <MemoSheet open={!!revise} onClose={() => setRevise(null)} title={revise ? `보완 요청 · ${revise.project_name}` : "보완 요청"}
         placeholder="무엇을 보완할지 적어 주세요 (예: 예산 1,500만원으로 줄여서 다시)" submitLabel="보완 요청 보내기"
@@ -350,12 +615,12 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
           <div className="text-sm text-zinc-400">
             {postpone?.kind === "bn" ? `현재 해소 예정일: ${postpone.b.expected_resolve_date || "미정"}` : postpone ? `현재 날짜: ${postpone.m.due_date}` : ""}
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button className="btn-ghost justify-center" onClick={() => doPostpone(3)}>+3일</button>
-            <button className="btn-ghost justify-center" onClick={() => doPostpone(7)}>+7일</button>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button className="btn-ghost justify-center rounded-xl" onClick={() => doPostpone(3)}>+3일</button>
+            <button className="btn-ghost justify-center rounded-xl" onClick={() => doPostpone(7)}>+7일</button>
           </div>
           {postpone?.kind === "bn" && (
-            <button className="btn-ghost w-full justify-center" onClick={() => { const b = postpone.b; setPostpone(null); setReason(b); }}>
+            <button className="btn-ghost w-full justify-center rounded-xl" onClick={() => { const b = postpone.b; setPostpone(null); setReason(b); }}>
               지연 사유 업데이트
             </button>
           )}

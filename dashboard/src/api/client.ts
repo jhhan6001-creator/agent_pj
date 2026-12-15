@@ -319,6 +319,28 @@ export interface ChoiceOpt { id: string; label: string }
 export interface Person { email: string; name: string }
 export interface ConnectCheck { provider: string; ok: boolean; detail: string; latency_ms: number | null; hostname: string; checked_at: number; device?: string }
 
+export interface DailyBriefingAction {
+  priority: string;
+  label: string;
+  project: string;
+  ref_id: string;
+}
+
+export interface DailyBriefing {
+  date: string;
+  user: { email: string; name: string; discipline: string; role: string };
+  counts: {
+    overdue: number;
+    due_today: number;
+    upcoming_7d: number;
+    unscheduled: number;
+    bottlenecks: number;
+    pending_gates: number;
+  };
+  priority_actions: DailyBriefingAction[];
+  briefing_markdown?: string;
+}
+
 export interface Me { email: string | null; local: boolean; cf_access_required: boolean }
 
 export interface Health {
@@ -754,6 +776,8 @@ export const api = {
     req<{ ok: boolean; id: number }>("POST", `/api/projects/${enc(projectId)}/idea/drafts`, { feedback, base_id }),
   promoteWith: (projectId: string, body: { track_type: string; run_research: boolean; project_code: string; brief_updates: Partial<Brief> }) =>
     req<{ status: string }>("POST", `/api/projects/${enc(projectId)}/promote`, body),
+  // Engine 2.5 / Platform 1.16.0: 오늘 할 일 브리핑 (모바일 요약 홈 연동)
+  dailyBriefing: () => req<DailyBriefing>("GET", "/api/me/daily-briefing"),
 };
 
 /** "10분 전" 같은 상대 시간 */

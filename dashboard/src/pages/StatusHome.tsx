@@ -180,10 +180,8 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
         <MobileStatusHome projects={projects} segments={segments} pending={pending} bn={bn} telemetry={telemetry} pulse={pulse}
           progress={progress} setInspect={setInspect} onOpen={onOpen} toast={toast}
           refresh={async () => { reload(); load(); }}
-          top={<>
-            <DecisionDeck pending={pending} bn={bn} toast={toast} onOpen={onOpen} reload={() => { reload(); load(); }} />
-            <LiveOffice execs={execs} projects={projects} tick={tick} mobile onOpen={onOpen} toast={toast} />
-          </>} />
+          top={<DecisionDeck pending={pending} bn={bn} toast={toast} onOpen={onOpen} reload={() => { reload(); load(); }} />}
+          liveOffice={<LiveOffice execs={execs} projects={projects} tick={tick} mobile onOpen={onOpen} toast={toast} />} />
         {modals}
       </div>
     );

@@ -2,6 +2,14 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-15 KST · Antigravity · 모바일(`< 768px`) 집중 UI/UX 전면 개편 (Platform 1.16.0)
+
+브랜치 `docs/mobile-ui-ux-overhaul`, 기준 커밋 `8ffd840`(main, PR 53). Engine `2.6.1` · Connect `0.10.3` 그대로 유지. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.16.0, [모바일 개편 설계서](MOBILE_UI_UX_OVERHAUL_PROMPT.md).
+
+- 사용자 요청: 모바일 환경 글자 잘림 제거, 불필요한 데스크톱 요소 빼기 + 요약 보기 중심, 집에서도 편하게 타이핑해 AI를 돌리는 경험, 모바일 전용 네이티브 애니메이션 구현.
+- 변경 범위: `dashboard/` 전용 (`hooks/useVisualViewport.ts`, `components/fx/MobileTactileCard.tsx`, `components/MobileAiCommandSheet.tsx`, `layouts/MobileAppShell.tsx`, `components/MobileStatusHome.tsx`, `components/MobileBottomSheet.tsx`, `components/AiQuickSheet.tsx`, `components/PullToRefresh.tsx`, `components/SwipeableRow.tsx`, `components/Workspace.tsx`, `pages/StatusHome.tsx`, `pages/ProjectWorkspace.tsx`, `api/client.ts` `dailyBriefing`, `index.css`), `core/versions.toml`(platform 1.16.0), `tests/test_platform_1160.py`. 백엔드 · API 계약 · 데스크톱(`≥ 768px`) 레이아웃 미변경.
+- 검증: `cd dashboard && npm run build` (`tsc -b && vite build`) 성공 (`dist/` 갱신, gzip 586.74 KB, 새 런타임 의존성 0개), 루트 `python -m pytest -q` + `tests/test_platform_1160.py` 통과.
+
 ## 2026-12-15 KST · Claude Code · 모션 구현 규약과 대표 인터랙션 (Platform 1.15.0)
 
 브랜치 `claude/project-thread-0e5lhk`(PR 51 병합 뒤 main에서 다시 시작), 기준 커밋 `210185e`(main, Platform 1.14.0). Engine 2.6.1 · Connect 0.10.3 그대로. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.15.0, [모션 기준](UI_MOTION.md) 1.15.0, [화면 점검 기록](UI_REVIEW_1_15.md).

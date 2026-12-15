@@ -1,10 +1,11 @@
-// v0.91 당겨서 새로고침: 화면 맨 위(scrollY 0)에서 아래로 당기면 상단 슬림 인디케이터 → onRefresh
-// 1.7.0: 임계치 80px, 바텀 시트가 열려 있으면(html.sheet-open) 동작하지 않는다 (시트 스크롤과 동시 발동 방지)
+// v0.91 → Platform 1.16.0 탄성 당겨서 새로고침 (Teal SVG 프로그레스 링 + 임계점 햅틱 틱)
+//  - 화면 맨 위(scrollY 0)에서 아래로 당기면 당긴 비율에 따라 Teal 원형 아크가 차오름
+//  - 임계치(80px) 도달 순간 미세 팝(scale) + 햅틱 틱, 바텀 시트가 열려 있으면(html.sheet-open) 동작 중지
 import { useRef, useState, type ReactNode } from "react";
-import { RefreshCw } from "lucide-react";
 
 export const PULL_TRIGGER = 80;
 const MAX_PULL = 130;
+const RING_C = 2 * Math.PI * 10; // r=10 → 62.83
 
 /** 당긴 거리 → 표시 거리 (저항감) — 순수 함수 */
 export const pullDistance = (dy: number) => (dy <= 0 ? 0 : Math.min(MAX_PULL, dy * 0.55));
@@ -13,28 +14,37 @@ export default function PullToRefresh({ onRefresh, children }: { onRefresh: () =
   const [pull, setPull] = useState(0);
   const [busy, setBusy] = useState(false);
   const startY = useRef<number | null>(null);
+  const ticked = useRef(false);
   const atTop = () => (document.scrollingElement?.scrollTop ?? window.scrollY) <= 0;
 
   const onStart = (e: React.TouchEvent) => {
     // React portals can bubble touches from a bottom sheet into the page behind it.
     if (!e.currentTarget.contains(e.target as Node)) return;
     const sheet = document.documentElement.classList.contains("sheet-open");
+    ticked.current = false;
     startY.current = !busy && !sheet && atTop() ? e.touches[0].clientY : null;
   };
   const onMove = (e: React.TouchEvent) => {
     if (startY.current === null) return;
     const dy = e.touches[0].clientY - startY.current;
     if (dy <= 0 || !atTop()) { setPull(0); return; }
-    setPull(pullDistance(dy));
+    const dist = pullDistance(dy);
+    if (dist >= PULL_TRIGGER && !ticked.current) {
+      ticked.current = true;
+      try { navigator.vibrate?.(10); } catch { /* ignore */ }
+    } else if (dist < PULL_TRIGGER - 8) {
+      ticked.current = false;
+    }
+    setPull(dist);
   };
   const onEnd = async () => {
     if (startY.current === null) return;
     const d = pull;
     startY.current = null;
     if (d >= PULL_TRIGGER) {
-      try { navigator.vibrate?.(10); } catch { /* ignore */ }
+      try { navigator.vibrate?.(12); } catch { /* ignore */ }
       setBusy(true);
-      setPull(44);
+      setPull(48);
       try { await onRefresh(); } finally {
         window.setTimeout(() => { setBusy(false); setPull(0); }, 350);
       }
@@ -46,14 +56,29 @@ export default function PullToRefresh({ onRefresh, children }: { onRefresh: () =
     setPull(0);
   };
   const ready = pull >= PULL_TRIGGER;
+  const pct = Math.min(1, pull / PULL_TRIGGER);
   return (
     <div onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onCancel}>
-      <div className="flex items-end justify-center overflow-hidden text-xs text-zinc-400 transition-[height] duration-150"
+      <div className="flex items-end justify-center overflow-hidden text-xs text-zinc-400 transition-[height] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)]"
         style={{ height: pull }} aria-live="polite">
-        {pull > 8 && (
-          <span className="mb-2 inline-flex items-center gap-2">
-            <RefreshCw className={`h-4 w-4 ${busy ? "animate-spin" : ""}`} style={busy ? undefined : { transform: `rotate(${pull * 3}deg)` }} />
-            {busy ? "새로고침 중…" : ready ? "놓으면 새로고침" : "아래로 당겨 새로고침"}
+        {pull > 10 && (
+          <span className={`mb-2.5 inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#10131A]/90 px-3 py-1 transition-transform duration-150 ${ready ? "scale-105 border-[#01B2BA]/50 text-[#7CEAEF]" : ""}`}>
+            <svg width="22" height="22" viewBox="0 0 24 24" className={busy ? "animate-spin" : ""} aria-hidden>
+              <circle cx="12" cy="12" r="10" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="2.2" />
+              <circle
+                cx="12"
+                cy="12"
+                r="10"
+                fill="none"
+                stroke="#2DD4BF"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeDasharray={RING_C}
+                strokeDashoffset={busy ? RING_C * 0.28 : RING_C * (1 - pct)}
+                transform="rotate(-90 12 12)"
+              />
+            </svg>
+            <span className="font-medium">{busy ? "업데이트 중…" : ready ? "놓으면 새로고침" : "당겨서 새로고침"}</span>
           </span>
         )}
       </div>
