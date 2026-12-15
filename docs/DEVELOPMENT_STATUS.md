@@ -2,6 +2,17 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-15 KST · Claude Code · 내 기기 연결(멀티 디바이스) (Platform 1.16.0)
+
+브랜치 `claude/project-thread-8qw268`, 기준 커밋 `8ffd840`(main, PR 53). Engine 2.6.1 · Connect 0.10.3 그대로(PC 프로그램 변경 없음). 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.16.0, [ADR 017](adr/017-multi-device-connect.md).
+
+- 사용자 요청: 팀원 한 명이 PC · 노트북 여러 대를 등록하면 켜진 내 기기가 내 구독으로 처리(기기 목록, 자동 배정, 전 기기 꺼짐 시 대기열 후 처리 · 알림, 「팀 엔진으로 실행」은 직접 누를 때만 + 팀원별 하루 한도, 본인 기기끼리만).
+- 변경 범위: `core/connect_jobs.py`(`@auto` 배정 · 대기열 · 팀 엔진 횟수 · 새 API 4개), `core/ai_prefs.py`(기기별 로그인 표 `connect_device_accounts`), `core/connect_devices.py`(기기 목록에 `logins` · `last_used` · `auto_route`), `core/llm_clients.py`(에이전트 호출만 `team_ok`), `core/idea_room.py`(자동 배정 준비 표시), 대시보드 새 `components/MyDevices.tsx` + `MyAiConnectionPage` · `api/client.ts` · `aiActivity` · `AiSignals` · `AiWorking` 몇 줄. 같은 날 진행 중인 dashboard UI 전면 개편과 겹치지 않게 화면은 새 파일 위주로 넣었다.
+- 자동: 루트 `python -m pytest -q` 369 passed(Linux Python 3.13, 새 `tests/test_platform_1160.py` 8개: 두 기기 동시 작업 분산, 꺼진 기기 건너뛰기 · 남의 기기 제외, 대기 → 켜지면 처리 · 알림 순서 queued → done · 본문 비노출, 대기 취소 · 만료, 팀 엔진 수동 · 하루 한도 · 개인 전용 호출 거부, 두 번째 로그인 시 자동 배정 · 재시작 뒤 유지 · 기기 해제 뒤 유지). dashboard `npm ci` · `tsc -b` · `npm run build` 성공, dist 갱신(PR 53의 `public/brand` 에셋이 dist에 처음 포함됨).
+- 모의 실행: `run.py --mode api --mock` + Playwright 응답 가로채기(합성 기기 3대 · 대기 요청 1건)로 내 AI 연결 › 내 PC 1440px · 390px 확인. 가로 넘침 0, 콘솔 오류 0, 기기 카드 axe WCAG 2.2 AA 위반 0. 화면은 프로젝트 파일 `ui-ux/platform_1_16/`.
+- 미검증: 실제 PC 두 대에서 자동 배정 · 승인 창 · 결과 전송, 실제 팀 엔진 비용 발생 경로, 서버 재시작 시 대기 요청 소실(설계상 메모리 보관), 운영 배포.
+- 다음 행동: 병합 · 배포 후 /health 1.16.0 → PC 두 대에 Connect 등록 · 구독 로그인 → 내 PC 탭에서 자동 배정이 켜졌는지 → 한 대를 끈 채 아이디어방 초안 요청이 다른 기기로 가는지 → 둘 다 끈 채 과제 실행 → 「켜진 내 기기를 기다리는 중」 → 한 대를 켜면 이어지는지 확인. UI 개편 PR과 번호가 겹치면 나중에 병합하는 쪽이 Platform 번호를 올린다.
+
 ## 2026-12-15 KST · Claude Code · 모션 구현 규약과 대표 인터랙션 (Platform 1.15.0)
 
 브랜치 `claude/project-thread-0e5lhk`(PR 51 병합 뒤 main에서 다시 시작), 기준 커밋 `210185e`(main, Platform 1.14.0). Engine 2.6.1 · Connect 0.10.3 그대로. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.15.0, [모션 기준](UI_MOTION.md) 1.15.0, [화면 점검 기록](UI_REVIEW_1_15.md).

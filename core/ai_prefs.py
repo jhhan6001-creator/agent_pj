@@ -54,9 +54,18 @@ class AiPrefs:
                     logged_in INTEGER NOT NULL DEFAULT 0, account TEXT NOT NULL DEFAULT '', plan TEXT NOT NULL DEFAULT '',
                     method TEXT NOT NULL DEFAULT '', cli_version TEXT NOT NULL DEFAULT '', device TEXT NOT NULL DEFAULT '',
                     hostname TEXT NOT NULL DEFAULT '', checked_at INTEGER NOT NULL, PRIMARY KEY(email, provider));
+                -- Platform 1.16.0 멀티 디바이스: 기기마다 로그인된 구독. connect_accounts 는 공급자별 최근 기기 하나만
+                -- 남기므로(이전 화면 호환) 기기 목록 · 자동 배정은 이 표를 읽는다.
+                CREATE TABLE IF NOT EXISTS connect_device_accounts(
+                    email TEXT NOT NULL, device TEXT NOT NULL, provider TEXT NOT NULL,
+                    logged_in INTEGER NOT NULL DEFAULT 0, account TEXT NOT NULL DEFAULT '', plan TEXT NOT NULL DEFAULT '',
+                    checked_at INTEGER NOT NULL, PRIMARY KEY(email, device, provider));
                 CREATE TRIGGER IF NOT EXISTS ai_prefs_on_user_delete AFTER DELETE ON users BEGIN
                     DELETE FROM ai_model_prefs WHERE email=lower(OLD.email);
                     DELETE FROM connect_accounts WHERE email=lower(OLD.email);
+                END;
+                CREATE TRIGGER IF NOT EXISTS device_accounts_on_user_delete AFTER DELETE ON users BEGIN
+                    DELETE FROM connect_device_accounts WHERE email=lower(OLD.email);
                 END;
             """)
 
@@ -102,6 +111,8 @@ class AiPrefs:
                 conn.execute("INSERT OR REPLACE INTO connect_accounts VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                              (email.lower(), provider, int(bool(it.get("installed"))), int(bool(it.get("logged_in"))),
                               account, plan, method, ver, device, hostname, now))
+                conn.execute("INSERT OR REPLACE INTO connect_device_accounts VALUES (?,?,?,?,?,?,?)",
+                             (email.lower(), device, provider, int(bool(it.get("logged_in"))), account, plan, now))
 
     def accounts(self, email: str) -> dict[str, dict[str, Any]]:
         with closing(connect(self.db)) as conn:
@@ -111,8 +122,24 @@ class AiPrefs:
                 for r in rows}
 
     def logged_in_on(self, email: str, device: str, provider: str) -> bool:
-        a = self.accounts(email).get(provider)
+        with closing(connect(self.db)) as conn:
+            r = conn.execute("SELECT logged_in FROM connect_device_accounts WHERE email=? AND device=? AND provider=?",
+                             ((email or "").lower(), device, provider)).fetchone()
+        if r is not None:
+            return bool(r["logged_in"])
+        a = self.accounts(email).get(provider)  # 1.16.0 이전 보고만 있는 기기
         return bool(a and a["logged_in"] and a["device"] == device)
+
+    def device_accounts(self, email: str) -> dict[str, dict[str, dict[str, Any]]]:
+        """기기 id → 공급자 → 로그인 여부 · 계정 · 요금제 (본인 화면용)."""
+        with closing(connect(self.db)) as conn:
+            rows = conn.execute("SELECT device, provider, logged_in, account, plan, checked_at FROM connect_device_accounts "
+                                "WHERE email=?", ((email or "").lower(),)).fetchall()
+        out: dict[str, dict[str, dict[str, Any]]] = {}
+        for r in rows:
+            out.setdefault(r["device"], {})[r["provider"]] = {
+                "logged_in": bool(r["logged_in"]), "account": r["account"], "plan": r["plan"], "checked_at": r["checked_at"]}
+        return out
 
 
 def options() -> dict[str, Any]:

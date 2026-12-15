@@ -1,5 +1,16 @@
 # RD-AX Platform 변경 이력
 
+## 1.16.0 · 내 기기 연결(멀티 디바이스)
+
+팀원 한 명이 PC · 노트북 여러 대를 등록해 두면 어디서 요청하든 켜져 있는 본인 기기가 본인 구독으로 처리한다. Engine 2.6.1 · Connect 0.10.3 유지(PC 프로그램 변경 없음). 결정은 [ADR 017](adr/017-multi-device-connect.md).
+
+- 자동 배정: 「켜진 내 기기 자동 배정」을 켜면 AX 작업마다 최신 Connect 로 켜진 본인 기기를 고른다. 처리 중이 아닌 기기 → 로그인된 구독 → 최근 작업 → 최근 접속 순이라, 동시에 들어온 작업은 켜진 기기들이 나눠 맡는다. 두 번째 기기에서 구독 로그인을 마치면 자동으로 켜진다.
+- 대기열: 모든 내 기기가 꺼져 있으면 요청을 보관(기본 30분, `CONNECT_QUEUE_WAIT_S`)하고 기기가 켜지면 이어서 처리한다. 화면에 「켜진 내 기기를 기다리는 중」 → 기존 승인 대기 · 작성 중 · 완료 알림. 지정 PC 한 대 모드도 PC가 꺼져 있으면 바로 실패하지 않고 기다린다. 기다리는 요청은 취소할 수 있다.
+- 팀 엔진 수동 실행: 기다리는 에이전트 작업에서 본인이 「팀 엔진으로 실행」을 누를 때만 30분 동안 팀 경로로 처리한다. 팀원별 하루 3회(`TEAM_ENGINE_DAILY_PASSES`), 「내 기기로 되돌리기」로 바로 끌 수 있다. 아이디어방 · Slack 개인 작업은 내 기기로만 처리한다.
+- 본인 기기끼리만: 다른 팀원의 기기 · 계정은 후보에 오르지 않고, PC가 작업을 가져갈 때도 다시 확인한다.
+- 내 AI 연결 › 내 PC: 기기 목록 카드(켜짐 · 꺼짐, 기기별 GPT · Claude 로그인, 마지막 작업, 다음 요청을 맡을 기기), 기다리는 요청과 오늘 남은 팀 엔진 횟수. 구독 카드는 자동 배정 중이면 「연결 완료」로 본다. 아이디어방 「내 AI」 준비 표시도 자동 배정을 따른다.
+- 새 API · 표: `GET /api/me/connect/queue` · `DELETE /api/me/connect/queue/{id}` · `POST|DELETE /api/me/connect/team-engine`, `PUT /api/me/connect/route?device=@auto`. 표 `connect_device_accounts`, `team_engine_passes`.
+
 ## 1.15.0 · 모션 구현 규약과 대표 인터랙션 세 가지
 
 대시보드 화면만 바꿨다. API · 권한 · 구독 라우팅 · 자동 실행 동의 · 데이터 저장은 그대로다. Engine 2.6.1 · Connect 0.10.3 유지. 기준은 사용자 작업 지시서 v2(RD-AX_UI_UX_Motion_Prompt_v2.md)와 참고 자료(jakubkrehel/skills `f8457b0`, Supanova `d2c8b2d`, emilkowalski/skills `8660ace`, animation-principles `8359713`, gsap-skills `aed9cfd`, iart-ai/motion-skills `eaa7341`). KTK Design(`b88a693`)은 기업 사용에 원작자 허가가 필요해 README 조건만 확인하고 쓰지 않았다. 점검 기록은 [1.15.0 화면 점검](UI_REVIEW_1_15.md).

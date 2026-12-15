@@ -299,10 +299,14 @@ export interface Costs {
 
 export interface ConnectStatus {
   setup: boolean; reporting: boolean; codex_allowed: boolean; claude_allowed: boolean; route: string; route_requires_pc?: boolean;
+  /** Platform 1.16.0: route 가 "@auto" — 켜진 내 기기로 자동 배정 */
+  auto_route?: boolean;
   version: string;
   server: string;
   pending: boolean;
-  devices: { ax_consent?: boolean | null; job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string; check?: string; kind?: string; login_url?: string; code_sent?: boolean; user_code?: string; auto?: boolean } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
+  devices: { ax_consent?: boolean | null; job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string; check?: string; kind?: string; login_url?: string; code_sent?: boolean; user_code?: string; auto?: boolean } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number;
+    /** 1.16.0: 이 기기에 로그인된 구독 · 마지막으로 AX 작업을 마친 시각(초, 없으면 0) */
+    logins?: Partial<Record<"codex" | "claude", boolean>>; last_used?: number }[];
   /** Platform 1.8.0: 사용자가 누른 응답 확인 결과 (공급자별 마지막 1건) */
   checks?: Partial<Record<"codex" | "claude", ConnectCheck>>;
   /** Platform 1.9.0: 내 PC가 공식 CLI 상태 명령으로 읽어 보낸 계정 (본인에게만) */
@@ -310,6 +314,13 @@ export interface ConnectStatus {
   models?: Record<"codex" | "claude", ModelPref>;
   model_options?: { models: Record<"codex" | "claude", ChoiceOpt[]>; efforts: Record<"codex" | "claude", ChoiceOpt[]> };
 }
+/** Platform 1.16.0: 켜진 내 기기를 기다리는 요청 · 오늘 남은 「팀 엔진으로 실행」 */
+export interface ConnectQueue {
+  items: { id: string; project_id: string; waited_s: number; left_s: number; team_ok: boolean }[];
+  team: { used: number; limit: number; left: number; active_until: number };
+  wait_s: number;
+}
+export const AUTO_ROUTE = "@auto";
 export interface ConnectAccount {
   provider: string; installed: boolean; logged_in: boolean; account: string; plan: string; method: string;
   cli_version: string; device: string; hostname: string; checked_at: number;
@@ -709,6 +720,10 @@ export const api = {
   askConnect: (device: string, prompt: string, provider: string) => req<{ id: string }>("POST", "/api/me/connect/devices/" + device + "/jobs", { prompt, provider }),
   clearConnect: (device: string, job: string) => req("DELETE", "/api/me/connect/devices/" + device + "/jobs/" + job),
   connectStatus: () => req<ConnectStatus>("GET", "/api/me/connect"),
+  connectQueue: () => req<ConnectQueue>("GET", "/api/me/connect/queue"),
+  cancelQueued: (id: string) => req("DELETE", "/api/me/connect/queue/" + encodeURIComponent(id)),
+  teamEngine: (wait = "") => req<{ ok: boolean; team: ConnectQueue["team"] }>("POST", "/api/me/connect/team-engine" + (wait ? "?wait=" + encodeURIComponent(wait) : ""), {}),
+  teamEngineOff: () => req<{ ok: boolean; team: ConnectQueue["team"] }>("DELETE", "/api/me/connect/team-engine"),
   pairDevice: () => req<{ code: string; expires_in: number }>("POST", "/api/me/connect/pair", {}),
   cancelPair: () => req<{ ok: boolean }>("DELETE", "/api/me/connect/pair"),
   connectAccount: (device: string, provider: "codex" | "claude", action: "login" | "status") =>

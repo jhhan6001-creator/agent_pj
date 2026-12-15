@@ -33,7 +33,8 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
   const mine = who ? undefined : personalFor(act, projectId);
   const eng = engineFor(act, projectId);
   const personal = !!mine || source === "personal";
-  const wait = mine?.state === "approval";
+  const queued = mine?.state === "queued";
+  const wait = mine?.state === "approval" || queued;
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
   const steps = useMemo(() => {
@@ -51,8 +52,9 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
   const srcLabel = personal
     ? who ? `${who}님의 개인 AI · 그분 PC에서 실행` : `내 AI${mine ? ` · ${providerName(mine.provider)}${mine.pc ? ` · ${mine.pc}` : ""}` : " · 내 PC"}`
     : `AX 코어 엔진${eng?.agent ? ` · ${eng.agent} 담당` : ""}`;
-  const shown = wait ? "Connect에 요청 전달 중" : title;
-  const sub = wait ? "수동 모드에서 실행 승인을 기다리는 중이면 PC의 Connect 알림을 확인하세요." : current || hint || "AI가 작업을 시작했습니다";
+  const shown = queued ? "켜진 내 기기를 기다리는 중" : wait ? "Connect에 요청 전달 중" : title;
+  const sub = queued ? "내 PC 중 한 대에서 RD-AX Connect를 켜면 이어서 처리합니다. 급하면 내 AI 연결 › 내 PC에서 ‘팀 엔진으로 실행’을 누르세요."
+    : wait ? "수동 모드에서 실행 승인을 기다리는 중이면 PC의 Connect 알림을 확인하세요." : current || hint || "AI가 작업을 시작했습니다";
   // PC가 이미 실행 중이면 「승인하세요」 안내는 지난 말이므로 뺀다
   const tidy = (t: string) => (mine && !wait ? t.replace(/\s*·\s*PC 알림에서 실행을 승인하세요/, "") : t);
   return (

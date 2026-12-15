@@ -354,6 +354,7 @@ def install_idea_room(app: Any, *, engine: Any, settings: Any, ensure_visible: C
     store = IdeaStore(settings.db_path)
     app.state.idea_store = store
     from .connect_devices import OFFLINE_AFTER
+    from .connect_jobs import AUTO_ROUTE, online_devices
     from .versions import CONNECT
 
     def emit(project_id: str, message: str) -> None:
@@ -371,9 +372,15 @@ def install_idea_room(app: Any, *, engine: Any, settings: Any, ensure_visible: C
         if not device or getattr(engine.llm, "connect_run", None) is None:
             return {"ready": False, "reason": "no_pc", "label": "내 AI 연결에서 PC와 GPT · Claude 구독을 먼저 연결하세요."}
         with closing(connect(settings.db_path)) as conn:
+            auto = device == AUTO_ROUTE
+            if auto:  # 1.16.0 켜진 내 기기 자동 배정: 지금 맡을 기기(없으면 최근 접속 기기)로 표시
+                ready = online_devices(conn, email, OFFLINE_AFTER)
+                last = conn.execute("SELECT id FROM connect_devices WHERE email=? ORDER BY seen DESC LIMIT 1", (email,)).fetchone()
+                device = ready[0]["id"] if ready else (last["id"] if last else "")
             row = conn.execute("SELECT hostname, version, seen FROM connect_devices WHERE id=? AND email=?", (device, email)).fetchone()
-            accts = conn.execute("SELECT provider FROM connect_accounts WHERE email=? AND device=? AND logged_in=1 ORDER BY provider DESC",
-                                 (email, device)).fetchall() if _has_table(conn, "connect_accounts") else []
+            table = next((t for t in ("connect_device_accounts", "connect_accounts") if _has_table(conn, t)), "")
+            accts = conn.execute(f"SELECT provider FROM {table} WHERE email=? AND device=? AND logged_in=1 ORDER BY provider DESC",
+                                 (email, device)).fetchall() if table else []
         if not row:
             return {"ready": False, "reason": "no_pc", "label": "내 AI 연결에서 PC를 다시 연결하세요."}
         providers = [PROVIDER_LABEL.get(a["provider"], a["provider"]) for a in accts]
@@ -383,7 +390,9 @@ def install_idea_room(app: Any, *, engine: Any, settings: Any, ensure_visible: C
         if row["version"] != CONNECT:
             return {**base, "ready": False, "reason": "update", "label": f"{row['hostname']}의 RD-AX Connect를 업데이트하세요."}
         if time.time() - row["seen"] >= OFFLINE_AFTER:
-            return {**base, "ready": False, "reason": "offline", "label": f"{row['hostname']}이(가) 꺼져 있습니다. PC에서 RD-AX Connect를 켜세요."}
+            return {**base, "ready": False, "reason": "offline",
+                    "label": "켜진 내 기기가 없습니다. 내 PC 중 한 대에서 RD-AX Connect를 켜세요." if auto else
+                    f"{row['hostname']}이(가) 꺼져 있습니다. PC에서 RD-AX Connect를 켜세요."}
         return {**base, "ready": True, "reason": "", "label": f"{owner}의 " + (" · ".join(providers) or "개인 AI")}
 
     async def personal(email: str, prompt: str, project_id: str = "") -> tuple[str, str]:

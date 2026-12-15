@@ -2,11 +2,12 @@
 //  - 엔진(AX 코어 엔진): 서버의 여러 에이전트가 과제를 처리 중 (과제 busy + 실행 이벤트의 에이전트)
 //  - 내 AI(개인 구독): 내 PC의 GPT · Claude가 처리 중 (서버가 보내는 personal_ai 이벤트 — 본인 화면에만 온다)
 //    단계: approval(PC 알림에서 승인 대기) → running(PC에서 실행 중) → done / failed (잠깐 보여 주고 사라짐)
+//    1.16.0: queued(켜진 내 기기를 기다리는 중, 기기가 켜지면 approval 로 이어짐) · team(본인이 팀 엔진으로 넘김)
 import { useSyncExternalStore } from "react";
 import type { BusEvent } from "../api/client";
 import { OFFICE_AGENTS, officeAgentOf } from "../components/office/agents";
 
-export type PersonalState = "approval" | "running" | "done" | "failed";
+export type PersonalState = "queued" | "approval" | "running" | "done" | "failed" | "team";
 export interface PersonalAct { job: string; project_id: string; state: PersonalState; provider: string; pc: string; auto: boolean; at: number }
 export interface EngineAct { project_id: string; name: string; agent: string; color: string; message: string; at: number }
 export interface AiSnapshot { engine: EngineAct[]; personal: PersonalAct[] }
@@ -40,7 +41,7 @@ export function feedAiEvent(e: BusEvent) {
     };
     const rest = snap.personal.filter((p) => p.job !== act.job);
     snap = { ...snap, personal: [...rest, act] };
-    if (act.state === "done" || act.state === "failed") {
+    if (act.state === "done" || act.state === "failed" || act.state === "team") {
       window.setTimeout(() => {
         snap = { ...snap, personal: snap.personal.filter((p) => !(p.job === act.job && p.state === act.state)) };
         emit();

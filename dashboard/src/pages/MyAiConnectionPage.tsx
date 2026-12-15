@@ -10,7 +10,8 @@ import { StatusMark, type MarkShape } from "../components/Glyphs";
 import { GuideConnect } from "../components/GuideArt";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { EXPIRED_KEEP_TEXT } from "../lib/connectView";
-import { SESSION_EXPIRED } from "../api/client";
+import { SESSION_EXPIRED, AUTO_ROUTE } from "../api/client";
+import { MyDevicesPanel } from "../components/MyDevices";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 const ENGINE_SHORT: Record<string, string> = { codex: "GPT (Codex)", gemini: "Gemini" };
@@ -428,7 +429,7 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
             change(async () => { await api.routeConnect(""); });
         }}>개인 PC 사용 끄기</button>}
       </div>}
-      {!mobile && data?.route && !data.devices.some(d => d.id === data.route) &&
+      {!mobile && data?.route && data.route !== AUTO_ROUTE && !data.devices.some(d => d.id === data.route) &&
         <button className="btn-ghost" onClick={() => change(async () => { await api.routeConnect(""); })}>등록이 만료된 PC 선택 해제</button>}
 
       {data && !mobile && (data.devices.length === 0 || setupOpen) && (
@@ -440,6 +441,7 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
       {data && data.devices.length === 0 && mobile && <p className="text-sm text-zinc-400">아직 등록된 PC가 없습니다. PC 연결은 회사 PC의 대시보드에서 진행하세요.</p>}
       {data && data.devices.length === 0 && !data.server && <div className="text-center"><EmptyAiDisconnected /></div>}
 
+      {data && data.devices.length > 0 && <MyDevicesPanel data={data} mobile={mobile} busy={busy} change={change} toast={toast} />}
       {data && data.devices.length > 0 && <div className="space-y-3" aria-live="polite">
         <div className="flex items-center">
           <h3 className="text-lg font-semibold text-zinc-100">등록한 PC</h3>
@@ -457,7 +459,8 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
             }}>등록 해제</button>}
           </div>
           {!data.codex_allowed && !data.claude_allowed && <p className="text-amber-300">관리자에게 개인 AI 사용 권한을 요청하세요.</p>}
-          {d.version === data.version || data.route === d.id ?
+          {data.route === AUTO_ROUTE ? <p className="text-xs text-zinc-400">자동 배정 중 · 이 PC가 켜져 있으면 AX 텍스트 작업을 나눠 맡습니다.</p>
+            : d.version === data.version || data.route === d.id ?
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={data.route === d.id} disabled={mobile || busy || ((!d.online || (!data.codex_allowed && !data.claude_allowed)) && data.route !== d.id)}
                 onChange={e => {
@@ -652,7 +655,8 @@ const Num = ({ n, done = false }: { n: number | string; done?: boolean }) => (
 /** Platform 1.10.0: 구독 연결에 쓸 내 PC. 최신 Connect 를 실행 중인 온라인 PC 만 고른다(사용 PC → 계정 PC → 첫 PC). */
 function readyDevice(pc: ConnectStatus | null, prefer?: string) {
   const current = (pc?.devices ?? []).filter((d) => d.version === pc?.version && d.online);
-  return current.find((d) => d.id === pc?.route) ?? current.find((d) => d.id === prefer) ?? current[0];
+  return current.find((d) => d.id === pc?.route) ?? current.find((d) => d.id === prefer)
+    ?? (pc?.route === AUTO_ROUTE ? current.find((d) => d.logins?.codex || d.logins?.claude) : undefined) ?? current[0];
 }
 
 /** ① 내 PC 연결. 끝나야 ② 구독 연결 카드가 열린다. */
@@ -755,7 +759,7 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
   const checkJob = mine?.check && ["pending", "running"].includes(mine.state) ? mine : null;
   const loginWaiting = !!job && job.kind === "login" && ["pending", "running"].includes(job.state);
   const loggedIn = !!acct?.logged_in && !!device && acct.device === device.id;
-  const on = loggedIn && pc?.route === device!.id;
+  const on = loggedIn && (pc?.route === device!.id || pc?.route === AUTO_ROUTE);
   const check = pc?.checks?.[provider];
   const lastCheck = device && check && (check.device ? check.device === device.id : check.hostname === device.hostname)
     ? check : undefined;
@@ -773,7 +777,9 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
   const refreshAcct = () => device && act("status", () => api.connectAccount(device.id, provider, "status"), `PC에서 ${b.label} 계정을 다시 읽습니다.`);
   const recheck = () => device && act("check", () => api.checkConnect(device.id, provider), "PC의 RD-AX Connect 창에서 ‘확인 실행’을 눌러 승인하세요.");
   const stopUse = () => {
-    if (!window.confirm(`이 PC를 AX 작업에 쓰지 않을까요? PC의 ${b.cli} 로그인은 그대로 남습니다. GPT · Claude 모두 이 PC 사용이 꺼집니다.`)) return;
+    if (!window.confirm(pc?.route === AUTO_ROUTE
+      ? `내 기기 자동 배정을 끄고 AX 작업에 내 PC를 쓰지 않을까요? 각 PC의 ${b.cli} 로그인은 그대로 남습니다.`
+      : `이 PC를 AX 작업에 쓰지 않을까요? PC의 ${b.cli} 로그인은 그대로 남습니다. GPT · Claude 모두 이 PC 사용이 꺼집니다.`)) return;
     act("off", () => api.routeConnect(""));
   };
 

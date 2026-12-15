@@ -37,7 +37,7 @@ export function EngineGlyph({ size = 20, active = true, agentColor = "", title }
 
 /** 내 AI 표시 — PC → 신호 → 대시보드 */
 export function PersonalGlyph({ size = 20, state = "running", title }: { size?: number; state?: PersonalState | "idle"; title?: string }) {
-  const pc = state === "approval" ? WAIT_COLOR : state === "failed" ? FAIL_COLOR : PERSONAL_COLOR;
+  const pc = state === "approval" || state === "queued" ? WAIT_COLOR : state === "failed" ? FAIL_COLOR : PERSONAL_COLOR;
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" className={`ai-glyph shrink-0 pg-${state}`}
       role={title ? "img" : undefined} aria-hidden={title ? undefined : true} aria-label={title}>
@@ -59,6 +59,8 @@ export function providerName(p: string) { return PROVIDER_NAME[p] || "개인 AI"
 /** 내 AI 단계 → 사람이 읽는 한 줄 */
 export function personalLine(a: PersonalAct): string {
   const who = `${providerName(a.provider)}${a.pc ? ` · ${a.pc}` : ""}`;
+  if (a.state === "queued") return "켜진 내 기기를 기다리는 중 · 기기가 켜지면 이어서 처리";
+  if (a.state === "team") return "팀 엔진으로 넘겨 처리";
   if (a.state === "approval") return `요청 전달 중 · ${a.pc || "내 계정"}`;
   if (a.state === "running") return `${who}에서 작성 중`;
   if (a.state === "done") return `${who} 작성 완료 · 화면에 반영`;
@@ -109,7 +111,7 @@ export function AiDock({ open }: { open: (projectId: string) => void }) {
       {p0 && (
         <Lane glyph={<PersonalGlyph size={22} state={p0.state} />} color={PERSONAL_COLOR}
           label={`내 AI · ${providerName(p0.provider)}`} line={personalLine(p0)}
-          tone={p0.state === "approval" ? "text-amber-300" : p0.state === "failed" ? "text-rose-300" : ""}
+          tone={p0.state === "approval" || p0.state === "queued" ? "text-amber-300" : p0.state === "failed" ? "text-rose-300" : ""}
           onClick={p0.project_id ? () => open(p0.project_id) : undefined} />
       )}
     </div>

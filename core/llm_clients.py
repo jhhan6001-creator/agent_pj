@@ -406,7 +406,8 @@ class LLMClient:
         if self.connect_run is None and prefs and prefs.selected_pc(req.email):
             raise LLMError("개인 PC 사용은 대시보드와 함께 실행해야 합니다.")
         if self.connect_run is not None:
-            reply = await self.connect_run(req.email, job["system"] + "\n\n" + self._job_prompt(job))
+            # 1.16.0: 에이전트 작업만 사용자가 직접 누른 「팀 엔진으로 실행」으로 넘길 수 있다
+            reply = await self.connect_run(req.email, job["system"] + "\n\n" + self._job_prompt(job), team_ok=True)
             if reply is not None:
                 text, source = reply
                 result = schema.model_validate_json(_extract_json(text)) if schema is not None else text
