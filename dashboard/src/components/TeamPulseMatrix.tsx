@@ -38,7 +38,7 @@ export default function TeamPulseMatrix({ pulse, onMember, limit = 8 }: {
     <section className="min-w-0">
       <div className="sec-h">
         팀원 활동 <span className="text-sm font-normal text-zinc-400">(Slack · 대시보드)</span>
-        {pulse && <span className="ml-auto mono normal-case tracking-normal text-zinc-400">활동 중 {pulse.counts.active ?? 0} · 오늘 {pulse.counts.today ?? 0}</span>}
+        {pulse && <span className="num ml-auto text-xs normal-case tracking-normal text-zinc-400">활동 중 {pulse.counts.active ?? 0} · 오늘 {pulse.counts.today ?? 0}</span>}
       </div>
       <div className="divide-y divide-line">
         {members.map((m) => (
@@ -54,7 +54,7 @@ export default function TeamPulseMatrix({ pulse, onMember, limit = 8 }: {
             <span className="w-20 shrink-0 truncate text-xs text-zinc-400 max-md:hidden">{m.channels[0] ?? "-"}</span>
             <span className="min-w-0 flex-1 truncate text-xs text-zinc-400">{clean(m.last_summary) || "-"}</span>
             {(m.byok_providers?.length ?? 0) > 0 && <span className="tag shrink-0 max-md:hidden" title="개인 API 키 연결됨">BYOK</span>}
-            <span className="mono td-num w-20 shrink-0 text-zinc-400">{m.last_at ? fmtAgo(m.last_at) : "-"}</span>
+            <span className="num td-num text-xs w-20 shrink-0 text-zinc-400">{m.last_at ? fmtAgo(m.last_at) : "-"}</span>
           </button>
         ))}
         {!members.length && (pulse ? <div className="px-4 py-6 text-center text-sm text-zinc-400"><div className="mb-3"><EmptyTeamActivity /></div>활동 기록이 없습니다. 관리자 화면에서 팀원(Slack ID ↔ 이메일)을 등록하세요.</div>

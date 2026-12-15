@@ -50,7 +50,7 @@ export default function AgentTelemetryPanel({ data, onRow }: { data: AgentTeleme
     <section className="min-w-0">
       <div className="sec-h">
         AI 분석 작업 현황 <span className="text-sm font-normal text-zinc-400">(최근 {data?.hours ?? 24}h)</span>
-        <span className="ml-auto mono normal-case tracking-normal text-zinc-400">{data ? `실행 중 ${data.running.length}` : ""}</span>
+        <span className="num ml-auto text-xs normal-case tracking-normal text-zinc-400">{data ? `실행 중 ${data.running.length}` : ""}</span>
       </div>
       <div className="divide-y divide-line">
         {rows.map((r) => (

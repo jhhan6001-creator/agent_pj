@@ -2,6 +2,17 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-15 KST · Claude Code · 모션 구현 규약과 대표 인터랙션 (Platform 1.15.0)
+
+브랜치 `claude/project-thread-0e5lhk`(PR 51 병합 뒤 main에서 다시 시작), 기준 커밋 `210185e`(main, Platform 1.14.0). Engine 2.6.1 · Connect 0.10.3 그대로. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.15.0, [모션 기준](UI_MOTION.md) 1.15.0, [화면 점검 기록](UI_REVIEW_1_15.md).
+
+- 사용자 요청: 작업 지시서 v2(RD-AX_UI_UX_Motion_Prompt_v2.md)를 최상위 지시서로 애니메이션 · 인터랙션 · 데이터 시각화 · 한글 가독성 개선, 기능 · 비즈니스 로직 유지, 실제 브라우저 검증.
+- 변경 범위: dashboard만(`styles/design-tokens.css`, `index.css`, `lib/motion.ts` `usePresence`, `components/motion.tsx` `Disclosure`, `AdaptiveInspector`, `StatusBreakdown`, `StatusHome`, `IdeaRoomPanel`, `LivePipeline`, `AgentTelemetryPanel` · `TeamPulseMatrix` · `LiveOffice` 글꼴 · 낭독 설정). 서버 · API 계약 · 권한 · 구독 라우팅 · 동의 처리 미변경. 새 라이브러리 없음(GSAP 검토 후 미채택).
+- 자동: 루트 `python -m pytest -q` 361 passed(Linux Python 3.13, 새 `tests/test_platform_1150.py` 5개; 1.12.0 테스트가 모션 감소 블록을 마지막 것으로 읽어 새 규칙을 기존 블록 안으로 옮김). dashboard `tsc -b` · `npm run build` 성공, dist 갱신. js 1,924,464 → 1,930,838 B.
+- 모의 실행: `run.py --mode api --mock` + Playwright 응답 · 웹소켓 가로채기(합성 데이터)로 대표 인터랙션 3가지, 빠른 5회 반복, 3회 재방문(리스너 · 소켓 누적 없음), 실시간 갱신 CLS 0, 일반 · 모션 감소 최종 상태 동일, 1440 · 1024 · 390 · 320 · 200% · 큰 글자 가로 넘침 0, axe 기존 1건만. 화면 · 녹화(30초 mp4)는 프로젝트 파일 `ui-ux/platform_1_15/`.
+- 미검증: 실제 팀 데이터량 · Windows 브라우저 · 폰 · 화면 낭독기, DevTools 성능 패널 프레임 기록, 실제 Connect PC로 초안 완성 알림, 운영 배포.
+- 다음 행동: 병합 · 배포 후 /health 1.15.0 → 아이디어방에서 의견을 읽는 중 다른 사람이 초안을 완성할 때 「vN 초안 보기」가 뜨는지, 흐름도 실패 단계에서 Esc 초점 복귀를 팀원 한 명과 확인.
+
 ## 2026-12-15 KST · Claude Code · 대시보드 전체 UI/UX 개선 (Platform 1.14.0)
 
 브랜치 `claude/project-thread-0e5lhk`, 기준 커밋 `09a0194`(main, PR 50 · Platform 1.13.1). Engine 2.6.1 · Connect 0.10.3 그대로. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.14.0, [모션 기준](UI_MOTION.md) 1.14.0.
