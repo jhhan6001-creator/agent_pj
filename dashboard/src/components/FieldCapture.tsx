@@ -168,7 +168,7 @@ export function VoiceMemo({ open, onClose, projects, toast, onDone, onBottleneck
           {kind === "bottleneck" ? "병목 보고로 정리" : "메모 저장"}</button></div>}>
       <div className="space-y-3 px-4 py-3">
         {supported ? (
-          <button className={`touch flex w-full items-center justify-center gap-2 rounded-sm border py-4 text-base ${rec ? "border-[#E94F45] text-rose-200" : "border-line-strong text-zinc-100"}`}
+          <button className={`touch flex w-full items-center justify-center gap-2 rounded-sm border py-4 text-base ${rec ? "border-danger text-rose-200" : "border-line-strong text-zinc-100"}`}
             onClick={rec ? stop : startRec} aria-pressed={rec}>
             {rec ? <><Square className="h-5 w-5" />멈추기 <span className="mono text-sm text-zinc-400">{left}s</span></> : <><Mic className="h-5 w-5" />누르고 10초 동안 말하기</>}
           </button>

@@ -145,7 +145,7 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
         {counter("", "전체 과제", s?.total)}
         {counter("active", "진행 중", s?.active)}
         {counter("done", "완료", s?.done)}
-        {counter("delayed", "병목·지연", s?.delayed, "text-[#F59E0B]")}
+        {counter("delayed", "병목·지연", s?.delayed, "text-warn")}
         {tracks.length > 1 && (
           <div className="flex items-center px-3 py-2 max-md:w-full max-md:border-t max-md:border-line">
             <select className="input h-9 w-48 py-0 max-md:w-full" value={track} onChange={(e) => setTrack(e.target.value)} aria-label="트랙 필터">
@@ -217,7 +217,7 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
                   {r.bottlenecks.map((b) => {
                     const bs = barSpan(b.start, b.end, year);
                     if (bs.left >= 100 || (b.end < `${year}-01-01`)) return null;
-                    return <span key={b.id} className={`pointer-events-none absolute top-1/2 h-4 -translate-y-1/2 border ${b.alert === "red" ? "gantt-hatch-red border-[#E94F45]" : "gantt-hatch-amber border-[#F59E0B]"} ${b.open ? "" : "opacity-50"}`}
+                    return <span key={b.id} className={`pointer-events-none absolute top-1/2 h-4 -translate-y-1/2 border ${b.alert === "red" ? "gantt-hatch-red border-danger" : "gantt-hatch-amber border-warn"} ${b.open ? "" : "opacity-50"}`}
                       style={{ left: `${bs.left}%`, width: `${bs.width}%` }} title={`병목: ${b.title}`} aria-hidden />;
                   })}
                   {r.milestones.filter((m) => m.date.startsWith(String(year))).map((m) => (
@@ -236,8 +236,8 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
         <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-6 bg-zinc-300" />완료 구간</span>
         <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-6 border border-zinc-400" />남은 구간</span>
         <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-6 border border-dashed border-zinc-500" />종료일 추정</span>
-        <span className="inline-flex items-center gap-1.5"><span className="gantt-hatch-amber inline-block h-3 w-6 border border-[#F59E0B]" />병목·지연</span>
-        <span className="inline-flex items-center gap-1.5"><span className="gantt-hatch-red inline-block h-3 w-6 border border-[#E94F45]" />경보</span>
+        <span className="inline-flex items-center gap-1.5"><span className="gantt-hatch-amber inline-block h-3 w-6 border border-warn" />병목·지연</span>
+        <span className="inline-flex items-center gap-1.5"><span className="gantt-hatch-red inline-block h-3 w-6 border border-danger" />경보</span>
         <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rotate-45 border border-zinc-100 bg-[#FAFAFA]" />마일스톤</span>
         <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-px bg-brand" />오늘</span>
       </div>

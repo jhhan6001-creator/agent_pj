@@ -31,9 +31,9 @@ type CalView = "dayGridMonth" | "timeGridWeek" | "listWeek" | "annual";
 const TABS: [CalView, string][] = [["dayGridMonth", "월간"], ["timeGridWeek", "주간"], ["listWeek", "목록"], ["annual", "연간(간트)"]];
 const MOBILE_TABS: [CalView, string][] = [["listWeek", "주간목록"], ["dayGridMonth", "월간"], ["annual", "연간"]];
 const LAYERS: { id: Layer; label: string; swatch: string }[] = [
-  { id: "milestone", label: "과제 마일스톤", swatch: "border border-[#E4E4E7]" },
-  { id: "meeting", label: "필요 미팅 · 리뷰", swatch: "bg-[#01B2BA]" },
-  { id: "bottleneck", label: "병목·지연 구간", swatch: "border border-dashed border-[#F59E0B] bg-[#F59E0B]/20" },
+  { id: "milestone", label: "과제 마일스톤", swatch: "border border-fg" },
+  { id: "meeting", label: "필요 미팅 · 리뷰", swatch: "bg-brand" },
+  { id: "bottleneck", label: "병목·지연 구간", swatch: "border border-dashed border-warn bg-warn/20" },
 ];
 const LAYER_KEY = "rdax.calLayers";
 const KIND_LABEL: Record<string, string> = { milestone: "과제 마일스톤", meeting: "필요 미팅 · 리뷰", bottleneck: "병목·지연" };
@@ -202,7 +202,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         <div className="flex min-w-[11rem] flex-col justify-center border-r border-line px-5 py-3 max-md:min-w-[50%] max-md:px-4">
           <div className="text-xs text-zinc-400">미해소 병목</div>
           <div className="flex items-baseline gap-2">
-            <AnimatedNumber value={summary?.open ?? 0} className={`kpi-num transition-colors duration-300 ${summary?.alert ? "!text-[#E94F45]" : summary?.open ? "!text-[#F59E0B]" : ""}`} />
+            <AnimatedNumber value={summary?.open ?? 0} className={`kpi-num transition-colors duration-300 ${summary?.alert ? "!text-danger" : summary?.open ? "!text-warn" : ""}`} />
             {!!summary?.escalated && <span className="text-xs text-rose-300">팀장 개입 {summary.escalated}</span>}
             {!!summary?.overdue && <span className="text-xs text-rose-300">예정일 초과 {summary.overdue}</span>}
           </div>

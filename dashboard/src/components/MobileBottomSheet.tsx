@@ -36,7 +36,7 @@ export default function MobileBottomSheet({ open, onClose, title, kicker, childr
             <Drawer.Handle className="!h-1 !w-10 !rounded-sm !bg-[#36363E]" />
           </div>
           <div className="flex min-h-[3rem] shrink-0 items-center gap-2 border-b border-line pl-4 pr-1">
-            {kicker && <span className="text-xs text-[#A1A1AA]">{kicker}</span>}
+            {kicker && <span className="text-xs text-fg-muted">{kicker}</span>}
             <Drawer.Title className="min-w-0 flex-1 truncate text-base font-semibold text-zinc-100">{title}</Drawer.Title>
             <button className="touch-icon rounded-sm text-zinc-400" onClick={onClose} aria-label="닫기"><X className="h-5 w-5" /></button>
           </div>

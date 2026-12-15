@@ -19,8 +19,8 @@ type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 type Ev = Pick<ExecEvent, "id" | "agent_id" | "status" | "message" | "created_at" | "project_id">;
 
 export const STATE_MARK: Record<OfficeState, { shape: MarkShape; cls: string }> = {
-  working: { shape: "run", cls: "text-[#73B956]" }, review: { shape: "run", cls: "text-[#01B2BA]" },
-  research: { shape: "run", cls: "text-[#60A5FA]" }, idle: { shape: "idle", cls: "text-zinc-500" }, error: { shape: "stop", cls: "text-[#E94F45]" },
+  working: { shape: "run", cls: "text-run" }, review: { shape: "run", cls: "text-brand" },
+  research: { shape: "run", cls: "text-[#60A5FA]" }, idle: { shape: "idle", cls: "text-zinc-500" }, error: { shape: "stop", cls: "text-danger" },
 };
 const ORDER: OfficeState[] = ["working", "review", "research", "idle", "error"];
 
@@ -325,7 +325,7 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
 
   const strip = (
     <div className="flex min-h-[3.4rem] flex-wrap items-center border-b border-line">
-      <div className="flex min-w-0 items-center gap-2 px-4 py-2 text-lg font-bold text-[#F4F4F5] max-md:w-full max-md:text-base">
+      <div className="flex min-w-0 items-center gap-2 px-4 py-2 text-lg font-bold text-fg-strong max-md:w-full max-md:text-base">
         에이전트 라이브 오피스
         <span className="text-xs font-normal text-zinc-400 max-md:ml-auto">실시간</span>
       </div>
@@ -374,7 +374,7 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
             const look = lookOf(a, prefs.agents[a.id]);
             return (
               <button key={a.id} role="listitem" onClick={() => setSel(a.id)}
-                className="flex w-[9.5rem] shrink-0 snap-start items-center gap-2 border-r border-line px-3 py-2 text-left active:bg-[#1C1C21]">
+                className="flex w-[9.5rem] shrink-0 snap-start items-center gap-2 border-r border-line px-3 py-2 text-left active:bg-press">
                 <svg viewBox="-18 -46 36 50" width={34} height={46} aria-hidden className="shrink-0">
                   <Character meta={a} preset={prefs.preset} {...look} state={l.state} uid={`m-${a.id}`} />
                 </svg>

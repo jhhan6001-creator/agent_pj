@@ -141,7 +141,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               <div className="text-sm font-medium text-zinc-100">아이디어방</div>
               <div className="mt-0.5 text-xs text-zinc-400">발의하면 리서치 · 전문 에이전트가 제안서를 이어 받습니다.</div>
             </div>
-            <select className="input w-56" value={track} onChange={(e) => setTrack(e.target.value)} disabled={!can("approve_gates")}>
+            <select className="input w-56" aria-label="정식 과제 트랙" value={track} onChange={(e) => setTrack(e.target.value)} disabled={!can("approve_gates")}>
               {tracks.map((t) => <option key={t.track_type} value={t.track_type}>{t.name}{t.track_type === info?.brief?.recommended_track ? " (추천)" : ""}</option>)}
             </select>
             {can("run_commands") && (

@@ -38,9 +38,9 @@ function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
   );
   return (
     <MobileBottomSheet open={open} onClose={onClose} title="과제 · 아이디어방 전환">
-      <div className="px-4 pb-1 pt-3 text-xs font-medium text-[#A1A1AA]">정식 과제 ({active.length})</div>
+      <div className="px-4 pb-1 pt-3 text-xs font-medium text-fg-muted">정식 과제 ({active.length})</div>
       <div className="divide-y divide-line">{active.length ? active.map((p) => row(p)) : <div className="px-4 py-3 text-sm text-zinc-400">없음</div>}</div>
-      <div className="px-4 pb-1 pt-4 text-xs font-medium text-[#A1A1AA]">아이디어방 ({ideas.length})</div>
+      <div className="px-4 pb-1 pt-4 text-xs font-medium text-fg-muted">아이디어방 ({ideas.length})</div>
       <div className="divide-y divide-line pb-3">{ideas.length ? ideas.map((p) => row(p, true)) : <div className="px-4 py-3 text-sm text-zinc-400">없음</div>}</div>
     </MobileBottomSheet>
   );
@@ -191,7 +191,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           )}
           {shown.map(({ r, label, icon: Icon, on }) => (
             <button key={label} onClick={() => go(r)} aria-current={on ? "page" : undefined}
-              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-xs transition-colors active:bg-[#1C1C21] ${
+              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-xs transition-colors active:bg-press ${
                 on ? "text-zinc-50" : "text-zinc-400"}`}>
               <Icon className={`h-5 w-5 transition-transform duration-200 ${on ? "-translate-y-px" : ""}`} />
               <span className={on ? "font-semibold" : ""}>{label}</span>

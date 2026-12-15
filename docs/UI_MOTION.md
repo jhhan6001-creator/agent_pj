@@ -75,6 +75,21 @@ Platform 1.0.2(Claude Code, 2026-12-13 KST)에서 대시보드에 공통 모션 
 
 서버: `connect_jobs.execute`가 `personal_ai` 이벤트(approval → running → done/failed, 과제 ID · 공급자 · PC 이름만)를 보내고 `/ws/events`는 `owner`가 본인일 때만 전달한다. 프롬프트와 답변은 싣지 않는다.
 
+## 1.14.0 추가 · 빈도와 거리로 정한 시간
+
+| 상황 | 시간 | 방식 |
+|---|---|---|
+| 입력 · 표 행 · 탭 · 상태 필터 | 즉시~150ms (`--dur-fast`, `duration-fast`) | 배경 · 색만 바뀐다 |
+| 툴팁 · 상태 표시 | 150ms | 투명도 |
+| 드롭다운 · 메뉴 | 열기 250ms · 닫기 150ms (`--dur-menu-in/out`) | 버튼 쪽에서 짧게 |
+| 모달 · 상세 패널 | 열기 350~400ms · 닫기 250ms (`--dur-panel-in/out`) | 모달은 scale 0.98 + 8px, float 그림자 |
+| 새 의견 · 끝난 작업 | 즉시 켜지고 1.2초에 사라짐 (`.is-changed`) | 바뀐 행만 한 번, 「새 의견」 글자가 남는다 |
+
+- 숫자 굴리기는 없앴다(`AnimatedNumber`는 최종값을 바로 그리고 바뀐 순간에만 `num-tick`).
+- 무한 장식(병목 사선 흐름, AI 글자 반짝임)은 없앴다. 진행 중임을 알리는 막대 · 점 · 궤도는 남긴다(모션 감소면 멈춘 모양).
+- 화면 안 이동은 `revealElement()`(lib/motion.ts): 모션 감소면 미끄러지지 않고 바로 옮기고 초점도 옮긴다.
+- 터치에서 hover 가 남지 않게 tailwind `hoverOnlyWhenSupported`.
+
 ## 시각화 점검 결과 (2026-12-13, 모의 데이터)
 
 | 화면 | 부족했던 점 | 이번 변경 | 남은 일 |

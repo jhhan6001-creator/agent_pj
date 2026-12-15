@@ -11,7 +11,7 @@ const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 const fmt = (d: string) => { const t = new Date(d + "T00:00:00"); return `${t.getMonth() + 1}/${t.getDate()}(${DOW[t.getDay()]})`; };
 const addDays = (d: string, n: number) => { const t = new Date(d + "T00:00:00"); t.setDate(t.getDate() + n); return t.toLocaleDateString("sv-SE"); };
 const STATE: Record<AnnualRow["status"], { label: string; cls: string; shape: "run" | "warn" | "ok" }> = {
-  active: { label: "진행 중", cls: "text-[#73B956]", shape: "run" },
+  active: { label: "진행 중", cls: "text-run", shape: "run" },
   delayed: { label: "병목·지연", cls: "text-amber-300", shape: "warn" },
   done: { label: "완료", cls: "text-zinc-400", shape: "ok" },
 };
@@ -98,7 +98,7 @@ export default function RangeSummary({ start, end, x, y, pid, mobile, onClose, o
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {error && <p className="px-4 py-3 text-sm text-[#E94F45]">{error}</p>}
+        {error && <p className="px-4 py-3 text-sm text-danger">{error}</p>}
         {!error && (!events || !rows) && <p className="px-4 py-3 text-sm text-zinc-400">기간 정보를 모으는 중…</p>}
         {events && rows && <>
           <h4 className="px-4 pb-1 pt-3 text-xs font-medium text-zinc-400">남은 업무</h4>
@@ -140,7 +140,7 @@ export default function RangeSummary({ start, end, x, y, pid, mobile, onClose, o
             <h4 className="px-4 pb-1 pt-4 text-xs font-medium text-zinc-400">열린 병목·지연</h4>
             <ul className="pb-2">{blocks.map((b) => (
               <li key={b.id} className="flex items-start gap-2 border-t border-line px-4 py-1.5 text-sm">
-                <StatusMark shape="warn" className={`mt-1.5 ${b.extendedProps.alert === "red" ? "text-[#E94F45]" : "text-amber-300"}`} />
+                <StatusMark shape="warn" className={`mt-1.5 ${b.extendedProps.alert === "red" ? "text-danger" : "text-amber-300"}`} />
                 <span className="min-w-0 flex-1 text-zinc-200">{b.title}{b.extendedProps.project_name ? <span className="text-xs text-zinc-400"> · {b.extendedProps.project_name}</span> : null}</span>
               </li>))}
             </ul>

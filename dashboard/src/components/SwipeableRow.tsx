@@ -12,7 +12,7 @@ export const startsAtEdge = (x: number, width: number = typeof window === "undef
   x < EDGE_PX || x > width - EDGE_PX;
 
 export interface SwipeAction { label: string; tone?: "ok" | "warn" | "info"; run: () => void }
-const TONE: Record<string, string> = { ok: "bg-[#01B2BA] text-[#021314]", warn: "bg-[#F59E0B] text-[#1A1003]", info: "bg-[#73B956] text-[#0B1406]" };
+const TONE: Record<string, string> = { ok: "bg-brand text-[#021314]", warn: "bg-warn text-[#1A1003]", info: "bg-run text-[#0B1406]" };
 
 /** 가로 이동량 → 표시 위치 (임계값 이후는 저항감) — 순수 함수 */
 export function dampen(dx: number, threshold = SWIPE_THRESHOLD): number {

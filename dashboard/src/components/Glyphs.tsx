@@ -125,7 +125,7 @@ export function RoleIcon({ role, size = 16, className = "text-zinc-400" }: { rol
 
 /** 과제 목록의 상태 기호: 실행 중 ◆ · 승인 대기 ■ · 보완 필요 ▲ · 정상 ● · 아이디어방 ○ */
 export function ProjectMark({ signal, busy, hollow = false }: { signal?: string; busy?: boolean; hollow?: boolean }) {
-  if (busy) return <StatusMark shape="run" live className="text-[#73B956]" title="실행 중" />;
+  if (busy) return <StatusMark shape="run" live className="text-run" title="실행 중" />;
   if (hollow) return <StatusMark shape="idle" className="text-zinc-500" title="아이디어방" />;
   if (signal === "gate_waiting") return <StatusMark shape="stop" className="text-rose-500" title="팀장 승인 대기" />;
   if (signal === "review_rejected") return <StatusMark shape="warn" className="text-amber-500" title="보완 필요" />;
@@ -134,6 +134,6 @@ export function ProjectMark({ signal, busy, hollow = false }: { signal?: string;
 
 /** 병목·지연 표시: 빨강(팀장 개입·예정일 초과)은 ■, 그 외는 ▲ */
 export function BottleneckMark({ red, title }: { red?: boolean; title?: string }) {
-  return <StatusMark shape={red ? "stop" : "warn"} className={red ? "text-[#E94F45]" : "text-[#F59E0B]"}
+  return <StatusMark shape={red ? "stop" : "warn"} className={red ? "text-danger" : "text-warn"}
     title={title || (red ? "병목 · 팀장 개입 필요" : "병목·지연")} />;
 }

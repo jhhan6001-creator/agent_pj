@@ -42,8 +42,8 @@ export function addDays(base: string, n: number): string {
 
 function Kpi({ label, value, tone = "text-white", sub, onClick }: { label: string; value: number; tone?: string; sub?: string; onClick: () => void }) {
   return (
-    <button onClick={onClick} className="flex min-h-[5.2rem] flex-col justify-center px-4 py-3 text-left transition-colors active:bg-[#1C1C21]">
-      <span className="flex items-center gap-1 text-sm text-[#A1A1AA]">{label}<ArrowUpRight className="h-3.5 w-3.5 text-zinc-500" /></span>
+    <button onClick={onClick} className="flex min-h-[5.2rem] flex-col justify-center px-4 py-3 text-left transition-colors active:bg-press">
+      <span className="flex items-center gap-1 text-sm text-fg-muted">{label}<ArrowUpRight className="h-3.5 w-3.5 text-zinc-500" /></span>
       <span className="flex items-baseline gap-2">
         <AnimatedNumber value={value} className={`font-mono text-[1.75rem] font-semibold leading-tight tabular-nums transition-colors duration-300 ${tone}`} />
         {sub && <span className="truncate text-xs text-zinc-400">{sub}</span>}
@@ -54,13 +54,13 @@ function Kpi({ label, value, tone = "text-white", sub, onClick }: { label: strin
 
 function SecH({ children, count }: { children: string; count: number }) {
   return (
-    <div className="flex min-h-[2.6rem] items-center gap-2 border-b border-line px-4 text-xs font-semibold uppercase tracking-wide text-[#A1A1AA]">
+    <div className="flex min-h-[2.6rem] items-center gap-2 border-b border-line px-4 text-xs font-semibold uppercase tracking-wide text-fg-muted">
       {children}<span className="mono font-normal normal-case">{count}</span>
     </div>
   );
 }
 
-const rowCls = "flex min-h-[64px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-[#1C1C21]";
+const rowCls = "flex min-h-[64px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors active:bg-press";
 
 export default function MobileStatusHome({ projects, segments, pending, bn, telemetry, pulse, progress, setInspect, onOpen, toast, refresh, top }: {
   projects: Project[]; segments: ProjectSegments[]; pending: PendingAction[]; bn: BnList | null; telemetry: AgentTelemetry | null;
@@ -145,7 +145,7 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
       {runningN > 0 && (
         <button onClick={() => setInspect("agent_runs")}
           className="flex min-h-[44px] w-full items-center gap-2 border-b border-[#1E3A8A]/60 bg-[#0B1220] px-4 text-left text-sm text-[#BFDBFE]">
-          <span className="h-2 w-2 shrink-0 live-dot rounded-full bg-[#73B956]" />
+          <span className="h-2 w-2 shrink-0 live-dot rounded-full bg-run" />
           <span className="shrink-0 font-semibold">AI 작업 {runningN}건 실행 중</span>
           <span className="min-w-0 flex-1 truncate text-xs text-[#93C5FD]">{clean(lastMsg?.message)}</span>
           <ChevronRight className="h-4 w-4 shrink-0" />
@@ -155,21 +155,21 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
         <Kpi label="정식 과제" value={active.length} onClick={() => setInspect("active_projects")}
           sub={segments.some((s) => s.rejections) ? `보완 ${segments.reduce((n, s) => n + s.rejections, 0)}` : undefined} />
         <Kpi label="승인·보완" value={pending.length} onClick={() => setInspect("pending_actions")}
-          tone={pending.some((p) => p.kind === "gate") ? "text-[#E94F45]" : "text-white"} />
+          tone={pending.some((p) => p.kind === "gate") ? "text-danger" : "text-white"} />
       </div>
       <div className="grid grid-cols-2 divide-x divide-line border-b border-line">
         <Kpi label="아이디어방" value={ideas.length} onClick={() => setInspect("idea_rooms")} />
         {can("view_milestones_meetings")
           ? <Kpi label="병목·지연" value={bn?.summary.open ?? 0} onClick={() => setInspect("bottlenecks")}
-            tone={bn?.summary.alert ? "text-[#E94F45]" : bn?.summary.open ? "text-[#F59E0B]" : "text-white"}
+            tone={bn?.summary.alert ? "text-danger" : bn?.summary.open ? "text-warn" : "text-white"}
             sub={bn?.summary.open ? `최장 D+${bn.summary.max_days}` : undefined} />
-          : <Kpi label="AI 작업" value={runningN} onClick={() => setInspect("agent_runs")} tone={runningN ? "text-[#73B956]" : "text-white"} />}
+          : <Kpi label="AI 작업" value={runningN} onClick={() => setInspect("agent_runs")} tone={runningN ? "text-run" : "text-white"} />}
       </div>
 
       <div className="flex border-b border-line" role="tablist" aria-label="보기 전환">
         {([["projects", "과제"], ["team", "팀원활동"], ["ai", "AI작업"]] as [Tab, string][]).map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-            className={`min-h-[44px] flex-1 border-b-2 text-sm transition-colors active:bg-[#1C1C21] ${
+            className={`min-h-[44px] flex-1 border-b-2 text-sm transition-colors active:bg-press ${
               tab === id ? "border-brand font-semibold text-zinc-50" : "border-transparent text-zinc-400"}`}>{label}</button>
         ))}
       </div>
@@ -180,7 +180,7 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
             {CHIPS.map((c) => (
               <button key={c.id} onClick={() => setChip(c.id)} aria-pressed={chip === c.id}
                 className={`min-h-[36px] shrink-0 snap-start rounded-sm border px-3 text-sm transition-colors ${
-                  chip === c.id ? "border-zinc-200 bg-zinc-100 text-zinc-900" : "border-line-strong text-zinc-300 active:bg-[#1C1C21]"}`}>
+                  chip === c.id ? "border-zinc-200 bg-zinc-100 text-zinc-900" : "border-line-strong text-zinc-300 active:bg-press"}`}>
                 {c.label}
               </button>
             ))}
@@ -195,7 +195,7 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
               <div className="divide-y divide-line">
                 {pendingShown.map((a) => pendingRow(a, a.project_id, (
                   <button className={rowCls} onClick={() => onOpen(a.project_id)}>
-                    <StatusMark shape={a.kind === "gate" ? "stop" : "warn"} className={a.kind === "gate" ? "text-[#E94F45]" : "text-amber-500"} title={a.kind === "gate" ? "팀장 승인 필요" : "확인 필요"} />
+                    <StatusMark shape={a.kind === "gate" ? "stop" : "warn"} className={a.kind === "gate" ? "text-danger" : "text-amber-500"} title={a.kind === "gate" ? "팀장 승인 필요" : "확인 필요"} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-base text-zinc-100">{a.project_name}</span>
                       <span className="block truncate text-xs text-zinc-400">{a.label}{a.issue ? ` · ${clean(a.issue)}` : ""}</span>

@@ -33,14 +33,14 @@ export default function AiQuickSheet({ onOpenFull }: { onOpenFull: () => void })
   useEffect(() => { if (open) load(); }, [open, load]);
   if (!allowed) return null;
   const view = connectView(data, error === SESSION_EXPIRED ? "" : error, expired || error === SESSION_EXPIRED);
-  const dot = view.kind === "online" ? <StatusMark shape="ok" className="text-[#01B2BA]" />
+  const dot = view.kind === "online" ? <StatusMark shape="ok" className="text-brand" />
     : view.kind === "expired" || view.kind === "error" ? <StatusMark shape="warn" className="text-amber-500" />
       : <StatusMark shape="idle" className="text-zinc-500" />;
 
   return (
     <>
       <button onClick={() => setOpen(true)} aria-label={`내 AI 연결: ${view.label}`}
-        className="touch flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-line-strong px-2 text-xs text-zinc-200 active:bg-[#1C1C21]">
+        className="touch flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-line-strong px-2 text-xs text-zinc-200 active:bg-press">
         <span className="font-mono text-[0.7rem] font-semibold tracking-tight text-zinc-300">AI</span>{dot}
         <span className="max-w-[5.5rem] truncate">{view.kind === "online" || view.kind === "offline" ? view.host : view.kind === "none" ? "PC 없음" : view.kind === "expired" ? "세션 만료" : view.kind === "loading" ? "…" : view.kind === "forbidden" ? "권한 없음" : "확인"}</span>
       </button>
@@ -63,7 +63,7 @@ export default function AiQuickSheet({ onOpenFull }: { onOpenFull: () => void })
             <div key={d.id} className="space-y-2 px-4 py-3">
               {/* 1열 스택: 상태 + 이름 / 버전·확인 시각 / 현재 작업 */}
               <div className="flex items-center gap-2 text-base">
-                <StatusMark shape={d.online ? "ok" : "idle"} className={d.online ? "text-[#01B2BA]" : "text-zinc-500"} />
+                <StatusMark shape={d.online ? "ok" : "idle"} className={d.online ? "text-brand" : "text-zinc-500"} />
                 <span className="min-w-0 flex-1 truncate font-semibold text-zinc-100">{d.hostname}</span>
                 <span className={`text-sm ${d.online ? "text-[#67D4D9]" : "text-zinc-400"}`}>{d.online ? "온라인" : "오프라인"}</span>
               </div>
@@ -84,7 +84,7 @@ export default function AiQuickSheet({ onOpenFull }: { onOpenFull: () => void })
             <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             PC 연결 변경은 PC 화면에서만 할 수 있습니다.
           </div>
-          <button className="touch flex w-full items-center gap-2 px-4 py-3 text-left text-sm text-zinc-200 active:bg-[#1C1C21]" onClick={() => { setOpen(false); onOpenFull(); }}>
+          <button className="touch flex w-full items-center gap-2 px-4 py-3 text-left text-sm text-zinc-200 active:bg-press" onClick={() => { setOpen(false); onOpenFull(); }}>
             <span className="flex-1">내 AI 연결 전체 화면</span><ChevronRight className="h-4 w-4 text-zinc-400" />
           </button>
         </div>

@@ -92,14 +92,14 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
   };
 
   const head = (c: DeckCard) => c.kind === "gate"
-    ? <><StatusMark shape="stop" className="text-[#E94F45]" />팀장 승인 대기</>
+    ? <><StatusMark shape="stop" className="text-danger" />팀장 승인 대기</>
     : c.kind === "review" ? <><StatusMark shape="warn" className="text-amber-500" />보완 필요 · 확인</>
-      : <><StatusMark shape={c.b.alert === "red" ? "stop" : "warn"} className={c.b.alert === "red" ? "text-[#E94F45]" : "text-amber-500"} />병목 확인 · {c.b.d_label}</>;
+      : <><StatusMark shape={c.b.alert === "red" ? "stop" : "warn"} className={c.b.alert === "red" ? "text-danger" : "text-amber-500"} />병목 확인 · {c.b.d_label}</>;
 
   return (
     <>
       <button onClick={() => { setSkipped([]); setOpen(true); }}
-        className="flex min-h-[48px] w-full items-center gap-3 border-b border-line px-4 text-left active:bg-[#1C1C21]">
+        className="flex min-h-[48px] w-full items-center gap-3 border-b border-line px-4 text-left active:bg-press">
         <Inbox className="h-5 w-5 shrink-0 text-zinc-300" />
         <span className="min-w-0 flex-1"><span className="block text-base font-semibold text-zinc-100">오늘의 판단함</span>
           <span className="block truncate text-xs text-zinc-400">한 장씩 넘기며 승인 · 보완 요청 · 병목 확인</span></span>
