@@ -1,9 +1,9 @@
 // v0.85 리서치 · 근거 DB — 공용 하위 탭: 문헌·자료 | 설계·검토 기준 | 표준 레퍼런스 과제
-//   문헌·자료: Researcher 서브에이전트가 수집·검증한 문헌·특허·데이터시트·사내 RAG 근거 (Evidence Grade 필터)
+//   문헌·자료: Researcher 서브에이전트가 수집·검증한 문헌·특허·데이터시트·사내 RAG 근거 (근거 등급 필터)
 //   설계·검토 기준 · 표준 레퍼런스 과제: 팀원 전원 열람·제안, 최종 확정/삭제는 팀장
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
-import { api, type EvidenceList, type Project } from "../api/client";
+import { api, type EvidenceList, type Project, projectLabel } from "../api/client";
 import DesignRules from "../components/DesignRules";
 import ReferenceCases from "../components/ReferenceCases";
 import { EvidenceTable, SOURCE_LABEL } from "../components/Workspace";
@@ -11,9 +11,9 @@ import { Card, Kpi, PageHeader } from "../components/ui";
 
 type Tab = "docs" | "rules" | "reference";
 const TABS: { id: Tab; label: string; desc: string }[] = [
-  { id: "docs", label: "문헌·자료", desc: "AI 가 모으고 등급을 매긴 논문 · 특허 · 데이터시트 · 사내 리포트 근거입니다." },
-  { id: "rules", label: "설계·검토 기준", desc: "팀 고유의 필수 설계 제약과 체크리스트입니다. 누구나 제안하고, 팀장이 확정합니다." },
-  { id: "reference", label: "표준 레퍼런스 과제", desc: "완료된 우수 과제의 기획 구조 · 작업 분해 · 실제 일정 기준선입니다." },
+  { id: "docs", label: "문헌·자료", desc: "AI가 모으고 등급을 매긴 근거" },
+  { id: "rules", label: "설계·검토 기준", desc: "팀 설계 제약 · 체크리스트" },
+  { id: "reference", label: "표준 레퍼런스 과제", desc: "완료 과제 기준선" },
 ];
 const tabFromHash = (): Tab => {
   const sub = location.hash.replace(/^#research\/?/, "");
@@ -66,24 +66,21 @@ function EvidenceTab({ projects, tick, onOpen }: {
   const s = data?.summary ?? {};
   return (
     <div className="space-y-5">
-      <p className="text-xs leading-relaxed text-zinc-400">
-        A 는 동료심사 논문·공식 데이터시트·공식 규제 문서, B 는 특허·App Note·사내 검증 리포트, C 는 일반 웹·추정치입니다.
-      </p>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label="Grade A" value={s.A ?? 0} sub="논문 · 공식 데이터시트 · 규제 문서" />
-        <Kpi label="Grade B" value={s.B ?? 0} sub="특허 · App Note · 사내 리포트" />
-        <Kpi label="Grade C" value={s.C ?? 0} tone={(s.C ?? 0) > 0 ? "text-amber-300/90" : "text-zinc-100"} sub="기술 검토 시 주의" />
+        <Kpi label="A등급" value={s.A ?? 0} sub="논문 · 데이터시트 · 규제 문서" />
+        <Kpi label="B등급" value={s.B ?? 0} sub="특허 · App Note · 사내 리포트" />
+        <Kpi label="C등급" value={s.C ?? 0} tone={(s.C ?? 0) > 0 ? "text-amber-300/90" : "text-zinc-100"} sub="일반 웹 · 추정치, 검토 시 주의" />
         <Kpi label="출처 미확인" value={s.unverified ?? 0} sub={verified ? "검증 통과만 보는 중" : "목록에 흐리게 표시"} />
       </div>
       <Card>
         <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
           <select className="input w-60" value={pid} onChange={(e) => setPid(e.target.value)}>
             <option value="">전체 과제</option>
-            {projects.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_code ? `${p.project_code} ` : ""}{p.project_name}</option>)}
+            {projects.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
           </select>
           <div className="flex rounded-sm border border-line p-0.5">
             {GRADES.map((g) => (
-              <button key={g || "all"} onClick={() => setGrade(g)} className={`seg px-2.5 py-1 text-xs ${grade === g ? "seg-on" : ""}`}>{g || "전체"}</button>
+              <button key={g || "all"} onClick={() => setGrade(g)} className={`seg px-2.5 py-1 text-xs ${grade === g ? "seg-on" : ""}`}>{g ? `${g}등급` : "전체 등급"}</button>
             ))}
           </div>
           <select className="input w-36" value={stype} onChange={(e) => setStype(e.target.value)}>

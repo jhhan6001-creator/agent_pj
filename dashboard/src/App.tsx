@@ -1,5 +1,5 @@
 // v0.91: 모바일(<768px) 자동 전환 · 복귀 자동 재동기화 · 5초 실행 취소 · Cloudflare 세션 만료 배너
-// v0.85 이지템 선행연구팀 AX — 현황 홈(드릴다운 인스펙터) · 일정·병목 달력 · 과제 워크스페이스 · 리서치·근거 DB · 지식·기준 관리 · 내 AI 연결
+// v0.85 이지템 선행연구팀 AX — 현황 홈(드릴다운 인스펙터) · 일정 및 달력 · 과제 워크스페이스 · 리서치·근거 DB · 지식·기준 관리 · 내 AI 연결
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, useEventStream, type BusEvent, type ExecEvent, type Health, type Project } from "./api/client";
 import AppShell, { hashToRoute, routeToHash, type Route } from "./layouts/AppShell";

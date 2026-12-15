@@ -36,7 +36,7 @@ IMPROVER_PROMPT = """\
 
 - RETRIEVAL: 사내 지식창고(RAG)에 관련 문서가 있는데 못 찾았거나, 잘못된/구버전 청크가 검색됨
   → synonyms 에 검색어 확장 동의어·약어 (예: GaN → 질화갈륨, gallium nitride)
-- RESEARCH: Grade C 출처 남발, 핵심 논문·데이터시트 누락, 최신성 부족
+- RESEARCH: C등급 출처 남발, 핵심 논문·데이터시트 누락, 최신성 부족
   → research_query_hint 에 Lead Researcher 가 반드시 찾아야 할 자료/검증 기준 한 문장
 - PLANNING: 불필요한 작업(예: 회로 과제에 기구 작업), 작업 누락, 부품 수급·실험 일정 과소/과대 추정
   → wbs_note 에 트랙 표준 작업분해 주의점 한 문장, 일정이 문제면 schedule_factor (1.0 = 그대로)

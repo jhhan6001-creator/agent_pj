@@ -36,7 +36,7 @@ SYNTH_ADDENDUM = """
 - <evidence_matrix> 의 검증된 근거(E번호)만 근거로 쓴다. 문장마다 (E3) 처럼 근거 번호를 단다.
 - 보고서 구성: 1) 과제 필요성(Why Now) 2) 배경·기존 기술 한계 3) RQ 별 문헌 근거 요약(정량 값 포함)
   4) 특허·규제 경계 5) 부품·기술 시사점 6) 근거 공백과 추가 조사 계획.
-- Grade C 근거만으로 결론을 내리지 않는다. 근거가 없는 내용은 [추정] 또는 [근거 없음] 으로 표시한다.
+- C등급 근거만으로 결론을 내리지 않는다. 근거가 없는 내용은 [추정] 또는 [근거 없음] 으로 표시한다.
 - Evidence Matrix 표는 시스템이 보고서 끝에 자동으로 붙이므로 본문에 다시 그리지 않는다."""
 
 
@@ -138,7 +138,7 @@ class LeadResearcher:
         ok = [r for r in rows if r.get("verified_by_sub_verifier")]
         order = {"A": 0, "B": 1, "C": 2}
         ok.sort(key=lambda r: (order.get(r["evidence_grade"], 3), r["rq_topic"]))
-        lines = [f"- E{i} [Grade {r['evidence_grade']}] ({r['source_type']}: {r['source_ref']}) RQ: {r['rq_topic']} — "
+        lines = [f"- E{i} [{r['evidence_grade']}등급] ({r['source_type']}: {r['source_ref']}) RQ: {r['rq_topic']} — "
                  f"{r['claim_summary']}" + (f" | 정량: {r['quantitative_data']}" if r['quantitative_data'] else "")
                  for i, r in enumerate(ok, 1)]
         return ("<research_questions>\n" + "\n".join(f"- {q}" for q in questions) + "\n</research_questions>\n\n"

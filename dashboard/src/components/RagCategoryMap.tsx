@@ -63,7 +63,7 @@ export default function RagCategoryMap({ tick, projects, toast }: {
   const setCategory = async (d: RagCatalogDoc, category: string) => {
     try { await api.ragCategory(d.doc_id, category); toast("카테고리를 바꿨습니다.", "ok"); load(false); } catch (e: any) { toast(e.message, "err"); }
   };
-  const projName = (id: string) => (id === "GLOBAL" ? "공용" : projects.find((p) => p.project_id === id)?.project_name ?? id);
+  const projName = (id: string) => (id === "GLOBAL" ? "공용" : projects.find((p) => p.project_id === id)?.project_name ?? "제목 미정 과제");
 
   const maxDocs = Math.max(1, ...(stats?.cells.map((c) => c.docs) ?? [1]));
   const editable = can("edit_delete_rag");

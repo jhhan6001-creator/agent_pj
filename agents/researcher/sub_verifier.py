@@ -99,7 +99,7 @@ def matrix_markdown(rows: list[dict[str, Any]], gaps: list[str] | None = None) -
     order = {"A": 0, "B": 1, "C": 2}
     ok.sort(key=lambda r: (order.get(r["evidence_grade"], 3), r["rq_topic"]))
     out = ["", "## Evidence Matrix (근거 검증 결과)", "",
-           "sub_verifier 가 출처 실존과 수치 일치를 점검한 결과다. Grade C 는 리뷰어 주의 대상이다.", "",
+           "sub_verifier 가 출처 실존과 수치 일치를 점검한 결과다. C등급은 리뷰어 주의 대상이다.", "",
            "| # | 등급 | RQ | 주장 | 정량 값 | 출처 유형 | 출처 |", "|---|---|---|---|---|---|---|"]
 
     def cell(v: Any) -> str:
