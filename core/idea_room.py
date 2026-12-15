@@ -373,7 +373,7 @@ def install_idea_room(app: Any, *, engine: Any, settings: Any, ensure_visible: C
             return {"ready": False, "reason": "no_pc", "label": "내 AI 연결에서 PC와 GPT · Claude 구독을 먼저 연결하세요."}
         with closing(connect(settings.db_path)) as conn:
             auto = device == AUTO_ROUTE
-            if auto:  # 1.16.0 켜진 내 기기 자동 배정: 지금 맡을 기기(없으면 최근 접속 기기)로 표시
+            if auto:  # 1.17.0 켜진 내 기기 자동 배정: 지금 맡을 기기(없으면 최근 접속 기기)로 표시
                 ready = online_devices(conn, email, OFFLINE_AFTER)
                 last = conn.execute("SELECT id FROM connect_devices WHERE email=? ORDER BY seen DESC LIMIT 1", (email,)).fetchone()
                 device = ready[0]["id"] if ready else (last["id"] if last else "")

@@ -31,7 +31,7 @@ class CheckRequest(BaseModel):
 
 CHECK_LABEL = {"codex": "GPT", "claude": "Claude"}
 PC_RECONNECT_REQUIRED = "@reconnect"
-# Platform 1.16.0 멀티 디바이스: 사용 PC 대신 「켜진 내 기기 자동 배정」. 본인 기기끼리만 고른다.
+# Platform 1.17.0 멀티 디바이스: 사용 PC 대신 「켜진 내 기기 자동 배정」. 본인 기기끼리만 고른다.
 AUTO_ROUTE = "@auto"
 QUEUE_POLL_S = 2.0
 TEAM_PASS_S = 30 * 60
@@ -329,7 +329,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         email = owner(request)
         with closing(connect(db)) as conn, jobs.lock, conn:
             if device == AUTO_ROUTE:
-                # 1.16.0: 켜진 내 기기로 자동 배정. 기기별 자동 실행 동의는 그대로 둔다.
+                # 1.17.0: 켜진 내 기기로 자동 배정. 기기별 자동 실행 동의는 그대로 둔다.
                 conn.execute("INSERT OR REPLACE INTO connect_route VALUES (?,?)", (email, AUTO_ROUTE))
                 return {"ok": True}
             if device:
@@ -584,7 +584,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 
-    # ------------------------------------------------------------ 1.16.0 대기열 · 팀 엔진 수동 실행
+    # ------------------------------------------------------------ 1.17.0 대기열 · 팀 엔진 수동 실행
     with closing(connect(db)) as conn, conn:
         conn.executescript("""
             CREATE TABLE IF NOT EXISTS team_engine_passes(
@@ -672,7 +672,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             with conn:
                 if job.ax_consent:
                     conn.execute("INSERT OR REPLACE INTO connect_consent VALUES (?,1)", (row["id"],))
-                # 1.16.0: 이미 다른 내 기기를 쓰고 있으면 두 기기 모두 쓰도록 자동 배정으로 바꾼다.
+                # 1.17.0: 이미 다른 내 기기를 쓰고 있으면 두 기기 모두 쓰도록 자동 배정으로 바꾼다.
                 cur = prefs.selected_pc(row["email"])
                 other = cur not in ("", PC_RECONNECT_REQUIRED, AUTO_ROUTE, row["id"]) and conn.execute(
                     "SELECT 1 FROM connect_devices WHERE id=? AND email=?", (cur, row["email"])).fetchone()

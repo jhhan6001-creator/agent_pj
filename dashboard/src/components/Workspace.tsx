@@ -88,14 +88,14 @@ export function BriefView({ brief, tracks }: { brief: Brief; tracks: TrackInfo[]
             const start = Math.max(1, w.start_week ?? 1);
             const dur = Math.max(1, w.duration_weeks ?? 1);
             return (
-              <div key={i} className="grid grid-cols-[minmax(160px,1fr)_2fr] items-center gap-3 text-xs">
-                <div className="truncate" title={w.deliverable}>
+              <div key={i} className="grid grid-cols-1 items-center gap-1.5 text-xs sm:grid-cols-[minmax(160px,1fr)_2fr] sm:gap-3">
+                <div className="break-keep text-zinc-200 sm:truncate" title={w.deliverable}>
                   {w.name} {w.discipline && <span className="text-zinc-400">· {w.discipline}</span>}
                 </div>
-                <div className="relative h-4 rounded-sm bg-ink-800">
-                  <div className="absolute top-0 h-4 rounded-sm bg-zinc-500/70"
+                <div className="relative h-4 rounded-full bg-ink-800 sm:rounded-sm">
+                  <div className="absolute top-0 h-4 rounded-full bg-[#01B2BA]/60 sm:rounded-sm sm:bg-zinc-500/70"
                     style={{ left: `${((start - 1) / weeks) * 100}%`, width: `${(dur / weeks) * 100}%` }} />
-                  <span className="num absolute right-1 top-0 text-xs leading-4 text-zinc-400">W{start}–{start + dur - 1}</span>
+                  <span className="num absolute right-1.5 top-0 text-[11px] leading-4 text-zinc-300">W{start}–{start + dur - 1}</span>
                 </div>
               </div>
             );

@@ -17,7 +17,9 @@ const JOB: Record<string, string> = {
   quota: "GPT 한도 도달", failed: "실행 실패", complete: "답변 도착",
 };
 
-export default function AiQuickSheet({ onOpenFull }: { onOpenFull: () => void }) {
+export default function AiQuickSheet({ onOpenFull, compact = false, connected = true, mock = false }: {
+  onOpenFull: () => void; compact?: boolean; connected?: boolean; mock?: boolean;
+}) {
   const { me, can } = useAuth();
   const expired = useSessionExpired();
   const [open, setOpen] = useState(false);
@@ -31,7 +33,16 @@ export default function AiQuickSheet({ onOpenFull }: { onOpenFull: () => void })
   }, [allowed]);
   useEffect(() => { load(); const t = window.setInterval(load, 30000); return () => window.clearInterval(t); }, [load]);
   useEffect(() => { if (open) load(); }, [open, load]);
-  if (!allowed) return null;
+  if (!allowed) {
+    if (!compact) return null;
+    return (
+      <span className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 text-xs text-zinc-300"
+        title="실시간 연결 상태" aria-label={connected ? "실시간 연결됨" : "재연결 중"}>
+        <span className={`h-2 w-2 rounded-full ${connected ? "bg-emerald-400" : "live-dot bg-amber-400"}`} />
+        {mock ? "모의" : connected ? "LIVE" : "재연결"}
+      </span>
+    );
+  }
   const view = connectView(data, error === SESSION_EXPIRED ? "" : error, expired || error === SESSION_EXPIRED);
   const dot = view.kind === "online" ? <StatusMark shape="ok" className="text-brand" />
     : view.kind === "expired" || view.kind === "error" ? <StatusMark shape="warn" className="text-amber-500" />
@@ -40,9 +51,18 @@ export default function AiQuickSheet({ onOpenFull }: { onOpenFull: () => void })
   return (
     <>
       <button onClick={() => setOpen(true)} aria-label={`내 AI 연결: ${view.label}`}
-        className="touch flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-line-strong px-2 text-xs text-zinc-200 active:bg-press">
-        <span className="font-mono text-[0.7rem] font-semibold tracking-tight text-zinc-300">AI</span>{dot}
-        <span className="max-w-[5.5rem] truncate">{view.kind === "online" || view.kind === "offline" ? view.host : view.kind === "none" ? "PC 없음" : view.kind === "expired" ? "세션 만료" : view.kind === "loading" ? "…" : view.kind === "forbidden" ? "권한 없음" : "확인"}</span>
+        className={compact
+          ? "inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.05] px-2.5 text-xs text-zinc-200 transition-transform active:scale-95 active:bg-white/[0.1]"
+          : "touch flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-line-strong px-2 text-xs text-zinc-200 active:bg-press"}>
+        {compact && (
+          <span className={`h-2 w-2 shrink-0 rounded-full ${connected ? "bg-emerald-400" : "live-dot bg-amber-400"}`}
+            title={connected ? "실시간 연결됨" : "재연결 중"} />
+        )}
+        <span className="font-mono text-[0.72rem] font-semibold tracking-tight text-zinc-200">AI</span>{dot}
+        {!compact && (
+          <span className="max-w-[5.5rem] truncate">{view.kind === "online" || view.kind === "offline" ? view.host : view.kind === "none" ? "PC 없음" : view.kind === "expired" ? "세션 만료" : view.kind === "loading" ? "…" : view.kind === "forbidden" ? "권한 없음" : "확인"}</span>
+        )}
+        {compact && mock && <span className="text-[10px] text-amber-300">모의</span>}
       </button>
       <MobileBottomSheet open={open} onClose={() => setOpen(false)} title="내 AI 연결" kicker="빠른 확인">
         <div className="divide-y divide-line">

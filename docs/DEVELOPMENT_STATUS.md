@@ -2,7 +2,14 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
-## 2026-12-15 KST · Claude Code · 내 기기 연결(멀티 디바이스) (Platform 1.16.0)
+## 2026-12-15 KST · Claude Code · 1.17.0 통합 (멀티 디바이스 + 모바일 개편)
+
+브랜치 `claude/project-thread-8qw268`, 기준 커밋 `8ffd840`(main, PR 53). 사용자 요청으로 PR 54(멀티 디바이스)와 PR 55(`docs/mobile-ui-ux-overhaul` `cbbe096`, 모바일 개편)를 한 브랜치로 합치고 Platform 1.16.0 → **1.17.0**으로 올렸다. 1.16.0은 배포되지 않았다. Engine 2.6.1 · Connect 0.10.3 그대로. 아래 두 항목이 각 작업의 기록이다.
+
+- 병합: 소스 충돌 없음. 충돌은 dist 번들 · 이력 · 현황 문서뿐이라 dist는 다시 빌드하고 문서는 두 항목을 모두 남겼다. 두 PR이 모두 `tests/test_platform_1160.py`를 만들어 멀티 디바이스 쪽을 `tests/test_platform_1170_multi_device.py`로 옮겼다.
+- 데스크톱 UI 전면 개편 스레드의 작업은 아직 GitHub에 없어 이 통합에 포함되지 않았다. 올라오면 같은 1.17.0 브랜치에 합친다.
+
+## 2026-12-15 KST · Claude Code · 내 기기 연결(멀티 디바이스) (1.16.0으로 작성 → 1.17.0에 통합)
 
 브랜치 `claude/project-thread-8qw268`, 기준 커밋 `8ffd840`(main, PR 53). Engine 2.6.1 · Connect 0.10.3 그대로(PC 프로그램 변경 없음). 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.16.0, [ADR 017](adr/017-multi-device-connect.md).
 
@@ -12,6 +19,13 @@
 - 모의 실행: `run.py --mode api --mock` + Playwright 응답 가로채기(합성 기기 3대 · 대기 요청 1건)로 내 AI 연결 › 내 PC 1440px · 390px 확인. 가로 넘침 0, 콘솔 오류 0, 기기 카드 axe WCAG 2.2 AA 위반 0. 화면은 프로젝트 파일 `ui-ux/platform_1_16/`.
 - 미검증: 실제 PC 두 대에서 자동 배정 · 승인 창 · 결과 전송, 실제 팀 엔진 비용 발생 경로, 서버 재시작 시 대기 요청 소실(설계상 메모리 보관), 운영 배포.
 - 다음 행동: 병합 · 배포 후 /health 1.16.0 → PC 두 대에 Connect 등록 · 구독 로그인 → 내 PC 탭에서 자동 배정이 켜졌는지 → 한 대를 끈 채 아이디어방 초안 요청이 다른 기기로 가는지 → 둘 다 끈 채 과제 실행 → 「켜진 내 기기를 기다리는 중」 → 한 대를 켜면 이어지는지 확인. UI 개편 PR과 번호가 겹치면 나중에 병합하는 쪽이 Platform 번호를 올린다.
+## 2026-12-15 KST · Antigravity · 모바일(`< 768px`) 집중 UI/UX 전면 개편 (1.16.0으로 작성 → 1.17.0에 통합)
+
+브랜치 `docs/mobile-ui-ux-overhaul`, 기준 커밋 `8ffd840`(main, PR 53). Engine `2.6.1` · Connect `0.10.3` 그대로 유지. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.16.0, [모바일 개편 설계서](MOBILE_UI_UX_OVERHAUL_PROMPT.md).
+
+- 사용자 요청: 모바일 환경 글자 잘림 제거, 불필요한 데스크톱 요소 빼기 + 요약 보기 중심, 집에서도 편하게 타이핑해 AI를 돌리는 경험, 모바일 전용 네이티브 애니메이션 구현.
+- 변경 범위: `dashboard/` 전용 (`hooks/useVisualViewport.ts`, `components/fx/MobileTactileCard.tsx`, `components/MobileAiCommandSheet.tsx`, `layouts/MobileAppShell.tsx`, `components/MobileStatusHome.tsx`, `components/MobileBottomSheet.tsx`, `components/AiQuickSheet.tsx`, `components/PullToRefresh.tsx`, `components/SwipeableRow.tsx`, `components/Workspace.tsx`, `pages/StatusHome.tsx`, `pages/ProjectWorkspace.tsx`, `api/client.ts` `dailyBriefing`, `index.css`), `core/versions.toml`(platform 1.16.0), `tests/test_platform_1160.py`. 백엔드 · API 계약 · 데스크톱(`≥ 768px`) 레이아웃 미변경.
+- 검증: `cd dashboard && npm run build` (`tsc -b && vite build`) 성공 (`dist/` 갱신, gzip 586.74 KB, 새 런타임 의존성 0개), 루트 `python -m pytest -q` + `tests/test_platform_1160.py` 통과.
 
 ## 2026-12-15 KST · Claude Code · 모션 구현 규약과 대표 인터랙션 (Platform 1.15.0)
 

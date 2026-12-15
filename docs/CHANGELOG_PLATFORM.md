@@ -1,6 +1,10 @@
 # RD-AX Platform 변경 이력
 
-## 1.16.0 · 내 기기 연결(멀티 디바이스)
+## 1.17.0 · 내 기기 연결(멀티 디바이스) · 모바일 UI/UX 전면 개편 통합
+
+사용자 요청으로 1.16.0을 따로 낸 두 작업(PR 54 멀티 디바이스, PR 55 모바일 개편)을 한 릴리스로 묶었다. 1.16.0은 배포되지 않았다.
+
+### 내 기기 연결(멀티 디바이스)
 
 팀원 한 명이 PC · 노트북 여러 대를 등록해 두면 어디서 요청하든 켜져 있는 본인 기기가 본인 구독으로 처리한다. Engine 2.6.1 · Connect 0.10.3 유지(PC 프로그램 변경 없음). 결정은 [ADR 017](adr/017-multi-device-connect.md).
 
@@ -10,6 +14,16 @@
 - 본인 기기끼리만: 다른 팀원의 기기 · 계정은 후보에 오르지 않고, PC가 작업을 가져갈 때도 다시 확인한다.
 - 내 AI 연결 › 내 PC: 기기 목록 카드(켜짐 · 꺼짐, 기기별 GPT · Claude 로그인, 마지막 작업, 다음 요청을 맡을 기기), 기다리는 요청과 오늘 남은 팀 엔진 횟수. 구독 카드는 자동 배정 중이면 「연결 완료」로 본다. 아이디어방 「내 AI」 준비 표시도 자동 배정을 따른다.
 - 새 API · 표: `GET /api/me/connect/queue` · `DELETE /api/me/connect/queue/{id}` · `POST|DELETE /api/me/connect/team-engine`, `PUT /api/me/connect/route?device=@auto`. 표 `connect_device_accounts`, `team_engine_passes`.
+
+### 모바일(`< 768px`) 집중 UI/UX 전면 개편 (요약 보기 · 잘림 제거 · 집에서 AI 바로 돌리기)
+
+모바일 대시보드 사용성·가독성·타이핑·네이티브 모션에 집중 개편했다. 데스크톱(`≥ 768px`) 레이아웃과 백엔드 API·Engine `2.6.1`·Connect `0.10.3`은 그대로 유지한다. 설계 기준은 [모바일 UI/UX 개편 설계서](MOBILE_UI_UX_OVERHAUL_PROMPT.md) 및 `RD-AX Design Asset Pack v2.0`.
+
+- **상단 헤더 슬림화 & 글자 잘림 제거 (`MobileAppShell.tsx`, `AiQuickSheet.tsx`, `Workspace.tsx`)**: 스마트폰 OS 시계와 중복되던 모바일 헤더 `SeoulClock`을 제거하고 연결 상태·내 AI 칩을 1개 컴팩트 알약으로 통합해 제목 가용 폭을 대폭 확보했다. 과제명·병목·마일스톤의 1줄 강제 말줄임(`truncate`)을 `line-clamp-2 break-keep`으로 교체하고, 영문 `"Active Projects"`를 `"진행 중인 과제"`로 통일했으며, `BriefView` WBS 일정 막대를 모바일 1열 스택으로 전환했다.
+- **과감한 빼기 & 요약 우선 홈 (`MobileStatusHome.tsx`, `StatusHome.tsx`, `fx/MobileTactileCard.tsx`)**: 데스크톱 픽셀 그림(`LiveOffice`)을 모바일 홈 첫 화면에서 빼고 `[AI 작업]` 탭 접이식 토글로 이동했다. 홈 최상단에 `hero-mesh-dark.webp` 기반 **오늘의 요약 브리핑 카드**(`/api/me/daily-briefing` 연동 · 3단 핵심 지표 · 원탭 AI 실행 바)를 배치하고, 과제 리스트를 2줄 요약 + 아코디언 `[미리보기]` + 카드 내 `[이 과제 AI 지시]` 터치 카드로 개편했다.
+- **집에서 AI 바로 돌리기 (`MobileAiCommandSheet.tsx`, `hooks/useVisualViewport.ts`, `MobileBottomSheet.tsx`)**: 어느 화면에서나 Teal 글로우 FAB(`✦ AI 지시`) 또는 과제 카드 1탭으로 열리는 전용 컴포저 시트를 추가했다. `window.visualViewport`로 iOS/Android 가상 키보드 높이를 추적해 하단 전송 바를 키보드 바로 위에 밀착하고, `16px` 자동 확장 멀티라인 입력창 · 가로 과제 선택 알약 · 1탭 R&D 프롬프트 스타터 칩 5종 · 한국어 음성→프롬프트 직결을 제공한다. `MemoSheet` 역시 가상 키보드 밀착 + 자동 확장 입력으로 개선했다.
+- **과제 워크스페이스 모바일 경량화 (`ProjectWorkspace.tsx`)**: 생성 버전 문자열·`ExternalWorkBar`·트랙 변경 드롭다운을 `[⋯ 과제 정보 · 추가 도구]` 바텀시트로 정리하고, 6단계 `TrackStepper`를 1줄 인터랙티브 진행 바(탭 시 전체 단계 시트)로 압축했으며, 상단에 1탭 `[이 과제에 AI 지시 보내기]` 버튼을 배치했다.
+- **모바일 전용 네이티브 모션 (`PullToRefresh.tsx`, `SwipeableRow.tsx`, `MobileAppShell.tsx`)**: 플로팅 글래스 하단 탭바 + 스프링 활성 알약, 탄성 Pull-to-Refresh Teal SVG 원형 프로그레스 링 + 햅틱 틱, Swipe-to-Act 그라데이션 엣지 + 아이콘 팝 + 카운트다운 실행취소 바, AI 실행 중 카드 `BorderBeam`을 적용했다(모든 모션은 `prefers-reduced-motion` 준수).
 
 ## 1.15.0 · 모션 구현 규약과 대표 인터랙션 세 가지
 

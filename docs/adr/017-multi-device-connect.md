@@ -1,6 +1,6 @@
 # 017 내 기기 연결(멀티 디바이스): 자동 배정 · 대기열 · 팀 엔진 수동 실행
 
-- 상태: 시험 적용 (Platform 1.16.0)
+- 상태: 시험 적용 (Platform 1.17.0)
 - 날짜: 2026-12-15 KST
 - 관련: [011 개인 구독 실행](011-connect-personal.md), [016 내 PC 먼저 연결](016-pc-first-subscription-connect.md)
 

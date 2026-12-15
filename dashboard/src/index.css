@@ -192,6 +192,10 @@ p, li, dd { text-wrap: pretty; }
   .fc .fc-list-event td { font-size: 1rem; padding-top: 0.7rem; padding-bottom: 0.7rem; }
   .fc .fc-daygrid-day-frame { min-height: 4.2rem; }
   .fc .fc-daygrid-event { font-size: 0.9333rem; }
+  /* Platform 1.16.0 모바일 전용: 부드러운 카드 라운드 · 네이티브 터치 눌림 · FAB 글로우 */
+  .card { border-radius: 1rem; border-color: rgba(255, 255, 255, 0.09); background-color: #101218; }
+  .card-h { border-top-left-radius: 1rem; border-top-right-radius: 1rem; min-height: 3.1rem; font-size: 1rem; }
+  .mobile-ai-fab { will-change: transform; }
 }
 
 /* vaul 바텀 시트 */

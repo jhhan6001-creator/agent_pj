@@ -54,7 +54,7 @@ class AiPrefs:
                     logged_in INTEGER NOT NULL DEFAULT 0, account TEXT NOT NULL DEFAULT '', plan TEXT NOT NULL DEFAULT '',
                     method TEXT NOT NULL DEFAULT '', cli_version TEXT NOT NULL DEFAULT '', device TEXT NOT NULL DEFAULT '',
                     hostname TEXT NOT NULL DEFAULT '', checked_at INTEGER NOT NULL, PRIMARY KEY(email, provider));
-                -- Platform 1.16.0 멀티 디바이스: 기기마다 로그인된 구독. connect_accounts 는 공급자별 최근 기기 하나만
+                -- Platform 1.17.0 멀티 디바이스: 기기마다 로그인된 구독. connect_accounts 는 공급자별 최근 기기 하나만
                 -- 남기므로(이전 화면 호환) 기기 목록 · 자동 배정은 이 표를 읽는다.
                 CREATE TABLE IF NOT EXISTS connect_device_accounts(
                     email TEXT NOT NULL, device TEXT NOT NULL, provider TEXT NOT NULL,
@@ -127,7 +127,7 @@ class AiPrefs:
                              ((email or "").lower(), device, provider)).fetchone()
         if r is not None:
             return bool(r["logged_in"])
-        a = self.accounts(email).get(provider)  # 1.16.0 이전 보고만 있는 기기
+        a = self.accounts(email).get(provider)  # 1.17.0 이전 보고만 있는 기기
         return bool(a and a["logged_in"] and a["device"] == device)
 
     def device_accounts(self, email: str) -> dict[str, dict[str, dict[str, Any]]]:

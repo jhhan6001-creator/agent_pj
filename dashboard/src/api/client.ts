@@ -299,13 +299,13 @@ export interface Costs {
 
 export interface ConnectStatus {
   setup: boolean; reporting: boolean; codex_allowed: boolean; claude_allowed: boolean; route: string; route_requires_pc?: boolean;
-  /** Platform 1.16.0: route 가 "@auto" — 켜진 내 기기로 자동 배정 */
+  /** Platform 1.17.0: route 가 "@auto" — 켜진 내 기기로 자동 배정 */
   auto_route?: boolean;
   version: string;
   server: string;
   pending: boolean;
   devices: { ax_consent?: boolean | null; job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string; check?: string; kind?: string; login_url?: string; code_sent?: boolean; user_code?: string; auto?: boolean } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number;
-    /** 1.16.0: 이 기기에 로그인된 구독 · 마지막으로 AX 작업을 마친 시각(초, 없으면 0) */
+    /** 1.17.0: 이 기기에 로그인된 구독 · 마지막으로 AX 작업을 마친 시각(초, 없으면 0) */
     logins?: Partial<Record<"codex" | "claude", boolean>>; last_used?: number }[];
   /** Platform 1.8.0: 사용자가 누른 응답 확인 결과 (공급자별 마지막 1건) */
   checks?: Partial<Record<"codex" | "claude", ConnectCheck>>;
@@ -314,7 +314,7 @@ export interface ConnectStatus {
   models?: Record<"codex" | "claude", ModelPref>;
   model_options?: { models: Record<"codex" | "claude", ChoiceOpt[]>; efforts: Record<"codex" | "claude", ChoiceOpt[]> };
 }
-/** Platform 1.16.0: 켜진 내 기기를 기다리는 요청 · 오늘 남은 「팀 엔진으로 실행」 */
+/** Platform 1.17.0: 켜진 내 기기를 기다리는 요청 · 오늘 남은 「팀 엔진으로 실행」 */
 export interface ConnectQueue {
   items: { id: string; project_id: string; waited_s: number; left_s: number; team_ok: boolean }[];
   team: { used: number; limit: number; left: number; active_until: number };
@@ -329,6 +329,28 @@ export interface ModelPref { model: string; effort: string }
 export interface ChoiceOpt { id: string; label: string }
 export interface Person { email: string; name: string }
 export interface ConnectCheck { provider: string; ok: boolean; detail: string; latency_ms: number | null; hostname: string; checked_at: number; device?: string }
+
+export interface DailyBriefingAction {
+  priority: string;
+  label: string;
+  project: string;
+  ref_id: string;
+}
+
+export interface DailyBriefing {
+  date: string;
+  user: { email: string; name: string; discipline: string; role: string };
+  counts: {
+    overdue: number;
+    due_today: number;
+    upcoming_7d: number;
+    unscheduled: number;
+    bottlenecks: number;
+    pending_gates: number;
+  };
+  priority_actions: DailyBriefingAction[];
+  briefing_markdown?: string;
+}
 
 export interface Me { email: string | null; local: boolean; cf_access_required: boolean }
 
@@ -769,6 +791,8 @@ export const api = {
     req<{ ok: boolean; id: number }>("POST", `/api/projects/${enc(projectId)}/idea/drafts`, { feedback, base_id }),
   promoteWith: (projectId: string, body: { track_type: string; run_research: boolean; project_code: string; brief_updates: Partial<Brief> }) =>
     req<{ status: string }>("POST", `/api/projects/${enc(projectId)}/promote`, body),
+  // Engine 2.5 / Platform 1.17.0: 오늘 할 일 브리핑 (모바일 요약 홈 연동)
+  dailyBriefing: () => req<DailyBriefing>("GET", "/api/me/daily-briefing"),
 };
 
 /** "10분 전" 같은 상대 시간 */
