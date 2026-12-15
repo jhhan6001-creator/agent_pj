@@ -50,6 +50,10 @@ internal sealed class Reply {
     [DataMember] public string code;
     [DataMember] public bool auto;
     [DataMember] public bool ax;
+
+    internal bool CanUseAxConsent(bool registrationApproved) {
+        return registrationApproved && ax && kind == "ask" && !check;
+    }
 }
 
 // Connect 0.9: official status commands only. Account e-mail and plan go to the owner's own dashboard.
@@ -830,7 +834,7 @@ internal sealed class ConnectWindow : Form {
             if (!claude && item.provider != null && item.provider != "codex") return;
             if (item.kind == "status" || item.kind == "login") { message = await AccountJob(origin, item, claude); return; }
             if (item.check && AutoAllowed(item)) { message = await VerifyJob(origin, item, claude, true); return; }
-            bool trusted = item.ax && item.kind == "ask" && !item.check && trustAx.Checked && TrustedRegistration();
+            bool trusted = item.CanUseAxConsent(trustAx.Checked && TrustedRegistration());
             if (!trusted) RestoreWindow();
             if (item.check) { message = await VerifyJob(origin, item, claude, false); return; }
             while (true) {
@@ -852,14 +856,19 @@ internal sealed class ConnectWindow : Form {
                 if (await RegisteredPost(origin, path, "start") == null) return;
                 // C# 5 (Windows 기본 csc) 는 catch 안의 await 를 허용하지 않는다: 결과만 표시하고 밖에서 보낸다
                 string answer = null;
-                bool limit = false, failed = false;
+                bool limit = false;
+                string failure = null;
                 try {
                     Render(label + " 실행 중… 최대 " + (claude ? "4분" : "2분"), false);
                     string model = SafeModel(item.model), effort = SafeEffort(item.effort);
                     answer = claude ? await Task.Run(() => LocalClaude.Run(exe, item.prompt, model, effort, 240000, registration.Token))
                                     : await Task.Run(() => LocalCodex.Run(exe, item.prompt, model, effort, registration.Token));
                 } catch (SubscriptionLimit) { limit = true; }
-                catch { failed = true; }
+                catch (ChatGptLoginRequired) { failure = "chatgpt_login"; }
+                catch (TimeoutException) { failure = "timeout"; }
+                catch (InvalidDataException) { failure = "empty_response"; }
+                catch (System.ComponentModel.Win32Exception) { failure = "cli_start"; }
+                catch { failure = "cli_failed"; }
                 if (token == null) { message = RevokedMessage; return; }
                 if (limit) {
                     var next = await RegisteredPost(origin, path, "quota");
@@ -871,9 +880,9 @@ internal sealed class ConnectWindow : Form {
                     Render(message + " Claude로 이어갑니다.", false);
                     continue;
                 }
-                if (failed) {
-                    Cli.Forget(claude ? "claude" : "codex");
-                    await RegisteredPost(origin, path, "failed");
+                if (failure != null) {
+                    if (failure == "cli_start") Cli.Forget(claude ? "claude" : "codex");
+                    await RegisteredPost(origin, path, "failed", reason: failure);
                     message = label + " 답변을 받지 못했습니다. 대시보드의 내 AI 연결에서 로그인 상태를 확인하세요.";
                     return;
                 }

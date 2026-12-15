@@ -134,6 +134,7 @@ class Job:
     # 로그인 직후 자동 응답 확인 표시
     user_code: str = ""
     auto: bool = False
+    failure: str = ""
 
 
 class Jobs:
@@ -328,7 +329,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                         ok = True
                         return job.answer, job.provider
                     if job.state not in ("pending", "running"):
-                        raise LLMError(CHECK_FAIL.get(job.state, "개인 AI 작업을 완료하지 못했습니다."))
+                        raise LLMError(job.failure or CHECK_FAIL.get(job.state, "개인 AI 작업을 완료하지 못했습니다."))
                     now = "running" if job.state == "running" else "approval"
                 if now != seen:
                     seen = now
@@ -574,6 +575,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                                  (int(time.time()), row["id"]))
             job.state = "running" if data.action == "start" else data.action
             job.answer = data.answer if data.action == "complete" else ""
+            if data.action == "failed" and data.reason:
+                job.failure = CHECK_ERRORS[data.reason]
             job.expires = int(time.monotonic()) + 300
         return {"ok": True}
 
