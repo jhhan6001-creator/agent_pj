@@ -1,0 +1,29 @@
+name: Build dashboard for idea room PR
+on:
+  push:
+    branches: [codex/idea-room-history-1215]
+    paths: ['.github/workflows/idea-room-build-once.yml']
+permissions:
+  contents: write
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci && npm run build
+        working-directory: dashboard
+      - name: Save only the generated bundle on this branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -- dashboard/dist
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Build dashboard for the shared idea room'
+          gh auth setup-git
+          git push origin HEAD:refs/heads/codex/idea-room-history-1215
