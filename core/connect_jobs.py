@@ -49,6 +49,7 @@ def check_prompt(code: str) -> str:
 class AccountAction(BaseModel):
     provider: Literal["codex", "claude"]
     action: Literal["login", "status"] = "status"
+    ax_consent: bool = False
 
 
 class ModelChoice(BaseModel):
@@ -135,6 +136,7 @@ class Job:
     user_code: str = ""
     auto: bool = False
     failure: str = ""
+    ax_consent: bool | None = None
 
 
 class Jobs:
@@ -186,6 +188,11 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
     jobs.ai = ai = AiPrefs(db)
     with closing(connect(db)) as conn, conn:
         conn.executescript("""
+            CREATE TABLE IF NOT EXISTS connect_consent(
+                device TEXT PRIMARY KEY, enabled INTEGER NOT NULL);
+            CREATE TRIGGER IF NOT EXISTS forget_connect_consent AFTER DELETE ON connect_devices BEGIN
+                DELETE FROM connect_consent WHERE device=OLD.id;
+            END;
             CREATE TABLE IF NOT EXISTS connect_checks(
                 email TEXT NOT NULL, provider TEXT NOT NULL, ok INTEGER NOT NULL, detail TEXT NOT NULL,
                 latency_ms INTEGER, hostname TEXT NOT NULL, checked_at INTEGER NOT NULL,
@@ -252,13 +259,15 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         return row
 
     @app.put("/api/me/connect/route")
-    def route(request: Request, device: str = ""):
+    def route(request: Request, device: str = "", ax_consent: bool | None = None):
         email = owner(request)
         with closing(connect(db)) as conn, jobs.lock, conn:
             if device:
                 row = owned(conn, email, device)
                 if row["version"] != CONNECT or time.time() - row["seen"] >= offline_after:
                     raise HTTPException(409, "최신 Connect를 실행하세요.")
+                if ax_consent is not None:
+                    conn.execute("INSERT OR REPLACE INTO connect_consent VALUES (?,?)", (device, ax_consent))
                 conn.execute("INSERT OR REPLACE INTO connect_route VALUES (?,?)", (email, device))
             else:
                 conn.execute("DELETE FROM connect_route WHERE email=?", (email,))
@@ -311,6 +320,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 raise LLMError("이전 PC 요청을 먼저 마치거나 정리하세요.")
             job = jobs.tune(Job(secrets.token_hex(16), prompt, int(time.monotonic()) + 300,
                                 provider=jobs.preferred(device, prefs, email), ax=True), email)
+            consent = conn.execute("SELECT enabled FROM connect_consent WHERE device=?", (device,)).fetchone()
+            job.ax_consent = bool(consent["enabled"]) if consent else None
             jobs.items[device] = job
             user = conn.execute("SELECT display_name FROM users WHERE email=?", (email,)).fetchone()
         host = (user and user["display_name"]) or email.split("@")[0]
@@ -393,7 +404,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             if cur and cur.kind not in ("login", "status") and not (cur.auto and cur.state == "pending"):
                 raise HTTPException(409, "이전 요청을 먼저 정리하세요.")
             ttl = 600 if data.action == "login" else 120
-            job = Job(secrets.token_hex(16), data.action, int(time.monotonic()) + ttl, provider=data.provider, kind=data.action)
+            job = Job(secrets.token_hex(16), data.action, int(time.monotonic()) + ttl, provider=data.provider, kind=data.action,
+                      ax_consent=True if data.action == "login" and data.ax_consent else None)
             jobs.items[device_id] = job
         return {"id": job.id}
 
@@ -436,6 +448,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         jobs.items[row["id"]] = new
         if row["version"] == CONNECT:
             with conn:
+                if job.ax_consent:
+                    conn.execute("INSERT OR REPLACE INTO connect_consent VALUES (?,1)", (row["id"],))
                 conn.execute("INSERT OR REPLACE INTO connect_route VALUES (?,?)", (row["email"], row["id"]))
         return new
 
@@ -471,6 +485,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
 
     def check_client(row, job):
         require_provider(row["email"], job.provider)
+        if job.ax and prefs.selected_pc(row["email"]) != row["id"]:
+            raise HTTPException(409, "개인 AI 연결이 변경되었습니다.")
         if (job.ax or job.provider == "claude") and row["version"] != CONNECT:
             raise HTTPException(409, "최신 Connect를 실행하세요.")
 
@@ -484,9 +500,13 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 if (job.ax or job.provider == "claude") and getattr(info, "version", "") != CONNECT:
                     raise HTTPException(409, "최신 Connect를 실행하세요.")
                 check_client(row, job)
+                if job.ax:
+                    consent = conn.execute("SELECT enabled FROM connect_consent WHERE device=?", (row["id"],)).fetchone()
+                    if consent and not consent["enabled"]:
+                        job.ax_consent = False
             return {"email": row["email"], "job": job.id, "prompt": job.prompt, "provider": job.provider,
                     "check": bool(job.check), "kind": job.kind, "model": job.model, "effort": job.effort,
-                    "ax": job.ax, "auto": job.auto}  if job and job.state == "pending" else {"email": row["email"]}
+                    "ax": job.ax, "ax_consent": job.ax_consent, "auto": job.auto}  if job and job.state == "pending" else {"email": row["email"]}
 
     @app.post(pc + "/{job_id}/login")
     def login_step(job_id: str, data: LoginStep, request: Request):

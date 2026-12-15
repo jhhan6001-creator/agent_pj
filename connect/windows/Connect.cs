@@ -50,9 +50,10 @@ internal sealed class Reply {
     [DataMember] public string code;
     [DataMember] public bool auto;
     [DataMember] public bool ax;
+    [DataMember] public bool? ax_consent;
 
     internal bool CanUseAxConsent(bool registrationApproved) {
-        return registrationApproved && ax && kind == "ask" && !check;
+        return (ax_consent ?? registrationApproved) && ax && kind == "ask" && !check;
     }
 }
 
@@ -324,7 +325,7 @@ internal sealed class ConnectWindow : Form {
     string notifiedJob;
     readonly NotifyIcon tray = new NotifyIcon();
     readonly Button web = new Button { Text = "대시보드 열기", FlatStyle = FlatStyle.Flat };
-    readonly CheckBox trustAx = new CheckBox { Text = "내 AX 작업 자동 실행 및 결과 전송" };
+
     string TrustPath { get { return Path.Combine(directory, "trust-ax.bin"); } }
 
     byte[] TrustKey() {
@@ -338,21 +339,6 @@ internal sealed class ConnectWindow : Form {
             byte[] saved = ProtectedData.Unprotect(File.ReadAllBytes(TrustPath), TrustKey(), DataProtectionScope.CurrentUser);
             return saved.Length == 1 && saved[0] == 1;
         } catch { return false; }
-    }
-
-    void ChangeTrust(object sender, EventArgs args) {
-        if (trustAx.Checked && (!Confirm("이 등록 계정의 AX 작업을 매번 묻지 않고 GPT 또는 Claude로 실행하고 결과를 AX에 보낼까요?\n개인 구독 사용량이 차감됩니다. 체크를 해제하면 다시 매번 묻습니다.") || token == null)) {
-            trustAx.Checked = false;
-            return;
-        }
-        try {
-            if (trustAx.Checked)
-                File.WriteAllBytes(TrustPath, ProtectedData.Protect(new byte[] { 1 }, TrustKey(), DataProtectionScope.CurrentUser));
-            else File.Delete(TrustPath);
-        } catch {
-            trustAx.Checked = TrustedRegistration();
-            MessageBox.Show("자동 실행 설정을 저장하지 못했습니다. 폴더 권한을 확인하세요.", Product);
-        }
     }
 
     readonly CheckBox autoStart = new CheckBox { Text = "Windows 로그인 시 트레이로 시작" };
@@ -557,8 +543,7 @@ internal sealed class ConnectWindow : Form {
         autoStart.Width = 260;
         autoUpdate.SetBounds(296, 468, 180, 29);
         Controls.Add(autoUpdate);
-        Put(trustAx, 505, 30);
-        trustAx.Click += ChangeTrust;
+        Put(Caption("자동 실행과 결과 전송은 대시보드 내 AI 연결에서 관리합니다."), 505, 38);
         if (!SystemInformation.HighContrast) {
             foreach (var button in new[] { web, updateButton })
                 button.BackColor = Color.White;
@@ -586,7 +571,7 @@ internal sealed class ConnectWindow : Form {
                     server.Text = DeviceApi.Origin(saved[0]);
                     dashboard = server.Text == CompanyServer ? CompanyDashboard : null;
                     token = saved[1];
-                    trustAx.Checked = TrustedRegistration();
+
                 }
                 Render("대시보드의 내 AI 연결에서 발급한 코드를 입력하세요.", false);
                 if (token == null) code.Focus();
@@ -649,14 +634,13 @@ internal sealed class ConnectWindow : Form {
         updateState.Text = token == null ? "PC를 등록하면 업데이트를 확인합니다." : updateMessage;
         updateButton.Enabled = checkUpdateMenu.Enabled = !busy && token != null;
         autoUpdate.Enabled = !busy;
-        trustAx.Enabled = !busy && token != null;
+
     }
 
     const string RevokedMessage = "등록이 해제되었습니다. 대시보드에서 새 연결 코드를 받아 주세요.";
 
     void ClearDevice(string message) {
         token = null;
-        trustAx.Checked = false;
         registration.Cancel();
         if (pendingReview != null) pendingReview.DialogResult = DialogResult.Cancel;
         server.Text = CompanyServer;
@@ -745,7 +729,7 @@ internal sealed class ConnectWindow : Form {
             SyncRelease(result);
             message = result.email + "\n" + (lastNote != null && DateTime.UtcNow < lastNoteUntil ? lastNote :
                 "마지막 확인  " + DateTime.Now.ToString("HH:mm:ss"));
-            if (result.job != null && result.job != notifiedJob && result.kind != "status")
+            if (result.job != null && result.job != notifiedJob && result.kind != "status" && !result.ax)
                 tray.ShowBalloonTip(8000, Product, result.kind == "login" ? "대시보드에서 AI 연결을 요청했습니다." :
                     result.auto ? "로그인을 확인했습니다. 응답 확인을 이어서 진행합니다." :
                     "새 요청이 있습니다. 확인 창을 엽니다.", ToolTipIcon.Info);
@@ -834,7 +818,7 @@ internal sealed class ConnectWindow : Form {
             if (!claude && item.provider != null && item.provider != "codex") return;
             if (item.kind == "status" || item.kind == "login") { message = await AccountJob(origin, item, claude); return; }
             if (item.check && AutoAllowed(item)) { message = await VerifyJob(origin, item, claude, true); return; }
-            bool trusted = item.CanUseAxConsent(trustAx.Checked && TrustedRegistration());
+            bool trusted = item.CanUseAxConsent(!item.ax_consent.HasValue && TrustedRegistration());
             if (!trusted) RestoreWindow();
             if (item.check) { message = await VerifyJob(origin, item, claude, false); return; }
             while (true) {
