@@ -1,5 +1,11 @@
 # RD-AX Engine 변경 이력
 
+## 2.6.1 · 내 PC AI 단계에 과제 연결
+
+Platform 1.12.0과 함께 배포한다. 산출물 내용 · 프롬프트는 바뀌지 않았다.
+
+- 개요서 갱신 · 정식 발의 · 아이디어방 정리 · 제안서 작성이 현재 과제를 표시해(`set_current_project`), 내 PC AI 단계 알림이 해당 과제 화면에 붙는다.
+
 ## 2.6.0 · 관리자 계정·접속 관제 · 로컬 DB/멀티모달 모니터링 · 공용 API 비용 관제 · 저활용 자동 진단
 
 - **계정 허가제 강화 · 관리자 동적 지정 · PC/스마트폰 접속 세션 영구 추적 (`core/system_monitor.py`, `docs/ADMIN_ACCESS_AND_MONITORING.md`)**:

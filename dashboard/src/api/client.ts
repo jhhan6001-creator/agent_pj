@@ -175,7 +175,7 @@ export interface IdeaRoom { notes: IdeaNote[]; drafts: IdeaDraft[]; my_llm: MyLl
 
 export interface BusEvent {
   type: "execution" | "progress" | "result" | "project" | "rules" | "rag" | "hello" | "audit"
-    | "team_activity" | "milestones" | "permissions" | "cost_limit" | "bottleneck" | "worker";
+    | "team_activity" | "milestones" | "permissions" | "cost_limit" | "bottleneck" | "worker" | "idea" | "personal_ai";
   project_id?: string;
   message?: string;
   kind?: string;

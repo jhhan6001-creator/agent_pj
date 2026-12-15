@@ -2804,6 +2804,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 show_costs = ctx.can("view_api_costs")
                 if ev.get("project_id") and not project_filter(ctx)(ev["project_id"]):
                     continue  # 비공개 과제 이벤트는 권한 없는 사용자에게 보내지 않는다
+                if ev.get("owner") and ev["owner"] != identity(ctx):
+                    continue  # 1.12.0: 내 PC AI 작업 단계는 본인 화면에만
                 await ws.send_json(ev if show_costs else strip_costs(ev))
         except (WebSocketDisconnect, RuntimeError):
             pass

@@ -9,6 +9,7 @@ import { FileText, ImageIcon, Paperclip, RefreshCw, Send, Sparkles, Trash2, X } 
 import { api, fmtAgo, type BusEvent, type IdeaDraft, type IdeaNote, type IdeaRoom } from "../api/client";
 import { Card } from "./ui";
 import AiWorking from "./AiWorking";
+import { PersonalGlyph } from "./AiSignals";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 const MAX_FILES = 6;
@@ -153,11 +154,12 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload }: {
           ))}
         </ul>
       )}
-      {n.status === "running" && <AiWorking projectId={projectId} title="내 AI가 의견을 정리하는 중" events={progress} since={since}
+      {n.status === "running" && <AiWorking projectId={projectId} source="personal" who={n.mine ? "" : n.author_name || "팀원"}
+        title={n.mine ? "내 AI가 의견을 정리하는 중" : "올린 분의 개인 AI가 의견을 정리하는 중"} events={progress} since={since}
         hint="PC 알림에서 실행을 승인하면 시작합니다" />}
       {n.status === "done" && n.digest && (
         <div className="rounded-sm border border-line bg-ink-950 px-3 py-2">
-          <div className="mb-1 flex items-center gap-1.5 text-xs text-zinc-400"><Sparkles className="h-3.5 w-3.5 text-brand" />
+          <div className="mb-1 flex items-center gap-1.5 text-xs text-zinc-400"><PersonalGlyph size={14} state="done" title="개인 AI가 작성" />
             {n.author_name || "올린 분"}의 {PROVIDER[n.provider] || "개인 AI"} 정리</div>
           <div className="markdown text-sm"><ReactMarkdown remarkPlugins={[remarkGfm]}>{n.digest}</ReactMarkdown></div>
         </div>
@@ -200,7 +202,7 @@ function DraftCard({ projectId, room, progress, toast, reload }: { projectId: st
           <Sparkles className="h-4 w-4" />{done.length ? "새 의견 반영해 다시 쓰기" : "내 AI로 초안 쓰기"}</button>
       </div>}>
       <div className="space-y-3 px-5 py-4">
-        {running && <AiWorking projectId={projectId} title={`${running.author_name || "팀원"}님의 개인 AI가 제안서를 쓰는 중`} events={progress}
+        {running && <AiWorking projectId={projectId} source="personal" who={running.author_email === room?.me ? "" : running.author_name || "팀원"} title={`${running.author_name || "팀원"}님의 개인 AI가 제안서를 쓰는 중`} events={progress}
           since={Math.min(since, Date.parse(running.created_at) || since)} hint="PC 알림에서 실행을 승인하면 시작합니다" />}
         {failed && !running && <p className="text-sm text-rose-300">마지막 작성 실패: {failed.error}</p>}
         {shown ? (

@@ -2,6 +2,17 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-14 KST · Claude Code · AX 코어 엔진과 내 AI 동작 표시 (Platform 1.12.0 / Engine 2.6.1)
+
+브랜치 `claude/project-thread-v4a5yw`, 기준 커밋 `fc9e266`(main, PR 46), 이후 main `f5f222e`(PR 48, Engine 2.6.0)을 합쳐 Engine 번호를 2.6.1로 다시 매겼다. Connect 0.10.1 그대로. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.12.0, [Engine 이력](CHANGELOG_ENGINE.md) 2.6.1, [모션 기준](UI_MOTION.md) 1.12.0.
+
+- 사용자 요청: AI가 동작 중임을, 특히 「우리 코어 엔진」과 「사용자 LLM」을 명시적이고 직관적으로 구분하는 표현. 내용 품질은 유지.
+- 변경 범위: `core/connect_jobs.py`(`personal_ai` 단계 알림, 본문 제외), `core/connect_devices.py`(알림 연결), `core/worker_hub.py`(`current_project`), `core/api_server.py`(`owner` 이벤트는 본인에게만), `core/engine.py` · `core/idea_room.py`(현재 과제 표시), 대시보드 새 `lib/aiActivity.ts` · `components/AiSignals.tsx`, `AiWorking` · `IdeaRoomPanel` · `AppShell` · `MobileAppShell` · `StatusHome` · `MobileStatusHome` · `App.tsx` · `index.css`.
+- 자동: 루트 `python -m pytest -q` 342 passed, PR 48을 합친 뒤 345 passed(Linux Python 3.13; 새 `tests/test_platform_1120.py` 4개: 단계 순서 approval → running → done, 거절 시 failed, 프롬프트 · 답변 비노출, 소스 연결). dashboard `tsc -b` · `npm run build` 성공, dist 갱신.
+- 모의 실행: `run.py --mode api --mock` + Playwright로 과제 목록 · 아이디어방 응답과 실시간 이벤트(엔진 실행 · 내 AI 승인 대기 · 실행 중)를 끼워 1440px · iPhone 13 확인. 사이드바 「지금 일하는 AI」 두 줄, 진행 카드의 주체 줄 · 호박색 승인 대기, 모바일 헤더 표시. 콘솔 오류 0(Connect 403 제외), 모바일 가로 넘침 0. 화면은 프로젝트 파일 `ui-ux/platform_1_12/`.
+- 미검증: 실제 Connect PC 작업에서 단계 알림 시점(승인 창 → 실행 → 완료), 여러 탭 · 여러 PC, 실제 Windows 브라우저의 SVG 애니메이션 체감, 운영 배포.
+- 다음 행동: 배포 후 /health 1.12.0 · 2.6.1 → 아이디어방에서 의견 올리기 → 사이드바와 카드가 「PC 승인 대기」(호박색) → 승인 후 「작성 중」(보라) → 완료로 바뀌는지 확인.
+
 ## 2026-12-14 KST · Antigravity · AX Engine 2.6.0 (관리자 계정·접속 관제 · 로컬 DB/멀티모달 모니터링 · 공용 API 토큰·비용 관제 · 저활용 자동 진단)
 
 브랜치 `feat/engine-2.6-admin-monitor-analytics`, 기준 커밋 `fc9e266`(main, Platform 1.11.0 / Engine 2.5.1 / Connect 0.10.1). Platform `1.11.0` · Connect `0.10.1`은 그대로 유지하고 코어 엔진만 `2.5.1` → **`2.6.0`**으로 올렸다. 내용은 [Engine 이력](CHANGELOG_ENGINE.md) 2.6.0 및 [관리자 관제 가이드](ADMIN_ACCESS_AND_MONITORING.md).

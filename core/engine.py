@@ -886,6 +886,8 @@ class Engine:
     async def update_brief(self, project_id: str, thread_id: str = "", attachments: Optional[list[str]] = None,
                            message: str = "", on_progress: ProgressFn = None) -> EngineResult:
         on_progress = self._progress(project_id, on_progress)
+        from .worker_hub import set_current_project
+        set_current_project(project_id)  # 1.12.0: 내 PC AI 단계 알림에 과제를 붙인다
         async with self._locks[project_id]:
             return await self._update_brief_locked(project_id, thread_id, attachments or [], message, on_progress)
 
@@ -925,6 +927,8 @@ class Engine:
         """아이디어방 → 정식 과제 (트랙·개요서 확정, 과제 코드 부여). run_research 면 심층리서치(5-Subagent)까지 실행.
         v0.8: 팀장이 발의 모달에서 고친 개요서 항목(brief_updates)과 과제 코드를 먼저 반영한다."""
         on_progress = self._progress(project_id, on_progress)
+        from .worker_hub import set_current_project
+        set_current_project(project_id)
         async with self._locks[project_id]:
             from .tracks import get_track
 

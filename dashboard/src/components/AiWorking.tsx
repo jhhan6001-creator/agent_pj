@@ -3,8 +3,12 @@
 //  - 맨 위: 움직이는 점 + 지금 하는 일(…중) + 걸린 시간
 //  - 아래: 서버가 보낸 진행 단계(progress 이벤트) 최근 4개. 끝난 단계는 ✓, 지금 단계는 움직이는 점
 //  - 얇은 진행 막대(끝을 모르는 작업이라 흐르는 막대)
+// 1.12.0: 누가 일하는지 먼저 보여 준다. 「AX 코어 엔진」(청록 · 궤도 모양) / 「내 AI · GPT · PC 이름」(보라 · PC 신호 모양).
+//  내 PC에서 실행 승인을 기다리면 제목 · 막대가 호박색으로 바뀌고 무엇을 눌러야 하는지 적는다.
 import { useEffect, useMemo, useState } from "react";
 import type { BusEvent } from "../api/client";
+import { engineFor, personalFor, useAiActivity } from "../lib/aiActivity";
+import { ENGINE_COLOR, EngineGlyph, PERSONAL_COLOR, PersonalGlyph, WAIT_COLOR, providerName } from "./AiSignals";
 
 /** 진행 메시지에서 이모지 · [태그] 를 걷어 사람이 읽는 문장만 남긴다 (순수 함수) */
 export function cleanStep(msg = ""): string {
@@ -18,9 +22,18 @@ export function cleanStep(msg = ""): string {
 
 const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 
-export default function AiWorking({ projectId, title, events, since, hint, className = "" }: {
-  projectId: string; title: string; events: BusEvent[]; since: number; hint?: string; className?: string;
+export default function AiWorking({ projectId, title, events, since, hint, source = "engine", who = "", className = "" }: {
+  projectId: string; title: string; events: BusEvent[]; since: number; hint?: string;
+  /** 처음부터 알고 있는 실행 주체 (서버가 내 AI 단계를 보내면 그쪽이 우선) */
+  source?: "engine" | "personal";
+  /** 다른 팀원의 개인 AI 작업이면 그 이름 (그 사람의 PC 단계는 본인 화면에만 오므로 여기서는 이름만 보인다) */
+  who?: string; className?: string;
 }) {
+  const act = useAiActivity();
+  const mine = who ? undefined : personalFor(act, projectId);
+  const eng = engineFor(act, projectId);
+  const personal = !!mine || source === "personal";
+  const wait = mine?.state === "approval";
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
   const steps = useMemo(() => {
@@ -35,13 +48,24 @@ export default function AiWorking({ projectId, title, events, since, hint, class
   }, [events, projectId, since]);
   const elapsed = Math.max(0, Math.round((now - since) / 1000));
   const current = steps[steps.length - 1];
+  const srcLabel = personal
+    ? who ? `${who}님의 개인 AI · 그분 PC에서 실행` : `내 AI${mine ? ` · ${providerName(mine.provider)}${mine.pc ? ` · ${mine.pc}` : ""}` : " · 내 PC"}`
+    : `AX 코어 엔진${eng?.agent ? ` · ${eng.agent} 담당` : ""}`;
+  const shown = wait ? "내 PC에서 실행 승인을 기다리는 중" : title;
+  const sub = wait ? `${mine?.pc || "PC"} 오른쪽 아래 RD-AX Connect 알림에서 「실행」을 누르세요` : current || hint || "AI가 작업을 시작했습니다";
+  // PC가 이미 실행 중이면 「승인하세요」 안내는 지난 말이므로 뺀다
+  const tidy = (t: string) => (mine && !wait ? t.replace(/\s*·\s*PC 알림에서 실행을 승인하세요/, "") : t);
   return (
-    <div role="status" aria-live="polite" className={`ai-working border border-line bg-ink-900 ${className}`}>
+    <div role="status" aria-live="polite"
+      className={`ai-working border border-line bg-ink-900 ${personal ? "is-personal" : ""} ${wait ? "is-wait" : ""} ${className}`}>
       <div className="flex items-center gap-3 px-4 py-3">
-        <span className="ai-orb" aria-hidden><i /><i /><i /></span>
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center" aria-hidden>
+          {personal ? <PersonalGlyph size={28} state={mine?.state ?? "running"} /> : <EngineGlyph size={28} agentColor={eng?.color} />}
+        </span>
         <div className="min-w-0 flex-1">
-          <div className="ai-shimmer truncate text-sm font-semibold">{title}</div>
-          <div className="truncate text-xs text-zinc-400">{current || hint || "AI가 작업을 시작했습니다"}</div>
+          <div className="ai-src truncate" style={{ color: wait ? WAIT_COLOR : personal ? PERSONAL_COLOR : ENGINE_COLOR }}>{srcLabel}</div>
+          <div className={`truncate text-sm font-semibold ${wait ? "text-amber-200" : "ai-shimmer"}`}>{shown}</div>
+          <div className={`text-xs ${wait ? "text-amber-300/90" : "truncate text-zinc-400"}`}>{tidy(sub)}</div>
         </div>
         <span className="mono shrink-0 text-xs tabular-nums text-zinc-400" aria-label={`${elapsed}초 경과`}>{mmss(elapsed)}</span>
       </div>
@@ -52,7 +76,7 @@ export default function AiWorking({ projectId, title, events, since, hint, class
             return (
               <li key={i + s} className={`flex items-start gap-2 ${last ? "text-zinc-200" : "text-zinc-500"}`}>
                 <span className="mt-0.5 w-3 shrink-0 text-center" aria-hidden>{last ? <span className="ai-dot" /> : "✓"}</span>
-                <span className="min-w-0 flex-1 truncate">{s}</span>
+                <span className="min-w-0 flex-1 truncate">{tidy(s)}</span>
               </li>
             );
           })}

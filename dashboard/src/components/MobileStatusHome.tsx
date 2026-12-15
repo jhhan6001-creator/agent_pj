@@ -23,6 +23,7 @@ import { useAuth } from "../context/AuthContext";
 import { AnimatedNumber } from "./motion";
 import { BottleneckMark, StatusMark, TrackIcon } from "./Glyphs";
 import OnboardingCard from "./OnboardingCard";
+import { EngineGlyph } from "./AiSignals";
 
 type Chip = "all" | "active" | "pending" | "bottleneck" | "milestone" | "idea";
 type Tab = "projects" | "team" | "ai";
@@ -259,9 +260,9 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
                             {s ? `${s.progress_pct}%` : ""}{cur ? ` · ${s && s.rejections ? "보완 필요" : cur.label}` : ""}
                             {dd ? ` · ${dd.label}` : ""}
                           </span>
-                          <span className={`inline-flex shrink-0 items-center gap-1 text-xs ${p.busy ? "text-[#93C5FD]" : sig.text}`}>
-                            <StatusMark shape={p.busy ? "run" : sig.shape} live={p.busy} className={p.busy ? "text-[#73B956]" : sig.mark} />
-                            {p.busy ? "실행 중" : sig.label}
+                          <span className={`inline-flex shrink-0 items-center gap-1 text-xs ${p.busy ? "text-[#5FD4DA]" : sig.text}`}>
+                            {p.busy ? <EngineGlyph size={14} /> : <StatusMark shape={sig.shape} className={sig.mark} />}
+                            {p.busy ? "엔진 실행 중" : sig.label}
                           </span>
                         </span>
                         {p.bottleneck_tag && <span className={`bn-tag mt-1 ${p.bottleneck_alert === "red" ? "bn-tag-red" : ""}`}>{p.bottleneck_tag}</span>}
