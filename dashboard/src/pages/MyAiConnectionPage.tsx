@@ -414,7 +414,8 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
     <section className="space-y-5 px-6 py-6 max-md:px-3 max-md:py-4">
       <div>
         <h2 className="text-2xl font-bold text-zinc-50">내 PC · RD-AX Connect{data ? <span className="ml-2 text-base font-normal text-zinc-400">v{data.version}</span> : null}</h2>
-        <p className="mt-1 text-sm text-zinc-400">Claude 구독과 PC의 GPT(Codex)는 이 프로그램으로 씁니다. 요청마다 PC에서 실행과 결과 공유를 각각 승인하고, 창을 닫아도 트레이에서 연결을 유지합니다.</p>
+        <p className="mt-1 text-sm text-zinc-400">Claude 구독과 PC의 GPT(Codex)는 이 프로그램으로 씁니다. 창을 닫아도 트레이에서 연결을 유지합니다.</p>
+        <ConsentNotice />
       </div>
       {error && !navigator.onLine && <EmptyOffline />}
       {error && <p role="alert" className="text-sm text-amber-300">{error === SESSION_EXPIRED ? EXPIRED_KEEP_TEXT : `${error} (PC 연결은 서버에 그대로 유지됩니다)`} <button className="btn-ghost" onClick={refresh}>다시 확인</button></p>}
@@ -468,7 +469,7 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
             </label> : <p className="text-amber-300">{olderThan(d.version, "0.8.0")
               ? "이 PC의 Connect는 자동 업데이트 이전 버전입니다. 이번 한 번만 위 ‘Connect 설치 파일’로 다시 설치하세요. 다음부터는 트레이 메뉴 ‘업데이트 확인’으로 자동 업데이트됩니다."
               : `PC 트레이 아이콘 메뉴에서 ‘업데이트 확인’을 누르면 v${data.version}으로 자동 업데이트됩니다.`}</p>}
-          {data.route === d.id && <p className="text-xs text-zinc-400">요청이 도착하면 Connect에서 승인 창이 열립니다. 연결이 끊겨도 API로 자동 전환하지 않습니다.</p>}
+          {data.route === d.id && <p className="text-xs text-zinc-400">자동 실행 설정은 구독 연결에서 변경할 수 있습니다. 연결이 끊겨도 API로 자동 전환하지 않습니다.</p>}
           {d.job ? <div className="space-y-2 rounded-md border border-line p-3">
             <p className="inline-flex items-center gap-2 text-sky-300"><ProviderMark provider={d.job.provider} size={16} />{jobTitle(d.job)} · {d.job.check && d.job.state === "complete" ? "PC에서 답변을 받았습니다." : (d.job.kind === "login" || d.job.kind === "status") && d.job.state === "complete" ? "PC에서 계정을 보고했습니다." : jobLabel[d.job.state]}</p>
             {!d.job.kind || d.job.kind === "ask" || d.job.kind === "check" ? <p className="whitespace-pre-wrap break-words">{d.job.prompt}</p> : null}
@@ -693,6 +694,14 @@ function PcStep({ pc, error, toast, reload, onOpenPc }: { pc: ConnectStatus | nu
 }
 
 /** ② GPT · Claude 같은 방식: 버튼 → 공식 로그인 페이지 → 로그인 확인 → 응답 확인(자동) → 연결 완료 */
+function ConsentNotice() {
+  return <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+    <strong className="text-zinc-200">주의</strong> 구독을 연결하거나 이 PC 사용을 켜면 내 AX 요청을 매번 묻지 않고
+    개인 GPT·Claude로 실행하고 결과를 AX에 전송하는 데 동의합니다. 개인 구독 사용량이 차감되며 공유 과제의 결과는 팀원이 볼 수 있습니다.
+    연결 후 ‘매번 승인으로 변경’하거나 연결을 해제할 수 있습니다.
+  </p>;
+}
+
 function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provider; pc: ConnectStatus | null; toast: Toast; reload: () => void; legacy?: ReactNode }) {
   const mobile = useIsMobile();
   const b = BRAND[provider];
@@ -757,6 +766,15 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
     {!on && <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-400/30 px-4 py-3 text-sm text-amber-200">
       PC에 로그인되어 있지만 AX 작업에 아직 쓰지 않습니다.
       <button className="btn-primary touch ml-auto" disabled={!!busy || mobile} onClick={connect}>이 PC로 {b.label} 사용</button></div>}
+    {on && <div className="space-y-2 border-t border-line pt-3">
+      <p className="text-sm text-zinc-200">이 PC의 AX 작업 · {device.ax_consent == null ? "기존 Connect 설정 적용 중" : device.ax_consent ? "자동 실행 및 결과 전송" : "매번 승인"}</p>
+      <button className="btn-ghost touch" disabled={!!busy || mobile}
+        onClick={() => act("consent", () => api.routeConnect(device.id, !device.ax_consent), "이 PC의 GPT·Claude 작업 설정을 변경했습니다.")}>
+        {device.ax_consent ? "매번 승인으로 변경" : "자동 실행 및 결과 전송 켜기"}
+      </button>
+      {device.ax_consent == null && <button className="btn-ghost touch" disabled={!!busy || mobile}
+        onClick={() => act("consent", () => api.routeConnect(device.id, false))}>매번 승인으로 변경</button>}
+    </div>}
     <SectionLabel>사용 설정</SectionLabel>
     <ModelPicker provider={provider} pc={pc} toast={toast} onSaved={reload} />
     {provider === "codex" && <p className="text-xs text-zinc-400">Codex에서 지원하도록 설정한 옵션입니다. 연결 확인은 계정의 기본 모델과 추론 설정으로 진행합니다.</p>}
@@ -860,6 +878,7 @@ function SubscriptionHub({ toast, revision, onChanged, onOpenPc, onOpenAdv }: { 
       <div>
         <h2 id="sub-hub" className="text-2xl font-bold text-zinc-50">내 AI 구독 연결</h2>
         <p className="mt-1 text-sm text-zinc-400">① 내 PC를 연결한 뒤 ② 구독을 연결합니다. 로그인이 끝나면 응답 확인까지 자동으로 진행되고, 이후 내 요청은 팀 API 키 대신 내 구독으로 처리됩니다.</p>
+        <ConsentNotice />
       </div>
       <PcStep pc={pc} error={error} toast={toast} reload={reload} onOpenPc={onOpenPc} />
       <div className={ready ? "" : "opacity-70"}>

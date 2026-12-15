@@ -302,7 +302,7 @@ export interface ConnectStatus {
   version: string;
   server: string;
   pending: boolean;
-  devices: { job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string; check?: string; kind?: string; login_url?: string; code_sent?: boolean; user_code?: string; auto?: boolean } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
+  devices: { ax_consent?: boolean | null; job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string; check?: string; kind?: string; login_url?: string; code_sent?: boolean; user_code?: string; auto?: boolean } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
   /** Platform 1.8.0: 사용자가 누른 응답 확인 결과 (공급자별 마지막 1건) */
   checks?: Partial<Record<"codex" | "claude", ConnectCheck>>;
   /** Platform 1.9.0: 내 PC가 공식 CLI 상태 명령으로 읽어 보낸 계정 (본인에게만) */
@@ -705,14 +705,14 @@ export const api = {
   goldenPublic: () => req<{ items: GoldenCase[]; can_manage: boolean }>("GET", "/api/golden-cases"),
   editRule: (id: string, body: { domain?: string; rule_text?: string }) => req<Rule>("PUT", `/api/rules/${enc(id)}`, body),
   deleteRule: (id: string) => req("DELETE", `/api/rules/${enc(id)}`),
-  routeConnect: (device: string) => req<{ ok: boolean }>("PUT", "/api/me/connect/route?device=" + encodeURIComponent(device), {}),
+  routeConnect: (device: string, automatic = true) => req<{ ok: boolean }>("PUT", "/api/me/connect/route?device=" + encodeURIComponent(device) + "&ax_consent=" + automatic, {}),
   askConnect: (device: string, prompt: string, provider: string) => req<{ id: string }>("POST", "/api/me/connect/devices/" + device + "/jobs", { prompt, provider }),
   clearConnect: (device: string, job: string) => req("DELETE", "/api/me/connect/devices/" + device + "/jobs/" + job),
   connectStatus: () => req<ConnectStatus>("GET", "/api/me/connect"),
   pairDevice: () => req<{ code: string; expires_in: number }>("POST", "/api/me/connect/pair", {}),
   cancelPair: () => req<{ ok: boolean }>("DELETE", "/api/me/connect/pair"),
   connectAccount: (device: string, provider: "codex" | "claude", action: "login" | "status") =>
-    req<{ id: string }>("POST", "/api/me/connect/devices/" + enc(device) + "/account", { provider, action }),
+    req<{ id: string }>("POST", "/api/me/connect/devices/" + enc(device) + "/account", { provider, action, ax_consent: action === "login" }),
   claudeLoginCode: (device: string, job: string, code: string) =>
     req<{ ok: boolean }>("POST", "/api/me/connect/devices/" + enc(device) + "/login-code", { job, code }),
   setConnectModel: (provider: "codex" | "claude", model: string, effort: string) =>

@@ -186,3 +186,25 @@ def test_connect_source_update_feedback_and_official_status_only():
     assert "auth.json" not in src and ".credentials" not in src
     # 자동 응답 확인은 AutoAllowed(방금 로그인 · 3분 · 고정 질문)일 때만 승인 창 없이 실행한다
     assert "VerifyJob(origin, item, claude, true)" in src and "item.check && AutoAllowed(item)" in src
+
+
+def test_dashboard_consent_is_bound_to_login_and_device(accounts):
+    c, _ = accounts
+    token, device = _device(c)
+    url = ME + f"/devices/{device}/account"
+
+    def mode():
+        return c.get(ME, headers=KIM_H).json()["devices"][0]["ax_consent"]
+
+    assert mode() is None
+    assert c.post(url, headers=KIM_H, json={"action": "login", "provider": "codex", "ax_consent": True}).is_success
+    assert mode() is None
+    _report(c, token, "codex", True)
+    assert mode() is True
+    assert c.put(ME + "/route", headers=KIM_H, params={"device": device, "ax_consent": False}).is_success
+    assert mode() is False
+    _report(c, token, "codex", True)
+    assert mode() is False
+    assert c.delete(ME + f"/devices/{device}", headers=KIM_H).is_success
+    _device(c)
+    assert mode() is None

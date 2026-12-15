@@ -31,6 +31,10 @@ internal static class ConnectUpdateTests {
               !new Reply { ax = true, kind = "check", check = true }.CanUseAxConsent(true) &&
               !new Reply { ax = true, kind = "login" }.CanUseAxConsent(true),
               "only AX tasks can use explicit registration consent");
+        axJob.ax_consent = true;
+        Check(axJob.CanUseAxConsent(false), "dashboard consent authorizes AX");
+        axJob.ax_consent = false;
+        Check(!axJob.CanUseAxConsent(true), "manual mode overrides legacy consent");
         var data = File.ReadAllBytes(args[0]);
         var version = AssemblyName.GetAssemblyName(args[0]).Version;
         var info = new Reply {

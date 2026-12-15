@@ -130,7 +130,8 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
         response.headers["Cache-Control"] = "no-store"
         now = int(time.time())
         with closing(connect(db)) as conn:
-            rows = conn.execute("SELECT id, hostname, version, seen, expires FROM connect_devices "
+            rows = conn.execute("SELECT id, hostname, version, seen, expires, enabled AS ax_consent "
+                                "FROM connect_devices LEFT JOIN connect_consent ON device=id "
                                 "WHERE email=? AND expires>? ORDER BY seen DESC", (email, now)).fetchall()
             pair = conn.execute("SELECT expires FROM connect_pairs WHERE email=?", (email,)).fetchone()
         route = prefs.selected_pc(email)
@@ -140,7 +141,8 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
                 "checks": jobs.checks(email), "accounts": jobs.ai.accounts(email), "models": jobs.ai.models(email),
                 "model_options": ai_options(),
                 "version": CONNECT, "setup": bool(setup), "reporting": connect_status.enabled(), "server": origin, "codex_allowed": prefs.allowed(email, "codex"), "pending": bool(pair and pair[0] > now),
-                "devices": [{**dict(r), "job": jobs.status(r["id"]), "online": now - r["seen"] < OFFLINE_AFTER} for r in rows]}
+                "devices": [{**dict(r), "ax_consent": None if r["ax_consent"] is None else bool(r["ax_consent"]),
+                             "job": jobs.status(r["id"]), "online": now - r["seen"] < OFFLINE_AFTER} for r in rows]}
 
     @app.get("/api/me/connect/setup")
     def download_setup(request: Request):
@@ -239,7 +241,7 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
         # Connect 0.9 는 kind 를 보고 계정 작업은 바로, 질문은 승인 창을 띄워 처리한다
         return {**client_info(), "email": row["email"], "job": job.id if ready else None,
                 "kind": job.kind if ready else None, "provider": job.provider if ready else None,
-                "auto": bool(ready and job.auto)}
+                "ax": bool(ready and job.ax), "auto": bool(ready and job.auto)}
 
     package_kind, package = update_package(setup)
     package_hash = sha256(package).hexdigest()
