@@ -2,6 +2,10 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-15 · Codex · Platform 1.13.0 / Connect 0.10.2
+
+기준 1a0f1fb. 자유의견 시간순 기록, 초안 수정 대화, 개인 AI 대기 처리 및 등록별 동의, 사용자 표기, 서울 시계와 공통 테마. 실제 팀원 계정과 Windows 구독 응답, 화면 검증은 필요하다.
+
 ## 2026-12-14 KST · Claude Code · AX 코어 엔진과 내 AI 동작 표시 (Platform 1.12.0 / Engine 2.6.1)
 
 브랜치 `claude/project-thread-v4a5yw`, 기준 커밋 `fc9e266`(main, PR 46), 이후 main `f5f222e`(PR 48, Engine 2.6.0)을 합쳐 Engine 번호를 2.6.1로 다시 매겼다. Connect 0.10.1 그대로. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.12.0, [Engine 이력](CHANGELOG_ENGINE.md) 2.6.1, [모션 기준](UI_MOTION.md) 1.12.0.

@@ -49,6 +49,7 @@ internal sealed class Reply {
     [DataMember] public string effort;
     [DataMember] public string code;
     [DataMember] public bool auto;
+    [DataMember] public bool ax;
 }
 
 // Connect 0.9: official status commands only. Account e-mail and plan go to the owner's own dashboard.
@@ -319,6 +320,37 @@ internal sealed class ConnectWindow : Form {
     string notifiedJob;
     readonly NotifyIcon tray = new NotifyIcon();
     readonly Button web = new Button { Text = "대시보드 열기", FlatStyle = FlatStyle.Flat };
+    readonly CheckBox trustAx = new CheckBox { Text = "내 AX 작업 자동 실행 및 결과 전송" };
+    string TrustPath { get { return Path.Combine(directory, "trust-ax.bin"); } }
+
+    byte[] TrustKey() {
+        using (var hash = SHA256.Create())
+            return hash.ComputeHash(Encoding.UTF8.GetBytes(server.Text + "\n" + token));
+    }
+
+    bool TrustedRegistration() {
+        if (token == null || !File.Exists(TrustPath)) return false;
+        try {
+            byte[] saved = ProtectedData.Unprotect(File.ReadAllBytes(TrustPath), TrustKey(), DataProtectionScope.CurrentUser);
+            return saved.Length == 1 && saved[0] == 1;
+        } catch { return false; }
+    }
+
+    void ChangeTrust(object sender, EventArgs args) {
+        if (trustAx.Checked && (!Confirm("이 등록 계정의 AX 작업을 매번 묻지 않고 GPT 또는 Claude로 실행하고 결과를 AX에 보낼까요?\n개인 구독 사용량이 차감됩니다. 체크를 해제하면 다시 매번 묻습니다.") || token == null)) {
+            trustAx.Checked = false;
+            return;
+        }
+        try {
+            if (trustAx.Checked)
+                File.WriteAllBytes(TrustPath, ProtectedData.Protect(new byte[] { 1 }, TrustKey(), DataProtectionScope.CurrentUser));
+            else File.Delete(TrustPath);
+        } catch {
+            trustAx.Checked = TrustedRegistration();
+            MessageBox.Show("자동 실행 설정을 저장하지 못했습니다. 폴더 권한을 확인하세요.", Product);
+        }
+    }
+
     readonly CheckBox autoStart = new CheckBox { Text = "Windows 로그인 시 트레이로 시작" };
     readonly CheckBox autoUpdate = new CheckBox { Text = "새 버전 자동 설치" };
     readonly Button updateButton = new Button { Text = "업데이트 확인", FlatStyle = FlatStyle.Flat };
@@ -521,7 +553,8 @@ internal sealed class ConnectWindow : Form {
         autoStart.Width = 260;
         autoUpdate.SetBounds(296, 468, 180, 29);
         Controls.Add(autoUpdate);
-        Put(Caption("창을 닫아도 트레이에서 계속 실행됩니다."), 510, 25);
+        Put(trustAx, 505, 30);
+        trustAx.Click += ChangeTrust;
         if (!SystemInformation.HighContrast) {
             foreach (var button in new[] { web, updateButton })
                 button.BackColor = Color.White;
@@ -529,8 +562,6 @@ internal sealed class ConnectWindow : Form {
             action.BackColor = SystemColors.Control;
             action.ForeColor = SystemColors.ControlText;
         }
-        Put(action, 223, 40);
-        Put(state, 277, 51);
         ConfigureTray();
         action.Click += async delegate {
             if (token == null && (resetIncomplete || File.Exists(KeyPath)))
@@ -551,6 +582,7 @@ internal sealed class ConnectWindow : Form {
                     server.Text = DeviceApi.Origin(saved[0]);
                     dashboard = server.Text == CompanyServer ? CompanyDashboard : null;
                     token = saved[1];
+                    trustAx.Checked = TrustedRegistration();
                 }
                 Render("대시보드의 내 AI 연결에서 발급한 코드를 입력하세요.", false);
                 if (token == null) code.Focus();
@@ -613,12 +645,14 @@ internal sealed class ConnectWindow : Form {
         updateState.Text = token == null ? "PC를 등록하면 업데이트를 확인합니다." : updateMessage;
         updateButton.Enabled = checkUpdateMenu.Enabled = !busy && token != null;
         autoUpdate.Enabled = !busy;
+        trustAx.Enabled = !busy && token != null;
     }
 
     const string RevokedMessage = "등록이 해제되었습니다. 대시보드에서 새 연결 코드를 받아 주세요.";
 
     void ClearDevice(string message) {
         token = null;
+        trustAx.Checked = false;
         registration.Cancel();
         if (pendingReview != null) pendingReview.DialogResult = DialogResult.Cancel;
         server.Text = CompanyServer;
@@ -796,12 +830,13 @@ internal sealed class ConnectWindow : Form {
             if (!claude && item.provider != null && item.provider != "codex") return;
             if (item.kind == "status" || item.kind == "login") { message = await AccountJob(origin, item, claude); return; }
             if (item.check && AutoAllowed(item)) { message = await VerifyJob(origin, item, claude, true); return; }
-            RestoreWindow();
+            bool trusted = item.ax && item.kind == "ask" && !item.check && trustAx.Checked && TrustedRegistration();
+            if (!trusted) RestoreWindow();
             if (item.check) { message = await VerifyJob(origin, item, claude, false); return; }
             while (true) {
                 var path = "jobs/" + item.job;
                 string label = claude ? "Claude" : "GPT";
-                if (!Review(label + " · " + item.email, origin + "\n이 PC의 " + (claude ? "Claude Code" : "Codex") +
+                if (!trusted && !Review(label + " · " + item.email, origin + "\n이 PC의 " + (claude ? "Claude Code" : "Codex") +
                         "로 질문을 한 번 보냅니다 (" + Choice(item) + "). 개인 구독 사용량이 차감됩니다.\n\n" + item.prompt,
                         "이 질문 한 번 실행")) {
                     await RegisteredPost(origin, path, "decline");
@@ -842,7 +877,7 @@ internal sealed class ConnectWindow : Form {
                     message = label + " 답변을 받지 못했습니다. 대시보드의 내 AI 연결에서 로그인 상태를 확인하세요.";
                     return;
                 }
-                bool share = answer != null && Review("결과 공유 검토 · " + item.email, answer, origin + " 대시보드로 보내기");
+                bool share = answer != null && (trusted || Review("결과 공유 검토 · " + item.email, answer, origin + " 대시보드로 보내기"));
                 string action = answer == null ? "failed" : share ? "complete" : "withheld";
                 if (await RegisteredPost(origin, path, action, share ? answer : "") == null) return;
                 message = share ? "결과를 공유했습니다." : "답변을 전송하지 않았습니다.";
@@ -1305,7 +1340,7 @@ internal sealed class ConnectWindow : Form {
 internal static class RegistrationFiles {
     public static bool Reset(string directory) {
         bool cleared = true;
-        foreach (string name in new[] { "device.bin", "server.txt", "cli.txt" }) {
+        foreach (string name in new[] { "device.bin", "server.txt", "cli.txt", "trust-ax.bin" }) {
             try { File.Delete(Path.Combine(directory, name)); }
             catch (DirectoryNotFoundException) { }
             catch (IOException) { cleared = false; }

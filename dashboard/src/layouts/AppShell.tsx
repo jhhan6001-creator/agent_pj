@@ -1,3 +1,4 @@
+import SeoulClock from "../components/SeoulClock";
 // v0.91: 768px 미만이면 MobileAppShell(슬림 상단 헤더 + 하단 4탭 바 + 과제 전환 시트 + 빠른 입력 FAB)로 자동 분기
 // v0.85 좌측 사이드바(16rem) — "이지템 선행연구팀 AX" · 1px 헤어라인 분할 · 현황 홈/내 AI 연결은 전체 폭(bleed)
 // 메뉴: 현황 홈 · 일정 및 달력 · 리서치·근거 DB · 지식·기준 관리(팀장) · 내 AI 연결 / 정식 과제 · 아이디어방 목록
@@ -138,6 +139,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
             <img src="/brand/easytem-logo-horizontal-darkbg.svg" alt="EASYTEM" className="h-[18px] w-auto" draggable={false} />
           </button>
           <div className="text-base font-semibold tracking-tight text-zinc-100">선행연구팀 AX</div>
+          <SeoulClock />
           {health?.version && <div className="text-xs text-zinc-400" title={health.build || undefined}>
             Platform v{health.platform_version || health.version}
             {health.engine_version && <> · AX Engine v{health.engine_version}</>}

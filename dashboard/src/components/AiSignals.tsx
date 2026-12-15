@@ -59,7 +59,7 @@ export function providerName(p: string) { return PROVIDER_NAME[p] || "개인 AI"
 /** 내 AI 단계 → 사람이 읽는 한 줄 */
 export function personalLine(a: PersonalAct): string {
   const who = `${providerName(a.provider)}${a.pc ? ` · ${a.pc}` : ""}`;
-  if (a.state === "approval") return `PC 승인 대기 · ${a.pc || "내 PC"}`;
+  if (a.state === "approval") return `요청 전달 중 · ${a.pc || "내 계정"}`;
   if (a.state === "running") return `${who}에서 작성 중`;
   if (a.state === "done") return `${who} 작성 완료 · 화면에 반영`;
   return `${who} 실행이 끝나지 않았습니다`;

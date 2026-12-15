@@ -1,3 +1,4 @@
+import SeoulClock from "../components/SeoulClock";
 // v0.91 모바일 레이아웃 (< 768px)
 //  ┌ 슬림 상단 헤더 48px (sticky · 안전영역): [☰ 과제·아이디어방 전환 시트] 제목 ··· ● 실시간
 //  ├ 본문 (가로 스크롤 금지 · 하단 탭 바 높이만큼 여백)
@@ -163,6 +164,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           </button>
           <img src="/brand/easytem-symbol-ondark.svg" alt="" aria-hidden className="mr-1.5 h-6 w-6 shrink-0" draggable={false} />
           <span className="min-w-0 flex-1 truncate text-base font-semibold text-zinc-100">{title}</span>
+          <SeoulClock />
           <AiHeaderChip open={(id) => go({ page: "project", id })} />
           <AiQuickSheet onOpenFull={() => go({ page: "models" })} />
           <span className="flex shrink-0 items-center gap-1.5 pl-1 text-xs text-zinc-400" title="실시간 연결 (끊기면 자동으로 다시 연결합니다)"

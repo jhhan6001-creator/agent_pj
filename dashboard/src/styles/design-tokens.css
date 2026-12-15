@@ -3,13 +3,13 @@
  */
 :root {
   /* Dashboard Base (Dark) */
-  --rdax-bg: #09090B;
-  --rdax-surface: #121216;
-  --rdax-surface-elevated: #18181D;
-  --rdax-border: #27272A;
-  --rdax-text-primary: #FAFAFA;
-  --rdax-text-secondary: #A1A1AA;
-  --rdax-text-muted: #71717A;
+  --rdax-bg: theme("colors.ink.950");
+  --rdax-surface: theme("colors.ink.850");
+  --rdax-surface-elevated: theme("colors.ink.800");
+  --rdax-border: theme("colors.line.DEFAULT");
+  --rdax-text-primary: theme("colors.zinc.100");
+  --rdax-text-secondary: theme("colors.zinc.400");
+  --rdax-text-muted: theme("colors.zinc.500");
 
   /* EASYTEM Brand Palette (Pixel & PPTX Verified) */
   --brand-primary: #01B2BA;         /* Brand Accent #3 (Teal — Primary CTA / Active Line) */

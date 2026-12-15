@@ -178,7 +178,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
 
       {curSub === "brief" && (
         <div className="space-y-5">
-          {incubating && <IdeaRoomPanel projectId={projectId} tick={tick} progress={progress} toast={toast} />}
+          <IdeaRoomPanel key={projectId} projectId={projectId} tick={tick} progress={progress} toast={toast} archived={!incubating} />
           <div className={`grid gap-5 ${incubating ? "" : "xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"}`}>
             <Card title="프로젝트 개요서" right={info?.brief?.updated_at ? <span className="text-xs font-normal text-zinc-400">{fmtAgo(info.brief.updated_at)} 갱신</span> : null}>
               <div className="px-5 py-4">

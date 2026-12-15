@@ -95,3 +95,24 @@ def test_ws_filters_owner_events_and_dashboard_wiring():
     css = (DASH / "index.css").read_text(encoding="utf-8")
     reduced = css[css.rindex("@media (prefers-reduced-motion: reduce)"):]
     assert ".ai-glyph .eg-orbit" in reduced and "pg-packet" in reduced
+
+
+@pytest.mark.asyncio
+async def test_completed_connection_check_does_not_block_ax(accounts):
+    c, engine = accounts
+    token = _pc(c)
+    device = c.get(ME, headers=KIM_H).json()["route"]
+    assert c.post(f"{ME}/devices/{device}/check", headers=KIM_H, json={"provider": "codex"}).is_success
+    check = c.post(PC + "/jobs", headers=auth(token), json=INFO).json()
+    url = PC + "/jobs/" + check["job"]
+    assert c.post(url, headers=auth(token), json={"action": "start"}).is_success
+    answer = check["prompt"].rsplit(" ", 1)[1]
+    assert c.post(url, headers=auth(token), json={"action": "complete", "answer": answer}).json()["check_ok"]
+    task = asyncio.create_task(_run(engine, "idea_x", "초안 작성"))
+    await asyncio.sleep(0.05)
+    job = c.post(PC + "/jobs", headers=auth(token), json=INFO).json()
+    assert job["ax"] and not job["check"]
+    url = PC + "/jobs/" + job["job"]
+    assert c.post(url, headers=auth(token), json={"action": "start"}).is_success
+    assert c.post(url, headers=auth(token), json={"action": "complete", "answer": "초안"}).is_success
+    assert await asyncio.wait_for(task, 3) == ("초안", "codex")

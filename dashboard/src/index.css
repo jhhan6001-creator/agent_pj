@@ -13,10 +13,22 @@
 html { font-size: 15px; }
 html[data-font="large"] { font-size: 17px; }
 html, body, #root { height: 100%; }
-body { font-family: theme("fontFamily.sans"); background: #09090B; color: #E4E4E7; font-size: 1rem; line-height: 1.6; font-feature-settings: "tnum" 0; }
+body { font-family: theme("fontFamily.sans"); background: theme("colors.ink.950"); color: theme("colors.zinc.200"); font-size: 1rem; line-height: theme("lineHeight.reading"); letter-spacing: theme("letterSpacing.reading"); font-feature-settings: "tnum" 0; }
 
 @layer components {
-  .card { @apply rounded-none border border-line bg-ink-850; }
+  .card { @apply min-w-0 rounded-lg border border-line bg-ink-850 shadow-surface; }
+  .card-h, .sec-h, .page-t, h1, h2, h3 { @apply tracking-heading leading-heading; }
+  .card-h { @apply flex-wrap rounded-t-lg py-2; }
+  .btn, .input { @apply shadow-control; }
+  .btn-ghost:hover { @apply border-line-strong; }
+  .idea-event { @apply relative ml-5 border-l border-line-strong pl-panel; overflow-wrap: anywhere; }
+  .idea-event::before {
+    content: "";
+    @apply absolute top-6 h-2 w-2 rounded-full bg-brand;
+    left: -0.28rem;
+    box-shadow: 0 0 0 4px theme("colors.ink.850");
+  }
+  .idea-event > div:first-child { @apply flex-wrap; }
   /* 1.6.1 가독성(R2): 구역 제목 17px 굵게 → 본문 15px·표 머리글 13px과 확실히 구분 */
   .card-h { @apply flex min-h-[3.4rem] items-center gap-2 border-b border-line px-4 text-lg font-bold text-[#F4F4F5]; }
   /* v0.8 헤어라인 그리드 · v0.85 섹션 제목 16px */
@@ -29,13 +41,13 @@ body { font-family: theme("fontFamily.sans"); background: #09090B; color: #E4E4E
   .page-t { @apply text-2xl font-semibold tracking-tight text-[#FAFAFA]; }
   .page-d { @apply text-xs leading-relaxed text-[#A1A1AA]; }
   .trow { @apply h-[3.4667rem]; }
-  .btn { @apply inline-flex items-center gap-1.5 rounded-sm px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40; }
+  .btn { @apply inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40; }
   /* 1.0.3: 주 버튼만 브랜드 Teal (어두운 글자로 대비 8:1) */
   .btn-primary { @apply btn bg-brand text-[#041416] hover:bg-[#1CC2C9]; }
   .btn-ok { @apply btn bg-zinc-100 text-zinc-900 hover:bg-white; }
   .btn-danger { @apply btn border border-rose-900/70 text-rose-300 hover:bg-rose-950/40; }
   .btn-ghost { @apply btn border border-line text-zinc-300 hover:bg-ink-800; }
-  .input { @apply w-full rounded-sm border border-line bg-ink-950 px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-brand/70 focus:outline-none; }
+  .input { @apply w-full rounded-md border border-line bg-ink-950 px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-brand/70 focus:outline-none; }
   .label { @apply mb-1 block text-xs font-medium text-[#A1A1AA]; }
   .th { @apply px-3 py-2.5 text-left text-[0.8667rem] font-medium text-[#A1A1AA]; }
   /* 1.6.1 (R7): 숫자 열은 오른쪽 정렬 + 고정폭 숫자 */
