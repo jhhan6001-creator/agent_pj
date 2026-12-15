@@ -6,10 +6,11 @@ import { GradeMark } from "./ui";
 import { TrackLabel } from "./Glyphs";
 
 const STEP_TONE: Record<StageStatus, { num: string; label: string; hint: string }> = {
-  done: { num: "bg-zinc-200 text-zinc-900", label: "text-zinc-300", hint: "완료" },
-  in_progress: { num: "border border-zinc-300 text-zinc-100 animate-pulsering", label: "text-zinc-100", hint: "진행 중" },
-  conflict: { num: "border border-rose-500 text-rose-300", label: "text-rose-300", hint: "보완 필요 (근거 부족 · 스펙 충돌 · 설계 재검토)" },
-  waiting: { num: "border border-amber-500 text-amber-300", label: "text-amber-200", hint: "승인 대기" },
+  // 1.16.0: 완료 = Teal 그라데이션 원 · 현재 = Teal 펄스 링 · 보완 = 코랄 링 · 승인 대기 = 호박 링 (색 + 글자로 함께 알림)
+  done: { num: "bg-gradient-to-br from-brand to-brand-bright text-[#041416]", label: "text-zinc-200", hint: "완료" },
+  in_progress: { num: "border-2 border-brand text-emerald-200 animate-pulsering bg-brand/10", label: "font-semibold text-fg-strong", hint: "진행 중" },
+  conflict: { num: "border-2 border-danger text-rose-300 bg-danger/10", label: "text-rose-300", hint: "보완 필요 (근거 부족 · 스펙 충돌 · 설계 재검토)" },
+  waiting: { num: "border-2 border-warn text-amber-300 bg-warn/10", label: "text-amber-200", hint: "승인 대기" },
   todo: { num: "border border-line-strong text-zinc-400", label: "text-zinc-400", hint: "대기 전" },
 };
 
@@ -23,12 +24,12 @@ export function TrackStepper({ flow, selected, onSelect }: { flow: Flow | null; 
         return (
           <li key={s.key} className="flex items-center">
             <button onClick={() => onSelect?.(s.key)} title={`${t.hint}${s.artifact_count ? ` · 산출물 ${s.artifact_count}건` : ""}`}
-              className={`flex items-center gap-2 rounded-sm px-2 py-1 transition hover:bg-ink-800 ${selected === s.key ? "bg-ink-800" : ""}`}>
-              <span className={`num flex h-5 w-5 items-center justify-center rounded text-xs font-semibold ${t.num}`}>{i + 1}</span>
-              <span className={`text-xs ${t.label}`}>{s.label}</span>
+              className={`flex items-center gap-2 rounded-lg px-2 py-1.5 transition hover:bg-white/[0.04] ${selected === s.key ? "bg-white/[0.06]" : ""}`}>
+              <span className={`num flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${t.num}`}>{i + 1}</span>
+              <span className={`text-sm ${t.label}`}>{s.label}</span>
               {s.artifact_count > 0 && <span className="num text-xs text-zinc-400">{s.artifact_count}</span>}
             </button>
-            {i < flow.stages.length - 1 && <span className="mx-1 h-px w-6 bg-line-strong" />}
+            {i < flow.stages.length - 1 && <span aria-hidden className={`mx-1 h-[2px] w-6 rounded-full ${s.status === "done" ? "bg-gradient-to-r from-brand to-brand-bright" : "bg-line-strong"}`} />}
           </li>
         );
       })}
@@ -88,14 +89,14 @@ export function BriefView({ brief, tracks }: { brief: Brief; tracks: TrackInfo[]
             const start = Math.max(1, w.start_week ?? 1);
             const dur = Math.max(1, w.duration_weeks ?? 1);
             return (
-              <div key={i} className="grid grid-cols-[minmax(160px,1fr)_2fr] items-center gap-3 text-xs">
-                <div className="truncate" title={w.deliverable}>
+              <div key={i} className="grid grid-cols-1 items-center gap-1.5 text-xs sm:grid-cols-[minmax(160px,1fr)_2fr] sm:gap-3">
+                <div className="break-keep text-zinc-200 sm:truncate" title={w.deliverable}>
                   {w.name} {w.discipline && <span className="text-zinc-400">· {w.discipline}</span>}
                 </div>
-                <div className="relative h-4 rounded-sm bg-ink-800">
-                  <div className="absolute top-0 h-4 rounded-sm bg-zinc-500/70"
+                <div className="relative h-4 rounded-full bg-ink-800 sm:rounded-sm">
+                  <div className="absolute top-0 h-4 rounded-full bg-[#01B2BA]/60 sm:rounded-sm sm:bg-zinc-500/70"
                     style={{ left: `${((start - 1) / weeks) * 100}%`, width: `${(dur / weeks) * 100}%` }} />
-                  <span className="num absolute right-1 top-0 text-xs leading-4 text-zinc-400">W{start}–{start + dur - 1}</span>
+                  <span className="num absolute right-1.5 top-0 text-[11px] leading-4 text-zinc-300">W{start}–{start + dur - 1}</span>
                 </div>
               </div>
             );

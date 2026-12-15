@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
+  <defs>
+    <linearGradient id="bg-pmo" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#0C1724" stop-opacity="0.94"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="8.5" fill="url(#bg-pmo)" stroke="#38BDF8" stroke-opacity="0.42" stroke-width="1.2"/>
+  <rect x="8.5" y="10" width="9" height="3.2" rx="1.6" fill="#7DD3FC"/>
+  <rect x="12" y="14.5" width="11.5" height="3.2" rx="1.6" fill="#38BDF8"/>
+  <rect x="15" y="19" width="8.5" height="3.2" rx="1.6" fill="#E0F2FE"/>
+</svg>

@@ -42,7 +42,7 @@ export function Disclosure({ summary, children, className = "", defaultOpen = fa
   return (
     <div className={className}>
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}
-        className="inline-flex min-h-[2rem] items-center gap-1.5 rounded-sm py-1 text-left hover:text-fg-strong">
+        className="inline-flex min-h-[2rem] items-center gap-1.5 rounded-md py-1 text-left hover:text-fg-strong">
         <ChevronRight aria-hidden className={`disclose-chevron h-3.5 w-3.5 shrink-0 ${open ? "rotate-90" : ""}`} />
         {summary}
       </button>

@@ -1,11 +1,10 @@
-import SeoulClock from "../components/SeoulClock";
-// v0.91 모바일 레이아웃 (< 768px)
-//  ┌ 슬림 상단 헤더 48px (sticky · 안전영역): [☰ 과제·아이디어방 전환 시트] 제목 ··· ● 실시간
-//  ├ 본문 (가로 스크롤 금지 · 하단 탭 바 높이만큼 여백)
-//  ├ 빠른 입력 FAB (+) — 하단 탭 바 바로 위 우측: [병목·지연 보고] [아이디어방 메모] [마일스톤 추가]
-//  └ 하단 고정 4탭 바 56px + env(safe-area-inset-bottom): 현황 · 리서치 · 일정 · 더보기
-import { useState } from "react";
-import { AlertTriangle, CalendarDays, CalendarPlus, Camera, Database, Home, Menu, Mic, MoreHorizontal, NotebookPen, Plus } from "lucide-react";
+// Platform 1.16.0 모바일 레이아웃 (< 768px)
+//  ┌ 슬림 3요소 헤더 56px: [☰ 전환] 2줄 허용 가독성 제목(SeoulClock 제거 → +130px 확보) ··· [● AI 통합 알약]
+//  ├ 본문 (가로 스크롤 금지 · 하단 플로팅 글래스 탭바 여백)
+//  ├ Teal Glow AI FAB (✦ AI) — 어느 화면에서나 1탭으로 MobileAiCommandSheet 오픈 (집에서 AI 바로 돌리기)
+//  └ 플로팅 글래스 4탭 바 + 스프링 슬라이딩 활성 알약: 현황 · 리서치 · 일정 · 더보기
+import { useCallback, useState } from "react";
+import { CalendarDays, Database, Home, Menu, MoreHorizontal, Sparkles } from "lucide-react";
 import { api, type Bottleneck, type Project, projectLabel } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import BottleneckModal from "../components/BottleneckModal";
@@ -16,9 +15,10 @@ import { BottleneckMark } from "../components/Glyphs";
 import { AiHeaderChip, ProjectAiMark } from "../components/AiSignals";
 import AiQuickSheet from "../components/AiQuickSheet";
 import { FieldCapture, VoiceMemo } from "../components/FieldCapture";
+import MobileAiCommandSheet, { useMobileAiTrigger, type QuickToolAction } from "../components/MobileAiCommandSheet";
 
 const PAGE_TITLE: Record<string, string> = {
-  home: "이지템 AX 현황", calendar: "일정 및 달력", research: "리서치 · 근거 DB", improve: "지식·기준 관리",
+  home: "이지템 AX", calendar: "일정 · 달력", research: "리서치 · 근거 DB", improve: "지식·기준 관리",
   models: "내 AI 연결", more: "더보기",
 };
 
@@ -29,122 +29,94 @@ function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
   const ideas = projects.filter((p) => p.lifecycle_stage === "IDEA");
   const row = (p: Project, hollow = false) => (
     <button key={p.project_id} onClick={() => { onClose(); go({ page: "project", id: p.project_id }); }}
-      className={`touch flex w-full items-center gap-3 px-4 py-2 text-left ${current === p.project_id ? "bg-ink-800" : ""}`}>
+      className={`flex min-h-[54px] w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-transform active:scale-[0.98] ${
+        current === p.project_id ? "border border-[#01B2BA]/40 bg-[#01B2BA]/12" : "bg-white/[0.02] active:bg-white/[0.07]"}`}>
       <ProjectAiMark p={p} hollow={hollow} />
-      <span className="min-w-0 flex-1 truncate text-base text-zinc-100">{p.project_name}</span>
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 break-keep text-[0.95rem] font-medium leading-snug text-zinc-100">{p.project_name}</span>
+        {p.project_code && <span className="mono mt-0.5 block text-[11px] text-zinc-400">{p.project_code}</span>}
+      </span>
       {!!p.bottleneck_count && <BottleneckMark red={p.bottleneck_alert === "red"} title={p.bottleneck_tag} />}
-      {p.project_code && <span className="num shrink-0 text-xs text-zinc-400">{p.project_code}</span>}
     </button>
   );
   return (
-    <MobileBottomSheet open={open} onClose={onClose} title="과제 · 아이디어방 전환">
-      <div className="px-4 pb-1 pt-3 text-xs font-medium text-fg-muted">정식 과제 ({active.length})</div>
-      <div className="divide-y divide-line">{active.length ? active.map((p) => row(p)) : <div className="px-4 py-3 text-sm text-zinc-400">없음</div>}</div>
-      <div className="px-4 pb-1 pt-4 text-xs font-medium text-fg-muted">아이디어방 ({ideas.length})</div>
-      <div className="divide-y divide-line pb-3">{ideas.length ? ideas.map((p) => row(p, true)) : <div className="px-4 py-3 text-sm text-zinc-400">없음</div>}</div>
+    <MobileBottomSheet open={open} onClose={onClose} title="과제 · 아이디어방 전환" kicker="빠른 이동">
+      <div className="space-y-4 px-4 py-3">
+        <div>
+          <div className="mb-2 text-xs font-semibold text-zinc-400">진행 중인 과제 ({active.length})</div>
+          <div className="space-y-1.5">{active.length ? active.map((p) => row(p)) : <div className="py-2 text-sm text-zinc-400">진행 중인 과제가 없습니다.</div>}</div>
+        </div>
+        <div>
+          <div className="mb-2 text-xs font-semibold text-zinc-400">아이디어방 ({ideas.length})</div>
+          <div className="space-y-1.5 pb-2">{ideas.length ? ideas.map((p) => row(p, true)) : <div className="py-2 text-sm text-zinc-400">아이디어방이 없습니다.</div>}</div>
+        </div>
+      </div>
     </MobileBottomSheet>
   );
 }
 
-type Quick = "" | "menu" | "idea" | "milestone" | "photo" | "voice";
+type Quick = "" | "idea" | "milestone" | "photo" | "voice";
 const todayStr = () => new Date().toLocaleDateString("sv-SE");
 
-function QuickAdd({ projects, toast, onChanged, go }: {
-  projects: Project[]; toast: (t: string, tone?: "info" | "ok" | "err") => void; onChanged: () => void; go: (r: Route) => void;
-}) {
-  const { can } = useAuth();
+export default function MobileAppShell({ route, go, projects, connected, health, children, toast, onChanged }: ShellProps) {
+  const { me, can } = useAuth();
+  const [switcher, setSwitcher] = useState(false);
+
+  // 전역 AI 컴포저 시트 상태 (어느 화면에서든 1탭으로 오픈)
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiTargetId, setAiTargetId] = useState("");
+  const [aiInitPrompt, setAiInitPrompt] = useState("");
+
+  // 보조 빠른 입력 시트 상태 (사진 · 병목 · 아이디어 · 마일스톤)
   const [mode, setMode] = useState<Quick>("");
   const [bn, setBn] = useState(false);
   const [bnInit, setBnInit] = useState<Partial<Bottleneck> | undefined>(undefined);
   const [pid, setPid] = useState("");
   const [text, setText] = useState("");
-  const [title, setTitle] = useState("");
+  const [titleText, setTitleText] = useState("");
   const [due, setDue] = useState(todayStr());
   const [busy, setBusy] = useState(false);
+
+  const projectId = route.page === "project" ? route.id : "";
+  const activeProject = projectId ? projects.find((p) => p.project_id === projectId) : undefined;
+  const title = activeProject ? activeProject.project_name : PAGE_TITLE[route.page] ?? "이지템 AX";
   const ideas = projects.filter((p) => p.lifecycle_stage === "IDEA");
-  const items = [
-    { id: "photo", label: "실험 사진·파형 찍어 올리기", desc: "오실로스코프 파형 · 열화상 · 시제품 사진을 과제에 첨부", icon: Camera, show: can("run_commands") || can("report_bottlenecks") },
-    { id: "voice", label: "10초 음성 메모", desc: "말하면 병목 보고 또는 아이디어방 메모로 정리", icon: Mic, show: can("run_commands") || can("report_bottlenecks") },
-    { id: "bn", label: "병목·지연 보고", desc: "타 부서·업체·부품 지연을 한 줄로 등록", icon: AlertTriangle, show: can("report_bottlenecks") },
-    { id: "idea", label: "아이디어방 메모", desc: "아이디어방에 떠오른 생각을 바로 기록", icon: NotebookPen, show: can("run_commands") },
-    { id: "milestone", label: "마일스톤 추가", desc: "과제 일정(마일스톤)을 달력에 추가", icon: CalendarPlus, show: can("manage_milestones_meetings") },
-  ].filter((x) => x.show);
-  if (!items.length) return null;
-  const close = () => { setMode(""); setText(""); setTitle(""); setPid(""); setDue(todayStr()); };
-  const run = async (fn: () => Promise<unknown>, ok: string) => {
-    setBusy(true);
-    try { await fn(); toast(ok, "ok"); close(); onChanged(); } catch (e: any) { toast(e.message, "err"); } finally { setBusy(false); }
+
+  const openAiSheet = useCallback((target?: string, prompt?: string) => {
+    try { navigator.vibrate?.(8); } catch { /* ignore */ }
+    setAiTargetId(target ?? projectId ?? "");
+    setAiInitPrompt(prompt ?? "");
+    setAiOpen(true);
+  }, [projectId]);
+
+  useMobileAiTrigger(useCallback((detail) => {
+    openAiSheet(detail.projectId, detail.prompt);
+  }, [openAiSheet]));
+
+  const closeQuick = () => { setMode(""); setText(""); setTitleText(""); setPid(""); setDue(todayStr()); };
+  const handleQuickTool = (tool: QuickToolAction) => {
+    if (tool === "bottleneck") {
+      if (!can("report_bottlenecks")) { toast?.("병목 보고 권한이 없습니다.", "err"); return; }
+      setBn(true);
+      return;
+    }
+    if (tool === "milestone" && !can("manage_milestones_meetings")) {
+      toast?.("마일스톤 추가 권한이 없습니다.", "err");
+      return;
+    }
+    setMode(tool);
   };
-  const saveIdea = () => run(async () => {
+  const runQuick = async (fn: () => Promise<unknown>, ok: string) => {
+    setBusy(true);
+    try { await fn(); toast?.(ok, "ok"); closeQuick(); onChanged?.(); } catch (e: any) { toast?.(e.message, "err"); } finally { setBusy(false); }
+  };
+  const saveIdea = () => runQuick(async () => {
     if (pid === "__new") {
       const r = await api.newIdea(text.trim().split("\n")[0].slice(0, 40), text.trim());
       go({ page: "project", id: r.project_id });
     } else await api.addNote(pid, text.trim());
   }, pid === "__new" ? "새 아이디어방을 열었습니다." : "아이디어방에 메모를 남겼습니다.");
 
-  return (
-    <>
-      <button aria-label="빠른 입력" onClick={() => setMode("menu")}
-        className="fixed right-4 z-30 flex h-12 w-12 items-center justify-center rounded-sm bg-[#FAFAFA] text-[#09090B] shadow-lg active:bg-zinc-300"
-        style={{ bottom: "calc(var(--tabbar-h) + 1rem)" }}>
-        <Plus className="h-6 w-6" />
-      </button>
-      <MobileBottomSheet open={mode === "menu"} onClose={close} title="빠른 입력">
-        <div className="divide-y divide-line pb-2">
-          {items.map(({ id, label, desc, icon: Icon }) => (
-            <button key={id} className="touch flex w-full items-center gap-3 px-4 py-3 text-left"
-              onClick={() => { if (id === "bn") { setMode(""); setBn(true); } else setMode(id as Quick); }}>
-              <Icon className="h-5 w-5 shrink-0 text-zinc-300" />
-              <span className="min-w-0 flex-1"><span className="block text-base text-zinc-100">{label}</span>
-                <span className="block truncate text-xs text-zinc-400">{desc}</span></span>
-            </button>
-          ))}
-        </div>
-      </MobileBottomSheet>
-      <MobileBottomSheet open={mode === "idea"} onClose={close} title="아이디어방 메모"
-        footer={<div className="grid grid-cols-2 gap-2"><button className="btn-ghost justify-center" onClick={close}>취소</button>
-          <button className="btn-primary justify-center" disabled={busy || !pid || !text.trim()} onClick={saveIdea}>저장</button></div>}>
-        <div className="space-y-3 px-4 py-3">
-          <label className="block"><span className="label">아이디어방</span>
-            <select className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
-              <option value="">선택하세요</option>
-              {ideas.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
-              <option value="__new">+ 새 아이디어방 열기 (첫 줄이 이름)</option>
-            </select></label>
-          <textarea className="input h-32" value={text} onChange={(e) => setText(e.target.value)}
-            placeholder="떠오른 아이디어 · 참고 자료 · 질문 (Slack 과제 채널에도 남습니다)" />
-        </div>
-      </MobileBottomSheet>
-      <MobileBottomSheet open={mode === "milestone"} onClose={close} title="마일스톤 추가"
-        footer={<div className="grid grid-cols-2 gap-2"><button className="btn-ghost justify-center" onClick={close}>취소</button>
-          <button className="btn-primary justify-center" disabled={busy || !title.trim() || !due}
-            onClick={() => run(() => api.createItem({ item_type: "milestone", title: title.trim(), project_id: pid, due_date: due }), "마일스톤을 추가했습니다.")}>추가</button></div>}>
-        <div className="space-y-3 px-4 py-3">
-          <label className="block"><span className="label">과제</span>
-            <select className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
-              <option value="">공통 일정 (과제 없음)</option>
-              {projects.filter((p) => p.lifecycle_stage !== "IDEA").map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
-            </select></label>
-          <label className="block"><span className="label">제목</span>
-            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 1차 목업 조립 완료" /></label>
-          <label className="block"><span className="label">날짜</span>
-            <input type="date" className="input" value={due} onChange={(e) => setDue(e.target.value)} /></label>
-        </div>
-      </MobileBottomSheet>
-      {bn && <BottleneckModal projects={projects} toast={toast} onClose={() => { setBn(false); setBnInit(undefined); }} initial={bnInit}
-        onSaved={() => { setBn(false); setBnInit(undefined); onChanged(); }} />}
-      <FieldCapture open={mode === "photo"} onClose={close} projects={projects} toast={toast} onDone={onChanged} />
-      <VoiceMemo open={mode === "voice"} onClose={close} projects={projects} toast={toast} onDone={onChanged}
-        onBottleneck={(init) => { setMode(""); setBnInit(init); setBn(true); }} />
-    </>
-  );
-}
-
-export default function MobileAppShell({ route, go, projects, connected, health, children, toast, onChanged }: ShellProps) {
-  const { me, can } = useAuth();
-  const [switcher, setSwitcher] = useState(false);
-  const projectId = route.page === "project" ? route.id : "";
-  const title = projectId ? (projects.find((p) => p.project_id === projectId)?.project_name ?? "과제") : PAGE_TITLE[route.page] ?? "이지템 AX";
   const tabs: { r: Route; label: string; icon: typeof Home; show: boolean; on: boolean }[] = [
     { r: { page: "home" }, label: "현황", icon: Home, show: true, on: route.page === "home" || route.page === "project" },
     { r: { page: "research" }, label: "리서치", icon: Database, show: can("view_artifacts"), on: route.page === "research" },
@@ -152,54 +124,139 @@ export default function MobileAppShell({ route, go, projects, connected, health,
     { r: { page: "more" }, label: "더보기", icon: MoreHorizontal, show: true, on: ["more", "models", "improve"].includes(route.page) },
   ];
   const shown = tabs.filter((t) => t.show);
+  const activeTabIdx = Math.max(0, shown.findIndex((x) => x.on));
   const bleed = route.page === "home" || route.page === "more";
-  const fab = ["home", "calendar"].includes(route.page); // 과제 화면은 하단 승인 바와 겹치지 않게 제외
+  const showAiFab = can("run_commands") && ["home", "calendar", "research"].includes(route.page);
 
   return (
-    <div className="min-h-app bg-ink-950 text-zinc-200">
-      <header className="pt-safe sticky top-0 z-30 border-b border-line bg-ink-950/95 backdrop-blur">
-        <div className="flex h-12 items-center gap-1 pr-3">
-          <button className="touch-icon text-zinc-200" aria-label="과제 · 아이디어방 전환" onClick={() => setSwitcher(true)}>
+    <div className="min-h-app bg-[#08090C] text-zinc-200">
+      {/* 슬림 3요소 헤더: SeoulClock 제거 · 상태 칩 통합으로 제목 가용 폭 극대화 */}
+      <header className="pt-safe sticky top-0 z-30 border-b border-white/[0.08] bg-[#0A0C10]/90 backdrop-blur-xl">
+        <div className="flex min-h-[3.35rem] items-center gap-2 px-2 py-1">
+          <button className="touch-icon shrink-0 rounded-xl text-zinc-200 active:bg-white/[0.08]"
+            aria-label="과제 · 아이디어방 전환" onClick={() => setSwitcher(true)}>
             <Menu className="h-5 w-5" />
           </button>
-          <img src="/brand/easytem-symbol-ondark.svg" alt="" aria-hidden className="mr-1.5 h-6 w-6 shrink-0" draggable={false} />
-          <span className="min-w-0 flex-1 truncate text-base font-semibold text-zinc-100">{title}</span>
-          <SeoulClock />
-          <AiHeaderChip open={(id) => go({ page: "project", id })} />
-          <AiQuickSheet onOpenFull={() => go({ page: "models" })} />
-          <span className="flex shrink-0 items-center gap-1.5 pl-1 text-xs text-zinc-400" title="실시간 연결 (끊기면 자동으로 다시 연결합니다)"
-            aria-label={connected ? "실시간 연결됨" : "재연결 중"}>
-            <span className={`h-2 w-2 rounded-full ${connected ? "bg-emerald-500" : "live-dot bg-amber-500"}`} />
-            {health?.mock ? "모의" : ""}
-          </span>
+          {route.page === "home" && (
+            <img src="/brand/easytem-symbol-ondark.svg" alt="" aria-hidden className="h-6 w-6 shrink-0" draggable={false} />
+          )}
+          <div className="min-w-0 flex-1 pr-1">
+            <span className={`block break-keep font-bold text-zinc-50 ${
+              projectId ? "line-clamp-2 text-[0.95rem] leading-[1.26]" : "truncate text-[1.06rem] leading-tight"
+            }`}>
+              {title}
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5 pr-1">
+            <AiHeaderChip open={(id) => go({ page: "project", id })} />
+            <AiQuickSheet compact connected={connected} mock={health?.mock} onOpenFull={() => go({ page: "models" })} />
+          </div>
         </div>
       </header>
+
       <SessionExpiredBanner />
       {me?.preview && (
-        <div className="border-b border-line bg-ink-900 px-4 py-2 text-xs text-zinc-400">팀원 권한 화면을 미리 보는 중입니다.</div>
+        <div className="border-b border-white/[0.08] bg-[#11131A] px-4 py-2 text-xs text-zinc-400">팀원 권한 화면을 미리 보는 중입니다.</div>
       )}
+
       <main className="pb-tabbar min-w-0 overflow-x-clip">
         {bleed ? children : <div className="px-4 py-4">{children}</div>}
       </main>
-      {fab && toast && <QuickAdd projects={projects} toast={toast} onChanged={onChanged ?? (() => undefined)} go={go} />}
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-ink-900/95 backdrop-blur" aria-label="하단 메뉴">
-        <div className="relative grid h-14" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
-          {/* Platform 1.0.2: 선택한 탭 위 1px 선이 탭 사이를 미끄러져 이동 */}
+
+      {/* 집에서 AI 바로 돌리기 Teal Glow FAB */}
+      {showAiFab && toast && (
+        <button
+          type="button"
+          aria-label="AI에게 바로 지시하기"
+          onClick={() => openAiSheet(projectId)}
+          className="mobile-ai-fab fixed right-4 z-30 inline-flex h-12 items-center gap-1.5 rounded-full bg-gradient-to-tr from-[#01B2BA] to-[#2DD4BF] px-4 text-sm font-bold text-[#041416] shadow-[0_10px_28px_-4px_rgba(1,178,186,0.6)] transition-transform duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-95"
+          style={{ bottom: "calc(var(--tabbar-h) + 0.9rem)" }}
+        >
+          <Sparkles className="h-4 w-4" />
+          <span>AI 지시</span>
+        </button>
+      )}
+
+      {/* 플로팅 글래스 하단 탭바 + 스프링 활성 알약 */}
+      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.09] bg-[#0C0E14]/92 backdrop-blur-xl" aria-label="하단 메뉴">
+        <div className="relative grid h-[58px] px-2 py-1" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
           {shown.some((x) => x.on) && (
-            <span aria-hidden className="absolute -top-px left-0 h-px bg-brand transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
-              style={{ width: `${100 / shown.length}%`, transform: `translateX(${shown.findIndex((x) => x.on) * 100}%)` }} />
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-y-1.5 left-2 rounded-2xl bg-[#01B2BA]/14 ring-1 ring-[#01B2BA]/30 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
+              style={{
+                width: `calc((100% - 1rem) / ${shown.length})`,
+                transform: `translateX(${activeTabIdx * 100}%)`,
+              }}
+            />
           )}
           {shown.map(({ r, label, icon: Icon, on }) => (
-            <button key={label} onClick={() => go(r)} aria-current={on ? "page" : undefined}
-              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-xs transition-colors active:bg-press ${
-                on ? "text-zinc-50" : "text-zinc-400"}`}>
-              <Icon className={`h-5 w-5 transition-transform duration-200 ${on ? "-translate-y-px" : ""}`} />
-              <span className={on ? "font-semibold" : ""}>{label}</span>
+            <button key={label} onClick={() => { try { navigator.vibrate?.(5); } catch { /* ignore */ } go(r); }}
+              aria-current={on ? "page" : undefined}
+              className={`relative z-10 flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] transition-colors active:scale-95 ${
+                on ? "text-[#5EEAD4]" : "text-zinc-400"}`}>
+              <Icon className={`h-[19px] w-[19px] transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] ${on ? "-translate-y-0.5 scale-105" : ""}`} />
+              <span className={on ? "font-bold text-zinc-50" : "font-medium"}>{label}</span>
             </button>
           ))}
         </div>
       </nav>
+
       <ProjectSwitchSheet open={switcher} onClose={() => setSwitcher(false)} projects={projects} current={projectId} go={go} />
+
+      {/* 전역 모바일 AI 컴포저 시트 */}
+      {toast && (
+        <MobileAiCommandSheet
+          open={aiOpen}
+          onClose={() => setAiOpen(false)}
+          projects={projects}
+          initialProjectId={aiTargetId}
+          initialPrompt={aiInitPrompt}
+          toast={toast}
+          onSent={(openPid) => {
+            onChanged?.();
+            if (openPid && route.page !== "project") go({ page: "project", id: openPid });
+          }}
+          onQuickTool={handleQuickTool}
+        />
+      )}
+
+      {/* 보조 빠른 입력 시트들 (사진 · 병목 · 아이디어 · 마일스톤) */}
+      <MobileBottomSheet open={mode === "idea"} onClose={closeQuick} title="아이디어방 메모" keyboardDock
+        footer={<div className="grid grid-cols-2 gap-2.5"><button className="btn-ghost justify-center rounded-xl" onClick={closeQuick}>취소</button>
+          <button className="btn-primary justify-center rounded-xl font-semibold" disabled={busy || !pid || !text.trim()} onClick={saveIdea}>저장</button></div>}>
+        <div className="space-y-3 px-4 py-3">
+          <label className="block"><span className="label">아이디어방</span>
+            <select className="input rounded-xl" value={pid} onChange={(e) => setPid(e.target.value)}>
+              <option value="">선택하세요</option>
+              {ideas.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
+              <option value="__new">+ 새 아이디어방 열기 (첫 줄이 이름)</option>
+            </select></label>
+          <textarea className="input h-32 rounded-xl bg-[#090B0F] p-3" value={text} onChange={(e) => setText(e.target.value)}
+            placeholder="떠오른 아이디어 · 참고 자료 · 질문 (Slack 과제 채널에도 남습니다)" />
+        </div>
+      </MobileBottomSheet>
+      <MobileBottomSheet open={mode === "milestone"} onClose={closeQuick} title="마일스톤 추가" keyboardDock
+        footer={<div className="grid grid-cols-2 gap-2.5"><button className="btn-ghost justify-center rounded-xl" onClick={closeQuick}>취소</button>
+          <button className="btn-primary justify-center rounded-xl font-semibold" disabled={busy || !titleText.trim() || !due}
+            onClick={() => runQuick(() => api.createItem({ item_type: "milestone", title: titleText.trim(), project_id: pid, due_date: due }), "마일스톤을 추가했습니다.")}>추가</button></div>}>
+        <div className="space-y-3 px-4 py-3">
+          <label className="block"><span className="label">과제</span>
+            <select className="input rounded-xl" value={pid} onChange={(e) => setPid(e.target.value)}>
+              <option value="">공통 일정 (과제 없음)</option>
+              {projects.filter((p) => p.lifecycle_stage !== "IDEA").map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
+            </select></label>
+          <label className="block"><span className="label">제목</span>
+            <input className="input rounded-xl" value={titleText} onChange={(e) => setTitleText(e.target.value)} placeholder="예: 1차 목업 조립 완료" /></label>
+          <label className="block"><span className="label">날짜</span>
+            <input type="date" className="input rounded-xl" value={due} onChange={(e) => setDue(e.target.value)} /></label>
+        </div>
+      </MobileBottomSheet>
+      {bn && toast && <BottleneckModal projects={projects} toast={toast} onClose={() => { setBn(false); setBnInit(undefined); }} initial={bnInit}
+        onSaved={() => { setBn(false); setBnInit(undefined); onChanged?.(); }} />}
+      {toast && <FieldCapture open={mode === "photo"} onClose={closeQuick} projects={projects} toast={toast} onDone={onChanged ?? (() => undefined)} />}
+      {toast && <VoiceMemo open={mode === "voice"} onClose={closeQuick} projects={projects} toast={toast} onDone={onChanged ?? (() => undefined)}
+        onBottleneck={(init) => { setMode(""); setBnInit(init); setBn(true); }} />}
     </div>
   );
 }

@@ -43,7 +43,7 @@ export function SpotlightCard({
         active
           ? "border-[#01B2BA]/45 bg-[#121927] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_4px_24px_rgba(1,178,186,0.16)]"
           : "border-white/[0.08] bg-[#101420] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_6px_20px_-8px_rgba(0,0,0,0.5)] hover:border-[#01B2BA]/35 hover:bg-[#141928]"
-      } ${onClick ? "cursor-pointer hover:-translate-y-0.5 active:translate-y-0" : ""} ${className}`}
+      } ${onClick ? "cursor-pointer hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.985] motion-reduce:hover:translate-y-0" : ""} ${className}`}
     >
       <div
         aria-hidden

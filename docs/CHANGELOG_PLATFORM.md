@@ -1,5 +1,43 @@
 # RD-AX Platform 변경 이력
 
+## 1.17.0 · 내 기기 연결(멀티 디바이스) · 모바일 개편 · 대시보드 UI/UX 전면 개편 통합
+
+사용자 요청으로 각각 1.16.0으로 작성한 세 작업(PR 54 멀티 디바이스, PR 55 모바일 개편, 대시보드 UI/UX 전면 개편 `claude/project-thread-n5d1xc`)을 한 릴리스로 묶었다. 1.16.0은 배포되지 않았다. 모바일(< 768px) 화면이 겹치는 곳은 PR 55 구조를 따르고 전면 개편의 토큰 · 데스크톱 화면은 그대로 들였다.
+
+### 내 기기 연결(멀티 디바이스)
+
+팀원 한 명이 PC · 노트북 여러 대를 등록해 두면 어디서 요청하든 켜져 있는 본인 기기가 본인 구독으로 처리한다. Engine 2.6.1 · Connect 0.10.3 유지(PC 프로그램 변경 없음). 결정은 [ADR 017](adr/017-multi-device-connect.md).
+
+- 자동 배정: 「켜진 내 기기 자동 배정」을 켜면 AX 작업마다 최신 Connect 로 켜진 본인 기기를 고른다. 처리 중이 아닌 기기 → 로그인된 구독 → 최근 작업 → 최근 접속 순이라, 동시에 들어온 작업은 켜진 기기들이 나눠 맡는다. 두 번째 기기에서 구독 로그인을 마치면 자동으로 켜진다.
+- 대기열: 모든 내 기기가 꺼져 있으면 요청을 보관(기본 30분, `CONNECT_QUEUE_WAIT_S`)하고 기기가 켜지면 이어서 처리한다. 화면에 「켜진 내 기기를 기다리는 중」 → 기존 승인 대기 · 작성 중 · 완료 알림. 지정 PC 한 대 모드도 PC가 꺼져 있으면 바로 실패하지 않고 기다린다. 기다리는 요청은 취소할 수 있다.
+- 팀 엔진 수동 실행: 기다리는 에이전트 작업에서 본인이 「팀 엔진으로 실행」을 누를 때만 30분 동안 팀 경로로 처리한다. 팀원별 하루 3회(`TEAM_ENGINE_DAILY_PASSES`), 「내 기기로 되돌리기」로 바로 끌 수 있다. 아이디어방 · Slack 개인 작업은 내 기기로만 처리한다.
+- 본인 기기끼리만: 다른 팀원의 기기 · 계정은 후보에 오르지 않고, PC가 작업을 가져갈 때도 다시 확인한다.
+- 내 AI 연결 › 내 PC: 기기 목록 카드(켜짐 · 꺼짐, 기기별 GPT · Claude 로그인, 마지막 작업, 다음 요청을 맡을 기기), 기다리는 요청과 오늘 남은 팀 엔진 횟수. 구독 카드는 자동 배정 중이면 「연결 완료」로 본다. 아이디어방 「내 AI」 준비 표시도 자동 배정을 따른다.
+- 새 API · 표: `GET /api/me/connect/queue` · `DELETE /api/me/connect/queue/{id}` · `POST|DELETE /api/me/connect/team-engine`, `PUT /api/me/connect/route?device=@auto`. 표 `connect_device_accounts`, `team_engine_passes`.
+
+### 모바일(`< 768px`) 집중 UI/UX 전면 개편 (요약 보기 · 잘림 제거 · 집에서 AI 바로 돌리기)
+
+모바일 대시보드 사용성·가독성·타이핑·네이티브 모션에 집중 개편했다. 데스크톱(`≥ 768px`) 레이아웃과 백엔드 API·Engine `2.6.1`·Connect `0.10.3`은 그대로 유지한다. 설계 기준은 [모바일 UI/UX 개편 설계서](MOBILE_UI_UX_OVERHAUL_PROMPT.md) 및 `RD-AX Design Asset Pack v2.0`.
+
+- **상단 헤더 슬림화 & 글자 잘림 제거 (`MobileAppShell.tsx`, `AiQuickSheet.tsx`, `Workspace.tsx`)**: 스마트폰 OS 시계와 중복되던 모바일 헤더 `SeoulClock`을 제거하고 연결 상태·내 AI 칩을 1개 컴팩트 알약으로 통합해 제목 가용 폭을 대폭 확보했다. 과제명·병목·마일스톤의 1줄 강제 말줄임(`truncate`)을 `line-clamp-2 break-keep`으로 교체하고, 영문 `"Active Projects"`를 `"진행 중인 과제"`로 통일했으며, `BriefView` WBS 일정 막대를 모바일 1열 스택으로 전환했다.
+- **과감한 빼기 & 요약 우선 홈 (`MobileStatusHome.tsx`, `StatusHome.tsx`, `fx/MobileTactileCard.tsx`)**: 데스크톱 픽셀 그림(`LiveOffice`)을 모바일 홈 첫 화면에서 빼고 `[AI 작업]` 탭 접이식 토글로 이동했다. 홈 최상단에 `hero-mesh-dark.webp` 기반 **오늘의 요약 브리핑 카드**(`/api/me/daily-briefing` 연동 · 3단 핵심 지표 · 원탭 AI 실행 바)를 배치하고, 과제 리스트를 2줄 요약 + 아코디언 `[미리보기]` + 카드 내 `[이 과제 AI 지시]` 터치 카드로 개편했다.
+- **집에서 AI 바로 돌리기 (`MobileAiCommandSheet.tsx`, `hooks/useVisualViewport.ts`, `MobileBottomSheet.tsx`)**: 어느 화면에서나 Teal 글로우 FAB(`✦ AI 지시`) 또는 과제 카드 1탭으로 열리는 전용 컴포저 시트를 추가했다. `window.visualViewport`로 iOS/Android 가상 키보드 높이를 추적해 하단 전송 바를 키보드 바로 위에 밀착하고, `16px` 자동 확장 멀티라인 입력창 · 가로 과제 선택 알약 · 1탭 R&D 프롬프트 스타터 칩 5종 · 한국어 음성→프롬프트 직결을 제공한다. `MemoSheet` 역시 가상 키보드 밀착 + 자동 확장 입력으로 개선했다.
+- **과제 워크스페이스 모바일 경량화 (`ProjectWorkspace.tsx`)**: 생성 버전 문자열·`ExternalWorkBar`·트랙 변경 드롭다운을 `[⋯ 과제 정보 · 추가 도구]` 바텀시트로 정리하고, 6단계 `TrackStepper`를 1줄 인터랙티브 진행 바(탭 시 전체 단계 시트)로 압축했으며, 상단에 1탭 `[이 과제에 AI 지시 보내기]` 버튼을 배치했다.
+- **모바일 전용 네이티브 모션 (`PullToRefresh.tsx`, `SwipeableRow.tsx`, `MobileAppShell.tsx`)**: 플로팅 글래스 하단 탭바 + 스프링 활성 알약, 탄성 Pull-to-Refresh Teal SVG 원형 프로그레스 링 + 햅틱 틱, Swipe-to-Act 그라데이션 엣지 + 아이콘 팝 + 카운트다운 실행취소 바, AI 실행 중 카드 `BorderBeam`을 적용했다(모든 모션은 `prefers-reduced-motion` 준수).
+### 대시보드 UI/UX 전면 개편과 Engine 2.4 · 2.5 · 2.6 화면 연결
+
+대시보드 화면만 바꿨다. 서버(core · agents · connect) 코드 · API 계약 · 권한 · 구독 라우팅 · 데이터 저장은 그대로다. Engine 2.6.1 · Connect 0.10.3 유지. 기준은 [UI 인수인계 안내](AGENT_UI_HANDOFF_GUIDE.md) → [전면 개편 지시서](UI_UX_DESIGN_OVERHAUL_PROMPT.md)와 사용자 요청, 참고 스킬 jakubkrehel/skills(로컬 설치 후 참고만, 저장소에는 넣지 않음). 안내서의 「Platform 2.0」 대신 버전 정책대로 기능 추가 1.16.0으로 매겼다.
+
+- 디자인 기반: 6단계 한글 글자 위계(tailwind `t1` 28px Bold 페이지 제목 · `t2` 19px 구역 · `t3` 15.5px 카드 · 대메뉴 · `t4` 15px 본문 · `t4-sub` 14px 하위 목록 · `t5` 13px 묶음 머리 · `t6-kpi` 34px 숫자 Mono)와 클래스(`.page-t` · `.t-section` · `.t-card` · `.eyebrow` · `.metric`). 4단 짙은 남색 표면(바탕 → 사이드바 → 카드 → 떠 있는 패널), 동심원 라운드(구역 16 · 카드 12 · 단추 8px), `.panel` · `.tile` 벤토 그리드(gap 16~20px). Teal 그라데이션과 글로우는 기본 단추 · 활성 탭 · 실행 중 표시에만 쓰고 본문 글자에는 쓰지 않는다. 지시서의 본문 14px · 보조 12px 대신 1.6.1 가독성 결정(본문 15px · 최소 13px)을 유지했고, 상태 색(ok · run · warn · danger · personal)도 기존 브랜드 결정을 유지했다. 숫자 굴리기(count-up)는 1.14.0 결정대로 쓰지 않는다.
+- 모션: `motion` 15 (`LazyMotion` + `motion/react-m`, 기능 묶음은 따로 불러와 첫 화면 번들 영향 최소화, `MotionConfig reducedMotion="user"`). 새 공통 탭 `SegTabs`(방향키 · Home · End, 선택 알약이 미끄러져 이동)를 관리자 · 달력 · 과제 · 지식 화면에 적용했다. 좁은 화면에서는 줄바꿈 대신 가로로 밀린다. 사이드바 활성 표시도 같은 방식으로 미끄러진다. 누를 때 0.975~0.985 축소, 모션 감소면 이동 없이 최종 상태.
+- 사이드바: 대메뉴 L3 굵게 + 알림 숫자(승인 대기 · 병목), 「정식 과제 · 아이디어방」 묶음 머리, 과제는 L4 이름 + 코드 칩. 아래에 연결 상태 · 글자 크기 · 사용자 카드.
+- 현황 홈: 첫 줄 「지금 확인할 항목 | 오늘 할 일」. 오늘 할 일(`GET /api/me/daily-briefing`)은 지연 · 오늘 마감 · 승인 대기 · 병목 · 이번 주 숫자와 우선순위 5건(누르면 과제로 이동), 아래 자연어 한 줄 등록(`POST /api/me/intent/capture`, 결과를 화면 낭독기에 알림). 모바일에도 같은 카드. 모바일 2×2 KPI를 헤어라인에서 라운드 타일로, 「Active Projects」 → 「정식 과제」.
+- 과제 스튜디오(스펙 · 산출물 탭): 「공학 스튜디오」 구역 — 회로도 SVG 확대 · 이동 뷰어(휠 · 두 손가락 · 단추, 원본 내려받기), 웹 시뮬레이터 HTML을 `sandbox="allow-scripts allow-downloads"` iframe(같은 출처 권한 없음)으로 바로 실행 + 새 탭 전체 화면, 실험 셋팅 xlsx 카드. 실험 시트는 WBS 내려받기 단추와 섞이지 않게 나눴다.
+- 관리자 콘솔: 「시스템 관제」 탭(맨 앞) — 계정 · 접속(접속 중 · 승인 대기 · 관리자 · 휴대폰, 팀원별 기기 · 최근 접속 · Slack 7일 · 개인 AI, 승인 · 관리자 지정/해제 · 허가제 전환), 공용 API 비용(오늘 예산 계기, 공용 vs 개인 구독 분담 도넛, 일자별 면적 차트, 제공사 · 에이전트 · 과제별 순위), 로컬 DB · 자산(저장소 용량 막대, 표별 행 수 한글 이름, 지식 파이프라인, 멀티모달 자산, 벤치마크 추이와 실행 · 재귀 개선 두 번 눌러 실행), 저활용 진단(활용률 고리 5개, 긴급 · 주의 권고 카드와 해당 화면 바로 가기). 서버 응답 그대로 표시하고 계산은 하지 않는다.
+- 달력: 다른 달 날짜를 투명도 0.3(대비 1.85:1) 대신 보조 글자색 + 옅은 바탕으로(5.9:1), 이전 · 다음 화살표 아이콘을 낭독기에서 숨김(단추 이름은 그대로).
+- 접근성: axe(WCAG 2.2 AA) 1440 · 390px 현황 · 과제 · 공학 스튜디오 · 관제 4탭 · 달력 · 내 AI 연결에서 위반은 라이브 오피스 캐릭터 겹침 target-size(기존) 1건만 남음.
+- 번들: 첫 화면 js 1,930,838 → 2,095,642 B(gzip 573 → 626 KB, 새 화면 3개 · motion 포함), css 149,721 → 170,574 B. motion 기능 묶음 115,549 B는 따로 불러온다.
+
 ## 1.15.0 · 모션 구현 규약과 대표 인터랙션 세 가지
 
 대시보드 화면만 바꿨다. API · 권한 · 구독 라우팅 · 자동 실행 동의 · 데이터 저장은 그대로다. Engine 2.6.1 · Connect 0.10.3 유지. 기준은 사용자 작업 지시서 v2(RD-AX_UI_UX_Motion_Prompt_v2.md)와 참고 자료(jakubkrehel/skills `f8457b0`, Supanova `d2c8b2d`, emilkowalski/skills `8660ace`, animation-principles `8359713`, gsap-skills `aed9cfd`, iart-ai/motion-skills `eaa7341`). KTK Design(`b88a693`)은 기업 사용에 원작자 허가가 필요해 README 조건만 확인하고 쓰지 않았다. 점검 기록은 [1.15.0 화면 점검](UI_REVIEW_1_15.md).

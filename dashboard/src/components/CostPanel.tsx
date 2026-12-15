@@ -30,7 +30,7 @@ function ChartTooltip({ active, payload, label, unit }: any) {
   if (!active || !payload?.length) return null;
   const total = payload.reduce((s: number, p: any) => s + (Number(p.value) || 0), 0);
   return (
-    <div className="rounded-none border border-line-strong bg-ink-900 px-3 py-2 text-sm text-zinc-200">
+    <div className="rounded-lg border border-line-strong bg-ink-900 px-3 py-2 text-sm text-zinc-200">
       <div className="mb-1 font-semibold">{label}</div>
       {payload.map((p: any) => (
         <div key={p.dataKey} className="flex items-center gap-2">

@@ -299,10 +299,14 @@ export interface Costs {
 
 export interface ConnectStatus {
   setup: boolean; reporting: boolean; codex_allowed: boolean; claude_allowed: boolean; route: string; route_requires_pc?: boolean;
+  /** Platform 1.17.0: route 가 "@auto" — 켜진 내 기기로 자동 배정 */
+  auto_route?: boolean;
   version: string;
   server: string;
   pending: boolean;
-  devices: { ax_consent?: boolean | null; job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string; check?: string; kind?: string; login_url?: string; code_sent?: boolean; user_code?: string; auto?: boolean } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number }[];
+  devices: { ax_consent?: boolean | null; job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string; check?: string; kind?: string; login_url?: string; code_sent?: boolean; user_code?: string; auto?: boolean } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number;
+    /** 1.17.0: 이 기기에 로그인된 구독 · 마지막으로 AX 작업을 마친 시각(초, 없으면 0) */
+    logins?: Partial<Record<"codex" | "claude", boolean>>; last_used?: number }[];
   /** Platform 1.8.0: 사용자가 누른 응답 확인 결과 (공급자별 마지막 1건) */
   checks?: Partial<Record<"codex" | "claude", ConnectCheck>>;
   /** Platform 1.9.0: 내 PC가 공식 CLI 상태 명령으로 읽어 보낸 계정 (본인에게만) */
@@ -310,6 +314,13 @@ export interface ConnectStatus {
   models?: Record<"codex" | "claude", ModelPref>;
   model_options?: { models: Record<"codex" | "claude", ChoiceOpt[]>; efforts: Record<"codex" | "claude", ChoiceOpt[]> };
 }
+/** Platform 1.17.0: 켜진 내 기기를 기다리는 요청 · 오늘 남은 「팀 엔진으로 실행」 */
+export interface ConnectQueue {
+  items: { id: string; project_id: string; waited_s: number; left_s: number; team_ok: boolean }[];
+  team: { used: number; limit: number; left: number; active_until: number };
+  wait_s: number;
+}
+export const AUTO_ROUTE = "@auto";
 export interface ConnectAccount {
   provider: string; installed: boolean; logged_in: boolean; account: string; plan: string; method: string;
   cli_version: string; device: string; hostname: string; checked_at: number;
@@ -318,6 +329,73 @@ export interface ModelPref { model: string; effort: string }
 export interface ChoiceOpt { id: string; label: string }
 export interface Person { email: string; name: string }
 export interface ConnectCheck { provider: string; ok: boolean; detail: string; latency_ms: number | null; hostname: string; checked_at: number; device?: string }
+
+// ---- 1.16.0 · Engine 2.5 오늘 할 일 비서 / Engine 2.6 관리자 통합 관제 (서버 응답 그대로, 화면은 읽기만)
+export interface BriefingItem {
+  id: number | string; item_type: string; title: string; project_id: string; project_name: string; due_date: string;
+  d_label: string; delta_days: number | null; status: string; owner_discipline: string; notes: string; source: string;
+}
+export interface BriefingAction { priority: "P0_OVERDUE" | "P1_TODAY" | "P1_GATE" | "P2_BOTTLENECK" | "P3_UPCOMING" | string; label: string; project: string; ref_id: string | number }
+export interface DailyBriefing {
+  date: string;
+  user: { email: string; name: string; discipline: string; role: string };
+  counts: { overdue: number; due_today: number; upcoming_7d: number; unscheduled: number; bottlenecks: number; pending_gates: number };
+  priority_actions: BriefingAction[];
+  overdue: BriefingItem[]; due_today: BriefingItem[]; upcoming: BriefingItem[]; unscheduled: BriefingItem[];
+  bottlenecks: { id: number; title: string; project_id: string; project_name: string; d_label: string; status: string; expected_resolve_date: string }[];
+  pending_gates: { project_id: string; project_name: string; gate_kind: string }[];
+  briefing_markdown?: string;
+}
+export type DailyBriefingAction = BriefingAction;
+export interface IntentCapture { ok: boolean; created_count: number; items: { id: number; item_type: string; title: string; due_date: string }[] }
+
+export interface MonitorUser {
+  email: string; display_name: string; role: string; is_designated_admin: boolean; discipline: string; slack_user_id: string;
+  is_active: boolean; account_status: "active" | "pending" | "rejected" | "suspended" | string;
+  online_now: boolean; web_online: boolean; connect_pc_online: boolean; connect_pc_count: number; ai_subscription_label: string;
+  registered_devices: string[]; devices: { device_kind: string; last_seen_at: string; hit_count?: number; online: boolean }[];
+  last_web_seen_at: string; last_slack_seen_at: string; last_slack_summary: string; slack_7d_count: number; web_total_hits: number;
+}
+export interface MonitorUsers {
+  generated_at: string;
+  access_policy: { require_cf_access: boolean; approval_required: boolean; lead_emails_env: string[]; default_role: string;
+    persistent_access_note: string; how_to_designate_admin: string[] };
+  summary: { total_accounts: number; online_now: number; web_online: number; connect_pc_online: number; pending_approvals: number;
+    admins_count: number; mobile_registered_users: number };
+  users: MonitorUser[];
+}
+export interface UsageRow { input_tokens: number; output_tokens: number; total_tokens: number; cost_usd: number; calls: number; [k: string]: any }
+export interface ApiUsage {
+  generated_at: string; days: number; mock_llm: boolean; system_api_for_final: boolean;
+  configured_shared_providers: { provider: string; key_configured: boolean; default_model: string }[];
+  budget_guard: { daily_cost_limit_usd: number; team_fallback_daily_limit_usd: number; today_shared_cost_usd: number;
+    remaining_daily_budget_usd: number | null; daily_budget_used_pct: number; is_blocked: boolean };
+  today_shared: UsageRow; period_shared: UsageRow; period_personal_offload: UsageRow & { token_offload_ratio_pct: number };
+  by_provider: UsageRow[]; by_model: UsageRow[]; by_agent: UsageRow[]; by_project: UsageRow[];
+  daily_series: { day: string; shared_cost_usd: number; shared_tokens: number; shared_calls: number;
+    personal_cost_usd: number; personal_tokens: number; personal_calls: number }[];
+}
+export interface BenchPoint { timestamp: string; engine_version: string; total_score: number; max_score: number; delta: number; mock_llm: boolean }
+export interface MonitorOverview {
+  generated_at: string; versions: { platform: string; engine: string; connect: string };
+  storage: { sqlite_bytes: number; qdrant_bytes: number; qdrant_files: number; knowledge_base_bytes: number; knowledge_base_files: number;
+    workspace_bytes: number; total_managed_bytes: number; table_counts: Record<string, number>; [k: string]: any };
+  multimodal_assets: { total_bytes: number; counts: Record<string, number>;
+    recent_files: { name?: string; rel_path?: string; kind?: string; bytes: number; modified_at: string; [k: string]: any }[] };
+  knowledge_pipeline: { total_documents: number; active_documents: number; quarantined_documents: number; total_chunks: number;
+    total_search_hits: number; by_category: Record<string, any>; ontology_entities: number; ontology_relations: number };
+  benchmark: { latest: any; history: BenchPoint[] };
+  pipeline_health: { days: number; kpis: ImproveKpis; agent_breakdown: Record<string, Record<string, number>>; active_runs: number };
+}
+export interface UnderFinding { id: string; area: string; priority: "HIGH" | "MEDIUM" | "LOW" | string; title: string; metric: string;
+  evidence: string; recommended_patch: string; auto_action: string }
+export interface Underutilized {
+  generated_at: string; days: number;
+  utilization_scoreboard: { agent_coverage_pct: number; rag_hit_coverage_pct: number; studio_visual_ratio_pct: number;
+    ontology_populated: boolean; active_member_ratio_pct: number };
+  finding_counts: { total: number; high: number; medium: number; low: number };
+  recommendations: UnderFinding[];
+}
 
 export interface Me { email: string | null; local: boolean; cf_access_required: boolean }
 
@@ -578,6 +656,18 @@ const testQ = () => `include_test=${includeTest()}`;
 
 export const api = {
   health: () => req<Health>("GET", "/api/health"),
+  // ---- 1.16.0 · Engine 2.5 / 2.6 화면 연결
+  dailyBriefing: () => req<DailyBriefing>("GET", "/api/me/daily-briefing"),
+  captureIntent: (text: string, project_id = "") => req<IntentCapture>("POST", "/api/me/intent/capture", { text, project_id }),
+  monitorUsers: () => req<MonitorUsers>("GET", "/api/admin/monitor/users"),
+  designateAdmin: (email: string, is_admin: boolean) =>
+    req<{ ok: boolean }>("POST", `/api/admin/users/${enc(email)}/designate-admin`, { is_admin }),
+  monitorOverview: (days = 30) => req<MonitorOverview>("GET", `/api/admin/monitor/overview?days=${days}`),
+  monitorApiUsage: (days = 30) => req<ApiUsage>("GET", `/api/admin/monitor/api-usage?days=${days}`),
+  monitorUnderutilized: (days = 30) => req<Underutilized>("GET", `/api/admin/monitor/underutilized?days=${days}`),
+  benchmarkRun: () => req<{ total_score: number; max_score: number; project_id: string }>("POST", "/api/admin/benchmark/run"),
+  recursiveImprove: () => req<{ promoted_rules_count: number; [k: string]: any }>("POST", "/api/admin/recursive-improve", { run_benchmark: true }),
+
   me: () => req<Me>("GET", "/api/me"),
   projects: () => req<Project[]>("GET", `/api/projects?${testQ()}`),
   command: (projectId: string, message: string, projectName?: string) =>
@@ -709,6 +799,10 @@ export const api = {
   askConnect: (device: string, prompt: string, provider: string) => req<{ id: string }>("POST", "/api/me/connect/devices/" + device + "/jobs", { prompt, provider }),
   clearConnect: (device: string, job: string) => req("DELETE", "/api/me/connect/devices/" + device + "/jobs/" + job),
   connectStatus: () => req<ConnectStatus>("GET", "/api/me/connect"),
+  connectQueue: () => req<ConnectQueue>("GET", "/api/me/connect/queue"),
+  cancelQueued: (id: string) => req("DELETE", "/api/me/connect/queue/" + encodeURIComponent(id)),
+  teamEngine: (wait = "") => req<{ ok: boolean; team: ConnectQueue["team"] }>("POST", "/api/me/connect/team-engine" + (wait ? "?wait=" + encodeURIComponent(wait) : ""), {}),
+  teamEngineOff: () => req<{ ok: boolean; team: ConnectQueue["team"] }>("DELETE", "/api/me/connect/team-engine"),
   pairDevice: () => req<{ code: string; expires_in: number }>("POST", "/api/me/connect/pair", {}),
   cancelPair: () => req<{ ok: boolean }>("DELETE", "/api/me/connect/pair"),
   connectAccount: (device: string, provider: "codex" | "claude", action: "login" | "status") =>

@@ -27,7 +27,7 @@ function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
   const meta = STATUS_META[data.status] ?? STATUS_META.idle;
   const Icon = KIND_ICON[data.kind] ?? Bot;
   return (
-    <div className={`w-[200px] rounded-none border-2 px-3 py-2 ${meta.cls} ${selected ? "outline outline-2 outline-offset-2 outline-brand" : ""}`}>
+    <div className={`w-[200px] rounded-xl border-2 px-3 py-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_8px_20px_-8px_rgb(0_0_0/0.6)] ${meta.cls} ${LIVE.includes(data.status) ? "shadow-glow-md" : ""} ${selected ? "outline outline-2 outline-offset-2 outline-brand" : ""}`}>
       <Handle type="target" position={Position.Left} className="!bg-zinc-500" />
       <div className="flex items-center gap-2">
         <Icon key={data.changed || "i"} className={`h-4 w-4 shrink-0 ${data.changed ? "node-changed" : ""}`} />
@@ -174,7 +174,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
         return {
           ...e,
           style: near ? { stroke: "#01B2BA", strokeWidth: 2.5 }
-            : { stroke: e.animated ? "#73B956" : "#414551", strokeWidth: e.animated ? 2 : 1.5, opacity: sel ? 0.35 : 1 },
+            : { stroke: e.animated ? "#73B956" : "#343c50", strokeWidth: e.animated ? 2 : 1.5, opacity: sel ? 0.35 : 1 },
         };
       }),
     [data, sel],
@@ -279,13 +279,13 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
           {(liveNodes.length > 0 || stopNodes.length > 0) && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5 text-sm" aria-label="지금 볼 단계">
               {liveNodes.map((n) => (
-                <button key={n.id} className={`inline-flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 ${sel === n.id ? "bg-ink-800" : "hover:bg-ink-800"}`} onClick={() => setSel(n.id)}>
+                <button key={n.id} className={`inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 ${sel === n.id ? "bg-ink-800" : "hover:bg-ink-800"}`} onClick={() => setSel(n.id)}>
                   <StatusPill status={n.data.status} /><span className="font-medium text-fg-strong">{n.data.label}</span>
                   {n.data.message && <span className="max-w-[22rem] truncate text-fg-muted" title={n.data.message}>· {n.data.message}</span>}
                 </button>
               ))}
               {stopNodes.map((n) => (
-                <button key={n.id} className={`inline-flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 ${sel === n.id ? "bg-ink-800" : "hover:bg-ink-800"}`} onClick={() => setSel(n.id)}>
+                <button key={n.id} className={`inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 ${sel === n.id ? "bg-ink-800" : "hover:bg-ink-800"}`} onClick={() => setSel(n.id)}>
                   <StatusPill status={n.data.status} /><span className="font-medium text-fg-strong">{n.data.label}</span>
                   {n.data.message && <span className="text-rose-200">· {n.data.message}</span>}
                 </button>
@@ -314,7 +314,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                 colorMode="dark"
                 proOptions={{ hideAttribution: true }}
               >
-                <Background color="#23252a" gap={20} bgColor="#08090a" />
+                <Background color="#25304a" gap={22} size={1.4} bgColor="#07090f" />
                 <Controls showInteractive={false} />
               </ReactFlow>
             )}
@@ -380,13 +380,13 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                   {selNode.data.instruction && (
                     <div>
                       <div className="label">지시</div>
-                      <div className="rounded-none bg-ink-950 p-2 text-xs text-zinc-300">{selNode.data.instruction}</div>
+                      <div className="rounded-lg bg-ink-950 p-2 text-xs text-zinc-300">{selNode.data.instruction}</div>
                     </div>
                   )}
                   {lastSummary && (
                     <div>
                       <div className="label">SummaryCard</div>
-                      <div className="space-y-2 rounded-none bg-ink-950 p-3">
+                      <div className="space-y-2 rounded-lg bg-ink-950 p-3">
                         <div className="font-medium text-zinc-100">{lastSummary.headline}</div>
                         <ul className="list-disc space-y-0.5 pl-4 text-xs text-zinc-300">
                           {(lastSummary.key_findings ?? []).map((f: string, i: number) => <li key={i}>{f}</li>)}
@@ -409,7 +409,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                       <div className="label">기술 검토 기록</div>
                       <div className="space-y-2">
                         {reviewEvents.map((r) => (
-                          <div key={r.id} className="rounded-none border border-line bg-ink-950 p-2 text-xs">
+                          <div key={r.id} className="rounded-lg border border-line bg-ink-950 p-2 text-xs">
                             <div className="flex items-center gap-2"><StatusPill status={r.status} /><span className="inline-flex items-center gap-1 text-zinc-400"><ProviderMark provider={String(r.data.reviewer_model ?? "")} size={14} />{r.data.reviewer_model}</span></div>
                             {(r.data.issues ?? []).map((i: any, k: number) => (
                               <div key={k} className="mt-1.5">

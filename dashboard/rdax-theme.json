@@ -3,45 +3,57 @@
     "extend": {
       "colors": {
         "ink": {
-          "700": "#272a34",
-          "800": "#1d1f27",
-          "850": "#15161c",
-          "900": "#101116",
-          "950": "#08090a"
+          "700": "#1d2438",
+          "800": "#161b2b",
+          "850": "#101420",
+          "900": "#0b0e17",
+          "950": "#07090f"
         },
         "line": {
-          "DEFAULT": "#23252a",
-          "strong": "#414551",
-          "inspect": "#343641",
-          "reflect": "rgb(255 255 255 / 0.08)"
+          "DEFAULT": "#1f2535",
+          "strong": "#343c50",
+          "inspect": "#2a3142",
+          "reflect": "rgb(255 255 255 / 0.07)"
         },
         "zinc": {
-          "100": "#f7f8f8",
-          "200": "#e1e3eb",
-          "300": "#cdd0da",
-          "400": "#aaadba",
-          "500": "#9295a2"
+          "50": "#f8fafc",
+          "100": "#f1f5f9",
+          "200": "#e2e8f0",
+          "300": "#cbd5e1",
+          "400": "#a7b1c2",
+          "500": "#8c97aa",
+          "600": "#475569",
+          "700": "#334155",
+          "800": "#1e2535",
+          "900": "#131826",
+          "950": "#0a0d15"
         }
       },
       "boxShadow": {
-        "surface": "inset 0 1px 0 rgb(255 255 255 / 0.04)",
-        "control": "inset 0 1px 0 rgb(255 255 255 / 0.1), 0 1px 3px rgb(0 0 0 / 0.18)",
-        "float": "inset 0 1px 0 rgb(255 255 255 / 0.07), 0 14px 48px rgb(0 0 0 / 0.4)"
+        "surface": "inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 24px -8px rgb(0 0 0 / 0.45)",
+        "control": "inset 0 1px 0 rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.3)",
+        "float": "inset 0 1px 0 rgb(255 255 255 / 0.08), 0 24px 64px -12px rgb(0 0 0 / 0.72), 0 0 0 1px rgb(255 255 255 / 0.06)",
+        "glow": "0 0 12px rgb(1 178 186 / 0.28), 0 0 2px rgb(34 211 238 / 0.45)",
+        "glow-md": "0 4px 20px rgb(1 178 186 / 0.22), 0 0 0 1px rgb(1 178 186 / 0.35)",
+        "glow-danger": "0 0 12px rgb(233 79 69 / 0.30)"
       },
       "borderRadius": {
         "sm": "4px",
         "DEFAULT": "6px",
-        "md": "8px",
-        "lg": "12px",
-        "xl": "20px"
+        "md": "6px",
+        "lg": "8px",
+        "xl": "12px",
+        "2xl": "16px"
       },
       "letterSpacing": {
-        "heading": "-0.01em",
-        "reading": "-0.005em"
+        "heading": "-0.02em",
+        "reading": "-0.005em",
+        "display": "-0.03em",
+        "eyebrow": "0.06em"
       },
       "lineHeight": {
-        "reading": "1.5",
-        "heading": "1.32"
+        "reading": "1.6",
+        "heading": "1.3"
       },
       "spacing": {
         "panel": "1.25rem",

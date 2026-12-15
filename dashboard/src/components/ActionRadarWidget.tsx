@@ -53,7 +53,7 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
       {err ? <Empty>{err}</Empty> : !data ? <Empty>불러오는 중…</Empty> : (
         <div className="space-y-4 p-4">
           {form && (
-            <div className="grid gap-2 rounded-none border border-line-strong bg-ink-950 p-3 sm:grid-cols-[110px_1fr_100px_110px_auto]">
+            <div className="grid gap-2 rounded-lg border border-line-strong bg-ink-950 p-3 sm:grid-cols-[110px_1fr_100px_110px_auto]">
               <select className="input" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as any })}>
                 <option value="milestone">마일스톤</option><option value="meeting">필요 미팅</option>
               </select>
@@ -76,7 +76,7 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
             {data.meetings.length === 0 ? <div className="text-xs text-zinc-400">지금 필요한 미팅이 없습니다.</div> : (
               <div className="grid gap-2 md:grid-cols-2">
                 {data.meetings.map((m, i) => (
-                  <div key={m.id} className="rise rounded-none border border-rose-700/50 bg-rose-950/20 p-3 transition-colors duration-200 hover:border-rose-600/70"
+                  <div key={m.id} className="rise rounded-lg border border-rose-700/50 bg-rose-950/20 p-3 transition-colors duration-200 hover:border-rose-600/70"
                     style={{ animationDelay: `${i * 40}ms` }}>
                     <div className="flex items-start gap-2">
                       <div className="min-w-0 flex-1">
@@ -114,7 +114,7 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
               </span>
             </h3>
             {data.milestones.length === 0 ? <div className="text-xs text-zinc-400">열린 마일스톤 없음</div> : (
-              <ul className="divide-y divide-line rounded-none border border-line">
+              <ul className="divide-y divide-line rounded-lg border border-line">
                 {data.milestones.map((m) => <MilestoneRow key={m.id} m={m} name={name(m.project_id)} manage={!!manage}
                   onDone={() => act(() => api.updateItem(m.id, { status: "done" }), `완료: ${m.title}`)} />)}
               </ul>
@@ -132,7 +132,7 @@ function MilestoneRow({ m, name, manage, onDone }: { m: MMItem; name: string; ma
   return (
     <li className="flex items-center gap-2 px-3 py-2 text-sm transition-colors duration-150 hover:bg-ink-850">
       <button disabled={!manage} onClick={onDone} title={manage ? "완료로 표시" : "팀장만 변경할 수 있습니다"}
-        className="flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border border-zinc-600 transition-colors duration-150 hover:border-emerald-400 hover:bg-emerald-500/10 disabled:cursor-default disabled:hover:border-zinc-600" />
+        className="flex h-4 w-4 shrink-0 items-center justify-center rounded-md border border-zinc-600 transition-colors duration-150 hover:border-emerald-400 hover:bg-emerald-500/10 disabled:cursor-default disabled:hover:border-zinc-600" />
       <span className="min-w-0 flex-1 truncate text-zinc-200">{m.title}</span>
       <DisciplineBadge d={m.owner_discipline} />
       <span className="hidden text-xs text-zinc-400 md:inline">{name}</span>

@@ -3,11 +3,13 @@
 // v0.8: 상단 [내 AI용 컨텍스트 복사] · [외부 작업 결과 붙여넣기 & 커밋], 아이디어방은 [정식 프로젝트 발의] 모달
 // 아이디어방(IDEA)이면 개요서 + [정식 과제 발의] 패널, 정식 과제면 트랙 변경 · 모범 과제 등록 (팀장)
 import { useCallback, useEffect, useState } from "react";
-import { Check, CheckCircle2, Pencil, RefreshCw, Send, X } from "lucide-react";
+import { Check, CheckCircle2, ChevronDown, MoreHorizontal, Pencil, RefreshCw, Send, Sparkles, X } from "lucide-react";
 import { useIsMobile } from "../hooks/useIsMobile";
-import { MemoSheet } from "../components/MobileBottomSheet";
+import MobileBottomSheet, { MemoSheet } from "../components/MobileBottomSheet";
+import { openMobileAiComposer } from "../components/MobileAiCommandSheet";
 import { api, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type Project, type TrackInfo } from "../api/client";
 import { BriefView, EvidenceTable, TrackStepper } from "../components/Workspace";
+import { SegTabs } from "../components/SegTabs";
 import { Card, Empty, SignalBadge } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import ExternalWorkBar from "../components/ExternalWorkBar";
@@ -38,6 +40,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const [promoting, setPromoting] = useState(false);
   const mobile = useIsMobile();
   const [reviseOpen, setReviseOpen] = useState(false);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const [mobileStepsOpen, setMobileStepsOpen] = useState(false);
   const [gateBusy, setGateBusy] = useState(false);
   // 1.11.0: AI 작업 진행 표시 — 누른 순간부터 끝날 때까지
   const [job, setJob] = useState<{ title: string; since: number } | null>(null);
@@ -94,45 +98,131 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     } catch (e: any) { toast(e.message, "err"); } finally { setGateBusy(false); }
   };
 
+  const curStage = flow?.stages[flow.current_index];
+  const pct = flow?.stages.length ? Math.round((flow.stages.filter((s) => s.status === "done").length / flow.stages.length) * 100) : 0;
+
   return (
     <div className={`space-y-5 ${thumbBar ? "pb-20" : ""}`}>
-      <header className="space-y-3">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          {editName === null ? (
-            <h1 className="page-t inline-flex items-baseline gap-2">{name}
-              {can("run_commands") && <button className="self-center text-zinc-500 hover:text-zinc-200" aria-label="과제 이름 고치기" title="과제 이름 고치기"
-                onClick={() => setEditName(name)}><Pencil className="h-4 w-4" /></button>}</h1>
-          ) : (
-            <span className="flex items-center gap-1.5">
-              <input autoFocus className="input h-10 w-[22rem] max-w-full text-lg" maxLength={80} value={editName} aria-label="과제 이름"
-                onChange={(e) => setEditName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") saveName(); if (e.key === "Escape") setEditName(null); }} />
-              <button className="btn-primary px-2" onClick={saveName} aria-label="이름 저장"><Check className="h-4 w-4" /></button>
-              <button className="btn-ghost px-2" onClick={() => setEditName(null)} aria-label="취소"><X className="h-4 w-4" /></button>
-            </span>
-          )}
-          {project?.channel_name && <span className="text-sm text-zinc-400">{project.channel_name}</span>}
-          {info?.project_code && <span className="num text-sm text-zinc-400">{info.project_code}</span>}
-        </div>
-        <p className="page-d">{incubating ? "의견과 자료를 모아 제안서로 키우는 아이디어방" : "개요서 · 근거 · 산출물 · AI 분석 흐름"}
-          {project?.bottleneck_tag && <span className={`bn-tag ml-2 ${project.bottleneck_alert === "red" ? "bn-tag-red" : ""}`}>{project.bottleneck_tag}</span>}</p>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-400">
-          <span className="inline-flex items-center gap-1.5">트랙: {incubating ? <span className="text-zinc-200">미확정 (아이디어방)</span> : <TrackLabel className="text-zinc-200" type={project?.track_type} name={flow?.track_name ?? project?.track_name} />}</span>
-          {project?.release && <span title={project.release.build || undefined}>생성 당시 Platform v{project.release.platform_version} · AX Engine v{project.release.engine_version}</span>}
-          {incubating ? <span className="text-zinc-400">아이디어방 단계</span>
-            : <span className="flex items-center gap-2">{project && <SignalBadge signal={project.signal} />}<span className="num text-zinc-400">({step}/{flow?.stages.length ?? 0}단계)</span></span>}
-          {project?.updated_at && <span className="text-zinc-400">갱신 {fmtAgo(project.updated_at)}</span>}
-          {project?.main_channel_id && project.thread_ts && (
-            <a className="btn-ghost" target="_blank" rel="noreferrer"
-              href={`https://app.slack.com/archives/${encodeURIComponent(project.main_channel_id)}/p${project.thread_ts.replace(".", "")}`}>Slack 스레드</a>
-          )}
-          {(info?.canvas_url || project?.canvas_url) && (
-            <a className="btn-ghost" target="_blank" rel="noreferrer" href={info?.canvas_url || project?.canvas_url}>Slack Canvas</a>
-          )}
-          {!incubating && <div className="ml-auto"><ExternalWorkBar projectId={projectId} toast={toast} onCommitted={() => { reload(); load(); }} /></div>}
-        </div>
-        {!incubating && <TrackStepper flow={flow} />}
-        {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} />}
-      </header>
+      {mobile ? (
+        <header className="space-y-3">
+          <div className="rounded-2xl border border-white/[0.09] bg-[#101218] p-4 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1 space-y-1">
+                {editName === null ? (
+                  <h1 className="break-keep text-[1.15rem] font-bold leading-snug text-zinc-50">
+                    {name}
+                    {can("run_commands") && (
+                      <button className="ml-1.5 inline-flex align-middle text-zinc-400 active:text-zinc-100"
+                        aria-label="과제 이름 고치기" onClick={() => setEditName(name)}>
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </h1>
+                ) : (
+                  <span className="flex items-center gap-1.5">
+                    <input autoFocus className="input h-10 flex-1 rounded-xl text-base" maxLength={80} value={editName} aria-label="과제 이름"
+                      onChange={(e) => setEditName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") saveName(); if (e.key === "Escape") setEditName(null); }} />
+                    <button className="btn-primary px-2.5 rounded-xl" onClick={saveName} aria-label="이름 저장"><Check className="h-4 w-4" /></button>
+                    <button className="btn-ghost px-2.5 rounded-xl" onClick={() => setEditName(null)} aria-label="취소"><X className="h-4 w-4" /></button>
+                  </span>
+                )}
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-400">
+                  {incubating ? <span>아이디어방</span> : <TrackLabel className="text-zinc-200" type={project?.track_type} name={flow?.track_name ?? project?.track_name} />}
+                  {project?.updated_at && <span>· {fmtAgo(project.updated_at)}</span>}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileToolsOpen(true)}
+                aria-label="과제 정보 및 추가 도구"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-zinc-300 active:scale-95"
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
+            </div>
+
+            {project?.bottleneck_tag && (
+              <div><span className={`bn-tag ${project.bottleneck_alert === "red" ? "bn-tag-red" : ""}`}>{project.bottleneck_tag}</span></div>
+            )}
+
+            {/* 모바일 1줄 컴팩트 진행 바 (탭 시 전체 단계 시트 펼침) */}
+            {!incubating && flow && (
+              <button
+                type="button"
+                onClick={() => setMobileStepsOpen(true)}
+                className="w-full rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-left transition-transform active:scale-[0.98]"
+              >
+                <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+                  <span className="flex items-center gap-1.5 font-semibold text-zinc-100">
+                    {project && <SignalBadge signal={project.signal} />}
+                    <span>{step}/{flow.stages.length}단계 · {curStage?.label || "진행 중"}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 text-[11px] text-zinc-400">
+                    단계 보기<ChevronDown className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.08]">
+                    <div className="h-full rounded-full bg-gradient-to-r from-[#01B2BA] to-[#38BDF8]" style={{ width: `${pct}%` }} />
+                  </div>
+                  <span className="mono text-[11px] text-zinc-300">{pct}%</span>
+                </div>
+              </button>
+            )}
+
+            {/* 원탭 AI 지시 CTA — 모바일에서 스크롤 없이 바로 타이핑 시트 열기 */}
+            {can("run_commands") && (
+              <button
+                type="button"
+                onClick={() => openMobileAiComposer(projectId)}
+                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#01B2BA] to-[#2DD4BF] px-4 text-sm font-bold text-[#041416] shadow-[0_8px_20px_-6px_rgba(1,178,186,0.5)] transition-transform active:scale-[0.98]"
+              >
+                <Sparkles className="h-4 w-4" />
+                <span>{incubating ? "이 아이디어방에 의견 · AI 초안 실행" : "이 과제에 AI 지시 보내기"}</span>
+              </button>
+            )}
+          </div>
+          {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} />}
+        </header>
+      ) : (
+        <header className="space-y-3">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            {editName === null ? (
+              <h1 className="page-t inline-flex items-baseline gap-2">{name}
+                {can("run_commands") && <button className="self-center text-zinc-500 hover:text-zinc-200" aria-label="과제 이름 고치기" title="과제 이름 고치기"
+                  onClick={() => setEditName(name)}><Pencil className="h-4 w-4" /></button>}</h1>
+            ) : (
+              <span className="flex items-center gap-1.5">
+                <input autoFocus className="input h-10 w-[22rem] max-w-full text-lg" maxLength={80} value={editName} aria-label="과제 이름"
+                  onChange={(e) => setEditName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") saveName(); if (e.key === "Escape") setEditName(null); }} />
+                <button className="btn-primary px-2" onClick={saveName} aria-label="이름 저장"><Check className="h-4 w-4" /></button>
+                <button className="btn-ghost px-2" onClick={() => setEditName(null)} aria-label="취소"><X className="h-4 w-4" /></button>
+              </span>
+            )}
+            {project?.channel_name && <span className="text-sm text-zinc-400">{project.channel_name}</span>}
+            {info?.project_code && <span className="chip num font-mono">{info.project_code}</span>}
+          </div>
+          <p className="page-d">{incubating ? "의견과 자료를 모아 제안서로 키우는 아이디어방" : "개요서 · 근거 · 산출물 · AI 분석 흐름"}
+            {project?.bottleneck_tag && <span className={`bn-tag ml-2 ${project.bottleneck_alert === "red" ? "bn-tag-red" : ""}`}>{project.bottleneck_tag}</span>}</p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-400">
+            <span className="inline-flex items-center gap-1.5">트랙: {incubating ? <span className="text-zinc-200">미확정 (아이디어방)</span> : <TrackLabel className="text-zinc-200" type={project?.track_type} name={flow?.track_name ?? project?.track_name} />}</span>
+            {project?.release && <span title={project.release.build || undefined}>생성 당시 Platform v{project.release.platform_version} · AX Engine v{project.release.engine_version}</span>}
+            {incubating ? <span className="text-zinc-400">아이디어방 단계</span>
+              : <span className="flex items-center gap-2">{project && <SignalBadge signal={project.signal} />}<span className="num text-zinc-400">({step}/{flow?.stages.length ?? 0}단계)</span></span>}
+            {project?.updated_at && <span className="text-zinc-400">갱신 {fmtAgo(project.updated_at)}</span>}
+            {project?.main_channel_id && project.thread_ts && (
+              <a className="btn-ghost" target="_blank" rel="noreferrer"
+                href={`https://app.slack.com/archives/${encodeURIComponent(project.main_channel_id)}/p${project.thread_ts.replace(".", "")}`}>Slack 스레드</a>
+            )}
+            {(info?.canvas_url || project?.canvas_url) && (
+              <a className="btn-ghost" target="_blank" rel="noreferrer" href={info?.canvas_url || project?.canvas_url}>Slack Canvas</a>
+            )}
+            {!incubating && <div className="ml-auto"><ExternalWorkBar projectId={projectId} toast={toast} onCommitted={() => { reload(); load(); }} /></div>}
+          </div>
+          {!incubating && <TrackStepper flow={flow} />}
+          {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} />}
+        </header>
+      )}
 
       {incubating && (
         <Card>
@@ -164,11 +254,14 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         </Card>
       )}
 
-      <div className="flex flex-wrap items-center gap-1 border-b border-line pb-2">
-        {subs.filter((s) => s.show).map((s) => (
-          <button key={s.id} onClick={() => setSub(s.id)} className={`seg ${curSub === s.id ? "seg-on" : ""}`}>{s.label}</button>
-        ))}
-        {!incubating && can("approve_gates") && (
+      <div className={mobile
+        ? "no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1"
+        : "flex flex-wrap items-center gap-2"}>
+        {mobile ? subs.filter((s) => s.show).map((s) => (
+          <button key={s.id} onClick={() => setSub(s.id)}
+            className={`min-h-[38px] shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-all active:scale-95 ${curSub === s.id ? "border-[#01B2BA] bg-[#01B2BA]/20 text-[#7CEAEF]" : "border-white/[0.09] bg-[#101218] text-zinc-300"}`}>{s.label}</button>
+        )) : <SegTabs label="과제 화면" value={curSub} onChange={setSub} items={subs.filter((s) => s.show).map((s) => ({ id: s.id, label: s.label }))} />}
+        {!mobile && !incubating && can("approve_gates") && (
           <select className="input ml-auto w-48 py-1 text-xs" value={info?.track_type ?? ""} title="트랙 변경 (이후 실행부터 적용)"
             onChange={(e) => act(() => api.setTrack(projectId, e.target.value), "트랙을 바꿨습니다. 다음 실행부터 적용됩니다.")}>
             {tracks.map((t) => <option key={t.track_type} value={t.track_type}>{t.name}</option>)}
@@ -187,7 +280,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
                   : <Empty>아직 개요서가 없습니다. 「개요서 다시 만들기」로 만드세요.</Empty>}
               </div>
             </Card>
-            <div className={incubating ? "hidden" : "space-y-5"}>
+            <div className={incubating || mobile ? "hidden" : "space-y-5"}>
               {can("run_commands") && !incubating && (
                 <Card title="과제 지시">
                   <div className="flex gap-2 px-4 py-3">
@@ -245,6 +338,52 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
           try { await api.revise(projectId, t); toast("보완 요청을 보냈습니다. 에이전트가 다시 작업합니다.", "ok"); setReviseOpen(false); reload(); load(); }
           catch (e: any) { toast(e.message, "err"); }
         }} />
+
+      {/* 모바일 전용: 전체 단계 확인 시트 */}
+      {mobile && flow && (
+        <MobileBottomSheet open={mobileStepsOpen} onClose={() => setMobileStepsOpen(false)} title="단계별 진행 현황" kicker={name}>
+          <div className="px-4 py-4">
+            <TrackStepper flow={flow} onSelect={() => { setMobileStepsOpen(false); setSub("flow"); }} />
+          </div>
+        </MobileBottomSheet>
+      )}
+
+      {/* 모바일 전용: PC 메타 · 링크 · 트랙 변경 정리 시트 (첫 화면 과밀 제거) */}
+      {mobile && (
+        <MobileBottomSheet open={mobileToolsOpen} onClose={() => setMobileToolsOpen(false)} title="과제 정보 · 추가 도구" kicker={info?.project_code || undefined}>
+          <div className="space-y-4 px-4 py-4 text-sm">
+            {project?.release && (
+              <div className="rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2.5 text-xs text-zinc-400">
+                생성 버전 · Platform v{project.release.platform_version} · AX Engine v{project.release.engine_version}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {project?.main_channel_id && project.thread_ts && (
+                <a className="btn-ghost flex-1 justify-center rounded-xl" target="_blank" rel="noreferrer"
+                  href={`https://app.slack.com/archives/${encodeURIComponent(project.main_channel_id)}/p${project.thread_ts.replace(".", "")}`}>Slack 스레드 열기</a>
+              )}
+              {(info?.canvas_url || project?.canvas_url) && (
+                <a className="btn-ghost flex-1 justify-center rounded-xl" target="_blank" rel="noreferrer" href={info?.canvas_url || project?.canvas_url}>Slack Canvas</a>
+              )}
+            </div>
+            {!incubating && can("approve_gates") && tracks.length > 0 && (
+              <label className="block">
+                <span className="label">트랙 변경 (다음 실행부터 적용)</span>
+                <select className="input rounded-xl" value={info?.track_type ?? ""}
+                  onChange={(e) => { act(() => api.setTrack(projectId, e.target.value), "트랙을 바꿨습니다."); setMobileToolsOpen(false); }}>
+                  {tracks.map((t) => <option key={t.track_type} value={t.track_type}>{t.name}</option>)}
+                </select>
+              </label>
+            )}
+            {!incubating && (
+              <div className="border-t border-white/[0.08] pt-3">
+                <div className="mb-2 text-xs text-zinc-400">외부 작업 도구 (PC 권장)</div>
+                <ExternalWorkBar projectId={projectId} toast={toast} onCommitted={() => { setMobileToolsOpen(false); reload(); load(); }} />
+              </div>
+            )}
+          </div>
+        </MobileBottomSheet>
+      )}
     </div>
   );
 }

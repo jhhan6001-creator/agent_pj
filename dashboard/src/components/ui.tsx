@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { EMPTY_ART, type EmptyArtKind } from "./EmptyArt";
 import type { NodeStatus, Signal } from "../api/client";
 import { StatusMark, type MarkShape } from "./Glyphs";
+import { AmbientBackdrop } from "./fx/AmbientBackdrop";
+import { SpotlightCard } from "./fx/SpotlightCard";
 
 export const SIGNAL_META: Record<Signal, { label: string; dot: string; text: string; ring: string; shape: MarkShape; mark: string }> = {
   ok: { label: "정상", dot: "bg-emerald-500", text: "text-zinc-300", ring: "", shape: "ok", mark: "text-emerald-500" },
@@ -21,10 +23,10 @@ export function SignalBadge({ signal }: { signal: Signal }) {
 }
 
 export const STATUS_META: Record<NodeStatus, { label: string; cls: string }> = {
-  idle: { label: "대기 전", cls: "border-line-strong bg-ink-850 text-zinc-400" },
+  idle: { label: "대기 전", cls: "border-line-strong bg-ink-850/90 text-zinc-400" },
   queued: { label: "대기", cls: "border-zinc-600 bg-ink-850 text-zinc-300" },
-  running: { label: "실행 중", cls: "border-zinc-400 bg-ink-950 text-zinc-200 animate-pulsering" },
-  reviewing: { label: "기술 검토 중", cls: "border-zinc-400 bg-ink-950 text-zinc-200 animate-pulsering" },
+  running: { label: "실행 중", cls: "border-brand/70 bg-ink-900 text-zinc-100 animate-pulsering" },
+  reviewing: { label: "기술 검토 중", cls: "border-brand/70 bg-ink-900 text-zinc-100 animate-pulsering" },
   rejected: { label: "보완 필요", cls: "border-amber-400 bg-amber-950 text-amber-200" },
   passed: { label: "기술 검토 완료", cls: "border-emerald-500 bg-emerald-950 text-emerald-200" },
   escalated: { label: "에스컬레이션", cls: "border-rose-500 bg-rose-950 text-rose-200" },
@@ -60,20 +62,24 @@ export function Card({ title, icon, right, children, className = "" }: {
   );
 }
 
-/** v0.85: 모든 페이지 상단 — 제목(22px) + 누구나 바로 이해하는 1줄 설명(13px #A1A1AA) */
-export function PageHeader({ title, desc, right, bleed = false }: { title: ReactNode; desc: ReactNode; right?: ReactNode; bleed?: boolean }) {
-  return (
-    <header className={`flex flex-wrap items-end gap-3 max-md:flex-col max-md:items-stretch ${bleed ? "border-b border-line px-6 py-5 max-md:px-4 max-md:py-4" : "pb-1"}`}>
+/** 1.16.0: 페이지 머리 — L1 제목(28px Bold, 왼쪽 브랜드 막대) + 1줄 설명. 전체 폭(bleed) 페이지는 오로라 메쉬 · 도트 앰비언트 위에 놓는다 */
+export function PageHeader({ title, desc, right, bleed = false, eyebrow }: {
+  title: ReactNode; desc: ReactNode; right?: ReactNode; bleed?: boolean; eyebrow?: ReactNode;
+}) {
+  const inner = (
+    <header className={`flex flex-wrap items-end gap-3 max-md:flex-col max-md:items-stretch ${bleed ? "px-7 pb-6 pt-7 max-md:px-4 max-md:py-4" : "pb-1"}`}>
       <div className="min-w-0 flex-1">
+        {eyebrow && <div className="eyebrow mb-1.5 pl-[0.85rem]">{eyebrow}</div>}
         <h1 className="page-t">{title}</h1>
-        <p className="page-d mt-1">{desc}</p>
+        <p className="page-d mt-1.5">{desc}</p>
       </div>
       {right && <div className="flex shrink-0 flex-wrap items-center gap-2">{right}</div>}
     </header>
   );
+  return bleed ? <AmbientBackdrop variant="hero">{inner}</AmbientBackdrop> : inner;
 }
 
-/** v0.85: 섹션 제목(16px) + 1줄 설명(13px) */
+/** 1.16.0: 구역 제목(L2 19px Bold) + 1줄 설명 */
 export function SectionHead({ title, desc, right, icon }: { title: ReactNode; desc?: ReactNode; right?: ReactNode; icon?: ReactNode }) {
   return (
     <>
@@ -109,16 +115,17 @@ export function GuideCard({ title, children, icon = null }: { title: ReactNode; 
   );
 }
 
-/** v0.7: 숫자 중심 KPI (tabular-nums, 아이콘 박스 없음) */
-export function Kpi({ label, value, sub, tone = "text-zinc-100" }: {
-  label: string; value: ReactNode; sub?: ReactNode; tone?: string; icon?: ReactNode;
+/** 1.16.0: KPI 벤토 타일 — 라벨(13px) + 큰 모노 숫자 + 보조 줄. 마우스를 올리면 따라오는 Teal 광채(SpotlightCard) */
+export function Kpi({ label, value, sub, tone = "text-white", onClick, alert }: {
+  label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: string; icon?: ReactNode; onClick?: () => void; alert?: "danger" | "warn";
 }) {
   return (
-    <div className="card px-5 py-4">
-      <div className="text-xs text-zinc-400">{label}</div>
-      <div className={`num mt-1 font-mono text-3xl font-semibold ${tone}`}>{value}</div>
-      {sub && <div className="mt-0.5 text-xs text-zinc-400">{sub}</div>}
-    </div>
+    <SpotlightCard onClick={onClick} className="px-5 py-4">
+      {alert && <span aria-hidden className={`absolute inset-x-0 top-0 h-[2px] ${alert === "danger" ? "bg-gradient-to-r from-danger via-danger/60 to-transparent" : "bg-gradient-to-r from-warn via-warn/60 to-transparent"}`} />}
+      <div className="text-sm font-medium text-fg-muted">{label}</div>
+      <div className={`metric mt-1.5 text-t6-kpi ${tone}`}>{value}</div>
+      {sub && <div className="mt-1 text-xs text-fg-muted">{sub}</div>}
+    </SpotlightCard>
   );
 }
 
@@ -128,7 +135,8 @@ export const clean = (t?: string | null) => (t ?? "").replace(EMOJI, "").trim();
 
 /** v0.7: 근거 등급 표시 (A/B/C) */
 export function GradeMark({ grade }: { grade: string }) {
-  const tone = grade === "A" ? "text-zinc-100 border-zinc-400" : grade === "B" ? "text-zinc-300 border-zinc-600"
-    : "text-amber-300/90 border-amber-700/70";
-  return <span title={`${grade}등급`} aria-label={`${grade}등급`} className={`num inline-flex h-5 w-5 items-center justify-center rounded border text-xs font-semibold ${tone}`}>{grade}</span>;
+  // 1.16.0 유리 칩: A = Teal · B = Sky · C = Amber
+  const tone = grade === "A" ? "text-emerald-300 border-brand/50 bg-brand/10" : grade === "B" ? "text-sky-300 border-sky-500/45 bg-sky-500/10"
+    : "text-amber-300 border-amber-500/50 bg-amber-500/10";
+  return <span title={`${grade}등급`} aria-label={`${grade}등급`} className={`num inline-flex h-6 w-6 items-center justify-center rounded-md border text-xs font-bold ${tone}`}>{grade}</span>;
 }

@@ -168,7 +168,7 @@ export function VoiceMemo({ open, onClose, projects, toast, onDone, onBottleneck
           {kind === "bottleneck" ? "병목 보고로 정리" : "메모 저장"}</button></div>}>
       <div className="space-y-3 px-4 py-3">
         {supported ? (
-          <button className={`touch flex w-full items-center justify-center gap-2 rounded-sm border py-4 text-base ${rec ? "border-danger text-rose-200" : "border-line-strong text-zinc-100"}`}
+          <button className={`touch flex w-full items-center justify-center gap-2 rounded-md border py-4 text-base ${rec ? "border-danger text-rose-200" : "border-line-strong text-zinc-100"}`}
             onClick={rec ? stop : startRec} aria-pressed={rec}>
             {rec ? <><Square className="h-5 w-5" />멈추기 <span className="mono text-sm text-zinc-400">{left}s</span></> : <><Mic className="h-5 w-5" />누르고 10초 동안 말하기</>}
           </button>
@@ -177,7 +177,7 @@ export function VoiceMemo({ open, onClose, projects, toast, onDone, onBottleneck
           placeholder="예: 기구개발팀 도면 회신이 늦어서 2차 목업 조립이 다음 주 화요일로 밀릴 것 같아요" />
         {text.trim() && (
           <>
-            <div className="flex rounded-sm border border-line p-0.5" role="group" aria-label="정리 방식">
+            <div className="flex rounded-md border border-line p-0.5" role="group" aria-label="정리 방식">
               <button className={`seg flex-1 ${kind === "bottleneck" ? "seg-on" : ""}`} onClick={() => setKind("bottleneck")}>병목 보고</button>
               <button className={`seg flex-1 ${kind === "idea" ? "seg-on" : ""}`} onClick={() => setKind("idea")}>아이디어방 메모</button>
             </div>

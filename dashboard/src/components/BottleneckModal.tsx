@@ -77,7 +77,7 @@ export default function BottleneckModal({ projects, initial, onClose, onSaved, t
             <div className="text-base font-semibold text-zinc-100">{resolving ? "병목 해소 처리" : editing ? "병목·지연 수정" : "병목·지연 보고"}</div>
             <div className="text-xs text-zinc-400">{resolving ? initial?.title : "타 부서 협조 · 외주 회신 · 부품 수급 지연처럼 일정이 밀리는 이유를 남깁니다."}</div>
           </div>
-          <button className="ml-auto rounded-sm p-1 text-zinc-400 hover:bg-ink-800" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
+          <button className="ml-auto rounded-md p-1 text-zinc-400 hover:bg-ink-800" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
         </div>
         {resolving ? (
           <div className="space-y-3 px-5 py-4">

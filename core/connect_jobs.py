@@ -3,6 +3,7 @@ from collections import defaultdict
 from contextlib import closing
 from dataclasses import dataclass, asdict
 import asyncio
+import os
 import re
 import secrets
 from threading import RLock
@@ -30,6 +31,43 @@ class CheckRequest(BaseModel):
 
 CHECK_LABEL = {"codex": "GPT", "claude": "Claude"}
 PC_RECONNECT_REQUIRED = "@reconnect"
+# Platform 1.17.0 멀티 디바이스: 사용 PC 대신 「켜진 내 기기 자동 배정」. 본인 기기끼리만 고른다.
+AUTO_ROUTE = "@auto"
+QUEUE_POLL_S = 2.0
+TEAM_PASS_S = 30 * 60
+
+
+def queue_wait_s() -> int:
+    """모든 내 기기가 꺼져 있을 때 요청을 보관하는 시간(초). 기본 30분."""
+    try:
+        return max(0, int(os.environ.get("CONNECT_QUEUE_WAIT_S", "1800")))
+    except ValueError:
+        return 1800
+
+
+def team_daily_passes() -> int:
+    """팀원 한 명이 하루에 누를 수 있는 「팀 엔진으로 실행」 횟수. 0 이면 팀 엔진 수동 실행을 막는다."""
+    try:
+        return max(0, int(os.environ.get("TEAM_ENGINE_DAILY_PASSES", "3")))
+    except ValueError:
+        return 3
+
+
+def kst_day(now: float | None = None) -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime((now or time.time()) + 9 * 3600))
+
+
+def online_devices(conn, email: str, offline_after: int) -> list[dict]:
+    """최신 Connect 로 켜져 있는 내 기기. 로그인된 구독 수 · 최근 성공 · 최근 접속 순으로 정렬해 돌려준다."""
+    now = time.time()
+    rows = conn.execute("""
+        SELECT d.id, d.hostname, d.version, d.seen, COALESCE(s.last_success, 0) AS last_success,
+               (SELECT count(*) FROM connect_device_accounts a
+                 WHERE a.email=d.email AND a.device=d.id AND a.logged_in=1) AS logged
+        FROM connect_devices d LEFT JOIN device_success s ON s.device=d.id
+        WHERE d.email=? AND d.expires>?""", (email, int(now))).fetchall()
+    ready = [dict(r) for r in rows if r["version"] == CONNECT and now - r["seen"] < offline_after]
+    return sorted(ready, key=lambda r: (r["logged"] > 0, r["last_success"], r["seen"]), reverse=True)
 CHECK_ERRORS = {
     "chatgpt_login": "Codex에서 ChatGPT 구독 로그인이 확인되지 않았습니다.",
     "timeout": "PC의 AI 프로그램이 제한 시간 안에 답을 보내지 않았습니다.",
@@ -139,12 +177,26 @@ class Job:
     ax_consent: bool | None = None
 
 
+@dataclass
+class Waiting:
+    """켜진 내 기기를 기다리는 요청 (서버 메모리에만 · 본문은 싣지 않는다)."""
+    id: str
+    email: str
+    project: str
+    created: float
+    deadline: float
+    team_ok: bool = False
+    team: bool = False
+    cancelled: bool = False
+
+
 class Jobs:
     def __init__(self):
         self.lock = RLock()
         self.items: dict[str, Job] = {}
 
         self.cooldown: dict[str, float] = {}
+        self.waiting: dict[str, "Waiting"] = {}
 
     def preferred(self, device, prefs, email):
         """PC에서 로그인이 확인된 구독을 고른다. 둘 다 되면 GPT 먼저, GPT 한도 뒤 5분은 Claude."""
@@ -218,7 +270,14 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                     (device='' AND hostname=OLD.hostname AND NOT EXISTS (
                         SELECT 1 FROM connect_devices WHERE email=OLD.email AND hostname=OLD.hostname)));
             END;
-            UPDATE connect_route SET device='@reconnect' WHERE device!='@reconnect' AND NOT EXISTS (
+            CREATE TRIGGER IF NOT EXISTS clear_connect_device_accounts AFTER DELETE ON connect_devices BEGIN
+                DELETE FROM connect_device_accounts WHERE email=OLD.email AND device=OLD.id;
+            END;
+            INSERT OR IGNORE INTO connect_device_accounts(email, device, provider, logged_in, account, plan, checked_at)
+                SELECT email, device, provider, logged_in, account, plan, checked_at FROM connect_accounts WHERE device!='';
+            DELETE FROM connect_device_accounts WHERE NOT EXISTS (
+                SELECT 1 FROM connect_devices WHERE id=connect_device_accounts.device AND email=connect_device_accounts.email);
+            UPDATE connect_route SET device='@reconnect' WHERE device NOT IN ('@reconnect', '@auto') AND NOT EXISTS (
                 SELECT 1 FROM connect_devices WHERE id=connect_route.device AND email=connect_route.email);
             DELETE FROM connect_accounts WHERE NOT EXISTS (
                 SELECT 1 FROM connect_devices WHERE id=connect_accounts.device AND email=connect_accounts.email);
@@ -258,10 +317,21 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             raise HTTPException(404, "기기 등록을 확인하세요.")
         return row
 
+    def routed(conn, email, device):
+        """이 기기가 지금 내 AX 작업을 맡을 수 있는가: 지정한 PC 이거나, 자동 배정이면 내 기기 어느 것이든."""
+        route = prefs.selected_pc(email)
+        if route == AUTO_ROUTE:
+            return bool(conn.execute("SELECT 1 FROM connect_devices WHERE id=? AND email=?", (device, email)).fetchone())
+        return route == device
+
     @app.put("/api/me/connect/route")
     def route(request: Request, device: str = "", ax_consent: bool | None = None):
         email = owner(request)
         with closing(connect(db)) as conn, jobs.lock, conn:
+            if device == AUTO_ROUTE:
+                # 1.17.0: 켜진 내 기기로 자동 배정. 기기별 자동 실행 동의는 그대로 둔다.
+                conn.execute("INSERT OR REPLACE INTO connect_route VALUES (?,?)", (email, AUTO_ROUTE))
+                return {"ok": True}
             if device:
                 row = owned(conn, email, device)
                 if row["version"] != CONNECT or time.time() - row["seen"] >= offline_after:
@@ -280,16 +350,94 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
 
     queues = defaultdict(asyncio.Lock)
 
-    async def run(email, prompt):
-        device = prefs.selected_pc(email)
-        if device == PC_RECONNECT_REQUIRED:
+    def busy(device):
+        cur = jobs.current(device)
+        return queues[device].locked() or bool(cur and cur.state in ("pending", "running"))
+
+    def choose(email, route):
+        """요청을 맡을 내 기기. 없으면(모두 꺼짐) 빈 문자열. 다른 사람 기기는 후보에 오르지 않는다."""
+        with closing(connect(db)) as conn, jobs.lock:
+            if route != AUTO_ROUTE:
+                row = conn.execute("SELECT version, seen FROM connect_devices WHERE id=? AND email=? AND expires>?",
+                                   (route, email, int(time.time()))).fetchone()
+                if not row:
+                    raise LLMError("내 AI 연결에서 선택한 PC의 등록을 확인하세요.")
+                if row["version"] != CONNECT:
+                    raise LLMError("내 AI 연결에서 선택한 PC의 RD-AX Connect를 업데이트하세요.")
+                return route if time.time() - row["seen"] < offline_after else ""
+            ready = online_devices(conn, email, offline_after)
+            free = [r for r in ready if not busy(r["id"])]
+            return (free or ready or [{"id": ""}])[0]["id"]
+
+    def team_active(email):
+        with closing(connect(db)) as conn:
+            row = conn.execute("SELECT until FROM team_engine_passes WHERE email=? AND day=?",
+                               (email, kst_day())).fetchone()
+        return bool(row and row["until"] > time.time())
+
+    def notify_queue(wait, state):
+        if notify is None:
+            return
+        try:
+            from .worker_hub import now_iso
+            notify({"type": "personal_ai", "owner": wait.email, "project_id": wait.project, "job": wait.id[:8],
+                    "state": state, "provider": "", "pc": "", "auto": False, "queue": wait.id,
+                    "team_ok": wait.team_ok, "created_at": now_iso()})
+        except Exception:  # noqa: BLE001
+            pass
+
+    async def run(email, prompt, team_ok=False):
+        """내 AX 작업을 내 기기로 보낸다. team_ok=True 인 호출(에이전트 실행)만 「팀 엔진으로 실행」으로 넘길 수 있다.
+        모든 내 기기가 꺼져 있으면 요청을 보관하고(기본 30분) 기기가 켜지면 이어서 처리한다."""
+        route = prefs.selected_pc(email)
+        if route == PC_RECONNECT_REQUIRED:
             raise LLMError("선택했던 PC가 등록 해제되었습니다. 내 AI 연결에서 PC를 다시 연결해 주세요.")
-        if not device:
+        if not route:
             return None
-        # A research task may request several specialist responses concurrently.
-        # Approve one at a time and never redirect queued work to a different PC.
-        async with queues[device]:
-            return await execute(email, device, prompt)
+        if team_ok and team_active(email):
+            return None  # 사용자가 직접 누른 팀 엔진 실행 시간 안
+        from .worker_hub import current_project
+        wait = None
+        handed = False  # 기기 또는 팀 엔진에 넘기면 그쪽이 다음 단계를 알린다
+        try:
+            while True:
+                if wait is not None:
+                    if wait.cancelled:
+                        raise LLMError("기기를 기다리던 요청을 취소했습니다.")
+                    if wait.team:
+                        handed = True
+                        notify_queue(wait, "team")
+                        return None
+                device = choose(email, route)
+                if device:
+                    # A research task may request several specialist responses concurrently.
+                    # Approve one at a time per PC; with 자동 배정 the next free PC of mine takes the next one.
+                    async with queues[device]:
+                        if prefs.selected_pc(email) == AUTO_ROUTE and not choose_ok(email, device):
+                            continue
+                        handed = True
+                        return await execute(email, device, prompt, wait.id if wait else None)
+                if wait is None:
+                    now = time.monotonic()
+                    wait = Waiting(secrets.token_hex(16), email, current_project(), now, now + queue_wait_s(),
+                                   team_ok=team_ok and team_daily_passes() > 0)
+                    with jobs.lock:
+                        jobs.waiting[wait.id] = wait
+                    notify_queue(wait, "queued")
+                if time.monotonic() >= wait.deadline:
+                    raise LLMError("켜진 내 기기가 없어 보관하던 요청을 마쳤습니다. PC에서 RD-AX Connect를 켠 뒤 다시 요청하세요.")
+                await asyncio.sleep(QUEUE_POLL_S)
+        finally:
+            if wait is not None:
+                with jobs.lock:
+                    jobs.waiting.pop(wait.id, None)
+                if not handed:
+                    notify_queue(wait, "failed")
+
+    def choose_ok(email, device):
+        """대기하는 동안 그 기기가 꺼졌거나 해제됐으면 다시 고른다."""
+        with closing(connect(db)) as conn:
+            return any(r["id"] == device for r in online_devices(conn, email, offline_after))
 
     def tell(email, job, state, host, project):
         """1.12.0: 내 PC AI 작업 단계를 그 팀원 화면에만 알린다 (본문 · 프롬프트는 보내지 않는다)."""
@@ -302,11 +450,11 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         except Exception:  # noqa: BLE001
             pass
 
-    async def execute(email, device, prompt):
+    async def execute(email, device, prompt, job_id=None):
         from .worker_hub import current_project
         project = current_project()
         with closing(connect(db)) as conn, jobs.lock:
-            if prefs.selected_pc(email) != device:
+            if not routed(conn, email, device):
                 raise LLMError("사용할 PC가 변경되었습니다. 작업을 다시 요청하세요.")
             if not eligible(email) or len(prompt) > 32000 or "\0" in prompt:
                 raise LLMError("개인 PC 권한 또는 입력 길이(32,000자)를 확인하세요.")
@@ -318,7 +466,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             if current and (current.state in ("pending", "running") or
                             (not current.check and current.kind not in ("login", "status"))):
                 raise LLMError("이전 PC 요청을 먼저 마치거나 정리하세요.")
-            job = jobs.tune(Job(secrets.token_hex(16), prompt, int(time.monotonic()) + 300,
+            job = jobs.tune(Job(job_id or secrets.token_hex(16), prompt, int(time.monotonic()) + 300,
                                 provider=jobs.preferred(device, prefs, email), ax=True), email)
             consent = conn.execute("SELECT enabled FROM connect_consent WHERE device=?", (device,)).fetchone()
             job.ax_consent = bool(consent["enabled"]) if consent else None
@@ -436,6 +584,80 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
 
+    # ------------------------------------------------------------ 1.17.0 대기열 · 팀 엔진 수동 실행
+    with closing(connect(db)) as conn, conn:
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS team_engine_passes(
+                email TEXT NOT NULL, day TEXT NOT NULL, used INTEGER NOT NULL, until INTEGER NOT NULL,
+                PRIMARY KEY(email, day));
+            CREATE TRIGGER IF NOT EXISTS team_engine_passes_on_user_delete AFTER DELETE ON users BEGIN
+                DELETE FROM team_engine_passes WHERE email=lower(OLD.email);
+            END;
+        """)
+
+    def team_state(conn, email):
+        row = conn.execute("SELECT used, until FROM team_engine_passes WHERE email=? AND day=?",
+                           (email, kst_day())).fetchone()
+        used, until = (row["used"], row["until"]) if row else (0, 0)
+        limit = team_daily_passes()
+        return {"used": used, "limit": limit, "left": max(0, limit - used),
+                "active_until": until if until > time.time() else 0}
+
+    @app.get("/api/me/connect/queue")
+    def my_queue(request: Request, response: Response):
+        """켜진 내 기기를 기다리는 내 요청과 오늘 남은 「팀 엔진으로 실행」 횟수."""
+        email = owner(request)
+        response.headers["Cache-Control"] = "no-store"
+        now = time.monotonic()
+        with jobs.lock:
+            items = [{"id": w.id, "project_id": w.project, "waited_s": int(now - w.created),
+                      "left_s": max(0, int(w.deadline - now)), "team_ok": w.team_ok}
+                     for w in jobs.waiting.values() if w.email == email and not (w.team or w.cancelled)]
+        with closing(connect(db)) as conn:
+            return {"items": items, "team": team_state(conn, email), "wait_s": queue_wait_s()}
+
+    @app.delete("/api/me/connect/queue/{wait_id}")
+    def cancel_wait(wait_id: str, request: Request):
+        email = owner(request)
+        with jobs.lock:
+            w = jobs.waiting.get(wait_id)
+            if not w or w.email != email:
+                raise HTTPException(404, "기다리는 요청이 없습니다.")
+            w.cancelled = True
+        return {"ok": True}
+
+    @app.post("/api/me/connect/team-engine", dependencies=[Depends(rate_limited)])
+    def team_engine(request: Request, wait: str = ""):
+        """「팀 엔진으로 실행」: 본인이 직접 누를 때만 30분 동안 내 에이전트 작업을 팀 엔진(팀 비용)으로 돌린다.
+        하루 횟수 한도(TEAM_ENGINE_DAILY_PASSES, 기본 3)가 있고 아이디어방 · Slack 개인 작업에는 쓰지 않는다."""
+        email = owner(request)
+        with jobs.lock:
+            w = jobs.waiting.get(wait) if wait else None
+            if wait and (not w or w.email != email):
+                raise HTTPException(404, "기다리는 요청이 없습니다.")
+            if w and not w.team_ok:
+                raise HTTPException(409, "이 요청은 내 AI로만 처리합니다. 내 기기를 켜 주세요.")
+            with closing(connect(db)) as conn, conn:
+                state = team_state(conn, email)
+                if not state["active_until"]:
+                    if state["left"] <= 0:
+                        raise HTTPException(429, f"오늘 팀 엔진 실행 {state['limit']}회를 모두 썼습니다. 내 기기를 켜거나 내일 다시 시도하세요.")
+                    until = int(time.time()) + TEAM_PASS_S
+                    conn.execute("INSERT INTO team_engine_passes VALUES (?,?,1,?) ON CONFLICT(email, day) "
+                                 "DO UPDATE SET used=used+1, until=excluded.until", (email, kst_day(), until))
+                    state = team_state(conn, email)
+            for x in jobs.waiting.values():
+                if x.email == email and x.team_ok:
+                    x.team = True
+        return {"ok": True, "team": state}
+
+    @app.delete("/api/me/connect/team-engine")
+    def team_engine_off(request: Request):
+        email = owner(request)
+        with closing(connect(db)) as conn, conn:
+            conn.execute("UPDATE team_engine_passes SET until=0 WHERE email=? AND day=?", (email, kst_day()))
+            return {"ok": True, "team": team_state(conn, email)}
+
     def auto_check(conn, row, job):
         """Platform 1.10.0: 로그인이 확인되면 같은 PC에서 응답 확인을 바로 이어 간다(별도 버튼 없음).
         확인 코드만 답하는 고정 질문 1회이며, PC는 방금 로그인한 구독에 한해 승인 창 없이 실행한다.
@@ -450,7 +672,13 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             with conn:
                 if job.ax_consent:
                     conn.execute("INSERT OR REPLACE INTO connect_consent VALUES (?,1)", (row["id"],))
-                conn.execute("INSERT OR REPLACE INTO connect_route VALUES (?,?)", (row["email"], row["id"]))
+                # 1.17.0: 이미 다른 내 기기를 쓰고 있으면 두 기기 모두 쓰도록 자동 배정으로 바꾼다.
+                cur = prefs.selected_pc(row["email"])
+                other = cur not in ("", PC_RECONNECT_REQUIRED, AUTO_ROUTE, row["id"]) and conn.execute(
+                    "SELECT 1 FROM connect_devices WHERE id=? AND email=?", (cur, row["email"])).fetchone()
+                if cur != AUTO_ROUTE:
+                    conn.execute("INSERT OR REPLACE INTO connect_route VALUES (?,?)",
+                                 (row["email"], AUTO_ROUTE if other else row["id"]))
         return new
 
     @app.post("/api/worker/connect/accounts")
@@ -483,9 +711,9 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             del jobs.items[device_id]
         return {"ok": True}
 
-    def check_client(row, job):
+    def check_client(conn, row, job):
         require_provider(row["email"], job.provider)
-        if job.ax and prefs.selected_pc(row["email"]) != row["id"]:
+        if job.ax and not routed(conn, row["email"], row["id"]):
             raise HTTPException(409, "개인 AI 연결이 변경되었습니다.")
         if (job.ax or job.provider == "claude") and row["version"] != CONNECT:
             raise HTTPException(409, "최신 Connect를 실행하세요.")
@@ -499,7 +727,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             if job and job.state == "pending":
                 if (job.ax or job.provider == "claude") and getattr(info, "version", "") != CONNECT:
                     raise HTTPException(409, "최신 Connect를 실행하세요.")
-                check_client(row, job)
+                check_client(conn, row, job)
                 if job.ax:
                     consent = conn.execute("SELECT enabled FROM connect_consent WHERE device=?", (row["id"],)).fetchone()
                     if consent and not consent["enabled"]:
@@ -546,7 +774,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             if not job or job.id != job_id or job.state != expected:
                 raise HTTPException(409, "만료되었거나 이미 처리했습니다.")
             if data.action in ("start", "complete"):
-                check_client(row, job)
+                check_client(conn, row, job)
             if job.kind in ("login", "status"):
                 # 계정 작업은 결과를 /accounts 로 따로 보고한다. 여기서는 진행 상태만 바꾼다.
                 if data.action not in ("start", "decline", "failed", "complete"):

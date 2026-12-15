@@ -3,7 +3,8 @@ import SeoulClock from "../components/SeoulClock";
 // v0.85 좌측 사이드바(16rem) — "이지템 선행연구팀 AX" · 1px 헤어라인 분할 · 현황 홈/내 AI 연결은 전체 폭(bleed)
 // 메뉴: 현황 홈 · 일정 및 달력 · 리서치·근거 DB · 지식·기준 관리(팀장) · 내 AI 연결 / 정식 과제 · 아이디어방 목록
 // 하단: 내 AI 워커 상태 · 실시간 연결 · 글자 크기 [기본 | 크게] · 사용자 · 팀원 뷰 미리보기
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import * as m from "motion/react-m";
 import { CalendarDays, Database, Home, Lock, Plug, Sparkles } from "lucide-react";
 import { api, type ConnectStatus, type Health, type MyWorker, type Project } from "../api/client";
 import { ProviderMark } from "../components/ProviderMark";
@@ -69,7 +70,7 @@ export function WorkerStatus({ go }: { go: () => void }) {
   };
   return (
     <button onClick={go} title="내 AI 연결 열기"
-      className={`flex w-full items-center gap-2 rounded-sm px-1 py-1 text-left text-sm hover:bg-ink-850 ${on ? "text-emerald-400" : expired ? "text-amber-300" : "text-zinc-400"}`}>
+      className={`flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-sm hover:bg-ink-850 ${on ? "text-emerald-400" : expired ? "text-amber-300" : "text-zinc-400"}`}>
       <span className={`h-2 w-2 shrink-0 rounded-full ${on ? "bg-emerald-500" : expired || selected ? "bg-amber-500" : "border border-zinc-500"}`} />
       <span className="truncate">{text}</span>
       {marks.length > 0 && <span className="ml-auto inline-flex shrink-0 items-center gap-1">
@@ -82,15 +83,26 @@ export function WorkerStatus({ go }: { go: () => void }) {
 
 
 function ProjectRow({ p, active, onClick, hollow = false }: { p: Project; active: boolean; onClick: () => void; hollow?: boolean }) {
+  // 1.16.0 L4 하위 목록: 14px Regular · 대메뉴(15.5px SemiBold)보다 작고 옅게, 왼쪽 들여쓰기로 위계를 나눈다
   return (
-    <button onClick={onClick} title={p.channel_name || p.project_name}
-      className={`flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm transition-colors duration-150 ${
-        active ? "bg-ink-800 text-zinc-100" : "text-zinc-400 hover:bg-ink-850 hover:text-zinc-200"}`}>
+    <button onClick={onClick} title={p.channel_name || p.project_name} aria-current={active ? "page" : undefined}
+      className={`group flex w-full items-center gap-2 rounded-lg py-1.5 pl-2.5 pr-2 text-left text-t4-sub transition-colors duration-150 ${
+        active ? "bg-white/[0.06] text-zinc-50 shadow-[inset_2px_0_0_theme(colors.brand.DEFAULT)]" : "text-zinc-300 hover:bg-white/[0.035] hover:text-zinc-100"}`}>
       <ProjectAiMark p={p} hollow={hollow} />
       <span className="min-w-0 flex-1 truncate">{p.project_name}</span>
       {!!p.bottleneck_count && <BottleneckMark red={p.bottleneck_alert === "red"} title={p.bottleneck_tag} />}
-      {p.project_code && <span className="num shrink-0 text-xs text-zinc-400">{p.project_code.replace(/^[A-Z]+-\d{2,4}-/, "")}</span>}
+      {p.project_code && <span className="num shrink-0 rounded-md bg-white/[0.04] px-1.5 font-mono text-[0.8rem] text-fg-subtle">{p.project_code.replace(/^[A-Z]+-\d{2,4}-/, "")}</span>}
     </button>
+  );
+}
+
+/** 1.16.0 L5 묶음 이름: 13px SemiBold · 넓은 자간 · 옅은 색 + 위쪽 구분선과 여백 + 둥근 개수 칩 */
+function GroupLabel({ children, count, first = false }: { children: ReactNode; count: number; first?: boolean }) {
+  return (
+    <div className={`flex items-center gap-2 px-2.5 pb-1.5 ${first ? "pt-1" : "mt-4 border-t border-white/[0.06] pt-4"}`}>
+      <span className="eyebrow">{children}</span>
+      <span className="num ml-auto rounded-full bg-white/[0.05] px-2 font-mono text-[0.8rem] text-fg-muted">{count}</span>
+    </div>
   );
 }
 
@@ -122,81 +134,101 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
   const name = me?.display_name || (me?.local ? "이 PC" : me?.email || "");
   const isOn = (r: Route) => r.page === route.page;
   const projectId = route.page === "project" ? route.id : "";
-  // Platform 1.0.2: 활성 메뉴 왼쪽 2px 선이 메뉴 사이를 미끄러져 이동한다 (과제 화면에서는 숨김)
-  const navRef = useRef<HTMLElement>(null);
-  const [ind, setInd] = useState({ y: 0, h: 0 });
-  useLayoutEffect(() => {
-    const el = navRef.current?.querySelector<HTMLElement>("button[data-on]");
-    setInd(el ? { y: el.offsetTop, h: el.offsetHeight } : (v) => ({ ...v, h: 0 }));
-  }, [route.page, font, menu.filter((m) => m.show).length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 1.16.0: 대메뉴 알림 칩 — 승인 대기(현황 홈) · 열린 병목(일정 및 달력). 메뉴를 열지 않아도 보인다
+  const gateN = projects.filter((p) => p.signal === "gate_waiting").length;
+  const bnN = projects.reduce((n, p) => n + (p.bottleneck_count || 0), 0);
+  const bnRed = projects.some((p) => p.bottleneck_alert === "red");
+  const badge = (page: Route["page"]) => {
+    if (page === "home" && gateN) return { n: gateN, red: true, title: `팀장 승인 대기 ${gateN}건` };
+    if (page === "calendar" && bnN) return { n: bnN, red: bnRed, title: `열린 병목·지연 ${bnN}건` };
+    return null;
+  };
 
   return (
     <div className="min-h-app flex h-full bg-ink-950 text-zinc-200">
-      <aside className="h-app sticky top-0 flex w-[16rem] max-lg:w-[13rem] shrink-0 flex-col border-r border-line bg-ink-900">
-        <div className="flex min-h-[5rem] flex-col justify-center gap-1.5 px-4 py-3">
-          {/* Platform 1.0.3: EASYTEM 로고(다크 배경용) + 서비스 이름 */}
-          <button onClick={() => go({ page: "home" })} className="-mx-1 w-fit rounded-sm px-1" aria-label="이지템 선행연구팀 AX 현황 홈">
+      <aside className="h-app sticky top-0 flex w-[16.5rem] max-lg:w-[14rem] shrink-0 flex-col border-r border-white/[0.06] bg-ink-900">
+        {/* 1.16.0 브랜드 머리: 은은한 Teal · 네이비 앰비언트 워시 위에 로고 + 서비스 이름(Bold) + 버전 모노 칩 */}
+        <div className="relative flex min-h-[5.5rem] flex-col justify-center gap-1.5 overflow-hidden px-4 py-4" style={{ backgroundImage: "var(--grad-surface-hero)" }}>
+          <button onClick={() => go({ page: "home" })} className="-mx-1 w-fit rounded-md px-1" aria-label="이지템 선행연구팀 AX 현황 홈">
             <img src="/brand/easytem-logo-horizontal-darkbg.svg" alt="EASYTEM" className="h-[18px] w-auto" draggable={false} />
           </button>
-          <div className="text-base font-semibold tracking-tight text-zinc-100">선행연구팀 AX</div>
+          <div className="text-t3 font-bold text-fg-strong">선행연구팀 AX</div>
           <SeoulClock />
-          {health?.version && <div className="text-xs text-zinc-400" title={health.build || undefined}>
-            Platform v{health.platform_version || health.version}
-            {health.engine_version && <> · AX Engine v{health.engine_version}</>}
+          {health?.version && <div className="flex flex-wrap gap-1" title={health.build || undefined}>
+            <span className="rounded-md border border-white/[0.08] bg-white/[0.03] px-1.5 font-mono text-[0.8rem] text-fg-muted">Platform v{health.platform_version || health.version}</span>
+            {health.engine_version && <span className="rounded-md border border-white/[0.08] bg-white/[0.03] px-1.5 font-mono text-[0.8rem] text-fg-muted">Engine v{health.engine_version}</span>}
           </div>}
         </div>
-        <nav ref={navRef} className="relative space-y-0.5 border-t border-line px-2 py-2">
-          <span className="nav-ind" aria-hidden style={{ top: 0, height: ind.h, transform: `translateY(${ind.y}px)`, opacity: ind.h ? 1 : 0 }} />
-          {menu.filter((m) => m.show).map(({ r, label, icon: Icon, lock }) => (
-            <button key={label} onClick={() => go(r)} data-on={isOn(r) || undefined} aria-current={isOn(r) ? "page" : undefined}
-              className={`group flex w-full items-center gap-2.5 rounded-sm px-2 py-2 text-base transition-colors duration-150 ${
-                isOn(r) ? "bg-ink-800 text-zinc-100" : "text-zinc-400 hover:bg-ink-850 hover:text-zinc-200"}`}>
-              <Icon className={`h-4 w-4 transition-colors duration-150 ${isOn(r) ? "text-zinc-100" : "text-zinc-400 group-hover:text-zinc-200"}`} />
-              <span className="flex-1 text-left">{label}</span>
-              {lock && <Lock className="h-3 w-3 text-zinc-400" />}
-            </button>
-          ))}
+        {/* 1.16.0 L3 대메뉴: 42px · 18px 아이콘 · 15.5px SemiBold. 활성 필(그라데이션 + 왼쪽 3px Teal 글로우 막대)이 motion layoutId 로 미끄러진다 */}
+        <nav aria-label="주 메뉴" className="space-y-1 px-2.5 py-3">
+          {menu.filter((m) => m.show).map(({ r, label, icon: Icon, lock }) => {
+            const on = isOn(r);
+            const b = badge(r.page);
+            return (
+              <button key={label} onClick={() => go(r)} data-on={on || undefined} aria-current={on ? "page" : undefined}
+                className={`group relative flex h-[2.8rem] w-full items-center gap-3 rounded-lg px-3 text-t3 transition-colors duration-150 ${
+                  on ? "font-bold text-white" : "font-semibold text-zinc-400 hover:bg-white/[0.035] hover:text-zinc-100"}`}>
+                {on && <m.span layoutId="nav-pill" aria-hidden className="absolute inset-0 rounded-lg border border-brand/30"
+                  style={{ background: "linear-gradient(90deg, rgb(1 178 186 / 0.18), rgb(1 178 186 / 0.04))" }}
+                  transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}>
+                  <span className="absolute -left-px top-2 bottom-2 w-[3px] rounded-full bg-brand" style={{ boxShadow: "var(--glow-teal-sm)" }} />
+                </m.span>}
+                <Icon className={`relative h-[18px] w-[18px] shrink-0 transition-colors duration-150 ${on ? "text-brand" : "text-zinc-400 group-hover:text-zinc-200"}`} strokeWidth={1.75} />
+                <span className="relative flex-1 text-left">{label}</span>
+                {b && <span title={b.title} className={`relative num min-w-[1.5rem] rounded-full px-1.5 text-center font-mono text-[0.8rem] font-semibold ${
+                  b.red ? "bg-danger/15 text-rose-300" : "bg-warn/15 text-amber-300"}`} style={b.red ? { boxShadow: "var(--glow-danger-sm)" } : undefined}>
+                  <span className="sr-only">{b.title} · </span>{b.n}</span>}
+                {lock && <Lock className="relative h-3.5 w-3.5 text-zinc-400" aria-label="관리자 전용" />}
+              </button>
+            );
+          })}
         </nav>
-        <div className="min-h-0 flex-1 overflow-y-auto border-t border-line px-2 py-2">
-          <div className="px-2 pb-1 pt-1 text-xs font-medium text-fg-muted">정식 과제 <span className="mono normal-case">({active.length})</span></div>
-          {active.length === 0 && <div className="px-2 py-1 text-xs text-zinc-400">없음</div>}
-          {active.map((p) => (
-            <ProjectRow key={p.project_id} p={p} active={projectId === p.project_id} onClick={() => go({ page: "project", id: p.project_id })} />
-          ))}
-          <div className="px-2 pb-1 pt-4 text-xs font-medium text-fg-muted">아이디어방 <span className="mono normal-case">({incubating.length})</span></div>
-          {incubating.length === 0 && <div className="px-2 py-1 text-xs text-zinc-400">없음</div>}
-          {incubating.map((p) => (
-            <ProjectRow key={p.project_id} p={p} hollow active={projectId === p.project_id}
-              onClick={() => go({ page: "project", id: p.project_id })} />
-          ))}
+        <div className="min-h-0 flex-1 overflow-y-auto border-t border-white/[0.06] px-2.5 pb-3 pt-3">
+          <GroupLabel count={active.length} first>정식 과제</GroupLabel>
+          {active.length === 0 && <div className="px-2.5 py-1 text-t4-sub text-fg-subtle">없음</div>}
+          <div className="space-y-0.5">
+            {active.map((p) => (
+              <ProjectRow key={p.project_id} p={p} active={projectId === p.project_id} onClick={() => go({ page: "project", id: p.project_id })} />
+            ))}
+          </div>
+          <GroupLabel count={incubating.length}>아이디어방</GroupLabel>
+          {incubating.length === 0 && <div className="px-2.5 py-1 text-t4-sub text-fg-subtle">없음</div>}
+          <div className="space-y-0.5">
+            {incubating.map((p) => (
+              <ProjectRow key={p.project_id} p={p} hollow active={projectId === p.project_id}
+                onClick={() => go({ page: "project", id: p.project_id })} />
+            ))}
+          </div>
         </div>
         <AiDock open={(id) => go({ page: "project", id })} />
-        <div className="space-y-2 border-t border-line px-4 py-3 text-sm">
-          {can("use_personal_llm") && <WorkerStatus go={() => go({ page: "models" })} />}
-          <div className="flex items-center gap-2" role="group" aria-label="글자 크기">
-            <span className="text-zinc-400">글자 크기</span>
-            <div className="ml-auto flex rounded-sm border border-line p-0.5">
-              <button className={`seg px-2.5 py-0.5 text-xs ${font !== "large" ? "seg-on" : ""}`} onClick={() => setFont("base")}>기본</button>
-              <button className={`seg px-2.5 py-0.5 text-xs ${font === "large" ? "seg-on" : ""}`} onClick={() => setFont("large")}>크게</button>
+        {/* 1.16.0 하단 상태 독: 내 AI 연결 미니 카드 → 글자 크기 · 실시간 연결 → 사용자 */}
+        <div className="space-y-2.5 border-t border-white/[0.06] px-3 py-3 text-sm">
+          {can("use_personal_llm") && <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-1.5"><WorkerStatus go={() => go({ page: "models" })} /></div>}
+          <div className="flex items-center gap-2 px-1" role="group" aria-label="글자 크기">
+            <span className="text-fg-muted">글자 크기</span>
+            <div className="ml-auto flex rounded-lg border border-white/[0.08] p-0.5">
+              <button className={`seg px-2.5 py-0.5 text-xs ${font !== "large" ? "seg-on" : ""}`} aria-pressed={font !== "large"} onClick={() => setFont("base")}>기본</button>
+              <button className={`seg px-2.5 py-0.5 text-xs ${font === "large" ? "seg-on" : ""}`} aria-pressed={font === "large"} onClick={() => setFont("large")}>크게</button>
             </div>
           </div>
-          <div className="flex items-center gap-2 text-zinc-400" title="실시간 연결 (끊기면 자동으로 다시 연결합니다)">
-            <span className={`h-1.5 w-1.5 rounded-full transition-colors duration-300 ${connected ? "bg-emerald-500" : "live-dot bg-amber-500"}`} />
+          <div className="flex items-center gap-2 px-1 text-fg-muted" title="실시간 연결 (끊기면 자동으로 다시 연결합니다)">
+            <span className={`h-2 w-2 rounded-full transition-colors duration-300 ${connected ? "bg-emerald-500 shadow-glow" : "live-dot bg-amber-500"}`} />
             {connected ? "실시간 연결됨" : "재연결 중"}
-            {health?.mock && <span className="ml-auto text-zinc-400">모의 LLM</span>}
+            {health?.mock && <span className="ml-auto rounded-md bg-white/[0.04] px-1.5 text-xs text-fg-muted">모의 LLM</span>}
           </div>
           {me && (
-            <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded bg-ink-800 text-xs font-semibold text-zinc-300">
+            <div className="flex items-center gap-2 px-1">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-ink-800 text-xs font-bold text-zinc-200 ring-1 ring-white/[0.08]">
                 {(name || "?").slice(0, 1)}
               </span>
-              <div className="min-w-0 flex-1 truncate text-zinc-300">
-                {name} <span className="text-zinc-400">· {me.role === "lead" ? "관리자" : me.role === "member" ? "팀원" : me.role}</span>
-              </div>
+              <div className="min-w-0 flex-1 truncate font-medium text-zinc-200">{name}</div>
+              <span className={`shrink-0 rounded-full px-2 text-xs font-semibold ${me.role === "lead" ? "bg-brand/15 text-emerald-300" : "bg-white/[0.05] text-fg-muted"}`}>
+                {me.role === "lead" ? "관리자" : me.role === "member" ? "팀원" : me.role}
+              </span>
             </div>
           )}
           {me?.local && (
-            <button className="w-full rounded-sm border border-line px-2 py-1 text-left text-xs text-zinc-400 hover:bg-ink-850"
+            <button className="w-full rounded-lg border border-white/[0.08] px-2 py-1 text-left text-xs text-fg-muted hover:bg-white/[0.04]"
               title="이 PC(127.0.0.1)에서 접속할 때만 보입니다"
               onClick={() => setPreview(me.preview ? null : "member")}>
               {me.preview ? "팀원 뷰 미리보기 끝내기" : "팀원 뷰 미리보기"}
@@ -211,7 +243,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
             팀원 권한 화면을 미리 보는 중입니다. 숨겨진 메뉴와 버튼은 실제 팀원 화면과 같습니다.
           </div>
         )}
-        {bleed ? children : <div className="mx-auto max-w-[1360px] px-8 py-6">{children}</div>}
+        {bleed ? children : <div className="mx-auto max-w-[1440px] px-7 py-6">{children}</div>}
       </main>
     </div>
   );

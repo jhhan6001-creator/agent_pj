@@ -22,9 +22,12 @@ git checkout main && git pull origin main
   - `/brand/blueprint-dot-grid.svg`, `/brand/noise-texture.svg`
   - `/brand/agents/{researcher,strategist,planner,hw_eng,fw_eng,me_eng,pmo_wbs,ppt_builder}.svg`
   - `/brand/tracks/{integrated_poc,circuit_device,fw_algorithm,material_me,tech_patent_study}.svg`
-- **즉시 import 가능한 React 19 FX 컴포넌트 (`dashboard/src/components/fx/`)**:
-  - `SpotlightCard`, `BorderBeam`, `AmbientBackdrop`, `AgentSignatureBadge`, `TrackSignatureIcon`
+- **즉시 import 가능한 React 19 FX 컴포넌트 & 모바일 훅 (`dashboard/src/components/fx/`, `dashboard/src/hooks/`)**:
+  - `SpotlightCard`, `BorderBeam`, `AmbientBackdrop`, `AgentSignatureBadge`, `TrackSignatureIcon`, `MobileTactileCard`
+  - `useVisualViewport` (iOS/Android 가상 키보드 높이 추적 — 모바일 AI 컴포저 도킹용)
   - 상세 사용법: [ASSET_CATALOG.md](../dashboard/public/brand/ASSET_CATALOG.md)
+- **모바일 전용(< 768px) 집중 개편 마스터 프롬프트**:
+  - [MOBILE_UI_UX_OVERHAUL_PROMPT.md](./MOBILE_UI_UX_OVERHAUL_PROMPT.md) — 글자 잘림 제거 · 빼기/요약 IA · 집에서 AI 돌리기 키보드 밀착 컴포저 · 모바일 네이티브 모션 6종
 
 ---
 

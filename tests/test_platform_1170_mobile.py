@@ -1,0 +1,58 @@
+"""Platform 1.16.0: 모바일(< 768px) 집중 UI/UX 전면 개편 — 글자 잘림 제거 · 요약 보기 · 집에서 AI 바로 돌리기 · 모바일 전용 네이티브 모션.
+소스 수준에서 헤더 슬림화, 키보드 밀착 AI 컴포저, 요약 우선 카드, 데스크톱 요소 분리를 검증한다."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "dashboard" / "src"
+
+
+def read(rel: str) -> str:
+    return (SRC / rel).read_text(encoding="utf-8")
+
+
+def test_mobile_header_removes_redundant_clock_and_unifies_chip():
+    shell = read("layouts/MobileAppShell.tsx")
+    assert "import SeoulClock" not in shell
+    assert "<SeoulClock" not in shell
+    assert "<AiQuickSheet compact" in shell
+    assert "line-clamp-2" in shell and "break-keep" in shell
+    assert "MobileAiCommandSheet" in shell
+
+
+def test_mobile_ai_composer_has_keyboard_dock_voice_and_chips():
+    composer = read("components/MobileAiCommandSheet.tsx")
+    assert "useVisualViewport" in composer
+    assert "keyboardHeight" in composer
+    assert "SpeechRecognition" in composer
+    assert "PROMPT_CHIPS" in composer
+    assert "text-[16px]" in composer  # iOS Safari 자동 확대 방지
+    assert "api.command(" in composer
+    hook = read("hooks/useVisualViewport.ts")
+    assert "window.visualViewport" in hook and "--kb-h" in hook
+
+
+def test_mobile_home_is_summary_first_and_trimmed():
+    home = read("components/MobileStatusHome.tsx")
+    assert "Active Projects" not in home  # 영문 미번역 제거
+    assert "진행 중인 과제" in home
+    assert "MobileTactileCard" in home
+    assert "api.dailyBriefing()" in home
+    assert "openMobileAiComposer" in home
+    assert "라이브 오피스 보기" in home
+    status_home = read("pages/StatusHome.tsx")
+    assert "liveOffice={<LiveOffice" in status_home  # 첫 화면 상단(top)에서 분리
+
+
+def test_mobile_readability_and_tactile_components():
+    card = read("components/fx/MobileTactileCard.tsx")
+    assert "line-clamp-2 break-keep" in card
+    assert "active:scale-[0.975]" in card
+    ws = read("components/Workspace.tsx")
+    assert "grid-cols-1" in ws and "sm:grid-cols-[minmax(160px,1fr)_2fr]" in ws
+    pw = read("pages/ProjectWorkspace.tsx")
+    assert "openMobileAiComposer(projectId)" in pw
+    assert "과제 정보 · 추가 도구" in pw
+    ptr = read("components/PullToRefresh.tsx")
+    assert "strokeDashoffset" in ptr and "PULL_TRIGGER" in ptr
+    swipe = read("components/SwipeableRow.tsx")
+    assert "SWIPE_THRESHOLD" in swipe and "scale-125" in swipe

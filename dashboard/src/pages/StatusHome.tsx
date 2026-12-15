@@ -5,7 +5,8 @@
 // Platform 1.14.0: 첫 화면 읽는 순서 = 지금 확인할 항목 → 진행 현황(숫자 · 상태별 막대) → 근거 목록(정식 과제 표 · 아이디어방)
 //   → 라이브 오피스 · AI 작업 · 팀원 활동. 데이터 갱신 시각은 시계(사이드바 KST)와 따로 머리글에 쓴다.
 // v0.91: 768px 미만이면 MobileStatusHome (2×2 KPI · 필터 칩 · 세그먼트 탭 · 2줄 스와이프 리스트 · 당겨서 새로고침)
-// v0.85 현황 홈 — 1px 헤어라인 직각 분할 그리드 (둥근 카드 · gap 없음)
+// Platform 1.16.0: 헤어라인 직각 그리드 → 벤토(16px 구역 · 12px 카드 · gap-4/5). 첫 줄에 Engine 2.5 「오늘 할 일」을 더했다
+// (이력) v0.85 현황 홈 — 1px 헤어라인 직각 분할 그리드
 //  ┌ 헤더: 현황 홈 + 1줄 설명 ··················· [병목·지연 보고] [+ 새 아이디어방]
 //  ├ KPI 스트립 (클릭 → 우측 480px 인스펙터): 정식 과제 · 아이디어방 · 팀장 승인 대기 · 병목·지연 · AI 분석 작업 · 오늘 활동
 //  ├ 정식 과제 52px 테이블: 코드 · 과제명(+병목 인라인 태그) · 트랙 · 진행 세그먼트 · 상태
@@ -37,24 +38,27 @@ import OnboardingCard, { OnboardingReopen } from "../components/OnboardingCard";
 import LiveOffice from "../components/LiveOffice";
 import DecisionDeck from "../components/DecisionDeck";
 import { EngineGlyph } from "../components/AiSignals";
+import DailyBriefingCard from "../components/DailyBriefingCard";
+import { SpotlightCard } from "../components/fx/SpotlightCard";
 
-function KpiCell({ label, value, unit = "건", onClick, tone = "text-white", sub, last = false }: {
-  label: string; value: number | string; unit?: string; onClick?: () => void; tone?: string; sub?: string; last?: boolean;
+// 1.16.0 KPI 벤토 타일: 독립된 12px 둥근 스포트라이트 카드. 라벨 13px → 큰 모노 숫자(34px) → 보조 칩.
+//   주의 상태(승인 대기 · 빨간 병목)면 위쪽 2px 코랄/호박 그라데이션 선이 켜진다
+function KpiCell({ label, value, unit = "건", onClick, tone = "text-white", sub, alert }: {
+  label: string; value: number | string; unit?: string; onClick?: () => void; tone?: string; sub?: string; alert?: "danger" | "warn";
 }) {
-  const inner = (
-    <>
+  return (
+    <SpotlightCard onClick={onClick} className="min-h-[7.4rem] px-5 py-4">
+      {alert && <span aria-hidden className={`absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r ${alert === "danger" ? "from-danger via-danger/50" : "from-warn via-warn/50"} to-transparent`} />}
       <div className="flex items-center gap-1 text-sm font-medium text-fg-muted">
-        {label}{onClick && <ArrowUpRight className="h-3.5 w-3.5 text-zinc-400" aria-hidden />}
+        {label}{onClick && <ArrowUpRight className="ml-auto h-4 w-4 text-zinc-500 transition-colors group-hover:text-brand" aria-hidden />}
       </div>
-      <div className="mt-1 flex items-baseline gap-1.5">
-        <AnimatedNumber value={value} className={`font-mono text-3xl font-semibold tabular-nums transition-colors duration-300 ${tone}`} />
+      <div className="mt-2 flex items-baseline gap-1.5">
+        <AnimatedNumber value={value} className={`metric text-t6-kpi transition-colors duration-300 ${tone}`} />
         <span className="text-sm text-fg-muted">{unit}</span>
-        {sub && <span className="ml-1 truncate text-xs text-zinc-400" title={sub}>{sub}</span>}
       </div>
-    </>
+      {sub && <div className="mt-1.5 truncate text-xs text-fg-muted" title={sub}>{sub}</div>}
+    </SpotlightCard>
   );
-  const cls = `kpi-cell ${last ? "border-r-0" : ""}`;
-  return onClick ? <button className={cls} onClick={onClick}>{inner}</button> : <div className={`${cls} hover:bg-transparent`}>{inner}</div>;
 }
 
 function NewIdeaModal({ onClose, onCreated, toast }: {
@@ -68,10 +72,10 @@ function NewIdeaModal({ onClose, onCreated, toast }: {
   };
   return (
     <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-label="새 아이디어방" className="modal-in w-[520px] max-w-full border border-line-inspect bg-ink-900">
-        <div className="flex h-12 items-center border-b border-line px-5">
-          <span className="text-base font-semibold text-zinc-100">새 아이디어방</span>
-          <button className="ml-auto rounded-sm p-1 text-zinc-400 hover:bg-ink-800" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
+      <div role="dialog" aria-label="새 아이디어방" className="modal-in w-[520px] max-w-full overflow-hidden rounded-2xl border border-white/[0.1] bg-ink-700">
+        <div className="flex h-14 items-center border-b border-white/[0.06] px-5">
+          <span className="t-card">새 아이디어방</span>
+          <button className="ml-auto rounded-lg p-1.5 text-zinc-400 hover:bg-white/[0.06]" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
         </div>
         <div className="space-y-3 px-5 py-4">
           <label className="block"><span className="label">이름</span>
@@ -80,7 +84,7 @@ function NewIdeaModal({ onClose, onCreated, toast }: {
             <textarea className="input h-24" value={note} onChange={(e) => setNote(e.target.value)} placeholder="배경 · 떠오른 아이디어 · 참고 자료" /></label>
           <div className="text-xs text-zinc-400">의견과 자료를 모아 제안서로 키웁니다.</div>
         </div>
-        <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
+        <div className="flex justify-end gap-2 border-t border-white/[0.06] px-5 py-3">
           <button className="btn-ghost" onClick={onClose}>취소</button>
           <button className="btn-primary" disabled={!name.trim()} onClick={save}>열기</button>
         </div>
@@ -180,10 +184,8 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
         <MobileStatusHome projects={projects} segments={segments} pending={pending} bn={bn} telemetry={telemetry} pulse={pulse}
           progress={progress} setInspect={setInspect} onOpen={onOpen} toast={toast}
           refresh={async () => { reload(); load(); }}
-          top={<>
-            <DecisionDeck pending={pending} bn={bn} toast={toast} onOpen={onOpen} reload={() => { reload(); load(); }} />
-            <LiveOffice execs={execs} projects={projects} tick={tick} mobile onOpen={onOpen} toast={toast} />
-          </>} />
+          top={<DecisionDeck pending={pending} bn={bn} toast={toast} onOpen={onOpen} reload={() => { reload(); load(); }} />}
+          liveOffice={<LiveOffice execs={execs} projects={projects} tick={tick} mobile onOpen={onOpen} toast={toast} />} />
         {modals}
       </div>
     );
@@ -191,7 +193,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
 
   return (
     <div className="min-h-app">
-      <PageHeader bleed title="현황 홈"
+      <PageHeader bleed title="현황 홈" eyebrow="선행연구팀 AX · 오늘"
         desc={<>과제 · 승인 · 병목 · AI 작업 한눈에 보기
           <span className="ml-2 text-fg-subtle">· 데이터 갱신 <time className="num">{stamp ?? "확인 중"}</time> KST (30초마다, 실시간 알림이 오면 바로)</span></>}
         right={<>
@@ -199,36 +201,42 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
             <button className="btn-ghost" onClick={() => setBnModal(true)}><AlertTriangle className="h-4 w-4" />병목·지연 보고</button>
           )}
           {can("run_commands") && (
-            <button className="btn-ghost" onClick={() => setNewIdea(true)}><Plus className="h-4 w-4" />새 아이디어방</button>
+            <button className="btn-primary" onClick={() => setNewIdea(true)}><Plus className="h-4 w-4" />새 아이디어방</button>
           )}
         </>} />
 
+      <div className="page-wrap pt-1">
       <OnboardingCard onNewIdea={can("run_commands") ? () => setNewIdea(true) : undefined} />
 
-      <AttentionList items={attention} loaded={!!updatedAt} onOpen={onOpen} onBottlenecks={() => setInspect("bottlenecks")}
-        criteria={`기준: 팀장 승인 대기 · 빨간 병목 · 실행이 멈춘 과제 · 보완 요청 · 해소 예정일이 지났거나 주의 표시된 병목${can("view_milestones_meetings") ? "" : " (병목은 일정 보기 권한이 있어야 보입니다)"}`} />
+      {/* 1.16.0 첫 벤토 줄: 팀 전체 「지금 확인할 항목」 + 나에게 온 「오늘 할 일」(Engine 2.5) */}
+      <div className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <AttentionList items={attention} loaded={!!updatedAt} onOpen={onOpen} onBottlenecks={() => setInspect("bottlenecks")}
+          criteria={`기준: 팀장 승인 대기 · 빨간 병목 · 실행이 멈춘 과제 · 보완 요청 · 해소 예정일이 지났거나 주의 표시된 병목${can("view_milestones_meetings") ? "" : " (병목은 일정 보기 권한이 있어야 보입니다)"}`} />
+        <DailyBriefingCard tick={tick} onOpen={onOpen} toast={toast} onCaptured={() => { reload(); load(); }} />
+      </div>
 
       <h2 className="sr-only">진행 현황</h2>
-      <div className="grid grid-cols-2 border-b border-line md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3.5 md:grid-cols-3 xl:grid-cols-6">
         <KpiCell label="정식 과제" value={active.length} onClick={() => setInspect("active_projects")}
           sub={segments.some((s) => s.rejections) ? `보완 필요 ${segments.reduce((n, s) => n + s.rejections, 0)}` : undefined} />
         <KpiCell label="아이디어방" value={ideas.length} unit="개" onClick={() => setInspect("idea_rooms")} />
         <KpiCell label="팀장 승인 대기" value={pending.length} onClick={() => setInspect("pending_actions")}
-          tone={pending.some((p) => p.kind === "gate") ? "text-danger" : "text-white"} />
+          tone={pending.some((p) => p.kind === "gate") ? "text-danger" : "text-white"} alert={pending.some((p) => p.kind === "gate") ? "danger" : undefined} />
         {can("view_milestones_meetings") && (
           <KpiCell label="병목·지연" value={bn?.summary.open ?? 0} onClick={() => setInspect("bottlenecks")}
             tone={bn?.summary.alert ? "text-danger" : bn?.summary.open ? "text-warn" : "text-white"}
+            alert={bn?.summary.alert ? "danger" : bn?.summary.open ? "warn" : undefined}
             sub={bn?.summary.open ? `최장 D+${bn.summary.max_days}${bn.summary.escalated ? ` · 팀장 개입 ${bn.summary.escalated}` : ""}` : undefined} />
         )}
         <KpiCell label="AI 분석 작업" value={runningN} onClick={() => setInspect("agent_runs")}
           tone={runningN ? "text-run" : "text-white"} />
-        <KpiCell label="오늘 활동" value={todayActs} sub="Slack · 대시보드" last />
+        <KpiCell label="오늘 활동" value={todayActs} sub="Slack · 대시보드" />
       </div>
 
-      <section className="border-b border-line" aria-labelledby="proj-h">
+      <section className="panel overflow-hidden" aria-labelledby="proj-h">
         <div className="sec-h">
-          <h2 id="proj-h" className="text-lg font-bold">정식 과제</h2>
-          <span className="num font-normal text-fg-muted" role="status">
+          <h2 id="proj-h" className="t-section">정식 과제</h2>
+          <span className="chip num font-normal" role="status">
             {statusFilter ? <><span className="text-fg-strong">{statusMeta(statusFilter).label}</span> {shown.length}건 / 전체 {active.length}건</>
               : <>{shown.length}건{trackFilter ? ` / 전체 ${active.length}건` : ""}</>}
           </span>
@@ -238,7 +246,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
             </button>
           )}
           {tracks.length > 1 && (
-            <select className="input ml-auto h-8 w-44 py-0 text-xs font-normal normal-case tracking-normal" value={trackFilter}
+            <select className="input ml-auto h-9 w-44 py-0 text-xs font-normal normal-case tracking-normal" value={trackFilter}
               onChange={(e) => setTrackFilter(e.target.value)} aria-label="트랙 필터">
               <option value="">필터: 전체 트랙</option>
               {tracks.map((t) => <option key={t} value={t}>{t}</option>)}
@@ -246,8 +254,8 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
           )}
         </div>
         {active.length > 0 && (
-          <div className="border-b border-line">
-            <p className="px-4 pt-3 text-xs text-fg-muted">상태별 과제 수 · 현재 기준{trackFilter ? ` · ${trackFilter} 트랙` : ""} · 상태 이름이나 막대를 누르면 아래 표가 걸러집니다</p>
+          <div className="border-b border-white/[0.06]">
+            <p className="px-5 pt-3 text-xs text-fg-muted">상태별 과제 수 · 현재 기준{trackFilter ? ` · ${trackFilter} 트랙` : ""} · 상태 이름이나 막대를 누르면 아래 표가 걸러집니다</p>
             <StatusBreakdown rows={statusRows} total={byTrack.length} loaded={segments.length > 0 || !!updatedAt}
               filter={statusFilter} onFilter={pickStatus} />
           </div>
@@ -259,25 +267,25 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
           </div>
         ) : (
           <table className="w-full table-fixed text-sm">
-            <thead>
-              <tr className="h-10 border-b border-line text-left text-[0.8667rem] text-fg-muted">
-                <th className="w-32 px-4 font-medium max-xl:hidden">코드</th><th className="px-4 font-medium">과제명</th>
-                <th className="w-44 px-4 font-medium max-xl:w-36 2xl:w-48">트랙</th><th className="w-[270px] px-4 font-medium max-xl:w-[200px] 2xl:w-[340px]">진행 세그먼트</th>
-                <th className="w-36 px-4 font-medium 2xl:w-40">상태</th><th className="th-num w-24 px-4 font-medium max-xl:hidden">갱신</th>
+            <thead className="thead-band">
+              <tr className="h-11 border-b border-white/[0.06] text-left">
+                <th className="eyebrow w-32 px-5 max-xl:hidden">코드</th><th className="eyebrow px-4">과제명</th>
+                <th className="eyebrow w-44 px-4 max-xl:w-36 2xl:w-48">트랙</th><th className="eyebrow w-[270px] px-4 max-xl:w-[200px] 2xl:w-[340px]">진행 세그먼트</th>
+                <th className="eyebrow w-36 px-4 2xl:w-40">상태</th><th className="eyebrow th-num w-24 px-5 max-xl:hidden">갱신</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line">
+            <tbody className="divide-y divide-white/[0.05]">
               {shown.map((p) => {
                 const s = segOf(p.project_id);
                 const cur = s?.segments[s.current_index];
                 const st = statusMeta(projectStatus(p));
                 return (
-                  <tr key={p.project_id} className="trow cursor-pointer hover:bg-ink-850" onClick={() => onOpen(p.project_id)}>
-                    <td className="mono truncate px-4 text-zinc-400 max-xl:hidden">{p.project_code || "-"}</td>
+                  <tr key={p.project_id} className="trow cursor-pointer" onClick={() => onOpen(p.project_id)}>
+                    <td className="mono truncate px-5 text-fg-subtle max-xl:hidden">{p.project_code || "-"}</td>
                     <td className="px-4" title={clean(p.latest_intent)}>
                       {/* 1.6.1 (R3): 병목 태그가 과제명을 밀어내 "L…"처럼 잘리던 문제 → 과제명 아래 줄로 내린다 */}
                       <div className="flex min-w-0 flex-col items-start gap-1 py-1">
-                        <button className="max-w-full truncate text-left text-zinc-100 hover:underline hover:underline-offset-4"
+                        <button className="max-w-full truncate text-left text-t3 font-semibold text-fg-strong hover:underline hover:underline-offset-4"
                           onClick={(e) => { e.stopPropagation(); onOpen(p.project_id); }}>{p.project_name}</button>
                         {p.bottleneck_tag && (
                           <button className={`bn-tag max-w-full ${p.bottleneck_alert === "red" ? "bn-tag-red" : ""}`}
@@ -293,12 +301,12 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                         note={cur ? `(${s && s.rejections ? `보완 필요 ${s.rejections}` : cur.label})` : undefined} />
                     </td>
                     <td className="px-4">
-                      <span className={`inline-flex items-center gap-1.5 whitespace-nowrap ${st.text}`}>
+                      <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/[0.04] px-2.5 py-1 ring-1 ring-white/[0.06] ${st.text}`}>
                         {p.busy ? <EngineGlyph size={14} /> : <StatusMark shape={st.shape} className={st.mark} />}
                         {st.label}
                       </span>
                     </td>
-                    <td className="mono td-num px-4 text-zinc-400 max-xl:hidden">{fmtAgo(p.latest_run_updated_at || p.updated_at).replace(" 전", "")}</td>
+                    <td className="mono td-num px-5 text-fg-subtle max-xl:hidden">{fmtAgo(p.latest_run_updated_at || p.updated_at).replace(" 전", "")}</td>
                   </tr>
                 );
               })}
@@ -308,19 +316,19 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
       </section>
 
       {ideas.length > 0 && (
-        <section className="border-b border-line">
-          <div className="sec-h"><h2 className="text-lg font-bold">아이디어방</h2> <span className="num font-normal text-fg-muted">{ideas.length}개</span></div>
-          <div className="divide-y divide-line">
+        <section className="panel overflow-hidden">
+          <div className="sec-h"><h2 className="t-section">아이디어방</h2> <span className="chip num font-normal">{ideas.length}개</span></div>
+          <div className="divide-y divide-white/[0.05]">
             {ideas.map((p) => (
-              <div key={p.project_id} className="drow hover:bg-ink-850">
+              <div key={p.project_id} className="drow hover-row">
                 <StatusMark shape="idle" className="text-zinc-500" title="아이디어방" />
-                <button className="min-w-0 flex-1 truncate text-left text-zinc-100" onClick={() => onOpen(p.project_id)}>{p.project_name}</button>
-                <span className="w-64 shrink-0 truncate text-xs text-zinc-400">
+                <button className="min-w-0 flex-1 truncate text-left text-t3 font-semibold text-fg-strong" onClick={() => onOpen(p.project_id)}>{p.project_name}</button>
+                <span className="w-64 shrink-0 truncate text-xs text-fg-muted">
                   {p.has_brief ? `개요서 · 추천 ${p.track_name}` : "자유 논의 중"}{p.channel_name ? ` · ${p.channel_name}` : ""}
                 </span>
-                <span className="mono td-num w-20 shrink-0 text-zinc-400">{fmtAgo(p.updated_at).replace(" 전", "")}</span>
+                <span className="mono td-num w-20 shrink-0 text-fg-subtle">{fmtAgo(p.updated_at).replace(" 전", "")}</span>
                 {can("approve_gates") && (
-                  <button className="btn-ghost shrink-0 px-2 py-0.5 text-xs" onClick={() => setPromoteId(p.project_id)} aria-label={`${p.project_name} 정식 프로젝트 발의`}>발의</button>
+                  <button className="btn-ghost shrink-0 px-2.5 py-1 text-xs" onClick={() => setPromoteId(p.project_id)} aria-label={`${p.project_name} 정식 프로젝트 발의`}>발의</button>
                 )}
               </div>
             ))}
@@ -328,32 +336,37 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
         </section>
       )}
 
-      <div className="grid border-b border-line xl:grid-cols-2">
-        <div className="border-b border-line xl:border-b-0 xl:border-r">
+      <div className="grid gap-5 xl:grid-cols-2">
+        <div className="panel overflow-hidden">
           <AgentTelemetryPanel data={telemetry} onRow={() => setInspect("agent_runs")} />
         </div>
-        {can("view_team_pulse") ? <TeamPulseMatrix pulse={pulse} onMember={(m) => setInspect(`member:${m.key}`)} />
-          : <div className="px-6 py-8 text-center text-xs text-zinc-400"><div className="mb-3"><EmptyNoPermission /></div>팀원 활동 보기 권한이 없습니다.</div>}
+        <div className="panel overflow-hidden">
+          {can("view_team_pulse") ? <TeamPulseMatrix pulse={pulse} onMember={(m) => setInspect(`member:${m.key}`)} />
+            : <div className="px-6 py-8 text-center text-xs text-zinc-400"><div className="mb-3"><EmptyNoPermission /></div>팀원 활동 보기 권한이 없습니다.</div>}
+        </div>
       </div>
 
-      <LiveOffice execs={execs} projects={projects} tick={tick} onOpen={onOpen} toast={toast} />
+      <div className="panel overflow-hidden">
+        <LiveOffice execs={execs} projects={projects} tick={tick} onOpen={onOpen} toast={toast} />
+      </div>
 
       {can("view_milestones_meetings") && (
-        <div className="border-b border-line [&_.card]:border-0">
+        <div className="panel overflow-hidden [&_.card]:rounded-none [&_.card]:border-0 [&_.card]:shadow-none">
           <ActionRadarWidget projectId="" projects={projects} tick={tick} toast={toast} />
         </div>
       )}
 
       {can("run_commands") && (
-        <div className="flex min-h-[3.4667rem] items-center gap-2 border-b border-line px-4">
-          <span className="shrink-0 text-sm font-medium text-fg-muted">웹 지시</span>
-          <input className="input h-8 flex-1 py-0" placeholder="Slack 없이 새 과제 지시 (예: 저출력 RF 리프팅 디바이스 PoC 제안서 만들어줘)"
-            value={msg} onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") start(); }} />
-          <button className="btn-primary h-8 py-0" disabled={!msg.trim()} onClick={start}>지시</button>
+        <div className="panel flex min-h-[3.8rem] items-center gap-3 px-5 py-3">
+          <span className="eyebrow shrink-0">웹 지시</span>
+          <input className="input h-9 flex-1 py-0" placeholder="Slack 없이 새 과제 지시 (예: 저출력 RF 리프팅 디바이스 PoC 제안서 만들어줘)"
+            value={msg} onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") start(); }} aria-label="웹 지시" />
+          <button className="btn-primary h-9 py-0" disabled={!msg.trim()} onClick={start}>지시</button>
         </div>
       )}
 
-      <div className="flex justify-end px-4 py-3"><OnboardingReopen /></div>
+      <div className="flex justify-end"><OnboardingReopen /></div>
+      </div>
 
       {modals}
     </div>

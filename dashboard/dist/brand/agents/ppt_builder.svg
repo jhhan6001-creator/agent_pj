@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
+  <defs>
+    <linearGradient id="bg-ppt" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FB7185" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#1E1016" stop-opacity="0.94"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="8.5" fill="url(#bg-ppt)" stroke="#FB7185" stroke-opacity="0.42" stroke-width="1.2"/>
+  <rect x="8.5" y="10" width="15" height="10.5" rx="2" fill="#FB7185" fill-opacity="0.14" stroke="#FDA4AF" stroke-width="1.6"/>
+  <path d="M12 17V14.5M16 17V12.5M20 17V15.3" stroke="#FFF1F2" stroke-width="1.7" stroke-linecap="round"/>
+  <path d="M16 20.5V23.5M12.5 23.5H19.5" stroke="#FB7185" stroke-width="1.5" stroke-linecap="round"/>
+</svg>
