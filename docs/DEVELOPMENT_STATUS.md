@@ -2,12 +2,12 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
-## 2026-12-15 KST · Claude Code · 1.17.0 통합 (멀티 디바이스 + 모바일 개편)
+## 2026-12-15 KST · Claude Code · 1.17.0 통합 (멀티 디바이스 + 모바일 개편 + UI 전면 개편)
 
-브랜치 `claude/project-thread-8qw268`, 기준 커밋 `8ffd840`(main, PR 53). 사용자 요청으로 PR 54(멀티 디바이스)와 PR 55(`docs/mobile-ui-ux-overhaul` `cbbe096`, 모바일 개편)를 한 브랜치로 합치고 Platform 1.16.0 → **1.17.0**으로 올렸다. 1.16.0은 배포되지 않았다. Engine 2.6.1 · Connect 0.10.3 그대로. 아래 두 항목이 각 작업의 기록이다.
+브랜치 `claude/project-thread-8qw268`, 기준 커밋 `8ffd840`(main, PR 53). 사용자 요청으로 PR 54(멀티 디바이스), PR 55(`docs/mobile-ui-ux-overhaul` `cbbe096`, 모바일 개편), 대시보드 UI/UX 전면 개편(`claude/project-thread-n5d1xc` `29416e2`)을 한 브랜치로 합치고 Platform 1.16.0 → **1.17.0**으로 올렸다. 1.16.0은 배포되지 않았다. Engine 2.6.1 · Connect 0.10.3 그대로. 아래 두 항목이 각 작업의 기록이다.
 
 - 병합: 소스 충돌 없음. 충돌은 dist 번들 · 이력 · 현황 문서뿐이라 dist는 다시 빌드하고 문서는 두 항목을 모두 남겼다. 두 PR이 모두 `tests/test_platform_1160.py`를 만들어 멀티 디바이스 쪽을 `tests/test_platform_1170_multi_device.py`로 옮겼다.
-- 데스크톱 UI 전면 개편 스레드의 작업은 아직 GitHub에 없어 이 통합에 포함되지 않았다. 올라오면 같은 1.17.0 브랜치에 합친다.
+- 전면 개편과 PR 55가 같은 모바일 파일 9개(`MobileStatusHome` · `MobileAppShell` · `ProjectWorkspace` 모바일 머리 · `StatusHome` 모바일 · `AiQuickSheet` · `MobileBottomSheet` · `SwipeableRow` · `Workspace` · `api/client.ts`)를 고쳐 겹쳤다. 개편 담당 스레드와 합의대로 겹친 부분은 PR 55 구조를 따랐다(모바일 KPI 타일 · 「오늘 할 일」 카드 대신 PR 55의 요약 브리핑 카드). 데스크톱 과제 탭은 개편의 `SegTabs`, 모바일은 PR 55 알약. `api/client.ts`는 개편의 브리핑 · 관제 타입을 쓰고 PR 55 이름(`DailyBriefingAction`)은 별칭으로 남겼다. 개편 테스트는 `tests/test_platform_1160.py` 이름 그대로, 모바일 테스트는 `tests/test_platform_1170_mobile.py`로 옮겼다.
 
 ## 2026-12-15 KST · Claude Code · 내 기기 연결(멀티 디바이스) (1.16.0으로 작성 → 1.17.0에 통합)
 
@@ -26,6 +26,16 @@
 - 사용자 요청: 모바일 환경 글자 잘림 제거, 불필요한 데스크톱 요소 빼기 + 요약 보기 중심, 집에서도 편하게 타이핑해 AI를 돌리는 경험, 모바일 전용 네이티브 애니메이션 구현.
 - 변경 범위: `dashboard/` 전용 (`hooks/useVisualViewport.ts`, `components/fx/MobileTactileCard.tsx`, `components/MobileAiCommandSheet.tsx`, `layouts/MobileAppShell.tsx`, `components/MobileStatusHome.tsx`, `components/MobileBottomSheet.tsx`, `components/AiQuickSheet.tsx`, `components/PullToRefresh.tsx`, `components/SwipeableRow.tsx`, `components/Workspace.tsx`, `pages/StatusHome.tsx`, `pages/ProjectWorkspace.tsx`, `api/client.ts` `dailyBriefing`, `index.css`), `core/versions.toml`(platform 1.16.0), `tests/test_platform_1160.py`. 백엔드 · API 계약 · 데스크톱(`≥ 768px`) 레이아웃 미변경.
 - 검증: `cd dashboard && npm run build` (`tsc -b && vite build`) 성공 (`dist/` 갱신, gzip 586.74 KB, 새 런타임 의존성 0개), 루트 `python -m pytest -q` + `tests/test_platform_1160.py` 통과.
+## 2026-12-15 KST · Claude Code · 대시보드 UI/UX 전면 개편 (1.16.0으로 작성 → 1.17.0에 통합)
+
+브랜치 `claude/project-thread-n5d1xc`, 기준 커밋 `8ffd840`(main, PR 53 · Platform 1.15.0). Engine 2.6.1 · Connect 0.10.3 그대로. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.16.0, [모션 기준](UI_MOTION.md) 1.16.0.
+
+- 사용자 요청: [UI 인수인계 안내](AGENT_UI_HANDOFF_GUIDE.md) → [전면 개편 지시서](UI_UX_DESIGN_OVERHAUL_PROMPT.md) 순서로 읽고 dashboard 전면 개편(6단계 글자 위계, 라운드 · 4단 표면 · 벤토, 절제된 Teal 글로우, 부드러운 이동), 브랜드 에셋 · fx 컴포넌트 활용, 현황 홈 오늘 할 일(Engine 2.5), 과제 스튜디오 회로도 · 시뮬레이터 · 실험 시트(Engine 2.4), 관리자 시스템 관제 4탭(Engine 2.6). 백엔드는 고치지 않는다.
+- 변경 범위: dashboard만(`rdax-theme.json`, `tailwind.config.js`, `styles/design-tokens.css`, `index.css`, `main.tsx`, 새 `lib/motionFeatures.ts` · `components/SegTabs.tsx` · `DailyBriefingCard.tsx` · `EngineeringStudio.tsx` · `AdminMonitor.tsx`, `AppShell` · `ui.tsx` · `StatusHome` · `MobileStatusHome` · `AttentionList` · `OnboardingCard` · `ArtifactStudio` · `AdminConsole` · `PipelineImprovePage` · `ScheduleCalendarPage` · `ProjectWorkspace` · `Workspace` · `LivePipeline` · `fx/SpotlightCard` · `api/client.ts` 타입과 호출 추가) + 버전 파일. `core/` · `agents/` · `connect/`는 `core/versions.toml` 번호 외 변경 없음. 새 의존성 `motion` 15.
+- 자동: 루트 `python -m pytest -q` 367 passed(Linux Python 3.13, 기준선 361 + 새 `tests/test_platform_1160.py` 6개). dashboard `npm ci` · `tsc -b` · `npm run build` 성공, dist 갱신.
+- 모의 실행: `run.py --mode api --mock` + Playwright 응답 가로채기(합성 과제 4 · 아이디어방 2 · 브리핑 · 관제 4종 응답, 모의 엔진으로 만든 실제 회로도 svg · 시뮬레이터 html · 실험 xlsx)로 1440px · 390px 확인. 가로 넘침 0, 콘솔 오류 0. 시뮬레이터는 서버와 같은 CSP 샌드박스에서 실행됨. axe WCAG 2.2 AA: 현황 · 과제 · 공학 스튜디오 · 관제 4탭 · 달력 · 내 AI 연결에서 라이브 오피스 캐릭터 겹침 target-size(기존) 1건만. 탭 방향키 순환, 모션 감소 최종 상태 확인. 화면은 프로젝트 파일 `ui-ux/platform_1_16/`.
+- 미검증: 실제 서버 데이터(관제 집계 · 브리핑 실데이터량), 실제 Windows 브라우저 · 폰 · 화면 낭독기, 실제 Engine 2.4 실모델 산출물의 다양한 회로도 크기, 운영 배포.
+- 다음 행동: 병합 · 배포 후 /health 1.16.0 → 관리자 계정으로 지식·기준 관리 → 시스템 관제 4탭이 실제 값으로 차는지, 현황 홈 「오늘 할 일」에 자연어로 일정 한 줄 등록 → 달력 반영, 회로도가 있는 과제의 스펙 탭에서 시뮬레이터 실행 확인.
 
 ## 2026-12-15 KST · Claude Code · 모션 구현 규약과 대표 인터랙션 (Platform 1.15.0)
 

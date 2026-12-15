@@ -66,7 +66,7 @@ export default function AdaptiveInspector({ open, onClose, title, kicker = "상�
       <div className="flex min-h-[3.2rem] shrink-0 items-center gap-2 border-b border-line px-4">
         {kicker && <span className="text-xs text-fg-muted">{kicker}</span>}
         <span className="truncate text-base font-semibold text-zinc-100">{title}</span>
-        <button className="ml-auto rounded-sm p-1 text-zinc-400 hover:bg-ink-800 hover:text-zinc-200" onClick={onClose} aria-label="닫기 (Esc)">
+        <button className="ml-auto rounded-md p-1 text-zinc-400 hover:bg-ink-800 hover:text-zinc-200" onClick={onClose} aria-label="닫기 (Esc)">
           <X className="h-4 w-4" />
         </button>
       </div>

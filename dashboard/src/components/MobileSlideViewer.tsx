@@ -69,9 +69,9 @@ export default function MobileSlideViewer({ projectId, slides, toast, canMemo = 
   return (
     <div className={wrap}>
       <div className={`flex items-center gap-2 ${full ? "h-12 px-2" : "pb-2"}`}>
-        <span className="mono rounded-sm bg-ink-850 px-2 py-1 text-sm text-zinc-100" aria-live="polite">{idx + 1} / {slides.length}</span>
+        <span className="mono rounded-md bg-ink-850 px-2 py-1 text-sm text-zinc-100" aria-live="polite">{idx + 1} / {slides.length}</span>
         <span className="min-w-0 flex-1 truncate text-xs text-zinc-400">{zoomed ? "확대 중 · 두 번 탭하면 원래 크기" : "좌우로 넘기기 · 두 손가락 확대 · 두 번 탭 2배"}</span>
-        <button className="touch-icon rounded-sm text-zinc-300" aria-label={full ? "크게 보기 닫기" : "크게 보기"} onClick={() => setFull((f) => !f)}>
+        <button className="touch-icon rounded-md text-zinc-300" aria-label={full ? "크게 보기 닫기" : "크게 보기"} onClick={() => setFull((f) => !f)}>
           {full ? <X className="h-5 w-5" /> : <Maximize2 className="h-4 w-4" />}
         </button>
       </div>

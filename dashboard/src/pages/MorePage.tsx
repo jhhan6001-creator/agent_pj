@@ -15,7 +15,7 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
     <div>
       <div className="border-b border-line px-4 py-4">
         <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-sm bg-ink-800 text-base font-semibold text-zinc-200">{(name || "?").slice(0, 1)}</span>
+          <span className="flex h-10 w-10 items-center justify-center rounded-md bg-ink-800 text-base font-semibold text-zinc-200">{(name || "?").slice(0, 1)}</span>
           <div className="min-w-0">
             <div className="truncate text-base font-semibold text-zinc-100">{name || "사용자"}</div>
             <div className="text-xs text-zinc-400">{me?.role === "lead" ? "관리자" : me?.role === "member" ? "팀원" : me?.role}
@@ -34,7 +34,7 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
         )}
         <div className="flex min-h-[56px] items-center gap-3 px-4" role="group" aria-label="글자 크기">
           <Type className="h-5 w-5 shrink-0 text-zinc-400" /><span className="flex-1 text-base text-zinc-100">글자 크기</span>
-          <div className="flex rounded-sm border border-line p-0.5">
+          <div className="flex rounded-md border border-line p-0.5">
             <button className={`seg px-4 ${font !== "large" ? "seg-on" : ""}`} onClick={() => setFont("base")}>기본</button>
             <button className={`seg px-4 ${font === "large" ? "seg-on" : ""}`} onClick={() => setFont("large")}>크게</button>
           </div>

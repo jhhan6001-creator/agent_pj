@@ -6,16 +6,20 @@ import { api, DISCIPLINE_LABEL, includeTest, setIncludeTest, type AdminUser, typ
 import ProviderAdmin from "./ProviderAdmin";
 import CostPanel from "../components/CostPanel";
 import RagCategoryMap from "../components/RagCategoryMap";
+import AdminMonitor from "../components/AdminMonitor";
+import { SegTabs } from "../components/SegTabs";
 import { Card, Empty } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 
-type Section = "providers" | "rag" | "cost" | "access";
+type Section = "monitor" | "providers" | "rag" | "cost" | "access";
 
 export default function AdminConsole({ tick, projects, toast, reloadProjects }: {
   tick: number; projects: Project[]; toast: (t: string, tone?: "info" | "ok" | "err") => void; reloadProjects: () => void;
 }) {
   const { can } = useAuth();
   const sections: { id: Section; label: string; show: boolean }[] = [
+    // 1.16.0 Engine 2.6 통합 관제 (계정 · 접속 / 공용 API 비용 / 로컬 DB · 자산 / 저활용 진단)
+    { id: "monitor", label: "시스템 관제", show: can("manage_users_permissions") },
     { id: "rag", label: "RAG DB 맵 · 정화", show: can("view_rag_map") },
     { id: "cost", label: "API 비용 · 토큰", show: can("view_api_costs") },
     { id: "providers", label: "AI 연결 현황", show: can("manage_users_permissions") },
@@ -29,13 +33,8 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-1 rounded-sm border border-line p-1">
-        {visible.map((s) => (
-          <button key={s.id} onClick={() => setSec(s.id)}
-            className={`seg ${cur === s.id ? "seg-on" : ""}`}>
-            {s.label}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <SegTabs label="관리자 콘솔 구역" value={cur} onChange={setSec} items={visible.map((s) => ({ id: s.id, label: s.label }))} />
         <label className="ml-auto flex cursor-pointer items-center gap-2 px-3 text-xs text-zinc-400"
           title="v03_test · pc_mock · rf-demo.* 같은 테스트/목업 데이터를 과제 목록과 RAG 맵에 함께 보여줍니다 (이 브라우저에만 적용)">
           <input type="checkbox" checked={withTest} onChange={(e) => {
@@ -46,6 +45,7 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
           [테스트 항목 포함]
         </label>
       </div>
+      {cur === "monitor" && <AdminMonitor projects={projects} toast={toast} go={(j) => setSec(j)} />}
       {cur === "rag" && <RagCategoryMap key={String(withTest)} tick={tick} projects={projects} toast={toast} />}
       {cur === "cost" && <CostPanel tick={tick} projects={projects} />}
       {cur === "providers" && <ProviderAdmin />}

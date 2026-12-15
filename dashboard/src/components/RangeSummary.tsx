@@ -94,7 +94,7 @@ export default function RangeSummary({ start, end, x, y, pid, mobile, onClose, o
             {blocks.length > 0 && <> · 병목 <b className="mono text-amber-300">{blocks.length}</b></>}
           </div>
         </div>
-        <button className="touch-icon rounded-sm p-1.5 text-zinc-400 hover:bg-ink-800 hover:text-zinc-100" aria-label="기간 요약 닫기" onClick={onClose}><X className="h-4 w-4" /></button>
+        <button className="touch-icon rounded-md p-1.5 text-zinc-400 hover:bg-ink-800 hover:text-zinc-100" aria-label="기간 요약 닫기" onClick={onClose}><X className="h-4 w-4" /></button>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">

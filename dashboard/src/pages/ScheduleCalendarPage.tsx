@@ -17,6 +17,7 @@ import AdaptiveInspector from "../components/AdaptiveInspector";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { api, type BnSummary, type Bottleneck, type CalEvent, type Project, projectLabel } from "../api/client";
 import BottleneckModal, { BnDot } from "../components/BottleneckModal";
+import { SegTabs } from "../components/SegTabs";
 import { PageHeader } from "../components/ui";
 import { AnimatedNumber } from "../components/motion";
 import { EmptySchedule } from "../components/EmptyArt";
@@ -58,10 +59,10 @@ function NewItemModal({ date, projects, onClose, onDone, onBottleneck, toast }: 
       <div role="dialog" aria-label="일정 등록" className="modal-in w-[520px] max-w-full border border-line-inspect bg-ink-900">
         <div className="flex min-h-[3.2rem] items-center border-b border-line px-5">
           <span className="text-base font-semibold text-zinc-100">{date} 에 등록</span>
-          <button className="ml-auto rounded-sm p-1 text-zinc-400 hover:bg-ink-800" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
+          <button className="ml-auto rounded-md p-1 text-zinc-400 hover:bg-ink-800" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
         </div>
         <div className="space-y-3 px-5 py-4">
-          <div className="flex rounded-sm border border-line p-0.5">
+          <div className="flex rounded-md border border-line p-0.5">
             <button className={`seg flex-1 ${kind === "milestone" ? "seg-on" : ""}`} onClick={() => setKind("milestone")}>마일스톤</button>
             <button className={`seg flex-1 ${kind === "meeting" ? "seg-on" : ""}`} onClick={() => setKind("meeting")}>미팅 · 리뷰</button>
             <button className="seg flex-1 text-amber-300" onClick={onBottleneck}>병목 보고</button>
@@ -146,7 +147,11 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
     return { ...e, title: who && p.kind !== "bottleneck" ? `${e.title} · ${who}` : e.title };
   }), [events, people]);
   const toggle = (l: Layer) => setLayers((cur) => (cur.includes(l) ? cur.filter((x) => x !== l) : [...cur, l]));
-  const onDates = (a: DatesSetArg) => setRange({ start: a.startStr.slice(0, 10), end: a.endStr.slice(0, 10) });
+  const onDates = (a: DatesSetArg) => {
+    setRange({ start: a.startStr.slice(0, 10), end: a.endStr.slice(0, 10) });
+    // 1.16.0: FullCalendar 이전 · 다음 화살표 아이콘(role=img, 이름 없음)은 단추 title 이 이름을 대신하므로 낭독기에서 숨긴다
+    requestAnimationFrame(() => calBox.current?.querySelectorAll(".fc-icon").forEach((i) => i.setAttribute("aria-hidden", "true")));
+  };
   const onClick = (a: EventClickArg) => { a.jsEvent.preventDefault(); setMemo(null); setSel(events.find((e) => e.id === a.event.id) ?? null); };
   const onDateClick = (a: DateClickArg) => {
     if (suppressClick.current) return; // 끌기 끝에 같은 칸으로 돌아와 놓은 경우
@@ -187,19 +192,15 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         right={can("report_bottlenecks") && !mobile && (
           <button className="btn-ghost" onClick={() => setBnModal({ project_id: pid })}><Plus className="h-4 w-4" />병목·지연 보고</button>)} />
 
-      <div className="flex rounded-sm border border-line p-0.5 md:w-fit" role="tablist" aria-label="달력 보기">
-        {(mobile ? MOBILE_TABS : TABS).map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={view === id} className={`seg flex-1 md:min-w-[6.5rem] ${view === id ? "seg-on" : ""}`}
-            onClick={() => setView(id)}>{label}</button>
-        ))}
-      </div>
+      <SegTabs label="달력 보기" value={view} onChange={setView} grow={mobile}
+        items={(mobile ? MOBILE_TABS : TABS).map(([id, label]) => ({ id, label: <span className="md:min-w-[5rem]">{label}</span> }))} />
 
       {view === "annual" ? <AnnualGanttView tick={tick} onOpen={onOpen} mobile={mobile} toast={toast}
         onRange={(start, end, x, y) => setSpan({ start, end, x, y })} /> : <>
 
       {/* 상단 병목 요약 스트립 */}
-      <div className="flex flex-wrap items-stretch border border-line bg-ink-900">
-        <div className="flex min-w-[11rem] flex-col justify-center border-r border-line px-5 py-3 max-md:min-w-[50%] max-md:px-4">
+      <div className="flex flex-wrap items-stretch overflow-hidden rounded-2xl border border-white/[0.07] bg-ink-850 shadow-surface">
+        <div className="flex min-w-[11rem] flex-col justify-center border-r border-white/[0.06] px-5 py-3 max-md:min-w-[50%] max-md:px-4">
           <div className="text-xs text-zinc-400">미해소 병목</div>
           <div className="flex items-baseline gap-2">
             <AnimatedNumber value={summary?.open ?? 0} className={`kpi-num transition-colors duration-300 ${summary?.alert ? "!text-danger" : summary?.open ? "!text-warn" : ""}`} />
@@ -208,7 +209,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
           </div>
         </div>
         {cats.map((c) => (
-          <div key={c.category} className="flex min-w-[9rem] flex-col justify-center border-r border-line px-5 py-3 max-md:min-w-[50%] max-md:border-b max-md:px-4">
+          <div key={c.category} className="flex min-w-[9rem] flex-col justify-center border-r border-white/[0.06] px-5 py-3 max-md:min-w-[50%] max-md:border-b max-md:px-4">
             <div className="text-xs text-zinc-400">{c.label}</div>
             <AnimatedNumber value={c.count} className={`mono block !text-xl font-semibold transition-colors duration-300 ${c.count ? "text-amber-300" : "text-zinc-400"}`} />
           </div>
@@ -216,7 +217,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         <div className="ml-auto flex flex-wrap items-center gap-2 px-4 py-3 max-md:ml-0 max-md:w-full max-md:border-t max-md:border-line">
           {LAYERS.map((l) => (
             <button key={l.id} onClick={() => toggle(l.id)} aria-pressed={layers.includes(l.id)}
-              className={`inline-flex items-center gap-2 rounded-sm border px-2.5 py-1.5 text-sm transition duration-200 ${
+              className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm transition duration-200 ${
                 layers.includes(l.id) ? "border-line-strong text-zinc-100" : "border-line text-zinc-400 line-through opacity-60"}`}>
               <span className={`inline-block h-3 w-5 rounded-[2px] ${l.swatch}`} />{l.label}
             </button>
@@ -228,7 +229,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         </div>
       </div>
 
-      <div ref={calBox} className="border border-line bg-ink-950 p-3 max-md:p-2">
+      <div ref={calBox} className="rounded-2xl border border-white/[0.07] bg-ink-850 p-4 shadow-surface max-md:p-2">
         <FullCalendar ref={calRef}
           plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
           locale={koLocale} initialView={mobile && view === "timeGridWeek" ? "listWeek" : view} height="auto" firstDay={1}

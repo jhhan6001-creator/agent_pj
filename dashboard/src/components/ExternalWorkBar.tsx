@@ -58,7 +58,7 @@ export default function ExternalWorkBar({ projectId, toast, onCommitted }: {
           <div role="dialog" aria-label="외부 작업 결과 커밋" className="modal-in flex max-h-[90vh] w-[720px] max-w-full flex-col border border-line-inspect bg-ink-900">
             <div className="flex h-12 items-center border-b border-line px-5">
               <span className="text-xs font-medium text-zinc-100">AX에 결과 가져오기</span>
-              <button className="ml-auto rounded-sm p-1 text-zinc-400 hover:bg-ink-800" onClick={() => setOpen(false)} aria-label="닫기"><X className="h-4 w-4" /></button>
+              <button className="ml-auto rounded-md p-1 text-zinc-400 hover:bg-ink-800" onClick={() => setOpen(false)} aria-label="닫기"><X className="h-4 w-4" /></button>
             </div>
             <div className="grid grid-cols-3 gap-3 overflow-y-auto px-5 py-4">
               <label className="col-span-2 block"><span className="label">제목</span>

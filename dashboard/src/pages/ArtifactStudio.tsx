@@ -13,6 +13,7 @@ import { useIsMobile } from "../hooks/useIsMobile";
 import MobileSlideViewer from "../components/MobileSlideViewer";
 import { useAuth } from "../context/AuthContext";
 import { Card, Empty } from "../components/ui";
+import EngineeringStudio, { isLabSheet } from "../components/EngineeringStudio";
 
 interface Props {
   projectId: string;
@@ -111,6 +112,8 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
   const mobile = useIsMobile();
   const [diff, setDiff] = useState<SpecDiff | null>(null);
   const [bundle, setBundle] = useState<ArtifactBundle | null>(null);
+  // 1.16.0: 실험 셋팅 시트(*_lab_setup.xlsx)가 WBS 다운로드 단추에 잡히지 않게 WBS 만 고른다
+  const wbs = bundle?.files.find((f) => f.kind === "xlsx" && !isLabSheet(f)) ?? null;
   const [slide, setSlide] = useState(0);
   const [openArt, setOpenArt] = useState<string>("");
   const [feedback, setFeedback] = useState("");
@@ -177,7 +180,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
           right={diff && (
             <div className="flex gap-1.5 text-xs font-normal">
               {(["OK", "WARNING", "CONFLICT"] as const).map((s) => (
-                <span key={s} className={`rounded border px-1.5 ${DIFF_CLS[s]}`}>{s} {diff.summary[s] ?? 0}</span>
+                <span key={s} className={`rounded-full border px-2 ${DIFF_CLS[s]}`}>{s} {diff.summary[s] ?? 0}</span>
               ))}
             </div>
           )}>
@@ -224,7 +227,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
             <div className="p-3"><MobileSlideViewer projectId={projectId} slides={slides} toast={toast} canMemo={can("view_artifacts")} /></div>
           ) : (
             <div className="p-4">
-              <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-none bg-ink-950">
+              <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-ink-950">
                 {cur.image_url ? (
                   <img src={cur.image_url} alt={`slide ${cur.slide_no}`} className="h-full w-full object-contain" />
                 ) : (
@@ -249,12 +252,15 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
               </div>
               <div className="mt-3">
                 <div className="label">발표 노트 / 예상 Q&A</div>
-                <div className="min-h-12 whitespace-pre-wrap rounded-none bg-ink-950 p-3 text-sm text-zinc-300">{cur.notes || "(노트 없음)"}</div>
+                <div className="min-h-12 whitespace-pre-wrap rounded-lg bg-ink-950 p-3 text-sm text-zinc-300">{cur.notes || "(노트 없음)"}</div>
               </div>
             </div>
           )}
         </Card>
       </div>
+
+      {/* 1.16.0 Engine 2.4 공학 스튜디오: 회로도 줌 뷰어 · 웹 시뮬레이터 미리보기 · 실험 셋팅 시트 */}
+      <EngineeringStudio files={bundle?.files ?? []} />
 
       <Card title="산출물 원문" icon={<FileText className="h-4 w-4 text-zinc-400" />}>
         {latest.length === 0 ? (
@@ -264,7 +270,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
             <div className="max-h-[600px] overflow-y-auto border-r border-line p-2">
               {latest.map((a) => (
                 <button key={a.artifact_id} onClick={() => setOpenArt(a.artifact_id)}
-                  className={`mb-1 w-full rounded-none px-3 py-2 text-left text-sm ${shown?.artifact_id === a.artifact_id ? "bg-ink-850/40 text-zinc-100" : "hover:bg-ink-800"}`}>
+                  className={`mb-1 w-full rounded-lg px-3 py-2 text-left text-sm ${shown?.artifact_id === a.artifact_id ? "bg-ink-850/40 text-zinc-100" : "hover:bg-ink-800"}`}>
                   <div className="font-medium">{a.author.name} <span className="text-xs text-zinc-400">v{a.version}</span></div>
                   <div className="line-clamp-2 text-xs text-zinc-400">{a.summary.headline}</div>
                   <div className="mt-0.5 flex items-center gap-1 text-xs text-zinc-400">{a.status} · <ProviderMark provider={a.author_model || ""} size={14} />{a.author_model} · {fmtTime(a.created_at)}</div>
@@ -285,12 +291,12 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
           <a className={`btn-ghost justify-center ${bundle?.pptx ? "" : "pointer-events-none opacity-40"}`} href={bundle?.pptx?.url ?? "#"} download>
             <Download className="h-4 w-4" /> PPTX
           </a>
-          <a className={`btn-ghost justify-center ${bundle?.xlsx ? "" : "pointer-events-none opacity-40"}`} href={bundle?.xlsx?.url ?? "#"} download>
+          <a className={`btn-ghost justify-center ${wbs ? "" : "pointer-events-none opacity-40"}`} href={wbs?.url ?? "#"} download>
             <FileSpreadsheet className="h-4 w-4" /> WBS XLSX
           </a>
         </div>
       ) : (
-      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-ink-950/95 px-5 py-3 backdrop-blur">
+      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-white/[0.08] px-5 py-3 backdrop-blur-xl" style={{ background: "var(--surface-glass)" }}>
         <div className="flex flex-wrap items-center gap-3">
           <div className="text-sm">
             {gate ? (
@@ -315,7 +321,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
             <a className={`btn-ghost ${bundle?.pptx ? "" : "pointer-events-none opacity-40"}`} href={bundle?.pptx?.url ?? "#"} download>
               <Download className="h-4 w-4" /> PPTX 다운로드
             </a>
-            <a className={`btn-ghost ${bundle?.xlsx ? "" : "pointer-events-none opacity-40"}`} href={bundle?.xlsx?.url ?? "#"} download>
+            <a className={`btn-ghost ${wbs ? "" : "pointer-events-none opacity-40"}`} href={wbs?.url ?? "#"} download>
               <FileSpreadsheet className="h-4 w-4" /> WBS XLSX 다운로드
             </a>
           </div>
