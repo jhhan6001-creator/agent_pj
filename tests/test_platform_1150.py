@@ -1,0 +1,57 @@
+"""Platform 1.15.0: 모션 구현 규약과 대표 인터랙션 세 가지 — 화면 코드만 바뀌고 API · 권한 · 구독 라우팅은 그대로다.
+소스 수준에서 모션 토큰, 끊고 되돌릴 수 있는 전환(transition), 초점 복귀, 표기 원칙을 지킨다."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "dashboard" / "src"
+
+
+def read(rel: str) -> str:
+    return (SRC / rel).read_text(encoding="utf-8")
+
+
+def test_motion_tokens_and_reduced_motion():
+    css = read("styles/design-tokens.css")
+    for var in ("--dur-tooltip: 150ms", "--dur-changed-in: 150ms", "--ease-enter: cubic-bezier(0.2, 0, 0, 1)", "--move-menu: 4px", "--move-panel: 16px"):
+        assert var in css
+    idx = read("index.css")
+    # 모션 감소: 이동 거리를 0 으로
+    assert "--move-menu: 0px; --move-panel: 0px;" in idx
+
+
+def test_disclosure_and_panel_use_interruptible_transitions():
+    idx = read("index.css")
+    for rule in (".disclose[data-state=\"open\"]", ".inspector[data-state=\"open\"]"):
+        assert rule in idx
+    # 메뉴 열기 250 · 닫기 150, 패널 열기 400 · 닫기 250 — 키프레임이 아니라 transition
+    assert "transition: grid-template-rows var(--dur-menu-out)" in idx
+    assert "transition-duration: var(--dur-menu-in)" in idx
+    assert "visibility 0s linear var(--dur-panel-out)" in idx
+    motion = read("components/motion.tsx")
+    assert "export function Disclosure" in motion and "inert={!open" in motion and "aria-expanded={open}" in motion
+    insp = read("components/AdaptiveInspector.tsx")
+    assert "usePresence(open && !mobile, 250)" in insp and "returnFocus" in insp and "animate-slidein" not in insp
+
+
+def test_status_bar_filter_restores_position():
+    home = read("pages/StatusHome.tsx")
+    assert "pickStatus" in home and "window.scrollTo({ top: b.y })" in home
+    assert 'className="trow rise' not in home  # 자주 바뀌는 표 행은 등장 애니메이션 없음
+    bars = read("components/StatusBreakdown.tsx")
+    assert 'stroke={filter === r.key ? "var(--color-focus)"' in bars and "isAnimationActive={false}" in bars
+
+
+def test_draft_request_flow():
+    idea = read("components/IdeaRoomPanel.tsx")
+    assert "요청 보내는 중…" in idea and "작성 중…" in idea
+    assert "초안 보기" in idea and "onReady" in idea
+    assert "setLostText(a.text)" in idea and 'role="alert"' in idea  # 실패해도 보낸 글을 입력칸에 되살린다
+    assert "overflow-anchor:none" in idea  # 옆 칸 변화로 읽던 의견이 움직이지 않음
+    assert "반영 완료" not in idea and "의견 반영해" not in idea
+
+
+def test_pipeline_error_detail():
+    flow = read("pages/LivePipeline.tsx")
+    assert "node-changed" in flow and "prevStatus" in flow  # 바뀐 노드만, 같은 상태 반복은 재생하지 않음
+    assert 'stroke: "#01B2BA", strokeWidth: 2.5' in flow  # 고른 단계의 연결선
+    assert "<AdaptiveInspector" in flow and 'openedFrom.current === "list"' in flow

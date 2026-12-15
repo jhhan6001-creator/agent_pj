@@ -59,6 +59,13 @@
   --dur-panel-in: 400ms;
   --dur-panel-out: 250ms;
   --ease-out-soft: cubic-bezier(0.2, 0, 0, 1);
+  /* 1.15.0 — 툴팁 · 상태 아이콘 150ms, 바뀐 행 강조는 150ms 안에 나타나 한 번만 옅어진다.
+     --ease-enter = 메뉴 · 패널 진입(빨리 출발해 천천히 멈춤), --move-* = 이동 거리(모션 감소 설정이면 0) */
+  --dur-tooltip: 150ms;
+  --dur-changed-in: 150ms;
+  --ease-enter: cubic-bezier(0.2, 0, 0, 1);
+  --move-menu: 4px;
+  --move-panel: 16px;
 
   /* Typography (#4 OFL Webfonts) */
   --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;

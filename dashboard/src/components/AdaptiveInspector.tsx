@@ -1,14 +1,49 @@
 // v0.91 반응형 인스펙터: PC(≥768px) 우측 480px 직각 패널 ↔ 모바일 vaul 바텀 시트(55% 요약 / 92% 전체)
-import { useEffect, type ReactNode } from "react";
+// 1.15.0 PC 패널: 열기 400ms · 닫기 250ms(오른쪽 16px, transition 이라 도중에 반대로 이어짐). 열 때 패널로 초점을 옮기고
+//   닫으면(Esc · 닫기 단추) 패널을 연 요소로 초점을 돌려준다. 모바일 시트는 vaul 이 움직임을 맡는다(CSS transform 을 겹치지 않음).
+import { useEffect, useRef, type ReactNode } from "react";
+import { usePresence } from "../lib/motion";
 import { X } from "lucide-react";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileBottomSheet from "./MobileBottomSheet";
 
-export default function AdaptiveInspector({ open, onClose, title, kicker = "상세", children, footer, label = "상세 인스펙터", bodyClass = "divide-y divide-line" }: {
+export default function AdaptiveInspector({ open, onClose, title, kicker = "상세", children, footer, label = "상세 인스펙터", bodyClass = "divide-y divide-line", returnFocus }: {
   open: boolean; onClose: () => void; title: ReactNode; kicker?: ReactNode; children: ReactNode; footer?: ReactNode;
   label?: string; bodyClass?: string;
+  /** 닫을 때 초점을 돌려줄 곳을 직접 정한다(흐름도 노드처럼 마우스로 눌러도 초점을 받지 않는 요소). 없으면 연 요소 */
+  returnFocus?: () => HTMLElement | null;
 }) {
   const mobile = useIsMobile();
+  const { mounted, state } = usePresence(open && !mobile, 250);
+  const panel = useRef<HTMLElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (mobile) return;
+    if (open) {
+      const a = document.activeElement as HTMLElement | null;
+      if (a && a !== document.body && !panel.current?.contains(a)) opener.current = a;
+      return;
+    }
+    const back = returnFocus?.() ?? opener.current;
+    opener.current = null;
+    // 다음 프레임에 확인한다(흐름도 노드는 Esc 를 받으면 스스로 초점을 놓는다).
+    //  초점이 사라졌거나 · 패널 안이거나 · 돌아갈 곳 자체일 때만 되돌린다(사용자가 이미 다른 곳을 누른 경우는 그대로 둔다)
+    // 돌아갈 요소가 잠깐 숨겨져 있으면(흐름도는 선택이 바뀐 노드를 한 프레임 다시 잰다) 몇 프레임 더 시도한다
+    let r = 0;
+    let tries = 0;
+    const restore = () => {
+      const a = document.activeElement;
+      if (!back?.isConnected || !(!a || a === document.body || a === back || panel.current?.contains(a))) return;
+      back.focus({ preventScroll: true });
+      if (document.activeElement !== back && ++tries < 12) r = requestAnimationFrame(restore);
+    };
+    r = requestAnimationFrame(restore);
+    return () => cancelAnimationFrame(r);
+  }, [open, mobile]);
+  // 보이기 시작한 뒤(visibility 가 풀린 뒤)에야 초점을 받을 수 있다
+  useEffect(() => {
+    if (state === "open" && !mobile && !panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });
+  }, [state, mobile]);
   useEffect(() => {
     if (!open || mobile) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -24,10 +59,10 @@ export default function AdaptiveInspector({ open, onClose, title, kicker = "상�
       </MobileBottomSheet>
     );
   }
-  if (!open) return null;
+  if (!mounted) return null;
   return (
-    <aside role="dialog" aria-label={label}
-      className="fixed bottom-0 right-0 top-0 z-40 flex w-[480px] max-w-full animate-slidein flex-col border-l border-line-inspect bg-ink-900 lg:w-[480px] md:w-[420px]">
+    <aside role="dialog" aria-label={label} ref={panel} tabIndex={-1} data-state={state} inert={state === "closed" || undefined}
+      className="inspector fixed bottom-0 right-0 top-0 z-40 flex w-[480px] max-w-full flex-col border-l border-line-inspect bg-ink-900 shadow-float outline-none lg:w-[480px] md:w-[420px]">
       <div className="flex min-h-[3.2rem] shrink-0 items-center gap-2 border-b border-line px-4">
         {kicker && <span className="text-xs text-fg-muted">{kicker}</span>}
         <span className="truncate text-base font-semibold text-zinc-100">{title}</span>

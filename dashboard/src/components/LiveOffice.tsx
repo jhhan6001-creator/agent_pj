@@ -406,7 +406,7 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
                 {OFFICE_AGENTS.map((a) => <Bubble key={a.id} live={live[a.id]} row={bubbleAt[a.id]?.row ?? 0} dx={bubbleAt[a.id]?.dx ?? 0} x={positions[a.id][0]} y={positions[a.id][1]} />)}
               </div>
             </div>
-            <div className="border-t border-line px-4 py-2 font-mono text-xs leading-6 text-zinc-400" aria-live="polite" aria-label="라이브 피드">
+            <div className="border-t border-line px-4 py-2 text-xs leading-6 text-zinc-400" aria-live="off" aria-label="라이브 피드">
               {feed.length ? feed.map((e) => {
                 const a = OFFICE_AGENTS.find((x) => x.id === officeAgentOf(e.agent_id))!;
                 return (

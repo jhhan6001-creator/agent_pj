@@ -5,12 +5,17 @@
 // Platform 1.14.0: 읽는 중에 새 의견이 오면 스크롤을 건드리지 않고 「새 의견 N개」로 알린다(누르면 그 자리로).
 //  초안에 "보낸" 의견(note_ids = 요청 시점 의견)을 원문으로 다시 찾을 수 있고, 각 의견에 어느 버전 요청에 들어갔는지 표시한다.
 //  서버는 보낸 의견만 기록하므로 반영됐다고 단정하지 않는다. 넓은 화면은 제안서 · 의견을 나란히, 좁은 화면은 탭으로 바꾼다
-//  (두 칸 모두 그대로 살아 있어 입력 중인 글 · 고른 버전 · 스크롤이 보존된다).
+//  (두 칸 모두 그대로 살아 있어 입력 중인 글 · 고른 버전이 보존된다).
+// Platform 1.15.0: 자유의견 → 초안 — 누르는 즉시 단추가 「요청 보내는 중」 → 「작성 중」으로 바뀌고 두 번 보낼 수 없다.
+//  새 버전이 완성되면 제목줄(버전)을 먼저 보여 주되, 다른 의견을 읽는 중이면 초점을 뺏지 않고 「vN 초안 보기」로 알린다.
+//  작성이 실패하면 보냈던 요청 글을 입력칸에 되살리고 오류와 「다시 시도」를 입력칸 바로 위에 둔다.
+//  좁은 화면 탭은 탭마다 스크롤 위치를 기억해 돌아오면 같은 자리다. 펼침 목록은 공통 Disclosure(4px · 250/150ms).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ArrowDown, FileText, ImageIcon, Paperclip, RefreshCw, Send, Sparkles, Trash2, X } from "lucide-react";
 import { revealElement } from "../lib/motion";
+import { Disclosure } from "./motion";
 import { api, fmtAgo, type BusEvent, type IdeaDraft, type IdeaNote, type IdeaRoom } from "../api/client";
 import { Card } from "./ui";
 import AiWorking from "./AiWorking";
@@ -204,7 +209,11 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload, isNew, v
   );
 }
 
-function DraftCard({ projectId, room, progress, toast, reload, onJump }: { projectId: string; room: IdeaRoom | null; progress: BusEvent[]; toast: Toast; reload: () => void; onJump: (id: number) => void }) {
+function DraftCard({ projectId, room, progress, toast, reload, onJump, onReady }: {
+  projectId: string; room: IdeaRoom | null; progress: BusEvent[]; toast: Toast; reload: () => void; onJump: (id: number) => void;
+  /** 내가 요청한 새 버전이 완성됐는데 제목줄이 화면 밖일 때 부른다(초점은 옮기지 않는다) */
+  onReady: (version: number) => void;
+}) {
   const done = useMemo(() => (room?.drafts ?? []).filter((d) => d.status === "done"), [room]);
   const running = (room?.drafts ?? []).find((d) => d.status === "running");
   const failed = room?.drafts[0]?.status === "error" ? room.drafts[0] : null;
@@ -213,6 +222,29 @@ function DraftCard({ projectId, room, progress, toast, reload, onJump }: { proje
   const shown: IdeaDraft | undefined = done.find((d) => d.id === pick) ?? done[0];
   const [feedback, setFeedback] = useState("");
   const [sending, setSending] = useState(false);
+  // 1.15.0: 내가 보낸 요청 — 결과(새 버전 · 실패)가 오면 한 번만 처리한다
+  const asked = useRef<{ after: number; after_ts: number; text: string } | null>(null);
+  const head = useRef<HTMLDivElement>(null);
+  const [fresh1, setFresh1] = useState(0);
+  const [lostText, setLostText] = useState<string | null>(null);
+  const latest = done[0]?.version ?? 0;
+  useEffect(() => {
+    const a = asked.current;
+    if (!a || !room) return;
+    if (latest > a.after) {
+      asked.current = null;
+      setLostText(null);
+      setPick(null);
+      setFresh1(latest);
+      const r = head.current?.getBoundingClientRect();
+      const inView = !!r && r.width > 0 && r.bottom > 0 && r.top < window.innerHeight;
+      if (!inView) onReady(latest);
+    } else if (failed && !running && Date.parse(failed.created_at) >= a.after_ts) {
+      asked.current = null;
+      setLostText(a.text);
+      setFeedback((f) => f || a.text);
+    }
+  }, [room, latest, failed, running, onReady]);
   const known = !!shown?.note_ids?.length;
   const fresh = known
     ? (room?.notes ?? []).filter(n => !shown!.note_ids.includes(n.id)).length
@@ -220,26 +252,31 @@ function DraftCard({ projectId, room, progress, toast, reload, onJump }: { proje
   const allIds = (room?.notes ?? []).map((n) => n.id);
   /** 다음 초안 요청 때 보낼 의견 = 지금 남아 있는 팀 의견 전부 (서버 규칙과 같다) */
   const nextNotes = allIds.length > 0 && (
-    <details className="text-xs text-fg-muted">
-      <summary className="cursor-pointer py-1">다음 초안 요청에 보낼 의견 {allIds.length}개 확인</summary>
+    <Disclosure className="text-xs text-fg-muted" summary={`다음 초안 요청에 보낼 의견 ${allIds.length}개 확인`}>
       <NoteRefs ids={allIds} notes={room?.notes ?? []} onJump={onJump} />
-    </details>
+    </Disclosure>
   );
   const start = async () => {
     if (sending || running) return;
     setSending(true);
     setSince(Date.now());
+    setLostText(null);
+    const text = feedback.trim();
     try {
-      await api.ideaDraft(projectId, feedback.trim(), done[0]?.id);
+      asked.current = { after: latest, after_ts: Date.now() - 5000, text };
+      await api.ideaDraft(projectId, text, done[0]?.id);
       setFeedback("");
       setPick(null);
       toast("팀 의견을 모아 제안서를 작성합니다.", "ok");
       reload();
     } catch (e: any) {
+      asked.current = null;
+      setLostText(text);
       toast(e.message, "err");
       reload();
     } finally { setSending(false); }
   };
+  const busyLabel = sending ? "요청 보내는 중…" : running ? "작성 중…" : "";
   return (
     <Card title="제안서 초안" right={
       <div className="flex items-center gap-2">
@@ -250,26 +287,27 @@ function DraftCard({ projectId, room, progress, toast, reload, onJump }: { proje
         )}
         {!done.length && <button className="btn-primary px-3 py-1.5 text-sm" disabled={sending || !!running || !room?.my_llm.ready} onClick={start}
           title={room?.my_llm.ready ? "" : room?.my_llm.label}>
-          <Sparkles className="h-4 w-4" />내 AI로 초안 쓰기</button>}
+          <Sparkles className="h-4 w-4" />{busyLabel || "내 AI로 초안 쓰기"}</button>}
       </div>}>
       <div className="space-y-3 px-5 py-4">
         {(room?.notes.length ?? 0) > 100 && <p className="text-xs text-zinc-400">긴 토론은 내 AI가 여러 번 나눠 정리할 수 있습니다.</p>}
 
         {running && <AiWorking projectId={projectId} source="personal" who={running.author_email === room?.me ? "" : running.author_name || "팀원"} title={`${running.author_name || "팀원"}님의 개인 AI가 제안서를 쓰는 중`} events={progress}
           since={Math.min(since, Date.parse(running.created_at) || since)} hint="수동 승인 모드에서는 PC의 Connect 알림을 확인하세요" />}
-        {failed && !running && <p className="text-sm text-rose-300">마지막 작성 실패: {failed.error}</p>}
+        {failed && !running && lostText === null && <p className="text-sm text-rose-300">마지막 작성 실패: {failed.error}</p>}
         {shown ? (
           <>
-            <div className="flex flex-wrap items-center gap-x-3 text-xs text-zinc-400">
-              <span>v{shown.version} · {shown.author_name || shown.author_email} · {PROVIDER[shown.provider] || "개인 AI"}</span>
+            <div ref={head} tabIndex={-1} id={`draft-head-${projectId}`} key={fresh1 && shown.version === fresh1 ? `f${fresh1}` : "h"}
+              className={`-mx-2 flex scroll-mt-20 flex-wrap items-center gap-x-3 rounded-sm px-2 py-1 text-xs text-zinc-400 outline-offset-2 ${fresh1 && shown.version === fresh1 ? "is-changed" : ""}`}>
+              <span className="text-sm font-semibold text-fg-strong">제안서 v{shown.version}</span>
+              <span>{shown.author_name || shown.author_email} · {PROVIDER[shown.provider] || "개인 AI"}</span>
               <span>요청 때 의견 {shown.note_count}개를 보냄 · {fmtAgo(shown.finished_at || shown.created_at)}</span>
               {fresh > 0 && <span className="text-amber-300/90">{known ? `이후 올라온 의견 ${fresh}개는 아직 보내지 않음` : `이후 올라온 의견 약 ${fresh}개`}</span>}
             </div>
-            {known && <details className="text-xs text-fg-muted">
-              <summary className="cursor-pointer py-1">v{shown.version} 요청에 보낸 의견 {shown.note_ids.length}개 보기</summary>
+            {known && <Disclosure className="text-xs text-fg-muted" summary={`v${shown.version} 요청에 보낸 의견 ${shown.note_ids.length}개 보기`}>
               <NoteRefs ids={shown.note_ids} notes={room?.notes ?? []} onJump={onJump} />
               <p className="mt-1 text-fg-subtle">보낸 의견입니다. 초안에 어떻게 담겼는지는 본문에서 확인하세요.</p>
-            </details>}
+            </Disclosure>}
             <div className="markdown max-h-[640px] overflow-y-auto text-sm"><ReactMarkdown remarkPlugins={[remarkGfm]}>{shown.content_md}</ReactMarkdown></div>
           </>
         ) : !running && <>
@@ -296,19 +334,26 @@ function DraftCard({ projectId, room, progress, toast, reload, onJump }: { proje
           {shown?.id !== done[0].id
             ? <button className="btn-ghost" onClick={() => setPick(null)}>최신 제안서로 돌아가서 수정</button>
             : <div className="space-y-2">
+              {lostText !== null && (
+                <div role="alert" className="flex flex-wrap items-center gap-2 rounded-sm border border-danger/50 bg-danger/10 px-3 py-2 text-sm text-rose-200">
+                  <span className="min-w-0 flex-1">초안을 만들지 못했습니다{failed?.error ? ` · ${failed.error}` : ""}. 보낸 요청 글은 아래에 그대로 있습니다.</span>
+                  <button className="btn-ghost py-1 text-sm" disabled={sending || !!running || !room?.my_llm.ready} onClick={start}>
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden />다시 시도</button>
+                </div>
+              )}
               <textarea className="input min-h-20" value={feedback} disabled={sending || !!running} maxLength={2000}
                 onChange={e => setFeedback(e.target.value)} aria-label="제안서 수정 요청"
                 placeholder="예: 3번 의견의 발열 우려를 반영하고, 검증 방법 두 가지를 비교해 줘." />
               {nextNotes}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs text-zinc-400">수정 요청과 새 버전은 팀에 공유됩니다.</span>
-                <button className="btn-primary" disabled={sending || !!running || !room?.my_llm.ready} onClick={start}>
-                  {feedback.trim() ? "수정 요청 보내기" : "팀 의견 반영해 다시 쓰기"}
+                <button className="btn-primary" disabled={sending || !!running || !room?.my_llm.ready} onClick={start} aria-busy={!!busyLabel || undefined}>
+                  {busyLabel || (feedback.trim() ? "수정 요청 보내기" : "팀 의견을 모아 다시 쓰기")}
                 </button>
               </div>
             </div>}
         </>}
-        {failed?.feedback && !running && <button className="btn-ghost" onClick={() => setFeedback(failed.feedback)}>실패한 요청 불러오기</button>}
+        {failed?.feedback && !running && lostText === null && <button className="btn-ghost" onClick={() => setFeedback(failed.feedback)}>실패한 요청 불러오기</button>}
         <LlmLine room={room} />
       </div>
     </Card>
@@ -335,8 +380,23 @@ export default function IdeaRoomPanel({ projectId, tick, progress, toast, archiv
   const endRef = useRef<HTMLDivElement>(null);
   const [unread, setUnread] = useState<number[]>([]);
   const [flash, setFlash] = useState<number[]>([]);
-  const [pane, setPane] = useState<"draft" | "notes" | "">("");
-  useEffect(() => { seen.current = null; setUnread([]); setFlash([]); }, [projectId]);
+  const [pane, setPaneState] = useState<"draft" | "notes" | "">("");
+  const [readyV, setReadyV] = useState(0);
+  const gridRef = useRef<HTMLDivElement>(null);
+  // 1.15.0: 좁은 화면 탭은 탭마다 스크롤 위치를 기억한다(제안서 ↔ 의견을 오가도 읽던 자리)
+  const paneY = useRef<Record<string, number>>({});
+  const activeRef = useRef<"draft" | "notes">("notes");
+  const setPane = useCallback((k: "draft" | "notes") => {
+    if (k === "draft") setReadyV(0);
+    const from = activeRef.current;
+    if (from !== k) {
+      paneY.current[from] = window.scrollY;
+      const y = paneY.current[k];
+      if (y !== undefined) requestAnimationFrame(() => window.scrollTo({ top: y }));
+    }
+    setPaneState(k);
+  }, []);
+  useEffect(() => { seen.current = null; setUnread([]); setFlash([]); setReadyV(0); paneY.current = {}; if (gridRef.current) gridRef.current.style.minHeight = ""; }, [projectId]);
   useEffect(() => {
     if (!room) return;
     if (!seen.current) { seen.current = new Set(room.notes.map((n) => n.id)); return; }
@@ -361,6 +421,30 @@ export default function IdeaRoomPanel({ projectId, tick, progress, toast, archiv
     window.requestAnimationFrame(() => revealElement(document.getElementById(`opinion-${id}`)));
   }, []);
   const showUnread = () => { const first = unread[0]; setUnread([]); if (first) jump(first); };
+  const onReady = useCallback((v: number) => setReadyV(v), []);
+  // 1.15.0: 읽는 중(이 영역까지 내려온 상태)에 옆 칸이 줄어 페이지가 짧아지면 브라우저가 스크롤을 끌어올려 읽던 의견이 움직인다.
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!el) return;
+    // 읽는 동안(영역 윗부분이 화면 위로 올라간 동안)은 지금 높이 아래로 줄지 않게 잡아 두고, 위로 돌아오면 푼다
+    let raf = 0;
+    const hold = () => {
+      raf = 0;
+      if (el.getBoundingClientRect().top < 0) {
+        const h = el.offsetHeight;
+        if (h > (parseFloat(el.style.minHeight) || 0)) el.style.minHeight = `${h}px`;
+      } else if (el.style.minHeight) el.style.minHeight = "";
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(hold); };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    hold();
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("scroll", onScroll); };
+  }, [projectId, room === null]); // eslint-disable-line react-hooks/exhaustive-deps
+  const showDraft = () => {
+    setReadyV(0);
+    setPane("draft");
+    window.requestAnimationFrame(() => revealElement(document.getElementById(`draft-head-${projectId}`), "start"));
+  };
   const versionsOf = useMemo(() => {
     const m = new Map<number, number[]>();
     for (const d of [...(room?.drafts ?? [])].reverse()) if (d.status === "done") for (const id of d.note_ids ?? []) m.set(id, [...(m.get(id) ?? []), d.version ?? 0]);
@@ -369,23 +453,26 @@ export default function IdeaRoomPanel({ projectId, tick, progress, toast, archiv
   if (loadError && !room) return <button className="btn-ghost" onClick={load}>팀 의견을 불러오지 못했습니다 · 다시 시도</button>;
   const hasDraft = !!room?.drafts.some((d) => d.status === "done");
   const active = pane || (hasDraft ? "draft" : "notes");
+  activeRef.current = active;
   if (archived && !room?.notes.length && !room?.drafts.length) return null;
   const content = (
     <div className="space-y-4">
       {loadError && <button className="btn-ghost" onClick={load}>최신 의견 다시 불러오기</button>}
       <Steps room={room} />
-      <p className="sr-only" role="status">{unread.length ? `새 의견 ${unread.length}개가 올라왔습니다.` : ""}</p>
+      <p className="sr-only" role="status">{unread.length ? `새 의견 ${unread.length}개가 올라왔습니다.` : ""}{readyV ? ` 제안서 v${readyV} 초안이 완성됐습니다.` : ""}</p>
       <div role="tablist" aria-label="아이디어방 보기" className="flex border-b border-line xl:hidden">
         {([["draft", "제안서 초안"], ["notes", `팀 자유의견 ${room?.notes.length ?? 0}개`]] as const).map(([k, label]) => (
           <button key={k} role="tab" aria-selected={active === k} onClick={() => setPane(k)}
             className={`touch relative -mb-px flex-1 border-b-2 px-3 py-2.5 text-sm transition-colors duration-fast ${active === k ? "border-brand text-fg-strong" : "border-transparent text-fg-muted hover:text-zinc-200"}`}>
             {label}{k === "notes" && unread.length > 0 && <span className="ml-1.5 text-[#5FD4DA]">· 새 {unread.length}</span>}
+            {k === "draft" && readyV > 0 && <span className="ml-1.5 text-[#5FD4DA]">· v{readyV} 완성</span>}
           </button>
         ))}
       </div>
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-        <div className={`min-w-0 ${active === "draft" ? "" : "max-xl:hidden"}`}>
-          <DraftCard projectId={projectId} room={room} progress={progress} toast={toast} reload={load} onJump={jump} />
+      <div ref={gridRef} className="grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+        {/* 스크롤 고정 기준을 의견 칸에서 고르게 한다: 제안서 칸의 작성 중 표시가 사라져도 읽던 의견이 움직이지 않는다 */}
+        <div className={`min-w-0 xl:[overflow-anchor:none] ${active === "draft" ? "" : "max-xl:hidden"}`}>
+          <DraftCard projectId={projectId} room={room} progress={progress} toast={toast} reload={load} onJump={jump} onReady={onReady} />
         </div>
         <div className={`min-w-0 ${active === "notes" ? "" : "max-xl:hidden"}`}>
           <Card title="과제 자유의견" right={<span className="text-xs font-normal text-zinc-400">팀 기록 · 오래된 순 · {room?.notes.length ?? 0}개</span>}>
@@ -398,11 +485,14 @@ export default function IdeaRoomPanel({ projectId, tick, progress, toast, archiv
               ))}
             </ol>
             <div ref={endRef} aria-hidden className="h-px" />
-            {unread.length > 0 && (
-              <div className="pointer-events-none sticky bottom-4 flex justify-center pb-2 max-md:bottom-[calc(var(--tabbar-h)+0.75rem)]">
-                <button className="btn-primary pointer-events-auto shadow-float" onClick={showUnread}>
+            {(unread.length > 0 || readyV > 0) && (
+              <div className="pointer-events-none sticky bottom-4 flex flex-wrap justify-center gap-2 pb-2 max-md:bottom-[calc(var(--tabbar-h)+0.75rem)]">
+                {unread.length > 0 && <button className="btn-primary pointer-events-auto shadow-float" onClick={showUnread}>
                   <ArrowDown className="h-4 w-4" aria-hidden />새 의견 {unread.length}개 보기
-                </button>
+                </button>}
+                {readyV > 0 && <button className="btn-ghost pointer-events-auto bg-ink-900 shadow-float" onClick={showDraft}>
+                  <FileText className="h-4 w-4" aria-hidden />v{readyV} 초안 보기
+                </button>}
               </div>
             )}
           </Card>

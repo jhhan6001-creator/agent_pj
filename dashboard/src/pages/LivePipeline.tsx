@@ -1,9 +1,13 @@
+// Platform 1.15.0: 흐름도 → 오류 상세 — 실시간 갱신으로 단계 상태가 바뀌면 그 노드의 아이콘 · 상태 이름만 한 번 밝아진다
+//  (같은 상태가 다시 와도 재생하지 않는다). 단계를 고르면 들어오고 나가는 연결선만 Teal 로 강조하고 나머지는 흐리게,
+//  상세는 오른쪽 패널(AdaptiveInspector · 400/250ms)로 연다. Esc 로 닫으면 패널을 연 노드 · 단계 단추로 초점이 돌아간다.
+//  모바일은 기존처럼 단계 목록 안에서 펼친다.
 // Platform 1.14.0: 흐름도 위 「지금 볼 단계」(실행 중 · 멈춘 단계 바로 고르기) + 오른쪽 순서 있는 단계 목록.
 //  흐름도 · 단계 목록 · 노드 상세가 같은 선택(sel)을 쓴다. 실시간 갱신은 노드 데이터만 바꾸고 확대율 · 위치 · 열린 상세는 그대로 둔다.
 //  전체 작업량을 모르므로 진행률(%)은 만들지 않는다. 쓰이지 않던 미니맵과 끌어도 저장되지 않던 노드 끌기는 뺐다.
 // 탭 2: 실시간 에이전트 흐름도 — React Flow DAG (Router → Squad A/B/C → Reviewer → Human Gate) + 노드 상세 패널
 import { useAuth } from "../context/AuthContext";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Background, Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps,
 } from "@xyflow/react";
@@ -11,9 +15,10 @@ import { Bot, GitBranch, History, RotateCcw, ShieldCheck, Square, UserCheck, Wor
 import { api, fmtTime, RETRYABLE_RUN, type BusEvent, type ExecEvent, type FlowNodeData, type Pipeline, type Project } from "../api/client";
 import { Card, Empty, STATUS_META, StatusPill } from "../components/ui";
 import { ProviderMark } from "../components/ProviderMark";
+import AdaptiveInspector from "../components/AdaptiveInspector";
 import { useIsMobile } from "../hooks/useIsMobile";
 
-type AgentNode = Node<FlowNodeData, "agent">;
+type AgentNode = Node<FlowNodeData & { changed?: string }, "agent">;
 
 const KIND_ICON = { router: GitBranch, agent: Bot, reviewer: ShieldCheck, gate: UserCheck };
 const SQUAD_TAG: Record<string, string> = { A: "Squad A · 기획", B: "Squad B · 설계", C: "Squad C · 실행" };
@@ -25,12 +30,12 @@ function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
     <div className={`w-[200px] rounded-none border-2 px-3 py-2 ${meta.cls} ${selected ? "outline outline-2 outline-offset-2 outline-brand" : ""}`}>
       <Handle type="target" position={Position.Left} className="!bg-zinc-500" />
       <div className="flex items-center gap-2">
-        <Icon className="h-4 w-4 shrink-0" />
+        <Icon key={data.changed || "i"} className={`h-4 w-4 shrink-0 ${data.changed ? "node-changed" : ""}`} />
         <div className="truncate text-sm font-semibold">{data.label}</div>
       </div>
       <div className="mt-1 flex items-center justify-between text-xs opacity-80">
         <span>{data.squad ? SQUAD_TAG[data.squad] ?? data.squad : data.kind === "gate" ? "팀장 승인" : data.kind === "reviewer" ? "교차 모델 감사" : "의도 분석"}</span>
-        <span className="font-medium">{meta.label}</span>
+        <span key={data.changed || "s"} className={`font-medium ${data.changed ? "node-changed" : ""}`}>{meta.label}</span>
       </div>
       {data.message && <div className="mt-1 line-clamp-2 text-xs opacity-70">{data.message}</div>}
       <Handle type="source" position={Position.Right} className="!bg-zinc-500" />
@@ -53,7 +58,7 @@ function StepList({ nodes, sel, setSel }: { nodes: AgentNode[]; sel: string; set
         const hot = LIVE.includes(n.data.status) || STOP.includes(n.data.status);
         return (
           <li key={n.id}>
-            <button aria-pressed={on} onClick={() => setSel(on ? "" : n.id)}
+            <button aria-pressed={on} data-step={n.id} onClick={() => setSel(on ? "" : n.id)}
               className={`flex min-h-[44px] w-full items-center gap-3 px-4 py-2 text-left transition-colors duration-fast ${on ? "bg-ink-800" : "hover:bg-ink-900"}`}>
               <span className="num w-5 shrink-0 text-xs text-fg-subtle">{i + 1}</span>
               <span className="min-w-0 flex-1">
@@ -119,6 +124,11 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
   const [data, setData] = useState<Pipeline | null>(null);
   const [runId, setRunId] = useState<string>("");
   const [sel, setSel] = useState<string>("");
+  const lastSel = useRef("");
+  if (sel) lastSel.current = sel;
+  /** 상세를 어디서 열었는지(단계 목록 단추면 그 단추로, 흐름도면 그 노드로 초점을 돌려준다) */
+  const openedFrom = useRef<"graph" | "list">("graph");
+  const pickFromList = useCallback((id: string) => { openedFrom.current = "list"; setSel(id); }, []);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
@@ -135,21 +145,39 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
     setRunId("");
     setSel("");
   }, [projectId]);
+  // 1.15.0: 단계 상태가 바뀐 순간만 기록한다. 실행 · 과제가 바뀌면 처음 그리는 것이라 표시하지 않는다
+  const prevStatus = useRef<{ key: string; map: Map<string, string> }>({ key: "", map: new Map() });
+  const [changed, setChanged] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!data) return;
+    const key = `${projectId}:${data.run?.run_id ?? ""}`;
+    const prev = prevStatus.current;
+    const next = new Map(data.nodes.map((n) => [n.id, n.data.status] as const));
+    if (prev.key !== key) { prevStatus.current = { key, map: next }; setChanged({}); return; }
+    const diff: Record<string, string> = {};
+    next.forEach((st, id) => { const was = prev.map.get(id); if (was !== undefined && was !== st) diff[id] = `${st}:${Date.now()}`; });
+    prev.map = next;
+    if (Object.keys(diff).length) setChanged((c) => ({ ...c, ...diff }));
+  }, [data, projectId]);
   useEffect(() => {
     load();
   }, [load, tick]);
 
   const nodes: AgentNode[] = useMemo(
-    () => (data?.nodes ?? []).map((n) => ({ ...n, type: "agent" as const, selected: n.id === sel })),
-    [data, sel],
+    () => (data?.nodes ?? []).map((n) => ({ ...n, data: { ...n.data, changed: changed[n.id] }, type: "agent" as const, selected: n.id === sel })),
+    [data, sel, changed],
   );
   const edges: Edge[] = useMemo(
     () =>
-      (data?.edges ?? []).map((e) => ({
-        ...e,
-        style: { stroke: e.animated ? "#73B956" : "#414551", strokeWidth: e.animated ? 2 : 1.5 },
-      })),
-    [data],
+      (data?.edges ?? []).map((e) => {
+        const near = !!sel && (e.source === sel || e.target === sel);
+        return {
+          ...e,
+          style: near ? { stroke: "#01B2BA", strokeWidth: 2.5 }
+            : { stroke: e.animated ? "#73B956" : "#414551", strokeWidth: e.animated ? 2 : 1.5, opacity: sel ? 0.35 : 1 },
+        };
+      }),
+    [data, sel],
   );
 
   const selNode = data?.nodes.find((n) => n.id === sel);
@@ -226,7 +254,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                 <Square className="h-3.5 w-3.5" /> 작업 중단
               </button>
             )}
-            <select className="input w-80 py-1 text-xs max-md:w-full" value={runId} onChange={(e) => setRunId(e.target.value)}>
+            <select className="input w-80 py-1 text-xs max-md:w-full" value={runId} onChange={(e) => setRunId(e.target.value)} aria-label="볼 실행 기록">
               <option value="">최신 실행 (실시간 따라가기)</option>
               {data?.runs.map((r) => (
                 <option key={r.run_id} value={r.run_id}>
@@ -281,7 +309,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                 fitView
                 fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
                 nodesDraggable={false}
-                onNodeClick={(_, n) => setSel(n.id)}
+                onNodeClick={(_, n) => { openedFrom.current = "graph"; setSel(n.id); }}
                 onPaneClick={() => setSel("")}
                 colorMode="dark"
                 proOptions={{ hideAttribution: true }}
@@ -322,88 +350,12 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
         {!mobile && data?.run && nodes.length > 0 && (
           <Card title="단계" icon={<Workflow className="h-4 w-4 text-zinc-400" />}
             right={<span className="text-xs font-normal text-fg-muted">실행 순서 · 누르면 상세</span>}>
-            <StepList nodes={nodes} sel={sel} setSel={setSel} />
+            <StepList nodes={nodes} sel={sel} setSel={pickFromList} />
           </Card>
         )}
-        <Card title="노드 상세" icon={<Bot className="h-4 w-4 text-zinc-400" />}>
-          {!selNode ? (
-            <Empty>흐름도나 단계 목록에서 단계를 고르면 지시 · 요약 · 보완 사유 · 오류가 여기에 나옵니다.</Empty>
-          ) : (
-            <div className="space-y-4 p-4 text-sm">
-              <div className="flex items-center gap-2">
-                <div className="text-base font-semibold text-zinc-100">{selNode.data.label}</div>
-                <StatusPill status={selNode.data.status} />
-              </div>
-              {selNode.data.message && (
-                <p className={`text-sm ${STOP.includes(selNode.data.status) ? "text-rose-200" : "text-zinc-300"}`}>{selNode.data.message}</p>
-              )}
-              {selNode.data.instruction && (
-                <div>
-                  <div className="label">지시</div>
-                  <div className="rounded-none bg-ink-950 p-2 text-xs text-zinc-300">{selNode.data.instruction}</div>
-                </div>
-              )}
-              {lastSummary && (
-                <div>
-                  <div className="label">SummaryCard</div>
-                  <div className="space-y-2 rounded-none bg-ink-950 p-3">
-                    <div className="font-medium text-zinc-100">{lastSummary.headline}</div>
-                    <ul className="list-disc space-y-0.5 pl-4 text-xs text-zinc-300">
-                      {(lastSummary.key_findings ?? []).map((f: string, i: number) => <li key={i}>{f}</li>)}
-                    </ul>
-                    {Object.keys(lastSummary.key_metrics ?? {}).length > 0 && (
-                      <div className="grid grid-cols-2 gap-1 text-xs">
-                        {Object.entries(lastSummary.key_metrics).map(([k, v]) => (
-                          <div key={k} className="rounded bg-ink-850 px-2 py-1"><span className="text-zinc-400">{k}</span> <span className="text-zinc-200">{String(v)}</span></div>
-                        ))}
-                      </div>
-                    )}
-                    {(lastSummary.open_risks ?? []).length > 0 && (
-                      <div className="text-xs text-amber-300">{lastSummary.open_risks[0]}</div>
-                    )}
-                  </div>
-                </div>
-              )}
-              {reviewEvents.length > 0 && (
-                <div>
-                  <div className="label">기술 검토 기록</div>
-                  <div className="space-y-2">
-                    {reviewEvents.map((r) => (
-                      <div key={r.id} className="rounded-none border border-line bg-ink-950 p-2 text-xs">
-                        <div className="flex items-center gap-2"><StatusPill status={r.status} /><span className="inline-flex items-center gap-1 text-zinc-400"><ProviderMark provider={String(r.data.reviewer_model ?? "")} size={14} />{r.data.reviewer_model}</span></div>
-                        {(r.data.issues ?? []).map((i: any, k: number) => (
-                          <div key={k} className="mt-1.5">
-                            <div className="text-amber-200">[{i.severity}/{i.category}] {i.description}</div>
-                            <div className="text-zinc-400">→ {i.fix_instruction}</div>
-                          </div>
-                        ))}
-                        {(r.data.advisory_notes ?? []).map((n: string, k: number) => <div key={k} className="mt-1 text-zinc-400">{n}</div>)}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {selNode.data.task_id && canRun && (
-                <button className="btn-ghost w-full justify-center" onClick={rerun} disabled={!data?.run || project?.busy}>
-                  <RotateCcw className="h-4 w-4" /> 이 에이전트 재실행
-                </button>
-              )}
-              <div>
-                <div className="label">이 노드의 이벤트</div>
-                <div className="space-y-1 text-xs">
-                  {taskEvents.map((e) => (
-                    <div key={e.id} className="flex gap-2">
-                      <span className="text-zinc-400">{fmtTime(e.created_at)}</span>
-                      <StatusPill status={e.status} />
-                      {e.model && <span className="inline-flex items-center gap-1 text-zinc-400"><ProviderMark provider={e.model} size={14} />{e.model}</span>}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-        </Card>
-
+        {!mobile && !selNode && data?.run && (
+          <p className="px-1 text-sm text-fg-muted">흐름도나 단계 목록에서 단계를 고르면 지시 · 요약 · 보완 사유 · 오류가 오른쪽 패널에 열립니다.</p>
+        )}
         <Card title="진행 메시지" icon={<History className="h-4 w-4 text-zinc-400" />}>
           <div className="max-h-64 space-y-1 overflow-y-auto p-3 text-xs">
             {runProgress.length === 0 ? <div className="text-zinc-400">아직 없음</div> : runProgress.map((p, i) => (
@@ -412,6 +364,86 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
           </div>
         </Card>
       </div>
+      {!mobile && (
+        <AdaptiveInspector open={!!selNode} onClose={() => setSel("")} label="단계 상세" kicker="단계 상세" bodyClass=""
+          returnFocus={() => document.querySelector<HTMLElement>(openedFrom.current === "list"
+            ? `[data-step="${CSS.escape(lastSel.current)}"]` : `.react-flow__node[data-id="${CSS.escape(lastSel.current)}"]`)}
+          title={selNode?.data.label ?? ""}>
+          {selNode && (
+            <div className="space-y-4 p-4 text-sm">
+                  <div className="flex items-center gap-2 text-fg-muted">
+                    <StatusPill status={selNode.data.status} /><span>{roleOf(selNode.data)}</span>
+                  </div>
+                  {selNode.data.message && (
+                    <p className={`text-sm ${STOP.includes(selNode.data.status) ? "text-rose-200" : "text-zinc-300"}`}>{selNode.data.message}</p>
+                  )}
+                  {selNode.data.instruction && (
+                    <div>
+                      <div className="label">지시</div>
+                      <div className="rounded-none bg-ink-950 p-2 text-xs text-zinc-300">{selNode.data.instruction}</div>
+                    </div>
+                  )}
+                  {lastSummary && (
+                    <div>
+                      <div className="label">SummaryCard</div>
+                      <div className="space-y-2 rounded-none bg-ink-950 p-3">
+                        <div className="font-medium text-zinc-100">{lastSummary.headline}</div>
+                        <ul className="list-disc space-y-0.5 pl-4 text-xs text-zinc-300">
+                          {(lastSummary.key_findings ?? []).map((f: string, i: number) => <li key={i}>{f}</li>)}
+                        </ul>
+                        {Object.keys(lastSummary.key_metrics ?? {}).length > 0 && (
+                          <div className="grid grid-cols-2 gap-1 text-xs">
+                            {Object.entries(lastSummary.key_metrics).map(([k, v]) => (
+                              <div key={k} className="rounded bg-ink-850 px-2 py-1"><span className="text-zinc-400">{k}</span> <span className="text-zinc-200">{String(v)}</span></div>
+                            ))}
+                          </div>
+                        )}
+                        {(lastSummary.open_risks ?? []).length > 0 && (
+                          <div className="text-xs text-amber-300">{lastSummary.open_risks[0]}</div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  {reviewEvents.length > 0 && (
+                    <div>
+                      <div className="label">기술 검토 기록</div>
+                      <div className="space-y-2">
+                        {reviewEvents.map((r) => (
+                          <div key={r.id} className="rounded-none border border-line bg-ink-950 p-2 text-xs">
+                            <div className="flex items-center gap-2"><StatusPill status={r.status} /><span className="inline-flex items-center gap-1 text-zinc-400"><ProviderMark provider={String(r.data.reviewer_model ?? "")} size={14} />{r.data.reviewer_model}</span></div>
+                            {(r.data.issues ?? []).map((i: any, k: number) => (
+                              <div key={k} className="mt-1.5">
+                                <div className="text-amber-200">[{i.severity}/{i.category}] {i.description}</div>
+                                <div className="text-zinc-400">→ {i.fix_instruction}</div>
+                              </div>
+                            ))}
+                            {(r.data.advisory_notes ?? []).map((n: string, k: number) => <div key={k} className="mt-1 text-zinc-400">{n}</div>)}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {selNode.data.task_id && canRun && (
+                    <button className="btn-ghost w-full justify-center" onClick={rerun} disabled={!data?.run || project?.busy}>
+                      <RotateCcw className="h-4 w-4" /> 이 에이전트 재실행
+                    </button>
+                  )}
+                  <div>
+                    <div className="label">이 노드의 이벤트</div>
+                    <div className="space-y-1 text-xs">
+                      {taskEvents.map((e) => (
+                        <div key={e.id} className="flex gap-2">
+                          <span className="text-zinc-400">{fmtTime(e.created_at)}</span>
+                          <StatusPill status={e.status} />
+                          {e.model && <span className="inline-flex items-center gap-1 text-zinc-400"><ProviderMark provider={e.model} size={14} />{e.model}</span>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+          )}
+        </AdaptiveInspector>
+      )}
     </div>
   );
 }
