@@ -134,6 +134,7 @@ class Job:
     # 로그인 직후 자동 응답 확인 표시
     user_code: str = ""
     auto: bool = False
+    failure: str = ""
 
 
 class Jobs:
@@ -304,13 +305,15 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                                (device, email, int(time.time()))).fetchone()
             if not row or row["version"] != CONNECT or time.time() - row["seen"] >= offline_after:
                 raise LLMError("내 AI 연결에서 선택한 PC의 등록 및 온라인 상태를 확인하세요.")
-            if jobs.current(device):
+            current = jobs.current(device)
+            if current and (current.state in ("pending", "running") or
+                            (not current.check and current.kind not in ("login", "status"))):
                 raise LLMError("이전 PC 요청을 먼저 마치거나 정리하세요.")
             job = jobs.tune(Job(secrets.token_hex(16), prompt, int(time.monotonic()) + 300,
                                 provider=jobs.preferred(device, prefs, email), ax=True), email)
             jobs.items[device] = job
-            host_row = conn.execute("SELECT hostname FROM connect_devices WHERE id=?", (device,)).fetchone()
-        host = host_row["hostname"] if host_row else ""
+            user = conn.execute("SELECT display_name FROM users WHERE email=?", (email,)).fetchone()
+        host = (user and user["display_name"]) or email.split("@")[0]
         seen = "approval"
         tell(email, job, seen, host, project)
         ok = False
@@ -326,7 +329,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                         ok = True
                         return job.answer, job.provider
                     if job.state not in ("pending", "running"):
-                        raise LLMError("PC에서 답변을 공유하지 않았습니다. 내 AI 연결을 확인하세요.")
+                        raise LLMError(job.failure or CHECK_FAIL.get(job.state, "개인 AI 작업을 완료하지 못했습니다."))
                     now = "running" if job.state == "running" else "approval"
                 if now != seen:
                     seen = now
@@ -483,7 +486,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 check_client(row, job)
             return {"email": row["email"], "job": job.id, "prompt": job.prompt, "provider": job.provider,
                     "check": bool(job.check), "kind": job.kind, "model": job.model, "effort": job.effort,
-                    "auto": job.auto}  if job and job.state == "pending" else {"email": row["email"]}
+                    "ax": job.ax, "auto": job.auto}  if job and job.state == "pending" else {"email": row["email"]}
 
     @app.post(pc + "/{job_id}/login")
     def login_step(job_id: str, data: LoginStep, request: Request):
@@ -572,6 +575,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                                  (int(time.time()), row["id"]))
             job.state = "running" if data.action == "start" else data.action
             job.answer = data.answer if data.action == "complete" else ""
+            if data.action == "failed" and data.reason:
+                job.failure = CHECK_ERRORS[data.reason]
             job.expires = int(time.monotonic()) + 300
         return {"ok": True}
 

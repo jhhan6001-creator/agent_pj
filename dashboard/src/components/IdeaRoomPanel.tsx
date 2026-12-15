@@ -12,6 +12,9 @@ import AiWorking from "./AiWorking";
 import { PersonalGlyph } from "./AiSignals";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
+const stamp = (iso: string) => new Date(iso).toLocaleString("ko-KR", {
+  timeZone: "Asia/Seoul", month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit",
+});
 const MAX_FILES = 6;
 const MAX_BYTES = 15 * 1024 * 1024;
 const ACCEPT = ".png,.jpg,.jpeg,.gif,.webp,.pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.hwp,.hwpx,.txt,.md,.csv";
@@ -86,7 +89,7 @@ function Composer({ projectId, room, toast, onDone }: { projectId: string; room:
     try {
       const payload = await Promise.all(files.map(async (f) => ({ name: f.name, data_url: await readAsDataUrl(f) })));
       const r = await api.addIdeaNote(projectId, { text: text.trim(), files: payload });
-      toast(r.digesting ? "올렸습니다. 내 AI가 정리합니다. PC 알림에서 실행을 승인하세요." : "올렸습니다. 내 AI를 연결하면 정리할 수 있습니다.", "ok");
+      toast(r.digesting ? "올렸습니다. 내 AI가 정리합니다." : "올렸습니다. 내 AI를 연결하면 정리할 수 있습니다.", "ok");
       setText(""); setFiles([]); onDone();
     } catch (e: any) { toast(e.message, "err"); } finally { setBusy(false); }
   };
@@ -127,13 +130,14 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload }: {
   const images = n.files.filter((f) => f.kind === "image");
   const docs = n.files.filter((f) => f.kind !== "image");
   return (
-    <li className="space-y-2 px-4 py-3">
+    <li id={`opinion-${n.id}`} className="idea-event scroll-mt-20 space-y-2 px-4 py-4">
       <div className="flex items-baseline gap-2 text-sm">
         <span className="font-medium text-zinc-100">{n.author_name || n.author_email}</span>
-        <span className="text-xs text-zinc-500">{fmtAgo(n.created_at)}</span>
+        <time className="text-xs text-zinc-400" dateTime={n.created_at}>{stamp(n.created_at)}</time>
+        <span className="mono text-zinc-400">#{n.id}</span>
         {(n.mine || canModerate) && (
           <button className="ml-auto text-zinc-500 hover:text-rose-300" aria-label="의견 지우기"
-            onClick={() => act(() => api.deleteIdeaNote(projectId, n.id), "지웠습니다.")}><Trash2 className="h-4 w-4" /></button>
+            onClick={() => window.confirm("팀 의견 기록에서 이 글을 삭제할까요?") && act(() => api.deleteIdeaNote(projectId, n.id), "지웠습니다.")}><Trash2 className="h-4 w-4" /></button>
         )}
       </div>
       {n.body && <p className="whitespace-pre-wrap text-sm text-zinc-200">{n.body}</p>}
@@ -156,7 +160,7 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload }: {
       )}
       {n.status === "running" && <AiWorking projectId={projectId} source="personal" who={n.mine ? "" : n.author_name || "팀원"}
         title={n.mine ? "내 AI가 의견을 정리하는 중" : "올린 분의 개인 AI가 의견을 정리하는 중"} events={progress} since={since}
-        hint="PC 알림에서 실행을 승인하면 시작합니다" />}
+        hint="수동 승인 모드에서는 PC의 Connect 알림을 확인하세요" />}
       {n.status === "done" && n.digest && (
         <div className="rounded-sm border border-line bg-ink-950 px-3 py-2">
           <div className="mb-1 flex items-center gap-1.5 text-xs text-zinc-400"><PersonalGlyph size={14} state="done" title="개인 AI가 작성" />
@@ -168,7 +172,7 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload }: {
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className={n.status === "error" ? "text-rose-300" : "text-zinc-400"}>
             {n.status === "error" ? `정리 실패: ${n.error}` : n.mine ? "아직 정리 전입니다." : "올린 분의 개인 AI로 정리를 기다립니다."}</span>
-          {n.mine && <button className="btn-ghost px-2 py-1 text-xs" onClick={() => act(() => api.digestIdeaNote(projectId, n.id), "내 AI로 정리를 시작했습니다. PC 알림에서 승인하세요.")}>
+          {n.mine && <button className="btn-ghost px-2 py-1 text-xs" onClick={() => act(() => api.digestIdeaNote(projectId, n.id), "내 AI로 정리를 시작했습니다.")}>
             <RefreshCw className="h-3.5 w-3.5" />내 AI로 정리</button>}
         </div>
       )}
@@ -183,11 +187,25 @@ function DraftCard({ projectId, room, progress, toast, reload }: { projectId: st
   const [pick, setPick] = useState<number | null>(null);
   const [since, setSince] = useState(() => Date.now());
   const shown: IdeaDraft | undefined = done.find((d) => d.id === pick) ?? done[0];
-  const fresh = (room?.notes.length ?? 0) - (done[0]?.note_count ?? 0);
+  const [feedback, setFeedback] = useState("");
+  const [sending, setSending] = useState(false);
+  const fresh = shown?.note_ids?.length
+    ? (room?.notes ?? []).filter(n => !shown.note_ids.includes(n.id)).length
+    : (room?.notes.length ?? 0) - (shown?.note_count ?? 0);
   const start = async () => {
+    if (sending || running) return;
+    setSending(true);
     setSince(Date.now());
-    try { await api.ideaDraft(projectId); toast("내 AI로 제안서 초안을 씁니다. PC 알림에서 실행을 승인하세요.", "ok"); reload(); }
-    catch (e: any) { toast(e.message, "err"); }
+    try {
+      await api.ideaDraft(projectId, feedback.trim(), done[0]?.id);
+      setFeedback("");
+      setPick(null);
+      toast("팀 의견을 모아 제안서를 작성합니다.", "ok");
+      reload();
+    } catch (e: any) {
+      toast(e.message, "err");
+      reload();
+    } finally { setSending(false); }
   };
   return (
     <Card title="제안서 초안" right={
@@ -197,52 +215,106 @@ function DraftCard({ projectId, room, progress, toast, reload }: { projectId: st
             {done.map((d) => <option key={d.id} value={d.id}>v{d.version}</option>)}
           </select>
         )}
-        <button className="btn-primary px-3 py-1.5 text-sm" disabled={!!running || !room?.my_llm.ready} onClick={start}
+        {!done.length && <button className="btn-primary px-3 py-1.5 text-sm" disabled={sending || !!running || !room?.my_llm.ready} onClick={start}
           title={room?.my_llm.ready ? "" : room?.my_llm.label}>
-          <Sparkles className="h-4 w-4" />{done.length ? "새 의견 반영해 다시 쓰기" : "내 AI로 초안 쓰기"}</button>
+          <Sparkles className="h-4 w-4" />내 AI로 초안 쓰기</button>}
       </div>}>
       <div className="space-y-3 px-5 py-4">
+        {(room?.notes.length ?? 0) > 100 && <p className="text-xs text-zinc-400">긴 토론은 내 AI가 여러 번 나눠 정리할 수 있습니다.</p>}
+
         {running && <AiWorking projectId={projectId} source="personal" who={running.author_email === room?.me ? "" : running.author_name || "팀원"} title={`${running.author_name || "팀원"}님의 개인 AI가 제안서를 쓰는 중`} events={progress}
-          since={Math.min(since, Date.parse(running.created_at) || since)} hint="PC 알림에서 실행을 승인하면 시작합니다" />}
+          since={Math.min(since, Date.parse(running.created_at) || since)} hint="수동 승인 모드에서는 PC의 Connect 알림을 확인하세요" />}
         {failed && !running && <p className="text-sm text-rose-300">마지막 작성 실패: {failed.error}</p>}
         {shown ? (
           <>
             <div className="flex flex-wrap items-center gap-x-3 text-xs text-zinc-400">
               <span>v{shown.version} · {shown.author_name || shown.author_email} · {PROVIDER[shown.provider] || "개인 AI"}</span>
-              <span>의견 {shown.note_count}개 반영 · {fmtAgo(shown.finished_at || shown.created_at)}</span>
+              <span>의견 {shown.note_count}개 참조 · {fmtAgo(shown.finished_at || shown.created_at)}</span>
               {fresh > 0 && <span className="text-amber-300/90">새 의견 {fresh}개 미반영</span>}
             </div>
+            {!!shown.note_ids?.length && <details className="text-xs text-zinc-400">
+              <summary className="cursor-pointer">이 버전에 사용한 의견 보기</summary>
+              <ul className="mt-2 space-y-1">
+                {shown.note_ids.map(id => {
+                  const note = room?.notes.find(n => n.id === id);
+                  return <li key={id}>{note ? <button className="block w-full truncate text-left hover:text-emerald-300"
+                    onClick={() => document.getElementById(`opinion-${id}`)?.scrollIntoView({ block: "center" })}>
+                    #{id} {note.author_name || note.author_email} · {note.body || note.files[0]?.name}
+                  </button> : `#${id} 삭제된 의견`}</li>;
+                })}
+              </ul>
+            </details>}
             <div className="markdown max-h-[640px] overflow-y-auto text-sm"><ReactMarkdown remarkPlugins={[remarkGfm]}>{shown.content_md}</ReactMarkdown></div>
           </>
         ) : !running && <p className="text-sm text-zinc-400">아직 초안이 없습니다. 의견이 모이면 내 AI로 초안을 쓰세요.</p>}
+        {done.length > 0 && <>
+          <ol className="space-y-2 border-t border-line pt-3" aria-label="제안서 수정 대화">
+            {[...done].reverse().map(d => <li key={d.id} className="space-y-1 text-sm">
+              {d.feedback && <p className="whitespace-pre-wrap break-words text-zinc-200">
+                <b>{d.author_name || d.author_email}</b> · {d.feedback}
+              </p>}
+              <button className="text-left text-emerald-300 hover:underline" onClick={() => setPick(d.id)}>
+                {PROVIDER[d.provider] || "개인 AI"} · v{d.version} 열기 · {stamp(d.created_at)}
+              </button>
+            </li>)}
+          </ol>
+          {shown?.id !== done[0].id
+            ? <button className="btn-ghost" onClick={() => setPick(null)}>최신 제안서로 돌아가서 수정</button>
+            : <div className="space-y-2">
+              <textarea className="input min-h-20" value={feedback} disabled={sending || !!running} maxLength={2000}
+                onChange={e => setFeedback(e.target.value)} aria-label="제안서 수정 요청"
+                placeholder="예: 3번 의견의 발열 우려를 반영하고, 검증 방법 두 가지를 비교해 줘." />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs text-zinc-400">수정 요청과 새 버전은 팀에 공유됩니다.</span>
+                <button className="btn-primary" disabled={sending || !!running || !room?.my_llm.ready} onClick={start}>
+                  {feedback.trim() ? "수정 요청 보내기" : "팀 의견 반영해 다시 쓰기"}
+                </button>
+              </div>
+            </div>}
+        </>}
+        {failed?.feedback && !running && <button className="btn-ghost" onClick={() => setFeedback(failed.feedback)}>실패한 요청 불러오기</button>}
         <LlmLine room={room} />
       </div>
     </Card>
   );
 }
 
-export default function IdeaRoomPanel({ projectId, tick, progress, toast }: { projectId: string; tick: number; progress: BusEvent[]; toast: Toast }) {
+export default function IdeaRoomPanel({ projectId, tick, progress, toast, archived }: { archived?: boolean; projectId: string; tick: number; progress: BusEvent[]; toast: Toast }) {
   const [room, setRoom] = useState<IdeaRoom | null>(null);
-  const load = useCallback(() => { api.ideaRoom(projectId).then(setRoom).catch(() => undefined); }, [projectId]);
+  const sequence = useRef(0);
+  const [loadError, setLoadError] = useState(false);
+  const load = useCallback(() => {
+    const current = ++sequence.current;
+    api.ideaRoom(projectId).then(data => {
+      if (current === sequence.current) { setRoom(data); setLoadError(false); }
+    }).catch(() => { if (current === sequence.current) setLoadError(true); });
+  }, [projectId]);
   useEffect(() => { load(); }, [load, tick]);
   // 정리 · 작성 중에는 이벤트를 놓쳐도 끝을 알 수 있게 5초마다 다시 읽는다
   const busy = !!room && (room.notes.some((n) => n.status === "running") || room.drafts.some((d) => d.status === "running"));
   useEffect(() => { if (!busy) return; const t = window.setInterval(load, 5000); return () => window.clearInterval(t); }, [busy, load]);
-  return (
+  if (loadError && !room) return <button className="btn-ghost" onClick={load}>팀 의견을 불러오지 못했습니다 · 다시 시도</button>;
+  if (archived && !room?.notes.length && !room?.drafts.length) return null;
+  const content = (
     <div className="space-y-4">
+      {loadError && <button className="btn-ghost" onClick={load}>최신 의견 다시 불러오기</button>}
       <Steps room={room} />
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <DraftCard projectId={projectId} room={room} progress={progress} toast={toast} reload={load} />
-        <Card title="과제 자유의견" right={<span className="text-xs font-normal text-zinc-400">누구나 · 그림 · 문서 · PPT · PDF</span>}>
+        <Card title="과제 자유의견" right={<span className="text-xs font-normal text-zinc-400">팀 기록 · {room?.notes.length ?? 0}개</span>}>
           <Composer projectId={projectId} room={room} toast={toast} onDone={load} />
           {room && room.notes.length === 0 && <p className="px-4 py-6 text-center text-sm text-zinc-400">첫 의견을 올려 아이디어를 키워 보세요.</p>}
-          <ul className="divide-y divide-line">
-            {[...(room?.notes ?? [])].reverse().map((n) => (
+          <ol className="idea-history divide-y divide-line" aria-label="시간순 팀 의견">
+            {(room?.notes ?? []).map((n) => (
               <NoteItem key={n.id} n={n} projectId={projectId} progress={progress} canModerate={!!room?.can_moderate} toast={toast} reload={load} />
             ))}
-          </ul>
+          </ol>
         </Card>
       </div>
     </div>
   );
+  return archived ? <details>
+    <summary className="cursor-pointer py-3 text-sm text-zinc-300">아이디어방 기록 · 의견 {room?.notes.length}개</summary>
+    {content}
+  </details> : content;
 }

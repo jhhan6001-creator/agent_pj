@@ -167,6 +167,7 @@ export interface IdeaNote {
   created_at: string; digested_at: string; mine: boolean;
 }
 export interface IdeaDraft {
+  feedback: string; base_id: number | null; note_ids: number[];
   id: number; author_email: string; author_name: string; content_md: string; provider: string;
   status: "running" | "done" | "error"; error: string; note_count: number; created_at: string; finished_at: string; version?: number;
 }
@@ -749,7 +750,8 @@ export const api = {
     req<{ ok: boolean; id: number; digesting: boolean }>("POST", `/api/projects/${enc(projectId)}/idea/notes`, body),
   digestIdeaNote: (projectId: string, id: number) => req("POST", `/api/projects/${enc(projectId)}/idea/notes/${id}/digest`),
   deleteIdeaNote: (projectId: string, id: number) => req("DELETE", `/api/projects/${enc(projectId)}/idea/notes/${id}`),
-  ideaDraft: (projectId: string) => req<{ ok: boolean; id: number }>("POST", `/api/projects/${enc(projectId)}/idea/drafts`),
+  ideaDraft: (projectId: string, feedback = "", base_id?: number) =>
+    req<{ ok: boolean; id: number }>("POST", `/api/projects/${enc(projectId)}/idea/drafts`, { feedback, base_id }),
   promoteWith: (projectId: string, body: { track_type: string; run_research: boolean; project_code: string; brief_updates: Partial<Brief> }) =>
     req<{ status: string }>("POST", `/api/projects/${enc(projectId)}/promote`, body),
 };

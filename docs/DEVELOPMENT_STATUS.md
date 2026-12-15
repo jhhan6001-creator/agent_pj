@@ -2,6 +2,11 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-15 · Codex · Platform 1.13.0 / Connect 0.10.2
+
+기준 1a0f1fb. 자유의견 시간순 기록, 초안 수정 대화, 개인 AI 대기 처리 및 등록별 동의, 사용자 표기, 서울 시계와 공통 테마. GitHub Actions에서 Chrome 390px·1440px 의견 목록과 수정 요청 기초 동작을 모의 검증했다. 실제 팀원 계정과 Windows 구독 응답은 확인이 필요하다.
+Linear 공개 페이지(1440px)에서 관찰한 짙은 표면 #08090a, 선 #23252a 및 흰색 8%, 안쪽 상단 4% 반사, 4·6·8·12px 반경과 제목 자간을 dashboard/rdax-theme.json에 반영했다. 대시보드 본문은 한국어 가독성을 위해 Pretendard를 사용한다.
+
 ## 2026-12-14 KST · Claude Code · AX 코어 엔진과 내 AI 동작 표시 (Platform 1.12.0 / Engine 2.6.1)
 
 브랜치 `claude/project-thread-v4a5yw`, 기준 커밋 `fc9e266`(main, PR 46), 이후 main `f5f222e`(PR 48, Engine 2.6.0)을 합쳐 Engine 번호를 2.6.1로 다시 매겼다. Connect 0.10.1 그대로. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.12.0, [Engine 이력](CHANGELOG_ENGINE.md) 2.6.1, [모션 기준](UI_MOTION.md) 1.12.0.

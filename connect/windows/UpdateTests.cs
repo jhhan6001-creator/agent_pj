@@ -25,6 +25,12 @@ internal static class ConnectUpdateTests {
               !Updater.ShouldRunAutomatically(true, true, false, now, now) &&
               !Updater.ShouldRunAutomatically(true, true, true, now, now.AddMinutes(5)),
               "automatic check respects preference, pending work and retry delay");
+        var axJob = new Reply { ax = true, kind = "ask" };
+        Check(axJob.CanUseAxConsent(true) && !axJob.CanUseAxConsent(false) &&
+              !new Reply { kind = "ask" }.CanUseAxConsent(true) &&
+              !new Reply { ax = true, kind = "check", check = true }.CanUseAxConsent(true) &&
+              !new Reply { ax = true, kind = "login" }.CanUseAxConsent(true),
+              "only AX tasks can use explicit registration consent");
         var data = File.ReadAllBytes(args[0]);
         var version = AssemblyName.GetAssemblyName(args[0]).Version;
         var info = new Reply {
@@ -42,11 +48,11 @@ internal static class ConnectUpdateTests {
         string work = Path.Combine(Path.GetTempPath(), "rdax-connect-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
         try {
-            foreach (var name in new[] { "device.bin", "server.txt", "cli.txt", "RD-AX Connect.exe" })
+            foreach (var name in new[] { "device.bin", "server.txt", "cli.txt", "trust-ax.bin", "RD-AX Connect.exe" })
                 File.WriteAllText(Path.Combine(work, name), name);
             Check(RegistrationFiles.Reset(work) && !File.Exists(Path.Combine(work, "device.bin")) &&
                 !File.Exists(Path.Combine(work, "server.txt")) && !File.Exists(Path.Combine(work, "cli.txt")) &&
-                File.Exists(Path.Combine(work, "RD-AX Connect.exe")), "reset connection files without removing the app");
+                !File.Exists(Path.Combine(work, "trust-ax.bin")) && File.Exists(Path.Combine(work, "RD-AX Connect.exe")), "reset connection files without removing the app");
             if (Environment.OSVersion.Platform == PlatformID.Win32NT) {
                 var source = File.ReadAllBytes(args[1]);
                 var sourceInfo = new Reply {

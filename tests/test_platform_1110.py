@@ -184,3 +184,47 @@ def test_dashboard_drops_external_chat_buttons_and_adds_ai_indicator():
     assert "\"Grade " not in research and "A등급" in research
     cc = (src / "components" / "CharacterCustomizer.tsx").read_text(encoding="utf-8")
     assert "createPortal" in cc
+
+
+def test_revision_uses_team_history_and_rejects_stale_edit(client):
+    pid = "idea_revise"
+    client.engine.bb.get_project(pid, "의견을 반영한 제안서")
+    prompts = give_pc(client, KIM)
+    url = f"/api/projects/{pid}/idea"
+    first = client.post(url + "/notes", headers=LEAD_H, json={"text": "발열 검증"}).json()["id"]
+    assert client.post(url + "/drafts", headers=KIM_H).is_success
+    room = wait(client, pid, LEAD_H, lambda x: x["drafts"][0]["status"] == "done")
+    parent = room["drafts"][0]["id"]
+    assert room["notes"][0]["id"] == first
+    client.post(url + "/notes", headers=LEAD_H, json={"text": "온도 센서 추가"})
+    revision = {"base_id": parent, "feedback": "시험 조건을 구체화해 줘"}
+    assert client.post(url + "/drafts", headers=KIM_H, json=revision).is_success
+    room = wait(client, pid, LEAD_H, lambda x: x["drafts"][0]["status"] == "done")
+    assert [d["version"] for d in room["drafts"]] == [2, 1]
+    assert room["drafts"][0]["feedback"] == revision["feedback"]
+    assert room["drafts"][0]["note_ids"] == [n["id"] for n in room["notes"]]
+    assert all(phrase in prompts[-1] for phrase in ("발열 검증", "온도 센서 추가", "합성 제안서", revision["feedback"]))
+    assert client.post(url + "/drafts", headers=KIM_H, json=revision).status_code == 409
+
+
+def test_long_discussion_includes_newest_opinion():
+    notes = [{"id": n, "body": f"본문{n} " + "가" * 4000, "digest": f"정리{n} " + "나" * 2000} for n in range(80)]
+    prompt = build_draft_prompt("제목", "개요" * 3000, notes, "이전 초안" * 1600, "최신 요청")
+    assert len(prompt) <= 30000
+    assert all(f"본문{n} " in prompt and f"정리{n} " in prompt for n in range(80))
+    assert "최신 요청" in prompt and "이전 초안" in prompt
+
+
+def test_large_team_history_is_batched_on_same_subscription(client):
+    pid = "idea_batches"
+    client.engine.bb.get_project(pid, "여러 의견")
+    prompts = give_pc(client, KIM)
+    store = client.app.state.idea_store
+    for i in range(300):
+        store.add_note(pid, KIM, "김연구", f"의견-{i} " + "가" * 300, [])
+    assert client.post(f"/api/projects/{pid}/idea/drafts", headers=KIM_H).is_success
+    room = wait(client, pid, LEAD_H, lambda x: x["drafts"][0]["status"] == "done")
+    assert room["drafts"][0]["note_count"] == 300
+    assert len(prompts) == 9
+    assert "의견-299 " in prompts[-2] and "팀 의견 묶음" in prompts[-1]
+    assert all(len(p) <= 30000 for p in prompts)
