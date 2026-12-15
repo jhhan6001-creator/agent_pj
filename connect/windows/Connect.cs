@@ -67,6 +67,17 @@ internal sealed class AccountItem {
     [DataMember] public string plan = "";
     [DataMember] public string method = "";
     [DataMember] public string version = "";
+    [DataMember(EmitDefaultValue=false)] public ModelItem[] models;
+}
+
+// Connect 0.10.4: models this ChatGPT sign-in can use, as the official `codex app-server` model/list reports them.
+[DataContract]
+internal sealed class ModelItem {
+    [DataMember] public string id;
+    [DataMember] public string label = "";
+    [DataMember] public string[] efforts = new string[0];
+    [DataMember] public string default_effort = "";
+    [DataMember] public bool is_default;
 }
 
 [DataContract]
@@ -774,10 +785,11 @@ internal sealed class ConnectWindow : Form {
 
     // Values from the server are only accepted from this fixed list (the dashboard offers the same list).
     static string SafeModel(string value) {
-        return Regex.IsMatch(value ?? "", @"^(gpt-[0-9.]+|opus|sonnet|haiku)$") ? value : "";
+        // 0.10.4: Codex 모델 이름은 PC 의 model/list 목록에서 온다(예: gpt-5.4-mini). 글자 · 숫자 · 점 · 하이픈만.
+        return Regex.IsMatch(value ?? "", @"^[a-z0-9][a-z0-9.\-]{0,40}$") ? value : "";
     }
     static string SafeEffort(string value) {
-        return Regex.IsMatch(value ?? "", @"^(low|medium|high|xhigh|max)$") ? value : "";
+        return Regex.IsMatch(value ?? "", @"^(none|minimal|low|medium|high|xhigh|max)$") ? value : "";
     }
     static string Choice(Reply item) {
         string m = SafeModel(item.model), e = SafeEffort(item.effort);
@@ -1422,7 +1434,7 @@ internal static class LocalCodex {
             string login = Invoke(exe, cwd, "login status", null, 10000, extraEnv: Env, anyExit: true, cancel: cancel);
             if (!Regex.IsMatch(login, @"(?im)^Logged in using ChatGPT\s*$")) throw new ChatGptLoginRequired();
             string choice = (model.Length > 0 ? "-m " + model + " " : "") +
-                (effort.Length > 0 ? "-c model_reasoning_effort=" + (effort == "xhigh" || effort == "max" ? "high" : effort) + " " : "");
+                (effort.Length > 0 ? "-c model_reasoning_effort=" + effort + " " : ""); // 서버는 그 모델이 알린 값만 보낸다
             Invoke(exe, cwd, "exec --json --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check " +
                 "--sandbox read-only --disable shell_tool --disable hooks --disable multi_agent " +
                 "-c forced_login_method=chatgpt -c web_search=disabled -c project_doc_max_bytes=0 " + choice +
@@ -1565,7 +1577,7 @@ internal static class ClaudeLogin {
 }
 
 // Connect 0.10.0: the official Codex app-server (JSON-RPC over stdio) of the unmodified CLI. Used only for
-// account/read (account e-mail and plan) and the ChatGPT device-code sign-in. Requests are fixed strings built here;
+// account/read (account e-mail and plan), model/list (0.10.4) and the ChatGPT device-code sign-in. Requests are fixed strings built here;
 // nothing from the server is passed to Codex. Credential files are never opened by this app.
 [DataContract]
 internal sealed class RpcAccount {
@@ -1575,8 +1587,26 @@ internal sealed class RpcAccount {
 }
 
 [DataContract]
+internal sealed class RpcEffort {
+    [DataMember] public string reasoningEffort;
+}
+
+[DataContract]
+internal sealed class RpcModel {
+    [DataMember] public string id;
+    [DataMember] public string model;
+    [DataMember] public string displayName;
+    [DataMember] public bool hidden;
+    [DataMember] public bool isDefault;
+    [DataMember] public string defaultReasoningEffort;
+    [DataMember] public RpcEffort[] supportedReasoningEfforts;
+}
+
+[DataContract]
 internal sealed class RpcBody {
     [DataMember] public RpcAccount account;
+    [DataMember] public RpcModel[] data;
+    [DataMember] public string nextCursor;
     [DataMember] public string type;
     [DataMember] public string loginId;
     [DataMember] public string verificationUrl;
@@ -1601,6 +1631,7 @@ internal sealed class CodexServer : IDisposable {
     readonly System.Diagnostics.Process process;
     Task<string> reading;
     int next = 1;
+    int maxLine = 65536;
 
     public CodexServer(string exe) {
         var start = new System.Diagnostics.ProcessStartInfo(exe, "app-server") {
@@ -1632,7 +1663,7 @@ internal sealed class CodexServer : IDisposable {
         string line = reading.Result;
         reading = null;
         if (line == null) throw new EndOfStreamException();
-        if (line.Length > 65536) return new RpcMessage();
+        if (line.Length > maxLine) return new RpcMessage();
         try {
             using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(line)))
                 return (RpcMessage)new DataContractJsonSerializer(typeof(RpcMessage)).ReadObject(stream) ?? new RpcMessage();
@@ -1660,6 +1691,35 @@ internal sealed class CodexServer : IDisposable {
     public RpcAccount Account() {
         var m = Call("account/read", "{\"refreshToken\":false}", 20000);
         return m.result == null ? null : m.result.account;
+    }
+
+    // Connect 0.10.4: 이 ChatGPT 로그인으로 쓸 수 있는 모델. 숨김 모델은 빼고, 이름 · 노력 정도는 안전한 값만 남긴다.
+    public ModelItem[] Models() {
+        var list = new System.Collections.Generic.List<ModelItem>();
+        string cursor = null;
+        maxLine = 2 * 1024 * 1024; // 모델 설명이 길어 한 줄이 64KB 를 넘을 수 있다
+        try {
+            for (int page = 0; page < 4 && list.Count < 30; page++) {
+                var r = Call("model/list", cursor == null ? "{\"limit\":50}" : "{\"limit\":50,\"cursor\":\"" + cursor + "\"}", 20000).result;
+                if (r == null || r.data == null) break;
+                foreach (var m in r.data) {
+                    if (m == null || m.hidden || list.Count >= 30) continue;
+                    string id = m.model ?? m.id ?? "";
+                    if (!Regex.IsMatch(id, @"^[a-z0-9][a-z0-9.\-]{0,40}$") || list.Exists(x => x.id == id)) continue;
+                    string label = Regex.Replace(m.displayName ?? "", @"[\x00-\x1f<>""\\]", "").Trim();
+                    var efforts = new System.Collections.Generic.List<string>();
+                    foreach (var e in m.supportedReasoningEfforts ?? new RpcEffort[0])
+                        if (e != null && Regex.IsMatch(e.reasoningEffort ?? "", @"^(none|minimal|low|medium|high|xhigh|max)$") &&
+                            !efforts.Contains(e.reasoningEffort)) efforts.Add(e.reasoningEffort);
+                    string def = m.defaultReasoningEffort ?? "";
+                    list.Add(new ModelItem { id = id, label = label.Length > 60 ? label.Substring(0, 60) : label,
+                        efforts = efforts.ToArray(), default_effort = efforts.Contains(def) ? def : "", is_default = m.isDefault });
+                }
+                cursor = r.nextCursor;
+                if (cursor == null || !Regex.IsMatch(cursor, @"^[A-Za-z0-9_=+/.:-]{1,512}$")) break;
+            }
+        } finally { maxLine = 65536; }
+        return list.ToArray();
     }
 
     public Login StartDeviceLogin() {
@@ -1693,10 +1753,19 @@ internal sealed class CodexServer : IDisposable {
     }
 
     public static RpcAccount ReadAccount(string exe) {
+        ModelItem[] models;
+        return ReadAccount(exe, out models);
+    }
+
+    // 0.10.4: 같은 app-server 한 번으로 계정과 모델 목록을 함께 읽는다. 모델 목록을 못 읽으면 null(서버가 고정 목록 사용).
+    public static RpcAccount ReadAccount(string exe, out ModelItem[] models) {
+        models = null;
         try {
             using (var server = new CodexServer(exe)) {
                 server.Initialize();
-                return server.Account();
+                var account = server.Account();
+                try { models = server.Models(); } catch { models = null; }
+                return account;
             }
         } catch { return null; }
     }
@@ -1751,7 +1820,9 @@ internal static class Accounts {
             item.method = item.logged_in ? "chatgpt" : "";
             if (item.logged_in) {
                 // Connect 0.10.0: 공식 app-server 의 account/read 로 ChatGPT 계정 이메일 · 요금제를 읽는다
-                var account = CodexServer.ReadAccount(exe);
+                ModelItem[] models;
+                var account = CodexServer.ReadAccount(exe, out models);
+                if (models != null && models.Length > 0) item.models = models;
                 if (account != null && account.type == "chatgpt") {
                     string email = account.email ?? "";
                     if (email.Length <= 254 && Regex.IsMatch(email, @"^[^@\s""]+@[^@\s""]+$")) item.account = email;

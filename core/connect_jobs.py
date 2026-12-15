@@ -96,6 +96,15 @@ class ModelChoice(BaseModel):
     effort: str = Field(default="", max_length=16)
 
 
+class ModelEntry(BaseModel):
+    """Connect 0.10.4: `codex app-server` model/list 한 줄. 서버가 다시 한 번 걸러 저장한다(ai_prefs.clean_catalog)."""
+    id: str = Field(max_length=64)
+    label: str = Field(default="", max_length=120)
+    efforts: list[str] = Field(default_factory=list, max_length=16)
+    default_effort: str = Field(default="", max_length=16)
+    is_default: bool = False
+
+
 class AccountItem(BaseModel):
     provider: str = Field(max_length=16)
     installed: bool = False
@@ -104,6 +113,7 @@ class AccountItem(BaseModel):
     plan: str = Field(default="", max_length=64)
     method: str = Field(default="", max_length=64)
     version: str = Field(default="", max_length=64)
+    models: list[ModelEntry] = Field(default_factory=list, max_length=60)
 
 
 class AccountReport(BaseModel):

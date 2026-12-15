@@ -2,6 +2,17 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-15 KST · Claude Code · GPT 모델 목록을 내 PC의 Codex에서 받아 오기 (Platform 1.17.1 / Connect 0.10.4)
+
+브랜치 `claude/project-thread-b700ps`, 기준 커밋 `09645ba`(main, PR 54 · Platform 1.17.0). Engine 2.6.1 그대로. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.17.1, [Connect 이력](CHANGELOG_CONNECT.md) 0.10.4.
+
+- 사용자 질문: 내 AI 연결에서 ChatGPT 구독 모델이 왜 GPT-5.5뿐인지. 원인은 `core/ai_prefs.py` `MODEL_OPTIONS`의 고정 목록(1.9.0). 사용자가 「PC에서 받아 오기」를 골랐다.
+- 변경 범위: `connect/windows/Connect.cs`(`CodexServer.Models()` = app-server `model/list`, 계정 읽기와 같은 app-server 한 번, `AccountItem.models`, `SafeModel` · `SafeEffort` 확대, Codex 노력 정도 깎기 제거), `core/connect_jobs.py`(`ModelEntry`), `core/ai_prefs.py`(`clean_catalog` · `options_for` · `AiPrefs.catalog/options`, `connect_device_accounts.models` 열 ALTER 기본 빈 값, 모델별 노력 정도 검사), `core/connect_devices.py`(`model_options`를 사용자별로), 대시보드 `ModelPicker` · `api/client.ts`. 이전 행 · 0.10.3 이하 Connect는 빈 값 → 고정 목록.
+- 자동: 루트 `python -m pytest -q` 384 passed(Linux Python 3.13, 새 `tests/test_platform_1171.py` 5개; `test_platform_1160.py`의 버전 고정 검사는 versions.toml과 package.json 일치 검사로 바꿈). dashboard `npm ci` · `npm run build` 성공, dist 갱신. Connect.cs를 Mono `mcs -langversion:5`(Install.cmd와 같은 참조)로 컴파일 성공. 새 코드에 C# 6 문법 없음(Roslyn csc 검사는 하지 않음).
+- 실제 Codex 확인: 이 환경의 Codex CLI 0.177.4(로그아웃)에 Mono로 빌드한 `CodexServer.Models()`를 붙여 12개 모델(gpt-6.3-astra 기본 · gpt-6.x · gpt-5.6-x · gpt-5.5)과 모델별 노력 정도를 받는 것 확인. 로그아웃이라 `Accounts.Codex`는 목록을 보내지 않음(의도). `ultra` · `persistent` 노력 정도는 이 화면이 다루지 않아 뺐다.
+- 미검증: 실제 ChatGPT 로그인 상태에서 요금제별 목록(로그인 후 목록이 달라지는지), 사용자 PC Codex 0.175.0의 `model/list` 응답, Windows csc 컴파일과 트레이 업데이트 0.10.3 → 0.10.4, 고른 새 모델로 실제 AX 실행, 운영 배포.
+- 다음 행동: 병합 · 배포 후 /health 1.17.1 → PC 트레이 「업데이트 확인」으로 0.10.4 → 내 AI 연결 › GPT 카드 「사용 모델」에 여러 모델과 「내 PC의 Codex가 … 알려 준 모델」 문구가 보이는지 → 다른 모델 · 노력 정도로 응답 확인. 목록이 안 바뀌면 PC Codex를 `npm i -g @openai/codex`로 올린 뒤 다시 확인.
+
 ## 2026-12-15 KST · Claude Code · 1.17.0 통합 (멀티 디바이스 + 모바일 개편 + UI 전면 개편)
 
 브랜치 `claude/project-thread-8qw268`, 기준 커밋 `8ffd840`(main, PR 53). 사용자 요청으로 PR 54(멀티 디바이스), PR 55(`docs/mobile-ui-ux-overhaul` `cbbe096`, 모바일 개편), 대시보드 UI/UX 전면 개편(`claude/project-thread-n5d1xc` `29416e2`)을 한 브랜치로 합치고 Platform 1.16.0 → **1.17.0**으로 올렸다. 1.16.0은 배포되지 않았다. Engine 2.6.1 · Connect 0.10.3 그대로. 아래 두 항목이 각 작업의 기록이다.
