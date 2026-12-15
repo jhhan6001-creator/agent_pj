@@ -245,8 +245,11 @@ class Engine:
         self.memory = ProjectMemory(settings, self.llm, self.bb, self.ax, self.graph)
         # Engine 2.5: 실시간 의도 반영 + 개인별 '오늘 할 일 / 일정 비서'
         from .daily_assistant import DailyAssistant
+        # Engine 2.6: 계정·접속 관제 + 로컬 DB/멀티모달 파이프라인 모니터링 + 저활용 영역 자동 진단
+        from .system_monitor import SystemMonitor
 
         self.daily = DailyAssistant(self)
+        self.monitor = SystemMonitor(self)
         self.router.memory_fn = self.memory.build_context_block
         self.runner.memory_fn = self.memory.build_context_block
         self.runner.ontology_sink = self._sync_schematic_to_ontology
@@ -406,6 +409,12 @@ class Engine:
 
     async def close(self) -> None:
         await self.drain_background(timeout=5.0)
+        if getattr(self, "monitor", None) is not None:
+            try:
+                self.monitor.flush_all()
+                self.monitor.close()
+            except Exception:  # noqa: BLE001
+                pass
         if self.mcp is not None:
             await self.mcp.close()
 
