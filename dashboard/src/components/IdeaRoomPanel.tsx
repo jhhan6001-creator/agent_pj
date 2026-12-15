@@ -89,7 +89,7 @@ function Composer({ projectId, room, toast, onDone }: { projectId: string; room:
     try {
       const payload = await Promise.all(files.map(async (f) => ({ name: f.name, data_url: await readAsDataUrl(f) })));
       const r = await api.addIdeaNote(projectId, { text: text.trim(), files: payload });
-      toast(r.digesting ? "올렸습니다. 내 AI가 정리합니다. PC 알림에서 실행을 승인하세요." : "올렸습니다. 내 AI를 연결하면 정리할 수 있습니다.", "ok");
+      toast(r.digesting ? "올렸습니다. 내 AI가 정리합니다." : "올렸습니다. 내 AI를 연결하면 정리할 수 있습니다.", "ok");
       setText(""); setFiles([]); onDone();
     } catch (e: any) { toast(e.message, "err"); } finally { setBusy(false); }
   };
@@ -160,7 +160,7 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload }: {
       )}
       {n.status === "running" && <AiWorking projectId={projectId} source="personal" who={n.mine ? "" : n.author_name || "팀원"}
         title={n.mine ? "내 AI가 의견을 정리하는 중" : "올린 분의 개인 AI가 의견을 정리하는 중"} events={progress} since={since}
-        hint="PC 알림에서 실행을 승인하면 시작합니다" />}
+        hint="수동 승인 모드에서는 PC의 Connect 알림을 확인하세요" />}
       {n.status === "done" && n.digest && (
         <div className="rounded-sm border border-line bg-ink-950 px-3 py-2">
           <div className="mb-1 flex items-center gap-1.5 text-xs text-zinc-400"><PersonalGlyph size={14} state="done" title="개인 AI가 작성" />
@@ -172,7 +172,7 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload }: {
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className={n.status === "error" ? "text-rose-300" : "text-zinc-400"}>
             {n.status === "error" ? `정리 실패: ${n.error}` : n.mine ? "아직 정리 전입니다." : "올린 분의 개인 AI로 정리를 기다립니다."}</span>
-          {n.mine && <button className="btn-ghost px-2 py-1 text-xs" onClick={() => act(() => api.digestIdeaNote(projectId, n.id), "내 AI로 정리를 시작했습니다. PC 알림에서 승인하세요.")}>
+          {n.mine && <button className="btn-ghost px-2 py-1 text-xs" onClick={() => act(() => api.digestIdeaNote(projectId, n.id), "내 AI로 정리를 시작했습니다.")}>
             <RefreshCw className="h-3.5 w-3.5" />내 AI로 정리</button>}
         </div>
       )}
@@ -220,8 +220,10 @@ function DraftCard({ projectId, room, progress, toast, reload }: { projectId: st
           <Sparkles className="h-4 w-4" />내 AI로 초안 쓰기</button>}
       </div>}>
       <div className="space-y-3 px-5 py-4">
+        {(room?.notes.length ?? 0) > 100 && <p className="text-xs text-zinc-400">긴 토론은 내 AI가 여러 번 나눠 정리할 수 있습니다.</p>}
+
         {running && <AiWorking projectId={projectId} source="personal" who={running.author_email === room?.me ? "" : running.author_name || "팀원"} title={`${running.author_name || "팀원"}님의 개인 AI가 제안서를 쓰는 중`} events={progress}
-          since={Math.min(since, Date.parse(running.created_at) || since)} hint="PC 알림에서 실행을 승인하면 시작합니다" />}
+          since={Math.min(since, Date.parse(running.created_at) || since)} hint="수동 승인 모드에서는 PC의 Connect 알림을 확인하세요" />}
         {failed && !running && <p className="text-sm text-rose-300">마지막 작성 실패: {failed.error}</p>}
         {shown ? (
           <>
@@ -230,6 +232,18 @@ function DraftCard({ projectId, room, progress, toast, reload }: { projectId: st
               <span>의견 {shown.note_count}개 참조 · {fmtAgo(shown.finished_at || shown.created_at)}</span>
               {fresh > 0 && <span className="text-amber-300/90">새 의견 {fresh}개 미반영</span>}
             </div>
+            {!!shown.note_ids?.length && <details className="text-xs text-zinc-400">
+              <summary className="cursor-pointer">이 버전에 사용한 의견 보기</summary>
+              <ul className="mt-2 space-y-1">
+                {shown.note_ids.map(id => {
+                  const note = room?.notes.find(n => n.id === id);
+                  return <li key={id}>{note ? <button className="block w-full truncate text-left hover:text-emerald-300"
+                    onClick={() => document.getElementById(`opinion-${id}`)?.scrollIntoView({ block: "center" })}>
+                    #{id} {note.author_name || note.author_email} · {note.body || note.files[0]?.name}
+                  </button> : `#${id} 삭제된 의견`}</li>;
+                })}
+              </ul>
+            </details>}
             <div className="markdown max-h-[640px] overflow-y-auto text-sm"><ReactMarkdown remarkPlugins={[remarkGfm]}>{shown.content_md}</ReactMarkdown></div>
           </>
         ) : !running && <p className="text-sm text-zinc-400">아직 초안이 없습니다. 의견이 모이면 내 AI로 초안을 쓰세요.</p>}

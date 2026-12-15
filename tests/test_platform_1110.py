@@ -213,3 +213,18 @@ def test_long_discussion_includes_newest_opinion():
     assert len(prompt) <= 30000
     assert all(f"본문{n} " in prompt and f"정리{n} " in prompt for n in range(80))
     assert "최신 요청" in prompt and "이전 초안" in prompt
+
+
+def test_large_team_history_is_batched_on_same_subscription(client):
+    pid = "idea_batches"
+    client.engine.bb.get_project(pid, "여러 의견")
+    prompts = give_pc(client, KIM)
+    store = client.app.state.idea_store
+    for i in range(300):
+        store.add_note(pid, KIM, "김연구", f"의견-{i} " + "가" * 300, [])
+    assert client.post(f"/api/projects/{pid}/idea/drafts", headers=KIM_H).is_success
+    room = wait(client, pid, LEAD_H, lambda x: x["drafts"][0]["status"] == "done")
+    assert room["drafts"][0]["note_count"] == 300
+    assert len(prompts) == 9
+    assert "의견-299 " in prompts[-2] and "팀 의견 묶음" in prompts[-1]
+    assert all(len(p) <= 30000 for p in prompts)

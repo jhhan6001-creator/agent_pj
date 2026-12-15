@@ -7,15 +7,16 @@
           "800": "#1d1f27",
           "850": "#15161c",
           "900": "#101116",
-          "950": "#090a0d"
+          "950": "#08090a"
         },
         "line": {
-          "DEFAULT": "#2a2c35",
+          "DEFAULT": "#23252a",
           "strong": "#414551",
-          "inspect": "#343641"
+          "inspect": "#343641",
+          "reflect": "rgb(255 255 255 / 0.08)"
         },
         "zinc": {
-          "100": "#f3f4f8",
+          "100": "#f7f8f8",
           "200": "#e1e3eb",
           "300": "#cdd0da",
           "400": "#aaadba",
@@ -23,27 +24,53 @@
         }
       },
       "boxShadow": {
-        "surface": "inset 0 1px 0 rgb(255 255 255 / 0.045), 0 4px 14px rgb(0 0 0 / 0.12)",
+        "surface": "inset 0 0 0 1px rgb(255 255 255 / 0.03), inset 0 1px 0 rgb(255 255 255 / 0.04), 0 4px 4px rgb(0 0 0 / 0.1)",
         "control": "inset 0 1px 0 rgb(255 255 255 / 0.1), 0 1px 3px rgb(0 0 0 / 0.18)",
         "float": "inset 0 1px 0 rgb(255 255 255 / 0.07), 0 14px 48px rgb(0 0 0 / 0.4)"
       },
       "borderRadius": {
-        "sm": "5px",
-        "DEFAULT": "7px",
-        "md": "9px",
-        "lg": "12px"
+        "sm": "4px",
+        "DEFAULT": "6px",
+        "md": "8px",
+        "lg": "12px",
+        "xl": "20px"
       },
       "letterSpacing": {
-        "heading": "-0.028em",
-        "reading": "-0.008em"
+        "heading": "-0.01em",
+        "reading": "-0.005em"
       },
       "lineHeight": {
-        "reading": "1.65",
+        "reading": "1.5",
         "heading": "1.32"
       },
       "spacing": {
         "panel": "1.25rem",
         "control": "0.5rem"
+      },
+      "fontSize": {
+        "display": [
+          "44px",
+          {
+            "lineHeight": "44px",
+            "fontWeight": "590",
+            "letterSpacing": "-0.01em"
+          }
+        ],
+        "section": [
+          "32px",
+          {
+            "lineHeight": "40px",
+            "fontWeight": "590",
+            "letterSpacing": "-0.005em"
+          }
+        ],
+        "body": [
+          "16px",
+          {
+            "lineHeight": "24px",
+            "fontWeight": "400"
+          }
+        ]
       }
     }
   }

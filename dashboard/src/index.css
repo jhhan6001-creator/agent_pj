@@ -18,7 +18,7 @@ body { font-family: theme("fontFamily.sans"); background: theme("colors.ink.950"
 @layer components {
   .card { @apply min-w-0 rounded-lg border border-line bg-ink-850 shadow-surface; }
   .card-h, .sec-h, .page-t, h1, h2, h3 { @apply tracking-heading leading-heading; }
-  .card-h { @apply flex-wrap rounded-t-lg py-2; }
+  .card-h { @apply flex-wrap rounded-t-lg border-t border-t-line-reflect py-2; }
   .btn, .input { @apply shadow-control; }
   .btn-ghost:hover { @apply border-line-strong; }
   .idea-event { @apply relative ml-5 border-l border-line-strong pl-panel; overflow-wrap: anywhere; }

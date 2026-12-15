@@ -1,52 +1,35 @@
-name: Check typography and idea room layout
+name: Build dashboard for idea room PR
 on:
   push:
     branches: [codex/idea-room-history-1215]
     paths: ['.github/workflows/idea-room-build-once.yml']
 permissions:
-  contents: read
+  contents: write
 jobs:
-  typography:
-    permissions: {}
+  bundle:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 8
     steps:
-      - run: |
-          npm install --no-save playwright@1.56.1
-          node <<'JS'
-          const {chromium} = require('playwright');
-          (async () => {
-            const browser = await chromium.launch({channel:'chrome'});
-            try {
-              const page = await browser.newPage({viewport:{width:1440,height:900}});
-              const response = await page.goto('https://linear.app/', {waitUntil:'domcontentloaded', timeout:30000});
-              console.log('Reference status',response.status());
-              await page.waitForTimeout(2000);
-              const result = await page.evaluate(() => {
-                const styles = Array.from(document.querySelectorAll('html,body,main,h1,h2,p,button,a,section,article,div')).filter(x=>x.offsetWidth>0).map(x=>getComputedStyle(x));
-                const colors = key => {
-                  const frequencies = new Map();
-                  for (const style of styles) {
-                    const value = style[key];
-                    if (value === 'rgba(0, 0, 0, 0)' || value === 'none' || value === '0px') continue;
-                    if (key==='borderTopColor' && style.borderTopWidth==='0px') continue;
-                    frequencies.set(value, (frequencies.get(value)||0)+1);
-                  }
-                  return [...frequencies].sort((a,b)=>b[1]-a[1]).slice(0,6);
-                };
-                const typography = ['html','body','h1','h2','main p','nav a'].map(key=>{
-                  const node=document.querySelector(key);
-                  if(!node)return null;
-                  const s=getComputedStyle(node);
-                  return [key,s.backgroundColor,s.color,s.fontSize,s.fontWeight,s.lineHeight,s.letterSpacing];
-                });
-                return {typography,background:colors('backgroundColor'),stroke:colors('borderTopColor'),shadow:colors('boxShadow'),radius:colors('borderRadius')};
-              });
-              console.log('MEASURED',JSON.stringify(result));
-            } finally {await browser.close()}
-          })();
-          JS
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci && npm run build
+        working-directory: dashboard
+      - name: Save only the generated bundle on this branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -- dashboard/dist
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Build dashboard for the shared idea room'
+          gh auth setup-git
+          git push origin HEAD:refs/heads/codex/idea-room-history-1215
   layout:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
