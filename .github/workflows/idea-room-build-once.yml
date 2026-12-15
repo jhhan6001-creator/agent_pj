@@ -1,14 +1,54 @@
-name: Build dashboard for idea room PR
+name: Check typography and idea room layout
 on:
   push:
     branches: [codex/idea-room-history-1215]
     paths: ['.github/workflows/idea-room-build-once.yml']
 permissions:
-  contents: write
+  contents: read
 jobs:
-  bundle:
+  typography:
+    permissions: {}
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 3
+    steps:
+      - run: |
+          npm install --no-save playwright@1.56.1
+          node <<'JS'
+          const {chromium} = require('playwright');
+          (async () => {
+            const browser = await chromium.launch({channel:'chrome'});
+            try {
+              const page = await browser.newPage({viewport:{width:1440,height:900}});
+              const response = await page.goto('https://linear.app/', {waitUntil:'domcontentloaded', timeout:30000});
+              console.log('Reference status',response.status());
+              await page.waitForTimeout(2000);
+              const result = await page.evaluate(() => {
+                const styles = Array.from(document.querySelectorAll('html,body,main,h1,h2,p,button,a,section,article,div')).filter(x=>x.offsetWidth>0).map(x=>getComputedStyle(x));
+                const colors = key => {
+                  const frequencies = new Map();
+                  for (const style of styles) {
+                    const value = style[key];
+                    if (value === 'rgba(0, 0, 0, 0)' || value === 'none' || value === '0px') continue;
+                    if (key==='borderTopColor' && style.borderTopWidth==='0px') continue;
+                    frequencies.set(value, (frequencies.get(value)||0)+1);
+                  }
+                  return [...frequencies].sort((a,b)=>b[1]-a[1]).slice(0,6);
+                };
+                const typography = ['html','body','h1','h2','main p','nav a'].map(key=>{
+                  const node=document.querySelector(key);
+                  if(!node)return null;
+                  const s=getComputedStyle(node);
+                  return [key,s.backgroundColor,s.color,s.fontSize,s.fontWeight,s.lineHeight,s.letterSpacing];
+                });
+                return {typography,background:colors('backgroundColor'),stroke:colors('borderTopColor'),shadow:colors('boxShadow'),radius:colors('borderRadius')};
+              });
+              console.log('MEASURED',JSON.stringify(result));
+            } finally {await browser.close()}
+          })();
+          JS
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -16,14 +56,41 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-      - run: npm ci && npm run build
-        working-directory: dashboard
-      - name: Save only the generated bundle on this branch
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - working-directory: dashboard
         run: |
-          git add -- dashboard/dist
-          if git diff --cached --quiet; then exit 0; fi
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Build dashboard for the shared idea room'
-          gh auth setup-git
-          git push origin HEAD:refs/heads/codex/idea-room-history-1215
+          npm ci
+          npm install --no-save playwright@1.56.1
+          echo '<meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="/room.tsx"></script>' > room.html
+          cat > room.tsx <<'TS'
+          import React from 'react'
+          import {createRoot} from 'react-dom/client'
+          import Room from './src/components/IdeaRoomPanel'
+          import Clock from './src/components/SeoulClock'
+          import {api} from './src/api/client'
+          import './src/index.css'
+          const note = {id:1,author_name:'김연구',created_at:new Date().toISOString(),status:'done',body:'의견 예시',digest:'핵심 의견 정리',provider:'codex',files:[]}
+          const draft = {...note,version:1,note_count:1,note_ids:[1],content_md:'# 초안',feedback:''}
+          api.ideaRoom = async () => ({my_llm:{ready:true,label:'김연구의 GPT'},notes:[note,{...note,id:2}],drafts:[draft],me:'test',can_moderate:false})
+          api.ideaDraft = async (_,feedback,id) => { window.sent=[feedback,id]; return {ok:true,id:2} }
+          createRoot(document.getElementById('root')).render(<><Clock/><Room projectId="example" tick={0} progress={[]} toast={()=>{}}/></>)
+          TS
+          npm run dev -- --port 5173 &
+          sleep 4
+          node <<'JS'
+          const {chromium} = require('playwright');
+          (async () => {
+            const browser = await chromium.launch({channel:'chrome'});
+            try {
+              for (const width of [390,1440]) {
+                const p = await browser.newPage({viewport:{width,height:900}});
+                p.on('pageerror',e=>console.log(e.message));
+                await p.goto('http://localhost:5173/room.html');
+                await p.getByLabel('제안서 수정 요청').fill('발열 위험 검토');
+                await p.getByText('수정 요청 보내기').click();
+                const data = await p.evaluate(()=>[window.sent,document.documentElement.scrollWidth,document.querySelectorAll('.idea-event').length,document.querySelector('time').textContent]);
+                console.log('CHECK',width,JSON.stringify(data));
+                if(data[0][0]!=='발열 위험 검토'||data[0][1]!==1||data[1]>width||data[2]!==2) throw Error('layout or revision failed');
+              }
+            } finally { await browser.close() }
+          })();
+          JS
