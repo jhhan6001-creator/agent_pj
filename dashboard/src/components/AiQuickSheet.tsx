@@ -40,7 +40,7 @@ export default function AiQuickSheet({ onOpenFull }: { onOpenFull: () => void })
   return (
     <>
       <button onClick={() => setOpen(true)} aria-label={`내 AI 연결: ${view.label}`}
-        className="touch flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-line-strong px-2 text-xs text-zinc-200 active:bg-press">
+        className="touch flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-line-strong px-2 text-xs text-zinc-200 active:bg-press">
         <span className="font-mono text-[0.7rem] font-semibold tracking-tight text-zinc-300">AI</span>{dot}
         <span className="max-w-[5.5rem] truncate">{view.kind === "online" || view.kind === "offline" ? view.host : view.kind === "none" ? "PC 없음" : view.kind === "expired" ? "세션 만료" : view.kind === "loading" ? "…" : view.kind === "forbidden" ? "권한 없음" : "확인"}</span>
       </button>
@@ -68,7 +68,7 @@ export default function AiQuickSheet({ onOpenFull }: { onOpenFull: () => void })
                 <span className={`text-sm ${d.online ? "text-[#67D4D9]" : "text-zinc-400"}`}>{d.online ? "온라인" : "오프라인"}</span>
               </div>
               <div className="text-xs text-zinc-400">Connect v{d.version} · 마지막 확인 {fmtAgo(new Date(d.seen * 1000).toISOString())}{data?.route === d.id ? " · AX 작업에 사용 중" : ""}</div>
-              <div className="flex min-h-[44px] items-center rounded-sm border border-line px-3 text-sm">
+              <div className="flex min-h-[44px] items-center rounded-md border border-line px-3 text-sm">
                 {d.job ? <span className="inline-flex items-center gap-1.5 text-zinc-200"><ProviderMark provider={d.job.provider} size={16} />{d.job.provider === "claude" ? "Claude" : "GPT"}{d.job.kind === "login" ? " 로그인" : d.job.kind === "status" ? " 계정 확인" : d.job.check ? " 응답 확인" : ""} · {JOB[d.job.state] ?? d.job.state}</span>
                   : <span className="text-zinc-400">대기열 비어 있음</span>}
               </div>

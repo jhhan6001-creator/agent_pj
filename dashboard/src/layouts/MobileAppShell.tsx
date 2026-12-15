@@ -85,7 +85,7 @@ function QuickAdd({ projects, toast, onChanged, go }: {
   return (
     <>
       <button aria-label="빠른 입력" onClick={() => setMode("menu")}
-        className="fixed right-4 z-30 flex h-12 w-12 items-center justify-center rounded-sm bg-[#FAFAFA] text-[#09090B] shadow-lg active:bg-zinc-300"
+        className="fixed right-4 z-30 flex h-12 w-12 items-center justify-center rounded-md bg-[#FAFAFA] text-[#09090B] shadow-lg active:bg-zinc-300"
         style={{ bottom: "calc(var(--tabbar-h) + 1rem)" }}>
         <Plus className="h-6 w-6" />
       </button>

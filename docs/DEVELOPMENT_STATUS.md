@@ -2,6 +2,17 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-15 KST · Claude Code · 대시보드 UI/UX 전면 개편 (Platform 1.16.0)
+
+브랜치 `claude/project-thread-n5d1xc`, 기준 커밋 `8ffd840`(main, PR 53 · Platform 1.15.0). Engine 2.6.1 · Connect 0.10.3 그대로. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.16.0, [모션 기준](UI_MOTION.md) 1.16.0.
+
+- 사용자 요청: [UI 인수인계 안내](AGENT_UI_HANDOFF_GUIDE.md) → [전면 개편 지시서](UI_UX_DESIGN_OVERHAUL_PROMPT.md) 순서로 읽고 dashboard 전면 개편(6단계 글자 위계, 라운드 · 4단 표면 · 벤토, 절제된 Teal 글로우, 부드러운 이동), 브랜드 에셋 · fx 컴포넌트 활용, 현황 홈 오늘 할 일(Engine 2.5), 과제 스튜디오 회로도 · 시뮬레이터 · 실험 시트(Engine 2.4), 관리자 시스템 관제 4탭(Engine 2.6). 백엔드는 고치지 않는다.
+- 변경 범위: dashboard만(`rdax-theme.json`, `tailwind.config.js`, `styles/design-tokens.css`, `index.css`, `main.tsx`, 새 `lib/motionFeatures.ts` · `components/SegTabs.tsx` · `DailyBriefingCard.tsx` · `EngineeringStudio.tsx` · `AdminMonitor.tsx`, `AppShell` · `ui.tsx` · `StatusHome` · `MobileStatusHome` · `AttentionList` · `OnboardingCard` · `ArtifactStudio` · `AdminConsole` · `PipelineImprovePage` · `ScheduleCalendarPage` · `ProjectWorkspace` · `Workspace` · `LivePipeline` · `fx/SpotlightCard` · `api/client.ts` 타입과 호출 추가) + 버전 파일. `core/` · `agents/` · `connect/`는 `core/versions.toml` 번호 외 변경 없음. 새 의존성 `motion` 15.
+- 자동: 루트 `python -m pytest -q` 367 passed(Linux Python 3.13, 기준선 361 + 새 `tests/test_platform_1160.py` 6개). dashboard `npm ci` · `tsc -b` · `npm run build` 성공, dist 갱신.
+- 모의 실행: `run.py --mode api --mock` + Playwright 응답 가로채기(합성 과제 4 · 아이디어방 2 · 브리핑 · 관제 4종 응답, 모의 엔진으로 만든 실제 회로도 svg · 시뮬레이터 html · 실험 xlsx)로 1440px · 390px 확인. 가로 넘침 0, 콘솔 오류 0. 시뮬레이터는 서버와 같은 CSP 샌드박스에서 실행됨. axe WCAG 2.2 AA: 현황 · 과제 · 공학 스튜디오 · 관제 4탭 · 달력 · 내 AI 연결에서 라이브 오피스 캐릭터 겹침 target-size(기존) 1건만. 탭 방향키 순환, 모션 감소 최종 상태 확인. 화면은 프로젝트 파일 `ui-ux/platform_1_16/`.
+- 미검증: 실제 서버 데이터(관제 집계 · 브리핑 실데이터량), 실제 Windows 브라우저 · 폰 · 화면 낭독기, 실제 Engine 2.4 실모델 산출물의 다양한 회로도 크기, 운영 배포.
+- 다음 행동: 병합 · 배포 후 /health 1.16.0 → 관리자 계정으로 지식·기준 관리 → 시스템 관제 4탭이 실제 값으로 차는지, 현황 홈 「오늘 할 일」에 자연어로 일정 한 줄 등록 → 달력 반영, 회로도가 있는 과제의 스펙 탭에서 시뮬레이터 실행 확인.
+
 ## 2026-12-15 KST · Claude Code · 모션 구현 규약과 대표 인터랙션 (Platform 1.15.0)
 
 브랜치 `claude/project-thread-0e5lhk`(PR 51 병합 뒤 main에서 다시 시작), 기준 커밋 `210185e`(main, Platform 1.14.0). Engine 2.6.1 · Connect 0.10.3 그대로. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.15.0, [모션 기준](UI_MOTION.md) 1.15.0, [화면 점검 기록](UI_REVIEW_1_15.md).

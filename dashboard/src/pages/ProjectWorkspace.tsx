@@ -8,6 +8,7 @@ import { useIsMobile } from "../hooks/useIsMobile";
 import { MemoSheet } from "../components/MobileBottomSheet";
 import { api, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type Project, type TrackInfo } from "../api/client";
 import { BriefView, EvidenceTable, TrackStepper } from "../components/Workspace";
+import { SegTabs } from "../components/SegTabs";
 import { Card, Empty, SignalBadge } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import ExternalWorkBar from "../components/ExternalWorkBar";
@@ -111,7 +112,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             </span>
           )}
           {project?.channel_name && <span className="text-sm text-zinc-400">{project.channel_name}</span>}
-          {info?.project_code && <span className="num text-sm text-zinc-400">{info.project_code}</span>}
+          {info?.project_code && <span className="chip num font-mono">{info.project_code}</span>}
         </div>
         <p className="page-d">{incubating ? "의견과 자료를 모아 제안서로 키우는 아이디어방" : "개요서 · 근거 · 산출물 · AI 분석 흐름"}
           {project?.bottleneck_tag && <span className={`bn-tag ml-2 ${project.bottleneck_alert === "red" ? "bn-tag-red" : ""}`}>{project.bottleneck_tag}</span>}</p>
@@ -164,10 +165,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         </Card>
       )}
 
-      <div className="flex flex-wrap items-center gap-1 border-b border-line pb-2">
-        {subs.filter((s) => s.show).map((s) => (
-          <button key={s.id} onClick={() => setSub(s.id)} className={`seg ${curSub === s.id ? "seg-on" : ""}`}>{s.label}</button>
-        ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <SegTabs label="과제 화면" value={curSub} onChange={setSub} items={subs.filter((s) => s.show).map((s) => ({ id: s.id, label: s.label }))} />
         {!incubating && can("approve_gates") && (
           <select className="input ml-auto w-48 py-1 text-xs" value={info?.track_type ?? ""} title="트랙 변경 (이후 실행부터 적용)"
             onChange={(e) => act(() => api.setTrack(projectId, e.target.value), "트랙을 바꿨습니다. 다음 실행부터 적용됩니다.")}>

@@ -297,7 +297,7 @@ function AdvancedSettings({ toast, revision }: { toast: Toast; revision: number 
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-6 py-4">
           <div className="flex items-center gap-2">
             <span className="text-xs text-zinc-400">기본 구독</span>
-            <div className="flex rounded-sm border border-line p-0.5">
+            <div className="flex rounded-md border border-line p-0.5">
               <button className={`seg touch ${!c?.preferred_engine ? "seg-on" : ""}`} onClick={() => setEngine("")} title="요청한 모델과 같은 회사 구독을 먼저, 없으면 연결된 구독을 씁니다">자동</button>
               {(["codex", "gemini"] as HostedEngine[]).map((e) => (
                 <button key={e} className={`seg touch ${c?.preferred_engine === e ? "seg-on" : ""}`} onClick={() => setEngine(e)}>{ENGINE_SHORT[e]}</button>

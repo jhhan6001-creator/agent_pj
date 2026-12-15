@@ -23,18 +23,18 @@ export default function OnboardingCard({ onNewIdea, compact = false }: { onNewId
       action: <a className="btn-ghost" href="#models">내 AI 연결 열기</a> },
   ];
   return (
-    <section className="rise border-b border-line" aria-labelledby="onboarding-title">
+    <section className="rise panel overflow-hidden" aria-labelledby="onboarding-title">
       <div className="sec-h">
         <span id="onboarding-title">처음 오셨나요? 이렇게 시작하세요</span>
         <button className="btn-ghost ml-auto px-2 py-1 text-xs" onClick={close} aria-label="첫 사용 안내 닫고 다시 보지 않기">
           <X className="h-3.5 w-3.5" />다시 보지 않기
         </button>
       </div>
-      <div className={`grid divide-line ${compact ? "divide-y" : "md:grid-cols-[1fr_1fr_1fr] md:divide-x max-md:divide-y"}`}>
+      <div className={`grid gap-3 p-4 ${compact ? "" : "md:grid-cols-3"}`}>
         {steps.map((s) => (
-          <div key={s.title} className="flex flex-col gap-2 px-5 py-4">
+          <div key={s.title} className="tile flex flex-col gap-2">
             {!compact && <div className="mb-1">{s.art}</div>}
-            <h3 className="text-base font-semibold text-zinc-100">{s.title}</h3>
+            <h3 className="t-card">{s.title}</h3>
             <p className="readable text-sm text-zinc-400">{s.body}</p>
             {s.action && <div className="mt-auto pt-1">{s.action}</div>}
           </div>

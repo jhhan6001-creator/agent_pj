@@ -34,7 +34,7 @@ function Body({ draft, setDraft, toast }: { draft: UiPrefs; setDraft: (p: UiPref
         <div className="grid grid-cols-4 gap-2 max-md:grid-cols-2">
           {PRESETS.map((p) => (
             <button key={p} onClick={() => setDraft({ ...draft, preset: p })} aria-pressed={draft.preset === p}
-              className={`touch flex flex-col items-center gap-1 rounded-sm border px-2 py-2 text-xs transition-colors ${
+              className={`touch flex flex-col items-center gap-1 rounded-md border px-2 py-2 text-xs transition-colors ${
                 draft.preset === p ? "border-brand text-zinc-100" : "border-line text-zinc-400 hover:border-line-strong"}`}>
               <svg viewBox="-40 -48 80 54" width={80} height={54} aria-hidden>
                 {[-22, 0, 22].map((dx, i) => {
@@ -54,7 +54,7 @@ function Body({ draft, setDraft, toast }: { draft: UiPrefs; setDraft: (p: UiPref
         <div className="no-scrollbar flex gap-1 overflow-x-auto pb-1" role="tablist" aria-label="에이전트 선택">
           {OFFICE_AGENTS.map((a) => (
             <button key={a.id} role="tab" aria-selected={agent === a.id} onClick={() => setAgent(a.id)}
-              className={`touch flex shrink-0 flex-col items-center rounded-sm border px-1.5 pt-1 text-xs ${
+              className={`touch flex shrink-0 flex-col items-center rounded-md border px-1.5 pt-1 text-xs ${
                 agent === a.id ? "border-brand text-zinc-100" : "border-line text-zinc-400"}`}>
               <svg viewBox="-18 -46 36 50" width={30} height={42} aria-hidden>
                 <Character meta={a} preset={draft.preset} {...lookOf(a, draft.agents[a.id])} state="working" uid={`tab-${a.id}`} />
@@ -75,7 +75,7 @@ function Body({ draft, setDraft, toast }: { draft: UiPrefs; setDraft: (p: UiPref
               <div className="flex flex-wrap gap-1.5">
                 {PALETTE.map((c) => (
                   <button key={c} onClick={() => patch({ color: c === meta.color ? "" : c })} aria-label={`색 ${c}`} aria-pressed={look.color === c}
-                    className={`h-8 w-8 rounded-sm border ${look.color === c ? "border-white" : "border-line"}`} style={{ background: c }} />
+                    className={`h-8 w-8 rounded-md border ${look.color === c ? "border-white" : "border-line"}`} style={{ background: c }} />
                 ))}
               </div>
             </div>
@@ -84,7 +84,7 @@ function Body({ draft, setDraft, toast }: { draft: UiPrefs; setDraft: (p: UiPref
               <div className="flex flex-wrap gap-1.5">
                 {Object.entries(ACCESSORY_LABEL).map(([k, label]) => (
                   <button key={k || "none"} onClick={() => patch({ accessory: k })} aria-pressed={look.accessory === k}
-                    className={`touch rounded-sm border px-2.5 py-1 text-sm ${look.accessory === k ? "border-brand text-zinc-100" : "border-line text-zinc-400"}`}>{label}</button>
+                    className={`touch rounded-md border px-2.5 py-1 text-sm ${look.accessory === k ? "border-brand text-zinc-100" : "border-line text-zinc-400"}`}>{label}</button>
                 ))}
               </div>
             </div>
@@ -137,7 +137,7 @@ export default function CharacterCustomizer({ open, onClose, mobile, toast }: { 
       <div role="dialog" aria-label="캐릭터 꾸미기" className="modal-in flex max-h-[90vh] w-[760px] max-w-full flex-col border border-line-inspect bg-ink-900">
         <div className="flex h-12 shrink-0 items-center border-b border-line px-5">
           <span className="text-base font-semibold text-zinc-100">캐릭터 꾸미기</span>
-          <button className="ml-auto rounded-sm p-1 text-zinc-400 hover:bg-ink-800" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
+          <button className="ml-auto rounded-md p-1 text-zinc-400 hover:bg-ink-800" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto"><Body draft={draft} setDraft={setDraft} toast={toast} /></div>
         <div className="shrink-0 border-t border-line px-5 py-3">{footer}</div>

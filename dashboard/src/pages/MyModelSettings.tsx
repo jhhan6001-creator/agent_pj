@@ -85,7 +85,7 @@ export function PersonalKeys({ toast }: { toast: Toast }) {
                 onClick={() => test(c.provider)}>{testing === c.provider ? "확인 중…" : "연결 테스트"}</button>
               <button className="btn-ghost shrink-0 px-2 py-0.5 text-xs" disabled={c.provider === "anthropic"}
                 onClick={() => act(() => api.putLLM({ provider: c.provider, is_active: !c.is_active }), c.is_active ? "껐습니다. 팀 공용 키를 씁니다." : "켰습니다.")}>{c.is_active ? "끄기" : "켜기"}</button>
-              <button className="shrink-0 rounded-sm p-1 text-zinc-400 hover:bg-ink-800 hover:text-danger" aria-label={`${c.provider_label} 키 삭제`}
+              <button className="shrink-0 rounded-md p-1 text-zinc-400 hover:bg-ink-800 hover:text-danger" aria-label={`${c.provider_label} 키 삭제`}
                 onClick={() => act(() => api.deleteLLM(c.provider), "삭제했습니다.")}><Trash2 className="h-4 w-4" /></button>
             </div>
           ))}

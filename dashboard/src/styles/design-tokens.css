@@ -49,7 +49,7 @@
   --chart-run: theme("colors.run");
   --chart-warn: theme("colors.warn");
   --chart-danger: theme("colors.danger");
-  --chart-neutral: #8B8F9C;
+  --chart-neutral: #8C97AA;
   --chart-baseline: theme("colors.line.strong");
 
   /* 1.14.0 모션 토큰 — 즉시~150ms(입력·행·탭) · 150ms(툴팁·상태) · 메뉴 250/150ms · 패널 400/250ms */
@@ -67,6 +67,51 @@
   --move-menu: 4px;
   --move-panel: 16px;
 
+  /* ================================================================ 1.16.0 디자인 시스템 v2 (UI_UX_DESIGN_OVERHAUL_PROMPT 2장)
+     값의 원본은 tailwind(rdax-theme.json · tailwind.config.js). 여기서는 theme() 로 읽어 CSS 변수로 노출한다. */
+  /* 4단 다크 서피스: 캔버스 → 사이드바 → 표면1(카드) → 표면2(호버 · 입력) → 표면3(팝오버 · 모달) */
+  --bg-canvas: theme("colors.ink.950");
+  --bg-sidebar: theme("colors.ink.900");
+  --surface-1: theme("colors.ink.850");
+  --surface-2: theme("colors.ink.800");
+  --surface-3: theme("colors.ink.700");
+  --surface-glass: rgb(16 20 32 / 0.72);
+  /* 경계 · 상단 반사광 */
+  --border-subtle: rgb(255 255 255 / 0.07);
+  --border-default: rgb(255 255 255 / 0.11);
+  --border-strong: rgb(255 255 255 / 0.18);
+  --border-glow-teal: rgb(1 178 186 / 0.45);
+  --edge-highlight: inset 0 1px 0 rgb(255 255 255 / 0.07);
+  /* 텍스트 4단 */
+  --text-strong: theme("colors.fg.strong");
+  --text-primary: theme("colors.fg.DEFAULT");
+  --text-secondary: theme("colors.fg.muted");
+  --text-muted: theme("colors.fg.subtle");
+  /* 절제된 그라데이션 · 글로우 — 활성 메뉴 · 주 버튼 · 실행 중 상태 · 차트 채움에만. 본문 글자에는 쓰지 않는다 */
+  --brand-teal: #01B2BA;
+  --brand-teal-bright: #22D3EE;
+  --grad-brand: linear-gradient(135deg, #01B2BA 0%, #22D3EE 100%);
+  --grad-surface-hero: radial-gradient(80% 120% at 12% 0%, rgb(1 178 186 / 0.14) 0%, rgb(33 21 84 / 0.16) 45%, rgb(16 20 32 / 0) 100%);
+  --grad-card-active: linear-gradient(135deg, rgb(1 178 186 / 0.14) 0%, rgb(16 20 32 / 0.92) 60%);
+  --glow-teal-sm: 0 0 12px rgb(1 178 186 / 0.28), 0 0 2px rgb(34 211 238 / 0.45);
+  --glow-teal-md: 0 4px 20px rgb(1 178 186 / 0.22), 0 0 0 1px rgb(1 178 186 / 0.35);
+  --glow-danger-sm: 0 0 12px rgb(233 79 69 / 0.30);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 24px -8px rgb(0 0 0 / 0.45);
+  --shadow-modal: 0 24px 64px -12px rgb(0 0 0 / 0.72), 0 0 0 1px rgb(255 255 255 / 0.10);
+  /* 동심원 라운드: 구역 16 · 카드 12 · 컨트롤 8 · 배지 6 */
+  --radius-section: 16px;
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --radius-chip: 6px;
+  /* 모션 v2: 즉각 140 · 상태 220 · 등장 280(퇴장 180) · 채움 650 */
+  --dur-tap: 140ms;
+  --dur-state: 220ms;
+  --dur-enter: 280ms;
+  --dur-exit: 180ms;
+  --dur-fill: 650ms;
+  --ease-tap: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-state: cubic-bezier(0.16, 1, 0.3, 1);
+
   /* Typography (#4 OFL Webfonts) */
   --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -75,6 +120,6 @@
   --illust-width: 160px;
   --illust-height: 120px;
   --illust-stroke: 1.5px;
-  --illust-color: #71717A;
+  --illust-color: #8C97AA;
   --illust-accent: #01B2BA;
 }

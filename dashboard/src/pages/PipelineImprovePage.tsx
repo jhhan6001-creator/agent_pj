@@ -5,6 +5,7 @@ import { api, fmtAgo, type ImproveKpis, type Improvement, type Project } from ".
 import { Card, Empty, Kpi, PageHeader } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import AdminConsole from "./AdminConsole";
+import { SegTabs } from "../components/SegTabs";
 
 type Sec = "inbox" | "ops";
 const BUCKETS: { id: string; label: string; hint: string }[] = [
@@ -55,7 +56,7 @@ export default function PipelineImprovePage({ projects, tick, toast, reloadProje
   };
   const secs: { id: Sec; label: string; show: boolean }[] = [
     { id: "inbox", label: "AI 품질 개선 대기함", show: can("manage_rules") },
-    { id: "ops", label: "자료 오류 점검 · 비용 · 권한", show: can("view_rag_map") || can("view_api_costs") || can("manage_users_permissions") },
+    { id: "ops", label: "시스템 관제 · 자료 · 비용 · 권한", show: can("view_rag_map") || can("view_api_costs") || can("manage_users_permissions") },
   ];
   const cur = secs.find((s) => s.id === sec && s.show)?.id ?? secs.find((s) => s.show)?.id ?? "inbox";
   const ev = kpis?.evidence;
@@ -64,7 +65,7 @@ export default function PipelineImprovePage({ projects, tick, toast, reloadProje
     <div className="space-y-5">
       <PageHeader title="지식·기준 관리" desc="반복되는 보완 요청을 묶어 기준 개선안 제안 · 팀장 승인 시 반영" />
       {kpis && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
           <Kpi label="기술 검토 1차 완료율 (30일)" value={pct(kpis.first_pass_rate)} sub={`검토 ${kpis.reviewed_tasks}건 기준`} />
           <Kpi label="근거 등급 A/B 비율" value={pct(ev?.ab_ratio)} sub={`A ${ev?.A ?? 0} · B ${ev?.B ?? 0} · C ${ev?.C ?? 0}`} />
           <Kpi label="문헌 DB 인용률" value={pct(kpis.rag_citation_rate)} sub={`AI 분석 작업 ${kpis.agent_tasks}건 중`} />
@@ -72,11 +73,8 @@ export default function PipelineImprovePage({ projects, tick, toast, reloadProje
             sub={`개선안 ${kpis.approved_improvements} · 설계·검토 기준 ${kpis.approved_rules}`} />
         </div>
       )}
-      <div className="flex flex-wrap gap-1 border-b border-line pb-2">
-        {secs.filter((s) => s.show).map((s) => (
-          <button key={s.id} className={`seg ${cur === s.id ? "seg-on" : ""}`} onClick={() => setSec(s.id)}>{s.label}</button>
-        ))}
-      </div>
+      <SegTabs label="지식·기준 관리 구역" value={cur} onChange={setSec}
+        items={secs.filter((s) => s.show).map((s) => ({ id: s.id, label: s.label }))} />
 
       {cur === "inbox" && (
         <Card>

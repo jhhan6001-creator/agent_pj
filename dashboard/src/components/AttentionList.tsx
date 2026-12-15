@@ -12,22 +12,22 @@ export default function AttentionList({ items, loaded, criteria, onOpen, onBottl
 }) {
   const danger = items.filter((i) => i.severity === "danger").length;
   return (
-    <section className="border-b border-line" aria-labelledby="attn-h">
+    <section className="panel overflow-hidden" aria-labelledby="attn-h">
       <div className="sec-h">
-        <h2 id="attn-h" className="text-lg font-bold">지금 확인할 항목</h2>
-        {loaded && <span className="num font-normal text-fg-muted">{items.length}건{danger ? ` · 긴급 ${danger}건` : ""}</span>}
+        <h2 id="attn-h" className="t-section">지금 확인할 항목</h2>
+        {loaded && <span className="chip num font-normal">{items.length}건{danger ? <span className="text-rose-300"> · 긴급 {danger}건</span> : ""}</span>}
       </div>
       <p className="sec-d">{criteria}</p>
       {!loaded ? (
-        <p className="px-4 py-5 text-sm text-fg-muted" role="status">확인할 항목을 불러오는 중입니다.</p>
+        <p className="px-5 py-5 text-sm text-fg-muted" role="status">확인할 항목을 불러오는 중입니다.</p>
       ) : items.length === 0 ? (
-        <p className="flex items-center gap-2 px-4 py-5 text-sm text-zinc-300">
+        <p className="flex items-center gap-2 px-5 py-5 text-sm text-zinc-300">
           <StatusMark shape="ok" className="text-ok" />지금 확인할 항목이 없습니다. 아래 진행 현황에서 과제별 상태를 볼 수 있습니다.
         </p>
       ) : (
-        <ul className="divide-y divide-line">
+        <ul className="divide-y divide-white/[0.06]">
           {items.map((it) => (
-            <li key={it.key} className="hover-row grid grid-cols-[9rem_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 px-4 py-3 max-md:grid-cols-[minmax(0,1fr)_auto]">
+            <li key={it.key} className="hover-row grid grid-cols-[8.5rem_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 px-5 py-3.5 max-md:grid-cols-[minmax(0,1fr)_auto]">
               <span className={`inline-flex items-center gap-2 pt-0.5 text-sm font-medium ${it.severity === "danger" ? "text-rose-300" : "text-amber-300"}`}>
                 <StatusMark shape={it.shape} className={it.severity === "danger" ? "text-danger" : "text-warn"} />{it.kind}
               </span>

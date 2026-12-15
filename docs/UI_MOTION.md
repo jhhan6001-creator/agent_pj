@@ -121,3 +121,13 @@ Platform 1.0.2(Claude Code, 2026-12-13 KST)에서 대시보드에 공통 모션 
 | 토스트·모달·인스펙터 | 토스트는 갑자기 생기고 사라짐, 모달 즉시 표시 | 등장·퇴장, 남은 시간 선, 눌러서 닫기, 모달 팝 | 인스펙터 닫힐 때 퇴장 애니메이션 없음(언마운트 구조) |
 | 로딩 | "불러오는 중…" 글자 | 텔레메트리·팀원 활동에 자리표시 막대 | 나머지 화면 |
 | LLM 비용 차트(관리자) | 슬레이트 색·둥근 막대·recharts 기본 1.5s 애니메이션으로 다른 화면과 톤이 다름 | **손대지 않음**(관리자 콘솔은 Codex 1.3.0 작업과 충돌 우려) | Codex 병합 후 zinc 축·직각 막대·`--t-fill` 길이로 맞추기 |
+
+## 1.16.0 추가
+
+전면 개편(지시서 [UI_UX_DESIGN_OVERHAUL_PROMPT.md](UI_UX_DESIGN_OVERHAUL_PROMPT.md))으로 위 「원칙」의 일부를 바꿨다. 아래가 우선한다.
+
+- 직각 hairline → 동심원 라운드(구역 16 · 카드 12 · 단추 8px). 표면은 4단 남색(`--surface-1..3`).
+- Teal 그라데이션(`--grad-brand`)과 글로우(`--glow-teal-sm/md`)는 기본 단추, 활성 탭 · 메뉴 표시, 실행 중 노드에만 쓴다. 본문 글자 · 표 · 차트 수치에는 쓰지 않는다. `BorderBeam`은 실행 중처럼 살아 있는 요소에만 쓴다.
+- 미끄러지는 선택 표시: `motion` 15의 `layoutId`(`SegTabs`의 `seg-pill`, 사이드바 `nav-pill`), 0.22s `cubic-bezier(0.16, 1, 0.3, 1)`. `LazyMotion` + `motion/react-m`으로 쓰고 기능 묶음(`lib/motionFeatures.ts`)은 따로 불러온다. `MotionConfig reducedMotion="user"`라 모션 감소면 이동 없이 바뀐다.
+- 누름: 단추 `scale(0.975)`, 카드 `scale(0.985)`, `--dur-tap`. 모션 감소 블록에서 이동 · 축소를 끈다.
+- 숫자 굴리기는 계속 쓰지 않는다(1.14.0 결정).

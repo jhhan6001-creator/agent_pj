@@ -82,7 +82,7 @@ function Lane({ glyph, label, color, line, tone = "", onClick }: {
 }) {
   return (
     <button onClick={onClick} disabled={!onClick}
-      className="ai-lane flex w-full items-center gap-2.5 rounded-sm px-2 py-1.5 text-left hover:bg-ink-850 disabled:hover:bg-transparent">
+      className="ai-lane flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-ink-850 disabled:hover:bg-transparent">
       {glyph}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-xs font-semibold" style={{ color }}>{label}</span>

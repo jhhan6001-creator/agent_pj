@@ -1,6 +1,6 @@
 // v0.91 모바일 현황 (< 768px) — StatusHome 이 같은 데이터를 넘겨 준다
 //  ┌ AI 작업 슬림 라이브 배너 (실행 중일 때만)
-//  ├ 1px 헤어라인 2×2 KPI: 정식 과제 · 승인·보완 · 아이디어방 · 병목·지연 (누르면 바텀 시트)
+//  ├ 2×2 KPI 타일(1.16.0: 헤어라인 → 12px 라운드 타일 · gap 10px): 정식 과제 · 승인·보완 · 아이디어방 · 병목·지연 (누르면 바텀 시트)
 //  ├ 가로 스냅 필터 칩: 전체 · 정식 과제 · 승인 대기 · 병목 · 마일스톤 · 아이디어방
 //  ├ 세그먼트 탭: 과제 | 팀원활동 | AI작업
 //  └ 2줄 고밀도 리스트(최소 64px) + 좌·우 스와이프 퀵 액션 (승인/보완 요청 · 해소/연기 · 완료/연기)
@@ -42,11 +42,12 @@ export function addDays(base: string, n: number): string {
 
 function Kpi({ label, value, tone = "text-white", sub, onClick }: { label: string; value: number; tone?: string; sub?: string; onClick: () => void }) {
   return (
-    <button onClick={onClick} className="flex min-h-[5.2rem] flex-col justify-center px-4 py-3 text-left transition-colors active:bg-press">
-      <span className="flex items-center gap-1 text-sm text-fg-muted">{label}<ArrowUpRight className="h-3.5 w-3.5 text-zinc-500" /></span>
+    <button onClick={onClick}
+      className="tile flex min-h-[5.4rem] flex-col justify-center gap-0.5 px-4 py-3 text-left transition-[transform,background-color] duration-tap ease-tap active:scale-[0.98] active:bg-press">
+      <span className="flex items-center gap-1 text-sm text-fg-muted">{label}<ArrowUpRight className="h-3.5 w-3.5 text-fg-subtle" aria-hidden /></span>
       <span className="flex items-baseline gap-2">
         <AnimatedNumber value={value} className={`font-mono text-[1.75rem] font-semibold leading-tight tabular-nums transition-colors duration-300 ${tone}`} />
-        {sub && <span className="truncate text-xs text-zinc-400">{sub}</span>}
+        {sub && <span className="truncate text-xs text-fg-muted">{sub}</span>}
       </span>
     </button>
   );
@@ -54,9 +55,9 @@ function Kpi({ label, value, tone = "text-white", sub, onClick }: { label: strin
 
 function SecH({ children, count }: { children: string; count: number }) {
   return (
-    <div className="flex min-h-[2.6rem] items-center gap-2 border-b border-line px-4 text-xs font-semibold uppercase tracking-wide text-fg-muted">
-      {children}<span className="mono font-normal normal-case">{count}</span>
-    </div>
+    <h3 className="flex min-h-[2.75rem] items-center gap-2 border-b border-white/[0.06] px-4 text-t3 font-semibold text-fg-strong">
+      {children}<span className="chip num px-1.5 py-0 text-xs font-normal text-fg-muted">{count}</span>
+    </h3>
   );
 }
 
@@ -151,13 +152,12 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
           <ChevronRight className="h-4 w-4 shrink-0" />
         </button>
       )}
-      <div className="grid grid-cols-2 divide-x divide-line border-b border-line">
+      <div className="grid grid-cols-2 gap-2.5 px-3 pt-3">
         <Kpi label="정식 과제" value={active.length} onClick={() => setInspect("active_projects")}
           sub={segments.some((s) => s.rejections) ? `보완 ${segments.reduce((n, s) => n + s.rejections, 0)}` : undefined} />
         <Kpi label="승인·보완" value={pending.length} onClick={() => setInspect("pending_actions")}
           tone={pending.some((p) => p.kind === "gate") ? "text-danger" : "text-white"} />
-      </div>
-      <div className="grid grid-cols-2 divide-x divide-line border-b border-line">
+
         <Kpi label="아이디어방" value={ideas.length} onClick={() => setInspect("idea_rooms")} />
         {can("view_milestones_meetings")
           ? <Kpi label="병목·지연" value={bn?.summary.open ?? 0} onClick={() => setInspect("bottlenecks")}
@@ -166,7 +166,7 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
           : <Kpi label="AI 작업" value={runningN} onClick={() => setInspect("agent_runs")} tone={runningN ? "text-run" : "text-white"} />}
       </div>
 
-      <div className="flex border-b border-line" role="tablist" aria-label="보기 전환">
+      <div className="mt-3 flex border-b border-line" role="tablist" aria-label="보기 전환">
         {([["projects", "과제"], ["team", "팀원활동"], ["ai", "AI작업"]] as [Tab, string][]).map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
             className={`min-h-[44px] flex-1 border-b-2 text-sm transition-colors active:bg-press ${
@@ -179,8 +179,8 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
           <div className="no-scrollbar flex snap-x gap-2 overflow-x-auto border-b border-line px-4 py-2.5">
             {CHIPS.map((c) => (
               <button key={c.id} onClick={() => setChip(c.id)} aria-pressed={chip === c.id}
-                className={`min-h-[36px] shrink-0 snap-start rounded-sm border px-3 text-sm transition-colors ${
-                  chip === c.id ? "border-zinc-200 bg-zinc-100 text-zinc-900" : "border-line-strong text-zinc-300 active:bg-press"}`}>
+                className={`min-h-[40px] shrink-0 snap-start rounded-full border px-3.5 text-sm transition-colors ${
+                  chip === c.id ? "border-brand/60 bg-brand/15 font-semibold text-fg-strong" : "border-line-strong text-zinc-300 active:bg-press"}`}>
                 {c.label}
               </button>
             ))}
@@ -237,7 +237,7 @@ export default function MobileStatusHome({ projects, segments, pending, bn, tele
 
           {show("active") && (
             <section className="border-b border-line">
-              <SecH count={active.length}>Active Projects</SecH>
+              <SecH count={active.length}>정식 과제</SecH>
               {active.length === 0 && <div className="px-4 py-5 text-sm text-zinc-400">정식 과제가 없습니다. 아이디어방에서 개요서가 정리되면 [정식 프로젝트 발의]로 전환하세요.</div>}
               <div className="divide-y divide-line">
                 {active.map((p) => {

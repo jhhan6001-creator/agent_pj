@@ -162,7 +162,7 @@ export function UndoProvider({ children, onError, onDone }: {
             <div key={it.key} className="flex min-h-[48px] items-center gap-3 border border-line-strong bg-ink-850 pl-4 pr-1 text-sm text-zinc-100 shadow-lg">
               <span className="min-w-0 flex-1 truncate">{it.label}</span>
               <span className="mono shrink-0 text-zinc-400">{Math.max(0, Math.ceil((it.until - Date.now()) / 1000))}s</span>
-              <button className="touch shrink-0 rounded-sm px-3 font-semibold text-[#FAFAFA] underline-offset-2 hover:underline" onClick={() => undo(it.key)}>
+              <button className="touch shrink-0 rounded-md px-3 font-semibold text-[#FAFAFA] underline-offset-2 hover:underline" onClick={() => undo(it.key)}>
                 실행 취소
               </button>
             </div>
