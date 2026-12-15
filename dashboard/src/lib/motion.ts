@@ -64,3 +64,11 @@ export function useChangePulse(value: unknown): number {
 
 /** 목록 항목 순차 등장용 지연값 (최대 8개까지만 늦추고 나머지는 같은 시점) */
 export const stagger = (i: number, step = 28, max = 8) => ({ animationDelay: `${Math.min(i, max) * step}ms` });
+
+/** 1.14.0: 화면 안 위치로 이동 — 모션 감소 설정이면 미끄러지지 않고 바로 옮긴다. focus 를 함께 옮겨 키보드 · 화면 낭독기도 따라간다 */
+export function revealElement(el: HTMLElement | null, block: ScrollLogicalPosition = "center") {
+  if (!el) return;
+  el.scrollIntoView({ block, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
+  el.focus({ preventScroll: true });
+}

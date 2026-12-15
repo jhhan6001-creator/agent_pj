@@ -1,8 +1,11 @@
+// Platform 1.14.0: 흐름도 위 「지금 볼 단계」(실행 중 · 멈춘 단계 바로 고르기) + 오른쪽 순서 있는 단계 목록.
+//  흐름도 · 단계 목록 · 노드 상세가 같은 선택(sel)을 쓴다. 실시간 갱신은 노드 데이터만 바꾸고 확대율 · 위치 · 열린 상세는 그대로 둔다.
+//  전체 작업량을 모르므로 진행률(%)은 만들지 않는다. 쓰이지 않던 미니맵과 끌어도 저장되지 않던 노드 끌기는 뺐다.
 // 탭 2: 실시간 에이전트 흐름도 — React Flow DAG (Router → Squad A/B/C → Reviewer → Human Gate) + 노드 상세 패널
 import { useAuth } from "../context/AuthContext";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Background, Controls, Handle, MiniMap, Position, ReactFlow, type Edge, type Node, type NodeProps,
+  Background, Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps,
 } from "@xyflow/react";
 import { Bot, GitBranch, History, RotateCcw, ShieldCheck, Square, UserCheck, Workflow } from "lucide-react";
 import { api, fmtTime, RETRYABLE_RUN, type BusEvent, type ExecEvent, type FlowNodeData, type Pipeline, type Project } from "../api/client";
@@ -19,7 +22,7 @@ function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
   const meta = STATUS_META[data.status] ?? STATUS_META.idle;
   const Icon = KIND_ICON[data.kind] ?? Bot;
   return (
-    <div className={`w-[200px] rounded-none border-2 px-3 py-2 shadow-lg ${meta.cls} ${selected ? "ring-2 ring-white/60" : ""}`}>
+    <div className={`w-[200px] rounded-none border-2 px-3 py-2 ${meta.cls} ${selected ? "outline outline-2 outline-offset-2 outline-brand" : ""}`}>
       <Handle type="target" position={Position.Left} className="!bg-zinc-500" />
       <div className="flex items-center gap-2">
         <Icon className="h-4 w-4 shrink-0" />
@@ -37,6 +40,35 @@ function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
 
 const nodeTypes = { agent: AgentNodeView };
 
+const LIVE: string[] = ["running", "reviewing"];
+const STOP: string[] = ["failed", "escalated", "blocked", "rejected", "waiting"];
+const roleOf = (d: FlowNodeData) => (d.squad ? SQUAD_TAG[d.squad] ?? d.squad : d.kind === "gate" ? "팀장 승인" : d.kind === "reviewer" ? "교차 모델 검토" : "의도 분석");
+
+/** 1.14.0 데스크톱 단계 목록 — 흐름도와 같은 순서 · 같은 선택. 키보드로 단계를 고를 수 있는 길 */
+function StepList({ nodes, sel, setSel }: { nodes: AgentNode[]; sel: string; setSel: (id: string) => void }) {
+  return (
+    <ol className="divide-y divide-line" aria-label="에이전트 단계 (순서대로)">
+      {orderNodes(nodes).map((n, i) => {
+        const on = sel === n.id;
+        const hot = LIVE.includes(n.data.status) || STOP.includes(n.data.status);
+        return (
+          <li key={n.id}>
+            <button aria-pressed={on} onClick={() => setSel(on ? "" : n.id)}
+              className={`flex min-h-[44px] w-full items-center gap-3 px-4 py-2 text-left transition-colors duration-fast ${on ? "bg-ink-800" : "hover:bg-ink-900"}`}>
+              <span className="num w-5 shrink-0 text-xs text-fg-subtle">{i + 1}</span>
+              <span className="min-w-0 flex-1">
+                <span className={`block truncate text-sm ${hot ? "font-semibold text-fg-strong" : "text-zinc-200"}`}>{n.data.label}</span>
+                <span className="block truncate text-xs text-fg-muted">{roleOf(n.data)}</span>
+              </span>
+              <StatusPill status={n.data.status} />
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 /** 1.7.0 모바일(767px 이하): React Flow 대신 세로 아코디언 타임라인 — 터치 스크롤과 충돌하지 않고 노드가 겹치지 않는다 */
 export function orderNodes<T extends { position: { x: number; y: number } }>(nodes: T[]): T[] {
   return [...nodes].sort((a, b) => a.position.x - b.position.x || a.position.y - b.position.y);
@@ -50,7 +82,7 @@ function MobileFlow({ nodes, events, sel, setSel }: { nodes: AgentNode[]; events
         const evs = events.filter((e) => (["router", "reviewer", "human_gate"].includes(n.id) ? e.agent_id === n.id : e.task_id === n.id)).slice(-5).reverse();
         return (
           <li key={n.id}>
-            <button className="flex min-h-[52px] w-full items-center gap-3 px-4 py-2 text-left active:bg-[#1C1C21]" aria-expanded={open}
+            <button className="flex min-h-[52px] w-full items-center gap-3 px-4 py-2 text-left active:bg-press" aria-expanded={open}
               onClick={() => setSel(open ? "" : n.id)}>
               <span className="mono w-5 shrink-0 text-xs text-zinc-500">{i + 1}</span>
               <span className="min-w-0 flex-1">
@@ -115,7 +147,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
     () =>
       (data?.edges ?? []).map((e) => ({
         ...e,
-        style: { stroke: e.animated ? "#38bdf8" : "#475569", strokeWidth: e.animated ? 2 : 1.5 },
+        style: { stroke: e.animated ? "#73B956" : "#414551", strokeWidth: e.animated ? 2 : 1.5 },
       })),
     [data],
   );
@@ -176,6 +208,8 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
   const runStatus = data?.run?.status ?? "";
   const canRetry = canRun && !!data?.run && RETRYABLE_RUN.includes(runStatus) && !project?.busy;
   const failEvent = [...(data?.events ?? [])].reverse().find((e) => ["failed", "blocked", "cancelled"].includes(e.status));
+  const liveNodes = nodes.filter((n) => LIVE.includes(n.data.status));
+  const stopNodes = nodes.filter((n) => STOP.includes(n.data.status));
 
   if (!projectId) return <Empty>과제를 선택하세요.</Empty>;
 
@@ -214,6 +248,22 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
               </button>
             </div>
           )}
+          {(liveNodes.length > 0 || stopNodes.length > 0) && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5 text-sm" aria-label="지금 볼 단계">
+              {liveNodes.map((n) => (
+                <button key={n.id} className={`inline-flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 ${sel === n.id ? "bg-ink-800" : "hover:bg-ink-800"}`} onClick={() => setSel(n.id)}>
+                  <StatusPill status={n.data.status} /><span className="font-medium text-fg-strong">{n.data.label}</span>
+                  {n.data.message && <span className="max-w-[22rem] truncate text-fg-muted" title={n.data.message}>· {n.data.message}</span>}
+                </button>
+              ))}
+              {stopNodes.map((n) => (
+                <button key={n.id} className={`inline-flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 ${sel === n.id ? "bg-ink-800" : "hover:bg-ink-800"}`} onClick={() => setSel(n.id)}>
+                  <StatusPill status={n.data.status} /><span className="font-medium text-fg-strong">{n.data.label}</span>
+                  {n.data.message && <span className="text-rose-200">· {n.data.message}</span>}
+                </button>
+              ))}
+            </div>
+          )}
           <div className={mobile ? "" : "h-[560px]"}>
             {error ? (
               <Empty>{error}</Empty>
@@ -229,18 +279,14 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                 edges={edges}
                 nodeTypes={nodeTypes}
                 fitView
-                fitViewOptions={{ padding: 0.2 }}
-                nodesDraggable
+                fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
+                nodesDraggable={false}
                 onNodeClick={(_, n) => setSel(n.id)}
                 onPaneClick={() => setSel("")}
                 colorMode="dark"
                 proOptions={{ hideAttribution: true }}
               >
-                <Background color="#1e293b" gap={20} bgColor="#020617" />
-                <MiniMap pannable zoomable bgColor="#0f172a" maskColor="rgba(2,6,23,0.6)" nodeColor={(n) => {
-                  const s = (n.data as FlowNodeData).status;
-                  return s === "passed" ? "#10b981" : s === "running" || s === "reviewing" ? "#38bdf8" : s === "rejected" ? "#f59e0b" : s === "escalated" || s === "waiting" || s === "failed" ? "#f43f5e" : "#334155";
-                }} />
+                <Background color="#23252a" gap={20} bgColor="#08090a" />
                 <Controls showInteractive={false} />
               </ReactFlow>
             )}
@@ -260,7 +306,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                     <td className="td whitespace-nowrap text-xs text-zinc-400">{fmtTime(e.created_at)}</td>
                     <td className="td whitespace-nowrap text-xs">{e.agent_id}{e.task_id ? <span className="text-zinc-400"> · {e.task_id}</span> : null}</td>
                     <td className="td"><StatusPill status={e.status} /></td>
-                    <td className="td text-xs text-zinc-300">{e.message}</td>
+                    <td className={`td text-xs ${STOP.includes(e.status) ? "text-rose-200" : "text-zinc-300"}`}>{e.message}</td>
                     <td className="td td-num text-xs text-zinc-400">
                       {e.input_tokens + e.output_tokens > 0 ? `${(e.input_tokens + e.output_tokens).toLocaleString()}` : ""}
                     </td>
@@ -273,15 +319,24 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
       </div>
 
       <div className="space-y-5">
+        {!mobile && data?.run && nodes.length > 0 && (
+          <Card title="단계" icon={<Workflow className="h-4 w-4 text-zinc-400" />}
+            right={<span className="text-xs font-normal text-fg-muted">실행 순서 · 누르면 상세</span>}>
+            <StepList nodes={nodes} sel={sel} setSel={setSel} />
+          </Card>
+        )}
         <Card title="노드 상세" icon={<Bot className="h-4 w-4 text-zinc-400" />}>
           {!selNode ? (
-            <Empty>흐름도에서 노드를 눌러 요약 카드와 보완 필요 사유를 확인하세요.</Empty>
+            <Empty>흐름도나 단계 목록에서 단계를 고르면 지시 · 요약 · 보완 사유 · 오류가 여기에 나옵니다.</Empty>
           ) : (
             <div className="space-y-4 p-4 text-sm">
               <div className="flex items-center gap-2">
                 <div className="text-base font-semibold text-zinc-100">{selNode.data.label}</div>
                 <StatusPill status={selNode.data.status} />
               </div>
+              {selNode.data.message && (
+                <p className={`text-sm ${STOP.includes(selNode.data.status) ? "text-rose-200" : "text-zinc-300"}`}>{selNode.data.message}</p>
+              )}
               {selNode.data.instruction && (
                 <div>
                   <div className="label">지시</div>

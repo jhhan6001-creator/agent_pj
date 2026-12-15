@@ -2,6 +2,17 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-15 KST · Claude Code · 대시보드 전체 UI/UX 개선 (Platform 1.14.0)
+
+브랜치 `claude/project-thread-0e5lhk`, 기준 커밋 `09a0194`(main, PR 50 · Platform 1.13.1). Engine 2.6.1 · Connect 0.10.3 그대로. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.14.0, [모션 기준](UI_MOTION.md) 1.14.0.
+
+- 사용자 요청: 첨부 지시서(RD-AX_UI_UX_Agent_Prompt.md) 기준 전체 UI/UX 개선, 참조 스킬 [jakubkrehel/skills](https://github.com/jakubkrehel/skills) `f8457b0`(better-interface · layout · typography · colors · ui · motion · writing · accessibility, SKILL.md와 참조 문서 열람)을 코드에 적용, 기능 · 비즈니스 로직 유지.
+- 변경 범위: dashboard만(`tailwind.config.js`, `rdax-theme.json` 표면 그림자, `styles/design-tokens.css`, `index.css`, 새 `lib/homeSignals.ts` · `components/AttentionList.tsx` · `components/StatusBreakdown.tsx`, `StatusHome` · `IdeaRoomPanel` · `LivePipeline` · `MyAiConnectionPage` · `motion.tsx` · `lib/motion.ts`, `api/client.ts`의 `fmtTime` KST 고정, 컴포넌트 hex → 토큰 이름 일괄 치환). 서버 · API 계약 · 권한 · 구독 라우팅 · 동의 처리 미변경.
+- 자동: 루트 `python -m pytest -q` 356 passed(Linux Python 3.13, 새 `tests/test_platform_1140.py` 6개). dashboard `npm ci` · `tsc -b` · `npm run build` 성공, dist 갱신. 번들 js 1,902,602 → 1,924,464 B(gzip 567 → 573 KB), css 147,695 → 149,721 B. 새 라이브러리 없음(Recharts는 이미 포함).
+- 모의 실행: `run.py --mode api --mock` + Playwright 응답 가로채기(합성 과제 5 · 아이디어방 2 · 의견 3(+2 실시간) · 초안 v1/v2 · 흐름도 6단계 · Connect PC 1대)로 1440×900 · 1024×768 · 390×844 · 320px, 720px(200% 확대 상당), 큰 글자, 모션 감소 확인. 페이지 가로 넘침 0, 콘솔 오류 0(모의 서버 404 제외). axe WCAG 2.2 AA: 라이브 오피스 캐릭터 단추 겹침(target-size, 기존) 1건만 남음. 키보드: 상태 필터 Enter로 표 5 → 1행 → 다시 Enter 5행, 초점 2px Teal 확인. 새 의견 2개 도착 시 「새 의견 2개 보기」 → #10으로 이동 · 초점(데스크톱 · 모바일 탭). 화면은 프로젝트 파일 `ui-ux/platform_1_14/`(before_* · after_*).
+- 미검증: 실제 팀 데이터량 · 실제 Windows Edge/Chrome · 실제 폰, 실제 화면 낭독기, DevTools 성능 기록(갱신 중 재렌더 · 레이아웃 이동)은 하지 않았다. 실제 Connect 작업 실패 시 `failure` 문구(서버 job 필드)는 합성 값으로만 확인. 운영 배포 전.
+- 다음 행동: 병합 · 배포 후 /health 1.14.0 → 현황 홈 첫 구역이 실제 승인 · 병목과 맞는지, 아이디어방에서 의견 추가 → 초안 → 수정 요청 → 재열람, 흐름도 실패 단계 선택을 팀원 한 명과 확인.
+
 ## Codex · 기준 7193c98 · Platform 1.13.1 / Connect 0.10.3
 
 구독 로그인 성공 또는 개인 PC 사용 선택으로 AX 자동 실행과 전송을 켠다. 이전 등록은 기존 설정을 사용하며 내 AI 연결에서 변경할 수 있다. 직접 질문과 수동 응답 확인은 별도 승인한다. 실제 팀원 PC 검증은 남아 있다.

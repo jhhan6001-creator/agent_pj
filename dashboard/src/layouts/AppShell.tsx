@@ -158,12 +158,12 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
           ))}
         </nav>
         <div className="min-h-0 flex-1 overflow-y-auto border-t border-line px-2 py-2">
-          <div className="px-2 pb-1 pt-1 text-xs font-medium text-[#A1A1AA]">정식 과제 <span className="mono normal-case">({active.length})</span></div>
+          <div className="px-2 pb-1 pt-1 text-xs font-medium text-fg-muted">정식 과제 <span className="mono normal-case">({active.length})</span></div>
           {active.length === 0 && <div className="px-2 py-1 text-xs text-zinc-400">없음</div>}
           {active.map((p) => (
             <ProjectRow key={p.project_id} p={p} active={projectId === p.project_id} onClick={() => go({ page: "project", id: p.project_id })} />
           ))}
-          <div className="px-2 pb-1 pt-4 text-xs font-medium text-[#A1A1AA]">아이디어방 <span className="mono normal-case">({incubating.length})</span></div>
+          <div className="px-2 pb-1 pt-4 text-xs font-medium text-fg-muted">아이디어방 <span className="mono normal-case">({incubating.length})</span></div>
           {incubating.length === 0 && <div className="px-2 py-1 text-xs text-zinc-400">없음</div>}
           {incubating.map((p) => (
             <ProjectRow key={p.project_id} p={p} hollow active={projectId === p.project_id}

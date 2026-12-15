@@ -2,10 +2,15 @@
 //  팀원 누구나 의견과 자료(그림 · 문서 · PPT · PDF · 표)를 올린다 → 올린 사람의 개인 AI(내 PC 구독)가 정리한다
 //  → 누구든 자기 개인 AI로 「제안서 초안」을 쓴다(버전이 쌓인다) → 팀장이 정식 발의하면 리서치 · 전문 에이전트가 이어 받는다.
 //  팀 API 키로 대신 돌리지 않는다. 내 AI가 준비되지 않으면 의견은 저장만 하고 「내 AI 연결」로 안내한다.
+// Platform 1.14.0: 읽는 중에 새 의견이 오면 스크롤을 건드리지 않고 「새 의견 N개」로 알린다(누르면 그 자리로).
+//  초안에 "보낸" 의견(note_ids = 요청 시점 의견)을 원문으로 다시 찾을 수 있고, 각 의견에 어느 버전 요청에 들어갔는지 표시한다.
+//  서버는 보낸 의견만 기록하므로 반영됐다고 단정하지 않는다. 넓은 화면은 제안서 · 의견을 나란히, 좁은 화면은 탭으로 바꾼다
+//  (두 칸 모두 그대로 살아 있어 입력 중인 글 · 고른 버전 · 스크롤이 보존된다).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { FileText, ImageIcon, Paperclip, RefreshCw, Send, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowDown, FileText, ImageIcon, Paperclip, RefreshCw, Send, Sparkles, Trash2, X } from "lucide-react";
+import { revealElement } from "../lib/motion";
 import { api, fmtAgo, type BusEvent, type IdeaDraft, type IdeaNote, type IdeaRoom } from "../api/client";
 import { Card } from "./ui";
 import AiWorking from "./AiWorking";
@@ -57,6 +62,22 @@ function Steps({ room }: { room: IdeaRoom | null }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+/** 의견 번호 목록 → 원문으로 이동할 수 있는 목록 */
+function NoteRefs({ ids, notes, onJump }: { ids: number[]; notes: IdeaNote[]; onJump: (id: number) => void }) {
+  return (
+    <ul className="mt-2 space-y-1.5">
+      {ids.map((id) => {
+        const note = notes.find((n) => n.id === id);
+        return <li key={id}>{note ? (
+          <button className="block w-full rounded-sm px-1 py-0.5 text-left hover:bg-ink-800" onClick={() => onJump(id)}>
+            <span className="num text-fg-subtle">#{id}</span> <span className="text-zinc-200">{note.author_name || note.author_email}</span>
+            <span className="text-fg-muted"> · {(note.body || note.files[0]?.name || "").slice(0, 90)}{(note.body?.length ?? 0) > 90 ? "…" : ""}</span>
+          </button>) : <span className="px-1 text-fg-subtle">#{id} 삭제된 의견</span>}</li>;
+      })}
+    </ul>
   );
 }
 
@@ -112,7 +133,7 @@ function Composer({ projectId, room, toast, onDone }: { projectId: string; room:
       )}
       <div className="flex flex-wrap items-center gap-2">
         <button className="btn-ghost" onClick={() => input.current?.click()}><Paperclip className="h-4 w-4" />자료 첨부</button>
-        <input ref={input} type="file" multiple accept={ACCEPT} className="sr-only" onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
+        <input ref={input} type="file" multiple accept={ACCEPT} className="sr-only" aria-label="첨부할 자료 파일" tabIndex={-1} onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
         <div className="min-w-0 flex-1"><LlmLine room={room} /></div>
         <button className="btn-primary" disabled={busy || (!text.trim() && !files.length)} onClick={send}><Send className="h-4 w-4" />{busy ? "올리는 중" : "의견 올리기"}</button>
       </div>
@@ -120,8 +141,9 @@ function Composer({ projectId, room, toast, onDone }: { projectId: string; room:
   );
 }
 
-function NoteItem({ n, projectId, progress, canModerate, toast, reload }: {
+function NoteItem({ n, projectId, progress, canModerate, toast, reload, isNew, versions }: {
   n: IdeaNote; projectId: string; progress: BusEvent[]; canModerate: boolean; toast: Toast; reload: () => void;
+  isNew?: boolean; versions?: number[];
 }) {
   const [since] = useState(() => Date.now());
   const act = async (fn: () => Promise<unknown>, ok: string) => {
@@ -130,17 +152,19 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload }: {
   const images = n.files.filter((f) => f.kind === "image");
   const docs = n.files.filter((f) => f.kind !== "image");
   return (
-    <li id={`opinion-${n.id}`} className="idea-event scroll-mt-20 space-y-2 px-4 py-4">
-      <div className="flex items-baseline gap-2 text-sm">
+    <li id={`opinion-${n.id}`} className={`idea-event scroll-mt-20 space-y-2 px-4 py-4 outline-offset-[-2px] ${isNew ? "is-changed" : ""}`}>
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm">
         <span className="font-medium text-zinc-100">{n.author_name || n.author_email}</span>
-        <time className="text-xs text-zinc-400" dateTime={n.created_at}>{stamp(n.created_at)}</time>
-        <span className="mono text-zinc-400">#{n.id}</span>
+        <time className="text-xs text-fg-muted" dateTime={n.created_at}>{stamp(n.created_at)}</time>
+        <span className="num text-xs text-fg-subtle">#{n.id}</span>
+        {isNew && <span className="rounded-sm border border-brand/50 px-1.5 text-xs text-[#5FD4DA]">새 의견</span>}
+        {!!versions?.length && <span className="text-xs text-fg-muted">{versions.map((v) => `v${v}`).join(" · ")} 초안 요청에 보냄</span>}
         {(n.mine || canModerate) && (
           <button className="ml-auto text-zinc-500 hover:text-rose-300" aria-label="의견 지우기"
             onClick={() => window.confirm("팀 의견 기록에서 이 글을 삭제할까요?") && act(() => api.deleteIdeaNote(projectId, n.id), "지웠습니다.")}><Trash2 className="h-4 w-4" /></button>
         )}
       </div>
-      {n.body && <p className="whitespace-pre-wrap text-sm text-zinc-200">{n.body}</p>}
+      {n.body && <p className="readable whitespace-pre-wrap text-sm text-zinc-100">{n.body}</p>}
       {images.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {images.map((f) => (
@@ -180,7 +204,7 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload }: {
   );
 }
 
-function DraftCard({ projectId, room, progress, toast, reload }: { projectId: string; room: IdeaRoom | null; progress: BusEvent[]; toast: Toast; reload: () => void }) {
+function DraftCard({ projectId, room, progress, toast, reload, onJump }: { projectId: string; room: IdeaRoom | null; progress: BusEvent[]; toast: Toast; reload: () => void; onJump: (id: number) => void }) {
   const done = useMemo(() => (room?.drafts ?? []).filter((d) => d.status === "done"), [room]);
   const running = (room?.drafts ?? []).find((d) => d.status === "running");
   const failed = room?.drafts[0]?.status === "error" ? room.drafts[0] : null;
@@ -189,9 +213,18 @@ function DraftCard({ projectId, room, progress, toast, reload }: { projectId: st
   const shown: IdeaDraft | undefined = done.find((d) => d.id === pick) ?? done[0];
   const [feedback, setFeedback] = useState("");
   const [sending, setSending] = useState(false);
-  const fresh = shown?.note_ids?.length
-    ? (room?.notes ?? []).filter(n => !shown.note_ids.includes(n.id)).length
+  const known = !!shown?.note_ids?.length;
+  const fresh = known
+    ? (room?.notes ?? []).filter(n => !shown!.note_ids.includes(n.id)).length
     : (room?.notes.length ?? 0) - (shown?.note_count ?? 0);
+  const allIds = (room?.notes ?? []).map((n) => n.id);
+  /** 다음 초안 요청 때 보낼 의견 = 지금 남아 있는 팀 의견 전부 (서버 규칙과 같다) */
+  const nextNotes = allIds.length > 0 && (
+    <details className="text-xs text-fg-muted">
+      <summary className="cursor-pointer py-1">다음 초안 요청에 보낼 의견 {allIds.length}개 확인</summary>
+      <NoteRefs ids={allIds} notes={room?.notes ?? []} onJump={onJump} />
+    </details>
+  );
   const start = async () => {
     if (sending || running) return;
     setSending(true);
@@ -229,34 +262,36 @@ function DraftCard({ projectId, room, progress, toast, reload }: { projectId: st
           <>
             <div className="flex flex-wrap items-center gap-x-3 text-xs text-zinc-400">
               <span>v{shown.version} · {shown.author_name || shown.author_email} · {PROVIDER[shown.provider] || "개인 AI"}</span>
-              <span>의견 {shown.note_count}개 참조 · {fmtAgo(shown.finished_at || shown.created_at)}</span>
-              {fresh > 0 && <span className="text-amber-300/90">새 의견 {fresh}개 미반영</span>}
+              <span>요청 때 의견 {shown.note_count}개를 보냄 · {fmtAgo(shown.finished_at || shown.created_at)}</span>
+              {fresh > 0 && <span className="text-amber-300/90">{known ? `이후 올라온 의견 ${fresh}개는 아직 보내지 않음` : `이후 올라온 의견 약 ${fresh}개`}</span>}
             </div>
-            {!!shown.note_ids?.length && <details className="text-xs text-zinc-400">
-              <summary className="cursor-pointer">이 버전에 사용한 의견 보기</summary>
-              <ul className="mt-2 space-y-1">
-                {shown.note_ids.map(id => {
-                  const note = room?.notes.find(n => n.id === id);
-                  return <li key={id}>{note ? <button className="block w-full truncate text-left hover:text-emerald-300"
-                    onClick={() => document.getElementById(`opinion-${id}`)?.scrollIntoView({ block: "center" })}>
-                    #{id} {note.author_name || note.author_email} · {note.body || note.files[0]?.name}
-                  </button> : `#${id} 삭제된 의견`}</li>;
-                })}
-              </ul>
+            {known && <details className="text-xs text-fg-muted">
+              <summary className="cursor-pointer py-1">v{shown.version} 요청에 보낸 의견 {shown.note_ids.length}개 보기</summary>
+              <NoteRefs ids={shown.note_ids} notes={room?.notes ?? []} onJump={onJump} />
+              <p className="mt-1 text-fg-subtle">보낸 의견입니다. 초안에 어떻게 담겼는지는 본문에서 확인하세요.</p>
             </details>}
             <div className="markdown max-h-[640px] overflow-y-auto text-sm"><ReactMarkdown remarkPlugins={[remarkGfm]}>{shown.content_md}</ReactMarkdown></div>
           </>
-        ) : !running && <p className="text-sm text-zinc-400">아직 초안이 없습니다. 의견이 모이면 내 AI로 초안을 쓰세요.</p>}
+        ) : !running && <>
+          <p className="text-sm text-zinc-400">아직 초안이 없습니다. 의견이 모이면 「내 AI로 초안 쓰기」를 누르세요.</p>
+          {nextNotes}
+        </>}
         {done.length > 0 && <>
-          <ol className="space-y-2 border-t border-line pt-3" aria-label="제안서 수정 대화">
-            {[...done].reverse().map(d => <li key={d.id} className="space-y-1 text-sm">
-              {d.feedback && <p className="whitespace-pre-wrap break-words text-zinc-200">
-                <b>{d.author_name || d.author_email}</b> · {d.feedback}
-              </p>}
-              <button className="text-left text-emerald-300 hover:underline" onClick={() => setPick(d.id)}>
-                {PROVIDER[d.provider] || "개인 AI"} · v{d.version} 열기 · {stamp(d.created_at)}
-              </button>
-            </li>)}
+          <ol className="space-y-3 border-t border-line pt-3" aria-label="제안서 수정 대화">
+            {[...done].reverse().map(d => {
+              const cur = d.id === shown?.id;
+              return <li key={d.id} className="space-y-1 text-sm">
+                {d.feedback && <p className="whitespace-pre-wrap break-words text-zinc-200">
+                  <b>{d.author_name || d.author_email}</b> <span className="text-fg-muted">요청</span> · {d.feedback}
+                </p>}
+                <button aria-current={cur ? "true" : undefined}
+                  className={`inline-flex items-center gap-2 rounded-sm text-left ${cur ? "text-fg-strong" : "text-[#5FD4DA] hover:underline"}`}
+                  onClick={() => setPick(d.id)} disabled={cur}>
+                  <span className="num">v{d.version}</span> · {PROVIDER[d.provider] || "개인 AI"} 작성 · {stamp(d.created_at)}
+                  {cur && <span className="rounded-sm bg-ink-800 px-1.5 text-xs text-zinc-300">보는 중</span>}
+                </button>
+              </li>;
+            })}
           </ol>
           {shown?.id !== done[0].id
             ? <button className="btn-ghost" onClick={() => setPick(null)}>최신 제안서로 돌아가서 수정</button>
@@ -264,6 +299,7 @@ function DraftCard({ projectId, room, progress, toast, reload }: { projectId: st
               <textarea className="input min-h-20" value={feedback} disabled={sending || !!running} maxLength={2000}
                 onChange={e => setFeedback(e.target.value)} aria-label="제안서 수정 요청"
                 placeholder="예: 3번 의견의 발열 우려를 반영하고, 검증 방법 두 가지를 비교해 줘." />
+              {nextNotes}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs text-zinc-400">수정 요청과 새 버전은 팀에 공유됩니다.</span>
                 <button className="btn-primary" disabled={sending || !!running || !room?.my_llm.ready} onClick={start}>
@@ -293,23 +329,84 @@ export default function IdeaRoomPanel({ projectId, tick, progress, toast, archiv
   // 정리 · 작성 중에는 이벤트를 놓쳐도 끝을 알 수 있게 5초마다 다시 읽는다
   const busy = !!room && (room.notes.some((n) => n.status === "running") || room.drafts.some((d) => d.status === "running"));
   useEffect(() => { if (!busy) return; const t = window.setInterval(load, 5000); return () => window.clearInterval(t); }, [busy, load]);
+
+  // 1.14.0 새 의견: 처음 읽은 목록을 기준으로, 이후 들어온 남의 의견이 화면 밖이면 「새 의견 N개」 버튼으로 알린다
+  const seen = useRef<Set<number> | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const [unread, setUnread] = useState<number[]>([]);
+  const [flash, setFlash] = useState<number[]>([]);
+  const [pane, setPane] = useState<"draft" | "notes" | "">("");
+  useEffect(() => { seen.current = null; setUnread([]); setFlash([]); }, [projectId]);
+  useEffect(() => {
+    if (!room) return;
+    if (!seen.current) { seen.current = new Set(room.notes.map((n) => n.id)); return; }
+    const added = room.notes.filter((n) => !seen.current!.has(n.id));
+    if (!added.length) return;
+    added.forEach((n) => seen.current!.add(n.id));
+    setFlash((f) => [...f, ...added.map((n) => n.id)]);
+    const others = added.filter((n) => !n.mine).map((n) => n.id);
+    const end = endRef.current?.getBoundingClientRect();
+    const inView = !!end && end.top < window.innerHeight && end.bottom > 0 && end.width > 0;
+    if (others.length && !inView) setUnread((u) => [...u, ...others]);
+  }, [room]);
+  useEffect(() => {
+    const el = endRef.current;
+    if (!el || !unread.length) return;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) setUnread([]); });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [unread.length]);
+  const jump = useCallback((id: number) => {
+    setPane("notes");
+    window.requestAnimationFrame(() => revealElement(document.getElementById(`opinion-${id}`)));
+  }, []);
+  const showUnread = () => { const first = unread[0]; setUnread([]); if (first) jump(first); };
+  const versionsOf = useMemo(() => {
+    const m = new Map<number, number[]>();
+    for (const d of [...(room?.drafts ?? [])].reverse()) if (d.status === "done") for (const id of d.note_ids ?? []) m.set(id, [...(m.get(id) ?? []), d.version ?? 0]);
+    return m;
+  }, [room]);
   if (loadError && !room) return <button className="btn-ghost" onClick={load}>팀 의견을 불러오지 못했습니다 · 다시 시도</button>;
+  const hasDraft = !!room?.drafts.some((d) => d.status === "done");
+  const active = pane || (hasDraft ? "draft" : "notes");
   if (archived && !room?.notes.length && !room?.drafts.length) return null;
   const content = (
     <div className="space-y-4">
       {loadError && <button className="btn-ghost" onClick={load}>최신 의견 다시 불러오기</button>}
       <Steps room={room} />
+      <p className="sr-only" role="status">{unread.length ? `새 의견 ${unread.length}개가 올라왔습니다.` : ""}</p>
+      <div role="tablist" aria-label="아이디어방 보기" className="flex border-b border-line xl:hidden">
+        {([["draft", "제안서 초안"], ["notes", `팀 자유의견 ${room?.notes.length ?? 0}개`]] as const).map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={active === k} onClick={() => setPane(k)}
+            className={`touch relative -mb-px flex-1 border-b-2 px-3 py-2.5 text-sm transition-colors duration-fast ${active === k ? "border-brand text-fg-strong" : "border-transparent text-fg-muted hover:text-zinc-200"}`}>
+            {label}{k === "notes" && unread.length > 0 && <span className="ml-1.5 text-[#5FD4DA]">· 새 {unread.length}</span>}
+          </button>
+        ))}
+      </div>
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-        <DraftCard projectId={projectId} room={room} progress={progress} toast={toast} reload={load} />
-        <Card title="과제 자유의견" right={<span className="text-xs font-normal text-zinc-400">팀 기록 · {room?.notes.length ?? 0}개</span>}>
-          <Composer projectId={projectId} room={room} toast={toast} onDone={load} />
-          {room && room.notes.length === 0 && <p className="px-4 py-6 text-center text-sm text-zinc-400">첫 의견을 올려 아이디어를 키워 보세요.</p>}
-          <ol className="idea-history divide-y divide-line" aria-label="시간순 팀 의견">
-            {(room?.notes ?? []).map((n) => (
-              <NoteItem key={n.id} n={n} projectId={projectId} progress={progress} canModerate={!!room?.can_moderate} toast={toast} reload={load} />
-            ))}
-          </ol>
-        </Card>
+        <div className={`min-w-0 ${active === "draft" ? "" : "max-xl:hidden"}`}>
+          <DraftCard projectId={projectId} room={room} progress={progress} toast={toast} reload={load} onJump={jump} />
+        </div>
+        <div className={`min-w-0 ${active === "notes" ? "" : "max-xl:hidden"}`}>
+          <Card title="과제 자유의견" right={<span className="text-xs font-normal text-zinc-400">팀 기록 · 오래된 순 · {room?.notes.length ?? 0}개</span>}>
+            <Composer projectId={projectId} room={room} toast={toast} onDone={load} />
+            {room && room.notes.length === 0 && <p className="px-4 py-6 text-center text-sm text-zinc-400">첫 의견을 올려 아이디어를 키워 보세요.</p>}
+            <ol className="idea-history divide-y divide-line" aria-label="시간순 팀 의견">
+              {(room?.notes ?? []).map((n) => (
+                <NoteItem key={n.id} n={n} projectId={projectId} progress={progress} canModerate={!!room?.can_moderate} toast={toast} reload={load}
+                  isNew={flash.includes(n.id)} versions={versionsOf.get(n.id)} />
+              ))}
+            </ol>
+            <div ref={endRef} aria-hidden className="h-px" />
+            {unread.length > 0 && (
+              <div className="pointer-events-none sticky bottom-4 flex justify-center pb-2 max-md:bottom-[calc(var(--tabbar-h)+0.75rem)]">
+                <button className="btn-primary pointer-events-auto shadow-float" onClick={showUnread}>
+                  <ArrowDown className="h-4 w-4" aria-hidden />새 의견 {unread.length}개 보기
+                </button>
+              </div>
+            )}
+          </Card>
+        </div>
       </div>
     </div>
   );

@@ -36,7 +36,7 @@ function KeyState({ c }: { c: Credential }) {
   if (c.last_test_ok === null) return <span className="inline-flex items-center gap-1.5 text-zinc-400"><StatusMark shape="idle" />테스트 전</span>;
   return c.last_test_ok
     ? <span className="inline-flex items-center gap-1.5 text-emerald-400"><StatusMark shape="ok" />연결됨</span>
-    : <span className="inline-flex items-center gap-1.5 text-[#E94F45]" title={c.last_error}><StatusMark shape="stop" />실패</span>;
+    : <span className="inline-flex items-center gap-1.5 text-danger" title={c.last_error}><StatusMark shape="stop" />실패</span>;
 }
 
 export function PersonalKeys({ toast }: { toast: Toast }) {
@@ -70,7 +70,7 @@ export function PersonalKeys({ toast }: { toast: Toast }) {
         키는 암호화해 저장하고 화면에는 끝 4자리만 보입니다. 팀장을 포함해 누구도 원문을 볼 수 없습니다.
         {llm && <span className="mono ml-1 text-zinc-400">오늘 내 키 사용 ${llm.today_personal_usd.toFixed(2)}</span>}
       </p>
-      {llm && !llm.vault_ok && <p className="text-sm text-[#E94F45]">암호화 보관소를 열지 못했습니다. 관리자에게 doctor 실행을 요청하세요.</p>}
+      {llm && !llm.vault_ok && <p className="text-sm text-danger">암호화 보관소를 열지 못했습니다. 관리자에게 doctor 실행을 요청하세요.</p>}
 
       {(llm?.credentials ?? []).length > 0 && (
         <div className="divide-y divide-line border border-line">
@@ -85,7 +85,7 @@ export function PersonalKeys({ toast }: { toast: Toast }) {
                 onClick={() => test(c.provider)}>{testing === c.provider ? "확인 중…" : "연결 테스트"}</button>
               <button className="btn-ghost shrink-0 px-2 py-0.5 text-xs" disabled={c.provider === "anthropic"}
                 onClick={() => act(() => api.putLLM({ provider: c.provider, is_active: !c.is_active }), c.is_active ? "껐습니다. 팀 공용 키를 씁니다." : "켰습니다.")}>{c.is_active ? "끄기" : "켜기"}</button>
-              <button className="shrink-0 rounded-sm p-1 text-zinc-400 hover:bg-ink-800 hover:text-[#E94F45]" aria-label={`${c.provider_label} 키 삭제`}
+              <button className="shrink-0 rounded-sm p-1 text-zinc-400 hover:bg-ink-800 hover:text-danger" aria-label={`${c.provider_label} 키 삭제`}
                 onClick={() => act(() => api.deleteLLM(c.provider), "삭제했습니다.")}><Trash2 className="h-4 w-4" /></button>
             </div>
           ))}
@@ -178,7 +178,7 @@ export function McpConnect({ toast }: { toast: Toast }) {
         이미 쓰는 AI 앱에서 <strong className="text-zinc-100">“이지템 AX 과제 목록 보여줘”</strong>처럼 말하면 과제 개요서 · 산출물 · 지식창고를 읽고,
         결과를 팀 대시보드에 올릴 수 있습니다. 요금은 그 앱의 내 구독에서 나갑니다.
       </p>
-      {!mcp.enabled && <p className="text-sm text-[#E94F45]">서버의 MCP 연결이 꺼져 있습니다. 관리자에게 알려 주세요.</p>}
+      {!mcp.enabled && <p className="text-sm text-danger">서버의 MCP 연결이 꺼져 있습니다. 관리자에게 알려 주세요.</p>}
       {mcp.enabled && !mcp.public && <p className="text-sm text-amber-300">외부 주소가 아직 없어 서버 PC에서만 연결됩니다(관리자 설정 PUBLIC_MCP_URL).</p>}
 
       <Step n={1} title="쓰는 앱을 고르세요">

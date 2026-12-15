@@ -1,18 +1,14 @@
 // Platform 1.0.2 · 모션 공통 컴포넌트 (헤어라인 톤 유지: 글로우·그라데이션 대신 1px 선과 명도 변화로만 반응)
 import type { CSSProperties, ReactNode } from "react";
-import { useChangePulse, useCountUp } from "../lib/motion";
+import { useChangePulse } from "../lib/motion";
 
-/** 숫자 카운트업. 문자열("-" 등)은 그대로 보여 준다 */
+/** 숫자 표시. 1.14.0: 숫자를 굴리지 않고 바로 최종값을 그리며, 값이 바뀐 순간에만 한 번 밝아진다.
+ *  문자열("-" 등)은 그대로 보여 준다 */
 export function AnimatedNumber({ value, className = "" }: { value: number | string; className?: string }) {
   const numeric = typeof value === "number" && Number.isFinite(value);
-  const shown = useCountUp(numeric ? (value as number) : 0);
   const pulse = useChangePulse(value);
   if (!numeric) return <span className={className}>{value}</span>;
-  return (
-    <span key={pulse} className={`${className} ${pulse ? "num-tick" : ""}`} aria-label={String(value)}>
-      <span aria-hidden>{Math.round(shown)}</span>
-    </span>
-  );
+  return <span key={pulse} className={`${className} ${pulse ? "num-tick" : ""}`}>{value}</span>;
 }
 
 /** 회색 막대가 천천히 밝아지는 로딩 자리표시 (텍스트 "불러오는 중…" 대체) */

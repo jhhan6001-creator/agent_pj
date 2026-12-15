@@ -16,7 +16,7 @@ const parseEv = (v: string) => v.split("\n").map((l) => l.trim()).filter(Boolean
 function Field({ label, children, wide = false }: { label: string; children: React.ReactNode; wide?: boolean }) {
   return (
     <label className={`block ${wide ? "col-span-2" : ""}`}>
-      <span className="mb-1 block text-xs font-medium text-[#A1A1AA]">{label}</span>
+      <span className="mb-1 block text-xs font-medium text-fg-muted">{label}</span>
       {children}
     </label>
   );
@@ -70,7 +70,7 @@ export default function PromoteModal({ projectId, onClose, toast, onDone }: {
     <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
       <div role="dialog" aria-label="정식 프로젝트 등록" className="modal-in flex max-h-[90vh] w-[760px] max-w-full flex-col border border-line-inspect bg-ink-900">
         <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-5">
-          <span className="text-xs font-medium text-[#A1A1AA]">Register</span>
+          <span className="text-xs font-medium text-fg-muted">Register</span>
           <span className="text-base font-semibold text-zinc-100">아이디어방 → 정식 프로젝트 등록</span>
           <button className="ml-auto rounded-sm p-1 text-zinc-400 hover:bg-ink-800" onClick={onClose} disabled={busy} aria-label="닫기"><X className="h-4 w-4" /></button>
         </div>

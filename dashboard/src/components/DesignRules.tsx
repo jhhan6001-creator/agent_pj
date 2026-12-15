@@ -100,7 +100,7 @@ export default function DesignRules({ tick, projects, toast }: { tick: number; p
           <select className="input w-36" value={form.domain} onChange={(e) => setForm({ ...form, domain: e.target.value })}>
             {DOMAINS.map((d) => <option key={d} value={d}>{DOMAIN_LABEL[d]}</option>)}
           </select>
-          <select className="input w-56" value={form.project} onChange={(e) => setForm({ ...form, project: e.target.value })}>
+          <select className="input w-56" aria-label="적용 과제" value={form.project} onChange={(e) => setForm({ ...form, project: e.target.value })}>
             <option value="">출처 과제 (선택)</option>
             {projects.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
           </select>

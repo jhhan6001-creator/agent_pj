@@ -25,6 +25,41 @@
   --status-attention: #E94F45;      /* 확인 필요 / 오류 / 이슈 */
   --status-disconnected: #71717A;   /* 끊김 / 비활성 */
 
+  /* 1.14.0 의미 토큰 (값의 원본은 tailwind.config.js colors) — 깊이 3단: 바탕 → 본문 표면 → 떠 있는 패널 */
+  --color-bg: theme("colors.ink.950");
+  --color-surface: theme("colors.ink.850");
+  --color-raised: theme("colors.ink.900");
+  --color-border: theme("colors.line.DEFAULT");
+  --color-border-strong: theme("colors.line.strong");
+  --color-border-control: theme("colors.line-control");
+  --color-text: theme("colors.fg.DEFAULT");
+  --color-text-strong: theme("colors.fg.strong");
+  --color-text-secondary: theme("colors.fg.muted");
+  --color-text-subtle: theme("colors.fg.subtle");
+  --color-accent: theme("colors.brand.DEFAULT");
+  --color-focus: theme("colors.brand.DEFAULT");
+  --color-ok: theme("colors.ok");
+  --color-run: theme("colors.run");
+  --color-warn: theme("colors.warn");
+  --color-danger: theme("colors.danger");
+  --color-personal: theme("colors.personal");
+  --color-press: theme("colors.press");
+  /* 차트 계열: 상태 막대는 상태 색과 같은 뜻으로만 쓴다 */
+  --chart-ok: theme("colors.ok");
+  --chart-run: theme("colors.run");
+  --chart-warn: theme("colors.warn");
+  --chart-danger: theme("colors.danger");
+  --chart-neutral: #8B8F9C;
+  --chart-baseline: theme("colors.line.strong");
+
+  /* 1.14.0 모션 토큰 — 즉시~150ms(입력·행·탭) · 150ms(툴팁·상태) · 메뉴 250/150ms · 패널 400/250ms */
+  --dur-fast: 150ms;
+  --dur-menu-in: 250ms;
+  --dur-menu-out: 150ms;
+  --dur-panel-in: 400ms;
+  --dur-panel-out: 250ms;
+  --ease-out-soft: cubic-bezier(0.2, 0, 0, 1);
+
   /* Typography (#4 OFL Webfonts) */
   --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

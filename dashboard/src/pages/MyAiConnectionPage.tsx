@@ -6,7 +6,7 @@ import { copyText } from "../components/ExternalWorkBar";
 import { PageHeader, SectionHead } from "../components/ui";
 import { McpConnect, PersonalKeys } from "./MyModelSettings";
 import { ProviderMark } from "../components/ProviderMark";
-import { StatusMark } from "../components/Glyphs";
+import { StatusMark, type MarkShape } from "../components/Glyphs";
 import { GuideConnect } from "../components/GuideArt";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { EXPIRED_KEEP_TEXT } from "../lib/connectView";
@@ -605,7 +605,7 @@ function StatePill({ s, children }: { s: Pill; children: ReactNode }) {
 /** 연결 완료 후 계정 정보 표. 값이 없으면 줄을 숨긴다. */
 function AccountInfo({ rows }: { rows: [string, ReactNode][] }) {
   return (
-    <dl className="grid grid-cols-[5.5rem_1fr] gap-x-4 gap-y-2 rounded-md border border-emerald-500/25 bg-emerald-500/[0.04] p-4 text-sm">
+    <dl className="grid grid-cols-[5.5rem_1fr] gap-x-4 gap-y-2 rounded-md border border-line px-4 py-3 text-sm">
       {rows.filter(([, v]) => v).map(([k, v]) => <Fragment key={k}><dt className="text-zinc-400">{k}</dt><dd className="min-w-0 break-all text-zinc-100">{v}</dd></Fragment>)}
     </dl>
   );
@@ -693,6 +693,47 @@ function PcStep({ pc, error, toast, reload, onOpenPc }: { pc: ConnectStatus | nu
   );
 }
 
+/** 1.14.0: 연결 상태를 네 층으로 나눠 보여 준다. 어느 층이 끊겼는지 알아야 다음 행동이 정해진다.
+ *  ① PC 켜짐 ② 계정 로그인 ③ 마지막 응답 확인 ④ 최근 AX 작업(서버가 끝난 작업을 약 5분만 보관하므로 그 안의 것만).
+ *  작업이 실패해도 계정 연결이 끊겼다고 쓰지 않는다. */
+type Layer = { k: string; s: "ok" | "warn" | "bad" | "off" | "busy"; v: ReactNode };
+const JOB_STATE: Record<string, [Layer["s"], string]> = {
+  pending: ["busy", "PC에서 승인 대기"], running: ["busy", "PC에서 실행 중"], complete: ["ok", "성공 · 결과 전송됨"],
+  withheld: ["ok", "완료 · 결과는 PC에만 보관"], decline: ["warn", "PC에서 거절함"], quota: ["warn", "GPT 한도 도달 · Claude로 이어 감"],
+  failed: ["bad", "실패"],
+};
+export function connectLayers(provider: Provider, device: Device | undefined, loggedIn: boolean, acctAt: number | undefined,
+  lastCheck: { ok: boolean; detail: string; checked_at: number } | undefined, checking: boolean): Layer[] {
+  const job = device?.job && device.job.provider === provider && (device.job.kind ?? "ask") === "ask" && !device.job.check ? device.job : null;
+  const js = job ? JOB_STATE[job.state] ?? ["off", job.state] : null;
+  const failure = (job as { failure?: string } | null)?.failure;
+  return [
+    { k: "내 PC", s: device ? (device.online ? "ok" : "off") : "off", v: device ? `${device.hostname} · ${device.online ? "켜짐" : "꺼짐"}` : "연결 전" },
+    { k: "계정 로그인", s: loggedIn ? "ok" : "off", v: loggedIn ? `확인됨${acctAt ? ` · ${ago(acctAt)}` : ""}` : "로그인 전" },
+    { k: "응답 확인", s: checking ? "busy" : lastCheck ? (lastCheck.ok ? "ok" : "bad") : "off",
+      v: checking ? "확인 중" : lastCheck ? `${lastCheck.ok ? "답변 받음" : lastCheck.detail} · ${ago(lastCheck.checked_at)}` : "아직 확인 전" },
+    { k: "최근 AX 작업", s: js ? js[0] : "off",
+      v: js ? <>{js[1]}{job!.state === "failed" && <span className="block text-xs text-fg-muted">
+        {failure ? `${failure} · ` : ""}계정 연결은 그대로입니다. PC의 RD-AX Connect 창에서 내용을 확인하고 대시보드에서 다시 요청하세요.</span>}</>
+        : "최근 5분 안의 기록 없음" },
+  ];
+}
+const LAYER_MARK: Record<Layer["s"], [MarkShape, string]> = {
+  ok: ["ok", "text-ok"], busy: ["run", "text-run"], warn: ["warn", "text-warn"], bad: ["stop", "text-danger"], off: ["idle", "text-fg-subtle"],
+};
+function LayerList({ layers }: { layers: Layer[] }) {
+  return (
+    <dl className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-md border border-line bg-ink-950 px-4 py-3 text-sm" aria-label="연결 상태 단계">
+      {layers.map((l) => (
+        <div key={l.k} className="contents">
+          <dt className="flex items-center gap-2 text-fg-muted"><StatusMark shape={LAYER_MARK[l.s][0]} className={LAYER_MARK[l.s][1]} />{l.k}</dt>
+          <dd className={l.s === "bad" ? "text-rose-200" : "text-zinc-200"}>{l.v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /** ② GPT · Claude 같은 방식: 버튼 → 공식 로그인 페이지 → 로그인 확인 → 응답 확인(자동) → 연결 완료 */
 function ConsentNotice() {
   return <p className="mt-2 text-xs leading-relaxed text-zinc-400">
@@ -752,13 +793,11 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
       <Loader2 className="h-4 w-4 animate-spin" />{checkJob.auto
         ? `로그인을 확인했습니다. ${device.hostname}에서 짧은 확인 질문으로 응답을 확인하는 중입니다.`
         : checkJob.state === "pending" ? "PC의 RD-AX Connect 창에서 ‘확인 실행’을 눌러 승인하세요." : "PC에서 답변을 기다리는 중입니다."}</p>}
+    <LayerList layers={connectLayers(provider, device, loggedIn, acct!.checked_at, lastCheck, !!checkJob)} />
     <AccountInfo rows={[
       ["계정", acct!.account ? <span className="mono">{acct!.account}</span> : `${b.plan} 로그인 확인됨`],
       ["요금제", planText(b.plan, acct!.plan)],
       ["연결 위치", `내 PC · ${acct!.hostname}`],
-      ["응답 확인", lastCheck ? (lastCheck.ok ? <span className="text-emerald-300">답변 받음 · {ago(lastCheck.checked_at)}</span>
-        : <span className="text-[#E94F45]">{lastCheck.detail} · {ago(lastCheck.checked_at)}</span>) : checkJob ? "진행 중" : ""],
-      ["계정 확인", ago(acct!.checked_at)],
     ]} />
     {!acct!.plan && acct!.account && provider === "codex" && <p className="text-xs text-zinc-400">요금제가 보이지 않으면 PC의 Codex를 최신 버전으로 업데이트한 뒤 ‘계정 다시 읽기’를 누르세요.</p>}
     {on && !checkJob && !lastCheck?.ok && <button className="btn-ghost touch" disabled={!!busy || mobile || !canRecheck} onClick={recheck}>
@@ -775,12 +814,12 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
       {device.ax_consent == null && <button className="btn-ghost touch" disabled={!!busy || mobile}
         onClick={() => act("consent", () => api.routeConnect(device.id, false))}>매번 승인으로 변경</button>}
     </div>}
-    <SectionLabel>사용 설정</SectionLabel>
+    <SectionLabel>기본 모델 · 추론 정도</SectionLabel>
     <ModelPicker provider={provider} pc={pc} toast={toast} onSaved={reload} />
     {provider === "codex" && <p className="text-xs text-zinc-400">Codex에서 지원하도록 설정한 옵션입니다. 연결 확인은 계정의 기본 모델과 추론 설정으로 진행합니다.</p>}
   </>;
   else body = <>
-    {checkFailed && <p className="text-sm text-[#E94F45]">{lastCheck.detail}</p>}
+    {checkFailed && <p className="text-sm text-danger">{lastCheck.detail}</p>}
     <p className="text-sm leading-relaxed text-zinc-300">{b.plan} 로그인 페이지에서 내 계정으로 로그인하면 <b className="text-zinc-100">{device.hostname}</b>의 공식 {b.cli}가 로그인을 마치고, 응답 확인까지 자동으로 이어집니다. 로그인 정보는 그 PC에만 저장됩니다.</p>
     {acct && !acct.installed && <div className="space-y-2 text-sm">
       <p className="text-amber-300">이 PC에 {b.cli}가 없습니다. PowerShell에 아래 한 줄을 붙여 넣어 설치한 뒤 다시 누르세요.{provider === "codex" ? " (Node.js 필요)" : ""}</p>
@@ -791,7 +830,9 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
     <button className="btn-primary touch w-full justify-center py-2.5 text-base sm:w-auto" disabled={!!busy || mobile || (!!device.job && !job)} onClick={connect}
       title={mobile ? "PC 화면에서 연결하세요." : undefined}>
       {busy === "login" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ProviderMark provider={b.mark} size={18} />}{b.title}</button>
-    {!!device.job && !job && <p className="text-xs text-zinc-400">PC에서 처리 중인 다른 요청이 끝나면 연결할 수 있습니다.</p>}
+    {!!device.job && !job && <p className="text-xs text-zinc-400">{["pending", "running"].includes(device.job.state)
+      ? "PC에서 처리 중인 다른 요청이 끝나면 연결할 수 있습니다."
+      : "직전 요청 기록이 정리되면(최대 5분) 연결할 수 있습니다. 잠시 뒤 다시 누르세요."}</p>}
   </>;
 
   return (

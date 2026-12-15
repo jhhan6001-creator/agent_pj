@@ -34,7 +34,7 @@ function Blocks({ row }: { row: AgentRow }) {
         const level = v === 0 ? 0 : Math.max(0.3, v / max);
         return (
           <div key={i} title={`${n - 1 - i}시간 전 · 이벤트 ${v}${err ? ` · 오류 ${row.errors[i]}` : ""}`}
-            className={`block-cell h-full flex-1 ${err ? "bg-[#E94F45]" : v ? "bg-zinc-200" : "bg-seg-todo"} ${i === n - 1 && row.state === "RUN" ? "block-now" : ""}`}
+            className={`block-cell h-full flex-1 ${err ? "bg-danger" : v ? "bg-zinc-200" : "bg-seg-todo"} ${i === n - 1 && row.state === "RUN" ? "block-now" : ""}`}
             style={{ animationDelay: `${i * 14}ms`, ...(v && !err ? { opacity: level } : {}) }} />
         );
       })}
