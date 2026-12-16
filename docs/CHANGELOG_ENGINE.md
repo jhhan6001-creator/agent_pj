@@ -1,5 +1,16 @@
 # RD-AX Engine 변경 이력
 
+## 2.10.0 · 업무 시나리오 재검토 1차 묶음 (자료 식별 · 인용 연결 · 헌장 충돌 판정 · 알림 기록 · 첨부 대조)
+
+Platform 1.21.0과 함께 배포한다. Connect 0.10.4 유지.
+
+- **Slack 자료 식별과 재전송 판별 (`core/slack_ingest.py`, `core/ax_store.py`, `core/ops_store.py`, `adapters/slack_bridge.py`)**: 파일마다 내용 지문(SHA-256)과 Slack 파일 ID를 `evidence_files`에 기록한다. 같은 파일 ID 또는 같은 내용이면 새 근거를 만들지 않고(`skipped`), 같은 이름 · 다른 내용이면 두 근거를 모두 남긴 뒤 `evidence_revisions`(pending · correction · separate)로 연결한다. `source_ref`에 지문 앞 12자리를 붙여 이름 충돌로 서로 가리지 않게 했다.
+- **엑셀 수치와 읽은 범위 (`xlsx_excerpt`)**: `.xlsx`의 셀 값을 읽어(값과 단위가 다른 칸이면 합쳐서) 정량 값을 파일 내용에서 먼저 뽑고, 근거 메모에 「읽은 범위: 시트!A1:C12」 또는 「엑셀 값을 읽지 못함」을 남긴다. PDF · PPTX · DOCX도 본문 일부를 읽는다.
+- **정정 결정 API와 인용 연결 (`POST /api/evidences/revisions/{id}`, `/api/evidences`, `/api/projects/{pid}/artifacts`)**: 근거 목록에 `superseded_by` · `corrects` · `revision`을, 요약에 `revision_pending`을 붙인다. 리서치 보고서는 팀 공유 자료(정정으로 대체된 값 제외)를 `<team_shared_data>`로 참고하고, 참고한 근거를 `evidence_citations`에 산출물과 연결한다(`agents/researcher/lead.py`, `agents/registry.py`). 산출물에는 `evidence_notices`(value_changed · new_after)를 계산해 준다.
+- **헌장 동시 편집 판정 (`core/engine.py` `update_charter_tracked`, `PUT /api/projects/{pid}/charter`)**: 요청에 `base`(편집 시작 시점 값)가 있으면, 같은 항목이 그사이 다른 값으로 바뀌었고 내 값과도 다를 때만 409(`conflicts`: base · current · mine, `charter`)를 돌려준다. 서로 다른 항목의 수정은 모두 유지된다. `base`가 없으면 이전처럼 저장한다.
+- **Slack 알림 기록과 재시도 (`core/notify_outbox.py`, `GET /api/projects/{pid}/notifications`, `POST /api/notifications/{id}/retry`)**: 헌장 · 승인 · 수정 요청 알림을 `notify_outbox`에 남기고 실제 결과(queued · sent · failed · skipped)를 기록한다. 헌장 응답의 `slack_notified`는 실제 전송 성공일 때만 참이고 `slack_delivery`를 함께 준다. 승인 응답은 전송 전이므로 `slack_notified=false`, `slack_delivery.status=queued`. 실패하면 `notify` 이벤트를 보낸다. 재시도는 같은 스레드에 알림 문구만 다시 보낸다.
+- **메일 첨부 대조 (`core/mail_client.py`, `/api/me/mail/drafts/*`)**: 초안에 `attachment_summary`(collected · selected · sendable · blocked)와 첨부별 `sendable` · `reason`을 붙인다. 15MB 초과 · 없는 파일을 조용히 빼던 동작을 없애고 발송 · 임시보관함 저장을 409로 막는다. `PATCH`의 `attachment_ids`로 같은 `#긴급업무`에서 취합된 자료 안에서만 제외 · 교체하며 본문의 「세부 자료(N건)」 한 줄만 고친다. 발송 요청의 `expected_attachments`(확인 화면 목록)가 실제 목록과 다르면 보내지 않는다.
+
 ## 2.9.0 · 전역 플로팅 AI 비서(LLM 자연어 제안) · 이카운트 실연동 검증 · 주소록 동기화
 
 Platform 1.20.0과 함께 배포한다. Connect 0.10.4 유지.

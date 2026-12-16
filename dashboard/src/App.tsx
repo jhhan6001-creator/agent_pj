@@ -92,6 +92,8 @@ export default function App() {
       toast(`${nameOf(e.project_id)}: ${e.message ?? ""}`, ["error", "blocked", "cancelled"].includes(e.kind ?? "") ? "err" : "ok");
     }
     if (e.type === "cost_limit") toast(e.message ?? "일일 비용 한도 초과", "err");
+    // 1.21: 저장 · 승인은 끝났지만 Slack 알림 전송이 실패한 경우 (스튜디오의 헌장 카드에서 알림만 재시도)
+    if (e.type === "notify" && e.status === "failed") toast(`${nameOf(e.project_id)}: ${e.message ?? "Slack 전송 실패"}`, "err");
     bump();
   }, () => {
     api.health().then(setHealth).catch(() => undefined);

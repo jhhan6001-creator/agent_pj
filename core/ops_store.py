@@ -210,6 +210,11 @@ class OpsStore:
         row = self._one("SELECT original_name FROM uploaded_files WHERE stored_name = ?", (stored_name,))
         return row["original_name"] if row else stored_name
 
+    def upload_source_id(self, stored_name: str) -> str:
+        """Platform 1.21: Slack 파일 ID(재전송 판별용). 기록이 없으면 빈 값."""
+        row = self._one("SELECT source_file_id FROM uploaded_files WHERE stored_name = ?", (stored_name,))
+        return (row["source_file_id"] or "") if row else ""
+
     # ================================================================ users
     def list_users(self) -> list[dict[str, Any]]:
         return [self._user_out(u) for u in self._rows("SELECT * FROM users ORDER BY role, display_name, email")]

@@ -157,6 +157,7 @@ class SlackBridge:
                         project_id,
                         file_paths=[path],
                         original_names={path.name: name},
+                        file_ids={path.name: file_id},
                         speaker="Slack 공유",
                     )
                 except Exception:

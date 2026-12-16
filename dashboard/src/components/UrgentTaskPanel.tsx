@@ -47,6 +47,8 @@ export default function UrgentTaskPanel({
   const [tasks, setTasks] = useState<UrgentTask[]>([]);
   const [channelName, setChannelName] = useState("#긴급업무");
   const [showDone, setShowDone] = useState(false);
+  // 1.21: 취합 자료 전체 보기 (기본 3개만 보이면 메일 첨부 대조가 어렵다)
+  const [allFiles, setAllFiles] = useState<Record<string, boolean>>({});
   const [creating, setCreating] = useState(false);
   const [rawText, setRawText] = useState("");
   const [parsed, setParsed] = useState<UrgentParsed | null>(null);
@@ -367,7 +369,7 @@ export default function UrgentTaskPanel({
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5 text-xs">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {task.files.length > 0 ? (
-                      task.files.slice(0, 3).map((f) => (
+                      (allFiles[task.id] ? task.files : task.files.slice(0, 3)).map((f) => (
                         <a
                           key={f.id}
                           href={f.url_path}
@@ -381,6 +383,12 @@ export default function UrgentTaskPanel({
                       ))
                     ) : (
                       <span className="text-[11px] text-zinc-500">스레드에 올린 파일이 이곳에 자동 취합됩니다</span>
+                    )}
+                    {task.files.length > 3 && (
+                      <button type="button" className="text-[11px] text-[#7CEAEF] hover:underline"
+                        onClick={() => setAllFiles((m) => ({ ...m, [task.id]: !m[task.id] }))}>
+                        {allFiles[task.id] ? "접기" : `전체 ${task.files.length}개 보기`}
+                      </button>
                     )}
                   </div>
                   <button

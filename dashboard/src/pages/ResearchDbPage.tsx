@@ -64,6 +64,14 @@ function EvidenceTab({ projects, tick, onOpen }: {
   }, [pid, grade, stype, q, verified, tick]);
 
   const s = data?.summary ?? {};
+  // 1.21: 같은 이름 자료 — 이전 결과 정정 / 별도 측정
+  const decide = async (id: string, d: "correction" | "separate") => {
+    try {
+      await api.decideEvidenceRevision(id, d);
+      const r = await api.evidences({ project_id: pid, grade, source_type: stype, q, verified_only: verified });
+      setData(r);
+    } catch (e: any) { setErr(e.message); }
+  };
   return (
     <div className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -98,7 +106,7 @@ function EvidenceTab({ projects, tick, onOpen }: {
           </label>
         </div>
         {err ? <div className="px-4 py-6 text-sm text-rose-300">{err}</div>
-          : <EvidenceTable items={data?.items ?? []} showProject={!pid} onOpenProject={onOpen} />}
+          : <EvidenceTable items={data?.items ?? []} showProject={!pid} onOpenProject={onOpen} onDecide={decide} />}
       </Card>
     </div>
   );

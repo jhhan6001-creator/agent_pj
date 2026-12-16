@@ -93,7 +93,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     setGateBusy(true);
     try {
       const r = await api.approve(projectId);
-      toast(`승인했습니다${r.slack_notified ? " · Slack 스레드에도 알렸습니다" : ""}. 다음 단계를 실행합니다.`, "ok");
+      toast(`승인했습니다${r.slack_delivery?.status === "queued" ? " · Slack 스레드 알림을 보내는 중입니다" : ""}. 다음 단계를 실행합니다.`, "ok");
       reload(); load();
     } catch (e: any) { toast(e.message, "err"); } finally { setGateBusy(false); }
   };
@@ -312,7 +312,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             <Card title="근거 매트릭스" right={<span className="num text-xs font-normal text-zinc-400">
               검증 {verified.length} · A등급 {verified.filter((e) => e.evidence_grade === "A").length} · B등급 {verified.filter((e) => e.evidence_grade === "B").length} · C등급 {verified.filter((e) => e.evidence_grade === "C").length}
             </span>}>
-              <EvidenceTable items={evs} />
+              <EvidenceTable items={evs} onDecide={(id, d) => act(() => api.decideEvidenceRevision(id, d),
+                d === "correction" ? "이전 결과의 정정으로 표시했습니다. 인용한 보고서에 값 변경을 알립니다." : "별도 측정으로 표시했습니다. 두 자료를 모두 유지합니다.")} />
             </Card>
           )}
         </div>

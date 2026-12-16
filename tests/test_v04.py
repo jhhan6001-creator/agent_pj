@@ -212,7 +212,10 @@ def test_api_end_to_end_with_slack_notify(settings):
         assert diff["charter"]["proto_budget_krw"] == 20_000_000 and diff["rows"]
 
         r = client.post("/api/projects/C0123ABCD/gate/approve")
-        assert r.status_code == 200 and r.json()["slack_notified"] is True
+        # Platform 1.21: 응답 시점에는 전송 전이므로 slack_notified 는 거짓, 알림 기록은 queued
+        assert r.status_code == 200 and r.json()["slack_notified"] is False
+        notice_id = r.json()["slack_delivery"]["id"]
+        assert r.json()["slack_delivery"]["status"] == "queued"
         _wait(client, "C0123ABCD", lambda p: p["signal"] == "ok" and not p["busy"])
         deadline = time.time() + 10
         while not slack.results and time.time() < deadline:
@@ -221,6 +224,8 @@ def test_api_end_to_end_with_slack_notify(settings):
             ("C0123ABCD", "1733.0001")
         ]
         assert slack.closed and slack.results == ["completed"]
+        sent = client.get("/api/projects/C0123ABCD/notifications?status=sent").json()["items"]
+        assert notice_id in [n["id"] for n in sent]
 
         arts = client.get("/api/projects/C0123ABCD/artifacts").json()
         assert arts["pptx"] and arts["pptx"]["url"].startswith("/static/workspace/")

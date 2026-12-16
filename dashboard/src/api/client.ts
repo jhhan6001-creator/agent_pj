@@ -176,7 +176,8 @@ export interface IdeaRoom { notes: IdeaNote[]; drafts: IdeaDraft[]; my_llm: MyLl
 
 export interface BusEvent {
   type: "execution" | "progress" | "result" | "project" | "rules" | "rag" | "hello" | "audit"
-    | "team_activity" | "milestones" | "permissions" | "cost_limit" | "bottleneck" | "worker" | "idea" | "personal_ai" | "urgent_tasks";
+    | "team_activity" | "milestones" | "permissions" | "cost_limit" | "bottleneck" | "worker" | "idea" | "personal_ai" | "urgent_tasks"
+    | "notify";
   project_id?: string;
   message?: string;
   kind?: string;
@@ -251,6 +252,7 @@ export interface Artifact {
   sub_category?: string;
   visibility?: string;
   file_url?: string | null;
+  evidence_notices?: EvidenceNotice[];
 }
 
 export interface FileInfo { name: string; kind: string; size: number; url: string; modified: number }
@@ -475,6 +477,22 @@ export interface Evidence {
   id: string; project_id: string; project_name?: string; project_code?: string; rq_topic: string; claim_summary: string;
   quantitative_data: string; source_type: string; source_ref: string; source_title: string; evidence_grade: "A" | "B" | "C";
   verified_by_sub_verifier: number; verifier_note: string; sub_agent: string; created_at: string; artifact_id: string;
+  // Platform 1.21: 같은 이름 자료의 정정 · 별도 측정
+  superseded_by?: string; corrects?: string;
+  revision?: { id: string; status: "pending" | "correction" | "separate"; prev_quant: string; new_quant: string; is_new: boolean } | null;
+}
+export interface EvidenceNotice {
+  kind: "value_changed" | "new_after"; text: string; name?: string; before?: string; after?: string; count?: number;
+  names?: string[]; revision_id?: string;
+}
+// Platform 1.21: Slack 알림 전달 결과 (저장과 별도)
+export interface SlackDelivery {
+  id?: string; project_id?: string; kind?: string; summary?: string;
+  status: "queued" | "sent" | "failed" | "skipped"; attempts?: number; last_error?: string; created_at?: string; updated_at?: string;
+}
+export interface CharterConflictItem { field: string; base: any; current: any; mine: any }
+export interface MailAttachment {
+  name: string; path: string; size: number; file_id: string; sendable: boolean; reason: "" | "missing" | "too_large"; reason_label: string;
 }
 // ---------------------------------------------------------------- v0.8
 export interface Segment {
@@ -656,7 +674,9 @@ export interface MailContact {
 }
 export interface MailDraft {
   id: string; user_email: string; to_addrs: string; cc_addrs: string;
-  subject: string; body_text: string; attachments: { name: string; path: string }[];
+  subject: string; body_text: string; attachments: MailAttachment[];
+  collected_files?: MailAttachment[];
+  attachment_summary?: { collected: number; selected: number; sendable: number; blocked: MailAttachment[]; max_bytes: number };
   context_type: string; context_id: string;
   status: "draft" | "saved_imap" | "sent" | "failed";
   imap_folder: string; sent_at: string; error_msg: string; created_at: string; updated_at: string;
@@ -674,6 +694,17 @@ export const SESSION_EXPIRED = "로그인 세션이 만료되었거나 연결이
 // v0.6: 팀장이 이 PC 에서 '팀원 화면 미리보기'를 켜면 X-Dev-Role 헤더를 붙인다 (서버는 이 PC 직접 접속일 때만 인정)
 export const DEV_ROLE_KEY = "rdax.devRole";
 export const devRole = () => localStorage.getItem(DEV_ROLE_KEY) || "";
+
+// Platform 1.21: 상태 코드와 구조화된 detail(예: 409 충돌 · 첨부 차단)을 화면에서 쓸 수 있게 보존한다
+export class ApiError extends Error {
+  status: number;
+  detail: any;
+  constructor(message: string, status: number, detail: any) {
+    super(message);
+    this.status = status;
+    this.detail = detail;
+  }
+}
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   let res: Response;
@@ -694,14 +725,16 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   }
   if (checkSession(res, url)) throw new Error(SESSION_EXPIRED);
   if (!res.ok) {
-    let detail = res.statusText;
+    let detail: any = res.statusText;
     try {
       const j = await res.json();
       detail = j.detail ?? detail;
     } catch {
       /* ignore */
     }
-    throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+    const message = typeof detail === "string" ? detail
+      : (detail && typeof detail === "object" && typeof detail.message === "string" ? detail.message : JSON.stringify(detail));
+    throw new ApiError(message, res.status, detail);
   }
   return res.json() as Promise<T>;
 }
@@ -756,12 +789,18 @@ export const api = {
   specDiff: (projectId: string) => req<SpecDiff>("GET", `/api/projects/${enc(projectId)}/spec-diff`),
   artifacts: (projectId: string) => req<ArtifactBundle>("GET", `/api/projects/${enc(projectId)}/artifacts`),
   approve: (projectId: string) =>
-    req<{ status: string; slack_notified: boolean }>("POST", `/api/projects/${enc(projectId)}/gate/approve`),
+    req<{ status: string; slack_notified: boolean; slack_delivery?: SlackDelivery }>("POST", `/api/projects/${enc(projectId)}/gate/approve`),
   revise: (projectId: string, feedback: string) =>
-    req("POST", `/api/projects/${enc(projectId)}/gate/revise`, { feedback }),
-  putCharter: (projectId: string, charter: Partial<Charter>) =>
-    req<{ charter: Charter; changed: Record<string, any>; slack_notified: boolean }>(
-      "PUT", `/api/projects/${enc(projectId)}/charter`, charter),
+    req<{ status: string; slack_delivery?: SlackDelivery }>("POST", `/api/projects/${enc(projectId)}/gate/revise`, { feedback }),
+  // 1.21: base = 편집을 시작할 때 읽은 헌장. 같은 항목을 다른 사람이 먼저 바꾸면 409 (detail.conflicts)
+  putCharter: (projectId: string, charter: Partial<Charter>, base?: Charter) =>
+    req<{ charter: Charter; changed: Record<string, any>; saved?: boolean; slack_notified: boolean; slack_delivery?: SlackDelivery }>(
+      "PUT", `/api/projects/${enc(projectId)}/charter`, base ? { ...charter, base } : charter),
+  notifications: (projectId: string, status = "") =>
+    req<{ items: SlackDelivery[] }>("GET", `/api/projects/${enc(projectId)}/notifications${status ? `?status=${enc(status)}` : ""}`),
+  retryNotification: (id: string) => req<SlackDelivery>("POST", `/api/notifications/${enc(id)}/retry`),
+  decideEvidenceRevision: (id: string, decision: "correction" | "separate") =>
+    req<{ id: string; status: string }>("POST", `/api/evidences/revisions/${enc(id)}`, { decision }),
   ragDocs: () => req<RagDoc[]>("GET", `/api/rag/documents?${testQ()}`),
   ragDelete: (d: RagDoc) =>
     req("DELETE", `/api/rag/documents/${enc(d.source_file)}?tier=${enc(d.tier)}&project_id=${enc(d.project_id)}`),
@@ -954,11 +993,12 @@ export const api = {
   mailDrafts: () => req<{ items: MailDraft[] }>("GET", "/api/me/mail/drafts"),
   generateMailDraft: (body: { context_type?: string; context_id?: string; instruction?: string; to_addrs?: string; cc_addrs?: string }) =>
     req<MailDraft>("POST", "/api/me/mail/drafts/generate", body),
-  updateMailDraft: (id: string, body: { to_addrs?: string; cc_addrs?: string; subject?: string; body_text?: string }) =>
+  updateMailDraft: (id: string, body: { to_addrs?: string; cc_addrs?: string; subject?: string; body_text?: string; attachment_ids?: string[] }) =>
     req<MailDraft>("PATCH", `/api/me/mail/drafts/${enc(id)}`, body),
   saveMailDraftImap: (id: string) => req<MailDraft>("POST", `/api/me/mail/drafts/${enc(id)}/save-imap`, {}),
-  sendMailDraft: (id: string, confirm_send = true) =>
-    req<MailDraft>("POST", `/api/me/mail/drafts/${enc(id)}/send`, { confirm_send }),
+  // 1.21: expected_attachments = 확인 화면에 보인 첨부 이름. 실제 발송 목록과 다르면 서버가 409로 막는다
+  sendMailDraft: (id: string, confirm_send = true, expected_attachments?: string[]) =>
+    req<MailDraft>("POST", `/api/me/mail/drafts/${enc(id)}/send`, { confirm_send, expected_attachments }),
 };
 
 /** "10분 전" 같은 상대 시간 */

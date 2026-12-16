@@ -47,7 +47,9 @@ from .ops_store import LIBRARY_GROUPS, OpsStore, library_group
 from .rbac import PERMISSION_LABELS, RBAC, UserContext
 from .security import (CloudflareAccessMiddleware, RateLimiter, audit_log, build_verifier, limiter_key,
                        request_user, user_label)
-from .engine import Engine, EngineResult, format_result
+from .engine import CharterConflict, Engine, EngineResult, format_result
+from .mail_client import MailAttachmentError
+from .notify_outbox import public as outbox_public
 from .llm_clients import set_requester
 from .bottlenecks import CATEGORY_LABELS as BN_CATEGORY_LABELS, _span_end as bn_span_end, inline_tag as bottleneck_inline_tag, parse_bottleneck_report
 from .tracks import TRACKS, get_track
@@ -101,6 +103,8 @@ class CharterBody(BaseModel):
     proto_budget_krw: Optional[int] = None
     target_demo_weeks: Optional[int] = None
     regulatory_boundary: Optional[str] = None
+    # Platform 1.21: 편집을 시작할 때 읽은 값. 같은 항목을 다른 사람이 먼저 바꾸면 409(현재 값 / 내 입력).
+    base: Optional[dict[str, Any]] = None
 
 
 class BottleneckBody(BaseModel):
@@ -772,6 +776,20 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         except Exception:  # noqa: BLE001
             return None
 
+    async def deliver_notice(project_id: str, thread_id: str, text: str, *, kind: str, summary: str,
+                             who: str = "", slack: Optional[Notifier] = None,
+                             notice: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+        """Platform 1.21: Slack 알림을 보내고 실제 결과(sent · failed · skipped)를 기록한다. 실패해도 저장은 유지된다."""
+        if notice is None:
+            notice = engine.outbox.create(project_id, thread_id, text, kind=kind, summary=summary, created_by=who)
+        out = await engine.outbox.deliver(notice, slack.notify if slack is not None else None)
+        if out["status"] == "failed":
+            log.warning("Slack 알림 실패 (%s): %s", kind, out.get("last_error"))
+            engine.events.broadcast({"type": "notify", "project_id": project_id, "status": "failed",
+                                     "notice": outbox_public(out),
+                                     "message": f"{summary} · Slack 전송 실패"})
+        return outbox_public(out) or {}
+
     async def finish(project_id: str, thread_id: str, result: EngineResult, slack: Optional[Notifier]) -> None:
         if slack is None:  # Slack 전송 시에는 SlackAdapter.post_result 가 같은 이벤트를 보낸다
             engine.events.broadcast({"type": "result", "project_id": project_id, "kind": result.kind,
@@ -987,7 +1005,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             items.append({**a.model_dump(mode="json"), "is_latest": a.artifact_id in latest_ids,
                           **meta.get(a.artifact_id, {"sub_category": "", "visibility": "team"}),
                           "file_url": _static_url(engine, Path(a.content_path)) if a.artifact_type == "detail" else None,
-                          "content": engine.bb.read_content(a) if a.artifact_id in latest_ids else None})
+                          "content": engine.bb.read_content(a) if a.artifact_id in latest_ids else None,
+                          # 1.21: 작성 이후 인용 근거 정정 · 새 자료 알림 (원문은 그대로 둔다)
+                          "evidence_notices": engine.ax.evidence_notices(
+                              project_id, a.artifact_id, a.created_at.astimezone(timezone.utc).isoformat())
+                          if a.artifact_id in latest_ids else []})
         proj_dir = engine.settings.workspace_dir / safe_name(project_id)
         files = []
         out_dir = proj_dir / "outputs"
@@ -1037,8 +1059,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         meta = ops.artifact_meta(project_id).get(artifact_id, {"sub_category": "", "visibility": "team"})
         if meta["visibility"] == "lead_only" and not ctx.can("view_lead_only_artifacts"):
             raise HTTPException(403, "팀장 전용 산출물입니다.")
+        created = art.created_at.astimezone(timezone.utc).isoformat()
         return {**art.model_dump(mode="json"), **meta, "content": engine.bb.read_content(art),
-                "file_url": _static_url(engine, Path(art.content_path)) if art.artifact_type == "detail" else None}
+                "file_url": _static_url(engine, Path(art.content_path)) if art.artifact_type == "detail" else None,
+                # Platform 1.21: 작성 이후 인용 근거의 정정 · 새 자료 (원문은 그대로 둔다)
+                "evidence_notices": engine.ax.evidence_notices(project_id, artifact_id, created)}
 
     # ------------------------------------------------------------ 승인 / 헌장 (Slack 양방향)
     def pending_gate(project_id: str) -> dict[str, Any]:
@@ -1059,17 +1084,25 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         who = user_label(request.state)
         audit(request, "승인", project_id, str(gate.get("kind", "")))
 
+        notice = (engine.outbox.create(project_id, thread_id, f"🖥️ {who} 대시보드에서 승인했습니다",
+                                       kind="gate_approve", summary="승인 알림", created_by=who)
+                  if slack is not None else None)
+
         async def job(progress: Any) -> EngineResult:
             if slack is not None:
                 try:
                     await slack.close_gate_message(project_id, gate, "🖥️ 대시보드에서 승인")
-                    await slack.notify(project_id, thread_id, f"🖥️ {who} 대시보드에서 승인했습니다")
                 except Exception:  # noqa: BLE001
-                    log.warning("Slack 승인 알림 실패", exc_info=True)
+                    log.warning("Slack 승인 카드 갱신 실패", exc_info=True)
+                await deliver_notice(project_id, thread_id, "", kind="gate_approve", summary="승인 알림",
+                                     slack=slack, notice=notice)
             return await engine.resume_after_gate(project_id, progress)
 
         spawn(run_job(project_id, thread_id, "승인 후 실행", job))
-        return {"status": "started", "gate_kind": gate.get("kind"), "slack_notified": slack is not None}
+        # 1.21: 응답 시점에는 아직 보내지 않았다 → slack_notified 는 거짓. 결과는 slack_delivery(알림 기록)와
+        # notify 이벤트로 알리고, 실패 시 [알림만 재시도]로 같은 스레드에 다시 보낸다 (실행은 다시 하지 않는다).
+        return {"status": "started", "gate_kind": gate.get("kind"), "slack_notified": False,
+                "slack_delivery": outbox_public(notice) or {"status": "skipped"}}
 
     @app.post("/api/projects/{project_id}/gate/revise",
               dependencies=[Depends(need("approve_gates")), Depends(rate_limited)])
@@ -1082,26 +1115,36 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         who = user_label(request.state)
         audit(request, "수정 요청", project_id, body.feedback[:80])
 
+        notice = (engine.outbox.create(project_id, thread_id,
+                                       f"🖥️ {who} 대시보드에서 수정을 요청했습니다.\n> {body.feedback}",
+                                       kind="gate_revise", summary="수정 요청 알림", created_by=who)
+                  if slack is not None else None)
+
         async def job(progress: Any) -> EngineResult:
             if slack is not None:
                 try:
                     await slack.close_gate_message(project_id, gate, "🖥️ 대시보드에서 수정 요청")
-                    await slack.notify(project_id, thread_id, f"🖥️ {who} 대시보드에서 수정을 요청했습니다.\n> {body.feedback}")
                 except Exception:  # noqa: BLE001
-                    log.warning("Slack 알림 실패", exc_info=True)
+                    log.warning("Slack 승인 카드 갱신 실패", exc_info=True)
+                await deliver_notice(project_id, thread_id, "", kind="gate_revise", summary="수정 요청 알림",
+                                     slack=slack, notice=notice)
             return await engine.resume(project_id, "revise", body.feedback, progress)
 
         spawn(run_job(project_id, thread_id, "수정 요청 실행", job))
-        return {"status": "started"}
+        return {"status": "started", "slack_delivery": outbox_public(notice) or {"status": "skipped"}}
 
     @app.put("/api/projects/{project_id}/charter", dependencies=[Depends(need("approve_gates"))])
     async def put_charter(project_id: str, body: CharterBody, request: Request) -> dict[str, Any]:
         project = project_or_404(project_id)
-        before = project.charter.model_dump()
         updates = body.model_dump(exclude_unset=True)
+        base = updates.pop("base", None)
         if "success_kpis" in updates and updates["success_kpis"] is None:
             updates["success_kpis"] = {}
-        charter = await engine.update_charter(project_id, updates)
+        try:
+            before, charter = await engine.update_charter_tracked(project_id, updates, base)
+        except CharterConflict as exc:
+            raise HTTPException(409, {"message": "다른 사람이 같은 항목을 먼저 저장했습니다. 현재 값과 내 입력을 비교해 주세요.",
+                                      "conflicts": exc.conflicts, "charter": exc.current}) from exc
         after = charter.model_dump()
         changed = {k: after[k] for k in after if after[k] != before.get(k)}
         gate = project.pending_human_gate or {}
@@ -1110,14 +1153,36 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         slack = slack_for(project_id, thread_id) if changed else None
         if changed:
             audit(request, "헌장 수정", project_id, ", ".join(changed))
+        delivery: Optional[dict[str, Any]] = None
         if slack is not None:
             shown = "\n".join(f"• {k}: {before.get(k)} → {v}" for k, v in changed.items())
-            try:
-                await slack.notify(project_id, thread_id,
-                                   f"🖥️ {user_label(request.state)} 대시보드에서 PoC 헌장을 수정했습니다.\n{shown}")
-            except Exception:  # noqa: BLE001
-                log.warning("Slack 헌장 알림 실패", exc_info=True)
-        return {"charter": after, "changed": changed, "slack_notified": slack is not None}
+            delivery = await deliver_notice(
+                project_id, thread_id, f"🖥️ {user_label(request.state)} 대시보드에서 PoC 헌장을 수정했습니다.\n{shown}",
+                kind="charter", summary="헌장 수정 알림", who=user_label(request.state), slack=slack)
+        # 1.21: 저장 결과와 Slack 전달 결과를 따로 알린다 (전송 실패 시 slack_notified=false)
+        return {"charter": after, "changed": changed, "saved": True,
+                "slack_notified": bool(delivery and delivery["status"] == "sent"),
+                "slack_delivery": delivery or {"status": "skipped"}}
+
+    @app.get("/api/projects/{project_id}/notifications")
+    async def project_notifications(project_id: str, request: Request, status: str = "") -> dict[str, Any]:
+        ensure_visible(request, project_id)
+        return {"items": [outbox_public(n) for n in engine.outbox.list(project_id, status=status)]}
+
+    @app.post("/api/notifications/{notice_id}/retry",
+              dependencies=[Depends(need("approve_gates")), Depends(rate_limited)])
+    async def retry_notification(notice_id: str, request: Request) -> dict[str, Any]:
+        """실패한 Slack 알림만 같은 스레드에 다시 보낸다. 과제 실행 · 승인은 다시 일으키지 않는다."""
+        notice = engine.outbox.get(notice_id)
+        if not notice:
+            raise HTTPException(404, "알림 기록을 찾을 수 없습니다.")
+        ensure_visible(request, notice["project_id"])
+        if notice["status"] == "sent":
+            return outbox_public(notice) or {}
+        slack = slack_for(notice["project_id"], notice["thread_id"])
+        out = await engine.outbox.deliver(notice, slack.notify if slack is not None else None)
+        audit(request, "Slack 알림 재시도", notice["project_id"], f"{notice['summary']} · {out['status']}")
+        return outbox_public(out) or {}
 
     # ------------------------------------------------------------ RAG 문서
     @app.get("/api/rag/documents", dependencies=[Depends(need("view_rag_map"))])
@@ -2654,9 +2719,37 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         for r in rows:
             r["project_name"] = names.get(r["project_id"]) or display_name(r["project_id"], "", metas.get(r["project_id"], {}))
             r["project_code"] = metas.get(r["project_id"], {}).get("project_code", "")
+        rev = engine.ax.evidence_revision_map(project_id)
+        for r in rows:
+            info = rev.get(r["id"], {})
+            r["superseded_by"] = info.get("superseded_by", "")
+            r["corrects"] = info.get("corrects", "")
+            rv = info.get("revision")
+            r["revision"] = ({"id": rv["id"], "status": rv["status"], "prev_quant": rv["prev_quant"],
+                              "new_quant": rv["new_quant"], "is_new": rv["new_evidence_id"] == r["id"]} if rv else None)
         summary = {g: sum(1 for r in rows if r["evidence_grade"] == g) for g in ("A", "B", "C")}
         summary["unverified"] = sum(1 for r in rows if not r["verified_by_sub_verifier"])
+        summary["revision_pending"] = sum(1 for r in rows if (r["revision"] or {}).get("status") == "pending"
+                                          and (r["revision"] or {}).get("is_new"))
         return {"items": rows, "summary": summary, "total": len(rows)}
+
+    @app.post("/api/evidences/revisions/{revision_id}", dependencies=[Depends(need("view_artifacts"))])
+    async def decide_evidence_revision(revision_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """같은 이름의 새 자료: 이전 결과 정정(correction) / 별도 측정(separate). 이전 근거와 과거 산출물은 보존한다."""
+        rv = engine.ax.get_evidence_revision(revision_id)
+        if not rv:
+            raise HTTPException(404, "자료 변경 기록을 찾을 수 없습니다.")
+        ensure_visible(request, rv["project_id"])
+        decision = str(body.get("decision") or "")
+        try:
+            out = engine.ax.decide_evidence_revision(revision_id, decision, user_label(request.state))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        audit(request, "자료 정정 확정" if decision == "correction" else "별도 측정 확정", rv["project_id"],
+              f"{rv['original_name']} {rv['prev_quant']} → {rv['new_quant']}")
+        engine.events.broadcast({"type": "rag", "kind": "evidence_revision", "project_id": rv["project_id"],
+                                 "message": f"{rv['original_name']}: {'이전 결과 정정' if decision == 'correction' else '별도 측정'}"})
+        return out or {}
 
     # ---- 파이프라인 개선 (팀장 전용)
     @app.get("/api/admin/improvements", dependencies=[Depends(need("manage_rules"))])
@@ -3179,7 +3272,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         ctx = ctx_of(request)
         if not ctx.active:
             raise HTTPException(403, "비활성화된 계정입니다.")
-        updated = _require_mail().update_draft(draft_id, identity(ctx), **body)
+        try:
+            updated = _require_mail().update_draft(draft_id, identity(ctx), **body)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
         if not updated:
             raise HTTPException(404, "메일 초안을 찾을 수 없습니다.")
         return updated
@@ -3193,6 +3289,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             res = await asyncio.to_thread(_require_mail().save_draft_to_imap, draft_id, identity(ctx))
             audit(request, "메일 임시보관함 저장", "", res["subject"][:60])
             return res
+        except MailAttachmentError as exc:
+            raise HTTPException(409, {"message": str(exc), "blocked": exc.blocked, "sendable": exc.sendable}) from exc
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         except Exception as exc:  # noqa: BLE001
@@ -3203,12 +3301,19 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         ctx = ctx_of(request)
         if not ctx.active:
             raise HTTPException(403, "비활성화된 계정입니다.")
+        expected = body.get("expected_attachments")
+        if expected is not None and not isinstance(expected, list):
+            raise HTTPException(400, "expected_attachments 는 목록이어야 합니다.")
         try:
             res = await asyncio.to_thread(
-                _require_mail().send_draft, draft_id, identity(ctx), confirm_send=bool(body.get("confirm_send"))
+                _require_mail().send_draft, draft_id, identity(ctx), confirm_send=bool(body.get("confirm_send")),
+                expected_attachments=[str(x) for x in expected] if expected is not None else None,
             )
-            audit(request, "메일 발송", "", f"{res['to_addrs'][:40]} · {res['subject'][:40]}")
+            audit(request, "메일 발송", "", f"{res['to_addrs'][:40]} · {res['subject'][:40]} · 첨부 {len(res['attachments'])}건")
             return res
+        except MailAttachmentError as exc:
+            # 1.21: 확인 화면 첨부 = 실제 발송 첨부가 아니면 보내지 않는다
+            raise HTTPException(409, {"message": str(exc), "blocked": exc.blocked, "sendable": exc.sendable}) from exc
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
 

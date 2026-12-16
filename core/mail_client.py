@@ -92,6 +92,38 @@ def _parse_addrs(raw: str) -> list[str]:
     return [a.strip() for a in (raw or "").replace(";", ",").split(",") if a.strip() and "@" in a]
 
 
+MAX_ATTACH_BYTES = 15 * 1024 * 1024  # 메일 첨부 한 건 상한 (초과 파일은 조용히 빼지 않고 발송을 막는다)
+ATTACH_LINE_RE = re.compile(r"세부 자료\(\d+건\)를 함께 첨부드립니다\.")
+
+
+class MailAttachmentError(ValueError):
+    """Platform 1.21: 확인 화면의 첨부 목록과 실제 발송 목록이 다르면 발송하지 않는다."""
+
+    def __init__(self, message: str, *, blocked: list[dict[str, Any]], sendable: list[str]):
+        super().__init__(message)
+        self.blocked = blocked
+        self.sendable = sendable
+
+
+def attachment_status(att: dict[str, Any]) -> dict[str, Any]:
+    """첨부 한 건의 전송 가능 여부 (missing · too_large)."""
+    p = Path(str(att.get("path") or ""))
+    size = p.stat().st_size if att.get("path") and p.is_file() else -1
+    reason = "missing" if size < 0 else ("too_large" if size > MAX_ATTACH_BYTES else "")
+    label = {"missing": "파일 없음", "too_large": "15MB 초과"}.get(reason, "")
+    return {"name": att.get("name") or p.name, "path": str(att.get("path") or ""), "size": max(size, 0),
+            "file_id": att.get("file_id", ""), "sendable": not reason, "reason": reason, "reason_label": label}
+
+
+def rewrite_attach_line(body: str, count: int) -> str:
+    """본문의 「세부 자료(N건)」 한 줄만 실제 첨부 수에 맞춘다. 수신자 · 다른 본문은 그대로 둔다."""
+    if not ATTACH_LINE_RE.search(body or ""):
+        return body
+    if count <= 0:
+        return re.sub(r"\n?\n?" + ATTACH_LINE_RE.pattern, "", body, count=1)
+    return ATTACH_LINE_RE.sub(f"세부 자료({count}건)를 함께 첨부드립니다.", body, count=1)
+
+
 def _build_mime(
     *,
     from_addr: str,
@@ -113,8 +145,10 @@ def _build_mime(
 
     for path in attachments or []:
         p = Path(path)
-        if not p.is_file() or p.stat().st_size > 15 * 1024 * 1024:
-            continue
+        if not p.is_file() or p.stat().st_size > MAX_ATTACH_BYTES:
+            # 1.21: 조용히 빼면 본문 · 확인 화면과 실제 첨부가 달라진다 → 발송 자체를 막는다
+            raise MailAttachmentError(f"첨부를 보낼 수 없습니다: {p.name}", blocked=[attachment_status({"path": str(p)})],
+                                      sendable=[])
         ctype, _ = mimetypes.guess_type(str(p))
         maintype, subtype = (ctype.split("/", 1) if ctype and "/" in ctype else ("application", "octet-stream"))
         msg.add_attachment(p.read_bytes(), maintype=maintype, subtype=subtype, filename=p.name)
@@ -497,13 +531,34 @@ class MailService:
         return rows
 
     # ------------------------------------------------------------------ 초안 생성 · 조회 · 수정
-    @staticmethod
-    def _hydrate_draft(row: dict[str, Any]) -> dict[str, Any]:
+    def _hydrate_draft(self, row: dict[str, Any]) -> dict[str, Any]:
         try:
             atts = json.loads(row.get("attachments_json") or "[]")
         except ValueError:
             atts = []
-        return {**row, "attachments": atts if isinstance(atts, list) else []}
+        atts = atts if isinstance(atts, list) else []
+        checked = [attachment_status(a) for a in atts]
+        collected = self._collected_files(row)
+        # 1.21: 「수집 N · 선택 M · 전송 가능 K」 — 미리보기 목록 = 발송 목록 = 본문 건수
+        return {**row, "attachments": checked, "collected_files": collected,
+                "attachment_summary": {
+                    "collected": len(collected) if collected else len(checked),
+                    "selected": len(checked),
+                    "sendable": sum(1 for a in checked if a["sendable"]),
+                    "blocked": [a for a in checked if not a["sendable"]],
+                    "max_bytes": MAX_ATTACH_BYTES,
+                }}
+
+    def _collected_files(self, row: dict[str, Any]) -> list[dict[str, Any]]:
+        """초안의 맥락(#긴급업무)에서 취합된 전체 자료. 교체 · 추가 후보로 쓴다."""
+        if row.get("context_type") != "urgent_task" or not row.get("context_id"):
+            return []
+        urgent = getattr(self.engine, "urgent", None)
+        ut = urgent.get(row["context_id"]) if urgent is not None else None
+        if not ut:
+            return []
+        return [attachment_status({"name": f["original_name"], "path": f["stored_path"], "file_id": f["id"]})
+                for f in ut.get("files") or []]
 
     def list_drafts(self, user_email: str, *, limit: int = 30) -> list[dict[str, Any]]:
         rows = self._rows(
@@ -554,7 +609,7 @@ class MailService:
                     mark = "완료" if it["status"] == "done" else "진행 중"
                     body_lines.append(f"  · [{mark}] {it['title']} ({it.get('assignee_name') or '담당'})")
                 for f in (ut.get("files") or [])[:5]:
-                    attachments.append({"name": f["original_name"], "path": f["stored_path"]})
+                    attachments.append({"name": f["original_name"], "path": f["stored_path"], "file_id": f["id"]})
                 if attachments:
                     body_lines += ["", f"세부 자료({len(attachments)}건)를 함께 첨부드립니다."]
 
@@ -617,6 +672,10 @@ class MailService:
         cur = self.get_draft(draft_id, user_email)
         if not cur:
             return None
+        if "attachment_ids" in changes:
+            cur = self._set_attachments(cur, user_email, changes.pop("attachment_ids"))
+            if "body_text" in changes:  # 함께 온 본문도 건수 한 줄은 새 첨부 수에 맞춘다
+                changes["body_text"] = rewrite_attach_line(str(changes["body_text"]), len(cur["attachments"]))
         self._exec(
             "UPDATE mail_drafts SET to_addrs=?, cc_addrs=?, subject=?, body_text=?, updated_at=? WHERE id=? AND lower(user_email)=lower(?)",
             (
@@ -631,13 +690,49 @@ class MailService:
         )
         return self.get_draft(draft_id, user_email)
 
+    def _set_attachments(self, cur: dict[str, Any], user_email: str, keys: Any) -> dict[str, Any]:
+        """첨부 제외 · 교체. 후보는 현재 첨부와 같은 맥락에서 취합된 자료뿐이다 (임의 경로 불가).
+        본문의 「세부 자료(N건)」 한 줄만 새 건수로 고치고, 수신자 · 제목 · 다른 본문은 유지한다."""
+        if not isinstance(keys, list):
+            raise ValueError("attachment_ids 는 목록이어야 합니다.")
+        pool: dict[str, dict[str, Any]] = {}
+        for a in list(cur.get("attachments") or []) + list(cur.get("collected_files") or []):
+            for key in (a.get("file_id"), a.get("path")):
+                if key:
+                    pool.setdefault(str(key), a)
+        chosen: list[dict[str, Any]] = []
+        for key in keys:
+            a = pool.get(str(key))
+            if a is None:
+                raise ValueError("이 초안에서 고를 수 없는 첨부입니다.")
+            if all(c["path"] != a["path"] for c in chosen):
+                chosen.append({"name": a["name"], "path": a["path"], "file_id": a.get("file_id", "")})
+        body = rewrite_attach_line(cur["body_text"], len(chosen))
+        self._exec("UPDATE mail_drafts SET attachments_json=?, body_text=?, updated_at=? WHERE id=? AND lower(user_email)=lower(?)",
+                   (json.dumps(chosen, ensure_ascii=False), body, now_iso(), cur["id"], user_email.strip().lower()))
+        return self.get_draft(cur["id"], user_email)  # type: ignore[return-value]
+
+    def check_attachments(self, draft: dict[str, Any], expected: Optional[list[str]] = None) -> list[Path]:
+        """발송 직전 대조: 전송 불가 첨부가 있거나, 확인 화면의 목록(expected)과 다르면 막는다."""
+        atts = draft.get("attachments") or []
+        blocked = [a for a in atts if not a["sendable"]]
+        names = [a["name"] for a in atts if a["sendable"]]
+        if blocked:
+            shown = ", ".join(f"{a['name']}({a['reason_label']})" for a in blocked)
+            raise MailAttachmentError(f"보낼 수 없는 첨부 {len(blocked)}건: {shown}. 제외하거나 교체한 뒤 발송해 주세요.",
+                                      blocked=blocked, sendable=names)
+        if expected is not None and sorted(expected) != sorted(names):
+            raise MailAttachmentError("확인 화면의 첨부 목록과 실제 발송 목록이 다릅니다. 다시 확인해 주세요.",
+                                      blocked=[], sendable=names)
+        return [Path(a["path"]) for a in atts]
+
     def save_draft_to_imap(self, draft_id: str, user_email: str) -> dict[str, Any]:
         """작성된 초안을 이카운트 메일함의 「임시보관함(Drafts)」에 IMAP APPEND로 저장한다."""
         draft = self.get_draft(draft_id, user_email)
         if not draft:
             raise ValueError("메일 초안을 찾을 수 없습니다.")
+        att_paths = self.check_attachments(draft)
         acc = self._load_secret_account(user_email)
-        att_paths = [Path(a["path"]) for a in draft.get("attachments") or [] if a.get("path")]
         mime = _build_mime(
             from_addr=acc["mail_email"],
             to_addrs=_parse_addrs(draft["to_addrs"]),
@@ -657,7 +752,8 @@ class MailService:
         )
         return self.get_draft(draft_id, user_email)  # type: ignore[return-value]
 
-    def send_draft(self, draft_id: str, user_email: str, *, confirm_send: bool = False) -> dict[str, Any]:
+    def send_draft(self, draft_id: str, user_email: str, *, confirm_send: bool = False,
+                   expected_attachments: Optional[list[str]] = None) -> dict[str, Any]:
         """사용자가 최종 확인(`confirm_send=True`)한 메일 초안을 SMTP로 발송하고 보낸편지함에 보관한다."""
         if not confirm_send:
             raise ValueError("외부 오발송 방지를 위해 사용자 확인(confirm_send=true)이 필요합니다.")
@@ -668,8 +764,8 @@ class MailService:
         cc_list = _parse_addrs(draft["cc_addrs"])
         if not to_list:
             raise ValueError("받는 사람(To) 이메일 주소를 1개 이상 입력해 주세요.")
+        att_paths = self.check_attachments(draft, expected_attachments)
         acc = self._load_secret_account(user_email)
-        att_paths = [Path(a["path"]) for a in draft.get("attachments") or [] if a.get("path")]
         mime = _build_mime(
             from_addr=acc["mail_email"],
             to_addrs=to_list,
