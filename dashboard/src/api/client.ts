@@ -170,9 +170,12 @@ export interface IdeaDraft {
   feedback: string; base_id: number | null; note_ids: number[];
   id: number; author_email: string; author_name: string; content_md: string; provider: string;
   status: "running" | "done" | "error"; error: string; note_count: number; created_at: string; finished_at: string; version?: number;
+  /** 1.22.0 초안 당시 내용 미확인으로 제외된 자료 · 이후 정리가 끝난 건수 */
+  excluded_files?: { note_id: number; name: string; stored: string }[]; analyzed_after?: number;
 }
 export interface MyLlm { ready: boolean; reason: string; label: string; pc?: string; providers?: string[] }
-export interface IdeaRoom { notes: IdeaNote[]; drafts: IdeaDraft[]; my_llm: MyLlm; me: string; can_moderate: boolean }
+export interface IdeaAttachmentStatus { notes: number; files: number; unread: { note_id: number; name: string; stored: string; author: string; reason: string }[] }
+export interface IdeaRoom { notes: IdeaNote[]; drafts: IdeaDraft[]; my_llm: MyLlm; me: string; can_moderate: boolean; attachments?: IdeaAttachmentStatus }
 
 export interface BusEvent {
   type: "execution" | "progress" | "result" | "project" | "rules" | "rag" | "hello" | "audit"
@@ -265,6 +268,9 @@ export interface ArtifactBundle {
   pptx: FileInfo | null;
   xlsx: FileInfo | null;
   gate: { kind: string; thread_id: string; awaiting_feedback: boolean; escalations: any[] } | null;
+  /** 1.22.0 현재 PPT 판본 · 직전 판본 대비 바뀐 장 */
+  deck_ref?: { artifact_id: string; version: number } | null;
+  changed_slides?: number[];
 }
 
 export interface Rule {
@@ -635,7 +641,8 @@ export interface UrgentTask {
   source: "slack" | "dashboard" | "mobile" | string;
   requester_email: string; requester_name: string;
   slack_channel_id: string; slack_thread_ts: string; slack_card_ts: string; slack_url: string;
-  summary_md: string; done_count: number; total_count: number; progress_pct: number;
+  summary_md: string; summary_at?: string; summary_stale?: boolean; unchanged?: boolean;
+  done_count: number; total_count: number; progress_pct: number;
   items: UrgentTaskItem[]; files: UrgentTaskFile[];
   created_at: string; updated_at: string;
 }
@@ -938,8 +945,9 @@ export const api = {
   issueWorkerToken: (label: string) => req<McpToken & { token: string; command: string; server_url: string }>("POST", "/api/me/worker/token", { label }),
   // v0.91 모바일 빠른 입력
   addNote: (projectId: string, text: string) => req<{ ok: boolean; slack: boolean }>("POST", `/api/projects/${enc(projectId)}/notes`, { text }),
-  slideFeedback: (projectId: string, slideNo: number, text: string) =>
-    req<{ ok: boolean; slide_no: number; slack: boolean }>("POST", `/api/projects/${enc(projectId)}/slides/${slideNo}/feedback`, { text }),
+  slideFeedback: (projectId: string, slideNo: number, text: string, ident: { artifact_id?: string; slide_title?: string } = {}) =>
+    req<{ ok: boolean; slide_no: number; slack: boolean; stale?: boolean; suggested_slide_no?: number | null; target_missing?: boolean }>(
+      "POST", `/api/projects/${enc(projectId)}/slides/${slideNo}/feedback`, { text, ...ident }),
   newIdea: (name: string, note = "") => req<{ project_id: string }>("POST", "/api/ideas", { name, note }),
   promoteDraft: (projectId: string) => req<PromoteDraft>("GET", `/api/projects/${enc(projectId)}/promote-draft`),
   generateDraft: (projectId: string) => req<PromoteDraft>("POST", `/api/projects/${enc(projectId)}/promote-draft`),
@@ -948,8 +956,8 @@ export const api = {
   putUiPrefs: (body: Omit<UiPrefs, "updated_at" | "presets" | "accessories">) => req<UiPrefs>("PUT", "/api/me/ui-prefs", body),
   annual: (year: number) => req<AnnualPlan>("GET", `/api/calendar/annual?year=${year}&${testQ()}`),
   recentEvents: (limit = 60) => req<ExecEvent[]>("GET", `/api/events?limit=${limit}`),
-  uploadPhoto: (projectId: string, body: { name: string; data_url: string; caption: string }) =>
-    req<{ ok: boolean; stored_name: string; slack: boolean }>("POST", `/api/projects/${enc(projectId)}/photos`, body),
+  uploadPhoto: (projectId: string, body: { name: string; data_url: string; caption: string; client_request_id?: string }) =>
+    req<{ ok: boolean; stored_name: string; slack: boolean; duplicate?: boolean }>("POST", `/api/projects/${enc(projectId)}/photos`, body),
   ideaRoom: (projectId: string) => req<IdeaRoom>("GET", `/api/projects/${enc(projectId)}/idea`),
   addIdeaNote: (projectId: string, body: { text: string; files: { name: string; data_url: string }[] }) =>
     req<{ ok: boolean; id: number; digesting: boolean }>("POST", `/api/projects/${enc(projectId)}/idea/notes`, body),

@@ -1,5 +1,16 @@
 # RD-AX Engine 변경 이력
 
+## 2.11.0 · 업무 시나리오 재검토 2차 묶음 (첨부 읽음 기록 · 전송 시도 중복 제거 · 목표 상태 완료 · PPT 대상 대조)
+
+Platform 1.22.0과 함께 배포한다. Connect 0.10.4 유지.
+
+- **아이디어방 첨부 읽음 기록 (`core/idea_room.py`)**: 의견 정리 때 파일별 `read`(글자 추출 성공 여부)를 남긴다. 정리 전 의견의 자료와 글자를 못 뽑은 문서는 초안 프롬프트에 「(내용 미확인·반영 금지)」로만 전달하고, 반영했다고 쓰지 말라는 지시를 더했다. 초안에 `excluded_files`를 기록하고, `GET /api/projects/{pid}/idea`에 `attachments`(notes · files · unread)와 초안별 `analyzed_after`를 준다. 다른 팀원의 개인 구독으로 정리하지 않는 기존 규칙은 그대로다.
+- **전송 시도 중복 제거 (`core/ops_store.py` `client_requests`, `POST /api/projects/{pid}/photos`)**: `client_request_id`가 같으면(같은 사용자 · 같은 과제) 파일 · 활동 · Slack 알림을 다시 만들지 않고 첫 응답을 `duplicate=true`로 돌려준다. 처리 중 실패하면 선점을 풀어 다시 보낼 수 있고, 2분 넘게 멈춘 선점은 회수한다.
+- **활동 출처 유지 (`core/api_server.py` `_web_note`)**: 모바일 메모 · 사진 · 슬라이드 메모가 팀 활동에 출처 'slack' 메시지로 한 건 더 남던 기록을 없앴다. 활동은 실제 입력 출처(모바일 · 웹)로 한 건만 남는다.
+- **긴급업무 목표 상태 완료 (`core/urgent_tasks.py`, `adapters/slack_app.py`, `PATCH /api/urgent-tasks/{tid}/items/{iid}`)**: Slack 버튼 값에 목표 상태(`status`)를 싣고, 이미 그 상태면 아무것도 바꾸지 않는다(`unchanged=true`, Slack 카드 · 활동 · 감사 기록 생략). 이전 카드의 버튼은 문구(완료 · 취소)로 목표 상태를 판정한다. 취합 요약에 작성 시각을 넣고 `summary_at` · `summary_stale`(작성 이후 항목 상태 · 첨부 변경)을 준다.
+- **PPT 부분 수정 대상 대조 (`core/engine.py` `check_ppt_target` · `PptTargetMismatch`, `POST /api/projects/{pid}/ppt/revise`)**: AI 호출 전에 PPT 유무, 실제 장 수, 요청 판본(`base_artifact_id`) · 장 제목(`slide_title`)을 대조해 다르면 409(reason: no_ppt · slide_missing · slide_moved · version_changed, `suggested_slide_no`)로 멈춘다. 찾지 못한 참조 파일이 있으면 조용히 빼지 않고 409(`attachment_missing`)로 멈춘다. 멈춘 요청은 판본 · 장 정보와 함께 메모로 보존한다. 수정이 끝나면 `changed_slides`를 준다.
+- **슬라이드 메모 판본 대조 (`POST /api/projects/{pid}/slides/{n}/feedback`, `/api/projects/{pid}/artifacts`)**: 메모에 `artifact_id` · `slide_title`을 받아 원래 판본 기준으로 기록하고 `stale` · `suggested_slide_no`를 돌려준다. 산출물 묶음에 `deck_ref`와 직전 판본 대비 `changed_slides`를 준다.
+
 ## 2.10.0 · 업무 시나리오 재검토 1차 묶음 (자료 식별 · 인용 연결 · 헌장 충돌 판정 · 알림 기록 · 첨부 대조)
 
 Platform 1.21.0과 함께 배포한다. Connect 0.10.4 유지.

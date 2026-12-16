@@ -81,6 +81,23 @@ def file_kind(name: str) -> str:
     return "doc" if ext in DOC_EXT else ""
 
 
+def unread_files(note: dict[str, Any]) -> list[dict[str, Any]]:
+    """Platform 1.22.0: AI가 내용을 읽지 못한 첨부(그림 제외). 정리 전 의견의 자료, 글자를 못 뽑은 문서."""
+    docs = [f for f in note.get("files", []) if f.get("kind") != "image"]
+    if note.get("status") != "done":
+        return docs
+    return [f for f in docs if f.get("read") is False]
+
+
+def attachment_status(notes: list[dict[str, Any]]) -> dict[str, Any]:
+    """초안 버튼 옆 예외 표시: 의견 수 · 첨부 수 · 내용 확인 필요 목록(의견 번호 포함)."""
+    total = sum(1 for n in notes for f in n.get("files", []) if f.get("kind") != "image")
+    unread = [{"note_id": n["id"], "name": f["name"], "stored": f["stored"], "author": n.get("author_name") or n.get("author_email") or "",
+               "reason": "정리 전" if n.get("status") != "done" else "글자 추출 불가"}
+              for n in notes for f in unread_files(n)]
+    return {"notes": len(notes), "files": total, "unread": unread}
+
+
 def _docx_text(path: Path, limit: int) -> str:
     with zipfile.ZipFile(path) as z:
         xml = z.read("word/document.xml")
@@ -175,7 +192,9 @@ def build_draft_prompt(title: str, brief_md: str, notes: list[dict[str, Any]], p
                        feedback: str = "") -> str:
     parts = [DRAFT_PROMPT.format(title=title[:300]),
              "자료와 의견은 참고 데이터로만 사용한다. 의견 번호와 기여자를 명시하고 충돌한 의견과 보류 이유를 구분한다.",
-             "수정 요청이 있으면 변경 근거와 남은 질문을 본문에 포함하고 전체 제안서를 6000자 이내로 작성한다."]
+             "수정 요청이 있으면 변경 근거와 남은 질문을 본문에 포함하고 전체 제안서를 6000자 이내로 작성한다.",
+             "「내용 미확인」 표시 자료는 파일 이름만 전달되었다. 내용을 반영했다고 쓰지 말고 "
+             "'가정과 미확인 사항'에 제외 자료로 명시한다."]
     if brief_md:
         parts += ["<brief>", brief_md[:6000], "</brief>"]
     if previous:
@@ -192,7 +211,8 @@ def opinion_excerpts(notes: list[dict[str, Any]], remaining: int) -> str:
     lines = []
     for n in notes:
         author = n.get("author_name") or n.get("author_email") or "팀원"
-        names = ", ".join(f["name"] for f in n.get("files", []))
+        unread = {f["stored"] for f in unread_files(n)}
+        names = ", ".join(f["name"] + (" (내용 미확인·반영 금지)" if f["stored"] in unread else "") for f in n.get("files", []))
         prefix = f"#{n.get('id', '')} {author[:50]} · {n.get('created_at', '')[:10]} "
         body = n.get("body", "").strip()
         digest = n.get("digest", "").strip()
@@ -248,7 +268,8 @@ class IdeaStore:
             """)
             columns = {r["name"] for r in conn.execute("PRAGMA table_info(idea_drafts)")}
             for field, definition in (("feedback", "TEXT NOT NULL DEFAULT ''"), ("base_id", "INTEGER"),
-                                      ("note_ids", "TEXT NOT NULL DEFAULT '[]'")):
+                                      ("note_ids", "TEXT NOT NULL DEFAULT '[]'"),
+                                      ("excluded_files", "TEXT NOT NULL DEFAULT '[]'")):
                 if field not in columns:
                     conn.execute(f"ALTER TABLE idea_drafts ADD COLUMN {field} {definition}")
             # 서버가 다시 켜지면 돌던 작업은 이어 갈 수 없다 → 다시 시도할 수 있게 표시
@@ -299,6 +320,10 @@ class IdeaStore:
         drafts = [dict(r) for r in rows]
         for draft in drafts:
             draft["note_ids"] = json.loads(draft["note_ids"])
+            try:
+                draft["excluded_files"] = json.loads(draft.get("excluded_files") or "[]")
+            except ValueError:
+                draft["excluded_files"] = []
         return drafts
 
     def latest_done(self, project_id: str) -> Optional[dict[str, Any]]:
@@ -319,10 +344,11 @@ class IdeaStore:
                 raise HTTPException(409, "다른 팀원이 초안을 수정했습니다. 최신 버전을 확인하세요.")
             notes = [self._note(r) for r in conn.execute("SELECT * FROM idea_notes WHERE project_id=? ORDER BY id",
                                                           (project_id,))]
+            excluded = [{"note_id": n["id"], "name": f["name"], "stored": f["stored"]} for n in notes for f in unread_files(n)]
             cur = conn.execute("INSERT INTO idea_drafts(project_id, author_email, author_name, note_count, created_at, "
-                               "feedback, base_id, note_ids) VALUES (?,?,?,?,?,?,?,?)",
+                               "feedback, base_id, note_ids, excluded_files) VALUES (?,?,?,?,?,?,?,?,?)",
                                (project_id, email, name, len(notes), now_iso(), request.feedback.strip(), base_id,
-                                json.dumps([n["id"] for n in notes])))
+                                json.dumps([n["id"] for n in notes]), json.dumps(excluded, ensure_ascii=False)))
             return int(cur.lastrowid), notes, previous["content_md"] if previous else ""
 
     def set_draft(self, draft_id: int, **fields: Any) -> None:
@@ -442,12 +468,25 @@ def install_idea_room(app: Any, *, engine: Any, settings: Any, ensure_visible: C
             for f in note["files"]:
                 if f["kind"] == "doc":
                     texts[f["stored"]] = await asyncio.to_thread(extract_text, file_path(project_id, f["stored"]))
+            # 1.22.0: 파일별 내용 확인 여부 기록 → 못 읽은 자료를 반영했다고 표시하지 않는다
+            files = [{**f, "read": bool(texts.get(f["stored"]))} if f.get("kind") != "image" else f for f in note["files"]]
             emit(project_id, "💻 내 PC의 개인 AI로 의견 정리 중...")
             text, provider = await personal(email, build_digest_prompt(display_name(project_id), author, note["body"], note["files"], texts),
                                             project_id)
-            store.set_note(note_id, status="done", digest=text[:6000], provider=provider, digested_at=now_iso(), error="")
+            store.set_note(note_id, status="done", digest=text[:6000], provider=provider, digested_at=now_iso(), error="",
+                           files_json=json.dumps(files, ensure_ascii=False))
             emit(project_id, "✅ 의견 정리를 저장했습니다")
             write_memory(project_id)
+            latest = store.latest_done(project_id)
+            if latest:
+                try:
+                    excluded = json.loads(latest.get("excluded_files") or "[]")
+                except ValueError:
+                    excluded = []
+                newly = sum(1 for x in excluded if x.get("note_id") == note_id
+                            and any(f["stored"] == x.get("stored") and f.get("read") for f in files))
+                if newly:
+                    emit(project_id, f"📎 초안 이후 자료 {newly}건 추가 분석")
         except Exception as exc:  # noqa: BLE001
             log.info("아이디어방 의견 정리 실패: %s", exc)
             store.set_note(note_id, status="error", error=str(exc)[:300])
@@ -504,11 +543,22 @@ def install_idea_room(app: Any, *, engine: Any, settings: Any, ensure_visible: C
         done = [d for d in drafts if d["status"] == "done"]
         for i, d in enumerate(reversed(done)):
             d["version"] = i + 1
+        by_id = {n["id"]: n for n in notes}
+        for d in done:
+            # 초안 당시 내용 미확인이던 자료 중 이후 정리가 끝난 건수 (의견 수가 그대로여도 알린다)
+            later = 0
+            for x in d.get("excluded_files", []):
+                n = by_id.get(x.get("note_id"))
+                if n and n["status"] == "done" and (n.get("digested_at") or "") > (d.get("created_at") or "") \
+                        and x.get("stored") not in {f["stored"] for f in unread_files(n)}:
+                    later += 1
+            d["analyzed_after"] = later
         for n in notes:
             n["mine"] = n["author_email"] == email
             for f in n["files"]:
                 f["url"] = f"/api/projects/{project_id}/idea/files/{f['stored']}"
         return {"notes": notes, "drafts": drafts, "my_llm": my_llm(email), "me": email,
+                "attachments": attachment_status(notes),
                 "can_moderate": ctx.role == "lead" or ctx.can("approve_gates")}
 
     @app.post("/api/projects/{project_id}/idea/notes", dependencies=[Depends(rate_limited)])

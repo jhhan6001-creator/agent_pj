@@ -32,7 +32,7 @@ from .reviewer import Reviewer
 from .router import PLAYBOOK_PHASE, Router, load_playbook
 from .telemetry import Telemetry, domains_for_agent
 from .schemas import (
-    Actor, Artifact, CharterUpdateLLM, IncomingEvent, PrototypeWBS, ReviewResult, SubTask, TaskPlan,
+    Actor, Artifact, CharterUpdateLLM, IncomingEvent, PrototypeWBS, ReviewResult, SlideDeckSpec, SubTask, TaskPlan,
 )
 
 log = logging.getLogger("rdax.engine")
@@ -144,6 +144,71 @@ def friendly_error(error: str) -> str:
     if "connection" in e or "network" in e or "getaddrinfo" in e:
         return "네트워크 연결 오류"
     return "예상하지 못한 오류"
+
+
+class PptTargetMismatch(Exception):
+    """Platform 1.22.0: PPT 부분 수정 대상(판본 · 장 · 참조 자료) 불일치 → AI 호출 전 중단."""
+
+    def __init__(self, message: str, *, reason: str, suggested_slide_no: Optional[int] = None,
+                 slide_count: int = 0, current_artifact_id: str = "") -> None:
+        super().__init__(message)
+        self.message = message
+        self.reason = reason
+        self.suggested_slide_no = suggested_slide_no
+        self.slide_count = slide_count
+        self.current_artifact_id = current_artifact_id
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"message": self.message, "reason": self.reason, "suggested_slide_no": self.suggested_slide_no,
+                "slide_count": self.slide_count, "current_artifact_id": self.current_artifact_id}
+
+
+def load_deck(artifact: Optional[Artifact]) -> Optional[SlideDeckSpec]:
+    if artifact is None:
+        return None
+    path = deck_path_for(artifact)
+    if not path.is_file():
+        return None
+    try:
+        return SlideDeckSpec.model_validate_json(path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def changed_slide_numbers(before: Optional[SlideDeckSpec], after: Optional[SlideDeckSpec]) -> list[int]:
+    """수정 전후 덱 비교: 내용이 바뀌었거나 새로 생긴 장 번호(오름차순)."""
+    if after is None:
+        return []
+    old = {s.slide_no: s.model_dump(mode="json") for s in (before.slides if before else [])}
+    return sorted(s.slide_no for s in after.slides if old.get(s.slide_no) != s.model_dump(mode="json"))
+
+
+def check_ppt_target(artifact: Optional[Artifact], *, slide_no: Optional[int], base_artifact_id: str = "",
+                     slide_title: str = "") -> None:
+    """판본 · 실제 장 수 · 대상 장 식별 정보를 대조. 불일치면 PptTargetMismatch (AI 호출 전)."""
+    if artifact is None:
+        raise PptTargetMismatch("수정할 PPT가 없습니다. 먼저 PPT를 생성하세요.", reason="no_ppt")
+    deck = load_deck(artifact)
+    slides = deck.slides if deck else []
+    count = len(slides)
+    by_no = {s.slide_no: s for s in slides}
+    title = (slide_title or "").strip()
+    cur_id = artifact.artifact_id
+    if slide_no is not None and slides and slide_no not in by_no:
+        suggest = next((s.slide_no for s in slides if title and s.action_title.strip() == title), None)
+        raise PptTargetMismatch(f"대상 슬라이드 #{slide_no}이(가) 현재 판본(v{artifact.version}, {count}장)에 없습니다.",
+                                reason="slide_missing", suggested_slide_no=suggest, slide_count=count, current_artifact_id=cur_id)
+    stale = bool(base_artifact_id) and base_artifact_id != cur_id
+    if slide_no is not None and slides and (stale or title):
+        here = by_no[slide_no].action_title.strip()
+        if title and here != title:
+            suggest = next((s.slide_no for s in slides if s.action_title.strip() == title), None)
+            where = f" 해당 장은 현재 #{suggest}입니다." if suggest else " 현재 판본에서 해당 장을 찾지 못했습니다."
+            raise PptTargetMismatch(f"판본이 바뀌어 #{slide_no}의 내용이 요청 당시와 다릅니다.{where} 메모는 원래 판본 기준으로 보존했습니다.",
+                                    reason="slide_moved", suggested_slide_no=suggest, slide_count=count, current_artifact_id=cur_id)
+        if stale and not title:
+            raise PptTargetMismatch("요청 기준 판본이 현재 판본과 다르고 대상 장을 확인할 정보가 없습니다. 현재 판본에서 다시 선택하세요.",
+                                    reason="version_changed", slide_count=count, current_artifact_id=cur_id)
 
 
 class CharterConflict(Exception):
@@ -1547,13 +1612,15 @@ class Engine:
     async def revise_ppt_slide(
         self, project_id: str, thread_id: str, feedback: str,
         attachments: Optional[list[str]] = None, on_progress: ProgressFn = None,
-        slide_no: Optional[int] = None,
+        slide_no: Optional[int] = None, base_artifact_id: str = "", slide_title: str = "",
     ) -> EngineResult:
-        """v1.0~Stage2: 기존 PPT 산출물(원문 + SlideDeckSpec JSON)과 추가 첨부 자료를 바탕으로 특정 슬라이드만 정밀 수정한다."""
+        """v1.0~Stage2: 기존 PPT 산출물(원문 + SlideDeckSpec JSON)과 추가 첨부 자료를 바탕으로 특정 슬라이드만 정밀 수정한다.
+        Platform 1.22.0: 판본 · 실제 장 수 · 대상 장 제목을 먼저 대조하고, 불일치면 AI 호출 없이 PptTargetMismatch."""
         on_progress = self._progress(project_id, on_progress)
         async with self._locks[project_id]:
             existing = [a for a in self.bb.list_artifacts(project_id) if a.artifact_type == "ppt"]
             prev_ppt = existing[-1] if existing else None
+            check_ppt_target(prev_ppt, slide_no=slide_no, base_artifact_id=base_artifact_id, slide_title=slide_title)
             verified_ids = [
                 a.artifact_id for a in self.bb.list_artifacts(project_id)
                 if a.status in ("verified", "approved") and a.artifact_type != "ppt"
@@ -1588,11 +1655,15 @@ class Engine:
             if outcome.status != "ok" or not outcome.artifact:
                 return EngineResult("error", f"❌ PPT 부분 수정 실패: {outcome.error or '리뷰 반려'}",
                                     project_id, thread_id, plan=plan, usage=outcome.usage)
+            changed = changed_slide_numbers(load_deck(prev_ppt), load_deck(outcome.artifact))
+            notes = list(outcome.notes)
+            if changed:
+                notes.insert(0, "바뀐 장: " + ", ".join(f"#{n}" for n in changed))
             return EngineResult(
                 "completed", f"✅ PPT 부분 수정 완료: {outcome.artifact.summary.headline}",
                 project_id, thread_id, plan=plan, artifacts=[outcome.artifact],
                 reviews=[outcome.review] if outcome.review else [],
-                usage=outcome.usage, files=outcome.files, notes=outcome.notes,
+                usage=outcome.usage, files=outcome.files, notes=notes,
             )
 
     async def _run_task(self, project_id: str, task: SubTask, completed: dict[str, str], attachments: list[str],

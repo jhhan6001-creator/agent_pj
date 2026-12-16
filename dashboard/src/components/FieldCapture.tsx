@@ -51,39 +51,89 @@ function ProjectSelect({ value, onChange, projects, ideasOnly = false }: { value
   );
 }
 
-export function FieldCapture({ open, onClose, projects, toast, onDone }: { open: boolean; onClose: () => void; projects: Project[]; toast: Toast; onDone: () => void }) {
-  const [pid, setPid] = useState("");
-  const [photo, setPhoto] = useState<{ name: string; data: string } | null>(null);
+type PhotoItem = { id: string; name: string; data: string; state: "ready" | "sending" | "ok" | "fail"; error?: string; slack?: boolean };
+const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`);
+const isNetworkError = (e: any) => e instanceof TypeError || /network|fetch|Failed to fetch|Load failed/i.test(String(e?.message || ""));
+
+/** 1.22.0: 사진 1장 전송. 같은 시도 번호로 통신 오류 시 1회 자동 재시도 → 서버는 한 건으로 합친다 */
+export async function sendPhotoOnce(pid: string, item: Pick<PhotoItem, "id" | "name" | "data">, caption: string,
+  upload: typeof api.uploadPhoto = api.uploadPhoto) {
+  const body = { name: item.name.replace(/\.\w+$/, ".jpg"), data_url: item.data, caption, client_request_id: item.id };
+  try { return await upload(pid, body); } catch (e: any) {
+    if (!isNetworkError(e)) throw e;
+    return await upload(pid, body);
+  }
+}
+
+export function FieldCapture({ open, onClose, projects, toast, onDone, defaultProjectId = "" }: { open: boolean; onClose: () => void; projects: Project[]; toast: Toast; onDone: () => void; defaultProjectId?: string }) {
+  const [pid, setPidState] = useState(defaultProjectId);
+  const [photos, setPhotos] = useState<PhotoItem[]>([]);
   const [caption, setCaption] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (!open) { setPhoto(null); setCaption(""); } }, [open]);
-  const pick = async (f?: File) => {
-    if (!f) return;
-    try { setPhoto({ name: f.name || "photo.jpg", data: await shrinkPhoto(f) }); } catch (e: any) { toast(e.message, "err"); }
+  useEffect(() => { if (!open) { setPhotos([]); setCaption(""); } else setPidState((p) => p || defaultProjectId); }, [open, defaultProjectId]);
+  // 과제를 바꾸면 아직 저장되지 않은 사진은 새 시도 번호로 (같은 사진의 다른 과제 첨부는 별도 건)
+  const setPid = (v: string) => { setPidState(v); setPhotos((list) => list.map((x) => (x.state === "ok" ? x : { ...x, id: newKey(), state: "ready", error: undefined }))); };
+  const pick = async (fl?: FileList | null) => {
+    if (!fl?.length) return;
+    for (const f of Array.from(fl).slice(0, 6)) {
+      try { const data = await shrinkPhoto(f); setPhotos((list) => [...list, { id: newKey(), name: f.name || "photo.jpg", data, state: "ready" }]); }
+      catch (e: any) { toast(e.message, "err"); }
+    }
   };
+  const pending = photos.filter((x) => x.state === "ready" || x.state === "fail");
+  const target = projects.find((x) => x.project_id === pid);
   const send = async () => {
-    if (!pid || !photo) return;
+    if (!pid || !pending.length) return;
     setBusy(true);
-    try {
-      const r = await api.uploadPhoto(pid, { name: photo.name.replace(/\.\w+$/, ".jpg"), data_url: photo.data, caption: caption.trim() });
-      toast(`사진을 과제에 첨부했습니다${r.slack ? " · Slack 스레드에도 알렸습니다" : ""}.`, "ok");
-      onClose(); onDone();
-    } catch (e: any) { toast(e.message, "err"); } finally { setBusy(false); }
+    let ok = 0, fail = 0, slack = false;
+    for (const item of pending) {
+      setPhotos((list) => list.map((x) => (x.id === item.id ? { ...x, state: "sending", error: undefined } : x)));
+      try {
+        const r = await sendPhotoOnce(pid, item, caption.trim());
+        ok += 1; slack = slack || !!r.slack;
+        setPhotos((list) => list.map((x) => (x.id === item.id ? { ...x, state: "ok", slack: !!r.slack } : x)));
+      } catch (e: any) {
+        fail += 1;
+        setPhotos((list) => list.map((x) => (x.id === item.id ? { ...x, state: "fail", error: e?.message || "전송 실패" } : x)));
+      }
+    }
+    setBusy(false);
+    if (fail) { toast(`사진 ${ok}장 저장 · ${fail}장 실패. 실패한 사진만 다시 보낼 수 있습니다.`, "err"); if (ok) onDone(); return; }
+    toast(`사진 ${ok}장을 과제에 첨부했습니다${slack ? " · Slack 스레드에도 알렸습니다" : ""}.`, "ok");
+    onClose(); onDone();
   };
+  const anyFail = photos.some((x) => x.state === "fail");
   return (
     <MobileBottomSheet open={open} onClose={onClose} title="실험 사진·파형 올리기"
-      footer={<div className="grid grid-cols-2 gap-2"><button className="btn-ghost justify-center" onClick={onClose}>취소</button>
-        <button className="btn-primary justify-center" disabled={busy || !pid || !photo} onClick={send}>{busy ? "올리는 중…" : "첨부"}</button></div>}>
+      footer={<div className="grid grid-cols-2 gap-2"><button className="btn-ghost justify-center" onClick={onClose}>{photos.some((x) => x.state === "ok") ? "닫기" : "취소"}</button>
+        <button className="btn-primary justify-center" disabled={busy || !pid || !pending.length} onClick={send}>
+          {busy ? "올리는 중…" : anyFail ? `실패한 ${pending.length}장 다시 보내기` : "첨부"}</button></div>}>
       <div className="space-y-3 px-4 py-3">
         <ProjectSelect value={pid} onChange={setPid} projects={projects} />
         <label className="btn-ghost touch w-full cursor-pointer justify-center py-3 text-base">
-          <Camera className="h-5 w-5" />{photo ? "다시 찍기" : "카메라로 찍기 · 사진 선택"}
-          <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
+          <Camera className="h-5 w-5" />{photos.length ? "사진 더 찍기 · 추가" : "카메라로 찍기 · 사진 선택"}
+          <input type="file" accept="image/*" capture="environment" multiple className="sr-only" onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
         </label>
-        {photo && <img src={photo.data} alt="첨부할 사진 미리보기" className="max-h-56 w-full border border-line object-contain" />}
+        {photos.length > 0 && (
+          <ul className="grid grid-cols-3 gap-2" aria-label="첨부할 사진">
+            {photos.map((x) => (
+              <li key={x.id} className="relative">
+                <img src={x.data} alt={`${x.name} 미리보기`} className="h-24 w-full border border-line object-cover" />
+                <span className={`absolute inset-x-0 bottom-0 px-1 py-0.5 text-center text-[10px] ${x.state === "ok" ? "bg-emerald-900/80 text-emerald-200" : x.state === "fail" ? "bg-rose-900/80 text-rose-200" : x.state === "sending" ? "bg-ink-900/80 text-zinc-200" : "bg-ink-900/70 text-zinc-300"}`}
+                  title={x.error || ""}>
+                  {x.state === "ok" ? "저장됨" : x.state === "fail" ? "실패" : x.state === "sending" ? "전송 중" : "대기"}
+                </span>
+                {x.state !== "ok" && x.state !== "sending" && (
+                  <button type="button" aria-label={`${x.name} 빼기`} className="absolute right-0 top-0 bg-ink-900/80 px-1 text-xs text-zinc-200"
+                    onClick={() => setPhotos((list) => list.filter((y) => y.id !== x.id))}>×</button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
         <textarea className="input h-20" value={caption} onChange={(e) => setCaption(e.target.value)} maxLength={500}
           placeholder="무엇을 찍었는지 (예: 2차 시제품 RF 출력 파형, 3 W · 1 MHz)" />
-        <p className="text-xs text-zinc-400">과제 자료에 저장 · 스레드에 알림</p>
+        <p className="text-xs text-zinc-400">{target ? `첨부 대상: ${projectLabel(target)}` : "과제를 선택하세요"} · 과제 자료에 저장 · 스레드에 알림</p>
       </div>
     </MobileBottomSheet>
   );

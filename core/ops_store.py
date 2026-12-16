@@ -116,6 +116,11 @@ class OpsStore:
                 "CREATE TABLE IF NOT EXISTS uploaded_files (stored_name TEXT PRIMARY KEY, original_name TEXT NOT NULL, "
                 "project_id TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'slack', "
                 "source_file_id TEXT NOT NULL DEFAULT '', uploaded_by TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
+            # Platform 1.22.0: 모바일 전송 시도별 고유 번호 → 통신 재시도는 한 건으로 합친다
+            self._conn.execute(
+                "CREATE TABLE IF NOT EXISTS client_requests (req_key TEXT PRIMARY KEY, kind TEXT NOT NULL, "
+                "project_id TEXT NOT NULL DEFAULT '', actor TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', "
+                "response TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL)")
 
             self._conn.executescript("""
                 CREATE TABLE IF NOT EXISTS account_policy(id INTEGER PRIMARY KEY, required INTEGER NOT NULL);
@@ -214,6 +219,41 @@ class OpsStore:
         """Platform 1.21: Slack 파일 ID(재전송 판별용). 기록이 없으면 빈 값."""
         row = self._one("SELECT source_file_id FROM uploaded_files WHERE stored_name = ?", (stored_name,))
         return (row["source_file_id"] or "") if row else ""
+
+    # ================================================================ 전송 시도 중복 제거
+    @staticmethod
+    def client_request_key(kind: str, actor: str, project_id: str, request_id: str) -> str:
+        """같은 사용자 · 같은 과제 · 같은 시도 번호만 같은 요청. 다른 과제 첨부는 별도 요청."""
+        return f"{kind}|{(actor or '').lower()}|{project_id}|{request_id}"
+
+    def claim_client_request(self, key: str, *, kind: str, project_id: str, actor: str) -> Optional[dict[str, Any]]:
+        """처음 보는 시도면 선점하고 None. 이미 있으면 그 기록(status pending|done, response dict)을 돌려준다."""
+        stale_before = (datetime.now(timezone.utc) - timedelta(seconds=120)).isoformat()
+        with self._lock, self._conn:
+            cur = self._conn.execute(
+                "INSERT OR IGNORE INTO client_requests(req_key, kind, project_id, actor, status, created_at) "
+                "VALUES (?, ?, ?, ?, 'pending', ?)", (key, kind, project_id, actor, now_iso()))
+            if cur.rowcount:
+                return None
+            row = self._conn.execute("SELECT * FROM client_requests WHERE req_key = ?", (key,)).fetchone()
+            if row and row["status"] == "pending" and row["created_at"] < stale_before:
+                # 처리 도중 중단된 선점(2분 경과)은 회수 후 다시 선점
+                self._conn.execute("UPDATE client_requests SET created_at = ? WHERE req_key = ?", (now_iso(), key))
+                return None
+        rec = dict(row) if row else {"status": "pending", "response": ""}
+        try:
+            rec["response"] = json.loads(rec.get("response") or "{}")
+        except ValueError:
+            rec["response"] = {}
+        return rec
+
+    def finish_client_request(self, key: str, response: dict[str, Any]) -> None:
+        self._exec("UPDATE client_requests SET status='done', response=? WHERE req_key = ?",
+                   (json.dumps(response, ensure_ascii=False), key))
+
+    def release_client_request(self, key: str) -> None:
+        """처리 실패 시 선점 해제 → 같은 번호로 다시 보내면 처음부터 처리."""
+        self._exec("DELETE FROM client_requests WHERE req_key = ? AND status = 'pending'", (key,))
 
     # ================================================================ users
     def list_users(self) -> list[dict[str, Any]]:

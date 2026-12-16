@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -33,6 +34,13 @@ _URGENT_CUE_RE = re.compile(r"(긴급|대표님|임원|즉시|오늘\s*까지|�
 _SLACK_MENTION_RE = re.compile(r"<@([A-Z0-9]+)>")
 _AT_NAME_RE = re.compile(r"@([가-힣A-Za-z0-9_]{2,20})")
 _COLON_ASSIGNEE_RE = re.compile(r"^([가-힣A-Za-z]{2,12})(?:\s*(?:님|대리|과장|차장|책임|선임|연구원|팀장))?\s*[:：\-]\s*(.+)$")
+
+
+def _fmt_kst(iso: str) -> str:
+    try:
+        return datetime.fromisoformat(iso).astimezone(KST).strftime("%Y-%m-%d %H:%M")
+    except ValueError:
+        return iso[:16]
 
 
 def now_iso() -> str:
@@ -210,7 +218,7 @@ def urgent_task_blocks(task: dict[str, Any], public_url: str = "") -> list[dict[
                 buttons.append({
                     "type": "button",
                     "action_id": f"urgent_toggle_{idx}",
-                    "value": json.dumps({"task_id": task["id"], "item_id": it["id"]}),
+                    "value": json.dumps({"task_id": task["id"], "item_id": it["id"], "status": "open" if is_done else "done"}),
                     "text": {"type": "plain_text", "text": label[:24], "emoji": True},
                     **(
                         {}
@@ -310,6 +318,12 @@ class UrgentTaskStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_urgent_files_task ON urgent_task_files(task_id, created_at);
             """)
+            # Platform 1.22.0: 취합 요약 작성 시각·작성 기준(진행 상태 지문) 보존 → 이후 변경 여부 표시
+            cols = {r[1] for r in self._conn.execute("PRAGMA table_info(urgent_tasks)").fetchall()}
+            if "summary_at" not in cols:
+                self._conn.execute("ALTER TABLE urgent_tasks ADD COLUMN summary_at TEXT NOT NULL DEFAULT ''")
+            if "summary_basis" not in cols:
+                self._conn.execute("ALTER TABLE urgent_tasks ADD COLUMN summary_basis TEXT NOT NULL DEFAULT ''")
 
     def close(self) -> None:
         self._conn.close()
@@ -358,7 +372,16 @@ class UrgentTaskStore:
             "items": items,
             "files": files,
             "slack_url": slack_url,
+            "summary_at": row.get("summary_at", "") or "",
+            "summary_stale": bool(row.get("summary_md")) and (row.get("summary_basis", "") or "") != self._basis(items, files),
         }
+
+    @staticmethod
+    def _basis(items: list[dict[str, Any]], files: list[dict[str, Any]]) -> str:
+        """취합 요약 작성 기준 지문: 항목 구성·상태와 첨부 목록. 요약 이후 변경 판정용."""
+        parts = [f"{x['id']}:{x['status']}" for x in sorted(items, key=lambda x: x["id"])]
+        parts += [f"f:{f['id']}" for f in sorted(files, key=lambda f: f["id"])]
+        return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
 
     def get(self, task_id: str) -> Optional[dict[str, Any]]:
         row = self._one("SELECT * FROM urgent_tasks WHERE id=?", (task_id,))
@@ -542,6 +565,10 @@ class UrgentTaskStore:
         if not it:
             return None
         next_st = status if status in ("open", "done") else ("open" if it["status"] == "done" else "done")
+        if next_st == it["status"]:
+            # 목표 상태 지정 방식: 같은 요청의 재전송·중복 클릭은 무변경 처리(0→50→0 왕복 방지)
+            task = self.get(task_id)
+            return {**task, "unchanged": True} if task else None
         now = now_iso()
         with self._lock, self._conn:
             self._conn.execute(
@@ -625,6 +652,12 @@ class UrgentTaskStore:
                 txt = " ".join(str(m.get("text") or "").splitlines()).strip()[:180]
                 lines.append(f"- **{speaker}**: {txt}")
 
+        generated_at = now_iso()
+        lines.insert(1, f"- **작성 시각**: {_fmt_kst(generated_at)} (이후 변경 사항은 미반영)")
         summary = "\n".join(lines)
         self.update(task_id, summary_md=summary)
+        self._exec(
+            "UPDATE urgent_tasks SET summary_at=?, summary_basis=? WHERE id=?",
+            (generated_at, self._basis(task["items"], task["files"]), task_id),
+        )
         return summary

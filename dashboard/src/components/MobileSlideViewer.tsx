@@ -37,11 +37,17 @@ function SlidePane({ s, onZoom, full }: { s: Slide; onZoom: (zoomed: boolean) =>
   );
 }
 
-export default function MobileSlideViewer({ projectId, slides, toast, canMemo = true }: {
+export default function MobileSlideViewer({ projectId, slides, toast, canMemo = true, deckRef, changedSlides = [] }: {
   projectId: string; slides: Slide[]; toast: (t: string, tone?: "info" | "ok" | "err") => void; canMemo?: boolean;
+  /** 1.22.0 메모에 판본 · 장 식별 정보를 붙이고, 수정 후 바뀐 장을 먼저 보여준다 */
+  deckRef?: { artifact_id: string; version: number } | null; changedSlides?: number[];
 }) {
   const track = useRef<HTMLDivElement>(null);
   const [idx, setIdx] = useState(0);
+  const firstChanged = slides.findIndex((s) => changedSlides.includes(s.slide_no));
+  const jump = (i: number) => { const el = track.current; setIdx(i); if (el) el.scrollTo({ left: i * el.clientWidth }); };
+  // 새 판본이 열리면 바뀐 첫 장부터 보여준다
+  useEffect(() => { if (firstChanged > 0) jump(firstChanged); }, [deckRef?.artifact_id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [zoomed, setZoomed] = useState(false);
   const [full, setFull] = useState(false);
   const [memo, setMemo] = useState(false);
@@ -80,6 +86,18 @@ export default function MobileSlideViewer({ projectId, slides, toast, canMemo = 
         style={{ overscrollBehaviorX: "contain" }}>
         {slides.map((s) => <SlidePane key={s.slide_no} s={s} onZoom={onZoom} full={full} />)}
       </div>
+      {!full && changedSlides.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
+          <span>{deckRef ? `v${deckRef.version} ` : ""}바뀐 장</span>
+          {changedSlides.map((n) => {
+            const i = slides.findIndex((s) => s.slide_no === n);
+            return i < 0 ? null : (
+              <button key={n} type="button" onClick={() => jump(i)}
+                className={`mono rounded-md px-1.5 py-0.5 ${i === idx ? "bg-[#01B2BA]/25 text-[#7CEAEF]" : "bg-ink-850 text-zinc-200"}`}>#{n}</button>
+            );
+          })}
+        </div>
+      )}
       {!full && (
         <div className="mt-2">
           <div className="label">발표 노트 / 예상 Q&A</div>
@@ -97,8 +115,10 @@ export default function MobileSlideViewer({ projectId, slides, toast, canMemo = 
         placeholder="예: 3번 표의 출력 단위를 W 로 통일, 파형 캡처 해상도 높여 주세요" submitLabel="Slack · Blackboard 에 등록"
         onSubmit={async (t) => {
           try {
-            const r = await api.slideFeedback(projectId, cur.slide_no, t);
-            toast(`슬라이드 ${cur.slide_no} 보완 메모를 등록했습니다${r.slack ? " · Slack 스레드에도 남겼습니다" : ""}.`, "ok");
+            const r = await api.slideFeedback(projectId, cur.slide_no, t, { artifact_id: deckRef?.artifact_id, slide_title: cur.title });
+            if (r.stale) {
+              toast(`메모는 v${deckRef?.version ?? ""} 기준으로 보존했습니다. 판본이 바뀌어 ${r.suggested_slide_no ? `해당 장은 현재 #${r.suggested_slide_no}입니다` : "현재 판본에서 해당 장을 찾지 못했습니다"}.`, "info");
+            } else toast(`슬라이드 ${cur.slide_no} 보완 메모를 등록했습니다${r.slack ? " · Slack 스레드에도 남겼습니다" : ""}.`, "ok");
             setMemo(false);
           } catch (e: any) { toast(e.message, "err"); }
         }} />

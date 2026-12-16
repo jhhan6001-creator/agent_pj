@@ -252,6 +252,19 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload, isNew, v
   );
 }
 
+/** 1.22.0 초안 버튼 옆 예외 표시: 내용 확인이 필요한 첨부가 있을 때만 한 줄. 누르면 해당 의견으로 이동 */
+function AttachmentNotice({ room, onJump }: { room: IdeaRoom | null; onJump: (id: number) => void }) {
+  const a = room?.attachments;
+  if (!a || !a.unread.length) return null;
+  const first = a.unread[0];
+  return (
+    <button type="button" className="block text-left text-xs text-amber-300/90 hover:underline" onClick={() => onJump(first.note_id)}
+      title={a.unread.map((u) => `${u.name} (${u.reason})`).join("\n")}>
+      의견 {a.notes}건 · 첨부 {a.files}건 중 {a.unread.length}건 내용 확인 필요 · 초안에는 제외 사실만 표시됩니다
+    </button>
+  );
+}
+
 function DraftCard({ projectId, room, progress, toast, reload, onJump, onReady }: {
   projectId: string; room: IdeaRoom | null; progress: BusEvent[]; toast: Toast; reload: () => void; onJump: (id: number) => void;
   /** 내가 요청한 새 버전이 완성됐는데 제목줄이 화면 밖일 때 부른다(초점은 옮기지 않는다) */
@@ -346,6 +359,8 @@ function DraftCard({ projectId, room, progress, toast, reload, onJump, onReady }
               <span>{shown.author_name || shown.author_email} · {PROVIDER[shown.provider] || "개인 AI"}</span>
               <span>요청 때 의견 {shown.note_count}개를 보냄 · {fmtAgo(shown.finished_at || shown.created_at)}</span>
               {fresh > 0 && <span className="text-amber-300/90">{known ? `이후 올라온 의견 ${fresh}개는 아직 보내지 않음` : `이후 올라온 의견 약 ${fresh}개`}</span>}
+              {!!shown.excluded_files?.length && <span className="text-zinc-400">내용 미확인 자료 {shown.excluded_files.length}건 제외</span>}
+              {!!shown.analyzed_after && <span className="text-amber-300/90">초안 이후 자료 {shown.analyzed_after}건 추가 분석</span>}
             </div>
             {known && <Disclosure className="text-xs text-fg-muted" summary={`v${shown.version} 요청에 보낸 의견 ${shown.note_ids.length}개 보기`}>
               <NoteRefs ids={shown.note_ids} notes={room?.notes ?? []} onJump={onJump} />
@@ -355,6 +370,7 @@ function DraftCard({ projectId, room, progress, toast, reload, onJump, onReady }
           </>
         ) : !running && <>
           <p className="text-sm text-zinc-400">아직 초안이 없습니다. 의견이 모이면 「내 AI로 초안 쓰기」를 누르세요.</p>
+          <AttachmentNotice room={room} onJump={onJump} />
           {nextNotes}
         </>}
         {done.length > 0 && <>
@@ -387,6 +403,7 @@ function DraftCard({ projectId, room, progress, toast, reload, onJump, onReady }
               <textarea className="input min-h-20" value={feedback} disabled={sending || !!running} maxLength={2000}
                 onChange={e => setFeedback(e.target.value)} aria-label="제안서 수정 요청"
                 placeholder="예: 3번 의견의 발열 우려를 반영하고, 검증 방법 두 가지를 비교해 줘." />
+              <AttachmentNotice room={room} onJump={onJump} />
               {nextNotes}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs text-zinc-400">수정 요청과 새 버전은 팀에 공유됩니다.</span>
