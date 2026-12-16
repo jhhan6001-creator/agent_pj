@@ -1,10 +1,11 @@
-// Platform 1.16.0 모바일 레이아웃 (< 768px)
-//  ┌ 슬림 3요소 헤더 56px: [☰ 전환] 2줄 허용 가독성 제목(SeoulClock 제거 → +130px 확보) ··· [● AI 통합 알약]
+// Platform 1.16.0 → 1.24.0 모바일 레이아웃 (< 768px)
+//  ┌ 슬림 헤더: [☰ 전환 | 과제 화면에서는 ← 과제 목록] 2줄 허용 제목 ··· [● AI 통합 알약]
 //  ├ 본문 (가로 스크롤 금지 · 하단 플로팅 글래스 탭바 여백)
-//  ├ Teal Glow AI FAB (✦ AI) — 어느 화면에서나 1탭으로 MobileAiCommandSheet 오픈 (집에서 AI 바로 돌리기)
-//  └ 플로팅 글래스 4탭 바 + 스프링 슬라이딩 활성 알약: 현황 · 리서치 · 일정 · 더보기
+//  ├ AI 지시 버튼 하나 — 오늘 · 과제 · 일정 · 과제 상세 · 긴급업무에서 1탭으로 MobileAiCommandSheet 오픈
+//  │  (1.24.0: 화면마다 따로 있던 AI 버튼을 이 버튼으로 모은다. 과제 화면 하단 고정 바가 있으면 그 위로 올린다)
+//  └ 4탭 바: 오늘 · 과제 · 일정 · 더보기 (리서치·근거 DB는 더보기로)
 import { useCallback, useState } from "react";
-import { CalendarDays, Database, Home, Menu, MoreHorizontal, Sparkles } from "lucide-react";
+import { CalendarDays, ChevronLeft, FolderKanban, Home, Menu, MoreHorizontal, Sparkles } from "lucide-react";
 import { api, type Bottleneck, type Project, projectLabel } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import BottleneckModal from "../components/BottleneckModal";
@@ -18,8 +19,8 @@ import { FieldCapture, VoiceMemo } from "../components/FieldCapture";
 import MobileAiCommandSheet, { useMobileAiTrigger, type QuickToolAction } from "../components/MobileAiCommandSheet";
 
 const PAGE_TITLE: Record<string, string> = {
-  home: "이지템 AX", calendar: "일정 · 달력", research: "리서치 · 근거 DB", improve: "지식·기준 관리",
-  models: "내 AI 연결", more: "더보기",
+  home: "이지템 AX", projects: "과제", urgent: "긴급 · 단기업무", calendar: "일정 · 달력", research: "리서치 · 근거 DB",
+  improve: "지식·기준 관리", models: "내 AI 연결", more: "더보기",
 };
 
 function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
@@ -118,25 +119,33 @@ export default function MobileAppShell({ route, go, projects, connected, health,
   }, pid === "__new" ? "새 아이디어방을 열었습니다." : "아이디어방에 메모를 남겼습니다.");
 
   const tabs: { r: Route; label: string; icon: typeof Home; show: boolean; on: boolean }[] = [
-    { r: { page: "home" }, label: "현황", icon: Home, show: true, on: route.page === "home" || route.page === "project" },
-    { r: { page: "research" }, label: "리서치", icon: Database, show: can("view_artifacts"), on: route.page === "research" },
+    { r: { page: "home" }, label: "오늘", icon: Home, show: true, on: route.page === "home" },
+    { r: { page: "projects" }, label: "과제", icon: FolderKanban, show: true, on: ["projects", "project", "urgent"].includes(route.page) },
     { r: { page: "calendar" }, label: "일정", icon: CalendarDays, show: can("view_milestones_meetings"), on: route.page === "calendar" },
-    { r: { page: "more" }, label: "더보기", icon: MoreHorizontal, show: true, on: ["more", "models", "improve"].includes(route.page) },
+    { r: { page: "more" }, label: "더보기", icon: MoreHorizontal, show: true, on: ["more", "models", "improve", "research"].includes(route.page) },
   ];
   const shown = tabs.filter((t) => t.show);
   const activeTabIdx = Math.max(0, shown.findIndex((x) => x.on));
-  const bleed = route.page === "home" || route.page === "more";
-  const showAiFab = can("run_commands") && ["home", "calendar", "research"].includes(route.page);
+  const bleed = route.page === "home" || route.page === "projects" || route.page === "more";
+  const showAiFab = can("run_commands") && ["home", "projects", "calendar", "project", "urgent"].includes(route.page);
+  const backToProjects = route.page === "project" || route.page === "urgent";
 
   return (
     <div className="min-h-app bg-[#08090C] text-zinc-200">
       {/* 슬림 3요소 헤더: SeoulClock 제거 · 상태 칩 통합으로 제목 가용 폭 극대화 */}
       <header className="pt-safe sticky top-0 z-30 border-b border-white/[0.08] bg-[#0A0C10]/90 backdrop-blur-xl">
         <div className="flex min-h-[3.35rem] items-center gap-2 px-2 py-1">
-          <button className="touch-icon shrink-0 rounded-xl text-zinc-200 active:bg-white/[0.08]"
-            aria-label="과제 · 아이디어방 전환" onClick={() => setSwitcher(true)}>
-            <Menu className="h-5 w-5" />
-          </button>
+          {backToProjects ? (
+            <button className="touch-icon shrink-0 rounded-xl text-zinc-200 active:bg-white/[0.08]"
+              aria-label="과제 목록으로" onClick={() => go({ page: "projects" })}>
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+          ) : (
+            <button className="touch-icon shrink-0 rounded-xl text-zinc-200 active:bg-white/[0.08]"
+              aria-label="과제 · 아이디어방 전환" onClick={() => setSwitcher(true)}>
+              <Menu className="h-5 w-5" />
+            </button>
+          )}
           {route.page === "home" && (
             <img src="/brand/easytem-symbol-ondark.svg" alt="" aria-hidden className="h-6 w-6 shrink-0" draggable={false} />
           )}
@@ -170,7 +179,6 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           aria-label="AI에게 바로 지시하기"
           onClick={() => openAiSheet(projectId)}
           className="mobile-ai-fab fixed right-4 z-30 inline-flex h-12 items-center gap-1.5 rounded-full bg-gradient-to-tr from-brand to-[#2DD4BF] px-4 text-sm font-bold text-[#041416] shadow-[0_10px_28px_-4px_rgba(1,178,186,0.6)] transition-transform duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-95"
-          style={{ bottom: "calc(var(--tabbar-h) + 0.9rem)" }}
         >
           <Sparkles className="h-4 w-4" />
           <span>AI 지시</span>
@@ -213,9 +221,10 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           initialProjectId={aiTargetId}
           initialPrompt={aiInitPrompt}
           toast={toast}
-          onSent={(openPid) => {
+          onSent={(openPid, isNew) => {
             onChanged?.();
-            if (openPid && route.page !== "project") go({ page: "project", id: openPid });
+            // 1.24.0: 기존 과제 지시는 지금 화면에 머물며 「오늘」의 진행 단계 · 최근 결과로 확인한다
+            if (openPid && isNew) go({ page: "project", id: openPid });
           }}
           onQuickTool={handleQuickTool}
         />

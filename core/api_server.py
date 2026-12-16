@@ -59,6 +59,8 @@ from .schemas import Actor, IncomingEvent, SlideDeckSpec
 log = logging.getLogger("rdax.api")
 
 DIST_DIR = PROJECT_ROOT / "dashboard" / "dist"
+# Platform 1.24.0: Vite 가 붙이는 8자 내용 해시 (예: index-Bk3x_9aQ.js)
+HASHED_ASSET = re.compile(r"-[A-Za-z0-9_-]{8}\.(?:js|css|woff2?|webp|png|jpe?g|svg)$")
 NODE_LABELS = {"router": "Router", "reviewer": "Reviewer", "human_gate": "Human Gate"}
 SQUAD = {"researcher": "A", "strategist": "A", "planner": "A",
          "hw_eng": "B", "fw_eng": "B", "me_eng": "B", "pmo_wbs": "C", "ppt_builder": "C"}
@@ -1286,6 +1288,15 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         evs = [e for e in engine.telemetry.list_events(project_id, limit=max(1, min(limit, 1000)))
                if visible(e.get("project_id", ""))]
         return evs if ctx.can("view_api_costs") else [strip_costs(e) for e in evs]
+
+    @app.get("/api/me/recent-results")
+    async def recent_results(request: Request, limit: int = 20) -> dict[str, Any]:
+        """Platform 1.24.0: 모바일 「최근 AI 결과」. 서버가 켜진 뒤 끝난 AI 결과를 볼 수 있는 과제만, 새것 먼저."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        items = engine.events.recent_results(max(1, min(limit, 50)), project_filter(ctx))
+        return {"items": items, "kept_since_restart": True}
 
     # ================================================================ v0.6: 운영 홈 / 팀원 / 미팅 / 산출물 / 관리자
     @app.get("/api/projects/{project_id}/flow")
@@ -3443,6 +3454,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             if full_path and candidate.is_file() and str(candidate).startswith(str(dist.resolve())):
                 if candidate.name in ("index.html", "manifest.json"):  # v0.91 PWA: 업데이트 후 옛 화면이 남지 않도록
                     return FileResponse(candidate, headers={"Cache-Control": "no-cache"})
+                if full_path.startswith("assets/") and HASHED_ASSET.search(candidate.name):
+                    # Platform 1.24.0: 이름에 내용 해시가 붙은 번들은 바뀌면 이름도 바뀐다 → 휴대폰이 다시 받지 않게 오래 보관
+                    return FileResponse(candidate, headers={"Cache-Control": "public, max-age=31536000, immutable"})
                 return FileResponse(candidate)
             index = dist / "index.html"
             if index.exists():

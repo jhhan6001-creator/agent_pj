@@ -15,7 +15,8 @@ import MobileAppShell from "./MobileAppShell";
 import { BottleneckMark } from "../components/Glyphs";
 import { AiDock, ProjectAiMark } from "../components/AiSignals";
 
-export type Route = { page: "home" } | { page: "urgent" } | { page: "calendar" } | { page: "research" } | { page: "improve" } | { page: "models" }
+// 1.24.0: projects = 모바일 「과제」 탭 (데스크톱에서는 현황 홈으로 넘긴다)
+export type Route = { page: "home" } | { page: "projects" } | { page: "urgent" } | { page: "calendar" } | { page: "research" } | { page: "improve" } | { page: "models" }
   | { page: "more" } | { page: "project"; id: string };
 
 export const routeToHash = (r: Route) => (r.page === "project" ? `p/${encodeURIComponent(r.id)}` : r.page);
@@ -23,7 +24,7 @@ export const hashToRoute = (h: string): Route => {
   const v = h.replace(/^#/, "");
   if (v.startsWith("p/")) return { page: "project", id: decodeURIComponent(v.slice(2)) };
   if (v.startsWith("research")) return { page: "research" };
-  if (v === "urgent" || v === "calendar" || v === "improve" || v === "models" || v === "more") return { page: v };
+  if (v === "projects" || v === "urgent" || v === "calendar" || v === "improve" || v === "models" || v === "more") return { page: v };
   return { page: "home" };
 };
 

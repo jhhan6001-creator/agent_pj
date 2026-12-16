@@ -1,17 +1,20 @@
 // v0.91: 모바일(<768px) 자동 전환 · 복귀 자동 재동기화 · 5초 실행 취소 · Cloudflare 세션 만료 배너
 // v0.85 이지템 선행연구팀 AX — 현황 홈(드릴다운 인스펙터) · 일정 및 달력 · 과제 워크스페이스 · 리서치·근거 DB · 지식·기준 관리 · 내 AI 연결
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { feedAiEvent, setBusyProjects } from "./lib/aiActivity";
+import { refreshKind, SOFT_REFRESH_MS } from "./lib/mobileToday";
+import { useIsMobile } from "./hooks/useIsMobile";
 import { api, useEventStream, type BusEvent, type ExecEvent, type Health, type Project } from "./api/client";
 import AppShell, { hashToRoute, routeToHash, type Route } from "./layouts/AppShell";
 import StatusHome from "./pages/StatusHome";
-import ProjectWorkspace from "./pages/ProjectWorkspace";
-import ResearchDbPage from "./pages/ResearchDbPage";
-import PipelineImprovePage from "./pages/PipelineImprovePage";
-import MyAiConnectionPage from "./pages/MyAiConnectionPage";
-import ScheduleCalendarPage from "./pages/ScheduleCalendarPage";
-import UrgentTasksPage from "./pages/UrgentTasksPage";
-import FloatingAssistant from "./components/FloatingAssistant";
+// 1.24.0: 첫 화면(현황 홈)에 필요 없는 화면은 들어갈 때 받는다 → 폰에서 첫 화면이 빨리 뜬다
+const ProjectWorkspace = lazy(() => import("./pages/ProjectWorkspace"));
+const ResearchDbPage = lazy(() => import("./pages/ResearchDbPage"));
+const PipelineImprovePage = lazy(() => import("./pages/PipelineImprovePage"));
+const MyAiConnectionPage = lazy(() => import("./pages/MyAiConnectionPage"));
+const ScheduleCalendarPage = lazy(() => import("./pages/ScheduleCalendarPage"));
+const UrgentTasksPage = lazy(() => import("./pages/UrgentTasksPage"));
+const FloatingAssistant = lazy(() => import("./components/FloatingAssistant"));
 import { clean } from "./components/ui";
 import { PageEnter } from "./components/motion";
 import { useAuth } from "./context/AuthContext";
@@ -44,6 +47,9 @@ export default function App() {
   const [execs, setExecs] = useState<ExecEvent[]>([]); // 1.7.0 라이브 오피스
   const [toasts, setToasts] = useState<Toast[]>([]);
   const refreshTimer = useRef<number | undefined>(undefined);
+  const lastSoft = useRef(0);
+  const softTimer = useRef<number | undefined>(undefined);
+  const isMobile = useIsMobile();
 
   useEffect(() => { document.title = "이지템 선행연구팀 AX 현황"; }, []);
 
@@ -94,6 +100,17 @@ export default function App() {
     if (e.type === "cost_limit") toast(e.message ?? "일일 비용 한도 초과", "err");
     // 1.21: 저장 · 승인은 끝났지만 Slack 알림 전송이 실패한 경우 (스튜디오의 헌장 카드에서 알림만 재시도)
     if (e.type === "notify" && e.status === "failed") toast(`${nameOf(e.project_id)}: ${e.message ?? "Slack 전송 실패"}`, "err");
+    // 1.24.0: 진행 메시지 · 실행 로그마다 목록 전체를 다시 받지 않는다 (진행 표시는 이벤트로 바로 갱신, 목록은 5초에 한 번)
+    const kind = refreshKind(e.type);
+    if (kind === "none") return;
+    if (kind === "soft") {
+      const wait = lastSoft.current + SOFT_REFRESH_MS - Date.now();
+      if (wait > 0) { // 창 안에서는 끝에 한 번만 (마지막 변화도 놓치지 않게)
+        if (!softTimer.current) softTimer.current = window.setTimeout(() => { softTimer.current = undefined; lastSoft.current = Date.now(); bump(); }, wait);
+        return;
+      }
+      lastSoft.current = Date.now();
+    }
     bump();
   }, () => {
     api.health().then(setHealth).catch(() => undefined);
@@ -129,9 +146,10 @@ export default function App() {
   const isLead = can("manage_rules") || can("manage_users_permissions");
   useEffect(() => {
     if (!me) return;
+    if (route.page === "projects" && !isMobile) { go({ page: "home" }); return; }
     if ((route.page === "improve" && !isLead) || (route.page === "research" && !can("view_artifacts"))
       || (route.page === "calendar" && !can("view_milestones_meetings"))) go({ page: "home" });
-  }, [me, route, isLead, can, go]);
+  }, [me, route, isLead, can, go, isMobile]);
   useEffect(() => { if (me) { loadProjects(); setTick((t) => t + 1); } }, [me?.role, me?.preview, me?.permissions, loadProjects]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const project = route.page === "project" ? projects.find((p) => p.project_id === route.id) : undefined;
@@ -143,7 +161,12 @@ export default function App() {
       {authError && <div className="mb-4 rounded-md border border-rose-900/70 px-4 py-2 text-sm text-rose-300">{authError}</div>}
       {me && !me.active && <div className="mb-4 rounded-md border border-rose-900/70 px-4 py-2 text-sm text-rose-300">비활성화된 계정입니다. 팀장에게 문의하세요.</div>}
       <PageEnter k={route.page === "project" ? `p/${route.id}` : route.page}>
-      {route.page === "home" && <StatusHome projects={projects} tick={tick} progress={progress} execs={execs} onOpen={open} toast={toast} reload={loadProjects} />}
+      <Suspense fallback={<div className="px-4 py-10 text-center text-sm text-zinc-400" role="status">화면을 불러오는 중입니다.</div>}>
+      {(route.page === "home" || (route.page === "projects" && isMobile)) && (
+        <StatusHome projects={projects} tick={tick} progress={progress} execs={execs} onOpen={open} toast={toast} reload={loadProjects}
+          mobileView={route.page === "projects" ? "projects" : "today"}
+          onMobileView={(v) => go(v === "urgent" ? { page: "urgent" } : v === "projects" ? { page: "projects" } : { page: "home" })} />
+      )}
       {route.page === "urgent" && <UrgentTasksPage tick={tick} toast={toast} onChanged={bump} />}
       {route.page === "calendar" && <ScheduleCalendarPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "research" && <ResearchDbPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
@@ -154,9 +177,15 @@ export default function App() {
         <ProjectWorkspace key={route.id} projectId={route.id} project={project} tick={tick} progress={progress}
           toast={toast} reload={loadProjects} />
       )}
+      </Suspense>
       </PageEnter>
 
-      <FloatingAssistant route={route} tick={tick} onOpenProject={open} onGo={go} onRefresh={bump} toast={toast} />
+      {/* 1.24.0: 모바일은 화면 오른쪽 아래 「AI 지시」 버튼 하나만 둔다 (데스크톱 보조 창은 모바일에서 그리지 않는다) */}
+      {!isMobile && (
+        <Suspense fallback={null}>
+          <FloatingAssistant route={route} tick={tick} onOpenProject={open} onGo={go} onRefresh={bump} toast={toast} />
+        </Suspense>
+      )}
 
       <div className="fixed inset-x-3 z-[75] flex flex-col gap-2 max-md:!bottom-[calc(var(--tabbar-h)+0.75rem)] md:inset-x-auto md:bottom-4 md:right-4 md:w-96">
         {toasts.map((t) => (

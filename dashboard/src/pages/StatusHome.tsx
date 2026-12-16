@@ -30,7 +30,7 @@ import TeamPulseMatrix from "../components/TeamPulseMatrix";
 import { PageHeader, clean } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useIsMobile } from "../hooks/useIsMobile";
-import MobileStatusHome from "../components/MobileStatusHome";
+import MobileStatusHome, { type MobileHomeView } from "../components/MobileStatusHome";
 import { AnimatedNumber } from "../components/motion";
 import { EmptyNoPermission, EmptyTrackRail } from "../components/EmptyArt";
 import { StatusMark, TrackLabel } from "../components/Glyphs";
@@ -96,9 +96,10 @@ function NewIdeaModal({ onClose, onCreated, toast }: {
   );
 }
 
-export default function StatusHome({ projects, tick, progress, execs = [], onOpen, toast, reload }: {
+export default function StatusHome({ projects, tick, progress, execs = [], onOpen, toast, reload, mobileView = "today", onMobileView }: {
   projects: Project[]; tick: number; progress: BusEvent[]; execs?: ExecEvent[]; onOpen: (id: string) => void;
   toast: (t: string, tone?: "info" | "ok" | "err") => void; reload: () => void;
+  /** 1.24.0: 모바일 「오늘」 · 「과제」 화면 */ mobileView?: MobileHomeView; onMobileView?: (v: MobileHomeView | "urgent") => void;
 }) {
   const { can } = useAuth();
   const mobile = useIsMobile();
@@ -139,10 +140,11 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
       api.segments().then(setSegments),
       api.agentTelemetry(24).then(setTelemetry),
       api.pendingActions().then(setPending),
-      can("view_team_pulse") ? api.pulse(7).then(setPulse) : null,
+      // 1.24.0: 모바일은 팀 활동 표를 보여 주지 않으므로 팀 활동 집계를 받지 않는다
+      can("view_team_pulse") && !mobile ? api.pulse(7).then(setPulse) : null,
       can("view_milestones_meetings") ? api.bottlenecks().then(setBn) : null,
     ]).then((r) => { if (r.some((x) => x.status === "fulfilled")) setUpdatedAt(new Date()); });
-  }, [can]);
+  }, [can, mobile]);
   useEffect(() => { load(); }, [load, tick]);
   useEffect(() => { const t = window.setInterval(load, 30000); return () => window.clearInterval(t); }, [load]);
 
@@ -184,11 +186,11 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   if (mobile) {
     return (
       <div className="min-h-app">
-        <MobileStatusHome projects={projects} segments={segments} pending={pending} bn={bn} telemetry={telemetry} pulse={pulse}
+        {/* 1.24.0: 라이브 오피스 · 팀 활동은 데스크톱에서만. 모바일은 오늘(현황) · 과제 두 화면 */}
+        <MobileStatusHome projects={projects} segments={segments} pending={pending} bn={bn} telemetry={telemetry}
           progress={progress} tick={tick} setInspect={setInspect} onOpen={onOpen} toast={toast}
-          refresh={async () => { reload(); load(); }}
-          top={<DecisionDeck pending={pending} bn={bn} toast={toast} onOpen={onOpen} reload={() => { reload(); load(); }} />}
-          liveOffice={<LiveOffice execs={execs} projects={projects} tick={tick} mobile onOpen={onOpen} toast={toast} />} />
+          refresh={async () => { reload(); load(); }} view={mobileView} onView={onMobileView}
+          top={mobileView === "today" ? <DecisionDeck pending={pending} bn={bn} toast={toast} onOpen={onOpen} reload={() => { reload(); load(); }} /> : undefined} />
         {modals}
       </div>
     );

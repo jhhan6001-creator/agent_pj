@@ -2,6 +2,15 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-16 KST · Claude Code · 모바일 단순화 1차 (Platform 1.24.0 / Engine 2.11.0)
+
+- 기준 `ef34e61`(main, Platform 1.23.0), 브랜치 `claude/mobile-simplify-1240`. 근거: 팀장 결정(12/16) 「모바일은 현황 파악 및 AI 활용 간단 업무 처리 위주」 · 「단순 질의 · 맥락 파악은 팀 공용 API, 맥락을 바탕으로 한 작업은 개인 구독 모델」. 이번은 화면 정리 · 체감 속도(1차)만. 공용 API 라우팅(2차)은 설정 확정 후 별도 PR.
+- 변경 범위: 대시보드(`MobileAppShell` · `AppShell` · `MobileStatusHome` · 새 `RecentAiResults` · `StatusHome` · `ProjectWorkspace` · `MorePage` · `MobileAiCommandSheet` · `App` · 새 `lib/mobileToday.ts` · `lib/aiActivity.ts` · `api/client.ts` · `index.css`), 서버 `core/event_bus.py`(결과 이벤트 최근 200건 메모리 보관 · 서버 시각 부여) · `core/api_server.py`(`GET /api/me/recent-results`, 해시 정적 파일 `immutable` 캐시). 엔진 · Connect · DB · Slack 발송 · 인증 · 배포 설정 변경 없음.
+- 동작 변화: 모바일 하단 탭이 오늘 · 과제 · 일정 · 더보기로 바뀜(리서치 · 긴급업무는 더보기). 모바일에서 팀 활동 · AI 작업 탭, 라이브 오피스, 카드별 AI 버튼, 플로팅 비서가 빠짐(데스크톱 그대로). 기존 과제에 지시하면 화면을 옮기지 않음. 진행 · 실행 로그 이벤트로 인한 과제 목록 재조회가 5초에 한 번으로 줄어듦. `tests/test_platform_1170_mobile.py` · `tests/test_platform_1230.py`의 해당 단정을 새 동작에 맞게 고침(사유 주석).
+- 자동: 루트 `python -m pytest -q` 432 passed(새 `tests/test_platform_1240.py` 10개, 순수 함수는 node `--experimental-strip-types`). dashboard `npm run build` 성공, dist 갱신. 첫 번들 2.21MB → 1.05MB(gzip 655KB → 323KB).
+- 미검증: 실제 휴대폰(390×844 · 360×800) 화면 · 터치 · 시트 스크롤(작업 환경에 브라우저 실행 파일이 없어 캡처하지 못함), 실제 Cloudflare 경유 캐시 헤더 적용, 서버 재시작 후 보관 목록이 비는 동작의 실사용 체감, 개인 PC Connect 실제 단계 전환 표시.
+- 다음 행동: 배포 후 휴대폰에서 오늘 탭 → AI 지시 → 「지시 접수」 즉시 표시 → 결과 도착 시 「최근 AI 결과」에 1건 → 눌러 전문 확인. 2차: 팀 공용 키 제공자 · 경량 모델 · 공용 경로 일일 한도 · 허용 역할 · 즉답 범위 확정 후 `system_scope()` 확장으로 단순 질의 즉답 구현.
+
 ## 2026-12-16 KST · Claude Code · 대시보드 UI/UX 정돈 (Platform 1.23.0 / Engine 2.11.0)
 
 - 기준 `181dc96`(main, Platform 1.22.0), 브랜치 `claude/uiux-refinement-1230`. 근거 `RD-AX_UIUX_Refinement_Agent.md` P0-1 ~ P2-7. 지시서 기준 커밋(ff7df80 · 1.21.0)이 지나 최신 main 위에서 작업하고 다음 버전으로 올렸다.

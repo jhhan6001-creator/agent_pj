@@ -37,10 +37,13 @@ def test_mobile_home_is_summary_first_and_trimmed():
     assert "진행 중인 과제" in home
     assert "MobileTactileCard" in home
     assert "api.dailyBriefing()" in home
-    assert "openMobileAiComposer" in home
-    assert "라이브 오피스 보기" in home
+    # 1.24.0: 모바일은 현황 파악 · 간단한 AI 처리 위주로 줄였다. 카드마다 있던 AI 버튼과 라이브 오피스는
+    # 모바일에서 빼고(AI 지시는 MobileAppShell 의 버튼 하나), 라이브 오피스는 데스크톱 현황 홈에만 둔다.
+    assert "openMobileAiComposer" not in home
+    assert "라이브 오피스 보기" not in home
     status_home = read("pages/StatusHome.tsx")
-    assert "liveOffice={<LiveOffice" in status_home  # 첫 화면 상단(top)에서 분리
+    assert "liveOffice={<LiveOffice" not in status_home
+    assert "<LiveOffice execs={execs}" in status_home  # 데스크톱은 그대로
 
 
 def test_mobile_readability_and_tactile_components():
@@ -50,7 +53,8 @@ def test_mobile_readability_and_tactile_components():
     ws = read("components/Workspace.tsx")
     assert "grid-cols-1" in ws and "sm:grid-cols-[minmax(160px,1fr)_2fr]" in ws
     pw = read("pages/ProjectWorkspace.tsx")
-    assert "openMobileAiComposer(projectId)" in pw
+    # 1.24.0: 과제 화면의 AI 버튼은 화면 공통 「AI 지시」 버튼으로 모았다 (대상 과제는 자동 선택)
+    assert "openMobileAiComposer(projectId)" not in pw
     assert "과제 정보 · 추가 도구" in pw
     ptr = read("components/PullToRefresh.tsx")
     assert "strokeDashoffset" in ptr and "PULL_TRIGGER" in ptr
