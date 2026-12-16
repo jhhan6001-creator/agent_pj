@@ -227,7 +227,9 @@ p, li, dd { text-wrap: pretty; }
   /* Platform 1.16.0 모바일 전용: 부드러운 카드 라운드 · 네이티브 터치 눌림 · FAB 글로우 */
   .card { border-radius: 1rem; border-color: rgba(255, 255, 255, 0.09); background-color: #101218; }
   .card-h { border-top-left-radius: 1rem; border-top-right-radius: 1rem; min-height: 3.1rem; font-size: 1rem; }
-  .mobile-ai-fab { will-change: transform; }
+  .mobile-ai-fab { will-change: transform; bottom: calc(var(--tabbar-h) + 0.9rem); }
+  /* 1.24.0: 과제 화면 하단 승인 바가 떠 있으면 플로팅 비서를 그 위로 올린다 */
+  html[data-thumbbar] .mobile-ai-fab { bottom: calc(var(--tabbar-h) + 4.6rem); }
 }
 
 /* vaul 바텀 시트 */

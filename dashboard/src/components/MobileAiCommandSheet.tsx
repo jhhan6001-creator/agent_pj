@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { api, type Project } from "../api/client";
+import { markAccepted } from "../lib/aiActivity";
 import { useVisualViewport } from "../hooks/useVisualViewport";
 
 const OPEN_EVENT = "rdax:open-mobile-ai";
@@ -77,7 +78,8 @@ export default function MobileAiCommandSheet({
   initialProjectId?: string;
   initialPrompt?: string;
   toast: (t: string, tone?: "info" | "ok" | "err") => void;
-  onSent: (projectId?: string) => void;
+  /** isNew: 새 과제를 만든 전송인지 (모바일은 새 과제일 때만 그 화면으로 이동) */
+  onSent: (projectId?: string, isNew?: boolean) => void;
   onQuickTool?: (tool: QuickToolAction) => void;
 }) {
   const { height: vvh, keyboardHeight, isKeyboardOpen } = useVisualViewport(open);
@@ -203,23 +205,27 @@ export default function MobileAiCommandSheet({
     setErrorMsg("");
     try {
       let openPid = targetId;
-      if (targetId === "__new") {
+      let aiStarted = true; // 1.24.0: AI 가 실제로 일을 시작하는 전송이면 바로 「접수」 표시
+      const isNew = targetId === "__new";
+      if (isNew) {
         const newId = `web_${Date.now().toString(36)}`;
         await api.command(newId, body);
         openPid = newId;
-        toast("새 AI 분석 지시를 시작했습니다.", "ok");
+        toast("새 AI 분석 지시를 접수했습니다.", "ok");
       } else if (isIdea) {
         if (ideaAction === "draft") {
           await api.ideaDraft(targetId, body);
-          toast("내 AI가 제안서 초안 수정을 시작했습니다.", "ok");
+          toast("제안서 초안 수정을 접수했습니다.", "ok");
         } else {
           const r = await api.addIdeaNote(targetId, { text: body, files: [] });
+          aiStarted = !!r.digesting;
           toast(r.digesting ? "의견을 올렸습니다 · 내 AI가 정리합니다." : "아이디어방에 의견을 올렸습니다.", "ok");
         }
       } else {
         await api.command(targetId, body);
-        toast(`'${selectedProject?.project_name || "과제"}'에 AI 지시를 보냈습니다.`, "ok");
+        toast(`'${selectedProject?.project_name || "과제"}' 지시를 접수했습니다. 진행 단계는 오늘 화면에서 볼 수 있습니다.`, "ok");
       }
+      if (aiStarted && openPid) markAccepted(openPid);
       try {
         navigator.vibrate?.([10, 28, 10]);
       } catch {
@@ -227,7 +233,7 @@ export default function MobileAiCommandSheet({
       }
       setPrompt("");
       onClose();
-      onSent(openPid);
+      onSent(openPid, isNew);
     } catch (e: any) {
       const msg = e?.message || "전송하지 못했습니다. 작성한 글은 그대로 유지됩니다.";
       setErrorMsg(msg);

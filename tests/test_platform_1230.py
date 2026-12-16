@@ -55,7 +55,9 @@ needs_node = pytest.mark.skipif(not _node_ok(), reason="node 22.6 이상 필요"
 def test_versions_synced_1230():
     v = tomllib.loads((ROOT / "core" / "versions.toml").read_text(encoding="utf-8"))
     pkg = json.loads((DASH / "package.json").read_text(encoding="utf-8"))
-    assert v["platform"] == "1.23.0" == pkg["version"]
+    # 1.24.0 부터는 test_platform_1240 이 정확한 번호를 본다. 여기서는 버전 파일끼리 맞는지만 확인한다
+    assert v["platform"] == pkg["version"]
+    assert tuple(int(x) for x in v["platform"].split(".")) >= (1, 23, 0)
     assert v["engine"] == "2.11.0" and v["connect"] == "0.10.4"  # 엔진 · Connect 변경 없음
 
 

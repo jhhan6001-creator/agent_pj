@@ -1,5 +1,5 @@
-// v0.91/v0.92 모바일 [더보기] 탭 — 내 AI 연결(GPT · Gemini 구독 상태) · 글자 크기 · 지식·기준 관리(팀장) · 팀원 뷰 미리보기(팀장) 1열 리스트
-import { ChevronRight, Lock, Plug, Sparkles, Type, UserRound } from "lucide-react";
+// v0.91/v0.92 모바일 [더보기] 탭 (1.24.0: 긴급·단기업무 · 리서치·근거 DB 추가) — 내 AI 연결(GPT · Gemini 구독 상태) · 글자 크기 · 지식·기준 관리(팀장) · 팀원 뷰 미리보기(팀장) 1열 리스트
+import { ChevronRight, Database, Lock, Plug, Sparkles, Type, UserRound, Zap } from "lucide-react";
 import type { Health } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { WorkerStatus, useFontSize, type Route } from "../layouts/AppShell";
@@ -24,6 +24,15 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
         </div>
       </div>
       <div className="divide-y divide-line border-b border-line">
+        {/* 1.24.0: 하단 탭에서 빠진 화면은 여기서 들어간다 */}
+        <button className={row} onClick={() => go({ page: "urgent" })}>
+          <Zap className="h-5 w-5 shrink-0 text-zinc-400" /><span className="flex-1">긴급 · 단기업무</span><ChevronRight className="h-4 w-4 text-zinc-500" />
+        </button>
+        {can("view_artifacts") && (
+          <button className={row} onClick={() => go({ page: "research" })}>
+            <Database className="h-5 w-5 shrink-0 text-zinc-400" /><span className="flex-1">리서치 · 근거 DB</span><ChevronRight className="h-4 w-4 text-zinc-500" />
+          </button>
+        )}
         {can("use_personal_llm") && (
           <>
             <button className={row} onClick={() => go({ page: "models" })}>

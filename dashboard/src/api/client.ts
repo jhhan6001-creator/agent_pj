@@ -188,6 +188,11 @@ export interface BusEvent {
   [k: string]: any;
 }
 
+/** Platform 1.24.0: 최근 AI 결과 (서버가 켜진 뒤 끝난 결과 · 새것 먼저) */
+export interface RecentResult {
+  project_id: string; kind: string; message: string; text: string; truncated?: boolean; files: string[]; run_id: string; created_at: string;
+}
+
 export interface RunInfo {
   run_id: string;
   project_id: string;
@@ -956,6 +961,7 @@ export const api = {
   putUiPrefs: (body: Omit<UiPrefs, "updated_at" | "presets" | "accessories">) => req<UiPrefs>("PUT", "/api/me/ui-prefs", body),
   annual: (year: number) => req<AnnualPlan>("GET", `/api/calendar/annual?year=${year}&${testQ()}`),
   recentEvents: (limit = 60) => req<ExecEvent[]>("GET", `/api/events?limit=${limit}`),
+  recentResults: (limit = 20) => req<{ items: RecentResult[] }>("GET", `/api/me/recent-results?limit=${limit}`),
   uploadPhoto: (projectId: string, body: { name: string; data_url: string; caption: string; client_request_id?: string }) =>
     req<{ ok: boolean; stored_name: string; slack: boolean; duplicate?: boolean }>("POST", `/api/projects/${enc(projectId)}/photos`, body),
   ideaRoom: (projectId: string) => req<IdeaRoom>("GET", `/api/projects/${enc(projectId)}/idea`),

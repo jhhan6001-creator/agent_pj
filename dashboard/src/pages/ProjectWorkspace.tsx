@@ -3,11 +3,10 @@
 // v0.8: 상단 [내 AI용 컨텍스트 복사] · [외부 작업 결과 붙여넣기 & 커밋], 아이디어방은 [정식 프로젝트 발의] 모달
 // 아이디어방(IDEA)이면 개요서 + [정식 과제 발의] 패널, 정식 과제면 트랙 변경 · 모범 과제 등록 (팀장)
 import { useCallback, useEffect, useState } from "react";
-import { Check, CheckCircle2, ChevronDown, MoreHorizontal, Pencil, RefreshCw, Send, Sparkles, X } from "lucide-react";
+import { Check, CheckCircle2, ChevronDown, MoreHorizontal, Pencil, RefreshCw, Send, X } from "lucide-react";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileBottomSheet, { MemoSheet } from "../components/MobileBottomSheet";
-import { openMobileAiComposer } from "../components/MobileAiCommandSheet";
-import { api, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type Project, type TrackInfo } from "../api/client";
+import { api, dday, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type MMItem, type Project, type TrackInfo } from "../api/client";
 import { BriefView, EvidenceTable, TrackStepper } from "../components/Workspace";
 import { SegTabs } from "../components/SegTabs";
 import { Card, Empty, SignalBadge } from "../components/ui";
@@ -47,6 +46,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   // 1.11.0: AI 작업 진행 표시 — 누른 순간부터 끝날 때까지
   const [job, setJob] = useState<{ title: string; since: number } | null>(null);
   const [editName, setEditName] = useState<string | null>(null);
+  // 1.24.0: 모바일 상단에 「다음 일정」 한 줄
+  const [nextMs, setNextMs] = useState<MMItem | null>(null);
   useEffect(() => {
     if (!job) return;
     const ended = progress.some((e) => e.project_id === projectId && (e.type === "result" || (e.type === "project" && e.message === "개요서 갱신"))
@@ -59,7 +60,12 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     api.flow(projectId).then((f) => { setFlow(f); setErr(""); }).catch((e) => setErr(e.message));
     api.brief(projectId).then((b) => { setInfo(b); setTrack((t) => t || b.brief?.recommended_track || b.track_type); }).catch(() => undefined);
     if (can("view_artifacts")) api.evidences({ project_id: projectId }).then((r) => setEvs(r.items)).catch(() => setEvs([]));
-  }, [projectId, can]);
+    if (mobile && can("view_milestones_meetings")) {
+      api.milestones(projectId, false).then((r) => setNextMs(
+        r.milestones.filter((m) => m.status !== "done" && m.due_date).sort((a, b) => a.due_date.localeCompare(b.due_date))[0] ?? null,
+      )).catch(() => undefined);
+    }
+  }, [projectId, can, mobile]);
   useEffect(() => { load(); }, [load, tick]);
   useEffect(() => { api.tracks().then(setTracks).catch(() => undefined); }, []);
 
@@ -142,8 +148,13 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               </button>
             </div>
 
-            {project?.bottleneck_tag && (
-              <div><span className={`bn-tag ${project.bottleneck_alert === "red" ? "bn-tag-red" : ""}`}>{project.bottleneck_tag}</span></div>
+            {(project?.bottleneck_tag || nextMs) && (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-300">
+                {nextMs && (
+                  <span className="break-keep">다음 일정 · {nextMs.title} <span className="mono text-zinc-400">{dday(nextMs.due_date)?.label ?? nextMs.due_date}</span></span>
+                )}
+                {project?.bottleneck_tag && <span className={`bn-tag ${project.bottleneck_alert === "red" ? "bn-tag-red" : ""}`}>{project.bottleneck_tag}</span>}
+              </div>
             )}
 
             {/* 모바일 1줄 컴팩트 진행 바 (탭 시 전체 단계 시트 펼침) */}
@@ -167,17 +178,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               </button>
             )}
 
-            {/* 원탭 AI 지시 CTA — 모바일에서 스크롤 없이 바로 타이핑 시트 열기 */}
-            {can("run_commands") && (
-              <button
-                type="button"
-                onClick={() => openMobileAiComposer(projectId)}
-                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand to-[#2DD4BF] px-4 text-sm font-bold text-[#041416] shadow-[0_8px_20px_-6px_rgba(1,178,186,0.5)] transition-transform active:scale-[0.98]"
-              >
-                <Sparkles className="h-4 w-4" />
-                <span>{incubating ? "이 아이디어방에 의견 · AI 초안 실행" : "이 과제에 AI 지시 보내기"}</span>
-              </button>
-            )}
+            {/* 1.24.0: 화면별 AI 버튼은 화면 오른쪽 아래 「AI 지시」 버튼 하나로 모았다 (이 과제가 대상으로 잡힌다) */}
           </div>
           {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} />}
         </header>
@@ -322,7 +323,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       {curSub === "flow" && <LivePipeline projectId={projectId} project={project} tick={tick} progress={progress} toast={toast} />}
 
       {thumbBar && (
-        <div className="fixed inset-x-0 z-20 border-t border-line bg-ink-950/95 px-3 py-2 backdrop-blur" style={{ bottom: "var(--tabbar-h)" }}>
+        <div className="fixed inset-x-0 z-20 border-t border-line bg-ink-950/95 px-3 py-2 backdrop-blur" style={{ bottom: "var(--tabbar-h)" }}
+          ref={(el) => { if (el) document.documentElement.dataset.thumbbar = "1"; else delete document.documentElement.dataset.thumbbar; }}>
           <div className="mb-1.5 truncate text-xs text-rose-300">
             {gateKind === "escalation" ? "기술 검토 2회 보완 필요 · 팀장 승인 필요" : "기술 검토 완료 · 결과 PPT 생성 팀장 승인 대기"}
           </div>
