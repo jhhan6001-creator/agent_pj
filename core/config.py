@@ -146,6 +146,8 @@ class Settings:
     team_fallback_daily_limit_usd: float = 0.0  # 개인 키 없는 팀원이 쓰는 팀 공용 키 일일 한도 (0 = 끔, DAILY_COST_LIMIT_USD 는 별도)
     background_provider: str = ""             # 시스템 백그라운드 작업(요약·분류) 경량 모델 (기본: Vision 모델)
     background_model: str = ""
+    quick_daily_limit_usd: float = 5.0        # Engine 2.12.0: 팀 공용 키 즉답 경로 일일 한도 (0 = 즉답 끔, DAILY_COST_LIMIT_USD 안에서 적용)
+    quick_timeout_s: float = 20.0             # 즉답 1회 최대 대기(초). 넘으면 개인 구독 경로로 넘긴다
     public_mcp_url: str = ""                  # 팀원 MCP 외부 주소 (예: https://mcp.ziaco.dev/mcp)
     public_url: str = ""                      # v0.62.1: 외부 접속 주소 (예: https://rd-ax.ziaco.dev). Slack 링크·공유 링크에 사용
     # ---- v0.85: 개인 구독 워커 (eztem-worker) ----
@@ -371,6 +373,8 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         team_fallback_daily_limit_usd=float(_env("TEAM_FALLBACK_DAILY_LIMIT_USD", "0")),
         background_provider=_env("BACKGROUND_PROVIDER", "").lower(),
         background_model=_env("BACKGROUND_MODEL", ""),
+        quick_daily_limit_usd=float(_env("QUICK_DAILY_LIMIT_USD", "5")),
+        quick_timeout_s=float(_env("QUICK_TIMEOUT_SECONDS", "20")),
         public_mcp_url=_env("PUBLIC_MCP_URL", "").strip().rstrip("/"),
         worker_enabled=_env_bool("WORKER_ENABLED", True),
         worker_timeout_s=float(_env("WORKER_TIMEOUT_SECONDS", "300")),

@@ -338,6 +338,9 @@ class Engine:
         self.slack_ingest = SlackIngestService(self)
         self.work_profiles = WorkProfileStore(self)
         self.next_actions = NextActionEngine(self)
+        from .quick_ask import QuickAsk
+
+        self.quick = QuickAsk(self)  # Engine 2.12.0: 팀 공용 키 즉답 (조회·요약·위치)
         try:
             self.mail: Any = MailService(self)
         except Exception:  # noqa: BLE001

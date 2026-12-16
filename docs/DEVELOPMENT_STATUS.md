@@ -2,6 +2,15 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-16 KST · Claude Code · 팀 공용 키 즉답 경로 2차 (Platform 1.25.0 / Engine 2.12.0)
+
+- 기준 브랜치 `claude/mobile-simplify-1240`(PR #65, Platform 1.24.0) 위에 쌓은 `claude/quick-ask-2nd`. #65 가 먼저 병합돼야 한다. 근거: 팀장 결정(12/16) 「단순 질의 · 맥락 파악은 팀 공용 API, 맥락 작업은 개인 구독」, 2차 설정은 권고안 그대로(공용 경로 일일 5 USD · 활성 계정 전원 · 즉답 범위는 조회 · 요약 · 위치 질문).
+- 변경 범위: 새 `core/quick_ask.py`, `core/llm_clients.py`(경량 모델 즉답), `core/config.py`(`QUICK_DAILY_LIMIT_USD` · `QUICK_TIMEOUT_SECONDS`), `core/telemetry.py`(agent_id 별 오늘 비용), `core/engine.py`(`Engine.quick`), `core/next_actions.py`, `core/api_server.py`(`POST /api/me/quick-ask`), 대시보드 `FloatingAssistant.tsx` · `api/client.ts`. Connect · DB 스키마 · Slack 발송 · 인증 · 배포 설정 변경 없음. 팀 공용 키는 서버 PC 의 기존 `.env` · 환경변수를 그대로 읽는다.
+- 동작 변화: 비서 입력창의 조회 · 요약 질문은 개인 구독을 거치지 않고 팀 공용 경량 모델이 현황으로 답한다. 작업 요청 · 한도 초과 · 키 없음 · 실패는 종전 지시 경로로 넘어간다. 플로팅 비서 인사 다듬기가 실제로 경량 모델을 쓰게 되어(종전에는 늘 기본 문구) 즉답 한도 안에서 소액 비용이 생긴다. `tests/test_platform_1240.py` · `tests/test_platform_1230.py`의 정확한 버전 단정을 범위 단정으로 바꿨다(새 테스트가 정확한 번호를 본다).
+- 자동: 루트 `python -m pytest -q`, dashboard `npm run build`(dist 갱신). 실제 API 호출은 하지 않았다(모의 LLM · 가짜 호출로 경량 모델 순서 · 타임아웃 · 한도 · 권한 필터를 확인).
+- 미검증: 실제 팀 공용 키로 경량 모델 응답 시간 · 답 품질 · 1건당 비용, 분류 규칙의 실사용 오분류율, 휴대폰 화면에서 답 카드 표시.
+- 다음 행동: 배포 후 휴대폰 비서에 「이번 주 마감 뭐 있어?」 → 카드에 즉답과 걸린 시간 표시 확인 → 「보고서 초안 작성해줘」는 지시 시트로 넘어가는지 확인 → 비용 화면에서 `quick_ask` 비용이 팀 공용으로 잡히는지 확인.
+
 ## 2026-12-16 KST · Claude Code · 모바일 단순화 1차 (Platform 1.24.0 / Engine 2.11.0)
 
 - 기준 `ef34e61`(main, Platform 1.23.0), 브랜치 `claude/mobile-simplify-1240`. 근거: 팀장 결정(12/16) 「모바일은 현황 파악 및 AI 활용 간단 업무 처리 위주」 · 「단순 질의 · 맥락 파악은 팀 공용 API, 맥락을 바탕으로 한 작업은 개인 구독 모델」. 이번은 화면 정리 · 체감 속도(1차)만. 공용 API 라우팅(2차)은 설정 확정 후 별도 PR.

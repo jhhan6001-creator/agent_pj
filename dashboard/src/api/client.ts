@@ -666,6 +666,17 @@ export interface NextActionItem {
   payload: Record<string, any>; project_id: string; badge: string; score: number; weight: number;
   profile_hint?: string;
 }
+// Engine 2.12.0: 팀 공용 키 즉답. route="command" 면 기존 개인 구독 경로(과제 지시)로 넘긴다
+export interface QuickAskResponse {
+  route: "answer" | "command";
+  answer?: string;
+  reason?: string;
+  provider?: string;
+  model?: string;
+  elapsed_ms?: number;
+  cost_usd?: number;
+}
+
 export interface NextActionsResponse {
   greeting: string; route: string; llm_polished?: boolean; items: NextActionItem[];
 }
@@ -990,6 +1001,8 @@ export const api = {
   // Engine 2.8~2.9 / Platform 1.19~1.20: 플로팅 AI 비서 · 팀장 PC 업무 성향 메모리 · 이카운트 회사 메일 + 주소록
   nextActions: (projectId = "", limit = 4, route = "home") =>
     req<NextActionsResponse>("GET", `/api/me/next-actions?project_id=${enc(projectId)}&route=${enc(route)}&limit=${limit}`),
+  quickAsk: (q: string, projectId = "") =>
+    req<QuickAskResponse>("POST", "/api/me/quick-ask", { q, project_id: projectId || undefined }),
   nextActionFeedback: (body: { suggestion_key: string; suggestion_type: string; outcome: "executed" | "dismissed"; project_id?: string }) =>
     req<{ ok: boolean; weight: number }>("POST", "/api/me/next-actions/feedback", body),
   workProfiles: () => req<{ items: WorkProfile[]; profiles_dir: string }>("GET", "/api/admin/work-profiles"),

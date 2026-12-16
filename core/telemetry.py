@@ -304,7 +304,7 @@ class Telemetry:
         }
 
     # ------------------------------------------------------------ v0.61: 일일 비용 차단기
-    def today_cost_usd(self, billed_to: Optional[str] = "team") -> float:
+    def today_cost_usd(self, billed_to: Optional[str] = "team", agent_id: Optional[str] = None) -> float:
         """이 PC 시각 기준 오늘 0시부터 지금까지 누적 API 비용(USD).
         v0.8: 기본은 팀 공용 키로 낸 비용만 (팀원 개인 키 BYOK 비용은 본인 부담이라 팀 한도에서 뺀다).
         billed_to=None 이면 전체, 이메일이면 그 팀원 개인 키 비용."""
@@ -315,6 +315,9 @@ class Telemetry:
         if billed_to is not None:
             sql += " AND billed_to = ?"
             args.append(billed_to)
+        if agent_id is not None:  # Engine 2.12.0: 즉답 경로(agent_id=quick_ask)만 따로 집계
+            sql += " AND agent_id = ?"
+            args.append(agent_id)
         with self._lock:
             row = self._conn.execute(sql, args).fetchone()
         return round(float(row[0] or 0.0), 6)
