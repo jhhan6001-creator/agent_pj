@@ -33,6 +33,13 @@ function SourcePill({ source, slackUrl, channelName }: { source: string; slackUr
   );
 }
 
+function fmtKst(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 16);
+  const k = new Date(d.getTime() + 9 * 3600 * 1000);
+  return `${k.getUTCMonth() + 1}/${k.getUTCDate()} ${String(k.getUTCHours()).padStart(2, "0")}:${String(k.getUTCMinutes()).padStart(2, "0")}`;
+}
+
 export default function UrgentTaskPanel({
   tick,
   toast,
@@ -94,9 +101,10 @@ export default function UrgentTaskPanel({
     }
   };
 
-  const toggleItem = async (taskId: string, itemId: string) => {
+  // 목표 상태 지정: 화면에 보인 상태의 반대값을 명시 전송 → 중복 클릭·재전송 시 1회만 반영
+  const toggleItem = async (taskId: string, itemId: string, desired: "open" | "done") => {
     try {
-      const updated = await api.toggleUrgentItem(taskId, itemId);
+      const updated = await api.toggleUrgentItem(taskId, itemId, desired);
       setTasks((prev) => prev.map((t) => (t.id === taskId ? updated : t)));
       onChanged?.();
     } catch (e: any) {
@@ -311,7 +319,7 @@ export default function UrgentTaskPanel({
                         <li key={it.id}>
                           <button
                             type="button"
-                            onClick={() => toggleItem(task.id, it.id)}
+                            onClick={() => toggleItem(task.id, it.id, checked ? "open" : "done")}
                             className={`flex min-h-[38px] w-full items-center gap-2.5 rounded-xl border px-3 py-1.5 text-left text-xs transition-all active:scale-[0.99] ${
                               checked
                                 ? "border-white/[0.05] bg-white/[0.02] text-zinc-500"
@@ -404,8 +412,12 @@ export default function UrgentTaskPanel({
                 {task.summary_md && openSummary[task.id] && (
                   <div className="rounded-xl border border-white/[0.08] bg-[#090B10] p-3 text-xs">
                     <div className="mb-1 flex justify-between text-[11px] text-zinc-400">
-                      <span>취합 보고 요약</span>
+                      <span>취합 보고 요약{task.summary_at ? ` · 작성 ${fmtKst(task.summary_at)}` : ""}</span>
                       <button type="button" onClick={() => setOpenSummary((m) => ({ ...m, [task.id]: false }))}>접기</button>
+                    </div>
+                    <div className={`mb-2 rounded-lg px-2 py-1 text-[11px] ${task.summary_stale ? "bg-amber-500/10 text-amber-300" : "bg-white/[0.04] text-zinc-400"}`}>
+                      현재 진행 {task.done_count}/{task.total_count} ({task.progress_pct}%)
+                      {task.summary_stale ? " · 요약 작성 이후 변경 있음, 업데이트 필요" : " · 요약 작성 이후 변경 없음"}
                     </div>
                     <div className="markdown text-xs"><ReactMarkdown remarkPlugins={[remarkGfm]}>{task.summary_md}</ReactMarkdown></div>
                   </div>

@@ -2,6 +2,15 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-16 KST · Claude Code · 업무 시나리오 재검토 2차 묶음 (Platform 1.22.0 / Engine 2.11.0)
+
+- 기준 1차 묶음(`claude/scenario-review-bundle1`, PR #62), 브랜치 `claude/scenario-review-bundle2`. 근거 `RD-AX_Scenario_Review_v2.md` §3 두 번째 묶음(월 · 수 · 목 오후 긴급업무 · 금 오전). 「시범 사용 후 결정」 항목은 제외.
+- 변경 범위: `core/idea_room.py`(파일별 read · excluded_files · attachments · analyzed_after) · `core/ops_store.py`(client_requests) · `core/urgent_tasks.py`(목표 상태 · summary_at · summary_basis) · `adapters/slack_app.py` · `core/engine.py`(check_ppt_target · PptTargetMismatch · changed_slide_numbers) · `core/api_server.py`(사진 시도 번호 · `_web_note` 활동 중복 제거 · PPT 409 · 메모 판본 · deck_ref), 대시보드 `IdeaRoomPanel` · `FieldCapture` · `MobileAppShell` · `UrgentTaskPanel` · `MobileSlideViewer` · `ArtifactStudio` · `api/client.ts`.
+- 동작 변화: 모바일 메모 · 사진 · 슬라이드 메모의 팀 활동이 1건(실제 출처)으로 줄어듦. 긴급업무 항목 PATCH에 같은 상태를 보내면 `unchanged=true`로 무변경. PPT 부분 수정은 없는 장 · 없는 참조 파일 · 판본 불일치에서 409로 멈춤(이전에는 조용히 진행).
+- 자동: 루트 `python -m pytest -q` 411 passed(새 `tests/test_platform_1220.py` 10개). dashboard `npm run build` 성공, dist 갱신. 개인 AI · Slack은 모의 객체로만 시험.
+- 미검증: 휴대폰 실제 통신 단절 후 재전송, 여러 장 선택 시 기기별 카메라 동작, 실제 Slack 구버전 카드 버튼 클릭, 실제 개인 PC Connect로 늦은 첨부 정리, 운영 PPT 판본에서 메모 위치 제안.
+- 다음 행동: 시험 과제에서 PC 미연결 팀원 CSV 의견 → 팀장 초안 → 제외 표시 확인 → 팀원 정리 후 「초안 이후 자료 1건 추가 분석」 확인. 휴대폰 비행기 모드 전환 중 사진 전송 후 재시도 → 파일 1건 확인.
+
 ## 2026-12-16 KST · Claude Code · 업무 시나리오 재검토 1차 묶음 (Platform 1.21.0 / Engine 2.10.0)
 
 - 기준 `993ad3c`(main, Platform 1.20.0), 브랜치 `claude/scenario-review-bundle1`. 근거 문서 `RD-AX_Scenario_Review_v2.md` §3 첫 수정 묶음(화 · 목 오전 · 목 오후 Slack 부분 · 금 오후). §2 사용자 시험 후보와 「시범 사용 후 결정」(과제 상단 변경 한 줄)은 제외. 2차 묶음(월 · 수 · 목 오후 긴급업무 · 금 오전)은 별도 PR.

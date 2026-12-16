@@ -215,7 +215,14 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
     try {
       const [d, b] = await Promise.all([api.specDiff(projectId), api.artifacts(projectId)]);
       setDiff(d);
-      setBundle(b);
+      setBundle((prev) => {
+        // 1.22.0: 새 PPT 판본이 들어오면 바뀐 첫 장부터 보여준다
+        if (b.deck_ref && prev?.deck_ref?.artifact_id !== b.deck_ref.artifact_id && b.changed_slides?.length) {
+          const i = b.slides.findIndex((x) => x.slide_no === b.changed_slides![0]);
+          if (i >= 0) setSlide(i);
+        }
+        return b;
+      });
     } catch (e) {
       console.warn(e);
     }
@@ -315,7 +322,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
           {slides.length === 0 || !cur ? (
             <Empty>PPT 가 생성되면 Vision QA 슬라이드 이미지를 여기서 바로 볼 수 있습니다.</Empty>
           ) : mobile ? (
-            <div className="p-3"><MobileSlideViewer projectId={projectId} slides={slides} toast={toast} canMemo={can("view_artifacts")} /></div>
+            <div className="p-3"><MobileSlideViewer projectId={projectId} slides={slides} toast={toast} canMemo={can("view_artifacts")} deckRef={bundle?.deck_ref} changedSlides={bundle?.changed_slides} /></div>
           ) : (
             <div className="p-4">
               <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-ink-950">
@@ -335,9 +342,10 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
               </div>
               <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1">
                 {slides.map((s, i) => (
-                  <button key={i} onClick={() => setSlide(i)}
-                    className={`h-12 w-20 shrink-0 overflow-hidden rounded border ${i === slide ? "border-zinc-500" : "border-line-strong"} bg-ink-950 text-xs text-zinc-400`}>
+                  <button key={i} onClick={() => setSlide(i)} title={bundle?.changed_slides?.includes(s.slide_no) ? "직전 판본 대비 바뀐 장" : undefined}
+                    className={`relative h-12 w-20 shrink-0 overflow-hidden rounded border ${i === slide ? "border-zinc-500" : bundle?.changed_slides?.includes(s.slide_no) ? "border-amber-400/70" : "border-line-strong"} bg-ink-950 text-xs text-zinc-400`}>
                     {s.image_url ? <img src={s.image_url} className="h-full w-full object-cover" /> : s.slide_no}
+                    {bundle?.changed_slides?.includes(s.slide_no) && <span className="absolute left-0 top-0 bg-amber-500/80 px-1 text-[9px] text-black">변경</span>}
                   </button>
                 ))}
               </div>

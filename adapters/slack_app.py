@@ -1353,8 +1353,13 @@ class SlackAdapter:
             user = (body.get("user") or {}).get("id", "")
             channel = (body.get("channel") or {}).get("id", "")
             uname = await self._user_name(client, user)
-            updated = self.engine.urgent.toggle_item(tid, iid, actor=uname)
-            if not updated:
+            # 목표 상태 지정: 버튼에 실린 status 우선, 구버전 카드는 버튼 문구(완료/취소)로 판정
+            desired = payload.get("status")
+            if desired not in ("open", "done"):
+                label = str(((act.get("text") or {}).get("text")) or "")
+                desired = "open" if "취소" in label else "done"
+            updated = self.engine.urgent.toggle_item(tid, iid, actor=uname, status=desired)
+            if not updated or updated.get("unchanged"):
                 return
             await self.sync_urgent_task_to_slack(updated)
             await self.record_activity(client, user, channel, "urgent_task", f"#긴급업무 항목 상태 변경: {updated['title']}")

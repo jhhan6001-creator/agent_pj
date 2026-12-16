@@ -254,7 +254,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
       </MobileBottomSheet>
       {bn && toast && <BottleneckModal projects={projects} toast={toast} onClose={() => { setBn(false); setBnInit(undefined); }} initial={bnInit}
         onSaved={() => { setBn(false); setBnInit(undefined); onChanged?.(); }} />}
-      {toast && <FieldCapture open={mode === "photo"} onClose={closeQuick} projects={projects} toast={toast} onDone={onChanged ?? (() => undefined)} />}
+      {toast && <FieldCapture open={mode === "photo"} onClose={closeQuick} projects={projects} toast={toast} onDone={onChanged ?? (() => undefined)} defaultProjectId={projectId} />}
       {toast && <VoiceMemo open={mode === "voice"} onClose={closeQuick} projects={projects} toast={toast} onDone={onChanged ?? (() => undefined)}
         onBottleneck={(init) => { setMode(""); setBnInit(init); setBn(true); }} />}
     </div>

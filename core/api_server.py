@@ -47,7 +47,7 @@ from .ops_store import LIBRARY_GROUPS, OpsStore, library_group
 from .rbac import PERMISSION_LABELS, RBAC, UserContext
 from .security import (CloudflareAccessMiddleware, RateLimiter, audit_log, build_verifier, limiter_key,
                        request_user, user_label)
-from .engine import CharterConflict, Engine, EngineResult, format_result
+from .engine import CharterConflict, PptTargetMismatch, changed_slide_numbers, check_ppt_target, load_deck, Engine, EngineResult, format_result
 from .mail_client import MailAttachmentError
 from .notify_outbox import public as outbox_public
 from .llm_clients import set_requester
@@ -255,6 +255,12 @@ class NoteBody(BaseModel):
     post_to_slack: bool = True
 
 
+class SlideNoteBody(NoteBody):
+    """Platform 1.22.0: 슬라이드 메모에 판본 · 대상 장 식별 정보를 함께 보낸다."""
+    artifact_id: str = ""
+    slide_title: str = ""
+
+
 class RenameBody(BaseModel):
     """1.11.0 과제 이름 고치기."""
     name: str = Field(min_length=1, max_length=80)
@@ -266,6 +272,7 @@ class PhotoBody(BaseModel):
     data_url: str
     caption: str = ""
     post_to_slack: bool = True
+    client_request_id: str = ""  # Platform 1.22.0: 전송 시도별 고유 번호(통신 재시도 중복 제거)
 
 
 PHOTO_MAX_BYTES = 3 * 1024 * 1024
@@ -1041,8 +1048,13 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 slides.append({"slide_no": no, "image_url": _static_url(engine, png), **notes.get(no, {})})
             if not pngs:
                 slides = [{"slide_no": no, "image_url": None, **v} for no, v in sorted(notes.items())]
+        # 1.22.0: 뷰어가 메모 · 부분 수정 요청에 판본을 실어 보내도록 기준 판본과 직전 대비 바뀐 장을 함께 준다
+        ppt_arts = [a for a in arts if a.artifact_type == "ppt"]
+        deck_ref = {"artifact_id": ppt_arts[-1].artifact_id, "version": ppt_arts[-1].version} if ppt_arts else None
+        changed_slides = changed_slide_numbers(load_deck(ppt_arts[-2]), load_deck(ppt_arts[-1])) if len(ppt_arts) > 1 else []
         gate = project.pending_human_gate or {}
         return {"artifacts": items, "files": files, "slides": slides, "pptx": pptx,
+                "deck_ref": deck_ref, "changed_slides": changed_slides,
                 "xlsx": next((f for f in files if f["kind"] == "xlsx"), None),
                 "gate": {"kind": gate.get("kind"), "thread_id": gate.get("thread_id"),
                          "awaiting_feedback": gate.get("awaiting_feedback", False),
@@ -2563,12 +2575,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             event_id=f"web_{tag}_{int(time.time() * 1000):x}", project_id=project_id, thread_id=f"web_{tag}", source="web",
             actor=Actor(id=f"web_{identity(ctx) or 'local'}", name=who, role="lead" if ctx.role == "lead" else "planner"),
             message=text))
-        try:
-            ops.log_activity(slack_user_id=(ops.get_user(identity(ctx)) or {}).get("slack_user_id", ""),
-                             action_type="message", summary=text[:200], project_id=project_id,
-                             channel_name="대시보드(모바일)", user_name=who)
-        except Exception:  # noqa: BLE001
-            log.debug("활동 기록 실패", exc_info=True)
+        # Platform 1.22.0: 팀 활동은 호출부의 audit()가 실제 입력 출처(모바일/웹)로 1건만 기록한다.
+        # (기존에는 여기서 출처 'slack' 메시지로 1건 더 남아 Slack 공유로 오인되었다)
         engine.events.broadcast({"type": "project", "project_id": project_id, "message": text[:120]})
         return ctx, who
 
@@ -2626,34 +2634,66 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(413, "사진이 너무 큽니다(3MB 이하).")
         caption = (body.caption or "").strip()[:500]
         original = (body.name or f"photo.{ext}").rsplit(".", 1)[0][:60] + f".{ext}"
-        stored = safe_upload_name(original)
-        _, who = _web_note(request, project_id, f"[현장 사진] {caption or original} ({stored})", "photo")
-        path = engine.bb.inputs_dir(project_id) / stored
-        path.write_bytes(raw)
+        ensure_visible(request, project_id)
+        project_or_404(project_id)
+        req_key = ""
+        rid = (body.client_request_id or "").strip()[:80]
+        if rid:
+            req_key = ops.client_request_key("photo", identity(ctx), project_id, rid)
+            prev = ops.claim_client_request(req_key, kind="photo", project_id=project_id, actor=identity(ctx))
+            if prev is not None:
+                if prev["status"] == "done":
+                    return {**prev["response"], "duplicate": True}
+                raise HTTPException(409, "같은 사진을 저장하는 중입니다. 잠시 후 다시 확인하세요.")
         try:
-            ops.record_upload(stored_name=stored, original_name=original, project_id=project_id, source="dashboard",
-                              uploaded_by=identity(ctx))
-        except Exception:  # noqa: BLE001
-            log.debug("업로드 파일명 기록 실패", exc_info=True)
-        audit(request, "현장 사진 업로드", project_id, original)
-        slack = (await _note_to_slack(project_id, f"📷 {who} 현장 사진: {caption or original}\n(대시보드 과제 입력 자료: {stored})")
-                 if body.post_to_slack else False)
-        return {"ok": True, "stored_name": stored, "bytes": len(raw), "url": _static_url(engine, path), "slack": slack}
+            stored = safe_upload_name(original)
+            _, who = _web_note(request, project_id, f"[현장 사진] {caption or original} ({stored})", "photo")
+            path = engine.bb.inputs_dir(project_id) / stored
+            path.write_bytes(raw)
+            try:
+                ops.record_upload(stored_name=stored, original_name=original, project_id=project_id, source="dashboard",
+                                  uploaded_by=identity(ctx))
+            except Exception:  # noqa: BLE001
+                log.debug("업로드 파일명 기록 실패", exc_info=True)
+            audit(request, "현장 사진 업로드", project_id, original)
+            slack = (await _note_to_slack(project_id, f"📷 {who} 현장 사진: {caption or original}\n(대시보드 과제 입력 자료: {stored})")
+                     if body.post_to_slack else False)
+        except BaseException:
+            if req_key:
+                ops.release_client_request(req_key)
+            raise
+        result = {"ok": True, "stored_name": stored, "bytes": len(raw), "url": _static_url(engine, path), "slack": slack}
+        if req_key:
+            ops.finish_client_request(req_key, result)
+        return result
 
     @app.post("/api/projects/{project_id}/slides/{slide_no}/feedback", dependencies=[Depends(rate_limited)])
-    async def slide_feedback(project_id: str, slide_no: int, body: NoteBody, request: Request) -> dict[str, Any]:
-        """결과 PPT 뷰어 [이 슬라이드 보완 메모]: 슬라이드 번호를 붙여 Blackboard + Slack 과제 스레드에 등록."""
+    async def slide_feedback(project_id: str, slide_no: int, body: SlideNoteBody, request: Request) -> dict[str, Any]:
+        """결과 PPT 뷰어 [이 슬라이드 보완 메모]: 슬라이드 번호를 붙여 Blackboard + Slack 과제 스레드에 등록.
+        1.22.0: 판본 · 장 제목을 함께 받아 현재 판본과 대조. 메모는 항상 원래 판본 기준으로 보존하고, 장이 옮겨졌으면 새 위치를 제안."""
         ctx = ctx_of(request)
         if not ctx.can("view_artifacts"):
             raise HTTPException(403, f"권한이 없습니다: {PERMISSION_LABELS['view_artifacts']}")
         if slide_no < 1 or slide_no > 500:
             raise HTTPException(400, "슬라이드 번호가 올바르지 않습니다.")
-        text = f"[슬라이드 {slide_no} 보완 메모] {(body.text or '').strip()}"
+        cur_ppt = next((a for a in reversed(engine.bb.list_artifacts(project_id)) if a.artifact_type == "ppt"), None)
+        base_id = (body.artifact_id or "").strip()[:80]
+        title = (body.slide_title or "").strip()[:200]
+        stale, suggested, missing = False, None, False
+        if cur_ppt is not None and (base_id or title):
+            try:
+                check_ppt_target(cur_ppt, slide_no=slide_no, base_artifact_id=base_id, slide_title=title)
+            except PptTargetMismatch as exc:
+                stale, suggested, missing = True, exc.suggested_slide_no, exc.reason == "slide_missing"
+        ident = f" · 판본 {base_id}" if base_id else ""
+        ident += f" · {title}" if title else ""
+        text = f"[슬라이드 {slide_no} 보완 메모{ident}] {(body.text or '').strip()}"
         _, who = _web_note(request, project_id, text if (body.text or "").strip() else "", f"slide{slide_no}")
         audit(request, "슬라이드 보완 메모", project_id, f"#{slide_no} {body.text[:50]}")
-        slack = await _note_to_slack(project_id, f"🖼️ {who} · 결과 PPT *슬라이드 {slide_no}* 보완 메모\n> {body.text.strip()[:1500]}") \
+        slack = await _note_to_slack(project_id, f"🖼️ {who} · 결과 PPT *슬라이드 {slide_no}*{ident} 보완 메모\n> {body.text.strip()[:1500]}") \
             if body.post_to_slack else False
-        return {"ok": True, "slide_no": slide_no, "slack": slack}
+        return {"ok": True, "slide_no": slide_no, "slack": slack, "stale": stale, "suggested_slide_no": suggested,
+                "target_missing": missing, "current_artifact_id": cur_ppt.artifact_id if cur_ppt else ""}
 
     @app.get("/api/projects/{project_id}/promote-draft")
     async def promote_draft(project_id: str, request: Request) -> dict[str, Any]:
@@ -2907,6 +2947,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         ws_root_resolved = engine.settings.workspace_dir.resolve()
         proj_ws_resolved = (ws_root_resolved / safe_name(project_id)).resolve()
         safe_attachments: list[str] = []
+        missing: list[str] = []
         for raw_att in (body.get("attachments") or []):
             if not isinstance(raw_att, str) or not raw_att.strip():
                 continue
@@ -2917,14 +2958,37 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 cand = cand.resolve()
             if cand.is_file() and cand.is_relative_to(proj_ws_resolved):
                 safe_attachments.append(str(cand))
+            else:
+                missing.append(Path(raw_att.strip()).name)
+        base_artifact_id = str(body.get("base_artifact_id") or "").strip()[:80]
+        slide_title = str(body.get("slide_title") or "").strip()[:200]
+
+        def keep_memo(reason: str) -> None:
+            # 1.22.0: 중단된 요청도 메모로 보존 (요청 당시 판본 · 장 번호 · 제목 포함)
+            tag = f"[보류된 PPT 수정 요청{f' #{slide_no}' if slide_no else ''}"
+            tag += f" · 판본 {base_artifact_id}" if base_artifact_id else ""
+            tag += f" · {slide_title}" if slide_title else ""
+            _web_note(request, project_id, f"{tag}] {feedback} (사유: {reason})", f"pptkeep{slide_no or 0}")
+
+        if missing:
+            keep_memo("참조 자료 누락")
+            raise HTTPException(409, {"message": f"참조 자료를 찾을 수 없어 수정하지 않았습니다: {', '.join(missing)[:300]}",
+                                      "reason": "attachment_missing", "missing": missing, "memo_saved": True})
         engine.bind_requester(email=identity(ctx))
-        res = await engine.revise_ppt_slide(
-            project_id, "web_ppt_revise", feedback,
-            attachments=safe_attachments or None, slide_no=slide_no,
-        )
+        try:
+            res = await engine.revise_ppt_slide(
+                project_id, "web_ppt_revise", feedback,
+                attachments=safe_attachments or None, slide_no=slide_no,
+                base_artifact_id=base_artifact_id, slide_title=slide_title,
+            )
+        except PptTargetMismatch as exc:
+            keep_memo(exc.reason)
+            raise HTTPException(409, {**exc.to_dict(), "memo_saved": True}) from None
         audit(request, "PPT 부분 수정", project_id, f"{f'#{slide_no} ' if slide_no else ''}{feedback[:80]}")
+        changed = next((n for n in res.notes if n.startswith("바뀐 장: ")), "")
         return {"ok": res.kind == "completed", "kind": res.kind, "message": res.message,
-                "slide_no": slide_no, "artifacts": [a.artifact_id for a in res.artifacts], "files": res.files}
+                "slide_no": slide_no, "artifacts": [a.artifact_id for a in res.artifacts], "files": res.files,
+                "changed_slides": [int(x) for x in re.findall(r"#(\d+)", changed)]}
 
     @app.websocket("/ws/events")
     async def ws_events(ws: WebSocket) -> None:
@@ -3076,6 +3140,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         updated = engine.urgent.toggle_item(task_id, item_id, actor=actor, status=body.get("status"))
         if not updated:
             raise HTTPException(404, "항목을 찾을 수 없습니다.")
+        if updated.get("unchanged"):
+            return updated
         audit(request, "긴급업무 처리", "", f"{updated['title']} ({updated['done_count']}/{updated['total_count']})")
         _sync_urgent_slack(updated)
         engine.events.broadcast({"type": "urgent_tasks", "task_id": task_id, "message": f"#긴급업무 진행률 {updated['progress_pct']}%"})
