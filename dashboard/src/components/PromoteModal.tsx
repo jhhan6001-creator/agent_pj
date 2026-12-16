@@ -1,9 +1,10 @@
 // v0.8 아이디어방 → 정식 프로젝트 발의 모달
 // 1) core/intake_brief.py 가 대화·첨부 PDF/PPT 로 초안 작성 (과제명 · EZT-26-XX · 추천 트랙 · 필요성/배경/문헌 근거 · 기술·재료 · 일정)
 // 2) 팀장이 확인·수정 → [정식 과제 확정 및 Flow 시작] → lifecycle_stage=ACTIVE + 선택 트랙 파이프라인 착수
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { api, type Brief, type PromoteDraft } from "../api/client";
+import { useDialogFocus } from "../hooks/useDialogFocus";
 
 const list = (v?: string[]) => (v ?? []).join(", ");
 const split = (v: string) => v.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
@@ -27,6 +28,8 @@ export default function PromoteModal({ projectId, onClose, toast, onDone }: {
 }) {
   const [d, setD] = useState<PromoteDraft | null>(null);
   const [busy, setBusy] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef);
   const [f, setF] = useState({ title: "", code: "", track: "", necessity: "", background: "", evidence: "", tech: "",
     materials: "", weeks: 8, research: true });
 
@@ -68,7 +71,7 @@ export default function PromoteModal({ projectId, onClose, toast, onDone }: {
 
   return (
     <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
-      <div role="dialog" aria-label="정식 프로젝트 등록" className="modal-in flex max-h-[90vh] w-[760px] max-w-full flex-col border border-line-inspect bg-ink-900">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="정식 프로젝트 등록" className="modal-in flex max-h-[90vh] w-[760px] max-w-full flex-col border border-line-inspect bg-ink-900">
         <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-5">
           <span className="text-xs font-medium text-fg-muted">Register</span>
           <span className="text-base font-semibold text-zinc-100">아이디어방 → 정식 프로젝트 등록</span>

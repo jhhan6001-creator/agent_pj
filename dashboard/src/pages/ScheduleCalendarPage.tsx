@@ -26,6 +26,7 @@ import AnnualGanttView from "../components/AnnualGanttView";
 import RangeSummary from "../components/RangeSummary";
 import { addDays, useMonthSpanDrag } from "../hooks/useMonthSpanDrag";
 import { OwnerSelect, personName, stampText, useTeamPeople } from "../components/People";
+import { useDialogFocus } from "../hooks/useDialogFocus";
 
 type Layer = "milestone" | "meeting" | "bottleneck";
 type CalView = "dayGridMonth" | "timeGridWeek" | "listWeek" | "annual";
@@ -45,6 +46,8 @@ function NewItemModal({ date, projects, onClose, onDone, onBottleneck, toast }: 
   toast: (t: string, tone?: "info" | "ok" | "err") => void;
 }) {
   const [kind, setKind] = useState<"milestone" | "meeting">("milestone");
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef, { onEscape: onClose });
   const [title, setTitle] = useState("");
   const [pid, setPid] = useState("");
   const [due, setDue] = useState(date);
@@ -56,7 +59,7 @@ function NewItemModal({ date, projects, onClose, onDone, onBottleneck, toast }: 
   };
   return (
     <div className="overlay-in fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-label="일정 등록" className="modal-in w-[520px] max-w-full border border-line-inspect bg-ink-900">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="일정 등록" className="modal-in w-[520px] max-w-full border border-line-inspect bg-ink-900">
         <div className="flex min-h-[3.2rem] items-center border-b border-line px-5">
           <span className="text-base font-semibold text-zinc-100">{date} 에 등록</span>
           <button className="ml-auto rounded-md p-1 text-zinc-400 hover:bg-ink-800" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>

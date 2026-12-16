@@ -16,14 +16,14 @@ export function SourceBadge({ source }: { source?: string }) {
   const s = source || "slack";
   if (s === "slack") {
     return (
-      <span className="inline-flex shrink-0 items-center rounded border border-purple-400/35 bg-purple-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-purple-200">
+      <span className="inline-flex shrink-0 items-center rounded border border-purple-400/35 bg-purple-500/15 px-1.5 py-0.5 text-meta font-semibold text-purple-200">
         Slack
       </span>
     );
   }
   const label = s === "mobile" ? "모바일" : s === "ai_engine" ? "AI" : "대시보드";
   return (
-    <span className="inline-flex shrink-0 items-center rounded border border-[#01B2BA]/35 bg-[#01B2BA]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#6EE7EB]">
+    <span className="inline-flex shrink-0 items-center rounded border border-brand/35 bg-brand/15 px-1.5 py-0.5 text-meta font-semibold text-[#6EE7EB]">
       {label}
     </span>
   );
@@ -81,7 +81,7 @@ export default function TeamPulseMatrix({ pulse, onMember, limit = 8 }: {
               type="button"
               onClick={() => setSrcFilter(k)}
               aria-pressed={srcFilter === k}
-              className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
+              className={`rounded-md px-2 py-0.5 text-meta font-medium transition-colors ${
                 srcFilter === k
                   ? "bg-white/[0.12] text-zinc-100"
                   : "text-zinc-400 hover:text-zinc-200"
@@ -103,7 +103,7 @@ export default function TeamPulseMatrix({ pulse, onMember, limit = 8 }: {
                 <RoleIcon role={m.discipline} size={16} />{DISCIPLINE_LABEL[m.discipline] ?? m.discipline}</span>}
             </span>
             <Spark values={m.daily ?? []} days={pulse?.days} />
-            <span className="mono shrink-0 text-[11px] text-zinc-400 max-md:hidden" title="7일간 Slack / 대시보드 활동 건수">
+            <span className="mono shrink-0 text-meta text-zinc-400 max-md:hidden" title="7일간 Slack / 대시보드 활동 건수">
               S {m.slack_count ?? 0} · 웹 {m.dashboard_count ?? 0}
             </span>
             <span className="min-w-0 flex-1 flex items-center gap-1.5 truncate text-xs text-zinc-400">

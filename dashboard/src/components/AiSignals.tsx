@@ -58,10 +58,11 @@ export function providerName(p: string) { return PROVIDER_NAME[p] || "개인 AI"
 
 /** 내 AI 단계 → 사람이 읽는 한 줄 */
 export function personalLine(a: PersonalAct): string {
-  const who = `${providerName(a.provider)}${a.pc ? ` · ${a.pc}` : ""}`;
+  // 1.23.0: 기기(PC) 이름은 드러내지 않는다 — 제공자 이름만
+  const who = providerName(a.provider);
   if (a.state === "queued") return "켜진 내 기기를 기다리는 중 · 기기가 켜지면 이어서 처리";
   if (a.state === "team") return "팀 엔진으로 넘겨 처리";
-  if (a.state === "approval") return `요청 전달 중 · ${a.pc || "내 계정"}`;
+  if (a.state === "approval") return "요청 전달 중 · Connect 확인 필요";
   if (a.state === "running") return `${who}에서 작성 중`;
   if (a.state === "done") return `${who} 작성 완료 · 화면에 반영`;
   return `${who} 실행이 끝나지 않았습니다`;

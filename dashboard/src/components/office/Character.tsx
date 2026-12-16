@@ -158,7 +158,9 @@ function Shape({ shape, color, s }: { shape: AgentMeta["shape"]; color: string; 
 function Character({ meta, preset, color, accessory, avatar, state, uid, animate = false }: {
   meta: AgentMeta; preset: OfficePreset; color: string; accessory: string; avatar: string; state: OfficeState; uid: string; animate?: boolean;
 }) {
-  const shadow = <ellipse cx={0} cy={0} rx={11} ry={4} fill="#000" opacity={0.45} />;
+  // 1.23.0: 바닥 접지 그림자 — 가장자리가 부드럽게 사라지는 그라데이션(단색 타원의 딱딱한 테두리 제거)
+  const shadow = <g><defs><radialGradient id={`sh-${uid}`}><stop offset="0" stopColor="#000" stopOpacity="0.55" /><stop offset="0.6" stopColor="#000" stopOpacity="0.28" /><stop offset="1" stopColor="#000" stopOpacity="0" /></radialGradient></defs>
+    <ellipse cx={0} cy={0.5} rx={13} ry={4.8} fill={`url(#sh-${uid})`} /></g>;
   const dim = state === "idle" ? 0.78 : 1;
   const o = meta.outfit;
   const showHead = !avatar && !HEAD_ACCESSORY.has(accessory);

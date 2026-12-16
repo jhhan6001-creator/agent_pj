@@ -50,7 +50,7 @@ export default function MobileBottomSheet({ open, onClose, title, kicker, childr
           </div>
           <div className="flex min-h-[3.1rem] shrink-0 items-center gap-2 border-b border-white/[0.08] py-1.5 pl-4 pr-1.5">
             <div className="min-w-0 flex-1">
-              {kicker && <div className="text-[0.72rem] font-medium text-zinc-400">{kicker}</div>}
+              {kicker && <div className="text-meta font-medium text-zinc-400">{kicker}</div>}
               <Drawer.Title className="line-clamp-2 break-keep text-[1rem] font-semibold leading-snug text-zinc-50">{title}</Drawer.Title>
             </div>
             <button className="touch-icon rounded-full text-zinc-400 active:bg-white/[0.08]" onClick={onClose} aria-label="닫기"><X className="h-5 w-5" /></button>

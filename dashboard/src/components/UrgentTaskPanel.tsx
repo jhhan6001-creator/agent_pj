@@ -13,7 +13,7 @@ type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 function SourcePill({ source, slackUrl, channelName }: { source: string; slackUrl?: string; channelName?: string }) {
   if (source === "slack" || slackUrl) {
     const badge = (
-      <span className="inline-flex items-center gap-1 rounded-full border border-purple-400/35 bg-purple-500/15 px-2 py-0.5 text-[11px] font-semibold text-purple-200">
+      <span className="inline-flex items-center gap-1 rounded-full border border-purple-400/35 bg-purple-500/15 px-2 py-0.5 text-meta font-semibold text-purple-200">
         <Hash className="h-3 w-3" />
         <span>Slack {channelName || "#긴급업무"}</span>
         {slackUrl && <ExternalLink className="h-2.5 w-2.5 opacity-80" />}
@@ -27,7 +27,7 @@ function SourcePill({ source, slackUrl, channelName }: { source: string; slackUr
   }
   const label = source === "mobile" ? "모바일 등록" : "웹 대시보드";
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-[#01B2BA]/35 bg-[#01B2BA]/15 px-2 py-0.5 text-[11px] font-semibold text-[#6EE7EB]">
+    <span className="inline-flex items-center gap-1 rounded-full border border-brand/35 bg-brand/15 px-2 py-0.5 text-meta font-semibold text-brand-ink">
       <span>{label}</span>
     </span>
   );
@@ -163,7 +163,7 @@ export default function UrgentTaskPanel({
 
   return (
     <section className={compact
-      ? "rounded-2xl border border-white/[0.09] bg-[#101218] p-4 space-y-3"
+      ? "rounded-2xl border border-white/[0.09] bg-ink-850 p-4 space-y-3"
       : "panel overflow-hidden"} aria-labelledby="urgent-h">
       {/* 헤더 */}
       <div className={compact ? "flex flex-wrap items-center justify-between gap-2" : "sec-h flex-wrap gap-2"}>
@@ -189,7 +189,7 @@ export default function UrgentTaskPanel({
           <button
             type="button"
             onClick={() => setCreating((v) => !v)}
-            className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#01B2BA] px-3 py-1 text-xs font-bold text-[#041416] hover:bg-[#1CC2C9] active:scale-95"
+            className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-brand px-3 py-1 text-xs font-bold text-[#041416] hover:bg-[#1CC2C9] active:scale-95"
           >
             {creating ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
             <span>{creating ? "닫기" : "긴급업무 등록"}</span>
@@ -199,9 +199,9 @@ export default function UrgentTaskPanel({
 
       {/* 등록 폼 (자연어 1줄 지시 → 자동 분배) */}
       {creating && (
-        <div className={compact ? "space-y-2.5 rounded-xl border border-[#01B2BA]/35 bg-[#0A0D12] p-3" : "border-b border-line bg-ink-900/80 px-5 py-4 space-y-3"}>
+        <div className={compact ? "space-y-2.5 rounded-xl border border-brand/35 bg-[#0A0D12] p-3" : "border-b border-line bg-ink-900/80 px-5 py-4 space-y-3"}>
           <div className="text-xs text-zinc-300">
-            Slack <code className="text-[#6EE7EB]">{channelName}</code> 채널에 적듯이 한 줄로 입력하면 마감일과 담당자별 체크리스트가 자동 분배됩니다.
+            Slack <code className="text-brand-ink">{channelName}</code> 채널에 적듯이 한 줄로 입력하면 마감일과 담당자별 체크리스트가 자동 분배됩니다.
           </div>
           <textarea
             value={rawText}
@@ -214,12 +214,12 @@ export default function UrgentTaskPanel({
             <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3 text-xs space-y-1.5">
               <div className="flex flex-wrap items-center gap-2 font-semibold text-zinc-100">
                 <span>제목: {parsed.title}</span>
-                {parsed.due_date && <span className="mono rounded bg-[#01B2BA]/20 px-1.5 py-0.5 text-[#7CEAEF]">마감 {parsed.due_date}</span>}
+                {parsed.due_date && <span className="mono rounded bg-brand/20 px-1.5 py-0.5 text-brand-ink">마감 {parsed.due_date}</span>}
               </div>
               {parsed.items.length > 0 ? (
                 <ul className="space-y-1 text-zinc-300">
                   {parsed.items.map((it, idx) => (
-                    <li key={idx}>• {it.title} {it.assignee_name && <span className="text-[#5EEAD4]">({it.assignee_name})</span>}</li>
+                    <li key={idx}>• {it.title} {it.assignee_name && <span className="text-brand-ink">({it.assignee_name})</span>}</li>
                   ))}
                 </ul>
               ) : (
@@ -255,7 +255,7 @@ export default function UrgentTaskPanel({
                     ? "border-white/[0.06] bg-white/[0.02] opacity-75"
                     : task.overdue
                       ? "border-rose-500/40 bg-gradient-to-br from-[#1B1014] to-[#101218]"
-                      : "border-white/[0.1] bg-[#12151D]"
+                      : "border-white/[0.1] bg-ink-850"
                 }`}
               >
                 {/* 상단 메타 배지 */}
@@ -263,7 +263,7 @@ export default function UrgentTaskPanel({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <SourcePill source={task.source} slackUrl={task.slack_url} channelName={channelName} />
                     {task.due_date && (
-                      <span className={`mono rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                      <span className={`mono rounded-full px-2 py-0.5 text-meta font-semibold ${
                         task.overdue ? "bg-rose-500/20 text-rose-300" : "bg-amber-500/15 text-amber-300"
                       }`}>
                         {task.d_label || task.due_date} · {task.due_date.slice(5)}
@@ -276,7 +276,7 @@ export default function UrgentTaskPanel({
                         type="button"
                         onClick={() => completeTask(task)}
                         title="전체 완료 처리"
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] font-medium text-zinc-300 hover:border-[#01B2BA]/50 hover:text-[#7CEAEF]"
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-meta font-medium text-zinc-300 hover:border-brand/50 hover:text-brand-ink"
                       >
                         <Check className="h-3 w-3" />완료
                       </button>
@@ -300,7 +300,7 @@ export default function UrgentTaskPanel({
                   <div className="mt-2 flex items-center gap-2.5">
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.08]">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#01B2BA] to-[#2DD4BF] transition-[width] duration-300"
+                        className="h-full rounded-full bg-gradient-to-r from-brand to-[#2DD4BF] transition-[width] duration-300"
                         style={{ width: `${task.progress_pct}%` }}
                       />
                     </div>
@@ -323,11 +323,11 @@ export default function UrgentTaskPanel({
                             className={`flex min-h-[38px] w-full items-center gap-2.5 rounded-xl border px-3 py-1.5 text-left text-xs transition-all active:scale-[0.99] ${
                               checked
                                 ? "border-white/[0.05] bg-white/[0.02] text-zinc-500"
-                                : "border-white/[0.08] bg-[#0B0D12] text-zinc-200 hover:border-[#01B2BA]/40"
+                                : "border-white/[0.08] bg-[#0B0D12] text-zinc-200 hover:border-brand/40"
                             }`}
                           >
                             {checked ? (
-                              <CheckSquare className="h-4 w-4 shrink-0 text-[#2DD4BF]" />
+                              <CheckSquare className="h-4 w-4 shrink-0 text-brand-ink" />
                             ) : (
                               <Square className="h-4 w-4 shrink-0 text-zinc-500" />
                             )}
@@ -335,7 +335,7 @@ export default function UrgentTaskPanel({
                               {it.title}
                             </span>
                             {it.assignee_name && (
-                              <span className="shrink-0 rounded-md bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-zinc-300">
+                              <span className="shrink-0 rounded-md bg-white/[0.06] px-2 py-0.5 text-meta font-medium text-zinc-300">
                                 {it.assignee_name}
                               </span>
                             )}
@@ -383,17 +383,17 @@ export default function UrgentTaskPanel({
                           href={f.url_path}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex max-w-[11rem] items-center gap-1 truncate rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[11px] text-zinc-200 hover:border-[#01B2BA]/50"
+                          className="inline-flex max-w-[11rem] items-center gap-1 truncate rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-meta text-zinc-200 hover:border-brand/50"
                         >
-                          <Paperclip className="h-3 w-3 shrink-0 text-[#5EEAD4]" />
+                          <Paperclip className="h-3 w-3 shrink-0 text-brand-ink" />
                           <span className="truncate">{f.original_name}</span>
                         </a>
                       ))
                     ) : (
-                      <span className="text-[11px] text-zinc-500">스레드에 올린 파일이 이곳에 자동 취합됩니다</span>
+                      <span className="text-meta text-zinc-500">스레드에 올린 파일이 이곳에 자동 취합됩니다</span>
                     )}
                     {task.files.length > 3 && (
-                      <button type="button" className="text-[11px] text-[#7CEAEF] hover:underline"
+                      <button type="button" className="text-meta text-brand-ink hover:underline"
                         onClick={() => setAllFiles((m) => ({ ...m, [task.id]: !m[task.id] }))}>
                         {allFiles[task.id] ? "접기" : `전체 ${task.files.length}개 보기`}
                       </button>
@@ -402,7 +402,7 @@ export default function UrgentTaskPanel({
                   <button
                     type="button"
                     onClick={() => (task.summary_md && !openSummary[task.id] ? setOpenSummary((m) => ({ ...m, [task.id]: true })) : synthesize(task.id))}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#01B2BA]/15 px-2.5 py-1 text-[11px] font-semibold text-[#7CEAEF] hover:bg-[#01B2BA]/25"
+                    className="inline-flex items-center gap-1 rounded-lg bg-brand/15 px-2.5 py-1 text-meta font-semibold text-brand-ink hover:bg-brand/25"
                   >
                     {task.summary_md ? <FileText className="h-3 w-3" /> : <Sparkles className="h-3 w-3" />}
                     <span>{task.summary_md ? "취합 요약 업데이트" : "취합 요약"}</span>
@@ -411,11 +411,11 @@ export default function UrgentTaskPanel({
 
                 {task.summary_md && openSummary[task.id] && (
                   <div className="rounded-xl border border-white/[0.08] bg-[#090B10] p-3 text-xs">
-                    <div className="mb-1 flex justify-between text-[11px] text-zinc-400">
+                    <div className="mb-1 flex justify-between text-meta text-zinc-400">
                       <span>취합 보고 요약{task.summary_at ? ` · 작성 ${fmtKst(task.summary_at)}` : ""}</span>
                       <button type="button" onClick={() => setOpenSummary((m) => ({ ...m, [task.id]: false }))}>접기</button>
                     </div>
-                    <div className={`mb-2 rounded-lg px-2 py-1 text-[11px] ${task.summary_stale ? "bg-amber-500/10 text-amber-300" : "bg-white/[0.04] text-zinc-400"}`}>
+                    <div className={`mb-2 rounded-lg px-2 py-1 text-meta ${task.summary_stale ? "bg-amber-500/10 text-amber-300" : "bg-white/[0.04] text-zinc-400"}`}>
                       현재 진행 {task.done_count}/{task.total_count} ({task.progress_pct}%)
                       {task.summary_stale ? " · 요약 작성 이후 변경 있음, 업데이트 필요" : " · 요약 작성 이후 변경 없음"}
                     </div>

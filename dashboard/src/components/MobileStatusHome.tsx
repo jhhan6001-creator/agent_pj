@@ -47,7 +47,7 @@ function SectionHeading({ title, count }: { title: string; count: number }) {
   return (
     <div className="mb-2.5 flex items-center justify-between px-1">
       <h2 className="text-[0.84rem] font-bold tracking-tight text-zinc-200">{title}</h2>
-      <span className="mono rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] text-zinc-400">{count}</span>
+      <span className="mono rounded-full bg-white/[0.06] px-2 py-0.5 text-meta text-zinc-400">{count}</span>
     </div>
   );
 }
@@ -147,7 +147,7 @@ export default function MobileStatusHome({
     <PullToRefresh onRefresh={async () => { await refresh(); loadMs(); loadBriefing(); }}>
       <div className="space-y-4 px-3.5 pb-4 pt-3">
         {/* Zone 1 · Executive Summary & 오늘의 요약 브리핑 카드 */}
-        <section className="relative overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0F1218] p-4 shadow-[0_12px_36px_-18px_rgba(1,178,186,0.35)]">
+        <section className="relative overflow-hidden rounded-2xl border border-white/[0.1] bg-ink-850 p-4 shadow-[0_12px_36px_-18px_rgba(1,178,186,0.35)]">
           <div
             aria-hidden
             className="pointer-events-none absolute inset-0 opacity-40"
@@ -162,7 +162,7 @@ export default function MobileStatusHome({
           <div className="relative z-10 space-y-3.5">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5EEAD4]">
+                <p className="text-meta font-semibold uppercase tracking-wider text-brand-ink">
                   {briefing?.date || "TODAY BRIEFING"}
                 </p>
                 <h1 className="mt-0.5 break-keep text-[1.18rem] font-bold leading-snug text-zinc-50">
@@ -173,7 +173,7 @@ export default function MobileStatusHome({
                 <button
                   type="button"
                   onClick={() => setInspect("agent_runs")}
-                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full border border-[#01B2BA]/40 bg-[#01B2BA]/15 px-2.5 text-xs font-semibold text-[#6EE7EB] active:scale-95"
+                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full border border-brand/40 bg-brand/15 px-2.5 text-xs font-semibold text-brand-ink active:scale-95"
                 >
                   <EngineGlyph size={14} />
                   <span>AI {runningN}건</span>
@@ -188,7 +188,7 @@ export default function MobileStatusHome({
                 onClick={() => { setTab("projects"); setChip("active"); }}
                 className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5 text-left transition-transform active:scale-95"
               >
-                <span className="block text-[11px] font-medium text-zinc-400">진행 과제</span>
+                <span className="block text-meta font-medium text-zinc-400">진행 과제</span>
                 <AnimatedNumber value={active.length} className="mt-0.5 block font-mono text-xl font-bold tabular-nums text-zinc-50" />
               </button>
               <button
@@ -198,7 +198,7 @@ export default function MobileStatusHome({
                   urgentCount > 0 ? "border-rose-500/35 bg-rose-500/10" : "border-white/[0.08] bg-white/[0.04]"
                 }`}
               >
-                <span className="block text-[11px] font-medium text-zinc-400">승인·병목</span>
+                <span className="block text-meta font-medium text-zinc-400">승인·병목</span>
                 <AnimatedNumber value={urgentCount} className={`mt-0.5 block font-mono text-xl font-bold tabular-nums ${
                   urgentCount > 0 ? "text-rose-300" : "text-zinc-50"
                 }`} />
@@ -208,7 +208,7 @@ export default function MobileStatusHome({
                 onClick={() => { setTab("projects"); setChip("idea"); }}
                 className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5 text-left transition-transform active:scale-95"
               >
-                <span className="block text-[11px] font-medium text-zinc-400">아이디어</span>
+                <span className="block text-meta font-medium text-zinc-400">아이디어</span>
                 <AnimatedNumber value={ideas.length} className="mt-0.5 block font-mono text-xl font-bold tabular-nums text-zinc-50" />
               </button>
             </div>
@@ -216,7 +216,7 @@ export default function MobileStatusHome({
             {/* 오늘의 최우선 브리핑 2건 (있을 때만 1줄 요약) */}
             {topActions.length > 0 && (
               <div className="space-y-1.5 rounded-xl border border-white/[0.07] bg-black/30 px-3 py-2.5">
-                <div className="text-[11px] font-semibold text-zinc-400">오늘 먼저 챙길 일</div>
+                <div className="text-meta font-semibold text-zinc-400">오늘 먼저 챙길 일</div>
                 {topActions.map((act, i) => (
                   <div key={`${act.ref_id}-${i}`} className="flex items-start gap-2 text-xs leading-snug text-zinc-200">
                     <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#2DD4BF]" />
@@ -231,15 +231,15 @@ export default function MobileStatusHome({
               <button
                 type="button"
                 onClick={() => openMobileAiComposer()}
-                className="flex min-h-[48px] w-full items-center gap-2.5 rounded-xl border border-[#01B2BA]/40 bg-gradient-to-r from-[#01B2BA]/20 via-[#0F2429]/80 to-[#121620] px-3.5 text-left transition-transform active:scale-[0.98]"
+                className="flex min-h-[48px] w-full items-center gap-2.5 rounded-xl border border-brand/40 bg-gradient-to-r from-brand/20 via-[#0F2429]/80 to-[#121620] px-3.5 text-left transition-transform active:scale-[0.98]"
               >
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-[#01B2BA] to-[#2DD4BF] text-[#041416]">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-brand to-[#2DD4BF] text-[#041416]">
                   <Sparkles className="h-3.5 w-3.5" />
                 </span>
                 <span className="min-w-0 flex-1 break-keep text-sm font-semibold text-zinc-100">
                   AI에게 지시 · 분석 바로 돌리기
                 </span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-[#5EEAD4]" />
+                <ChevronRight className="h-4 w-4 shrink-0 text-brand-ink" />
               </button>
             )}
           </div>
@@ -253,22 +253,22 @@ export default function MobileStatusHome({
           <button
             type="button"
             onClick={() => setInspect("agent_runs")}
-            className="relative flex w-full items-center gap-3 overflow-hidden rounded-2xl border border-[#01B2BA]/35 bg-[#0C171B] px-4 py-3 text-left transition-transform active:scale-[0.98]"
+            className="relative flex w-full items-center gap-3 overflow-hidden rounded-2xl border border-brand/35 bg-[#0C171B] px-4 py-3 text-left transition-transform active:scale-[0.98]"
           >
             <BorderBeam durationSec={4.5} colorFrom="#01B2BA" colorTo="#38BDF8" />
             <EngineGlyph size={22} />
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-bold text-[#7CEAEF]">AI 작업 {runningN}건 실행 중</span>
+              <span className="block text-sm font-bold text-brand-ink">AI 작업 {runningN}건 실행 중</span>
               <span className="mt-0.5 line-clamp-2 break-keep text-xs text-zinc-300">
                 {clean(lastMsg?.message) || "에이전트가 단계별 분석을 진행하고 있습니다."}
               </span>
             </span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-[#5EEAD4]" />
+            <ChevronRight className="h-4 w-4 shrink-0 text-brand-ink" />
           </button>
         )}
 
         {/* Zone 3 · 세그먼트 알약 탭 (과제 요약 | 팀 활동 | AI 작업) */}
-        <div className="grid grid-cols-3 rounded-2xl border border-white/[0.08] bg-[#101218] p-1" role="tablist" aria-label="보기 전환">
+        <div className="grid grid-cols-3 rounded-2xl border border-white/[0.08] bg-ink-850 p-1" role="tablist" aria-label="보기 전환">
           {([["projects", "과제 요약"], ["team", "팀 활동"], ["ai", "AI 작업"]] as [Tab, string][]).map(([id, label]) => (
             <button
               key={id}
@@ -301,8 +301,8 @@ export default function MobileStatusHome({
                     aria-pressed={on}
                     className={`min-h-[36px] shrink-0 snap-start rounded-full border px-3.5 text-xs font-semibold transition-all active:scale-95 ${
                       on
-                        ? "border-[#01B2BA] bg-[#01B2BA]/20 text-[#7CEAEF]"
-                        : "border-white/[0.09] bg-[#101218] text-zinc-300"
+                        ? "border-brand bg-brand/20 text-brand-ink"
+                        : "border-white/[0.09] bg-ink-850 text-zinc-300"
                     }`}
                   >
                     {c.label}
@@ -346,7 +346,7 @@ export default function MobileStatusHome({
               <section>
                 <SectionHeading title="병목 · 지연" count={bnItems.length} />
                 {bnItems.length === 0 ? (
-                  <div className="rounded-2xl border border-white/[0.07] bg-[#101218] px-4 py-4 text-sm text-zinc-400">
+                  <div className="rounded-2xl border border-white/[0.07] bg-ink-850 px-4 py-4 text-sm text-zinc-400">
                     지금 걸려 있는 병목·지연이 없습니다.
                   </div>
                 ) : (
@@ -395,7 +395,7 @@ export default function MobileStatusHome({
               <section>
                 <SectionHeading title="진행 중인 과제" count={active.length} />
                 {active.length === 0 ? (
-                  <div className="rounded-2xl border border-white/[0.07] bg-[#101218] px-4 py-5 text-sm text-zinc-400">
+                  <div className="rounded-2xl border border-white/[0.07] bg-ink-850 px-4 py-5 text-sm text-zinc-400">
                     진행 중인 과제가 없습니다. 아이디어방에서 개요서가 정리되면 정식 과제로 발의하세요.
                   </div>
                 ) : (
@@ -427,17 +427,17 @@ export default function MobileStatusHome({
                           kicker={
                             <>
                               {p.track_name && (
-                                <span className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2 py-0.5 text-[11px] text-zinc-300">
+                                <span className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2 py-0.5 text-meta text-zinc-300">
                                   <TrackIcon type={p.track_type} name={p.track_name} size={14} className="" />
                                   <span className="truncate max-w-[10rem]">{p.track_name}</span>
                                 </span>
                               )}
-                              {p.project_code && <span className="mono text-[11px] text-zinc-500">{p.project_code}</span>}
+                              {p.project_code && <span className="mono text-meta text-zinc-500">{p.project_code}</span>}
                             </>
                           }
                           statusBadge={
-                            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                              p.busy ? "bg-[#01B2BA]/20 text-[#7CEAEF]" : "bg-white/[0.06] " + sig.text
+                            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-meta font-semibold ${
+                              p.busy ? "bg-brand/20 text-brand-ink" : "bg-white/[0.06] " + sig.text
                             }`}>
                               {p.busy ? <EngineGlyph size={13} /> : <StatusMark shape={sig.shape} className={sig.mark} />}
                               {p.busy ? "실행 중" : sig.label}
@@ -463,7 +463,7 @@ export default function MobileStatusHome({
                                   e.stopPropagation();
                                   openMobileAiComposer(p.project_id);
                                 }}
-                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#01B2BA]/15 px-3 text-xs font-semibold text-[#6EE7EB] transition-transform active:scale-95"
+                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-brand/15 px-3 text-xs font-semibold text-brand-ink transition-transform active:scale-95"
                               >
                                 <Sparkles className="h-3.5 w-3.5" />
                                 <span>이 과제 AI 지시</span>
@@ -487,7 +487,7 @@ export default function MobileStatusHome({
               <section>
                 <SectionHeading title="다가오는 마일스톤" count={msItems.length} />
                 {msItems.length === 0 ? (
-                  <div className="rounded-2xl border border-white/[0.07] bg-[#101218] px-4 py-4 text-sm text-zinc-400">
+                  <div className="rounded-2xl border border-white/[0.07] bg-ink-850 px-4 py-4 text-sm text-zinc-400">
                     예정된 마일스톤이 없습니다.
                   </div>
                 ) : (
@@ -551,7 +551,7 @@ export default function MobileStatusHome({
                             }}
                             className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-white/[0.07] px-3 text-xs font-semibold text-zinc-200 active:scale-95"
                           >
-                            <Sparkles className="h-3.5 w-3.5 text-[#5EEAD4]" />
+                            <Sparkles className="h-3.5 w-3.5 text-brand-ink" />
                             <span>의견 · 초안 AI 실행</span>
                           </button>
                         ) : undefined
@@ -565,7 +565,7 @@ export default function MobileStatusHome({
         )}
 
         {tab === "team" && (
-          <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#101218]">
+          <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-ink-850">
             {can("view_team_pulse")
               ? <TeamPulseMatrix pulse={pulse} onMember={(m) => setInspect(`member:${m.key}`)} limit={30} />
               : <div className="px-4 py-8 text-sm text-zinc-400">팀원 활동 보기 권한이 없습니다.</div>}
@@ -574,7 +574,7 @@ export default function MobileStatusHome({
 
         {tab === "ai" && (
           <div className="space-y-3">
-            <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#101218]">
+            <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-ink-850">
               <AgentTelemetryPanel data={telemetry} onRow={() => setInspect("agent_runs")} />
               <div className="border-t border-white/[0.07] p-3">
                 <button className="btn-ghost w-full justify-center rounded-xl" onClick={() => setInspect("agent_runs")}>
@@ -584,7 +584,7 @@ export default function MobileStatusHome({
             </div>
             {/* 데스크톱 픽셀 라이브 오피스는 모바일 홈에서 빼고 필요할 때만 펼쳐 보기 */}
             {liveOffice && (
-              <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#101218]">
+              <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-ink-850">
                 <button
                   type="button"
                   onClick={() => setOfficeOpen((v) => !v)}

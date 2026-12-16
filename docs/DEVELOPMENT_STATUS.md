@@ -2,6 +2,15 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-16 KST · Claude Code · 대시보드 UI/UX 정돈 (Platform 1.23.0 / Engine 2.11.0)
+
+- 기준 `181dc96`(main, Platform 1.22.0), 브랜치 `claude/uiux-refinement-1230`. 근거 `RD-AX_UIUX_Refinement_Agent.md` P0-1 ~ P2-7. 지시서 기준 커밋(ff7df80 · 1.21.0)이 지나 최신 main 위에서 작업하고 다음 버전으로 올렸다.
+- 변경 범위: `dashboard/` 프런트엔드와 `tests/test_platform_1230.py`만. 엔진 · Connect · API 계약 · DB · Slack 발송 · 인증 · 배포 설정 변경 없음. 1.21~1.22 동작(저장과 발송 분리, 「알림만 재시도」, 메일 첨부 불일치 시 발송 차단, 미분석 첨부 안내)은 유지했다(`SlackDeliveryBar` 미변경, `MailDraftModal`은 글자 크기 · 색 토큰 · 포커스 복귀만).
+- 동작 변화: `MailDraftModal` · 일정 등록 · 새 아이디어방 · 캐릭터 꾸미기 · 외부 작업 커밋 · 플로팅 비서가 Esc로 닫힌다(작업 중에는 닫히지 않음). 근거 표의 빈 정량 값 표기가 「-」→「미측정」.
+- 자동: 루트 `python -m pytest -q` 422 passed(새 `tests/test_platform_1230.py` 11개, 순수 함수는 node `--experimental-strip-types`로 실행, node 22.6 미만이면 그 2개만 건너뜀). dashboard `npm ci` · `npm run build` 성공, dist 갱신.
+- 미검증: 1440×900 · 768×1024 · 390×844 · 360×800 실제 화면(작업 환경에 브라우저 실행 파일이 없어 캡처하지 못함), 실제 휴대폰 터치 · 시트 스크롤, 스크린 리더 낭독, 운영 데이터에서 사무실 조명 밝기 체감.
+- 다음 행동: 배포 후 네 가지 화면 크기에서 현황 홈 · 과제 작업실 · 아이디어방 · 라이브 오피스를 열어 가로 스크롤 · 글자 잘림 확인 → 아이디어방에서 의견 사진 확대 · 닫기 후 포커스 위치 확인 → 근거 표 빈 값 「미측정」 확인.
+
 ## 2026-12-16 KST · Claude Code · 업무 시나리오 재검토 2차 묶음 (Platform 1.22.0 / Engine 2.11.0)
 
 - 기준 1차 묶음(`claude/scenario-review-bundle1`, PR #62), 브랜치 `claude/scenario-review-bundle2`. 근거 `RD-AX_Scenario_Review_v2.md` §3 두 번째 묶음(월 · 수 · 목 오후 긴급업무 · 금 오전). 「시범 사용 후 결정」 항목은 제외.

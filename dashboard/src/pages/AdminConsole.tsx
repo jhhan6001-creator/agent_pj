@@ -227,7 +227,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                         <tr key={u.email} className="border-t border-line">
                           <td className="td text-xs">
                             <div>{u.email}</div>
-                            {u.auth_origin === "slack_synced" && <span className="mt-0.5 inline-block rounded bg-purple-500/15 px-1.5 py-0.5 text-[10px] text-purple-200">Slack 자동 권한</span>}
+                            {u.auth_origin === "slack_synced" && <span className="mt-0.5 inline-block rounded bg-purple-500/15 px-1.5 py-0.5 text-meta text-purple-200">Slack 자동 권한</span>}
                           </td>
                           <td className="td"><input className="input py-0.5 text-xs" value={e.slack_user_id} onChange={(ev) => set({ slack_user_id: ev.target.value })} /></td>
                           <td className="td"><input className="input py-0.5 text-xs" value={e.display_name} onChange={(ev) => set({ display_name: ev.target.value })} /></td>
@@ -298,13 +298,13 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                     <div key={p.email} className="rounded-xl border border-line bg-surface-1/60 p-3.5 space-y-2.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <strong className="text-sm text-zinc-100">{p.display_name || p.email}</strong>
-                        <span className="rounded bg-white/5 px-1.5 py-0.5 text-[11px] text-zinc-300">
+                        <span className="rounded bg-white/5 px-1.5 py-0.5 text-meta text-zinc-300">
                           {DISCIPLINE_LABEL[p.discipline] ?? p.discipline} · {p.role}
                         </span>
-                        <span className="ml-auto font-mono text-[11px] text-zinc-400">{p.email}</span>
+                        <span className="ml-auto font-mono text-meta text-zinc-400">{p.email}</span>
                       </div>
 
-                      <div className="flex flex-wrap gap-1.5 text-[11px]">
+                      <div className="flex flex-wrap gap-1.5 text-meta">
                         <span className="rounded-md border border-cyan-500/25 bg-cyan-500/10 px-2 py-0.5 text-cyan-200">
                           선호 채널: {p.preferred_channel || "balanced"}
                         </span>
@@ -328,7 +328,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                         </div>
                       )}
                       {weights.length > 0 && (
-                        <div className="flex flex-wrap gap-1 text-[11px]">
+                        <div className="flex flex-wrap gap-1 text-meta">
                           <span className="text-zinc-400">제안 가중치:</span>
                           {weights.map(([k, v]) => (
                             <span key={k} className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-zinc-300">
@@ -339,7 +339,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                       )}
 
                       <div className="space-y-1.5 pt-1 border-t border-line/60">
-                        <label className="block text-[11px] text-zinc-400">
+                        <label className="block text-meta text-zinc-400">
                           팀장 코칭 지침 메모 (AI 다음 작업 제안·브리핑에 반영)
                         </label>
                         <div className="flex gap-2">

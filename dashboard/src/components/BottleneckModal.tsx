@@ -1,10 +1,11 @@
 // v0.85 병목·지연 사유 보고 및 해소 모달
 //  - 보고: 자연어 한 줄 붙여넣기 → [자동 채우기] (분류 · 관련 부서·업체 · 해소 예정일) → 확인 후 등록
 //  - 해소: 해소 메모 입력 → [병목 해소 처리]  /  [팀장 개입 요청]
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Wand2, X } from "lucide-react";
 import { api, type BnCategory, type Bottleneck, type Project, projectLabel } from "../api/client";
 import { StatusMark } from "./Glyphs";
+import { useDialogFocus } from "../hooks/useDialogFocus";
 
 export const BN_CATEGORIES: { id: BnCategory; label: string; hint: string }[] = [
   { id: "cross_team", label: "타 부서 협조", hint: "예: 기구개발팀 도면 전달 지연" },
@@ -27,6 +28,8 @@ export default function BottleneckModal({ projects, initial, onClose, onSaved, t
   const editing = !!initial?.id && !resolving;
   const [raw, setRaw] = useState("");
   const [busy, setBusy] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef);
   const [note, setNote] = useState("");
   const [f, setF] = useState({
     project_id: initial?.project_id ?? "", title: initial?.title ?? "", category: (initial?.category ?? "cross_team") as BnCategory,
@@ -71,7 +74,7 @@ export default function BottleneckModal({ projects, initial, onClose, onSaved, t
 
   return (
     <div className="overlay-in fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-label="병목·지연 보고" className="modal-in w-[600px] max-w-full border border-line-inspect bg-ink-900">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="병목·지연 보고" className="modal-in w-[600px] max-w-full border border-line-inspect bg-ink-900">
         <div className="flex min-h-[3.2rem] items-center border-b border-line px-5">
           <div>
             <div className="text-base font-semibold text-zinc-100">{resolving ? "병목 해소 처리" : editing ? "병목·지연 수정" : "병목·지연 보고"}</div>
