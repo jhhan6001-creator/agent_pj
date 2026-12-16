@@ -1,5 +1,18 @@
 # RD-AX Engine 변경 이력
 
+## 2.7.0 · Slack ↔ AX 3단계 원활한 동기화 (초대 팀원 자동 권한 · `#긴급업무` 루틴 · 정식 과제 자료 자동 흡수)
+
+Platform 1.18.0과 함께 배포한다. Connect 0.10.3 유지.
+
+- **Stage 1 · Slack 초대 팀원 대시보드 자동 권한 & 활동 출처 구분 (`core/ops_store.py`, `adapters/slack_app.py`, `core/api_server.py`)**:
+  - 서버 기동 시 및 `member_joined_channel` / `team_join` 이벤트 수신 시 Slack 팀 채널 멤버의 이메일·Slack ID·표시 이름을 `users` 표에 자동 동기화(`auth_origin='slack_synced'`, 승인 대기 자동 활성화, 관리자 수동 비활성화 존중)하며 `POST /api/admin/slack/sync-members` 수동 동기화 API를 제공한다.
+  - `team_activity_logs`에 `source`(`slack` · `dashboard` · `mobile` · `ai_engine`)와 `actor_email` 컬럼을 추가하고, 대시보드/모바일 주요 액션(`audit`)도 출처별로 기록해 `GET /api/team-pulse?source=...`에서 Slack 활동과 대시보드 활동을 명확히 구분한다.
+- **Stage 2 · `#긴급업무` 경량 분배·취합 루틴 (`core/urgent_tasks.py`, `adapters/slack_app.py`, `core/daily_assistant.py`, `core/api_server.py`)**:
+  - 전용 `#긴급업무` 채널(또는 `@봇 긴급업무:` / 대시보드 `[긴급업무 등록]`)에서 자연어 1줄 지시로 마감일과 담당자별 체크리스트를 자동 파싱·분배하고, Slack Block Kit 체크리스트 카드와 대시보드 진행률을 양방향 실시간 동기화한다.
+  - `#긴급업무` 스레드에 올린 파일·사진을 `workspace/_urgent/{task_id}/`에 자동 취합하며, 1클릭 취합 요약(`POST /api/urgent-tasks/{id}/synthesize`), 달력(`/api/calendar/events`), 오늘 할 일 브리핑(`/api/me/daily-briefing` `P0_URGENT`)에 통합한다.
+- **Stage 3 · 대형/정식 과제(`ACTIVE` · `IDEA`) Slack 공유 자료 → 근거 DB 자동 흡수 (`core/slack_ingest.py`, `adapters/slack_app.py`, `adapters/slack_bridge.py`)**:
+  - 정식 과제 채널에서 봇 멘션 없이 공유된 논문 PDF · 데이터시트 · 파형 이미지 · PPT · 외부 기술 URL을 백그라운드로 수집해 Qdrant RAG · `ProjectMemory` · `research_evidences`(`sub_agent='slack_shared'`)에 중복 없이 자동 반영하고, 조용한 `📥` 리액션과 실시간 대시보드 알림을 보낸다.
+
 ## 2.6.1 · 내 PC AI 단계에 과제 연결
 
 Platform 1.12.0과 함께 배포한다. 산출물 내용 · 프롬프트는 바뀌지 않았다.

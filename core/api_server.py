@@ -515,8 +515,16 @@ def flow_stages(project: Any, artifacts: list[Any], meta: dict[str, dict[str, st
     return {"stages": out, "current_index": current, "gate_kind": gate.get("kind", "")}
 
 
-WEB_ACTIVITY = {"승인": "approve", "수정 요청": "override", "지시": "message", "헌장 수정": "override",
-                "에이전트 재실행": "override"}
+WEB_ACTIVITY = {
+    "승인": "approve", "수정 요청": "override", "지시": "command", "헌장 수정": "override",
+    "에이전트 재실행": "override", "작업 중단": "override", "실패 단계부터 재시도": "override",
+    "외부 작업 커밋": "file_upload", "병목 보고": "message", "병목 해소": "approve",
+    "정식 과제 발의": "approve", "아이디어방 생성": "message", "아이디어방 메모": "message",
+    "현장 사진 업로드": "file_upload", "슬라이드 보완 메모": "message", "개요서 갱신": "command",
+    "PPT 부분 수정": "command", "긴급업무 등록": "urgent_task", "긴급업무 처리": "urgent_task",
+    "마일스톤 등록": "milestone",
+}
+_MOBILE_UA_RE = re.compile(r"Mobile|Android|iPhone|iPad", re.I)
 COST_FIELDS = ("cost_usd", "input_tokens", "output_tokens")
 
 
@@ -717,19 +725,38 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(429, f"요청이 너무 많습니다. {retry}초 후 다시 시도하세요. "
                                      f"(분당 {limiter.limit}회 제한)")
 
+    def _web_source(request: Request) -> str:
+        ua = request.headers.get("user-agent", "")
+        return "mobile" if _MOBILE_UA_RE.search(ua) else "dashboard"
+
     def audit(request: Request, action: str, project_id: str, detail: str = "") -> None:
         who = request_user(request.state) or "unknown"
         audit_log.info("%s | %s | %s | %s", who, action, project_id, detail)
         engine.events.broadcast({"type": "audit", "project_id": project_id, "user": who, "action": action,
                                  "message": f"{who}: {action}" + (f" ({detail})" if detail else "")})
         kind = WEB_ACTIVITY.get(action)
-        if kind and project_id:  # v0.6: 지휘통제실 승인/지시도 팀원 활동(Team Pulse)에 남긴다
+        if kind:  # Engine 2.7: 대시보드/모바일 활동을 Slack 활동과 구분해 Team Pulse에 기록
             try:
                 ctx = rbac.context(request)
-                ops.log_activity(slack_user_id=ctx.slack_user_id, action_type=kind,
-                                 summary=f"{action}" + (f": {detail}" if detail else ""), project_id=project_id,
-                                 channel_name="대시보드", user_name=ctx.display_name or who,
-                                 discipline=ctx.discipline)
+                src = _web_source(request)
+                ch_label = "모바일" if src == "mobile" else "웹 대시보드"
+                row = ops.log_activity(
+                    slack_user_id=ctx.slack_user_id,
+                    actor_email=identity(ctx),
+                    action_type=kind,
+                    summary=f"{action}" + (f": {detail}" if detail else ""),
+                    project_id=project_id,
+                    channel_name=ch_label,
+                    user_name=ctx.display_name or who,
+                    discipline=ctx.discipline,
+                    source=src,
+                )
+                engine.events.broadcast({
+                    "type": "team_activity",
+                    "project_id": project_id,
+                    "message": f"[{ch_label}] {row['user_name']}: {row['summary'][:60]}",
+                    "activity": row,
+                })
             except Exception:  # noqa: BLE001
                 log.debug("활동 기록 실패", exc_info=True)
 
@@ -1210,12 +1237,12 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return out
 
     @app.get("/api/team-pulse")
-    async def team_pulse(request: Request, days: int = 7) -> dict[str, Any]:
+    async def team_pulse(request: Request, days: int = 7, source: str = "") -> dict[str, Any]:
         ctx = need("view_team_pulse")(request)
         visible = project_filter(ctx)
         hidden = {r["project_id"] for r in ops._rows("SELECT DISTINCT project_id FROM team_activity_logs")
                   if not visible(r["project_id"])}
-        out = ops.team_pulse(days=max(1, min(days, 90)), hidden_projects=hidden)
+        out = ops.team_pulse(days=max(1, min(days, 90)), hidden_projects=hidden, source=source.strip().lower())
         byok = engine.credentials.summary() if engine.credentials is not None else {}  # v0.8: 연결 상태만 (키 정보 없음)
         mcp_used = token_store.usage_summary()
         for m in out["members"]:
@@ -1862,11 +1889,12 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(404, "팀원을 찾을 수 없습니다.")
         since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
         rows = ops.list_activity(since=since, limit=400)
+        email = (m.get("email") or "").lower()
         mine = [r for r in rows if (m["slack_user_id"] and r["slack_user_id"] == m["slack_user_id"])
-                or (not m["slack_user_id"] and r["user_name"] == m["name"])]
+                or (email and (r.get("actor_email") or "").lower() == email)
+                or (not m["slack_user_id"] and not email and r["user_name"] == m["name"])]
         timeline = [r if visible(r["project_id"]) else {**r, "summary": "(비공개 과제 활동)", "channel_name": "비공개 채널"}
                     for r in mine][:60]
-        email = (m.get("email") or "").lower()
         byok = engine.credentials.summary().get(email, []) if (engine.credentials is not None and email) else []
         return {**m, "timeline": timeline, "byok_providers": byok,
                 "mcp_last_used": token_store.usage_summary().get(email, "") if email else ""}
@@ -2034,6 +2062,29 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                                   "notes_at": it.get("notes_at", ""),
                                   "project_owner": owners.get(it["project_id"], {}).get("owner_email", "")}})
         bn_rows: list[dict[str, Any]] = []
+        if "milestone" in want or "urgent" in want:
+            for ut in engine.urgent.list(include_done=include_done, limit=100):
+                if project_id or not ut.get("due_date"):
+                    continue
+                if (s and ut["due_date"] < s) or (e and ut["due_date"] >= e):
+                    continue
+                events.append({
+                    "id": f"urg:{ut['id']}",
+                    "title": f"[#긴급업무] {ut['title']} ({ut['done_count']}/{ut['total_count']})",
+                    "start": ut["due_date"],
+                    "allDay": True,
+                    "editable": False,
+                    "classNames": ["ev-milestone", "ev-st-done" if ut["status"] == "done" else "ev-urgent"],
+                    "extendedProps": {
+                        "kind": "milestone",
+                        "ref_id": ut["id"],
+                        "project_id": "",
+                        "project_name": "#긴급업무",
+                        "status": ut["status"],
+                        "source": ut["source"],
+                        "notes": ut["description"],
+                    },
+                })
         if "bottleneck" in want:
             ok = bn_visible(ctx)
             bn_rows = [r for r in bn_store.list(project_id=project_id, statuses=("open", "escalated"),
@@ -2813,6 +2864,168 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             log.debug("WebSocket 종료", exc_info=True)
         finally:
             engine.events.unsubscribe(q)
+
+    # ------------------------------------------------------------ Engine 2.7: Slack 팀원 동기화 & `#긴급업무` 경량 루틴 API
+    @app.post("/api/admin/slack/sync-members", dependencies=[Depends(need("manage_users_permissions"))])
+    async def admin_sync_slack_members(request: Request) -> dict[str, Any]:
+        """Slack 초대 멤버를 지금 조회해 대시보드 접근 권한(users 표)에 즉시 동기화한다."""
+        n = app.state.notifier
+        sync_fn = getattr(n, "sync_workspace_members", None) if n is not None else None
+        if sync_fn is None:
+            return {"ok": False, "slack_connected": False, "added": 0, "updated": 0, "total_synced": 0,
+                    "message": "Slack 어댑터가 연결되어 있지 않습니다 (API 단독 실행 또는 모의 모드)."}
+        res = await sync_fn()
+        audit(request, "팀원 매핑 저장", "", f"Slack 자동 동기화 +{res['added']} / 갱신 {res['updated']}")
+        return {"ok": True, "slack_connected": True, **res}
+
+    def _sync_urgent_slack(task: Optional[dict[str, Any]]) -> None:
+        if not task:
+            return
+        n = app.state.notifier
+        fn = getattr(n, "sync_urgent_task_to_slack", None) if n is not None else None
+        if fn is not None:
+            spawn(fn(task))
+
+    @app.get("/api/urgent-tasks")
+    async def list_urgent_tasks(request: Request, include_done: bool = False) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        items = engine.urgent.list(include_done=include_done, limit=80)
+        return {
+            "items": items,
+            "open_count": sum(1 for x in items if x["status"] != "done"),
+            "can_manage": ctx.active,
+            "channel_name": f"#{settings.slack_urgent_channel_name}",
+        }
+
+    @app.post("/api/urgent-tasks/parse")
+    async def parse_urgent_task_api(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        from .urgent_tasks import parse_urgent_directive
+
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        text = str(body.get("text") or body.get("raw_text") or "").strip()
+        return parse_urgent_directive(text, users=ops.list_users())
+
+    @app.post("/api/urgent-tasks")
+    async def create_urgent_task_api(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        src = _web_source(request)
+        req_email = identity(ctx)
+        req_name = ctx.display_name or _web_actor_name(request)
+        raw_text = str(body.get("raw_text") or "").strip()
+        if raw_text and not body.get("title"):
+            task = engine.urgent.create_from_text(
+                raw_text, source=src, requester_email=req_email, requester_name=req_name,
+            )
+        else:
+            title = str(body.get("title") or raw_text).strip()
+            if not title:
+                raise HTTPException(400, "업무 제목 또는 지시 문장을 입력해 주세요.")
+            task = engine.urgent.create(
+                title=title,
+                description=str(body.get("description") or raw_text),
+                priority=str(body.get("priority") or "urgent"),
+                due_date=str(body.get("due_date") or ""),
+                source=src,
+                requester_email=req_email,
+                requester_name=req_name,
+                items=body.get("items") if isinstance(body.get("items"), list) else [],
+            )
+        audit(request, "긴급업무 등록", "", task["title"])
+        _sync_urgent_slack(task)
+        engine.events.broadcast({"type": "urgent_tasks", "task_id": task["id"], "message": f"#긴급업무 등록: {task['title']}"})
+        return task
+
+    @app.patch("/api/urgent-tasks/{task_id}")
+    async def update_urgent_task_api(task_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        updated = engine.urgent.update(task_id, **body)
+        if not updated:
+            raise HTTPException(404, "긴급업무를 찾을 수 없습니다.")
+        audit(request, "긴급업무 처리", "", f"{updated['title']} ({updated['status']})")
+        _sync_urgent_slack(updated)
+        engine.events.broadcast({"type": "urgent_tasks", "task_id": task_id, "message": f"#긴급업무 갱신: {updated['title']}"})
+        return updated
+
+    @app.post("/api/urgent-tasks/{task_id}/items")
+    async def add_urgent_item_api(task_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        title = str(body.get("title") or "").strip()
+        if not title:
+            raise HTTPException(400, "세부 항목 내용을 입력해 주세요.")
+        updated = engine.urgent.add_item(
+            task_id,
+            title=title,
+            assignee_name=str(body.get("assignee_name") or ""),
+            assignee_email=str(body.get("assignee_email") or ""),
+        )
+        if not updated:
+            raise HTTPException(404, "긴급업무를 찾을 수 없습니다.")
+        _sync_urgent_slack(updated)
+        engine.events.broadcast({"type": "urgent_tasks", "task_id": task_id, "message": f"#긴급업무 항목 추가: {title}"})
+        return updated
+
+    @app.patch("/api/urgent-tasks/{task_id}/items/{item_id}")
+    async def toggle_urgent_item_api(task_id: str, item_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        actor = ctx.display_name or _web_actor_name(request)
+        updated = engine.urgent.toggle_item(task_id, item_id, actor=actor, status=body.get("status"))
+        if not updated:
+            raise HTTPException(404, "항목을 찾을 수 없습니다.")
+        audit(request, "긴급업무 처리", "", f"{updated['title']} ({updated['done_count']}/{updated['total_count']})")
+        _sync_urgent_slack(updated)
+        engine.events.broadcast({"type": "urgent_tasks", "task_id": task_id, "message": f"#긴급업무 진행률 {updated['progress_pct']}%"})
+        return updated
+
+    @app.delete("/api/urgent-tasks/{task_id}/items/{item_id}")
+    async def delete_urgent_item_api(task_id: str, item_id: str, request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        updated = engine.urgent.delete_item(task_id, item_id)
+        if not updated:
+            raise HTTPException(404, "긴급업무를 찾을 수 없습니다.")
+        _sync_urgent_slack(updated)
+        engine.events.broadcast({"type": "urgent_tasks", "task_id": task_id, "message": "#긴급업무 항목 삭제"})
+        return updated
+
+    @app.post("/api/urgent-tasks/{task_id}/synthesize")
+    async def synthesize_urgent_task_api(task_id: str, request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        task = engine.urgent.get(task_id)
+        if not task:
+            raise HTTPException(404, "긴급업무를 찾을 수 없습니다.")
+        msgs: list[dict[str, Any]] = []
+        if task.get("slack_channel_id") and task.get("slack_thread_ts"):
+            for m in engine.ax.slack_messages(task["slack_channel_id"], task["slack_thread_ts"]):
+                uid = str(m.get("user_id") or "")
+                msgs.append({**m, "speaker": engine.ax.cached_name(uid) or uid or "팀원"})
+        md = engine.urgent.build_synthesis_markdown(task_id, thread_messages=msgs)
+        audit(request, "긴급업무 처리", "", f"취합 요약 생성: {task['title']}")
+        return engine.urgent.get(task_id) or {**task, "summary_md": md}
+
+    @app.delete("/api/urgent-tasks/{task_id}")
+    async def delete_urgent_task_api(task_id: str, request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        if not engine.urgent.delete(task_id):
+            raise HTTPException(404, "긴급업무를 찾을 수 없습니다.")
+        engine.events.broadcast({"type": "urgent_tasks", "task_id": task_id, "message": "#긴급업무 삭제"})
+        return {"deleted": task_id}
 
     # ------------------------------------------------------------ 정적 파일
     ws_root = engine.settings.workspace_dir.resolve()

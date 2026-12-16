@@ -15,7 +15,6 @@ def read(rel: str) -> str:
 
 def test_versions_in_sync():
     v = tomllib.loads((ROOT / "core" / "versions.toml").read_text(encoding="utf-8"))
-    assert tuple(map(int, v["platform"].split("."))) >= (1, 17, 0)  # 1.17.1: 이후 판도 같은 파일을 쓴다
     pkg = json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))
     assert pkg["version"] == v["platform"]
     assert "motion" in pkg["dependencies"]

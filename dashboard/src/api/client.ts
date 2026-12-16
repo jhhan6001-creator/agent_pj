@@ -176,7 +176,7 @@ export interface IdeaRoom { notes: IdeaNote[]; drafts: IdeaDraft[]; my_llm: MyLl
 
 export interface BusEvent {
   type: "execution" | "progress" | "result" | "project" | "rules" | "rag" | "hello" | "audit"
-    | "team_activity" | "milestones" | "permissions" | "cost_limit" | "bottleneck" | "worker" | "idea" | "personal_ai";
+    | "team_activity" | "milestones" | "permissions" | "cost_limit" | "bottleneck" | "worker" | "idea" | "personal_ai" | "urgent_tasks";
   project_id?: string;
   message?: string;
   kind?: string;
@@ -498,11 +498,17 @@ export interface PulseMember {
   last_at: string | null; last_summary: string; last_action: string; last_channel: string; channels: string[];
   today_count: number; week_count: number; status: "active" | "today" | "idle"; daily: number[];
   byok_providers?: string[]; mcp_connected?: boolean;
+  slack_count?: number; dashboard_count?: number; last_source?: "slack" | "dashboard" | "mobile" | "ai_engine" | string;
+  auth_origin?: "manual" | "slack_synced" | string;
 }
-export interface Pulse8 { members: PulseMember[]; timeline: TeamLog[]; days: string[]; counts: Record<string, number> }
+export interface Pulse8 {
+  members: PulseMember[]; timeline: TeamLog[]; days: string[]; counts: Record<string, number>;
+  source_counts?: { slack: number; dashboard: number };
+}
 export interface TeamLog {
   id: number; slack_user_id: string; user_name: string; action_type: string; summary: string; project_id: string;
   channel_name: string; created_at: string; discipline?: string;
+  source?: "slack" | "dashboard" | "mobile" | "ai_engine" | string; actor_email?: string;
 }
 export interface MemberDetail extends PulseMember { timeline: TeamLog[]; byok_providers: string[]; mcp_last_used: string }
 export interface Credential {
@@ -592,6 +598,35 @@ export interface RagChunk {
 export interface AdminUser {
   account_status: "active" | "pending" | "rejected" | "suspended";
   email: string; slack_user_id: string; display_name: string; discipline: string; role: string; is_active: boolean; created_at: string;
+  auth_origin?: "manual" | "slack_synced" | string;
+}
+
+export interface UrgentTaskItem {
+  id: string; task_id: string; title: string;
+  assignee_name: string; assignee_email: string; assignee_slack_id: string;
+  status: "open" | "done"; done_by: string; done_at: string; sort_order: number; created_at: string;
+}
+export interface UrgentTaskFile {
+  id: string; task_id: string; original_name: string; stored_path: string; url_path: string;
+  source: "slack" | "dashboard" | "mobile" | string; uploaded_by: string; summary: string; created_at: string;
+}
+export interface UrgentTask {
+  id: string; title: string; description: string; priority: "urgent" | "high" | "normal";
+  priority_label: string; status: "open" | "in_progress" | "done" | "archived";
+  due_date: string; d_label: string; delta_days: number | null; overdue: boolean;
+  source: "slack" | "dashboard" | "mobile" | string;
+  requester_email: string; requester_name: string;
+  slack_channel_id: string; slack_thread_ts: string; slack_card_ts: string; slack_url: string;
+  summary_md: string; done_count: number; total_count: number; progress_pct: number;
+  items: UrgentTaskItem[]; files: UrgentTaskFile[];
+  created_at: string; updated_at: string;
+}
+export interface UrgentTaskList {
+  items: UrgentTask[]; open_count: number; can_manage: boolean; channel_name: string;
+}
+export interface UrgentParsed {
+  title: string; description: string; due_date: string; priority: string;
+  items: { title: string; assignee_name: string; assignee_email: string; assignee_slack_id: string }[];
 }
 
 export const DISCIPLINE_LABEL: Record<string, string> = { lead: "팀장", planner: "기획", hw: "회로", fw: "펌웨어", me: "기구" };
@@ -773,7 +808,7 @@ export const api = {
   segments: () => req<ProjectSegments[]>("GET", `/api/overview/segments?${testQ()}`),
   agentTelemetry: (hours = 24) => req<AgentTelemetry>("GET", `/api/agents/telemetry?hours=${hours}&${testQ()}`),
   pendingActions: () => req<PendingAction[]>("GET", `/api/pending-actions?${testQ()}`),
-  pulse: (days = 7) => req<Pulse8>("GET", `/api/team-pulse?days=${days}`),
+  pulse: (days = 7, source = "") => req<Pulse8>("GET", `/api/team-pulse?days=${days}${source ? `&source=${enc(source)}` : ""}`),
   member: (key: string) => req<MemberDetail>("GET", `/api/team/members/${enc(key)}`),
   myLLM: () => req<MyLLM>("GET", "/api/me/llm"),
   putLLM: (body: { provider: string; api_key?: string; preferred_model?: string; is_active?: boolean }) =>
@@ -852,6 +887,20 @@ export const api = {
     req<{ ok: boolean; id: number }>("POST", `/api/projects/${enc(projectId)}/idea/drafts`, { feedback, base_id }),
   promoteWith: (projectId: string, body: { track_type: string; run_research: boolean; project_code: string; brief_updates: Partial<Brief> }) =>
     req<{ status: string }>("POST", `/api/projects/${enc(projectId)}/promote`, body),
+  // Engine 2.7 / Platform 1.18: Slack 팀원 동기화 & `#긴급업무` 양방향 관리 API
+  syncSlackMembers: () => req<{ ok: boolean; slack_connected: boolean; added: number; updated: number; total_synced: number; message?: string }>("POST", "/api/admin/slack/sync-members", {}),
+  urgentTasks: (includeDone = false) => req<UrgentTaskList>("GET", `/api/urgent-tasks?include_done=${includeDone}`),
+  parseUrgentTask: (text: string) => req<UrgentParsed>("POST", "/api/urgent-tasks/parse", { text }),
+  createUrgentTask: (body: { raw_text?: string; title?: string; description?: string; due_date?: string; priority?: string; items?: Partial<UrgentTaskItem>[] }) =>
+    req<UrgentTask>("POST", "/api/urgent-tasks", body),
+  updateUrgentTask: (id: string, body: Record<string, any>) => req<UrgentTask>("PATCH", `/api/urgent-tasks/${enc(id)}`, body),
+  addUrgentItem: (taskId: string, body: { title: string; assignee_name?: string; assignee_email?: string }) =>
+    req<UrgentTask>("POST", `/api/urgent-tasks/${enc(taskId)}/items`, body),
+  toggleUrgentItem: (taskId: string, itemId: string, status?: "open" | "done") =>
+    req<UrgentTask>("PATCH", `/api/urgent-tasks/${enc(taskId)}/items/${enc(itemId)}`, status ? { status } : {}),
+  deleteUrgentItem: (taskId: string, itemId: string) => req<UrgentTask>("DELETE", `/api/urgent-tasks/${enc(taskId)}/items/${enc(itemId)}`),
+  synthesizeUrgentTask: (taskId: string) => req<UrgentTask>("POST", `/api/urgent-tasks/${enc(taskId)}/synthesize`, {}),
+  deleteUrgentTask: (id: string) => req<{ deleted: string }>("DELETE", `/api/urgent-tasks/${enc(id)}`),
 };
 
 /** "10분 전" 같은 상대 시간 */

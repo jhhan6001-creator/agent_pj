@@ -39,6 +39,7 @@ import LiveOffice from "../components/LiveOffice";
 import DecisionDeck from "../components/DecisionDeck";
 import { EngineGlyph } from "../components/AiSignals";
 import DailyBriefingCard from "../components/DailyBriefingCard";
+import UrgentTaskPanel from "../components/UrgentTaskPanel";
 import { SpotlightCard } from "../components/fx/SpotlightCard";
 
 // 1.16.0 KPI 벤토 타일: 독립된 12px 둥근 스포트라이트 카드. 라벨 13px → 큰 모노 숫자(34px) → 보조 칩.
@@ -182,7 +183,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
     return (
       <div className="min-h-app">
         <MobileStatusHome projects={projects} segments={segments} pending={pending} bn={bn} telemetry={telemetry} pulse={pulse}
-          progress={progress} setInspect={setInspect} onOpen={onOpen} toast={toast}
+          progress={progress} tick={tick} setInspect={setInspect} onOpen={onOpen} toast={toast}
           refresh={async () => { reload(); load(); }}
           top={<DecisionDeck pending={pending} bn={bn} toast={toast} onOpen={onOpen} reload={() => { reload(); load(); }} />}
           liveOffice={<LiveOffice execs={execs} projects={projects} tick={tick} mobile onOpen={onOpen} toast={toast} />} />
@@ -214,6 +215,9 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
           criteria={`기준: 팀장 승인 대기 · 빨간 병목 · 실행이 멈춘 과제 · 보완 요청 · 해소 예정일이 지났거나 주의 표시된 병목${can("view_milestones_meetings") ? "" : " (병목은 일정 보기 권한이 있어야 보입니다)"}`} />
         <DailyBriefingCard tick={tick} onOpen={onOpen} toast={toast} onCaptured={() => { reload(); load(); }} />
       </div>
+
+      {/* Engine 2.7 / Platform 1.18: `#긴급업무` 경량 분배 · 취합 보드 (Slack #긴급업무 채널 실시간 동기화) */}
+      <UrgentTaskPanel tick={tick} toast={toast} onChanged={() => { reload(); load(); }} />
 
       <h2 className="sr-only">진행 현황</h2>
       <div className="grid grid-cols-2 gap-3.5 md:grid-cols-3 xl:grid-cols-6">

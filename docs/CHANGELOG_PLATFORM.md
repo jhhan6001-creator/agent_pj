@@ -1,5 +1,13 @@
 # RD-AX Platform 변경 이력
 
+## 1.18.0 · Slack ↔ 대시보드 통합 동기화 (`#긴급업무` 보드 · Slack/대시보드 활동 구분 · Slack 공유 근거 배지)
+
+Engine 2.7.0과 함께 배포한다. Connect 0.10.4 유지.
+
+- **`#긴급업무` 양방향 보드 (`UrgentTaskPanel.tsx`, `StatusHome.tsx`, `MobileStatusHome.tsx`)**: 데스크톱과 모바일 현황 홈에 전용 `#긴급업무` 섹션을 추가했다. 자연어 1줄 입력 → 자동 분배 미리보기, 담당자별 체크박스 토글(Slack 카드 실시간 동기화), 스레드 취합 자료 목록, 1클릭 취합 요약 보기를 제공한다.
+- **Slack vs 대시보드 활동 명확 구분 (`TeamPulseMatrix.tsx`, `InspectorDrawer.tsx`)**: 팀원 활동 헤더에 `Slack N · 대시보드 M` 집계와 `[전체 | Slack | 대시보드]` 출처 필터를 추가하고, 각 팀원 행과 상세 타임라인에 `Slack` / `대시보드` / `모바일` 출처 배지를 표시한다.
+- **Slack 자동 권한 동기화 & 공유 근거 표시 (`AdminConsole.tsx`, `Workspace.tsx`)**: 관리자 화면에 `[Slack 팀원 동기화]` 버튼과 `Slack 자동 권한` 배지를 추가했고, 리서치·근거 매트릭스에 `Slack 공유`(`slack_shared`) 출처 라벨을 반영했다.
+
 ## 1.17.1 · GPT 모델 목록을 내 PC의 Codex에서 받아 오기
 
 내 AI 연결 › GPT 카드의 「사용 모델」이 서버에 고정된 두 줄(기본 · GPT-5.5)뿐이던 것을, 내 PC의 공식 Codex가 알려 주는 목록으로 바꿨다. Connect 0.10.4와 함께 쓴다. Engine 2.6.1 그대로.

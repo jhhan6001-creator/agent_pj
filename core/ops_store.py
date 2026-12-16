@@ -27,7 +27,8 @@ from .db_v085_migration import migrate
 
 DISCIPLINES = ("lead", "planner", "hw", "fw", "me")
 DISCIPLINE_LABELS = {"lead": "팀장", "planner": "기획", "hw": "회로", "fw": "펌웨어", "me": "기구"}
-ACTION_TYPES = ("mention", "message", "file_upload", "override", "approve")
+ACTION_TYPES = ("mention", "message", "file_upload", "override", "approve", "command", "urgent_task", "milestone")
+ACTIVITY_SOURCES = ("slack", "dashboard", "mobile", "ai_engine")
 ITEM_TYPES = ("meeting", "milestone")
 ITEM_STATUSES = ("open", "in_progress", "done", "dismissed")
 ITEM_SOURCES = ("ai_detected", "slack_extracted", "manual")
@@ -133,6 +134,16 @@ class OpsStore:
             for col in ITEM_AUTHOR_COLUMNS:
                 if have and col not in have:
                     self._conn.execute(f"ALTER TABLE milestones_and_meetings ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+            # Engine 2.7 / Platform 1.18: Slack 자동 동기화 출처 및 Slack vs 대시보드 활동 구분
+            have_users = {r[1] for r in self._conn.execute("PRAGMA table_info(users)")}
+            if have_users and "auth_origin" not in have_users:
+                self._conn.execute("ALTER TABLE users ADD COLUMN auth_origin TEXT NOT NULL DEFAULT 'manual'")
+            have_logs = {r[1] for r in self._conn.execute("PRAGMA table_info(team_activity_logs)")}
+            if have_logs:
+                if "source" not in have_logs:
+                    self._conn.execute("ALTER TABLE team_activity_logs ADD COLUMN source TEXT NOT NULL DEFAULT 'slack'")
+                if "actor_email" not in have_logs:
+                    self._conn.execute("ALTER TABLE team_activity_logs ADD COLUMN actor_email TEXT NOT NULL DEFAULT ''")
 
     def approval_required(self) -> bool:
         return bool(self._one("SELECT 1 FROM account_policy WHERE required=1"))
@@ -221,7 +232,7 @@ class OpsStore:
 
     def upsert_user(self, email: str, *, slack_user_id: Optional[str] = None, display_name: Optional[str] = None,
                     discipline: Optional[str] = None, role: Optional[str] = None,
-                    is_active: Optional[bool] = None) -> dict[str, Any]:
+                    is_active: Optional[bool] = None, auth_origin: Optional[str] = None) -> dict[str, Any]:
         email = (email or "").strip().lower()
         if not email or "@" not in email:
             raise ValueError("올바른 이메일을 입력해 주세요.")
@@ -229,7 +240,7 @@ class OpsStore:
             raise ValueError(f"직군은 {DISCIPLINES} 중 하나여야 합니다.")
         cur = self.get_user(email) or {"email": email, "slack_user_id": "", "display_name": email.split("@")[0],
                                        "discipline": "planner", "role": "member", "is_active": True,
-                                       "created_at": now_iso()}
+                                       "auth_origin": "manual", "created_at": now_iso()}
         row = {
             "email": email,
             "slack_user_id": (slack_user_id if slack_user_id is not None else cur["slack_user_id"]).strip(),
@@ -237,47 +248,118 @@ class OpsStore:
             "discipline": discipline or cur["discipline"],
             "role": (role or cur["role"]).strip(),
             "is_active": 1 if (cur["is_active"] if is_active is None else is_active) else 0,
+            "auth_origin": (auth_origin or cur.get("auth_origin") or "manual").strip(),
             "created_at": cur["created_at"],
         }
         self._exec(
-            "INSERT INTO users(email, slack_user_id, display_name, discipline, role, is_active, created_at) "
-            "VALUES (:email, :slack_user_id, :display_name, :discipline, :role, :is_active, :created_at) "
+            "INSERT INTO users(email, slack_user_id, display_name, discipline, role, is_active, auth_origin, created_at) "
+            "VALUES (:email, :slack_user_id, :display_name, :discipline, :role, :is_active, :auth_origin, :created_at) "
             "ON CONFLICT(email) DO UPDATE SET slack_user_id=excluded.slack_user_id, display_name=excluded.display_name, "
-            "discipline=excluded.discipline, role=excluded.role, is_active=excluded.is_active", row)
+            "discipline=excluded.discipline, role=excluded.role, is_active=excluded.is_active, "
+            "auth_origin=excluded.auth_origin", row)
         return self.get_user(email)  # type: ignore[return-value]
+
+    def sync_slack_members(self, members: Iterable[dict[str, Any]], *, lead_emails: Iterable[str] = ()) -> dict[str, int]:
+        """Slack 초대 멤버를 users 표에 자동 동기화한다 (대시보드 접근 권한 자동 부여).
+        - 이미 관리자가 비활성화(status='rejected' 또는 수동 정지)한 계정은 덮어쓰지 않고 유지한다.
+        - 가입 승인 대기(pending) 중이던 Slack 멤버는 즉시 활성화한다."""
+        leads = {str(e).strip().lower() for e in lead_emails if str(e).strip()}
+        added = updated = skipped = 0
+        for m in members:
+            if m.get("is_bot") or m.get("deleted"):
+                skipped += 1
+                continue
+            email = str(m.get("email") or "").strip().lower()
+            uid = str(m.get("slack_user_id") or m.get("id") or "").strip()
+            name = str(m.get("display_name") or m.get("real_name") or m.get("name") or "").strip()
+            if not email or "@" not in email:
+                skipped += 1
+                continue
+            existing = self.get_user(email)
+            req = self._one("SELECT status FROM signup_requests WHERE email=?", (email,))
+            req_status = req["status"] if req else ""
+            if existing is None:
+                role = "lead" if email in leads else "member"
+                self.upsert_user(
+                    email,
+                    slack_user_id=uid,
+                    display_name=name or email.split("@")[0],
+                    role=role,
+                    is_active=True,
+                    auth_origin="slack_synced",
+                )
+                added += 1
+            else:
+                if not existing["is_active"] and req_status != "pending":
+                    # 관리자가 명시적으로 비활성화/거절한 계정은 존중
+                    skipped += 1
+                    continue
+                new_uid = uid or existing["slack_user_id"]
+                cur_name = existing["display_name"]
+                new_name = name if (name and (not cur_name or cur_name == email.split("@")[0])) else cur_name
+                activate = True if req_status == "pending" else existing["is_active"]
+                new_role = "lead" if (email in leads and existing["role"] != "lead") else existing["role"]
+                if (new_uid != existing["slack_user_id"] or new_name != cur_name
+                        or activate != existing["is_active"] or new_role != existing["role"]):
+                    self.upsert_user(
+                        email,
+                        slack_user_id=new_uid,
+                        display_name=new_name,
+                        discipline=existing["discipline"],
+                        role=new_role,
+                        is_active=activate,
+                        auth_origin=existing.get("auth_origin") or "slack_synced",
+                    )
+                    updated += 1
+        return {"added": added, "updated": updated, "skipped": skipped, "total_synced": added + updated}
 
     def delete_user(self, email: str) -> bool:
         return self._exec("DELETE FROM users WHERE lower(email) = lower(?)", (email,)) > 0
 
     # ================================================================ 팀원 활동
     @retry_locked
-    def log_activity(self, *, slack_user_id: str, action_type: str, summary: str = "", project_id: str = "",
-                     channel_name: str = "", user_name: str = "", discipline: str = "",
+    def log_activity(self, *, slack_user_id: str = "", action_type: str = "message", summary: str = "",
+                     project_id: str = "", channel_name: str = "", user_name: str = "", discipline: str = "",
+                     source: str = "slack", actor_email: str = "",
                      created_at: Optional[str] = None) -> dict[str, Any]:
         if action_type not in ACTION_TYPES:
             action_type = "message"
-        mapped = self.get_user_by_slack(slack_user_id)
+        src = source if source in ACTIVITY_SOURCES else "slack"
+        email_norm = (actor_email or "").strip().lower()
+        mapped = self.get_user_by_slack(slack_user_id) if slack_user_id else (self.get_user(email_norm) if email_norm else None)
         if mapped:
+            slack_user_id = slack_user_id or mapped.get("slack_user_id", "")
+            email_norm = email_norm or mapped.get("email", "")
             user_name = mapped["display_name"] or user_name
             discipline = mapped["discipline"] or discipline
-        row = {"slack_user_id": slack_user_id or "", "user_name": user_name or slack_user_id or "알 수 없음",
-               "discipline": discipline or "", "project_id": project_id or "", "channel_name": channel_name or "",
+        default_ch = {"dashboard": "웹 대시보드", "mobile": "모바일", "ai_engine": "AX 엔진"}.get(src, "")
+        row = {"slack_user_id": slack_user_id or "", "user_name": user_name or email_norm or slack_user_id or "알 수 없음",
+               "discipline": discipline or "", "project_id": project_id or "",
+               "channel_name": channel_name or default_ch,
                "action_type": action_type, "summary": re.sub(r"\s+", " ", summary or "").strip()[:200],
+               "source": src, "actor_email": email_norm,
                "created_at": created_at or now_iso()}
         with self._lock, self._conn:
             cur = self._conn.execute(
                 "INSERT INTO team_activity_logs(slack_user_id, user_name, discipline, project_id, channel_name, "
-                "action_type, summary, created_at) VALUES (:slack_user_id, :user_name, :discipline, :project_id, "
-                ":channel_name, :action_type, :summary, :created_at)", row)
+                "action_type, summary, source, actor_email, created_at) VALUES (:slack_user_id, :user_name, :discipline, "
+                ":project_id, :channel_name, :action_type, :summary, :source, :actor_email, :created_at)", row)
         return {"id": cur.lastrowid, **row}
 
     def list_activity(self, *, since: Optional[str] = None, project_ids: Optional[set[str]] = None,
-                      limit: int = 50) -> list[dict[str, Any]]:
-        sql = "SELECT * FROM team_activity_logs"
+                      source: str = "", limit: int = 50) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM team_activity_logs WHERE 1=1"
         args: list[Any] = []
         if since:
-            sql += " WHERE created_at >= ?"
+            sql += " AND created_at >= ?"
             args.append(since)
+        if source == "slack":
+            sql += " AND (source = 'slack' OR source = '')"
+        elif source == "dashboard":
+            sql += " AND source IN ('dashboard', 'mobile')"
+        elif source in ACTIVITY_SOURCES:
+            sql += " AND source = ?"
+            args.append(source)
         sql += " ORDER BY created_at DESC, id DESC LIMIT ?"
         args.append(max(1, min(limit * 4 if project_ids is not None else limit, 2000)))
         rows = self._rows(sql, args)
@@ -293,46 +375,72 @@ class OpsStore:
             (slack_user_id,))}
 
     def team_pulse(self, *, days: int = 7, now: Optional[datetime] = None,
-                   hidden_projects: Optional[set[str]] = None) -> dict[str, Any]:
-        """팀원 카드 (최근 활동 · 상태 점) + 타임라인. hidden_projects 의 활동은 요약을 가린다."""
+                   hidden_projects: Optional[set[str]] = None, source: str = "") -> dict[str, Any]:
+        """팀원 카드 (최근 활동 · 상태 점 · Slack/대시보드 활동 건수 구분) + 타임라인."""
         now = now or datetime.now(timezone.utc)
         since = (now - timedelta(days=max(1, days))).isoformat()
-        logs = self._rows("SELECT * FROM team_activity_logs WHERE created_at >= ? ORDER BY created_at DESC, id DESC",
-                          (since,))
+        sql = "SELECT * FROM team_activity_logs WHERE created_at >= ?"
+        args: list[Any] = [since]
+        if source == "slack":
+            sql += " AND (source = 'slack' OR source = '')"
+        elif source == "dashboard":
+            sql += " AND source IN ('dashboard', 'mobile')"
+        elif source in ACTIVITY_SOURCES:
+            sql += " AND source = ?"
+            args.append(source)
+        sql += " ORDER BY created_at DESC, id DESC"
+        logs = self._rows(sql, args)
         hidden = hidden_projects or set()
 
         def mask(r: dict[str, Any]) -> dict[str, Any]:
+            src = r.get("source") or "slack"
+            base = {**r, "source": src}
             if r["project_id"] in hidden:
-                return {**r, "summary": "(비공개 과제 활동)", "channel_name": "비공개 채널", "project_id": ""}
-            return r
+                return {**base, "summary": "(비공개 과제 활동)", "channel_name": "비공개 채널", "project_id": ""}
+            return base
 
         local_today = now.astimezone().date()
         members: dict[str, dict[str, Any]] = {}
+        email_to_key: dict[str, str] = {}
         for u in self.list_users():
             if not u["is_active"]:
                 continue
             key = u["slack_user_id"] or f"email:{u['email']}"
+            if u["email"]:
+                email_to_key[u["email"].lower()] = key
             members[key] = {"key": key, "slack_user_id": u["slack_user_id"], "email": u["email"],
                             "name": u["display_name"], "discipline": u["discipline"], "role": u["role"],
+                            "auth_origin": u.get("auth_origin", "manual"),
                             "last_at": None, "last_summary": "", "last_action": "", "last_channel": "",
-                            "channels": [], "today_count": 0, "week_count": 0}
-        spark_days = [local_today - timedelta(days=i) for i in range(6, -1, -1)]  # v0.8: 최근 7일 (오늘이 마지막)
-        for r in logs:  # 최신순
-            key = r["slack_user_id"] or f"name:{r['user_name']}"
+                            "last_source": "", "channels": [], "today_count": 0, "week_count": 0,
+                            "slack_count": 0, "dashboard_count": 0}
+        spark_days = [local_today - timedelta(days=i) for i in range(6, -1, -1)]
+        for r in logs:
+            src = r.get("source") or "slack"
+            actor_em = (r.get("actor_email") or "").lower()
+            key = (r["slack_user_id"]
+                   or (email_to_key.get(actor_em) if actor_em else None)
+                   or (f"email:{actor_em}" if actor_em else f"name:{r['user_name']}"))
             m = members.get(key)
             if m is None:
-                m = members[key] = {"key": key, "slack_user_id": r["slack_user_id"], "email": "",
+                m = members[key] = {"key": key, "slack_user_id": r["slack_user_id"], "email": actor_em,
                                     "name": r["user_name"], "discipline": r["discipline"], "role": "",
+                                    "auth_origin": "manual",
                                     "last_at": None, "last_summary": "", "last_action": "", "last_channel": "",
-                                    "channels": [], "today_count": 0, "week_count": 0}
+                                    "last_source": "", "channels": [], "today_count": 0, "week_count": 0,
+                                    "slack_count": 0, "dashboard_count": 0}
             shown = mask(r)
             if m["last_at"] is None:
                 m.update(last_at=r["created_at"], last_summary=shown["summary"], last_action=r["action_type"],
-                         last_channel=shown["channel_name"])
+                         last_channel=shown["channel_name"], last_source=src)
             ch = shown["channel_name"]
             if ch and ch not in m["channels"] and len(m["channels"]) < 4:
                 m["channels"].append(ch)
             m["week_count"] += 1
+            if src == "slack":
+                m["slack_count"] += 1
+            elif src in ("dashboard", "mobile"):
+                m["dashboard_count"] += 1
             dt = _parse_iso(r["created_at"])
             if dt and dt.astimezone().date() == local_today:
                 m["today_count"] += 1
@@ -343,7 +451,7 @@ class OpsStore:
         for m in members.values():
             m.setdefault("daily", [0] * 7)
             dt = _parse_iso(m["last_at"]) if m["last_at"] else None
-            if dt and now - dt <= timedelta(minutes=30):  # v0.8: 최근 30분 = 초록
+            if dt and now - dt <= timedelta(minutes=30):
                 m["status"] = "active"
             elif dt and dt.astimezone().date() == local_today:
                 m["status"] = "today"
@@ -352,9 +460,12 @@ class OpsStore:
         order = {"active": 0, "today": 1, "idle": 2}
         cards = sorted(members.values(), key=lambda m: (order[m["status"]], -(_parse_iso(m["last_at"]).timestamp()
                                                                               if m["last_at"] else 0), m["name"]))
+        total_slack = sum(m["slack_count"] for m in cards)
+        total_dash = sum(m["dashboard_count"] for m in cards)
         return {"members": cards, "timeline": [mask(r) for r in logs[:40]],
                 "days": [d.isoformat() for d in spark_days],
-                "counts": {s: sum(1 for m in cards if m["status"] == s) for s in order}}
+                "counts": {s: sum(1 for m in cards if m["status"] == s) for s in order},
+                "source_counts": {"slack": total_slack, "dashboard": total_dash}}
 
     # ================================================================ 미팅 / 마일스톤
     @staticmethod

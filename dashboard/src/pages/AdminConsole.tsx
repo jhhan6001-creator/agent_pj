@@ -112,7 +112,14 @@ function AccessPanel({ projects, toast, reloadProjects }: {
             <div className="flex flex-wrap items-center gap-3">
               <strong>승인제 {users.approval_required ? "사용 중" : "꺼짐"}</strong>
               <span>대기 {pending.length}명 · 활성 {users.users.filter(u => u.is_active).length}명</span>
-              <button className="btn-ghost ml-auto" onClick={load}>새로고침</button>
+              <button className="btn-ghost ml-auto" onClick={async () => {
+                try {
+                  const r = await api.syncSlackMembers();
+                  toast(r.ok ? `Slack 팀원 동기화 완료 (신규 ${r.added}명 · 갱신 ${r.updated}명)` : (r.message || "Slack 미연결"), r.ok ? "ok" : "info");
+                  load();
+                } catch (e: any) { toast(e.message, "err"); }
+              }}>Slack 팀원 동기화</button>
+              <button className="btn-ghost" onClick={load}>새로고침</button>
               <button className="btn-primary" onClick={async () => {
                 if (!window.confirm(users.approval_required
                   ? "미등록 이메일에 다시 기본 역할을 부여하고 미등록 Slack 사용자의 접근을 허용할까요?"
@@ -194,7 +201,10 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                       const set = (patch: Partial<AdminUser>) => setEdits((x) => ({ ...x, [u.email]: { ...x[u.email], ...patch } }));
                       return (
                         <tr key={u.email} className="border-t border-line">
-                          <td className="td text-xs">{u.email}</td>
+                          <td className="td text-xs">
+                            <div>{u.email}</div>
+                            {u.auth_origin === "slack_synced" && <span className="mt-0.5 inline-block rounded bg-purple-500/15 px-1.5 py-0.5 text-[10px] text-purple-200">Slack 자동 권한</span>}
+                          </td>
                           <td className="td"><input className="input py-0.5 text-xs" value={e.slack_user_id} onChange={(ev) => set({ slack_user_id: ev.target.value })} /></td>
                           <td className="td"><input className="input py-0.5 text-xs" value={e.display_name} onChange={(ev) => set({ display_name: ev.target.value })} /></td>
                           <td className="td"><select className="input py-0.5 text-xs" value={e.discipline} onChange={(ev) => set({ discipline: ev.target.value })}>

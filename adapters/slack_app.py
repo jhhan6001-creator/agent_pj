@@ -28,6 +28,8 @@ from core.schemas import Actor, IncomingEvent
 
 from .slack_bridge import TS, SlackBridge
 from .slack_spark import LOCAL_REF, SPARK, THREAD_LINK, SlackSpark
+from core.slack_ingest import extract_technical_urls
+from core.urgent_tasks import urgent_task_blocks
 
 log = logging.getLogger("rdax.slack")
 
@@ -40,6 +42,9 @@ PROMOTE_WORDS = re.compile(r"정식\s*(?:과제|프로젝트)\s*(?:등록|발의
 SUMMARY_WORDS = re.compile(r"^\s*(요약|정리|summary)(\s|$|해|좀)", re.I)
 # v0.85: `@봇 병목 보고: 기구개발팀 도면 전달 지연으로 …`
 BOTTLENECK_WORDS = re.compile(r"^\s*(?:병목|지연|블로커|blocker)\s*(?:·\s*지연\s*)?(?:보고|등록)?\s*[:：]", re.I)
+# Engine 2.7: `@봇 긴급업무: 이번주 금요일까지 …` 또는 `#긴급업무` 전용 채널 메시지
+URGENT_WORDS = re.compile(r"^\s*(?:긴급업무|긴급지시|대표님\s*긴급지시)\s*[:：\-]\s*(.+)", re.I | re.S)
+INGESTABLE_SUFFIXES = (".pdf", ".pptx", ".png", ".jpg", ".jpeg", ".csv", ".md", ".txt", ".xlsx", ".docx")
 
 
 def bottleneck_blocks(row: dict[str, Any], public_url: str = "") -> list[dict[str, Any]]:
@@ -308,6 +313,7 @@ class SlackAdapter:
         self.team_id = ""
         self._user_names: dict[str, str] = {}
         self._channel_names: dict[str, str] = {}
+        self._urgent_channel_id: str = settings.slack_urgent_channel_id
         self._progress_msgs: dict[tuple[str, str], _Progress] = {}  # v0.61: 중단 버튼이 달린 진행 메시지
         self.engine.alert_fn = self.alert_leads  # v0.61: 일일 비용 차단기 → 팀장 DM
         self.bridge = SlackBridge(self)
@@ -520,7 +526,180 @@ class SlackAdapter:
                 pass
             self._channel_names[channel] = name
             self._cache_name(channel, "channel", name)
+            if name.lstrip("#") == self.settings.slack_urgent_channel_name and not self._urgent_channel_id:
+                self._urgent_channel_id = channel
         return self._channel_names[channel]
+
+    async def is_urgent_channel(self, client: Any, channel: str) -> bool:
+        """`#긴급업무` 전용 채널인지 판별한다 (SLACK_URGENT_CHANNEL_ID 또는 채널명 일치)."""
+        if not channel or channel.startswith("D"):
+            return False
+        if self.settings.slack_urgent_channel_id and channel == self.settings.slack_urgent_channel_id:
+            self._urgent_channel_id = channel
+            return True
+        ch_name = (await self._channel_name(client, channel)).lstrip("#").strip()
+        if ch_name and ch_name == self.settings.slack_urgent_channel_name:
+            self._urgent_channel_id = channel
+            return True
+        return False
+
+    async def sync_workspace_members(self, client: Optional[Any] = None) -> dict[str, int]:
+        """Stage 1: Slack 초대 팀원을 조회해 대시보드 접근 권한(users 표)을 자동 부여·동기화한다."""
+        client = client or self.app.client
+        member_ids: set[str] = set()
+        target_channels = [c for c in (self.settings.slack_main_channel_id, self._urgent_channel_id) if c]
+        for ch in target_channels:
+            cursor = None
+            try:
+                while True:
+                    resp = await client.conversations_members(channel=ch, limit=200, cursor=cursor)
+                    member_ids.update(resp.get("members") or [])
+                    cursor = (resp.get("response_metadata") or {}).get("next_cursor")
+                    if not cursor:
+                        break
+            except Exception:  # noqa: BLE001
+                log.debug("채널 멤버 조회 생략 (%s)", ch, exc_info=True)
+
+        profiles: list[dict[str, Any]] = []
+        if member_ids:
+            for uid in member_ids:
+                try:
+                    info = await client.users_info(user=uid)
+                    u = info.get("user") or {}
+                    prof = u.get("profile") or {}
+                    disp = prof.get("display_name") or prof.get("real_name") or u.get("name") or uid
+                    if disp and not u.get("is_bot"):
+                        self._user_names[uid] = disp
+                        self._cache_name(uid, "user", disp)
+                    profiles.append({
+                        "slack_user_id": uid,
+                        "email": prof.get("email") or "",
+                        "display_name": disp,
+                        "is_bot": bool(u.get("is_bot") or uid == "USLACKBOT"),
+                        "deleted": bool(u.get("deleted")),
+                    })
+                except Exception:  # noqa: BLE001
+                    log.debug("Slack 사용자 프로필 조회 실패 (%s)", uid, exc_info=True)
+        else:
+            cursor = None
+            try:
+                while True:
+                    resp = await client.users_list(limit=200, cursor=cursor)
+                    for u in resp.get("members") or []:
+                        uid = u.get("id") or ""
+                        prof = u.get("profile") or {}
+                        disp = prof.get("display_name") or prof.get("real_name") or u.get("name") or uid
+                        if uid and disp and not u.get("is_bot"):
+                            self._user_names[uid] = disp
+                            self._cache_name(uid, "user", disp)
+                        profiles.append({
+                            "slack_user_id": uid,
+                            "email": prof.get("email") or "",
+                            "display_name": disp,
+                            "is_bot": bool(u.get("is_bot") or uid == "USLACKBOT"),
+                            "deleted": bool(u.get("deleted")),
+                        })
+                    cursor = (resp.get("response_metadata") or {}).get("next_cursor")
+                    if not cursor:
+                        break
+            except Exception:  # noqa: BLE001
+                log.debug("Slack 워크스페이스 멤버 조회 실패", exc_info=True)
+
+        result = self.engine.ops.sync_slack_members(profiles, lead_emails=self.settings.lead_emails)
+        if result["total_synced"] > 0:
+            self.engine.events.broadcast({
+                "type": "permissions",
+                "message": f"Slack 팀원 {result['total_synced']}명 대시보드 권한 동기화 완료",
+                "sync": result,
+            })
+        return result
+
+    async def _download_urgent_files(self, task_id: str, files: list[dict[str, Any]], uploader_name: str) -> None:
+        if not files:
+            return
+        target = self.engine.urgent.task_dir(task_id)
+        headers = {"Authorization": f"Bearer {self.settings.slack_bot_token}"}
+        async with httpx.AsyncClient(follow_redirects=True, timeout=60) as http:
+            for f in files:
+                url = f.get("url_private_download") or f.get("url_private")
+                if not url:
+                    continue
+                orig = f.get("name") or "attachment"
+                stored = safe_upload_name(orig)
+                try:
+                    resp = await http.get(url, headers=headers)
+                    resp.raise_for_status()
+                    dest = target / stored
+                    dest.write_bytes(resp.content)
+                    self.engine.urgent.add_file(
+                        task_id,
+                        original_name=orig,
+                        stored_path=dest,
+                        source="slack",
+                        uploaded_by=uploader_name,
+                    )
+                except Exception:  # noqa: BLE001
+                    log.warning("#긴급업무 첨부 파일 저장 실패 (%s)", orig, exc_info=True)
+
+    async def create_urgent_from_slack(
+        self, client: Any, channel: str, thread_ts: str, user: str, raw_text: str, files: Optional[list[dict[str, Any]]] = None
+    ) -> dict[str, Any]:
+        """Slack 메시지 1건으로 #긴급업무 카드 + 담당자 체크리스트를 생성하고 스레드에 게시한다."""
+        uname = await self._user_name(client, user)
+        email = self.engine.email_for_slack(user)
+        slack_names = dict(self._user_names)
+        for uid in re.findall(r"<@([A-Z0-9]+)>", raw_text or ""):
+            slack_names[uid] = await self._user_name(client, uid)
+        task = self.engine.urgent.create_from_text(
+            raw_text,
+            source="slack",
+            requester_email=email,
+            requester_name=uname,
+            slack_channel_id=channel,
+            slack_thread_ts=thread_ts,
+            slack_names=slack_names,
+        )
+        if files:
+            await self._download_urgent_files(task["id"], files, uname)
+            task = self.engine.urgent.get(task["id"]) or task
+        resp = await client.chat_postMessage(
+            channel=channel,
+            thread_ts=thread_ts,
+            text=f"🚨 #긴급업무 등록됨: {task['title']}",
+            blocks=urgent_task_blocks(task, self.settings.public_url),
+        )
+        self.engine.urgent.set_slack_binding(task["id"], channel_id=channel, thread_ts=thread_ts, card_ts=resp.get("ts", ""))
+        updated = self.engine.urgent.get(task["id"]) or task
+        await self.record_activity(client, user, channel, "urgent_task", f"#긴급업무: {updated['title']}", project_id="")
+        self.engine.events.broadcast({"type": "urgent_tasks", "task_id": updated["id"], "message": f"#긴급업무 등록: {updated['title']}"})
+        return updated
+
+    async def sync_urgent_task_to_slack(self, task: dict[str, Any]) -> None:
+        """대시보드/모바일에서 #긴급업무가 생성·변경되었을 때 Slack `#긴급업무` 채널 카드와 양방향 동기화한다."""
+        client = self.app.client
+        ch = task.get("slack_channel_id") or self._urgent_channel_id
+        if not ch:
+            return
+        blocks = urgent_task_blocks(task, self.settings.public_url)
+        try:
+            if task.get("slack_channel_id") and task.get("slack_card_ts"):
+                await client.chat_update(
+                    channel=task["slack_channel_id"],
+                    ts=task["slack_card_ts"],
+                    text=f"🚨 #긴급업무: {task['title']}",
+                    blocks=blocks,
+                )
+            elif not task.get("slack_thread_ts"):
+                root = await client.chat_postMessage(
+                    channel=ch,
+                    text=f"🚨 *#긴급업무* — *{task['title']}* (대시보드 등록)",
+                    blocks=blocks,
+                )
+                ts = root.get("ts", "")
+                if ts:
+                    self.engine.urgent.set_slack_binding(task["id"], channel_id=ch, thread_ts=ts, card_ts=ts)
+        except Exception:  # noqa: BLE001
+            log.debug("Slack #긴급업무 카드 동기화 생략 (%s)", task.get("id"), exc_info=True)
 
     async def start_thread(self, project_id: str, text: str) -> str:
         """v0.7: 대시보드에서 시작한 작업(정식 발의 등)을 위한 채널 새 스레드. 반환: thread ts."""
@@ -732,6 +911,12 @@ class SlackAdapter:
                 await progress.close()
                 await self.report_bottleneck(client, channel, thread_ts, user, message, project_id=pid)
                 return
+            # Engine 2.7: `@봇 긴급업무: …` 또는 `#긴급업무` 채널 멘션 → 경량 긴급업무 분배 카드 생성 (무거운 DAG 없이)
+            if (message and URGENT_WORDS.match(message)) or await self.is_urgent_channel(client, channel):
+                await progress.close()
+                raw_directive = _MENTION.sub("", event.get("text", "")).strip()
+                await self.create_urgent_from_slack(client, channel, thread_ts, user, raw_directive, event.get("files"))
+                return
             # v0.8: 아이디어방 가벼운 명령 — `@봇 요약` / `@봇 정식과제 발의` (무거운 DAG 없이)
             if self.engine.ax.lifecycle(pid) == "IDEA" and message:
                 if not main and PROMOTE_WORDS.search(message):
@@ -924,6 +1109,29 @@ class SlackAdapter:
             key = f"msg:{channel}:{event.get('ts')}"
             if self._dedup.seen(key):
                 return
+            # Engine 2.7 Stage 2: `#긴급업무` 전용 채널 메시지 (루트 = 새 긴급업무 생성, 스레드 답글/파일 = 취합함 자동 누적)
+            if await self.is_urgent_channel(client, channel) and event.get("ts"):
+                thread_ts = event.get("thread_ts")
+                if not thread_ts or thread_ts == event["ts"]:
+                    if text.strip() or event.get("files"):
+                        await self.create_urgent_from_slack(client, channel, event["ts"], user, text, event.get("files"))
+                else:
+                    existing_ut = self.engine.urgent.get_by_thread(channel, thread_ts)
+                    uname = await self._user_name(client, user)
+                    self.engine.ax.save_slack_message(channel, event["ts"], thread_ts, user, text)
+                    if existing_ut:
+                        if event.get("files"):
+                            await self._download_urgent_files(existing_ut["id"], event.get("files") or [], uname)
+                            refreshed = self.engine.urgent.get(existing_ut["id"])
+                            if refreshed:
+                                await self.sync_urgent_task_to_slack(refreshed)
+                            try:
+                                await client.reactions_add(channel=channel, timestamp=event["ts"], name="inbox_tray")
+                            except Exception:  # noqa: BLE001
+                                pass
+                        await self.record_activity(client, user, channel, "urgent_task", text or "긴급업무 자료 첨부")
+                        self.engine.events.broadcast({"type": "urgent_tasks", "task_id": existing_ut["id"], "message": f"#긴급업무 스레드 업데이트: {uname}"})
+                return
             if channel == self.bridge.channel and event.get("ts"):
                 if text.startswith("내자료참고"):
                     return
@@ -932,6 +1140,9 @@ class SlackAdapter:
                 self.observe(event, project, client)
                 await self.record_activity(client, user, channel, "message", text, project_id=project)
                 self.extract_milestones(project, user, text)
+                if extract_technical_urls(text):
+                    uname = await self._user_name(client, user)
+                    await self.engine.slack_ingest.ingest_files_and_urls(project, message_text=text, speaker=uname)
                 return
             if event.get("files"):
                 names = ", ".join(f.get("name", "") for f in event.get("files", [])[:3])
@@ -948,18 +1159,36 @@ class SlackAdapter:
                     log.debug("일반 채널 대화 기억 기록 실패", exc_info=True)
                 await self.record_activity(client, user, channel, "message", text)
                 self.extract_milestones(channel, user, text)
-            # v0.7: 아이디어방 채널에 PPT/PDF 를 올리면 (멘션 없이도) 지식창고 등록 + 개요서 재구성
-            docs = [f for f in event.get("files", []) or []
-                    if str(f.get("name", "")).lower().endswith((".pdf", ".pptx"))]
-            if docs:
-                self.engine.bb.get_project(channel)  # 새 채널이면 아이디어방 과제로 생성
-            if docs and self.engine.ax.lifecycle(channel) == "IDEA":
+            # Engine 2.7 Stage 3: 모든 과제 채널(IDEA + ACTIVE 정식 과제)의 공유 파일·이미지·기술 URL을 근거 DB & RAG에 자동 흡수
+            shared_files = [
+                f for f in (event.get("files") or [])
+                if str(f.get("name", "")).lower().endswith(INGESTABLE_SUFFIXES)
+            ]
+            tech_urls = extract_technical_urls(text)
+            if shared_files or tech_urls:
+                self.engine.bb.get_project(channel)  # 새 채널이면 과제 공간 보장
                 thread_ts = event.get("thread_ts") or event.get("ts", "")
-                attachments = await self.download_files(channel, docs)
-                if attachments:
+                uname = await self._user_name(client, user)
+                downloaded = await self.download_files(channel, shared_files) if shared_files else []
+                orig_map = {Path(p).name: self.engine.ops.original_name(Path(p).name) for p in downloaded}
+                ingest_res = await self.engine.slack_ingest.ingest_files_and_urls(
+                    channel,
+                    file_paths=[Path(p) for p in downloaded],
+                    original_names=orig_map,
+                    message_text=text,
+                    speaker=uname,
+                )
+                if ingest_res.get("evidences_added") and event.get("ts"):
+                    try:
+                        await client.reactions_add(channel=channel, timestamp=event["ts"], name="inbox_tray")
+                    except Exception:  # noqa: BLE001
+                        pass
+                # v0.7 호환: 아이디어방(IDEA)에 PDF/PPTX를 올린 경우 개요서 자동 재구성 유지
+                docs = [p for p in downloaded if p.lower().endswith((".pdf", ".pptx"))]
+                if docs and self.engine.ax.lifecycle(channel) == "IDEA":
                     progress = self._progress(client, channel, thread_ts)
-                    await self.engine.ingest_attachments(channel, attachments, progress)
-                    await self.incubation_brief(client, channel, thread_ts, attachments, text, progress)
+                    await self.engine.ingest_attachments(channel, docs, progress)
+                    await self.incubation_brief(client, channel, thread_ts, docs, text, progress)
 
         @app.command("/spark")
         async def spark_command(ack: Any, command: dict[str, Any], client: Any) -> None:
@@ -1100,6 +1329,54 @@ class SlackAdapter:
         async def on_view(ack: Any, body: dict[str, Any], client: Any) -> None:
             await _gate_action("view", ack, body, client)
 
+        # ---- Engine 2.7 Stage 1: Slack 채널/워크스페이스 합류 시 대시보드 권한 실시간 부여
+        @app.event("member_joined_channel")
+        async def on_member_joined(event: dict[str, Any], client: Any) -> None:
+            if self.settings.slack_auto_sync_members:
+                await self.sync_workspace_members(client)
+
+        @app.event("team_join")
+        async def on_team_join(event: dict[str, Any], client: Any) -> None:
+            if self.settings.slack_auto_sync_members:
+                await self.sync_workspace_members(client)
+
+        # ---- Engine 2.7 Stage 2: `#긴급업무` Slack 인터랙티브 체크리스트 버튼
+        @app.action(re.compile(r"^urgent_toggle_\d+$"))
+        async def on_urgent_toggle(ack: Any, body: dict[str, Any], client: Any) -> None:
+            await ack()
+            act = (body.get("actions") or [{}])[0]
+            try:
+                payload = json.loads(act.get("value") or "{}")
+            except ValueError:
+                return
+            tid, iid = payload.get("task_id", ""), payload.get("item_id", "")
+            user = (body.get("user") or {}).get("id", "")
+            channel = (body.get("channel") or {}).get("id", "")
+            uname = await self._user_name(client, user)
+            updated = self.engine.urgent.toggle_item(tid, iid, actor=uname)
+            if not updated:
+                return
+            await self.sync_urgent_task_to_slack(updated)
+            await self.record_activity(client, user, channel, "urgent_task", f"#긴급업무 항목 상태 변경: {updated['title']}")
+            self.engine.events.broadcast({"type": "urgent_tasks", "task_id": tid, "message": f"#긴급업무 진행률 {updated['progress_pct']}%"})
+
+        @app.action("urgent_complete_all")
+        async def on_urgent_complete_all(ack: Any, body: dict[str, Any], client: Any) -> None:
+            await ack()
+            tid = ((body.get("actions") or [{}])[0]).get("value", "")
+            user = (body.get("user") or {}).get("id", "")
+            channel = (body.get("channel") or {}).get("id", "")
+            updated = self.engine.urgent.update(tid, status="done", complete_all_items=True)
+            if not updated:
+                return
+            await self.sync_urgent_task_to_slack(updated)
+            await self.record_activity(client, user, channel, "urgent_task", f"#긴급업무 완료: {updated['title']}")
+            self.engine.events.broadcast({"type": "urgent_tasks", "task_id": tid, "message": f"#긴급업무 완료: {updated['title']}"})
+
+        @app.action("urgent_open_dashboard")
+        async def on_urgent_open_dashboard(ack: Any) -> None:
+            await ack()
+
     async def is_connected(self) -> bool:
         """v0.5 /health 용: Socket Mode WebSocket 연결 상태."""
         handler = getattr(self, "handler", None)
@@ -1118,5 +1395,11 @@ class SlackAdapter:
         self.bot_user_id = auth.get("user_id", "") or ""
         self.team_id = auth.get("team_id", "") or ""
         log.info("Slack 연결: workspace=%s bot=%s", auth.get("team"), auth.get("user"))
+        if self.settings.slack_auto_sync_members:
+            try:
+                sync_res = await self.sync_workspace_members(self.app.client)
+                log.info("Slack 팀원 대시보드 권한 초기 동기화 완료: %s", sync_res)
+            except Exception:  # noqa: BLE001
+                log.warning("Slack 팀원 초기 동기화 실패", exc_info=True)
         self.handler = AsyncSocketModeHandler(self.app, self.settings.slack_app_token)
         await self.handler.start_async()
