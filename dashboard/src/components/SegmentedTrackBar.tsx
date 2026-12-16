@@ -18,13 +18,15 @@ export function segmentTip(s: Segment) {
     s.rejections ? `보완 필요 ${s.rejections}회${s.reject_reason ? `: ${s.reject_reason}` : ""}` : ""].filter(Boolean).join("\n");
 }
 
-export default function SegmentedTrackBar({ segments, pct, note, compact = false }: {
+export default function SegmentedTrackBar({ segments, pct, note, compact = false, fluid = false }: {
   segments: Segment[]; pct?: number; note?: string; compact?: boolean;
+  /** 1.23.0: 모바일 과제 머리처럼 남는 폭을 모두 쓰는 경우 */
+  fluid?: boolean;
 }) {
   if (!segments.length) return <span className="mono text-zinc-400">-</span>;
   return (
-    <div className="flex min-w-0 items-center gap-3">
-      <div className={`seg-wrap flex gap-[2px] ${compact ? "w-24" : "w-36"}`} role="img"
+    <div className={`flex min-w-0 items-center gap-3 ${fluid ? "w-full" : ""}`}>
+      <div className={`seg-wrap flex gap-[2px] ${fluid ? "min-w-0 flex-1" : compact ? "w-24" : "w-36"}`} role="img"
         aria-label={segments.map((s) => `${s.label} ${LABEL[s.status]}`).join(", ")}>
         {segments.map((s, i) => (
           <div key={s.key} title={segmentTip(s)} style={{ animationDelay: `${i * 70}ms` }}

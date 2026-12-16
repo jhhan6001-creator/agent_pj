@@ -267,7 +267,7 @@ p, li, dd { text-wrap: pretty; }
 /* 1.8.0 달력 기간 요약 팝오버 */
 .range-pop { animation: rise var(--t-base) var(--ease-out) both; }
 /* 1.14.0 모달: 떠 있는 패널(그림자 float) · 350ms 등장 */
-.modal-in { animation: pop 350ms var(--ease-out) both; box-shadow: theme("boxShadow.float"); }
+.modal-in { animation: pop var(--dur-modal) var(--ease-out) both; box-shadow: theme("boxShadow.float"); }
 
 /* 토스트: 오른쪽 아래에서 올라오고, 사라질 때 오른쪽으로 빠진다 */
 .toast-in { animation: rise var(--t-enter) var(--ease-out) both; }
@@ -280,7 +280,7 @@ p, li, dd { text-wrap: pretty; }
 /* 1.14.0 새로 들어온 행(새 의견 · 끝난 작업)만 한 번 강조 — 즉시 켜지고 1.2초에 걸쳐 사라진다. 남는 단서는 「새」 글자 */
 /* 1.15.0: 150ms 안에 밝아져(10% 지점) 남은 시간 동안 한 번 옅어진다 */
 @keyframes changed-row { 0% { background-color: transparent; } 10% { background-color: rgb(1 178 186 / 0.14); } 100% { background-color: transparent; } }
-.is-changed { animation: changed-row 1500ms var(--ease-out-soft) both; }
+.is-changed { animation: changed-row 900ms var(--ease-out-soft) both; }
 
 /* 로딩 자리표시 */
 .skel { display: inline-block; border-radius: 6px; background: #1D2438; animation: skel 1.4s var(--ease-in-out) infinite both; }
@@ -364,6 +364,10 @@ button.kpi-cell:hover::after, button.kpi-cell:focus-visible::after { transform: 
 /* Platform 1.7.0 라이브 오피스 → 1.8.1: 배경은 정적 SVG 한 장, 캐릭터는 HTML 층에서 transform 만 바꿔 합성 레이어로 움직인다.
    --u = 무대 폭 / 640 (SVG 좌표 1단위). 화면 밖·숨긴 탭이면 .office-paused 로 모든 반복 애니메이션을 멈춘다. */
 .office-stage { position: relative; isolation: isolate; container-type: inline-size; --u: calc(100cqw / 640); }
+/* 1.23.0: 조명 층은 상태가 바뀔 때만 500ms로 밝기를 바꾼다. 완료 물결은 한 번만 퍼지고 사라진다. */
+.office-light { transition: opacity var(--dur-done) var(--ease-out); }
+.office-done { transform-box: fill-box; transform-origin: center; animation: office-done var(--dur-done) var(--ease-out) both; }
+@keyframes office-done { from { opacity: 0.9; transform: scale(0.6); } to { opacity: 0; transform: scale(1.6); } }
 .office-agent { position: absolute; left: 0; top: 0; width: 0; height: 0; transition: transform 900ms var(--ease-in-out); will-change: transform; }
 .office-bubbles { position: absolute; inset: 0; z-index: 1000; pointer-events: none; }
 .office-bubble-anchor { will-change: auto; }
@@ -439,7 +443,13 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
 .ai-working.is-personal .ai-bar::after { background: linear-gradient(90deg, transparent, #A78BFA, transparent); }
 .ai-working.is-personal .ai-dot { background: #A78BFA; }
 .ai-working.is-wait .ai-dot { background: #F59E0B; }
-.ai-src { display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; font-weight: 600; }
+.ai-src { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 600; }
+/* 1.23.0: 진행 효과는 하나만 — AI 작업 카드 안에서는 아이콘·단계 점이 멈추고 아래 막대만 흐른다.
+   대기(승인·기기 대기) 중에는 막대도 멈추고 호박색으로 사유와 할 일을 적는다. 출처 색(청록·보라)은 상태와 따로 유지한다. */
+.ai-working .ai-glyph .eg-orbit, .ai-working .ai-glyph .eg-core, .ai-working .ai-glyph .pg-pc, .ai-working .ai-glyph .pg-dest { animation: none; }
+.ai-working .ai-glyph.pg-running .pg-packet { animation: none; opacity: 1; transform: translateX(3px); }
+.ai-working .ai-dot { animation: none; }
+.ai-working.is-wait .ai-bar::after { animation: none; width: 100%; opacity: 0.45; }
 @keyframes ai-orbit { to { transform: rotate(360deg); } }
 @keyframes ai-core { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.82); } }
 @keyframes ai-packet { 0% { transform: translateX(0); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { transform: translateX(6px); opacity: 0; } }
@@ -457,6 +467,8 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
   .art-draw > * { stroke-dashoffset: 0 !important; }
   .office-bob, .office-wiggle, .office-dots i { animation: none !important; }
   .office-agent { transition: none !important; }
+  .office-light { transition: none !important; }
+  .office-done { display: none; }
   .ai-bar::after { animation: none !important; width: 100%; opacity: 0.5; }
   .ai-glyph .eg-orbit, .ai-glyph .eg-core, .ai-glyph .pg-pc, .ai-glyph .pg-dest { animation: none !important; }
   .ai-glyph.pg-running .pg-packet { animation: none !important; opacity: 1; transform: translateX(3px); }
@@ -472,7 +484,7 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
 .disclose-inner { min-height: 0; overflow: hidden; }
 .disclose-body { opacity: 0; transform: translateY(calc(-1 * var(--move-menu)));
   transition: opacity var(--dur-menu-out) var(--ease-enter), transform var(--dur-menu-out) var(--ease-enter); }
-.disclose[data-state="open"] { grid-template-rows: 1fr; transition-duration: var(--dur-menu-in); }
+.disclose[data-state="open"] { grid-template-rows: 1fr; transition-duration: var(--dur-expand); }
 .disclose[data-state="open"] .disclose-body { opacity: 1; transform: none; transition-duration: var(--dur-menu-in); }
 .disclose-chevron { transition: transform var(--dur-fast) var(--ease-enter); }
 

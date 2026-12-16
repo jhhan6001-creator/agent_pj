@@ -119,7 +119,7 @@ export function FieldCapture({ open, onClose, projects, toast, onDone, defaultPr
             {photos.map((x) => (
               <li key={x.id} className="relative">
                 <img src={x.data} alt={`${x.name} 미리보기`} className="h-24 w-full border border-line object-cover" />
-                <span className={`absolute inset-x-0 bottom-0 px-1 py-0.5 text-center text-[10px] ${x.state === "ok" ? "bg-emerald-900/80 text-emerald-200" : x.state === "fail" ? "bg-rose-900/80 text-rose-200" : x.state === "sending" ? "bg-ink-900/80 text-zinc-200" : "bg-ink-900/70 text-zinc-300"}`}
+                <span className={`absolute inset-x-0 bottom-0 px-1 py-0.5 text-center text-meta ${x.state === "ok" ? "bg-emerald-900/80 text-emerald-200" : x.state === "fail" ? "bg-rose-900/80 text-rose-200" : x.state === "sending" ? "bg-ink-900/80 text-zinc-200" : "bg-ink-900/70 text-zinc-300"}`}
                   title={x.error || ""}>
                   {x.state === "ok" ? "저장됨" : x.state === "fail" ? "실패" : x.state === "sending" ? "전송 중" : "대기"}
                 </span>

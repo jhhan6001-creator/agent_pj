@@ -20,6 +20,7 @@ import LivePipeline from "./LivePipeline";
 import { TrackLabel } from "../components/Glyphs";
 import AiWorking from "../components/AiWorking";
 import IdeaRoomPanel from "../components/IdeaRoomPanel";
+import SegmentedTrackBar from "../components/SegmentedTrackBar";
 
 type Sub = "brief" | "spec" | "files" | "flow";
 
@@ -105,7 +106,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     <div className={`space-y-5 ${thumbBar ? "pb-20" : ""}`}>
       {mobile ? (
         <header className="space-y-3">
-          <div className="rounded-2xl border border-white/[0.09] bg-[#101218] p-4 space-y-3">
+          <div className="rounded-2xl border border-white/[0.09] bg-ink-850 p-4 space-y-3">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1 space-y-1">
                 {editName === null ? (
@@ -157,16 +158,12 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
                     {project && <SignalBadge signal={project.signal} />}
                     <span>{step}/{flow.stages.length}단계 · {curStage?.label || "진행 중"}</span>
                   </span>
-                  <span className="inline-flex items-center gap-0.5 text-[11px] text-zinc-400">
+                  <span className="inline-flex items-center gap-0.5 text-meta text-zinc-400">
                     단계 보기<ChevronDown className="h-3.5 w-3.5" />
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.08]">
-                    <div className="h-full rounded-full bg-gradient-to-r from-[#01B2BA] to-[#38BDF8]" style={{ width: `${pct}%` }} />
-                  </div>
-                  <span className="mono text-[11px] text-zinc-300">{pct}%</span>
-                </div>
+                {/* 1.23.0: 데스크톱 표·상세와 같은 단계 막대 · 같은 계산(완료 단계 / 전체 단계, 서버 progress_pct와 동일) */}
+                <SegmentedTrackBar fluid pct={pct} segments={flow.stages.map((st) => ({ key: st.key, label: st.label, status: st.status, artifact_count: st.artifact_count, rejections: 0, reject_reason: "" }))} />
               </button>
             )}
 
@@ -175,7 +172,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               <button
                 type="button"
                 onClick={() => openMobileAiComposer(projectId)}
-                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#01B2BA] to-[#2DD4BF] px-4 text-sm font-bold text-[#041416] shadow-[0_8px_20px_-6px_rgba(1,178,186,0.5)] transition-transform active:scale-[0.98]"
+                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand to-[#2DD4BF] px-4 text-sm font-bold text-[#041416] shadow-[0_8px_20px_-6px_rgba(1,178,186,0.5)] transition-transform active:scale-[0.98]"
               >
                 <Sparkles className="h-4 w-4" />
                 <span>{incubating ? "이 아이디어방에 의견 · AI 초안 실행" : "이 과제에 AI 지시 보내기"}</span>
@@ -261,7 +258,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         : "flex flex-wrap items-center gap-2"}>
         {mobile ? subs.filter((s) => s.show).map((s) => (
           <button key={s.id} onClick={() => setSub(s.id)}
-            className={`min-h-[38px] shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-all active:scale-95 ${curSub === s.id ? "border-[#01B2BA] bg-[#01B2BA]/20 text-[#7CEAEF]" : "border-white/[0.09] bg-[#101218] text-zinc-300"}`}>{s.label}</button>
+            className={`min-h-[38px] shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-all active:scale-95 ${curSub === s.id ? "border-brand bg-brand/20 text-[#7CEAEF]" : "border-white/[0.09] bg-[#101218] text-zinc-300"}`}>{s.label}</button>
         )) : <SegTabs label="과제 화면" value={curSub} onChange={setSub} items={subs.filter((s) => s.show).map((s) => ({ id: s.id, label: s.label }))} />}
         {!mobile && !incubating && can("approve_gates") && (
           <select className="input ml-auto w-48 py-1 text-xs" value={info?.track_type ?? ""} title="트랙 변경 (이후 실행부터 적용)"

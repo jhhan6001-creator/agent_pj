@@ -1,7 +1,7 @@
 // Platform 1.7.0 [캐릭터 꾸미기] — PC 는 모달, 모바일은 바텀 시트
 //  1) 전체 테마 프리셋 4종  2) 에이전트별 색 · 소품 · 표시 별명  3) 개인 아바타(PNG·JPG·GIF·SVG ≤512KB → 64×64 PNG)
 //  저장하면 내 계정(이메일)에만 적용되고 PC·모바일 어디서 접속해도 같게 보인다. 다른 팀원 화면은 바뀌지 않는다.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Upload, X } from "lucide-react";
 import type { AgentLook, OfficePreset, UiPrefs } from "../api/client";
@@ -9,6 +9,7 @@ import { useUiPrefs } from "../hooks/useUiPrefs";
 import MobileBottomSheet from "./MobileBottomSheet";
 import Character from "./office/Character";
 import { ACCESSORY_LABEL, OFFICE_AGENTS, PALETTE, PRESET_LABEL, lookOf, toAvatar } from "./office/agents";
+import { useDialogFocus } from "../hooks/useDialogFocus";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 const PRESETS: OfficePreset[] = ["minimal", "pixel", "mascot", "geometric"];
@@ -112,6 +113,8 @@ export default function CharacterCustomizer({ open, onClose, mobile, toast }: { 
   const { prefs, save } = useUiPrefs();
   const [draft, setDraft] = useState<UiPrefs>(prefs);
   const [busy, setBusy] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef, { enabled: open && !mobile, onEscape: () => { if (!busy) onClose(); } });
   useEffect(() => { if (open) setDraft(prefs); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async () => {
     setBusy(true);
@@ -134,7 +137,7 @@ export default function CharacterCustomizer({ open, onClose, mobile, toast }: { 
   // 사무실 캐릭터 층(z-index)과 섞이지 않도록 body 바로 아래에 띄운다
   return createPortal(
     <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-label="캐릭터 꾸미기" className="modal-in flex max-h-[90vh] w-[760px] max-w-full flex-col border border-line-inspect bg-ink-900">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="캐릭터 꾸미기" className="modal-in flex max-h-[90vh] w-[760px] max-w-full flex-col border border-line-inspect bg-ink-900">
         <div className="flex h-12 shrink-0 items-center border-b border-line px-5">
           <span className="text-base font-semibold text-zinc-100">캐릭터 꾸미기</span>
           <button className="ml-auto rounded-md p-1 text-zinc-400 hover:bg-ink-800" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>

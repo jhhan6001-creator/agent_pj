@@ -54,9 +54,9 @@
 
   /* 1.14.0 모션 토큰 — 즉시~150ms(입력·행·탭) · 150ms(툴팁·상태) · 메뉴 250/150ms · 패널 400/250ms */
   --dur-fast: 150ms;
-  --dur-menu-in: 250ms;
+  --dur-menu-in: 180ms;
   --dur-menu-out: 150ms;
-  --dur-panel-in: 400ms;
+  --dur-panel-in: 270ms;
   --dur-panel-out: 250ms;
   --ease-out-soft: cubic-bezier(0.2, 0, 0, 1);
   /* 1.15.0 — 툴팁 · 상태 아이콘 150ms, 바뀐 행 강조는 150ms 안에 나타나 한 번만 옅어진다.
@@ -104,11 +104,19 @@
   --radius-control: 8px;
   --radius-chip: 6px;
   /* 모션 v2: 즉각 140 · 상태 220 · 등장 280(퇴장 180) · 채움 650 */
-  --dur-tap: 140ms;
+  --dur-tap: 90ms;
   --dur-state: 220ms;
   --dur-enter: 280ms;
   --dur-exit: 180ms;
   --dur-fill: 650ms;
+  /* 1.23.0 모션 단계: 누름 90 · 호버 140 · 탭·드롭다운 180 · 카드 펼침 220 · 모달 240 · 패널 270 · 완료 500 */
+  --dur-press: 90ms;
+  --dur-hover: 140ms;
+  --dur-tab: 180ms;
+  --dur-expand: 220ms;
+  --dur-modal: 240ms;
+  --dur-drawer: 270ms;
+  --dur-done: 500ms;
   --ease-tap: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-state: cubic-bezier(0.16, 1, 0.3, 1);
 

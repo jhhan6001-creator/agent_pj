@@ -3,7 +3,7 @@
 //  ├ 아이소메트릭 연구실(SVG): 5개 구역으로 캐릭터가 부드럽게 이동, 머리 위 말풍선에 현재 작업 1줄
 //  └ 미니 라이브 피드 3줄 · 캐릭터 클릭 → 해당 에이전트 실행 기록
 //  모바일(767px 이하): 컴팩트 캐릭터 스트립. prefers-reduced-motion 이면 이동·호흡 모션 없이 최종 위치만 그린다.
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type RefObject } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactElement, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Palette, X } from "lucide-react";
 import { api, type ExecEvent, type OfficePreset, type Project } from "../api/client";
 import { useUiPrefs } from "../hooks/useUiPrefs";
@@ -195,12 +195,58 @@ const Bubble = memo(function Bubble({ live, row, dx, x, y }: { live: AgentLive; 
   );
 });
 
+// ---------------------------------------------------------------- 1.23.0 2.5D 조명 층
+// 실제 상태가 있는 구역에만 낮은 밝기의 국소 조명을 켠다(작업=책상 조명, 검토=회의 탁자, 조사=자료 서가).
+// 대기 구역은 어둡게 두고, 오류는 조명이 아니라 캐릭터 표시로만 알린다. 사람 수가 늘어도 밝기는 상한을 넘지 않는다.
+const LIGHT: Record<"working" | "review" | "research", { color: string; at: (z: Zone) => [number, number] }> = {
+  working: { color: "#FDE68A", at: (z) => { const [x0, y0, x1] = ZONE_RECT[z]; return iso((x0 + x1) / 2, y0 + 1.7); } },
+  review: { color: "#01B2BA", at: () => iso(3, 6) },
+  research: { color: "#60A5FA", at: (z) => { const [x0, y0, x1] = ZONE_RECT[z]; return iso((x0 + x1) / 2, y0 + 1.2); } },
+};
+export function zoneLights(live: Record<string, AgentLive>): { key: string; zone: Zone; kind: keyof typeof LIGHT; count: number; opacity: number }[] {
+  const acc: Record<string, { zone: Zone; kind: keyof typeof LIGHT; count: number }> = {};
+  for (const l of Object.values(live)) {
+    if (l.state !== "working" && l.state !== "review" && l.state !== "research") continue;
+    const key = `${l.zone}:${l.state}`;
+    (acc[key] ??= { zone: l.zone, kind: l.state, count: 0 }).count += 1;
+  }
+  return Object.entries(acc).map(([key, v]) => ({ key, ...v, opacity: Math.min(0.2, 0.11 + 0.03 * (v.count - 1)) }));
+}
+const OfficeLights = memo(function OfficeLights({ lights, scope }: { lights: ReturnType<typeof zoneLights>; scope: string }) {
+  return (
+    <svg viewBox="0 0 640 340" className="office-lights pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
+      <defs>
+        {(Object.keys(LIGHT) as (keyof typeof LIGHT)[]).map((k) => (
+          <radialGradient key={k} id={`${scope}-lt-${k}`}>
+            <stop offset="0" stopColor={LIGHT[k].color} stopOpacity="1" />
+            <stop offset="0.55" stopColor={LIGHT[k].color} stopOpacity="0.35" />
+            <stop offset="1" stopColor={LIGHT[k].color} stopOpacity="0" />
+          </radialGradient>
+        ))}
+      </defs>
+      {lights.map((l) => {
+        const [cx, cy] = LIGHT[l.kind].at(l.zone);
+        return <ellipse key={l.key} className="office-light" cx={cx} cy={cy} rx={l.kind === "review" ? 70 : 58} ry={l.kind === "review" ? 30 : 25}
+          fill={`url(#${scope}-lt-${l.kind})`} style={{ opacity: l.opacity }} />;
+      })}
+    </svg>
+  );
+});
+
 /** 캐릭터 한 명. 위치 이동은 바깥 div 의 transform(합성 레이어)만 바꾼다 */
-const AgentSprite = memo(function AgentSprite({ meta, x, y, live, selected, preset, color, accessory, nickname, avatar, onSelect }: {
+const AgentSprite = memo(function AgentSprite({ meta, x, y, live, selected, preset, color, accessory, nickname, avatar, onSelect, scope }: {
   meta: AgentMeta; x: number; y: number; live: AgentLive; selected: boolean; preset: OfficePreset;
-  color: string; accessory: string; nickname: string; avatar: string; onSelect: (id: string) => void;
+  color: string; accessory: string; nickname: string; avatar: string; onSelect: (id: string) => void; scope: string;
 }) {
   const name = nickname || meta.label;
+  // 1.23.0: 실제로 작업 → 통과(passed)로 바뀐 순간에만 한 번 완료 물결. 첫 표시·새로 불러오기·시간 경과로 쉬게 된 경우는 없다.
+  const prevState = useRef(live.state);
+  const [done, setDone] = useState(0);
+  useEffect(() => {
+    const p = prevState.current;
+    prevState.current = live.state;
+    if (live.state === "idle" && live.status === "passed" && (p === "working" || p === "review" || p === "research")) setDone((k) => k + 1);
+  }, [live.state, live.status]);
   const motion = live.state === "idle" || live.state === "error" ? "" : "office-bob";
   return (
     <div className="office-agent" style={{ transform: `translate3d(calc(${x.toFixed(1)} * var(--u)), calc(${y.toFixed(1)} * var(--u)), 0)`, zIndex: Math.round(y) }}>
@@ -209,8 +255,9 @@ const AgentSprite = memo(function AgentSprite({ meta, x, y, live, selected, pres
         title={`${name} (${meta.en}) · ${meta.outfit.desc} · ${STATE_LABEL[live.state]}${live.message ? ` · ${live.message}` : ""}`}>
         <svg viewBox="-26 -50 52 66" className="h-full w-full overflow-visible" aria-hidden>
           {selected && <ellipse cx={0} cy={0} rx={15} ry={6} fill="none" stroke="#01B2BA" strokeWidth={1.2} />}
-          <g className={motion}><Character meta={meta} preset={preset} color={color} accessory={accessory} avatar={avatar} state={live.state} uid={meta.id} animate /></g>
-          <text y={12} fontSize={9} textAnchor="middle" fill={live.state === "idle" ? "#71717A" : "#D4D4D8"} className="select-none">{short(name, 7)}</text>
+          {done > 0 && <ellipse key={done} className="office-done" cx={0} cy={0} rx={16} ry={6.5} fill="none" stroke="#73B956" strokeWidth={1.4} />}
+          <g className={motion}><Character meta={meta} preset={preset} color={color} accessory={accessory} avatar={avatar} state={live.state} uid={`${scope}-${meta.id}`} animate /></g>
+          <text y={12} fontSize={10} textAnchor="middle" fill={live.state === "idle" ? "#71717A" : "#D4D4D8"} className="select-none">{short(name, 7)}</text>
         </svg>
       </button>
     </div>
@@ -262,6 +309,8 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
   const [now, setNow] = useState(Date.now());
   const [sel, setSel] = useState("");
   const [custom, setCustom] = useState(false);
+  // 1.23.0: 한 화면에 사무실이 둘 이상 그려져도 SVG id(그라데이션·아바타 자르기)가 겹치지 않도록 범위를 붙인다
+  const scope = `o${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   useEffect(() => { api.recentEvents(80).then((r) => setSeed(r)).catch(() => undefined); }, [tick]);
   const stageRef = useRef<HTMLDivElement>(null);
   const awake = useAwake(stageRef);
@@ -291,6 +340,7 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
     return next;
   }, [events, now]);
   const counts = countStates(live);
+  const lights = useMemo(() => zoneLights(live), [live]);
   const names = useMemo(() => Object.fromEntries(projects.map((p) => [p.project_id, p.project_name])), [projects]);
   const feed = events.filter((e) => officeAgentOf(e.agent_id) && e.message).slice(-3).reverse();
   const collapsed = prefs.office_collapsed;
@@ -376,7 +426,7 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
               <button key={a.id} role="listitem" onClick={() => setSel(a.id)}
                 className="flex w-[9.5rem] shrink-0 snap-start items-center gap-2 border-r border-line px-3 py-2 text-left active:bg-press">
                 <svg viewBox="-18 -46 36 50" width={34} height={46} aria-hidden className="shrink-0">
-                  <Character meta={a} preset={prefs.preset} {...look} state={l.state} uid={`m-${a.id}`} />
+                  <Character meta={a} preset={prefs.preset} {...look} state={l.state} uid={`${scope}-m-${a.id}`} />
                 </svg>
                 <span className="min-w-0">
                   <span className="flex items-center gap-1 text-sm text-zinc-100"><StatusMark shape={STATE_MARK[l.state].shape} className={STATE_MARK[l.state].cls} />{look.nickname || a.label}</span>
@@ -395,11 +445,12 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
             <div ref={stageRef} className={`office-stage mx-auto max-w-[716px] ${awake ? "" : "office-paused"}`}
               role="group" aria-label={`에이전트 ${OFFICE_AGENTS.length}명: ${ORDER.map((s) => `${STATE_LABEL[s]} ${counts[s]}`).join(", ")}`}>
               <svg viewBox="0 0 640 340" className="block h-auto w-full" aria-hidden><OfficeScene /></svg>
+              <OfficeLights lights={lights} scope={scope} />
               {OFFICE_AGENTS.map((a) => {
                 const [x, y] = positions[a.id];
                 const look = lookOf(a, prefs.agents[a.id]);
                 return <AgentSprite key={a.id} meta={a} x={x} y={y} live={live[a.id]} selected={sel === a.id}
-                  preset={prefs.preset} color={look.color} accessory={look.accessory} nickname={look.nickname} avatar={look.avatar} onSelect={onSelect} />;
+                  preset={prefs.preset} color={look.color} accessory={look.accessory} nickname={look.nickname} avatar={look.avatar} onSelect={onSelect} scope={scope} />;
               })}
               {/* 말풍선은 캐릭터 위 별도 층 — 앞줄 캐릭터에 가려지지 않는다 */}
               <div className="office-bubbles">

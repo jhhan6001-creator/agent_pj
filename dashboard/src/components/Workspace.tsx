@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { Brief, Evidence, Flow, StageStatus, TrackInfo } from "../api/client";
 import { GradeMark } from "./ui";
 import { TrackLabel } from "./Glyphs";
+import { quantDelta, quantText, UNMEASURED } from "../lib/measure";
 
 const STEP_TONE: Record<StageStatus, { num: string; label: string; hint: string }> = {
   // 1.16.0: 완료 = Teal 그라데이션 원 · 현재 = Teal 펄스 링 · 보완 = 코랄 링 · 승인 대기 = 호박 링 (색 + 글자로 함께 알림)
@@ -94,9 +95,9 @@ export function BriefView({ brief, tracks }: { brief: Brief; tracks: TrackInfo[]
                   {w.name} {w.discipline && <span className="text-zinc-400">· {w.discipline}</span>}
                 </div>
                 <div className="relative h-4 rounded-full bg-ink-800 sm:rounded-sm">
-                  <div className="absolute top-0 h-4 rounded-full bg-[#01B2BA]/60 sm:rounded-sm sm:bg-zinc-500/70"
+                  <div className="absolute top-0 h-4 rounded-full bg-brand/60 sm:rounded-sm sm:bg-zinc-500/70"
                     style={{ left: `${((start - 1) / weeks) * 100}%`, width: `${(dur / weeks) * 100}%` }} />
-                  <span className="num absolute right-1.5 top-0 text-[11px] leading-4 text-zinc-300">W{start}–{start + dur - 1}</span>
+                  <span className="num absolute right-1.5 top-0 text-meta leading-4 text-zinc-300">W{start}–{start + dur - 1}</span>
                 </div>
               </div>
             );
@@ -142,11 +143,14 @@ function RevisionMark({ e, onDecide }: { e: Evidence; onDecide?: (revisionId: st
   const r = e.revision;
   if (e.superseded_by) return <div className="mt-0.5 text-xs text-zinc-500">이전 값 · 정정본으로 대체됨</div>;
   if (!r || !r.is_new) return null;
-  if (r.status === "correction") return <div className="mt-0.5 text-xs text-amber-300">정정본 · 이전 {r.prev_quant || "값 없음"} → {r.new_quant || "값 없음"}</div>;
+  // 1.23.0: 빈 값은 「미측정」, 같은 단위의 숫자 하나끼리일 때만 변화량을 덧붙인다
+  const delta = quantDelta(r.prev_quant, r.new_quant);
+  const change = <><span className="num">{quantText(r.prev_quant)}</span> → <span className="num">{quantText(r.new_quant)}</span>{delta && <span className="num ml-1 text-zinc-300">({delta})</span>}</>;
+  if (r.status === "correction") return <div className="mt-0.5 text-xs text-amber-300">정정본 · 이전 {change}</div>;
   if (r.status === "separate") return <div className="mt-0.5 text-xs text-zinc-400">별도 측정 · 이전 자료와 함께 유지</div>;
   return (
     <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-amber-200">
-      <span>같은 이름의 이전 자료가 있습니다 ({r.prev_quant || "값 없음"} → {r.new_quant || "값 없음"})</span>
+      <span>같은 이름의 이전 자료가 있습니다 ({change})</span>
       {onDecide && (
         <>
           <button className="btn-ghost py-0.5 text-xs" onClick={() => onDecide(r.id, "correction")}>이전 결과 정정</button>
@@ -192,7 +196,7 @@ export function EvidenceTable({ items, showProject = false, onOpenProject, onDec
                 {e.verifier_note && <div className="mt-0.5 text-xs text-amber-300/80">{e.verifier_note}</div>}
                 <RevisionMark e={e} onDecide={onDecide} />
               </td>
-              <td className="td num whitespace-nowrap text-sm text-zinc-300" data-label="정량 값">{e.quantitative_data || "-"}</td>
+              <td className={`td num whitespace-nowrap text-sm ${e.quantitative_data?.trim() ? "text-zinc-300" : "text-zinc-500"}`} data-label="정량 값">{e.quantitative_data?.trim() ? e.quantitative_data : <span title="측정값이 기록되지 않았습니다(0과 다름)">{UNMEASURED}</span>}</td>
               <td className="td max-w-[260px] text-xs text-zinc-400" data-label="출처">
                 <div className="text-xs text-zinc-400">{SOURCE_LABEL[e.source_type] ?? e.source_type}{e.sub_agent ? ` · ${SUB_LABEL[e.sub_agent] ?? e.sub_agent}` : ""}</div>
                 <div className="truncate"><SourceRef e={e} /></div>

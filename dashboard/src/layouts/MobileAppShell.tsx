@@ -30,11 +30,11 @@ function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
   const row = (p: Project, hollow = false) => (
     <button key={p.project_id} onClick={() => { onClose(); go({ page: "project", id: p.project_id }); }}
       className={`flex min-h-[54px] w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-transform active:scale-[0.98] ${
-        current === p.project_id ? "border border-[#01B2BA]/40 bg-[#01B2BA]/12" : "bg-white/[0.02] active:bg-white/[0.07]"}`}>
+        current === p.project_id ? "border border-brand/40 bg-brand/12" : "bg-white/[0.02] active:bg-white/[0.07]"}`}>
       <ProjectAiMark p={p} hollow={hollow} />
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 break-keep text-[0.95rem] font-medium leading-snug text-zinc-100">{p.project_name}</span>
-        {p.project_code && <span className="mono mt-0.5 block text-[11px] text-zinc-400">{p.project_code}</span>}
+        {p.project_code && <span className="mono mt-0.5 block text-meta text-zinc-400">{p.project_code}</span>}
       </span>
       {!!p.bottleneck_count && <BottleneckMark red={p.bottleneck_alert === "red"} title={p.bottleneck_tag} />}
     </button>
@@ -169,7 +169,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           type="button"
           aria-label="AI에게 바로 지시하기"
           onClick={() => openAiSheet(projectId)}
-          className="mobile-ai-fab fixed right-4 z-30 inline-flex h-12 items-center gap-1.5 rounded-full bg-gradient-to-tr from-[#01B2BA] to-[#2DD4BF] px-4 text-sm font-bold text-[#041416] shadow-[0_10px_28px_-4px_rgba(1,178,186,0.6)] transition-transform duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-95"
+          className="mobile-ai-fab fixed right-4 z-30 inline-flex h-12 items-center gap-1.5 rounded-full bg-gradient-to-tr from-brand to-[#2DD4BF] px-4 text-sm font-bold text-[#041416] shadow-[0_10px_28px_-4px_rgba(1,178,186,0.6)] transition-transform duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-95"
           style={{ bottom: "calc(var(--tabbar-h) + 0.9rem)" }}
         >
           <Sparkles className="h-4 w-4" />
@@ -183,7 +183,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           {shown.some((x) => x.on) && (
             <span
               aria-hidden
-              className="pointer-events-none absolute inset-y-1.5 left-2 rounded-2xl bg-[#01B2BA]/14 ring-1 ring-[#01B2BA]/30 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
+              className="pointer-events-none absolute inset-y-1.5 left-2 rounded-2xl bg-brand/14 ring-1 ring-brand/30 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
               style={{
                 width: `calc((100% - 1rem) / ${shown.length})`,
                 transform: `translateX(${activeTabIdx * 100}%)`,
@@ -193,7 +193,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           {shown.map(({ r, label, icon: Icon, on }) => (
             <button key={label} onClick={() => { try { navigator.vibrate?.(5); } catch { /* ignore */ } go(r); }}
               aria-current={on ? "page" : undefined}
-              className={`relative z-10 flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] transition-colors active:scale-95 ${
+              className={`relative z-10 flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-meta transition-colors active:scale-95 ${
                 on ? "text-[#5EEAD4]" : "text-zinc-400"}`}>
               <Icon className={`h-[19px] w-[19px] transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] ${on ? "-translate-y-0.5 scale-105" : ""}`} />
               <span className={on ? "font-bold text-zinc-50" : "font-medium"}>{label}</span>

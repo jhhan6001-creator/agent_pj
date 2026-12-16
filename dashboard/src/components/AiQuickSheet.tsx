@@ -62,7 +62,7 @@ export default function AiQuickSheet({ onOpenFull, compact = false, connected = 
         {!compact && (
           <span className="max-w-[5.5rem] truncate">{view.kind === "online" || view.kind === "offline" ? view.host : view.kind === "none" ? "PC 없음" : view.kind === "expired" ? "세션 만료" : view.kind === "loading" ? "…" : view.kind === "forbidden" ? "권한 없음" : "확인"}</span>
         )}
-        {compact && mock && <span className="text-[10px] text-amber-300">모의</span>}
+        {compact && mock && <span className="text-meta text-amber-300">모의</span>}
       </button>
       <MobileBottomSheet open={open} onClose={() => setOpen(false)} title="내 AI 연결" kicker="빠른 확인">
         <div className="divide-y divide-line">

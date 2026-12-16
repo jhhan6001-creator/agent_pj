@@ -24,7 +24,7 @@ export interface MobileTactileCardProps {
 
 const TONE_RING: Record<NonNullable<MobileTactileCardProps["tone"]>, string> = {
   default: "border-white/[0.08] bg-[#101218]/90",
-  active: "border-[#01B2BA]/40 bg-gradient-to-br from-[#0F1B1E]/95 to-[#101218]/95 shadow-[0_8px_28px_-12px_rgba(1,178,186,0.28)]",
+  active: "border-brand/40 bg-gradient-to-br from-[#0F1B1E]/95 to-[#101218]/95 shadow-[0_8px_28px_-12px_rgba(1,178,186,0.28)]",
   warn: "border-amber-500/35 bg-gradient-to-br from-[#1C160C]/95 to-[#101218]/95",
   danger: "border-rose-500/40 bg-gradient-to-br from-[#1E1014]/95 to-[#101218]/95",
 };
@@ -126,7 +126,7 @@ export function MobileTactileCard({
           <div className="mt-3 flex items-center gap-2.5">
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.07]">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-[#01B2BA] to-[#38BDF8] transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
+                className="h-full rounded-full bg-gradient-to-r from-brand to-[#38BDF8] transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
                 style={{ width: `${clampedPct}%` }}
               />
             </div>

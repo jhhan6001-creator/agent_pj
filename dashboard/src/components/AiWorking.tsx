@@ -5,10 +5,13 @@
 //  - 얇은 진행 막대(끝을 모르는 작업이라 흐르는 막대)
 // 1.12.0: 누가 일하는지 먼저 보여 준다. 「AX 코어 엔진」(청록 · 궤도 모양) / 「내 AI · GPT · PC 이름」(보라 · PC 신호 모양).
 //  내 PC에서 실행 승인을 기다리면 제목 · 막대가 호박색으로 바뀌고 무엇을 눌러야 하는지 적는다.
+// 1.23.0: 출처 표시에서 PC 이름을 뺀다(「내 AI · GPT」 + 제공자 로고). 출처 색은 상태와 따로 유지하고,
+//  상태는 제목·막대·「대기」 표시로만 알린다. 움직이는 효과는 아래 막대 하나뿐이며 대기 중에는 멈춘다.
 import { useEffect, useMemo, useState } from "react";
 import type { BusEvent } from "../api/client";
 import { engineFor, personalFor, useAiActivity } from "../lib/aiActivity";
-import { ENGINE_COLOR, EngineGlyph, PERSONAL_COLOR, PersonalGlyph, WAIT_COLOR, providerName } from "./AiSignals";
+import { ENGINE_COLOR, EngineGlyph, PERSONAL_COLOR, PersonalGlyph, providerName } from "./AiSignals";
+import { ProviderMark, providerKey } from "./ProviderMark";
 
 /** 진행 메시지에서 이모지 · [태그] 를 걷어 사람이 읽는 문장만 남긴다 (순수 함수) */
 export function cleanStep(msg = ""): string {
@@ -18,6 +21,12 @@ export function cleanStep(msg = ""): string {
     .replace(/\*/g, "")
     .replace(/\.{3}$|…$/, "")
     .trim();
+}
+
+/** 출처 한 줄 (순수 함수) — PC 이름 없이 「내 AI · GPT」 / 「홍길동님의 개인 AI」 / 「AX 코어 엔진 · 분석 담당」 */
+export function sourceLabel({ personal, who = "", provider = "", agent = "" }: { personal: boolean; who?: string; provider?: string; agent?: string }): string {
+  if (personal) return who ? `${who}님의 개인 AI` : `내 AI${provider ? ` · ${providerName(provider)}` : ""}`;
+  return `AX 코어 엔진${agent ? ` · ${agent} 담당` : ""}`;
 }
 
 const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
@@ -49,9 +58,9 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
   }, [events, projectId, since]);
   const elapsed = Math.max(0, Math.round((now - since) / 1000));
   const current = steps[steps.length - 1];
-  const srcLabel = personal
-    ? who ? `${who}님의 개인 AI · 그분 PC에서 실행` : `내 AI${mine ? ` · ${providerName(mine.provider)}${mine.pc ? ` · ${mine.pc}` : ""}` : " · 내 PC"}`
-    : `AX 코어 엔진${eng?.agent ? ` · ${eng.agent} 담당` : ""}`;
+  // 출처: 누구의 AI인지와 어떤 모델인지만. 기기(PC) 이름은 화면에 드러내지 않는다.
+  const srcLabel = sourceLabel({ personal, who, provider: mine?.provider, agent: eng?.agent });
+  const logo = personal && !who && mine?.provider && providerKey(mine.provider) ? mine.provider : "";
   const shown = queued ? "켜진 내 기기를 기다리는 중" : wait ? "Connect에 요청 전달 중" : title;
   const sub = queued ? "내 PC 중 한 대에서 RD-AX Connect를 켜면 이어서 처리합니다. 급하면 내 AI 연결 › 내 PC에서 ‘팀 엔진으로 실행’을 누르세요."
     : wait ? "수동 모드에서 실행 승인을 기다리는 중이면 PC의 Connect 알림을 확인하세요." : current || hint || "AI가 작업을 시작했습니다";
@@ -65,8 +74,12 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
           {personal ? <PersonalGlyph size={28} state={mine?.state ?? "running"} /> : <EngineGlyph size={28} agentColor={eng?.color} />}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="ai-src truncate" style={{ color: wait ? WAIT_COLOR : personal ? PERSONAL_COLOR : ENGINE_COLOR }}>{srcLabel}</div>
-          <div className={`truncate text-sm font-semibold ${wait ? "text-amber-200" : "ai-shimmer"}`}>{shown}</div>
+          <div className="ai-src max-w-full" style={{ color: personal ? PERSONAL_COLOR : ENGINE_COLOR }}>
+            {logo && <ProviderMark provider={logo} size={14} />}
+            <span className="truncate">{srcLabel}</span>
+            {wait && <span className="shrink-0 rounded border border-amber-400/40 bg-amber-500/10 px-1.5 text-meta font-semibold text-amber-200">대기</span>}
+          </div>
+          <div className={`truncate text-sm font-semibold ${wait ? "text-amber-200" : "text-zinc-50"}`}>{shown}</div>
           <div className={`text-xs ${wait ? "text-amber-300/90" : "truncate text-zinc-400"}`}>{tidy(sub)}</div>
         </div>
         <span className="mono shrink-0 text-xs tabular-nums text-zinc-400" aria-label={`${elapsed}초 경과`}>{mmss(elapsed)}</span>
@@ -77,7 +90,7 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
             const last = i === steps.length - 1;
             return (
               <li key={i + s} className={`flex items-start gap-2 ${last ? "text-zinc-200" : "text-zinc-500"}`}>
-                <span className="mt-0.5 w-3 shrink-0 text-center" aria-hidden>{last ? <span className="ai-dot" /> : "✓"}</span>
+                <span className="mt-0.5 w-3 shrink-0 text-center" aria-hidden>{last ? <span className="ai-dot" /> : "✓"}</span>{/* 점은 멈춘 표지 — 움직임은 아래 막대 하나 */}
                 <span className="min-w-0 flex-1 truncate">{tidy(s)}</span>
               </li>
             );

@@ -1,9 +1,10 @@
 // v0.8 웹 구독 팀원 폴백 — [요약 복사] / [외부 작업 결과 붙여넣기 & 커밋]
 // MCP 를 못 쓰는 웹 UI(일반 ChatGPT 웹 등)만 쓰는 팀원용. 결과는 Blackboard 산출물 + 대시보드 + Slack 에 반영된다.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ClipboardCopy, Upload, X } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { useDialogFocus } from "../hooks/useDialogFocus";
 
 const STAGES = [["research", "리서치"], ["business", "사업·시장"], ["prd", "기획(PRD)"], ["hw", "회로(HW)"], ["fw", "펌웨어(FW)"],
   ["me", "기구(ME)"], ["wbs", "일정(WBS)"], ["detail", "기타"]];
@@ -22,6 +23,8 @@ export default function ExternalWorkBar({ projectId, toast, onCommitted }: {
   const { can } = useAuth();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef, { enabled: open, onEscape: () => { if (!busy) setOpen(false); } });
   const [f, setF] = useState({ stage: "research", title: "", content: "", client: "ChatGPT 웹", slack: true });
 
   // 1.11.0: 외부 채팅 바로가기 버튼은 없앴다. 아이디어방은 내 AI(개인 구독)로 앱 안에서 정리 · 제안서를 쓴다.
@@ -55,7 +58,7 @@ export default function ExternalWorkBar({ projectId, toast, onCommitted }: {
       </div>
       {open && (
         <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6">
-          <div role="dialog" aria-label="외부 작업 결과 커밋" className="modal-in flex max-h-[90vh] w-[720px] max-w-full flex-col border border-line-inspect bg-ink-900">
+          <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="외부 작업 결과 커밋" className="modal-in flex max-h-[90vh] w-[720px] max-w-full flex-col border border-line-inspect bg-ink-900">
             <div className="flex h-12 items-center border-b border-line px-5">
               <span className="text-xs font-medium text-zinc-100">AX에 결과 가져오기</span>
               <button className="ml-auto rounded-md p-1 text-zinc-400 hover:bg-ink-800" onClick={() => setOpen(false)} aria-label="닫기"><X className="h-4 w-4" /></button>

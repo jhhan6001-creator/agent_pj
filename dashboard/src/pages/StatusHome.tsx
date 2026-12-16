@@ -40,6 +40,7 @@ import DecisionDeck from "../components/DecisionDeck";
 import { EngineGlyph } from "../components/AiSignals";
 import DailyBriefingCard from "../components/DailyBriefingCard";
 import { SpotlightCard } from "../components/fx/SpotlightCard";
+import { useDialogFocus } from "../hooks/useDialogFocus";
 
 // 1.16.0 KPI 벤토 타일: 독립된 12px 둥근 스포트라이트 카드. 라벨 13px → 큰 모노 숫자(34px) → 보조 칩.
 //   주의 상태(승인 대기 · 빨간 병목)면 위쪽 2px 코랄/호박 그라데이션 선이 켜진다
@@ -66,13 +67,15 @@ function NewIdeaModal({ onClose, onCreated, toast }: {
 }) {
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef, { onEscape: onClose });
   const save = async () => {
     try { const r = await api.newIdea(name.trim(), note.trim()); toast("아이디어방을 열었습니다.", "ok"); onCreated(r.project_id); }
     catch (e: any) { toast(e.message, "err"); }
   };
   return (
     <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-label="새 아이디어방" className="modal-in w-[520px] max-w-full overflow-hidden rounded-2xl border border-white/[0.1] bg-ink-700">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="새 아이디어방" className="modal-in w-[520px] max-w-full overflow-hidden rounded-2xl border border-white/[0.1] bg-ink-700">
         <div className="flex h-14 items-center border-b border-white/[0.06] px-5">
           <span className="t-card">새 아이디어방</span>
           <button className="ml-auto rounded-lg p-1.5 text-zinc-400 hover:bg-white/[0.06]" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>

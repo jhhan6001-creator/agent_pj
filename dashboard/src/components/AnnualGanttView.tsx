@@ -10,6 +10,7 @@ import { api, type AnnualPlan, type AnnualRow, type ProjectSegments } from "../a
 import AdaptiveInspector from "./AdaptiveInspector";
 import { TrackIcon } from "./Glyphs";
 import { OwnerSelect, personName, stampText, useTeamPeople } from "./People";
+import { bottleneckSpan } from "../lib/measure";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 type Filter = "" | "active" | "done" | "delayed";
@@ -218,7 +219,7 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
                     const bs = barSpan(b.start, b.end, year);
                     if (bs.left >= 100 || (b.end < `${year}-01-01`)) return null;
                     return <span key={b.id} className={`pointer-events-none absolute top-1/2 h-4 -translate-y-1/2 border ${b.alert === "red" ? "gantt-hatch-red border-danger" : "gantt-hatch-amber border-warn"} ${b.open ? "" : "opacity-50"}`}
-                      style={{ left: `${bs.left}%`, width: `${bs.width}%` }} title={`병목: ${b.title}`} aria-hidden />;
+                      style={{ left: `${bs.left}%`, width: `${bs.width}%` }} title={`병목: ${b.title}${plan ? ` · ${bottleneckSpan(b, plan.today)}` : ""}`} aria-hidden />;
                   })}
                   {r.milestones.filter((m) => m.date.startsWith(String(year))).map((m) => (
                     <span key={m.id || m.date + m.title} className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-zinc-100"
@@ -270,8 +271,9 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
               <div>
                 <div className="label">병목·지연 ({sel.bottlenecks.length})</div>
                 <ul className="divide-y divide-line border-y border-line">{sel.bottlenecks.map((b) => (
-                  <li key={b.id} className="flex items-center gap-2 py-1.5"><span className="mono w-44 shrink-0 text-zinc-400">{b.start} ~ {b.end}</span>
-                    <span className={`min-w-0 flex-1 ${b.open ? "text-amber-200" : "text-zinc-500"}`}>{b.title}{b.open ? "" : " (해소)"}</span></li>))}</ul>
+                  <li key={b.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5"><span className="mono w-44 shrink-0 text-zinc-400">{b.start} ~ {b.end}</span>
+                    <span className={`min-w-0 flex-1 ${b.open ? "text-amber-200" : "text-zinc-500"}`}>{b.title}{b.open ? "" : " (해소)"}</span>
+                    {plan && <span className={`num shrink-0 text-meta ${b.open ? "text-amber-300" : "text-zinc-500"}`}>{bottleneckSpan(b, plan.today)}</span>}</li>))}</ul>
               </div>
             )}
           </div>

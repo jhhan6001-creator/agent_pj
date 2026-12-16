@@ -14,7 +14,7 @@ export const startsAtEdge = (x: number, width: number = typeof window === "undef
 
 export interface SwipeAction { label: string; tone?: "ok" | "warn" | "info"; run: () => void }
 const TONE: Record<string, string> = {
-  ok: "bg-gradient-to-r from-[#01B2BA] to-[#2DD4BF] text-[#021314]",
+  ok: "bg-gradient-to-r from-brand to-[#2DD4BF] text-[#021314]",
   warn: "bg-gradient-to-l from-amber-500 to-amber-400 text-[#1A1003]",
   info: "bg-gradient-to-r from-emerald-500 to-teal-400 text-[#041416]",
 };
@@ -179,13 +179,13 @@ export function UndoProvider({ children, onError, onDone }: {
             const leftMs = Math.max(0, it.until - Date.now());
             const pct = Math.max(0, Math.min(100, (leftMs / UNDO_MS) * 100));
             return (
-              <div key={it.key} className="relative flex min-h-[50px] items-center gap-3 overflow-hidden rounded-2xl border border-[#01B2BA]/40 bg-[#11151E]/95 pl-4 pr-2 text-sm text-zinc-100 shadow-2xl backdrop-blur-xl">
+              <div key={it.key} className="relative flex min-h-[50px] items-center gap-3 overflow-hidden rounded-2xl border border-brand/40 bg-[#11151E]/95 pl-4 pr-2 text-sm text-zinc-100 shadow-2xl backdrop-blur-xl">
                 <span className="min-w-0 flex-1 truncate font-medium">{it.label}</span>
                 <span className="mono shrink-0 text-xs text-zinc-400">{Math.ceil(leftMs / 1000)}s</span>
                 <button className="touch shrink-0 rounded-xl bg-white/[0.1] px-3 py-1.5 text-xs font-bold text-[#7CEAEF] active:scale-95" onClick={() => undo(it.key)}>
                   실행 취소
                 </button>
-                <span aria-hidden className="absolute inset-x-0 bottom-0 h-[2px] bg-[#01B2BA]/75 transition-[width] duration-200" style={{ width: `${pct}%` }} />
+                <span aria-hidden className="absolute inset-x-0 bottom-0 h-[2px] bg-brand/75 transition-[width] duration-200" style={{ width: `${pct}%` }} />
               </div>
             );
           })}

@@ -34,7 +34,7 @@ export function SegTabs<T extends string>({ items, value, onChange, label, class
             disabled={it.disabled} onClick={() => onChange(it.id)}
             className={`seg ${grow ? "flex-1" : ""} ${size === "sm" ? "px-2.5 py-1 text-xs" : ""} ${on ? "font-semibold text-zinc-50" : ""}`}>
             {on && <m.span layoutId={`seg-${uid}`} className="seg-pill" aria-hidden
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }} />}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }} />}
             <span className="relative z-[1] inline-flex items-center justify-center gap-1.5">{it.label}{it.badge}</span>
           </button>
         );

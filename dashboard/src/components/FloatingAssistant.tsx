@@ -4,6 +4,7 @@ import { ArrowRight, Bot, Mail, Send, Sparkles, X } from "lucide-react";
 import { api, type NextActionItem } from "../api/client";
 import type { Route } from "../layouts/AppShell";
 import MailDraftModal, { type MailDraftInit } from "./MailDraftModal";
+import { useDialogFocus } from "../hooks/useDialogFocus";
 
 export default function FloatingAssistant({
   route,
@@ -32,6 +33,9 @@ export default function FloatingAssistant({
   const [askText, setAskText] = useState("");
   const lastTeasedKey = useRef("");
   const teaserTimer = useRef<number | undefined>(undefined);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // 1.23.0: 비모달 카드 — 포커스 가두기 없이, 열 때 카드로 이동하고 닫으면 연 버튼으로 돌아간다
+  useDialogFocus(dialogRef, { enabled: open && !mailInit, trap: false, onEscape: () => setOpen(false) });
 
   const load = useCallback(() => {
     api.nextActions(projectId, 3, routeName)
@@ -151,17 +155,18 @@ export default function FloatingAssistant({
         {/* 확장된 플로팅 비서 카드 */}
         {open && (
           <div
+            ref={dialogRef}
             role="dialog"
             aria-label="AI 다음 작업 비서"
-            className="pointer-events-auto w-[min(92vw,390px)] overflow-hidden rounded-2xl border border-[#01B2BA]/40 bg-[#0D1118]/95 shadow-[0_18px_50px_rgba(0,0,0,0.65)] backdrop-blur-xl"
+            className="pointer-events-auto w-[min(92vw,390px)] overflow-hidden rounded-2xl border border-brand/40 bg-[#0D1118]/95 shadow-[0_18px_50px_rgba(0,0,0,0.65)] backdrop-blur-xl"
           >
-            <div className="flex items-center gap-2 border-b border-white/[0.08] bg-gradient-to-r from-[#01B2BA]/15 to-transparent px-4 py-3">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#01B2BA]/25 text-[#5EEAD4]">
+            <div className="flex items-center gap-2 border-b border-white/[0.08] bg-gradient-to-r from-brand/15 to-transparent px-4 py-3">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand/25 text-brand-ink">
                 <Sparkles className="h-4 w-4" />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-bold text-zinc-100">AX AI 비서</div>
-                <div className="truncate text-[11px] text-zinc-400">
+                <div className="truncate text-meta text-zinc-400">
                   현재 화면 맥락을 보고 다음 작업을 제안합니다
                 </div>
               </div>
@@ -190,10 +195,10 @@ export default function FloatingAssistant({
                 items.map((item) => (
                   <div
                     key={item.key}
-                    className="rounded-xl border border-white/[0.08] bg-[#131823]/90 p-3 transition-colors hover:border-[#01B2BA]/45"
+                    className="rounded-xl border border-white/[0.08] bg-[#131823]/90 p-3 transition-colors hover:border-brand/45"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className="rounded-md bg-[#01B2BA]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#7CEAEF]">
+                      <span className="rounded-md bg-brand/15 px-1.5 py-0.5 text-meta font-semibold text-brand-ink">
                         {item.badge || "제안"}
                       </span>
                       <button
@@ -217,7 +222,7 @@ export default function FloatingAssistant({
                         className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                           item.needs_mail
                             ? "bg-amber-400/20 text-amber-200 hover:bg-amber-400/30"
-                            : "bg-[#01B2BA]/25 text-[#7CEAEF] hover:bg-[#01B2BA]/40"
+                            : "bg-brand/25 text-brand-ink hover:bg-brand/40"
                         }`}
                       >
                         {item.needs_mail ? <Mail className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
@@ -242,7 +247,7 @@ export default function FloatingAssistant({
                 type="button"
                 disabled={!askText.trim()}
                 onClick={handleQuickAsk}
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#01B2BA] text-[#051014] disabled:opacity-40"
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-[#051014] disabled:opacity-40"
                 aria-label="보내기"
               >
                 <Send className="h-3.5 w-3.5" />
@@ -256,7 +261,7 @@ export default function FloatingAssistant({
           {!open && teaser && topItem && (
             <div
               onClick={() => { setTeaser(false); setOpen(true); }}
-              className="flex max-w-[260px] cursor-pointer items-center gap-2 rounded-2xl rounded-br-sm border border-[#01B2BA]/40 bg-[#0D121B]/95 px-3 py-2 text-xs text-zinc-100 shadow-lg backdrop-blur-md hover:border-[#01B2BA]"
+              className="flex max-w-[260px] cursor-pointer items-center gap-2 rounded-2xl rounded-br-sm border border-brand/40 bg-[#0D121B]/95 px-3 py-2 text-xs text-zinc-100 shadow-lg backdrop-blur-md hover:border-brand"
             >
               <span className="line-clamp-2 leading-snug">{topItem.speech || topItem.title}</span>
               <button
@@ -274,11 +279,11 @@ export default function FloatingAssistant({
             type="button"
             onClick={() => { setTeaser(false); setOpen((v) => !v); }}
             aria-label="AX AI 비서 열기"
-            className="group relative flex h-12 w-12 items-center justify-center rounded-full border border-[#5EEAD4]/50 bg-gradient-to-br from-[#01B2BA] to-[#0D5C63] text-white shadow-[0_8px_28px_rgba(1,178,186,0.45)] transition-transform hover:scale-105 active:scale-95"
+            className="group relative flex h-12 w-12 items-center justify-center rounded-full border border-brand-ink/50 bg-gradient-to-br from-brand to-[#0D5C63] text-white shadow-[0_8px_28px_rgba(1,178,186,0.45)] transition-transform hover:scale-105 active:scale-95"
           >
             <Bot className="h-5 w-5" />
             {items.length > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-400 px-1 text-[10px] font-bold text-zinc-950 shadow">
+              <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-400 px-1 text-meta font-bold text-zinc-950 shadow">
                 {items.length}
               </span>
             )}

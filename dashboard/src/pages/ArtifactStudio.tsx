@@ -345,7 +345,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
                   <button key={i} onClick={() => setSlide(i)} title={bundle?.changed_slides?.includes(s.slide_no) ? "직전 판본 대비 바뀐 장" : undefined}
                     className={`relative h-12 w-20 shrink-0 overflow-hidden rounded border ${i === slide ? "border-zinc-500" : bundle?.changed_slides?.includes(s.slide_no) ? "border-amber-400/70" : "border-line-strong"} bg-ink-950 text-xs text-zinc-400`}>
                     {s.image_url ? <img src={s.image_url} className="h-full w-full object-cover" /> : s.slide_no}
-                    {bundle?.changed_slides?.includes(s.slide_no) && <span className="absolute left-0 top-0 bg-amber-500/80 px-1 text-[9px] text-black">변경</span>}
+                    {bundle?.changed_slides?.includes(s.slide_no) && <span className="absolute left-0 top-0 bg-amber-500/80 px-1 text-meta text-black">변경</span>}
                   </button>
                 ))}
               </div>
