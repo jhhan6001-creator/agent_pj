@@ -2,6 +2,10 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-16 KST · Codex · 수동 배포 런처 1.1
+
+기준 993ad3c, codex/manual-release. [런처 사용법](../scripts/launcher/README.md)과 공동 개발 기준에 운영 폴더 분리 명시. 주기 배포 등록을 종료하고 수동 버튼에서만 배포한다. 기존 Windows 작업은 새 EXE 최초 실행 시 비활성화한다. GitHub 검증본 게시와 Core 복구는 유지한다. 로컬 pytest 399건 통과(경고 3개), .NET 4.8 대상 컴파일 및 Mono 모의 시험 9건 통과. 운영 폴더를 직접 수정하지 않았다. 실 Windows 예약 작업 중지와 배포 후 빌드 확인은 서버 PC에서 필요하다.
+
 ## 2026-12-16 KST · Codex · Platform 1.20.0 / Engine 2.9.0 배포 검사 복구
 
 - 기준 `c6f46bf`, 브랜치 `codex/fix-slack-activity-ci`. 서비스 동작과 버전은 유지한다. 1.18.0 이후 세 차례의 CI 실패 두 건을 로컬에서 재현했다.
