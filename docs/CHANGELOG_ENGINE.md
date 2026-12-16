@@ -1,5 +1,17 @@
 # RD-AX Engine 변경 이력
 
+## 2.8.0 · AI 다음 작업 제안 엔진 · 팀장 PC 개인 업무 성향 메모리 · 이카운트 회사 메일 연동
+
+Platform 1.19.0과 함께 배포한다. Connect 0.10.4 유지.
+
+- **AI 다음 작업 제안 엔진 (`core/next_actions.py`, `core/api_server.py`)**:
+  - DB 실사실 트리거(`#긴급업무` 취합/보고 메일, 지연·장기 병목 팔로업 메일, 승인 대기 게이트, `ACTIVE` 과제 Slack 공유 근거 동기화)에 직군·역할·개인 업무 성향 가중치 및 `[실행]`/`[무시]` 피드백 쿨다운을 결합해 상위 1~4건의 구체적 다음 작업을 추천한다(`GET /api/me/next-actions`, `POST /api/me/next-actions/feedback`).
+- **팀장 PC 로컬 전용 개인 업무 성향 메모리 (`core/work_profiles.py`, `core/api_server.py`)**:
+  - 팀장(`manage_users_permissions`) 전용으로 팀원별 객관적 업무 패턴(선호 채널 · 작업 리듬 · 강점 · 반복 병목 패턴 · 제안 가중치 · 팀장 코칭 메모 `lead_notes`)만 `data/blackboard.db`(`member_work_profiles`, `suggestion_feedback`)와 로컬 `workspace/_profiles/{email}.md`에 누적한다. 개인 성격 평가는 기록하지 않으며, 관리자 외 접근은 `403`으로 차단한다(`GET /api/admin/work-profiles`, `POST /api/admin/work-profiles/refresh`, `PUT /api/admin/work-profiles/{email}/notes`).
+- **이카운트 회사 웹메일(IMAP/SMTP) 연동 & Human-in-the-Loop 발송 (`core/mail_client.py`, `core/config.py`, `core/api_server.py`)**:
+  - 기본 서버를 이카운트 IMAP(`wmbox2.ecount.com:993` SSL) / SMTP(`wsmtp.ecount.com:465` SSL · `587` TLS)로 설정하고, 사용자 비밀번호는 기존 Fernet `Vault`로 암호화 저장해 응답·로그에 절대 평문 노출하지 않는다.
+  - `#긴급업무` · 병목 · 과제 컨텍스트 또는 자유 지시문으로 첨부파일 포함 메일 초안을 자동 생성하고, 이카운트 `임시보관함(Drafts)` 저장(`POST /api/me/mail/drafts/{id}/save-imap`) 및 사용자 명시적 확인(`confirm_send=True`) 후 SMTP 발송(`POST /api/me/mail/drafts/{id}/send`)을 지원한다.
+
 ## 2.7.0 · Slack ↔ AX 3단계 원활한 동기화 (초대 팀원 자동 권한 · `#긴급업무` 루틴 · 정식 과제 자료 자동 흡수)
 
 Platform 1.18.0과 함께 배포한다. Connect 0.10.3 유지.

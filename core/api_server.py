@@ -3027,6 +3027,164 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         engine.events.broadcast({"type": "urgent_tasks", "task_id": task_id, "message": "#긴급업무 삭제"})
         return {"deleted": task_id}
 
+    # ------------------------------------------------------------ Engine 2.8: AI 다음 작업 제안 · 팀장 PC 업무 성향 메모리 · 이카운트 메일 연동
+    @app.get("/api/me/next-actions")
+    async def my_next_actions(request: Request, project_id: str = "", limit: int = 4) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        items = engine.next_actions.suggest_for_user(
+            email=identity(ctx),
+            role=ctx.role,
+            discipline=ctx.discipline,
+            project_id=project_id,
+            limit=limit,
+        )
+        return {"items": items}
+
+    @app.post("/api/me/next-actions/feedback")
+    async def my_next_action_feedback(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        key = str(body.get("suggestion_key") or "").strip()
+        stype = str(body.get("suggestion_type") or "general").strip()
+        outcome = str(body.get("outcome") or "dismissed").strip()
+        if not key:
+            raise HTTPException(400, "suggestion_key가 필요합니다.")
+        return engine.work_profiles.record_feedback(
+            identity(ctx),
+            suggestion_key=key,
+            suggestion_type=stype,
+            outcome=outcome,
+            project_id=str(body.get("project_id") or ""),
+        )
+
+    @app.get("/api/admin/work-profiles", dependencies=[Depends(need("manage_users_permissions"))])
+    async def admin_list_work_profiles() -> dict[str, Any]:
+        profiles = engine.work_profiles.list_profiles()
+        return {"items": profiles, "profiles_dir": str(engine.work_profiles.profiles_dir)}
+
+    @app.post("/api/admin/work-profiles/refresh", dependencies=[Depends(need("manage_users_permissions"))])
+    async def admin_refresh_work_profiles(request: Request) -> dict[str, Any]:
+        items = engine.work_profiles.refresh_all_profiles()
+        audit(request, "업무 성향 메모리 갱신", "", f"{len(items)}명 로컬 .md 업데이트")
+        return {"ok": True, "count": len(items), "items": items}
+
+    @app.put("/api/admin/work-profiles/{email}/notes", dependencies=[Depends(need("manage_users_permissions"))])
+    async def admin_update_work_profile_notes(email: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        notes = str(body.get("lead_notes") or "")
+        prof = engine.work_profiles.update_lead_notes(email, notes)
+        audit(request, "팀장 업무 지침 메모 저장", "", email)
+        return prof
+
+    def _require_mail() -> Any:
+        if getattr(engine, "mail", None) is None:
+            raise HTTPException(503, "메일 서비스가 초기화되지 않았습니다.")
+        return engine.mail
+
+    @app.get("/api/me/mail/account")
+    async def get_my_mail_account(request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        return _require_mail().get_account_public(identity(ctx))
+
+    @app.put("/api/me/mail/account")
+    async def save_my_mail_account(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        try:
+            return _require_mail().save_account(
+                identity(ctx),
+                mail_email=str(body.get("mail_email") or identity(ctx)),
+                password=str(body.get("password") or ""),
+                imap_host=str(body.get("imap_host") or ""),
+                imap_port=body.get("imap_port"),
+                smtp_host=str(body.get("smtp_host") or ""),
+                smtp_port=body.get("smtp_port"),
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.delete("/api/me/mail/account")
+    async def delete_my_mail_account(request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        return {"deleted": _require_mail().delete_account(identity(ctx))}
+
+    @app.post("/api/me/mail/test")
+    async def test_my_mail_account(request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        try:
+            return await asyncio.to_thread(_require_mail().test_connection, identity(ctx))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.get("/api/me/mail/drafts")
+    async def list_my_mail_drafts(request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        return {"items": _require_mail().list_drafts(identity(ctx))}
+
+    @app.post("/api/me/mail/drafts/generate")
+    async def generate_my_mail_draft(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        draft = _require_mail().generate_draft(
+            identity(ctx),
+            context_type=str(body.get("context_type") or "general"),
+            context_id=str(body.get("context_id") or ""),
+            instruction=str(body.get("instruction") or ""),
+            to_addrs=str(body.get("to_addrs") or ""),
+            cc_addrs=str(body.get("cc_addrs") or ""),
+        )
+        return draft
+
+    @app.patch("/api/me/mail/drafts/{draft_id}")
+    async def update_my_mail_draft(draft_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        updated = _require_mail().update_draft(draft_id, identity(ctx), **body)
+        if not updated:
+            raise HTTPException(404, "메일 초안을 찾을 수 없습니다.")
+        return updated
+
+    @app.post("/api/me/mail/drafts/{draft_id}/save-imap")
+    async def save_my_mail_draft_imap(draft_id: str, request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        try:
+            res = await asyncio.to_thread(_require_mail().save_draft_to_imap, draft_id, identity(ctx))
+            audit(request, "메일 임시보관함 저장", "", res["subject"][:60])
+            return res
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(502, f"IMAP 임시보관함 저장 실패: {exc}") from exc
+
+    @app.post("/api/me/mail/drafts/{draft_id}/send", dependencies=[Depends(rate_limited)])
+    async def send_my_mail_draft(draft_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        try:
+            res = await asyncio.to_thread(
+                _require_mail().send_draft, draft_id, identity(ctx), confirm_send=bool(body.get("confirm_send"))
+            )
+            audit(request, "메일 발송", "", f"{res['to_addrs'][:40]} · {res['subject'][:40]}")
+            return res
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
     # ------------------------------------------------------------ 정적 파일
     ws_root = engine.settings.workspace_dir.resolve()
 

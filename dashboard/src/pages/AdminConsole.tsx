@@ -1,8 +1,8 @@
 // v0.6 팀장 전용 관리자 모드
 // 1. RAG DB 카테고리 현황 맵 & 정화 콘솔   2. API 비용·토큰 관제   3. 팀원 매핑 & 동적 권한 설정 (+ 과제 비공개)
 import { useEffect, useState } from "react";
-import { Eye, KeyRound, Plus, Save, Trash2, UserCog } from "lucide-react";
-import { api, DISCIPLINE_LABEL, includeTest, setIncludeTest, type AdminUser, type Project } from "../api/client";
+import { Brain, Eye, KeyRound, Plus, RefreshCw, Save, Trash2, UserCog } from "lucide-react";
+import { api, DISCIPLINE_LABEL, includeTest, setIncludeTest, type AdminUser, type Project, type WorkProfile } from "../api/client";
 import ProviderAdmin from "./ProviderAdmin";
 import CostPanel from "../components/CostPanel";
 import RagCategoryMap from "../components/RagCategoryMap";
@@ -62,12 +62,36 @@ function AccessPanel({ projects, toast, reloadProjects }: {
   const [users, setUsers] = useState<Awaited<ReturnType<typeof api.users>> | null>(null);
   const [draft, setDraft] = useState<Partial<AdminUser> & { email: string }>({ email: "", role: "member", discipline: "planner" });
   const [edits, setEdits] = useState<Record<string, Partial<AdminUser>>>({});
+  const [profiles, setProfiles] = useState<{ items: WorkProfile[]; profiles_dir: string } | null>(null);
+  const [noteEdits, setNoteEdits] = useState<Record<string, string>>({});
+  const [refreshingProfiles, setRefreshingProfiles] = useState(false);
 
   const load = () => {
     api.permissions().then(setPerms).catch((e) => toast(e.message, "err"));
     api.users().then(setUsers).catch((e) => toast(e.message, "err"));
+    api.workProfiles().then(setProfiles).catch(() => {});
   };
   useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const refreshProfiles = async () => {
+    setRefreshingProfiles(true);
+    try {
+      const r = await api.refreshWorkProfiles();
+      setProfiles((prev) => ({ items: r.items, profiles_dir: prev?.profiles_dir ?? "workspace/_profiles" }));
+      toast(`팀원 업무 성향 메모리 ${r.count}명 최신화 완료 (팀장 PC 로컬 저장)`, "ok");
+    } catch (e: any) { toast(e.message, "err"); }
+    finally { setRefreshingProfiles(false); }
+  };
+
+  const saveLeadNote = async (email: string) => {
+    try {
+      const note = noteEdits[email] ?? "";
+      const updated = await api.saveWorkProfileNotes(email, note);
+      setProfiles((prev) => prev ? { ...prev, items: prev.items.map((p) => p.email === email ? updated : p) } : prev);
+      setNoteEdits((prev) => { const n = { ...prev }; delete n[email]; return n; });
+      toast(`${email} 팀장 코칭 메모 저장 (제안 정확도에 즉시 반영)`, "ok");
+    } catch (e: any) { toast(e.message, "err"); }
+  };
 
   const toggle = async (role: string, key: string, val: boolean) => {
     try {
@@ -241,6 +265,106 @@ function AccessPanel({ projects, toast, reloadProjects }: {
               ))}
             </ul>
           )}
+        </Card>
+      </div>
+
+      {/* Engine 2.8: 팀장 PC 로컬 전용 개인별 업무 성향 메모리 */}
+      <div className="2xl:col-span-2">
+        <Card
+          title="업무 성향 메모리 (팀장 PC 로컬 전용)"
+          icon={<Brain className="h-4 w-4 text-cyan-300" />}
+          right={
+            <button className="btn-primary py-1 text-xs" disabled={refreshingProfiles} onClick={refreshProfiles}>
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshingProfiles ? "animate-spin" : ""}`} />
+              {refreshingProfiles ? "분석 중…" : "전체 팀원 메모리 최신화"}
+            </button>
+          }
+        >
+          <div className="space-y-3 p-4">
+            <p className="text-xs text-zinc-400">
+              객관적 업무 활동(선호 채널 · 강점 · 반복 병목 패턴 · 제안 실행/무시 가중치)만 팀장 PC 로컬 DB와{" "}
+              <code className="font-mono text-zinc-300">{profiles?.profiles_dir ?? "workspace/_profiles"}</code>에 누적합니다.
+              개인 성격 평가는 기록하지 않으며, 관리자 외에는 열람할 수 없습니다.
+            </p>
+            {!profiles || profiles.items.length === 0 ? (
+              <Empty>누적된 업무 성향 메모리가 없습니다. 우측 [전체 팀원 메모리 최신화] 버튼을 눌러 첫 스냅샷을 생성하세요.</Empty>
+            ) : (
+              <div className="grid gap-3 md:grid-cols-2">
+                {profiles.items.map((p) => {
+                  const noteVal = noteEdits[p.email] !== undefined ? noteEdits[p.email] : (p.lead_notes || "");
+                  const dirty = noteEdits[p.email] !== undefined && noteEdits[p.email] !== (p.lead_notes || "");
+                  const weights = Object.entries(p.action_weights || {});
+                  return (
+                    <div key={p.email} className="rounded-xl border border-line bg-surface-1/60 p-3.5 space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <strong className="text-sm text-zinc-100">{p.display_name || p.email}</strong>
+                        <span className="rounded bg-white/5 px-1.5 py-0.5 text-[11px] text-zinc-300">
+                          {DISCIPLINE_LABEL[p.discipline] ?? p.discipline} · {p.role}
+                        </span>
+                        <span className="ml-auto font-mono text-[11px] text-zinc-400">{p.email}</span>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5 text-[11px]">
+                        <span className="rounded-md border border-cyan-500/25 bg-cyan-500/10 px-2 py-0.5 text-cyan-200">
+                          선호 채널: {p.preferred_channel || "balanced"}
+                        </span>
+                        {p.work_rhythm && (
+                          <span className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-300">
+                            {p.work_rhythm}
+                          </span>
+                        )}
+                      </div>
+
+                      {p.strengths?.length > 0 && (
+                        <div className="text-xs text-zinc-300">
+                          <span className="text-zinc-400">강점: </span>
+                          {p.strengths.join(" · ")}
+                        </div>
+                      )}
+                      {p.bottleneck_patterns?.length > 0 && (
+                        <div className="text-xs text-amber-200/90">
+                          <span className="text-zinc-400">반복 병목: </span>
+                          {p.bottleneck_patterns.join(" · ")}
+                        </div>
+                      )}
+                      {weights.length > 0 && (
+                        <div className="flex flex-wrap gap-1 text-[11px]">
+                          <span className="text-zinc-400">제안 가중치:</span>
+                          {weights.map(([k, v]) => (
+                            <span key={k} className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-zinc-300">
+                              {k}: {Number(v).toFixed(2)}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="space-y-1.5 pt-1 border-t border-line/60">
+                        <label className="block text-[11px] text-zinc-400">
+                          팀장 코칭 지침 메모 (AI 다음 작업 제안·브리핑에 반영)
+                        </label>
+                        <div className="flex gap-2">
+                          <textarea
+                            rows={2}
+                            className="input flex-1 text-xs"
+                            placeholder="예: 회로 리뷰 시 열해석 수치와 BOM 단가를 먼저 요약해서 제안할 것"
+                            value={noteVal}
+                            onChange={(ev) => setNoteEdits((prev) => ({ ...prev, [p.email]: ev.target.value }))}
+                          />
+                          <button
+                            className="btn-primary self-end py-1.5 text-xs"
+                            disabled={!dirty}
+                            onClick={() => saveLeadNote(p.email)}
+                          >
+                            <Save className="h-3.5 w-3.5" />저장
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </Card>
       </div>
     </div>
