@@ -171,7 +171,8 @@ def test_mobile_tabs_and_routes():
         assert label in shell
     assert 'label: "리서치"' not in shell  # 리서치·근거 DB는 더보기로
     assert 'go({ page: "projects" })' in shell and "과제 목록으로" in shell
-    assert '["home", "projects", "calendar", "project", "urgent"]' in shell  # AI 지시 버튼 하나
+    assert "showAiFab" not in shell and "mobile-ai-fab fixed" not in shell  # 별도 AI 지시 버튼 없음 (비서 하나)
+    assert "useMobileAiTrigger(" in shell and "<MobileAiCommandSheet" in shell  # 지시 시트는 유지
     assert "if (openPid && isNew)" in shell  # 기존 과제 지시는 화면을 옮기지 않는다
     assert 'v === "projects"' in read("layouts/AppShell.tsx")
     more = read("pages/MorePage.tsx")
@@ -200,7 +201,7 @@ def test_accepted_stage_and_app_refresh_policy():
     assert "markAccepted(openPid)" in read("components/MobileAiCommandSheet.tsx")
     app = read("App.tsx")
     assert "refreshKind(e.type)" in app and "SOFT_REFRESH_MS" in app
-    assert "!isMobile && (" in app and "<FloatingAssistant" in app  # 모바일에서는 플로팅 비서를 그리지 않는다
+    assert "<FloatingAssistant" in app and "!isMobile && (" not in app  # 플로팅 비서는 모바일에서도 그린다
     for page in ("ProjectWorkspace", "ResearchDbPage", "PipelineImprovePage", "MyAiConnectionPage", "ScheduleCalendarPage", "UrgentTasksPage"):
         assert f'const {page} = lazy(() => import("./pages/{page}"))' in app, page
     assert "<Suspense" in app
@@ -216,3 +217,14 @@ def test_first_bundle_is_split():
     assert any(n.startswith("ScheduleCalendarPage-") for n in names)
     main = max((DASH / "dist" / "assets").glob("index-*.js"), key=lambda p: p.stat().st_size)
     assert main.stat().st_size < 1_500_000
+
+
+def test_mobile_single_ai_entry_is_floating_assistant():
+    # 사용자 결정(12/16): 플로팅 비서는 모바일에도 둔다 — 모바일 AI 진입점은 비서 하나
+    fa = read("components/FloatingAssistant.tsx")
+    assert "useIsMobile()" in fa and 'can("run_commands")' in fa
+    assert "openMobileAiComposer(projectId || undefined)" in fa  # 카드 안 「AI에게 지시」 → 지시 시트
+    assert "openMobileAiComposer(undefined, q)" in fa  # 과제 밖 짧은 지시는 시트로 넘겨 과제만 고르게
+    assert "markAccepted(pid)" in fa and "markAccepted(projectId)" in fa  # 접수 단계 표시
+    assert '"mobile-ai-fab"' in fa  # 승인 바가 뜨면 비서를 위로 올린다
+    assert "useDialogFocus(" in fa

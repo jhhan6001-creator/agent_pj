@@ -180,12 +180,10 @@ export default function App() {
       </Suspense>
       </PageEnter>
 
-      {/* 1.24.0: 모바일은 화면 오른쪽 아래 「AI 지시」 버튼 하나만 둔다 (데스크톱 보조 창은 모바일에서 그리지 않는다) */}
-      {!isMobile && (
-        <Suspense fallback={null}>
-          <FloatingAssistant route={route} tick={tick} onOpenProject={open} onGo={go} onRefresh={bump} toast={toast} />
-        </Suspense>
-      )}
+      {/* 1.24.0: 플로팅 비서는 데스크톱 · 모바일 공통. 모바일에서는 이 비서가 유일한 AI 진입점이다 */}
+      <Suspense fallback={null}>
+        <FloatingAssistant route={route} tick={tick} onOpenProject={open} onGo={go} onRefresh={bump} toast={toast} />
+      </Suspense>
 
       <div className="fixed inset-x-3 z-[75] flex flex-col gap-2 max-md:!bottom-[calc(var(--tabbar-h)+0.75rem)] md:inset-x-auto md:bottom-4 md:right-4 md:w-96">
         {toasts.map((t) => (

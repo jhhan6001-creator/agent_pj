@@ -1,11 +1,11 @@
 // Platform 1.16.0 → 1.24.0 모바일 레이아웃 (< 768px)
 //  ┌ 슬림 헤더: [☰ 전환 | 과제 화면에서는 ← 과제 목록] 2줄 허용 제목 ··· [● AI 통합 알약]
 //  ├ 본문 (가로 스크롤 금지 · 하단 플로팅 글래스 탭바 여백)
-//  ├ AI 지시 버튼 하나 — 오늘 · 과제 · 일정 · 과제 상세 · 긴급업무에서 1탭으로 MobileAiCommandSheet 오픈
+//  ├ AI 진입점은 플로팅 비서 하나 — 비서 카드의 「AI에게 지시」가 MobileAiCommandSheet를 연다 (전 화면)
 //  │  (1.24.0: 화면마다 따로 있던 AI 버튼을 이 버튼으로 모은다. 과제 화면 하단 고정 바가 있으면 그 위로 올린다)
 //  └ 4탭 바: 오늘 · 과제 · 일정 · 더보기 (리서치·근거 DB는 더보기로)
 import { useCallback, useState } from "react";
-import { CalendarDays, ChevronLeft, FolderKanban, Home, Menu, MoreHorizontal, Sparkles } from "lucide-react";
+import { CalendarDays, ChevronLeft, FolderKanban, Home, Menu, MoreHorizontal } from "lucide-react";
 import { api, type Bottleneck, type Project, projectLabel } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import BottleneckModal from "../components/BottleneckModal";
@@ -127,7 +127,6 @@ export default function MobileAppShell({ route, go, projects, connected, health,
   const shown = tabs.filter((t) => t.show);
   const activeTabIdx = Math.max(0, shown.findIndex((x) => x.on));
   const bleed = route.page === "home" || route.page === "projects" || route.page === "more";
-  const showAiFab = can("run_commands") && ["home", "projects", "calendar", "project", "urgent"].includes(route.page);
   const backToProjects = route.page === "project" || route.page === "urgent";
 
   return (
@@ -172,18 +171,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
         {bleed ? children : <div className="px-4 py-4">{children}</div>}
       </main>
 
-      {/* 집에서 AI 바로 돌리기 Teal Glow FAB */}
-      {showAiFab && toast && (
-        <button
-          type="button"
-          aria-label="AI에게 바로 지시하기"
-          onClick={() => openAiSheet(projectId)}
-          className="mobile-ai-fab fixed right-4 z-30 inline-flex h-12 items-center gap-1.5 rounded-full bg-gradient-to-tr from-brand to-[#2DD4BF] px-4 text-sm font-bold text-[#041416] shadow-[0_10px_28px_-4px_rgba(1,178,186,0.6)] transition-transform duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-95"
-        >
-          <Sparkles className="h-4 w-4" />
-          <span>AI 지시</span>
-        </button>
-      )}
+      {/* 1.24.0: 별도 「AI 지시」 버튼은 두지 않는다 — 모바일 AI 진입점은 플로팅 비서 하나 (App.tsx). 지시 시트는 비서가 openMobileAiComposer로 연다 */}
 
       {/* 플로팅 글래스 하단 탭바 + 스프링 활성 알약 */}
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.09] bg-[#0C0E14]/92 backdrop-blur-xl" aria-label="하단 메뉴">
