@@ -1,7 +1,7 @@
 // Engine 2.8 / Platform 1.19 · 이카운트(ECOUNT) 회사 메일 AI 초안 · 임시보관함 저장 · 확인 후 발송 모달
 import { useEffect, useRef, useState } from "react";
 import { BookUser, CheckCircle2, FolderDown, Lock, Mail, Paperclip, RefreshCw, Send, Settings, Sparkles, Upload, X } from "lucide-react";
-import { api, type MailAccount, type MailContact, type MailDraft } from "../api/client";
+import { api, ApiError, type MailAccount, type MailAttachment, type MailContact, type MailDraft } from "../api/client";
 
 export interface MailDraftInit {
   context_type?: string;
@@ -36,6 +36,7 @@ export default function MailDraftModal({
   const [contacts, setContacts] = useState<MailContact[]>([]);
   const [syncingContacts, setSyncingContacts] = useState(false);
   const [authErr, setAuthErr] = useState("");
+  const [showCollected, setShowCollected] = useState(false);
   const importRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -157,18 +158,54 @@ export default function MailDraftModal({
     } catch (e: any) { toast(e.message, "err"); } finally { setBusy(false); }
   };
 
+  // 1.21: 첨부 제외 · 교체. 본문의 「세부 자료(N건)」 한 줄만 서버가 새 건수로 고치고, 수신자 · 제목 · 본문은 유지한다
+  const setAttachments = async (next: MailAttachment[]) => {
+    if (!draft) return;
+    setBusy(true);
+    try {
+      const updated = await api.updateMailDraft(draft.id, {
+        to_addrs: toAddrs, cc_addrs: ccAddrs, subject, body_text: bodyText,
+        attachment_ids: next.map((a) => a.file_id || a.path),
+      });
+      setDraft(updated);
+      setBodyText(updated.body_text);
+    } catch (e: any) { toast(e.message, "err"); } finally { setBusy(false); }
+  };
+  const attached = draft?.attachments ?? [];
+  const blocked = attached.filter((a) => !a.sendable);
+  const summary = draft?.attachment_summary;
+  const addable = (draft?.collected_files ?? []).filter((c) => c.sendable && !attached.some((a) => a.path === c.path));
+
   const sendNow = async () => {
     if (!toAddrs.trim()) { toast("받는 사람(To) 이메일을 입력해 주세요.", "err"); return; }
-    if (!window.confirm(`받는 사람: ${toAddrs}\n제목: ${subject}\n\n이 내용으로 실제 회사 메일을 발송할까요?`)) return;
+    if (blocked.length) {
+      toast(`보낼 수 없는 첨부 ${blocked.length}건이 있습니다. 제외하거나 교체한 뒤 발송해 주세요.`, "err");
+      return;
+    }
+    // 최종 확인 화면 = 실제 발송 내용 (받는 사람 · 참조 · 제목 · 첨부 이름)
+    const names = attached.map((a) => a.name);
+    const lines = [
+      `받는 사람: ${toAddrs}`,
+      ccAddrs.trim() ? `참조: ${ccAddrs}` : "",
+      `제목: ${subject}`,
+      `첨부 ${names.length}건${names.length ? `: ${names.join(", ")}` : ""}`,
+    ].filter(Boolean);
+    if (!window.confirm(`${lines.join("\n")}\n\n이 내용으로 실제 회사 메일을 발송할까요?`)) return;
     setBusy(true);
     try {
       const cur = await syncEdits();
       if (!cur) return;
-      const res = await api.sendMailDraft(cur.id, true);
+      const res = await api.sendMailDraft(cur.id, true, names);
       setDraft(res);
-      toast("회사 메일을 발송했습니다 (보낸편지함 자동 보관).", "ok");
+      toast(`회사 메일을 발송했습니다 (첨부 ${res.attachments.length}건 · 보낸편지함 자동 보관).`, "ok");
       onClose();
-    } catch (e: any) { toast(e.message, "err"); } finally { setBusy(false); }
+    } catch (e: any) {
+      if (e instanceof ApiError && e.status === 409 && draft) {
+        // 서버 대조 결과로 첨부 상태를 다시 불러온다 (발송하지 않음)
+        api.updateMailDraft(draft.id, {}).then((d) => setDraft(d)).catch(() => undefined);
+      }
+      toast(e.message, "err");
+    } finally { setBusy(false); }
   };
 
   return (
@@ -310,13 +347,40 @@ export default function MailDraftModal({
             />
           </label>
 
-          {(draft?.attachments?.length ?? 0) > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-300">
-              <Paperclip className="h-3.5 w-3.5 text-[#5EEAD4]" />
-              <span>자동 연결 첨부파일:</span>
-              {draft!.attachments.map((a, idx) => (
-                <span key={idx} className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[11px]">{a.name}</span>
+          {(attached.length > 0 || addable.length > 0) && (
+            <div className="space-y-1.5 rounded-xl border border-white/10 bg-white/[0.02] p-2.5 text-xs text-zinc-300">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Paperclip className="h-3.5 w-3.5 text-[#5EEAD4]" />
+                <span className="font-medium">첨부</span>
+                {summary && (
+                  <span className="text-zinc-400">
+                    수집 {summary.collected} · 선택 {summary.selected} · 전송 가능 {summary.sendable}
+                  </span>
+                )}
+                {addable.length > 0 && (
+                  <button type="button" className="btn-ghost ml-auto py-0.5 text-[11px]" onClick={() => setShowCollected((v) => !v)}>
+                    {showCollected ? "취합 자료 닫기" : `취합 자료 ${addable.length}건 더 보기`}
+                  </button>
+                )}
+              </div>
+              {attached.map((a) => (
+                <div key={a.path} className="flex items-center gap-2">
+                  <span className={`truncate rounded-md border px-2 py-0.5 text-[11px] ${a.sendable ? "border-white/10 bg-white/[0.04]" : "border-rose-500/60 bg-rose-950/40 text-rose-200"}`}>{a.name}</span>
+                  {!a.sendable && <span className="text-rose-300">{a.reason_label} · 발송 불가</span>}
+                  <button type="button" className="btn-ghost ml-auto py-0.5 text-[11px]" disabled={busy}
+                    onClick={() => setAttachments(attached.filter((x) => x.path !== a.path))}>제외</button>
+                </div>
               ))}
+              {showCollected && addable.map((c) => (
+                <div key={c.path} className="flex items-center gap-2 text-zinc-400">
+                  <span className="truncate px-2 py-0.5 text-[11px]">{c.name}</span>
+                  <button type="button" className="btn-ghost ml-auto py-0.5 text-[11px]" disabled={busy}
+                    onClick={() => setAttachments([...attached, c])}>추가</button>
+                </div>
+              ))}
+              {blocked.length > 0 && (
+                <div className="text-rose-300">보낼 수 없는 첨부 {blocked.length}건을 제외하거나 교체해야 발송할 수 있습니다. 본문의 첨부 건수는 자동으로 맞춥니다.</div>
+              )}
             </div>
           )}
         </div>
@@ -327,7 +391,7 @@ export default function MailDraftModal({
           <button type="button" className="btn-ghost rounded-xl border-[#01B2BA]/40 text-[#7CEAEF]" disabled={busy || !account?.verified} onClick={saveToImap}>
             <FolderDown className="h-4 w-4" />이카운트 임시보관함 저장
           </button>
-          <button type="button" className="btn-primary rounded-xl font-bold" disabled={busy || !account?.configured || !toAddrs.trim()} onClick={sendNow}>
+          <button type="button" className="btn-primary rounded-xl font-bold" disabled={busy || !account?.configured || !toAddrs.trim() || blocked.length > 0} onClick={sendNow}>
             <Send className="h-4 w-4" />확인 후 발송
           </button>
         </div>

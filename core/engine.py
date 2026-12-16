@@ -146,6 +146,15 @@ def friendly_error(error: str) -> str:
     return "예상하지 못한 오류"
 
 
+class CharterConflict(Exception):
+    """Platform 1.21: 같은 헌장 항목을 다른 사람이 먼저 저장했다 (현재 값 / 내 입력을 함께 보여 준다)."""
+
+    def __init__(self, conflicts: list[dict[str, Any]], current: dict[str, Any]):
+        super().__init__("다른 사람이 같은 항목을 먼저 저장했습니다.")
+        self.conflicts = conflicts
+        self.current = current
+
+
 @dataclass
 class EngineResult:
     kind: ResultKind
@@ -236,6 +245,8 @@ class Engine:
         self.runner.meta_fn = self.ax.project_meta
         self.runner.tuning_fn = lambda: load_tuning(settings)
         self.runner.evidence_sink = lambda pid, rows, aid: self.ax.add_evidences(pid, rows, artifact_id=aid)
+        self.runner.shared_evidence_fn = self._shared_evidences
+        self.runner.citation_sink = lambda pid, aid, ids: self.ax.record_citations(pid, aid, ids)
         self._synonyms_fn = lambda: load_synonyms(settings)
         # Engine 2.3: 공학 온톨로지 그래프 + Slack 프로젝트 통합 기억(원본/.md 축약, 팀원 개인 구독 토큰 우선)
         from .engineering_graph import EngineeringGraphStore
@@ -256,6 +267,9 @@ class Engine:
         from .work_profiles import WorkProfileStore
 
         self.urgent = UrgentTaskStore(settings.db_path, self.ops, settings.workspace_dir)
+        from .notify_outbox import NotifyOutbox
+
+        self.outbox = NotifyOutbox(settings.db_path)  # Platform 1.21: Slack 알림 전달 결과
         self.slack_ingest = SlackIngestService(self)
         self.work_profiles = WorkProfileStore(self)
         self.next_actions = NextActionEngine(self)
@@ -772,18 +786,41 @@ class Engine:
             project.pending_human_gate.update(meta)
             self.bb.save_project(project)
 
-    async def update_charter(self, project_id: str, updates: dict[str, Any]) -> Any:
-        """v0.4: 대시보드에서 PoC 헌장 직접 수정."""
+    def _shared_evidences(self, project_id: str) -> list[dict[str, Any]]:
+        """Platform 1.21: 리서치 보고서가 참고할 팀 공유(Slack) 근거. 정정으로 대체된 이전 값은 뺀다."""
+        rev = self.ax.evidence_revision_map(project_id)
+        return [e for e in self.ax.list_evidences(project_id=project_id, limit=60)
+                if e.get("sub_agent") == "slack_shared" and not rev.get(e["id"], {}).get("superseded_by")]
+
+    async def update_charter(self, project_id: str, updates: dict[str, Any],
+                             base: Optional[dict[str, Any]] = None) -> Any:
+        _before, charter = await self.update_charter_tracked(project_id, updates, base)
+        return charter
+
+    async def update_charter_tracked(self, project_id: str, updates: dict[str, Any],
+                                     base: Optional[dict[str, Any]] = None) -> tuple[dict[str, Any], Any]:
+        """v0.4: 대시보드에서 PoC 헌장 직접 수정.
+        Platform 1.21: base(편집을 시작할 때 읽은 값)가 오면, 같은 항목을 다른 사람이 먼저 바꿨을 때만
+        CharterConflict 를 낸다. 서로 다른 항목의 수정은 모두 유지된다."""
         async with self._locks[project_id]:
             project = self.bb.get_project(project_id)
             charter = project.charter.model_dump()
+            before = dict(charter)
+            if base is not None:
+                conflicts = [
+                    {"field": k, "base": base[k], "current": charter[k], "mine": v}
+                    for k, v in updates.items()
+                    if k in charter and k in base and charter[k] != base[k] and charter[k] != v
+                ]
+                if conflicts:
+                    raise CharterConflict(conflicts, charter)
             for key, value in updates.items():
                 if key in charter:
                     charter[key] = value
             project.charter = project.charter.model_validate(charter)
             self.bb.save_project(project)
             self.events.broadcast({"type": "project", "project_id": project_id, "message": "PoC 헌장 수정"})
-            return project.charter
+            return before, project.charter
 
     async def rerun_task(self, project_id: str, run_id: str, task_id: str, on_progress: ProgressFn = None) -> EngineResult:
         """v0.4: 대시보드의 [이 에이전트 재실행] — 지난 실행의 같은 태스크를 단독 재실행한다."""

@@ -7,8 +7,10 @@ import {
   CheckCircle2, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText, Pencil, Presentation, Save, Scale,
 } from "lucide-react";
 import {
-  api, fmtKrw, fmtTime, type ArtifactBundle, type Charter, type Project, type SpecDiff,
+  api, ApiError, fmtKrw, fmtTime, type ArtifactBundle, type Charter, type CharterConflictItem, type EvidenceNotice,
+  type Project, type SpecDiff,
 } from "../api/client";
+import SlackDeliveryBar from "../components/SlackDeliveryBar";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileSlideViewer from "../components/MobileSlideViewer";
 import { useAuth } from "../context/AuthContext";
@@ -28,23 +30,50 @@ const DIFF_CLS = {
   CONFLICT: "border-rose-500 bg-rose-950 text-rose-200",
 };
 
-function CharterEditor({ projectId, charter, toast, onSaved }: {
-  projectId: string; charter: Charter; toast: Props["toast"]; onSaved: () => void;
+type CharterForm = { hyp: string; budget: string; weeks: string; reg: string; kpis: string };
+const CHARTER_LABEL: Record<string, string> = {
+  core_hypothesis: "핵심 가설", proto_budget_krw: "시제품 예산", target_demo_weeks: "시연 목표",
+  regulatory_boundary: "규제 경계", success_kpis: "성공 KPI",
+};
+const kpiText = (k: Record<string, any> | null | undefined) => Object.entries(k ?? {}).map(([a, b]) => `${a}=${b}`).join("\n");
+const formOf = (c: Charter): CharterForm => ({
+  hyp: c.core_hypothesis ?? "", budget: c.proto_budget_krw?.toString() ?? "", weeks: c.target_demo_weeks?.toString() ?? "",
+  reg: c.regulatory_boundary ?? "", kpis: kpiText(c.success_kpis),
+});
+const showVal = (field: string, v: any) => {
+  if (v === null || v === undefined || v === "") return "-";
+  if (field === "proto_budget_krw" && typeof v === "number") return fmtKrw(v);
+  if (field === "target_demo_weeks") return `${v}주`;
+  if (field === "success_kpis") return kpiText(v).replace(/\n/g, ", ") || "-";
+  return String(v);
+};
+
+function CharterEditor({ projectId, charter, toast, onSaved, tick }: {
+  projectId: string; charter: Charter; toast: Props["toast"]; onSaved: () => void; tick: number;
 }) {
   const canEdit = useAuth().can("approve_gates");
   const [edit, setEdit] = useState(false);
-  const [form, setForm] = useState({ hyp: "", budget: "", weeks: "", reg: "", kpis: "" });
-  useEffect(() => {
-    setForm({
-      hyp: charter.core_hypothesis ?? "",
-      budget: charter.proto_budget_krw?.toString() ?? "",
-      weeks: charter.target_demo_weeks?.toString() ?? "",
-      reg: charter.regulatory_boundary ?? "",
-      kpis: Object.entries(charter.success_kpis ?? {}).map(([k, v]) => `${k}=${v}`).join("\n"),
-    });
-  }, [charter, edit]);
+  // 1.21: 편집을 시작한 시점의 헌장(base). 실시간 갱신이 와도 입력 중인 값은 덮어쓰지 않는다
+  const [base, setBase] = useState<Charter | null>(null);
+  const [form, setForm] = useState<CharterForm>(formOf(charter));
+  const [conflicts, setConflicts] = useState<CharterConflictItem[]>([]);
+  const [deliveryTick, setDeliveryTick] = useState(0);
+
+  const start = () => {
+    setBase(charter);
+    setForm(formOf(charter));
+    setConflicts([]);
+    setEdit(true);
+  };
+  const cancel = () => {
+    setEdit(false);
+    setBase(null);
+    setConflicts([]);
+  };
+  const changedOutside = !!base && edit && JSON.stringify(base) !== JSON.stringify(charter);
 
   const save = async () => {
+    if (!base) return;
     const kpis: Record<string, string | number> = {};
     for (const line of form.kpis.split("\n")) {
       const [k, ...rest] = line.split("=");
@@ -52,33 +81,80 @@ function CharterEditor({ projectId, charter, toast, onSaved }: {
       const v = rest.join("=").trim();
       kpis[k.trim()] = v !== "" && !isNaN(Number(v)) ? Number(v) : v;
     }
+    const next: Partial<Charter> = {
+      core_hypothesis: form.hyp,
+      proto_budget_krw: form.budget ? Number(form.budget.replace(/,/g, "")) : null,
+      target_demo_weeks: form.weeks ? Number(form.weeks) : null,
+      regulatory_boundary: form.reg,
+      success_kpis: kpis,
+    };
+    // 내가 바꾼 항목만 보낸다 → 다른 사람이 같은 시각에 다른 항목을 저장해도 서로 지우지 않는다
+    const mine = Object.fromEntries(Object.entries(next).filter(
+      ([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify((base as any)[k] ?? null))) as Partial<Charter>;
+    if (Object.keys(mine).length === 0) {
+      toast("변경된 항목이 없습니다.", "ok");
+      cancel();
+      return;
+    }
     try {
-      const res = await api.putCharter(projectId, {
-        core_hypothesis: form.hyp,
-        proto_budget_krw: form.budget ? Number(form.budget.replace(/,/g, "")) : null,
-        target_demo_weeks: form.weeks ? Number(form.weeks) : null,
-        regulatory_boundary: form.reg,
-        success_kpis: kpis,
-      });
+      const res = await api.putCharter(projectId, mine, base);
       const n = Object.keys(res.changed).length;
-      toast(n ? `헌장 ${n}개 항목을 수정했습니다${res.slack_notified ? " (Slack 알림 전송)" : ""}.` : "변경된 항목이 없습니다.", "ok");
-      setEdit(false);
+      const st = res.slack_delivery?.status;
+      if (st === "failed") {
+        toast(`헌장 ${n}개 항목을 저장했습니다. Slack 알림은 전송하지 못했습니다.`, "err");
+        setDeliveryTick((x) => x + 1);
+      } else {
+        toast(n ? `헌장 ${n}개 항목을 저장했습니다${st === "sent" ? " (Slack 알림 전송)" : ""}.` : "변경된 항목이 없습니다.", "ok");
+      }
+      cancel();
       onSaved();
     } catch (e: any) {
+      if (e instanceof ApiError && e.status === 409 && e.detail?.conflicts) {
+        // 같은 항목을 다른 사람이 먼저 저장 → 현재 값 / 내 입력을 나란히 보여 주고, 다시 저장하면 내 입력으로 확정
+        setConflicts(e.detail.conflicts as CharterConflictItem[]);
+        setBase(e.detail.charter as Charter);
+        toast("다른 사람이 같은 항목을 먼저 저장했습니다. 현재 값과 내 입력을 확인해 주세요.", "err");
+        return;
+      }
       toast(`헌장 저장 실패: ${e.message}`, "err");
     }
+  };
+
+  const useCurrent = (c: CharterConflictItem) => {
+    const f = formOf({ ...charter, [c.field]: c.current } as Charter);
+    const key = ({ core_hypothesis: "hyp", proto_budget_krw: "budget", target_demo_weeks: "weeks",
+      regulatory_boundary: "reg", success_kpis: "kpis" } as Record<string, keyof CharterForm>)[c.field];
+    if (key) setForm((x) => ({ ...x, [key]: f[key] }));
+    setConflicts((xs) => xs.filter((x) => x.field !== c.field));
   };
 
   return (
     <Card title="PoC 헌장 (Charter)" icon={<Scale className="h-4 w-4 text-zinc-400" />}
       right={edit ? (
         <>
-          <button className="btn-ghost py-1" onClick={() => setEdit(false)}>취소</button>
-          <button className="btn-primary py-1" onClick={save}><Save className="h-4 w-4" />저장 + Slack 알림</button>
+          <button className="btn-ghost py-1" onClick={cancel}>취소</button>
+          <button className="btn-primary py-1" onClick={save}><Save className="h-4 w-4" />{conflicts.length ? "내 입력으로 저장" : "저장 + Slack 알림"}</button>
         </>
       ) : canEdit ? (
-        <button className="btn-ghost py-1" onClick={() => setEdit(true)}><Pencil className="h-4 w-4" />수정</button>
+        <button className="btn-ghost py-1" onClick={start}><Pencil className="h-4 w-4" />수정</button>
       ) : null}>
+      <SlackDeliveryBar projectId={projectId} tick={tick + deliveryTick} toast={toast} />
+      {edit && conflicts.length > 0 && (
+        <div className="mx-4 mt-3 space-y-1.5 rounded-lg border border-amber-500/50 bg-amber-950/40 p-3 text-xs text-amber-100">
+          <div className="font-medium">같은 항목을 다른 사람이 먼저 저장했습니다.</div>
+          {conflicts.map((c) => (
+            <div key={c.field} className="flex flex-wrap items-center gap-2">
+              <span className="w-20 shrink-0 text-amber-300">{CHARTER_LABEL[c.field] ?? c.field}</span>
+              <span>현재 값 <b>{showVal(c.field, c.current)}</b></span>
+              <span>· 내 입력 <b>{showVal(c.field, c.mine)}</b></span>
+              <button className="btn-ghost py-0.5 text-xs" onClick={() => useCurrent(c)}>현재 값 유지</button>
+            </div>
+          ))}
+        </div>
+      )}
+      {edit && changedOutside && conflicts.length === 0 && (
+        <div className="mx-4 mt-3 text-xs text-zinc-400">편집 중 다른 사람이 헌장을 저장했습니다. 저장 시 내가 바꾼 항목만 반영하고, 같은 항목이면 비교 화면을 보여 드립니다.</div>
+      )}
       {edit ? (
         <div className="grid gap-3 p-4 md:grid-cols-2">
           <div className="md:col-span-2"><label className="label">핵심 가설</label>
@@ -103,6 +179,21 @@ function CharterEditor({ projectId, charter, toast, onSaved }: {
         </div>
       )}
     </Card>
+  );
+}
+
+function EvidenceNotices({ notices }: { notices?: EvidenceNotice[] }) {
+  if (!notices?.length) return null;
+  return (
+    <div className="mb-3 space-y-1 rounded-lg border border-line-strong bg-ink-850/60 p-2.5 text-xs text-zinc-300 not-prose">
+      {notices.map((n, i) => (
+        <div key={i} className={n.kind === "value_changed" ? "text-amber-300" : ""}
+          title={n.names?.join(", ")}>
+          {n.kind === "value_changed" ? "인용 근거 " : ""}{n.text}
+        </div>
+      ))}
+      <div className="text-zinc-500">원문은 작성 당시 그대로입니다.</div>
+    </div>
   );
 }
 
@@ -150,7 +241,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
     setBusy(true);
     try {
       const r = await api.approve(projectId);
-      toast(`승인했습니다${r.slack_notified ? ". Slack 스레드에도 알렸습니다" : ""}. 다음 단계를 실행합니다.`, "ok");
+      toast(`승인했습니다${r.slack_delivery?.status === "queued" ? ". Slack 스레드 알림을 보내는 중입니다" : ""}. 다음 단계를 실행합니다.`, "ok");
     } catch (e: any) {
       toast(`승인 실패: ${e.message}`, "err");
     } finally {
@@ -173,7 +264,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
 
   return (
     <div className={`space-y-5 ${mobile ? "" : "pb-24"}`}>
-      {diff && <CharterEditor projectId={projectId} charter={diff.charter} toast={toast} onSaved={load} />}
+      {diff && <CharterEditor projectId={projectId} charter={diff.charter} toast={toast} onSaved={load} tick={tick} />}
 
       <div className="grid gap-5 2xl:grid-cols-2">
         <Card title="Spec Diff 매트릭스 (헌장 목표 vs 에이전트 추정)" icon={<Scale className="h-4 w-4 text-zinc-400" />}
@@ -279,6 +370,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
               ))}
             </div>
             <div className="markdown max-h-[600px] overflow-y-auto p-5">
+              <EvidenceNotices notices={shown?.evidence_notices} />
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{shown?.content || "(원문 없음)"}</ReactMarkdown>
             </div>
           </div>

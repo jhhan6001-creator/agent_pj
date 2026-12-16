@@ -137,8 +137,29 @@ function SourceRef({ e }: { e: Evidence }) {
 }
 
 /** Evidence Matrix 표 (근거 등급 · RQ · 주장 · 정량 값 · 출처) */
-export function EvidenceTable({ items, showProject = false, onOpenProject }: {
+// Platform 1.21: 같은 이름 자료의 정정 · 별도 측정 표시 (결정 대기 자료는 팀원이 한 번에 고른다)
+function RevisionMark({ e, onDecide }: { e: Evidence; onDecide?: (revisionId: string, d: "correction" | "separate") => void }) {
+  const r = e.revision;
+  if (e.superseded_by) return <div className="mt-0.5 text-xs text-zinc-500">이전 값 · 정정본으로 대체됨</div>;
+  if (!r || !r.is_new) return null;
+  if (r.status === "correction") return <div className="mt-0.5 text-xs text-amber-300">정정본 · 이전 {r.prev_quant || "값 없음"} → {r.new_quant || "값 없음"}</div>;
+  if (r.status === "separate") return <div className="mt-0.5 text-xs text-zinc-400">별도 측정 · 이전 자료와 함께 유지</div>;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-amber-200">
+      <span>같은 이름의 이전 자료가 있습니다 ({r.prev_quant || "값 없음"} → {r.new_quant || "값 없음"})</span>
+      {onDecide && (
+        <>
+          <button className="btn-ghost py-0.5 text-xs" onClick={() => onDecide(r.id, "correction")}>이전 결과 정정</button>
+          <button className="btn-ghost py-0.5 text-xs" onClick={() => onDecide(r.id, "separate")}>별도 측정</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function EvidenceTable({ items, showProject = false, onOpenProject, onDecide }: {
   items: Evidence[]; showProject?: boolean; onOpenProject?: (id: string) => void;
+  onDecide?: (revisionId: string, d: "correction" | "separate") => void;
 }) {
   if (!items.length) return <div className="px-4 py-8 text-center text-sm text-zinc-400">근거가 아직 없습니다. 정식 발의 후 심층리서치가 끝나면 채워집니다.</div>;
   return (
@@ -156,7 +177,7 @@ export function EvidenceTable({ items, showProject = false, onOpenProject }: {
         </thead>
         <tbody className="divide-y divide-line">
           {items.map((e) => (
-            <tr key={e.id} className={e.verified_by_sub_verifier ? "" : "opacity-60"}>
+            <tr key={e.id} className={e.superseded_by ? "opacity-50" : e.verified_by_sub_verifier || e.revision?.status === "pending" ? "" : "opacity-60"}>
               <td className="td" data-label="등급"><GradeMark grade={e.evidence_grade} /></td>
               {showProject && (
                 <td className="td max-w-[160px] truncate text-xs text-zinc-400" data-label="과제">
@@ -169,6 +190,7 @@ export function EvidenceTable({ items, showProject = false, onOpenProject }: {
               <td className="td readable min-w-[280px] text-sm" data-label="주장">
                 {e.claim_summary}
                 {e.verifier_note && <div className="mt-0.5 text-xs text-amber-300/80">{e.verifier_note}</div>}
+                <RevisionMark e={e} onDecide={onDecide} />
               </td>
               <td className="td num whitespace-nowrap text-sm text-zinc-300" data-label="정량 값">{e.quantitative_data || "-"}</td>
               <td className="td max-w-[260px] text-xs text-zinc-400" data-label="출처">

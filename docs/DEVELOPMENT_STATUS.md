@@ -2,6 +2,15 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-16 KST · Claude Code · 업무 시나리오 재검토 1차 묶음 (Platform 1.21.0 / Engine 2.10.0)
+
+- 기준 `993ad3c`(main, Platform 1.20.0), 브랜치 `claude/scenario-review-bundle1`. 근거 문서 `RD-AX_Scenario_Review_v2.md` §3 첫 수정 묶음(화 · 목 오전 · 목 오후 Slack 부분 · 금 오후). §2 사용자 시험 후보와 「시범 사용 후 결정」(과제 상단 변경 한 줄)은 제외. 2차 묶음(월 · 수 · 목 오후 긴급업무 · 금 오전)은 별도 PR.
+- 변경 범위: `core/slack_ingest.py` · `core/ax_store.py`(evidence_files · evidence_revisions · evidence_citations) · `core/ops_store.py` · `adapters/slack_bridge.py` · `agents/researcher/lead.py` · `agents/registry.py` · `core/engine.py`(CharterConflict · update_charter_tracked · outbox) · 새 `core/notify_outbox.py` · `core/mail_client.py` · `core/api_server.py`, 대시보드 `ArtifactStudio` · 새 `SlackDeliveryBar` · `Workspace` · `ProjectWorkspace` · `ResearchDbPage` · `MailDraftModal` · `UrgentTaskPanel` · `App` · `api/client.ts`.
+- 동작 변화: 승인 응답의 `slack_notified`는 전송 전이므로 항상 false(`slack_delivery.status=queued`), `tests/test_v04.py`를 그에 맞게 고침. 헌장 `PUT`은 `base`가 없으면 이전과 같이 덮어씀. 메일은 15MB 초과 · 없는 첨부를 조용히 빼지 않고 발송 · 임시보관함 저장을 막음.
+- 자동: 루트 `python -m pytest -q` 401 passed(Linux Python 3.13, 새 `tests/test_platform_1210.py` 11개). dashboard `npm ci` · `npm run build` 성공, dist 갱신. Slack · 메일 서버는 모의 객체로만 시험(실제 전송 없음).
+- 미검증: 실제 Slack 파일 재전송 시 파일 ID 전달(Socket Mode 다운로드 기록 경유), 실제 Slack 전송 실패(`channel_not_found` 등)와 재시도, 실제 이카운트 SMTP 첨부 발송, 휴대폰 화면 배치, 운영 DB의 기존 근거(이전 `slack://이름` 형식)와 새 근거의 정정 연결.
+- 다음 행동: PR 검토 · 병합 후 배포 → 시험 과제에서 같은 이름 엑셀 두 번 공유(값 다르게) → 근거 표에서 정정 선택 → 인용 보고서 위 「측정값 변경」 확인 → 두 브라우저에서 헌장 다른 항목 동시 저장 → 메일 초안에서 큰 파일 제외 후 발송 확인 창 대조.
+
 ## 2026-12-16 KST · Codex · Platform 1.20.0 / Engine 2.9.0 배포 검사 복구
 
 - 기준 `c6f46bf`, 브랜치 `codex/fix-slack-activity-ci`. 서비스 동작과 버전은 유지한다. 1.18.0 이후 세 차례의 CI 실패 두 건을 로컬에서 재현했다.

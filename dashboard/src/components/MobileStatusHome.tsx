@@ -100,7 +100,7 @@ export default function MobileStatusHome({
 
   const approve = (a: PendingAction) => undo.schedule(`approve:${a.project_id}`, `'${a.project_name}' 승인`, async () => {
     const r = await api.approve(a.project_id);
-    toast(`승인했습니다${r.slack_notified ? " · Slack 스레드에도 알렸습니다" : ""}.`, "ok");
+    toast(`승인했습니다${r.slack_delivery?.status === "queued" ? " · Slack 스레드 알림을 보내는 중입니다" : ""}.`, "ok");
   });
   const resolveBn = (b: Bottleneck) => undo.schedule(`bn:${b.id}`, `'${b.title}' 해소 처리`, async () => {
     await api.resolveBottleneck(b.id, "모바일에서 해소 처리");

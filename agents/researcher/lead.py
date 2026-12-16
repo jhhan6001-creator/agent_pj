@@ -145,6 +145,23 @@ class LeadResearcher:
                 "<evidence_matrix>\n" + ("\n".join(lines) or "(검증을 통과한 근거 없음 — 근거 공백을 솔직히 적어라)")
                 + "\n</evidence_matrix>")
 
+    def shared_rows(self, project_id: str) -> list[dict[str, Any]]:
+        fn = getattr(self.runner, "shared_evidence_fn", None)
+        if fn is None:
+            return []
+        try:
+            return list(fn(project_id) or [])[:20]
+        except Exception:  # noqa: BLE001
+            return []
+
+    @staticmethod
+    def shared_block(rows: list[dict[str, Any]]) -> str:
+        lines = [f"- S{i} ({r.get('source_title') or r.get('source_ref')}) {r.get('claim_summary', '')[:200]}"
+                 + (f" | 정량: {r['quantitative_data']}" if r.get("quantitative_data") else "")
+                 for i, r in enumerate(rows, 1)]
+        return ("<team_shared_data>\n팀원이 공유한 측정·자료다. 미검증이므로 인용하면 (S2) 처럼 번호를 달고 [팀 공유] 로 표시하라.\n"
+                + "\n".join(lines) + "\n</team_shared_data>")
+
     async def produce(self, project: Any, instruction: str, input_artifacts: list[Any],
                       fix_instructions: Optional[list[str]], attachments: Optional[list[str]],
                       provider: str, model: str) -> tuple[AgentOutputLLM, dict[str, Any], list[dict[str, Any]]]:
@@ -152,6 +169,9 @@ class LeadResearcher:
         data = await self.collect(project, instruction, provider, model)
         base = self.runner.build_user_prompt(project, instruction, input_artifacts, fix_instructions, attachments)
         user = base + "\n\n" + self.matrix_block(data["rows"], data["plan"].questions)
+        shared = self.shared_rows(project.project_id)
+        if shared:
+            user += "\n\n" + self.shared_block(shared)
         system = self.runner.system_prompt("researcher") + SYNTH_ADDENDUM
         output, u = await self.runner.llm.generate_structured(provider, model, system, user, AgentOutputLLM)
         output.report_markdown = (output.report_markdown.rstrip() + "\n"
@@ -163,4 +183,6 @@ class LeadResearcher:
         usage = merge_usage((data["usage"] if fresh else []) + [u], u)
         usage.update(sub_agents=data["sub_agents"], evidence_verified=len(ok),
                      evidence_flagged=len(data["rows"]) - len(ok), **card_metrics)
+        if shared:  # Platform 1.21: 이 보고서가 참고한 팀 공유 자료 → 인용 연결 (정정 시 이 보고서에만 알림)
+            usage["cited_evidence_ids"] = [r["id"] for r in shared]
         return output, usage, data["rows"]

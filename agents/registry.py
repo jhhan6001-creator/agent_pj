@@ -217,6 +217,9 @@ class AgentRunner:
         self.meta_fn: Optional[Callable[[str], dict[str, Any]]] = None
         self.tuning_fn: Optional[Callable[[], dict[str, Any]]] = None
         self.evidence_sink: Optional[Callable[[str, list[dict[str, Any]], str], Any]] = None
+        # Platform 1.21: shared_evidence_fn(project_id) → 팀 공유 근거, citation_sink(project_id, artifact_id, ids)
+        self.shared_evidence_fn: Optional[Callable[[str], list[dict[str, Any]]]] = None
+        self.citation_sink: Optional[Callable[[str, str, list[str]], Any]] = None
         # Engine 2.3: Slack 대화 기억(원본/.md) + 공학 온톨로지 그래프 주입 콜백
         self.memory_fn: Optional[Callable[[str, str], tuple[str, str]]] = None
         # Engine 2.4: 생성된 회로도 스펙을 공학 온톨로지 그래프에 자동 반영하는 콜백
@@ -622,6 +625,12 @@ class AgentRunner:
             wbs_path_for(artifact).parent.mkdir(parents=True, exist_ok=True)
             wbs_path_for(artifact).write_text(output.wbs.model_dump_json(indent=1), encoding="utf-8")
         self.bb.save_artifact(artifact, content=report)
+        cited = usage.pop("cited_evidence_ids", None) if isinstance(usage, dict) else None
+        if cited and self.citation_sink is not None:
+            try:
+                self.citation_sink(project.project_id, artifact.artifact_id, cited)
+            except Exception:  # noqa: BLE001
+                log.warning("근거 인용 연결 저장 실패", exc_info=True)
         if evidence_rows and self.evidence_sink is not None:
             try:
                 self.evidence_sink(project.project_id, evidence_rows, artifact.artifact_id)

@@ -41,6 +41,7 @@ class AXStore:
         self.code_prefix = (os.getenv("PROJECT_CODE_PREFIX", "") or "EZT").strip().upper()
         self._lock = threading.RLock()
         self._conn = db_connect(self.db_path)
+        self._ensure_evidence_revision_schema()
 
     def close(self) -> None:
         self._conn.close()
@@ -250,6 +251,158 @@ class AXStore:
                 uniq.append(r)
             rows = uniq
         return rows
+
+    # ================================================================ Platform 1.21: 근거 자료 식별 · 정정 · 인용
+    def _ensure_evidence_revision_schema(self) -> None:
+        """같은 이름의 자료를 내용·파일 ID로 구분하고, 정정/별도 측정 결정과 산출물 인용 연결을 기록한다."""
+        with self._lock, self._conn:
+            self._conn.executescript("""
+                CREATE TABLE IF NOT EXISTS evidence_files (
+                    evidence_id    TEXT PRIMARY KEY,
+                    project_id     TEXT NOT NULL,
+                    original_name  TEXT NOT NULL,
+                    content_sha256 TEXT NOT NULL DEFAULT '',
+                    source_file_id TEXT NOT NULL DEFAULT '',
+                    read_ranges    TEXT NOT NULL DEFAULT '',
+                    created_at     TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_evidence_files_name ON evidence_files(project_id, original_name);
+                CREATE INDEX IF NOT EXISTS idx_evidence_files_sha ON evidence_files(project_id, content_sha256);
+                CREATE TABLE IF NOT EXISTS evidence_revisions (
+                    id               TEXT PRIMARY KEY,
+                    project_id       TEXT NOT NULL,
+                    prev_evidence_id TEXT NOT NULL,
+                    new_evidence_id  TEXT NOT NULL,
+                    original_name    TEXT NOT NULL DEFAULT '',
+                    prev_quant       TEXT NOT NULL DEFAULT '',
+                    new_quant        TEXT NOT NULL DEFAULT '',
+                    status           TEXT NOT NULL DEFAULT 'pending',
+                    decided_by       TEXT NOT NULL DEFAULT '',
+                    decided_at       TEXT NOT NULL DEFAULT '',
+                    created_at       TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_evidence_revisions_project ON evidence_revisions(project_id, status);
+                CREATE TABLE IF NOT EXISTS evidence_citations (
+                    artifact_id TEXT NOT NULL,
+                    evidence_id TEXT NOT NULL,
+                    project_id  TEXT NOT NULL,
+                    cited_at    TEXT NOT NULL,
+                    PRIMARY KEY(artifact_id, evidence_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_evidence_citations_ev ON evidence_citations(evidence_id);
+            """)
+
+    def evidence_file_by_source_id(self, project_id: str, source_file_id: str) -> Optional[dict[str, Any]]:
+        if not source_file_id:
+            return None
+        return self._one("SELECT * FROM evidence_files WHERE project_id=? AND source_file_id=? LIMIT 1",
+                         (project_id, source_file_id))
+
+    def evidence_file_by_sha(self, project_id: str, sha: str) -> Optional[dict[str, Any]]:
+        if not sha:
+            return None
+        return self._one("SELECT * FROM evidence_files WHERE project_id=? AND content_sha256=? LIMIT 1", (project_id, sha))
+
+    def latest_evidence_for_name(self, project_id: str, original_name: str) -> Optional[dict[str, Any]]:
+        """같은 과제에서 같은 이름으로 들어온 가장 최근 근거. 1.21 이전 기록(slack://이름)도 찾는다."""
+        row = self._one(
+            "SELECT e.* FROM evidence_files f JOIN research_evidences e ON e.id=f.evidence_id "
+            "WHERE f.project_id=? AND f.original_name=? ORDER BY f.created_at DESC LIMIT 1",
+            (project_id, original_name))
+        if row:
+            return row
+        return self._one("SELECT * FROM research_evidences WHERE project_id=? AND source_ref=? "
+                         "ORDER BY created_at DESC LIMIT 1", (project_id, f"slack://{original_name}"))
+
+    def record_evidence_file(self, evidence_id: str, project_id: str, *, original_name: str, sha: str,
+                             source_file_id: str = "", read_ranges: str = "") -> None:
+        self._exec("INSERT OR REPLACE INTO evidence_files(evidence_id, project_id, original_name, content_sha256, "
+                   "source_file_id, read_ranges, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                   (evidence_id, project_id, original_name[:200], sha, source_file_id, read_ranges[:300], now_iso()))
+
+    def add_evidence_revision(self, project_id: str, prev: dict[str, Any], new: dict[str, Any], *,
+                              status: str = "pending", decided_by: str = "") -> dict[str, Any]:
+        status = status if status in ("pending", "correction", "separate") else "pending"
+        row = {"id": f"evr_{uuid.uuid4().hex[:10]}", "project_id": project_id, "prev_evidence_id": prev["id"],
+               "new_evidence_id": new["id"], "original_name": (new.get("source_title") or "")[:200],
+               "prev_quant": prev.get("quantitative_data", "") or "", "new_quant": new.get("quantitative_data", "") or "",
+               "status": status, "decided_by": decided_by if status != "pending" else "",
+               "decided_at": now_iso() if status != "pending" else "", "created_at": now_iso()}
+        self._exec("INSERT INTO evidence_revisions(id, project_id, prev_evidence_id, new_evidence_id, original_name, "
+                   "prev_quant, new_quant, status, decided_by, decided_at, created_at) VALUES (:id, :project_id, "
+                   ":prev_evidence_id, :new_evidence_id, :original_name, :prev_quant, :new_quant, :status, "
+                   ":decided_by, :decided_at, :created_at)", row)
+        return row
+
+    def get_evidence_revision(self, revision_id: str) -> Optional[dict[str, Any]]:
+        return self._one("SELECT * FROM evidence_revisions WHERE id=?", (revision_id,))
+
+    def list_evidence_revisions(self, project_id: str = "", status: str = "") -> list[dict[str, Any]]:
+        sql, args = "SELECT * FROM evidence_revisions WHERE 1=1", []
+        if project_id:
+            sql += " AND project_id=?"
+            args.append(project_id)
+        if status:
+            sql += " AND status=?"
+            args.append(status)
+        return self._rows(sql + " ORDER BY created_at DESC", args)
+
+    def decide_evidence_revision(self, revision_id: str, decision: str, decided_by: str = "") -> Optional[dict[str, Any]]:
+        """정정(correction)이면 이전 근거를 대체 표시하고, 별도 측정(separate)이면 두 근거를 모두 유효로 둔다.
+        이전 근거와 과거 산출물은 지우지 않는다."""
+        if decision not in ("correction", "separate"):
+            raise ValueError("decision 은 correction 또는 separate 여야 합니다.")
+        if not self.get_evidence_revision(revision_id):
+            return None
+        self._exec("UPDATE evidence_revisions SET status=?, decided_by=?, decided_at=? WHERE id=?",
+                   (decision, decided_by[:120], now_iso(), revision_id))
+        return self.get_evidence_revision(revision_id)
+
+    def evidence_revision_map(self, project_id: str = "") -> dict[str, dict[str, Any]]:
+        """근거 ID → 정정 상태 (이전 근거는 superseded_by, 새 근거는 corrects 로 표시)."""
+        out: dict[str, dict[str, Any]] = {}
+        for r in self.list_evidence_revisions(project_id):
+            if r["status"] == "correction":
+                out.setdefault(r["prev_evidence_id"], {})["superseded_by"] = r["new_evidence_id"]
+                out.setdefault(r["new_evidence_id"], {})["corrects"] = r["prev_evidence_id"]
+            out.setdefault(r["new_evidence_id"], {}).setdefault("revision", r)
+            out.setdefault(r["prev_evidence_id"], {}).setdefault("revision", r)
+        return out
+
+    def record_citations(self, project_id: str, artifact_id: str, evidence_ids: Iterable[str]) -> int:
+        rows = [(artifact_id, eid, project_id, now_iso()) for eid in dict.fromkeys(evidence_ids) if eid]
+        if rows:
+            self._many("INSERT OR IGNORE INTO evidence_citations(artifact_id, evidence_id, project_id, cited_at) "
+                       "VALUES (?, ?, ?, ?)", rows)
+        return len(rows)
+
+    def citations_for_artifact(self, artifact_id: str) -> list[str]:
+        return [r["evidence_id"] for r in self._rows(
+            "SELECT evidence_id FROM evidence_citations WHERE artifact_id=? ORDER BY cited_at", (artifact_id,))]
+
+    def evidence_notices(self, project_id: str, artifact_id: str, created_at: str) -> list[dict[str, Any]]:
+        """산출물 작성 이후의 자료 변화를 알린다.
+        - 이 산출물이 인용한 근거가 정정으로 확정되면: 「측정값 변경 42°C → 39°C」
+        - 인용 연결이 없는 새 Slack 자료는: 「작성 이후 새 자료」 (값 변경으로 단정하지 않는다)"""
+        cited = set(self.citations_for_artifact(artifact_id))
+        notices: list[dict[str, Any]] = []
+        replaced: set[str] = set()
+        for r in self.list_evidence_revisions(project_id, "correction"):
+            if r["prev_evidence_id"] in cited:
+                replaced.add(r["new_evidence_id"])
+                notices.append({"kind": "value_changed", "revision_id": r["id"], "name": r["original_name"],
+                                "before": r["prev_quant"], "after": r["new_quant"],
+                                "text": f"측정값 변경 {r['prev_quant'] or '값 없음'} → {r['new_quant'] or '값 없음'}"
+                                        f" ({r['original_name']})"})
+        newer = [e for e in self._rows(
+            "SELECT * FROM research_evidences WHERE project_id=? AND sub_agent='slack_shared' AND created_at > ? "
+            "ORDER BY created_at", (project_id, created_at))
+            if e["id"] not in cited and e["id"] not in replaced]
+        if newer:
+            notices.append({"kind": "new_after", "count": len(newer),
+                            "names": [e.get("source_title") or e.get("source_ref") for e in newer][:8],
+                            "text": f"작성 이후 새 자료 {len(newer)}건"})
+        return notices
 
     def evidence_stats(self, days: int = 30) -> dict[str, Any]:
         since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
