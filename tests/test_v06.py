@@ -415,7 +415,14 @@ def test_flow_after_poc_run(settings):
         assert flow["current_index"] >= 1
         # 웹 지시도 Team Pulse 에 남는다
         pulse = client.get("/api/team-pulse").json()
-        assert pulse["timeline"] and pulse["timeline"][0]["channel_name"] == "대시보드"
+        commands = [row for row in pulse["timeline"]
+                    if row["project_id"] == "p9" and row["action_type"] == "command"]
+        assert len(commands) == 1
+        assert commands[0]["actor_email"] == "lead@example.com"
+        assert commands[0]["source"] == "dashboard"
+        assert commands[0]["channel_name"] == "웹 대시보드"
+        slack = client.get("/api/team-pulse?source=slack").json()
+        assert all(row["id"] != commands[0]["id"] for row in slack["timeline"])
 
 
 # ------------------------------------------------------------------ RAG 정화 (카탈로그 · 청크 수정 · 격리 · 삭제)

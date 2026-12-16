@@ -2,6 +2,13 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-16 KST · Codex · Platform 1.20.0 / Engine 2.9.0 배포 검사 복구
+
+- 기준 `c6f46bf`, 브랜치 `codex/fix-slack-activity-ci`. 서비스 동작과 버전은 유지한다. 1.18.0 이후 세 차례의 CI 실패 두 건을 로컬에서 재현했다.
+- tests/test_v04.py는 대상 과제의 감사·활동·실행 이벤트와 모의 Slack 승인 알림의 스레드 및 횟수를 확인한다. tests/test_v06.py는 Team Pulse의 과제·지시·사용자·출처와 ‘웹 대시보드’ 표시, Slack 필터 제외를 확인한다. 수정 후 두 건 통과.
+- dashboard/dist/index.html의 혼합 줄바꿈을 빌드 결과대로 LF로 통일했다. npm ci와 빌드, 재빌드 후 dist 차이 없음. 수동 Actions 검사 `RD-AX production health check`는 공개 /health의 실행 커밋, Platform·Engine, Slack 연결, MCP 포트를 production과 대조한다. 판정식은 합성 응답 7건으로 확인했다.
+- 전체 검증 및 배포 결과는 해당 커밋의 Actions 실행 기록에서 확인한다. main 검증과 production 게시 후 수동 검사를 실행한다. Windows 예약 작업은 5분 간격이며 Slack 실메시지 전송과 개인 PC의 Connect 업데이트는 이 검사 범위에 포함되지 않는다.
+
 ## 2026-12-15 KST · Claude Code · GPT 모델 목록을 내 PC의 Codex에서 받아 오기 (Platform 1.17.1 / Connect 0.10.4)
 
 브랜치 `claude/project-thread-b700ps`, 기준 커밋 `09645ba`(main, PR 54 · Platform 1.17.0). Engine 2.6.1 그대로. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 1.17.1, [Connect 이력](CHANGELOG_CONNECT.md) 0.10.4.
