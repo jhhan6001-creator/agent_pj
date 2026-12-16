@@ -6,12 +6,16 @@
 """
 from __future__ import annotations
 
+import csv
+import email.header
 import email.message
 import email.utils
 import imaplib
+import io
 import json
 import logging
 import mimetypes
+import re
 import smtplib
 import ssl
 import threading
@@ -29,6 +33,59 @@ log = logging.getLogger("rdax.mail")
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _decode_mime_str(raw: str) -> str:
+    if not raw:
+        return ""
+    parts = []
+    for chunk, enc in email.header.decode_header(raw):
+        if isinstance(chunk, bytes):
+            try:
+                parts.append(chunk.decode(enc or "utf-8", errors="replace"))
+            except LookupError:
+                parts.append(chunk.decode("utf-8", errors="replace"))
+        else:
+            parts.append(str(chunk))
+    return "".join(parts).strip().strip('"').strip("'")
+
+
+def _test_imap_smtp_credentials(
+    *,
+    mail_email: str,
+    password: str,
+    imap_host: str,
+    imap_port: int,
+    smtp_host: str,
+    smtp_port: int,
+) -> dict[str, Any]:
+    """실제 이카운트 IMAP(993 SSL) 및 SMTP(465 SSL / 587 STARTTLS) 로그인을 검증한다."""
+    ctx = ssl.create_default_context()
+    with imaplib.IMAP4_SSL(imap_host, int(imap_port), ssl_context=ctx) as imap:
+        imap.login(mail_email, password)
+        drafts_folder = _find_imap_folder(imap, want="drafts")
+    port = int(smtp_port)
+    used_smtp_port = port
+    try:
+        if port == 465:
+            with smtplib.SMTP_SSL(smtp_host, port, timeout=15, context=ctx) as smtp:
+                smtp.login(mail_email, password)
+        else:
+            with smtplib.SMTP(smtp_host, port, timeout=15) as smtp:
+                smtp.ehlo()
+                smtp.starttls(context=ctx)
+                smtp.login(mail_email, password)
+    except Exception:
+        # 465 SSL 실패 시 587 STARTTLS 자동 폴백 시도
+        if port == 465:
+            with smtplib.SMTP(smtp_host, 587, timeout=15) as smtp:
+                smtp.ehlo()
+                smtp.starttls(context=ctx)
+                smtp.login(mail_email, password)
+            used_smtp_port = 587
+        else:
+            raise
+    return {"drafts_folder": drafts_folder, "smtp_port": used_smtp_port}
 
 
 def _parse_addrs(raw: str) -> list[str]:
@@ -127,6 +184,16 @@ class MailService:
                     updated_at TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_mail_drafts_user ON mail_drafts(user_email, updated_at DESC);
+                CREATE TABLE IF NOT EXISTS mail_contacts (
+                    id TEXT PRIMARY KEY,
+                    user_email TEXT NOT NULL,
+                    contact_email TEXT NOT NULL,
+                    display_name TEXT NOT NULL DEFAULT '',
+                    source TEXT NOT NULL DEFAULT 'imap',
+                    freq INTEGER NOT NULL DEFAULT 1,
+                    last_seen_at TEXT NOT NULL
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_mail_contacts_uniq ON mail_contacts(user_email, contact_email);
             """)
 
     def close(self) -> None:
@@ -155,6 +222,7 @@ class MailService:
         if not row:
             return {
                 "configured": False,
+                "verified": False,
                 "mail_email": em if "@" in em else "",
                 "imap_host": self.settings.mail_imap_host,
                 "imap_port": self.settings.mail_imap_port,
@@ -163,9 +231,12 @@ class MailService:
                 "last_test_ok": None,
                 "last_test_at": "",
                 "last_error": "",
+                "contact_count": 0,
             }
+        cnt_row = self._one("SELECT COUNT(*) AS c FROM mail_contacts WHERE lower(user_email)=lower(?)", (em,))
         return {
             "configured": True,
+            "verified": bool(row["last_test_ok"]),
             "mail_email": row["mail_email"],
             "imap_host": row["imap_host"],
             "imap_port": row["imap_port"],
@@ -175,6 +246,7 @@ class MailService:
             "last_test_at": row["last_test_at"],
             "last_error": row["last_error"],
             "updated_at": row["updated_at"],
+            "contact_count": int((cnt_row or {}).get("c") or 0),
         }
 
     def save_account(
@@ -187,35 +259,59 @@ class MailService:
         imap_port: Optional[int] = None,
         smtp_host: str = "",
         smtp_port: Optional[int] = None,
+        verify: bool = True,
     ) -> dict[str, Any]:
         em = (user_email or "").strip().lower()
         m_em = (mail_email or em).strip().lower()
         if not em or "@" not in m_em:
             raise ValueError("올바른 회사 메일 주소를 입력해 주세요.")
         cur = self._one("SELECT * FROM user_mail_accounts WHERE lower(user_email)=lower(?)", (em,))
-        if password.strip():
-            pw_enc = self.vault.encrypt(password.strip())
+        raw_pw = password.strip()
+        if raw_pw:
+            pw_enc = self.vault.encrypt(raw_pw)
         elif cur and cur.get("password_enc"):
             pw_enc = cur["password_enc"]
+            raw_pw = self.vault.decrypt(pw_enc)
         else:
             raise ValueError("메일 비밀번호(또는 앱 비밀번호)를 입력해 주세요.")
+
+        ih = (imap_host or self.settings.mail_imap_host).strip()
+        ip = int(imap_port or self.settings.mail_imap_port)
+        sh = (smtp_host or self.settings.mail_smtp_host).strip()
+        sp = int(smtp_port or self.settings.mail_smtp_port)
         now = now_iso()
+
+        last_test_ok: Optional[int] = None
+        last_test_at = ""
+        last_error = ""
+        if verify:
+            try:
+                res = _test_imap_smtp_credentials(
+                    mail_email=m_em,
+                    password=raw_pw,
+                    imap_host=ih,
+                    imap_port=ip,
+                    smtp_host=sh,
+                    smtp_port=sp,
+                )
+                sp = int(res.get("smtp_port") or sp)
+                last_test_ok = 1
+                last_test_at = now
+            except Exception as exc:  # noqa: BLE001
+                err_msg = str(exc)[:260]
+                raise ValueError(
+                    f"이카운트 메일 서버 인증에 실패했습니다 ({err_msg}). "
+                    "이메일/비밀번호와 이카운트 웹메일의 'IMAP/SMTP 사용 허용' 설정을 확인해 주세요."
+                ) from exc
+
         self._exec(
-            "INSERT INTO user_mail_accounts(user_email, mail_email, password_enc, imap_host, imap_port, smtp_host, smtp_port, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+            "INSERT INTO user_mail_accounts(user_email, mail_email, password_enc, imap_host, imap_port, smtp_host, smtp_port, last_test_ok, last_test_at, last_error, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT(user_email) DO UPDATE SET mail_email=excluded.mail_email, password_enc=excluded.password_enc, "
             "imap_host=excluded.imap_host, imap_port=excluded.imap_port, smtp_host=excluded.smtp_host, "
-            "smtp_port=excluded.smtp_port, updated_at=excluded.updated_at",
-            (
-                em,
-                m_em,
-                pw_enc,
-                (imap_host or self.settings.mail_imap_host).strip(),
-                int(imap_port or self.settings.mail_imap_port),
-                (smtp_host or self.settings.mail_smtp_host).strip(),
-                int(smtp_port or self.settings.mail_smtp_port),
-                now,
-            ),
+            "smtp_port=excluded.smtp_port, last_test_ok=excluded.last_test_ok, last_test_at=excluded.last_test_at, "
+            "last_error=excluded.last_error, updated_at=excluded.updated_at",
+            (em, m_em, pw_enc, ih, ip, sh, sp, last_test_ok, last_test_at, last_error, now),
         )
         return self.get_account_public(em)
 
@@ -235,31 +331,170 @@ class MailService:
         acc = self._load_secret_account(user_email)
         now = now_iso()
         try:
-            ctx = ssl.create_default_context()
-            with imaplib.IMAP4_SSL(acc["imap_host"], int(acc["imap_port"]), ssl_context=ctx) as imap:
-                imap.login(acc["mail_email"], acc["password"])
-                drafts_folder = _find_imap_folder(imap, want="drafts")
-            port = int(acc["smtp_port"])
-            if port == 465:
-                with smtplib.SMTP_SSL(acc["smtp_host"], port, timeout=15, context=ctx) as smtp:
-                    smtp.login(acc["mail_email"], acc["password"])
-            else:
-                with smtplib.SMTP(acc["smtp_host"], port, timeout=15) as smtp:
-                    smtp.ehlo()
-                    smtp.starttls(context=ctx)
-                    smtp.login(acc["mail_email"], acc["password"])
-            self._exec(
-                "UPDATE user_mail_accounts SET last_test_ok=1, last_test_at=?, last_error='' WHERE lower(user_email)=lower(?)",
-                (now, user_email.strip().lower()),
+            res = _test_imap_smtp_credentials(
+                mail_email=acc["mail_email"],
+                password=acc["password"],
+                imap_host=acc["imap_host"],
+                imap_port=int(acc["imap_port"]),
+                smtp_host=acc["smtp_host"],
+                smtp_port=int(acc["smtp_port"]),
             )
-            return {"ok": True, "message": f"IMAP · SMTP 연결 성공 (임시보관함: {drafts_folder})", "drafts_folder": drafts_folder}
+            drafts_folder = res["drafts_folder"]
+            self._exec(
+                "UPDATE user_mail_accounts SET last_test_ok=1, last_test_at=?, last_error='', smtp_port=? WHERE lower(user_email)=lower(?)",
+                (now, int(res.get("smtp_port") or acc["smtp_port"]), user_email.strip().lower()),
+            )
+            return {"ok": True, "message": f"이카운트 IMAP · SMTP 인증 성공 (임시보관함: {drafts_folder})", "drafts_folder": drafts_folder}
         except Exception as exc:  # noqa: BLE001
             err = str(exc)[:300]
             self._exec(
                 "UPDATE user_mail_accounts SET last_test_ok=0, last_test_at=?, last_error=? WHERE lower(user_email)=lower(?)",
                 (now, err, user_email.strip().lower()),
             )
-            return {"ok": False, "message": f"메일 서버 연결 실패: {err}"}
+            return {"ok": False, "message": f"메일 서버 인증 실패: {err}"}
+
+    # ------------------------------------------------------------------ 주소록 동기화 · 검색 · 가져오기
+    def _upsert_contact(self, user_email: str, contact_email: str, display_name: str = "", source: str = "imap", inc: int = 1) -> None:
+        u_em = (user_email or "").strip().lower()
+        c_em = (contact_email or "").strip().lower()
+        if not u_em or "@" not in c_em or c_em == u_em:
+            return
+        name = (display_name or "").strip()[:80]
+        now = now_iso()
+        self._exec(
+            "INSERT INTO mail_contacts(id, user_email, contact_email, display_name, source, freq, last_seen_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(user_email, contact_email) DO UPDATE SET "
+            "display_name=CASE WHEN excluded.display_name != '' THEN excluded.display_name ELSE mail_contacts.display_name END, "
+            "freq=mail_contacts.freq + excluded.freq, last_seen_at=excluded.last_seen_at",
+            (f"mc_{uuid.uuid4().hex[:10]}", u_em, c_em, name, source, max(1, int(inc)), now),
+        )
+
+    def sync_contacts(self, user_email: str, *, max_messages: int = 120) -> dict[str, Any]:
+        """이카운트 IMAP 보낸편지함/받은편지함 헤더와 팀원 DB에서 주소록을 자동 수집한다."""
+        em = (user_email or "").strip().lower()
+        added_team = 0
+        for u in self.engine.ops.list_users():
+            u_email = (u.get("email") or "").strip().lower()
+            if "@" in u_email and u_email != em:
+                self._upsert_contact(em, u_email, u.get("display_name") or "", source="team", inc=1)
+                added_team += 1
+
+        scanned = 0
+        imap_err = ""
+        try:
+            acc = self._load_secret_account(em)
+            ctx = ssl.create_default_context()
+            with imaplib.IMAP4_SSL(acc["imap_host"], int(acc["imap_port"]), ssl_context=ctx) as imap:
+                imap.login(acc["mail_email"], acc["password"])
+                sent_box = _find_imap_folder(imap, want="sent")
+                seen_counts: dict[str, tuple[str, int]] = {}
+                for folder in (sent_box, "INBOX"):
+                    try:
+                        typ, _ = imap.select(f'"{folder}"' if " " in folder else folder, readonly=True)
+                        if typ != "OK":
+                            continue
+                        typ, data = imap.search(None, "ALL")
+                        if typ != "OK" or not data or not data[0]:
+                            continue
+                        ids = data[0].split()[-max(1, max_messages // 2) :]
+                        if not ids:
+                            continue
+                        id_range = b",".join(ids)
+                        typ, msg_data = imap.fetch(id_range, "(BODY.PEEK[HEADER.FIELDS (FROM TO CC)])")
+                        if typ != "OK":
+                            continue
+                        for item in msg_data:
+                            if not isinstance(item, tuple) or len(item) < 2 or not isinstance(item[1], bytes):
+                                continue
+                            scanned += 1
+                            hdr_msg = email.message_from_bytes(item[1])
+                            raw_vals = [hdr_msg.get("From", ""), hdr_msg.get("To", ""), hdr_msg.get("Cc", "")]
+                            for raw_name, addr in email.utils.getaddresses(raw_vals):
+                                addr_clean = (addr or "").strip().lower()
+                                if "@" not in addr_clean or addr_clean == acc["mail_email"].lower():
+                                    continue
+                                dec_name = _decode_mime_str(raw_name)
+                                prev_name, prev_cnt = seen_counts.get(addr_clean, ("", 0))
+                                seen_counts[addr_clean] = (dec_name or prev_name, prev_cnt + 1)
+                    except Exception:  # noqa: BLE001
+                        continue
+                for c_addr, (c_name, c_cnt) in seen_counts.items():
+                    self._upsert_contact(em, c_addr, c_name, source="imap", inc=c_cnt)
+        except Exception as exc:  # noqa: BLE001
+            imap_err = str(exc)[:200]
+
+        items = self.list_contacts(em, limit=60)
+        return {
+            "ok": not bool(imap_err),
+            "scanned_messages": scanned,
+            "team_contacts": added_team,
+            "total_contacts": len(items),
+            "error": imap_err,
+            "items": items,
+        }
+
+    def import_contacts_text(self, user_email: str, raw_text: str) -> dict[str, Any]:
+        """이카운트 주소록 내보내기(CSV 또는 vCard .vcf) 텍스트를 파싱해 주소록에 추가한다."""
+        em = (user_email or "").strip().lower()
+        text = (raw_text or "").strip()
+        imported = 0
+        if "BEGIN:VCARD" in text.upper():
+            for block in re.split(r"END:VCARD", text, flags=re.IGNORECASE):
+                m_em = re.search(r"EMAIL[^:]*:([^\r\n]+)", block, flags=re.IGNORECASE)
+                if not m_em:
+                    continue
+                addr = m_em.group(1).strip().lower()
+                m_fn = re.search(r"FN[^:]*:([^\r\n]+)", block, flags=re.IGNORECASE)
+                name = m_fn.group(1).strip() if m_fn else ""
+                if "@" in addr:
+                    self._upsert_contact(em, addr, name, source="import", inc=2)
+                    imported += 1
+        else:
+            reader = csv.reader(io.StringIO(text))
+            for row in reader:
+                if not row:
+                    continue
+                addr = next((c.strip().lower() for c in row if "@" in c), "")
+                if not addr:
+                    continue
+                name = next((c.strip() for c in row if c.strip() and "@" not in c), "")
+                self._upsert_contact(em, addr, name, source="import", inc=2)
+                imported += 1
+        return {"ok": True, "imported": imported, "items": self.list_contacts(em, limit=60)}
+
+    def list_contacts(self, user_email: str, *, query: str = "", limit: int = 40) -> list[dict[str, Any]]:
+        em = (user_email or "").strip().lower()
+        q = (query or "").strip().lower()
+        if q:
+            like = f"%{q}%"
+            rows = self._rows(
+                "SELECT contact_email, display_name, source, freq, last_seen_at FROM mail_contacts "
+                "WHERE lower(user_email)=lower(?) AND (lower(contact_email) LIKE ? OR lower(display_name) LIKE ?) "
+                "ORDER BY freq DESC, last_seen_at DESC LIMIT ?",
+                (em, like, like, max(1, min(limit, 100))),
+            )
+        else:
+            rows = self._rows(
+                "SELECT contact_email, display_name, source, freq, last_seen_at FROM mail_contacts "
+                "WHERE lower(user_email)=lower(?) ORDER BY freq DESC, last_seen_at DESC LIMIT ?",
+                (em, max(1, min(limit, 100))),
+            )
+        # 주소록이 비어 있으면 팀원 DB라도 바로 자동완성으로 노출
+        if not rows and not q:
+            team = []
+            for u in self.engine.ops.list_users():
+                u_em = (u.get("email") or "").strip().lower()
+                if "@" in u_em and u_em != em:
+                    team.append({
+                        "contact_email": u_em,
+                        "display_name": u.get("display_name") or "",
+                        "source": "team",
+                        "freq": 1,
+                        "last_seen_at": "",
+                    })
+            return team[:limit]
+        return rows
 
     # ------------------------------------------------------------------ 초안 생성 · 조회 · 수정
     @staticmethod

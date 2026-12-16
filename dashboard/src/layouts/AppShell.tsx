@@ -5,7 +5,7 @@ import SeoulClock from "../components/SeoulClock";
 // 하단: 내 AI 워커 상태 · 실시간 연결 · 글자 크기 [기본 | 크게] · 사용자 · 팀원 뷰 미리보기
 import { useEffect, useState, type ReactNode } from "react";
 import * as m from "motion/react-m";
-import { CalendarDays, Database, Home, Lock, Plug, Sparkles } from "lucide-react";
+import { CalendarDays, Database, Home, Lock, Plug, Sparkles, Zap } from "lucide-react";
 import { api, type ConnectStatus, type Health, type MyWorker, type Project } from "../api/client";
 import { ProviderMark } from "../components/ProviderMark";
 import { useAuth } from "../context/AuthContext";
@@ -15,7 +15,7 @@ import MobileAppShell from "./MobileAppShell";
 import { BottleneckMark } from "../components/Glyphs";
 import { AiDock, ProjectAiMark } from "../components/AiSignals";
 
-export type Route = { page: "home" } | { page: "calendar" } | { page: "research" } | { page: "improve" } | { page: "models" }
+export type Route = { page: "home" } | { page: "urgent" } | { page: "calendar" } | { page: "research" } | { page: "improve" } | { page: "models" }
   | { page: "more" } | { page: "project"; id: string };
 
 export const routeToHash = (r: Route) => (r.page === "project" ? `p/${encodeURIComponent(r.id)}` : r.page);
@@ -23,7 +23,7 @@ export const hashToRoute = (h: string): Route => {
   const v = h.replace(/^#/, "");
   if (v.startsWith("p/")) return { page: "project", id: decodeURIComponent(v.slice(2)) };
   if (v.startsWith("research")) return { page: "research" };
-  if (v === "calendar" || v === "improve" || v === "models" || v === "more") return { page: v };
+  if (v === "urgent" || v === "calendar" || v === "improve" || v === "models" || v === "more") return { page: v };
   return { page: "home" };
 };
 
@@ -125,12 +125,13 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
   const [font, setFont] = useFontSize();
   const menu: { r: Route; label: string; icon: typeof Home; show: boolean; lock?: boolean }[] = [
     { r: { page: "home" }, label: "현황 홈", icon: Home, show: true },
+    { r: { page: "urgent" }, label: "긴급 · 단기업무", icon: Zap, show: true },
     { r: { page: "calendar" }, label: "일정 및 달력", icon: CalendarDays, show: can("view_milestones_meetings") },
     { r: { page: "research" }, label: "리서치 · 근거 DB", icon: Database, show: can("view_artifacts") },
     { r: { page: "improve" }, label: "지식·기준 관리", icon: Sparkles, show: isLead, lock: true },
     { r: { page: "models" }, label: "내 AI 연결", icon: Plug, show: can("use_personal_llm") },
   ];
-  const bleed = route.page === "home" || route.page === "models";
+  const bleed = route.page === "home" || route.page === "urgent" || route.page === "models";
   const name = me?.display_name || (me?.local ? "이 PC" : me?.email || "");
   const isOn = (r: Route) => r.page === route.page;
   const projectId = route.page === "project" ? route.id : "";

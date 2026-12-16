@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArrowDown, FileText, ImageIcon, Paperclip, RefreshCw, Send, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowDown, ChevronDown, ChevronRight, FileText, ImageIcon, Paperclip, RefreshCw, Send, Sparkles, Trash2, X } from "lucide-react";
 import { revealElement } from "../lib/motion";
 import { Disclosure } from "./motion";
 import { api, fmtAgo, type BusEvent, type IdeaDraft, type IdeaNote, type IdeaRoom } from "../api/client";
@@ -146,9 +146,21 @@ function Composer({ projectId, room, toast, onDone }: { projectId: string; room:
   );
 }
 
-function NoteItem({ n, projectId, progress, canModerate, toast, reload, isNew, versions }: {
+function extractOneLineSummary(n: IdeaNote): string {
+  const cleanLine = (raw: string) =>
+    raw
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^[\s#>*\-•\d.)]+/, "").replace(/\*\*/g, "").trim())
+      .find((l) => l.length > 0) || "";
+  const fromDigest = n.status === "done" && n.digest ? cleanLine(n.digest) : "";
+  const fromBody = n.body ? cleanLine(n.body) : "";
+  const picked = fromDigest || fromBody || (n.files.length > 0 ? `첨부 자료 ${n.files.length}건 공유` : "의견 기록");
+  return picked.length > 76 ? picked.slice(0, 75) + "…" : picked;
+}
+
+function NoteItem({ n, projectId, progress, canModerate, toast, reload, isNew, versions, expanded, onToggle }: {
   n: IdeaNote; projectId: string; progress: BusEvent[]; canModerate: boolean; toast: Toast; reload: () => void;
-  isNew?: boolean; versions?: number[];
+  isNew?: boolean; versions?: number[]; expanded: boolean; onToggle: () => void;
 }) {
   const [since] = useState(() => Date.now());
   const act = async (fn: () => Promise<unknown>, ok: string) => {
@@ -156,53 +168,84 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload, isNew, v
   };
   const images = n.files.filter((f) => f.kind === "image");
   const docs = n.files.filter((f) => f.kind !== "image");
+  const isOpen = expanded || n.status === "running";
+  const summaryLine = extractOneLineSummary(n);
   return (
-    <li id={`opinion-${n.id}`} className={`idea-event scroll-mt-20 space-y-2 px-4 py-4 outline-offset-[-2px] ${isNew ? "is-changed" : ""}`}>
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm">
-        <span className="font-medium text-zinc-100">{n.author_name || n.author_email}</span>
-        <time className="text-xs text-fg-muted" dateTime={n.created_at}>{stamp(n.created_at)}</time>
-        <span className="num text-xs text-fg-subtle">#{n.id}</span>
-        {isNew && <span className="rounded-md border border-brand/50 px-1.5 text-xs text-[#5FD4DA]">새 의견</span>}
-        {!!versions?.length && <span className="text-xs text-fg-muted">{versions.map((v) => `v${v}`).join(" · ")} 초안 요청에 보냄</span>}
-        {(n.mine || canModerate) && (
-          <button className="ml-auto text-zinc-500 hover:text-rose-300" aria-label="의견 지우기"
-            onClick={() => window.confirm("팀 의견 기록에서 이 글을 삭제할까요?") && act(() => api.deleteIdeaNote(projectId, n.id), "지웠습니다.")}><Trash2 className="h-4 w-4" /></button>
+    <li id={`opinion-${n.id}`} className={`idea-event scroll-mt-20 px-4 py-2.5 outline-offset-[-2px] ${isNew ? "is-changed" : ""}`}>
+      <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={isOpen}
+        onClick={onToggle}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggle(); } }}
+        className="flex cursor-pointer items-center gap-2 text-sm hover:text-zinc-50"
+      >
+        <span className="shrink-0 text-zinc-400">
+          {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+        </span>
+        <span className="shrink-0 font-medium text-zinc-100">{n.author_name || n.author_email}</span>
+        <span className="min-w-0 flex-1 truncate text-xs text-zinc-300">{summaryLine}</span>
+        {n.files.length > 0 && (
+          <span className="shrink-0 rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-zinc-300">
+            첨부 {n.files.length}
+          </span>
         )}
+        {n.status === "done" && n.digest && (
+          <span className="shrink-0 rounded bg-[#01B2BA]/15 px-1.5 py-0.5 text-[10px] text-[#7CEAEF]">AI정리</span>
+        )}
+        {isNew && <span className="shrink-0 rounded-md border border-brand/50 px-1.5 text-[10px] text-[#5FD4DA]">새 의견</span>}
+        <time className="shrink-0 text-[11px] text-fg-muted max-sm:hidden" dateTime={n.created_at}>{fmtAgo(n.created_at)}</time>
       </div>
-      {n.body && <p className="readable whitespace-pre-wrap text-sm text-zinc-100">{n.body}</p>}
-      {images.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {images.map((f) => (
-            <a key={f.stored} href={f.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-md border border-line" title={f.name}>
-              <img src={f.url} alt={f.name} loading="lazy" className="h-24 w-32 object-cover" />
-            </a>
-          ))}
-        </div>
-      )}
-      {docs.length > 0 && (
-        <ul className="flex flex-wrap gap-1.5">
-          {docs.map((f) => (
-            <li key={f.stored}><a href={f.url} className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs text-zinc-300 hover:border-line-strong">
-              <FileText className="h-3.5 w-3.5" /><span className="max-w-[14rem] truncate">{f.name}</span><span className="text-zinc-500">{kb(f.bytes)}</span></a></li>
-          ))}
-        </ul>
-      )}
-      {n.status === "running" && <AiWorking projectId={projectId} source="personal" who={n.mine ? "" : n.author_name || "팀원"}
-        title={n.mine ? "내 AI가 의견을 정리하는 중" : "올린 분의 개인 AI가 의견을 정리하는 중"} events={progress} since={since}
-        hint="수동 승인 모드에서는 PC의 Connect 알림을 확인하세요" />}
-      {n.status === "done" && n.digest && (
-        <div className="rounded-md border border-line bg-ink-950 px-3 py-2">
-          <div className="mb-1 flex items-center gap-1.5 text-xs text-zinc-400"><PersonalGlyph size={14} state="done" title="개인 AI가 작성" />
-            {n.author_name || "올린 분"}의 {PROVIDER[n.provider] || "개인 AI"} 정리</div>
-          <div className="markdown text-sm"><ReactMarkdown remarkPlugins={[remarkGfm]}>{n.digest}</ReactMarkdown></div>
-        </div>
-      )}
-      {(n.status === "waiting" || n.status === "error") && (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className={n.status === "error" ? "text-rose-300" : "text-zinc-400"}>
-            {n.status === "error" ? `정리 실패: ${n.error}` : n.mine ? "아직 정리 전입니다." : "올린 분의 개인 AI로 정리를 기다립니다."}</span>
-          {n.mine && <button className="btn-ghost px-2 py-1 text-xs" onClick={() => act(() => api.digestIdeaNote(projectId, n.id), "내 AI로 정리를 시작했습니다.")}>
-            <RefreshCw className="h-3.5 w-3.5" />내 AI로 정리</button>}
+
+      {isOpen && (
+        <div className="mt-2.5 space-y-2 border-t border-white/[0.06] pl-6 pt-2.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-fg-muted">
+            <time dateTime={n.created_at}>{stamp(n.created_at)}</time>
+            <span className="num text-fg-subtle">#{n.id}</span>
+            {!!versions?.length && <span>{versions.map((v) => `v${v}`).join(" · ")} 초안 요청에 보냄</span>}
+            {(n.mine || canModerate) && (
+              <button className="ml-auto text-zinc-500 hover:text-rose-300" aria-label="의견 지우기"
+                onClick={(e) => { e.stopPropagation(); window.confirm("팀 의견 기록에서 이 글을 삭제할까요?") && act(() => api.deleteIdeaNote(projectId, n.id), "지웠습니다."); }}>
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          {n.body && <p className="readable whitespace-pre-wrap text-sm text-zinc-100">{n.body}</p>}
+          {images.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {images.map((f) => (
+                <a key={f.stored} href={f.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-md border border-line" title={f.name}>
+                  <img src={f.url} alt={f.name} loading="lazy" className="h-24 w-32 object-cover" />
+                </a>
+              ))}
+            </div>
+          )}
+          {docs.length > 0 && (
+            <ul className="flex flex-wrap gap-1.5">
+              {docs.map((f) => (
+                <li key={f.stored}><a href={f.url} className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs text-zinc-300 hover:border-line-strong">
+                  <FileText className="h-3.5 w-3.5" /><span className="max-w-[14rem] truncate">{f.name}</span><span className="text-zinc-500">{kb(f.bytes)}</span></a></li>
+              ))}
+            </ul>
+          )}
+          {n.status === "running" && <AiWorking projectId={projectId} source="personal" who={n.mine ? "" : n.author_name || "팀원"}
+            title={n.mine ? "내 AI가 의견을 정리하는 중" : "올린 분의 개인 AI가 의견을 정리하는 중"} events={progress} since={since}
+            hint="수동 승인 모드에서는 PC의 Connect 알림을 확인하세요" />}
+          {n.status === "done" && n.digest && (
+            <div className="rounded-md border border-line bg-ink-950 px-3 py-2">
+              <div className="mb-1 flex items-center gap-1.5 text-xs text-zinc-400"><PersonalGlyph size={14} state="done" title="개인 AI가 작성" />
+                {n.author_name || "올린 분"}의 {PROVIDER[n.provider] || "개인 AI"} 정리</div>
+              <div className="markdown text-sm"><ReactMarkdown remarkPlugins={[remarkGfm]}>{n.digest}</ReactMarkdown></div>
+            </div>
+          )}
+          {(n.status === "waiting" || n.status === "error") && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className={n.status === "error" ? "text-rose-300" : "text-zinc-400"}>
+                {n.status === "error" ? `정리 실패: ${n.error}` : n.mine ? "아직 정리 전입니다." : "올린 분의 개인 AI로 정리를 기다립니다."}</span>
+              {n.mine && <button className="btn-ghost px-2 py-1 text-xs" onClick={() => act(() => api.digestIdeaNote(projectId, n.id), "내 AI로 정리를 시작했습니다.")}>
+                <RefreshCw className="h-3.5 w-3.5" />내 AI로 정리</button>}
+            </div>
+          )}
         </div>
       )}
     </li>
@@ -362,6 +405,14 @@ function DraftCard({ projectId, room, progress, toast, reload, onJump, onReady }
 
 export default function IdeaRoomPanel({ projectId, tick, progress, toast, archived }: { archived?: boolean; projectId: string; tick: number; progress: BusEvent[]; toast: Toast }) {
   const [room, setRoom] = useState<IdeaRoom | null>(null);
+  const [expandedIds, setExpandedIds] = useState<Record<number, boolean>>({});
+  const toggleNote = (id: number) => setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  const allNotes = room?.notes ?? [];
+  const allExpanded = allNotes.length > 0 && allNotes.every((n) => !!expandedIds[n.id]);
+  const toggleAllNotes = () => {
+    if (allExpanded) setExpandedIds({});
+    else setExpandedIds(Object.fromEntries(allNotes.map((n) => [n.id, true])));
+  };
   const sequence = useRef(0);
   const [loadError, setLoadError] = useState(false);
   const load = useCallback(() => {
@@ -475,13 +526,23 @@ export default function IdeaRoomPanel({ projectId, tick, progress, toast, archiv
           <DraftCard projectId={projectId} room={room} progress={progress} toast={toast} reload={load} onJump={jump} onReady={onReady} />
         </div>
         <div className={`min-w-0 ${active === "notes" ? "" : "max-xl:hidden"}`}>
-          <Card title="과제 자유의견" right={<span className="text-xs font-normal text-zinc-400">팀 기록 · 오래된 순 · {room?.notes.length ?? 0}개</span>}>
+          <Card title="과제 자유의견" right={
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-normal text-zinc-400">팀 기록 · {allNotes.length}개</span>
+              {allNotes.length > 0 && (
+                <button type="button" className="btn-ghost py-0.5 text-[11px] font-normal" onClick={toggleAllNotes}>
+                  {allExpanded ? "모두 접기" : "모두 펼치기"}
+                </button>
+              )}
+            </div>
+          }>
             <Composer projectId={projectId} room={room} toast={toast} onDone={load} />
             {room && room.notes.length === 0 && <p className="px-4 py-6 text-center text-sm text-zinc-400">첫 의견을 올려 아이디어를 키워 보세요.</p>}
             <ol className="idea-history divide-y divide-line" aria-label="시간순 팀 의견">
-              {(room?.notes ?? []).map((n) => (
+              {allNotes.map((n) => (
                 <NoteItem key={n.id} n={n} projectId={projectId} progress={progress} canModerate={!!room?.can_moderate} toast={toast} reload={load}
-                  isNew={flash.includes(n.id)} versions={versionsOf.get(n.id)} />
+                  isNew={flash.includes(n.id)} versions={versionsOf.get(n.id)}
+                  expanded={!!expandedIds[n.id]} onToggle={() => toggleNote(n.id)} />
               ))}
             </ol>
             <div ref={endRef} aria-hidden className="h-px" />

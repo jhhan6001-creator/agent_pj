@@ -1,7 +1,7 @@
 // Engine 2.8 / Platform 1.19 · 이카운트(ECOUNT) 회사 메일 AI 초안 · 임시보관함 저장 · 확인 후 발송 모달
-import { useEffect, useState } from "react";
-import { CheckCircle2, FolderDown, Lock, Mail, Paperclip, Send, Settings, Sparkles, X } from "lucide-react";
-import { api, type MailAccount, type MailDraft } from "../api/client";
+import { useEffect, useRef, useState } from "react";
+import { BookUser, CheckCircle2, FolderDown, Lock, Mail, Paperclip, RefreshCw, Send, Settings, Sparkles, Upload, X } from "lucide-react";
+import { api, type MailAccount, type MailContact, type MailDraft } from "../api/client";
 
 export interface MailDraftInit {
   context_type?: string;
@@ -33,14 +33,20 @@ export default function MailDraftModal({
   const [instruction, setInstruction] = useState("");
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [contacts, setContacts] = useState<MailContact[]>([]);
+  const [syncingContacts, setSyncingContacts] = useState(false);
+  const [authErr, setAuthErr] = useState("");
+  const importRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
+    setAuthErr("");
     api.mailAccount().then((acc) => {
       setAccount(acc);
       setMailEmail(acc.mail_email || "");
-      setShowSetup(!acc.configured);
+      setShowSetup(!acc.verified);
     }).catch(() => undefined);
+    api.mailContacts().then((r) => setContacts(r.items || [])).catch(() => undefined);
 
     if (init) {
       setInstruction(init.instruction || "");
@@ -66,13 +72,42 @@ export default function MailDraftModal({
   const saveAccount = async () => {
     if (!mailEmail.includes("@")) { toast("회사 메일 주소를 입력해 주세요.", "err"); return; }
     setBusy(true);
+    setAuthErr("");
     try {
-      const acc = await api.saveMailAccount({ mail_email: mailEmail, password });
+      const acc = await api.saveMailAccount({ mail_email: mailEmail, password, verify: true });
       setAccount(acc);
       setPassword("");
-      toast("회사 메일 계정을 암호화 저장했습니다.", "ok");
+      toast("이카운트 IMAP · SMTP 실제 인증 및 암호화 저장을 완료했습니다.", "ok");
       setShowSetup(false);
-    } catch (e: any) { toast(e.message, "err"); } finally { setBusy(false); }
+      // 인증 성공 직후 백그라운드로 이카운트 주소록 자동 동기화
+      api.syncMailContacts().then((r) => setContacts(r.items || [])).catch(() => undefined);
+    } catch (e: any) {
+      setAuthErr(e.message || "이카운트 인증 실패");
+      toast(e.message, "err");
+    } finally { setBusy(false); }
+  };
+
+  const syncContactsNow = async () => {
+    setSyncingContacts(true);
+    try {
+      const r = await api.syncMailContacts();
+      setContacts(r.items || []);
+      toast(r.ok ? `이카운트 주소록 ${r.total_contacts}명 동기화 완료` : `팀원 주소록 반영 (IMAP: ${r.error})`, r.ok ? "ok" : "info");
+    } catch (e: any) { toast(e.message, "err"); } finally { setSyncingContacts(false); }
+  };
+
+  const handleImportFile = async (file: File) => {
+    try {
+      const text = await file.text();
+      const r = await api.importMailContacts(text);
+      setContacts(r.items || []);
+      toast(`주소록 ${r.imported}건을 가져왔습니다.`, "ok");
+    } catch (e: any) { toast(e.message, "err"); }
+  };
+
+  const appendRecipient = (addr: string) => {
+    const cur = toAddrs.split(",").map((s) => s.trim()).filter(Boolean);
+    if (!cur.includes(addr)) setToAddrs([...cur, addr].join(", "));
   };
 
   const testAccount = async () => {
@@ -160,11 +195,11 @@ export default function MailDraftModal({
           <button
             type="button"
             onClick={() => setShowSetup((v) => !v)}
-            className="btn-ghost rounded-lg px-2.5 py-1 text-xs"
+            className={`btn-ghost rounded-lg px-2.5 py-1 text-xs ${account?.verified ? "text-emerald-300" : "text-amber-300"}`}
             title="메일 계정 설정"
           >
             <Settings className="h-3.5 w-3.5" />
-            <span>{account?.configured ? "계정 연결됨" : "계정 설정"}</span>
+            <span>{account?.verified ? "이카운트 인증됨" : "이카운트 연동 필요"}</span>
           </button>
           <button type="button" onClick={onClose} aria-label="닫기" className="touch-icon rounded-full text-zinc-400">
             <X className="h-5 w-5" />
@@ -188,14 +223,32 @@ export default function MailDraftModal({
                 <input className="input rounded-lg text-xs" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="메일 비밀번호 (또는 앱 비밀번호)" />
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <button type="button" className="btn-primary rounded-lg text-xs" disabled={busy} onClick={saveAccount}>암호화 저장</button>
+                <button type="button" className="btn-primary rounded-lg text-xs" disabled={busy} onClick={saveAccount}>
+                  {busy ? "이카운트 인증 중…" : "연결 검증 후 저장"}
+                </button>
                 {account?.configured && (
                   <button type="button" className="btn-ghost rounded-lg text-xs" disabled={testing} onClick={testAccount}>
-                    {testing ? "연결 확인 중…" : "연결 테스트"}
+                    {testing ? "연결 확인 중…" : "다시 연결 확인"}
                   </button>
                 )}
-                {account?.last_test_ok === true && <span className="inline-flex items-center gap-1 text-emerald-300"><CheckCircle2 className="h-3.5 w-3.5" />연결 정상</span>}
-                {account?.last_test_ok === false && <span className="text-rose-300">{account.last_error}</span>}
+                {account?.verified && (
+                  <button type="button" className="btn-ghost rounded-lg text-xs" disabled={syncingContacts} onClick={syncContactsNow}>
+                    <RefreshCw className={`h-3.5 w-3.5 ${syncingContacts ? "animate-spin" : ""}`} />
+                    주소록 동기화 ({contacts.length})
+                  </button>
+                )}
+                <button type="button" className="btn-ghost rounded-lg text-xs" onClick={() => importRef.current?.click()}>
+                  <Upload className="h-3.5 w-3.5" />CSV/vCard 가져오기
+                </button>
+                <input ref={importRef} type="file" accept=".csv,.vcf,.txt" className="sr-only" onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) handleImportFile(f);
+                  e.target.value = "";
+                }} />
+                {account?.verified && <span className="inline-flex items-center gap-1 text-emerald-300"><CheckCircle2 className="h-3.5 w-3.5" />실제 인증 완료</span>}
+                {(authErr || account?.last_test_ok === false) && (
+                  <span className="w-full text-rose-300">{authErr || account?.last_error}</span>
+                )}
               </div>
             </div>
           )}
@@ -223,6 +276,25 @@ export default function MailDraftModal({
               <input className="input rounded-xl" value={ccAddrs} onChange={(e) => setCcAddrs(e.target.value)} placeholder="team@easytem.co.kr" />
             </label>
           </div>
+
+          {contacts.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="inline-flex items-center gap-1 text-zinc-400">
+                <BookUser className="h-3.5 w-3.5 text-[#5EEAD4]" />주소록 빠른 선택:
+              </span>
+              {contacts.slice(0, 8).map((c) => (
+                <button
+                  key={c.contact_email}
+                  type="button"
+                  onClick={() => appendRecipient(c.contact_email)}
+                  className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-zinc-200 hover:border-[#01B2BA]/50 hover:bg-[#01B2BA]/15"
+                  title={c.contact_email}
+                >
+                  {c.display_name ? `${c.display_name} (${c.contact_email.split("@")[0]})` : c.contact_email}
+                </button>
+              ))}
+            </div>
+          )}
 
           <label className="block">
             <span className="label">제목</span>
@@ -252,7 +324,7 @@ export default function MailDraftModal({
         {/* 하단 안전한 2단계 액션 바 */}
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/[0.08] px-4 py-3 pb-[calc(0.75rem+var(--safe-bottom))]">
           <button type="button" className="btn-ghost rounded-xl" onClick={onClose}>닫기</button>
-          <button type="button" className="btn-ghost rounded-xl border-[#01B2BA]/40 text-[#7CEAEF]" disabled={busy || !account?.configured} onClick={saveToImap}>
+          <button type="button" className="btn-ghost rounded-xl border-[#01B2BA]/40 text-[#7CEAEF]" disabled={busy || !account?.verified} onClick={saveToImap}>
             <FolderDown className="h-4 w-4" />이카운트 임시보관함 저장
           </button>
           <button type="button" className="btn-primary rounded-xl font-bold" disabled={busy || !account?.configured || !toAddrs.trim()} onClick={sendNow}>

@@ -10,6 +10,8 @@ import ResearchDbPage from "./pages/ResearchDbPage";
 import PipelineImprovePage from "./pages/PipelineImprovePage";
 import MyAiConnectionPage from "./pages/MyAiConnectionPage";
 import ScheduleCalendarPage from "./pages/ScheduleCalendarPage";
+import UrgentTasksPage from "./pages/UrgentTasksPage";
+import FloatingAssistant from "./components/FloatingAssistant";
 import { clean } from "./components/ui";
 import { PageEnter } from "./components/motion";
 import { useAuth } from "./context/AuthContext";
@@ -140,6 +142,7 @@ export default function App() {
       {me && !me.active && <div className="mb-4 rounded-md border border-rose-900/70 px-4 py-2 text-sm text-rose-300">비활성화된 계정입니다. 팀장에게 문의하세요.</div>}
       <PageEnter k={route.page === "project" ? `p/${route.id}` : route.page}>
       {route.page === "home" && <StatusHome projects={projects} tick={tick} progress={progress} execs={execs} onOpen={open} toast={toast} reload={loadProjects} />}
+      {route.page === "urgent" && <UrgentTasksPage tick={tick} toast={toast} onChanged={bump} />}
       {route.page === "calendar" && <ScheduleCalendarPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "research" && <ResearchDbPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "models" && <MyAiConnectionPage toast={toast} />}
@@ -150,6 +153,8 @@ export default function App() {
           toast={toast} reload={loadProjects} />
       )}
       </PageEnter>
+
+      <FloatingAssistant route={route} tick={tick} onOpenProject={open} onGo={go} onRefresh={bump} toast={toast} />
 
       <div className="fixed inset-x-3 z-[75] flex flex-col gap-2 max-md:!bottom-[calc(var(--tabbar-h)+0.75rem)] md:inset-x-auto md:bottom-4 md:right-4 md:w-96">
         {toasts.map((t) => (

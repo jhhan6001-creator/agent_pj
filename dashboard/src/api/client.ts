@@ -630,10 +630,14 @@ export interface UrgentParsed {
 }
 
 export interface NextActionItem {
-  key: string; type: string; title: string; reason: string; cta_label: string;
-  action_kind: "run_command" | "synthesize_urgent" | "open_mail_draft" | "open_project" | "open_bottlenecks";
+  key: string; type: string; title: string; reason: string; speech?: string; cta_label: string;
+  action_kind: "run_command" | "synthesize_urgent" | "open_mail_draft" | "open_project" | "open_bottlenecks" | "open_route";
+  needs_mail?: boolean;
   payload: Record<string, any>; project_id: string; badge: string; score: number; weight: number;
   profile_hint?: string;
+}
+export interface NextActionsResponse {
+  greeting: string; route: string; llm_polished?: boolean; items: NextActionItem[];
 }
 export interface WorkProfile {
   email: string; display_name: string; discipline: string; role: string;
@@ -642,9 +646,13 @@ export interface WorkProfile {
   lead_notes: string; profile_md: string; updated_at: string;
 }
 export interface MailAccount {
-  configured: boolean; mail_email: string;
+  configured: boolean; verified?: boolean; mail_email: string;
   imap_host: string; imap_port: number; smtp_host: string; smtp_port: number;
   last_test_ok: boolean | null; last_test_at: string; last_error: string;
+  contact_count?: number;
+}
+export interface MailContact {
+  contact_email: string; display_name: string; source: string; freq: number; last_seen_at: string;
 }
 export interface MailDraft {
   id: string; user_email: string; to_addrs: string; cc_addrs: string;
@@ -926,9 +934,9 @@ export const api = {
   deleteUrgentItem: (taskId: string, itemId: string) => req<UrgentTask>("DELETE", `/api/urgent-tasks/${enc(taskId)}/items/${enc(itemId)}`),
   synthesizeUrgentTask: (taskId: string) => req<UrgentTask>("POST", `/api/urgent-tasks/${enc(taskId)}/synthesize`, {}),
   deleteUrgentTask: (id: string) => req<{ deleted: string }>("DELETE", `/api/urgent-tasks/${enc(id)}`),
-  // Engine 2.8 / Platform 1.19: AI 다음 작업 제안 · 팀장 PC 업무 성향 메모리 · 이카운트 회사 메일 연동
-  nextActions: (projectId = "", limit = 4) =>
-    req<{ items: NextActionItem[] }>("GET", `/api/me/next-actions?project_id=${enc(projectId)}&limit=${limit}`),
+  // Engine 2.8~2.9 / Platform 1.19~1.20: 플로팅 AI 비서 · 팀장 PC 업무 성향 메모리 · 이카운트 회사 메일 + 주소록
+  nextActions: (projectId = "", limit = 4, route = "home") =>
+    req<NextActionsResponse>("GET", `/api/me/next-actions?project_id=${enc(projectId)}&route=${enc(route)}&limit=${limit}`),
   nextActionFeedback: (body: { suggestion_key: string; suggestion_type: string; outcome: "executed" | "dismissed"; project_id?: string }) =>
     req<{ ok: boolean; weight: number }>("POST", "/api/me/next-actions/feedback", body),
   workProfiles: () => req<{ items: WorkProfile[]; profiles_dir: string }>("GET", "/api/admin/work-profiles"),
@@ -936,10 +944,13 @@ export const api = {
   saveWorkProfileNotes: (email: string, lead_notes: string) =>
     req<WorkProfile>("PUT", `/api/admin/work-profiles/${enc(email)}/notes`, { lead_notes }),
   mailAccount: () => req<MailAccount>("GET", "/api/me/mail/account"),
-  saveMailAccount: (body: { mail_email: string; password?: string; imap_host?: string; imap_port?: number; smtp_host?: string; smtp_port?: number }) =>
+  saveMailAccount: (body: { mail_email: string; password?: string; imap_host?: string; imap_port?: number; smtp_host?: string; smtp_port?: number; verify?: boolean }) =>
     req<MailAccount>("PUT", "/api/me/mail/account", body),
   deleteMailAccount: () => req<{ deleted: boolean }>("DELETE", "/api/me/mail/account"),
   testMailAccount: () => req<{ ok: boolean; message: string; drafts_folder?: string }>("POST", "/api/me/mail/test", {}),
+  mailContacts: (q = "") => req<{ items: MailContact[] }>("GET", `/api/me/mail/contacts?q=${enc(q)}`),
+  syncMailContacts: () => req<{ ok: boolean; scanned_messages: number; team_contacts: number; total_contacts: number; error: string; items: MailContact[] }>("POST", "/api/me/mail/contacts/sync", {}),
+  importMailContacts: (text: string) => req<{ ok: boolean; imported: number; items: MailContact[] }>("POST", "/api/me/mail/contacts/import", { text }),
   mailDrafts: () => req<{ items: MailDraft[] }>("GET", "/api/me/mail/drafts"),
   generateMailDraft: (body: { context_type?: string; context_id?: string; instruction?: string; to_addrs?: string; cc_addrs?: string }) =>
     req<MailDraft>("POST", "/api/me/mail/drafts/generate", body),

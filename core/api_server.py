@@ -3029,18 +3029,18 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     # ------------------------------------------------------------ Engine 2.8: AI 다음 작업 제안 · 팀장 PC 업무 성향 메모리 · 이카운트 메일 연동
     @app.get("/api/me/next-actions")
-    async def my_next_actions(request: Request, project_id: str = "", limit: int = 4) -> dict[str, Any]:
+    async def my_next_actions(request: Request, project_id: str = "", route: str = "home", limit: int = 4) -> dict[str, Any]:
         ctx = ctx_of(request)
         if not ctx.active:
             raise HTTPException(403, "비활성화된 계정입니다.")
-        items = engine.next_actions.suggest_for_user(
+        return await engine.next_actions.suggest_conversational(
             email=identity(ctx),
             role=ctx.role,
             discipline=ctx.discipline,
             project_id=project_id,
+            route=route,
             limit=limit,
         )
-        return {"items": items}
 
     @app.post("/api/me/next-actions/feedback")
     async def my_next_action_feedback(body: dict[str, Any], request: Request) -> dict[str, Any]:
@@ -3096,7 +3096,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not ctx.active:
             raise HTTPException(403, "비활성화된 계정입니다.")
         try:
-            return _require_mail().save_account(
+            verify = bool(body.get("verify", True))
+            return await asyncio.to_thread(
+                _require_mail().save_account,
                 identity(ctx),
                 mail_email=str(body.get("mail_email") or identity(ctx)),
                 password=str(body.get("password") or ""),
@@ -3104,9 +3106,34 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 imap_port=body.get("imap_port"),
                 smtp_host=str(body.get("smtp_host") or ""),
                 smtp_port=body.get("smtp_port"),
+                verify=verify,
             )
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
+
+    @app.get("/api/me/mail/contacts")
+    async def list_my_mail_contacts(request: Request, q: str = "", limit: int = 40) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        return {"items": _require_mail().list_contacts(identity(ctx), query=q, limit=limit)}
+
+    @app.post("/api/me/mail/contacts/sync")
+    async def sync_my_mail_contacts(request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        return await asyncio.to_thread(_require_mail().sync_contacts, identity(ctx))
+
+    @app.post("/api/me/mail/contacts/import")
+    async def import_my_mail_contacts(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        raw_text = str(body.get("text") or "")
+        if not raw_text.strip():
+            raise HTTPException(400, "가져올 CSV 또는 vCard(.vcf) 내용이 비어 있습니다.")
+        return _require_mail().import_contacts_text(identity(ctx), raw_text)
 
     @app.delete("/api/me/mail/account")
     async def delete_my_mail_account(request: Request) -> dict[str, Any]:
