@@ -312,7 +312,11 @@ export interface ConnectStatus {
   /** Platform 1.9.0: 내 PC가 공식 CLI 상태 명령으로 읽어 보낸 계정 (본인에게만) */
   accounts?: Partial<Record<"codex" | "claude", ConnectAccount>>;
   models?: Record<"codex" | "claude", ModelPref>;
-  model_options?: { models: Record<"codex" | "claude", ChoiceOpt[]>; efforts: Record<"codex" | "claude", ChoiceOpt[]> };
+  model_options?: {
+    models: Record<"codex" | "claude", ChoiceOpt[]>; efforts: Record<"codex" | "claude", ChoiceOpt[]>;
+    /** 1.17.1: "pc" = 내 PC Codex 가 알려 준 목록, "builtin" = 서버 고정 목록 */
+    source?: Partial<Record<"codex" | "claude", "pc" | "builtin">>;
+  };
 }
 /** Platform 1.17.0: 켜진 내 기기를 기다리는 요청 · 오늘 남은 「팀 엔진으로 실행」 */
 export interface ConnectQueue {
@@ -326,7 +330,7 @@ export interface ConnectAccount {
   cli_version: string; device: string; hostname: string; checked_at: number;
 }
 export interface ModelPref { model: string; effort: string }
-export interface ChoiceOpt { id: string; label: string }
+export interface ChoiceOpt { id: string; label: string; /** 1.17.1: 이 모델이 받는 노력 정도(빈 배열 = 제한 없음) */ efforts?: string[] }
 export interface Person { email: string; name: string }
 export interface ConnectCheck { provider: string; ok: boolean; detail: string; latency_ms: number | null; hostname: string; checked_at: number; device?: string }
 
