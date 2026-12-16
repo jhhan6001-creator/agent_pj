@@ -1,5 +1,13 @@
 # RD-AX Platform 변경 이력
 
+## 1.18.0 · Slack ↔ 대시보드 통합 동기화 (`#긴급업무` 보드 · Slack/대시보드 활동 구분 · Slack 공유 근거 배지)
+
+Engine 2.7.0과 함께 배포한다. Connect 0.10.3 유지.
+
+- **`#긴급업무` 양방향 보드 (`UrgentTaskPanel.tsx`, `StatusHome.tsx`, `MobileStatusHome.tsx`)**: 데스크톱과 모바일 현황 홈에 전용 `#긴급업무` 섹션을 추가했다. 자연어 1줄 입력 → 자동 분배 미리보기, 담당자별 체크박스 토글(Slack 카드 실시간 동기화), 스레드 취합 자료 목록, 1클릭 취합 요약 보기를 제공한다.
+- **Slack vs 대시보드 활동 명확 구분 (`TeamPulseMatrix.tsx`, `InspectorDrawer.tsx`)**: 팀원 활동 헤더에 `Slack N · 대시보드 M` 집계와 `[전체 | Slack | 대시보드]` 출처 필터를 추가하고, 각 팀원 행과 상세 타임라인에 `Slack` / `대시보드` / `모바일` 출처 배지를 표시한다.
+- **Slack 자동 권한 동기화 & 공유 근거 표시 (`AdminConsole.tsx`, `Workspace.tsx`)**: 관리자 화면에 `[Slack 팀원 동기화]` 버튼과 `Slack 자동 권한` 배지를 추가했고, 리서치·근거 매트릭스에 `Slack 공유`(`slack_shared`) 출처 라벨을 반영했다.
+
 ## 1.17.0 · 내 기기 연결(멀티 디바이스) · 모바일 개편 · 대시보드 UI/UX 전면 개편 통합
 
 사용자 요청으로 각각 1.16.0으로 작성한 세 작업(PR 54 멀티 디바이스, PR 55 모바일 개편, 대시보드 UI/UX 전면 개편 `claude/project-thread-n5d1xc`)을 한 릴리스로 묶었다. 1.16.0은 배포되지 않았다. 모바일(< 768px) 화면이 겹치는 곳은 PR 55 구조를 따르고 전면 개편의 토큰 · 데스크톱 화면은 그대로 들였다.

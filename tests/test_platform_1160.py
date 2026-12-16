@@ -15,9 +15,8 @@ def read(rel: str) -> str:
 
 def test_versions_in_sync():
     v = tomllib.loads((ROOT / "core" / "versions.toml").read_text(encoding="utf-8"))
-    assert v["platform"] == "1.17.0"
     pkg = json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))
-    assert pkg["version"] == "1.17.0"
+    assert pkg["version"] == v["platform"]
     assert "motion" in pkg["dependencies"]
 
 

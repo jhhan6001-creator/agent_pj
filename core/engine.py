@@ -247,7 +247,12 @@ class Engine:
         from .daily_assistant import DailyAssistant
         # Engine 2.6: 계정·접속 관제 + 로컬 DB/멀티모달 파이프라인 모니터링 + 저활용 영역 자동 진단
         from .system_monitor import SystemMonitor
+        # Engine 2.7: #긴급업무 경량 루틴 + Slack 공유 자료 → 근거 DB 자동 흡수
+        from .slack_ingest import SlackIngestService
+        from .urgent_tasks import UrgentTaskStore
 
+        self.urgent = UrgentTaskStore(settings.db_path, self.ops, settings.workspace_dir)
+        self.slack_ingest = SlackIngestService(self)
         self.daily = DailyAssistant(self)
         self.monitor = SystemMonitor(self)
         self.router.memory_fn = self.memory.build_context_block

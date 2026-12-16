@@ -335,8 +335,38 @@ class DailyAssistant:
                     "gate_kind": g.get("kind", "approval"),
                 })
 
-        # 오늘의 최우선 액션 Top 5 조합
+        # 오늘의 최우선 액션 Top 5 조합 (+ Engine 2.7: #긴급업무 항목 최우선 반영)
+        urgent_items: list[dict[str, Any]] = []
+        urgent_store = getattr(self.engine, "urgent", None)
+        if urgent_store is not None:
+            for ut in urgent_store.list(include_done=False, limit=30):
+                my_subs = [
+                    it for it in (ut.get("items") or [])
+                    if it.get("status") != "done" and (
+                        (resolved_email and (it.get("assignee_email") or "").lower() == resolved_email)
+                        or (resolved_slack and it.get("assignee_slack_id") == resolved_slack)
+                        or (is_lead and not it.get("assignee_email") and not it.get("assignee_slack_id"))
+                    )
+                ]
+                if my_subs:
+                    for sub in my_subs:
+                        urgent_items.append({
+                            "task_id": ut["id"],
+                            "title": f"{ut['title']} · {sub['title']}",
+                            "d_label": ut.get("d_label") or "긴급",
+                            "due_date": ut.get("due_date", ""),
+                        })
+                elif is_lead or (resolved_email and ut.get("requester_email") == resolved_email):
+                    urgent_items.append({
+                        "task_id": ut["id"],
+                        "title": f"{ut['title']} ({ut['done_count']}/{ut['total_count']})",
+                        "d_label": ut.get("d_label") or "긴급",
+                        "due_date": ut.get("due_date", ""),
+                    })
+
         priority_actions: list[dict[str, Any]] = []
+        for u in urgent_items[:4]:
+            priority_actions.append({"priority": "P0_URGENT", "label": f"[#긴급업무 {u['d_label']}] {u['title']}", "project": "#긴급업무", "ref_id": u["task_id"]})
         for x in overdue:
             priority_actions.append({"priority": "P0_OVERDUE", "label": f"[{x['d_label']}] {x['title']}", "project": x["project_name"], "ref_id": x["id"]})
         for x in due_today:
@@ -364,6 +394,7 @@ class DailyAssistant:
             "date": today.isoformat(),
             "user": {"email": resolved_email, "name": display_name, "discipline": discipline, "role": role},
             "counts": {
+                "urgent_tasks": len(urgent_items),
                 "overdue": len(overdue),
                 "due_today": len(due_today),
                 "upcoming_7d": len(upcoming),
@@ -371,6 +402,7 @@ class DailyAssistant:
                 "bottlenecks": len(bottlenecks),
                 "pending_gates": len(pending_gates),
             },
+            "urgent_tasks": urgent_items,
             "priority_actions": priority_actions[:8],
             "overdue": overdue,
             "due_today": due_today,

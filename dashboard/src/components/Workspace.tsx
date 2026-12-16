@@ -124,6 +124,7 @@ export const SOURCE_LABEL: Record<string, string> = {
 };
 export const SUB_LABEL: Record<string, string> = {
   sub_literature: "학술·문헌", sub_patent_reg: "특허·규제", sub_market_need: "배경·시장", sub_tech_part: "부품·기술",
+  slack_shared: "Slack 공유",
 };
 
 function SourceRef({ e }: { e: Evidence }) {

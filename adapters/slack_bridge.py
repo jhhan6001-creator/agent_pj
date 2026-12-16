@@ -152,6 +152,15 @@ class SlackBridge:
                     raise
                 await self.notify()
                 await self.index(project_id, path, name)
+                try:
+                    await self.engine.slack_ingest.ingest_files_and_urls(
+                        project_id,
+                        file_paths=[path],
+                        original_names={path.name: name},
+                        speaker="Slack 공유",
+                    )
+                except Exception:
+                    LOG.debug("Slack 브리지 파일 근거 DB 자동 반영 생략 (%s)", file_id, exc_info=True)
             except (SlackApiError, httpx.HTTPError, ValueError, OSError):
                 LOG.warning("Slack 파일 미러 등록 실패 (%s)", file_id, exc_info=True)
 

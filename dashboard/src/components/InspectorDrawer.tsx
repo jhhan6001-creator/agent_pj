@@ -12,7 +12,7 @@ import BottleneckModal, { BnDot } from "./BottleneckModal";
 import { useAuth } from "../context/AuthContext";
 import SegmentedTrackBar from "./SegmentedTrackBar";
 import { elapsed } from "./AgentTelemetryPanel";
-import { Spark } from "./TeamPulseMatrix";
+import { SourceBadge, Spark } from "./TeamPulseMatrix";
 import { clean } from "./ui";
 import { GuideApproval, GuideBottleneck } from "./GuideArt";
 import { StatusMark } from "./Glyphs";
@@ -30,6 +30,7 @@ export function writeInspect(k: InspectKey | null) {
 
 const ACTION_LABEL: Record<string, string> = {
   mention: "멘션", message: "메시지", file_upload: "업로드", approve: "승인", override: "수정 지시",
+  command: "AI 지시", urgent_task: "긴급업무", milestone: "일정",
 };
 const PROVIDER: Record<string, string> = { anthropic: "Claude", openai: "OpenAI", gemini: "Gemini", openrouter: "OpenRouter" };
 
@@ -203,7 +204,8 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
     body = !member ? <Row><span className="text-zinc-400">불러오는 중…</span></Row> : (
       <>
         <div className="grid grid-cols-3 divide-x divide-line border-b border-line">
-          <div className="px-4 py-3"><div className="text-xs text-fg-muted">오늘</div><div className="mono mt-1 text-lg text-zinc-100">{member.today_count}</div></div>
+          <div className="px-4 py-3"><div className="text-xs text-fg-muted">오늘 (Slack · 웹)</div>
+            <div className="mono mt-1 text-lg text-zinc-100">{member.today_count} <span className="text-xs text-zinc-400">(S {member.slack_count ?? 0} · 웹 {member.dashboard_count ?? 0})</span></div></div>
           <div className="px-4 py-3"><div className="text-xs text-fg-muted">7일</div><div className="mt-1"><Spark values={member.daily ?? []} /></div></div>
           <div className="px-4 py-3"><div className="text-xs text-fg-muted">개인 LLM</div>
             <div className="mt-1 truncate text-xs text-zinc-300">
@@ -211,14 +213,15 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
               {member.mcp_last_used && <span className="text-zinc-400"> · MCP</span>}
             </div></div>
         </div>
-        <div className="sec-h">참여 채널</div>
+        <div className="sec-h">참여 채널 · 위치</div>
         <Row><span className="text-xs text-zinc-300">{member.channels.length ? member.channels.join(" · ") : "-"}</span></Row>
-        <div className="sec-h border-t">최근 메시지 · 업로드</div>
+        <div className="sec-h border-t">최근 활동 타임라인 (Slack · 대시보드 구분)</div>
         {member.timeline.length === 0 && <Row><span className="text-zinc-400">기록 없음</span></Row>}
         {member.timeline.map((t) => (
-          <div key={t.id} className="flex gap-3 border-b border-line px-4 py-2 text-xs last:border-0">
-            <span className="mono w-16 shrink-0 text-zinc-400">{fmtAgo(t.created_at)}</span>
-            <span className="w-12 shrink-0 text-zinc-400">{ACTION_LABEL[t.action_type] ?? t.action_type}</span>
+          <div key={t.id} className="flex items-center gap-2.5 border-b border-line px-4 py-2 text-xs last:border-0">
+            <span className="mono w-14 shrink-0 text-zinc-400">{fmtAgo(t.created_at)}</span>
+            <SourceBadge source={t.source} />
+            <span className="w-14 shrink-0 text-zinc-400">{ACTION_LABEL[t.action_type] ?? t.action_type}</span>
             <span className="min-w-0 flex-1 text-zinc-300">{clean(t.summary)}<span className="text-zinc-400"> · {t.channel_name}</span></span>
           </div>
         ))}
