@@ -1,5 +1,15 @@
 # RD-AX Engine 변경 이력
 
+## 2.12.0 · 팀 공용 키 즉답 경로 (조회 · 요약 · 위치 질문)
+
+Platform 1.25.0과 함께 배포한다. Connect 0.10.4 유지. 근거: 팀장 결정(12/16) 「단순 질의 · 맥락 파악은 팀 공용 API, 맥락을 바탕으로 한 작업은 개인 구독 모델」, 2차 설정은 권고안 그대로(공용 경로 일일 5 USD · 활성 계정 전원 · 즉답은 조회 · 요약 · 위치 질문만).
+
+- **경량 모델 즉답 (`core/llm_clients.py` `quick_routes` · `quick_answer` · `quick_text`)**: 서버 PC 의 팀 공용 키(`.env` · OS 환경변수)로 경량 모델만 부른다. 순서는 `BACKGROUND_PROVIDER`/`BACKGROUND_MODEL`(지정 시) → `gemini-3.8-flash` → `claude-haiku-5-5`. 개인 구독 · 개인 키 · 주 모델 대체(`_fallback_chain`)를 쓰지 않고, 재시도 없이 `QUICK_TIMEOUT_SECONDS`(기본 20초) 안에 끝나지 않으면 다음 경량 모델로만 넘긴다. 키가 없으면 즉답을 쓰지 않는다. `MockLLMClient`에도 같은 메서드를 두었다.
+- **즉답 서비스 (새 `core/quick_ask.py`, `Engine.quick`)**: 규칙 분류로 조회 · 요약 · 위치 · 상태 질문만 즉답하고, 작성 · 변경 · 발송 · 실행 · 분석 요청과 200자 초과 · 애매한 문장은 `route="command"`로 돌려 기존 개인 구독 경로로 넘긴다. 근거는 요청자가 볼 수 있는 과제의 현황(단계 · 신호 · 최근 실행 · 병목), 볼 권한이 있을 때의 미완료 일정, 최근 AI 결과뿐이며 모델에는 「현황에 없는 것은 지어내지 않는다」를 지시한다.
+- **일일 한도 (`QUICK_DAILY_LIMIT_USD`, 기본 5, 0 = 끔)**: 즉답 비용을 `execution_events`(agent_id `quick_ask`, billed_to `team`, project_id 없음)에 남기고 `Telemetry.today_cost_usd(agent_id=...)`로 따로 집계한다. 즉답 한도, 전체 `DAILY_COST_LIMIT_USD`, `TEAM_FALLBACK_DAILY_LIMIT_USD` 가운데 하나라도 넘으면 즉답하지 않고 개인 구독 경로로 넘긴다. 집계에 실패해도 즉답하지 않는다.
+- **새 API `POST /api/me/quick-ask` (`core/api_server.py`)**: 활성 계정 전원. `{q, project_id?}`를 받아 `{route:"answer", answer, provider, model, elapsed_ms, cost_usd}` 또는 `{route:"command", reason}`. 볼 수 없는 과제를 지정하면 403, 비용 열람 권한이 없으면 `cost_usd`를 뺀다. 과제 실행과 같은 분당 요청 제한을 적용한다.
+- **비서 말투 다듬기 연결 (`core/next_actions.py`)**: 정의되지 않은 `quick_text`를 찾느라 늘 기본 문구로 떨어지던 플로팅 비서 인사 다듬기가 즉답 한도 안에서 경량 모델을 쓰고 비용을 남긴다.
+
 ## 2.11.0 · 업무 시나리오 재검토 2차 묶음 (첨부 읽음 기록 · 전송 시도 중복 제거 · 목표 상태 완료 · PPT 대상 대조)
 
 Platform 1.22.0과 함께 배포한다. Connect 0.10.4 유지.

@@ -38,6 +38,9 @@ export default function FloatingAssistant({
   const [greeting, setGreeting] = useState("");
   const [items, setItems] = useState<NextActionItem[]>([]);
   const [busyKey, setBusyKey] = useState("");
+  // Engine 2.12.0: 조회·요약 질문은 팀 공용 경량 모델이 카드 안에서 바로 답한다
+  const [quick, setQuick] = useState<{ q: string; answer: string; ms: number } | null>(null);
+  const [asking, setAsking] = useState(false);
   const [mailInit, setMailInit] = useState<MailDraftInit | null>(null);
   const [askText, setAskText] = useState("");
   const lastTeasedKey = useRef("");
@@ -134,20 +137,8 @@ export default function FloatingAssistant({
     }
   };
 
-  const handleQuickAsk = async () => {
-    const q = askText.trim();
-    if (!q) return;
-    setAskText("");
-    // 메일 관련 요청이면 즉시 맥락형 AI 메일 초안 모달 열기
-    if (/메일|이메일|mail|회신|발송/i.test(q)) {
-      setMailInit({
-        context_type: projectId ? "project" : "general",
-        context_id: projectId,
-        instruction: q,
-      });
-      setOpen(false);
-      return;
-    }
+  // 과제 맥락에서 일해야 하는 요청: 기존 개인 구독 경로 (과제 지시 · 모바일 지시 시트)
+  const sendAsCommand = async (q: string) => {
     if (projectId && canRun) {
       try {
         await api.command(projectId, q);
@@ -167,6 +158,36 @@ export default function FloatingAssistant({
       return;
     }
     toast("과제 안에서 지시하거나 '메일 초안 써줘'처럼 말씀해 주세요.", "info");
+  };
+
+  const handleQuickAsk = async () => {
+    const q = askText.trim();
+    if (!q || asking) return;
+    setAskText("");
+    // 메일 관련 요청이면 즉시 맥락형 AI 메일 초안 모달 열기
+    if (/메일|이메일|mail|회신|발송/i.test(q)) {
+      setMailInit({
+        context_type: projectId ? "project" : "general",
+        context_id: projectId,
+        instruction: q,
+      });
+      setOpen(false);
+      return;
+    }
+    setAsking(true);
+    try {
+      const r = await api.quickAsk(q, projectId);
+      if (r.route === "answer" && r.answer) {
+        setQuick({ q, answer: r.answer, ms: r.elapsed_ms ?? 0 });
+        return;
+      }
+    } catch {
+      // 즉답 실패는 조용히 기존 지시 경로로 넘긴다
+    } finally {
+      setAsking(false);
+    }
+    setQuick(null);
+    await sendAsCommand(q);
   };
 
   const topItem = items[0];
@@ -213,6 +234,32 @@ export default function FloatingAssistant({
                   <Sparkles className="h-4 w-4" />
                   <span>{projectId ? "이 과제에 AI 지시 (음성 가능)" : "AI에게 지시 (과제 선택 · 음성 가능)"}</span>
                 </button>
+              )}
+              {(asking || quick) && (
+                <div className="rounded-xl border border-brand/35 bg-brand/[0.06] px-3 py-2.5" aria-live="polite">
+                  {asking ? (
+                    <p className="text-xs text-zinc-300">현황을 확인하고 있습니다…</p>
+                  ) : quick && (
+                    <>
+                      <p className="text-meta text-zinc-400">Q. {quick.q}</p>
+                      <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-zinc-100">{quick.answer}</p>
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        <span className="text-meta text-zinc-500">
+                          즉답 · 팀 공용 경량 모델{quick.ms ? ` · ${(quick.ms / 1000).toFixed(1)}초` : ""}
+                        </span>
+                        {canRun && (
+                          <button
+                            type="button"
+                            onClick={() => { const q = quick.q; setQuick(null); void sendAsCommand(q); }}
+                            className={`rounded-lg px-2 text-meta font-semibold text-brand-ink hover:bg-brand/15 ${mobile ? "min-h-[36px]" : "py-1"}`}
+                          >
+                            과제에 AI 지시로 넘기기
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
               )}
               {greeting && (
                 <p className="rounded-xl rounded-tl-sm border border-white/[0.07] bg-white/[0.03] px-3 py-2 text-xs leading-relaxed text-zinc-200">
@@ -274,11 +321,11 @@ export default function FloatingAssistant({
                 value={askText}
                 onChange={(e) => setAskText(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") handleQuickAsk(); }}
-                placeholder={mobile ? "짧게 묻거나 지시하기 (예: 보고 메일 초안)" : "비서에게 말하기 (예: 보고 메일 초안 써줘)"}
+                placeholder={mobile ? "묻거나 지시하기 (예: 이번 주 마감 뭐 있어?)" : "비서에게 묻거나 지시하기 (예: 이번 주 마감 뭐 있어?)"}
               />
               <button
                 type="button"
-                disabled={!askText.trim()}
+                disabled={!askText.trim() || asking}
                 onClick={handleQuickAsk}
                 className={`flex items-center justify-center rounded-lg bg-brand text-[#051014] disabled:opacity-40 ${mobile ? "h-11 w-11" : "h-8 w-8"}`}
                 aria-label="보내기"

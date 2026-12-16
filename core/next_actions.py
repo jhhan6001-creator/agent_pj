@@ -311,11 +311,8 @@ class NextActionEngine:
                 '형식: {"greeting": "전체 1문장 인사", "speeches": {"<key>": "해당 작업 1문장 제안"}}\n'
                 f"팩트: {json.dumps(facts, ensure_ascii=False)}"
             )
-            llm = getattr(self.engine, "llm", None)
-            if llm is not None and hasattr(llm, "quick_text"):
-                raw = await llm.quick_text(prompt, max_tokens=320)
-            else:
-                raw = ""
+            quick = getattr(self.engine, "quick", None)  # Engine 2.12.0: 즉답 한도 안에서만, 비용 기록
+            raw = await quick.polish(prompt, max_tokens=320) if quick is not None else ""
             m_start = raw.find("{")
             m_end = raw.rfind("}")
             if m_start >= 0 and m_end > m_start:

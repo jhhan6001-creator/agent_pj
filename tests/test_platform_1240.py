@@ -41,8 +41,10 @@ def test_versions_1240():
     pkg = json.loads((DASH / "package.json").read_text(encoding="utf-8"))
     lock = json.loads((DASH / "package-lock.json").read_text(encoding="utf-8"))
     py = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert v["platform"] == "1.24.0" == pkg["version"] == lock["version"] == lock["packages"][""]["version"] == py["project"]["version"]
-    assert v["engine"] == "2.11.0" and v["connect"] == "0.10.4"  # 엔진 · Connect 변경 없음
+    # 1.25.0 부터는 test_engine_2120_quick_ask 가 정확한 번호를 본다. 여기서는 버전 파일끼리 맞는지만 확인한다
+    assert v["platform"] == pkg["version"] == lock["version"] == lock["packages"][""]["version"] == py["project"]["version"]
+    assert tuple(int(x) for x in v["platform"].split(".")) >= (1, 24, 0)
+    assert v["connect"] == "0.10.4"  # Connect 변경 없음
     assert "## 1.24.0" in (ROOT / "docs" / "CHANGELOG_PLATFORM.md").read_text(encoding="utf-8")
 
 

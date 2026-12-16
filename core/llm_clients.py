@@ -128,6 +128,8 @@ def personal_route(credentials: Any, provider: str, model: str,
                 "byok": "openrouter"}
     return None
 MAX_OUTPUT_TOKENS = 16000
+# Engine 2.12.0: 즉답 경로 경량 모델 (팀 공용 키). 주 모델로는 넘어가지 않는다
+QUICK_MODELS: dict[str, str] = {"gemini": "gemini-3.8-flash", "claude": "claude-haiku-5-5", "openai": ""}
 
 
 class LLMError(RuntimeError):
@@ -553,6 +555,69 @@ class LLMClient:
             lambda p, m, k: self._structured_once(p, m, system_prompt, user_prompt, response_schema, **_key(k)),
             avoid=avoid, worker_job={"system": system_prompt, "user": user_prompt, "schema": response_schema})
 
+    # ------------------------------------------------------------ Engine 2.12.0: 팀 공용 키 즉답 (경량 모델)
+    def quick_routes(self) -> list[tuple[Provider, str]]:
+        """즉답용 (제공사, 경량 모델) 후보. 팀 공용 키가 있는 제공사만, 주 모델로 넘어가지 않는다."""
+        s = self.settings
+        out: list[tuple[Provider, str]] = []
+        bp, bm = s.background_provider, s.background_model
+        if bp in QUICK_MODELS and bm and s.has_key(bp):  # type: ignore[arg-type]
+            out.append((bp, bm))  # type: ignore[arg-type]
+        for p in ("gemini", "claude"):
+            if s.has_key(p) and all(r[0] != p for r in out):  # type: ignore[arg-type]
+                out.append((p, QUICK_MODELS[p]))  # type: ignore[arg-type]
+        healthy = [r for r in out if self.is_healthy(r[0])]
+        return healthy
+
+    async def _quick_once(self, provider: Provider, model: str, system: str, prompt: str,
+                          max_tokens: int) -> tuple[str, dict[str, Any]]:
+        if provider == "claude":
+            resp = await self._claude().messages.create(
+                model=model, max_tokens=max_tokens, system=system,
+                messages=[{"role": "user", "content": prompt}])
+            text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+            return text, _usage(provider, model, resp.usage.input_tokens, resp.usage.output_tokens)
+        if provider == "openai":
+            resp = await self._oai().responses.create(model=model, instructions=system, input=prompt,
+                                                      max_output_tokens=max_tokens)
+            u = resp.usage
+            return resp.output_text, _usage(provider, model, getattr(u, "input_tokens", 0), getattr(u, "output_tokens", 0))
+        if provider == "gemini":
+            from google.genai import types
+            resp = await self._gem().aio.models.generate_content(
+                model=model, contents=prompt,
+                config=types.GenerateContentConfig(system_instruction=system or None, temperature=0.2,
+                                                   max_output_tokens=max_tokens))
+            u = resp.usage_metadata
+            return resp.text or "", _usage(provider, model, getattr(u, "prompt_token_count", 0),
+                                           getattr(u, "candidates_token_count", 0))
+        raise LLMError(f"즉답 경로가 지원하지 않는 provider: {provider}")
+
+    async def quick_answer(self, prompt: str, *, system: str = "", max_tokens: int = 600) -> tuple[str, dict[str, Any]]:
+        """팀 공용 키 + 경량 모델로 짧게 답한다. 재시도 없이 짧은 타임아웃, 실패하면 다음 경량 모델로만 넘긴다.
+        개인 구독 · 개인 키 · 주 모델 대체를 쓰지 않으므로 지연이 짧고 비용은 팀 공용(billed_to=team)으로 잡힌다."""
+        routes = self.quick_routes()
+        if not routes:
+            raise LLMError("즉답에 쓸 팀 공용 키(Gemini 또는 Claude)가 없습니다.")
+        timeout = self.settings.quick_timeout_s if self.settings.quick_timeout_s > 0 else None
+        last: Optional[BaseException] = None
+        with system_scope():
+            for p, m in routes:
+                try:
+                    text, usage = await asyncio.wait_for(self._quick_once(p, m, system, prompt, max_tokens), timeout)
+                    return text, {**usage, "billed_to": "team", "kind": "quick"}
+                except Exception as exc:  # noqa: BLE001
+                    last = exc
+                    if is_quota_or_auth_error(exc, p):
+                        self.mark_dead(p, exc)
+                    log.warning("즉답 %s:%s 실패 → 다음 경량 모델: %s", p, m, _short(exc))
+        raise LLMError(f"즉답 실패: {_short(last)}")
+
+    async def quick_text(self, prompt: str, *, max_tokens: int = 600, system: str = "") -> str:
+        """비서 말투 다듬기 등 짧은 시스템 문장 생성 (팀 공용 경량 모델)."""
+        text, _usage_ = await self.quick_answer(prompt, system=system, max_tokens=max_tokens)
+        return text
+
     async def generate_image(
         self, prompt: str, *, model: Optional[str] = None
     ) -> tuple[bytes, str, dict[str, Any]]:
@@ -884,6 +949,21 @@ class MockLLMClient:
         self.calls.append({"kind": "text", "provider": provider, "model": model})
         await asyncio.sleep(self.delay)
         return f"[MOCK {provider}] {user_prompt[:200]}", self._bill(provider, model, _usage(provider, model, len(user_prompt) // 4, 50))
+
+    def quick_routes(self) -> list[tuple[str, str]]:
+        return [("gemini", QUICK_MODELS["gemini"])]
+
+    async def quick_answer(self, prompt: str, *, system: str = "", max_tokens: int = 600) -> tuple[str, dict[str, Any]]:
+        """Engine 2.12.0 모의 즉답: 프롬프트의 [질문] 줄을 그대로 되돌려 결정적으로 답한다."""
+        self.calls.append({"kind": "quick", "provider": "gemini", "model": QUICK_MODELS["gemini"]})
+        await asyncio.sleep(self.delay)
+        q = next((ln[4:].strip() for ln in prompt.splitlines() if ln.startswith("[질문]")), prompt[:80])
+        usage = _usage("gemini", QUICK_MODELS["gemini"], len(prompt) // 4, 40)
+        return f"[MOCK 즉답] {q}", {**usage, "billed_to": "team", "kind": "quick"}
+
+    async def quick_text(self, prompt: str, *, max_tokens: int = 600, system: str = "") -> str:
+        text, _usage_ = await self.quick_answer(prompt, system=system, max_tokens=max_tokens)
+        return text
 
     async def generate_structured(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str, response_schema: type[T],

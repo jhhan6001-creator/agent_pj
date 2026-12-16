@@ -150,6 +150,11 @@ class CommandBody(BaseModel):
     project_name: Optional[str] = None
 
 
+class QuickAskBody(BaseModel):
+    q: str
+    project_id: Optional[str] = None
+
+
 class FeedbackBody(BaseModel):
     feedback: str = ""
 
@@ -3211,6 +3216,39 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             route=route,
             limit=limit,
         )
+
+    @app.post("/api/me/quick-ask", dependencies=[Depends(rate_limited)])
+    async def quick_ask(body: QuickAskBody, request: Request) -> dict[str, Any]:
+        """Engine 2.12.0: 팀 공용 키 즉답. 조회·요약·위치 질문만 경량 모델이 현황 데이터로 바로 답하고,
+        변경·발송·작성 요청이나 한도 초과·키 없음·실패 때는 route="command" 로 돌려 개인 구독 경로로 넘긴다."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        pid = (body.project_id or "").strip()
+        if pid:
+            ensure_visible(request, pid)
+        q = (body.q or "").strip()
+        if not q:
+            raise HTTPException(400, "질문이 비어 있습니다.")
+        from .quick_ask import build_facts, classify
+
+        if classify(q)[0] != "quick":  # 작업 요청은 현황을 모으지 않고 바로 넘긴다
+            return {"route": "command", "reason": classify(q)[1]}
+        visible = project_filter(ctx)
+        plist = await projects(request)
+        ms: list[dict[str, Any]] = []
+        if ctx.can("view_milestones_meetings"):
+            try:
+                ms = [x for x in meetings.list_meetings_and_milestones(pid, False)["milestones"]
+                      if visible(x["project_id"])]
+            except Exception:  # noqa: BLE001
+                log.debug("즉답 일정 수집 실패", exc_info=True)
+        results = engine.events.recent_results(10, visible)
+        facts = build_facts(plist, ms, results, project_id=pid)
+        out = await engine.quick.answer(q, facts, email=identity(ctx))
+        if not ctx.can("view_api_costs"):
+            out.pop("cost_usd", None)
+        return out
 
     @app.post("/api/me/next-actions/feedback")
     async def my_next_action_feedback(body: dict[str, Any], request: Request) -> dict[str, Any]:
