@@ -188,11 +188,19 @@ def test_api_end_to_end_with_slack_notify(settings):
             # Slack 스레드에서 시작된 과제를 흉내 낸다
             r = client.post("/api/projects/C0123ABCD/command", json={"message": POC_MSG, "project_name": "RF"})
             assert r.status_code == 200
-            got = ws.receive_json()
-            if got["type"] == "audit":  # v0.5: 감사 로그 이벤트가 먼저 온다
-                assert got["action"] == "지시"
-                got = ws.receive_json()
-            assert got["type"] in ("progress", "execution")
+            # 감사·활동 기록의 도착 순서와 무관하게 이 지시의 실제 진행 이벤트까지 확인한다.
+            events = []
+            while True:
+                event = ws.receive_json()
+                if event.get("project_id") != "C0123ABCD":
+                    continue
+                events.append(event)
+                if event["type"] in ("progress", "execution", "result"):
+                    break
+            assert events[-1]["type"] in ("progress", "execution")
+            assert [e["action"] for e in events if e["type"] == "audit"] == ["지시"]
+            activities = [e["activity"] for e in events if e["type"] == "team_activity"]
+            assert [(a["source"], a["action_type"]) for a in activities] == [("dashboard", "command")]
         p = _wait(client, "C0123ABCD", lambda p: p["signal"] == "gate_waiting" and not p["busy"])
         assert p["gate_kind"] == "ppt_approval"
         # 웹 지시 스레드는 Slack 알림 대상이 아니므로, 게이트 스레드를 Slack 스레드로 바꿔서 승인 알림을 확인
@@ -209,7 +217,9 @@ def test_api_end_to_end_with_slack_notify(settings):
         deadline = time.time() + 10
         while not slack.results and time.time() < deadline:
             time.sleep(0.1)
-        assert any("대시보드에서 승인했습니다" in s[2] for s in slack.sent)
+        assert [(pid, tid) for pid, tid, text in slack.sent if "대시보드에서 승인했습니다" in text] == [
+            ("C0123ABCD", "1733.0001")
+        ]
         assert slack.closed and slack.results == ["completed"]
 
         arts = client.get("/api/projects/C0123ABCD/artifacts").json()
