@@ -23,8 +23,6 @@ import { BottleneckMark, StatusMark, TrackIcon } from "./Glyphs";
 import { EngineGlyph } from "./AiSignals";
 import { BorderBeam, MobileTactileCard } from "./fx";
 import { openMobileAiComposer } from "./MobileAiCommandSheet";
-import UrgentTaskPanel from "./UrgentTaskPanel";
-import NextActionWidget from "./NextActionWidget";
 
 type Chip = "all" | "active" | "pending" | "bottleneck" | "milestone" | "idea";
 type Tab = "projects" | "team" | "ai";
@@ -55,7 +53,7 @@ function SectionHeading({ title, count }: { title: string; count: number }) {
 }
 
 export default function MobileStatusHome({
-  projects, segments, pending, bn, telemetry, pulse, progress, tick = 0, setInspect, onOpen, toast, refresh, top, liveOffice,
+  projects, segments, pending, bn, telemetry, pulse, progress, tick: _tick = 0, setInspect, onOpen, toast, refresh, top, liveOffice,
 }: {
   projects: Project[]; segments: ProjectSegments[]; pending: PendingAction[]; bn: BnList | null; telemetry: AgentTelemetry | null;
   pulse: Pulse8 | null; progress: BusEvent[]; tick?: number; setInspect: (k: InspectKey | null) => void; onOpen: (id: string) => void;
@@ -249,13 +247,6 @@ export default function MobileStatusHome({
 
         {/* 긴급 의사결정 덱 (있을 때만 표시) */}
         {top}
-
-        {/* Engine 2.8: AI 다음 작업 제안 모바일 위젯 + 회사 메일 초안 */}
-        <NextActionWidget compact tick={tick} toast={toast} onOpenProject={onOpen} onRefresh={() => { void refresh(); loadBriefing(); }} />
-
-        {/* Engine 2.7: `#긴급업무` 모바일 보드 (Slack #긴급업무 양방향 동기화) */}
-        <UrgentTaskPanel compact tick={tick} toast={toast}
-          onChanged={() => { void refresh(); loadBriefing(); }} />
 
         {/* Zone 2 · AI 라이브 실행 중 카드 (BorderBeam) */}
         {runningN > 0 && (

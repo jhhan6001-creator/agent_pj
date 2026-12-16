@@ -1,5 +1,14 @@
 # RD-AX Engine 변경 이력
 
+## 2.9.0 · 전역 플로팅 AI 비서(LLM 자연어 제안) · 이카운트 실연동 검증 · 주소록 동기화
+
+Platform 1.20.0과 함께 배포한다. Connect 0.10.4 유지.
+
+- **메뉴별 맥락 추측 & LLM 자연어 제안 (`core/next_actions.py`, `core/api_server.py`)**: `GET /api/me/next-actions?route=...`가 현재 메뉴·과제 맥락에 따라 후보를 가중치 정렬하고, 공용 경량 LLM(180초 캐시 · 실패 시 즉시 자연어 폴백)으로 비서가 직접 말하는 듯한 `greeting`과 `speech`를 반환한다. 메일이 필요한 제안에만 `needs_mail=true`를 부여한다.
+- **이카운트 실제 IMAP/SMTP 로그인 검증 & 주소록 동기화 (`core/mail_client.py`, `core/api_server.py`)**:
+  - `PUT /api/me/mail/account`가 기본값 `verify=true`로 실제 이카운트 IMAP(`993 SSL`)·SMTP(`465 SSL` / `587 STARTTLS` 자동 폴백) 로그인을 통과해야만 저장·`verified=true`로 인정한다(가짜 자격증명 저장 차단).
+  - `mail_contacts` 테이블과 `GET /api/me/mail/contacts`, `POST /api/me/mail/contacts/sync`(IMAP 보낸편지함·받은편지함 최근 송수신 헤더 + 팀원 DB 자동 수집), `POST /api/me/mail/contacts/import`(CSV/vCard `.vcf` 가져오기)를 추가했다.
+
 ## 2.8.0 · AI 다음 작업 제안 엔진 · 팀장 PC 개인 업무 성향 메모리 · 이카운트 회사 메일 연동
 
 Platform 1.19.0과 함께 배포한다. Connect 0.10.4 유지.

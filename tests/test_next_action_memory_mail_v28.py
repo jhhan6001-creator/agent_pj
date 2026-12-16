@@ -84,13 +84,17 @@ def test_next_actions_triggers_and_dismiss_feedback(tmp_path: Path):
     eng.urgent.toggle_item(task["id"], task["items"][0]["id"], status="done")
 
     client = TestClient(create_app(eng))
-    res = client.get("/api/me/next-actions?limit=5")
+    res = client.get("/api/me/next-actions?limit=5&route=urgent")
     assert res.status_code == 200
-    items = res.json()["items"]
+    body = res.json()
+    assert body["route"] == "urgent"
+    assert body["greeting"]
+    items = body["items"]
     assert len(items) >= 1
     first = items[0]
     assert first["key"]
     assert first["cta_label"]
+    assert first["speech"]
 
     # 무시 피드백 전송 후 동일 제안이 숨겨지는지 검증
     fb = client.post(
@@ -121,16 +125,36 @@ def test_mail_ecount_encryption_draft_and_send_guard(tmp_path: Path):
     assert r0.json()["smtp_host"] == "wsmtp.ecount.com"
     assert r0.json()["smtp_port"] == 465
 
-    # 계정 저장 → Fernet 암호화 & 응답에 평문 비밀번호 미노출
+    # 가짜 계정으로 verify=True(기본값) 저장 시도 → 실제 인증 실패로 400 차단
+    r_bad = client.put(
+        "/api/me/mail/account",
+        json={"mail_email": "fake@easytem.co.kr", "password": "wrong", "imap_host": "127.0.0.1", "imap_port": 1},
+    )
+    assert r_bad.status_code == 400
+    assert client.get("/api/me/mail/account").json()["configured"] is False
+
+    # 계정 저장(오프라인 테스트용 verify=False) → Fernet 암호화 & 응답에 평문 비밀번호 미노출
     secret_pw = "SuperSecretEcountPass!2026"
     r1 = client.put(
         "/api/me/mail/account",
-        json={"mail_email": "jhhan@easytem.co.kr", "password": secret_pw},
+        json={"mail_email": "jhhan@easytem.co.kr", "password": secret_pw, "verify": False},
     )
     assert r1.status_code == 200
     assert r1.json()["configured"] is True
+    assert r1.json()["verified"] is False
     assert secret_pw not in r1.text
     assert "password" not in r1.json()
+
+    # 주소록 CSV 가져오기 + 검색
+    r_imp = client.post(
+        "/api/me/mail/contacts/import",
+        json={"text": "김부장,kim@vendor.co.kr\n이과장,lee@easytem.co.kr\n"},
+    )
+    assert r_imp.status_code == 200
+    assert r_imp.json()["imported"] == 2
+    r_q = client.get("/api/me/mail/contacts?q=김부장")
+    assert r_q.status_code == 200
+    assert r_q.json()["items"][0]["contact_email"] == "kim@vendor.co.kr"
 
     # DB에 평문 저장되지 않았는지 직접 확인
     row = eng.mail._one("SELECT password_enc FROM user_mail_accounts WHERE mail_email=?", ("jhhan@easytem.co.kr",))

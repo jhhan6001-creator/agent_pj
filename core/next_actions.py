@@ -7,10 +7,49 @@
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
+import time
 from typing import Any, Optional
 
 log = logging.getLogger("rdax.next_actions")
+
+_SPEECH_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_SPEECH_TTL_S = 180.0
+
+
+def _default_greeting(route: str, display_name: str, is_lead: bool, top_count: int) -> str:
+    who = f"{display_name}님" if display_name else ("팀장님" if is_lead else "담당자님")
+    if top_count == 0:
+        if route == "urgent":
+            return f"{who}, 현재 처리 대기 중인 긴급·단기업무가 깔끔하게 정리되어 있어요. 새 지시가 있으면 바로 말씀해 주세요."
+        if route == "project":
+            return f"{who}, 이 과제는 현재 별도 지연 없이 안정적이에요. 추가로 검토할 내용이 있으면 말씀해 주세요."
+        return f"{who}, 지금 당장 급한 항목은 없어요. 필요한 작업이나 메일 초안이 있으면 언제든 불러주세요."
+    by_route = {
+        "home": f"{who}, 지금 바로 챙기시면 좋은 {top_count}가지를 먼저 추려왔어요.",
+        "urgent": f"{who}, 긴급·단기업무 중 지금 마무리하거나 보고할 건을 찾았어요.",
+        "calendar": f"{who}, 다가오는 일정과 병목 중 먼저 짚어두면 좋은 항목이에요.",
+        "research": f"{who}, 새로 들어온 근거 자료를 설계에 반영할 타이밍이에요.",
+        "project": f"{who}, 이 과제에서 지금 바로 이어가면 좋은 다음 단계를 준비했어요.",
+        "improve": f"{who}, 시스템 관제와 팀원 업무 메모리에서 챙길 항목이에요.",
+        "models": f"{who}, AI 연결과 회사 메일 연동 상태를 함께 점검해 드릴게요.",
+    }
+    return by_route.get(route, by_route["home"])
+
+
+def _default_speech(item: dict[str, Any], who: str) -> str:
+    kind = item.get("action_kind")
+    title = item.get("title", "")
+    reason = item.get("reason", "")
+    if kind == "open_mail_draft":
+        return f"{who}, {reason} 메일 초안을 바로 잡아드릴까요?"
+    if kind == "synthesize_urgent":
+        return f"{who}, {reason} 지금 1페이지 취합 요약으로 정리해 둘까요?"
+    if kind == "run_command":
+        return f"{who}, {reason} AI로 바로 반영해서 업데이트해 드릴까요?"
+    return f"{who}, {title} — {reason}"
 
 
 class NextActionEngine:
@@ -24,11 +63,16 @@ class NextActionEngine:
         role: str = "member",
         discipline: str = "",
         project_id: str = "",
+        route: str = "home",
         limit: int = 4,
     ) -> list[dict[str, Any]]:
         em = (email or "").strip().lower()
         is_lead = role == "lead"
+        route_key = (route or "home").strip().lower()
         profiles = getattr(self.engine, "work_profiles", None)
+        u_rec = self.engine.ops.get_user(em) if em else None
+        display_name = (u_rec or {}).get("display_name") or ""
+        who = f"{display_name}님" if display_name else ("팀장님" if is_lead else "담당자님")
         candidates: list[dict[str, Any]] = []
 
         def add_candidate(
@@ -43,25 +87,30 @@ class NextActionEngine:
             payload: dict[str, Any],
             pid: str = "",
             badge: str = "",
+            route_affinity: tuple[str, ...] = (),
         ) -> None:
             if project_id and pid != project_id:
                 return
             if profiles is not None and em and profiles.is_dismissed(em, key):
                 return
             weight = profiles.action_weight(em, sugg_type) if (profiles is not None and em) else 1.0
-            candidates.append({
+            route_boost = 1.18 if (route_affinity and route_key in route_affinity) else 1.0
+            item = {
                 "key": key,
                 "type": sugg_type,
                 "title": title,
                 "reason": reason,
                 "cta_label": cta_label,
-                "action_kind": action_kind,  # run_command | synthesize_urgent | open_mail_draft | open_project | open_bottlenecks
+                "action_kind": action_kind,  # run_command | synthesize_urgent | open_mail_draft | open_project | open_bottlenecks | open_route
+                "needs_mail": action_kind == "open_mail_draft",
                 "payload": payload,
                 "project_id": pid,
                 "badge": badge,
-                "score": round(base_score * weight, 2),
+                "score": round(base_score * weight * route_boost, 2),
                 "weight": weight,
-            })
+            }
+            item["speech"] = _default_speech(item, who)
+            candidates.append(item)
 
         # ------------------------------------------------------------------
         # Trigger 1: `#긴급업무` 완료 → 취합 요약 생성 또는 보고 메일 초안 작성
@@ -181,6 +230,31 @@ class NextActionEngine:
                         badge="Slack 근거",
                     )
 
+        # ------------------------------------------------------------------
+        # Trigger 4: 아이디어방 자유의견 축적 → 제안서 초안 반영 제안
+        # ------------------------------------------------------------------
+        if project_id:
+            meta = metas.get(project_id, {})
+            if meta.get("lifecycle_stage") == "IDEA":
+                try:
+                    notes = self.engine.ops.list_idea_notes(project_id)
+                    if len(notes) >= 2:
+                        add_candidate(
+                            key=f"idea_draft:{project_id}:{len(notes)}",
+                            sugg_type="idea_draft_update",
+                            title=f"아이디어 의견 {len(notes)}건으로 제안서 초안 정리",
+                            reason=f"팀 자유의견 {len(notes)}건이 쌓여 있습니다. 핵심 내용을 제안서 초안으로 묶을 수 있어요.",
+                            cta_label="제안서 초안 갱신",
+                            action_kind="open_project",
+                            base_score=89.0,
+                            payload={"project_id": project_id},
+                            pid=project_id,
+                            badge="아이디어방",
+                            route_affinity=("project",),
+                        )
+                except Exception:  # noqa: BLE001
+                    pass
+
         # 점수순 정렬 및 개인화 힌트 부착
         candidates.sort(key=lambda x: -x["score"])
         hint = profiles.guidance_hint_for(em) if (profiles is not None and em) else ""
@@ -189,3 +263,72 @@ class NextActionEngine:
             for item in top:
                 item["profile_hint"] = hint
         return top
+
+    async def suggest_conversational(
+        self,
+        *,
+        email: str = "",
+        role: str = "member",
+        discipline: str = "",
+        project_id: str = "",
+        route: str = "home",
+        limit: int = 3,
+    ) -> dict[str, Any]:
+        """DB 실사실 후보를 뽑은 뒤 경량 LLM(2~3분 캐시)으로 비서가 말하는 듯한 자연어로 다듬는다."""
+        em = (email or "").strip().lower()
+        is_lead = role == "lead"
+        route_key = (route or "home").strip().lower()
+        u_rec = self.engine.ops.get_user(em) if em else None
+        display_name = (u_rec or {}).get("display_name") or ""
+        items = self.suggest_for_user(
+            email=em, role=role, discipline=discipline, project_id=project_id, route=route_key, limit=limit,
+        )
+        greeting = _default_greeting(route_key, display_name, is_lead, len(items))
+        if not items or getattr(self.engine.settings, "mock_llm", True):
+            return {"greeting": greeting, "route": route_key, "items": items, "llm_polished": False}
+
+        sig_raw = json.dumps(
+            [(i["key"], i["title"], i["reason"], i.get("profile_hint", "")) for i in items],
+            ensure_ascii=False,
+        )
+        cache_key = hashlib.sha1(f"{em}|{route_key}|{project_id}|{sig_raw}".encode("utf-8")).hexdigest()
+        now_t = time.time()
+        cached = _SPEECH_CACHE.get(cache_key)
+        if cached and (now_t - cached[0]) < _SPEECH_TTL_S:
+            data = cached[1]
+            for it in items:
+                if it["key"] in data["speeches"]:
+                    it["speech"] = data["speeches"][it["key"]]
+            return {"greeting": data["greeting"], "route": route_key, "items": items, "llm_polished": True}
+
+        # 공용 경량 LLM으로 1~2문장 비서 말투 리라이팅 (실패 시 즉시 폴백)
+        try:
+            who = f"{display_name}님" if display_name else ("팀장님" if is_lead else "담당자님")
+            facts = [{"key": i["key"], "title": i["title"], "reason": i["reason"], "needs_mail": i["needs_mail"]} for i in items]
+            prompt = (
+                f"너는 R&D 선행연구팀 대시보드의 친절하고 유능한 AI 비서야. 사용자 호칭은 '{who}', 현재 화면은 '{route_key}'이야.\n"
+                "아래 DB 팩트 목록을 절대 지어내지 말고, 비서가 직접 말을 거는 자연스러운 한국어 1문장씩으로 바꿔 JSON만 출력해.\n"
+                '형식: {"greeting": "전체 1문장 인사", "speeches": {"<key>": "해당 작업 1문장 제안"}}\n'
+                f"팩트: {json.dumps(facts, ensure_ascii=False)}"
+            )
+            llm = getattr(self.engine, "llm", None)
+            if llm is not None and hasattr(llm, "quick_text"):
+                raw = await llm.quick_text(prompt, max_tokens=320)
+            else:
+                raw = ""
+            m_start = raw.find("{")
+            m_end = raw.rfind("}")
+            if m_start >= 0 and m_end > m_start:
+                parsed = json.loads(raw[m_start : m_end + 1])
+                g = str(parsed.get("greeting") or "").strip() or greeting
+                sp = parsed.get("speeches") if isinstance(parsed.get("speeches"), dict) else {}
+                for it in items:
+                    val = str(sp.get(it["key"]) or "").strip()
+                    if val:
+                        it["speech"] = val
+                _SPEECH_CACHE[cache_key] = (now_t, {"greeting": g, "speeches": sp})
+                return {"greeting": g, "route": route_key, "items": items, "llm_polished": True}
+        except Exception:  # noqa: BLE001
+            log.debug("플로팅 비서 LLM 리라이팅 폴백", exc_info=True)
+
+        return {"greeting": greeting, "route": route_key, "items": items, "llm_polished": False}
