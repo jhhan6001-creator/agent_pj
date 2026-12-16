@@ -250,9 +250,20 @@ class Engine:
         # Engine 2.7: #긴급업무 경량 루틴 + Slack 공유 자료 → 근거 DB 자동 흡수
         from .slack_ingest import SlackIngestService
         from .urgent_tasks import UrgentTaskStore
+        # Engine 2.8: 팀장 PC 로컬 업무 성향 메모리 + AI 다음 작업 제안 + 이카운트 회사 메일 연동
+        from .mail_client import MailService
+        from .next_actions import NextActionEngine
+        from .work_profiles import WorkProfileStore
 
         self.urgent = UrgentTaskStore(settings.db_path, self.ops, settings.workspace_dir)
         self.slack_ingest = SlackIngestService(self)
+        self.work_profiles = WorkProfileStore(self)
+        self.next_actions = NextActionEngine(self)
+        try:
+            self.mail: Any = MailService(self)
+        except Exception:  # noqa: BLE001
+            log.warning("메일 서비스 초기화 실패", exc_info=True)
+            self.mail = None
         self.daily = DailyAssistant(self)
         self.monitor = SystemMonitor(self)
         self.router.memory_fn = self.memory.build_context_block

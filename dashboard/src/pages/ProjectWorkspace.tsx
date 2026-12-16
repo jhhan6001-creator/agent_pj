@@ -20,6 +20,7 @@ import LivePipeline from "./LivePipeline";
 import { TrackLabel } from "../components/Glyphs";
 import AiWorking from "../components/AiWorking";
 import IdeaRoomPanel from "../components/IdeaRoomPanel";
+import NextActionWidget from "../components/NextActionWidget";
 
 type Sub = "brief" | "spec" | "files" | "flow";
 
@@ -223,6 +224,10 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
           {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} />}
         </header>
       )}
+
+      {working && mobile ? null : null}
+      {/* Engine 2.8: 현재 과제 전용 1줄 컨텍스트 제안 바 (제안 없을 때는 자동 숨김) */}
+      <NextActionWidget projectId={projectId} tick={tick} toast={toast} onOpenProject={() => load()} onRefresh={() => { reload(); load(); }} />
 
       {incubating && (
         <Card>

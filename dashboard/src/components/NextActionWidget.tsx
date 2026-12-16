@@ -1,0 +1,202 @@
+// Engine 2.8 / Platform 1.19 · AI 다음 작업 제안 위젯 (홈 카드 모드 + 과제 상세 1줄 컨텍스트 바)
+//  - DB 사실 기반 트리거 + 개인별 업무 성향 가중치 + [실행]/[무시] 피드백 학습 루프
+//  - 제안이 없으면 아예 숨겨 화면을 방해하지 않는다.
+import { useCallback, useEffect, useState } from "react";
+import { ArrowRight, Mail, Sparkles, X } from "lucide-react";
+import { api, type NextActionItem } from "../api/client";
+import MailDraftModal, { type MailDraftInit } from "./MailDraftModal";
+
+type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
+
+export default function NextActionWidget({
+  tick,
+  toast,
+  onOpenProject,
+  onRefresh,
+  projectId = "",
+  compact = false,
+}: {
+  tick: number;
+  toast: Toast;
+  onOpenProject: (id: string) => void;
+  onRefresh?: () => void;
+  /** 지정하면 해당 과제 전용 1줄 컨텍스트 제안 바로 동작 */
+  projectId?: string;
+  compact?: boolean;
+}) {
+  const [items, setItems] = useState<NextActionItem[]>([]);
+  const [busyKey, setBusyKey] = useState("");
+  const [mailInit, setMailInit] = useState<MailDraftInit | null>(null);
+
+  const load = useCallback(() => {
+    api.nextActions(projectId, projectId ? 2 : 4)
+      .then((res) => setItems(res.items || []))
+      .catch(() => undefined);
+  }, [projectId]);
+
+  useEffect(() => { load(); }, [load, tick]);
+
+  const dismiss = async (item: NextActionItem) => {
+    setItems((prev) => prev.filter((x) => x.key !== item.key));
+    try {
+      await api.nextActionFeedback({
+        suggestion_key: item.key,
+        suggestion_type: item.type,
+        outcome: "dismissed",
+        project_id: item.project_id,
+      });
+    } catch {
+      // ignore
+    }
+  };
+
+  const execute = async (item: NextActionItem) => {
+    setBusyKey(item.key);
+    try {
+      void api.nextActionFeedback({
+        suggestion_key: item.key,
+        suggestion_type: item.type,
+        outcome: "executed",
+        project_id: item.project_id,
+      }).catch(() => undefined);
+
+      if (item.action_kind === "open_mail_draft") {
+        setMailInit({
+          context_type: item.payload.context_type,
+          context_id: item.payload.context_id,
+          instruction: item.payload.instruction,
+        });
+      } else if (item.action_kind === "synthesize_urgent") {
+        const tid = item.payload.task_id;
+        if (tid) {
+          await api.synthesizeUrgentTask(tid);
+          toast("#긴급업무 1페이지 취합 요약을 생성했습니다.", "ok");
+          onRefresh?.();
+          load();
+        }
+      } else if (item.action_kind === "run_command") {
+        const pid = item.payload.project_id || item.project_id;
+        const prompt = item.payload.prompt;
+        if (pid && prompt) {
+          await api.command(pid, prompt);
+          toast("제안된 AI 보완 작업을 바로 실행했습니다.", "ok");
+          onRefresh?.();
+          onOpenProject(pid);
+        }
+      } else if (item.action_kind === "open_project") {
+        const pid = item.payload.project_id || item.project_id;
+        if (pid) onOpenProject(pid);
+      }
+    } catch (e: any) {
+      toast(e.message, "err");
+    } finally {
+      setBusyKey("");
+    }
+  };
+
+  // 과제 상세 1줄 컨텍스트 제안 바
+  if (projectId) {
+    const top = items[0];
+    return (
+      <>
+        {top && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#01B2BA]/35 bg-gradient-to-r from-[#01B2BA]/14 via-[#0E181D] to-[#101218] px-3.5 py-2 text-xs">
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#5EEAD4]" />
+            <span className="font-semibold text-[#7CEAEF]">다음 제안</span>
+            <span className="min-w-0 flex-1 break-keep text-zinc-200">{top.title} — <span className="text-zinc-400">{top.reason}</span></span>
+            <button
+              type="button"
+              disabled={busyKey === top.key}
+              onClick={() => execute(top)}
+              className="inline-flex items-center gap-1 rounded-lg bg-[#01B2BA] px-2.5 py-1 text-xs font-bold text-[#041416] hover:bg-[#1CC2C9]"
+            >
+              <span>{busyKey === top.key ? "실행 중…" : top.cta_label}</span>
+              <ArrowRight className="h-3 w-3" />
+            </button>
+            <button type="button" onClick={() => dismiss(top)} aria-label="제안 닫기" className="rounded-md p-1 text-zinc-400 hover:text-zinc-100">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+        <MailDraftModal open={!!mailInit} init={mailInit} onClose={() => setMailInit(null)} toast={toast} />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <section className={compact
+        ? "rounded-2xl border border-[#01B2BA]/25 bg-gradient-to-br from-[#0D171B] to-[#101218] p-4 space-y-3"
+        : "panel overflow-hidden border-[#01B2BA]/25"} aria-labelledby="next-act-h">
+        <div className={compact ? "flex items-center justify-between gap-2" : "sec-h flex-wrap gap-2"}>
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-[#5EEAD4]" />
+            <h2 id="next-act-h" className={compact ? "text-sm font-bold text-zinc-100" : "t-section"}>
+              AI 다음 작업 제안
+            </h2>
+            <span className="text-xs font-normal text-zinc-400">실제 데이터 기반 · 클릭 학습</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMailInit({ context_type: "general", instruction: "" })}
+            className="inline-flex min-h-[32px] items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-semibold text-zinc-200 hover:border-[#01B2BA]/50 hover:text-[#7CEAEF]"
+          >
+            <Mail className="h-3.5 w-3.5 text-[#5EEAD4]" />
+            <span>회사 메일 초안</span>
+          </button>
+        </div>
+
+        {items.length === 0 ? (
+          <div className={compact ? "text-xs text-zinc-400" : "px-5 py-4 text-xs text-zinc-400"}>
+            지금 바로 처리할 신규 제안이 없습니다. 새 Slack 자료나 `#긴급업무`·병목 변화가 생기면 자동으로 제안합니다.
+          </div>
+        ) : (
+          <div className={compact ? "space-y-2.5" : "grid gap-3 p-4 md:grid-cols-2"}>
+            {items.map((item) => (
+              <div
+                key={item.key}
+                className="flex flex-col justify-between gap-2.5 rounded-xl border border-white/[0.08] bg-[#0B0E14]/90 p-3.5 transition-colors hover:border-[#01B2BA]/35"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="rounded-md bg-[#01B2BA]/15 px-2 py-0.5 text-[11px] font-semibold text-[#6EE7EB]">
+                      {item.badge || "추천 액션"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => dismiss(item)}
+                      aria-label="제안 무시"
+                      title="이 제안 닫기 (선호도 학습에 반영)"
+                      className="rounded-md p-1 text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="line-clamp-2 break-keep text-sm font-semibold leading-snug text-zinc-100">
+                    {item.title}
+                  </div>
+                  <p className="line-clamp-2 break-keep text-xs leading-relaxed text-zinc-400">{item.reason}</p>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="truncate text-[11px] text-zinc-500">
+                    {item.profile_hint ? `맞춤: ${item.profile_hint}` : ""}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busyKey === item.key}
+                    onClick={() => execute(item)}
+                    className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl bg-[#01B2BA] px-3 text-xs font-bold text-[#041416] hover:bg-[#1CC2C9] active:scale-95"
+                  >
+                    <span>{busyKey === item.key ? "실행 중…" : item.cta_label}</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      <MailDraftModal open={!!mailInit} init={mailInit} onClose={() => setMailInit(null)} toast={toast} />
+    </>
+  );
+}

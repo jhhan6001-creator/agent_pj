@@ -629,6 +629,31 @@ export interface UrgentParsed {
   items: { title: string; assignee_name: string; assignee_email: string; assignee_slack_id: string }[];
 }
 
+export interface NextActionItem {
+  key: string; type: string; title: string; reason: string; cta_label: string;
+  action_kind: "run_command" | "synthesize_urgent" | "open_mail_draft" | "open_project" | "open_bottlenecks";
+  payload: Record<string, any>; project_id: string; badge: string; score: number; weight: number;
+  profile_hint?: string;
+}
+export interface WorkProfile {
+  email: string; display_name: string; discipline: string; role: string;
+  preferred_channel: string; work_rhythm: string;
+  strengths: string[]; bottleneck_patterns: string[]; action_weights: Record<string, number>;
+  lead_notes: string; profile_md: string; updated_at: string;
+}
+export interface MailAccount {
+  configured: boolean; mail_email: string;
+  imap_host: string; imap_port: number; smtp_host: string; smtp_port: number;
+  last_test_ok: boolean | null; last_test_at: string; last_error: string;
+}
+export interface MailDraft {
+  id: string; user_email: string; to_addrs: string; cc_addrs: string;
+  subject: string; body_text: string; attachments: { name: string; path: string }[];
+  context_type: string; context_id: string;
+  status: "draft" | "saved_imap" | "sent" | "failed";
+  imap_folder: string; sent_at: string; error_msg: string; created_at: string; updated_at: string;
+}
+
 export const DISCIPLINE_LABEL: Record<string, string> = { lead: "팀장", planner: "기획", hw: "회로", fw: "펌웨어", me: "기구" };
 export const DISCIPLINE_COLOR: Record<string, string> = {
   // v0.7: 직군 색 배지 대신 단색 (Anti-Slop)
@@ -901,6 +926,28 @@ export const api = {
   deleteUrgentItem: (taskId: string, itemId: string) => req<UrgentTask>("DELETE", `/api/urgent-tasks/${enc(taskId)}/items/${enc(itemId)}`),
   synthesizeUrgentTask: (taskId: string) => req<UrgentTask>("POST", `/api/urgent-tasks/${enc(taskId)}/synthesize`, {}),
   deleteUrgentTask: (id: string) => req<{ deleted: string }>("DELETE", `/api/urgent-tasks/${enc(id)}`),
+  // Engine 2.8 / Platform 1.19: AI 다음 작업 제안 · 팀장 PC 업무 성향 메모리 · 이카운트 회사 메일 연동
+  nextActions: (projectId = "", limit = 4) =>
+    req<{ items: NextActionItem[] }>("GET", `/api/me/next-actions?project_id=${enc(projectId)}&limit=${limit}`),
+  nextActionFeedback: (body: { suggestion_key: string; suggestion_type: string; outcome: "executed" | "dismissed"; project_id?: string }) =>
+    req<{ ok: boolean; weight: number }>("POST", "/api/me/next-actions/feedback", body),
+  workProfiles: () => req<{ items: WorkProfile[]; profiles_dir: string }>("GET", "/api/admin/work-profiles"),
+  refreshWorkProfiles: () => req<{ ok: boolean; count: number; items: WorkProfile[] }>("POST", "/api/admin/work-profiles/refresh", {}),
+  saveWorkProfileNotes: (email: string, lead_notes: string) =>
+    req<WorkProfile>("PUT", `/api/admin/work-profiles/${enc(email)}/notes`, { lead_notes }),
+  mailAccount: () => req<MailAccount>("GET", "/api/me/mail/account"),
+  saveMailAccount: (body: { mail_email: string; password?: string; imap_host?: string; imap_port?: number; smtp_host?: string; smtp_port?: number }) =>
+    req<MailAccount>("PUT", "/api/me/mail/account", body),
+  deleteMailAccount: () => req<{ deleted: boolean }>("DELETE", "/api/me/mail/account"),
+  testMailAccount: () => req<{ ok: boolean; message: string; drafts_folder?: string }>("POST", "/api/me/mail/test", {}),
+  mailDrafts: () => req<{ items: MailDraft[] }>("GET", "/api/me/mail/drafts"),
+  generateMailDraft: (body: { context_type?: string; context_id?: string; instruction?: string; to_addrs?: string; cc_addrs?: string }) =>
+    req<MailDraft>("POST", "/api/me/mail/drafts/generate", body),
+  updateMailDraft: (id: string, body: { to_addrs?: string; cc_addrs?: string; subject?: string; body_text?: string }) =>
+    req<MailDraft>("PATCH", `/api/me/mail/drafts/${enc(id)}`, body),
+  saveMailDraftImap: (id: string) => req<MailDraft>("POST", `/api/me/mail/drafts/${enc(id)}/save-imap`, {}),
+  sendMailDraft: (id: string, confirm_send = true) =>
+    req<MailDraft>("POST", `/api/me/mail/drafts/${enc(id)}/send`, { confirm_send }),
 };
 
 /** "10분 전" 같은 상대 시간 */

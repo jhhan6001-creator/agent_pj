@@ -169,6 +169,11 @@ class Settings:
     rag_extract_figures: bool = True          # Stage 2: PDF 내장 도면·그래프 이미지를 추출해 PPT 시각 자산으로 활용
     context_mode: str = "auto"                # Engine 2.3: auto | raw | digest (Slack 대화 원본 vs .md 축약 주입 모드)
     context_raw_threshold_chars: int = 6000   # auto 모드에서 이 길이를 넘으면 팀원 개인 구독으로 context_digest.md 생성
+    # ---- Engine 2.8: 회사 메일 연동 (이카운트 IMAP/SMTP 기본값) ----
+    mail_imap_host: str = "wmbox2.ecount.com"
+    mail_imap_port: int = 993
+    mail_smtp_host: str = "wsmtp.ecount.com"
+    mail_smtp_port: int = 465
 
     @property
     def worker_ws_url(self) -> str:
@@ -385,5 +390,9 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         rag_extract_figures=_env_bool("RAG_EXTRACT_FIGURES", True),
         context_mode=_env("CONTEXT_MODE", "auto").lower(),
         context_raw_threshold_chars=max(1000, int(_env("CONTEXT_RAW_THRESHOLD_CHARS", "6000") or 6000)),
+        mail_imap_host=_env("MAIL_IMAP_HOST", "wmbox2.ecount.com"),
+        mail_imap_port=int(_env("MAIL_IMAP_PORT", "993") or 993),
+        mail_smtp_host=_env("MAIL_SMTP_HOST", "wsmtp.ecount.com"),
+        mail_smtp_port=int(_env("MAIL_SMTP_PORT", "465") or 465),
     )
     return settings
