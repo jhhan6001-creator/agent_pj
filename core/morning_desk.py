@@ -234,11 +234,22 @@ def build_morning_desk(engine: Any, *, email: str, role: str, can: Callable[[str
         projects.append(card)
 
     my_jobs = list(jobs or [])
+    my_collabs: list[dict[str, Any]] = []
+    collab_store = getattr(engine, "collab", None)
+    if collab_store is not None and email:
+        try:
+            my_collabs = [
+                c for c in collab_store.list_collabs(assignee_email=email, include_closed=False, limit=10)
+                if c["status"] in ("pending", "discussing")
+            ]
+        except Exception:  # noqa: BLE001
+            my_collabs = []
     return {
         "date": briefing.get("date", ""),
         "user": briefing.get("user", {}),
         "focus": focus[:FOCUS_LIMIT],
         "focus_total": total_focus,
+        "collab_requests": my_collabs,
         "commands": COMMAND_CHIPS if can("run_commands") else [c for c in COMMAND_CHIPS if c["id"] == "today"],
         "projects": projects,
         "projects_total": len(mine),

@@ -294,6 +294,13 @@ class PlanStore:
         self._conn = db_connect(self.db_path)
         with self._lock, self._conn:
             self._conn.executescript(SCHEMA)
+            cols = {r[1] for r in self._conn.execute("PRAGMA table_info(project_plan_comments)")}
+            if "parent_id" not in cols:
+                self._conn.execute("ALTER TABLE project_plan_comments ADD COLUMN parent_id TEXT NOT NULL DEFAULT ''")
+            if "author_role" not in cols:
+                self._conn.execute("ALTER TABLE project_plan_comments ADD COLUMN author_role TEXT NOT NULL DEFAULT 'member'")
+            if "reactions_json" not in cols:
+                self._conn.execute("ALTER TABLE project_plan_comments ADD COLUMN reactions_json TEXT NOT NULL DEFAULT '{}'")
 
     # ------------------------------------------------------------ 저수준
     def _rows(self, sql: str, args: Iterable[Any] = ()) -> list[dict[str, Any]]:
@@ -323,6 +330,13 @@ class PlanStore:
         rows = self._rows("SELECT * FROM project_plan_comments WHERE plan_id = ? ORDER BY created_at", (plan_id,))
         for r in rows:
             r["resolved"] = bool(r["resolved"])
+            r["parent_id"] = r.get("parent_id") or ""
+            r["author_role"] = r.get("author_role") or "member"
+            try:
+                rx = json.loads(r.get("reactions_json") or "{}")
+            except ValueError:
+                rx = {}
+            r["reactions"] = rx if isinstance(rx, dict) else {}
         return rows
 
     def revisions(self, plan_id: str) -> list[dict[str, Any]]:
@@ -560,9 +574,10 @@ class PlanStore:
     def set_linked(self, stage_id: str, milestone_id: str) -> None:
         self._tx([("UPDATE project_plan_stages SET linked_milestone_id = ? WHERE stage_id = ?", (milestone_id, stage_id))])
 
-    # ------------------------------------------------------------ 의견
+    # ------------------------------------------------------------ 의견 (대댓글 · 읽음/확인 이모지 반응 · 팀장 구분)
     def add_comment(self, project_id: str, *, body: str, author_email: str, author_name: str = "",
-                    stage_id: str = "", resolved: bool = False) -> dict[str, Any]:
+                    author_role: str = "member", stage_id: str = "", parent_id: str = "",
+                    resolved: bool = False) -> dict[str, Any]:
         """resolved=True 는 AI 재정리 기록처럼 답이 필요 없는 알림 의견(열린 의견 수에 넣지 않는다)."""
         h = self.require(project_id)
         text = (body or "").strip()[:2000]
@@ -570,13 +585,55 @@ class PlanStore:
             raise PlanError("의견 내용을 입력하세요.")
         if stage_id:
             self.stage(project_id, stage_id)
+        pid_clean = (parent_id or "").strip()
+        if pid_clean:
+            parent = self._one("SELECT id, stage_id FROM project_plan_comments WHERE id=? AND plan_id=?", (pid_clean, h["plan_id"]))
+            if not parent:
+                raise PlanNotFound("원본 의견을 찾을 수 없습니다.")
+            if not stage_id:
+                stage_id = parent["stage_id"]
+        role_val = "lead" if (author_role or "").strip().lower() == "lead" else "member"
         row = {"id": f"pc_{uuid.uuid4().hex[:12]}", "plan_id": h["plan_id"], "stage_id": stage_id,
-               "author_email": (author_email or "").lower(), "author_name": (author_name or "")[:80], "body": text,
-               "resolved": 1 if resolved else 0, "created_at": now_iso()}
-        self._tx([("INSERT INTO project_plan_comments(id, plan_id, stage_id, author_email, author_name, body, resolved, "
-                   "created_at) VALUES (:id, :plan_id, :stage_id, :author_email, :author_name, :body, :resolved, "
-                   ":created_at)", row)])
-        return {**row, "resolved": bool(resolved)}
+               "parent_id": pid_clean, "author_email": (author_email or "").lower(),
+               "author_name": (author_name or "")[:80], "author_role": role_val, "body": text,
+               "reactions_json": "{}", "resolved": 1 if resolved else 0, "created_at": now_iso()}
+        self._tx([("INSERT INTO project_plan_comments(id, plan_id, stage_id, parent_id, author_email, author_name, "
+                   "author_role, body, reactions_json, resolved, created_at) "
+                   "VALUES (:id, :plan_id, :stage_id, :parent_id, :author_email, :author_name, :author_role, :body, "
+                   ":reactions_json, :resolved, :created_at)", row)])
+        return {**row, "resolved": bool(resolved), "reactions": {}}
+
+    def toggle_comment_reaction(
+        self, project_id: str, comment_id: str, *, emoji: str, user_email: str, user_name: str = ""
+    ) -> dict[str, Any]:
+        h = self.require(project_id)
+        em_icon = (emoji or "👀").strip()
+        if em_icon not in ("👀", "✅", "👍"):
+            raise PlanError("지원하는 반응 이모지는 👀(읽음), ✅(확인), 👍(동의)입니다.")
+        r = self._one("SELECT id, reactions_json FROM project_plan_comments WHERE id=? AND plan_id=?", (comment_id, h["plan_id"]))
+        if not r:
+            raise PlanNotFound("의견을 찾을 수 없습니다.")
+        try:
+            rx = json.loads(r.get("reactions_json") or "{}")
+        except ValueError:
+            rx = {}
+        if not isinstance(rx, dict):
+            rx = {}
+        cur_list = rx.get(em_icon) if isinstance(rx.get(em_icon), list) else []
+        ue = (user_email or "local").strip().lower()
+        un = (user_name or ue.split("@")[0]).strip()[:60]
+        exists = any((x.get("email") or "").lower() == ue for x in cur_list if isinstance(x, dict))
+        if exists:
+            cur_list = [x for x in cur_list if isinstance(x, dict) and (x.get("email") or "").lower() != ue]
+        else:
+            cur_list.append({"email": ue, "name": un})
+        if cur_list:
+            rx[em_icon] = cur_list
+        else:
+            rx.pop(em_icon, None)
+        self._tx([("UPDATE project_plan_comments SET reactions_json=? WHERE id=?",
+                   (json.dumps(rx, ensure_ascii=False), comment_id))])
+        return self.get(project_id)  # type: ignore[return-value]
 
     def resolve_comment(self, project_id: str, comment_id: str, resolved: bool = True) -> dict[str, Any]:
         h = self.require(project_id)

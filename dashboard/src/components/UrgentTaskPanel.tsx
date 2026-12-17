@@ -5,8 +5,11 @@
 import { useCallback, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, CheckSquare, ExternalLink, FileText, Hash, Paperclip, Plus, Sparkles, Square, Trash2, X } from "lucide-react";
-import { api, type UrgentParsed, type UrgentTask } from "../api/client";
+import { Check, CheckSquare, ExternalLink, FileText, Hash, Mail, Paperclip, Plus, Sparkles, Square, Trash2, X } from "lucide-react";
+import { api, type UrgentAiRec, type UrgentParsed, type UrgentTask } from "../api/client";
+import { askCopilot } from "../lib/copilotBus";
+import AiPulseBanner from "./AiPulseBanner";
+import MailDraftModal, { type MailDraftInit } from "./MailDraftModal";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 
@@ -63,6 +66,28 @@ export default function UrgentTaskPanel({
   const [newItemText, setNewItemText] = useState<Record<string, string>>({});
   const [newItemWho, setNewItemWho] = useState<Record<string, string>>({});
   const [openSummary, setOpenSummary] = useState<Record<string, boolean>>({});
+  const [recsByTask, setRecsByTask] = useState<Record<string, UrgentAiRec[]>>({});
+  const [recLoading, setRecLoading] = useState<Record<string, boolean>>({});
+  const [synthLoading, setSynthLoading] = useState<Record<string, boolean>>({});
+  const [mailInit, setMailInit] = useState<MailDraftInit | null>(null);
+
+  const loadRecommendations = async (taskId: string) => {
+    setRecLoading((m) => ({ ...m, [taskId]: true }));
+    try {
+      const r = await api.urgentRecommendations(taskId);
+      setRecsByTask((m) => ({ ...m, [taskId]: r.items || [] }));
+    } catch (e: any) { toast(e.message, "err"); }
+    finally { setRecLoading((m) => ({ ...m, [taskId]: false })); }
+  };
+
+  const runRec = (rec: UrgentAiRec) => {
+    if (rec.kind === "synthesize" && rec.task_id) { void synthesize(rec.task_id); return; }
+    if (rec.kind === "mail") {
+      setMailInit({ context_type: rec.context_type || "urgent_task", context_id: rec.context_id || "", instruction: rec.instruction || rec.title });
+      return;
+    }
+    if (rec.prompt) askCopilot(rec.prompt);
+  };
 
   const load = useCallback(() => {
     api.urgentTasks(showDone).then((res) => {
@@ -139,6 +164,7 @@ export default function UrgentTaskPanel({
   };
 
   const synthesize = async (taskId: string) => {
+    setSynthLoading((m) => ({ ...m, [taskId]: true }));
     try {
       const updated = await api.synthesizeUrgentTask(taskId);
       setTasks((prev) => prev.map((t) => (t.id === taskId ? updated : t)));
@@ -146,6 +172,8 @@ export default function UrgentTaskPanel({
       toast("취합 요약을 생성했습니다.", "ok");
     } catch (e: any) {
       toast(e.message, "err");
+    } finally {
+      setSynthLoading((m) => ({ ...m, [taskId]: false }));
     }
   };
 
@@ -400,15 +428,57 @@ export default function UrgentTaskPanel({
                       </button>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => (task.summary_md && !openSummary[task.id] ? setOpenSummary((m) => ({ ...m, [task.id]: true })) : synthesize(task.id))}
-                    className="inline-flex items-center gap-1 rounded-lg bg-brand/15 px-2.5 py-1 text-meta font-semibold text-brand-ink hover:bg-brand/25"
-                  >
-                    {task.summary_md ? <FileText className="h-3 w-3" /> : <Sparkles className="h-3 w-3" />}
-                    <span>{task.summary_md ? "취합 요약 업데이트" : "취합 요약"}</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => loadRecommendations(task.id)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-brand/35 bg-brand/10 px-2.5 py-1 text-meta font-semibold text-[#7CEAEF] hover:bg-brand/20"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      <span>AX 자동 추천</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => (task.summary_md && !openSummary[task.id] ? setOpenSummary((m) => ({ ...m, [task.id]: true })) : synthesize(task.id))}
+                      className="inline-flex items-center gap-1 rounded-lg bg-brand/15 px-2.5 py-1 text-meta font-semibold text-brand-ink hover:bg-brand/25"
+                    >
+                      {task.summary_md ? <FileText className="h-3 w-3" /> : <Sparkles className="h-3 w-3" />}
+                      <span>{task.summary_md ? "취합 요약 업데이트" : "취합 요약"}</span>
+                    </button>
+                  </div>
                 </div>
+
+                {(recLoading[task.id] || synthLoading[task.id]) && (
+                  <AiPulseBanner
+                    compact
+                    title={synthLoading[task.id] ? "AI가 #긴급업무 1페이지 취합 요약을 정리 중입니다" : "AX가 이 긴급업무에서 도울 수 있는 작업을 분석 중입니다"}
+                  />
+                )}
+
+                {!!recsByTask[task.id]?.length && (
+                  <div className="space-y-1.5 rounded-xl border border-brand/30 bg-brand/[0.05] p-3 text-xs">
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-[#7CEAEF]">
+                      <span>✨ AX가 대신 처리할 수 있는 추천 작업</span>
+                      <button type="button" className="text-zinc-400 hover:text-zinc-100" onClick={() => setRecsByTask((m) => ({ ...m, [task.id]: [] }))}>접기</button>
+                    </div>
+                    <div className="grid gap-1.5">
+                      {recsByTask[task.id].map((rec) => (
+                        <div key={rec.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.08] bg-[#0B0E14] px-2.5 py-2">
+                          <span className="rounded bg-brand/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#7CEAEF]">{rec.badge}</span>
+                          <div className="min-w-0 flex-1">
+                            <div className="font-medium text-zinc-100">{rec.title}</div>
+                            <div className="text-[11px] text-zinc-400">{rec.reason}</div>
+                          </div>
+                          <button type="button" onClick={() => runRec(rec)}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand/20 px-2.5 py-1 text-[11px] font-semibold text-[#7CEAEF] hover:bg-brand/30">
+                            {rec.kind === "mail" ? <Mail className="h-3 w-3" /> : <Sparkles className="h-3 w-3" />}
+                            <span>{rec.cta_label}</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {task.summary_md && openSummary[task.id] && (
                   <div className="rounded-xl border border-white/[0.08] bg-[#090B10] p-3 text-xs">
@@ -428,6 +498,7 @@ export default function UrgentTaskPanel({
           })
         )}
       </div>
+      <MailDraftModal open={mailInit !== null} init={mailInit} onClose={() => setMailInit(null)} toast={toast} />
     </section>
   );
 }

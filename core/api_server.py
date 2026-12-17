@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any, Optional, Protocol
 from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.requests import HTTPConnection
 from pydantic import BaseModel, Field
@@ -2819,9 +2819,25 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         ctx = plan_ctx(request, project_id, "edit_project_plans")
         c = plan_call(plans_or_503().store.add_comment, project_id, body=str(body.get("body") or ""),
                       author_email=identity(ctx) or "local", author_name=ctx.display_name or "",
-                      stage_id=str(body.get("stage_id") or ""))
+                      author_role=ctx.role or "member",
+                      stage_id=str(body.get("stage_id") or ""),
+                      parent_id=str(body.get("parent_id") or ""))
         engine.events.broadcast({"type": "plan", "project_id": project_id, "message": "과제 계획 의견"})
         audit(request, "과제 계획 의견", project_id, c["body"][:80])
+        return plan_out(project_id, ctx)
+
+    @app.post("/api/projects/{project_id}/plan/comments/{comment_id}/react")
+    async def plan_react_comment(project_id: str, comment_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = plan_ctx(request, project_id)
+        plan_call(
+            plans_or_503().store.toggle_comment_reaction,
+            project_id,
+            comment_id,
+            emoji=str(body.get("emoji") or "👀"),
+            user_email=identity(ctx) or "local",
+            user_name=ctx.display_name or "",
+        )
+        engine.events.broadcast({"type": "plan", "project_id": project_id, "message": "과제 계획 의견 반응"})
         return plan_out(project_id, ctx)
 
     @app.post("/api/projects/{project_id}/plan/comments/{comment_id}/resolve")
@@ -3516,6 +3532,16 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         audit(request, "긴급업무 처리", "", f"취합 요약 생성: {task['title']}")
         return engine.urgent.get(task_id) or {**task, "summary_md": md}
 
+    @app.get("/api/urgent-tasks/{task_id}/recommend")
+    async def recommend_urgent_task_api(task_id: str, request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        task = engine.urgent.get(task_id)
+        if not task:
+            raise HTTPException(404, "긴급업무를 찾을 수 없습니다.")
+        return {"task_id": task_id, "items": engine.urgent.recommend_ax_actions(task_id)}
+
     @app.delete("/api/urgent-tasks/{task_id}")
     async def delete_urgent_task_api(task_id: str, request: Request) -> dict[str, Any]:
         ctx = ctx_of(request)
@@ -3751,6 +3777,223 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not raw_text.strip():
             raise HTTPException(400, "가져올 CSV 또는 vCard(.vcf) 내용이 비어 있습니다.")
         return _require_mail().import_contacts_text(identity(ctx), raw_text)
+
+    @app.post("/api/me/mail/contacts/import-file")
+    async def import_my_mail_contacts_file(request: Request, file: UploadFile = File(...)) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        data = await file.read()
+        if not data:
+            raise HTTPException(400, "비어 있는 파일입니다.")
+        return _require_mail().import_contacts_bytes(identity(ctx), data)
+
+    @app.post("/api/me/mail/contacts/add")
+    async def add_my_mail_contact(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        try:
+            items = _require_mail().add_contact(
+                identity(ctx),
+                contact_email=str(body.get("contact_email") or ""),
+                display_name=str(body.get("display_name") or ""),
+            )
+            return {"ok": True, "items": items}
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.delete("/api/me/mail/contacts")
+    async def delete_my_mail_contact(email: str, request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        return {"deleted": _require_mail().delete_contact(identity(ctx), email)}
+
+    @app.put("/api/me/mail/signature")
+    async def save_my_mail_signature(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        try:
+            return _require_mail().save_signature(identity(ctx), str(body.get("signature_text") or ""))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.post("/api/me/mail/signature/extract")
+    async def extract_my_mail_signature(request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        try:
+            return await asyncio.to_thread(_require_mail().extract_signature_from_sent, identity(ctx))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    # ------------------------------------------------------------ Engine 3.4.0: PM 지정 · @멘션 협업 요청 · 과제 입력물 · 개요서 실시간 수정
+    @app.get("/api/projects/{project_id}/pm")
+    async def get_project_pm_api(project_id: str, request: Request) -> dict[str, Any]:
+        ensure_visible(request, project_id)
+        return engine.collab.get_pm(project_id)
+
+    @app.put("/api/projects/{project_id}/pm")
+    async def set_project_pm_api(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = ensure_visible(request, project_id)
+        if not (ctx.can("approve_gates") or ctx.can("edit_project_plans")):
+            raise HTTPException(403, "PM을 지정할 권한이 없습니다.")
+        pm = engine.collab.set_pm(project_id, str(body.get("pm_email") or ""), assigned_by=identity(ctx))
+        audit(request, "과제 PM 지정", project_id, pm["pm_name"] or pm["pm_email"] or "해제")
+        engine.events.broadcast({"type": "project", "project_id": project_id, "message": "과제 PM 변경"})
+        return pm
+
+    @app.get("/api/projects/{project_id}/collab-requests")
+    async def list_project_collabs_api(project_id: str, request: Request) -> dict[str, Any]:
+        ensure_visible(request, project_id)
+        return {"items": engine.collab.list_collabs(project_id=project_id)}
+
+    @app.get("/api/me/collab-requests")
+    async def list_my_collabs_api(request: Request, include_closed: bool = False) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        return {"items": engine.collab.list_collabs(assignee_email=identity(ctx), include_closed=include_closed)}
+
+    @app.post("/api/projects/{project_id}/collab-requests")
+    async def create_project_collab_api(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = ensure_visible(request, project_id)
+        try:
+            item = engine.collab.create_collab(
+                project_id=project_id,
+                requester_email=identity(ctx) or "local",
+                requester_name=ctx.display_name or "",
+                assignee_email=str(body.get("assignee_email") or ""),
+                title=str(body.get("title") or ""),
+                description=str(body.get("description") or ""),
+                due_date=str(body.get("due_date") or ""),
+                stage_id=str(body.get("stage_id") or ""),
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit(request, "협조 요청 (@멘션)", project_id, f"@{item['assignee_name']} · {item['title']}")
+        engine.events.broadcast({"type": "project", "project_id": project_id, "message": f"협조 요청: {item['title']}"})
+        return item
+
+    @app.post("/api/collab-requests/{req_id}/respond")
+    async def respond_collab_api(req_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        try:
+            item = engine.collab.respond_collab(
+                req_id,
+                actor_email=identity(ctx) or "local",
+                actor_name=ctx.display_name or "",
+                action=str(body.get("action") or ""),
+                note=str(body.get("note") or ""),
+                proposed_due_date=str(body.get("proposed_due_date") or ""),
+            )
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit(request, "협조 요청 응답", item["project_id"], f"{item['status_label']} · {item['title']}")
+        engine.events.broadcast({"type": "project", "project_id": item["project_id"], "message": f"협조 요청 {item['status_label']}"})
+        return item
+
+    @app.get("/api/projects/{project_id}/inputs")
+    async def list_project_inputs_api(project_id: str, request: Request) -> dict[str, Any]:
+        ensure_visible(request, project_id)
+        from .collab_requests import INPUT_CATEGORIES
+        return {"items": engine.collab.list_inputs(project_id), "categories": INPUT_CATEGORIES}
+
+    @app.post("/api/projects/{project_id}/inputs")
+    async def upload_project_input_api(
+        project_id: str,
+        request: Request,
+        file: UploadFile = File(...),
+        category: str = Form("other"),
+        memo: str = Form(""),
+    ) -> dict[str, Any]:
+        ctx = ensure_visible(request, project_id)
+        data = await file.read()
+        try:
+            item = engine.collab.add_input(
+                project_id=project_id,
+                original_name=file.filename or "upload.bin",
+                content=data,
+                category=category,
+                memo=memo,
+                uploaded_by=identity(ctx) or "local",
+                uploaded_by_name=ctx.display_name or "",
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit(request, "과제 입력물 업로드", project_id, f"[{item['category_label']}] {item['original_name']}")
+        engine.events.broadcast({"type": "project", "project_id": project_id, "message": "과제 입력물 추가"})
+        return item
+
+    @app.delete("/api/projects/{project_id}/inputs/{input_id}")
+    async def delete_project_input_api(project_id: str, input_id: str, request: Request) -> dict[str, Any]:
+        ensure_visible(request, project_id)
+        if not engine.collab.delete_input(project_id, input_id):
+            raise HTTPException(404, "입력물을 찾을 수 없습니다.")
+        engine.events.broadcast({"type": "project", "project_id": project_id, "message": "과제 입력물 삭제"})
+        return {"deleted": input_id}
+
+    @app.post("/api/projects/{project_id}/brief/revise", dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
+    async def revise_project_brief_live(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """Engine 3.4.0: 개요서 실시간 AI 수정 + 진행 답변 인라인 반환 + 맞춤 계획 재정리 제안."""
+        ctx = ensure_visible(request, project_id)
+        instruction = str(body.get("instruction") or "").strip()
+        if not instruction:
+            raise HTTPException(400, "개요서 수정 지시 내용을 입력해 주세요.")
+        # 대화 기록에 지시 저장 후 update_brief 즉시 실행 → brief_json 실시간 갱신!
+        engine.bb.log_event(IncomingEvent(
+            event_id=f"web_brief_{int(time.time() * 1000):x}",
+            project_id=project_id,
+            thread_id="web_brief",
+            source="web",
+            actor=Actor(id=f"web_{identity(ctx) or 'local'}", name=ctx.display_name or "팀원",
+                        role="lead" if ctx.role == "lead" else "planner"),
+            message=f"[개요서 수정 지시] {instruction[:3000]}",
+        ))
+        from .llm_clients import requester_scope
+        with requester_scope(identity(ctx), ctx.slack_user_id):
+            res = await engine.update_brief(project_id, thread_id="web_brief", message=instruction)
+        meta = engine.ax.project_meta(project_id)
+        has_plan = bool(getattr(engine, "plans", None) and engine.plans.get(project_id))
+        audit(request, "개요서 실시간 수정", project_id, instruction[:80])
+        return {
+            "ok": res.kind != "error",
+            "kind": res.kind,
+            "reply": res.message,
+            "brief": meta.get("brief") or {},
+            "has_plan": has_plan,
+            "suggest_replan": has_plan and res.kind != "error",
+        }
+
+    @app.get("/api/projects/{project_id}/recent-dialog")
+    async def recent_project_dialog_api(project_id: str, request: Request, limit: int = 12) -> dict[str, Any]:
+        """개요 탭에서 과제 지시와 AI 응답을 다른 탭으로 이동하지 않고 바로 읽고 이어 대화하기 위한 최근 내역."""
+        ensure_visible(request, project_id)
+        import json as _json
+        evs = engine.bb.recent_events(project_id, limit=max(1, min(limit, 30)))
+        items = []
+        for e in evs:
+            try:
+                actor = _json.loads(e.get("actor_json") or "{}")
+            except ValueError:
+                actor = {}
+            items.append({
+                "event_id": e.get("event_id", ""),
+                "actor_name": actor.get("name") or "시스템",
+                "is_ai": not bool(actor.get("is_human", True)),
+                "message": e.get("message", ""),
+                "created_at": e.get("created_at", ""),
+            })
+        # 최근 실행 결과 요약도 함께 반환
+        runs = engine.telemetry.recent_runs(project_id=project_id, limit=5) if hasattr(engine.telemetry, "recent_runs") else []
+        return {"events": items, "runs": runs}
 
     @app.delete("/api/me/mail/account")
     async def delete_my_mail_account(request: Request) -> dict[str, Any]:

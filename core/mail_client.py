@@ -229,6 +229,9 @@ class MailService:
                 );
                 CREATE UNIQUE INDEX IF NOT EXISTS idx_mail_contacts_uniq ON mail_contacts(user_email, contact_email);
             """)
+            u_cols = {r[1] for r in self._conn.execute("PRAGMA table_info(user_mail_accounts)")}
+            if "signature_text" not in u_cols:
+                self._conn.execute("ALTER TABLE user_mail_accounts ADD COLUMN signature_text TEXT NOT NULL DEFAULT ''")
 
     def close(self) -> None:
         self._conn.close()
@@ -266,6 +269,7 @@ class MailService:
                 "last_test_at": "",
                 "last_error": "",
                 "contact_count": 0,
+                "signature_text": "",
             }
         cnt_row = self._one("SELECT COUNT(*) AS c FROM mail_contacts WHERE lower(user_email)=lower(?)", (em,))
         return {
@@ -281,7 +285,125 @@ class MailService:
             "last_error": row["last_error"],
             "updated_at": row["updated_at"],
             "contact_count": int((cnt_row or {}).get("c") or 0),
+            "signature_text": row.get("signature_text") or "",
         }
+
+    def save_signature(self, user_email: str, signature_text: str) -> dict[str, Any]:
+        em = (user_email or "").strip().lower()
+        cur = self._one("SELECT user_email FROM user_mail_accounts WHERE lower(user_email)=lower(?)", (em,))
+        if not cur:
+            raise ValueError("먼저 회사 메일 계정을 연결해 주세요.")
+        sig = (signature_text or "").strip()[:2000]
+        self._exec(
+            "UPDATE user_mail_accounts SET signature_text=?, updated_at=? WHERE lower(user_email)=lower(?)",
+            (sig, now_iso(), em),
+        )
+        return self.get_account_public(em)
+
+    def extract_signature_from_sent(self, user_email: str, *, max_messages: int = 8) -> dict[str, Any]:
+        """이카운트 보낸편지함(Sent) 최근 발송 메일에서 반복되는 개인 서명 블록을 자동 추출한다."""
+        em = (user_email or "").strip().lower()
+        acc = self._load_secret_account(em)
+        ctx = ssl.create_default_context()
+        tails: list[list[str]] = []
+        scanned = 0
+        try:
+            with imaplib.IMAP4_SSL(acc["imap_host"], int(acc["imap_port"]), ssl_context=ctx) as imap:
+                imap.login(acc["mail_email"], acc["password"])
+                sent_box = _find_imap_folder(imap, want="sent")
+                typ, _ = imap.select(f'"{sent_box}"' if " " in sent_box else sent_box, readonly=True)
+                if typ != "OK":
+                    return {"ok": False, "message": f"보낸편지함({sent_box})을 열지 못했습니다.", "signature_text": "", "scanned": 0}
+                typ, data = imap.search(None, "ALL")
+                if typ != "OK" or not data or not data[0]:
+                    return {"ok": False, "message": "보낸편지함에 최근 발송 메일이 없습니다.", "signature_text": "", "scanned": 0}
+                ids = data[0].split()[-max_messages:]
+                for mid in reversed(ids):
+                    typ, msg_data = imap.fetch(mid, "(RFC822)")
+                    if typ != "OK" or not msg_data:
+                        continue
+                    raw_bytes = next((item[1] for item in msg_data if isinstance(item, tuple) and len(item) > 1 and isinstance(item[1], bytes)), None)
+                    if not raw_bytes:
+                        continue
+                    scanned += 1
+                    msg = email.message_from_bytes(raw_bytes)
+                    plain = ""
+                    if msg.is_multipart():
+                        for part in msg.walk():
+                            ctype = part.get_content_type()
+                            if ctype == "text/plain" and "attachment" not in str(part.get("Content-Disposition") or ""):
+                                payload = part.get_payload(decode=True) or b""
+                                cs = part.get_content_charset() or "utf-8"
+                                try:
+                                    plain = payload.decode(cs, errors="replace")
+                                except LookupError:
+                                    plain = payload.decode("utf-8", errors="replace")
+                                break
+                    else:
+                        payload = msg.get_payload(decode=True) or b""
+                        cs = msg.get_content_charset() or "utf-8"
+                        try:
+                            plain = payload.decode(cs, errors="replace")
+                        except LookupError:
+                            plain = payload.decode("utf-8", errors="replace")
+                    if not plain.strip():
+                        continue
+                    # 회신 인용구(Original Message / >) 이전 본문만 추출
+                    cleaned_lines: list[str] = []
+                    for ln in plain.splitlines():
+                        s = ln.rstrip()
+                        if re.match(r"^\s*(?:---+\s*Original Message|From:|보낸\s*사람:|>)", s, re.I):
+                            break
+                        cleaned_lines.append(s)
+                    non_empty = [l.strip() for l in cleaned_lines if l.strip()]
+                    if non_empty:
+                        tails.append(non_empty[-10:])
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "message": f"보낸편지함 서명 추출 실패: {exc}", "signature_text": "", "scanned": scanned}
+
+        if not tails:
+            return {"ok": False, "message": "추출할 텍스트 서명을 찾지 못했습니다. 아래 입력칸에 직접 등록해 주세요.", "signature_text": "", "scanned": scanned}
+
+        # 2통 이상에서 공통으로 반복되는 하단 줄 우선 채택, 없으면 가장 최근 메일의 서명 키워드 포함 하단 블록
+        from collections import Counter
+        line_freq = Counter(ln for tail in tails for ln in set(tail))
+        common = [ln for ln in tails[0] if line_freq[ln] >= 2]
+        if len(common) >= 2:
+            sig = "\n".join(common[-8:])
+        else:
+            sig_cues = re.compile(r"(@|tel|phone|mobile|hp|fax|010-|02-|031-|032-|easytem|이지템|팀장|선임|책임|선행연구|드림|--)", re.I)
+            matched = [ln for ln in tails[0] if sig_cues.search(ln)]
+            sig = "\n".join(matched[-6:] if matched else tails[0][-4:])
+        sig = sig.strip()[:1500]
+        if sig:
+            self.save_signature(em, sig)
+        return {"ok": True, "message": f"보낸편지함 {scanned}통에서 서명을 불러왔습니다.", "signature_text": sig, "scanned": scanned}
+
+    def add_contact(self, user_email: str, *, contact_email: str, display_name: str = "") -> list[dict[str, Any]]:
+        c_em = (contact_email or "").strip().lower()
+        if "@" not in c_em:
+            raise ValueError("올바른 이메일 주소를 입력해 주세요.")
+        self._upsert_contact(user_email, c_em, display_name, source="manual", inc=3)
+        return self.list_contacts(user_email, limit=80)
+
+    def delete_contact(self, user_email: str, contact_email: str) -> bool:
+        return self._exec(
+            "DELETE FROM mail_contacts WHERE lower(user_email)=lower(?) AND lower(contact_email)=lower(?)",
+            ((user_email or "").strip().lower(), (contact_email or "").strip().lower()),
+        ) > 0
+
+    def import_contacts_bytes(self, user_email: str, raw_bytes: bytes) -> dict[str, Any]:
+        """이카운트 주소록 내보내기(UTF-8/UTF-8-SIG/CP949/EUC-KR CSV 또는 vCard)를 인코딩 자동 감지로 가져온다."""
+        text = ""
+        for enc in ("utf-8-sig", "utf-8", "cp949", "euc-kr"):
+            try:
+                text = raw_bytes.decode(enc)
+                break
+            except UnicodeDecodeError:
+                continue
+        if not text:
+            text = raw_bytes.decode("utf-8", errors="replace")
+        return self.import_contacts_text(user_email, text)
 
     def save_account(
         self,
@@ -653,7 +775,12 @@ class MailService:
         elif instruction and instruction.strip():
             body_lines += ["", f"[추가 요청 사항] {instruction.strip()}"]
 
-        body_lines += ["", "감사합니다.", f"{sender_name} 드림"]
+        acc_pub = self.get_account_public(em)
+        sig = (acc_pub.get("signature_text") or "").strip()
+        if sig:
+            body_lines += ["", "감사합니다.", "", "--", sig]
+        else:
+            body_lines += ["", "감사합니다.", f"{sender_name} 드림"]
         body_text = "\n".join(body_lines)
 
         did = f"md_{uuid.uuid4().hex[:10]}"

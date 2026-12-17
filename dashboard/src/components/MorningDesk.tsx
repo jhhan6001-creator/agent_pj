@@ -210,9 +210,53 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
     </div>
   );
 
+  const collabs = desk.collab_requests ?? [];
+  const collabBox = collabs.length > 0 ? (
+    <div className={`panel border-brand/35 ${mobile ? "p-4" : "p-5"}`} data-desk="collabs">
+      <div className="mb-3 flex items-baseline justify-between gap-2">
+        <h2 className="text-base font-bold text-zinc-50">나에게 온 @멘션 협업 요청</h2>
+        <span className="text-xs text-[#7CEAEF]">{collabs.length}건 · 수락 시 일정·TASK 자동 등록</span>
+      </div>
+      <ul className="space-y-2.5">
+        {collabs.map((c) => (
+          <li key={c.id} className="rounded-xl border border-brand/25 bg-[#0C1017] px-4 py-3 text-sm space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded bg-brand/15 px-1.5 py-0.5 text-xs font-semibold text-[#7CEAEF]">{c.status_label}</span>
+              <button type="button" className="text-xs text-zinc-400 hover:text-zinc-100 hover:underline" onClick={() => openPlan(c.project_id)}>
+                {c.project_name}
+              </button>
+              {c.due_date && <span className="ml-auto font-mono text-xs text-zinc-300">기한 {c.due_date}</span>}
+            </div>
+            <p className="font-semibold text-zinc-100">{c.title}</p>
+            {c.description && <p className="text-xs text-zinc-400">{c.description}</p>}
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button type="button" className="btn-primary py-1 text-xs" onClick={async () => {
+                try { await api.respondCollab(c.id, { action: "accept", note: "수락합니다." }); toast("협업 요청을 수락해 일정·TASK에 등록했습니다.", "ok"); load(); }
+                catch (e: any) { toast(e.message, "err"); }
+              }}><Check className="h-3.5 w-3.5" />수락 (일정 자동 등록)</button>
+              <button type="button" className="btn-ghost py-1 text-xs" onClick={async () => {
+                const note = window.prompt("기한 조정이나 협의 의견을 남겨주세요:", "");
+                if (!note?.trim()) return;
+                try { await api.respondCollab(c.id, { action: "discuss", note: note.trim() }); toast("조율 의견을 전달했습니다.", "ok"); load(); }
+                catch (e: any) { toast(e.message, "err"); }
+              }}>의견·기한 조율</button>
+              <button type="button" className="btn-ghost py-1 text-xs text-rose-300" onClick={async () => {
+                const note = window.prompt("어려운 사유를 간단히 적어 주세요:", "");
+                if (note === null) return;
+                try { await api.respondCollab(c.id, { action: "decline", note: note.trim() }); toast("거절 의사를 전달했습니다.", "info"); load(); }
+                catch (e: any) { toast(e.message, "err"); }
+              }}>어려움</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  ) : null;
+
   if (mobile) {
     return (
       <section aria-label="내 업무 데스크" className="space-y-4">
+        {collabBox}
         {hero}{focus}{gps}{tray}
       </section>
     );
@@ -220,6 +264,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
   return (
     <section aria-label="내 업무 데스크" className="space-y-5">
       {hero}
+      {collabBox}
       <div className="grid gap-5 md:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]">
         <div className="min-w-0">{focus}</div>
         <div className="min-w-0 space-y-5">{gps}{tray}</div>

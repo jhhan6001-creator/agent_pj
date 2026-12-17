@@ -2,6 +2,12 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-17 KST · Antigravity · RD-AX 3.4 실사용 피드백 10종 일괄 반영 (Platform 3.4.0 / Engine 3.4.0)
+
+- 기준 `4ecaac4`(main, Platform 3.3.0 / Engine 3.3.0), 브랜치 `feat/rdax-v34-pm-collab-inputs-mail`.
+- 변경 범위: 새 `core/collab_requests.py`(PM 지정 · `@멘션` 협업 요청 수락/조율 → 마일스톤 자동 등록 · 과제 입력물 업로드/근거 연동), `core/plan_architect.py`(의견 `parent_id` 대댓글 · `author_role` 팀장 구분 · `reactions_json` 읽음/확인/동의 이모지), `core/mail_client.py`(개인 서명 저장 · 보낸편지함 서명 자동 추출 · CP949/UTF-8 주소록 파일 가져오기 · 연락처 추가/삭제 · 초안 서명 자동 삽입), `core/urgent_tasks.py`(`recommend_ax_actions`), `core/copilot.py`(언급 과제/긴급업무 바로가기 딥링크 자동 부착), `core/morning_desk.py`(협업 요청 연동), `core/api_server.py`, 대시보드 새 `AiPulseBanner.tsx` · `MailPersonalSettings.tsx`, `ProjectWorkspace.tsx` · `PlanReviewBoard.tsx` · `ArtifactStudio.tsx` · `MorningDesk.tsx` · `GlobalCopilot.tsx` · `UrgentTaskPanel.tsx` · `MyAiConnectionPage.tsx` · `api/client.ts`.
+- 검증: `dashboard` 프로덕션 빌드(`tsc -b && vite build`, `index.html` LF 확인) + 새 `tests/test_v34_pm_collab_inputs_mail.py` 및 기존 핵심 스위트 통과.
+
 ## 2026-12-17 KST · Claude Code · RD-AX 3.3 코파일럿 · 내 업무 데스크 업그레이드 (Platform 3.3.0 / Engine 3.3.0)
 
 - 기준 `87e0da2`(main, Platform 3.2.0 / Engine 3.2.0), 브랜치 `claude/v33-copilot-desk`. 근거 `RD_AX_V33_COPILOT_DESK_UPGRADE_PROMPT.md`.

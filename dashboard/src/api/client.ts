@@ -781,6 +781,7 @@ export interface MailAccount {
   imap_host: string; imap_port: number; smtp_host: string; smtp_port: number;
   last_test_ok: boolean | null; last_test_at: string; last_error: string;
   contact_count?: number;
+  signature_text?: string;
 }
 export interface MailContact {
   contact_email: string; display_name: string; source: string; freq: number; last_seen_at: string;
@@ -805,7 +806,9 @@ export interface PlanStage {
   status_label?: string; discipline_label?: string; is_current?: boolean; linked_milestone_id: string; updated_at: string;
 }
 export interface PlanComment {
-  id: string; stage_id: string; author_email: string; author_name: string; body: string; resolved: boolean; created_at: string;
+  id: string; stage_id: string; parent_id?: string; author_email: string; author_name: string;
+  author_role?: string; body: string; resolved: boolean; created_at: string;
+  reactions?: Record<string, { email: string; name: string }[]>;
 }
 export interface ProjectPlan {
   plan_id: string; project_id: string; version: number; status: PlanStatus; status_label: string;
@@ -859,9 +862,32 @@ export interface BackgroundJob {
   job_id: string; project_id: string; title: string; kind: string; status: BgJobStatus; thread_id: string; source: string;
   message: string; started_at: string; finished_at: string;
 }
+export interface ProjectPm {
+  project_id: string; pm_email: string; pm_name: string; assigned_by: string; updated_at: string;
+}
+export interface CollabResponseItem {
+  id: string; actor_email: string; actor_name: string; action: string; note: string; proposed_due_date: string; created_at: string;
+}
+export interface CollabRequest {
+  id: string; project_id: string; project_name: string; stage_id: string;
+  requester_email: string; requester_name: string; assignee_email: string; assignee_name: string;
+  title: string; description: string; due_date: string;
+  status: "pending" | "discussing" | "accepted" | "declined" | "done"; status_label: string;
+  responses: CollabResponseItem[]; linked_milestone_id: string; created_at: string; updated_at: string;
+}
+export interface ProjectInputItem {
+  id: string; project_id: string; category: string; category_label: string;
+  original_name: string; stored_path: string; url_path: string; size_bytes: number;
+  memo: string; uploaded_by: string; uploaded_by_name: string; created_at: string;
+}
+export interface UrgentAiRec {
+  id: string; kind: "copilot" | "synthesize" | "mail"; badge: string; title: string; reason: string; cta_label: string;
+  prompt?: string; task_id?: string; context_type?: string; context_id?: string; instruction?: string;
+}
 export interface MorningDesk {
   date: string; user: { email?: string; name?: string; discipline?: string; role?: string };
-  focus: DeskFocusCard[]; focus_total: number; commands: DeskCommand[]; projects: DeskProjectCard[]; projects_total: number;
+  focus: DeskFocusCard[]; focus_total: number; collab_requests?: CollabRequest[];
+  commands: DeskCommand[]; projects: DeskProjectCard[]; projects_total: number;
   jobs: BackgroundJob[]; jobs_running: number; counts: Record<string, number>; is_lead: boolean; elapsed_ms: number;
 }
 
@@ -1149,8 +1175,10 @@ export const api = {
   planProgress: (projectId: string, stageId: string, status: PlanStageStatus) =>
     req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/stages/${enc(stageId)}/progress`, { status }),
   planHandoff: (projectId: string) => req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/handoff`),
-  planComment: (projectId: string, body: string, stageId = "") =>
-    req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/comments`, { body, stage_id: stageId }),
+  planComment: (projectId: string, body: string, stageId = "", parentId = "") =>
+    req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/comments`, { body, stage_id: stageId, parent_id: parentId }),
+  planReactComment: (projectId: string, commentId: string, emoji: "👀" | "✅" | "👍") =>
+    req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/comments/${enc(commentId)}/react`, { emoji }),
   planResolveComment: (projectId: string, commentId: string, resolved = true) =>
     req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/comments/${enc(commentId)}/resolve`, { resolved }),
   planAiRevise: (projectId: string, instruction = "") =>
@@ -1192,6 +1220,7 @@ export const api = {
     req<UrgentTask>("PATCH", `/api/urgent-tasks/${enc(taskId)}/items/${enc(itemId)}`, status ? { status } : {}),
   deleteUrgentItem: (taskId: string, itemId: string) => req<UrgentTask>("DELETE", `/api/urgent-tasks/${enc(taskId)}/items/${enc(itemId)}`),
   synthesizeUrgentTask: (taskId: string) => req<UrgentTask>("POST", `/api/urgent-tasks/${enc(taskId)}/synthesize`, {}),
+  urgentRecommendations: (taskId: string) => req<{ task_id: string; items: UrgentAiRec[] }>("GET", `/api/urgent-tasks/${enc(taskId)}/recommend`),
   deleteUrgentTask: (id: string) => req<{ deleted: string }>("DELETE", `/api/urgent-tasks/${enc(id)}`),
   // Engine 2.8~2.9 / Platform 1.19~1.20: 플로팅 AI 비서 · 팀장 PC 업무 성향 메모리 · 이카운트 회사 메일 + 주소록
   nextActions: (projectId = "", limit = 4, route = "home") =>
@@ -1219,6 +1248,52 @@ export const api = {
   mailContacts: (q = "") => req<{ items: MailContact[] }>("GET", `/api/me/mail/contacts?q=${enc(q)}`),
   syncMailContacts: () => req<{ ok: boolean; scanned_messages: number; team_contacts: number; total_contacts: number; error: string; items: MailContact[] }>("POST", "/api/me/mail/contacts/sync", {}),
   importMailContacts: (text: string) => req<{ ok: boolean; imported: number; items: MailContact[] }>("POST", "/api/me/mail/contacts/import", { text }),
+  importMailContactsFile: async (file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    const headers: Record<string, string> = {};
+    if (devRole()) headers["X-Dev-Role"] = devRole();
+    const res = await fetch(`${API_BASE_URL}/api/me/mail/contacts/import-file`, { method: "POST", credentials: "same-origin", headers, body: fd });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json() as Promise<{ ok: boolean; imported: number; items: MailContact[] }>;
+  },
+  addMailContact: (contact_email: string, display_name = "") =>
+    req<{ ok: boolean; items: MailContact[] }>("POST", "/api/me/mail/contacts/add", { contact_email, display_name }),
+  deleteMailContact: (email: string) =>
+    req<{ deleted: boolean }>("DELETE", `/api/me/mail/contacts?email=${enc(email)}`),
+  saveMailSignature: (signature_text: string) =>
+    req<MailAccount>("PUT", "/api/me/mail/signature", { signature_text }),
+  extractMailSignature: () =>
+    req<{ ok: boolean; message: string; signature_text: string; scanned: number }>("POST", "/api/me/mail/signature/extract", {}),
+  // 3.4.0 PM · @멘션 협업 요청 · 과제 입력물 · 개요서 실시간 수정
+  projectPm: (projectId: string) => req<ProjectPm>("GET", `/api/projects/${enc(projectId)}/pm`),
+  setProjectPm: (projectId: string, pm_email: string) => req<ProjectPm>("PUT", `/api/projects/${enc(projectId)}/pm`, { pm_email }),
+  projectCollabs: (projectId: string) => req<{ items: CollabRequest[] }>("GET", `/api/projects/${enc(projectId)}/collab-requests`),
+  myCollabs: (includeClosed = false) => req<{ items: CollabRequest[] }>("GET", `/api/me/collab-requests?include_closed=${includeClosed}`),
+  createCollab: (projectId: string, body: { assignee_email?: string; title: string; description?: string; due_date?: string; stage_id?: string }) =>
+    req<CollabRequest>("POST", `/api/projects/${enc(projectId)}/collab-requests`, body),
+  respondCollab: (reqId: string, body: { action: "accept" | "discuss" | "decline" | "done"; note?: string; proposed_due_date?: string }) =>
+    req<CollabRequest>("POST", `/api/collab-requests/${enc(reqId)}/respond`, body),
+  projectInputs: (projectId: string) => req<{ items: ProjectInputItem[]; categories: Record<string, string> }>("GET", `/api/projects/${enc(projectId)}/inputs`),
+  uploadProjectInput: async (projectId: string, file: File, category: string, memo: string) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("category", category);
+    fd.append("memo", memo);
+    const headers: Record<string, string> = {};
+    if (devRole()) headers["X-Dev-Role"] = devRole();
+    const res = await fetch(`${API_BASE_URL}/api/projects/${enc(projectId)}/inputs`, { method: "POST", credentials: "same-origin", headers, body: fd });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json() as Promise<ProjectInputItem>;
+  },
+  deleteProjectInput: (projectId: string, inputId: string) =>
+    req<{ deleted: string }>("DELETE", `/api/projects/${enc(projectId)}/inputs/${enc(inputId)}`),
+  reviseBriefLive: (projectId: string, instruction: string) =>
+    req<{ ok: boolean; kind: string; reply: string; brief: Brief; has_plan: boolean; suggest_replan: boolean }>(
+      "POST", `/api/projects/${enc(projectId)}/brief/revise`, { instruction }),
+  recentDialog: (projectId: string, limit = 12) =>
+    req<{ events: { event_id: string; actor_name: string; is_ai: boolean; message: string; created_at: string }[]; runs: any[] }>(
+      "GET", `/api/projects/${enc(projectId)}/recent-dialog?limit=${limit}`),
   mailDrafts: () => req<{ items: MailDraft[] }>("GET", "/api/me/mail/drafts"),
   generateMailDraft: (body: { context_type?: string; context_id?: string; instruction?: string; to_addrs?: string; cc_addrs?: string }) =>
     req<MailDraft>("POST", "/api/me/mail/drafts/generate", body),

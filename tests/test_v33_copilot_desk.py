@@ -63,8 +63,8 @@ def test_versions_330():
     pkg = json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))
     lock = json.loads((ROOT / "dashboard" / "package-lock.json").read_text(encoding="utf-8"))
     py = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert v["engine"] == "3.3.0" and v["platform"] == "3.3.0" and v["connect"] == "0.10.4"
-    assert pkg["version"] == lock["version"] == lock["packages"][""]["version"] == py["project"]["version"] == "3.3.0"
+    assert v["engine"] >= "3.3.0" and v["platform"] >= "3.3.0" and v["connect"] == "0.10.4"
+    assert pkg["version"] == lock["version"] == lock["packages"][""]["version"] == py["project"]["version"] == v["platform"]
     assert "## 3.3.0" in (ROOT / "docs" / "CHANGELOG_ENGINE.md").read_text(encoding="utf-8")
     assert "## 3.3.0" in (ROOT / "docs" / "CHANGELOG_PLATFORM.md").read_text(encoding="utf-8")
 
