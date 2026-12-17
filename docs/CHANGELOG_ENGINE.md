@@ -1,5 +1,17 @@
 # RD-AX Engine 변경 이력
 
+## 3.4.0 · PM 지정 · @멘션 협업 수락 루프 · 과제 입력물 · 개요 실시간 수정 · 의견 읽음/대댓글 · 메일 서명/주소록 · 긴급업무 AI 추천
+
+Platform 3.4.0과 함께 배포한다. Connect 0.10.4 유지.
+
+- **PM 지정 & `@멘션` 협업 요청 수락 루프 (`core/collab_requests.py`, `core/morning_desk.py`, `core/api_server.py`)**: 과제별 PM 지정(`GET/PUT /api/projects/{id}/pm`)과 `@멘션` 협업 요청(`POST /api/projects/{id}/collab-requests`)을 추가했다. 요청받은 팀원이 `POST /api/collab-requests/{id}/respond`에서 `accept`하면 자동으로 달력 마일스톤과 `내 업무 데스크` 집중 TASK에 등록되고, `discuss`/`decline`으로 의견·기한을 조율할 수 있다.
+- **과제 입력물 통합 관리 (`core/collab_requests.py`, `core/api_server.py`)**: 회로도·기구물 사진·설계도·논문·시험 데이터를 분류·메모와 함께 업로드(`GET/POST/DELETE /api/projects/{id}/inputs`)하면 `workspace/{id}/inputs/` 저장과 동시에 과제 근거 매트릭스(`sub_agent='team_input'`)에 자동 등록된다.
+- **계획 의견 읽음·확인·동의 이모지 반응 & 대댓글 & 팀장 구분 (`core/plan_architect.py`)**: `project_plan_comments`에 `parent_id` · `author_role` · `reactions_json` 컬럼을 추가하고 `POST /api/projects/{id}/plan/comments/{cid}/react`(`👀`/`✅`/`👍`)를 제공한다.
+- **개요서 실시간 수정 & 인라인 대화 (`core/api_server.py`)**: `POST /api/projects/{id}/brief/revise`가 즉시 개요서를 갱신해 반환하고 맞춤 계획 재정리를 연계하며, `GET /api/projects/{id}/recent-dialog`로 최근 지시·응답을 제공한다.
+- **코파일럿 과제/TASK 자동 딥링크 (`core/copilot.py`)**: 대화에 언급된 과제·긴급업무에 대해 클릭 바로가기 `sources`를 자동 부착한다.
+- **긴급업무 AX 자동 추천 (`core/urgent_tasks.py`)**: `GET /api/urgent-tasks/{id}/recommend`로 업무 내용·체크리스트·첨부파일을 분석해 빠른 조사·분배안·1페이지 요약·메일 초안을 자동 추천한다.
+- **회사 메일 서명 자동 추출 & 주소록 관리 (`core/mail_client.py`)**: `signature_text` 저장(`PUT /api/me/mail/signature`), 보낸편지함에서 기존 서명 자동 추출(`POST /api/me/mail/signature/extract`), CP949/EUC-KR/UTF-8 자동 감지 파일 가져오기(`POST /api/me/mail/contacts/import-file`), 연락처 직접 추가/삭제 및 AI 초안 하단 서명 자동 삽입을 지원한다.
+
 ## 3.3.0 · RD-AX 3.3: 코파일럿 지능 고도화 · Fast 티어 서킷 브레이커 · 「바통」 용어 정리
 
 Platform 3.3.0과 함께 배포한다. Connect 0.10.4 유지(설치본 교체 없음). 근거: `RD_AX_V33_COPILOT_DESK_UPGRADE_PROMPT.md`. Engine 3.2.0(main `87e0da2`) 위에 쌓는다.

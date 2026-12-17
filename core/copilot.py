@@ -877,6 +877,39 @@ class Copilot:
         if not streamed_any:
             async for ev in self._fallback(ctx, message, view, blocked, sources, followups, used_tools):
                 yield ev
+        # Engine 3.4.0: 대화·질문에 언급된 과제/긴급업무 바로가기 딥링크 자동 부착
+        seen_links = {(s.get("link", {}).get("route"), s.get("link", {}).get("project_id"), s.get("link", {}).get("highlight_id")) for s in sources}
+        text_probe = (message or "").lower()
+        for p in ctx.projects[:12]:
+            pname = str(p.get("project_name") or "").strip()
+            pid_p = str(p.get("project_id") or "")
+            if not pid_p or not pname:
+                continue
+            tokens = [w for w in re.split(r"\s+", pname.lower()) if len(w) >= 2]
+            if pname.lower() in text_probe or any(w in text_probe for w in tokens[:3]) or (len(ctx.projects) == 1 and any(k in text_probe for k in ("과제", "단계", "할 일", "일정", "남은", "진행", "개요", "산출물"))):
+                key_l = ("project", pid_p, "")
+                if key_l not in seen_links:
+                    seen_links.add(key_l)
+                    tab_hint = "spec" if any(k in text_probe for k in ("산출물", "스펙", "입력", "목표", "ppt")) else ("brief" if "개요" in text_probe else "plan")
+                    sources.append({
+                        "kind": "project",
+                        "title": f"{pname} · {'목표·산출물' if tab_hint == 'spec' else ('개요·근거' if tab_hint == 'brief' else '과제 계획')} 바로가기",
+                        "link": {"route": "project", "project_id": pid_p, "tab": tab_hint},
+                    })
+        try:
+            for ut in self.engine.urgent.list(include_done=False, limit=6):
+                ut_title = str(ut.get("title") or "")
+                if ut_title and (ut_title.lower() in text_probe or "긴급" in text_probe):
+                    key_u = ("urgent", "", ut["id"])
+                    if key_u not in seen_links:
+                        seen_links.add(key_u)
+                        sources.append({
+                            "kind": "urgent",
+                            "title": f"#긴급업무 · {ut_title} 바로가기",
+                            "link": {"route": "urgent", "highlight_id": ut["id"]},
+                        })
+        except Exception:  # noqa: BLE001
+            pass
         elapsed = int((time.monotonic() - started) * 1000)
         if not followups:
             followups = _default_followups(view, used_tools)

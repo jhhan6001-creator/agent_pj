@@ -1,14 +1,14 @@
 // 탭 3: 스펙·산출물 스튜디오 — PoC 헌장 편집 + Spec Diff 매트릭스 + PPT 슬라이드 뷰어 + 산출물 원문 + 승인 액션 바
 import { ProviderMark } from "../components/ProviderMark";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
-  CheckCircle2, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText, Pencil, Presentation, Save, Scale,
+  CheckCircle2, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText, FolderUp, Pencil, Presentation, Save, Scale, Sparkles, Trash2, Upload,
 } from "lucide-react";
 import {
   api, ApiError, fmtKrw, fmtTime, type ArtifactBundle, type Charter, type CharterConflictItem, type EvidenceNotice,
-  type Project, type SpecDiff,
+  type Project, type ProjectInputItem, type SpecDiff,
 } from "../api/client";
 import SlackDeliveryBar from "../components/SlackDeliveryBar";
 import { useIsMobile } from "../hooks/useIsMobile";
@@ -16,6 +16,17 @@ import MobileSlideViewer from "../components/MobileSlideViewer";
 import { useAuth } from "../context/AuthContext";
 import { Card, Empty } from "../components/ui";
 import EngineeringStudio, { isLabSheet } from "../components/EngineeringStudio";
+import AiPulseBanner from "../components/AiPulseBanner";
+
+const DIFF_LABEL: Record<string, string> = { OK: "적합", WARNING: "주의", CONFLICT: "기준 초과" };
+const INPUT_CATS: [string, string][] = [
+  ["circuit", "회로도 · BOM"],
+  ["mechanical", "기구물 · 사진"],
+  ["drawing", "설계도 · CAD · 스펙"],
+  ["paper", "논문 · 특허 · 근거"],
+  ["test_data", "시험 · 측정 데이터"],
+  ["other", "기타 참고 자료"],
+];
 
 interface Props {
   projectId: string;
@@ -129,7 +140,7 @@ function CharterEditor({ projectId, charter, toast, onSaved, tick }: {
   };
 
   return (
-    <Card title="PoC 헌장 (Charter)" icon={<Scale className="h-4 w-4 text-zinc-400" />}
+    <Card title="과제 핵심 목표 · 기준" icon={<Scale className="h-4 w-4 text-zinc-400" />}
       right={edit ? (
         <>
           <button className="btn-ghost py-1" onClick={cancel}>취소</button>
@@ -209,6 +220,35 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
   const [openArt, setOpenArt] = useState<string>("");
   const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
+  const [inputs, setInputs] = useState<ProjectInputItem[]>([]);
+  const [inCat, setInCat] = useState("circuit");
+  const [inMemo, setInMemo] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [aiStarting, setAiStarting] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const loadInputs = useCallback(() => {
+    if (!projectId) return;
+    api.projectInputs(projectId).then((r) => setInputs(r.items || [])).catch(() => undefined);
+  }, [projectId]);
+
+  const handleUploadInput = async (file: File) => {
+    setUploading(true);
+    try {
+      await api.uploadProjectInput(projectId, file, inCat, inMemo.trim());
+      setInMemo("");
+      toast(`'${file.name}' 입력물을 과제 자료함에 등록했습니다 (AI 설계·근거 자동 연동).`, "ok");
+      loadInputs();
+    } catch (e: any) { toast(e.message, "err"); } finally { setUploading(false); }
+  };
+
+  const triggerStageAi = async (label: string, prompt: string) => {
+    setAiStarting(label);
+    try {
+      await api.command(projectId, prompt);
+      toast(`${label} 작업을 시작했습니다. 완료되면 이 화면에 산출물이 자동으로 나타납니다.`, "ok");
+    } catch (e: any) { toast(e.message, "err"); } finally { setAiStarting(""); }
+  };
 
   const load = useCallback(async () => {
     if (!projectId) return;
@@ -233,7 +273,8 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
   }, [projectId]);
   useEffect(() => {
     load();
-  }, [load, tick]);
+    loadInputs();
+  }, [load, loadInputs, tick]);
 
   if (!projectId) return <Empty>과제를 선택하세요.</Empty>;
 
@@ -271,24 +312,107 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
 
   return (
     <div className={`space-y-5 ${mobile ? "" : "pb-24"}`}>
+      {aiStarting && <AiPulseBanner title={`${aiStarting} 실행을 요청하는 중`} detail="AI 에이전트가 과제 목표와 업로드된 입력물을 읽고 산출물을 생성합니다." />}
+
+      {/* Engine 3.4.0: 과제 입력물 통합 함 (회로도 · 기구물 사진 · 설계도 · 논문 근거) */}
+      <Card
+        title="과제 입력 자료함 (회로도 · 기구물 사진 · 설계도 · 논문·근거)"
+        icon={<FolderUp className="h-4 w-4 text-brand" />}
+        right={<span className="text-xs font-normal text-zinc-400">총 {inputs.length}건 · AI 설계·리서치 시 자동 참조</span>}
+      >
+        <div className="space-y-3 p-4 text-sm">
+          <div className="grid gap-2 rounded-xl border border-dashed border-brand/35 bg-brand/[0.03] p-3 md:grid-cols-[170px_1fr_auto]">
+            <select className="input h-9 text-xs" value={inCat} onChange={(e) => setInCat(e.target.value)} aria-label="자료 분류">
+              {INPUT_CATS.map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}
+            </select>
+            <input className="input h-9 text-xs" value={inMemo} onChange={(e) => setInMemo(e.target.value)}
+              placeholder="자료 설명 메모 (예: 은사 전극 통전 기구 초안 도면 v1 / 항균 시험 논문 PDF)" />
+            <button type="button" className="btn-primary h-9 text-xs" disabled={uploading} onClick={() => fileRef.current?.click()}>
+              <Upload className="h-3.5 w-3.5" />{uploading ? "올리는 중…" : "자료 올리기"}
+            </button>
+            <input ref={fileRef} type="file" className="sr-only" onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) handleUploadInput(f);
+              e.target.value = "";
+            }} />
+          </div>
+          {inputs.length === 0 ? (
+            <p className="text-xs text-zinc-400">
+              내가 만든 회로도, 기구물 사진, 3D 도면, 논문 PDF, 시험 CSV를 올려두면 과제 자료로 통합 관리되고 AI가 설계·검토할 때 근거로 바로 활용합니다.
+            </p>
+          ) : (
+            <ul className="grid gap-2 md:grid-cols-2">
+              {inputs.map((inp) => (
+                <li key={inp.id} className="flex items-start gap-2.5 rounded-xl border border-line bg-ink-850 px-3.5 py-2.5 text-xs">
+                  <FileText className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded bg-brand/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#7CEAEF]">{inp.category_label}</span>
+                      <a href={inp.url_path} target="_blank" rel="noreferrer" className="truncate font-semibold text-zinc-100 hover:underline">
+                        {inp.original_name}
+                      </a>
+                    </div>
+                    {inp.memo && <p className="mt-0.5 text-zinc-300">{inp.memo}</p>}
+                    <div className="mt-0.5 text-[11px] text-zinc-500">
+                      {inp.uploaded_by_name} · {Math.max(1, Math.round(inp.size_bytes / 1024))}KB · {fmtTime(inp.created_at)}
+                    </div>
+                  </div>
+                  <button type="button" className="text-zinc-500 hover:text-rose-300" aria-label="입력물 삭제" onClick={async () => {
+                    if (!window.confirm(`'${inp.original_name}' 자료를 삭제할까요?`)) return;
+                    await api.deleteProjectInput(projectId, inp.id);
+                    loadInputs();
+                  }}><Trash2 className="h-3.5 w-3.5" /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Card>
+
+      {/* 산출물 아직 없을 때: 생성 시점 안내 & 원클릭 적극 서포팅 바 */}
+      {latest.length === 0 && (
+        <Card title="AI 산출물은 언제 만들어지나요? · 바로 시작하기" icon={<Sparkles className="h-4 w-4 text-brand" />}>
+          <div className="space-y-3 p-4 text-sm">
+            <p className="text-xs leading-relaxed text-zinc-300">
+              산출물(리서치 보고서 · 회로/기구/펌웨어 설계안 · BOM · 결과 발표 PPT)은 아래 버튼을 눌러 <b>개발 단계 AI를 실행</b>하면 자동으로 이곳에 생성되어 쌓입니다.
+              위 <b>입력 자료함</b>에 참고 자료를 먼저 올려두면 훨씬 정확한 설계안이 나옵니다.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-primary text-xs" disabled={!!project?.busy || !!aiStarting}
+                onClick={() => triggerStageAi("심층 리서치", "이 과제의 핵심 기술, 문헌 근거, 특허 회피 포인트를 심층 리서치해서 보고서로 정리해줘.")}>
+                <Sparkles className="h-3.5 w-3.5" />1. 심층 리서치 시작
+              </button>
+              <button type="button" className="btn-ghost text-xs border-brand/40 text-[#7CEAEF]" disabled={!!project?.busy || !!aiStarting}
+                onClick={() => triggerStageAi("HW·FW·ME 통합 설계", "과제 개요와 입력 자료를 바탕으로 HW(전력·회로·BOM), ME(기구·소재·방열), FW(제어·안전 인터락) 통합 구현 설계 청사진을 작성해줘.")}>
+                <Sparkles className="h-3.5 w-3.5" />2. HW · FW · ME 통합 설계 시작
+              </button>
+              <button type="button" className="btn-ghost text-xs" disabled={!!project?.busy || !!aiStarting}
+                onClick={() => triggerStageAi("발표 PPT 초안", "지금까지의 과제 개요, 리서치, 설계 내용을 정리해 경영진 보고용 제안서 및 PPT 초안을 작성해줘.")}>
+                <Presentation className="h-3.5 w-3.5" />3. 보고서 · PPT 초안 만들기
+              </button>
+            </div>
+          </div>
+        </Card>
+      )}
+
       {diff && <CharterEditor projectId={projectId} charter={diff.charter} toast={toast} onSaved={load} tick={tick} />}
 
       <div className="grid gap-5 2xl:grid-cols-2">
-        <Card title="Spec Diff 매트릭스 (헌장 목표 vs 에이전트 추정)" icon={<Scale className="h-4 w-4 text-zinc-400" />}
+        <Card title="목표 대비 현재 검토 수치 비교" icon={<Scale className="h-4 w-4 text-zinc-400" />}
           right={diff && (
             <div className="flex gap-1.5 text-xs font-normal">
               {(["OK", "WARNING", "CONFLICT"] as const).map((s) => (
-                <span key={s} className={`rounded-full border px-2 ${DIFF_CLS[s]}`}>{s} {diff.summary[s] ?? 0}</span>
+                <span key={s} className={`rounded-full border px-2 ${DIFF_CLS[s]}`}>{DIFF_LABEL[s]} {diff.summary[s] ?? 0}</span>
               ))}
             </div>
           )}>
           {!diff || (diff.rows.length === 0 && diff.other_metrics.length === 0) ? (
-            <Empty>검증된 산출물이 생기면 헌장 목표와 비교합니다.</Empty>
+            <Empty>위에서 리서치·설계 AI를 실행해 산출물이 생기면, 목표 수치와 추정치를 여기서 자동 비교합니다.</Empty>
           ) : (
             <div className="max-h-[520px] overflow-auto">
               <table className="w-full max-md:min-w-[36rem]">
                 <thead className="sticky top-0 bg-ink-850">
-                  <tr><th className="th">에이전트</th><th className="th">지표</th><th className="th">추정치</th><th className="th">목표</th><th className="th">판정</th></tr>
+                  <tr><th className="th">담당 에이전트</th><th className="th">검토 항목</th><th className="th">현재 추정치</th><th className="th">목표 기준</th><th className="th">판정</th></tr>
                 </thead>
                 <tbody>
                   {diff.rows.map((r, i) => (
@@ -298,7 +422,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
                       <td className="td font-mono text-xs">{typeof r.estimate === "number" && r.estimate >= 10000 ? fmtKrw(r.estimate) : String(r.estimate)}</td>
                       <td className="td text-xs"><div className="text-zinc-400">{r.target_label}</div>
                         <div className="font-mono">{typeof r.target === "number" && r.target >= 10000 ? fmtKrw(r.target) : String(r.target)}</div></td>
-                      <td className="td"><span className={`rounded border px-1.5 py-0.5 text-xs font-semibold ${DIFF_CLS[r.status]}`}>{r.status}</span>
+                      <td className="td"><span className={`rounded border px-1.5 py-0.5 text-xs font-semibold ${DIFF_CLS[r.status]}`}>{DIFF_LABEL[r.status] || r.status}</span>
                         {r.note && <div className="mt-0.5 text-xs text-zinc-400">{r.note}</div>}</td>
                     </tr>
                   ))}
@@ -307,7 +431,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
                       <td className="td text-xs">{r.agent}</td>
                       <td className="td text-xs">{r.metric}</td>
                       <td className="td font-mono text-xs">{String(r.estimate)}</td>
-                      <td className="td text-xs text-zinc-400">헌장 목표 없음</td>
+                      <td className="td text-xs text-zinc-400">목표 기준 미지정</td>
                       <td className="td text-xs text-zinc-400">참고</td>
                     </tr>
                   ))}

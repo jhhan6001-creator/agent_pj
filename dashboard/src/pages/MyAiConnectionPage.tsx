@@ -12,6 +12,7 @@ import { useIsMobile } from "../hooks/useIsMobile";
 import { EXPIRED_KEEP_TEXT } from "../lib/connectView";
 import { SESSION_EXPIRED, AUTO_ROUTE } from "../api/client";
 import { MyDevicesPanel } from "../components/MyDevices";
+import MailPersonalSettings from "../components/MailPersonalSettings";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 const ENGINE_SHORT: Record<string, string> = { codex: "GPT (Codex)", gemini: "Gemini" };
@@ -211,7 +212,7 @@ function useConnectStatus(revision: number) {
   return { data, error, refresh };
 }
 
-type Tab = "subs" | "pc" | "adv";
+type Tab = "subs" | "pc" | "mail" | "adv";
 const TAB_KEY = "rdax.aiTab";
 
 export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
@@ -221,12 +222,13 @@ export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
   const TABS: [Tab, string, string][] = [
     ["subs", "구독 연결", "① 내 PC → ② GPT · Claude"],
     ["pc", "내 PC (Connect)", "등록한 PC · 직접 질문"],
+    ["mail", "회사 메일 · 서명 · 주소록", "이카운트 사전 동기화"],
     ["adv", "고급 설정", "API 키 · MCP · Gemini"],
   ];
   return (
     <div className="min-h-app">
-      <PageHeader bleed title="내 AI 연결"
-        desc="내 ChatGPT · Claude 구독을 연결하면 분석 · 검토 요청이 팀 API 요금 대신 내 구독으로 처리됩니다."
+      <PageHeader bleed title="내 AI · 개인 설정"
+        desc="개인 AI 구독(ChatGPT · Claude)과 회사 메일(이카운트 · 서명 · 주소록)을 미리 연결해 두고 업무 중 바로 활용합니다."
         right={<button className="btn-ghost" onClick={() => setRevision(v => v + 1)}><RefreshCw className="h-4 w-4" />새로고침</button>} />
       <nav className="ai-tabs flex overflow-x-auto border-b border-line bg-ink-900 px-4 max-md:px-2" role="tablist" aria-label="내 AI 연결 메뉴">
         {TABS.map(([id, title, sub]) => (
@@ -239,6 +241,7 @@ export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
       </nav>
       {tab === "subs" && <SubscriptionHub toast={toast} revision={revision} onChanged={() => setRevision((v) => v + 1)} onOpenPc={() => setTab("pc")} onOpenAdv={() => setTab("adv")} />}
       {tab === "pc" && <ConnectPanel toast={toast} revision={revision} />}
+      {tab === "mail" && <div className="p-6 max-md:p-3"><MailPersonalSettings toast={toast} /></div>}
       {tab === "adv" && <AdvancedSettings toast={toast} revision={revision} />}
     </div>
   );

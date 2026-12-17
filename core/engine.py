@@ -366,8 +366,10 @@ class Engine:
         self.router.plan_gps_fn = self.plan_gps_text
         # Engine 3.2.0: 내 백그라운드 AI 작업함 (RD-AX 3.0 Phase 3). 요청자 본인 화면에만 알린다
         from .background_jobs import BackgroundJobs
+        from .collab_requests import CollabAndInputsStore
 
         self.bgjobs = BackgroundJobs(notify=self.events.broadcast)
+        self.collab = CollabAndInputsStore(self)
         self.runner.memory_fn = self.memory.build_context_block
         self.runner.plan_gps_fn = self.plan_gps_text
         self.runner.ontology_sink = self._sync_schematic_to_ontology

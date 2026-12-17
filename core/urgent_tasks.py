@@ -661,3 +661,77 @@ class UrgentTaskStore:
             (generated_at, self._basis(task["items"], task["files"]), task_id),
         )
         return summary
+
+    def recommend_ax_actions(self, task_id: str) -> list[dict[str, Any]]:
+        """Engine 3.4.0: #긴급업무 제목·설명·체크리스트·첨부파일을 분석해 AX가 대신 처리할 수 있는 추천 작업 2~4개를 생성한다."""
+        task = self.get(task_id)
+        if not task:
+            return []
+        title = task.get("title") or ""
+        desc = task.get("description") or ""
+        items = task.get("items") or []
+        files = task.get("files") or []
+        open_items = [it for it in items if it.get("status") != "done"]
+        done_items = [it for it in items if it.get("status") == "done"]
+        blob = f"{title} {desc}".lower()
+        recs: list[dict[str, Any]] = []
+
+        if any(k in blob for k in ("조사", "리서치", "비교", "검토", "동향", "특허", "논문", "견적", "소재", "시장", "스펙")):
+            recs.append({
+                "id": f"rec_res_{task_id}",
+                "kind": "copilot",
+                "badge": "AI 조사",
+                "title": f"'{title}' 핵심 자료 빠른 조사",
+                "reason": "관련 최신 동향·기술 자료를 코파일럿이 빠르게 요약해 드립니다.",
+                "cta_label": "빠른 조사 시작",
+                "prompt": f"긴급업무 '{title}' 관련 핵심 자료와 쟁점을 빠르게 조사해서 5줄로 정리해줘. ({desc[:120]})",
+            })
+
+        if len(items) == 0:
+            recs.append({
+                "id": f"rec_split_{task_id}",
+                "kind": "copilot",
+                "badge": "업무 분배",
+                "title": "세부 실행 항목 · 담당자 분배안 제안",
+                "reason": "아직 하위 체크리스트가 없습니다. 역할별 실행 항목을 자동 제안받을 수 있습니다.",
+                "cta_label": "분배안 받기",
+                "prompt": f"긴급업무 '{title}'을 수행하기 위한 세부 체크리스트 3~5개와 직군별(기획/회로/기구/펌웨어) 추천 담당자를 제안해줘.",
+            })
+
+        if done_items or files or any(k in blob for k in ("보고", "발표", "회의", "공유", "정리", "요약")):
+            recs.append({
+                "id": f"rec_synth_{task_id}",
+                "kind": "synthesize",
+                "badge": "1페이지 요약",
+                "title": "현재 진행·첨부 자료 1페이지 보고 요약 생성",
+                "reason": f"완료 {len(done_items)}/{len(items)}건 · 첨부 {len(files)}건을 즉시 보고 형식으로 정리합니다.",
+                "cta_label": "요약 만들기",
+                "task_id": task_id,
+            })
+
+        if any(k in blob for k in ("대표", "임원", "보고", "업체", "외주", "고객", "거래처", "발주", "협조", "요청", "메일")) or task.get("status") == "done":
+            recs.append({
+                "id": f"rec_mail_{task_id}",
+                "kind": "mail",
+                "badge": "메일 초안",
+                "title": f"'{title}' 공유 · 확인 메일 초안 작성",
+                "reason": "진행 현황과 취합 첨부파일을 포함한 이카운트 메일 초안을 미리 작성합니다.",
+                "cta_label": "메일 초안 열기",
+                "context_type": "urgent_task",
+                "context_id": task_id,
+                "instruction": f"긴급업무 '{title}' 진행 결과 및 요청 사항을 간결하고 명확하게 전달하는 메일 초안 작성",
+            })
+
+        if open_items and len(recs) < 3:
+            sample = ", ".join(it["title"] for it in open_items[:2])
+            recs.append({
+                "id": f"rec_guide_{task_id}",
+                "kind": "copilot",
+                "badge": "실행 지원",
+                "title": f"미완료 항목({sample}) 초안 빠르게 작성",
+                "reason": f"남은 항목 {len(open_items)}건의 초안이나 체크 포인트를 AI가 먼저 잡아드립니다.",
+                "cta_label": "AI 초안 도움",
+                "prompt": f"긴급업무 '{title}'의 남은 항목({sample})을 빠르게 끝낼 수 있도록 핵심 초안과 체크리스트를 작성해줘.",
+            })
+
+        return recs[:4]

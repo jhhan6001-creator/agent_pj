@@ -475,21 +475,26 @@ export default function GlobalCopilot({
               </button>
             ))}
             {!!m.sources?.length && (
-              <ul className="space-y-1">
+              <div className="space-y-1 pt-0.5">
                 {m.sources.map((s, i) => (
-                  <li key={i}>
+                  <div key={i}>
                     {s.url ? (
-                      <a href={s.url} target="_blank" rel="noreferrer noopener" className="flex items-center gap-1 text-meta text-brand-ink hover:underline">
-                        <ExternalLink className="h-3 w-3 shrink-0" /><span className="truncate">{s.title || s.url}</span>
+                      <a href={s.url} target="_blank" rel="noreferrer noopener"
+                        className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-brand/30 bg-brand/[0.08] px-2.5 py-1 text-xs font-medium text-[#7CEAEF] hover:border-brand hover:bg-brand/15">
+                        <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{s.title || s.url}</span>
                       </a>
                     ) : (
-                      <button type="button" onClick={() => s.link && navigate(s.link)} className="flex w-full items-center gap-1 text-left text-meta text-brand-ink hover:underline">
-                        <ArrowRight className="h-3 w-3 shrink-0" /><span className="truncate">{s.title}</span>
+                      <button type="button" onClick={() => s.link && navigate(s.link)}
+                        className="flex w-full items-center gap-1.5 rounded-lg border border-brand/35 bg-brand/[0.08] px-2.5 py-1.5 text-left text-xs font-semibold text-[#7CEAEF] transition-colors hover:border-brand hover:bg-brand/15">
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">{s.title}</span>
+                        <span className="shrink-0 text-[10px] opacity-80">이동</span>
                       </button>
                     )}
-                  </li>
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
             {!m.streaming && !!m.clarify?.options.length && (
               <div className="flex flex-wrap gap-1.5" role="group" aria-label={m.clarify.question || "선택지"} data-clarify>
