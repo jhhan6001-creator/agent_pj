@@ -1,4 +1,4 @@
-// 탭 3: 스펙·산출물 스튜디오 — PoC 헌장 편집 + Spec Diff 매트릭스 + PPT 슬라이드 뷰어 + 산출물 원문 + 승인 액션 바
+// 탭 3: 목표 · 입력자료 · 산출물 — 과제 핵심 목표 편집 + 목표 대비 결과 표 + PPT 슬라이드 보기 + 산출물 원문 + 승인 버튼 (3.5.0: 화면 말은 쉬운 말로)
 import { ProviderMark } from "../components/ProviderMark";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
@@ -19,6 +19,17 @@ import EngineeringStudio, { isLabSheet } from "../components/EngineeringStudio";
 import AiPulseBanner from "../components/AiPulseBanner";
 
 const DIFF_LABEL: Record<string, string> = { OK: "적합", WARNING: "주의", CONFLICT: "기준 초과" };
+/** 3.5.0: 파일 이름으로 입력물 분류 짐작 (분류를 「기타」로 두고 올렸을 때) */
+export function guessInputCategory(name: string): string {
+  const n = name.toLowerCase();
+  if (/\.(sch|brd|kicad_sch|kicad_pcb|dsn|pcbdoc|schdoc)$/.test(n) || /(회로|schematic|bom|pcb)/.test(n)) return "circuit";
+  if (/\.(step|stp|stl|igs|iges|dwg|dxf|sldprt|sldasm|x_t)$/.test(n) || /(도면|drawing|cad|스펙|spec)/.test(n)) return "drawing";
+  if (/\.(jpg|jpeg|png|heic|webp|gif)$/.test(n) || /(기구|사진|photo)/.test(n)) return "mechanical";
+  if (/\.(csv|xlsx|xls)$/.test(n) || /(시험|측정|test|data)/.test(n)) return "test_data";
+  if (/\.(pdf)$/.test(n) || /(논문|특허|paper|patent)/.test(n)) return "paper";
+  return "other";
+}
+
 const INPUT_CATS: [string, string][] = [
   ["circuit", "회로도 · BOM"],
   ["mechanical", "기구물 · 사진"],
@@ -232,15 +243,27 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
     api.projectInputs(projectId).then((r) => setInputs(r.items || [])).catch(() => undefined);
   }, [projectId]);
 
-  const handleUploadInput = async (file: File) => {
+  // 3.5.0: 여러 파일 한 번에 · 끌어다 놓기. 파일 종류로 분류를 짐작하되 고른 분류가 「기타」가 아니면 그것을 쓴다
+  const handleUploadInputs = async (files: File[]) => {
+    if (!files.length) return;
     setUploading(true);
+    let ok = 0;
     try {
-      await api.uploadProjectInput(projectId, file, inCat, inMemo.trim());
-      setInMemo("");
-      toast(`'${file.name}' 입력물을 과제 자료함에 등록했습니다 (AI 설계·근거 자동 연동).`, "ok");
+      for (const file of files) {
+        try {
+          await api.uploadProjectInput(projectId, file, inCat === "other" ? guessInputCategory(file.name) : inCat, inMemo.trim());
+          ok += 1;
+        } catch (e: any) { toast(`'${file.name}': ${e.message}`, "err"); }
+      }
+      if (ok) {
+        setInMemo("");
+        toast(ok === 1 ? `'${files[0].name}'을 과제 자료함에 올렸습니다. PDF · PPT · 글 파일은 AI가 읽고 리서치 · 설계에 씁니다.`
+          : `${ok}개 파일을 과제 자료함에 올렸습니다.`, "ok");
+      }
       loadInputs();
-    } catch (e: any) { toast(e.message, "err"); } finally { setUploading(false); }
+    } finally { setUploading(false); }
   };
+  const [dragOver, setDragOver] = useState(false);
 
   const triggerStageAi = async (label: string, prompt: string) => {
     setAiStarting(label);
@@ -312,7 +335,8 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
 
   return (
     <div className={`space-y-5 ${mobile ? "" : "pb-24"}`}>
-      {aiStarting && <AiPulseBanner title={`${aiStarting} 실행을 요청하는 중`} detail="AI 에이전트가 과제 목표와 업로드된 입력물을 읽고 산출물을 생성합니다." />}
+      {(aiStarting || project?.busy) && <AiPulseBanner title={aiStarting ? `${aiStarting} 실행을 요청하는 중` : "AI가 이 과제 산출물을 만드는 중"}
+        detail="AI 에이전트가 과제 목표와 입력 자료를 읽고 산출물을 만들고 있습니다. 끝나면 아래 산출물 원문에 바로 나타납니다." />}
 
       {/* Engine 3.4.0: 과제 입력물 통합 함 (회로도 · 기구물 사진 · 설계도 · 논문 근거) */}
       <Card
@@ -321,7 +345,9 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
         right={<span className="text-xs font-normal text-zinc-400">총 {inputs.length}건 · AI 설계·리서치 시 자동 참조</span>}
       >
         <div className="space-y-3 p-4 text-sm">
-          <div className="grid gap-2 rounded-xl border border-dashed border-brand/35 bg-brand/[0.03] p-3 md:grid-cols-[170px_1fr_auto]">
+          <div className={`grid gap-2 rounded-xl border border-dashed p-3 transition-colors md:grid-cols-[170px_1fr_auto] ${dragOver ? "border-brand bg-brand/[0.08]" : "border-brand/35 bg-brand/[0.03]"}`}
+            onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => { e.preventDefault(); setDragOver(false); handleUploadInputs(Array.from(e.dataTransfer.files || [])); }}>
             <select className="input h-9 text-xs" value={inCat} onChange={(e) => setInCat(e.target.value)} aria-label="자료 분류">
               {INPUT_CATS.map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}
             </select>
@@ -330,11 +356,11 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
             <button type="button" className="btn-primary h-9 text-xs" disabled={uploading} onClick={() => fileRef.current?.click()}>
               <Upload className="h-3.5 w-3.5" />{uploading ? "올리는 중…" : "자료 올리기"}
             </button>
-            <input ref={fileRef} type="file" className="sr-only" onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) handleUploadInput(f);
+            <input ref={fileRef} type="file" multiple className="sr-only" onChange={(e) => {
+              handleUploadInputs(Array.from(e.target.files || []));
               e.target.value = "";
             }} />
+            <p className="text-meta text-zinc-500 md:col-span-3">여러 파일을 한 번에 고르거나 이 칸에 끌어다 놓으세요 (25MB 이하). 분류를 「기타」로 두면 파일 종류로 알아서 나눕니다.</p>
           </div>
           {inputs.length === 0 ? (
             <p className="text-xs text-zinc-400">
@@ -347,20 +373,25 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
                   <FileText className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded bg-brand/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#7CEAEF]">{inp.category_label}</span>
+                      <span className="rounded bg-brand/15 px-1.5 py-0.5 text-meta font-semibold text-brand-ink">{inp.category_label}</span>
                       <a href={inp.url_path} target="_blank" rel="noreferrer" className="truncate font-semibold text-zinc-100 hover:underline">
                         {inp.original_name}
                       </a>
                     </div>
                     {inp.memo && <p className="mt-0.5 text-zinc-300">{inp.memo}</p>}
-                    <div className="mt-0.5 text-[11px] text-zinc-500">
-                      {inp.uploaded_by_name} · {Math.max(1, Math.round(inp.size_bytes / 1024))}KB · {fmtTime(inp.created_at)}
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-meta text-zinc-500">
+                      <span>{inp.uploaded_by_name} · {Math.max(1, Math.round(inp.size_bytes / 1024))}KB · {fmtTime(inp.created_at)}</span>
+                      {inp.ai_status_label && (
+                        <span className={`inline-flex items-center gap-1 rounded px-1.5 ${inp.ai_status === "indexing" ? "text-brand-ink" : inp.ai_status === "failed" ? "text-rose-300" : inp.ai_status === "stored" ? "text-zinc-400" : "text-emerald-300"}`}>
+                          {inp.ai_status === "indexing" && <span className="ai-dot" aria-hidden />}{inp.ai_status_label}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <button type="button" className="text-zinc-500 hover:text-rose-300" aria-label="입력물 삭제" onClick={async () => {
                     if (!window.confirm(`'${inp.original_name}' 자료를 삭제할까요?`)) return;
-                    await api.deleteProjectInput(projectId, inp.id);
-                    loadInputs();
+                    try { await api.deleteProjectInput(projectId, inp.id); loadInputs(); }
+                    catch (e: any) { toast(e.message, "err"); }
                   }}><Trash2 className="h-3.5 w-3.5" /></button>
                 </li>
               ))}
@@ -382,7 +413,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
                 onClick={() => triggerStageAi("심층 리서치", "이 과제의 핵심 기술, 문헌 근거, 특허 회피 포인트를 심층 리서치해서 보고서로 정리해줘.")}>
                 <Sparkles className="h-3.5 w-3.5" />1. 심층 리서치 시작
               </button>
-              <button type="button" className="btn-ghost text-xs border-brand/40 text-[#7CEAEF]" disabled={!!project?.busy || !!aiStarting}
+              <button type="button" className="btn-ghost text-xs border-brand/40 text-brand-ink" disabled={!!project?.busy || !!aiStarting}
                 onClick={() => triggerStageAi("HW·FW·ME 통합 설계", "과제 개요와 입력 자료를 바탕으로 HW(전력·회로·BOM), ME(기구·소재·방열), FW(제어·안전 인터락) 통합 구현 설계 청사진을 작성해줘.")}>
                 <Sparkles className="h-3.5 w-3.5" />2. HW · FW · ME 통합 설계 시작
               </button>
@@ -444,7 +475,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
         <Card title="PPT 슬라이드 뷰어" icon={<Presentation className="h-4 w-4 text-zinc-400" />}
           right={slides.length > 0 && <span className="text-xs font-normal text-zinc-400">{Math.min(slide, slides.length - 1) + 1} / {slides.length}</span>}>
           {slides.length === 0 || !cur ? (
-            <Empty>PPT 가 생성되면 Vision QA 슬라이드 이미지를 여기서 바로 볼 수 있습니다.</Empty>
+            <Empty>결과 PPT가 만들어지면 슬라이드 그림을 여기서 바로 넘겨 볼 수 있습니다. PPT는 「3. 보고서 · PPT 초안 만들기」를 누르거나 기술 검토 뒤 팀장이 승인하면 만들어집니다.</Empty>
           ) : mobile ? (
             <div className="p-3"><MobileSlideViewer projectId={projectId} slides={slides} toast={toast} canMemo={can("view_artifacts")} deckRef={bundle?.deck_ref} changedSlides={bundle?.changed_slides} /></div>
           ) : (

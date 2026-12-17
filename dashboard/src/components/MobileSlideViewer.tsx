@@ -93,7 +93,7 @@ export default function MobileSlideViewer({ projectId, slides, toast, canMemo = 
             const i = slides.findIndex((s) => s.slide_no === n);
             return i < 0 ? null : (
               <button key={n} type="button" onClick={() => jump(i)}
-                className={`mono rounded-md px-1.5 py-0.5 ${i === idx ? "bg-brand/25 text-[#7CEAEF]" : "bg-ink-850 text-zinc-200"}`}>#{n}</button>
+                className={`mono rounded-md px-1.5 py-0.5 ${i === idx ? "bg-brand/25 text-brand-ink" : "bg-ink-850 text-zinc-200"}`}>#{n}</button>
             );
           })}
         </div>

@@ -58,7 +58,7 @@ def test_versions_synced_1230():
     # 1.24.0 부터는 test_platform_1240 이 정확한 번호를 본다. 여기서는 버전 파일끼리 맞는지만 확인한다
     assert v["platform"] == pkg["version"]
     assert tuple(int(x) for x in v["platform"].split(".")) >= (1, 23, 0)
-    assert tuple(int(x) for x in v["engine"].split(".")) >= (2, 11, 0) and v["connect"] == "0.10.4"  # 2.12.0 부터 즉답 경로 추가
+    assert tuple(int(x) for x in v["engine"].split(".")) >= (2, 11, 0) and tuple(int(x) for x in v["connect"].split(".")) >= (0, 10, 4)  # 2.12.0 부터 즉답 경로 추가, 3.5.0 에서 Connect 0.10.5
 
 
 def test_type_and_motion_tokens():

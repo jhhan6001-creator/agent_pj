@@ -80,11 +80,11 @@ export function ProjectAiMark({ p, hollow = false }: { p: Project; hollow?: bool
   return <ProjectMark signal={p.signal} busy={false} hollow={hollow} />;
 }
 
-function Lane({ glyph, label, color, line, tone = "", onClick }: {
-  glyph: ReactNode; label: string; color: string; line: string; tone?: string; onClick?: () => void;
+function Lane({ glyph, label, color, line, tone = "", hint, onClick }: {
+  glyph: ReactNode; label: string; color: string; line: string; tone?: string; hint?: string; onClick?: () => void;
 }) {
   return (
-    <button onClick={onClick} disabled={!onClick}
+    <button onClick={onClick} disabled={!onClick} title={hint} aria-label={hint ? `${label} · ${line} · ${hint}` : undefined}
       className="ai-lane flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-ink-850 disabled:hover:bg-transparent">
       {glyph}
       <span className="min-w-0 flex-1">
@@ -96,7 +96,7 @@ function Lane({ glyph, label, color, line, tone = "", onClick }: {
 }
 
 /** 사이드바 「지금 일하는 AI」 — 무언가 돌 때만 나타난다 (데스크톱) */
-export function AiDock({ open }: { open: (projectId: string) => void }) {
+export function AiDock({ open, office }: { open: (projectId: string) => void; office?: () => void }) {
   const snap = useAiActivity();
   const { engine, personal } = snap;
   if (!engine.length && !personal.length) return null;
@@ -107,7 +107,8 @@ export function AiDock({ open }: { open: (projectId: string) => void }) {
       {e0 && (
         <Lane glyph={<EngineGlyph size={22} agentColor={e0.color} />} color={ENGINE_COLOR}
           label={`AX 코어 엔진${engine.length > 1 ? ` · 과제 ${engine.length}개` : ""}`}
-          line={`${e0.agent ? `${e0.agent} 담당 · ` : ""}${e0.name || "과제"}`} onClick={() => open(e0.project_id)} />
+          line={`${e0.agent ? `${e0.agent} 담당 · ` : ""}${e0.name || "과제"}`}
+          hint="라이브 오피스에서 보기" onClick={office ?? (() => open(e0.project_id))} />
       )}
       {p0 && (
         <Lane glyph={<PersonalGlyph size={22} state={p0.state} />} color={PERSONAL_COLOR}

@@ -182,7 +182,7 @@ export function UndoProvider({ children, onError, onDone }: {
               <div key={it.key} className="relative flex min-h-[50px] items-center gap-3 overflow-hidden rounded-2xl border border-brand/40 bg-[#11151E]/95 pl-4 pr-2 text-sm text-zinc-100 shadow-2xl backdrop-blur-xl">
                 <span className="min-w-0 flex-1 truncate font-medium">{it.label}</span>
                 <span className="mono shrink-0 text-xs text-zinc-400">{Math.ceil(leftMs / 1000)}s</span>
-                <button className="touch shrink-0 rounded-xl bg-white/[0.1] px-3 py-1.5 text-xs font-bold text-[#7CEAEF] active:scale-95" onClick={() => undo(it.key)}>
+                <button className="touch shrink-0 rounded-xl bg-white/[0.1] px-3 py-1.5 text-xs font-bold text-brand-ink active:scale-95" onClick={() => undo(it.key)}>
                   실행 취소
                 </button>
                 <span aria-hidden className="absolute inset-x-0 bottom-0 h-[2px] bg-brand/75 transition-[width] duration-200" style={{ width: `${pct}%` }} />

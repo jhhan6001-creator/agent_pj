@@ -170,18 +170,23 @@ class IntakeBriefEngine:
             return ""
         return "<planning_rules>\n팀장이 승인한 기획·일정 보정 규칙이다. 반드시 반영하라.\n" + "\n".join(lines) + "\n</planning_rules>"
 
-    def build_prompt(self, project: Any, attachments: Optional[list[str]] = None, message: str = "") -> str:
+    def build_prompt(self, project: Any, attachments: Optional[list[str]] = None, message: str = "",
+                     instruction: str = "") -> str:
         meta = self.store.project_meta(project.project_id)
         prev = meta.get("brief") or {}
         title_hint = prev.get("title") or (project.project_name if project.project_name != project.project_id else "")
         parts = [f"<title_hint>{title_hint}</title_hint>"]
+        if instruction:  # 3.5.0: 개요서 수정 지시 — 대화 · 자료보다 우선한다
+            parts.append("<revision_instruction>\n팀원이 개요서를 이렇게 고치라고 직접 지시했다. 이 지시를 가장 먼저, "
+                         "빠짐없이 반영하라. 지시가 가리키지 않은 항목은 이전 개요서 값을 그대로 유지하라.\n"
+                         + instruction[:3000] + "\n</revision_instruction>")
         docs = self._documents(project.project_id, attachments)
         if docs:
             parts.append("<uploaded_documents>\n" + "\n".join(docs) + "\n</uploaded_documents>")
         conv = self._conversation(project.project_id)
         if conv:
             parts.append("<thread_conversation>\n" + "\n".join(conv) + "\n</thread_conversation>")
-        if message:
+        if message and message != instruction:
             parts.append(f"<latest_message>\n{message}\n</latest_message>")
         if prev:
             parts.append("<previous_brief>\n이전 개요서다. 새 자료·대화로 바뀐 부분만 고치고 나머지는 유지하라.\n"
@@ -195,14 +200,14 @@ class IntakeBriefEngine:
         return "\n\n".join(parts)
 
     async def generate(self, project_id: str, *, attachments: Optional[list[str]] = None,
-                       message: str = "") -> tuple[dict[str, Any], dict[str, Any]]:
+                       message: str = "", instruction: str = "") -> tuple[dict[str, Any], dict[str, Any]]:
         """개요서를 만들어 projects.brief_json 에 저장한다. (brief, usage)"""
         project = self.bb.get_project(project_id)
         provider = self.settings.resolve_provider("claude")
         model = self.settings.model_for(provider)
         out, usage = await self.llm.generate_structured(
             provider, model, BRIEF_PROMPT.format(tracks=tracks_block()),
-            self.build_prompt(project, attachments, message), ProjectBriefLLM)
+            self.build_prompt(project, attachments, message, instruction), ProjectBriefLLM)
         brief = out.model_dump()
         brief["updated_at"] = datetime.now(timezone.utc).isoformat()
         self.store.save_brief(project_id, brief)

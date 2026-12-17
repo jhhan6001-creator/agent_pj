@@ -44,7 +44,7 @@ def test_versions_1240():
     # 1.25.0 부터는 test_engine_2120_quick_ask 가 정확한 번호를 본다. 여기서는 버전 파일끼리 맞는지만 확인한다
     assert v["platform"] == pkg["version"] == lock["version"] == lock["packages"][""]["version"] == py["project"]["version"]
     assert tuple(int(x) for x in v["platform"].split(".")) >= (1, 24, 0)
-    assert v["connect"] == "0.10.4"  # Connect 변경 없음
+    assert tuple(map(int, v["connect"].split("."))) >= (0, 10, 4)  # 1.24.0 당시 Connect 변경 없음, 3.5.0 에서 0.10.5
     assert "## 1.24.0" in (ROOT / "docs" / "CHANGELOG_PLATFORM.md").read_text(encoding="utf-8")
 
 

@@ -4,7 +4,7 @@
 // 아이디어방(IDEA)이면 개요서 + [정식 과제 발의] 패널, 정식 과제면 트랙 변경 · 모범 과제 등록 (팀장)
 // 3.1.0: 모든 탭 맨 위에 과제 GPS 바 + 「과제 계획」 탭 (합의형 맞춤 계획). 계획이 없는 과제는 트랙 스테퍼 · 개요서 그대로
 import { useCallback, useEffect, useState } from "react";
-import { Check, CheckCircle2, ChevronDown, MoreHorizontal, Pencil, RefreshCw, Send, Sparkles, UserCheck, X } from "lucide-react";
+import { Check, CheckCircle2, ChevronDown, MoreHorizontal, Pencil, RefreshCw, UserCheck, X } from "lucide-react";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileBottomSheet, { MemoSheet } from "../components/MobileBottomSheet";
 import { api, dday, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type MMItem, type PlanResponse, type Project, type ProjectPm, type TrackInfo } from "../api/client";
@@ -24,7 +24,7 @@ import SegmentedTrackBar from "../components/SegmentedTrackBar";
 import { PROJECT_TAB_EVENT, reportProjectView, takePendingTab, type ProjectTabDetail } from "../lib/copilotBus";
 import ProjectGpsBanner from "../components/ProjectGpsBanner";
 import PlanReviewBoard from "../components/PlanReviewBoard";
-import AiPulseBanner from "../components/AiPulseBanner";
+import ProjectDialogPanel from "../components/ProjectDialogPanel";
 import { OwnerSelect, useTeamPeople } from "../components/People";
 
 type Sub = "brief" | "plan" | "spec" | "files" | "flow";
@@ -54,7 +54,6 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   }, [projectId]);
   useEffect(() => { reportProjectView(projectId, sub); }, [projectId, sub]);
   const [track, setTrack] = useState("");
-  const [msg, setMsg] = useState("");
   const [lessons, setLessons] = useState("");
   const [err, setErr] = useState("");
   const [promoting, setPromoting] = useState(false);
@@ -74,11 +73,18 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   // 3.4.0: PM 지정 · 개요서 실시간 수정 & 인라인 응답 · 단계 재정리 연계
   const people = useTeamPeople(can("view_milestones_meetings"));
   const [pm, setPm] = useState<ProjectPm | null>(null);
-  const [cmdMode, setCmdMode] = useState<"brief" | "command">("brief");
-  const [revisingBrief, setRevisingBrief] = useState(false);
-  const [replanning, setReplanning] = useState(false);
-  const [lastBriefReply, setLastBriefReply] = useState<{ text: string; suggestReplan: boolean } | null>(null);
-  const [dialogEvents, setDialogEvents] = useState<{ event_id: string; actor_name: string; is_ai: boolean; message: string; created_at: string }[]>([]);
+  // 3.5.0: 과제 대화에서 AI가 개요서를 고치면 바뀐 항목을 왼쪽 개요서에 잠시 표시한다
+  const [briefChanged, setBriefChanged] = useState<string[]>([]);
+  const onBriefChanged = useCallback((keys: string[]) => {
+    setBriefChanged(keys);
+    api.brief(projectId).then(setInfo).catch(() => undefined);
+  }, [projectId]);
+  useEffect(() => {
+    if (!briefChanged.length) return;
+    const t = window.setTimeout(() => setBriefChanged([]), 90 * 1000);
+    return () => window.clearTimeout(t);
+  }, [briefChanged]);
+  useEffect(() => { setBriefChanged([]); }, [projectId]);
   useEffect(() => {
     if (!job) return;
     const ended = progress.some((e) => e.project_id === projectId && (e.type === "result" || (e.type === "project" && e.message === "개요서 갱신"))
@@ -92,7 +98,6 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     api.brief(projectId).then((b) => { setInfo(b); setTrack((t) => t || b.brief?.recommended_track || b.track_type); }).catch(() => undefined);
     api.plan(projectId).then(setPlanRes).catch(() => setPlanRes(null));
     api.projectPm(projectId).then(setPm).catch(() => undefined);
-    api.recentDialog(projectId, 8).then((r) => setDialogEvents(r.events || [])).catch(() => undefined);
     if (can("view_artifacts")) api.evidences({ project_id: projectId }).then((r) => setEvs(r.items)).catch(() => setEvs([]));
     if (mobile && can("view_milestones_meetings")) {
       api.milestones(projectId, false).then((r) => setNextMs(
@@ -134,6 +139,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     { id: "flow", label: "AI 분석 흐름도", show: !incubating },
   ];
   const curSub = subs.find((s) => s.id === sub && s.show) ? sub : "brief";
+  const planUnread = planRes?.unread_ids?.length ?? 0;
   const verified = evs.filter((e) => e.verified_by_sub_verifier);
   const gateKind = project?.gate_kind ?? "";
   const thumbBar = mobile && can("approve_gates") && !incubating && !busy && (project?.signal === "gate_waiting" || ["ppt_approval", "escalation"].includes(gateKind))
@@ -317,8 +323,13 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         : "flex flex-wrap items-center gap-2"}>
         {mobile ? subs.filter((s) => s.show).map((s) => (
           <button key={s.id} onClick={() => setSub(s.id)}
-            className={`min-h-[38px] shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-all active:scale-95 ${curSub === s.id ? "border-brand bg-brand/20 text-[#7CEAEF]" : "border-white/[0.09] bg-[#101218] text-zinc-300"}`}>{s.label}</button>
-        )) : <SegTabs label="과제 화면" value={curSub} onChange={setSub} items={subs.filter((s) => s.show).map((s) => ({ id: s.id, label: s.label }))} />}
+            className={`min-h-[38px] shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-all active:scale-95 ${curSub === s.id ? "border-brand bg-brand/20 text-brand-ink" : "border-white/[0.09] bg-[#101218] text-zinc-300"}`}>
+            {s.label}{s.id === "plan" && planUnread > 0 ? ` · 새 의견 ${planUnread}` : ""}</button>
+        )) : <SegTabs label="과제 화면" value={curSub} onChange={setSub} items={subs.filter((s) => s.show).map((s) => ({
+          id: s.id, label: s.label,
+          badge: s.id === "plan" && planUnread > 0
+            ? <span className="rounded-full bg-brand/25 px-1.5 text-meta font-semibold text-brand-ink" aria-label={`안 읽은 의견 ${planUnread}개`}>{planUnread}</span> : undefined,
+        }))} />}
         {!mobile && !incubating && can("approve_gates") && (
           <select className="input ml-auto w-48 py-1 text-xs" value={info?.track_type ?? ""} title="트랙 변경 (이후 실행부터 적용)"
             onChange={(e) => act(() => api.setTrack(projectId, e.target.value), "트랙을 바꿨습니다. 다음 실행부터 적용됩니다.")}>
@@ -334,133 +345,15 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             <Card title="프로젝트 개요서" right={info?.brief?.updated_at ? <span className="text-xs font-normal text-zinc-400">{fmtAgo(info.brief.updated_at)} 갱신</span> : null}>
               <div className="px-5 py-4">
                 {info?.brief && Object.keys(info.brief).length
-                  ? <BriefView brief={info.brief} tracks={tracks} />
+                  ? <BriefView brief={info.brief} tracks={tracks} changed={briefChanged} />
                   : <Empty>아직 개요서가 없습니다. 「개요서 다시 만들기」로 만드세요.</Empty>}
               </div>
             </Card>
             <div className={incubating || mobile ? "hidden" : "space-y-5"}>
-              {can("run_commands") && !incubating && (
-                <Card title="개요서 실시간 수정 · AI 과제 대화" icon={<Sparkles className="h-4 w-4 text-brand" />}>
-                  <div className="space-y-3 px-4 py-3 text-sm">
-                    <div className="flex gap-1.5 text-xs">
-                      <button type="button" onClick={() => setCmdMode("brief")}
-                        className={`rounded-lg border px-2.5 py-1 font-medium ${cmdMode === "brief" ? "border-brand bg-brand/20 text-[#7CEAEF]" : "border-line text-zinc-400 hover:text-zinc-200"}`}>
-                        개요서 실시간 수정
-                      </button>
-                      <button type="button" onClick={() => setCmdMode("command")}
-                        className={`rounded-lg border px-2.5 py-1 font-medium ${cmdMode === "command" ? "border-brand bg-brand/20 text-[#7CEAEF]" : "border-line text-zinc-400 hover:text-zinc-200"}`}>
-                        개발 단계 · 산출물 AI 지시
-                      </button>
-                    </div>
-                    <p className="text-xs text-zinc-400">
-                      {cmdMode === "brief"
-                        ? "개요서 수정 지시를 남기면 즉시 개요서에 반영되고 답변이 바로 아래에 표시됩니다."
-                        : "리서치 · HW/FW/ME 설계 · 보고서 등 실행 작업을 지시합니다."}
-                    </p>
-                    {revisingBrief && <AiPulseBanner compact title="AI가 지시대로 프로젝트 개요서를 수정하고 있습니다" detail="수정 완료 즉시 왼쪽 개요서에 자동 반영됩니다." />}
-                    {replanning && <AiPulseBanner compact title="바뀐 개요에 맞춰 과제 단계(계획)를 재정리하는 중" detail="단계 · 산출물 · 일정을 새 개요에 맞춰 업데이트합니다." />}
-                    <div className="flex gap-2">
-                      <input className="input"
-                        placeholder={cmdMode === "brief" ? "예: 배터리 구동 30일 목표 추가하고 은사 항균 99.9%로 수정해줘" : "예: 회로 BOM과 전력 토폴로지 검토해줘"}
-                        value={msg} onChange={(e) => setMsg(e.target.value)}
-                        onKeyDown={async (e) => {
-                          if (e.key !== "Enter" || !msg.trim() || revisingBrief || !!busy) return;
-                          const q = msg.trim(); setMsg("");
-                          if (cmdMode === "brief") {
-                            setRevisingBrief(true);
-                            try {
-                              const r = await api.reviseBriefLive(projectId, q);
-                              setLastBriefReply({ text: r.reply, suggestReplan: r.suggest_replan });
-                              toast("개요서를 실시간으로 수정·반영했습니다.", "ok");
-                              load();
-                            } catch (err: any) { toast(err.message, "err"); } finally { setRevisingBrief(false); }
-                          } else {
-                            setJob({ title: `AI 지시 처리 중: ${q.slice(0, 30)}`, since: Date.now() });
-                            act(() => api.command(projectId, q), "지시를 보냈습니다.");
-                          }
-                        }} />
-                      <button aria-label="보내기" className="btn-primary shrink-0" disabled={!msg.trim() || revisingBrief || !!busy}
-                        onClick={async () => {
-                          const q = msg.trim(); setMsg("");
-                          if (cmdMode === "brief") {
-                            setRevisingBrief(true);
-                            try {
-                              const r = await api.reviseBriefLive(projectId, q);
-                              setLastBriefReply({ text: r.reply, suggestReplan: r.suggest_replan });
-                              toast("개요서를 실시간으로 수정·반영했습니다.", "ok");
-                              load();
-                            } catch (err: any) { toast(err.message, "err"); } finally { setRevisingBrief(false); }
-                          } else {
-                            setJob({ title: `AI 지시 처리 중: ${q.slice(0, 30)}`, since: Date.now() });
-                            act(() => api.command(projectId, q), "지시를 보냈습니다.");
-                          }
-                        }}>
-                        <Send className="h-4 w-4" />
-                      </button>
-                    </div>
-                    {lastBriefReply && (
-                      <div className="space-y-2 rounded-xl border border-brand/35 bg-brand/[0.06] p-3 text-xs text-zinc-200">
-                        <div className="font-semibold text-[#7CEAEF]">AI 개요서 반영 완료</div>
-                        <div className="max-h-36 overflow-y-auto whitespace-pre-wrap text-zinc-300">{lastBriefReply.text.slice(0, 600)}</div>
-                        {lastBriefReply.suggestReplan && (
-                          <button type="button" className="btn-primary py-1 text-xs" disabled={replanning} onClick={async () => {
-                            setReplanning(true);
-                            try {
-                              const r = await api.planAiRevise(projectId, "방금 수정된 프로젝트 개요서 내용을 반영해 전체 과제 단계와 일정을 다시 정리해줘.");
-                              setPlanRes(r);
-                              toast("바뀐 개요에 맞춰 과제 단계(계획)도 재정리했습니다.", "ok");
-                              setSub("plan");
-                            } catch (err: any) { toast(err.message, "err"); } finally { setReplanning(false); }
-                          }}>
-                            <Sparkles className="h-3.5 w-3.5" />바뀐 개요에 맞춰 과제 단계도 자동 재정리
-                          </button>
-                        )}
-                      </div>
-                    )}
-                    {/* 실시간 진행 · 최근 대화 인라인 표시 (다른 탭 찾아갈 필요 없음) */}
-                    {(progress.filter((e) => e.project_id === projectId).length > 0 || dialogEvents.length > 0) && (
-                      <div className="space-y-1.5 border-t border-line pt-2.5 text-xs">
-                        <div className="font-medium text-zinc-400">최근 지시 · AI 응답 (실시간)</div>
-                        <div className="max-h-40 space-y-1.5 overflow-y-auto">
-                          {progress.filter((e) => e.project_id === projectId).slice(-4).map((e, i) => (
-                            <div key={`p${i}`} className="rounded-lg bg-brand/10 px-2.5 py-1.5 text-[#7CEAEF]">
-                              {e.message}
-                            </div>
-                          ))}
-                          {dialogEvents.slice(-4).map((ev) => (
-                            <div key={ev.event_id} className="rounded-lg bg-white/[0.03] px-2.5 py-1.5 text-zinc-300">
-                              <span className="font-medium text-zinc-400">{ev.actor_name}: </span>
-                              <span>{ev.message.slice(0, 180)}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </Card>
-              )}
-              {/* Engine 3.4.0: 개발 단계별 AX 적극 서포팅 바 */}
-              {can("run_commands") && !incubating && (
-                <Card title="개발 단계별 AX 서포팅 (원클릭 실행)" icon={<Sparkles className="h-4 w-4 text-brand" />}>
-                  <div className="space-y-2 px-4 py-3 text-xs">
-                    <p className="text-zinc-400">현재 과제에서 AX 에이전트가 바로 도와드릴 수 있는 단계별 개발 작업입니다.</p>
-                    <div className="grid gap-1.5">
-                      {[
-                        ["심층 리서치 · 특허 회피", "이 과제의 문헌 근거, 경쟁사 스펙, 특허 회피 포인트를 심층 조사해 근거 매트릭스로 정리해줘."],
-                        ["HW · FW · ME 통합 설계 청사진", "배터리·전력 토폴로지, 회로 BOM, 기구·방열 구조, 펌웨어 제어 인터락 통합 구현안을 작성해줘."],
-                        ["시험 · 검증 프로토콜 & 실험 시트", "성능·신뢰성·안전성 검증 항목과 측정값만 채워 넣을 수 있는 실험 셋팅 시트를 만들어줘."],
-                        ["최종 결과 보고 PPT 초안", "지금까지 정리된 개요, 근거, 설계안을 바탕으로 경영진 보고용 PPT 초안을 만들어줘."],
-                      ].map(([lbl, prompt]) => (
-                        <button key={lbl} type="button" disabled={!!busy}
-                          onClick={() => { setJob({ title: `${lbl} 실행 중`, since: Date.now() }); act(() => api.command(projectId, prompt), `${lbl} 작업을 시작했습니다.`); }}
-                          className="flex items-center justify-between rounded-lg border border-line bg-ink-850 px-3 py-2 text-left text-zinc-200 hover:border-brand/50 hover:text-zinc-50 disabled:opacity-50">
-                          <span>{lbl}</span>
-                          <span className="text-[#7CEAEF]">실행 →</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </Card>
+              {!incubating && (
+                <ProjectDialogPanel projectId={projectId} tick={tick} progress={progress} busy={!!busy}
+                  canCommand={can("run_commands")} gps={planRes?.gps} toast={toast}
+                  onBriefChanged={onBriefChanged} onOpenTab={(t) => setSub(t)} />
               )}
               {!incubating && can("manage_rules") && (
                 <Card title="표준 레퍼런스 과제로 지정">
@@ -487,7 +380,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       {promoting && <PromoteModal projectId={projectId} onClose={() => setPromoting(false)} toast={toast}
         onDone={() => { reload(); load(); }} />}
       {curSub === "plan" && <PlanReviewBoard projectId={projectId} data={planRes} onData={setPlanRes} toast={toast}
-        onConvert={convertPlan} converting={converting} />}
+        onConvert={convertPlan} converting={converting} pmEmail={pm?.pm_email || ""} tick={tick} />}
       {curSub === "spec" && <ArtifactStudio projectId={projectId} project={project} tick={tick} toast={toast} />}
       {curSub === "files" && <ArtifactLibrary projects={project ? [project] : []} lockProject={projectId} tick={tick} toast={toast} />}
       {curSub === "flow" && <LivePipeline projectId={projectId} project={project} tick={tick} progress={progress} toast={toast} />}

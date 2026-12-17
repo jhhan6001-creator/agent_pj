@@ -122,7 +122,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
     { r: { page: "home" }, label: "오늘", icon: Home, show: true, on: route.page === "home" },
     { r: { page: "projects" }, label: "과제", icon: FolderKanban, show: true, on: ["projects", "project", "urgent"].includes(route.page) },
     { r: { page: "calendar" }, label: "일정", icon: CalendarDays, show: can("view_milestones_meetings"), on: route.page === "calendar" },
-    { r: { page: "more" }, label: "더보기", icon: MoreHorizontal, show: true, on: ["more", "models", "improve", "research"].includes(route.page) },
+    { r: { page: "more" }, label: "더보기", icon: MoreHorizontal, show: true, on: ["more", "models", "improve", "research", "office", "settings"].includes(route.page) },
   ];
   const shown = tabs.filter((t) => t.show);
   const activeTabIdx = Math.max(0, shown.findIndex((x) => x.on));

@@ -229,7 +229,7 @@ def test_charter_saved_even_if_slack_fails_and_retry_sends_notice_only(tmp_path:
         slack.fail = False
         rr = client.post(f"/api/notifications/{failed[0]['id']}/retry")
         assert rr.status_code == 200 and rr.json()["status"] == "sent" and rr.json()["attempts"] == 2
-        assert len(slack.sent) == 1 and "PoC 헌장을 수정" in slack.sent[0][2]
+        assert len(slack.sent) == 1 and "과제 핵심 목표를 수정" in slack.sent[0][2]  # 3.5.0: 「PoC 헌장」 → 쉬운 말
         assert eng.telemetry.latest_run(pid) == runs_before  # 과제 실행은 다시 일으키지 않는다
         # 이미 보낸 알림은 다시 보내지 않는다
         client.post(f"/api/notifications/{failed[0]['id']}/retry")

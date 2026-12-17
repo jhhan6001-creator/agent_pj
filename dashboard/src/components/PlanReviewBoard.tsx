@@ -4,8 +4,8 @@
 //   승인 권한자가 「프로세스 확정 (Lock vN)」 → 확정 스냅숏 보관 · 일정 · 달력 동기화. 이후 구조 변경은 v(N+1) 개정 협의로 열린다.
 //   확정 뒤에는 단계 진행 상태(대기 · 진행 · 막힘 · 완료)와 「단계 완료 · 다음 전환」으로 진행을 표시한다 (판본은 그대로).
 //   순서 바꾸기는 끌어 놓기 대신 ↑↓ 단추로 한다 (터치 · 키보드 · 화면 낭독기에서 같은 동작).
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, AtSign, Check, CornerDownRight, Lock, MessageSquare, Pencil, Plus, Send, Sparkles, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, AtSign, Check, CheckCheck, CornerDownRight, Lock, MessageSquare, Pencil, Plus, Send, Sparkles, Trash2, X } from "lucide-react";
 import {
   ApiError, api, DISCIPLINE_LABEL, fmtAgo, type CollabRequest, type PlanComment, type PlanResponse, type PlanStage, type PlanStageInput, type PlanStageStatus,
 } from "../api/client";
@@ -13,6 +13,7 @@ import { Card, Empty } from "./ui";
 import { OwnerSelect, useTeamPeople } from "./People";
 import { useAuth } from "../context/AuthContext";
 import AiPulseBanner from "./AiPulseBanner";
+import CollabCard from "./CollabCard";
 
 const STATUS_TONE: Record<PlanStageStatus, string> = {
   todo: "border-line text-zinc-400", active: "border-brand/50 text-brand", blocked: "border-rose-400/50 text-rose-300", done: "border-emerald-400/40 text-emerald-300",
@@ -54,44 +55,54 @@ function StageForm({ init, people, onSave, onCancel, busy }: {
   );
 }
 
-function Comments({ items, onAdd, onResolve, onReact, canEdit, placeholder, myEmail }: {
+// 3.5.0: 팀장 의견은 은은한 남색 띠 · 「팀장」 테두리 배지로만 구분(눈에 띄되 튀지 않게).
+//   읽음 표시는 화면에 의견이 보이면 자동으로 기록하고, 내 의견에는 「읽음 N · 안 읽음 이름」을 보여 준다.
+//   답글은 어느 의견에나 달 수 있고, 답글의 답글은 같은 묶음 아래에 「@이름」을 붙여 이어진다.
+type ReactEmoji = "✅" | "👍";
+const REACT_LABEL: Record<ReactEmoji, string> = { "✅": "확인", "👍": "동의" };
+
+function Comments({ items, onAdd, onResolve, onReact, onSeen, canEdit, placeholder, myEmail, unread }: {
   items: PlanComment[];
   onAdd: (t: string, parentId?: string) => Promise<void>;
   onResolve: (id: string, r: boolean) => void;
-  onReact: (id: string, emoji: "👀" | "✅" | "👍") => void;
-  canEdit: boolean; placeholder: string; myEmail: string;
+  onReact: (id: string, emoji: ReactEmoji) => void;
+  onSeen: (id: string) => void;
+  canEdit: boolean; placeholder: string; myEmail: string; unread: Set<string>;
 }) {
   const [text, setText] = useState("");
-  const [replyTo, setReplyTo] = useState("");
+  const [replyTo, setReplyTo] = useState<{ root: string; name: string } | null>(null);
   const [replyText, setReplyText] = useState("");
   const send = async () => { const t = text.trim(); if (!t) return; await onAdd(t, ""); setText(""); };
-  const sendReply = async (pid: string) => { const t = replyText.trim(); if (!t) return; await onAdd(t, pid); setReplyText(""); setReplyTo(""); };
-
-  const roots = items.filter((c) => !c.parent_id);
+  const sendReply = async () => {
+    const t = replyText.trim(); if (!t || !replyTo) return;
+    await onAdd(t, replyTo.root); setReplyText(""); setReplyTo(null);
+  };
+  const me = myEmail.toLowerCase();
+  const roots = items.filter((c) => !c.parent_id || !items.some((x) => x.id === c.parent_id));
   const childrenOf = (pid: string) => items.filter((c) => c.parent_id === pid);
 
-  const renderItem = (c: PlanComment, isReply = false) => {
+  const renderItem = (c: PlanComment, rootId: string, isReply = false) => {
     const isLeadMsg = c.author_role === "lead";
+    const isAi = c.author_email === "ai@rd-ax";
+    const mineMsg = c.author_email.toLowerCase() === me;
+    const isNew = unread.has(c.id);
     const rx = c.reactions || {};
+    const readers = (c.read_by || []).filter((r) => r.email.toLowerCase() !== c.author_email.toLowerCase());
+    const who = c.author_name || c.author_email.split("@")[0];
     return (
-      <div
-        key={c.id}
-        className={`space-y-1 rounded-lg px-2.5 py-2 text-sm transition-colors ${isReply ? "ml-6 border-l border-white/[0.1]" : ""} ${
-          isLeadMsg
-            ? "border-l-2 border-amber-400/60 bg-amber-400/[0.045]"
-            : "bg-white/[0.015]"
-        } ${c.resolved ? "opacity-60" : ""}`}
-      >
+      <div key={c.id} data-comment-id={c.id} ref={isNew ? (el) => { if (el) observeSeen(el, c.id, onSeen); } : undefined}
+        className={`space-y-1 rounded-lg px-2.5 py-2 text-sm transition-colors ${isReply ? "ml-6" : ""} ${
+          isLeadMsg ? "border-l-2 border-indigo-300/45 bg-indigo-300/[0.045]"
+            : isAi ? "border-l-2 border-brand/35 bg-brand/[0.03]"
+              : isReply ? "border-l border-white/[0.1] bg-white/[0.015]" : "bg-white/[0.015]"
+        } ${c.resolved ? "opacity-60" : ""}`}>
         <div className="flex items-start gap-2">
           {isReply ? <CornerDownRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden />
-            : <MessageSquare className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${isLeadMsg ? "text-amber-300/80" : "text-zinc-500"}`} aria-hidden />}
+            : <MessageSquare className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${isLeadMsg ? "text-indigo-200/80" : "text-zinc-500"}`} aria-hidden />}
           <div className="min-w-0 flex-1 break-keep">
-            <span className={`font-medium ${isLeadMsg ? "text-amber-200/95" : "text-zinc-300"}`}>
-              {c.author_name || c.author_email.split("@")[0]}
-            </span>
-            {isLeadMsg && (
-              <span className="ml-1.5 rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200">팀장</span>
-            )}
+            <span className={`font-medium ${isLeadMsg ? "text-indigo-100" : isAi ? "text-brand-ink" : "text-zinc-300"}`}>{isAi ? "AI" : who}</span>
+            {isLeadMsg && <span className="ml-1.5 rounded border border-indigo-300/35 px-1.5 py-px text-meta text-indigo-100/90">팀장</span>}
+            {isNew && <span className="ml-1.5 rounded-full bg-brand/20 px-1.5 py-px text-meta font-semibold text-brand-ink">새 의견</span>}
             <span className="ml-1.5 text-zinc-200">{c.body}</span>
             <span className="ml-1.5 text-xs text-zinc-500">{fmtAgo(c.created_at)}{c.resolved ? " · 반영됨" : ""}</span>
           </div>
@@ -101,50 +112,38 @@ function Comments({ items, onAdd, onResolve, onReact, canEdit, placeholder, myEm
             </button>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 pl-5 text-[11px]">
-          {(["👀", "✅", "👍"] as const).map((em) => {
+        <div className="flex flex-wrap items-center gap-1.5 pl-5 text-meta">
+          {(Object.keys(REACT_LABEL) as ReactEmoji[]).map((em) => {
             const list = rx[em] || [];
-            const mine = list.some((x) => x.email?.toLowerCase() === myEmail.toLowerCase());
+            const mine = list.some((x) => x.email?.toLowerCase() === me);
             const names = list.map((x) => x.name || x.email).join(", ");
-            const label = em === "👀" ? "읽음" : em === "✅" ? "확인" : "동의";
+            const label = REACT_LABEL[em];
             return (
-              <button
-                key={em}
-                type="button"
-                onClick={() => onReact(c.id, em)}
+              <button key={em} type="button" onClick={() => onReact(c.id, em)} aria-pressed={mine}
                 title={names ? `${label}: ${names}` : `${label} 표시`}
                 className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 transition-colors ${
-                  mine ? "border-brand/50 bg-brand/15 text-[#7CEAEF]" : "border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:border-white/20 hover:text-zinc-200"
-                }`}
-              >
-                <span>{em}</span>
-                <span>{list.length > 0 ? `${label} ${list.length}` : label}</span>
+                  mine ? "border-brand/50 bg-brand/15 text-brand-ink" : "border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:border-white/20 hover:text-zinc-200"
+                }`}>
+                <span aria-hidden>{em}</span><span>{list.length > 0 ? `${label} ${list.length}` : label}</span>
               </button>
             );
           })}
-          {canEdit && !isReply && (
-            <button
-              type="button"
-              onClick={() => setReplyTo(replyTo === c.id ? "" : c.id)}
-              className="ml-1 text-zinc-400 hover:text-zinc-100"
-            >
-              답글
-            </button>
+          {canEdit && (
+            <button type="button" className="ml-1 text-zinc-400 hover:text-zinc-100"
+              onClick={() => {
+                const open = replyTo?.root === rootId && replyTo.name === (isReply ? who : "");
+                setReplyTo(open ? null : { root: rootId, name: isReply ? who : "" });
+                setReplyText(isReply && !open ? `@${who} ` : "");
+              }}>답글</button>
+          )}
+          {!isAi && (
+            <span className="ml-auto inline-flex items-center gap-1 text-zinc-500"
+              title={readers.length ? `읽음: ${readers.map((r) => r.name || r.email.split("@")[0]).join(", ")}` : "아직 아무도 읽지 않았습니다"}>
+              {readers.length > 0 ? <><CheckCheck className="h-3.5 w-3.5 text-emerald-300/80" aria-hidden />읽음 {readers.length}</> : <><Check className="h-3.5 w-3.5" aria-hidden />안 읽음</>}
+              {mineMsg && (c.unread_names?.length ?? 0) > 0 && <span className="text-zinc-500">· 아직 {c.unread_names!.slice(0, 3).join(", ")}{c.unread_names!.length > 3 ? ` 외 ${c.unread_names!.length - 3}명` : ""}</span>}
+            </span>
           )}
         </div>
-        {replyTo === c.id && (
-          <div className="mt-1.5 flex gap-1.5 pl-5">
-            <input
-              autoFocus
-              className="input h-8 flex-1 py-0 text-xs"
-              value={replyText}
-              onChange={(e) => setReplyText(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) sendReply(c.id); }}
-              placeholder="답글 입력 (Enter로 등록)"
-            />
-            <button type="button" className="btn-primary h-8 px-2.5 text-xs" disabled={!replyText.trim()} onClick={() => sendReply(c.id)}>등록</button>
-          </div>
-        )}
       </div>
     );
   };
@@ -153,8 +152,17 @@ function Comments({ items, onAdd, onResolve, onReact, canEdit, placeholder, myEm
     <div className="space-y-2">
       {roots.map((c) => (
         <div key={c.id} className="space-y-1.5">
-          {renderItem(c, false)}
-          {childrenOf(c.id).map((child) => renderItem(child, true))}
+          {renderItem(c, c.id, false)}
+          {childrenOf(c.id).map((child) => renderItem(child, c.id, true))}
+          {replyTo?.root === c.id && (
+            <div className="ml-6 flex gap-1.5">
+              <input autoFocus className="input h-8 flex-1 py-0 text-xs" value={replyText} maxLength={2000}
+                onChange={(e) => setReplyText(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) sendReply(); if (e.key === "Escape") setReplyTo(null); }}
+                placeholder="답글 입력 (Enter로 등록)" aria-label="답글" />
+              <button type="button" className="btn-primary h-8 px-2.5 text-xs" disabled={!replyText.trim()} onClick={sendReply}>등록</button>
+            </div>
+          )}
         </div>
       ))}
       {canEdit && (
@@ -168,9 +176,26 @@ function Comments({ items, onAdd, onResolve, onReact, canEdit, placeholder, myEm
   );
 }
 
-export default function PlanReviewBoard({ projectId, data, onData, toast, onConvert, converting = false }: {
+// 화면에 절반 이상 1초 머문 의견만 읽음으로 본다 (스치듯 지나간 것은 제외).
+const seenObservers = new WeakMap<Element, IntersectionObserver>();
+function observeSeen(el: Element, id: string, onSeen: (id: string) => void) {
+  if (seenObservers.has(el) || typeof IntersectionObserver === "undefined") return;
+  let timer: number | undefined;
+  const io = new IntersectionObserver(([en]) => {
+    if (en.isIntersecting) timer = window.setTimeout(() => { onSeen(id); io.disconnect(); }, 1000);
+    else if (timer) { window.clearTimeout(timer); timer = undefined; }
+  }, { threshold: 0.5 });
+  io.observe(el);
+  seenObservers.set(el, io);
+}
+
+export default function PlanReviewBoard({ projectId, data, onData, toast, onConvert, converting = false, pmEmail = "", tick = 0 }: {
   projectId: string; data: PlanResponse | null; onData: (d: PlanResponse) => void;
   toast: (t: string, tone?: "info" | "ok" | "err") => void; onConvert: () => void; converting?: boolean;
+  /** 과제 PM (협조 요청 카드에서 요청자 쪽 버튼을 보여 줄지) */
+  pmEmail?: string;
+  /** 실시간 이벤트가 오면 바뀌는 값 — 협조 요청 목록을 다시 불러온다 */
+  tick?: number;
 }) {
   const { can, me } = useAuth();
   const myEmail = me?.email || "";
@@ -180,9 +205,12 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
   const people = useTeamPeople(canEdit && can("view_milestones_meetings"));
   const [busy, setBusy] = useState(false);
   const [revisingAi, setRevisingAi] = useState(false);
+  const [aiSince, setAiSince] = useState(0);
   const [editing, setEditing] = useState<string>(""); // stage_id · "new" · "header"
   const [instruction, setInstruction] = useState("");
   const [drafting, setDrafting] = useState<PlanStageInput[] | null>(null);
+  const [draftStatus, setDraftStatus] = useState("");
+  const [draftSince, setDraftSince] = useState(0);
   const [collabs, setCollabs] = useState<CollabRequest[]>([]);
   const [colWho, setColWho] = useState("");
   const [colTitle, setColTitle] = useState("");
@@ -196,9 +224,31 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
   const loadCollabs = useCallback(() => {
     api.projectCollabs(projectId).then((r) => setCollabs(r.items || [])).catch(() => undefined);
   }, [projectId]);
-  useEffect(() => { loadCollabs(); }, [loadCollabs]);
+  useEffect(() => { loadCollabs(); }, [loadCollabs, tick]);
 
   const reload = useCallback(() => api.plan(projectId).then(onData).catch(() => undefined), [projectId, onData]);
+  // 처음 연 순간의 「새 의견」 목록을 기억한다 — 읽음으로 바뀌어도 이번 화면에서는 표시를 남긴다.
+  const [unread, setUnread] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const ids = data?.unread_ids ?? [];
+    if (ids.length) setUnread((cur) => { const n = new Set(cur); ids.forEach((i) => n.add(i)); return n; });
+  }, [data?.unread_ids?.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setUnread(new Set()); }, [projectId]);
+  const seenQueue = useRef<Set<string>>(new Set());
+  const seenTimer = useRef<number | undefined>(undefined);
+  const onSeen = useCallback((id: string) => {
+    seenQueue.current.add(id);
+    if (seenTimer.current) return;
+    seenTimer.current = window.setTimeout(() => {
+      const ids = [...seenQueue.current]; seenQueue.current.clear(); seenTimer.current = undefined;
+      if (ids.length) api.planMarkRead(projectId, ids).catch(() => undefined);
+    }, 800);
+  }, [projectId]);
+  useEffect(() => () => { if (seenTimer.current) window.clearTimeout(seenTimer.current); }, []);
+  const aiRunning = revisingAi || !!data?.ai_running;
+  useEffect(() => { if (aiRunning && !aiSince) setAiSince(Date.now()); if (!aiRunning) setAiSince(0); }, [aiRunning]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 서버가 재정리를 끝내면(ai_running 이 꺼지면) 내 「진행 중」 표시도 끈다.
+  useEffect(() => { if (revisingAi && data && !data.ai_running && data.status !== "started") setRevisingAi(false); }, [data?.ai_running, data?.plan?.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
   const run = async (fn: () => Promise<PlanResponse>, ok?: string) => {
     setBusy(true);
     try { onData(await fn()); if (ok) toast(ok, "ok"); setEditing(""); return true; }
@@ -216,10 +266,11 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
   }, [plan?.comments]);
 
   const draft = async () => {
-    setDrafting([]);
+    setDrafting([]); setDraftStatus(""); setDraftSince(Date.now());
     try {
       await api.planDraft(projectId, {}, (e) => {
-        if (e.event === "stage") setDrafting((cur) => [...(cur ?? []), e.data.stage]);
+        if (e.event === "status") setDraftStatus(e.data.message);
+        else if (e.event === "stage") setDrafting((cur) => [...(cur ?? []), e.data.stage]);
         else if (e.event === "done") { onData(e.data); toast(e.data.mode === "llm" ? "AI가 맞춤 단계 초안을 만들었습니다." : "AI를 쓸 수 없어 트랙 기준 초안을 만들었습니다.", "ok"); }
         else if (e.event === "error") toast(e.data.message, "err");
       });
@@ -288,7 +339,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
           )}
           {(canEdit || (byStage[s.stage_id]?.length ?? 0) > 0) && (
             <div className="border-t border-line pt-2">
-              <Comments items={byStage[s.stage_id] ?? []} canEdit={canEdit} myEmail={myEmail}
+              <Comments items={byStage[s.stage_id] ?? []} canEdit={canEdit} myEmail={myEmail} unread={unread} onSeen={onSeen}
                 placeholder={`${s.seq}단계 의견 (예: 이 단계 전에 열해석이 먼저 필요합니다)`}
                 onResolve={(id, r) => run(() => api.planResolveComment(projectId, id, r))}
                 onReact={(id, em) => run(() => api.planReactComment(projectId, id, em))}
@@ -303,7 +354,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
   return (
     <div className="space-y-5">
       <Card title="과제 계획" right={<span className="text-xs font-normal text-zinc-400">
-        v{plan.version} · {plan.status_label}{locked && plan.locked_at ? ` · ${plan.locked_by_name || plan.locked_by.split("@")[0]} ${fmtAgo(plan.locked_at)} 확정` : ""}</span>}>
+        v{plan.version} · {plan.status_label}{plan.origin_label ? ` · ${plan.origin_label}` : ""}{locked && plan.locked_at ? ` · ${plan.locked_by_name || plan.locked_by.split("@")[0]} ${fmtAgo(plan.locked_at)} 확정` : ""}</span>}>
         <div className="space-y-3 px-5 py-4">
           {editing === "header" ? (
             <div className="space-y-2.5">
@@ -347,6 +398,19 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
                 <Lock className="h-4 w-4" />프로세스 확정 (Lock v{plan.version})</button>
             )}
           </div>
+          {plan.origin === "preset" && !agreed && (
+            <div className="rounded-lg border border-brand/25 bg-brand/[0.04] px-3 py-2 text-sm text-zinc-300">
+              <p className="break-keep">지금 단계는 <b className="text-zinc-100">트랙 기본 틀</b>입니다. 이 과제의 개요서와 최종 산출물에 맞춘 단계가 필요하면 AI가 초안을 먼저 제안하고, 팀이 의견을 달아 고친 뒤 팀장이 확정합니다.</p>
+              {canEdit && !drafting && (
+                <button className="btn-primary mt-2 py-1 text-xs" disabled={busy}
+                  onClick={() => { if (!plan.stages.length || window.confirm("지금 단계를 AI 맞춤 초안으로 바꿀까요? 단계에 달린 의견은 그대로 남습니다.")) draft(); }}>
+                  <Sparkles className="h-3.5 w-3.5" />AI 맞춤 초안 받기</button>
+              )}
+            </div>
+          )}
+          {plan.origin === "ai" && !agreed && (
+            <p className="break-keep text-xs text-zinc-400">AI가 제안한 초안입니다. 단계마다 의견을 달고 고친 뒤 「프로세스 확정」을 누르면 일정 · 달력에 올라갑니다. 개요서가 바뀌면 AI가 단계 흐름을 다시 맞춥니다.</p>
+          )}
           {!locked && agreed && <p className="text-xs text-amber-300">v{plan.version} 개정 협의 중입니다. 진행 기준은 계속 이 계획이며, 다시 확정하면 판본 기록이 남습니다.</p>}
         </div>
       </Card>
@@ -355,7 +419,8 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
         <div className="space-y-3">
           <AiPulseBanner
             title="AI가 최종 산출물 기준으로 맞춤 단계 초안을 설계하고 있습니다"
-            detail={drafting.length ? `${drafting.length}개 단계 생성 완료 — 계속 정리 중…` : "과제 목표와 참고 자료를 분석하는 중입니다…"}
+            detail={drafting.length ? `${drafting.length}개 단계를 받았습니다. 계속 정리하는 중입니다.` : "개요서 · 최종 산출물 · 올린 자료를 읽고 단계를 짜는 중입니다. 내 PC AI는 몇 분 걸릴 수 있어요."}
+            live={draftStatus} since={draftSince || undefined}
           />
           {drafting.length > 0 && (
             <Card title="생성 중인 맞춤 단계 미리보기">
@@ -384,26 +449,27 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
 
       <Card title="전체 의견 · AI 재정리" right={<span className="text-xs font-normal text-zinc-400">반영 안 된 의견 {openCount}건</span>}>
         <div className="space-y-3 px-5 py-4">
-          <Comments items={byStage[""] ?? []} canEdit={canEdit} myEmail={myEmail} placeholder="계획 전체에 대한 의견"
+          <Comments items={byStage[""] ?? []} canEdit={canEdit} myEmail={myEmail} unread={unread} onSeen={onSeen} placeholder="계획 전체에 대한 의견"
             onResolve={(id, r) => run(() => api.planResolveComment(projectId, id, r))}
             onReact={(id, em) => run(() => api.planReactComment(projectId, id, em))}
             onAdd={async (t, pid) => { await run(() => api.planComment(projectId, t, "", pid || "")); }} />
-          {revisingAi && (
+          {aiRunning && (
             <AiPulseBanner
-              title="AI가 팀원 의견을 반영해 과제 계획을 재정리하고 있습니다"
-              detail={instruction.trim() ? `지시 반영 중: "${instruction.trim()}"` : `열린 의견 ${openCount}건을 종합해 합리적인 단계 흐름으로 조정 중…`}
+              title="AI가 팀원 의견을 반영해 과제 계획을 다시 정리하고 있습니다"
+              detail={`열린 의견 ${openCount}건과 개요서를 함께 읽고 단계 · 담당 · 마감을 고치는 중입니다. 내 PC AI는 몇 분 걸릴 수 있어요. 다른 화면으로 가도 끝나면 알려 드립니다.`}
+              since={aiSince || undefined}
             />
           )}
           {canEdit && (
             <div className="flex flex-wrap gap-2 border-t border-line pt-3">
               <input className="input min-w-[16rem] flex-1" maxLength={600} value={instruction} onChange={(e) => setInstruction(e.target.value)}
                 placeholder="AI에게 덧붙일 지시 (선택, 예: 기구 목업은 2주 안에)" aria-label="AI에게 덧붙일 지시" />
-              <button className="btn-primary" disabled={busy || revisingAi || (!openCount && !instruction.trim())}
+              <button className="btn-primary" disabled={busy || aiRunning || (!openCount && !instruction.trim())}
                 onClick={async () => {
-                  setBusy(true); setRevisingAi(true);
-                  try { const r = await api.planAiRevise(projectId, instruction.trim()); onData(r); setInstruction(""); toast(r.summary, "ok"); }
-                  catch (e: any) { toast(e.message, "err"); } finally { setBusy(false); setRevisingAi(false); }
-                }}><Sparkles className="h-4 w-4" />{revisingAi ? "AI 재정리 중…" : "AI에게 의견 반영해 계획 재정리"}</button>
+                  setRevisingAi(true); setAiSince(Date.now());
+                  try { const r = await api.planAiReviseBg(projectId, instruction.trim()); onData(r); setInstruction(""); toast("AI가 계획을 다시 정리하기 시작했습니다. 끝나면 이 화면이 바뀌고 알림이 옵니다.", "info"); }
+                  catch (e: any) { toast(e.message, "err"); setRevisingAi(false); }
+                }}><Sparkles className={`h-4 w-4 ${aiRunning ? "motion-safe:animate-spin" : ""}`} />{aiRunning ? "AI가 다시 정리하는 중…" : "AI에게 의견 반영해 계획 재정리"}</button>
               {locked && <p className="w-full text-xs text-zinc-400">확정된 계획이라 반영하면 v{plan.version + 1} 개정 협의로 열립니다.</p>}
             </div>
           )}
@@ -411,20 +477,20 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
       </Card>
 
       {/* Engine 3.4.0: PM → 팀원 @멘션 협업 요청 & 수락/조율 루프 */}
-      <Card title="@멘션 협업 요청 · 수락 현황" icon={<AtSign className="h-4 w-4 text-brand" />}
-        right={<span className="text-xs font-normal text-zinc-400">총 {collabs.length}건 · 수락 시 달력·집중 TASK 자동 등록</span>}>
+      <Card title="@멘션 협조 요청" icon={<AtSign className="h-4 w-4 text-brand" />}
+        right={<span className="text-xs font-normal text-zinc-400">{collabs.length}건 · 합의되면 받은 사람 일정 · 할 일에 등록</span>}>
         <div className="space-y-3 px-5 py-4 text-sm">
           {canEdit && (
             <div className="grid gap-2 rounded-xl border border-line bg-ink-900/60 p-3 md:grid-cols-[160px_1fr_140px_auto]">
               <OwnerSelect value={colWho} people={people} label="협조 받을 팀원" onChange={setColWho} />
               <input className="input h-9 text-sm" value={colTitle} onChange={(e) => setColTitle(e.target.value)}
-                placeholder="협조 요청 내용 (예: @김민수 은사 브러시 헤드 방수 도면 검토)" />
+                placeholder="부탁할 일 (예: 브러시 헤드 방수 도면 검토)" aria-label="부탁할 일" />
               <input type="date" className="input h-9 text-xs" value={colDue} onChange={(e) => setColDue(e.target.value)} aria-label="협조 기한" />
-              <button className="btn-primary h-9 text-xs" disabled={!colTitle.trim()} onClick={async () => {
+              <button className="btn-primary h-9 text-xs" disabled={!colTitle.trim() || !colWho} title={!colWho ? "협조 받을 팀원을 먼저 고르세요" : undefined} onClick={async () => {
                 try {
                   await api.createCollab(projectId, { assignee_email: colWho, title: colTitle.trim(), description: colNote.trim(), due_date: colDue });
                   setColTitle(""); setColNote(""); setColDue("");
-                  toast("팀원에게 @멘션 협조 요청을 보냈습니다 (수락 시 일정 자동 등록).", "ok");
+                  toast("협조 요청을 보냈습니다. 받은 사람에게 알림이 갔습니다.", "ok");
                   loadCollabs();
                 } catch (e: any) { toast(e.message, "err"); }
               }}><Send className="h-3.5 w-3.5" />협조 요청</button>
@@ -433,57 +499,14 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
             </div>
           )}
           {collabs.length === 0 ? (
-            <p className="text-xs text-zinc-400">아직 등록된 @멘션 협조 요청이 없습니다. PM이 다른 팀원에게 업무 협조와 기한을 요청하면, 상대 팀원이 수락/조율 후 일정에 자동 등록됩니다.</p>
+            <p className="break-keep text-xs text-zinc-400">아직 협조 요청이 없습니다. PM이 팀원을 골라 할 일과 기한을 보내면, 받은 사람이 수락하거나 기한 · 방식을 조율합니다. 합의되면 받은 사람의 일정과 할 일에 자동으로 올라갑니다.</p>
           ) : (
             <ul className="space-y-2">
-              {collabs.map((c) => {
-                const isAssignee = c.assignee_email.toLowerCase() === myEmail.toLowerCase();
-                return (
-                  <li key={c.id} className="rounded-xl border border-line bg-ink-850 px-3.5 py-2.5 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
-                        c.status === "accepted" ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                          : c.status === "discussing" ? "border-amber-500/40 bg-amber-500/15 text-amber-200"
-                            : c.status === "declined" ? "border-rose-500/40 bg-rose-500/15 text-rose-300"
-                              : "border-brand/40 bg-brand/15 text-[#7CEAEF]"
-                      }`}>{c.status_label}</span>
-                      <span className="font-semibold text-zinc-100">@{c.assignee_name}</span>
-                      <span className="min-w-0 flex-1 break-keep text-zinc-200">{c.title}</span>
-                      {c.due_date && <span className="mono text-xs text-zinc-400">기한 {c.due_date}</span>}
-                    </div>
-                    {c.description && <p className="text-xs text-zinc-400">{c.description}</p>}
-                    {c.responses.length > 0 && (
-                      <div className="space-y-1 border-t border-white/[0.06] pt-1.5 text-xs text-zinc-300">
-                        {c.responses.map((r) => (
-                          <div key={r.id}>
-                            <span className="text-zinc-400">{r.actor_name}</span> ({r.action}): {r.note || "응답"}{r.proposed_due_date ? ` · 제안 기한 ${r.proposed_due_date}` : ""}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {(isAssignee || canEdit) && (c.status === "pending" || c.status === "discussing") && (
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        <button className="btn-primary py-1 text-xs" onClick={async () => {
-                          try { await api.respondCollab(c.id, { action: "accept", note: "수락합니다." }); toast("협조 요청을 수락해 달력·집중 TASK에 등록했습니다.", "ok"); loadCollabs(); }
-                          catch (e: any) { toast(e.message, "err"); }
-                        }}><Check className="h-3.5 w-3.5" />수락 (일정 자동 등록)</button>
-                        <button className="btn-ghost py-1 text-xs" onClick={async () => {
-                          const note = window.prompt("조율 의견이나 희망 기한 사유를 입력하세요:", "");
-                          if (!note?.trim()) return;
-                          try { await api.respondCollab(c.id, { action: "discuss", note: note.trim() }); toast("조율 의견을 전달했습니다.", "ok"); loadCollabs(); }
-                          catch (e: any) { toast(e.message, "err"); }
-                        }}>의견·기한 조율</button>
-                        <button className="btn-ghost py-1 text-xs text-rose-300" onClick={async () => {
-                          const note = window.prompt("어려운 사유를 간단히 적어 주세요:", "");
-                          if (note === null) return;
-                          try { await api.respondCollab(c.id, { action: "decline", note: note.trim() }); toast("거절 의사를 전달했습니다.", "info"); loadCollabs(); }
-                          catch (e: any) { toast(e.message, "err"); }
-                        }}>어려움(거절)</button>
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
+              {collabs.map((c) => (
+                <CollabCard key={c.id} c={c} me={myEmail} isLead={canLock}
+                  isPm={!!pmEmail && pmEmail.toLowerCase() === myEmail.toLowerCase()}
+                  onChanged={(n) => setCollabs((cur) => cur.map((x) => x.id === n.id ? n : x))} toast={toast} />
+              ))}
             </ul>
           )}
         </div>

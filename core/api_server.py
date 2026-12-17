@@ -48,7 +48,7 @@ from .ops_store import LIBRARY_GROUPS, OpsStore, library_group
 from .rbac import PERMISSION_LABELS, RBAC, UserContext
 from .security import (CloudflareAccessMiddleware, RateLimiter, audit_log, build_verifier, limiter_key,
                        request_user, user_label)
-from .engine import CharterConflict, PptTargetMismatch, changed_slide_numbers, check_ppt_target, load_deck, Engine, EngineResult, format_result
+from .engine import CharterConflict, PptTargetMismatch, changed_slide_numbers, check_ppt_target, friendly_error, load_deck, Engine, EngineResult, format_result
 from .mail_client import MailAttachmentError
 from .notify_outbox import public as outbox_public
 from .llm_clients import set_requester
@@ -828,6 +828,31 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             except Exception:  # noqa: BLE001
                 log.warning("Slack 결과 전송 실패", exc_info=True)
 
+    def dialog_add(project_id: str, role: str, kind: str, text: str, *, email: str = "", name: str = "",
+                   meta: Optional[dict[str, Any]] = None, reply_to: str = "") -> dict[str, Any]:
+        """3.5.0: 「과제 대화」 기록 + 과제 화면 새로고침 알림. 기록 실패가 작업을 멈추지 않는다."""
+        dialog = getattr(engine, "dialog", None)
+        if dialog is None or not (text or "").strip():
+            return {}
+        try:
+            item = dialog.add(project_id, role=role, kind=kind, text=text, author_email=email, author_name=name,
+                              meta=meta, reply_to=reply_to)
+        except Exception:  # noqa: BLE001
+            log.warning("과제 대화 기록 실패 (%s)", project_id, exc_info=True)
+            return {}
+        engine.events.broadcast({"type": "dialog", "project_id": project_id, "role": role, "kind": kind})
+        return item
+
+    def dialog_result(project_id: str, result: Any, label: str) -> None:
+        """엔진 결과(답 · 질문 · 승인 대기 · 실패)를 과제 대화에 남긴다."""
+        from .project_dialog import result_kind
+
+        kind = str(getattr(result, "kind", "") or "")
+        text = str(getattr(result, "message", "") or "")
+        files = [Path(f).name for f in (getattr(result, "files", None) or [])][:8]
+        dialog_add(project_id, "ai", result_kind(kind), text or f"{label} 완료",
+                   meta={"engine_kind": kind, "label": label, "files": files, "run_id": getattr(result, "run_id", "")})
+
     async def run_job(project_id: str, thread_id: str, label: str, fn: Any, job_id: str = "") -> None:
         slack = slack_for(project_id, thread_id)
         progress = slack.progress_for(project_id, thread_id) if slack else None
@@ -839,10 +864,12 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 engine.bgjobs.finish(job_id, ok=False, message=f"{label} 실패")
             engine.events.broadcast({"type": "result", "project_id": project_id, "kind": "error",
                                      "message": f"❌ {label} 실패: {exc}"})
+            dialog_add(project_id, "ai", "error", f"❌ {label} 실패: {friendly_error(str(exc))}")
             return
         if job_id:  # Engine 3.2.0: 내 백그라운드 작업함 완료 표시
             kind = str(getattr(result, "kind", "") or "")
             engine.bgjobs.finish(job_id, ok=kind != "error", message=str(getattr(result, "message", "") or "")[:300])
+        dialog_result(project_id, result, label)
         await finish(project_id, thread_id, result, slack)
 
     def project_or_404(project_id: str) -> Any:
@@ -961,7 +988,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                               actor=Actor(id="web_lead", name=_web_actor_name(request), role="lead"),
                               message=message)
         audit(request, audit_kind, project_id, message[:80])
-        job = engine.bgjobs.start(owner=identity(ctx_of(request)), project_id=project_id,
+        wctx = ctx_of(request)
+        dialog_add(project_id, "user", "command", message, email=identity(wctx),
+                   name=wctx.display_name or _web_actor_name(request),
+                   meta={"answering": bool(gate.get("awaiting_feedback") or gate.get("kind") == "stage_input")})
+        job = engine.bgjobs.start(owner=identity(wctx), project_id=project_id,
                                   title=job_title or message[:60], kind=job_kind, thread_id=thread_id,
                                   source=_web_source(request))
         spawn(run_job(project_id, thread_id, label, lambda progress: engine.handle_event(event, progress),
@@ -1204,7 +1235,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if slack is not None:
             shown = "\n".join(f"• {k}: {before.get(k)} → {v}" for k, v in changed.items())
             delivery = await deliver_notice(
-                project_id, thread_id, f"🖥️ {user_label(request.state)} 대시보드에서 PoC 헌장을 수정했습니다.\n{shown}",
+                project_id, thread_id, f"🖥️ {user_label(request.state)} 대시보드에서 과제 핵심 목표를 수정했습니다.\n{shown}",
                 kind="charter", summary="헌장 수정 알림", who=user_label(request.state), slack=slack)
         # 1.21: 저장 결과와 Slack 전달 결과를 따로 알린다 (전송 실패 시 slack_notified=false)
         return {"charter": after, "changed": changed, "saved": True,
@@ -1412,6 +1443,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         ensure_visible(request, project_id)
         project_or_404(project_id)
         row = ops.set_project_owner(project_id, valid_owner(body.owner_email) or "", identity(ctx))
+        try:  # 3.5.0: 과제 담당자 = 과제 PM
+            engine.collab.set_pm(project_id, row.get("owner_email", ""), assigned_by=identity(ctx))
+        except Exception:  # noqa: BLE001
+            log.debug("PM 동기화 실패 (%s)", project_id, exc_info=True)
         audit(request, "과제 담당자 지정", project_id, row.get("owner_email", ""))
         engine.events.broadcast({"type": "project", "project_id": project_id, "message": "담당자 변경"})
         return row
@@ -2637,8 +2672,15 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(400, str(exc)) from exc
 
     def plan_out(project_id: str, ctx: UserContext) -> dict[str, Any]:
+        from .plan_architect import AI_AUTHOR
+
         p = plans_or_503()
-        return {"plan": p.get(project_id), "gps": p.gps(project_id),
+        plan = p.get(project_id)
+        me = identity(ctx)
+        unread = [c["id"] for c in (plan or {}).get("comments", [])
+                  if me and c["author_email"] not in (me, AI_AUTHOR) and not any(r["email"] == me for r in c.get("read_by", []))]
+        return {"plan": plan, "gps": p.gps(project_id), "me": me, "unread_ids": unread,
+                "ai_running": project_id in plan_ai_running,
                 "can_edit": ctx.can("edit_project_plans"), "can_lock": ctx.can("approve_gates")}
 
     def plan_changed(request: Request, project_id: str, ctx: UserContext, message: str, *,
@@ -2720,15 +2762,25 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         async def gen() -> Any:
             yield plan_sse("status", {"message": "최종 산출물에서 거꾸로 맞춤 단계를 짜는 중입니다."})
             try:
-                draft = await p.generate_draft_plan(
+                task = asyncio.ensure_future(p.generate_draft_plan(
                     project_id, purpose=str(body.get("purpose") or "")[:2000],
                     references=str(body.get("references") or "")[:4000],
-                    target_date=str(body.get("target_date") or "")[:10], email=email)
+                    target_date=str(body.get("target_date") or "")[:10], email=email))
+                waited = 0
+                # 3.5.0: 내 PC AI 는 몇 분 걸릴 수 있다. 15초마다 상태를 보내 Cloudflare 유휴 차단을 막고 화면에 진행을 알린다.
+                while True:
+                    done, _ = await asyncio.wait({task}, timeout=15)
+                    if done:
+                        break
+                    waited += 15
+                    yield plan_sse("status", {"message": f"AI가 단계를 짜는 중입니다 ({waited}초 경과)."})
+                draft = task.result()
                 for i, st in enumerate(draft["stages"]):
                     yield plan_sse("stage", {"index": i, "total": len(draft["stages"]), "stage": st})
                     await asyncio.sleep(0.04)
                 plan = p.store.replace_stages(project_id, draft["stages"], summary=draft["summary"],
-                                              definition_of_done=draft["definition_of_done"], base=base)
+                                              definition_of_done=draft["definition_of_done"], base=base,
+                                              origin=draft.get("origin"))
                 engine.events.broadcast({"type": "plan", "project_id": project_id, "message": "과제 계획 초안"})
                 out = plan_out(project_id, ctx)
                 yield plan_sse("done", {"mode": draft["mode"], "plan": out["plan"], "gps": out["gps"],
@@ -2826,6 +2878,16 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         audit(request, "과제 계획 의견", project_id, c["body"][:80])
         return plan_out(project_id, ctx)
 
+    @app.post("/api/projects/{project_id}/plan/comments/read")
+    async def plan_read_comments(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """3.5.0: 화면에 보인 의견을 읽음으로 (내 의견 · AI 기록 제외). 다른 사람 화면의 읽음 표시도 바뀐다."""
+        ctx = plan_ctx(request, project_id)
+        ids = [str(i) for i in (body.get("ids") or []) if i][:200]
+        n = plan_call(plans_or_503().store.mark_read, project_id, ids, identity(ctx))
+        if n:
+            engine.events.broadcast({"type": "plan_read", "project_id": project_id})
+        return {"marked": n}
+
     @app.post("/api/projects/{project_id}/plan/comments/{comment_id}/react")
     async def plan_react_comment(project_id: str, comment_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
         ctx = plan_ctx(request, project_id)
@@ -2847,14 +2909,55 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         engine.events.broadcast({"type": "plan", "project_id": project_id, "message": "과제 계획 의견 정리"})
         return plan_out(project_id, ctx)
 
+    plan_ai_running: dict[str, str] = {}  # 3.5.0: 과제별 진행 중 AI 계획 재정리 (요청자)
+
     @app.post("/api/projects/{project_id}/plan/ai-revise", dependencies=[Depends(rate_limited)])
     async def plan_ai_revise(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
-        """[AI에게 의견 반영해 계획 재정리]. 코파일럿 update_project_plan 의 확인 버튼도 여기로 온다."""
+        """[AI에게 의견 반영해 계획 재정리]. 코파일럿 update_project_plan 의 확인 버튼도 여기로 온다.
+        3.5.0: background=true 면 곧바로 started 를 돌려주고(내 PC AI 는 몇 분 걸릴 수 있다) 끝나면 plan_ai 이벤트."""
         ctx = plan_ctx(request, project_id, "edit_project_plans")
         p = plans_or_503()
+        if project_id in plan_ai_running:
+            raise HTTPException(409, "AI가 이미 이 과제 계획을 다시 정리하고 있습니다. 잠시 뒤 결과를 확인하세요.")
+        instruction = str(body.get("instruction") or "")
+        email = identity(ctx)
+        if not instruction.strip() and not any(not c["resolved"] for c in (p.store.get(project_id) or {}).get("comments", [])):
+            if not p.store.header(project_id):
+                raise HTTPException(404, "이 과제에는 아직 맞춤 계획이 없습니다.")
+            raise HTTPException(400, "반영할 의견이 없습니다. 단계에 의견을 먼저 남기거나 지시를 적어 주세요.")
+
+        async def work() -> dict[str, Any]:
+            plan_ai_running[project_id] = email
+            engine.events.broadcast({"type": "plan_ai", "project_id": project_id, "state": "running"})
+            ok = False
+            try:
+                res = await p.revise_with_comments(project_id, email=email, instruction=instruction)
+                ok = True
+                return res
+            finally:
+                plan_ai_running.pop(project_id, None)
+                engine.events.broadcast({"type": "plan_ai", "project_id": project_id, "state": "done" if ok else "failed"})
+
+        if body.get("background"):
+            job = engine.bgjobs.start(owner=email, project_id=project_id, title="AI 계획 재정리", kind="plan",
+                                      source=_web_source(request))
+
+            async def bg() -> None:
+                try:
+                    res = await work()
+                except Exception as exc:  # noqa: BLE001
+                    msg = str(exc) if isinstance(exc, (PlanAIUnavailable, PlanError, PlanNotFound)) else friendly_error(str(exc))
+                    engine.bgjobs.finish(job["job_id"], ok=False, message=msg[:300])
+                    notify_person(email, project_id, f"⚠️ AI 계획 재정리 실패: {msg}", kind="plan_ai")
+                    return
+                plan_changed(request, project_id, ctx, f"AI가 의견 {res['resolved']}건을 반영해 계획 재정리",
+                             action="과제 계획 의견", detail="AI 재정리")
+                engine.bgjobs.finish(job["job_id"], ok=True, message=f"계획 v{res['version']} 재정리")
+
+            spawn(bg())
+            return {**plan_out(project_id, ctx), "status": "started", "job_id": job["job_id"]}
         try:
-            res = await p.revise_with_comments(project_id, email=identity(ctx),
-                                               instruction=str(body.get("instruction") or ""))
+            res = await work()
         except PlanAIUnavailable as exc:
             raise HTTPException(503, str(exc)) from exc
         except PlanNotFound as exc:
@@ -3401,6 +3504,13 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not ctx.active:
             raise HTTPException(403, "비활성화된 계정입니다.")
         items = engine.urgent.list(include_done=include_done, limit=80)
+        # 3.5.0: 열린 긴급업무마다 AX 추천 작업을 미리 붙인다 (규칙 기반이라 모델 호출 · 비용 없음)
+        for x in items:
+            if x["status"] != "done":
+                try:
+                    x["ax_recs"] = engine.urgent.recommend_ax_actions(x["id"])
+                except Exception:  # noqa: BLE001
+                    x["ax_recs"] = []
         return {
             "items": items,
             "open_count": sum(1 for x in items if x["status"] != "done"),
@@ -3831,6 +3941,66 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(400, str(exc)) from exc
 
     # ------------------------------------------------------------ Engine 3.4.0: PM 지정 · @멘션 협업 요청 · 과제 입력물 · 개요서 실시간 수정
+    def project_name(project_id: str) -> str:
+        try:
+            return engine.bb.get_project(project_id).project_name or project_id
+        except Exception:  # noqa: BLE001
+            return project_id
+
+    def notify_person(email: str, project_id: str, text: str, *, kind: str, payload: Optional[dict[str, Any]] = None) -> None:
+        """3.5.0: 한 사람에게만 보내는 알림 — 그 사람 화면(실시간) + Slack DM(연결돼 있으면)."""
+        em = (email or "").strip().lower()
+        if not em:
+            return
+        engine.events.broadcast({"type": "personal_notice", "owner": em, "project_id": project_id, "kind": kind,
+                                 "message": text, **(payload or {})})
+        n = app.state.notifier
+        dm = getattr(n, "dm_user", None) if n is not None else None
+        user = ops.get_user(em)
+        if dm is not None and user and user.get("slack_user_id"):
+            link = f"\n{settings.public_url}/#p/{project_id}" if settings.public_url and project_id else ""
+            spawn(dm(user["slack_user_id"], text + link))
+
+    def notify_collab(item: dict[str, Any], action: str, actor: str) -> None:
+        """협조 요청이 바뀌면 차례가 된 사람에게 알린다 (본인이 한 일은 본인에게 알리지 않는다)."""
+        who = item.get("assignee_name") or "받는 사람"
+        by = item.get("requester_name") or "요청자"
+        due = f" · 기한 {item['due_date']}" if item.get("due_date") else ""
+        last = (item.get("responses") or [{}])[-1]
+        note = f"\n“{last.get('note', '')[:120]}”" if last.get("note") else ""
+        to_assignee = {"request": f"📌 {by}님이 협조를 요청했습니다: 「{item['title']}」{due}. 수락 · 조율 · 거절을 골라 주세요.",
+                       "counter": f"🔁 {by}님이 기한을 다시 제안했습니다: 「{item['title']}」{due}.",
+                       "agree": f"✅ {by}님이 조율안에 동의했습니다: 「{item['title']}」{due}. 일정과 할 일에 올렸습니다.",
+                       "cancel": f"↩️ {by}님이 협조 요청을 취소했습니다: 「{item['title']}」."}
+        prop = last.get("proposed_due_date") or ""
+        to_requester = {"accept": f"✅ {who}님이 수락했습니다: 「{item['title']}」{due}. 일정과 할 일에 올렸습니다.",
+                        "propose": f"🗓 {who}님이 조율을 제안했습니다: 「{item['title']}」" + (f" · 제안 기한 {prop}" if prop else "")
+                                   + ". 동의하거나 다시 제안해 주세요.",
+                        "decline": f"⛔ {who}님이 협조 요청을 거절했습니다: 「{item['title']}」.",
+                        "done": f"🎉 「{item['title']}」 협조가 완료되었습니다."}
+        payload = {"collab": {k: item.get(k) for k in ("id", "title", "status", "status_label", "due_date", "project_name",
+                                                         "requester_name", "assignee_name", "waiting_on")}}
+        targets: list[tuple[str, str]] = []
+        if action in to_assignee:
+            targets.append((item["assignee_email"], to_assignee[action]))
+        if action in to_requester:
+            targets.append((item["requester_email"], to_requester[action]))
+            pm = (engine.collab.get_pm(item["project_id"]).get("pm_email") or "").lower()
+            if pm and pm != (item["requester_email"] or "").lower():
+                targets.append((pm, to_requester[action]))
+        if action == "comment":
+            for em in (item["assignee_email"], item["requester_email"]):
+                targets.append((em, f"💬 「{item['title']}」 협조 요청에 새 의견이 있습니다."))
+        sent: set[str] = set()
+        for em, text in targets:
+            em = (em or "").lower()
+            if em and em != (actor or "").lower() and em not in sent:
+                sent.add(em)
+                notify_person(em, item["project_id"], text + note, kind="collab", payload=payload)
+        # 과제 계획 탭을 보고 있는 다른 팀원 화면도 협조 요청 목록을 다시 불러오게 (본문 없이 상태만)
+        engine.events.broadcast({"type": "collab", "project_id": item["project_id"], "collab_id": item.get("id"),
+                                 "status": item.get("status")})
+
     @app.get("/api/projects/{project_id}/pm")
     async def get_project_pm_api(project_id: str, request: Request) -> dict[str, Any]:
         ensure_visible(request, project_id)
@@ -3839,11 +4009,19 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     @app.put("/api/projects/{project_id}/pm")
     async def set_project_pm_api(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
         ctx = ensure_visible(request, project_id)
-        if not (ctx.can("approve_gates") or ctx.can("edit_project_plans")):
-            raise HTTPException(403, "PM을 지정할 권한이 없습니다.")
-        pm = engine.collab.set_pm(project_id, str(body.get("pm_email") or ""), assigned_by=identity(ctx))
+        current = (engine.collab.get_pm(project_id).get("pm_email") or "").lower()
+        # 3.5.0: 팀장(승인 권한) 또는 지금 PM 만 PM 을 바꾼다 (담당은 본인이 책임지고 마무리하는 사람)
+        if not (ctx.can("approve_gates") or (current and current == identity(ctx))):
+            raise HTTPException(403, "PM은 팀장이나 지금 PM만 바꿀 수 있습니다.")
+        new_pm = str(body.get("pm_email") or "").strip().lower()
+        if new_pm and not any((u.get("email") or "").lower() == new_pm and u.get("is_active") for u in ops.list_users()):
+            raise HTTPException(400, "등록된 활성 팀원만 PM으로 지정할 수 있습니다.")
+        pm = engine.collab.set_pm(project_id, new_pm, assigned_by=identity(ctx))
         audit(request, "과제 PM 지정", project_id, pm["pm_name"] or pm["pm_email"] or "해제")
         engine.events.broadcast({"type": "project", "project_id": project_id, "message": "과제 PM 변경"})
+        if new_pm and new_pm != identity(ctx):
+            notify_person(new_pm, project_id, f"📌 「{project_name(project_id)}」 과제의 PM으로 지정되었습니다. 단계 담당과 협조 요청을 정리해 주세요.",
+                          kind="pm", payload={"pm_email": new_pm})
         return pm
 
     @app.get("/api/projects/{project_id}/collab-requests")
@@ -3853,14 +4031,21 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     @app.get("/api/me/collab-requests")
     async def list_my_collabs_api(request: Request, include_closed: bool = False) -> dict[str, Any]:
+        """3.5.0: 내가 받은 요청과 내가 보낸 요청(조율 답을 기다리는 것 포함)을 함께 돌려준다."""
         ctx = ctx_of(request)
         if not ctx.active:
             raise HTTPException(403, "비활성화된 계정입니다.")
-        return {"items": engine.collab.list_collabs(assignee_email=identity(ctx), include_closed=include_closed)}
+        visible = project_filter(ctx)
+        items = [c for c in engine.collab.list_collabs(involving_email=identity(ctx), include_closed=include_closed)
+                 if visible(c["project_id"])]
+        return {"items": items}
 
     @app.post("/api/projects/{project_id}/collab-requests")
     async def create_project_collab_api(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
         ctx = ensure_visible(request, project_id)
+        pm = (engine.collab.get_pm(project_id).get("pm_email") or "").lower()
+        if not (ctx.can("approve_gates") or ctx.can("edit_project_plans") or (pm and pm == identity(ctx))):
+            raise HTTPException(403, "협조 요청은 과제 PM · 팀장 · 계획 편집 권한이 있는 팀원만 보낼 수 있습니다.")
         try:
             item = engine.collab.create_collab(
                 project_id=project_id,
@@ -3876,6 +4061,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(400, str(exc)) from exc
         audit(request, "협조 요청 (@멘션)", project_id, f"@{item['assignee_name']} · {item['title']}")
         engine.events.broadcast({"type": "project", "project_id": project_id, "message": f"협조 요청: {item['title']}"})
+        notify_collab(item, "request", identity(ctx))
         return item
 
     @app.post("/api/collab-requests/{req_id}/respond")
@@ -3883,6 +4069,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         ctx = ctx_of(request)
         if not ctx.active:
             raise HTTPException(403, "비활성화된 계정입니다.")
+        cur = engine.collab.get_collab(req_id)
+        if not cur or not project_filter(ctx)(cur["project_id"]):
+            raise HTTPException(404, "협조 요청을 찾을 수 없습니다.")
         try:
             item = engine.collab.respond_collab(
                 req_id,
@@ -3891,13 +4080,17 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 action=str(body.get("action") or ""),
                 note=str(body.get("note") or ""),
                 proposed_due_date=str(body.get("proposed_due_date") or ""),
+                is_lead=ctx.can("approve_gates"),
             )
         except LookupError as exc:
             raise HTTPException(404, str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         audit(request, "협조 요청 응답", item["project_id"], f"{item['status_label']} · {item['title']}")
         engine.events.broadcast({"type": "project", "project_id": item["project_id"], "message": f"협조 요청 {item['status_label']}"})
+        notify_collab(item, item.get("last_action", ""), identity(ctx))
         return item
 
     @app.get("/api/projects/{project_id}/inputs")
@@ -3930,47 +4123,147 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(400, str(exc)) from exc
         audit(request, "과제 입력물 업로드", project_id, f"[{item['category_label']}] {item['original_name']}")
         engine.events.broadcast({"type": "project", "project_id": project_id, "message": "과제 입력물 추가"})
+        if item.get("ai_status") == "indexing":  # 3.5.0: 리서치 · 설계 에이전트가 찾을 수 있게 지식창고에 등록
+            spawn(index_project_input(project_id, item))
         return item
+
+    async def index_project_input(project_id: str, item: dict[str, Any]) -> None:
+        """올린 pdf · pptx · md · txt 를 과제 지식창고(RAG)에 넣는다. MCP 가 꺼져 있으면 개요서 · 계획만 글로 읽는다."""
+        path = str(item.get("stored_path") or "")
+        status = "failed"
+        try:
+            if engine.mcp is None:
+                status = "text"
+            else:
+                res = await engine.mcp.ingest_document(path, "project", project_id, "general")
+                status = "failed" if (isinstance(res, dict) and res.get("error")) else "indexed"
+        except Exception:  # noqa: BLE001
+            log.warning("과제 입력물 지식창고 등록 실패 (%s)", item.get("original_name"), exc_info=True)
+        engine.collab.set_input_ai_status(item["id"], status)
+        engine.events.broadcast({"type": "project", "project_id": project_id, "message": "과제 입력물 AI 읽기"})
 
     @app.delete("/api/projects/{project_id}/inputs/{input_id}")
     async def delete_project_input_api(project_id: str, input_id: str, request: Request) -> dict[str, Any]:
-        ensure_visible(request, project_id)
-        if not engine.collab.delete_input(project_id, input_id):
+        ctx = ensure_visible(request, project_id)
+        item = engine.collab.get_input(project_id, input_id)
+        if not item:
             raise HTTPException(404, "입력물을 찾을 수 없습니다.")
+        if not engine.collab.can_delete_input(project_id, input_id, identity(ctx), is_lead=ctx.can("approve_gates")):
+            raise HTTPException(403, "올린 사람 · 과제 PM · 팀장만 지울 수 있습니다.")
+        engine.collab.delete_input(project_id, input_id)
+        audit(request, "과제 입력물 삭제", project_id, item["original_name"])
         engine.events.broadcast({"type": "project", "project_id": project_id, "message": "과제 입력물 삭제"})
         return {"deleted": input_id}
 
+    brief_running: dict[str, str] = {}  # 3.5.0: 과제별 진행 중 개요서 수정 (job_id)
+
+    async def run_brief_revise(project_id: str, instruction: str, *, email: str, slack_id: str, sync_plan: bool,
+                               reply_to: str, job_id: str) -> dict[str, Any]:
+        """개요서 수정 지시 실행: 다시 쓰기 → 바뀐 항목 답 → (계획에 영향 있으면) 계획 흐름 다시 맞추기."""
+        from .llm_clients import requester_scope
+        from .project_dialog import PLAN_AFFECTING, brief_changes, brief_reply, plan_affected
+
+        before = dict(engine.ax.project_meta(project_id).get("brief") or {})
+        engine.events.broadcast({"type": "brief_revise", "project_id": project_id, "state": "running"})
+        try:
+            with requester_scope(email, slack_id):
+                res = await engine.update_brief(project_id, thread_id="web_brief", message=instruction,
+                                                instruction=instruction)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("개요서 수정 실패 (%s)", project_id)
+            res = EngineResult("error", f"❌ 개요서 수정 실패: {friendly_error(str(exc))}", project_id, "web_brief")
+        after = dict(engine.ax.project_meta(project_id).get("brief") or {})
+        ok = res.kind != "error"
+        changes = brief_changes(before, after) if ok else []
+        plan_sync: dict[str, Any] = {"mode": "none", "message": ""}
+        reply = brief_reply(after, changes) if ok else res.message
+        dialog_add(project_id, "ai", "brief" if ok else "error", reply,
+                   meta={"changes": changes, "engine_kind": res.kind}, reply_to=reply_to)
+        plans = getattr(engine, "plans", None)
+        if ok and sync_plan and plans is not None and plan_affected(changes) and plans.store.header(project_id):
+            engine.events.broadcast({"type": "brief_revise", "project_id": project_id, "state": "plan"})
+            try:
+                with requester_scope(email, slack_id):
+                    plan_sync = await plans.realign_with_brief(
+                        project_id, email=email, changed=[c["label"] for c in changes if c["key"] in PLAN_AFFECTING])
+            except Exception as exc:  # noqa: BLE001
+                log.warning("개요서 변경 → 계획 재정리 실패 (%s)", project_id, exc_info=True)
+                plan_sync = {"mode": "failed", "message": f"계획은 그대로 두었습니다: {friendly_error(str(exc))}"}
+            if plan_sync.get("mode") in ("revised", "proposed"):
+                try:
+                    plans.sync_milestones(project_id, actor=email)
+                except Exception:  # noqa: BLE001
+                    log.warning("계획 일정 동기화 실패 (%s)", project_id, exc_info=True)
+                engine.events.broadcast({"type": "plan", "project_id": project_id, "message": "개요서 변경에 맞춰 계획 갱신"})
+            if plan_sync.get("message"):
+                dialog_add(project_id, "ai", "plan_sync", plan_sync["message"], meta={"mode": plan_sync.get("mode")})
+        engine.bgjobs.finish(job_id, ok=ok, message=(reply or "")[:300])
+        engine.events.broadcast({"type": "brief_revise", "project_id": project_id, "state": "done" if ok else "failed"})
+        return {"ok": ok, "kind": res.kind, "reply": reply, "brief": after, "changes": changes, "plan_sync": plan_sync,
+                "has_plan": bool(plans is not None and plans.store.header(project_id))}
+
     @app.post("/api/projects/{project_id}/brief/revise", dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
     async def revise_project_brief_live(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
-        """Engine 3.4.0: 개요서 실시간 AI 수정 + 진행 답변 인라인 반환 + 맞춤 계획 재정리 제안."""
+        """개요서 수정 지시 (3.5.0: 백그라운드 실행 + 「과제 대화」에 답).
+        내 PC 개인 AI 는 몇 분 걸릴 수 있어(Cloudflare 응답 100초 제한) 곧바로 started 를 돌려주고,
+        끝나면 dialog · brief_revise · project 이벤트로 화면이 바뀐다. wait=true 면 끝까지 기다려 결과를 돌려준다."""
         ctx = ensure_visible(request, project_id)
-        instruction = str(body.get("instruction") or "").strip()
+        project_or_404(project_id)
+        instruction = str(body.get("instruction") or "").strip()[:3000]
         if not instruction:
             raise HTTPException(400, "개요서 수정 지시 내용을 입력해 주세요.")
-        # 대화 기록에 지시 저장 후 update_brief 즉시 실행 → brief_json 실시간 갱신!
+        if engine.is_busy(project_id) or project_id in brief_running:
+            raise HTTPException(409, "이 과제는 지금 AI가 작업 중입니다. 끝나면 다시 지시해 주세요.")
+        email = identity(ctx)
+        name = ctx.display_name or (email.split("@")[0] if email and "@" in email else "팀원")
         engine.bb.log_event(IncomingEvent(
-            event_id=f"web_brief_{int(time.time() * 1000):x}",
-            project_id=project_id,
-            thread_id="web_brief",
-            source="web",
-            actor=Actor(id=f"web_{identity(ctx) or 'local'}", name=ctx.display_name or "팀원",
-                        role="lead" if ctx.role == "lead" else "planner"),
-            message=f"[개요서 수정 지시] {instruction[:3000]}",
-        ))
-        from .llm_clients import requester_scope
-        with requester_scope(identity(ctx), ctx.slack_user_id):
-            res = await engine.update_brief(project_id, thread_id="web_brief", message=instruction)
-        meta = engine.ax.project_meta(project_id)
-        has_plan = bool(getattr(engine, "plans", None) and engine.plans.get(project_id))
-        audit(request, "개요서 실시간 수정", project_id, instruction[:80])
-        return {
-            "ok": res.kind != "error",
-            "kind": res.kind,
-            "reply": res.message,
-            "brief": meta.get("brief") or {},
-            "has_plan": has_plan,
-            "suggest_replan": has_plan and res.kind != "error",
-        }
+            event_id=f"web_brief_{int(time.time() * 1000):x}", project_id=project_id, thread_id="web_brief",
+            source="web", actor=Actor(id=f"web_{email or 'local'}", name=name,
+                                      role="lead" if ctx.role == "lead" else "planner"),
+            message=f"[개요서 수정 지시] {instruction}"))
+        user_msg = dialog_add(project_id, "user", "brief", instruction, email=email, name=name)
+        job = engine.bgjobs.start(owner=email, project_id=project_id, title=f"개요서 수정: {instruction[:40]}",
+                                  kind="report", thread_id="web_brief", source=_web_source(request))
+        brief_running[project_id] = job["job_id"]
+        audit(request, "개요서 수정 지시", project_id, instruction[:80])
+        async def guarded() -> dict[str, Any]:
+            try:
+                return await run_brief_revise(project_id, instruction, email=email, slack_id=ctx.slack_user_id,
+                                              sync_plan=body.get("sync_plan", True) is not False,
+                                              reply_to=user_msg.get("msg_id", ""), job_id=job["job_id"])
+            except Exception:
+                log.exception("개요서 수정 작업 오류 (%s)", project_id)
+                engine.bgjobs.finish(job["job_id"], ok=False, message="개요서 수정 실패")
+                engine.events.broadcast({"type": "brief_revise", "project_id": project_id, "state": "failed"})
+                raise
+            finally:
+                brief_running.pop(project_id, None)
+
+        if body.get("wait"):
+            return {"status": "done", "job_id": job["job_id"], **(await guarded())}
+        spawn(guarded())
+        return {"status": "started", "job_id": job["job_id"], "msg_id": user_msg.get("msg_id", "")}
+
+    @app.get("/api/projects/{project_id}/dialog")
+    async def project_dialog_api(project_id: str, request: Request, limit: int = 40) -> dict[str, Any]:
+        """3.5.0: 「과제 대화」 — 이 과제에 보낸 지시와 AI 답 · 질문 · 실패를 한 줄기로. AI 가 답을 기다리면 awaiting."""
+        ensure_visible(request, project_id)
+        project = project_or_404(project_id)
+        gate = project.pending_human_gate or {}
+        awaiting = None
+        if gate.get("awaiting_feedback") or gate.get("kind") == "stage_input":
+            awaiting = {"kind": "answer", "label": "AI 질문에 답하기",
+                        "hint": "답을 적어 보내면 AI가 멈춘 단계부터 이어서 진행합니다."}
+        elif gate.get("kind"):
+            awaiting = {"kind": "approve", "label": "승인 대기",
+                        "hint": "AI 분석 흐름도에서 승인하거나 보완 지시를 남겨 주세요.", "gate_kind": gate.get("kind")}
+        dialog = getattr(engine, "dialog", None)
+        items = dialog.list(project_id, limit) if dialog is not None else []
+        if awaiting is None and items and items[-1]["role"] == "ai" and items[-1]["kind"] == "question":
+            awaiting = {"kind": "answer", "label": "AI 질문에 답하기",
+                        "hint": "답을 적어 보내면 AI가 그 내용으로 이어서 진행합니다."}
+        return {"items": items, "awaiting": awaiting, "busy": engine.is_busy(project_id),
+                "brief_running": project_id in brief_running}
 
     @app.get("/api/projects/{project_id}/recent-dialog")
     async def recent_project_dialog_api(project_id: str, request: Request, limit: int = 12) -> dict[str, Any]:

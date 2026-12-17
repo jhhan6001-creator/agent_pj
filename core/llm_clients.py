@@ -458,7 +458,11 @@ class LLMClient:
             reply = await self.connect_run(req.email, job["system"] + "\n\n" + self._job_prompt(job), team_ok=True)
             if reply is not None:
                 text, source = reply
-                result = schema.model_validate_json(_extract_json(text)) if schema is not None else text
+                try:
+                    result = schema.model_validate_json(_extract_json(text)) if schema is not None else text
+                except Exception as exc:  # noqa: BLE001  (3.5.0: 원인이 보이는 한 줄로)
+                    log.warning("%s 님의 내 PC AI 답을 구조로 읽지 못했습니다: %s", req.email, _short(exc))
+                    raise LLMError("내 PC AI 답변을 과제 형식으로 읽지 못했습니다. 다시 시도하면 대부분 해결됩니다.") from exc
                 return result, {"provider": "connect", "model": source, "worker": source,
                                 "billed_to": req.email, "input_tokens": 0, "output_tokens": 0}
         hosted = self.hosted_cli
@@ -1399,7 +1403,11 @@ class MockLLMClient:
         m = re.search(r"<title_hint>\s*(.+?)\s*</title_hint>", text, re.S)
         title = (m.group(1).strip() if m else "") or "[MOCK] 신규 선행과제"
         W = v7.WorkPackageLLM
+        # 3.5.0: 개요서 수정 지시를 목적에 반영 (실시간 수정 · 바뀐 항목 표시 시험용)
+        ins = re.search(r"<revision_instruction>.*?\n(.+?)\n</revision_instruction>", text, re.S)
+        purpose = f"[MOCK] 지시 반영: {ins.group(1).strip()[:160]}" if ins else "[MOCK] 핵심 성능을 시제품으로 검증한다."
         return v7.ProjectBriefLLM(
+            purpose=purpose,
             title=title[:80], necessity="[MOCK] 기존 방식의 효율·안전 한계를 넘기 위해 지금 검증이 필요하다.",
             background="[MOCK] 업로드 자료와 스레드 대화를 바탕으로 재구성한 배경이다.",
             evidence=[v7.BriefEvidenceLLM(point="[MOCK] 업로드 자료의 핵심 수치", source="첨부 p.1")],

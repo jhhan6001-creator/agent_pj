@@ -1,5 +1,20 @@
 # RD-AX Engine 변경 이력
 
+
+## 3.5.0 · 개요서 → 과제 대화 → 계획 흐름 · 협조 요청 조율 · 내 PC AI 시간 초과
+
+Platform 3.5.0, Connect 0.10.5와 함께 배포한다.
+
+- **과제 대화 (`core/project_dialog.py`, 표 `project_dialog`)**: 과제에 보낸 지시와 AI 답 · 질문 · 실패를 한 줄기로 저장한다(`GET /api/projects/{id}/dialog`, AI가 답을 기다리면 `awaiting`).
+- **개요서 수정 (`POST /api/projects/{id}/brief/revise`)**: 백그라운드 작업으로 바꿨다(곧바로 `started`, `wait=true`면 끝까지 기다림). 수정 지시는 `<revision_instruction>`으로 개요서 모델에 우선 전달(`core/intake_brief.py`). 끝나면 바뀐 항목을 답하고, 계획에 영향이 있는 항목(목적 · 산출물 · 기간 · 작업 묶음 등)이 바뀌면 `PlanArchitect.realign_with_brief`: 확정 전 계획은 AI가 단계를 다시 잡고, 확정된 계획은 그대로 둔 채 재검토 의견을 남긴다.
+- **계획 (`core/plan_architect.py`)**: 초안 · 재정리 프롬프트에 개요서와 올린 입력자료 목록을 넣는다. 계획 출처(`origin`: preset · ai) 열 추가. AI 재정리가 사람이 정한 단계 담당자를 지우던 문제 수정(이름이 같거나 첫 낱말 · 직군이 같은 이전 단계의 담당을 잇는다). 의견 읽음 기록(표 `project_plan_comment_reads`, `POST …/plan/comments/read`). `ai-revise`의 `background:true`.
+- **협조 요청 조율 (`core/collab_requests.py`)**: 행동을 accept · propose · decline · agree · counter · cancel · done · comment로 나누고 누가 어느 상태에서 할 수 있는지 서버가 판정한다. 동의 시 마지막 조율 기한으로 확정, 합의되면 받는 사람 일정 · 할 일 등록, 취소 · 거절이면 일정도 내린다. `waiting_on`(차례인 사람 이메일) · `waiting_role`. 바뀔 때마다 차례가 된 사람에게 화면 알림 + Slack DM(연결된 경우). 3.4.0에서 없는 함수 호출 · 잘못된 출처 값으로 수락이 실패하던 문제 수정.
+- **입력자료**: PDF · PPTX · MD · TXT는 지식창고 색인을 시도하고 상태(`ai_status`)를 남긴다. 업로드 기록. 삭제는 올린 사람 · 과제 PM · 팀장만.
+- **내 PC AI 오류 (`core/engine.py`, `core/llm_clients.py`, `core/connect_jobs.py`)**: 「제한 시간 안에 답을 보내지 않았습니다」 · 「확인할 수 있는 답변을 받지 못했습니다」를 원인과 다음 행동으로 바꿔 보여 준다. AX 작업 대기 900초, 질문 · 답 60,000자, 너무 긴 답은 `too_long`.
+- **코파일럿 (`core/copilot.py`)**: 답이 끝나면 질문 · 답에 나온 과제 · 계획 단계 · 협조 요청 · 긴급업무를 찾아 바로가기를 붙인다(볼 수 있는 과제만). 화면 이동에 `office` · `settings`.
+- **긴급업무 (`core/urgent_tasks.py`)**: 공학 문제(불량 · 발열 · 측정 · 회로 · 기구 등)는 HW · FW · ME 원인 분석, 마감이 있는데 항목 기한이 없으면 일정 역산을 추천하고, 목록 응답에 추천을 미리 붙인다(규칙 기반, 모델 호출 없음).
+- **메일 (`core/mail_client.py`)**: 한글 IMAP 폴더 이름(수정 UTF-7, 예: 보낸편지함)을 풀어 찾고, HTML로만 보낸 메일에서도 서명을 찾는다. 폴더 이름은 늘 따옴표로 감싸 보낸다.
+
 ## 3.4.0 · PM 지정 · @멘션 협업 수락 루프 · 과제 입력물 · 개요 실시간 수정 · 의견 읽음/대댓글 · 메일 서명/주소록 · 긴급업무 AI 추천
 
 Platform 3.4.0과 함께 배포한다. Connect 0.10.4 유지.

@@ -76,7 +76,13 @@ CHECK_ERRORS = {
     "empty_response": "PC에서 확인할 수 있는 답변을 받지 못했습니다.",
     "cli_start": "PC에서 공식 AI 프로그램을 시작하지 못했습니다.",
     "cli_failed": "PC의 AI 프로그램이 실행을 완료하지 못했습니다. 버전과 연결 상태를 확인하세요.",
+    "too_long": "PC의 AI 답이 너무 길어(6만 자 초과) 받지 못했습니다.",
 }
+# 3.5.0 / Connect 0.10.5: 과제 단계(AX) 작업은 계획 · 전략처럼 긴 구조화 답을 만든다.
+# PC 는 10분까지 기다리고(응답 확인은 2분 그대로), 서버는 시작 뒤 15분까지 작업을 유지한다.
+AX_RUNNING_S = 900
+AX_PROMPT_MAX = 60000
+AX_ANSWER_MAX = 60000
 CHECK_FAIL = {"decline": "PC에서 확인을 거절했습니다.", "failed": "PC에서 답변을 받지 못했습니다. 로그인 상태를 확인하세요.",
               "quota": "사용 한도에 도달했습니다.", "withheld": "PC에서 결과를 보내지 않았습니다.",
               "mismatch": "답변이 왔지만 확인 코드와 다릅니다."}
@@ -158,8 +164,8 @@ class ClientInfo(BaseModel):
 
 class Decision(BaseModel):
     action: Literal["start", "decline", "complete", "failed", "withheld", "quota"]
-    answer: str = Field(default="", max_length=8000)
-    reason: Literal["chatgpt_login", "timeout", "empty_response", "cli_start", "cli_failed"] | None = None
+    answer: str = Field(default="", max_length=AX_ANSWER_MAX)
+    reason: Literal["chatgpt_login", "timeout", "empty_response", "cli_start", "cli_failed", "too_long"] | None = None
 
 
 @dataclass
@@ -525,8 +531,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         with closing(connect(db)) as conn, jobs.lock:
             if not routed(conn, email, device):
                 raise LLMError("사용할 PC가 변경되었습니다. 작업을 다시 요청하세요.")
-            if not eligible(email) or len(prompt) > 32000 or "\0" in prompt:
-                raise LLMError("개인 PC 권한 또는 입력 길이(32,000자)를 확인하세요.")
+            if not eligible(email) or len(prompt) > AX_PROMPT_MAX or "\0" in prompt:
+                raise LLMError(f"개인 PC 권한 또는 입력 길이({AX_PROMPT_MAX:,}자)를 확인하세요.")
             row = conn.execute("SELECT version, seen FROM connect_devices WHERE id=? AND email=? AND expires>?",
                                (device, email, int(time.time()))).fetchone()
             if not row or row["version"] != CONNECT or time.time() - row["seen"] >= offline_after:
@@ -922,7 +928,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             job.answer = data.answer if data.action == "complete" else ""
             if data.action == "failed" and data.reason:
                 job.failure = CHECK_ERRORS[data.reason]
-            job.expires = int(time.monotonic()) + 300
+            # 3.5.0: 과제 단계 작업은 PC 가 10분까지 돌 수 있으므로 시작 뒤 15분 유지 (이전 5분이면 서버가 먼저 끊었다)
+            job.expires = int(time.monotonic()) + (AX_RUNNING_S if job.ax and data.action == "start" else 300)
         return {"ok": True}
 
     return jobs, run

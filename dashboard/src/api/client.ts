@@ -180,7 +180,8 @@ export interface IdeaRoom { notes: IdeaNote[]; drafts: IdeaDraft[]; my_llm: MyLl
 export interface BusEvent {
   type: "execution" | "progress" | "result" | "project" | "rules" | "rag" | "hello" | "audit"
     | "team_activity" | "milestones" | "permissions" | "cost_limit" | "bottleneck" | "worker" | "idea" | "personal_ai" | "urgent_tasks"
-    | "notify" | "bg_job";
+    | "notify" | "bg_job"
+    | "dialog" | "brief_revise" | "plan" | "plan_ai" | "plan_read" | "personal_notice" | "collab"; // 3.5.0
   project_id?: string;
   message?: string;
   kind?: string;
@@ -476,6 +477,7 @@ export interface TrackInfo {
 export interface WorkPackage { name: string; discipline: string; start_week: number; duration_weeks: number; deliverable: string }
 export interface Brief {
   title?: string; necessity?: string; background?: string; evidence?: { point: string; source: string }[];
+  purpose?: string; final_deliverable?: string;
   core_technologies?: string[]; materials_parts?: string[]; equipment?: string[]; work_packages?: WorkPackage[];
   total_weeks?: number; recommended_track?: string; track_reason?: string; skippable?: string[];
   open_questions?: string[]; updated_at?: string;
@@ -641,6 +643,7 @@ export interface UrgentTaskFile {
   source: "slack" | "dashboard" | "mobile" | string; uploaded_by: string; summary: string; created_at: string;
 }
 export interface UrgentTask {
+  ax_recs?: UrgentAiRec[]; // 3.5.0: 열린 업무마다 미리 붙는 AX 추천 작업 (규칙 기반)
   id: string; title: string; description: string; priority: "urgent" | "high" | "normal";
   priority_label: string; status: "open" | "in_progress" | "done" | "archived";
   due_date: string; d_label: string; delta_days: number | null; overdue: boolean;
@@ -809,6 +812,8 @@ export interface PlanComment {
   id: string; stage_id: string; parent_id?: string; author_email: string; author_name: string;
   author_role?: string; body: string; resolved: boolean; created_at: string;
   reactions?: Record<string, { email: string; name: string }[]>;
+  // 3.5.0 읽음 표시: 읽은 사람(화면에 보인 순간 자동) · 아직 안 읽은 사람(PM · 단계 담당 · 의견 단 사람 중)
+  read_by?: { email: string; name: string; at: string }[]; unread_names?: string[];
 }
 export interface ProjectPlan {
   plan_id: string; project_id: string; version: number; status: PlanStatus; status_label: string;
@@ -816,6 +821,7 @@ export interface ProjectPlan {
   locked_by: string; locked_by_name: string; locked_at: string; created_at: string; updated_at: string;
   stages: PlanStage[]; comments: PlanComment[]; revisions: { version: number; locked_by: string; locked_at: string }[];
   open_comments: number; agreed: boolean;
+  origin?: "" | "preset" | "ai"; origin_label?: string; // 3.5.0 단계 출처 (트랙 기본 틀 · AI 맞춤 초안)
 }
 export interface PlanGpsStage {
   stage_id: string; seq: number; title: string; status: PlanStageStatus; owner_email: string; owner_name: string;
@@ -826,7 +832,10 @@ export interface PlanGps {
   deliverable_kind: DeliverableKind; kind_label: string; final_deliverable: string; definition_of_done: string;
   total: number; done: number; position: number; all_done: boolean; current: PlanGpsStage | null; next: PlanGpsStage | null;
 }
-export interface PlanResponse { plan: ProjectPlan | null; gps: PlanGps | null; can_edit: boolean; can_lock: boolean }
+export interface PlanResponse {
+  plan: ProjectPlan | null; gps: PlanGps | null; can_edit: boolean; can_lock: boolean;
+  me?: string; unread_ids?: string[]; ai_running?: boolean; status?: string; // 3.5.0
+}
 export interface PlanStageInput {
   title?: string; goal?: string; stage_deliverable?: string; handoff_criteria?: string;
   owner_discipline?: string; owner_email?: string; due_date?: string;
@@ -844,7 +853,7 @@ export interface MyPlanStage extends PlanStage { project_id: string; project_nam
 // ---------------------------------------------------------------- 3.2.0 출근 첫 화면 「내 업무 데스크」 · 내 백그라운드 AI 작업함
 export type DeskActionKind = "research" | "report" | "mail" | "handoff" | "open";
 export interface DeskAction { kind: DeskActionKind; label: string; prompt: string }
-export type DeskFocusKind = "gate" | "urgent" | "overdue" | "stage_blocked" | "stage" | "due_today" | "bottleneck";
+export type DeskFocusKind = "gate" | "urgent" | "overdue" | "stage_blocked" | "stage" | "due_today" | "bottleneck" | "collab_ask" | "collab";
 export interface DeskHandoff { text: string; to_stage: string; to_name: string; final: boolean }
 export interface DeskFocusCard {
   id: string; kind: DeskFocusKind; title: string; project_id: string; project_name: string; due_date: string; d_label: string;
@@ -872,13 +881,30 @@ export interface CollabRequest {
   id: string; project_id: string; project_name: string; stage_id: string;
   requester_email: string; requester_name: string; assignee_email: string; assignee_name: string;
   title: string; description: string; due_date: string;
-  status: "pending" | "discussing" | "accepted" | "declined" | "done"; status_label: string;
+  status: CollabStatus; status_label: string;
   responses: CollabResponseItem[]; linked_milestone_id: string; created_at: string; updated_at: string;
+  waiting_on?: string; // 3.5.0: 지금 차례인 사람 이메일
+  waiting_role?: "" | "assignee" | "requester"; // 조율 중이면 요청자 쪽(과제 PM · 팀장 포함) 차례
+}
+export type CollabStatus = "pending" | "discussing" | "accepted" | "declined" | "cancelled" | "done";
+export type CollabAction = "accept" | "propose" | "decline" | "agree" | "counter" | "cancel" | "done" | "comment";
+// 3.5.0 「과제 대화」: 지시 · AI 답 · 질문 · 실패를 한 줄기로
+export type DialogKind = "brief" | "command" | "result" | "question" | "gate" | "error" | "plan_sync" | "note";
+export interface DialogItem {
+  msg_id: string; project_id: string; role: "user" | "ai" | "system"; kind: DialogKind;
+  author_email: string; author_name: string; text: string; reply_to: string; created_at: string;
+  meta: { changes?: { key: string; label: string }[]; engine_kind?: string; label?: string; files?: string[];
+    mode?: string; answering?: boolean; run_id?: string };
+}
+export interface ProjectDialogResponse {
+  items: DialogItem[]; busy: boolean; brief_running: boolean;
+  awaiting: { kind: "answer" | "approve"; label: string; hint: string; gate_kind?: string } | null;
 }
 export interface ProjectInputItem {
   id: string; project_id: string; category: string; category_label: string;
   original_name: string; stored_path: string; url_path: string; size_bytes: number;
   memo: string; uploaded_by: string; uploaded_by_name: string; created_at: string;
+  ai_status?: "indexing" | "indexed" | "text" | "stored" | "failed"; ai_status_label?: string;
 }
 export interface UrgentAiRec {
   id: string; kind: "copilot" | "synthesize" | "mail"; badge: string; title: string; reason: string; cta_label: string;
@@ -1183,6 +1209,9 @@ export const api = {
     req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/comments/${enc(commentId)}/resolve`, { resolved }),
   planAiRevise: (projectId: string, instruction = "") =>
     req<PlanResponse & { resolved: number; summary: string }>("POST", `/api/projects/${enc(projectId)}/plan/ai-revise`, { instruction }),
+  // 3.5.0: 백그라운드 재정리 (내 PC AI 는 몇 분 걸릴 수 있음) — 끝나면 plan_ai · plan 이벤트로 화면이 바뀐다
+  planAiReviseBg: (projectId: string, instruction = "") =>
+    req<PlanResponse & { job_id: string }>("POST", `/api/projects/${enc(projectId)}/plan/ai-revise`, { instruction, background: true }),
   planLock: (projectId: string, base = "") => req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/lock`, { base }),
   myPlanStages: () => req<{ stages: MyPlanStage[] }>("GET", "/api/me/plan-stages"),
   // 3.2.0 내 업무 데스크 · 내 백그라운드 AI 작업함
@@ -1272,7 +1301,7 @@ export const api = {
   myCollabs: (includeClosed = false) => req<{ items: CollabRequest[] }>("GET", `/api/me/collab-requests?include_closed=${includeClosed}`),
   createCollab: (projectId: string, body: { assignee_email?: string; title: string; description?: string; due_date?: string; stage_id?: string }) =>
     req<CollabRequest>("POST", `/api/projects/${enc(projectId)}/collab-requests`, body),
-  respondCollab: (reqId: string, body: { action: "accept" | "discuss" | "decline" | "done"; note?: string; proposed_due_date?: string }) =>
+  respondCollab: (reqId: string, body: { action: CollabAction | "discuss"; note?: string; proposed_due_date?: string }) =>
     req<CollabRequest>("POST", `/api/collab-requests/${enc(reqId)}/respond`, body),
   projectInputs: (projectId: string) => req<{ items: ProjectInputItem[]; categories: Record<string, string> }>("GET", `/api/projects/${enc(projectId)}/inputs`),
   uploadProjectInput: async (projectId: string, file: File, category: string, memo: string) => {
@@ -1283,14 +1312,24 @@ export const api = {
     const headers: Record<string, string> = {};
     if (devRole()) headers["X-Dev-Role"] = devRole();
     const res = await fetch(`${API_BASE_URL}/api/projects/${enc(projectId)}/inputs`, { method: "POST", credentials: "same-origin", headers, body: fd });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) {
+      const raw = await res.text();
+      let msg = raw;
+      try { msg = JSON.parse(raw).detail || raw; } catch { /* 글 그대로 */ }
+      throw new Error(res.status === 413 ? "파일이 너무 큽니다 (25MB 이하)." : msg || `업로드 실패 (${res.status})`);
+    }
     return res.json() as Promise<ProjectInputItem>;
   },
   deleteProjectInput: (projectId: string, inputId: string) =>
     req<{ deleted: string }>("DELETE", `/api/projects/${enc(projectId)}/inputs/${enc(inputId)}`),
-  reviseBriefLive: (projectId: string, instruction: string) =>
-    req<{ ok: boolean; kind: string; reply: string; brief: Brief; has_plan: boolean; suggest_replan: boolean }>(
-      "POST", `/api/projects/${enc(projectId)}/brief/revise`, { instruction }),
+  // 3.5.0: 개요서 수정은 백그라운드 작업 — 곧바로 started, 답은 「과제 대화」(projectDialog)에 온다
+  reviseBriefLive: (projectId: string, instruction: string, syncPlan = true) =>
+    req<{ status: "started"; job_id: string; msg_id: string }>(
+      "POST", `/api/projects/${enc(projectId)}/brief/revise`, { instruction, sync_plan: syncPlan }),
+  projectDialog: (projectId: string, limit = 40) =>
+    req<ProjectDialogResponse>("GET", `/api/projects/${enc(projectId)}/dialog?limit=${limit}`),
+  planMarkRead: (projectId: string, ids: string[]) =>
+    req<{ marked: number }>("POST", `/api/projects/${enc(projectId)}/plan/comments/read`, { ids }),
   recentDialog: (projectId: string, limit = 12) =>
     req<{ events: { event_id: string; actor_name: string; is_ai: boolean; message: string; created_at: string }[]; runs: any[] }>(
       "GET", `/api/projects/${enc(projectId)}/recent-dialog?limit=${limit}`),

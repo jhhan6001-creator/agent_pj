@@ -1,5 +1,5 @@
 // v0.91/v0.92 모바일 [더보기] 탭 (1.24.0: 긴급·단기업무 · 리서치·근거 DB 추가) — 내 AI 연결(GPT · Gemini 구독 상태) · 글자 크기 · 지식·기준 관리(팀장) · 팀원 뷰 미리보기(팀장) 1열 리스트
-import { ChevronRight, Database, Lock, Plug, Sparkles, Type, UserRound, Zap } from "lucide-react";
+import { ChevronRight, Database, Lock, Plug, Sparkles, Type, UserRound, Zap, Settings } from "lucide-react";
 import type { Health } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { WorkerStatus, useFontSize, type Route } from "../layouts/AppShell";
@@ -41,6 +41,9 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
             <div className="px-3 py-1"><WorkerStatus go={() => go({ page: "models" })} /></div>
           </>
         )}
+        <button className={row} onClick={() => go({ page: "settings" })}>
+          <Settings className="h-5 w-5 shrink-0 text-zinc-400" /><span className="flex-1">내 설정 · 회사 메일</span><ChevronRight className="h-4 w-4 text-zinc-500" />
+        </button>
         <div className="flex min-h-[56px] items-center gap-3 px-4" role="group" aria-label="글자 크기">
           <Type className="h-5 w-5 shrink-0 text-zinc-400" /><span className="flex-1 text-base text-zinc-100">글자 크기</span>
           <div className="flex rounded-md border border-line p-0.5">

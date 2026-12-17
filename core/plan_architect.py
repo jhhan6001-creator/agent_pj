@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 import uuid
@@ -46,6 +47,7 @@ KIND_LABELS = {"tangible": "유형 산출물", "intangible": "무형 산출물"}
 DISCIPLINES = ("planner", "hw", "fw", "me", "lead")
 DISCIPLINE_LABELS = {"lead": "팀장", "planner": "기획", "hw": "회로", "fw": "펌웨어", "me": "기구"}
 MAX_STAGES = 12
+ORIGIN_LABELS = {"preset": "트랙 기본 틀", "ai": "AI 맞춤 초안"}
 MILESTONE_MARK = "[과제 계획]"  # 이 표시로 시작하는 마일스톤은 계획이 관리한다 (삭제된 단계 정리용)
 _TEXT_LIMITS = {"title": 120, "goal": 600, "stage_deliverable": 400, "handoff_criteria": 400,
                 "final_deliverable": 300, "definition_of_done": 600, "summary": 800}
@@ -115,6 +117,9 @@ def now_iso() -> str:
 
 def today_kst() -> date:
     return datetime.now(KST).date()
+
+
+AI_AUTHOR = "ai@rd-ax"  # AI 재정리 기록 의견의 작성자 (읽음 표시 대상 아님)
 
 
 class PlanError(ValueError):
@@ -301,6 +306,14 @@ class PlanStore:
                 self._conn.execute("ALTER TABLE project_plan_comments ADD COLUMN author_role TEXT NOT NULL DEFAULT 'member'")
             if "reactions_json" not in cols:
                 self._conn.execute("ALTER TABLE project_plan_comments ADD COLUMN reactions_json TEXT NOT NULL DEFAULT '{}'")
+            # 3.5.0: 의견 읽음 표시 (화면에 보인 순간 자동으로 남는다 · 누가 아직 안 읽었는지 보여 준다)
+            self._conn.execute("CREATE TABLE IF NOT EXISTS project_plan_comment_reads ("
+                               "comment_id TEXT NOT NULL, email TEXT NOT NULL, read_at TEXT NOT NULL, "
+                               "PRIMARY KEY (comment_id, email))")
+            # 3.5.0: 단계가 어디서 왔는지 (preset = 트랙 기본 틀, ai = AI 맞춤 초안 · 재정리, '' = 이전 기록)
+            plan_cols = {r[1] for r in self._conn.execute("PRAGMA table_info(project_plans)")}
+            if "origin" not in plan_cols:
+                self._conn.execute("ALTER TABLE project_plans ADD COLUMN origin TEXT NOT NULL DEFAULT ''")
 
     # ------------------------------------------------------------ 저수준
     def _rows(self, sql: str, args: Iterable[Any] = ()) -> list[dict[str, Any]]:
@@ -328,7 +341,13 @@ class PlanStore:
 
     def comments(self, plan_id: str) -> list[dict[str, Any]]:
         rows = self._rows("SELECT * FROM project_plan_comments WHERE plan_id = ? ORDER BY created_at", (plan_id,))
+        reads: dict[str, list[dict[str, str]]] = {}
+        for r in self._rows("SELECT r.comment_id, r.email, r.read_at FROM project_plan_comment_reads r "
+                            "JOIN project_plan_comments c ON c.id = r.comment_id WHERE c.plan_id = ? ORDER BY r.read_at",
+                            (plan_id,)):
+            reads.setdefault(r["comment_id"], []).append({"email": r["email"], "at": r["read_at"]})
         for r in rows:
+            r["read_by"] = reads.get(r["id"], [])
             r["resolved"] = bool(r["resolved"])
             r["parent_id"] = r.get("parent_id") or ""
             r["author_role"] = r.get("author_role") or "member"
@@ -407,7 +426,7 @@ class PlanStore:
     # ------------------------------------------------------------ 만들기
     def create(self, project_id: str, *, deliverable_kind: str = "intangible", final_deliverable: str = "",
                definition_of_done: str = "", summary: str = "",
-               stages: Optional[list[dict[str, Any]]] = None) -> dict[str, Any]:
+               stages: Optional[list[dict[str, Any]]] = None, origin: str = "") -> dict[str, Any]:
         if self.header(project_id):
             raise PlanConflict("이 과제에는 이미 계획이 있습니다.", self.get(project_id))
         if deliverable_kind not in KINDS:
@@ -418,19 +437,22 @@ class PlanStore:
         h = {"plan_id": f"plan_{uuid.uuid4().hex[:12]}", "project_id": project_id, "version": 1, "status": "draft",
              "deliverable_kind": deliverable_kind, "final_deliverable": _clip(final_deliverable, "final_deliverable"),
              "definition_of_done": _clip(definition_of_done, "definition_of_done"), "summary": _clip(summary, "summary"),
-             "locked_by": "", "locked_at": "", "created_at": stamp, "updated_at": stamp}
+             "locked_by": "", "locked_at": "", "created_at": stamp, "updated_at": stamp,
+             "origin": origin if origin in ("preset", "ai") else ""}
         stmts: list[tuple[str, Any]] = [(
             "INSERT INTO project_plans(plan_id, project_id, version, status, deliverable_kind, final_deliverable, "
-            "definition_of_done, summary, locked_by, locked_at, created_at, updated_at) VALUES (:plan_id, :project_id, "
-            ":version, :status, :deliverable_kind, :final_deliverable, :definition_of_done, :summary, :locked_by, "
-            ":locked_at, :created_at, :updated_at)", h)]
+            "definition_of_done, summary, locked_by, locked_at, created_at, updated_at, origin) VALUES (:plan_id, "
+            ":project_id, :version, :status, :deliverable_kind, :final_deliverable, :definition_of_done, :summary, "
+            ":locked_by, :locked_at, :created_at, :updated_at, :origin)", h)]
         stmts += [(self._INSERT_STAGE, self._stage_row(h, i + 1, f, stamp)) for i, f in enumerate(rows)]
         self._tx(stmts)
         return self.get(project_id)  # type: ignore[return-value]
 
     def replace_stages(self, project_id: str, stages: list[dict[str, Any]], *, summary: Optional[str] = None,
-                       definition_of_done: Optional[str] = None, base: Optional[str] = None) -> dict[str, Any]:
-        """AI 초안 · 재정리 결과로 단계를 통째로 바꾼다. 같은 이름 단계는 진행 상태 · 마일스톤 연결을 이어 받는다."""
+                       definition_of_done: Optional[str] = None, base: Optional[str] = None,
+                       origin: Optional[str] = None) -> dict[str, Any]:
+        """AI 초안 · 재정리 결과로 단계를 통째로 바꾼다. 같은 이름 단계는 진행 상태 · 마일스톤 연결 · 사람이 정한
+        담당자를 이어 받는다 (3.5.0: AI 재정리가 지정된 담당자를 지우던 문제 수정)."""
         h = self.require(project_id)
         self._check_base(h, base)
         rows = [clean_stage_fields(s) for s in stages][:MAX_STAGES]
@@ -440,11 +462,23 @@ class PlanStore:
         stamp = now_iso()
         stmts = self._structural(h, stamp)
         stmts.append(("DELETE FROM project_plan_stages WHERE plan_id = ?", (h["plan_id"],)))
+        used: set[str] = {t for t in (r["title"] for r in rows) if t in old}
         for i, f in enumerate(rows):
             prev = old.get(f["title"])
             if prev:
                 f = {**f, "status": prev["status"], "linked_milestone_id": prev["linked_milestone_id"]}
+                if prev.get("owner_email") and not f.get("owner_email"):
+                    f["owner_email"] = prev["owner_email"]
+            elif not f.get("owner_email"):
+                # AI 가 단계 이름을 고쳐 쓴 경우: 첫 낱말이 같거나 같은 직군인 이전 단계의 담당자를 이어 받는다
+                # (진행 상태 · 일정 연결은 이름이 같을 때만 잇는다)
+                twin = _owner_twin(f, [s for t, s in old.items() if t not in used and s.get("owner_email")])
+                if twin:
+                    used.add(twin["title"])
+                    f = {**f, "owner_email": twin["owner_email"]}
             stmts.append((self._INSERT_STAGE, self._stage_row(h, i + 1, f, stamp)))
+        if origin in ("preset", "ai"):
+            stmts.append(("UPDATE project_plans SET origin = ? WHERE plan_id = ?", (origin, h["plan_id"])))
         sets, args = [], []
         if summary is not None:
             sets.append("summary = ?")
@@ -601,6 +635,8 @@ class PlanStore:
                    "author_role, body, reactions_json, resolved, created_at) "
                    "VALUES (:id, :plan_id, :stage_id, :parent_id, :author_email, :author_name, :author_role, :body, "
                    ":reactions_json, :resolved, :created_at)", row)])
+        if pid_clean and row["author_email"]:  # 답글을 단 사람은 원래 의견을 읽은 것
+            self.mark_read(project_id, [pid_clean], row["author_email"])
         return {**row, "resolved": bool(resolved), "reactions": {}}
 
     def toggle_comment_reaction(
@@ -633,7 +669,24 @@ class PlanStore:
             rx.pop(em_icon, None)
         self._tx([("UPDATE project_plan_comments SET reactions_json=? WHERE id=?",
                    (json.dumps(rx, ensure_ascii=False), comment_id))])
+        self.mark_read(project_id, [comment_id], ue)  # 반응을 남겼으면 읽은 것
         return self.get(project_id)  # type: ignore[return-value]
+
+    def mark_read(self, project_id: str, comment_ids: Iterable[str], email: str) -> int:
+        """화면에 보인 의견을 읽음으로 남긴다. 내가 쓴 의견 · 이 계획에 없는 의견은 건너뛴다."""
+        h = self.require(project_id)
+        e = (email or "").strip().lower()
+        ids = [str(i) for i in comment_ids if i][:200]
+        if not e or not ids:
+            return 0
+        rows = self._rows(f"SELECT id FROM project_plan_comments WHERE plan_id = ? AND lower(author_email) != ? "
+                          f"AND id IN ({','.join('?' * len(ids))})", (h["plan_id"], e, *ids))
+        stamp = now_iso()
+        stmts = [("INSERT OR IGNORE INTO project_plan_comment_reads(comment_id, email, read_at) VALUES (?, ?, ?)",
+                  (r["id"], e, stamp)) for r in rows]
+        if stmts:
+            self._tx(stmts)
+        return len(stmts)
 
     def resolve_comment(self, project_id: str, comment_id: str, resolved: bool = True) -> dict[str, Any]:
         h = self.require(project_id)
@@ -709,6 +762,22 @@ def current_stage(stages: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
     return next((s for s in stages if s["status"] != "done"), None)
 
 
+def _owner_twin(new: dict[str, Any], candidates: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    """이름이 바뀐 단계의 이전 짝: 첫 낱말(2글자 이상)이 같은 단계 → 같은 담당 직군이 하나뿐인 단계."""
+    def head(t: str) -> str:
+        w = re.split(r"[\s·,/()\-]+", (t or "").strip())
+        return w[0] if w and len(w[0]) >= 2 else ""
+
+    h = head(new.get("title", ""))
+    if h:
+        for c in candidates:
+            if head(c["title"]) == h:
+                return c
+    disc = new.get("owner_discipline") or ""
+    same = [c for c in candidates if disc and c.get("owner_discipline") == disc]
+    return same[0] if len(same) == 1 else None
+
+
 def plan_is_agreed(h: dict[str, Any]) -> bool:
     """확정본이 한 번이라도 있으면(지금 확정 상태이거나 v2 이상 개정 협의 중) 진행 기준으로 쓴다."""
     return h.get("status") == "locked" or int(h.get("version") or 1) > 1
@@ -732,20 +801,47 @@ class PlanArchitect:
         """화면용: 담당자 이름 · 상태 이름 · 지금 단계 표시."""
         if not plan:
             return None
+        audience = self.audience(plan)
         names = self._people([s["owner_email"] for s in plan["stages"]] + [plan.get("locked_by", "")]
-                             + [c["author_email"] for c in plan["comments"]])
+                             + [c["author_email"] for c in plan["comments"]]
+                             + [r["email"] for c in plan["comments"] for r in c.get("read_by", [])] + sorted(audience))
         cur = current_stage(plan["stages"])
         stages = [{**s, "owner_name": names.get(s["owner_email"], "") if s["owner_email"] else "",
                    "status_label": STAGE_STATUS_LABELS.get(s["status"], s["status"]),
                    "discipline_label": DISCIPLINE_LABELS.get(s["owner_discipline"], ""),
                    "is_current": bool(cur and s["stage_id"] == cur["stage_id"])} for s in plan["stages"]]
-        comments = [{**c, "author_name": c["author_name"] or names.get(c["author_email"], "")} for c in plan["comments"]]
+        def receipts(c: dict[str, Any]) -> dict[str, Any]:
+            if c["author_email"] == AI_AUTHOR:
+                return {"read_by": [], "unread_names": []}
+            readers = {r["email"] for r in c.get("read_by", [])}
+            return {"read_by": [{**r, "name": names.get(r["email"], r["email"].split("@")[0])} for r in c.get("read_by", [])],
+                    "unread_names": [names.get(e, e.split("@")[0]) for e in sorted(audience)
+                                     if e not in readers and e != c["author_email"]]}
+
+        comments = [{**c, "author_name": c["author_name"] or names.get(c["author_email"], ""), **receipts(c)}
+                    for c in plan["comments"]]
         return {**plan, "stages": stages, "comments": comments,
                 "status_label": PLAN_STATUS_LABELS.get(plan["status"], plan["status"]),
+                "origin": plan.get("origin") or "",
+                "origin_label": ORIGIN_LABELS.get(plan.get("origin") or "", ""),
                 "kind_label": KIND_LABELS.get(plan["deliverable_kind"], ""),
                 "locked_by_name": names.get(plan.get("locked_by", ""), "") if plan.get("locked_by") else "",
                 "open_comments": sum(1 for c in plan["comments"] if not c["resolved"]),
                 "agreed": plan_is_agreed(plan)}
+
+    def audience(self, plan: dict[str, Any]) -> set[str]:
+        """의견을 읽어야 할 사람: 과제 PM · 단계 담당 · 의견을 단 사람 (AI 기록 제외)."""
+        people = {s["owner_email"] for s in plan["stages"] if s.get("owner_email")}
+        people |= {c["author_email"] for c in plan["comments"] if c.get("author_email") and c["author_email"] != AI_AUTHOR}
+        collab = getattr(self.engine, "collab", None)
+        if collab is not None:
+            try:
+                pm = collab.get_pm(plan["project_id"]).get("pm_email") or ""
+                if pm:
+                    people.add(pm.lower())
+            except Exception:  # noqa: BLE001
+                pass
+        return {e.lower() for e in people if e and "@" in e}
 
     def get(self, project_id: str) -> Optional[dict[str, Any]]:
         return self.decorate(self.store.get(project_id))
@@ -911,7 +1007,35 @@ class PlanArchitect:
             pass
         brief = meta.get("brief") or {}
         return {"name": name, "track_type": meta.get("track_type") or brief.get("recommended_track") or "integrated_poc",
-                "purpose": brief.get("purpose", ""), "brief_deliverable": brief.get("final_deliverable", "")}
+                "purpose": brief.get("purpose", ""), "brief_deliverable": brief.get("final_deliverable", ""),
+                "brief": brief}
+
+    def _brief_block(self, project_id: str) -> str:
+        """3.5.0: 계획 AI 가 개요서 전체 흐름(필요성 · 목적 · 산출물 · 핵심 기술 · 작업 묶음)과 팀 입력물을 본다."""
+        b = self._context(project_id)["brief"]
+        lines: list[str] = []
+        for key, label in (("title", "과제명"), ("necessity", "필요성"), ("purpose", "목적"),
+                           ("final_deliverable", "최종 산출물"), ("core_technologies", "핵심 기술"),
+                           ("materials_parts", "재료 · 부품"), ("total_weeks", "전체 기간(주)")):
+            v = b.get(key)
+            if isinstance(v, list):
+                v = ", ".join(str(x) for x in v[:8])
+            if v not in (None, "", 0):
+                lines.append(f"- {label}: {str(v)[:500]}")
+        wps = [w for w in (b.get("work_packages") or []) if isinstance(w, dict)][:10]
+        if wps:
+            lines.append("- 작업 묶음: " + "; ".join(
+                f"{w.get('name', '')}({w.get('discipline') or '공통'}, {w.get('duration_weeks', '?')}주)" for w in wps))
+        out = ("<project_brief>\n" + "\n".join(lines) + "\n</project_brief>") if lines else ""
+        collab = getattr(self.engine, "collab", None)
+        if collab is not None:
+            try:
+                inputs = collab.inputs_prompt_block(project_id)
+            except Exception:  # noqa: BLE001
+                inputs = ""
+            if inputs:
+                out = (out + "\n" + inputs).strip()
+        return out
 
     @staticmethod
     def _stages_from_llm(out: PlanDraftLLM, target_date: str) -> list[dict[str, Any]]:
@@ -932,6 +1056,7 @@ class PlanArchitect:
             f"<final_deliverable kind=\"{KIND_LABELS.get(h['deliverable_kind'], '')}\">{h['final_deliverable']}</final_deliverable>",
             f"<target_date>{target_date or '미정'}</target_date>",
             f"<references>{references[:3000]}</references>" if references.strip() else "",
+            self._brief_block(project_id),
             "이 과제의 맞춤 단계 계획 초안을 만들어라."])
         started = time.monotonic()
         try:
@@ -940,23 +1065,26 @@ class PlanArchitect:
             if len(stages) < 2:
                 raise ValueError("단계가 너무 적습니다")
             self._record_usage(project_id, usage, "과제 계획 초안", email, int((time.monotonic() - started) * 1000))
-            return {"stages": stages, "summary": out.summary, "definition_of_done": out.definition_of_done, "mode": "llm"}
+            return {"stages": stages, "summary": out.summary, "definition_of_done": out.definition_of_done, "mode": "llm",
+                    "origin": "ai"}
         except Exception as exc:  # noqa: BLE001
             log.info("계획 초안 AI 실패 → 트랙 프리셋 (%s)", exc)
         preset = preset_stages(ctx["track_type"], h["final_deliverable"])
         dates = schedule_dates([p.pop("duration_days", 7) for p in preset], target=target_date)
         for p, d in zip(preset, dates):
             p["due_date"] = d
-        return {"stages": preset, "summary": "", "mode": "preset",
+        return {"stages": preset, "summary": "", "mode": "preset", "origin": "preset",
                 "definition_of_done": h["definition_of_done"] or (f"{h['final_deliverable']} 완성 · 팀장 승인"
                                                                   if h["final_deliverable"] else "")}
 
-    async def revise_with_comments(self, project_id: str, *, email: str, instruction: str = "") -> dict[str, Any]:
-        """해결 안 된 팀원 의견(+ 지시)을 반영해 계획을 다시 짠다. 확정본이면 다음 판본 개정 협의로 연다."""
+    async def revise_with_comments(self, project_id: str, *, email: str, instruction: str = "",
+                                   use_comments: bool = True, note: str = "") -> dict[str, Any]:
+        """해결 안 된 팀원 의견(+ 지시)을 반영해 계획을 다시 짠다. 확정본이면 다음 판본 개정 협의로 연다.
+        3.5.0: 개요서 · 입력물을 함께 보고, use_comments=False 면 의견은 건드리지 않는다(개요서 변경 자동 재정리)."""
         plan = self.store.get(project_id)
         if not plan:
             raise PlanNotFound("이 과제에는 아직 맞춤 계획이 없습니다.")
-        open_comments = [c for c in plan["comments"] if not c["resolved"]]
+        open_comments = [c for c in plan["comments"] if not c["resolved"]] if use_comments else []
         instruction = (instruction or "").strip()[:600]
         if not open_comments and not instruction:
             raise PlanError("반영할 의견이 없습니다. 단계에 의견을 먼저 남기거나 지시를 적어 주세요.")
@@ -972,7 +1100,9 @@ class PlanArchitect:
                 f"- [{titles.get(c['stage_id'], '전체')}] {c['author_name'] or c['author_email']}: {c['body']}"
                 for c in open_comments) + "</team_comments>",
             f"<instruction>{instruction}</instruction>" if instruction else "",
-            "팀 의견을 반영해 계획 전체를 다시 정리하라. 이미 완료(done)된 단계는 이름을 바꾸지 말고 그대로 두라."])
+            self._brief_block(project_id),
+            "팀 의견과 지시, 최신 개요서를 반영해 계획 전체를 다시 정리하라. 개요서의 목적 · 최종 산출물 · 작업 묶음과 "
+            "단계 흐름이 맞아야 한다. 이미 완료(done)된 단계는 이름을 바꾸지 말고 그대로 두라."])
         started = time.monotonic()
         try:
             out, usage = await self._ask_llm(prompt, email=email)
@@ -988,13 +1118,38 @@ class PlanArchitect:
             if s["title"] in old_due:
                 s["due_date"] = old_due[s["title"]]
         new = self.store.replace_stages(project_id, stages, summary=out.summary or None,
-                                        definition_of_done=out.definition_of_done or None)
+                                        definition_of_done=out.definition_of_done or None, origin="ai")
         self.store.resolve_many(plan["plan_id"], [c["id"] for c in open_comments])
-        note = f"AI가 의견 {len(open_comments)}건" + (" · 지시" if instruction else "") + "을 반영해 계획을 다시 정리했습니다."
-        self.store.add_comment(project_id, body=note, author_email="ai@rd-ax", author_name="RD-AX AI",
+        note = note or (f"AI가 의견 {len(open_comments)}건" + (" · 지시" if instruction else "")
+                        + "을 반영해 계획을 다시 정리했습니다.")
+        self.store.add_comment(project_id, body=note, author_email=AI_AUTHOR, author_name="RD-AX AI",
                                resolved=True)
         self._record_usage(project_id, usage, "과제 계획 재정리", email, int((time.monotonic() - started) * 1000))
         return {"plan": self.get(project_id), "resolved": len(open_comments), "version": new["version"]}
+
+    async def realign_with_brief(self, project_id: str, *, email: str, changed: list[str]) -> dict[str, Any]:
+        """3.5.0: 개요서가 바뀐 뒤 계획 흐름 다시 맞추기.
+        아직 합의 전(초안 · 첫 협의)이면 AI 가 바로 단계를 다시 잡는다. 이미 확정된 계획은 팀 합의를 깨지 않도록
+        바꾸지 않고, 재검토 의견을 남겨 「AI에게 의견 반영해 계획 재정리」로 다음 판본을 열게 한다.
+        {mode: none | revised | proposed | failed, message, version?}"""
+        h = self.store.header(project_id)
+        if not h:
+            return {"mode": "none", "message": ""}
+        labels = ", ".join(changed[:6]) or "개요서"
+        if plan_is_agreed(h):
+            body = (f"개요서가 바뀌었습니다(바뀐 항목: {labels}). 확정된 계획과 맞는지 검토해 주세요. "
+                    "「AI에게 의견 반영해 계획 재정리」를 누르면 바뀐 개요에 맞춘 다음 판본 초안을 만들고, 팀장이 다시 확정합니다.")
+            self.store.add_comment(project_id, body=body, author_email=AI_AUTHOR, author_name="RD-AX AI")
+            return {"mode": "proposed", "message": f"확정된 계획 v{h['version']}은 그대로 두고, 재검토 의견을 남겼습니다."}
+        try:
+            res = await self.revise_with_comments(
+                project_id, email=email, use_comments=False,
+                instruction=f"프로젝트 개요서가 바뀌었다(바뀐 항목: {labels}). 새 개요서에 맞게 단계 전체 흐름을 다시 잡아라.",
+                note=f"개요서 변경({labels})에 맞춰 AI가 단계 흐름을 다시 잡았습니다. 남아 있는 의견은 그대로 둡니다.")
+        except (PlanAIUnavailable, PlanError) as exc:
+            return {"mode": "failed", "message": f"계획은 그대로 두었습니다: {exc}"}
+        return {"mode": "revised", "version": res["version"],
+                "message": f"아직 확정 전인 계획이라 AI가 새 개요에 맞춰 단계를 다시 잡았습니다(v{res['version']} 초안)."}
 
     # ------------------------------------------------------------ 기존 과제 → 맞춤 계획 전환
     def convert(self, project_id: str, *, stage_statuses: Optional[list[str]] = None,
@@ -1010,7 +1165,8 @@ class PlanArchitect:
         for p, st in zip(stages, stage_statuses or []):
             p["status"] = flow_map.get(st, "todo")
         return self.store.create(project_id, deliverable_kind=kind, final_deliverable=final, stages=stages,
-                                 summary="기존 트랙 단계를 옮긴 계획입니다. 이 과제에 맞게 고친 뒤 확정하세요.")
+                                 summary="기존 트랙 단계를 옮긴 계획입니다. 이 과제에 맞게 고친 뒤 확정하세요.",
+                                 origin="preset")
 
     # ------------------------------------------------------------ 코파일럿 update_project_plan 도구
     async def copilot_revise(self, ctx: Any, project_id: str, instruction: str) -> Any:

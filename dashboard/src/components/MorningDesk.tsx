@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, Bot, Check, CheckCircle2, FileText, Flag, FolderKanban, Loader2, Mail, MapPin, Search, Send, Sparkles, Target } from "lucide-react";
 import { api, type DeskAction, type DeskFocusCard, type DeskProjectCard, type MorningDesk as Desk } from "../api/client";
+import CollabCard from "./CollabCard";
 import { askCopilot, requestProjectTab } from "../lib/copilotBus";
 import { setBgJobs, useBgJobs } from "../lib/bgJobs";
 import BackgroundJobTray from "./BackgroundJobTray";
@@ -22,7 +23,9 @@ const KIND: Record<string, { label: string; bar: string; badge: string }> = {
   stage_blocked: { label: "막힘", bar: "bg-amber-400", badge: "bg-amber-400/10 text-amber-300 ring-amber-400/30" },
   due_today: { label: "오늘 마감", bar: "bg-amber-400", badge: "bg-amber-400/10 text-amber-300 ring-amber-400/30" },
   bottleneck: { label: "병목", bar: "bg-amber-400", badge: "bg-amber-400/10 text-amber-300 ring-amber-400/30" },
-  stage: { label: "내 단계", bar: "bg-[#01B2BA]", badge: "bg-[#01B2BA]/10 text-[#7CEAEF] ring-[#01B2BA]/30" },
+  stage: { label: "내 단계", bar: "bg-[#01B2BA]", badge: "bg-[#01B2BA]/10 text-brand-ink ring-[#01B2BA]/30" },
+  collab_ask: { label: "협조 요청", bar: "bg-indigo-300", badge: "bg-indigo-300/10 text-indigo-100 ring-indigo-300/30" },
+  collab: { label: "맡은 협업", bar: "bg-[#01B2BA]", badge: "bg-[#01B2BA]/10 text-brand-ink ring-[#01B2BA]/30" },
 };
 
 const ICON: Record<string, typeof Search> = { research: Search, report: FileText, mail: Mail, handoff: Check, open: ArrowRight };
@@ -76,6 +79,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
     }
     if (a.kind === "open") {
       if (card.kind === "urgent") onUrgent?.();
+      else if (card.kind === "collab_ask" || card.kind === "collab") openPlan(card.project_id);
       else if (card.project_id) onOpen(card.project_id);
       return;
     }
@@ -114,7 +118,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
         style={{ backgroundImage: "url('/brand/hero-mesh-dark.webp'), url('/brand/hero-mesh-dark.png')" }} />
       <div aria-hidden className="absolute inset-0 bg-gradient-to-br from-[#0B1218]/90 via-[#0C1017]/95 to-[#090B10]" />
       <div className={`relative ${mobile ? "px-4 py-5" : "px-6 py-6"}`}>
-        <p className="text-xs font-semibold tracking-wide text-[#7CEAEF]">{desk.date || "오늘"} · 내 업무 데스크</p>
+        <p className="text-xs font-semibold tracking-wide text-brand-ink">{desk.date || "오늘"} · 내 업무 데스크</p>
         <h1 className={`mt-1 break-keep font-bold text-zinc-50 ${mobile ? "text-xl" : "text-2xl"}`}>
           {name ? `${name}님, ` : ""}{greeting}
         </h1>
@@ -141,7 +145,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
           <div className="mt-3 flex flex-wrap gap-2">
             {desk.commands.slice(0, 3).map((c) => (
               <button key={c.id} type="button" onClick={() => askCopilot(c.prompt)}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#01B2BA]/30 bg-[#01B2BA]/[0.06] px-3 text-xs font-semibold text-[#7CEAEF] transition-colors hover:bg-[#01B2BA]/15">
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#01B2BA]/30 bg-[#01B2BA]/[0.06] px-3 text-xs font-semibold text-brand-ink transition-colors hover:bg-[#01B2BA]/15">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden />{c.label}
               </button>
             ))}
@@ -211,43 +215,17 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
   );
 
   const collabs = desk.collab_requests ?? [];
+  const me = (desk.user?.email || "").toLowerCase();
   const collabBox = collabs.length > 0 ? (
     <div className={`panel border-brand/35 ${mobile ? "p-4" : "p-5"}`} data-desk="collabs">
       <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 className="text-base font-bold text-zinc-50">나에게 온 @멘션 협업 요청</h2>
-        <span className="text-xs text-[#7CEAEF]">{collabs.length}건 · 수락 시 일정·TASK 자동 등록</span>
+        <h2 className="text-base font-bold text-zinc-50">내 답이 필요한 협조 요청</h2>
+        <span className="text-xs text-brand-ink">{collabs.length}건 · 합의되면 일정 · 할 일에 등록</span>
       </div>
       <ul className="space-y-2.5">
         {collabs.map((c) => (
-          <li key={c.id} className="rounded-xl border border-brand/25 bg-[#0C1017] px-4 py-3 text-sm space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded bg-brand/15 px-1.5 py-0.5 text-xs font-semibold text-[#7CEAEF]">{c.status_label}</span>
-              <button type="button" className="text-xs text-zinc-400 hover:text-zinc-100 hover:underline" onClick={() => openPlan(c.project_id)}>
-                {c.project_name}
-              </button>
-              {c.due_date && <span className="ml-auto font-mono text-xs text-zinc-300">기한 {c.due_date}</span>}
-            </div>
-            <p className="font-semibold text-zinc-100">{c.title}</p>
-            {c.description && <p className="text-xs text-zinc-400">{c.description}</p>}
-            <div className="flex flex-wrap gap-2 pt-1">
-              <button type="button" className="btn-primary py-1 text-xs" onClick={async () => {
-                try { await api.respondCollab(c.id, { action: "accept", note: "수락합니다." }); toast("협업 요청을 수락해 일정·TASK에 등록했습니다.", "ok"); load(); }
-                catch (e: any) { toast(e.message, "err"); }
-              }}><Check className="h-3.5 w-3.5" />수락 (일정 자동 등록)</button>
-              <button type="button" className="btn-ghost py-1 text-xs" onClick={async () => {
-                const note = window.prompt("기한 조정이나 협의 의견을 남겨주세요:", "");
-                if (!note?.trim()) return;
-                try { await api.respondCollab(c.id, { action: "discuss", note: note.trim() }); toast("조율 의견을 전달했습니다.", "ok"); load(); }
-                catch (e: any) { toast(e.message, "err"); }
-              }}>의견·기한 조율</button>
-              <button type="button" className="btn-ghost py-1 text-xs text-rose-300" onClick={async () => {
-                const note = window.prompt("어려운 사유를 간단히 적어 주세요:", "");
-                if (note === null) return;
-                try { await api.respondCollab(c.id, { action: "decline", note: note.trim() }); toast("거절 의사를 전달했습니다.", "info"); load(); }
-                catch (e: any) { toast(e.message, "err"); }
-              }}>어려움</button>
-            </div>
-          </li>
+          <CollabCard key={c.id} c={c} me={me} showProject onOpenProject={() => openPlan(c.project_id)}
+            onChanged={() => load()} toast={toast} />
         ))}
       </ul>
     </div>
@@ -297,7 +275,7 @@ function FocusCard({ c, armed, busy, onProject, onRun, onDisarm }: {
       {c.why && <p className="mt-0.5 line-clamp-2 break-keep text-xs text-zinc-400">{c.why}</p>}
       {/* line 3: 완료 시 → 다음 단계 */}
       {c.handoff && (
-        <p className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full bg-[#01B2BA]/10 px-2.5 py-1 text-xs text-[#7CEAEF]" data-handoff>
+        <p className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full bg-[#01B2BA]/10 px-2.5 py-1 text-xs text-brand-ink" data-handoff>
           <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
           <span className="truncate">{c.kind === "gate" ? "승인 시" : "완료 시"} → {handoffTarget(c.handoff.text)}</span>
         </p>
@@ -316,7 +294,7 @@ function FocusCard({ c, armed, busy, onProject, onRun, onDisarm }: {
           {handoff && (
             <button type="button" disabled={busy} onClick={() => onRun(handoff)} onBlur={() => { if (armed) onDisarm(); }}
               className={`ml-auto inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-colors ${
-                armed ? "bg-[#01B2BA] text-[#090B10] hover:bg-[#01B2BA]/90" : "border border-[#01B2BA]/50 text-[#7CEAEF] hover:bg-[#01B2BA]/10"}`}>
+                armed ? "bg-[#01B2BA] text-[#090B10] hover:bg-[#01B2BA]/90" : "border border-[#01B2BA]/50 text-brand-ink hover:bg-[#01B2BA]/10"}`}>
               {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Check className="h-4 w-4" aria-hidden />}
               {armed ? "한 번 더 누르면 전환합니다" : handoff.label}
             </button>
@@ -337,7 +315,7 @@ function GpsCard({ p, onOpen }: { p: DeskProjectCard; onOpen: () => void }) {
       <div data-gps-card={p.project_id} className="flex w-full flex-col gap-2 text-left">
         <span className="flex w-full items-baseline justify-between gap-2">
           <span className="min-w-0 line-clamp-2 break-keep font-semibold text-zinc-100">{p.project_name}</span>
-          {p.has_plan && <span className="num shrink-0 font-mono text-sm font-semibold text-[#7CEAEF]">{pct}%</span>}
+          {p.has_plan && <span className="num shrink-0 font-mono text-sm font-semibold text-brand-ink">{pct}%</span>}
         </span>
         {p.has_plan ? (
           <>

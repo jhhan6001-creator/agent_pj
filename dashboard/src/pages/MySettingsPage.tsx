@@ -1,0 +1,51 @@
+// Platform 3.5.0 · 내 설정: 업무 도중이 아니라 미리 해 두는 개인 설정을 한곳에 모은다.
+//   회사 메일(이카운트) 계정 연결 · 서명 · 주소록을 먼저 맞춰 두면, 메일 초안 창에서는 쓰기만 하면 된다.
+//   개인 AI 구독(ChatGPT · Claude) 연결은 「내 AI 연결」 화면 그대로 두고 여기서 바로 갈 수 있게 한다.
+import { ArrowRight, Mail, Plug, Type } from "lucide-react";
+import { PageHeader } from "../components/ui";
+import MailPersonalSettings from "../components/MailPersonalSettings";
+import { useAuth } from "../context/AuthContext";
+import { useFontSize } from "../layouts/AppShell";
+
+type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
+// 주소창 해시는 화면 이동에 쓰이므로 목차는 해시 대신 스크롤로 옮긴다.
+const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+export default function MySettingsPage({ toast, goModels }: { toast: Toast; goModels: () => void }) {
+  const { can } = useAuth();
+  const [font, setFont] = useFontSize();
+  return (
+    <div className="min-h-app">
+      <PageHeader bleed title="내 설정"
+        desc="회사 메일 계정 · 서명 · 주소록을 미리 연결해 두면 메일이 필요한 순간에 바로 초안을 쓰고 보낼 수 있습니다." />
+      <div className="mx-auto max-w-5xl space-y-5 p-6 max-md:p-3">
+        <nav aria-label="내 설정 목차" className="flex flex-wrap gap-2 text-sm">
+          <button type="button" onClick={() => jump("settings-mail")} className="chip border border-line text-zinc-300 hover:text-zinc-100"><Mail className="h-3.5 w-3.5" />회사 메일</button>
+          <button type="button" onClick={() => jump("settings-view")} className="chip border border-line text-zinc-300 hover:text-zinc-100"><Type className="h-3.5 w-3.5" />화면</button>
+          {can("use_personal_llm") && (
+            <button type="button" onClick={goModels} className="chip border border-line text-zinc-300 hover:text-zinc-100">
+              <Plug className="h-3.5 w-3.5" />내 AI 연결 (ChatGPT · Claude)<ArrowRight className="h-3.5 w-3.5" /></button>
+          )}
+        </nav>
+        <ol className="grid gap-2 rounded-xl border border-line bg-ink-900/60 p-4 text-sm text-zinc-300 sm:grid-cols-3" aria-label="메일 준비 순서">
+          <li className="break-keep"><b className="text-zinc-100">1. 계정 연결</b> — 이카운트 메일 주소와 비밀번호로 실제 로그인을 확인합니다. 비밀번호는 암호화해 보관합니다.</li>
+          <li className="break-keep"><b className="text-zinc-100">2. 서명 불러오기</b> — 보낸편지함 최근 메일에서 서명을 찾아 넣습니다. 없으면 직접 적습니다.</li>
+          <li className="break-keep"><b className="text-zinc-100">3. 주소록</b> — 주고받은 메일에서 모으거나, 이카운트에서 내보낸 CSV · vCard 파일을 올립니다.</li>
+        </ol>
+        <section id="settings-mail" aria-label="회사 메일" className="scroll-mt-20">
+          <MailPersonalSettings toast={toast} />
+        </section>
+        <section id="settings-view" aria-label="화면" className="panel scroll-mt-20 p-5">
+          <h2 className="mb-3 text-base font-semibold text-zinc-100">화면</h2>
+          <div className="flex items-center gap-3" role="group" aria-label="글자 크기">
+            <span className="flex-1 text-sm text-zinc-300">글자 크기</span>
+            <div className="flex rounded-md border border-line p-0.5">
+              <button className={`seg px-4 ${font !== "large" ? "seg-on" : ""}`} onClick={() => setFont("base")}>기본</button>
+              <button className={`seg px-4 ${font === "large" ? "seg-on" : ""}`} onClick={() => setFont("large")}>크게</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

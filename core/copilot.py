@@ -30,11 +30,12 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Optional
 
 log = logging.getLogger("rdax.copilot")
 
-ROUTES = ("home", "urgent", "calendar", "research", "project", "improve", "models")
+ROUTES = ("home", "urgent", "calendar", "research", "project", "improve", "models", "office", "settings")
 PROJECT_TABS = ("brief", "spec", "files", "flow", "plan")
 ROUTE_LABELS = {
     "home": "현황 홈", "urgent": "긴급·단기업무", "calendar": "일정 및 달력", "research": "리서치·근거 DB",
-    "project": "과제 작업실", "improve": "개선·관제", "models": "내 AI 연결",
+    "project": "과제 작업실", "improve": "개선·관제", "models": "내 AI 연결", "office": "라이브 오피스",
+    "settings": "내 설정 · 회사 메일",
 }
 MAX_TOOL_ROUNDS = 2
 MAX_HISTORY = 8
@@ -110,11 +111,14 @@ TOOL_NAMES = tuple(t["name"] for t in TOOLS)
 
 # --------------------------------------------------------------------------- 결정적 의도 분류 (폴백 · 모의 LLM 공용)
 _NAV_VERB = re.compile(r"(이동|가줘|가자|열어|띄워|보여줘|화면|페이지|탭)")
+_SETTINGS_RE = re.compile(r"메일\s*(?:설정|계정|연결|동기화)|서명|주소록|내\s*설정|개인\s*설정")
 _NAV_ROUTES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"긴급"), "urgent"),
     (re.compile(r"일정|달력|캘린더"), "calendar"),
     (re.compile(r"리서치|근거\s*DB|자료실"), "research"),
     (re.compile(r"개선|관제"), "improve"),
+    (re.compile(r"라이브\s*오피스|에이전트\s*사무실|지금\s*일하는\s*AI"), "office"),  # 3.5.0
+    (_SETTINGS_RE, "settings"),  # 3.5.0
     (re.compile(r"AI\s*연결|모델\s*설정|내\s*AI"), "models"),
     (re.compile(r"홈|현황|첫\s*화면"), "home"),
 ]
@@ -125,6 +129,9 @@ def detect_intent(message: str) -> Optional[tuple[str, dict[str, Any]]]:
     m = (message or "").strip()
     if not m:
         return None
+    # 3.5.0: 「메일 서명 · 주소록 · 계정 설정 열어줘」는 메일 쓰기가 아니라 내 설정 화면으로
+    if _NAV_VERB.search(m) and _SETTINGS_RE.search(m):
+        return "navigate_to", {"route": "settings", "reason": m[:80]}
     if re.search(r"메일|이메일|회신|mail", m, re.I):
         return "draft_email", {"context_type": "general", "instruction": m}
     if re.search(r"병목|지연", m):
@@ -773,7 +780,100 @@ class Copilot:
 
     async def chat(self, ctx: CopilotCtx, message: str, *, view: Optional[dict[str, Any]] = None,
                    history: Optional[list[dict[str, Any]]] = None, session_id: str = "") -> AsyncIterator[dict[str, Any]]:
-        """이벤트 dict 를 차례로 낸다: {"event": status|delta|client_action|background_job|done|error, "data": {...}}"""
+        """이벤트 dict 를 차례로 낸다: {"event": status|delta|client_action|background_job|done|error, "data": {...}}
+        3.5.0: 답이 끝나면 질문 · 답에 나온 과제 · 계획 단계 · 협조 요청 · 긴급업무를 찾아 바로가기를 붙인다."""
+        answer: list[str] = []
+        async for ev in self._chat(ctx, message, view=view, history=history, session_id=session_id):
+            if ev.get("event") == "delta":
+                answer.append(str(ev.get("data", {}).get("text") or ""))
+            elif ev.get("event") == "done":
+                data = dict(ev.get("data") or {})
+                try:
+                    data["sources"] = self.answer_links(ctx, message, "".join(answer), list(data.get("sources") or []))
+                except Exception:  # noqa: BLE001
+                    log.warning("코파일럿 바로가기 찾기 실패", exc_info=True)
+                ev = {**ev, "data": data}
+            yield ev
+
+    def answer_links(self, ctx: CopilotCtx, message: str, answer: str, sources: list[dict[str, Any]],
+                     limit: int = 6) -> list[dict[str, Any]]:
+        """질문과 답에 이름이 나온 업무를 찾아 화면 바로가기로 만든다 (볼 수 있는 과제만).
+        과제 이름 → 과제 작업실, 계획 단계 제목 → 과제 계획 탭의 그 단계, 협조 요청 → 그 요청 카드, 긴급업무 → 그 항목."""
+        msg = (message or "").lower()
+        text = f"{msg}\n{(answer or '').lower()}"
+        out = list(sources)
+        seen = {(s.get("link", {}).get("route"), s.get("link", {}).get("project_id"), s.get("link", {}).get("highlight_id"))
+                for s in out}
+
+        def add(kind: str, title: str, link: dict[str, Any]) -> None:
+            key = (link.get("route"), link.get("project_id"), link.get("highlight_id"))
+            if key in seen or len(out) >= limit:
+                return
+            seen.add(key)
+            out.append({"kind": kind, "title": title[:80], "link": link})
+
+        visible = {str(p.get("project_id")): str(p.get("project_name") or "") for p in ctx.projects if p.get("project_id")}
+        named: list[str] = []
+        for pid, pname in visible.items():
+            n = pname.strip().lower()
+            if len(n) >= 2 and n in text:
+                named.append(pid)
+        cur_pid = ""
+        if len(visible) == 1 and any(k in msg for k in ("과제", "단계", "할 일", "남은", "진행", "개요", "산출물")):
+            cur_pid = next(iter(visible))
+        # 1) 계획 단계 (이름이 나온 과제 → 없으면 볼 수 있는 과제 전체에서 단계 제목이 답에 그대로 나온 것)
+        plans = getattr(self.engine, "plans", None)
+        stage_hits: list[tuple[str, dict[str, Any]]] = []
+        if plans is not None:
+            scope = named or ([cur_pid] if cur_pid else list(visible)[:12])
+            for pid in scope:
+                try:
+                    plan = plans.store.get(pid) or {}
+                except Exception:  # noqa: BLE001
+                    continue
+                for st in plan.get("stages", []):
+                    t = str(st.get("title") or "").strip().lower()
+                    if len(t) >= 4 and t in text:
+                        stage_hits.append((pid, st))
+        for pid, st in stage_hits[:3]:
+            add("stage", f"{visible.get(pid, '')} · {st.get('seq')}단계 {st.get('title')}",
+                {"route": "project", "project_id": pid, "tab": "plan", "highlight_id": f"plan-stage-{st['stage_id']}"})
+        # 2) 과제 (단계로 이미 연결한 과제는 계획 탭 링크가 있으니 건너뛴다)
+        linked = {pid for pid, _ in stage_hits[:3]}
+        for pid in named + ([cur_pid] if cur_pid and cur_pid not in named else []):
+            if pid in linked:
+                continue
+            tab = "spec" if any(k in msg for k in ("산출물", "입력", "목표", "ppt", "도면", "회로")) else (
+                "brief" if "개요" in msg else "plan")
+            label = {"spec": "목표 · 입력자료 · 산출물", "brief": "개요 · 근거", "plan": "과제 계획"}[tab]
+            add("project", f"{visible[pid]} · {label}", {"route": "project", "project_id": pid, "tab": tab})
+        # 3) 협조 요청 (내가 받거나 보낸 것)
+        collab = getattr(self.engine, "collab", None)
+        if collab is not None and ctx.email:
+            try:
+                items = collab.list_collabs(involving_email=ctx.email, include_closed=False, limit=20)
+            except Exception:  # noqa: BLE001
+                items = []
+            ask_collab = any(k in msg for k in ("협조", "협업", "요청", "멘션", "부탁"))
+            for c in items:
+                if c["project_id"] not in visible:
+                    continue
+                t = str(c.get("title") or "").strip().lower()
+                if (len(t) >= 4 and t in text) or ask_collab:
+                    add("collab", f"협조 요청 · {c['title']} ({c.get('status_label', '')})",
+                        {"route": "project", "project_id": c["project_id"], "tab": "plan", "highlight_id": f"collab-{c['id']}"})
+        # 4) 긴급업무
+        try:
+            for ut in self.engine.urgent.list(include_done=False, limit=12):
+                t = str(ut.get("title") or "").strip().lower()
+                if (len(t) >= 4 and t in text) or ("긴급" in msg and len(out) < limit):
+                    add("urgent", f"긴급업무 · {ut.get('title')}", {"route": "urgent", "highlight_id": ut["id"]})
+        except Exception:  # noqa: BLE001
+            pass
+        return out
+
+    async def _chat(self, ctx: CopilotCtx, message: str, *, view: Optional[dict[str, Any]] = None,
+                    history: Optional[list[dict[str, Any]]] = None, session_id: str = "") -> AsyncIterator[dict[str, Any]]:
         view = dict(view or {})
         message = (message or "").strip()[:2000]
         started = time.monotonic()
@@ -877,39 +977,6 @@ class Copilot:
         if not streamed_any:
             async for ev in self._fallback(ctx, message, view, blocked, sources, followups, used_tools):
                 yield ev
-        # Engine 3.4.0: 대화·질문에 언급된 과제/긴급업무 바로가기 딥링크 자동 부착
-        seen_links = {(s.get("link", {}).get("route"), s.get("link", {}).get("project_id"), s.get("link", {}).get("highlight_id")) for s in sources}
-        text_probe = (message or "").lower()
-        for p in ctx.projects[:12]:
-            pname = str(p.get("project_name") or "").strip()
-            pid_p = str(p.get("project_id") or "")
-            if not pid_p or not pname:
-                continue
-            tokens = [w for w in re.split(r"\s+", pname.lower()) if len(w) >= 2]
-            if pname.lower() in text_probe or any(w in text_probe for w in tokens[:3]) or (len(ctx.projects) == 1 and any(k in text_probe for k in ("과제", "단계", "할 일", "일정", "남은", "진행", "개요", "산출물"))):
-                key_l = ("project", pid_p, "")
-                if key_l not in seen_links:
-                    seen_links.add(key_l)
-                    tab_hint = "spec" if any(k in text_probe for k in ("산출물", "스펙", "입력", "목표", "ppt")) else ("brief" if "개요" in text_probe else "plan")
-                    sources.append({
-                        "kind": "project",
-                        "title": f"{pname} · {'목표·산출물' if tab_hint == 'spec' else ('개요·근거' if tab_hint == 'brief' else '과제 계획')} 바로가기",
-                        "link": {"route": "project", "project_id": pid_p, "tab": tab_hint},
-                    })
-        try:
-            for ut in self.engine.urgent.list(include_done=False, limit=6):
-                ut_title = str(ut.get("title") or "")
-                if ut_title and (ut_title.lower() in text_probe or "긴급" in text_probe):
-                    key_u = ("urgent", "", ut["id"])
-                    if key_u not in seen_links:
-                        seen_links.add(key_u)
-                        sources.append({
-                            "kind": "urgent",
-                            "title": f"#긴급업무 · {ut_title} 바로가기",
-                            "link": {"route": "urgent", "highlight_id": ut["id"]},
-                        })
-        except Exception:  # noqa: BLE001
-            pass
         elapsed = int((time.monotonic() - started) * 1000)
         if not followups:
             followups = _default_followups(view, used_tools)

@@ -38,11 +38,12 @@ export function TrackStepper({ flow, selected, onSelect }: { flow: Flow | null; 
   );
 }
 
-function Section({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+function Section({ n, title, children, changed = false }: { n: number; title: string; children: ReactNode; changed?: boolean }) {
   return (
-    <section className="border-t border-line py-4 first:border-t-0 first:pt-0">
+    <section className={`border-t border-line py-4 first:border-t-0 first:pt-0 ${changed ? "brief-changed" : ""}`}>
       <h3 className="mb-2 flex items-baseline gap-2 text-xs font-semibold text-zinc-200">
         <span className="num text-zinc-400">{n}.</span>{title}
+        {changed && <span className="rounded-full border border-brand/40 bg-brand/10 px-1.5 text-meta font-medium text-brand-ink">방금 바뀜</span>}
       </h3>
       <div className="space-y-2 text-sm text-zinc-300">{children}</div>
     </section>
@@ -59,13 +60,21 @@ function Chips({ label, items }: { label: string; items?: string[] }) {
   );
 }
 
-/** 프로젝트 개요서 (필요성·배경·문헌근거 / 기술·재료·장비 / 작업·일정 / 추천 트랙) */
-export function BriefView({ brief, tracks }: { brief: Brief; tracks: TrackInfo[] }) {
+/** 프로젝트 개요서 (목적 · 최종 산출물 / 필요성·배경·문헌근거 / 기술·재료·장비 / 작업·일정 / 추천 트랙)
+ *  3.5.0: changed = 방금 AI가 고친 항목 key → 해당 구역에 「방금 바뀜」 표시. 목적 · 최종 산출물도 보여 준다. */
+export function BriefView({ brief, tracks, changed = [] }: { brief: Brief; tracks: TrackInfo[]; changed?: string[] }) {
   const rec = tracks.find((t) => t.track_type === brief.recommended_track);
   const weeks = Math.max(brief.total_weeks ?? 0, ...(brief.work_packages ?? []).map((w) => (w.start_week ?? 1) + (w.duration_weeks ?? 1) - 1), 1);
+  const hit = (...keys: string[]) => keys.some((k) => changed.includes(k));
   return (
     <div>
-      <Section n={1} title="과제 필요성 · 배경 · 1차 문헌 근거">
+      {(brief.purpose || brief.final_deliverable) && (
+        <Section n={0} title="목적 · 최종 산출물" changed={hit("purpose", "final_deliverable", "title")}>
+          {brief.purpose && <p><span className="text-zinc-400">목적 </span>{brief.purpose}</p>}
+          {brief.final_deliverable && <p><span className="text-zinc-400">최종 산출물 </span>{brief.final_deliverable}</p>}
+        </Section>
+      )}
+      <Section n={1} title="과제 필요성 · 배경 · 1차 문헌 근거" changed={hit("necessity", "background", "evidence")}>
         {brief.necessity && <p><span className="text-zinc-400">필요성 </span>{brief.necessity}</p>}
         {brief.background && <p><span className="text-zinc-400">배경 </span>{brief.background}</p>}
         {!!brief.evidence?.length && (
@@ -79,12 +88,12 @@ export function BriefView({ brief, tracks }: { brief: Brief; tracks: TrackInfo[]
           </ul>
         )}
       </Section>
-      <Section n={2} title="필요 핵심 기술 · 재료/부품 · 계측장비">
+      <Section n={2} title="필요 핵심 기술 · 재료/부품 · 계측장비" changed={hit("core_technologies", "materials_parts", "equipment")}>
         <Chips label="핵심 기술" items={brief.core_technologies} />
         <Chips label="재료/부품" items={brief.materials_parts} />
         <Chips label="계측장비" items={brief.equipment} />
       </Section>
-      <Section n={3} title={`세부 수행 작업 & 개략 일정 (총 ${brief.total_weeks ?? "?"}주)`}>
+      <Section n={3} title={`세부 수행 작업 & 개략 일정 (총 ${brief.total_weeks ?? "?"}주)`} changed={hit("work_packages", "total_weeks")}>
         <div className="space-y-1">
           {(brief.work_packages ?? []).map((w, i) => {
             const start = Math.max(1, w.start_week ?? 1);
@@ -104,7 +113,7 @@ export function BriefView({ brief, tracks }: { brief: Brief; tracks: TrackInfo[]
           })}
         </div>
       </Section>
-      <Section n={4} title="추천 과제 트랙">
+      <Section n={4} title="추천 과제 트랙" changed={hit("recommended_track", "track_reason", "skippable", "open_questions")}>
         <p className="text-zinc-100"><TrackLabel type={brief.recommended_track} name={rec?.name ?? brief.recommended_track} /></p>
         {rec && <p className="text-xs text-zinc-400">단계: {rec.stages.map((s) => s.label).join(" → ")}</p>}
         {brief.track_reason && <p className="text-xs">{brief.track_reason}</p>}

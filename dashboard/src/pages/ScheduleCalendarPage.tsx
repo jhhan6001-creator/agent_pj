@@ -326,7 +326,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
               <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1.5">
                 <dt className="text-zinc-400">등록</dt>
                 <dd className="text-zinc-200">{sp.created_by ? <>{personName(people, sp.created_by)} <span className="mono text-xs text-zinc-400">{stampText(sp.created_at)}</span></>
-                  : <span className="text-zinc-400">{sp.source === "manual" ? "작성자 기록 없음 (이전 데이터)" : sp.source === "slack_extracted" ? "Slack 대화에서 자동 추출" : "AI 자동 감지"} <span className="mono text-xs">{stampText(sp.created_at)}</span></span>}</dd>
+                  : <span className="text-zinc-400">{sp.source === "manual" ? "작성자 기록 없음 (이전 데이터)" : sp.source === "collab" ? "협조 요청 합의로 자동 등록" : sp.source === "slack_extracted" ? "Slack 대화에서 자동 추출" : "AI 자동 감지"} <span className="mono text-xs">{stampText(sp.created_at)}</span></span>}</dd>
                 {sp.updated_by && <><dt className="text-zinc-400">마지막 수정</dt><dd className="text-zinc-200">{personName(people, sp.updated_by)} <span className="mono text-xs text-zinc-400">{stampText(sp.updated_at)}</span></dd></>}
               </dl>
             </section>}

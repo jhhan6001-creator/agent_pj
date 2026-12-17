@@ -20,7 +20,8 @@ FOCUS_LIMIT = 5
 PROJECT_LIMIT = 6
 
 # 같은 순위 안에서는 기한이 이른 것 먼저
-_RANK = {"gate": 0, "urgent": 1, "overdue": 2, "stage_blocked": 3, "stage": 4, "due_today": 5, "bottleneck": 6}
+_RANK = {"gate": 0, "collab_ask": 1, "urgent": 1, "overdue": 2, "stage_blocked": 3, "stage": 4, "collab": 4,
+         "due_today": 5, "bottleneck": 6}
 
 COMMAND_CHIPS = [
     {"id": "today", "label": "오늘 할 일 정리", "prompt": "오늘 내가 할 일과 마감 · 병목을 우선순위대로 정리해줘"},
@@ -172,6 +173,40 @@ def build_morning_desk(engine: Any, *, email: str, role: str, can: Callable[[str
                           "actions": [{"kind": "open", "label": "검토하러 가기", "prompt": ""}],
                           "ref": {"gate_kind": g["gate_kind"]}})
 
+    # ---- 4-b. 3.5.0 협조 요청: 내 차례인 요청(수락 · 조율 답) + 내가 맡기로 한 협업(진행 중)
+    collab_store = getattr(engine, "collab", None)
+    collab_items: list[dict[str, Any]] = []
+    if collab_store is not None and email:
+        try:
+            collab_items = [c for c in collab_store.list_collabs(involving_email=email, include_closed=False, limit=30)
+                            if visible(c["project_id"])]
+        except Exception:  # noqa: BLE001
+            collab_items = []
+    collab_ids_in_milestones: set[str] = set()
+    for c in collab_items:
+        mine_assignee = (c["assignee_email"] or "").lower() == email
+        mine_requester = (c["requester_email"] or "").lower() == email
+        due_label = engine.daily._d_label(c["due_date"], _today())[0] if c.get("due_date") else "기한 미정"
+        if (c["status"] == "pending" and mine_assignee) or (c["status"] == "discussing" and mine_requester):
+            ask = "수락 · 조율 · 거절을 골라 주세요" if mine_assignee else f"{c['assignee_name']}님의 조율 제안에 답해 주세요"
+            focus.append({"id": f"collab:{c['id']}", "kind": "collab_ask", "title": f"[협조 요청] {c['title']}",
+                          "project_id": c["project_id"], "project_name": c["project_name"], "due_date": c["due_date"],
+                          "d_label": due_label, "why": ask, "handoff": None,
+                          "actions": [{"kind": "open", "label": "협조 요청 보기", "prompt": ""}],
+                          "ref": {"collab_id": c["id"], "waiting_on": c["waiting_on"]}})
+        elif c["status"] == "accepted" and mine_assignee:
+            if c.get("linked_milestone_id"):
+                collab_ids_in_milestones.add(c["linked_milestone_id"])
+            focus.append({"id": f"collab:{c['id']}", "kind": "collab", "title": f"[협업] {c['title']}",
+                          "project_id": c["project_id"], "project_name": c["project_name"], "due_date": c["due_date"],
+                          "d_label": due_label, "why": f"{c['requester_name']}님 요청 · 수락한 협업", "handoff": None,
+                          "actions": ai_actions(c["title"], project_name=c["project_name"], default="report")
+                          + [{"kind": "open", "label": "협조 요청 보기", "prompt": ""}],
+                          "ref": {"collab_id": c["id"], "item_id": c.get("linked_milestone_id", "")}})
+    if collab_ids_in_milestones:  # 같은 협업이 「지연 · 오늘 마감」 일정 카드로 두 번 나오지 않게
+        focus = [f for f in focus if not (f["kind"] in ("overdue", "due_today")
+                                           and f.get("ref", {}).get("item_id") in collab_ids_in_milestones)]
+
     # ---- 5. 내 담당 병목 (일정 보기 권한)
     if can("view_milestones_meetings"):
         for b in briefing.get("bottlenecks", []):
@@ -234,16 +269,10 @@ def build_morning_desk(engine: Any, *, email: str, role: str, can: Callable[[str
         projects.append(card)
 
     my_jobs = list(jobs or [])
-    my_collabs: list[dict[str, Any]] = []
-    collab_store = getattr(engine, "collab", None)
-    if collab_store is not None and email:
-        try:
-            my_collabs = [
-                c for c in collab_store.list_collabs(assignee_email=email, include_closed=False, limit=10)
-                if c["status"] in ("pending", "discussing")
-            ]
-        except Exception:  # noqa: BLE001
-            my_collabs = []
+    # 내 차례인 협조 요청 (받은 요청 수락 대기 · 보낸 요청 조율 답 대기)
+    my_collabs = [c for c in collab_items
+                  if (c["status"] == "pending" and (c["assignee_email"] or "").lower() == email)
+                  or (c["status"] == "discussing" and (c["requester_email"] or "").lower() == email)][:10]
     return {
         "date": briefing.get("date", ""),
         "user": briefing.get("user", {}),

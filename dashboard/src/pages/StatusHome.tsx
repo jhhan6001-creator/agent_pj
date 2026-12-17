@@ -402,7 +402,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
       {can("run_commands") && (
         <div className="panel flex min-h-[3.8rem] items-center gap-3 px-5 py-3">
           <span className="eyebrow shrink-0">웹 지시</span>
-          <input className="input h-9 flex-1 py-0" placeholder="Slack 없이 새 과제 지시 (예: 저출력 RF 리프팅 디바이스 PoC 제안서 만들어줘)"
+          <input className="input h-9 flex-1 py-0" placeholder="Slack 없이 새 과제 지시 (예: 저출력 RF 리프팅 디바이스 시제품 제안서 만들어줘)"
             value={msg} onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") start(); }} aria-label="웹 지시" />
           <button className="btn-primary h-9 py-0" disabled={!msg.trim()} onClick={start}>지시</button>
         </div>

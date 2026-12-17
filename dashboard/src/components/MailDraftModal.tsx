@@ -48,7 +48,8 @@ export default function MailDraftModal({
     api.mailAccount().then((acc) => {
       setAccount(acc);
       setMailEmail(acc.mail_email || "");
-      setShowSetup(!acc.verified);
+      // 3.5.0: 연결 안 됐으면 설정 폼을 바로 펼치지 않고 「내 설정」 안내를 먼저 보여 준다
+      setShowSetup(false);
     }).catch(() => undefined);
     api.mailContacts().then((r) => setContacts(r.items || [])).catch(() => undefined);
 
@@ -250,6 +251,14 @@ export default function MailDraftModal({
 
         {/* 본문 */}
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
+          {/* 3.5.0: 계정 · 서명 · 주소록은 「내 설정」에서 미리 맞춰 두는 것이 기본. 여기서는 급할 때만 연결한다 */}
+          {account && !account.verified && !showSetup && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-400/30 bg-amber-400/[0.05] px-3.5 py-2.5 text-xs text-zinc-300">
+              <span className="min-w-0 flex-1 break-keep">회사 메일이 아직 연결되지 않았습니다. 「내 설정」에서 계정 · 서명 · 주소록을 한 번 맞춰 두면 다음부터는 바로 씁니다.</span>
+              <button type="button" className="btn-primary rounded-lg py-1 text-xs" onClick={() => { onClose(); location.hash = "settings"; }}>내 설정 열기</button>
+              <button type="button" className="btn-ghost rounded-lg py-1 text-xs" onClick={() => setShowSetup(true)}>여기서 바로 연결</button>
+            </div>
+          )}
           {/* 메일 계정 암호화 연결 패널 */}
           {showSetup && (
             <div className="space-y-2.5 rounded-xl border border-brand/35 bg-[#0A0E14] p-3.5 text-xs">

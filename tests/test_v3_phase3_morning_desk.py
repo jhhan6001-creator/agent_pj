@@ -55,7 +55,7 @@ def test_versions_320_connect_unchanged():
     py = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     ver = lambda s: tuple(int(x) for x in s.split("."))  # noqa: E731
     # 3.3.0 부터는 3.2.0 이상 · 동기만 본다 (현재 버전은 test_v33_copilot_desk 가 고정)
-    assert ver(v["engine"]) >= (3, 2, 0) and v["connect"] == "0.10.4"  # 설치본 교체 없이 서버만 바뀐다
+    assert ver(v["engine"]) >= (3, 2, 0) and tuple(map(int, v["connect"].split("."))) >= (0, 10, 4)  # 설치본 교체 없이 서버만 바뀐다
     assert ver(v["platform"]) >= (3, 2, 0)
     assert v["platform"] == pkg["version"] == lock["version"] == lock["packages"][""]["version"] == py["project"]["version"]
     for doc in ("CHANGELOG_ENGINE.md", "CHANGELOG_PLATFORM.md"):
