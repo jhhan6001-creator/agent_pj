@@ -180,7 +180,7 @@ export interface IdeaRoom { notes: IdeaNote[]; drafts: IdeaDraft[]; my_llm: MyLl
 export interface BusEvent {
   type: "execution" | "progress" | "result" | "project" | "rules" | "rag" | "hello" | "audit"
     | "team_activity" | "milestones" | "permissions" | "cost_limit" | "bottleneck" | "worker" | "idea" | "personal_ai" | "urgent_tasks"
-    | "notify";
+    | "notify" | "bg_job";
   project_id?: string;
   message?: string;
   kind?: string;
@@ -834,6 +834,33 @@ export type PlanDraftEvent =
   | { event: "error"; data: { message: string; status: number } };
 export interface MyPlanStage extends PlanStage { project_id: string; project_name: string; version: number; plan_status: PlanStatus; final_deliverable: string }
 
+// ---------------------------------------------------------------- 3.2.0 출근 첫 화면 「내 업무 데스크」 · 내 백그라운드 AI 작업함
+export type DeskActionKind = "research" | "report" | "mail" | "handoff" | "open";
+export interface DeskAction { kind: DeskActionKind; label: string; prompt: string }
+export type DeskFocusKind = "gate" | "urgent" | "overdue" | "stage_blocked" | "stage" | "due_today" | "bottleneck";
+export interface DeskHandoff { text: string; to_stage: string; to_name: string; final: boolean }
+export interface DeskFocusCard {
+  id: string; kind: DeskFocusKind; title: string; project_id: string; project_name: string; due_date: string; d_label: string;
+  why: string; handoff: DeskHandoff | null; actions: DeskAction[]; ref: Record<string, any>;
+}
+export interface DeskCommand { id: string; label: string; prompt: string }
+export interface DeskProjectStage { stage_id: string; seq: number; title: string; status: PlanStageStatus; mine: boolean; is_current: boolean }
+export interface DeskProjectCard {
+  project_id: string; project_name: string; lifecycle_stage: string; has_plan: boolean;
+  agreed?: boolean; version?: number; final_deliverable?: string; deliverable_kind?: string;
+  total?: number; done?: number; position?: number; current_stage_id?: string; stages?: DeskProjectStage[];
+}
+export type BgJobStatus = "running" | "done" | "failed";
+export interface BackgroundJob {
+  job_id: string; project_id: string; title: string; kind: string; status: BgJobStatus; thread_id: string; source: string;
+  message: string; started_at: string; finished_at: string;
+}
+export interface MorningDesk {
+  date: string; user: { email?: string; name?: string; discipline?: string; role?: string };
+  focus: DeskFocusCard[]; focus_total: number; commands: DeskCommand[]; projects: DeskProjectCard[]; projects_total: number;
+  jobs: BackgroundJob[]; jobs_running: number; counts: Record<string, number>; is_lead: boolean; elapsed_ms: number;
+}
+
 export const DISCIPLINE_LABEL: Record<string, string> = { lead: "팀장", planner: "기획", hw: "회로", fw: "펌웨어", me: "기구" };
 export const DISCIPLINE_COLOR: Record<string, string> = {
   // v0.7: 직군 색 배지 대신 단색 (Anti-Slop)
@@ -1126,6 +1153,9 @@ export const api = {
     req<PlanResponse & { resolved: number; summary: string }>("POST", `/api/projects/${enc(projectId)}/plan/ai-revise`, { instruction }),
   planLock: (projectId: string, base = "") => req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/lock`, { base }),
   myPlanStages: () => req<{ stages: MyPlanStage[] }>("GET", "/api/me/plan-stages"),
+  // 3.2.0 내 업무 데스크 · 내 백그라운드 AI 작업함
+  morningDesk: () => req<MorningDesk>("GET", "/api/me/morning-desk"),
+  myJobs: (limit = 20) => req<{ jobs: BackgroundJob[]; running: number }>("GET", `/api/me/jobs?limit=${limit}`),
   promoteDraft: (projectId: string) => req<PromoteDraft>("GET", `/api/projects/${enc(projectId)}/promote-draft`),
   generateDraft: (projectId: string) => req<PromoteDraft>("POST", `/api/projects/${enc(projectId)}/promote-draft`),
   // Platform 1.7.0

@@ -1,0 +1,63 @@
+// Platform 3.2.0 · RD-AX 3.0 Phase 3: 내 백그라운드 AI 작업함
+//  · 코파일럿 · 데스크 · 과제 지시로 시켜 둔 조사 · 보고서 · PPT 작업을 진행 중 먼저 보여 준다 (본인 작업만)
+//  · 실시간: 서버의 bg_job 이벤트(요청자 본인 화면에만) → lib/bgJobs 저장소. 끝나면 App 이 알림을 띄운다
+//  · 결과 열기: 그 과제 「진행 흐름」 탭으로 바로 간다
+import { CheckCircle2, ChevronRight, Loader2, XCircle } from "lucide-react";
+import type { BackgroundJob } from "../api/client";
+import { JOB_KIND_LABEL, useBgJobs } from "../lib/bgJobs";
+import { requestProjectTab } from "../lib/copilotBus";
+
+function since(iso: string): string {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return "";
+  const min = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (min < 1) return "방금";
+  if (min < 60) return `${min}분 전`;
+  const h = Math.round(min / 60);
+  return h < 24 ? `${h}시간 전` : `${Math.round(h / 24)}일 전`;
+}
+
+export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }: {
+  onOpen: (projectId: string) => void; mobile?: boolean; limit?: number;
+}) {
+  const jobs = useBgJobs();
+  const shown = jobs.slice(0, limit);
+  const running = jobs.filter((j) => j.status === "running").length;
+  const open = (j: BackgroundJob) => {
+    if (!j.project_id) return;
+    requestProjectTab(j.project_id, "flow");
+    onOpen(j.project_id);
+  };
+  return (
+    <div className={`panel ${mobile ? "p-4" : "p-5"}`} data-desk="jobs" aria-live="polite">
+      <div className="mb-2.5 flex items-baseline justify-between gap-2">
+        <h2 className="text-base font-bold text-zinc-50">내 백그라운드 AI 작업함</h2>
+        <span className="text-xs text-zinc-400">{running ? `진행 중 ${running}건` : "진행 중인 작업 없음"}</span>
+      </div>
+      {shown.length === 0 ? (
+        <p className="text-sm text-zinc-400">코파일럿이나 위 버튼으로 시킨 조사 · 보고서 · PPT 작업이 여기에 모입니다.</p>
+      ) : (
+        <ul className="divide-y divide-white/[0.06]">
+          {shown.map((j) => (
+            <li key={j.job_id}>
+              <button type="button" disabled={!j.project_id} onClick={() => open(j)}
+                className="flex w-full items-center gap-3 py-2.5 text-left disabled:cursor-default">
+                {j.status === "running" ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand" aria-label="진행 중" />
+                  : j.status === "done" ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-label="완료" />
+                  : <XCircle className="h-4 w-4 shrink-0 text-rose-400" aria-label="실패" />}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm text-zinc-100">{j.title}</span>
+                  <span className="block truncate text-xs text-zinc-400">
+                    {JOB_KIND_LABEL[j.kind] ?? "AI 작업"} · {j.status === "running" ? `${since(j.started_at)} 시작` : `${since(j.finished_at)} ${j.status === "done" ? "완료" : "실패"}`}
+                    {j.status !== "running" && j.message ? ` · ${j.message}` : ""}
+                  </span>
+                </span>
+                {j.project_id && <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

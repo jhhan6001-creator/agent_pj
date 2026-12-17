@@ -1,5 +1,16 @@
 # RD-AX Platform 변경 이력
 
+## 3.2.0 · 첫 화면 「내 업무 데스크」 · 내 백그라운드 AI 작업함
+
+Engine 3.2.0과 함께 배포한다. Connect 0.10.4 유지. 근거: `RD_AX_V3_REDESIGN_PROMPT.md` Phase 3. Platform 3.1.0(PR #68) 위에 쌓는다.
+
+- **첫 화면 전환 (`pages/StatusHome.tsx`)**: 현황 홈 위에 「내 업무 데스크」(기본) | 「팀 전체 현황」 세그먼트 탭. 마지막 선택을 이 브라우저에 기억한다(`rdax.homeTab`). 팀 전체 현황은 종전 화면(주의 목록 · 오늘 할 일 · KPI · 과제 표 · 아이디어방 · 팀 활동 · 라이브 오피스 · 웹 지시) 그대로다. 모바일 「오늘」에도 같은 탭을 두고, 「팀 현황」은 종전 모바일 오늘 화면이다.
+- **내 업무 데스크 (새 `components/MorningDesk.tsx`)**: 집중 바통 카드(종류 · 무엇 · 과제 · 기한 · 이유 · 「끝내면 → …」 · AI 버튼), AI에게 바로 시키기(한 줄 입력 + 원탭 칩), 내 과제 GPS 카드(최종 산출물 · 단계 막대 — 완료 · 현재 · 막힘 · 내 단계 테두리, 누르면 그 과제 「과제 계획」 탭), 작업함. 「완료 & 바통 넘기기」는 한 번 더 눌러야 실행된다. 1분마다, 그리고 실시간 알림이 오면 다시 읽는다.
+- **작업함 (새 `components/BackgroundJobTray.tsx` · `lib/bgJobs.ts`)**: 진행 중 먼저 · 최신순, 종류 · 시작/완료 시각. 누르면 그 과제 「진행 흐름」 탭. `bg_job` 이벤트로 바로 바뀌고, 끝나면 알림(완료 · 실패)을 띄운다(`App.tsx`). 이 이벤트는 과제 목록을 다시 불러오지 않는다(`lib/mobileToday.ts`).
+- **코파일럿 직결 (`lib/copilotBus.ts` `askCopilot` · `GlobalCopilot.tsx`)**: 데스크의 칩 · 카드 버튼 · 입력이 코파일럿을 열고 문장을 바로 보낸다. 「빠른 조사: 」처럼 콜론으로 끝나면 입력창에 채워 이어 쓰게 한다. 코파일럿이 답하는 중이면 보내지 않고 입력창에 채운다.
+- **API 클라이언트 (`api/client.ts`)**: `morningDesk` · `myJobs` 와 데스크 · 작업 타입, 이벤트 종류 `bg_job`.
+- **기존 테스트 조정**: `tests/test_v3_phase2_plan_gps.py::test_versions_310`의 3.1.0 고정 단정을 3.1.0 이상 · 동기 단정으로 바꿨다(새 `tests/test_v3_phase3_morning_desk.py`가 3.2.0 을 본다).
+
 ## 3.1.0 · 과제 계획 보드 · GPS 바 · 새 과제 킥오프
 
 Engine 3.1.0과 함께 배포한다. Connect 0.10.4 유지. 근거: `RD_AX_V3_REDESIGN_PROMPT.md` Phase 2. Platform 3.0.0(PR #67) 위에 쌓는다.

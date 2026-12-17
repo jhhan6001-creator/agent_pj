@@ -55,3 +55,22 @@ export function flashHighlight(id: string, waitMs = 3500): void {
   };
   window.setTimeout(tryOnce, 60);
 }
+
+// ---------------------------------------------------------------- 3.2.0 내 업무 데스크 → 코파일럿 직결
+//  · 데스크의 명령 칩 · 카드 AI 버튼은 문장만 코파일럿에 넘긴다. 실행은 코파일럿 도구의 권한 검사 · 확인 버튼을 그대로 거친다
+//  · "빠른 조사: " 처럼 콜론으로 끝나는 문장은 보내지 않고 입력창에 채워 이어 쓰게 한다
+export const COPILOT_ASK_EVENT = "rdax:copilot-ask";
+export interface CopilotAskDetail { prompt: string; send: boolean }
+
+export function askCopilot(prompt: string): void {
+  const p = (prompt || "").trim() ? prompt : "";
+  if (!p || typeof window === "undefined") return;
+  const send = !/:\s*$/.test(p);
+  window.dispatchEvent(new CustomEvent<CopilotAskDetail>(COPILOT_ASK_EVENT, { detail: { prompt: p, send } }));
+}
+
+export function onCopilotAsk(fn: (d: CopilotAskDetail) => void): () => void {
+  const h = (e: Event) => fn((e as CustomEvent<CopilotAskDetail>).detail);
+  window.addEventListener(COPILOT_ASK_EVENT, h);
+  return () => window.removeEventListener(COPILOT_ASK_EVENT, h);
+}

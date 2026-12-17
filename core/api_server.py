@@ -39,6 +39,7 @@ from .blackboard import safe_name
 from .project_names import display_name, looks_like_id
 from .connect_devices import install_connect_routes
 from .annual_plan import build_annual
+from .morning_desk import build_morning_desk
 from .ui_prefs import install_ui_prefs_routes
 from .config import PROJECT_ROOT
 from .db_utils import is_test_env
@@ -826,16 +827,21 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             except Exception:  # noqa: BLE001
                 log.warning("Slack 결과 전송 실패", exc_info=True)
 
-    async def run_job(project_id: str, thread_id: str, label: str, fn: Any) -> None:
+    async def run_job(project_id: str, thread_id: str, label: str, fn: Any, job_id: str = "") -> None:
         slack = slack_for(project_id, thread_id)
         progress = slack.progress_for(project_id, thread_id) if slack else None
         try:
             result = await fn(progress)
         except Exception as exc:  # noqa: BLE001
             log.exception("%s 실패", label)
+            if job_id:
+                engine.bgjobs.finish(job_id, ok=False, message=f"{label} 실패")
             engine.events.broadcast({"type": "result", "project_id": project_id, "kind": "error",
                                      "message": f"❌ {label} 실패: {exc}"})
             return
+        if job_id:  # Engine 3.2.0: 내 백그라운드 작업함 완료 표시
+            kind = str(getattr(result, "kind", "") or "")
+            engine.bgjobs.finish(job_id, ok=kind != "error", message=str(getattr(result, "message", "") or "")[:300])
         await finish(project_id, thread_id, result, slack)
 
     def project_or_404(project_id: str) -> Any:
@@ -939,7 +945,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return start_web_command(request, project_id, body.message, body.project_name or "")
 
     def start_web_command(request: Request, project_id: str, message: str, project_name: str = "",
-                          label: str = "지시 실행", audit_kind: str = "지시") -> dict[str, Any]:
+                          label: str = "지시 실행", audit_kind: str = "지시", job_title: str = "",
+                          job_kind: str = "") -> dict[str, Any]:
         """대시보드 지시 공통 경로 (과제 지시 · Engine 3.0.0 코파일럿 작업 위임)."""
         if engine.is_busy(project_id):
             raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
@@ -953,8 +960,12 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                               actor=Actor(id="web_lead", name=_web_actor_name(request), role="lead"),
                               message=message)
         audit(request, audit_kind, project_id, message[:80])
-        spawn(run_job(project_id, thread_id, label, lambda progress: engine.handle_event(event, progress)))
-        return {"status": "started", "thread_id": thread_id}
+        job = engine.bgjobs.start(owner=identity(ctx_of(request)), project_id=project_id,
+                                  title=job_title or message[:60], kind=job_kind, thread_id=thread_id,
+                                  source=_web_source(request))
+        spawn(run_job(project_id, thread_id, label, lambda progress: engine.handle_event(event, progress),
+                      job_id=job["job_id"]))
+        return {"status": "started", "thread_id": thread_id, "job_id": job["job_id"]}
 
     @app.get("/api/projects/{project_id}/pipeline")
     async def pipeline(project_id: str, request: Request, run_id: Optional[str] = None) -> dict[str, Any]:
@@ -3137,6 +3148,27 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(403, "비활성화된 계정입니다.")
         email = identity(ctx)
         return engine.daily.build_daily_briefing(email=email)
+
+    # ---- Engine 3.2.0: 출근 첫 화면 「내 업무 데스크」 · 내 백그라운드 AI 작업함 (RD-AX 3.0 Phase 3)
+    @app.get("/api/me/morning-desk")
+    async def my_morning_desk(request: Request) -> dict[str, Any]:
+        """오늘의 집중 바통 Top 5 · 명령 칩 · 내 과제 GPS · 내 작업함을 한 번에 돌려준다 (LLM 호출 없음)."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        email = identity(ctx)
+        jobs = engine.bgjobs.for_owner(email, visible=project_filter(ctx), limit=8)
+        return await asyncio.to_thread(build_morning_desk, engine, email=email, role=ctx.role, can=ctx.can,
+                                       visible=project_filter(ctx), jobs=jobs)
+
+    @app.get("/api/me/jobs")
+    async def my_background_jobs(request: Request, limit: int = 20) -> dict[str, Any]:
+        """내가 건 백그라운드 AI 작업 (진행 중 먼저, 그다음 최신순). 남의 작업은 보이지 않는다."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        jobs = engine.bgjobs.for_owner(identity(ctx), visible=project_filter(ctx), limit=max(1, min(limit, 50)))
+        return {"jobs": jobs, "running": sum(1 for j in jobs if j["status"] == "running")}
 
     @app.post("/api/me/intent/capture", dependencies=[Depends(rate_limited)])
     async def capture_member_intent(body: dict[str, Any], request: Request) -> dict[str, Any]:

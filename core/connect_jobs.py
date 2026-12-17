@@ -6,6 +6,7 @@ import asyncio
 import os
 import re
 import secrets
+import threading
 from threading import RLock
 import time
 from typing import Literal
@@ -34,6 +35,7 @@ PC_RECONNECT_REQUIRED = "@reconnect"
 # Platform 1.17.0 멀티 디바이스: 사용 PC 대신 「켜진 내 기기 자동 배정」. 본인 기기끼리만 고른다.
 AUTO_ROUTE = "@auto"
 QUEUE_POLL_S = 2.0
+LONG_POLL_MAX_S = 25.0  # 3.2.0: PC 롱폴 최대 대기 (Cloudflare 100초 제한보다 충분히 짧게)
 TEAM_PASS_S = 30 * 60
 
 
@@ -200,10 +202,67 @@ class Waiting:
     cancelled: bool = False
 
 
+class Signal:
+    """Engine 3.2.0: 작업 상태가 바뀌면 기다리던 쪽을 바로 깨운다 (0.3초 · 2초 고정 폴링의 지연 제거).
+    동기 경로(스레드풀의 PC 응답 처리)에서 fire() 해도 각 이벤트 루프에 안전하게 전달한다. 시간 초과는 그대로 폴링 대체 역할."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._waiters: set[tuple[asyncio.AbstractEventLoop, asyncio.Event]] = set()
+
+    def fire(self) -> None:
+        with self._lock:
+            waiters = list(self._waiters)
+        for loop, ev in waiters:
+            try:
+                loop.call_soon_threadsafe(ev.set)
+            except RuntimeError:  # 루프가 이미 닫힘
+                pass
+
+    async def wait(self, timeout: float) -> bool:
+        """바뀌면 True, 시간이 다 되면 False."""
+        ev = asyncio.Event()
+        key = (asyncio.get_running_loop(), ev)
+        with self._lock:
+            self._waiters.add(key)
+        try:
+            await asyncio.wait_for(ev.wait(), max(0.0, timeout))
+            return True
+        except asyncio.TimeoutError:
+            return False
+        finally:
+            with self._lock:
+                self._waiters.discard(key)
+
+
+class _Items(dict):
+    """기기별 현재 작업. 넣거나 빼면 Signal 을 울린다."""
+
+    def __init__(self, signal: Signal):
+        super().__init__()
+        self.signal = signal
+
+    def __setitem__(self, key, value):
+        super().__setitem__(key, value)
+        self.signal.fire()
+
+    def __delitem__(self, key):
+        super().__delitem__(key)
+        self.signal.fire()
+
+    def pop(self, key, *default):
+        had = key in self
+        out = super().pop(key, *default)
+        if had:
+            self.signal.fire()
+        return out
+
+
 class Jobs:
     def __init__(self):
         self.lock = RLock()
-        self.items: dict[str, Job] = {}
+        self.signal = Signal()
+        self.items: dict[str, Job] = _Items(self.signal)
 
         self.cooldown: dict[str, float] = {}
         self.waiting: dict[str, "Waiting"] = {}
@@ -436,7 +495,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                     notify_queue(wait, "queued")
                 if time.monotonic() >= wait.deadline:
                     raise LLMError("켜진 내 기기가 없어 보관하던 요청을 마쳤습니다. PC에서 RD-AX Connect를 켠 뒤 다시 요청하세요.")
-                await asyncio.sleep(QUEUE_POLL_S)
+                await jobs.signal.wait(QUEUE_POLL_S)  # 3.2.0: 기기가 비거나 대기가 풀리면 바로 다시 고른다
         finally:
             if wait is not None:
                 with jobs.lock:
@@ -488,7 +547,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         ok = False
         try:
             while True:
-                await asyncio.sleep(0.3)
+                await jobs.signal.wait(0.3)  # 3.2.0: PC 응답(시작 · 완료)이 오면 바로 깬다
                 with jobs.lock:
                     if jobs.current(device) is not job:
                         raise LLMError("PC 요청이 취소되거나 만료되었습니다.")
@@ -728,6 +787,28 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         if (job.ax or job.provider == "claude") and row["version"] != CONNECT:
             raise HTTPException(409, "최신 Connect를 실행하세요.")
 
+    @app.post(pc + "/wait")
+    async def wait_for_job(request: Request, response: Response, timeout: float = 25.0):
+        """Engine 3.2.0 (선택형 롱폴): 이 PC에 새 작업이 생길 때까지 최대 timeout 초(1~25) 붙잡았다가 바로 알린다.
+        ready=true 면 기존 작업 조회(POST jobs)로 받아 간다. 기존 Connect(15초 주기)는 이 주소를 부르지 않아도 그대로 동작한다."""
+        response.headers["Cache-Control"] = "no-store"
+
+        def has_pending() -> tuple[str, bool]:
+            with closing(connect(db)) as conn, jobs.lock:
+                row = identify(conn, request)
+                job = jobs.current(row["id"])
+                return row["id"], bool(job and job.state == "pending")
+
+        _device, ready = await asyncio.to_thread(has_pending)
+        deadline = time.monotonic() + max(1.0, min(float(timeout), LONG_POLL_MAX_S))
+        while not ready:
+            left = deadline - time.monotonic()
+            if left <= 0 or await request.is_disconnected():
+                break
+            await jobs.signal.wait(min(left, 5.0))
+            _device, ready = await asyncio.to_thread(has_pending)
+        return {"ready": ready}
+
     @app.post(pc)
     def pending(request: Request, response: Response, info: ClientInfo | None = None):
         response.headers["Cache-Control"] = "no-store"
@@ -777,6 +858,12 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
 
     @app.post(pc + "/{job_id}")
     def decide(job_id: str, data: Decision, request: Request):
+        try:
+            return _decide(job_id, data, request)
+        finally:
+            jobs.signal.fire()  # 3.2.0: 기다리는 AX 작업을 바로 깨운다
+
+    def _decide(job_id: str, data: Decision, request: Request):
         with closing(connect(db)) as conn, jobs.lock:
             row = identify(conn, request)
             job = jobs.current(row["id"])
