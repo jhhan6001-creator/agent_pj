@@ -38,7 +38,7 @@ def test_versions_2120():
     lock = json.loads((ROOT / "dashboard" / "package-lock.json").read_text(encoding="utf-8"))
     py = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     # Engine 3.0.0 / Platform 3.0.0 부터는 버전 동기만 본다 (현재 버전은 test_v3_phase1_copilot_speed 가 고정)
-    assert v["connect"] == "0.10.4"
+    assert tuple(map(int, v["connect"].split("."))) >= (0, 10, 4)  # 3.5.0: Connect 0.10.5 (내 PC AI 시간 · 답 길이)
     assert v["platform"] == pkg["version"] == lock["version"] == lock["packages"][""]["version"] == py["project"]["version"]
     assert "## 2.12.0" in (ROOT / "docs" / "CHANGELOG_ENGINE.md").read_text(encoding="utf-8")
     assert "## 1.25.0" in (ROOT / "docs" / "CHANGELOG_PLATFORM.md").read_text(encoding="utf-8")

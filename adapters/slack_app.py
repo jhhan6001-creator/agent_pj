@@ -344,6 +344,17 @@ class SlackAdapter:
             pass
         return list(dict.fromkeys(ids))
 
+    async def dm_user(self, slack_user_id: str, text: str) -> bool:
+        """3.5.0: 협조 요청 같은 개인 알림을 그 팀원에게 봇 DM 으로 보낸다 (chat:write). 실패해도 웹 알림은 남는다."""
+        if not slack_user_id:
+            return False
+        try:
+            await self.app.client.chat_postMessage(channel=slack_user_id, text=text)
+            return True
+        except Exception:  # noqa: BLE001
+            log.warning("팀원 DM 실패: %s", slack_user_id, exc_info=True)
+            return False
+
     async def alert_leads(self, project_id: str, thread_id: str, text: str) -> None:
         client = self.app.client
         sent = False

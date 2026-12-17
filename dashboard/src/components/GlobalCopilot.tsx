@@ -40,7 +40,7 @@ interface Msg {
 }
 
 const DOCK_KEY = "rdax.copilotDock";
-const PAGES = new Set(["home", "urgent", "calendar", "research", "improve", "models", "projects", "more"]);
+const PAGES = new Set(["home", "urgent", "calendar", "research", "improve", "models", "projects", "more", "office", "settings"]);
 let seq = 0;
 
 export default function GlobalCopilot({
@@ -480,16 +480,16 @@ export default function GlobalCopilot({
                   <div key={i}>
                     {s.url ? (
                       <a href={s.url} target="_blank" rel="noreferrer noopener"
-                        className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-brand/30 bg-brand/[0.08] px-2.5 py-1 text-xs font-medium text-[#7CEAEF] hover:border-brand hover:bg-brand/15">
+                        className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-brand/30 bg-brand/[0.08] px-2.5 py-1 text-xs font-medium text-brand-ink hover:border-brand hover:bg-brand/15">
                         <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                         <span className="truncate">{s.title || s.url}</span>
                       </a>
                     ) : (
                       <button type="button" onClick={() => s.link && navigate(s.link)}
-                        className="flex w-full items-center gap-1.5 rounded-lg border border-brand/35 bg-brand/[0.08] px-2.5 py-1.5 text-left text-xs font-semibold text-[#7CEAEF] transition-colors hover:border-brand hover:bg-brand/15">
+                        className="flex w-full items-center gap-1.5 rounded-lg border border-brand/35 bg-brand/[0.08] px-2.5 py-1.5 text-left text-xs font-semibold text-brand-ink transition-colors hover:border-brand hover:bg-brand/15">
                         <ArrowRight className="h-3.5 w-3.5 shrink-0" />
                         <span className="min-w-0 flex-1 truncate">{s.title}</span>
-                        <span className="shrink-0 text-[10px] opacity-80">이동</span>
+                        <span className="shrink-0 text-meta opacity-80">이동</span>
                       </button>
                     )}
                   </div>

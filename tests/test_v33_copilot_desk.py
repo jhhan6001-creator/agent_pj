@@ -63,7 +63,7 @@ def test_versions_330():
     pkg = json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))
     lock = json.loads((ROOT / "dashboard" / "package-lock.json").read_text(encoding="utf-8"))
     py = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert v["engine"] >= "3.3.0" and v["platform"] >= "3.3.0" and v["connect"] == "0.10.4"
+    assert v["engine"] >= "3.3.0" and v["platform"] >= "3.3.0" and tuple(map(int, v["connect"].split("."))) >= (0, 10, 4)
     assert pkg["version"] == lock["version"] == lock["packages"][""]["version"] == py["project"]["version"] == v["platform"]
     assert "## 3.3.0" in (ROOT / "docs" / "CHANGELOG_ENGINE.md").read_text(encoding="utf-8")
     assert "## 3.3.0" in (ROOT / "docs" / "CHANGELOG_PLATFORM.md").read_text(encoding="utf-8")
@@ -297,11 +297,12 @@ def test_baton_wording_replaced():
 
 # ---------------------------------------------------------------- 4. 내 업무 데스크
 def test_morning_desk_layout():
+    # 3.5.0: 청록 글자색은 같은 값의 토큰(text-brand-ink = #7CEAEF)으로 바꿨다 (test_platform_1230 토큰 규칙)
     d = read("components/MorningDesk.tsx")
     for s in ('data-desk="hero"', "from-[#0B1218]/90 via-[#0C1017]/95 to-[#090B10]", "border-[#01B2BA]/25",
               "/brand/hero-mesh-dark.webp", "좋은 아침입니다", "오후 업무 화이팅입니다", "오늘도 수고 많으셨습니다",
               "집중 TASK", "진행 과제", "AI 작업", "오늘의 집중 TASK", "w-[3px]", "bg-rose-400", "bg-amber-400",
-              "bg-[#01B2BA]", "text-[15.5px] font-bold text-zinc-50", "bg-[#01B2BA]/10 text-[#7CEAEF]", "완료 시",
+              "bg-[#01B2BA]", "text-[15.5px] font-bold text-zinc-50", "bg-[#01B2BA]/10 text-brand-ink", "완료 시",
               "오늘의 집중 TASK를 모두 확인했습니다", "참여 과제 GPS", "SpotlightCard", "shadow-[0_0_8px_rgba(1,178,186,0.6)]",
               "<BorderBeam", "<BackgroundJobTray", "line-clamp-2 break-keep", "md:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]",
               "한 번 더 누르면 전환합니다", "api.planHandoff(", "askCopilot("):

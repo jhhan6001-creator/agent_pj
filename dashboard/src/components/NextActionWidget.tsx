@@ -102,7 +102,7 @@ export default function NextActionWidget({
         {top && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand/35 bg-gradient-to-r from-brand/14 via-[#0E181D] to-[#101218] px-3.5 py-2 text-xs">
             <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#5EEAD4]" />
-            <span className="font-semibold text-[#7CEAEF]">다음 제안</span>
+            <span className="font-semibold text-brand-ink">다음 제안</span>
             <span className="min-w-0 flex-1 break-keep text-zinc-200">{top.title} — <span className="text-zinc-400">{top.reason}</span></span>
             <button
               type="button"
@@ -139,7 +139,7 @@ export default function NextActionWidget({
           <button
             type="button"
             onClick={() => setMailInit({ context_type: "general", instruction: "" })}
-            className="inline-flex min-h-[32px] items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-semibold text-zinc-200 hover:border-brand/50 hover:text-[#7CEAEF]"
+            className="inline-flex min-h-[32px] items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-semibold text-zinc-200 hover:border-brand/50 hover:text-brand-ink"
           >
             <Mail className="h-3.5 w-3.5 text-[#5EEAD4]" />
             <span>회사 메일 초안</span>

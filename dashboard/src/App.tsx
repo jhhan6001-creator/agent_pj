@@ -15,6 +15,8 @@ const PipelineImprovePage = lazy(() => import("./pages/PipelineImprovePage"));
 const MyAiConnectionPage = lazy(() => import("./pages/MyAiConnectionPage"));
 const ScheduleCalendarPage = lazy(() => import("./pages/ScheduleCalendarPage"));
 const UrgentTasksPage = lazy(() => import("./pages/UrgentTasksPage"));
+const LiveOfficePage = lazy(() => import("./pages/LiveOfficePage"));
+const MySettingsPage = lazy(() => import("./pages/MySettingsPage"));
 const GlobalCopilot = lazy(() => import("./components/GlobalCopilot"));
 import { clean } from "./components/ui";
 import { PageEnter } from "./components/motion";
@@ -104,6 +106,8 @@ export default function App() {
       toast(`${nameOf(e.project_id)}: ${e.message ?? ""}`, ["error", "blocked", "cancelled"].includes(e.kind ?? "") ? "err" : "ok");
     }
     if (e.type === "cost_limit") toast(e.message ?? "일일 비용 한도 초과", "err");
+    // 3.5.0: 나에게만 온 알림 (협조 요청 차례 · AI 계획 재정리 실패 등) — 서버가 본인에게만 보낸다
+    if (e.type === "personal_notice" && e.message) toast(e.message, String(e.message).startsWith("⚠️") ? "err" : "info");
     // 1.21: 저장 · 승인은 끝났지만 Slack 알림 전송이 실패한 경우 (스튜디오의 헌장 카드에서 알림만 재시도)
     if (e.type === "notify" && e.status === "failed") toast(`${nameOf(e.project_id)}: ${e.message ?? "Slack 전송 실패"}`, "err");
     // 1.24.0: 진행 메시지 · 실행 로그마다 목록 전체를 다시 받지 않는다 (진행 표시는 이벤트로 바로 갱신, 목록은 5초에 한 번)
@@ -178,6 +182,8 @@ export default function App() {
       {route.page === "research" && <ResearchDbPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "models" && <MyAiConnectionPage toast={toast} />}
       {route.page === "more" && <MorePage go={go} connected={connected} health={health} />}
+      {route.page === "settings" && <MySettingsPage toast={toast} goModels={() => go({ page: "models" })} />}
+      {route.page === "office" && <LiveOfficePage execs={execs} projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "improve" && <PipelineImprovePage projects={projects} tick={tick} toast={toast} reloadProjects={loadProjects} />}
       {route.page === "project" && (
         <ProjectWorkspace key={route.id} projectId={route.id} project={project} tick={tick} progress={progress}

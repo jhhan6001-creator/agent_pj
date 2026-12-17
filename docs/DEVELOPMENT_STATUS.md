@@ -2,6 +2,16 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+
+## 2026-12-17 KST · Claude Code · 정식 과제 담당 · 협업 흐름 다듬기 (Platform 3.5.0 / Engine 3.5.0 / Connect 0.10.5)
+
+- 기준 `3cb6ee7`(main, PR #71 · Platform 3.4.0), 브랜치 `claude/project-thread-qp0urq`. 근거: 팀장 실사용 피드백 15건(12/17, PM · 협조 요청, 개요 지시 답, 계획 재정렬, 의견 읽음 · 답글 · 팀장 색, AI 초안 → 합의, 쉬운 말, 입력자료, 코파일럿 바로가기, AI 동작 표시, 단계별 AX, 긴급업무 추천, 메일 개인 설정, 라이브 오피스 연결, Planner · Strategist 시간 초과). 결정은 [ADR 018](adr/018-project-dialog-and-collab-negotiation.md).
+- 변경 범위: 새 `core/project_dialog.py`, `core/api_server.py` · `core/plan_architect.py` · `core/collab_requests.py` · `core/intake_brief.py` · `core/engine.py` · `core/llm_clients.py` · `core/connect_jobs.py` · `core/copilot.py` · `core/morning_desk.py` · `core/urgent_tasks.py` · `core/mail_client.py` · `core/ops_store.py` · `adapters/slack_app.py`(`dm_user`), `connect/windows/Connect.cs`, 대시보드 새 `ProjectDialogPanel` · `CollabCard` · `LiveOfficePage` · `MySettingsPage` · `lib/axSupport.ts`와 `PlanReviewBoard` · `ProjectWorkspace` · `ArtifactStudio` · `MorningDesk` · `UrgentTaskPanel` · `GlobalCopilot` · `MailDraftModal` · `MyAiConnectionPage` · `AiPulseBanner` · `Workspace` · `AppShell` · `MobileAppShell` · `MorePage` · `App` · `api/client.ts` · `index.css`. DB는 새 표 2개 · 열 2개 추가만(기존 표 변경 없음). 인증 · 배포 설정 변경 없음.
+- 동작 변화: 개요서 수정 API가 곧바로 `started`를 돌려준다(시험은 `wait=true`). 협조 요청 응답의 `discuss`는 `propose`로 처리하고 요청자 쪽 동의 · 다시 제안 · 취소가 생겼다. 계획 의견 반응은 확인 · 동의만 화면에 둔다(읽음은 자동, 서버의 👀 반응은 그대로 받음). 메일 개인 설정이 내 AI 연결에서 「내 설정」으로 옮겨 갔다. 3.4.0 main 검사 실패(작은 글자 · 청록 hex)를 토큰으로 고쳤고, 같은 값의 토큰을 쓰게 되어 `test_v33_copilot_desk.py` 한 단정을 바꿨다. Connect 번호 고정 단정 5곳은 범위 단정으로 바꿨다.
+- 자동: 루트 `python -m pytest -q` 567 passed(Linux Python 3.13, 새 `tests/test_v35_collab_dialog_links.py` 16개: 협조 요청 조율 · 권한 · 일정, 다시 제안 · 취소, 개요서 수정 → 과제 대화 → 계획 재정렬, 확정 계획 재검토 의견, 작업 중 409, 읽음 표시 · 출처, 담당 보존, 입력자료 상태 · 삭제 권한, 코파일럿 바로가기, 긴급업무 추천, 설정 화면 이동, 내 PC 오류 안내, Connect 한도, 한글 메일 폴더 · HTML 서명, 화면 연결, 단계별 AX 추천). dashboard `npm ci` · `npm run build`(dist 갱신, `index.html` LF). Connect.cs를 Mono `mcs -langversion:5`(Install.cmd와 같은 참조)로 컴파일 성공. 실제 Slack · 메일 발송 · 실제 모델 호출 없음(모의 LLM).
+- 미검증: 실제 화면(PC · 휴대폰)에서 과제 대화 · 협조 카드 · 읽음 표시 배치(이번 작업 환경에서 브라우저 캡처는 하지 않음), 실제 내 PC Codex · Claude Code로 600초 안에 Planner · Strategist 완료 여부와 Windows csc 컴파일 · 트레이 업데이트 0.10.4 → 0.10.5, 실제 이카운트 IMAP의 한글 보낸편지함 이름과 HTML 서명 추출, 실제 Slack DM 알림, 개요서 변경 → AI 재정리의 실모델 품질 · 비용.
+- 다음 행동: 병합 · 배포 후 /health 3.5.0 → PC 트레이 「업데이트 확인」으로 Connect 0.10.5 → 실패했던 과제에서 「이 단계부터 재시도」. 개요 탭 과제 대화에 「목적에 배터리 30일 넣어줘」 → 답과 「방금 바뀜」 · 계획 단계 재정렬 확인. PM 지정 → 팀원에게 협조 요청 → 팀원 계정에서 기한 조율 → PM 동의 → 팀원 달력 · 데스크 확인. 내 설정에서 이카운트 연결 → 서명 불러오기 → 주소록 동기화.
+
 ## 2026-12-17 KST · Antigravity · RD-AX 3.4 실사용 피드백 10종 일괄 반영 (Platform 3.4.0 / Engine 3.4.0)
 
 - 기준 `4ecaac4`(main, Platform 3.3.0 / Engine 3.3.0), 브랜치 `feat/rdax-v34-pm-collab-inputs-mail`.

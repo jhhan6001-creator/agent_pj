@@ -123,9 +123,36 @@ def _detect_revision_targets(feedback: str, plan: TaskPlan, completed: dict[str,
     return [t for t in plan.subtasks if t.agent_id in matched_agents and t.task_id in completed]
 
 
+PERSONAL_PC_ERRORS = (
+    # 3.5.0: 내 PC(Connect) AI 실패는 「예상하지 못한 오류」가 아니라 원인과 다음 행동이 보이게 묶는다.
+    ("제한 시간 안에", "내 PC AI 응답 시간 초과"),
+    ("너무 길어", "내 PC AI 답변 길이 초과"),
+    ("확인할 수 있는 답변을 받지 못했", "내 PC AI 답변 없음"),
+    ("과제 형식으로 읽지 못했", "내 PC AI 답변 형식 오류"),
+    ("chatgpt 구독 로그인", "내 PC AI 로그인 필요"),
+    ("공식 ai 프로그램을 시작하지 못했", "내 PC AI 프로그램 시작 실패"),
+    ("ai 프로그램이 실행을 완료하지 못했", "내 PC AI 실행 실패"),
+    ("pc 요청이 취소되거나 만료", "내 PC AI 요청 만료"),
+    ("이전 pc 요청을 먼저", "내 PC가 다른 요청 처리 중"),
+    ("켜진 내 기기가 없어", "켜진 내 PC 없음"),
+    ("등록 및 온라인 상태", "내 PC 연결 확인 필요"),
+    ("입력 길이(", "내 PC AI 입력 길이 초과"),
+    ("개인 구독 권한이 해제", "내 AI 구독 사용 해제됨"),
+    ("pc에서 확인을 거절", "내 PC에서 실행 거절"),
+)
+
+
+def is_personal_pc_error(error: str) -> bool:
+    e = (error or "").lower()
+    return any(k in e for k, _ in PERSONAL_PC_ERRORS) or "connect" in e and "pc" in e
+
+
 def friendly_error(error: str) -> str:
     """에이전트 실패 원인을 팀원이 이해할 수 있는 한 줄로 바꾼다. (예: 'Gemini API 일시 지연')"""
     e = (error or "").lower()
+    for key, label in PERSONAL_PC_ERRORS:
+        if key in e:
+            return label
     who = ("Gemini" if any(k in e for k in ("gemini", "google", "genai")) else
            "Claude" if any(k in e for k in ("claude", "anthropic")) else
            "OpenAI" if any(k in e for k in ("openai", "gpt")) else "AI")
@@ -370,6 +397,10 @@ class Engine:
 
         self.bgjobs = BackgroundJobs(notify=self.events.broadcast)
         self.collab = CollabAndInputsStore(self)
+        # Platform 3.5.0: 개요 탭 「과제 대화」 기록 (지시 ↔ AI 답 · 질문 · 실패를 새로 고쳐도 남게)
+        from .project_dialog import ProjectDialog
+
+        self.dialog = ProjectDialog(settings.db_path)
         self.runner.memory_fn = self.memory.build_context_block
         self.runner.plan_gps_fn = self.plan_gps_text
         self.runner.ontology_sink = self._sync_schematic_to_ontology
@@ -531,6 +562,11 @@ class Engine:
 
     async def close(self) -> None:
         await self.drain_background(timeout=5.0)
+        if getattr(self, "dialog", None) is not None:
+            try:
+                self.dialog.close()
+            except Exception:  # noqa: BLE001
+                pass
         if getattr(self, "monitor", None) is not None:
             try:
                 self.monitor.flush_all()
@@ -937,7 +973,7 @@ class Engine:
                     charter[key] = value
             project.charter = project.charter.model_validate(charter)
             self.bb.save_project(project)
-            self.events.broadcast({"type": "project", "project_id": project_id, "message": "PoC 헌장 수정"})
+            self.events.broadcast({"type": "project", "project_id": project_id, "message": "과제 핵심 목표 수정"})
             return before, project.charter
 
     async def rerun_task(self, project_id: str, run_id: str, task_id: str, on_progress: ProgressFn = None) -> EngineResult:
@@ -1015,7 +1051,7 @@ class Engine:
         self.bb.save_project(project)
         if updates:
             shown = ", ".join(f"{k}={v:,}" if isinstance(v, int) else f"{k}={v}" for k, v in updates.items())
-            await _emit(on_progress, f"📝 PoC 헌장 업데이트: {shown}")
+            await _emit(on_progress, f"📝 과제 핵심 목표 업데이트: {shown}")
         fb = feedback.strip()
         request = "경영진 승인된 PoC 의 시제품 상세 설계와 WBS" + (f" (경영진 피드백: {fb})" if fb else "")
         plan = TaskPlan(tier="tier2_playbook", playbook_id="pb_proto_plan",
@@ -1055,15 +1091,17 @@ class Engine:
         return removed
 
     async def update_brief(self, project_id: str, thread_id: str = "", attachments: Optional[list[str]] = None,
-                           message: str = "", on_progress: ProgressFn = None) -> EngineResult:
+                           message: str = "", on_progress: ProgressFn = None, instruction: str = "") -> EngineResult:
+        """개요서 다시 쓰기. instruction(3.5.0)은 「이렇게 고쳐라」 직접 지시로 대화 · 자료보다 먼저 반영한다."""
         on_progress = self._progress(project_id, on_progress)
         from .worker_hub import set_current_project
         set_current_project(project_id)  # 1.12.0: 내 PC AI 단계 알림에 과제를 붙인다
         async with self._locks[project_id]:
-            return await self._update_brief_locked(project_id, thread_id, attachments or [], message, on_progress)
+            return await self._update_brief_locked(project_id, thread_id, attachments or [], message, on_progress,
+                                                   instruction)
 
     async def _update_brief_locked(self, project_id: str, thread_id: str, attachments: list[str], message: str,
-                                   on_progress: ProgressFn) -> EngineResult:
+                                   on_progress: ProgressFn, instruction: str = "") -> EngineResult:
         from .intake_brief import brief_markdown
 
         await _emit(on_progress, "📝 [AI Intake] 업로드 자료와 대화를 읽는 중...")
@@ -1072,7 +1110,8 @@ class Engine:
         else:
             await _emit(on_progress, "🧠 AI가 개요서를 다시 쓰는 중...")
         try:
-            brief, u = await self.intake.generate(project_id, attachments=attachments, message=message)
+            brief, u = await self.intake.generate(project_id, attachments=attachments, message=message,
+                                                  instruction=instruction)
         except Exception as exc:  # noqa: BLE001
             log.exception("개요서 생성 실패")
             return EngineResult("error", f"❌ 개요서 생성 실패: {friendly_error(str(exc))}", project_id, thread_id)
@@ -1413,7 +1452,7 @@ class Engine:
                 event_id=f"revise_{uuid.uuid4().hex[:10]}", project_id=project_id, thread_id=thread_id,
                 source="slack" if thread_id and not thread_id.startswith("cli") else "cli",
                 actor=Actor(id="lead_gate", name="팀장", role="lead"),
-                message=f"[PoC 제안 수정 요청] {feedback}\n(원 요청 의도: {plan.intent_summary})",
+                message=f"[제안 수정 요청] {feedback}\n(원 요청 의도: {plan.intent_summary})",
                 attachments=attachments,
             )
             self.bb.log_event(event)
@@ -1567,7 +1606,7 @@ class Engine:
                 "budget_check": budget,
             }
             self._set_gate(project_id, gate)
-            msg = "🛑 [HumanGate] PoC 제안 검토가 끝났습니다. 결과 PPT 생성을 승인해 주세요."
+            msg = "🛑 [승인 대기] 제안 내용 기술 검토가 끝났습니다. 결과 PPT를 만들지 승인해 주세요."
             gate_notes: list[str] = []
             if budget:
                 icon = "✅" if budget["consistent"] and not budget["over_budget"] else "⚠️"
@@ -1613,6 +1652,10 @@ class Engine:
             msg = (f"❌ {reasons} 로 [{names}] 단계가 실패했습니다.\n"
                    f"앞서 끝난 {done}개 단계 결과는 저장되어 있으니 [🔄 이 단계부터 재시도] 를 누르면 실패한 단계부터 다시 실행합니다.\n"
                    f"_(원인: {detail})_")
+            if any(is_personal_pc_error(o.error) for o in failed):
+                msg += ("\n💡 내 PC AI는 한 번에 한 단계씩 처리하고, 단계마다 최대 10분까지 기다립니다. "
+                        "트레이의 RD-AX Connect가 최신인지(‘업데이트 확인’) 본 뒤 재시도하세요. "
+                        "계속 늦으면 내 AI 연결에서 노력 정도를 낮추거나, 급할 때만 「팀 엔진으로 실행」을 누르세요.")
             return EngineResult("error", msg, project_id, thread_id, plan=plan, usage=usage, failed_step=names)
 
         escalations = [

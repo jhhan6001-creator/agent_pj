@@ -108,7 +108,8 @@ def test_project_inputs_live_brief_urgent_recs_and_mail_signature(tmp_path: Path
     assert any(e["sub_agent"] == "team_input" and "motor_driver_v1.pdf" in e["source_title"] for e in evs)
 
     # 2. 개요서 실시간 수정 + 최근 대화 조회
-    r_br = client.post("/api/projects/p_tooth/brief/revise", json={"instruction": "배터리 구동 30일 목표 반영해줘"})
+    # 3.5.0: 개요서 수정은 백그라운드 작업이 됐다 (내 PC AI 는 몇 분 걸릴 수 있음) → 시험은 wait=true 로 끝까지 기다린다
+    r_br = client.post("/api/projects/p_tooth/brief/revise", json={"instruction": "배터리 구동 30일 목표 반영해줘", "wait": True})
     assert r_br.status_code == 200
     assert r_br.json()["ok"] is True
     assert r_br.json()["brief"]

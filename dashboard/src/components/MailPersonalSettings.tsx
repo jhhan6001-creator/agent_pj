@@ -126,7 +126,7 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
             <Lock className="h-3.5 w-3.5 text-brand" />
             <span>1. 이카운트 계정 연결 (Fernet 암호화 보관 · 실제 IMAP/SMTP 로그인 검증)</span>
           </div>
-          <div className="text-[11px] text-zinc-400">
+          <div className="text-meta text-zinc-400">
             IMAP {account?.imap_host || "wmbox2.ecount.com"}:{account?.imap_port || 993} (SSL) · SMTP {account?.smtp_host || "wsmtp.ecount.com"}:{account?.smtp_port || 465} (SSL/587 TLS 자동 폴백)
           </div>
           <div className="grid gap-2 md:grid-cols-[1fr_1fr_auto]">
@@ -187,7 +187,7 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
               }} />
             </div>
           </div>
-          <p className="text-[11px] text-zinc-400">
+          <p className="text-meta text-zinc-400">
             이카운트 웹메일 보낸편지함·받은편지함 최근 송수신자에서 자동으로 주소록을 모으며, 이카운트 웹메일 [주소록 → 내보내기(CSV/vCard)] 파일(한글 CP949/UTF-8 자동 인식)도 바로 올릴 수 있습니다.
           </p>
           <div className="flex flex-wrap gap-2">
@@ -200,7 +200,7 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
           {contacts.length > 0 && (
             <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto pt-1">
               {contacts.slice(0, 40).map((c) => (
-                <span key={c.contact_email} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] text-zinc-200">
+                <span key={c.contact_email} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-meta text-zinc-200">
                   <span>{c.display_name ? `${c.display_name} <${c.contact_email}>` : c.contact_email}</span>
                   <button type="button" onClick={() => removeContact(c.contact_email)} className="text-zinc-500 hover:text-rose-300" aria-label="삭제">
                     <Trash2 className="h-3 w-3" />

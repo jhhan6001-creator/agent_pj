@@ -155,24 +155,113 @@ def _build_mime(
     return msg
 
 
+def imap_utf7_decode(name: str) -> str:
+    """IMAP 폴더 이름(수정 UTF-7, RFC 3501)을 사람이 읽는 글자로 바꾼다. 예: &vPSwuNO4ycDVaA- → 보낸편지함."""
+    import base64
+
+    out: list[str] = []
+    i = 0
+    while i < len(name):
+        ch = name[i]
+        if ch != "&":
+            out.append(ch)
+            i += 1
+            continue
+        j = name.find("-", i)
+        if j < 0:
+            out.append(name[i:])
+            break
+        chunk = name[i + 1:j]
+        if not chunk:
+            out.append("&")
+        else:
+            b64 = chunk.replace(",", "/")
+            b64 += "=" * (-len(b64) % 4)
+            try:
+                out.append(base64.b64decode(b64).decode("utf-16-be"))
+            except Exception:  # noqa: BLE001
+                out.append(name[i:j + 1])
+        i = j + 1
+    return "".join(out)
+
+
+_LIST_RE = re.compile(r'^\((?P<flags>[^)]*)\)\s+(?P<delim>"[^"]*"|NIL)\s+(?P<name>.+)$')
+
+
+def parse_imap_list_line(raw: bytes) -> tuple[str, str]:
+    """LIST 응답 한 줄 → (서버에 보낼 폴더 이름, 플래그). 구분자가 / · . 무엇이든 처리한다."""
+    text = raw.decode("utf-8", errors="ignore").strip()
+    m = _LIST_RE.match(text)
+    if not m:
+        return text.split()[-1].strip('"') if text else "", ""
+    name = m.group("name").strip()
+    if name.startswith('"') and name.endswith('"'):
+        name = name[1:-1].replace('\\"', '"')
+    return name, m.group("flags")
+
+
+def imap_quote(folder: str) -> str:
+    """select · append 에 넘길 폴더 이름 (공백 · 특수문자가 있어도 되게 늘 따옴표로 감싼다)."""
+    return '"' + folder.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
 def _find_imap_folder(imap: imaplib.IMAP4_SSL, *, want: str = "drafts") -> str:
-    """IMAP 서버의 임시보관함(Drafts) 또는 보낸편지함(Sent) 폴더명을 자동 탐색한다."""
+    """IMAP 서버의 임시보관함(Drafts) 또는 보낸편지함(Sent) 폴더명을 자동 탐색한다.
+    3.5.0: 한글 폴더 이름은 수정 UTF-7 로 오므로(예: 보낸편지함) 풀어서 비교하고, 서버에는 원래 이름을 돌려준다."""
     typ, boxes = imap.list()
     if typ != "OK" or not boxes:
         return "Drafts" if want == "drafts" else "Sent"
-    flag_key = b"\\Drafts" if want == "drafts" else b"\\Sent"
-    name_hints = ("drafts", "draft", "임시보관함") if want == "drafts" else ("sent", "보낸편지함")
+    flag_key = "\\drafts" if want == "drafts" else "\\sent"
+    name_hints = ("drafts", "draft", "임시보관함", "임시 보관함") if want == "drafts" else ("sent", "보낸편지함", "보낸 편지함", "보낸메일함", "보낸 메일함")
     fallback = "Drafts" if want == "drafts" else "Sent"
     for raw in boxes:
         if not isinstance(raw, bytes):
             continue
-        text = raw.decode("utf-8", errors="ignore")
-        folder = text.split(' "/" ')[-1].strip().strip('"') if ' "/" ' in text else text.split()[-1].strip('"')
-        if flag_key in raw:
+        folder, flags = parse_imap_list_line(raw)
+        if not folder:
+            continue
+        if flag_key in flags.lower():
             return folder
-        if any(h in folder.lower() for h in name_hints):
+        readable = imap_utf7_decode(folder).lower()
+        if any(h in readable for h in name_hints):
             fallback = folder
     return fallback
+
+
+def html_to_text(html: str) -> str:
+    """HTML 메일 본문 → 줄 단위 글자 (서명 찾기용, 표 · 이미지는 버린다)."""
+    import html as _html
+
+    t = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", "", html or "")
+    t = re.sub(r"(?i)<br\s*/?>|</(p|div|tr|li|h[1-6])>", "\n", t)
+    t = re.sub(r"(?s)<[^>]+>", "", t)
+    t = _html.unescape(t).replace("\xa0", " ")
+    return "\n".join(ln.rstrip() for ln in t.splitlines())
+
+
+def message_plain_text(msg: Any) -> str:
+    """메일 한 통의 본문 글자. text/plain 이 없으면 text/html 을 글자로 바꿔 쓴다 (이카운트 웹메일은 HTML만 보내기도 한다)."""
+    def dec(part: Any) -> str:
+        payload = part.get_payload(decode=True) or b""
+        cs = part.get_content_charset() or "utf-8"
+        try:
+            return payload.decode(cs, errors="replace")
+        except LookupError:
+            return payload.decode("utf-8", errors="replace")
+
+    parts = list(msg.walk()) if msg.is_multipart() else [msg]
+    html = ""
+    for part in parts:
+        if "attachment" in str(part.get("Content-Disposition") or "").lower():
+            continue
+        ctype = part.get_content_type()
+        if ctype == "text/plain":
+            text = dec(part)
+            if text.strip():
+                return text
+        elif ctype == "text/html" and not html:
+            html = dec(part)
+    return html_to_text(html) if html else ""
 
 
 class MailService:
@@ -311,9 +400,9 @@ class MailService:
             with imaplib.IMAP4_SSL(acc["imap_host"], int(acc["imap_port"]), ssl_context=ctx) as imap:
                 imap.login(acc["mail_email"], acc["password"])
                 sent_box = _find_imap_folder(imap, want="sent")
-                typ, _ = imap.select(f'"{sent_box}"' if " " in sent_box else sent_box, readonly=True)
+                typ, _ = imap.select(imap_quote(sent_box), readonly=True)
                 if typ != "OK":
-                    return {"ok": False, "message": f"보낸편지함({sent_box})을 열지 못했습니다.", "signature_text": "", "scanned": 0}
+                    return {"ok": False, "message": f"보낸편지함({imap_utf7_decode(sent_box)})을 열지 못했습니다.", "signature_text": "", "scanned": 0}
                 typ, data = imap.search(None, "ALL")
                 if typ != "OK" or not data or not data[0]:
                     return {"ok": False, "message": "보낸편지함에 최근 발송 메일이 없습니다.", "signature_text": "", "scanned": 0}
@@ -327,25 +416,7 @@ class MailService:
                         continue
                     scanned += 1
                     msg = email.message_from_bytes(raw_bytes)
-                    plain = ""
-                    if msg.is_multipart():
-                        for part in msg.walk():
-                            ctype = part.get_content_type()
-                            if ctype == "text/plain" and "attachment" not in str(part.get("Content-Disposition") or ""):
-                                payload = part.get_payload(decode=True) or b""
-                                cs = part.get_content_charset() or "utf-8"
-                                try:
-                                    plain = payload.decode(cs, errors="replace")
-                                except LookupError:
-                                    plain = payload.decode("utf-8", errors="replace")
-                                break
-                    else:
-                        payload = msg.get_payload(decode=True) or b""
-                        cs = msg.get_content_charset() or "utf-8"
-                        try:
-                            plain = payload.decode(cs, errors="replace")
-                        except LookupError:
-                            plain = payload.decode("utf-8", errors="replace")
+                    plain = message_plain_text(msg)
                     if not plain.strip():
                         continue
                     # 회신 인용구(Original Message / >) 이전 본문만 추출
@@ -547,7 +618,7 @@ class MailService:
                 seen_counts: dict[str, tuple[str, int]] = {}
                 for folder in (sent_box, "INBOX"):
                     try:
-                        typ, _ = imap.select(f'"{folder}"' if " " in folder else folder, readonly=True)
+                        typ, _ = imap.select(imap_quote(folder), readonly=True)
                         if typ != "OK":
                             continue
                         typ, data = imap.search(None, "ALL")
@@ -872,7 +943,7 @@ class MailService:
         with imaplib.IMAP4_SSL(acc["imap_host"], int(acc["imap_port"]), ssl_context=ctx) as imap:
             imap.login(acc["mail_email"], acc["password"])
             folder = _find_imap_folder(imap, want="drafts")
-            imap.append(folder, r"(\Draft \Seen)", imaplib.Time2Internaldate(time.time()), mime.as_bytes())
+            imap.append(imap_quote(folder), r"(\Draft \Seen)", imaplib.Time2Internaldate(time.time()), mime.as_bytes())
         self._exec(
             "UPDATE mail_drafts SET status='saved_imap', imap_folder=?, error_msg='', updated_at=? WHERE id=?",
             (folder, now_iso(), draft_id),
@@ -919,7 +990,7 @@ class MailService:
                 with imaplib.IMAP4_SSL(acc["imap_host"], int(acc["imap_port"]), ssl_context=ctx) as imap:
                     imap.login(acc["mail_email"], acc["password"])
                     sent_folder = _find_imap_folder(imap, want="sent")
-                    imap.append(sent_folder, r"(\Seen)", imaplib.Time2Internaldate(time.time()), mime.as_bytes())
+                    imap.append(imap_quote(sent_folder), r"(\Seen)", imaplib.Time2Internaldate(time.time()), mime.as_bytes())
             except Exception:  # noqa: BLE001
                 log.debug("보낸편지함 IMAP 사본 저장 생략", exc_info=True)
             now = now_iso()

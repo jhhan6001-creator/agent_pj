@@ -20,5 +20,6 @@
 | [015 Claude 구독 한 번 클릭 연결과 계정 표시](015-claude-subscription-connect.md) | 시험 적용 |
 | [016 내 PC 먼저 연결하고 GPT · Claude를 같은 방식으로 연결](016-pc-first-subscription-connect.md) | 시험 적용 |
 | [017 내 기기 연결(멀티 디바이스): 자동 배정 · 대기열 · 팀 엔진 수동 실행](017-multi-device-connect.md) | 시험 적용 |
+| [018 과제 대화 · 개요서 변경에 따른 계획 재정렬 · 협조 요청 조율](018-project-dialog-and-collab-negotiation.md) | 시험 적용 |
 
 새 기록에는 결정, 배경, 대안, 영향과 재검토 조건을 포함한다. [공동 개발 기준서](../../PROJECT_CONTEXT.md)

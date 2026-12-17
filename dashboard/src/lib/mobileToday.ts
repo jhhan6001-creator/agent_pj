@@ -62,7 +62,7 @@ export function stageLabel(s: { accepted?: boolean; personal?: PersonalStage | "
 /** 이벤트 종류별 새로고침: now = 바로(400ms 묶음), soft = 최소 간격을 두고, none = 다시 받지 않음 */
 export function refreshKind(type: string): "now" | "soft" | "none" {
   if (type === "hello" || type === "personal_ai" || type === "bg_job") return "none";
-  if (type === "progress" || type === "execution" || type === "team_activity") return "soft";
+  if (type === "progress" || type === "execution" || type === "team_activity" || type === "plan_read") return "soft";
   return "now";
 }
 

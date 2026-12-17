@@ -855,13 +855,14 @@ internal sealed class ConnectWindow : Form {
                 bool limit = false;
                 string failure = null;
                 try {
-                    Render(label + " 실행 중… 최대 " + (claude ? "4분" : "2분"), false);
+                    Render(label + " 실행 중… 최대 10분", false);
                     string model = SafeModel(item.model), effort = SafeEffort(item.effort);
-                    answer = claude ? await Task.Run(() => LocalClaude.Run(exe, item.prompt, model, effort, 240000, registration.Token))
-                                    : await Task.Run(() => LocalCodex.Run(exe, item.prompt, model, effort, registration.Token));
+                    answer = claude ? await Task.Run(() => LocalClaude.Run(exe, item.prompt, model, effort, LocalCodex.AxTimeout, registration.Token, LocalCodex.AxAnswerMax))
+                                    : await Task.Run(() => LocalCodex.Run(exe, item.prompt, model, effort, registration.Token, LocalCodex.AxTimeout, LocalCodex.AxAnswerMax));
                 } catch (SubscriptionLimit) { limit = true; }
                 catch (ChatGptLoginRequired) { failure = "chatgpt_login"; }
                 catch (TimeoutException) { failure = "timeout"; }
+                catch (AnswerTooLong) { failure = "too_long"; }
                 catch (InvalidDataException) { failure = "empty_response"; }
                 catch (System.ComponentModel.Win32Exception) { failure = "cli_start"; }
                 catch { failure = "cli_failed"; }
@@ -879,7 +880,9 @@ internal sealed class ConnectWindow : Form {
                 if (failure != null) {
                     if (failure == "cli_start") Cli.Forget(claude ? "claude" : "codex");
                     await RegisteredPost(origin, path, "failed", reason: failure);
-                    message = label + " 답변을 받지 못했습니다. 대시보드의 내 AI 연결에서 로그인 상태를 확인하세요.";
+                    message = failure == "timeout" ? label + "가 10분 안에 답을 마치지 못했습니다. 대시보드에서 다시 시도하거나 노력 정도를 낮춰 보세요." :
+                              failure == "too_long" ? label + " 답이 너무 길어 보내지 못했습니다. 대시보드에서 다시 시도하세요." :
+                              label + " 답변을 받지 못했습니다. 대시보드의 내 AI 연결에서 로그인 상태를 확인하세요.";
                     return;
                 }
                 bool share = answer != null && (trusted || Review("결과 공유 검토 · " + item.email, answer, origin + " 대시보드로 보내기"));
@@ -1122,6 +1125,7 @@ internal sealed class ConnectWindow : Form {
         } catch (SubscriptionLimit) { limit = true; }
         catch (ChatGptLoginRequired) { reason = "chatgpt_login"; }
         catch (TimeoutException) { reason = "timeout"; }
+        catch (AnswerTooLong) { reason = "too_long"; }
         catch (InvalidDataException) { reason = "empty_response"; }
         catch (FileNotFoundException) { reason = "empty_response"; }
         catch (System.ComponentModel.Win32Exception) { reason = "cli_start"; }
@@ -1357,9 +1361,48 @@ internal static class RegistrationFiles {
 
 internal sealed class SubscriptionLimit : Exception {}
 internal sealed class ChatGptLoginRequired : Exception {}
+// 0.10.5: AX 작업 답이 서버가 받는 한도(6만 자)를 넘었다. 잘라 보내면 JSON 이 깨지므로 이유를 알려 다시 요청하게 한다.
+internal sealed class AnswerTooLong : Exception {}
 
 internal static class LocalCodex {
     internal static readonly string[] Env = { "CODEX_HOME" };
+    // 0.10.5: 과제 단계(AX) 작업은 계획 · 전략처럼 긴 구조화 답을 만든다. 응답 확인(2분 · 짧은 답)과 한도를 나눈다.
+    internal const int AxTimeout = 600000;   // 10분 (서버는 시작 후 15분까지 작업을 유지한다)
+    internal const int AxAnswerMax = 60000;  // 서버 Decision.answer 한도와 같다
+    internal const int CheckTimeout = 120000;
+    internal const int CheckAnswerMax = 8000;
+
+    [DataContract]
+    sealed class EventItem {
+        [DataMember] public string type;
+        [DataMember] public string text;
+        [DataMember] public string message;
+    }
+
+    [DataContract]
+    sealed class Event {
+        [DataMember] public string type;
+        [DataMember] public EventItem item;
+        [DataMember] public EventItem msg;
+    }
+
+    // answer.txt 가 비었을 때 `exec --json` 이벤트의 마지막 agent_message 를 답으로 쓴다 (새 · 이전 이벤트 형식 모두).
+    public static string LastMessage(string events) {
+        string last = "";
+        foreach (string raw in (events ?? "").Split(new char[] { '\n' }, StringSplitOptions.None)) {
+            string line = raw.Trim();
+            if (line.Length == 0 || line[0] != '{' || !line.Contains("agent_message")) continue;
+            try {
+                using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(line))) {
+                    var ev = (Event)new DataContractJsonSerializer(typeof(Event)).ReadObject(stream);
+                    if (ev == null) continue;
+                    if (ev.item != null && ev.item.type == "agent_message" && !String.IsNullOrEmpty(ev.item.text)) last = ev.item.text;
+                    else if (ev.msg != null && ev.msg.type == "agent_message" && !String.IsNullOrEmpty(ev.msg.message)) last = ev.msg.message;
+                }
+            } catch (SerializationException) { }
+        }
+        return last.Trim();
+    }
 
     internal static void Stop(System.Diagnostics.Process process) {
         try { if (process != null && !process.HasExited) process.Kill(); }
@@ -1427,7 +1470,8 @@ internal static class LocalCodex {
         }
     }
 
-    public static string Run(string exe, string question, string model = "", string effort = "", CancellationToken cancel = default(CancellationToken)) {
+    public static string Run(string exe, string question, string model = "", string effort = "", CancellationToken cancel = default(CancellationToken),
+                             int timeout = CheckTimeout, int maxAnswer = CheckAnswerMax) {
         string cwd = Path.Combine(Path.GetTempPath(), "rdax-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(cwd);
         try {
@@ -1435,12 +1479,15 @@ internal static class LocalCodex {
             if (!Regex.IsMatch(login, @"(?im)^Logged in using ChatGPT\s*$")) throw new ChatGptLoginRequired();
             string choice = (model.Length > 0 ? "-m " + model + " " : "") +
                 (effort.Length > 0 ? "-c model_reasoning_effort=" + effort + " " : ""); // 서버는 그 모델이 알린 값만 보낸다
-            Invoke(exe, cwd, "exec --json --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check " +
+            string events = Invoke(exe, cwd, "exec --json --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check " +
                 "--sandbox read-only --disable shell_tool --disable hooks --disable multi_agent " +
                 "-c forced_login_method=chatgpt -c web_search=disabled -c project_doc_max_bytes=0 " + choice +
-                "-o answer.txt -", "Answer only the following question in plain text. Do not use tools or files.\n" + question, 120000, extraEnv: Env, cancel: cancel);
-            string answer = File.ReadAllText(Path.Combine(cwd, "answer.txt"), Encoding.UTF8).Trim();
-            if (answer.Length == 0 || answer.Length > 8000 || answer.IndexOf('\0') >= 0) throw new InvalidDataException();
+                "-o answer.txt -", "Answer only the following question in plain text. Do not use tools or files.\n" + question, timeout, extraEnv: Env, cancel: cancel);
+            string file = Path.Combine(cwd, "answer.txt");
+            string answer = File.Exists(file) ? File.ReadAllText(file, Encoding.UTF8).Trim() : "";
+            if (answer.Length == 0) answer = LastMessage(events);
+            if (answer.Length == 0 || answer.IndexOf('\0') >= 0) throw new InvalidDataException();
+            if (answer.Length > maxAnswer) throw new AnswerTooLong();
             return answer;
         } finally {
             try { Directory.Delete(cwd, true); } catch (IOException) { }
@@ -1453,7 +1500,8 @@ internal static class LocalClaude {
     internal static readonly string[] Env = { "HOMEDRIVE", "HOMEPATH", "USERNAME", "PATHEXT", "ProgramFiles",
         "ProgramFiles(x86)", "CLAUDE_CODE_GIT_BASH_PATH", "CLAUDE_CONFIG_DIR" };
 
-    public static string Run(string exe, string question, string model, string effort, int timeout, CancellationToken cancel = default(CancellationToken)) {
+    public static string Run(string exe, string question, string model, string effort, int timeout, CancellationToken cancel = default(CancellationToken),
+                             int maxAnswer = LocalCodex.CheckAnswerMax) {
         string cwd = Path.Combine(Path.GetTempPath(), "rdax-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(cwd);
         try {
@@ -1465,7 +1513,11 @@ internal static class LocalClaude {
                 "Answer only the following request in plain text. Do not use tools or files.\n" + question,
                 timeout, true, Env, cancel: cancel).Trim();
             if (answer.Length == 0 || answer.IndexOf('\0') >= 0) throw new InvalidDataException();
-            if (answer.Length > 8000) answer = answer.Substring(0, 8000);
+            if (answer.Length > maxAnswer) {
+                // 응답 확인은 앞부분만 보면 된다(이전 동작). 과제 단계 답은 자르면 구조가 깨지므로 이유를 알린다.
+                if (maxAnswer > LocalCodex.CheckAnswerMax) throw new AnswerTooLong();
+                answer = answer.Substring(0, maxAnswer);
+            }
             return answer;
         } finally {
             try { Directory.Delete(cwd, true); } catch (IOException) { }

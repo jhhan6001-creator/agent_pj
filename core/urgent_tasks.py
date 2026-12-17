@@ -722,6 +722,32 @@ class UrgentTaskStore:
                 "instruction": f"긴급업무 '{title}' 진행 결과 및 요청 사항을 간결하고 명확하게 전달하는 메일 초안 작성",
             })
 
+        # 3.5.0: 공학 문제(불량 · 발열 · 측정 · 회로 · 기구 · 펌웨어)는 HW/FW/ME 관점 원인 분석을 먼저 권한다
+        eng = [k for k in ("불량", "발열", "고장", "소음", "누수", "방수", "측정", "시험", "회로", "기구", "펌웨어",
+                           "배터리", "모터", "센서", "pcb", "금형", "사출", "전류", "전압", "온도") if k in blob]
+        if eng:
+            recs.insert(0, {
+                "id": f"rec_eng_{task_id}",
+                "kind": "copilot",
+                "badge": "원인 분석",
+                "title": "HW · FW · ME 관점 원인 후보와 확인 순서",
+                "reason": f"'{', '.join(eng[:3])}' 관련 업무입니다. 회로 · 펌웨어 · 기구 쪽에서 의심할 원인과 먼저 확인할 측정을 정리합니다.",
+                "cta_label": "원인 분석 받기",
+                "prompt": (f"긴급업무 '{title}'({desc[:160]})에 대해 회로(HW) · 펌웨어(FW) · 기구(ME) 관점에서 가능한 원인 후보를 "
+                           "가능성 순으로 3~5개 들고, 각 원인을 확인할 측정 · 시험 방법과 필요한 장비를 표로 정리해줘."),
+            })
+        if task.get("due_date") and not any(it.get("due_date") for it in items) and items:
+            recs.append({
+                "id": f"rec_sched_{task_id}",
+                "kind": "copilot",
+                "badge": "일정 역산",
+                "title": f"마감 {task['due_date']}에서 거꾸로 항목별 기한 잡기",
+                "reason": "항목에 기한이 없습니다. 마감일 기준으로 항목별 기한과 순서를 제안합니다.",
+                "cta_label": "기한 제안 받기",
+                "prompt": (f"긴급업무 '{title}' 마감이 {task['due_date']}야. 남은 항목("
+                           + ", ".join(it["title"] for it in open_items[:6]) + ")의 순서와 항목별 기한을 역산해서 제안해줘."),
+            })
+
         if open_items and len(recs) < 3:
             sample = ", ".join(it["title"] for it in open_items[:2])
             recs.append({
@@ -734,4 +760,14 @@ class UrgentTaskStore:
                 "prompt": f"긴급업무 '{title}'의 남은 항목({sample})을 빠르게 끝낼 수 있도록 핵심 초안과 체크리스트를 작성해줘.",
             })
 
+        if not recs:
+            recs.append({
+                "id": f"rec_next_{task_id}",
+                "kind": "copilot",
+                "badge": "다음 할 일",
+                "title": "지금 바로 할 일 3가지 정리",
+                "reason": "업무 내용을 읽고 오늘 먼저 할 일과 필요한 자료를 정리합니다.",
+                "cta_label": "할 일 정리 받기",
+                "prompt": f"긴급업무 '{title}'({desc[:160]})을 끝내려면 오늘 먼저 할 일 3가지와 필요한 자료 · 협조할 사람을 정리해줘.",
+            })
         return recs[:4]

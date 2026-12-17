@@ -68,6 +68,7 @@ export default function UrgentTaskPanel({
   const [openSummary, setOpenSummary] = useState<Record<string, boolean>>({});
   const [recsByTask, setRecsByTask] = useState<Record<string, UrgentAiRec[]>>({});
   const [recLoading, setRecLoading] = useState<Record<string, boolean>>({});
+  const [hiddenRecs, setHiddenRecs] = useState<Record<string, boolean>>({});
   const [synthLoading, setSynthLoading] = useState<Record<string, boolean>>({});
   const [mailInit, setMailInit] = useState<MailDraftInit | null>(null);
 
@@ -76,6 +77,7 @@ export default function UrgentTaskPanel({
     try {
       const r = await api.urgentRecommendations(taskId);
       setRecsByTask((m) => ({ ...m, [taskId]: r.items || [] }));
+      setHiddenRecs((m) => ({ ...m, [taskId]: false }));
     } catch (e: any) { toast(e.message, "err"); }
     finally { setRecLoading((m) => ({ ...m, [taskId]: false })); }
   };
@@ -432,10 +434,10 @@ export default function UrgentTaskPanel({
                     <button
                       type="button"
                       onClick={() => loadRecommendations(task.id)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-brand/35 bg-brand/10 px-2.5 py-1 text-meta font-semibold text-[#7CEAEF] hover:bg-brand/20"
+                      className="inline-flex items-center gap-1 rounded-lg border border-brand/35 bg-brand/10 px-2.5 py-1 text-meta font-semibold text-brand-ink hover:bg-brand/20"
                     >
                       <Sparkles className="h-3 w-3" />
-                      <span>AX 자동 추천</span>
+                      <span>{hiddenRecs[task.id] ? "AX 추천 다시 보기" : "AX 추천 새로 받기"}</span>
                     </button>
                     <button
                       type="button"
@@ -455,22 +457,22 @@ export default function UrgentTaskPanel({
                   />
                 )}
 
-                {!!recsByTask[task.id]?.length && (
+                {(() => { const recs = recsByTask[task.id] ?? (task.status !== "done" ? task.ax_recs : undefined); return !!recs?.length && !hiddenRecs[task.id] && (
                   <div className="space-y-1.5 rounded-xl border border-brand/30 bg-brand/[0.05] p-3 text-xs">
-                    <div className="flex items-center justify-between text-[11px] font-semibold text-[#7CEAEF]">
-                      <span>✨ AX가 대신 처리할 수 있는 추천 작업</span>
-                      <button type="button" className="text-zinc-400 hover:text-zinc-100" onClick={() => setRecsByTask((m) => ({ ...m, [task.id]: [] }))}>접기</button>
+                    <div className="flex items-center justify-between text-meta font-semibold text-brand-ink">
+                      <span>✨ AX가 이 업무에서 대신 해 줄 수 있는 일</span>
+                      <button type="button" className="text-zinc-400 hover:text-zinc-100" onClick={() => setHiddenRecs((m) => ({ ...m, [task.id]: true }))}>접기</button>
                     </div>
                     <div className="grid gap-1.5">
-                      {recsByTask[task.id].map((rec) => (
+                      {recs.map((rec) => (
                         <div key={rec.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.08] bg-[#0B0E14] px-2.5 py-2">
-                          <span className="rounded bg-brand/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#7CEAEF]">{rec.badge}</span>
+                          <span className="rounded bg-brand/15 px-1.5 py-0.5 text-meta font-semibold text-brand-ink">{rec.badge}</span>
                           <div className="min-w-0 flex-1">
                             <div className="font-medium text-zinc-100">{rec.title}</div>
-                            <div className="text-[11px] text-zinc-400">{rec.reason}</div>
+                            <div className="text-meta text-zinc-400">{rec.reason}</div>
                           </div>
                           <button type="button" onClick={() => runRec(rec)}
-                            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand/20 px-2.5 py-1 text-[11px] font-semibold text-[#7CEAEF] hover:bg-brand/30">
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand/20 px-2.5 py-1 text-meta font-semibold text-brand-ink hover:bg-brand/30">
                             {rec.kind === "mail" ? <Mail className="h-3 w-3" /> : <Sparkles className="h-3 w-3" />}
                             <span>{rec.cta_label}</span>
                           </button>
@@ -478,7 +480,7 @@ export default function UrgentTaskPanel({
                       ))}
                     </div>
                   </div>
-                )}
+                ); })()}
 
                 {task.summary_md && openSummary[task.id] && (
                   <div className="rounded-xl border border-white/[0.08] bg-[#090B10] p-3 text-xs">

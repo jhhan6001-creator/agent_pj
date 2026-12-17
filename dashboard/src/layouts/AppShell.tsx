@@ -5,7 +5,7 @@ import SeoulClock from "../components/SeoulClock";
 // 하단: 내 AI 워커 상태 · 실시간 연결 · 글자 크기 [기본 | 크게] · 사용자 · 팀원 뷰 미리보기
 import { useEffect, useState, type ReactNode } from "react";
 import * as m from "motion/react-m";
-import { CalendarDays, Database, Home, Lock, Plug, Sparkles, Zap } from "lucide-react";
+import { CalendarDays, Database, Home, Lock, Plug, Sparkles, Zap, Settings } from "lucide-react";
 import { api, type ConnectStatus, type Health, type MyWorker, type Project } from "../api/client";
 import { ProviderMark } from "../components/ProviderMark";
 import { useAuth } from "../context/AuthContext";
@@ -17,14 +17,14 @@ import { AiDock, ProjectAiMark } from "../components/AiSignals";
 
 // 1.24.0: projects = 모바일 「과제」 탭 (데스크톱에서는 현황 홈으로 넘긴다)
 export type Route = { page: "home" } | { page: "projects" } | { page: "urgent" } | { page: "calendar" } | { page: "research" } | { page: "improve" } | { page: "models" }
-  | { page: "more" } | { page: "project"; id: string };
+  | { page: "more" } | { page: "office" } | { page: "settings" } | { page: "project"; id: string };
 
 export const routeToHash = (r: Route) => (r.page === "project" ? `p/${encodeURIComponent(r.id)}` : r.page);
 export const hashToRoute = (h: string): Route => {
   const v = h.replace(/^#/, "");
   if (v.startsWith("p/")) return { page: "project", id: decodeURIComponent(v.slice(2)) };
   if (v.startsWith("research")) return { page: "research" };
-  if (v === "projects" || v === "urgent" || v === "calendar" || v === "improve" || v === "models" || v === "more") return { page: v };
+  if (v === "projects" || v === "urgent" || v === "calendar" || v === "improve" || v === "models" || v === "more" || v === "office" || v === "settings") return { page: v };
   return { page: "home" };
 };
 
@@ -131,6 +131,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
     { r: { page: "research" }, label: "리서치 · 근거 DB", icon: Database, show: can("view_artifacts") },
     { r: { page: "improve" }, label: "지식·기준 관리", icon: Sparkles, show: isLead, lock: true },
     { r: { page: "models" }, label: "내 AI 연결", icon: Plug, show: can("use_personal_llm") },
+    { r: { page: "settings" }, label: "내 설정 · 메일", icon: Settings, show: true },
   ];
   const bleed = route.page === "home" || route.page === "urgent" || route.page === "models";
   const name = me?.display_name || (me?.local ? "이 PC" : me?.email || "");
@@ -202,7 +203,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
             ))}
           </div>
         </div>
-        <AiDock open={(id) => go({ page: "project", id })} />
+        <AiDock open={(id) => go({ page: "project", id })} office={() => go({ page: "office" })} />
         {/* 1.16.0 하단 상태 독: 내 AI 연결 미니 카드 → 글자 크기 · 실시간 연결 → 사용자 */}
         <div className="space-y-2.5 border-t border-white/[0.06] px-3 py-3 text-sm">
           {can("use_personal_llm") && <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-1.5"><WorkerStatus go={() => go({ page: "models" })} /></div>}
