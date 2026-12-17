@@ -84,7 +84,7 @@ def test_no_fixed_tiny_korean_text():
             bad.append(p.name)
     assert not bad, bad
     # 지시서가 짚은 다섯 파일은 브랜드 청록을 토큰으로
-    for f in ("MobileStatusHome", "UrgentTaskPanel", "FloatingAssistant", "MailDraftModal", "IdeaRoomPanel"):
+    for f in ("MobileStatusHome", "UrgentTaskPanel", "GlobalCopilot", "MailDraftModal", "IdeaRoomPanel"):  # 3.0.0: 비서 → 코파일럿
         s = read(f"components/{f}.tsx")
         assert "[#01B2BA]" not in s and "text-[#7CEAEF]" not in s and "bg-[#101218]" not in s, f
 
@@ -103,7 +103,7 @@ def test_dialogs_return_focus():
     hook = read("hooks/useDialogFocus.ts")
     assert "opener.focus({ preventScroll: true })" in hook and "[data-autofocus]" in hook and 'e.key !== "Tab"' in hook
     for rel in ("components/MailDraftModal.tsx", "components/PromoteModal.tsx", "components/BottleneckModal.tsx",
-                "components/CharacterCustomizer.tsx", "components/ExternalWorkBar.tsx", "components/FloatingAssistant.tsx",
+                "components/CharacterCustomizer.tsx", "components/ExternalWorkBar.tsx", "components/GlobalCopilot.tsx",
                 "components/PhotoLightbox.tsx", "pages/ScheduleCalendarPage.tsx", "pages/StatusHome.tsx"):
         s = read(rel)
         assert "useDialogFocus(" in s and ("ref={dialogRef}" in s or "ref={ref}" in s), rel

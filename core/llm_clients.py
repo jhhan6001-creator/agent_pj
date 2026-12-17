@@ -27,11 +27,11 @@ import re
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, Iterator, Optional, Protocol, TypeVar
+from typing import Any, AsyncIterator, Iterator, Literal, Optional, Protocol, TypeVar
 
 from pydantic import BaseModel
 
-from .config import Provider, Settings
+from .config import DEFAULT_FAST_MODELS, Provider, Settings
 
 log = logging.getLogger("rdax.llm")
 
@@ -129,7 +129,49 @@ def personal_route(credentials: Any, provider: str, model: str,
     return None
 MAX_OUTPUT_TOKENS = 16000
 # Engine 2.12.0: 즉답 경로 경량 모델 (팀 공용 키). 주 모델로는 넘어가지 않는다
-QUICK_MODELS: dict[str, str] = {"gemini": "gemini-3.8-flash", "claude": "claude-haiku-5-5", "openai": ""}
+# Engine 3.0.0: 3-Tier 의 Fast 티어 기본값과 같다 (실제 값은 settings.fast_model_for · FAST_*_MODEL)
+QUICK_MODELS: dict[str, str] = dict(DEFAULT_FAST_MODELS)
+STREAM_CHUNK_CHARS = 24
+Tier = Literal["fast", "balanced", "deep"]
+
+
+def text_chunks(text: str, size: int = STREAM_CHUNK_CHARS) -> list[str]:
+    """비스트리밍 결과를 화면 타이핑용 조각으로 나눈다 (줄바꿈 경계 우선)."""
+    out: list[str] = []
+    buf = ""
+    for ch in text or "":
+        buf += ch
+        if len(buf) >= size or ch == "\n":
+            out.append(buf)
+            buf = ""
+    if buf:
+        out.append(buf)
+    return out
+
+
+def normalize_messages(messages: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """[{role, content}] → user/assistant 교대 형태 (첫 줄은 user, 연속 같은 역할은 합친다)."""
+    out: list[dict[str, str]] = []
+    for m in messages or []:
+        role = "assistant" if str(m.get("role") or "") in ("assistant", "model") else "user"
+        content = str(m.get("content") or "").strip()
+        if not content:
+            continue
+        if not out and role == "assistant":
+            continue
+        if out and out[-1]["role"] == role:
+            out[-1]["content"] += "\n\n" + content
+        else:
+            out.append({"role": role, "content": content})
+    return out
+
+
+def flatten_messages(messages: list[dict[str, str]]) -> str:
+    """비스트리밍 경로(개인 구독 CLI 등)용 단일 프롬프트."""
+    msgs = normalize_messages(messages)
+    if len(msgs) == 1:
+        return msgs[0]["content"]
+    return "\n\n".join(f"[{'사용자' if m['role'] == 'user' else 'AI'}]\n{m['content']}" for m in msgs)
 
 
 class LLMError(RuntimeError):
@@ -557,23 +599,25 @@ class LLMClient:
 
     # ------------------------------------------------------------ Engine 2.12.0: 팀 공용 키 즉답 (경량 모델)
     def quick_routes(self) -> list[tuple[Provider, str]]:
-        """즉답용 (제공사, 경량 모델) 후보. 팀 공용 키가 있는 제공사만, 주 모델로 넘어가지 않는다."""
+        """즉답 · Fast 티어용 (제공사, 경량 모델) 후보. 팀 공용 키가 있는 제공사만, 주 모델로 넘어가지 않는다.
+        Engine 3.0.0: FAST_PROVIDER 우선순위와 FAST_*_MODEL 을 따른다 (빈 값이면 그 제공사는 쓰지 않는다)."""
         s = self.settings
         out: list[tuple[Provider, str]] = []
         bp, bm = s.background_provider, s.background_model
         if bp in QUICK_MODELS and bm and s.has_key(bp):  # type: ignore[arg-type]
             out.append((bp, bm))  # type: ignore[arg-type]
-        for p in ("gemini", "claude"):
-            if s.has_key(p) and all(r[0] != p for r in out):  # type: ignore[arg-type]
-                out.append((p, QUICK_MODELS[p]))  # type: ignore[arg-type]
+        for p in s.fast_order():
+            m = s.fast_model_for(p)
+            if m and s.has_key(p) and all(r[0] != p for r in out):
+                out.append((p, m))
         healthy = [r for r in out if self.is_healthy(r[0])]
         return healthy
 
     async def _quick_once(self, provider: Provider, model: str, system: str, prompt: str,
-                          max_tokens: int) -> tuple[str, dict[str, Any]]:
+                          max_tokens: int, temperature: float = 0.2) -> tuple[str, dict[str, Any]]:
         if provider == "claude":
             resp = await self._claude().messages.create(
-                model=model, max_tokens=max_tokens, system=system,
+                model=model, max_tokens=max_tokens, system=system, temperature=temperature,
                 messages=[{"role": "user", "content": prompt}])
             text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
             return text, _usage(provider, model, resp.usage.input_tokens, resp.usage.output_tokens)
@@ -586,37 +630,194 @@ class LLMClient:
             from google.genai import types
             resp = await self._gem().aio.models.generate_content(
                 model=model, contents=prompt,
-                config=types.GenerateContentConfig(system_instruction=system or None, temperature=0.2,
+                config=types.GenerateContentConfig(system_instruction=system or None, temperature=temperature,
                                                    max_output_tokens=max_tokens))
             u = resp.usage_metadata
             return resp.text or "", _usage(provider, model, getattr(u, "prompt_token_count", 0),
                                            getattr(u, "candidates_token_count", 0))
         raise LLMError(f"즉답 경로가 지원하지 않는 provider: {provider}")
 
-    async def quick_answer(self, prompt: str, *, system: str = "", max_tokens: int = 600) -> tuple[str, dict[str, Any]]:
-        """팀 공용 키 + 경량 모델로 짧게 답한다. 재시도 없이 짧은 타임아웃, 실패하면 다음 경량 모델로만 넘긴다.
-        개인 구독 · 개인 키 · 주 모델 대체를 쓰지 않으므로 지연이 짧고 비용은 팀 공용(billed_to=team)으로 잡힌다."""
+    async def _fast_call(self, prompt: str, *, system: str, max_tokens: int, temperature: float,
+                         retries: int) -> tuple[str, dict[str, Any]]:
         routes = self.quick_routes()
         if not routes:
             raise LLMError("즉답에 쓸 팀 공용 키(Gemini 또는 Claude)가 없습니다.")
         timeout = self.settings.quick_timeout_s if self.settings.quick_timeout_s > 0 else None
         last: Optional[BaseException] = None
         with system_scope():
+            for attempt in range(retries + 1):
+                for p, m in routes:
+                    if not self.is_healthy(p):
+                        continue
+                    try:
+                        text, usage = await asyncio.wait_for(
+                            self._quick_once(p, m, system, prompt, max_tokens,
+                                             **({} if temperature == 0.2 else {"temperature": temperature})),
+                            timeout)
+                        return text, {**usage, "billed_to": "team", "kind": "quick"}
+                    except Exception as exc:  # noqa: BLE001
+                        last = exc
+                        if is_quota_or_auth_error(exc, p):
+                            self.mark_dead(p, exc)
+                        log.warning("Fast %s:%s 실패(%d회차) → 다음 경량 모델: %s", p, m, attempt + 1, _short(exc))
+                if last is not None and not is_transient_error(last):
+                    break
+        raise LLMError(f"즉답 실패: {_short(last)}")
+
+    async def quick_answer(self, prompt: str, *, system: str = "", max_tokens: int = 600) -> tuple[str, dict[str, Any]]:
+        """팀 공용 키 + 경량 모델로 짧게 답한다. 재시도 없이 짧은 타임아웃, 실패하면 다음 경량 모델로만 넘긴다.
+        개인 구독 · 개인 키 · 주 모델 대체를 쓰지 않으므로 지연이 짧고 비용은 팀 공용(billed_to=team)으로 잡힌다."""
+        return await self._fast_call(prompt, system=system, max_tokens=max_tokens, temperature=0.2, retries=0)
+
+    async def quick_text(self, prompt: str, *, system_prompt: str = "", max_tokens: int = 800,
+                         temperature: float = 0.2, system: str = "") -> tuple[str, dict[str, Any]]:
+        """Engine 3.0.0 Fast 티어 직통: 팀 공용 경량 모델, QUICK_TIMEOUT_SECONDS(20초), 일시 장애 1회 재시도.
+        (text, usage) 를 돌려준다. 개인 구독 · 주 모델로 넘어가지 않는다."""
+        return await self._fast_call(prompt, system=system_prompt or system, max_tokens=max_tokens,
+                                     temperature=temperature, retries=1)
+
+    async def fast_structured(self, system_prompt: str, user_prompt: str, response_schema: type[T]
+                              ) -> tuple[T, dict[str, Any]]:
+        """Engine 3.0.0: Fast 티어 구조화 출력 (라우터 분류용). 팀 공용 경량 모델만, 짧은 타임아웃.
+        실패하면 LLMError → 호출 측이 종전(개인 구독 우선) 경로로 넘긴다."""
+        routes = self.quick_routes()
+        if not routes:
+            raise LLMError("Fast 티어에 쓸 팀 공용 키가 없습니다.")
+        timeout = self.settings.quick_timeout_s if self.settings.quick_timeout_s > 0 else None
+        last: Optional[BaseException] = None
+        with system_scope():
             for p, m in routes:
                 try:
-                    text, usage = await asyncio.wait_for(self._quick_once(p, m, system, prompt, max_tokens), timeout)
-                    return text, {**usage, "billed_to": "team", "kind": "quick"}
+                    parsed, usage = await asyncio.wait_for(
+                        self._fast_structured_once(p, m, system_prompt, user_prompt, response_schema), timeout)
+                    return parsed, {**usage, "billed_to": "team", "kind": "fast", "tier": "fast"}
                 except Exception as exc:  # noqa: BLE001
                     last = exc
                     if is_quota_or_auth_error(exc, p):
                         self.mark_dead(p, exc)
-                    log.warning("즉답 %s:%s 실패 → 다음 경량 모델: %s", p, m, _short(exc))
-        raise LLMError(f"즉답 실패: {_short(last)}")
+                    log.warning("Fast 구조화 %s:%s 실패 → 다음: %s", p, m, _short(exc))
+        raise LLMError(f"Fast 구조화 실패: {_short(last)}")
 
-    async def quick_text(self, prompt: str, *, max_tokens: int = 600, system: str = "") -> str:
-        """비서 말투 다듬기 등 짧은 시스템 문장 생성 (팀 공용 경량 모델)."""
-        text, _usage_ = await self.quick_answer(prompt, system=system, max_tokens=max_tokens)
-        return text
+    async def _fast_structured_once(self, provider: Provider, model: str, system_prompt: str, user_prompt: str,
+                                    response_schema: type[T]) -> tuple[T, dict[str, Any]]:
+        if provider == "claude":
+            resp = await self._claude().messages.parse(
+                model=model, max_tokens=2048, system=system_prompt,
+                messages=[{"role": "user", "content": user_prompt}], output_format=response_schema)
+            self._check_claude_stop(resp)
+            parsed = getattr(resp, "parsed_output", None)
+            if parsed is None:
+                text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
+                parsed = response_schema.model_validate_json(_extract_json(text))
+            return parsed, _usage(provider, model, resp.usage.input_tokens, resp.usage.output_tokens)
+        return await self._structured_once(provider, model, system_prompt, user_prompt, response_schema)
+
+    async def stream_text(self, *, tier: Tier = "fast", system_prompt: str = "",
+                          messages: list[dict[str, Any]], tools: Optional[list[dict[str, Any]]] = None,
+                          max_tokens: int = 2048) -> AsyncIterator[dict[str, Any]]:
+        """Engine 3.0.0 SSE 스트리밍. {"type":"delta","text"} · {"type":"tool_call","name","arguments"} ·
+        {"type":"done","usage"} 를 차례로 낸다.
+        - fast: 팀 공용 경량 모델 SDK 스트리밍 (도구 호출 지원). 첫 조각 전 실패하면 다음 경량 모델로 넘긴다.
+        - balanced / deep: 실제 작업 경로 (개인 구독 → 개인 키 → 팀 공용 키). 스트리밍이 없는 경로라 결과를 조각으로 나눠 보낸다."""
+        msgs = normalize_messages(messages)
+        if not msgs:
+            raise LLMError("메시지가 비어 있습니다.")
+        if tier != "fast":
+            if tier == "balanced":
+                provider, model = self.settings.resolve_background()
+            else:
+                provider = self.settings.resolve_provider("claude")
+                model = self.settings.model_for(provider)
+            text, usage = await self.generate_text(provider, model, system_prompt, flatten_messages(msgs))
+            for part in text_chunks(text):
+                yield {"type": "delta", "text": part}
+            yield {"type": "done", "usage": {**usage, "tier": tier}}
+            return
+        routes = self.quick_routes()
+        if not routes:
+            raise LLMError("Fast 티어에 쓸 팀 공용 키가 없습니다.")
+        first_timeout = self.settings.quick_timeout_s if self.settings.quick_timeout_s > 0 else None
+        last: Optional[BaseException] = None
+        for p, m in routes:
+            emitted = False
+            gen = self._stream_once(p, m, system_prompt, msgs, tools, max_tokens)
+            try:
+                while True:
+                    try:
+                        ev = await (asyncio.wait_for(gen.__anext__(), first_timeout) if not emitted
+                                    else gen.__anext__())
+                    except StopAsyncIteration:
+                        break
+                    if ev.get("type") == "done":
+                        ev = {**ev, "usage": {**(ev.get("usage") or {}), "billed_to": "team", "kind": "fast",
+                                               "tier": "fast"}}
+                    emitted = True
+                    yield ev
+                return
+            except Exception as exc:  # noqa: BLE001
+                last = exc
+                if is_quota_or_auth_error(exc, p):
+                    self.mark_dead(p, exc)
+                if emitted:
+                    raise
+                log.warning("Fast 스트리밍 %s:%s 실패 → 다음: %s", p, m, _short(exc))
+            finally:
+                await gen.aclose()
+        raise LLMError(f"Fast 스트리밍 실패: {_short(last)}")
+
+    async def _stream_once(self, provider: Provider, model: str, system_prompt: str, msgs: list[dict[str, str]],
+                           tools: Optional[list[dict[str, Any]]], max_tokens: int) -> AsyncIterator[dict[str, Any]]:
+        if provider == "claude":
+            kwargs: dict[str, Any] = {"model": model, "max_tokens": max_tokens, "system": system_prompt,
+                                      "messages": msgs}
+            if tools:
+                kwargs["tools"] = [{"name": t["name"], "description": t.get("description", ""),
+                                    "input_schema": t.get("parameters") or {"type": "object", "properties": {}}}
+                                   for t in tools]
+            async with self._claude().messages.stream(**kwargs) as st:
+                async for text in st.text_stream:
+                    if text:
+                        yield {"type": "delta", "text": text}
+                final = await st.get_final_message()
+            for blk in final.content:
+                if getattr(blk, "type", "") == "tool_use":
+                    yield {"type": "tool_call", "name": blk.name, "arguments": dict(blk.input or {})}
+            yield {"type": "done", "usage": _usage(provider, model, final.usage.input_tokens, final.usage.output_tokens)}
+            return
+        if provider == "gemini":
+            from google.genai import types
+            contents = [types.Content(role="user" if m_["role"] == "user" else "model",
+                                      parts=[types.Part(text=m_["content"])]) for m_ in msgs]
+            cfg: dict[str, Any] = {"system_instruction": system_prompt or None, "temperature": 0.3,
+                                   "max_output_tokens": max_tokens}
+            if tools:
+                cfg["tools"] = [types.Tool(function_declarations=[
+                    types.FunctionDeclaration(name=t["name"], description=t.get("description", ""),
+                                              parameters_json_schema=t.get("parameters") or {"type": "object"})
+                    for t in tools])]
+                cfg["automatic_function_calling"] = types.AutomaticFunctionCallingConfig(disable=True)
+            stream = await self._gem().aio.models.generate_content_stream(
+                model=model, contents=contents, config=types.GenerateContentConfig(**cfg))
+            in_tok = out_tok = 0
+            async for chunk in stream:
+                for cand in (chunk.candidates or [])[:1]:
+                    for part in (getattr(cand.content, "parts", None) or []):
+                        if getattr(part, "function_call", None) is not None:
+                            fc = part.function_call
+                            yield {"type": "tool_call", "name": fc.name, "arguments": dict(fc.args or {})}
+                        elif getattr(part, "text", None) and not getattr(part, "thought", False):
+                            yield {"type": "delta", "text": part.text}
+                u = chunk.usage_metadata
+                if u is not None:
+                    in_tok = getattr(u, "prompt_token_count", 0) or in_tok
+                    out_tok = getattr(u, "candidates_token_count", 0) or out_tok
+            yield {"type": "done", "usage": _usage(provider, model, in_tok, out_tok)}
+            return
+        # openai 등: 도구 없이 한 번에 받아 조각으로 보낸다
+        text, usage = await self._quick_once(provider, model, system_prompt, flatten_messages(msgs), max_tokens)
+        for part in text_chunks(text):
+            yield {"type": "delta", "text": part}
+        yield {"type": "done", "usage": usage}
 
     async def generate_image(
         self, prompt: str, *, model: Optional[str] = None
@@ -961,9 +1162,49 @@ class MockLLMClient:
         usage = _usage("gemini", QUICK_MODELS["gemini"], len(prompt) // 4, 40)
         return f"[MOCK 즉답] {q}", {**usage, "billed_to": "team", "kind": "quick"}
 
-    async def quick_text(self, prompt: str, *, max_tokens: int = 600, system: str = "") -> str:
-        text, _usage_ = await self.quick_answer(prompt, system=system, max_tokens=max_tokens)
-        return text
+    async def quick_text(self, prompt: str, *, system_prompt: str = "", max_tokens: int = 800,
+                         temperature: float = 0.2, system: str = "") -> tuple[str, dict[str, Any]]:
+        return await self.quick_answer(prompt, system=system_prompt or system, max_tokens=max_tokens)
+
+    async def fast_structured(self, system_prompt: str, user_prompt: str, response_schema: type[T]
+                              ) -> tuple[T, dict[str, Any]]:
+        """Engine 3.0.0 모의 Fast 구조화: 결정적 응답은 generate_structured 와 같고, 팀 공용 경량 모델로 기록한다."""
+        parsed, usage = await self.generate_structured("gemini", QUICK_MODELS["gemini"], system_prompt, user_prompt,
+                                                       response_schema)
+        if self.calls:
+            self.calls[-1]["tier"] = "fast"
+            self.calls[-1]["billed_to"] = "team"
+        return parsed, {**usage, "billed_to": "team", "kind": "fast", "tier": "fast"}
+
+    async def stream_text(self, *, tier: str = "fast", system_prompt: str = "",
+                          messages: list[dict[str, Any]], tools: Optional[list[dict[str, Any]]] = None,
+                          max_tokens: int = 2048) -> AsyncIterator[dict[str, Any]]:
+        """Engine 3.0.0 모의 스트리밍. 도구가 있으면 마지막 사용자 문장에서 키워드로 도구를 고르고,
+        도구 결과 뒤에는 결과 요약을 조각으로 흘린다 (결정적)."""
+        from .copilot import detect_intent  # 지연 import (순환 방지)
+
+        msgs = normalize_messages(messages)
+        self.calls.append({"kind": "stream", "provider": "gemini", "model": QUICK_MODELS["gemini"], "tier": tier,
+                           "tools": len(tools or [])})
+        await asyncio.sleep(self.delay)
+        last = msgs[-1]["content"] if msgs else ""
+        usage = {**_usage("gemini", QUICK_MODELS["gemini"], len(system_prompt + last) // 4, 60),
+                 "billed_to": "team", "kind": "fast", "tier": tier}
+        if tools and not last.startswith("[도구 결과]"):
+            intent = detect_intent(last)
+            names = {t["name"] for t in tools}
+            if intent is not None and intent[0] in names:
+                yield {"type": "tool_call", "name": intent[0], "arguments": intent[1]}
+                yield {"type": "done", "usage": usage}
+                return
+        if last.startswith("[도구 결과]"):
+            body = last[len("[도구 결과]"):].strip().splitlines()
+            answer = "[MOCK 코파일럿] " + (body[0] if body else "처리했습니다.")
+        else:
+            answer = f"[MOCK 코파일럿] {last[:120]}"
+        for part in text_chunks(answer):
+            yield {"type": "delta", "text": part}
+        yield {"type": "done", "usage": usage}
 
     async def generate_structured(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str, response_schema: type[T],

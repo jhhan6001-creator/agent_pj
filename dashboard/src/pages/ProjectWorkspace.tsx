@@ -20,8 +20,11 @@ import { TrackLabel } from "../components/Glyphs";
 import AiWorking from "../components/AiWorking";
 import IdeaRoomPanel from "../components/IdeaRoomPanel";
 import SegmentedTrackBar from "../components/SegmentedTrackBar";
+import { PROJECT_TAB_EVENT, reportProjectView, takePendingTab, type ProjectTabDetail } from "../lib/copilotBus";
 
 type Sub = "brief" | "spec" | "files" | "flow";
+const SUBS: Sub[] = ["brief", "spec", "files", "flow"];
+const asSub = (t: string): Sub | "" => (SUBS.includes(t as Sub) ? (t as Sub) : "");
 
 export default function ProjectWorkspace({ projectId, project, tick, progress, toast, reload }: {
   projectId: string; project?: Project; tick: number; progress: BusEvent[];
@@ -32,7 +35,19 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const [info, setInfo] = useState<BriefInfo | null>(null);
   const [tracks, setTracks] = useState<TrackInfo[]>([]);
   const [evs, setEvs] = useState<Evidence[]>([]);
-  const [sub, setSub] = useState<Sub>("brief");
+  // 3.0.0: 코파일럿이 「이 과제 ○○ 탭 열어줘」로 연 경우 그 탭으로 시작한다
+  const [sub, setSub] = useState<Sub>(() => asSub(takePendingTab(projectId)) || "brief");
+  useEffect(() => {
+    const onTab = (e: Event) => {
+      const d = (e as CustomEvent<ProjectTabDetail>).detail;
+      if (d?.projectId !== projectId) return;
+      const t = asSub(takePendingTab(projectId) || d.tab);
+      if (t) setSub(t);
+    };
+    window.addEventListener(PROJECT_TAB_EVENT, onTab);
+    return () => window.removeEventListener(PROJECT_TAB_EVENT, onTab);
+  }, [projectId]);
+  useEffect(() => { reportProjectView(projectId, sub); }, [projectId, sub]);
   const [track, setTrack] = useState("");
   const [msg, setMsg] = useState("");
   const [lessons, setLessons] = useState("");

@@ -250,6 +250,7 @@ export default function UrgentTaskPanel({
             return (
               <article
                 key={task.id}
+                data-hl={task.id}
                 className={`rounded-2xl border p-4 space-y-3 transition-colors ${
                   isDone
                     ? "border-white/[0.06] bg-white/[0.02] opacity-75"

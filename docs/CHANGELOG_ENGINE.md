@@ -1,5 +1,17 @@
 # RD-AX Engine 변경 이력
 
+## 3.0.0 · RD-AX 3.0 Phase 1: 전역 AI 코파일럿 · 속도 개편 (3-Tier 모델 · Fast 라우터 · Hot path 비동기 · Review-on-Gate)
+
+Platform 3.0.0과 함께 배포한다. Connect 0.10.4 유지. 근거: `RD_AX_V3_REDESIGN_PROMPT.md` Phase 1, 팀장 결정(12/16~17) 「단순 질의 · 맥락은 팀 공용 API, 실제 작업은 개인 구독 모델」 · 「경량 모델 기본값은 저장소 값(gemini-3.8-flash · claude-haiku-5-5)」. 주 버전을 올린 이유: 라우터 과금 주체가 바뀌고(개인 구독 → 팀 공용 Fast), 요청 처리 순서(기억 갱신 비동기화)와 플로팅 비서 API 계약이 바뀐다.
+
+- **3-Tier 모델 (`core/config.py`)**: `fast`(팀 공용 경량 모델 직통) · `balanced`(배경 작업 경로) · `deep`(주 모델, 개인 구독 우선). 새 설정 `FAST_GEMINI_MODEL` · `FAST_CLAUDE_MODEL` · `FAST_OPENAI_MODEL`(기본 `gemini-3.8-flash` · `claude-haiku-5-5` · 빈 값=안 씀) · `FAST_PROVIDER`(맨 앞 순서) · `ROUTER_TIER`(기본 fast) · `HOT_PATH_ASYNC`(기본 true) · `REVIEW_ON_GATE`(기본 true) · `COPILOT_ENABLED`(기본 true). 즉답 경로(`quick_routes`)도 이 순서를 쓴다.
+- **LLM 계층 (`core/llm_clients.py`)**: `quick_text`(재시도 1회) · `fast_structured`(구조화 출력, Claude 는 `messages.parse`) · `stream_text`(SSE용 스트리밍, Claude `messages.stream` · Gemini `generate_content_stream`, 도구 호출 지원, 첫 조각 전 실패면 다음 경량 모델). balanced · deep 은 기존 개인 구독 체인 결과를 조각으로 흘린다. 모두 `billed_to=team, tier=fast` 사용량을 남긴다. `MockLLMClient`도 같은 메서드를 둔다(키워드 규칙으로 도구 호출).
+- **Fast 라우터 (`core/router.py`)**: 의도 분류를 팀 공용 Fast 티어로 먼저 하고, 즉답 한도 초과(`QuickAsk.budget_reason`) · 키 없음 · 실패 · 타임아웃이면 종전 경로(개인 구독 → 개인 키 → 팀 공용 주 모델)로 넘긴다. 라우터 비용은 실행 이벤트(router)에 팀 공용으로 남는다. Phase 2 를 위한 `plan_gps_fn` 연결점을 두었다(지금은 비어 있음).
+- **Hot path 비동기 (`core/engine.py` `_context_sidecar`)**: 첨부 Vision 기억 · 과제 기억 갱신 · 일정/할 일 의도 반영을 본 요청과 떼어 백그라운드로 돌린다(과제별 잠금으로 직렬화, 실패해도 본 요청에 영향 없음). `HOT_PATH_ASYNC=false`면 종전처럼 기다린다.
+- **Review-on-Gate (`Engine.apply_review_on_gate`)**: 단일 에이전트 단발 작업(tier1_targeted, 하위 작업 1건)은 교차 모델 LLM 리뷰를 생략한다. Playbook · 다중 에이전트 · PPT · WBS · 사람 승인 게이트는 그대로 리뷰하고, 0토큰 규칙 검증은 항상 돈다.
+- **전역 코파일럿 (새 `core/copilot.py`, `POST /api/copilot/chat` SSE · `GET /api/copilot/proactive`)**: 이벤트 `status` · `delta` · `client_action`(navigate · open_mail_draft · confirm_action · offer_command) · `background_job` · `done`(출처 · 후속 버튼 2~3개). 도구 8개 `navigate_to` · `search_workspace` · `draft_email` · `run_quick_research` · `generate_report_or_ppt` · `update_project_plan` · `manage_urgent_task` · `manage_bottleneck`. 모든 도구가 요청자 권한(과제 가시성 · `run_commands` · `view_milestones_meetings` · `report_bottlenecks` · `view_artifacts` · 팀장 전용 화면)을 따른다. 볼 수 없는 과제 맥락은 모델에 넘기지 않는다. 메일은 초안 모달만 열고(발송 없음), 긴급업무 등록 · 완료와 병목 보고 · 해소는 확인 버튼으로 돌려줘 사용자가 누를 때 기존 REST 엔드포인트가 실행된다. 심층 조사 · 보고서 · 계획 수정은 기존 과제 지시 경로(개인 구독 우선)로 넘기고 `background_job`으로 알린다. 즉답 한도 초과 · 키 없음 · 실패면 키워드 규칙으로 도구를 고른다. 비용은 즉답 한도(agent_id `quick_ask`, 메시지 「코파일럿」)에 함께 잡고, 비용 열람 권한이 없으면 응답에서 비용을 뺀다. 선제 제안은 기존 다음 작업 제안 엔진(180초 캐시)을 그대로 쓴다.
+- **API 정리 (`core/api_server.py`)**: 과제 지시 본문을 `start_web_command`로, 긴급업무 취합을 `synthesize_urgent`로 분리해 코파일럿과 같은 경로를 쓴다(동작 변화 없음). `QuickAsk.record_usage(label=)` 추가.
+
 ## 2.12.0 · 팀 공용 키 즉답 경로 (조회 · 요약 · 위치 질문)
 
 Platform 1.25.0과 함께 배포한다. Connect 0.10.4 유지. 근거: 팀장 결정(12/16) 「단순 질의 · 맥락 파악은 팀 공용 API, 맥락을 바탕으로 한 작업은 개인 구독 모델」, 2차 설정은 권고안 그대로(공용 경로 일일 5 USD · 활성 계정 전원 · 즉답은 조회 · 요약 · 위치 질문만).

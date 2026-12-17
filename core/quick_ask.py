@@ -142,11 +142,15 @@ class QuickAsk:
             return "no_team_key"
         return ""
 
-    def _record(self, usage: dict[str, Any], *, email: str, elapsed_ms: int) -> float:
+    def record_usage(self, usage: dict[str, Any], *, email: str, elapsed_ms: int, label: str = "즉답") -> float:
+        """Engine 3.0.0: 코파일럿 등 팀 Fast 티어 호출도 즉답 한도(agent_id quick_ask)에 함께 잡는다."""
+        return self._record(usage, email=email, elapsed_ms=elapsed_ms, label=label)
+
+    def _record(self, usage: dict[str, Any], *, email: str, elapsed_ms: int, label: str = "즉답") -> float:
         mock = bool(getattr(self.settings, "mock_llm", False))
         ev = {
             "run_id": f"quick-{uuid.uuid4().hex[:12]}", "project_id": "", "agent_id": AGENT_ID,
-            "status": "completed", "message": "즉답",
+            "status": "completed", "message": label,
             "provider": usage.get("provider", ""),
             "model": f"mock:{usage.get('model', '')}" if mock else usage.get("model", ""),
             "input_tokens": usage.get("input_tokens", 0), "output_tokens": usage.get("output_tokens", 0),

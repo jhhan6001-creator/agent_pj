@@ -47,6 +47,8 @@ STAGE_LABELS = {
 }
 # v0.7: 아이디어방(IDEA)에서는 무거운 풀코스 Playbook 대신 개요서만 갱신한다
 HEAVY_PLAYBOOKS = ("pb_poc_proposal", "pb_proto_plan", "pb_spec_tradeoff")
+# Engine 3.0.0 Review-on-Gate: 단발 작업이어도 교차 리뷰를 유지하는 최종 산출물 에이전트
+GATE_REVIEW_AGENTS = ("ppt_builder", "pmo_wbs")
 CHARTER_PROMPT = """\
 너는 선행연구 과제 헌장(PoC Charter) 관리자다. 경영진 피드백에서 헌장 변경분만 뽑는다.
 - 예산은 원 단위 정수 (예: '500만 원' → 5000000, '2천만원' → 20000000)
@@ -349,6 +351,8 @@ class Engine:
         self.daily = DailyAssistant(self)
         self.monitor = SystemMonitor(self)
         self.router.memory_fn = self.memory.build_context_block
+        # Engine 3.0.0: 라우터 의도 분류는 팀 공용 즉답 한도 안에서 Fast 티어로 (넘으면 종전 경로)
+        self.router.fast_gate = lambda: not self.quick.budget_reason()
         self.runner.memory_fn = self.memory.build_context_block
         self.runner.ontology_sink = self._sync_schematic_to_ontology
         self.reviewer.memory_fn = self.memory.build_context_block
@@ -386,6 +390,7 @@ class Engine:
         self.alert_fn: AlertFn = None
         self._cost_alert_day = ""
         self._bg: set[asyncio.Task] = set()
+        self._mem_locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)  # Engine 3.0.0: 과제별 기억 갱신 직렬화
         # v0.62: 좀비 런 복구 — 이전 프로세스가 running/reviewing 으로 남긴 실행을 interrupted 로
         try:
             stale = self.bb.recover_stale_runs()
@@ -723,6 +728,48 @@ class Engine:
         return files, [note]
 
     # ================================================================ 진입점
+    async def _context_sidecar(self, event: IncomingEvent) -> list[dict[str, Any]]:
+        """Engine 3.0.0: 요청 처리의 보조 작업 (첨부 Vision 기억 · 과제 기억 갱신 · 일정/할 일 의도 반영).
+        hot_path_async 면 백그라운드에서 돌고, 실패해도 본 요청에는 영향이 없다. 과제별로 직렬화한다."""
+        usage: list[dict[str, Any]] = []
+        async with self._mem_locks[event.project_id]:
+            # Engine 2.3: Slack 대화 원본·멀티모달 첨부 → .md 축약 기억 및 온톨로지 동기화 (요청자 개인 구독 토큰 우선)
+            for att_path in event.attachments or ():
+                try:
+                    await self.memory.record_multimodal_file(event.project_id, Path(att_path))
+                except Exception:  # noqa: BLE001
+                    log.debug("멀티모달 기억 요약 실패(%s)", att_path, exc_info=True)
+            try:
+                mem_res = await self.memory.refresh_context(event.project_id, latest_request=event.message)
+                if mem_res.get("usage"):
+                    usage.append(mem_res["usage"])
+            except Exception:  # noqa: BLE001
+                log.debug("프로젝트 기억 갱신 실패(%s)", event.project_id, exc_info=True)
+            # Engine 2.5: 팀원 자연어 대화에서 일정/할 일 의도 실시간 추출 및 반영
+            if event.actor.is_human and event.source in ("slack", "web") and (event.message or "").strip():
+                try:
+                    req = current_requester()
+                    await self.daily.extract_and_apply_intent(
+                        event.project_id,
+                        event.message,
+                        slack_user_id=(event.actor.id[len("slack_"):] if event.actor.id.startswith("slack_") else ""),
+                        email=(req.email if req else ""),
+                    )
+                except Exception:  # noqa: BLE001
+                    log.debug("실시간 의도 반영 실패(%s)", event.project_id, exc_info=True)
+        return usage
+
+    @staticmethod
+    def apply_review_on_gate(plan: TaskPlan) -> TaskPlan:
+        """Engine 3.0.0 Review-on-Gate: 단일 에이전트 단발 작업(tier1_targeted, 하위 작업 1건)은 교차 모델 리뷰를 생략한다.
+        Playbook(tier2) · 다중 에이전트 작업 · 최종 산출물(PPT 등 별도 경로) · 사람 승인 게이트는 그대로 교차 리뷰한다.
+        0토큰 규칙 검증(python:rules)은 항상 돈다."""
+        if plan.tier == "tier1_targeted" and len(plan.subtasks) == 1:
+            for t in plan.subtasks:
+                if t.agent_id not in GATE_REVIEW_AGENTS:
+                    t.require_llm_review = False
+        return plan
+
     async def handle_event(self, event: IncomingEvent, on_progress: ProgressFn = None,
                            project_name: Optional[str] = None) -> EngineResult:
         on_progress = self._progress(event.project_id, on_progress)
@@ -759,30 +806,12 @@ class Engine:
             if blocked is not None:
                 return blocked
             usage: list[dict[str, Any]] = []
-            # Engine 2.3: Slack 대화 원본·멀티모달 첨부 → .md 축약 기억 및 온톨로지 동기화 (요청자 개인 구독 토큰 우선)
-            for att_path in event.attachments or ():
-                try:
-                    await self.memory.record_multimodal_file(event.project_id, Path(att_path))
-                except Exception:  # noqa: BLE001
-                    log.debug("멀티모달 기억 요약 실패(%s)", att_path, exc_info=True)
-            try:
-                mem_res = await self.memory.refresh_context(event.project_id, latest_request=event.message)
-                if mem_res.get("usage"):
-                    usage.append(mem_res["usage"])
-            except Exception:  # noqa: BLE001
-                log.debug("프로젝트 기억 갱신 실패(%s)", event.project_id, exc_info=True)
-            # Engine 2.5: 팀원 자연어 대화에서 일정/할 일 의도 실시간 추출 및 반영
-            if event.actor.is_human and event.source in ("slack", "web") and (event.message or "").strip():
-                try:
-                    req = current_requester()
-                    await self.daily.extract_and_apply_intent(
-                        event.project_id,
-                        event.message,
-                        slack_user_id=(event.actor.id[len("slack_"):] if event.actor.id.startswith("slack_") else ""),
-                        email=(req.email if req else ""),
-                    )
-                except Exception:  # noqa: BLE001
-                    log.debug("실시간 의도 반영 실패(%s)", event.project_id, exc_info=True)
+            if self.settings.hot_path_async:
+                # Engine 3.0.0: 기억 갱신 · 의도 추출 · 첨부 Vision 요약은 라우팅과 분리해 백그라운드에서 처리한다.
+                # 라우터는 직전까지 저장된 기억 스냅샷(build_context_block)을 읽는다.
+                self._spawn(self._context_sidecar(event))
+            else:
+                usage.extend(await self._context_sidecar(event))
             await _emit(on_progress, "🔄 [Router] 요청 분석 중...")
             try:
                 plan, u = await self.router.route(project, event)
@@ -791,6 +820,8 @@ class Engine:
                 return EngineResult("error", f"❌ 라우팅 실패: {exc}", event.project_id, event.thread_id)
             usage.append(u)
 
+            if self.settings.review_on_gate:
+                plan = self.apply_review_on_gate(plan)
             project = self.bb.apply_charter_updates(project, plan.charter_updates)
             if plan.tier == "tier_clarify":
                 run_id = self.telemetry.start_run(event.project_id, event.thread_id, plan.model_dump(mode="json"))

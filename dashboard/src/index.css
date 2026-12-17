@@ -474,6 +474,7 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
   .ai-bar::after { animation: none !important; width: 100%; opacity: 0.5; }
   .ai-glyph .eg-orbit, .ai-glyph .eg-core, .ai-glyph .pg-pc, .ai-glyph .pg-dest { animation: none !important; }
   .ai-glyph.pg-running .pg-packet { animation: none !important; opacity: 1; transform: translateX(3px); }
+  .copilot-hl, .copilot-caret::after { animation: none !important; } /* 3.0.0 코파일럿 강조 · 커서 */
 }
 
 /* ================================================================ Platform 1.15.0 · 모션 구현 규약
@@ -504,3 +505,9 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
 @keyframes node-changed { 0% { opacity: 0.35; } 100% { opacity: 1; } }
 .node-changed { animation: node-changed var(--dur-changed-in) var(--ease-enter) both; }
 .react-flow__edge-path { transition: stroke var(--dur-fast) var(--ease-enter), stroke-width var(--dur-fast) var(--ease-enter), opacity var(--dur-fast) var(--ease-enter); }
+
+/* 3.0.0 전역 코파일럿: 이동 뒤 대상 항목 2초 강조 (data-hl) · 도킹 패널 자리 확보 */
+.copilot-hl { outline: 2px solid var(--brand-primary); outline-offset: 2px; border-radius: 0.75rem; animation: copilot-hl 2s ease-out; }
+@keyframes copilot-hl { 0% { box-shadow: 0 0 0 6px rgb(1 178 186 / 0.35); } 100% { box-shadow: 0 0 0 0 rgb(1 178 186 / 0); } }
+@media (min-width: 1280px) { html[data-copilot-dock] #root { padding-right: 420px; } }
+.copilot-caret::after { content: "▍"; margin-left: 1px; animation: skel 1s steps(2) infinite; }

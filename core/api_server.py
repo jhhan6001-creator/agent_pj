@@ -925,19 +925,24 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         """대시보드에서 직접 지시 (Slack 없이 테스트할 때). 결과는 WebSocket 으로 온다."""
         if not body.message.strip():
             raise HTTPException(400, "메시지가 비어 있습니다.")
+        return start_web_command(request, project_id, body.message, body.project_name or "")
+
+    def start_web_command(request: Request, project_id: str, message: str, project_name: str = "",
+                          label: str = "지시 실행", audit_kind: str = "지시") -> dict[str, Any]:
+        """대시보드 지시 공통 경로 (과제 지시 · Engine 3.0.0 코파일럿 작업 위임)."""
         if engine.is_busy(project_id):
             raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
         thread_id = engine.ax.project_meta(project_id).get("thread_ts") or f"web_{int(time.time())}"
-        project = engine.bb.get_project(project_id, body.project_name or project_id)
+        project = engine.bb.get_project(project_id, project_name or project_id)
         gate = project.pending_human_gate or {}
         if gate.get("thread_id") and (gate.get("awaiting_feedback") or gate.get("kind") == "stage_input"):
             thread_id = gate["thread_id"]  # 입력 대기 중인 스레드로 이어서
         event = IncomingEvent(event_id=f"web_{project_id}_{time.time_ns()}", project_id=project_id,
                               thread_id=thread_id, source="web",
                               actor=Actor(id="web_lead", name=_web_actor_name(request), role="lead"),
-                              message=body.message)
-        audit(request, "지시", project_id, body.message[:80])
-        spawn(run_job(project_id, thread_id, "지시 실행", lambda progress: engine.handle_event(event, progress)))
+                              message=message)
+        audit(request, audit_kind, project_id, message[:80])
+        spawn(run_job(project_id, thread_id, label, lambda progress: engine.handle_event(event, progress)))
         return {"status": "started", "thread_id": thread_id}
 
     @app.get("/api/projects/{project_id}/pipeline")
@@ -3183,6 +3188,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         task = engine.urgent.get(task_id)
         if not task:
             raise HTTPException(404, "긴급업무를 찾을 수 없습니다.")
+        return synthesize_urgent(request, task)
+
+    def synthesize_urgent(request: Request, task: dict[str, Any]) -> dict[str, Any]:
+        task_id = task["id"]
         msgs: list[dict[str, Any]] = []
         if task.get("slack_channel_id") and task.get("slack_thread_ts"):
             for m in engine.ax.slack_messages(task["slack_channel_id"], task["slack_thread_ts"]):
@@ -3249,6 +3258,91 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not ctx.can("view_api_costs"):
             out.pop("cost_usd", None)
         return out
+
+    # ------------------------------------------------------------ Engine 3.0.0: 전역 AI 코파일럿 (SSE)
+    from .copilot import Copilot, CopilotCtx, sse as copilot_sse
+    from fastapi.responses import StreamingResponse
+
+    copilot = Copilot(engine)
+    app.state.copilot = copilot
+
+    async def copilot_ctx(request: Request, ctx: UserContext) -> CopilotCtx:
+        visible = project_filter(ctx)
+        try:
+            plist = [p for p in await projects(request) if visible(p.get("project_id", ""))]
+        except Exception:  # noqa: BLE001
+            log.debug("코파일럿 과제 목록 수집 실패", exc_info=True)
+            plist = []
+        ms: list[dict[str, Any]] = []
+        if ctx.can("view_milestones_meetings"):
+            try:
+                ms = [x for x in meetings.list_meetings_and_milestones("", False)["milestones"] if visible(x["project_id"])]
+            except Exception:  # noqa: BLE001
+                log.debug("코파일럿 일정 수집 실패", exc_info=True)
+
+        async def _start(pid: str, message: str) -> dict[str, Any]:
+            if not (ctx.can("run_commands") and visible(pid)):
+                raise PermissionError("이 과제에 AI 작업을 지시할 권한이 없습니다.")
+            try:
+                return start_web_command(request, pid, message, label="코파일럿 작업", audit_kind="코파일럿 지시")
+            except HTTPException as exc:
+                raise RuntimeError(str(exc.detail)) from exc
+
+        async def _synth(task_id: str) -> dict[str, Any]:
+            task = engine.urgent.get(task_id)
+            if not task:
+                raise RuntimeError("긴급업무를 찾을 수 없습니다.")
+            return synthesize_urgent(request, task)
+
+        return CopilotCtx(email=identity(ctx), role=ctx.role, display_name=ctx.display_name or "",
+                          discipline=ctx.discipline or "", can=ctx.can, visible=visible, projects=plist,
+                          start_command=_start, synthesize_urgent=_synth, milestones=ms)
+
+    @app.post("/api/copilot/chat", dependencies=[Depends(rate_limited)])
+    async def copilot_chat(body: dict[str, Any], request: Request) -> Any:
+        """전역 코파일럿 대화 (SSE). 이벤트: status · delta · client_action · background_job · done.
+        메일은 초안 모달만 열고, 기록 변경은 확인 버튼(confirm_action)으로 돌려준다 — 서버가 직접 보내거나 바꾸지 않는다."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        message = str(body.get("message") or "").strip()
+        if not message:
+            raise HTTPException(400, "메시지가 비어 있습니다.")
+        view = body.get("view_context") if isinstance(body.get("view_context"), dict) else {}
+        pid = str(view.get("project_id") or "").strip()
+        if pid and not project_filter(ctx)(pid):
+            view = {**view, "project_id": ""}  # 볼 수 없는 과제 맥락은 버린다
+        history = [h for h in (body.get("history") or []) if isinstance(h, dict)][-8:]
+        cctx = await copilot_ctx(request, ctx)
+        show_cost = ctx.can("view_api_costs")
+
+        async def gen() -> Any:
+            try:
+                async for ev in copilot.chat(cctx, message, view=view, history=history,
+                                             session_id=str(body.get("session_id") or "")):
+                    data = ev.get("data") or {}
+                    if not show_cost:
+                        data = {k: v for k, v in data.items() if k not in ("cost_usd", "usage")}
+                    yield copilot_sse(ev.get("event", "delta"), data)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("코파일럿 SSE 실패", exc_info=True)
+                yield copilot_sse("error", {"message": f"코파일럿 응답 중 오류: {exc}"})
+                yield copilot_sse("done", {"sources": [], "followups": [], "tools": [], "mode": "error"})
+
+        return StreamingResponse(gen(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.get("/api/copilot/proactive")
+    async def copilot_proactive(request: Request, route: str = "home", project_id: str = "") -> dict[str, Any]:
+        """화면 맥락에 맞는 선제 제안 (다음 작업 제안 엔진 재사용 · 180초 캐시)."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        if project_id and not project_filter(ctx)(project_id):
+            project_id = ""
+        out = await engine.next_actions.suggest_conversational(
+            email=identity(ctx), role=ctx.role, discipline=ctx.discipline, project_id=project_id, route=route, limit=3)
+        return {**out, "copilot_enabled": bool(getattr(settings, "copilot_enabled", True))}
 
     @app.post("/api/me/next-actions/feedback")
     async def my_next_action_feedback(body: dict[str, Any], request: Request) -> dict[str, Any]:
