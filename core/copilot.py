@@ -1,0 +1,645 @@
+"""Engine 3.0.0 · 전역 AI 코파일럿 (Global Copilot).
+
+화면 어디서든 Ctrl/Cmd+K 로 부르는 대화형 비서. 팀 공용 Fast 티어(경량 모델 직통)로 스트리밍 답변하고,
+8개 도구로 화면 이동 · 사내 자료 검색 · 메일 초안 · 빠른 조사 · 보고서 · 계획 수정 · #긴급업무 · 병목을 다룬다.
+
+원칙
+- 모든 도구는 요청자의 RBAC(과제 가시성 · 권한)를 그대로 따른다. 볼 수 없는 과제는 찾지도, 열지도 않는다.
+- draft_email 은 초안 미리보기 모달만 연다. 발송은 사용자가 모달의 [확인 후 발송]을 직접 눌러야 한다 (자동 발송 없음).
+- 레코드를 만들거나 바꾸는 요청(긴급업무 등록 · 병목 보고/해소)은 바로 실행하지 않고 확인 버튼(confirm_action)으로 돌려준다.
+  버튼은 기존 REST 엔드포인트를 호출하므로 권한 · 감사 로그 · Slack 동기화가 종전과 같다.
+- 실제 작업(심층 조사 · 보고서 · 계획 수정)은 기존 과제 지시 경로(개인 구독 우선)로 넘기고 background_job 으로 알린다.
+- 즉답 한도 초과 · 팀 공용 키 없음 · 모델 실패 때는 키워드 규칙으로 도구를 고르는 결정적 폴백으로 동작한다.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import re
+import time
+import uuid
+from dataclasses import dataclass, field
+from typing import Any, AsyncIterator, Awaitable, Callable, Optional
+
+log = logging.getLogger("rdax.copilot")
+
+ROUTES = ("home", "urgent", "calendar", "research", "project", "improve", "models")
+PROJECT_TABS = ("brief", "spec", "files", "flow", "plan")
+ROUTE_LABELS = {
+    "home": "현황 홈", "urgent": "긴급·단기업무", "calendar": "일정 및 달력", "research": "리서치·근거 DB",
+    "project": "과제 작업실", "improve": "개선·관제", "models": "내 AI 연결",
+}
+MAX_TOOL_ROUNDS = 2
+MAX_HISTORY = 8
+
+SYSTEM_PROMPT = """\
+너는 이지템 선행연구팀 RD-AX 대시보드의 전역 AI 코파일럿이다. 한국어로 짧고 정확하게 답한다 (2~4문장).
+- <view_context> 는 사용자가 지금 보고 있는 화면, <facts> 는 사용자가 볼 수 있는 DB 사실이다. 사실을 지어내지 마라.
+- 화면 이동 · 자료 검색 · 메일 초안 · 조사 · 보고서 · 계획 수정 · 긴급업무 · 병목 관련 요청은 반드시 도구를 호출해 처리하라.
+- 메일은 초안 모달만 연다. 절대 '발송했다'고 말하지 마라. 발송은 사용자가 직접 확인 후 누른다.
+- 등록 · 해소처럼 기록을 바꾸는 요청은 확인 버튼을 띄웠다고 안내하라.
+- 도구 결과를 받으면 결과를 바탕으로 사용자가 다음에 할 일을 1문장으로 덧붙여라.
+"""
+
+
+def _obj(props: dict[str, Any], required: list[str]) -> dict[str, Any]:
+    return {"type": "object", "properties": props, "required": required}
+
+
+_S = {"type": "string"}
+TOOLS: list[dict[str, Any]] = [
+    {"name": "navigate_to",
+     "description": "대시보드 화면으로 이동한다. 과제 화면이면 project_id 와 tab(brief|spec|files|flow|plan)을 준다.",
+     "parameters": _obj({"route": {"type": "string", "enum": list(ROUTES)}, "project_id": _S,
+                         "tab": _S, "highlight_id": _S, "reason": _S}, ["route", "reason"])},
+    {"name": "search_workspace",
+     "description": "사내 자료(과제 · 긴급업무 · 병목 · 리서치 근거 · 지식창고)를 검색해 상위 5건과 바로가기를 돌려준다.",
+     "parameters": _obj({"query": _S, "scope": {"type": "string",
+                                                 "enum": ["all", "projects", "urgent", "bottlenecks", "evidence", "knowledge"]}},
+                        ["query"])},
+    {"name": "draft_email",
+     "description": "메일 초안 미리보기 모달을 연다 (발송하지 않음). context_type: general|project|urgent_task|bottleneck.",
+     "parameters": _obj({"context_type": _S, "context_id": _S, "recipient_hint": _S, "instruction": _S},
+                        ["context_type", "instruction"])},
+    {"name": "run_quick_research",
+     "description": "최신 기술 · 시장 동향을 조사한다. depth=quick 은 웹 검색 요약, deep 은 과제에 심층 조사 작업을 건다.",
+     "parameters": _obj({"topic": _S, "project_id": _S, "depth": {"type": "string", "enum": ["quick", "deep"]}},
+                        ["topic"])},
+    {"name": "generate_report_or_ppt",
+     "description": "과제 보고서 · PPT 초안 작업을 걸거나, #긴급업무 1페이지 취합 요약을 만든다.",
+     "parameters": _obj({"project_id": _S, "urgent_task_id": _S,
+                         "format": {"type": "string", "enum": ["markdown", "ppt"]}, "instruction": _S}, ["instruction"])},
+    {"name": "update_project_plan",
+     "description": "과제 수행 계획(단계 · 산출물 · 담당 · 일정)을 지시대로 수정한다.",
+     "parameters": _obj({"project_id": _S, "instruction": _S}, ["project_id", "instruction"])},
+    {"name": "manage_urgent_task",
+     "description": "#긴급업무를 조회(list)하거나 등록(create) · 완료(complete) 확인 버튼을 띄운다.",
+     "parameters": _obj({"action": {"type": "string", "enum": ["list", "create", "complete"]}, "raw_text": _S,
+                         "task_id": _S}, ["action"])},
+    {"name": "manage_bottleneck",
+     "description": "병목 · 지연을 조회(list)하거나 보고(create) · 해소(resolve) 확인 버튼을 띄운다.",
+     "parameters": _obj({"action": {"type": "string", "enum": ["list", "create", "resolve"]}, "project_id": _S,
+                         "title": _S, "counterparty": _S, "bottleneck_id": _S}, ["action"])},
+]
+TOOL_NAMES = tuple(t["name"] for t in TOOLS)
+
+# --------------------------------------------------------------------------- 결정적 의도 분류 (폴백 · 모의 LLM 공용)
+_NAV_VERB = re.compile(r"(이동|가줘|가자|열어|띄워|보여줘|화면|페이지|탭)")
+_NAV_ROUTES: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"긴급"), "urgent"),
+    (re.compile(r"일정|달력|캘린더"), "calendar"),
+    (re.compile(r"리서치|근거\s*DB|자료실"), "research"),
+    (re.compile(r"개선|관제"), "improve"),
+    (re.compile(r"AI\s*연결|모델\s*설정|내\s*AI"), "models"),
+    (re.compile(r"홈|현황|첫\s*화면"), "home"),
+]
+
+
+def detect_intent(message: str) -> Optional[tuple[str, dict[str, Any]]]:
+    """키워드 규칙으로 (도구, 인자) 를 고른다. 못 고르면 None (일반 대화)."""
+    m = (message or "").strip()
+    if not m:
+        return None
+    if re.search(r"메일|이메일|회신|mail", m, re.I):
+        return "draft_email", {"context_type": "general", "instruction": m}
+    if re.search(r"병목|지연", m):
+        if re.search(r"해소|해결|풀렸|닫아", m):
+            return "manage_bottleneck", {"action": "resolve"}
+        if re.search(r"보고해|등록|추가|올려", m):
+            return "manage_bottleneck", {"action": "create", "title": m[:80]}
+        if not _NAV_VERB.search(m):
+            return "manage_bottleneck", {"action": "list"}
+    if re.search(r"긴급", m):
+        if re.search(r"등록|추가|만들|올려", m):
+            return "manage_urgent_task", {"action": "create", "raw_text": m}
+        if re.search(r"완료|끝났|마쳤", m):
+            return "manage_urgent_task", {"action": "complete"}
+        if not _NAV_VERB.search(m):
+            return "manage_urgent_task", {"action": "list"}
+    if _NAV_VERB.search(m):
+        for pat, route in _NAV_ROUTES:
+            if pat.search(m):
+                return "navigate_to", {"route": route, "reason": m[:80]}
+    if re.search(r"계획", m) and re.search(r"수정|바꿔|조정|변경|당겨|미뤄|추가", m):
+        return "update_project_plan", {"instruction": m}
+    if re.search(r"보고서|PPT|ppt|슬라이드|발표\s*자료", m):
+        return "generate_report_or_ppt", {"format": "ppt" if re.search(r"ppt|슬라이드|발표", m, re.I) else "markdown",
+                                          "instruction": m}
+    if re.search(r"조사|리서치|동향|최신\s*기술", m):
+        return "run_quick_research", {"topic": m, "depth": "deep" if re.search(r"심층|깊게|자세히", m) else "quick"}
+    if re.search(r"찾아|검색|어디\s*있|있어\?", m):
+        return "search_workspace", {"query": m, "scope": "all"}
+    return None
+
+
+# --------------------------------------------------------------------------- 요청자 컨텍스트 (API 계층이 만든다)
+@dataclass
+class CopilotCtx:
+    """요청자 권한 · 가시성. api_server 가 RBAC 헬퍼로 채운다."""
+    email: str = ""
+    role: str = "member"
+    display_name: str = ""
+    discipline: str = ""
+    can: Callable[[str], bool] = lambda _k: False
+    visible: Callable[[str], bool] = lambda _pid: False
+    projects: list[dict[str, Any]] = field(default_factory=list)  # 볼 수 있는 과제 [{project_id, project_name, ...}]
+    start_command: Optional[Callable[[str, str], Awaitable[dict[str, Any]]]] = None  # (project_id, message)
+    synthesize_urgent: Optional[Callable[[str], Awaitable[dict[str, Any]]]] = None
+    milestones: list[dict[str, Any]] = field(default_factory=list)
+
+    @property
+    def is_lead(self) -> bool:
+        return self.role == "lead" or self.can("manage_rules") or self.can("manage_users_permissions")
+
+    def project_name(self, pid: str) -> str:
+        for p in self.projects:
+            if p.get("project_id") == pid:
+                return str(p.get("project_name") or pid)
+        return pid
+
+
+@dataclass
+class ToolResult:
+    summary: str                                       # 모델에게 돌려줄 결과 요약 (사용자에게도 보일 수 있음)
+    events: list[dict[str, Any]] = field(default_factory=list)  # client_action · background_job 등 SSE 이벤트
+    sources: list[dict[str, Any]] = field(default_factory=list)
+    followups: list[dict[str, Any]] = field(default_factory=list)
+    ok: bool = True
+
+
+def _match(text: str, terms: list[str]) -> int:
+    t = (text or "").lower()
+    return sum(1 for w in terms if w and w in t)
+
+
+def _terms(query: str) -> list[str]:
+    stop = {"찾아줘", "찾아", "검색", "어디", "있어", "있어?", "좀", "해줘", "관련", "자료", "알려줘", "보여줘"}
+    words = [w.strip("?.!,·\"'()[]") for w in re.split(r"\s+", (query or "").lower())]
+    return [w for w in words if len(w) >= 2 and w not in stop][:8]
+
+
+def sse(event: str, data: dict[str, Any]) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+class Copilot:
+    def __init__(self, engine: Any):
+        self.engine = engine
+
+    # ------------------------------------------------------------------ 맥락
+    def _facts(self, ctx: CopilotCtx, view: dict[str, Any]) -> dict[str, Any]:
+        pid = str(view.get("project_id") or "")
+        facts: dict[str, Any] = {
+            "user": {"name": ctx.display_name, "role": ctx.role, "discipline": ctx.discipline},
+            "projects": [{"id": p.get("project_id"), "name": p.get("project_name"),
+                          "stage": p.get("lifecycle_stage", ""), "bottlenecks": p.get("bottleneck_count", 0)}
+                         for p in ctx.projects[:12]],
+        }
+        try:
+            urgent = [u for u in self.engine.urgent.list(include_done=False, limit=8)]
+            facts["urgent_open"] = [{"id": u["id"], "title": u["title"], "due": u.get("due_date", ""),
+                                     "progress": f"{u.get('done_count', 0)}/{u.get('total_count', 0)}"} for u in urgent]
+        except Exception:  # noqa: BLE001
+            pass
+        if ctx.milestones:
+            facts["milestones"] = [{"title": m.get("title"), "date": m.get("due_date") or m.get("date"),
+                                    "project": ctx.project_name(m.get("project_id", ""))} for m in ctx.milestones[:8]]
+        if pid and ctx.visible(pid):
+            facts["current_project"] = {"id": pid, "name": ctx.project_name(pid)}
+            gps = getattr(self.engine, "plan_gps_text", None)
+            if callable(gps):
+                try:
+                    txt = gps(pid)
+                    if txt:
+                        facts["current_project"]["plan_gps"] = txt[:1200]
+                except Exception:  # noqa: BLE001
+                    pass
+        return facts
+
+    def _system(self, ctx: CopilotCtx, view: dict[str, Any]) -> str:
+        v = {k: view.get(k) for k in ("route", "project_id", "project_tab", "active_stage_id", "selected_item_id")
+             if view.get(k)}
+        return (SYSTEM_PROMPT + "\n<view_context>" + json.dumps(v, ensure_ascii=False) + "</view_context>\n"
+                + "<facts>" + json.dumps(self._facts(ctx, view), ensure_ascii=False)[:6000] + "</facts>")
+
+    # ------------------------------------------------------------------ 도구 실행 (RBAC)
+    async def run_tool(self, ctx: CopilotCtx, name: str, args: dict[str, Any], view: dict[str, Any]) -> ToolResult:
+        args = dict(args or {})
+        cur_pid = str(view.get("project_id") or "")
+        fn = getattr(self, f"_tool_{name}", None)
+        if name not in TOOL_NAMES or fn is None:
+            return ToolResult(f"알 수 없는 도구: {name}", ok=False)
+        try:
+            return await fn(ctx, args, cur_pid)
+        except PermissionError as exc:
+            return ToolResult(f"권한이 없어 처리하지 못했습니다: {exc}", ok=False)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("코파일럿 도구 %s 실패", name, exc_info=True)
+            return ToolResult(f"{name} 처리 중 오류가 발생했습니다: {exc}", ok=False)
+
+    def _pid_or_current(self, ctx: CopilotCtx, args: dict[str, Any], cur_pid: str) -> str:
+        pid = str(args.get("project_id") or "").strip() or cur_pid
+        if pid and not ctx.visible(pid):
+            raise PermissionError("이 과제를 볼 권한이 없습니다.")
+        if pid and ctx.projects and all(p.get("project_id") != pid for p in ctx.projects):
+            # 이름으로 들어온 경우 이름 일치 과제로 바꾼다 (볼 수 있는 과제 안에서만)
+            for p in ctx.projects:
+                if str(p.get("project_name") or "").strip() == pid:
+                    return str(p["project_id"])
+        return pid
+
+    async def _tool_navigate_to(self, ctx: CopilotCtx, args: dict[str, Any], cur_pid: str) -> ToolResult:
+        route = str(args.get("route") or "home")
+        if route not in ROUTES:
+            route = "home"
+        if route == "improve" and not ctx.is_lead:
+            raise PermissionError("개선·관제 화면은 팀장 전용입니다.")
+        if route == "research" and not ctx.can("view_artifacts"):
+            raise PermissionError("리서치·근거 DB 열람 권한이 없습니다.")
+        if route == "calendar" and not ctx.can("view_milestones_meetings"):
+            raise PermissionError("일정 열람 권한이 없습니다.")
+        action: dict[str, Any] = {"type": "navigate", "route": route}
+        label = ROUTE_LABELS[route]
+        if route == "project":
+            pid = self._pid_or_current(ctx, args, cur_pid)
+            if not pid:
+                return ToolResult("어느 과제를 열지 알 수 없습니다. 과제 이름을 알려 주세요.", ok=False)
+            tab = str(args.get("tab") or "")
+            action.update(project_id=pid, tab=tab if tab in PROJECT_TABS else "")
+            label = ctx.project_name(pid)
+        hid = str(args.get("highlight_id") or "")[:80]
+        if hid:
+            action["highlight_id"] = hid
+        return ToolResult(f"{label} 화면으로 이동했습니다.", events=[{"event": "client_action", "data": action}])
+
+    async def _tool_search_workspace(self, ctx: CopilotCtx, args: dict[str, Any], cur_pid: str) -> ToolResult:
+        query = str(args.get("query") or "").strip()
+        scope = str(args.get("scope") or "all")
+        terms = _terms(query) or [query.lower()]
+        hits: list[tuple[int, dict[str, Any]]] = []
+        if scope in ("all", "projects"):
+            for p in ctx.projects:
+                sc = _match(f"{p.get('project_name', '')} {p.get('project_code', '')}", terms)
+                if sc:
+                    hits.append((sc * 3, {"kind": "project", "title": p.get("project_name"),
+                                          "link": {"route": "project", "project_id": p["project_id"]}}))
+        if scope in ("all", "urgent"):
+            for u in self.engine.urgent.list(include_done=True, limit=60):
+                sc = _match(f"{u['title']} {u.get('description', '')}", terms)
+                if sc:
+                    hits.append((sc * 2, {"kind": "urgent", "title": f"#긴급업무 {u['title']}",
+                                          "link": {"route": "urgent", "highlight_id": u["id"]}}))
+        if scope in ("all", "bottlenecks") and ctx.can("view_milestones_meetings"):
+            for b in self.engine.bottlenecks.list(statuses=("open", "escalated")):
+                if not ctx.visible(b.get("project_id", "")):
+                    continue
+                sc = _match(f"{b['title']} {b.get('counterparty', '')} {b.get('impact_summary', '')}", terms)
+                if sc:
+                    hits.append((sc * 2, {"kind": "bottleneck", "title": f"병목 {b['title']} ({b.get('d_label', '')})",
+                                          "link": {"route": "project" if b.get("project_id") else "calendar",
+                                                   "project_id": b.get("project_id", ""), "highlight_id": b["id"]}}))
+        if scope in ("all", "evidence") and ctx.can("view_artifacts"):
+            try:
+                for e in self.engine.ax.list_evidences(q=terms[0] if terms else query, limit=30):
+                    if not ctx.visible(e.get("project_id", "")):
+                        continue
+                    sc = _match(f"{e.get('claim_summary', '')} {e.get('source_title', '')} {e.get('rq_topic', '')}", terms)
+                    if sc:
+                        hits.append((sc, {"kind": "evidence", "title": (e.get("source_title") or e.get("claim_summary", ""))[:80],
+                                          "snippet": (e.get("claim_summary") or "")[:160],
+                                          "link": {"route": "research", "highlight_id": e["id"]}}))
+            except Exception:  # noqa: BLE001
+                log.debug("근거 검색 실패", exc_info=True)
+        mcp = getattr(self.engine, "mcp", None)
+        if scope in ("all", "knowledge") and mcp is not None and ctx.can("view_artifacts"):
+            pid = cur_pid if (cur_pid and ctx.visible(cur_pid)) else ""
+            try:
+                docs = await asyncio.wait_for(mcp.search_knowledge(query, pid, top_k=5), 8)
+                for d in docs or []:
+                    dpid = str(d.get("project_id") or "")
+                    if dpid and not ctx.visible(dpid):
+                        continue
+                    hits.append((1, {"kind": "knowledge", "title": str(d.get("source_file") or d.get("title") or "지식창고 문서")[:80],
+                                     "snippet": str(d.get("text") or d.get("content") or "")[:160],
+                                     "link": {"route": "research"}}))
+            except Exception:  # noqa: BLE001
+                log.debug("지식창고 검색 실패", exc_info=True)
+        hits.sort(key=lambda x: -x[0])
+        top = [h for _s, h in hits[:5]]
+        if not top:
+            return ToolResult(f"'{query}' 와 맞는 자료를 찾지 못했습니다.", sources=[])
+        lines = "\n".join(f"- [{h['kind']}] {h['title']}" for h in top)
+        return ToolResult(f"검색 결과 {len(top)}건:\n{lines}", sources=top,
+                          followups=[{"label": f"'{top[0]['title'][:18]}' 열기", "action": {"type": "navigate", **top[0]["link"]}}])
+
+    async def _tool_draft_email(self, ctx: CopilotCtx, args: dict[str, Any], cur_pid: str) -> ToolResult:
+        ctype = str(args.get("context_type") or "general")
+        if ctype not in ("general", "project", "urgent_task", "bottleneck"):
+            ctype = "general"
+        cid = str(args.get("context_id") or "")
+        if ctype == "general" and cur_pid and ctx.visible(cur_pid):
+            ctype, cid = "project", cur_pid
+        if ctype == "project":
+            cid = self._pid_or_current(ctx, {"project_id": cid}, cur_pid)
+        if ctype == "bottleneck" and cid:
+            b = self.engine.bottlenecks.get(cid)
+            if b is None or not ctx.visible(b.get("project_id", "")):
+                raise PermissionError("이 병목 항목을 볼 권한이 없습니다.")
+        init: dict[str, Any] = {"context_type": ctype, "context_id": cid,
+                                "instruction": str(args.get("instruction") or "")[:1000]}
+        hint = str(args.get("recipient_hint") or "").strip()
+        note = ""
+        mail = getattr(self.engine, "mail", None)
+        if hint and mail is not None and ctx.email:
+            try:
+                found = mail.list_contacts(ctx.email, query=hint, limit=3)
+                if found:
+                    init["to_addrs"] = found[0]["contact_email"]
+                    note = f" 받는 사람은 주소록의 {found[0].get('display_name') or found[0]['contact_email']} 으로 채웠습니다."
+            except Exception:  # noqa: BLE001
+                log.debug("주소록 조회 실패", exc_info=True)
+        return ToolResult("메일 초안 미리보기를 열었습니다. 내용과 받는 사람을 확인한 뒤 직접 저장하거나 발송해 주세요." + note,
+                          events=[{"event": "client_action", "data": {"type": "open_mail_draft", "init": init}}])
+
+    async def _start(self, ctx: CopilotCtx, pid: str, message: str, title: str) -> ToolResult:
+        if not ctx.can("run_commands"):
+            raise PermissionError("AI 작업 지시 권한이 없습니다.")
+        if ctx.start_command is None:
+            return ToolResult("이 환경에서는 AI 작업을 시작할 수 없습니다.", ok=False)
+        res = await ctx.start_command(pid, message)
+        job_id = f"job_{uuid.uuid4().hex[:10]}"
+        return ToolResult(
+            f"'{ctx.project_name(pid)}' 과제에 '{title}' 작업을 걸었습니다. 진행 상황은 작업 트레이와 과제 화면에서 볼 수 있습니다.",
+            events=[{"event": "background_job", "data": {"job_id": job_id, "title": title, "status": "running",
+                                                         "project_id": pid, "thread_id": res.get("thread_id", "")}}],
+            followups=[{"label": "과제 화면에서 진행 보기", "action": {"type": "navigate", "route": "project",
+                                                                 "project_id": pid, "tab": "flow"}}])
+
+    async def _tool_run_quick_research(self, ctx: CopilotCtx, args: dict[str, Any], cur_pid: str) -> ToolResult:
+        topic = str(args.get("topic") or "").strip()[:200]
+        depth = str(args.get("depth") or "quick")
+        if depth == "deep":
+            pid = self._pid_or_current(ctx, args, cur_pid)
+            if not pid:
+                return ToolResult("심층 조사는 과제 안에서 걸 수 있습니다. 대상 과제를 알려 주세요.", ok=False)
+            return await self._start(ctx, pid, f"최신 기술 심층 조사: {topic}", f"심층 조사 · {topic[:30]}")
+        mcp = getattr(self.engine, "mcp", None)
+        if mcp is None:
+            return ToolResult("웹 검색 도구가 연결되어 있지 않아 빠른 조사를 하지 못했습니다. 과제에 심층 조사로 걸 수 있습니다.",
+                              ok=False, followups=[{"label": "과제에 심층 조사 걸기",
+                                                    "prompt": f"{topic} 심층 조사해줘"}])
+        try:
+            hits = await asyncio.wait_for(mcp.search_web_market(topic, 5), 12)
+        except Exception as exc:  # noqa: BLE001
+            return ToolResult(f"웹 검색이 응답하지 않았습니다: {exc}", ok=False)
+        src = [{"kind": "web", "title": str(h.get("title") or "")[:90], "url": str(h.get("url") or h.get("link") or ""),
+                "snippet": str(h.get("content") or h.get("snippet") or "")[:220]} for h in (hits or [])[:5]]
+        if not src:
+            return ToolResult(f"'{topic}' 웹 검색 결과가 없습니다.")
+        lines = "\n".join(f"- {s['title']}: {s['snippet']}" for s in src)
+        return ToolResult(f"웹 검색 상위 {len(src)}건:\n{lines}", sources=src,
+                          followups=[{"label": "과제에 심층 조사로 이어가기", "prompt": f"{topic} 심층 조사해줘"}])
+
+    async def _tool_generate_report_or_ppt(self, ctx: CopilotCtx, args: dict[str, Any], cur_pid: str) -> ToolResult:
+        instruction = str(args.get("instruction") or "").strip()[:600]
+        utid = str(args.get("urgent_task_id") or "").strip()
+        if utid:
+            if ctx.synthesize_urgent is None:
+                return ToolResult("이 환경에서는 긴급업무 취합 요약을 만들 수 없습니다.", ok=False)
+            task = await ctx.synthesize_urgent(utid)
+            return ToolResult(f"#긴급업무 '{task.get('title', utid)}' 1페이지 취합 요약을 만들었습니다.",
+                              events=[{"event": "client_action", "data": {"type": "navigate", "route": "urgent",
+                                                                          "highlight_id": utid}}],
+                              followups=[{"label": "보고 메일 초안", "action": {
+                                  "type": "open_mail_draft", "init": {"context_type": "urgent_task", "context_id": utid,
+                                                                      "instruction": "취합 요약 보고 메일"}}}])
+        pid = self._pid_or_current(ctx, args, cur_pid)
+        if not pid:
+            return ToolResult("보고서를 만들 과제를 알려 주세요.", ok=False)
+        fmt = "PPT 보고서" if str(args.get("format") or "") == "ppt" else "보고서"
+        return await self._start(ctx, pid, f"{fmt} 초안 작성: {instruction}", f"{fmt} 초안")
+
+    async def _tool_update_project_plan(self, ctx: CopilotCtx, args: dict[str, Any], cur_pid: str) -> ToolResult:
+        pid = self._pid_or_current(ctx, args, cur_pid)
+        if not pid:
+            return ToolResult("계획을 수정할 과제를 알려 주세요.", ok=False)
+        instruction = str(args.get("instruction") or "").strip()[:600]
+        reviser = getattr(self.engine, "plans", None)
+        if reviser is not None and hasattr(reviser, "copilot_revise"):  # Engine 3.1.0 (Phase 2) 계획 설계기
+            return await reviser.copilot_revise(ctx, pid, instruction)
+        return await self._start(ctx, pid, f"과제 수행 계획 수정: {instruction}", "계획 수정")
+
+    async def _tool_manage_urgent_task(self, ctx: CopilotCtx, args: dict[str, Any], cur_pid: str) -> ToolResult:
+        action = str(args.get("action") or "list")
+        if action == "create":
+            raw = str(args.get("raw_text") or "").strip()[:500]
+            if not raw:
+                return ToolResult("등록할 긴급업무 내용을 알려 주세요.", ok=False)
+            return ToolResult("아래 확인 버튼을 누르면 #긴급업무로 등록합니다.", events=[{"event": "client_action", "data": {
+                "type": "confirm_action", "label": "#긴급업무 등록", "description": raw,
+                "method": "POST", "path": "/api/urgent-tasks", "body": {"raw_text": raw}}}])
+        items = self.engine.urgent.list(include_done=False, limit=20)
+        if action == "complete":
+            tid = str(args.get("task_id") or "")
+            target = next((u for u in items if u["id"] == tid), None) if tid else (items[0] if len(items) == 1 else None)
+            if target is None:
+                names = ", ".join(u["title"] for u in items[:5]) or "없음"
+                return ToolResult(f"어느 긴급업무를 완료할지 알려 주세요. 진행 중: {names}", ok=False)
+            return ToolResult(f"'{target['title']}' 완료 처리 확인 버튼을 띄웠습니다.", events=[{"event": "client_action", "data": {
+                "type": "confirm_action", "label": "긴급업무 완료 처리", "description": target["title"],
+                "method": "PATCH", "path": f"/api/urgent-tasks/{target['id']}", "body": {"status": "done"}}}])
+        if not items:
+            return ToolResult("진행 중인 #긴급업무가 없습니다.")
+        lines = "\n".join(f"- {u['title']} (마감 {u.get('due_date') or '미정'}, {u.get('done_count', 0)}/{u.get('total_count', 0)})"
+                          for u in items[:6])
+        return ToolResult(f"진행 중인 #긴급업무 {len(items)}건:\n{lines}",
+                          sources=[{"kind": "urgent", "title": u["title"], "link": {"route": "urgent", "highlight_id": u["id"]}}
+                                   for u in items[:5]],
+                          followups=[{"label": "긴급업무 화면 열기", "action": {"type": "navigate", "route": "urgent"}}])
+
+    async def _tool_manage_bottleneck(self, ctx: CopilotCtx, args: dict[str, Any], cur_pid: str) -> ToolResult:
+        if not ctx.can("view_milestones_meetings"):
+            raise PermissionError("병목 · 일정 열람 권한이 없습니다.")
+        action = str(args.get("action") or "list")
+        pid = str(args.get("project_id") or "") or cur_pid
+        if pid and not ctx.visible(pid):
+            raise PermissionError("이 과제를 볼 권한이 없습니다.")
+        rows = [b for b in self.engine.bottlenecks.list(project_id=pid, statuses=("open", "escalated"))
+                if ctx.visible(b.get("project_id", ""))]
+        if action == "create":
+            if not ctx.can("report_bottlenecks"):
+                raise PermissionError("병목 보고 권한이 없습니다.")
+            title = str(args.get("title") or "").strip()[:120]
+            if not title:
+                return ToolResult("보고할 병목 내용을 알려 주세요.", ok=False)
+            body = {"project_id": pid, "title": title, "counterparty": str(args.get("counterparty") or "")[:80]}
+            return ToolResult("아래 확인 버튼을 누르면 병목을 보고합니다.", events=[{"event": "client_action", "data": {
+                "type": "confirm_action", "label": "병목 보고", "description": title,
+                "method": "POST", "path": "/api/bottlenecks", "body": body}}])
+        if action == "resolve":
+            if not ctx.can("report_bottlenecks"):
+                raise PermissionError("병목 처리 권한이 없습니다.")
+            bid = str(args.get("bottleneck_id") or "")
+            target = next((b for b in rows if b["id"] == bid), None) if bid else (rows[0] if len(rows) == 1 else None)
+            if target is None:
+                names = ", ".join(b["title"] for b in rows[:5]) or "없음"
+                return ToolResult(f"어느 병목을 해소할지 알려 주세요. 진행 중: {names}", ok=False)
+            return ToolResult(f"'{target['title']}' 해소 확인 버튼을 띄웠습니다.", events=[{"event": "client_action", "data": {
+                "type": "confirm_action", "label": "병목 해소", "description": target["title"],
+                "method": "POST", "path": f"/api/bottlenecks/{target['id']}/resolve", "body": {"feedback": ""}}}])
+        if not rows:
+            return ToolResult("진행 중인 병목 · 지연이 없습니다.")
+        rows.sort(key=lambda b: -int(b.get("days_open") or 0))
+        lines = "\n".join(f"- {b['title']} ({b.get('d_label', '')}, {ctx.project_name(b.get('project_id', '')) or '공통'})"
+                          for b in rows[:6])
+        top = rows[0]
+        return ToolResult(f"진행 중인 병목 {len(rows)}건 (오래된 순):\n{lines}",
+                          sources=[{"kind": "bottleneck", "title": b["title"],
+                                    "link": {"route": "project" if b.get("project_id") else "calendar",
+                                             "project_id": b.get("project_id", ""), "highlight_id": b["id"]}} for b in rows[:5]],
+                          followups=[{"label": "지연 확인 메일 초안", "action": {
+                              "type": "open_mail_draft", "init": {"context_type": "bottleneck", "context_id": top["id"],
+                                                                  "instruction": "지연 상황 확인 요청 메일"}}}])
+
+    # ------------------------------------------------------------------ 대화 (SSE 이벤트 스트림)
+    def _budget(self) -> str:
+        quick = getattr(self.engine, "quick", None)
+        if quick is None:
+            return "no_quick"
+        if not getattr(self.engine.settings, "copilot_enabled", True):
+            return "copilot_off"
+        return quick.budget_reason()
+
+    async def chat(self, ctx: CopilotCtx, message: str, *, view: Optional[dict[str, Any]] = None,
+                   history: Optional[list[dict[str, Any]]] = None, session_id: str = "") -> AsyncIterator[dict[str, Any]]:
+        """이벤트 dict 를 차례로 낸다: {"event": status|delta|client_action|background_job|done|error, "data": {...}}"""
+        view = dict(view or {})
+        message = (message or "").strip()[:2000]
+        started = time.monotonic()
+        sources: list[dict[str, Any]] = []
+        followups: list[dict[str, Any]] = []
+        used_tools: list[str] = []
+        usages: list[dict[str, Any]] = []
+        session_id = session_id or f"cp_{uuid.uuid4().hex[:10]}"
+        yield {"event": "status", "data": {"text": "요청을 이해하는 중…", "session_id": session_id}}
+
+        blocked = self._budget()
+        llm = getattr(self.engine, "llm", None)
+        streamed_any = False
+        if not blocked and llm is not None and hasattr(llm, "stream_text"):
+            msgs: list[dict[str, Any]] = [
+                {"role": h.get("role", "user"), "content": str(h.get("content") or "")[:2000]}
+                for h in (history or [])[-MAX_HISTORY:]]
+            msgs.append({"role": "user", "content": message})
+            system = self._system(ctx, view)
+            try:
+                for rnd in range(MAX_TOOL_ROUNDS + 1):
+                    calls: list[dict[str, Any]] = []
+                    text_acc = ""
+                    async for ev in llm.stream_text(tier="fast", system_prompt=system, messages=msgs,
+                                                    tools=TOOLS if rnd < MAX_TOOL_ROUNDS else None, max_tokens=900):
+                        et = ev.get("type")
+                        if et == "delta" and ev.get("text"):
+                            streamed_any = True
+                            text_acc += ev["text"]
+                            yield {"event": "delta", "data": {"text": ev["text"]}}
+                        elif et == "tool_call":
+                            calls.append(ev)
+                        elif et == "done":
+                            usages.append(ev.get("usage") or {})
+                    if not calls:
+                        break
+                    results: list[str] = []
+                    for call in calls[:2]:
+                        name = str(call.get("name") or "")
+                        args = call.get("arguments") if isinstance(call.get("arguments"), dict) else {}
+                        yield {"event": "status", "data": {"text": f"{_tool_label(name)} 처리 중…", "tool": name}}
+                        res = await self.run_tool(ctx, name, args, view)
+                        used_tools.append(name)
+                        for e in res.events:
+                            yield e
+                        sources += res.sources
+                        followups += res.followups
+                        results.append(res.summary)
+                        streamed_any = True
+                    msgs.append({"role": "assistant", "content": text_acc or f"(도구 호출: {', '.join(c['name'] for c in calls)})"})
+                    msgs.append({"role": "user", "content": "[도구 결과]\n" + "\n".join(results)
+                                 + "\n\n위 결과를 바탕으로 사용자에게 2~3문장으로 답하라. 사실을 지어내지 마라."})
+            except Exception as exc:  # noqa: BLE001
+                log.warning("코파일럿 스트리밍 실패 → 규칙 폴백: %s", exc)
+                if streamed_any:
+                    yield {"event": "delta", "data": {"text": "\n(답변 도중 연결이 끊겼습니다. 다시 시도해 주세요.)"}}
+            self._record(usages, ctx.email, started)
+        if not streamed_any:
+            async for ev in self._fallback(ctx, message, view, blocked, sources, followups, used_tools):
+                yield ev
+        elapsed = int((time.monotonic() - started) * 1000)
+        if not followups:
+            followups = _default_followups(view, used_tools)
+        yield {"event": "done", "data": {
+            "session_id": session_id, "elapsed_ms": elapsed, "sources": sources[:5], "followups": followups[:3],
+            "tools": used_tools, "mode": "llm" if usages else "rules", "budget": blocked or "ok"}}
+
+    async def _fallback(self, ctx: CopilotCtx, message: str, view: dict[str, Any], blocked: str,
+                        sources: list[dict[str, Any]], followups: list[dict[str, Any]],
+                        used_tools: list[str]) -> AsyncIterator[dict[str, Any]]:
+        """모델 없이 규칙으로 도구를 고른다 (한도 초과 · 키 없음 · 실패)."""
+        intent = detect_intent(message)
+        if intent is None:
+            reason = {"quick_limit": "오늘 즉답 한도를 다 써서", "no_team_key": "팀 공용 AI 키가 없어",
+                      "daily_limit": "오늘 비용 한도에 닿아", "team_limit": "팀 공용 한도에 닿아",
+                      "copilot_off": "코파일럿이 꺼져 있어"}.get(blocked, "AI 응답을 받지 못해")
+            text = f"{reason} 바로 답하지 못했습니다. 화면 이동 · 검색 · 메일 초안 · 긴급업무 · 병목 요청은 지금도 처리할 수 있습니다."
+            pid = str(view.get("project_id") or "")
+            if pid and ctx.visible(pid) and ctx.can("run_commands"):
+                text += " 과제 작업이 필요하면 과제 AI 지시로 넘길 수 있습니다."
+                followups.append({"label": "과제에 AI 지시로 넘기기", "action": {"type": "offer_command",
+                                                                         "project_id": pid, "message": message}})
+            yield {"event": "delta", "data": {"text": text}}
+            return
+        name, args = intent
+        yield {"event": "status", "data": {"text": f"{_tool_label(name)} 처리 중…", "tool": name}}
+        res = await self.run_tool(ctx, name, args, view)
+        used_tools.append(name)
+        for e in res.events:
+            yield e
+        sources += res.sources
+        followups += res.followups
+        for part in _chunks(res.summary):
+            yield {"event": "delta", "data": {"text": part}}
+
+    def _record(self, usages: list[dict[str, Any]], email: str, started: float) -> None:
+        quick = getattr(self.engine, "quick", None)
+        if quick is None:
+            return
+        elapsed = int((time.monotonic() - started) * 1000)
+        for u in usages:
+            if u:
+                quick.record_usage(u, email=email, elapsed_ms=elapsed, label="코파일럿")
+
+
+def _chunks(text: str, size: int = 28) -> list[str]:
+    return [text[i:i + size] for i in range(0, len(text or ""), size)] or [""]
+
+
+def _tool_label(name: str) -> str:
+    return {"navigate_to": "화면 이동", "search_workspace": "사내 자료 검색", "draft_email": "메일 초안",
+            "run_quick_research": "빠른 조사", "generate_report_or_ppt": "보고서 작성", "update_project_plan": "계획 수정",
+            "manage_urgent_task": "#긴급업무", "manage_bottleneck": "병목 · 지연"}.get(name, name)
+
+
+def _default_followups(view: dict[str, Any], used: list[str]) -> list[dict[str, Any]]:
+    route = str(view.get("route") or "home")
+    if route == "project" and view.get("project_id"):
+        base = [{"label": "이 과제 다음 할 일", "prompt": "이 과제에서 지금 할 일 알려줘"},
+                {"label": "진행 보고서 초안", "prompt": "이 과제 주간 진행 보고서 초안 만들어줘"},
+                {"label": "관련 자료 찾기", "prompt": "이 과제 관련 근거 자료 찾아줘"}]
+    elif route == "urgent":
+        base = [{"label": "진행 중 긴급업무", "prompt": "진행 중인 긴급업무 알려줘"},
+                {"label": "긴급업무 등록", "prompt": "긴급업무 등록: "}]
+    else:
+        base = [{"label": "오늘 할 일 정리", "prompt": "오늘 내가 할 일 정리해줘"},
+                {"label": "지연 병목 확인", "prompt": "지금 지연된 병목 알려줘"},
+                {"label": "최신 기술 빠른 조사", "prompt": "최신 기술 동향 빠르게 조사해줘: "}]
+    return [f for f in base if f.get("prompt") or f.get("action")][:3]

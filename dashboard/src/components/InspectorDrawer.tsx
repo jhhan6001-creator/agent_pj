@@ -140,7 +140,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
         <div className="sec-d">오래 걸린 순 · 빨간 점은 팀장 개입 필요</div>
         {items.length === 0 && <div className="px-4 py-6 text-center text-sm text-zinc-400"><GuideBottleneck size={240} /><p className="mt-2">지금 걸려 있는 병목·지연이 없습니다. 일이 막히면 아래 [병목·지연 보고]나 Slack에서 `@봇 병목 보고:`로 남기세요.</p></div>}
         {items.map((b) => (
-          <div key={b.id} className="flex min-h-[3.4667rem] w-full items-start gap-3 px-4 py-3 text-sm">
+          <div key={b.id} data-hl={b.id} className="flex min-h-[3.4667rem] w-full items-start gap-3 px-4 py-3 text-sm">
             <span className="mt-2"><BnDot alert={b.alert} /></span>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">

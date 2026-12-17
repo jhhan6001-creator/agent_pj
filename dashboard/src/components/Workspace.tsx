@@ -181,7 +181,7 @@ export function EvidenceTable({ items, showProject = false, onOpenProject, onDec
         </thead>
         <tbody className="divide-y divide-line">
           {items.map((e) => (
-            <tr key={e.id} className={e.superseded_by ? "opacity-50" : e.verified_by_sub_verifier || e.revision?.status === "pending" ? "" : "opacity-60"}>
+            <tr key={e.id} data-hl={e.id} className={e.superseded_by ? "opacity-50" : e.verified_by_sub_verifier || e.revision?.status === "pending" ? "" : "opacity-60"}>
               <td className="td" data-label="등급"><GradeMark grade={e.evidence_grade} /></td>
               {showProject && (
                 <td className="td max-w-[160px] truncate text-xs text-zinc-400" data-label="과제">

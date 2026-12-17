@@ -1,5 +1,15 @@
 # RD-AX Platform 변경 이력
 
+## 3.0.0 · 전역 AI 코파일럿 (플로팅 비서 대체 · Ctrl/⌘+K · 도킹 패널 · 모바일 하단 시트)
+
+Engine 3.0.0과 함께 배포한다. Connect 0.10.4 유지. 근거: `RD_AX_V3_REDESIGN_PROMPT.md` Phase 1, 팀장 결정(12/16) 「모바일은 현황 + 간단 AI 업무, 플로팅 비서는 모바일에도 유지」.
+
+- **GlobalCopilot (새 `components/GlobalCopilot.tsx`, `FloatingAssistant.tsx` 삭제, `App.tsx`)**: 어느 화면에서든 오브 또는 Ctrl/⌘+K 로 연다. PC 는 작은 카드 ↔ 오른쪽 고정 패널(420px, 1280px 이상에서는 본문을 밀어냄, 선택은 이 브라우저에 저장), 모바일은 하단 시트(가상 키보드 높이 추적 `useVisualViewport`, 안전 영역). 지금 보는 메뉴 · 과제 · 하위 탭을 함께 보내고 답을 한 글자씩 흘려 보인다(중지 버튼). 한글 조합 중 Enter 는 보내지 않는다.
+- **동작 연결**: 화면 이동은 대상 과제 하위 탭까지 열고 대상 항목을 2초간 강조(`lib/copilotBus.ts`, `data-hl` — 긴급업무 카드 · 병목 목록 · 근거 표). 메일은 기존 메일 초안 모달을 연다(발송은 모달에서 사용자가 직접). 기록을 바꾸는 요청은 답 안의 「확인 후 …」 버튼으로만 실행하고, 버튼은 허용된 기존 API 경로(`/api/urgent-tasks` · `/api/bottlenecks`)만 부른다. 백그라운드 작업은 답 안에 표시되고 누르면 과제 진행 탭으로 간다. 출처 · 후속 버튼을 답 아래에 보인다.
+- **종전 비서 기능 유지**: 선제 제안 카드 · 말풍선 티저 · 제안 숨기기 · 모바일 「AI에게 지시」(음성 지시 시트) · 과제 밖 짧은 지시는 지시 시트로 · 「과제에 AI 지시로 넘기기」 · 접수 단계 표시(`markAccepted`)를 그대로 둔다. 서버가 코파일럿을 모르면(구버전) 종전 즉답 → 과제 지시 순서로 넘긴다.
+- **API 클라이언트 (`api/client.ts`)**: `copilotChat`(fetch 스트림 + `parseSseChunk`) · `copilotProactive` · `copilotConfirm`(허용 경로 검사) 과 코파일럿 이벤트 타입.
+- **테스트 조정**: `tests/test_engine_2120_quick_ask.py` · `tests/test_platform_1230.py` · `tests/test_platform_1240.py`가 보던 `FloatingAssistant.tsx`를 `GlobalCopilot.tsx`로 바꾸고, 2.12.0 버전 고정 단정을 동기 단정으로 바꿨다(새 `tests/test_v3_phase1_copilot_speed.py`가 3.0.0 을 본다). 메일 요청을 화면에서 바로 초안으로 여는 정규식 단정은 서버 도구(`draft_email`) 단정으로 바꿨다. `tests/test_v08.py`의 BYOK 과금 시험은 라우터를 종전 경로(`router_tier=balanced`)로 고정했다(Fast 라우터는 팀 공용 과금이라 시험 의도와 다름).
+
 ## 1.25.0 · 플로팅 비서 즉답 (팀 공용 경량 모델)
 
 Engine 2.12.0과 함께 배포한다. Connect 0.10.4 유지.

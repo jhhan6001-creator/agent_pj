@@ -152,6 +152,7 @@ async def test_real_client_uses_personal_key_then_falls_back_to_team():
 
 async def test_slack_mention_bills_member_and_team_fallback_limit(settings):
     settings.team_fallback_daily_limit_usd = 0.000001
+    settings.router_tier = "balanced"  # Engine 3.0.0: 라우터 Fast 티어(팀 공용)와 별개로 BYOK 과금 경로를 확인한다
     engine = make_engine(settings)
     engine.ops.upsert_user(MEMBER, slack_user_id="U0KIM", display_name="김연구", role="member")
     engine.credentials.upsert(MEMBER, "openrouter", "sk-or-member-key-1234")  # v0.92: 개인 키는 GPT/Gemini/OpenRouter

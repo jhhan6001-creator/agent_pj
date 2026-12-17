@@ -2,6 +2,15 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-17 KST · Claude Code · RD-AX 3.0 Phase 1 전역 AI 코파일럿 · 속도 개편 (Platform 3.0.0 / Engine 3.0.0)
+
+- 기준 `db96950`(main, Platform 1.25.0 / Engine 2.12.0), 브랜치 `claude/v3-phase1-copilot-speed`. 근거 `RD_AX_V3_REDESIGN_PROMPT.md` Phase 1, 팀장 결정(12/16~17): 단순 질의 · 맥락은 팀 공용 API, 실제 작업은 개인 구독 · 모바일에도 플로팅 비서 유지 · 경량 모델 기본값은 저장소 값. Phase 2(계획 수립 · GPS)와 Phase 3(아침 데스크 · 백그라운드 트레이)는 이 브랜치 위에 별도 PR로 쌓는다.
+- 변경 범위: `core/config.py`(3-Tier · Fast 설정 8개), `core/llm_clients.py`(`quick_text` · `fast_structured` · `stream_text`), `core/router.py`(Fast 라우터 · 한도 게이트 · GPS 연결점), `core/engine.py`(Hot path 비동기 `_context_sidecar` · `apply_review_on_gate`), 새 `core/copilot.py`, `core/quick_ask.py`(`record_usage`), `core/api_server.py`(`POST /api/copilot/chat` · `GET /api/copilot/proactive`, `start_web_command` · `synthesize_urgent` 분리), 대시보드 새 `GlobalCopilot.tsx`(`FloatingAssistant.tsx` 삭제) · 새 `lib/copilotBus.ts` · `App` · `ProjectWorkspace` · `UrgentTaskPanel` · `InspectorDrawer` · `Workspace` · `api/client.ts` · `index.css`. Connect · DB 스키마 · Slack 발송 · 메일 발송 · 인증 · 배포 설정 변경 없음.
+- 동작 변화: 라우터 의도 분류가 팀 공용 경량 모델로 먼저 돌아 즉답 일일 한도(5 USD)를 함께 쓴다(한도 초과 · 키 없음 · 실패면 종전 경로). 첨부 Vision · 기억 갱신이 본 요청 뒤 백그라운드로 돈다. 단발 작업의 교차 모델 리뷰가 생략된다. 플로팅 비서가 코파일럿으로 바뀌어 화면 이동 · 메일 초안 · 확인 버튼 · 백그라운드 작업 표시를 한다(기록 변경은 사용자가 확인 버튼을 눌러야만). 기존 테스트 조정: `test_engine_2120_quick_ask.py` · `test_platform_1230.py` · `test_platform_1240.py`(FloatingAssistant → GlobalCopilot, 2.12.0 고정 → 동기 단정), `test_v08.py`(BYOK 과금 시험은 `router_tier=balanced` 고정).
+- 자동: 루트 `python -m pytest -q`(새 `tests/test_v3_phase1_copilot_speed.py` 36개), dashboard `tsc -b` · `npm run build`(dist 갱신, `index.html` LF). 실제 API 호출 · 실제 Slack · 메일 발송 없음(모의 LLM · 가짜 스트림으로 도구 호출 · 권한 · 비용 기록 · 대체 경로 확인).
+- 미검증: 실제 팀 공용 키로 Fast 라우터 · 코파일럿 첫 글자 지연 · 도구 선택 정확도 · 1건당 비용, Gemini 스트리밍 도구 호출의 실제 응답 형식, 휴대폰 하단 시트 · 가상 키보드 · 도킹 패널 실제 화면(작업 환경에 브라우저 없음), Hot path 비동기 후 과제 기억 반영 시점의 실사용 체감.
+- 다음 행동: 배포 후 PC에서 Ctrl+K → 「VCSEL 과제 병목 보여줘」 → 과제 작업실 해당 탭 · 강조 확인 → 「긴급업무 등록해줘 …」 → 확인 버튼 → 목록 반영 확인. 휴대폰에서 비서 → 「이번 주 마감 뭐 있어?」 → 글자가 흘러나오는지 확인. 비용 화면에서 `quick_ask`(코파일럿 · 라우터)가 팀 공용으로 잡히는지 확인.
+
 ## 2026-12-16 KST · Claude Code · 팀 공용 키 즉답 경로 2차 (Platform 1.25.0 / Engine 2.12.0)
 
 - 기준 브랜치 `claude/mobile-simplify-1240`(PR #65, Platform 1.24.0) 위에 쌓은 `claude/quick-ask-2nd`. #65 가 먼저 병합돼야 한다. 근거: 팀장 결정(12/16) 「단순 질의 · 맥락 파악은 팀 공용 API, 맥락 작업은 개인 구독」, 2차 설정은 권고안 그대로(공용 경로 일일 5 USD · 활성 계정 전원 · 즉답 범위는 조회 · 요약 · 위치 질문).

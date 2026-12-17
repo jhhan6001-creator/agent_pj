@@ -37,8 +37,9 @@ def test_versions_2120():
     pkg = json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))
     lock = json.loads((ROOT / "dashboard" / "package-lock.json").read_text(encoding="utf-8"))
     py = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert v["engine"] == "2.12.0" and v["connect"] == "0.10.4"
-    assert v["platform"] == "1.25.0" == pkg["version"] == lock["version"] == lock["packages"][""]["version"] == py["project"]["version"]
+    # Engine 3.0.0 / Platform 3.0.0 부터는 버전 동기만 본다 (현재 버전은 test_v3_phase1_copilot_speed 가 고정)
+    assert v["connect"] == "0.10.4"
+    assert v["platform"] == pkg["version"] == lock["version"] == lock["packages"][""]["version"] == py["project"]["version"]
     assert "## 2.12.0" in (ROOT / "docs" / "CHANGELOG_ENGINE.md").read_text(encoding="utf-8")
     assert "## 1.25.0" in (ROOT / "docs" / "CHANGELOG_PLATFORM.md").read_text(encoding="utf-8")
 
@@ -176,10 +177,12 @@ def test_quick_ask_api_hides_private_projects(client):
 
 # ---------------------------------------------------------------- 화면: 비서가 먼저 즉답을 묻고, 아니면 기존 지시 경로
 def test_floating_assistant_tries_quick_ask_first():
-    fa = (SRC / "components" / "FloatingAssistant.tsx").read_text(encoding="utf-8")
+    # Platform 3.0.0: 플로팅 비서는 전역 코파일럿(GlobalCopilot)으로 바뀌었다. 코파일럿 SSE 가 먼저이고,
+    # 서버가 코파일럿을 모르면(구버전) 종전 즉답 → 과제 지시 순서로 넘긴다. 메일 요청은 서버 도구(draft_email)가 초안 모달을 연다.
+    fa = (SRC / "components" / "GlobalCopilot.tsx").read_text(encoding="utf-8")
     client_ts = (SRC / "api" / "client.ts").read_text(encoding="utf-8")
     assert '"/api/me/quick-ask"' in client_ts and "QuickAskResponse" in client_ts
-    i_quick, i_cmd = fa.index("api.quickAsk(q, projectId)"), fa.index("await sendAsCommand(q)")
-    assert i_quick < i_cmd  # 즉답이 아니면 기존 개인 구독 경로로 넘긴다
+    i_chat, i_quick, i_cmd = fa.index("api.copilotChat("), fa.index("api.quickAsk(q, projectId)"), fa.index("await sendAsCommand(q)")
+    assert fa.index("await legacyAsk(q, aid)") > i_chat and i_quick < i_cmd  # 즉답이 아니면 기존 개인 구독 경로로 넘긴다
     assert 'r.route === "answer"' in fa and "과제에 AI 지시로 넘기기" in fa and 'aria-live="polite"' in fa
-    assert fa.index("/메일|이메일|mail|회신|발송/i") < i_quick  # 메일 요청은 종전대로 메일 초안
+    assert 'setMailInit({ ...a.init })' in fa  # 메일은 초안 모달만 연다

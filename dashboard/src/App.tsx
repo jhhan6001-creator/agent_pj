@@ -14,7 +14,7 @@ const PipelineImprovePage = lazy(() => import("./pages/PipelineImprovePage"));
 const MyAiConnectionPage = lazy(() => import("./pages/MyAiConnectionPage"));
 const ScheduleCalendarPage = lazy(() => import("./pages/ScheduleCalendarPage"));
 const UrgentTasksPage = lazy(() => import("./pages/UrgentTasksPage"));
-const FloatingAssistant = lazy(() => import("./components/FloatingAssistant"));
+const GlobalCopilot = lazy(() => import("./components/GlobalCopilot"));
 import { clean } from "./components/ui";
 import { PageEnter } from "./components/motion";
 import { useAuth } from "./context/AuthContext";
@@ -180,9 +180,9 @@ export default function App() {
       </Suspense>
       </PageEnter>
 
-      {/* 1.24.0: 플로팅 비서는 데스크톱 · 모바일 공통. 모바일에서는 이 비서가 유일한 AI 진입점이다 */}
+      {/* 3.0.0: 전역 AI 코파일럿 (1.24.0 플로팅 비서 대체). 데스크톱 · 모바일 공통, 모바일에서는 유일한 AI 진입점이다 */}
       <Suspense fallback={null}>
-        <FloatingAssistant route={route} tick={tick} onOpenProject={open} onGo={go} onRefresh={bump} toast={toast} />
+        <GlobalCopilot route={route} tick={tick} onOpenProject={open} onGo={go} onRefresh={bump} toast={toast} />
       </Suspense>
 
       <div className="fixed inset-x-3 z-[75] flex flex-col gap-2 max-md:!bottom-[calc(var(--tabbar-h)+0.75rem)] md:inset-x-auto md:bottom-4 md:right-4 md:w-96">

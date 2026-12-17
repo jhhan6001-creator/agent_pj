@@ -7,7 +7,8 @@ tier2 의 SubTask DAG 는 아래 코드의 Playbook 정의에서 결정적으로
 from __future__ import annotations
 
 import json
-from typing import Any, Optional
+import logging
+from typing import Any, Callable, Optional
 
 from agents.prompts import ROUTER_PROMPT
 from agents.registry import summary_to_text
@@ -16,6 +17,8 @@ from .blackboard import Blackboard
 from .config import Settings
 from .llm_clients import LLMClientProtocol
 from .schemas import IncomingEvent, ProjectBlackboard, RouterDecisionLLM, SubTask, TaskPlan
+
+log = logging.getLogger("rdax.router")
 
 # --------------------------------------------------------------------------
 # 4대 표준 Playbook
@@ -134,11 +137,22 @@ class Router:
         self.llm = llm
         self.bb = blackboard
         self.memory_fn: Optional[Any] = None  # Engine 2.3: (project_id, query) -> (memory_xml, ontology_xml)
+        # Engine 3.0.0: Fast 티어 사용 가능 여부 (팀 공용 즉답 한도 · 키). Engine 이 연결한다. None 이면 항상 시도
+        self.fast_gate: Optional[Callable[[], bool]] = None
+        self.plan_gps_fn: Optional[Callable[[str], str]] = None  # Engine 3.1.0: <current_plan_gps> 블록 (Phase 2)
 
     def build_prompt(self, project: ProjectBlackboard, event: IncomingEvent) -> str:
         summaries = self.bb.get_verified_summaries(project.project_id)
         history = self.bb.recent_events(project.project_id, event.thread_id, limit=6)
-        parts = [
+        parts = []
+        if self.plan_gps_fn is not None:
+            try:
+                gps = self.plan_gps_fn(project.project_id)
+                if gps:
+                    parts.append(gps)
+            except Exception:  # noqa: BLE001
+                pass
+        parts += [
             f"<project name=\"{project.project_name}\" phase=\"{project.phase}\" />",
             "<poc_charter>\n" + project.charter.model_dump_json(indent=1) + "\n</poc_charter>",
         ]
@@ -164,10 +178,29 @@ class Router:
         parts.append(f"<request>\n{event.message}\n</request>")
         return "\n\n".join(parts)
 
+    def use_fast(self) -> bool:
+        if (self.settings.router_tier or "fast") != "fast" or not hasattr(self.llm, "fast_structured"):
+            return False
+        if self.fast_gate is None:
+            return True
+        try:
+            return bool(self.fast_gate())
+        except Exception:  # noqa: BLE001
+            return False
+
     async def route(self, project: ProjectBlackboard, event: IncomingEvent) -> tuple[TaskPlan, dict[str, Any]]:
+        """Engine 3.0.0: 의도 분류는 Fast 티어(팀 공용 경량 모델 직통 · 시스템 스코프)로 먼저 한다.
+        한도 초과 · 키 없음 · 실패 · 타임아웃이면 종전 경로(개인 구독 → 개인 키 → 팀 공용 주 모델)로 넘긴다."""
+        prompt = self.build_prompt(project, event)
+        if self.use_fast():
+            try:
+                decision, usage = await self.llm.fast_structured(ROUTER_PROMPT, prompt, RouterDecisionLLM)  # type: ignore[attr-defined]
+                return decision_to_plan(decision, event.message), usage
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Fast 라우팅 실패 → 종전 라우팅 경로로 넘깁니다: %s", exc)
         provider = self.settings.resolve_provider("claude")
         model = self.settings.model_for(provider)
         decision, usage = await self.llm.generate_structured(
-            provider, model, ROUTER_PROMPT, self.build_prompt(project, event), RouterDecisionLLM
+            provider, model, ROUTER_PROMPT, prompt, RouterDecisionLLM
         )
         return decision_to_plan(decision, event.message), usage

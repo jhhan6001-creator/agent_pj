@@ -203,7 +203,7 @@ def test_accepted_stage_and_app_refresh_policy():
     assert "markAccepted(openPid)" in read("components/MobileAiCommandSheet.tsx")
     app = read("App.tsx")
     assert "refreshKind(e.type)" in app and "SOFT_REFRESH_MS" in app
-    assert "<FloatingAssistant" in app and "!isMobile && (" not in app  # 플로팅 비서는 모바일에서도 그린다
+    assert "<GlobalCopilot" in app and "!isMobile && (" not in app  # 플로팅 비서(3.0.0 코파일럿)는 모바일에서도 그린다
     for page in ("ProjectWorkspace", "ResearchDbPage", "PipelineImprovePage", "MyAiConnectionPage", "ScheduleCalendarPage", "UrgentTasksPage"):
         assert f'const {page} = lazy(() => import("./pages/{page}"))' in app, page
     assert "<Suspense" in app
@@ -223,10 +223,10 @@ def test_first_bundle_is_split():
 
 def test_mobile_single_ai_entry_is_floating_assistant():
     # 사용자 결정(12/16): 플로팅 비서는 모바일에도 둔다 — 모바일 AI 진입점은 비서 하나
-    fa = read("components/FloatingAssistant.tsx")
+    fa = read("components/GlobalCopilot.tsx")  # 3.0.0: 플로팅 비서 → 전역 코파일럿 (모바일 진입점 유지)
     assert "useIsMobile()" in fa and 'can("run_commands")' in fa
     assert "openMobileAiComposer(projectId || undefined)" in fa  # 카드 안 「AI에게 지시」 → 지시 시트
     assert "openMobileAiComposer(undefined, q)" in fa  # 과제 밖 짧은 지시는 시트로 넘겨 과제만 고르게
-    assert "markAccepted(pid)" in fa and "markAccepted(projectId)" in fa  # 접수 단계 표시
+    assert "markAccepted(pid)" in fa and "markAccepted(job.project_id)" in fa  # 접수 단계 표시
     assert '"mobile-ai-fab"' in fa  # 승인 바가 뜨면 비서를 위로 올린다
     assert "useDialogFocus(" in fa

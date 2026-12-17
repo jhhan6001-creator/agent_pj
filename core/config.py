@@ -26,6 +26,15 @@ DEFAULT_MODELS: dict[Provider, str] = {
     "openai": "gpt-5.5",
 }
 
+# Engine 3.0.0: 3-Tier 모델 체계의 Fast 티어 (팀 공용 API 키 직통 · 라우팅 · 코파일럿 · 즉답).
+# 명세서의 gemini-2.5-flash 등은 저장소 기준 최신 경량 모델로 맞춘다. openai 는 FAST_OPENAI_MODEL 을 넣었을 때만 쓴다.
+DEFAULT_FAST_MODELS: dict[Provider, str] = {
+    "gemini": "gemini-3.8-flash",
+    "claude": "claude-haiku-5-5",
+    "openai": "",
+}
+MODEL_TIERS: tuple[str, ...] = ("fast", "balanced", "deep")
+
 # 멀티모달 파싱 / Visual QA 용 Vision 모델 (명세서 v0.2 의 gemini-2.5-flash 대체)
 DEFAULT_VISION_MODEL = "gemini-3.8-flash"
 # v1.0: Nano Banana Pro (제품/기구 컨셉 예상도 · 내부 단면 시각화 생성)
@@ -148,6 +157,13 @@ class Settings:
     background_model: str = ""
     quick_daily_limit_usd: float = 5.0        # Engine 2.12.0: 팀 공용 키 즉답 경로 일일 한도 (0 = 즉답 끔, DAILY_COST_LIMIT_USD 안에서 적용)
     quick_timeout_s: float = 20.0             # 즉답 1회 최대 대기(초). 넘으면 개인 구독 경로로 넘긴다
+    # ---- Engine 3.0.0: 3-Tier (fast / balanced / deep) ----
+    fast_models: dict[Provider, str] = field(default_factory=lambda: dict(DEFAULT_FAST_MODELS))
+    fast_provider: str = ""                   # Fast 티어 우선 제공사 (비우면 gemini → claude 순)
+    router_tier: str = "fast"                 # 라우터 분류 티어. fast = 팀 공용 경량 모델 직통, balanced = 종전 경로
+    hot_path_async: bool = True               # 기억 갱신 · 의도 추출 · 첨부 Vision 요약을 라우팅과 분리해 백그라운드 처리
+    review_on_gate: bool = True               # 단일 에이전트 단발 작업은 교차 리뷰 생략, Playbook · 최종 게이트만 교차 리뷰
+    copilot_enabled: bool = True              # 전역 코파일럿 (/api/copilot/chat)
     public_mcp_url: str = ""                  # 팀원 MCP 외부 주소 (예: https://mcp.ziaco.dev/mcp)
     public_url: str = ""                      # v0.62.1: 외부 접속 주소 (예: https://rd-ax.ziaco.dev). Slack 링크·공유 링크에 사용
     # ---- v0.85: 개인 구독 워커 (eztem-worker) ----
@@ -240,6 +256,18 @@ class Settings:
         if reviewer and self.reviewer_models.get(provider):
             return self.reviewer_models[provider]
         return self.models[provider]
+
+    def fast_model_for(self, provider: Provider) -> str:
+        """Engine 3.0.0: Fast 티어 경량 모델 (FAST_*_MODEL). 비어 있으면 그 제공사는 Fast 티어에 쓰지 않는다."""
+        return (self.fast_models.get(provider) or "").strip()
+
+    def fast_order(self) -> list[Provider]:
+        """Fast 티어 제공사 우선순위 (FAST_PROVIDER 가 있으면 맨 앞)."""
+        order: list[Provider] = ["gemini", "claude", "openai"]
+        if self.fast_provider in PROVIDERS:
+            order.remove(self.fast_provider)  # type: ignore[arg-type]
+            order.insert(0, self.fast_provider)  # type: ignore[arg-type]
+        return order
 
     def resolve_vision(self) -> tuple[Provider, str]:
         """Vision 제공사/모델. 선호 제공사 키가 없으면 다른 제공사의 기본 모델로 대체."""
@@ -375,6 +403,16 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         background_model=_env("BACKGROUND_MODEL", ""),
         quick_daily_limit_usd=float(_env("QUICK_DAILY_LIMIT_USD", "5")),
         quick_timeout_s=float(_env("QUICK_TIMEOUT_SECONDS", "20")),
+        fast_models={
+            "gemini": _env("FAST_GEMINI_MODEL", DEFAULT_FAST_MODELS["gemini"]),
+            "claude": _env("FAST_CLAUDE_MODEL", DEFAULT_FAST_MODELS["claude"]),
+            "openai": _env("FAST_OPENAI_MODEL", DEFAULT_FAST_MODELS["openai"]),
+        },
+        fast_provider=_env("FAST_PROVIDER", "").strip().lower(),
+        router_tier=(_env("ROUTER_TIER", "fast").strip().lower() or "fast"),
+        hot_path_async=_env_bool("HOT_PATH_ASYNC", True),
+        review_on_gate=_env_bool("REVIEW_ON_GATE", True),
+        copilot_enabled=_env_bool("COPILOT_ENABLED", True),
         public_mcp_url=_env("PUBLIC_MCP_URL", "").strip().rstrip("/"),
         worker_enabled=_env_bool("WORKER_ENABLED", True),
         worker_timeout_s=float(_env("WORKER_TIMEOUT_SECONDS", "300")),

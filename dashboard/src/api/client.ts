@@ -677,6 +677,85 @@ export interface QuickAskResponse {
   cost_usd?: number;
 }
 
+// Engine 3.0.0: 전역 AI 코파일럿 (SSE). 서버는 메일을 보내거나 기록을 바꾸지 않는다 — 초안 모달 · 확인 버튼으로 돌려준다
+export interface CopilotViewContext {
+  route: string; project_id?: string; project_tab?: string; active_stage_id?: string; selected_item_id?: string;
+}
+export interface CopilotNavigate { type: "navigate"; route: string; project_id?: string; tab?: string; highlight_id?: string }
+export interface CopilotConfirm { type: "confirm_action"; label: string; description?: string; method: "POST" | "PATCH"; path: string; body: Record<string, any> }
+export type CopilotAction =
+  | CopilotNavigate
+  | { type: "open_mail_draft"; init: { context_type?: string; context_id?: string; instruction?: string; to_addrs?: string } }
+  | CopilotConfirm
+  | { type: "offer_command"; project_id: string; message: string };
+export interface CopilotSource { kind: string; title: string; snippet?: string; url?: string; link?: Partial<CopilotNavigate> & { route?: string } }
+export interface CopilotFollowup { label: string; prompt?: string; action?: CopilotAction }
+export interface CopilotJob { job_id: string; title: string; status: string; project_id?: string; thread_id?: string }
+export type CopilotEvent =
+  | { event: "status"; data: { text: string; tool?: string; session_id?: string } }
+  | { event: "delta"; data: { text: string } }
+  | { event: "client_action"; data: CopilotAction }
+  | { event: "background_job"; data: CopilotJob }
+  | { event: "error"; data: { message: string } }
+  | { event: "done"; data: { session_id?: string; elapsed_ms?: number; sources: CopilotSource[]; followups: CopilotFollowup[]; tools?: string[]; mode?: string; budget?: string } };
+export interface CopilotChatBody {
+  message: string; session_id?: string; view_context: CopilotViewContext; history: { role: "user" | "assistant"; content: string }[];
+}
+// 확인 버튼이 부를 수 있는 기존 엔드포인트 (그 외 경로는 화면이 거부한다)
+export const COPILOT_CONFIRM_PATHS = [/^\/api\/urgent-tasks$/, /^\/api\/urgent-tasks\/[\w-]+$/, /^\/api\/bottlenecks$/, /^\/api\/bottlenecks\/[\w-]+\/resolve$/];
+export function copilotConfirmAllowed(a: CopilotConfirm): boolean {
+  return (a.method === "POST" || a.method === "PATCH") && COPILOT_CONFIRM_PATHS.some((re) => re.test(a.path));
+}
+
+/** SSE 본문을 이벤트 단위로 자른다 (순수 함수). 남은 조각은 rest 로 돌려준다. */
+export function parseSseChunk(buf: string): { events: CopilotEvent[]; rest: string } {
+  const events: CopilotEvent[] = [];
+  const parts = buf.replace(/\r\n/g, "\n").split("\n\n");
+  const rest = parts.pop() ?? "";
+  for (const block of parts) {
+    let ev = "message";
+    const data: string[] = [];
+    for (const line of block.split("\n")) {
+      if (line.startsWith("event:")) ev = line.slice(6).trim();
+      else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+    }
+    if (!data.length) continue;
+    try { events.push({ event: ev, data: JSON.parse(data.join("\n")) } as CopilotEvent); } catch { /* 깨진 조각은 버린다 */ }
+  }
+  return { events, rest };
+}
+
+async function copilotChat(body: CopilotChatBody, onEvent: (e: CopilotEvent) => void, signal?: AbortSignal): Promise<void> {
+  const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "text/event-stream" };
+  if (devRole()) headers["X-Dev-Role"] = devRole();
+  let res: Response;
+  try {
+    res = await fetch(API_BASE_URL + "/api/copilot/chat", { method: "POST", credentials: "same-origin", headers, body: JSON.stringify(body), signal });
+  } catch (e) {
+    if ((e as Error)?.name === "AbortError") throw e;
+    onFetchFailure();
+    throw new Error(SESSION_EXPIRED);
+  }
+  if (checkSession(res, "/api/copilot/chat")) throw new Error(SESSION_EXPIRED);
+  if (!res.ok || !res.body) {
+    let detail: any = res.statusText;
+    try { detail = (await res.json()).detail ?? detail; } catch { /* ignore */ }
+    throw new ApiError(typeof detail === "string" ? detail : JSON.stringify(detail), res.status, detail);
+  }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    const { events, rest } = parseSseChunk(buf);
+    buf = rest;
+    events.forEach(onEvent);
+  }
+  if (buf.trim()) parseSseChunk(buf + "\n\n").events.forEach(onEvent);
+}
+
 export interface NextActionsResponse {
   greeting: string; route: string; llm_polished?: boolean; items: NextActionItem[];
 }
@@ -1003,6 +1082,13 @@ export const api = {
     req<NextActionsResponse>("GET", `/api/me/next-actions?project_id=${enc(projectId)}&route=${enc(route)}&limit=${limit}`),
   quickAsk: (q: string, projectId = "") =>
     req<QuickAskResponse>("POST", "/api/me/quick-ask", { q, project_id: projectId || undefined }),
+  copilotChat,
+  copilotProactive: (route = "home", projectId = "") =>
+    req<NextActionsResponse & { copilot_enabled?: boolean }>("GET", `/api/copilot/proactive?route=${enc(route)}&project_id=${enc(projectId)}`),
+  copilotConfirm: (a: CopilotConfirm) => {
+    if (!copilotConfirmAllowed(a)) return Promise.reject(new Error("허용되지 않은 동작입니다."));
+    return req<Record<string, any>>(a.method, a.path, a.body || {});
+  },
   nextActionFeedback: (body: { suggestion_key: string; suggestion_type: string; outcome: "executed" | "dismissed"; project_id?: string }) =>
     req<{ ok: boolean; weight: number }>("POST", "/api/me/next-actions/feedback", body),
   workProfiles: () => req<{ items: WorkProfile[]; profiles_dir: string }>("GET", "/api/admin/work-profiles"),
