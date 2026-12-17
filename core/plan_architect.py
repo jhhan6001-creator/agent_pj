@@ -634,6 +634,15 @@ class PlanStore:
             (e,))
         return [r for r in rows if project_ids is None or r["project_id"] in project_ids]
 
+    def projects_with_owner(self, email: str) -> set[str]:
+        """Engine 3.2.0 내 업무 데스크: 내가 어느 단계든 담당으로 들어간 계획의 과제."""
+        e = (email or "").strip().lower()
+        if not e:
+            return set()
+        return {r["project_id"] for r in self._rows(
+            "SELECT DISTINCT p.project_id FROM project_plan_stages s JOIN project_plans p ON p.plan_id = s.plan_id "
+            "WHERE lower(s.owner_email) = ?", (e,))}
+
 
 def current_stage(stages: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
     """지금 바통을 쥔 단계: 진행 · 막힘 중 가장 앞, 없으면 첫 미완료 단계."""

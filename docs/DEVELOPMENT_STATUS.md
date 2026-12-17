@@ -2,6 +2,15 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-17 KST · Claude Code · RD-AX 3.0 Phase 3 내 업무 데스크 · 백그라운드 작업함 (Platform 3.2.0 / Engine 3.2.0)
+
+- 기준 `f9b6cce`(main, Platform 3.1.0 — PR #67 · #68 병합 · 배포본), 브랜치 `claude/v3-phase3-morning-desk`. 근거 `RD_AX_V3_REDESIGN_PROMPT.md` Phase 3.
+- 변경 범위: 새 `core/morning_desk.py` · `core/background_jobs.py`, `core/api_server.py`(`GET /api/me/morning-desk` · `GET /api/me/jobs`, 지시 작업 추적), `core/engine.py`(`Engine.bgjobs`), `core/copilot.py`(작업 id 통일), `core/plan_architect.py`(`projects_with_owner`), `core/connect_jobs.py`(신호 대기 · 선택형 롱폴), 대시보드 새 `MorningDesk` · `BackgroundJobTray` · `lib/bgJobs.ts`, `StatusHome` · `GlobalCopilot` · `App` · `lib/copilotBus.ts` · `lib/mobileToday.ts` · `api/client.ts`. DB 스키마 · Connect 클라이언트 · Slack 발송 · 메일 발송 · 인증 · 배포 설정 변경 없음.
+- 동작 변화: 첫 화면 기본이 「내 업무 데스크」가 된다(「팀 전체 현황」으로 바꾸면 기억). 과제 지시 · 코파일럿 작업이 요청자 작업함에 쌓이고 끝나면 본인 화면에 알림이 뜬다(서버 재시작 시 작업함은 비움). AX 작업이 PC 응답을 기다리는 지연이 최대 0.3초 → 즉시, 기기 대기 재확인이 2초 → 작업 표가 바뀌는 즉시로 줄어든다. 사양과 다르게 한 점: Connect 판본을 올리지 않아 PC의 작업 수령 주기(15초)와 CLI 기동 시간은 그대로다(롱폴 엔드포인트만 미리 둠, 클라이언트 · Warm Process 는 다음 Connect 판본).
+- 자동: 루트 `python -m pytest -q`(새 `tests/test_v3_phase3_morning_desk.py`), dashboard `tsc -b` · `npm run build`(dist 갱신, `index.html` LF). 실제 API 호출 · Slack · 메일 발송 없음(모의 LLM).
+- 미검증: 운영 데이터로 데스크 응답 시간(목표 150ms), 실제 화면(PC · 휴대폰)에서 데스크 배치 · 단계 막대 가독성(작업 환경에 브라우저 없음), 실사용 바통 우선순위의 적절성.
+- 다음 행동: 배포 후 팀원 계정으로 첫 화면 → 집중 바통에 내 단계 · 「끝내면 → …」 표시 확인 → 「AI 조사」 → 코파일럿이 열리며 바로 실행 → 작업함에 진행 중 → 완료 알림. 「팀 전체 현황」으로 바꾼 뒤 새로고침해 유지되는지 확인. 다음 Connect 판본에서 `/api/worker/connect/jobs/wait` 롱폴과 CLI 상주를 붙인다.
+
 ## 2026-12-17 KST · Claude Code · RD-AX 3.0 Phase 2 합의형 과제 계획 · GPS (Platform 3.1.0 / Engine 3.1.0)
 
 - 기준 `613aa93`(브랜치 `claude/v3-phase1-copilot-speed`, PR #67), 브랜치 `claude/v3-phase2-plan-gps`. #67 이 먼저 병합돼야 한다. 근거 `RD_AX_V3_REDESIGN_PROMPT.md` Phase 2.

@@ -57,8 +57,9 @@ def test_versions_310():
     pkg = json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))
     lock = json.loads((ROOT / "dashboard" / "package-lock.json").read_text(encoding="utf-8"))
     py = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert v["engine"] == "3.1.0"
-    assert v["platform"] == "3.1.0" == pkg["version"] == lock["version"] == lock["packages"][""]["version"] == py["project"]["version"]
+    ver = lambda x: tuple(int(n) for n in x.split("."))  # noqa: E731 — 3.1.0 이후 판본에서도 유지
+    assert ver(v["engine"]) >= (3, 1, 0) and ver(v["platform"]) >= (3, 1, 0)
+    assert v["platform"] == pkg["version"] == lock["version"] == lock["packages"][""]["version"] == py["project"]["version"]
     assert "## 3.1.0" in (ROOT / "docs" / "CHANGELOG_ENGINE.md").read_text(encoding="utf-8")
     assert "## 3.1.0" in (ROOT / "docs" / "CHANGELOG_PLATFORM.md").read_text(encoding="utf-8")
 

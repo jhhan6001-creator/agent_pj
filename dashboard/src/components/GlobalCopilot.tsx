@@ -20,7 +20,7 @@ import { useVisualViewport } from "../hooks/useVisualViewport";
 import { useAuth } from "../context/AuthContext";
 import { openMobileAiComposer } from "./MobileAiCommandSheet";
 import { markAccepted } from "../lib/aiActivity";
-import { currentProjectView, flashHighlight, requestProjectTab } from "../lib/copilotBus";
+import { currentProjectView, flashHighlight, onCopilotAsk, requestProjectTab } from "../lib/copilotBus";
 
 type Tone = "info" | "ok" | "err";
 interface Msg {
@@ -253,6 +253,18 @@ export default function GlobalCopilot({
     }
   };
 
+  // 3.2.0: 내 업무 데스크의 명령 칩 · 카드 AI 버튼 → 코파일럿을 열고 바로 보낸다 (콜론으로 끝나면 입력창에 채운다)
+  const sendRef = useRef<(raw?: string) => Promise<void>>(async () => undefined);
+  const sendingRef = useRef(false);
+  sendingRef.current = sending;
+  useEffect(() => onCopilotAsk((d) => {
+    setTeaser(false);
+    setOpen(true);
+    if (d.send && !sendingRef.current) { void sendRef.current(d.prompt); return; }
+    setAskText(d.prompt);
+    window.setTimeout(() => inputRef.current?.focus(), 30);
+  }), []);
+
   // ------------------------------------------------------------ 대화 (SSE)
   const send = async (raw?: string) => {
     const q = (raw ?? askText).trim();
@@ -340,6 +352,7 @@ export default function GlobalCopilot({
     await sendAsCommand(q);
   };
 
+  sendRef.current = send;
   const stop = () => abortRef.current?.abort();
   const followup = (f: CopilotFollowup) => {
     if (f.action) { runAction(f.action); return; }

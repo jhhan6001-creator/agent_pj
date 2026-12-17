@@ -39,6 +39,8 @@ import LiveOffice from "../components/LiveOffice";
 import DecisionDeck from "../components/DecisionDeck";
 import { EngineGlyph } from "../components/AiSignals";
 import DailyBriefingCard from "../components/DailyBriefingCard";
+import MorningDesk from "../components/MorningDesk";
+import { SegTabs } from "../components/SegTabs";
 import { SpotlightCard } from "../components/fx/SpotlightCard";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import NewProjectKickoffModal from "../components/NewProjectKickoffModal";
@@ -98,6 +100,13 @@ function NewIdeaModal({ onClose, onCreated, toast }: {
   );
 }
 
+type HomeTab = "desk" | "team";
+const HOME_TAB_KEY = "rdax.homeTab";
+function readHomeTab(): HomeTab {
+  try { return localStorage.getItem(HOME_TAB_KEY) === "team" ? "team" : "desk"; } catch { return "desk"; }
+}
+function writeHomeTab(t: HomeTab) { try { localStorage.setItem(HOME_TAB_KEY, t); } catch { /* ignore */ } }
+
 export default function StatusHome({ projects, tick, progress, execs = [], onOpen, toast, reload, mobileView = "today", onMobileView }: {
   projects: Project[]; tick: number; progress: BusEvent[]; execs?: ExecEvent[]; onOpen: (id: string) => void;
   toast: (t: string, tone?: "info" | "ok" | "err") => void; reload: () => void;
@@ -105,6 +114,11 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
 }) {
   const { can } = useAuth();
   const mobile = useIsMobile();
+  // 3.2.0: 첫 화면 [내 업무 데스크](기본) | [팀 전체 현황] — 마지막 선택을 기억한다
+  const [homeTab, setHomeTabState] = useState<HomeTab>(() => readHomeTab());
+  const setHomeTab = (t: HomeTab) => { setHomeTabState(t); writeHomeTab(t); };
+  const homeTabs = <SegTabs<HomeTab> label="첫 화면 보기" value={homeTab} onChange={setHomeTab} grow={mobile}
+    items={[{ id: "desk", label: "내 업무 데스크" }, { id: "team", label: "팀 전체 현황" }]} />;
   const [inspect, setInspectState] = useState<InspectKey | null>(() => readInspect());
   const [segments, setSegments] = useState<ProjectSegments[]>([]);
   const [telemetry, setTelemetry] = useState<AgentTelemetry | null>(null);
@@ -188,9 +202,20 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
     </>
   );
 
+  if (mobile && mobileView === "today" && homeTab === "desk") {
+    return (
+      <div className="min-h-app space-y-4 px-3.5 pb-4 pt-3">
+        {homeTabs}
+        <MorningDesk tick={tick} mobile onOpen={onOpen} onUrgent={() => onMobileView?.("urgent")} toast={toast} />
+        {modals}
+      </div>
+    );
+  }
+
   if (mobile) {
     return (
       <div className="min-h-app">
+        {mobileView === "today" && <div className="px-3.5 pt-3">{homeTabs}</div>}
         {/* 1.24.0: 라이브 오피스 · 팀 활동은 데스크톱에서만. 모바일은 오늘(현황) · 과제 두 화면 */}
         <MobileStatusHome projects={projects} segments={segments} pending={pending} bn={bn} telemetry={telemetry}
           progress={progress} tick={tick} setInspect={setInspect} onOpen={onOpen} toast={toast}
@@ -220,6 +245,11 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
 
       <div className="page-wrap pt-1">
       <OnboardingCard onNewIdea={can("run_commands") ? () => setNewIdea(true) : undefined} />
+      {homeTabs}
+
+      {homeTab === "desk" ? (
+        <MorningDesk tick={tick} onOpen={onOpen} onUrgent={() => onMobileView?.("urgent")} toast={toast} />
+      ) : (<>
 
       {/* 1.16.0 첫 벤토 줄: 팀 전체 「지금 확인할 항목」 + 나에게 온 「오늘 할 일」(Engine 2.5) */}
       <div className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
@@ -377,6 +407,8 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
           <button className="btn-primary h-9 py-0" disabled={!msg.trim()} onClick={start}>지시</button>
         </div>
       )}
+
+      </>)}
 
       <div className="flex justify-end"><OnboardingReopen /></div>
       </div>

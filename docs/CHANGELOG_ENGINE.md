@@ -1,5 +1,13 @@
 # RD-AX Engine 변경 이력
 
+## 3.2.0 · RD-AX 3.0 Phase 3: 출근 첫 화면 「내 업무 데스크」 · 내 백그라운드 AI 작업함 · Connect 대기 개선
+
+Platform 3.2.0과 함께 배포한다. Connect 0.10.4 유지(설치본 교체 없음). 근거: `RD_AX_V3_REDESIGN_PROMPT.md` Phase 3. Engine 3.1.0(PR #68) 위에 쌓는다.
+
+- **새 `core/morning_desk.py` · `GET /api/me/morning-desk`**: LLM 없이 DB 집계만으로 네 구역을 한 번에 돌려준다(응답에 `elapsed_ms`). ① 오늘의 집중 바통 Top 5 — 합의된 계획의 내 진행 · 막힘 단계, `#긴급업무` 내 몫, 내 지연 · 오늘 마감 일정(계획이 만든 `[과제 계획]` 마일스톤은 단계 카드와 겹치므로 뺌), 승인 대기 게이트(`approve_gates`일 때), 내 병목(`view_milestones_meetings`일 때)을 게이트 → 긴급 → 지연 → 막힘 → 내 단계 → 오늘 마감 → 병목 순으로. 단계 카드에는 「끝내면 → 다음 단계 · 담당」(마지막 단계면 최종 산출물 완성)과 바통 조건을, 모든 카드에 문맥별 AI 버튼(조사 · 보고서 초안 · 메일 초안, 담당 단계면 「완료 & 바통 넘기기」)을 붙인다. ② 코파일럿 원탭 칩 4개. ③ 내가 참여 중인 과제 GPS 카드(과제 담당 · 계획 단계 담당 · Slack 활동 과제, 최대 6) — 최종 산출물 · 단계별 상태 · 내 단계 · 현재 위치. ④ 내 백그라운드 작업. 모든 항목은 요청자의 과제 가시성(`project_filter`)과 권한을 먼저 거른다. AI 버튼은 코파일럿에 문장만 넘기므로 실행은 코파일럿 도구의 권한 검사 · 확인 버튼(메일은 초안 모달까지)을 그대로 거친다.
+- **새 `core/background_jobs.py` · `GET /api/me/jobs`**: 과제 지시 · 코파일럿 작업 위임(`start_web_command`)마다 요청자별 작업을 기록하고(`run_job`이 끝나면 완료 · 실패), 상태가 바뀔 때 `owner`가 붙은 `bg_job` 이벤트를 보낸다(기존 `ws_events` 의 owner 거르기로 본인 화면에만). 서버 메모리에 최근 200건, 본문 없이 제목 · 과제 · 종류 · 상태 · 시각만. 코파일럿 `background_job` 이벤트도 같은 작업 id 를 쓴다. `PlanStore.projects_with_owner` 추가.
+- **Connect 대기 개선 (`core/connect_jobs.py`)**: AX 작업을 기다리던 고정 폴링(기기 대기 2초 · 작업 상태 0.3초)을 상태가 바뀌면 바로 깨우는 신호(`Signal`, 기기별 작업 표 변경 · PC 응답 시 발신)로 바꿨다. 시간 초과 값은 안전망으로 남는다. 새 선택형 롱폴 `POST /api/worker/connect/jobs/wait?timeout=1~25` 는 이 PC에 작업이 생기는 즉시 `{ready:true}`를 돌려준다. 사양과 다르게 한 점: Connect 클라이언트(0.10.4)는 바꾸지 않았다 — 판본을 올리면 서버 PC에 새 설치본을 둘 때까지 AX 작업이 막히므로, 클라이언트 롱폴 사용 · CLI 상주(Warm Process)는 다음 Connect 판본 몫으로 남긴다. 지금 PC가 새 작업을 받아 가는 간격(15초 주기)은 그대로다.
+
 ## 3.1.0 · RD-AX 3.0 Phase 2: 합의형 과제 계획 (Living Project Blueprint) · GPS
 
 Platform 3.1.0과 함께 배포한다. Connect 0.10.4 유지. 근거: `RD_AX_V3_REDESIGN_PROMPT.md` Phase 2. Engine 3.0.0(Phase 1, PR #67) 위에 쌓는다.

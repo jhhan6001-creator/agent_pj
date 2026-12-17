@@ -4,6 +4,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { feedAiEvent, setBusyProjects } from "./lib/aiActivity";
 import { refreshKind, SOFT_REFRESH_MS } from "./lib/mobileToday";
 import { useIsMobile } from "./hooks/useIsMobile";
+import { feedBgJob } from "./lib/bgJobs";
 import { api, useEventStream, type BusEvent, type ExecEvent, type Health, type Project } from "./api/client";
 import AppShell, { hashToRoute, routeToHash, type Route } from "./layouts/AppShell";
 import StatusHome from "./pages/StatusHome";
@@ -89,6 +90,11 @@ export default function App() {
     if (e.type === "hello") return;
     feedAiEvent(e);
     if (e.type === "personal_ai") return; // 목록을 다시 불러올 필요 없음
+    if (e.type === "bg_job") { // 3.2.0 내 백그라운드 AI 작업함 (본인 화면에만 온다)
+      const ended = feedBgJob(e);
+      if (ended) toast(`${ended.status === "done" ? "AI 작업 완료" : "AI 작업 실패"}: ${ended.title}`, ended.status === "done" ? "ok" : "err");
+      return;
+    }
     if (e.type === "permissions") reloadAuth();
     if (e.type === "execution") setExecs((x) => [...x.slice(-199), e as unknown as ExecEvent]);
     if (e.type === "progress" || e.type === "result" || e.type === "audit" || e.type === "bottleneck") {

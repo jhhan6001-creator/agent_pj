@@ -368,7 +368,7 @@ class Copilot:
         if ctx.start_command is None:
             return ToolResult("이 환경에서는 AI 작업을 시작할 수 없습니다.", ok=False)
         res = await ctx.start_command(pid, message)
-        job_id = f"job_{uuid.uuid4().hex[:10]}"
+        job_id = str(res.get("job_id") or f"job_{uuid.uuid4().hex[:10]}")  # 3.2.0: 내 작업함과 같은 id
         return ToolResult(
             f"'{ctx.project_name(pid)}' 과제에 '{title}' 작업을 걸었습니다. 진행 상황은 작업 트레이와 과제 화면에서 볼 수 있습니다.",
             events=[{"event": "background_job", "data": {"job_id": job_id, "title": title, "status": "running",
