@@ -2,6 +2,15 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-17 KST · Claude Code · RD-AX 3.3 코파일럿 · 내 업무 데스크 업그레이드 (Platform 3.3.0 / Engine 3.3.0)
+
+- 기준 `87e0da2`(main, Platform 3.2.0 / Engine 3.2.0), 브랜치 `claude/v33-copilot-desk`. 근거 `RD_AX_V33_COPILOT_DESK_UPGRADE_PROMPT.md`.
+- 변경 범위: `core/config.py`(`FAST_FIRST_TOKEN_SECONDS` · `FAST_COOLDOWN_SECONDS`, `QUICK_TIMEOUT_SECONDS` 기본 10), `core/llm_clients.py`(Fast 서킷 브레이커 · 지연 EMA 정렬 · Claude temperature 제거 · 모의 역질문), `core/copilot.py`(개인 맥락 3블록 · `ask_clarification` · `choose_tier` · 프롬프트), `core/morning_desk.py` · `core/plan_architect.py` · `core/api_server.py` · `core/reviewer.py`(문구), 대시보드 `MorningDesk` · `GlobalCopilot` · `PlanReviewBoard` · `ProjectGpsBanner` · `NewProjectKickoffModal` · `api/client.ts`. DB 스키마 · API 경로 · Connect · Slack 발송 · 메일 발송 · 인증 · 배포 설정 변경 없음.
+- 동작 변화: 경량 모델 하나가 429 · 503 · 시간 초과를 내면 5분간 뒤로 밀리고 다음 모델이 먼저 답한다. 코파일럿 첫 글자를 6초 넘게 기다리지 않는다. 코파일럿이 본인 업무 성향 · 최근 업무 · 현재 과제를 알고 답하며, 모호한 짧은 요청에는 선택지로 되묻는다. 설계 · 비교 · 전략 질문은 Balanced 모델로 답해 비용이 다소 늘 수 있다. 첫 화면 데스크 배치가 바뀌고 「바통」 문구가 사라진다. 사양과 다르게 한 점: 비스트리밍 전체 응답 대기는 6초가 아니라 10초(정상 응답 차단 방지).
+- 자동: 루트 `python -m pytest -q`(새 `tests/test_v33_copilot_desk.py`), dashboard `npm ci` · `npm run build`(dist 갱신, `index.html` LF). 실제 API 호출 · Slack · 메일 발송 없음(모의 LLM · 가짜 호출로 차단기 · 순서 · 역질문 · 권한 확인).
+- 미검증: 실제 화면(PC · 휴대폰)에서 데스크 배치 · 히어로 배경 · 칩 가독성(작업 환경에 브라우저 없음), 실제 팀 공용 키의 첫 글자 지연 · 차단기 동작 · Balanced 승격 빈도와 비용, 실제 모델의 역질문 판단 정확도.
+- 다음 행동: 배포 후 팀원 계정으로 첫 화면 → 시간대 인사 · 필 3개 · 집중 TASK 카드(강조 바 · 「완료 시 → …」) 확인 → 「단계 완료 · 다음 전환」 두 번 눌러 전환 → 코파일럿에 「메일 써줘」 → 선택지 칩 → 하나 눌러 초안 모달 확인 → 「드라이버 회로 두 방식 장단점 비교해줘」가 「심층 분석 모델」로 표시되는지 확인.
+
 ## 2026-12-17 KST · Claude Code · RD-AX 3.0 Phase 3 내 업무 데스크 · 백그라운드 작업함 (Platform 3.2.0 / Engine 3.2.0)
 
 - 기준 `f9b6cce`(main, Platform 3.1.0 — PR #67 · #68 병합 · 배포본), 브랜치 `claude/v3-phase3-morning-desk`. 근거 `RD_AX_V3_REDESIGN_PROMPT.md` Phase 3.

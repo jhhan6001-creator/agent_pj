@@ -684,8 +684,12 @@ export interface CopilotViewContext {
 }
 export interface CopilotNavigate { type: "navigate"; route: string; project_id?: string; tab?: string; highlight_id?: string }
 export interface CopilotConfirm { type: "confirm_action"; label: string; description?: string; method: "POST" | "PATCH"; path: string; body: Record<string, any> }
+// Engine 3.3.0: 조건이 모호하면 코파일럿이 되묻는다 (ask_clarification) — 선택지를 누르면 그 prompt 를 그대로 보낸다
+export interface CopilotClarifyOption { label: string; prompt: string }
+export interface CopilotClarify { type: "clarify"; question: string; options: CopilotClarifyOption[] }
 export type CopilotAction =
   | CopilotNavigate
+  | CopilotClarify
   | { type: "open_mail_draft"; init: { context_type?: string; context_id?: string; instruction?: string; to_addrs?: string } }
   | CopilotConfirm
   | { type: "offer_command"; project_id: string; message: string };
@@ -698,7 +702,7 @@ export type CopilotEvent =
   | { event: "client_action"; data: CopilotAction }
   | { event: "background_job"; data: CopilotJob }
   | { event: "error"; data: { message: string } }
-  | { event: "done"; data: { session_id?: string; elapsed_ms?: number; sources: CopilotSource[]; followups: CopilotFollowup[]; tools?: string[]; mode?: string; budget?: string } };
+  | { event: "done"; data: { session_id?: string; elapsed_ms?: number; sources: CopilotSource[]; followups: CopilotFollowup[]; tools?: string[]; mode?: string; budget?: string; tier?: string } };
 export interface CopilotChatBody {
   message: string; session_id?: string; view_context: CopilotViewContext; history: { role: "user" | "assistant"; content: string }[];
 }

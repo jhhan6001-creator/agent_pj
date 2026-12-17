@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Bot, Check, ExternalLink, Mail, PanelRightClose, PanelRightOpen, Send, Sparkles, Square, X } from "lucide-react";
 import {
   api, ApiError, copilotConfirmAllowed,
-  type CopilotAction, type CopilotConfirm, type CopilotEvent, type CopilotFollowup, type CopilotJob, type CopilotSource,
+  type CopilotAction, type CopilotClarify, type CopilotConfirm, type CopilotEvent, type CopilotFollowup, type CopilotJob, type CopilotSource,
   type NextActionItem,
 } from "../api/client";
 import type { Route } from "../layouts/AppShell";
@@ -33,6 +33,8 @@ interface Msg {
   followups?: CopilotFollowup[];
   confirms?: (CopilotConfirm & { state?: "busy" | "done" | "err" })[];
   jobs?: CopilotJob[];
+  clarify?: CopilotClarify; // 3.3.0 역질문 선택지
+  tier?: string; // 3.3.0 응답 모델 등급 (balanced = 심층 분석)
   quick?: boolean; // 구버전 서버 즉답
   ms?: number;
 }
@@ -293,6 +295,9 @@ export default function GlobalCopilot({
           if (e.data.type === "confirm_action") {
             const c = e.data;
             patch(aid, (m) => ({ ...m, confirms: [...(m.confirms || []), c] }));
+          } else if (e.data.type === "clarify") {
+            const c = e.data;
+            patch(aid, (m) => ({ ...m, clarify: c }));
           } else {
             runAction(e.data);
           }
@@ -310,7 +315,7 @@ export default function GlobalCopilot({
           break;
         case "done":
           if (e.data.session_id) sessionId.current = e.data.session_id;
-          patch(aid, (m) => ({ ...m, streaming: false, status: "", sources: e.data.sources, followups: e.data.followups, ms: e.data.elapsed_ms }));
+          patch(aid, (m) => ({ ...m, streaming: false, status: "", sources: e.data.sources, followups: e.data.followups, ms: e.data.elapsed_ms, tier: e.data.tier }));
           break;
       }
     };
@@ -486,6 +491,16 @@ export default function GlobalCopilot({
                 ))}
               </ul>
             )}
+            {!m.streaming && !!m.clarify?.options.length && (
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label={m.clarify.question || "선택지"} data-clarify>
+                {m.clarify.options.map((o, i) => (
+                  <button key={i} type="button" disabled={sending} onClick={() => { void sendRef.current(o.prompt); }}
+                    className={`rounded-full border border-brand/60 bg-brand/[0.06] px-3 text-meta font-semibold text-brand-ink transition-colors hover:bg-brand/15 disabled:opacity-50 ${mobile ? "min-h-[40px]" : "py-1.5"}`}>
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            )}
             {!m.streaming && (
               <div className="flex flex-wrap items-center gap-1.5">
                 {m.followups?.map((f, i) => (
@@ -494,6 +509,7 @@ export default function GlobalCopilot({
                     {f.label}
                   </button>
                 ))}
+                {m.tier === "balanced" && <span className="text-meta text-zinc-500">심층 분석 모델</span>}
                 {m.quick && <span className="text-meta text-zinc-500">즉답 · 팀 공용 경량 모델{m.ms ? ` · ${(m.ms / 1000).toFixed(1)}초` : ""}</span>}
                 {canRun && m.id === msgs[msgs.length - 1]?.id && lastUser && m.text && (
                   <button type="button" onClick={() => { const q = lastUser.text; void sendAsCommand(q); }}

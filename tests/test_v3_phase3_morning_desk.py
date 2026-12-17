@@ -1,6 +1,6 @@
 """Engine 3.2.0 / Platform 3.2.0 · RD-AX 3.0 Phase 3: 출근 첫 화면 「내 업무 데스크」 · 내 백그라운드 AI 작업함 · Connect 대기 개선.
-- GET /api/me/morning-desk: 4구역(집중 바통 Top 5 · 명령 칩 · 내 과제 GPS · 내 작업함)을 DB 집계만으로 한 번에
-- 바통 카드: 「끝내면 → 다음 단계 · 담당」 + 맥락별 AI 버튼, 비공개 과제 · 권한은 서버에서 먼저 거른다
+- GET /api/me/morning-desk: 4구역(오늘의 집중 TASK Top 5 · 명령 칩 · 내 과제 GPS · 내 작업함)을 DB 집계만으로 한 번에
+- 집중 TASK 카드: 「완료 시 → 다음 단계 · 담당」 + 맥락별 AI 버튼, 비공개 과제 · 권한은 서버에서 먼저 거른다
 - 내 작업함: 요청자 본인 작업만 (bg_job 이벤트에 owner → 본인 화면에만)
 - Connect: 고정 폴링 대신 상태가 바뀌면 바로 깨우는 신호 + 선택형 롱폴(/jobs/wait). Connect 판본은 그대로
 모든 데이터는 합성 값이며 실제 API · Slack · 메일을 부르지 않는다."""
@@ -53,8 +53,11 @@ def test_versions_320_connect_unchanged():
     pkg = json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))
     lock = json.loads((ROOT / "dashboard" / "package-lock.json").read_text(encoding="utf-8"))
     py = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert v["engine"] == "3.2.0" and v["connect"] == "0.10.4"  # 설치본 교체 없이 서버만 바뀐다
-    assert v["platform"] == "3.2.0" == pkg["version"] == lock["version"] == lock["packages"][""]["version"] == py["project"]["version"]
+    ver = lambda s: tuple(int(x) for x in s.split("."))  # noqa: E731
+    # 3.3.0 부터는 3.2.0 이상 · 동기만 본다 (현재 버전은 test_v33_copilot_desk 가 고정)
+    assert ver(v["engine"]) >= (3, 2, 0) and v["connect"] == "0.10.4"  # 설치본 교체 없이 서버만 바뀐다
+    assert ver(v["platform"]) >= (3, 2, 0)
+    assert v["platform"] == pkg["version"] == lock["version"] == lock["packages"][""]["version"] == py["project"]["version"]
     for doc in ("CHANGELOG_ENGINE.md", "CHANGELOG_PLATFORM.md"):
         assert "## 3.2.0" in (ROOT / "docs" / doc).read_text(encoding="utf-8")
     assert "3.2.0" in (ROOT / "docs" / "DEVELOPMENT_STATUS.md").read_text(encoding="utf-8")[:4000]
@@ -164,9 +167,9 @@ def test_morning_desk_focus_handoff_projects_and_privacy(client):
     assert set(d) >= {"focus", "commands", "projects", "jobs", "elapsed_ms"} and d["elapsed_ms"] < 1500
     stage = next(c for c in d["focus"] if c["kind"] == "stage")
     assert stage["title"] == "2단계 · 방열 소재 비교 검토" and stage["project_id"] == "p_desk"
-    assert stage["handoff"]["text"] == "끝내면 → 3단계 · 기구 시제품 · 이지영(기구)" and not stage["handoff"]["final"]
-    assert stage["why"] == "바통 조건: [합성] 소재 2종 선정"
-    assert [a["kind"] for a in stage["actions"]] == ["research", "handoff"]  # 검토 → 조사, 담당 단계 → 바통
+    assert stage["handoff"]["text"] == "완료 시 → 3단계 · 기구 시제품 · 이지영(기구)" and not stage["handoff"]["final"]
+    assert stage["why"] == "완료 기준: [합성] 소재 2종 선정"  # Engine 3.3.0 용어 통일
+    assert [a["kind"] for a in stage["actions"]] == ["research", "handoff"]  # 검토 → 조사, 담당 단계 → 단계 완료 · 다음 전환
     over = [c for c in d["focus"] if c["kind"] == "overdue"]
     assert [c["title"] for c in over] == ["[합성] 협력사 견적 회신"]  # 계획이 만든 마일스톤은 단계 카드와 겹치지 않게 뺀다
     assert over[0]["actions"][0]["kind"] == "mail"
@@ -178,7 +181,7 @@ def test_morning_desk_focus_handoff_projects_and_privacy(client):
     assert [s["mine"] for s in gps["stages"]] == [False, True, False] and gps["stages"][1]["is_current"]
 
     lee = client.get("/api/me/morning-desk", headers=LEE_H).json()
-    assert not [c for c in lee["focus"] if c["kind"] in ("stage", "stage_blocked")]  # 아직 내 바통 아님
+    assert not [c for c in lee["focus"] if c["kind"] in ("stage", "stage_blocked")]  # 아직 내 담당 TASK 아님
     assert lee["projects"][0]["stages"][2]["mine"] and not lee["projects"][0]["stages"][1]["mine"]
 
     lead = client.get("/api/me/morning-desk", headers=LEAD_H).json()
@@ -192,7 +195,7 @@ def test_morning_desk_last_stage_hands_to_final_deliverable(client):
     eng.plans.store.handoff("p_last")  # 3단계(이지영)
     d = client.get("/api/me/morning-desk", headers=LEE_H).json()
     stage = next(c for c in d["focus"] if c["kind"] == "stage")
-    assert stage["handoff"]["final"] and stage["handoff"]["text"] == "끝내면 → 최종 산출물 완성: [합성] 효율 85% 보드 2매"
+    assert stage["handoff"]["final"] and stage["handoff"]["text"] == "완료 시 → 최종 산출물 완성: [합성] 효율 85% 보드 2매"
 
 
 def test_web_command_is_tracked_in_my_jobs_only(client):
@@ -221,7 +224,7 @@ def test_dashboard_desk_tray_and_home_toggle():
     assert "<MorningDesk" in home and home.count("<MorningDesk") == 2  # 데스크톱 · 모바일
     desk = read("components/MorningDesk.tsx")
     assert "api.morningDesk()" in desk and "askCopilot(" in desk and "api.planHandoff(" in desk
-    assert "한 번 더 누르면 넘깁니다" in desk  # 바통 넘기기는 두 번 눌러야
+    assert "한 번 더 누르면 전환합니다" in desk  # 단계 완료 · 다음 전환은 두 번 눌러야
     assert "<BackgroundJobTray" in desk and 'requestProjectTab(pid, "plan")' in desk
     tray = read("components/BackgroundJobTray.tsx")
     assert "useBgJobs()" in tray and 'requestProjectTab(j.project_id, "flow")' in tray

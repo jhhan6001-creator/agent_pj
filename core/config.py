@@ -156,7 +156,10 @@ class Settings:
     background_provider: str = ""             # 시스템 백그라운드 작업(요약·분류) 경량 모델 (기본: Vision 모델)
     background_model: str = ""
     quick_daily_limit_usd: float = 5.0        # Engine 2.12.0: 팀 공용 키 즉답 경로 일일 한도 (0 = 즉답 끔, DAILY_COST_LIMIT_USD 안에서 적용)
-    quick_timeout_s: float = 20.0             # 즉답 1회 최대 대기(초). 넘으면 개인 구독 경로로 넘긴다
+    quick_timeout_s: float = 10.0             # 즉답(비스트리밍) 1회 최대 대기(초). Engine 3.3.0: 20 → 10
+    # ---- Engine 3.3.0: Fast 티어 서킷 브레이커 · 첫 토큰 타임아웃 ----
+    fast_first_token_s: float = 6.0           # 스트리밍 첫 조각(TTFT) 최대 대기(초). 넘으면 다음 경량 모델로 전환
+    fast_cooldown_s: float = 300.0            # 429 · 503 · 시간 초과가 난 (제공사, 모델)을 후보 맨 뒤로 내리는 시간(초)
     # ---- Engine 3.0.0: 3-Tier (fast / balanced / deep) ----
     fast_models: dict[Provider, str] = field(default_factory=lambda: dict(DEFAULT_FAST_MODELS))
     fast_provider: str = ""                   # Fast 티어 우선 제공사 (비우면 gemini → claude 순)
@@ -402,7 +405,9 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         background_provider=_env("BACKGROUND_PROVIDER", "").lower(),
         background_model=_env("BACKGROUND_MODEL", ""),
         quick_daily_limit_usd=float(_env("QUICK_DAILY_LIMIT_USD", "5")),
-        quick_timeout_s=float(_env("QUICK_TIMEOUT_SECONDS", "20")),
+        quick_timeout_s=float(_env("QUICK_TIMEOUT_SECONDS", "10")),
+        fast_first_token_s=float(_env("FAST_FIRST_TOKEN_SECONDS", "6")),
+        fast_cooldown_s=float(_env("FAST_COOLDOWN_SECONDS", "300")),
         fast_models={
             "gemini": _env("FAST_GEMINI_MODEL", DEFAULT_FAST_MODELS["gemini"]),
             "claude": _env("FAST_CLAUDE_MODEL", DEFAULT_FAST_MODELS["claude"]),

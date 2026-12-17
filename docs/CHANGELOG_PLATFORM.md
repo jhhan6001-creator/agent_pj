@@ -1,5 +1,13 @@
 # RD-AX Platform 변경 이력
 
+## 3.3.0 · 내 업무 데스크 재구성 · 코파일럿 역질문 선택지 · 「바통」 용어 정리
+
+Engine 3.3.0과 함께 배포한다. Connect 0.10.4 유지. 근거: `RD_AX_V33_COPILOT_DESK_UPGRADE_PROMPT.md`. Platform 3.2.0(main `87e0da2`) 위에 쌓는다.
+
+- **내 업무 데스크 (`components/MorningDesk.tsx`)**: 다크 Teal 톤(#090B10 · #01B2BA)을 유지한 3구역 벤토. ① Morning Hero & AI Command Dock — `hero-mesh-dark` 배경 위 그라데이션 덮개, 시간대 인사(좋은 아침입니다 · 오후 업무 화이팅입니다 · 오늘도 수고 많으셨습니다), 요약 필 3개(집중 TASK · 진행 과제 · AI 작업), 한 줄 명령 입력, 추천 칩 3개(코파일럿으로 넘김). ② 왼쪽 65% 「오늘의 집중 TASK」 — 왼쪽 3px 강조 바(지연 · 긴급 · 승인 대기 rose, 오늘 마감 · 병목 · 막힘 amber, 내 단계 Teal), 배지 · 과제 · D-day(고정폭) / 15.5px 굵은 제목(두 줄) / 「완료 시 → …」 캡슐 / AI 조사 · 보고서 초안 · 메일 초안(서버가 문맥상 필요할 때만) + 강조된 2단계 확인 「단계 완료 · 다음 전환」. 비었으면 Teal 카드 「오늘의 집중 TASK를 모두 확인했습니다」와 AI 제안 버튼 2개. ③ 오른쪽 35% 「참여 과제 GPS」(SpotlightCard, 진행률 %, 최종 산출물, 단계 막대 — 현재 단계 발광 · 내 단계 위 점) + 내 백그라운드 AI 작업함(진행 중이면 BorderBeam). 768px 미만은 히어로 → 집중 TASK → GPS → 작업함 한 줄.
+- **코파일럿 역질문 선택지 (`components/GlobalCopilot.tsx` · `api/client.ts`)**: `client_action {type:"clarify"}`를 받으면 답 아래에 Teal 외곽선 칩(브랜드 토큰)을 그리고, 누르면 선택지의 `prompt`를 그대로 보낸다. Balanced 로 답한 경우 「심층 분석 모델」을 작게 표시한다.
+- **용어 정리**: 과제 계획 보드(「단계 완료 기준 (다음 단계 전환 조건)」 · 「단계 완료 · 다음 전환」), GPS 바(「현재 집중 TASK: …」), 새 과제 킥오프 모달의 「바통」 문구를 바꿨다.
+
 ## 3.2.0 · 첫 화면 「내 업무 데스크」 · 내 백그라운드 AI 작업함
 
 Engine 3.2.0과 함께 배포한다. Connect 0.10.4 유지. 근거: `RD_AX_V3_REDESIGN_PROMPT.md` Phase 3. Platform 3.1.0(PR #68) 위에 쌓는다.

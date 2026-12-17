@@ -1,5 +1,18 @@
 # RD-AX Engine 변경 이력
 
+## 3.3.0 · RD-AX 3.3: 코파일럿 지능 고도화 · Fast 티어 서킷 브레이커 · 「바통」 용어 정리
+
+Platform 3.3.0과 함께 배포한다. Connect 0.10.4 유지(설치본 교체 없음). 근거: `RD_AX_V33_COPILOT_DESK_UPGRADE_PROMPT.md`. Engine 3.2.0(main `87e0da2`) 위에 쌓는다.
+
+- **Fast 티어 서킷 브레이커 (`core/llm_clients.py` · `core/config.py`)**: 경량 모델이 429 · 503 · 시간 초과로 실패하면 그 (제공사, 모델)을 `FAST_COOLDOWN_SECONDS`(기본 300초) 동안 후보 맨 뒤로 내린다(`_fast_cooldown_until`, 키 오류 · 잘못된 요청은 내리지 않음). 성공한 호출의 지연(스트리밍은 첫 조각, 비스트리밍은 전체 응답)을 EMA(α 0.3)로 기록해 측정된 후보를 빠른 순으로 먼저 시도한다(`fast_candidates` · `fast_status`). `quick_text` · `fast_structured` · `stream_text` 모두 이 순서를 쓴다. 스트리밍 첫 조각 대기는 새 `FAST_FIRST_TOKEN_SECONDS`(기본 6초, 종전 20초). 사양과 다르게 한 점: 비스트리밍 전체 응답 대기(`QUICK_TIMEOUT_SECONDS`)는 6초가 아니라 10초로 줄였다 — 800토큰 전체 응답을 6초 안에 받기 어려워 정상 응답까지 차단되는 것을 막기 위함이다.
+- **temperature 정리**: Fast 경로의 Claude 호출에서 `temperature`를 뺐다(최신 Claude 경량 모델이 거부). OpenAI 는 종전에도 넣지 않았다. Gemini 에만 전달한다.
+- **코파일럿 개인 맥락 (`core/copilot.py`)**: 시스템 프롬프트에 `<user_profile>`(본인 `work_profiles.get_profile` 만 — 분야 · 선호 채널 · 업무 리듬 · 강점 · 병목 패턴 각 3개 · 자주 쓰는 작업 상위 3 · 팀장 지침 요약), `<recent_work>`(최근 7일 본인 활동 5 · 내 진행 단계 3 · 볼 수 있는 과제의 최근 산출물 3), `<project_context>`(현재 과제 GPS · 개요서 목적 · 필요성 · 최종 산출물 · 열린 병목 · 과제 기억 600자)를 넣는다. 합계 약 2,400자 상한, 사용자 · 과제별 60초 캐시. 다른 사람 프로필 · 목록은 읽지 않고, 볼 수 없는 과제 활동 · 산출물은 거른다.
+- **역질문 도구 `ask_clarification` (9번째 도구)**: 대상 · 형식 · 수신자 · 기간 중 하나라도 모호하면 질문과 선택지 2~4개(`label` · `prompt`)를 SSE `client_action {type:"clarify"}`로 돌려주고 그 턴을 마친다. 규칙 폴백 · 모의 LLM 은 `detect_clarify`(「메일 써줘」 · 「보고서 작성해줘」 · 「일정 확인해줘」 · 「○○ 과제 정리해줘」 같은 40자 이하 요청)로 같은 이벤트를 낸다.
+- **2단 지능 승격 (`choose_tier`)**: 화면 이동 · 조회 · 단순 검색은 Fast, 공학 상담 · 설계 · 전략 · 비교 · 원인 분석 같은 요청과 도구 결과 2건 이상을 종합할 때는 Balanced(배경 작업 경로, 첫 조각 45초)로 올린다. Balanced 가 첫 조각 전에 실패하면 Fast 로 돌아간다. `done` 이벤트에 `tier` 를 싣는다.
+- **SYSTEM_PROMPT**: 「이지템 선행연구팀(HW · FW · ME · 기획)의 수석 R&D 비서」로 바꾸고, 개인 맥락을 읽고 결론부터 답하며 모호하면 역질문하는 규칙을 넣었다. 메일은 초안 모달까지만 연다는 규칙은 그대로다.
+- **용어 정리**: 사용자에게 보이는 「바통」을 「오늘의 집중 TASK」 · 「단계 완료 · 다음 전환」 · 「완료 기준」 · 「내 담당 TASK」로 바꿨다(`core/morning_desk.py` · `core/plan_architect.py` GPS 문구 · `core/api_server.py` 활동 기록 · 독스트링). 데스크 카드의 다음 단계 문구는 「완료 시 → …」. API 경로 `/plan/handoff` · DB 컬럼 `handoff_criteria` · 3.2.0 이전 활동 기록 매핑(「과제 단계 바통」)은 호환을 위해 유지한다.
+- **테스트**: 새 `tests/test_v33_copilot_desk.py`. 기존 `test_v3_phase1_copilot_speed.py`(도구 8개 고정 → 8개 포함), `test_v3_phase2_plan_gps.py` · `test_v3_phase3_morning_desk.py`(새 문구 · 3.2.0 고정 → 3.2.0 이상 · 동기 단정)를 조정했다.
+
 ## 3.2.0 · RD-AX 3.0 Phase 3: 출근 첫 화면 「내 업무 데스크」 · 내 백그라운드 AI 작업함 · Connect 대기 개선
 
 Platform 3.2.0과 함께 배포한다. Connect 0.10.4 유지(설치본 교체 없음). 근거: `RD_AX_V3_REDESIGN_PROMPT.md` Phase 3. Engine 3.1.0(PR #68) 위에 쌓는다.

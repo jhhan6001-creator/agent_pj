@@ -89,7 +89,7 @@ class Reviewer:
         self.search_fn: Optional[Callable[[str], Awaitable[list[dict[str, Any]]]]] = None
         # Engine 2.3: Slack 프로젝트 기억(원본/.md) + 공학 온톨로지(충돌/의존성) 주입 콜백
         self.memory_fn: Optional[Callable[[str, str], tuple[str, str]]] = None
-        # Engine 3.1.0: 합의된 과제 계획 GPS. 검토도 지금 단계 목표 · 바통 조건 기준으로 본다
+        # Engine 3.1.0: 합의된 과제 계획 GPS. 검토도 지금 단계 목표 · 완료 기준(다음 단계 전환 조건)으로 본다
         self.plan_gps_fn: Optional[Callable[[str], str]] = None
 
     def system_prompt(self, agent_id: str = "") -> str:

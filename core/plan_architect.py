@@ -4,12 +4,12 @@
 
 흐름
 1. 과제 시작(킥오프) 때 최종 산출물(유형 · 무형)과 구체 산출물명을 받는다.
-2. AI(개인 구독 우선 · 실제 작업 경로)가 맞춤 단계 3~7개와 단계별 산출물 · 담당 직군 · 바통 조건 · 일정 초안을 만든다.
+2. AI(개인 구독 우선 · 실제 작업 경로)가 맞춤 단계 3~7개와 단계별 산출물 · 담당 직군 · 완료 기준(다음 단계 전환 조건) · 일정 초안을 만든다.
    AI 를 쓸 수 없으면 트랙 프리셋으로 초안을 만든다(0 토큰).
 3. 팀원이 단계를 고치고(제목 · 산출물 · 담당 · 마감 · 추가 · 삭제 · 순서) 의견을 단다.
    「AI에게 의견 반영해 계획 재정리」는 해결 안 된 의견을 모아 계획을 다시 짠다.
 4. 팀장(승인 권한자)이 확정(Lock vN)하면 스냅숏을 남기고, 이후 구조 변경은 v(N+1) 개정 협의로 연다.
-   단계 진행 상태(할 일 · 진행 · 막힘 · 완료)와 바통 넘기기는 판본을 올리지 않는다.
+   단계 진행 상태(할 일 · 진행 · 막힘 · 완료)와 단계 완료 · 다음 전환은 판본을 올리지 않는다.
 
 확정된 계획은 네 곳에 같은 내용을 준다.
 - 과제 상단 GPS 바: gps()
@@ -142,7 +142,7 @@ class PlanStageLLM(BaseModel):
     title: str = Field(description="단계 이름. 이 과제에 맞는 구체 작업 (예: 'GaN 보드 제작 및 발열 측정')")
     goal: str = Field(default="", description="단계 목표 1~2문장")
     stage_deliverable: str = Field(default="", description="이 단계가 끝날 때 나오는 산출물")
-    handoff_criteria: str = Field(default="", description="다음 단계로 바통을 넘기는 조건 (측정 가능한 기준)")
+    handoff_criteria: str = Field(default="", description="완료 기준(다음 단계 전환 조건). 측정 가능한 기준")
     owner_discipline: Literal["planner", "hw", "fw", "me", "lead"] = Field(
         default="planner", description="주 담당 직군: planner 기획 · hw 회로 · fw 펌웨어 · me 기구 · lead 팀장")
     duration_days: int = Field(default=7, description="예상 소요 일수 (1~60)")
@@ -157,7 +157,7 @@ class PlanDraftLLM(BaseModel):
 PLAN_SYSTEM_PROMPT = """너는 이지템 선행연구팀(기획 · 회로 · 펌웨어 · 기구)의 과제 계획 설계자다.
 과제의 최종 산출물에서 거꾸로 생각해, 이 과제에만 맞는 단계 3~7개를 만든다.
 - 고정 템플릿(개요 → 리서치 → 설계 → 검증 → PPT)을 그대로 쓰지 말고, 필요 없는 단계는 빼고 필요한 단계는 넣는다.
-- 각 단계: 구체 이름, 목표, 단계 산출물, 다음 단계로 넘기는 측정 가능한 바통 조건, 주 담당 직군, 예상 일수.
+- 각 단계: 구체 이름, 목표, 단계 산출물, 측정 가능한 완료 기준(다음 단계 전환 조건), 주 담당 직군, 예상 일수.
 - 유형 산출물(보드 · 시제품 · 지그 등)이면 제작 · 측정 · 검증 단계를, 무형 산출물(보고서 · 특허 · 사양)이면 조사 · 분석 · 검토 단계를 중심에 둔다.
 - 팀원 의견이 주어지면 합리적인 것은 반영하고, 서로 충돌하면 근거가 분명한 쪽을 택한다.
 - 한국어로 짧고 분명하게 쓴다. 추정 수치에는 [추정]을 붙인다."""
@@ -539,7 +539,7 @@ class PlanStore:
         return self.get(project_id)  # type: ignore[return-value]
 
     def handoff(self, project_id: str) -> tuple[dict[str, Any], Optional[dict[str, Any]], Optional[dict[str, Any]]]:
-        """지금 바통 단계를 완료하고 다음 단계를 진행으로. (계획, 넘긴 단계, 받은 단계)"""
+        """현재 집중 단계를 완료하고 다음 단계를 진행으로. (계획, 넘긴 단계, 받은 단계)"""
         h = self.require(project_id)
         stages = self.stages(h["plan_id"])
         cur = current_stage(stages)
@@ -645,7 +645,7 @@ class PlanStore:
 
 
 def current_stage(stages: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
-    """지금 바통을 쥔 단계: 진행 · 막힘 중 가장 앞, 없으면 첫 미완료 단계."""
+    """현재 집중 단계: 진행 · 막힘 중 가장 앞, 없으면 첫 미완료 단계."""
     live = [s for s in stages if s["status"] in ("active", "blocked")]
     if live:
         return min(live, key=lambda s: s["seq"])
@@ -755,10 +755,10 @@ class PlanArchitect:
             if c["stage_deliverable"]:
                 lines.append(f"이 단계 산출물: {c['stage_deliverable']}")
             if c["handoff_criteria"]:
-                lines.append(f"바통 조건: {c['handoff_criteria']}")
+                lines.append(f"완료 기준(다음 단계 전환 조건): {c['handoff_criteria']}")
             if g["next"]:
                 lines.append(f"다음 단계: {g['next']['seq']}단계 · {g['next']['title']} · 담당 {who(g['next'])}")
-        lines.append("지침: 현재 단계 목표와 바통 조건에 맞는 작업을 우선한다. 요청이 현재 단계 범위를 벗어나면 그 사실을 한 줄로 밝히고 진행한다.")
+        lines.append("지침: 현재 단계 목표와 완료 기준(다음 단계 전환 조건)에 맞는 작업을 우선한다. 요청이 현재 단계 범위를 벗어나면 그 사실을 한 줄로 밝히고 진행한다.")
         return "<current_plan_gps>\n" + "\n".join(lines) + "\n</current_plan_gps>"
 
     def active_stages_for(self, email: str, project_ids: Optional[set[str]] = None) -> list[dict[str, Any]]:
@@ -784,7 +784,7 @@ class PlanArchitect:
                     self.store.set_linked(s["stage_id"], "")
                 continue
             notes = (f"{MILESTONE_MARK} v{h['version']} {s['seq']}단계\n산출물: {s['stage_deliverable'] or '-'}\n"
-                     f"바통 조건: {s['handoff_criteria'] or '-'}")
+                     f"완료 기준(다음 단계 전환 조건): {s['handoff_criteria'] or '-'}")
             try:
                 item = ops.upsert_item(item_type="milestone", item_id=linked or None,
                                        title=f"{s['seq']}단계 · {s['title']}"[:120], project_id=project_id,

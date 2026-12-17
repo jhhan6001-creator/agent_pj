@@ -274,9 +274,10 @@ def test_detect_intent_small_talk_is_none():
 
 
 def test_tools_are_eight_with_json_schema():
-    assert len(TOOLS) == 8 and set(TOOL_NAMES) == {
+    # Engine 3.3.0: 9번째 도구 ask_clarification 추가 (기존 8개는 그대로 유지)
+    assert set(TOOL_NAMES) >= {
         "navigate_to", "search_workspace", "draft_email", "run_quick_research", "generate_report_or_ppt",
-        "update_project_plan", "manage_urgent_task", "manage_bottleneck"}
+        "update_project_plan", "manage_urgent_task", "manage_bottleneck"} and len(TOOLS) >= 8
     for t in TOOLS:
         assert t["parameters"]["type"] == "object" and t["description"]
 
