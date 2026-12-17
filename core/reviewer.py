@@ -89,6 +89,8 @@ class Reviewer:
         self.search_fn: Optional[Callable[[str], Awaitable[list[dict[str, Any]]]]] = None
         # Engine 2.3: Slack 프로젝트 기억(원본/.md) + 공학 온톨로지(충돌/의존성) 주입 콜백
         self.memory_fn: Optional[Callable[[str, str], tuple[str, str]]] = None
+        # Engine 3.1.0: 합의된 과제 계획 GPS. 검토도 지금 단계 목표 · 바통 조건 기준으로 본다
+        self.plan_gps_fn: Optional[Callable[[str], str]] = None
 
     def system_prompt(self, agent_id: str = "") -> str:
         prompt = REVIEWER_PROMPT + DOMAIN_RUBRICS.get(agent_id, "")
@@ -173,8 +175,16 @@ class Reviewer:
                     memory_block = "\n\n".join(chunks_m) + "\n\n"
             except Exception:  # noqa: BLE001
                 memory_block = ""
+        gps_block = ""
+        if self.plan_gps_fn is not None:
+            try:
+                gps = self.plan_gps_fn(artifact.project_id)
+                gps_block = gps + "\n\n" if gps else ""
+            except Exception:  # noqa: BLE001
+                gps_block = ""
         user_prompt = (
-            "<poc_charter>\n" + charter.model_dump_json(indent=1) + "\n</poc_charter>\n\n"
+            gps_block
+            + "<poc_charter>\n" + charter.model_dump_json(indent=1) + "\n</poc_charter>\n\n"
             + others + memory_block + latest_ref +
             f"<artifact id=\"{artifact.artifact_id}\" type=\"{artifact.artifact_type}\" author=\"{artifact.author.name}\">\n"
             f"<summary>{artifact.summary.model_dump_json()}</summary>\n"

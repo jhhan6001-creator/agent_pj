@@ -19,7 +19,8 @@
     "use_personal_llm": true,
     "commit_external_work": true,
     "propose_rules": true,
-    "report_bottlenecks": true
+    "report_bottlenecks": true,
+    "edit_project_plans": true
   },
   "member": {
     "view_all_projects": true,
@@ -41,6 +42,7 @@
     "use_personal_llm": true,
     "commit_external_work": true,
     "propose_rules": true,
-    "report_bottlenecks": true
+    "report_bottlenecks": true,
+    "edit_project_plans": true
   }
 }

@@ -41,6 +41,8 @@ import { EngineGlyph } from "../components/AiSignals";
 import DailyBriefingCard from "../components/DailyBriefingCard";
 import { SpotlightCard } from "../components/fx/SpotlightCard";
 import { useDialogFocus } from "../hooks/useDialogFocus";
+import NewProjectKickoffModal from "../components/NewProjectKickoffModal";
+import { requestProjectTab } from "../lib/copilotBus";
 
 // 1.16.0 KPI 벤토 타일: 독립된 12px 둥근 스포트라이트 카드. 라벨 13px → 큰 모노 숫자(34px) → 보조 칩.
 //   주의 상태(승인 대기 · 빨간 병목)면 위쪽 2px 코랄/호박 그라데이션 선이 켜진다
@@ -110,6 +112,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   const [pulse, setPulse] = useState<Pulse8 | null>(null);
   const [promoteId, setPromoteId] = useState("");
   const [newIdea, setNewIdea] = useState(false);
+  const [kickoff, setKickoff] = useState(false); // 3.1.0 새 과제 킥오프 (최종 산출물 계약 → AI 맞춤 단계 초안)
   const [trackFilter, setTrackFilter] = useState("");
   const [msg, setMsg] = useState("");
   const [bn, setBn] = useState<BnList | null>(null);
@@ -180,6 +183,8 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
         onSaved={() => { setBnModal(false); reload(); load(); setInspect("bottlenecks"); }} />}
       {newIdea && <NewIdeaModal onClose={() => setNewIdea(false)} toast={toast}
         onCreated={(id) => { setNewIdea(false); reload(); onOpen(id); }} />}
+      {kickoff && <NewProjectKickoffModal onClose={() => setKickoff(false)} toast={toast}
+        onCreated={(id) => { setKickoff(false); reload(); requestProjectTab(id, "plan"); onOpen(id); }} />}
     </>
   );
 
@@ -206,7 +211,10 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
             <button className="btn-ghost" onClick={() => setBnModal(true)}><AlertTriangle className="h-4 w-4" />병목·지연 보고</button>
           )}
           {can("run_commands") && (
-            <button className="btn-primary" onClick={() => setNewIdea(true)}><Plus className="h-4 w-4" />새 아이디어방</button>
+            <button className="btn-ghost" onClick={() => setNewIdea(true)}><Plus className="h-4 w-4" />새 아이디어방</button>
+          )}
+          {can("run_commands") && (
+            <button className="btn-primary" onClick={() => setKickoff(true)}><Plus className="h-4 w-4" />새 과제</button>
           )}
         </>} />
 

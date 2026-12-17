@@ -222,6 +222,8 @@ class AgentRunner:
         self.citation_sink: Optional[Callable[[str, str, list[str]], Any]] = None
         # Engine 2.3: Slack 대화 기억(원본/.md) + 공학 온톨로지 그래프 주입 콜백
         self.memory_fn: Optional[Callable[[str, str], tuple[str, str]]] = None
+        # Engine 3.1.0: 합의된 과제 계획 GPS (<current_plan_gps>) 를 프롬프트 맨 앞에 넣는 콜백
+        self.plan_gps_fn: Optional[Callable[[str], str]] = None
         # Engine 2.4: 생성된 회로도 스펙을 공학 온톨로지 그래프에 자동 반영하는 콜백
         self.ontology_sink: Optional[Callable[[str, Any, str], None]] = None
         from .researcher import LeadResearcher
@@ -340,7 +342,15 @@ class AgentRunner:
         target_agent_id: str = "",
         previous_content: str = "",
     ) -> str:
-        parts = [
+        parts: list[str] = []
+        if self.plan_gps_fn is not None:
+            try:
+                gps = self.plan_gps_fn(project.project_id)
+                if gps:
+                    parts.append(gps)
+            except Exception:  # noqa: BLE001
+                log.debug("과제 계획 GPS 주입 실패(%s)", project.project_id, exc_info=True)
+        parts += [
             f"<project name=\"{project.project_name}\" phase=\"{project.phase}\" />",
             "<poc_charter>\n" + project.charter.model_dump_json(indent=1) + "\n</poc_charter>",
         ]

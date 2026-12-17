@@ -59,6 +59,8 @@ PERMISSIONS: dict[str, tuple[str, bool, bool]] = {
     # v0.85: 공용 자산 권한 분리 · 병목 보고
     "propose_rules": ("설계·검토 기준 신규 제안", True, True),
     "report_bottlenecks": ("병목·지연 보고 등록 · 해소 처리", True, True),
+    # Platform 3.1.0: 합의형 과제 계획 (단계 편집 · 의견 · AI 재정리 · 진행 표시). 확정(Lock)은 approve_gates
+    "edit_project_plans": ("과제 계획 편집 · 의견 · 진행 표시", True, True),
 }
 DEFAULT_PERMISSIONS: dict[str, dict[str, bool]] = {
     "lead": {k: v[1] for k, v in PERMISSIONS.items()},
