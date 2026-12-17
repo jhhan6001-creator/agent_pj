@@ -436,7 +436,8 @@ export type Perm =
   | "create_partial_share" | "view_rag_map" | "edit_delete_rag" | "view_api_costs" | "run_commands"
   | "approve_gates" | "manage_rules" | "manage_users_permissions"
   | "use_personal_llm" | "commit_external_work" // v0.8
-  | "propose_rules" | "report_bottlenecks"; // v0.85
+  | "propose_rules" | "report_bottlenecks" // v0.85
+  | "edit_project_plans"; // 3.1.0 과제 계획
 
 export interface AuthMe {
   account_status: string;
@@ -702,7 +703,8 @@ export interface CopilotChatBody {
   message: string; session_id?: string; view_context: CopilotViewContext; history: { role: "user" | "assistant"; content: string }[];
 }
 // 확인 버튼이 부를 수 있는 기존 엔드포인트 (그 외 경로는 화면이 거부한다)
-export const COPILOT_CONFIRM_PATHS = [/^\/api\/urgent-tasks$/, /^\/api\/urgent-tasks\/[\w-]+$/, /^\/api\/bottlenecks$/, /^\/api\/bottlenecks\/[\w-]+\/resolve$/];
+export const COPILOT_CONFIRM_PATHS = [/^\/api\/urgent-tasks$/, /^\/api\/urgent-tasks\/[\w-]+$/, /^\/api\/bottlenecks$/, /^\/api\/bottlenecks\/[\w-]+\/resolve$/,
+  /^\/api\/projects\/[\w-]+\/plan\/ai-revise$/]; // 3.1.0 과제 계획 AI 재정리
 export function copilotConfirmAllowed(a: CopilotConfirm): boolean {
   return (a.method === "POST" || a.method === "PATCH") && COPILOT_CONFIRM_PATHS.some((re) => re.test(a.path));
 }
@@ -726,17 +728,22 @@ export function parseSseChunk(buf: string): { events: CopilotEvent[]; rest: stri
 }
 
 async function copilotChat(body: CopilotChatBody, onEvent: (e: CopilotEvent) => void, signal?: AbortSignal): Promise<void> {
+  return ssePost("/api/copilot/chat", body, onEvent as (e: { event: string; data: any }) => void, signal);
+}
+
+/** 3.1.0: SSE POST 공통 (코파일럿 대화 · 과제 계획 초안). 이벤트를 하나씩 onEvent 로 넘긴다. */
+async function ssePost(path: string, body: unknown, onEvent: (e: { event: string; data: any }) => void, signal?: AbortSignal): Promise<void> {
   const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "text/event-stream" };
   if (devRole()) headers["X-Dev-Role"] = devRole();
   let res: Response;
   try {
-    res = await fetch(API_BASE_URL + "/api/copilot/chat", { method: "POST", credentials: "same-origin", headers, body: JSON.stringify(body), signal });
+    res = await fetch(API_BASE_URL + path, { method: "POST", credentials: "same-origin", headers, body: JSON.stringify(body), signal });
   } catch (e) {
     if ((e as Error)?.name === "AbortError") throw e;
     onFetchFailure();
     throw new Error(SESSION_EXPIRED);
   }
-  if (checkSession(res, "/api/copilot/chat")) throw new Error(SESSION_EXPIRED);
+  if (checkSession(res, path)) throw new Error(SESSION_EXPIRED);
   if (!res.ok || !res.body) {
     let detail: any = res.statusText;
     try { detail = (await res.json()).detail ?? detail; } catch { /* ignore */ }
@@ -783,6 +790,49 @@ export interface MailDraft {
   status: "draft" | "saved_imap" | "sent" | "failed";
   imap_folder: string; sent_at: string; error_msg: string; created_at: string; updated_at: string;
 }
+
+// ---------------------------------------------------------------- 3.1.0 합의형 과제 계획 · GPS
+export type PlanStatus = "draft" | "reviewing" | "locked";
+export type PlanStageStatus = "todo" | "active" | "blocked" | "done";
+export type DeliverableKind = "tangible" | "intangible";
+export interface PlanStage {
+  stage_id: string; seq: number; title: string; goal: string; stage_deliverable: string; handoff_criteria: string;
+  owner_discipline: string; owner_email: string; owner_name?: string; due_date: string; status: PlanStageStatus;
+  status_label?: string; discipline_label?: string; is_current?: boolean; linked_milestone_id: string; updated_at: string;
+}
+export interface PlanComment {
+  id: string; stage_id: string; author_email: string; author_name: string; body: string; resolved: boolean; created_at: string;
+}
+export interface ProjectPlan {
+  plan_id: string; project_id: string; version: number; status: PlanStatus; status_label: string;
+  deliverable_kind: DeliverableKind; kind_label: string; final_deliverable: string; definition_of_done: string; summary: string;
+  locked_by: string; locked_by_name: string; locked_at: string; created_at: string; updated_at: string;
+  stages: PlanStage[]; comments: PlanComment[]; revisions: { version: number; locked_by: string; locked_at: string }[];
+  open_comments: number; agreed: boolean;
+}
+export interface PlanGpsStage {
+  stage_id: string; seq: number; title: string; status: PlanStageStatus; owner_email: string; owner_name: string;
+  owner_discipline: string; discipline_label: string; due_date: string; goal: string; stage_deliverable: string; handoff_criteria: string;
+}
+export interface PlanGps {
+  plan_id: string; version: number; status: PlanStatus; status_label: string; agreed: boolean;
+  deliverable_kind: DeliverableKind; kind_label: string; final_deliverable: string; definition_of_done: string;
+  total: number; done: number; position: number; all_done: boolean; current: PlanGpsStage | null; next: PlanGpsStage | null;
+}
+export interface PlanResponse { plan: ProjectPlan | null; gps: PlanGps | null; can_edit: boolean; can_lock: boolean }
+export interface PlanStageInput {
+  title?: string; goal?: string; stage_deliverable?: string; handoff_criteria?: string;
+  owner_discipline?: string; owner_email?: string; due_date?: string;
+}
+export interface KickoffBody {
+  name: string; purpose: string; deliverable_kind: DeliverableKind; final_deliverable: string; target_date: string; references: string;
+}
+export type PlanDraftEvent =
+  | { event: "status"; data: { message: string } }
+  | { event: "stage"; data: { index: number; total: number; stage: PlanStageInput } }
+  | { event: "done"; data: PlanResponse & { mode: "llm" | "preset"; version: number } }
+  | { event: "error"; data: { message: string; status: number } };
+export interface MyPlanStage extends PlanStage { project_id: string; project_name: string; version: number; plan_status: PlanStatus; final_deliverable: string }
 
 export const DISCIPLINE_LABEL: Record<string, string> = { lead: "팀장", planner: "기획", hw: "회로", fw: "펌웨어", me: "기구" };
 export const DISCIPLINE_COLOR: Record<string, string> = {
@@ -1044,6 +1094,38 @@ export const api = {
     req<{ ok: boolean; slide_no: number; slack: boolean; stale?: boolean; suggested_slide_no?: number | null; target_missing?: boolean }>(
       "POST", `/api/projects/${enc(projectId)}/slides/${slideNo}/feedback`, { text, ...ident }),
   newIdea: (name: string, note = "") => req<{ project_id: string }>("POST", "/api/ideas", { name, note }),
+  // 3.1.0 합의형 과제 계획 · GPS
+  plan: (projectId: string) => req<PlanResponse>("GET", `/api/projects/${enc(projectId)}/plan`),
+  planRevision: (projectId: string, version: number) =>
+    req<{ version: number; locked_by: string; locked_at: string; plan: Partial<ProjectPlan> & { stages: PlanStageInput[] } }>(
+      "GET", `/api/projects/${enc(projectId)}/plan/revisions/${version}`),
+  kickoff: (body: KickoffBody) => req<{ project_id: string; project_name: string; plan: ProjectPlan }>("POST", "/api/projects/kickoff", body),
+  planDraft: (projectId: string, body: { purpose?: string; references?: string; target_date?: string },
+    onEvent: (e: PlanDraftEvent) => void, signal?: AbortSignal) =>
+    ssePost(`/api/projects/${enc(projectId)}/plan/draft`, body, onEvent as (e: { event: string; data: any }) => void, signal),
+  planConvert: (projectId: string, body: { deliverable_kind?: DeliverableKind; final_deliverable?: string } = {}) =>
+    req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/convert`, body),
+  planUpdate: (projectId: string, body: { deliverable_kind?: DeliverableKind; final_deliverable?: string; definition_of_done?: string; summary?: string; base?: string }) =>
+    req<PlanResponse>("PUT", `/api/projects/${enc(projectId)}/plan`, body),
+  planAddStage: (projectId: string, body: PlanStageInput & { after_seq?: number; base?: string }) =>
+    req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/stages`, body),
+  planUpdateStage: (projectId: string, stageId: string, body: PlanStageInput & { base?: string }) =>
+    req<PlanResponse>("PUT", `/api/projects/${enc(projectId)}/plan/stages/${enc(stageId)}`, body),
+  planDeleteStage: (projectId: string, stageId: string, base = "") =>
+    req<PlanResponse>("DELETE", `/api/projects/${enc(projectId)}/plan/stages/${enc(stageId)}?base=${enc(base)}`),
+  planMoveStage: (projectId: string, stageId: string, direction: "up" | "down", base = "") =>
+    req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/stages/${enc(stageId)}/move`, { direction, base }),
+  planProgress: (projectId: string, stageId: string, status: PlanStageStatus) =>
+    req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/stages/${enc(stageId)}/progress`, { status }),
+  planHandoff: (projectId: string) => req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/handoff`),
+  planComment: (projectId: string, body: string, stageId = "") =>
+    req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/comments`, { body, stage_id: stageId }),
+  planResolveComment: (projectId: string, commentId: string, resolved = true) =>
+    req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/comments/${enc(commentId)}/resolve`, { resolved }),
+  planAiRevise: (projectId: string, instruction = "") =>
+    req<PlanResponse & { resolved: number; summary: string }>("POST", `/api/projects/${enc(projectId)}/plan/ai-revise`, { instruction }),
+  planLock: (projectId: string, base = "") => req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/lock`, { base }),
+  myPlanStages: () => req<{ stages: MyPlanStage[] }>("GET", "/api/me/plan-stages"),
   promoteDraft: (projectId: string) => req<PromoteDraft>("GET", `/api/projects/${enc(projectId)}/promote-draft`),
   generateDraft: (projectId: string) => req<PromoteDraft>("POST", `/api/projects/${enc(projectId)}/promote-draft`),
   // Platform 1.7.0

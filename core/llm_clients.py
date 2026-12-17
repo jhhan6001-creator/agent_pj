@@ -1263,7 +1263,39 @@ class MockLLMClient:
             return self._findings(user_prompt), usage  # type: ignore[return-value]
         if response_schema is v7.ImprovementLLM:
             return self._improvement(user_prompt), usage  # type: ignore[return-value]
+        from . import plan_architect as pa
+
+        if response_schema is pa.PlanDraftLLM:
+            return self._plan_draft(user_prompt), usage  # type: ignore[return-value]
         raise LLMError(f"MockLLMClient 가 모르는 스키마: {response_schema.__name__}")
+
+    @staticmethod
+    def _plan_draft(user_prompt: str):
+        """Engine 3.1.0 모의 과제 계획: 유형 산출물이면 제작 · 측정, 무형이면 조사 · 분석 중심. 의견이 있으면 한 단계를 더한다."""
+        from . import plan_architect as pa
+
+        S = pa.PlanStageLLM
+        tangible = "유형 산출물" in user_prompt
+        if tangible:
+            stages = [S(title="[MOCK] 요구 사양 정의", goal="목표 사양을 수치로 정한다.", stage_deliverable="요구 사양서",
+                        handoff_criteria="사양 수치 팀 합의", owner_discipline="planner", duration_days=3),
+                      S(title="[MOCK] 회로 설계 · 보드 제작", goal="1차 보드를 만든다.", stage_deliverable="1차 보드 · 회로도",
+                        handoff_criteria="보드 전원 투입 성공", owner_discipline="hw", duration_days=10),
+                      S(title="[MOCK] 측정 · 검증", goal="목표 사양 충족 여부를 측정한다.", stage_deliverable="측정 리포트",
+                        handoff_criteria="핵심 사양 3종 측정 완료", owner_discipline="hw", duration_days=7)]
+        else:
+            stages = [S(title="[MOCK] 선행 조사", goal="문헌 · 특허를 모은다.", stage_deliverable="근거 매트릭스",
+                        handoff_criteria="핵심 질문별 근거 2건 이상", owner_discipline="planner", duration_days=5),
+                      S(title="[MOCK] 분석 · 정리", goal="근거를 분석해 결론을 낸다.", stage_deliverable="분석 메모",
+                        handoff_criteria="결론 초안 팀 검토", owner_discipline="planner", duration_days=5),
+                      S(title="[MOCK] 보고서 작성", goal="최종 보고서를 쓴다.", stage_deliverable="최종 보고서",
+                        handoff_criteria="팀장 승인", owner_discipline="lead", duration_days=4)]
+        if "<team_comments>" in user_prompt and "<team_comments></team_comments>" not in user_prompt:
+            stages.insert(len(stages) - 1, S(title="[MOCK] 의견 반영 추가 검토", goal="팀 의견에서 나온 보완 항목을 확인한다.",
+                                             stage_deliverable="보완 검토 메모", handoff_criteria="보완 항목 확인",
+                                             owner_discipline="planner", duration_days=3))
+        return pa.PlanDraftLLM(summary="[MOCK] 최종 산출물에서 거꾸로 짠 맞춤 단계 계획이다.",
+                               definition_of_done="[MOCK] 최종 산출물 완성 · 팀장 승인", stages=stages)
 
     # ---------------------------------------------------------------- v0.7 mock
     @staticmethod

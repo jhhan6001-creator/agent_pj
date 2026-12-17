@@ -353,9 +353,22 @@ class Engine:
         self.router.memory_fn = self.memory.build_context_block
         # Engine 3.0.0: 라우터 의도 분류는 팀 공용 즉답 한도 안에서 Fast 티어로 (넘으면 종전 경로)
         self.router.fast_gate = lambda: not self.quick.budget_reason()
+        # Engine 3.1.0: 합의형 과제 계획 · GPS (RD-AX 3.0 Phase 2). 실패해도 본체는 돈다 (계획 기능만 꺼짐)
+        from .plan_architect import PlanArchitect
+
+        try:
+            self.plans: Any = PlanArchitect(self)
+            self.plan_gps_text: Optional[Callable[[str], str]] = self.plans.gps_text
+        except Exception:  # noqa: BLE001
+            log.warning("과제 계획 저장소를 열지 못했습니다. 계획 기능 없이 동작합니다.", exc_info=True)
+            self.plans = None
+            self.plan_gps_text = None
+        self.router.plan_gps_fn = self.plan_gps_text
         self.runner.memory_fn = self.memory.build_context_block
+        self.runner.plan_gps_fn = self.plan_gps_text
         self.runner.ontology_sink = self._sync_schematic_to_ontology
         self.reviewer.memory_fn = self.memory.build_context_block
+        self.reviewer.plan_gps_fn = self.plan_gps_text
         # v0.8 BYOK: 팀원 개인 API 키 보관소 → LLM 클라이언트가 요청자 키를 먼저 쓴다
         from .crypto_vault import CredentialStore, build_vault
 

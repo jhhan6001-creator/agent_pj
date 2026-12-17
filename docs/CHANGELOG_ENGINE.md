@@ -1,5 +1,18 @@
 # RD-AX Engine 변경 이력
 
+## 3.1.0 · RD-AX 3.0 Phase 2: 합의형 과제 계획 (Living Project Blueprint) · GPS
+
+Platform 3.1.0과 함께 배포한다. Connect 0.10.4 유지. 근거: `RD_AX_V3_REDESIGN_PROMPT.md` Phase 2. Engine 3.0.0(Phase 1, PR #67) 위에 쌓는다.
+
+- **새 `core/plan_architect.py`**: 표 `project_plans`(과제당 1개, 산출물 유형 tangible · intangible, 최종 산출물, 완료 정의, 상태 draft · reviewing · locked, 판본) · `project_plan_stages`(순서 · 목표 · 단계 산출물 · 바통 조건 · 담당 분야 · 담당자 · 기한 · 진행 상태 todo · active · blocked · done · 연결 마일스톤) · `project_plan_comments`(단계별 · 전체 의견) · `project_plan_revisions`(확정 판본 스냅숏). `linked_milestone_id`는 마일스톤 id 가 문자열이라 TEXT 로 둔다. 모든 쓰기는 한 트랜잭션이고, 화면이 보낸 `base`(updated_at)가 낡았으면 409 와 현재 계획을 돌려준다.
+- **AI 초안 · 재정리**: `generate_draft_plan`(목적 · 최종 산출물 · 참고 자료 · 과제 개요서 · 기존 일정 맥락 → 구조화 출력 `PlanDraftLLM` 3~7단계, 목표일이 있으면 기간 비율로 기한 배분, 개인 구독 우선 · 실패 시 트랙 기본 단계로 대체) · `revise_with_comments`(열린 의견 + 지시를 반영해 단계를 다시 짠다, 같은 이름 단계는 기한 · 진행 상태 유지, 반영한 의견은 「반영됨」, AI 알림 의견 1건). 비용은 `plan_architect` 실행 이벤트로 남는다.
+- **확정 · 개정**: `lock`(팀장 · `approve_gates`, 최종 산출물과 단계가 있어야 함, 진행 중 단계가 없으면 첫 미완료 단계를 진행 중으로, 스냅숏 저장). 확정 뒤 구조 변경(단계 추가 · 삭제 · 순서 · 이름 · 담당 · 기한)은 v(N+1) 「개정 협의」로 연다. 진행 표시와 바통 넘기기는 판본을 올리지 않는다. 확정됐거나 v2 이상이면 「합의된 계획」으로 보아 아래 연결이 켜진다.
+- **단일 진실 원천 연결**: 확정 · 개정 · 진행 때마다 단계마다 마일스톤(`N단계 · 이름`, 메모 머리 `[과제 계획]`)을 만들거나 고치고, 기한 없는 단계 · 삭제된 단계의 마일스톤은 「취소」로 돌린다(기록 보존). 라우터 · 에이전트 실행 · 교차 모델 리뷰 프롬프트 맨 앞에 `<current_plan_gps>`(최종 산출물 · 현재 단계 · 담당 · 바통 조건 · 다음 단계)를 넣는다(초안 단계 계획은 넣지 않는다). `active_stages_for`는 내 담당 진행 중 단계를 돌려준다(Phase 3 아침 데스크용).
+- **기존 과제 전환**: `convert`가 트랙 기본 단계와 지금 과제 흐름 상태(완료 · 진행 · 대기 · 충돌)를 이어 받아 초안 계획을 만든다. 계획이 없는 과제는 종전 트랙 · 개요서 그대로다.
+- **권한**: 새 `edit_project_plans`(팀장 · 팀원 기본 허용) — 계획 편집 · 의견 · 진행 표시 · AI 재정리. 확정은 `approve_gates`. 모든 경로가 과제 가시성(`ensure_visible`)을 먼저 본다. 코파일럿 `update_project_plan` 도구는 계획 탭으로 이동 + 「확인 후 AI 재정리」 버튼만 돌려준다(누르기 전에는 바뀌지 않음).
+- **API**: `GET /api/projects/{id}/plan` · `GET …/plan/revisions/{v}` · `POST /api/projects/kickoff` · `POST …/plan/draft`(SSE: status → stage × N → done) · `POST …/plan/convert` · `PUT …/plan` · `POST …/plan/stages` · `PUT|DELETE …/plan/stages/{sid}` · `POST …/stages/{sid}/move` · `POST …/stages/{sid}/progress` · `POST …/plan/handoff` · `POST …/plan/comments` · `POST …/comments/{cid}/resolve` · `POST …/plan/ai-revise` · `POST …/plan/lock` · `GET /api/me/plan-stages`.
+- **모의 LLM**: `PlanDraftLLM` 스키마를 알아 유형 · 무형 산출물별 3단계 초안을 주고, 의견이 있으면 「의견 반영 추가 검토」 단계를 넣는다.
+
 ## 3.0.0 · RD-AX 3.0 Phase 1: 전역 AI 코파일럿 · 속도 개편 (3-Tier 모델 · Fast 라우터 · Hot path 비동기 · Review-on-Gate)
 
 Platform 3.0.0과 함께 배포한다. Connect 0.10.4 유지. 근거: `RD_AX_V3_REDESIGN_PROMPT.md` Phase 1, 팀장 결정(12/16~17) 「단순 질의 · 맥락은 팀 공용 API, 실제 작업은 개인 구독 모델」 · 「경량 모델 기본값은 저장소 값(gemini-3.8-flash · claude-haiku-5-5)」. 주 버전을 올린 이유: 라우터 과금 주체가 바뀌고(개인 구독 → 팀 공용 Fast), 요청 처리 순서(기억 갱신 비동기화)와 플로팅 비서 API 계약이 바뀐다.

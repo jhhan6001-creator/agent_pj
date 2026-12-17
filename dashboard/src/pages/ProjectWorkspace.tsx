@@ -2,11 +2,12 @@
 // v0.8 과제 워크스페이스 — 트랙 스테퍼 + 단계별 상세 (개요·근거 / 스펙·산출물 / 산출물 목록 / 에이전트 흐름도)
 // v0.8: 상단 [내 AI용 컨텍스트 복사] · [외부 작업 결과 붙여넣기 & 커밋], 아이디어방은 [정식 프로젝트 발의] 모달
 // 아이디어방(IDEA)이면 개요서 + [정식 과제 발의] 패널, 정식 과제면 트랙 변경 · 모범 과제 등록 (팀장)
+// 3.1.0: 모든 탭 맨 위에 과제 GPS 바 + 「과제 계획」 탭 (합의형 맞춤 계획). 계획이 없는 과제는 트랙 스테퍼 · 개요서 그대로
 import { useCallback, useEffect, useState } from "react";
 import { Check, CheckCircle2, ChevronDown, MoreHorizontal, Pencil, RefreshCw, Send, X } from "lucide-react";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileBottomSheet, { MemoSheet } from "../components/MobileBottomSheet";
-import { api, dday, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type MMItem, type Project, type TrackInfo } from "../api/client";
+import { api, dday, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type MMItem, type PlanResponse, type Project, type TrackInfo } from "../api/client";
 import { BriefView, EvidenceTable, TrackStepper } from "../components/Workspace";
 import { SegTabs } from "../components/SegTabs";
 import { Card, Empty, SignalBadge } from "../components/ui";
@@ -21,9 +22,11 @@ import AiWorking from "../components/AiWorking";
 import IdeaRoomPanel from "../components/IdeaRoomPanel";
 import SegmentedTrackBar from "../components/SegmentedTrackBar";
 import { PROJECT_TAB_EVENT, reportProjectView, takePendingTab, type ProjectTabDetail } from "../lib/copilotBus";
+import ProjectGpsBanner from "../components/ProjectGpsBanner";
+import PlanReviewBoard from "../components/PlanReviewBoard";
 
-type Sub = "brief" | "spec" | "files" | "flow";
-const SUBS: Sub[] = ["brief", "spec", "files", "flow"];
+type Sub = "brief" | "plan" | "spec" | "files" | "flow";
+const SUBS: Sub[] = ["brief", "plan", "spec", "files", "flow"];
 const asSub = (t: string): Sub | "" => (SUBS.includes(t as Sub) ? (t as Sub) : "");
 
 export default function ProjectWorkspace({ projectId, project, tick, progress, toast, reload }: {
@@ -63,6 +66,9 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const [editName, setEditName] = useState<string | null>(null);
   // 1.24.0: 모바일 상단에 「다음 일정」 한 줄
   const [nextMs, setNextMs] = useState<MMItem | null>(null);
+  // 3.1.0: 합의형 과제 계획 · GPS (계획이 없으면 plan=null)
+  const [planRes, setPlanRes] = useState<PlanResponse | null>(null);
+  const [converting, setConverting] = useState(false);
   useEffect(() => {
     if (!job) return;
     const ended = progress.some((e) => e.project_id === projectId && (e.type === "result" || (e.type === "project" && e.message === "개요서 갱신"))
@@ -74,6 +80,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const load = useCallback(() => {
     api.flow(projectId).then((f) => { setFlow(f); setErr(""); }).catch((e) => setErr(e.message));
     api.brief(projectId).then((b) => { setInfo(b); setTrack((t) => t || b.brief?.recommended_track || b.track_type); }).catch(() => undefined);
+    api.plan(projectId).then(setPlanRes).catch(() => setPlanRes(null));
     if (can("view_artifacts")) api.evidences({ project_id: projectId }).then((r) => setEvs(r.items)).catch(() => setEvs([]));
     if (mobile && can("view_milestones_meetings")) {
       api.milestones(projectId, false).then((r) => setNextMs(
@@ -97,11 +104,19 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     catch (e: any) { toast(e.message, "err"); }
   };
 
+  const convertPlan = async () => {
+    setConverting(true);
+    try { setPlanRes(await api.planConvert(projectId)); setSub("plan"); toast("맞춤 계획으로 옮겼습니다. 최종 산출물과 단계를 고친 뒤 확정하세요.", "ok"); }
+    catch (e: any) { toast(e.message, "err"); } finally { setConverting(false); }
+  };
+  const gpsBar = <ProjectGpsBanner data={planRes} mobile={mobile} converting={converting} onOpenPlan={() => setSub("plan")} onConvert={convertPlan} />;
+
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     try { await fn(); toast(ok, "ok"); reload(); load(); } catch (e: any) { toast(e.message, "err"); }
   };
   const subs: { id: Sub; label: string; show: boolean }[] = [
     { id: "brief", label: "개요 · 근거", show: true },
+    { id: "plan", label: "과제 계획", show: true },
     { id: "spec", label: "스펙 · 산출물 · 결과 PPT", show: can("view_artifacts") && !incubating },
     { id: "files", label: "세부 산출물", show: can("view_artifacts") && (!incubating || !!project?.thread_ts) },
     { id: "flow", label: "AI 분석 흐름도", show: !incubating },
@@ -195,6 +210,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
 
             {/* 1.24.0: 화면별 AI 버튼은 화면 오른쪽 아래 「AI 지시」 버튼 하나로 모았다 (이 과제가 대상으로 잡힌다) */}
           </div>
+          {gpsBar}
           {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} />}
         </header>
       ) : (
@@ -232,6 +248,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             )}
             {!incubating && <div className="ml-auto"><ExternalWorkBar projectId={projectId} toast={toast} onCommitted={() => { reload(); load(); }} /></div>}
           </div>
+          {gpsBar}
           {!incubating && <TrackStepper flow={flow} />}
           {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} />}
         </header>
@@ -333,6 +350,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       )}
       {promoting && <PromoteModal projectId={projectId} onClose={() => setPromoting(false)} toast={toast}
         onDone={() => { reload(); load(); }} />}
+      {curSub === "plan" && <PlanReviewBoard projectId={projectId} data={planRes} onData={setPlanRes} toast={toast}
+        onConvert={convertPlan} converting={converting} />}
       {curSub === "spec" && <ArtifactStudio projectId={projectId} project={project} tick={tick} toast={toast} />}
       {curSub === "files" && <ArtifactLibrary projects={project ? [project] : []} lockProject={projectId} tick={tick} toast={toast} />}
       {curSub === "flow" && <LivePipeline projectId={projectId} project={project} tick={tick} progress={progress} toast={toast} />}

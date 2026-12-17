@@ -2,6 +2,15 @@
 
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
+## 2026-12-17 KST · Claude Code · RD-AX 3.0 Phase 2 합의형 과제 계획 · GPS (Platform 3.1.0 / Engine 3.1.0)
+
+- 기준 `613aa93`(브랜치 `claude/v3-phase1-copilot-speed`, PR #67), 브랜치 `claude/v3-phase2-plan-gps`. #67 이 먼저 병합돼야 한다. 근거 `RD_AX_V3_REDESIGN_PROMPT.md` Phase 2.
+- 변경 범위: 새 `core/plan_architect.py`(표 4개 · AI 초안 · 재정리 · 확정 · 마일스톤 동기화 · GPS), `core/engine.py`(연결), `agents/registry.py` · `core/reviewer.py`(프롬프트 맨 앞 GPS), `core/llm_clients.py`(모의 초안), `core/rbac.py` · `config/permissions.json`(`edit_project_plans`), `core/api_server.py`(계획 API 17개 · 킥오프), 대시보드 새 `NewProjectKickoffModal` · `PlanReviewBoard` · `ProjectGpsBanner`, `ProjectWorkspace` · `StatusHome` · `api/client.ts`. DB 는 새 표 4개만 추가(기존 표 변경 없음). Connect · Slack 발송 · 메일 발송 · 인증 · 배포 설정 변경 없음.
+- 동작 변화: 「새 과제」로 만든 과제는 발의(IDEA) 단계로 생기고 맞춤 계획 초안이 붙는다(승격은 종전처럼 팀장 게이트). 계획이 확정되면 단계마다 마일스톤이 생겨 일정 · 달력에 보이고, 에이전트 프롬프트 맨 앞에 현재 단계 GPS 가 들어간다. 기존 과제는 계획 없이 종전 화면 그대로이며 「맞춤 계획으로 전환」을 눌렀을 때만 계획이 생긴다. 사양과 다르게 한 점: 순서 바꾸기는 끌기 대신 ↑↓ 버튼, 초안 스트리밍은 구조화 출력 1회 뒤 단계를 차례로 흘림, 확정 스냅숏용 표 추가.
+- 자동: 루트 `python -m pytest -q`(새 `tests/test_v3_phase2_plan_gps.py` 19개), dashboard `tsc -b` · `npm run build`(dist 갱신, `index.html` LF). 실제 API 호출 · Slack · 메일 발송 없음(모의 LLM).
+- 미검증: 실제 모델의 초안 단계 품질 · 1건당 비용, 실제 화면(PC · 휴대폰)에서 계획 보드 · GPS 바 · 킥오프 모달 배치(작업 환경에 브라우저 없음), 운영 DB 에서 새 표 생성.
+- 다음 행동: 배포 후 「새 과제」 → 유형 산출물 · 목표일 입력 → 단계가 흘러 나오는지 → 팀원 의견 2건 → AI 재정리 → 팀장 확정 → 일정 화면에 `N단계 · …` 마일스톤 · 작업실 GPS 바 확인. 기존 과제 하나를 「맞춤 계획으로 전환」해 트랙 진행 상태가 이어지는지 확인.
+
 ## 2026-12-17 KST · Claude Code · RD-AX 3.0 Phase 1 전역 AI 코파일럿 · 속도 개편 (Platform 3.0.0 / Engine 3.0.0)
 
 - 기준 `db96950`(main, Platform 1.25.0 / Engine 2.12.0), 브랜치 `claude/v3-phase1-copilot-speed`. 근거 `RD_AX_V3_REDESIGN_PROMPT.md` Phase 1, 팀장 결정(12/16~17): 단순 질의 · 맥락은 팀 공용 API, 실제 작업은 개인 구독 · 모바일에도 플로팅 비서 유지 · 경량 모델 기본값은 저장소 값. Phase 2(계획 수립 · GPS)와 Phase 3(아침 데스크 · 백그라운드 트레이)는 이 브랜치 위에 별도 PR로 쌓는다.

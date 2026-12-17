@@ -1,5 +1,15 @@
 # RD-AX Platform 변경 이력
 
+## 3.1.0 · 과제 계획 보드 · GPS 바 · 새 과제 킥오프
+
+Engine 3.1.0과 함께 배포한다. Connect 0.10.4 유지. 근거: `RD_AX_V3_REDESIGN_PROMPT.md` Phase 2. Platform 3.0.0(PR #67) 위에 쌓는다.
+
+- **새 과제 킥오프 (새 `components/NewProjectKickoffModal.tsx`, `StatusHome`)**: 현황 머리의 「새 과제」(`run_commands`)가 과제명 · 목적 · 산출물 유형(유형/무형 카드) · 최종 산출물 · 목표일 · 참고 자료를 받는다. 만들면 AI 초안 단계가 한 줄씩 흘러 나오고, 끝나면 과제 작업실 「과제 계획」 탭이 열린다. 「새 아이디어방」은 보조 버튼으로 남는다.
+- **과제 계획 보드 (새 `components/PlanReviewBoard.tsx`)**: 단계 카드(목표 · 단계 산출물 · 바통 조건 · 담당 · 기한) 편집 · 추가(최대 12) · 삭제 · ↑↓ 순서 바꾸기, 단계별 · 전체 의견, 「AI에게 의견 반영해 계획 재정리」(지시 문장 선택), 「프로세스 확정 (Lock vN)」(팀장), 합의 후 진행 표시 · 「바통 넘기기」, 확정 판본 목록과 스냅숏 보기. 다른 사람이 먼저 고쳤으면(409) 다시 읽고 알린다.
+- **GPS 바 (새 `components/ProjectGpsBanner.tsx`, `ProjectWorkspace`)**: 과제 작업실 머리(PC · 모바일)에 최종 산출물 · 지금 바통 단계 · 담당 · 기한 · 진행률 한 줄. 초안이면 「계획 협의 중」 요약, 계획이 없으면 「맞춤 계획으로 전환」 버튼(편집 권한). 트랙 단계 표시 · 개요서는 그대로 둔다.
+- **API 클라이언트 (`api/client.ts`)**: 계획 API 17개와 타입, SSE 공통 함수 `ssePost`(코파일럿 · 계획 초안이 함께 씀), 코파일럿 확인 허용 경로에 `/plan/ai-revise` 추가, 권한 `edit_project_plans`.
+- **기존 테스트 조정**: `tests/test_v3_phase1_copilot_speed.py::test_versions_300`의 3.0.0 고정 단정을 3.0.0 이상 · 동기 단정으로 바꿨다(새 `tests/test_v3_phase2_plan_gps.py`가 3.1.0 을 본다).
+
 ## 3.0.0 · 전역 AI 코파일럿 (플로팅 비서 대체 · Ctrl/⌘+K · 도킹 패널 · 모바일 하단 시트)
 
 Engine 3.0.0과 함께 배포한다. Connect 0.10.4 유지. 근거: `RD_AX_V3_REDESIGN_PROMPT.md` Phase 1, 팀장 결정(12/16) 「모바일은 현황 + 간단 AI 업무, 플로팅 비서는 모바일에도 유지」.

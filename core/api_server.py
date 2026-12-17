@@ -298,6 +298,16 @@ class ExternalCommitBody(BaseModel):
     client: str = ""
 
 
+class KickoffBody(BaseModel):
+    """v3.1 새 과제 킥오프: 과제명 · 목적 + 최종 산출물 계약."""
+    name: str
+    purpose: str = ""
+    deliverable_kind: str = "intangible"
+    final_deliverable: str
+    target_date: str = ""
+    references: str = ""
+
+
 class LifecycleBody(BaseModel):
     lifecycle_stage: str
 
@@ -541,6 +551,7 @@ WEB_ACTIVITY = {
     "현장 사진 업로드": "file_upload", "슬라이드 보완 메모": "message", "개요서 갱신": "command",
     "PPT 부분 수정": "command", "긴급업무 등록": "urgent_task", "긴급업무 처리": "urgent_task",
     "마일스톤 등록": "milestone",
+    "과제 킥오프": "message", "과제 계획 의견": "message", "과제 계획 확정": "approve", "과제 단계 바통": "approve",
 }
 _MOBILE_UA_RE = re.compile(r"Mobile|Android|iPhone|iPad", re.I)
 COST_FIELDS = ("cost_usd", "input_tokens", "output_tokens")
@@ -2582,6 +2593,277 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         audit(request, "아이디어방 생성", pid, name)
         engine.events.broadcast({"type": "project", "project_id": pid, "message": "아이디어방 생성"})
         return {"project_id": pid, "project_name": name, "lifecycle_stage": "IDEA"}
+
+    # ================================================================ Platform 3.1.0: 합의형 과제 계획 · GPS (RD-AX 3.0 Phase 2)
+    from fastapi.responses import StreamingResponse as PlanStream
+
+    from .copilot import sse as plan_sse
+    from .plan_architect import KINDS as PLAN_KINDS, PlanAIUnavailable, PlanConflict, PlanError, PlanNotFound
+
+    def plans_or_503() -> Any:
+        p = getattr(engine, "plans", None)
+        if p is None:
+            raise HTTPException(503, "과제 계획 기능을 지금 쓸 수 없습니다.")
+        return p
+
+    def plan_ctx(request: Request, project_id: str, perm: str = "") -> UserContext:
+        ctx = ensure_visible(request, project_id)
+        project_or_404(project_id)
+        if perm and not ctx.can(perm):
+            raise HTTPException(403, "과제 계획을 고칠 권한이 없습니다." if perm == "edit_project_plans"
+                                else "계획 확정은 승인 권한자만 할 수 있습니다.")
+        return ctx
+
+    def plan_call(fn: Any, *args: Any, **kwargs: Any) -> Any:
+        try:
+            return fn(*args, **kwargs)
+        except PlanConflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except PlanNotFound as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except PlanError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    def plan_out(project_id: str, ctx: UserContext) -> dict[str, Any]:
+        p = plans_or_503()
+        return {"plan": p.get(project_id), "gps": p.gps(project_id),
+                "can_edit": ctx.can("edit_project_plans"), "can_lock": ctx.can("approve_gates")}
+
+    def plan_changed(request: Request, project_id: str, ctx: UserContext, message: str, *,
+                     action: str = "", detail: str = "") -> dict[str, Any]:
+        """변경 뒤 공통: 합의된 계획이면 일정 · 달력 동기화 → 실시간 알림 → 감사 기록 → 최신 계획 반환."""
+        p = plans_or_503()
+        try:
+            p.sync_milestones(project_id, actor=identity(ctx))
+        except Exception:  # noqa: BLE001
+            log.warning("과제 계획 일정 동기화 실패 (%s)", project_id, exc_info=True)
+        engine.events.broadcast({"type": "plan", "project_id": project_id, "message": message})
+        if action:
+            audit(request, action, project_id, detail or message)
+        return plan_out(project_id, ctx)
+
+    def _base(body: dict[str, Any]) -> Optional[str]:
+        b = body.get("base")
+        return str(b) if b else None
+
+    @app.get("/api/projects/{project_id}/plan")
+    async def get_plan(project_id: str, request: Request) -> dict[str, Any]:
+        """과제 맞춤 계획 · GPS. 계획이 없으면 plan=null (기존 트랙 스테퍼 · 개요서 그대로)."""
+        ctx = plan_ctx(request, project_id)
+        return plan_out(project_id, ctx)
+
+    @app.get("/api/projects/{project_id}/plan/revisions/{version}")
+    async def get_plan_revision(project_id: str, version: int, request: Request) -> dict[str, Any]:
+        plan_ctx(request, project_id)
+        rev = plans_or_503().store.revision(project_id, version)
+        if not rev:
+            raise HTTPException(404, "그 판본의 확정 기록이 없습니다.")
+        return rev
+
+    @app.post("/api/projects/kickoff", dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
+    async def project_kickoff(body: KickoffBody, request: Request) -> dict[str, Any]:
+        """[새 과제] 과제명 · 목적 + 최종 산출물 계약으로 과제(발의 단계)와 계획 머리를 만든다.
+        단계 초안은 이어서 /plan/draft (스트리밍)가 채운다. 무거운 실행은 하지 않는다."""
+        ctx = ctx_of(request)
+        name = body.name.strip()[:80]
+        final = body.final_deliverable.strip()
+        if not name:
+            raise HTTPException(400, "과제명을 입력하세요.")
+        if not final:
+            raise HTTPException(400, "최종 산출물을 구체적으로 적어 주세요.")
+        if body.deliverable_kind not in PLAN_KINDS:
+            raise HTTPException(400, "최종 산출물 구분은 유형 또는 무형이어야 합니다.")
+        p = plans_or_503()
+        pid = f"web_idea_{int(time.time() * 1000):x}"
+        engine.bb.get_project(pid, name)
+        engine.ax.set_lifecycle(pid, "IDEA")
+        note = "\n".join(x for x in (
+            f"[과제 킥오프] 목적: {body.purpose.strip()}" if body.purpose.strip() else "[과제 킥오프]",
+            f"최종 산출물({'유형' if body.deliverable_kind == 'tangible' else '무형'}): {final}",
+            f"희망 완료일: {body.target_date.strip()}" if body.target_date.strip() else "",
+            f"참고 자료: {body.references.strip()}" if body.references.strip() else "") if x)
+        engine.bb.log_event(IncomingEvent(event_id=f"web_{pid}_0", project_id=pid, thread_id="web_idea", source="web",
+                                          actor=Actor(id=f"web_{identity(ctx) or 'local'}", name=ctx.display_name or "팀원",
+                                                      role="lead" if ctx.role == "lead" else "planner"),
+                                          message=note[:4000]))
+        plan = plan_call(p.store.create, pid, deliverable_kind=body.deliverable_kind, final_deliverable=final)
+        audit(request, "과제 킥오프", pid, f"{name} · {final[:60]}")
+        engine.events.broadcast({"type": "project", "project_id": pid, "message": "새 과제 킥오프"})
+        return {"project_id": pid, "project_name": name, "lifecycle_stage": "IDEA", "plan": p.decorate(plan)}
+
+    @app.post("/api/projects/{project_id}/plan/draft", dependencies=[Depends(rate_limited)])
+    async def plan_draft(project_id: str, body: dict[str, Any], request: Request) -> Any:
+        """AI 맞춤 단계 초안 (SSE: status → stage × N → done). 실제 작업 경로라 요청자 개인 구독을 먼저 쓴다.
+        AI 를 쓸 수 없으면 트랙 프리셋 초안. 이미 합의된 계획은 여기서 덮지 않는다 (AI 재정리 사용)."""
+        ctx = plan_ctx(request, project_id, "edit_project_plans")
+        p = plans_or_503()
+        h = p.store.header(project_id)
+        if not h:
+            raise HTTPException(404, "먼저 과제 계획을 만들어야 합니다.")
+        if h["status"] == "locked" or h["version"] > 1:
+            raise HTTPException(409, "이미 확정된 계획입니다. 의견을 남기고 「AI에게 의견 반영해 재정리」를 쓰세요.")
+        base = h["updated_at"]
+        email = identity(ctx)
+
+        async def gen() -> Any:
+            yield plan_sse("status", {"message": "최종 산출물에서 거꾸로 맞춤 단계를 짜는 중입니다."})
+            try:
+                draft = await p.generate_draft_plan(
+                    project_id, purpose=str(body.get("purpose") or "")[:2000],
+                    references=str(body.get("references") or "")[:4000],
+                    target_date=str(body.get("target_date") or "")[:10], email=email)
+                for i, st in enumerate(draft["stages"]):
+                    yield plan_sse("stage", {"index": i, "total": len(draft["stages"]), "stage": st})
+                    await asyncio.sleep(0.04)
+                plan = p.store.replace_stages(project_id, draft["stages"], summary=draft["summary"],
+                                              definition_of_done=draft["definition_of_done"], base=base)
+                engine.events.broadcast({"type": "plan", "project_id": project_id, "message": "과제 계획 초안"})
+                out = plan_out(project_id, ctx)
+                yield plan_sse("done", {"mode": draft["mode"], "plan": out["plan"], "gps": out["gps"],
+                                           "can_edit": out["can_edit"], "can_lock": out["can_lock"],
+                                           "version": plan["version"]})
+            except PlanConflict as exc:
+                yield plan_sse("error", {"message": str(exc), "status": 409})
+            except (PlanError, PlanNotFound) as exc:
+                yield plan_sse("error", {"message": str(exc), "status": 400})
+            except Exception as exc:  # noqa: BLE001
+                log.warning("과제 계획 초안 실패 (%s)", project_id, exc_info=True)
+                yield plan_sse("error", {"message": f"계획 초안을 만들지 못했습니다: {exc}", "status": 500})
+
+        return PlanStream(gen(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.post("/api/projects/{project_id}/plan/convert")
+    async def plan_convert(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """[맞춤 계획으로 전환] 기존 과제(트랙 5단계)를 맞춤 계획으로 옮긴다. 지금 트랙 진행 상태를 이어 받는다."""
+        ctx = plan_ctx(request, project_id, "edit_project_plans")
+        p = plans_or_503()
+        statuses: list[str] = []
+        try:
+            flow = await project_flow(project_id, request)
+            statuses = [str(st.get("status") or "todo") for st in flow.get("stages", [])]
+        except HTTPException:
+            raise
+        except Exception:  # noqa: BLE001
+            log.debug("전환용 흐름 상태 계산 실패 (%s)", project_id, exc_info=True)
+        plan_call(p.convert, project_id, stage_statuses=statuses,
+                  deliverable_kind=str(body.get("deliverable_kind") or ""),
+                  final_deliverable=str(body.get("final_deliverable") or ""))
+        return plan_changed(request, project_id, ctx, "맞춤 계획으로 전환", action="과제 계획 의견", detail="맞춤 계획 전환")
+
+    @app.put("/api/projects/{project_id}/plan")
+    async def plan_update_header(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = plan_ctx(request, project_id, "edit_project_plans")
+        fields = {k: body[k] for k in ("deliverable_kind", "final_deliverable", "definition_of_done", "summary") if k in body}
+        plan_call(plans_or_503().store.update_header, project_id, fields, base=_base(body))
+        return plan_changed(request, project_id, ctx, "과제 계획 수정")
+
+    @app.post("/api/projects/{project_id}/plan/stages")
+    async def plan_add_stage(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = plan_ctx(request, project_id, "edit_project_plans")
+        after = body.get("after_seq")
+        plan_call(plans_or_503().store.add_stage, project_id, body,
+                  after_seq=int(after) if isinstance(after, (int, str)) and str(after).lstrip("-").isdigit() else None,
+                  base=_base(body))
+        return plan_changed(request, project_id, ctx, "과제 계획 단계 추가")
+
+    @app.put("/api/projects/{project_id}/plan/stages/{stage_id}")
+    async def plan_update_stage(project_id: str, stage_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = plan_ctx(request, project_id, "edit_project_plans")
+        plan_call(plans_or_503().store.update_stage, project_id, stage_id, body, base=_base(body))
+        return plan_changed(request, project_id, ctx, "과제 계획 단계 수정")
+
+    @app.delete("/api/projects/{project_id}/plan/stages/{stage_id}")
+    async def plan_delete_stage(project_id: str, stage_id: str, request: Request, base: str = "") -> dict[str, Any]:
+        ctx = plan_ctx(request, project_id, "edit_project_plans")
+        p = plans_or_503()
+        _, milestone_id = plan_call(p.store.delete_stage, project_id, stage_id, base=base or None)
+        p.dismiss_milestone(milestone_id, project_id, identity(ctx))
+        return plan_changed(request, project_id, ctx, "과제 계획 단계 삭제")
+
+    @app.post("/api/projects/{project_id}/plan/stages/{stage_id}/move")
+    async def plan_move_stage(project_id: str, stage_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = plan_ctx(request, project_id, "edit_project_plans")
+        plan_call(plans_or_503().store.move_stage, project_id, stage_id, str(body.get("direction") or ""), base=_base(body))
+        return plan_changed(request, project_id, ctx, "과제 계획 단계 순서 변경")
+
+    @app.post("/api/projects/{project_id}/plan/stages/{stage_id}/progress")
+    async def plan_stage_progress(project_id: str, stage_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """단계 진행 상태 (할 일 · 진행 · 막힘 · 완료). 판본을 올리지 않는다."""
+        ctx = plan_ctx(request, project_id, "edit_project_plans")
+        plan_call(plans_or_503().store.set_progress, project_id, stage_id, str(body.get("status") or ""))
+        return plan_changed(request, project_id, ctx, "과제 단계 진행 상태 변경")
+
+    @app.post("/api/projects/{project_id}/plan/handoff")
+    async def plan_handoff(project_id: str, request: Request) -> dict[str, Any]:
+        """지금 바통 단계를 완료하고 다음 단계로 넘긴다."""
+        ctx = plan_ctx(request, project_id, "edit_project_plans")
+        _, done, nxt = plan_call(plans_or_503().store.handoff, project_id)
+        msg = f"{done['seq']}단계 「{done['title']}」 완료" + (f" → {nxt['seq']}단계 「{nxt['title']}」 시작" if nxt else " · 모든 단계 완료")
+        return plan_changed(request, project_id, ctx, msg, action="과제 단계 바통", detail=msg)
+
+    @app.post("/api/projects/{project_id}/plan/comments")
+    async def plan_add_comment(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = plan_ctx(request, project_id, "edit_project_plans")
+        c = plan_call(plans_or_503().store.add_comment, project_id, body=str(body.get("body") or ""),
+                      author_email=identity(ctx) or "local", author_name=ctx.display_name or "",
+                      stage_id=str(body.get("stage_id") or ""))
+        engine.events.broadcast({"type": "plan", "project_id": project_id, "message": "과제 계획 의견"})
+        audit(request, "과제 계획 의견", project_id, c["body"][:80])
+        return plan_out(project_id, ctx)
+
+    @app.post("/api/projects/{project_id}/plan/comments/{comment_id}/resolve")
+    async def plan_resolve_comment(project_id: str, comment_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = plan_ctx(request, project_id, "edit_project_plans")
+        plan_call(plans_or_503().store.resolve_comment, project_id, comment_id, bool(body.get("resolved", True)))
+        engine.events.broadcast({"type": "plan", "project_id": project_id, "message": "과제 계획 의견 정리"})
+        return plan_out(project_id, ctx)
+
+    @app.post("/api/projects/{project_id}/plan/ai-revise", dependencies=[Depends(rate_limited)])
+    async def plan_ai_revise(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """[AI에게 의견 반영해 계획 재정리]. 코파일럿 update_project_plan 의 확인 버튼도 여기로 온다."""
+        ctx = plan_ctx(request, project_id, "edit_project_plans")
+        p = plans_or_503()
+        try:
+            res = await p.revise_with_comments(project_id, email=identity(ctx),
+                                               instruction=str(body.get("instruction") or ""))
+        except PlanAIUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+        except PlanNotFound as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except PlanError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        out = plan_changed(request, project_id, ctx, f"AI가 의견 {res['resolved']}건을 반영해 계획 재정리",
+                           action="과제 계획 의견", detail="AI 재정리")
+        return {**out, "resolved": res["resolved"], "summary": f"계획 v{res['version']}에 의견 {res['resolved']}건을 반영했습니다."}
+
+    @app.post("/api/projects/{project_id}/plan/lock")
+    async def plan_lock(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """[프로세스 확정 (Lock vN)]. 승인 권한자만. 확정 스냅숏을 남기고 일정 · 달력과 동기화한다."""
+        ctx = plan_ctx(request, project_id, "approve_gates")
+        plan = plan_call(plans_or_503().store.lock, project_id, actor=identity(ctx) or "local", base=_base(body))
+        return plan_changed(request, project_id, ctx, f"과제 계획 v{plan['version']} 확정", action="과제 계획 확정",
+                            detail=f"v{plan['version']}")
+
+    @app.get("/api/me/plan-stages")
+    async def my_plan_stages(request: Request) -> dict[str, Any]:
+        """내가 담당인 진행 · 막힘 단계 (합의된 계획만). Phase 3 「내 업무 데스크」 최우선 칸."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        p = getattr(engine, "plans", None)
+        if p is None:
+            return {"stages": []}
+        visible = project_filter(ctx)
+        rows = [r for r in p.active_stages_for(identity(ctx)) if visible(r["project_id"])]
+        names: dict[str, str] = {}
+        for r in rows:
+            if r["project_id"] not in names:
+                try:
+                    names[r["project_id"]] = project_or_404(r["project_id"]).project_name
+                except HTTPException:
+                    names[r["project_id"]] = r["project_id"]
+        return {"stages": [{**r, "project_name": names.get(r["project_id"], r["project_id"])} for r in rows]}
 
     # ================================================================ v0.91: 모바일 빠른 입력 (아이디어방 메모 · 슬라이드 보완 메모)
     def _web_note(request: Request, project_id: str, text: str, tag: str) -> tuple[UserContext, str]:
