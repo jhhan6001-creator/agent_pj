@@ -552,7 +552,8 @@ WEB_ACTIVITY = {
     "현장 사진 업로드": "file_upload", "슬라이드 보완 메모": "message", "개요서 갱신": "command",
     "PPT 부분 수정": "command", "긴급업무 등록": "urgent_task", "긴급업무 처리": "urgent_task",
     "마일스톤 등록": "milestone",
-    "과제 킥오프": "message", "과제 계획 의견": "message", "과제 계획 확정": "approve", "과제 단계 바통": "approve",
+    "과제 킥오프": "message", "과제 계획 의견": "message", "과제 계획 확정": "approve", "과제 단계 바통": "approve",  # 3.2.0 이전 기록 호환
+    "과제 단계 완료 전환": "approve",
 }
 _MOBILE_UA_RE = re.compile(r"Mobile|Android|iPhone|iPad", re.I)
 COST_FIELDS = ("cost_usd", "input_tokens", "output_tokens")
@@ -2807,11 +2808,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     @app.post("/api/projects/{project_id}/plan/handoff")
     async def plan_handoff(project_id: str, request: Request) -> dict[str, Any]:
-        """지금 바통 단계를 완료하고 다음 단계로 넘긴다."""
+        """현재 집중 단계를 완료하고 다음 단계로 전환한다 (경로 /plan/handoff 는 하위 호환 유지)."""
         ctx = plan_ctx(request, project_id, "edit_project_plans")
         _, done, nxt = plan_call(plans_or_503().store.handoff, project_id)
         msg = f"{done['seq']}단계 「{done['title']}」 완료" + (f" → {nxt['seq']}단계 「{nxt['title']}」 시작" if nxt else " · 모든 단계 완료")
-        return plan_changed(request, project_id, ctx, msg, action="과제 단계 바통", detail=msg)
+        return plan_changed(request, project_id, ctx, msg, action="과제 단계 완료 전환", detail=msg)
 
     @app.post("/api/projects/{project_id}/plan/comments")
     async def plan_add_comment(project_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
@@ -3152,7 +3153,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     # ---- Engine 3.2.0: 출근 첫 화면 「내 업무 데스크」 · 내 백그라운드 AI 작업함 (RD-AX 3.0 Phase 3)
     @app.get("/api/me/morning-desk")
     async def my_morning_desk(request: Request) -> dict[str, Any]:
-        """오늘의 집중 바통 Top 5 · 명령 칩 · 내 과제 GPS · 내 작업함을 한 번에 돌려준다 (LLM 호출 없음)."""
+        """오늘의 집중 TASK Top 5 · 명령 칩 · 내 과제 GPS · 내 작업함을 한 번에 돌려준다 (LLM 호출 없음)."""
         ctx = ctx_of(request)
         if not ctx.active:
             raise HTTPException(403, "비활성화된 계정입니다.")

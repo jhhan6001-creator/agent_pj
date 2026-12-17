@@ -175,7 +175,7 @@ def test_gps_text_only_for_agreed_plan_and_injected_first(settings):
     eng.plans.store.handoff(pid)
     txt = eng.plan_gps_text(pid)
     assert txt.startswith("<current_plan_gps>") and "2/3단계 · 보드 제작" in txt and "김민수(회로)" in txt
-    assert "바통 조건" not in txt or "바통" in txt
+    assert "완료 기준(다음 단계 전환 조건)" in txt and "바통" not in txt  # Engine 3.3.0 용어 통일
     ev = IncomingEvent(event_id="e1", project_id=pid, thread_id="t1", source="web",
                        actor=Actor(id="u", name="u", role="lead"), message="[합성] 회로 검토")
     assert eng.router.build_prompt(project, ev).startswith("<current_plan_gps>")
@@ -373,11 +373,11 @@ def test_dashboard_plan_screens_wired():
     assert '"plan"' in ws and "<ProjectGpsBanner" in ws and "<PlanReviewBoard" in ws and "<TrackStepper" in ws and "<BriefView" in ws
     assert ws.count("{gpsBar}") == 2  # 데스크톱 · 모바일 머리 모두
     board = read("components/PlanReviewBoard.tsx")
-    for s in ("AI에게 의견 반영해 계획 재정리", "프로세스 확정 (Lock v", "바통 넘기기", "맞춤 계획으로 전환", "status === 409"):
+    for s in ("AI에게 의견 반영해 계획 재정리", "프로세스 확정 (Lock v", "단계 완료 · 다음 전환", "맞춤 계획으로 전환", "status === 409"):
         assert s in board, s
     assert "ArrowUp" in board and "ArrowDown" in board
     banner = read("components/ProjectGpsBanner.tsx")
-    assert "최종 산출물" in banner and "지금 바통" in banner and "맞춤 계획으로 전환" in banner
+    assert "최종 산출물" in banner and "현재 집중 TASK" in banner and "맞춤 계획으로 전환" in banner
     modal = read("components/NewProjectKickoffModal.tsx")
     assert "useDialogFocus(" in modal and "ref={dialogRef}" in modal and 'role="dialog"' in modal
     assert "유형 산출물" in modal and "무형 산출물" in modal and "api.planDraft" in modal

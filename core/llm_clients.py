@@ -297,6 +297,10 @@ class LLMClient:
         # v0.92: 1순위 = 서버 호스팅 내 AI 구독 (팀원별 격리 codex / gemini CLI 프로필, 추가 API 비용 0원). Engine 이 연결
         self.hosted_cli: Any = None
         self.connect_run: Any = None
+        # Engine 3.3.0: Fast 티어 서킷 브레이커 · 지연 기반 순서
+        #   (제공사, 모델) -> 다시 앞순위로 올릴 시각 / 최근 성공 응답 지연(EMA, ms)
+        self._fast_cooldown_until: dict[tuple[str, str], float] = {}
+        self._fast_latency_ms: dict[tuple[str, str], float] = {}
 
     # ------------------------------------------------------------ SDK 클라이언트
     def _keyed_client(self, kind: str, api_key: str) -> Any:
@@ -613,11 +617,72 @@ class LLMClient:
         healthy = [r for r in out if self.is_healthy(r[0])]
         return healthy
 
+    # ------------------------------------------------------------ Engine 3.3.0: Fast 티어 서킷 브레이커
+    FAST_LATENCY_ALPHA = 0.3
+
+    @staticmethod
+    def is_fast_trip_error(exc: BaseException) -> bool:
+        """429 · 503 · 시간 초과 등 Fast 후보를 잠시 뒤로 내릴 오류."""
+        return isinstance(exc, (asyncio.TimeoutError, TimeoutError)) or is_transient_error(exc)
+
+    def fast_cooling(self, provider: str, model: str) -> bool:
+        until = self._fast_cooldown_until.get((provider, model))
+        if until is None:
+            return False
+        if time.monotonic() >= until:
+            self._fast_cooldown_until.pop((provider, model), None)
+            return False
+        return True
+
+    def mark_fast_failure(self, provider: str, model: str, exc: BaseException) -> None:
+        """Fast 후보가 429 · 503 · 시간 초과로 실패하면 FAST_COOLDOWN_SECONDS 동안 후보 맨 뒤로 내린다."""
+        if not self.is_fast_trip_error(exc):
+            return
+        seconds = max(0.0, self.settings.fast_cooldown_s)
+        if seconds <= 0:
+            return
+        if not self.fast_cooling(provider, model):
+            log.warning("Fast %s:%s 를 %.0f초간 후보 맨 뒤로 내립니다: %s", provider, model, seconds, _short(exc))
+        self._fast_cooldown_until[(provider, model)] = time.monotonic() + seconds
+        self._fast_latency_ms.pop((provider, model), None)
+
+    def record_fast_latency(self, provider: str, model: str, elapsed_s: float) -> None:
+        """성공한 Fast 호출의 지연(첫 조각 또는 전체 응답)을 EMA 로 기록한다."""
+        ms = max(0.0, elapsed_s * 1000.0)
+        key = (provider, model)
+        prev = self._fast_latency_ms.get(key)
+        a = self.FAST_LATENCY_ALPHA
+        self._fast_latency_ms[key] = ms if prev is None else (a * ms + (1 - a) * prev)
+        self._fast_cooldown_until.pop(key, None)
+
+    def fast_candidates(self) -> list[tuple[Provider, str]]:
+        """Fast 티어 실제 시도 순서.
+        1) 정상 후보 중 최근 성공 지연(EMA)이 측정된 후보를 빠른 순으로, 2) 미측정 후보는 설정 순서대로,
+        3) 쿨다운 중인 후보는 맨 뒤 (전부 쿨다운이면 설정 순서대로 모두 시도)."""
+        routes = self.quick_routes()
+        warm = [r for r in routes if not self.fast_cooling(*r)]
+        cold = [r for r in routes if r not in warm]
+        order = {r: i for i, r in enumerate(routes)}
+        warm.sort(key=lambda r: (0, self._fast_latency_ms[r]) if r in self._fast_latency_ms else (1, order[r]))
+        return warm + cold
+
+    def fast_status(self) -> list[dict[str, Any]]:
+        """진단용: Fast 후보별 쿨다운 · 지연(EMA)."""
+        now = time.monotonic()
+        out = []
+        for p, m in self.fast_candidates():
+            until = self._fast_cooldown_until.get((p, m))
+            out.append({"provider": p, "model": m,
+                        "cooldown_s": round(max(0.0, until - now), 1) if until else 0.0,
+                        "latency_ms": round(self._fast_latency_ms[(p, m)]) if (p, m) in self._fast_latency_ms else None})
+        return out
+
     async def _quick_once(self, provider: Provider, model: str, system: str, prompt: str,
                           max_tokens: int, temperature: float = 0.2) -> tuple[str, dict[str, Any]]:
+        # Engine 3.3.0: 최신 Claude 경량 모델은 temperature 를 거부한다 (TypeError) → Gemini 에만 전달
         if provider == "claude":
             resp = await self._claude().messages.create(
-                model=model, max_tokens=max_tokens, system=system, temperature=temperature,
+                model=model, max_tokens=max_tokens, system=system,
                 messages=[{"role": "user", "content": prompt}])
             text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
             return text, _usage(provider, model, resp.usage.input_tokens, resp.usage.output_tokens)
@@ -639,26 +704,29 @@ class LLMClient:
 
     async def _fast_call(self, prompt: str, *, system: str, max_tokens: int, temperature: float,
                          retries: int) -> tuple[str, dict[str, Any]]:
-        routes = self.quick_routes()
-        if not routes:
+        if not self.quick_routes():
             raise LLMError("즉답에 쓸 팀 공용 키(Gemini 또는 Claude)가 없습니다.")
         timeout = self.settings.quick_timeout_s if self.settings.quick_timeout_s > 0 else None
         last: Optional[BaseException] = None
         with system_scope():
             for attempt in range(retries + 1):
-                for p, m in routes:
+                for p, m in self.fast_candidates():
                     if not self.is_healthy(p):
                         continue
+                    started = time.monotonic()
                     try:
                         text, usage = await asyncio.wait_for(
                             self._quick_once(p, m, system, prompt, max_tokens,
                                              **({} if temperature == 0.2 else {"temperature": temperature})),
                             timeout)
+                        self.record_fast_latency(p, m, time.monotonic() - started)
                         return text, {**usage, "billed_to": "team", "kind": "quick"}
                     except Exception as exc:  # noqa: BLE001
                         last = exc
                         if is_quota_or_auth_error(exc, p):
                             self.mark_dead(p, exc)
+                        else:
+                            self.mark_fast_failure(p, m, exc)
                         log.warning("Fast %s:%s 실패(%d회차) → 다음 경량 모델: %s", p, m, attempt + 1, _short(exc))
                 if last is not None and not is_transient_error(last):
                     break
@@ -671,7 +739,7 @@ class LLMClient:
 
     async def quick_text(self, prompt: str, *, system_prompt: str = "", max_tokens: int = 800,
                          temperature: float = 0.2, system: str = "") -> tuple[str, dict[str, Any]]:
-        """Engine 3.0.0 Fast 티어 직통: 팀 공용 경량 모델, QUICK_TIMEOUT_SECONDS(20초), 일시 장애 1회 재시도.
+        """Engine 3.0.0 Fast 티어 직통: 팀 공용 경량 모델, QUICK_TIMEOUT_SECONDS(3.3.0 기본 10초), 일시 장애 1회 재시도.
         (text, usage) 를 돌려준다. 개인 구독 · 주 모델로 넘어가지 않는다."""
         return await self._fast_call(prompt, system=system_prompt or system, max_tokens=max_tokens,
                                      temperature=temperature, retries=1)
@@ -680,21 +748,25 @@ class LLMClient:
                               ) -> tuple[T, dict[str, Any]]:
         """Engine 3.0.0: Fast 티어 구조화 출력 (라우터 분류용). 팀 공용 경량 모델만, 짧은 타임아웃.
         실패하면 LLMError → 호출 측이 종전(개인 구독 우선) 경로로 넘긴다."""
-        routes = self.quick_routes()
+        routes = self.fast_candidates()
         if not routes:
             raise LLMError("Fast 티어에 쓸 팀 공용 키가 없습니다.")
         timeout = self.settings.quick_timeout_s if self.settings.quick_timeout_s > 0 else None
         last: Optional[BaseException] = None
         with system_scope():
             for p, m in routes:
+                started = time.monotonic()
                 try:
                     parsed, usage = await asyncio.wait_for(
                         self._fast_structured_once(p, m, system_prompt, user_prompt, response_schema), timeout)
+                    self.record_fast_latency(p, m, time.monotonic() - started)
                     return parsed, {**usage, "billed_to": "team", "kind": "fast", "tier": "fast"}
                 except Exception as exc:  # noqa: BLE001
                     last = exc
                     if is_quota_or_auth_error(exc, p):
                         self.mark_dead(p, exc)
+                    else:
+                        self.mark_fast_failure(p, m, exc)
                     log.warning("Fast 구조화 %s:%s 실패 → 다음: %s", p, m, _short(exc))
         raise LLMError(f"Fast 구조화 실패: {_short(last)}")
 
@@ -733,13 +805,16 @@ class LLMClient:
                 yield {"type": "delta", "text": part}
             yield {"type": "done", "usage": {**usage, "tier": tier}}
             return
-        routes = self.quick_routes()
+        routes = self.fast_candidates()
         if not routes:
             raise LLMError("Fast 티어에 쓸 팀 공용 키가 없습니다.")
-        first_timeout = self.settings.quick_timeout_s if self.settings.quick_timeout_s > 0 else None
+        # Engine 3.3.0: 첫 조각(TTFT)은 FAST_FIRST_TOKEN_SECONDS(기본 6초) 안에 와야 한다
+        ttft = self.settings.fast_first_token_s
+        first_timeout = ttft if ttft > 0 else None
         last: Optional[BaseException] = None
         for p, m in routes:
             emitted = False
+            started = time.monotonic()
             gen = self._stream_once(p, m, system_prompt, msgs, tools, max_tokens)
             try:
                 while True:
@@ -748,6 +823,8 @@ class LLMClient:
                                     else gen.__anext__())
                     except StopAsyncIteration:
                         break
+                    if not emitted:
+                        self.record_fast_latency(p, m, time.monotonic() - started)
                     if ev.get("type") == "done":
                         ev = {**ev, "usage": {**(ev.get("usage") or {}), "billed_to": "team", "kind": "fast",
                                                "tier": "fast"}}
@@ -758,6 +835,8 @@ class LLMClient:
                 last = exc
                 if is_quota_or_auth_error(exc, p):
                     self.mark_dead(p, exc)
+                elif not emitted:
+                    self.mark_fast_failure(p, m, exc)
                 if emitted:
                     raise
                 log.warning("Fast 스트리밍 %s:%s 실패 → 다음: %s", p, m, _short(exc))
@@ -1181,7 +1260,7 @@ class MockLLMClient:
                           max_tokens: int = 2048) -> AsyncIterator[dict[str, Any]]:
         """Engine 3.0.0 모의 스트리밍. 도구가 있으면 마지막 사용자 문장에서 키워드로 도구를 고르고,
         도구 결과 뒤에는 결과 요약을 조각으로 흘린다 (결정적)."""
-        from .copilot import detect_intent  # 지연 import (순환 방지)
+        from .copilot import detect_clarify, detect_intent  # 지연 import (순환 방지)
 
         msgs = normalize_messages(messages)
         self.calls.append({"kind": "stream", "provider": "gemini", "model": QUICK_MODELS["gemini"], "tier": tier,
@@ -1193,6 +1272,12 @@ class MockLLMClient:
         if tools and not last.startswith("[도구 결과]"):
             intent = detect_intent(last)
             names = {t["name"] for t in tools}
+            clar = detect_clarify(last) if "ask_clarification" in names else None
+            if clar is not None:  # Engine 3.3.0: 모호한 요청 → 역질문 도구
+                yield {"type": "tool_call", "name": "ask_clarification",
+                       "arguments": {"question": clar[0], "options": clar[1]}}
+                yield {"type": "done", "usage": usage}
+                return
             if intent is not None and intent[0] in names:
                 yield {"type": "tool_call", "name": intent[0], "arguments": intent[1]}
                 yield {"type": "done", "usage": usage}

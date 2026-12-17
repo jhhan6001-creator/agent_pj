@@ -2,7 +2,7 @@
 //   초안 · 협의 중: 모든 팀원이 단계 제목 · 산출물 · 담당 · 마감을 고치고, 추가 · 삭제 · 순서(↑↓)를 바꾸고, 단계마다 의견을 단다.
 //   「AI에게 의견 반영해 계획 재정리」는 해결 안 된 의견 전체를 모아 계획을 다시 짠다.
 //   승인 권한자가 「프로세스 확정 (Lock vN)」 → 확정 스냅숏 보관 · 일정 · 달력 동기화. 이후 구조 변경은 v(N+1) 개정 협의로 열린다.
-//   확정 뒤에는 단계 진행 상태(대기 · 진행 · 막힘 · 완료)와 「바통 넘기기」로 진행을 표시한다 (판본은 그대로).
+//   확정 뒤에는 단계 진행 상태(대기 · 진행 · 막힘 · 완료)와 「단계 완료 · 다음 전환」으로 진행을 표시한다 (판본은 그대로).
 //   순서 바꾸기는 끌어 놓기 대신 ↑↓ 단추로 한다 (터치 · 키보드 · 화면 낭독기에서 같은 동작).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Check, Lock, MessageSquare, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
@@ -33,7 +33,7 @@ function StageForm({ init, people, onSave, onCancel, busy }: {
       <div className="grid gap-2.5 sm:grid-cols-2">
         <label className="block"><span className="label">단계 산출물</span>
           <input className="input" maxLength={400} value={v.stage_deliverable ?? ""} onChange={set("stage_deliverable")} placeholder="예: 1차 보드 · 회로도" /></label>
-        <label className="block"><span className="label">바통 조건 (다음 단계로 넘기는 기준)</span>
+        <label className="block"><span className="label">단계 완료 기준 (다음 단계 전환 조건)</span>
           <input className="input" maxLength={400} value={v.handoff_criteria ?? ""} onChange={set("handoff_criteria")} placeholder="예: 핵심 사양 3종 측정 완료" /></label>
         <label className="block"><span className="label">담당 직군</span>
           <select className="input" value={v.owner_discipline ?? ""} onChange={set("owner_discipline")}>
@@ -133,7 +133,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
       <Card title="과제 계획">
         <div className="space-y-3 px-5 py-6 text-sm text-zinc-300">
           <p className="break-keep">이 과제는 아직 트랙 단계(개요 → 리서치 → 설계 → 검증 → 보고)로 진행 중입니다. 지금 화면과 진행 기록은 그대로 둡니다.</p>
-          <p className="break-keep text-zinc-400">맞춤 계획으로 전환하면 지금 트랙 진행 상태를 이어 받은 단계가 만들어지고, 팀이 단계 · 담당 · 바통 조건을 고친 뒤 확정합니다.</p>
+          <p className="break-keep text-zinc-400">맞춤 계획으로 전환하면 지금 트랙 진행 상태를 이어 받은 단계가 만들어지고, 팀이 단계 · 담당 · 완료 기준을 고친 뒤 확정합니다.</p>
           {canEdit ? <button className="btn-primary" disabled={converting} onClick={onConvert}>맞춤 계획으로 전환</button>
             : <p className="text-zinc-400">계획을 만들 권한이 없습니다.</p>}
         </div>
@@ -164,7 +164,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
           </div>
           <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
             <div className="flex gap-1.5"><dt className="shrink-0 text-zinc-500">산출물</dt><dd className="min-w-0 break-keep text-zinc-300">{s.stage_deliverable || "-"}</dd></div>
-            <div className="flex gap-1.5"><dt className="shrink-0 text-zinc-500">바통 조건</dt><dd className="min-w-0 break-keep text-zinc-300">{s.handoff_criteria || "-"}</dd></div>
+            <div className="flex gap-1.5"><dt className="shrink-0 text-zinc-500">완료 기준</dt><dd className="min-w-0 break-keep text-zinc-300">{s.handoff_criteria || "-"}</dd></div>
             <div className="flex gap-1.5"><dt className="shrink-0 text-zinc-500">담당</dt><dd className="min-w-0 text-zinc-300">
               {[s.discipline_label || DISCIPLINE_LABEL[s.owner_discipline], s.owner_name || (s.owner_email ? s.owner_email.split("@")[0] : "")].filter(Boolean).join(" · ") || "정하지 않음"}</dd></div>
             <div className="flex gap-1.5"><dt className="shrink-0 text-zinc-500">마감</dt><dd className="mono text-zinc-300">{s.due_date || "-"}</dd></div>
@@ -236,8 +236,8 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
             {canEdit && editing !== "header" && <button className="btn-ghost" onClick={() => setEditing("header")}><Pencil className="h-4 w-4" />최종 산출물 · 완료 기준 고치기</button>}
             {agreed && current && canEdit && (
               <button className="btn-ghost" disabled={busy}
-                onClick={() => run(() => api.planHandoff(projectId), `${current.seq}단계를 완료로 표시하고 다음 단계로 바통을 넘겼습니다.`)}>
-                바통 넘기기 ({current.seq}단계 완료)</button>
+                onClick={() => run(() => api.planHandoff(projectId), `${current.seq}단계를 완료로 표시하고 다음 단계로 전환했습니다.`)}>
+                단계 완료 · 다음 전환 ({current.seq}단계)</button>
             )}
             {canLock && !locked && (
               <button className="btn-primary ml-auto" disabled={busy || !plan.stages.length || !plan.final_deliverable.trim()}

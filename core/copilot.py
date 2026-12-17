@@ -1,7 +1,13 @@
 """Engine 3.0.0 · 전역 AI 코파일럿 (Global Copilot).
 
 화면 어디서든 Ctrl/Cmd+K 로 부르는 대화형 비서. 팀 공용 Fast 티어(경량 모델 직통)로 스트리밍 답변하고,
-8개 도구로 화면 이동 · 사내 자료 검색 · 메일 초안 · 빠른 조사 · 보고서 · 계획 수정 · #긴급업무 · 병목을 다룬다.
+9개 도구로 화면 이동 · 사내 자료 검색 · 메일 초안 · 빠른 조사 · 보고서 · 계획 수정 · #긴급업무 · 병목 · 역질문을 다룬다.
+
+Engine 3.3.0
+- 개인화 맥락: <user_profile>(본인 업무 성향만) · <recent_work>(최근 7일 본인 활동 · 담당 집중 TASK) ·
+  <project_context>(현재 과제 GPS · 개요서 3줄 · 열린 병목 · 과제 기억 요약)를 60초 캐시로 주입한다.
+- 역질문(ask_clarification): 대상 · 형식 · 수신자 등 핵심 조건이 빠진 요청은 추측 실행 대신 선택지 칩을 띄운다.
+- 2단 지능 승격: 설계 · 전략 · 비교 · 공학 상담 질문과 도구 결과 2건 이상 종합은 Balanced 티어로 올린다.
 
 원칙
 - 모든 도구는 요청자의 RBAC(과제 가시성 · 권한)를 그대로 따른다. 볼 수 없는 과제는 찾지도, 열지도 않는다.
@@ -32,11 +38,18 @@ ROUTE_LABELS = {
 }
 MAX_TOOL_ROUNDS = 2
 MAX_HISTORY = 8
+CONTEXT_TTL_S = 60.0          # Engine 3.3.0: 개인화 맥락 캐시 (속도 유지)
+CONTEXT_MAX_CHARS = 2400      # 세 블록 합계 상한 (약 600~900 토큰)
+BALANCED_TIMEOUT_S = 45.0     # Balanced 승격 응답 최대 대기. 넘으면 Fast 로 되돌린다
+CLARIFY_MIN_OPTIONS, CLARIFY_MAX_OPTIONS = 2, 4
 
 SYSTEM_PROMPT = """\
-너는 이지템 선행연구팀 RD-AX 대시보드의 전역 AI 코파일럿이다. 한국어로 짧고 정확하게 답한다 (2~4문장).
-- <view_context> 는 사용자가 지금 보고 있는 화면, <facts> 는 사용자가 볼 수 있는 DB 사실이다. 사실을 지어내지 마라.
-- 화면 이동 · 자료 검색 · 메일 초안 · 조사 · 보고서 · 계획 수정 · 긴급업무 · 병목 관련 요청은 반드시 도구를 호출해 처리하라.
+너는 이지템 선행연구팀(HW·FW·ME·기획)의 수석 R&D 비서이자 RD-AX 대시보드의 전역 AI 코파일럿이다. 한국어로 짧고 정확하게 답한다 (2~4문장).
+- <user_profile> 과 <recent_work> 를 먼저 읽어라. 사용자가 "그거", "방금 하던 거", "칫솔 과제"처럼 줄여 말해도 최근 작업 · 담당 TASK · 현재 과제와 맥락을 연결하라.
+- <view_context> 는 지금 보고 있는 화면, <project_context> 는 현재 과제의 계획 위치 · 개요 · 병목, <facts> 는 사용자가 볼 수 있는 DB 사실이다. 사실을 지어내지 마라.
+- 요청이 명확하면 즉시 도구를 호출해 실행하라 (화면 이동 · 자료 검색 · 메일 초안 · 조사 · 보고서 · 계획 수정 · 긴급업무 · 병목).
+- 대상 과제 · 산출물 형식 · 수신자 · 기간 등 핵심 조건이 1개라도 모호하면 추측하지 말고 반드시 ask_clarification 으로 짧은 역질문과 선택지 2~4개를 제시하라.
+- 단순 나열을 피하고, 공학 · 실무 관점에서 바로 판단할 수 있는 결론을 먼저 말하라.
 - 메일은 초안 모달만 연다. 절대 '발송했다'고 말하지 마라. 발송은 사용자가 직접 확인 후 누른다.
 - 등록 · 해소처럼 기록을 바꾸는 요청은 확인 버튼을 띄웠다고 안내하라.
 - 도구 결과를 받으면 결과를 바탕으로 사용자가 다음에 할 일을 1문장으로 덧붙여라.
@@ -81,6 +94,17 @@ TOOLS: list[dict[str, Any]] = [
      "description": "병목 · 지연을 조회(list)하거나 보고(create) · 해소(resolve) 확인 버튼을 띄운다.",
      "parameters": _obj({"action": {"type": "string", "enum": ["list", "create", "resolve"]}, "project_id": _S,
                          "title": _S, "counterparty": _S, "bottleneck_id": _S}, ["action"])},
+    # Engine 3.3.0: 스마트 역질문 (Clarify-First)
+    {"name": "ask_clarification",
+     "description": "사용자의 요청이 모호하거나 대상 과제·산출물 형식·수신자 등 핵심 정보가 빠져 있을 때, "
+                    "추측 실행 대신 1~2개의 날카로운 역질문과 클릭 가능한 선택지(2~4개)를 제시한다.",
+     "parameters": _obj({
+         "question": {"type": "string", "description": "사용자에게 묻는 명확하고 짧은 한국어 역질문 (1~2문장)"},
+         "options": {"type": "array", "items": _obj({
+             "label": {"type": "string", "description": "버튼 라벨 (예: '1. 특허·항균 문헌 조사')"},
+             "prompt": {"type": "string", "description": "클릭 시 코파일럿에 자동 전송될 구체적 지시문"}},
+             ["label", "prompt"])}},
+         ["question", "options"])},
 ]
 TOOL_NAMES = tuple(t["name"] for t in TOOLS)
 
@@ -131,6 +155,75 @@ def detect_intent(message: str) -> Optional[tuple[str, dict[str, Any]]]:
     if re.search(r"찾아|검색|어디\s*있|있어\?", m):
         return "search_workspace", {"query": m, "scope": "all"}
     return None
+
+
+# --------------------------------------------------------------------------- Engine 3.3.0: 역질문 · 티어 승격 (결정적 규칙)
+_TAIL = r"\s*(좀|하나|좀\s*빨리)?\s*(써|작성해|만들어|정리해|봐|확인해)\s*(줘|주세요|줄래|줄\s*수\s*있어)?\s*[.!?~]*$"
+_CLARIFY_MAIL = re.compile(r"^(메일|이메일|회신\s*메일)" + _TAIL)
+_CLARIFY_REPORT = re.compile(r"^(보고서|리포트|자료|발표\s*자료)" + _TAIL)
+_CLARIFY_SCHEDULE = re.compile(r"^(일정|스케줄)" + _TAIL)
+_CLARIFY_TIDY = re.compile(r"^(?P<target>.{1,24}?)\s*(과제|프로젝트|건)?\s*(좀\s*)?정리\s*(해\s*줘|해\s*주세요|해줄래)?\s*[.!?~]*$")
+
+
+def _clarify_options(items: list[tuple[str, str]]) -> list[dict[str, str]]:
+    return [{"label": f"{i}. {label}", "prompt": prompt} for i, (label, prompt) in enumerate(items, 1)]
+
+
+def detect_clarify(message: str, *, project_name: str = "") -> Optional[tuple[str, list[dict[str, str]]]]:
+    """대상 · 형식 · 수신자가 빠진 짧은 요청이면 (역질문, 선택지) 를 돌려준다. 명확한 요청이면 None.
+    폴백 경로와 모의 LLM 이 공용으로 쓴다 (실제 모델은 ask_clarification 도구를 스스로 고른다)."""
+    m = re.sub(r"\s+", " ", (message or "").strip())
+    if not m or len(m) > 40:
+        return None
+    cur = f"'{project_name}' " if project_name else "현재 "
+    if _CLARIFY_MAIL.match(m):
+        return ("어떤 메일을 누구에게 보낼지 알려 주세요.", _clarify_options([
+            ("과제 진행 상황 공유", f"{cur}과제 진행 상황을 팀장님께 공유하는 메일 초안 써줘"),
+            ("지연 병목 확인 요청", "지연된 병목 담당자에게 진행 확인을 요청하는 메일 초안 써줘"),
+            ("외부 협력사 회신", "외부 협력사에 보낼 회신 메일 초안 써줘: 요청 사항 = "),
+        ]))
+    if _CLARIFY_REPORT.match(m):
+        return ("어떤 보고서를 어떤 형식으로 만들까요?", _clarify_options([
+            ("주간 진행 보고서", f"{cur}과제 주간 진행 보고서 초안 만들어줘"),
+            ("임원 보고 PPT", f"{cur}과제 임원 보고 PPT 초안 만들어줘"),
+            ("#긴급업무 1페이지 요약", "진행 중인 긴급업무 1페이지 요약 보고서 만들어줘"),
+        ]))
+    if _CLARIFY_SCHEDULE.match(m):
+        return ("어떤 일정을 확인할까요?", _clarify_options([
+            ("이번 주 내 마감", "이번 주 내가 맡은 집중 TASK 마감 알려줘"),
+            ("과제 단계 마감", f"{cur}과제 단계별 마감 일정 알려줘"),
+            ("달력 화면 열기", "일정 달력 열어줘"),
+        ]))
+    t = _CLARIFY_TIDY.match(m)
+    if t and not re.search(r"메일|보고서|PPT|ppt|일정|긴급|병목|계획", m):
+        target = (t.group("target") or "").strip() or (project_name or "현재")
+        return (f"'{target}' 과제를 어떤 형태로 정리할까요?", _clarify_options([
+            ("진행 현황 요약", f"{target} 과제 현재 단계와 남은 일 요약해줘"),
+            ("특허·문헌 조사 정리", f"{target} 과제 관련 특허·문헌 빠르게 조사해줘"),
+            ("주간 보고서 초안", f"{target} 과제 주간 진행 보고서 초안 만들어줘"),
+            ("다음 할 일 정리", f"{target} 과제에서 내가 다음에 할 일 정리해줘"),
+        ]))
+    return None
+
+
+_BALANCED_HINT = re.compile(
+    r"(설계|아키텍처|구조\s*(를|를\s*)?(잡|제안)|재설계|전략|방향(성)?|비교|장단점|트레이드\s*오프|대안|원인\s*분석|"
+    r"검토해|타당|어떻게\s*(해야|하면|개선)|왜\s|기술\s*상담|해석|최적화|선정|추천해|프로세스\s*개선)")
+
+
+def choose_tier(message: str, *, tool_results: int = 0) -> str:
+    """Engine 3.3.0 2단 지능 승격. 화면 이동 · 조회 · 단순 검색 · 역질문은 fast,
+    공학 상담 · 설계 · 전략 · 비교 분석 · 복합 맥락 해석(도구 결과 2건 이상 종합)은 balanced."""
+    if tool_results >= 2:
+        return "balanced"
+    m = (message or "").strip()
+    if not m or detect_intent(m) is not None:
+        return "fast"
+    if _BALANCED_HINT.search(m) and len(m) >= 12:
+        return "balanced"
+    if len(m) >= 120 and m.count("?") + m.count("고,") + m.count("그리고") >= 2:
+        return "balanced"
+    return "fast"
 
 
 # --------------------------------------------------------------------------- 요청자 컨텍스트 (API 계층이 만든다)
@@ -186,12 +279,161 @@ def sse(event: str, data: dict[str, Any]) -> str:
 class Copilot:
     def __init__(self, engine: Any):
         self.engine = engine
+        # Engine 3.3.0: (email, project_id) -> (만료 시각, 개인화 맥락)
+        self._ctx_cache: dict[tuple[str, str], tuple[float, dict[str, Any]]] = {}
+
+    # ------------------------------------------------------------------ Engine 3.3.0 개인화 맥락
+    def personal_context(self, ctx: CopilotCtx, view: dict[str, Any]) -> dict[str, Any]:
+        """<user_profile> · <recent_work> · <project_context> 원천 (본인 정보만, 60초 캐시)."""
+        email = (ctx.email or "").strip().lower()
+        pid = str(view.get("project_id") or "")
+        if pid and not ctx.visible(pid):
+            pid = ""
+        key = (email, pid)
+        now = time.monotonic()
+        hit = self._ctx_cache.get(key)
+        if hit and hit[0] > now:
+            return hit[1]
+        out: dict[str, Any] = {"user_profile": self._user_profile(ctx), "recent_work": self._recent_work(ctx)}
+        if pid:
+            out["project_context"] = self._project_context(ctx, pid)
+        if len(self._ctx_cache) > 256:
+            self._ctx_cache.clear()
+        self._ctx_cache[key] = (now + CONTEXT_TTL_S, out)
+        return out
+
+    def _user_profile(self, ctx: CopilotCtx) -> dict[str, Any]:
+        prof: dict[str, Any] = {"name": ctx.display_name, "discipline": ctx.discipline, "role": ctx.role}
+        store = getattr(self.engine, "work_profiles", None)
+        if store is None or not ctx.email:
+            return prof
+        try:
+            row = store.get_profile(ctx.email)  # 본인 프로필만 읽는다 (타인 프로필 · 목록 조회 금지)
+        except Exception:  # noqa: BLE001
+            log.debug("업무 성향 조회 실패", exc_info=True)
+            row = None
+        if not row or str(row.get("email") or "").strip().lower() != ctx.email.strip().lower():
+            return prof
+        weights = row.get("action_weights") or {}
+        try:
+            top = sorted(((k, float(v)) for k, v in weights.items()), key=lambda kv: -kv[1])[:3]
+        except (TypeError, ValueError):
+            top = []
+        notes = [ln.strip() for ln in str(row.get("lead_notes") or "").splitlines() if ln.strip()]
+        prof.update({
+            "discipline": row.get("discipline") or ctx.discipline,
+            "preferred_channel": row.get("preferred_channel") or "",
+            "work_rhythm": row.get("work_rhythm") or "",
+            "strengths": [str(x)[:60] for x in (row.get("strengths") or [])[:3]],
+            "bottleneck_patterns": [str(x)[:60] for x in (row.get("bottleneck_patterns") or [])[:3]],
+            "frequent_actions": [k for k, _v in top],
+        })
+        if notes:
+            prof["lead_guidance"] = " / ".join(notes[:2])[:200]
+        return {k: v for k, v in prof.items() if v not in ("", [], None)}
+
+    def _recent_work(self, ctx: CopilotCtx) -> dict[str, Any]:
+        email = (ctx.email or "").strip().lower()
+        out: dict[str, Any] = {}
+        if not email:
+            return out
+        visible_ids = {str(p.get("project_id")) for p in ctx.projects if p.get("project_id")}
+        ops = getattr(self.engine, "ops", None)
+        if ops is not None:
+            try:
+                from datetime import datetime, timedelta, timezone
+                since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+                rows = ops.list_activity(since=since, project_ids=visible_ids, limit=200)
+                mine = [r for r in rows if str(r.get("actor_email") or "").strip().lower() == email][:5]
+                out["activities"] = [{"when": str(r.get("created_at") or "")[:10],
+                                      "project": ctx.project_name(r.get("project_id") or "") if r.get("project_id") else "",
+                                      "action": r.get("action_type", ""), "summary": str(r.get("summary") or "")[:80]}
+                                     for r in mine]
+            except Exception:  # noqa: BLE001
+                log.debug("최근 활동 조회 실패", exc_info=True)
+        plans = getattr(self.engine, "plans", None)
+        if plans is not None:
+            try:
+                stages = plans.active_stages_for(email, visible_ids)[:3]
+                out["focus_tasks"] = [{"project": ctx.project_name(s.get("project_id", "")),
+                                       "stage": f"{s.get('seq')}단계 · {s.get('title', '')}"[:80],
+                                       "due": s.get("due_date", ""), "status": s.get("status", "")} for s in stages]
+            except Exception:  # noqa: BLE001
+                log.debug("담당 TASK 조회 실패", exc_info=True)
+        bb = getattr(self.engine, "bb", None)
+        if bb is not None and visible_ids:
+            try:
+                arts: list[Any] = []
+                for p in ctx.projects[:12]:
+                    ppid = str(p.get("project_id") or "")
+                    if ppid and ctx.visible(ppid):
+                        arts += bb.list_artifacts(ppid)[-5:]  # 볼 수 있는 과제의 최근 산출물만
+                arts.sort(key=lambda a: getattr(a, "created_at", 0), reverse=True)
+                out["recent_outputs"] = [{"project": ctx.project_name(a.project_id), "type": a.artifact_type,
+                                          "version": a.version, "headline": a.summary.headline[:80]} for a in arts[:3]]
+            except Exception:  # noqa: BLE001
+                log.debug("최근 산출물 조회 실패", exc_info=True)
+        return {k: v for k, v in out.items() if v}
+
+    def _project_context(self, ctx: CopilotCtx, pid: str) -> dict[str, Any]:
+        out: dict[str, Any] = {"id": pid, "name": ctx.project_name(pid)}
+        gps = getattr(self.engine, "plan_gps_text", None)
+        if callable(gps):
+            try:
+                txt = gps(pid)
+                if txt:
+                    out["plan_gps"] = txt[:900]
+            except Exception:  # noqa: BLE001
+                pass
+        ax = getattr(self.engine, "ax", None)
+        if ax is not None:
+            try:
+                brief = (ax.project_meta(pid) or {}).get("brief") or {}
+                core = {"purpose": brief.get("purpose") or brief.get("title") or "",
+                        "necessity": brief.get("necessity") or "", "final_deliverable": brief.get("final_deliverable") or ""}
+                core = {k: str(v)[:140] for k, v in core.items() if v}
+                if core:
+                    out["brief"] = core
+            except Exception:  # noqa: BLE001
+                log.debug("개요서 조회 실패", exc_info=True)
+        bns = getattr(self.engine, "bottlenecks", None)
+        if bns is not None:
+            try:
+                rows = [b for b in bns.list(statuses=("open", "escalated")) if b.get("project_id") == pid]
+                out["open_bottlenecks"] = [f"{b['title']} ({b.get('d_label', '')})"[:80] for b in rows[:3]]
+            except Exception:  # noqa: BLE001
+                log.debug("병목 조회 실패", exc_info=True)
+        mem = getattr(self.engine, "memory", None)
+        if mem is not None and hasattr(mem, "digest_path"):
+            try:
+                dp = mem.digest_path(pid)
+                if dp.is_file():
+                    out["memory"] = dp.read_text(encoding="utf-8", errors="replace").strip()[:600]
+            except Exception:  # noqa: BLE001
+                log.debug("과제 기억 요약 조회 실패", exc_info=True)
+        return {k: v for k, v in out.items() if v not in ("", [], None)}
+
+    def context_blocks(self, ctx: CopilotCtx, view: dict[str, Any]) -> str:
+        pc = self.personal_context(ctx, view)
+        parts: list[str] = []
+        budget = CONTEXT_MAX_CHARS
+        for tag in ("user_profile", "recent_work", "project_context"):
+            if tag not in pc:
+                continue
+            body = json.dumps(pc[tag], ensure_ascii=False)
+            body = body[:max(200, budget)]
+            budget -= len(body)
+            parts.append(f"<{tag}>{body}</{tag}>")
+        return "\n".join(parts)
 
     # ------------------------------------------------------------------ 맥락
     def _facts(self, ctx: CopilotCtx, view: dict[str, Any]) -> dict[str, Any]:
         pid = str(view.get("project_id") or "")
+        pc = self.personal_context(ctx, view)
         facts: dict[str, Any] = {
             "user": {"name": ctx.display_name, "role": ctx.role, "discipline": ctx.discipline},
+            "user_profile": pc.get("user_profile", {}),
+            "recent_work": pc.get("recent_work", {}),
             "projects": [{"id": p.get("project_id"), "name": p.get("project_name"),
                           "stage": p.get("lifecycle_stage", ""), "bottlenecks": p.get("bottleneck_count", 0)}
                          for p in ctx.projects[:12]],
@@ -207,21 +449,18 @@ class Copilot:
                                     "project": ctx.project_name(m.get("project_id", ""))} for m in ctx.milestones[:8]]
         if pid and ctx.visible(pid):
             facts["current_project"] = {"id": pid, "name": ctx.project_name(pid)}
-            gps = getattr(self.engine, "plan_gps_text", None)
-            if callable(gps):
-                try:
-                    txt = gps(pid)
-                    if txt:
-                        facts["current_project"]["plan_gps"] = txt[:1200]
-                except Exception:  # noqa: BLE001
-                    pass
+            if pc.get("project_context"):
+                facts["project_context"] = pc["project_context"]
         return facts
 
     def _system(self, ctx: CopilotCtx, view: dict[str, Any]) -> str:
         v = {k: view.get(k) for k in ("route", "project_id", "project_tab", "active_stage_id", "selected_item_id")
              if view.get(k)}
-        return (SYSTEM_PROMPT + "\n<view_context>" + json.dumps(v, ensure_ascii=False) + "</view_context>\n"
-                + "<facts>" + json.dumps(self._facts(ctx, view), ensure_ascii=False)[:6000] + "</facts>")
+        facts = {k: val for k, val in self._facts(ctx, view).items()
+                 if k not in ("user_profile", "recent_work", "project_context")}  # 개인화 블록은 따로 넣는다
+        return (SYSTEM_PROMPT + "\n" + self.context_blocks(ctx, view)
+                + "\n<view_context>" + json.dumps(v, ensure_ascii=False) + "</view_context>\n"
+                + "<facts>" + json.dumps(facts, ensure_ascii=False)[:5000] + "</facts>")
 
     # ------------------------------------------------------------------ 도구 실행 (RBAC)
     async def run_tool(self, ctx: CopilotCtx, name: str, args: dict[str, Any], view: dict[str, Any]) -> ToolResult:
@@ -502,6 +741,27 @@ class Copilot:
                               "type": "open_mail_draft", "init": {"context_type": "bottleneck", "context_id": top["id"],
                                                                   "instruction": "지연 상황 확인 요청 메일"}}}])
 
+    async def _tool_ask_clarification(self, ctx: CopilotCtx, args: dict[str, Any], cur_pid: str) -> ToolResult:
+        """Engine 3.3.0: 역질문 + 선택지 칩 (client_action type=clarify). 실행 · 기록 변경 없음."""
+        question = re.sub(r"\s+", " ", str(args.get("question") or "")).strip()[:200]
+        raw = args.get("options") if isinstance(args.get("options"), list) else []
+        options: list[dict[str, str]] = []
+        for o in raw:
+            if not isinstance(o, dict):
+                continue
+            label = re.sub(r"\s+", " ", str(o.get("label") or "")).strip()[:40]
+            prompt = str(o.get("prompt") or "").strip()[:300]
+            if label and prompt and all(x["label"] != label for x in options):
+                options.append({"label": label, "prompt": prompt})
+            if len(options) >= CLARIFY_MAX_OPTIONS:
+                break
+        if not question:
+            question = "어떤 결과를 원하시는지 조금 더 알려 주세요."
+        if len(options) < CLARIFY_MIN_OPTIONS:
+            return ToolResult(question, ok=False)
+        return ToolResult(question, events=[{"event": "client_action", "data": {
+            "type": "clarify", "question": question, "options": options}}])
+
     # ------------------------------------------------------------------ 대화 (SSE 이벤트 스트림)
     def _budget(self) -> str:
         quick = getattr(self.engine, "quick", None)
@@ -533,8 +793,22 @@ class Copilot:
                 for h in (history or [])[-MAX_HISTORY:]]
             msgs.append({"role": "user", "content": message})
             system = self._system(ctx, view)
+            tier = choose_tier(message)
+            if tier == "balanced":
+                # Engine 3.3.0 2단 지능 승격: 공학 상담 · 설계 · 전략 · 비교 분석은 Balanced 로 깊게 답한다
+                yield {"event": "status", "data": {"text": "심층 분석 모드로 답변을 준비하는 중…", "tier": "balanced"}}
+                try:
+                    async for ev in self._balanced(llm, system, msgs, usages):
+                        streamed_any = True
+                        yield ev
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("코파일럿 Balanced 승격 실패 → Fast: %s", exc)
+                    if not streamed_any:
+                        tier = "fast"
             try:
                 for rnd in range(MAX_TOOL_ROUNDS + 1):
+                    if streamed_any and tier == "balanced":
+                        break
                     calls: list[dict[str, Any]] = []
                     text_acc = ""
                     async for ev in llm.stream_text(tier="fast", system_prompt=system, messages=msgs,
@@ -551,9 +825,20 @@ class Copilot:
                     if not calls:
                         break
                     results: list[str] = []
+                    clarified = False
                     for call in calls[:2]:
                         name = str(call.get("name") or "")
                         args = call.get("arguments") if isinstance(call.get("arguments"), dict) else {}
+                        if name == "ask_clarification":
+                            res = await self.run_tool(ctx, name, args, view)
+                            used_tools.append(name)
+                            for e in res.events:
+                                yield e
+                            if not text_acc.strip():
+                                for part in _chunks(res.summary):
+                                    yield {"event": "delta", "data": {"text": part}}
+                            streamed_any = clarified = True
+                            break
                         yield {"event": "status", "data": {"text": f"{_tool_label(name)} 처리 중…", "tool": name}}
                         res = await self.run_tool(ctx, name, args, view)
                         used_tools.append(name)
@@ -563,6 +848,24 @@ class Copilot:
                         followups += res.followups
                         results.append(res.summary)
                         streamed_any = True
+                    if clarified:
+                        tier = "fast"
+                        break
+                    if len(results) >= 2 and choose_tier(message, tool_results=len(results)) == "balanced":
+                        # 도구 결과 2건 이상 종합 → Balanced 로 승격해 한 번에 정리
+                        tier = "balanced"
+                        msgs.append({"role": "assistant", "content": text_acc or "(도구 호출 완료)"})
+                        msgs.append({"role": "user", "content": "[도구 결과]\n" + "\n".join(results)
+                                     + "\n\n위 결과를 종합해 공학 · 실무 관점의 결론을 먼저, 3~5문장으로 답하라. 사실을 지어내지 마라."})
+                        yield {"event": "status", "data": {"text": "결과를 종합 분석하는 중…", "tier": "balanced"}}
+                        try:
+                            async for ev in self._balanced(llm, system, msgs, usages):
+                                yield ev
+                            break
+                        except Exception as exc:  # noqa: BLE001
+                            log.warning("코파일럿 종합 Balanced 실패 → Fast: %s", exc)
+                            tier = "fast"
+                            msgs = msgs[:-2]
                     msgs.append({"role": "assistant", "content": text_acc or f"(도구 호출: {', '.join(c['name'] for c in calls)})"})
                     msgs.append({"role": "user", "content": "[도구 결과]\n" + "\n".join(results)
                                  + "\n\n위 결과를 바탕으로 사용자에게 2~3문장으로 답하라. 사실을 지어내지 마라."})
@@ -577,14 +880,48 @@ class Copilot:
         elapsed = int((time.monotonic() - started) * 1000)
         if not followups:
             followups = _default_followups(view, used_tools)
+        tiers = [str(u.get("tier") or "") for u in usages if u]
         yield {"event": "done", "data": {
             "session_id": session_id, "elapsed_ms": elapsed, "sources": sources[:5], "followups": followups[:3],
-            "tools": used_tools, "mode": "llm" if usages else "rules", "budget": blocked or "ok"}}
+            "tools": used_tools, "mode": "llm" if usages else "rules", "budget": blocked or "ok",
+            "tier": "balanced" if "balanced" in tiers else "fast"}}
+
+    async def _balanced(self, llm: Any, system: str, msgs: list[dict[str, Any]],
+                        usages: list[dict[str, Any]]) -> AsyncIterator[dict[str, Any]]:
+        """Balanced 티어 답변 (도구 없음). BALANCED_TIMEOUT_S 안에 첫 조각이 없으면 예외 → 호출 측이 Fast 로 되돌린다."""
+        gen = llm.stream_text(tier="balanced", system_prompt=system, messages=msgs, tools=None, max_tokens=1600)
+        emitted = False
+        try:
+            while True:
+                try:
+                    ev = await (asyncio.wait_for(gen.__anext__(), BALANCED_TIMEOUT_S) if not emitted else gen.__anext__())
+                except StopAsyncIteration:
+                    break
+                et = ev.get("type")
+                if et == "delta" and ev.get("text"):
+                    emitted = True
+                    yield {"event": "delta", "data": {"text": ev["text"]}}
+                elif et == "done":
+                    usages.append({**(ev.get("usage") or {}), "tier": "balanced"})
+        finally:
+            await gen.aclose()
+        if not emitted:
+            raise RuntimeError("Balanced 응답이 비어 있습니다.")
 
     async def _fallback(self, ctx: CopilotCtx, message: str, view: dict[str, Any], blocked: str,
                         sources: list[dict[str, Any]], followups: list[dict[str, Any]],
                         used_tools: list[str]) -> AsyncIterator[dict[str, Any]]:
         """모델 없이 규칙으로 도구를 고른다 (한도 초과 · 키 없음 · 실패)."""
+        pid = str(view.get("project_id") or "")
+        clar = detect_clarify(message, project_name=ctx.project_name(pid) if pid and ctx.visible(pid) else "")
+        if clar is not None:
+            res = await self.run_tool(ctx, "ask_clarification", {"question": clar[0], "options": clar[1]}, view)
+            used_tools.append("ask_clarification")
+            for e in res.events:
+                yield e
+            for part in _chunks(res.summary):
+                yield {"event": "delta", "data": {"text": part}}
+            return
         intent = detect_intent(message)
         if intent is None:
             reason = {"quick_limit": "오늘 즉답 한도를 다 써서", "no_team_key": "팀 공용 AI 키가 없어",
@@ -626,7 +963,8 @@ def _chunks(text: str, size: int = 28) -> list[str]:
 def _tool_label(name: str) -> str:
     return {"navigate_to": "화면 이동", "search_workspace": "사내 자료 검색", "draft_email": "메일 초안",
             "run_quick_research": "빠른 조사", "generate_report_or_ppt": "보고서 작성", "update_project_plan": "계획 수정",
-            "manage_urgent_task": "#긴급업무", "manage_bottleneck": "병목 · 지연"}.get(name, name)
+            "manage_urgent_task": "#긴급업무", "manage_bottleneck": "병목 · 지연",
+            "ask_clarification": "역질문"}.get(name, name)
 
 
 def _default_followups(view: dict[str, Any], used: list[str]) -> list[dict[str, Any]]:

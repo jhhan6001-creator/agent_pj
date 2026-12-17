@@ -1,8 +1,8 @@
 """Engine 3.2.0 · 출근 첫 화면 「내 업무 데스크」 (RD-AX 3.0 Phase 3).
 
 `GET /api/me/morning-desk` 한 번으로 네 구역을 돌려준다. LLM 을 부르지 않고 DB 집계만 한다(목표 150ms 이하).
-  1. focus    오늘의 집중 바통 Top 5 — 내 진행 단계 · #긴급업무 내 몫 · 지연 · 오늘 마감 · 내 병목 · (팀장) 승인 대기 게이트.
-              카드마다 「끝내면 바통이 누구 · 어느 단계로 넘어가는지」와 맥락별 원클릭 AI 버튼(조사 · 보고서 · 메일 · 바통).
+  1. focus    오늘의 집중 TASK Top 5 — 내 진행 단계 · #긴급업무 내 몫 · 지연 · 오늘 마감 · 내 병목 · (팀장) 승인 대기 게이트.
+              카드마다 「완료 시 누구 · 어느 단계로 전환되는지」와 맥락별 원클릭 AI 버튼(조사 · 보고서 · 메일 · 단계 완료).
   2. commands 코파일럿 직결 명령 바의 원탭 칩.
   3. projects 내가 참여 중인 과제 GPS 카드 (최종 산출물 · 단계 진행 바 · 내 단계 표시).
   4. jobs     내 백그라운드 AI 작업함.
@@ -116,22 +116,22 @@ def build_morning_desk(engine: Any, *, email: str, role: str, can: Callable[[str
             h, stages = got
             nxt = next((s for s in stages if s["seq"] > st["seq"] and s["status"] != "done"), None)
             if nxt:
-                handoff = {"text": f"끝내면 → {nxt['seq']}단계 · {nxt['title']} · {_who(nxt, people)}",
+                handoff = {"text": f"완료 시 → {nxt['seq']}단계 · {nxt['title']} · {_who(nxt, people)}",
                            "to_stage": nxt["title"], "to_name": _who(nxt, people), "final": False}
             else:
-                handoff = {"text": f"끝내면 → 최종 산출물 완성: {h['final_deliverable'] or '최종 산출물'}",
+                handoff = {"text": f"완료 시 → 최종 산출물 완성: {h['final_deliverable'] or '최종 산출물'}",
                            "to_stage": "", "to_name": "", "final": True}
             ctx_text = " ".join([st["title"], st["stage_deliverable"], st["goal"]])
             actions = ai_actions(ctx_text, project_name=pname(pid))
             if can("edit_project_plans") and st["status"] == "active":
-                actions.append({"kind": "handoff", "label": "완료 & 바통 넘기기", "prompt": ""})
+                actions.append({"kind": "handoff", "label": "단계 완료 · 다음 전환", "prompt": ""})
             kind = "stage_blocked" if st["status"] == "blocked" else "stage"
             focus.append({
                 "id": f"stage:{st['stage_id']}", "kind": kind, "title": f"{st['seq']}단계 · {st['title']}",
                 "project_id": pid, "project_name": pname(pid), "due_date": st["due_date"],
                 "d_label": engine.daily._d_label(st["due_date"], _today())[0] if st["due_date"] else "기한 미정",
                 "why": "막힘 — 풀 방법이 필요합니다" if kind == "stage_blocked" else
-                       (f"바통 조건: {st['handoff_criteria']}" if st["handoff_criteria"] else "지금 내 바통"),
+                       (f"완료 기준: {st['handoff_criteria']}" if st["handoff_criteria"] else "내 담당 TASK"),
                 "handoff": handoff, "actions": actions,
                 "ref": {"stage_id": st["stage_id"], "plan_version": h["version"]},
             })

@@ -81,7 +81,7 @@ export default function NewProjectKickoffModal({ onClose, onCreated, toast }: {
                 <label className="block"><span className="label">참고 자료 (선택)</span>
                   <input className="input" maxLength={4000} value={refs} onChange={(e) => setRefs(e.target.value)} placeholder="관련 문헌 · 이전 과제 · 링크 메모" /></label>
               </div>
-              <p className="text-xs text-zinc-400">만들면 AI가 최종 산출물에서 거꾸로 맞춤 단계 3~7개와 단계별 산출물 · 담당 직군 · 바통 조건 · 일정 초안을 짭니다. 확정 전까지 팀이 자유롭게 고칩니다.</p>
+              <p className="text-xs text-zinc-400">만들면 AI가 최종 산출물에서 거꾸로 맞춤 단계 3~7개와 단계별 산출물 · 담당 직군 · 완료 기준 · 일정 초안을 짭니다. 확정 전까지 팀이 자유롭게 고칩니다.</p>
             </div>
             <div className="flex shrink-0 justify-end gap-2 border-t border-white/[0.06] px-5 py-3">
               <button className="btn-ghost" onClick={onClose}>취소</button>

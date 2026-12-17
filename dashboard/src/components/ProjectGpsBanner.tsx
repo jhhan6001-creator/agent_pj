@@ -1,5 +1,5 @@
 // Platform 3.1.0 · RD-AX 3.0 Phase 2: 과제 GPS 바 — 과제 어느 탭에서든 맨 위 1줄
-//   [최종 산출물] · [현재 위치 N/M단계 · 단계명] · [지금 바통: 담당 → 다음: 담당]
+//   [최종 산출물] · [현재 위치 N/M단계 · 단계명] · [현재 집중 TASK: 담당 → 다음: 담당]
 //   맞춤 계획이 없는 기존 과제는 트랙 스테퍼 · 개요서를 그대로 두고 「맞춤 계획으로 전환」만 보여 준다.
 import { ArrowRight, Flag, MapPin, Route } from "lucide-react";
 import type { PlanGps, PlanGpsStage, PlanResponse } from "../api/client";
@@ -15,7 +15,7 @@ export function gpsLine(g: PlanGps): string {
   const c = g.current;
   return [`최종 산출물: ${g.final_deliverable || "미기재"}`,
     c ? `현재 위치: ${c.seq}/${g.total}단계 · ${c.title}` : "",
-    c ? `지금 바통: ${who(c)}${g.next ? ` → 다음: ${who(g.next)}` : ""}` : ""].filter(Boolean).join(" · ");
+    c ? `현재 집중 TASK: ${who(c)}${g.next ? ` → 다음: ${who(g.next)}` : ""}` : ""].filter(Boolean).join(" · ");
 }
 
 export default function ProjectGpsBanner({ data, onOpenPlan, onConvert, converting = false, mobile = false }: {
@@ -28,7 +28,7 @@ export default function ProjectGpsBanner({ data, onOpenPlan, onConvert, converti
     return (
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-ink-850 px-3.5 py-2 text-sm text-zinc-300">
         <Route className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden />
-        <span className="min-w-0 flex-1 break-keep">트랙 단계로 진행 중입니다. 이 과제에 맞는 단계 · 담당 · 바통 조건으로 바꿀 수 있습니다.</span>
+        <span className="min-w-0 flex-1 break-keep">트랙 단계로 진행 중입니다. 이 과제에 맞는 단계 · 담당 · 완료 기준으로 바꿀 수 있습니다.</span>
         <button className="btn-ghost shrink-0" disabled={converting} onClick={onConvert}>맞춤 계획으로 전환</button>
       </div>
     );
