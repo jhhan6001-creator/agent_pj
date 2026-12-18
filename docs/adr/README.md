@@ -24,5 +24,6 @@
 | [022 능동형 코파일럿 3계층 (화면 맥락 · 결정론 순위 · 개인 PC 판단)](022-proactive-copilot.md) | 시험 적용 |
 | [023 검색 융합 · 제안 랭커 감쇠 · 즉시 실행 DAG 스케줄링](023-ranking-retrieval-dag-scheduling.md) | 시험 적용 |
 | [024 고객 약속 추적 · 후속 업무 판단 · 중복 방지](024-commitment-copilot.md) | 시험 적용 (기본 shadow) |
+| [031 토큰 예산 맥락 패커 · 실행 캐시 · 2-Strike 차단](031-core-pr5-context-packer.md) | 시험 적용 (기본 on) |
 
 새 기록에는 결정, 배경, 대안, 영향과 재검토 조건을 포함한다. [공동 개발 기준서](../../PROJECT_CONTEXT.md)

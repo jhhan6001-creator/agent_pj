@@ -261,12 +261,30 @@ class LLMClientProtocol(Protocol):
 
 
 def _usage(provider: str, model: str, input_tokens: Optional[int], output_tokens: Optional[int]) -> dict[str, Any]:
+    """Core PR 5: token_source ∈ {actual, estimated, unavailable}. 제공사가 사용량을 주면 actual,
+    둘 다 None(사용량 정보 없음)이면 unavailable — 0 과 구분한다."""
     return {
         "provider": provider,
         "model": model,
         "input_tokens": int(input_tokens or 0),
         "output_tokens": int(output_tokens or 0),
+        "token_source": "unavailable" if input_tokens is None and output_tokens is None else "actual",
     }
+
+
+def with_estimated_tokens(usage: dict[str, Any], prompt_text: str, output_text: Any) -> dict[str, Any]:
+    """제공사 사용량이 없는 경로(Connect · 구독 CLI · PC 워커)는 0 대신 로컬 토큰 추정치를 따로 기록한다.
+    input_tokens/output_tokens(과금 집계)는 그대로 두고 estimated_* 와 token_source=estimated 로 분리 집계한다."""
+    if int(usage.get("input_tokens") or 0) or int(usage.get("output_tokens") or 0):
+        return {**usage, "token_source": usage.get("token_source") or "actual"}
+    from .context_packer import TokenCounter
+
+    counter = TokenCounter.shared()
+    if isinstance(output_text, BaseModel):
+        output_text = output_text.model_dump_json()
+    return {**usage, "token_source": "estimated", "tokenizer": counter.method,
+            "estimated_input_tokens": counter.count(prompt_text or ""),
+            "estimated_output_tokens": counter.count(str(output_text or ""))}
 
 
 def _extract_json(text: str) -> str:
@@ -463,8 +481,10 @@ class LLMClient:
                 except Exception as exc:  # noqa: BLE001  (3.5.0: 원인이 보이는 한 줄로)
                     log.warning("%s 님의 내 PC AI 답을 구조로 읽지 못했습니다: %s", req.email, _short(exc))
                     raise LLMError("내 PC AI 답변을 과제 형식으로 읽지 못했습니다. 다시 시도하면 대부분 해결됩니다.") from exc
-                return result, {"provider": "connect", "model": source, "worker": source,
-                                "billed_to": req.email, "input_tokens": 0, "output_tokens": 0}
+                return result, with_estimated_tokens(
+                    {"provider": "connect", "model": source, "worker": source, "billed_to": req.email,
+                     "input_tokens": 0, "output_tokens": 0},
+                    job["system"] + "\n\n" + self._job_prompt(job), text)
         hosted = self.hosted_cli
         if hosted is not None and hosted.available(req.email):
             from .hosted_cli import HostedAuthExpired
@@ -482,7 +502,8 @@ class LLMClient:
                 if "시간" in str(exc) or "초 안에" in str(exc):
                     hosted.mark_dead(req.email, 60)
                 return None
-            return result, {**usage, "billed_to": req.email}
+            return result, with_estimated_tokens({**usage, "billed_to": req.email},
+                                                 job["system"] + "\n\n" + self._job_prompt(job), text)
         hub = self.workers
         if hub is None or not hub.available(req.email):
             return None
@@ -494,7 +515,8 @@ class LLMClient:
             if "연결" in str(exc) or "시간 초과" in str(exc):
                 hub.mark_dead(req.email, 60)
             return None
-        return result, {**usage, "billed_to": req.email, "worker": usage.get("engine", "")}
+        return result, with_estimated_tokens({**usage, "billed_to": req.email, "worker": usage.get("engine", "")},
+                                             job["system"] + "\n\n" + self._job_prompt(job), text)
 
     async def _resilient(self, kind: str, provider: Provider, model: str, call: Any,
                          avoid: Optional[str] = None, worker_job: Optional[dict[str, Any]] = None
@@ -1225,7 +1247,8 @@ class MockLLMClient:
             self.calls[-1]["billed_to"] = payer
             if route:
                 self.calls[-1]["byok"] = route["byok"]
-        return {**usage, "billed_to": payer, **({"byok": route["byok"]} if route else {})}
+        # 모의 사용량은 글자 수/4 근사라 실제 사용량이 아니다 (Core PR 5: token_source 구분)
+        return {**usage, "token_source": "estimated", "billed_to": payer, **({"byok": route["byok"]} if route else {})}
 
     async def generate_text(
         self, provider: Provider, model: str, system_prompt: str, user_prompt: str, temperature: float = 0.3

@@ -183,7 +183,9 @@ async def test_engine_escalate_after_two_rejections_and_approve(settings):
     result = await engine.handle_event(_event("RF 기전 기술 조사 해줘"))
     assert result.kind == "gate" and result.gate["kind"] == "escalation"
     hw = [a for a in engine.bb.list_artifacts("p1") if a.artifact_type == "hw"]
-    assert len(hw) == 3 and all(a.status == "rejected" for a in hw)
+    # Core PR 5: 같은 반려 사유가 연속 2회면 2-Strike 차단기가 3회차 재작성 없이 바로 팀장 판단을 요청한다
+    assert len(hw) == 2 and all(a.status == "rejected" for a in hw)
+    assert "2-Strike" in str(result.gate)
 
     final = await engine.resume("p1", "approve")
     assert final.kind == "completed"

@@ -134,6 +134,10 @@ class Settings:
     mcp_transport: str = "auto"               # auto | http | stdio | inprocess (v0.4: auto = HTTP 서버가 켜져 있으면 HTTP)
     ppt_visual_qa: bool = True
     ppt_qa_max_fix: int = 2
+    # ---- Core PR 5: 토큰 예산 패커 · 실행 캐시 · 2-Strike ----
+    context_budget_tokens: int = 20000        # 에이전트 사용자 프롬프트 근거 예산(토큰). Stratum 0 는 넘어도 자르지 않음
+    execution_cache: bool = True              # 같은 근거·조건 재요청 → LLM 재호출 없이 이전 결과 재사용 (EXECUTION_CACHE)
+    two_strike_breaker: bool = True           # 같은 반려·실패 시그니처 연속 2회 → 자동 재시도 중단, 담당자 판단 요청
     # ---- v0.4: 웹 지휘통제실 / HTTP MCP 게이트웨이 ----
     lead_mcp_token: str = DEFAULT_LEAD_TOKEN    # X-Lead-Token 헤더 값 (팀장 Antigravity + 본체 내부 호출)
     mcp_host: str = "127.0.0.1"
@@ -222,6 +226,11 @@ class Settings:
         from .db_utils import is_test_env
 
         return is_test_env()
+
+    @property
+    def exec_cache_path(self) -> Path:
+        # 시험 실행(RD_AX_ENV=test)이 운영 캐시를 오염시키지 않게 이름을 나눈다
+        return self.data_dir / ("exec_cache_test.db" if self.is_test_env else "exec_cache.db")
 
     @property
     def db_path(self) -> Path:
@@ -386,6 +395,9 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         pipeline_improver=_env_bool("PIPELINE_IMPROVER", True),
         mcp_transport=_env("MCP_TRANSPORT", "auto").lower(),
         ppt_visual_qa=_env_bool("PPT_VISUAL_QA", True),
+        context_budget_tokens=max(2000, int(_env("CONTEXT_BUDGET_TOKENS", "20000") or 20000)),
+        execution_cache=_env_bool("EXECUTION_CACHE", True),
+        two_strike_breaker=_env_bool("TWO_STRIKE_BREAKER", True),
         lead_mcp_token=_env("LEAD_MCP_TOKEN", DEFAULT_LEAD_TOKEN),
         mcp_host=_loopback_host("MCP_HOST"),
         mcp_base_port=int(_env("MCP_BASE_PORT", "8001")),

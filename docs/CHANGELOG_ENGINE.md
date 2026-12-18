@@ -1,5 +1,9 @@
 # RD-AX Engine 변경 이력
 
+## Core PR 5 · Claude Code · 2230652 기반 · claude/core-pr5-context-packer
+
+[토큰 예산 맥락 패커 · 실행 캐시 · 2-Strike 차단](adr/031-core-pr5-context-packer.md). 고정 글자 수 절단을 토큰 예산 2계층 Water-Filling 으로 바꾸고, 동일 조건 재실행은 캐시로 응답하며, 같은 반려 사유 2회 반복 시 팀장 판단으로 넘긴다. 사용량에 `token_source` 를 기록한다. 판본 번호는 올리지 않는다(Engine 4.2.0 유지). 공용 API 호출 증가 없음. 병합과 배포는 미실시.
+
 ## 4.2.0 · Claude Code · ef3d1aa 기반 · claude/v420-engine-ranking-dag
 
 [검색 융합 · 제안 랭커 감쇠 · 즉시 실행 DAG 스케줄링](adr/023-ranking-retrieval-dag-scheduling.md). 지식창고는 벡터 순위와 한국어 2-gram BM25 순위를 RRF로 합치고 문서당 2개를 먼저 채운다. 질의 확장은 1시간 캐시한다. 코파일럿 작업공간 검색은 출처별 BM25 순위를 가중 RRF로 합친다. 능동형 제안 반응률은 반감기 21일 감쇠 Beta + Bayes-UCB, Markov 전이는 반감기 30일, 노출 피로는 3회 0.55 이후 완만히 하한 0.35까지 낮춘다. 엔진은 선행 단계가 끝나는 즉시 후속 단계를 띄우며 `RDAX_ENGINE_SCHEDULER=layered` 로 예전 방식을 쓸 수 있다.
