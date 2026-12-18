@@ -423,6 +423,22 @@ class RagService:
                 return page.text, {}
 
     # -------------------------------------------------------------- 도구 구현
+    def _register_figures(self, project_id: str, doc: Path, pages: list[Any]) -> list[str]:
+        """코어 PR 4: 문서에서 추출한 도면을 그림 등록부에 올린다 (원천 = 문서 이름, 판본 = 문서 해시)."""
+        figs = [(page.page_no, fp) for page in pages for fp in getattr(page, "figures", [])]
+        if not figs:
+            return []
+        try:
+            from core.figure_registry import FigureRegistry, file_sha256
+
+            reg = FigureRegistry(self.settings.db_path)
+            rev = file_sha256(doc)
+            return [reg.register(project_id, fp, "document_figure", doc.name, source_rev=rev, test_id=Path(fp).stem,
+                                 caption=f"{doc.name} {page_no}쪽 도면")["figure_id"] for page_no, fp in figs]
+        except Exception:  # noqa: BLE001
+            log.warning("문서 도면 그림 등록 실패: %s", doc, exc_info=True)
+            return []
+
     async def ingest_document(self, file_path: str, tier: str, project_id: str, domain: str = "general",
                               approval_status: str = "verified", is_test: Optional[bool] = None) -> dict[str, Any]:
         from qdrant_client import models
@@ -461,6 +477,7 @@ class RagService:
         else:
             raise ValueError(f"지원하지 않는 형식입니다: {suffix} (pdf, pptx, md, txt)")
 
+        figure_ids = await asyncio.to_thread(self._register_figures, project_id, path, pages)
         sem = asyncio.Semaphore(PARSE_CONCURRENCY)
         parsed = await asyncio.gather(*[self._parse_page(p, path.name, sem) for p in pages])
 
@@ -513,7 +530,7 @@ class RagService:
             "source_file": path.name, "tier": tier, "project_id": project_id, "domain": domain,
             "pages": len(pages), "chunks": len(points), "method": method,
             "multimodal_pages": sum(1 for p in pages if p.image_path is not None),
-            "extracted_figures": len(all_figures), "figure_paths": all_figures[:10],
+            "extracted_figures": len(all_figures), "figure_paths": all_figures[:10], "figure_ids": figure_ids[:10],
             "embedding": f"{self.embedder.provider}:{self.embedder.model}", "llm_tokens": tokens,
             "summary": first.strip()[:300], "is_test": bool(is_test),
         }

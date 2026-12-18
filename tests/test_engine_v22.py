@@ -125,9 +125,16 @@ async def test_stage2_visual_figure_slide_and_targeted_slide_revision(settings, 
     assert len(infos) == 2 and infos[1].layout_type == "visual_figure" and not infos[1].overflow
     assert len(Presentation(str(out_pptx)).slides) == 2
 
+    # 코어 PR 4: 그림 등록부에 등록된 그림만 노출한다 (폴더에 놓였을 뿐인 미등록 파일은 제외)
+    from core.figure_registry import FigureRegistry
+
+    (fig_dir / "stray_unregistered.png").write_bytes(_make_png(8, 8))
+    fig = FigureRegistry(settings.db_path).register("p_vis", img_path, "document_figure", "concept_study.pdf",
+                                                     test_id="concept_render")
     proj = engine.bb.get_project("p_vis", "시각 테스트 과제")
     prompt = engine.runner.build_user_prompt(proj, "PPT 작성", [], target_agent_id="ppt_builder")
     assert "<available_visual_assets>" in prompt and "concept_render.png" in prompt
+    assert fig["figure_id"] in prompt and "stray_unregistered.png" not in prompt
 
     ref_note = proj_dir / "extra_spec.md"
     ref_note.write_text("추가 시험 데이터: 1.0 MHz 에서 효율 88% 실측", encoding="utf-8")

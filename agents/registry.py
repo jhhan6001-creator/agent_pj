@@ -425,59 +425,84 @@ class AgentRunner:
                          + "\n".join(f"- {f}" for f in fix_instructions) + "\n</fix_instructions>")
         return "\n\n".join(parts)
 
+    # 코어 PR 4: 산출물 key_metrics 그림 → 그림 등록부 종류
+    _METRIC_FIGURES = (("schematic_png_path", "schematic", "회로도/블록도"),
+                       ("sim_plot_path", "simulation_plot", "시뮬레이션 비교 그래프"),
+                       ("concept_image_path", "concept_image", "컨셉 예상도"))
+
+    def _figure_registry(self) -> Any:
+        if getattr(self, "_figreg", None) is None:
+            try:
+                from core.figure_registry import FigureRegistry
+
+                self._figreg = FigureRegistry(self.settings.db_path)
+            except Exception:  # noqa: BLE001
+                log.warning("그림 등록부를 열 수 없습니다", exc_info=True)
+                self._figreg = False
+        return self._figreg or None
+
+    def _register_artifact_figures(self, artifact: Artifact) -> list[str]:
+        """산출물이 만든 그림(회로도 · 시뮬레이션 · 컨셉 예상도)을 등록한다. 같은 파일이면 기존 ID 를 돌려준다."""
+        reg = self._figure_registry()
+        if reg is None:
+            return []
+        ids: list[str] = []
+        ws_root = self.settings.workspace_dir.resolve()
+        for key, kind, label in self._METRIC_FIGURES:
+            raw = artifact.summary.key_metrics.get(key)
+            if not (isinstance(raw, str) and raw.strip()):
+                continue
+            path = Path(raw)
+            try:
+                if not (path.is_file() and path.resolve().is_relative_to(ws_root)):
+                    continue
+                res = reg.register(artifact.project_id, path, kind, artifact.artifact_id,
+                                   caption=f"{artifact.artifact_type.upper()} {label}")
+                ids.append(res["figure_id"])
+            except Exception:  # noqa: BLE001
+                log.warning("산출물 그림 등록 실패: %s", path, exc_info=True)
+        return ids
+
     def _visual_assets_block(
         self, project_id: str, input_artifacts: list[Artifact], attachments: Optional[list[str]] = None
     ) -> str:
-        """Stage 2: PPT Builder 가 `visual_figure` 슬라이드에 직접 삽입할 수 있는 시각 자산(컨셉 예상도, 논문 추출 도면, 첨부 이미지) 목록."""
-        assets: list[str] = []
-        seen: set[str] = set()
-
-        def add_asset(p: Path, label: str) -> None:
-            try:
-                rp = str(p.resolve())
-            except OSError:
-                return
-            if rp not in seen and p.is_file() and p.suffix.lower() in _IMAGE_SUFFIXES:
-                seen.add(rp)
-                assets.append(f"- [{label}] image_path: {p}")
-
-        for art in input_artifacts:
-            for key, label_suffix in (
-                ("schematic_png_path", "회로도/블록도"),
-                ("sim_plot_path", "시뮬레이션 비교 그래프"),
-                ("concept_image_path", "컨셉 예상도"),
-            ):
-                cpath = art.summary.key_metrics.get(key)
-                if isinstance(cpath, str) and cpath.strip():
-                    add_asset(Path(cpath), f"{art.artifact_type.upper()} {label_suffix}")
-
-        proj_dir = self.settings.workspace_dir / safe_name(project_id)
-        for sub, tag in (("artifacts", "생성 예상도"), ("figures", "문서 추출 도면/그래프")):
-            folder = proj_dir / sub
-            if folder.is_dir():
-                for img in sorted(folder.iterdir()):
-                    if img.suffix.lower() in _IMAGE_SUFFIXES:
-                        add_asset(img, f"{tag} ({img.name})")
-                    if len(assets) >= 12:
-                        break
-
+        """PPT Builder 가 넣을 수 있는 그림 목록. 코어 PR 4: 그림 등록부에 등록된 그림(figure_id)만 노출한다.
+        미등록 폴더 스캔은 하지 않는다 — 출처 · 판본 · 해시가 확인된 그림만 슬라이드에 들어간다."""
+        reg = self._figure_registry()
+        if reg is None:
+            return ""
+        for art in input_artifacts:  # 이전 판 산출물도 등록 (멱등)
+            self._register_artifact_figures(art)
         ws_root = self.settings.workspace_dir.resolve()
         for att in attachments or ():
             ap = Path(att)
-            if ap.is_file() and ap.suffix.lower() in _IMAGE_SUFFIXES:
-                try:
-                    if ap.resolve().is_relative_to(ws_root):
-                        add_asset(ap, f"첨부 이미지 ({ap.name})")
-                except OSError:
-                    pass
+            try:
+                if ap.is_file() and ap.suffix.lower() in _IMAGE_SUFFIXES and ap.resolve().is_relative_to(ws_root):
+                    reg.register(project_id, ap, "attachment_image", f"attachment:{ap.name}",
+                                 caption=f"첨부 이미지 ({ap.name})")
+            except Exception:  # noqa: BLE001
+                log.warning("첨부 이미지 등록 실패: %s", ap, exc_info=True)
+        from core.figure_registry import KIND_LABELS
 
-        if not assets:
+        rows = reg.whitelist(project_id, limit=12, prefer_sources=[a.artifact_id for a in input_artifacts])
+        if not rows:
             return ""
+        lines = []
+        for r in rows:
+            meta = [f"figure_id: {r['figure_id']}", f"image_path: {r['file_path']}"]
+            if r.get("test_id"):
+                meta.append(f"측정 ID: {r['test_id']}")
+            if (r.get("metrics") or {}).get("verdict"):
+                meta.append(f"판정: {r['metrics']['verdict']}")
+            label = KIND_LABELS.get(r["figure_kind"], r["figure_kind"])
+            cap = f" — {r['caption']}" if r.get("caption") else ""
+            lines.append(f"- [{label}{cap}] " + " · ".join(meta))
         return (
             "<available_visual_assets>\n"
-            "슬라이드(`layout_type=\"visual_figure\"`)의 `image_path` 에 그대로 넣어 삽입할 수 있는 실제 이미지 파일 목록이다.\n"
-            "컨셉 예상도나 논문 도면이 있으면 최소 1장 이상 `visual_figure` 슬라이드로 시각화하고 `image_caption` 에 출처/설명을 적어라.\n"
-            + "\n".join(assets[:12])
+            "슬라이드(`layout_type=\"visual_figure\"`)에 넣을 수 있는 등록 그림 목록이다. `figure_id` 를 그대로 적어라 "
+            "(목록에 없는 그림 · 경로는 생성 단계에서 제거된다).\n"
+            "측정 그래프가 있으면 수치는 그 그림의 측정값과 판정만 인용하라. 그림이 없는 결과 장은 '시험 계획 단계'로 둔다.\n"
+            + "\n".join(lines)
             + "\n</available_visual_assets>"
         )
 
@@ -635,6 +660,7 @@ class AgentRunner:
             wbs_path_for(artifact).parent.mkdir(parents=True, exist_ok=True)
             wbs_path_for(artifact).write_text(output.wbs.model_dump_json(indent=1), encoding="utf-8")
         self.bb.save_artifact(artifact, content=report)
+        self._register_artifact_figures(artifact)  # 코어 PR 4: 회로도 · 시뮬레이션 · 컨셉 예상도 → 그림 등록부
         cited = usage.pop("cited_evidence_ids", None) if isinstance(usage, dict) else None
         if cited and self.citation_sink is not None:
             try:

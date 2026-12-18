@@ -1,5 +1,11 @@
 # RD-AX Engine 변경 이력
 
+## 코어 PR 4 · Claude Code · 2230652 기반 · claude/core-pr4-figure-pptx
+
+[그림 우선 PPTX · 결정적 감사 · 3-Way 부분 정정 · 대외본 정화](adr/030-core-pr4-figure-first-pptx.md). 등록 그림만 슬라이드에 넣고, OOXML 겹침 · TrueType 넘침 · 수치 근거를 0토큰으로 감사하며, 7단계 검수 상태로 오류 · 미실행을 통과로 처리하지 않는다. 수정 요청은 바뀐 장만 갱신하고 수동 편집 장은 보존 + 정정안 장을 덧붙인다. 측정값 정정 시 해당 그래프 장만 다시 그린다.
+
+버전 표기 변경 없음. 공용 API 호출 증가 없음. 병합과 배포는 미실시.
+
 ## 4.2.0 · Claude Code · ef3d1aa 기반 · claude/v420-engine-ranking-dag
 
 [검색 융합 · 제안 랭커 감쇠 · 즉시 실행 DAG 스케줄링](adr/023-ranking-retrieval-dag-scheduling.md). 지식창고는 벡터 순위와 한국어 2-gram BM25 순위를 RRF로 합치고 문서당 2개를 먼저 채운다. 질의 확장은 1시간 캐시한다. 코파일럿 작업공간 검색은 출처별 BM25 순위를 가중 RRF로 합친다. 능동형 제안 반응률은 반감기 21일 감쇠 Beta + Bayes-UCB, Markov 전이는 반감기 30일, 노출 피로는 3회 0.55 이후 완만히 하한 0.35까지 낮춘다. 엔진은 선행 단계가 끝나는 즉시 후속 단계를 띄우며 `RDAX_ENGINE_SCHEDULER=layered` 로 예전 방식을 쓸 수 있다.

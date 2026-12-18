@@ -320,6 +320,26 @@ class LabDataService:
                 key_findings=[f"종합 판정 {verdict}"] + [f"불합격: {f}" for f in fails[:3]],
                 key_metrics=key_metrics)
             result["artifact"] = reg
+        # 코어 PR 4: 측정 그래프를 그림 등록부에 올린다 (원천 CSV 해시 = 판본, 측정값 · 판정 = 수치 근거)
+        try:
+            from core.figure_registry import FigureRegistry, file_sha256
+
+            values = [{"metric": c, "unit": units[c],
+                       "stats": {k: v for k, v in result["stats"][c].items() if k in ("mean", "min", "max", "ripple_pct")},
+                       "limits": [ch["limit"] for ch in results[c] if isinstance(ch.get("limit"), (int, float))]}
+                      for c in measure_cols]
+            fig = FigureRegistry(self.settings.db_path).register(
+                project_id, png, "measurement_plot", f"lab:{slug}", source_rev=file_sha256(src), test_id=slug,
+                caption=f"{test_name} 측정 그래프 (판정 {verdict})", units=units,
+                axis_meta={"x": time_col or "sample index", "y": measure_cols[:6]},
+                metrics={"verdict": verdict, "values": values})
+            result["figure_id"] = fig["figure_id"]
+            if fig.get("superseded"):
+                result["superseded_figures"] = fig["superseded"]
+        except Exception:  # noqa: BLE001
+            import logging
+
+            logging.getLogger("rdax.lab_data").warning("측정 그래프 그림 등록 실패", exc_info=True)
         return result
 
 
