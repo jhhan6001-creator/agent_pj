@@ -70,6 +70,14 @@ class WorkProfileStore:
                 CREATE INDEX IF NOT EXISTS idx_sugg_fb_user ON suggestion_feedback(user_email, suggestion_key, created_at DESC);
             """)
 
+    def forget_learning(self, email: str) -> dict[str, int]:
+        """개인 기억 삭제 (4.5.0): 제안 피드백 · 학습된 유형 가중치 · 이어하기 포인터. 팀장 메모 · 직군은 남긴다."""
+        em = (email or "").strip().lower()
+        return {"feedback": self._exec("DELETE FROM suggestion_feedback WHERE user_email=?", (em,)) or 0,
+                "weights": self._exec("UPDATE member_work_profiles SET action_weights_json='{}', updated_at=? "
+                                      "WHERE lower(email)=?", (now_iso(), em)) or 0,
+                "context": self._exec("DELETE FROM copilot_context WHERE lower(email)=?", (em,)) or 0}
+
     def remember(self, email: str, visible: set[str], recent: dict[str, Any],
                  project: str = "", message: str = "") -> dict[str, Any]:
         """Own preferences and resumable pointers only. Never persist prompt or file contents."""

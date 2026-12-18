@@ -22,6 +22,8 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
 
 from . import action_policy as ap
+from . import handoffs as hd
+from . import personal_timing as pt
 from .db_utils import connect as db_connect, retry_locked
 
 KST = ap.KST
@@ -29,7 +31,8 @@ EVENT_TYPES = frozenset({
     "commit", "request", "owner", "cancel", "forbid_external", "approve_share", "correct", "expire_share",
     "reported", "reply_required", "coverage_note", "coverage_answer", "draft_noted", "schedule_risk",
     "missing_info", "answer_ready", "answer_prepared", "open_item", "send_unknown",
-})
+    "due_change", "share_unreadable",  # 4.5.0: 기한 재합의 · 공유 범위 판독 불가
+}) | hd.DEP_EVENT_TYPES  # 4.4.0: 선행 조건 사건(dep_)은 같은 원장에 쌓고 약속 접기에서는 건너뛴다
 # 사람이 버튼 · API 로 남길 수 있는 사건 (나머지는 원문 추출 전용)
 USER_EVENT_TYPES = frozenset({"cancel", "forbid_external", "approve_share", "correct", "reported", "coverage_answer",
                               "reply_required", "schedule_risk", "answer_ready"})
@@ -71,6 +74,9 @@ _FORBID = re.compile(r"(외부|대외)\s*공유(?:는|가|도)?\s*(?:금지|불�
 _RISK = re.compile(r"(넘길 것으로|넘길 가능성|지연될|지연이 예상|지연 예상|늦어질|못 맞출)")
 _MISSING = re.compile(r"(.+?)(?:은|는|이|가)\s*(?:연결된\s*)?(?:자료|기록)에\s*없")
 _OPEN_ITEM = re.compile(r"([^,.]{2,30}?)(?:은|는)\s*(?:아직\s*)?진행\s*중")
+_RESULT_FIXED = re.compile(r"결과(?:와\s*\S+)?(?:이|가)\s*확정(?:됐|되었)")
+_DUE_CHANGE = re.compile(r"기한(?:을|이)?\s*[^.]*?(?:로|으로)\s*(?:변경|조정|앞당|당겨|미뤄|연기)")
+_SCOPE_UNREADABLE = re.compile(r"공유\s*범위[^.]*?(?:판독|확인)할\s*수\s*없")
 _OWNER_NAME = re.compile(r"담당(?:자)?(?:은|는)\s*([가-힣A-Za-z]{2,12}?)(?:님)?(?:이다|다|\.|,|$|\s)")
 
 
@@ -183,6 +189,14 @@ def _extract_sentence(s: str, *, base: datetime, author_email: str) -> list[dict
         add("expire_share")
     elif _APPROVE.search(s) and not neg:
         add("answer_ready" if "결론" in s else "approve_share")
+    elif _RESULT_FIXED.search(s) and "미확정" not in s:
+        add("approve_share")  # "결과와 대상이 확정됐다" = 이 상대에게 공유할 내용 확정 (4.5.0)
+    if _SCOPE_UNREADABLE.search(s):
+        add("share_unreadable")
+    if cp and _DUE_CHANGE.search(s):
+        due, prec = parse_due(s, base)
+        if due:
+            add("due_change", due_at=due, due_precision=prec)
     if _REPORTED.search(s) and not neg and not ("초안" in s and "저장" in s):
         add("reported")
     if "회신을 받기로" in s and not neg:
@@ -320,6 +334,11 @@ class CommitmentStore:
                     at TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS suggestion_events_user ON suggestion_events(user_email, action_key, at);
             """)
+            # 4.5.0: 개인 유용성 집계 단위 (목적 · 상대 유형). 기존 DB 는 열만 덧붙인다
+            cols = {r[1] for r in self._conn.execute("PRAGMA table_info(suggestion_events)").fetchall()}
+            for col in ("purpose", "audience"):
+                if col not in cols:
+                    self._conn.execute(f"ALTER TABLE suggestion_events ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
 
     def close(self) -> None:
         with self._lock:
@@ -390,9 +409,10 @@ class CommitmentStore:
                                  " AND event_type=? LIMIT 1", (em, d.action_key, d.state_version, event_type)):
             return False
         self._exec("INSERT INTO suggestion_events(decision_id, user_email, action_key, state_version, policy_version,"
-                   " event_type, reason_code, result_ref, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                   " event_type, reason_code, result_ref, at, purpose, audience) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                    (f"{d.action_key}:{d.state_version}", em, d.action_key, d.state_version, d.policy_version,
-                    event_type[:20], d.reason_code[:30], result_ref[:80], now_iso()))
+                    event_type[:20], d.reason_code[:30], result_ref[:80], now_iso(), (d.purpose or "")[:20],
+                    (d.audience or "")[:12]))
         return True
 
     def suggestion_events(self, user_email: str, action_key: str = "") -> list[dict[str, Any]]:
@@ -402,13 +422,20 @@ class CommitmentStore:
                               (em, action_key))
         return self._rows("SELECT * FROM suggestion_events WHERE user_email=? ORDER BY id", (em,))
 
+    def forget_user(self, user_email: str) -> int:
+        """개인 기억 삭제: 본인 제안 결과(유용성 표본)만 지운다. 과제 원장(work_events)은 팀 공용이라 남긴다."""
+        return self._exec("DELETE FROM suggestion_events WHERE user_email=?", ((user_email or "").strip().lower(),))
+
     def snoozed(self, user_email: str, action_key: str, state_version: str, *, later_hours: float = 6.0) -> bool:
-        """'나중에' 는 6시간, '내 일 아님' 은 같은 상태 버전 동안 카드를 다시 띄우지 않는다 (가중치 무관)."""
+        """'나중에' 는 6시간, '오전에 모아줘' 는 다음 오전 데스크까지, '내 일 아님' 은 같은 상태 버전 동안
+        카드를 다시 띄우지 않는다 (가중치 · 유용성 무관)."""
         em = (user_email or "").strip().lower()
         since = (datetime.now(timezone.utc) - timedelta(hours=later_hours)).isoformat()
+        now_s = datetime.now(timezone.utc).isoformat()
         return bool(self._rows("SELECT 1 FROM suggestion_events WHERE user_email=? AND action_key=? AND ("
-                               "(event_type='later' AND at >= ?) OR (event_type='not_mine' AND state_version=?)) LIMIT 1",
-                               (em, action_key, since, state_version)))
+                               "(event_type='later' AND at >= ?) OR (event_type='not_mine' AND state_version=?)"
+                               " OR (event_type='morning' AND result_ref > ?)) LIMIT 1",
+                               (em, action_key, since, state_version, now_s)))
 
     def user_answered(self, user_email: str, action_key: str, kinds: tuple[str, ...], since: str) -> bool:
         em = (user_email or "").strip().lower()
@@ -422,7 +449,7 @@ def _fresh_cycle_state() -> dict[str, Any]:
     return {"status": "open", "share": "unknown", "corrected": False, "external_forbidden": False, "draft_noted": False,
             "reply_required": False, "coverage_note": "", "coverage_at": "", "coverage_cleared": False,
             "schedule_risk": False, "missing_info": [], "answer_ready": False, "answer_prepared": False,
-            "open_items": [], "send_unknown": False}
+            "open_items": [], "send_unknown": False, "due_changed": False}
 
 
 def fold(events: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -444,6 +471,8 @@ def fold(events: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
     for ev in events:
         t = ev["event_type"]
+        if t.startswith("dep_"):
+            continue
         p = ev.get("payload") or {}
         if t in ("commit", "request"):
             if not ev["cp_key"]:
@@ -513,6 +542,11 @@ def fold(events: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
                     c["open_items"] = list(dict.fromkeys(c["open_items"] + [p["item"]]))[:4]
             elif t == "send_unknown":
                 c["send_unknown"] = True
+            elif t == "due_change":
+                if p.get("due_at"):
+                    c["due_at"], c["due_changed"] = p["due_at"], True
+            elif t == "share_unreadable":
+                c["share"] = "unknown"
     return cms
 
 
@@ -527,6 +561,8 @@ class CommitmentService:
         self._fp_lock = threading.Lock()
         # 개인 PC 온라인 여부 (테스트 · 다른 배포에서 바꿔 끼울 수 있음)
         self.pc_online_fn: Callable[[str], bool] = self._pc_online_default
+        # 4.4.0: 선행 조건 (협조 · 조달 · 회로/펌웨어 인계). 같은 원장 · 권한 · PC 상태를 쓴다
+        self.handoffs = hd.HandoffService(self)
 
     def close(self) -> None:
         self.store.close()
@@ -593,7 +629,11 @@ class CommitmentService:
 
     def _ingest_text(self, pid: str, kind: str, sid: str, rev: str, text: str, *, occurred: datetime, author: str,
                      origin: str = "rule", events: Optional[list[dict[str, Any]]] = None) -> int:
-        evs = events if events is not None else extract_rules(text, base=occurred, author_email=author)
+        if events is None:
+            evs = extract_rules(text, base=occurred, author_email=author)
+            evs += hd.extract_dep_rules(text, base=occurred, author_email=author)
+        else:
+            evs = events
         n = 0
         for i, ev in enumerate(evs):
             n += int(self.store.add_event(pid, source_kind=kind, source_id=sid, revision=rev, event=ev,
@@ -696,6 +736,7 @@ class CommitmentService:
                 reply_required=c["reply_required"], coverage_note=c["coverage_note"], coverage_asked=coverage_asked,
                 schedule_risk=c["schedule_risk"], missing_info=list(c["missing_info"]),
                 answer_ready=c["answer_ready"], answer_prepared=c["answer_prepared"], pc_online=online,
+                due_changed=c["due_changed"],
                 share_scope_readable=c["share"] != "unknown", visible=visible, evidence=list(c["evidence"])[-6:],
                 version=c["events"], title=""))
         return out
@@ -704,10 +745,48 @@ class CommitmentService:
                       now: Optional[datetime] = None) -> list[tuple[ap.CommitmentFacts, ap.Decision]]:
         now = now or datetime.now(KST)
         out = []
+        prefs, events = self.timing_prefs(user_email), self.store.suggestion_events(user_email)
         for pid in pids:
             for f in self.facts_for_project(pid, user_email, display_name=display_name, now=now):
-                out.append((f, ap.decide(f, user_email, now)))
+                out.append((f, self.decide_commitment(f, user_email, now, prefs=prefs, events=events)))
+            out.extend(self.handoffs.decisions_for(user_email, [pid], display_name=display_name, now=now,
+                                                   prefs=prefs, events=events))
         return out
+
+    # ------------------------------------------------------------ 4.5.0 개인 시점 · 유용성
+    def timing_prefs(self, user_email: str) -> list[pt.TimingPref]:
+        """본인이 켜 둔 상시 지시 중 시점 선호만. 다른 사용자의 지시 · 과제 문장은 읽지 않는다."""
+        store = getattr(self.engine, "proactive_store", None)
+        if not pt.enabled() or not user_email or store is None:
+            return []
+        try:
+            return pt.prefs_from_directives(store.list_directives(user_email, active_only=True))
+        except Exception:  # noqa: BLE001
+            return []
+
+    def personalize(self, d: ap.Decision, user_email: str, now: datetime, *, counterparty: str = "",
+                    due_changed: bool = False, prefs: Optional[list[pt.TimingPref]] = None,
+                    events: Optional[list[dict[str, Any]]] = None) -> ap.Decision:
+        if not pt.enabled() or not d.project_id:
+            return d
+        prefs = self.timing_prefs(user_email) if prefs is None else prefs
+        d = pt.apply_timing(d, prefs, now, counterparty=counterparty, due_changed=due_changed)
+        if d.mode in ("suggest", "ask"):
+            ev = self.store.suggestion_events(user_email) if events is None else events
+            u = pt.usefulness(ev, purpose=d.purpose, audience=d.audience, now=now)
+            d.personal = {**d.personal, "usefulness": u["value"],
+                          "samples": u.get("n_purpose_audience", u.get("n_purpose", u["n_user"]))}
+        return d
+
+    def decide_commitment(self, f: ap.CommitmentFacts, user_email: str, now: datetime, *,
+                          prefs: Optional[list[pt.TimingPref]] = None,
+                          events: Optional[list[dict[str, Any]]] = None) -> ap.Decision:
+        prefs = self.timing_prefs(user_email) if prefs is None else prefs
+        lead = (pt.lead_window_for(prefs, project_id=f.project_id, purpose=f.purpose, counterparty=f.counterparty)
+                if pt.enabled() else ap.LEAD_WINDOW_H)
+        d = ap.decide(f, user_email, now, lead_window_h=lead)
+        return self.personalize(d, user_email, now, counterparty=f.counterparty, due_changed=f.due_changed,
+                                prefs=prefs, events=events)
 
     def commitment_ref(self, pid: str, cid: str) -> Optional[dict[str, Any]]:
         c = fold(self.store.events(pid)).get(cid)
@@ -721,7 +800,7 @@ class CommitmentService:
         now = now or datetime.now(KST)
         out = []
         for f in self.facts_for_project(pid, user_email, display_name=display_name, now=now):
-            d = ap.decide(f, user_email, now)
+            d = self.decide_commitment(f, user_email, now)
             out.append({"commitment_id": f.id, "project_id": pid, "counterparty": f.counterparty, "purpose": f.purpose,
                         "due_at": f.due_at, "cycle": f.cycle, "status": f.status, "owner_is_me": f.owner_is_me,
                         "open_items": f.open_items, "decision": d.to_dict()})
@@ -730,9 +809,11 @@ class CommitmentService:
     def find(self, pid: str, cid: str, user_email: str, *, display_name: str = "", visible: bool = True,
              now: Optional[datetime] = None) -> Optional[tuple[ap.CommitmentFacts, ap.Decision]]:
         now = now or datetime.now(KST)
+        if cid.startswith("hd_"):
+            return self.handoffs.find(pid, cid, user_email, display_name=display_name, visible=visible, now=now)
         for f in self.facts_for_project(pid, user_email, display_name=display_name, visible=visible, now=now):
             if f.id == cid:
-                return f, ap.decide(f, user_email, now)
+                return f, self.decide_commitment(f, user_email, now)
         return None
 
     def check_action(self, pid: str, cid: str, user_email: str, *, visible: bool, action_key: str = "",
@@ -743,7 +824,7 @@ class CommitmentService:
             return 403, None, None, "이 과제를 볼 권한이 없습니다."
         hit = self.find(pid, cid, user_email, display_name=display_name, now=now)
         if hit is None:
-            return 404, None, None, "약속을 찾을 수 없습니다."
+            return 404, None, None, "약속 · 선행 조건을 찾을 수 없습니다."
         f, d = hit
         if action_key and d.action_key != action_key:
             return 409, f, d, "다른 회차의 제안입니다. 새로 고친 뒤 다시 확인해 주세요."

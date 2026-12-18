@@ -28,6 +28,11 @@ from typing import Any, Awaitable, Callable, Optional
 
 from . import action_policy as ap
 from .commitments import build_extract_prompt, mail_candidate_plan
+from .personal_timing import PRIOR_MEAN
+
+
+def pt_prior() -> float:
+    return PRIOR_MEAN
 
 log = logging.getLogger("rdax.proactive")
 
@@ -649,10 +654,16 @@ class ProactiveEngine:
         return out
 
     MAIL_ACTIONS = ("draft_progress", "resume_draft", "prepare_schedule_notice", "prepare_clarification",
-                    "prepare_delay_update", "draft_answer")
+                    "prepare_delay_update", "draft_answer", "draft_sample_inquiry")
     CTA = {"draft_progress": "초안 만들기", "resume_draft": "초안 이어서 보기", "prepare_schedule_notice": "안내 초안 검토",
            "prepare_clarification": "질문 초안 만들기", "prepare_delay_update": "일정 안내 초안", "draft_answer": "답변 초안 만들기",
-           "review_correction": "정정 내용 열기", "confirm_coverage": "확인하기"}
+           "review_correction": "정정 내용 열기", "confirm_coverage": "확인하기",
+           # 4.4.0 선행 조건: 협조는 기존 협조 요청 화면, 나머지는 과제 계획 화면에서 이어서 한다
+           "draft_sample_inquiry": "문의 초안 만들기", "check_stock": "수량 입력", "confirm_power_policy": "정책 확인",
+           "prepare_collab": "협조 요청 준비", "follow_up_dependency": "요청 스레드 열기",
+           "negotiate_dependency": "조율안 보기", "review_fit": "대조 검토 열기", "confirm_version": "버전 확인",
+           "mitigate_delay": "대응안 보기", "prepare_hw_contract": "차이표 준비", "prepare_mock_tests": "모의 시험표 준비",
+           "review_fw_delta": "변경 영향 보기", "review_conflict": "충돌 내용 보기"}
 
     def commitment_candidate(self, f: Any, d: Any, names: dict[str, str], now: datetime) -> dict[str, Any]:
         pname = names.get(f.project_id, "과제")
@@ -661,13 +672,15 @@ class ProactiveEngine:
         due_days = None if hl is None else int(math.floor(hl / 24.0))
         info = {"decision": d.mode, "action": d.action, "commitment_id": f.id, "action_key": d.action_key,
                 "state_version": d.state_version, "options": d.options, "preview": d.preview, "forbid": d.forbid,
-                "due_at": d.due_at, "basis": d.basis, "cycle": f.cycle}
+                "due_at": d.due_at, "basis": d.basis, "cycle": f.cycle,
+                # 4.5.0 '왜 이런 추천?': 적용된 개인 선호(지시 ID · 문장 · 효과)와 유용성 추정. 원문 없음
+                "personal": dict(getattr(d, "personal", {}) or {})}
         if d.action in self.MAIL_ACTIONS:
             kind = "open_mail_draft"
             payload = {"context_type": "commitment", "context_id": f"{f.id}#{f.cycle}", "project_id": f.project_id,
                        "commitment_id": f.id, "action_key": d.action_key, "state_version": d.state_version,
                        "reuse_existing": True, "instruction": ""}
-        elif d.action == "confirm_coverage":
+        elif d.mode == "ask":
             kind = "answer_commitment"
             payload = {"project_id": f.project_id, "commitment_id": f.id, "action_key": d.action_key,
                        "state_version": d.state_version, "options": list(d.options)}
@@ -679,10 +692,13 @@ class ProactiveEngine:
             "key": f"cm:{d.action_key}:{d.action}", "type": f"commit_{d.action}", "title": title[:90],
             "reason": d.why_now, "cta_label": self.CTA.get(d.action, "열기"), "action_kind": kind,
             "needs_mail": kind == "open_mail_draft", "payload": payload, "project_id": f.project_id,
-            "badge": "확인 필요" if d.mode == "ask" else "고객 약속", "route_affinity": ("home", "project"),
+            "badge": "확인 필요" if d.mode == "ask" else ("선행 조건" if str(f.id).startswith("hd_") else "고객 약속"),
+            "route_affinity": ("home", "project"),
             "tab_affinity": ("plan",), "due_days": due_days, "gate": "", "bottleneck": "",
-            "match_text": f"{pname} {who}".lower(), "score": 100.0, "weight": 1.0, "directive_matched": False,
-            "directive_text": "", "_parts": {"A": 1.0}, "commitment": info, "_due": f.due_at or "9999",
+            "match_text": f"{pname} {who}".lower(), "score": 100.0, "weight": 1.0,
+            "directive_matched": bool(info["personal"].get("applied")),
+            "directive_text": "; ".join(a.get("text", "") for a in info["personal"].get("applied") or [])[:120],
+            "_parts": {"A": 1.0}, "commitment": info, "_due": f.due_at or "9999",
         }
 
     def merge_commitments(self, u: UserCtx, decisions: list[Any], top: list[dict[str, Any]], names: dict[str, str],
@@ -701,7 +717,12 @@ class ProactiveEngine:
             if svc is not None and svc.store.snoozed(u.email, d.action_key, d.state_version):
                 continue
             cm.append(c)
-        cm.sort(key=lambda c: (0 if c["commitment"]["decision"] == "ask" else 1, c["_due"]))
+        # 같은 구간(질문 우선 → 기한 구간) 안에서만 개인 유용성 추정으로 정렬한다 (4.5.0). 기한 구간을 넘어 앞서지 않는다
+        def band(c: dict[str, Any]) -> int:
+            hl = ap.hours_left(c["commitment"].get("due_at"), now)
+            return 3 if hl is None else (0 if hl <= 24 else (1 if hl <= 72 else 2))
+        cm.sort(key=lambda c: (0 if c["commitment"]["decision"] == "ask" else 1, band(c),
+                               -float(c["commitment"]["personal"].get("usefulness", pt_prior())), c["_due"]))
         return (cm + top)[:n] if cm else top
 
     def state_extra(self, u: UserCtx, cur: dict[str, Any], decisions: list[Any], names: dict[str, str],
