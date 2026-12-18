@@ -3,6 +3,7 @@
 Layer 2 — 토큰 0원 · DB 사실 기반
   후보 13종을 만들고 (모든 과제 후보는 호출자의 visible(pid) 로 RBAC 필터)
   S = 100 × (wF·F_focus + wP·P_pattern + wR·R_remaining) × M_directive × D_fatigue 로 점수를 매긴 뒤
+  (Engine 4.2.0: P 의 반응률은 감쇠 Beta + Bayes-UCB, Markov 전이는 반감기 30일, D 는 노출 수에 따라 완만히 감소)
   MMR-lite(같은 action_kind 두 번째부터 ×0.75)로 상위 목록을 고른다.
   가중치 4:3:2 는 개발자 전용 상수다 (환경변수로만 미세 조정 · 사용자 화면에 노출하지 않음).
 
@@ -28,6 +29,36 @@ from typing import Any, Awaitable, Callable, Optional
 log = logging.getLogger("rdax.proactive")
 
 KST = timezone(timedelta(hours=9))
+
+
+def _explore_kappa() -> float:
+    """Bayes-UCB 탐색 계수 κ (기본 0.5, 0~2). 0 이면 감쇠 Beta 평균만 쓴다."""
+    try:
+        return min(2.0, max(0.0, float(os.environ.get("RDAX_PROACTIVE_EXPLORE", "0.5"))))
+    except ValueError:
+        return 0.5
+
+
+def bayes_ucb(executed: float, dismissed: float, kappa: float = 0.5) -> float:
+    """Beta(1+실행, 1+무시) 사후 평균 + κ·표준편차 (Kaufmann 외 2012, Bayes-UCB 근사). 0~1 로 자른다.
+
+    반응이 적은 유형은 표준편차가 커서 조금 더 노출되고, 반응이 쌓이면 평균으로 수렴한다.
+    실행/무시 수는 반감기 21일로 감쇠한 실수 값이다 (ProactiveStore.feedback_stats).
+    """
+    a = 1.0 + max(0.0, float(executed))
+    b = 1.0 + max(0.0, float(dismissed))
+    n = a + b
+    mean = a / n
+    std = math.sqrt(a * b / (n * n * (n + 1.0)))
+    return min(1.0, max(0.0, mean + kappa * std))
+
+
+def fatigue(impressions: int) -> float:
+    """노출 피로 D. 2회까지 1.0, 3회 0.55, 이후 1회마다 ×0.85, 하한 0.35 (LinkedIn impression discounting, KDD 2014)."""
+    n = int(impressions or 0)
+    if n < 3:
+        return 1.0
+    return max(0.35, 0.55 * (0.85 ** (n - 3)))
 
 
 def _weights() -> tuple[float, float, float]:
@@ -464,7 +495,8 @@ class ProactiveEngine:
         d_curve = 0.05 if dwell_s < 3.0 else 1.0 - math.exp(-dwell_s / 25.0)
         from_state = f"{route}:{tab or 'main'}"
         markov = self.store.transition_probs(u.email, from_state, [c["type"] for c in candidates]) if u.email else {}
-        fb = self.store.feedback_counts(u.email) if u.email else {}
+        fb = self.store.feedback_stats(u.email) if u.email else {}
+        kappa = _explore_kappa()
         profiles = getattr(self.engine, "work_profiles", None)
         try:
             directives = self.store.list_directives(u.email) if u.email else []
@@ -488,8 +520,8 @@ class ProactiveEngine:
             f_focus = 0.45 * a_view + 0.30 * d_curve + 0.25 * e_recent
             # P_pattern
             p_markov = markov.get(c["type"], 0.0)
-            cnt = fb.get(c["type"], {"executed": 0, "dismissed": 0})
-            bayes = (cnt["executed"] + 1) / (cnt["executed"] + cnt["dismissed"] + 2)
+            cnt = fb.get(c["type"], {"executed": 0.0, "dismissed": 0.0})
+            bayes = bayes_ucb(cnt["executed"], cnt["dismissed"], kappa)
             weight = profiles.action_weight(u.email, c["type"]) if (profiles is not None and u.email) else 1.0
             w_ctr = 0.85 * bayes + 0.15 * min(1.0, max(0.0, weight / 2.0))
             h_rhythm = self.rhythm(c, now)
@@ -511,7 +543,7 @@ class ProactiveEngine:
                 if m > m_dir:
                     m_dir, matched = m, d["raw_text"]
             # D_fatigue
-            d_fat = 0.55 if self.store.impressions(u.email, c["key"]) >= 3 else 1.0
+            d_fat = fatigue(self.store.impressions(u.email, c["key"]))
             score = 100.0 * (W_FOCUS * f_focus + W_PATTERN * p_pattern + W_REMAINING * r_remaining) * m_dir * d_fat
             scored.append({**c, "score": round(score, 2), "weight": round(weight, 2), "directive_matched": bool(matched),
                            "directive_text": matched,

@@ -1,5 +1,11 @@
 # RD-AX Engine 변경 이력
 
+## 4.2.0 · Claude Code · ef3d1aa 기반 · claude/v420-engine-ranking-dag
+
+[검색 융합 · 제안 랭커 감쇠 · 즉시 실행 DAG 스케줄링](adr/023-ranking-retrieval-dag-scheduling.md). 지식창고는 벡터 순위와 한국어 2-gram BM25 순위를 RRF로 합치고 문서당 2개를 먼저 채운다. 질의 확장은 1시간 캐시한다. 코파일럿 작업공간 검색은 출처별 BM25 순위를 가중 RRF로 합친다. 능동형 제안 반응률은 반감기 21일 감쇠 Beta + Bayes-UCB, Markov 전이는 반감기 30일, 노출 피로는 3회 0.55 이후 완만히 하한 0.35까지 낮춘다. 엔진은 선행 단계가 끝나는 즉시 후속 단계를 띄우며 `RDAX_ENGINE_SCHEDULER=layered` 로 예전 방식을 쓸 수 있다.
+
+Platform 4.2.0 · Connect 0.10.5 유지(대시보드·Connect 변경 없음, Connect 재배포 불필요). 공용 API 호출 증가 없음. 전체 pytest 와 dashboard build 결과는 DEVELOPMENT_STATUS 에 적는다. 병합과 배포는 미실시.
+
 ## 4.1.0 · Codex · e41d04d 기반 · codex/ax-workflow
 
 [심층리서치 후 기술 확정](adr/021-research-design.md)으로 팀 공개 연구와 확정 조건을 회로·충전 보호·MCU 설계, 펌웨어, 검증 계획에 전달한다. 진행 과제와 권한, 검토 대기 여부를 확인한다. 기존 공식 일정과 제작·시험 승인은 유지한다.

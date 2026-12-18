@@ -79,7 +79,8 @@ def api(settings):
 # ------------------------------------------------------------------ 1. 버전 경계
 def test_version_boundaries():
     v = tomllib.loads((ROOT / "core" / "versions.toml").read_text(encoding="utf-8"))
-    assert v == {"platform": "4.2.0", "engine": "4.1.0", "connect": "0.10.5"}
+    assert v["platform"] == "4.2.0" and v["connect"] == "0.10.5"
+    assert tuple(map(int, v["engine"].split("."))) >= (4, 1, 0)  # Engine 은 이후 판에서 독립적으로 오를 수 있다
     assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == "4.2.0"
     assert json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))["version"] == "4.2.0"
 

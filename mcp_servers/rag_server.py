@@ -16,6 +16,7 @@ import math
 import random
 import re
 import sys
+import time
 import uuid
 from pathlib import Path
 from typing import Any, Optional
@@ -30,6 +31,7 @@ from core.mcp_response import guarded  # noqa: E402
 from core.config import PROJECT_ROOT, Settings, load_settings  # noqa: E402
 from core.llm_clients import LLMClientProtocol  # noqa: E402
 from core.ops_store import rag_doc_id  # noqa: E402
+from core.retrieval import bm25_scores, diverse_top, query_coverage, rrf_fuse  # noqa: E402
 
 log = logging.getLogger("rdax.rag")
 
@@ -338,14 +340,9 @@ def chunk_text(text: str, size: int = CHUNK_CHARS, overlap: int = CHUNK_OVERLAP)
     return chunks
 
 
-def _lexical_overlap_score(query: str, text: str) -> float:
-    """질의 핵심 토큰(한글 2자+, 영문·숫자·단위 토큰)과 청크 본문의 어휘 일치율 [0.0 ~ 1.0]."""
-    tokens = {t.lower() for t in re.findall(r"[0-9A-Za-z가-힣_.\-]{2,}", query or "")}
-    if not tokens:
-        return 0.0
-    low = (text or "").lower()
-    matched = sum(1 for tok in tokens if tok in low)
-    return matched / len(tokens)
+EXPAND_CACHE_TTL_S = 3600.0
+EXPAND_CACHE_MAX = 256
+RRF_TABLE_K = 60
 
 
 # ======================================================================= 서비스
@@ -360,6 +357,8 @@ class RagService:
         self._qdrant: Any = None
         self._lock = asyncio.Lock()
         self._catalog: Any = None
+        # Engine 4.2.0: 검색어 확장 결과 캐시 (같은 질의 반복 시 배경 모델 재호출 생략) — 질의 → (만료 시각, 확장 결과)
+        self._expand_cache: dict[str, tuple[float, str]] = {}
 
     @property
     def catalog(self) -> Any:
@@ -528,14 +527,23 @@ class RagService:
         gen_text = getattr(self.llm, "generate_text", None)
         if gen_text is None:
             return q
+        now = time.monotonic()
+        hit = self._expand_cache.get(q)
+        if hit and hit[0] > now:
+            return hit[1]
         try:
             provider, model = self.settings.resolve_background()
             expanded, _ = await gen_text(provider, model, RAG_QUERY_EXPAND_PROMPT, q)
             clean = " ".join(str(expanded or "").splitlines()).strip()
-            return f"{q} {clean[:160]}".strip() if clean else q
+            result = f"{q} {clean[:160]}".strip() if clean else q
         except Exception as exc:  # noqa: BLE001
             log.debug("RAG 검색어 LLM 확장 생략: %s", exc)
-            return q
+            return q  # 실패는 캐시하지 않는다 (일시 장애 뒤 다시 시도)
+        if len(self._expand_cache) >= EXPAND_CACHE_MAX:
+            for k, _v in sorted(self._expand_cache.items(), key=lambda kv: kv[1][0])[:EXPAND_CACHE_MAX // 4]:
+                self._expand_cache.pop(k, None)
+        self._expand_cache[q] = (now + EXPAND_CACHE_TTL_S, result)
+        return result
 
     async def search_knowledge(self, query: str, project_id: str, tiers: Optional[list[str]] = None,
                                domain: Optional[str] = None, top_k: int = 5,
@@ -587,7 +595,7 @@ class RagService:
             self.qdrant.query_points, name, query=vec, limit=candidate_pool,
             query_filter=models.Filter(must=must, should=should, must_not=must_not or None), with_payload=True,
         )
-        candidates: list[tuple[float, str, dict[str, Any]]] = []
+        rows: list[dict[str, Any]] = []
         for pt in res.points:
             p = pt.payload or {}
             doc_id = rag_doc_id(p.get("tier", ""), p.get("project_id", ""), p.get("domain", ""), p.get("source_file", ""))
@@ -595,23 +603,35 @@ class RagService:
                 continue
             body_text = str(p.get("text", ""))
             vec_score = float(pt.score)
-            lex_score = _lexical_overlap_score(expanded_query, f"{p.get('source_file', '')}\n{body_text}")
-            # 하이브리드 점수: 벡터 코사인 유사도(80%) + 핵심 공학 용어·수치 일치도(20%) + 표 포함 가산점
+            lex_text = f"{p.get('source_file', '')}\n{body_text}"
+            lex_score = query_coverage(expanded_query, lex_text)
             table_bonus = 0.03 if "|---" in body_text else 0.0
+            # score 는 종전과 같은 척도(벡터 80% + 어휘 일치 20% + 표 가산)로 유지해 화면 · 프롬프트 표시를 바꾸지 않는다
             hybrid_score = round(vec_score * 0.8 + lex_score * 0.2 + table_bonus, 4)
-            candidates.append((hybrid_score, doc_id, {
+            rows.append({
                 "text": body_text, "source_file": p.get("source_file", ""), "page_no": p.get("page_no", 0),
-                "score": hybrid_score, "vector_score": round(vec_score, 4),
+                "score": hybrid_score, "vector_score": round(vec_score, 4), "lexical_score": round(lex_score, 4),
                 "image_path": p.get("image_path", ""),
                 "figure_paths": list(p.get("figure_paths") or []),
                 "tier": p.get("tier", ""), "domain": p.get("domain", ""), "doc_id": doc_id,
-                "is_test": bool(p.get("is_test")),
-            }))
-        candidates.sort(key=lambda item: item[0], reverse=True)
+                "is_test": bool(p.get("is_test")), "_lex_text": lex_text, "_table": table_bonus > 0,
+            })
+        # Engine 4.2.0: 벡터 순위와 BM25(음절 2-gram) 순위를 RRF 로 융합 (Cormack 2009 · Anthropic Contextual Retrieval 2024)
+        bm25 = bm25_scores(expanded_query, [r["_lex_text"] for r in rows])
+        vec_rank = sorted(range(len(rows)), key=lambda i: (-rows[i]["vector_score"], i))
+        lex_rank = [i for i in sorted(range(len(rows)), key=lambda i: (-bm25[i], i)) if bm25[i] > 0]
+        fused = rrf_fuse([(vec_rank, 1.0), (lex_rank, 1.0)])
+        for i, r in enumerate(rows):
+            # 표 포함 청크는 순위 반 칸 정도의 소폭 가산 (동점 해소 수준)
+            r["rrf_score"] = round(fused.get(i, 0.0) + (0.5 / (RRF_TABLE_K + 1) if r.pop("_table") else 0.0), 6)
+            r.pop("_lex_text", None)
+        order = sorted(range(len(rows)), key=lambda i: (-rows[i]["rrf_score"], -rows[i]["vector_score"], i))
+        # 문서당 2청크까지 먼저 채우고 남는 자리는 나머지로 채운다 (결과 개수는 종전과 같음)
+        picked = diverse_top([rows[i] for i in order], limit, lambda r: r["doc_id"], per_group=2)
         out = []
         hits: set[str] = set()
-        for _sc, doc_id, row in candidates[:limit]:
-            hits.add(doc_id)
+        for row in picked:
+            hits.add(row["doc_id"])
             out.append(row)
         try:  # v0.6: 검색 히트 수 (RAG 맵에서 자주 쓰이는 문서 확인)
             await asyncio.to_thread(self.catalog.add_rag_hits, hits)

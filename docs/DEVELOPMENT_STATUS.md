@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Engine 4.2.0 · Claude Code · ef3d1aa 기반 · claude/v420-engine-ranking-dag
+
+[검색 융합 · 제안 랭커 감쇠 · 즉시 실행 DAG](adr/023-ranking-retrieval-dag-scheduling.md). 지식창고는 벡터 순위와 한국어 2-gram BM25 순위를 RRF로 합치고 문서당 2개를 먼저 채운다(결과 수 불변), 질의 확장은 1시간 캐시. 작업공간 검색은 출처별 BM25 가중 RRF. 제안 반응률은 반감기 21일 감쇠 Beta + Bayes-UCB, 전이는 반감기 30일, 피로는 3회 0.55 후 ×0.85(하한 0.35). 엔진은 선행 단계 완료 즉시 후속 단계를 띄운다(`RDAX_ENGINE_SCHEDULER=layered` 로 예전 방식).
+
+변경 범위: 새 `core/retrieval.py`, `rag_server.py`(`lexical_score` · `rrf_score` 추가, `score` · `vector_score` 유지), `copilot.py`, `proactive_store.py`, `proactive_engine.py`, `engine.py`. DB 구조 · Platform 4.2.0 · Connect 0.10.5 유지(Connect 재배포 불필요). 재순위화 · 재색인 · 학습형 순위는 비용 · 자료 부족으로 보류.
+
+자동: 새 `tests/test_engine_420_ranking_dag.py` 17건, 전체 pytest 통과, dashboard `npm ci` · `npm run build`(dist 변경 없음, LF). 실제 모델 · Slack · 메일 호출 없음. 미검증: 실제 자료의 검색 품질, 실제 과제의 대기 시간 단축, 개인 PC 단계 혼합 계획의 순서 체감. 다음 행동: 배포 후 /health Engine 4.2.0 확인, 대표 질의 검색 비교.
+
 ## 4.2.0 · Claude Code · cc83c9c 기반 · claude/v42-proactive-copilot
 
 [능동형 코파일럿](adr/022-proactive-copilot.md)을 3계층으로 구현했다. L1은 화면 체류·클릭 횟수·상시 관심 지시(`user_watch_directives`)를 메타데이터만 기록한다. L2는 집중도·패턴·잔여 긴급도 4:3:2 결정론 점수, 지시 가중, 피로 감쇠, 동종 제안 감점으로 즉시 순위를 낸다. L3는 개인 PC Connect가 유휴일 때만 경량 모델(Claude haiku·low, Codex 경량 카탈로그 또는 최저 effort)로 판단하고, 결과를 600초 캐시한 뒤 본인 WS(`copilot_proactive`)로만 보낸다. 팀 공용 API는 호출하지 않는다(기존 `next-actions` 문구 다듬기 호출도 제거).

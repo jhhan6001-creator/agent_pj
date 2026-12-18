@@ -45,6 +45,28 @@ _STOP = frozenset({
 })
 
 
+TRANSITION_HALF_LIFE_S = 30 * 86400.0   # Engine 4.2.0 · Markov 전이 반감기 30일
+FEEDBACK_HALF_LIFE_DAYS = 21.0           # Engine 4.2.0 · 실행/무시 반응 반감기 21일
+
+
+def _decay(age_s: float, half_life_s: float) -> float:
+    """2^(−age/반감기). 미래 시각(시계 오차)은 감쇠 없이 1.0."""
+    if half_life_s <= 0:
+        return 1.0
+    return 0.5 ** (max(0.0, float(age_s)) / half_life_s)
+
+
+def _iso_ts(v: Any, default: float) -> float:
+    """ISO 8601 문자열 → epoch 초. 읽을 수 없으면 default (= 감쇠 없음)."""
+    try:
+        dt = datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    except (TypeError, ValueError):
+        return default
+
+
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -273,6 +295,11 @@ class ProactiveStore:
 
     # ------------------------------------------------------------ Markov 전이
     def record_transition(self, email: str, from_state: str, to_action: str) -> bool:
+        """전이 1회 기록. Engine 4.2.0 부터 지수 감쇠 누적: count = 이전 count × 2^(−Δ/반감기) + 1 (반감기 30일).
+
+        오래된 습관이 최근 습관을 영원히 누르지 않도록 하는 sliding-window 류 비정상(non-stationary) 대응이다.
+        count 열은 실수 값을 그대로 보관한다 (SQLite 형 친화성상 INTEGER 열에도 REAL 이 저장된다).
+        """
         em = self._em(email)
         fs = (from_state or "").strip().lower()
         ta = (to_action or "").strip().lower()
@@ -281,39 +308,63 @@ class ProactiveStore:
         route, tab = fs.split(":", 1)
         if route not in ROUTES or (tab not in TABS and tab != "main"):
             return False
-        self._exec(
-            "INSERT INTO user_transition_matrix(email, from_state, to_action, count, last_at) VALUES (?,?,?,1,?) "
-            "ON CONFLICT(email, from_state, to_action) DO UPDATE SET count = count + 1, last_at = excluded.last_at",
-            (em, fs, ta, now_iso()))
+        now_s = time.time()
+        with self._lock:
+            row = self._one("SELECT count, last_at FROM user_transition_matrix WHERE email=? AND from_state=? AND to_action=?",
+                            (em, fs, ta))
+            prev = 0.0
+            if row:
+                prev = float(row["count"] or 0) * _decay(now_s - _iso_ts(row["last_at"], now_s), TRANSITION_HALF_LIFE_S)
+            self._exec(
+                "INSERT INTO user_transition_matrix(email, from_state, to_action, count, last_at) VALUES (?,?,?,?,?) "
+                "ON CONFLICT(email, from_state, to_action) DO UPDATE SET count = excluded.count, last_at = excluded.last_at",
+                (em, fs, ta, round(prev + 1.0, 6), now_iso()))
         return True
 
     def transition_probs(self, email: str, from_state: str, candidate_types: Iterable[str],
                          alpha: float = 0.5) -> dict[str, float]:
-        """P(type | from_state) = (count + α) / (Σcount + α·K) — 후보 유형 K개 위에서 Laplace 평활."""
+        """P(type | from_state) = (c + α) / (Σc + α·K) — c 는 지금 시각까지 감쇠한 전이 수, 후보 유형 K개 위 Laplace 평활."""
         types = list(dict.fromkeys(t for t in candidate_types if t))
         if not types:
             return {}
-        rows = self._rows("SELECT to_action, count FROM user_transition_matrix WHERE email=? AND from_state=?",
+        rows = self._rows("SELECT to_action, count, last_at FROM user_transition_matrix WHERE email=? AND from_state=?",
                           (self._em(email), (from_state or "").lower()))
-        counts = {r["to_action"]: int(r["count"]) for r in rows}
-        total = sum(counts.get(t, 0) for t in types)
+        now_s = time.time()
+        counts = {r["to_action"]: float(r["count"] or 0) * _decay(now_s - _iso_ts(r["last_at"], now_s), TRANSITION_HALF_LIFE_S)
+                  for r in rows}
+        total = sum(counts.get(t, 0.0) for t in types)
         denom = total + alpha * len(types)
-        return {t: (counts.get(t, 0) + alpha) / denom for t in types}
+        return {t: (counts.get(t, 0.0) + alpha) / denom for t in types}
 
     def feedback_counts(self, email: str) -> dict[str, dict[str, int]]:
-        """suggestion_feedback(업무 성향 메모리) 의 본인 유형별 실행 · 무시 횟수 (90일)."""
+        """suggestion_feedback(업무 성향 메모리) 의 본인 유형별 실행 · 무시 횟수 (90일, 감쇠 없음 · 호환용)."""
+        out: dict[str, dict[str, int]] = {}
+        for t, v in self._feedback_rows(email).items():
+            out[t] = {"executed": len(v["executed"]), "dismissed": len(v["dismissed"])}
+        return out
+
+    def feedback_stats(self, email: str, half_life_days: float = FEEDBACK_HALF_LIFE_DAYS) -> dict[str, dict[str, float]]:
+        """유형별 감쇠 가중 실행 · 무시 수 (90일 창, 반감기 21일). 최근 반응일수록 Beta 사후분포에 크게 반영된다."""
+        now_s = time.time()
+        hl = max(1.0, float(half_life_days)) * 86400.0
+        out: dict[str, dict[str, float]] = {}
+        for t, v in self._feedback_rows(email).items():
+            out[t] = {k: sum(_decay(now_s - ts, hl) for ts in v[k]) for k in ("executed", "dismissed")}
+        return out
+
+    def _feedback_rows(self, email: str) -> dict[str, dict[str, list[float]]]:
         cut = (datetime.now(timezone.utc) - timedelta(days=90)).isoformat()
         try:
             rows = self._rows(
-                "SELECT suggestion_type, outcome, COUNT(*) AS n FROM suggestion_feedback "
-                "WHERE lower(user_email)=? AND created_at >= ? GROUP BY suggestion_type, outcome",
+                "SELECT suggestion_type, outcome, created_at FROM suggestion_feedback "
+                "WHERE lower(user_email)=? AND created_at >= ? AND outcome IN ('executed','dismissed')",
                 (self._em(email), cut))
         except Exception:  # noqa: BLE001 - 표가 아직 없으면 빈 기록
             return {}
-        out: dict[str, dict[str, int]] = defaultdict(lambda: {"executed": 0, "dismissed": 0})
+        now_s = time.time()
+        out: dict[str, dict[str, list[float]]] = defaultdict(lambda: {"executed": [], "dismissed": []})
         for r in rows:
-            if r["outcome"] in ("executed", "dismissed"):
-                out[r["suggestion_type"]][r["outcome"]] = int(r["n"])
+            out[r["suggestion_type"]][r["outcome"]].append(_iso_ts(r["created_at"], now_s))
         return dict(out)
 
     # ------------------------------------------------------------ 상시 지시
