@@ -1,5 +1,11 @@
 # RD-AX 개발 현황과 인수인계
 
+## Core PR 5 · Claude Code · 2230652 기반 · claude/core-pr5-context-packer
+
+[토큰 예산 맥락 패커 · 실행 캐시 · 2-Strike 차단](adr/031-core-pr5-context-packer.md). 새 `core/context_packer.py`, `agents/registry.py` 프롬프트 조립 교체, `core/engine.py` 2-Strike, `core/llm_clients.py`·`core/telemetry.py` 토큰 출처, `core/benchmark_harness.py` Core 벤치마크. 설정 `CONTEXT_BUDGET_TOKENS`(기본 20000), `EXECUTION_CACHE`, `TWO_STRIKE_BREAKER`. 판본 유지.
+
+자동: `tests/test_core_pr5_context_packer.py` 22건(U01, 벤치마크 6건 포함), 전체 pytest 672건 통과(3.2.0 데스크 시험 포함). 대시보드 변경 없음(build 불필요). 벤치마크(휴리스틱 tokenizer): 안전 위반률 77.78 % → 0 %, F1 중앙값 0.571 → 0.929, Wilcoxon p = 1.5e-05. 미검증: 실제 tokenizer 계수, 실제 과제의 캐시 적중률, 과제 분할안 실제 분기. 알려진 한계: 온톨로지를 갱신하는 에이전트(hw_eng 등)는 실행마다 입력이 바뀌어 캐시가 적중하지 않는다. `project_memory` 3,500자 상한은 남아 있다. 다음 행동: 운영 기록에서 `token_source`·`cache_hit` 분포 확인.
+
 ## 코어 PR 4 · 2230652 기반 · claude/core-pr4-figure-pptx
 
 [그림 등록부 · 결정적 감사 · 7단계 검수 · 3-Way 부분 정정 · 대외본 정화](adr/030-core-pr4-figure-first-pptx.md). MCP 도구 `update_presentation_slides` · `refresh_presentation_figures` 추가. 자동: 신규 13건, 전체 pytest 663건(3.2.0 데스크 시험 포함). 프론트엔드 변경 없음(build 생략). 미검증: 팀장 PC 맑은 고딕 실측, PowerPoint 실렌더. 다음 행동: 실제 덱 1건으로 부분 정정 · 대외본 확인.

@@ -303,6 +303,35 @@ class Telemetry:
             "by_project": rows(by_project),
         }
 
+    def token_source_summary(self, days: int = 30) -> dict[str, Any]:
+        """Core PR 5: 토큰 출처별 분리 집계. actual(제공사 사용량) · estimated(Connect 등 로컬 추정) ·
+        unavailable(사용량 정보 없음) · cache_hit(캐시 재사용, 호출 0회)를 섞지 않는다. 추정치는 비용에 넣지 않는다."""
+        since = (_now() - timedelta(days=days)).isoformat()
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT COALESCE(json_extract(data_json, '$.token_source'), '') AS src, "
+                "COALESCE(json_extract(data_json, '$.cache_hit'), 0) AS hit, COUNT(*) AS calls, "
+                "SUM(input_tokens) AS in_tok, SUM(output_tokens) AS out_tok, SUM(cost_usd) AS cost, "
+                "SUM(COALESCE(json_extract(data_json, '$.estimated_input_tokens'), 0)) AS est_in, "
+                "SUM(COALESCE(json_extract(data_json, '$.estimated_output_tokens'), 0)) AS est_out "
+                "FROM execution_events WHERE julianday(created_at) >= julianday(?) "
+                "AND json_extract(data_json, '$.token_source') IS NOT NULL GROUP BY src, hit", (since,)).fetchall()
+        out: dict[str, Any] = {k: {"calls": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0}
+                               for k in ("actual", "estimated", "unavailable", "cache_hit")}
+        for r in rows:
+            key = "cache_hit" if r["hit"] else (r["src"] if r["src"] in out else "unavailable")
+            d = out[key]
+            d["calls"] += int(r["calls"] or 0)
+            if key == "estimated":
+                d["input_tokens"] += int(r["est_in"] or 0) or int(r["in_tok"] or 0)
+                d["output_tokens"] += int(r["est_out"] or 0) or int(r["out_tok"] or 0)
+            else:
+                d["input_tokens"] += int(r["in_tok"] or 0)
+                d["output_tokens"] += int(r["out_tok"] or 0)
+            d["cost_usd"] = round(d["cost_usd"] + float(r["cost"] or 0), 6)
+        out["days"] = days
+        return out
+
     # ------------------------------------------------------------ v0.61: 일일 비용 차단기
     def today_cost_usd(self, billed_to: Optional[str] = "team", agent_id: Optional[str] = None) -> float:
         """이 PC 시각 기준 오늘 0시부터 지금까지 누적 API 비용(USD).

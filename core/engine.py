@@ -26,6 +26,7 @@ from agents.registry import AGENT_SPECS, AgentRunner, deck_path_for, wbs_path_fo
 from .blackboard import Blackboard, safe_name
 from .config import Settings
 from .event_bus import EventBus
+from .context_packer import TwoStrikeBreaker, signature_from_review
 from .llm_clients import (LLMClient, LLMClientProtocol, MockLLMClient, Requester, current_requester, set_requester,
                           system_api_scope, system_scope)
 from .mcp_client import MCPGateway
@@ -757,7 +758,7 @@ class Engine:
             "billed_to": u.get("billed_to") or "team",  # v0.8 BYOK
             # 모의 LLM 은 토큰만 기록하고 비용은 0 (실제 과금 아님)
             **({"cost_usd": 0.0, "model": f"mock:{u.get('model', '')}"} if self.settings.mock_llm and u else {}),
-            "data": {k: v for k, v in data.items() if v not in (None, "", [], {})},
+            "data": {k: v for k, v in {**data, **_token_meta(u)}.items() if v not in (None, "", [], {})},
         })
 
     def _gate_status(self, result: "EngineResult") -> str:
@@ -1831,6 +1832,7 @@ class Engine:
                 "agent_id": o.task.agent_id,
                 "artifact_id": o.artifact.artifact_id if o.artifact else "",
                 "issues": [i.model_dump() for i in (o.review.issues if o.review else [])],
+                **({"advisory_notes": list(o.review.advisory_notes)} if o.review and o.review.advisory_notes else {}),
             }
             for o in outcomes if o.status == "escalated"
         ]
@@ -1954,6 +1956,7 @@ class Engine:
                     previous_content = ""
         task_usage: list[dict[str, Any]] = []
         outcome: _TaskOutcome
+        breaker = TwoStrikeBreaker()  # Core PR 5: 같은 반려 시그니처 연속 2회 → 자동 재작성 중단
         try:
             while True:
                 project = self.bb.get_project(project_id)  # 최신 헌장 반영
@@ -2015,8 +2018,21 @@ class Engine:
                 self.bb.set_artifact_status(artifact.artifact_id, "rejected")
                 artifact.status = "rejected"
                 self.learn_from_review(project_id, run_id, task.agent_id, review.issues)  # v0.62: 학습 루프
+                two_strike = ""
+                if (review.decision == "REJECT" and self.settings.two_strike_breaker
+                        and breaker.record(signature_from_review(task.agent_id, review.issues))):
+                    two_strike = TwoStrikeBreaker.describe(breaker.tripped)  # type: ignore[arg-type]
+                    review.decision = "ESCALATE"
+                    review.advisory_notes.append(
+                        f"2-Strike 차단: 같은 반려 사유({two_strike})가 연속 2회 반복되어 자동 재작성을 중단함. 담당자 판단 필요.")
+                    await self._publish(run_id, project_id, task.agent_id, "escalated",
+                                        f"{name}: 같은 반려 사유 연속 2회 → 자동 재작성 중단", task_id=task.task_id,
+                                        artifact_id=artifact.artifact_id, two_strike=two_strike, retry=retry)
                 if review.decision == "ESCALATE":
-                    await _emit(on_progress, f"⚠️ [{name}] {retry}회 재작성 후에도 반려 → 팀장 판단 요청")
+                    if two_strike:
+                        await _emit(on_progress, f"⛔ [{name}] 같은 반려 사유가 연속 2회 반복 → 자동 재작성 중단, 팀장 판단 요청")
+                    else:
+                        await _emit(on_progress, f"⚠️ [{name}] {retry}회 재작성 후에도 반려 → 팀장 판단 요청")
                     outcome = _TaskOutcome(task, "escalated", artifact, review)
                     break
 
@@ -2029,6 +2045,21 @@ class Engine:
             await self._publish(run_id, project_id, task.agent_id, "failed", str(exc), task_id=task.task_id)
         outcome.usage = task_usage
         return outcome
+
+
+def _token_meta(u: dict[str, Any]) -> dict[str, Any]:
+    """Core PR 5: 토큰 출처(actual/estimated/unavailable) · 추정치 · 캐시 적중 · 컨텍스트 패킹 요약을 이벤트 data 에 남긴다."""
+    if not u:
+        return {}
+    out: dict[str, Any] = {"token_source": u.get("token_source")}
+    for k in ("estimated_input_tokens", "estimated_output_tokens", "tokenizer"):
+        if u.get(k):
+            out[k] = u[k]
+    if u.get("cache_hit"):
+        out["cache_hit"] = True
+    if u.get("context_pack"):
+        out["context_pack"] = u["context_pack"]
+    return out
 
 
 async def _emit(on_progress: ProgressFn, msg: str) -> None:

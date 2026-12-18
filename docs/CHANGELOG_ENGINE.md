@@ -1,5 +1,9 @@
 # RD-AX Engine 변경 이력
 
+## Core PR 5 · Claude Code · 2230652 기반 · claude/core-pr5-context-packer
+
+[토큰 예산 맥락 패커 · 실행 캐시 · 2-Strike 차단](adr/031-core-pr5-context-packer.md). 고정 글자 수 절단을 토큰 예산 2계층 Water-Filling 으로 바꾸고, 동일 조건 재실행은 캐시로 응답하며, 같은 반려 사유 2회 반복 시 팀장 판단으로 넘긴다. 사용량에 `token_source` 를 기록한다. 판본 번호는 올리지 않는다(Engine 4.2.0 유지). 공용 API 호출 증가 없음. 병합과 배포는 미실시.
+
 ## 코어 PR 4 · Claude Code · 2230652 기반 · claude/core-pr4-figure-pptx
 
 [그림 우선 PPTX · 결정적 감사 · 3-Way 부분 정정 · 대외본 정화](adr/030-core-pr4-figure-first-pptx.md). 등록 그림만 슬라이드에 넣고, OOXML 겹침 · TrueType 넘침 · 수치 근거를 0토큰으로 감사하며, 7단계 검수 상태로 오류 · 미실행을 통과로 처리하지 않는다. 수정 요청은 바뀐 장만 갱신하고 수동 편집 장은 보존 + 정정안 장을 덧붙인다. 측정값 정정 시 해당 그래프 장만 다시 그린다.

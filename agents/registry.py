@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 
@@ -17,7 +17,11 @@ from core.fts_index import EVIDENCE_NOTICE, wrap_evidence
 from core.versions import CURRENT
 from core.blackboard import Blackboard, safe_name
 from core.config import Provider, Settings
-from core.llm_clients import LLMClientProtocol
+from core.context_packer import (
+    ContextItem, ExecutionCache, PackResult, TokenCounter, acl_scope_for, cache_key, input_tree_hash, normalize_intent,
+    pack_context, sha256_hex, split_paragraphs,
+)
+from core.llm_clients import LLMClientProtocol, current_requester
 from core.safe_calc import safe_calculate
 from core.schemas import (
     Actor, AgentOutputLLM, Artifact, ArtifactType, CalcRequestLLM, PMOAgentOutputLLM, PPTAgentOutputLLM,
@@ -92,7 +96,6 @@ def _document_text(path: Path, limit: Optional[int] = None) -> str:
 # 실행 전에 RAG 지식창고 검색 결과를 자동 주입하는 에이전트 (명세서 v0.2 6.2)
 # v0.62.1: planner(PRD) 추가 — 리서치가 인용한 PDF 를 PRD 도 같은 근거로 볼 수 있게
 RAG_AGENTS = {"researcher", "strategist", "planner", "hw_eng", "fw_eng", "me_eng"}
-_KNOWLEDGE_CHARS = 1800
 _IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg"}
 
 KnowledgeFn = Callable[[str, str], Awaitable[list[dict[str, Any]]]]
@@ -107,7 +110,58 @@ CALC_AGENTS = {"strategist", "hw_eng", "fw_eng", "me_eng"}
 # v1.0: Nano Banana Pro 컨셉 예상도 생성 대상 에이전트
 CONCEPT_IMAGE_AGENTS = {"me_eng", "hw_eng"}
 _UPSTREAM_EXCERPT_CHARS = 2800
-_UPSTREAM_TOTAL_CHARS = 7500
+# Core PR 5: 지식창고 tier → 근거 권위 가중치 w_auth (회사 승인 자료 > 과제 자료 > 일반 도메인)
+_TIER_AUTH: dict[str, float] = {"company": 1.0, "project": 0.9, "domain": 0.75}
+
+
+def _clip_score(score: Any) -> float:
+    try:
+        v = float(score)
+    except (TypeError, ValueError):
+        return 0.5
+    return max(0.05, min(1.0, v))
+
+
+@dataclass
+class _Block:
+    name: str
+    head: str
+    tail: str
+    seq: int
+    items: list[ContextItem] = field(default_factory=list)
+
+
+@dataclass
+class PackedPrompt:
+    prompt: str
+    pack: PackResult
+    context_parts: list[str]
+    tail_parts: list[str]
+
+
+def _assemble(blocks: list[_Block], pack: PackResult) -> list[str]:
+    """선택된 조각을 블록 단위로 다시 묶는다. 배치: top(Stratum 0 핵심 제약) → middle(유용도 높은 블록 먼저)
+    → end(충돌·금지 규칙, 지시 직전). 블록 안은 원래 읽는 순서를 지킨다."""
+    chosen = {it.item_id for it in pack.selected}
+    out: list[tuple[int, float, int, str]] = []
+    rank = {"top": 0, "middle": 1, "end": 2}
+    for b in blocks:
+        picked = [it for it in b.items if it.item_id in chosen]
+        if not picked:
+            continue
+        body: list[str] = []
+        for it in picked:
+            merged = pack.citations_for(it.item_id)
+            body.append(it.text + (f"\n(동일 내용 근거 병합: {', '.join(merged)})" if merged else ""))
+        dropped = set(pack.dropped)
+        skipped = sum(1 for it in b.items if it.item_id in dropped)
+        if skipped > 0:
+            body.append(f"[토큰 예산으로 {skipped}개 단락 제외 — 제외된 내용은 근거로 단정하지 말 것]")
+        text = "\n".join(x for x in ([b.head] if b.head else []) + body + ([b.tail] if b.tail else []))
+        place = picked[0].placement
+        out.append((rank[place], -max(it.utility for it in picked) if place == "middle" else 0.0, b.seq, text))
+    out.sort(key=lambda t: (t[0], t[1], t[2]))
+    return [t[3] for t in out]
 _PRIORITY_SECTION_HINTS: dict[str, tuple[str, ...]] = {
     "hw_eng": ("계산", "파라미터", "부품", "토폴로지", "회로", "전력", "배터리", "evidence", "근거", "스펙", "비교"),
     "fw_eng": ("블록", "토폴로지", "회로", "계측", "센서", "파라미터", "인터락", "제어", "계산", "kpi"),
@@ -343,92 +397,147 @@ class AgentRunner:
         target_agent_id: str = "",
         previous_content: str = "",
     ) -> str:
-        parts: list[str] = []
+        return self.build_packed_prompt(
+            project, instruction, input_artifacts, fix_instructions, attachments, knowledge, web,
+            target_agent_id=target_agent_id, previous_content=previous_content,
+        ).prompt
+
+    def build_packed_prompt(
+        self,
+        project: ProjectBlackboard,
+        instruction: str,
+        input_artifacts: list[Artifact],
+        fix_instructions: Optional[list[str]] = None,
+        attachments: Optional[list[str]] = None,
+        knowledge: Optional[list[dict[str, Any]]] = None,
+        web: Optional[dict[str, list[dict[str, Any]]]] = None,
+        *,
+        target_agent_id: str = "",
+        previous_content: str = "",
+    ) -> "PackedPrompt":
+        """Core PR 5: 고정 글자 수 절단 대신 토큰 예산 2계층 패커로 근거를 고른다.
+
+        Stratum 0(GPS · 헌장 · 입력 목록 · 그림 화이트리스트 · 충돌 관계)은 자르지 않는다.
+        Stratum 1(이전 산출물 · 상위 발췌 · 지식창고 · 첨부 · 웹 · 기억)은 u/c 밀도 순으로 예산을 채운다."""
+        counter = TokenCounter.shared()
+        blocks: list[_Block] = []
+        items: list[ContextItem] = []
+
+        def block(name: str, head: str, tail: str) -> _Block:
+            b = _Block(name, head, tail, len(blocks))
+            blocks.append(b)
+            return b
+
+        def add(b: _Block, text: str, *, stratum: int, kind: str, w_auth: float = 1.0, dag_hop: int = 0,
+                rel: float = 1.0, citation: str = "", chunk: bool = False) -> None:
+            pieces = split_paragraphs(text, counter=counter) if chunk else [text]
+            for n, piece in enumerate(pieces):
+                if not piece.strip():
+                    continue
+                it = ContextItem(item_id=f"{b.name}#{len(b.items)}", text=piece, kind=kind, stratum=stratum,
+                                 w_auth=w_auth, dag_hop=dag_hop, rel=rel, citation=citation or f"{b.name}#{n}",
+                                 block=b.name, order=len(b.items))
+                b.items.append(it)
+                items.append(it)
+
         if self.plan_gps_fn is not None:
             try:
                 gps = self.plan_gps_fn(project.project_id)
                 if gps:
-                    parts.append(gps)
+                    add(block("gps", "", ""), gps, stratum=0, kind="key_constraint")
             except Exception:  # noqa: BLE001
                 log.debug("과제 계획 GPS 주입 실패(%s)", project.project_id, exc_info=True)
-        parts += [
-            f"<project name=\"{project.project_name}\" phase=\"{project.phase}\" />",
-            "<poc_charter>\n" + project.charter.model_dump_json(indent=1) + "\n</poc_charter>",
-        ]
+        add(block("project", "", ""), f"<project name=\"{project.project_name}\" phase=\"{project.phase}\" />",
+            stratum=0, kind="key_constraint")
+        add(block("charter", "", ""), "<poc_charter>\n" + project.charter.model_dump_json(indent=1) + "\n</poc_charter>",
+            stratum=0, kind="key_constraint")
         # 입력 산출물: 요약 카드 + v1.0 Targeted Context Pack (직군별 핵심 기술 원문 발췌)
         if input_artifacts:
             lines = [
                 f"- {a.artifact_id} ({a.artifact_type}, {a.status}) 원문: {a.content_path}\n  요약: {summary_to_text(a.summary)}"
                 for a in input_artifacts
             ]
-            parts.append("<input_artifacts>\n" + "\n".join(lines) + "\n</input_artifacts>")
-            tech_blocks: list[str] = []
-            budget = _UPSTREAM_TOTAL_CHARS
+            add(block("input_artifacts", "", ""), "<input_artifacts>\n" + "\n".join(lines) + "\n</input_artifacts>",
+                stratum=0, kind="key_constraint")
+            up = block("upstream", "<upstream_technical_context>\n"
+                       "상위 산출물 원문에서 추출한 핵심 기술 근거·표·토폴로지다. 요약 카드만 보지 말고 아래 실제 수치를 반영하라.",
+                       "</upstream_technical_context>")
             for a in input_artifacts:
-                if budget <= 400:
-                    break
                 try:
                     raw = self.bb.read_content(a)
                 except Exception:  # noqa: BLE001
                     raw = ""
-                excerpt = _extract_technical_excerpt(raw, target_agent_id, limit=min(_UPSTREAM_EXCERPT_CHARS, budget))
+                excerpt = _extract_technical_excerpt(raw, target_agent_id, limit=_UPSTREAM_EXCERPT_CHARS)
                 if excerpt:
-                    tech_blocks.append(f"### [{a.artifact_id} · {a.artifact_type}]\n{excerpt}")
-                    budget -= len(excerpt)
-            if tech_blocks:
-                parts.append(
-                    "<upstream_technical_context>\n"
-                    "상위 산출물 원문에서 추출한 핵심 기술 근거·표·토폴로지다. 요약 카드만 보지 말고 아래 실제 수치를 반영하라.\n"
-                    + "\n\n".join(tech_blocks) + "\n</upstream_technical_context>"
-                )
+                    add(up, f"### [{a.artifact_id} · {a.artifact_type}]\n{excerpt}", stratum=1, kind="upstream_excerpt",
+                        w_auth=1.0 if a.status in ("verified", "approved") else 0.7, dag_hop=1, rel=0.9,
+                        citation=a.artifact_id)
         others = {
             t: c for t, c in self.bb.get_verified_summaries(project.project_id).items()
             if t not in {a.artifact_type for a in input_artifacts}
         }
         if others:
-            parts.append("<other_verified_summaries>\n" + "\n".join(
-                f"- {t}: {summary_to_text(c)}" for t, c in others.items()
-            ) + "\n</other_verified_summaries>")
+            ob = block("others", "<other_verified_summaries>", "</other_verified_summaries>")
+            for t, c in others.items():
+                add(ob, f"- {t}: {summary_to_text(c)}", stratum=1, kind="summary", w_auth=0.9, dag_hop=2, rel=0.6,
+                    citation=f"summary:{t}")
+        ont_xml = ""
         if self.memory_fn is not None:
             try:
                 mem_xml, ont_xml = self.memory_fn(project.project_id, instruction)
                 if mem_xml:
-                    parts.append(mem_xml)
-                if ont_xml:
-                    parts.append(ont_xml)
+                    add(block("memory", "", ""), mem_xml, stratum=1, kind="memory", w_auth=0.8, dag_hop=1, rel=0.8)
             except Exception:  # noqa: BLE001
                 log.debug("프로젝트 기억/온톨로지 주입 실패(%s)", project.project_id, exc_info=True)
         if previous_content.strip():
-            parts.append(
-                "<previous_artifact>\n"
-                "이전 버전 산출물 원문이다. 수정 지시가 언급한 부분만 정밀하게 고치고, 문제 없는 기존 구현안과 근거는 유지하라.\n"
-                + previous_content.strip()[:8000] + "\n</previous_artifact>"
-            )
+            pb = block("previous", "<previous_artifact>\n"
+                       "이전 버전 산출물 원문이다. 수정 지시가 언급한 부분만 정밀하게 고치고, 문제 없는 기존 구현안과 근거는 유지하라.",
+                       "</previous_artifact>")
+            add(pb, previous_content.strip(), stratum=1, kind="previous_artifact", w_auth=1.0, dag_hop=0, rel=1.0,
+                chunk=True, citation="previous_artifact")
         if attachments:
-            parts.append("<attachments>\n" + "\n".join(self._attachment_preview(p) for p in attachments) + "\n</attachments>")
+            ab = block("attachments", "<attachments>", "</attachments>")
+            for p in attachments:
+                add(ab, self._attachment_preview(p), stratum=1, kind="attachment", w_auth=0.9, dag_hop=0, rel=0.95,
+                    citation=Path(p).name)
         if target_agent_id == "ppt_builder":
             visual_block = self._visual_assets_block(project.project_id, input_artifacts, attachments)
-            if visual_block:
-                parts.append(visual_block)
+            if visual_block:  # Core PR 4 그림 화이트리스트 — 목록 밖 그림 사용 금지 근거라 자르지 않는다
+                add(block("visual", "", ""), visual_block, stratum=0, kind="key_constraint")
         if knowledge:
             # 코어 PR 2 (K03): 근거 청크는 data_only 로 격리하고 문서 안 지시 · 태그를 이스케이프한다
-            parts.append("<knowledge>\n지식창고에서 찾은 관련 자료다. 인용할 때는 [파일명 p.페이지] 로 출처를 밝혀라.\n"
-                         + EVIDENCE_NOTICE + "\n" + "\n".join(
-                f"- [{k.get('source_file')} p.{k.get('page_no')}] ({k.get('tier')}, score {k.get('score')})\n"
-                + wrap_evidence(str(k.get('text', ''))[:_KNOWLEDGE_CHARS], source=str(k.get('source_file') or ''),
-                                page=k.get('page_no', ''),
-                                extra_attrs={"part_match": k.get("part_match_level") or ""})
-                for k in knowledge if k.get("tier") != "vault"
-            ) + "\n</knowledge>")
+            kb = block("knowledge", "<knowledge>\n지식창고에서 찾은 관련 자료다. 인용할 때는 [파일명 p.페이지] 로 출처를 밝혀라.\n"
+                       + EVIDENCE_NOTICE, "</knowledge>")
+            for k in knowledge:
+                if k.get("tier") == "vault":
+                    continue
+                cite = f"[{k.get('source_file')} p.{k.get('page_no')}]"
+                body = wrap_evidence(str(k.get("text", "")), source=str(k.get("source_file") or ""),
+                                     page=k.get("page_no", ""),
+                                     extra_attrs={"part_match": k.get("part_match_level") or ""})
+                add(kb, f"- {cite} ({k.get('tier')}, score {k.get('score')})\n{body}",
+                    stratum=1, kind="knowledge", w_auth=_TIER_AUTH.get(str(k.get("tier") or "").lower(), 0.7),
+                    dag_hop=1, rel=_clip_score(k.get("score")), citation=cite)
         if web:
-            block = self.web_block(web)
-            if block:
-                parts.append(block)
-        parts.append(f"<instruction>\n{instruction}\n</instruction>")
+            web_text = self.web_block(web)
+            if web_text:
+                add(block("web", "", ""), web_text, stratum=1, kind="web", w_auth=0.4, dag_hop=2, rel=0.7)
+        if ont_xml:
+            # 충돌 관계(CONFLICTS_WITH)가 있으면 Stratum 0 · 지시 직전 배치, 없으면 일반 근거
+            conflict = "CONFLICTS_WITH" in ont_xml
+            add(block("ontology", "", ""), ont_xml, stratum=0 if conflict else 1,
+                kind="conflict" if conflict else "evidence", w_auth=0.9, dag_hop=1, rel=0.85)
+
+        pack = pack_context(items, self.settings.context_budget_tokens, counter=counter)
+        if pack.split_required:
+            log.warning("Stratum 0 근거 %d토큰이 예산 %d토큰의 70%%를 넘음 → 과제 분할 권고 (%d묶음)",
+                        pack.stratum0_tokens, pack.budget_tokens, len(pack.split_plan))
+        parts = _assemble(blocks, pack)
+        tail = [f"<instruction>\n{instruction}\n</instruction>"]
         if fix_instructions:
-            parts.append("<fix_instructions>\n이전 버전이 리뷰에서 반려되었다. 아래 지시를 모두 반영해 다시 작성하라.\n"
-                         + "\n".join(f"- {f}" for f in fix_instructions) + "\n</fix_instructions>")
-        return "\n\n".join(parts)
+            tail.append("<fix_instructions>\n이전 버전이 리뷰에서 반려되었다. 아래 지시를 모두 반영해 다시 작성하라.\n"
+                        + "\n".join(f"- {f}" for f in fix_instructions) + "\n</fix_instructions>")
+        return PackedPrompt("\n\n".join(parts + tail), pack, parts, tail)
 
     # 코어 PR 4: 산출물 key_metrics 그림 → 그림 등록부 종류
     _METRIC_FIGURES = (("schematic_png_path", "schematic", "회로도/블록도"),
@@ -562,6 +671,77 @@ class AgentRunner:
         out_path.write_bytes(img_bytes)
         return out_path, img_usage
 
+    # ------------------------------------------------------------ Core PR 5: 실행 캐시 (U01)
+    def _exec_cache(self) -> Optional[ExecutionCache]:
+        if not self.settings.execution_cache:
+            return None
+        cache = getattr(self, "_cache_obj", None)
+        if cache is None:
+            try:
+                cache = ExecutionCache(self.settings.exec_cache_path)
+            except Exception:  # noqa: BLE001  (캐시 장애가 실행을 막으면 안 됨)
+                log.warning("실행 캐시를 열지 못해 캐시 없이 실행합니다.", exc_info=True)
+                return None
+            self._cache_obj = cache
+        return cache
+
+    def execution_cache_key(self, agent_id: str, provider: str, model: str, system_prompt: str,
+                            packed: "PackedPrompt", schema: type, instruction: str,
+                            attachments: Optional[list[str]] = None) -> tuple[str, str]:
+        """key = SHA256(normalized_intent||input_tree_hash||generator_ver||model_id||prompt_ver||acl_scope)."""
+        files: list[str] = []
+        for a in attachments or []:
+            path = Path(a)
+            try:
+                files.append(f"{path.name}:{sha256_hex(path.read_bytes().hex()) if path.is_file() else 'missing'}")
+            except OSError:
+                files.append(f"{path.name}:unreadable")
+        req = current_requester()
+        scope = acl_scope_for(req.email if req else "", system=bool(req and req.system))
+        key = cache_key(
+            normalized_intent=normalize_intent(instruction),
+            # 지시 원문은 정규화 의도로만 반영 (공백·문장부호 차이는 같은 요청). 수정 지시는 입력으로 포함
+            input_tree_hash=input_tree_hash([agent_id, *packed.context_parts, *packed.tail_parts[1:], *files]),
+            generator_ver=f"{CURRENT.engine_version}+{CURRENT.build}",
+            model_id=f"{provider}:{model}",
+            prompt_ver=sha256_hex(system_prompt, schema.__name__),
+            acl_scope=scope,
+        )
+        return key, scope
+
+    async def _generate_cached(self, agent_id: str, provider: str, model: str, system_prompt: str,
+                               packed: "PackedPrompt", schema: type, instruction: str,
+                               attachments: Optional[list[str]] = None) -> tuple[Any, dict[str, Any]]:
+        cache = self._exec_cache()
+        key = scope = ""
+        if cache is not None:
+            key, scope = self.execution_cache_key(agent_id, provider, model, system_prompt, packed, schema,
+                                                  instruction, attachments)
+            try:
+                hit = cache.get(key, scope)
+            except Exception:  # noqa: BLE001
+                log.warning("실행 캐시 조회 실패", exc_info=True)
+                hit = None
+            if hit is not None:
+                try:
+                    output = schema.model_validate_json(hit["output_json"])
+                except Exception:  # noqa: BLE001  (스키마가 바뀐 옛 항목 → 다시 생성)
+                    output = None
+                if output is not None:
+                    prev = hit.get("usage") or {}
+                    log.info("실행 캐시 적중(%s, %d회째) → LLM 호출 생략", agent_id, hit["hits"])
+                    return output, {"provider": prev.get("provider", provider), "model": prev.get("model", model),
+                                    "input_tokens": 0, "output_tokens": 0, "token_source": "actual",
+                                    "cache_hit": True, "cache_hits": hit["hits"], "billed_to": "team"}
+        output, usage = await self.llm.generate_structured(provider, model, system_prompt, packed.prompt, schema)
+        if cache is not None and key:
+            try:
+                cache.put(key, scope, output.model_dump_json(), agent_id=agent_id, model_id=f"{provider}:{model}",
+                          usage={k: v for k, v in usage.items() if k in ("provider", "model", "token_source")})
+            except Exception:  # noqa: BLE001
+                log.warning("실행 캐시 저장 실패", exc_info=True)
+        return output, {**usage, "cache_hit": False}
+
     async def run(
         self,
         agent_id: str,
@@ -585,7 +765,7 @@ class AgentRunner:
             knowledge, web = await asyncio.gather(
                 self.fetch_knowledge(agent_id, instruction, project.project_id),
                 self.fetch_web(agent_id, project, instruction))
-            user_prompt = self.build_user_prompt(
+            packed = self.build_packed_prompt(
                 project, instruction, input_artifacts or [], fix_instructions,
                 attachments, knowledge, web, target_agent_id=agent_id, previous_content=previous_content,
             )
@@ -595,9 +775,10 @@ class AgentRunner:
                 schema = PPTAgentOutputLLM
             elif agent_id == "pmo_wbs":
                 schema = PMOAgentOutputLLM
-            output, usage = await self.llm.generate_structured(
-                provider, model, self.system_prompt(agent_id), user_prompt, schema
-            )
+            system_prompt = self.system_prompt(agent_id)
+            output, usage = await self._generate_cached(
+                agent_id, provider, model, system_prompt, packed, schema, instruction, attachments)
+            usage = {**usage, "context_pack": packed.pack.summary()}
         report = output.report_markdown
         card = output.summary.to_card()
         if evidence_rows:  # v0.7: 근거 등급 분포를 요약 카드에도 남긴다
