@@ -1,5 +1,11 @@
 # RD-AX 개발 현황과 인수인계
 
+## 코어 PR 2 · Claude Code · 2230652 기반 · claude/core-pr2-ir-vault-rag
+
+[공통 설계 IR · 팀장 전용 자료실 · FTS5 검색](adr/028-core-pr2-ir-vault-rag.md). 새 `core/design_ir.py` · `core/fts_index.py` · `core/reference_vault.py`, 권한 `manage_reference_vault`(팀장 잠금), 관리자 화면 「사내 기준 자료실 (🔒 팀장 전용)」. 버전 표기 변경 없음.
+
+자동: `tests/test_core_pr2_ir_vault_rag.py` 20건(K01~K03 · V01~V03 · 5홉 Early-Cutoff, 합성 자료), 전체 pytest 670건(3.2.0 데스크 시험 포함), dashboard build 통과. 미검증: 실제 IAR 기준 프로젝트 · 회로 PDF 추출, 다중 프로세스 철회 지연. 다음 행동: 실제 자료 1건씩 업로드해 추출 결과 확인.
+
 ## 코어 PR 1 · Claude Code · 2230652 기반 · claude/core-pr1-verdicts
 
 [오류 차단 · 판정기](adr/027-core-pr1-verdicts.md). 회로도 기본 부품 · 합성 배선 · 기본 RF 파라미터 제거(`demo_mode` 격리), Sugiyama 배치 · 12노드 초과 시트 분할, 등록 물리 모델만 그림 생성, `_RDAX_META` 원본 셀 복원, Kleene 판정 · SI 단위 · 엄격 채널 · TP-C 분리. 버전 변경 없음.

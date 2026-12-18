@@ -61,6 +61,8 @@ PERMISSIONS: dict[str, tuple[str, bool, bool]] = {
     "report_bottlenecks": ("병목·지연 보고 등록 · 해소 처리", True, True),
     # Platform 3.1.0: 합의형 과제 계획 (단계 편집 · 의견 · AI 재정리 · 진행 표시). 확정(Lock)은 approve_gates
     "edit_project_plans": ("과제 계획 편집 · 의견 · 진행 표시", True, True),
+    # 코어 PR 2: 팀장 전용 사내 기준 자료실 (팀원은 켤 수 없고 존재도 보이지 않음)
+    "manage_reference_vault": ("사내 기준 자료실(팀장 전용 보안 금고) 업로드 · 열람 · 공개 전환 · 툴체인 관리", True, False),
 }
 DEFAULT_PERMISSIONS: dict[str, dict[str, bool]] = {
     "lead": {k: v[1] for k, v in PERMISSIONS.items()},
@@ -68,7 +70,7 @@ DEFAULT_PERMISSIONS: dict[str, dict[str, bool]] = {
 }
 PERMISSION_LABELS = {k: v[0] for k, v in PERMISSIONS.items()}
 # 팀장이 실수로 관리자 모드를 잃지 않도록 고정
-LOCKED = {("lead", "manage_users_permissions")}
+LOCKED = {("lead", "manage_users_permissions"), ("lead", "manage_reference_vault")}
 
 
 def _read_json(path: Path) -> dict[str, Any]:

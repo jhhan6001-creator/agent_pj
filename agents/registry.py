@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 
+from core.fts_index import EVIDENCE_NOTICE, wrap_evidence
 from core.versions import CURRENT
 from core.blackboard import Blackboard, safe_name
 from core.config import Provider, Settings
@@ -410,10 +411,14 @@ class AgentRunner:
             if visual_block:
                 parts.append(visual_block)
         if knowledge:
-            parts.append("<knowledge>\n지식창고에서 찾은 관련 자료다. 인용할 때는 [파일명 p.페이지] 로 출처를 밝혀라.\n" + "\n".join(
+            # 코어 PR 2 (K03): 근거 청크는 data_only 로 격리하고 문서 안 지시 · 태그를 이스케이프한다
+            parts.append("<knowledge>\n지식창고에서 찾은 관련 자료다. 인용할 때는 [파일명 p.페이지] 로 출처를 밝혀라.\n"
+                         + EVIDENCE_NOTICE + "\n" + "\n".join(
                 f"- [{k.get('source_file')} p.{k.get('page_no')}] ({k.get('tier')}, score {k.get('score')})\n"
-                f"{str(k.get('text', ''))[:_KNOWLEDGE_CHARS]}"
-                for k in knowledge
+                + wrap_evidence(str(k.get('text', ''))[:_KNOWLEDGE_CHARS], source=str(k.get('source_file') or ''),
+                                page=k.get('page_no', ''),
+                                extra_attrs={"part_match": k.get("part_match_level") or ""})
+                for k in knowledge if k.get("tier") != "vault"
             ) + "\n</knowledge>")
         if web:
             block = self.web_block(web)

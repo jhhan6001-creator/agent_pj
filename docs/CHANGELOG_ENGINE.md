@@ -1,5 +1,11 @@
 # RD-AX Engine 변경 이력
 
+## 코어 PR 2 · Claude Code · 2230652 기반 · claude/core-pr2-ir-vault-rag
+
+[공통 설계 IR · 팀장 전용 사내 기준 자료실 · FTS5 하이브리드 검색](adr/028-core-pr2-ir-vault-rag.md). Belnap 4가 속성 병합과 Early-Cutoff 전파, 무제한 홉 영향 경로를 추가했다. 지식창고는 독립 FTS5 색인 · 품번 정규화 · 권위 RRF · 즉시 철회 게이트 · 단일 라이터 · 근거 격리를 갖춘다. 팀장 전용 자료실은 초기 비움, 로컬 추출만 수행, 외부 AI 미전송이다.
+
+버전 표기 변경 없음. 공용 API 호출 증가 없음. 병합과 배포는 미실시.
+
 ## 코어 PR 1 (버전 유지) · Claude Code · 2230652 기반 · claude/core-pr1-verdicts
 
 [오류 차단 · 판정기](adr/027-core-pr1-verdicts.md). 회로도 기본값 · 합성 배선 제거와 무손실 계층 배치 · 시트 분할, 등록형 물리 모델 레지스트리, `_RDAX_META` 시험표 원본 복원, Kleene 판정 · SI 단위 · 엄격 채널 매핑 · TP-C 분리 · Min-Max envelope. 외부 호출 · 공용 API 비용 증가 없음. 병합과 배포는 미실시.
