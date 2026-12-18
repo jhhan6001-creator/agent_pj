@@ -233,6 +233,14 @@ class SlackIngestService:
                 except Exception:  # noqa: BLE001
                     excerpt = ""
 
+            if sha and getattr(self.engine, "collab", None):
+                try:
+                    from .materials import describe
+                    self.engine.collab.save_material(project_id, "slack:" + sha,
+                        describe(p, orig_name, excerpt if "Vision 요약 생략" not in excerpt else "", read_ranges, sha))
+                except Exception:
+                    log.warning("Slack 자료 비교용 메타데이터 생략", exc_info=True)
+
             # (b) RAG 색인
             if self.engine.mcp is not None:
                 try:

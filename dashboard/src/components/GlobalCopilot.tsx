@@ -5,6 +5,7 @@
 //    메일은 초안 모달에서 사용자가 직접 확인 후 발송하고, 기록 변경은 확인 버튼을 눌러야 기존 API 로 실행된다
 //  · 서버가 코파일럿을 모르면(구버전) 종전 즉답 → 과제 지시 경로로 넘긴다
 // (Platform 1.20~1.25 플로팅 비서를 대체한다. 모바일 AI 진입점은 여전히 이 하나)
+import { SpeechCtor } from "./FieldCapture";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Bot, Check, ExternalLink, Mail, PanelRightClose, PanelRightOpen, Send, Sparkles, Square, X } from "lucide-react";
 import {
@@ -74,6 +75,37 @@ export default function GlobalCopilot({
   const [sending, setSending] = useState(false);
   const [mailInit, setMailInit] = useState<MailDraftInit | null>(null);
   const [askText, setAskText] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const speech = useRef<{abort: () => void} | null>(null);
+  const [listening, setListening] = useState(false);
+  useEffect(() => () => { speech.current?.abort(); }, [open, projectId]);
+  const dictate = () => {
+    const Rec = SpeechCtor();
+    if (!Rec) return;
+    if (listening) { speech.current?.abort(); return; }
+    const rec = new Rec();
+    speech.current = rec;
+    rec.lang = "ko-KR";
+    rec.onresult = e => setAskText(v => (v + " " + e.results[0][0].transcript).trim());
+    rec.onerror = (e: any) => { if (e.error !== "aborted") toast("브라우저 받아쓰기와 마이크 권한을 확인해 주세요.", "err"); };
+    rec.onend = () => setListening(false);
+    try { rec.start(); setListening(true); } catch { setListening(false); }
+  };
+  const attach = async (files: File[]) => {
+    if (!files.length || uploading || !projectId) return;
+    const vision = canRun && files.some(f => /[.](png|jpe?g)$/i.test(f.name))
+      && window.confirm("이미지를 설정된 Vision 모델에 보내 분석할까요? API 비용이 발생할 수 있습니다. 취소하면 원본만 과제에 공유합니다.");
+    setUploading(true);
+    try {
+      for (const file of files) {
+        try {
+          const result = await api.uploadProjectInput(projectId, file, "other", "", vision);
+          toast(result.material?.status === "unconfirmed" ? file.name + " · 과제 저장 및 자동 추출" : file.name + " · 원본 보관, 판독 필요", "info");
+          onRefresh();
+        } catch (err: any) { toast(file.name + " · " + err.message, "err"); }
+      }
+    } finally { setUploading(false); }
+  };
   const sessionId = useRef("");
   const abortRef = useRef<AbortController | null>(null);
   const lastTeasedKey = useRef("");
@@ -270,7 +302,7 @@ export default function GlobalCopilot({
   // ------------------------------------------------------------ 대화 (SSE)
   const send = async (raw?: string) => {
     const q = (raw ?? askText).trim();
-    if (!q || sending) return;
+    if (!q || sending || uploading) return;
     setAskText("");
     const history = msgs.filter((m) => m.text && !m.streaming).slice(-8).map((m) => ({ role: m.role, content: m.text }));
     const uid = ++seq;
@@ -528,6 +560,18 @@ export default function GlobalCopilot({
         ))}
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 px-3 py-1 text-xs text-fg-muted">
+        {projectId && can("view_artifacts") && <>
+          <label className="btn-ghost relative cursor-pointer focus-within:ring-2">
+            {uploading ? "자료 분석 중…" : "＋ 과제에 공유"}
+            <input className="sr-only" disabled={uploading || sending} type="file" multiple
+              accept=".png,.jpg,.jpeg,.pdf,.pptx,.csv,.xlsx,.txt,.md,.docx"
+              onChange={e => { void attach(Array.from(e.target.files || [])); e.target.value = ""; }} />
+          </label>
+          <button className="btn-ghost" disabled={sending || uploading} onClick={() => void send("측정값 비교")}>측정값 비교</button>
+        </>}
+        {SpeechCtor() && <button className="btn-ghost" onClick={dictate}>{listening ? "듣는 중 · 취소" : "받아쓰기"}</button>}
+      </div>
       <div className="flex items-end gap-1.5 border-t border-white/[0.08] bg-ink-950 px-3 py-2.5" style={mobile ? { paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" } : undefined}>
         <textarea
           ref={inputRef}
@@ -545,7 +589,7 @@ export default function GlobalCopilot({
             <Square className="h-3.5 w-3.5" />
           </button>
         ) : (
-          <button type="button" disabled={!askText.trim()} onClick={() => void send()}
+          <button type="button" disabled={uploading || !askText.trim()} onClick={() => void send()}
             className={`flex items-center justify-center rounded-lg bg-brand text-ink-950 disabled:opacity-40 ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="보내기">
             <Send className="h-3.5 w-3.5" />
           </button>

@@ -371,6 +371,7 @@ function DraftCard({ projectId, room, progress, toast, reload, onJump, onReady }
       setFeedback((f) => f || a.text);
     }
   }, [room, latest, failed, running, onReady]);
+  const cited = (shown?.note_ids ?? []).filter(id => shown?.content_md?.includes("[의견 #" + id + "]"));
   const known = !!shown?.note_ids?.length;
   const fresh = known
     ? (room?.notes ?? []).filter(n => !shown!.note_ids.includes(n.id)).length
@@ -432,6 +433,9 @@ function DraftCard({ projectId, room, progress, toast, reload, onJump, onReady }
               {!!shown.excluded_files?.length && <span className="text-zinc-400">내용 미확인 자료 {shown.excluded_files.length}건 제외</span>}
               {!!shown.analyzed_after && <span className="text-amber-300/90">초안 이후 자료 {shown.analyzed_after}건 추가 분석</span>}
             </div>
+            {cited.length > 0 && <Disclosure className="text-xs text-fg-muted" summary={`본문에 인용한 의견 ${cited.length}개 보기`}>
+              <NoteRefs ids={cited} notes={room?.notes ?? []} onJump={onJump} />
+            </Disclosure>}
             {known && <Disclosure className="text-xs text-fg-muted" summary={`v${shown.version} 요청에 보낸 의견 ${shown.note_ids.length}개 보기`}>
               <NoteRefs ids={shown.note_ids} notes={room?.notes ?? []} onJump={onJump} />
               <p className="mt-1 text-fg-subtle">보낸 의견입니다. 초안에 어떻게 담겼는지는 본문에서 확인하세요.</p>

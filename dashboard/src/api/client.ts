@@ -902,6 +902,7 @@ export interface ProjectDialogResponse {
   awaiting: { kind: "answer" | "approve"; label: string; hint: string; gate_kind?: string } | null;
 }
 export interface ProjectInputItem {
+  material?: { status: string; range: string; excerpt: string; measurements: Record<string, {cell:string; value:string}> };
   id: string; project_id: string; category: string; category_label: string;
   original_name: string; stored_path: string; url_path: string; size_bytes: number;
   memo: string; uploaded_by: string; uploaded_by_name: string; created_at: string;
@@ -1305,11 +1306,12 @@ export const api = {
   respondCollab: (reqId: string, body: { action: CollabAction | "discuss"; note?: string; proposed_due_date?: string }) =>
     req<CollabRequest>("POST", `/api/collab-requests/${enc(reqId)}/respond`, body),
   projectInputs: (projectId: string) => req<{ items: ProjectInputItem[]; categories: Record<string, string> }>("GET", `/api/projects/${enc(projectId)}/inputs`),
-  uploadProjectInput: async (projectId: string, file: File, category: string, memo: string) => {
+  uploadProjectInput: async (projectId: string, file: File, category: string, memo: string, analyzeImages = false) => {
     const fd = new FormData();
     fd.append("file", file);
     fd.append("category", category);
     fd.append("memo", memo);
+    if (analyzeImages) fd.append("analyze_images", "true");
     const headers: Record<string, string> = {};
     if (devRole()) headers["X-Dev-Role"] = devRole();
     const res = await fetch(`${API_BASE_URL}/api/projects/${enc(projectId)}/inputs`, { method: "POST", credentials: "same-origin", headers, body: fd });
