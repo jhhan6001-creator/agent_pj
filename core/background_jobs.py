@@ -63,11 +63,13 @@ class BackgroundJobs:
         self._emit(job)
         return dict(job)
 
-    def finish(self, job_id: str, *, ok: bool, message: str = "") -> Optional[dict[str, Any]]:
+    def finish(self, job_id: str, *, ok: bool, message: str = "", result_url: str = "") -> Optional[dict[str, Any]]:
         with self._lock:
             job = self._jobs.get(job_id)
             if job is None or job["status"] != "running":
                 return dict(job) if job else None
+            if ok and result_url.startswith("/static/workspace/"):
+                job["result_url"] = result_url
             job.update(status="done" if ok else "failed", message=(message or "").strip()[:300], finished_at=_now())
             out = dict(job)
         self._emit(out)

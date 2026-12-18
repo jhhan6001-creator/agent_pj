@@ -41,6 +41,9 @@ class WorkProfileStore:
         self._conn = db_connect(self.db_path)
         with self._lock, self._conn:
             self._conn.executescript("""
+                CREATE TABLE IF NOT EXISTS copilot_context (
+                    email TEXT PRIMARY KEY, state_json TEXT NOT NULL, updated_at TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS member_work_profiles (
                     email TEXT PRIMARY KEY,
                     display_name TEXT NOT NULL DEFAULT '',
@@ -66,6 +69,43 @@ class WorkProfileStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_sugg_fb_user ON suggestion_feedback(user_email, suggestion_key, created_at DESC);
             """)
+
+    def remember(self, email: str, visible: set[str], recent: dict[str, Any],
+                 project: str = "", message: str = "") -> dict[str, Any]:
+        """Own preferences and resumable pointers only. Never persist prompt or file contents."""
+        email = email.strip().lower()
+        if not email:
+            return {}
+        with self._lock:
+            row = self._one("SELECT state_json FROM copilot_context WHERE email=?", (email,))
+            state = json.loads(row["state_json"]) if row else {}
+            prefs = state.setdefault("preferences", {})
+            if message.startswith(("앞으로", "항상")):
+                for term in ("결론부터", "표로", "그래프로", "간단히", "상세히"):
+                    if term in message and not any(x in message for x in ("말고", "하지", "빼")):
+                        prefs["detail" if term in ("간단히", "상세히") else "format"] = term
+            if message.strip() == "내 업무 기억 초기화":
+                self._exec("DELETE FROM copilot_context WHERE email=?", (email,))
+                return {}
+            focus = [f for f in state.get("focus", []) if f["project_id"] in visible
+                     and f["at"] >= (datetime.now(timezone.utc) - timedelta(days=14)).isoformat()]
+            if project in visible and message:
+                focus.insert(0, {"project_id": project, "at": now_iso()})
+            distinct = {}
+            for item in focus:
+                distinct.setdefault(item["project_id"], item)
+            state.update(schema_version=1, focus=list(distinct.values())[:5],
+                         pending=recent.get("focus_tasks", []),
+                         activity_ids=[a["event_id"] for a in recent.get("activities", []) if a.get("event_id")])
+            channels = [a.get("source") for a in recent.get("activities", []) if a.get("source")]
+            if len(channels) >= 3:
+                state["recent_channel"] = max(dict.fromkeys(channels), key=channels.count)
+            else:
+                state.pop("recent_channel", None)
+            encoded = json.dumps(state, ensure_ascii=False)
+            if not row or row["state_json"] != encoded:
+                self._exec("INSERT OR REPLACE INTO copilot_context VALUES (?,?,?)", (email, encoded, now_iso()))
+            return state
 
     def close(self) -> None:
         self._conn.close()

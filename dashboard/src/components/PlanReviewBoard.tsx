@@ -63,7 +63,7 @@ const REACT_LABEL: Record<ReactEmoji, string> = { "✅": "확인", "👍": "동�
 
 function Comments({ items, onAdd, onResolve, onReact, onSeen, canEdit, placeholder, myEmail, unread }: {
   items: PlanComment[];
-  onAdd: (t: string, parentId?: string) => Promise<void>;
+  onAdd: (t: string, parentId?: string) => Promise<boolean>;
   onResolve: (id: string, r: boolean) => void;
   onReact: (id: string, emoji: ReactEmoji) => void;
   onSeen: (id: string) => void;
@@ -72,10 +72,20 @@ function Comments({ items, onAdd, onResolve, onReact, onSeen, canEdit, placehold
   const [text, setText] = useState("");
   const [replyTo, setReplyTo] = useState<{ root: string; name: string } | null>(null);
   const [replyText, setReplyText] = useState("");
-  const send = async () => { const t = text.trim(); if (!t) return; await onAdd(t, ""); setText(""); };
+  const sending = useRef(false);
+  const send = async () => {
+    const t = text.trim();
+    if (!t || sending.current) return;
+    sending.current = true;
+    try { if (await onAdd(t, "")) setText(v => v === text ? "" : v); }
+    finally { sending.current = false; }
+  };
   const sendReply = async () => {
     const t = replyText.trim(); if (!t || !replyTo) return;
-    await onAdd(t, replyTo.root); setReplyText(""); setReplyTo(null);
+    if (sending.current) return;
+    sending.current = true;
+    try { if (await onAdd(t, replyTo.root)) setReplyText(v => v === replyText ? "" : v); }
+    finally { sending.current = false; }
   };
   const me = myEmail.toLowerCase();
   const roots = items.filter((c) => !c.parent_id || !items.some((x) => x.id === c.parent_id));
@@ -182,7 +192,10 @@ function observeSeen(el: Element, id: string, onSeen: (id: string) => void) {
   if (seenObservers.has(el) || typeof IntersectionObserver === "undefined") return;
   let timer: number | undefined;
   const io = new IntersectionObserver(([en]) => {
-    if (en.isIntersecting) timer = window.setTimeout(() => { onSeen(id); io.disconnect(); }, 1000);
+    window.clearTimeout(timer);
+    if (en.isIntersecting && en.intersectionRatio >= 0.5) timer = window.setTimeout(() => {
+      if (el.isConnected && !document.hidden) { onSeen(id); io.disconnect(); }
+    }, 1000);
     else if (timer) { window.clearTimeout(timer); timer = undefined; }
   }, { threshold: 0.5 });
   io.observe(el);
@@ -343,7 +356,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
                 placeholder={`${s.seq}단계 의견 (예: 이 단계 전에 열해석이 먼저 필요합니다)`}
                 onResolve={(id, r) => run(() => api.planResolveComment(projectId, id, r))}
                 onReact={(id, em) => run(() => api.planReactComment(projectId, id, em))}
-                onAdd={async (t, pid) => { await run(() => api.planComment(projectId, t, s.stage_id, pid || "")); }} />
+                onAdd={async (t, pid) => { return run(() => api.planComment(projectId, t, s.stage_id, pid || "")); }} />
             </div>
           )}
         </div>
@@ -452,7 +465,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
           <Comments items={byStage[""] ?? []} canEdit={canEdit} myEmail={myEmail} unread={unread} onSeen={onSeen} placeholder="계획 전체에 대한 의견"
             onResolve={(id, r) => run(() => api.planResolveComment(projectId, id, r))}
             onReact={(id, em) => run(() => api.planReactComment(projectId, id, em))}
-            onAdd={async (t, pid) => { await run(() => api.planComment(projectId, t, "", pid || "")); }} />
+            onAdd={async (t, pid) => { return run(() => api.planComment(projectId, t, "", pid || "")); }} />
           {aiRunning && (
             <AiPulseBanner
               title="AI가 팀원 의견을 반영해 과제 계획을 다시 정리하고 있습니다"
