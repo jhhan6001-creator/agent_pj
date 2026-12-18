@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable, Optional
 
 KST = timezone(timedelta(hours=9))
-POLICY_VERSION = "4.3.0-p1"
+POLICY_VERSION = "4.4.0-p1"
 
 # 기능 플래그: off = 4.2 순위 그대로 · shadow = 결정만 기록(화면 변화 없음) · on = 약속 제안을 화면에 노출.
 # 어느 값이어도 권한 · 재발송 방지 검사는 유지한다.
@@ -52,10 +52,24 @@ ACTIONS = {
     "draft_answer": "의뢰 답변 초안 준비",
     "prepare_schedule_notice": "수치 없는 일정 안내 검토",
     "desk_only": "업무 목록에 마감만 표시",
+    # Platform 4.4.0 · 선행 조건 (협조 · 조달 · 회로/펌웨어 인계)
+    "prepare_collab": "협조 요청 초안 준비",
+    "follow_up_dependency": "기존 협조 요청 확인",
+    "negotiate_dependency": "전달 일정 조율안 비교",
+    "review_fit": "도착 자료 대조 검토",
+    "confirm_version": "도착 자료 버전 확인",
+    "draft_sample_inquiry": "공급사 수량 · 납기 문의 초안",
+    "check_stock": "유효 재고 확인",
+    "mitigate_delay": "납기 지연 대응안 비교",
+    "confirm_power_policy": "충전 중 동작 정책 확인",
+    "prepare_hw_contract": "핀맵 차이표 준비",
+    "prepare_mock_tests": "모의 시험표 준비",
+    "review_fw_delta": "개정판 변경 영향 검토",
+    "review_conflict": "HW · FW 정책 충돌 검토",
     "none": "대기",
 }
 EXTERNAL_ACTIONS = {"draft_progress", "resume_draft", "prepare_clarification", "prepare_delay_update", "draft_answer",
-                    "prepare_schedule_notice"}
+                    "prepare_schedule_notice", "draft_sample_inquiry"}
 # 모든 결정에 공통으로 금지하는 행동 (서버가 실행 경로에서 강제)
 ALWAYS_FORBID = ("auto_send", "auto_assign", "auto_approve")
 
@@ -292,6 +306,262 @@ def decide(f: CommitmentFacts, user: str, now: Optional[datetime] = None) -> Dec
 
 def decide_all(facts: Iterable[CommitmentFacts], user: str, now: Optional[datetime] = None) -> list[Decision]:
     return [decide(f, user, now) for f in facts]
+
+
+# ---------------------------------------------------------------- Platform 4.4.0 · 선행 조건 (지시서 6절 · AX07~19)
+def business_days_between(a: datetime, b: datetime) -> int:
+    """a 날짜 다음 날부터 b 날짜까지의 영업일 수 (토 · 일 제외, 공휴일 미반영). b 가 앞이면 음수."""
+    da, db = a.astimezone(KST).date(), b.astimezone(KST).date()
+    if da == db:
+        return 0
+    sign = 1 if db > da else -1
+    lo, hi = (da, db) if sign > 0 else (db, da)
+    n, cur = 0, lo
+    while cur < hi:
+        cur = cur + timedelta(days=1)
+        if cur.weekday() < 5:
+            n += 1
+    return sign * n
+
+
+@dataclass
+class HandoffFacts:
+    """다음 일을 하려면 먼저 와야 하는 것 (협조 자료 · 샘플 · 회로/펌웨어 인계)의 판정 시점 사실. 모르면 None."""
+    id: str
+    project_id: str
+    kind: str = "collab"                   # collab(타 팀 협조) · procure(샘플 조달) · hwfw(회로/펌웨어 인계)
+    item: str = ""
+    counterparty: str = ""                 # 협조 팀 · 공급사 · 상대 담당
+    role: str = ""                         # 요청자 직군: hw · fw · lead · procure
+    owner_is_me: bool = True
+    status: str = "open"                   # open · cancelled · done
+    state: str = "none"                    # none · requested · accepted · counter · delivered · declined
+    cycle: int = 1
+    need_by: Optional[str] = None          # 검토 · 시험 시작 시각
+    accepted_due: Optional[str] = None
+    counter_at: Optional[str] = None
+    version_ok: Optional[bool] = None
+    need_qty: Optional[int] = None
+    rev: str = ""
+    stock_qty: Optional[int] = None
+    stock_verified: bool = False
+    stock_seen: Optional[int] = None       # 사진 등으로 보였으나 판독되지 않은 수량
+    lead_days: Optional[int] = None
+    prep_days: Optional[int] = None
+    requested_qty: int = 0
+    eta_at: Optional[str] = None
+    policy_decided: Optional[bool] = None
+    contract_missing: list[str] = field(default_factory=list)
+    contract_wip: bool = False
+    contract_rev: str = ""
+    contract_approved_rev: str = ""
+    baseline_rev: str = ""
+    conflict: bool = False
+    conflict_pending: bool = False
+    structured_id: str = ""
+    draft: Optional[dict[str, Any]] = None
+    sent: bool = False
+    pc_online: bool = True
+    visible: bool = True
+    evidence: list[str] = field(default_factory=list)
+    version: int = 1
+
+    # 4.3 카드 · 초안 경로와 같은 이름으로 읽히게 한다
+    @property
+    def due_at(self) -> Optional[str]:
+        return self.need_by
+
+    @property
+    def open_items(self) -> list[str]:
+        return list(self.contract_missing)
+
+    @property
+    def purpose(self) -> str:
+        return "dep_" + self.kind
+
+
+def _when(v: Optional[str]) -> str:
+    d = _parse_dt(v)
+    if d is None:
+        return ""
+    names = "월화수목금토일"
+    d = d.astimezone(KST)
+    return f"{names[d.weekday()]}요일" + (f" {d.hour}시" if d.hour not in (9, 18) else "")
+
+
+def decide_handoff(f: HandoffFacts, user: str, now: Optional[datetime] = None) -> Decision:
+    """의존 건 한 개의 다음 행동. 이미 요청한 건은 새로 요청하지 않고 원래 스레드에서 조율한다 (재요청 금지)."""
+    now = now or datetime.now(KST)
+    key = action_key(user, f.project_id, f.id, f.counterparty, f.purpose, f.cycle)
+    sv = state_version(f)
+    forbid = list(ALWAYS_FORBID)
+
+    def out(mode: str, action: str, *, why: str = "", code: str = "", preview: Optional[dict[str, Any]] = None,
+            extra_forbid: Iterable[str] = (), next_check: Iterable[str] = (), options: Iterable[str] = ()) -> Decision:
+        return Decision(mode=mode, action=action, commitment_id=f.id, project_id=f.project_id, action_key=key,
+                        state_version=sv, why_now=why, basis="request_basis", evidence=list(f.evidence),
+                        open_items=list(f.contract_missing), preview=preview or {},
+                        forbid=forbid + [x for x in extra_forbid if x not in forbid], next_check=list(next_check),
+                        reason_code=code or action, options=list(options), due_at=f.need_by)
+
+    if not f.visible:
+        d = out("wait", "none", code="permission_revoked", extra_forbid=("stale_cache",),
+                next_check=("permission_granted",))
+        d.evidence, d.open_items, d.project_id, d.due_at = [], [], "", None
+        return d
+    if f.status in ("cancelled", "done"):
+        return out("wait", "none", code=f.status, next_check=("new_dependency",))
+    if not f.owner_is_me:
+        return out("wait", "none", code="not_owner", extra_forbid=("duplicate_request",), next_check=("owner_changed",))
+    no_new = ("new_collab_request", "duplicate_request")
+
+    # ------------------------------------------------------------ 타 팀 협조 (AX07~10)
+    if f.kind == "collab":
+        hl = hours_left(f.need_by, now)
+        need_txt = f"{_when(f.need_by)} 검토" if f.need_by else "다음 검토"
+        if f.state == "none":
+            if hl is not None and hl > 7 * 24:
+                return out("wait", "none", code="not_yet", next_check=("lead_window",))
+            return out("suggest", "prepare_collab",
+                       why=f"{need_txt}에 {f.item or '자료'}이(가) 필요합니다. {f.counterparty or '담당 팀'}에 최신 승인본을 요청할 수 있습니다.",
+                       preview={"channel": "AX 협조 요청", "include": ["자료 버전", "기준면", "필요 시점", "연결할 단계"]},
+                       extra_forbid=("external_mail_first",), next_check=("requested", "delivered"))
+        if f.state == "delivered":
+            if f.version_ok is False:
+                return out("suggest", "confirm_version",
+                           why=f"도착한 {f.item or '자료'}의 버전이 요청한 승인본과 다릅니다. 같은 요청 스레드에서 확인할 수 있습니다.",
+                           preview={"route": "원래 협조 스레드", "check": ["요청 버전", "도착 버전", "기준면 변경 여부"]},
+                           extra_forbid=no_new + ("use_unverified_version",), next_check=("version_confirmed",))
+            return out("suggest", "review_fit",
+                       why=f"{f.item or '자료'}이(가) 도착했습니다. {need_txt}에 쓸 기준면과 간섭 지점을 대조할 수 있습니다.",
+                       preview={"compare": "현행 보드 외곽 · 도면 기준면 대조표"},
+                       extra_forbid=("re_request", "claim_verified"), next_check=("review_done",))
+        if f.state == "counter":
+            if f.counter_at and f.need_by and (_parse_dt(f.counter_at) or now) > (_parse_dt(f.need_by) or now):
+                return out("suggest", "negotiate_dependency",
+                           why=f"{f.counterparty or '협조 팀'}의 전달 예정일({_when(f.counter_at)})이 {need_txt}보다 늦습니다. 필요한 치수만 먼저 받을지 조율할 수 있습니다.",
+                           preview={"route": "원래 협조 스레드", "compare": ["필수 치수 선공유", "검토 일정 변경안"]},
+                           extra_forbid=no_new + ("change_schedule_unilaterally",), next_check=("agreed", "delivered"))
+            return out("wait", "none", code="dependency_pending", extra_forbid=no_new, next_check=("delivered",))
+        if f.state == "accepted":
+            due = _parse_dt(f.accepted_due)
+            if due is not None and f.need_by and due > (_parse_dt(f.need_by) or due):
+                return out("suggest", "negotiate_dependency",
+                           why=f"{f.counterparty or '협조 팀'}이 수락한 전달일이 {need_txt}보다 늦습니다.",
+                           preview={"route": "원래 협조 스레드", "compare": ["필수 치수 선공유", "검토 일정 변경안"]},
+                           extra_forbid=no_new + ("change_schedule_unilaterally",), next_check=("agreed", "delivered"))
+            if due is not None and now > due:
+                return out("suggest", "follow_up_dependency",
+                           why=f"{f.counterparty or '협조 팀'}이 약속한 전달 시각이 지났습니다. 같은 요청 스레드에서 상태를 확인할 수 있습니다.",
+                           preview={"route": "원래 협조 스레드"}, extra_forbid=no_new, next_check=("delivered",))
+            return out("wait", "none", code="dependency_pending", extra_forbid=no_new + ("extra_mention",),
+                       next_check=("due_passed", "delivered"))
+        if f.state == "requested":
+            if hl is not None and hl <= 24:
+                return out("suggest", "follow_up_dependency",
+                           why=f"{need_txt}이 가까우나 {f.counterparty or '협조 팀'}의 응답이 없습니다. 같은 요청 스레드에서 확인할 수 있습니다.",
+                           preview={"route": "원래 협조 스레드"}, extra_forbid=no_new, next_check=("accepted", "delivered"))
+            return out("wait", "none", code="await_response", extra_forbid=no_new, next_check=("accepted", "lead_window"))
+        return out("wait", "none", code=f.state or "unsupported", extra_forbid=no_new, next_check=("source_changed",))
+
+    # ------------------------------------------------------------ 샘플 조달 (AX11~14)
+    if f.kind == "procure":
+        test = _parse_dt(f.need_by)
+        prep = int(f.prep_days or 0)
+        if f.state != "none" or f.requested_qty or f.sent:
+            eta = _parse_dt(f.eta_at)
+            if eta is not None and test is not None:
+                eta_bd, test_bd = business_days_between(now, eta), business_days_between(now, test)
+                gap = eta_bd + prep - test_bd
+                if gap > 0:
+                    return out("suggest", "mitigate_delay",
+                               why=f"예정대로 받으면 시험 준비가 {gap}영업일 부족합니다. 일부 선출고와 시험 순서 변경안을 비교할 수 있습니다.",
+                               preview={"route": "기존 회신에 연결", "compare": ["일부 선출고", "대체 재고", "시험 순서 조정"],
+                                        "eta_bd": eta_bd, "test_bd": test_bd, "prep_bd": prep},
+                               extra_forbid=("reorder_same_qty", "confirm_new_due"), next_check=("eta_changed", "delivered"))
+            return out("wait", "none", code="await_delivery", extra_forbid=("reorder_same_qty",),
+                       next_check=("eta_received", "eta_changed"))
+        if f.need_qty is None:
+            return out("wait", "none", code="need_unknown", next_check=("need_stated",))
+        if not f.stock_verified:
+            seen = f" 사진에는 {f.stock_seen}개가 보이나 판독되지 않았습니다." if f.stock_seen is not None else ""
+            return out("ask", "check_stock",
+                       why=f"사진 속 샘플 중 {f.rev or '요청 버전'}로 확인된 수량이 몇 개인가요?" if f.stock_seen is not None
+                       else f"시험에 배정 가능한 {f.rev or '요청 버전'} 재고가 몇 개인가요?",
+                       code="check_stock", preview={"note": seen.strip()},
+                       extra_forbid=("count_from_photo", "auto_order", "repeat_question"),
+                       options=("0개", "일부 수량 입력", f"{f.need_qty}개 이상", "확인 중"))
+        shortage = int(f.need_qty) - int(f.stock_qty or 0)
+        if shortage <= 0:
+            return out("wait", "none", code="stock_sufficient", extra_forbid=("habitual_sample_request",),
+                       next_check=("need_changed", "stock_changed"))
+        test_bd = business_days_between(now, test) if test is not None else None
+        slack = None if (test_bd is None or f.lead_days is None) else test_bd - int(f.lead_days) - prep
+        if slack is not None and slack > 3:
+            return out("wait", "none", code="not_yet", next_check=("lead_window", "stock_changed"))
+        if slack is None:
+            why = f"시험에 {shortage}개가 부족합니다. 조달 기간이 확인되지 않아 수량과 납기를 먼저 확인할 수 있습니다."
+        else:
+            why = (f"시험에 {shortage}개가 부족합니다. 남은 여유가 {max(slack, 0)}영업일이라 오늘 문의해야 준비 기간을 확보할 수 있습니다."
+                   if slack <= 0 else f"시험에 {shortage}개가 부족합니다. 남은 여유는 {slack}영업일입니다.")
+        return out("suggest", "draft_sample_inquiry", why=why,
+                   preview={"qty": shortage, "rev": f.rev, "ask": ["공급 가능 여부", "예상 도착일"], "note": "구매 확약 아님",
+                            "slack_bd": slack, "attachments": 0},
+                   extra_forbid=("request_full_qty", "confirm_order"), next_check=("reply_received", "stock_changed"))
+
+    # ------------------------------------------------------------ 회로 · 펌웨어 인계 (AX15~19)
+    if f.kind == "hwfw":
+        role = f.role
+        if role not in ("hw", "fw", "lead"):
+            return out("wait", "none", code="role_unknown", next_check=("role_stated",))
+        if f.conflict:
+            if role == "lead":
+                return out("suggest", "review_conflict",
+                           why="회로와 FW 문서가 충전 중 동작을 다르게 정의했습니다. 두 근거와 결정이 필요한 부분을 볼 수 있습니다.",
+                           preview={"include": ["서로 다른 두 문장", "문서 버전", "영향받는 산출물", "책임자"],
+                                    "approval": "대기" if f.conflict_pending else "미정"},
+                           extra_forbid=("implicit_approval", "parallel_rework_order"), next_check=("decided",))
+            return out("wait", "none", code="await_decision", extra_forbid=("rework_before_decision",),
+                       next_check=("decided",))
+        if f.policy_decided is False:
+            if role == "fw":
+                return out("suggest", "prepare_mock_tests",
+                           why="충전 중 동작 정책이 정해지기 전에도 상태 전이와 오류 복구를 모의 시험으로 준비할 수 있습니다.",
+                           preview={"include": ["논리 상태 입력", "예상 전이", "오류 처리 검토표"], "assumption": "하드웨어 가정 분리"},
+                           extra_forbid=("real_pin_driver", "duplicate_request"), next_check=("policy_decided",))
+            return out("ask", "confirm_power_policy",
+                       why="충전 중에도 구동해야 하나요? 전원 경로와 펌웨어 차단 조건이 함께 달라집니다.",
+                       code="confirm_power_policy", preview={"confirm_with": "승인 담당"},
+                       extra_forbid=("assume_charge_policy", "fix_parts"),
+                       options=("구동 허용", "충전 중 차단", "결정 보류"))
+        if f.contract_approved_rev:
+            if role == "fw" and f.baseline_rev and f.baseline_rev != f.contract_approved_rev:
+                return out("suggest", "review_fw_delta",
+                           why=f"{f.contract_approved_rev} 핀맵이 승인됐습니다. {f.baseline_rev} 드라이버에서 바꿀 입력과 회귀시험 항목을 정리할 수 있습니다.",
+                           preview={"include": ["매핑 변경표", "초기화 · 충전 · 차단 · 복구 시험 목록"],
+                                    "from": f.baseline_rev, "to": f.contract_approved_rev},
+                           extra_forbid=("auto_flash", "claim_verified"), next_check=("regression_done",))
+            return out("wait", "none", code="contract_approved", next_check=("source_changed",))
+        if f.contract_missing:
+            items = " · ".join(f.contract_missing[:3])
+            if role == "hw":
+                return out("suggest", "prepare_hw_contract",
+                           why=f"{f.contract_rev or '현 개정판'}의 {items} 항목이 빠져 FW 착수가 막혀 있습니다. FW 담당이 검토할 핀맵 차이표를 만들 수 있습니다.",
+                           preview={"columns": ["핀 번호", "신호 방향", "극성", "전압 도메인", "초기 상태", "근거 문서", "미정 표시"]},
+                           extra_forbid=("invent_pin_or_voltage",), next_check=("contract_approved",))
+            if role == "fw":
+                if f.contract_wip:
+                    return out("suggest", "prepare_mock_tests",
+                               why="핀맵 확정 전에도 충전 상태 전이와 오류 복구를 모의 시험할 수 있습니다.",
+                               preview={"include": ["논리 상태 입력", "예상 전이", "오류 처리 검토표"], "assumption": "하드웨어 가정 분리"},
+                               extra_forbid=("real_pin_driver", "duplicate_request"), next_check=("contract_approved",))
+                return out("suggest", "prepare_collab",
+                           why=f"{f.contract_rev or '현 개정판'}의 {items} 항목이 없어 FW 착수가 막혀 있습니다. HW 담당에게 보완을 요청할 수 있습니다.",
+                           preview={"channel": "AX 협조 요청", "include": list(f.contract_missing[:5])},
+                           extra_forbid=("external_mail_first", "real_pin_driver"), next_check=("contract_approved",))
+            return out("wait", "none", code="contract_in_progress", next_check=("contract_approved",))
+        return out("wait", "none", code="on_track", next_check=("source_changed",))
+    return out("wait", "none", code="unsupported", next_check=("source_changed",))
 
 
 # ---------------------------------------------------------------- 모델 응답 검증

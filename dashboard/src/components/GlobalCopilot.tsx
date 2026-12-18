@@ -361,10 +361,20 @@ export default function GlobalCopilot({
   const answer = async (item: NextActionItem, option: string) => {
     const c = item.commitment;
     if (!c) return;
+    let value: number | undefined;
+    if (option.includes("입력")) {
+      const raw = window.prompt("확인된 수량을 숫자로 입력하십시오.", "");
+      if (raw === null) return;
+      value = Number.parseInt(raw.trim(), 10);
+      if (!Number.isFinite(value) || value < 0) {
+        toast("수량은 0 이상의 정수로 입력하십시오.", "err");
+        return;
+      }
+    }
     setBusyKey(item.key);
     try {
       await api.answerCommitment({ project_id: item.project_id, commitment_id: c.commitment_id, action_key: c.action_key,
-        state_version: c.state_version, option });
+        state_version: c.state_version, option, ...(value === undefined ? {} : { value }) });
       dismissedKeys.current.add(item.key);
       setItems((prev) => prev.filter((x) => x.key !== item.key));
       toast("응답을 기록했습니다.", "ok");

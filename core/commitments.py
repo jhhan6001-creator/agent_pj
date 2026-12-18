@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
 
 from . import action_policy as ap
+from . import handoffs as hd
 from .db_utils import connect as db_connect, retry_locked
 
 KST = ap.KST
@@ -29,7 +30,7 @@ EVENT_TYPES = frozenset({
     "commit", "request", "owner", "cancel", "forbid_external", "approve_share", "correct", "expire_share",
     "reported", "reply_required", "coverage_note", "coverage_answer", "draft_noted", "schedule_risk",
     "missing_info", "answer_ready", "answer_prepared", "open_item", "send_unknown",
-})
+}) | hd.DEP_EVENT_TYPES  # 4.4.0: 선행 조건 사건(dep_)은 같은 원장에 쌓고 약속 접기에서는 건너뛴다
 # 사람이 버튼 · API 로 남길 수 있는 사건 (나머지는 원문 추출 전용)
 USER_EVENT_TYPES = frozenset({"cancel", "forbid_external", "approve_share", "correct", "reported", "coverage_answer",
                               "reply_required", "schedule_risk", "answer_ready"})
@@ -444,6 +445,8 @@ def fold(events: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
     for ev in events:
         t = ev["event_type"]
+        if t.startswith("dep_"):
+            continue
         p = ev.get("payload") or {}
         if t in ("commit", "request"):
             if not ev["cp_key"]:
@@ -527,6 +530,8 @@ class CommitmentService:
         self._fp_lock = threading.Lock()
         # 개인 PC 온라인 여부 (테스트 · 다른 배포에서 바꿔 끼울 수 있음)
         self.pc_online_fn: Callable[[str], bool] = self._pc_online_default
+        # 4.4.0: 선행 조건 (협조 · 조달 · 회로/펌웨어 인계). 같은 원장 · 권한 · PC 상태를 쓴다
+        self.handoffs = hd.HandoffService(self)
 
     def close(self) -> None:
         self.store.close()
@@ -593,7 +598,11 @@ class CommitmentService:
 
     def _ingest_text(self, pid: str, kind: str, sid: str, rev: str, text: str, *, occurred: datetime, author: str,
                      origin: str = "rule", events: Optional[list[dict[str, Any]]] = None) -> int:
-        evs = events if events is not None else extract_rules(text, base=occurred, author_email=author)
+        if events is None:
+            evs = extract_rules(text, base=occurred, author_email=author)
+            evs += hd.extract_dep_rules(text, base=occurred, author_email=author)
+        else:
+            evs = events
         n = 0
         for i, ev in enumerate(evs):
             n += int(self.store.add_event(pid, source_kind=kind, source_id=sid, revision=rev, event=ev,
@@ -707,6 +716,7 @@ class CommitmentService:
         for pid in pids:
             for f in self.facts_for_project(pid, user_email, display_name=display_name, now=now):
                 out.append((f, ap.decide(f, user_email, now)))
+            out.extend(self.handoffs.decisions_for(user_email, [pid], display_name=display_name, now=now))
         return out
 
     def commitment_ref(self, pid: str, cid: str) -> Optional[dict[str, Any]]:
@@ -730,6 +740,8 @@ class CommitmentService:
     def find(self, pid: str, cid: str, user_email: str, *, display_name: str = "", visible: bool = True,
              now: Optional[datetime] = None) -> Optional[tuple[ap.CommitmentFacts, ap.Decision]]:
         now = now or datetime.now(KST)
+        if cid.startswith("hd_"):
+            return self.handoffs.find(pid, cid, user_email, display_name=display_name, visible=visible, now=now)
         for f in self.facts_for_project(pid, user_email, display_name=display_name, visible=visible, now=now):
             if f.id == cid:
                 return f, ap.decide(f, user_email, now)
@@ -743,7 +755,7 @@ class CommitmentService:
             return 403, None, None, "이 과제를 볼 권한이 없습니다."
         hit = self.find(pid, cid, user_email, display_name=display_name, now=now)
         if hit is None:
-            return 404, None, None, "약속을 찾을 수 없습니다."
+            return 404, None, None, "약속 · 선행 조건을 찾을 수 없습니다."
         f, d = hit
         if action_key and d.action_key != action_key:
             return 409, f, d, "다른 회차의 제안입니다. 새로 고친 뒤 다시 확인해 주세요."
