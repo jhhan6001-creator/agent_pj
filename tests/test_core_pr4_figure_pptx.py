@@ -228,7 +228,7 @@ def _write_csv(path: Path, peak: float) -> Path:
 async def test_measurement_correction_refreshes_only_graph_slide(svc: PptBuilderService, settings: Settings):
     lab = LabDataService(settings)
     d = proj_dir(settings)
-    spec = {"vout": {"max": 5.5}}
+    spec = {"vout_V": {"max": 5.5}}  # PR 1 엄격 채널 매핑: 열 이름과 정확히 일치
     r1 = lab.generate_test_report_from_csv(PID, str(_write_csv(d / "vout.csv", 5.30)), "출력 전압", spec,
                                            register=False)
     fig1 = r1["figure_id"]

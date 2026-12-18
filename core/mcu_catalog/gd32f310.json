@@ -1,0 +1,226 @@
+{
+  "schema": "rdax.mcu_catalog/1",
+  "family": "GD32F310",
+  "core": "cortex-m4",
+  "gcc_flags": [
+    "-mcpu=cortex-m4",
+    "-mthumb"
+  ],
+  "flash_origin": "0x08000000",
+  "ram_origin": "0x20000000",
+  "source": {
+    "document": "GigaDevice GD32F310xx Datasheet Rev1.1 (2022-04)",
+    "tables": [
+      "Table 2-1 (기능 비교)",
+      "Table 2-3~2-6 (패키지별 핀 정의)"
+    ],
+    "note": "핀 목록·5VT 표기는 데이터시트 표를 옮긴 값이다. 실보드 바인딩 전 팀장이 원본 표와 대조해 verified 로 승격해야 한다.",
+    "epistemic_state": "reference"
+  },
+  "parts": {
+    "GD32F310F4P6": {
+      "flash_kb": 16,
+      "ram_kb": 4,
+      "package": "TSSOP20"
+    },
+    "GD32F310F6P6": {
+      "flash_kb": 32,
+      "ram_kb": 6,
+      "package": "TSSOP20"
+    },
+    "GD32F310F8P6": {
+      "flash_kb": 64,
+      "ram_kb": 8,
+      "package": "TSSOP20"
+    },
+    "GD32F310G8U6": {
+      "flash_kb": 64,
+      "ram_kb": 8,
+      "package": "QFN28"
+    },
+    "GD32F310K6T6": {
+      "flash_kb": 32,
+      "ram_kb": 6,
+      "package": "LQFP32"
+    },
+    "GD32F310K8T6": {
+      "flash_kb": 64,
+      "ram_kb": 8,
+      "package": "LQFP32"
+    },
+    "GD32F310K8U6": {
+      "flash_kb": 64,
+      "ram_kb": 8,
+      "package": "QFN32"
+    },
+    "GD32F310C8T6": {
+      "flash_kb": 64,
+      "ram_kb": 8,
+      "package": "LQFP48"
+    }
+  },
+  "packages": {
+    "TSSOP20": {
+      "pins": null,
+      "pins_note": "핀 목록 미수록(데이터시트 대조 필요)"
+    },
+    "QFN28": {
+      "pins": [
+        "PA0",
+        "PA1",
+        "PA2",
+        "PA3",
+        "PA4",
+        "PA5",
+        "PA6",
+        "PA7",
+        "PA8",
+        "PA9",
+        "PA10",
+        "PA13",
+        "PA14",
+        "PA15",
+        "PB0",
+        "PB1",
+        "PB3",
+        "PB4",
+        "PB5",
+        "PB6",
+        "PB7",
+        "PF0",
+        "PF1"
+      ],
+      "gpio_count": 23
+    },
+    "LQFP32": {
+      "pins": [
+        "PA0",
+        "PA1",
+        "PA2",
+        "PA3",
+        "PA4",
+        "PA5",
+        "PA6",
+        "PA7",
+        "PA8",
+        "PA9",
+        "PA10",
+        "PA11",
+        "PA12",
+        "PA13",
+        "PA14",
+        "PA15",
+        "PB0",
+        "PB1",
+        "PB3",
+        "PB4",
+        "PB5",
+        "PB6",
+        "PB7",
+        "PF0",
+        "PF1"
+      ],
+      "gpio_count": 25
+    },
+    "QFN32": {
+      "pins": [
+        "PA0",
+        "PA1",
+        "PA2",
+        "PA3",
+        "PA4",
+        "PA5",
+        "PA6",
+        "PA7",
+        "PA8",
+        "PA9",
+        "PA10",
+        "PA11",
+        "PA12",
+        "PA13",
+        "PA14",
+        "PA15",
+        "PB0",
+        "PB1",
+        "PB2",
+        "PB3",
+        "PB4",
+        "PB5",
+        "PB6",
+        "PB7",
+        "PB8",
+        "PF0",
+        "PF1"
+      ],
+      "gpio_count": 27
+    },
+    "LQFP48": {
+      "pins": [
+        "PA0",
+        "PA1",
+        "PA2",
+        "PA3",
+        "PA4",
+        "PA5",
+        "PA6",
+        "PA7",
+        "PA8",
+        "PA9",
+        "PA10",
+        "PA11",
+        "PA12",
+        "PA13",
+        "PA14",
+        "PA15",
+        "PB0",
+        "PB1",
+        "PB2",
+        "PB3",
+        "PB4",
+        "PB5",
+        "PB6",
+        "PB7",
+        "PB8",
+        "PB9",
+        "PB10",
+        "PB11",
+        "PB12",
+        "PB13",
+        "PB14",
+        "PB15",
+        "PC13",
+        "PC14",
+        "PC15",
+        "PF0",
+        "PF1",
+        "PF6",
+        "PF7"
+      ],
+      "gpio_count": 39
+    }
+  },
+  "not_5v_tolerant": [
+    "PC13",
+    "PC14",
+    "PC15",
+    "PA0",
+    "PA1",
+    "PA2",
+    "PA3",
+    "PA4",
+    "PA5",
+    "PA6",
+    "PA7",
+    "PB0",
+    "PB1"
+  ],
+  "five_volt_note": "LQFP48 핀 정의표에서 5VT 표기가 없는 GPIO. 5VT 표기가 없는 핀에 5V 신호를 직접 연결하면 위반으로 본다.",
+  "swd_pins": {
+    "PA13": "SWDIO",
+    "PA14": "SWCLK"
+  },
+  "exti": {
+    "lines": 16,
+    "rule": "EXTI 라인 번호 = 핀 번호. 같은 번호의 핀은 포트가 달라도 한 라인을 공유한다."
+  }
+}

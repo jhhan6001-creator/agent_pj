@@ -31,7 +31,10 @@ from core.mcp_response import guarded  # noqa: E402
 from core.config import PROJECT_ROOT, Settings, load_settings  # noqa: E402
 from core.llm_clients import LLMClientProtocol  # noqa: E402
 from core.ops_store import rag_doc_id  # noqa: E402
-from core.retrieval import bm25_scores, diverse_top, query_coverage, rrf_fuse  # noqa: E402
+from core.retrieval import bm25_scores, diverse_top, query_coverage  # noqa: E402
+from core.fts_index import (  # noqa: E402
+    FtsIndex, Viewer, authority_rrf, authority_weight, part_match_level, sha256_file,
+)
 
 log = logging.getLogger("rdax.rag")
 
@@ -346,6 +349,56 @@ RRF_TABLE_K = 60
 
 
 # ======================================================================= 서비스
+class QdrantWriter:
+    """코어 PR 2: 모든 Qdrant 쓰기 · 삭제를 단일 asyncio.Queue 액터로 직렬화한다 (Windows 로컬 Qdrant 파일 락 방지).
+    이벤트 루프가 바뀌면(시험 · 재시작) 새 루프에서 액터를 다시 만든다."""
+
+    def __init__(self) -> None:
+        self._queue: Optional[asyncio.Queue] = None
+        self._task: Optional[asyncio.Task] = None
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self.max_inflight = 0
+        self._inflight = 0
+        self.completed = 0
+
+    def _ensure(self) -> asyncio.Queue:
+        loop = asyncio.get_running_loop()
+        if self._queue is None or self._loop is not loop or self._task is None or self._task.done():
+            self._loop = loop
+            self._queue = asyncio.Queue()
+            self._task = loop.create_task(self._run(self._queue))
+        return self._queue
+
+    async def _run(self, queue: asyncio.Queue) -> None:
+        while True:
+            fn, args, kwargs, fut = await queue.get()
+            self._inflight += 1
+            self.max_inflight = max(self.max_inflight, self._inflight)
+            try:
+                res = await asyncio.to_thread(fn, *args, **kwargs)
+                if not fut.done():
+                    fut.set_result(res)
+            except BaseException as exc:  # noqa: BLE001
+                if not fut.done():
+                    fut.set_exception(exc)
+            finally:
+                self._inflight -= 1
+                self.completed += 1
+                queue.task_done()
+
+    async def submit(self, fn: Any, *args: Any, **kwargs: Any) -> Any:
+        queue = self._ensure()
+        fut = asyncio.get_running_loop().create_future()
+        await queue.put((fn, args, kwargs, fut))
+        return await fut
+
+    def close(self) -> None:
+        if self._task is not None and not self._task.done():
+            self._task.cancel()
+        self._task = None
+        self._queue = None
+
+
 class RagService:
     def __init__(self, settings: Settings, llm: Optional[LLMClientProtocol] = None):
         self.settings = settings
@@ -355,8 +408,9 @@ class RagService:
         self.llm = llm
         self.embedder = Embedder(settings)
         self._qdrant: Any = None
-        self._lock = asyncio.Lock()
+        self._writer = QdrantWriter()
         self._catalog: Any = None
+        self._fts: Optional[FtsIndex] = None
         # Engine 4.2.0: 검색어 확장 결과 캐시 (같은 질의 반복 시 배경 모델 재호출 생략) — 질의 → (만료 시각, 확장 결과)
         self._expand_cache: dict[str, tuple[float, str]] = {}
 
@@ -369,6 +423,13 @@ class RagService:
             self._catalog = OpsStore(self.settings.db_path)
         return self._catalog
 
+    @property
+    def fts(self) -> FtsIndex:
+        """코어 PR 2: 독립 SQLite FTS5 색인 · 문서 상태 6단계 · 원자적 철회."""
+        if self._fts is None:
+            self._fts = FtsIndex(self.settings.db_path)
+        return self._fts
+
     # -------------------------------------------------------------- Qdrant
     @property
     def qdrant(self) -> Any:
@@ -380,6 +441,10 @@ class RagService:
         return self._qdrant
 
     def close(self) -> None:
+        self._writer.close()
+        if self._fts is not None:
+            self._fts.close()
+            self._fts = None
         if self._qdrant is not None:
             self._qdrant.close()
             self._qdrant = None
@@ -499,23 +564,29 @@ class RagService:
                 texts.append(f"[{path.name} p.{page.page_no}]\n{chunk}")
 
         vectors = await self.embedder.embed(texts) if texts else []
-        async with self._lock:
-            name = await asyncio.to_thread(self._ensure_collection)
+        points = [
+            models.PointStruct(
+                id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"{tier}|{project_id}|{domain}|{path.name}|{p['page_no']}|{p['chunk_no']}")),
+                vector=vec, payload=p)
+            for p, vec in zip(points_payload, vectors)
+        ]
+        replace_filter = models.FilterSelector(filter=models.Filter(must=[
+            models.FieldCondition(key="project_id", match=models.MatchValue(value=project_id)),
+            models.FieldCondition(key="tier", match=models.MatchValue(value=tier)),
+            models.FieldCondition(key="domain", match=models.MatchValue(value=domain)),
+            models.FieldCondition(key="source_file", match=models.MatchValue(value=path.name)),
+        ]))
+
+        def _replace_points() -> None:
+            name = self._ensure_collection()
             # 같은 문서를 다시 올리면 기존 청크를 지우고 새로 넣는다
-            await asyncio.to_thread(self.qdrant.delete, name, models.FilterSelector(filter=models.Filter(must=[
-                models.FieldCondition(key="project_id", match=models.MatchValue(value=project_id)),
-                models.FieldCondition(key="tier", match=models.MatchValue(value=tier)),
-                models.FieldCondition(key="domain", match=models.MatchValue(value=domain)),
-                models.FieldCondition(key="source_file", match=models.MatchValue(value=path.name)),
-            ])))
-            points = [
-                models.PointStruct(
-                    id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"{tier}|{project_id}|{domain}|{path.name}|{p['page_no']}|{p['chunk_no']}")),
-                    vector=vec, payload=p)
-                for p, vec in zip(points_payload, vectors)
-            ]
+            self.qdrant.delete(name, replace_filter)
             if points:
-                await asyncio.to_thread(self.qdrant.upsert, name, points)
+                self.qdrant.upsert(name, points)
+
+        await self._writer.submit(_replace_points)
+        fts_state = await asyncio.to_thread(self._index_fts, path, tier, project_id, domain, bool(is_test),
+                                            [(str(pt.id), pl) for pt, pl in zip(points, points_payload)])
 
         try:  # v0.6: 카탈로그 동기화 (재적재 시 카테고리·격리 상태는 유지하되 격리 문서는 다시 활성화)
             await asyncio.to_thread(self.catalog.upsert_rag_doc, tier=tier, project_id=project_id, domain=domain,
@@ -533,7 +604,62 @@ class RagService:
             "extracted_figures": len(all_figures), "figure_paths": all_figures[:10], "figure_ids": figure_ids[:10],
             "embedding": f"{self.embedder.provider}:{self.embedder.model}", "llm_tokens": tokens,
             "summary": first.strip()[:300], "is_test": bool(is_test),
+            # 코어 PR 2: 자동 verified 부여 대신 문서 상태 6단계 · 0청크 경고 · 동일 내용 중복 표시
+            "source_id": fts_state.get("source_id", ""), "lifecycle": fts_state.get("lifecycle", ""),
+            "warnings": fts_state.get("warnings", []), "duplicate_content": fts_state.get("duplicate", False),
         }
+
+    def _index_fts(self, path: Path, tier: str, project_id: str, domain: str, is_test: bool,
+                   chunks: list[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
+        """FTS5 색인 갱신. 같은 doc(tier · project · domain · 파일명)의 이전 내용은 새 내용으로 바꾸고,
+        이름이 같고 내용이 다른 파일은 별도 source 로 보존 기록한다."""
+        doc_id = rag_doc_id(tier, project_id, domain, path.name)
+        try:
+            sha = sha256_file(path)
+            src = self.fts.register_source(content_sha256=sha, original_filename=path.name, title=path.stem,
+                                           doc_id=doc_id, tier=tier, project_id=project_id, domain=domain,
+                                           is_test=is_test)
+            # 같은 doc_id 의 이전 버전(내용이 바뀐 재적재)은 Qdrant 에서 교체되었으므로 FTS 에서도 철회한다
+            stale = [s["source_id"] for s in self.fts.sources_for_doc(doc_id)
+                     if s["source_id"] != src["source_id"] and not s["revoked"]]
+            if stale:
+                self.fts.revoke(stale, purge=True)
+            row = self.fts.index_chunks(src["source_id"], [
+                {"chunk_id": cid, "title": path.name, "body": pl.get("text", ""), "page_no": pl.get("page_no", 0),
+                 "chunk_no": pl.get("chunk_no", 0), "image_path": pl.get("image_path", "")} for cid, pl in chunks])
+            return {**row, "duplicate": bool(src.get("duplicate")),
+                    "warnings": list(dict.fromkeys([*row.get("warnings", []), *src.get("warnings", [])]))}
+        except Exception:  # noqa: BLE001  색인 실패가 적재 자체를 막지 않게 (검색은 벡터 경로로 동작)
+            log.warning("FTS5 색인 갱신 실패", exc_info=True)
+            return {"warnings": ["FTS_INDEX_FAILED"]}
+
+    def _revoke_fts_matching(self, source_file: str, tier: Optional[str], project_id: Optional[str]) -> int:
+        rows = self.fts._conn.execute(
+            "SELECT source_id, tier, project_id FROM rag_sources WHERE original_filename=? AND revoked=0",
+            (source_file,)).fetchall()
+        ids = [r["source_id"] for r in rows if (not tier or r["tier"] == tier) and
+               (not project_id or r["project_id"] == project_id) and r["tier"] != "vault"]
+        if ids:
+            self.fts.revoke(ids, purge=True)
+        return len(ids)
+
+    def _update_fts_chunk(self, chunk_id: str, text: str) -> None:
+        from core.fts_index import identifiers_text
+
+        try:
+            with self.fts._lock, self.fts._conn:
+                self.fts._conn.execute("UPDATE rag_chunks_fts SET body=?, identifiers=? WHERE chunk_id=?",
+                                       (text, identifiers_text(text), chunk_id))
+        except Exception:  # noqa: BLE001
+            log.warning("FTS5 청크 갱신 실패", exc_info=True)
+
+    def _still_visible(self, row: dict[str, Any], viewer: Viewer) -> bool:
+        """반환 직전 원자 필터: 이 문서의 FTS source 가 모두 철회 · 격리되었거나 열람 권한이 없으면 뺀다.
+        FTS 기록이 없는 종전 문서(legacy_unreviewed)는 Qdrant 필터 결과를 그대로 따른다."""
+        sources = self.fts.sources_for_doc(row["doc_id"])
+        if not sources:
+            return True
+        return any(self.fts.visible(s, viewer) for s in sources)
 
     async def _expand_search_query(self, query: str) -> str:
         """Stage 2 (병목 5 해결): 순수 벡터 검색이 의도를 놓치지 않도록 경량 LLM으로 공학 동의어/영문 약어를 보강한다.
@@ -564,8 +690,11 @@ class RagService:
 
     async def search_knowledge(self, query: str, project_id: str, tiers: Optional[list[str]] = None,
                                domain: Optional[str] = None, top_k: int = 5,
-                               include_test: Optional[bool] = None) -> list[dict[str, Any]]:
-        """include_test: None 이면 RD_AX_ENV=test 일 때만 테스트 문서 포함 (운영 기본은 제외)."""
+                               include_test: Optional[bool] = None,
+                               viewer: Optional[Viewer] = None) -> list[dict[str, Any]]:
+        """include_test: None 이면 RD_AX_ENV=test 일 때만 테스트 문서 포함 (운영 기본은 제외).
+        viewer: 기본은 에이전트(외부 모델 전송 경로) — lead_only · 외부 전송 금지 자료는 들어가지 않는다."""
+        viewer = viewer or Viewer.agent()
         from qdrant_client import models
 
         if include_test is None:
@@ -618,29 +747,62 @@ class RagService:
             doc_id = rag_doc_id(p.get("tier", ""), p.get("project_id", ""), p.get("domain", ""), p.get("source_file", ""))
             if not include_test and (doc_id in test_docs or is_test_source(p.get("source_file", ""), "")):
                 continue
-            body_text = str(p.get("text", ""))
-            vec_score = float(pt.score)
-            lex_text = f"{p.get('source_file', '')}\n{body_text}"
-            lex_score = query_coverage(expanded_query, lex_text)
-            table_bonus = 0.03 if "|---" in body_text else 0.0
-            # score 는 종전과 같은 척도(벡터 80% + 어휘 일치 20% + 표 가산)로 유지해 화면 · 프롬프트 표시를 바꾸지 않는다
-            hybrid_score = round(vec_score * 0.8 + lex_score * 0.2 + table_bonus, 4)
-            rows.append({
-                "text": body_text, "source_file": p.get("source_file", ""), "page_no": p.get("page_no", 0),
-                "score": hybrid_score, "vector_score": round(vec_score, 4), "lexical_score": round(lex_score, 4),
-                "image_path": p.get("image_path", ""),
-                "figure_paths": list(p.get("figure_paths") or []),
-                "tier": p.get("tier", ""), "domain": p.get("domain", ""), "doc_id": doc_id,
-                "is_test": bool(p.get("is_test")), "_lex_text": lex_text, "_table": table_bonus > 0,
-            })
-        # Engine 4.2.0: 벡터 순위와 BM25(음절 2-gram) 순위를 RRF 로 융합 (Cormack 2009 · Anthropic Contextual Retrieval 2024)
+            rows.append({**self._row(str(pt.id), str(p.get("text", "")), p, doc_id, float(pt.score), expanded_query),
+                         "_vec": True})
+        # 코어 PR 2 · Path 1: 벡터 후보와 별개로 독립 FTS5 에서 직접 후보를 찾는다 (같은 보안 · 테스트 필터 적용)
+        by_key = {r["_key"]: r for r in rows}
+        fts_keys: list[str] = []
+        shared_tiers = {t for t in tiers if t != "project"}
+
+        def accept(c: dict[str, Any]) -> bool:
+            if c["tier"] == "project":
+                ok = "project" in tiers and bool(project_id) and project_id != GLOBAL and c["project_id"] == project_id
+            else:
+                ok = c["tier"] in shared_tiers and c["project_id"] == GLOBAL
+            if domain and c["domain"] != domain:
+                ok = False
+            if not include_test and (c["is_test"] or c["doc_id"] in test_docs
+                                     or is_test_source(c["original_filename"], "")):
+                ok = False
+            return ok
+
+        try:
+            fts_hits = await asyncio.to_thread(self.fts.search, query, viewer=viewer, limit=candidate_pool,
+                                               accept=accept)
+        except Exception:  # noqa: BLE001
+            log.debug("FTS5 검색 생략", exc_info=True)
+            fts_hits = []
+        for h in fts_hits:
+            key = h["chunk_id"]
+            fts_keys.append(key)
+            if key not in by_key:
+                payload = {"source_file": h["original_filename"], "page_no": h.get("page_no") or 0,
+                           "image_path": h.get("image_path") or "", "figure_paths": [], "tier": h["tier"],
+                           "domain": h["domain"], "is_test": h["is_test"]}
+                row = self._row(key, h["body"], payload, h["doc_id"], 0.0, expanded_query)
+                by_key[key] = row
+                rows.append(row)
+            by_key[key]["authority"] = h.get("authority", "unreviewed")
+        # 반환 직전 원자 필터 (철회 · 격리 · 공개 범위 · 외부 전송 허용)
+        rows = [r for r in rows if await asyncio.to_thread(self._still_visible, r, viewer)]
+        # 경로별 순위: 벡터(dense) · FTS5 · 정확 품번 · (보조) 음절 2-gram BM25
         bm25 = bm25_scores(expanded_query, [r["_lex_text"] for r in rows])
-        vec_rank = sorted(range(len(rows)), key=lambda i: (-rows[i]["vector_score"], i))
-        lex_rank = [i for i in sorted(range(len(rows)), key=lambda i: (-bm25[i], i)) if bm25[i] > 0]
-        fused = rrf_fuse([(vec_rank, 1.0), (lex_rank, 1.0)])
-        for i, r in enumerate(rows):
+        keys = [r["_key"] for r in rows]
+        dense = [keys[i] for i in sorted(range(len(rows)), key=lambda i: (-rows[i]["vector_score"], i))
+                 if rows[i].get("_vec")]
+        lex = [keys[i] for i in sorted(range(len(rows)), key=lambda i: (-bm25[i], i)) if bm25[i] > 0]
+        alive = set(keys)
+        fts_rank = [k for k in fts_keys if k in alive]
+        exact = [k for k in (fts_rank + dense) if by_key[k]["part_match_level"] == "exact"]
+        exact = list(dict.fromkeys(exact))
+        auth = {r["_key"]: authority_weight(r.get("authority", "unreviewed"), r["part_match_level"]) for r in rows}
+        fused = authority_rrf({"dense": dense, "fts5": fts_rank, "exact_id": exact}, auth, extra=[(lex, 1.0)])
+        for r in rows:
             # 표 포함 청크는 순위 반 칸 정도의 소폭 가산 (동점 해소 수준)
-            r["rrf_score"] = round(fused.get(i, 0.0) + (0.5 / (RRF_TABLE_K + 1) if r.pop("_table") else 0.0), 6)
+            bonus = 0.5 / (RRF_TABLE_K + 1) if r.pop("_table") else 0.0
+            r["rrf_score"] = round(fused.get(r["_key"], 0.0) + bonus * auth.get(r["_key"], 0.7), 6)
+            r["paths"] = [n for n, lst in (("dense", dense), ("fts5", fts_rank), ("exact_id", exact), ("bigram", lex))
+                          if r["_key"] in lst]
             r.pop("_lex_text", None)
         order = sorted(range(len(rows)), key=lambda i: (-rows[i]["rrf_score"], -rows[i]["vector_score"], i))
         # 문서당 2청크까지 먼저 채우고 남는 자리는 나머지로 채운다 (결과 개수는 종전과 같음)
@@ -648,6 +810,8 @@ class RagService:
         out = []
         hits: set[str] = set()
         for row in picked:
+            row.pop("_key", None)
+            row.pop("_vec", None)
             hits.add(row["doc_id"])
             out.append(row)
         try:  # v0.6: 검색 히트 수 (RAG 맵에서 자주 쓰이는 문서 확인)
@@ -655,6 +819,23 @@ class RagService:
         except Exception:  # noqa: BLE001
             log.debug("히트 수 기록 실패", exc_info=True)
         return out
+
+    @staticmethod
+    def _row(key: str, body_text: str, p: dict[str, Any], doc_id: str, vec_score: float,
+             expanded_query: str) -> dict[str, Any]:
+        lex_text = f"{p.get('source_file', '')}\n{body_text}"
+        lex_score = query_coverage(expanded_query, lex_text)
+        table_bonus = 0.03 if "|---" in body_text else 0.0
+        level, warns = part_match_level(expanded_query, body_text)
+        # score 는 종전과 같은 척도(벡터 80% + 어휘 일치 20% + 표 가산)로 유지해 화면 · 프롬프트 표시를 바꾸지 않는다
+        return {
+            "text": body_text, "source_file": p.get("source_file", ""), "page_no": p.get("page_no", 0),
+            "score": round(vec_score * 0.8 + lex_score * 0.2 + table_bonus, 4), "vector_score": round(vec_score, 4),
+            "lexical_score": round(lex_score, 4), "image_path": p.get("image_path", ""),
+            "figure_paths": list(p.get("figure_paths") or []), "tier": p.get("tier", ""), "domain": p.get("domain", ""),
+            "doc_id": doc_id, "is_test": bool(p.get("is_test")), "part_match_level": level, "warnings": warns,
+            "authority": "unreviewed", "_key": key, "_lex_text": lex_text, "_table": table_bonus > 0,
+        }
 
     # ------------------------------------------------------------ v0.4: 문서 관리 (대시보드)
     async def list_documents(self) -> list[dict[str, Any]]:
@@ -682,6 +863,11 @@ class RagService:
         out = []
         for d in docs.values():
             d["pages"] = len(d["pages"])
+            try:  # 코어 PR 2: 검토 이력 없는 종전 verified 는 legacy_unreviewed 로 표시
+                d["lifecycle"] = await asyncio.to_thread(self.fts.lifecycle_of_doc, d["doc_id"],
+                                                         d.get("approval_status", ""))
+            except Exception:  # noqa: BLE001
+                d["lifecycle"] = "legacy_unreviewed"
             out.append(d)
         return sorted(out, key=lambda d: (TIERS.index(d["tier"]) if d["tier"] in TIERS else 9, d["source_file"]))
 
@@ -700,9 +886,13 @@ class RagService:
         if project_id:
             must.append(models.FieldCondition(key="project_id", match=models.MatchValue(value=project_id)))
         flt = models.Filter(must=must)
-        async with self._lock:
-            count = (await asyncio.to_thread(self.qdrant.count, name, count_filter=flt, exact=True)).count
-            await asyncio.to_thread(self.qdrant.delete, name, models.FilterSelector(filter=flt))
+        def _count_delete() -> int:
+            n = self.qdrant.count(name, count_filter=flt, exact=True).count
+            self.qdrant.delete(name, models.FilterSelector(filter=flt))
+            return n
+
+        await asyncio.to_thread(self._revoke_fts_matching, source_file, tier, project_id)  # 검색 차단을 먼저
+        count = await self._writer.submit(_count_delete)
         try:
             await asyncio.to_thread(self.catalog.delete_rag_docs_matching, source_file, tier, project_id)
         except Exception:  # noqa: BLE001
@@ -751,9 +941,8 @@ class RagService:
                     must=flt.must, must_not=[models.FieldCondition(key="is_test",
                                                                    match=models.MatchValue(value=want))]))).count
             if want_cnt:  # 아직 값이 다르거나 없는 청크가 있으면 갱신
-                async with self._lock:
-                    await asyncio.to_thread(self.qdrant.set_payload, name, payload={"is_test": want},
-                                            points=models.FilterSelector(filter=flt))
+                await self._writer.submit(self.qdrant.set_payload, name, payload={"is_test": want},
+                                          points=models.FilterSelector(filter=flt))
                 updated += 1
             if cur is not None and bool(cur.get("is_test")) != want:
                 await asyncio.to_thread(self.catalog.set_rag_test_flag, d["doc_id"], want)
@@ -835,9 +1024,9 @@ class RagService:
         before = payload.get("text", "")
         payload.update(text=text, edited=True, edited_at=datetime.now(timezone.utc).isoformat())
         vec = (await self.embedder.embed([f"[{payload.get('source_file', '')} p.{payload.get('page_no', 0)}]\n{text}"]))[0]
-        async with self._lock:
-            await asyncio.to_thread(self.qdrant.upsert, name,
-                                    [models.PointStruct(id=found[0].id, vector=vec, payload=payload)])
+        await self._writer.submit(self.qdrant.upsert, name,
+                                  [models.PointStruct(id=found[0].id, vector=vec, payload=payload)])
+        await asyncio.to_thread(self._update_fts_chunk, str(found[0].id), text)
         await asyncio.to_thread(self.catalog.upsert_rag_doc, tier=row["tier"], project_id=row["project_id"],
                                 domain=row["domain"], source_file=row["source_file"], chunk_count=row["chunk_count"])
         return {"doc_id": doc_id, "chunk_id": chunk_id, "before": before, "after": text, "reembedded": True,
@@ -855,10 +1044,14 @@ class RagService:
         exists = await asyncio.to_thread(self.qdrant.collection_exists, name)
         if action == "delete_permanent":
             count = 0
+            await asyncio.to_thread(self.fts.revoke_doc, doc_id)  # 검색 차단을 먼저 (게이트 → DB)
             if exists:
-                async with self._lock:
-                    count = (await asyncio.to_thread(self.qdrant.count, name, count_filter=flt, exact=True)).count
-                    await asyncio.to_thread(self.qdrant.delete, name, models.FilterSelector(filter=flt))
+                def _count_delete() -> int:
+                    n = self.qdrant.count(name, count_filter=flt, exact=True).count
+                    self.qdrant.delete(name, models.FilterSelector(filter=flt))
+                    return n
+
+                count = await self._writer.submit(_count_delete)
             await asyncio.to_thread(self.catalog.delete_rag_doc, doc_id)
             manifest_removed = await asyncio.to_thread(self._remove_from_manifest, row)
             return {"doc_id": doc_id, "action": action, "deleted_chunks": count,
@@ -876,9 +1069,12 @@ class RagService:
         else:
             payload = {"approval_status": current.get("orig_approval_status") or "verified"}
             status = "active"
-        async with self._lock:
-            await asyncio.to_thread(self.qdrant.set_payload, name, payload=payload,
-                                    points=models.FilterSelector(filter=flt))
+        if status == "quarantined":  # 격리는 검색 차단을 먼저
+            await asyncio.to_thread(self.fts.set_state_for_doc, doc_id, "quarantined")
+        await self._writer.submit(self.qdrant.set_payload, name, payload=payload,
+                                  points=models.FilterSelector(filter=flt))
+        if status == "active":
+            await asyncio.to_thread(self.fts.set_state_for_doc, doc_id, "active")
         await asyncio.to_thread(self.catalog.set_rag_status, doc_id, status)
         return {"doc_id": doc_id, "action": action, "status": status, "source_file": row["source_file"]}
 

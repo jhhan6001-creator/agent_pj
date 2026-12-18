@@ -8,8 +8,10 @@
 target_spec 예시 (열 이름 → 조건, 모두 선택):
   {"temp_c": {"max": 42, "mean_max": 40, "unit": "°C"},
    "voltage_v": {"min": 3.3, "ripple_pct_max": 5, "std_max": 0.05}}
-  조건 키: min / max (모든 샘플), mean_min / mean_max (평균), std_max (표준편차), ripple_pct_max ((최대-최소)/평균 %)
-  "*" 키는 모든 숫자 열에 적용. 열 이름이 정확히 같지 않으면 대소문자/공백/단위 괄호를 무시하고 찾는다.
+  조건 키: min / max (모든 샘플), mean_min / mean_max (평균), std_max (표준편차), ripple_pct_max ((최대-최소)/평균 %),
+  unit (기준 단위, 열 제목 단위와 차원이 다르면 INDETERMINATE), required (기본 true).
+  "*" 키는 모든 숫자 열에 적용. 열 이름은 정확 일치(대소문자/공백/단위 괄호 무시) → 승인 채널 사전 순으로만 찾는다.
+  판정은 Kleene 3가(PASS / FAIL / INDETERMINATE)이며, 명시 항목 누락 · 기준 없음은 PASS 로 표시하지 않는다.
 """
 from __future__ import annotations
 
@@ -29,6 +31,8 @@ if str(ROOT) not in sys.path:
 
 from core.blackboard import safe_name  # noqa: E402
 from core.config import PROJECT_ROOT, Settings, load_settings  # noqa: E402
+from core.lab_judge import combine, judge_item, missing_item  # noqa: E402
+from core.units import unit_in_header  # noqa: E402
 
 TIME_NAMES = re.compile(r"^(time|t|sec|second|seconds|ms|us|timestamp|시간|시각|경과)", re.I)
 COND_KEYS = ("min", "max", "mean_min", "mean_max", "std_max", "ripple_pct_max")
@@ -133,9 +137,11 @@ def _fmt(x: float) -> str:
     return f"{x:.3f}".rstrip("0").rstrip(".")
 
 
-def _match_spec(columns: list[str], target_spec: dict[str, Any]) -> dict[str, dict[str, Any]]:
+def _match_spec(columns: list[str], target_spec: dict[str, Any],
+                channel_aliases: Optional[dict[str, list[str]]] = None) -> dict[str, dict[str, Any]]:
+    """엄격 3단계 채널 매핑 (T02): (1) 정확 일치(대소문자 · 공백 · 단위 괄호 무시) → (2) 승인 채널 사전 → (3) 없음.
+    부분 문자열 매칭은 하지 않는다 (V_IN ↔ V_IN_MAX 오인 방지)."""
     out: dict[str, dict[str, Any]] = {}
-    norm = {_norm(c): c for c in columns}
     for key, cond in (target_spec or {}).items():
         if not isinstance(cond, dict):
             continue
@@ -143,11 +149,141 @@ def _match_spec(columns: list[str], target_spec: dict[str, Any]) -> dict[str, di
             for c in columns:
                 out.setdefault(c, {}).update(cond)
             continue
-        col = key if key in columns else norm.get(_norm(key))
-        if col is None:
-            col = next((c for n, c in norm.items() if _norm(key) and (_norm(key) in n or n in _norm(key))), None)
+        col = resolve_channel(key, columns, channel_aliases)
         if col is not None:
-            out.setdefault(col, {}).update(cond)
+            out.setdefault(col, {}).update({**cond, "_spec_key": key})
+    return out
+
+
+def resolve_channel(key: str, columns: list[str], channel_aliases: Optional[dict[str, list[str]]] = None) -> Optional[str]:
+    if key in columns:
+        return key
+    norm = {}
+    for c in columns:
+        norm.setdefault(_norm(c), []).append(c)
+    hit = norm.get(_norm(key), [])
+    if len(hit) == 1:
+        return hit[0]
+    if len(hit) > 1:
+        return None  # 같은 이름이 둘이면 고르지 않는다
+    for alias in (channel_aliases or {}).get(key, []):
+        if alias in columns:
+            return alias
+        h = norm.get(_norm(alias), [])
+        if len(h) == 1:
+            return h[0]
+    return None
+
+
+def minmax_envelope(xs: list[float], ys: list[float], buckets: int) -> tuple[list[float], list[float]]:
+    """픽셀 버킷별 Min-Max Envelope 다운샘플링 (T04). 각 버킷의 최소 · 최대 표본을 시간 순서대로 남겨
+    스파이크 · 오버슈트를 잃지 않는다."""
+    n = len(xs)
+    if n <= buckets * 2 or buckets <= 0:
+        return list(xs), list(ys)
+    size = n / buckets
+    ox: list[float] = []
+    oy: list[float] = []
+    for b in range(buckets):
+        lo, hi = int(b * size), max(int((b + 1) * size), int(b * size) + 1)
+        seg = range(lo, min(hi, n))
+        i_min = min(seg, key=lambda i: ys[i])
+        i_max = max(seg, key=lambda i: ys[i])
+        for i in sorted({i_min, i_max}):
+            ox.append(xs[i])
+            oy.append(ys[i])
+    return ox, oy
+
+
+def schmitt_edges(ts: list[float], ys: list[Optional[float]], vih: float, vil: float,
+                  hold: float = 0.0) -> list[dict[str, Any]]:
+    """슈미트 트리거 히스테리시스 에지 검출. V ≥ VIH 가 hold 이상 유지되면 상승, V ≤ VIL 이 hold 이상 유지되면 하강.
+    None(결측)은 상태를 바꾸지 않는다 (0.0 과 구분)."""
+    edges: list[dict[str, Any]] = []
+    state: Optional[bool] = None
+    cand: Optional[tuple[bool, float]] = None
+    for t, v in zip(ts, ys):
+        if v is None or t is None:
+            continue
+        want = True if v >= vih else (False if v <= vil else None)
+        if want is None or want == state:
+            cand = None
+            continue
+        if cand is None or cand[0] != want:
+            cand = (want, t)
+        if t - cand[1] >= hold:
+            if state is not None:
+                edges.append({"edge": "rise" if want else "fall", "t": cand[1]})
+            state = want
+            cand = None
+    return edges
+
+
+def _initial_state(ys: list[Optional[float]], vih: float, vil: float) -> Optional[bool]:
+    for v in ys:
+        if v is None:
+            continue
+        if v >= vih:
+            return True
+        if v <= vil:
+            return False
+    return None
+
+
+def clipping_ratio(ys: list[Optional[float]], rail_lo: float, rail_hi: float) -> float:
+    """ADC 클리핑 · 포화 비율. 레일 값에 고정된 표본 비율이 5% 이상이면 파형 판정을 믿지 않는다."""
+    vals = [v for v in ys if v is not None]
+    if not vals:
+        return 0.0
+    return sum(1 for v in vals if v <= rail_lo or v >= rail_hi) / len(vals)
+
+
+def analyze_cutoff_events(ts: list[float], channels: dict[str, Optional[list[Optional[float]]]], *,
+                          vih: float, vil: float, hold: float = 0.0, scope_dt: float = 0.0,
+                          fw_tick: float = 0.0) -> dict[str, Any]:
+    """REQ-07 동기 파형 판정 (T04). channels: tp_a(외부 전원 감지), tp_b(FW 구동 허가), tp_c(실제 부하 출력).
+    TP-C 가 없으면 FW 논리만 확인하고 출력 차단 실증은 INDETERMINATE 로 분리한다."""
+    out: dict[str, Any] = {"fw_logic_verified": "INDETERMINATE", "output_cutoff_verified": "INDETERMINATE",
+                           "reasons": [], "sync_error_s": scope_dt + fw_tick}
+    mono = all(b > a for a, b in zip(ts, ts[1:]))
+    if not mono:
+        out["reasons"].append("TIME_NOT_MONOTONIC")
+        return out
+    a, b, c = channels.get("tp_a"), channels.get("tp_b"), channels.get("tp_c")
+    if a is None:
+        out["reasons"].append("MISSING_REQUIRED_CHANNEL:TP-A")
+        return out
+    ea = [e for e in schmitt_edges(ts, a, vih, vil, hold) if e["edge"] == "rise"]
+    if not ea:
+        out["reasons"].append("NO_TP_A_RISE")
+        return out
+    t0 = ea[0]["t"]
+    out["t_charge_detect"] = t0
+
+    def _cut(ys: Optional[list[Optional[float]]], label: str) -> tuple[str, Optional[float], bool]:
+        if ys is None:
+            out["reasons"].append(f"MISSING_REQUIRED_CHANNEL:{label}")
+            return "INDETERMINATE", None, False
+        init = _initial_state(ys, vih, vil)
+        edges = schmitt_edges(ts, ys, vih, vil, hold)
+        falls = [e["t"] for e in edges if e["edge"] == "fall" and e["t"] >= t0]
+        if init is False and not falls:
+            out["reasons"].append(f"{label}_ALREADY_LOW")
+            return "INDETERMINATE", None, False
+        if not falls:
+            return "FAIL", None, False
+        tf = falls[0]
+        a_fall = [e["t"] for e in schmitt_edges(ts, a, vih, vil, hold) if e["edge"] == "fall" and e["t"] > t0]
+        t_end = a_fall[0] if a_fall else ts[-1]
+        leak = any(e["edge"] == "rise" and tf < e["t"] <= t_end for e in edges)
+        return ("FAIL" if leak else "PASS"), tf - t0, leak
+
+    fw, dt_fw, leak_b = _cut(b, "TP-B")
+    out["fw_logic_verified"] = True if fw == "PASS" else (False if fw == "FAIL" else "INDETERMINATE")
+    out["dt_fw_s"], out["fw_reenable_leak"] = dt_fw, leak_b
+    co, dt_c, leak_c = _cut(c, "TP-C")
+    out["output_cutoff_verified"] = True if co == "PASS" else (False if co == "FAIL" else "INDETERMINATE")
+    out["dt_cutoff_s"], out["output_reenable_leak"] = dt_c, leak_c
     return out
 
 
@@ -174,17 +310,16 @@ def plot_columns(x: Optional[list[Optional[float]]], x_label: str, series: dict[
     fig, axes = plt.subplots(n, 1, figsize=(10, max(2.6, 2.4 * n)), sharex=True, squeeze=False)
     for ax, (name, ys) in zip(axes[:, 0], series.items()):
         idx = [i for i, v in enumerate(ys) if v is not None and (x is None or x[i] is not None)]
-        step = max(1, len(idx) // MAX_PLOT_POINTS)
-        idx = idx[::step]
-        xs = [x[i] for i in idx] if x is not None else idx
-        ax.plot(xs, [ys[i] for i in idx], linewidth=1.0, color="#338ced")
+        xs0 = [x[i] for i in idx] if x is not None else [float(i) for i in idx]
+        xs, yv = minmax_envelope(xs0, [ys[i] for i in idx], MAX_PLOT_POINTS // 2)
+        ax.plot(xs, yv, linewidth=1.0, color="#338ced")
         cond = conds.get(name, {})
         for key, color in (("max", "#e5484d"), ("min", "#e5484d"), ("mean_max", "#f5a524"), ("mean_min", "#f5a524")):
             if cond.get(key) is not None:
                 ax.axhline(float(cond[key]), color=color, linestyle="--", linewidth=0.9, label=f"{COND_LABELS[key]} {cond[key]}")
         ax.set_ylabel(name)
         ax.grid(alpha=0.3)
-        if cond:
+        if ax.get_legend_handles_labels()[0]:
             ax.legend(loc="upper right", fontsize=8)
     axes[-1, 0].set_xlabel(x_label or "sample")
     fig.suptitle(title)
@@ -226,7 +361,9 @@ class LabDataService:
     def generate_test_report_from_csv(self, project_id: str, csv_path: str, test_name: str,
                                       target_spec: Optional[dict[str, Any]] = None,
                                       image_paths: Optional[list[str]] = None, visibility: str = "team",
-                                      register: bool = True) -> dict[str, Any]:
+                                      register: bool = True, channel_aliases: Optional[dict[str, list[str]]] = None,
+                                      limits_approved: bool = True,
+                                      sync_channels: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         if not project_id:
             raise ValueError("project_id 가 필요합니다.")
         src = self._resolve(csv_path)
@@ -236,13 +373,29 @@ class LabDataService:
         measure_cols = [c for c in columns if c != time_col]
         if not measure_cols:
             raise ValueError("측정값 열이 없습니다 (시간 열만 있음).")
-        conds = _match_spec(measure_cols, target_spec or {})
-        unknown = [k for k in (target_spec or {}) if k != "*" and not any(_norm(k) in _norm(c) or _norm(c) in _norm(k)
-                                                                          for c in measure_cols)]
+        conds = _match_spec(measure_cols, target_spec or {}, channel_aliases)
+        matched_keys = {c.get("_spec_key") for c in conds.values()}
+        unknown = [k for k, v in (target_spec or {}).items() if k != "*" and isinstance(v, dict) and k not in matched_keys]
         stats = {c: column_stats(data[c]) for c in measure_cols}
-        results: dict[str, list[dict[str, Any]]] = {c: evaluate(stats[c], conds.get(c, {})) for c in measure_cols}
+        items: dict[str, Any] = {}
+        for c in measure_cols:
+            cond = conds.get(c, {})
+            items[c] = judge_item(c, data[c], cond, sample_unit=unit_in_header(c), limits_approved=limits_approved)
+        missing = [missing_item(k, bool((target_spec or {})[k].get("required", True))) for k in unknown]
+        summary = combine(list(items.values()) + missing)
+        verdict = summary["verdict"]
+        results: dict[str, list[dict[str, Any]]] = {c: [{**ch, "label": COND_LABELS[ch["rule"]]} for ch in it.checks]
+                                                    for c, it in items.items()}
         all_checks = [ch for c in results.values() for ch in c]
-        verdict = "N/A" if not all_checks else ("PASS" if all(ch["pass"] for ch in all_checks) else "FAIL")
+        sync: Optional[dict[str, Any]] = None
+        if sync_channels and time_col:
+            pick = {k: (data.get(resolve_channel(v, columns, channel_aliases) or "") if v else None)
+                    for k, v in sync_channels.items() if k in ("tp_a", "tp_b", "tp_c")}
+            sync = analyze_cutoff_events([t if t is not None else float("nan") for t in data[time_col]], pick,
+                                         vih=float(sync_channels.get("vih", 2.0)), vil=float(sync_channels.get("vil", 0.8)),
+                                         hold=float(sync_channels.get("hold_s", 0.0)),
+                                         scope_dt=float(sync_channels.get("scope_dt_s", 0.0)),
+                                         fw_tick=float(sync_channels.get("fw_tick_s", 0.0)))
 
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         out_dir = self.settings.workspace_dir / safe_name(project_id) / "reports"
@@ -272,7 +425,7 @@ class LabDataService:
         for c in measure_cols:
             s = stats[c]
             u = f" {units[c]}" if units[c] else ""
-            col_verdict = "-" if not results[c] else ("PASS" if all(ch["pass"] for ch in results[c]) else "FAIL")
+            col_verdict = "-" if items[c].verdict == "INFO" else items[c].verdict
             lines.append(f"| {c} | {_fmt(s['mean'])}{u} | {_fmt(s['min'])}{u} | {_fmt(s['max'])}{u} | {_fmt(s['std'])} | "
                          f"{_fmt(s['ripple_pct'])} | {col_verdict} |")
         lines += ["", "## 2. 목표 사양 대비 판정", ""]
@@ -283,16 +436,26 @@ class LabDataService:
                     lines.append(f"| {c} | {ch['label']} | {_fmt(ch['limit'])} | {_fmt(ch['actual'])} | "
                                  f"{'✅ PASS' if ch['pass'] else '❌ FAIL'} |")
         else:
-            lines.append("목표 사양(target_spec)이 주어지지 않아 통계만 기록했습니다.")
+            lines.append("목표 사양(target_spec)이 주어지지 않아 통계만 기록했습니다. 종합 판정은 INDETERMINATE 이다.")
         if unknown:
-            lines.append(f"\n> 주의: 사양 항목 {', '.join(unknown)} 에 해당하는 데이터 열을 찾지 못했습니다.")
+            lines.append(f"\n> 누락: 사양 항목 {', '.join(unknown)} 에 해당하는 데이터 열이 없습니다 (MISSING_REQUIRED_CHANNEL). "
+                         "누락 항목이 있으면 PASS 로 판정하지 않습니다.")
+        undet = [f"{c}: {', '.join(it.reasons)}" for c, it in items.items() if it.verdict == "INDETERMINATE" and it.reasons]
+        if undet:
+            lines.append("\n> 미판정: " + " · ".join(undet))
+        if sync is not None:
+            lines += ["", "## 동기 파형 판정 (REQ-07)", "",
+                      f"- FW 논리 확인: {sync['fw_logic_verified']}",
+                      f"- 출력 차단 실증: {sync['output_cutoff_verified']}",
+                      f"- 동기 오차: ±{sync['sync_error_s']} s"]
         lines += ["", "## 3. 그래프", "", f"![{test_name}]({png.name})"]
         for img in extra_imgs:
             lines += ["", f"![첨부 사진 {img.name}]({img.name})"]
         fails = [f"{c} {ch['label']} {_fmt(ch['limit'])} (실측 {_fmt(ch['actual'])})"
                  for c in measure_cols for ch in results[c] if not ch["pass"]]
         lines += ["", "## 4. 비고", ""]
-        lines += [f"- 불합격 항목: {f}" for f in fails] or ["- 모든 판정 항목 합격" if all_checks else "- 판정 기준 없음"]
+        lines += [f"- 불합격 항목: {f}" for f in fails] or (["- 모든 판정 항목 합격"] if verdict == "PASS" else
+                                                         [f"- 종합 판정 {verdict}: 합격으로 볼 수 없습니다."])
         if skipped:
             lines.append(f"- CSV 앞부분 설정값 {skipped}줄은 건너뛰었습니다.")
         md_path = out_dir / f"{slug}_{stamp}.md"
@@ -308,7 +471,11 @@ class LabDataService:
             "stats": {c: {k: (round(v, 6) if isinstance(v, float) and math.isfinite(v) else v) for k, v in s.items()}
                       for c, s in stats.items()},
             "checks": {c: r for c, r in results.items() if r}, "unmatched_spec_keys": unknown,
+            "items": {**{c: it.as_dict() for c, it in items.items()}, **{m.metric: m.as_dict() for m in missing}},
+            "missing_required": summary["missing"], "indeterminate": summary["indeterminate"],
         }
+        if sync is not None:
+            result["sync"] = sync
         if register:
             from mcp_servers.artifact_curator_server import infer_sub_category
 
@@ -369,13 +536,16 @@ def build_server() -> Any:
 
     @mcp.tool
     def generate_test_report_from_csv(project_id: str, csv_path: str, test_name: str,
-                                      target_spec: dict | None = None, image_paths: list[str] | None = None) -> dict:
+                                      target_spec: dict | None = None, image_paths: list[str] | None = None,
+                                      channel_aliases: dict | None = None) -> dict:
         """오실로스코프 파형 · 열화상 온도 로그 · 배터리 방전 CSV 를 읽어 평균/최대/최소/안정성 Pass·Fail 을
         Python 으로 계산하고 Matplotlib 그래프와 함께 세부 테스트 리포트(.md + PNG)를 만들어 과제 산출물로 등록한다.
         target_spec 예: {"temp_c": {"max": 42, "mean_max": 40, "unit": "°C"}, "voltage_v": {"ripple_pct_max": 5}}
-        조건 키: min, max, mean_min, mean_max, std_max, ripple_pct_max. image_paths: 함께 넣을 사진(PNG/JPG)."""
+        조건 키: min, max, mean_min, mean_max, std_max, ripple_pct_max, unit, required(기본 true).
+        명시한 사양 항목의 열이 없으면 PASS 로 판정하지 않는다(INDETERMINATE). channel_aliases: 승인된 열 이름 사전.
+        image_paths: 함께 넣을 사진(PNG/JPG)."""
         return get_service().generate_test_report_from_csv(project_id, csv_path, test_name, target_spec or {},
-                                                           image_paths or [])
+                                                           image_paths or [], channel_aliases=channel_aliases)
 
     return mcp
 

@@ -419,6 +419,22 @@ export interface Underutilized {
 
 export interface Me { email: string | null; local: boolean; cf_access_required: boolean }
 
+// 코어 PR 3: 공학 툴체인 상태
+export interface ToolchainTool {
+  tool_id: string; status: "ok" | "tool_required"; source: string; license: string; license_open: boolean;
+  auto_install: boolean; version: string; pinned: boolean; install_hint: string; detected_version: string;
+  paths: Record<string, string> | null;
+}
+export interface ToolchainOverview {
+  tools: ToolchainTool[]; policy: { auto_provision_open_tools: boolean }; flash_tools_denied: string[];
+}
+export interface ToolchainCheck {
+  status: string; code?: string; message?: string; missing_tool_id?: string; install_hint?: string;
+  toolchain?: string; verification_badge?: string; mcu_part?: string; startup?: string; hex_sha256?: string;
+  flash_bytes?: number; ram_bytes?: number; memory_fits?: boolean; deployable?: boolean; bench_verified?: boolean; note?: string;
+  log_tail?: string;
+}
+
 export interface Health {
   ok: boolean;
   version: string;
@@ -440,7 +456,21 @@ export type Perm =
   | "approve_gates" | "manage_rules" | "manage_users_permissions"
   | "use_personal_llm" | "commit_external_work" // v0.8
   | "propose_rules" | "report_bottlenecks" // v0.85
-  | "edit_project_plans"; // 3.1.0 과제 계획
+  | "edit_project_plans" // 3.1.0 과제 계획
+  | "manage_reference_vault"; // 코어 PR 2: 팀장 전용 사내 기준 자료실
+
+// 코어 PR 2: 팀장 전용 사내 기준 자료실 (외부 AI 미전송)
+export interface VaultItem {
+  vault_id: string; category: string; title: string; original_filename: string; current_rev: number;
+  sha256: string; visibility: "lead_only" | "team_readonly"; external_llm_allowed: boolean;
+  extraction_status: string; uploaded_by: string; notes: string; created_at: string; updated_at: string;
+  manifest?: Record<string, any>;
+  revisions?: { rev: number; sha256: string; uploaded_by: string; created_at: string }[];
+  audit?: { action: string; actor: string; detail: string; created_at: string }[];
+}
+export interface VaultCategory {
+  category: string; label: string; accepts: string[]; guide: string; items: VaultItem[]; empty: boolean;
+}
 
 export interface AuthMe {
   account_status: string;
@@ -684,9 +714,15 @@ export interface NextActionItem {
 export interface CommitmentDecisionInfo {
   decision: "suggest" | "ask" | "wait"; action: string; commitment_id: string; action_key: string; state_version: string;
   options: string[]; preview: Record<string, any>; forbid: string[]; due_at?: string | null; basis?: string; cycle: number;
+  personal?: CommitmentPersonalInfo; // 4.5.0 '왜 이런 추천?'
+}
+// Platform 4.5.0: 적용된 개인 선호(상시 지시)와 개인 유용성 추정. effect: applied · queued_morning · overridden_by_deadline
+export interface CommitmentPersonalInfo {
+  applied?: { id: string; kind: "immediate" | "morning_batch"; text: string; effect: string }[];
+  usefulness?: number; samples?: number;
 }
 // 열기 · 실행 · 실패 · 취소 · 나중에 · 이미 처리 · 내 일 아님 · 불필요(=무시). 실행 · 무시만 가중치를 바꾼다
-export type NextActionOutcome = "opened" | "executed" | "failed" | "cancelled" | "later" | "already_done" | "not_mine"
+export type NextActionOutcome = "opened" | "executed" | "failed" | "cancelled" | "later" | "morning" | "already_done" | "not_mine"
   | "not_needed" | "dismissed";
 // Engine 2.12.0: 팀 공용 키 즉답. route="command" 면 기존 개인 구독 경로(과제 지시)로 넘긴다
 export interface QuickAskResponse {
@@ -1128,6 +1164,34 @@ export const api = {
   putPermissions: (changes: Record<string, Record<string, boolean>>) =>
     req<{ roles: Record<string, Record<string, boolean>> }>("PUT", "/api/admin/permissions", changes),
   providerOverview: () => req<ProviderOverview>("GET", "/api/admin/providers"),
+  vaultList: () => req<{ categories: VaultCategory[]; total: number }>("GET", "/api/admin/reference-vault"),
+  vaultItem: (vaultId: string) => req<VaultItem>("GET", `/api/admin/reference-vault/${enc(vaultId)}`),
+  vaultSetVisibility: (vaultId: string, visibility: "lead_only" | "team_readonly") =>
+    req<VaultItem>("PUT", `/api/admin/reference-vault/${enc(vaultId)}/visibility`, { visibility }),
+  vaultRevoke: (vaultId: string) =>
+    req<{ vault_id: string; revoked: boolean; gate_seconds: number }>("DELETE", `/api/admin/reference-vault/${enc(vaultId)}`),
+  vaultDownloadUrl: (vaultId: string) => `${API_BASE_URL}/api/admin/reference-vault/${enc(vaultId)}/download`,
+  vaultUpload: async (category: string, file: File, title: string, notes: string, vaultId = "") => {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("category", category);
+    fd.append("title", title);
+    fd.append("notes", notes);
+    if (vaultId) fd.append("vault_id", vaultId);
+    const headers: Record<string, string> = {};
+    if (devRole()) headers["X-Dev-Role"] = devRole();
+    const res = await fetch(`${API_BASE_URL}/api/admin/reference-vault/upload`, { method: "POST", credentials: "same-origin", headers, body: fd });
+    if (!res.ok) {
+      const raw = await res.text();
+      let msg = raw;
+      try {
+        const d = JSON.parse(raw).detail;
+        msg = typeof d === "string" ? d : (d?.message || raw);
+      } catch { /* 글 그대로 */ }
+      throw new Error(res.status === 413 ? "파일이 너무 큽니다 (200MB 이하)." : msg || `업로드 실패 (${res.status})`);
+    }
+    return res.json() as Promise<VaultItem>;
+  },
   setSubscription: (email: string, provider: HostedEngine | "claude", allowed: boolean) =>
     req("PUT", "/api/admin/providers/" + enc(email) + "/" + provider, { allowed }),
   signup: () => req("POST", "/api/auth/signup", {}),
@@ -1322,13 +1386,15 @@ export const api = {
   toggleCopilotDirective: (id: string, active: boolean) =>
     req<CopilotDirective>("PATCH", `/api/copilot/directives/${enc(id)}`, { active }),
   deleteCopilotDirective: (id: string) => req<{ deleted: string }>("DELETE", `/api/copilot/directives/${enc(id)}`),
+  forgetCopilotMemory: (keepDirectives = false) =>
+    req<{ ok: boolean; deleted: Record<string, number> }>("DELETE", `/api/me/copilot/memory?keep_directives=${keepDirectives ? "true" : "false"}`),
   copilotConfirm: (a: CopilotConfirm) => {
     if (!copilotConfirmAllowed(a)) return Promise.reject(new Error("허용되지 않은 동작입니다."));
     return req<Record<string, any>>(a.method, a.path, a.body || {});
   },
   nextActionFeedback: (body: { suggestion_key: string; suggestion_type: string; outcome: NextActionOutcome; project_id?: string; from_state?: string; commitment_id?: string }) =>
     req<{ outcome: string; weights_changed: boolean }>("POST", "/api/me/next-actions/feedback", body),
-  answerCommitment: (body: { project_id: string; commitment_id: string; action_key: string; state_version: string; option: string }) =>
+  answerCommitment: (body: { project_id: string; commitment_id: string; action_key: string; state_version: string; option: string; value?: number }) =>
     req<{ ok: boolean; option: string }>("POST", "/api/copilot/commitment-actions/answer", body),
   workProfiles: () => req<{ items: WorkProfile[]; profiles_dir: string }>("GET", "/api/admin/work-profiles"),
   refreshWorkProfiles: () => req<{ ok: boolean; count: number; items: WorkProfile[] }>("POST", "/api/admin/work-profiles/refresh", {}),
@@ -1409,6 +1475,14 @@ export const api = {
   // 1.21: expected_attachments = 확인 화면에 보인 첨부 이름. 실제 발송 목록과 다르면 서버가 409로 막는다
   sendMailDraft: (id: string, confirm_send = true, expected_attachments?: string[]) =>
     req<MailDraft>("POST", `/api/me/mail/drafts/${enc(id)}/send`, { confirm_send, expected_attachments }),
+  // 코어 PR 3: 공학 툴체인 (팀장 전용). 설치는 고정된 공식 주소 + SHA256 일치 시에만, 보드 플래시 도구는 대상 아님
+  toolchains: (probe = false) => req<ToolchainOverview>("GET", `/api/admin/toolchains?probe=${probe ? "true" : "false"}`),
+  toolchainCheck: () => req<ToolchainCheck>("POST", "/api/admin/toolchains/check", {}),
+  toolchainInstall: (toolId: string) => req<{ status: string; version: string; path: string }>("POST", `/api/admin/toolchains/${enc(toolId)}/install`, {}),
+  toolchainPin: (toolId: string, body: { url: string; sha256: string; archive?: string; version?: string }) =>
+    req<{ url: string; sha256: string; archive: string; version: string }>("PUT", `/api/admin/toolchains/${enc(toolId)}/pin`, body),
+  toolchainPolicy: (auto_provision_open_tools: boolean) =>
+    req<{ auto_provision_open_tools: boolean }>("PUT", "/api/admin/toolchains/policy", { auto_provision_open_tools }),
 };
 
 /** "10분 전" 같은 상대 시간 */
