@@ -22,7 +22,7 @@ export type Route = { page: "home" } | { page: "projects" } | { page: "urgent" }
 export const routeToHash = (r: Route) => (r.page === "project" ? `p/${encodeURIComponent(r.id)}` : r.page);
 export const hashToRoute = (h: string): Route => {
   const v = h.replace(/^#/, "");
-  if (v.startsWith("p/")) return { page: "project", id: decodeURIComponent(v.slice(2)) };
+  if (v.startsWith("p/")) return { page: "project", id: decodeURIComponent(v.slice(2).split("?")[0]) };
   if (v.startsWith("research")) return { page: "research" };
   if (v === "projects" || v === "urgent" || v === "calendar" || v === "improve" || v === "models" || v === "more" || v === "office" || v === "settings") return { page: v };
   return { page: "home" };

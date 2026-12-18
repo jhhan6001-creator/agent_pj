@@ -21,7 +21,7 @@ import { TrackLabel } from "../components/Glyphs";
 import AiWorking from "../components/AiWorking";
 import IdeaRoomPanel from "../components/IdeaRoomPanel";
 import SegmentedTrackBar from "../components/SegmentedTrackBar";
-import { PROJECT_TAB_EVENT, reportProjectView, takePendingTab, type ProjectTabDetail } from "../lib/copilotBus";
+import { flashHighlight, PROJECT_TAB_EVENT, reportProjectView, takePendingTab, type ProjectTabDetail } from "../lib/copilotBus";
 import ProjectGpsBanner from "../components/ProjectGpsBanner";
 import PlanReviewBoard from "../components/PlanReviewBoard";
 import ProjectDialogPanel from "../components/ProjectDialogPanel";
@@ -39,8 +39,18 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const [flow, setFlow] = useState<Flow | null>(null);
   const [info, setInfo] = useState<BriefInfo | null>(null);
   const [tracks, setTracks] = useState<TrackInfo[]>([]);
+  const [evError, setEvError] = useState(false);
   const [evs, setEvs] = useState<Evidence[]>([]);
   // 3.0.0: 코파일럿이 「이 과제 ○○ 탭 열어줘」로 연 경우 그 탭으로 시작한다
+  useEffect(() => {
+    const jump = () => {
+      const id = new URLSearchParams(location.hash.split("?")[1]).get("collab");
+      if (id && /^[a-zA-Z0-9_-]+$/.test(id)) { setSub("plan"); flashHighlight("collab-" + id); }
+    };
+    jump();
+    window.addEventListener("hashchange", jump);
+    return () => window.removeEventListener("hashchange", jump);
+  }, [projectId]);
   const [sub, setSub] = useState<Sub>(() => asSub(takePendingTab(projectId)) || "brief");
   useEffect(() => {
     const onTab = (e: Event) => {
@@ -98,7 +108,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     api.brief(projectId).then((b) => { setInfo(b); setTrack((t) => t || b.brief?.recommended_track || b.track_type); }).catch(() => undefined);
     api.plan(projectId).then(setPlanRes).catch(() => setPlanRes(null));
     api.projectPm(projectId).then(setPm).catch(() => undefined);
-    if (can("view_artifacts")) api.evidences({ project_id: projectId }).then((r) => setEvs(r.items)).catch(() => setEvs([]));
+    if (can("view_artifacts")) api.evidences({ project_id: projectId }).then((r) => { setEvs(r.items); setEvError(false); }).catch(() => setEvError(true));
     if (mobile && can("view_milestones_meetings")) {
       api.milestones(projectId, false).then((r) => setNextMs(
         r.milestones.filter((m) => m.status !== "done" && m.due_date).sort((a, b) => a.due_date.localeCompare(b.due_date))[0] ?? null,
@@ -369,10 +379,10 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
           </div>
           {can("view_artifacts") && !incubating && (
             <Card title="근거 매트릭스" right={<span className="num text-xs font-normal text-zinc-400">
-              검증 {verified.length} · A등급 {verified.filter((e) => e.evidence_grade === "A").length} · B등급 {verified.filter((e) => e.evidence_grade === "B").length} · C등급 {verified.filter((e) => e.evidence_grade === "C").length}
+              {evError ? "조회 실패" : "검증 " + verified.length} · A등급 {verified.filter((e) => e.evidence_grade === "A").length} · B등급 {verified.filter((e) => e.evidence_grade === "B").length} · C등급 {verified.filter((e) => e.evidence_grade === "C").length}
             </span>}>
-              <EvidenceTable items={evs} onDecide={(id, d) => act(() => api.decideEvidenceRevision(id, d),
-                d === "correction" ? "이전 결과의 정정으로 표시했습니다. 인용한 보고서에 값 변경을 알립니다." : "별도 측정으로 표시했습니다. 두 자료를 모두 유지합니다.")} />
+              {evError ? <button className="btn-ghost" onClick={load}>근거 조회 실패 · 다시 불러오기</button> : <EvidenceTable items={evs} onDecide={(id, d) => act(() => api.decideEvidenceRevision(id, d),
+                d === "correction" ? "이전 결과의 정정으로 표시했습니다. 인용한 보고서에 값 변경을 알립니다." : "별도 측정으로 표시했습니다. 두 자료를 모두 유지합니다.")} />}
             </Card>
           )}
         </div>

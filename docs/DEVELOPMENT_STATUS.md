@@ -1,5 +1,9 @@
 # RD-AX 개발 현황과 인수인계
 
+## 3.6.0 · Codex · e08f18c 기반
+
+개인별 SQLite 기억과 이어하기, Slack 협조 요청 이동, 사진 대상·의견 보존·읽음·근거 오류 처리, 작업함 개선. npm ci와 build 성공. pytest 전체 결과는 PR 검사에서 확인한다. 실제 Slack DM, 모바일과 모델 연결은 별도 검증한다. 다음 단계는 자료 추출과 비교다.
+
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [버전 원본](../core/versions.toml) · [분리 전 점검 기록](STATUS_2026-12-13.md)
 
 

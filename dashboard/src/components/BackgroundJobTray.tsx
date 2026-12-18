@@ -21,11 +21,13 @@ export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }:
   onOpen: (projectId: string) => void; mobile?: boolean; limit?: number;
 }) {
   const jobs = useBgJobs();
-  const shown = jobs.slice(0, limit);
+  const shown = jobs;
   const running = jobs.filter((j) => j.status === "running").length;
   const open = (j: BackgroundJob) => {
     if (!j.project_id) return;
-    requestProjectTab(j.project_id, "flow");
+    if (j.kind === "plan") requestProjectTab(j.project_id, "plan");
+    else if (j.status === "done" && ["ppt", "report"].includes(j.kind)) requestProjectTab(j.project_id, "files");
+    else requestProjectTab(j.project_id, "flow");
     onOpen(j.project_id);
   };
   return (
@@ -37,7 +39,7 @@ export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }:
       {shown.length === 0 ? (
         <p className="text-sm text-zinc-400">코파일럿이나 위 버튼으로 시킨 조사 · 보고서 · PPT 작업이 여기에 모입니다.</p>
       ) : (
-        <ul className="divide-y divide-white/[0.06]">
+        <ul style={{ maxHeight: limit * 72, overflowY: "auto" }} className="divide-y divide-white/[0.06]">
           {shown.map((j) => (
             <li key={j.job_id}>
               <button type="button" disabled={!j.project_id} onClick={() => open(j)}

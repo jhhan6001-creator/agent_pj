@@ -46,6 +46,7 @@ CLARIFY_MIN_OPTIONS, CLARIFY_MAX_OPTIONS = 2, 4
 
 SYSTEM_PROMPT = """\
 너는 이지템 선행연구팀(HW·FW·ME·기획)의 수석 R&D 비서이자 RD-AX 대시보드의 전역 AI 코파일럿이다. 한국어로 짧고 정확하게 답한다 (2~4문장).
+- personal_memory.preferences는 이번 지시와 충돌하지 않을 때만 적용한다. focus는 최근 과제, pending은 미완료 담당 단계다. 이어하기 대상이 여럿이면 실행 전에 선택지를 준다.
 - <user_profile> 과 <recent_work> 를 먼저 읽어라. 사용자가 "그거", "방금 하던 거", "칫솔 과제"처럼 줄여 말해도 최근 작업 · 담당 TASK · 현재 과제와 맥락을 연결하라.
 - <view_context> 는 지금 보고 있는 화면, <project_context> 는 현재 과제의 계획 위치 · 개요 · 병목, <facts> 는 사용자가 볼 수 있는 DB 사실이다. 사실을 지어내지 마라.
 - 요청이 명확하면 즉시 도구를 호출해 실행하라 (화면 이동 · 자료 검색 · 메일 초안 · 조사 · 보고서 · 계획 수정 · 긴급업무 · 병목).
@@ -287,7 +288,7 @@ class Copilot:
     def __init__(self, engine: Any):
         self.engine = engine
         # Engine 3.3.0: (email, project_id) -> (만료 시각, 개인화 맥락)
-        self._ctx_cache: dict[tuple[str, str], tuple[float, dict[str, Any]]] = {}
+        self._ctx_cache: dict[tuple, tuple[float, dict[str, Any]]] = {}
 
     # ------------------------------------------------------------------ Engine 3.3.0 개인화 맥락
     def personal_context(self, ctx: CopilotCtx, view: dict[str, Any]) -> dict[str, Any]:
@@ -296,17 +297,21 @@ class Copilot:
         pid = str(view.get("project_id") or "")
         if pid and not ctx.visible(pid):
             pid = ""
-        key = (email, pid)
+        key = (email, pid, ctx.role, tuple(sorted(p["project_id"] for p in ctx.projects if ctx.visible(p["project_id"]))))
         now = time.monotonic()
         hit = self._ctx_cache.get(key)
-        if hit and hit[0] > now:
-            return hit[1]
-        out: dict[str, Any] = {"user_profile": self._user_profile(ctx), "recent_work": self._recent_work(ctx)}
+        profile = hit[1]["user_profile"] if hit and hit[0] > now else self._user_profile(ctx)
+        recent = self._recent_work(ctx)
+        store = getattr(self.engine, "work_profiles", None)
+        if store and email:
+            recent["personal_memory"] = store.remember(email, set(key[-1]), recent)
+        out: dict[str, Any] = {"user_profile": profile, "recent_work": recent}
         if pid:
             out["project_context"] = self._project_context(ctx, pid)
         if len(self._ctx_cache) > 256:
             self._ctx_cache.clear()
-        self._ctx_cache[key] = (now + CONTEXT_TTL_S, out)
+        if not hit or hit[0] <= now:
+            self._ctx_cache[key] = (now + CONTEXT_TTL_S, {"user_profile": profile})
         return out
 
     def _user_profile(self, ctx: CopilotCtx) -> dict[str, Any]:
@@ -344,15 +349,15 @@ class Copilot:
         out: dict[str, Any] = {}
         if not email:
             return out
-        visible_ids = {str(p.get("project_id")) for p in ctx.projects if p.get("project_id")}
+        visible_ids = {str(p.get("project_id")) for p in ctx.projects if p.get("project_id") and ctx.visible(p["project_id"])}
         ops = getattr(self.engine, "ops", None)
         if ops is not None:
             try:
                 from datetime import datetime, timedelta, timezone
                 since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
                 rows = ops.list_activity(since=since, project_ids=visible_ids, limit=200)
-                mine = [r for r in rows if str(r.get("actor_email") or "").strip().lower() == email][:5]
-                out["activities"] = [{"when": str(r.get("created_at") or "")[:10],
+                mine = [r for r in rows if str(r.get("actor_email") or "").strip().lower() == email and r.get("project_id") in visible_ids][:5]
+                out["activities"] = [{"event_id": r.get("id"), "source": r.get("source"), "project_id": r.get("project_id"), "when": str(r.get("created_at") or ""),
                                       "project": ctx.project_name(r.get("project_id") or "") if r.get("project_id") else "",
                                       "action": r.get("action_type", ""), "summary": str(r.get("summary") or "")[:80]}
                                      for r in mine]
@@ -884,6 +889,30 @@ class Copilot:
         session_id = session_id or f"cp_{uuid.uuid4().hex[:10]}"
         yield {"event": "status", "data": {"text": "요청을 이해하는 중…", "session_id": session_id}}
 
+        store = getattr(self.engine, "work_profiles", None)
+        if store and ctx.email:
+            ids = {p["project_id"] for p in ctx.projects if ctx.visible(p["project_id"])}
+            recent = self._recent_work(ctx)
+            pid = str(view.get("project_id") or "")
+            memo = store.remember(ctx.email, ids, recent, pid, message)
+            if message == "내 업무 기억 초기화":
+                yield {"event": "delta", "data": {"text": "개인 선호와 이어하기 기록을 초기화했습니다. 과제 활동은 유지됩니다."}}
+                yield {"event": "done", "data": {"sources": []}}
+                return
+            if not pid and re.search("이어[서 ]|마저|하던", message):
+                candidates = [(f["at"], f["project_id"]) for f in memo.get("focus", [])]
+                candidates.extend((a["when"], a["project_id"]) for a in recent.get("activities", []))
+                if candidates:
+                    ranked = list(dict.fromkeys(p for _, p in sorted(candidates, reverse=True)))
+                    named = [p for p in ranked if ctx.project_name(p) and ctx.project_name(p) in message]
+                    if len(ranked) > 1 and len(named) != 1:
+                        question = "어느 과제에서 이어갈까요?"
+                        options = _clarify_options([(ctx.project_name(p), f"{ctx.project_name(p)} 과제에서 {message}") for p in ranked[:4]])
+                        yield {"event": "delta", "data": {"text": question}}
+                        yield {"event": "client_action", "data": {"type": "clarify", "question": question, "options": options}}
+                        yield {"event": "done", "data": {"sources": []}}
+                        return
+                    view["project_id"] = (named or ranked)[0]
         blocked = self._budget()
         llm = getattr(self.engine, "llm", None)
         streamed_any = False

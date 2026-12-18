@@ -70,7 +70,7 @@ export function FieldCapture({ open, onClose, projects, toast, onDone, defaultPr
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
   const [caption, setCaption] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (!open) { setPhotos([]); setCaption(""); } else setPidState((p) => p || defaultProjectId); }, [open, defaultProjectId]);
+  useEffect(() => { if (!open) { setPhotos([]); setCaption(""); } else setPidState(defaultProjectId); }, [open, defaultProjectId]);
   // 과제를 바꾸면 아직 저장되지 않은 사진은 새 시도 번호로 (같은 사진의 다른 과제 첨부는 별도 건)
   const setPid = (v: string) => { setPidState(v); setPhotos((list) => list.map((x) => (x.state === "ok" ? x : { ...x, id: newKey(), state: "ready", error: undefined }))); };
   const pick = async (fl?: FileList | null) => {
@@ -109,7 +109,7 @@ export function FieldCapture({ open, onClose, projects, toast, onDone, defaultPr
         <button className="btn-primary justify-center" disabled={busy || !pid || !pending.length} onClick={send}>
           {busy ? "올리는 중…" : anyFail ? `실패한 ${pending.length}장 다시 보내기` : "첨부"}</button></div>}>
       <div className="space-y-3 px-4 py-3">
-        <ProjectSelect value={pid} onChange={setPid} projects={projects} />
+        <fieldset disabled={busy}><ProjectSelect value={pid} onChange={setPid} projects={projects} /></fieldset>
         <label className="btn-ghost touch w-full cursor-pointer justify-center py-3 text-base">
           <Camera className="h-5 w-5" />{photos.length ? "사진 더 찍기 · 추가" : "카메라로 찍기 · 사진 선택"}
           <input type="file" accept="image/*" capture="environment" multiple className="sr-only" onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
@@ -154,6 +154,7 @@ export function VoiceMemo({ open, onClose, projects, toast, onDone, onBottleneck
   const [text, setText] = useState("");
   const [rec, setRec] = useState(false);
   const [left, setLeft] = useState(LIMIT_S);
+  const manual = useRef(false);
   const [kind, setKind] = useState<"bottleneck" | "idea">("idea");
   const [pid, setPid] = useState("");
   const [busy, setBusy] = useState(false);
@@ -162,8 +163,8 @@ export function VoiceMemo({ open, onClose, projects, toast, onDone, onBottleneck
   const supported = typeof window !== "undefined" && !!SpeechCtor();
 
   const stop = () => { window.clearInterval(timer.current); r.current?.stop(); setRec(false); };
-  useEffect(() => { if (!open) { r.current?.abort(); window.clearInterval(timer.current); setRec(false); setText(""); setPid(""); } }, [open]);
-  useEffect(() => { if (text) { setKind(classifyMemo(text)); setPid((p) => p || guessProject(text, kind === "idea" ? projects.filter((x) => x.lifecycle_stage === "IDEA") : projects)); } }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!open) { manual.current = false; r.current?.abort(); window.clearInterval(timer.current); setRec(false); setText(""); setPid(""); } }, [open]);
+  useEffect(() => { if (text) { if (!manual.current) setKind(classifyMemo(text)); setPid((p) => p || guessProject(text, kind === "idea" ? projects.filter((x) => x.lifecycle_stage === "IDEA") : projects)); } }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startRec = () => {
     const C = SpeechCtor();
@@ -228,8 +229,8 @@ export function VoiceMemo({ open, onClose, projects, toast, onDone, onBottleneck
         {text.trim() && (
           <>
             <div className="flex rounded-md border border-line p-0.5" role="group" aria-label="정리 방식">
-              <button className={`seg flex-1 ${kind === "bottleneck" ? "seg-on" : ""}`} onClick={() => setKind("bottleneck")}>병목 보고</button>
-              <button className={`seg flex-1 ${kind === "idea" ? "seg-on" : ""}`} onClick={() => setKind("idea")}>아이디어방 메모</button>
+              <button className={`seg flex-1 ${kind === "bottleneck" ? "seg-on" : ""}`} onClick={() => { manual.current = true; setKind("bottleneck"); setPid(""); }}>병목 보고</button>
+              <button className={`seg flex-1 ${kind === "idea" ? "seg-on" : ""}`} onClick={() => { manual.current = true; setKind("idea"); setPid(""); }}>아이디어방 메모</button>
             </div>
             <ProjectSelect value={pid} onChange={setPid} projects={projects} ideasOnly={kind === "idea"} />
             <p className="text-xs text-zinc-400">{kind === "bottleneck"

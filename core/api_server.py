@@ -3959,6 +3959,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         user = ops.get_user(em)
         if dm is not None and user and user.get("slack_user_id"):
             link = f"\n{settings.public_url}/#p/{project_id}" if settings.public_url and project_id else ""
+            if link and kind == "collab" and (payload or {}).get("collab", {}).get("id"):
+                link += "?collab=" + str(payload["collab"]["id"])
             spawn(dm(user["slack_user_id"], text + link))
 
     def notify_collab(item: dict[str, Any], action: str, actor: str) -> None:
