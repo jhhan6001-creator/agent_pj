@@ -440,7 +440,21 @@ export type Perm =
   | "approve_gates" | "manage_rules" | "manage_users_permissions"
   | "use_personal_llm" | "commit_external_work" // v0.8
   | "propose_rules" | "report_bottlenecks" // v0.85
-  | "edit_project_plans"; // 3.1.0 과제 계획
+  | "edit_project_plans" // 3.1.0 과제 계획
+  | "manage_reference_vault"; // 코어 PR 2: 팀장 전용 사내 기준 자료실
+
+// 코어 PR 2: 팀장 전용 사내 기준 자료실 (외부 AI 미전송)
+export interface VaultItem {
+  vault_id: string; category: string; title: string; original_filename: string; current_rev: number;
+  sha256: string; visibility: "lead_only" | "team_readonly"; external_llm_allowed: boolean;
+  extraction_status: string; uploaded_by: string; notes: string; created_at: string; updated_at: string;
+  manifest?: Record<string, any>;
+  revisions?: { rev: number; sha256: string; uploaded_by: string; created_at: string }[];
+  audit?: { action: string; actor: string; detail: string; created_at: string }[];
+}
+export interface VaultCategory {
+  category: string; label: string; accepts: string[]; guide: string; items: VaultItem[]; empty: boolean;
+}
 
 export interface AuthMe {
   account_status: string;
@@ -1128,6 +1142,34 @@ export const api = {
   putPermissions: (changes: Record<string, Record<string, boolean>>) =>
     req<{ roles: Record<string, Record<string, boolean>> }>("PUT", "/api/admin/permissions", changes),
   providerOverview: () => req<ProviderOverview>("GET", "/api/admin/providers"),
+  vaultList: () => req<{ categories: VaultCategory[]; total: number }>("GET", "/api/admin/reference-vault"),
+  vaultItem: (vaultId: string) => req<VaultItem>("GET", `/api/admin/reference-vault/${enc(vaultId)}`),
+  vaultSetVisibility: (vaultId: string, visibility: "lead_only" | "team_readonly") =>
+    req<VaultItem>("PUT", `/api/admin/reference-vault/${enc(vaultId)}/visibility`, { visibility }),
+  vaultRevoke: (vaultId: string) =>
+    req<{ vault_id: string; revoked: boolean; gate_seconds: number }>("DELETE", `/api/admin/reference-vault/${enc(vaultId)}`),
+  vaultDownloadUrl: (vaultId: string) => `${API_BASE_URL}/api/admin/reference-vault/${enc(vaultId)}/download`,
+  vaultUpload: async (category: string, file: File, title: string, notes: string, vaultId = "") => {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("category", category);
+    fd.append("title", title);
+    fd.append("notes", notes);
+    if (vaultId) fd.append("vault_id", vaultId);
+    const headers: Record<string, string> = {};
+    if (devRole()) headers["X-Dev-Role"] = devRole();
+    const res = await fetch(`${API_BASE_URL}/api/admin/reference-vault/upload`, { method: "POST", credentials: "same-origin", headers, body: fd });
+    if (!res.ok) {
+      const raw = await res.text();
+      let msg = raw;
+      try {
+        const d = JSON.parse(raw).detail;
+        msg = typeof d === "string" ? d : (d?.message || raw);
+      } catch { /* 글 그대로 */ }
+      throw new Error(res.status === 413 ? "파일이 너무 큽니다 (200MB 이하)." : msg || `업로드 실패 (${res.status})`);
+    }
+    return res.json() as Promise<VaultItem>;
+  },
   setSubscription: (email: string, provider: HostedEngine | "claude", allowed: boolean) =>
     req("PUT", "/api/admin/providers/" + enc(email) + "/" + provider, { allowed }),
   signup: () => req("POST", "/api/auth/signup", {}),

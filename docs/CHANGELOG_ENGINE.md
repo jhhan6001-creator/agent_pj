@@ -1,5 +1,11 @@
 # RD-AX Engine 변경 이력
 
+## 코어 PR 2 · Claude Code · 2230652 기반 · claude/core-pr2-ir-vault-rag
+
+[공통 설계 IR · 팀장 전용 사내 기준 자료실 · FTS5 하이브리드 검색](adr/028-core-pr2-ir-vault-rag.md). Belnap 4가 속성 병합과 Early-Cutoff 전파, 무제한 홉 영향 경로를 추가했다. 지식창고는 독립 FTS5 색인 · 품번 정규화 · 권위 RRF · 즉시 철회 게이트 · 단일 라이터 · 근거 격리를 갖춘다. 팀장 전용 자료실은 초기 비움, 로컬 추출만 수행, 외부 AI 미전송이다.
+
+버전 표기 변경 없음. 공용 API 호출 증가 없음. 병합과 배포는 미실시.
+
 ## 4.2.0 · Claude Code · ef3d1aa 기반 · claude/v420-engine-ranking-dag
 
 [검색 융합 · 제안 랭커 감쇠 · 즉시 실행 DAG 스케줄링](adr/023-ranking-retrieval-dag-scheduling.md). 지식창고는 벡터 순위와 한국어 2-gram BM25 순위를 RRF로 합치고 문서당 2개를 먼저 채운다. 질의 확장은 1시간 캐시한다. 코파일럿 작업공간 검색은 출처별 BM25 순위를 가중 RRF로 합친다. 능동형 제안 반응률은 반감기 21일 감쇠 Beta + Bayes-UCB, Markov 전이는 반감기 30일, 노출 피로는 3회 0.55 이후 완만히 하한 0.35까지 낮춘다. 엔진은 선행 단계가 끝나는 즉시 후속 단계를 띄우며 `RDAX_ENGINE_SCHEDULER=layered` 로 예전 방식을 쓸 수 있다.

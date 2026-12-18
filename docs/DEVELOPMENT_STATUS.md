@@ -1,5 +1,11 @@
 # RD-AX 개발 현황과 인수인계
 
+## 코어 PR 2 · Claude Code · 2230652 기반 · claude/core-pr2-ir-vault-rag
+
+[공통 설계 IR · 팀장 전용 자료실 · FTS5 검색](adr/028-core-pr2-ir-vault-rag.md). 새 `core/design_ir.py` · `core/fts_index.py` · `core/reference_vault.py`, 권한 `manage_reference_vault`(팀장 잠금), 관리자 화면 「사내 기준 자료실 (🔒 팀장 전용)」. 버전 표기 변경 없음.
+
+자동: `tests/test_core_pr2_ir_vault_rag.py` 20건(K01~K03 · V01~V03 · 5홉 Early-Cutoff, 합성 자료), 전체 pytest 670건(3.2.0 데스크 시험 포함), dashboard build 통과. 미검증: 실제 IAR 기준 프로젝트 · 회로 PDF 추출, 다중 프로세스 철회 지연. 다음 행동: 실제 자료 1건씩 업로드해 추출 결과 확인.
+
 ## 4.3.0 · Claude Code · 8f087df 기반 · claude/v43-commitment-copilot
 
 [고객 약속 추적 · 후속 업무 판단 · 중복 방지](adr/024-commitment-copilot.md). 플래그 `RDAX_COPILOT_COMMITMENTS` 기본 `shadow`. 새 `core/commitments.py` · `core/action_policy.py`, DB 표 4개 추가. Platform 4.3.0, Engine 4.2.0 · Connect 0.10.5 유지.

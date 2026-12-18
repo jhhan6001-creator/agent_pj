@@ -50,7 +50,9 @@ from .config import PROJECT_ROOT
 from .db_utils import is_test_env
 from .mcp_client import SERVERS, port_open, server_port
 from .ops_store import LIBRARY_GROUPS, OpsStore, library_group
-from .rbac import PERMISSION_LABELS, RBAC, UserContext
+from .rbac import LOCKED as RBAC_LOCKED, PERMISSION_LABELS, RBAC, UserContext
+from .fts_index import Viewer as SearchViewer
+from .reference_vault import ReferenceVault, VaultError
 from .security import (CloudflareAccessMiddleware, RateLimiter, audit_log, build_verifier, limiter_key,
                        request_user, user_label)
 from .engine import CharterConflict, PptTargetMismatch, changed_slide_numbers, check_ppt_target, friendly_error, load_deck, Engine, EngineResult, format_result
@@ -1700,10 +1702,104 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
 
+    # ---- 🔒 코어 PR 2: 팀장 전용 사내 기준 자료실 (role == lead AND manage_reference_vault 이중 확인)
+    vault = ReferenceVault(settings.db_path, settings.workspace_dir)
+    app.state.reference_vault = vault
+
+    def vault_admin(request: Request) -> UserContext:
+        ctx = ctx_of(request)
+        if not ReferenceVault.can_manage(ctx):
+            raise HTTPException(403, "권한이 없습니다.")  # 팀원에게는 자료실 존재 여부를 드러내지 않는다
+        return ctx
+
+    def _vault_error(exc: VaultError) -> HTTPException:
+        return HTTPException(404 if exc.code == "NOT_FOUND" else 400, {"code": exc.code, "message": str(exc)})
+
+    @app.get("/api/admin/reference-vault")
+    async def vault_list(request: Request) -> dict[str, Any]:
+        ctx = vault_admin(request)
+        return await asyncio.to_thread(vault.list, SearchViewer.from_ctx(ctx))
+
+    @app.post("/api/admin/reference-vault/upload")
+    async def vault_upload(request: Request, file: UploadFile = File(...), category: str = Form(...),
+                           title: str = Form(""), notes: str = Form(""), vault_id: str = Form("")) -> dict[str, Any]:
+        ctx = vault_admin(request)
+        from .reference_vault import MAX_UPLOAD_BYTES
+
+        data = await file.read(MAX_UPLOAD_BYTES + 1)
+        try:
+            item = await asyncio.to_thread(vault.upload, category=category, title=title or (file.filename or ""),
+                                           filename=file.filename or "", data=data, uploaded_by=identity(ctx) or "lead",
+                                           notes=notes, vault_id=vault_id or None)
+        except VaultError as exc:
+            raise _vault_error(exc) from exc
+        audit(request, "사내 기준 자료실 업로드", "", f"{item['category']} · rev {item['current_rev']}")
+        return item
+
+    @app.get("/api/admin/reference-vault/{vault_id}")
+    async def vault_get(vault_id: str, request: Request) -> dict[str, Any]:
+        ctx = vault_admin(request)
+        item = await asyncio.to_thread(vault.get, vault_id, SearchViewer.from_ctx(ctx))
+        if item is None:
+            raise HTTPException(404, "자료가 없습니다.")
+        return item
+
+    @app.get("/api/admin/reference-vault/{vault_id}/download")
+    async def vault_download(vault_id: str, request: Request) -> FileResponse:
+        ctx = vault_admin(request)
+        path = vault.download_path(vault_id, SearchViewer.from_ctx(ctx))
+        if path is None:
+            raise HTTPException(404, "자료가 없습니다.")
+        audit(request, "사내 기준 자료실 다운로드", "", vault_id)
+        row = vault.get_row(vault_id) or {}
+        return FileResponse(path, filename=row.get("original_filename") or path.name)
+
+    @app.put("/api/admin/reference-vault/{vault_id}/visibility")
+    async def vault_visibility(vault_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = vault_admin(request)
+        ext = body.get("external_llm_allowed")
+        try:
+            item = await asyncio.to_thread(vault.set_visibility, vault_id, str(body.get("visibility") or ""),
+                                           actor=identity(ctx) or "lead",
+                                           external_llm_allowed=None if ext is None else bool(ext))
+        except VaultError as exc:
+            raise _vault_error(exc) from exc
+        audit(request, "사내 기준 자료실 공개 범위 변경", "", f"{vault_id} → {item['visibility']}")
+        return item
+
+    @app.delete("/api/admin/reference-vault/{vault_id}")
+    async def vault_revoke(vault_id: str, request: Request) -> dict[str, Any]:
+        ctx = vault_admin(request)
+        try:
+            res = await asyncio.to_thread(vault.revoke, vault_id, actor=identity(ctx) or "lead")
+        except VaultError as exc:
+            raise _vault_error(exc) from exc
+        audit(request, "사내 기준 자료실 철회", "", vault_id)
+        return res
+
+    @app.get("/api/reference-vault/shared")
+    async def vault_shared(request: Request) -> dict[str, Any]:
+        """팀장이 team_readonly 로 전환한 자료만 (팀원 읽기 전용). 원본 다운로드는 제공하지 않는다."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        viewer = SearchViewer("lead" if ctx.role == "lead" else "member", False, False)
+        listing = await asyncio.to_thread(vault.list, viewer)
+        return {"items": [i for c in listing["categories"] for i in c["items"]]}
+
+    @app.get("/api/reference-vault/search")
+    async def vault_search(request: Request, q: str = "", limit: int = 10) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        hits = await asyncio.to_thread(vault.search, q, SearchViewer.from_ctx(ctx), limit=max(1, min(limit, 30)))
+        return {"items": [{k: h.get(k) for k in ("source_id", "title", "body", "part_match_level", "warnings")}
+                          for h in hits]}
+
     # ---- 🔒 관리자 모드: 권한 · 팀원 매핑 · 과제 비공개
     @app.get("/api/admin/permissions", dependencies=[Depends(need("manage_users_permissions"))])
     async def get_permissions() -> dict[str, Any]:
-        return {"roles": rbac.store.load(), "labels": PERMISSION_LABELS, "locked": [["lead", "manage_users_permissions"]],
+        return {"roles": rbac.store.load(), "labels": PERMISSION_LABELS, "locked": sorted([list(x) for x in RBAC_LOCKED]),
                 "saved_path": str(rbac.store.saved_path)}
 
     @app.put("/api/admin/permissions", dependencies=[Depends(need("manage_users_permissions"))])
@@ -4726,6 +4822,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         top = rel.parts[0] if rel.parts else ""
         if not ctx.active:
             raise HTTPException(403, "비활성화된 계정입니다.")
+        if top == "_vault":  # 코어 PR 2: 사내 기준 자료실 원본은 정적 경로로 절대 내주지 않는다
+            raise HTTPException(404)
         if top == "_shares" and not ctx.can("create_partial_share"):
             raise HTTPException(403, "공유 패키지는 /share 링크로 여세요.")
         if top and not top.startswith("_"):

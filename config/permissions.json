@@ -20,7 +20,8 @@
     "commit_external_work": true,
     "propose_rules": true,
     "report_bottlenecks": true,
-    "edit_project_plans": true
+    "edit_project_plans": true,
+    "manage_reference_vault": true
   },
   "member": {
     "view_all_projects": true,
@@ -43,6 +44,7 @@
     "commit_external_work": true,
     "propose_rules": true,
     "report_bottlenecks": true,
-    "edit_project_plans": true
+    "edit_project_plans": true,
+    "manage_reference_vault": false
   }
 }
