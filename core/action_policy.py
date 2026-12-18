@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable, Optional
 
 KST = timezone(timedelta(hours=9))
-POLICY_VERSION = "4.4.0-p1"
+POLICY_VERSION = "4.5.0-p1"
 
 # 기능 플래그: off = 4.2 순위 그대로 · shadow = 결정만 기록(화면 변화 없음) · on = 약속 제안을 화면에 노출.
 # 어느 값이어도 권한 · 재발송 방지 검사는 유지한다.
@@ -66,6 +66,8 @@ ACTIONS = {
     "prepare_mock_tests": "모의 시험표 준비",
     "review_fw_delta": "개정판 변경 영향 검토",
     "review_conflict": "HW · FW 정책 충돌 검토",
+    # Platform 4.5.0 · 개인 시점: 급하지 않은 제안은 사용자가 지정한 오전 데스크로 미룬다
+    "queue_morning": "오전 브리핑으로 미룸",
     "none": "대기",
 }
 EXTERNAL_ACTIONS = {"draft_progress", "resume_draft", "prepare_clarification", "prepare_delay_update", "draft_answer",
@@ -99,6 +101,7 @@ class CommitmentFacts:
     draft: Optional[dict[str, Any]] = None  # 같은 회차 · 수신처 · 근거 버전의 미발송 초안 {id, status}
     sent: bool = False                     # 이번 회차 발송 성공 기록
     send_unknown: bool = False             # 전송 결과 불명 (자동 재시도 금지)
+    due_changed: bool = False              # 4.5.0: 상대와 기한을 다시 정함 (선호보다 실제 기한이 우선)
     reply_required: bool = False           # 고객 수락 · 회신이 필요하다는 근거가 있음
     coverage_note: str = ""                # "통화로 말씀드렸어요" 처럼 어떤 건인지 불명확한 외부 처리 언급
     coverage_asked: bool = False           # 같은 확인을 이미 물었음 (반복 금지)
@@ -140,6 +143,10 @@ class Decision:
     options: list[str] = field(default_factory=list)  # ask 의 선택지
     due_at: Optional[str] = None
     policy_version: str = POLICY_VERSION
+    # 4.5.0: 개인화 집계 단위(목적 · 상대 유형)와 적용된 개인 선호 · 유용성 추정 (원문 없음)
+    purpose: str = ""
+    audience: str = ""
+    personal: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -188,8 +195,10 @@ def _who(f: CommitmentFacts) -> str:
 
 
 # ---------------------------------------------------------------- 결정
-def decide(f: CommitmentFacts, user: str, now: Optional[datetime] = None) -> Decision:
-    """약속 한 건의 다음 행동. 항상 Decision 1개를 돌려준다 (대기 포함)."""
+def decide(f: CommitmentFacts, user: str, now: Optional[datetime] = None, *,
+           lead_window_h: float = LEAD_WINDOW_H) -> Decision:
+    """약속 한 건의 다음 행동. 항상 Decision 1개를 돌려준다 (대기 포함).
+    lead_window_h: 승인된 보고 초안을 준비하기 시작하는 기한 전 시간. 사용자가 '미리 준비'를 지정하면 넓힌다 (4.5)."""
     now = now or datetime.now(KST)
     key = action_key(user, f.project_id, f.id, f.counterparty, f.purpose, f.cycle)
     sv = state_version(f)
@@ -201,7 +210,8 @@ def decide(f: CommitmentFacts, user: str, now: Optional[datetime] = None) -> Dec
                         state_version=sv, why_now=why, basis="request_basis" if f.explicit else "recommendation",
                         evidence=list(f.evidence), open_items=list(f.open_items), preview=preview or {},
                         forbid=forbid + [x for x in extra_forbid if x not in forbid], next_check=list(next_check),
-                        reason_code=code or action, options=list(options), due_at=f.due_at or f.final_due_at)
+                        reason_code=code or action, options=list(options), due_at=f.due_at or f.final_due_at,
+                        purpose=f.purpose, audience="external")
 
     # 0. 권한 회수: 과제명 · 사유 · 근거 모두 숨긴다 (AX23)
     if not f.visible:
@@ -255,14 +265,17 @@ def decide(f: CommitmentFacts, user: str, now: Optional[datetime] = None) -> Dec
                        preview={"draft_id": f.draft.get("id"), "check": "수신처 · 첨부물 확인"},
                        extra_forbid=("duplicate_draft", "mark_done"), next_check=("sent", "cancelled"))
         if f.share == "approved":
-            if hl is not None and hl > LEAD_WINDOW_H:
+            if hl is not None and hl > lead_window_h:
                 return out("wait", "none", code="not_yet", next_check=("lead_window", "source_changed"))
             due_txt = f"{_hm(f.due_at)}까지 " if f.due_at else ""
             pending = " 진행 중인 항목은 구분해 표시합니다." if f.open_items else ""
-            return out("suggest", "draft_progress",
-                       why=f"{_who(f)}에 {due_txt}공유하기로 한 결과가 승인됐습니다.{pending}",
-                       preview={"include": ["승인된 결과 요약", "진행 중인 시험(진행 중으로 표시)", "다음 업데이트 일정(미정이면 미정)"],
-                                "attachments": 0},
+            why = (f"{_who(f)} 보고 기한이 {_hm(f.due_at)}로 변경됐습니다. 승인된 항목을 바로 정리할 수 있습니다.{pending}"
+                   if f.due_changed and f.due_at else f"{_who(f)}에 {due_txt}공유하기로 한 결과가 승인됐습니다.{pending}")
+            pv: dict[str, Any] = {"include": ["승인된 결과 요약", "진행 중인 시험(진행 중으로 표시)",
+                                              "다음 업데이트 일정(미정이면 미정)"], "attachments": 0}
+            if f.due_changed:
+                pv["due_change"] = "상대와 다시 정한 기한 · 근거 문장"
+            return out("suggest", "draft_progress", why=why, preview=pv,
                        extra_forbid=("final_complete_claim", "attach_internal_table", "auto_send"),
                        next_check=("sent", "cancelled", "approval_revoked"))
         # 공유 가능한 결과가 아직 없음: 기한이 가까우면 수치 없는 일정 안내만 검토
@@ -402,7 +415,8 @@ def decide_handoff(f: HandoffFacts, user: str, now: Optional[datetime] = None) -
                         state_version=sv, why_now=why, basis="request_basis", evidence=list(f.evidence),
                         open_items=list(f.contract_missing), preview=preview or {},
                         forbid=forbid + [x for x in extra_forbid if x not in forbid], next_check=list(next_check),
-                        reason_code=code or action, options=list(options), due_at=f.need_by)
+                        reason_code=code or action, options=list(options), due_at=f.need_by,
+                        purpose=f.purpose, audience="supplier" if f.kind == "procure" else "internal")
 
     if not f.visible:
         d = out("wait", "none", code="permission_revoked", extra_forbid=("stale_cache",),

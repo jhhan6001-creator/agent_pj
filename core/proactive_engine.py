@@ -28,6 +28,11 @@ from typing import Any, Awaitable, Callable, Optional
 
 from . import action_policy as ap
 from .commitments import build_extract_prompt, mail_candidate_plan
+from .personal_timing import PRIOR_MEAN
+
+
+def pt_prior() -> float:
+    return PRIOR_MEAN
 
 log = logging.getLogger("rdax.proactive")
 
@@ -667,7 +672,9 @@ class ProactiveEngine:
         due_days = None if hl is None else int(math.floor(hl / 24.0))
         info = {"decision": d.mode, "action": d.action, "commitment_id": f.id, "action_key": d.action_key,
                 "state_version": d.state_version, "options": d.options, "preview": d.preview, "forbid": d.forbid,
-                "due_at": d.due_at, "basis": d.basis, "cycle": f.cycle}
+                "due_at": d.due_at, "basis": d.basis, "cycle": f.cycle,
+                # 4.5.0 '왜 이런 추천?': 적용된 개인 선호(지시 ID · 문장 · 효과)와 유용성 추정. 원문 없음
+                "personal": dict(getattr(d, "personal", {}) or {})}
         if d.action in self.MAIL_ACTIONS:
             kind = "open_mail_draft"
             payload = {"context_type": "commitment", "context_id": f"{f.id}#{f.cycle}", "project_id": f.project_id,
@@ -688,8 +695,10 @@ class ProactiveEngine:
             "badge": "확인 필요" if d.mode == "ask" else ("선행 조건" if str(f.id).startswith("hd_") else "고객 약속"),
             "route_affinity": ("home", "project"),
             "tab_affinity": ("plan",), "due_days": due_days, "gate": "", "bottleneck": "",
-            "match_text": f"{pname} {who}".lower(), "score": 100.0, "weight": 1.0, "directive_matched": False,
-            "directive_text": "", "_parts": {"A": 1.0}, "commitment": info, "_due": f.due_at or "9999",
+            "match_text": f"{pname} {who}".lower(), "score": 100.0, "weight": 1.0,
+            "directive_matched": bool(info["personal"].get("applied")),
+            "directive_text": "; ".join(a.get("text", "") for a in info["personal"].get("applied") or [])[:120],
+            "_parts": {"A": 1.0}, "commitment": info, "_due": f.due_at or "9999",
         }
 
     def merge_commitments(self, u: UserCtx, decisions: list[Any], top: list[dict[str, Any]], names: dict[str, str],
@@ -708,7 +717,12 @@ class ProactiveEngine:
             if svc is not None and svc.store.snoozed(u.email, d.action_key, d.state_version):
                 continue
             cm.append(c)
-        cm.sort(key=lambda c: (0 if c["commitment"]["decision"] == "ask" else 1, c["_due"]))
+        # 같은 구간(질문 우선 → 기한 구간) 안에서만 개인 유용성 추정으로 정렬한다 (4.5.0). 기한 구간을 넘어 앞서지 않는다
+        def band(c: dict[str, Any]) -> int:
+            hl = ap.hours_left(c["commitment"].get("due_at"), now)
+            return 3 if hl is None else (0 if hl <= 24 else (1 if hl <= 72 else 2))
+        cm.sort(key=lambda c: (0 if c["commitment"]["decision"] == "ask" else 1, band(c),
+                               -float(c["commitment"]["personal"].get("usefulness", pt_prior())), c["_due"]))
         return (cm + top)[:n] if cm else top
 
     def state_extra(self, u: UserCtx, cur: dict[str, Any], decisions: list[Any], names: dict[str, str],

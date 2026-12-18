@@ -1,14 +1,16 @@
 # RD-AX 개발 현황과 인수인계
 
-## 4.4.0 · Claude Code · 2230652 기반 · claude/v44-handoffs
+## 4.5.0 · claude/v44-handoffs(7c9f770) 기반
+
+[개인별 개입 시점](adr/026-personal-timing.md), 새 `core/personal_timing.py`, 플래그 `RDAX_COPILOT_PERSONAL`(기본 켬). 시험 41건(AX20~22·AX01~28 회귀)·전체 723건·build 통과. 미검증: 공휴일, 실사용 표본.
+
+## 4.4.0 · 2230652 기반
 
 [업무 관계 그래프](adr/025-handoff-dependencies.md), 새 `core/handoffs.py`, 새 표 없음. 시험 32건(AX07~19)·전체 682건·build 통과. 미검증: 공휴일, 모델 추출.
 
-## 4.3.0 · Claude Code · 8f087df 기반 · claude/v43-commitment-copilot
+## 4.3.0 · 8f087df 기반
 
-[고객 약속 추적 · 후속 업무 판단 · 중복 방지](adr/024-commitment-copilot.md). 플래그 `RDAX_COPILOT_COMMITMENTS` 기본 `shadow`. 새 `core/commitments.py` · `core/action_policy.py`, DB 표 4개 추가. Platform 4.3.0, Engine 4.2.0 · Connect 0.10.5 유지.
-
-자동: `tests/test_v43_commitment_copilot.py` 32건(합성 자료 `tests/fixtures/v43_scenarios.json`), 전체 pytest 650건, dashboard build 통과. 미검증: PC 모델 추출 품질, 실제 SMTP 잠금.
+[고객 약속 추적](adr/024-commitment-copilot.md). 플래그 `RDAX_COPILOT_COMMITMENTS`(기본 `shadow`), 표 4개 추가. 시험 32건·전체 650건 통과. 미검증: 모델 추출 품질, 실제 SMTP 잠금.
 
 ## Engine 4.2.0 · Claude Code · ef3d1aa 기반 · claude/v420-engine-ranking-dag
 

@@ -85,10 +85,11 @@ def dep_one(e, pid: str = "pA", *, now: datetime = BASE, user: str = KIM, name: 
 # ------------------------------------------------------------------ 1. 버전 · 사건 형식
 def test_versions_440():
     v = tomllib.loads((ROOT / "core" / "versions.toml").read_text(encoding="utf-8"))
-    assert v["platform"] == "4.4.0" and v["engine"] == "4.2.0" and v["connect"] == "0.10.5"
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == "4.4.0"
-    assert json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))["version"] == "4.4.0"
-    assert ap.POLICY_VERSION.startswith("4.4.0")
+    plat = v["platform"]
+    assert tuple(int(x) for x in plat.split(".")) >= (4, 4, 0) and v["engine"] == "4.2.0" and v["connect"] == "0.10.5"
+    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == plat
+    assert json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))["version"] == plat
+    assert tuple(int(x) for x in ap.POLICY_VERSION.split("-")[0].split(".")) >= (4, 4, 0)
 
 
 def test_business_days_skip_weekend():
