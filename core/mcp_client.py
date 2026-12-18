@@ -8,7 +8,7 @@
 
 에이전트/엔진은 이 클래스의 도구 바인딩 메서드만 쓴다.
 - rag    : ingest_document / search_knowledge
-- ppt    : build_presentation
+- ppt    : build_presentation / update_presentation_slides / refresh_presentation_figures (코어 PR 4)
 - web    : search_web_market / search_pubmed_papers / search_patents          (v0.3)
 - compute: run_engineering_calc / generate_wbs_excel                          (v0.3)
 """
@@ -63,7 +63,8 @@ def port_open(host: str, port: int, timeout: float = 0.3) -> bool:
     except OSError:
         return False
 # 문서 파싱·PPT 렌더링은 오래 걸릴 수 있다
-TOOL_TIMEOUT_S = {"ingest_document": 1800, "build_presentation": 900, "search_knowledge": 120,
+TOOL_TIMEOUT_S = {"ingest_document": 1800, "build_presentation": 900, "update_presentation_slides": 900,
+                  "refresh_presentation_figures": 900, "search_knowledge": 120,
                   "search_web_market": 90, "search_patents": 90, "search_pubmed_papers": 90,
                   "run_engineering_calc": 30, "generate_wbs_excel": 120,
                   "generate_test_report_from_csv": 300, "update_chunk_text": 120}
@@ -200,10 +201,31 @@ class MCPGateway:
 
     async def build_presentation(self, deck_spec_json: str, project_id: str,
                                  output_filename: str = "exec_pitch_v1.pptx",
-                                 enable_visual_qa: bool = True) -> dict[str, Any]:
-        return await self.call("ppt", "build_presentation", {
-            "deck_spec_json": deck_spec_json, "project_id": project_id,
-            "output_filename": output_filename, "enable_visual_qa": enable_visual_qa,
+                                 enable_visual_qa: bool = True, *, visibility: str = "internal",
+                                 stage_id: str = "", stage_title: str = "") -> dict[str, Any]:
+        args: dict[str, Any] = {"deck_spec_json": deck_spec_json, "project_id": project_id,
+                                "output_filename": output_filename, "enable_visual_qa": enable_visual_qa}
+        # 코어 PR 4: 기본값이 아닐 때만 넘긴다 (이전 서버와 호환)
+        if visibility != "internal":
+            args["visibility"] = visibility
+        if stage_id:
+            args["stage_id"], args["stage_title"] = stage_id, stage_title
+        return await self.call("ppt", "build_presentation", args)
+
+    async def update_presentation_slides(self, project_id: str, deck_spec_json: str, slide_nos: list[int],
+                                         deck_id: str = "", base_pptx_path: str = "",
+                                         enable_visual_qa: bool = True) -> dict[str, Any]:
+        """코어 PR 4: 3-Way 부분 정정 (지정 장만 갱신, 수동 편집 장은 보존 + 정정안 삽입)."""
+        return await self.call("ppt", "update_presentation_slides", {
+            "project_id": project_id, "deck_spec_json": deck_spec_json, "slide_nos": [int(n) for n in slide_nos],
+            "deck_id": deck_id, "base_pptx_path": base_pptx_path, "enable_visual_qa": enable_visual_qa,
+        })
+
+    async def refresh_presentation_figures(self, project_id: str, deck_id: str = "",
+                                           enable_visual_qa: bool = True) -> dict[str, Any]:
+        """코어 PR 4: 새 판이 생긴 그림에 묶인 장만 다시 그린다."""
+        return await self.call("ppt", "refresh_presentation_figures", {
+            "project_id": project_id, "deck_id": deck_id, "enable_visual_qa": enable_visual_qa,
         })
 
     # ---- v0.3: 외부 리서치

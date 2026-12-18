@@ -111,7 +111,8 @@ AGENT_PROMPTS: dict[str, str] = {
     system_overview(HW/FW/ME 3단: bullets 를 'HW: ...', 'FW: ...', 'ME: ...' 형식으로),
     roadmap_wbs(bullets 는 단계 마일스톤, table_data 는 단계별 산출물/판정),
     risk_mitigation(리스크/영향/대응 table_data)
-  - <available_visual_assets> 가 주어지면 해당 경로를 image_path 에 넣어 visual_figure 슬라이드로 적극 시각화한다.
+  - <available_visual_assets> 가 주어지면 그 figure_id 를 figure_id 에 넣어 visual_figure 슬라이드로 적극 시각화한다.
+    목록에 없는 그림·경로는 쓰지 않는다. 그림 없는 결과 장은 '시험 계획 단계'로 두고 수치·PASS 를 지어내지 않는다.
   - 첫 장은 cover. action_title 은 결론형 30자 이내, bullets 는 최대 4개·각 45자 이내.
   - chart_spec 은 산출물에 실제 수치가 있을 때만 쓰고, 추정치는 제목에 (추정) 을 붙인다.
   - 표는 6행 이내. speaker_notes 에 발표 스크립트와 예상 기술 질문/답변을 쓴다.""",

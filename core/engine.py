@@ -75,13 +75,41 @@ def qa_remaining_lines(res: dict[str, Any]) -> list[str]:
     return out
 
 
+# 코어 PR 4: 7단계 독립 검수 상태 라벨
+QA_STATUS_LABELS = {"passed": "QA 통과", "failed": "QA 미통과", "unverified": "QA 미검수"}
+QA_STAGE_LABELS = {"storyboard": "스토리보드 · 그림 근거", "pptx_built": "PPTX 생성", "ooxml_geometry": "OOXML 겹침 · 넘침",
+                   "numeric_grounded": "수치 근거", "png_rendered": "PNG 렌더", "vision_qa": "Vision 검수",
+                   "external_sanitized": "대외본 정화"}
+QA_STATE_LABELS = {"pass": "통과", "fail": "미통과", "not_run": "미실행", "error": "오류", "not_applicable": "해당 없음"}
+
+
+def qa_label(res: dict[str, Any]) -> str:
+    """qa_status(코어 PR 4) 우선, 이전 결과는 qa_passed 로 표시."""
+    status = res.get("qa_status")
+    if status in QA_STATUS_LABELS:
+        return QA_STATUS_LABELS[status]
+    return "QA 통과" if res.get("qa_passed") else "QA 일부 미해결"
+
+
 def write_qa_report(pptx_path: Path, res: dict[str, Any]) -> str:
-    """PPT 옆에 {이름}_qa_report.md 저장: 결과 요약, 미해결 항목, 자동 수정 이력, 미리보기 이미지 위치."""
+    """PPT 옆에 {이름}_qa_report.md 저장: 결과 요약, 단계별 검수 상태, 미해결 항목, 자동 수정 이력, 미리보기 이미지 위치."""
     path = pptx_path.with_name(pptx_path.stem + "_qa_report.md")
+    status = res.get("qa_status")
+    result = {"passed": "✅ 통과", "failed": "❌ 미통과", "unverified": "⚠️ 미검수"}.get(
+        status, "✅ 통과" if res.get("qa_passed") else "⚠️ 일부 미해결")
     lines = [f"# PPT Visual QA 보고서 — {pptx_path.name}", "",
              f"- 슬라이드: {res.get('slide_count')}장",
-             f"- 결과: {'✅ 통과' if res.get('qa_passed') else '⚠️ 일부 미해결'}",
-             f"- 렌더 방식: {res.get('render_method', '')}", ""]
+             f"- 결과: {result}",
+             f"- 렌더 방식: {res.get('render_method', '')}"]
+    if res.get("text_metric"):
+        lines.append(f"- 글자 폭 측정: {res['text_metric']}")
+    lines.append("")
+    if res.get("qa_states"):
+        lines += ["## 단계별 검수 상태", "", "| 단계 | 상태 |", "|---|---|"]
+        for key, label in QA_STAGE_LABELS.items():
+            st = res["qa_states"].get(key, "not_run")
+            lines.append(f"| {label} | {QA_STATE_LABELS.get(st, st)} |")
+        lines.append("")
     rem = qa_remaining_lines(res)
     lines += ["## 미해결 항목 (슬라이드별)", ""] + (rem or ["- 없음"]) + [""]
     lines += ["## 자동 수정 이력", "", "| 회차 | 슬라이드 | 문제 | 조치 |", "|---|---|---|---|"]
@@ -313,6 +341,8 @@ class Engine:
         self.runner = AgentRunner(settings, self.llm, self.bb, knowledge=self._search_knowledge if mcp else None,
                                   tools=mcp)
         self._locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+        # 코어 PR 4: revise_ppt_slide → _build_pptx 부분 갱신 지시 (과제별 1회용)
+        self._ppt_partial: dict[str, dict[str, Any]] = {}
         # v0.4: 실행 텔레메트리 + 이벤트 버스 (웹 지휘통제실 실시간 연동)
         self.telemetry = Telemetry(settings.db_path)
         self.events = EventBus(self.telemetry)
@@ -781,19 +811,57 @@ class Engine:
         await _emit(on_progress, "🖼️ [PPT MCP] 템플릿 주입 → 차트 생성 → Visual QA 중...")
         project = self.bb.get_project(project_id)
         filename = f"{safe_name(project.project_name)}_exec_pitch_v{artifact.version}.pptx"
-        try:
-            res = await self.mcp.build_presentation(deck_path.read_text(encoding="utf-8"), project_id, filename,
-                                                    self.settings.ppt_visual_qa)
-        except Exception as exc:  # noqa: BLE001
-            log.exception("PPT 생성 실패")
-            return [], [f"❌ .pptx 생성 실패: {exc}"]
+        spec_json = deck_path.read_text(encoding="utf-8")
+        partial = self._ppt_partial.pop(project_id, None)
+        res: Optional[dict[str, Any]] = None
+        if partial and partial.get("prev_artifact") is not None:
+            try:
+                partial["slide_nos"] = changed_slide_numbers(load_deck(partial["prev_artifact"]), load_deck(artifact))
+            except Exception:  # noqa: BLE001
+                partial["slide_nos"] = []
+        if partial and partial.get("slide_nos"):
+            # 코어 PR 4: 바뀐 장만 갱신한다. 수동 편집된 장은 보존하고 `Nb (AX 정정안)` 을 덧붙인다.
+            await _emit(on_progress, "🖼️ [PPT MCP] 바뀐 장만 부분 갱신 중 (수동 편집 장 보존)...")
+            try:
+                res = await self.mcp.update_presentation_slides(
+                    project_id, spec_json, partial["slide_nos"], base_pptx_path=partial.get("base_pptx_path", ""),
+                    enable_visual_qa=self.settings.ppt_visual_qa)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("PPT 부분 갱신 불가 → 전체 생성으로 전환: %s", exc)
+                await _emit(on_progress, f"ℹ️ 부분 갱신 불가({exc}) → 전체 생성으로 전환합니다.")
+        if res is None:
+            stage = {}
+            try:
+                gps = self.plans.gps(project_id) if self.plans is not None else None
+                stage = (gps or {}).get("current") or {}
+            except Exception:  # noqa: BLE001
+                log.debug("작업 GPS 조회 실패", exc_info=True)
+            try:
+                kwargs: dict[str, Any] = {}
+                if stage.get("stage_id"):
+                    kwargs = {"stage_id": stage["stage_id"], "stage_title": stage.get("title", "")}
+                res = await self.mcp.build_presentation(spec_json, project_id, filename,
+                                                        self.settings.ppt_visual_qa, **kwargs)
+            except Exception as exc:  # noqa: BLE001
+                log.exception("PPT 생성 실패")
+                return [], [f"❌ .pptx 생성 실패: {exc}"]
+        if not res.get("pptx_path"):
+            return [], [f"❌ .pptx 생성 실패: {res.get('error', '알 수 없는 오류')}"]
         fixes = len(res.get("qa_fix_log", []))
         method = res.get("render_method", "")
-        qa = ("QA 통과" if res.get("qa_passed") else "QA 일부 미해결") + (f", 자동 수정 {fixes}건" if fixes else "")
+        qa = qa_label(res) + (f", 자동 수정 {fixes}건" if fixes else "")
         if method in ("none", "disabled"):
             qa += ", 이미지 검수 생략(텍스트 넘침 추정만)"
-        note = f"📎 PPT 생성 완료 ({res.get('slide_count')}장, {qa}): {res.get('pptx_path')}"
+        head = "PPT 부분 갱신 완료" if res.get("parent_deck_id") else "PPT 생성 완료"
+        note = f"📎 {head} ({res.get('slide_count')}장, {qa}): {res.get('pptx_path')}"
+        if res.get("parent_deck_id"):
+            note += ("\n🔁 교체: " + (", ".join(f"#{n}" for n in res.get("replaced") or []) or "없음")
+                     + " · 수동 편집 보존 + 정정안: " + (", ".join(res.get("inserted") or []) or "없음"))
         files = [res["pptx_path"]]
+        if res.get("diff_report_path"):
+            files.append(res["diff_report_path"])
+        if res.get("external_pptx_path"):
+            files.append(res["external_pptx_path"])
         # v0.62.1: 미해결 QA 항목을 슬라이드별로 Slack·대시보드에 바로 보여주고, 상세 보고서 파일도 남긴다
         remaining = qa_remaining_lines(res)
         if remaining:
@@ -1844,11 +1912,19 @@ class Engine:
             plan = TaskPlan(tier="tier1_targeted", intent_summary=f"PPT 부분 수정: {feedback[:80]}", subtasks=[ppt_task])
             prev_id = prev_ppt.artifact_id if prev_ppt else ""
             await _emit(on_progress, "🔧 [PPT 부분 수정] 기존 슬라이드와 추가 자료를 반영해 수정합니다.")
-            outcome = await self._run_task(
-                project_id, ppt_task, {}, list(attachments or []), on_progress,
-                fix_instructions=[f"{target_hint}{feedback}"],
-                previous_artifact_id=prev_id,
-            )
+            if prev_ppt is not None:
+                # 코어 PR 4: 바뀐 장만 갱신. 팀장이 고쳐 올린 .pptx 가 있으면 그 파일을 기준본으로 쓴다.
+                edited = [a for a in (attachments or []) if str(a).lower().endswith(".pptx")]
+                self._ppt_partial[project_id] = {"prev_artifact": prev_ppt,
+                                                 "base_pptx_path": str(edited[-1]) if edited else ""}
+            try:
+                outcome = await self._run_task(
+                    project_id, ppt_task, {}, list(attachments or []), on_progress,
+                    fix_instructions=[f"{target_hint}{feedback}"],
+                    previous_artifact_id=prev_id,
+                )
+            finally:
+                self._ppt_partial.pop(project_id, None)
             if outcome.status != "ok" or not outcome.artifact:
                 return EngineResult("error", f"❌ PPT 부분 수정 실패: {outcome.error or '리뷰 반려'}",
                                     project_id, thread_id, plan=plan, usage=outcome.usage)
