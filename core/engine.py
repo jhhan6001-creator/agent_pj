@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import logging
 import uuid
@@ -1608,44 +1609,75 @@ class Engine:
             else:
                 await self._publish(run_id, project_id, t.agent_id, "queued", "대기", task_id=t.task_id)
 
+        # Engine 4.2.0 · 즉시 실행(eager) DAG 스케줄링 (LLMCompiler, Kim 외 ICML 2024 의 task fetching 방식).
+        # 선행 단계가 끝나는 즉시 그 단계에만 의존하는 후속 단계를 띄운다. 예전 방식은 같은 층의 모든 단계가 끝날 때까지
+        # 기다렸다(barrier). RDAX_ENGINE_SCHEDULER=layered 면 예전 방식(실행 중인 단계가 모두 끝나야 다음 층 시작)으로 되돌린다.
         cancel = self.cancel_flags.get(run_id)
-        while True:
-            if cancel is not None and cancel.is_set():
-                raise asyncio.CancelledError()
-            pending = [t for t in tasks.values() if t.task_id not in completed]
-            if not pending:
-                break
-            blocked = self.budget_block(project_id, thread_id)  # v0.61: 실행 도중에도 한도를 넘으면 멈춤
-            if blocked is not None:
-                for t in pending:
+        layered = os.environ.get("RDAX_ENGINE_SCHEDULER", "").strip().lower() == "layered"
+        order = {tid: i for i, tid in enumerate(tasks)}
+        in_flight: dict[asyncio.Future, SubTask] = {}
+        stop: Optional[str] = None
+        stop_outcomes: list[_TaskOutcome] = []
+        blocked: Optional[EngineResult] = None
+        try:
+            while True:
+                if cancel is not None and cancel.is_set():
+                    raise asyncio.CancelledError()
+                running = {t.task_id for t in in_flight.values()}
+                pending = [t for t in tasks.values() if t.task_id not in completed and t.task_id not in running]
+                if stop is None and blocked is None and pending and not (layered and in_flight):
+                    ready = [t for t in pending if all(d in completed for d in t.depends_on)]
+                    if ready:
+                        blocked = self.budget_block(project_id, thread_id)  # v0.61: 실행 도중에도 한도를 넘으면 멈춤
+                        if blocked is None:
+                            names = " + ".join(AGENT_SPECS[t.agent_id].display_name for t in ready)
+                            await _emit(on_progress, f"⚡ [{names}] {'병렬 ' if len(ready) > 1 else ''}실행 중...")
+                            for t in ready:
+                                fut = asyncio.ensure_future(
+                                    self._run_task(project_id, t, completed, attachments, on_progress, run_id=run_id))
+                                in_flight[fut] = t
+                    elif not in_flight:
+                        return EngineResult("error", "❌ 실행 계획에 순환 의존성이 있습니다.", project_id, thread_id, plan=plan)
+                if not in_flight:
+                    break
+                done, _ = await asyncio.wait(list(in_flight), return_when=asyncio.FIRST_COMPLETED)
+                finished = sorted(done, key=lambda f: order[in_flight[f].task_id])
+                outcomes = [f.result() for f in finished]  # 예외는 예전처럼 호출자로 올린다
+                for f in finished:
+                    in_flight.pop(f, None)
+                for o in outcomes:
+                    if o.artifact:
+                        produced.append(o.artifact)
+                    if o.review:
+                        reviews.append(o.review)
+                    files.extend(o.files)
+                    notes.extend(o.notes)
+                kind = self._collect(outcomes, completed, usage)
+                if kind is not None or stop is not None:
+                    # 멈출 이유가 생기면 새 단계는 띄우지 않고, 이미 돌고 있는 단계만 끝까지 기다려 결과를 저장한다
+                    stop_outcomes.extend(outcomes)
+                    if kind == "error" or stop is None:
+                        stop = kind or stop
+        finally:
+            for f in in_flight:
+                f.cancel()
+            if in_flight:
+                await asyncio.gather(*in_flight, return_exceptions=True)
+
+        if stop is not None:
+            res = await self._stop_with(stop, project_id, thread_id, plan, completed, attachments, stop_outcomes, usage,
+                                        final_gate=final_gate)
+            res.artifacts = produced
+            res.reviews = reviews
+            return res
+        if blocked is not None:
+            for t in tasks.values():
+                if t.task_id not in completed:
                     await self._publish(run_id, project_id, t.agent_id, "blocked", "일일 비용 한도 초과로 중단",
                                         task_id=t.task_id)
-                blocked.message += "\n(이미 끝난 단계는 저장됨. 한도가 풀린 뒤 [🔄 재시도] 로 이어서 실행하세요.)"
-                blocked.plan = plan
-                return blocked
-            ready = [t for t in pending if all(d in completed for d in t.depends_on)]
-            if not ready:
-                return EngineResult("error", "❌ 실행 계획에 순환 의존성이 있습니다.", project_id, thread_id, plan=plan)
-
-            names = " + ".join(AGENT_SPECS[t.agent_id].display_name for t in ready)
-            await _emit(on_progress, f"⚡ [{names}] {'병렬 ' if len(ready) > 1 else ''}실행 중...")
-            outcomes = await asyncio.gather(*[
-                self._run_task(project_id, t, completed, attachments, on_progress, run_id=run_id) for t in ready
-            ])
-            for o in outcomes:
-                if o.artifact:
-                    produced.append(o.artifact)
-                if o.review:
-                    reviews.append(o.review)
-                files.extend(o.files)
-                notes.extend(o.notes)
-            stop = self._collect(outcomes, completed, usage)
-            if stop is not None:
-                res = await self._stop_with(stop, project_id, thread_id, plan, completed, attachments, outcomes, usage,
-                                            final_gate=final_gate)
-                res.artifacts = produced
-                res.reviews = reviews
-                return res
+            blocked.message += "\n(이미 끝난 단계는 저장됨. 한도가 풀린 뒤 [🔄 재시도] 로 이어서 실행하세요.)"
+            blocked.plan = plan
+            return blocked
 
         final_artifacts = [a for a in (self.bb.get_artifact(aid) for aid in completed.values()) if a]
 

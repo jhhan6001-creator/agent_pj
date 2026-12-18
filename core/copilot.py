@@ -28,6 +28,8 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Awaitable, Callable, Optional
 
+from .retrieval import bm25_scores, rank_by, rrf_fuse
+
 log = logging.getLogger("rdax.copilot")
 
 ROUTES = ("home", "urgent", "calendar", "research", "project", "improve", "models", "office", "settings")
@@ -287,9 +289,8 @@ class ToolResult:
     ok: bool = True
 
 
-def _match(text: str, terms: list[str]) -> int:
-    t = (text or "").lower()
-    return sum(1 for w in terms if w and w in t)
+# Engine 4.2.0 · 작업공간 검색의 출처별 RRF 가중치 (과제명이 가장 흔한 목적지, 긴급 · 병목은 행동 가능성이 높다)
+SEARCH_SOURCE_WEIGHT = {"project": 1.3, "urgent": 1.15, "bottleneck": 1.15, "evidence": 1.0, "knowledge": 1.0}
 
 
 def _terms(query: str) -> list[str]:
@@ -556,59 +557,73 @@ class Copilot:
         return ToolResult(f"{label} 화면으로 이동했습니다.", events=[{"event": "client_action", "data": action}])
 
     async def _tool_search_workspace(self, ctx: CopilotCtx, args: dict[str, Any], cur_pid: str) -> ToolResult:
+        """Engine 4.2.0 · 출처별 한국어 2-gram BM25 → 가중 RRF 융합 (Cormack 외 2009).
+
+        출처마다 점수 척도가 달라 원점수를 섞지 않고 순위만 합친다. 권한 필터(visible · can)는 후보 생성 단계에서 먼저 건다.
+        """
         query = str(args.get("query") or "").strip()
         scope = str(args.get("scope") or "all")
         terms = _terms(query) or [query.lower()]
-        hits: list[tuple[int, dict[str, Any]]] = []
+        bm_query = " ".join(terms) or query
+        pools: dict[str, list[tuple[str, dict[str, Any]]]] = {}
         if scope in ("all", "projects"):
-            for p in ctx.projects:
-                sc = _match(f"{p.get('project_name', '')} {p.get('project_code', '')}", terms)
-                if sc:
-                    hits.append((sc * 3, {"kind": "project", "title": p.get("project_name"),
-                                          "link": {"route": "project", "project_id": p["project_id"]}}))
+            pools["project"] = [(f"{p.get('project_name', '')} {p.get('project_code', '')}",
+                                 {"kind": "project", "title": p.get("project_name"),
+                                  "link": {"route": "project", "project_id": p["project_id"]}}) for p in ctx.projects]
         if scope in ("all", "urgent"):
-            for u in self.engine.urgent.list(include_done=True, limit=60):
-                sc = _match(f"{u['title']} {u.get('description', '')}", terms)
-                if sc:
-                    hits.append((sc * 2, {"kind": "urgent", "title": f"#긴급업무 {u['title']}",
-                                          "link": {"route": "urgent", "highlight_id": u["id"]}}))
+            pools["urgent"] = [(f"{u['title']} {u.get('description', '')}",
+                                {"kind": "urgent", "title": f"#긴급업무 {u['title']}",
+                                 "link": {"route": "urgent", "highlight_id": u["id"]}})
+                               for u in self.engine.urgent.list(include_done=True, limit=60)]
         if scope in ("all", "bottlenecks") and ctx.can("view_milestones_meetings"):
-            for b in self.engine.bottlenecks.list(statuses=("open", "escalated")):
-                if not ctx.visible(b.get("project_id", "")):
-                    continue
-                sc = _match(f"{b['title']} {b.get('counterparty', '')} {b.get('impact_summary', '')}", terms)
-                if sc:
-                    hits.append((sc * 2, {"kind": "bottleneck", "title": f"병목 {b['title']} ({b.get('d_label', '')})",
-                                          "link": {"route": "project" if b.get("project_id") else "calendar",
-                                                   "project_id": b.get("project_id", ""), "highlight_id": b["id"]}}))
+            pools["bottleneck"] = [(f"{b['title']} {b.get('counterparty', '')} {b.get('impact_summary', '')}",
+                                    {"kind": "bottleneck", "title": f"병목 {b['title']} ({b.get('d_label', '')})",
+                                     "link": {"route": "project" if b.get("project_id") else "calendar",
+                                              "project_id": b.get("project_id", ""), "highlight_id": b["id"]}})
+                                   for b in self.engine.bottlenecks.list(statuses=("open", "escalated"))
+                                   if ctx.visible(b.get("project_id", ""))]
         if scope in ("all", "evidence") and ctx.can("view_artifacts"):
             try:
-                for e in self.engine.ax.list_evidences(q=terms[0] if terms else query, limit=30):
-                    if not ctx.visible(e.get("project_id", "")):
-                        continue
-                    sc = _match(f"{e.get('claim_summary', '')} {e.get('source_title', '')} {e.get('rq_topic', '')}", terms)
-                    if sc:
-                        hits.append((sc, {"kind": "evidence", "title": (e.get("source_title") or e.get("claim_summary", ""))[:80],
-                                          "snippet": (e.get("claim_summary") or "")[:160],
-                                          "link": {"route": "research", "highlight_id": e["id"]}}))
+                pools["evidence"] = [
+                    (f"{e.get('claim_summary', '')} {e.get('source_title', '')} {e.get('rq_topic', '')}",
+                     {"kind": "evidence", "title": (e.get("source_title") or e.get("claim_summary", ""))[:80],
+                      "snippet": (e.get("claim_summary") or "")[:160],
+                      "link": {"route": "research", "highlight_id": e["id"]}})
+                    for e in self.engine.ax.list_evidences(q=terms[0] if terms else query, limit=30)
+                    if ctx.visible(e.get("project_id", ""))]
             except Exception:  # noqa: BLE001
                 log.debug("근거 검색 실패", exc_info=True)
+        ranked: list[tuple[list[Any], float]] = []
+        by_id: dict[Any, dict[str, Any]] = {}
+        for kind, rows in pools.items():
+            if not rows:
+                continue
+            scores = bm25_scores(bm_query, [t for t, _h in rows])
+            order = rank_by(list(range(len(rows))), lambda i: scores[i])
+            ids = [(kind, i) for i in order]
+            for i in order:
+                by_id[(kind, i)] = rows[i][1]
+            ranked.append((ids, SEARCH_SOURCE_WEIGHT.get(kind, 1.0)))
         mcp = getattr(self.engine, "mcp", None)
         if scope in ("all", "knowledge") and mcp is not None and ctx.can("view_artifacts"):
             pid = cur_pid if (cur_pid and ctx.visible(cur_pid)) else ""
             try:
                 docs = await asyncio.wait_for(mcp.search_knowledge(query, pid, top_k=5), 8)
-                for d in docs or []:
+                ids = []
+                for i, d in enumerate(docs or []):
                     dpid = str(d.get("project_id") or "")
                     if dpid and not ctx.visible(dpid):
                         continue
-                    hits.append((1, {"kind": "knowledge", "title": str(d.get("source_file") or d.get("title") or "지식창고 문서")[:80],
-                                     "snippet": str(d.get("text") or d.get("content") or "")[:160],
-                                     "link": {"route": "research"}}))
+                    by_id[("knowledge", i)] = {"kind": "knowledge",
+                                               "title": str(d.get("source_file") or d.get("title") or "지식창고 문서")[:80],
+                                               "snippet": str(d.get("text") or d.get("content") or "")[:160],
+                                               "link": {"route": "research"}}
+                    ids.append(("knowledge", i))
+                ranked.append((ids, SEARCH_SOURCE_WEIGHT["knowledge"]))  # 벡터 검색 순서를 순위로 쓴다
             except Exception:  # noqa: BLE001
                 log.debug("지식창고 검색 실패", exc_info=True)
-        hits.sort(key=lambda x: -x[0])
-        top = [h for _s, h in hits[:5]]
+        fused = rrf_fuse(ranked)
+        top = [by_id[k] for k in sorted(fused, key=lambda k: -fused[k])[:5]]
         if not top:
             return ToolResult(f"'{query}' 와 맞는 자료를 찾지 못했습니다.", sources=[])
         lines = "\n".join(f"- [{h['kind']}] {h['title']}" for h in top)
