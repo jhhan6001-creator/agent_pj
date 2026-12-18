@@ -73,6 +73,10 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const [mobileStepsOpen, setMobileStepsOpen] = useState(false);
   const [gateBusy, setGateBusy] = useState(false);
   // 1.11.0: AI 작업 진행 표시 — 누른 순간부터 끝날 때까지
+  const [technology, setTechnology] = useState("");
+  const [selectedStep, setSelectedStep] = useState("");
+  const [starting, setStarting] = useState(false);
+  const [observed, setObserved] = useState(0);
   const [job, setJob] = useState<{ title: string; since: number } | null>(null);
   const [editName, setEditName] = useState<string | null>(null);
   // 1.24.0: 모바일 상단에 「다음 일정」 한 줄
@@ -115,15 +119,45 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       )).catch(() => undefined);
     }
   }, [projectId, can, mobile]);
-  useEffect(() => { load(); }, [load, tick]);
+  useEffect(() => { load(); }, [load, tick, project?.busy]);
   useEffect(() => { api.tracks().then(setTracks).catch(() => undefined); }, []);
 
+  const busy = flow?.busy ?? project?.busy ?? false;
+  useEffect(() => {
+    if (!busy && !job) { setObserved(0); return; }
+    const first = Date.now();
+    setObserved(first);
+    let live = true;
+    const t = window.setInterval(() => {
+      api.flow(projectId).then(f => {
+        if (!live) return;
+        setFlow(f);
+        if (!f.busy && !starting) { setJob(null); reload(); }
+      }).catch(() => undefined);
+    }, 4000);
+    return () => { live = false; window.clearInterval(t); };
+  }, [busy, job, flow?.run_id, projectId, starting]);
+  useEffect(() => { setTechnology(""); setSelectedStep(""); setJob(null); }, [projectId]);
   if (err && !flow) return <Card><Empty>{err}</Empty></Card>;
   const incubating = (info?.lifecycle_stage ?? project?.lifecycle_stage) === "IDEA";
   const name = info?.project_name || project?.project_name || "과제";
   const step = flow ? Math.min(flow.current_index + 1, flow.stages.length) : 0;
-  const busy = project?.busy || info?.busy;
-  const working = job ?? (busy ? { title: "AI가 이 과제를 처리하는 중", since: Date.parse(project?.updated_at || "") || Date.now() } : null);
+  const working = busy ? { title: job?.title || "AI가 이 과제를 처리하는 중", since: Date.parse(flow?.running_since || "") || job?.since || observed || Date.now() } : job;
+  const chooseStage = (key: string) => {
+    setSelectedStep(key);
+    setSub(key === "ideation" ? "brief" : key === "verify" ? "plan" : can("view_artifacts") ? "files" : "flow");
+  };
+  const design = async () => {
+    if (!technology.trim() || starting || busy) return;
+    setStarting(true);
+    try {
+      await api.startDesign(projectId, technology.trim());
+      setJob({title:"회로·펌웨어 설계 및 검증 계획", since:Date.now()});
+      setSub("flow"); load(); reload();
+    } catch (e: any) { toast(e.message, "err"); } finally { setStarting(false); }
+  };
+  const lastState = ({completed:"완료", direct:"답변 완료", gate:"승인 대기", error:"실패", failed:"실패", interrupted:"중단", cancelled:"취소", blocked:"차단", clarify:"답변 대기", running:busy ? "진행 중" : "실행 상태 확인 필요"} as Record<string,string>)[flow?.last_run_status || ""] || "기록 확인";
+  const selected = flow?.stages.find(s => s.key === selectedStep);
   const saveName = async () => {
     const v = (editName ?? "").trim();
     if (!v) return;
@@ -291,12 +325,34 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             {!incubating && <div className="ml-auto"><ExternalWorkBar projectId={projectId} toast={toast} onCommitted={() => { reload(); load(); }} /></div>}
           </div>
           {gpsBar}
-          {!incubating && <TrackStepper flow={flow} />}
+          {!incubating && <TrackStepper flow={flow} selected={selectedStep} onSelect={chooseStage} />}
           {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} />}
         </header>
       )}
 
-      {working && mobile ? null : null}
+      {!incubating && flow && <section className="panel space-y-3 p-4 text-sm" aria-label="작업 GPS">
+        <div className="flex flex-wrap items-center gap-2">
+          <strong className="text-brand-ink">작업 GPS</strong>
+          <span>{flow.last_run_status ? `${lastState} · ${flow.last_intent || "AI 작업"}` : "첫 실행 전"}</span>
+          {flow.last_activity && <span className="text-xs text-fg-muted">{fmtAgo(flow.last_activity)}</span>}
+          <button className="btn-ghost ml-auto" onClick={() => setSub("flow")}>실행 이력 · 재시도</button>
+        </div>
+        {flow.recent_done?.length ? <div className="text-xs text-fg-muted">
+          최근 완료 · {flow.recent_done.map(r => <span key={r.id} className="mr-3 inline-block">{r.title} ({fmtAgo(r.at)})</span>)}
+        </div> : null}
+        {selected && <div className="text-fg-muted">{selected.label} · {selected.artifacts.slice(0,3).map(a => a.title).join(" / ") || "표시할 산출물이 없습니다."}</div>}
+        {flow.gate_kind && can("approve_gates") && flow.gate_kind === "ppt_approval" &&
+          <button className="btn-primary" disabled={busy || gateBusy} onClick={approveNow}>검토 후 PPT 생성 승인</button>}
+        {flow.design_ready && can("approve_gates") && can("run_commands") ?
+          <div className="space-y-2 border-t border-line pt-3">
+            <p>확정 기술 → 구동·충전 회로와 MCU 선정 → 펌웨어 → 검증 계획</p>
+            <div className="flex flex-wrap gap-2">
+              <input className="input min-w-0 flex-1" maxLength={600} aria-label="확정 기술" value={technology} onChange={e => setTechnology(e.target.value)} placeholder="확정 기술과 조건 입력" />
+              <button className="btn-primary" disabled={busy || starting || !technology.trim()} onClick={design}>기술 확정 · 설계 실행</button>
+            </div>
+            <p className="text-xs text-fg-muted">AI가 설계 초안과 일정을 작성합니다. 실물 제작과 시험은 별도로 진행하세요.</p>
+          </div> : <p className="text-fg-muted">{flow.design_reason || "설계 시작에는 산출물 열람·실행·승인 권한이 필요합니다."}</p>}
+      </section>}
 
       {incubating && (
         <Card>
@@ -418,7 +474,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       {mobile && flow && (
         <MobileBottomSheet open={mobileStepsOpen} onClose={() => setMobileStepsOpen(false)} title="단계별 진행 현황" kicker={name}>
           <div className="px-4 py-4">
-            <TrackStepper flow={flow} onSelect={() => { setMobileStepsOpen(false); setSub("flow"); }} />
+            <TrackStepper flow={flow} onSelect={key => { setMobileStepsOpen(false); chooseStage(key); }} />
           </div>
         </MobileBottomSheet>
       )}

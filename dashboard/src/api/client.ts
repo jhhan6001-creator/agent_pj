@@ -312,6 +312,7 @@ export interface Costs {
 }
 
 export interface ConnectStatus {
+  priority?: ("codex" | "claude")[];
   setup: boolean; reporting: boolean; codex_allowed: boolean; claude_allowed: boolean; route: string; route_requires_pc?: boolean;
   /** Platform 1.17.0: route 가 "@auto" — 켜진 내 기기로 자동 배정 */
   auto_route?: boolean;
@@ -464,6 +465,9 @@ export interface FlowArtifact {
 }
 export interface FlowStage { key: string; label: string; status: StageStatus; artifact_count: number; artifacts: FlowArtifact[] }
 export interface Flow {
+  recent_done?: {id:string; title:string; at:string}[];
+  running_since?: string; last_run_status?: string; last_activity?: string; last_intent?: string;
+  design_reason?: string; design_ready?: boolean;
   project_id: string; project_name: string; stages: FlowStage[]; current_index: number; gate_kind: string;
   busy: boolean; run_id: string; spec_conflicts: number;
   track_type?: string; track_name?: string; lifecycle_stage?: string; project_code?: string;
@@ -1162,6 +1166,8 @@ export const api = {
     req<{ id: string }>("POST", "/api/me/connect/devices/" + enc(device) + "/account", { provider, action, ax_consent: action === "login" }),
   claudeLoginCode: (device: string, job: string, code: string) =>
     req<{ ok: boolean }>("POST", "/api/me/connect/devices/" + enc(device) + "/login-code", { job, code }),
+  setPriority: (provider: "codex" | "claude") => req<string[]>("PUT", "/api/me/connect/priority", {provider}),
+  startDesign: (id: string, message: string) => req<{job_id:string}>("POST", `/api/projects/${enc(id)}/design`, {message}),
   setConnectModel: (provider: "codex" | "claude", model: string, effort: string) =>
     req<ModelPref>("PUT", "/api/me/connect/models", { provider, model, effort }),
   teamPeople: () => req<{ people: Person[] }>("GET", "/api/team/people"),

@@ -274,11 +274,13 @@ class Jobs:
         self.waiting: dict[str, "Waiting"] = {}
 
     def preferred(self, device, prefs, email):
-        """PC에서 로그인이 확인된 구독을 고른다. 둘 다 되면 GPT 먼저, GPT 한도 뒤 5분은 Claude."""
+        """PC에서 로그인이 확인된 구독을 고른다. 둘 다 되면 개인 우선순위, GPT 한도 뒤 5분은 Claude."""
         ai = getattr(self, "ai", None)
         on = (lambda p: ai.logged_in_on(email, device, p)) if ai else (lambda p: True)
         codex_ok = prefs.allowed(email, "codex") and self.cooldown.get(device, 0) <= time.monotonic()
         claude_ok = prefs.allowed(email, "claude")
+        if claude_ok and ai and ai.priority(email)[0] == "claude" and on("claude"):
+            return "claude"
         if codex_ok and (on("codex") or not (claude_ok and on("claude"))):
             return "codex"
         if claude_ok:
@@ -442,7 +444,16 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 return route if time.time() - row["seen"] < offline_after else ""
             ready = online_devices(conn, email, offline_after)
             free = [r for r in ready if not busy(r["id"])]
-            return (free or ready or [{"id": ""}])[0]["id"]
+            candidates = free or ready
+            first = ai.priority(email)[0]
+            if prefs.allowed(email, first):
+                for candidate in candidates:
+                    device = candidate["id"]
+                    if first == "codex" and jobs.cooldown.get(device, 0) > time.monotonic():
+                        continue
+                    if ai.logged_in_on(email, device, first):
+                        return device
+            return candidates[0]["id"] if candidates else ""
 
     def team_active(email):
         with closing(connect(db)) as conn:
@@ -650,6 +661,10 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 raise HTTPException(409, "이미 코드를 보냈습니다. 다시 하려면 ‘Claude 연결’을 다시 누르세요.")
             job.login_code, job.code_sent = code, True
         return {"ok": True}
+
+    @app.put("/api/me/connect/priority")
+    def set_priority(data: CheckRequest, request: Request):
+        return ai.set_priority(owner(request), data.provider)
 
     @app.put("/api/me/connect/models")
     def set_models(data: ModelChoice, request: Request):
