@@ -3979,7 +3979,12 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             if hit is not None and key.split(":")[1] == hit[1].action_key:
                 f, d = hit
                 await asyncio.to_thread(engine.commitments.store.record_suggestion, em, d, outcome)
-                if outcome == "already_done":
+                if outcome == "already_done" and cid.startswith("hd_"):
+                    # 4.4.0: 선행 조건 '이미 했음' = 해당 의존 건 완료 (다른 건 · 취향은 바꾸지 않는다)
+                    ref = engine.commitments.handoffs.ref(pid, cid)
+                    await asyncio.to_thread(engine.commitments.handoffs.record_event, pid, em, "dep_done", ref=ref)
+                    engine.proactive_engine.enqueue(em, "task_completed")
+                elif outcome == "already_done":
                     ref = engine.commitments.commitment_ref(pid, cid)
                     await asyncio.to_thread(engine.commitments.record_user_event, pid, em, "reported", commitment=ref)
                     engine.proactive_engine.enqueue(em, "task_completed")
@@ -4027,14 +4032,21 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not ctx.active:
             raise HTTPException(403, "비활성화된 계정입니다.")
         _commitment_visible(ctx, project_id)
-        ref = engine.commitments.commitment_ref(project_id, commitment_id)
+        is_dep = commitment_id.startswith("hd_")
+        ref = (engine.commitments.handoffs.ref(project_id, commitment_id) if is_dep
+               else engine.commitments.commitment_ref(project_id, commitment_id))
         if ref is None:
-            raise HTTPException(404, "약속을 찾을 수 없습니다.")
+            raise HTTPException(404, "약속 · 선행 조건을 찾을 수 없습니다.")
         payload = body.get("payload") if isinstance(body.get("payload"), dict) else {}
+        clean = {k: (v if isinstance(v, (bool, int)) else str(v)[:60]) for k, v in list(payload.items())[:5]}
         try:
-            await asyncio.to_thread(engine.commitments.record_user_event, project_id, identity(ctx),
-                                    str(body.get("event_type") or ""), commitment=ref,
-                                    payload={k: str(v)[:60] for k, v in list(payload.items())[:5]})
+            if is_dep:
+                await asyncio.to_thread(engine.commitments.handoffs.record_event, project_id, identity(ctx),
+                                        str(body.get("event_type") or ""), ref=ref, payload=clean)
+            else:
+                await asyncio.to_thread(engine.commitments.record_user_event, project_id, identity(ctx),
+                                        str(body.get("event_type") or ""), commitment=ref,
+                                        payload={k: str(v)[:60] for k, v in clean.items()})
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         audit(request, "고객 약속 사건 기록", project_id, str(body.get("event_type") or "")[:20])
@@ -4058,7 +4070,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     @app.post("/api/copilot/commitment-actions/answer")
     async def answer_commitment_action(body: dict[str, Any], request: Request) -> dict[str, Any]:
-        """확인 질문(ask) 응답: 네, 완료 · 별도 메일 필요 · 나중에."""
+        """확인 질문(ask) 응답: 네, 완료 · 별도 메일 필요 · 나중에. 4.4.0: 유효 재고 수량 · 충전 중 동작 정책."""
         ctx = ctx_of(request)
         if not ctx.active:
             raise HTTPException(403, "비활성화된 계정입니다.")
@@ -4072,6 +4084,16 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         option = str(body.get("option") or "")
         if option not in d.options:
             raise HTTPException(400, "지원하지 않는 선택지입니다.")
+        if cid.startswith("hd_"):
+            try:
+                result = await asyncio.to_thread(engine.commitments.handoffs.answer, pid, em, _f, d, option,
+                                                 body.get("value"))
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from exc
+            if result == "later":
+                await asyncio.to_thread(engine.commitments.store.record_suggestion, em, d, "later")
+            engine.proactive_engine.enqueue(em, "task_completed")
+            return {"ok": True, "option": option}
         ref = engine.commitments.commitment_ref(pid, cid)
         if option == "나중에":
             await asyncio.to_thread(engine.commitments.store.record_suggestion, em, d, "later")
@@ -4644,7 +4666,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         except Exception:  # noqa: BLE001
             pname = "과제"
         info = {"action": d.action, "counterparty": f.counterparty, "project_name": pname,
-                "open_items": list(f.open_items), "questions": list(d.preview.get("questions") or [])}
+                "open_items": list(f.open_items), "questions": list(d.preview.get("questions") or []),
+                "preview": {k: d.preview.get(k) for k in ("qty", "rev", "ask") if k in d.preview},
+                "item": str(getattr(f, "item", "") or "")}
         try:
             draft = await asyncio.to_thread(
                 _require_mail().generate_draft, em, context_type="commitment", context_id=f"{f.id}#{f.cycle}",

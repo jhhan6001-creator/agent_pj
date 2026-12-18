@@ -1328,7 +1328,7 @@ export const api = {
   },
   nextActionFeedback: (body: { suggestion_key: string; suggestion_type: string; outcome: NextActionOutcome; project_id?: string; from_state?: string; commitment_id?: string }) =>
     req<{ outcome: string; weights_changed: boolean }>("POST", "/api/me/next-actions/feedback", body),
-  answerCommitment: (body: { project_id: string; commitment_id: string; action_key: string; state_version: string; option: string }) =>
+  answerCommitment: (body: { project_id: string; commitment_id: string; action_key: string; state_version: string; option: string; value?: number }) =>
     req<{ ok: boolean; option: string }>("POST", "/api/copilot/commitment-actions/answer", body),
   workProfiles: () => req<{ items: WorkProfile[]; profiles_dir: string }>("GET", "/api/admin/work-profiles"),
   refreshWorkProfiles: () => req<{ ok: boolean; count: number; items: WorkProfile[] }>("POST", "/api/admin/work-profiles/refresh", {}),

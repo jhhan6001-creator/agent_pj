@@ -84,9 +84,10 @@ def card(e, user=KIM, visible=lambda p: p == "pA", now=BASE, **kw):
 # ------------------------------------------------------------------ 1. 버전 경계 · 기능 플래그
 def test_version_and_flag_defaults(monkeypatch):
     v = tomllib.loads((ROOT / "core" / "versions.toml").read_text(encoding="utf-8"))
-    assert v["platform"] == "4.3.0" and v["connect"] == "0.10.5"
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == "4.3.0"
-    assert json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))["version"] == "4.3.0"
+    ver = lambda s: tuple(int(x) for x in s.split("."))
+    assert ver(v["platform"]) >= (4, 3, 0) and v["connect"] == "0.10.5"
+    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == v["platform"]
+    assert json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))["version"] == v["platform"]
     monkeypatch.delenv("RDAX_COPILOT_COMMITMENTS", raising=False)
     assert ap.feature_mode() == "shadow"
     for raw, want in (("on", "on"), ("OFF", "off"), ("x", "shadow")):
