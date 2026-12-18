@@ -373,6 +373,9 @@ class Engine:
 
         self.proactive_store = ProactiveStore(self)  # Platform 4.2.0: 능동형 코파일럿 행동·지시·추론 캐시
         self.proactive_engine = ProactiveEngine(self)  # Platform 4.2.0: 4:3:2 결정론 랭커 + L3 유휴 추론 워커
+        from .commitments import CommitmentService
+
+        self.commitments = CommitmentService(self)  # Platform 4.3.0: 고객 약속 원장 · 결정 정책 · 중복 방지
         from .quick_ask import QuickAsk
 
         self.quick = QuickAsk(self)  # Engine 2.12.0: 팀 공용 키 즉답 (조회·요약·위치)
@@ -582,6 +585,11 @@ class Engine:
         if getattr(self, "proactive_engine", None) is not None:
             try:
                 await self.proactive_engine.stop()
+            except Exception:  # noqa: BLE001
+                pass
+        if getattr(self, "commitments", None) is not None:
+            try:
+                self.commitments.close()
             except Exception:  # noqa: BLE001
                 pass
         if getattr(self, "proactive_store", None) is not None:

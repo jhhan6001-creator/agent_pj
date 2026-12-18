@@ -46,10 +46,12 @@ def _iso(days_ago: float) -> str:
 # ------------------------------------------------------------------ 0. 버전 경계
 def test_versions_engine_420_only():
     v = tomllib.loads((ROOT / "core" / "versions.toml").read_text(encoding="utf-8"))
-    assert v == {"platform": "4.2.0", "engine": "4.2.0", "connect": "0.10.5"}
-    # Engine 단독 변경 → 패키지 판본(Platform 기준)은 그대로
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == "4.2.0"
-    assert json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))["version"] == "4.2.0"
+    # Engine 4.2.0 고정. Platform 은 이후 판본(4.3.0 등)이 올라갈 수 있으므로 하한만 확인한다
+    assert v["engine"] == "4.2.0" and v["connect"] == "0.10.5"
+    assert tuple(int(x) for x in v["platform"].split(".")) >= (4, 2, 0)
+    # 패키지 판본은 Platform 기준을 따른다
+    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == v["platform"]
+    assert json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))["version"] == v["platform"]
 
 
 # ------------------------------------------------------------------ 1. 한국어 BM25 · RRF 기본 성질

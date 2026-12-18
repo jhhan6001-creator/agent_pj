@@ -10,6 +10,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
+from .commitments import mail_candidate_plan
+
 log = logging.getLogger("rdax.next_actions")
 
 
@@ -127,15 +129,21 @@ class NextActionEngine:
                         badge="#긴급업무",
                     )
                 elif ut["status"] == "done" and ut.get("summary_md"):
+                    # Platform 4.3.0: 이미 보낸 맥락은 다시 제안하지 않고, 내 미발송 초안은 이어서 검토하게 한다
+                    plan, draft_id = mail_candidate_plan(self.engine, em, "urgent_task", tid)
+                    if plan == "skip":
+                        continue
                     add_candidate(
-                        key=f"urg_mail:{tid}",
+                        key=f"urg_mail:{tid}" if plan == "new" else f"urg_mail_resume:{tid}",
                         sugg_type="mail_draft",
-                        title=f"'{ut['title']}' 보고 메일 초안 작성",
+                        title=(f"'{ut['title']}' 보고 메일 초안 작성" if plan == "new"
+                               else f"'{ut['title']}' 보고 메일 초안 이어서 검토"),
                         reason="취합 요약이 준비되었습니다. 이카운트 임시보관함 저장 또는 확인 후 발송할 수 있습니다.",
                         cta_label="메일 초안 작성",
                         action_kind="open_mail_draft",
                         base_score=88.0 if is_lead else 72.0,
-                        payload={"context_type": "urgent_task", "context_id": tid, "instruction": f"#긴급업무 '{ut['title']}' 완료 결과 보고 메일 초안 작성"},
+                        payload={"context_type": "urgent_task", "context_id": tid, "reuse_existing": plan == "resume",
+                                 "instruction": f"#긴급업무 '{ut['title']}' 완료 결과 보고 메일 초안 작성"},
                         badge="메일 제안",
                     )
                 elif ut["status"] != "done" and ut.get("delta_days") is not None and ut["delta_days"] <= 1:
@@ -159,6 +167,8 @@ class NextActionEngine:
             for b in bn_store.list(statuses=("open", "escalated"), limit=40):
                 bpid = b.get("project_id", "")
                 if b.get("overdue") or (b.get("days_open") or 0) >= 3:
+                    if mail_candidate_plan(self.engine, em, "bottleneck", b["id"], resend_after_hours=72)[0] == "skip":
+                        continue  # 4.3.0: 최근 3일 안에 같은 병목 확인 메일을 보냈으면 재제안하지 않음
                     cp = b.get("counterparty") or "담당 부서·업체"
                     add_candidate(
                         key=f"bn_mail:{b['id']}:{b.get('days_open', 0) // 3}",

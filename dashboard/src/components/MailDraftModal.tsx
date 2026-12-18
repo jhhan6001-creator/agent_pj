@@ -9,6 +9,11 @@ export interface MailDraftInit {
   context_id?: string;
   instruction?: string;
   to_addrs?: string;
+  // Platform 4.3.0: 고객 약속 초안. 서버가 실행 직전 권한 · 회차 · 상태 버전을 다시 확인하고 회차당 1건만 만든다
+  project_id?: string;
+  commitment_id?: string;
+  action_key?: string;
+  state_version?: string;
 }
 
 export default function MailDraftModal({
@@ -61,6 +66,8 @@ export default function MailDraftModal({
         context_id: init.context_id || "",
         instruction: init.instruction || "",
         to_addrs: init.to_addrs || "",
+        project_id: init.project_id, commitment_id: init.commitment_id,
+        action_key: init.action_key, state_version: init.state_version,
       }).then((d) => {
         setDraft(d);
         setToAddrs(d.to_addrs);
@@ -134,6 +141,9 @@ export default function MailDraftModal({
         instruction,
         to_addrs: toAddrs,
         cc_addrs: ccAddrs,
+        project_id: init?.project_id, commitment_id: init?.commitment_id,
+        action_key: init?.action_key, state_version: init?.state_version,
+        regenerate: init?.context_type === "commitment" ? true : undefined,
       });
       setDraft(d);
       setSubject(d.subject);

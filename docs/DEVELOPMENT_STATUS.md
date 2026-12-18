@@ -1,5 +1,11 @@
 # RD-AX 개발 현황과 인수인계
 
+## 4.3.0 · Claude Code · 8f087df 기반 · claude/v43-commitment-copilot
+
+[고객 약속 추적 · 후속 업무 판단 · 중복 방지](adr/024-commitment-copilot.md). 플래그 `RDAX_COPILOT_COMMITMENTS` 기본 `shadow`. 새 `core/commitments.py` · `core/action_policy.py`, DB 표 4개 추가. Platform 4.3.0, Engine 4.2.0 · Connect 0.10.5 유지.
+
+자동: `tests/test_v43_commitment_copilot.py` 32건(합성 자료 `tests/fixtures/v43_scenarios.json`), 전체 pytest 650건, dashboard build 통과. 미검증: 실제 PC 모델 추출 품질, 브라우저 표시, 실제 SMTP 발송 잠금. 다음 행동: `shadow` 기록 점검 후 `on` 전환 결정.
+
 ## Engine 4.2.0 · Claude Code · ef3d1aa 기반 · claude/v420-engine-ranking-dag
 
 [검색 융합 · 제안 랭커 감쇠 · 즉시 실행 DAG](adr/023-ranking-retrieval-dag-scheduling.md). 지식창고는 벡터 순위와 한국어 2-gram BM25 순위를 RRF로 합치고 문서당 2개를 먼저 채운다(결과 수 불변), 질의 확장은 1시간 캐시. 작업공간 검색은 출처별 BM25 가중 RRF. 제안 반응률은 반감기 21일 감쇠 Beta + Bayes-UCB, 전이는 반감기 30일, 피로는 3회 0.55 후 ×0.85(하한 0.35). 엔진은 선행 단계 완료 즉시 후속 단계를 띄운다(`RDAX_ENGINE_SCHEDULER=layered` 로 예전 방식).

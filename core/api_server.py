@@ -38,6 +38,11 @@ from .versions import CURRENT, PLATFORM
 from .blackboard import safe_name
 from .project_names import display_name, looks_like_id
 from .connect_devices import install_connect_routes
+from .action_policy import feature_mode as commitment_mode
+
+# Platform 4.3.0: 제안 응답. 실행 · 무시(불필요)만 유형 가중치를 바꾸고, 나머지는 기록 · 노출 조정에만 쓴다
+FEEDBACK_WEIGHTED = {"executed": "executed", "dismissed": "dismissed", "not_needed": "dismissed"}
+FEEDBACK_NEUTRAL = frozenset({"opened", "failed", "cancelled", "later", "already_done", "not_mine"})
 from .annual_plan import build_annual
 from .morning_desk import build_morning_desk
 from .ui_prefs import install_ui_prefs_routes
@@ -3961,7 +3966,29 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         outcome = str(body.get("outcome") or "dismissed").strip()
         if not key:
             raise HTTPException(400, "suggestion_key가 필요합니다.")
+        if outcome not in FEEDBACK_WEIGHTED and outcome not in FEEDBACK_NEUTRAL:
+            raise HTTPException(400, "지원하지 않는 응답입니다.")
         em = identity(ctx)
+        pid = str(body.get("project_id") or "")
+        if key.startswith("cm:") and em:
+            # Platform 4.3.0: 약속 카드 응답. 권한을 다시 확인하고 같은 회차 · 같은 제안일 때만 기록한다
+            cid = str(body.get("commitment_id") or "")
+            if not pid or not project_filter(ctx)(pid):
+                raise HTTPException(403, "이 과제를 볼 권한이 없습니다.")
+            hit = await asyncio.to_thread(engine.commitments.find, pid, cid, em, display_name=ctx.display_name or "")
+            if hit is not None and key.split(":")[1] == hit[1].action_key:
+                f, d = hit
+                await asyncio.to_thread(engine.commitments.store.record_suggestion, em, d, outcome)
+                if outcome == "already_done":
+                    ref = engine.commitments.commitment_ref(pid, cid)
+                    await asyncio.to_thread(engine.commitments.record_user_event, pid, em, "reported", commitment=ref)
+                    engine.proactive_engine.enqueue(em, "task_completed")
+        if outcome not in FEEDBACK_WEIGHTED:
+            # 열기 · 실패 · 취소 · 나중에 · 이미 처리 · 내 일 아님: 가중치를 바꾸지 않는다 (노출 카운터만 정리)
+            if em and outcome in ("later", "already_done", "not_mine"):
+                engine.proactive_store.reset_on_feedback(em, key, "dismissed")
+            return {"outcome": outcome, "weights_changed": False}
+        outcome = FEEDBACK_WEIGHTED[outcome]
         out = engine.work_profiles.record_feedback(
             em,
             suggestion_key=key,
@@ -3975,7 +4002,100 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             engine.proactive_store.record_transition(em, from_state, stype)
         if em:
             engine.proactive_store.reset_on_feedback(em, key, "executed" if outcome == "executed" else "dismissed")
-        return out
+        return {**out, "outcome": outcome, "weights_changed": True}
+
+    # ------------------------------------------------------------ Platform 4.3.0: 고객 약속 원장 · 실행 직전 재검사
+    def _commitment_visible(ctx: UserContext, pid: str) -> None:
+        if not pid or not project_filter(ctx)(pid):
+            raise HTTPException(403, "이 과제를 볼 권한이 없습니다.")
+
+    @app.get("/api/projects/{project_id}/commitments")
+    async def list_project_commitments(project_id: str, request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        _commitment_visible(ctx, project_id)
+        items = await asyncio.to_thread(engine.commitments.list_public, project_id, identity(ctx),
+                                        display_name=ctx.display_name or "")
+        return {"items": items, "mode": commitment_mode()}
+
+    @app.post("/api/projects/{project_id}/commitments/{commitment_id}/events")
+    async def add_project_commitment_event(project_id: str, commitment_id: str, body: dict[str, Any],
+                                           request: Request) -> dict[str, Any]:
+        """사람이 남기는 사건 (취소 · 대외 금지 · 공유 승인 · 정정 · 보고 완료 등). 원장에만 쌓고 원문은 바꾸지 않는다."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        _commitment_visible(ctx, project_id)
+        ref = engine.commitments.commitment_ref(project_id, commitment_id)
+        if ref is None:
+            raise HTTPException(404, "약속을 찾을 수 없습니다.")
+        payload = body.get("payload") if isinstance(body.get("payload"), dict) else {}
+        try:
+            await asyncio.to_thread(engine.commitments.record_user_event, project_id, identity(ctx),
+                                    str(body.get("event_type") or ""), commitment=ref,
+                                    payload={k: str(v)[:60] for k, v in list(payload.items())[:5]})
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        audit(request, "고객 약속 사건 기록", project_id, str(body.get("event_type") or "")[:20])
+        engine.proactive_engine.nudge_all("workspace_event")
+        return {"ok": True}
+
+    @app.post("/api/copilot/commitment-actions/check")
+    async def check_commitment_action(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """카드 실행 직전 재검사: 권한(403) · 회차 · 상태 버전(409). 통과해도 아무것도 보내지 않는다."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        pid = str(body.get("project_id") or "")
+        code, _f, d, msg = await asyncio.to_thread(
+            engine.commitments.check_action, pid, str(body.get("commitment_id") or ""), identity(ctx),
+            visible=bool(pid) and project_filter(ctx)(pid), action_key=str(body.get("action_key") or ""),
+            state_version=str(body.get("state_version") or ""), display_name=ctx.display_name or "")
+        if code != 200:
+            raise HTTPException(code, msg)
+        return {"ok": True, "decision": d.to_dict() if d else None}
+
+    @app.post("/api/copilot/commitment-actions/answer")
+    async def answer_commitment_action(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """확인 질문(ask) 응답: 네, 완료 · 별도 메일 필요 · 나중에."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        pid, cid, em = str(body.get("project_id") or ""), str(body.get("commitment_id") or ""), identity(ctx)
+        code, _f, d, msg = await asyncio.to_thread(
+            engine.commitments.check_action, pid, cid, em, visible=bool(pid) and project_filter(ctx)(pid),
+            action_key=str(body.get("action_key") or ""), state_version=str(body.get("state_version") or ""),
+            display_name=ctx.display_name or "", allow_modes=("ask",))
+        if code != 200 or d is None:
+            raise HTTPException(code if code != 200 else 409, msg or "확인할 질문이 없습니다.")
+        option = str(body.get("option") or "")
+        if option not in d.options:
+            raise HTTPException(400, "지원하지 않는 선택지입니다.")
+        ref = engine.commitments.commitment_ref(pid, cid)
+        if option == "나중에":
+            await asyncio.to_thread(engine.commitments.store.record_suggestion, em, d, "later")
+        else:
+            await asyncio.to_thread(engine.commitments.record_user_event, pid, em, "coverage_answer", commitment=ref,
+                                    payload={"answer": "done" if option.startswith("네") else "mail"})
+        engine.proactive_engine.enqueue(em, "task_completed")
+        return {"ok": True, "option": option}
+
+    @app.get("/api/me/commitments")
+    async def my_commitments(request: Request) -> dict[str, Any]:
+        """내 마감 화면용: 볼 수 있는 과제의 내 약속만 (공용 LLM 0회)."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        em, visible = identity(ctx), project_filter(ctx)
+        names = engine.proactive_engine._visible_projects(proactive_user(ctx))
+        out: list[dict[str, Any]] = []
+        for pid in names:
+            if visible(pid):
+                items = await asyncio.to_thread(engine.commitments.list_public, pid, em, display_name=ctx.display_name or "")
+                out += [{**it, "project_name": names[pid]} for it in items if it["owner_is_me"]]
+        out.sort(key=lambda it: it.get("due_at") or "9999")
+        return {"items": out[:50], "mode": commitment_mode()}
 
     @app.get("/api/admin/work-profiles", dependencies=[Depends(need("manage_users_permissions"))])
     async def admin_list_work_profiles() -> dict[str, Any]:
@@ -4492,6 +4612,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         ctx = ctx_of(request)
         if not ctx.active:
             raise HTTPException(403, "비활성화된 계정입니다.")
+        if str(body.get("context_type") or "") == "commitment":
+            return await _generate_commitment_draft(ctx, body, request)
         draft = _require_mail().generate_draft(
             identity(ctx),
             context_type=str(body.get("context_type") or "general"),
@@ -4501,6 +4623,39 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             cc_addrs=str(body.get("cc_addrs") or ""),
         )
         return draft
+
+    async def _generate_commitment_draft(ctx: UserContext, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """약속 초안: 실행 직전 재검사 후 회차당 1건만. 기존 초안이 있으면 그것을 돌려준다 (발송 없음)."""
+        pid = str(body.get("project_id") or "")
+        cid = str(body.get("commitment_id") or str(body.get("context_id") or "").split("#")[0])
+        em = identity(ctx)
+        code, f, d, msg = await asyncio.to_thread(
+            engine.commitments.check_action, pid, cid, em, visible=bool(pid) and project_filter(ctx)(pid),
+            action_key=str(body.get("action_key") or ""), state_version=str(body.get("state_version") or ""),
+            display_name=ctx.display_name or "", allow_modes=("suggest",))
+        if code != 200 or f is None or d is None:
+            raise HTTPException(code if code != 200 else 409, msg)
+        if d.action not in engine.proactive_engine.MAIL_ACTIONS:
+            raise HTTPException(409, "메일 초안이 필요한 제안이 아닙니다.")
+        if d.action == "resume_draft" and not (f.draft or {}).get("id"):
+            raise HTTPException(409, "메일 임시보관함의 기존 초안을 이어서 검토해 주십시오. 새 초안은 만들지 않았습니다.")
+        try:
+            pname = engine.bb.get_project(pid).project_name
+        except Exception:  # noqa: BLE001
+            pname = "과제"
+        info = {"action": d.action, "counterparty": f.counterparty, "project_name": pname,
+                "open_items": list(f.open_items), "questions": list(d.preview.get("questions") or [])}
+        try:
+            draft = await asyncio.to_thread(
+                _require_mail().generate_draft, em, context_type="commitment", context_id=f"{f.id}#{f.cycle}",
+                to_addrs=str(body.get("to_addrs") or ""), cc_addrs=str(body.get("cc_addrs") or ""),
+                commitment=info, regenerate=bool(body.get("regenerate")))
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        await asyncio.to_thread(engine.commitments.store.record_suggestion, em, d, "draft_opened",
+                                result_ref=str(draft.get("id") or ""))
+        audit(request, "고객 약속 메일 초안", pid, f"{d.action} · 재사용 {bool(draft.get('reused'))}")
+        return {**draft, "forbid": d.forbid, "preview": d.preview}
 
     @app.patch("/api/me/mail/drafts/{draft_id}")
     async def update_my_mail_draft(draft_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:

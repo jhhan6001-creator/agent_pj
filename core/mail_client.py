@@ -821,11 +821,16 @@ class MailService:
         instruction: str = "",
         to_addrs: str = "",
         cc_addrs: str = "",
+        commitment: Optional[dict[str, Any]] = None,
+        regenerate: bool = False,
     ) -> dict[str, Any]:
         """과제 · #긴급업무 · 병목 맥락을 취합해 한국어 비즈니스 메일 초안을 생성한다."""
         em = (user_email or "local").strip().lower()
         u = self.engine.ops.get_user(em)
         sender_name = (u or {}).get("display_name") or "선행연구팀"
+        if context_type == "commitment":
+            return self._commitment_draft(em, sender_name, context_id, commitment or {}, to_addrs=to_addrs,
+                                          cc_addrs=cc_addrs, regenerate=regenerate)
         subject = ""
         body_lines: list[str] = []
         attachments: list[dict[str, str]] = []
@@ -910,6 +915,78 @@ class MailService:
             ),
         )
         return self.get_draft(did, em)  # type: ignore[return-value]
+
+    # ------------------------------------------------------------------ Platform 4.3.0: 고객 약속 초안
+    def _commitment_body(self, sender_name: str, c: dict[str, Any]) -> tuple[str, list[str]]:
+        """승인된 범위만 적는 틀. 결과 수치 · 완료 주장 · 내부 표는 서버가 지어내지 않고 기입 칸으로 남긴다."""
+        who = c.get("counterparty") or "고객"
+        pname = c.get("project_name") or "과제"
+        action = c.get("action") or ""
+        open_items = [str(x)[:60] for x in (c.get("open_items") or [])][:5]
+        head = [f"안녕하세요, {who} 담당자님.", f"이지템 선행연구팀 {sender_name}입니다.", ""]
+        if action == "prepare_clarification":
+            qs = [str(x)[:80] for x in (c.get("questions") or [])][:2] or ["[확인이 필요한 사항]"]
+            subject = f"[이지템 선행연구팀] {pname} 관련 확인 요청"
+            lines = head + [f"요청하신 '{pname}' 건을 진행하기 위해 아래 사항 확인을 부탁드립니다."]
+            lines += [f"{i}. {q}" for i, q in enumerate(qs, 1)]
+        elif action == "prepare_delay_update":
+            subject = f"[이지템 선행연구팀] {pname} 진행 상황 및 일정 안내"
+            lines = head + [f"'{pname}' 건의 진행 상황을 안내드립니다.",
+                            "- 확인된 진행 상황: [확인된 사실만 기입]",
+                            "- 일정 변동 가능성: [사유와 범위]",
+                            "- 진행 중인 조치: [조치 내용]",
+                            "- 미확정 사항: [확정 전 사항은 미정으로 표기]"]
+        elif action == "draft_answer":
+            subject = f"[이지템 선행연구팀] {pname} 문의 답변"
+            lines = head + [f"문의하신 '{pname}' 건에 대해 답변드립니다.",
+                            "- 질문별 답변: [최초 질문 순서대로 기입]",
+                            "- 시험 조건: [조건 기입]",
+                            "- 한계와 다음 조치: [기입]"]
+        elif action == "prepare_schedule_notice":
+            subject = f"[이지템 선행연구팀] {pname} 진행 상황 안내"
+            lines = head + [f"'{pname}' 건은 현재 내부 검토 중이며, 승인된 결과가 나오는 대로 공유드리겠습니다.",
+                            "- 진행 상황: [수치 없이 기입]",
+                            "- 다음 안내 시점: [미정이면 미정]"]
+        else:  # draft_progress
+            subject = f"[이지템 선행연구팀] {pname} 진행 결과 공유"
+            lines = head + [f"'{pname}' 건의 공유 승인된 결과를 아래와 같이 안내드립니다.",
+                            "- 승인된 결과 요약: [승인 범위 내 결과만 기입]"]
+        for it in open_items:
+            lines.append(f"- {it}: 진행 중")
+        if action in ("draft_progress", "prepare_schedule_notice"):
+            lines.append("- 다음 업데이트 일정: 미정 (확정 시 안내드리겠습니다)")
+        return subject, lines
+
+    def _commitment_draft(self, em: str, sender_name: str, context_id: str, c: dict[str, Any], *, to_addrs: str,
+                          cc_addrs: str, regenerate: bool) -> dict[str, Any]:
+        """약속 1회차당 미발송 초안 1건. 기존 초안은 이어서 쓰고, 다시 만들기는 같은 초안을 갱신한다. 첨부는 0건."""
+        if not context_id:
+            raise ValueError("약속 회차 정보가 없습니다.")
+        subject, body_lines = self._commitment_body(sender_name, c)
+        acc_pub = self.get_account_public(em)
+        sig = (acc_pub.get("signature_text") or "").strip()
+        body_lines += (["", "감사합니다.", "", "--", sig] if sig else ["", "감사합니다.", f"{sender_name} 드림"])
+        body_text = "\n".join(body_lines)
+        with self._lock:
+            rows = self._rows("SELECT id, user_email, status FROM mail_drafts WHERE context_type='commitment' AND context_id=?",
+                              (context_id,))
+            if any(r["status"] in ("sent", "sending") for r in rows):
+                raise ValueError("이 회차의 메일은 이미 발송되었습니다. 회신을 기다리는 중입니다.")
+            mine = next((r for r in rows if r["user_email"] == em and r["status"] in ("draft", "saved_imap", "failed")), None)
+            now = now_iso()
+            if mine and not regenerate:
+                out = self.get_draft(mine["id"], em) or {}
+                return {**out, "reused": True}
+            if mine:
+                self._exec("UPDATE mail_drafts SET subject=?, body_text=?, attachments_json='[]', status='draft', error_msg='',"
+                           " updated_at=? WHERE id=?", (subject[:240], body_text[:10000], now, mine["id"]))
+                return {**(self.get_draft(mine["id"], em) or {}), "reused": True, "regenerated": True}
+            did = f"md_{uuid.uuid4().hex[:10]}"
+            self._exec(
+                "INSERT INTO mail_drafts(id, user_email, to_addrs, cc_addrs, subject, body_text, attachments_json, "
+                "context_type, context_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, '[]', 'commitment', ?, 'draft', ?, ?)",
+                (did, em, to_addrs.strip(), cc_addrs.strip(), subject[:240], body_text[:10000], context_id, now, now))
+            return {**(self.get_draft(did, em) or {}), "reused": False}
 
     def update_draft(self, draft_id: str, user_email: str, **changes: Any) -> Optional[dict[str, Any]]:
         cur = self.get_draft(draft_id, user_email)
@@ -1017,6 +1094,15 @@ class MailService:
             body_text=draft["body_text"],
             attachments=att_paths,
         )
+        # Platform 4.3.0: 발송 잠금. 동시 클릭 · 재클릭 · 같은 약속 회차의 다른 초안 발송을 원자적으로 막는다
+        claimed = self._exec(
+            "UPDATE mail_drafts SET status='sending', updated_at=? WHERE id=? AND status NOT IN ('sending', 'sent') "
+            "AND NOT (context_type='commitment' AND context_id != '' AND EXISTS (SELECT 1 FROM mail_drafts o "
+            "WHERE o.context_type='commitment' AND o.context_id=mail_drafts.context_id AND o.id != mail_drafts.id "
+            "AND o.status IN ('sending', 'sent')))",
+            (now_iso(), draft_id))
+        if claimed != 1:
+            raise ValueError("이미 발송 중이거나 발송된 메일입니다. 중복 발송을 막기 위해 보내지 않았습니다.")
         ctx = ssl.create_default_context()
         port = int(acc["smtp_port"])
         try:
