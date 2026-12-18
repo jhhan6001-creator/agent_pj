@@ -5,13 +5,17 @@
 //    메일은 초안 모달에서 사용자가 직접 확인 후 발송하고, 기록 변경은 확인 버튼을 눌러야 기존 API 로 실행된다
 //  · 서버가 코파일럿을 모르면(구버전) 종전 즉답 → 과제 지시 경로로 넘긴다
 // (Platform 1.20~1.25 플로팅 비서를 대체한다. 모바일 AI 진입점은 여전히 이 하나)
+// Platform 4.2.0 능동형 코파일럿
+//  · 화면 · 탭이 바뀌면 결정론 목록(L2)을 즉시 보여 주고, 개인 PC 경량 추론(L3)이 끝나 WS 로 오면 같은 화면일 때만 제자리 승격한다
+//  · 확신도 0.75 이상이고 입력 중이 아닐 때만 말풍선 + [바로 실행] (7초 뒤 사라짐, 포커스를 가져가지 않음). 0.5~0.75 는 배지만
+//  · 드로어 상단 「📌 내 관심·지시사항」에서 상시 지시를 추가 · 끄기 · 삭제한다. 내부 계산 값은 화면에 쓰지 않는다 (한국어 배지만)
 import { SpeechCtor } from "./FieldCapture";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Bot, Check, ExternalLink, Mail, PanelRightClose, PanelRightOpen, Send, Sparkles, Square, X } from "lucide-react";
+import { ArrowRight, Bot, Check, ChevronDown, ExternalLink, Mail, PanelRightClose, PanelRightOpen, Plus, Send, Sparkles, Square, Trash2, X, Zap } from "lucide-react";
 import {
   api, ApiError, copilotConfirmAllowed,
   type CopilotAction, type CopilotClarify, type CopilotConfirm, type CopilotEvent, type CopilotFollowup, type CopilotJob, type CopilotSource,
-  type NextActionItem,
+  type CopilotDirective, type NextActionItem, type NextActionsResponse,
 } from "../api/client";
 import type { Route } from "../layouts/AppShell";
 import MailDraftModal, { type MailDraftInit } from "./MailDraftModal";
@@ -21,7 +25,8 @@ import { useVisualViewport } from "../hooks/useVisualViewport";
 import { useAuth } from "../context/AuthContext";
 import { openMobileAiComposer } from "./MobileAiCommandSheet";
 import { markAccepted } from "../lib/aiActivity";
-import { currentProjectView, flashHighlight, onCopilotAsk, requestProjectTab } from "../lib/copilotBus";
+import { currentProjectView, flashHighlight, onCopilotAsk, onProactiveUpdate, requestProjectTab, VIEW_CHANGE_EVENT } from "../lib/copilotBus";
+import { setTelemetryView, startCopilotTelemetry } from "../lib/copilotTelemetry";
 
 type Tone = "info" | "ok" | "err";
 interface Msg {
@@ -41,6 +46,28 @@ interface Msg {
 }
 
 const DOCK_KEY = "rdax.copilotDock";
+const TEASER_MS = 7000; // 4.2.0 말풍선은 7초 뒤 자연 페이드아웃
+const TEASER_FADE_MS = 600;
+const CONF_TEASER = 0.75;
+const CONF_BADGE = 0.5;
+type Nudge = "teaser" | "badge" | "list";
+
+/** 4.2.0: 개인 AI 판단(L3)이 있으면 확신도로, 없으면(결정론 목록만) 배지만 조용히 */
+function nudgeOf(r: NextActionsResponse): Nudge {
+  if (!r.llm_polished) return "badge";
+  const c = Number(r.confidence || 0);
+  return c >= CONF_TEASER ? "teaser" : c >= CONF_BADGE ? "badge" : "list";
+}
+
+/** 지금 입력창 · 편집 영역에 글을 쓰는 중인가 (말풍선이 방해하지 않게) */
+function typingNow(): boolean {
+  if (typeof document === "undefined") return false;
+  const el = document.activeElement as HTMLElement | null;
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable
+    || (tag === "INPUT" && !["button", "checkbox", "radio", "submit", "reset"].includes((el as HTMLInputElement).type));
+}
 const PAGES = new Set(["home", "urgent", "calendar", "research", "improve", "models", "projects", "more", "office", "settings"]);
 let seq = 0;
 
@@ -68,6 +95,16 @@ export default function GlobalCopilot({
   const [open, setOpen] = useState(false);
   const [docked, setDocked] = useState(() => { try { return localStorage.getItem(DOCK_KEY) === "1"; } catch { return false; } });
   const [teaser, setTeaser] = useState(false);
+  const [teaserFading, setTeaserFading] = useState(false);
+  const [teaserLine, setTeaserLine] = useState("");
+  const [nudge, setNudge] = useState<Nudge>("badge");
+  const [viewTab, setViewTab] = useState(() => (projectId ? currentProjectView(projectId).tab : ""));
+  // 4.2.0 상시 관심 지시
+  const [dirOpen, setDirOpen] = useState(false);
+  const [dirCount, setDirCount] = useState(0);
+  const [dirs, setDirs] = useState<CopilotDirective[]>([]);
+  const [dirText, setDirText] = useState("");
+  const [dirBusy, setDirBusy] = useState(false);
   const [greeting, setGreeting] = useState("");
   const [items, setItems] = useState<NextActionItem[]>([]);
   const [busyKey, setBusyKey] = useState("");
@@ -110,6 +147,10 @@ export default function GlobalCopilot({
   const abortRef = useRef<AbortController | null>(null);
   const lastTeasedKey = useRef("");
   const teaserTimer = useRef<number | undefined>(undefined);
+  const fadeTimer = useRef<number | undefined>(undefined);
+  const dismissedKeys = useRef<Set<string>>(new Set());
+  const askTextRef = useRef("");
+  askTextRef.current = askText;
   const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
@@ -140,29 +181,102 @@ export default function GlobalCopilot({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // 선제 제안 (다음 작업 제안 엔진 · 180초 캐시). 구버전 서버면 종전 next-actions
-  const load = useCallback(() => {
-    api.copilotProactive(routeName, projectId)
-      .catch(() => api.nextActions(projectId, 3, routeName))
-      .then((r) => {
-        const list = r.items || [];
-        setItems(list);
-        setGreeting(r.greeting || "");
-        const topKey = `${routeName}:${projectId}:${list[0]?.key || ""}`;
-        if (list.length > 0 && topKey !== lastTeasedKey.current) {
-          lastTeasedKey.current = topKey;
-          setTeaser(true);
-          window.clearTimeout(teaserTimer.current);
-          teaserTimer.current = window.setTimeout(() => setTeaser(false), 6500);
-        }
-      })
-      .catch(() => undefined);
+  // 4.2.0: 화면 체류 텔레메트리 (메타데이터만) · 하위 탭 변화 추적
+  useEffect(() => startCopilotTelemetry(), []);
+  useEffect(() => { setTelemetryView(routeName, projectId); }, [routeName, projectId]);
+  useEffect(() => {
+    setViewTab(projectId ? currentProjectView(projectId).tab : "");
+    const h = (e: Event) => {
+      const d = (e as CustomEvent<{ projectId: string; tab: string }>).detail;
+      if (d && d.projectId === projectId) setViewTab(d.tab || "");
+    };
+    window.addEventListener(VIEW_CHANGE_EVENT, h);
+    return () => window.removeEventListener(VIEW_CHANGE_EVENT, h);
+  }, [projectId]);
+
+  const hideTeaser = useCallback(() => {
+    window.clearTimeout(teaserTimer.current);
+    window.clearTimeout(fadeTimer.current);
+    setTeaser(false);
+    setTeaserFading(false);
+  }, []);
+
+  // 응답 반영: 목록은 그대로 바꾸고(제자리), 말풍선 · 배지는 확신도로 정한다
+  const apply = useCallback((r: NextActionsResponse) => {
+    const list = (r.items || []).filter((x) => !dismissedKeys.current.has(x.key));
+    setItems(list);
+    setGreeting(r.greeting || "");
+    if (typeof r.active_directives_count === "number") setDirCount(r.active_directives_count);
+    const level = nudgeOf(r);
+    setNudge(level);
+    const top = list[0];
+    if (level !== "teaser" || !top) return;
+    const line = r.teaser_line || top.speech || top.title;
+    const teaseKey = `${routeName}:${projectId}:${top.key}:${line}`;
+    if (teaseKey === lastTeasedKey.current || askTextRef.current.trim() || typingNow()) return;
+    lastTeasedKey.current = teaseKey;
+    setTeaserLine(line);
+    setTeaserFading(false);
+    setTeaser(true);
+    window.clearTimeout(teaserTimer.current);
+    window.clearTimeout(fadeTimer.current);
+    fadeTimer.current = window.setTimeout(() => setTeaserFading(true), TEASER_MS - TEASER_FADE_MS);
+    teaserTimer.current = window.setTimeout(() => { setTeaser(false); setTeaserFading(false); }, TEASER_MS);
   }, [projectId, routeName]);
+
+  // 선제 제안: 결정론 목록 즉시 표시. 구버전 서버면 종전 next-actions
+  const load = useCallback(() => {
+    api.copilotProactive(routeName, projectId, viewTab)
+      .catch(() => api.nextActions(projectId, 3, routeName))
+      .then(apply)
+      .catch(() => undefined);
+  }, [apply, projectId, routeName, viewTab]);
 
   useEffect(() => {
     load();
-    return () => window.clearTimeout(teaserTimer.current);
   }, [load, tick]);
+  useEffect(() => () => { window.clearTimeout(teaserTimer.current); window.clearTimeout(fadeTimer.current); }, []);
+
+  // 개인 PC 경량 추론 결과(WS) — 지금 보는 화면과 같을 때만 제자리 승격
+  useEffect(() => onProactiveUpdate((d) => {
+    const r = d?.payload as NextActionsResponse | undefined;
+    if (!r || !Array.isArray(r.items)) return;
+    if ((d.route || "home") !== routeName || (d.project_id || "") !== projectId) return;
+    if (projectId && (d.tab || "") !== (viewTab || "")) return;
+    apply(r);
+  }), [apply, projectId, routeName, viewTab]);
+
+  // ------------------------------------------------------------ 상시 관심 지시 (📌)
+  const loadDirectives = useCallback(() => {
+    api.listCopilotDirectives(true)
+      .then((r) => { setDirs(r.items || []); setDirCount(r.active_count ?? (r.items || []).filter((d) => d.active).length); })
+      .catch(() => undefined);
+  }, []);
+  useEffect(() => { if (open && dirOpen) loadDirectives(); }, [open, dirOpen, loadDirectives]);
+  const addDirective = async () => {
+    const t = dirText.trim();
+    if (!t || dirBusy) return;
+    setDirBusy(true);
+    try {
+      await api.addCopilotDirective(t, /이\s*과제/.test(t) ? projectId : "", /우선|먼저|바로/.test(t) ? 2 : 1);
+      setDirText("");
+      toast("상시 관심 지시로 등록했습니다.", "ok");
+      loadDirectives();
+      load();
+    } catch (e: any) {
+      toast(e.message || "등록하지 못했습니다.", "err");
+    } finally {
+      setDirBusy(false);
+    }
+  };
+  const toggleDirective = async (d: CopilotDirective) => {
+    try { await api.toggleCopilotDirective(d.id, !d.active); loadDirectives(); load(); }
+    catch (e: any) { toast(e.message || "바꾸지 못했습니다.", "err"); }
+  };
+  const removeDirective = async (d: CopilotDirective) => {
+    try { await api.deleteCopilotDirective(d.id); loadDirectives(); load(); }
+    catch (e: any) { toast(e.message || "삭제하지 못했습니다.", "err"); }
+  };
 
   useEffect(() => {
     const el = logRef.current;
@@ -232,10 +346,13 @@ export default function GlobalCopilot({
   };
 
   // ------------------------------------------------------------ 선제 제안 실행 (종전 비서 동작 유지)
+  // 4.2.0: 지금 화면 상태(from_state)를 함께 보내 화면 → 작업 전이를 학습한다
   const sendFeedback = (item: NextActionItem, outcome: "executed" | "dismissed") => {
-    api.nextActionFeedback({ suggestion_key: item.key, suggestion_type: item.type, outcome, project_id: item.project_id }).catch(() => undefined);
+    const from_state = `${routeName}:${viewTab || "main"}`;
+    api.nextActionFeedback({ suggestion_key: item.key, suggestion_type: item.type, outcome, project_id: item.project_id, from_state }).catch(() => undefined);
   };
   const dismiss = (item: NextActionItem) => {
+    dismissedKeys.current.add(item.key);
     setItems((prev) => prev.filter((x) => x.key !== item.key));
     sendFeedback(item, "dismissed");
   };
@@ -259,7 +376,7 @@ export default function GlobalCopilot({
         }
       } else if (item.action_kind === "run_command") {
         const pid = String(item.payload?.project_id || item.project_id || "");
-        const prompt = String(item.payload?.prompt || "");
+        const prompt = String(item.quick_prompt || item.payload?.prompt || "");
         if (pid && prompt) {
           await api.command(pid, prompt);
           onRefresh();
@@ -449,6 +566,53 @@ export default function GlobalCopilot({
           </button>
         )}
 
+        {/* 4.2.0 📌 내 관심·지시사항 — 기본 접힘 (켜진 건수만) */}
+        <div className="rounded-xl border border-white/[0.07] bg-white/[0.02]" data-copilot-directives>
+          <button type="button" onClick={() => setDirOpen((v) => !v)} aria-expanded={dirOpen}
+            className={`flex w-full items-center gap-2 px-3 text-left text-xs font-semibold text-zinc-200 hover:text-zinc-50 ${mobile ? "min-h-[40px]" : "py-1.5"}`}>
+            <span aria-hidden="true">📌</span>
+            <span className="flex-1">내 관심·지시사항</span>
+            {dirCount > 0 && <span className="rounded-full bg-brand/20 px-1.5 text-meta font-bold text-brand-ink">{dirCount}건</span>}
+            <ChevronDown className={`h-3.5 w-3.5 text-zinc-400 transition-transform ${dirOpen ? "rotate-180" : ""}`} />
+          </button>
+          {dirOpen && (
+            <div className="space-y-1.5 border-t border-white/[0.06] px-3 py-2">
+              <div className="flex items-center gap-1.5">
+                <input
+                  className={`input min-w-0 flex-1 rounded-lg bg-white/[0.04] px-2 ${mobile ? "min-h-[40px] text-base" : "py-1 text-xs"}`}
+                  value={dirText}
+                  maxLength={200}
+                  onChange={(e) => setDirText(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void addDirective(); } }}
+                  placeholder="예: 방수 칫솔 기구 건 우선 알려줘"
+                  aria-label="상시 관심 지시 추가"
+                />
+                <button type="button" disabled={dirBusy || !dirText.trim()} onClick={() => void addDirective()}
+                  className={`inline-flex items-center gap-1 rounded-lg bg-brand/25 px-2 text-meta font-semibold text-brand-ink hover:bg-brand/40 disabled:opacity-40 ${mobile ? "min-h-[40px]" : "py-1"}`}>
+                  <Plus className="h-3.5 w-3.5" />추가
+                </button>
+              </div>
+              {dirs.length === 0 ? (
+                <p className="text-meta text-zinc-400">"앞으로 ~ 알려줘"처럼 말하거나 여기에 적으면 관련 제안을 먼저 보여 드립니다.</p>
+              ) : dirs.map((d) => (
+                <div key={d.id} className="flex items-center gap-1.5">
+                  <span className={`min-w-0 flex-1 truncate text-meta ${d.active ? "text-zinc-100" : "text-zinc-500 line-through"}`} title={d.raw_text}>
+                    {d.priority >= 2 && <span className="mr-1 text-amber-300">우선</span>}{d.raw_text}
+                  </span>
+                  <button type="button" onClick={() => void toggleDirective(d)} aria-pressed={d.active}
+                    className="rounded-md border border-white/[0.1] px-1.5 py-0.5 text-meta text-zinc-300 hover:border-brand hover:text-brand-ink">
+                    {d.active ? "켜짐" : "꺼짐"}
+                  </button>
+                  <button type="button" onClick={() => void removeDirective(d)} aria-label="지시 삭제"
+                    className="rounded p-0.5 text-zinc-500 hover:text-red-300">
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         {msgs.length === 0 && (
           <>
             {greeting && (
@@ -609,22 +773,31 @@ export default function GlobalCopilot({
         {/* 접힌 상태: 1줄 말풍선 티저 + 오브 */}
         {!(open && (mobile || isDocked)) && (
           <div className="pointer-events-auto flex items-center gap-2">
+            {/* 4.2.0: 확신도 높은 개인 AI 제안만 말풍선 + [바로 실행]. 포커스를 가져가지 않고 7초 뒤 사라진다 */}
             {!open && teaser && topItem && (
-              <div onClick={() => { setTeaser(false); setOpen(true); }}
-                className="flex max-w-[260px] cursor-pointer items-center gap-2 rounded-2xl rounded-br-sm border border-brand/40 bg-ink-900/95 px-3 py-2 text-xs text-zinc-100 shadow-lg backdrop-blur-md hover:border-brand">
-                <span className="line-clamp-2 leading-snug">{topItem.speech || topItem.title}</span>
-                <button type="button" onClick={(e) => { e.stopPropagation(); setTeaser(false); }} className="shrink-0 text-zinc-500 hover:text-zinc-200" aria-label="말풍선 닫기">
+              <div role="status"
+                className={`flex max-w-[300px] items-center gap-2 rounded-2xl rounded-br-sm border border-brand/40 bg-ink-900/95 px-3 py-2 text-xs text-zinc-100 shadow-lg backdrop-blur-md transition-opacity duration-500 motion-reduce:transition-none ${
+                  teaserFading ? "opacity-0" : "opacity-100"}`}>
+                <button type="button" onClick={() => { hideTeaser(); setOpen(true); }}
+                  className="line-clamp-2 min-w-0 flex-1 text-left leading-snug hover:text-zinc-50">
+                  {teaserLine || topItem.speech || topItem.title}
+                </button>
+                <button type="button" disabled={busyKey === topItem.key} onClick={() => { const it = topItem; hideTeaser(); void execute(it); }}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand/25 px-2 py-1 text-meta font-semibold text-brand-ink hover:bg-brand/40">
+                  <Zap className="h-3.5 w-3.5" />바로 실행
+                </button>
+                <button type="button" onClick={hideTeaser} className="shrink-0 text-zinc-500 hover:text-zinc-200" aria-label="말풍선 닫기">
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
             )}
-            <button type="button" onClick={() => { setTeaser(false); setOpen((v) => !v); }}
+            <button type="button" onClick={() => { hideTeaser(); setOpen((v) => !v); }}
               aria-label="AX 코파일럿 열기 (Ctrl/⌘+K)" aria-expanded={open}
               className={`group relative flex h-12 items-center justify-center rounded-full border border-brand-ink/50 bg-gradient-to-br from-brand to-brand-dark text-white shadow-[0_8px_28px_rgba(1,178,186,0.45)] transition-transform hover:scale-105 active:scale-95 ${
                 mobile ? "gap-1.5 px-4 text-sm font-bold" : "w-12"}`}>
               <Bot className="h-5 w-5" />
               {mobile && <span>AI 비서</span>}
-              {items.length > 0 && (
+              {items.length > 0 && nudge !== "list" && (
                 <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-400 px-1 text-meta font-bold text-zinc-950 shadow">{items.length}</span>
               )}
             </button>

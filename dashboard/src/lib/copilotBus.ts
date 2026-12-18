@@ -24,7 +24,12 @@ export function takePendingTab(projectId: string): string {
   return "";
 }
 
+export const VIEW_CHANGE_EVENT = "rdax:view-change";
+
 export function reportProjectView(projectId: string, tab: string, stageId = "", selectedId = ""): void {
+  const changed = view.projectId !== projectId || view.tab !== tab;
+  // 4.2.0: 하위 탭이 바뀌면 텔레메트리가 직전 체류를 먼저 보낸다
+  if (changed && typeof window !== "undefined") window.dispatchEvent(new CustomEvent(VIEW_CHANGE_EVENT, { detail: { projectId, tab } }));
   view.projectId = projectId;
   view.tab = tab;
   view.stageId = stageId;
@@ -73,4 +78,20 @@ export function onCopilotAsk(fn: (d: CopilotAskDetail) => void): () => void {
   const h = (e: Event) => fn((e as CustomEvent<CopilotAskDetail>).detail);
   window.addEventListener(COPILOT_ASK_EVENT, h);
   return () => window.removeEventListener(COPILOT_ASK_EVENT, h);
+}
+
+// ---------------------------------------------------------------- 4.2.0 능동형 코파일럿 · 서버 푸시(WS copilot_proactive) 전달
+//  · 서버는 본인(owner)에게만 보낸다. App 의 이벤트 스트림이 받아 코파일럿에 넘기고, 코파일럿은 같은 화면일 때만 제자리 승격한다
+export const PROACTIVE_UPDATE_EVENT = "rdax:copilot-proactive";
+export interface ProactiveUpdateDetail { route?: string; project_id?: string; tab?: string; state_hash?: string; payload?: unknown }
+
+export function emitProactiveUpdate(e: ProactiveUpdateDetail): void {
+  if (!e || typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent<ProactiveUpdateDetail>(PROACTIVE_UPDATE_EVENT, { detail: e }));
+}
+
+export function onProactiveUpdate(fn: (d: ProactiveUpdateDetail) => void): () => void {
+  const h = (e: Event) => fn((e as CustomEvent<ProactiveUpdateDetail>).detail);
+  window.addEventListener(PROACTIVE_UPDATE_EVENT, h);
+  return () => window.removeEventListener(PROACTIVE_UPDATE_EVENT, h);
 }

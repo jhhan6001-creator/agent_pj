@@ -647,6 +647,16 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     async def lifespan(app_: FastAPI) -> Any:
         """v0.92: 인증 세션 정리 태스크 + 종료 시 남은 CLI 프로세스 정리 (팀원 MCP lifespan 은 그대로 감싼다)."""
         sweeper = asyncio.create_task(hosted_mgr.sweeper()) if hosted_mgr is not None else None
+        proactive = getattr(engine, "proactive_engine", None)
+        if proactive is not None:
+            # v4.2: L3 유휴 추론 워커. 개인 PC Connect 유휴 슬롯만 사용하며 팀 공용 API 는 호출하지 않는다.
+            def _connect_proactive(*a: Any, **k: Any) -> Any:
+                fn = getattr(engine.llm, "connect_proactive", None)
+                return fn(*a, **k) if fn is not None else None
+            try:
+                await proactive.start(try_run_proactive=_connect_proactive, events=getattr(engine, "events", None))
+            except Exception:  # noqa: BLE001
+                log.warning("능동형 코파일럿 워커 시작 실패", exc_info=True)
         try:
             if mcp_lifespan is not None:
                 async with mcp_lifespan(app_):
@@ -654,6 +664,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             else:
                 yield
         finally:
+            if proactive is not None:
+                try:
+                    await proactive.stop()
+                except Exception:  # noqa: BLE001
+                    log.warning("능동형 코파일럿 워커 정리 실패", exc_info=True)
             status_store.close()
             if sweeper is not None:
                 sweeper.cancel()
@@ -3720,6 +3735,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         ctx = ctx_of(request)
         if not ctx.active:
             raise HTTPException(403, "비활성화된 계정입니다.")
+        if project_id and not project_filter(ctx)(project_id):
+            project_id = ""
         return await engine.next_actions.suggest_conversational(
             email=identity(ctx),
             role=ctx.role,
@@ -3727,6 +3744,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             project_id=project_id,
             route=route,
             limit=limit,
+            visible=project_filter(ctx),
         )
 
     @app.post("/api/me/quick-ask", dependencies=[Depends(rate_limited)])
@@ -3835,17 +3853,103 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return StreamingResponse(gen(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
+    # ------------------------------------------------------------ Platform 4.2.0: 능동형 코파일럿 (L1 텔레메트리 · L2 4:3:2 랭커 · L3 개인 PC 유휴 추론)
+    def proactive_user(ctx: UserContext) -> Any:
+        """요청자 맥락(이메일 · 역할 · 볼 수 있는 과제)을 워커가 재사용하도록 기억해 둔다."""
+        return engine.proactive_engine.remember_user(
+            identity(ctx), role=ctx.role, discipline=ctx.discipline or "",
+            display_name=ctx.display_name or "", visible=project_filter(ctx))
+
+    @app.post("/api/copilot/telemetry", status_code=202)
+    async def copilot_telemetry(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        """화면 체류 · 클릭 메타데이터 배치(최대 20건). 프롬프트 · 파일 본문은 받지 않는다."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        raw = body.get("events") if isinstance(body, dict) else None
+        if not isinstance(raw, list):
+            raise HTTPException(400, "events 배열이 필요합니다.")
+        visible = project_filter(ctx)
+        events = [e for e in raw[:20] if isinstance(e, dict)
+                  and (not str(e.get("project_id") or "").strip() or visible(str(e.get("project_id")).strip()))]
+        u = proactive_user(ctx)
+        if u.email and events:
+            await asyncio.to_thread(engine.proactive_store.record_events, u.email, events)
+            engine.proactive_engine.enqueue(u.email, "telemetry")
+        return {"ok": True}
+
     @app.get("/api/copilot/proactive")
-    async def copilot_proactive(request: Request, route: str = "home", project_id: str = "") -> dict[str, Any]:
-        """화면 맥락에 맞는 선제 제안 (다음 작업 제안 엔진 재사용 · 180초 캐시)."""
+    async def copilot_proactive(request: Request, route: str = "home", project_id: str = "", tab: str = "") -> dict[str, Any]:
+        """화면 맥락 선제 제안: L2 4:3:2 결정론 랭킹 즉시 반환 + 유효 L3 캐시 병합. 팀 공용 LLM 호출 0회."""
         ctx = ctx_of(request)
         if not ctx.active:
             raise HTTPException(403, "비활성화된 계정입니다.")
         if project_id and not project_filter(ctx)(project_id):
             project_id = ""
-        out = await engine.next_actions.suggest_conversational(
-            email=identity(ctx), role=ctx.role, discipline=ctx.discipline, project_id=project_id, route=route, limit=3)
+        u = proactive_user(ctx)
+        out = engine.proactive_engine.proactive(u, route=route, project_id=project_id, tab=tab, limit=3)
         return {**out, "copilot_enabled": bool(getattr(settings, "copilot_enabled", True))}
+
+    def directive_error(exc: ValueError) -> HTTPException:
+        msg = str(exc)
+        return HTTPException(409 if "까지" in msg else 400, msg)
+
+    @app.get("/api/copilot/directives")
+    async def list_copilot_directives(request: Request, all: bool = True) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        visible = project_filter(ctx)
+        items = [d for d in engine.proactive_store.list_directives(identity(ctx), active_only=not all)
+                 if not d["scope_project_id"] or visible(d["scope_project_id"])]
+        return {"items": items, "active_count": sum(1 for d in items if d["active"])}
+
+    @app.post("/api/copilot/directives")
+    async def add_copilot_directive(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        pid = str(body.get("scope_project_id") or "").strip()
+        if pid and not project_filter(ctx)(pid):
+            raise HTTPException(403, "이 과제를 볼 권한이 없습니다.")
+        try:
+            prio = int(body.get("priority") or 1)
+        except (TypeError, ValueError):
+            prio = 1
+        u = proactive_user(ctx)
+        try:
+            d = engine.proactive_store.add_directive(u.email, str(body.get("raw_text") or ""),
+                                                     scope_route=str(body.get("scope_route") or ""),
+                                                     scope_project_id=pid, priority=prio)
+        except ValueError as exc:
+            raise directive_error(exc) from exc
+        engine.proactive_engine.enqueue(u.email, "directive_added")
+        return d
+
+    @app.patch("/api/copilot/directives/{directive_id}")
+    async def toggle_copilot_directive(directive_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        u = proactive_user(ctx)
+        try:
+            d = engine.proactive_store.toggle_directive(u.email, directive_id, bool(body.get("active")))
+        except ValueError as exc:
+            raise directive_error(exc) from exc
+        if d is None:
+            raise HTTPException(404, "지시사항을 찾을 수 없습니다.")
+        if d["active"]:
+            engine.proactive_engine.enqueue(u.email, "directive_added")
+        return d
+
+    @app.delete("/api/copilot/directives/{directive_id}")
+    async def delete_copilot_directive(directive_id: str, request: Request) -> dict[str, Any]:
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        if not engine.proactive_store.delete_directive(identity(ctx), directive_id):
+            raise HTTPException(404, "지시사항을 찾을 수 없습니다.")
+        return {"deleted": directive_id}
 
     @app.post("/api/me/next-actions/feedback")
     async def my_next_action_feedback(body: dict[str, Any], request: Request) -> dict[str, Any]:
@@ -3857,13 +3961,21 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         outcome = str(body.get("outcome") or "dismissed").strip()
         if not key:
             raise HTTPException(400, "suggestion_key가 필요합니다.")
-        return engine.work_profiles.record_feedback(
-            identity(ctx),
+        em = identity(ctx)
+        out = engine.work_profiles.record_feedback(
+            em,
             suggestion_key=key,
             suggestion_type=stype,
             outcome=outcome,
             project_id=str(body.get("project_id") or ""),
         )
+        # Platform 4.2.0: 화면 상태 → 실행 유형 Markov 전이 학습 · 무응답 카운터 리셋 (메타데이터만)
+        from_state = str(body.get("from_state") or "").strip()
+        if em and from_state and outcome == "executed":
+            engine.proactive_store.record_transition(em, from_state, stype)
+        if em:
+            engine.proactive_store.reset_on_feedback(em, key, "executed" if outcome == "executed" else "dismissed")
+        return out
 
     @app.get("/api/admin/work-profiles", dependencies=[Depends(need("manage_users_permissions"))])
     async def admin_list_work_profiles() -> dict[str, Any]:

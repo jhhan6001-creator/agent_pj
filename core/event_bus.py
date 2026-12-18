@@ -24,6 +24,7 @@ class EventBus:
     def __init__(self, telemetry: Optional[Telemetry] = None):
         self.telemetry = telemetry
         self._subscribers: set[asyncio.Queue] = set()
+        self._internal: set[asyncio.Queue] = set()  # v4.2: 서버 내부 구독자(능동형 코파일럿 워커) — 접속 수에서 제외
         self._results: deque[dict[str, Any]] = deque(maxlen=_RECENT_RESULTS)
 
     async def publish(self, event: dict[str, Any]) -> dict[str, Any]:
@@ -77,17 +78,20 @@ class EventBus:
                 break
         return out
 
-    def subscribe(self) -> asyncio.Queue:
+    def subscribe(self, *, internal: bool = False) -> asyncio.Queue:
         q: asyncio.Queue = asyncio.Queue(maxsize=_QUEUE_SIZE)
         self._subscribers.add(q)
+        if internal:
+            self._internal.add(q)
         return q
 
     def unsubscribe(self, q: asyncio.Queue) -> None:
         self._subscribers.discard(q)
+        self._internal.discard(q)
 
     @property
     def subscriber_count(self) -> int:
-        return len(self._subscribers)
+        return len(self._subscribers) - len(self._internal)
 
 
 _default: Optional[EventBus] = None

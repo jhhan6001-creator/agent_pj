@@ -1,5 +1,17 @@
 # RD-AX 개발 현황과 인수인계
 
+## 4.2.0 · Claude Code · cc83c9c 기반 · claude/v42-proactive-copilot
+
+[능동형 코파일럿](adr/022-proactive-copilot.md)을 3계층으로 구현했다. L1은 화면 체류·클릭 횟수·상시 관심 지시(`user_watch_directives`)를 메타데이터만 기록한다. L2는 집중도·패턴·잔여 긴급도 4:3:2 결정론 점수, 지시 가중, 피로 감쇠, 동종 제안 감점으로 즉시 순위를 낸다. L3는 개인 PC Connect가 유휴일 때만 경량 모델(Claude haiku·low, Codex 경량 카탈로그 또는 최저 effort)로 판단하고, 결과를 600초 캐시한 뒤 본인 WS(`copilot_proactive`)로만 보낸다. 팀 공용 API는 호출하지 않는다(기존 `next-actions` 문구 다듬기 호출도 제거).
+
+변경 범위: 새 `core/proactive_store.py` · `core/proactive_engine.py` · `dashboard/src/lib/copilotTelemetry.ts`, `core/api_server.py`(텔레메트리·제안·지시사항 API, 피드백 `from_state`), `core/connect_jobs.py`(백그라운드 작업 선점·유휴 슬롯·경량 프리셋), `core/connect_devices.py` · `core/engine.py` · `core/event_bus.py`(내부 구독자 분리) · `core/copilot.py`(「앞으로 ~ 알려줘」 지시 등록·개인 맥락 주입) · `core/next_actions.py`, 대시보드 `GlobalCopilot` · `App` · `api/client.ts` · `lib/copilotBus.ts`. DB는 새 표 4개 추가만. Engine 4.1.0 · Connect 0.10.5 동결(Connect.cs 변경 없음).
+
+명세와 다른 점: Markov 전이는 실행 피드백에만 기록한다(무시는 전이로 보지 않음). L3 판단이 없는 결정론 목록은 말풍선 없이 배지만 갱신한다. Codex 카탈로그가 없으면 기본 모델에 effort low를 쓴다. 응답 JSON의 `score`는 유지하되 화면에는 쓰지 않는다. 시험 환경(`RD_AX_ENV=test`)에서는 테스트 과제도 후보에 포함한다(과제 목록 API와 같은 규칙).
+
+자동: 새 `tests/test_v42_proactive_copilot.py` 15건(명세 시나리오 8종 포함), 관련 기존 스위트 통과. 전체 `python -m pytest -q` 601 passed. 이어서 dashboard `npm ci` · `npm run build`(tsc 포함) 성공, `index.html` 재정규화. 실제 모델 호출·Slack·메일 발송 없음(모의 Connect).
+
+미검증: 실제 PC Connect에서 haiku·Codex 경량 실행 시간과 품질, 전면 작업이 짧은 배경 실행 종료를 기다리는 지연(Connect가 실행 중에는 폴링하지 않음), 실제 브라우저의 말풍선 페이드·텔레메트리 keepalive, 모바일 화면. 다음 행동: 배포 후 /health 4.2.0 확인, 동의한 PC에서 과제 화면 12초 체류 → 말풍선·배지 승격 확인, 코파일럿에 「앞으로 방수 건 올라오면 알려줘」 입력 → 📌 목록 확인.
+
 ## 4.1.0 · Codex · e41d04d 기반 · codex/ax-workflow
 
 메일 폴더 탐색과 헤더·본문 조회 실패를 복구하고 수신 통수와 저장 인원을 구분했다. 서명 후보는 검토 후 저장한다. 사용자별 GPT·Claude 순위를 드래그나 버튼으로 바꾸며 모델 설정은 공급자별로 유지한다. 실행 단위 타이머와 과제별 작업 GPS, PC·모바일 단계 이동을 연결했다.

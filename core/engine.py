@@ -367,6 +367,11 @@ class Engine:
         self.slack_ingest = SlackIngestService(self)
         self.work_profiles = WorkProfileStore(self)
         self.next_actions = NextActionEngine(self)
+        from .proactive_engine import ProactiveEngine
+        from .proactive_store import ProactiveStore
+
+        self.proactive_store = ProactiveStore(self)  # Platform 4.2.0: 능동형 코파일럿 행동·지시·추론 캐시
+        self.proactive_engine = ProactiveEngine(self)  # Platform 4.2.0: 4:3:2 결정론 랭커 + L3 유휴 추론 워커
         from .quick_ask import QuickAsk
 
         self.quick = QuickAsk(self)  # Engine 2.12.0: 팀 공용 키 즉답 (조회·요약·위치)
@@ -571,6 +576,16 @@ class Engine:
             try:
                 self.monitor.flush_all()
                 self.monitor.close()
+            except Exception:  # noqa: BLE001
+                pass
+        if getattr(self, "proactive_engine", None) is not None:
+            try:
+                await self.proactive_engine.stop()
+            except Exception:  # noqa: BLE001
+                pass
+        if getattr(self, "proactive_store", None) is not None:
+            try:
+                self.proactive_store.close()
             except Exception:  # noqa: BLE001
                 pass
         if self.mcp is not None:
