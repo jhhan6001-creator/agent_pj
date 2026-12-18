@@ -1014,6 +1014,47 @@ class Engine:
                    "예: _예산 500만 원 이내로 줄이고 6주 내 시연_")
         return EngineResult("info", msg, project_id, thread_id)
 
+    def design_basis(self, pid):
+        meta = self.ax.project_meta(pid)
+        if meta["lifecycle_stage"] != "ACTIVE":
+            return None, "정식 진행 과제에서 시작할 수 있습니다."
+        if meta["track_type"] not in ("circuit_device", "integrated_poc", "fw_algorithm"):
+            return None, "회로·소자, 펌웨어 또는 통합 프로토타입 트랙을 선택하세요."
+        if self.bb.get_project(pid).pending_human_gate:
+            return None, "먼저 대기 중인 검토 또는 답변을 처리하세요."
+        research = next((a for a in reversed(self.bb.list_artifacts(pid)) if a.artifact_type == "research"), None)
+        if not research or research.status not in ("verified", "approved"):
+            return None, "검토를 통과한 심층리서치가 필요합니다. AI 분석 흐름도에서 실패 단계를 확인하세요."
+        return research, ""
+
+    async def design_from_research(self, pid, thread, technology, basis_id, on_progress=None):
+        from .worker_hub import set_current_project
+        set_current_project(pid)
+        async with self._locks[pid]:
+            research, reason = self.design_basis(pid)
+            if not research or research.artifact_id != basis_id:
+                return EngineResult("error", reason or "연구 결과가 바뀌었습니다. 다시 확인하세요.", pid, thread)
+            request = f"확정 기술: {technology}. 연구 근거: {research.summary.headline}. 미확정 조건과 검증 항목을 구분한다."
+            tasks = load_playbook("pb_proto_plan", request)
+            for task in tasks:
+                task.input_artifact_ids = [basis_id]
+                if task.agent_id == "hw_eng":
+                    task.instruction += " 구동 회로, 전원·배터리 및 충전·보호 회로, MCU 선정 근거와 핀·통신 인터페이스를 순서대로 명세한다."
+                if task.agent_id == "fw_eng":
+                    task.instruction += " 선정한 MCU의 주변장치, 충전 상태 처리, 오류 시 안전 정지와 펌웨어 시험 항목을 명세한다."
+                if task.agent_id == "pmo_wbs":
+                    task.depends_on = ["t1_hw", "t2_me", "t3_fw"]
+            plan = TaskPlan(tier="tier2_playbook", playbook_id="pb_proto_plan",
+                            intent_summary="기술 확정 → 회로·펌웨어 설계 및 검증 계획", subtasks=tasks)
+            self._apply_track(pid, plan)
+            blocked = self.budget_block(pid, thread)
+            if blocked is not None:
+                return blocked
+            project = self.bb.get_project(pid)
+            project.phase = "proto_plan"
+            self.bb.save_project(project)
+            return await self._run_plan(pid, thread, plan, {}, [], self._progress(pid, on_progress), final_gate=False)
+
     async def start_stage2(self, project_id: str, thread_id: str, feedback: str = "",
                            on_progress: ProgressFn = None, attachments: Optional[list[str]] = None) -> EngineResult:
         on_progress = self._progress(project_id, on_progress)

@@ -927,6 +927,14 @@ function SubscriptionHub({ toast, revision, onChanged, onOpenPc, onOpenAdv }: { 
   const reload = () => { load(); refresh(); };
   void onChanged;
   const ready = !!readyDevice(pc);
+  const [sorting, setSorting] = useState(false);
+  const order: Provider[] = pc?.priority ?? ["codex", "claude"];
+  const swap = async () => {
+    if (sorting || !pc) return;
+    setSorting(true);
+    try { await api.setPriority(order[1]); await refresh(); toast("다음 PC 요청부터 적용합니다.", "ok"); }
+    catch (e: any) { toast(e.message, "err"); } finally { setSorting(false); }
+  };
   const hosted = c?.profiles.find((x) => x.engine === "codex");
   const legacy = hosted?.status === "connected" ? (
     <p className="text-xs leading-relaxed text-zinc-400">이전 방식(서버 로그인)으로 연결한 ChatGPT{hosted.account_hint ? ` (${hosted.account_hint})` : ""}가 남아 있습니다. PC를 사용하지 않을 때만 쓰이며 <button className="underline underline-offset-2 hover:text-zinc-200" onClick={onOpenAdv}>고급 설정</button>에서 관리합니다.</p>
@@ -943,12 +951,18 @@ function SubscriptionHub({ toast, revision, onChanged, onOpenPc, onOpenAdv }: { 
         <div className="mb-3 flex items-center"><Num n={2} /><h3 className="text-lg font-bold text-zinc-50">구독 연결</h3>
           {!ready && <span className="ml-3 text-sm text-zinc-400">내 PC 연결 후 진행합니다</span>}</div>
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-          <ProviderCard provider="codex" pc={pc} toast={toast} reload={reload} legacy={legacy} />
-          <ProviderCard provider="claude" pc={pc} toast={toast} reload={reload} />
+          {order.map((provider, i) => <div key={provider} className="min-w-0 space-y-2"
+            onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); if (e.dataTransfer.getData("application/x-rdax") === order[1-i]) void swap(); }}>
+            <button className="btn-ghost w-full cursor-grab justify-between" draggable disabled={!pc || sorting}
+              onDragStart={e => e.dataTransfer.setData("application/x-rdax", provider)} onClick={swap}>
+              <span>⠿ {i+1}순위 · {provider === "codex" ? "GPT" : "Claude"}</span><span>{i ? "↑ 1순위로" : "↓ 2순위로"}</span>
+            </button>
+            <ProviderCard provider={provider} pc={pc} toast={toast} reload={reload} legacy={provider === "codex" ? legacy : undefined} />
+          </div>)}
         </div>
       </div>
       <div className="rounded-md border border-line bg-ink-900 px-4 py-3 text-sm leading-relaxed text-zinc-400">
-        <b className="text-zinc-300">어느 구독이 먼저 쓰이나요?</b> 둘 다 연결하면 GPT를 먼저 쓰고, GPT 사용 한도에 닿으면 5분 동안 Claude로 이어 갑니다. 요청은 내 PC에서 처리되며 PC가 꺼져 있으면 팀 API로 몰래 넘기지 않습니다.
+        <b className="text-zinc-300">어느 구독이 먼저 쓰이나요?</b> 순위 버튼을 끌거나 눌러 순서를 바꾸세요. 선택한 PC에 로그인된 구독 중 1순위부터 사용합니다. GPT 한도 도달 시 5분간 Claude로 전환합니다. 요청은 내 PC에서 처리되며 PC가 꺼져 있으면 팀 API로 몰래 넘기지 않습니다.
       </div>
     </section>
   );

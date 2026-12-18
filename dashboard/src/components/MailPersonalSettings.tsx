@@ -8,6 +8,7 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
   const [account, setAccount] = useState<MailAccount | null>(null);
   const [mailEmail, setMailEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [mailStatus, setMailStatus] = useState("");
   const [signature, setSignature] = useState("");
   const [contacts, setContacts] = useState<MailContact[]>([]);
   const [newName, setNewName] = useState("");
@@ -35,7 +36,8 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
       setPassword("");
       toast("이카운트 메일 실제 인증 및 암호화 저장을 완료했습니다.", "ok");
       // 인증 직후 주소록과 서명도 백그라운드 자동 불러오기 시도
-      api.syncMailContacts().then((r) => setContacts(r.items || [])).catch(() => undefined);
+      await syncContacts();
+      if (!a.signature_text && !signature) await extractSignature();
     } catch (e: any) {
       toast(e.message, "err");
     } finally { setBusy(""); }
@@ -45,8 +47,9 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
     setBusy("contacts");
     try {
       const r = await api.syncMailContacts();
+      setMailStatus(`송수신함 ${r.scanned_messages}통 확인 · 주소록 전체 ${r.total_contacts}명 ${r.error || ""}`);
       setContacts(r.items || []);
-      toast(r.ok ? `보낸편지함·받은편지함 ${r.scanned_messages}통 분석 → 주소록 ${r.total_contacts}명 동기화 완료` : `팀원 주소록 반영 (${r.error})`, r.ok ? "ok" : "info");
+      toast(r.ok ? `보낸편지함·받은편지함 ${r.scanned_messages}통 분석 → 주소록 ${r.total_contacts}명 동기화 완료` : `주소록 ${r.total_contacts}명 · ${r.error}`, r.ok ? "ok" : "info");
     } catch (e: any) { toast(e.message, "err"); } finally { setBusy(""); }
   };
 
@@ -170,7 +173,7 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
               <BookUser className="h-3.5 w-3.5 text-brand" />
-              <span>3. 주소록 동기화 · 가져오기 ({contacts.length}명)</span>
+              <span>3. 주소록 동기화 · 가져오기 (표시 {contacts.length}명)</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
               <button type="button" className="btn-ghost py-1 text-xs" disabled={!account?.verified || busy === "contacts"} onClick={syncContacts}>
@@ -188,6 +191,7 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
             </div>
           </div>
           <p className="text-meta text-zinc-400">
+            {mailStatus && <span role="status" className="mb-2 block text-zinc-200">{mailStatus}</span>}
             이카운트 웹메일 보낸편지함·받은편지함 최근 송수신자에서 자동으로 주소록을 모으며, 이카운트 웹메일 [주소록 → 내보내기(CSV/vCard)] 파일(한글 CP949/UTF-8 자동 인식)도 바로 올릴 수 있습니다.
           </p>
           <div className="flex flex-wrap gap-2">

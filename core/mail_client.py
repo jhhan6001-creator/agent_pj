@@ -223,9 +223,52 @@ def _find_imap_folder(imap: imaplib.IMAP4_SSL, *, want: str = "drafts") -> str:
         if flag_key in flags.lower():
             return folder
         readable = imap_utf7_decode(folder).lower()
-        if any(h in readable for h in name_hints):
+        if any(h in readable for h in name_hints) or (want == "sent" and re.search("보낸|발신함|발송함|발송메일", readable)):
             fallback = folder
     return fallback
+
+
+def _mail_ids(imap, selection, limit):
+    try:
+        typ, data = imap.search(None, "ALL")
+        if typ == "OK" and data and data[0]:
+            return data[0].split()[-limit:]
+    except imaplib.IMAP4.error:
+        pass
+    count = int(selection[0] or 0) if selection else 0
+    return [str(i).encode() for i in range(max(1, count-limit+1), count+1)]
+
+
+def _select_mail(imap, folder):
+    # Servers differ on quoted names, EXAMINE support and UTF-8 mailbox names.
+    name = imap_quote(folder)
+    variants = [name] if name.isascii() else [name.encode("utf-8")]
+    if re.fullmatch(r"[A-Za-z0-9._/-]+", folder):
+        variants.append(folder)
+    for readonly in (True, False):
+        for candidate in variants:
+            try:
+                status, rows = imap.select(candidate, readonly=readonly)
+                if status == "OK":
+                    return rows
+            except imaplib.IMAP4.error:
+                pass
+    return None
+
+
+def _fetch_mail(imap, ids, *, headers=False):
+    queries = ("(BODY.PEEK[HEADER.FIELDS (FROM TO CC)])", "(RFC822.HEADER)") if headers else ("(BODY.PEEK[])", "(RFC822)")
+    for query in queries:
+        try:
+            typ, rows = imap.fetch(b",".join(ids), query)
+            valid = [x for x in rows or [] if isinstance(x, tuple) and len(x) > 1 and isinstance(x[1], bytes) and x[1].strip()]
+            if typ == "OK" and valid:
+                return valid
+        except imaplib.IMAP4.error:
+            continue
+    if len(ids) > 1:
+        return [row for mid in ids for row in _fetch_mail(imap, [mid], headers=headers)]
+    return []
 
 
 def html_to_text(html: str) -> str:
@@ -400,16 +443,15 @@ class MailService:
             with imaplib.IMAP4_SSL(acc["imap_host"], int(acc["imap_port"]), ssl_context=ctx) as imap:
                 imap.login(acc["mail_email"], acc["password"])
                 sent_box = _find_imap_folder(imap, want="sent")
-                typ, _ = imap.select(imap_quote(sent_box), readonly=True)
-                if typ != "OK":
+                selected = _select_mail(imap, sent_box)
+                if selected is None:
                     return {"ok": False, "message": f"보낸편지함({imap_utf7_decode(sent_box)})을 열지 못했습니다.", "signature_text": "", "scanned": 0}
-                typ, data = imap.search(None, "ALL")
-                if typ != "OK" or not data or not data[0]:
+                ids = _mail_ids(imap, selected, max_messages)
+                if not ids:
                     return {"ok": False, "message": "보낸편지함에 최근 발송 메일이 없습니다.", "signature_text": "", "scanned": 0}
-                ids = data[0].split()[-max_messages:]
                 for mid in reversed(ids):
-                    typ, msg_data = imap.fetch(mid, "(RFC822)")
-                    if typ != "OK" or not msg_data:
+                    msg_data = _fetch_mail(imap, [mid])
+                    if not msg_data:
                         continue
                     raw_bytes = next((item[1] for item in msg_data if isinstance(item, tuple) and len(item) > 1 and isinstance(item[1], bytes)), None)
                     if not raw_bytes:
@@ -432,23 +474,25 @@ class MailService:
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "message": f"보낸편지함 서명 추출 실패: {exc}", "signature_text": "", "scanned": scanned}
 
+        if not scanned:
+            return {"ok": False, "message": "보낸편지함 목록은 조회했지만 본문 수신에 실패했습니다.", "signature_text": "", "scanned": 0}
         if not tails:
             return {"ok": False, "message": "추출할 텍스트 서명을 찾지 못했습니다. 아래 입력칸에 직접 등록해 주세요.", "signature_text": "", "scanned": scanned}
 
         # 2통 이상에서 공통으로 반복되는 하단 줄 우선 채택, 없으면 가장 최근 메일의 서명 키워드 포함 하단 블록
         from collections import Counter
         line_freq = Counter(ln for tail in tails for ln in set(tail))
-        common = [ln for ln in tails[0] if line_freq[ln] >= 2]
+        common = max(([ln for ln in tail if line_freq[ln] >= 2] for tail in tails), key=len)
         if len(common) >= 2:
             sig = "\n".join(common[-8:])
         else:
             sig_cues = re.compile(r"(@|tel|phone|mobile|hp|fax|010-|02-|031-|032-|easytem|이지템|팀장|선임|책임|선행연구|드림|--)", re.I)
-            matched = [ln for ln in tails[0] if sig_cues.search(ln)]
-            sig = "\n".join(matched[-6:] if matched else tails[0][-4:])
+            matched = next(([ln for ln in tail if sig_cues.search(ln)] for tail in tails if any(sig_cues.search(ln) for ln in tail)), [])
+            sig = "\n".join(matched[-6:])
         sig = sig.strip()[:1500]
-        if sig:
-            self.save_signature(em, sig)
-        return {"ok": True, "message": f"보낸편지함 {scanned}통에서 서명을 불러왔습니다.", "signature_text": sig, "scanned": scanned}
+        if not sig:
+            return {"ok": False, "message": f"{scanned}통에서 텍스트 서명을 구분하지 못했습니다. 이미지 서명은 직접 입력해 주세요.", "signature_text": "", "scanned": scanned}
+        return {"ok": True, "message": f"발송 메일 {scanned}통에서 서명 후보를 찾았습니다. 내용을 검토한 뒤 저장하세요.", "signature_text": sig, "scanned": scanned}
 
     def add_contact(self, user_email: str, *, contact_email: str, display_name: str = "") -> list[dict[str, Any]]:
         c_em = (contact_email or "").strip().lower()
@@ -616,27 +660,25 @@ class MailService:
                 imap.login(acc["mail_email"], acc["password"])
                 sent_box = _find_imap_folder(imap, want="sent")
                 seen_counts: dict[str, tuple[str, int]] = {}
+                issues = []
                 for folder in (sent_box, "INBOX"):
                     try:
-                        typ, _ = imap.select(imap_quote(folder), readonly=True)
-                        if typ != "OK":
+                        selected = _select_mail(imap, folder)
+                        if selected is None:
+                            issues.append(f"{imap_utf7_decode(folder)} 열기 실패")
                             continue
-                        typ, data = imap.search(None, "ALL")
-                        if typ != "OK" or not data or not data[0]:
-                            continue
-                        ids = data[0].split()[-max(1, max_messages // 2) :]
+                        ids = _mail_ids(imap, selected, max(1, max_messages // 2))
                         if not ids:
                             continue
-                        id_range = b",".join(ids)
-                        typ, msg_data = imap.fetch(id_range, "(BODY.PEEK[HEADER.FIELDS (FROM TO CC)])")
-                        if typ != "OK":
-                            continue
+                        msg_data = _fetch_mail(imap, ids, headers=True)
+                        if len(msg_data) < len(ids):
+                            issues.append(f"{imap_utf7_decode(folder)} 헤더 {len(msg_data)}/{len(ids)}통 수신")
                         for item in msg_data:
                             if not isinstance(item, tuple) or len(item) < 2 or not isinstance(item[1], bytes):
                                 continue
                             scanned += 1
                             hdr_msg = email.message_from_bytes(item[1])
-                            raw_vals = [hdr_msg.get("From", ""), hdr_msg.get("To", ""), hdr_msg.get("Cc", "")]
+                            raw_vals = [str(v) for key in ("From", "To", "Cc") for v in hdr_msg.get_all(key, [])]
                             for raw_name, addr in email.utils.getaddresses(raw_vals):
                                 addr_clean = (addr or "").strip().lower()
                                 if "@" not in addr_clean or addr_clean == acc["mail_email"].lower():
@@ -644,8 +686,11 @@ class MailService:
                                 dec_name = _decode_mime_str(raw_name)
                                 prev_name, prev_cnt = seen_counts.get(addr_clean, ("", 0))
                                 seen_counts[addr_clean] = (dec_name or prev_name, prev_cnt + 1)
-                    except Exception:  # noqa: BLE001
-                        continue
+                    except Exception as exc:
+                        issues.append(f"{imap_utf7_decode(folder)} 조회 실패 ({type(exc).__name__})")
+                if not seen_counts:
+                    issues.append(f"메일 {scanned}통에서 본인 외 주소를 찾지 못했습니다. 웹메일 주소록은 CSV로 가져오세요.")
+                imap_err = " · ".join(issues)
                 for c_addr, (c_name, c_cnt) in seen_counts.items():
                     self._upsert_contact(em, c_addr, c_name, source="imap", inc=c_cnt)
         except Exception as exc:  # noqa: BLE001
@@ -656,7 +701,7 @@ class MailService:
             "ok": not bool(imap_err),
             "scanned_messages": scanned,
             "team_contacts": added_team,
-            "total_contacts": len(items),
+            "total_contacts": self._one("SELECT COUNT(*) AS n FROM mail_contacts WHERE user_email=?", (em,))["n"],
             "error": imap_err,
             "items": items,
         }

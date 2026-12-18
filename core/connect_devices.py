@@ -141,7 +141,7 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
         return {"route": "" if reconnect else route, "route_requires_pc": reconnect, "auto_route": route == AUTO_ROUTE,
                 "claude_allowed": prefs.allowed(email, "claude"),
                 "checks": jobs.checks(email), "accounts": jobs.ai.accounts(email), "models": jobs.ai.models(email),
-                "model_options": jobs.ai.options(email),
+                "model_options": jobs.ai.options(email), "priority": jobs.ai.priority(email),
                 "version": CONNECT, "setup": bool(setup), "reporting": connect_status.enabled(), "server": origin, "codex_allowed": prefs.allowed(email, "codex"), "pending": bool(pair and pair[0] > now),
                 "devices": [{**dict(r), "ax_consent": None if r["ax_consent"] is None else bool(r["ax_consent"]),
                              "job": jobs.status(r["id"]), "online": now - r["seen"] < OFFLINE_AFTER,

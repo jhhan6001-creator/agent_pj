@@ -1002,6 +1002,43 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                       job_id=job["job_id"]))
         return {"status": "started", "thread_id": thread_id, "job_id": job["job_id"]}
 
+    design_pending: set[str] = set()
+
+    @app.post("/api/projects/{project_id}/design", dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
+    async def start_design(project_id: str, body: CommandBody, request: Request):
+        ctx = ensure_visible(request, project_id)
+        if not ctx.can("approve_gates") or not ctx.can("view_artifacts"):
+            raise HTTPException(403, "기술 확정은 산출물 열람과 승인 권한이 필요합니다.")
+        project_or_404(project_id)
+        technology = body.message.strip()
+        if not 1 <= len(technology) <= 600:
+            raise HTTPException(400, "확정 기술을 1~600자로 입력하세요.")
+        if engine.is_busy(project_id) or project_id in design_pending:
+            raise HTTPException(409, "진행 중인 작업이 있습니다.")
+        basis, reason = engine.design_basis(project_id)
+        if not basis:
+            raise HTTPException(409, reason)
+        if ops.artifact_meta(project_id).get(basis.artifact_id, {}).get("visibility") == "lead_only":
+            raise HTTPException(403, "팀 설계에는 팀에 공개된 연구 결과가 필요합니다.")
+        tid = engine.ax.project_meta(project_id).get("thread_ts") or f"web_{time.time_ns()}"
+        audit(request, "기술 확정 및 설계 시작", project_id, technology[:80])
+        title = "회로·펌웨어 설계 및 검증 계획"
+        job = engine.bgjobs.start(owner=identity(ctx), project_id=project_id, title=title, thread_id=tid)
+        dialog_add(project_id, "user", "command", f"기술 확정 · 설계 실행 — {technology}",
+                   email=identity(ctx), name=ctx.display_name or _web_actor_name(request),
+                   meta={"research_id": basis.artifact_id})
+        design_pending.add(project_id)
+
+        async def work():
+            try:
+                await run_job(project_id, tid, title, lambda progress: engine.design_from_research(
+                    project_id, tid, technology, basis.artifact_id, progress), job_id=job["job_id"])
+            finally:
+                design_pending.discard(project_id)
+
+        spawn(work())
+        return {"job_id": job["job_id"]}
+
     @app.get("/api/projects/{project_id}/pipeline")
     async def pipeline(project_id: str, request: Request, run_id: Optional[str] = None) -> dict[str, Any]:
         ctx = ensure_visible(request, project_id)
@@ -1387,7 +1424,19 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 st["artifacts"] = []
         shown = display_name(project_id, project.project_name, {**pmeta, "brief_title": (pmeta.get("brief") or {}).get("title", "")},
                              engine.ax.names("channel"))
-        out.update(project_id=project_id, project_name=shown, busy=engine.is_busy(project_id),
+        if ctx.can("view_artifacts"):
+            basis, reason = engine.design_basis(project_id)
+            if basis and meta.get(basis.artifact_id, {}).get("visibility") == "lead_only":
+                reason = "팀 설계에는 팀에 공개된 연구 결과가 필요합니다."
+            out.update(design_ready=not reason, design_reason=reason)
+            out["recent_done"] = [{"id": a.artifact_id, "title": a.summary.headline, "at": a.created_at.isoformat()}
+                                  for a in reversed(arts) if a.status in ("verified", "approved")][:3]
+        if run:
+            if engine.active_run(project_id) == run["run_id"]:
+                out["running_since"] = run["started_at"]
+            out.update(last_run_status=run["status"], last_activity=run.get("finished_at") or "",
+                       last_intent=run["intent"] if ctx.can("view_artifacts") else "")
+        out.update(project_id=project_id, project_name=shown, busy=engine.is_busy(project_id) or project_id in design_pending,
                    run_id=run["run_id"] if run else "", spec_conflicts=diff.get("CONFLICT", 0))
         return out
 

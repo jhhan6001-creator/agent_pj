@@ -92,6 +92,10 @@ class AiPrefs:
         self.db = db
         with closing(connect(db)) as conn, conn:
             conn.executescript("""
+                CREATE TABLE IF NOT EXISTS ai_priority(email TEXT PRIMARY KEY, first_provider TEXT NOT NULL);
+                CREATE TRIGGER IF NOT EXISTS ai_priority_cleanup AFTER DELETE ON users BEGIN
+                    DELETE FROM ai_priority WHERE email=lower(OLD.email);
+                END;
                 CREATE TABLE IF NOT EXISTS ai_model_prefs(
                     email TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL DEFAULT '',
                     effort TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL, PRIMARY KEY(email, provider));
@@ -120,6 +124,18 @@ class AiPrefs:
                 conn.execute("ALTER TABLE connect_device_accounts ADD COLUMN models TEXT NOT NULL DEFAULT ''")
 
     # ---------------------------------------------------------------- 모델 · 노력 정도
+    def priority(self, email):
+        with closing(connect(self.db)) as conn:
+            row = conn.execute("SELECT first_provider FROM ai_priority WHERE email=?", (email.lower(),)).fetchone()
+        return ["claude", "codex"] if row and row[0] == "claude" else ["codex", "claude"]
+
+    def set_priority(self, email, first):
+        if first not in ("codex", "claude"):
+            raise ValueError("지원하지 않는 구독입니다.")
+        with closing(connect(self.db)) as conn, conn:
+            conn.execute("INSERT OR REPLACE INTO ai_priority VALUES (?,?)", (email.lower(), first))
+        return self.priority(email)
+
     def model(self, email: str, provider: str) -> tuple[str, str]:
         with closing(connect(self.db)) as conn:
             r = conn.execute("SELECT model, effort FROM ai_model_prefs WHERE email=? AND provider=?",
