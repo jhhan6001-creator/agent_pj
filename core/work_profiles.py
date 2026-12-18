@@ -107,6 +107,18 @@ class WorkProfileStore:
                 self._exec("INSERT OR REPLACE INTO copilot_context VALUES (?,?,?)", (email, encoded, now_iso()))
             return state
 
+    def briefing_preferences(self, email, today):
+        email = email.strip().lower()
+        profile = self.get_profile(email) or {}
+        rows = self._rows("SELECT suggestion_key,outcome FROM suggestion_feedback WHERE user_email=? "
+                          "AND suggestion_key LIKE ? ORDER BY created_at", (email, f"desk:{today}:%"))
+        latest = {r["suggestion_key"]: r["outcome"] for r in rows}
+        row = self._one("SELECT state_json FROM copilot_context WHERE email=?", (email,))
+        state = json.loads(row["state_json"]) if row else {}
+        since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+        recent = {r["project_id"] for r in state.get("focus", []) if r["at"] >= since}
+        return profile.get("action_weights", {}), {k for k, v in latest.items() if v == "dismissed"}, recent
+
     def close(self) -> None:
         self._conn.close()
 

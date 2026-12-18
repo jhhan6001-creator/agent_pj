@@ -392,9 +392,12 @@ class OpsStore:
         return {"id": cur.lastrowid, **row}
 
     def list_activity(self, *, since: Optional[str] = None, project_ids: Optional[set[str]] = None,
-                      source: str = "", limit: int = 50) -> list[dict[str, Any]]:
+                      source: str = "", limit: int = 50, actor_email: str = "") -> list[dict[str, Any]]:
         sql = "SELECT * FROM team_activity_logs WHERE 1=1"
         args: list[Any] = []
+        if actor_email:
+            sql += " AND actor_email=?"
+            args.append(actor_email.strip().lower())
         if since:
             sql += " AND created_at >= ?"
             args.append(since)

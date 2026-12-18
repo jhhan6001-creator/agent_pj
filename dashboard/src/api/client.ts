@@ -912,7 +912,12 @@ export interface UrgentAiRec {
   id: string; kind: "copilot" | "synthesize" | "mail"; badge: string; title: string; reason: string; cta_label: string;
   prompt?: string; task_id?: string; context_type?: string; context_id?: string; instruction?: string;
 }
+export interface BriefItem {
+  key: string; kind: string; project_id: string; project_name: string; title: string;
+  reason: string; level: number; tab: string; highlight: string;
+}
 export interface MorningDesk {
+  assistant_brief?: {items: BriefItem[]; draft: string; weekly: string; total: number};
   date: string; user: { email?: string; name?: string; discipline?: string; role?: string };
   focus: DeskFocusCard[]; focus_total: number; collab_requests?: CollabRequest[];
   commands: DeskCommand[]; projects: DeskProjectCard[]; projects_total: number;

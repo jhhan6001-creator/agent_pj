@@ -889,6 +889,13 @@ class Copilot:
         session_id = session_id or f"cp_{uuid.uuid4().hex[:10]}"
         yield {"event": "status", "data": {"text": "요청을 이해하는 중…", "session_id": session_id}}
 
+        if ctx.email and message.rstrip(" .?!") in ("오늘 브리핑", "오늘 업무 브리핑", "오늘 뭐부터 할까", "아침 브리핑", "오늘 업무 정리해줘", "주간 업무 초안", "주간 브리핑"):
+            from .morning_desk import build_morning_desk
+            desk = await asyncio.to_thread(build_morning_desk, self.engine, email=ctx.email, role=ctx.role,
+                                           can=ctx.can, visible=ctx.visible)
+            yield {"event": "delta", "data": {"text": desk["assistant_brief"]["weekly" if message.startswith("주간") else "draft"]}}
+            yield {"event": "done", "data": {"sources": []}}
+            return
         store = getattr(self.engine, "work_profiles", None)
         if store and ctx.email:
             ids = {p["project_id"] for p in ctx.projects if ctx.visible(p["project_id"])}
