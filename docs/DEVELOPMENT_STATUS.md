@@ -1,5 +1,9 @@
 # RD-AX 개발 현황과 인수인계
 
+## 코어 PR 3 · 2230652 기반 · claude/core-pr3-erc-toolchain-hex
+
+[ERC · 툴체인 · GD32F310 검증 · 이중 .hex](adr/029-core-pr3-erc-toolchain-hex.md). 관리자 「공학 툴체인」 추가. 자동: 신규 27건, 전체 pytest 677건(3.2.0 데스크 시험 포함), build 통과. 미검증: IAR 실빌드, 실기. 다음 행동: 팀장 PC 에서 IAR 감지 · 점검.
+
 ## 코어 PR 2 · Claude Code · 2230652 기반 · claude/core-pr2-ir-vault-rag
 
 [공통 설계 IR · 팀장 전용 자료실 · FTS5 검색](adr/028-core-pr2-ir-vault-rag.md). 새 `core/design_ir.py` · `core/fts_index.py` · `core/reference_vault.py`, 권한 `manage_reference_vault`(팀장 잠금), 관리자 화면 「사내 기준 자료실 (🔒 팀장 전용)」. 버전 표기 변경 없음.

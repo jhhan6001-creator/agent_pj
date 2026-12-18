@@ -1,5 +1,11 @@
 # RD-AX Engine 변경 이력
 
+## 코어 PR 3 · Claude Code · 2230652 기반 · claude/core-pr3-erc-toolchain-hex
+
+[하이퍼그래프 ERC · 오픈 툴체인 관리자 · GD32F310 검증 · IAR/ARM GCC 이중 .hex](adr/029-core-pr3-erc-toolchain-hex.md). MCU 를 뺀 독립 차단 경로 증명과 최소 정점 절단, 다중 시트 회로도, 3단계 회로 모음집 파서, SHA256 고정 설치 관리자, GD32F310 핀 CSP, REQ-07 호스트 BMC · CEGAR, 핀 미확정 시 생산 .hex 차단, Codex 고정 FW 구현 경로를 추가했다.
+
+버전 표기 변경 없음. 공용 API 호출 증가 없음. 병합과 배포는 미실시.
+
 ## 코어 PR 2 · Claude Code · 2230652 기반 · claude/core-pr2-ir-vault-rag
 
 [공통 설계 IR · 팀장 전용 사내 기준 자료실 · FTS5 하이브리드 검색](adr/028-core-pr2-ir-vault-rag.md). Belnap 4가 속성 병합과 Early-Cutoff 전파, 무제한 홉 영향 경로를 추가했다. 지식창고는 독립 FTS5 색인 · 품번 정규화 · 권위 RRF · 즉시 철회 게이트 · 단일 라이터 · 근거 격리를 갖춘다. 팀장 전용 자료실은 초기 비움, 로컬 추출만 수행, 외부 AI 미전송이다.

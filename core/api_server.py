@@ -1796,6 +1796,71 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return {"items": [{k: h.get(k) for k in ("source_id", "title", "body", "part_match_level", "warnings")}
                           for h in hits]}
 
+    # ---- 🔒 코어 PR 3: 공학 툴체인 (팀장 전용: role == lead AND manage_users_permissions 이중 확인)
+    from .toolchain_manager import ToolchainError, ToolchainManager
+
+    toolchains = ToolchainManager(settings.data_dir / "toolchains")
+    app.state.toolchains = toolchains
+
+    def toolchain_admin(request: Request) -> UserContext:
+        ctx = ctx_of(request)
+        if not (ctx.active and ctx.role == "lead" and ctx.can("manage_users_permissions")):
+            raise HTTPException(403, "권한이 없습니다.")
+        return ctx
+
+    def _tool_error(exc: ToolchainError) -> HTTPException:
+        return HTTPException(404 if exc.code == "UNKNOWN_TOOL" else 400, {"code": exc.code, "message": str(exc)})
+
+    @app.get("/api/admin/toolchains")
+    async def toolchain_status(request: Request, probe: bool = False) -> dict[str, Any]:
+        toolchain_admin(request)
+        tools = await asyncio.to_thread(toolchains.status_all, probe)
+        return {"tools": tools, "policy": toolchains.policy(),
+                "flash_tools_denied": list(toolchains.manifest.get("flash_tools_denied") or [])}
+
+    @app.post("/api/admin/toolchains/check")
+    async def toolchain_check(request: Request) -> dict[str, Any]:
+        """[점검] 합성 최소 소스로 오픈 ARM GCC 링크 · .hex 생성까지 확인한다(보드 플래시 없음)."""
+        toolchain_admin(request)
+        from .arm_gcc_builder import self_test
+        from .iar_assembler import BuildError, new_run_id
+
+        out = settings.data_dir / "toolchains" / "self_test" / new_run_id()
+        try:
+            res = await asyncio.to_thread(self_test, toolchains, out)
+        except BuildError as exc:
+            return {"status": "build_failed", "code": exc.code, "message": str(exc)}
+        audit(request, "공학 툴체인 점검", "", str(res.get("status")))
+        return res
+
+    @app.put("/api/admin/toolchains/policy")
+    async def toolchain_policy(body: dict[str, Any], request: Request) -> dict[str, Any]:
+        toolchain_admin(request)
+        res = toolchains.set_policy(bool(body.get("auto_provision_open_tools")))
+        audit(request, "공학 툴체인 자동 설치 정책 변경", "", str(res["auto_provision_open_tools"]))
+        return res
+
+    @app.put("/api/admin/toolchains/{tool_id}/pin")
+    async def toolchain_pin(tool_id: str, body: dict[str, Any], request: Request) -> dict[str, Any]:
+        toolchain_admin(request)
+        try:
+            res = toolchains.pin(tool_id, str(body.get("url") or ""), str(body.get("sha256") or ""),
+                                 str(body.get("archive") or ""), str(body.get("version") or ""))
+        except ToolchainError as exc:
+            raise _tool_error(exc) from exc
+        audit(request, "공학 툴체인 배포 주소 고정", "", f"{tool_id} · {res['sha256'][:12]}")
+        return res
+
+    @app.post("/api/admin/toolchains/{tool_id}/install")
+    async def toolchain_install(tool_id: str, request: Request) -> dict[str, Any]:
+        toolchain_admin(request)
+        try:
+            res = await asyncio.to_thread(toolchains.install, tool_id, approved=True)
+        except ToolchainError as exc:
+            raise _tool_error(exc) from exc
+        audit(request, "공학 툴체인 설치", "", f"{tool_id} · {res.get('version')}")
+        return res
+
     # ---- 🔒 관리자 모드: 권한 · 팀원 매핑 · 과제 비공개
     @app.get("/api/admin/permissions", dependencies=[Depends(need("manage_users_permissions"))])
     async def get_permissions() -> dict[str, Any]:
