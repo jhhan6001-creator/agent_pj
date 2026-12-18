@@ -698,9 +698,15 @@ export interface NextActionItem {
 export interface CommitmentDecisionInfo {
   decision: "suggest" | "ask" | "wait"; action: string; commitment_id: string; action_key: string; state_version: string;
   options: string[]; preview: Record<string, any>; forbid: string[]; due_at?: string | null; basis?: string; cycle: number;
+  personal?: CommitmentPersonalInfo; // 4.5.0 '왜 이런 추천?'
+}
+// Platform 4.5.0: 적용된 개인 선호(상시 지시)와 개인 유용성 추정. effect: applied · queued_morning · overridden_by_deadline
+export interface CommitmentPersonalInfo {
+  applied?: { id: string; kind: "immediate" | "morning_batch"; text: string; effect: string }[];
+  usefulness?: number; samples?: number;
 }
 // 열기 · 실행 · 실패 · 취소 · 나중에 · 이미 처리 · 내 일 아님 · 불필요(=무시). 실행 · 무시만 가중치를 바꾼다
-export type NextActionOutcome = "opened" | "executed" | "failed" | "cancelled" | "later" | "already_done" | "not_mine"
+export type NextActionOutcome = "opened" | "executed" | "failed" | "cancelled" | "later" | "morning" | "already_done" | "not_mine"
   | "not_needed" | "dismissed";
 // Engine 2.12.0: 팀 공용 키 즉답. route="command" 면 기존 개인 구독 경로(과제 지시)로 넘긴다
 export interface QuickAskResponse {
@@ -1364,13 +1370,15 @@ export const api = {
   toggleCopilotDirective: (id: string, active: boolean) =>
     req<CopilotDirective>("PATCH", `/api/copilot/directives/${enc(id)}`, { active }),
   deleteCopilotDirective: (id: string) => req<{ deleted: string }>("DELETE", `/api/copilot/directives/${enc(id)}`),
+  forgetCopilotMemory: (keepDirectives = false) =>
+    req<{ ok: boolean; deleted: Record<string, number> }>("DELETE", `/api/me/copilot/memory?keep_directives=${keepDirectives ? "true" : "false"}`),
   copilotConfirm: (a: CopilotConfirm) => {
     if (!copilotConfirmAllowed(a)) return Promise.reject(new Error("허용되지 않은 동작입니다."));
     return req<Record<string, any>>(a.method, a.path, a.body || {});
   },
   nextActionFeedback: (body: { suggestion_key: string; suggestion_type: string; outcome: NextActionOutcome; project_id?: string; from_state?: string; commitment_id?: string }) =>
     req<{ outcome: string; weights_changed: boolean }>("POST", "/api/me/next-actions/feedback", body),
-  answerCommitment: (body: { project_id: string; commitment_id: string; action_key: string; state_version: string; option: string }) =>
+  answerCommitment: (body: { project_id: string; commitment_id: string; action_key: string; state_version: string; option: string; value?: number }) =>
     req<{ ok: boolean; option: string }>("POST", "/api/copilot/commitment-actions/answer", body),
   workProfiles: () => req<{ items: WorkProfile[]; profiles_dir: string }>("GET", "/api/admin/work-profiles"),
   refreshWorkProfiles: () => req<{ ok: boolean; count: number; items: WorkProfile[] }>("POST", "/api/admin/work-profiles/refresh", {}),

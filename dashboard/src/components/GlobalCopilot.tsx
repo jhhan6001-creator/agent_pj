@@ -277,6 +277,20 @@ export default function GlobalCopilot({
     try { await api.deleteCopilotDirective(d.id); loadDirectives(); load(); }
     catch (e: any) { toast(e.message || "삭제하지 못했습니다.", "err"); }
   };
+  // 4.5.0: 카드에 적용된 선호를 그 자리에서 일시정지 · 삭제
+  const pausePreference = async (id: string) => {
+    try { await api.toggleCopilotDirective(id, false); toast("이 선호를 일시정지했습니다.", "ok"); loadDirectives(); load(); }
+    catch (e: any) { toast(e.message || "바꾸지 못했습니다.", "err"); }
+  };
+  const deletePreference = async (id: string) => {
+    try { await api.deleteCopilotDirective(id); toast("이 선호를 삭제했습니다.", "ok"); loadDirectives(); load(); }
+    catch (e: any) { toast(e.message || "삭제하지 못했습니다.", "err"); }
+  };
+  const forgetMemory = async () => {
+    if (!window.confirm("개인 학습 기록(화면 행동 · 제안 반응 기록 · 학습된 순서 · 상시 지시)을 모두 삭제합니다. 과제 자료는 남습니다. 계속하시겠습니까?")) return;
+    try { await api.forgetCopilotMemory(false); toast("개인 기억을 삭제했습니다.", "ok"); loadDirectives(); load(); }
+    catch (e: any) { toast(e.message || "삭제하지 못했습니다.", "err"); }
+  };
 
   useEffect(() => {
     const el = logRef.current;
@@ -361,10 +375,20 @@ export default function GlobalCopilot({
   const answer = async (item: NextActionItem, option: string) => {
     const c = item.commitment;
     if (!c) return;
+    let value: number | undefined;
+    if (option.includes("입력")) {
+      const raw = window.prompt("확인된 수량을 숫자로 입력하십시오.", "");
+      if (raw === null) return;
+      value = Number.parseInt(raw.trim(), 10);
+      if (!Number.isFinite(value) || value < 0) {
+        toast("수량은 0 이상의 정수로 입력하십시오.", "err");
+        return;
+      }
+    }
     setBusyKey(item.key);
     try {
       await api.answerCommitment({ project_id: item.project_id, commitment_id: c.commitment_id, action_key: c.action_key,
-        state_version: c.state_version, option });
+        state_version: c.state_version, option, ...(value === undefined ? {} : { value }) });
       dismissedKeys.current.add(item.key);
       setItems((prev) => prev.filter((x) => x.key !== item.key));
       toast("응답을 기록했습니다.", "ok");
@@ -644,6 +668,11 @@ export default function GlobalCopilot({
                   </button>
                 </div>
               ))}
+              <div className="flex justify-end pt-1">
+                <button type="button" onClick={() => void forgetMemory()} className="rounded px-1 text-meta text-zinc-500 hover:text-red-300">
+                  개인 기억 삭제
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -664,6 +693,15 @@ export default function GlobalCopilot({
                   </button>
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-zinc-100">{item.speech || item.title}</p>
+                {(item.commitment?.personal?.applied || []).map((a) => (
+                  <div key={a.id} className="mt-1 flex items-center gap-1.5 text-meta text-zinc-400" data-copilot-why>
+                    <span className="min-w-0 flex-1 truncate" title={a.text}>
+                      {a.effect === "overridden_by_deadline" ? "기한 우선 · " : "내 선호 적용 · "}{a.text}
+                    </span>
+                    <button type="button" onClick={() => void pausePreference(a.id)} className="rounded px-1 hover:text-zinc-100">일시정지</button>
+                    <button type="button" onClick={() => void deletePreference(a.id)} className="rounded px-1 hover:text-red-300">삭제</button>
+                  </div>
+                ))}
                 {item.commitment?.decision === "ask" ? (
                   <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5">
                     {item.commitment.options.map((opt) => (
@@ -677,6 +715,7 @@ export default function GlobalCopilot({
                     <>
                       <button type="button" onClick={() => settle(item, "already_done")} className="rounded-lg px-2 py-1 text-xs text-zinc-400 hover:text-zinc-100">이미 처리함</button>
                       <button type="button" onClick={() => settle(item, "later")} className="rounded-lg px-2 py-1 text-xs text-zinc-400 hover:text-zinc-100">나중에</button>
+                      <button type="button" onClick={() => settle(item, "morning")} className="rounded-lg px-2 py-1 text-xs text-zinc-400 hover:text-zinc-100">오전에</button>
                     </>
                   )}
                   <button type="button" disabled={busyKey === item.key} onClick={() => execute(item)}

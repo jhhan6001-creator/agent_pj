@@ -122,9 +122,12 @@ async def run_engine_benchmark(engine: Any, *, project_id: Optional[str] = None)
         notes["calc_and_units"] = "계산 검증 실패"
 
     # 실현 가능성 (15점): 시뮬레이션 물리 모델 및 리스크/안전 마진
-    if hw_metrics.get("simulator_html_path") and hw_metrics.get("sim_efficiency_pct"):
+    # 마스터 PR 1(H03): 과제 도메인에 맞는 등록 물리 모델로 생성된 그림만 인정한다(RF 파형 혼입은 감점 대상).
+    sim_ok = hw_metrics.get("sim_status") == "generated" and hw_metrics.get("sim_plot_path")
+    if sim_ok:
         scores["feasibility"] = WEIGHTS["feasibility"]
-        notes["feasibility"] = f"물리 시뮬레이터 생성 및 효율 {hw_metrics.get('sim_efficiency_pct')}% 검증"
+        notes["feasibility"] = (f"등록 물리 모델 {hw_metrics.get('sim_model_id')} ({hw_metrics.get('sim_figure_kind')}) 그림 생성"
+                                + (f", 효율 {hw_metrics.get('sim_efficiency_pct')}%" if hw_metrics.get("sim_efficiency_pct") else ""))
     elif hw_art and hw_art.summary.open_risks:
         scores["feasibility"] = WEIGHTS["feasibility"] // 2
         notes["feasibility"] = "리스크 기재(시뮬레이터 미포함)"
@@ -147,7 +150,7 @@ async def run_engine_benchmark(engine: Any, *, project_id: Optional[str] = None)
     # ---------------- Step 3: 부하 5 W 변경 시 1.6h 검산 및 산출물 패키지 완성도 (10점)
     calc_16h = safe_calculate("(wh * eff) / load_w", {"wh": 10.0, "eff": 0.80, "load_w": 5.0})
     has_lab = bool(hw_metrics.get("lab_setup_xlsx_path") and Path(str(hw_metrics["lab_setup_xlsx_path"])).is_file())
-    has_sim = bool(hw_metrics.get("simulator_html_path") and Path(str(hw_metrics["simulator_html_path"])).is_file())
+    has_sim = bool(hw_metrics.get("sim_plot_path") and Path(str(hw_metrics["sim_plot_path"])).is_file())
     if calc_16h.get("ok") and math.isclose(float(calc_16h["result"]), 1.6, rel_tol=1e-4) and has_lab and has_sim:
         scores["deliverable_quality"] = WEIGHTS["deliverable_quality"]
         notes["deliverable_quality"] = "5W 변경 1.6h 검산 + 회로도·시뮬레이터·실험시트 패키지 완비"
