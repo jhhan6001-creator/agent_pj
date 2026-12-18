@@ -287,6 +287,37 @@ class EngineeringGraphStore:
             "conflicts": conflicts[:10],
         }
 
+    def directed_impact(self, project_id: str, seed_ids: Iterable[str], *,
+                        max_hops: Optional[int] = None) -> dict[str, Any]:
+        """코어 PR 2: 방향성 하위 영향 경로 (기본 무제한 홉). 순환 관계가 있어도 각 노드를 한 번만 방문한다.
+        CONFLICTS_WITH 는 의존 방향이 아니므로 전파에서 제외하고 conflicts 로 따로 돌려준다."""
+        relations = self.list_relations(project_id)
+        known = {e["entity_id"] for e in self.list_entities(project_id)}
+        out_adj: dict[str, list[dict[str, Any]]] = {}
+        for r in relations:
+            if r["rel_type"] != "CONFLICTS_WITH":
+                out_adj.setdefault(r["src_id"], []).append(r)
+        seeds = [s for s in seed_ids if s in known]
+        depth: dict[str, int] = {s: 0 for s in seeds}
+        q: deque[str] = deque(seeds)
+        picked: list[dict[str, Any]] = []
+        while q:
+            cur = q.popleft()
+            if max_hops is not None and depth[cur] >= max_hops:
+                continue
+            for r in out_adj.get(cur, ()):
+                picked.append(r)
+                nxt = r["dst_id"]
+                if nxt not in depth:
+                    depth[nxt] = depth[cur] + 1
+                    q.append(nxt)
+        impacted = {n: d for n, d in depth.items() if n not in seeds}
+        touched = set(depth)
+        return {"seeds": seeds, "impacted": impacted, "max_depth": max(impacted.values(), default=0),
+                "relations": picked,
+                "conflicts": [r for r in relations if r["rel_type"] == "CONFLICTS_WITH"
+                              and (r["src_id"] in touched or r["dst_id"] in touched)]}
+
     def render_markdown(self, project_id: str, query_text: str = "") -> str:
         """`workspace/{pid}/memory/ontology.md` 및 `<engineering_ontology>` 주입용 Markdown."""
         sub = self.impact_subgraph(project_id, query_text)

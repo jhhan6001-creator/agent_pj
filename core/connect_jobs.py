@@ -31,6 +31,13 @@ class CheckRequest(BaseModel):
 
 
 CHECK_LABEL = {"codex": "GPT", "claude": "Claude"}
+FW_IMPLEMENT_KIND = "fw_implement"
+FW_WAIT_MESSAGE = ("FW 코드 구현은 Codex 전용입니다. Codex 연결 · 한도가 회복될 때까지 대기하거나 로컬 작업 묶음으로 내보내세요. "
+                   "다른 모델로 자동 전환하지 않습니다.")
+
+
+class FwCodexUnavailable(LLMError):
+    """Core PR 3: fw_implement 작업에서 Codex 를 쓸 수 없을 때. 호출부는 대기 · 내보내기로 처리한다."""
 PC_RECONNECT_REQUIRED = "@reconnect"
 # Platform 1.17.0 멀티 디바이스: 사용 PC 대신 「켜진 내 기기 자동 배정」. 본인 기기끼리만 고른다.
 AUTO_ROUTE = "@auto"
@@ -312,11 +319,18 @@ class Jobs:
                 return True
         return False
 
-    def preferred(self, device, prefs, email):
-        """PC에서 로그인이 확인된 구독을 고른다. 둘 다 되면 개인 우선순위, GPT 한도 뒤 5분은 Claude."""
+    def preferred(self, device, prefs, email, kind: str = "ask"):
+        """PC에서 로그인이 확인된 구독을 고른다. 둘 다 되면 개인 우선순위, GPT 한도 뒤 5분은 Claude.
+
+        Core PR 3: kind="fw_implement"(GD32F310 FW 코드 구현)는 Codex 로 고정한다. Codex 가 로그인 · 한도 · 허용 상태가
+        아니면 FwCodexUnavailable 로 대기시키며 Claude 등 다른 모델로 자동 전환하지 않는다(F03)."""
         ai = getattr(self, "ai", None)
         on = (lambda p: ai.logged_in_on(email, device, p)) if ai else (lambda p: True)
         codex_ok = prefs.allowed(email, "codex") and self.cooldown.get(device, 0) <= time.monotonic()
+        if kind == FW_IMPLEMENT_KIND:
+            if codex_ok and on("codex"):
+                return "codex"
+            raise FwCodexUnavailable(FW_WAIT_MESSAGE)
         claude_ok = prefs.allowed(email, "claude")
         if claude_ok and ai and ai.priority(email)[0] == "claude" and on("claude"):
             return "claude"

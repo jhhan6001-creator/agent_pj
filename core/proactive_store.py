@@ -430,6 +430,20 @@ class ProactiveStore:
         return self._exec("DELETE FROM user_watch_directives WHERE id=? AND email=?",
                           (directive_id, self._em(email))) > 0
 
+    def clear_cache(self, email: str) -> int:
+        """지시 변경 · 기억 삭제 때 파생 캐시를 지운다 (다음 판단은 새로 계산)."""
+        return self._exec("DELETE FROM proactive_inference_cache WHERE email=?", (self._em(email),))
+
+    def forget_user(self, email: str, *, include_directives: bool = True) -> dict[str, int]:
+        """개인 기억 삭제 (4.5.0): 화면 행동 · 전이 · 추론 캐시와 (선택) 상시 지시. 다른 사용자 행은 건드리지 않는다."""
+        em = self._em(email)
+        out = {"behavior_events": self._exec("DELETE FROM user_behavior_events WHERE email=?", (em,)),
+               "transitions": self._exec("DELETE FROM user_transition_matrix WHERE email=?", (em,)),
+               "inference_cache": self._exec("DELETE FROM proactive_inference_cache WHERE email=?", (em,))}
+        if include_directives:
+            out["directives"] = self._exec("DELETE FROM user_watch_directives WHERE email=?", (em,))
+        return out
+
     def directive_version(self, email: str) -> str:
         row = self._one("SELECT COUNT(*) AS n, COALESCE(MAX(updated_at), '') AS u FROM user_watch_directives "
                         "WHERE email=? AND active=1", (self._em(email),))

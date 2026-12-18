@@ -924,7 +924,19 @@ class MailService:
         action = c.get("action") or ""
         open_items = [str(x)[:60] for x in (c.get("open_items") or [])][:5]
         head = [f"안녕하세요, {who} 담당자님.", f"이지템 선행연구팀 {sender_name}입니다.", ""]
-        if action == "prepare_clarification":
+        if action == "draft_sample_inquiry":
+            # 4.4.0: 공급사 수량 · 납기 문의. 구매 확약 · 발주 문구는 넣지 않는다
+            pv = c.get("preview") or {}
+            qty = pv.get("qty")
+            rev = str(pv.get("rev") or "")[:12]
+            item = str(c.get("item") or "샘플")[:30]
+            subject = f"[이지템 선행연구팀] {item} 공급 가능 여부 문의"
+            lines = head + [f"'{pname}' 시험에 필요한 {item}{' (' + rev + ')' if rev and rev not in item else ''}의 공급 가능 여부를 문의드립니다.",
+                            f"- 필요 수량: {int(qty)}개" if isinstance(qty, int) else "- 필요 수량: [수량 기입]",
+                            "- 확인 요청: 공급 가능 여부, 예상 도착일",
+                            "- 본 문의는 구매 확약이 아니며, 발주는 회신 확인 후 별도로 진행합니다."]
+            open_items = []
+        elif action == "prepare_clarification":
             qs = [str(x)[:80] for x in (c.get("questions") or [])][:2] or ["[확인이 필요한 사항]"]
             subject = f"[이지템 선행연구팀] {pname} 관련 확인 요청"
             lines = head + [f"요청하신 '{pname}' 건을 진행하기 위해 아래 사항 확인을 부탁드립니다."]

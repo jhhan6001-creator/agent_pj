@@ -30,7 +30,87 @@ def first_rows(path: Path):
         book.close()
 
 
+META_SHEET = "_RDAX_META"
+
+
+def rdax_measurements(path: Path) -> dict | None:
+    """RD-AX 가 만든 시험표(`_RDAX_META` 포함)의 원본 셀 주소 · 반복값 복원 + Python 재판정 (T01).
+
+    Excel 수식 캐시는 믿지 않는다. 입력칸에 수식이 섞였거나, 시트의 상하한이 승인 지문과 다르거나,
+    기준이 미승인이면 INDETERMINATE 로 둔다. RD-AX 메타가 없으면 None."""
+    import json
+    from openpyxl import load_workbook
+
+    from .lab_judge import judge_item
+    from .engineering_studio import lab_limit_sha256
+
+    book = load_workbook(path, data_only=False)
+    try:
+        if META_SHEET not in book.sheetnames:
+            return None
+        raw = book[META_SHEET]["B1"].value
+        try:
+            meta = json.loads(raw or "")
+        except (TypeError, ValueError):
+            return {}
+        rows = meta.get("rows") or []
+        ws = book[meta.get("sheet")] if meta.get("sheet") in book.sheetnames else None
+        if ws is None:
+            return {}
+        tampered = lab_limit_sha256(rows) != meta.get("limit_sha256")
+        approved = bool(meta.get("limits_approved")) and not tampered
+        result = {}
+        for r in rows:
+            i = int(r["row_idx"])
+            cells, values, reasons = [], [], []
+            for col in r.get("repeat_cols") or []:
+                v = ws[f"{col}{i}"].value
+                if v is None or v == "":
+                    continue
+                if isinstance(v, str) and v.strip().startswith("="):
+                    reasons.append("FORMULA_IN_INPUT")
+                    continue
+                if isinstance(v, bool) or not NUMBER.fullmatch(str(v).strip()):
+                    reasons.append("NON_NUMERIC_INPUT")
+                    continue
+                cells.append(f"{ws.title}!{col}{i}")
+                values.append(str(v).strip())
+            if not values and not reasons:
+                continue
+            for key, col in (("min", r.get("min_col")), ("max", r.get("max_col"))):
+                cur = ws[f"{col}{i}"].value if col else None
+                cur = None if cur in ("", None) else cur
+                want = r.get(key)
+                if (cur is None) != (want is None) or (cur is not None and Decimal(str(cur)) != Decimal(str(want))):
+                    reasons.append("LIMIT_CHANGED")
+            if tampered:
+                reasons.append("META_TAMPERED")
+            rule = {"min": r.get("min"), "max": r.get("max"), "min_repeats": r.get("min_repeats"),
+                    "required": r.get("required", True)}
+            item = judge_item(r.get("metric_id") or r.get("metric_name"), values, rule, limits_approved=approved)
+            verdict = item.verdict if not reasons else ("INFO" if item.verdict == "INFO" else "INDETERMINATE")
+            unit = str(r.get("unit") or "")
+            label = f"{r.get('metric_name') or r.get('metric_id')} ({unit})" if unit else str(r.get("metric_name"))
+            mean = (sum(Decimal(v) for v in values) / len(values)) if values else None
+            result[label] = {
+                "value": (format(mean.normalize(), "f") if mean is not None else ""),
+                "cell": cells[0] if cells else f"{ws.title}!{(r.get('repeat_cols') or ['G'])[0]}{i}",
+                "cells": cells, "values": values, "unit": unit, "metric_id": r.get("metric_id"),
+                "condition": r.get("condition", ""), "verdict": verdict,
+                "provisional": item.provisional or (item.verdict if reasons else ""),
+                "reasons": reasons + item.reasons, "checks": item.checks,
+            }
+        return result
+    finally:
+        book.close()
+
+
 def measurements(path: Path):
+    if path.suffix.lower() == ".xlsx":
+        meta = rdax_measurements(path)
+        if meta is not None:
+            # compare() 는 단일 값만 다룬다. 값이 없는 항목(수식 혼입 등)은 비교 후보에서 뺀다.
+            return {k: v for k, v in meta.items() if v["value"]}
     sheet, rows = first_rows(path)
     if len(rows) < 2 or (len(rows) > 2 and any(v not in (None, "") for v in rows[2])):
         return {}

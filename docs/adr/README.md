@@ -24,6 +24,11 @@
 | [022 능동형 코파일럿 3계층 (화면 맥락 · 결정론 순위 · 개인 PC 판단)](022-proactive-copilot.md) | 시험 적용 |
 | [023 검색 융합 · 제안 랭커 감쇠 · 즉시 실행 DAG 스케줄링](023-ranking-retrieval-dag-scheduling.md) | 시험 적용 |
 | [024 고객 약속 추적 · 후속 업무 판단 · 중복 방지](024-commitment-copilot.md) | 시험 적용 (기본 shadow) |
+| [025 업무 관계 그래프: 협업 · 구매 · HW/FW 선행 조건 판단](025-handoff-dependencies.md) | 시험 적용 (기본 shadow) |
+| [026 개인별 개입 시점 · 유용성 추정 · 개인 기억 삭제](026-personal-timing.md) | 시험 적용 (기본 켬, 약속 카드는 shadow) |
+| [027 코어 PR 1 오류 차단 · 판정기](027-core-pr1-verdicts.md) | 시험 적용 (기본 켬, 예시는 demo_mode 한정) |
+| [028 공통 설계 IR · 팀장 전용 사내 기준 자료실 · FTS5 하이브리드 검색](028-core-pr2-ir-vault-rag.md) | 시험 적용 |
+| [029 하이퍼그래프 ERC · 오픈 툴체인 관리자 · GD32F310 검증 · IAR/ARM GCC 이중 .hex](029-core-pr3-erc-toolchain-hex.md) | 시험 적용 |
 | [031 토큰 예산 맥락 패커 · 실행 캐시 · 2-Strike 차단](031-core-pr5-context-packer.md) | 시험 적용 (기본 on) |
 
 새 기록에는 결정, 배경, 대안, 영향과 재검토 조건을 포함한다. [공동 개발 기준서](../../PROJECT_CONTEXT.md)
