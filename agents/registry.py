@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 
+from core.fts_index import EVIDENCE_NOTICE, wrap_evidence
 from core.versions import CURRENT
 from core.blackboard import Blackboard, safe_name
 from core.config import Provider, Settings
@@ -410,10 +411,14 @@ class AgentRunner:
             if visual_block:
                 parts.append(visual_block)
         if knowledge:
-            parts.append("<knowledge>\n지식창고에서 찾은 관련 자료다. 인용할 때는 [파일명 p.페이지] 로 출처를 밝혀라.\n" + "\n".join(
+            # 코어 PR 2 (K03): 근거 청크는 data_only 로 격리하고 문서 안 지시 · 태그를 이스케이프한다
+            parts.append("<knowledge>\n지식창고에서 찾은 관련 자료다. 인용할 때는 [파일명 p.페이지] 로 출처를 밝혀라.\n"
+                         + EVIDENCE_NOTICE + "\n" + "\n".join(
                 f"- [{k.get('source_file')} p.{k.get('page_no')}] ({k.get('tier')}, score {k.get('score')})\n"
-                f"{str(k.get('text', ''))[:_KNOWLEDGE_CHARS]}"
-                for k in knowledge
+                + wrap_evidence(str(k.get('text', ''))[:_KNOWLEDGE_CHARS], source=str(k.get('source_file') or ''),
+                                page=k.get('page_no', ''),
+                                extra_attrs={"part_match": k.get("part_match_level") or ""})
+                for k in knowledge if k.get("tier") != "vault"
             ) + "\n</knowledge>")
         if web:
             block = self.web_block(web)
@@ -679,20 +684,34 @@ class AgentRunner:
         sections: list[str] = ["## 공학 시각화 · 시뮬레이션 · 실험 셋팅 패키지 (Engine 2.4)"]
         generated_files: list[str] = []
 
+        from core.physics_models import domain_of_topology
+
+        domain = domain_of_topology(output.schematic_spec.topology) if output.schematic_spec is not None else ""
         if output.schematic_spec is not None:
             try:
                 svg_path = out_dir / f"{artifact_id}_schematic.svg"
                 png_path = fig_dir / f"{artifact_id}_schematic.png"
                 res = render_schematic_svg(output.schematic_spec, svg_path, png_path)
                 card.key_metrics["schematic_svg_path"] = res["svg_path"]
+                card.key_metrics["schematic_status"] = res["structure_status"]
                 generated_files.append(res["svg_path"])
                 sections.append(f"### 1. 벡터 회로도 · 블록도: {output.schematic_spec.title}")
+                if res["structure_status"] != "complete":
+                    sections.append("- 구조 상태: **" + {"partial": "부분 구조", "incomplete": "근거 부족"}[res["structure_status"]]
+                                    + "**. 필요 입력: " + "; ".join(res["needs"]))
                 if res.get("png_path"):
                     card.key_metrics["schematic_png_path"] = res["png_path"]
                     generated_files.append(res["png_path"])
                     sections.append(f"![{output.schematic_spec.title}]({Path(res['png_path']).name})")
                     sections.append(f"- 회로도 PNG (PPT/보고서 삽입용): `{res['png_path']}`")
                 sections.append(f"- 벡터 회로도 SVG (무손실 확대용): `{res['svg_path']}`")
+                for sh in res["sheets"][1:]:
+                    generated_files.append(sh["svg_path"])
+                    if sh["png_path"]:
+                        generated_files.append(sh["png_path"])
+                    sections.append(f"- 추가 시트 {sh['sheet']}: `{sh['svg_path']}`")
+                if res["off_sheet_connectors"]:
+                    sections.append(f"- 시트 경계 연결(Off-Sheet Connector) {len(res['off_sheet_connectors'])}건")
                 if self.ontology_sink is not None:
                     try:
                         self.ontology_sink(project_id, output.schematic_spec, artifact_id)
@@ -705,24 +724,36 @@ class AgentRunner:
             try:
                 plot_png = fig_dir / f"{artifact_id}_sim_plots.png"
                 sim_html = out_dir / f"{artifact_id}_simulator.html"
-                plot_res = render_simulation_plots_png(output.simulation_spec, plot_png)
-                render_interactive_simulator_html(output.simulation_spec, sim_html)
-                card.key_metrics["sim_plot_path"] = plot_res["png_path"]
-                card.key_metrics["simulator_html_path"] = str(sim_html)
-                kpi = plot_res.get("kpi", {})
-                if "eff_proposed_pct" in kpi:
-                    card.key_metrics["sim_efficiency_pct"] = kpi["eff_proposed_pct"]
-                generated_files.extend([plot_res["png_path"], str(sim_html)])
-                sections.append(f"### 2. 물리 시뮬레이션 그래프 및 대화형 웹 프로그램: {output.simulation_spec.title}")
-                sections.append(f"![{output.simulation_spec.title}]({plot_png.name})")
-                if kpi:
+                plot_res = render_simulation_plots_png(output.simulation_spec, plot_png, domain=domain)
+                sections.append(f"### 2. 물리 시뮬레이션: {output.simulation_spec.title}")
+                card.key_metrics["sim_status"] = plot_res["status"]
+                if plot_res["status"] != "generated":
+                    missing = ", ".join(plot_res.get("missing_inputs") or []) or "없음"
                     sections.append(
-                        f"- 기준점 시뮬레이션 요약: 제안 효율 **{kpi.get('eff_proposed_pct')}%** "
-                        f"(비교군 {kpi.get('eff_baseline_pct')}%), 총 소자 손실 **{kpi.get('loss_proposed_w')}W**, "
-                        f"예상 접합부 온도 **{kpi.get('tj_proposed_c')}°C**, 드레인 피크 **{kpi.get('vds_peak_proposed_v')}V**"
+                        "- 시뮬레이션 미생성: 등록 물리 모델 조건을 충족하지 않는다. "
+                        f"누락 입력: {missing}. 사유: {'; '.join(plot_res.get('reasons') or [])}"
                     )
-                sections.append(f"- 대화형 웹 시뮬레이터 (브라우저 슬라이더 조작): `{sim_html}`")
-                sections.append(f"- 4분할 비교 그래프 PNG: `{plot_png}`")
+                else:
+                    card.key_metrics["sim_plot_path"] = plot_res["png_path"]
+                    card.key_metrics["sim_model_id"] = plot_res["model_id"]
+                    card.key_metrics["sim_figure_kind"] = plot_res["figure_kind"]
+                    generated_files.append(plot_res["png_path"])
+                    sections.append(f"![{output.simulation_spec.title}]({plot_png.name})")
+                    sections.append(f"- 모델: `{plot_res['model_id']}` · 그림 종류: {plot_res['figure_kind']}")
+                    kpi = plot_res.get("kpi", {})
+                    if "eff_proposed_pct" in kpi:
+                        card.key_metrics["sim_efficiency_pct"] = kpi["eff_proposed_pct"]
+                        sections.append(
+                            f"- 기준점 계산 요약: 제안 효율 **{kpi.get('eff_proposed_pct')}%** "
+                            f"(비교군 {kpi.get('eff_baseline_pct')}%, 비교군 소자값은 모델 가정값), 총 소자 손실 **{kpi.get('loss_proposed_w')}W**, "
+                            f"예상 접합부 온도 **{kpi.get('tj_proposed_c')}°C**, 드레인 피크 **{kpi.get('vds_peak_proposed_v')}V**"
+                        )
+                    if plot_res["model_id"] == "MODEL_RF_GAN_HB_V1":
+                        render_interactive_simulator_html(output.simulation_spec, sim_html)
+                        card.key_metrics["simulator_html_path"] = str(sim_html)
+                        generated_files.append(str(sim_html))
+                        sections.append(f"- 대화형 웹 시뮬레이터 (브라우저 슬라이더 조작): `{sim_html}`")
+                    sections.append(f"- 비교 그래프 PNG: `{plot_png}`")
             except Exception as exc:  # noqa: BLE001
                 log.warning("시뮬레이션 그래프/웹앱 생성 실패(%s): %s", agent_id, exc, exc_info=True)
 
@@ -737,6 +768,8 @@ class AgentRunner:
                     f"- 실험 셋팅 및 자동 PASS/FAIL 판정 엑셀 ({lab_res['equipment_count']}개 장비 셋팅 · "
                     f"{lab_res['measurement_count']}개 측정 항목): `{lab_xlsx}`"
                 )
+                if not lab_res.get("limits_approved"):
+                    sections.append("- 판정 기준 미승인: 실측 업로드 시 서버 판정은 INDETERMINATE 로 표기된다(승인 후 확정).")
             except Exception as exc:  # noqa: BLE001
                 log.warning("실험환경 셋팅 엑셀 생성 실패(%s): %s", agent_id, exc, exc_info=True)
 
