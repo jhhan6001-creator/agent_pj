@@ -1722,16 +1722,48 @@ class MockLLMClient:
                     ],
                 ),
                 "simulation_spec": s.SimulationSpecLLM(
+                    sim_kind="thermal_transient",
+                    title="[MOCK] 전원단 1단 Foster 열 과도 응답",
+                    max_temp_c=42.0,
+                    parameters=[
+                        s.SimulationParamLLM(key="p_w", label="소자 손실 P", unit="W", min_val=0.1, max_val=10.0, default_val=0.8, step=0.1),
+                        s.SimulationParamLLM(key="rth_cw", label="열저항 R_th", unit="°C/W", min_val=1.0, max_val=40.0, default_val=12.0, step=0.5),
+                        s.SimulationParamLLM(key="tau_s", label="열 시정수 τ", unit="s", min_val=5.0, max_val=600.0, default_val=60.0, step=5.0),
+                        s.SimulationParamLLM(key="t_amb_c", label="주변 온도", unit="°C", min_val=0.0, max_val=45.0, default_val=25.0, step=1.0),
+                        s.SimulationParamLLM(key="duration_s", label="관찰 시간", unit="s", min_val=10.0, max_val=3600.0, default_val=600.0, step=10.0),
+                    ],
+                ) if not is_gan else s.SimulationSpecLLM(
                     sim_kind="rf_power_amp",
                     title=f"{part_no} GaN Half-Bridge vs 기존 Class-E 증폭기 파형·손실·열 시뮬레이터",
                     proposed_label=f"제안 {part_no} GaN",
                     baseline_label="기존 Si Class-E",
                     target_efficiency_pct=88.0,
                     max_temp_c=42.0,
+                    # 마스터 PR 1(H03): 시뮬레이션은 명시 파라미터로만 생성한다. [MOCK] 합성 예시 값이다.
+                    parameters=[
+                        s.SimulationParamLLM(key="f_mhz", label="스위칭 주파수 f_sw", unit="MHz", min_val=0.4, max_val=4.0, default_val=1.0, step=0.1),
+                        s.SimulationParamLLM(key="vdd_v", label="버스 전압 V_bus", unit="V", min_val=12.0, max_val=36.0, default_val=24.0, step=1.0),
+                        s.SimulationParamLLM(key="pout_w", label="RF 출력 전력 P_out", unit="W", min_val=4.0, max_val=30.0, default_val=15.0, step=0.5),
+                        s.SimulationParamLLM(key="rload_ohm", label="부하 R_load", unit="Ω", min_val=25.0, max_val=150.0, default_val=50.0, step=5.0),
+                        s.SimulationParamLLM(key="rds_mohm", label="GaN R_ds(on)", unit="mΩ", min_val=5.0, max_val=80.0, default_val=15.0, step=1.0),
+                        s.SimulationParamLLM(key="coss_pf", label="출력 커패시턴스 C_oss", unit="pF", min_val=30.0, max_val=400.0, default_val=120.0, step=10.0),
+                        s.SimulationParamLLM(key="deadtime_ns", label="데드타임 t_dead", unit="ns", min_val=4.0, max_val=40.0, default_val=12.0, step=1.0),
+                        s.SimulationParamLLM(key="rth_cw", label="열저항 R_th(j-a)", unit="°C/W", min_val=4.0, max_val=25.0, default_val=9.0, step=0.5),
+                        s.SimulationParamLLM(key="qg_nc", label="게이트 전하 Q_g", unit="nC", min_val=0.5, max_val=20.0, default_val=1.7, step=0.1),
+                    ],
                 ),
                 "lab_setup_spec": s.LabSetupSpecLLM(
                     title=f"{part_no} GaN RF 증폭기 벤치탑 실험 셋팅 및 실측 자동판정 시트",
                     objective=f"{part_no} 기반 하프브리지 증폭기의 ZVS 파형, 전력 효율(≥88%), 5분 구동 시 팬텀 온도(≤42.5°C)를 실측 검증한다.",
+                    equipment_setup=[
+                        s.LabEquipmentItemLLM(channel_or_tool="OSC CH1 (고전압 차동 프로브)", measurement_point="TP1 Low-side FET V_ds", setting="10V/div, BW 200MHz"),
+                        s.LabEquipmentItemLLM(channel_or_tool="DC Power Supply", measurement_point="V_bus 입력 단자", setting="24.0V / 전류 제한 1.5A"),
+                    ],
+                    measurements=[
+                        s.LabMetricRowLLM(test_id="EXP-01", condition="Vbus=24V, fsw=1.0MHz, Rload=50Ω, Pout=15W", metric_name="시스템 전력 변환 효율", unit="%", min_limit=88.0),
+                        s.LabMetricRowLLM(test_id="EXP-02", condition="Vbus=24V, fsw=1.0MHz, Rload=50Ω", metric_name="드레인 전압 피크 V_ds(pk)", unit="V", max_limit=32.0),
+                        s.LabMetricRowLLM(test_id="EXP-05", condition="팬텀 5분 구동", metric_name="팬텀 표피 유지 온도", unit="°C", min_limit=40.0, max_limit=42.5),
+                    ],
                 ),
             }
         return s.AgentOutputLLM(

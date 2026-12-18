@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import html
+import hashlib
 import json
 import logging
 import math
@@ -154,75 +155,140 @@ def _symbol_svg(kind: str, cx: float, cy: float, stroke: str) -> str:
     )
 
 
-def _normalize_schematic_spec(spec: SchematicSpecLLM) -> tuple[list[SchematicNodeLLM], list[SchematicEdgeLLM], list[SchematicProbeLLM]]:
-    nodes = list(spec.nodes)[:10]
-    if not nodes:
-        nodes = list(_DEFAULT_TOPOLOGY_NODES.get(spec.topology, _DEFAULT_TOPOLOGY_NODES["gan_half_bridge"]))
-    id_set = {n.node_id for n in nodes}
-    edges = [e for e in spec.connections if e.from_id in id_set and e.to_id in id_set]
-    if not edges and len(nodes) >= 2:
-        fb_nodes = [n for n in nodes if n.kind == "sensor"]
-        main_nodes = [n for n in nodes if n.kind != "sensor"] or nodes
-        for a, b in zip(main_nodes, main_nodes[1:]):
-            edges.append(SchematicEdgeLLM(from_id=a.node_id, to_id=b.node_id, signal_label=""))
-        if fb_nodes and main_nodes:
-            mcu = next((n for n in main_nodes if n.kind in ("mcu", "driver")), main_nodes[0])
-            edges.append(SchematicEdgeLLM(from_id=main_nodes[-1].node_id, to_id=fb_nodes[0].node_id,
-                                          signal_label="Sense", is_feedback=True))
-            edges.append(SchematicEdgeLLM(from_id=fb_nodes[0].node_id, to_id=mcu.node_id,
-                                          signal_label="Closed-Loop FB", is_feedback=True))
-    probes = [p for p in spec.probe_points if p.node_id in id_set]
-    if not probes and nodes:
-        fet = next((n for n in nodes if n.kind in ("fet_gan", "fet_si")), nodes[min(1, len(nodes) - 1)])
-        load = nodes[-1]
-        probes = [
-            SchematicProbeLLM(node_id=fet.node_id, channel="CH1 V_ds / CH2 V_gs", target_range="ZVS Switching"),
-            SchematicProbeLLM(node_id=load.node_id, channel="CH3 I_rf / NTC T_skin", target_range="≤ 42.0°C"),
-        ]
+SHEET_MAX_NODES = 12
+
+
+def _normalize_schematic_spec(spec: SchematicSpecLLM, *, demo_mode: bool = False
+                              ) -> tuple[list[SchematicNodeLLM], list[SchematicEdgeLLM], list[SchematicProbeLLM]]:
+    """입력 노드 · 연결 · 프로브를 손실 없이 정리한다(H01 · H02).
+
+    노드 수 절단, 기본 토폴로지 부품 치환, 합성 체인 연결, 기본 프로브 · 안전값 삽입을 하지 않는다.
+    예시 회로는 `demo_mode=True` 일 때만 채운다. 끝점이 없는 연결은 여기서 버리지 않고
+    `schematic_diagnostics` 가 별도로 보고한다."""
+    nodes: list[SchematicNodeLLM] = []
+    seen: set[str] = set()
+    for n in spec.nodes:
+        if n.node_id in seen:
+            continue
+        seen.add(n.node_id)
+        nodes.append(n)
+    edges = list(spec.connections)
+    probes = list(spec.probe_points)
+    if demo_mode:
+        if not nodes:
+            nodes = list(_DEFAULT_TOPOLOGY_NODES.get(spec.topology, _DEFAULT_TOPOLOGY_NODES["gan_half_bridge"]))
+            seen = {n.node_id for n in nodes}
+        if not edges and len(nodes) >= 2:
+            main_nodes = [n for n in nodes if n.kind != "sensor"] or nodes
+            edges = [SchematicEdgeLLM(from_id=a.node_id, to_id=b.node_id, signal_label="(예시)")
+                     for a, b in zip(main_nodes, main_nodes[1:])]
     return nodes, edges, probes
 
 
-def render_schematic_svg(spec: SchematicSpecLLM, out_svg: Path, out_png: Optional[Path] = None) -> dict[str, str]:
-    """구조화 `SchematicSpecLLM` 을 고해상도 벡터 회로도·블록도 `.svg` 및 `.png` 로 렌더링한다."""
-    nodes, edges, probes = _normalize_schematic_spec(spec)
-    main_nodes = [n for n in nodes if n.kind != "sensor"] or nodes
-    fb_nodes = [n for n in nodes if n.kind == "sensor" and n not in main_nodes]
+def schematic_diagnostics(spec: SchematicSpecLLM, *, demo_mode: bool = False) -> dict[str, Any]:
+    """구조 완결성 판단. 근거 부족이면 그림을 꾸미지 않고 필요한 입력을 목록으로 돌려준다."""
+    nodes, edges, probes = _normalize_schematic_spec(spec, demo_mode=demo_mode)
+    ids = {n.node_id for n in nodes}
+    good = [e for e in edges if e.from_id in ids and e.to_id in ids]
+    dangling = [{"from_id": e.from_id, "to_id": e.to_id, "signal_label": e.signal_label}
+                for e in edges if e.from_id not in ids or e.to_id not in ids]
+    dangling_probes = [p.node_id for p in probes if p.node_id not in ids]
+    touched = {e.from_id for e in good} | {e.to_id for e in good}
+    isolated = [n.node_id for n in nodes if n.node_id not in touched] if len(nodes) >= 2 else []
+    needs: list[str] = []
+    if not nodes:
+        needs.append("회로 노드(부품 · 기능 블록) 목록이 제공되지 않았다")
+    if nodes and len(nodes) >= 2 and not good:
+        needs.append("노드 간 연결(넷) 정보가 제공되지 않았다")
+    if isolated and good:
+        needs.append(f"연결 정보가 없는 노드 {len(isolated)}개: {', '.join(isolated[:8])}" + (" …" if len(isolated) > 8 else ""))
+    if dangling:
+        needs.append(f"끝점 노드가 없는 연결 {len(dangling)}건: "
+                     + ", ".join(f"{d['from_id']}→{d['to_id']}" for d in dangling[:6]))
+    if dangling_probes:
+        needs.append(f"존재하지 않는 노드를 가리키는 프로브 {len(dangling_probes)}건: {', '.join(dangling_probes[:6])}")
+    if not nodes or (len(nodes) >= 2 and not good):
+        status = "incomplete"
+    elif needs:
+        status = "partial"
+    else:
+        status = "complete"
+    return {"nodes": nodes, "edges": good, "probes": [p for p in probes if p.node_id in ids],
+            "dangling_edges": dangling, "dangling_probes": dangling_probes, "isolated_nodes": isolated,
+            "structure_status": status, "needs": needs, "demo_mode": demo_mode}
 
-    cols = min(max(len(main_nodes), 2), 4)
-    rows_main = math.ceil(len(main_nodes) / cols)
-    card_w, card_h = 225, 132
-    gap_x, gap_y = 58, 66
-    pad_x = 56
-    top_y = 112
 
-    total_rows = rows_main + (1 if fb_nodes else 0)
+def sugiyama_layout(node_ids: list[str], edges: list[tuple[str, str]]) -> dict[str, tuple[int, int]]:
+    """계층(layer) · 계층 내 순서(pos) 배치.
+
+    순환은 입력 순서대로 엣지를 넣으며 순환을 만드는 엣지만 계층 계산에서 제외해 끊는다(그림에는 남는다).
+    `nx.topological_generations` 로 좌→우 계층을 정하고 2-pass barycenter 로 교차를 줄인다."""
+    import networkx as nx
+
+    dag = nx.DiGraph()
+    dag.add_nodes_from(node_ids)
+    for u, v in edges:
+        if u == v or dag.has_edge(u, v):
+            continue
+        if nx.has_path(dag, v, u):
+            continue  # 피드백(역방향) 엣지: 계층 계산에서만 제외
+        dag.add_edge(u, v)
+    layers = [list(g) for g in nx.topological_generations(dag)]
+    order = {n: i for i, n in enumerate(node_ids)}
+    layers = [sorted(g, key=order.get) for g in layers]
+    layer_of = {n: li for li, g in enumerate(layers) for n in g}
+    und = dag.to_undirected()
+
+    def sweep(rng: range, ref_step: int) -> None:
+        for li in rng:
+            ref = li + ref_step
+            if not (0 <= ref < len(layers)):
+                continue
+            pos_ref = {n: i for i, n in enumerate(layers[ref])}
+
+            def bary(n: str, cur: int) -> float:
+                nb = [pos_ref[m] for m in und.neighbors(n) if m in pos_ref]
+                return sum(nb) / len(nb) if nb else float(cur)
+
+            layers[li] = sorted(layers[li], key=lambda n: (bary(n, layers[li].index(n)), order[n]))
+
+    sweep(range(1, len(layers)), -1)            # 하향 패스
+    sweep(range(len(layers) - 2, -1, -1), +1)   # 상향 패스
+    return {n: (layer_of[n], i) for li, g in enumerate(layers) for i, n in enumerate(g)}
+
+
+def _split_sheets(node_ids: list[str], layout: dict[str, tuple[int, int]], limit: int = SHEET_MAX_NODES) -> list[list[str]]:
+    ordered = sorted(node_ids, key=lambda n: (layout[n][0], layout[n][1]))
+    return [ordered[i:i + limit] for i in range(0, len(ordered), limit)] or [[]]
+
+
+def _render_sheet_svg(spec: SchematicSpecLLM, diag: dict[str, Any], sheet_nodes: list[str], sheet_no: int,
+                      sheet_total: int, node_sheet: dict[str, int], connectors: list[dict[str, Any]]) -> str:
+    nodes = [n for n in diag["nodes"] if n.node_id in set(sheet_nodes)]
+    by_id = {n.node_id: n for n in diag["nodes"]}
+    edges_local = [e for e in diag["edges"] if node_sheet.get(e.from_id) == sheet_no and node_sheet.get(e.to_id) == sheet_no]
+    layout = sugiyama_layout([n.node_id for n in nodes], [(e.from_id, e.to_id) for e in edges_local])
+    card_w, card_h, gap_x, gap_y, pad_x, top_y = 210, 124, 96, 46, 56, 120
+    n_layers = max([l for l, _ in layout.values()], default=0) + 1
+    n_rows = max([p for _, p in layout.values()], default=0) + 1
+    outs = [c for c in connectors if c["from_sheet"] == sheet_no]
+    ins = [c for c in connectors if c["to_sheet"] == sheet_no]
+    conn_w = 190 if (outs or ins) else 0
     notes = [n.strip() for n in spec.design_notes if n.strip()][:3]
     if spec.replaced_baseline.strip():
         notes.insert(0, f"교체·개선 기준: {spec.replaced_baseline.strip()} → {spec.topology.upper()}")
-
-    width = max(1080, pad_x * 2 + cols * card_w + (cols - 1) * gap_x)
-    height = top_y + total_rows * card_h + max(0, total_rows - 1) * gap_y + 120 + len(notes) * 20
-
-    coords: dict[str, tuple[float, float]] = {}
-    for idx, node in enumerate(main_nodes):
-        r = idx // cols
-        c = idx % cols
-        # 2행 이상일 때 뱀 모양(serpentine) 배치로 배선이 꼬이지 않게 함
-        col_pos = (cols - 1 - c) if (r % 2 == 1) else c
-        x = pad_x + col_pos * (card_w + gap_x)
-        y = top_y + r * (card_h + gap_y)
-        coords[node.node_id] = (x, y)
-
-    if fb_nodes:
-        fb_y = top_y + rows_main * (card_h + gap_y)
-        start_x = width / 2 - (len(fb_nodes) * card_w + (len(fb_nodes) - 1) * gap_x) / 2
-        for idx, node in enumerate(fb_nodes):
-            coords[node.node_id] = (start_x + idx * (card_w + gap_x), fb_y)
-
-    probe_by_node: dict[str, list[SchematicProbeLLM]] = {}
-    for p in probes:
-        probe_by_node.setdefault(p.node_id, []).append(p)
-
+    needs = diag["needs"] if sheet_no == 1 else []
+    width = max(1080, pad_x * 2 + conn_w * 2 + n_layers * card_w + (n_layers - 1) * gap_x)
+    body_h = n_rows * card_h + (n_rows - 1) * gap_y if nodes else 140
+    back_channel = 46 if any(layout[e.to_id][0] <= layout[e.from_id][0] for e in edges_local) else 0
+    height = top_y + body_h + back_channel + 60 + (len(notes) + len(needs)) * 20 + 40
+    x0 = pad_x + conn_w
+    coords = {nid: (x0 + l * (card_w + gap_x), top_y + p * (card_h + gap_y)) for nid, (l, p) in layout.items()}
+    status = diag["structure_status"]
+    badge = {"complete": ("#166534", "구조 완결"), "partial": ("#92400e", "부분 구조: 입력 보완 필요"),
+             "incomplete": ("#991b1b", "근거 부족: 회로 미완성")}[status]
+    sheet_txt = f" · Sheet {sheet_no}/{sheet_total}" if sheet_total > 1 else ""
+    demo_txt = " · DEMO 예시" if diag["demo_mode"] else ""
     svg: list[str] = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" '
         f'style="font-family:\'{FONT_KR}\',\'Noto Sans CJK KR\',\'Segoe UI\',sans-serif;background:#ffffff">',
@@ -238,123 +304,164 @@ def render_schematic_svg(spec: SchematicSpecLLM, out_svg: Path, out_png: Optiona
         "  </pattern>",
         "</defs>",
         f'<rect x="0" y="0" width="{width}" height="{height}" fill="url(#grid)"/>',
-        # 상단 타이틀 바
         f'<rect x="24" y="20" width="{width - 48}" height="64" rx="10" fill="#0f172a"/>',
         f'<text x="44" y="48" font-size="18" font-weight="700" fill="#f8fafc">{_esc(spec.title)}</text>',
-        f'<text x="44" y="70" font-size="12" fill="#94a3b8">RD-AX Engine 2.4 Schematic Blueprint · Topology: {_esc(spec.topology.upper())}</text>',
+        f'<text x="44" y="70" font-size="12" fill="#94a3b8">RD-AX Schematic · Topology: {_esc(spec.topology.upper())}{sheet_txt}{demo_txt}'
+        f' · 노드 {len(diag["nodes"])} · 연결 {len(diag["edges"])}</text>',
+        f'<rect x="{width - 300}" y="34" width="250" height="26" rx="13" fill="{badge[0]}"/>',
+        f'<text x="{width - 175}" y="52" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">{badge[1]}</text>',
     ]
+    if not nodes:
+        svg.append(f'<rect x="{pad_x}" y="{top_y}" width="{width - pad_x * 2}" height="{body_h}" rx="10" '
+                   f'fill="#fef2f2" stroke="#fca5a5" stroke-dasharray="6,4"/>')
+        svg.append(f'<text x="{width / 2}" y="{top_y + 62}" text-anchor="middle" font-size="15" font-weight="700" '
+                   f'fill="#991b1b">근거 부족: 회로 노드가 제공되지 않아 회로도를 생성하지 않았다</text>')
+        svg.append(f'<text x="{width / 2}" y="{top_y + 88}" text-anchor="middle" font-size="12" fill="#7f1d1d">'
+                   f'부품 · 기능 블록 · 연결(넷) 정보를 입력하면 다시 그린다</text>')
 
-    # 배선 (Edges)
-    for edge in edges:
-        if edge.from_id not in coords or edge.to_id not in coords:
-            continue
-        x1, y1 = coords[edge.from_id]
-        x2, y2 = coords[edge.to_id]
-        c1x, c1y = x1 + card_w / 2, y1 + card_h / 2
-        c2x, c2y = x2 + card_w / 2, y2 + card_h / 2
+    for e in edges_local:
+        (l1, _), (l2, _) = layout[e.from_id], layout[e.to_id]
+        x1, y1 = coords[e.from_id]
+        x2, y2 = coords[e.to_id]
+        color = "#16a34a" if e.is_feedback else "#334155"
+        dash = ' stroke-dasharray="6,4"' if e.is_feedback else ""
+        marker = "url(#arrow-fb)" if e.is_feedback else "url(#arrow)"
+        if l2 > l1:
+            sx, sy, ex, ey = x1 + card_w, y1 + card_h / 2, x2, y2 + card_h / 2
+            mx = sx + gap_x / 2
+            d = f"M {sx:.1f} {sy:.1f} L {mx:.1f} {sy:.1f} L {mx:.1f} {ey:.1f} L {ex:.1f} {ey:.1f}"
+            lx, ly = mx, min(sy, ey) - 6
+        else:  # 역방향(피드백) 또는 같은 계층: 하단 채널로 우회
+            cy = top_y + body_h + 22
+            sx, sy, ex, ey = x1 + card_w / 2, y1 + card_h, x2 + card_w / 2 + 14, y2 + card_h
+            d = f"M {sx:.1f} {sy:.1f} L {sx:.1f} {cy:.1f} L {ex:.1f} {cy:.1f} L {ex:.1f} {ey:.1f}"
+            lx, ly = (sx + ex) / 2, cy - 5
+        svg.append(f'<path d="{d}" fill="none" stroke="{color}" stroke-width="2.0"{dash} marker-end="{marker}"/>')
+        if e.signal_label.strip():
+            svg.append(f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="middle" font-size="10.5" font-weight="600" '
+                       f'fill="{color}">{_esc(e.signal_label.strip()[:30])}</text>')
 
-        if abs(y1 - y2) < 15:
-            if x2 > x1:
-                sx, sy, ex, ey = x1 + card_w, c1y, x2, c2y
+    # 시트 경계 넷: 양방향 Off-Sheet Connector (원본 엣지 손실 0)
+    for side, items in (("out", outs), ("in", ins)):
+        for k, c in enumerate(items):
+            nid = c["from_id"] if side == "out" else c["to_id"]
+            other = by_id.get(c["to_id"] if side == "out" else c["from_id"])
+            x, y = coords[nid]
+            yy = y + card_h / 2 + (k % 3) * 12 - 12
+            if side == "out":
+                bx = width - pad_x - conn_w + 20
+                svg.append(f'<path d="M {x + card_w:.1f} {yy:.1f} L {bx:.1f} {yy:.1f}" stroke="#7c3aed" stroke-width="1.8" '
+                           f'fill="none" marker-end="url(#arrow)"/>')
+                label = f"→ Sheet {c['to_sheet']}: {other.label if other else c['to_id']}"
             else:
-                sx, sy, ex, ey = x1, c1y, x2 + card_w, c2y
-            path_d = f"M {sx:.1f} {sy:.1f} L {ex:.1f} {ey:.1f}"
-            lx, ly = (sx + ex) / 2, sy - 8
-        else:
-            sx, sy = c1x, (y1 + card_h if y2 > y1 else y1)
-            ex, ey = c2x, (y2 if y2 > y1 else y2 + card_h)
-            mid_y = (sy + ey) / 2
-            path_d = f"M {sx:.1f} {sy:.1f} L {sx:.1f} {mid_y:.1f} L {ex:.1f} {mid_y:.1f} L {ex:.1f} {ey:.1f}"
-            lx, ly = (sx + ex) / 2, mid_y - 6
+                bx = pad_x
+                svg.append(f'<path d="M {bx + conn_w - 20:.1f} {yy:.1f} L {x:.1f} {yy:.1f}" stroke="#7c3aed" stroke-width="1.8" '
+                           f'fill="none" marker-end="url(#arrow)"/>')
+                label = f"← Sheet {c['from_sheet']}: {other.label if other else c['from_id']}"
+            svg.append(f'<polygon points="{bx:.1f},{yy - 10:.1f} {bx + conn_w - 34:.1f},{yy - 10:.1f} {bx + conn_w - 20:.1f},{yy:.1f} '
+                       f'{bx + conn_w - 34:.1f},{yy + 10:.1f} {bx:.1f},{yy + 10:.1f}" fill="#f5f3ff" stroke="#7c3aed"/>')
+            svg.append(f'<text x="{bx + 6:.1f}" y="{yy + 4:.1f}" font-size="9.5" font-weight="700" fill="#5b21b6">'
+                       f'{_esc(label[:26])}</text>')
 
-        color = "#16a34a" if edge.is_feedback else "#334155"
-        dash = ' stroke-dasharray="6,4"' if edge.is_feedback else ""
-        marker = "url(#arrow-fb)" if edge.is_feedback else "url(#arrow)"
-        svg.append(
-            f'<path d="{path_d}" fill="none" stroke="{color}" stroke-width="2.2"{dash} marker-end="{marker}"/>'
-        )
-        if edge.signal_label.strip():
-            lbl = _esc(edge.signal_label.strip()[:30])
-            svg.append(
-                f'<text x="{lx:.1f}" y="{ly:.1f}" text-anchor="middle" font-size="10.5" font-weight="600" fill="{color}">{lbl}</text>'
-            )
-
-    # 공통 접지(GND) 레일
-    gnd_y = top_y + total_rows * card_h + max(0, total_rows - 1) * gap_y + 22
-    svg.append(f'<line x1="{pad_x}" y1="{gnd_y}" x2="{width - pad_x}" y2="{gnd_y}" stroke="#64748b" stroke-width="1.6" stroke-dasharray="4,3"/>')
-    gx = pad_x + 20
-    svg.append(
-        f'<line x1="{gx}" y1="{gnd_y}" x2="{gx}" y2="{gnd_y + 10}" stroke="#475569" stroke-width="1.8"/>'
-        f'<line x1="{gx - 10}" y1="{gnd_y + 10}" x2="{gx + 10}" y2="{gnd_y + 10}" stroke="#475569" stroke-width="1.8"/>'
-        f'<line x1="{gx - 6}" y1="{gnd_y + 14}" x2="{gx + 6}" y2="{gnd_y + 14}" stroke="#475569" stroke-width="1.8"/>'
-        f'<line x1="{gx - 2}" y1="{gnd_y + 18}" x2="{gx + 2}" y2="{gnd_y + 18}" stroke="#475569" stroke-width="1.8"/>'
-        f'<text x="{gx + 18}" y="{gnd_y + 14}" font-size="10.5" fill="#64748b">PGND / AGND Common Reference Rail (Kelvin Sense)</text>'
-    )
-
-    # 노드 카드 & 전기 심볼 & 오실로스코프 프로브 플래그
+    probe_by_node: dict[str, list[SchematicProbeLLM]] = {}
+    for p in diag["probes"]:
+        probe_by_node.setdefault(p.node_id, []).append(p)
     for node in nodes:
-        if node.node_id not in coords:
-            continue
         x, y = coords[node.node_id]
         bg, border = _KIND_COLORS.get(node.kind, _KIND_COLORS["block"])
-        svg.append(
-            f'<rect x="{x:.1f}" y="{y:.1f}" width="{card_w}" height="{card_h}" rx="10" '
-            f'fill="{bg}" stroke="{border}" stroke-width="2"/>'
-        )
+        isolated = node.node_id in diag["isolated_nodes"]
+        dash = ' stroke-dasharray="5,4"' if isolated else ""
+        svg.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{card_w}" height="{card_h}" rx="10" fill="{bg}" '
+                   f'stroke="{border}" stroke-width="2"{dash}/>')
         svg.append(_symbol_svg(node.kind, x + 28, y + 25, border))
-        part = f" [{node.part_number.strip()}]" if node.part_number.strip() else ""
-        svg.append(
-            f'<text x="{x + 62:.1f}" y="{y + 21:.1f}" font-size="12" font-weight="700" fill="#0f172a">'
-            f'{_esc(node.label[:22])}</text>'
-        )
-        if part:
-            svg.append(
-                f'<text x="{x + 62:.1f}" y="{y + 37:.1f}" font-size="11" font-weight="700" fill="{border}">'
-                f'{_esc(part.strip()[:24])}</text>'
-            )
-        svg.append(f'<line x1="{x + 12:.1f}" y1="{y + 48:.1f}" x2="{x + card_w - 12:.1f}" y2="{y + 48:.1f}" stroke="{border}" stroke-opacity="0.25"/>')
+        svg.append(f'<text x="{x + 60:.1f}" y="{y + 21:.1f}" font-size="12" font-weight="700" fill="#0f172a">'
+                   f'{_esc(node.label[:20])}</text>')
+        if node.part_number.strip():
+            svg.append(f'<text x="{x + 60:.1f}" y="{y + 37:.1f}" font-size="11" font-weight="700" fill="{border}">'
+                       f'{_esc(node.part_number.strip()[:22])}</text>')
+        svg.append(f'<line x1="{x + 12:.1f}" y1="{y + 48:.1f}" x2="{x + card_w - 12:.1f}" y2="{y + 48:.1f}" '
+                   f'stroke="{border}" stroke-opacity="0.25"/>')
         for pidx, param in enumerate(node.params[:3]):
-            svg.append(
-                f'<text x="{x + 14:.1f}" y="{y + 67 + pidx * 18:.1f}" font-size="10.8" fill="#1e293b">• {_esc(param[:30])}</text>'
-            )
-        # 프로브 배지
+            svg.append(f'<text x="{x + 14:.1f}" y="{y + 66 + pidx * 18:.1f}" font-size="10.8" fill="#1e293b">• '
+                       f'{_esc(param[:28])}</text>')
+        if isolated:
+            svg.append(f'<text x="{x + card_w - 10:.1f}" y="{y + card_h - 8:.1f}" text-anchor="end" font-size="9.5" '
+                       f'font-weight="700" fill="#b45309">? 연결 미확인</text>')
         plist = probe_by_node.get(node.node_id, [])
         if plist:
             p0 = plist[0]
             ptxt = f"TP: {p0.channel}" + (f" ({p0.target_range})" if p0.target_range else "")
-            svg.append(
-                f'<rect x="{x + 8:.1f}" y="{y - 13:.1f}" width="{min(card_w - 16, max(110, len(ptxt) * 6.5)):.1f}" '
-                f'height="18" rx="9" fill="#fef08a" stroke="#ca8a04" stroke-width="1.3"/>'
-                f'<text x="{x + 16:.1f}" y="{y - 1:.1f}" font-size="9.8" font-weight="700" fill="#854d0e">{_esc(ptxt[:32])}</text>'
-            )
+            svg.append(f'<rect x="{x + 8:.1f}" y="{y - 13:.1f}" width="{min(card_w - 16, max(110, len(ptxt) * 6.5)):.1f}" '
+                       f'height="18" rx="9" fill="#fef08a" stroke="#ca8a04" stroke-width="1.3"/>'
+                       f'<text x="{x + 16:.1f}" y="{y - 1:.1f}" font-size="9.8" font-weight="700" fill="#854d0e">'
+                       f'{_esc(ptxt[:32])}</text>')
 
-    # 하단 설계 노트 박스
-    if notes:
-        ny = gnd_y + 28
-        nh = 24 + len(notes) * 19
+    ny = top_y + body_h + back_channel + 34
+    lines = [("▸ " + t, "#334155") for t in notes] + [("⚠ 필요 입력: " + t, "#991b1b") for t in needs]
+    if lines:
+        nh = 24 + len(lines) * 19
         svg.append(f'<rect x="{pad_x}" y="{ny}" width="{width - pad_x * 2}" height="{nh}" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>')
-        for idx, line in enumerate(notes):
-            svg.append(
-                f'<text x="{pad_x + 16}" y="{ny + 20 + idx * 19}" font-size="11" fill="#334155">▸ {_esc(line[:110])}</text>'
-            )
-
+        for idx, (line, color) in enumerate(lines):
+            svg.append(f'<text x="{pad_x + 16}" y="{ny + 20 + idx * 19}" font-size="11" fill="{color}">{_esc(line[:120])}</text>')
     svg.append("</svg>")
-    svg_text = "\n".join(svg)
-    out_svg.parent.mkdir(parents=True, exist_ok=True)
-    out_svg.write_text(svg_text, encoding="utf-8")
-    result = {"svg_path": str(out_svg)}
+    return "\n".join(svg)
 
-    if out_png is not None:
-        out_png.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            import pymupdf
 
-            with pymupdf.open(stream=svg_text.encode("utf-8"), filetype="svg") as doc:
-                pix = doc[0].get_pixmap(dpi=180, alpha=False)
-                pix.save(str(out_png))
-            result["png_path"] = str(out_png)
-        except Exception as exc:  # noqa: BLE001
-            log.warning("SVG → PNG 변환 실패(%s): %s", out_svg.name, exc)
+def _svg_to_png(svg_text: str, out_png: Path) -> str:
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        import pymupdf
+
+        with pymupdf.open(stream=svg_text.encode("utf-8"), filetype="svg") as doc:
+            pix = doc[0].get_pixmap(dpi=180, alpha=False)
+            pix.save(str(out_png))
+        return str(out_png)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("SVG → PNG 변환 실패(%s): %s", out_png.name, exc)
+        return ""
+
+
+def render_schematic_svg(spec: SchematicSpecLLM, out_svg: Path, out_png: Optional[Path] = None, *,
+                         demo_mode: bool = False) -> dict[str, Any]:
+    """구조화 `SchematicSpecLLM` 을 무손실 계층 배치(Sugiyama) 회로도 SVG/PNG 로 그린다.
+
+    노드가 12개를 넘으면 시트를 나누고 시트 경계 연결은 양쪽에 Off-Sheet Connector 로 남긴다.
+    근거가 부족하면 꾸미지 않고 structure_status · needs 로 보고한다."""
+    diag = schematic_diagnostics(spec, demo_mode=demo_mode)
+    ids = [n.node_id for n in diag["nodes"]]
+    layout = sugiyama_layout(ids, [(e.from_id, e.to_id) for e in diag["edges"]]) if ids else {}
+    sheets = _split_sheets(ids, layout) if ids else [[]]
+    node_sheet = {nid: si + 1 for si, group in enumerate(sheets) for nid in group}
+    connectors = [
+        {"from_id": e.from_id, "to_id": e.to_id, "signal_label": e.signal_label,
+         "from_sheet": node_sheet[e.from_id], "to_sheet": node_sheet[e.to_id]}
+        for e in diag["edges"] if node_sheet[e.from_id] != node_sheet[e.to_id]
+    ]
+    sheet_results: list[dict[str, Any]] = []
+    for si, group in enumerate(sheets, start=1):
+        svg_text = _render_sheet_svg(spec, diag, group, si, len(sheets), node_sheet, connectors)
+        svg_path = out_svg if si == 1 else out_svg.with_name(f"{out_svg.stem}_sheet{si}{out_svg.suffix}")
+        svg_path.parent.mkdir(parents=True, exist_ok=True)
+        svg_path.write_text(svg_text, encoding="utf-8")
+        png = ""
+        if out_png is not None:
+            png_path = out_png if si == 1 else out_png.with_name(f"{out_png.stem}_sheet{si}{out_png.suffix}")
+            png = _svg_to_png(svg_text, png_path)
+        sheet_results.append({"sheet": si, "svg_path": str(svg_path), "png_path": png, "node_ids": group})
+    result: dict[str, Any] = {
+        "svg_path": sheet_results[0]["svg_path"],
+        "structure_status": diag["structure_status"],
+        "needs": diag["needs"],
+        "node_count": len(ids),
+        "edge_count": len(diag["edges"]),
+        "dangling_edges": diag["dangling_edges"],
+        "isolated_nodes": diag["isolated_nodes"],
+        "sheets": sheet_results,
+        "off_sheet_connectors": connectors,
+        "figure_kind": "drawn_from_spec",
+    }
+    if sheet_results[0]["png_path"]:
+        result["png_path"] = sheet_results[0]["png_path"]
     return result
 
 
@@ -381,11 +488,13 @@ def _default_sim_params(kind: str) -> list[SimulationParamLLM]:
         SimulationParamLLM(key="coss_pf", label="출력 커패시턴스 C_oss", unit="pF", min_val=30.0, max_val=400.0, default_val=120.0, step=10.0),
         SimulationParamLLM(key="deadtime_ns", label="데드타임 t_dead", unit="ns", min_val=4.0, max_val=40.0, default_val=12.0, step=1.0),
         SimulationParamLLM(key="rth_cw", label="열저항 R_th(j-a)", unit="°C/W", min_val=4.0, max_val=25.0, default_val=9.0, step=0.5),
+        SimulationParamLLM(key="qg_nc", label="게이트 전하 Q_g", unit="nC", min_val=0.5, max_val=20.0, default_val=1.7, step=0.1),
     ]
 
 
-def _param_map(spec: SimulationSpecLLM) -> tuple[list[SimulationParamLLM], dict[str, float]]:
-    params = list(spec.parameters)[:10] if spec.parameters else _default_sim_params(spec.sim_kind)
+def _param_map(spec: SimulationSpecLLM, *, demo_mode: bool = False) -> tuple[list[SimulationParamLLM], dict[str, float]]:
+    """명시된 파라미터만 쓴다. 기본 RF 파라미터는 `demo_mode=True` 일 때만 채운다(H03)."""
+    params = list(spec.parameters) if spec.parameters else (_default_sim_params(spec.sim_kind) if demo_mode else [])
     defaults = {p.key: float(p.default_val) for p in params}
     return params, defaults
 
@@ -400,7 +509,7 @@ def evaluate_rf_physics(vals: dict[str, float]) -> dict[str, float]:
     coss_gan = vals.get("coss_pf", 120.0) * 1e-12
     dt_s = vals.get("deadtime_ns", 12.0) * 1e-9
     rth = max(1.0, vals.get("rth_cw", 9.0))
-    qg_gan = vals.get("qg_nc", 1.7) * 1e-9
+    qg_gan = vals["qg_nc"] * 1e-9
 
     irms = math.sqrt(pout / max(rload, 1.0)) * 1.45
     # 제안 GaN 손실 분해: 전도 + 잔류 스위칭(ZVS 미스매치 반영) + 게이트 구동 + 데드타임 역도통
@@ -448,12 +557,44 @@ def evaluate_rf_physics(vals: dict[str, float]) -> dict[str, float]:
     }
 
 
-def render_simulation_plots_png(spec: SimulationSpecLLM, out_png: Path) -> dict[str, Any]:
-    """2x2 공학 시뮬레이션 비교 그래프(파형 / 손실 분해 / 출력별 효율 곡선 / 온도 응답)를 고해상도 PNG 로 생성한다."""
+def render_simulation_plots_png(spec: SimulationSpecLLM, out_png: Path, *, domain: str = "",
+                                demo_mode: bool = False) -> dict[str, Any]:
+    """등록 모델(`core.physics_models`)로만 그림을 만든다(H03).
+
+    도메인 불일치 · 필수 입력 누락 · 미등록 sim_kind 이면 그림을 만들지 않고
+    `status="not_generated"` 와 누락 입력 목록을 돌려준다. 모든 그림에 figure_kind 를 표기한다."""
+    from .physics_models import MODEL_THERMAL_FOSTER_V1, GENERATED, resolve
+
+    params, _ = _param_map(spec, demo_mode=demo_mode)
+    res = resolve(spec.sim_kind, params, domain)
+    meta = {k: res.get(k) for k in ("status", "model_id", "figure_kind", "missing_inputs", "reasons", "domain")}
+    if res["status"] != GENERATED:
+        return {**meta, "png_path": "", "kpi": {}}
     _setup_mpl_fonts()
     import matplotlib.pyplot as plt
 
-    _params, vals = _param_map(spec)
+    vals = res["values"]
+    footer = f"figure_kind={res['figure_kind']} · model={res['model_id']}" + (" · DEMO 예시 입력" if demo_mode and not spec.parameters else "")
+    if res["model_id"] == MODEL_THERMAL_FOSTER_V1.model_id:
+        from .physics_models import thermal_foster_curve
+
+        curve = thermal_foster_curve(vals)
+        fig, ax = plt.subplots(figsize=(8.4, 4.8), dpi=180)
+        ax.plot(curve["t_s"], curve["temp_c"], color="#059669", linewidth=2.0, label="T(t) (1단 Foster)")
+        if "max_temp_c" in spec.model_fields_set:
+            ax.axhline(spec.max_temp_c, color="#dc2626", linestyle=":", linewidth=1.3, label=f"명시 상한 {spec.max_temp_c:.1f}°C")
+        ax.set_title(spec.title, fontsize=11, fontweight="bold")
+        ax.set_xlabel("시간 (s)")
+        ax.set_ylabel("온도 (°C)")
+        ax.grid(True, alpha=0.25)
+        ax.legend(fontsize=8.5)
+        fig.text(0.01, 0.01, footer, fontsize=7.5, color="#64748b")
+        fig.tight_layout(rect=(0, 0.03, 1, 1))
+        out_png.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(str(out_png), dpi=180)
+        plt.close(fig)
+        return {**meta, "png_path": str(out_png), "kpi": curve["kpi"]}
+
     kpi = evaluate_rf_physics(vals)
 
     fig, axes = plt.subplots(2, 2, figsize=(11.6, 7.6), dpi=180)
@@ -501,8 +642,9 @@ def render_simulation_plots_png(spec: SimulationSpecLLM, out_png: Path) -> dict[
         eff_base_curve.append(r["eff_baseline_pct"])
     ax2.plot(p_sweep, eff_prop_curve, marker="o", markersize=3.5, color="#2563eb", linewidth=2.1, label=spec.proposed_label)
     ax2.plot(p_sweep, eff_base_curve, marker="s", markersize=3.2, color="#dc2626", linewidth=1.6, linestyle="--", label=spec.baseline_label)
-    ax2.axhline(spec.target_efficiency_pct, color="#16a34a", linestyle=":", linewidth=1.3,
-                label=f"목표 효율 {spec.target_efficiency_pct:.0f}%")
+    if "target_efficiency_pct" in spec.model_fields_set:
+        ax2.axhline(spec.target_efficiency_pct, color="#16a34a", linestyle=":", linewidth=1.3,
+                    label=f"목표 효율 {spec.target_efficiency_pct:.0f}%")
     ax2.set_title("② 출력 전력(P_out)별 시스템 효율 비교", fontsize=10.5, fontweight="bold")
     ax2.set_xlabel("출력 전력 P_out (W)")
     ax2.set_ylabel("변환 효율 (%)")
@@ -525,34 +667,45 @@ def render_simulation_plots_png(spec: SimulationSpecLLM, out_png: Path) -> dict[
     ax3.grid(True, axis="y", alpha=0.25)
     ax3.legend(fontsize=8.5)
 
-    # (4) 소자 접합부 & 피부 표피 과도 온도 응답 (PID 안전 클램프 포함)
+    # (4) 소자 접합부 과도 온도 응답. 열 시정수(tau_s)가 명시되지 않으면 정상상태 값만 표기한다.
     ax4 = axes[1, 1]
-    t_sec = [i * 5 for i in range(61)]  # 0~300초 (5분)
-    tau_j = 38.0
-    tau_skin = 55.0
-    tj_curve = [25.0 + (kpi["tj_proposed_c"] - 25.0) * (1.0 - math.exp(-t / tau_j)) for t in t_sec]
-    tj_base_curve = [25.0 + (kpi["tj_baseline_c"] - 25.0) * (1.0 - math.exp(-t / tau_j)) for t in t_sec]
-    skin_curve = [min(spec.max_temp_c, 32.5 + (kpi["t_skin_steady_c"] - 32.5) * (1.0 - math.exp(-t / tau_skin))) for t in t_sec]
-    ax4.plot(t_sec, tj_curve, color="#059669", linewidth=2.0, label=f"{spec.proposed_label} 소자 T_j")
-    ax4.plot(t_sec, tj_base_curve, color="#ef4444", linewidth=1.5, linestyle="--", label=f"{spec.baseline_label} 소자 T_j")
-    ax4.plot(t_sec, skin_curve, color="#7c3aed", linewidth=2.0, label="피부 표피 (FW PID 제어)")
-    ax4.axhline(spec.max_temp_c, color="#dc2626", linestyle=":", linewidth=1.3, label=f"피부 안전 상한 {spec.max_temp_c:.1f}°C")
-    ax4.set_title("④ 5분 연속 구동 시 소자·피부 온도 곡선", fontsize=10.5, fontweight="bold")
-    ax4.set_xlabel("구동 시간 (초)")
+    if "tau_s" in vals:
+        tau_j = vals["tau_s"]
+        t_end = 5.0 * tau_j
+        t_sec = [t_end * i / 120 for i in range(121)]
+        tj_curve = [25.0 + (kpi["tj_proposed_c"] - 25.0) * (1.0 - math.exp(-t / tau_j)) for t in t_sec]
+        tj_base_curve = [25.0 + (kpi["tj_baseline_c"] - 25.0) * (1.0 - math.exp(-t / tau_j)) for t in t_sec]
+        ax4.plot(t_sec, tj_curve, color="#059669", linewidth=2.0, label=f"{spec.proposed_label} 소자 T_j")
+        ax4.plot(t_sec, tj_base_curve, color="#ef4444", linewidth=1.5, linestyle="--", label=f"{spec.baseline_label} 소자 T_j")
+        ax4.set_xlabel("구동 시간 (초)")
+        ax4.set_title("④ 소자 접합부 온도 과도 응답", fontsize=10.5, fontweight="bold")
+    else:
+        ax4.bar([spec.baseline_label, spec.proposed_label], [kpi["tj_baseline_c"], kpi["tj_proposed_c"]],
+                color=["#ef4444", "#059669"], width=0.45)
+        ax4.set_title("④ 정상상태 접합부 온도 (열 시정수 미입력: 과도 곡선 미생성)", fontsize=10.0, fontweight="bold")
+    if "max_temp_c" in spec.model_fields_set:
+        ax4.axhline(spec.max_temp_c, color="#dc2626", linestyle=":", linewidth=1.3, label=f"명시 상한 {spec.max_temp_c:.1f}°C")
     ax4.set_ylabel("온도 (°C)")
     ax4.grid(True, alpha=0.25)
-    ax4.legend(fontsize=8.0, loc="best")
+    if ax4.get_legend_handles_labels()[0]:
+        ax4.legend(fontsize=8.0, loc="best")
+    fig.text(0.01, 0.005, footer + " · 비교군(Si) 소자값은 모델 내부 가정값(R_ds 85mΩ, C_oss 360pF, Q_g 14nC)",
+             fontsize=7.2, color="#64748b")
 
-    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    fig.tight_layout(rect=(0, 0.02, 1, 0.95))
     out_png.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(str(out_png), dpi=180)
     plt.close(fig)
-    return {"png_path": str(out_png), "kpi": kpi}
+    return {**meta, "png_path": str(out_png), "kpi": kpi}
 
 
-def render_interactive_simulator_html(spec: SimulationSpecLLM, out_html: Path) -> Path:
-    """외부 CDN 없이 100% 오프라인·CSP 샌드박스 안에서 동작하는 대화형 공학 시뮬레이션 웹앱(.html) 생성."""
-    params, defaults = _param_map(spec)
+def render_interactive_simulator_html(spec: SimulationSpecLLM, out_html: Path, *, demo_mode: bool = False) -> Path:
+    """외부 CDN 없이 100% 오프라인·CSP 샌드박스 안에서 동작하는 대화형 공학 시뮬레이션 웹앱(.html) 생성.
+
+    RF 모델(MODEL_RF_GAN_HB_V1) 전용이다. 호출 측은 `render_simulation_plots_png` 가 generated 일 때만 부른다."""
+    params, defaults = _param_map(spec, demo_mode=demo_mode)
+    if not params:
+        raise ValueError("시뮬레이터 파라미터가 명시되지 않았다(demo_mode 아님)")
     cfg_json = json.dumps(
         {
             "title": spec.title,
@@ -926,15 +1079,32 @@ def _default_lab_spec(title: str = "벤치탑 검증 실험 셋팅 및 측정 �
     )
 
 
-def build_lab_setup_xlsx(spec: LabSetupSpecLLM, out_xlsx: Path) -> dict[str, Any]:
-    """실험 장비·프로브 연결표(시트1) + 노란색 입력칸에 실측값만 넣으면 평균·편차·PASS/FAIL 이 즉시 자동 계산되는 워크북(시트2) 생성."""
+LAB_SHEET = "2_측정값_입력_자동판정"
+META_SHEET = "_RDAX_META"
+META_SCHEMA = "rdax.lab.v1"
+DEFAULT_MIN_REPEATS = 3
+
+
+def lab_limit_sha256(rows: list[dict[str, Any]]) -> str:
+    """승인 기준 지문. 지표 · 단위 · 상하한 · 규칙 · 반복수 · 필수 여부만으로 만든다."""
+    keys = ("metric_id", "unit", "min", "max", "rule_type", "min_repeats", "required")
+    canon = [{k: r.get(k) for k in keys} for r in rows]
+    return hashlib.sha256(json.dumps(canon, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def build_lab_setup_xlsx(spec: LabSetupSpecLLM, out_xlsx: Path, *, demo_mode: bool = False,
+                         limits_approved: bool = False, board_rev: str = "", fw_hash: str = "") -> dict[str, Any]:
+    """실험 장비·프로브 연결표(시트1) + 실측 입력 시트(시트2) + 보호된 숨김 시트 `_RDAX_META`.
+
+    근거 없는 기본 장비 · 안전 기준 · 측정 항목은 넣지 않는다(`demo_mode=True` 일 때만 예시를 채운다).
+    시트2 수식은 화면 안내용이며, 최종 판정은 서버가 `_RDAX_META` 기준으로 원자료를 다시 계산한다."""
     from openpyxl import Workbook
     from openpyxl.chart import BarChart, Reference
     from openpyxl.formatting.rule import CellIsRule
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
 
-    base = _default_lab_spec(spec.title)
+    base = _default_lab_spec(spec.title) if demo_mode else LabSetupSpecLLM(title=spec.title, objective=spec.objective)
     equip = list(spec.equipment_setup) or base.equipment_setup
     cutoffs = [c for c in spec.safety_cutoffs if c.strip()] or base.safety_cutoffs
     rows = list(spec.measurements) or base.measurements
@@ -996,7 +1166,7 @@ def build_lab_setup_xlsx(spec: LabSetupSpecLLM, out_xlsx: Path) -> dict[str, Any
         ws1.column_dimensions[get_column_letter(c)].width = w
 
     # -------------------- 시트 2: 실측값 입력 & 자동 PASS/FAIL 판정
-    ws2 = wb.create_sheet("2_측정값_입력_자동판정")
+    ws2 = wb.create_sheet(LAB_SHEET)
     ws2["A1"] = f"{spec.title} — 실측 데이터 입력 시트"
     ws2["A1"].font = Font(name=FONT_KR, size=14, bold=True, color="0F172A")
     ws2["A2"] = "💡 노란색 셀(1차·2차·3차 실측값)에 숫자만 입력하면 평균, 표준편차, 목표 사양 대비 PASS/FAIL 판정이 자동으로 계산됩니다."
@@ -1004,14 +1174,19 @@ def build_lab_setup_xlsx(spec: LabSetupSpecLLM, out_xlsx: Path) -> dict[str, Any
 
     # 상단 요약 대시보드 (수식 자동 집계)
     first_row = 7
-    last_row = first_row + len(rows) - 1
+    last_row = first_row + max(len(rows), 1) - 1
+    judged = sum(1 for m in rows if m.min_limit is not None or m.max_limit is not None)
+    ws2["A3"] = ("승인 기준 적용" if limits_approved else
+                 "⚠ 판정 기준 미승인: 수식 결과는 참고용이며 서버 판정은 INDETERMINATE 입니다.")
+    ws2["A3"].font = Font(name=FONT_KR, size=10, bold=True, color="166534" if limits_approved else "991B1B")
     ws2["A4"], ws2["B4"] = "총 시험 항목", len(rows)
     ws2["C4"], ws2["D4"] = "PASS 항목 수", f'=COUNTIF(K{first_row}:K{last_row},"PASS")'
     ws2["E4"], ws2["F4"] = "FAIL 항목 수", f'=COUNTIF(K{first_row}:K{last_row},"FAIL")'
+    # 기존 오타(COUNTA(F:H)) 수정: 실측 입력칸은 G:I 이다. 기준 없는 항목 · 반복 부족이 남으면 ALL PASS 로 쓰지 않는다.
     ws2["G4"], ws2["H4"] = "전체 종합 판정", (
-        f'=IF(COUNTA(F{first_row}:H{last_row})=0,"실측값 입력 대기",'
+        f'=IF(COUNT(G{first_row}:I{last_row})=0,"실측값 입력 대기",'
         f'IF(COUNTIF(K{first_row}:K{last_row},"FAIL")>0,"FAIL (재조정 필요)",'
-        f'IF(COUNTIF(K{first_row}:K{last_row},"입력대기")>0,"진행중","ALL PASS")))'
+        f'IF(AND({judged}>0,COUNTIF(K{first_row}:K{last_row},"PASS")={judged}),"ALL PASS (서버 재판정 대상)","미판정")))'
     )
     for col_idx in range(1, 9):
         c = ws2.cell(row=4, column=col_idx)
@@ -1037,9 +1212,12 @@ def build_lab_setup_xlsx(spec: LabSetupSpecLLM, out_xlsx: Path) -> dict[str, Any
         # G, H, I 열이 1~3차 실측 입력칸, E=하한, F=상한, J=평균, K=판정, L=표준편차
         avg_formula = f'=IF(COUNT(G{idx}:I{idx})=0,"",ROUND(AVERAGE(G{idx}:I{idx}),3))'
         std_formula = f'=IF(COUNT(G{idx}:I{idx})<2,"",ROUND(STDEV.P(G{idx}:I{idx}),3))'
+        # 개별 표본 규칙: 모든 표본이 상하한 안에 있어야 PASS (평균만 보면 [2,3,7] vs 상한 5 가 통과한다)
         judge_formula = (
             f'=IF(COUNT(G{idx}:I{idx})=0,"입력대기",'
-            f'IF(AND(IF(E{idx}="",TRUE,J{idx}>=E{idx}),IF(F{idx}="",TRUE,J{idx}<=F{idx})),"PASS","FAIL"))'
+            f'IF(AND(E{idx}="",F{idx}=""),"기준없음",'
+            f'IF(OR(AND(E{idx}<>"",MIN(G{idx}:I{idx})<E{idx}),AND(F{idx}<>"",MAX(G{idx}:I{idx})>F{idx})),"FAIL",'
+            f'IF(COUNT(G{idx}:I{idx})<{DEFAULT_MIN_REPEATS},"반복부족","PASS"))))'
         )
         row_vals = [
             m.test_id,
@@ -1087,8 +1265,13 @@ def build_lab_setup_xlsx(spec: LabSetupSpecLLM, out_xlsx: Path) -> dict[str, Any
         ws2.column_dimensions[get_column_letter(c)].width = w
     ws2.freeze_panes = f"A{first_row}"
 
-    # 실측 평균 막대 차트 (숫자 입력 시 Excel 에서 즉시 그래프 갱신)
+    if not rows:
+        ws2.cell(row=first_row, column=1, value="측정 항목 근거 없음: 시험 지표와 기준을 입력한 뒤 다시 생성하십시오.").font = bold_font
+
+    # 실측 평균 막대 차트 + 상한(Max) 기준선 (숫자 입력 시 Excel 에서 즉시 그래프 갱신)
     try:
+        if not rows:
+            raise ValueError("측정 항목 없음")
         chart = BarChart()
         chart.title = "시험 항목별 실측 평균 vs 상한(Max)"
         chart.y_axis.title = "측정값"
@@ -1099,10 +1282,32 @@ def build_lab_setup_xlsx(spec: LabSetupSpecLLM, out_xlsx: Path) -> dict[str, Any
         cats_ref = Reference(ws2, min_col=3, min_row=first_row, max_row=last_row)
         chart.add_data(data_avg, titles_from_data=True)
         chart.set_categories(cats_ref)
+        from openpyxl.chart import LineChart
+
+        limit_line = LineChart()
+        limit_line.add_data(Reference(ws2, min_col=6, min_row=header_row, max_row=last_row), titles_from_data=True)
+        limit_line.set_categories(cats_ref)
+        chart += limit_line
         ws2.add_chart(chart, f"A{last_row + 3}")
     except Exception as exc:  # noqa: BLE001
         log.debug("실험 시트 차트 삽입 생략: %s", exc)
 
+    # 보호된 숨김 메타 시트: 재업로드 시 원본 셀 주소 · 기준 · 반복값을 복원하는 근거
+    meta_rows = [{
+        "row_idx": idx, "metric_id": m.test_id, "metric_name": m.metric_name, "unit": m.unit,
+        "condition": m.condition, "min": m.min_limit, "max": m.max_limit, "rule_type": "all_samples",
+        "min_repeats": DEFAULT_MIN_REPEATS, "required": m.min_limit is not None or m.max_limit is not None,
+        "repeat_cols": ["G", "H", "I"], "min_col": "E", "max_col": "F",
+    } for idx, m in enumerate(rows, start=first_row)]
+    meta = {"schema_ver": META_SCHEMA, "sheet": LAB_SHEET, "test_id": spec.title[:80], "board_rev": board_rev,
+            "fw_hash": fw_hash, "limits_approved": bool(limits_approved), "rows": meta_rows,
+            "limit_sha256": lab_limit_sha256(meta_rows)}
+    wm = wb.create_sheet(META_SHEET)
+    wm["A1"], wm["B1"] = "rdax_meta_json", json.dumps(meta, ensure_ascii=False)
+    wm.sheet_state = "hidden"
+    wm.protection.sheet = True
+
     out_xlsx.parent.mkdir(parents=True, exist_ok=True)
     wb.save(str(out_xlsx))
-    return {"xlsx_path": str(out_xlsx), "measurement_count": len(rows), "equipment_count": len(equip)}
+    return {"xlsx_path": str(out_xlsx), "measurement_count": len(rows), "equipment_count": len(equip),
+            "limit_sha256": meta["limit_sha256"], "limits_approved": bool(limits_approved)}

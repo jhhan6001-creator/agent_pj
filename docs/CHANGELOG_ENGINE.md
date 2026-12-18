@@ -1,5 +1,9 @@
 # RD-AX Engine 변경 이력
 
+## 코어 PR 1 (버전 유지) · Claude Code · 2230652 기반 · claude/core-pr1-verdicts
+
+[오류 차단 · 판정기](adr/027-core-pr1-verdicts.md). 회로도 기본값 · 합성 배선 제거와 무손실 계층 배치 · 시트 분할, 등록형 물리 모델 레지스트리, `_RDAX_META` 시험표 원본 복원, Kleene 판정 · SI 단위 · 엄격 채널 매핑 · TP-C 분리 · Min-Max envelope. 외부 호출 · 공용 API 비용 증가 없음. 병합과 배포는 미실시.
+
 ## 4.2.0 · Claude Code · ef3d1aa 기반 · claude/v420-engine-ranking-dag
 
 [검색 융합 · 제안 랭커 감쇠 · 즉시 실행 DAG 스케줄링](adr/023-ranking-retrieval-dag-scheduling.md). 지식창고는 벡터 순위와 한국어 2-gram BM25 순위를 RRF로 합치고 문서당 2개를 먼저 채운다. 질의 확장은 1시간 캐시한다. 코파일럿 작업공간 검색은 출처별 BM25 순위를 가중 RRF로 합친다. 능동형 제안 반응률은 반감기 21일 감쇠 Beta + Bayes-UCB, Markov 전이는 반감기 30일, 노출 피로는 3회 0.55 이후 완만히 하한 0.35까지 낮춘다. 엔진은 선행 단계가 끝나는 즉시 후속 단계를 띄우며 `RDAX_ENGINE_SCHEDULER=layered` 로 예전 방식을 쓸 수 있다.
