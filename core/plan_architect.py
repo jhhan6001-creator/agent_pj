@@ -733,6 +733,13 @@ class PlanStore:
         return self.get(project_id)  # type: ignore[return-value]
 
     # ------------------------------------------------------------ 팀원별 (Phase 3 내 업무 데스크)
+    def team_risks(self, until: str):
+        return self._rows(
+            "SELECT s.stage_id,s.project_id,s.title,s.status,s.due_date FROM project_plan_stages s "
+            "JOIN project_plans p ON p.plan_id=s.plan_id WHERE p.status='locked' AND "
+            "(s.status='blocked' OR (s.status='active' AND s.due_date<>'' AND s.due_date<=?)) "
+            "ORDER BY s.due_date,s.stage_id", (until,))
+
     def active_stages_for(self, email: str, project_ids: Optional[set[str]] = None) -> list[dict[str, Any]]:
         e = (email or "").strip().lower()
         if not e:

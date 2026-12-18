@@ -273,7 +273,11 @@ def build_morning_desk(engine: Any, *, email: str, role: str, can: Callable[[str
     my_collabs = [c for c in collab_items
                   if (c["status"] == "pending" and (c["assignee_email"] or "").lower() == email)
                   or (c["status"] == "discussing" and (c["requester_email"] or "").lower() == email)][:10]
+    from .briefing import priorities
+    brief = priorities(engine, email, can, visible, names_by_pid, focus, briefing.get("upcoming", []),
+                       mine, briefing.get("date") or _today().isoformat())
     return {
+        "assistant_brief": brief,
         "date": briefing.get("date", ""),
         "user": briefing.get("user", {}),
         "focus": focus[:FOCUS_LIMIT],

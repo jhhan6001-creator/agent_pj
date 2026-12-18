@@ -383,6 +383,13 @@ class AXStore:
                        "VALUES (?, ?, ?, ?)", rows)
         return len(rows)
 
+    def corrected_citations(self, since: str) -> list[dict[str, Any]]:
+        return self._rows(
+            "SELECT r.*, c.artifact_id FROM evidence_revisions r JOIN evidence_citations c "
+            "ON r.project_id=c.project_id AND r.prev_evidence_id=c.evidence_id "
+            "WHERE r.status='correction' AND julianday(r.decided_at)>=julianday(?) "
+            "AND julianday(c.cited_at)<=julianday(r.decided_at) ORDER BY r.decided_at DESC", (since,))
+
     def citations_for_artifact(self, artifact_id: str) -> list[str]:
         return [r["evidence_id"] for r in self._rows(
             "SELECT evidence_id FROM evidence_citations WHERE artifact_id=? ORDER BY cited_at", (artifact_id,))]

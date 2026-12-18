@@ -1,4 +1,4 @@
-import{al as q,af as i,am as x,aj as t,ap as re,bd as ae,bg as ie,aR as le,ay as S,ax as de,fZ as ce,f_ as xe,bx as oe}from"./index-ziQSJOvR.js";import{A as me,M as pe,r as ue}from"./AiPulseBanner-CklazKUB.js";import{M as he}from"./MailDraftModal-BMnyuhlf.js";import{T as be}from"./trash-2-CQoQRt0c.js";import{P as ge}from"./paperclip-B0d82bgK.js";import{E as fe}from"./external-link-Ds2WgJgy.js";import"./book-user-CdqqyiHg.js";/**
+import{al as q,af as i,am as x,aj as t,ap as re,bd as ae,bg as ie,aR as le,ay as S,ax as de,fZ as ce,f_ as xe,bx as oe}from"./index-Cl3WfyZN.js";import{A as me,M as pe,r as ue}from"./AiPulseBanner-Q5uMMokq.js";import{M as he}from"./MailDraftModal-CsdtxoKr.js";import{T as be}from"./trash-2-Bi5Lr2Yb.js";import{P as ge}from"./paperclip-BQ4fepMk.js";import{E as fe}from"./external-link-xhOWRcJD.js";import"./book-user-S9St5FpJ.js";/**
  * @license lucide-react v0.460.0 - ISC
  *
  * This source code is licensed under the ISC license.

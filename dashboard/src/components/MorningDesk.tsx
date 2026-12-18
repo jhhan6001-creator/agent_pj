@@ -6,9 +6,9 @@
 //  메일 버튼은 초안 모달까지만 연다(자동 발송 없음). 「단계 완료 · 다음 전환」은 한 번 더 눌러 확인해야 실행된다.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, Bot, Check, CheckCircle2, FileText, Flag, FolderKanban, Loader2, Mail, MapPin, Search, Send, Sparkles, Target } from "lucide-react";
-import { api, type DeskAction, type DeskFocusCard, type DeskProjectCard, type MorningDesk as Desk } from "../api/client";
+import { api, type BriefItem, type DeskAction, type DeskFocusCard, type DeskProjectCard, type MorningDesk as Desk } from "../api/client";
 import CollabCard from "./CollabCard";
-import { askCopilot, requestProjectTab } from "../lib/copilotBus";
+import { askCopilot, flashHighlight, requestProjectTab } from "../lib/copilotBus";
 import { setBgJobs, useBgJobs } from "../lib/bgJobs";
 import BackgroundJobTray from "./BackgroundJobTray";
 import { BorderBeam, SpotlightCard } from "./fx";
@@ -49,6 +49,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
   const [desk, setDesk] = useState<Desk | null>(null);
   const [err, setErr] = useState("");
   const [text, setText] = useState("");
+  const [weekly, setWeekly] = useState(false);
   const [armed, setArmed] = useState(""); // 「단계 완료 · 다음 전환」 두 번째 누름 대기 중인 카드
   const [busy, setBusy] = useState("");
   const jobs = useBgJobs();
@@ -102,6 +103,20 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
     );
   }
 
+  const brief = desk.assistant_brief;
+  const respond = (item: BriefItem, outcome: "executed" | "dismissed") => {
+    void api.nextActionFeedback({ suggestion_key: item.key, suggestion_type: "desk_" + item.kind,
+      outcome, project_id: item.project_id }).then(() => {
+      if (outcome === "dismissed") load();
+    }).catch(() => toast("추천 설정을 저장하지 못했습니다.", "err"));
+    if (outcome !== "executed") return;
+    if (item.project_id) {
+      requestProjectTab(item.project_id, item.tab);
+      onOpen(item.project_id);
+      if (item.highlight) flashHighlight(item.highlight);
+    } else if (item.kind === "urgent") onUrgent?.();
+    else askCopilot(item.title + " 일정 확인해 줘");
+  };
   const name = desk.user?.name || "";
   const greeting = greetingFor(new Date().getHours());
   const jobsRunning = Math.max(running, desk.jobs_running || 0);
@@ -130,6 +145,34 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
             </span>
           ))}
         </div>
+        {brief && <section className="mt-4 rounded-xl border border-line bg-ink-950/60 px-3 py-2" aria-label="오늘의 브리핑">
+          <div className="flex items-center justify-between gap-2 py-1">
+            <h2 className="text-sm font-semibold text-zinc-100">{desk.is_lead ? "팀 판단과 오늘의 우선순위" : "오늘 먼저 볼 일"}</h2>
+            <span className="text-xs text-fg-muted">{brief.total}건</span>
+          </div>
+          {!brief.total && <p className="py-2 text-sm text-fg-muted">현재 표시할 우선 업무가 없습니다.</p>}
+          {brief.items.map(item => <div key={item.key} className="flex items-center gap-2 border-t border-line">
+            <button className="group min-w-0 flex-1 py-2 text-left" onClick={() => respond(item, "executed")}>
+              <span className="block truncate text-sm font-medium text-zinc-100 group-hover:text-brand-ink">
+                <span className={item.level === 0 ? "text-rose-300" : "text-brand-ink"}>{item.project_name || "공통"} · </span>{item.title}
+              </span>
+              <span className="mt-1 block break-words text-xs leading-relaxed text-zinc-300">{item.reason}</span>
+            </button>
+            <button className="btn-ghost shrink-0 text-xs" aria-label={item.title + " 오늘 숨기기"} onClick={() => respond(item, "dismissed")}>오늘 숨김</button>
+          </div>)}
+          <details className="border-t border-line py-2 text-xs text-fg-muted">
+            <summary className="cursor-pointer">일일·주간 업무 초안</summary>
+            <div className="mt-2 flex gap-2">
+              <button className={weekly ? "btn-ghost" : "btn-primary"} aria-pressed={!weekly} onClick={() => setWeekly(false)}>오늘 할 일</button>
+              <button className={weekly ? "btn-primary" : "btn-ghost"} aria-pressed={weekly} onClick={() => setWeekly(true)}>최근 7일</button>
+            </div>
+            <pre className="my-2 whitespace-pre-wrap break-words font-sans text-sm leading-relaxed text-zinc-200">{weekly ? brief.weekly : brief.draft}</pre>
+            <button className="btn-ghost" onClick={async () => {
+              try { await navigator.clipboard.writeText(weekly ? brief.weekly : brief.draft); toast("초안을 복사했습니다.", "ok"); }
+              catch { toast("초안 내용을 선택해 복사해 주세요.", "info"); }
+            }}>초안 복사</button>
+          </details>
+        </section>}
         <form onSubmit={submit} className="mt-4 flex gap-2" data-desk="commands">
           <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-white/[0.1] bg-[#090B10]/80 px-3 focus-within:border-[#01B2BA]/60">
             <Sparkles className="h-4 w-4 shrink-0 text-[#01B2BA]" aria-hidden />
