@@ -419,6 +419,22 @@ export interface Underutilized {
 
 export interface Me { email: string | null; local: boolean; cf_access_required: boolean }
 
+// 코어 PR 3: 공학 툴체인 상태
+export interface ToolchainTool {
+  tool_id: string; status: "ok" | "tool_required"; source: string; license: string; license_open: boolean;
+  auto_install: boolean; version: string; pinned: boolean; install_hint: string; detected_version: string;
+  paths: Record<string, string> | null;
+}
+export interface ToolchainOverview {
+  tools: ToolchainTool[]; policy: { auto_provision_open_tools: boolean }; flash_tools_denied: string[];
+}
+export interface ToolchainCheck {
+  status: string; code?: string; message?: string; missing_tool_id?: string; install_hint?: string;
+  toolchain?: string; verification_badge?: string; mcu_part?: string; startup?: string; hex_sha256?: string;
+  flash_bytes?: number; ram_bytes?: number; memory_fits?: boolean; deployable?: boolean; bench_verified?: boolean; note?: string;
+  log_tail?: string;
+}
+
 export interface Health {
   ok: boolean;
   version: string;
@@ -1409,6 +1425,14 @@ export const api = {
   // 1.21: expected_attachments = 확인 화면에 보인 첨부 이름. 실제 발송 목록과 다르면 서버가 409로 막는다
   sendMailDraft: (id: string, confirm_send = true, expected_attachments?: string[]) =>
     req<MailDraft>("POST", `/api/me/mail/drafts/${enc(id)}/send`, { confirm_send, expected_attachments }),
+  // 코어 PR 3: 공학 툴체인 (팀장 전용). 설치는 고정된 공식 주소 + SHA256 일치 시에만, 보드 플래시 도구는 대상 아님
+  toolchains: (probe = false) => req<ToolchainOverview>("GET", `/api/admin/toolchains?probe=${probe ? "true" : "false"}`),
+  toolchainCheck: () => req<ToolchainCheck>("POST", "/api/admin/toolchains/check", {}),
+  toolchainInstall: (toolId: string) => req<{ status: string; version: string; path: string }>("POST", `/api/admin/toolchains/${enc(toolId)}/install`, {}),
+  toolchainPin: (toolId: string, body: { url: string; sha256: string; archive?: string; version?: string }) =>
+    req<{ url: string; sha256: string; archive: string; version: string }>("PUT", `/api/admin/toolchains/${enc(toolId)}/pin`, body),
+  toolchainPolicy: (auto_provision_open_tools: boolean) =>
+    req<{ auto_provision_open_tools: boolean }>("PUT", "/api/admin/toolchains/policy", { auto_provision_open_tools }),
 };
 
 /** "10분 전" 같은 상대 시간 */

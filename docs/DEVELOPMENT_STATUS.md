@@ -1,5 +1,9 @@
 # RD-AX 개발 현황과 인수인계
 
+## 코어 PR 3 · 2230652 기반 · claude/core-pr3-erc-toolchain-hex
+
+[ERC · 툴체인 · GD32F310 검증 · 이중 .hex](adr/029-core-pr3-erc-toolchain-hex.md). 관리자 「공학 툴체인」 추가. 자동: 신규 27건, 전체 pytest 677건(3.2.0 데스크 시험 포함), build 통과. 미검증: IAR 실빌드, 실기. 다음 행동: 팀장 PC 에서 IAR 감지 · 점검.
+
 ## 4.3.0 · Claude Code · 8f087df 기반 · claude/v43-commitment-copilot
 
 [고객 약속 추적 · 후속 업무 판단 · 중복 방지](adr/024-commitment-copilot.md). 플래그 `RDAX_COPILOT_COMMITMENTS` 기본 `shadow`. 새 `core/commitments.py` · `core/action_policy.py`, DB 표 4개 추가. Platform 4.3.0, Engine 4.2.0 · Connect 0.10.5 유지.

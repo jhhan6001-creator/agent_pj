@@ -7,16 +7,17 @@ import ProviderAdmin from "./ProviderAdmin";
 import CostPanel from "../components/CostPanel";
 import RagCategoryMap from "../components/RagCategoryMap";
 import AdminMonitor from "../components/AdminMonitor";
+import ToolchainPanel from "../components/ToolchainPanel";
 import { SegTabs } from "../components/SegTabs";
 import { Card, Empty } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 
-type Section = "monitor" | "providers" | "rag" | "cost" | "access";
+type Section = "monitor" | "providers" | "rag" | "cost" | "access" | "toolchain";
 
 export default function AdminConsole({ tick, projects, toast, reloadProjects }: {
   tick: number; projects: Project[]; toast: (t: string, tone?: "info" | "ok" | "err") => void; reloadProjects: () => void;
 }) {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const sections: { id: Section; label: string; show: boolean }[] = [
     // 1.16.0 Engine 2.6 통합 관제 (계정 · 접속 / 공용 API 비용 / 로컬 DB · 자산 / 저활용 진단)
     { id: "monitor", label: "시스템 관제", show: can("manage_users_permissions") },
@@ -24,6 +25,8 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
     { id: "cost", label: "API 비용 · 토큰", show: can("view_api_costs") },
     { id: "providers", label: "AI 연결 현황", show: can("manage_users_permissions") },
     { id: "access", label: "팀원 · 권한 설정", show: can("manage_users_permissions") },
+    // 코어 PR 3: 공학 툴체인 (팀장 전용, 서버도 role == lead 이중 확인)
+    { id: "toolchain", label: "공학 툴체인", show: can("manage_users_permissions") && me?.role === "lead" },
   ];
   const visible = sections.filter((s) => s.show);
   const [sec, setSec] = useState<Section>(visible[0]?.id ?? "rag");
@@ -49,6 +52,7 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
       {cur === "rag" && <RagCategoryMap key={String(withTest)} tick={tick} projects={projects} toast={toast} />}
       {cur === "cost" && <CostPanel tick={tick} projects={projects} />}
       {cur === "providers" && <ProviderAdmin />}
+      {cur === "toolchain" && <ToolchainPanel toast={toast} />}
       {cur === "access" && <AccessPanel projects={projects} toast={toast} reloadProjects={reloadProjects} />}
     </div>
   );

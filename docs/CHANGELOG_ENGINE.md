@@ -1,5 +1,11 @@
 # RD-AX Engine 변경 이력
 
+## 코어 PR 3 · Claude Code · 2230652 기반 · claude/core-pr3-erc-toolchain-hex
+
+[하이퍼그래프 ERC · 오픈 툴체인 관리자 · GD32F310 검증 · IAR/ARM GCC 이중 .hex](adr/029-core-pr3-erc-toolchain-hex.md). MCU 를 뺀 독립 차단 경로 증명과 최소 정점 절단, 다중 시트 회로도, 3단계 회로 모음집 파서, SHA256 고정 설치 관리자, GD32F310 핀 CSP, REQ-07 호스트 BMC · CEGAR, 핀 미확정 시 생산 .hex 차단, Codex 고정 FW 구현 경로를 추가했다.
+
+버전 표기 변경 없음. 공용 API 호출 증가 없음. 병합과 배포는 미실시.
+
 ## 4.2.0 · Claude Code · ef3d1aa 기반 · claude/v420-engine-ranking-dag
 
 [검색 융합 · 제안 랭커 감쇠 · 즉시 실행 DAG 스케줄링](adr/023-ranking-retrieval-dag-scheduling.md). 지식창고는 벡터 순위와 한국어 2-gram BM25 순위를 RRF로 합치고 문서당 2개를 먼저 채운다. 질의 확장은 1시간 캐시한다. 코파일럿 작업공간 검색은 출처별 BM25 순위를 가중 RRF로 합친다. 능동형 제안 반응률은 반감기 21일 감쇠 Beta + Bayes-UCB, Markov 전이는 반감기 30일, 노출 피로는 3회 0.55 이후 완만히 하한 0.35까지 낮춘다. 엔진은 선행 단계가 끝나는 즉시 후속 단계를 띄우며 `RDAX_ENGINE_SCHEDULER=layered` 로 예전 방식을 쓸 수 있다.
