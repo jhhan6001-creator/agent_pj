@@ -378,6 +378,14 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
                         {inp.original_name}
                       </a>
                     </div>
+                    {inp.material && (inp.material.status === "unread"
+                      ? <p className="text-amber-200">원본 보관 · 내용 판독 불가</p>
+                      : <details className="mt-1 break-words text-zinc-300">
+                          <summary className="cursor-pointer text-brand-ink">자동 추출 · 미확정 {inp.material.range}</summary>
+                          {Object.entries(inp.material.measurements).map(([label, v]) =>
+                            <div key={label}>{label} {v.value} · {v.cell}</div>)}
+                          <p className="whitespace-pre-wrap">{inp.material.excerpt}</p>
+                        </details>)}
                     {inp.memo && <p className="mt-0.5 text-zinc-300">{inp.memo}</p>}
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-meta text-zinc-500">
                       <span>{inp.uploaded_by_name} · {Math.max(1, Math.round(inp.size_bytes / 1024))}KB · {fmtTime(inp.created_at)}</span>

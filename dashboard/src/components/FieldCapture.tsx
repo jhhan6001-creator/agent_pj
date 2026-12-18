@@ -141,7 +141,7 @@ export function FieldCapture({ open, onClose, projects, toast, onDone, defaultPr
 
 type Rec = { start: () => void; stop: () => void; abort: () => void; lang: string; interimResults: boolean; continuous: boolean;
   onresult: ((e: any) => void) | null; onend: (() => void) | null; onerror: ((e: any) => void) | null };
-const SpeechCtor = (): (new () => Rec) | null => {
+export const SpeechCtor = (): (new () => Rec) | null => {
   const w = window as any;
   return w.SpeechRecognition || w.webkitSpeechRecognition || null;
 };

@@ -4111,9 +4111,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         file: UploadFile = File(...),
         category: str = Form("other"),
         memo: str = Form(""),
+        analyze_images: bool = Form(False),
     ) -> dict[str, Any]:
         ctx = ensure_visible(request, project_id)
-        data = await file.read()
+        data = await file.read(25 * 1024 * 1024 + 1)
         try:
             item = engine.collab.add_input(
                 project_id=project_id,
@@ -4126,6 +4127,14 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             )
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
+        from .materials import extract
+        try:
+            meta = await extract(engine, item, allow_vision=analyze_images and ctx.can("run_commands"))
+            engine.collab.save_material(project_id, item["id"], meta)
+            item["material"] = meta
+            engine.ax.describe_input(project_id, item["url_path"], meta)
+        except Exception:
+            log.warning("입력물 분석 실패 · 원본 보존", exc_info=True)
         audit(request, "과제 입력물 업로드", project_id, f"[{item['category_label']}] {item['original_name']}")
         engine.events.broadcast({"type": "project", "project_id": project_id, "message": "과제 입력물 추가"})
         if item.get("ai_status") == "indexing":  # 3.5.0: 리서치 · 설계 에이전트가 찾을 수 있게 지식창고에 등록

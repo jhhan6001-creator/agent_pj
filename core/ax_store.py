@@ -214,6 +214,13 @@ class AXStore:
                 ":artifact_id, :sub_agent, :source_title, :verifier_note)", out)
         return out
 
+    def describe_input(self, project_id: str, source: str, meta: dict[str, Any]) -> None:
+        values = [f"{k} {v['value']} · {v['cell']}" for k, v in meta["measurements"].items()]
+        self._exec("UPDATE research_evidences SET quantitative_data=?, verifier_note=? "
+                   "WHERE project_id=? AND source_ref=? AND sub_agent='team_input'",
+                   (("; ".join(values) or meta["numbers"])[:500],
+                    "미확정 · " + (meta["range"] or "원본 참조"), project_id, source))
+
     def list_evidences(self, *, project_id: str = "", grade: str = "", source_type: str = "", q: str = "",
                        verified_only: bool = False, project_ids: Optional[set[str]] = None,
                        limit: int = 500, dedupe: bool = True) -> list[dict[str, Any]]:

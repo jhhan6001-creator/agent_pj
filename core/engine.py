@@ -943,8 +943,11 @@ class Engine:
     def _shared_evidences(self, project_id: str) -> list[dict[str, Any]]:
         """Platform 1.21: 리서치 보고서가 참고할 팀 공유(Slack) 근거. 정정으로 대체된 이전 값은 뺀다."""
         rev = self.ax.evidence_revision_map(project_id)
+        inputs = {i["url_path"] for i in self.collab.list_inputs(project_id) if i.get("material")}
         return [e for e in self.ax.list_evidences(project_id=project_id, limit=60)
-                if e.get("sub_agent") == "slack_shared" and not rev.get(e["id"], {}).get("superseded_by")]
+                if (e.get("sub_agent") == "slack_shared" or
+                    (e.get("sub_agent") == "team_input" and e["source_ref"] in inputs))
+                and not rev.get(e["id"], {}).get("superseded_by")]
 
     async def update_charter(self, project_id: str, updates: dict[str, Any],
                              base: Optional[dict[str, Any]] = None) -> Any:
