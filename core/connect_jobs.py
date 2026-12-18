@@ -193,6 +193,8 @@ class Job:
     auto: bool = False
     failure: str = ""
     ax_consent: bool | None = None
+    # Platform 4.2.0: 능동형 코파일럿 유휴 추론. 전경 요청이 오면 즉시 양보(선점)하고, 알림 · 대기열 · 상태 표시를 만들지 않는다
+    background: bool = False
 
 
 @dataclass
@@ -264,6 +266,33 @@ class _Items(dict):
         return out
 
 
+def _lightweight_preset(ai_prefs, email, provider):
+    """4.2.0: 유휴 추론에만 쓰는 경량 모델 · 최소 노력 정도. 사용자의 저장된 모델 선택(ai_model_prefs)은 바꾸지 않는다.
+    claude → haiku · low. codex → PC 가 알린 목록의 경량(mini · fast · nano) 모델, 없으면 기본 모델에 그 모델이 알린
+    가장 낮은 노력 정도. PC 목록이 없으면(구버전 Connect) 기본 모델 · low."""
+    if provider == "claude":
+        return "haiku", "low"
+    if provider != "codex":
+        return "", ""
+    try:
+        catalog = ai_prefs.catalog(email, "codex") if ai_prefs is not None else None
+    except Exception:  # noqa: BLE001
+        catalog = None
+    if not catalog:
+        return "", "low"
+
+    def low_effort(entry):
+        efforts = [str(e) for e in (entry.get("efforts") or [])]
+        return next((e for e in ("minimal", "low", "none") if e in efforts), "")
+
+    for entry in catalog:
+        mid = str(entry.get("id") or "")
+        if mid and any(t in mid.lower() for t in ("mini", "fast", "nano")):
+            return mid, low_effort(entry)
+    default = next((m for m in catalog if m.get("is_default")), None)
+    return ("", low_effort(default)) if default else ("", "")
+
+
 class Jobs:
     def __init__(self):
         self.lock = RLock()
@@ -272,6 +301,16 @@ class Jobs:
 
         self.cooldown: dict[str, float] = {}
         self.waiting: dict[str, "Waiting"] = {}
+        self.bg_devices: set[str] = set()  # 4.2.0: 유휴 추론이 기기 슬롯을 잡고 있는 기기
+
+    def preempt_background(self, device) -> bool:
+        """4.2.0: 전경 요청 직전, 이 기기의 백그라운드 유휴 추론을 즉시 취소한다 (기다리던 쪽은 Signal 로 바로 깬다)."""
+        with self.lock:
+            cur = self.items.get(device)
+            if cur is not None and cur.background:
+                self.items.pop(device, None)
+                return True
+        return False
 
     def preferred(self, device, prefs, email):
         """PC에서 로그인이 확인된 구독을 고른다. 둘 다 되면 개인 우선순위, GPT 한도 뒤 5분은 Claude."""
@@ -304,6 +343,8 @@ class Jobs:
     def status(self, device):
         with self.lock:
             job = self.current(device)
+            if job is not None and job.background:
+                return None  # 4.2.0: 유휴 추론은 화면에 작업으로 보이지 않는다
             return {k: v for k, v in asdict(job).items() if k not in ("expires", "login_code")} if job else None
 
     def forget(self, device):
@@ -429,6 +470,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
 
     def busy(device):
         cur = jobs.current(device)
+        if device in jobs.bg_devices and (cur is None or cur.background):
+            return False  # 4.2.0: 유휴 추론만 돌고 있으면 전경 요청 기준으로는 빈 기기다 (들어오면 선점)
         return queues[device].locked() or bool(cur and cur.state in ("pending", "running"))
 
     def choose(email, route):
@@ -498,6 +541,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 if device:
                     # A research task may request several specialist responses concurrently.
                     # Approve one at a time per PC; with 자동 배정 the next free PC of mine takes the next one.
+                    jobs.preempt_background(device)  # 4.2.0: 유휴 추론은 즉시 양보
                     async with queues[device]:
                         if prefs.selected_pc(email) == AUTO_ROUTE and not choose_ok(email, device):
                             continue
@@ -548,6 +592,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                                (device, email, int(time.time()))).fetchone()
             if not row or row["version"] != CONNECT or time.time() - row["seen"] >= offline_after:
                 raise LLMError("내 AI 연결에서 선택한 PC의 등록 및 온라인 상태를 확인하세요.")
+            jobs.preempt_background(device)
             current = jobs.current(device)
             if current and (current.state in ("pending", "running") or
                             (not current.check and current.kind not in ("login", "status"))):
@@ -597,6 +642,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             versions = ("0.5.0", "0.5.1", CONNECT) if data.provider == "codex" else (CONNECT,)
             if row["version"] not in versions or time.time() - row["seen"] >= offline_after:
                 raise HTTPException(409, "최신 Connect를 실행한 뒤 다시 시도하세요.")
+            jobs.preempt_background(device_id)
             if jobs.current(device_id):
                 raise HTTPException(409, "이전 요청을 먼저 정리하세요.")
             job = jobs.tune(Job(secrets.token_hex(16), prompt, int(time.monotonic()) + 300, provider=data.provider), email)
@@ -612,6 +658,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             row = owned(conn, email, device_id)
             if row["version"] != CONNECT or time.time() - row["seen"] >= offline_after:
                 raise HTTPException(409, f"Connect v{CONNECT}를 실행 중인 온라인 PC에서만 확인할 수 있습니다.")
+            jobs.preempt_background(device_id)
             current = jobs.current(device_id)
             if current and (not current.check or current.state in ("pending", "running")):
                 raise HTTPException(409, "이전 요청을 먼저 정리하세요.")
@@ -632,6 +679,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             row = owned(conn, email, device_id)
             if row["version"] != CONNECT or time.time() - row["seen"] >= offline_after:
                 raise HTTPException(409, f"Connect v{CONNECT}를 실행 중인 온라인 PC가 필요합니다. 트레이 메뉴의 ‘업데이트 확인’을 누르세요.")
+            jobs.preempt_background(device_id)
             cur = jobs.current(device_id)
             if cur and cur.state == "running":
                 raise HTTPException(409, "PC에서 처리 중인 요청이 끝난 뒤 다시 시도하세요.")
@@ -923,6 +971,10 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 job.answer = data.answer[:500] if data.action == "complete" else ""
                 job.expires = int(time.monotonic()) + 300
                 return {"ok": True} if data.action == "start" else {"ok": True, "check_ok": ok}
+            if data.action == "quota" and job.background:
+                jobs.cooldown[row["id"]] = time.monotonic() + 300
+                job.state = "quota"  # 4.2.0: 유휴 추론은 다른 구독으로 넘기지 않고 조용히 끝낸다
+                return {"ok": True}
             if data.action == "quota":
                 if job.provider != "codex" or owned(conn, row["email"], row["id"])["version"] != CONNECT:
                     raise HTTPException(409, "GPT 요청만 전환할 수 있습니다.")
@@ -947,4 +999,79 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             job.expires = int(time.monotonic()) + (AX_RUNNING_S if job.ax and data.action == "start" else 300)
         return {"ok": True}
 
+    async def try_run_proactive(email, prompt, *, timeout_s: float = 18.0):
+        """Platform 4.2.0: 능동형 코파일럿 유휴 추론. 본인 PC 가 온라인 · AX 자동 실행 동의 · 유휴일 때만
+        경량 모델로 1회 실행하고 (answer, provider, model) 을 돌려준다. 조건이 하나라도 안 맞으면 대기열에 넣지 않고 즉시 None.
+        알림(tell) · 대기 보관 · 상태 표시를 만들지 않으며, 전경 요청이 오면 선점되어 None 으로 끝난다."""
+        if not prompt or len(prompt) > AX_PROMPT_MAX or "\0" in prompt:
+            return None
+        try:
+            if not eligible(email):
+                return None
+        except Exception:  # noqa: BLE001
+            return None
+        with jobs.lock:
+            if any(w.email == email for w in jobs.waiting.values()):
+                return None  # 이미 기기를 기다리는 본인 요청이 있으면 양보
+        route = prefs.selected_pc(email)
+        if not route or route == PC_RECONNECT_REQUIRED:
+            return None
+        try:
+            device = choose(email, route)
+        except LLMError:
+            return None
+        if not device:
+            return None
+        lock = queues[device]
+        if lock.locked() or device in jobs.bg_devices:
+            return None
+        with jobs.lock:
+            if jobs.current(device) is not None:
+                return None
+        await lock.acquire()  # 비어 있으므로 기다리지 않고 바로 잡힌다
+        job = None
+        try:
+            with closing(connect(db)) as conn, jobs.lock:
+                if not routed(conn, email, device):
+                    return None
+                row = conn.execute("SELECT version, seen FROM connect_devices WHERE id=? AND email=? AND expires>?",
+                                   (device, email, int(time.time()))).fetchone()
+                if not row or row["version"] != CONNECT or time.time() - row["seen"] >= offline_after:
+                    return None
+                consent = conn.execute("SELECT enabled FROM connect_consent WHERE device=?", (device,)).fetchone()
+                if not consent or not consent["enabled"]:
+                    return None  # 동의 없는 PC 에는 승인 창이 뜨므로 보내지 않는다
+                if jobs.current(device) is not None:
+                    return None
+                try:
+                    provider = jobs.preferred(device, prefs, email)
+                except LLMError:
+                    return None
+                model, effort = _lightweight_preset(ai, email, provider)
+                job = Job(secrets.token_hex(16), prompt, int(time.monotonic()) + int(timeout_s) + 15, provider=provider,
+                          ax=True, ax_consent=True, background=True, model=model, effort=effort)
+                jobs.bg_devices.add(device)
+                jobs.items[device] = job
+            deadline = time.monotonic() + max(1.0, float(timeout_s))
+            while True:
+                await jobs.signal.wait(0.3)
+                with jobs.lock:
+                    if jobs.current(device) is not job:
+                        return None  # 선점 · 만료
+                    if job.state == "complete":
+                        if not eligible(email) or not prefs.allowed(email, job.provider):
+                            return None
+                        return job.answer, job.provider, job.model
+                    if job.state not in ("pending", "running"):
+                        return None  # 거절 · 실패 · 한도
+                if time.monotonic() >= deadline:
+                    return None
+        finally:
+            with jobs.lock:
+                if job is not None and jobs.items.get(device) is job:
+                    del jobs.items[device]
+                jobs.bg_devices.discard(device)
+            lock.release()
+
+    jobs.try_run_proactive = try_run_proactive
     return jobs, run

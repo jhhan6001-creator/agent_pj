@@ -7,16 +7,11 @@
 """
 from __future__ import annotations
 
-import hashlib
-import json
 import logging
-import time
 from typing import Any, Optional
 
 log = logging.getLogger("rdax.next_actions")
 
-_SPEECH_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
-_SPEECH_TTL_S = 180.0
 
 
 def _default_greeting(route: str, display_name: str, is_lead: bool, top_count: int) -> str:
@@ -273,59 +268,25 @@ class NextActionEngine:
         project_id: str = "",
         route: str = "home",
         limit: int = 3,
+        visible: Optional[Any] = None,
     ) -> dict[str, Any]:
-        """DB 실사실 후보를 뽑은 뒤 경량 LLM(2~3분 캐시)으로 비서가 말하는 듯한 자연어로 다듬는다."""
+        """DB 실사실 후보를 결정론 문구로 돌려준다.
+
+        Platform 4.2.0: 팀 공용 경량 LLM(`engine.quick.polish`) 동기 리라이팅을 제거했다. 선제 제안 경로의 공용 토큰
+        소모는 0원이며, 자연어 승격은 개인 PC Connect 유휴 슬롯의 L3 추론(`core/proactive_engine.py`)만 담당한다.
+        visible(project_id) 가 주어지면 볼 수 없는 과제의 제안은 뺀다.
+        """
         em = (email or "").strip().lower()
         is_lead = role == "lead"
         route_key = (route or "home").strip().lower()
         u_rec = self.engine.ops.get_user(em) if em else None
         display_name = (u_rec or {}).get("display_name") or ""
         items = self.suggest_for_user(
-            email=em, role=role, discipline=discipline, project_id=project_id, route=route_key, limit=limit,
+            email=em, role=role, discipline=discipline, project_id=project_id, route=route_key,
+            limit=max(limit, 1) + (4 if visible is not None else 0),
         )
+        if visible is not None:
+            items = [i for i in items if not i.get("project_id") or visible(i["project_id"])]
+        items = items[: max(1, min(limit, 8))]
         greeting = _default_greeting(route_key, display_name, is_lead, len(items))
-        if not items or getattr(self.engine.settings, "mock_llm", True):
-            return {"greeting": greeting, "route": route_key, "items": items, "llm_polished": False}
-
-        sig_raw = json.dumps(
-            [(i["key"], i["title"], i["reason"], i.get("profile_hint", "")) for i in items],
-            ensure_ascii=False,
-        )
-        cache_key = hashlib.sha1(f"{em}|{route_key}|{project_id}|{sig_raw}".encode("utf-8")).hexdigest()
-        now_t = time.time()
-        cached = _SPEECH_CACHE.get(cache_key)
-        if cached and (now_t - cached[0]) < _SPEECH_TTL_S:
-            data = cached[1]
-            for it in items:
-                if it["key"] in data["speeches"]:
-                    it["speech"] = data["speeches"][it["key"]]
-            return {"greeting": data["greeting"], "route": route_key, "items": items, "llm_polished": True}
-
-        # 공용 경량 LLM으로 1~2문장 비서 말투 리라이팅 (실패 시 즉시 폴백)
-        try:
-            who = f"{display_name}님" if display_name else ("팀장님" if is_lead else "담당자님")
-            facts = [{"key": i["key"], "title": i["title"], "reason": i["reason"], "needs_mail": i["needs_mail"]} for i in items]
-            prompt = (
-                f"너는 R&D 선행연구팀 대시보드의 친절하고 유능한 AI 비서야. 사용자 호칭은 '{who}', 현재 화면은 '{route_key}'이야.\n"
-                "아래 DB 팩트 목록을 절대 지어내지 말고, 비서가 직접 말을 거는 자연스러운 한국어 1문장씩으로 바꿔 JSON만 출력해.\n"
-                '형식: {"greeting": "전체 1문장 인사", "speeches": {"<key>": "해당 작업 1문장 제안"}}\n'
-                f"팩트: {json.dumps(facts, ensure_ascii=False)}"
-            )
-            quick = getattr(self.engine, "quick", None)  # Engine 2.12.0: 즉답 한도 안에서만, 비용 기록
-            raw = await quick.polish(prompt, max_tokens=320) if quick is not None else ""
-            m_start = raw.find("{")
-            m_end = raw.rfind("}")
-            if m_start >= 0 and m_end > m_start:
-                parsed = json.loads(raw[m_start : m_end + 1])
-                g = str(parsed.get("greeting") or "").strip() or greeting
-                sp = parsed.get("speeches") if isinstance(parsed.get("speeches"), dict) else {}
-                for it in items:
-                    val = str(sp.get(it["key"]) or "").strip()
-                    if val:
-                        it["speech"] = val
-                _SPEECH_CACHE[cache_key] = (now_t, {"greeting": g, "speeches": sp})
-                return {"greeting": g, "route": route_key, "items": items, "llm_polished": True}
-        except Exception:  # noqa: BLE001
-            log.debug("플로팅 비서 LLM 리라이팅 폴백", exc_info=True)
-
         return {"greeting": greeting, "route": route_key, "items": items, "llm_polished": False}

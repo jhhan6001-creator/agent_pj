@@ -181,7 +181,8 @@ export interface BusEvent {
   type: "execution" | "progress" | "result" | "project" | "rules" | "rag" | "hello" | "audit"
     | "team_activity" | "milestones" | "permissions" | "cost_limit" | "bottleneck" | "worker" | "idea" | "personal_ai" | "urgent_tasks"
     | "notify" | "bg_job"
-    | "dialog" | "brief_revise" | "plan" | "plan_ai" | "plan_read" | "personal_notice" | "collab"; // 3.5.0
+    | "dialog" | "brief_revise" | "plan" | "plan_ai" | "plan_read" | "personal_notice" | "collab" // 3.5.0
+    | "copilot_proactive"; // 4.2.0 능동형 코파일럿 (본인에게만 온다)
   project_id?: string;
   message?: string;
   kind?: string;
@@ -673,6 +674,9 @@ export interface NextActionItem {
   needs_mail?: boolean;
   payload: Record<string, any>; project_id: string; badge: string; score: number; weight: number;
   profile_hint?: string;
+  directive_matched?: boolean; // 4.2.0 내 상시 지시와 맞는 제안
+  quick_prompt?: string; // 4.2.0 개인 AI 가 다듬은 바로 실행 문장
+  source_layer?: "L2_rank" | "L3_personal";
 }
 // Engine 2.12.0: 팀 공용 키 즉답. route="command" 면 기존 개인 구독 경로(과제 지시)로 넘긴다
 export interface QuickAskResponse {
@@ -738,6 +742,19 @@ export function parseSseChunk(buf: string): { events: CopilotEvent[]; rest: stri
   return { events, rest };
 }
 
+/** 4.2.0: 텔레메트리 배치 전송. 페이지를 떠날 때도 보내도록 keepalive, 실패는 조용히 버린다 (세션 만료 배너도 띄우지 않는다) */
+export function sendCopilotTelemetry(events: CopilotTelemetryEvent[]): void {
+  if (!events.length || typeof fetch === "undefined") return;
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (devRole()) headers["X-Dev-Role"] = devRole();
+  try {
+    void fetch(API_BASE_URL + "/api/copilot/telemetry", {
+      method: "POST", credentials: "same-origin", headers, keepalive: true,
+      body: JSON.stringify({ events: events.slice(0, 20) }),
+    }).catch(() => undefined);
+  } catch { /* ignore */ }
+}
+
 async function copilotChat(body: CopilotChatBody, onEvent: (e: CopilotEvent) => void, signal?: AbortSignal): Promise<void> {
   return ssePost("/api/copilot/chat", body, onEvent as (e: { event: string; data: any }) => void, signal);
 }
@@ -776,6 +793,20 @@ async function ssePost(path: string, body: unknown, onEvent: (e: { event: string
 
 export interface NextActionsResponse {
   greeting: string; route: string; llm_polished?: boolean; items: NextActionItem[];
+  // 4.2.0 능동형 코파일럿 (구버전 next-actions 응답에는 없다)
+  project_id?: string; tab?: string; confidence?: number; teaser_line?: string; inferred_intent?: string;
+  secondary_note?: string; active_directives_count?: number; state_hash?: string; copilot_enabled?: boolean;
+}
+// Platform 4.2.0: 상시 관심 지시 ("앞으로 ~ 알려줘")
+export interface CopilotDirective {
+  id: string; raw_text: string; scope_route: string; scope_project_id: string; keywords: string[];
+  priority: number; active: boolean; created_at: string; updated_at: string;
+}
+// Platform 4.2.0: 화면 체류 텔레메트리 (메타데이터 · 식별자 · 숫자만. 본문 · 파일 내용은 보내지 않는다)
+export interface CopilotTelemetryEvent {
+  event_kind: "dwell" | "nav" | "click" | "action" | "idle";
+  route: string; project_id?: string; tab?: string; entity_type?: string; entity_id?: string;
+  dwell_ms?: number; interactions?: number; ts?: string;
 }
 export interface WorkProfile {
   email: string; display_name: string; discipline: string; role: string;
@@ -1270,13 +1301,22 @@ export const api = {
   quickAsk: (q: string, projectId = "") =>
     req<QuickAskResponse>("POST", "/api/me/quick-ask", { q, project_id: projectId || undefined }),
   copilotChat,
-  copilotProactive: (route = "home", projectId = "") =>
-    req<NextActionsResponse & { copilot_enabled?: boolean }>("GET", `/api/copilot/proactive?route=${enc(route)}&project_id=${enc(projectId)}`),
+  copilotProactive: (route = "home", projectId = "", tab = "") =>
+    req<NextActionsResponse>("GET", `/api/copilot/proactive?route=${enc(route)}&project_id=${enc(projectId)}&tab=${enc(tab)}`),
+  // 4.2.0 능동형 코파일럿: 텔레메트리 (keepalive) · 상시 지시 CRUD
+  sendCopilotTelemetry,
+  listCopilotDirectives: (all = true) =>
+    req<{ items: CopilotDirective[]; active_count: number }>("GET", `/api/copilot/directives?all=${all ? "true" : "false"}`),
+  addCopilotDirective: (raw_text: string, scope_project_id = "", priority = 1) =>
+    req<CopilotDirective>("POST", "/api/copilot/directives", { raw_text, scope_project_id: scope_project_id || undefined, priority }),
+  toggleCopilotDirective: (id: string, active: boolean) =>
+    req<CopilotDirective>("PATCH", `/api/copilot/directives/${enc(id)}`, { active }),
+  deleteCopilotDirective: (id: string) => req<{ deleted: string }>("DELETE", `/api/copilot/directives/${enc(id)}`),
   copilotConfirm: (a: CopilotConfirm) => {
     if (!copilotConfirmAllowed(a)) return Promise.reject(new Error("허용되지 않은 동작입니다."));
     return req<Record<string, any>>(a.method, a.path, a.body || {});
   },
-  nextActionFeedback: (body: { suggestion_key: string; suggestion_type: string; outcome: "executed" | "dismissed"; project_id?: string }) =>
+  nextActionFeedback: (body: { suggestion_key: string; suggestion_type: string; outcome: "executed" | "dismissed"; project_id?: string; from_state?: string }) =>
     req<{ ok: boolean; weight: number }>("POST", "/api/me/next-actions/feedback", body),
   workProfiles: () => req<{ items: WorkProfile[]; profiles_dir: string }>("GET", "/api/admin/work-profiles"),
   refreshWorkProfiles: () => req<{ ok: boolean; count: number; items: WorkProfile[] }>("POST", "/api/admin/work-profiles/refresh", {}),

@@ -173,6 +173,24 @@ _CLARIFY_SCHEDULE = re.compile(r"^(일정|스케줄)" + _TAIL)
 _CLARIFY_TIDY = re.compile(r"^(?P<target>.{1,24}?)\s*(과제|프로젝트|건)?\s*(좀\s*)?정리\s*(해\s*줘|해\s*주세요|해줄래)?\s*[.!?~]*$")
 
 
+# Platform 4.2.0: 상시 관심 지시 ("앞으로 …" · "항상 …" · "… 챙겨줘" · "… 올라오면 알려줘") 자동 등록
+_WATCH_NOTIFY = re.compile(r"(올라오면|생기면|나오면|들어오면|바뀌면|변경되면|업데이트되면|등록되면)\s*(바로\s*)?(알려|말해|보여)\s*(줘|주세요|줄래)")
+_WATCH_KEEP = re.compile(r"챙겨\s*(줘|주세요|줄래)")
+_WATCH_PREFIX = re.compile(r"^(앞으로(는)?|항상|늘|매번|계속)\s")
+_WATCH_VERB = re.compile(r"(알려|챙겨|보여|우선|먼저|확인해|체크해|짚어)")
+_WATCH_STYLE = re.compile(r"(결론부터|표로|그래프로|간단히|짧게|상세히|자세히|존댓말|반말|말투|영어로|한국어로|요약해서\s*답)")
+
+
+def detect_watch_directive(message: str) -> Optional[str]:
+    """상시 관심 지시 문장이면 정리된 지시문을 돌려준다. 답변 형식 · 말투 지시는 제외한다 (None)."""
+    text = re.sub(r"\s+", " ", (message or "").strip())
+    if not 4 <= len(text) <= 200 or text.endswith("?") or _WATCH_STYLE.search(text):
+        return None
+    hit = bool(_WATCH_NOTIFY.search(text) or _WATCH_KEEP.search(text)
+               or (_WATCH_PREFIX.search(text) and _WATCH_VERB.search(text)))
+    return text.rstrip(" .!~") if hit else None
+
+
 def _clarify_options(items: list[tuple[str, str]]) -> list[dict[str, str]]:
     return [{"label": f"{i}. {label}", "prompt": prompt} for i, (label, prompt) in enumerate(items, 1)]
 
@@ -305,7 +323,9 @@ class Copilot:
         store = getattr(self.engine, "work_profiles", None)
         if store and email:
             recent["personal_memory"] = store.remember(email, set(key[-1]), recent)
-        out: dict[str, Any] = {"user_profile": profile, "recent_work": recent}
+        watch = self._watch_directives(email)
+        out: dict[str, Any] = {"user_profile": {**profile, "watch_directives": watch} if watch else profile,
+                               "recent_work": recent}
         if pid:
             out["project_context"] = self._project_context(ctx, pid)
         if len(self._ctx_cache) > 256:
@@ -313,6 +333,17 @@ class Copilot:
         if not hit or hit[0] <= now:
             self._ctx_cache[key] = (now + CONTEXT_TTL_S, {"user_profile": profile})
         return out
+
+    def _watch_directives(self, email: str) -> list[str]:
+        """Platform 4.2.0: 본인 활성 상시 지시 상위 5건 (문장만, 80자 이내)."""
+        store = getattr(self.engine, "proactive_store", None)
+        if store is None or not email:
+            return []
+        try:
+            return [d["raw_text"][:80] for d in store.list_directives(email)[:5]]
+        except Exception:  # noqa: BLE001
+            log.debug("상시 지시 조회 실패", exc_info=True)
+            return []
 
     def _user_profile(self, ctx: CopilotCtx) -> dict[str, Any]:
         prof: dict[str, Any] = {"name": ctx.display_name, "discipline": ctx.discipline, "role": ctx.role}
@@ -895,6 +926,23 @@ class Copilot:
                                            can=ctx.can, visible=ctx.visible)
             yield {"event": "delta", "data": {"text": desk["assistant_brief"]["weekly" if message.startswith("주간") else "draft"]}}
             yield {"event": "done", "data": {"sources": []}}
+            return
+        directive = detect_watch_directive(message) if ctx.email else None
+        pstore = getattr(self.engine, "proactive_store", None)
+        if directive and pstore is not None:
+            scope = str(view.get("project_id") or "")
+            scope = scope if (scope and "이 과제" in directive and ctx.visible(scope)) else ""
+            try:
+                pstore.add_directive(ctx.email, directive, scope_project_id=scope,
+                                     priority=2 if re.search(r"(우선|먼저|바로)", directive) else 1)
+                pe = getattr(self.engine, "proactive_engine", None)
+                if pe is not None:
+                    pe.enqueue(ctx.email, "directive_added")
+                text = "📌 상시 관심 지시로 등록해 두었어요."
+            except ValueError as exc:
+                text = str(exc)
+            yield {"event": "delta", "data": {"text": text}}
+            yield {"event": "done", "data": {"sources": [], "followups": [], "tools": [], "mode": "directive"}}
             return
         store = getattr(self.engine, "work_profiles", None)
         if store and ctx.email:
