@@ -15,7 +15,7 @@ import { ArrowRight, Bot, Check, ChevronDown, ExternalLink, Mail, PanelRightClos
 import {
   api, ApiError, copilotConfirmAllowed,
   type CopilotAction, type CopilotClarify, type CopilotConfirm, type CopilotEvent, type CopilotFollowup, type CopilotJob, type CopilotSource,
-  type CopilotDirective, type NextActionItem, type NextActionsResponse,
+  type CopilotDirective, type NextActionItem, type NextActionOutcome, type NextActionsResponse,
 } from "../api/client";
 import type { Route } from "../layouts/AppShell";
 import MailDraftModal, { type MailDraftInit } from "./MailDraftModal";
@@ -347,9 +347,33 @@ export default function GlobalCopilot({
 
   // ------------------------------------------------------------ 선제 제안 실행 (종전 비서 동작 유지)
   // 4.2.0: 지금 화면 상태(from_state)를 함께 보내 화면 → 작업 전이를 학습한다
-  const sendFeedback = (item: NextActionItem, outcome: "executed" | "dismissed") => {
+  // 4.3.0: 「열기」와 「실행 완료」를 나눈다. 실행 완료는 작업이 실제로 끝난 뒤에만 보낸다 (실패 · 취소는 따로)
+  const sendFeedback = (item: NextActionItem, outcome: NextActionOutcome) => {
     const from_state = `${routeName}:${viewTab || "main"}`;
-    api.nextActionFeedback({ suggestion_key: item.key, suggestion_type: item.type, outcome, project_id: item.project_id, from_state }).catch(() => undefined);
+    api.nextActionFeedback({ suggestion_key: item.key, suggestion_type: item.type, outcome, project_id: item.project_id, from_state,
+      commitment_id: item.commitment?.commitment_id }).catch(() => undefined);
+  };
+  const settle = (item: NextActionItem, outcome: NextActionOutcome) => {
+    dismissedKeys.current.add(item.key);
+    setItems((prev) => prev.filter((x) => x.key !== item.key));
+    sendFeedback(item, outcome);
+  };
+  const answer = async (item: NextActionItem, option: string) => {
+    const c = item.commitment;
+    if (!c) return;
+    setBusyKey(item.key);
+    try {
+      await api.answerCommitment({ project_id: item.project_id, commitment_id: c.commitment_id, action_key: c.action_key,
+        state_version: c.state_version, option });
+      dismissedKeys.current.add(item.key);
+      setItems((prev) => prev.filter((x) => x.key !== item.key));
+      toast("응답을 기록했습니다.", "ok");
+      load();
+    } catch (e: any) {
+      toast(e.message || "응답을 기록하지 못했습니다.", "err");
+    } finally {
+      setBusyKey("");
+    }
   };
   const dismiss = (item: NextActionItem) => {
     dismissedKeys.current.add(item.key);
@@ -358,18 +382,25 @@ export default function GlobalCopilot({
   };
   const execute = async (item: NextActionItem) => {
     setBusyKey(item.key);
-    sendFeedback(item, "executed");
+    // 실행형(run_command · synthesize_urgent)은 완료 후 executed, 화면 이동 · 초안 열기는 opened 만 기록한다
+    const runs = item.action_kind === "run_command" || item.action_kind === "synthesize_urgent";
+    sendFeedback(item, "opened");
     try {
       if (item.action_kind === "open_mail_draft") {
+        const cm = item.payload?.context_type === "commitment";
         setMailInit({
           context_type: item.payload?.context_type || "general",
           context_id: String(item.payload?.context_id || ""),
-          instruction: String(item.payload?.instruction || item.title),
+          instruction: cm ? "" : String(item.payload?.instruction || item.title),
+          ...(cm ? { project_id: String(item.payload?.project_id || item.project_id || ""),
+            commitment_id: String(item.payload?.commitment_id || ""), action_key: String(item.payload?.action_key || ""),
+            state_version: String(item.payload?.state_version || "") } : {}),
         });
       } else if (item.action_kind === "synthesize_urgent") {
         const tid = String(item.payload?.task_id || "");
         if (tid) {
           await api.synthesizeUrgentTask(tid);
+          sendFeedback(item, "executed");
           toast("#긴급업무 1페이지 취합 요약을 생성했습니다.", "ok");
           onRefresh();
           load();
@@ -379,6 +410,7 @@ export default function GlobalCopilot({
         const prompt = String(item.quick_prompt || item.payload?.prompt || "");
         if (pid && prompt) {
           await api.command(pid, prompt);
+          sendFeedback(item, "executed");
           onRefresh();
           setOpen(false);
           if (mobile) {
@@ -396,8 +428,11 @@ export default function GlobalCopilot({
         navigate({ route: String(item.payload.route) });
       } else if (item.action_kind === "open_bottlenecks") {
         navigate({ route: "calendar" });
+      } else if (item.action_kind === "answer_commitment") {
+        setOpen(true); // 확인 질문은 패널의 선택지 버튼으로 답한다
       }
     } catch (e: any) {
+      if (runs) sendFeedback(item, "failed");
       toast(e.message || "실행 중 오류가 발생했습니다.", "err");
     } finally {
       setBusyKey("");
@@ -629,7 +664,21 @@ export default function GlobalCopilot({
                   </button>
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-zinc-100">{item.speech || item.title}</p>
+                {item.commitment?.decision === "ask" ? (
+                  <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5">
+                    {item.commitment.options.map((opt) => (
+                      <button key={opt} type="button" disabled={busyKey === item.key} onClick={() => void answer(item, opt)}
+                        className="rounded-lg bg-white/[0.06] px-2.5 py-1 text-xs text-zinc-100 hover:bg-white/[0.12]">{opt}</button>
+                    ))}
+                  </div>
+                ) : (
                 <div className="mt-2.5 flex items-center justify-end gap-2">
+                  {item.commitment && (
+                    <>
+                      <button type="button" onClick={() => settle(item, "already_done")} className="rounded-lg px-2 py-1 text-xs text-zinc-400 hover:text-zinc-100">이미 처리함</button>
+                      <button type="button" onClick={() => settle(item, "later")} className="rounded-lg px-2 py-1 text-xs text-zinc-400 hover:text-zinc-100">나중에</button>
+                    </>
+                  )}
                   <button type="button" disabled={busyKey === item.key} onClick={() => execute(item)}
                     className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                       item.needs_mail ? "bg-amber-400/20 text-amber-200 hover:bg-amber-400/30" : "bg-brand/25 text-brand-ink hover:bg-brand/40"}`}>
@@ -637,6 +686,7 @@ export default function GlobalCopilot({
                     <span>{busyKey === item.key ? "처리 중…" : item.cta_label}</span>
                   </button>
                 </div>
+                )}
               </div>
             ))}
           </>

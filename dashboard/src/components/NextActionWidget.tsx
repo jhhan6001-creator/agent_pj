@@ -3,7 +3,7 @@
 //  - 제안이 없으면 아예 숨겨 화면을 방해하지 않는다.
 import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, Mail, Sparkles, X } from "lucide-react";
-import { api, type NextActionItem } from "../api/client";
+import { api, type NextActionItem, type NextActionOutcome } from "../api/client";
 import MailDraftModal, { type MailDraftInit } from "./MailDraftModal";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
@@ -50,15 +50,21 @@ export default function NextActionWidget({
     }
   };
 
+  // 4.3.0: 「열기」와 「실행 완료」를 나눈다. 실행 완료는 실제 작업이 끝난 뒤에만, 실패는 따로 기록한다
+  const feedback = (item: NextActionItem, outcome: NextActionOutcome) => {
+    void api.nextActionFeedback({
+      suggestion_key: item.key,
+      suggestion_type: item.type,
+      outcome,
+      project_id: item.project_id,
+    }).catch(() => undefined);
+  };
+
   const execute = async (item: NextActionItem) => {
     setBusyKey(item.key);
+    const runs = item.action_kind === "run_command" || item.action_kind === "synthesize_urgent";
     try {
-      void api.nextActionFeedback({
-        suggestion_key: item.key,
-        suggestion_type: item.type,
-        outcome: "executed",
-        project_id: item.project_id,
-      }).catch(() => undefined);
+      feedback(item, "opened");
 
       if (item.action_kind === "open_mail_draft") {
         setMailInit({
@@ -70,6 +76,7 @@ export default function NextActionWidget({
         const tid = item.payload.task_id;
         if (tid) {
           await api.synthesizeUrgentTask(tid);
+          feedback(item, "executed");
           toast("#긴급업무 1페이지 취합 요약을 생성했습니다.", "ok");
           onRefresh?.();
           load();
@@ -79,6 +86,7 @@ export default function NextActionWidget({
         const prompt = item.payload.prompt;
         if (pid && prompt) {
           await api.command(pid, prompt);
+          feedback(item, "executed");
           toast("제안된 AI 보완 작업을 바로 실행했습니다.", "ok");
           onRefresh?.();
           onOpenProject(pid);
@@ -88,6 +96,7 @@ export default function NextActionWidget({
         if (pid) onOpenProject(pid);
       }
     } catch (e: any) {
+      if (runs) feedback(item, "failed");
       toast(e.message, "err");
     } finally {
       setBusyKey("");

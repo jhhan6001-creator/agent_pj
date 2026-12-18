@@ -670,14 +670,24 @@ export interface UrgentParsed {
 
 export interface NextActionItem {
   key: string; type: string; title: string; reason: string; speech?: string; cta_label: string;
-  action_kind: "run_command" | "synthesize_urgent" | "open_mail_draft" | "open_project" | "open_bottlenecks" | "open_route";
+  action_kind: "run_command" | "synthesize_urgent" | "open_mail_draft" | "open_project" | "open_bottlenecks" | "open_route"
+    | "answer_commitment";
   needs_mail?: boolean;
   payload: Record<string, any>; project_id: string; badge: string; score: number; weight: number;
   profile_hint?: string;
   directive_matched?: boolean; // 4.2.0 내 상시 지시와 맞는 제안
   quick_prompt?: string; // 4.2.0 개인 AI 가 다듬은 바로 실행 문장
-  source_layer?: "L2_rank" | "L3_personal";
+  source_layer?: "L2_rank" | "L3_personal" | "L2_commitment";
+  commitment?: CommitmentDecisionInfo; // 4.3.0 고객 약속 결정 (원문 없음)
 }
+// Platform 4.3.0: 고객 약속 기반 결정. 제안(suggest) · 확인 질문(ask) 만 화면에 온다
+export interface CommitmentDecisionInfo {
+  decision: "suggest" | "ask" | "wait"; action: string; commitment_id: string; action_key: string; state_version: string;
+  options: string[]; preview: Record<string, any>; forbid: string[]; due_at?: string | null; basis?: string; cycle: number;
+}
+// 열기 · 실행 · 실패 · 취소 · 나중에 · 이미 처리 · 내 일 아님 · 불필요(=무시). 실행 · 무시만 가중치를 바꾼다
+export type NextActionOutcome = "opened" | "executed" | "failed" | "cancelled" | "later" | "already_done" | "not_mine"
+  | "not_needed" | "dismissed";
 // Engine 2.12.0: 팀 공용 키 즉답. route="command" 면 기존 개인 구독 경로(과제 지시)로 넘긴다
 export interface QuickAskResponse {
   route: "answer" | "command";
@@ -1316,8 +1326,10 @@ export const api = {
     if (!copilotConfirmAllowed(a)) return Promise.reject(new Error("허용되지 않은 동작입니다."));
     return req<Record<string, any>>(a.method, a.path, a.body || {});
   },
-  nextActionFeedback: (body: { suggestion_key: string; suggestion_type: string; outcome: "executed" | "dismissed"; project_id?: string; from_state?: string }) =>
-    req<{ ok: boolean; weight: number }>("POST", "/api/me/next-actions/feedback", body),
+  nextActionFeedback: (body: { suggestion_key: string; suggestion_type: string; outcome: NextActionOutcome; project_id?: string; from_state?: string; commitment_id?: string }) =>
+    req<{ outcome: string; weights_changed: boolean }>("POST", "/api/me/next-actions/feedback", body),
+  answerCommitment: (body: { project_id: string; commitment_id: string; action_key: string; state_version: string; option: string }) =>
+    req<{ ok: boolean; option: string }>("POST", "/api/copilot/commitment-actions/answer", body),
   workProfiles: () => req<{ items: WorkProfile[]; profiles_dir: string }>("GET", "/api/admin/work-profiles"),
   refreshWorkProfiles: () => req<{ ok: boolean; count: number; items: WorkProfile[] }>("POST", "/api/admin/work-profiles/refresh", {}),
   saveWorkProfileNotes: (email: string, lead_notes: string) =>
@@ -1388,7 +1400,8 @@ export const api = {
     req<{ events: { event_id: string; actor_name: string; is_ai: boolean; message: string; created_at: string }[]; runs: any[] }>(
       "GET", `/api/projects/${enc(projectId)}/recent-dialog?limit=${limit}`),
   mailDrafts: () => req<{ items: MailDraft[] }>("GET", "/api/me/mail/drafts"),
-  generateMailDraft: (body: { context_type?: string; context_id?: string; instruction?: string; to_addrs?: string; cc_addrs?: string }) =>
+  generateMailDraft: (body: { context_type?: string; context_id?: string; instruction?: string; to_addrs?: string; cc_addrs?: string;
+    project_id?: string; commitment_id?: string; action_key?: string; state_version?: string; regenerate?: boolean }) =>
     req<MailDraft>("POST", "/api/me/mail/drafts/generate", body),
   updateMailDraft: (id: string, body: { to_addrs?: string; cc_addrs?: string; subject?: string; body_text?: string; attachment_ids?: string[] }) =>
     req<MailDraft>("PATCH", `/api/me/mail/drafts/${enc(id)}`, body),
