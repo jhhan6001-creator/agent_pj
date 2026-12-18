@@ -1,5 +1,11 @@
 # RD-AX Engine 변경 이력
 
+## 코어 PR 4 · Claude Code · 2230652 기반 · claude/core-pr4-figure-pptx
+
+[그림 우선 PPTX · 결정적 감사 · 3-Way 부분 정정 · 대외본 정화](adr/030-core-pr4-figure-first-pptx.md). 등록 그림만 슬라이드에 넣고, OOXML 겹침 · TrueType 넘침 · 수치 근거를 0토큰으로 감사하며, 7단계 검수 상태로 오류 · 미실행을 통과로 처리하지 않는다. 수정 요청은 바뀐 장만 갱신하고 수동 편집 장은 보존 + 정정안 장을 덧붙인다. 측정값 정정 시 해당 그래프 장만 다시 그린다.
+
+버전 표기 변경 없음. 공용 API 호출 증가 없음. 병합과 배포는 미실시.
+
 ## 코어 PR 3 · Claude Code · 2230652 기반 · claude/core-pr3-erc-toolchain-hex
 
 [하이퍼그래프 ERC · 오픈 툴체인 관리자 · GD32F310 검증 · IAR/ARM GCC 이중 .hex](adr/029-core-pr3-erc-toolchain-hex.md). MCU 를 뺀 독립 차단 경로 증명과 최소 정점 절단, 다중 시트 회로도, 3단계 회로 모음집 파서, SHA256 고정 설치 관리자, GD32F310 핀 CSP, REQ-07 호스트 BMC · CEGAR, 핀 미확정 시 생산 .hex 차단, Codex 고정 FW 구현 경로를 추가했다.

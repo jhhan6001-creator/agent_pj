@@ -1,5 +1,9 @@
 # RD-AX 개발 현황과 인수인계
 
+## 코어 PR 4 · 2230652 기반 · claude/core-pr4-figure-pptx
+
+[그림 등록부 · 결정적 감사 · 7단계 검수 · 3-Way 부분 정정 · 대외본 정화](adr/030-core-pr4-figure-first-pptx.md). MCP 도구 `update_presentation_slides` · `refresh_presentation_figures` 추가. 자동: 신규 13건, 전체 pytest 663건(3.2.0 데스크 시험 포함). 프론트엔드 변경 없음(build 생략). 미검증: 팀장 PC 맑은 고딕 실측, PowerPoint 실렌더. 다음 행동: 실제 덱 1건으로 부분 정정 · 대외본 확인.
+
 ## 코어 PR 3 · 2230652 기반 · claude/core-pr3-erc-toolchain-hex
 
 [ERC · 툴체인 · GD32F310 검증 · 이중 .hex](adr/029-core-pr3-erc-toolchain-hex.md). 관리자 「공학 툴체인」 추가. 자동: 신규 27건, 전체 pytest 677건(3.2.0 데스크 시험 포함), build 통과. 미검증: IAR 실빌드, 실기. 다음 행동: 팀장 PC 에서 IAR 감지 · 점검.

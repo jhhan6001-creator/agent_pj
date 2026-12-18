@@ -29,5 +29,6 @@
 | [027 코어 PR 1 오류 차단 · 판정기](027-core-pr1-verdicts.md) | 시험 적용 (기본 켬, 예시는 demo_mode 한정) |
 | [028 공통 설계 IR · 팀장 전용 사내 기준 자료실 · FTS5 하이브리드 검색](028-core-pr2-ir-vault-rag.md) | 시험 적용 |
 | [029 하이퍼그래프 ERC · 오픈 툴체인 관리자 · GD32F310 검증 · IAR/ARM GCC 이중 .hex](029-core-pr3-erc-toolchain-hex.md) | 시험 적용 |
+| [030 그림 우선 PPTX · 결정적 감사 · 3-Way 부분 정정 · 대외본 정화](030-core-pr4-figure-first-pptx.md) | 시험 적용 |
 
 새 기록에는 결정, 배경, 대안, 영향과 재검토 조건을 포함한다. [공동 개발 기준서](../../PROJECT_CONTEXT.md)

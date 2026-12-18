@@ -64,7 +64,7 @@ class Box:
 
 # 공통 슬롯
 TITLE = Box(0.6, 0.35, 12.1, 0.85)
-SUBTITLE = Box(0.6, 1.18, 12.1, 0.45)
+SUBTITLE = Box(0.6, 1.2, 12.1, 0.43)  # 코어 PR 4: 제목 슬롯(~1.20)과 겹치지 않게
 FOOTER = Box(0.6, 7.02, 12.1, 0.32)
 
 # 레이아웃별 슬롯 규격 (inch)
@@ -346,6 +346,8 @@ class SlideRenderInfo:
     slide_no: int
     layout_type: str
     overflow: list[str] = field(default_factory=list)  # 휴리스틱으로 감지한 넘침 슬롯
+    image_file: str = ""   # 코어 PR 4: 실제로 삽입한 등록 그림 파일
+    chart_png: str = ""    # 코어 PR 4: 덱 스펙(chart_spec)으로 그린 차트 PNG
 
 
 def _header(slide: Any, item: SlideItem, font_delta: float, info: SlideRenderInfo, deck_title: str, page: int) -> None:
@@ -509,6 +511,7 @@ def render_slide(prs: Any, item: SlideItem, deck: SlideDeckSpec, chart_dir: Path
         if item.chart_spec:
             png = render_chart(item.chart_spec, chart_dir / f"chart_s{item.slide_no:02d}.png", (cb.width, cb.height))
             slide.shapes.add_picture(str(png), *cb.emu())
+            info.chart_png = str(png)
         elif item.table_data:
             _, ok = _table(slide, cb, item.table_data, 13 + font_delta)
             if not ok:
@@ -550,11 +553,14 @@ def render_slide(prs: Any, item: SlideItem, deck: SlideDeckSpec, chart_dir: Path
         if img_file is not None:
             padded = Box(fb.left + 0.12, fb.top + 0.12, fb.width - 0.24, fb.height - 0.24)
             _add_fitted_picture(slide, img_file, padded)
+            info.image_file = str(img_file)
         elif item.chart_spec:
             png = render_chart(item.chart_spec, chart_dir / f"chart_s{item.slide_no:02d}.png", (fb.width, fb.height))
             slide.shapes.add_picture(str(png), *fb.emu())
+            info.chart_png = str(png)
         else:
-            _textbox(slide, fb, ["[시각 도면 / 컨셉 예상도 영역]"], 14, color=SLATE,
+            # 코어 PR 4: 결과 그림이 없으면 가짜 그림 대신 시험 계획 단계로 표시한다
+            _textbox(slide, fb, ["결과 그림 없음 · 시험 계획 단계"], 14, color=SLATE,
                      align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE, name="figure_placeholder")
         cap = (item.image_caption or (img_file.name if img_file else "")).strip()
         if cap:

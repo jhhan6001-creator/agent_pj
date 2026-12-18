@@ -398,6 +398,7 @@ class SlideItem(BaseModel):
     chart_spec: Optional[ChartSpec] = None
     image_path: str = ""     # visual_figure 등 슬라이드에 삽입할 예상도·논문 도면 이미지 경로 (<available_visual_assets>)
     image_caption: str = ""  # 이미지 하단 출처·캡션
+    figure_id: str = ""      # 코어 PR 4: 그림 등록부(figure_assets) ID. 있으면 image_path 보다 우선한다
     speaker_notes: str = ""  # 경영진 예상 질문(Q&A) 및 발표 스크립트
 
 
@@ -432,6 +433,7 @@ class SlideItemLLM(BaseModel):
     chart_spec: Optional[ChartSpecLLM] = None
     image_path: str = ""
     image_caption: str = ""
+    figure_id: str = ""
     speaker_notes: str = ""
 
 
