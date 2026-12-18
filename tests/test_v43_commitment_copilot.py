@@ -28,7 +28,7 @@ from .conftest import make_engine
 from .test_v092 import KIM, KIM_H, LEE, LEE_H, TUNNEL
 
 ROOT = Path(__file__).resolve().parent.parent
-SCEN = {x["id"]: x for x in json.loads((ROOT / "tests" / "data" / "v43_scenarios.json").read_text(encoding="utf-8"))}
+SCEN = {x["id"]: x for x in json.loads((ROOT / "tests" / "fixtures" / "v43_scenarios.json").read_text(encoding="utf-8"))}
 BASE = datetime(2026, 12, 16, 14, 0, tzinfo=KST)  # 부록 A 기준: 수요일 14시
 TEXT_CASES = ("AX01", "AX02", "AX03", "AX04", "AX05", "AX06", "AX25", "AX26", "AX27", "AX28")
 

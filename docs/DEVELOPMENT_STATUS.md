@@ -2,13 +2,9 @@
 
 ## 4.3.0 · Claude Code · 8f087df 기반 · claude/v43-commitment-copilot
 
-[고객 약속 추적 · 후속 업무 판단 · 중복 방지](adr/024-commitment-copilot.md) 1단계(개선안 4.3). 기능 플래그 `RDAX_COPILOT_COMMITMENTS=off|shadow|on`, 기본 `shadow`(판단 기록·캐시 키 반영, 화면 순위는 4.2 유지).
+[고객 약속 추적 · 후속 업무 판단 · 중복 방지](adr/024-commitment-copilot.md). 플래그 `RDAX_COPILOT_COMMITMENTS` 기본 `shadow`. 새 `core/commitments.py` · `core/action_policy.py`, DB 표 4개 추가. Platform 4.3.0, Engine 4.2.0 · Connect 0.10.5 유지.
 
-변경 범위: 새 `core/commitments.py`(원장·규칙 추출·모델 추출 검증·접기) · `core/action_policy.py`(결정론 정책·`action_key`·모델 판단 해석), `core/proactive_engine.py`(약속 후보·상태 확장 해시·명시적 대기·추론 중 상태 변경 폐기), `core/mail_client.py`(약속 초안 재사용·발송 잠금), `core/next_actions.py`(발송 이력 공유), `core/api_server.py`(피드백 결과 분리, 약속 목록·사건·실행 확인·확인 질문 응답 API), `core/engine.py`, 대시보드 `GlobalCopilot` · `NextActionWidget` · `MailDraftModal` · `api/client.ts`. DB는 새 표 4개 추가만. Platform 4.3.0, Engine 4.2.0 · Connect 0.10.5 유지. 판본 시험 2건(`test_v42_proactive_copilot`, `test_engine_420_ranking_dag`)은 Platform 하한 비교로 완화했다.
-
-자동: 새 `tests/test_v43_commitment_copilot.py` 32건(부록 A AX01~06 · AX23~28, 합성 자료 `tests/data/v43_scenarios.json`), 전체 pytest 650건 통과. 부록 B 탐침에서 취소·분야·발송 전후 프롬프트와 캐시 키가 모두 달라지고 명시적 대기를 수용함을 확인. 이어서 dashboard `npm ci` · `npm run build`(tsc 포함) 성공, `index.html` LF. 실제 모델·메일 발송·Slack 호출 없음.
-
-미검증: 실제 PC Connect 경량 모델의 약속 추출 품질과 판단 일치율, 실제 브라우저의 약속 카드·확인 질문 표시, 실제 SMTP에서의 발송 잠금, 모바일 화면. 다음 행동: 배포 후 /health Platform 4.3.0 확인, `shadow` 기록(`suggestion_events`)으로 판단 적합도 점검 후 `on` 전환 여부 결정.
+자동: `tests/test_v43_commitment_copilot.py` 32건(합성 자료 `tests/fixtures/v43_scenarios.json`), 전체 pytest 650건, dashboard build 통과. 미검증: 실제 PC 모델 추출 품질, 브라우저 표시, 실제 SMTP 발송 잠금. 다음 행동: `shadow` 기록 점검 후 `on` 전환 결정.
 
 ## Engine 4.2.0 · Claude Code · ef3d1aa 기반 · claude/v420-engine-ranking-dag
 
