@@ -37,3 +37,12 @@ def test_ask_before_resuming_two_projects(settings):
 
     choices = next(e["data"]["options"] for e in asyncio.run(events()) if e["event"] == "client_action")
     assert len(choices) == 2
+
+
+def test_job_result_link_is_local():
+    from core.background_jobs import BackgroundJobs
+    jobs = BackgroundJobs()
+    for link in ("/static/workspace/a/out.pptx", "https://example.org/"):
+        jid = jobs.start(owner=KIM, project_id="a", title="PPT")["job_id"]
+        done = jobs.finish(jid, ok=True, result_url=link)
+        assert ("result_url" in done) == link.startswith("/static/workspace/")

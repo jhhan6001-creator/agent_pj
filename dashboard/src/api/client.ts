@@ -868,6 +868,7 @@ export interface DeskProjectCard {
 }
 export type BgJobStatus = "running" | "done" | "failed";
 export interface BackgroundJob {
+  result_url?: string;
   job_id: string; project_id: string; title: string; kind: string; status: BgJobStatus; thread_id: string; source: string;
   message: string; started_at: string; finished_at: string;
 }

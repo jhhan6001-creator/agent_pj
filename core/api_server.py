@@ -868,7 +868,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             return
         if job_id:  # Engine 3.2.0: 내 백그라운드 작업함 완료 표시
             kind = str(getattr(result, "kind", "") or "")
-            engine.bgjobs.finish(job_id, ok=kind != "error", message=str(getattr(result, "message", "") or "")[:300])
+            outputs = [Path(f) for f in (getattr(result, "files", None) or []) if f]
+            target = next((f for f in outputs if f.suffix.lower() in {".pptx", ".pdf", ".xlsx", ".md", ".csv"}), None)
+            engine.bgjobs.finish(job_id, ok=kind != "error", result_url=(_static_url(engine, target) or "") if target else "",
+                                 message=str(getattr(result, "message", "") or "")[:300])
         dialog_result(project_id, result, label)
         await finish(project_id, thread_id, result, slack)
 

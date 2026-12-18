@@ -1,7 +1,7 @@
 // Platform 3.2.0 · RD-AX 3.0 Phase 3: 내 백그라운드 AI 작업함
 //  · 코파일럿 · 데스크 · 과제 지시로 시켜 둔 조사 · 보고서 · PPT 작업을 진행 중 먼저 보여 준다 (본인 작업만)
 //  · 실시간: 서버의 bg_job 이벤트(요청자 본인 화면에만) → lib/bgJobs 저장소. 끝나면 App 이 알림을 띄운다
-//  · 결과 열기: 그 과제 「진행 흐름」 탭으로 바로 간다
+//  · 결과 열기: 그 과제 「결과 파일 또는 관련」 탭으로 바로 간다
 import { CheckCircle2, ChevronRight, Loader2, XCircle } from "lucide-react";
 import type { BackgroundJob } from "../api/client";
 import { JOB_KIND_LABEL, useBgJobs } from "../lib/bgJobs";
@@ -25,6 +25,10 @@ export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }:
   const running = jobs.filter((j) => j.status === "running").length;
   const open = (j: BackgroundJob) => {
     if (!j.project_id) return;
+    if (j.result_url?.startsWith("/static/workspace/")) {
+      window.open(j.result_url, "_blank", "noopener,noreferrer");
+      return;
+    }
     if (j.kind === "plan") requestProjectTab(j.project_id, "plan");
     else if (j.status === "done" && ["ppt", "report"].includes(j.kind)) requestProjectTab(j.project_id, "files");
     else requestProjectTab(j.project_id, "flow");
