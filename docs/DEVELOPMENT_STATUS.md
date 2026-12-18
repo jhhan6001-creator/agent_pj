@@ -2,15 +2,11 @@
 
 ## Engine 4.2.0 · Claude Code · ef3d1aa 기반 · claude/v420-engine-ranking-dag
 
-[검색 융합 · 제안 랭커 감쇠 · 즉시 실행 DAG 스케줄링](adr/023-ranking-retrieval-dag-scheduling.md)을 구현했다. 지식창고는 벡터 순위와 한국어 음절 2-gram BM25 순위를 RRF(k=60)로 합치고, 문서당 2개를 먼저 채운 뒤 나머지를 채운다(결과 수 불변). 질의 확장 결과는 1시간 캐시한다. 코파일럿 작업공간 검색은 출처별 BM25 순위를 가중 RRF로 합친다. 능동형 제안 반응률은 반감기 21일 감쇠 Beta + Bayes-UCB(κ=0.5), Markov 전이는 반감기 30일 감쇠, 노출 피로는 3회 0.55 이후 1회마다 ×0.85(하한 0.35). 엔진은 선행 단계가 끝나는 즉시 후속 단계를 띄운다.
+[검색 융합 · 제안 랭커 감쇠 · 즉시 실행 DAG](adr/023-ranking-retrieval-dag-scheduling.md). 지식창고는 벡터 순위와 한국어 2-gram BM25 순위를 RRF로 합치고 문서당 2개를 먼저 채운다(결과 수 불변), 질의 확장은 1시간 캐시. 작업공간 검색은 출처별 BM25 가중 RRF. 제안 반응률은 반감기 21일 감쇠 Beta + Bayes-UCB, 전이는 반감기 30일, 피로는 3회 0.55 후 ×0.85(하한 0.35). 엔진은 선행 단계 완료 즉시 후속 단계를 띄운다(`RDAX_ENGINE_SCHEDULER=layered` 로 예전 방식).
 
-변경 범위: 새 `core/retrieval.py`, `mcp_servers/rag_server.py`(융합 · 다양화 · 확장 캐시, `lexical_score` · `rrf_score` 추가, 기존 `score` · `vector_score` 유지), `core/copilot.py`(`search_workspace`), `core/proactive_store.py`(`feedback_stats`, 전이 감쇠), `core/proactive_engine.py`(`bayes_ucb`, `fatigue`), `core/engine.py`(`_run_plan_inner`). DB 표 구조 변경 없음. Platform 4.2.0 · Connect 0.10.5 유지(대시보드 · Connect.cs 변경 없음, Connect 재배포 불필요). 환경 변수 `RDAX_PROACTIVE_EXPLORE`(0~2), `RDAX_ENGINE_SCHEDULER=layered`(예전 층 단위 실행) 추가.
+변경 범위: 새 `core/retrieval.py`, `rag_server.py`(`lexical_score` · `rrf_score` 추가, `score` · `vector_score` 유지), `copilot.py`, `proactive_store.py`, `proactive_engine.py`, `engine.py`. DB 구조 · Platform 4.2.0 · Connect 0.10.5 유지(Connect 재배포 불필요). 재순위화 · 재색인 · 학습형 순위는 비용 · 자료 부족으로 보류.
 
-명세와 다른 점: 교차 인코더 재순위화, Contextual Retrieval 재색인, Qdrant 희소 벡터, 학습형 순위는 비용 · 재색인 · 자료 부족으로 보류했다(ADR 023). 즉시 실행에서 오류 · 에스컬레이션 · 비용 한도가 생기면 새 단계는 띄우지 않고 실행 중인 단계만 끝까지 기다려 저장한다. 취소 신호는 실행 중 단계를 바로 취소한다.
-
-자동: 새 `tests/test_engine_420_ranking_dag.py` 17건, `tests/test_v42_proactive_copilot.py` 판본 검사를 Engine 독립 상향에 맞게 조정. 전체 `python -m pytest -q` 618 passed(Linux Python 3.13, `worker/requirements.txt` 포함 설치). 이어서 dashboard `npm ci` · `npm run build` 성공, dist 변경 없음, `index.html` LF 확인. `git diff --check` 통과. 실제 모델 호출 · Slack · 메일 발송 없음(모의 LLM · 가짜 단계).
-
-미검증: 실제 지식창고 자료에서의 검색 품질 변화, 실제 과제 실행에서 즉시 실행으로 줄어드는 대기 시간, 개인 PC Connect 단계가 섞인 계획의 실행 순서 체감, 운영 피드백 자료에서 감쇠 반응률의 순위 변화. 다음 행동: 병합 승인 후 배포, /health Engine 4.2.0 확인, 대표 질의 몇 건으로 지식창고 검색 결과 비교, 병렬 단계가 있는 과제 1건 실행 시간 비교.
+자동: 새 `tests/test_engine_420_ranking_dag.py` 17건, 전체 pytest 통과, dashboard `npm ci` · `npm run build`(dist 변경 없음, LF). 실제 모델 · Slack · 메일 호출 없음. 미검증: 실제 자료의 검색 품질, 실제 과제의 대기 시간 단축, 개인 PC 단계 혼합 계획의 순서 체감. 다음 행동: 배포 후 /health Engine 4.2.0 확인, 대표 질의 검색 비교.
 
 ## 4.2.0 · Claude Code · cc83c9c 기반 · claude/v42-proactive-copilot
 
