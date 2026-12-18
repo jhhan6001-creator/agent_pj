@@ -430,20 +430,27 @@ class HandoffService:
         return out
 
     def decisions_for(self, user_email: str, pids: Iterable[str], *, display_name: str = "",
-                      now: Optional[datetime] = None) -> list[tuple[ap.HandoffFacts, ap.Decision]]:
+                      now: Optional[datetime] = None, prefs: Optional[list[Any]] = None,
+                      events: Optional[list[dict[str, Any]]] = None) -> list[tuple[ap.HandoffFacts, ap.Decision]]:
         now = now or datetime.now(KST)
         out = []
         for pid in pids:
             for f in self.facts_for_project(pid, user_email, display_name=display_name, now=now):
-                out.append((f, ap.decide_handoff(f, user_email, now)))
+                out.append((f, self._decide(f, user_email, now, prefs=prefs, events=events)))
         return out
+
+    def _decide(self, f: ap.HandoffFacts, user_email: str, now: datetime, *, prefs: Optional[list[Any]] = None,
+                events: Optional[list[dict[str, Any]]] = None) -> ap.Decision:
+        d = ap.decide_handoff(f, user_email, now)
+        hook = getattr(self.svc, "personalize", None)
+        return hook(d, user_email, now, counterparty=f.counterparty, prefs=prefs, events=events) if hook else d
 
     def find(self, pid: str, did: str, user_email: str, *, display_name: str = "", visible: bool = True,
              now: Optional[datetime] = None) -> Optional[tuple[ap.HandoffFacts, ap.Decision]]:
         now = now or datetime.now(KST)
         for f in self.facts_for_project(pid, user_email, display_name=display_name, visible=visible, now=now):
             if f.id == did:
-                return f, ap.decide_handoff(f, user_email, now)
+                return f, self._decide(f, user_email, now)
         return None
 
     def ref(self, pid: str, did: str) -> Optional[dict[str, Any]]:
