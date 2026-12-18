@@ -2,7 +2,7 @@
 
 ## 코어 PR 4 · 2230652 기반 · claude/core-pr4-figure-pptx
 
-[그림 등록부 · 결정적 감사 · 7단계 검수 · 3-Way 부분 정정 · 대외본 정화](adr/030-core-pr4-figure-first-pptx.md). MCP 도구 `update_presentation_slides` · `refresh_presentation_figures` 추가. 자동: 신규 13건, 전체 pytest 663건. 프론트엔드 변경 없음(build 생략). 미검증: 팀장 PC 맑은 고딕 실측, PowerPoint 실렌더. 다음 행동: 실제 덱 1건으로 부분 정정 · 대외본 확인.
+[그림 등록부 · 결정적 감사 · 7단계 검수 · 3-Way 부분 정정 · 대외본 정화](adr/030-core-pr4-figure-first-pptx.md). MCP 도구 `update_presentation_slides` · `refresh_presentation_figures` 추가. 자동: 신규 13건, 전체 pytest 663건(3.2.0 데스크 시험 포함). 프론트엔드 변경 없음(build 생략). 미검증: 팀장 PC 맑은 고딕 실측, PowerPoint 실렌더. 다음 행동: 실제 덱 1건으로 부분 정정 · 대외본 확인.
 
 ## 4.3.0 · Claude Code · 8f087df 기반 · claude/v43-commitment-copilot
 
