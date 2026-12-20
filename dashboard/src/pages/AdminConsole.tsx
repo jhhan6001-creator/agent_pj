@@ -13,7 +13,7 @@ import { SegTabs } from "../components/SegTabs";
 import { Card, Empty } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 
-type Section = "monitor" | "providers" | "rag" | "cost" | "access" | "vault" | "toolchain";
+type Section = "quality" | "monitor" | "providers" | "rag" | "cost" | "access" | "vault" | "toolchain";
 
 export default function AdminConsole({ tick, projects, toast, reloadProjects }: {
   tick: number; projects: Project[]; toast: (t: string, tone?: "info" | "ok" | "err") => void; reloadProjects: () => void;
@@ -22,6 +22,7 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
   const sections: { id: Section; label: string; show: boolean }[] = [
     // 1.16.0 Engine 2.6 통합 관제 (계정 · 접속 / 공용 API 비용 / 로컬 DB · 자산 / 저활용 진단)
     { id: "monitor", label: "시스템 관제", show: can("manage_users_permissions") },
+    { id: "quality", label: "코파일럿 품질", show: can("manage_users_permissions") },
     { id: "rag", label: "RAG DB 맵 · 정화", show: can("view_rag_map") },
     { id: "cost", label: "API 비용 · 토큰", show: can("view_api_costs") },
     { id: "providers", label: "AI 연결 현황", show: can("manage_users_permissions") },
@@ -52,6 +53,7 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
         </label>
       </div>
       {cur === "monitor" && <AdminMonitor projects={projects} toast={toast} go={(j) => setSec(j)} />}
+      {cur === "quality" && <CopilotQuality />}
       {cur === "rag" && <RagCategoryMap key={String(withTest)} tick={tick} projects={projects} toast={toast} />}
       {cur === "cost" && <CostPanel tick={tick} projects={projects} />}
       {cur === "providers" && <ProviderAdmin />}
@@ -377,4 +379,20 @@ function AccessPanel({ projects, toast, reloadProjects }: {
       </div>
     </div>
   );
+}
+
+function CopilotQuality() {
+  const [data,setData] = useState<Awaited<ReturnType<typeof api.copilotQuality>>>();
+  const [error,setError] = useState(false);
+  useEffect(() => { api.copilotQuality().then(setData).catch(() => setError(true)); }, []);
+  return <Card title="코파일럿 품질">
+    {!data ? <Empty>{error ? "기록을 불러오지 못했습니다." : "집계 중…"}</Empty> :
+      <div className="space-y-3 overflow-x-auto p-4 text-sm">
+        <p>팀 전체 알림 수 · {data.pushes.map(x => x.day+" "+x.n+"건").join(" / ") || "기록 없음"}</p>
+        <p>기한을 넘긴 고객 약속이 추천에서 빠진 횟수 · {data.rows.reduce((n,r)=>n+r.missed,0)}회</p>
+        <p>최근 학습 · {data.models[0] ? data.models[0].trained_at.slice(0,10)+(data.models[0].model_id==="rejected"?" 기존 모델 유지":" 새 모델 적용") : "자료 수집 중"}</p>
+        <table className="w-full text-right tabular-nums"><thead><tr><th className="text-left">종류</th><th>위치</th><th>노출</th><th>24시간 내 실행</th><th>본 뒤 무응답</th></tr></thead>
+        <tbody>{data.rows.map(r=><tr key={r.cand_type+r.position} className="border-t border-line"><td className="py-2 text-left">{r.cand_type}</td><td>{r.position || "알림"}</td><td>{r.n}</td><td>{r.executed}%</td><td>{r.ignored}%</td></tr>)}</tbody></table>
+      </div>}
+  </Card>;
 }

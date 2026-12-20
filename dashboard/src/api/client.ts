@@ -56,7 +56,8 @@ export interface ProviderOverview {
   hosted_enabled: boolean;
   members: {
     name: string; email: string; eligible: boolean; enabled: boolean;
-    policy: Record<HostedEngine | "claude", boolean>;
+    policy: Record<HostedEngine | LocalProvider, boolean>;
+    install?: Record<LocalProvider, boolean>;
     hosted: Pick<CliProfile, "engine" | "status" | "installed" | "last_verified_at" | "last_used_at">[];
     devices: {
       hostname: string; version: string; seen: number; online: boolean; last_success: number | null;
@@ -247,7 +248,22 @@ export interface SpecDiff {
   summary: Record<string, number>;
 }
 
+export interface RefinementLog {
+  used: number; limit: number;
+  rounds: {
+    round_no: number; stop_reason: string;
+    verifier: {verifier: string; status: string; reason: string; findings: {detail: string}[]}[];
+    issues: {issue_id: string; claim: string; severity: string; fix: string}[];
+    responses: {issue_id: string; action: string; rebuttal: string}[];
+    rulings: {issue_id: string; ruling: string; reason: string}[];
+  }[];
+}
+
 export interface Artifact {
+  same_family_review?: boolean;
+  refinement_enabled?: boolean;
+  assumptions?: {statement: string; value: string; unit: string; owner: string; source: string; confidence: string}[];
+  prl?: {level: number; next: string} | null;
   release?: Release | null;
   artifact_id: string;
   artifact_type: string;
@@ -265,7 +281,7 @@ export interface Artifact {
   evidence_notices?: EvidenceNotice[];
 }
 
-export interface FileInfo { name: string; kind: string; size: number; url: string; modified: number }
+export interface FileInfo { pc_file_id?:string | null; name: string; kind: string; size: number; url: string; modified: number }
 export interface Slide { slide_no: number; image_url: string | null; title?: string; notes?: string; bullets?: string[] }
 
 export interface ArtifactBundle {
@@ -312,26 +328,33 @@ export interface Costs {
   by_payer?: { billed_to: string; cost_usd: number; tokens: number; calls: number }[];
 }
 
+export type LocalProvider = "codex" | "claude" | "agy";
 export interface ConnectStatus {
-  priority?: ("codex" | "claude")[];
+  agy_allowed?: boolean;
+  install_allowed?: Record<LocalProvider,boolean>;
+  priority?: LocalProvider[];
   setup: boolean; reporting: boolean; codex_allowed: boolean; claude_allowed: boolean; route: string; route_requires_pc?: boolean;
   /** Platform 1.17.0: route 가 "@auto" — 켜진 내 기기로 자동 배정 */
   auto_route?: boolean;
   version: string;
   server: string;
   pending: boolean;
-  devices: { ax_consent?: boolean | null; job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string; check?: string; kind?: string; login_url?: string; code_sent?: boolean; user_code?: string; auto?: boolean } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number;
+  devices: { approval?: Record<LocalProvider,boolean>;
+    accounts?: Partial<Record<LocalProvider, Pick<ConnectAccount,"account"|"plan"|"logged_in"|"checked_at"> & {
+      installed?: boolean | null; usage?: {group: string; window:"5h"|"weekly"; remaining:number; resets_at:string}[];
+    }>>;
+    ax_consent?: boolean | null; job?: { provider: string; ax: boolean; id: string; state: string; prompt: string; answer: string; check?: string; kind?: string; login_url?: string; code_sent?: boolean; user_code?: string; auto?: boolean } | null; id: string; hostname: string; version: string; online: boolean; seen: number; expires: number;
     /** 1.17.0: 이 기기에 로그인된 구독 · 마지막으로 AX 작업을 마친 시각(초, 없으면 0) */
-    logins?: Partial<Record<"codex" | "claude", boolean>>; last_used?: number }[];
+    logins?: Partial<Record<LocalProvider, boolean>>; last_used?: number }[];
   /** Platform 1.8.0: 사용자가 누른 응답 확인 결과 (공급자별 마지막 1건) */
-  checks?: Partial<Record<"codex" | "claude", ConnectCheck>>;
+  checks?: Partial<Record<LocalProvider, ConnectCheck>>;
   /** Platform 1.9.0: 내 PC가 공식 CLI 상태 명령으로 읽어 보낸 계정 (본인에게만) */
-  accounts?: Partial<Record<"codex" | "claude", ConnectAccount>>;
-  models?: Record<"codex" | "claude", ModelPref>;
+  accounts?: Partial<Record<LocalProvider, ConnectAccount>>;
+  models?: Record<LocalProvider, ModelPref>;
   model_options?: {
-    models: Record<"codex" | "claude", ChoiceOpt[]>; efforts: Record<"codex" | "claude", ChoiceOpt[]>;
+    models: Record<LocalProvider, ChoiceOpt[]>; efforts: Record<LocalProvider, ChoiceOpt[]>;
     /** 1.17.1: "pc" = 내 PC Codex 가 알려 준 목록, "builtin" = 서버 고정 목록 */
-    source?: Partial<Record<"codex" | "claude", "pc" | "builtin">>;
+    source?: Partial<Record<LocalProvider, "pc" | "builtin">>;
   };
 }
 /** Platform 1.17.0: 켜진 내 기기를 기다리는 요청 · 오늘 남은 「팀 엔진으로 실행」 */
@@ -699,6 +722,7 @@ export interface UrgentParsed {
 }
 
 export interface NextActionItem {
+  impression_id?: string; miss_probability?: number | null;
   key: string; type: string; title: string; reason: string; speech?: string; cta_label: string;
   action_kind: "run_command" | "synthesize_urgent" | "open_mail_draft" | "open_project" | "open_bottlenecks" | "open_route"
     | "answer_commitment";
@@ -1083,6 +1107,8 @@ export const setIncludeTest = (on: boolean) => {
 const testQ = () => `include_test=${includeTest()}`;
 
 export const api = {
+  refinement: (project: string, artifact: string) =>
+    req<RefinementLog>("GET", `/api/projects/${enc(project)}/artifacts/${enc(artifact)}/refinement`),
   health: () => req<Health>("GET", "/api/health"),
   // ---- 1.16.0 · Engine 2.5 / 2.6 화면 연결
   dailyBriefing: () => req<DailyBriefing>("GET", "/api/me/daily-briefing"),
@@ -1192,8 +1218,8 @@ export const api = {
     }
     return res.json() as Promise<VaultItem>;
   },
-  setSubscription: (email: string, provider: HostedEngine | "claude", allowed: boolean) =>
-    req("PUT", "/api/admin/providers/" + enc(email) + "/" + provider, { allowed }),
+  setSubscription: (email: string, provider: HostedEngine | LocalProvider, allowed: boolean, install?: boolean) =>
+    req("PUT", "/api/admin/providers/" + enc(email) + "/" + provider, { allowed, install }),
   signup: () => req("POST", "/api/auth/signup", {}),
   setApproval: (required: boolean) => req("PUT", "/api/admin/approval", { required }),
   approveSignup: (email: string) => req("POST", `/api/admin/users/${enc(email)}/approve`, {}),
@@ -1267,17 +1293,21 @@ export const api = {
   teamEngineOff: () => req<{ ok: boolean; team: ConnectQueue["team"] }>("DELETE", "/api/me/connect/team-engine"),
   pairDevice: () => req<{ code: string; expires_in: number }>("POST", "/api/me/connect/pair", {}),
   cancelPair: () => req<{ ok: boolean }>("DELETE", "/api/me/connect/pair"),
-  connectAccount: (device: string, provider: "codex" | "claude", action: "login" | "status") =>
-    req<{ id: string }>("POST", "/api/me/connect/devices/" + enc(device) + "/account", { provider, action, ax_consent: action === "login" }),
+  installProvider: (device: string, provider: LocalProvider, remote = false) =>
+    req<{id:string}>("POST", "/api/me/connect/devices/" + enc(device) + "/install?remote=" + remote, {provider}),
+  providerApproval: (device: string, provider: LocalProvider, ask: boolean) =>
+    req<{ask:boolean}>("PUT", "/api/me/connect/devices/" + enc(device) + "/approval?ask=" + ask, {provider}),
+  connectAccount: (device: string, provider: LocalProvider, action: "login" | "status", remote = false) =>
+    req<{ id: string }>("POST", "/api/me/connect/devices/" + enc(device) + "/account", { provider, action, remote, ax_consent: action === "login" && provider !== "agy" }),
   claudeLoginCode: (device: string, job: string, code: string) =>
     req<{ ok: boolean }>("POST", "/api/me/connect/devices/" + enc(device) + "/login-code", { job, code }),
-  setPriority: (provider: "codex" | "claude") => req<string[]>("PUT", "/api/me/connect/priority", {provider}),
+  setPriority: (provider: LocalProvider, order?: LocalProvider[]) => req<string[]>("PUT", "/api/me/connect/priority", {provider, order}),
   startDesign: (id: string, message: string) => req<{job_id:string}>("POST", `/api/projects/${enc(id)}/design`, {message}),
-  setConnectModel: (provider: "codex" | "claude", model: string, effort: string) =>
+  setConnectModel: (provider: LocalProvider, model: string, effort: string) =>
     req<ModelPref>("PUT", "/api/me/connect/models", { provider, model, effort }),
   teamPeople: () => req<{ people: Person[] }>("GET", "/api/team/people"),
   setProjectOwner: (projectId: string, owner_email: string) => req<{ ok: boolean }>("PUT", `/api/projects/${enc(projectId)}/owner`, { owner_email }),
-  checkConnect: (device: string, provider: "codex" | "claude") => req<{ id: string }>("POST", "/api/me/connect/devices/" + enc(device) + "/check", { provider }),
+  checkConnect: (device: string, provider: LocalProvider) => req<{ id: string }>("POST", "/api/me/connect/devices/" + enc(device) + "/check", { provider }),
   forgetDevice: (id: string) => req<{ ok: boolean }>("DELETE", "/api/me/connect/devices/" + enc(id)),
   myWorker: () => req<MyWorker>("GET", "/api/me/worker"),
   aiConnection: () => req<AiConnection>("GET", "/api/me/ai-connection"),
@@ -1375,6 +1405,11 @@ export const api = {
   quickAsk: (q: string, projectId = "") =>
     req<QuickAskResponse>("POST", "/api/me/quick-ask", { q, project_id: projectId || undefined }),
   copilotChat,
+  openOnPc: (pid:string,id:string) => req<{hostname:string}>("POST", `/api/projects/${enc(pid)}/files/${enc(id)}/open-on-pc`, {}),
+  fileRevisions: (pid:string) => req<{name:string;revision:string;diff:{conflict:boolean;bytes_delta:number;changed_pages?:number[];geometry?:{bbox_delta_mm:number[];volume_delta_mm3:number};geometry_check?:string;lines_delta?:number;lab?:{status:string;measurements:{metric:string;value:string;verdict:string}[]} | null;candidates?:{node:string;before:string;after:string}[]}}[]>("GET",`/api/projects/${enc(pid)}/files/revisions`),
+  acceptRevision: (pid:string,id:string,index:number) => req("POST", `/api/projects/${enc(pid)}/files/revisions/${enc(id)}/${index}/approve`, {}),
+  copilotSeen: (impression_id: string) => req("POST", "/api/copilot/seen", { impression_id }),
+  copilotQuality: () => req<{rows: {cand_type:string;position:number;n:number;executed:number;ignored:number;missed:number}[]; pushes:{day:string;n:number}[];models:{model_id:string;trained_at:string}[]}>("GET","/api/admin/copilot/quality"),
   copilotProactive: (route = "home", projectId = "", tab = "") =>
     req<NextActionsResponse>("GET", `/api/copilot/proactive?route=${enc(route)}&project_id=${enc(projectId)}&tab=${enc(tab)}`),
   // 4.2.0 능동형 코파일럿: 텔레메트리 (keepalive) · 상시 지시 CRUD
@@ -1392,7 +1427,7 @@ export const api = {
     if (!copilotConfirmAllowed(a)) return Promise.reject(new Error("허용되지 않은 동작입니다."));
     return req<Record<string, any>>(a.method, a.path, a.body || {});
   },
-  nextActionFeedback: (body: { suggestion_key: string; suggestion_type: string; outcome: NextActionOutcome; project_id?: string; from_state?: string; commitment_id?: string }) =>
+  nextActionFeedback: (body: { impression_id?: string; suggestion_key: string; suggestion_type: string; outcome: NextActionOutcome; project_id?: string; from_state?: string; commitment_id?: string }) =>
     req<{ outcome: string; weights_changed: boolean }>("POST", "/api/me/next-actions/feedback", body),
   answerCommitment: (body: { project_id: string; commitment_id: string; action_key: string; state_version: string; option: string; value?: number }) =>
     req<{ ok: boolean; option: string }>("POST", "/api/copilot/commitment-actions/answer", body),

@@ -89,7 +89,8 @@ def approved_setup() -> bytes | None:
     return data if data.startswith(b"MZ") and sha256(data).hexdigest() == expected else None
 
 
-def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engine, need, audit):
+def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engine, need, audit, file_access=None):
+    from . import tool_roundtrip
     db = settings.db_path
     dashboard = settings.public_url.rstrip("/")
     setup = approved_setup()
@@ -134,16 +135,19 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
                                 "FROM connect_devices LEFT JOIN connect_consent ON connect_consent.device=id "
                                 "LEFT JOIN device_success ON device_success.device=id "
                                 "WHERE email=? AND expires>? ORDER BY seen DESC", (email, now)).fetchall()
+            approvals = {r["id"]: jobs.approvals(conn, r["id"]) for r in rows}
             pair = conn.execute("SELECT expires FROM connect_pairs WHERE email=?", (email,)).fetchone()
         route = prefs.selected_pc(email)
         reconnect = route == PC_RECONNECT_REQUIRED
         logins = jobs.ai.device_accounts(email)
         return {"route": "" if reconnect else route, "route_requires_pc": reconnect, "auto_route": route == AUTO_ROUTE,
-                "claude_allowed": prefs.allowed(email, "claude"),
+                "claude_allowed": prefs.allowed(email, "claude"), "agy_allowed": prefs.allowed(email, "agy"),
+                "install_allowed": prefs.install_policy(email),
                 "checks": jobs.checks(email), "accounts": jobs.ai.accounts(email), "models": jobs.ai.models(email),
                 "model_options": jobs.ai.options(email), "priority": jobs.ai.priority(email),
                 "version": CONNECT, "setup": bool(setup), "reporting": connect_status.enabled(), "server": origin, "codex_allowed": prefs.allowed(email, "codex"), "pending": bool(pair and pair[0] > now),
                 "devices": [{**dict(r), "ax_consent": None if r["ax_consent"] is None else bool(r["ax_consent"]),
+                             "approval": approvals[r["id"]], "accounts": logins.get(r["id"], {}),
                              "job": jobs.status(r["id"]), "online": now - r["seen"] < OFFLINE_AFTER,
                              "logins": {p: v["logged_in"] for p, v in logins.get(r["id"], {}).items()}} for r in rows]}
 
@@ -242,7 +246,8 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
             job = jobs.current(row["id"])
             ready = job and job.state == "pending" and prefs.allowed(row["email"], job.provider)
         # Connect 0.9 는 kind 를 보고 계정 작업은 바로, 질문은 승인 창을 띄워 처리한다
-        return {**client_info(), "email": row["email"], "job": job.id if ready else None,
+        return {**client_info(), "tool_roundtrip": tool_roundtrip.enabled(), "agy_allowed": prefs.allowed(row["email"], "agy"),
+                "install_allowed": prefs.install_policy(row["email"]), "email": row["email"], "job": job.id if ready else None,
                 "kind": job.kind if ready else None, "provider": job.provider if ready else None,
                 "ax": bool(ready and job.ax), "auto": bool(ready and job.auto)}
 
@@ -276,6 +281,8 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
         return {"ok": True}
 
     prefs = engine.workers.prefs
+    if file_access:
+        tool_roundtrip.install(app,settings,owner,identify,*file_access,need,rate_limited,prefs,OFFLINE_AFTER)
     install_provider_admin(app, engine, need, identify, audit, allowed, OFFLINE_AFTER)
     jobs, engine.llm.connect_run = install_jobs(app, db, owner, identify, rate_limited, OFFLINE_AFTER, prefs, allowed,
                                                 notify=engine.events.broadcast)

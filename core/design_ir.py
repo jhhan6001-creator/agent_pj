@@ -29,7 +29,7 @@ import networkx as nx
 from .db_utils import connect as db_connect, retry_locked
 
 EPISTEMIC_STATES: tuple[str, ...] = ("unknown", "unconfirmed", "verified", "conflict")
-EDGE_TYPES: tuple[str, ...] = ("EXTRACTS", "CONSTRAINS", "BINDS", "IMPLEMENTS", "SPECIFIES", "TESTED_BY", "JUDGES",
+EDGE_TYPES: tuple[str, ...] = ("CONNECTS", "USES_PART", "EXTRACTS", "CONSTRAINS", "BINDS", "IMPLEMENTS", "SPECIFIES", "TESTED_BY", "JUDGES",
                                "RENDERS", "EMBEDS", "SUPERSEDES", "CONFLICTS_WITH")
 # 충돌 표시 관계는 의존 방향이 아니므로 DAG · 전파 계산에서 제외한다
 NON_DEPENDENCY_EDGES = {"CONFLICTS_WITH"}

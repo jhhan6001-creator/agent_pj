@@ -33,15 +33,33 @@ class Topology:
     fw_board_cfg: dict = field(default_factory=dict)
     tests: list[dict] = field(default_factory=list)
 
+    modules: list[dict] = field(default_factory=list)
+    sim_cases: list[dict] = field(default_factory=list)
+    needs: list[str] = field(default_factory=list)
+
     @classmethod
     def from_dict(cls, data: dict) -> "Topology":
+        if data.get("schema") == "rdax.topology/3":
+            from .ecad.model import CircuitIRLLM
+            data = CircuitIRLLM.model_validate(data).canonical()
+            for section, field in (("components", "refdes"), ("nets", "net_id"), ("modules", "id"), ("sim_cases", "id")):
+                keys = [row[field].casefold() for row in data[section]]
+                if len(set(keys)) != len(keys):
+                    raise ValueError(f"{section} 중복 ID")
         comps = {c["refdes"]: dict(c) for c in data.get("components", [])}
         pins = [dict(p) for p in data.get("pins", [])]
+        for c in comps.values():
+            if c.get("mpn"):
+                c["part_number"] = c["mpn"]
+        for p in pins:
+            if p.get("name"):
+                p["pin_name"] = p["name"]
         nets = {n["net_id"]: dict(n) for n in data.get("nets", [])}
         for n in nets.values():
             n["pins"] = [tuple(x) if isinstance(x, (list, tuple)) else tuple(str(x).split(".", 1)) for x in n.get("pins", [])]
         return cls(comps, pins, nets, dict(data.get("requirements") or {}), dict(data.get("fw_board_cfg") or {}),
-                   list(data.get("tests") or []))
+                   list(data.get("tests") or []), list(data.get("modules") or []),
+                   list(data.get("sim_cases") or []), list(data.get("needs") or []))
 
     def pin(self, comp: str, pin_no: str) -> dict:
         for p in self.pins:
@@ -121,6 +139,8 @@ def _signal_adj(topo: Topology) -> dict[str, set[str]]:
     """부품 · 넷 이분 그래프의 방향 간선(드라이버 → 넷 → 입력, 수동 · 양방향 소자는 양방향)."""
     adj: dict[str, set[str]] = defaultdict(set)
     for net_id, net in topo.nets.items():
+        if net.get("class") in ("power", "ground"):
+            continue  # Shared rails cannot prove an independent cutoff path.
         nn = f"net:{net_id}"
         adj.setdefault(nn, set())
         for comp, pin_no in net["pins"]:
@@ -363,12 +383,18 @@ def render_svg(sheet: dict, topo: Topology, connectors: list[dict]) -> str:
 
 
 # ---------------------------------------------------------------------- 단일 원천 산출물
+def _sheet_cell(value):
+    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
 def _csv(rows: list[dict], cols: list[str]) -> str:
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=cols, extrasaction="ignore", lineterminator="\n")
     w.writeheader()
     for r in rows:
-        w.writerow(r)
+        w.writerow({k: _sheet_cell(v) for k, v in r.items()})
     return buf.getvalue()
 
 
@@ -396,8 +422,8 @@ def export_all(topo: Topology, out_dir: Path) -> dict:
     ws.title = "BOM 검토"
     ws.append(["RefDes", "Block", "Part Number", "Epistemic", "Source"])
     for r, c in sorted(topo.components.items()):
-        ws.append([r, c.get("block", ""), c.get("part_number") or "", c.get("epistemic_state", "unknown"),
-                   c.get("source_locator", "")])
+        ws.append([_sheet_cell(v) for v in (r, c.get("block", ""), c.get("part_number") or "",
+                                           c.get("epistemic_state", "unknown"), c.get("source_locator", ""))])
     wb.save(out_dir / "bom_review.xlsx")
     layout = layout_sheets(topo)
     svgs = []

@@ -20,6 +20,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Update tests compilation failed' }
     & $tests $bin $src
     if ($LASTEXITCODE -ne 0) { throw 'Update tests failed' }
+    & $compiler /nologo /langversion:5 /codepage:65001 /target:exe /main:AgyTests "/out:$tests" @refs $src (Join-Path $PSScriptRoot 'AgyTests.cs')
+    if ($LASTEXITCODE -ne 0) { throw 'Provider and file tests compilation failed' }
+    & $tests
+    if ($LASTEXITCODE -ne 0) { throw 'Provider and file tests failed' }
 } finally {
     [IO.Directory]::Delete($work, $true)
 }

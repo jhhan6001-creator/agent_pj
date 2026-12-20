@@ -86,7 +86,7 @@ def dep_one(e, pid: str = "pA", *, now: datetime = BASE, user: str = KIM, name: 
 def test_versions_440():
     v = tomllib.loads((ROOT / "core" / "versions.toml").read_text(encoding="utf-8"))
     plat = v["platform"]
-    assert tuple(int(x) for x in plat.split(".")) >= (4, 4, 0) and v["engine"] == "4.2.0" and v["connect"] == "0.10.5"
+    assert tuple(int(x) for x in plat.split(".")) >= (4, 4, 0) and tuple(map(int, v["engine"].split("."))) >= (4, 2, 0) and tuple(map(int, v["connect"].split("."))) >= (0, 10, 5)
     assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == plat
     assert json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))["version"] == plat
     assert tuple(int(x) for x in ap.POLICY_VERSION.split("-")[0].split(".")) >= (4, 4, 0)

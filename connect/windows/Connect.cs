@@ -1,5 +1,6 @@
 // RD-AX Connect for Windows 10/11, .NET Framework 4.8 (C# 5).
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
@@ -50,10 +51,14 @@ internal sealed class Reply {
     [DataMember] public string code;
     [DataMember] public bool auto;
     [DataMember] public bool ax;
+    [DataMember] public bool remote;
+    [DataMember] public bool tool_roundtrip;
+    [DataMember] public bool agy_allowed;
+    [DataMember] public InstallPolicy install_allowed;
     [DataMember] public bool? ax_consent;
 
     internal bool CanUseAxConsent(bool registrationApproved) {
-        return (ax_consent ?? registrationApproved) && ax && kind == "ask" && !check;
+        return (ax_consent ?? (provider != "agy" && registrationApproved)) && ax && kind == "ask" && !check;
     }
 }
 
@@ -68,6 +73,7 @@ internal sealed class AccountItem {
     [DataMember] public string method = "";
     [DataMember] public string version = "";
     [DataMember(EmitDefaultValue=false)] public ModelItem[] models;
+    [DataMember(EmitDefaultValue=false)] public UsageItem[] usage;
 }
 
 // Connect 0.10.4: models this ChatGPT sign-in can use, as the official `codex app-server` model/list reports them.
@@ -445,6 +451,13 @@ internal sealed class ConnectWindow : Form {
         menu.Items.Add("대시보드 열기", null, delegate { OpenDashboard(); });
         checkUpdateMenu.Click += async delegate { await SelfUpdate(); };
         menu.Items.Add(checkUpdateMenu);
+        var providerMenu = new ToolStripMenuItem("AI 도구 업데이트 확인");
+        foreach (var driver in Drivers.All) {
+            providerMenu.DropDownItems.Add(driver.Label, null, async delegate { await UpdateProvider(driver); });
+        }
+        menu.Items.Add(providerMenu);
+        revisions.Enabled = false;
+        menu.Items.Add(revisions);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("종료", null, delegate {
             if (busy) { RestoreWindow(); return; }
@@ -460,6 +473,7 @@ internal sealed class ConnectWindow : Form {
         tray.BalloonTipClicked += delegate { RestoreWindow(); };
         tray.Visible = true;
         FormClosed += delegate {
+            StopWatches();
             registration.Cancel();
             registration.Dispose();
             tray.Visible = false;
@@ -651,6 +665,7 @@ internal sealed class ConnectWindow : Form {
     const string RevokedMessage = "등록이 해제되었습니다. 대시보드에서 새 연결 코드를 받아 주세요.";
 
     void ClearDevice(string message) {
+        StopWatches();
         token = null;
         registration.Cancel();
         if (pendingReview != null) pendingReview.DialogResult = DialogResult.Cancel;
@@ -713,6 +728,7 @@ internal sealed class ConnectWindow : Form {
         Render("서버 확인 중…", false);
         string message = "연결을 확인하세요. 등록된 PC는 15초 후 다시 시도합니다.";
         bool online = false;
+        bool filesEnabled = false;
         try {
             var result = await DeviceApi.Post(origin, mode, secret);
             busy = false;
@@ -737,6 +753,8 @@ internal sealed class ConnectWindow : Form {
                     return;
                 }
             }
+            filesEnabled = result.tool_roundtrip;
+            if (mode == "ping" && !filesEnabled) StopWatches();
             SyncRelease(result);
             message = result.email + "\n" + (lastNote != null && DateTime.UtcNow < lastNoteUntil ? lastNote :
                 "마지막 확인  " + DateTime.Now.ToString("HH:mm:ss"));
@@ -760,6 +778,89 @@ internal sealed class ConnectWindow : Form {
                 online && !busy && !hasPendingJob, Updater.Newer(latestRelease, DeviceApi.Version),
                 DateTime.UtcNow, nextAutomaticCheckUtc))
             await InstallUpdate(false);
+        else if (online && mode == "ping" && filesEnabled && !exiting) await CheckFile(origin);
+    }
+
+    readonly List<WorkWatch> work = new List<WorkWatch>();
+    readonly ToolStripMenuItem revisions = new ToolStripMenuItem("수정본 올리기");
+    string lastFileTicket;
+    void ForgetWatch(WorkWatch watch) {
+        work.Remove(watch);
+        watch.Dispose();
+        for (int i = revisions.DropDownItems.Count - 1; i >= 0; i--) {
+            var item = revisions.DropDownItems[i];
+            if (item.Tag == watch) { revisions.DropDownItems.Remove(item); item.Dispose(); }
+        }
+        revisions.Enabled = revisions.DropDownItems.Count > 0;
+    }
+    void StopWatches() {
+        foreach (var watch in work.ToArray()) ForgetWatch(watch);
+        lastFileTicket = null;
+    }
+    void RevisionReady(WorkWatch watch) {
+        if (!work.Contains(watch) || token == null) return;
+        foreach (ToolStripItem item in revisions.DropDownItems) if (item.Tag == watch) return;
+        var option = new ToolStripMenuItem(watch.File.name + " · " + watch.File.revision.Substring(0, 8)) { Tag=watch };
+        option.Click += async delegate { await UploadWork(watch); };
+        revisions.DropDownItems.Add(option);
+        revisions.Enabled = true;
+        tray.ShowBalloonTip(8000, Product, "수정본을 RD-AX에 올릴까요? 트레이의 ‘수정본 올리기’에서 확인하세요.", ToolTipIcon.Info);
+    }
+
+    async Task UploadWork(WorkWatch watch) {
+        if (busy || token == null || !work.Contains(watch)) return;
+        if (DateTime.UtcNow >= watch.Until) { ForgetWatch(watch); Note("수정본 제출 시간이 지났습니다.", online); return; }
+        busy = true;
+        var ct = registration.Token;
+        string info = "수정본을 전송하지 않았습니다.";
+        try {
+            var snapshot = await Task.Run(() => watch.File.Snapshot(watch.Path), ct);
+            string hash = Updater.Hex(snapshot);
+            if (hash == watch.File.sha256) { info = "원본과 같습니다."; return; }
+            string origin = DeviceApi.Origin(server.Text);
+            RestoreWindow();
+            if (ct.IsCancellationRequested || !Review("수정본을 RD-AX에 올릴까요?", origin + "\n\n" + watch.Path +
+                "\n\n" + snapshot.Length + "바이트\nSHA256 " + hash + "\n원본은 유지되고 수정본이 새 판으로 저장됩니다.", "수정본 올리기")) return;
+            bool conflict = await watch.File.Upload(origin, token, snapshot, ct);
+            info = conflict ? "기준 파일이 바뀌었습니다. 대시보드에서 두 판을 비교하세요." : "수정본을 올렸습니다. 대시보드에서 비교하세요.";
+            ForgetWatch(watch);
+        } catch (Exception) {
+            info = "수정본을 올리지 못했습니다. 잠금 · 기한 · 크기(32 MB)를 확인하세요.";
+        } finally {
+            busy = false;
+            if (!ct.IsCancellationRequested) Note(info, online);
+        }
+    }
+
+    async Task CheckFile(string origin) {
+        if (busy || token == null) return;
+        busy = true;
+        var ct = registration.Token;
+        try {
+            foreach (var watch in work.ToArray()) if (watch.Until <= DateTime.UtcNow) ForgetWatch(watch);
+            var file = await WorkFile.Poll(origin, token, ct);
+            if (file == null || file.ticket == null || file.ticket == lastFileTicket || ct.IsCancellationRequested) return;
+            lastFileTicket = file.ticket;
+            if (!file.Valid()) { await file.Decline(origin, token, ct); return; }
+            RestoreWindow();
+            if (!Review("대시보드에서 파일 열기", origin + "\n\n" + file.name + "\nSHA256 " + file.sha256 +
+                    "\n\n신뢰하는 파일만 여세요. 연결 프로그램의 매크로나 외부 콘텐츠는 실행하지 마세요." +
+                    "\n수정본은 별도로 승인해야 전송됩니다.", "내려받아 열기")) {
+                if (!ct.IsCancellationRequested) await file.Decline(origin, token, ct);
+                return;
+            }
+            string path = await file.Download(origin, token, directory, ct);
+            ct.ThrowIfCancellationRequested();
+            var next = new WorkWatch(file, path, this, RevisionReady);
+            work.Add(next);
+            try {
+                using (var launched = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) {
+                    UseShellExecute=true, WorkingDirectory=Path.GetDirectoryName(path), Verb="open"
+                })) { }
+            } catch { ForgetWatch(next); throw; }
+        } catch (Exception) {
+            if (!ct.IsCancellationRequested) Note("파일을 열지 못했습니다. 연결 프로그램과 파일 상태를 확인하세요.", online);
+        } finally { busy = false; }
     }
 
     bool dispatch;
@@ -784,11 +885,11 @@ internal sealed class ConnectWindow : Form {
     }
 
     // Values from the server are only accepted from this fixed list (the dashboard offers the same list).
-    static string SafeModel(string value) {
+    internal static string SafeModel(string value) {
         // 0.10.4: Codex 모델 이름은 PC 의 model/list 목록에서 온다(예: gpt-5.4-mini). 글자 · 숫자 · 점 · 하이픈만.
         return Regex.IsMatch(value ?? "", @"^[a-z0-9][a-z0-9.\-]{0,40}$") ? value : "";
     }
-    static string SafeEffort(string value) {
+    internal static string SafeEffort(string value) {
         return Regex.IsMatch(value ?? "", @"^(none|minimal|low|medium|high|xhigh|max)$") ? value : "";
     }
     static string Choice(Reply item) {
@@ -797,6 +898,7 @@ internal sealed class ConnectWindow : Form {
     }
 
     string FindOrPick(string name, string label) {
+        if (InstallSpec.Blocked(name)) return null;
         string exe = Cli.Find(name);
         if (exe != null) return exe;
         if (!Confirm("이 PC에서 " + label + "(" + name + ".exe)를 찾지 못했습니다.\n설치 위치를 직접 고를까요?")) return null;
@@ -805,10 +907,68 @@ internal sealed class ConnectWindow : Form {
         return exe;
     }
 
+    async Task<bool> InstallProvider(IProviderDriver driver, bool update, string origin = null, string path = null) {
+        RestoreWindow();
+        string operation = update ? "업데이트" : "설치";
+        var spec = driver.Install;
+        if (!Review(driver.Label + " 공식 CLI " + operation, "이 PC에서 다음 명령을 실행합니다.\n\n" +
+                    spec.Describe(update) + "\n\n예상 서명자 " + spec.Publisher + "\n최소 버전 " +
+                    spec.Minimum + "\n로그 " + InstallSpec.Log, operation) || token == null) {
+            if (path != null) await RegisteredPost(origin, path, "decline");
+            return false;
+        }
+        if (path != null && await RegisteredPost(origin, path, "start") == null) return false;
+        Render(driver.Label + " " + operation + " 중…", false);
+        string error = null;
+        var ct = registration.Token;
+        try { await Task.Run(() => spec.Run(update, ct)); }
+        catch (InvalidDataException ex) { error = ex.Message; }
+        catch { error = "네트워크 · 방화벽 · 백신 정책을 확인하세요."; }
+        if (token == null || ct.IsCancellationRequested) return false;
+        if (path != null && await RegisteredPost(origin, path, error == null ? "complete" : "failed",
+                reason: error == null ? null : "cli_failed") == null) return false;
+        if (error == null) return true;
+        MessageBox.Show(this, error + "\n\n공식 설치 명령\n" + spec.Command + "\n로그 " + InstallSpec.Log +
+            "\n확인 후 대시보드에서 설치를 다시 실행하세요.", driver.Label + " " + operation + " 실패");
+        return false;
+    }
+
+    async Task UpdateProvider(IProviderDriver driver) {
+        if (busy || token == null) return;
+        busy = true;
+        try {
+            var state = await RegisteredPost(DeviceApi.Origin(server.Text), "jobs");
+            if (state == null || state.job != null) return;
+            if (state.install_allowed == null || !state.install_allowed.Allows(driver.Id)) {
+                MessageBox.Show(this, "관리자가 자동 설치를 막았습니다."); return;
+            }
+            if (await InstallProvider(driver, true)) Note(driver.Label + " 업데이트 완료", true);
+        } catch { MessageBox.Show(this, "상태를 확인하지 못했습니다."); }
+        finally { busy = false; Render(lastNote ?? "대시보드에서 연결 상태를 확인하세요.", online); }
+    }
+
+    internal async Task<string> GoogleLogin(string origin, string path, string exe) {
+        if (await RegisteredPost(origin, path, "start") == null) return RevokedMessage;
+        Render("PC 브라우저에서 Google 로그인을 승인하세요.", false);
+        bool ok = false;
+        var ct = registration.Token;
+        try {
+            ok = await Task.Run(() => {
+                using (var session = new AgySession(exe, "acp", ct, 540000)) {
+                    session.Initialize();
+                    return session.Login();
+                }
+            });
+        } catch { }
+        if (ct.IsCancellationRequested) return RevokedMessage;
+        return await LoginResult(origin, path, "agy", "Gemini", ok);
+    }
+
+    bool agyAllowed;
     async Task CheckJob() {
         await ProcessPendingJob();
         // A successful login can enqueue a follow-up check before the next poll.
-        if (autoNext && !exiting && token != null) {
+        for (int i=0; i<2 && autoNext && !exiting && token != null; i++) {
             autoNext = false;
             await ProcessPendingJob();
         }
@@ -824,26 +984,37 @@ internal sealed class ConnectWindow : Form {
             var item = await RegisteredPost(origin, "jobs");
             if (item == null) return;
             if (item.job == null) { message = "대기 중인 요청이 없습니다."; return; }
-            if (!Regex.IsMatch(item.job, "^[a-f0-9]{32}$") || String.IsNullOrWhiteSpace(item.prompt)) return;
-            notifiedJob = item.job; // 주기 확인이 같은 요청을 다시 알리거나 다시 열지 않도록
-            bool claude = item.provider == "claude";
-            if (!claude && item.provider != null && item.provider != "codex") return;
-            if (item.kind == "status" || item.kind == "login") { message = await AccountJob(origin, item, claude); return; }
-            if (item.check && AutoAllowed(item)) { message = await VerifyJob(origin, item, claude, true); return; }
-            bool trusted = item.CanUseAxConsent(!item.ax_consent.HasValue && TrustedRegistration());
-            if (!trusted) RestoreWindow();
-            if (item.check) { message = await VerifyJob(origin, item, claude, false); return; }
+            if (!Regex.IsMatch(item.job, "^[a-f0-9]{32}$")) return;
+            notifiedJob = item.job;
+            agyAllowed = item.agy_allowed;
+            var driver = Drivers.Get(item.provider ?? "codex");
+            if (driver == null || (driver.Id == "agy" && !agyAllowed)) return;
+            if (item.kind == "install") {
+                if (item.provider == null || item.install_allowed == null || !item.install_allowed.Allows(driver.Id)) {
+                    await RegisteredPost(origin, "jobs/" + item.job, "decline");
+                    message = "관리자가 자동 설치를 막았습니다."; return;
+                }
+                autoNext = await InstallProvider(driver, false, origin, "jobs/" + item.job);
+                message = autoNext ? driver.Label + " 설치 완료 · 연결을 이어갑니다." : "설치를 완료하지 않았습니다.";
+                return;
+            }
+            if (item.kind == "status" || item.kind == "login") { message = await AccountJob(origin, item, driver); return; }
+            if (String.IsNullOrWhiteSpace(item.prompt)) return;
+            if (item.check && AutoAllowed(item)) { message = await VerifyJob(origin, item, driver, true); return; }
+            if (item.check) { RestoreWindow(); message = await VerifyJob(origin, item, driver, false); return; }
             while (true) {
                 var path = "jobs/" + item.job;
-                string label = claude ? "Claude" : "GPT";
-                if (!trusted && !Review(label + " · " + item.email, origin + "\n이 PC의 " + (claude ? "Claude Code" : "Codex") +
+                bool trusted = item.CanUseAxConsent(!item.ax_consent.HasValue && TrustedRegistration());
+                if (!trusted) RestoreWindow();
+                string label = driver.Label;
+                if (!trusted && !Review(label + " · " + item.email, origin + "\n이 PC의 " + driver.Id +
                         "로 질문을 한 번 보냅니다 (" + Choice(item) + "). 개인 구독 사용량이 차감됩니다.\n\n" + item.prompt,
                         "이 질문 한 번 실행")) {
                     await RegisteredPost(origin, path, "decline");
                     message = "요청을 거절했습니다.";
                     return;
                 }
-                string exe = claude ? FindOrPick("claude", "Claude Code") : FindOrPick("codex", "Codex");
+                string exe = FindOrPick(driver.Id, label);
                 if (exe == null) {
                     await RegisteredPost(origin, path, "decline");
                     message = "실행 파일이 없어 실행하지 않았습니다. 대시보드의 연결 버튼으로 설치 · 로그인하세요.";
@@ -856,10 +1027,9 @@ internal sealed class ConnectWindow : Form {
                 string failure = null;
                 try {
                     Render(label + " 실행 중… 최대 10분", false);
-                    string model = SafeModel(item.model), effort = SafeEffort(item.effort);
-                    answer = claude ? await Task.Run(() => LocalClaude.Run(exe, item.prompt, model, effort, LocalCodex.AxTimeout, registration.Token, LocalCodex.AxAnswerMax))
-                                    : await Task.Run(() => LocalCodex.Run(exe, item.prompt, model, effort, registration.Token, LocalCodex.AxTimeout, LocalCodex.AxAnswerMax));
+                    answer = await Task.Run(() => driver.Ask(exe, item, registration.Token));
                 } catch (SubscriptionLimit) { limit = true; }
+                catch (ToolBlocked) { failure = "tool_blocked"; }
                 catch (ChatGptLoginRequired) { failure = "chatgpt_login"; }
                 catch (TimeoutException) { failure = "timeout"; }
                 catch (AnswerTooLong) { failure = "too_long"; }
@@ -869,16 +1039,17 @@ internal sealed class ConnectWindow : Form {
                 if (token == null) { message = RevokedMessage; return; }
                 if (limit) {
                     var next = await RegisteredPost(origin, path, "quota");
-                    message = "GPT 사용 한도에 도달했습니다.";
+                    message = label + " 사용 한도에 도달했습니다.";
                     if (next == null || !Regex.IsMatch(next.job ?? "", "^[a-f0-9]{32}$")) return;
-                    item = await RegisteredPost(origin, "jobs") ?? item;
-                    item.job = next.job;
-                    claude = true;
-                    Render(message + " Claude로 이어갑니다.", false);
+                    item = await RegisteredPost(origin, "jobs");
+                    if (item == null || item.job != next.job || item.kind != "ask" || String.IsNullOrWhiteSpace(item.prompt)) return;
+                    driver = Drivers.Get(item.provider);
+                    if (driver == null || (driver.Id == "agy" && !item.agy_allowed)) return;
+                    Render(message + " " + driver.Label + "로 이어갑니다.", false);
                     continue;
                 }
                 if (failure != null) {
-                    if (failure == "cli_start") Cli.Forget(claude ? "claude" : "codex");
+                    if (failure == "cli_start") Cli.Forget(driver.Id);
                     await RegisteredPost(origin, path, "failed", reason: failure);
                     message = failure == "timeout" ? label + "가 10분 안에 답을 마치지 못했습니다. 대시보드에서 다시 시도하거나 노력 정도를 낮춰 보세요." :
                               failure == "too_long" ? label + " 답이 너무 길어 보내지 못했습니다. 대시보드에서 다시 시도하세요." :
@@ -920,10 +1091,10 @@ internal sealed class ConnectWindow : Form {
 
     // Connect 0.9 「Claude 연결」 · 「GPT 연결(PC)」: the unmodified official CLI signs in through the provider's own
     // browser page. This app never sees the password or token; it only reads the official status command afterwards.
-    async Task<string> AccountJob(string origin, Reply item, bool claude) {
+    async Task<string> AccountJob(string origin, Reply item, IProviderDriver driver) {
         string path = "jobs/" + item.job;
-        string name = claude ? "claude" : "codex";
-        string label = claude ? "Claude" : "GPT";
+        string name = driver.Id;
+        string label = driver.Label;
         if (item.kind == "status") {
             if (await RegisteredPost(origin, path, "start") == null) return "기기 등록을 확인하세요.";
             await SendAccounts(origin);
@@ -936,24 +1107,16 @@ internal sealed class ConnectWindow : Form {
             await RegisteredPost(origin, path, "decline");
             await SendAccounts(origin);
             if (token == null) return RevokedMessage;
-            if (claude && Confirm("이 PC에 Claude Code가 없습니다.\nAnthropic 공식 설치 명령을 PowerShell 창에서 실행할까요?\n\n" +
-                    "irm https://claude.ai/install.ps1 | iex\n\n설치가 끝나면 대시보드에서 ‘Claude 연결’을 다시 누르세요.")) {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe",
-                    "-NoExit -NoProfile -Command \"irm https://claude.ai/install.ps1 | iex\"") { UseShellExecute = true });
-                return "Claude Code 설치 창을 열었습니다. 설치 후 다시 연결하세요.";
-            }
-            if (!claude) MessageBox.Show(this, "이 PC에 Codex가 없습니다.\nPowerShell에서 npm install -g @openai/codex 로 설치한 뒤 " +
-                "대시보드에서 ‘GPT 연결’을 다시 누르세요.", Text);
+            MessageBox.Show(this, label + "을 찾지 못했습니다. 대시보드의 설치 버튼을 확인하세요.", Text);
             return label + " 실행 파일이 없습니다.";
         }
         Render(label + " 로그인 상태 확인 중…", false);
-        var before = await Task.Run(() => claude ? Accounts.Claude(exe) : Accounts.Codex(exe));
+        var before = await Task.Run(() => driver.Status(registration.Token));
         if (before.logged_in) {
             await RegisteredPost(origin, path, "start");
             return await LoginResult(origin, path, name, label, true);
         }
-        if (claude) return await ClaudeCodeLogin(origin, path, exe, label);
-        return await CodexDeviceLogin(origin, path, exe, label, item);
+        return await driver.Login(this, origin, path, exe, item);
     }
 
     // 로그인 뒤 공식 상태 명령으로 확인하고 대시보드에 보고한다. 로그인이 확인되면 서버가 응답 확인을 바로 이어 보낸다.
@@ -973,7 +1136,7 @@ internal sealed class ConnectWindow : Form {
     // Connect 0.10.0 「GPT 연결」: 수정하지 않은 공식 Codex 의 app-server(JSON-RPC, 표준 입출력)로 ChatGPT 기기 코드
     // 로그인을 시작한다. OpenAI 로그인 주소와 기기 코드만 대시보드에 보여 주고, 사용자가 OpenAI 페이지에서 코드를 입력해
     // 승인하면 Codex 가 이 PC에 로그인 정보를 저장한다. 비밀번호 · 토큰은 이 앱과 서버를 거치지 않는다.
-    async Task<string> CodexDeviceLogin(string origin, string path, string exe, string label, Reply item) {
+    internal async Task<string> CodexDeviceLogin(string origin, string path, string exe, string label, Reply item) {
         if (await RegisteredPost(origin, path, "start") == null) return "기기 등록을 확인하세요.";
         Render("GPT 로그인 준비 중…", false);
         CodexServer.Login login = null;
@@ -1032,21 +1195,21 @@ internal sealed class ConnectWindow : Form {
     // Connect 0.9.1 · T3 Code 와 같은 방식: 수정하지 않은 공식 `claude auth login --claudeai` 를 창 없이 실행하고
     // CLI 가 출력한 claude.ai 로그인 주소를 대시보드에 보여 준다. 사용자가 그 페이지의 1회용 코드를 대시보드에 붙여 넣으면
     // 받아서 CLI 의 표준 입력으로만 넘긴다. 로그인 토큰은 CLI 가 이 PC에 저장하고 밖으로 보내지 않는다.
-    async Task<string> ClaudeCodeLogin(string origin, string path, string exe, string label) {
+    internal async Task<string> ClaudeCodeLogin(string origin, string path, string exe, string label, bool google = false) {
         if (await RegisteredPost(origin, path, "start") == null) return "기기 등록을 확인하세요.";
-        tray.ShowBalloonTip(5000, Product, "대시보드에서 Claude 로그인을 진행하세요.", ToolTipIcon.Info);
-        Render("Claude 로그인 · 대시보드에서 코드를 붙여 넣으세요… (최대 9분)", false);
+        tray.ShowBalloonTip(5000, Product, "대시보드에서 " + label + " 로그인을 진행하세요.", ToolTipIcon.Info);
+        Render(label + " 로그인 · 대시보드에서 코드를 붙여 넣으세요… (최대 9분)", false);
         System.Diagnostics.Process process = null;
         var url = new TaskCompletionSource<string>();
-        try { process = ClaudeLogin.Start(exe, delegate(string line) { string u = ClaudeLogin.Url(line); if (u != null) url.TrySetResult(u); }); }
+        try { process = ClaudeLogin.Start(exe, delegate(string line) { string u = google ? AgyDriver.Url(line) : ClaudeLogin.Url(line); if (u != null) url.TrySetResult(u); }, google); }
         catch { process = null; }
-        if (process == null) { await RegisteredPost(origin, path, "failed"); return "Claude Code 로그인을 시작하지 못했습니다."; }
+        if (process == null) { await RegisteredPost(origin, path, "failed"); return label + " 로그인을 시작하지 못했습니다."; }
         bool ok = false;
-        var cancelLogin = registration.Token.Register(() => LocalCodex.Stop(process));
+        var cancelLogin = registration.Token.Register(() => Drivers.StopTree(process));
         try {
             var first = await Task.WhenAny(url.Task, Task.Delay(60000, registration.Token));
             if (token == null) return RevokedMessage;
-            if (first != url.Task) { await RegisteredPost(origin, path, "failed"); return "Claude Code가 로그인 주소를 보여 주지 않았습니다. 다시 시도하세요."; }
+            if (first != url.Task) { await RegisteredPost(origin, path, "failed"); return label + " 로그인 주소를 보여 주지 않았습니다. 다시 시도하세요."; }
             await RegisteredPost(origin, path + "/login", "url", url.Task.Result);
             DateTime until = DateTime.UtcNow.AddMinutes(9);
             string code = null;
@@ -1060,25 +1223,34 @@ internal sealed class ConnectWindow : Form {
                 if (!String.IsNullOrEmpty(step.code)) code = step.code;
             }
             if (token == null) return RevokedMessage;
+            if (!String.IsNullOrEmpty(code) && (code.Length > 2048 || Regex.IsMatch(code, @"\s|\p{Cc}"))) code = null;
             if (code == null) { await RegisteredPost(origin, path, "failed"); return "로그인 시간이 지났습니다. 대시보드에서 다시 연결하세요."; }
-            Render("Claude 로그인 확인 중…", false);
+            Render(label + " 로그인 확인 중…", false);
             process.StandardInput.WriteLine(code);
             process.StandardInput.Flush();
             ok = await Task.Run(() => process.WaitForExit(90000)) && process.ExitCode == 0;
         } catch (HttpRequestException) {
         } finally {
             cancelLogin.Dispose();
-            LocalCodex.Stop(process);
+            Drivers.StopTree(process);
             process.Dispose();
         }
         if (token == null) return RevokedMessage;
-        string result = await LoginResult(origin, path, "claude", label, ok);
+        string result = await LoginResult(origin, path, google ? "agy" : "claude", label, ok);
         return autoNext || ok ? result : "코드가 맞지 않거나 만료되었습니다. 대시보드에서 다시 연결하세요.";
     }
 
     async Task<AccountItem[]> SendAccounts(string origin) {
         if (token == null) return null;
-        var items = await Task.Run(() => new [] { Accounts.Claude(Cli.Find("claude")), Accounts.Codex(Cli.Find("codex")) });
+        var ct = registration.Token;
+        var items = await Task.Run(() => {
+            var results = new List<AccountItem>();
+            foreach (var driver in Drivers.All) {
+                ct.ThrowIfCancellationRequested();
+                if (driver.Id != "agy" || agyAllowed) results.Add(driver.Status(ct));
+            }
+            return results.ToArray();
+        });
         try { if (await RegisteredPost(origin, "accounts", accounts: new AccountReport { items = items }) == null) return null; }
         catch { return null; }
         return items;
@@ -1096,20 +1268,19 @@ internal sealed class ConnectWindow : Form {
     // Response check requested from the dashboard: one short fixed question, run only after approval here.
     // The answer is only the check code, so it is sent back without a second review.
     // Connect 0.10.0: auto = 이 PC에서 방금 로그인한 구독의 자동 응답 확인(고정 질문 · 확인 코드만 답함). 승인 창 없이 실행.
-    async Task<string> VerifyJob(string origin, Reply item, bool claude, bool auto) {
+    async Task<string> VerifyJob(string origin, Reply item, IProviderDriver driver, bool auto) {
         string path = "jobs/" + item.job;
-        string name = claude ? "Claude" : "GPT";
+        string name = driver.Label;
         if (!auto && !Review(name + " 응답 확인 · " + item.email, origin +
                 "\n대시보드에서 요청한 연결 확인입니다. 아래 짧은 질문을 한 번 보내고 답변이 오는지 확인합니다." +
                 "\n개인 구독 사용량이 아주 조금 차감될 수 있습니다.\n" +
-                (claude ? "이 PC의 Claude Code로 확인합니다 (" + Choice(item) + ")"
+                (driver.Id != "codex" ? "이 PC의 " + name + "로 확인합니다 (" + Choice(item) + ")"
                         : "이 PC의 Codex에서 계정 기본 모델과 추론 설정으로 연결을 확인합니다.") +
                 "\n\n" + item.prompt, "확인 실행")) {
             await RegisteredPost(origin, path, "decline");
             return "응답 확인을 거절했습니다.";
         }
-        string exe = auto ? Cli.Find(claude ? "claude" : "codex")
-                          : claude ? FindOrPick("claude", "Claude Code") : FindOrPick("codex", "Codex");
+        string exe = auto ? driver.Find() : FindOrPick(driver.Id, name);
         if (exe == null) {
             await RegisteredPost(origin, path, "decline");
             return "실행 파일을 찾지 못해 확인하지 않았습니다.";
@@ -1120,9 +1291,9 @@ internal sealed class ConnectWindow : Form {
         bool limit = false;
         string reason = null;
         try {
-            answer = claude ? await Task.Run(() => LocalClaude.Run(exe, item.prompt, SafeModel(item.model), SafeEffort(item.effort), 120000, registration.Token))
-                            : await Task.Run(() => LocalCodex.Run(exe, item.prompt, cancel: registration.Token));
+            answer = await Task.Run(() => driver.Ask(exe, item, registration.Token));
         } catch (SubscriptionLimit) { limit = true; }
+        catch (ToolBlocked) { reason = "tool_blocked"; }
         catch (ChatGptLoginRequired) { reason = "chatgpt_login"; }
         catch (TimeoutException) { reason = "timeout"; }
         catch (AnswerTooLong) { reason = "too_long"; }
@@ -1133,7 +1304,7 @@ internal sealed class ConnectWindow : Form {
         if (token == null) return RevokedMessage;
         if (limit) {
             await RegisteredPost(origin, path, "quota");
-            return "GPT 사용 한도에 도달했습니다. 결과를 대시보드에 기록했습니다.";
+            return name + " 사용 한도에 도달했습니다. 결과를 대시보드에 기록했습니다.";
         }
         if (reason != null || answer == null) {
             await RegisteredPost(origin, path, "failed", reason: reason ?? "empty_response");
@@ -1438,15 +1609,7 @@ internal static class LocalCodex {
             WorkingDirectory = cwd, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
-        start.EnvironmentVariables.Clear();
-        foreach (var key in new [] { "SystemRoot", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "PATH", "ProgramData" }) {
-            string value = Environment.GetEnvironmentVariable(key);
-            if (value != null) start.EnvironmentVariables[key] = value;
-        }
-        foreach (var key in extraEnv ?? new string[0]) {
-            string value = Environment.GetEnvironmentVariable(key);
-            if (value != null) start.EnvironmentVariables[key] = value;
-        }
+        Drivers.EnvironmentFor(start, extraEnv);
         using (var process = System.Diagnostics.Process.Start(start))
         using (cancel.Register(() => Stop(process))) {
             var output = process.StandardOutput.ReadToEndAsync();
@@ -1547,12 +1710,20 @@ internal static class Cli {
     }
 
     public static string Find(string name) {
+        if (InstallSpec.Blocked(name)) return null;
         string saved = Saved(name);
         if (Usable(saved, name)) return saved;
+        return Discover(name);
+    }
+    public static string Discover(string name) {
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var dirs = new System.Collections.Generic.List<string> {
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", name),
+            Path.Combine(local, "Programs", name),
+            Path.Combine(local, "Microsoft", "WinGet", "Links")
         };
+        if (name == "codex") dirs.Insert(0, Path.Combine(local, "Programs", "OpenAI", "Codex", "bin"));
+        if (name == "agy") dirs.Insert(0, Path.Combine(local, "agy", "bin"));
         if (name == "codex") {
             // Connect 0.10.0: npm 전역 설치(npm i -g @openai/codex)는 PATH 에 codex.cmd 만 두고
             // 실제 codex.exe 는 node_modules 아래 플랫폼 패키지에 있다
@@ -1610,13 +1781,15 @@ internal static class ClaudeLogin {
             Host.IsMatch(uri.Host.ToLowerInvariant()) ? m.Value : null;
     }
 
-    public static System.Diagnostics.Process Start(string exe, Action<string> line) {
-        var start = new System.Diagnostics.ProcessStartInfo(exe, "auth login --claudeai") {
+    public static System.Diagnostics.Process Start(string exe, Action<string> line, bool google = false) {
+        var start = google ? AgyDriver.StartInfo(exe, "acp --login", Path.GetTempPath()) :
+            new System.Diagnostics.ProcessStartInfo(exe, "auth login --claudeai") {
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
             WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
         };
+        if (!google) Drivers.EnvironmentFor(start, LocalClaude.Env);
         start.EnvironmentVariables["BROWSER"] = "true"; // 브라우저 대신 주소만 출력 (대시보드에서 연다)
         var process = new System.Diagnostics.Process { StartInfo = start };
         process.OutputDataReceived += delegate(object sender, System.Diagnostics.DataReceivedEventArgs e) { line(e.Data); };
@@ -1692,11 +1865,7 @@ internal sealed class CodexServer : IDisposable {
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
             WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
         };
-        start.EnvironmentVariables.Clear();
-        foreach (var key in new [] { "SystemRoot", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "PATH", "ProgramData", "CODEX_HOME" }) {
-            string value = Environment.GetEnvironmentVariable(key);
-            if (value != null) start.EnvironmentVariables[key] = value;
-        }
+        Drivers.EnvironmentFor(start, LocalCodex.Env);
         process = new System.Diagnostics.Process { StartInfo = start };
         process.ErrorDataReceived += delegate { }; // 로그는 읽고 버린다 (버퍼가 차서 멈추지 않도록)
         process.Start();
@@ -1899,5 +2068,617 @@ internal static class Accounts {
             if (!process.WaitForExit(9 * 60 * 1000)) { try { process.Kill(); } catch { } return false; }
             return process.ExitCode == 0;
         }
+    }
+}
+
+// Provider adapters. Process arguments come only from this binary; prompts travel on stdin.
+[DataContract]
+internal sealed class InstallPolicy {
+    [DataMember] public bool agy;
+    [DataMember] public bool codex;
+    [DataMember] public bool claude;
+    internal bool Allows(string id) {
+        return id == "agy" ? agy : id == "codex" ? codex : id == "claude" && claude;
+    }
+}
+
+internal interface IProviderDriver {
+    string Id { get; }
+    string Family { get; }
+    string Label { get; }
+    InstallSpec Install { get; }
+    string Find();
+    AccountItem Status(CancellationToken cancel);
+    Task<string> Login(ConnectWindow form, string origin, string path, string exe, Reply job);
+    string Ask(string exe, Reply job, CancellationToken cancel);
+}
+
+internal abstract class ProviderDriver : IProviderDriver {
+    public abstract string Id { get; }
+    public abstract string Family { get; }
+    public abstract string Label { get; }
+    public abstract InstallSpec Install { get; }
+    public string Find() { return Cli.Find(Id); }
+    public abstract AccountItem Status(CancellationToken cancel);
+    public abstract Task<string> Login(ConnectWindow form, string origin, string path, string exe, Reply job);
+    public abstract string Ask(string exe, Reply job, CancellationToken cancel);
+}
+
+internal sealed class CodexDriver : ProviderDriver {
+    public override string Id { get { return "codex"; } }
+    public override string Family { get { return "openai"; } }
+    public override string Label { get { return "GPT"; } }
+    public override InstallSpec Install { get { return new InstallSpec(Id, "chatgpt.com/codex", "OpenAI, L.L.C.", "0.100.0"); } }
+    public override AccountItem Status(CancellationToken cancel) { return Accounts.Codex(Find()); }
+    public override Task<string> Login(ConnectWindow form, string origin, string path, string exe, Reply job) {
+        return form.CodexDeviceLogin(origin, path, exe, Label, job);
+    }
+    public override string Ask(string exe, Reply job, CancellationToken cancel) {
+        if (job.check) return LocalCodex.Run(exe, job.prompt, cancel: cancel);
+        return LocalCodex.Run(exe, job.prompt, ConnectWindow.SafeModel(job.model), ConnectWindow.SafeEffort(job.effort),
+                              cancel, LocalCodex.AxTimeout, LocalCodex.AxAnswerMax);
+    }
+}
+
+internal sealed class ClaudeDriver : ProviderDriver {
+    public override string Id { get { return "claude"; } }
+    public override string Family { get { return "claude"; } }
+    public override string Label { get { return "Claude"; } }
+    public override InstallSpec Install { get { return new InstallSpec(Id, "claude.ai", "Anthropic, PBC", "2.1.0"); } }
+    public override AccountItem Status(CancellationToken cancel) { return Accounts.Claude(Find()); }
+    public override Task<string> Login(ConnectWindow form, string origin, string path, string exe, Reply job) {
+        return form.ClaudeCodeLogin(origin, path, exe, Label);
+    }
+    public override string Ask(string exe, Reply job, CancellationToken cancel) {
+        return LocalClaude.Run(exe, job.prompt, ConnectWindow.SafeModel(job.model), ConnectWindow.SafeEffort(job.effort),
+                               job.check ? LocalCodex.CheckTimeout : LocalCodex.AxTimeout, cancel,
+                               job.check ? LocalCodex.CheckAnswerMax : LocalCodex.AxAnswerMax);
+    }
+}
+
+internal static class Drivers {
+    public static readonly IProviderDriver[] All = { new CodexDriver(), new ClaudeDriver(), new AgyDriver() };
+    public static IProviderDriver Get(string id) {
+        foreach (var driver in All) if (driver.Id == id) return driver;
+        return null;
+    }
+
+    public static void EnvironmentFor(System.Diagnostics.ProcessStartInfo start, params string[] extra) {
+        start.EnvironmentVariables.Clear();
+        var keys = new List<string> { "SystemRoot", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "PATH", "ProgramData" };
+        if (extra != null) keys.AddRange(extra);
+        foreach (var key in keys) {
+            string value = Environment.GetEnvironmentVariable(key);
+            if (value != null) start.EnvironmentVariables[key] = value;
+        }
+    }
+
+    public static void StopTree(System.Diagnostics.Process p) {
+        if (p == null) return;
+        try {
+            if (!p.HasExited && Environment.OSVersion.Platform == PlatformID.Win32NT) {
+                using (var stop = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    Path.Combine(Environment.SystemDirectory, "taskkill.exe"), "/T /F /PID " + p.Id)
+                    { CreateNoWindow = true, UseShellExecute = false })) stop.WaitForExit(3000);
+            }
+        } catch { }
+        LocalCodex.Stop(p);
+    }
+}
+
+[DataContract]
+internal sealed class UsageItem {
+    [DataMember] public string group;
+    [DataMember] public string window;
+    [DataMember] public double remaining;
+    [DataMember] public string resets_at;
+}
+
+// Narrow contract for fields actually consumed. No dynamic invocation or provider-controlled RPC dispatch.
+[DataContract]
+internal sealed class AgyData {
+    [DataMember] public string status;
+    [DataMember] public AgyData command;
+    [DataMember] public AgyData data;
+    [DataMember] public AgyData[] groups;
+    [DataMember] public AgyData[] buckets;
+    [DataMember] public string name;
+    [DataMember] public string window;
+    [DataMember] public double? remaining_fraction;
+    [DataMember] public string reset_time;
+    [DataMember] public object id;
+    [DataMember] public string method;
+    [DataMember(Name="params")] public AgyData args;
+    [DataMember] public AgyData result;
+    [DataMember] public int protocolVersion;
+    [DataMember] public AgyData[] authMethods;
+    [DataMember] public AgyData agentInfo;
+    [DataMember] public string version;
+    [DataMember] public bool? authenticated;
+    [DataMember] public string sessionId;
+    [DataMember] public AgyData update;
+    [DataMember] public string sessionUpdate;
+    [DataMember] public AgyData content;
+    [DataMember] public string type;
+    [DataMember] public string text;
+    [DataMember] public string stopReason;
+    [DataMember] public AgyData[] configOptions;
+    [DataMember] public string category;
+    [DataMember] public string value;
+    [DataMember] public AgyData[] options;
+    [DataMember] public string currentValue;
+
+    internal static AgyData Read(string json) {
+        using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(json)))
+            return (AgyData)new DataContractJsonSerializer(typeof(AgyData)).ReadObject(stream);
+    }
+    internal static string Quote(object value) {
+        using (var stream = new MemoryStream()) {
+            new DataContractJsonSerializer(value.GetType()).WriteObject(stream, value);
+            return Encoding.UTF8.GetString(stream.ToArray());
+        }
+    }
+}
+
+internal sealed class ToolBlocked : Exception { }
+
+internal sealed class AgySession : IDisposable {
+    readonly System.Diagnostics.Process p;
+    readonly CancellationTokenRegistration terminate;
+    readonly CancellationTokenSource deadline;
+    readonly CancellationToken cancel;
+    readonly StringBuilder answer = new StringBuilder();
+    string sessionId;
+    int sequence;
+    internal AgyData initialized;
+    internal readonly string cwd;
+
+    public AgySession(string exe, string args, CancellationToken ct, int timeout) {
+        ct.ThrowIfCancellationRequested();
+        cancel = ct;
+        cwd = Path.Combine(Path.GetTempPath(), "rdax-agy-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(cwd);
+        deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        try {
+            p = System.Diagnostics.Process.Start(AgyDriver.StartInfo(exe, args, cwd));
+            terminate = deadline.Token.Register(() => Drivers.StopTree(p));
+            deadline.CancelAfter(timeout);
+            if (args == "acp") {
+                p.ErrorDataReceived += delegate { };
+                p.BeginErrorReadLine();
+            }
+        } catch { Dispose(); throw; }
+    }
+
+    void Check() {
+        cancel.ThrowIfCancellationRequested();
+        if (deadline.IsCancellationRequested) throw new TimeoutException();
+    }
+
+    internal string ReadUsage() {
+        var output = p.StandardOutput.ReadToEndAsync();
+        var errors = p.StandardError.ReadToEndAsync();
+        p.WaitForExit();
+        Check();
+        return p.ExitCode == 0 ? output.Result : errors.Result;
+    }
+
+    void Write(string body) {
+        Check();
+        var bytes = Encoding.UTF8.GetBytes("{\"jsonrpc\":\"2.0\"," + body + "}\n");
+        p.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
+        p.StandardInput.BaseStream.Flush();
+    }
+
+    AgyData Call(string method, string args) {
+        int id = ++sequence;
+        Write("\"id\":" + id + ",\"method\":\"" + method + "\",\"params\":" + args);
+        while (true) {
+            string line = p.StandardOutput.ReadLine();
+            Check();
+            if (line == null || line.Length > 1048576) throw new InvalidDataException();
+            var msg = AgyData.Read(line);
+            if (msg.method == null) {
+                if (!(msg.id is int) || (int)msg.id != id || msg.result == null) throw new InvalidDataException();
+                return msg.result;
+            }
+            if (msg.id != null) {
+                if (!(msg.id is int || msg.id is string || msg.id is long)) throw new InvalidDataException();
+                Write("\"id\":" + AgyData.Quote(msg.id) + (msg.method == "session/request_permission"
+                    ? ",\"result\":{\"outcome\":{\"outcome\":\"cancelled\"}}"
+                    : ",\"error\":{\"code\":-32601,\"message\":\"Method not found\"}"));
+            }
+            if (msg.method != "session/update" || msg.args == null || msg.args.update == null) continue;
+            var update = msg.args.update;
+            if (update.sessionUpdate == "tool_call" || update.sessionUpdate == "tool_call_update") {
+                Write("\"method\":\"session/cancel\",\"params\":{\"sessionId\":" + AgyData.Quote(sessionId ?? "") + "}");
+                throw new ToolBlocked();
+            }
+            if (method == "session/prompt" && msg.args.sessionId == sessionId &&
+                update.sessionUpdate == "agent_message_chunk" && update.content != null && update.content.type == "text") {
+                answer.Append(update.content.text);
+                if (answer.Length > LocalCodex.AxAnswerMax) throw new AnswerTooLong();
+            }
+        }
+    }
+    internal void Initialize() {
+        initialized = Call("initialize", "{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false," +
+            "\"writeTextFile\":false},\"terminal\":false},\"clientInfo\":{\"name\":\"RD-AX Connect\",\"version\":\"" +
+            DeviceApi.Version + "\"}}");
+        if (initialized.protocolVersion != 1) throw new InvalidDataException();
+    }
+    internal bool Login() {
+        foreach (var m in initialized.authMethods ?? new AgyData[0]) {
+            string id = m.id as string;
+            if (id == null || !Regex.IsMatch(id, "google|oauth|browser", RegexOptions.IgnoreCase) ||
+                Regex.IsMatch(id, "api.key|vertex|enterprise", RegexOptions.IgnoreCase)) continue;
+            Call("authenticate", "{\"methodId\":" + AgyData.Quote(id) + "}");
+            return Authenticated();
+        }
+        return false;
+    }
+
+    internal bool Authenticated() {
+        return Call("auth/status", "{}").authenticated == true;
+    }
+
+    internal ModelItem[] Open(string model) {
+        var session = Call("session/new", "{\"cwd\":" + AgyData.Quote(cwd) + ",\"mcpServers\":[]}");
+        sessionId = session.sessionId;
+        if (String.IsNullOrWhiteSpace(sessionId)) throw new InvalidDataException();
+        var models = new List<ModelItem>();
+        string key = null;
+        foreach (var option in session.configOptions ?? new AgyData[0]) {
+            if (option.category != "model" && (option.id as string) != "model") continue;
+            foreach (var m in option.options ?? new AgyData[0]) {
+                if (!Regex.IsMatch(m.value ?? "", @"^gemini[a-z0-9.\-]{0,34}\z")) continue;
+                if (m.value == model) key = option.id as string;
+                if (models.Count < 20) models.Add(new ModelItem { id=m.value, label=m.value, is_default=m.value == option.currentValue });
+            }
+        }
+        if (!String.IsNullOrEmpty(model)) {
+            if (String.IsNullOrEmpty(key)) throw new InvalidDataException();
+            Call("session/set_config_option", "{\"sessionId\":" + AgyData.Quote(sessionId) +
+                 ",\"configId\":" + AgyData.Quote(key) + ",\"value\":" + AgyData.Quote(model) + "}");
+        }
+        return models.ToArray();
+    }
+    internal string Prompt(string prompt) {
+        var result = Call("session/prompt", "{\"sessionId\":" + AgyData.Quote(sessionId) +
+            ",\"prompt\":[{\"type\":\"text\",\"text\":" + AgyData.Quote(prompt) + "}]}");
+        if (result.stopReason != "end_turn") throw new InvalidOperationException("ACP: " + result.stopReason);
+        string text = answer.ToString().Trim();
+        if (text.Length == 0 || text.IndexOf('\0') >= 0) throw new InvalidDataException();
+        return text;
+    }
+    public void Dispose() {
+        terminate.Dispose();
+        if (p != null) { Drivers.StopTree(p); p.Dispose(); }
+        deadline.Dispose();
+        try { Directory.Delete(cwd, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+}
+
+internal sealed class AgyDriver : ProviderDriver {
+    public override string Id { get { return "agy"; } }
+    public override string Family { get { return "gemini"; } }
+    public override string Label { get { return "Gemini"; } }
+    public override InstallSpec Install { get { return new InstallSpec(Id, "antigravity.google/cli", "Google LLC", "1.5.22"); } }
+
+    internal static System.Diagnostics.ProcessStartInfo StartInfo(string exe, string args, string cwd) {
+        var start = new System.Diagnostics.ProcessStartInfo(exe, args) {
+            WorkingDirectory = cwd, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true,
+            RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
+        };
+        Drivers.EnvironmentFor(start);
+        string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RD-AX Connect", "providers");
+        string profile = Path.Combine(root, "agy");
+        Directory.CreateDirectory(profile);
+        start.EnvironmentVariables["GEMINI_HOME"] = profile;
+        // Some versions of usage use HOME/.gemini regardless of GEMINI_HOME. Never report another profile's quota.
+        start.EnvironmentVariables["HOME"] = profile;
+        start.EnvironmentVariables["USERPROFILE"] = profile;
+        return start;
+    }
+
+    internal static string Url(string line) {
+        var m = Regex.Match(Regex.Replace(line ?? "", @"\x1b\[[0-9;?]*[A-Za-z]", ""), @"https://[^\s""'<>]+");
+        Uri uri;
+        if (!m.Success || m.Value.Length > 4096 || m.Value.Contains("\\") ||
+            !Uri.TryCreate(m.Value, UriKind.Absolute, out uri)) return null;
+        return uri.Scheme == "https" && uri.Host == "accounts.google.com" && uri.UserInfo.Length == 0 &&
+            uri.IsDefaultPort ? m.Value : null;
+    }
+
+    internal static void Usage(AccountItem item, string json) {
+        if (json.IndexOf("unexpected argument", StringComparison.OrdinalIgnoreCase) >= 0) {
+            item.method = "update_required"; return;
+        }
+        if (json.IndexOf("please sign in", StringComparison.OrdinalIgnoreCase) >= 0) return;
+        var reply = AgyData.Read(json);
+        if (reply.status != "SUCCESS" || reply.command == null || reply.command.data == null || reply.command.data.groups == null) return;
+        var list = new List<UsageItem>();
+        foreach (var group in reply.command.data.groups) {
+            if (String.IsNullOrEmpty(group.name) || group.name.Length > 64) continue;
+            foreach (var b in group.buckets ?? new AgyData[0]) {
+                if (list.Count >= 16 || (b.window != "5h" && b.window != "weekly") ||
+                    !b.remaining_fraction.HasValue || !(b.remaining_fraction >= 0 && b.remaining_fraction <= 1)) continue;
+                list.Add(new UsageItem { group=group.name, window=b.window, remaining=b.remaining_fraction.Value,
+                                         resets_at=(b.reset_time ?? "").Length <= 64 ? b.reset_time ?? "" : "" });
+            }
+        }
+        item.logged_in = true;
+        item.method = "google";
+        item.usage = list.ToArray();
+    }
+
+    public override AccountItem Status(CancellationToken cancel) {
+        var exe = Find();
+        var item = new AccountItem { provider=Id, installed=exe != null };
+        if (exe == null) return item;
+        try {
+            using (var usage = new AgySession(exe, "--log-file usage.log usage --json", cancel, 15000)) {
+                Usage(item, usage.ReadUsage());
+                string log = Path.Combine(usage.cwd, "usage.log");
+                if (item.logged_in && File.Exists(log)) {
+                    var m = Regex.Match(File.ReadAllText(log), @"applyAuthResult: email=([^\s@]+@[^\s@]+)");
+                    if (m.Success && m.Groups[1].Value.Length <= 254) item.account = m.Groups[1].Value;
+                }
+            }
+        } catch (Exception) { cancel.ThrowIfCancellationRequested(); }
+        if (item.method == "update_required") return item;
+        try {
+            using (var session = new AgySession(exe, "acp", cancel, 20000)) {
+                session.Initialize();
+                if (session.initialized.agentInfo != null) {
+                    var version = session.initialized.agentInfo.version ?? "";
+                    if (version.Length <= 64) item.version = version;
+                }
+                if (!item.logged_in) item.logged_in = session.Authenticated();
+                if (!item.logged_in) return item;
+                item.method = "google";
+                var opts = session.Open("");
+                if (opts.Length > 0) item.models = opts;
+            }
+        } catch (Exception) { cancel.ThrowIfCancellationRequested(); }
+        return item;
+    }
+    public override Task<string> Login(ConnectWindow form, string origin, string path, string exe, Reply job) {
+        return job.remote ? form.ClaudeCodeLogin(origin, path, exe, Label, true) : form.GoogleLogin(origin, path, exe);
+    }
+    public override string Ask(string exe, Reply job, CancellationToken cancel) {
+        if (Environment.GetEnvironmentVariable("RDAX_AGY_RUNNER") == "print")
+            throw new NotSupportedException("도구 차단을 확인하기 전에는 ACP만 사용할 수 있습니다.");
+        using (var s = new AgySession(exe, "acp", cancel, job.check ? LocalCodex.CheckTimeout : LocalCodex.AxTimeout)) {
+            s.Initialize();
+            s.Open(job.model);
+            return s.Prompt(job.prompt);
+        }
+    }
+}
+
+internal sealed class InstallSpec {
+    public readonly string Id, Command, Publisher;
+    public readonly Version Minimum;
+    static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RD-AX Connect");
+    public static readonly string Log = Path.Combine(Root, "install.log");
+    public InstallSpec(string id, string url, string publisher, string version) {
+        Id = id;
+        Publisher = publisher;
+        Minimum = new Version(version);
+        Command = (id == "codex" ? "$env:CODEX_NON_INTERACTIVE='1'; " : "") +
+                  "irm https://" + url + "/install.ps1 | iex";
+    }
+
+    static string Block(string id) { return Path.Combine(Root, id + ".unverified"); }
+    public static bool Blocked(string id) { return File.Exists(Block(id)); }
+
+    [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+    struct TrustFile {
+        public uint size;
+        [MarshalAs(UnmanagedType.LPWStr)] public string path;
+        public IntPtr handle, subject;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct TrustData {
+        public uint size;
+        public IntPtr policy, client;
+        public uint ui, revoke, choice;
+        public IntPtr file;
+        public uint action;
+        public IntPtr state, url;
+        public uint flags, context;
+        public IntPtr settings;
+    }
+    [DllImport("wintrust.dll", ExactSpelling=true)]
+    static extern int WinVerifyTrust(IntPtr window, ref Guid action, ref TrustData data);
+    internal bool Trusted(string exe) {
+        if (exe == null || Environment.OSVersion.Platform != PlatformID.Win32NT) return false;
+        var action = new Guid("00AAC56B-CD44-11D0-8CC2-00C04FC295EE");
+        var file = new TrustFile { size=(uint)Marshal.SizeOf(typeof(TrustFile)), path=exe };
+        var data = new TrustData { size=(uint)Marshal.SizeOf(typeof(TrustData)), ui=2, choice=1,
+                                   revoke=1, flags=0x80, file=Marshal.AllocHGlobal((int)file.size) };
+        Marshal.StructureToPtr(file, data.file, false);
+        try {
+            if (WinVerifyTrust(new IntPtr(-1), ref action, ref data) != 0) return false;
+            using (var cert = new System.Security.Cryptography.X509Certificates.X509Certificate2(
+                   System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(exe))) {
+                return cert.GetNameInfo(System.Security.Cryptography.X509Certificates.X509NameType.SimpleName, false) == Publisher;
+            }
+        } finally {
+            Marshal.DestroyStructure(data.file, typeof(TrustFile));
+            Marshal.FreeHGlobal(data.file);
+        }
+    }
+
+    public string Describe(bool update) { return update && Id != "codex" ? Id + " update" : Command; }
+
+    public void Run(bool update, CancellationToken ct) {
+        ct.ThrowIfCancellationRequested();
+        Directory.CreateDirectory(Root);
+        string exe = Cli.Find(Id);
+        System.Diagnostics.ProcessStartInfo start;
+        if (update && Id != "codex") {
+            if (!Trusted(exe)) throw new InvalidDataException("서명자를 확인하지 못했습니다.");
+            start = new System.Diagnostics.ProcessStartInfo(exe, "update");
+        } else {
+            string script = "$ErrorActionPreference='Stop'; Start-Transcript -Append -Path " +
+                            "(Join-Path $env:LOCALAPPDATA 'RD-AX Connect\\install.log'); try { " +
+                            Command + " } finally { Stop-Transcript }";
+            start = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory,
+                @"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile -EncodedCommand " +
+                Convert.ToBase64String(Encoding.Unicode.GetBytes(script)));
+        }
+        start.WorkingDirectory = Root;
+        start.UseShellExecute = false;
+        Drivers.EnvironmentFor(start, "ProgramFiles", "ProgramFiles(x86)", "USERNAME", "PATHEXT", "ComSpec", "WINDIR", "PSModulePath");
+        File.WriteAllText(Block(Id), "pending");
+        File.AppendAllText(Log, DateTime.UtcNow.ToString("o") + " " + Describe(update) + Environment.NewLine);
+        using (var process = System.Diagnostics.Process.Start(start))
+        using (ct.Register(() => Drivers.StopTree(process))) {
+            if (!process.WaitForExit(600000)) { Drivers.StopTree(process); throw new TimeoutException(); }
+            ct.ThrowIfCancellationRequested();
+            if (process.ExitCode != 0) throw new InvalidOperationException();
+        }
+        string found = update && Id != "codex" ? exe : Cli.Discover(Id);
+        if (!Trusted(found)) throw new InvalidDataException("설치 파일 또는 서명자를 확인하지 못했습니다.");
+        string version = LocalCodex.Invoke(found, Root, "--version", null, 10000, cancel:ct);
+        Version actual;
+        if (!Version.TryParse(Regex.Match(version, @"\d+\.\d+\.\d+").Value, out actual) || actual < Minimum)
+            throw new InvalidDataException("지원 버전은 " + Minimum + " 이상입니다.");
+        Cli.Remember(Id, found);
+        File.Delete(Block(Id));
+    }
+}
+
+// Windows round-trip is intentionally independent from AI consent. A local approval
+// gates each download/open and each edited snapshot, even with automatic AX enabled.
+[DataContract]
+internal sealed class WorkFile {
+    [DataMember] internal string ticket;
+    [DataMember] internal string name;
+    [DataMember] internal string sha256;
+    [DataMember] internal string project_id;
+    [DataMember] internal string revision;
+    [DataMember] internal bool? conflict;
+
+    static readonly HashSet<string> Allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+        ".kicad_pro", ".kicad_sch", ".kicad_pcb", ".step", ".stp", ".stl", ".pptx",
+        ".xlsx", ".pdf", ".c", ".h", ".eww", ".ewp"
+    };
+    static readonly Regex ShortId = new Regex(@"\A[a-f0-9]{32}\z");
+    static readonly Regex Hash = new Regex(@"\A[a-f0-9]{64}\z");
+    internal const int Maximum = 32 * 1024 * 1024;
+    static readonly HttpClient Client = new HttpClient(new HttpClientHandler {
+        AllowAutoRedirect = false, UseCookies = false
+    }) { Timeout = TimeSpan.FromMinutes(2), MaxResponseContentBufferSize = Maximum };
+
+    internal bool Valid() {
+        return ShortId.IsMatch(project_id ?? "") && ShortId.IsMatch(revision ?? "") &&
+            Hash.IsMatch(ticket ?? "") && Hash.IsMatch(sha256 ?? "") && SafeName(name);
+    }
+    internal static bool SafeName(string value) {
+        return !String.IsNullOrWhiteSpace(value) && value.Length <= 120 &&
+            Regex.IsMatch(value, @"\A[\p{L}\p{N}_+\-()\[\]][\p{L}\p{N}_+\-()\[\] .]*\z") &&
+            !Regex.IsMatch(value, @"^(?:con|aux|nul|prn|com[0-9¹²³]|lpt[0-9¹²³]) *\.", RegexOptions.IgnoreCase) &&
+            !value.Contains("..") && !value.StartsWith("_autosave-", StringComparison.OrdinalIgnoreCase) &&
+            Allowed.Contains(Path.GetExtension(value));
+    }
+    static async Task<byte[]> Post(string origin, string token, string route, CancellationToken ct, byte[] body = null) {
+        using (var req = new HttpRequestMessage(HttpMethod.Post, DeviceApi.Origin(origin) + "/api/worker/connect/files/" + route)) {
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            req.Content = new ByteArrayContent(body ?? new byte[0]);
+            req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            using (var res = await Client.SendAsync(req, ct)) {
+                res.EnsureSuccessStatusCode();
+                var data = await res.Content.ReadAsByteArrayAsync();
+                ct.ThrowIfCancellationRequested();
+                return data;
+            }
+        }
+    }
+    static WorkFile Parse(byte[] bytes) {
+        if (bytes.Length > 8192) throw new InvalidDataException();
+        using (var stream = new MemoryStream(bytes))
+            return (WorkFile)new DataContractJsonSerializer(typeof(WorkFile)).ReadObject(stream);
+    }
+    internal static async Task<WorkFile> Poll(string origin, string token, CancellationToken ct) {
+        return Parse(await Post(origin, token, "pending", ct));
+    }
+    internal async Task Decline(string origin, string token, CancellationToken ct) {
+        if (Hash.IsMatch(ticket ?? "")) await Post(origin, token, ticket + "/decline", ct);
+    }
+    internal async Task<bool> Upload(string origin, string token, byte[] bytes, CancellationToken ct) {
+        if (!Valid() || bytes.Length == 0 || bytes.Length > Maximum) throw new InvalidDataException();
+        var response = Parse(await Post(origin, token, ticket + "/revision?base_sha256=" + sha256, ct, bytes));
+        if (!response.conflict.HasValue) throw new InvalidDataException();
+        return response.conflict.Value;
+    }
+    static void CheckPath(string path) {
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException();
+    }
+    internal byte[] Snapshot(string path) {
+        CheckPath(path);
+        var dir = new DirectoryInfo(Path.GetDirectoryName(path));
+        for (int i=0; i<4; i++, dir=dir.Parent) CheckPath(dir.FullName);
+        using (var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+            if (input.Length == 0 || input.Length > Maximum) throw new InvalidDataException();
+            using (var reader = new BinaryReader(input)) return reader.ReadBytes((int)input.Length);
+        }
+    }
+    internal string Save(string root, byte[] bytes) {
+        if (!Valid() || bytes.Length == 0 || bytes.Length > Maximum || Updater.Hex(bytes) != sha256)
+            throw new InvalidDataException();
+        string dir = root;
+        CheckPath(dir);
+        foreach (var part in new [] { "work", project_id, revision }) {
+            dir = Path.Combine(dir, part);
+            Directory.CreateDirectory(dir);
+            CheckPath(dir);
+        }
+        string path = Path.Combine(dir, name);
+        using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            file.Write(bytes, 0, bytes.Length);
+        return path;
+    }
+    internal async Task<string> Download(string origin, string token, string directory, CancellationToken ct) {
+        if (!Valid()) throw new InvalidDataException();
+        var bytes = await Post(origin, token, ticket + "/download", ct);
+        ct.ThrowIfCancellationRequested();
+        return Save(directory, bytes);
+    }
+}
+
+internal sealed class WorkWatch : IDisposable {
+    public readonly WorkFile File;
+    public readonly string Path;
+    public readonly DateTime Until = DateTime.UtcNow.AddHours(24);
+    readonly FileSystemWatcher watcher;
+    readonly Timer timer = new Timer { Interval = 5000 };
+    readonly Action<WorkWatch> changed;
+    internal WorkWatch(WorkFile file, string path, ConnectWindow form, Action<WorkWatch> callback) {
+        File = file;
+        Path = path;
+        changed = callback;
+        watcher = new FileSystemWatcher(System.IO.Path.GetDirectoryName(path)) {
+            SynchronizingObject = form, NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size
+        };
+        watcher.Changed += Changed;
+        watcher.Created += Changed;
+        watcher.Renamed += Changed;
+        timer.Tick += delegate { timer.Stop(); changed(this); };
+        watcher.EnableRaisingEvents = true;
+    }
+    void Changed(object sender, FileSystemEventArgs e) {
+        if (String.Equals(e.FullPath, Path, StringComparison.OrdinalIgnoreCase)) {
+            timer.Stop();
+            timer.Start();
+        }
+    }
+    public void Dispose() {
+        timer.Stop();
+        watcher.Dispose();
+        timer.Dispose();
     }
 }

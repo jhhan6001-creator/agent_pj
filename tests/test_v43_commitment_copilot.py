@@ -85,7 +85,7 @@ def card(e, user=KIM, visible=lambda p: p == "pA", now=BASE, **kw):
 def test_version_and_flag_defaults(monkeypatch):
     v = tomllib.loads((ROOT / "core" / "versions.toml").read_text(encoding="utf-8"))
     ver = lambda s: tuple(int(x) for x in s.split("."))
-    assert ver(v["platform"]) >= (4, 3, 0) and v["connect"] == "0.10.5"
+    assert ver(v["platform"]) >= (4, 3, 0) and tuple(map(int, v["connect"].split("."))) >= (0, 10, 5)
     assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == v["platform"]
     assert json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))["version"] == v["platform"]
     monkeypatch.delenv("RDAX_COPILOT_COMMITMENTS", raising=False)

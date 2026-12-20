@@ -459,6 +459,11 @@ class ReferenceVault:
                     " VALUES (?,?,?,?,?,'stored',?,0,'internal_verified',?,'GLOBAL','',?,?)",
                     (sid, f"vault:{row['vault_id']}", row["title"], row["original_filename"], row["sha256"],
                      row["visibility"], VAULT_TIER, _now(), _now()))
+        if row["original_filename"].lower().endswith(".pdf"):
+            from .pdf_anchors import index_pdf
+            with self.fts._lock, self.fts._conn:
+                self.fts._conn.execute("UPDATE rag_sources SET content_sha256=? WHERE source_id=?", (row["sha256"], sid))
+            index_pdf(self.fts, self.fts.get_source(sid), Path(row["stored_path"]))
         text = manifest_text(row["category"], row["title"], row["manifest"])
         self.fts.index_chunks(sid, [{"chunk_id": f"{sid}_r{row['current_rev']}", "title": row["title"], "body": text}])
         self.fts.set_visibility(sid, row["visibility"], external_llm_allowed=bool(row["external_llm_allowed"]))

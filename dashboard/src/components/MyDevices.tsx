@@ -10,7 +10,7 @@ import { api, AUTO_ROUTE, fmtAgo, type ConnectQueue, type ConnectStatus } from "
 type Device = ConnectStatus["devices"][number];
 type Toast = (msg: string, kind?: "ok" | "err" | "info") => void;
 
-const PROVIDERS: { id: "codex" | "claude"; label: string }[] = [{ id: "codex", label: "GPT" }, { id: "claude", label: "Claude" }];
+const PROVIDERS: { id: "codex" | "claude" | "agy"; label: string }[] = [{ id: "codex", label: "GPT" }, { id: "claude", label: "Claude" }, { id: "agy", label: "Gemini" }];
 const clock = (sec: number) => new Date(sec * 1000).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Seoul" });
 
 /** 서버의 자동 배정과 같은 순서: 켜짐 · 최신 Connect → 로그인된 구독 → 최근 작업 → 최근 접속 */

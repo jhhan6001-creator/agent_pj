@@ -27,3 +27,5 @@ logs/
 backups/
 
 /connect/windows/release/
+/config/spice_models/*.lib
+/config/spice_models/approved.json

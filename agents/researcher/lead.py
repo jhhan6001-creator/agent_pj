@@ -167,7 +167,10 @@ class LeadResearcher:
                       provider: str, model: str) -> tuple[AgentOutputLLM, dict[str, Any], list[dict[str, Any]]]:
         fresh = (project.project_id, instruction) not in self._cache
         data = await self.collect(project, instruction, provider, model)
-        base = self.runner.build_user_prompt(project, instruction, input_artifacts, fix_instructions, attachments)
+        from core.pdf_anchors import enabled
+        knowledge = (await self.runner.fetch_knowledge("researcher", instruction, project.project_id)) if enabled() else []
+        base = self.runner.build_user_prompt(project, instruction, input_artifacts, fix_instructions, attachments,
+                                             knowledge=knowledge)
         user = base + "\n\n" + self.matrix_block(data["rows"], data["plan"].questions)
         shared = self.shared_rows(project.project_id)
         if shared:
@@ -181,6 +184,7 @@ class LeadResearcher:
                         "evidence_B": sum(1 for r in ok if r["evidence_grade"] == "B"),
                         "evidence_C": sum(1 for r in ok if r["evidence_grade"] == "C")}
         usage = merge_usage((data["usage"] if fresh else []) + [u], u)
+        usage["claim_documents"] = [k["doc_id"] for k in knowledge if k.get("doc_id")]
         usage.update(sub_agents=data["sub_agents"], evidence_verified=len(ok),
                      evidence_flagged=len(data["rows"]) - len(ok), **card_metrics)
         if shared:  # Platform 1.21: 이 보고서가 참고한 팀 공유 자료 → 인용 연결 (정정 시 이 보고서에만 알림)

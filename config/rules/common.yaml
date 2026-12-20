@@ -1,0 +1,7 @@
+- id: estimate
+  condition: estimate
+  check: false
+  severity: minor
+  source: "ADR 034 · PRL 3"
+  status: confirmed
+  message: 추정값의 출처 및 담당자 확인 필요

@@ -1,6 +1,6 @@
 [project]
 name = "rd-ax-core"
-version = "4.5.0"
+version = "4.12.0"
 description = "뷰티디바이스 선행연구팀 AI/AX 멀티 에이전트 코어 + Slack Socket Mode 어댑터"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -16,6 +16,9 @@ dependencies = [
     "rich>=13.7.0",
     "httpx>=0.27.0",
     # v0.2: MCP / RAG / PPT
+    "networkx>=3.2",
+    "numpy>=1.26",
+    "PyYAML>=6.0",
     "fastmcp>=2.12.0",
     "qdrant-client>=1.12.0",
     "pymupdf>=1.24.0",
@@ -44,7 +47,7 @@ asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 
 [tool.setuptools]
-packages = ["core", "agents", "adapters", "mcp_servers"]
+packages = ["core", "core.ecad", "core.verifiers", "agents", "agents.researcher", "adapters", "mcp_servers"]
 
 [tool.setuptools.package-data]
-core = ["versions.toml"]
+core = ["versions.toml", "*.sql"]

@@ -102,6 +102,7 @@ class ProactiveStore:
         self.db_path = Path(engine.settings.db_path)
         self._lock = threading.RLock()
         self._conn = db_connect(self.db_path)
+        self._conn.executescript(Path(__file__).with_name("copilot_schema.sql").read_text(encoding="utf8"))
         self._ring: dict[str, deque] = defaultdict(lambda: deque(maxlen=RING_SIZE))
         self._key_seen: dict[str, dict[str, tuple[int, float]]] = defaultdict(dict)  # email → key → (연속 노출, 마지막 시각)
         self._ignores: dict[str, int] = defaultdict(int)  # email → 연속 무응답 L3 제안 수
@@ -289,7 +290,8 @@ class ProactiveStore:
                 if not entity[1] and e.get("entity_id"):
                     entity = (e["entity_type"], e["entity_id"])
             cur = {"route": view[0], "project_id": view[1], "tab": view[2], "entity_type": entity[0],
-                   "entity_id": entity[1], "dwell_ms": min(dwell, MAX_DWELL_MS)}
+                   "entity_id": entity[1], "dwell_ms": min(dwell, MAX_DWELL_MS),
+                   "recent_interaction": any(e.get("interactions", 0) for e in active if now-e["ts"] <= 60)}
         history = [{"route": e["route"], "project_id": e["project_id"], "tab": e["tab"], "ts": e["ts"]} for e in active]
         return {"current": cur, "history": history, "count": len(evs)}
 
@@ -437,6 +439,8 @@ class ProactiveStore:
     def forget_user(self, email: str, *, include_directives: bool = True) -> dict[str, int]:
         """개인 기억 삭제 (4.5.0): 화면 행동 · 전이 · 추론 캐시와 (선택) 상시 지시. 다른 사용자 행은 건드리지 않는다."""
         em = self._em(email)
+        from .copilot_learning import forget
+        forget(self,em)
         out = {"behavior_events": self._exec("DELETE FROM user_behavior_events WHERE email=?", (em,)),
                "transitions": self._exec("DELETE FROM user_transition_matrix WHERE email=?", (em,)),
                "inference_cache": self._exec("DELETE FROM proactive_inference_cache WHERE email=?", (em,))}

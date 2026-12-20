@@ -1,0 +1,2 @@
+# Optional. SKiDL launches as a separate process, with official KiCad libraries.
+skidl==3.0.0

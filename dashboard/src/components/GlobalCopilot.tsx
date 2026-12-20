@@ -1,3 +1,4 @@
+import { observeSuggestion } from "../lib/copilotTelemetry";
 // Platform 3.0.0 / Engine 3.0.0 · 전역 AI 코파일럿 (Global Copilot)
 //  · 어느 화면에서든 오브 또는 Ctrl/Cmd+K 로 부른다. PC 는 작은 카드 ↔ 오른쪽 도킹 패널, 모바일은 하단 시트(가상 키보드 추적)
 //  · 지금 보는 화면 맥락(메뉴 · 과제 · 하위 탭)을 함께 보내고, 답은 SSE 로 한 글자씩 흘려 보여 준다
@@ -364,7 +365,7 @@ export default function GlobalCopilot({
   // 4.3.0: 「열기」와 「실행 완료」를 나눈다. 실행 완료는 작업이 실제로 끝난 뒤에만 보낸다 (실패 · 취소는 따로)
   const sendFeedback = (item: NextActionItem, outcome: NextActionOutcome) => {
     const from_state = `${routeName}:${viewTab || "main"}`;
-    api.nextActionFeedback({ suggestion_key: item.key, suggestion_type: item.type, outcome, project_id: item.project_id, from_state,
+    api.nextActionFeedback({ impression_id: item.impression_id, suggestion_key: item.key, suggestion_type: item.type, outcome, project_id: item.project_id, from_state,
       commitment_id: item.commitment?.commitment_id }).catch(() => undefined);
   };
   const settle = (item: NextActionItem, outcome: NextActionOutcome) => {
@@ -686,6 +687,8 @@ export default function GlobalCopilot({
               <p className="py-3 text-center text-xs text-zinc-400">지금 화면에서 급하게 처리할 제안은 없습니다.</p>
             ) : items.map((item) => (
               <div key={item.key} className="rounded-xl border border-white/[0.08] bg-ink-850/90 p-3 transition-colors hover:border-brand/45">
+                {item.impression_id && <SeenMarker id={item.impression_id} />}
+                {item.miss_probability != null && <span className="text-xs text-amber-200">마감 초과 예상 확률 {Math.round(100*item.miss_probability)}%</span>}
                 <div className="flex items-start justify-between gap-2">
                   <span className="rounded-md bg-brand/15 px-1.5 py-0.5 text-meta font-semibold text-brand-ink">{item.badge || "제안"}</span>
                   <button type="button" onClick={() => dismiss(item)} className="rounded p-0.5 text-zinc-500 hover:text-zinc-200" title="이 제안 잠시 숨기기" aria-label="제안 숨기기">
@@ -867,6 +870,7 @@ export default function GlobalCopilot({
               <div role="status"
                 className={`flex max-w-[300px] items-center gap-2 rounded-2xl rounded-br-sm border border-brand/40 bg-ink-900/95 px-3 py-2 text-xs text-zinc-100 shadow-lg backdrop-blur-md transition-opacity duration-500 motion-reduce:transition-none ${
                   teaserFading ? "opacity-0" : "opacity-100"}`}>
+                {topItem.impression_id && <SeenMarker id={topItem.impression_id} />}
                 <button type="button" onClick={() => { hideTeaser(); setOpen(true); }}
                   className="line-clamp-2 min-w-0 flex-1 text-left leading-snug hover:text-zinc-50">
                   {teaserLine || topItem.speech || topItem.title}
@@ -897,4 +901,13 @@ export default function GlobalCopilot({
       <MailDraftModal open={mailInit !== null} init={mailInit} onClose={() => setMailInit(null)} toast={toast} />
     </>
   );
+}
+
+function SeenMarker({id}: {id:string}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const card = ref.current?.parentElement;
+    if (card) return observeSuggestion(card, () => { void api.copilotSeen(id).catch(() => {}); });
+  }, [id]);
+  return <span ref={ref} hidden />;
 }

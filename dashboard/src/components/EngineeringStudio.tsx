@@ -2,11 +2,13 @@
 //  산출물 outputs/ 의 *_schematic.svg(회로도 · 블록도) · *_simulator.html(대화형 웹 시뮬레이터) · *_lab_setup.xlsx(실험 셋팅 시트)를
 //  다운로드 링크가 아니라 화면 안에서 본다. 서버는 .html 에 CSP sandbox(allow-scripts allow-downloads)를 붙여 내보내고,
 //  여기서도 iframe sandbox 를 같은 범위로 건다(같은 출처 쿠키 · API 접근 불가). 셋 다 없으면 아무것도 그리지 않는다.
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
 import { CircuitBoard, Download, ExternalLink, FileSpreadsheet, Maximize2, MonitorPlay, ZoomIn, ZoomOut } from "lucide-react";
 import type { FileInfo } from "../api/client";
 import { SegTabs } from "./SegTabs";
+
+const Model3DViewer = lazy(() => import("./Model3DViewer"));
 
 const kb = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const when = (s: number) => new Date(s * 1000).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
@@ -123,7 +125,8 @@ function LabSheets({ files }: { files: FileInfo[] }) {
 
 export default function EngineeringStudio({ files }: { files: FileInfo[] }) {
   const { schematics, sims, labs } = studioFiles(files);
-  if (!schematics.length && !sims.length && !labs.length) return null;
+  const hasModels = files.some(f => f.kind === "glb" && f.url.includes("/mcad/"));
+  if (!hasModels && !schematics.length && !sims.length && !labs.length) return null;
   return (
     <section className="panel overflow-hidden" aria-labelledby="studio-h">
       <div className="relative flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-5 py-3.5">
@@ -137,6 +140,7 @@ export default function EngineeringStudio({ files }: { files: FileInfo[] }) {
         </span>
       </div>
       <div className="grid gap-4 p-4 xl:grid-cols-2">
+        {hasModels && <Suspense fallback={<p>3D 뷰어 준비 중…</p>}><Model3DViewer files={files}/></Suspense>}
         {schematics.length > 0 && <SchematicViewer files={schematics} />}
         {sims.length > 0 && <SimulatorPreview files={sims} />}
         {labs.length > 0 && <LabSheets files={labs} />}

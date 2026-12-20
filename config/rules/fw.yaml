@@ -1,0 +1,7 @@
+- id: target_mcu
+  condition: mcu
+  check: GD32F310
+  severity: blocker
+  source: 팀 펌웨어 표준
+  status: confirmed
+  message: 대상 MCU 확인

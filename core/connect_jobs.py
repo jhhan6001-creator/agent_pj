@@ -18,19 +18,28 @@ from pydantic import BaseModel, Field
 from .db_utils import connect
 from .llm_clients import LLMError
 from .versions import CONNECT
-from .ai_prefs import AiPrefs
+from .ai_prefs import AiPrefs, PROVIDERS
 
 
 class Question(BaseModel):
-    provider: Literal["codex", "claude"] = "codex"
+    provider: Literal["codex", "claude", "agy"] = "codex"
     prompt: str = Field(min_length=1, max_length=1000)
 
 
 class CheckRequest(BaseModel):
-    provider: Literal["codex", "claude"]
+    provider: Literal["codex", "claude", "agy"]
 
 
-CHECK_LABEL = {"codex": "GPT", "claude": "Claude"}
+class Priority(CheckRequest):
+    order: list[str] | None = Field(default=None, max_length=3)
+
+
+class InstallRequest(CheckRequest, extra="forbid"):
+    pass
+
+
+FAMILY = {"codex": "openai", "claude": "claude", "agy": "gemini"}
+CHECK_LABEL = {"codex": "GPT", "claude": "Claude", "agy": "Gemini"}
 FW_IMPLEMENT_KIND = "fw_implement"
 FW_WAIT_MESSAGE = ("FW 코드 구현은 Codex 전용입니다. Codex 연결 · 한도가 회복될 때까지 대기하거나 로컬 작업 묶음으로 내보내세요. "
                    "다른 모델로 자동 전환하지 않습니다.")
@@ -78,6 +87,7 @@ def online_devices(conn, email: str, offline_after: int) -> list[dict]:
     ready = [dict(r) for r in rows if r["version"] == CONNECT and now - r["seen"] < offline_after]
     return sorted(ready, key=lambda r: (r["logged"] > 0, r["last_success"], r["seen"]), reverse=True)
 CHECK_ERRORS = {
+    "tool_blocked": "도구 실행 시도를 차단했습니다. 텍스트 요청으로 다시 시도하세요.",
     "chatgpt_login": "Codex에서 ChatGPT 구독 로그인이 확인되지 않았습니다.",
     "timeout": "PC의 AI 프로그램이 제한 시간 안에 답을 보내지 않았습니다.",
     "empty_response": "PC에서 확인할 수 있는 답변을 받지 못했습니다.",
@@ -100,13 +110,14 @@ def check_prompt(code: str) -> str:
 
 
 class AccountAction(BaseModel):
-    provider: Literal["codex", "claude"]
+    provider: Literal["codex", "claude", "agy"]
+    remote: bool = False
     action: Literal["login", "status"] = "status"
     ax_consent: bool = False
 
 
 class ModelChoice(BaseModel):
-    provider: Literal["codex", "claude"]
+    provider: Literal["codex", "claude", "agy"]
     model: str = Field(default="", max_length=40)
     effort: str = Field(default="", max_length=16)
 
@@ -120,7 +131,15 @@ class ModelEntry(BaseModel):
     is_default: bool = False
 
 
+class UsageItem(BaseModel):
+    group: str = Field(max_length=64)
+    window: Literal["5h", "weekly"]
+    remaining: float = Field(ge=0, le=1)
+    resets_at: str = Field(default="", max_length=64)
+
+
 class AccountItem(BaseModel):
+    usage: list[UsageItem] = Field(default_factory=list, max_length=16)
     provider: str = Field(max_length=16)
     installed: bool = False
     logged_in: bool = False
@@ -158,6 +177,11 @@ def login_url_ok(url: str, provider: str = "claude") -> bool:
     """공식 CLI 가 출력한 로그인 주소(Claude=Anthropic, GPT=OpenAI)만 대시보드에 보여 준다."""
     try:
         u = urlsplit(url)
+        if provider == "agy":
+            return (u.scheme == "https" and u.netloc.lower() == "accounts.google.com" and len(url) <= 4096
+                    and all(33 <= ord(c) <= 126 and c != "\\" for c in url))
+        if u.port is not None:
+            return False
     except ValueError:
         return False
     return (u.scheme == "https" and not u.username and not u.password and u.port is None and len(url) <= 4096
@@ -172,7 +196,7 @@ class ClientInfo(BaseModel):
 class Decision(BaseModel):
     action: Literal["start", "decline", "complete", "failed", "withheld", "quota"]
     answer: str = Field(default="", max_length=AX_ANSWER_MAX)
-    reason: Literal["chatgpt_login", "timeout", "empty_response", "cli_start", "cli_failed", "too_long"] | None = None
+    reason: Literal["chatgpt_login", "timeout", "empty_response", "cli_start", "cli_failed", "too_long", "tool_blocked"] | None = None
 
 
 @dataclass
@@ -201,6 +225,7 @@ class Job:
     failure: str = ""
     ax_consent: bool | None = None
     # Platform 4.2.0: 능동형 코파일럿 유휴 추론. 전경 요청이 오면 즉시 양보(선점)하고, 알림 · 대기열 · 상태 표시를 만들지 않는다
+    remote: bool = False
     background: bool = False
 
 
@@ -306,7 +331,7 @@ class Jobs:
         self.signal = Signal()
         self.items: dict[str, Job] = _Items(self.signal)
 
-        self.cooldown: dict[str, float] = {}
+        self.cooldown: dict[str | tuple[str, str], float] = {}
         self.waiting: dict[str, "Waiting"] = {}
         self.bg_devices: set[str] = set()  # 4.2.0: 유휴 추론이 기기 슬롯을 잡고 있는 기기
 
@@ -319,26 +344,40 @@ class Jobs:
                 return True
         return False
 
-    def preferred(self, device, prefs, email, kind: str = "ask"):
-        """PC에서 로그인이 확인된 구독을 고른다. 둘 다 되면 개인 우선순위, GPT 한도 뒤 5분은 Claude.
+    def cooling(self, device, provider):
+        until = self.cooldown.get((device, provider), 0)
+        if provider == "codex":
+            until = max(until, self.cooldown.get(device, 0))
+        return until > time.monotonic()
 
-        Core PR 3: kind="fw_implement"(GD32F310 FW 코드 구현)는 Codex 로 고정한다. Codex 가 로그인 · 한도 · 허용 상태가
-        아니면 FwCodexUnavailable 로 대기시키며 Claude 등 다른 모델로 자동 전환하지 않는다(F03)."""
+    def ranked(self, device, prefs, email, family=None):
         ai = getattr(self, "ai", None)
-        on = (lambda p: ai.logged_in_on(email, device, p)) if ai else (lambda p: True)
-        codex_ok = prefs.allowed(email, "codex") and self.cooldown.get(device, 0) <= time.monotonic()
+        order = ai.priority(email) if ai else ("codex", "claude")
+        usable = [p for p in order if prefs.allowed(email, p) and not self.cooling(device, p)]
+        logged = [p for p in usable if not ai or ai.logged_in_on(email, device, p)]
+        low = False
+        if "agy" in logged and ai:
+            info = ai.device_accounts(email).get(device, {}).get("agy", {})
+            low = any(u["remaining"] < 0.1 and "gemini" in u["group"].lower()
+                      for u in info.get("usage", []))
+        return sorted(logged, key=lambda p: (p == "agy" and low, FAMILY[p] != family))
+
+    def preferred(self, device, prefs, email, kind: str = "ask", family=None):
+        """역할 힌트는 로그인된 구독에만 적용하고 FW 구현은 항상 Codex로 고정한다."""
+        ranked = self.ranked(device, prefs, email, family)
         if kind == FW_IMPLEMENT_KIND:
-            if codex_ok and on("codex"):
+            if "codex" in ranked:
                 return "codex"
             raise FwCodexUnavailable(FW_WAIT_MESSAGE)
-        claude_ok = prefs.allowed(email, "claude")
-        if claude_ok and ai and ai.priority(email)[0] == "claude" and on("claude"):
-            return "claude"
-        if codex_ok and (on("codex") or not (claude_ok and on("claude"))):
-            return "codex"
-        if claude_ok:
-            return "claude"
-        raise LLMError("사용 가능한 개인 구독이 없습니다.")
+        if ranked:
+            return ranked[0]
+        # 계정 상태를 보고하지 않는 이전 기기의 기존 동작 유지. Gemini는 명시적 로그인 필요.
+        ai = getattr(self, "ai", None)
+        if not ai or not ai.device_accounts(email).get(device):
+            for provider in ("codex", "claude"):
+                if prefs.allowed(email, provider) and not self.cooling(device, provider):
+                    return provider
+        raise LLMError("사용 가능한 개인 구독이 없습니다. 로그인 및 사용 한도를 확인하세요.")
 
     def tune(self, job, email):
         """사용자가 고른 모델 · 노력 정도를 작업에 붙인다(PC가 허용 목록으로 다시 확인한다)."""
@@ -365,6 +404,8 @@ class Jobs:
         with self.lock:
             self.items.pop(device, None)
             self.cooldown.pop(device, None)
+            for provider in PROVIDERS:
+                self.cooldown.pop((device, provider), None)
 
 
 def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, eligible, notify=None):
@@ -372,6 +413,11 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
     jobs.ai = ai = AiPrefs(db)
     with closing(connect(db)) as conn, conn:
         conn.executescript("""
+            CREATE TABLE IF NOT EXISTS connect_approval(
+                device TEXT NOT NULL, provider TEXT NOT NULL, ask INTEGER NOT NULL, PRIMARY KEY(device,provider));
+            CREATE TRIGGER IF NOT EXISTS forget_connect_approval AFTER DELETE ON connect_devices BEGIN
+                DELETE FROM connect_approval WHERE device=OLD.id;
+            END;
             CREATE TABLE IF NOT EXISTS connect_consent(
                 device TEXT PRIMARY KEY, enabled INTEGER NOT NULL);
             CREATE TRIGGER IF NOT EXISTS forget_connect_consent AFTER DELETE ON connect_devices BEGIN
@@ -417,6 +463,21 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 SELECT 1 FROM connect_devices WHERE email=connect_checks.email AND
                     (id=connect_checks.device OR (connect_checks.device='' AND hostname=connect_checks.hostname)));
         """)
+
+    def approvals(conn, device):
+        rows = conn.execute("SELECT provider,ask FROM connect_approval WHERE device=?", (device,))
+        return {"codex": False, "claude": False, "agy": True, **{r["provider"]: bool(r["ask"]) for r in rows}}
+
+    jobs.approvals = approvals
+
+    @app.put("/api/me/connect/devices/{device_id}/approval")
+    def approval(device_id: str, data: CheckRequest, ask: bool, request: Request):
+        email = owner(request)
+        require_provider(email, data.provider)
+        with closing(connect(db)) as conn, jobs.lock, conn:
+            owned(conn, email, device_id)
+            conn.execute("INSERT OR REPLACE INTO connect_approval VALUES(?,?,?)", (device_id, data.provider, ask))
+        return {"ask": ask}
 
     def record(conn, email, device, job, ok, detail):
         host = conn.execute("SELECT hostname FROM connect_devices WHERE id=?", (device,)).fetchone()
@@ -488,7 +549,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             return False  # 4.2.0: 유휴 추론만 돌고 있으면 전경 요청 기준으로는 빈 기기다 (들어오면 선점)
         return queues[device].locked() or bool(cur and cur.state in ("pending", "running"))
 
-    def choose(email, route):
+    def choose(email, route, family=None):
         """요청을 맡을 내 기기. 없으면(모두 꺼짐) 빈 문자열. 다른 사람 기기는 후보에 오르지 않는다."""
         with closing(connect(db)) as conn, jobs.lock:
             if route != AUTO_ROUTE:
@@ -502,15 +563,22 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             ready = online_devices(conn, email, offline_after)
             free = [r for r in ready if not busy(r["id"])]
             candidates = free or ready
-            first = ai.priority(email)[0]
-            if prefs.allowed(email, first):
-                for candidate in candidates:
-                    device = candidate["id"]
-                    if first == "codex" and jobs.cooldown.get(device, 0) > time.monotonic():
-                        continue
-                    if ai.logged_in_on(email, device, first):
-                        return device
-            return candidates[0]["id"] if candidates else ""
+            order = ai.priority(email)
+            choices = []
+            for candidate in candidates:
+                device = candidate["id"]
+                ranked = jobs.ranked(device, prefs, email, family)
+                if ranked:
+                    choices.append((FAMILY[ranked[0]] != family, order.index(ranked[0]), device))
+            return min(choices, key=lambda x: x[:2])[2] if choices else (candidates[0]["id"] if candidates else "")
+
+    def available_families(email):
+        route = prefs.selected_pc(email)
+        if not eligible(email) or not route or route == PC_RECONNECT_REQUIRED:
+            return set()
+        with closing(connect(db)) as conn, jobs.lock:
+            return {FAMILY[p] for row in online_devices(conn, email, offline_after)
+                    if route in (AUTO_ROUTE, row["id"]) for p in jobs.ranked(row["id"], prefs, email)}
 
     def team_active(email):
         with closing(connect(db)) as conn:
@@ -529,7 +597,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         except Exception:  # noqa: BLE001
             pass
 
-    async def run(email, prompt, team_ok=False):
+    async def run(email, prompt, team_ok=False, family=None):
         """내 AX 작업을 내 기기로 보낸다. team_ok=True 인 호출(에이전트 실행)만 「팀 엔진으로 실행」으로 넘길 수 있다.
         모든 내 기기가 꺼져 있으면 요청을 보관하고(기본 30분) 기기가 켜지면 이어서 처리한다."""
         route = prefs.selected_pc(email)
@@ -551,7 +619,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                         handed = True
                         notify_queue(wait, "team")
                         return None
-                device = choose(email, route)
+                device = choose(email, route, family)
                 if device:
                     # A research task may request several specialist responses concurrently.
                     # Approve one at a time per PC; with 자동 배정 the next free PC of mine takes the next one.
@@ -560,7 +628,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                         if prefs.selected_pc(email) == AUTO_ROUTE and not choose_ok(email, device):
                             continue
                         handed = True
-                        return await execute(email, device, prompt, wait.id if wait else None)
+                        return await execute(email, device, prompt, wait.id if wait else None, family)
                 if wait is None:
                     now = time.monotonic()
                     wait = Waiting(secrets.token_hex(16), email, current_project(), now, now + queue_wait_s(),
@@ -594,7 +662,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         except Exception:  # noqa: BLE001
             pass
 
-    async def execute(email, device, prompt, job_id=None):
+    async def execute(email, device, prompt, job_id=None, family=None):
         from .worker_hub import current_project
         project = current_project()
         with closing(connect(db)) as conn, jobs.lock:
@@ -612,7 +680,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                             (not current.check and current.kind not in ("login", "status"))):
                 raise LLMError("이전 PC 요청을 먼저 마치거나 정리하세요.")
             job = jobs.tune(Job(job_id or secrets.token_hex(16), prompt, int(time.monotonic()) + 300,
-                                provider=jobs.preferred(device, prefs, email), ax=True), email)
+                                provider=jobs.preferred(device, prefs, email, family=family), ax=True), email)
             consent = conn.execute("SELECT enabled FROM connect_consent WHERE device=?", (device,)).fetchone()
             job.ax_consent = bool(consent["enabled"]) if consent else None
             jobs.items[device] = job
@@ -682,6 +750,29 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             jobs.items[device_id] = job
             return {"id": job.id}
 
+    @app.post("/api/me/connect/devices/{device_id}/install", dependencies=[Depends(rate_limited)])
+    def install(device_id: str, request: Request, body: dict, remote: bool = False):
+        email = owner(request)
+        try:
+            provider = InstallRequest.model_validate(body).provider
+        except ValueError as exc:
+            raise HTTPException(400, "공급자 ID만 지정하세요.") from exc
+        require_provider(email, provider)
+        if not prefs.install_policy(email)[provider]:
+            raise HTTPException(403, "관리자가 자동 설치를 막았습니다.")
+        with closing(connect(db)) as conn, jobs.lock:
+            row = owned(conn, email, device_id)
+            if row["version"] != CONNECT or time.time() - row["seen"] >= offline_after:
+                raise HTTPException(409, "최신 Connect를 실행하세요.")
+            jobs.preempt_background(device_id)
+            cur = jobs.current(device_id)
+            if cur and (cur.ax or cur.state in ("pending", "running") or (cur.kind == "ask" and not cur.check)):
+                raise HTTPException(409, "이전 요청을 먼저 정리하세요.")
+            job = Job(secrets.token_hex(16), "", int(time.monotonic()) + 600, provider=provider, kind="install",
+                      remote=remote)
+            jobs.items[device_id] = job
+            return {"id": job.id}
+
     @app.post("/api/me/connect/devices/{device_id}/account", dependencies=[Depends(rate_limited)])
     def account_action(device_id: str, data: AccountAction, request: Request):
         """Platform 1.9.0: 「Claude 연결」 · 「GPT 연결(PC)」 버튼. PC의 Connect 가 공식 CLI 로
@@ -697,10 +788,11 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             cur = jobs.current(device_id)
             if cur and cur.state == "running":
                 raise HTTPException(409, "PC에서 처리 중인 요청이 끝난 뒤 다시 시도하세요.")
-            if cur and cur.kind not in ("login", "status") and not (cur.auto and cur.state == "pending"):
+            if cur and cur.kind not in ("login", "status") and not (
+                    (cur.auto and cur.state == "pending") or ((cur.check or cur.kind == "install") and cur.state != "pending")):
                 raise HTTPException(409, "이전 요청을 먼저 정리하세요.")
             ttl = 600 if data.action == "login" else 120
-            job = Job(secrets.token_hex(16), data.action, int(time.monotonic()) + ttl, provider=data.provider, kind=data.action,
+            job = Job(secrets.token_hex(16), data.action, int(time.monotonic()) + ttl, provider=data.provider, kind=data.action, remote=data.remote,
                       ax_consent=True if data.action == "login" and data.ax_consent else None)
             jobs.items[device_id] = job
         return {"id": job.id}
@@ -712,21 +804,24 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         email = owner(request)
         code = data.code.strip()
         if not LOGIN_CODE.match(code):
-            raise HTTPException(422, "claude.ai 에 표시된 코드를 공백 없이 붙여 넣으세요.")
+            raise HTTPException(422, "공식 로그인 페이지에 표시된 코드를 공백 없이 붙여 넣으세요.")
         with closing(connect(db)) as conn, jobs.lock:
             owned(conn, email, device_id)
             job = jobs.current(device_id)
-            if not job or job.id != data.job or job.kind != "login" or job.provider != "claude" \
+            if not job or job.id != data.job or job.kind != "login" or job.provider not in ("claude", "agy") \
                     or job.state != "running" or not job.login_url:
-                raise HTTPException(409, "로그인 요청이 만료되었습니다. ‘Claude 연결’을 다시 누르세요.")
+                raise HTTPException(409, "로그인 요청이 만료되었습니다. ‘연결’을 다시 누르세요.")
             if job.code_sent:
-                raise HTTPException(409, "이미 코드를 보냈습니다. 다시 하려면 ‘Claude 연결’을 다시 누르세요.")
+                raise HTTPException(409, "이미 코드를 보냈습니다. 다시 하려면 ‘연결’을 다시 누르세요.")
             job.login_code, job.code_sent = code, True
         return {"ok": True}
 
     @app.put("/api/me/connect/priority")
-    def set_priority(data: CheckRequest, request: Request):
-        return ai.set_priority(owner(request), data.provider)
+    def set_priority(data: Priority, request: Request):
+        try:
+            return ai.set_priority(owner(request), data.provider, data.order)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @app.put("/api/me/connect/models")
     def set_models(data: ModelChoice, request: Request):
@@ -865,9 +960,11 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
 
     def check_client(conn, row, job):
         require_provider(row["email"], job.provider)
+        if job.kind == "install" and not prefs.install_policy(row["email"])[job.provider]:
+            raise HTTPException(403, "관리자가 자동 설치를 막았습니다.")
         if job.ax and not routed(conn, row["email"], row["id"]):
             raise HTTPException(409, "개인 AI 연결이 변경되었습니다.")
-        if (job.ax or job.provider == "claude") and row["version"] != CONNECT:
+        if (job.ax or job.provider in ("claude", "agy") or job.kind == "install") and row["version"] != CONNECT:
             raise HTTPException(409, "최신 Connect를 실행하세요.")
 
     @app.post(pc + "/wait")
@@ -898,17 +995,24 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         with closing(connect(db)) as conn, jobs.lock:
             row = identify(conn, request)
             job = jobs.current(row["id"])
+            install_allowed = {p: flag and prefs.allowed(row["email"], p)
+                               for p, flag in prefs.install_policy(row["email"]).items()}
+            policy = {"email": row["email"], "agy_allowed": prefs.allowed(row["email"], "agy"),
+                      "install_allowed": install_allowed}
             if job and job.state == "pending":
-                if (job.ax or job.provider == "claude") and getattr(info, "version", "") != CONNECT:
+                if (job.ax or job.provider in ("claude", "agy") or job.kind == "install") and getattr(info, "version", "") != CONNECT:
                     raise HTTPException(409, "최신 Connect를 실행하세요.")
                 check_client(conn, row, job)
                 if job.ax:
                     consent = conn.execute("SELECT enabled FROM connect_consent WHERE device=?", (row["id"],)).fetchone()
-                    if consent and not consent["enabled"]:
+                    if approvals(conn, row["id"])[job.provider] or (consent and not consent["enabled"]):
                         job.ax_consent = False
-            return {"email": row["email"], "job": job.id, "prompt": job.prompt, "provider": job.provider,
+                    elif consent:
+                        job.ax_consent = True
+            return {**policy, "job": job.id, "prompt": job.prompt, "provider": job.provider,
+                    "remote": job.remote,
                     "check": bool(job.check), "kind": job.kind, "model": job.model, "effort": job.effort,
-                    "ax": job.ax, "ax_consent": job.ax_consent, "auto": job.auto}  if job and job.state == "pending" else {"email": row["email"]}
+                    "ax": job.ax, "ax_consent": job.ax_consent, "auto": job.auto}  if job and job.state == "pending" else policy
 
     @app.post(pc + "/{job_id}/login")
     def login_step(job_id: str, data: LoginStep, request: Request):
@@ -934,8 +1038,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                     raise HTTPException(422, "기기 코드 형식이 아닙니다.")
                 job.user_code = user_code
                 return {"ok": True}
-            if job.provider != "claude":
-                raise HTTPException(409, "Claude 로그인에서만 코드를 붙여 넣습니다.")
+            if job.provider not in ("claude", "agy"):
+                raise HTTPException(409, "Claude · Gemini 로그인에서만 코드를 붙여 넣습니다.")
             code, job.login_code = job.login_code, ""
             return {"ok": True, "code": code}
 
@@ -955,6 +1059,16 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 raise HTTPException(409, "만료되었거나 이미 처리했습니다.")
             if data.action in ("start", "complete"):
                 check_client(conn, row, job)
+            if job.kind == "install":
+                if data.action == "complete":
+                    jobs.items[row["id"]] = Job(secrets.token_hex(16), "login", int(time.monotonic()) + 600,
+                                                provider=job.provider, kind="login", remote=job.remote)
+                elif data.action in ("start", "failed", "decline"):
+                    job.state = "running" if data.action == "start" else data.action
+                    job.expires = int(time.monotonic()) + (600 if data.action == "start" else 90)
+                else:
+                    raise HTTPException(422, "설치 결과를 확인하세요.")
+                return {"ok": True}
             if job.kind in ("login", "status"):
                 # 계정 작업은 결과를 /accounts 로 따로 보고한다. 여기서는 진행 상태만 바꾼다.
                 if data.action not in ("start", "decline", "failed", "complete"):
@@ -985,17 +1099,18 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 job.answer = data.answer[:500] if data.action == "complete" else ""
                 job.expires = int(time.monotonic()) + 300
                 return {"ok": True} if data.action == "start" else {"ok": True, "check_ok": ok}
-            if data.action == "quota" and job.background:
-                jobs.cooldown[row["id"]] = time.monotonic() + 300
-                job.state = "quota"  # 4.2.0: 유휴 추론은 다른 구독으로 넘기지 않고 조용히 끝낸다
-                return {"ok": True}
             if data.action == "quota":
-                if job.provider != "codex" or owned(conn, row["email"], row["id"])["version"] != CONNECT:
-                    raise HTTPException(409, "GPT 요청만 전환할 수 있습니다.")
-                jobs.cooldown[row["id"]] = time.monotonic() + 300
-                if prefs.allowed(row["email"], "claude"):
+                jobs.cooldown[(row["id"], job.provider)] = time.monotonic() + 300
+                if job.background or job.kind == FW_IMPLEMENT_KIND:
+                    job.state = "quota"
+                    return {"ok": True}
+                try:
+                    replacement = jobs.preferred(row["id"], prefs, row["email"])
+                except LLMError:
+                    replacement = None
+                if replacement and row["version"] == CONNECT:
                     job.id = secrets.token_hex(16)
-                    job.provider = "claude"
+                    job.provider = replacement
                     jobs.tune(job, row["email"])
                     job.state = "pending"
                     job.expires = int(time.monotonic()) + 300
@@ -1061,6 +1176,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                     provider = jobs.preferred(device, prefs, email)
                 except LLMError:
                     return None
+                if approvals(conn, device)[provider]:
+                    return None
                 model, effort = _lightweight_preset(ai, email, provider)
                 job = Job(secrets.token_hex(16), prompt, int(time.monotonic()) + int(timeout_s) + 15, provider=provider,
                           ax=True, ax_consent=True, background=True, model=model, effort=effort)
@@ -1088,4 +1205,5 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             lock.release()
 
     jobs.try_run_proactive = try_run_proactive
+    run.available_families = available_families
     return jobs, run

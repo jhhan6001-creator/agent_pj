@@ -1,6 +1,5 @@
 // Platform 1.8.0 · AI 공급자 표시 / 1.8.1: GPT · Claude 는 사용자가 제공한 공식 로고(벡터)로 바꿨다.
 // GPT 로고는 어두운 화면에서 글자색(currentColor 대신 #E4E4E7), Claude 로고는 원본 주황(#D97757).
-// Gemini · Antigravity 는 공식 파일이 없어 글자 한 자 중립 표식을 유지한다.
 // 표식만으로 구분하지 않도록 항상 이름 글자와 함께 쓴다(가독성 R6).
 import { CLAUDE_LOGO, GPT_LOGO } from "./providerLogos";
 
@@ -16,7 +15,7 @@ const MARKS: Record<string, { letter: string; color: string; label: string; smal
 export function providerKey(provider: ProviderKey): keyof typeof MARKS | "" {
   const p = (provider || "").toLowerCase();
   if (p.includes("claude") || p.includes("anthropic")) return "claude";
-  if (p.includes("antigravity") || p === "agy") return "antigravity";
+  if (p.includes("antigravity") || p === "agy" || p.startsWith("connect:agy")) return "antigravity";
   if (p.includes("gemini") || p.includes("google")) return "gemini";
   if (p.includes("openai") || p.includes("codex") || p.includes("gpt") || p.includes("chatgpt")) return "gpt";
   return "";
@@ -34,6 +33,7 @@ export function ProviderMark({ provider, size = 18, title, className = "" }: {
   const key = providerKey(provider);
   if (!key) return null;
   const m = MARKS[key];
+  if (key === "gemini" || key === "antigravity") return <img src="/brand/gemini.svg" width={size} height={size} alt={title || ""} className={`shrink-0 ${className}`} />;
   if (key === "gpt" || key === "claude") {
     const logo = key === "gpt" ? GPT_LOGO : CLAUDE_LOGO;
     return (

@@ -20,6 +20,8 @@ PREFIX: dict[str, Decimal] = {
 BASE: dict[str, str] = {"V": "voltage", "A": "current", "W": "power", "Ohm": "resistance", "Hz": "frequency",
                         "s": "time", "F": "capacitance", "H": "inductance"}
 FIXED: dict[str, tuple[str, Decimal]] = {
+    "dB": ("gain_log", Decimal(1)), "nm": ("length", Decimal("1e-9")),
+    "mW/cm²": ("irradiance", Decimal(10)), "J/cm²": ("fluence", Decimal(10000)),
     "degC": ("temperature", Decimal(1)), "%": ("ratio", Decimal(1)), "dBm": ("power_log", Decimal(1)),
 }
 ALIASES: dict[str, str] = {
@@ -105,7 +107,8 @@ def quantity(value: Number, unit: Union[Unit, str]) -> Optional[Quantity]:
     if u is None or d is None:
         return None
     base = d * u.factor
-    base_sym = next((k for k, v in BASE.items() if v == u.dimension), u.symbol)
+    base_sym = {"length": "m", "irradiance": "W/m²", "fluence": "J/m²"}.get(u.dimension) or next(
+        (k for k, v in BASE.items() if v == u.dimension), u.symbol)
     return Quantity(base, u, str(value), f"{value} {u.symbol} × {u.factor} = {base.normalize()} {base_sym}")
 
 

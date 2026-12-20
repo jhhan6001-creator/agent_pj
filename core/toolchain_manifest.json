@@ -3,6 +3,14 @@
   "note": "자동 설치 대상은 상용 개발에 쓸 수 있는 오픈 라이선스 툴로 한정한다. url · sha256 은 공식 배포처에서 팀장이 직접 확인한 값만 고정한다(toolchain_pins.json). 값이 비어 있으면 설치를 거부한다.",
   "flash_tools_denied": ["openocd", "st-link", "st-flash", "jlink", "jlinkexe", "gd-link", "gdlink", "pyocd", "stm32_programmer_cli"],
   "tools": {
+    "cadquery": {
+      "role": "기구 STEP · STL · GLB 생성 전용 Python 가상환경",
+      "license": "CadQuery Apache-2.0 · OCCT LGPL-2.1 with exception",
+      "license_open": true, "auto_install": false,
+      "version": "2.6.1", "env_dir": "RDAX_CAD_VENV",
+      "executables": {"cad_python": ["Scripts/python.exe", "bin/python"]},
+      "install_hint": "별도 가상환경에 cadquery==2.6.1 설치 후 RDAX_CAD_VENV를 해당 환경 루트로 설정하세요."
+    },
     "iar_arm_92": {
       "role": "1순위 GD32F310 IAR 9.2 빌드 + .hex (iarbuild · ielftool)",
       "license": "상용(사내 보유 라이선스)",
@@ -80,10 +88,12 @@
       "role": "(선택) .kicad_sch → Netlist/BOM/SVG/PDF",
       "license": "GPLv3",
       "license_open": true,
-      "auto_install": false,
-      "version": "-",
+      "auto_install": true,
+      "verify_args": ["version"],
+      "env_dir": "RDAX_KICAD_DIR",
+      "version": "10",
       "executables": {"kicad_cli": ["kicad-cli", "kicad-cli.exe"]},
-      "default_dirs": ["C:\\Program Files\\KiCad\\8.0\\bin"],
+      "default_dirs": ["C:\\Program Files\\KiCad\\10.0\\bin", "C:\\Program Files\\KiCad\\9.0\\bin", "C:\\Program Files\\KiCad\\8.0\\bin"],
       "install_hint": "필요 시 팀장 승인 후 winget 으로 KiCad 를 설치한다."
     }
   }

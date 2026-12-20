@@ -1,5 +1,12 @@
 # RD-AX Platform 변경 이력
 
+## 4.12.0 · AI 3종 연결, 검증 근거, 수정본 비교
+
+- 내 AI 연결에 Gemini 로고와 연결 상태를 추가했다.
+- 산출물에서 PDF 원문 위치, 기구 3D 모델, 공학 검증 결과와 준비 수준을 확인할 수 있다.
+- 본인 PC의 수정본을 별도 판으로 보관하고 원본 변경 시 충돌을 표시한다.
+- 관리자 콘솔에서 제안 위치별 실행률, 무응답, 푸시 횟수와 학습 상태를 확인한다.
+
 ## 4.5.0 · Claude Code · 개인별 개입 시점 (claude/v44-handoffs 7c9f770 기반)
 
 Engine 4.2.0, Connect 0.10.5 유지. [ADR 026](adr/026-personal-timing.md). 기능 플래그 `RDAX_COPILOT_PERSONAL`(기본 켬).

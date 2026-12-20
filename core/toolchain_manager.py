@@ -264,6 +264,8 @@ class ToolchainManager:
                 if hits and (any_of or len(hits) == len(exes)):
                     return source, hits
         hits = {}
+        if tool_id == "cadquery":  # Never use the server's generic Python as the CAD venv.
+            return "", {}
         for key, names in exes.items():
             for name in names:
                 w = self.which(name)
@@ -332,6 +334,21 @@ class ToolchainManager:
             raise ToolchainError("FLASH_TOOL_DENIED", "보드 플래시 도구는 설치 대상이 아닙니다.")
         if not spec.get("license_open"):
             raise ToolchainError("COMMERCIAL_TOOL", "상용 툴은 자동 설치하지 않습니다. " + spec.get("install_hint", ""))
+        if tool_id == "kicad_cli":
+            if not approved:
+                raise ToolchainError("APPROVAL_REQUIRED", "관리자의 명시적 승인이 필요합니다.")
+            exe = self.which("winget") if sys.platform == "win32" else None
+            if not exe:
+                raise ToolchainError("WINGET_REQUIRED", "Windows winget이 필요합니다.")
+            try:
+                subprocess.run([exe, "install", "--id", "KiCad.KiCad", "-e", "--source", "winget",
+                                "--disable-interactivity"], timeout=900, check=True, capture_output=True)
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise ToolchainError("INSTALL_FAILED", "KiCad 설치에 실패했습니다.") from exc
+            status = self.detect(tool_id, probe_version=True)
+            if status.status != "ok":
+                raise ToolchainError("INSTALL_FAILED", "설치 후 kicad-cli 경로를 확인하세요.")
+            return status.as_dict()
         if not spec.get("auto_install"):
             raise ToolchainError("NOT_INSTALLABLE", spec.get("install_hint", "자동 설치 대상이 아닙니다."))
         if not (approved or self.policy()["auto_provision_open_tools"]):

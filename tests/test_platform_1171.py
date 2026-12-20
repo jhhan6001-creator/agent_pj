@@ -40,7 +40,7 @@ def test_pc_catalog_replaces_list_and_limits_efforts_per_model(accounts):
     token, _ = _device(c)
     _report(c, token, "codex", True, account="kim@example.com", plan="plus", models=CATALOG)
     opts = _opts(c)
-    assert opts["source"] == {"codex": "pc", "claude": "builtin"}
+    assert opts["source"] == {"codex": "pc", "claude": "builtin", "agy": "builtin"}
     ids = [o["id"] for o in opts["models"]["codex"]]
     assert ids == ["", "gpt-6.3-astra", "gpt-5.6-luna", "gpt-5.5"]
     assert "기본" in opts["models"]["codex"][1]["label"]  # 계정 기본 모델 표시

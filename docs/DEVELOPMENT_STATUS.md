@@ -1,5 +1,22 @@
 # RD-AX 개발 현황과 인수인계
 
+## PR #87 구현 브랜치 · Platform 4.12.0 · Engine 4.9.0 · Connect 0.12.0
+
+기준은 PR #86 병합 커밋 `6c886260`이다. 첨부 원본은 작업 환경에서 열 수 없어 같은 제목과 날짜의 GitHub PR #87 계획서를 사용했다. Gemini 로고는 대화의 이미지를 참고해 SVG로 재구성했다. 이 브랜치의 구현은 운영에 병합 또는 배포하지 않았다.
+
+| 계획 | 검토 상태 |
+|---|---|
+| 1–2 | Gemini ACP, 개인 설정, 공급자 계열 라우팅. Windows 실계정 로그인, 설치 정책과 약관 확인 필요. 공급자별 동시 작업 슬롯은 미구현. |
+| 3 | 다듬기 반복과 검증기, 판정 이력. 기본 관찰 모드. 모의 응답·패치 회귀 시험 포함. |
+| 4–6 | KiCad·SPICE 검증, PDF 인용 뷰어, CadQuery 형상 생성과 3D 뷰어. 도구나 승인 기준이 없으면 미실행으로 처리. 기존 PDF는 재색인 필요. |
+| 7 | 본인 기기 전송, 업로드 권한 재검사, 원본 충돌과 별도 수정본, 검증 후보. Windows 실제 프로그램 연동·KiCad ZIP 묶음·수정 FW의 자동 타깃 빌드 미완료. |
+| 8 | PRL, 6개 합성 과제, 프롬프트 변경안과 예산 검사. 실제 모델을 사용하는 GEPA와 IAR·실측 검증 미완료. |
+| 9–10 | 추천과 결과 저장, 품질 화면, 관찰 순위, 학습·오프라인 평가 도구. 운영 표본·지원 집합·끼워 넣기 비교 결과 수집 필요. |
+
+`RDAX_TOOL_ROUNDTRIP=off`와 코파일럿 `shadow`를 유지했다. Gemini 개인 구독을 사용하려면 관리자 약관 확인과 팀원별 허용을 해야 한다. 과제에 팀장 전용 산출물이 섞여 있으면 권한 없는 구성원에게 PC 전송을 제공하지 않는다.
+
+통합 검증은 전체 pytest 905개 통과, 5개 건너뜀, 경고 3건이다. 병행 시험이 수집을 마친 뒤 변경한 코파일럿 순위는 관련 127개 테스트로 별도 재검증했다. KiCad·SKiDL·ngspice와 PC 왕복 묶음은 53개 통과, ARM GCC 미설치로 1개 건너뜀이다. 대시보드 프로덕션 빌드와 Mono·Roslyn C# 5 컴파일을 확인했다. Roslyn 검사에서 JSON 역직렬화 필드의 CS0649만 제외했다. GitHub `main`·`production`은 기준 커밋을 가리키며 운영 `/health` 확인은 접근 제한으로 403이었다.
+
 ## Core PR 5 · Claude Code · 2230652 기반 · claude/core-pr5-context-packer
 
 [토큰 예산 맥락 패커 · 실행 캐시 · 2-Strike 차단](adr/031-core-pr5-context-packer.md). 새 `core/context_packer.py`, `agents/registry.py` 프롬프트 조립 교체, `core/engine.py` 2-Strike, `core/llm_clients.py`·`core/telemetry.py` 토큰 출처, `core/benchmark_harness.py` Core 벤치마크. 설정 `CONTEXT_BUDGET_TOKENS`(기본 20000), `EXECUTION_CACHE`, `TWO_STRIKE_BREAKER`. 판본 유지.

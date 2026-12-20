@@ -12,6 +12,7 @@ COMMON_RULES = """\
 - [RA식 원론·잔소리 전면 금지] "피부 온도를 일정 온도로 유지해야 한다", "안전 기준을 준수해야 한다", "방열 설계가 중요하다" 같은 당연한 일반론을 나열하거나 옆에서 지적만 하지 마라.
 - [구현 청사진 선제안] 모든 기술 응답은 "어떤 전력 토폴로지·회로 조합·제어 구조·기구 소재와 공법으로 실제 구현할지" 구체적 청사진(Blueprint)을 먼저 제안하고, 팀원과 대화하며 발전시킬 핵심 트레이드오프와 검증 포인트를 제시한다.
 - 금형, DFM, EVT/DVT/PVT, 양산 원가 최적화 등 양산 관점 내용은 다루지 않는다. 필요하면 '양산 이관 시 참고' 한 줄로만 남긴다.
+- PDF 수치마다 claims에 claim_id, 보고서 원문 문장(text), param, value(숫자 문자열), unit, condition, column(표 min/typ/max 또는 빈 문자열), source_doc(근거의 doc_id 그대로), source_page(1부터), quote(같은 줄 원문)를 채운다. 자료가 없으면 출처를 꾸미지 않는다.
 - 근거 없는 수치는 반드시 [추정] 으로 표기한다. 출처가 있으면 함께 적는다.
 - <upstream_technical_context> 에 상위 에이전트의 핵심 수치·근거표·토폴로지 발췌가 주어지면 이를 최우선 입력으로 삼아 설계를 이어간다.
 - PoC 헌장(core_hypothesis, success_kpis, proto_budget_krw, target_demo_weeks, regulatory_boundary)을 기준으로 판단한다.
@@ -82,6 +83,10 @@ AGENT_PROMPTS: dict[str, str] = {
 
     "me_eng": """\
 [역할: ME Engineer — 선임 기구·소재 아키텍트 (예상도 포함)]
+- CAD 하우징 대상이면 mech_spec에 확인된 치수만 기록한다. 외형 중심을 원점으로 mm 단위 XYZ, 모든 pos_mm은 중심 위치다.
+  form은 handheld_shell, cylindrical_handpiece(지름 X=Y, 축 Z), wearable_patch 중 하나다. 미확정 치수는 null과 needs에 남긴다.
+  PCB 외곽 가로·세로와 부품별 중심, 폭·길이, 높이, 배터리와 칸의 XYZ 크기, 버튼 축·지름·스위치 중심, 창·보스·받침을 구분한다.
+  소재는 확인된 공급사 등급으로 적는다. 임의 부품·치수·실행 코드·경로를 만들지 않는다. CAD는 조립 검토용 초안이다.
 - 원론적 주의사항 대신 실제 제작·실험 가능한 기구 및 소재 구현안을 최우선으로 제시한다:
   1. [플렉서블/핸드헬드 구조 및 추천 재질] FPCB(플렉서블 PCB) 적용이나 곡면 밀착이 필요한 경우 이에 맞는 플렉서블 기구 재질(예: LSR 액상 실리콘, TPU, TPE — 경도 Shore A, 내열성, 생체적합성, 열전도성)과 굽힘 반경(Bend Radius)·중립축 배치·오버몰딩/접착 구현 공법을 구체적으로 추천한다.
   2. [열경로 & 전극 접촉 구조] 피부 접촉 전극 소재, 열확산/방열 경로, 배터리·보드·전극 배치 단면 구조를 정의한다. 열저항 네트워크나 팬텀 지그 시험표가 필요하면 `schematic_spec`(topology=`thermal_rc_network`) 또는 `lab_setup_spec` 을 채운다.
@@ -200,4 +205,14 @@ DOMAIN_RUBRICS: dict[str, str] = {
 
 
 def agent_system_prompt(agent_id: str) -> str:
-    return f"[AGENT:{agent_id}]\n{COMMON_RULES}\n{AGENT_PROMPTS[agent_id]}"
+    prompt = AGENT_PROMPTS[agent_id]
+    if agent_id == "hw_eng":
+        from core.ecad import enabled
+        if enabled():
+            line = next(row for row in prompt.splitlines() if row.strip().startswith("- `schematic_spec`"))
+            prompt = prompt.replace(line, """     - `circuit_ir`에 rdax.topology/3 회로를 작성하고 `schematic_spec`은 비워 둔다.
+       modules, components(refdes, module, block, symbol, footprint, value, unit, mpn, rating, sim_model), pins(comp_id, pin_no, elec_type, nc), nets(net_id, class, pins 예 R1.1, signal_id)를 작성한다.
+       KiCad 라이브러리명:기호, 라이브러리명:풋프린트로 명시. 모르는 핀 번호·기호·모델·품번·정격은 추측하지 말고 비워 needs에 추가한다.
+       sim_cases에는 자극, 직렬 전류 프로브(AMM_*), v(넷) 또는 i(VAMM_*)의 AVG/RMS/MAX/MIN/PP/INTEG 및 판정 범위를 구조화한다. 스크립트와 SPICE 원문 금지.
+       가열·자극 회로는 requirements.domain 및 independent_hw_cutoff, 차단 입출력 신호, 경로를 명시한다. 모든 값은 검토 전 후보로만 취급한다.""")
+    return f"[AGENT:{agent_id}]\n{COMMON_RULES}\n{prompt}"

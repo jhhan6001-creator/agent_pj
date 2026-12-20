@@ -1956,6 +1956,9 @@ class Engine:
                     previous_content = ""
         task_usage: list[dict[str, Any]] = []
         outcome: _TaskOutcome
+        from .refine_loop import Refinement
+        refine = Refinement(self.reviewer, task, run_id) if self.settings.refine_loop in {"on", "shadow"} else None
+        next_output = None
         breaker = TwoStrikeBreaker()  # Core PR 5: 같은 반려 시그니처 연속 2회 → 자동 재작성 중단
         try:
             while True:
@@ -1964,17 +1967,38 @@ class Engine:
                 await self._publish(run_id, project_id, task.agent_id, "running",
                                     f"{name} 실행 중" + (f" (수정 {retry}회차)" if retry else ""), task_id=task.task_id)
                 # v1.0 2-Tier 모델 전략: 최종 PPT 스토리보드는 AX 시스템 고성능 API 사용
-                if task.agent_id == "ppt_builder" and self.settings.system_api_for_final:
-                    with system_api_scope():
-                        artifact, u = await self.runner.run(
-                            task.agent_id, project, task.instruction, inputs, fixes, attachments,
-                            previous_content=previous_content,
-                        )
-                else:
+                from contextlib import nullcontext
+                force_team = task.agent_id == "ppt_builder" and self.settings.system_api_for_final
+                with (system_api_scope() if force_team else nullcontext()):
                     artifact, u = await self.runner.run(
                         task.agent_id, project, task.instruction, inputs, fixes, attachments,
                         previous_content=previous_content,
+                        **({"patched_output": next_output} if next_output else {}),
                     )
+                if (refine and not refine.shadow and retry == 0 and self.settings.refine_dual_draft == "high_risk"
+                        and task.agent_id in {"hw_eng", "me_eng", "fw_eng", "planner", "strategist"}
+                        and ("꼼꼼히" in task.instruction or artifact.verification.get("target_prl", 0) >= 3)
+                        and refine.remaining() > 0 and self.settings.refine_daily_rounds_per_member > 0):
+                    from .refine_loop import draft_score
+                    candidates = self.reviewer.candidates(artifact.author_provider, task.agent_id)
+                    second = next((p for p in candidates if p != artifact.author_provider), None)
+                    if second:
+                        with self.reviewer.route(second, artifact.author_provider):
+                            alt, other = await self.runner.run(
+                                task.agent_id, project, task.instruction, inputs, fixes, attachments,
+                                previous_content=previous_content, independent_family=second)
+                        scores = await asyncio.gather(
+                            asyncio.to_thread(draft_score, self.bb, artifact, u, inputs, project.charter),
+                            asyncio.to_thread(draft_score, self.bb, alt, other, inputs, project.charter))
+                        if alt.author_provider != artifact.author_provider and scores[1] < scores[0]:
+                            artifact, u, alt, other = alt, other, artifact, u
+                        self.bb.set_artifact_status(alt.artifact_id, "rejected")
+                        task_usage.append(other)
+                        refine.tokens += sum(other.get(k) or other.get("estimated_" + k) or 0
+                                             for k in ("input_tokens", "output_tokens"))
+                previous_output = artifact._draft
+                artifact._draft = None
+                next_output = None
                 task_usage.append(u)
                 await self._publish(run_id, project_id, task.agent_id, "reviewing", artifact.summary.headline,
                                     task_id=task.task_id, usage=u, artifact_id=artifact.artifact_id,
@@ -1983,10 +2007,23 @@ class Engine:
                                     evidence_flagged=u.get("evidence_flagged"), sub_agents=u.get("sub_agents"))
                 if u.get("fallback_from"):
                     await _emit(on_progress, f"🔁 [{name}] {u['fallback_from']} 사용 불가(과부하·크레딧 부족 등)로 {u['provider']}:{u['model']} 로 대체 실행")
-                review, u2 = await self.reviewer.review(
-                    artifact, project.charter, require_llm=task.require_llm_review, retry_count=retry)
-                if u2:
-                    task_usage.append(u2)
+                if refine and not refine.shadow:
+                    artifact, u, review, extra = await refine.review(artifact, project.charter, inputs, u, retry)
+                    task_usage.extend(extra)
+                    u2 = extra[-1] if extra else {}
+                else:
+                    if refine:
+                        try:
+                            _, _, _, extra = await refine.review(artifact, project.charter, inputs, u, retry)
+                            task_usage.extend(extra)
+                        except Exception:
+                            log.warning("다듬기 관찰 기록 실패", exc_info=True)
+                    review, u2 = await self.reviewer.review(
+                        artifact, project.charter, require_llm=task.require_llm_review, retry_count=retry)
+                    if artifact.same_family_review:
+                        self.bb.save_artifact(artifact)
+                    if u2:
+                        task_usage.append(u2)
                 review_status = {"PASS": "passed", "REJECT": "rejected", "ESCALATE": "escalated"}[review.decision]
                 await self._publish(run_id, project_id, "reviewer", review_status,
                                     f"{name} 리뷰: {review.decision} ({review.reviewer_model})", task_id=task.task_id,
@@ -2037,8 +2074,20 @@ class Engine:
                     break
 
                 retry += 1
-                fixes = [i.fix_instruction for i in review.issues] or ["리뷰 지적사항을 반영하라."]
-                await _emit(on_progress, f"↩️ [{name}] 리뷰 반려 → 수정 후 재실행 ({retry}/{self.settings.max_review_retries})")
+                fixes = [i.fix_instruction for i in review.issues
+                         if not refine or refine.shadow or i.severity != "minor"] or ["리뷰 지적사항을 반영하라."]
+                if refine and not refine.shadow:
+                    previous_content = self.bb.read_content(artifact)[:24000]
+                    fixes.append("직전 결과 중 지적된 범위만 수정하고 나머지 절·속성은 그대로 유지하라.")
+                    if previous_output and refine.patches:
+                        from .refine_loop import patched
+                        try:
+                            next_output = (patched(previous_output, refine.patches), artifact.author_model)
+                        except (KeyError, IndexError, TypeError, ValueError):
+                            fixes.append("부분 수정 경로가 유효하지 않아 적용되지 않았습니다.")
+                max_retry = (self.settings.refine_max_rounds - 1 if refine and not refine.shadow
+                             else self.settings.max_review_retries)
+                await _emit(on_progress, f"↩️ [{name}] 리뷰 반려 → 수정 후 재실행 ({retry}/{max_retry})")
         except Exception as exc:  # noqa: BLE001
             log.exception("%s 실행 실패", task.task_id)
             outcome = _TaskOutcome(task, "error", error=str(exc))
