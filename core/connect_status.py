@@ -190,7 +190,7 @@ def adapt_windows(body: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, 
     name, status = body.get("provider"), body.get("status")
     if not isinstance(name, str) or name not in providers or status not in ("installed", "authenticated", "unknown", "not_found"):
         raise ProtocolError("지원되지 않는 상태입니다.")
-    if status == "authenticated" and name not in ("codex", "claude"):
+    if status == "authenticated" and name not in ("codex", "claude") and not (name == "agy" and body.get("schema") == "rdax.windows/0.11"):
         raise ProtocolError("로그인 확인을 지원하지 않습니다.")
     state = {"authenticated": "signed_in", "unknown": "error"}.get(status, "unknown")
     device = body.get("device")
@@ -201,6 +201,7 @@ def adapt_windows(body: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, 
 
 
 register_adapter("rdax.windows/0.5", adapt_windows)
+register_adapter("rdax.windows/0.11", adapt_windows)
 
 
 def parse_report(body: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:

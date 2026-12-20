@@ -9,6 +9,7 @@
 import type { ReactNode } from "react";
 import type { Project } from "../api/client";
 import { PROVIDER_NAME, personalFor, useAiActivity, type PersonalAct, type PersonalState } from "../lib/aiActivity";
+import { ProviderMark } from "./ProviderMark";
 import { ProjectMark } from "./Glyphs";
 
 export const ENGINE_COLOR = "#01B2BA";
@@ -111,7 +112,7 @@ export function AiDock({ open, office }: { open: (projectId: string) => void; of
           hint="라이브 오피스에서 보기" onClick={office ?? (() => open(e0.project_id))} />
       )}
       {p0 && (
-        <Lane glyph={<PersonalGlyph size={22} state={p0.state} />} color={PERSONAL_COLOR}
+        <Lane glyph={<span className="inline-flex items-center gap-1"><PersonalGlyph size={22} state={p0.state} /><ProviderMark provider={p0.provider} size={16} /></span>} color={PERSONAL_COLOR}
           label={`내 AI · ${providerName(p0.provider)}`} line={personalLine(p0)}
           tone={p0.state === "approval" || p0.state === "queued" ? "text-amber-300" : p0.state === "failed" ? "text-rose-300" : ""}
           onClick={p0.project_id ? () => open(p0.project_id) : undefined} />

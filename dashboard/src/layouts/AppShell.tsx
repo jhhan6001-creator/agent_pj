@@ -52,7 +52,7 @@ export function WorkerStatus({ go }: { go: () => void }) {
   }, []);
   if (!w) return null;
   // 1.8.0: 내 PC(Connect)를 쓰면 그 PC 상태와 GPT·Claude 응답 확인 결과를, 아니면 서버 구독 · 레거시 워커 상태를 보여 준다
-  const selected = pc?.devices.find((d) => d.id === pc.route);
+  const selected = pc?.devices.find((d) => pc.route === "@auto" ? d.online && d.version === pc.version : d.id === pc.route);
   const pcOn = !!selected?.online;
   const hostedLabel = w.hosted?.active_label;
   const expired = (w.hosted?.expired ?? []).length > 0;
@@ -62,11 +62,11 @@ export function WorkerStatus({ go }: { go: () => void }) {
     : hostedLabel ? `내 AI 연결됨 (${hostedLabel} 구독)`
     : w.online ? `내 AI 연결됨 (PC 워커 · ${w.active_label || "구독"})`
       : expired ? "내 AI 로그인 만료 · 재연결" : "내 AI 미연결";
-  const marks = pcOn ? (["codex", "claude"] as const).filter((k) => k === "codex" ? pc!.codex_allowed : pc!.claude_allowed)
+  const marks = pcOn ? (["codex", "claude", "agy"] as const).filter((k) => pc![`${k}_allowed`])
     : hostedLabel ? [w.hosted?.active_engine || ""] : [];
   const checkTitle = (k: string) => {
-    const c = pc?.checks?.[k as "codex" | "claude"];
-    const name = k === "claude" ? "Claude" : "GPT";
+    const c = pc?.checks?.[k as "codex" | "claude" | "agy"];
+    const name = k === "agy" ? "Gemini" : k === "claude" ? "Claude" : "GPT";
     return !c ? `${name} · 응답 확인 전` : c.ok ? `${name} · 답변 확인됨` : `${name} · ${c.detail}`;
   };
   return (
@@ -75,7 +75,7 @@ export function WorkerStatus({ go }: { go: () => void }) {
       <span className={`h-2 w-2 shrink-0 rounded-full ${on ? "bg-emerald-500" : expired || selected ? "bg-amber-500" : "border border-zinc-500"}`} />
       <span className="truncate">{text}</span>
       {marks.length > 0 && <span className="ml-auto inline-flex shrink-0 items-center gap-1">
-        {marks.map((k) => <span key={k} className={`relative ${pcOn && !pc?.checks?.[k as "codex" | "claude"]?.ok ? "opacity-50" : ""}`}>
+        {marks.map((k) => <span key={k} className={`relative ${pcOn && !pc?.checks?.[k as "codex" | "claude" | "agy"]?.ok ? "opacity-50" : ""}`}>
           <ProviderMark provider={k} size={16} title={pcOn ? checkTitle(k) : undefined} /></span>)}
       </span>}
     </button>

@@ -19,6 +19,25 @@ from .db_utils import connect as db_connect, retry_locked
 from .schemas import Artifact, IncomingEvent, ProjectBlackboard, SummaryCard
 
 _SCHEMA = """
+CREATE TABLE IF NOT EXISTS refinement_usage (
+    member TEXT NOT NULL, day TEXT NOT NULL, used INTEGER NOT NULL,
+    PRIMARY KEY(member, day)
+);
+CREATE TABLE IF NOT EXISTS refinement_rounds (
+   round_id TEXT PRIMARY KEY,
+   project_id TEXT NOT NULL, run_id TEXT NOT NULL, task_id TEXT NOT NULL,
+   artifact_id TEXT NOT NULL, round_no INTEGER NOT NULL,
+   author_family TEXT NOT NULL, critic_families TEXT NOT NULL DEFAULT '[]',
+   judge_family TEXT NOT NULL DEFAULT '',
+   verifier_json TEXT NOT NULL DEFAULT '[]',
+   issues_json TEXT NOT NULL DEFAULT '[]',
+   responses_json TEXT NOT NULL DEFAULT '[]',
+   rulings_json TEXT NOT NULL DEFAULT '[]',
+   tokens_in INTEGER DEFAULT 0, tokens_out INTEGER DEFAULT 0, cost_usd REAL DEFAULT 0,
+   duration_s REAL DEFAULT 0, stop_reason TEXT NOT NULL DEFAULT '',
+   created_at TEXT NOT NULL
+ );
+ CREATE INDEX IF NOT EXISTS idx_refine_artifact ON refinement_rounds(project_id, artifact_id, round_no);
 CREATE TABLE IF NOT EXISTS projects (
     project_id TEXT PRIMARY KEY,
     data_json  TEXT NOT NULL,

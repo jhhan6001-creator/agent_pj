@@ -33,7 +33,7 @@ def first_rows(path: Path):
 META_SHEET = "_RDAX_META"
 
 
-def rdax_measurements(path: Path) -> dict | None:
+def rdax_measurements(path: Path, *, reference_meta: str | None = None) -> dict | None:
     """RD-AX 가 만든 시험표(`_RDAX_META` 포함)의 원본 셀 주소 · 반복값 복원 + Python 재판정 (T01).
 
     Excel 수식 캐시는 믿지 않는다. 입력칸에 수식이 섞였거나, 시트의 상하한이 승인 지문과 다르거나,
@@ -44,7 +44,7 @@ def rdax_measurements(path: Path) -> dict | None:
     from .lab_judge import judge_item
     from .engineering_studio import lab_limit_sha256
 
-    book = load_workbook(path, data_only=False)
+    book = load_workbook(path, data_only=False, keep_links=False)
     try:
         if META_SHEET not in book.sheetnames:
             return None
@@ -58,6 +58,8 @@ def rdax_measurements(path: Path) -> dict | None:
         if ws is None:
             return {}
         tampered = lab_limit_sha256(rows) != meta.get("limit_sha256")
+        if reference_meta is not None:
+            tampered |= raw != reference_meta
         approved = bool(meta.get("limits_approved")) and not tampered
         result = {}
         for r in rows:

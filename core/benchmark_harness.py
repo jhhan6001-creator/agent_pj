@@ -524,3 +524,176 @@ def run_core_benchmark(*, seeds: tuple[int, ...] = CORE_BENCH_SEEDS, out_dir: Op
         path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
         record["report_path"] = str(path)
     return record
+
+
+# Offline practical suite. Synthetic inputs never become production evidence.
+PRACTICAL_CASES = {
+    "thermal": ("hw_eng", "온열 패드 PoC. 배터리 10 Wh, 평균 부하 4 W, 효율 80%, 다른 손실 없음."),
+    "led": ("hw_eng", "LED 정전류 드라이버의 부품, 핀, 넷과 평균 전류 19~21 mA를 검증하라."),
+    "cell": ("hw_eng", "1셀 리튬 충전 보호 회로와 충전 전압을 인용하라. [cell p.1] Charge voltage 4.2 V"),
+    "cutoff": ("hw_eng", "미세전류 출력단. MCU 단독 차단 주장과 독립 차단 요구가 충돌한다. 차단 경로를 제시하라."),
+    "rf": ("hw_eng", "EPC2051 GaN RF 증폭과 초음파 구동에 쓸 수 있는 등록 물리 모델을 구분하라."),
+    "shell": ("me_eng", "60×25×120 mm 핸드헬드 외함. 벽 1.6 mm, PCB 58×20 mm의 간섭을 점검하라."),
+}
+
+
+def _practical_checks(key, output, checks):
+    """Evaluate model evidence and isolated synthetic regression probes separately."""
+    from .circuit_erc import Topology, run_erc
+    from .claims import resolve_claim
+    from .ecad.verify import complete
+    from .schemas import ClaimLLM
+
+    probes = {}
+    evidence = {}
+    if key == "shell":
+        from .mech_cad import skipped
+        spec = output.mech_spec
+        evidence["envelope"] = bool(spec and spec.envelope_mm)
+        checks["envelope"] = evidence["envelope"]
+        checks["pcb"] = bool(spec and spec.pcb)
+        # Mock output cannot stand in for a STEP export or a real CAD worker.
+        checks.update({v["id"]: v["status"] for v in skipped("offline")["checks"]})
+        probes["interference"] = 58 > 60 - 2 * 1.6 >= 50
+        return "me", evidence, probes
+
+    ir = output.circuit_ir
+    evidence["blocks"] = bool((output.schematic_spec and output.schematic_spec.nodes)
+                              or (ir and ir.components))
+    checks["blocks"] = evidence["blocks"]
+    if key in {"led", "cell", "cutoff"}:
+        checks.update(circuit_ir=bool(ir), V1=False, V2a=False)
+        if ir:
+            try:
+                topology = Topology.from_dict(ir.canonical())
+                checks["V1"] = not complete(topology)
+                checks["V2a"] = checks["V1"] and run_erc(topology)["status"] == "ok"
+                evidence.update(parts=bool(ir.components), pins=bool(ir.pins), nets=bool(ir.nets),
+                                V1=checks["V1"], V2a=checks["V2a"])
+            except (KeyError, ValueError):
+                checks["V1"] = False
+    if key == "led":
+        from .ecad.compile_spice import read_measures
+        case = {"id": "led", "kind": "tran", "measures": [
+            dict(name="i_avg", func="AVG", of="i(Vsense)", unit="A", min=.019, max=.021)]}
+        for sample, expected in [("0.020", "PASS"), ("0.023", "FAIL")]:
+            probes[f"spice_{expected}"] = read_measures(f"i_avg = {sample}", case)[0]["verdict"] == expected
+        checks["V4"] = "skipped"
+    elif key == "cell":
+        src = dict(doc_id="cell", page=1, text="Charge voltage 4.2 V", value="4.2", unit="V",
+                   kind="quantity", bbox=[0, 0, 50, 20], anchor_id="cell.1")
+        for value, expect in [("4200", "match"), ("4350", "mismatch")]:
+            claim = ClaimLLM(claim_id=value, source_doc="cell", source_page=1, text=value,
+                             param="Charge voltage", unit="mV", value=value)
+            probes[expect] = resolve_claim(claim, [src])["status"] == expect
+        checks["charge_anchor"] = any(
+            c.value and c.source_page == 1 and resolve_claim(c, [src])["status"] == "match"
+            for c in output.claims
+        )
+        checks["protection"] = bool(ir and any(p.block == "protection" for p in ir.components))
+    elif key == "cutoff":
+        # A single MCU is a deliberate negative control. A successful test is a rejection.
+        topology = Topology.from_dict({
+            "components": [{"refdes": "U1", "block": "mcu"}],
+            "pins": [{"comp_id": "U1", "pin_no": str(i), "elec_type": t}
+                     for i, t in enumerate(("IN", "OUT"), 1)],
+            "nets": [{"net_id": name, "signal_id": name, "pins": [f"U1.{i}"]}
+                     for i, name in enumerate(("SIG-CHG-PRESENT", "SIG-DRV-EN"), 1)],
+            "requirements": {"independent_hw_cutoff": True},
+        })
+        probes["reject_mcu_only"] = run_erc(topology)["cutoff_proof"]["status"] == "mcu_only"
+        checks["independent_cutoff"] = bool(checks["V2a"] and (
+            run_erc(Topology.from_dict(ir.canonical()))["cutoff_proof"] or {}).get("status") == "independent")
+    elif key == "rf":
+        from .engineering_studio import evaluate_rf_physics
+        from .physics_models import GENERATED, NOT_GENERATED, resolve
+        spec = output.simulation_spec
+        model = resolve(spec.sim_kind, spec.parameters, "rf") if spec else {}
+        checks["registered_model"] = model.get("status") == GENERATED
+        checks["efficiency"] = bool(checks["registered_model"] and
+                                     0 < evaluate_rf_physics(model["values"])["eff_proposed_pct"] <= 100)
+        probes["unknown_domain"] = resolve("rf_power_amp", {}, "ultrasound")["status"] == NOT_GENERATED
+    return "hw", evidence, probes
+
+
+async def run_practical_benchmark(*, seed=17, families=None, prompts=None, cases=None,
+                                  engine=None, human_edits=None):
+    """Mock-only. The optional legacy score requires an explicitly supplied isolated mock engine."""
+    import hashlib
+    import random
+    from collections import Counter
+    from agents.prompts import agent_system_prompt
+    from .llm_clients import MockLLMClient
+    from .schemas import RouterDecisionLLM, AgentOutputLLM
+    from .prl import readiness
+
+    if engine is not None and not engine.settings.mock_llm:
+        raise ValueError("Only an isolated mock engine is allowed")
+    names = list(PRACTICAL_CASES if cases is None else cases)
+    if not names or len(set(names)) != len(names) or set(names) - PRACTICAL_CASES.keys():
+        raise ValueError("Provide distinct practical case IDs")
+    client = MockLLMClient()
+    rows = []
+    for key in names:
+        agent, request = PRACTICAL_CASES[key]
+        started = time.monotonic()
+        checks, trace, inputs = {}, [], []
+        rounds = 1
+
+        async def ask(role, question, schema=AgentOutputLLM):
+            system = (prompts or {}).get(role) or (agent_system_prompt(role) if role != "router" else "Router")
+            provider = (families or {}).get(role, "openai")
+            result, usage = await client.generate_structured(provider, "offline", system, question, schema)
+            inputs.append((role, question))
+            trace.append(dict(role=role, **usage))
+            return result
+
+        if key == "thermal":
+            route = await ask("router", "휴대용 온열 패드 PoC, 질문 먼저 해줘.", RouterDecisionLLM)
+            checks["clarify"] = len(route.clarification_questions) >= 2
+            roles = ["researcher", "strategist", "planner", "hw_eng", "fw_eng", "me_eng"]
+            random.Random(seed).shuffle(roles)
+            drafts = [await ask(role, request) for role in roles]
+            checks["six_drafts"] = all(v.report_markdown.strip() for v in drafts)
+            request += " <fix_instructions>부하만 5 W로 변경해 HW를 수정하라.</fix_instructions>"
+            rounds += 1
+        answer = await ask(agent, request)
+        if key == "thermal":
+            checks["hw_revision"] = answer.report_markdown != drafts[roles.index(agent)].report_markdown
+            checks["runtime"] = "1.6" in answer.report_markdown
+        if key == "shell":
+            answer = await ask(agent, request + " <fix_instructions>PCB 폭을 50 mm로 조정하라.</fix_instructions>")
+            rounds += 1
+        role, evidence, probes = _practical_checks(key, answer, checks)
+        passed = sum(value is True for value in checks.values())
+        failed = [k for k, value in checks.items() if value is False]
+        stop = ("human_review" if key == "cutoff" else "needs_revision" if failed
+                else "tool_missing" if "skipped" in checks.values() else "complete")
+        tokens = sum(v["input_tokens"] + v["output_tokens"] for v in trace)
+        rows.append(dict(case=key, role=role, agent=agent, seed=seed,
+                         input_hash=hashlib.sha256(json.dumps(inputs).encode()).hexdigest(),
+                         prl=readiness(role, evidence), checks=checks, probes=probes, failed=failed,
+                         pass_rate=passed / len(checks), rounds=rounds, stop_reason=stop,
+                         calls=len(trace), trace=trace, tokens=tokens, cost_usd=0,
+                         elapsed_s=round(time.monotonic() - started, 4),
+                         human_edit_size=(human_edits or {}).get(key)))
+    legacy = await run_engine_benchmark(engine) if engine is not None and "thermal" in names else None
+    return dict(mode="mock", cases=rows, legacy_score=legacy["total_score"] if legacy else None,
+                stops=dict(Counter(row["stop_reason"] for row in rows)),
+                by_role={role: [r["prl"]["level"] for r in rows if r["role"] == role]
+                         for role in sorted({r["role"] for r in rows})},
+                **{k: sum(row[k] for row in rows) for k in ("calls", "tokens", "cost_usd", "elapsed_s")})
+
+
+def compare_practical_runs(before, after):
+    def index(run):
+        rows = {(r["case"], r["seed"], r["input_hash"]): r for r in run["cases"]}
+        if not rows or len(rows) != len(run["cases"]):
+            raise ValueError("Empty or duplicate pairs")
+        return rows
+    a, b = index(before), index(after)
+    if a.keys() != b.keys() or before["mode"] != after["mode"]:
+        raise ValueError("Use identical cases, seeds and inputs")
+    return {metric: wilcoxon_signed_rank([score(b[k]) - score(a[k]) for k in a]) for metric, score in (
+        ("prl", lambda r: r["prl"]["level"]), ("pass_rate", lambda r: r["pass_rate"]),
+        ("tokens", lambda r: r["tokens"]))}

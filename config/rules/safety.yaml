@@ -1,0 +1,7 @@
+- id: cutoff
+  condition: independent_cutoff
+  check: true
+  severity: major
+  source: 팀 확인 필요
+  status: needs_team_confirm
+  message: 독립 차단 경로의 적합성 확인 필요

@@ -9,6 +9,7 @@ import { useIsMobile } from "../hooks/useIsMobile";
 import MobileBottomSheet, { MemoSheet } from "../components/MobileBottomSheet";
 import { api, dday, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type MMItem, type PlanResponse, type Project, type ProjectPm, type TrackInfo } from "../api/client";
 import { BriefView, EvidenceTable, TrackStepper } from "../components/Workspace";
+import { SchematicViewer } from "../components/ecad/SchematicViewer";
 import { SegTabs } from "../components/SegTabs";
 import { Card, Empty, SignalBadge } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
@@ -27,8 +28,8 @@ import PlanReviewBoard from "../components/PlanReviewBoard";
 import ProjectDialogPanel from "../components/ProjectDialogPanel";
 import { OwnerSelect, useTeamPeople } from "../components/People";
 
-type Sub = "brief" | "plan" | "spec" | "files" | "flow";
-const SUBS: Sub[] = ["brief", "plan", "spec", "files", "flow"];
+type Sub = "brief" | "plan" | "spec" | "ecad" | "files" | "flow";
+const SUBS: Sub[] = ["brief", "plan", "spec", "ecad", "files", "flow"];
 const asSub = (t: string): Sub | "" => (SUBS.includes(t as Sub) ? (t as Sub) : "");
 
 export default function ProjectWorkspace({ projectId, project, tick, progress, toast, reload }: {
@@ -179,6 +180,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     { id: "brief", label: "개요 · 근거", show: true },
     { id: "plan", label: "과제 계획", show: true },
     { id: "spec", label: "목표 · 입력자료 · 산출물", show: can("view_artifacts") && !incubating },
+    { id: "ecad", label: "회로", show: can("view_artifacts") && !incubating },
     { id: "files", label: "세부 산출물", show: can("view_artifacts") && (!incubating || !!project?.thread_ts) },
     { id: "flow", label: "AI 분석 흐름도", show: !incubating },
   ];
@@ -448,6 +450,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       {curSub === "plan" && <PlanReviewBoard projectId={projectId} data={planRes} onData={setPlanRes} toast={toast}
         onConvert={convertPlan} converting={converting} pmEmail={pm?.pm_email || ""} tick={tick} />}
       {curSub === "spec" && <ArtifactStudio projectId={projectId} project={project} tick={tick} toast={toast} />}
+      {curSub === "ecad" && <SchematicViewer key={projectId} projectId={projectId} tick={tick} />}
       {curSub === "files" && <ArtifactLibrary projects={project ? [project] : []} lockProject={projectId} tick={tick} toast={toast} />}
       {curSub === "flow" && <LivePipeline projectId={projectId} project={project} tick={tick} progress={progress} toast={toast} />}
 

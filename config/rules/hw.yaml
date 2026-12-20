@@ -1,0 +1,6 @@
+[
+  {"id":"HW-HEATER-INDEPENDENT-CUTOFF","check":"independent_cutoff","severity":"blocker","domains":["thermal","stimulation","heater"]},
+  {"id":"HW-IC-DECOUPLING","check":"decoupling","severity":"minor"},
+  {"id":"HW-DERATE-R-POWER","check":"power_w","symbol":"Device:R","measure":"p_avg","ratio":0.5,"severity":"major","status":"needs_team_confirm"},
+  {"id":"HW-DERATE-C-VOLT","check":"voltage_v","symbol":"Device:C","measure":"v_max","ratio":0.8,"severity":"major","status":"needs_team_confirm"}
+]

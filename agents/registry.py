@@ -21,6 +21,7 @@ from core.context_packer import (
     ContextItem, ExecutionCache, PackResult, TokenCounter, acl_scope_for, cache_key, input_tree_hash, normalize_intent,
     pack_context, sha256_hex, split_paragraphs,
 )
+from core.families import AFFINITY, affinity
 from core.llm_clients import LLMClientProtocol, current_requester
 from core.safe_calc import safe_calculate
 from core.schemas import (
@@ -514,7 +515,7 @@ class AgentRunner:
                 cite = f"[{k.get('source_file')} p.{k.get('page_no')}]"
                 body = wrap_evidence(str(k.get("text", "")), source=str(k.get("source_file") or ""),
                                      page=k.get("page_no", ""),
-                                     extra_attrs={"part_match": k.get("part_match_level") or ""})
+                                     extra_attrs={"part_match": k.get("part_match_level") or "", "doc_id": k.get("doc_id", "")})
                 add(kb, f"- {cite} ({k.get('tier')}, score {k.get('score')})\n{body}",
                     stratum=1, kind="knowledge", w_auth=_TIER_AUTH.get(str(k.get("tier") or "").lower(), 0.7),
                     dag_hop=1, rel=_clip_score(k.get("score")), citation=cite)
@@ -733,7 +734,8 @@ class AgentRunner:
                     return output, {"provider": prev.get("provider", provider), "model": prev.get("model", model),
                                     "input_tokens": 0, "output_tokens": 0, "token_source": "actual",
                                     "cache_hit": True, "cache_hits": hit["hits"], "billed_to": "team"}
-        output, usage = await self.llm.generate_structured(provider, model, system_prompt, packed.prompt, schema)
+        with affinity(AFFINITY.get(agent_id, provider)):
+            output, usage = await self.llm.generate_structured(provider, model, system_prompt, packed.prompt, schema)
         if cache is not None and key:
             try:
                 cache.put(key, scope, output.model_dump_json(), agent_id=agent_id, model_id=f"{provider}:{model}",
@@ -751,16 +753,25 @@ class AgentRunner:
         fix_instructions: Optional[list[str]] = None,
         attachments: Optional[list[str]] = None,
         previous_content: str = "",
+        patched_output=None,
+        independent_family: str = "",
     ) -> tuple[Artifact, dict[str, Any]]:
         spec = AGENT_SPECS[agent_id]
-        provider = self.provider_for(agent_id)
+        provider = independent_family or self.provider_for(agent_id)
         model = self.settings.model_for(provider)
         evidence_rows: list[dict[str, Any]] = []
-        if agent_id == "researcher" and self.settings.researcher_mode == "multi":
+        if patched_output:
+            output, source = patched_output
+            runtime, _, model_id = source.partition(":")
+            usage = {"provider": runtime, "model": model_id, "input_tokens": 0, "output_tokens": 0,
+                     "token_source": "actual", "patch_applied": True}
+            knowledge, web = [], {}
+        elif agent_id == "researcher" and self.settings.researcher_mode == "multi":
             # v0.7: Lead Researcher + 트랙별 서브에이전트 병렬 + sub_verifier 근거 등급
             knowledge, web = [], {}
-            output, usage, evidence_rows = await self.lead.produce(
-                project, instruction, input_artifacts or [], fix_instructions, attachments, provider, model)
+            with affinity("gemini"):
+                output, usage, evidence_rows = await self.lead.produce(
+                    project, instruction, input_artifacts or [], fix_instructions, attachments, provider, model)
         else:
             knowledge, web = await asyncio.gather(
                 self.fetch_knowledge(agent_id, instruction, project.project_id),
@@ -776,8 +787,12 @@ class AgentRunner:
             elif agent_id == "pmo_wbs":
                 schema = PMOAgentOutputLLM
             system_prompt = self.system_prompt(agent_id)
-            output, usage = await self._generate_cached(
-                agent_id, provider, model, system_prompt, packed, schema, instruction, attachments)
+            if independent_family:
+                # Independent second draft must never be an execution-cache hit.
+                output, usage = await self.llm.generate_structured(provider, model, system_prompt, packed.prompt, schema)
+            else:
+                output, usage = await self._generate_cached(
+                    agent_id, provider, model, system_prompt, packed, schema, instruction, attachments)
             usage = {**usage, "context_pack": packed.pack.summary()}
         report = output.report_markdown
         card = output.summary.to_card()
@@ -805,9 +820,13 @@ class AgentRunner:
         version = self.bb.next_version(project.project_id, spec.artifact_type)
         artifact_id = self.bb.new_artifact_id(project.project_id, spec.artifact_type, version)
         content_path = self.bb.artifacts_dir(project.project_id) / f"{artifact_id}.md"
+        from core.ecad import enabled as ecad_enabled
+        circuit = getattr(output, "circuit_ir", None) if agent_id == "hw_eng" and ecad_enabled() else None
         if isinstance(output, AgentOutputLLM):
+            # Keep the independent lab worksheet and simulator, never render two competing schematics.
+            studio_output = output.model_copy(update={"schematic_spec": None}) if circuit else output
             studio_md, studio_files = await asyncio.to_thread(
-                self._render_engineering_studio, project.project_id, artifact_id, agent_id, output, card
+                self._render_engineering_studio, project.project_id, artifact_id, agent_id, studio_output, card
             )
             if studio_md:
                 report = report.rstrip() + "\n\n" + studio_md
@@ -834,6 +853,7 @@ class AgentRunner:
             artifact_type=spec.artifact_type,
             version=version,
             author=agent_actor(agent_id),
+            assumptions=getattr(output, "assumptions", []),
             author_model=f"{usage.get('provider', provider)}:{usage.get('model', model)}",  # 대체 실행 시 실제 모델
             status="draft",
             summary=card,
@@ -845,6 +865,28 @@ class AgentRunner:
         if isinstance(output, PMOAgentOutputLLM):
             wbs_path_for(artifact).parent.mkdir(parents=True, exist_ok=True)
             wbs_path_for(artifact).write_text(output.wbs.model_dump_json(indent=1), encoding="utf-8")
+        artifact.verification["estimate"] = any(a.source == "estimate" for a in artifact.assumptions)
+        if circuit is not None:
+            from core.ecad.verify import add_ecad
+            text, files = await asyncio.to_thread(add_ecad, artifact, circuit, self.settings)
+            report += "\n\n" + text
+            usage["studio_files"] = [*usage.get("studio_files", []), *files]
+        if agent_id == "me_eng" and getattr(output, "mech_spec", None):
+            from core.mech_cad import add_mcad
+            import os
+            if os.getenv("RDAX_MCAD", "on").lower() != "off":
+                text, models = await asyncio.to_thread(add_mcad, artifact, output.mech_spec, self.settings,
+                                                      input_artifacts or [], attachments or [])
+                report += "\n\n" + text
+                usage["studio_files"] = [*usage.get("studio_files", []), *models]
+        if getattr(output, "simulation_spec", None):
+            usage["simulation_spec"] = output.simulation_spec.model_dump(mode="json")
+        if isinstance(output, PPTAgentOutputLLM):
+            usage["figure_ids"] = [slide.figure_id for slide in output.deck.slides if slide.figure_id]
+        from core.claims import record_claims
+        allowed_docs = {k.get("doc_id") for k in knowledge if k.get("doc_id")}
+        allowed_docs.update(usage.pop("claim_documents", []))
+        await asyncio.to_thread(record_claims, self.settings.db_path, artifact, getattr(output, "claims", []), allowed_docs)
         self.bb.save_artifact(artifact, content=report)
         self._register_artifact_figures(artifact)  # 코어 PR 4: 회로도 · 시뮬레이션 · 컨셉 예상도 → 그림 등록부
         cited = usage.pop("cited_evidence_ids", None) if isinstance(usage, dict) else None
@@ -865,6 +907,8 @@ class AgentRunner:
             usage = {**usage, "web_hits": web_hits}
         if calc_metrics:
             usage = {**usage, "calc_verified": len(calc_metrics)}
+        if self.settings.refine_loop == "on":
+            artifact._draft = output
         return artifact, usage
 
     def _render_engineering_studio(

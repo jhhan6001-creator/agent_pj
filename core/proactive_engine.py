@@ -702,7 +702,7 @@ class ProactiveEngine:
         }
 
     def merge_commitments(self, u: UserCtx, decisions: list[Any], top: list[dict[str, Any]], names: dict[str, str],
-                          now: datetime, limit: int) -> list[dict[str, Any]]:
+                          now: datetime, limit: int, *, protected_first: bool = False) -> list[dict[str, Any]]:
         """우선순위 구간: 임박한 대외 약속 결정이 4.2 점수 후보보다 먼저. 약속 1건에는 카드 1장만."""
         n = max(1, min(int(limit or 3), 8))
         profiles = getattr(self.engine, "work_profiles", None)
@@ -721,7 +721,13 @@ class ProactiveEngine:
         def band(c: dict[str, Any]) -> int:
             hl = ap.hours_left(c["commitment"].get("due_at"), now)
             return 3 if hl is None else (0 if hl <= 24 else (1 if hl <= 72 else 2))
-        cm.sort(key=lambda c: (0 if c["commitment"]["decision"] == "ask" else 1, band(c),
+        def protected_rank(c: dict[str, Any]) -> int:
+            commitment = c["commitment"]
+            external = not commitment["commitment_id"].startswith("hd_")
+            remaining = ap.hours_left(commitment.get("due_at"), now)
+            return 0 if protected_first and external and remaining is not None and remaining <= 24 else 1
+
+        cm.sort(key=lambda c: (protected_rank(c), 0 if c["commitment"]["decision"] == "ask" else 1, band(c),
                                -float(c["commitment"]["personal"].get("usefulness", pt_prior())), c["_due"]))
         return (cm + top)[:n] if cm else top
 
@@ -751,7 +757,8 @@ class ProactiveEngine:
             cur = {"route": route, "project_id": project_id or "", "tab": tab or (cur.get("tab", "") if same_view else ""),
                    "entity_type": cur.get("entity_type", "") if same else "",
                    "entity_id": cur.get("entity_id", "") if same else "",
-                   "dwell_ms": cur.get("dwell_ms", 0) if (same or (same_view and not tab)) else 0}
+                   "dwell_ms": cur.get("dwell_ms", 0) if (same or (same_view and not tab)) else 0,
+                   "recent_interaction": bool(same_view and cur.get("recent_interaction"))}
         if cur.get("project_id") and not u.visible(cur["project_id"]):
             cur["project_id"] = ""
         snap = {**snap, "current": cur}
@@ -764,12 +771,17 @@ class ProactiveEngine:
         decisions = self.commitment_decisions(u, now_k, names) if mode != "off" else []
         if mode == "on":
             top = self.merge_commitments(u, decisions, top, names, now_k, limit)
+        candidates_v2 = []
+        if os.getenv("RDAX_COPILOT_RANKER", "shadow") != "v1" or os.getenv("RDAX_COPILOT_EXPLORE", "0") != "0":
+            candidates_v2 = self.score_candidates(u, cands, snap, now=now, limit=8)
+            if mode != "off":
+                candidates_v2 = self.merge_commitments(u, decisions, candidates_v2, names, now_k, 8, protected_first=True)
         dver = self.store.directive_version(u.email) if u.email else ""
         extra = self.state_extra(u, cur, decisions, names, now_k)
         # 대기 사유 코드(취소 · 보고 완료 · 권한 등)는 담당 여부와 무관하게 모델에 알려 승격을 막는다 (원문 없음)
         waits = sorted({d.reason_code for _f, d in decisions if d.mode == "wait"})
         return {"current": cur, "ranked": top, "state_hash": self.state_hash(cur, top, dver, extra),
-                "candidates": len(cands), "commitments": decisions, "mode": mode, "waits": waits}
+                "candidates": len(cands), "policy_candidates": candidates_v2, "commitments": decisions, "mode": mode, "waits": waits}
 
     def build_response(self, u: UserCtx, ev: dict[str, Any], *, cached: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         from .next_actions import _default_greeting
@@ -824,6 +836,17 @@ class ProactiveEngine:
             cached = recent if recent else cached
         out = self.build_response(u, ev, cached=cached)
         if u.email:
+            from .copilot_policy_v2 import policy
+            try:
+                base_items = out["items"]
+                keys = {item["key"] for item in base_items}
+                pool = ev["policy_candidates"]
+                who = f"{u.display_name}님" if u.display_name else "담당자님"
+                alternatives = [self.public_item(c, who) for c in pool if c["key"] not in keys]
+                out["items"] = policy(self.store, u.email, base_items + alternatives, pool + ev["ranked"],
+                                      ev["current"], limit=limit, baseline_count=len(base_items))
+            except Exception:
+                log.exception("추천 정책 계산 실패, 기존 순위 유지")
             self.store.record_impression(u.email, [it["key"] for it in out["items"]])
             self._record_shown(u, ev, out)
             if enqueue and not out["llm_polished"]:
@@ -867,6 +890,8 @@ class ProactiveEngine:
             return
         self._try_run = try_run_proactive
         self._wake = asyncio.Event()
+        from .copilot_learning import schedule
+        self._learning = asyncio.create_task(schedule(self.store), name="copilot-training")
         self._task = asyncio.create_task(self._loop(), name="proactive-worker")
         if events is not None:
             self._bus_task = asyncio.create_task(self._watch_bus(events), name="proactive-bus")
@@ -876,6 +901,10 @@ class ProactiveEngine:
             log.debug("능동형 코파일럿 기록 정리 실패", exc_info=True)
 
     async def stop(self) -> None:
+        learner = getattr(self, "_learning", None)
+        if learner:
+            learner.cancel()
+            await asyncio.gather(learner,return_exceptions=True)
         for t in (self._task, self._bus_task, *self._inflight):
             if t is not None:
                 t.cancel()
@@ -1124,6 +1153,11 @@ class ProactiveEngine:
             self.stats["l3_wait"] += 1
             return None
         out = self.build_response(u, ev, cached={"llm_result": parsed})
+        from .copilot_policy_v2 import policy
+        first = policy(self.store,em,out["items"][:1],ev["ranked"],cur,"bubble")
+        if not first:
+            return None
+        out["items"][:1] = first
         self.store.record_impression(em, [parsed["primary_key"]], pushed=True)
         self.stats["l3_ok"] += 1
         events = getattr(self.engine, "events", None)

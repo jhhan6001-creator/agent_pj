@@ -18,14 +18,13 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      actions: write
     concurrency:
       group: rdax-auto-merge-${{ github.event.workflow_run.head_branch }}
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Merge the opted-in, tested PR and verify main
+      - name: Merge the opted-in, tested PR
         run: |
           set -euo pipefail
           branch="$(jq -r '.workflow_run.head_branch' "$GITHUB_EVENT_PATH")"
@@ -41,5 +40,3 @@ jobs:
           fi
           result="$(gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$number/merge" -f sha="$tested_sha" -f merge_method=squash)"
           jq -e '.merged == true' <<< "$result" >/dev/null
-          # A push made with GITHUB_TOKEN does not start another push workflow.
-          gh workflow run rdax-ci-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main

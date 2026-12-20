@@ -1,0 +1,7 @@
+{
+  "basis": "사내 검토용 잠정 기준. 공정 담당자 확인 필요",
+  "min_wall_mm": {"fdm": 1.2, "sla": 0.8, "injection": 1.5},
+  "max_overlap_mm3": 0.001, "min_gap_mm": 0.3,
+  "max_offset_mm": 0.3, "min_draft_deg": 1.0,
+  "max_overhang_deg": 45.0, "min_hole_mm": 0.8
+}

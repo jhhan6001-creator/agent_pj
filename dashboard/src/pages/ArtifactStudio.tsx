@@ -1,8 +1,9 @@
+import { PcFiles } from "../components/PcFiles";
 // 탭 3: 목표 · 입력자료 · 산출물 — 과제 핵심 목표 편집 + 목표 대비 결과 표 + PPT 슬라이드 보기 + 산출물 원문 + 승인 버튼 (3.5.0: 화면 말은 쉬운 말로)
+import { RefinementHistory } from "../components/RefinementHistory";
 import { ProviderMark } from "../components/ProviderMark";
 import { useCallback, useEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { ClaimReport } from "../components/ClaimBadge";
 import {
   CheckCircle2, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText, FolderUp, Pencil, Presentation, Save, Scale, Sparkles, Trash2, Upload,
 } from "lucide-react";
@@ -523,6 +524,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
 
       {/* 1.16.0 Engine 2.4 공학 스튜디오: 회로도 줌 뷰어 · 웹 시뮬레이터 미리보기 · 실험 셋팅 시트 */}
       <EngineeringStudio files={bundle?.files ?? []} />
+      <PcFiles key={projectId} pid={projectId} files={bundle?.files ?? []} />
 
       <Card title="산출물 원문" icon={<FileText className="h-4 w-4 text-zinc-400" />}>
         {latest.length === 0 ? (
@@ -535,14 +537,17 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
                   className={`mb-1 w-full rounded-lg px-3 py-2 text-left text-sm ${shown?.artifact_id === a.artifact_id ? "bg-ink-850/40 text-zinc-100" : "hover:bg-ink-800"}`}>
                   <div className="font-medium">{a.author.name} <span className="text-xs text-zinc-400">v{a.version}</span></div>
                   <div className="line-clamp-2 text-xs text-zinc-400">{a.summary.headline}</div>
+                  {a.prl && <div className="text-xs text-sky-300">PRL {a.prl.level}/5 {a.prl.next && `· 다음: ${a.prl.next}`}</div>}
                   <div className="mt-0.5 flex items-center gap-1 text-xs text-zinc-400">{a.status} · <ProviderMark provider={a.author_model || ""} size={14} />{a.author_model} · {fmtTime(a.created_at)}</div>
                   {a.release && <div className="text-xs text-zinc-400" title={a.release.build || undefined}>등록 당시 Platform v{a.release.platform_version} · AX Engine v{a.release.engine_version}</div>}
                 </button>
               ))}
             </div>
             <div className="markdown max-h-[600px] overflow-y-auto p-5">
+              {shown && <RefinementHistory key={shown.artifact_id} project={projectId} item={shown} />}
               <EvidenceNotices notices={shown?.evidence_notices} />
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{shown?.content || "(원문 없음)"}</ReactMarkdown>
+              {shown ? <ClaimReport key={shown.artifact_id} projectId={projectId} artifactId={shown.artifact_id}
+                content={shown.content || "(원문 없음)"} /> : "(원문 없음)"}
             </div>
           </div>
         )}

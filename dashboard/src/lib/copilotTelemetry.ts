@@ -112,3 +112,28 @@ export function startCopilotTelemetry(): () => void {
     flush();
   };
 }
+
+// A render alone does not count as seen. Pause the continuous second on tab hide.
+export function observeSuggestion(el: HTMLElement, send: () => void) {
+  if (typeof IntersectionObserver === "undefined") return () => {};
+  let shown = false, done = false, timeout = 0;
+  function update() {
+    window.clearTimeout(timeout);
+    if (shown && visible() && !done) timeout = window.setTimeout(() => {
+      if (!el.isConnected || !visible()) return;
+      done = true;
+      send();
+    }, 1000);
+  }
+  const observer = new IntersectionObserver(([entry]) => {
+    shown = entry.intersectionRatio >= .5;
+    update();
+  }, {threshold: .5});
+  observer.observe(el);
+  document.addEventListener("visibilitychange", update);
+  return () => {
+    window.clearTimeout(timeout);
+    observer.disconnect();
+    document.removeEventListener("visibilitychange", update);
+  };
+}

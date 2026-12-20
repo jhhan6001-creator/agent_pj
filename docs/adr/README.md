@@ -31,5 +31,12 @@
 | [029 하이퍼그래프 ERC · 오픈 툴체인 관리자 · GD32F310 검증 · IAR/ARM GCC 이중 .hex](029-core-pr3-erc-toolchain-hex.md) | 시험 적용 |
 | [030 그림 우선 PPTX · 결정적 감사 · 3-Way 부분 정정 · 대외본 정화](030-core-pr4-figure-first-pptx.md) | 시험 적용 |
 | [031 토큰 예산 맥락 패커 · 실행 캐시 · 2-Strike 차단](031-core-pr5-context-packer.md) | 시험 적용 (기본 on) |
+| [032 개인 구독 드라이버와 설치 승인](032-connect-providers.md) | 시험 적용 · Gemini 기본 차단 |
+| [033 계열 기반 라우팅과 교차 검토](033-family-routing.md) | 시험 적용 |
+| [034 검증기 우선 다듬기](034-refinement.md) | 시험 적용 · 기본 shadow |
 
 새 기록에는 결정, 배경, 대안, 영향과 재검토 조건을 포함한다. [공동 개발 기준서](../../PROJECT_CONTEXT.md)
+| [037 기구 모델 검증과 보기](037-mcad.md) | 시험 적용 |
+| [038 PC 수정본과 원본 판본 관리](038-pc-file-revisions.md) | 시험 적용 · 기본 off |
+| [039 실무 준비 수준과 반복 평가](039-practical-readiness.md) | 시험 적용 |
+| [040 코파일럿 기대 효용과 추천 기록](040-expected-utility-copilot.md) | 시험 적용 · 기본 shadow |

@@ -1,0 +1,13 @@
+.ax-pdf-text {
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  position: absolute; inset: 0; line-height: 1; overflow: hidden;
+  text-align: initial; text-size-adjust: none; transform-origin: 0 0;
+}
+.ax-pdf-text :is(span, br) {
+  position: absolute; color: transparent; white-space: pre; cursor: text;
+  transform-origin: 0 0; font-size: calc(var(--text-scale-factor) * var(--font-height, 0));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
+}
+.ax-pdf-text .markedContent { display: contents; }
+.ax-pdf-text ::selection { background: #558cff66; }

@@ -627,6 +627,9 @@ class RagService:
             row = self.fts.index_chunks(src["source_id"], [
                 {"chunk_id": cid, "title": path.name, "body": pl.get("text", ""), "page_no": pl.get("page_no", 0),
                  "chunk_no": pl.get("chunk_no", 0), "image_path": pl.get("image_path", "")} for cid, pl in chunks])
+            if path.suffix.lower() == ".pdf":
+                from core.pdf_anchors import index_pdf
+                index_pdf(self.fts, src, path)
             return {**row, "duplicate": bool(src.get("duplicate")),
                     "warnings": list(dict.fromkeys([*row.get("warnings", []), *src.get("warnings", [])]))}
         except Exception:  # noqa: BLE001  색인 실패가 적재 자체를 막지 않게 (검색은 벡터 경로로 동작)
@@ -812,6 +815,12 @@ class RagService:
         for row in picked:
             row.pop("_key", None)
             row.pop("_vec", None)
+            from core.pdf_anchors import enabled as anchors_enabled
+            if anchors_enabled() and str(row.get("source_file", "")).lower().endswith(".pdf"):
+                src = self.fts.pdf_source(row["doc_id"], viewer, project_id)
+                if src:
+                    page = self.fts.pdf_page(src["source_id"], row["page_no"])
+                    row["anchor_ids"] = [a["anchor_id"] for a in page if a["text"] and a["text"] in row["text"]][:24]
             hits.add(row["doc_id"])
             out.append(row)
         try:  # v0.6: 검색 히트 수 (RAG 맵에서 자주 쓰이는 문서 확인)

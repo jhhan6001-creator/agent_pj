@@ -58,7 +58,7 @@ ProviderStatus
 |---|---|---|---|---|---|
 | Codex | `codex --version`, `Get-Command codex` | `codex app-server`를 짧게 띄워 JSON-RPC `account/read` (`refreshToken: false`). `account`가 없으면 `signed_out`. 대안은 `codex login status` 종료 코드(문구는 stderr로 나옴) | `account/read`의 `account.type`·`planType`(official), `account/rateLimits/read`의 창별 `usedPercent`·`resetsAt`·`windowDurationMins` | 모델 호출 없음 | [실측: Windows 11, codex 0.175.0에서 로그인·요금제·한도 정상 판독] |
 | Claude Code | `claude --version` | `claude auth status` (JSON, 종료 코드 0/1). `loggedIn`과 `authMethod`로 `subscription`(`claude.ai`)·`api_key` 구분 | 공식 비대화형 한도 조회 없음 → `limits` 빈 배열, 요금제 `unknown` | 없음 | [실측: Windows 11 claude 2.1.341 로그인됨, Linux 2.1.346 로그인 안 됨 모두 정상 판정] |
-| Antigravity | `agy --version` | 비대화형 상태 명령 없음. passive 점검에서는 `unknown`으로 두고, 사용자가 누른 active 점검에서 공식 ACP 에이전트 세션을 열어 성공하면 `signed_in` | `agy usage`(1.5.22+, Google 로그인) | 세션 시작이 할당량을 쓰는지 미확인 → active만 | [문서]+[실측: T3 Code 코드] |
+| Antigravity (개인 Gemini) | 전용 프로필의 agy | ACP 로그인 및 계정 상태 확인. Connect의 agy 식별자는 상태 어댑터에서 antigravity로 정규화 | agy usage --json의 Gemini 그룹 5시간·주간 잔여량. 실제 값이 없으면 미확인 | 공식 CLI의 실기기 한도 영향 미확인 | [ADR 032](adr/032-connect-providers.md) |
 | Gemini CLI | `gemini --version` | 비대화형 상태 명령 없음. 개인 Google 계정은 2026-06-18부터 처리 중단이므로 기업용(`GOOGLE_CLOUD_PROJECT`, API 키, Vertex)일 때만 허용 대상 | 없음 | 상태 확인에 모델 호출이 필요하면 active만 | [문서] |
 
 ### 오류 코드와 안내
@@ -95,13 +95,13 @@ ProviderStatus
 
 ## 7. 0.5 통합 결정과 남은 확인
 
-- [x] 기존 워커는 개인 워커 토큰으로 POST /api/connect/provider-status를 사용한다. Windows 앱은 기기 등록 키로 POST /api/worker/connect/report에 provider와 status만 보낸다. 서버가 등록 ID를 붙이고 rdax.windows/0.5 어댑터를 통해 같은 저장소에 넣는다. 기기 등록을 해제하면 해당 보고를 지운다.
+- [x] 기존 워커는 개인 워커 토큰으로 POST /api/connect/provider-status를 사용한다. Windows 앱은 기기 등록 키로 POST /api/worker/connect/report에 provider와 status만 보낸다. 서버가 등록 ID를 붙이고 rdax.windows/0.11 어댑터를 통해 같은 저장소에 넣는다. 기기 등록을 해제하면 해당 보고를 지운다.
 - [x] 두 경로 모두 CONNECT_STATUS_ENABLED 기본 꺼짐을 유지한다. 이 설정은 선택적 상태 보고용이며 PC 등록과 버전 확인은 계속된다. 기존 0.4 시험판의 별도 보고 테이블은 이전하지 않는다. 새로 공유한다.
 - [x] 관리자 모드의 AI 연결 현황은 등록 기기에 한해 보고 시각과 인증 상태를 표시한다. 요금제 값·한도·인증 파일·이메일 힌트는 제외한다. 공통 조회 API의 usable은 상태 정책과 개인별 제한을 적용한 진단값이다. 실제 실행 시 기기, 역할, 실행 공급자와 사용자 동의를 별도로 확인한다.
 - [x] 기존 서버 호스팅 프로필의 account_hint는 본인 화면 호환을 위해 유지한다. 공식 상태 명령만으로 같은 이메일 표시를 보장할 수 없다. Windows 보고에는 이 값을 사용하지 않는다. 보고와 구분되는 성공 시각은 device_success에서 조회한다.
 
 
-- [ ] Antigravity: Connect 화면의 "다시 확인" 버튼과 오류 안내 문구 배치를 정한다.
+- [x] 개인 Gemini의 계정 다시 읽기, 확인 오류, PC 설치·로그인 대기를 내 AI 연결 카드에서 구분한다. Windows 실기기는 별도 검증한다.
 - [ ] 사용자: 팀 Windows PC 1대에서 `codex app-server`의 `account/read`·`account/rateLimits/read`와 `claude auth status`를 실측할 수 있게 허락한다(모델 호출 없음).
 
 ## 8. 서버 뼈대와 확장 지점 (2026-12-14 추가)

@@ -49,7 +49,7 @@ from .db_v092_migration import migrate
 log = logging.getLogger("rdax.hosted_cli")
 
 ALLOWED_ENGINES = ("codex", "gemini")
-ENGINE_LABELS = {"codex": "ChatGPT / GPT (Codex 구독)", "gemini": "Google Gemini (Gemini 구독)"}
+ENGINE_LABELS = {"codex": "ChatGPT / GPT (Codex 구독)", "gemini": "Google Workspace · Code Assist Standard/Enterprise 계정 전용 · 개인 계정은 내 PC의 Antigravity로 연결"}
 ENGINE_SHORT = {"codex": "GPT", "gemini": "Gemini"}
 FLOWS = {"codex": "device_poll", "gemini": "code_submit"}
 # 팀 엔진이 요청한 제공사 → 같은 회사 구독 CLI (Claude 요청은 연결된 GPT/Gemini 로 매핑)

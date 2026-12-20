@@ -21,7 +21,7 @@ const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 const lastAgent = new Map<string, { agent: string; color: string; message: string; at: number }>();
 
-export const PROVIDER_NAME: Record<string, string> = { codex: "GPT", claude: "Claude" };
+export const PROVIDER_NAME: Record<string, string> = { codex: "GPT", claude: "Claude", agy: "Gemini" };
 
 /** 에이전트 ID → 사람이 읽는 이름 (순수 함수) */
 export function agentLabel(agentId: string): string {

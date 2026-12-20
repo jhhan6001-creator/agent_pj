@@ -185,7 +185,7 @@ def test_connect_source_update_feedback_and_official_status_only():
     assert "account/read" in src and "chatgptDeviceCode" in src
     assert "auth.json" not in src and ".credentials" not in src
     # 자동 응답 확인은 AutoAllowed(방금 로그인 · 3분 · 고정 질문)일 때만 승인 창 없이 실행한다
-    assert "VerifyJob(origin, item, claude, true)" in src and "item.check && AutoAllowed(item)" in src
+    assert "VerifyJob(origin, item, driver, true)" in src and "item.check && AutoAllowed(item)" in src
 
 
 def test_dashboard_consent_is_bound_to_login_and_device(accounts):

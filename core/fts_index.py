@@ -43,6 +43,16 @@ RRF_K = 60
 PATH_WEIGHTS = {"dense": 1.0, "fts5": 1.2, "exact_id": 1.5}
 
 _SCHEMA = """
+CREATE TABLE IF NOT EXISTS pdf_files (
+    source_id TEXT PRIMARY KEY, sha TEXT NOT NULL, path TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pdf_anchors (
+    source_id TEXT NOT NULL, page INTEGER NOT NULL, data TEXT NOT NULL,
+    PRIMARY KEY(source_id, page)
+);
+CREATE TABLE IF NOT EXISTS pdf_claims (
+    artifact_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, data TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS rag_sources (
     source_id TEXT PRIMARY KEY,
     doc_id TEXT NOT NULL DEFAULT '',
@@ -451,6 +461,8 @@ class FtsIndex:
                                    [(_now(), s) for s in ids])
             if purge:
                 for s in ids:
+                    self._conn.execute("DELETE FROM pdf_files WHERE source_id=?", (s,))
+                    self._conn.execute("DELETE FROM pdf_anchors WHERE source_id=?", (s,))
                     chunk_ids = [r["chunk_id"] for r in self._conn.execute(
                         "SELECT chunk_id FROM rag_chunk_meta WHERE source_id=?", (s,))]
                     self._conn.executemany("DELETE FROM rag_chunks_fts WHERE chunk_id=?", [(c,) for c in chunk_ids])
@@ -477,6 +489,40 @@ class FtsIndex:
     def sources_for_doc(self, doc_id: str) -> list[dict[str, Any]]:
         return [self._row(r) for r in self._conn.execute(
             "SELECT * FROM rag_sources WHERE doc_id=? ORDER BY created_at", (doc_id,))]
+
+    def replace_pdf_anchors(self, src: dict, path: Path, anchors: list[dict]) -> None:
+        sid = src["source_id"]
+        pages: dict[int, list[dict]] = {}
+        for a in anchors:
+            pages.setdefault(a["page"], []).append(a)
+        with self._lock, self._conn:
+            row = self.get_source(sid)
+            if not row or row["revoked"] or row["content_sha256"] != src["content_sha256"]:
+                return
+            self._conn.execute("DELETE FROM pdf_anchors WHERE source_id=?", (sid,))
+            self._conn.execute("INSERT OR REPLACE INTO pdf_files VALUES(?,?,?)",
+                               (sid, src["content_sha256"], str(path)))
+            self._conn.executemany("INSERT INTO pdf_anchors VALUES(?,?,?)",
+                                   [(sid, page, json.dumps(items, ensure_ascii=False)) for page, items in pages.items()])
+
+    def pdf_source(self, doc_id: str, viewer: Viewer, project_id: str | None = None) -> dict | None:
+        for src in reversed(self.sources_for_doc(doc_id)):
+            if src["tier"] == "project" and project_id is not None and src["project_id"] != project_id:
+                continue
+            if src["tier"] == "vault" and (not viewer.vault_admin or viewer.external_llm):
+                continue
+            if not self.visible(src, viewer):
+                continue
+            file = self._conn.execute("SELECT path FROM pdf_files WHERE source_id=? AND sha=?",
+                                      (src["source_id"], src["content_sha256"])).fetchone()
+            if file and Path(file[0]).is_file():
+                return {**src, "path": file[0]}
+        return None
+
+    def pdf_page(self, source_id: str, page: int) -> list[dict]:
+        row = self._conn.execute("SELECT data FROM pdf_anchors WHERE source_id=? AND page=?",
+                                 (source_id, page)).fetchone()
+        return json.loads(row[0]) if row else []
 
     def lifecycle_of_doc(self, doc_id: str, legacy_status: str = "verified") -> str:
         rows = [s for s in self.sources_for_doc(doc_id) if not s["revoked"]]

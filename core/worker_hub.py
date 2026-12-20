@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import logging
+import os
 import threading
 import time
 import uuid
@@ -96,6 +97,14 @@ class WorkerPrefs:
         self._conn.execute("CREATE TABLE IF NOT EXISTS subscription_blocks("
                            "email TEXT NOT NULL, engine TEXT NOT NULL, PRIMARY KEY(email, engine))")
 
+        self._conn.executescript("""
+            CREATE TABLE IF NOT EXISTS connect_policy(
+                email TEXT NOT NULL, provider TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0,
+                install INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(email,provider));
+            CREATE TRIGGER IF NOT EXISTS connect_policy_delete AFTER DELETE ON users BEGIN
+                DELETE FROM connect_policy WHERE email=lower(OLD.email);
+            END;
+        """)
         self._conn.execute("CREATE TABLE IF NOT EXISTS connect_route(email TEXT PRIMARY KEY, device TEXT NOT NULL)")
 
     def selected_pc(self, email: str) -> str:
@@ -103,7 +112,24 @@ class WorkerPrefs:
             row = self._conn.execute("SELECT device FROM connect_route WHERE email=?", (email.strip().lower(),)).fetchone()
             return row[0] if row else ""
 
+    def install_policy(self, email: str) -> dict[str, bool]:
+        with self._lock:
+            rows = self._conn.execute("SELECT provider,install FROM connect_policy WHERE email=?",
+                                      (email.strip().lower(),)).fetchall()
+        return {"codex": True, "claude": True, "agy": False, **{p: bool(enabled) for p, enabled in rows}}
+
+    def set_install(self, email: str, provider: str, enabled: bool) -> None:
+        with self._lock, self._conn:
+            self._conn.execute("INSERT INTO connect_policy(email,provider,install) VALUES(?,?,?) "
+                               "ON CONFLICT(email,provider) DO UPDATE SET install=excluded.install",
+                               (email.strip().lower(), provider, enabled))
+
     def allowed(self, email: str, engine: str) -> bool:
+        if engine == "agy":
+            with self._lock:
+                return os.getenv("RDAX_AGY_TERMS_CONFIRMED") == "1" and bool(self._conn.execute(
+                    "SELECT 1 FROM connect_policy WHERE email=? AND provider='agy' AND enabled=1",
+                    (email.strip().lower(),)).fetchone())
         with self._lock:
             return engine in (*ENGINES, "claude") and not self._conn.execute(
                 "SELECT 1 FROM subscription_blocks WHERE email=? AND engine=?",
@@ -111,6 +137,11 @@ class WorkerPrefs:
 
     def set_allowed(self, email: str, engine: str, allowed: bool) -> None:
         with self._lock, self._conn:
+            if engine == "agy":
+                self._conn.execute("INSERT INTO connect_policy(email,provider,enabled) VALUES(?,?,?) "
+                                   "ON CONFLICT(email,provider) DO UPDATE SET enabled=excluded.enabled",
+                                   (email.strip().lower(), engine, allowed))
+                return
             sql = ("DELETE FROM subscription_blocks WHERE email=? AND engine=?" if allowed else
                    "INSERT OR IGNORE INTO subscription_blocks VALUES(?,?)")
             self._conn.execute(sql, (email.strip().lower(), engine))

@@ -80,11 +80,11 @@ export default function ToolchainPanel({ toast }: { toast: Toast }) {
                   <td className="space-x-1 whitespace-nowrap text-right">
                     {t.license_open && t.auto_install && (
                       <>
-                        <button className="btn-ghost" disabled={!!busy} onClick={() => { setPinFor(t.tool_id); setPin({ url: "", sha256: "", archive: "", version: "" }); }}>
+                        {t.tool_id !== "kicad_cli" && <button className="btn-ghost" disabled={!!busy} onClick={() => { setPinFor(t.tool_id); setPin({ url: "", sha256: "", archive: "", version: "" }); }}>
                           <Pin size={13} /> {t.pinned ? "주소 변경" : "주소 고정"}
-                        </button>
-                        <button className="btn-ghost" disabled={!!busy || !t.pinned}
-                          title={t.pinned ? "고정된 주소에서 받아 SHA256 을 확인한 뒤 설치합니다." : "먼저 공식 주소와 SHA256 을 고정하세요."}
+                        </button>}
+                        <button className="btn-ghost" disabled={!!busy || (!t.pinned && t.tool_id !== "kicad_cli")}
+                          title={t.tool_id === "kicad_cli" ? "winget으로 KiCad 설치" : t.pinned ? "고정된 주소에서 받아 SHA256 을 확인한 뒤 설치합니다." : "먼저 공식 주소와 SHA256 을 고정하세요."}
                           onClick={() => run(`install:${t.tool_id}`, () => api.toolchainInstall(t.tool_id), "설치를 마쳤습니다.")}>
                           {busy === `install:${t.tool_id}` ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} 설치
                         </button>

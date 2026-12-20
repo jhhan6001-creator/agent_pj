@@ -1,6 +1,7 @@
 """Team subscription policy and device-reported diagnostics. No credential or prompt fields."""
 from contextlib import closing
 import time
+import os
 import json
 from datetime import datetime
 from typing import Literal
@@ -12,7 +13,7 @@ from .db_utils import connect
 from . import connect_status as cs
 from .versions import CONNECT
 
-Provider = Literal["codex", "gemini", "claude", "agy", "claude"]
+Provider = Literal["codex", "gemini", "claude", "agy"]
 
 
 class Report(BaseModel):
@@ -24,6 +25,7 @@ class Report(BaseModel):
 class Policy(BaseModel):
     model_config = ConfigDict(extra="forbid")
     allowed: StrictBool
+    install: StrictBool | None = None
 
 
 def install_provider_admin(app, engine, need, identify, audit, eligible, offline_after):
@@ -42,11 +44,13 @@ def install_provider_admin(app, engine, need, identify, audit, eligible, offline
     def report(data: Report, request: Request):
         if not cs.enabled():
             raise HTTPException(404, "상태 공유가 꺼져 있습니다.")
-        if data.provider in ("agy", "gemini") and data.status == "authenticated":
+        if data.provider == "gemini" and data.status == "authenticated":
             raise HTTPException(422, "설치 상태만 확인할 수 있습니다.")
         with closing(connect(db)) as conn:
             row = identify(conn, request)
-            device, statuses = cs.parse_report({"schema": "rdax.windows/0.5",
+            if data.provider == "agy" and data.status == "authenticated" and not prefs.allowed(row["email"], "agy"):
+                raise HTTPException(422, "개인 Gemini 사용이 허용되지 않았습니다.")
+            device, statuses = cs.parse_report({"schema": "rdax.windows/0.11",
                                                "device": {"id": "pc-registered-" + row["id"]},
                                                **data.model_dump()})
             store = app.state.connect_status
@@ -59,12 +63,18 @@ def install_provider_admin(app, engine, need, identify, audit, eligible, offline
         return {"ok": True}
 
     @app.put("/api/admin/providers/{email}/{provider}", dependencies=admin)
-    def policy(email: str, provider: Literal["codex", "gemini", "claude"], body: Policy, request: Request):
+    def policy(email: str, provider: Provider, body: Policy, request: Request):
         email = email.lower().strip()
         if not engine.ops.get_user(email) and email not in engine.settings.lead_emails:
             raise HTTPException(404, "등록된 팀원이 아닙니다.")
+        if provider == "agy" and (body.allowed or body.install) and os.getenv("RDAX_AGY_TERMS_CONFIRMED") != "1":
+            raise HTTPException(409, "Antigravity 약관 검토와 서버 설정이 필요합니다.")
+        if body.install is not None:
+            if provider == "gemini":
+                raise HTTPException(400, "서버용 Gemini CLI는 PC 설치 대상이 아닙니다.")
+            prefs.set_install(email, provider, body.install)
         prefs.set_allowed(email, provider, body.allowed)
-        audit(request, "개인 구독 권한 변경", "", f"{email} {provider} allowed={body.allowed}")
+        audit(request, "개인 구독 권한 변경", "", f"{email} {provider} allowed={body.allowed} install={body.install}")
         return {"allowed": body.allowed}
 
     @app.get("/api/admin/providers", dependencies=admin)
@@ -107,7 +117,8 @@ def install_provider_admin(app, engine, need, identify, audit, eligible, offline
                 "devices": list(devices.get(email, {}).values()),
                 "hosted": [{key: p[key] for key in ("engine", "installed", "status", "last_verified_at", "last_used_at")}
                            for p in hosted],
-                "policy": {p: prefs.allowed(email, p) for p in ("codex", "gemini", "claude")},
+                "policy": {p: prefs.allowed(email, p) for p in ("codex", "gemini", "claude", "agy")},
+                "install": prefs.install_policy(email),
                 "enabled": bool(prefs.get(email)["enabled"]),
             })
         return {"members": members, "version": CONNECT, "hosted_enabled": engine.hosted_cli.enabled}

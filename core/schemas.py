@@ -10,10 +10,13 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Any, Literal, Optional
+from .families import family
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 from .versions import Release
+from .ecad.model import CircuitIRLLM
+from .mech_spec import MechSpecLLM
 
 
 def _now() -> datetime:
@@ -85,7 +88,67 @@ class SummaryCard(BaseModel):
     open_risks: list[str] = Field(default_factory=list)
 
 
+EvidenceKind = Literal["verifier", "anchor", "calc", "standard", "ir", "none"]
+
+class Evidence(BaseModel):
+    kind: EvidenceKind
+    ref: str = ""          # finding code / anchor_id / calc id / vault clause id / IR 노드.속성
+    quote: str = ""        # 원문 인용(앵커일 때)
+
+class CritiqueIssue(BaseModel):
+    issue_id: str          # 서버가 다시 매긴다
+    severity: Literal["critical", "major", "minor"]
+    category: Literal["grounding", "hypothesis_fit", "safety_physics", "over_engineering",
+                      "schema", "manufacturability", "requirement_gap"]
+    target: str            # IR 경로 또는 보고서 절
+    claim: str             # 무엇이 틀렸다고 보는가
+    evidence: Evidence
+    fix: str               # 구체 수정안 (IR 패치 제안 가능)
+
+class PatchOp(BaseModel):
+    op: Literal["replace", "add", "remove"]
+    path: str
+    value: str | float | bool | None = None
+
+
+class IssueResponse(BaseModel):
+    issue_id: str
+    action: Literal["accept", "rebut", "defer"]   # defer = 사람 입력 필요 → 가정 장부로
+    patch: list[PatchOp] = Field(default_factory=list)                         # RFC 6902 JSON Patch (IR 수정일 때)
+    rebuttal: str = ""
+    evidence: Optional[Evidence] = None
+
+class JudgeRuling(BaseModel):
+    issue_id: str
+    ruling: Literal["uphold", "dismiss", "needs_human"]
+    reason: str
+
+class Assumption(BaseModel):
+    assumption_id: str
+    statement: str
+    value: str = ""
+    unit: str = ""
+    source: Literal["user", "datasheet", "standard", "measurement", "estimate"]
+    confidence: Literal["high", "medium", "low"] = "low"
+    owner: str = ""        # 확인 담당(이메일 아님, 역할명 또는 표시 이름)
+
+class CritiqueLLM(BaseModel):
+    issues: list[CritiqueIssue] = Field(default_factory=list)
+
+
+class ResponsesLLM(BaseModel):
+    responses: list[IssueResponse] = Field(default_factory=list)
+
+
+class RulingsLLM(BaseModel):
+    rulings: list[JudgeRuling] = Field(default_factory=list)
+
+
 class Artifact(BaseModel):
+    _draft: Any = PrivateAttr(default=None)
+    verification: dict[str, Any] = Field(default_factory=dict)  # server-side verifier evidence only
+    same_family_review: bool = False
+    assumptions: list[Assumption] = Field(default_factory=list)
     release: Release | None = None
     artifact_id: str
     project_id: str
@@ -100,6 +163,10 @@ class Artifact(BaseModel):
 
     @property
     def author_provider(self) -> str:
+        return family(self.author_model)
+
+    @property
+    def author_runtime(self) -> str:
         return self.author_model.split(":", 1)[0]
 
 
@@ -330,10 +397,26 @@ class LabSetupSpecLLM(BaseModel):
     measurements: list[LabMetricRowLLM] = Field(default_factory=list, description="측정값만 입력하면 자동 판정할 항목 목록 (4~10개)")
 
 
+class ClaimLLM(BaseModel):
+    claim_id: str = Field(max_length=100)
+    text: str = Field(max_length=600)
+    param: str = Field(default="", max_length=100)
+    value: str = Field(default="", max_length=50)
+    unit: str = Field(default="", max_length=32)
+    column: Literal["", "min", "typ", "max"] = ""
+    condition: str = Field(default="", max_length=160)
+    source_doc: str = Field(default="", max_length=100)
+    source_page: int = Field(default=0, ge=0, le=1000000)
+    quote: str = Field(default="", max_length=500)
+
+
 class AgentOutputLLM(BaseModel):
     """에이전트 출력: [Markdown 상세 보고서] + [SummaryCard] (+ Python 검산 계산식 + 예상도 프롬프트 + 회로도/시뮬레이션/실험셋팅)"""
+    circuit_ir: CircuitIRLLM | None = None
+    claims: list[ClaimLLM] = Field(default_factory=list, max_length=40)
     report_markdown: str
     summary: SummaryCardLLM
+    assumptions: list[Assumption] = Field(default_factory=list)
     calculations: list["CalcRequestLLM"] = Field(default_factory=list)
     visual_concept_prompt: str = Field(
         default="",
@@ -347,6 +430,7 @@ class AgentOutputLLM(BaseModel):
         default=None,
         description="Engine 2.4: 파형·손실·효율·배터리·열응답·PID 제어를 웹 슬라이더로 즉시 실험할 대화형 HTML5 시뮬레이터 및 비교 그래프(PNG) 스펙",
     )
+    mech_spec: Optional[MechSpecLLM] = None
     lab_setup_spec: Optional[LabSetupSpecLLM] = Field(
         default=None,
         description="Engine 2.4: 실험실 장비·프로브 연결표를 세팅하고 연구원이 실측값만 입력하면 PASS/FAIL 이 자동 계산되는 실험환경 엑셀(.xlsx) 스펙",

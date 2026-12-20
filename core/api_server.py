@@ -1124,6 +1124,48 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 authors[art_type] = art.author.name
         return spec_diff(project.charter, cards, authors)
 
+    @app.get("/api/projects/{project_id}/ecad/{artifact_id}/{name}")
+    async def ecad_download(project_id: str, artifact_id: str, name: str, request: Request):
+        ctx = ensure_visible(request, project_id)
+        if not ctx.can("view_artifacts"):
+            raise HTTPException(403)
+        a = engine.bb.get_artifact(artifact_id)
+        if not a or a.project_id != project_id or a.artifact_type != "hw":
+            raise HTTPException(404)
+        if not ctx.can("view_lead_only_artifacts") and artifact_id in lead_only_ids(project_id):
+            raise HTTPException(403)
+        if (Path(name).name != name or Path(artifact_id).name != artifact_id
+                or name not in a.verification.get("ecad", {}).get("files", [])):
+            raise HTTPException(404)
+        root = engine.settings.workspace_dir.resolve() / safe_name(project_id) / "artifacts" / "ecad"
+        path = root / artifact_id / name
+        if (path.suffix not in {".svg", ".png", ".csv", ".xlsx", ".zip", ".kicad_sch", ".json"}
+                or not path.is_file() or path.resolve() != path):
+            raise HTTPException(404)
+        inline = path.suffix in {".svg", ".png"}
+        return FileResponse(path, filename=None if inline else f"{artifact_id}_{name}", headers={
+            "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'"})
+
+    @app.get("/api/projects/{project_id}/mcad/{artifact_id}/{name}")
+    async def mcad_download(project_id: str, artifact_id: str, name: str, request: Request):
+        from .mech_cad import OUTPUTS
+        ctx = ensure_visible(request, project_id)
+        if not ctx.can("view_artifacts"):
+            raise HTTPException(403)
+        a = engine.bb.get_artifact(artifact_id)
+        if not a or a.project_id != project_id or a.artifact_type != "me":
+            raise HTTPException(404)
+        if not ctx.can("view_lead_only_artifacts") and artifact_id in lead_only_ids(project_id):
+            raise HTTPException(403)
+        if name not in OUTPUTS or name not in a.verification.get("mcad", {}).get("files", []):
+            raise HTTPException(404)
+        path = engine.settings.workspace_dir.resolve() / safe_name(project_id) / "mcad" / artifact_id / name
+        if not path.is_file() or path.resolve() != path:
+            raise HTTPException(404)
+        return FileResponse(path, filename=f"{artifact_id}_{name}", headers={"Cache-Control": "private, no-store",
+                                                                            "X-Content-Type-Options": "nosniff"})
+
     @app.get("/api/projects/{project_id}/artifacts")
     async def artifacts(project_id: str, request: Request) -> dict[str, Any]:
         ctx = ensure_visible(request, project_id)
@@ -1136,8 +1178,12 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             arts = [a for a in arts if meta.get(a.artifact_id, {}).get("visibility") != "lead_only"]
         latest_ids = set(project.latest_artifacts.values())
         items = []
+        from .prl import readiness
+        from .tool_roundtrip import file_id as pc_file_id
         for a in reversed(arts):
             items.append({**a.model_dump(mode="json"), "is_latest": a.artifact_id in latest_ids,
+                          "prl": readiness(a.artifact_type, a.verification),
+                          "refinement_enabled": settings.refine_loop == "on",
                           **meta.get(a.artifact_id, {"sub_category": "", "visibility": "team"}),
                           "file_url": _static_url(engine, Path(a.content_path)) if a.artifact_type == "detail" else None,
                           "content": engine.bb.read_content(a) if a.artifact_id in latest_ids else None,
@@ -1151,8 +1197,30 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if out_dir.exists():
             for f in sorted(out_dir.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
                 if f.is_file():
-                    files.append({"name": f.name, "kind": f.suffix.lower().lstrip("."), "size": f.stat().st_size,
+                    files.append({"pc_file_id": pc_file_id(f) if file_access(identity(ctx),project_id) else None, "name": f.name, "kind": f.suffix.lower().lstrip("."), "size": f.stat().st_size,
                                   "url": _static_url(engine, f), "modified": f.stat().st_mtime})
+        from .mech_cad import OUTPUTS
+        for a in reversed(arts):
+            if a.artifact_type == "hw":
+                allowed = a.verification.get("ecad", {}).get("files", [])
+                for name in ("board.zip", "board.kicad_sch"):
+                    f = proj_dir / "artifacts" / "ecad" / a.artifact_id / name
+                    if name not in allowed or not f.is_file() or f.resolve() != f.absolute():
+                        continue
+                    pc_id = pc_file_id(f) if name == "board.kicad_sch" and file_access(identity(ctx), project_id) else None
+                    files.append({"pc_file_id": pc_id, "name": f"{a.artifact_id}_{name}", "kind": f.suffix[1:],
+                                  "url": f"/api/projects/{quote(project_id, safe='')}/ecad/{quote(a.artifact_id, safe='')}/{name}",
+                                  "size": f.stat().st_size, "modified": f.stat().st_mtime})
+            cad = a.verification.get("mcad", {})
+            for name in cad.get("files", []):
+                if a.artifact_type != "me" or name not in OUTPUTS:
+                    continue
+                f = proj_dir / "mcad" / a.artifact_id / name
+                if f.is_file() and f.resolve() == f.absolute():
+                    pc_id = pc_file_id(f) if name == "assembly.step" and file_access(identity(ctx), project_id) else None
+                    files.append({"pc_file_id": pc_id, "name": f"{a.artifact_id}_{name}", "kind": f.suffix[1:], "size": f.stat().st_size,
+                                  "url": f"/api/projects/{quote(project_id, safe='')}/mcad/{quote(a.artifact_id, safe='')}/{name}",
+                                  "modified": f.stat().st_mtime})
         # 최신 PPT 의 Vision QA 슬라이드 PNG + 발표 노트
         slides: list[dict[str, Any]] = []
         pptx = next((f for f in files if f["kind"] == "pptx"), None)
@@ -1204,6 +1272,18 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 "file_url": _static_url(engine, Path(art.content_path)) if art.artifact_type == "detail" else None,
                 # Platform 1.21: 작성 이후 인용 근거의 정정 · 새 자료 (원문은 그대로 둔다)
                 "evidence_notices": engine.ax.evidence_notices(project_id, artifact_id, created)}
+
+    @app.get("/api/projects/{project_id}/artifacts/{artifact_id}/refinement")
+    async def refinement_history(project_id: str, artifact_id: str, request: Request):
+        from .refine_loop import history
+        if settings.refine_loop != "on":
+            raise HTTPException(404)
+        await artifact_detail(project_id, artifact_id, request)  # same project, visibility, and permission checks
+        hidden = set()
+        if not ctx_of(request).can("view_lead_only_artifacts"):
+            hidden = {aid for aid, meta in ops.artifact_meta(project_id).items() if meta.get("visibility") == "lead_only"}
+        return history(engine.bb, engine.bb.get_artifact(artifact_id), request_user(request.state) or "local",
+                       settings.refine_daily_rounds_per_member, hidden)
 
     # ------------------------------------------------------------ 승인 / 헌장 (Slack 양방향)
     def pending_gate(project_id: str) -> dict[str, Any]:
@@ -1705,6 +1785,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     # ---- 🔒 코어 PR 2: 팀장 전용 사내 기준 자료실 (role == lead AND manage_reference_vault 이중 확인)
     vault = ReferenceVault(settings.db_path, settings.workspace_dir)
     app.state.reference_vault = vault
+    from .claim_routes import install_claim_routes
+    install_claim_routes(app, engine, vault, ensure_visible, ctx_of)
 
     def vault_admin(request: Request) -> UserContext:
         ctx = ctx_of(request)
@@ -2039,9 +2121,14 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     def status_policy(email):
         return {name for name in connect_status.allowed_providers()
-                if name not in ("codex", "gemini_cli", "claude") or engine.workers.prefs.allowed(email, "gemini" if name == "gemini_cli" else name)}
+                if engine.workers.prefs.allowed(email, {"gemini_cli": "gemini", "antigravity": "agy"}.get(name, name))}
 
-    install_connect_routes(app, settings, me_or_403, connect_allowed, rate_limited, engine, need, audit)
+    def file_access(email, pid):
+        user = mcp_user(email)
+        return bool(user and user["active"] and mcp_can_see(user,pid) and user["permissions"].get("view_artifacts")
+                    and (not lead_only_ids(pid) or user["permissions"].get("view_lead_only_artifacts")))
+
+    install_connect_routes(app, settings, me_or_403, connect_allowed, rate_limited, engine, need, audit, (file_access,project_or_404))
     from .idea_room import install_idea_room
     install_idea_room(app, engine=engine, settings=settings, ensure_visible=ensure_visible, project_or_404=project_or_404,
                       identity=identity, rate_limited=rate_limited, audit=audit, spawn=spawn,
@@ -4134,6 +4221,20 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         out.update(await asyncio.to_thread(engine.work_profiles.forget_learning, em))
         return {"ok": True, "deleted": out}
 
+    @app.post("/api/copilot/seen", dependencies=[Depends(rate_limited)])
+    def seen_impression(body: dict[str, Any], request: Request):
+        from .copilot_learning import outcome
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403)
+        outcome(engine.proactive_store, identity(ctx), str(body.get("impression_id") or ""), "seen")
+        return {"ok": True}
+
+    @app.get("/api/admin/copilot/quality", dependencies=[Depends(need("manage_users_permissions"))])
+    def copilot_quality():
+        from .copilot_learning import quality
+        return quality(engine.proactive_store)
+
     @app.post("/api/me/next-actions/feedback")
     async def my_next_action_feedback(body: dict[str, Any], request: Request) -> dict[str, Any]:
         ctx = ctx_of(request)
@@ -4148,6 +4249,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(400, "지원하지 않는 응답입니다.")
         em = identity(ctx)
         pid = str(body.get("project_id") or "")
+        if body.get("impression_id"):
+            from .copilot_learning import outcome as record_outcome
+            record_outcome(engine.proactive_store, em, str(body["impression_id"]), outcome, key)
         if key.startswith("cm:") and em:
             # Platform 4.3.0: 약속 카드 응답. 권한을 다시 확인하고 같은 회차 · 같은 제안일 때만 기록한다
             cid = str(body.get("commitment_id") or "")
@@ -4933,6 +5037,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         top = rel.parts[0] if rel.parts else ""
         if not ctx.active:
             raise HTTPException(403, "비활성화된 계정입니다.")
+        if tuple(p.lower() for p in rel.parts[1:3]) == ("artifacts", "ecad"):
+            raise HTTPException(404)
+        if len(rel.parts) >= 2 and rel.parts[1] == "mcad":
+            raise HTTPException(404)  # CAD files require artifact-level visibility checks
         if top == "_vault":  # 코어 PR 2: 사내 기준 자료실 원본은 정적 경로로 절대 내주지 않는다
             raise HTTPException(404)
         if top == "_shares" and not ctx.can("create_partial_share"):

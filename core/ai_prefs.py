@@ -17,11 +17,13 @@ from .db_utils import connect
 
 # 모델은 공식 CLI 가 받는 별칭만 고른다(빈 값 = 계정 기본값). 새 모델이 나오면 여기만 고친다.
 MODEL_OPTIONS: dict[str, list[dict[str, str]]] = {
+    "agy": [{"id": "", "label": "계정 기본"}],
     "codex": [{"id": "", "label": "기본 (ChatGPT 계정 기본 모델)"}, {"id": "gpt-5.5", "label": "GPT-5.5"}],
     "claude": [{"id": "", "label": "기본 (Claude Code 기본 모델)"}, {"id": "opus", "label": "Opus (가장 강력)"},
                {"id": "sonnet", "label": "Sonnet (균형)"}, {"id": "haiku", "label": "Haiku (빠름)"}],
 }
 EFFORT_OPTIONS: dict[str, list[dict[str, str]]] = {
+    "agy": [{"id": "", "label": "계정 기본"}],
     "codex": [{"id": "", "label": "기본"}, {"id": "low", "label": "낮음 (빠름)"}, {"id": "medium", "label": "보통"},
               {"id": "high", "label": "높음 (꼼꼼함)"}],
     "claude": [{"id": "", "label": "기본"}, {"id": "low", "label": "낮음 (빠름)"}, {"id": "medium", "label": "보통"},
@@ -33,7 +35,7 @@ CODEX_EFFORT_LABELS: dict[str, str] = {
     "xhigh": "매우 높음", "max": "최대 (느림)",
 }
 MAX_CATALOG = 30
-PROVIDERS = ("codex", "claude")
+PROVIDERS = ("codex", "claude", "agy")
 _SAFE = re.compile(r"^[a-z0-9][a-z0-9.\-]{0,40}$")
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}$")
 
@@ -62,6 +64,8 @@ def clean_catalog(models: Any) -> list[dict[str, Any]]:
 
 def options_for(provider: str, catalog: list[dict[str, Any]] | None = None) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     """화면에 보여 줄 모델 · 노력 정도 목록. Codex 는 내 PC 가 보낸 목록이 있으면 그것을, 없으면 고정 목록을 쓴다."""
+    if provider == "agy" and catalog:
+        return MODEL_OPTIONS["agy"] + [m for m in catalog if m["id"].startswith("gemini-")], EFFORT_OPTIONS["agy"]
     if provider != "codex" or not catalog:
         return MODEL_OPTIONS[provider], EFFORT_OPTIONS[provider]
     models: list[dict[str, Any]] = [{"id": "", "label": "기본 (ChatGPT 계정 기본 모델)", "efforts": []}]
@@ -76,7 +80,7 @@ def options_for(provider: str, catalog: list[dict[str, Any]] | None = None) -> t
 
 def valid_choice(provider: str, model: str, effort: str, catalog: list[dict[str, Any]] | None = None) -> tuple[str, str]:
     if provider not in PROVIDERS:
-        raise ValueError("GPT 또는 Claude 만 설정할 수 있습니다.")
+        raise ValueError("지원하지 않는 공급자입니다.")
     model_opts, effort_opts = options_for(provider, catalog)
     chosen = next((o for o in model_opts if o["id"] == model), None)
     efforts = {o["id"] for o in effort_opts}
@@ -123,18 +127,36 @@ class AiPrefs:
             if "models" not in cols:
                 conn.execute("ALTER TABLE connect_device_accounts ADD COLUMN models TEXT NOT NULL DEFAULT ''")
 
-    # ---------------------------------------------------------------- 모델 · 노력 정도
+            if "usage_json" not in cols:
+                conn.execute("ALTER TABLE connect_device_accounts ADD COLUMN usage_json TEXT NOT NULL DEFAULT '[]'")
+            if "installed" not in cols:
+                conn.execute("ALTER TABLE connect_device_accounts ADD COLUMN installed INTEGER")
+            if "order_json" not in {r[1] for r in conn.execute("PRAGMA table_info(ai_priority)")}:
+                conn.execute("ALTER TABLE ai_priority ADD COLUMN order_json TEXT NOT NULL DEFAULT ''")
+
     def priority(self, email):
         with closing(connect(self.db)) as conn:
-            row = conn.execute("SELECT first_provider FROM ai_priority WHERE email=?", (email.lower(),)).fetchone()
-        return ["claude", "codex"] if row and row[0] == "claude" else ["codex", "claude"]
+            row = conn.execute("SELECT first_provider,order_json FROM ai_priority WHERE email=?", (email.lower(),)).fetchone()
+        if not row:
+            return list(PROVIDERS)
+        try:
+            order = json.loads(row[1])
+            if isinstance(order, list) and sorted(order) == sorted(PROVIDERS):
+                return order
+        except (ValueError, TypeError):
+            pass
+        return sorted(PROVIDERS, key=lambda p: p != row[0])
 
-    def set_priority(self, email, first):
-        if first not in ("codex", "claude"):
+    def set_priority(self, email, first, order=None):
+        if first not in PROVIDERS:
             raise ValueError("지원하지 않는 구독입니다.")
+        order = order if order is not None else sorted(self.priority(email), key=lambda p: p != first)
+        if sorted(order) != sorted(PROVIDERS) or order[0] != first:
+            raise ValueError("구독 순서를 확인하세요.")
         with closing(connect(self.db)) as conn, conn:
-            conn.execute("INSERT OR REPLACE INTO ai_priority VALUES (?,?)", (email.lower(), first))
-        return self.priority(email)
+            conn.execute("INSERT OR REPLACE INTO ai_priority(email,first_provider,order_json) VALUES (?,?,?)",
+                         (email.lower(), first, json.dumps(order)))
+        return order
 
     def model(self, email: str, provider: str) -> tuple[str, str]:
         with closing(connect(self.db)) as conn:
@@ -152,7 +174,7 @@ class AiPrefs:
 
     def catalog(self, email: str, provider: str) -> list[dict[str, Any]] | None:
         """내 기기 중 로그인된 채 가장 최근에 모델 목록을 보낸 기기의 목록. 없으면 None(고정 목록 사용)."""
-        if provider != "codex":
+        if provider not in ("codex", "agy"):
             return None
         with closing(connect(self.db)) as conn:
             r = conn.execute("SELECT models FROM connect_device_accounts WHERE email=? AND provider=? AND logged_in=1 "
@@ -194,17 +216,18 @@ class AiPrefs:
                 plan = str(it.get("plan") or "").lower().replace("_", "-")[:32]  # Codex planType 예: self_serve_business_prolite
                 plan = plan if _SAFE.match(plan or "x") else ""
                 method = str(it.get("method") or "").lower()[:32]
-                method = method if _SAFE.match(method or "x") else ""
+                method = method if method == "update_required" or _SAFE.match(method or "x") else ""
                 ver = str(it.get("version") or "")[:40]
                 ver = ver if re.match(r"^[\w .\-()]*$", ver) else ""
                 conn.execute("INSERT OR REPLACE INTO connect_accounts VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                              (email.lower(), provider, int(bool(it.get("installed"))), int(bool(it.get("logged_in"))),
                               account, plan, method, ver, device, hostname, now))
-                catalog = clean_catalog(it.get("models")) if provider == "codex" and it.get("logged_in") else []
+                catalog = clean_catalog(it.get("models")) if provider in ("codex", "agy") and it.get("logged_in") else []
                 conn.execute("INSERT OR REPLACE INTO connect_device_accounts(email, device, provider, logged_in, account, "
-                             "plan, checked_at, models) VALUES (?,?,?,?,?,?,?,?)",
+                             "plan, checked_at, models, usage_json, installed) VALUES (?,?,?,?,?,?,?,?,?,?)",
                              (email.lower(), device, provider, int(bool(it.get("logged_in"))), account, plan, now,
-                              json.dumps(catalog, ensure_ascii=False) if catalog else ""))
+                              json.dumps(catalog, ensure_ascii=False) if catalog else "",
+                              json.dumps(it.get("usage") or []) if it.get("logged_in") else "[]", bool(it.get("installed"))))
 
     def accounts(self, email: str) -> dict[str, dict[str, Any]]:
         with closing(connect(self.db)) as conn:
@@ -225,11 +248,12 @@ class AiPrefs:
     def device_accounts(self, email: str) -> dict[str, dict[str, dict[str, Any]]]:
         """기기 id → 공급자 → 로그인 여부 · 계정 · 요금제 (본인 화면용)."""
         with closing(connect(self.db)) as conn:
-            rows = conn.execute("SELECT device, provider, logged_in, account, plan, checked_at FROM connect_device_accounts "
+            rows = conn.execute("SELECT device, provider, logged_in, account, plan, checked_at, usage_json, installed FROM connect_device_accounts "
                                 "WHERE email=?", ((email or "").lower(),)).fetchall()
         out: dict[str, dict[str, dict[str, Any]]] = {}
         for r in rows:
             out.setdefault(r["device"], {})[r["provider"]] = {
+                "usage": json.loads(r["usage_json"]), "installed": None if r["installed"] is None else bool(r["installed"]),
                 "logged_in": bool(r["logged_in"]), "account": r["account"], "plan": r["plan"], "checked_at": r["checked_at"]}
         return out
 

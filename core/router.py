@@ -175,6 +175,12 @@ class Router:
             ) + "\n</thread_history>")
         if event.attachments:
             parts.append("<attachments>\n" + "\n".join(f"- {p}" for p in event.attachments) + "\n</attachments>")
+        if self.settings.refine_loop == "on":
+            from .verifiers.rules import missing
+            fields = missing(event.message + " " + project.charter.model_dump_json())
+            if fields:
+                parts.append("필수 조건 중 아직 근거가 없으면 역질문하라. 입력 또는 추정 보류 선택지를 제공: "
+                             + ", ".join(fields))
         parts.append(f"<request>\n{event.message}\n</request>")
         return "\n\n".join(parts)
 

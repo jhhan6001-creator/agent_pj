@@ -21,6 +21,8 @@ import asyncio
 import base64
 import contextvars
 import hashlib
+import inspect
+from .families import family, HINT, PERSONAL_ONLY
 import json
 import logging
 import re
@@ -473,7 +475,13 @@ class LLMClient:
             raise LLMError("개인 PC 사용은 대시보드와 함께 실행해야 합니다.")
         if self.connect_run is not None:
             # 1.17.0: 에이전트 작업만 사용자가 직접 누른 「팀 엔진으로 실행」으로 넘길 수 있다
-            reply = await self.connect_run(req.email, job["system"] + "\n\n" + self._job_prompt(job), team_ok=True)
+            requested = HINT.get() or provider
+            # Legacy injected workers predate the family keyword. Never retry a failed paid call.
+            params = inspect.signature(self.connect_run).parameters
+            extra = {"family": requested} if ("family" in params or any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())) else {}
+            reply = await self.connect_run(req.email, job["system"] + "\n\n" + self._job_prompt(job),
+                                           team_ok=not PERSONAL_ONLY.get(), **extra)
             if reply is not None:
                 text, source = reply
                 try:
@@ -483,8 +491,11 @@ class LLMClient:
                     raise LLMError("내 PC AI 답변을 과제 형식으로 읽지 못했습니다. 다시 시도하면 대부분 해결됩니다.") from exc
                 return result, with_estimated_tokens(
                     {"provider": "connect", "model": source, "worker": source, "billed_to": req.email,
+                     **({"fallback_from": requested} if family("connect:" + source) != requested else {}),
                      "input_tokens": 0, "output_tokens": 0},
                     job["system"] + "\n\n" + self._job_prompt(job), text)
+        if PERSONAL_ONLY.get():
+            raise LLMError("검토 가능한 내 PC 구독을 연결하세요. 팀 API로 전환하지 않았습니다.")
         hosted = self.hosted_cli
         if hosted is not None and hosted.available(req.email):
             from .hosted_cli import HostedAuthExpired
@@ -531,6 +542,8 @@ class LLMClient:
             done = await self._via_worker(provider, worker_job)
             if done is not None:
                 return done
+        if PERSONAL_ONLY.get():
+            raise LLMError("개인 구독만 사용하도록 설정된 검토입니다.")
         # v0.8 BYOK 1순위: 요청한 팀원의 개인 키. 실패하면 팀 공용 키로 이어서 (작업이 멈추지 않게)
         route = personal_route(self.credentials, provider, model, self.settings.models)
         if route is not None:
@@ -1348,6 +1361,8 @@ class MockLLMClient:
             line = (m.group(1) if m else user_prompt).strip().splitlines()[0][:160] if user_prompt.strip() else ""
             return s.RuleCandidateLLM(reusable=bool(line), domain="general",  # type: ignore[return-value]
                                       rule_text=f"[MOCK 규칙] {line}" if line else ""), usage
+        if response_schema in (s.CritiqueLLM, s.ResponsesLLM, s.RulingsLLM):
+            return response_schema(), usage
         if response_schema is s.ReviewLLM:
             self._review_calls += 1
             if self._review_calls <= self.reject_first:
