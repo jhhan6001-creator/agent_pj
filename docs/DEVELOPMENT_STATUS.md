@@ -1,5 +1,15 @@
 # RD-AX 개발 현황과 인수인계
 
+## 2026-12-20 KST · Claude Code · 개선 계획안 (문서만, 판본 유지) · 6c88626 기반 · claude/project-thread-plgfld
+
+[개선 계획안](PLAN_3LLM_ENGINE_COPILOT_2026-12-20.md): 개인 구독 LLM 3종(GPT · Claude · Gemini) 연결, AX 코어 엔진 실무화와 다중 LLM 다듬기 루프, 코파일럿 추천 알고리즘 v2. 다른 코딩 에이전트가 이 문서로 구현한다. 제품 코드 · 설정 · 버전 변경 없음.
+
+- 점검 결과: 운영 /health 는 build `ef3d1aa`(Platform 4.2.0 / Engine 4.1.0)를 돌리고 있어 #78~#86 이 운영에 반영되지 않았다(12/18 수동 health check 2회 실패). 코어 PR 2 · 3 모듈(`core/design_ir.py`, `core/circuit_erc.py`, `core/schematic_pdf.py`)은 시험에서만 쓰이고 엔진 · 에이전트에 연결되지 않았다. `core/toolchain_manifest.json`의 ngspice 는 `auto_install: true`인데 내려받기 주소 · 해시가 비어 있다.
+- 계획 범위: Phase 0(운영 반영 복구) → PR-1~PR-10. Gemini 는 Antigravity CLI(`agy`)로 개인 구독 연결(Connect 0.11.0 제안), 생성 → 컴파일 → 결정론 검증 → 다른 계열 검토 → 사람 승인 루프, 실제 회로(KiCad · SKiDL · ngspice) · 기구(CadQuery · STEP/GLB) · PDF 근거 뷰어 · 업무 도구 왕복, 코파일럿 v2(기대 효용 순위, 위치 편향 보정, 톰슨 표집, 푸시 임계값, 오프라인 정책 평가). ADR 032~040 제안.
+- 검사: 문서만 바뀜(pytest · build 해당 없음). 계획의 계산 예(v1 점수, v2 기대 효용 · 푸시 임계값, 표본 크기, OPE 합성 시험)는 Python 으로 계산했다. 참고 논문은 arXiv 29편 · Crossref 11편 기록과 대조했다. 상대 링크 3개 확인, `git diff --check` 통과.
+- 미검증: Antigravity 약관 원문(이 환경에서 접속 차단, 2차 자료 기준), `agy` Windows 실설치 · 로그인, 실모델 점수와 비용, 사용자 PC Connect 0.10.5 반영 여부.
+- 다음 행동: 팀장이 계획 7장 결정 항목 확인 → Phase 0(운영 서버가 production 최신을 받는지 확인 · 복구) → PR-1(Connect 0.11.0 · Gemini 연결)부터 6장 순서대로.
+
 ## Core PR 5 · Claude Code · 2230652 기반 · claude/core-pr5-context-packer
 
 [토큰 예산 맥락 패커 · 실행 캐시 · 2-Strike 차단](adr/031-core-pr5-context-packer.md). 새 `core/context_packer.py`, `agents/registry.py` 프롬프트 조립 교체, `core/engine.py` 2-Strike, `core/llm_clients.py`·`core/telemetry.py` 토큰 출처, `core/benchmark_harness.py` Core 벤치마크. 설정 `CONTEXT_BUDGET_TOKENS`(기본 20000), `EXECUTION_CACHE`, `TWO_STRIKE_BREAKER`. 판본 유지.
