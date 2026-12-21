@@ -21,6 +21,17 @@ internal static class AgyTests {
         }
     }
     public static void Main(string[] args) {
+        Require(SubscriptionUsage.Window("5h", 0.25, 1800000000).remaining == 0.75, "remaining fraction");
+        Require(SubscriptionUsage.Window("weekly", 1.1, null) == null &&
+            SubscriptionUsage.Window("unknown", 0.1, null) == null, "reject invalid usage");
+        var rate = ClaudeUsage.Parse("{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"unifiedWindows\":{" +
+            "\"five_hour\":{\"utilization\":0.25,\"resetsAt\":1800000000},\"seven_day\":{\"utilization\":0.6}}}}");
+        var usage = ClaudeUsage.Windows(rate.rate_limit_info);
+        Require(usage.Length == 2 && usage[0].remaining == 0.75 && Math.Abs(usage[1].remaining - 0.4) < 0.001,
+            "Claude usage windows");
+        ClaudeUsage.Remember("one@example.com", usage);
+        Require(ClaudeUsage.For("two@example.com") == null && ClaudeUsage.For("one@example.com").Length == 2,
+            "usage account isolation");
         Require(Drivers.Get("unknown") == null && Drivers.Get("agy").Family == "gemini", "known providers");
         Require(!new Reply { ax=true, kind="ask", provider="agy" }.CanUseAxConsent(true), "Gemini approval default");
         Require(AgyDriver.Url("visit https://accounts.google.com/oauth?x=1") != null, "Google sign-in");

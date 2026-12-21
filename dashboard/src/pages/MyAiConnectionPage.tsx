@@ -827,8 +827,16 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
     <LayerList layers={connectLayers(provider, device, loggedIn, acct!.checked_at, lastCheck, !!checkJob)} />
     <AccountInfo rows={[
       ["계정", acct!.account ? <span className="mono">{acct!.account}</span> : `${b.plan} 로그인 확인됨`],
-      provider === "agy" ? ["남은 한도", local?.usage?.filter(u => /gemini/i.test(u.group)).map(u =>
-        `${u.window === "5h" ? "5시간" : "주간"} ${Math.round(u.remaining * 100)}% 남음`).join(" · ") || "미확인"] : ["요금제", planText(b.plan, acct!.plan)],
+      ...(provider !== "agy" ? [["요금제", planText(b.plan, acct!.plan)] as [string, ReactNode]] : []),
+      ["남은 한도", local?.usage?.filter(u => provider !== "agy" || /gemini/i.test(u.group)).length ? local.usage.filter(u => provider !== "agy" || /gemini/i.test(u.group)).map(u => {
+        const reset = u.resets_at ? new Date(u.resets_at) : null;
+        const observed = u.observed_at ? new Date(u.observed_at) : null;
+        const valid = (d: Date | null) => d && !Number.isNaN(d.getTime());
+        const expired = valid(reset) && reset!.getTime() <= Date.now();
+        return <div key={u.group + u.window}>{u.window === "5h" ? "5시간" : "주간"} {expired ? "갱신 필요" : `${Math.round(u.remaining * 100)}% 남음`}
+          {valid(reset) && !expired && <span className="text-fg-muted"> · 초기화 {reset!.toLocaleString("ko-KR")}</span>}
+          {valid(observed) && <span className="text-fg-muted"> · 확인 {observed!.toLocaleString("ko-KR")}</span>}</div>;
+      }) : "미확인"],
       ["연결 위치", `내 PC · ${acct!.hostname}`],
     ]} />
     {!acct!.plan && acct!.account && provider === "codex" && <p className="text-xs text-fg-muted">요금제가 보이지 않으면 PC의 Codex를 최신 버전으로 업데이트한 뒤 ‘계정 다시 읽기’를 누르세요.</p>}
