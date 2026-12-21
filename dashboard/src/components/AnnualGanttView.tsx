@@ -74,7 +74,7 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
   const rows = (plan?.rows ?? []).filter((r) => (!filter || r.status === filter) && (!track || r.track_name === track));
   const todayFrac = plan && plan.today.startsWith(String(year)) ? yearFrac(plan.today, year) : null;
   const monthW = mobile ? 84 : 0; // 모바일은 달마다 84px 고정 → 가로 스크롤
-  const nameW = mobile ? 132 : 240;
+  const nameW = mobile ? 132 : 220; // 4.15.0 10.4: 과제 이름 열 220px 고정
 
   const jump = (frac: number) => {
     const el = scroller.current;
@@ -172,7 +172,7 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
             const d0 = fracDate(lo, year), d1 = fracDate(hi, year);
             return <>
               {/* design-lint-disable-next-line L15: 연간 표 안 국소 층(머리 · 이름 칸 · 오늘 선) */}
-              <div className="pointer-events-none absolute inset-y-0 z-[4] border-x border-accent-line bg-brand/10" aria-hidden
+              <div className="pointer-events-none absolute inset-y-0 z-[4] border-x border-accent-line bg-accent-softer/60" aria-hidden
                 style={{ left: `calc(${nameW}px + (100% - ${nameW}px) * ${lo})`, width: `calc((100% - ${nameW}px) * ${hi - lo})` }} />
               <div className="span-drag-tip mono" style={{ position: "fixed", left: Math.min(span.x + 14, window.innerWidth - 240), top: span.y + 16 }} role="status" aria-live="polite">
                 <span className="text-fg-strong">{d0.slice(5).replace("-", "/")} ~ {d1.slice(5).replace("-", "/")}</span>
@@ -213,24 +213,25 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
                 <div className="relative flex-1 group-hover:bg-surface/60">
                   {/* 분기 구분선 */}
                   {[1, 2, 3].map((q) => <div key={q} className="absolute inset-y-0 w-px bg-surface-subtle" style={{ left: `${q * 25}%` }} aria-hidden />)}
-                  <button className="absolute top-1/2 h-4 -translate-y-1/2 text-left" style={{ left: `${span.left}%`, width: `${span.width}%` }}
+                  {/* 4.15.0 10.4: 막대 반경 4 · 높이 16. 진행 accent-soft + accent-line 50%, 완료 surface-press */}
+                  <button className="absolute top-1/2 h-4 -translate-y-1/2 overflow-hidden rounded text-left" style={{ left: `${span.left}%`, width: `${span.width}%` }}
                     onClick={() => setSel(r)} aria-label={`${r.project_name} ${r.start} ~ ${r.end}${r.estimated ? " (종료일 추정)" : ""} · ${STATUS_LABEL[r.status]} · 진행률 ${p}%`}
                     title={`${r.project_name}\n${r.start} ~ ${r.end}${r.estimated ? " (종료일 추정: 시작 후 12주)" : ""}\n${STATUS_LABEL[r.status]} · 진행률 ${p}%`}>
-                    <span className={`absolute inset-0 border ${r.status === "done" ? "border-line-strong" : r.estimated ? "border-dashed border-line-control" : "border-fg-strong"}`} />
-                    <span className={`absolute inset-y-0 left-0 ${r.status === "done" ? "bg-surface-press" : "bg-fg-secondary"}`} style={{ width: `${p}%` }} />
+                    <span className={`absolute inset-0 rounded border ${r.status === "done" ? "border-line bg-surface-press" : r.estimated ? "border-dashed border-accent-line/50 bg-accent-softer" : "border-accent-line/50 bg-accent-softer"}`} />
+                    {r.status !== "done" && <span className="absolute inset-y-0 left-0 bg-accent-soft" style={{ width: `${p}%` }} />}
                   </button>
                   {r.bottlenecks.map((b) => {
                     const bs = barSpan(b.start, b.end, year);
                     if (bs.left >= 100 || (b.end < `${year}-01-01`)) return null;
-                    return <span key={b.id} className={`pointer-events-none absolute top-1/2 h-4 -translate-y-1/2 border ${b.alert === "red" ? "gantt-hatch-red border-danger-icon" : "gantt-hatch-amber border-warn-icon"} ${b.open ? "" : "opacity-50"}`}
+                    return <span key={b.id} className={`pointer-events-none absolute top-1/2 h-4 -translate-y-1/2 rounded border ${b.alert === "red" ? "gantt-hatch-red border-danger-icon" : "gantt-hatch-amber border-warn-icon"} ${b.open ? "" : "opacity-50"}`}
                       style={{ left: `${bs.left}%`, width: `${bs.width}%` }} title={`병목: ${b.title}${plan ? ` · ${bottleneckSpan(b, plan.today)}` : ""}`} aria-hidden />;
                   })}
                   {r.milestones.filter((m) => m.date.startsWith(String(year))).map((m) => (
-                    <span key={m.id || m.date + m.title} className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-fg-strong"
-                      style={{ left: `${yearFrac(m.date, year) * 100}%`, background: m.done ? "transparent" : "#FAFAFA", marginTop: -11 }}
+                    <span key={m.id || m.date + m.title} className={`absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 border ${m.done ? "border-fg-muted" : "border-accent-icon bg-accent-icon"}`}
+                      style={{ left: `${yearFrac(m.date, year) * 100}%`, marginTop: -11 }}
                       title={`◆ ${m.title} (${m.date})${m.done ? " · 완료" : ""}`} aria-hidden />
                   ))}
-                  {todayFrac !== null && <div className="pointer-events-none absolute inset-y-0 w-px bg-brand" style={{ left: `${todayFrac * 100}%` }} aria-hidden />}
+                  {todayFrac !== null && <div className="pointer-events-none absolute inset-y-0 w-px bg-accent-line" style={{ left: `${todayFrac * 100}%` }} aria-hidden />}
                 </div>
               </div>
             );
@@ -243,7 +244,7 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
         <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-6 border border-dashed border-line-control" />종료일 추정</span>
         <span className="inline-flex items-center gap-1.5"><span className="gantt-hatch-amber inline-block h-3 w-6 border border-warn-icon" />병목·지연</span>
         <span className="inline-flex items-center gap-1.5"><span className="gantt-hatch-red inline-block h-3 w-6 border border-danger-icon" />경보</span>
-        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rotate-45 border border-fg-strong bg-[#FAFAFA]" />마일스톤</span>
+        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rotate-45 border border-fg-strong bg-fg-strong" />마일스톤</span>
         <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-px bg-brand" />오늘</span>
       </div>
 

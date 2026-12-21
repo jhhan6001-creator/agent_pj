@@ -49,7 +49,7 @@ export default function StatusBreakdown({ rows, total, loaded, filter, onFilter 
                 onClick={(d: any) => d?.key && onFilter(filter === d.key ? "" : d.key, document.querySelector<HTMLElement>(`[data-status="${d.key}"]`))}>
                 {rows.map((r) => <Cell key={r.key} fill={r.color} fillOpacity={!filter ? 0.6 : filter === r.key ? 0.9 : 0.2}
                   stroke={filter === r.key ? "var(--color-focus)" : "none"} strokeWidth={filter === r.key ? 2 : 0} />)}
-                <LabelList dataKey="count" position="right" offset={8} className="num" fill="#E4E4E7" fontSize={13} />
+                <LabelList dataKey="count" position="right" offset={8} className="num" fill="rgb(var(--c-fg))" fontSize={13} />
               </Bar>
             </BarChart>
           </ResponsiveContainer>

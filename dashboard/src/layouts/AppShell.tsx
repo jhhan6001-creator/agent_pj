@@ -87,7 +87,7 @@ function ProjectRow({ p, active, onClick, hollow = false }: { p: Project; active
   return (
     <button onClick={onClick} title={p.channel_name || p.project_name} aria-current={active ? "page" : undefined}
       className={`group flex w-full items-center gap-2 rounded-lg py-1.5 pl-2.5 pr-2 text-left text-t4-sub transition-colors duration-hover ${
-        active ? "bg-overlay/[0.06] text-fg-strong shadow-[inset_2px_0_0_rgb(var(--c-brand))]" : "text-fg-secondary hover:bg-overlay/[0.035] hover:text-fg-strong"}`}>
+        active ? "bg-surface font-semibold text-fg-strong shadow-raised-pill" : "text-fg-secondary hover:bg-overlay/[0.035] hover:text-fg-strong"}`}>
       <ProjectAiMark p={p} hollow={hollow} />
       <span className="min-w-0 flex-1 truncate">{p.project_name}</span>
       {!!p.bottleneck_count && <BottleneckMark red={p.bottleneck_alert === "red"} title={p.bottleneck_tag} />}

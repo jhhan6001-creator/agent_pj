@@ -7,7 +7,9 @@ import { api, type EvidenceList, type Project, projectLabel } from "../api/clien
 import DesignRules from "../components/DesignRules";
 import ReferenceCases from "../components/ReferenceCases";
 import { EvidenceTable, SOURCE_LABEL } from "../components/Workspace";
-import { Card, Kpi, PageHeader } from "../components/ui";
+import { Card, Led, PageHeader } from "../components/ui";
+import { PageTabs, pageTabPanelProps } from "../components/PageTabs";
+import { SegTabs } from "../components/SegTabs";
 
 type Tab = "docs" | "rules" | "reference";
 const TABS: { id: Tab; label: string; desc: string }[] = [
@@ -29,22 +31,18 @@ export default function ResearchDbPage({ projects, tick, onOpen, toast }: {
   return (
     <div className="space-y-5">
       <PageHeader title="리서치 · 근거 DB" desc={cur.desc} />
-      <div className="flex gap-1 border-b border-line" role="tablist">
-        {TABS.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-            className={`-mb-px border-b-2 px-4 py-2.5 text-base transition ${tab === t.id ? "border-accent-line font-semibold text-fg-strong" : "border-transparent text-fg-muted hover:text-fg"}`}>
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {/* 4.15.0 10.6: 직접 구현 밑줄 탭 → 공통 PageTabs */}
+      <PageTabs label="리서치 · 근거 DB 구역" idBase="rs" value={tab} onChange={setTab} items={TABS.map((t) => ({ id: t.id, label: t.label }))} />
+      <div {...pageTabPanelProps("rs", tab)} className="focus:outline-none">
       {tab === "docs" && <EvidenceTab projects={projects} tick={tick} onOpen={onOpen} />}
       {tab === "rules" && <DesignRules tick={tick} projects={projects} toast={toast} />}
       {tab === "reference" && <ReferenceCases tick={tick} projects={projects} onOpen={onOpen} toast={toast} />}
+      </div>
     </div>
   );
 }
 
-const GRADES = ["", "A", "B", "C"];
+const GRADES = ["", "A", "B", "C"] as const;
 
 function EvidenceTab({ projects, tick, onOpen }: {
   projects: Project[]; tick: number; onOpen: (id: string) => void;
@@ -74,30 +72,31 @@ function EvidenceTab({ projects, tick, onOpen }: {
   };
   return (
     <div className="space-y-5">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label="A등급" value={s.A ?? 0} sub="논문 · 데이터시트 · 규제 문서" />
-        <Kpi label="B등급" value={s.B ?? 0} sub="특허 · App Note · 사내 리포트" />
-        <Kpi label="C등급" value={s.C ?? 0} tone={(s.C ?? 0) > 0 ? "text-warn/90" : "text-fg-strong"} sub="일반 웹 · 추정치, 검토 시 주의" />
-        <Kpi label="출처 미확인" value={s.unverified ?? 0} sub={verified ? "검증 통과만 보는 중" : "목록에 흐리게 표시"} />
+      {/* 4.15.0 10.6: KPI 4칸을 지우고 같은 숫자를 등급 분할 선택의 개수로 */}
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center gap-3">
+          <SegTabs label="근거 등급" value={grade || "all"} onChange={(v) => setGrade(v === "all" ? "" : v)}
+            items={GRADES.map((g) => {
+              const n = g ? s[g] ?? 0 : (s.A ?? 0) + (s.B ?? 0) + (s.C ?? 0);
+              return { id: g || "all", label: g ? `${g}등급` : "전체", badge: <span className="num inline-flex items-center gap-1 text-fg-muted">{g === "C" && n > 0 && <Led tone="warn" />}{n}</span> };
+            })} />
+          <span className="inline-flex items-center gap-1.5 text-sm text-fg-muted">{(s.unverified ?? 0) > 0 && <Led tone="warn" />}출처 미확인 <span className="num">{s.unverified ?? 0}</span></span>
+        </div>
+        <p className="text-t5 text-fg-muted">A등급 논문 · 데이터시트 · 규제 문서 · B등급 특허 · App Note · 사내 리포트 · C등급 일반 웹 · 추정치</p>
       </div>
       <Card>
-        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
-          <select className="input w-60" value={pid} onChange={(e) => setPid(e.target.value)}>
+        <div className="sticky top-0 z-sticky flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-3">
+          <select className="input w-60" value={pid} onChange={(e) => setPid(e.target.value)} aria-label="과제 필터">
             <option value="">전체 과제</option>
             {projects.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
           </select>
-          <div className="flex rounded-md border border-line p-0.5">
-            {GRADES.map((g) => (
-              <button key={g || "all"} onClick={() => setGrade(g)} className={`seg px-2.5 py-1 text-xs ${grade === g ? "seg-on" : ""}`}>{g ? `${g}등급` : "전체 등급"}</button>
-            ))}
-          </div>
-          <select className="input w-36" value={stype} onChange={(e) => setStype(e.target.value)}>
+          <select className="input w-36" value={stype} onChange={(e) => setStype(e.target.value)} aria-label="출처 종류">
             <option value="">모든 출처</option>
             {Object.entries(SOURCE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
           <div className="relative min-w-[220px] flex-1">
-            <Search className="absolute left-2.5 top-2 h-4 w-4 text-fg-muted" />
-            <input className="input pl-8" placeholder="주장 · RQ · 출처 검색" value={qInput}
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
+            <input className="input pl-8" placeholder="주장 · RQ · 출처 검색" value={qInput} aria-label="근거 검색"
               onChange={(e) => setQInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") setQ(qInput.trim()); }}
               onBlur={() => setQ(qInput.trim())} />
           </div>

@@ -14,7 +14,7 @@ export function PcFiles({pid,files}: {pid:string;files: FileInfo[]}) {
     <p className="my-3 text-fg-muted">연결한 PC에서 열고 저장하세요. Connect에서 업로드를 승인하면 원본을 보존한 채 수정본이 추가됩니다.</p>
     {available.map(f=><div key={f.pc_file_id} className="flex items-center justify-between gap-2 py-1">
       <span className="truncate">{f.name}</span>
-      <button className="shrink-0 text-sky-300" onClick={()=>api.openOnPc(pid,f.pc_file_id!).then(r=>setNotice(r.hostname+"에 열기를 요청했습니다.")).catch(fail)}>PC에서 열기</button>
+      <button className="shrink-0 text-accent" onClick={()=>api.openOnPc(pid,f.pc_file_id!).then(r=>setNotice(r.hostname+"에 열기를 요청했습니다.")).catch(fail)}>PC에서 열기</button>
     </div>)}
     <button className="my-3 rounded-lg border border-line px-3 py-1" onClick={()=>api.fileRevisions(pid).then(setRows).catch(fail)}>수정본 비교</button>
     {notice && <p role="status">{notice}</p>}
@@ -35,7 +35,7 @@ export function PcFiles({pid,files}: {pid:string;files: FileInfo[]}) {
         <ul>{r.diff.lab.measurements.map(m=><li key={m.metric}>{m.metric} · {m.value} · {m.verdict}</li>)}</ul>
       </details>}
       {r.diff.candidates?.map((c,i)=><div key={i}>{c.node} · {String(c.before)} → {String(c.after)}{" "}
-        {!r.diff.conflict && can("manage_artifacts") && <button className="text-sky-300" onClick={()=>api.acceptRevision(pid,r.revision,i).then(()=>setNotice("변경을 승인했습니다. 관련 검증을 다시 실행하세요.")).catch(fail)}>변경 승인</button>}
+        {!r.diff.conflict && can("manage_artifacts") && <button className="text-accent" onClick={()=>api.acceptRevision(pid,r.revision,i).then(()=>setNotice("변경을 승인했습니다. 관련 검증을 다시 실행하세요.")).catch(fail)}>변경 승인</button>}
       </div>)}
     </div>)}
   </details>;

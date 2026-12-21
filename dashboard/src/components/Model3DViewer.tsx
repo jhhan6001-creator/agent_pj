@@ -108,7 +108,7 @@ export default function Model3DViewer({ files }: { files: FileInfo[] }) {
       <select className="input max-w-full text-xs" aria-label="기구 모델" value={f.url} onChange={e=>setSelected(e.target.value)}>
         {models.map(m=><option key={m.url} value={m.url}>{m.name}</option>)}
       </select></div>
-    <div ref={mount} className="h-80 overflow-hidden rounded-lg bg-[#0a101c]" aria-label="기구 모델 회전 및 확대" />
+    <div ref={mount} className="h-80 overflow-hidden rounded-lg border border-line bg-surface-sunken" aria-label="기구 모델 회전 및 확대" />
     {error && <p role="status">{error}</p>}
     <div className="flex max-h-28 flex-wrap gap-3 overflow-auto text-sm">
       {parts.map(k=><label key={k}><input type="checkbox" checked={!hidden.includes(k)}

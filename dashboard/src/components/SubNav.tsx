@@ -2,6 +2,7 @@
 //   데스크톱 ≥1024px: 왼쪽 220px 세로 목록(aria-current), 그보다 좁으면 <select> 하나.
 //   세로 목록도 탭과 같은 키보드 규칙(↑/↓ · ←/→ · Home · End)을 쓴다.
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Lock } from "lucide-react";
 
 const WIDE = "(min-width: 1024px)";
 function useWide() {
@@ -17,7 +18,8 @@ function useWide() {
   return wide;
 }
 
-export interface SubNavItem<T extends string> { id: T; label: string; icon?: ReactNode; count?: number }
+// locked: 팀장 전용 구역. 이름 뒤 Lock 14px + sr-only 「팀장 전용」(10.10)
+export interface SubNavItem<T extends string> { id: T; label: string; icon?: ReactNode; count?: number; locked?: boolean }
 
 export function SubNav<T extends string>({ items, value, onChange, label, className = "" }: {
   items: SubNavItem<T>[]; value: T; onChange: (v: T) => void; label: string; className?: string;
@@ -29,7 +31,7 @@ export function SubNav<T extends string>({ items, value, onChange, label, classN
       <label className={`block ${className}`}>
         <span className="sr-only">{label}</span>
         <select className="input w-full" value={value} onChange={(e) => onChange(e.target.value as T)} aria-label={label}>
-          {items.map((it) => <option key={it.id} value={it.id}>{it.label}{it.count ? ` (${it.count})` : ""}</option>)}
+          {items.map((it) => <option key={it.id} value={it.id}>{it.label}{it.locked ? " (팀장 전용)" : ""}{it.count ? ` (${it.count})` : ""}</option>)}
         </select>
       </label>
     );
@@ -58,7 +60,7 @@ export function SubNav<T extends string>({ items, value, onChange, label, classN
               className={`flex min-h-[2.25rem] items-center gap-2 rounded-lg px-3 text-left text-sm transition-colors duration-hover ${
                 on ? "bg-surface font-semibold text-fg-strong shadow-raised-pill" : "text-fg-muted hover:bg-surface-hover hover:text-fg"}`}>
               {it.icon && <span className={on ? "text-accent-icon" : "text-fg-subtle"}>{it.icon}</span>}
-              <span className="min-w-0 flex-1 truncate">{it.label}</span>
+              <span className="min-w-0 flex-1 truncate">{it.label}{it.locked && <><Lock className="ml-1.5 inline h-3.5 w-3.5 align-[-2px] text-fg-subtle" aria-hidden="true" /><span className="sr-only"> 팀장 전용</span></>}</span>
               {!!it.count && <span className="num text-xs text-fg-muted">{it.count}</span>}
             </button>
           );

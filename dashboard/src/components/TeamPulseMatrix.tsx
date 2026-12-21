@@ -16,16 +16,14 @@ export function SourceBadge({ source }: { source?: string }) {
   const s = source || "slack";
   if (s === "slack") {
     return (
-      <span className="inline-flex shrink-0 items-center rounded border border-purple-400/35 bg-purple-500/15 px-1.5 py-0.5 text-meta font-semibold text-purple-200">
+      <span className="tag shrink-0">
         Slack
       </span>
     );
   }
   const label = s === "mobile" ? "모바일" : s === "ai_engine" ? "AI" : "대시보드";
   return (
-    <span className="inline-flex shrink-0 items-center rounded border border-accent-line/35 bg-brand/15 px-1.5 py-0.5 text-meta font-semibold text-accent">
-      {label}
-    </span>
+    <span className="tag shrink-0">{label}</span>
   );
 }
 
@@ -65,7 +63,7 @@ export default function TeamPulseMatrix({ pulse, onMember, limit = 8 }: {
         <span>팀원 활동</span>
         {sc && (
           <span className="text-xs font-normal text-fg-muted">
-            Slack <strong className="num text-purple-200">{sc.slack}</strong> · 대시보드 <strong className="num text-accent">{sc.dashboard}</strong>
+            Slack <strong className="num text-fg-strong">{sc.slack}</strong> · 대시보드 <strong className="num text-fg-strong">{sc.dashboard}</strong>
           </span>
         )}
         <div className="ml-auto flex items-center gap-1" role="group" aria-label="활동 출처 필터">
@@ -79,39 +77,68 @@ export default function TeamPulseMatrix({ pulse, onMember, limit = 8 }: {
               type="button"
               onClick={() => setSrcFilter(k)}
               aria-pressed={srcFilter === k}
-              className={`rounded-md px-2 py-0.5 text-meta font-medium transition-colors ${
-                srcFilter === k
-                  ? "bg-overlay/[0.12] text-fg-strong"
-                  : "text-fg-muted hover:text-fg"
-              }`}
+              className={`press rounded-full px-2.5 py-0.5 text-meta font-medium ${
+                srcFilter === k ? "bg-accent-soft text-accent" : "text-fg-muted hover:text-fg"}`}
             >
               {label}
             </button>
           ))}
         </div>
       </div>
-      <div className="divide-y divide-line">
-        {members.map((m) => (
-          <button key={m.key} onClick={() => onMember?.(m)} className="drow w-full text-left hover:bg-surface" title={clean(m.last_summary)}>
-            <StatusMark shape={MARK[m.status]?.shape ?? "idle"} className={MARK[m.status]?.cls ?? "text-fg-subtle"}
-              live={m.status === "active"} title={MARK[m.status]?.label} />
-            <span className="flex w-36 shrink-0 items-center gap-1.5 text-fg">
-              <span className="truncate">{m.name}</span>
-              {m.discipline && <span className="inline-flex shrink-0 items-center gap-1 text-xs text-fg-muted">
-                <RoleIcon role={m.discipline} size={16} />{DISCIPLINE_LABEL[m.discipline] ?? m.discipline}</span>}
-            </span>
-            <Spark values={m.daily ?? []} days={pulse?.days} />
-            <span className="mono shrink-0 text-meta text-fg-muted max-md:hidden" title="7일간 Slack / 대시보드 활동 건수">
-              S {m.slack_count ?? 0} · 웹 {m.dashboard_count ?? 0}
-            </span>
-            <span className="min-w-0 flex-1 flex items-center gap-1.5 truncate text-xs text-fg-muted">
-              {m.last_at && <SourceBadge source={m.last_source} />}
-              <span className="truncate">{clean(m.last_summary) || "-"}</span>
-            </span>
-            {(m.byok_providers?.length ?? 0) > 0 && <span className="tag shrink-0 max-md:hidden" title="개인 API 키 연결됨">BYOK</span>}
-            <span className="num td-num text-xs w-16 shrink-0 text-fg-muted">{m.last_at ? fmtAgo(m.last_at) : "-"}</span>
-          </button>
-        ))}
+      {/* 4.15.0 10.2 roster: 사람 이름 열 고정, 칸 surface + 1px line 격자, 7일 활동 순차 색 4단계. 0은 빈 칸, 기록 없음은 — */}
+      {members.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[44rem] border-collapse text-sm">
+            <caption className="sr-only">팀원별 최근 7일 활동</caption>
+            <thead>
+              <tr className="text-t5 text-fg-muted">
+                <th scope="col" className="sticky left-0 z-sticky bg-surface px-3 py-2 text-left font-medium">팀원</th>
+                {(pulse?.days ?? []).map((d) => <th key={d} scope="col" className="num w-9 px-0 py-2 text-center font-normal">{d.slice(-2)}</th>)}
+                <th scope="col" className="px-3 py-2 text-left font-medium">최근 활동</th>
+                <th scope="col" className="w-16 px-3 py-2 text-right font-medium">경과</th>
+              </tr>
+            </thead>
+            <tbody>
+              {members.map((m) => {
+                const vals = m.daily ?? [];
+                const max = Math.max(1, ...vals);
+                return (
+                  <tr key={m.key} className="border-t border-line" title={clean(m.last_summary)}>
+                    <th scope="row" className="sticky left-0 z-sticky bg-surface px-3 py-1.5 text-left font-normal">
+                      <button type="button" onClick={() => onMember?.(m)} className="flex w-44 items-center gap-1.5 text-fg hover:underline">
+                        <StatusMark shape={MARK[m.status]?.shape ?? "idle"} className={MARK[m.status]?.cls ?? "text-fg-subtle"}
+                          live={m.status === "active"} title={MARK[m.status]?.label} />
+                        <span className="truncate font-medium">{m.name}</span>
+                        {m.discipline && <span className="inline-flex shrink-0 items-center gap-1 text-xs text-fg-muted">
+                          <RoleIcon role={m.discipline} size={14} />{DISCIPLINE_LABEL[m.discipline] ?? m.discipline}</span>}
+                      </button>
+                    </th>
+                    {(pulse?.days ?? []).map((d, i) => {
+                      const v = vals[i];
+                      const lv = v ? Math.min(4, Math.max(1, Math.ceil((v / max) * 4))) : 0;
+                      return (
+                        <td key={d} className={`h-8 border-l border-line/60 p-0 text-center ${lv ? HEAT[lv] : ""}`} title={`${d} · ${v ?? "기록 없음"}${v !== undefined ? "건" : ""}`}>
+                          {v === undefined ? <span className="text-fg-subtle" aria-label="기록 없음">—</span> : <span className="sr-only">{v}건</span>}
+                        </td>
+                      );
+                    })}
+                    <td className="border-l border-line/60 px-3 py-1.5">
+                      <span className="flex min-w-0 items-center gap-1.5 text-xs text-fg-muted">
+                        {m.last_at && <SourceBadge source={m.last_source} />}
+                        <span className="truncate">{clean(m.last_summary) || "-"}</span>
+                        <span className="num ml-auto shrink-0 max-md:hidden" title="7일간 Slack / 대시보드 활동 건수">S {m.slack_count ?? 0} · 웹 {m.dashboard_count ?? 0}</span>
+                        {(m.byok_providers?.length ?? 0) > 0 && <span className="tag shrink-0 max-md:hidden" title="개인 API 키 연결됨">BYOK</span>}
+                      </span>
+                    </td>
+                    <td className="num px-3 py-1.5 text-right text-xs text-fg-muted">{m.last_at ? fmtAgo(m.last_at) : "-"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div>
         {!members.length && (pulse ? <div className="px-4 py-6 text-center text-sm text-fg-muted"><div className="mb-3"><EmptyTeamActivity /></div>선택한 출처의 활동 기록이 없습니다.</div>
           : <SkeletonRows rows={4} cols={[6, 2.6, 16, 3]} />)}
       </div>

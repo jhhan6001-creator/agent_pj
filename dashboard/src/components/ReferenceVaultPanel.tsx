@@ -1,4 +1,4 @@
-// 코어 PR 2: 사내 기준 자료실 (🔒 팀장 전용)
+// 코어 PR 2: 사내 기준 자료실 (팀장 전용)
 // 4개 범주 카드(IAR 기준 ZIP · 회로 모음 · 실험 템플릿 · PPT 템플릿) · 업로드 · 공개 범위(팀원 읽기 전용) · 철회
 // 업로드 파일은 로컬에서만 구조를 추출하며 외부 AI 로 보내지 않는다. 초기 상태는 비어 있다.
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -108,7 +108,7 @@ function CategoryCard({ cat, toast, reload, onOpen, onToggle, onRevoke }: {
               </button>
               <span className="text-fg-subtle">rev {it.current_rev}</span>
               {it.visibility === "team_readonly" &&
-                <span className="rounded bg-sky-500/15 px-1 text-sky-300">팀원 읽기 전용</span>}
+                <span className="chip" data-tone="neutral">팀원 읽기 전용</span>}
               {it.extraction_status !== "extracted" &&
                 <span className="rounded bg-warn-led/15 px-1 text-warn">추출 {it.extraction_status}</span>}
               <span className="ml-auto flex items-center gap-1.5">

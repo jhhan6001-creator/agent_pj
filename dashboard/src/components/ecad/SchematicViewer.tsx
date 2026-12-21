@@ -42,7 +42,7 @@ export function SchematicViewer({ projectId, tick }: { projectId: string; tick: 
         value={current.artifact_id} onChange={e => setChosen(e.target.value)}>
         {versions.map(a => <option key={a.artifact_id} value={a.artifact_id}>HW v{a.version} · {a.status}</option>)}
       </select>
-      {info.files?.includes("board.zip") && <a href={url("board.zip")} className="rounded-lg border border-line px-3 py-2 text-sky-300">
+      {info.files?.includes("board.zip") && <a href={url("board.zip")} className="rounded-lg border border-line px-3 py-2 text-accent">
         {info.files.includes("board.kicad_sch") ? "KiCad 프로젝트 받기" : "회로 자료 받기"} · ZIP
       </a>}
     </div>

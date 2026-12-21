@@ -106,8 +106,8 @@ export function BriefView({ brief, tracks, changed = [] }: { brief: Brief; track
                 <div className="break-keep text-fg sm:truncate" title={w.deliverable}>
                   {w.name} {w.discipline && <span className="text-fg-muted">· {w.discipline}</span>}
                 </div>
-                <div className="relative h-4 rounded-full bg-surface-subtle sm:rounded-sm">
-                  <div className="absolute top-0 h-4 rounded-full bg-brand/60 sm:rounded-sm sm:bg-fg-subtle/70"
+                <div className="relative h-4 rounded-full bg-surface-subtle sm:rounded">
+                  <div className="absolute top-0 h-4 rounded-full bg-brand/60 sm:rounded sm:bg-fg-subtle/70"
                     style={{ left: `${((start - 1) / weeks) * 100}%`, width: `${(dur / weeks) * 100}%` }} />
                   <span className="num absolute right-1.5 top-0 text-meta leading-4 text-fg-secondary">W{start}–{start + dur - 1}</span>
                 </div>
@@ -173,6 +173,9 @@ function RevisionMark({ e, onDecide }: { e: Evidence; onDecide?: (revisionId: st
   );
 }
 
+const unverifiedOf = (e: { superseded_by?: unknown; verified_by_sub_verifier?: unknown; revision?: { status?: string } | null }) =>
+  !e.superseded_by && !e.verified_by_sub_verifier && e.revision?.status !== "pending";
+
 export function EvidenceTable({ items, showProject = false, onOpenProject, onDecide }: {
   items: Evidence[]; showProject?: boolean; onOpenProject?: (id: string) => void;
   onDecide?: (revisionId: string, d: "correction" | "separate") => void;
@@ -193,7 +196,8 @@ export function EvidenceTable({ items, showProject = false, onOpenProject, onDec
         </thead>
         <tbody className="divide-y divide-line">
           {items.map((e) => (
-            <tr key={e.id} data-hl={e.id} className={e.superseded_by ? "opacity-50" : e.verified_by_sub_verifier || e.revision?.status === "pending" ? "" : "opacity-60"}>
+            // 4.15.0 10.6 ledger-room: 출처 미확인은 투명도 대신 warn 칩 + fg-secondary 글자
+            <tr key={e.id} data-hl={e.id} className={e.superseded_by ? "text-fg-subtle line-through decoration-line-strong" : ""}>
               <td className="td" data-label="등급"><GradeMark grade={e.evidence_grade} /></td>
               {showProject && (
                 <td className="td max-w-[160px] truncate text-xs text-fg-muted" data-label="과제">
@@ -203,12 +207,13 @@ export function EvidenceTable({ items, showProject = false, onOpenProject, onDec
                 </td>
               )}
               <td className="td max-w-[180px] text-xs text-fg-muted" data-label="RQ">{e.rq_topic}</td>
-              <td className="td readable min-w-[280px] text-sm" data-label="주장">
+              <td className={`td readable min-w-[280px] text-sm ${unverifiedOf(e) ? "text-fg-secondary" : "font-medium text-fg-strong"}`} data-label="주장">
+                {unverifiedOf(e) && <span className="chip mr-1.5 align-middle" data-tone="warn">출처 미확인</span>}
                 {e.claim_summary}
                 {e.verifier_note && <div className="mt-0.5 text-xs text-warn/80">{e.verifier_note}</div>}
                 <RevisionMark e={e} onDecide={onDecide} />
               </td>
-              <td className={`td num whitespace-nowrap text-sm ${e.quantitative_data?.trim() ? "text-fg-secondary" : "text-fg-subtle"}`} data-label="정량 값">{e.quantitative_data?.trim() ? e.quantitative_data : <span title="측정값이 기록되지 않았습니다(0과 다름)">{UNMEASURED}</span>}</td>
+              <td className={`td num whitespace-nowrap text-right text-sm ${e.quantitative_data?.trim() ? "text-fg-secondary" : "text-fg-subtle"}`} data-label="정량 값">{e.quantitative_data?.trim() ? e.quantitative_data : <span title="측정값이 기록되지 않았습니다(0과 다름)">{UNMEASURED}</span>}</td>
               <td className="td max-w-[260px] text-xs text-fg-muted" data-label="출처">
                 <div className="text-xs text-fg-muted">{SOURCE_LABEL[e.source_type] ?? e.source_type}{e.sub_agent ? ` · ${SUB_LABEL[e.sub_agent] ?? e.sub_agent}` : ""}</div>
                 <div className="truncate"><SourceRef e={e} /></div>

@@ -53,5 +53,5 @@ def test_draft_request_flow():
 def test_pipeline_error_detail():
     flow = read("pages/LivePipeline.tsx")
     assert "node-changed" in flow and "prevStatus" in flow  # 바뀐 노드만, 같은 상태 반복은 재생하지 않음
-    assert 'stroke: "#01B2BA", strokeWidth: 2.5' in flow  # 고른 단계의 연결선
+    assert 'stroke: "var(--chart-team)", strokeWidth: 2' in flow  # 고른 단계의 연결선(4.15.0 T-21, 9.14)
     assert "<AdaptiveInspector" in flow and 'openedFrom.current === "list"' in flow

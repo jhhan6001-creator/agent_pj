@@ -1,8 +1,10 @@
 import { EmptyAiDisconnected, EmptyOffline } from "../components/EmptyArt";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, Check, ClipboardCopy, Cpu, Download, ExternalLink, Loader2, Lock, RefreshCw, Sparkles } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, ChevronUp, ClipboardCopy, GripVertical, Cpu, Download, ExternalLink, Loader2, Lock, RefreshCw, Sparkles } from "lucide-react";
 import { api, fmtAgo, type AiAuthSession, type AiConnection, type ConnectStatus, type CliProfile, type HostedEngine, type MyWorker } from "../api/client";
 import { copyText } from "../components/ExternalWorkBar";
+import { PageTabs, pageTabPanelProps } from "../components/PageTabs";
+import { SubNav } from "../components/SubNav";
 import { PageHeader, SectionHead } from "../components/ui";
 import { McpConnect, PersonalKeys } from "./MyModelSettings";
 import { ProviderMark } from "../components/ProviderMark";
@@ -28,8 +30,8 @@ export function useMyWorker(poll = 15000) {
 function CopyLine({ text, label, toast, big = false }: { text: string; label: string; toast: Toast; big?: boolean }) {
   const [done, setDone] = useState(false);
   return (
-    <div className="flex items-center gap-2 border border-line bg-canvas px-3 py-2">
-      <code className={`mono min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-fg-strong ${big ? "text-xl font-semibold" : ""}`}>{text}</code>
+    <div className="flex items-center gap-2 rounded-lg bg-surface-sunken px-3 py-2">
+      <code className={`mono min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-fg-strong ${big ? "text-[20px] font-semibold leading-8" : ""}`}>{text}</code>
       <button className="btn-ghost touch shrink-0 px-2 py-1 text-xs"
         onClick={async () => { if (await copyText(text)) { setDone(true); toast(`${label} 복사했습니다.`, "ok"); window.setTimeout(() => setDone(false), 1500); } }}>
         {done ? <Check className="h-3.5 w-3.5" /> : <ClipboardCopy className="h-3.5 w-3.5" />}복사
@@ -109,7 +111,7 @@ type HostedLogin = ReturnType<typeof useHostedLogin>;
 /** 로그인 진행 단계 (①②③). 단계마다 한 줄 · 한 동작만 둔다. */
 function HostedSteps({ h, toast }: { h: HostedLogin; toast: Toast }) {
   const sess = h.sess!;
-  const Num = ({ n }: { n: number }) => <span className="mono mr-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line-strong text-xs text-fg-secondary">{n}</span>;
+  const Num = ({ n }: { n: number }) => <span className="num mr-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-xs font-semibold text-fg-secondary">{n}</span>;
   return (
     <div className="space-y-3 rounded-md border border-line-strong bg-canvas p-4">
       {sess.flow === "device_poll" ? (
@@ -228,18 +230,15 @@ export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
       <PageHeader padded title="내 AI 연결"
         desc="개인 AI 구독(ChatGPT · Claude · Gemini)을 내 PC로 연결합니다. 회사 메일 · 서명 · 주소록은 「내 설정」에서 미리 연결합니다."
         right={<button className="btn-ghost" onClick={() => setRevision(v => v + 1)}><RefreshCw className="h-4 w-4" />새로고침</button>} />
-      <nav className="ai-tabs flex overflow-x-auto border-b border-line bg-surface px-4 max-md:px-2" role="tablist" aria-label="내 AI 연결 메뉴">
-        {TABS.map(([id, title, sub]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-            className={`touch shrink-0 border-b-2 px-4 py-3 text-left transition-colors ${tab === id ? "border-accent-line text-fg-strong" : "border-transparent text-fg-muted hover:text-fg"}`}>
-            <div className="text-base font-semibold">{title}</div>
-            <div className="text-xs text-fg-subtle max-md:hidden">{sub}</div>
-          </button>
-        ))}
-      </nav>
-      {tab === "subs" && <SubscriptionHub toast={toast} revision={revision} onChanged={() => setRevision((v) => v + 1)} onOpenPc={() => setTab("pc")} onOpenAdv={() => setTab("adv")} />}
-      {tab === "pc" && <ConnectPanel toast={toast} revision={revision} />}
-      {tab === "adv" && <AdvancedSettings toast={toast} revision={revision} />}
+      {/* 4.15.0 10.8: 한 줄 페이지 탭. 탭 설명은 각 탭 내용의 첫 줄로 */}
+      <PageTabs label="내 AI 연결 메뉴" idBase="ai" value={tab} onChange={setTab} className="px-6 max-md:px-3"
+        items={TABS.map(([id, title]) => ({ id, label: title }))} />
+      <div {...pageTabPanelProps("ai", tab)} className="focus:outline-none">
+        <p className="px-6 pt-4 text-t5 text-fg-muted max-md:px-3">{TABS.find(([id]) => id === tab)?.[2]}</p>
+        {tab === "subs" && <SubscriptionHub toast={toast} revision={revision} onChanged={() => setRevision((v) => v + 1)} onOpenPc={() => setTab("pc")} onOpenAdv={() => setTab("adv")} />}
+        {tab === "pc" && <ConnectPanel toast={toast} revision={revision} />}
+        {tab === "adv" && <AdvancedSettings toast={toast} revision={revision} />}
+      </div>
     </div>
   );
 }
@@ -267,27 +266,23 @@ function AdvancedSettings({ toast, revision }: { toast: Toast; revision: number 
 
   return (
     <>
-      <div className="grid grid-cols-1 border-y border-line md:grid-cols-3" role="tablist" aria-label="고급 설정">
-        {TABS.map(([id, title, sub]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-            className={`touch border-b border-line px-5 py-3 text-left transition-colors md:border-b-0 md:border-r md:last:border-r-0 ${
-              tab === id ? "bg-surface shadow-[inset_0_-2px_0_#01B2BA]" : "hover:bg-surface"}`}>
-            <div className={`text-sm font-semibold ${tab === id ? "text-fg-strong" : "text-fg-secondary"}`}>{title}</div>
-            <div className="text-xs text-fg-muted">{sub}</div>
-          </button>
-        ))}
-      </div>
+      {/* 4.15.0 10.8: 탭 안의 탭 대신 왼쪽 구역 목록(좁으면 선택 상자) */}
+      <div className="flex gap-6 px-6 pt-4 max-lg:flex-col max-md:px-3">
+      <SubNav label="고급 설정" value={tab} onChange={setTab} items={TABS.map(([id, title]) => ({ id, label: title }))} />
+      <div className="min-w-0 flex-1">
+      <p className="mb-2 text-t5 text-fg-muted">{TABS.find(([id]) => id === tab)?.[2]}</p>
       {tab === "keys" && <PersonalKeys toast={toast} />}
       {tab === "mcp" && <McpConnect toast={toast} />}
       {tab === "hosted" && <>
       {expired.length > 0 && (
-        <div className="flex items-start gap-2 border-b border-line bg-warn-tint/40 px-6 py-3 text-sm text-warn">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          구독 로그인이 만료되었습니다. 일부 요청은 백업 키로 처리될 수 있습니다. 다시 연결해 주세요. ({expired.map((p) => ENGINE_SHORT[p.engine]).join(" · ")})
+        <div className="mb-3 flex items-start gap-2 rounded-lg bg-warn-tint px-4 py-3 text-sm text-warn">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn-icon" />
+          <span className="min-w-0 flex-1">구독 로그인이 만료되었습니다. 일부 요청은 백업 키로 처리될 수 있습니다. ({expired.map((p) => ENGINE_SHORT[p.engine]).join(" · ")})</span>
+          <button type="button" className="btn-ghost h-8 shrink-0 px-3 text-sm" onClick={() => document.getElementById("hosted-engines")?.scrollIntoView({ block: "start" })}>다시 연결</button>
         </div>
       )}
 
-      <section className="border-b border-line">
+      <section id="hosted-engines" className="border-b border-line">
         <SectionHead icon={<Sparkles className="h-4 w-4 text-fg-muted" />} title="서버에서 내 구독 쓰기 · PC를 선택하지 않은 경우"
           desc="이전 방식입니다. 기본 연결은 ‘구독 연결’ 탭의 내 PC 연결입니다. PC를 사용하지 않을 때만 서버가 내 ChatGPT · Gemini 로그인으로 요청을 처리합니다. 로그인 정보는 팀원별로 따로 보관하고 [연결 해제]하면 바로 지웁니다. Claude 는 약관상 서버 로그인을 하지 않습니다." />
         <div className="grid grid-cols-1 border-b border-line md:grid-cols-2">
@@ -314,6 +309,8 @@ function AdvancedSettings({ toast, revision }: { toast: Toast; revision: number 
       </section>
       <LegacyWorkerPanel toast={toast} />
       </>}
+      </div>
+      </div>
     </>
   );
 }
@@ -475,7 +472,7 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
               : `PC 트레이 아이콘 메뉴에서 ‘업데이트 확인’을 누르면 v${data.version}으로 자동 업데이트됩니다.`}</p>}
           {data.route === d.id && <p className="text-xs text-fg-muted">자동 실행 설정은 구독 연결에서 변경할 수 있습니다. 연결이 끊겨도 API로 자동 전환하지 않습니다.</p>}
           {d.job ? <div className="space-y-2 rounded-md border border-line p-3">
-            <p className="inline-flex items-center gap-2 text-sky-300"><ProviderMark provider={d.job.provider} size={16} />{jobTitle(d.job)} · {d.job.check && d.job.state === "complete" ? "PC에서 답변을 받았습니다." : (d.job.kind === "login" || d.job.kind === "status") && d.job.state === "complete" ? "PC에서 계정을 보고했습니다." : jobLabel[d.job.state]}</p>
+            <p className="inline-flex items-center gap-2 text-run"><ProviderMark provider={d.job.provider} size={16} />{jobTitle(d.job)} · {d.job.check && d.job.state === "complete" ? "PC에서 답변을 받았습니다." : (d.job.kind === "login" || d.job.kind === "status") && d.job.state === "complete" ? "PC에서 계정을 보고했습니다." : jobLabel[d.job.state]}</p>
             {!d.job.kind || d.job.kind === "ask" || d.job.kind === "check" ? <p className="whitespace-pre-wrap break-words">{d.job.prompt}</p> : null}
             {d.job.answer && <div className="whitespace-pre-wrap break-words border-t border-line pt-3">{d.job.answer}</div>}
             {d.job.state !== "running" && (!d.job.ax || d.job.state === "pending") && <button className="btn-ghost" disabled={busy}
@@ -608,14 +605,10 @@ function ModelPicker({ provider, pc, toast, onSaved }: { provider: "codex" | "cl
 
 type Pill = "done" | "busy" | "warn" | "off";
 function StatePill({ s, children }: { s: Pill; children: ReactNode }) {
-  const cls = {
-    done: "border-ok-icon/50 bg-ok-led/10 text-ok",
-    busy: "border-sky-400/40 bg-sky-400/10 text-sky-300",
-    warn: "border-warn-icon/40 bg-warn-led/10 text-warn",
-    off: "border-line-strong text-fg-muted",
-  }[s];
+  // 4.15.0 10.8: 상태 칩(연결됨 ok · 확인 필요 warn · 진행 run · 미연결 neutral)
+  const tone = { done: "ok", busy: "run", warn: "warn", off: "neutral" }[s];
   const shape = { done: "ok", busy: "run", warn: "warn", off: "idle" }[s] as "ok" | "run" | "warn" | "idle";
-  return <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium ${cls}`}><StatusMark shape={shape} live={s === "busy"} />{children}</span>;
+  return <span className="chip shrink-0" data-tone={tone}><StatusMark shape={shape} live={s === "busy"} />{children}</span>;
 }
 
 /** 연결 완료 후 계정 정보 표. 값이 없으면 줄을 숨긴다. */
@@ -662,8 +655,8 @@ const BRAND: Record<Provider, { title: string; label: string; plan: string; sub:
 };
 const ago = (sec: number) => fmtAgo(new Date(sec * 1000).toISOString());
 const Num = ({ n, done = false }: { n: number | string; done?: boolean }) => (
-  <span className={`mono mr-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs ${done ? "border-ok-icon/60 text-ok" : "border-line-strong text-fg-secondary"}`}>
-    {done ? <Check className="h-3.5 w-3.5" /> : n}</span>
+  <span className={`num mr-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${done ? "bg-accent-solid text-fg-on-accent" : "bg-surface-sunken text-fg-secondary"}`}>
+    {done ? <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> : n}</span>
 );
 
 /** Platform 1.10.0: 구독 연결에 쓸 내 PC. 최신 Connect 를 실행 중인 온라인 PC 만 고른다(사용 PC → 계정 PC → 첫 PC). */
@@ -800,7 +793,7 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
   const stopUse = () => {
     if (!window.confirm(pc?.route === AUTO_ROUTE
       ? `내 기기 자동 배정을 끄고 AX 작업에 내 PC를 쓰지 않을까요? 각 PC의 ${b.cli} 로그인은 그대로 남습니다.`
-      : `이 PC를 AX 작업에 쓰지 않을까요? PC의 ${b.cli} 로그인은 그대로 남습니다. 모든 구독에서 이 PC 사용이 꺼집니다.`)) return;
+      : `이 PC에서 AX 작업이 멈춥니다. 모든 구독에서 이 PC 사용이 꺼지고, PC의 ${b.cli} 로그인은 그대로 남습니다. 계속할까요?`)) return;
     act("off", () => api.routeConnect(""));
   };
 
@@ -816,14 +809,14 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
   if (!pc) body = <p className="text-sm text-fg-muted">불러오는 중…</p>;
   else if (!allowed) body = <p className="text-sm text-warn">관리자가 {b.label} 개인 구독 사용을 제한했습니다. 관리자에게 요청하세요.</p>;
   else if (!device) body = <p className="flex items-center gap-2 text-sm text-fg-muted"><Lock className="h-4 w-4" />① 내 PC 연결을 먼저 마치면 이 단계가 열립니다.</p>;
-  else if (installing) body = <div role="status" className="space-y-2 text-sm text-sky-200">
+  else if (installing) body = <div role="status" className="space-y-2 text-sm text-run">
     <p>{device.hostname}의 Connect에서 {b.cli} 설치를 승인하세요. 설치 후 로그인이 시작됩니다.</p>
     {job.state === "pending" && <button className="btn-ghost" onClick={() => act("cancel", () => api.clearConnect(device.id, job.id))}>취소</button>}
   </div>;
   else if (loginWaiting) body = <LoginSteps key={job!.id} provider={provider} device={device} job={job!} toast={toast} reload={reload}
     onCancel={() => act("cancel", () => api.clearConnect(device.id, job!.id))} />;
   else if (loggedIn) body = <>
-    {checkJob && <p className="flex items-center gap-2 rounded-md border border-sky-400/30 px-4 py-3 text-sm text-sky-200">
+    {checkJob && <p className="flex items-center gap-2 rounded-md border border-run-icon/30 bg-run-tint px-4 py-3 text-sm text-run">
       <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />{checkJob.auto
         ? `로그인을 확인했습니다. ${device.hostname}에서 짧은 확인 질문으로 응답을 확인하는 중입니다.`
         : checkJob.state === "pending" ? "PC의 RD-AX Connect 창에서 ‘확인 실행’을 눌러 승인하세요." : "PC에서 답변을 기다리는 중입니다."}</p>}
@@ -958,13 +951,16 @@ function SubscriptionHub({ toast, revision, onChanged, onOpenPc, onOpenAdv }: { 
   const { data: pc, error, refresh } = useConnectStatus(revision);
   const reload = () => { load(); refresh(); };
   void onChanged;
-  const ready = !!readyDevice(pc);
+  const readyPc = readyDevice(pc);
+  const ready = !!readyPc;
   const [sorting, setSorting] = useState(false);
   const order: Provider[] = pc?.priority ?? ["codex", "claude", "agy"];
   const swap = async (from: number, to: number) => {
     if (sorting || !pc || from < 0 || from === to) return;
     const next = [...order];
     next.splice(to, 0, ...next.splice(from, 1));
+    // 10.8 「Preview people affected」: 바꾸기 전에 바뀌는 실행 순서를 보인다
+    if (!window.confirm(`다음 PC 요청부터 ${next.map((p, k) => `${k + 1}순위 ${BRAND[p].label}`).join(" · ")} 순서로 실행됩니다. 바꿀까요?`)) return;
     setSorting(true);
     try { await api.setPriority(next[0], next); await refresh(); toast("다음 PC 요청부터 적용합니다.", "ok"); }
     catch (e: any) { toast(e.message, "err"); } finally { setSorting(false); }
@@ -980,6 +976,12 @@ function SubscriptionHub({ toast, revision, onChanged, onOpenPc, onOpenAdv }: { 
         <p className="mt-1 text-sm text-fg-muted">① 내 PC를 연결한 뒤 ② 구독을 연결합니다. 로그인이 끝나면 응답 확인까지 자동으로 진행되고, 이후 내 요청은 팀 API 키 대신 내 구독으로 처리됩니다.</p>
         <ConsentNotice />
       </div>
+      {/* 4.15.0 10.8: 지금 실제로 쓰이는 값 한 줄 */}
+      <p className="rounded-lg bg-surface-sunken px-4 py-3 text-sm text-fg" aria-live="polite">
+        {readyPc
+          ? <>AX 작업은 지금 <b className="font-semibold text-fg-strong">{BRAND[order[0]].label}</b> · 내 PC({readyPc.hostname})로 실행됩니다{order[1] && <span className="text-fg-muted"> · 다음: {BRAND[order[1]].label}</span>}</>
+          : <>지금 응답할 수 있는 내 PC가 없습니다. 내 PC를 연결하거나 켜면 실제 실행 경로가 여기에 표시됩니다.</>}
+      </p>
       <PcStep pc={pc} error={error} toast={toast} reload={reload} onOpenPc={onOpenPc} />
       <div className={ready ? "" : "opacity-70"}>
         <div className="mb-3 flex items-center"><Num n={2} /><h3 className="text-lg font-bold text-fg-strong">구독 연결</h3>
@@ -988,10 +990,17 @@ function SubscriptionHub({ toast, revision, onChanged, onOpenPc, onOpenAdv }: { 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
           {order.map((provider, i) => <div key={provider} className="min-w-0 space-y-2"
             onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void swap(order.indexOf(e.dataTransfer.getData("application/x-rdax") as Provider), i); }}>
-            <button className="btn-ghost w-full cursor-grab justify-between" draggable disabled={!pc || sorting}
-              onDragStart={e => e.dataTransfer.setData("application/x-rdax", provider)} onClick={() => swap(i, i ? 0 : 1)}>
-              <span>⠿ {i+1}순위 · {BRAND[provider].label}</span><span>{i ? "↑ 1순위로" : "↓ 2순위로"}</span>
-            </button>
+            {/* 4.15.0 10.8: 순위 칩 + 위 · 아래 단추. 끌기 손잡이는 정밀 포인터에서만 */}
+            <div className="flex items-center gap-2">
+              <span draggable={!!pc && !sorting} onDragStart={e => e.dataTransfer.setData("application/x-rdax", provider)}
+                className="cursor-grab text-fg-subtle [@media(pointer:coarse)]:hidden" aria-hidden="true"><GripVertical className="h-4 w-4" /></span>
+              <span className="chip" data-tone={i === 0 ? "accent" : undefined}>{i + 1}순위</span>
+              <span className="text-t5 text-fg-muted">{BRAND[provider].label}</span>
+              <span className="ml-auto flex gap-1">
+                <button type="button" className="btn-ghost touch h-8 w-8 p-0" disabled={!pc || sorting || i === 0} onClick={() => swap(i, i - 1)} aria-label={`${BRAND[provider].label} 순위 올리기`}><ChevronUp className="h-4 w-4" /></button>
+                <button type="button" className="btn-ghost touch h-8 w-8 p-0" disabled={!pc || sorting || i === order.length - 1} onClick={() => swap(i, i + 1)} aria-label={`${BRAND[provider].label} 순위 내리기`}><ChevronDown className="h-4 w-4" /></button>
+              </span>
+            </div>
             <ProviderCard provider={provider} pc={pc} toast={toast} reload={reload} legacy={provider === "codex" ? legacy : undefined} />
           </div>)}
         </div>

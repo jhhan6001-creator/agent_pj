@@ -53,7 +53,7 @@ export default function AiQuickSheet({ onOpenFull, compact = false, connected = 
       <button onClick={() => setOpen(true)} aria-label={`내 AI 연결: ${view.label}`}
         className={compact
           ? "inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-overlay/[0.05] px-2.5 text-xs text-fg press active:bg-overlay/[0.1]"
-          : "touch flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-line-strong px-2 text-xs text-fg active:bg-surface-press"}>
+          : "touch flex h-8 shrink-0 items-center gap-1.5 rounded border border-line-strong px-2 text-xs text-fg active:bg-surface-press"}>
         {compact && (
           <span className="led" data-tone={connected ? "ok" : "warn"}
             title={connected ? "실시간 연결됨" : "재연결 중"} />

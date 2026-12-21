@@ -36,7 +36,6 @@
   --scrollbar-thumb: var(--c-line-strong);
   --scrollbar-thumb-hover: var(--c-line-control);
   --skel-bg: var(--c-surface-sunken);
-  --rf-dot: transparent;            /* 흐름도 점 격자 끔(9.14) */
 }
 
 /* ── 글자 선택 · 단추 상태(9.1 · 9.17) ─────────────────────────────────────── */

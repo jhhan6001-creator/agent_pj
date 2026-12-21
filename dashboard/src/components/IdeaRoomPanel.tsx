@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArrowDown, ChevronDown, ChevronRight, FileText, ImageIcon, Paperclip, RefreshCw, Send, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowDown, Check, ChevronDown, ChevronRight, FileText, ImageIcon, Paperclip, RefreshCw, Send, Sparkles, Trash2, X } from "lucide-react";
 import { revealElement } from "../lib/motion";
 import { Disclosure } from "./motion";
 import { api, fmtAgo, type BusEvent, type IdeaDraft, type IdeaNote, type IdeaRoom } from "../api/client";
@@ -21,7 +21,8 @@ import { Card } from "./ui";
 import AiWorking from "./AiWorking";
 import PhotoLightbox from "./PhotoLightbox";
 import { PersonalGlyph, providerName } from "./AiSignals";
-import { buildIdeaTimeline, stamp as tlStamp, type TimelineEntry } from "../lib/ideaTimeline";
+import { buildIdeaTimeline, lineDiff, stamp as tlStamp, type TimelineEntry } from "../lib/ideaTimeline";
+import { SegTabs } from "./SegTabs";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 const stamp = (iso: string) => new Date(iso).toLocaleString("ko-KR", {
@@ -52,7 +53,8 @@ export function ideaStage(room: Pick<IdeaRoom, "notes" | "drafts"> | null): { no
 // 1.23.0: 아이디어 발전 과정 — 서버에 남은 시각으로만 만든 시간순 팀 기록.
 //  새로 생긴 항목만 잠깐 강조하고, 화면을 강제로 움직이지 않는다. 기본은 최근 6건, 나머지는 펼쳐서 본다.
 const TL_DOT: Record<TimelineEntry["kind"], string> = {
-  note: "bg-fg-secondary", digest: "bg-personal-led", request: "bg-brand", draft: "bg-run-led", "draft-error": "bg-danger-led",
+  // 4.15.0 10.7: 정적 LED 7px. 종류 글자가 옆에 있어 색만으로 말하지 않는다
+  note: "bg-fg-subtle", digest: "bg-personal-icon", request: "bg-accent-icon", draft: "bg-run-icon", "draft-error": "bg-danger-icon",
 };
 function timelineLabel(e: TimelineEntry): { head: string; meta: string[] } {
   switch (e.kind) {
@@ -84,14 +86,14 @@ function IdeaTimeline({ room, onJump, onShowDraft }: { room: IdeaRoom | null; on
         {items.length > shown.length && (
           <button type="button" className="btn-ghost mb-1 py-0.5 text-meta" onClick={() => setAll(true)}>이전 기록 {items.length - shown.length}건 더 보기</button>
         )}
-        <ol className="relative space-y-0.5 before:absolute before:bottom-2 before:left-[4.6rem] before:top-2 before:w-px before:bg-overlay/[0.08]" aria-label="아이디어 발전 과정(시간순)">
+        <ol className="relative space-y-0.5 before:absolute before:bottom-2 before:left-[4.6rem] before:top-2 before:w-px before:bg-line" aria-label="아이디어 발전 과정(시간순)">
           {shown.map((e) => {
             const { head, meta } = timelineLabel(e);
             const go = e.noteId ? () => onJump(e.noteId!) : e.kind === "draft" ? onShowDraft : undefined;
             const body = (
               <>
                 <span className="num w-[4rem] shrink-0 pt-px text-meta text-fg-subtle">{tlStamp(e.at)}</span>
-                <span aria-hidden className={`relative z-10 mt-1.5 h-2 w-2 shrink-0 rounded-full ${TL_DOT[e.kind]}`} />
+                <span aria-hidden className={`relative z-10 mt-1.5 h-[7px] w-[7px] shrink-0 rounded-full ring-2 ring-surface ${TL_DOT[e.kind]}`} />
                 <span className="min-w-0 flex-1">
                   <span className="font-medium text-fg">{head}</span>
                   {meta.filter(Boolean).map((m) => <span key={m} className="ml-1.5 text-meta text-fg-muted">· {m}</span>)}
@@ -101,7 +103,7 @@ function IdeaTimeline({ room, onJump, onShowDraft }: { room: IdeaRoom | null; on
             );
             return (
               <li key={e.key} className={fresh.includes(e.key) ? "is-changed rounded-md" : ""}>
-                {go ? <button type="button" className="touch flex w-full items-start gap-2 rounded-md px-1 py-1 text-left hover:bg-overlay/[0.04]" onClick={go}>{body}</button>
+                {go ? <button type="button" className="touch flex w-full items-start gap-2 rounded-md px-1 py-1 text-left hover:bg-surface-hover" onClick={go}>{body}</button>
                   : <div className="flex items-start gap-2 px-1 py-1">{body}</div>}
               </li>
             );
@@ -121,15 +123,20 @@ function Steps({ room }: { room: IdeaRoom | null }) {
     { n: "3", label: "제안서 초안", value: s.version ? `v${s.version}` : "없음", on: s.version > 0 },
     { n: "4", label: "정식 발의", value: "리서치 · 전문 에이전트", on: false },
   ];
+  // 4.15.0 10.7: TrackStepper 와 같은 원 · 선 규칙(닿은 단계 accent-solid + 체크, 다음 단계 run 테두리, 나머지 sunken)
+  const cur = items.findIndex((it) => !it.on);
   return (
-    <ol className="grid grid-cols-4 border border-line bg-surface max-md:grid-cols-2" aria-label="아이디어 구체화 단계">
+    <ol className="flex items-start gap-0 rounded-xl bg-surface px-4 py-3 shadow-e1 max-md:flex-wrap max-md:gap-y-3" aria-label="아이디어 구체화 단계">
       {items.map((it, i) => (
-        <li key={it.n} className={`flex items-center gap-2.5 px-4 py-3 ${i ? "border-l border-line max-md:[&:nth-child(3)]:border-l-0" : ""} max-md:[&:nth-child(n+3)]:border-t`}>
-          <span className={`mono flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs ${it.on ? "border-accent-line bg-brand/15 text-fg-strong" : "border-line text-fg-subtle"}`}>{it.n}</span>
-          <span className="min-w-0">
-            <span className="block text-xs text-fg-muted">{it.label}</span>
-            <span className={`block truncate text-sm ${it.on ? "text-fg-strong" : "text-fg-subtle"}`}>{it.value}</span>
+        <li key={it.n} className="flex min-w-0 flex-1 items-start gap-2.5 max-md:basis-1/2" aria-current={i === cur ? "step" : undefined}>
+          <span className={`num flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+            it.on ? "bg-accent-solid text-fg-on-accent" : i === cur ? "border-2 border-run-icon text-fg-strong" : "bg-surface-sunken text-fg-secondary"}`}>
+            {it.on ? <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden /> : it.n}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-t5 text-fg-muted">{it.label}</span>
+            <span className={`block truncate text-sm ${it.on ? "font-medium text-fg-strong" : "text-fg-subtle"}`}>{it.value}</span>
           </span>
+          {i < items.length - 1 && <span aria-hidden className={`mx-2 mt-3 h-px w-6 shrink-0 max-md:hidden ${it.on ? "bg-accent-line" : "bg-line"}`} />}
         </li>
       ))}
     </ol>
@@ -186,7 +193,7 @@ function Composer({ projectId, room, toast, onDone }: { projectId: string; room:
     } catch (e: any) { toast(e.message, "err"); } finally { setBusy(false); }
   };
   return (
-    <div className={`space-y-2 border-b border-line px-4 py-3 ${over ? "bg-brand/5" : ""}`}
+    <div className={`space-y-2 border-b border-line px-4 py-3 ${over ? "rounded-lg bg-accent-softer outline-dashed outline-[1.5px] -outline-offset-4 outline-accent-line" : ""}`}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
       onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files); }}>
       <textarea className="input min-h-[5.5rem]" maxLength={4000} value={text} onChange={(e) => setText(e.target.value)}
@@ -194,7 +201,7 @@ function Composer({ projectId, room, toast, onDone }: { projectId: string; room:
       {files.length > 0 && (
         <ul className="flex flex-wrap gap-1.5">
           {files.map((f, i) => (
-            <li key={i + f.name} className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs text-fg-secondary">
+            <li key={i + f.name} className="tag max-w-full">
               {f.type.startsWith("image/") ? <ImageIcon className="h-3.5 w-3.5" /> : <FileText className="h-3.5 w-3.5" />}
               <span className="max-w-[12rem] truncate">{f.name}</span><span className="text-fg-subtle">{kb(f.size)}</span>
               <button aria-label={`${f.name} 빼기`} className="text-fg-muted hover:text-fg-strong" onClick={() => setFiles(files.filter((_, j) => j !== i))}><X className="h-3.5 w-3.5" /></button>
@@ -250,17 +257,17 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload, isNew, v
         <span className="shrink-0 text-fg-muted">
           {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
         </span>
+        <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-xs font-semibold text-fg-secondary">
+          {(n.author_name || n.author_email || "?").trim().slice(0, 1).toUpperCase()}</span>
         <span className="shrink-0 font-medium text-fg-strong">{n.author_name || n.author_email}</span>
         <span className="min-w-0 flex-1 truncate text-xs text-fg-secondary">{summaryLine}</span>
         {n.files.length > 0 && (
-          <span className="shrink-0 rounded bg-overlay/[0.06] px-1.5 py-0.5 text-meta text-fg-secondary">
-            첨부 {n.files.length}
-          </span>
+          <span className="tag shrink-0">첨부 {n.files.length}</span>
         )}
         {n.status === "done" && n.digest && (
-          <span className="shrink-0 rounded bg-brand/15 px-1.5 py-0.5 text-meta text-accent">AI정리</span>
+          <span className="chip shrink-0" data-tone="personal">내 AI 정리</span>
         )}
-        {isNew && <span className="shrink-0 rounded-md border border-accent-line/50 px-1.5 text-meta text-accent">새 의견</span>}
+        {isNew && <span className="chip shrink-0" data-tone="accent">새 의견</span>}
         <time className="shrink-0 text-meta text-fg-muted max-sm:hidden" dateTime={n.created_at}>{fmtAgo(n.created_at)}</time>
       </div>
 
@@ -419,6 +426,7 @@ function DraftCard({ projectId, room, progress, toast, reload, onJump, onReady }
       <div className="space-y-3 px-5 py-4">
         {(room?.notes.length ?? 0) > 100 && <p className="text-xs text-fg-muted">긴 토론은 내 AI가 여러 번 나눠 정리할 수 있습니다.</p>}
 
+        {running && <div className="light-sweep" data-source="personal" aria-hidden />}
         {running && <AiWorking projectId={projectId} source="personal" who={running.author_email === room?.me ? "" : running.author_name || "팀원"} title={`${running.author_name || "팀원"}님의 개인 AI가 제안서를 쓰는 중`} events={progress}
           since={Math.min(since, Date.parse(running.created_at) || since)} hint="수동 승인 모드에서는 PC의 Connect 알림을 확인하세요" />}
         {failed && !running && lostText === null && <p className="text-sm text-danger">마지막 작성 실패: {failed.error}</p>}
@@ -427,11 +435,16 @@ function DraftCard({ projectId, room, progress, toast, reload, onJump, onReady }
             <div ref={head} tabIndex={-1} id={`draft-head-${projectId}`} key={fresh1 && shown.version === fresh1 ? `f${fresh1}` : "h"}
               className={`-mx-2 flex scroll-mt-20 flex-wrap items-center gap-x-3 rounded-md px-2 py-1 text-xs text-fg-muted outline-offset-2 ${fresh1 && shown.version === fresh1 ? "is-changed" : ""}`}>
               <span className="text-sm font-semibold text-fg-strong">제안서 v{shown.version}</span>
+              {(() => { // 4.15.0 10.7 editions: 비교 기준(바로 앞 판 대비 줄 수)
+                const prev = done.filter((d) => (d.version ?? 0) < (shown.version ?? 0)).sort((a, b) => (b.version ?? 0) - (a.version ?? 0))[0];
+                const df = prev ? lineDiff(prev.content_md, shown.content_md) : null;
+                return df && prev ? <span className="num">v{prev.version} 대비 <span className="text-accent">+{df.added}줄</span> · <span className="text-fg-muted">−{df.removed}줄</span></span> : null;
+              })()}
               <span>{shown.author_name || shown.author_email} · {PROVIDER[shown.provider] || "개인 AI"}</span>
               <span>요청 때 의견 {shown.note_count}개를 보냄 · {fmtAgo(shown.finished_at || shown.created_at)}</span>
-              {fresh > 0 && <span className="text-warn/90">{known ? `이후 올라온 의견 ${fresh}개는 아직 보내지 않음` : `이후 올라온 의견 약 ${fresh}개`}</span>}
+              {fresh > 0 && <span className="text-warn">{known ? `이후 올라온 의견 ${fresh}개는 아직 보내지 않음` : `이후 올라온 의견 약 ${fresh}개`}</span>}
               {!!shown.excluded_files?.length && <span className="text-fg-muted">내용 미확인 자료 {shown.excluded_files.length}건 제외</span>}
-              {!!shown.analyzed_after && <span className="text-warn/90">초안 이후 자료 {shown.analyzed_after}건 추가 분석</span>}
+              {!!shown.analyzed_after && <span className="text-warn">초안 이후 자료 {shown.analyzed_after}건 추가 분석</span>}
             </div>
             {cited.length > 0 && <Disclosure className="text-xs text-fg-muted" summary={`본문에 인용한 의견 ${cited.length}개 보기`}>
               <NoteRefs ids={cited} notes={room?.notes ?? []} onJump={onJump} />
@@ -468,15 +481,18 @@ function DraftCard({ projectId, room, progress, toast, reload, onJump, onReady }
             ? <button className="btn-ghost" onClick={() => setPick(null)}>최신 제안서로 돌아가서 수정</button>
             : <div className="space-y-2">
               {lostText !== null && (
-                <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-danger-icon/50 bg-danger-led/10 px-3 py-2 text-sm text-danger">
+                <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg bg-danger-tint px-3 py-2 text-sm text-danger">
                   <span className="min-w-0 flex-1">초안을 만들지 못했습니다{failed?.error ? ` · ${failed.error}` : ""}. 보낸 요청 글은 아래에 그대로 있습니다.</span>
                   <button className="btn-ghost py-1 text-sm" disabled={sending || !!running || !room?.my_llm.ready} onClick={start}>
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden />다시 시도</button>
                 </div>
               )}
+              {/* 4.15.0 10.7: 수정 요청은 AI에게 보내므로 가장자리 빛 */}
+              <div className="light-edge rounded-lg" data-state={running ? "responding" : undefined}>
               <textarea className="input min-h-20" value={feedback} disabled={sending || !!running} maxLength={2000}
                 onChange={e => setFeedback(e.target.value)} aria-label="제안서 수정 요청"
                 placeholder="예: 3번 의견의 발열 우려를 반영하고, 검증 방법 두 가지를 비교해 줘." />
+              </div>
               <AttachmentNotice room={room} onJump={onJump} />
               {nextNotes}
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -603,14 +619,11 @@ export default function IdeaRoomPanel({ projectId, tick, progress, toast, archiv
       <Steps room={room} />
       <IdeaTimeline key={projectId} room={room} onJump={jump} onShowDraft={showDraft} />
       <p className="sr-only" role="status">{unread.length ? `새 의견 ${unread.length}개가 올라왔습니다.` : ""}{readyV ? ` 제안서 v${readyV} 초안이 완성됐습니다.` : ""}</p>
-      <div role="tablist" aria-label="아이디어방 보기" className="flex border-b border-line xl:hidden">
-        {([["draft", "제안서 초안"], ["notes", `팀 자유의견 ${room?.notes.length ?? 0}개`]] as const).map(([k, label]) => (
-          <button key={k} role="tab" aria-selected={active === k} onClick={() => setPane(k)}
-            className={`touch relative -mb-px flex-1 border-b-2 px-3 py-2.5 text-sm transition-colors duration-fast ${active === k ? "border-accent-line text-fg-strong" : "border-transparent text-fg-muted hover:text-fg"}`}>
-            {label}{k === "notes" && unread.length > 0 && <span className="ml-1.5 text-accent">· 새 {unread.length}</span>}
-            {k === "draft" && readyV > 0 && <span className="ml-1.5 text-accent">· v{readyV} 완성</span>}
-          </button>
-        ))}
+      {/* 4.15.0 10.7: 모바일 보기는 분할 선택 두 칸 */}
+      <div className="xl:hidden">
+        <SegTabs label="아이디어방 보기" value={active} onChange={setPane} grow
+          items={([["draft", "제안서 초안"], ["notes", `팀 자유의견 ${room?.notes.length ?? 0}개`]] as const).map(([k, label]) => ({ id: k, label,
+            badge: k === "notes" && unread.length > 0 ? <span className="text-accent">새 {unread.length}</span> : k === "draft" && readyV > 0 ? <span className="text-accent">v{readyV} 완성</span> : undefined }))} />
       </div>
       <div ref={gridRef} className="grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         {/* 스크롤 고정 기준을 의견 칸에서 고르게 한다: 제안서 칸의 작성 중 표시가 사라져도 읽던 의견이 움직이지 않는다 */}
@@ -630,6 +643,17 @@ export default function IdeaRoomPanel({ projectId, tick, progress, toast, archiv
           }>
             <Composer projectId={projectId} room={room} toast={toast} onDone={load} />
             {room && room.notes.length === 0 && <p className="px-4 py-6 text-center text-sm text-fg-muted">첫 의견을 올려 아이디어를 키워 보세요.</p>}
+            {/* 4.15.0 10.7: 새 의견 알림은 목록 위에 붙는 glass-thin 알약(sticky top) */}
+            {(unread.length > 0 || readyV > 0) && (
+              <div className="pointer-events-none sticky top-2 z-sticky flex flex-wrap justify-center gap-2 py-2">
+                {unread.length > 0 && <button className="glass-thin pointer-events-auto inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-accent shadow-e2" onClick={showUnread}>
+                  <ArrowDown className="h-4 w-4" aria-hidden />새 의견 {unread.length}개 보기
+                </button>}
+                {readyV > 0 && <button className="glass-thin pointer-events-auto inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-fg shadow-e2" onClick={showDraft}>
+                  <FileText className="h-4 w-4" aria-hidden />v{readyV} 초안 보기
+                </button>}
+              </div>
+            )}
             <ol className="idea-history divide-y divide-line" aria-label="시간순 팀 의견">
               {allNotes.map((n) => (
                 <NoteItem key={n.id} n={n} projectId={projectId} progress={progress} canModerate={!!room?.can_moderate} toast={toast} reload={load}
@@ -638,16 +662,6 @@ export default function IdeaRoomPanel({ projectId, tick, progress, toast, archiv
               ))}
             </ol>
             <div ref={endRef} aria-hidden className="h-px" />
-            {(unread.length > 0 || readyV > 0) && (
-              <div className="pointer-events-none sticky bottom-4 flex flex-wrap justify-center gap-2 pb-2 max-md:bottom-[calc(var(--tabbar-h)+0.75rem)]">
-                {unread.length > 0 && <button className="btn-primary pointer-events-auto shadow-float" onClick={showUnread}>
-                  <ArrowDown className="h-4 w-4" aria-hidden />새 의견 {unread.length}개 보기
-                </button>}
-                {readyV > 0 && <button className="btn-ghost pointer-events-auto bg-surface shadow-float" onClick={showDraft}>
-                  <FileText className="h-4 w-4" aria-hidden />v{readyV} 초안 보기
-                </button>}
-              </div>
-            )}
           </Card>
         </div>
       </div>

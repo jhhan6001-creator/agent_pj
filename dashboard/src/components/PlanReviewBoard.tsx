@@ -218,6 +218,8 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
   const [busy, setBusy] = useState(false);
   const [revisingAi, setRevisingAi] = useState(false);
   const [aiSince, setAiSince] = useState(0);
+  // 4.15.0 10.3 audit 「Align old and new per field. Offer original and undo」: 재정리 전 단계를 기억해 두었다가 끝나면 항목별로 비교
+  const [beforeAi, setBeforeAi] = useState<{ at: string; stages: PlanStage[] } | null>(null);
   const [editing, setEditing] = useState<string>(""); // stage_id · "new" · "header"
   const [instruction, setInstruction] = useState("");
   const [drafting, setDrafting] = useState<PlanStageInput[] | null>(null);
@@ -476,6 +478,14 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
               since={aiSince || undefined}
             />
           )}
+          {!aiRunning && beforeAi && plan && plan.updated_at !== beforeAi.at && (
+            <AiReviseCompare before={beforeAi.stages} after={plan.stages} busy={busy} canEdit={canEdit}
+              onClose={() => setBeforeAi(null)}
+              onRestore={(old) => run(() => api.planUpdateStage(projectId, old.stage_id, {
+                title: old.title, goal: old.goal, stage_deliverable: old.stage_deliverable, handoff_criteria: old.handoff_criteria,
+                owner_discipline: old.owner_discipline, owner_email: old.owner_email, due_date: old.due_date, base: plan.updated_at,
+              }), `「${old.title}」 단계를 재정리 전으로 되돌렸습니다.`)} />
+          )}
           {canEdit && (
             <div className="flex flex-wrap gap-2 border-t border-line pt-3">
               <input className="input min-w-[16rem] flex-1" maxLength={600} value={instruction} onChange={(e) => setInstruction(e.target.value)}
@@ -483,6 +493,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
               <button className="btn-primary" disabled={busy || aiRunning || (!openCount && !instruction.trim())}
                 onClick={async () => {
                   setRevisingAi(true); setAiSince(Date.now());
+                  if (plan) setBeforeAi({ at: plan.updated_at, stages: plan.stages.map((x) => ({ ...x })) });
                   try { const r = await api.planAiReviseBg(projectId, instruction.trim()); onData(r); setInstruction(""); toast("AI가 계획을 다시 정리하기 시작했습니다. 끝나면 이 화면이 바뀌고 알림이 옵니다.", "info"); }
                   catch (e: any) { toast(e.message, "err"); setRevisingAi(false); }
                 }}><Sparkles className={`h-4 w-4 ${aiRunning ? "motion-safe:animate-spin motion-reduce:animate-none" : ""}`} />{aiRunning ? "AI가 다시 정리하는 중…" : "AI에게 의견 반영해 계획 재정리"}</button>
@@ -550,5 +561,48 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
         </Card>
       )}
     </div>
+  );
+}
+
+// 4.15.0 10.3 AI 재정리 비교: 항목별 이전 · 이후 두 열. 바뀐 글자는 − · + 기호와 accent 밑줄 하나(색 상자 칠하지 않음)
+const CMP_FIELDS: [keyof PlanStage, string][] = [["title", "단계"], ["goal", "목표"], ["stage_deliverable", "산출물"], ["handoff_criteria", "완료 기준"], ["owner_name", "담당"], ["due_date", "마감"]];
+function AiReviseCompare({ before, after, busy, canEdit, onClose, onRestore }: {
+  before: PlanStage[]; after: PlanStage[]; busy: boolean; canEdit: boolean; onClose: () => void; onRestore: (old: PlanStage) => void;
+}) {
+  const prev = new Map(before.map((x) => [x.stage_id, x]));
+  const rows = after.map((cur) => {
+    const old = prev.get(cur.stage_id);
+    const fields = old ? CMP_FIELDS.filter(([k]) => String(old[k] ?? "") !== String(cur[k] ?? "")) : CMP_FIELDS.filter(([k]) => String(cur[k] ?? ""));
+    return { cur, old, fields };
+  }).filter((r) => !r.old || r.fields.length);
+  const removed = before.filter((x) => !after.some((y) => y.stage_id === x.stage_id));
+  return (
+    <section className="space-y-2 rounded-lg bg-surface-subtle p-3" aria-label="AI 재정리 비교">
+      <div className="flex items-center gap-2">
+        <h4 className="text-t4 font-semibold text-fg-strong">AI 재정리 결과 · 바뀐 단계 <span className="num">{rows.length}</span>{removed.length ? ` · 지운 단계 ${removed.length}` : ""}</h4>
+        <button type="button" className="btn-ghost ml-auto h-8 px-3 text-sm" onClick={onClose}>확인</button>
+      </div>
+      {!rows.length && !removed.length && <p className="text-sm text-fg-muted">단계 내용은 바뀌지 않았습니다.</p>}
+      {rows.map(({ cur, old, fields }) => (
+        <div key={cur.stage_id} className="rounded-lg bg-surface p-3 shadow-e1">
+          <div className="mb-1.5 flex items-center gap-2 text-sm">
+            <span className="num text-fg-subtle">{cur.seq}</span><span className="font-semibold text-fg-strong">{cur.title}</span>
+            {!old && <span className="chip" data-tone="accent">새 단계</span>}
+            {old && canEdit && <button type="button" className="btn-ghost ml-auto h-8 px-3 text-sm" disabled={busy} onClick={() => onRestore(old)}>원래대로</button>}
+          </div>
+          <dl className="grid grid-cols-[5rem_minmax(0,1fr)_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+            <dt className="sr-only">항목</dt><dd className="text-t5 text-fg-subtle">항목</dd><dd className="text-t5 text-fg-subtle">이전</dd><dd className="text-t5 text-fg-subtle">이후</dd>
+            {fields.map(([k, label]) => (
+              <div key={String(k)} className="contents">
+                <dt className="text-fg-muted">{label}</dt>
+                <dd className="break-words text-fg-muted">{old ? <><span aria-hidden>− </span>{String(old[k] ?? "") || "(비어 있음)"}</> : "—"}</dd>
+                <dd className="break-words text-fg"><span aria-hidden className="text-accent">+ </span><span className="underline decoration-accent-line decoration-2 underline-offset-2">{String(cur[k] ?? "") || "(비어 있음)"}</span></dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+      {removed.map((x) => <p key={x.stage_id} className="text-sm text-fg-muted"><span aria-hidden>− </span>지운 단계: {x.title}</p>)}
+    </section>
   );
 }

@@ -25,7 +25,7 @@ function Blocks({ row }: { row: AgentRow }) {
   const n = row.hours.length;
   // 1.6.1 (R4): 24시간 동안 한 번도 안 돈 행은 빈 칸 24개 대신 옅은 기준선 하나로 줄인다
   if (!row.hours.some((v) => v > 0)) {
-    return <div className="flex h-3 flex-1 items-center" aria-hidden><div className="h-px w-full bg-[#27272A]" /></div>;
+    return <div className="flex h-3 flex-1 items-center" aria-hidden><div className="h-px w-full bg-line" /></div>;
   }
   return (
     <div className="flex h-3 flex-1 items-end gap-[2px]" aria-hidden>
@@ -34,8 +34,8 @@ function Blocks({ row }: { row: AgentRow }) {
         const level = v === 0 ? 0 : Math.max(0.3, v / max);
         return (
           <div key={i} title={`${n - 1 - i}시간 전 · 이벤트 ${v}${err ? ` · 오류 ${row.errors[i]}` : ""}`}
-            className={`block-cell h-full flex-1 ${err ? "bg-danger-led" : v ? "bg-fg-strong" : "bg-seg-todo"} ${i === n - 1 && row.state === "RUN" ? "block-now" : ""}`}
-            style={{ animationDelay: `${i * 14}ms`, ...(v && !err ? { opacity: level } : {}) }} />
+            className={`block-cell h-full flex-1 ${err ? "bg-danger-led" : v ? "bg-fg-strong" : "bg-surface-press"} ${i === n - 1 && row.state === "RUN" ? "block-now" : ""}`}
+            style={v && !err ? { opacity: level } : undefined} />
         );
       })}
     </div>

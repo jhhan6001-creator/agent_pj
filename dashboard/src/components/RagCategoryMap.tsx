@@ -8,7 +8,7 @@ import { Card, Empty, GuideCard } from "./ui";
 import { useAuth } from "../context/AuthContext";
 
 const TIERS = ["company", "project", "domain"] as const;
-const SEQ = "#338ced"; // 크기(문서 수) = 단일 색상 막대
+const SEQ = "var(--chart-1)"; // 크기(문서 수) = 단일 색상 막대(테마 차트 토큰)
 
 export default function RagCategoryMap({ tick, projects, toast }: {
   tick: number; projects: Project[]; toast: (t: string, tone?: "info" | "ok" | "err") => void;

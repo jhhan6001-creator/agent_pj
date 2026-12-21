@@ -268,7 +268,7 @@ export default function MobileAiCommandSheet({
             maxHeight: `${maxSheetHeight}px`,
             bottom: keyboardHeight > 0 ? `${keyboardHeight}px` : "0px",
           }}
-          className="fixed inset-x-0 z-modal flex flex-col glass-thick rounded-t-[24px] border-t border-accent-line/35 outline-none transition-[bottom] duration-hover ease-drawer"
+          className="fixed inset-x-0 z-modal flex flex-col glass-thick rounded-t-2xl border-t border-accent-line/35 outline-none transition-[bottom] duration-hover ease-drawer"
         >
           {/* 드래그 핸들(윗모서리 반사는 glass-thick의 --glass-edge) */}
           <div className="flex shrink-0 justify-center pb-1 pt-2.5">
