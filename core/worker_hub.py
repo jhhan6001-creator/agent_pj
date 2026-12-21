@@ -124,12 +124,19 @@ class WorkerPrefs:
                                "ON CONFLICT(email,provider) DO UPDATE SET install=excluded.install",
                                (email.strip().lower(), provider, enabled))
 
+    def agy_availability(self, email: str) -> str:
+        if os.getenv("RDAX_AGY_TERMS_CONFIRMED") != "1":
+            return "setup_required"
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT enabled FROM connect_policy WHERE email=? AND provider='agy'",
+                (email.strip().lower(),),
+            ).fetchone()
+        return "blocked" if row is not None and not row["enabled"] else "ready"
+
     def allowed(self, email: str, engine: str) -> bool:
         if engine == "agy":
-            with self._lock:
-                return os.getenv("RDAX_AGY_TERMS_CONFIRMED") == "1" and bool(self._conn.execute(
-                    "SELECT 1 FROM connect_policy WHERE email=? AND provider='agy' AND enabled=1",
-                    (email.strip().lower(),)).fetchone())
+            return self.agy_availability(email) == "ready"
         with self._lock:
             return engine in (*ENGINES, "claude") and not self._conn.execute(
                 "SELECT 1 FROM subscription_blocks WHERE email=? AND engine=?",

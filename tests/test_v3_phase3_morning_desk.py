@@ -60,7 +60,8 @@ def test_versions_320_connect_unchanged():
     assert v["platform"] == pkg["version"] == lock["version"] == lock["packages"][""]["version"] == py["project"]["version"]
     for doc in ("CHANGELOG_ENGINE.md", "CHANGELOG_PLATFORM.md"):
         assert "## 3.2.0" in (ROOT / "docs" / doc).read_text(encoding="utf-8")
-    assert "3.2.0" in (ROOT / "docs" / "DEVELOPMENT_STATUS.md").read_text(encoding="utf-8")[:4000]
+    status_lines = (ROOT / "docs" / "DEVELOPMENT_STATUS.md").read_text(encoding="utf-8").splitlines()
+    assert any(line.startswith("## ") and "Platform 3.2.0 / Engine 3.2.0" in line for line in status_lines)
 
 
 # ---------------------------------------------------------------- 내 백그라운드 작업함 (단위)

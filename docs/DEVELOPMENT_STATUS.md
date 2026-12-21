@@ -1,5 +1,11 @@
 # RD-AX 개발 현황과 인수인계
 
+## Claude·Gemini 모델 목록 · Platform 4.16.2 · Connect 0.12.1
+
+기준 커밋은 PR #98의 `953e72b`다. Gemini 서버 미활성화와 계정별 차단을 구분한다. 운영 관리자 약관 검토 후 `RDAX_AGY_TERMS_CONFIRMED=1`을 설정해야 개인 구독 경로를 열 수 있다. 그 뒤에는 별도로 차단하지 않은 등록 팀원이 사용할 수 있다.
+
+Claude Code의 공식 SDK 초기화 응답과 Antigravity ACP의 모델 선택 목록을 사용한다. Claude Code 2.1.353이 프롬프트 없이 모델 ID와 추론 수준을 반환하는 것을 확인했다. 모델과 추론 옵션은 로그인, 수동 새로고침, Connect 유휴 시 15분 주기에 갱신한다. Windows의 실제 Claude 구독·Gemini 로그인과 요금제에 따른 모델 사용 권한 확인은 남아 있다.
+
 ## 밝은 테마 재설계 · Claude Code · 22e1e07(PR #90) 기반 연쇄 PR
 
 [계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md) · [ADR 041](adr/041-light-theme-optical-bench.md). 팀장 결정 6건은 권장안(A)으로 진행. 미검증 공통: 캡처 비교 · axe · 화면 검사(작업 환경에 Chromium 없음), impeccable 스킬 명령(document 등).

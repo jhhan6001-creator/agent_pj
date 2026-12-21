@@ -55,6 +55,15 @@ internal static class AgyTests {
             file.project_id = "..";
             Require(!file.Valid(), "invalid project identifier");
         } finally { Directory.Delete(root, true); }
+        var claude = ClaudeCatalog.Parse("{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"rdax-models\"," +
+            "\"response\":{\"models\":[{\"value\":\"sonnet\",\"displayName\":\"Sonnet\",\"resolvedModel\":\"claude-sonnet-5-5\",\"supportedEffortLevels\":[\"low\",\"high\",\"bogus\"]}," +
+            "{\"value\":\"default\"},{\"value\":\"bad --args\"}]}}}");
+        Require(claude.Length == 1 && claude[0].id == "sonnet" && claude[0].label.Contains("claude-sonnet-5-5") &&
+            claude[0].efforts.Length == 2, "Claude catalog aliases, resolved IDs and safe effort values");
+        if (args.Length > 1 && args[0] == "--claude-catalog") {
+            Require(ClaudeCatalog.Read(args[1], CancellationToken.None).Length > 0, "Claude CLI metadata-only handshake");
+            return;
+        }
         if (args.Length == 0) return;
         string exe = args[0];
         Require(Request(exe, "정상", 8000) == "테스트 응답", "text-only prompt / denied requests / UTF-8");
