@@ -52,7 +52,7 @@ export default function AiQuickSheet({ onOpenFull, compact = false, connected = 
     <>
       <button onClick={() => setOpen(true)} aria-label={`내 AI 연결: ${view.label}`}
         className={compact
-          ? "inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-overlay/[0.05] px-2.5 text-xs text-fg transition-transform active:scale-95 active:bg-overlay/[0.1]"
+          ? "inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-overlay/[0.05] px-2.5 text-xs text-fg press active:bg-overlay/[0.1]"
           : "touch flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-line-strong px-2 text-xs text-fg active:bg-surface-press"}>
         {compact && (
           <span className={`h-2 w-2 shrink-0 rounded-full ${connected ? "bg-ok-led" : "live-dot bg-warn-led"}`}

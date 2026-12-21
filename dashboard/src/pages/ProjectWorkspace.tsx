@@ -236,7 +236,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
                 type="button"
                 onClick={() => setMobileToolsOpen(true)}
                 aria-label="과제 정보 및 추가 도구"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-line bg-overlay/[0.04] text-fg-secondary active:scale-95"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-line bg-overlay/[0.04] text-fg-secondary press"
               >
                 <MoreHorizontal className="h-4 w-4" />
               </button>
@@ -256,7 +256,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               <button
                 type="button"
                 onClick={() => setMobileStepsOpen(true)}
-                className="w-full rounded-xl border border-line bg-overlay/[0.03] px-3 py-2.5 text-left transition-transform active:scale-[0.98]"
+                className="w-full rounded-xl border border-line bg-overlay/[0.03] px-3 py-2.5 text-left press-card"
               >
                 <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
                   <span className="flex items-center gap-1.5 font-semibold text-fg-strong">
@@ -391,7 +391,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         : "flex flex-wrap items-center gap-2"}>
         {mobile ? subs.filter((s) => s.show).map((s) => (
           <button key={s.id} onClick={() => setSub(s.id)}
-            className={`min-h-[38px] shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-all active:scale-95 ${curSub === s.id ? "border-accent-line bg-brand/20 text-accent" : "border-line bg-surface text-fg-secondary"}`}>
+            className={`min-h-[38px] shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-all press ${curSub === s.id ? "border-accent-line bg-brand/20 text-accent" : "border-line bg-surface text-fg-secondary"}`}>
             {s.label}{s.id === "plan" && planUnread > 0 ? ` · 새 의견 ${planUnread}` : ""}</button>
         )) : <SegTabs label="과제 화면" value={curSub} onChange={setSub} items={subs.filter((s) => s.show).map((s) => ({
           id: s.id, label: s.label,

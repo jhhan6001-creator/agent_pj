@@ -620,7 +620,7 @@ export default function GlobalCopilot({
         mobile || isDocked ? "" : "max-h-[54dvh]"}`} aria-live="polite">
         {mobile && canRun && (
           <button type="button" onClick={() => { setOpen(false); openMobileAiComposer(projectId || undefined); }}
-            className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-tr from-brand to-teal-400 px-3 text-sm font-bold text-ink-950 active:scale-[0.98]">
+            className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-tr from-brand to-teal-400 px-3 text-sm font-bold text-ink-950 press">
             <Sparkles className="h-4 w-4" />
             <span>{projectId ? "이 과제에 AI 지시 (음성 가능)" : "AI에게 지시 (과제 선택 · 음성 가능)"}</span>
           </button>
@@ -886,7 +886,7 @@ export default function GlobalCopilot({
             )}
             <button type="button" onClick={() => { hideTeaser(); setOpen((v) => !v); }}
               aria-label="AX 코파일럿 열기 (Ctrl/⌘+K)" aria-expanded={open}
-              className={`group relative flex h-12 items-center justify-center rounded-full border border-accent/50 bg-gradient-to-br from-brand to-brand-dark text-fg-strong shadow-[0_8px_28px_rgba(1,178,186,0.45)] transition-transform hover:scale-105 active:scale-95 ${
+              className={`group relative flex h-12 items-center justify-center rounded-full border border-accent/50 bg-gradient-to-br from-brand to-brand-dark text-fg-strong shadow-[0_8px_28px_rgba(1,178,186,0.45)] press ${
                 mobile ? "gap-1.5 px-4 text-sm font-bold" : "w-12"}`}>
               <Bot className="h-5 w-5" />
               {mobile && <span>AI 비서</span>}

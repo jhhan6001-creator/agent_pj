@@ -252,7 +252,7 @@ export default function MobileStatusHome({
       <PullToRefresh onRefresh={async () => { await refresh(); loadMs(); }}>
         <div className="space-y-5 px-3.5 pb-4 pt-3">
           <button type="button" onClick={() => onView?.("urgent")}
-            className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-left active:scale-[0.98]">
+            className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-left press-card">
             <Zap className="h-4 w-4 shrink-0 text-warn" />
             <span className="min-w-0 flex-1 text-sm font-semibold text-fg-strong">긴급 · 단기업무</span>
             <ChevronRight className="h-4 w-4 shrink-0 text-fg-subtle" />
@@ -311,12 +311,12 @@ export default function MobileStatusHome({
 
             <div className="grid grid-cols-3 gap-2">
               <button type="button" onClick={() => onView?.("projects")}
-                className="rounded-xl border border-line bg-overlay/[0.04] px-3 py-2.5 text-left transition-transform active:scale-95">
+                className="rounded-xl border border-line bg-overlay/[0.04] px-3 py-2.5 text-left press">
                 <span className="block text-meta font-medium text-fg-muted">진행 과제</span>
                 <AnimatedNumber value={active.length} className="mt-0.5 block font-mono text-xl font-bold tabular-nums text-fg-strong" />
               </button>
               <button type="button" onClick={() => setInspect(pendingShown.length ? "pending_actions" : "bottlenecks")}
-                className={`rounded-xl border px-3 py-2.5 text-left transition-transform active:scale-95 ${
+                className={`rounded-xl border px-3 py-2.5 text-left press ${
                   urgentCount > 0 ? "border-danger-icon/35 bg-danger-led/10" : "border-line bg-overlay/[0.04]"
                 }`}>
                 <span className="block text-meta font-medium text-fg-muted">승인·병목</span>
@@ -325,7 +325,7 @@ export default function MobileStatusHome({
                 }`} />
               </button>
               <button type="button" onClick={() => onView?.("projects")}
-                className="rounded-xl border border-line bg-overlay/[0.04] px-3 py-2.5 text-left transition-transform active:scale-95">
+                className="rounded-xl border border-line bg-overlay/[0.04] px-3 py-2.5 text-left press">
                 <span className="block text-meta font-medium text-fg-muted">아이디어</span>
                 <AnimatedNumber value={ideas.length} className="mt-0.5 block font-mono text-xl font-bold tabular-nums text-fg-strong" />
               </button>

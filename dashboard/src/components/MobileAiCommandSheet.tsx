@@ -329,7 +329,7 @@ export default function MobileAiCommandSheet({
                 <button
                   type="button"
                   onClick={() => setTargetId("__new")}
-                  className={`min-h-[36px] shrink-0 rounded-full border px-3 text-xs font-medium transition-all active:scale-95 ${
+                  className={`min-h-[36px] shrink-0 rounded-full border px-3 text-xs font-medium transition-all press ${
                     targetId === "__new"
                       ? "border-accent-line bg-brand/20 text-accent"
                       : "border-line bg-overlay/[0.03] text-fg-secondary"
@@ -344,7 +344,7 @@ export default function MobileAiCommandSheet({
                       key={p.project_id}
                       type="button"
                       onClick={() => setTargetId(p.project_id)}
-                      className={`min-h-[36px] max-w-[14rem] shrink-0 truncate rounded-full border px-3 text-xs font-medium transition-all active:scale-95 ${
+                      className={`min-h-[36px] max-w-[14rem] shrink-0 truncate rounded-full border px-3 text-xs font-medium transition-all press ${
                         active
                           ? "border-accent-line bg-brand/20 text-accent"
                           : "border-line bg-overlay/[0.03] text-fg-secondary"
@@ -365,7 +365,7 @@ export default function MobileAiCommandSheet({
                   key={chip.label}
                   type="button"
                   onClick={() => applyChip(chip.text)}
-                  className="min-h-[34px] shrink-0 rounded-xl border border-line bg-surface-subtle px-3 text-xs font-medium text-fg transition-transform active:scale-95 active:border-accent-line/50"
+                  className="min-h-[34px] shrink-0 rounded-xl border border-line bg-surface-subtle px-3 text-xs font-medium text-fg press active:border-accent-line/50"
                 >
                   {chip.label}
                 </button>
@@ -442,7 +442,7 @@ export default function MobileAiCommandSheet({
                       onClose();
                       onQuickTool(id);
                     }}
-                    className="flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl border border-line bg-overlay/[0.03] text-meta font-medium text-fg-secondary transition-transform active:scale-95 active:bg-overlay/[0.08]"
+                    className="flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl border border-line bg-overlay/[0.03] text-meta font-medium text-fg-secondary press active:bg-overlay/[0.08]"
                   >
                     <Icon className="h-4 w-4 text-fg-muted" />
                     <span>{label}</span>
@@ -465,7 +465,7 @@ export default function MobileAiCommandSheet({
                 onClick={toggleVoice}
                 aria-pressed={recording}
                 aria-label={recording ? "음성 인식 멈추기" : "말로 지시 입력"}
-                className={`inline-flex min-h-[46px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-sm font-medium transition-all active:scale-95 ${
+                className={`inline-flex min-h-[46px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-sm font-medium transition-all press ${
                   recording
                     ? "border-danger-icon/70 bg-danger-led/15 text-danger"
                     : "border-line-strong bg-overlay/[0.04] text-fg"
@@ -479,7 +479,7 @@ export default function MobileAiCommandSheet({
               type="button"
               disabled={busy || !prompt.trim()}
               onClick={submit}
-              className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand to-[#2DD4BF] px-4 text-[0.95rem] font-bold text-fg-on-accent shadow-[0_8px_20px_-6px_rgba(1,178,186,0.55)] transition-transform active:scale-[0.98] disabled:opacity-40"
+              className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand to-[#2DD4BF] px-4 text-[0.95rem] font-bold text-fg-on-accent shadow-[0_8px_20px_-6px_rgba(1,178,186,0.55)] press disabled:opacity-40"
             >
               <Send className="h-4 w-4" />
               <span>{busy ? "전송 중…" : targetId === "__new" ? "새 AI 분석 시작" : "AI 바로 실행"}</span>

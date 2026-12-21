@@ -219,7 +219,7 @@ export default function UrgentTaskPanel({
           <button
             type="button"
             onClick={() => setCreating((v) => !v)}
-            className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-accent-solid px-3 py-1 text-xs font-bold text-fg-on-accent hover:bg-accent-solid-hover active:scale-95"
+            className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-accent-solid px-3 py-1 text-xs font-bold text-fg-on-accent hover:bg-accent-solid-hover press"
           >
             {creating ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
             <span>{creating ? "닫기" : "긴급업무 등록"}</span>
@@ -351,7 +351,7 @@ export default function UrgentTaskPanel({
                           <button
                             type="button"
                             onClick={() => toggleItem(task.id, it.id, checked ? "open" : "done")}
-                            className={`flex min-h-[38px] w-full items-center gap-2.5 rounded-xl border px-3 py-1.5 text-left text-xs transition-all active:scale-[0.99] ${
+                            className={`flex min-h-[38px] w-full items-center gap-2.5 rounded-xl border px-3 py-1.5 text-left text-xs transition-all press-card ${
                               checked
                                 ? "border-line bg-overlay/[0.02] text-fg-subtle"
                                 : "border-line bg-canvas text-fg hover:border-accent-line/40"

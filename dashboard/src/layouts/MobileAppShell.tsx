@@ -30,7 +30,7 @@ function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
   const ideas = projects.filter((p) => p.lifecycle_stage === "IDEA");
   const row = (p: Project, hollow = false) => (
     <button key={p.project_id} onClick={() => { onClose(); go({ page: "project", id: p.project_id }); }}
-      className={`flex min-h-[54px] w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-transform active:scale-[0.98] ${
+      className={`flex min-h-[54px] w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left press-card ${
         current === p.project_id ? "border border-accent-line/40 bg-brand/12" : "bg-overlay/[0.02] active:bg-overlay/[0.07]"}`}>
       <ProjectAiMark p={p} hollow={hollow} />
       <span className="min-w-0 flex-1">
@@ -189,7 +189,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           {shown.map(({ r, label, icon: Icon, on }) => (
             <button key={label} onClick={() => { try { navigator.vibrate?.(5); } catch { /* ignore */ } go(r); }}
               aria-current={on ? "page" : undefined}
-              className={`relative z-10 flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-meta transition-colors active:scale-95 ${
+              className={`relative z-10 flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-meta transition-colors press ${
                 on ? "text-accent" : "text-fg-muted"}`}>
               <Icon className={`h-[19px] w-[19px] transition-transform duration-200 ease-drawer ${on ? "-translate-y-0.5 scale-105" : ""}`} />
               <span className={on ? "font-bold text-fg-strong" : "font-medium"}>{label}</span>

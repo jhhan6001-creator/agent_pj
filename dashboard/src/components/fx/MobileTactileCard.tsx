@@ -32,7 +32,7 @@ const TONE_RING: Record<NonNullable<MobileTactileCardProps["tone"]>, string> = {
 /**
  * 모바일 전용 요약 우선(Summary-First) 터치 피드백 카드.
  * - 1줄 강제 절단(`truncate`) 대신 `line-clamp-2` + `break-keep`으로 한글 과제명 잘림 차단
- * - 터치 시 네이티브 스프링 눌림(`active:scale-[0.975]`)과 미세 보더 반사 제공
+ * - 터치 시 네이티브 스프링 눌림(`눌림(.press-card)`)과 미세 보더 반사 제공
  * - 선택적 아코디언(`grid-rows-[0fr/1fr]`)으로 빽빽한 정보를 숨겼다가 탭 시 부드럽게 전개
  */
 export function MobileTactileCard({
@@ -99,7 +99,7 @@ export function MobileTactileCard({
         className={[
           "w-full p-4 text-left outline-none",
           onPress || expandableDetail
-            ? "cursor-pointer active:scale-[0.975] transition-transform duration-150 ease-drawer motion-reduce:active:scale-100"
+            ? "cursor-pointer press-card transition-transform duration-150 ease-drawer motion-reduce:"
             : "",
         ].join(" ")}
       >

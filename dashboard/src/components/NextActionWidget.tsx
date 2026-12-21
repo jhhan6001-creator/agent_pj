@@ -194,7 +194,7 @@ export default function NextActionWidget({
                     type="button"
                     disabled={busyKey === item.key}
                     onClick={() => execute(item)}
-                    className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl bg-accent-solid px-3 text-xs font-bold text-fg-on-accent hover:bg-accent-solid-hover active:scale-95"
+                    className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl bg-accent-solid px-3 text-xs font-bold text-fg-on-accent hover:bg-accent-solid-hover press"
                   >
                     <span>{busyKey === item.key ? "실행 중…" : item.cta_label}</span>
                     <ArrowRight className="h-3.5 w-3.5" />
