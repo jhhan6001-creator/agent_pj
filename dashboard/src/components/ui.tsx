@@ -115,6 +115,34 @@ export function GuideCard({ title, children, icon = null }: { title: ReactNode; 
 }
 
 /** 1.16.0: KPI 벤토 타일 — 라벨(13px) + 큰 모노 숫자 + 보조 줄. 마우스를 올리면 따라오는 Teal 광채(SpotlightCard) */
+/** 4.14.0 상태등(9.3 · M-08): 정적인 점. 색만으로 말하지 않도록 label 은 화면 읽기용 글자 */
+export type LedTone = "ok" | "run" | "warn" | "danger" | "personal" | "off";
+export function Led({ tone, label, className = "" }: { tone: LedTone; label?: string; className?: string }) {
+  return (
+    <>
+      <span className={`led ${className}`} data-tone={tone} aria-hidden />
+      {label && <span className="sr-only">{label}</span>}
+    </>
+  );
+}
+
+/** 4.14.0 한도 · 비율 막대(9.18): 80% 이상 주의 · 100% 이상 초과(막대 옆 「한도 초과」) */
+export function Meter({ value, max = 100, label, className = "", showOver = true }: {
+  value: number; max?: number; label: string; className?: string; showOver?: boolean;
+}) {
+  const ratio = max > 0 ? value / max : 0;
+  const level = ratio >= 1 ? "over" : ratio >= 0.8 ? "high" : undefined;
+  return (
+    <span className={`inline-flex min-w-0 items-center gap-2 ${className}`}>
+      <span className="meter min-w-0 flex-1" data-level={level} role="meter" aria-label={label}
+        aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.round(Math.min(value, max) * 10) / 10}>
+        <i style={{ ["--meter" as string]: Math.max(0, Math.min(1, ratio)) }} />
+      </span>
+      {showOver && level === "over" && <span className="shrink-0 text-xs font-medium text-danger">한도 초과</span>}
+    </span>
+  );
+}
+
 /** 4.13.0: 카드 위 2px 그라데이션 띠 대신 머리의 상태 표시 + 글자, 경계는 상태색 40%(12.4 그라데이션 표) */
 export function AlertMark({ alert }: { alert: "danger" | "warn" }) {
   return (

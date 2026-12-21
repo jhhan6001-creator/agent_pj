@@ -1,18 +1,20 @@
 // v0.7 과제 워크스페이스 공용 부품: 트랙 스테퍼 · 프로젝트 개요서 · 근거 매트릭스 표
 import { projectLabel } from "../api/client";
 import type { ReactNode } from "react";
+import { Check } from "lucide-react";
 import type { Brief, Evidence, Flow, StageStatus, TrackInfo } from "../api/client";
 import { GradeMark } from "./ui";
 import { TrackLabel } from "./Glyphs";
 import { quantDelta, quantText, UNMEASURED } from "../lib/measure";
 
 const STEP_TONE: Record<StageStatus, { num: string; label: string; hint: string }> = {
-  // 4.13.0: 완료 = 옅은 청록 원 · 현재 = 청록 링 · 보완 = 코랄 링 · 승인 대기 = 호박 링 (색 + 글자로 함께 알림)
-  done: { num: "bg-accent-soft text-accent-strong", label: "text-fg", hint: "완료" },
-  in_progress: { num: "border-2 border-accent-line text-ok bg-brand/10", label: "font-semibold text-fg-strong", hint: "진행 중" },
-  conflict: { num: "border-2 border-danger-icon text-danger bg-danger-led/10", label: "text-danger", hint: "보완 필요 (근거 부족 · 스펙 충돌 · 설계 재검토)" },
-  waiting: { num: "border-2 border-warn-icon text-warn bg-warn-led/10", label: "text-warn", hint: "승인 대기" },
-  todo: { num: "border border-line-strong text-fg-muted", label: "text-fg-muted", hint: "대기 전" },
+  // 4.14.0 10.3: 완료 = accent-solid 원 + 흰 체크 · 현재 = 흰 원 + 2px run 고리 + 이름 600 · 보완 = 빨강 고리 ·
+  //   승인 대기 = 호박 고리 · 남은 단계 = 우물 원 + 옅은 숫자 (색 + 글자로 함께 알림)
+  done: { num: "bg-accent-solid text-fg-on-accent", label: "text-fg", hint: "완료" },
+  in_progress: { num: "border-2 border-run-icon bg-surface text-fg-strong", label: "font-semibold text-fg-strong", hint: "진행 중" },
+  conflict: { num: "border-2 border-danger-icon bg-surface text-danger", label: "font-semibold text-danger", hint: "보완 필요 (근거 부족 · 스펙 충돌 · 설계 재검토)" },
+  waiting: { num: "border-2 border-warn-icon bg-surface text-warn", label: "font-semibold text-warn", hint: "승인 대기" },
+  todo: { num: "bg-surface-sunken text-fg-subtle", label: "text-fg-muted", hint: "대기 전" },
 };
 
 /** 트랙 맞춤형 컴팩트 스테퍼 (트랙에서 빠진 기구/목업 단계는 아예 표시하지 않는다) */
@@ -25,12 +27,13 @@ export function TrackStepper({ flow, selected, onSelect }: { flow: Flow | null; 
         return (
           <li key={s.key} className="flex items-center">
             <button onClick={() => onSelect?.(s.key)} title={`${t.hint}${s.artifact_count ? ` · 산출물 ${s.artifact_count}건` : ""}`}
-              className={`flex items-center gap-2 rounded-lg px-2 py-1.5 transition hover:bg-overlay/[0.04] ${selected === s.key ? "bg-overlay/[0.06]" : ""}`}>
-              <span className={`num flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${t.num}`}>{i + 1}</span>
+              className={`flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors duration-hover hover:bg-surface-hover ${selected === s.key ? "bg-surface-subtle" : ""}`}>
+              <span className={`num flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${t.num}`}>
+                {s.status === "done" ? <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-label={`${i + 1} 완료`} /> : i + 1}</span>
               <span className={`text-sm ${t.label}`}>{s.label}</span>
               {s.artifact_count > 0 && <span className="num text-xs text-fg-muted">{s.artifact_count}</span>}
             </button>
-            {i < flow.stages.length - 1 && <span aria-hidden className={`mx-1 h-[2px] w-6 rounded-full ${s.status === "done" ? "bg-accent-line" : "bg-line-strong"}`} />}
+            {i < flow.stages.length - 1 && <span aria-hidden className={`mx-1 w-6 ${s.status === "done" ? "h-[2px] bg-accent-line" : "h-px bg-line-strong"}`} />}
           </li>
         );
       })}

@@ -281,7 +281,9 @@ def test_dashboard_wiring():
     board = read("components/PlanReviewBoard.tsx")
     assert "<CollabCard" in board and "window.prompt" not in board
     assert "api.planMarkRead(" in board and "IntersectionObserver" in board
-    assert "border-lead-line/45" in board and "amber-400/60" not in board  # 팀장 의견: lead 토큰(4.12.2, T-06)
+    # 4.14.0 T-20: 팀장 의견은 lead-tint 칸 + 「팀장」 칩, 의견 칸 왼쪽 띠(border-l-2)는 없다
+    assert "bg-lead-tint" in board and "border-l-2" not in board and "amber-400/60" not in board
+    assert 'border border-lead-line bg-lead-tint px-1.5 py-px text-meta text-lead">팀장</span>' in board
     assert "planAiReviseBg(" in board and "<AiPulseBanner" in board
     desk = read("components/MorningDesk.tsx")
     assert "<CollabCard" in desk and "window.prompt" not in desk

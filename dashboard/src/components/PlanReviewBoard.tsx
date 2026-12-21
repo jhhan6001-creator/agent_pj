@@ -102,17 +102,16 @@ function Comments({ items, onAdd, onResolve, onReact, onSeen, canEdit, placehold
     return (
       <div key={c.id} data-comment-id={c.id} ref={isNew ? (el) => { if (el) observeSeen(el, c.id, onSeen); } : undefined}
         className={`space-y-1 rounded-lg px-2.5 py-2 text-sm transition-colors ${isReply ? "ml-6" : ""} ${
-          isLeadMsg ? "border-l-2 border-lead-line/45 bg-lead-line/[0.045]"
-            : isAi ? "border-l-2 border-accent-line/35 bg-brand/[0.03]"
-              : isReply ? "border-l border-line bg-overlay/[0.015]" : "bg-overlay/[0.015]"
+          /* 4.14.0 10.3(T-20): 팀장 의견만 은은한 남색 칸, AI · 일반 의견은 바탕 없음. 왼쪽 띠는 없다(impeccable side-tab) */
+          isLeadMsg ? "bg-lead-tint" : ""
         } ${c.resolved ? "opacity-60" : ""}`}>
         <div className="flex items-start gap-2">
           {isReply ? <CornerDownRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden />
             : <MessageSquare className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${isLeadMsg ? "text-lead/80" : "text-fg-subtle"}`} aria-hidden />}
           <div className="min-w-0 flex-1 break-keep">
-            <span className={`font-medium ${isLeadMsg ? "text-lead" : isAi ? "text-accent" : "text-fg-secondary"}`}>{isAi ? "AI" : who}</span>
-            {isLeadMsg && <span className="ml-1.5 rounded border border-lead-line/35 px-1.5 py-px text-meta text-lead/90">팀장</span>}
-            {isNew && <span className="ml-1.5 rounded-full bg-brand/20 px-1.5 py-px text-meta font-semibold text-accent">새 의견</span>}
+            <span className={`${isLeadMsg ? "font-semibold text-lead" : isAi ? "font-medium text-accent" : "font-medium text-fg-secondary"}`}>{isAi ? "AI" : who}</span>
+            {isLeadMsg && <span className="ml-1.5 rounded border border-lead-line bg-lead-tint px-1.5 py-px text-meta text-lead">팀장</span>}
+            {isNew && <span className="ml-1.5 rounded-full bg-accent-soft px-1.5 py-px text-meta font-semibold text-accent">새 의견</span>}
             <span className="ml-1.5 text-fg">{c.body}</span>
             <span className="ml-1.5 text-xs text-fg-subtle">{fmtAgo(c.created_at)}{c.resolved ? " · 반영됨" : ""}</span>
           </div>
@@ -364,10 +363,14 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
     </li>
   );
 
+  // 4.14.0 10.3(editions 「Flag stale reviews before action」): 확정 뒤에 달린 미반영 의견 수
+  const staleReviews = locked && plan.locked_at
+    ? plan.comments.filter((c) => !c.resolved && !c.parent_id && c.created_at > plan.locked_at).length : 0;
   return (
     <div className="space-y-5">
-      <Card title="과제 계획" right={<span className="text-xs font-normal text-fg-muted">
-        v{plan.version} · {plan.status_label}{plan.origin_label ? ` · ${plan.origin_label}` : ""}{locked && plan.locked_at ? ` · ${plan.locked_by_name || plan.locked_by.split("@")[0]} ${fmtAgo(plan.locked_at)} 확정` : ""}</span>}>
+      <Card title="과제 계획" right={<span className="inline-flex flex-wrap items-center gap-2 text-t5 font-normal text-fg-muted">
+        <span>v{plan.version} · {plan.status_label}{plan.origin_label ? ` · ${plan.origin_label}` : ""}{locked && plan.locked_at ? ` · ${plan.locked_by_name || plan.locked_by.split("@")[0]} ${fmtAgo(plan.locked_at)} 확정` : ""}</span>
+        {staleReviews > 0 && <span className="chip num" data-tone="warn">확정 뒤 의견 {staleReviews}건</span>}</span>}>
         <div className="space-y-3 px-5 py-4">
           {editing === "header" ? (
             <div className="space-y-2.5">

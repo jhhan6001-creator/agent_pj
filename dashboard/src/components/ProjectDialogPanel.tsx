@@ -243,7 +243,7 @@ function Bubble({ m, open, onToggle, onAnswer, onOpenTab, onRetry }: {
   }
   const tone = m.kind === "error" ? "border-danger-icon/35 bg-danger-led/[0.06]"
     : m.kind === "question" || m.kind === "gate" ? "border-warn-icon/35 bg-warn-led/[0.05]"
-      : m.kind === "plan_sync" ? "border-lead-line/30 bg-lead-line/[0.05]" : "border-accent-line/30 bg-brand/[0.05]";
+      : m.kind === "plan_sync" ? "border-lead-line/30 bg-lead-tint" : "border-accent-line/30 bg-brand/[0.05]";
   const Icon = m.kind === "error" ? AlertTriangle : m.kind === "plan_sync" ? ListChecks : m.kind === "gate" ? ShieldCheck : Bot;
   return (
     <div className={`dialog-in mr-4 rounded-xl border px-3 py-2 text-sm ${tone}`}>

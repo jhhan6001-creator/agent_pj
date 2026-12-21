@@ -148,7 +148,10 @@ export default function MobileAppShell({ route, go, projects, connected, health,
             </button>
           )}
           {route.page === "home" && (
-            <img src="/brand/easytem-symbol-ondark.svg" alt="" aria-hidden className="h-6 w-6 shrink-0" draggable={false} />
+            <>
+              <img src="/brand/easytem-symbol-ondark.svg" alt="" aria-hidden className="only-dark h-6 w-6 shrink-0" draggable={false} />
+              <img src="/brand/easytem-symbol-square-color.svg" alt="" aria-hidden className="only-light h-6 w-6 shrink-0" draggable={false} />
+            </>
           )}
           <div className="min-w-0 flex-1 pr-1">
             <span className={`block break-keep font-bold text-fg-strong ${
@@ -175,13 +178,13 @@ export default function MobileAppShell({ route, go, projects, connected, health,
 
       {/* 1.24.0: 별도 「AI 지시」 버튼은 두지 않는다 — 모바일 AI 진입점은 플로팅 비서 하나 (App.tsx). 지시 시트는 비서가 openMobileAiComposer로 연다 */}
 
-      {/* 플로팅 글래스 하단 탭바 + 스프링 활성 알약 */}
+      {/* 4.14.0 10.13: 유리 하단 메뉴 + 흰 활성 알약(200ms --ease-in-out), 아이콘은 들리거나 커지지 않는다 */}
       <nav className="glass-thin pb-safe fixed inset-x-0 bottom-0 z-dock border-t border-line" aria-label="하단 메뉴">
         <div className="relative grid h-[58px] px-2 py-1" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
           {shown.some((x) => x.on) && (
             <span
               aria-hidden
-              className="pointer-events-none absolute inset-y-1.5 left-2 rounded-2xl bg-brand/14 ring-1 ring-accent-line/30 transition-transform duration-panel ease-drawer motion-reduce:transition-none"
+              className="pointer-events-none absolute inset-y-1.5 left-2 rounded-2xl bg-surface shadow-raised-pill transition-transform duration-tab ease-in-out motion-reduce:transition-none"
               style={{
                 width: `calc((100% - 1rem) / ${shown.length})`,
                 transform: `translateX(${activeTabIdx * 100}%)`,
@@ -192,9 +195,9 @@ export default function MobileAppShell({ route, go, projects, connected, health,
             <button key={label} onClick={() => { try { navigator.vibrate?.(5); } catch { /* ignore */ } go(r); }}
               aria-current={on ? "page" : undefined}
               className={`relative z-10 flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-meta transition-colors press ${
-                on ? "text-accent" : "text-fg-muted"}`}>
-              <Icon className={`h-[19px] w-[19px] transition-transform duration-tab ease-drawer ${on ? "-translate-y-0.5 scale-105" : ""}`} />
-              <span className={on ? "font-bold text-fg-strong" : "font-medium"}>{label}</span>
+                on ? "text-fg-strong" : "text-fg-muted"}`}>
+              <Icon className={`h-[19px] w-[19px] ${on ? "text-accent-icon" : ""}`} />
+              <span className={on ? "font-semibold text-fg-strong" : "font-medium"}>{label}</span>
             </button>
           ))}
         </div>

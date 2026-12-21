@@ -28,7 +28,7 @@ import InspectorDrawer, { readInspect, writeInspect, type InspectKey } from "../
 import PromoteModal from "../components/PromoteModal";
 import SegmentedTrackBar from "../components/SegmentedTrackBar";
 import TeamPulseMatrix from "../components/TeamPulseMatrix";
-import { PageHeader, clean, AlertMark, alertBorder } from "../components/ui";
+import { PageHeader, clean, alertBorder } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileStatusHome, { type MobileHomeView } from "../components/MobileStatusHome";
@@ -47,21 +47,23 @@ import { useDialogFocus } from "../hooks/useDialogFocus";
 import NewProjectKickoffModal from "../components/NewProjectKickoffModal";
 import { requestProjectTab } from "../lib/copilotBus";
 
-// 1.16.0 KPI 벤토 타일: 독립된 12px 둥근 스포트라이트 카드. 라벨 13px → 큰 모노 숫자(34px) → 보조 칩.
-//   주의 상태(승인 대기 · 빨간 병목)면 머리에 상태 표시 + 글자, 경계가 상태색(4.13.0)
-function KpiCell({ label, value, unit = "건", onClick, tone = "text-fg-strong", sub, alert }: {
-  label: string; value: number | string; unit?: string; onClick?: () => void; tone?: string; sub?: string; alert?: "danger" | "warn";
+// 4.14.0 KPI 칸(계획안 10.2): 라벨 → 숫자(t6-kpi Pretendard, 늘 fg-strong) + 단위. 경고는 숫자 색이 아니라
+//   라벨 줄 아래 칩(「게이트 승인 2」 danger · 「최장 D+5」 warn)과 경계 색으로만 알린다
+function KpiCell({ label, value, unit = "건", onClick, sub, alert, alertText }: {
+  label: string; value: number | string; unit?: string; onClick?: () => void; sub?: string;
+  alert?: "danger" | "warn"; alertText?: string;
 }) {
   return (
     <SpotlightCard onClick={onClick} className={`min-h-[7.4rem] px-5 py-4 ${alertBorder(alert)}`}>
-      <div className="flex items-center gap-1 text-sm font-medium text-fg-muted">
-        {label}{alert && <AlertMark alert={alert} />}{onClick && <ArrowUpRight className="ml-auto h-4 w-4 text-fg-subtle transition-colors group-hover:text-accent-icon" aria-hidden />}
+      <div className="flex items-center gap-1 text-t5 text-fg-muted">
+        {label}{onClick && <ArrowUpRight className="ml-auto h-4 w-4 text-fg-subtle transition-colors group-hover:text-accent-icon" aria-hidden />}
       </div>
-      <div className="mt-2 flex items-baseline gap-1.5">
-        <AnimatedNumber value={value} className={`metric text-t6-kpi transition-colors duration-panel ${tone}`} />
-        <span className="text-sm text-fg-muted">{unit}</span>
+      {alert && alertText && <span className="chip mt-1.5" data-tone={alert}>{alertText}</span>}
+      <div className="mt-2 flex items-baseline gap-1">
+        <AnimatedNumber value={value} className="num text-t6-kpi text-fg-strong" />
+        <span className="text-t5 text-fg-muted">{unit}</span>
       </div>
-      {sub && <div className="mt-1.5 truncate text-xs text-fg-muted" title={sub}>{sub}</div>}
+      {sub && <div className="mt-1.5 truncate text-t5 text-fg-muted" title={sub}>{sub}</div>}
     </SpotlightCard>
   );
 }
@@ -107,6 +109,14 @@ function readHomeTab(): HomeTab {
   try { return localStorage.getItem(HOME_TAB_KEY) === "team" ? "team" : "desk"; } catch { return "desk"; }
 }
 function writeHomeTab(t: HomeTab) { try { localStorage.setItem(HOME_TAB_KEY, t); } catch { /* ignore */ } }
+const TEAM_FILTERS_KEY = "rdax.teamFilters";
+function readTeamFilters(): { status: string; track: string } {
+  try { const v = JSON.parse(sessionStorage.getItem(TEAM_FILTERS_KEY) || "{}"); return { status: String(v.status || ""), track: String(v.track || "") }; }
+  catch { return { status: "", track: "" }; }
+}
+function writeTeamFilters(patch: Partial<{ status: string; track: string }>) {
+  try { sessionStorage.setItem(TEAM_FILTERS_KEY, JSON.stringify({ ...readTeamFilters(), ...patch })); } catch { /* ignore */ }
+}
 
 export default function StatusHome({ projects, tick, progress, execs = [], onOpen, toast, reload, mobileView = "today", onMobileView }: {
   projects: Project[]; tick: number; progress: BusEvent[]; execs?: ExecEvent[]; onOpen: (id: string) => void;
@@ -128,11 +138,14 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   const [promoteId, setPromoteId] = useState("");
   const [newIdea, setNewIdea] = useState(false);
   const [kickoff, setKickoff] = useState(false); // 3.1.0 새 과제 킥오프 (최종 산출물 계약 → AI 맞춤 단계 초안)
-  const [trackFilter, setTrackFilter] = useState("");
+  const [trackFilter, setTrackFilterState] = useState(() => readTeamFilters().track);
   const [msg, setMsg] = useState("");
   const [bn, setBn] = useState<BnList | null>(null);
   const [bnModal, setBnModal] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<ProjStatus | "">("");
+  const [statusFilter, setStatusFilterState] = useState<ProjStatus | "">(() => readTeamFilters().status as ProjStatus | "");
+  // 4.14.0 10.2 「Keep scroll, sort and filters per view」: 데스크 ↔ 팀을 오가도 팀 보기 필터를 기억(sessionStorage)
+  const setStatusFilter = (v: ProjStatus | "") => { setStatusFilterState(v); writeTeamFilters({ status: v }); };
+  const setTrackFilter = (v: string) => { setTrackFilterState(v); writeTeamFilters({ track: v }); };
   // 1.14.0: 데이터를 마지막으로 받은 시각(현재 시각과 구분). 첫 응답 전에는 "주의 항목 없음"을 단정하지 않는다
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
@@ -174,6 +187,10 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   const statusRows = useMemo(() => countByStatus(byTrack), [byTrack]);
   const attention = useMemo(() => attentionItems(pending, bn?.items ?? [], projects, can("view_milestones_meetings")),
     [pending, bn, projects, can]);
+  // 4.14.0 10.2 「Announce … stale data」: 마지막 갱신이 90초 넘게 지나면 지연 칩
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => { const t = window.setInterval(() => setNowMs(Date.now()), 30000); return () => window.clearInterval(t); }, []);
+  const staleMin = updatedAt && nowMs - updatedAt.getTime() > 90000 ? Math.max(2, Math.round((nowMs - updatedAt.getTime()) / 60000)) : 0;
   const stamp = updatedAt?.toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
   const segOf = (pid: string) => segments.find((s) => s.project_id === pid);
   const todayActs = (pulse?.members ?? []).reduce((n, m) => n + (m.today_count || 0), 0);
@@ -230,8 +247,8 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   return (
     <div className="min-h-app">
       <PageHeader padded title="현황 홈"
-        desc={<>과제 · 승인 · 병목 · AI 작업 한눈에 보기
-          <span className="ml-2 text-fg-subtle">· 데이터 갱신 <time className="num">{stamp ?? "확인 중"}</time> KST (30초마다, 실시간 알림이 오면 바로)</span></>}
+        desc={<>과제 · 승인 · 병목 · AI 작업을 한눈에 봅니다.
+          <span className="ml-2 text-t5 text-fg-subtle" title="30초마다, 실시간 알림이 오면 바로 갱신"><time className="num">{stamp ?? "확인 중"}</time> 갱신</span></>}
         right={<>
           {can("report_bottlenecks") && (
             <button className="btn-ghost" onClick={() => setBnModal(true)}><AlertTriangle className="h-4 w-4" />병목·지연 보고</button>
@@ -246,7 +263,16 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
 
       <div className="page-wrap pt-1">
       <OnboardingCard onNewIdea={can("run_commands") ? () => setNewIdea(true) : undefined} />
-      {homeTabs}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {homeTabs}
+        {homeTab === "team" && (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-t5 text-fg-muted" role="status">
+            <span>선행연구팀 · 정식 과제 <span className="num">{active.length}</span> · 아이디어방 <span className="num">{ideas.length}</span></span>
+            {staleMin >= 2 ? <span className="chip" data-tone="warn">갱신 지연 · {staleMin}분 전</span>
+              : <span><time className="num">{stamp ?? "확인 중"}</time> 갱신</span>}
+          </p>
+        )}
+      </div>
 
       {homeTab === "desk" ? (
         <MorningDesk tick={tick} onOpen={onOpen} onUrgent={() => onMobileView?.("urgent")} toast={toast} />
@@ -265,15 +291,15 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
           sub={segments.some((s) => s.rejections) ? `보완 필요 ${segments.reduce((n, s) => n + s.rejections, 0)}` : undefined} />
         <KpiCell label="아이디어방" value={ideas.length} unit="개" onClick={() => setInspect("idea_rooms")} />
         <KpiCell label="팀장 승인 대기" value={pending.length} onClick={() => setInspect("pending_actions")}
-          tone={pending.some((p) => p.kind === "gate") ? "text-danger" : "text-fg-strong"} alert={pending.some((p) => p.kind === "gate") ? "danger" : undefined} />
+          alert={pending.some((p) => p.kind === "gate") ? "danger" : undefined}
+          alertText={`게이트 승인 ${pending.filter((p) => p.kind === "gate").length}`} />
         {can("view_milestones_meetings") && (
           <KpiCell label="병목·지연" value={bn?.summary.open ?? 0} onClick={() => setInspect("bottlenecks")}
-            tone={bn?.summary.alert ? "text-danger" : bn?.summary.open ? "text-warn" : "text-fg-strong"}
             alert={bn?.summary.alert ? "danger" : bn?.summary.open ? "warn" : undefined}
-            sub={bn?.summary.open ? `최장 D+${bn.summary.max_days}${bn.summary.escalated ? ` · 팀장 개입 ${bn.summary.escalated}` : ""}` : undefined} />
+            alertText={bn?.summary.open ? `최장 D+${bn.summary.max_days}` : undefined}
+            sub={bn?.summary.escalated ? `팀장 개입 ${bn.summary.escalated}` : undefined} />
         )}
-        <KpiCell label="AI 분석 작업" value={runningN} onClick={() => setInspect("agent_runs")}
-          tone={runningN ? "text-run" : "text-fg-strong"} />
+        <KpiCell label="AI 분석 작업" value={runningN} onClick={() => setInspect("agent_runs")} />
         <KpiCell label="오늘 활동" value={todayActs} sub="Slack · 대시보드" />
       </div>
 
@@ -332,7 +358,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                         <button className="max-w-full truncate text-left text-t3 font-semibold text-fg-strong hover:underline hover:underline-offset-4"
                           onClick={(e) => { e.stopPropagation(); onOpen(p.project_id); }}>{p.project_name}</button>
                         {p.bottleneck_tag && (
-                          <button className={`bn-tag max-w-full ${p.bottleneck_alert === "red" ? "bn-tag-red" : ""}`}
+                          <button className="chip max-w-full truncate" data-tone={p.bottleneck_alert === "red" ? "danger" : "warn"}
                             onClick={(e) => { e.stopPropagation(); setInspect("bottlenecks"); }} title="병목·지연 목록 보기">
                             {p.bottleneck_tag}
                           </button>
@@ -345,7 +371,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                         note={cur ? `(${s && s.rejections ? `보완 필요 ${s.rejections}` : cur.label})` : undefined} />
                     </td>
                     <td className="px-4">
-                      <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-overlay/[0.04] px-2.5 py-1 ring-1 ring-line ${st.text}`}>
+                      <span className={`inline-flex items-center gap-1.5 whitespace-nowrap ${st.text}`}>
                         {p.busy ? <EngineGlyph size={14} /> : <StatusMark shape={st.shape} className={st.mark} />}
                         {st.label}
                       </span>

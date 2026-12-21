@@ -25,7 +25,9 @@ export default {
               subtle: v("fg-subtle"), disabled: v("fg-disabled"), "on-accent": v("fg-on-accent") },
         accent: { DEFAULT: v("accent"), strong: v("accent-strong"), icon: v("accent-icon"), line: v("accent-line"),
                   solid: v("accent-solid"), "solid-hover": v("accent-solid-hover"), soft: v("accent-soft"),
-                  softer: v("accent-softer"), led: v("accent-led") },
+                  softer: v("accent-softer"), led: v("accent-led"),
+                  // 4.14.0 순차 색 단계(팀 펄스 활동량 등, dataviz 순차 규칙)
+                  50: v("accent-50"), 100: v("accent-100"), 200: v("accent-200"), 300: v("accent-300") },
         // 상태: 글자(DEFAULT) · 아이콘 · 빛(led) · 옅은 바탕(tint). bg-ok · text-warn 은 DEFAULT 를 읽는다
         ok: { DEFAULT: v("ok"), icon: v("ok-icon"), led: v("ok-led"), tint: v("ok-tint") },
         run: { DEFAULT: v("run"), icon: v("run-icon"), led: v("run-led"), tint: v("run-tint") },

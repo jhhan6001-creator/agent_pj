@@ -47,15 +47,22 @@ export default function ProjectGpsBanner({ data, onOpenPlan, onConvert, converti
   const pct = gps.total ? Math.round((gps.done / gps.total) * 100) : 0;
   return (
     <button type="button" onClick={onOpenPlan} data-gps="agreed" title={gpsLine(gps)} aria-label={`과제 GPS: ${gpsLine(gps)}`}
-      className="group relative flex w-full items-center gap-3 overflow-hidden rounded-xl border border-accent-line/30 bg-brand/[0.06] px-3.5 py-2 text-left text-sm transition-colors hover:border-accent-line/50">
-      <span aria-hidden className="absolute inset-y-0 left-0 bg-brand/[0.08]" style={{ width: `${pct}%` }} />
+      className="group relative flex w-full items-center gap-3 overflow-hidden rounded-xl bg-surface-subtle px-3.5 py-2 text-left text-sm transition-colors hover:bg-surface-hover">
+      {/* 4.14.0 9.18 단계 막대: 완료 · 현재(12px, 막힘이면 빗금) · 남은 칸 */}
+      <span className={`seg-wrap w-24 shrink-0 ${mobile ? "hidden" : ""}`} aria-hidden title={`${pct}% 완료`}>
+        {Array.from({ length: gps.total || 0 }, (_, i) => {
+          const cur = !!c && !gps.all_done && i === c.seq - 1;
+          return <span key={i} className="seg-cell" data-current={cur || undefined}
+            data-status={i < gps.done ? "done" : cur ? (c?.status === "blocked" ? "conflict" : "in_progress") : "todo"} />;
+        })}
+      </span>
       <span className="relative flex min-w-0 flex-1 items-center gap-x-3 gap-y-0.5 overflow-hidden">
         <span className={`flex min-w-0 items-center gap-1.5 ${mobile ? "hidden" : ""}`}>
-          <Flag className="h-4 w-4 shrink-0 text-accent-icon" aria-hidden />
+          <Flag className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden />
           <span className="truncate text-fg"><span className="text-fg-muted">최종 산출물 </span>{gps.final_deliverable || "미기재"}</span>
         </span>
         <span className="flex min-w-0 items-center gap-1.5">
-          <MapPin className="h-4 w-4 shrink-0 text-accent-icon" aria-hidden />
+          <MapPin className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden />
           <span className="truncate text-fg-strong">
             {gps.all_done ? `전체 ${gps.total}단계 완료` : c ? <><span className="num">{c.seq}/{gps.total}</span>단계 · {c.title}</> : "단계 없음"}
             {c?.status === "blocked" && <span className="ml-1.5 text-danger">막힘</span>}
@@ -69,6 +76,7 @@ export default function ProjectGpsBanner({ data, onOpenPlan, onConvert, converti
         )}
       </span>
       <span className="relative shrink-0 text-xs text-fg-muted">{gps.status === "locked" ? `v${gps.version} 확정` : `v${gps.version} 개정 협의`}</span>
+      <span className="relative shrink-0 text-xs font-medium text-accent-strong group-hover:underline">과제 계획 열기</span>
     </button>
   );
 }

@@ -3,7 +3,7 @@
 //  - 우측 스와이프 = onRight (Teal 그라데이션: 즉시 승인 · 해소/완료) · 좌측 스와이프 = onLeft (Amber 그라데이션: 보완 요청 · 연기)
 //  - 되돌리기 어려운 액션은 useUndo().schedule() 로 5초 [실행 취소] 플로팅 토스트 뒤에 서버에 확정
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, Clock } from "lucide-react";
+import { Check, Clock, MoreHorizontal } from "lucide-react";
 
 export const SWIPE_THRESHOLD = 72;
 const LOCK_PX = 8;
@@ -36,6 +36,8 @@ export default function SwipeableRow({ children, onRight, onLeft, className = ""
 }) {
   const [x, setX] = useState(0);
   const [anim, setAnim] = useState(false);
+  const [menu, setMenu] = useState(false); // 4.14.0 10.13 「Allow taps」: 밀기 동작을 ⋯ 메뉴로도
+  const acts = [onRight, onLeft].filter(Boolean) as SwipeAction[];
   const start = useRef<{ x: number; y: number } | null>(null);
   const axis = useRef<"x" | "y" | null>(null);
   const moved = useRef(false);
@@ -109,8 +111,24 @@ export default function SwipeableRow({ children, onRight, onLeft, className = ""
         style={{ transform: `translate3d(${x}px,0,0)`, touchAction: "pan-y" }}
         onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onCancel}
         onClickCapture={(e) => { if (moved.current) { e.stopPropagation(); e.preventDefault(); moved.current = false; } }}>
-        {children}
+        {acts.length > 0 ? (
+          <div className="flex items-stretch">
+            <div className="min-w-0 flex-1">{children}</div>
+            <button type="button" className="touch-icon shrink-0 self-center rounded-lg text-fg-subtle active:bg-surface-press"
+              aria-label="동작 더 보기" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
+              <MoreHorizontal className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+        ) : children}
       </div>
+      {menu && acts.length > 0 && (
+        <div role="menu" aria-label="행 동작" className="flex flex-wrap justify-end gap-2 px-2 pb-2 pt-1">
+          {acts.map((a) => (
+            <button key={a.label} role="menuitem" type="button" className={`press min-h-[44px] rounded-lg px-3.5 text-sm font-semibold ${TONE[a.tone ?? "ok"]}`}
+              onClick={() => { setMenu(false); a.run(); }}>{a.label}</button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
