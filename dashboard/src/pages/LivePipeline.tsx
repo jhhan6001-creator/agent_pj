@@ -7,7 +7,7 @@
 //  전체 작업량을 모르므로 진행률(%)은 만들지 않는다. 쓰이지 않던 미니맵과 끌어도 저장되지 않던 노드 끌기는 뺐다.
 // 탭 2: 실시간 에이전트 흐름도 — React Flow DAG (Router → Squad A/B/C → Reviewer → Human Gate) + 노드 상세 패널
 import { useAuth } from "../context/AuthContext";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps,
 } from "@xyflow/react";
@@ -24,12 +24,18 @@ type AgentNode = Node<FlowNodeData & { changed?: string }, "agent">;
 const KIND_ICON = { router: GitBranch, agent: Bot, reviewer: ShieldCheck, gate: UserCheck };
 const SQUAD_TAG: Record<string, string> = { A: "Squad A · 기획", B: "Squad B · 설계", C: "Squad C · 실행" };
 
+// 4.15.0 10.11 「Widen the bottleneck for cause and next step」: 실패 · 막힘 노드 안에 원인 한 줄 + 재시도 단추
+const RetryCtx = createContext<{ can: boolean; busy: boolean; retry: () => void }>({ can: false, busy: false, retry: () => undefined });
+const BOTTLENECK: string[] = ["failed", "blocked", "escalated"];
+
 function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
   const meta = STATUS_META[data.status] ?? STATUS_META.idle;
   const Icon = KIND_ICON[data.kind] ?? Bot;
+  const rt = useContext(RetryCtx);
+  const wide = BOTTLENECK.includes(data.status);
   return (
     // 4.15.0 10.11: 카드(반경 12 · e1, 폭 220), 고르면 accent-softer + 1.5px accent-line, 실행 중이면 바닥 쓸기 선
-    <div className={`w-[220px] rounded-xl border px-3 py-2.5 shadow-e1 ${meta.cls} ${selected ? "!bg-accent-softer outline outline-[1.5px] outline-offset-0 outline-accent-line" : ""}`}>
+    <div className={`${wide ? "w-[280px]" : "w-[220px]"} rounded-xl border px-3 py-2.5 shadow-e1 ${meta.cls} ${selected ? "!bg-accent-softer outline outline-[1.5px] outline-offset-0 outline-accent-line" : ""}`}>
       <Handle type="target" position={Position.Left} className="!bg-fg-subtle" />
       <div className="flex items-center gap-2">
         <Icon key={data.changed || "i"} className={`h-4 w-4 shrink-0 ${data.changed ? "node-changed" : ""}`} />
@@ -39,7 +45,13 @@ function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
         <span>{data.squad ? SQUAD_TAG[data.squad] ?? data.squad : data.kind === "gate" ? "팀장 승인" : data.kind === "reviewer" ? "교차 모델 감사" : "의도 분석"}</span>
         <span key={data.changed || "s"} className={`font-medium ${data.changed ? "node-changed" : ""}`}>{meta.label}</span>
       </div>
-      {data.message && <div className="mt-1 line-clamp-2 text-xs opacity-70">{data.message}</div>}
+      {data.message && <div className={`mt-1 text-xs ${wide ? "font-medium" : "line-clamp-2 opacity-70"}`}>{wide ? "원인: " : ""}{data.message}</div>}
+      {wide && rt.can && (
+        <button type="button" className="btn-ghost nodrag mt-2 h-8 w-full justify-center bg-surface text-xs" disabled={rt.busy}
+          onClick={(e) => { e.stopPropagation(); rt.retry(); }}>
+          <RotateCcw className="h-3.5 w-3.5" aria-hidden />이 단계부터 재시도
+        </button>
+      )}
       {(data.status === "running" || data.status === "reviewing") && <div className="light-sweep mt-2" data-source="engine" data-state="run" aria-hidden />}
       <Handle type="source" position={Position.Right} className="!bg-fg-subtle" />
     </div>
@@ -83,16 +95,18 @@ export function orderNodes<T extends { position: { x: number; y: number } }>(nod
 }
 
 function MobileFlow({ nodes, events, sel, setSel }: { nodes: AgentNode[]; events: ExecEvent[]; sel: string; setSel: (id: string) => void }) {
+  // 4.15.0 10.11 phone 「Show one stage and adjacent counts. Move by button」
+  const ordered = orderNodes(nodes);
   return (
     <ol className="relative divide-y divide-line" aria-label="에이전트 진행 단계">
-      {orderNodes(nodes).map((n, i) => {
+      {ordered.map((n, i) => {
         const open = sel === n.id;
         const evs = events.filter((e) => (["router", "reviewer", "human_gate"].includes(n.id) ? e.agent_id === n.id : e.task_id === n.id)).slice(-5).reverse();
         return (
           <li key={n.id}>
             <button className="flex min-h-[52px] w-full items-center gap-3 px-4 py-2 text-left active:bg-surface-press" aria-expanded={open}
               onClick={() => setSel(open ? "" : n.id)}>
-              <span className="mono w-5 shrink-0 text-xs text-fg-subtle">{i + 1}</span>
+              <span className="num w-5 shrink-0 text-xs text-fg-subtle">{i + 1}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-base text-fg-strong">{n.data.label}</span>
                 <span className="block truncate text-xs text-fg-muted">{n.data.squad ? SQUAD_TAG[n.data.squad] ?? n.data.squad : n.data.kind === "gate" ? "팀장 승인" : n.data.kind === "reviewer" ? "교차 모델 검토" : "의도 분석"}</span>
@@ -103,7 +117,11 @@ function MobileFlow({ nodes, events, sel, setSel }: { nodes: AgentNode[]; events
               <div className="space-y-2 bg-surface px-4 pb-3 pt-1 text-sm">
                 {n.data.message && <p className="text-fg-secondary">{n.data.message}</p>}
                 {n.data.instruction && <p className="text-xs text-fg-muted">지시: {n.data.instruction}</p>}
-                {evs.map((e) => <div key={e.id} className="flex gap-2 text-xs"><span className="mono text-fg-subtle">{fmtTime(e.created_at)}</span><span className="text-fg-secondary">{e.message || e.status}</span></div>)}
+                {evs.map((e) => <div key={e.id} className="flex gap-2 text-xs"><span className="num text-fg-subtle">{fmtTime(e.created_at)}</span><span className="text-fg-secondary">{e.message || e.status}</span></div>)}
+                <div className="flex items-center gap-2 pt-1 text-t5 text-fg-muted">
+                  <span className="num">앞 {i}단계 · 뒤 {ordered.length - i - 1}단계</span>
+                  {i < ordered.length - 1 && <button type="button" className="btn-ghost ml-auto h-11 px-3 text-sm" onClick={() => setSel(ordered[i + 1].id)}>다음 단계</button>}
+                </div>
               </div>
             )}
           </li>
@@ -243,6 +261,19 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
   const failEvent = [...(data?.events ?? [])].reverse().find((e) => ["failed", "blocked", "cancelled"].includes(e.status));
   const liveNodes = nodes.filter((n) => LIVE.includes(n.data.status));
   const stopNodes = nodes.filter((n) => STOP.includes(n.data.status));
+  const stageTotals = (() => {
+    const m = new Map<string, { name: string; done: number; total: number }>();
+    for (const n of orderNodes(nodes)) {
+      const name = roleOf(n.data);
+      const g = m.get(name) ?? { name, done: 0, total: 0 };
+      g.total += 1;
+      if (n.data.status === "passed") g.done += 1;
+      m.set(name, g);
+    }
+    return Array.from(m.values());
+  })();
+  // 「Say who acts next」: 고른 단계 다음 차례
+  const nextOf = (id: string) => { const o = orderNodes(nodes); const i = o.findIndex((n) => n.id === id); return i >= 0 ? o[i + 1] : undefined; };
 
   if (!projectId) return <Empty>과제를 선택하세요.</Empty>;
 
@@ -297,6 +328,15 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
               ))}
             </div>
           )}
+          {/* 4.15.0 10.11 「Give each stage a column and total」: 캔버스 위 단계 띠 한 줄 */}
+          {!mobile && stageTotals.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-line px-4 py-2 text-t5 text-fg-muted" aria-label="단계별 완료">
+              {stageTotals.map((g) => (
+                <span key={g.name} className="inline-flex items-center gap-1.5"><span className="font-medium text-fg-secondary">{g.name}</span>
+                  <span className="num">완료 {g.done} / {g.total}</span></span>
+              ))}
+            </div>
+          )}
           <div className={mobile ? "" : "h-[560px] bg-canvas"}>
             {error ? (
               <Empty>{error}</Empty>
@@ -307,6 +347,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
             ) : !data?.run ? (
               <Empty art="flow">아직 실행 기록이 없습니다. Slack 이나 관제판에서 지시하면 여기에서 노드가 실시간으로 움직입니다.</Empty>
             ) : (
+              <RetryCtx.Provider value={{ can: canRetry, busy: busyBtn, retry }}>
               <ReactFlow
                 nodes={nodes}
                 edges={edges}
@@ -321,6 +362,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
               >
                 <Controls showInteractive={false} />
               </ReactFlow>
+              </RetryCtx.Provider>
             )}
           </div>
         </Card>
@@ -375,8 +417,9 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
           title={selNode?.data.label ?? ""}>
           {selNode && (
             <div className="space-y-4 p-4 text-sm">
-                  <div className="flex items-center gap-2 text-fg-muted">
+                  <div className="flex flex-wrap items-center gap-2 text-fg-muted">
                     <StatusPill status={selNode.data.status} /><span>{roleOf(selNode.data)}</span>
+                    {nextOf(selNode.id) && <span className="ml-auto text-t5">다음: <b className="font-medium text-fg-secondary">{nextOf(selNode.id)!.data.label}</b></span>}
                   </div>
                   {selNode.data.message && (
                     <p className={`text-sm ${STOP.includes(selNode.data.status) ? "text-danger" : "text-fg-secondary"}`}>{selNode.data.message}</p>
@@ -384,13 +427,13 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                   {selNode.data.instruction && (
                     <div>
                       <div className="label">지시</div>
-                      <div className="rounded-lg bg-canvas p-2 text-xs text-fg-secondary">{selNode.data.instruction}</div>
+                      <div className="rounded-lg bg-surface-sunken p-2 text-xs text-fg-secondary">{selNode.data.instruction}</div>
                     </div>
                   )}
                   {lastSummary && (
                     <div>
                       <div className="label">SummaryCard</div>
-                      <div className="space-y-2 rounded-lg bg-canvas p-3">
+                      <div className="space-y-2 rounded-lg bg-surface-sunken p-3">
                         <div className="font-medium text-fg-strong">{lastSummary.headline}</div>
                         <ul className="list-disc space-y-0.5 pl-4 text-xs text-fg-secondary">
                           {(lastSummary.key_findings ?? []).map((f: string, i: number) => <li key={i}>{f}</li>)}
