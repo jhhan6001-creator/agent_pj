@@ -3,6 +3,8 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { AlertTriangle, Check, ClipboardCopy, Cpu, Download, ExternalLink, Loader2, Lock, RefreshCw, Sparkles } from "lucide-react";
 import { api, fmtAgo, type AiAuthSession, type AiConnection, type ConnectStatus, type CliProfile, type HostedEngine, type MyWorker } from "../api/client";
 import { copyText } from "../components/ExternalWorkBar";
+import { PageTabs, pageTabPanelProps } from "../components/PageTabs";
+import { SubNav } from "../components/SubNav";
 import { PageHeader, SectionHead } from "../components/ui";
 import { McpConnect, PersonalKeys } from "./MyModelSettings";
 import { ProviderMark } from "../components/ProviderMark";
@@ -109,7 +111,7 @@ type HostedLogin = ReturnType<typeof useHostedLogin>;
 /** 로그인 진행 단계 (①②③). 단계마다 한 줄 · 한 동작만 둔다. */
 function HostedSteps({ h, toast }: { h: HostedLogin; toast: Toast }) {
   const sess = h.sess!;
-  const Num = ({ n }: { n: number }) => <span className="mono mr-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line-strong text-xs text-fg-secondary">{n}</span>;
+  const Num = ({ n }: { n: number }) => <span className="num mr-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-xs font-semibold text-fg-secondary">{n}</span>;
   return (
     <div className="space-y-3 rounded-md border border-line-strong bg-canvas p-4">
       {sess.flow === "device_poll" ? (
@@ -228,18 +230,15 @@ export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
       <PageHeader padded title="내 AI 연결"
         desc="개인 AI 구독(ChatGPT · Claude · Gemini)을 내 PC로 연결합니다. 회사 메일 · 서명 · 주소록은 「내 설정」에서 미리 연결합니다."
         right={<button className="btn-ghost" onClick={() => setRevision(v => v + 1)}><RefreshCw className="h-4 w-4" />새로고침</button>} />
-      <nav className="ai-tabs flex overflow-x-auto border-b border-line bg-surface px-4 max-md:px-2" role="tablist" aria-label="내 AI 연결 메뉴">
-        {TABS.map(([id, title, sub]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-            className={`touch shrink-0 border-b-2 px-4 py-3 text-left transition-colors ${tab === id ? "border-accent-line text-fg-strong" : "border-transparent text-fg-muted hover:text-fg"}`}>
-            <div className="text-base font-semibold">{title}</div>
-            <div className="text-xs text-fg-subtle max-md:hidden">{sub}</div>
-          </button>
-        ))}
-      </nav>
-      {tab === "subs" && <SubscriptionHub toast={toast} revision={revision} onChanged={() => setRevision((v) => v + 1)} onOpenPc={() => setTab("pc")} onOpenAdv={() => setTab("adv")} />}
-      {tab === "pc" && <ConnectPanel toast={toast} revision={revision} />}
-      {tab === "adv" && <AdvancedSettings toast={toast} revision={revision} />}
+      {/* 4.15.0 10.8: 한 줄 페이지 탭. 탭 설명은 각 탭 내용의 첫 줄로 */}
+      <PageTabs label="내 AI 연결 메뉴" idBase="ai" value={tab} onChange={setTab} className="px-6 max-md:px-3"
+        items={TABS.map(([id, title]) => ({ id, label: title }))} />
+      <div {...pageTabPanelProps("ai", tab)} className="focus:outline-none">
+        <p className="px-6 pt-4 text-t5 text-fg-muted max-md:px-3">{TABS.find(([id]) => id === tab)?.[2]}</p>
+        {tab === "subs" && <SubscriptionHub toast={toast} revision={revision} onChanged={() => setRevision((v) => v + 1)} onOpenPc={() => setTab("pc")} onOpenAdv={() => setTab("adv")} />}
+        {tab === "pc" && <ConnectPanel toast={toast} revision={revision} />}
+        {tab === "adv" && <AdvancedSettings toast={toast} revision={revision} />}
+      </div>
     </div>
   );
 }
@@ -267,27 +266,23 @@ function AdvancedSettings({ toast, revision }: { toast: Toast; revision: number 
 
   return (
     <>
-      <div className="grid grid-cols-1 border-y border-line md:grid-cols-3" role="tablist" aria-label="고급 설정">
-        {TABS.map(([id, title, sub]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-            className={`touch border-b border-line px-5 py-3 text-left transition-colors md:border-b-0 md:border-r md:last:border-r-0 ${
-              tab === id ? "bg-surface shadow-[inset_0_-2px_0_#01B2BA]" : "hover:bg-surface"}`}>
-            <div className={`text-sm font-semibold ${tab === id ? "text-fg-strong" : "text-fg-secondary"}`}>{title}</div>
-            <div className="text-xs text-fg-muted">{sub}</div>
-          </button>
-        ))}
-      </div>
+      {/* 4.15.0 10.8: 탭 안의 탭 대신 왼쪽 구역 목록(좁으면 선택 상자) */}
+      <div className="flex gap-6 px-6 pt-4 max-lg:flex-col max-md:px-3">
+      <SubNav label="고급 설정" value={tab} onChange={setTab} items={TABS.map(([id, title]) => ({ id, label: title }))} />
+      <div className="min-w-0 flex-1">
+      <p className="mb-2 text-t5 text-fg-muted">{TABS.find(([id]) => id === tab)?.[2]}</p>
       {tab === "keys" && <PersonalKeys toast={toast} />}
       {tab === "mcp" && <McpConnect toast={toast} />}
       {tab === "hosted" && <>
       {expired.length > 0 && (
-        <div className="flex items-start gap-2 border-b border-line bg-warn-tint/40 px-6 py-3 text-sm text-warn">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          구독 로그인이 만료되었습니다. 일부 요청은 백업 키로 처리될 수 있습니다. 다시 연결해 주세요. ({expired.map((p) => ENGINE_SHORT[p.engine]).join(" · ")})
+        <div className="mb-3 flex items-start gap-2 rounded-lg bg-warn-tint px-4 py-3 text-sm text-warn">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn-icon" />
+          <span className="min-w-0 flex-1">구독 로그인이 만료되었습니다. 일부 요청은 백업 키로 처리될 수 있습니다. ({expired.map((p) => ENGINE_SHORT[p.engine]).join(" · ")})</span>
+          <button type="button" className="btn-ghost h-8 shrink-0 px-3 text-sm" onClick={() => document.getElementById("hosted-engines")?.scrollIntoView({ block: "start" })}>다시 연결</button>
         </div>
       )}
 
-      <section className="border-b border-line">
+      <section id="hosted-engines" className="border-b border-line">
         <SectionHead icon={<Sparkles className="h-4 w-4 text-fg-muted" />} title="서버에서 내 구독 쓰기 · PC를 선택하지 않은 경우"
           desc="이전 방식입니다. 기본 연결은 ‘구독 연결’ 탭의 내 PC 연결입니다. PC를 사용하지 않을 때만 서버가 내 ChatGPT · Gemini 로그인으로 요청을 처리합니다. 로그인 정보는 팀원별로 따로 보관하고 [연결 해제]하면 바로 지웁니다. Claude 는 약관상 서버 로그인을 하지 않습니다." />
         <div className="grid grid-cols-1 border-b border-line md:grid-cols-2">
@@ -314,6 +309,8 @@ function AdvancedSettings({ toast, revision }: { toast: Toast; revision: number 
       </section>
       <LegacyWorkerPanel toast={toast} />
       </>}
+      </div>
+      </div>
     </>
   );
 }
@@ -662,8 +659,8 @@ const BRAND: Record<Provider, { title: string; label: string; plan: string; sub:
 };
 const ago = (sec: number) => fmtAgo(new Date(sec * 1000).toISOString());
 const Num = ({ n, done = false }: { n: number | string; done?: boolean }) => (
-  <span className={`mono mr-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs ${done ? "border-ok-icon/60 text-ok" : "border-line-strong text-fg-secondary"}`}>
-    {done ? <Check className="h-3.5 w-3.5" /> : n}</span>
+  <span className={`num mr-2 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${done ? "bg-accent-solid text-fg-on-accent" : "bg-surface-sunken text-fg-secondary"}`}>
+    {done ? <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> : n}</span>
 );
 
 /** Platform 1.10.0: 구독 연결에 쓸 내 PC. 최신 Connect 를 실행 중인 온라인 PC 만 고른다(사용 PC → 계정 PC → 첫 PC). */
@@ -958,7 +955,8 @@ function SubscriptionHub({ toast, revision, onChanged, onOpenPc, onOpenAdv }: { 
   const { data: pc, error, refresh } = useConnectStatus(revision);
   const reload = () => { load(); refresh(); };
   void onChanged;
-  const ready = !!readyDevice(pc);
+  const readyPc = readyDevice(pc);
+  const ready = !!readyPc;
   const [sorting, setSorting] = useState(false);
   const order: Provider[] = pc?.priority ?? ["codex", "claude", "agy"];
   const swap = async (from: number, to: number) => {
@@ -980,6 +978,12 @@ function SubscriptionHub({ toast, revision, onChanged, onOpenPc, onOpenAdv }: { 
         <p className="mt-1 text-sm text-fg-muted">① 내 PC를 연결한 뒤 ② 구독을 연결합니다. 로그인이 끝나면 응답 확인까지 자동으로 진행되고, 이후 내 요청은 팀 API 키 대신 내 구독으로 처리됩니다.</p>
         <ConsentNotice />
       </div>
+      {/* 4.15.0 10.8: 지금 실제로 쓰이는 값 한 줄 */}
+      <p className="rounded-lg bg-surface-sunken px-4 py-3 text-sm text-fg" aria-live="polite">
+        {readyPc
+          ? <>AX 작업은 지금 <b className="font-semibold text-fg-strong">{BRAND[order[0]].label}</b> · 내 PC({readyPc.hostname})로 실행됩니다{order[1] && <span className="text-fg-muted"> · 다음: {BRAND[order[1]].label}</span>}</>
+          : <>지금 응답할 수 있는 내 PC가 없습니다. 내 PC를 연결하거나 켜면 실제 실행 경로가 여기에 표시됩니다.</>}
+      </p>
       <PcStep pc={pc} error={error} toast={toast} reload={reload} onOpenPc={onOpenPc} />
       <div className={ready ? "" : "opacity-70"}>
         <div className="mb-3 flex items-center"><Num n={2} /><h3 className="text-lg font-bold text-fg-strong">구독 연결</h3>
