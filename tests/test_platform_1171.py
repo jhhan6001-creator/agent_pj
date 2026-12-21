@@ -76,7 +76,8 @@ def test_catalog_is_sanitized():
 
 def test_connect_reads_model_list_from_official_app_server():
     src = SOURCE.read_text(encoding="utf-8")
-    assert '"model/list"' in src and "ReadAccount(exe, out models)" in src
+    assert '"model/list"' in src and "ReadAccount(exe, out models, out usage)" in src
+    assert 'Call("account/rateLimits/read"' in src
     assert "m.hidden" in src  # 숨김 모델은 보내지 않는다
     # 모델 이름 검사가 gpt-5.4-mini 같은 이름을 막지 않고, 노력 정도를 high 로 깎지 않는다
     assert '@"^[a-z0-9][a-z0-9.\\-]{0,40}$"' in src

@@ -136,6 +136,7 @@ class UsageItem(BaseModel):
     window: Literal["5h", "weekly"]
     remaining: float = Field(ge=0, le=1)
     resets_at: str = Field(default="", max_length=64)
+    observed_at: str = Field(default="", max_length=64)
 
 
 class AccountItem(BaseModel):

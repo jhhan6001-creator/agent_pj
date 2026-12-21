@@ -1035,6 +1035,7 @@ internal sealed class ConnectWindow : Form {
                 try {
                     Render(label + " 실행 중… 최대 10분", false);
                     answer = await Task.Run(() => driver.Ask(exe, item, registration.Token));
+                    if (driver.Id == "claude" || driver.Id == "codex") nextCatalogRefreshUtc = DateTime.MinValue;
                 } catch (SubscriptionLimit) { limit = true; }
                 catch (ToolBlocked) { failure = "tool_blocked"; }
                 catch (ChatGptLoginRequired) { failure = "chatgpt_login"; }
@@ -1256,6 +1257,7 @@ internal sealed class ConnectWindow : Form {
         var ct = registration.Token;
         try {
             var pending = new List<Task<AccountItem>>();
+            pending.Add(Task.Run(() => Drivers.Get("codex").Status(ct), ct));
             pending.Add(Task.Run(() => Drivers.Get("claude").Status(ct), ct));
             if (agyAllowed) pending.Add(Task.Run(() => Drivers.Get("agy").Status(ct), ct));
             var items = await Task.WhenAll(pending);
@@ -1693,13 +1695,23 @@ internal static class LocalClaude {
         string cwd = Path.Combine(Path.GetTempPath(), "rdax-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(cwd);
         try {
-            if (!Accounts.Claude(exe).logged_in) throw new InvalidOperationException();
-            string answer = LocalCodex.Invoke(exe, cwd,
-                "-p --output-format text" + (model.Length > 0 ? " --model " + model : "") +
+            var account = Accounts.Claude(exe);
+            if (!account.logged_in) throw new InvalidOperationException();
+            string events = LocalCodex.Invoke(exe, cwd,
+                "-p --verbose --output-format stream-json" + (model.Length > 0 ? " --model " + model : "") +
                 (effort.Length > 0 ? " --effort " + effort : "") +
                 " --tools \"\" --strict-mcp-config --no-session-persistence",
                 "Answer only the following request in plain text. Do not use tools or files.\n" + question,
-                timeout, true, Env, cancel: cancel).Trim();
+                timeout, true, Env, cancel: cancel);
+            string answer = "";
+            var windows = new Dictionary<string, UsageItem>();
+            foreach (var line in events.Split('\n')) {
+                var ev = ClaudeUsage.Parse(line.Trim());
+                if (ev == null) continue;
+                if (ev.type == "result") answer = (ev.result ?? "").Trim();
+                if (ev.type == "rate_limit_event") foreach (var w in ClaudeUsage.Windows(ev.rate_limit_info)) windows[w.window] = w;
+            }
+            if (windows.Count > 0) ClaudeUsage.Remember(account.account, new List<UsageItem>(windows.Values).ToArray());
             if (answer.Length == 0 || answer.IndexOf('\0') >= 0) throw new InvalidDataException();
             if (answer.Length > maxAnswer) {
                 // 응답 확인은 앞부분만 보면 된다(이전 동작). 과제 단계 답은 자르면 구조가 깨지므로 이유를 알린다.
@@ -1854,6 +1866,7 @@ internal sealed class RpcModel {
 
 [DataContract]
 internal sealed class RpcBody {
+    [DataMember] public RpcLimits rateLimits;
     [DataMember] public RpcAccount account;
     [DataMember] public RpcModel[] data;
     [DataMember] public string nextCursor;
@@ -1862,6 +1875,19 @@ internal sealed class RpcBody {
     [DataMember] public string verificationUrl;
     [DataMember] public string userCode;
     [DataMember] public bool success;
+}
+
+[DataContract]
+internal sealed class RpcLimits {
+    [DataMember] public RpcLimitWindow primary;
+    [DataMember] public RpcLimitWindow secondary;
+}
+
+[DataContract]
+internal sealed class RpcLimitWindow {
+    [DataMember] public double? usedPercent;
+    [DataMember] public int? windowDurationMins;
+    [DataMember] public long? resetsAt;
 }
 
 [DataContract]
@@ -1939,6 +1965,19 @@ internal sealed class CodexServer : IDisposable {
         return m.result == null ? null : m.result.account;
     }
 
+    public UsageItem[] Usage() {
+        var result = Call("account/rateLimits/read", "null", 20000).result;
+        var limits = result == null ? null : result.rateLimits;
+        var list = new List<UsageItem>();
+        if (limits != null) foreach (var w in new [] { limits.primary, limits.secondary }) {
+            if (w == null || !w.usedPercent.HasValue) continue;
+            string window = w.windowDurationMins == 300 ? "5h" : w.windowDurationMins == 10080 ? "weekly" : "";
+            var item = SubscriptionUsage.Window(window, w.usedPercent.Value / 100, w.resetsAt);
+            if (item != null) list.Add(item);
+        }
+        return list.ToArray();
+    }
+
     // Connect 0.10.4: 이 ChatGPT 로그인으로 쓸 수 있는 모델. 숨김 모델은 빼고, 이름 · 노력 정도는 안전한 값만 남긴다.
     public ModelItem[] Models() {
         var list = new System.Collections.Generic.List<ModelItem>();
@@ -2000,16 +2039,19 @@ internal sealed class CodexServer : IDisposable {
 
     public static RpcAccount ReadAccount(string exe) {
         ModelItem[] models;
-        return ReadAccount(exe, out models);
+        UsageItem[] usage;
+        return ReadAccount(exe, out models, out usage);
     }
 
     // 0.10.4: 같은 app-server 한 번으로 계정과 모델 목록을 함께 읽는다. 모델 목록을 못 읽으면 null(서버가 고정 목록 사용).
-    public static RpcAccount ReadAccount(string exe, out ModelItem[] models) {
+    public static RpcAccount ReadAccount(string exe, out ModelItem[] models, out UsageItem[] usage) {
         models = null;
+        usage = null;
         try {
             using (var server = new CodexServer(exe)) {
                 server.Initialize();
                 var account = server.Account();
+                if (account != null && account.type == "chatgpt") try { usage = server.Usage(); } catch { }
                 try { models = server.Models(); } catch { models = null; }
                 return account;
             }
@@ -2067,7 +2109,9 @@ internal static class Accounts {
             if (item.logged_in) {
                 // Connect 0.10.0: 공식 app-server 의 account/read 로 ChatGPT 계정 이메일 · 요금제를 읽는다
                 ModelItem[] models;
-                var account = CodexServer.ReadAccount(exe, out models);
+                UsageItem[] usage;
+                var account = CodexServer.ReadAccount(exe, out models, out usage);
+                item.usage = usage;
                 if (models != null && models.Length > 0) item.models = models;
                 if (account != null && account.type == "chatgpt") {
                     string email = account.email ?? "";
@@ -2154,6 +2198,7 @@ internal sealed class ClaudeDriver : ProviderDriver {
         var exe = Find();
         var item = Accounts.Claude(exe);
         if (item.logged_in) {
+            item.usage = ClaudeUsage.For(item.account);
             try { item.models = ClaudeCatalog.Read(exe, cancel); }
             catch (Exception) { cancel.ThrowIfCancellationRequested(); }
         }
@@ -2284,6 +2329,76 @@ internal sealed class UsageItem {
     [DataMember] public string window;
     [DataMember] public double remaining;
     [DataMember] public string resets_at;
+    [DataMember(EmitDefaultValue=false)] public string observed_at;
+}
+
+internal static class SubscriptionUsage {
+    internal static UsageItem Window(string window, double used, long? reset) {
+        if ((window != "5h" && window != "weekly") || Double.IsNaN(used) || used < 0 || used > 1) return null;
+        string at = "";
+        if (reset.HasValue) {
+            try { at = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(reset.Value).ToString("o"); }
+            catch (ArgumentOutOfRangeException) { return null; }
+        }
+        return new UsageItem { group="subscription", window=window, remaining=1-used,
+            resets_at=at, observed_at=DateTime.UtcNow.ToString("o") };
+    }
+}
+
+[DataContract]
+internal sealed class ClaudeRateEvent {
+    [DataMember] public string type;
+    [DataMember] public string result;
+    [DataMember] public ClaudeRateInfo rate_limit_info;
+}
+[DataContract]
+internal sealed class ClaudeRateInfo {
+    [DataMember] public string rateLimitType;
+    [DataMember] public double? utilization;
+    [DataMember] public long? resetsAt;
+    [DataMember] public ClaudeRateWindows unifiedWindows;
+}
+[DataContract]
+internal sealed class ClaudeRateWindows {
+    [DataMember] public ClaudeRateInfo five_hour;
+    [DataMember] public ClaudeRateInfo seven_day;
+}
+
+internal static class ClaudeUsage {
+    static readonly object gate = new object();
+    static string owner = "";
+    static UsageItem[] latest = new UsageItem[0];
+
+    internal static ClaudeRateEvent Parse(string line) {
+        if (String.IsNullOrEmpty(line) || line.Length > 1048576) return null;
+        try {
+            using (var bytes = new MemoryStream(Encoding.UTF8.GetBytes(line)))
+                return (ClaudeRateEvent)new DataContractJsonSerializer(typeof(ClaudeRateEvent)).ReadObject(bytes);
+        } catch (SerializationException) { return null; }
+    }
+    internal static UsageItem[] Windows(ClaudeRateInfo info) {
+        var list = new List<UsageItem>();
+        if (info == null) return list.ToArray();
+        if (info.unifiedWindows != null) {
+            Add(list, "5h", info.unifiedWindows.five_hour);
+            Add(list, "weekly", info.unifiedWindows.seven_day);
+        }
+        if (list.Count == 0) Add(list, info.rateLimitType == "five_hour" ? "5h" :
+                                     info.rateLimitType == "seven_day" ? "weekly" : "", info);
+        return list.ToArray();
+    }
+    static void Add(List<UsageItem> list, string window, ClaudeRateInfo info) {
+        if (info == null || !info.utilization.HasValue) return;
+        var item = SubscriptionUsage.Window(window, info.utilization.Value, info.resetsAt);
+        if (item != null) list.Add(item);
+    }
+    internal static void Remember(string account, UsageItem[] usage) {
+        if (String.IsNullOrEmpty(account) || usage == null || usage.Length == 0) return;
+        lock (gate) { owner = account.ToLowerInvariant(); latest = usage; }
+    }
+    internal static UsageItem[] For(string account) {
+        lock (gate) return !String.IsNullOrEmpty(account) && owner == account.ToLowerInvariant() ? latest : null;
+    }
 }
 
 // Narrow contract for fields actually consumed. No dynamic invocation or provider-controlled RPC dispatch.

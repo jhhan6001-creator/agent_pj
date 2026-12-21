@@ -1,5 +1,9 @@
 # RD-AX Connect 변경 이력
 
+## 0.12.2 · GPT·Claude 한도 보고
+
+- Codex 공식 계정 한도와 Claude Code 실행 응답의 사용률을 읽는다. Claude는 실제 실행에서 제공된 값만 현재 PC에 임시 보관하며 추가 질문을 보내지 않는다.
+
 ## 0.12.1 · Claude와 Gemini 모델 목록 갱신
 
 - Claude Code 초기화 응답에서 사용 모델, 실제 모델 ID와 모델별 추론 단계를 읽는다. 목록 조회에는 프롬프트를 보내지 않는다.
