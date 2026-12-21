@@ -65,11 +65,12 @@ def test_type_and_motion_tokens():
     tw = (DASH / "tailwind.config.js").read_text(encoding="utf-8")
     assert 'meta: ["0.8rem"' in tw and 'aux: ["0.8667rem"' in tw  # 12px · 13px (rem → 큰 글씨 모드 비례)
     assert 'ink: v("accent")' in tw  # T-03 (4.12.1): 어두운 --c-accent = #7CEAEF
-    for k in ('press: "90ms"', 'hover: "140ms"', 'tab: "180ms"', 'expand: "220ms"', 'modal: "240ms"', 'drawer: "270ms"', 'done: "500ms"'):
+    # 4.13.0 (T-09 · T-10, MOTION_PLANS M-05)
+    for k in ('press: "160ms"', 'hover: "150ms"', 'tab: "200ms"', 'menu: "180ms"', 'panel: "260ms"', 'modal: "250ms"', 'sheet: "500ms"', 'toast: "400ms"'):
         assert k in tw
     tokens = read("styles/design-tokens.css")
-    for k in ("--dur-press: 90ms", "--dur-hover: 140ms", "--dur-tab: 180ms", "--dur-expand: 220ms", "--dur-modal: 240ms",
-              "--dur-drawer: 270ms", "--dur-done: 500ms", "--dur-menu-in: 180ms", "--dur-panel-in: 270ms"):
+    for k in ("--dur-press: 160ms", "--dur-hover: 150ms", "--dur-tab: 200ms", "--dur-menu-in: 180ms", "--dur-panel-in: 260ms",
+              "--dur-modal-in: 250ms", "--dur-sheet: 500ms"):
         assert k in tokens
     css = read("index.css")
     assert ".modal-in { animation: pop var(--dur-modal)" in css

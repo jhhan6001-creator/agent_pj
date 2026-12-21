@@ -258,7 +258,7 @@ function BudgetGauge({ pct, today, limit, remaining, blocked }: { pct: number; t
             </div>
             <div className="mt-3 h-3 overflow-hidden rounded-full bg-surface-subtle ring-1 ring-line" role="meter" aria-valuemin={0} aria-valuemax={100}
               aria-valuenow={Math.min(100, pct)} aria-label="오늘 공용 API 예산 소진율">
-              <i className={`block h-full rounded-full bg-gradient-to-r ${bar} transition-[width] duration-fill ease-out`} style={{ width: `${Math.min(100, pct)}%` }} />
+              <i className={`block h-full rounded-full bg-gradient-to-r ${bar} transition-[width] duration-panel ease-out`} style={{ width: `${Math.min(100, pct)}%` }} />
             </div>
             <div className="mt-2 flex justify-between text-xs text-fg-muted">
               <span>남은 한도 <span className="num text-fg">{remaining === null ? "-" : fmtUsd(remaining)}</span></span>
@@ -374,7 +374,7 @@ function UsageTab({ projects }: { projects: Project[] }) {
                       <div className="flex items-baseline gap-2 text-sm"><span className="min-w-0 flex-1 truncate text-fg">{r.name}</span>
                         <span className="num font-mono text-fg-strong">{fmtUsd(r.cost)}</span></div>
                       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-subtle">
-                        <i className="block h-full rounded-full bg-gradient-to-r from-brand to-brand-bright transition-[width] duration-fill ease-out" style={{ width: `${(r.cost / max) * 100}%` }} />
+                        <i className="block h-full rounded-full bg-gradient-to-r from-brand to-brand-bright transition-[width] duration-panel ease-out" style={{ width: `${(r.cost / max) * 100}%` }} />
                       </div>
                       <div className="num mt-0.5 text-xs text-fg-subtle">{tok(r.tokens)} 토큰</div>
                     </li>
@@ -440,7 +440,7 @@ function DataTab({ toast, canRun }: { toast: Toast; canRun: boolean }) {
           <div className="px-5 py-4">
             <div className="flex h-4 overflow-hidden rounded-full bg-surface-subtle ring-1 ring-line" role="img"
               aria-label={parts.map((p) => `${p.name} ${bytes(p.v)}`).join(", ")}>
-              {parts.map((p, i) => p.v > 0 && <i key={p.name} className="block h-full border-r-2 border-surface last:border-r-0 transition-[width] duration-fill ease-out"
+              {parts.map((p, i) => p.v > 0 && <i key={p.name} className="block h-full border-r-2 border-surface last:border-r-0 transition-[width] duration-panel ease-out"
                 style={{ width: `${(p.v / total) * 100}%`, background: STORE_COLORS[i], minWidth: 4 }} />)}
             </div>
             <ul className="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
@@ -549,7 +549,7 @@ function Score({ label, pct, on }: { label: string; pct?: number; on?: boolean }
       <svg viewBox="0 0 64 64" className="h-14 w-14 shrink-0 -rotate-90" aria-hidden>
         <circle cx="32" cy="32" r={r} fill="none" stroke="rgb(var(--c-surface-sunken))" strokeWidth="7" />
         <circle cx="32" cy="32" r={r} fill="none" stroke={tone} strokeWidth="7" strokeLinecap="round" strokeDasharray={c}
-          strokeDashoffset={c * (1 - v / 100)} style={{ transition: "stroke-dashoffset 650ms cubic-bezier(0.16,1,0.3,1)" }} />
+          strokeDashoffset={c * (1 - v / 100)} style={{ transition: "stroke-dashoffset 300ms var(--ease-out)" }} />
       </svg>
       <div className="min-w-0">
         <div className="text-xs text-fg-muted">{label}</div>

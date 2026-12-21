@@ -262,7 +262,7 @@ export default function MobileAiCommandSheet({
             maxHeight: `${maxSheetHeight}px`,
             bottom: keyboardHeight > 0 ? `${keyboardHeight}px` : "0px",
           }}
-          className="fixed inset-x-0 z-[71] flex flex-col rounded-t-[24px] border-t border-accent-line/35 bg-canvas shadow-[0_-16px_48px_rgba(0,0,0,0.65)] outline-none transition-[bottom] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)]"
+          className="fixed inset-x-0 z-[71] flex flex-col rounded-t-[24px] border-t border-accent-line/35 bg-canvas shadow-[0_-16px_48px_rgba(0,0,0,0.65)] outline-none transition-[bottom] duration-150 ease-drawer"
         >
           {/* 상단 유리 반사 엣지 & 드래그 핸들 */}
           <div

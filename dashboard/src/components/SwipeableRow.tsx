@@ -105,7 +105,7 @@ export default function SwipeableRow({ children, onRight, onLeft, className = ""
           <Clock className={`h-4 w-4 shrink-0 transition-transform duration-150 ${pastL ? "scale-125" : "scale-95"}`} />
         </div>
       )}
-      <div className={`relative ${anim ? "transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)]" : ""}`}
+      <div className={`relative ${anim ? "transition-transform duration-200 ease-drawer" : ""}`}
         style={{ transform: `translate3d(${x}px,0,0)`, touchAction: "pan-y" }}
         onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onCancel}
         onClickCapture={(e) => { if (moved.current) { e.stopPropagation(); e.preventDefault(); moved.current = false; } }}>

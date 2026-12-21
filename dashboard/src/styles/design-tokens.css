@@ -348,35 +348,48 @@
 
   /* 1.14.0 모션 토큰 — 즉시~150ms(입력·행·탭) · 150ms(툴팁·상태) · 메뉴 250/150ms · 패널 400/250ms
      (PR-4 M-05에서 계획안 8.1 값으로 바꾼다. PR-1은 지금 값 그대로) */
+  /* 4.13.0 움직임(계획안 8.1 · MOTION_PLANS M-05): 곡선 셋 · 시간 토큰. 강한 감속 곡선으로 출발은 빠르고 끝은 부드럽게 */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --dur-fast: 150ms;
-  --dur-menu-in: 180ms;
-  --dur-menu-out: 150ms;
-  --dur-panel-in: 270ms;
-  --dur-panel-out: 250ms;
-  --ease-out-soft: cubic-bezier(0.2, 0, 0, 1);
-  /* 1.15.0 — 툴팁 · 상태 아이콘 150ms, 바뀐 행 강조는 150ms 안에 나타나 한 번만 옅어진다.
-     --ease-enter = 메뉴 · 패널 진입(빨리 출발해 천천히 멈춤), --move-* = 이동 거리(모션 감소 설정이면 0) */
+  --dur-press: 160ms;
+  --dur-hover: 150ms;
   --dur-tooltip: 150ms;
-  --dur-changed-in: 150ms;
-  --ease-enter: cubic-bezier(0.2, 0, 0, 1);
+  --dur-menu-in: 180ms;
+  --dur-menu-out: 120ms;
+  --dur-popover-in: 200ms;
+  --dur-popover-out: 140ms;
+  --dur-tab: 200ms;
+  --dur-panel-in: 260ms;
+  --dur-panel-out: 200ms;
+  --dur-modal-in: 250ms;
+  --dur-modal-out: 180ms;
+  --dur-sheet: 500ms;
+  --dur-toast-in: 400ms;
+  --dur-toast-out: 200ms;
+  --dur-changed: 900ms;
+  --dur-changed-in: 150ms;   /* 시험 단정 유지 */
   --move-menu: 4px;
   --move-panel: 16px;
-  /* 모션 v2: 즉각 140 · 상태 220 · 등장 280(퇴장 180) · 채움 650 */
-  --dur-tap: 90ms;
-  --dur-state: 220ms;
-  --dur-enter: 280ms;
-  --dur-exit: 180ms;
-  --dur-fill: 650ms;
-  /* 1.23.0 모션 단계: 누름 90 · 호버 140 · 탭·드롭다운 180 · 카드 펼침 220 · 모달 240 · 패널 270 · 완료 500 */
-  --dur-press: 90ms;
-  --dur-hover: 140ms;
-  --dur-tab: 180ms;
-  --dur-expand: 220ms;
-  --dur-modal: 240ms;
-  --dur-drawer: 270ms;
-  --dur-done: 500ms;
-  --ease-tap: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-state: cubic-bezier(0.16, 1, 0.3, 1);
+  /* 호환 별칭(PR-7에서 호출부 정리 후 삭제) */
+  --ease-enter: var(--ease-out);
+  --ease-state: var(--ease-out);
+  --ease-tap: var(--ease-out);
+  --ease-out-soft: var(--ease-out);
+  --t-fast: var(--dur-fast);
+  --t-base: var(--dur-tab);
+  --t-enter: var(--dur-panel-in);
+  --t-fill: 300ms;
+  --dur-tap: var(--dur-press);
+  --dur-state: var(--dur-tab);
+  --dur-enter: var(--dur-panel-in);
+  --dur-exit: var(--dur-panel-out);
+  --dur-fill: 300ms;
+  --dur-expand: var(--dur-menu-in);
+  --dur-modal: var(--dur-modal-in);
+  --dur-drawer: var(--dur-sheet);
+  --dur-done: 400ms;
 
   /* Typography (#4 OFL Webfonts) */
   --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;

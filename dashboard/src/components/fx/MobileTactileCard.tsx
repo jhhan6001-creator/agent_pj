@@ -70,7 +70,7 @@ export function MobileTactileCard({
     <article
       className={[
         "relative overflow-hidden rounded-2xl border backdrop-blur-md",
-        "transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)]",
+        "transition-transform duration-200 ease-drawer",
         "motion-reduce:transition-none",
         TONE_RING[tone],
         className,
@@ -99,7 +99,7 @@ export function MobileTactileCard({
         className={[
           "w-full p-4 text-left outline-none",
           onPress || expandableDetail
-            ? "cursor-pointer active:scale-[0.975] transition-transform duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:active:scale-100"
+            ? "cursor-pointer active:scale-[0.975] transition-transform duration-150 ease-drawer motion-reduce:active:scale-100"
             : "",
         ].join(" ")}
       >
@@ -126,7 +126,7 @@ export function MobileTactileCard({
           <div className="mt-3 flex items-center gap-2.5">
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-overlay/[0.07]">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-brand to-[#38BDF8] transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
+                className="h-full rounded-full bg-gradient-to-r from-brand to-[#38BDF8] transition-[width] duration-500 ease-out motion-reduce:transition-none"
                 style={{ width: `${clampedPct}%` }}
               />
             </div>
@@ -140,7 +140,7 @@ export function MobileTactileCard({
       {expandableDetail && (
         <div
           className={[
-            "grid transition-[grid-template-rows,opacity] duration-250 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+            "grid transition-[grid-template-rows,opacity] duration-250 ease-drawer motion-reduce:transition-none",
             expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
           ].join(" ")}
         >

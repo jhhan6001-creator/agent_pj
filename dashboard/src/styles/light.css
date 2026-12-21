@@ -112,7 +112,7 @@
 }
 /* 다른 달 날짜: 옅은 바탕 + fg-subtle */
 :root[data-theme="light"] .fc .fc-daygrid-day.fc-day-other { background: rgb(var(--c-surface-subtle)); }
-:root[data-theme="light"] .fc .fc-daygrid-day:hover { background-color: rgb(var(--c-surface-hover)); }
+@media (hover: hover) and (pointer: fine) { :root[data-theme="light"] .fc .fc-daygrid-day:hover { background-color: rgb(var(--c-surface-hover)); } }
 :root[data-theme="light"] .fc .fc-event:hover { filter: none; }
 /* 층 세 개(왼쪽 굵은 테두리 삭제) */
 :root[data-theme="light"] .fc .ev-milestone { background: rgb(var(--c-surface)); border: 1px solid rgb(var(--c-line-control)); color: rgb(var(--c-fg)); }

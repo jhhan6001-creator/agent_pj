@@ -179,7 +179,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           {shown.some((x) => x.on) && (
             <span
               aria-hidden
-              className="pointer-events-none absolute inset-y-1.5 left-2 rounded-2xl bg-brand/14 ring-1 ring-accent-line/30 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
+              className="pointer-events-none absolute inset-y-1.5 left-2 rounded-2xl bg-brand/14 ring-1 ring-accent-line/30 transition-transform duration-300 ease-drawer motion-reduce:transition-none"
               style={{
                 width: `calc((100% - 1rem) / ${shown.length})`,
                 transform: `translateX(${activeTabIdx * 100}%)`,
@@ -191,7 +191,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
               aria-current={on ? "page" : undefined}
               className={`relative z-10 flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-meta transition-colors active:scale-95 ${
                 on ? "text-accent" : "text-fg-muted"}`}>
-              <Icon className={`h-[19px] w-[19px] transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] ${on ? "-translate-y-0.5 scale-105" : ""}`} />
+              <Icon className={`h-[19px] w-[19px] transition-transform duration-200 ease-drawer ${on ? "-translate-y-0.5 scale-105" : ""}`} />
               <span className={on ? "font-bold text-fg-strong" : "font-medium"}>{label}</span>
             </button>
           ))}

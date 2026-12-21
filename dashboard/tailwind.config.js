@@ -90,11 +90,10 @@ export default {
         },
       },
       // 1.14.0 모션 토큰 (index.css --dur-* 와 같은 값) — 사용 빈도와 이동 거리로 정한다
-      // 1.16.0: tap 140 · state 220 · enter 280 · fill 650 (UI_UX_DESIGN_OVERHAUL_PROMPT 2.4)
-      // 1.23.0: 지시서 모션 기준 — press 90 · hover 140 · tab 180 · expand 220 · modal 240 · drawer 270 · done 500
-      transitionDuration: { fast: "150ms", menu: "180ms", panel: "270ms", tap: "90ms", state: "220ms", enter: "280ms", fill: "650ms",
-        press: "90ms", hover: "140ms", tab: "180ms", expand: "220ms", modal: "240ms", drawer: "270ms", done: "500ms" },
-      transitionTimingFunction: { out: "cubic-bezier(0.16, 1, 0.3, 1)", "out-soft": "cubic-bezier(0.2, 0, 0, 1)", tap: "cubic-bezier(0.22, 1, 0.36, 1)" },
+      // 4.13.0 (MOTION_PLANS M-05): design-tokens.css 의 --dur-* · --ease-* 와 같은 값
+      transitionDuration: { fast: "150ms", hover: "150ms", press: "160ms", tooltip: "150ms", menu: "180ms", tab: "200ms", popover: "200ms",
+        panel: "260ms", modal: "250ms", sheet: "500ms", toast: "400ms" },
+      transitionTimingFunction: { out: "cubic-bezier(0.23, 1, 0.32, 1)", "in-out": "cubic-bezier(0.77, 0, 0.175, 1)", drawer: "cubic-bezier(0.32, 0.72, 0, 1)" },
       animation: { pulsering: "pulsering 1.8s ease-out infinite", subtle: "subtle 1.6s ease-in-out infinite",
                    slidein: "slidein 160ms ease-out" },
     },

@@ -12,7 +12,7 @@ def read(rel: str) -> str:
 
 def test_motion_tokens_and_reduced_motion():
     css = read("styles/design-tokens.css")
-    for var in ("--dur-tooltip: 150ms", "--dur-changed-in: 150ms", "--ease-enter: cubic-bezier(0.2, 0, 0, 1)", "--move-menu: 4px", "--move-panel: 16px"):
+    for var in ("--dur-tooltip: 150ms", "--dur-changed-in: 150ms", "--ease-out: cubic-bezier(0.23, 1, 0.32, 1)", "--ease-enter: var(--ease-out)", "--move-menu: 4px", "--move-panel: 16px"):
         assert var in css
     idx = read("index.css")
     # 모션 감소: 이동 거리를 0 으로
