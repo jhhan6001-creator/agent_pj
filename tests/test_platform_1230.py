@@ -97,7 +97,7 @@ def test_spotlight_card_split_info_and_action():
     assert "requestAnimationFrame" in s  # 추적은 프레임당 1회
     assert "onMouseMove={interactive ? handleMove : undefined}" in s  # 정보 카드는 추적 없음
     assert 'data-card={interactive ? "action" : "info"}' in s
-    assert "motion-reduce:hidden" in s and "motion-reduce:hover:translate-y-0" in s
+    assert "motion-reduce:hidden" in s and "hover:-translate-y" not in s  # 4.13.0 M-01 (T-16)
 
 
 def test_dialogs_return_focus():

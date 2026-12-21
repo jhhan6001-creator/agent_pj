@@ -31,9 +31,11 @@ p, li, dd { text-wrap: pretty; }
   .panel { @apply min-w-0 rounded-2xl border bg-surface; border-color: var(--border-subtle); box-shadow: var(--edge-highlight), var(--shadow-card); }
   /* 안쪽 카드: 바깥 16 - 안쪽 여백 4 = 12 → 겹친 모서리가 같은 중심을 갖는다 */
   .tile { @apply min-w-0 rounded-xl border bg-surface-subtle/60 p-4; border-color: var(--tile-border, var(--border-subtle)); box-shadow: var(--edge-highlight); }
-  .tile-link { transition: transform var(--dur-tap) var(--ease-tap), border-color var(--dur-state) var(--ease-state), background-color var(--dur-state) var(--ease-state); }
-  .tile-link:hover { transform: translateY(-2px); border-color: var(--tile-link-hover-border, rgb(var(--c-brand) / 0.35)); background-color: rgb(var(--tile-link-hover-bg, var(--c-surface-subtle))); }
-  .tile-link:active { transform: scale(0.985); }
+  /* 4.13.0 M-01: 누르는 칸은 들리지 않고 경계 · 바탕으로만 반응한다. 누름은 M-13 .press-card */
+  .tile-link { transition: border-color var(--dur-hover) ease, background-color var(--dur-hover) ease; }
+  @media (hover: hover) and (pointer: fine) {
+    .tile-link:hover { border-color: rgb(var(--c-line-strong)); background-color: rgb(var(--c-surface-hover)); }
+  }
   .card-h, .sec-h, .page-t, h1, h2, h3 { @apply tracking-heading leading-heading; }
   .btn, .input { @apply shadow-control; }
   .btn-ghost:hover { border-color: var(--border-strong); }
@@ -487,7 +489,7 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
   .seg-indicator { transition: none; } /* 4.13.0 M-02 */
   :root { --move-menu: 0px; --move-panel: 0px; } /* 1.15.0: 메뉴 · 패널은 이동 없이 */
   /* 1.16.0: 카드 들림 · 눌림 · 스포트라이트 이동을 끄고 색 · 투명도만 남긴다 */
-  .tile-link:hover, .tile-link:active, .btn:not(:disabled):active { transform: none !important; }
+  .tile-link:active, .btn:not(:disabled):active { transform: none !important; }
   .fc .fc-day-today .fc-daygrid-day-frame::before { box-shadow: none; }
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important;
     transition-duration: 1ms !important; scroll-behavior: auto !important; }

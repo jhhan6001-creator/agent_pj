@@ -64,8 +64,8 @@ export function SpotlightCard({
         ? "border-line bg-surface shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_6px_20px_-8px_rgba(0,0,0,0.5)] hover:border-accent-line/35 hover:bg-surface-subtle"
         : "border-line bg-surface shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_6px_20px_-8px_rgba(0,0,0,0.5)]";
   const motion = interactive
-    ? "cursor-pointer transition-[transform,border-color,background-color,box-shadow] duration-hover ease-out hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.985] active:duration-press motion-reduce:transform-none motion-reduce:hover:translate-y-0"
-    : "transition-[border-color,background-color] duration-hover";
+    ? "press-card cursor-pointer transition-[border-color,background-color,box-shadow] duration-hover ease-[ease] hover:border-line-strong hover:shadow-e2"
+    : "transition-[border-color,background-color] duration-hover ease-[ease]";
 
   return (
     <div

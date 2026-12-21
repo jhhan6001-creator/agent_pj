@@ -27,8 +27,6 @@
   --page-t-bar: none;               /* 제목 왼쪽 3px 막대 삭제(9.8) */
   --page-t-pad: 0;
   --tile-border: transparent;       /* 칸: 바탕만, 경계 없음(9.5) */
-  --tile-link-hover-border: rgb(var(--c-line-strong));
-  --tile-link-hover-bg: var(--c-surface-hover);
   --trow-h: 2.9333rem;              /* 표 행 44px(9.6) */
   --row-hover-bg: rgb(var(--c-surface-hover));
   --thead-band-bg: rgb(var(--c-surface-subtle));
