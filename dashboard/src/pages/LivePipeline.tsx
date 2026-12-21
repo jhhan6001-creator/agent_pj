@@ -15,6 +15,8 @@ import { Bot, GitBranch, History, RotateCcw, ShieldCheck, Square, UserCheck, Wor
 import { api, fmtTime, RETRYABLE_RUN, type BusEvent, type ExecEvent, type FlowNodeData, type Pipeline, type Project } from "../api/client";
 import { Card, Empty, STATUS_META, StatusPill } from "../components/ui";
 import { ProviderMark } from "../components/ProviderMark";
+import { TactileIcon } from "../components/fx/TactileIcon";
+import { agentAssetKey } from "../lib/tactileAssets";
 import AdaptiveInspector from "../components/AdaptiveInspector";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useTheme } from "../lib/theme";
@@ -33,17 +35,24 @@ function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
   const Icon = KIND_ICON[data.kind] ?? Bot;
   const rt = useContext(RetryCtx);
   const wide = BOTTLENECK.includes(data.status);
+  // 4.17.0 3D 아이콘(40px): 전문 에이전트 단계만. 작업 배분 · 검토 · 승인 단계는 lucide 아이콘 그대로
+  const agent = data.kind === "agent" ? agentAssetKey(data.agent_id) : null;
   return (
     // 4.15.0 10.11: 카드(반경 12 · e1, 폭 220), 고르면 accent-softer + 1.5px accent-line, 실행 중이면 바닥 쓸기 선
     <div className={`${wide ? "w-[280px]" : "w-[220px]"} rounded-xl border px-3 py-2.5 shadow-e1 ${meta.cls} ${selected ? "!bg-accent-softer outline outline-[1.5px] outline-offset-0 outline-accent-line" : ""}`}>
       <Handle type="target" position={Position.Left} className="!bg-fg-subtle" />
-      <div className="flex items-center gap-2">
-        <Icon key={data.changed || "i"} className={`h-4 w-4 shrink-0 ${data.changed ? "node-changed" : ""}`} />
-        <div className="truncate text-sm font-semibold">{data.label}</div>
-      </div>
-      <div className="mt-1 flex items-center justify-between text-xs opacity-80">
-        <span>{data.squad ? SQUAD_TAG[data.squad] ?? data.squad : data.kind === "gate" ? "팀장 승인" : data.kind === "reviewer" ? "교차 모델 감사" : "의도 분석"}</span>
-        <span key={data.changed || "s"} className={`font-medium ${data.changed ? "node-changed" : ""}`}>{meta.label}</span>
+      <div className="flex items-center gap-2.5">
+        {agent && <TactileIcon agent={agent} size={40} />}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <Icon key={data.changed || "i"} className={`h-4 w-4 shrink-0 ${data.changed ? "node-changed" : ""}`} />
+            <div className="truncate text-sm font-semibold">{data.label}</div>
+          </div>
+          <div className="mt-1 flex items-center justify-between gap-2 text-xs opacity-80">
+            <span className="truncate">{data.squad ? SQUAD_TAG[data.squad] ?? data.squad : data.kind === "gate" ? "팀장 승인" : data.kind === "reviewer" ? "교차 모델 감사" : "의도 분석"}</span>
+            <span key={data.changed || "s"} className={`shrink-0 font-medium ${data.changed ? "node-changed" : ""}`}>{meta.label}</span>
+          </div>
+        </div>
       </div>
       {data.message && <div className={`mt-1 text-xs ${wide ? "font-medium" : "line-clamp-2 opacity-70"}`}>{wide ? "원인: " : ""}{data.message}</div>}
       {wide && rt.can && (

@@ -145,7 +145,7 @@
 :root:not([data-theme="dark"]) .ai-shimmer { color: rgb(var(--c-fg-strong)); }
 
 /* ── 로그인 · 시작 화면(10.14) ────────────────────────────────────────────── */
-/* 오른쪽 40% 그림은 밝은 판 새 그림이 오기 전까지 숨긴다(빈 canvas) */
+/* 오른쪽 40% 그림은 4.17.0부터 .auth-art(tactile.css, auth-optical-bench-light). 바탕은 canvas */
 :root:not([data-theme="dark"]) .auth-bg { background-color: rgb(var(--c-canvas)); background-image: none; }
 :root:not([data-theme="dark"]) .auth-card { background: var(--light-studio); /* 7.1 스튜디오 조명: 로그인 카드 */ border-radius: 16px; box-shadow: var(--shadow-e2); }
 

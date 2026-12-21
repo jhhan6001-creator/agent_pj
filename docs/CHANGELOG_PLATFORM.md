@@ -1,5 +1,15 @@
 # RD-AX Platform 변경 이력
 
+## 4.17.0 · Claude Code · Tactile 에셋 통합
+
+Engine 4.9.0, Connect 0.12.2 유지. [ADR 042](adr/042-tactile-optical-bench-assets.md).
+
+- `public/assets/rdax-tactile-assets-v1/`: WebP 28종(질감 5 · 9-Slice 9 · 에이전트 8 · 트랙 5 · 로그인 그림 1)과 manifest.json. 미리보기 · 셰이더 원본 PNG는 넣지 않았다.
+- `styles/tactile.css`: 질감 오버레이(`::after`), 9-Slice(히어로 · 카드 · 분할 선택 트랙 · 주 단추 · 보조 단추, 올림 · 누름 그림), 강제 색 · 대비 높임 폴백, 아이콘 · 로그인 그림 움직임(모션 줄이기에서 끔).
+- 3D 아이콘(`lib/tactileAssets.ts` · `fx/TactileIcon.tsx`, 40px 이상): AI 분석 흐름도 에이전트 단계, AI 작업함 행, 코파일럿 작업 카드, 빈 화면 6종, 참여 과제 GPS 카드, 과제 작업실 머리, 정식 프로젝트 등록 트랙 선택(선택 상자 → 카드).
+- 로그인 · 가입 화면 오른쪽 40%에 밝은 판 그림(768px 미만 숨김).
+- 서버: 내 업무 데스크 과제 카드에 `track_type` 추가.
+
 ## 4.16.3 · 개인 구독 사용량 표시
 
 - GPT와 Claude의 제공된 한도 정보를 5시간·주간 단위로 표시한다. 확인 시각과 초기화 시각을 함께 표시하고 만료된 값은 갱신이 필요하다고 안내한다.
