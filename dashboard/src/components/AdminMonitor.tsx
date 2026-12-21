@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { OFFICE_AGENTS, officeAgentOf } from "./office/agents";
 import {
-  Area, AreaChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Area, AreaChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import {
   Activity, AlertTriangle, BookOpen, Boxes, CircuitBoard, Cpu, Database, FileImage, FileSpreadsheet, FileText, Gauge, HardDrive,
@@ -18,6 +18,7 @@ import {
   api, fmtAgo, fmtUsd, type MonitorUser, type Project,
 } from "../api/client";
 import { SegTabs } from "./SegTabs";
+import { ChartTable } from "./ChartTable";
 import { Disclosure } from "./motion";
 import { SpotlightCard } from "./fx/SpotlightCard";
 import { AlertMark, alertBorder } from "./ui";
@@ -65,10 +66,18 @@ function Loading({ err, retry, what }: { err: string; retry: () => void; what: s
 function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [data, setData] = useState<T | null>(null);
   const [err, setErr] = useState("");
-  const load = useCallback(() => { fn().then((d) => { setData(d); setErr(""); }).catch((e) => setErr(e.message || "오류")); }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  const [at, setAt] = useState<Date | null>(null);
+  const load = useCallback(() => { fn().then((d) => { setData(d); setErr(""); setAt(new Date()); }).catch((e) => setErr(e.message || "오류")); }, deps); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load]);
-  return { data, err, load };
+  return { data, err, load, at };
 }
+
+// 4.15.0 10.10 telemetry 「Date updates」: 차트 오른쪽 위 마지막 갱신 시각
+function Updated({ at }: { at: Date | null }) {
+  if (!at) return null;
+  return <span className="num text-xs text-fg-subtle">마지막 갱신 {at.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false })}</span>;
+}
+
 
 function Stat({ label, value, sub, tone = "text-fg-strong", icon, alert }: {
   label: string; value: ReactNode; sub?: ReactNode; tone?: string; icon?: ReactNode; alert?: "danger" | "warn";
@@ -277,8 +286,22 @@ function BudgetGauge({ pct, today, limit, remaining, blocked }: { pct: number; t
 
 function UsageTab({ projects }: { projects: Project[] }) {
   const [days, setDays] = useState("30");
-  const { data, err, load } = useLoad(() => api.monitorApiUsage(Number(days)), [days]);
-  const series = useMemo(() => (data?.daily_series ?? []).map((d) => ({ ...d, day: d.day.slice(5) })), [data]);
+  const { data, err, load, at } = useLoad(() => api.monitorApiUsage(Number(days)), [days]);
+  // 「Separate gaps and zero」: 기록이 없는 날은 null 로 두어 선을 끊는다(0으로 그리지 않음)
+  const series = useMemo(() => {
+    const rows = data?.daily_series ?? [];
+    if (!rows.length) return [];
+    const byDay = new Map(rows.map((d) => [d.day, d]));
+    const first = new Date(rows[0].day + "T00:00:00"), last = new Date(rows[rows.length - 1].day + "T00:00:00");
+    const out: { day: string; shared_cost_usd: number | null; personal_cost_usd: number | null }[] = [];
+    for (let t = first; t <= last; t = new Date(t.getTime() + 86400000)) {
+      const key = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+      const d = byDay.get(key);
+      out.push({ day: key.slice(5), shared_cost_usd: d ? d.shared_cost_usd : null, personal_cost_usd: d ? d.personal_cost_usd : null });
+      if (out.length > 400) break;
+    }
+    return out;
+  }, [data]);
   if (!data) return <Loading err={err} retry={load} what="공용 API 사용량" />;
   const bg = data.budget_guard;
   const shared = data.period_shared.total_tokens;
@@ -335,8 +358,8 @@ function UsageTab({ projects }: { projects: Project[] }) {
           sub={`입력 ${tok(data.today_shared.input_tokens)} · 출력 ${tok(data.today_shared.output_tokens)} 토큰 · ${fmtUsd(data.today_shared.cost_usd)}`} />
       </div>
 
-      <Panel title="일자별 비용 · 공용 vs 개인 구독" icon={<Activity className="h-[18px] w-[18px] text-accent-icon" aria-hidden />}
-        right={<span className="flex gap-3 text-xs text-fg-muted">
+      <Panel title="일자별 비용 · USD · 일별" icon={<Activity className="h-[18px] w-[18px] text-accent-icon" aria-hidden />}
+        right={<span className="flex flex-wrap items-center gap-3 text-xs text-fg-muted"><Updated at={at} />
           <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-md" style={{ background: TEAL }} />공용 API 비용</span>
           <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-md" style={{ background: PERSONAL }} />개인 구독 환산 비용</span>
         </span>}>
@@ -352,12 +375,15 @@ function UsageTab({ projects }: { projects: Project[] }) {
                 <XAxis dataKey="day" tick={TICK} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={16} />
                 <YAxis tick={TICK} tickLine={false} axisLine={false} width={56} tickFormatter={(v) => `$${v}`} />
                 <Tooltip content={<GlassTip fmt={fmtUsd} />} cursor={{ stroke: "var(--chart-axis)" }} />
-                <Area type="monotone" dataKey="shared_cost_usd" name="공용 API" stroke={TEAL} strokeWidth={2} fill="url(#g-shared)" isAnimationActive={false} />
-                <Area type="monotone" dataKey="personal_cost_usd" name="개인 구독" stroke={PERSONAL} strokeWidth={2} fill="url(#g-personal)" isAnimationActive={false} />
+                <ReferenceLine y={0} stroke="var(--chart-baseline)" strokeOpacity={0.5} />
+                <Area type="monotone" dataKey="shared_cost_usd" name="공용 API" stroke={TEAL} strokeWidth={2} fill="url(#g-shared)" connectNulls={false} isAnimationActive={false} />
+                <Area type="monotone" dataKey="personal_cost_usd" name="개인 구독" stroke={PERSONAL} strokeWidth={2} fill="url(#g-personal)" connectNulls={false} isAnimationActive={false} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         )}
+        {series.length > 0 && <ChartTable caption="일자별 비용 (USD)" rows={series}
+          cols={[{ key: "day", label: "날짜" }, { key: "shared_cost_usd", label: "공용 API (USD)", fmt: fmtUsd, num: true }, { key: "personal_cost_usd", label: "개인 구독 (USD)", fmt: fmtUsd, num: true }]} />}
       </Panel>
 
       <div className="grid gap-4 xl:grid-cols-3">
@@ -414,7 +440,7 @@ function ConfirmRun({ label, running, onRun, icon }: { label: string; running: b
 }
 
 function DataTab({ toast, canRun }: { toast: Toast; canRun: boolean }) {
-  const { data, err, load } = useLoad(() => api.monitorOverview(30), []);
+  const { data, err, load, at } = useLoad(() => api.monitorOverview(30), []);
   const [running, setRunning] = useState("");
   const run = async (k: string, fn: () => Promise<any>, msg: (r: any) => string) => {
     setRunning(k);
@@ -496,7 +522,7 @@ function DataTab({ toast, canRun }: { toast: Toast; canRun: boolean }) {
         </ul>
       </Panel>
 
-      <Panel title="AX Engine 벤치마크" icon={<Database className="h-[18px] w-[18px] text-accent-icon" aria-hidden />}
+      <Panel title={<>AX Engine 벤치마크 · 점수 · 실행별 <Updated at={at} /></>} icon={<Database className="h-[18px] w-[18px] text-accent-icon" aria-hidden />}
         right={canRun ? <>
           <ConfirmRun label="지금 벤치마크 실행" running={running === "bench"} icon={<Play className="h-4 w-4" aria-hidden />}
             onRun={() => run("bench", api.benchmarkRun, (r) => `벤치마크 ${r.total_score}/${r.max_score}점`)} />
@@ -523,6 +549,8 @@ function DataTab({ toast, canRun }: { toast: Toast; canRun: boolean }) {
             </div>
           )}
         </div>
+        {hist.length >= 2 && <ChartTable caption="벤치마크 점수 (100점 만점)" rows={hist}
+          cols={[{ key: "t", label: "날짜" }, { key: "v", label: "엔진" }, { key: "score", label: "점수", num: true }]} />}
       </Panel>
     </div>
   );

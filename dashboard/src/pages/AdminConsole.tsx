@@ -9,7 +9,7 @@ import RagCategoryMap from "../components/RagCategoryMap";
 import AdminMonitor from "../components/AdminMonitor";
 import ReferenceVaultPanel from "../components/ReferenceVaultPanel";
 import ToolchainPanel from "../components/ToolchainPanel";
-import { SegTabs } from "../components/SegTabs";
+import { SubNav } from "../components/SubNav";
 import { Card, Empty } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 
@@ -19,7 +19,7 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
   tick: number; projects: Project[]; toast: (t: string, tone?: "info" | "ok" | "err") => void; reloadProjects: () => void;
 }) {
   const { can, me } = useAuth();
-  const sections: { id: Section; label: string; show: boolean }[] = [
+  const sections: { id: Section; label: string; show: boolean; locked?: boolean }[] = [
     // 1.16.0 Engine 2.6 통합 관제 (계정 · 접속 / 공용 API 비용 / 로컬 DB · 자산 / 저활용 진단)
     { id: "monitor", label: "시스템 관제", show: can("manage_users_permissions") },
     { id: "quality", label: "코파일럿 품질", show: can("manage_users_permissions") },
@@ -28,9 +28,9 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
     { id: "providers", label: "AI 연결 현황", show: can("manage_users_permissions") },
     { id: "access", label: "팀원 · 권한 설정", show: can("manage_users_permissions") },
     // 코어 PR 2: role === lead 와 manage_reference_vault 를 모두 만족할 때만 탭 자체를 렌더한다
-    { id: "vault", label: "사내 기준 자료실 (팀장 전용)", show: me?.role === "lead" && can("manage_reference_vault") },
+    { id: "vault", label: "사내 기준 자료실", locked: true, show: me?.role === "lead" && can("manage_reference_vault") },
     // 코어 PR 3: 공학 툴체인 (팀장 전용, 서버도 role == lead 이중 확인)
-    { id: "toolchain", label: "공학 툴체인", show: can("manage_users_permissions") && me?.role === "lead" },
+    { id: "toolchain", label: "공학 툴체인", locked: true, show: can("manage_users_permissions") && me?.role === "lead" },
   ];
   const visible = sections.filter((s) => s.show);
   const [sec, setSec] = useState<Section>(visible[0]?.id ?? "rag");
@@ -39,9 +39,12 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
   const cur = visible.some((s) => s.id === sec) ? sec : visible[0].id;
 
   return (
-    <div className="space-y-4">
+    // 4.15.0 10.10: 세 겹 분할 선택 대신 장소(PageTabs) · 장소(SubNav) · 보기(SegTabs)
+    <div className="flex gap-6 max-lg:flex-col">
+      <SubNav label="관리자 콘솔 구역" value={cur} onChange={setSec}
+        items={visible.map((s) => ({ id: s.id, label: s.label, locked: s.locked }))} />
+      <div className="min-w-0 flex-1 space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <SegTabs label="관리자 콘솔 구역" value={cur} onChange={setSec} items={visible.map((s) => ({ id: s.id, label: s.label }))} />
         <label className="ml-auto flex cursor-pointer items-center gap-2 px-3 text-xs text-fg-muted"
           title="v03_test · pc_mock · rf-demo.* 같은 테스트/목업 데이터를 과제 목록과 RAG 맵에 함께 보여줍니다 (이 브라우저에만 적용)">
           <input type="checkbox" checked={withTest} onChange={(e) => {
@@ -60,6 +63,7 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
       {cur === "vault" && <ReferenceVaultPanel toast={toast} />}
       {cur === "toolchain" && <ToolchainPanel toast={toast} />}
       {cur === "access" && <AccessPanel projects={projects} toast={toast} reloadProjects={reloadProjects} />}
+      </div>
     </div>
   );
 }
