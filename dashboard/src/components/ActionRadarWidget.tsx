@@ -107,8 +107,8 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
               작은 마일스톤 ({data.milestones.length})
               <span className="ml-auto flex items-center gap-2 font-normal text-fg-muted">
                 완료 {data.progress.done}/{data.progress.total}
-                <span className="meter w-28" role="progressbar" aria-label="작은 마일스톤 완료율" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-                  <i style={{ width: `${pct}%` }} />
+                <span className="meter w-28" data-level={pct >= 100 ? "over" : pct >= 80 ? "high" : undefined} role="progressbar" aria-label="작은 마일스톤 완료율" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                  <i style={{ ["--meter" as string]: Math.min(1, pct / 100) }} />
                 </span>
                 <AnimatedNumber value={pct} className="mono w-9 text-right" />%
               </span>

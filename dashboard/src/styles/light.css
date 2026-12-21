@@ -50,7 +50,6 @@
   --scrollbar-thumb: var(--c-line-strong);
   --scrollbar-thumb-hover: var(--c-line-control);
   --skel-bg: var(--c-surface-sunken);
-  --meter-track: var(--c-surface-sunken);
   --rf-dot: transparent;            /* 흐름도 점 격자 끔(9.14) */
 }
 
@@ -157,8 +156,7 @@
 :root[data-theme="light"] .recharts-cartesian-axis-tick-value { font-variant-numeric: tabular-nums; }
 
 /* ── 바뀜 · 표시 · 진행(M-11 · 9.18) ──────────────────────────────────────── */
-:root[data-theme="light"] .block-now { box-shadow: inset 0 -1px 0 rgb(var(--c-fg-strong)); }
-:root[data-theme="light"] .meter > i { background: rgb(var(--c-accent-600)); }
+:root[data-theme="light"] { --block-now: var(--c-fg-strong); }
 
 /* ── AI 진행 표시: 흰 바탕에서 읽히게 ───────────────────────────────────────── */
 :root[data-theme="light"] .ai-shimmer { color: rgb(var(--c-fg-strong)); }

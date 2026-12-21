@@ -311,7 +311,7 @@ function UsageTab({ projects }: { projects: Project[] }) {
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart accessibilityLayer={false}>
                     <Pie data={donut} dataKey="value" innerRadius="70%" outerRadius="100%" stroke="var(--surface-1)" strokeWidth={3}
-                      startAngle={90} endAngle={-270} animationDuration={650}>
+                      startAngle={90} endAngle={-270} isAnimationActive={false}>
                       {donut.map((d) => <Cell key={d.name} fill={d.color} />)}
                     </Pie>
                     <Tooltip content={<GlassTip fmt={(v: number) => `${tok(v)} 토큰`} />} />
@@ -353,8 +353,8 @@ function UsageTab({ projects }: { projects: Project[] }) {
                 <XAxis dataKey="day" tick={TICK} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={16} />
                 <YAxis tick={TICK} tickLine={false} axisLine={false} width={56} tickFormatter={(v) => `$${v}`} />
                 <Tooltip content={<GlassTip fmt={fmtUsd} />} cursor={{ stroke: "var(--chart-axis)" }} />
-                <Area type="monotone" dataKey="shared_cost_usd" name="공용 API" stroke={TEAL} strokeWidth={2} fill="url(#g-shared)" animationDuration={650} />
-                <Area type="monotone" dataKey="personal_cost_usd" name="개인 구독" stroke={PERSONAL} strokeWidth={2} fill="url(#g-personal)" animationDuration={650} />
+                <Area type="monotone" dataKey="shared_cost_usd" name="공용 API" stroke={TEAL} strokeWidth={2} fill="url(#g-shared)" isAnimationActive={false} />
+                <Area type="monotone" dataKey="personal_cost_usd" name="개인 구독" stroke={PERSONAL} strokeWidth={2} fill="url(#g-personal)" isAnimationActive={false} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -518,7 +518,7 @@ function DataTab({ toast, canRun }: { toast: Toast; canRun: boolean }) {
                   <XAxis dataKey="t" tick={TICK} tickLine={false} axisLine={{ stroke: GRID }} />
                   <YAxis domain={[0, 100]} ticks={[0, 40, 80, 100]} tick={TICK} tickLine={false} axisLine={false} width={36} />
                   <Tooltip content={<GlassTip fmt={(v: number) => `${v}점`} />} />
-                  <Line dataKey="score" name="점수" stroke={TEAL} strokeWidth={2.5} dot={{ r: 3, fill: TEAL }} animationDuration={650} />
+                  <Line dataKey="score" name="점수" stroke={TEAL} strokeWidth={2.5} dot={{ r: 3, fill: TEAL }} isAnimationActive={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>

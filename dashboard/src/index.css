@@ -282,8 +282,6 @@ p, li, dd { text-wrap: pretty; }
 
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@keyframes fill-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@keyframes fill-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @keyframes skel { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.9; } }
 @keyframes tick { 0% { color: rgb(var(--c-changed-ink)); } 100% { color: inherit; } } /* 4.12.3 M-11: 흰 바탕에서 숫자가 사라지던 흰색 시작값을 테마 변수로 */
 @keyframes tick-line { from { transform: scaleX(1); opacity: 0.9; } to { transform: scaleX(0); opacity: 0; } }
@@ -324,23 +322,23 @@ p, li, dd { text-wrap: pretty; }
 /* 로딩 자리표시 */
 .skel { display: inline-block; border-radius: 6px; background: rgb(var(--skel-bg, var(--c-surface-raised))); animation: skel 1.4s var(--ease-in-out) infinite both; }
 
-/* 진행 세그먼트: 왼쪽부터 차오름 · 진행 중 칸은 밝은 1px 띠가 지나간다(불투명도 깜빡임 대신) */
-.seg-cell { transform-origin: left center; animation: fill-x var(--t-fill) var(--ease-out) both;
-  transition: background-color var(--t-base) var(--ease-out), filter var(--t-fast) var(--ease-out); }
-@media (hover: hover) and (pointer: fine) { 
-  .seg-wrap:hover .seg-cell { filter: brightness(0.75); }
-  .seg-wrap .seg-cell:hover { filter: brightness(1.25); }
+/* 4.13.0 M-15 데이터 채움: 화면을 열 때 자라나는 애니메이션 없음. 값이 바뀔 때만 막대 끝이 300ms 따라간다 */
+.seg-cell, .grow-y, .block-cell { animation: none; }
+.seg-cell { transition: background-color var(--dur-hover) ease, opacity var(--dur-hover) ease; }
+.grow-y { transform-origin: bottom; transform-box: fill-box; }
+.block-cell { transform-origin: bottom; transition: opacity var(--dur-hover) ease; }
+@media (hover: hover) and (pointer: fine) {
+  .seg-wrap:hover .seg-cell { opacity: 0.55; } .seg-wrap .seg-cell:hover { opacity: 1; }
+  .block-row:hover .block-cell { opacity: 0.85; }
 }
+.block-now { box-shadow: inset 0 -1px 0 rgb(var(--block-now, var(--c-fg))); }
 
-/* 24시간 블록·7일 스파크: 아래에서 자라남 */
-.grow-y { transform-origin: bottom; transform-box: fill-box; animation: fill-y 520ms var(--ease-out) both; }
-.block-cell { transform-origin: bottom; animation: fill-y 420ms var(--ease-out) both; transition: filter var(--t-fast) var(--ease-out); }
-@media (hover: hover) and (pointer: fine) { .block-row:hover .block-cell { filter: brightness(1.35); } }
-.block-now { box-shadow: inset 0 -1px 0 #E4E4E7; }
-
-/* 완료율 막대: 폭이 부드럽게 따라온다 */
-.meter { position: relative; display: block; height: 4px; overflow: hidden; border-radius: 999px; background: rgb(var(--meter-track, var(--c-surface-raised))); }
-.meter > i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--grad-brand); transition: width var(--t-fill) var(--ease-out); }
+/* 한도 · 비율 막대(9.18): 트랙 우물 6px, 채움 단색 accent-solid. 80% 이상 warn-icon, 100% 이상 danger-icon */
+.meter { position: relative; display: block; height: 6px; overflow: hidden; border-radius: 999px; background: rgb(var(--c-surface-sunken)); }
+.meter > i { position: absolute; inset: 0; width: 100%; border-radius: 999px; transform-origin: left; transform: scaleX(var(--meter, 0));
+  background: rgb(var(--c-accent-solid)); transition: transform 300ms var(--ease-out); }
+.meter[data-level="high"] > i { background: rgb(var(--c-warn-icon)); }
+.meter[data-level="over"] > i { background: rgb(var(--c-danger-icon)); }
 
 
 /* 4.13.0 M-04 코파일럿: 단축키로 열면 움직임 없음, 버튼으로 열면 버튼 쪽(오른쪽 아래)에서. 모바일은 아래에서 올라오는 시트 */
