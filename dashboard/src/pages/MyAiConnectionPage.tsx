@@ -1,6 +1,6 @@
 import { EmptyAiDisconnected, EmptyOffline } from "../components/EmptyArt";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, Check, ClipboardCopy, Cpu, Download, ExternalLink, Loader2, Lock, RefreshCw, Sparkles } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, ChevronUp, ClipboardCopy, GripVertical, Cpu, Download, ExternalLink, Loader2, Lock, RefreshCw, Sparkles } from "lucide-react";
 import { api, fmtAgo, type AiAuthSession, type AiConnection, type ConnectStatus, type CliProfile, type HostedEngine, type MyWorker } from "../api/client";
 import { copyText } from "../components/ExternalWorkBar";
 import { PageTabs, pageTabPanelProps } from "../components/PageTabs";
@@ -30,8 +30,8 @@ export function useMyWorker(poll = 15000) {
 function CopyLine({ text, label, toast, big = false }: { text: string; label: string; toast: Toast; big?: boolean }) {
   const [done, setDone] = useState(false);
   return (
-    <div className="flex items-center gap-2 border border-line bg-canvas px-3 py-2">
-      <code className={`mono min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-fg-strong ${big ? "text-xl font-semibold" : ""}`}>{text}</code>
+    <div className="flex items-center gap-2 rounded-lg bg-surface-sunken px-3 py-2">
+      <code className={`mono min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-fg-strong ${big ? "text-[20px] font-semibold leading-8" : ""}`}>{text}</code>
       <button className="btn-ghost touch shrink-0 px-2 py-1 text-xs"
         onClick={async () => { if (await copyText(text)) { setDone(true); toast(`${label} 복사했습니다.`, "ok"); window.setTimeout(() => setDone(false), 1500); } }}>
         {done ? <Check className="h-3.5 w-3.5" /> : <ClipboardCopy className="h-3.5 w-3.5" />}복사
@@ -605,14 +605,10 @@ function ModelPicker({ provider, pc, toast, onSaved }: { provider: "codex" | "cl
 
 type Pill = "done" | "busy" | "warn" | "off";
 function StatePill({ s, children }: { s: Pill; children: ReactNode }) {
-  const cls = {
-    done: "border-ok-icon/50 bg-ok-led/10 text-ok",
-    busy: "border-run-icon/40 bg-run-tint text-run",
-    warn: "border-warn-icon/40 bg-warn-led/10 text-warn",
-    off: "border-line-strong text-fg-muted",
-  }[s];
+  // 4.15.0 10.8: 상태 칩(연결됨 ok · 확인 필요 warn · 진행 run · 미연결 neutral)
+  const tone = { done: "ok", busy: "run", warn: "warn", off: "neutral" }[s];
   const shape = { done: "ok", busy: "run", warn: "warn", off: "idle" }[s] as "ok" | "run" | "warn" | "idle";
-  return <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium ${cls}`}><StatusMark shape={shape} live={s === "busy"} />{children}</span>;
+  return <span className="chip shrink-0" data-tone={tone}><StatusMark shape={shape} live={s === "busy"} />{children}</span>;
 }
 
 /** 연결 완료 후 계정 정보 표. 값이 없으면 줄을 숨긴다. */
@@ -797,7 +793,7 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
   const stopUse = () => {
     if (!window.confirm(pc?.route === AUTO_ROUTE
       ? `내 기기 자동 배정을 끄고 AX 작업에 내 PC를 쓰지 않을까요? 각 PC의 ${b.cli} 로그인은 그대로 남습니다.`
-      : `이 PC를 AX 작업에 쓰지 않을까요? PC의 ${b.cli} 로그인은 그대로 남습니다. 모든 구독에서 이 PC 사용이 꺼집니다.`)) return;
+      : `이 PC에서 AX 작업이 멈춥니다. 모든 구독에서 이 PC 사용이 꺼지고, PC의 ${b.cli} 로그인은 그대로 남습니다. 계속할까요?`)) return;
     act("off", () => api.routeConnect(""));
   };
 
@@ -963,6 +959,8 @@ function SubscriptionHub({ toast, revision, onChanged, onOpenPc, onOpenAdv }: { 
     if (sorting || !pc || from < 0 || from === to) return;
     const next = [...order];
     next.splice(to, 0, ...next.splice(from, 1));
+    // 10.8 「Preview people affected」: 바꾸기 전에 바뀌는 실행 순서를 보인다
+    if (!window.confirm(`다음 PC 요청부터 ${next.map((p, k) => `${k + 1}순위 ${BRAND[p].label}`).join(" · ")} 순서로 실행됩니다. 바꿀까요?`)) return;
     setSorting(true);
     try { await api.setPriority(next[0], next); await refresh(); toast("다음 PC 요청부터 적용합니다.", "ok"); }
     catch (e: any) { toast(e.message, "err"); } finally { setSorting(false); }
@@ -992,10 +990,17 @@ function SubscriptionHub({ toast, revision, onChanged, onOpenPc, onOpenAdv }: { 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
           {order.map((provider, i) => <div key={provider} className="min-w-0 space-y-2"
             onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void swap(order.indexOf(e.dataTransfer.getData("application/x-rdax") as Provider), i); }}>
-            <button className="btn-ghost w-full cursor-grab justify-between" draggable disabled={!pc || sorting}
-              onDragStart={e => e.dataTransfer.setData("application/x-rdax", provider)} onClick={() => swap(i, i ? 0 : 1)}>
-              <span>⠿ {i+1}순위 · {BRAND[provider].label}</span><span>{i ? "↑ 1순위로" : "↓ 2순위로"}</span>
-            </button>
+            {/* 4.15.0 10.8: 순위 칩 + 위 · 아래 단추. 끌기 손잡이는 정밀 포인터에서만 */}
+            <div className="flex items-center gap-2">
+              <span draggable={!!pc && !sorting} onDragStart={e => e.dataTransfer.setData("application/x-rdax", provider)}
+                className="cursor-grab text-fg-subtle [@media(pointer:coarse)]:hidden" aria-hidden="true"><GripVertical className="h-4 w-4" /></span>
+              <span className="chip" data-tone={i === 0 ? "accent" : undefined}>{i + 1}순위</span>
+              <span className="text-t5 text-fg-muted">{BRAND[provider].label}</span>
+              <span className="ml-auto flex gap-1">
+                <button type="button" className="btn-ghost touch h-8 w-8 p-0" disabled={!pc || sorting || i === 0} onClick={() => swap(i, i - 1)} aria-label={`${BRAND[provider].label} 순위 올리기`}><ChevronUp className="h-4 w-4" /></button>
+                <button type="button" className="btn-ghost touch h-8 w-8 p-0" disabled={!pc || sorting || i === order.length - 1} onClick={() => swap(i, i + 1)} aria-label={`${BRAND[provider].label} 순위 내리기`}><ChevronDown className="h-4 w-4" /></button>
+              </span>
+            </div>
             <ProviderCard provider={provider} pc={pc} toast={toast} reload={reload} legacy={provider === "codex" ? legacy : undefined} />
           </div>)}
         </div>
