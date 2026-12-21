@@ -40,18 +40,24 @@ _SAFE = re.compile(r"^[a-z0-9][a-z0-9.\-]{0,40}$")
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}$")
 
 
-def clean_catalog(models: Any) -> list[dict[str, Any]]:
-    """PC 가 보낸 Codex 모델 목록을 안전한 값만 남겨 정리한다. 이상한 항목은 버린다."""
+def clean_catalog(models: Any, provider: str = "codex") -> list[dict[str, Any]]:
+    """PC 가 보낸 모델 목록을 안전한 값만 남겨 정리한다. 이상한 항목은 버린다."""
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
     for m in models if isinstance(models, list) else []:
         if not isinstance(m, dict):
             continue
         mid = str(m.get("id") or "")
-        if not _SAFE.match(mid) or mid in seen:
+        if not re.fullmatch(r"[a-z0-9][a-z0-9.\-]{0,63}", mid) or mid in seen:
+            continue
+        if provider == "agy" and not mid.startswith("gemini-"):
             continue
         label = re.sub(r"[\x00-\x1f<>]", "", str(m.get("label") or ""))[:60].strip() or mid
-        efforts = [e for e in CODEX_EFFORT_LABELS if e in {str(x) for x in (m.get("efforts") or [])}]
+        known_efforts = (
+            CODEX_EFFORT_LABELS if provider == "codex" else
+            {o["id"]: o["label"] for o in EFFORT_OPTIONS[provider] if o["id"]}
+        )
+        efforts = [e for e in known_efforts if e in {str(x) for x in (m.get("efforts") or [])}]
         default_effort = str(m.get("default_effort") or "")
         out.append({"id": mid, "label": label, "efforts": efforts,
                     "default_effort": default_effort if default_effort in efforts else "",
@@ -66,15 +72,18 @@ def options_for(provider: str, catalog: list[dict[str, Any]] | None = None) -> t
     """화면에 보여 줄 모델 · 노력 정도 목록. Codex 는 내 PC 가 보낸 목록이 있으면 그것을, 없으면 고정 목록을 쓴다."""
     if provider == "agy" and catalog:
         return MODEL_OPTIONS["agy"] + [m for m in catalog if m["id"].startswith("gemini-")], EFFORT_OPTIONS["agy"]
-    if provider != "codex" or not catalog:
+    if not catalog:
         return MODEL_OPTIONS[provider], EFFORT_OPTIONS[provider]
-    models: list[dict[str, Any]] = [{"id": "", "label": "기본 (ChatGPT 계정 기본 모델)", "efforts": []}]
+    models: list[dict[str, Any]] = [{**MODEL_OPTIONS[provider][0]}]
     used: set[str] = set()
     for m in catalog:
         label = m["label"] if m["label"] == m["id"] else f'{m["label"]} ({m["id"]})'
         models.append({"id": m["id"], "label": label + (" · 기본" if m.get("is_default") else ""), "efforts": m["efforts"]})
         used.update(m["efforts"])
-    efforts = [{"id": "", "label": "기본"}] + [{"id": e, "label": l} for e, l in CODEX_EFFORT_LABELS.items() if e in used]
+    labels = CODEX_EFFORT_LABELS if provider == "codex" else {
+        o["id"]: o["label"] for o in EFFORT_OPTIONS[provider] if o["id"]
+    }
+    efforts = [{"id": "", "label": "기본"}] + [{"id": e, "label": l} for e, l in labels.items() if e in used]
     return models, efforts
 
 
@@ -86,7 +95,7 @@ def valid_choice(provider: str, model: str, effort: str, catalog: list[dict[str,
     efforts = {o["id"] for o in effort_opts}
     if chosen is None or effort not in efforts:
         raise ValueError("목록에 있는 모델과 노력 정도를 고르세요.")
-    if effort and chosen.get("efforts") and effort not in chosen["efforts"]:
+    if effort and "efforts" in chosen and effort not in chosen["efforts"]:
         raise ValueError("이 모델이 지원하지 않는 노력 정도입니다. 다른 값을 고르세요.")
     return model, effort
 
@@ -158,32 +167,30 @@ class AiPrefs:
                          (email.lower(), first, json.dumps(order)))
         return order
 
-    def model(self, email: str, provider: str) -> tuple[str, str]:
+    def model(self, email: str, provider: str, device: str = "") -> tuple[str, str]:
         with closing(connect(self.db)) as conn:
             r = conn.execute("SELECT model, effort FROM ai_model_prefs WHERE email=? AND provider=?",
                              ((email or "").lower(), provider)).fetchone()
         if not r:
             return "", ""
         try:
-            return valid_choice(provider, r["model"], r["effort"], self.catalog(email, provider))
+            return valid_choice(provider, r["model"], r["effort"], self.catalog(email, provider, device))
         except ValueError:  # 목록에서 빠진 옛 값은 기본값으로
             return "", ""
 
     def models(self, email: str) -> dict[str, dict[str, str]]:
         return {p: dict(zip(("model", "effort"), self.model(email, p))) for p in PROVIDERS}
 
-    def catalog(self, email: str, provider: str) -> list[dict[str, Any]] | None:
+    def catalog(self, email: str, provider: str, device: str = "") -> list[dict[str, Any]] | None:
         """내 기기 중 로그인된 채 가장 최근에 모델 목록을 보낸 기기의 목록. 없으면 None(고정 목록 사용)."""
-        if provider not in ("codex", "agy"):
-            return None
         with closing(connect(self.db)) as conn:
             r = conn.execute("SELECT models FROM connect_device_accounts WHERE email=? AND provider=? AND logged_in=1 "
-                             "AND models!='' ORDER BY checked_at DESC LIMIT 1",
-                             ((email or "").lower(), provider)).fetchone()
+                             "AND models!='' AND (?='' OR device=?) ORDER BY checked_at DESC, rowid DESC LIMIT 1",
+                             ((email or "").lower(), provider, device, device)).fetchone()
         if not r:
             return None
         try:
-            return clean_catalog(json.loads(r["models"])) or None
+            return clean_catalog(json.loads(r["models"]), provider) or None
         except ValueError:
             return None
 
@@ -222,7 +229,7 @@ class AiPrefs:
                 conn.execute("INSERT OR REPLACE INTO connect_accounts VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                              (email.lower(), provider, int(bool(it.get("installed"))), int(bool(it.get("logged_in"))),
                               account, plan, method, ver, device, hostname, now))
-                catalog = clean_catalog(it.get("models")) if provider in ("codex", "agy") and it.get("logged_in") else []
+                catalog = clean_catalog(it.get("models"), provider) if it.get("logged_in") else []
                 conn.execute("INSERT OR REPLACE INTO connect_device_accounts(email, device, provider, logged_in, account, "
                              "plan, checked_at, models, usage_json, installed) VALUES (?,?,?,?,?,?,?,?,?,?)",
                              (email.lower(), device, provider, int(bool(it.get("logged_in"))), account, plan, now,

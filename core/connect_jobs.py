@@ -118,7 +118,7 @@ class AccountAction(BaseModel):
 
 class ModelChoice(BaseModel):
     provider: Literal["codex", "claude", "agy"]
-    model: str = Field(default="", max_length=40)
+    model: str = Field(default="", max_length=64)
     effort: str = Field(default="", max_length=16)
 
 
@@ -151,6 +151,7 @@ class AccountItem(BaseModel):
 
 
 class AccountReport(BaseModel):
+    refresh_only: bool = False
     items: list[AccountItem] = Field(default_factory=list, max_length=4)
 
 
@@ -379,12 +380,12 @@ class Jobs:
                     return provider
         raise LLMError("사용 가능한 개인 구독이 없습니다. 로그인 및 사용 한도를 확인하세요.")
 
-    def tune(self, job, email):
+    def tune(self, job, email, device=""):
         """사용자가 고른 모델 · 노력 정도를 작업에 붙인다(PC가 허용 목록으로 다시 확인한다)."""
         if job.check and job.provider == "codex":
             return job  # Check subscription connectivity with the account defaults.
         ai = getattr(self, "ai", None)
-        job.model, job.effort = ai.model(email, job.provider) if ai else ("", "")
+        job.model, job.effort = ai.model(email, job.provider, device) if ai else ("", "")
         return job
 
     def current(self, device):
@@ -501,6 +502,8 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
 
     def require_provider(email, provider):
         if not prefs.allowed(email, provider):
+            if provider == "agy" and prefs.agy_availability(email) == "setup_required":
+                raise HTTPException(403, "서버에서 Gemini 개인 구독 연결을 아직 활성화하지 않았습니다.")
             raise HTTPException(403, "관리자가 해당 개인 구독 사용을 제한했습니다.")
 
     def owned(conn, email, device_id):
@@ -680,7 +683,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                             (not current.check and current.kind not in ("login", "status"))):
                 raise LLMError("이전 PC 요청을 먼저 마치거나 정리하세요.")
             job = jobs.tune(Job(job_id or secrets.token_hex(16), prompt, int(time.monotonic()) + 300,
-                                provider=jobs.preferred(device, prefs, email, family=family), ax=True), email)
+                                provider=jobs.preferred(device, prefs, email, family=family), ax=True), email, device)
             consent = conn.execute("SELECT enabled FROM connect_consent WHERE device=?", (device,)).fetchone()
             job.ax_consent = bool(consent["enabled"]) if consent else None
             jobs.items[device] = job
@@ -727,7 +730,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             jobs.preempt_background(device_id)
             if jobs.current(device_id):
                 raise HTTPException(409, "이전 요청을 먼저 정리하세요.")
-            job = jobs.tune(Job(secrets.token_hex(16), prompt, int(time.monotonic()) + 300, provider=data.provider), email)
+            job = jobs.tune(Job(secrets.token_hex(16), prompt, int(time.monotonic()) + 300, provider=data.provider), email, device_id)
             jobs.items[device_id] = job
             return {"id": job.id}
 
@@ -746,7 +749,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 raise HTTPException(409, "이전 요청을 먼저 정리하세요.")
             code = "RDAX-" + secrets.token_hex(3).upper()
             job = jobs.tune(Job(secrets.token_hex(16), check_prompt(code), int(time.monotonic()) + 300,
-                                provider=data.provider, check=code, kind="check"), email)
+                                provider=data.provider, check=code, kind="check"), email, device_id)
             jobs.items[device_id] = job
             return {"id": job.id}
 
@@ -913,7 +916,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         prompt = check_prompt(code)
         new = jobs.tune(Job(secrets.token_hex(16), prompt, int(time.monotonic()) + 300,
                             provider=job.provider, check=code, kind="check", auto=bool(AUTO_CHECK.match(prompt))),
-                        row["email"])
+                        row["email"], row["id"])
         jobs.items[row["id"]] = new
         if row["version"] == CONNECT:
             with conn:
@@ -933,11 +936,14 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         """Connect 0.9: 공식 상태 명령 결과(로그인 여부 · 계정 이메일 · 요금제 · CLI 버전)만 받는다."""
         with jobs.lock, closing(connect(db)) as conn:
             row = identify(conn, request)
+            active_job = jobs.current(row["id"])
+            if data.refresh_only and active_job and active_job.state in ("pending", "running"):
+                return {"ok": True}
             host = conn.execute("SELECT hostname FROM connect_devices WHERE id=?", (row["id"],)).fetchone()
             items = [i for i in data.items if prefs.allowed(row["email"], i.provider)]
             ai.save_accounts(row["email"], row["id"], host["hostname"] if host else "", [i.model_dump() for i in items])
             job = jobs.current(row["id"])
-            if job and job.kind in ("login", "status") and job.state in ("pending", "running"):
+            if not data.refresh_only and job and job.kind in ("login", "status") and job.state in ("pending", "running"):
                 mine = next((i for i in items if i.provider == job.provider), None)
                 if job.kind == "login" and mine and mine.logged_in:
                     auto_check(conn, row, job)
@@ -1111,7 +1117,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                 if replacement and row["version"] == CONNECT:
                     job.id = secrets.token_hex(16)
                     job.provider = replacement
-                    jobs.tune(job, row["email"])
+                    jobs.tune(job, row["email"], row["id"])
                     job.state = "pending"
                     job.expires = int(time.monotonic()) + 300
                     return {"ok": True, "job": job.id}

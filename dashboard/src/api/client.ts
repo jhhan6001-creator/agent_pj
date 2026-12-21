@@ -331,6 +331,7 @@ export interface Costs {
 export type LocalProvider = "codex" | "claude" | "agy";
 export interface ConnectStatus {
   agy_allowed?: boolean;
+  agy_availability?: "ready" | "blocked" | "setup_required";
   install_allowed?: Record<LocalProvider,boolean>;
   priority?: LocalProvider[];
   setup: boolean; reporting: boolean; codex_allowed: boolean; claude_allowed: boolean; route: string; route_requires_pc?: boolean;

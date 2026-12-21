@@ -142,6 +142,7 @@ def install_connect_routes(app, settings, me_or_403, allowed, rate_limited, engi
         logins = jobs.ai.device_accounts(email)
         return {"route": "" if reconnect else route, "route_requires_pc": reconnect, "auto_route": route == AUTO_ROUTE,
                 "claude_allowed": prefs.allowed(email, "claude"), "agy_allowed": prefs.allowed(email, "agy"),
+                "agy_availability": prefs.agy_availability(email),
                 "install_allowed": prefs.install_policy(email),
                 "checks": jobs.checks(email), "accounts": jobs.ai.accounts(email), "models": jobs.ai.models(email),
                 "model_options": jobs.ai.options(email), "priority": jobs.ai.priority(email),

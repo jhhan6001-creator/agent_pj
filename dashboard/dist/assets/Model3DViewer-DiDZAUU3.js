@@ -1,4 +1,4 @@
-import{af as nn,aj as Tt}from"./index-DKzExamR.js";/**
+import{af as nn,aj as Tt}from"./index-BXQymSjn.js";/**
  * @license
  * Copyright 2010-2025 Three.js Authors
  * SPDX-License-Identifier: MIT

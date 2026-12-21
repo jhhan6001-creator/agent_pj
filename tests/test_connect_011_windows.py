@@ -35,7 +35,7 @@ while True:
         result = dict(authenticated=True)
     elif method == 'session/new':
         assert params['mcpServers'] == [] and os.path.samefile(params['cwd'], '.')
-        result = dict(sessionId='s',configOptions=[dict(id='model',options=[dict(value='gemini-pro'),dict(value='claude')])])
+        result = dict(sessionId='s',configOptions=[dict(id='model',options=[dict(name='Available',options=[dict(value='gemini-pro',name='Gemini Pro')]),dict(value='claude')])])
     elif method == 'session/set_config_option':
         assert params['configId'] == 'model' and params['value'] == 'gemini-pro'
     elif method == 'session/prompt':

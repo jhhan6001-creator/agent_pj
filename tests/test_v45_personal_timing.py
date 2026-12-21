@@ -97,9 +97,9 @@ def decide_one(e, pid: str = "pA", **kw):
 # ------------------------------------------------------------------ 1. 버전 · 선호 분류
 def test_versions_450():
     v = tomllib.loads((ROOT / "core" / "versions.toml").read_text(encoding="utf-8"))
-    assert v["platform"] == "4.12.0" and tuple(map(int, v["engine"].split("."))) >= (4, 2, 0) and tuple(map(int, v["connect"].split("."))) >= (0, 10, 5)
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == "4.12.0"
-    assert json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))["version"] == "4.12.0"
+    assert v["platform"] == "4.12.1" and tuple(map(int, v["engine"].split("."))) >= (4, 2, 0) and tuple(map(int, v["connect"].split("."))) >= (0, 10, 5)
+    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == "4.12.1"
+    assert json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))["version"] == "4.12.1"
     assert ap.POLICY_VERSION.startswith("4.5.0")
 
 

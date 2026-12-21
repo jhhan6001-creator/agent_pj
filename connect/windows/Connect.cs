@@ -89,6 +89,7 @@ internal sealed class ModelItem {
 [DataContract]
 internal sealed class AccountReport {
     [DataMember] public AccountItem[] items;
+    [DataMember] public bool refresh_only;
 }
 
 internal sealed class UpdateHttpError : IOException {
@@ -753,6 +754,8 @@ internal sealed class ConnectWindow : Form {
                     return;
                 }
             }
+            if (agyAllowed != result.agy_allowed) nextCatalogRefreshUtc = DateTime.MinValue;
+            agyAllowed = result.agy_allowed;
             filesEnabled = result.tool_roundtrip;
             if (mode == "ping" && !filesEnabled) StopWatches();
             SyncRelease(result);
@@ -778,7 +781,11 @@ internal sealed class ConnectWindow : Form {
                 online && !busy && !hasPendingJob, Updater.Newer(latestRelease, DeviceApi.Version),
                 DateTime.UtcNow, nextAutomaticCheckUtc))
             await InstallUpdate(false);
-        else if (online && mode == "ping" && filesEnabled && !exiting) await CheckFile(origin);
+        else if (online && mode == "ping" && !exiting) {
+            if (filesEnabled) await CheckFile(origin);
+            if (!busy && !hasPendingJob && !refreshingCatalogs && DateTime.UtcNow >= nextCatalogRefreshUtc)
+                await RefreshCatalogs(origin);
+        }
     }
 
     readonly List<WorkWatch> work = new List<WorkWatch>();
@@ -887,7 +894,7 @@ internal sealed class ConnectWindow : Form {
     // Values from the server are only accepted from this fixed list (the dashboard offers the same list).
     internal static string SafeModel(string value) {
         // 0.10.4: Codex 모델 이름은 PC 의 model/list 목록에서 온다(예: gpt-5.4-mini). 글자 · 숫자 · 점 · 하이픈만.
-        return Regex.IsMatch(value ?? "", @"^[a-z0-9][a-z0-9.\-]{0,40}$") ? value : "";
+        return Regex.IsMatch(value ?? "", @"^[a-z0-9][a-z0-9.\-]{0,63}\z") ? value : "";
     }
     internal static string SafeEffort(string value) {
         return Regex.IsMatch(value ?? "", @"^(none|minimal|low|medium|high|xhigh|max)$") ? value : "";
@@ -1238,6 +1245,24 @@ internal sealed class ConnectWindow : Form {
         if (token == null) return RevokedMessage;
         string result = await LoginResult(origin, path, google ? "agy" : "claude", label, ok);
         return autoNext || ok ? result : "코드가 맞지 않거나 만료되었습니다. 대시보드에서 다시 연결하세요.";
+    }
+
+    DateTime nextCatalogRefreshUtc;
+    bool refreshingCatalogs;
+
+    async Task RefreshCatalogs(string origin) {
+        refreshingCatalogs = true;
+        nextCatalogRefreshUtc = DateTime.UtcNow.AddMinutes(15);
+        var ct = registration.Token;
+        try {
+            var pending = new List<Task<AccountItem>>();
+            pending.Add(Task.Run(() => Drivers.Get("claude").Status(ct), ct));
+            if (agyAllowed) pending.Add(Task.Run(() => Drivers.Get("agy").Status(ct), ct));
+            var items = await Task.WhenAll(pending);
+            if (!ct.IsCancellationRequested && !hasPendingJob && token != null)
+                await RegisteredPost(origin, "accounts", accounts: new AccountReport { items = items, refresh_only = true });
+        } catch { }
+        finally { refreshingCatalogs = false; }
     }
 
     async Task<AccountItem[]> SendAccounts(string origin) {
@@ -2125,7 +2150,15 @@ internal sealed class ClaudeDriver : ProviderDriver {
     public override string Family { get { return "claude"; } }
     public override string Label { get { return "Claude"; } }
     public override InstallSpec Install { get { return new InstallSpec(Id, "claude.ai", "Anthropic, PBC", "2.1.0"); } }
-    public override AccountItem Status(CancellationToken cancel) { return Accounts.Claude(Find()); }
+    public override AccountItem Status(CancellationToken cancel) {
+        var exe = Find();
+        var item = Accounts.Claude(exe);
+        if (item.logged_in) {
+            try { item.models = ClaudeCatalog.Read(exe, cancel); }
+            catch (Exception) { cancel.ThrowIfCancellationRequested(); }
+        }
+        return item;
+    }
     public override Task<string> Login(ConnectWindow form, string origin, string path, string exe, Reply job) {
         return form.ClaudeCodeLogin(origin, path, exe, Label);
     }
@@ -2133,6 +2166,85 @@ internal sealed class ClaudeDriver : ProviderDriver {
         return LocalClaude.Run(exe, job.prompt, ConnectWindow.SafeModel(job.model), ConnectWindow.SafeEffort(job.effort),
                                job.check ? LocalCodex.CheckTimeout : LocalCodex.AxTimeout, cancel,
                                job.check ? LocalCodex.CheckAnswerMax : LocalCodex.AxAnswerMax);
+    }
+}
+
+// Claude Agent SDK's supportedModels() reads the initialize response. No prompt or inference is sent.
+internal static class ClaudeCatalog {
+    [DataContract]
+    sealed class Frame {
+        [DataMember] public string type;
+        [DataMember] public Frame response;
+        [DataMember] public string subtype;
+        [DataMember] public string request_id;
+        [DataMember] public Entry[] models;
+    }
+
+    [DataContract]
+    sealed class Entry {
+        [DataMember] public string value;
+        [DataMember] public string displayName;
+        [DataMember] public string resolvedModel;
+        [DataMember] public string[] supportedEffortLevels;
+    }
+
+    internal static ModelItem[] Parse(string line) {
+        using (var bytes = new MemoryStream(Encoding.UTF8.GetBytes(line))) {
+            var frame = (Frame)new DataContractJsonSerializer(typeof(Frame)).ReadObject(bytes);
+            var result = frame.response;
+            if (frame.type != "control_response" || result == null || result.subtype != "success" ||
+                result.request_id != "rdax-models" || result.response == null) return null;
+            var models = new List<ModelItem>();
+            var seen = new HashSet<string>();
+            foreach (var m in result.response.models ?? new Entry[0]) {
+                if (m.value == "default" || ConnectWindow.SafeModel(m.value) == "" || !seen.Add(m.value)) continue;
+                var efforts = new List<string>();
+                foreach (var e in m.supportedEffortLevels ?? new string[0])
+                    if (Regex.IsMatch(e ?? "", @"^(low|medium|high|xhigh|max)\z") && !efforts.Contains(e)) efforts.Add(e);
+                string label = String.IsNullOrWhiteSpace(m.displayName) || m.displayName.Length > 60 ? m.value : m.displayName;
+                string resolved = ConnectWindow.SafeModel(m.resolvedModel);
+                if (resolved != "" && resolved != m.value && label.Length + resolved.Length <= 117)
+                    label += " · " + resolved;
+                models.Add(new ModelItem { id=m.value, label=label, efforts=efforts.ToArray() });
+                if (models.Count == 30) break;
+            }
+            return models.ToArray();
+        }
+    }
+
+    internal static ModelItem[] Read(string exe, CancellationToken cancel) {
+        string cwd = Path.Combine(Path.GetTempPath(), "rdax-models-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(cwd);
+        try {
+            const string args = "-p --verbose --input-format stream-json --output-format stream-json " +
+                "--tools \"\" --setting-sources \"\" --strict-mcp-config --no-session-persistence --disable-slash-commands";
+            var start = new System.Diagnostics.ProcessStartInfo(exe, args) {
+                WorkingDirectory=cwd, UseShellExecute=false, CreateNoWindow=true,
+                RedirectStandardInput=true, RedirectStandardOutput=true, RedirectStandardError=true
+            };
+            Drivers.EnvironmentFor(start, LocalClaude.Env);
+            using (var process = System.Diagnostics.Process.Start(start))
+            using (cancel.Register(() => LocalCodex.Stop(process))) {
+                process.ErrorDataReceived += delegate {};
+                process.BeginErrorReadLine();
+                try {
+                    byte[] request = Encoding.UTF8.GetBytes("{\"type\":\"control_request\",\"request_id\":\"rdax-models\",\"request\":{\"subtype\":\"initialize\"}}\n");
+                    process.StandardInput.BaseStream.Write(request, 0, request.Length);
+                    process.StandardInput.BaseStream.Flush();
+                    var timer = System.Diagnostics.Stopwatch.StartNew();
+                    for (int i = 0; i < 100; i++) {
+                        var pending = process.StandardOutput.ReadLineAsync();
+                        if (!pending.Wait(Math.Max(0, 12000 - (int)timer.ElapsedMilliseconds), cancel)) break;
+                        if (pending.Result == null || pending.Result.Length > 262144) break;
+                        var models = Parse(pending.Result);
+                        if (models != null) return models;
+                    }
+                } finally { Drivers.StopTree(process); }
+            }
+            return new ModelItem[0];
+        } finally {
+            try { Directory.Delete(cwd, true); } catch (IOException) { }
+        }
     }
 }
 
@@ -2330,10 +2442,17 @@ internal sealed class AgySession : IDisposable {
         string key = null;
         foreach (var option in session.configOptions ?? new AgyData[0]) {
             if (option.category != "model" && (option.id as string) != "model") continue;
-            foreach (var m in option.options ?? new AgyData[0]) {
-                if (!Regex.IsMatch(m.value ?? "", @"^gemini[a-z0-9.\-]{0,34}\z")) continue;
+            var options = new List<AgyData>();
+            foreach (var row in option.options ?? new AgyData[0]) {
+                if (row.options != null) options.AddRange(row.options);  // ACP supports grouped choices.
+                else options.Add(row);
+            }
+            foreach (var m in options) {
+                if (ConnectWindow.SafeModel(m.value) == "" || !m.value.StartsWith("gemini-", StringComparison.Ordinal)) continue;
                 if (m.value == model) key = option.id as string;
-                if (models.Count < 20) models.Add(new ModelItem { id=m.value, label=m.value, is_default=m.value == option.currentValue });
+                if (models.Count < 30) models.Add(new ModelItem { id=m.value,
+                    label=String.IsNullOrEmpty(m.name) || m.name.Length > 120 ? m.value : m.name,
+                    is_default=m.value == option.currentValue });
             }
         }
         if (!String.IsNullOrEmpty(model)) {

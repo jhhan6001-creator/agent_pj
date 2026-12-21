@@ -577,12 +577,13 @@ function ModelPicker({ provider, pc, toast, onSaved }: { provider: "codex" | "cl
   const [saving, setSaving] = useState(false);
   if (!opts) return null;
   // 1.17.1: 모델마다 받는 노력 정도가 다르다(PC Codex 목록). 고른 모델이 모르는 값은 감춘다.
-  const allowed = (model: string) => opts.models[provider].find((o) => o.id === model)?.efforts ?? [];
-  const efforts = opts.efforts[provider].filter((o) => !o.id || !allowed(cur.model).length || allowed(cur.model).includes(o.id));
+  const allowed = (model: string) => opts.models[provider].find((o) => o.id === model)?.efforts;
+  const modelEfforts = allowed(cur.model);
+  const efforts = opts.efforts[provider].filter((o) => !o.id || modelEfforts == null || modelEfforts.includes(o.id));
   const fromPc = opts.source?.[provider] === "pc";
   const save = async (model: string, effort: string) => {
     const ok = allowed(model);
-    if (effort && ok.length && !ok.includes(effort)) effort = "";
+    if (effort && ok != null && !ok.includes(effort)) effort = "";
     setSaving(true);
     try { await api.setConnectModel(provider, model, effort); toast("다음 요청부터 적용합니다.", "ok"); onSaved(); }
     catch (e: any) { toast(e.message, "err"); } finally { setSaving(false); }
@@ -597,11 +598,10 @@ function ModelPicker({ provider, pc, toast, onSaved }: { provider: "codex" | "cl
         <select className="input touch" disabled={saving} value={cur.effort} onChange={(e) => save(cur.model, e.target.value)}>
           {efforts.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
         </select></label>
-      {provider === "codex" && (
-        <p className="text-sm text-zinc-400 sm:col-span-2">
-          {fromPc ? "내 PC의 Codex가 이 ChatGPT 계정에서 쓸 수 있다고 알려 준 모델입니다." : "기본 목록입니다. PC에서 GPT를 연결하면 이 계정에서 쓸 수 있는 모델이 모두 보입니다."}
-        </p>
-      )}
+      <p className="text-sm text-zinc-400 sm:col-span-2">
+        {fromPc ? "연결한 PC의 공식 CLI가 보고한 모델입니다. 실제 사용 가능 여부는 구독과 사용 한도에 따라 달라질 수 있습니다."
+          : "기본 목록을 표시하고 있습니다. 연결한 PC에서 ‘모델 및 계정 새로고침’을 눌러 확인하세요."}
+      </p>
     </div>
   );
 }
@@ -804,7 +804,10 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
     act("off", () => api.routeConnect(""));
   };
 
-  const pill = !allowed ? <StatePill s="off">사용 제한</StatePill>
+  const needsGeminiSetup = provider === "agy" && pc?.agy_availability === "setup_required";
+  const pill = !pc ? <StatePill s="off">확인 중</StatePill>
+    : needsGeminiSetup ? <StatePill s="warn">서버 활성화 필요</StatePill>
+    : !allowed ? <StatePill s="off">사용 제한</StatePill>
     : installing ? <StatePill s="busy">{job.state === "pending" ? "PC 설치 승인 대기" : "설치 중"}</StatePill>
     : job && ["failed", "decline"].includes(job.state) ? <StatePill s="warn">확인 필요</StatePill>
     : loginWaiting ? <StatePill s="busy">로그인 중</StatePill> : checkJob ? <StatePill s="busy">응답 확인 중</StatePill>
@@ -814,6 +817,7 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
 
   let body: ReactNode;
   if (!pc) body = <p className="text-sm text-zinc-400">불러오는 중…</p>;
+  else if (needsGeminiSetup) body = <p className="text-sm text-amber-300">서버에서 Gemini 개인 구독 연결을 아직 활성화하지 않았습니다. 운영 설정이 적용되면 연결할 수 있습니다.</p>;
   else if (!allowed) body = <p className="text-sm text-amber-300">관리자가 {b.label} 개인 구독 사용을 제한했습니다. 관리자에게 요청하세요.</p>;
   else if (!device) body = <p className="flex items-center gap-2 text-sm text-zinc-400"><Lock className="h-4 w-4" />① 내 PC 연결을 먼저 마치면 이 단계가 열립니다.</p>;
   else if (installing) body = <div role="status" className="space-y-2 text-sm text-sky-200">
@@ -885,7 +889,7 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
   return (
     <CardShell provider={b.mark} title={b.title} sub={b.sub} pill={pill}
       foot={pc && allowed && device && loggedIn && !loginWaiting ? <>
-        <button className="btn-ghost touch text-sm" disabled={!!busy || !!device.job} onClick={refreshAcct}>{busy === "status" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}계정 다시 읽기</button>
+        <button className="btn-ghost touch text-sm" disabled={!!busy || !canRecheck} onClick={refreshAcct}>{busy === "status" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}모델 및 계정 새로고침</button>
         {on && !mobile && <button className="btn-danger touch ml-auto text-sm" disabled={!!busy} onClick={stopUse}>연결 해제</button>}
       </> : undefined}>
       {latest?.device === device?.id && latest?.method === "update_required" && <p className="text-sm text-amber-300">Antigravity CLI 1.5.22 이상으로 업데이트하세요.</p>}
