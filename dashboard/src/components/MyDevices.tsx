@@ -85,12 +85,12 @@ export function MyDevicesPanel({ data, mobile, busy, change, toast }: {
 
       {(queue?.items.length || teamOn) ? <div className="space-y-2 border-t border-line pt-3" aria-live="polite">
         {queue!.items.map((w) => <div key={w.id} className="flex flex-wrap items-center gap-2 text-sm">
-          <Loader2 className="h-4 w-4 animate-spin text-warn" aria-hidden />
+          <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none text-warn" aria-hidden />
           <span className="min-w-0 flex-1 text-warn max-sm:basis-[calc(100%-1.5rem)]">켜진 내 기기를 기다리는 요청 · {Math.max(1, Math.round(w.waited_s / 60))}분째</span>
           {w.team_ok && <button className="btn-ghost touch" disabled={!!acting || !team || (!teamOn && team.left <= 0)}
             onClick={() => window.confirm(`이 요청과 앞으로 30분 동안의 내 에이전트 작업을 팀 엔진(팀 비용)으로 실행할까요? 오늘 ${team?.left ?? 0}회 남았습니다.`)
               && act("team:" + w.id, () => api.teamEngine(w.id), "팀 엔진으로 실행합니다.")}>
-            {acting === "team:" + w.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Users className="h-4 w-4" aria-hidden />}팀 엔진으로 실행</button>}
+            {acting === "team:" + w.id ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Users className="h-4 w-4" aria-hidden />}팀 엔진으로 실행</button>}
           <button className="btn-ghost touch" disabled={!!acting} onClick={() => act("cancel:" + w.id, () => api.cancelQueued(w.id), "요청을 취소했습니다.")}>취소</button>
         </div>)}
         {teamOn && <div className="flex flex-wrap items-center gap-2 text-sm">

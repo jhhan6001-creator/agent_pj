@@ -564,7 +564,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
           </a>
         </div>
       ) : (
-      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-line px-5 py-3 backdrop-blur-xl" style={{ background: "var(--surface-glass)" }}>
+      <div className="glass-thin fixed inset-x-0 bottom-0 z-sticky border-t border-line px-5 py-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="text-sm">
             {gate ? (

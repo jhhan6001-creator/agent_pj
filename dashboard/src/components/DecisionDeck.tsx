@@ -115,7 +115,7 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
           </div>) : undefined}>
         {card ? (
           <div className="px-4 py-4">
-            <div className={`relative border border-line-strong bg-canvas ${anim ? "transition-transform duration-200" : ""}`}
+            <div className={`relative border border-line-strong bg-canvas ${anim ? "transition-transform duration-tab" : ""}`}
               style={{ transform: `translate3d(${x}px,0,0) rotate(${x / 40}deg)`, touchAction: "pan-y" }}
               onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={() => { start.current = null; setAnim(true); setX(0); }}>
               <div className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-sm text-fg-secondary">{head(card)}</div>

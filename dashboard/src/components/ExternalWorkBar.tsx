@@ -59,7 +59,7 @@ export default function ExternalWorkBar({ projectId, toast, onCommitted }: {
         )}
       </div>
       {mounted && (
-        <div data-state={presence} className="scrim fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-6">
+        <div data-state={presence} className="scrim fixed inset-0 z-modal flex items-center justify-center bg-scrim/60 p-6">
           <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="외부 작업 결과 커밋" data-state={presence} className="modal flex max-h-[90vh] w-[720px] max-w-full flex-col border border-line-inspect bg-surface">
             <div className="flex h-12 items-center border-b border-line px-5">
               <span className="text-xs font-medium text-fg-strong">AX에 결과 가져오기</span>

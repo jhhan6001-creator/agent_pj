@@ -48,7 +48,7 @@ export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }:
             <li key={j.job_id}>
               <button type="button" disabled={!j.project_id} onClick={() => open(j)}
                 className="flex w-full items-center gap-3 py-2.5 text-left disabled:cursor-default">
-                {j.status === "running" ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-accent-icon" aria-label="진행 중" />
+                {j.status === "running" ? <Loader2 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none text-accent-icon" aria-label="진행 중" />
                   : j.status === "done" ? <CheckCircle2 className="h-4 w-4 shrink-0 text-ok" aria-label="완료" />
                   : <XCircle className="h-4 w-4 shrink-0 text-danger" aria-label="실패" />}
                 <span className="min-w-0 flex-1">

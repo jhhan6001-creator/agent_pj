@@ -20,6 +20,7 @@ import {
 import { SegTabs } from "./SegTabs";
 import { Disclosure } from "./motion";
 import { SpotlightCard } from "./fx/SpotlightCard";
+import { AlertMark, alertBorder } from "./ui";
 import { StatusMark } from "./Glyphs";
 import { useAuth } from "../context/AuthContext";
 
@@ -56,7 +57,7 @@ function Loading({ err, retry, what }: { err: string; retry: () => void; what: s
     </div>
   ) : (
     <div className="panel flex items-center gap-2 px-5 py-6 text-sm text-fg-muted" role="status">
-      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />{what}을(를) 불러오는 중입니다.
+      <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />{what}을(를) 불러오는 중입니다.
     </div>
   );
 }
@@ -73,9 +74,8 @@ function Stat({ label, value, sub, tone = "text-fg-strong", icon, alert }: {
   label: string; value: ReactNode; sub?: ReactNode; tone?: string; icon?: ReactNode; alert?: "danger" | "warn";
 }) {
   return (
-    <SpotlightCard className="min-h-[7rem] px-5 py-4">
-      {alert && <span aria-hidden className={`absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r ${alert === "danger" ? "from-danger-led via-danger-led/50" : "from-warn-led via-warn-led/50"} to-transparent`} />}
-      <div className="flex items-center gap-2 text-sm font-medium text-fg-muted">{label}<span className="ml-auto text-fg-subtle">{icon}</span></div>
+    <SpotlightCard className={`min-h-[7rem] px-5 py-4 ${alertBorder(alert)}`}>
+      <div className="flex items-center gap-2 text-sm font-medium text-fg-muted">{label}{alert && <AlertMark alert={alert} />}<span className="ml-auto text-fg-subtle">{icon}</span></div>
       <div className={`metric mt-2 text-t6-kpi ${tone}`}>{value}</div>
       {sub && <div className="mt-1 text-xs text-fg-muted">{sub}</div>}
     </SpotlightCard>
@@ -96,7 +96,7 @@ function Panel({ title, right, children, className = "", icon }: { title: ReactN
 function GlassTip({ active, payload, label, fmt }: any) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-lg border border-line px-3 py-2 text-sm text-fg shadow-float backdrop-blur-xl" style={{ background: "var(--surface-glass)" }}>
+    <div className="glass-thick rounded-lg border border-line px-3 py-2 text-sm text-fg">
       <div className="mb-1 font-semibold">{label}</div>
       {payload.map((p: any) => (
         <div key={p.dataKey} className="flex items-center gap-2">
@@ -245,10 +245,9 @@ function UsersTab({ toast }: { toast: Toast }) {
 // ---------------------------------------------------------------- ② 공용 API 토큰 · 비용 · 예산
 function BudgetGauge({ pct, today, limit, remaining, blocked }: { pct: number; today: number; limit: number; remaining: number | null; blocked: boolean }) {
   const tone = blocked || pct >= 100 ? "danger" : pct >= 80 ? "warn" : "ok";
-  const bar = tone === "danger" ? "from-danger-led to-rose-400" : tone === "warn" ? "from-warn-led to-danger-led" : "from-brand to-brand-bright";
   return (
     <Panel title="오늘 공용 API 예산" icon={<Gauge className="h-[18px] w-[18px] text-accent-icon" aria-hidden />}
-      right={blocked ? <span className="rounded-full bg-danger-led/15 px-2 text-xs font-semibold text-danger" style={{ boxShadow: "var(--glow-danger-sm)" }}>차단됨</span> : undefined}>
+      right={blocked ? <span className="chip" data-tone="danger">차단됨</span> : undefined}>
       <div className="px-5 py-4">
         {limit > 0 ? (
           <>
@@ -256,9 +255,9 @@ function BudgetGauge({ pct, today, limit, remaining, blocked }: { pct: number; t
               <span className={`metric text-t6-kpi ${tone === "danger" ? "text-danger" : tone === "warn" ? "text-warn" : "text-fg-strong"}`}>{pct.toFixed(1)}%</span>
               <span className="text-sm text-fg-muted">소진 · {fmtUsd(today)} / {fmtUsd(limit)}</span>
             </div>
-            <div className="mt-3 h-3 overflow-hidden rounded-full bg-surface-subtle ring-1 ring-line" role="meter" aria-valuemin={0} aria-valuemax={100}
+            <div className="meter mt-3" data-level={tone === "danger" ? "over" : tone === "warn" ? "high" : undefined} role="meter" aria-valuemin={0} aria-valuemax={100}
               aria-valuenow={Math.min(100, pct)} aria-label="오늘 공용 API 예산 소진율">
-              <i className={`block h-full rounded-full bg-gradient-to-r ${bar} transition-[width] duration-panel ease-out`} style={{ width: `${Math.min(100, pct)}%` }} />
+              <i style={{ ["--meter" as string]: Math.min(1, pct / 100) }} />
             </div>
             <div className="mt-2 flex justify-between text-xs text-fg-muted">
               <span>남은 한도 <span className="num text-fg">{remaining === null ? "-" : fmtUsd(remaining)}</span></span>
@@ -373,8 +372,8 @@ function UsageTab({ projects }: { projects: Project[] }) {
                     <li key={r.name}>
                       <div className="flex items-baseline gap-2 text-sm"><span className="min-w-0 flex-1 truncate text-fg">{r.name}</span>
                         <span className="num font-mono text-fg-strong">{fmtUsd(r.cost)}</span></div>
-                      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-subtle">
-                        <i className="block h-full rounded-full bg-gradient-to-r from-brand to-brand-bright transition-[width] duration-panel ease-out" style={{ width: `${(r.cost / max) * 100}%` }} />
+                      <div className="meter mt-1" aria-hidden>
+                        <i style={{ ["--meter" as string]: max > 0 ? r.cost / max : 0 }} />
                       </div>
                       <div className="num mt-0.5 text-xs text-fg-subtle">{tok(r.tokens)} 토큰</div>
                     </li>
@@ -410,7 +409,7 @@ function ConfirmRun({ label, running, onRun, icon }: { label: string; running: b
     <button className="btn-primary" disabled={running} onClick={() => { setAsk(false); onRun(); }}>한 번 더 누르면 실행</button>
   ) : (
     <button className="btn-ghost" disabled={running} onClick={() => setAsk(true)}>
-      {running ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : icon}{running ? "실행 중…" : label}</button>
+      {running ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden /> : icon}{running ? "실행 중…" : label}</button>
   );
 }
 
@@ -549,7 +548,7 @@ function Score({ label, pct, on }: { label: string; pct?: number; on?: boolean }
       <svg viewBox="0 0 64 64" className="h-14 w-14 shrink-0 -rotate-90" aria-hidden>
         <circle cx="32" cy="32" r={r} fill="none" stroke="rgb(var(--c-surface-sunken))" strokeWidth="7" />
         <circle cx="32" cy="32" r={r} fill="none" stroke={tone} strokeWidth="7" strokeLinecap="round" strokeDasharray={c}
-          strokeDashoffset={c * (1 - v / 100)} style={{ transition: "stroke-dashoffset 300ms var(--ease-out)" }} />
+          strokeDashoffset={c * (1 - v / 100)} style={{ transition: "stroke-dashoffset var(--dur-meter) var(--ease-out)" }} />
       </svg>
       <div className="min-w-0">
         <div className="text-xs text-fg-muted">{label}</div>
@@ -611,7 +610,7 @@ function UnderTab({ toast, go, setTab, canRun }: { toast: Toast; go: (j: AdminJu
                   </dl>
                   {j && (!isRun || canRun) && (
                     <button className="btn-ghost mt-3" disabled={running === j.to} onClick={() => fire(j.to)}>
-                      {running === j.to ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : isRun ? <Play className="h-4 w-4" aria-hidden /> : null}
+                      {running === j.to ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden /> : isRun ? <Play className="h-4 w-4" aria-hidden /> : null}
                       {j.label}</button>
                   )}
                 </li>
@@ -635,10 +634,9 @@ export default function AdminMonitor({ projects, toast, go }: { projects: Projec
   ];
   return (
     <div className="space-y-5">
-      <div className="relative overflow-hidden rounded-2xl border border-line px-5 py-4" style={{ backgroundImage: "var(--grad-surface-hero)" }}>
+      <div className="relative overflow-hidden rounded-2xl border border-line bg-surface px-5 py-4">
         <div className="relative flex flex-wrap items-center gap-3">
           <div>
-            <div className="eyebrow">Engine 2.6 관제</div>
             <h2 className="t-section">시스템 관제 센터</h2>
           </div>
           <SegTabs className="ml-auto" label="시스템 관제 보기" value={tab} onChange={setTab} items={items} />

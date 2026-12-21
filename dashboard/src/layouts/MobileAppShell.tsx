@@ -134,7 +134,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
   return (
     <div className="min-h-app bg-canvas text-fg">
       {/* 슬림 3요소 헤더: SeoulClock 제거 · 상태 칩 통합으로 제목 가용 폭 극대화 */}
-      <header data-scrolled={scrolled || undefined} className="topbar pt-safe sticky top-0 z-30">
+      <header data-scrolled={scrolled || undefined} className="topbar glass-thin pt-safe sticky top-0 z-sticky">
         <div className="flex min-h-[3.35rem] items-center gap-2 px-2 py-1">
           {backToProjects ? (
             <button className="touch-icon shrink-0 rounded-xl text-fg active:bg-overlay/[0.08]"
@@ -176,12 +176,12 @@ export default function MobileAppShell({ route, go, projects, connected, health,
       {/* 1.24.0: 별도 「AI 지시」 버튼은 두지 않는다 — 모바일 AI 진입점은 플로팅 비서 하나 (App.tsx). 지시 시트는 비서가 openMobileAiComposer로 연다 */}
 
       {/* 플로팅 글래스 하단 탭바 + 스프링 활성 알약 */}
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-canvas/92 backdrop-blur-xl" aria-label="하단 메뉴">
+      <nav className="glass-thin pb-safe fixed inset-x-0 bottom-0 z-dock border-t border-line" aria-label="하단 메뉴">
         <div className="relative grid h-[58px] px-2 py-1" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
           {shown.some((x) => x.on) && (
             <span
               aria-hidden
-              className="pointer-events-none absolute inset-y-1.5 left-2 rounded-2xl bg-brand/14 ring-1 ring-accent-line/30 transition-transform duration-300 ease-drawer motion-reduce:transition-none"
+              className="pointer-events-none absolute inset-y-1.5 left-2 rounded-2xl bg-brand/14 ring-1 ring-accent-line/30 transition-transform duration-panel ease-drawer motion-reduce:transition-none"
               style={{
                 width: `calc((100% - 1rem) / ${shown.length})`,
                 transform: `translateX(${activeTabIdx * 100}%)`,
@@ -193,7 +193,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
               aria-current={on ? "page" : undefined}
               className={`relative z-10 flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-meta transition-colors press ${
                 on ? "text-accent" : "text-fg-muted"}`}>
-              <Icon className={`h-[19px] w-[19px] transition-transform duration-200 ease-drawer ${on ? "-translate-y-0.5 scale-105" : ""}`} />
+              <Icon className={`h-[19px] w-[19px] transition-transform duration-tab ease-drawer ${on ? "-translate-y-0.5 scale-105" : ""}`} />
               <span className={on ? "font-bold text-fg-strong" : "font-medium"}>{label}</span>
             </button>
           ))}

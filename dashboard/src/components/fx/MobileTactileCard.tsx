@@ -24,9 +24,9 @@ export interface MobileTactileCardProps {
 
 const TONE_RING: Record<NonNullable<MobileTactileCardProps["tone"]>, string> = {
   default: "border-line bg-surface/90",
-  active: "border-accent-line/40 bg-gradient-to-br from-[#0F1B1E]/95 to-[#101218]/95 shadow-[0_8px_28px_-12px_rgba(1,178,186,0.28)]",
-  warn: "border-warn-icon/35 bg-gradient-to-br from-[#1C160C]/95 to-[#101218]/95",
-  danger: "border-danger-icon/40 bg-gradient-to-br from-[#1E1014]/95 to-[#101218]/95",
+  active: "border-accent-line/40 bg-accent-softer",
+  warn: "border-warn-icon/35 bg-warn-tint",
+  danger: "border-danger-icon/40 bg-danger-tint",
 };
 
 /**
@@ -69,18 +69,13 @@ export function MobileTactileCard({
   return (
     <article
       className={[
-        "relative overflow-hidden rounded-2xl border backdrop-blur-md",
-        "transition-transform duration-200 ease-drawer",
+        "relative overflow-hidden rounded-2xl border",
+        "transition-transform duration-tab ease-drawer",
         "motion-reduce:transition-none",
         TONE_RING[tone],
         className,
       ].join(" ")}
     >
-      {/* 상단 1px 유리 하이라이트 엣지 */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-white/15 to-transparent"
-      />
 
       <div
         role={onPress || expandableDetail ? "button" : undefined}
@@ -99,22 +94,21 @@ export function MobileTactileCard({
         className={[
           "w-full p-4 text-left outline-none",
           onPress || expandableDetail
-            ? "cursor-pointer press-card transition-transform duration-150 ease-drawer motion-reduce:"
+            ? "cursor-pointer press-card"
             : "",
         ].join(" ")}
       >
-        {(kicker || statusBadge) && (
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <div className="min-w-0 flex items-center gap-1.5 text-xs font-medium text-fg-muted">
-              {kicker}
-            </div>
-            {statusBadge && <div className="shrink-0">{statusBadge}</div>}
+        <div className="flex items-start gap-2">
+          <h3 className="line-clamp-2 min-w-0 flex-1 break-keep text-[1.0625rem] font-semibold leading-[1.38] text-fg-strong">
+            {title}
+          </h3>
+          {statusBadge && <div className="shrink-0">{statusBadge}</div>}
+        </div>
+        {kicker && (
+          <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-t5 text-fg-muted">
+            {kicker}
           </div>
         )}
-
-        <h3 className="line-clamp-2 break-keep text-[1.0625rem] font-semibold leading-[1.38] tracking-[-0.015em] text-fg-strong">
-          {title}
-        </h3>
 
         {summary && (
           <div className="mt-1.5 line-clamp-2 break-keep text-[0.875rem] leading-[1.55] text-fg-muted">
@@ -124,10 +118,9 @@ export function MobileTactileCard({
 
         {clampedPct !== null && (
           <div className="mt-3 flex items-center gap-2.5">
-            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-overlay/[0.07]">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-brand to-[#38BDF8] transition-[width] duration-500 ease-out motion-reduce:transition-none"
-                style={{ width: `${clampedPct}%` }}
+            <div className="meter flex-1" aria-hidden>
+              <i
+                style={{ ["--meter" as string]: clampedPct / 100 }}
               />
             </div>
             <span className="font-mono text-xs font-medium tabular-nums text-fg-secondary">
@@ -140,7 +133,7 @@ export function MobileTactileCard({
       {expandableDetail && (
         <div
           className={[
-            "grid transition-[grid-template-rows,opacity] duration-250 ease-drawer motion-reduce:transition-none",
+            "grid transition-[grid-template-rows,opacity] duration-modal ease-drawer motion-reduce:transition-none",
             expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
           ].join(" ")}
         >

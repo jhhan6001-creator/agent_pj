@@ -391,7 +391,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         : "flex flex-wrap items-center gap-2"}>
         {mobile ? subs.filter((s) => s.show).map((s) => (
           <button key={s.id} onClick={() => setSub(s.id)}
-            className={`min-h-[38px] shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-all press ${curSub === s.id ? "border-accent-line bg-brand/20 text-accent" : "border-line bg-surface text-fg-secondary"}`}>
+            className={`min-h-[38px] shrink-0 rounded-full border px-3.5 text-xs font-semibold transition press ${curSub === s.id ? "border-accent-line bg-brand/20 text-accent" : "border-line bg-surface text-fg-secondary"}`}>
             {s.label}{s.id === "plan" && planUnread > 0 ? ` · 새 의견 ${planUnread}` : ""}</button>
         )) : <SegTabs label="과제 화면" value={curSub} onChange={setSub} items={subs.filter((s) => s.show).map((s) => ({
           id: s.id, label: s.label,
@@ -455,7 +455,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       {curSub === "flow" && <LivePipeline projectId={projectId} project={project} tick={tick} progress={progress} toast={toast} />}
 
       {thumbBar && (
-        <div className="fixed inset-x-0 z-20 border-t border-line bg-canvas/95 px-3 py-2 backdrop-blur" style={{ bottom: "var(--tabbar-h)" }}
+        <div className="glass-thin fixed inset-x-0 z-dock border-t border-line px-3 py-2" style={{ bottom: "var(--tabbar-h)" }}
           ref={(el) => { if (el) document.documentElement.dataset.thumbbar = "1"; else delete document.documentElement.dataset.thumbbar; }}>
           <div className="mb-1.5 truncate text-xs text-danger">
             {gateKind === "escalation" ? "기술 검토 2회 보완 필요 · 팀장 승인 필요" : "기술 검토 완료 · 결과 PPT 생성 팀장 승인 대기"}

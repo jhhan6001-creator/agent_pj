@@ -1,5 +1,16 @@
 # RD-AX Platform 변경 이력
 
+## 4.13.0 · Claude Code · 밝은 테마 PR-4: 빛 · 유리 · 움직임 · 장식 정리
+
+Engine 4.9.0, Connect 0.12.0 유지. [계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md) 11.4 · 6장 · 7장 · 8장 · 12.4, `docs/design/light/MOTION_PLANS.md` M-01 ~ M-10 · M-13 ~ M-15(건마다 커밋). 두 테마 모두에 적용된다.
+
+- 움직임: 곡선 · 시간 토큰을 8.1 값으로(`--ease-out` · `--ease-in-out` · `--ease-drawer`, `--dur-*`), Tailwind `duration-*` · `ease-*` 이름. hover 규칙은 마우스 기기에서만. `motion` 패키지 삭제(화면 전환 · 메뉴 이동 애니메이션 없음, 번들 JS 약 156KB 감소).
+- 분할 선택 표시(clip-path), 카드는 떠오르지 않고 경계 · 그림자만, 누름 0.97 · 카드 0.985, 모달 · 시트 · 팝오버 · 토스트 열고 닫기(`useModalPresence`), 상태 점 `.led`(깜빡임 없음), AI 진행 쓸기 선 `.light-sweep`, 테두리 광선은 화면에 하나(`BeamSlotProvider`), 화면 밖 · 숨은 탭에서 정지(`useOffscreenPause`), 한도 막대 `.meter`, 차트 진입 애니메이션 끔.
+- 빛 장치: `.light-studio`(데스크 첫 패널 · 로그인 카드), `.light-edge`, 포인터 광원 두 겹(`SpotlightCard`, 조작 카드만). 유리 `.glass-thin` · `.glass-thick`(모바일 상단 바는 스크롤 뒤에만, 하단 메뉴, 시트, 코파일럿, 토스트), 지원 안 함 · 투명도 줄이기 · 고대비에서 불투명.
+- 장식 정리: 번짐 그림자 · 그라데이션 변수와 클래스, `AmbientBackdrop` · 메시 그림 · 점 격자, 제목 옆 막대, `PageHeader`의 `eyebrow` · `bleed`(→ `padded`), 카드 위 상태 띠(→ 상태 표시 + 글자 + 경계), 대문자 · 넓은 자간. 시트 · 패널 · 카드의 `kicker`는 제목 아래 보조 줄로.
+- 층 이름(`z-sticky` ~ `z-toast`), 글자 단계 6.2(제목 24 · 20 · 17, 라벨 자간 0, KPI 30), 이모지 아이콘을 lucide로(「팀장 전용」 칩).
+- design-lint L06 ~ L15 0건(달력 · 간트 빗금, 사이드바 AI 표시, 연간 표 국소 층은 사유 주석). 시험 T-08 ~ T-18 · T-15, 새 `tests/test_light_pr4_motion.py`.
+
 ## 4.12.3 · Claude Code · 밝은 테마 PR-3: 밝은 판 바탕 공사
 
 Engine 4.9.0, Connect 0.12.0 유지. [계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md) 11.3 · 9장 · 10.14 · 12.5 · 12.6. 어두운 화면은 그대로이며, 팀장은 「내 설정 › 화면 › 화면 테마(시험)」로 밝은 판을 켤 수 있다.

@@ -7,6 +7,7 @@
 - PR-1 · 4.12.1 · `claude/light-pr1-tokens`: `--c-*` 두 테마 블록, `data-theme` 스크립트, `lib/theme.ts`, DESIGN.md · PRODUCT.md, design-lint · impeccable 래퍼 · 캡처 리그. 어두운 판 CSS 계산값 차이 없음. 기준선 design-lint 3,195건, impeccable 78건.
 - PR-2 · 4.12.2 · `claude/light-pr2-codemod`: 코드모드로 93개 파일 2,555곳 변환, 12.4 수동 목록 반영, 어두운 상태 글자 최종값. design-lint 737건(L01 45 · L02 31), impeccable 77건. 대응표가 가까운 값끼리 묶은 클래스 137쌍의 어두운 값이 조금 달라짐(캡처 비교로 0.5 % 확인 필요).
 - PR-3 · 4.12.3 · `claude/light-pr3-foundation`: `styles/light.css`, 공통 클래스 변수 고리, 달력 · 로그인 · 시작 화면, JS 색 상수, M-11, 팀장 전용 테마 스위치. 어두운 판 CSS 차이는 M-11 · 켜고 끄기 · 등급 B 칩뿐.
+- PR-4 · 4.13.0 · `claude/light-pr4-light-motion`: M-01 ~ M-15, 빛 장치 · 유리 · 층 이름, 장식 정리. L06 ~ L15 0.
 
 ## 화이트 톤 UI/UX 재설계 계획안 · Claude Code · 6c88626 기반(b0bf345 대조) · claude/project-thread-xtk686
 

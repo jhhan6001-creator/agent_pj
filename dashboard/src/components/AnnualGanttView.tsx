@@ -171,6 +171,7 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
             const lo = Math.min(span.a, span.b), hi = Math.max(span.a, span.b);
             const d0 = fracDate(lo, year), d1 = fracDate(hi, year);
             return <>
+              {/* design-lint-disable-next-line L15: 연간 표 안 국소 층(머리 · 이름 칸 · 오늘 선) */}
               <div className="pointer-events-none absolute inset-y-0 z-[4] border-x border-accent-line bg-brand/10" aria-hidden
                 style={{ left: `calc(${nameW}px + (100% - ${nameW}px) * ${lo})`, width: `calc((100% - ${nameW}px) * ${hi - lo})` }} />
               <div className="span-drag-tip mono" style={{ position: "fixed", left: Math.min(span.x + 14, window.innerWidth - 240), top: span.y + 16 }} role="status" aria-live="polite">
@@ -180,7 +181,9 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
             </>;
           })()}
           {/* 월 머리글 */}
+          {/* design-lint-disable-next-line L15: 연간 표 안 국소 층(머리 · 이름 칸 · 오늘 선) */}
           <div className="sticky top-0 z-[2] flex h-9 border-b border-line bg-surface text-xs text-fg-muted">
+            {/* design-lint-disable-next-line L15: 연간 표 안 국소 층(머리 · 이름 칸 · 오늘 선) */}
             <div className="sticky left-0 z-[3] flex shrink-0 items-center border-r border-line bg-surface px-3" style={{ width: nameW }}>과제</div>
             <div className="relative flex flex-1">
               {MONTHS.map((m, i) => (
@@ -196,6 +199,7 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
             const p = r.status === "done" ? 100 : pct(r.project_id) ?? 0;
             return (
               <div key={r.project_id} className="group flex min-h-[52px] border-b border-line last:border-b-0">
+                {/* design-lint-disable-next-line L15: 연간 표 안 국소 층(머리 · 이름 칸 · 오늘 선) */}
                 <button className="sticky left-0 z-[1] flex shrink-0 flex-col justify-center gap-0.5 border-r border-line bg-canvas px-3 py-1.5 text-left group-hover:bg-surface"
                   style={{ width: nameW }} onClick={() => setSel(r)}>
                   <span className="w-full truncate text-sm text-fg-strong">{r.project_name}</span>

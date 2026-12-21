@@ -134,7 +134,7 @@
   --light-led-halo: 0 0 0 3px rgb(1 178 186 / 0.22);
   --light-studio: radial-gradient(80% 120% at 12% 0%, rgb(1 178 186 / 0.14) 0%, rgb(33 21 84 / 0.16) 45%, rgb(16 20 32 / 0) 100%);
 
-  /* 1.16.0 이름(값이 테마마다 다르다, 계획안 12.5). --grad-* · --glow-* 는 아래 공통 블록에 두고 PR-4에서 지운다 */
+  /* 1.16.0 이름(값이 테마마다 다르다, 계획안 12.5). 번짐 · 그라데이션 변수는 4.13.0에서 삭제 */
   --surface-glass: rgb(16 20 32 / 0.72);
   --border-subtle: rgb(255 255 255 / 0.07);
   --border-default: rgb(255 255 255 / 0.11);
@@ -340,13 +340,6 @@
 
   /* 1.16.0 절제된 그라데이션 · 글로우 — PR-4(슬롭 제거)에서 지운다 */
   --brand-teal: #01B2BA;
-  --brand-teal-bright: #22D3EE;
-  --grad-brand: linear-gradient(135deg, #01B2BA 0%, #22D3EE 100%);
-  --grad-surface-hero: radial-gradient(80% 120% at 12% 0%, rgb(1 178 186 / 0.14) 0%, rgb(33 21 84 / 0.16) 45%, rgb(16 20 32 / 0) 100%);
-  --grad-card-active: linear-gradient(135deg, rgb(1 178 186 / 0.14) 0%, rgb(16 20 32 / 0.92) 60%);
-  --glow-teal-sm: 0 0 12px rgb(1 178 186 / 0.28), 0 0 2px rgb(34 211 238 / 0.45);
-  --glow-teal-md: 0 4px 20px rgb(1 178 186 / 0.22), 0 0 0 1px rgb(1 178 186 / 0.35);
-  --glow-danger-sm: 0 0 12px rgb(233 79 69 / 0.30);
 
   /* 1.14.0 모션 토큰 — 즉시~150ms(입력·행·탭) · 150ms(툴팁·상태) · 메뉴 250/150ms · 패널 400/250ms
      (PR-4 M-05에서 계획안 8.1 값으로 바꾼다. PR-1은 지금 값 그대로) */
@@ -372,6 +365,9 @@
   --dur-toast-out: 200ms;
   --dur-changed: 900ms;
   --dur-changed-in: 150ms;   /* 시험 단정 유지 */
+  --dur-meter: 300ms;        /* 한도 막대 채움(9.18) */
+  --dur-walk: 900ms;         /* 라이브 오피스 캐릭터 이동 */
+  --dur-instant: 0s;
   --move-menu: 4px;
   --move-panel: 16px;
   /* 호환 별칭(PR-7에서 호출부 정리 후 삭제) */

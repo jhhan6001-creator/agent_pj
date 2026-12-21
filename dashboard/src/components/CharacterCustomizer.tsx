@@ -138,7 +138,7 @@ export default function CharacterCustomizer({ open, onClose, mobile, toast }: { 
   if (!mounted) return null;
   // 사무실 캐릭터 층(z-index)과 섞이지 않도록 body 바로 아래에 띄운다
   return createPortal(
-    <div data-state={presence} className="scrim fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div data-state={presence} className="scrim fixed inset-0 z-modal flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="캐릭터 꾸미기" data-state={presence} className="modal flex max-h-[90vh] w-[760px] max-w-full flex-col border border-line-inspect bg-surface">
         <div className="flex h-12 shrink-0 items-center border-b border-line px-5">
           <span className="text-base font-semibold text-fg-strong">캐릭터 꾸미기</span>

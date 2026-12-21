@@ -84,7 +84,7 @@ export default function RangeSummary({ start, end, x, y, pid, mobile, onClose, o
   } as React.CSSProperties;
   return (
     <div ref={box} tabIndex={-1} role="dialog" aria-label={`${fmt(start)}부터 ${fmt(last)}까지 기간 요약`} style={style}
-      data-state="open" className={`popover fixed z-50 flex max-h-[min(500px,80vh)] flex-col border border-line-strong bg-surface outline-none ${
+      data-state="open" className={`popover fixed z-popover flex max-h-[min(500px,80vh)] flex-col border border-line-strong bg-surface outline-none ${
         mobile ? "inset-x-0 bottom-0 max-h-[70vh] rounded-t-lg" : "rounded-md"}`}>
       <div className="flex items-start gap-2 border-b border-line px-4 py-3">
         <div className="min-w-0 flex-1">

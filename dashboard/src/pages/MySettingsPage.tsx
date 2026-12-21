@@ -20,7 +20,7 @@ export default function MySettingsPage({ toast, goModels }: { toast: Toast; goMo
   const canTryTheme = me?.role === "lead";
   return (
     <div className="min-h-app">
-      <PageHeader bleed title="내 설정"
+      <PageHeader padded title="내 설정"
         desc="회사 메일 계정 · 서명 · 주소록을 미리 연결해 두면 메일이 필요한 순간에 바로 초안을 쓰고 보낼 수 있습니다." />
       <div className="mx-auto max-w-5xl space-y-5 p-6 max-md:p-3">
         <nav aria-label="내 설정 목차" className="flex flex-wrap gap-2 text-sm">

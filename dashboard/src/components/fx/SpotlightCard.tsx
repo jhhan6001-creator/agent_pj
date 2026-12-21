@@ -91,7 +91,7 @@ export function SpotlightCard({
       className={`group relative overflow-hidden rounded-xl border ${tone} ${motion} ${className}`}
     >
       {interactive && (
-        <div ref={layer} aria-hidden className="spot-light pointer-events-none absolute inset-0 rounded-[inherit] opacity-0 transition-opacity duration-hover group-hover:opacity-100 motion-reduce:hidden" />
+        <div ref={layer} aria-hidden className="light-spot pointer-events-none absolute inset-0 rounded-[inherit] opacity-0 transition-opacity duration-hover group-hover:opacity-100 motion-reduce:hidden" />
       )}
       <div className="relative z-10">{children}</div>
     </div>

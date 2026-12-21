@@ -37,7 +37,7 @@ export function addDays(base: string, n: number): string {
 function SectionHeading({ title, count, action }: { title: string; count: number; action?: ReactNode }) {
   return (
     <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
-      <h2 className="text-[0.84rem] font-bold tracking-tight text-fg">{title}</h2>
+      <h2 className="text-t5 font-bold text-fg">{title}</h2>
       <span className="flex items-center gap-2">
         {action}
         <span className="mono rounded-full bg-overlay/[0.06] px-2 py-0.5 text-meta text-fg-muted">{count}</span>
@@ -303,10 +303,10 @@ export default function MobileStatusHome({
         <section className="relative overflow-hidden rounded-2xl border border-line bg-surface p-4">
           <div className="space-y-3.5">
             <div className="min-w-0">
-              <p className="text-meta font-semibold uppercase tracking-wider text-accent">{briefing?.date || "오늘"}</p>
-              <h1 className="mt-0.5 break-keep text-[1.12rem] font-bold leading-snug text-fg-strong">
+              <h1 className="break-keep text-[1.12rem] font-bold leading-snug text-fg-strong">
                 {greetingName}님, 오늘 현황
               </h1>
+              <p className="mt-0.5 text-t5 text-fg-muted">{briefing?.date || "오늘"}</p>
             </div>
 
             <div className="grid grid-cols-3 gap-2">

@@ -126,6 +126,7 @@ export default function App() {
     }
     if (e.type === "cost_limit") toast(e.message ?? "일일 비용 한도 초과", "err");
     // 3.5.0: 나에게만 온 알림 (협조 요청 차례 · AI 계획 재정리 실패 등) — 서버가 본인에게만 보낸다
+    // design-lint-disable-next-line L12: 서버 문구의 머리 기호로 오류 알림을 가린다(화면 아이콘 아님)
     if (e.type === "personal_notice" && e.message) toast(e.message, String(e.message).startsWith("⚠️") ? "err" : "info");
     // 1.21: 저장 · 승인은 끝났지만 Slack 알림 전송이 실패한 경우 (스튜디오의 헌장 카드에서 알림만 재시도)
     if (e.type === "notify" && e.status === "failed") toast(`${nameOf(e.project_id)}: ${e.message ?? "Slack 전송 실패"}`, "err");
@@ -218,7 +219,7 @@ export default function App() {
         <GlobalCopilot route={route} tick={tick} onOpenProject={open} onGo={go} onRefresh={bump} toast={toast} />
       </Suspense>
 
-      <div className="fixed inset-x-3 z-[75] flex flex-col gap-2 max-md:!bottom-[calc(var(--tabbar-h)+0.75rem)] md:inset-x-auto md:bottom-4 md:right-4 md:w-96">
+      <div className="fixed inset-x-3 z-toast flex flex-col gap-2 max-md:!bottom-[calc(var(--tabbar-h)+0.75rem)] md:inset-x-auto md:bottom-4 md:right-4 md:w-96">
         {toasts.map((t) => <ToastItem key={t.id} t={t} onDismiss={() => dismissToast(t.id)} />)}
       </div>
     </AppShell>

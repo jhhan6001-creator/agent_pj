@@ -26,7 +26,7 @@ def test_disclosure_and_panel_use_interruptible_transitions():
     # 메뉴 열기 250 · 닫기 150, 패널 열기 400 · 닫기 250 — 키프레임이 아니라 transition
     assert "transition: grid-template-rows var(--dur-menu-out)" in idx
     assert "transition-duration: var(--dur-menu-in)" in idx
-    assert "visibility 0s linear var(--dur-panel-out)" in idx
+    assert "visibility var(--dur-instant) linear var(--dur-panel-out)" in idx  # 4.13.0: 숫자 0s 대신 토큰(L10)
     motion = read("components/motion.tsx")
     assert "export function Disclosure" in motion and "inert={!open" in motion and "aria-expanded={open}" in motion
     insp = read("components/AdaptiveInspector.tsx")

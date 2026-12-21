@@ -25,8 +25,9 @@ def test_typography_and_surface_tokens():
     for t in ("t1:", "t2:", "t3:", "t4:", "t5:", '"t6-kpi":'):
         assert t in tw
     css = read("styles/design-tokens.css")
-    for var in ("--surface-1", "--surface-2", "--surface-3", "--grad-brand", "--glow-teal-sm", "--radius-section", "--radius-card"):
+    for var in ("--surface-1", "--surface-2", "--surface-3", "--radius-section", "--radius-card"):
         assert var in css
+    assert "--glow-" not in css and "--grad-brand" not in css  # 4.13.0 T-15: 번짐 · 그라데이션 변수 삭제(PR-4 슬롭 제거)
     idx = read("index.css")
     assert ".panel" in idx and ".tile" in idx and ".page-t" in idx
     # 본문은 그라데이션 · 네온 금지: 글로우는 단추 · 활성 표시에만

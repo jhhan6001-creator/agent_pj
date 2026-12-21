@@ -58,7 +58,7 @@ export default function AiQuickSheet({ onOpenFull, compact = false, connected = 
           <span className="led" data-tone={connected ? "ok" : "warn"}
             title={connected ? "실시간 연결됨" : "재연결 중"} />
         )}
-        <span className="font-mono text-[0.72rem] font-semibold tracking-tight text-fg">AI</span>{dot}
+        <span className="text-meta font-semibold text-fg">AI</span>{dot}
         {!compact && (
           <span className="max-w-[5.5rem] truncate">{view.kind === "online" || view.kind === "offline" ? view.host : view.kind === "none" ? "PC 없음" : view.kind === "expired" ? "세션 만료" : view.kind === "loading" ? "…" : view.kind === "forbidden" ? "권한 없음" : "확인"}</span>
         )}

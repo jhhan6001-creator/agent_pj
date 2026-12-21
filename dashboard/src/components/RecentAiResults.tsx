@@ -40,7 +40,7 @@ export default function RecentAiResults({ projects, progress, onOpen, limit = 5 
   return (
     <section>
       <div className="mb-2.5 flex items-center justify-between px-1">
-        <h2 className="text-[0.84rem] font-bold tracking-tight text-fg">최근 AI 결과</h2>
+        <h2 className="text-t5 font-bold text-fg">최근 AI 결과</h2>
         <span className="mono rounded-full bg-overlay/[0.06] px-2 py-0.5 text-meta text-fg-muted">{items.length}</span>
       </div>
       {items.length === 0 ? (

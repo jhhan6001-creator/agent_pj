@@ -98,7 +98,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
   if (!desk) {
     return (
       <section aria-label="내 업무 데스크" className="panel px-5 py-6 text-sm text-fg-muted" role="status">
-        {err || <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" aria-hidden />내 업무 데스크를 불러오는 중입니다.</span>}
+        {err || <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />내 업무 데스크를 불러오는 중입니다.</span>}
       </section>
     );
   }
@@ -128,15 +128,12 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
 
   // ---------------------------------------------------------------- Zone 1. Morning Hero & AI Command Dock
   const hero = (
-    <div data-desk="hero" className="relative overflow-hidden rounded-2xl border border-accent-line/25">
-      <div aria-hidden className="absolute inset-0 bg-cover bg-center opacity-60"
-        style={{ backgroundImage: "url('/brand/hero-mesh-dark.webp'), url('/brand/hero-mesh-dark.png')" }} />
-      <div aria-hidden className="absolute inset-0 bg-gradient-to-br from-[#0B1218]/90 via-[#0C1017]/95 to-[#090B10]" />
+    <div data-desk="hero" className="light-studio relative overflow-hidden">
       <div className={`relative ${mobile ? "px-4 py-5" : "px-6 py-6"}`}>
-        <p className="text-xs font-semibold tracking-wide text-accent">{desk.date || "오늘"} · 내 업무 데스크</p>
-        <h1 className={`mt-1 break-keep font-bold text-fg-strong ${mobile ? "text-xl" : "text-2xl"}`}>
+        <h1 className={`break-keep font-bold text-fg-strong ${mobile ? "text-xl" : "text-2xl"}`}>
           {name ? `${name}님, ` : ""}{greeting}
         </h1>
+        <p className="mt-1 text-sm text-fg-muted">{desk.date || "오늘"}</p>
         <div className="mt-3 flex flex-wrap gap-2" data-desk="pills">
           {pills.map((p) => (
             <span key={p.label} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-overlay/[0.04] px-3 py-1 text-xs text-fg-secondary">
@@ -338,7 +335,7 @@ function FocusCard({ c, armed, busy, onProject, onRun, onDisarm }: {
             <button type="button" disabled={busy} onClick={() => onRun(handoff)} onBlur={() => { if (armed) onDisarm(); }}
               className={`ml-auto inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-colors ${
                 armed ? "bg-accent-solid text-fg-on-accent hover:bg-accent-solid-hover" : "border border-accent-line/50 text-accent hover:bg-brand/10"}`}>
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Check className="h-4 w-4" aria-hidden />}
+              {busy ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <Check className="h-4 w-4" aria-hidden />}
               {armed ? "한 번 더 누르면 전환합니다" : handoff.label}
             </button>
           )}
@@ -372,7 +369,7 @@ function GpsCard({ p, onOpen }: { p: DeskProjectCard; onOpen: () => void }) {
                   {s.mine && <span aria-hidden className="absolute -top-1.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-fg-strong" />}
                   <span className={`block h-2 rounded-full ${
                     s.status === "done" ? "bg-brand/60" : s.status === "blocked" ? "bg-danger-led/80"
-                      : s.is_current ? "bg-brand shadow-[0_0_8px_rgba(1,178,186,0.6)]" : "bg-overlay/[0.08]"}`} />
+                      : s.is_current ? "bg-brand ring-2 ring-accent-line/40" : "bg-overlay/[0.08]"}`} />
                 </span>
               ))}
             </span>

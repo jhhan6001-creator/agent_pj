@@ -72,7 +72,7 @@ export default function PromoteModal({ projectId, onClose: closeNow, toast, onDo
   const track = d?.tracks.find((t) => t.track_type === f.track);
 
   return (
-    <div data-state={presence} className="scrim fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+    <div data-state={presence} className="scrim fixed inset-0 z-modal flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="정식 프로젝트 등록" data-state={presence} className="modal flex max-h-[90vh] w-[760px] max-w-full flex-col border border-line-inspect bg-surface">
         <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-5">
           <span className="text-xs font-medium text-fg-muted">Register</span>
@@ -95,7 +95,7 @@ export default function PromoteModal({ projectId, onClose: closeNow, toast, onDo
             )}
             <div className="grid grid-cols-2 gap-4 px-5 py-4">
               <Field label="과제명" wide><input className="input" value={f.title} onChange={set("title")} /></Field>
-              <Field label="정식 과제 코드"><input className="input mono uppercase" value={f.code} onChange={set("code")} placeholder="EZT-26-01" /></Field>
+              <Field label="정식 과제 코드"><input className="input mono" value={f.code} onChange={set("code")} placeholder="EZT-26-01" /></Field>
               <Field label="트랙">
                 <select className="input" value={f.track} onChange={set("track")}>
                   {d.tracks.map((t) => <option key={t.track_type} value={t.track_type}>{t.name}{t.track_type === d.recommended_track ? " (추천)" : ""}</option>)}

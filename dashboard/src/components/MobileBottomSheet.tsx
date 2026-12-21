@@ -40,18 +40,17 @@ export default function MobileBottomSheet({ open, onClose, title, kicker, childr
   return (
     <Root open={open} onOpenChange={(o) => { if (!o) onClose(); }} noBodyStyles repositionInputs={!snap && !keyboardDock} {...(snapProps as object)}>
       <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-[70] bg-scrim/65 backdrop-blur-[3px]" />
+        <Drawer.Overlay className="scrim fixed inset-0 z-scrim bg-scrim/65" />
         <Drawer.Content aria-describedby={undefined} style={dockStyle}
-          className={`fixed inset-x-0 bottom-0 z-[71] flex flex-col rounded-t-[22px] border-t border-line-strong bg-surface shadow-[0_-14px_40px_rgba(0,0,0,0.6)] outline-none transition-[bottom] duration-150 ease-drawer ${
+          className={`fixed inset-x-0 bottom-0 z-modal flex flex-col glass-thick rounded-t-[22px] border-t border-line-strong outline-none transition-[bottom] duration-hover ease-drawer ${
             snap ? "h-full" : "max-h-[92dvh]"}`}>
-          <div aria-hidden className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent" />
           <div className="flex shrink-0 justify-center pb-1 pt-2.5">
             <Drawer.Handle className="!h-1 !w-11 !rounded-full !bg-line-control/80" />
           </div>
           <div className="flex min-h-[3.1rem] shrink-0 items-center gap-2 border-b border-line py-1.5 pl-4 pr-1.5">
             <div className="min-w-0 flex-1">
-              {kicker && <div className="text-meta font-medium text-fg-muted">{kicker}</div>}
               <Drawer.Title className="line-clamp-2 break-keep text-[1rem] font-semibold leading-snug text-fg-strong">{title}</Drawer.Title>
+              {kicker && <div className="mt-0.5 text-t5 text-fg-muted">{kicker}</div>}
             </div>
             <button className="touch-icon rounded-full text-fg-muted active:bg-overlay/[0.08]" onClick={onClose} aria-label="닫기"><X className="h-5 w-5" /></button>
           </div>

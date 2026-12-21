@@ -60,7 +60,7 @@ function NewItemModal({ date, projects, onClose: closeNow, onDone, onBottleneck,
     catch (e: any) { toast(e.message, "err"); }
   };
   return (
-    <div data-state={presence} className="scrim fixed inset-0 z-[60] flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div data-state={presence} className="scrim fixed inset-0 z-modal flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="일정 등록" data-state={presence} className="modal w-[520px] max-w-full border border-line-inspect bg-surface">
         <div className="flex min-h-[3.2rem] items-center border-b border-line px-5">
           <span className="text-base font-semibold text-fg-strong">{date} 에 등록</span>
@@ -208,7 +208,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         <div className="flex min-w-[11rem] flex-col justify-center border-r border-line px-5 py-3 max-md:min-w-[50%] max-md:px-4">
           <div className="text-xs text-fg-muted">미해소 병목</div>
           <div className="flex items-baseline gap-2">
-            <AnimatedNumber value={summary?.open ?? 0} className={`kpi-num transition-colors duration-300 ${summary?.alert ? "!text-danger" : summary?.open ? "!text-warn" : ""}`} />
+            <AnimatedNumber value={summary?.open ?? 0} className={`kpi-num transition-colors duration-panel ${summary?.alert ? "!text-danger" : summary?.open ? "!text-warn" : ""}`} />
             {!!summary?.escalated && <span className="text-xs text-danger">팀장 개입 {summary.escalated}</span>}
             {!!summary?.overdue && <span className="text-xs text-danger">예정일 초과 {summary.overdue}</span>}
           </div>
@@ -216,13 +216,13 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         {cats.map((c) => (
           <div key={c.category} className="flex min-w-[9rem] flex-col justify-center border-r border-line px-5 py-3 max-md:min-w-[50%] max-md:border-b max-md:px-4">
             <div className="text-xs text-fg-muted">{c.label}</div>
-            <AnimatedNumber value={c.count} className={`mono block !text-xl font-semibold transition-colors duration-300 ${c.count ? "text-warn" : "text-fg-muted"}`} />
+            <AnimatedNumber value={c.count} className={`mono block !text-xl font-semibold transition-colors duration-panel ${c.count ? "text-warn" : "text-fg-muted"}`} />
           </div>
         ))}
         <div className="ml-auto flex flex-wrap items-center gap-2 px-4 py-3 max-md:ml-0 max-md:w-full max-md:border-t max-md:border-line">
           {LAYERS.map((l) => (
             <button key={l.id} onClick={() => toggle(l.id)} aria-pressed={layers.includes(l.id)}
-              className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm transition duration-200 ${
+              className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm transition duration-tab ${
                 layers.includes(l.id) ? "border-line-strong text-fg-strong" : "border-line text-fg-muted line-through opacity-60"}`}>
               <span className={`inline-block h-3 w-5 rounded-[2px] ${l.swatch}`} />{l.label}
             </button>

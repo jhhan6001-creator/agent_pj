@@ -8,6 +8,7 @@
 // 1.23.0: 출처 표시에서 PC 이름을 뺀다(「내 AI · GPT」 + 제공자 로고). 출처 색은 상태와 따로 유지하고,
 //  상태는 제목·막대·「대기」 표시로만 알린다. 움직이는 효과는 아래 막대 하나뿐이며 대기 중에는 멈춘다.
 import { useEffect, useMemo, useState } from "react";
+import { Check } from "lucide-react";
 import type { BusEvent } from "../api/client";
 import { engineFor, personalFor, useAiActivity } from "../lib/aiActivity";
 import { ENGINE_INK, EngineGlyph, PERSONAL_INK, PersonalGlyph, providerName } from "./AiSignals";
@@ -92,7 +93,7 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
             const last = i === steps.length - 1;
             return (
               <li key={i + s} className={`flex items-start gap-2 ${last ? "text-fg" : "text-fg-subtle"}`}>
-                <span className="mt-0.5 w-3 shrink-0 text-center" aria-hidden>{last ? <span className="led" data-tone="run" /> : "✓"}</span>{/* 점은 멈춘 표지 — 움직임은 아래 막대 하나 */}
+                <span className="mt-0.5 w-3 shrink-0 text-center" aria-hidden>{last ? <span className="led" data-tone="run" /> : <Check className="inline h-3 w-3" />}</span>{/* 점은 멈춘 표지 — 움직임은 아래 막대 하나 */}
                 <span className="min-w-0 flex-1 truncate">{tidy(s)}</span>
               </li>
             );

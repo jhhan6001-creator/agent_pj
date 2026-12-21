@@ -224,7 +224,7 @@ export default function MailDraftModal({
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-end justify-center bg-scrim/70 p-0 backdrop-blur-sm md:items-center md:p-6"
+      className="scrim fixed inset-0 z-modal flex items-end justify-center bg-scrim/70 p-0 md:items-center md:p-6"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
@@ -294,7 +294,7 @@ export default function MailDraftModal({
                 )}
                 {account?.verified && (
                   <button type="button" className="btn-ghost rounded-lg text-xs" disabled={syncingContacts} onClick={syncContactsNow}>
-                    <RefreshCw className={`h-3.5 w-3.5 ${syncingContacts ? "animate-spin" : ""}`} />
+                    <RefreshCw className={`h-3.5 w-3.5 ${syncingContacts ? "animate-spin motion-reduce:animate-none" : ""}`} />
                     주소록 동기화 ({contacts.length})
                   </button>
                 )}

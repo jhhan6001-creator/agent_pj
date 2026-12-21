@@ -75,7 +75,7 @@ export default function BottleneckModal({ projects, initial, onClose: closeNow, 
   const active = projects.filter((p) => p.lifecycle_stage !== "ARCHIVED");
 
   return (
-    <div data-state={presence} className="scrim fixed inset-0 z-[60] flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div data-state={presence} className="scrim fixed inset-0 z-modal flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="병목·지연 보고" data-state={presence} className="modal w-[600px] max-w-full border border-line-inspect bg-surface">
         <div className="flex min-h-[3.2rem] items-center border-b border-line px-5">
           <div>

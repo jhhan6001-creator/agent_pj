@@ -76,7 +76,7 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
             {data.meetings.length === 0 ? <div className="text-xs text-fg-muted">지금 필요한 미팅이 없습니다.</div> : (
               <div className="grid gap-2 md:grid-cols-2">
                 {data.meetings.map((m, i) => (
-                  <div key={m.id} className="rise rounded-lg border border-danger-icon/40 bg-danger-tint/20 p-3 transition-colors duration-200 hover:border-danger-icon/70"
+                  <div key={m.id} className="rise rounded-lg border border-danger-icon/40 bg-danger-tint/20 p-3 transition-colors duration-tab hover:border-danger-icon/70"
                     style={{ animationDelay: `${i * 40}ms` }}>
                     <div className="flex items-start gap-2">
                       <div className="min-w-0 flex-1">
@@ -130,9 +130,9 @@ function MilestoneRow({ m, name, manage, onDone }: { m: MMItem; name: string; ma
   const d = dday(m.due_date);
   const tone = !d ? "text-fg-muted" : d.n < 0 ? "bg-danger-tint/60 text-danger" : d.n <= 2 ? "bg-warn-tint/60 text-warn" : "bg-surface-subtle text-fg-secondary";
   return (
-    <li className="flex items-center gap-2 px-3 py-2 text-sm transition-colors duration-150 hover:bg-surface">
+    <li className="flex items-center gap-2 px-3 py-2 text-sm transition-colors duration-hover hover:bg-surface">
       <button disabled={!manage} onClick={onDone} title={manage ? "완료로 표시" : "팀장만 변경할 수 있습니다"}
-        className="flex h-4 w-4 shrink-0 items-center justify-center rounded-md border border-line-strong transition-colors duration-150 hover:border-ok-icon hover:bg-ok-led/10 disabled:cursor-default disabled:hover:border-line-strong" />
+        className="flex h-4 w-4 shrink-0 items-center justify-center rounded-md border border-line-strong transition-colors duration-hover hover:border-ok-icon hover:bg-ok-led/10 disabled:cursor-default disabled:hover:border-line-strong" />
       <span className="min-w-0 flex-1 truncate text-fg">{m.title}</span>
       <DisciplineBadge d={m.owner_discipline} />
       <span className="hidden text-xs text-fg-muted md:inline">{name}</span>

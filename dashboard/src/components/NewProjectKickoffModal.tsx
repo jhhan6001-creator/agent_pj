@@ -49,7 +49,7 @@ export default function NewProjectKickoffModal({ onClose: closeNow, onCreated, t
   };
 
   return (
-    <div data-state={presence} className="scrim fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4 sm:p-6"
+    <div data-state={presence} className="scrim fixed inset-0 z-modal flex items-center justify-center bg-scrim/60 p-4 sm:p-6"
       onMouseDown={(e) => { if (e.target === e.currentTarget && phase === "form") onClose(); }}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="새 과제 킥오프"
         data-state={presence} className="modal flex max-h-[calc(100dvh-2rem)] w-[600px] max-w-full flex-col overflow-hidden rounded-2xl border border-line bg-surface-raised">

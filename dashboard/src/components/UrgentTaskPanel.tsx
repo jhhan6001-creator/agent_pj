@@ -285,7 +285,7 @@ export default function UrgentTaskPanel({
                   isDone
                     ? "border-line bg-overlay/[0.02] opacity-75"
                     : task.overdue
-                      ? "border-danger-icon/40 bg-gradient-to-br from-[#1B1014] to-[#101218]"
+                      ? "border-danger-icon/40 bg-danger-tint"
                       : "border-line bg-surface"
                 }`}
               >
@@ -329,10 +329,9 @@ export default function UrgentTaskPanel({
                     {task.title}
                   </h3>
                   <div className="mt-2 flex items-center gap-2.5">
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-overlay/[0.08]">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-brand to-[#2DD4BF] transition-[width] duration-300"
-                        style={{ width: `${task.progress_pct}%` }}
+                    <div className="meter flex-1" aria-hidden>
+                      <i
+                        style={{ ["--meter" as string]: Math.min(1, Math.max(0, task.progress_pct / 100)) }}
                       />
                     </div>
                     <span className="mono text-xs text-fg-secondary">
@@ -351,7 +350,7 @@ export default function UrgentTaskPanel({
                           <button
                             type="button"
                             onClick={() => toggleItem(task.id, it.id, checked ? "open" : "done")}
-                            className={`flex min-h-[38px] w-full items-center gap-2.5 rounded-xl border px-3 py-1.5 text-left text-xs transition-all press-card ${
+                            className={`flex min-h-[38px] w-full items-center gap-2.5 rounded-xl border px-3 py-1.5 text-left text-xs transition press-card ${
                               checked
                                 ? "border-line bg-overlay/[0.02] text-fg-subtle"
                                 : "border-line bg-canvas text-fg hover:border-accent-line/40"
@@ -460,7 +459,7 @@ export default function UrgentTaskPanel({
                 {(() => { const recs = recsByTask[task.id] ?? (task.status !== "done" ? task.ax_recs : undefined); return !!recs?.length && !hiddenRecs[task.id] && (
                   <div className="space-y-1.5 rounded-xl border border-accent-line/30 bg-brand/[0.05] p-3 text-xs">
                     <div className="flex items-center justify-between text-meta font-semibold text-accent">
-                      <span>✨ AX가 이 업무에서 대신 해 줄 수 있는 일</span>
+                      <span>AX가 이 업무에서 대신 해 줄 수 있는 일</span>
                       <button type="button" className="text-fg-muted hover:text-fg-strong" onClick={() => setHiddenRecs((m) => ({ ...m, [task.id]: true }))}>접기</button>
                     </div>
                     <div className="grid gap-1.5">

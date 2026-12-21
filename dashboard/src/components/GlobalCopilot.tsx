@@ -12,7 +12,7 @@ import { observeSuggestion } from "../lib/copilotTelemetry";
 //  · 드로어 상단 「📌 내 관심·지시사항」에서 상시 지시를 추가 · 끄기 · 삭제한다. 내부 계산 값은 화면에 쓰지 않는다 (한국어 배지만)
 import { SpeechCtor } from "./FieldCapture";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Bot, Check, ChevronDown, ExternalLink, Mail, PanelRightClose, PanelRightOpen, Plus, Send, Sparkles, Square, Trash2, X, Zap } from "lucide-react";
+import { ArrowRight, Bot, Check, ChevronDown, ExternalLink, Mail, PanelRightClose, PanelRightOpen, Pin, Plus, Send, Sparkles, Square, Trash2, X, Zap } from "lucide-react";
 import {
   api, ApiError, copilotConfirmAllowed,
   type CopilotAction, type CopilotClarify, type CopilotConfirm, type CopilotEvent, type CopilotFollowup, type CopilotJob, type CopilotSource,
@@ -586,9 +586,9 @@ export default function GlobalCopilot({
 
   // ------------------------------------------------------------ 화면
   const panelPos = mobile
-    ? "fixed inset-x-0 bottom-0 z-[80] rounded-t-2xl"
+    ? "fixed inset-x-0 bottom-0 z-modal rounded-t-2xl"
     : isDocked
-      ? "fixed right-0 top-0 z-[70] h-dvh w-[420px] rounded-none border-l"
+      ? "fixed right-0 top-0 z-modal h-dvh w-[420px] rounded-none border-l"
       : "w-[min(92vw,400px)] rounded-2xl";
   const panelStyle = mobile ? { maxHeight: `${Math.max(320, Math.round((vvh || 700) * 0.86))}px`, bottom: keyboardHeight } : undefined;
 
@@ -603,7 +603,7 @@ export default function GlobalCopilot({
       data-state={presence} data-opened-by={openedBy}
       className={`copilot-panel glass-thick pointer-events-auto flex flex-col overflow-hidden border ${panelPos}`}
     >
-      <div className="flex items-center gap-2 border-b border-line bg-gradient-to-r from-brand/15 to-transparent px-4 py-3">
+      <div className="flex items-center gap-2 border-b border-line px-4 py-3">
         <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand/25 text-accent">
           <Sparkles className="h-4 w-4" />
         </span>
@@ -628,7 +628,7 @@ export default function GlobalCopilot({
         mobile || isDocked ? "" : "max-h-[54dvh]"}`} aria-live="polite">
         {mobile && canRun && (
           <button type="button" onClick={() => { setOpen(false); openMobileAiComposer(projectId || undefined); }}
-            className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-tr from-brand to-teal-400 px-3 text-sm font-bold text-ink-950 press">
+            className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-accent-solid px-3 text-sm font-bold text-fg-on-accent press">
             <Sparkles className="h-4 w-4" />
             <span>{projectId ? "이 과제에 AI 지시 (음성 가능)" : "AI에게 지시 (과제 선택 · 음성 가능)"}</span>
           </button>
@@ -638,7 +638,7 @@ export default function GlobalCopilot({
         <div className="rounded-xl border border-line bg-overlay/[0.02]" data-copilot-directives>
           <button type="button" onClick={() => setDirOpen((v) => !v)} aria-expanded={dirOpen}
             className={`flex w-full items-center gap-2 px-3 text-left text-xs font-semibold text-fg hover:text-fg-strong ${mobile ? "min-h-[40px]" : "py-1.5"}`}>
-            <span aria-hidden="true">📌</span>
+            <Pin className="h-3.5 w-3.5 text-accent-icon" aria-hidden="true" />
             <span className="flex-1">내 관심·지시사항</span>
             {dirCount > 0 && <span className="rounded-full bg-brand/20 px-1.5 text-meta font-bold text-accent">{dirCount}건</span>}
             <ChevronDown className={`h-3.5 w-3.5 text-fg-muted transition-transform ${dirOpen ? "rotate-180" : ""}`} />
@@ -864,9 +864,9 @@ export default function GlobalCopilot({
 
   return (
     <>
-      {mobile && mounted && <div data-state={presence} className="copilot-scrim fixed inset-0 z-[79] bg-scrim/[0.28] backdrop-blur-[2px]" onClick={() => setOpen(false)} aria-hidden="true" />}
+      {mobile && mounted && <div data-state={presence} className="copilot-scrim scrim fixed inset-0 z-scrim bg-scrim/[0.28]" onClick={() => setOpen(false)} aria-hidden="true" />}
       {(mobile || isDocked) && panel}
-      <div className={`pointer-events-none fixed right-4 z-[65] flex flex-col items-end gap-2.5 ${
+      <div className={`pointer-events-none fixed right-4 z-fab flex flex-col items-end gap-2.5 ${
         mobile ? "mobile-ai-fab" : "bottom-5 right-5"}`}>
         {!mobile && !isDocked && panel}
 
@@ -876,7 +876,7 @@ export default function GlobalCopilot({
             {/* 4.2.0: 확신도 높은 개인 AI 제안만 말풍선 + [바로 실행]. 포커스를 가져가지 않고 7초 뒤 사라진다 */}
             {!open && teaser && topItem && (
               <div role="status"
-                className={`flex max-w-[300px] items-center gap-2 rounded-2xl rounded-br-sm border border-accent-line/40 bg-surface/95 px-3 py-2 text-xs text-fg-strong shadow-lg backdrop-blur-md transition-opacity duration-500 motion-reduce:transition-none ${
+                className={`flex max-w-[300px] items-center gap-2 rounded-2xl rounded-br-sm glass-thin border border-accent-line/40 px-3 py-2 text-xs text-fg-strong transition-opacity duration-sheet motion-reduce:transition-none ${
                   teaserFading ? "opacity-0" : "opacity-100"}`}>
                 {topItem.impression_id && <SeenMarker id={topItem.impression_id} />}
                 <button type="button" onClick={() => { hideTeaser(); setOpenedBy("click"); setOpen(true); }}

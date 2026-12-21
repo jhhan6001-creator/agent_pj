@@ -49,7 +49,7 @@ export function SegTabs<T extends string>({ items, value, onChange, label, class
           <button key={it.id} type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1} data-id={it.id} title={it.title}
             disabled={it.disabled} onClick={() => onChange(it.id)}
             className={`seg ${grow ? "flex-1" : ""} ${size === "sm" ? "px-2.5 py-1 text-xs" : ""} ${on ? "is-on" : ""}`}>
-            <span className="relative z-[1] inline-flex items-center justify-center gap-1.5">{it.label}{it.badge}</span>
+            <span className="relative z-10 inline-flex items-center justify-center gap-1.5">{it.label}{it.badge}</span>
           </button>
         );
       })}

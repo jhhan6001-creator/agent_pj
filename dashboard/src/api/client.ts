@@ -1351,6 +1351,7 @@ export const api = {
   planHandoff: (projectId: string) => req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/handoff`),
   planComment: (projectId: string, body: string, stageId = "", parentId = "") =>
     req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/comments`, { body, stage_id: stageId, parent_id: parentId }),
+  // design-lint-disable-next-line L12: 계획 의견 반응 이모지(대화 관습, 아이콘 아님)
   planReactComment: (projectId: string, commentId: string, emoji: "👀" | "✅" | "👍") =>
     req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/comments/${enc(commentId)}/react`, { emoji }),
   planResolveComment: (projectId: string, commentId: string, resolved = true) =>

@@ -29,7 +29,7 @@ function CopyLine({ text, label, toast, big = false }: { text: string; label: st
   const [done, setDone] = useState(false);
   return (
     <div className="flex items-center gap-2 border border-line bg-canvas px-3 py-2">
-      <code className={`mono min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-fg-strong ${big ? "text-xl font-semibold tracking-widest" : ""}`}>{text}</code>
+      <code className={`mono min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-fg-strong ${big ? "text-xl font-semibold" : ""}`}>{text}</code>
       <button className="btn-ghost touch shrink-0 px-2 py-1 text-xs"
         onClick={async () => { if (await copyText(text)) { setDone(true); toast(`${label} 복사했습니다.`, "ok"); window.setTimeout(() => setDone(false), 1500); } }}>
         {done ? <Check className="h-3.5 w-3.5" /> : <ClipboardCopy className="h-3.5 w-3.5" />}복사
@@ -121,14 +121,14 @@ function HostedSteps({ h, toast }: { h: HostedLogin; toast: Toast }) {
           <a className="btn-primary touch inline-flex" href={sess.verification_url} target="_blank" rel="noopener noreferrer">
             <ExternalLink className="h-4 w-4" />OpenAI 로그인 페이지 열기</a>
           <div className="flex items-center text-sm text-fg-secondary"><Num n={3} />
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />{sess.status === "verifying" ? "로그인 확인 중…" : "승인되면 자동으로 연결 완료됩니다"}</div>
+            <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />{sess.status === "verifying" ? "로그인 확인 중…" : "승인되면 자동으로 연결 완료됩니다"}</div>
         </>
       ) : (
         <>
           <div className="flex items-center text-sm text-fg-strong"><Num n={1} />Google 계정으로 로그인하고 승인하세요</div>
           {sess.verification_url
             ? <a className="btn-primary touch inline-flex" href={sess.verification_url} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" />Google 로그인 열기</a>
-            : <div className="flex items-center gap-2 text-sm text-fg-muted"><Loader2 className="h-4 w-4 animate-spin" />로그인 주소를 준비하는 중…</div>}
+            : <div className="flex items-center gap-2 text-sm text-fg-muted"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />로그인 주소를 준비하는 중…</div>}
           <div className="flex items-center text-sm text-fg-strong"><Num n={2} />화면에 나온 인증 코드를 붙여 넣으세요</div>
           <input className="input mono" autoComplete="off" inputMode="text" value={h.code} onChange={(e) => h.setCode(e.target.value)}
             placeholder="4/0Ab… 형태의 인증 코드" disabled={sess.status !== "awaiting_code"}
@@ -136,7 +136,7 @@ function HostedSteps({ h, toast }: { h: HostedLogin; toast: Toast }) {
           <div className="flex items-center gap-2">
             <Num n={3} />
             <button className="btn-primary touch" disabled={sess.status !== "awaiting_code" || !h.code.trim() || !!h.busy} onClick={h.submit}>
-              {sess.status === "verifying" || h.busy === "submit" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}연결 완료</button>
+              {sess.status === "verifying" || h.busy === "submit" ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : null}연결 완료</button>
             {sess.status === "verifying" && <span className="text-xs text-fg-muted">코드 확인 · 테스트 호출 중…</span>}
           </div>
         </>
@@ -171,7 +171,7 @@ function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCh
             최근 확인 {p.last_verified_at ? fmtAgo(p.last_verified_at) : "-"}{p.last_used_at ? ` · 마지막 사용 ${fmtAgo(p.last_used_at)}` : ""}
           </div>
           <div className="flex flex-wrap gap-2">
-            <button className="btn-ghost touch" disabled={p.allowed === false || !!h.busy} onClick={h.test}>{h.busy === "test" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}연결 테스트</button>
+            <button className="btn-ghost touch" disabled={p.allowed === false || !!h.busy} onClick={h.test}>{h.busy === "test" ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : null}연결 테스트</button>
             <button className="btn-danger touch" disabled={!!h.busy} onClick={h.disconnect}>연결 해제</button>
           </div>
         </div>
@@ -181,7 +181,7 @@ function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCh
           {p.status === "expired" && <div className="text-xs text-warn">구독 로그인이 만료되었습니다. 다시 연결해 주세요.</div>}
           {p.last_error && <div className="text-xs text-fg-muted" title={p.last_error}>최근 오류: {p.last_error.slice(0, 120)}</div>}
           <button className="btn-primary touch" disabled={p.allowed === false || !p.installed || !!h.busy} onClick={h.start}>
-            {h.busy === "start" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}브라우저로 연결
+            {h.busy === "start" ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <ExternalLink className="h-4 w-4" />}브라우저로 연결
           </button>
           {!p.installed && <div className="text-xs text-fg-muted">서버 PC 에 {engine} CLI 가 아직 없습니다. 관리자에게 설치를 요청하세요.</div>}
         </div>
@@ -225,7 +225,7 @@ export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
   ];
   return (
     <div className="min-h-app">
-      <PageHeader bleed title="내 AI 연결"
+      <PageHeader padded title="내 AI 연결"
         desc="개인 AI 구독(ChatGPT · Claude · Gemini)을 내 PC로 연결합니다. 회사 메일 · 서명 · 주소록은 「내 설정」에서 미리 연결합니다."
         right={<button className="btn-ghost" onClick={() => setRevision(v => v + 1)}><RefreshCw className="h-4 w-4" />새로고침</button>} />
       <nav className="ai-tabs flex overflow-x-auto border-b border-line bg-surface px-4 max-md:px-2" role="tablist" aria-label="내 AI 연결 메뉴">
@@ -647,7 +647,7 @@ function CardShell({ provider, title, sub, pill, children, foot }: {
 }
 
 function SectionLabel({ children }: { children: ReactNode }) {
-  return <div className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">{children}</div>;
+  return <div className="text-t5 font-semibold text-fg-muted">{children}</div>;
 }
 
 const CLAUDE_INSTALL = "irm https://claude.ai/install.ps1 | iex";
@@ -824,7 +824,7 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
     onCancel={() => act("cancel", () => api.clearConnect(device.id, job!.id))} />;
   else if (loggedIn) body = <>
     {checkJob && <p className="flex items-center gap-2 rounded-md border border-sky-400/30 px-4 py-3 text-sm text-sky-200">
-      <Loader2 className="h-4 w-4 animate-spin" />{checkJob.auto
+      <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />{checkJob.auto
         ? `로그인을 확인했습니다. ${device.hostname}에서 짧은 확인 질문으로 응답을 확인하는 중입니다.`
         : checkJob.state === "pending" ? "PC의 RD-AX Connect 창에서 ‘확인 실행’을 눌러 승인하세요." : "PC에서 답변을 기다리는 중입니다."}</p>}
     <LayerList layers={connectLayers(provider, device, loggedIn, acct!.checked_at, lastCheck, !!checkJob)} />
@@ -836,7 +836,7 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
     ]} />
     {!acct!.plan && acct!.account && provider === "codex" && <p className="text-xs text-fg-muted">요금제가 보이지 않으면 PC의 Codex를 최신 버전으로 업데이트한 뒤 ‘계정 다시 읽기’를 누르세요.</p>}
     {on && !checkJob && !lastCheck?.ok && <button className="btn-ghost touch" disabled={!!busy || mobile || !canRecheck} onClick={recheck}>
-      {busy === "check" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}{checkFailed ? "다시 확인" : "응답 확인"}</button>}
+      {busy === "check" ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : null}{checkFailed ? "다시 확인" : "응답 확인"}</button>}
     {!on && <div className="flex flex-wrap items-center gap-3 rounded-md border border-warn-icon/30 px-4 py-3 text-sm text-warn">
       PC에 로그인되어 있지만 AX 작업에 아직 쓰지 않습니다.
       <button className="btn-primary touch ml-auto" disabled={!!busy || mobile} onClick={connect}>이 PC로 {b.label} 사용</button></div>}
@@ -876,7 +876,7 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
     {job?.state === "complete" && acct?.installed && !acct.logged_in && <p className="text-sm text-warn">로그인이 확인되지 않았습니다. 로그인 페이지에서 승인을 마친 뒤 다시 눌러 주세요.</p>}
     <button className="btn-primary touch w-full justify-center py-2.5 text-base sm:w-auto" disabled={!!busy || mobile || !canRecheck} onClick={connect}
       title={mobile ? "PC 화면에서 연결하세요." : undefined}>
-      {busy === "login" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ProviderMark provider={b.mark} size={18} />}{b.title}</button>
+      {busy === "login" ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <ProviderMark provider={b.mark} size={18} />}{b.title}</button>
     {!canRecheck && !job && <p className="text-xs text-fg-muted">{["pending", "running"].includes(device.job?.state || "")
       ? "PC에서 처리 중인 다른 요청이 끝나면 연결할 수 있습니다."
       : "직전 요청 기록이 정리되면(최대 5분) 연결할 수 있습니다. 잠시 뒤 다시 누르세요."}</p>}
@@ -885,7 +885,7 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
   return (
     <CardShell provider={b.mark} title={b.title} sub={b.sub} pill={pill}
       foot={pc && allowed && device && loggedIn && !loginWaiting ? <>
-        <button className="btn-ghost touch text-sm" disabled={!!busy || !!device.job} onClick={refreshAcct}>{busy === "status" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}계정 다시 읽기</button>
+        <button className="btn-ghost touch text-sm" disabled={!!busy || !!device.job} onClick={refreshAcct}>{busy === "status" ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <RefreshCw className="h-4 w-4" />}계정 다시 읽기</button>
         {on && !mobile && <button className="btn-danger touch ml-auto text-sm" disabled={!!busy} onClick={stopUse}>연결 해제</button>}
       </> : undefined}>
       {latest?.device === device?.id && latest?.method === "update_required" && <p className="text-sm text-warn">Antigravity CLI 1.5.22 이상으로 업데이트하세요.</p>}
@@ -913,7 +913,7 @@ function LoginSteps({ provider, device, job, toast, reload, onCancel }: {
     <div className="space-y-3 rounded-md border border-line-strong bg-canvas p-4">
       {!ready ? (
         <div className="space-y-2 text-sm text-fg-secondary">
-          <p className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />{device.hostname}에서 {BRAND[provider].plan} 로그인 {provider === "codex" ? "코드" : "주소"}를 준비하는 중…</p>
+          <p className="flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />{device.hostname}에서 {BRAND[provider].plan} 로그인 {provider === "codex" ? "코드" : "주소"}를 준비하는 중…</p>
           {provider === "agy" && <p>PC 로그인은 해당 PC의 브라우저에서 마치세요. 원격 로그인은 주소가 표시되면 코드를 입력하세요.</p>}
           {provider === "codex" && <p>코드를 받을 수 없으면 Connect가 이 PC에서 Codex의 공식 브라우저 로그인을 열도록 안내합니다.</p>}
         </div>
@@ -924,10 +924,10 @@ function LoginSteps({ provider, device, job, toast, reload, onCancel }: {
           <div className="flex items-center text-sm text-fg-strong"><Num n={2} />OpenAI 페이지에서 ChatGPT 계정으로 로그인하고 코드를 입력하세요</div>
           <a className="btn-primary touch inline-flex" href={job.login_url} target="_blank" rel="noopener noreferrer">
             <ExternalLink className="h-4 w-4" />OpenAI 로그인 페이지 열기</a>
-          <div className="flex items-center text-sm text-fg-secondary"><Num n={3} /><Loader2 className="mr-2 h-4 w-4 animate-spin" />승인되면 응답 확인까지 자동으로 이어집니다</div>
+          <div className="flex items-center text-sm text-fg-secondary"><Num n={3} /><Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />승인되면 응답 확인까지 자동으로 이어집니다</div>
         </>
       ) : job.code_sent ? (
-        <div className="flex items-center gap-2 text-sm text-fg"><Loader2 className="h-4 w-4 animate-spin" />로그인 확인 중… 끝나면 응답 확인까지 자동으로 이어집니다.</div>
+        <div className="flex items-center gap-2 text-sm text-fg"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />로그인 확인 중… 끝나면 응답 확인까지 자동으로 이어집니다.</div>
       ) : (
         <>
           <div className="flex items-center text-sm text-fg-strong"><Num n={1} />{BRAND[provider].plan} 로그인 페이지에서 내 계정으로 로그인하세요</div>
@@ -938,7 +938,7 @@ function LoginSteps({ provider, device, job, toast, reload, onCancel }: {
             placeholder="공식 로그인 페이지에 표시된 인증 코드" onKeyDown={(e) => { if (e.key === "Enter") submit(); }} aria-label={BRAND[provider].label + " 인증 코드"} />
           <div className="flex items-center gap-2">
             <Num n={3} />
-            <button className="btn-primary touch" disabled={!code.trim() || busy} onClick={submit}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}연결 완료</button>
+            <button className="btn-primary touch" disabled={!code.trim() || busy} onClick={submit}>{busy ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : null}연결 완료</button>
           </div>
         </>
       )}

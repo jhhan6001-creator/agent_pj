@@ -86,12 +86,12 @@ function ProjectRow({ p, active, onClick, hollow = false }: { p: Project; active
   // 1.16.0 L4 하위 목록: 14px Regular · 대메뉴(15.5px SemiBold)보다 작고 옅게, 왼쪽 들여쓰기로 위계를 나눈다
   return (
     <button onClick={onClick} title={p.channel_name || p.project_name} aria-current={active ? "page" : undefined}
-      className={`group flex w-full items-center gap-2 rounded-lg py-1.5 pl-2.5 pr-2 text-left text-t4-sub transition-colors duration-150 ${
+      className={`group flex w-full items-center gap-2 rounded-lg py-1.5 pl-2.5 pr-2 text-left text-t4-sub transition-colors duration-hover ${
         active ? "bg-overlay/[0.06] text-fg-strong shadow-[inset_2px_0_0_rgb(var(--c-brand))]" : "text-fg-secondary hover:bg-overlay/[0.035] hover:text-fg-strong"}`}>
       <ProjectAiMark p={p} hollow={hollow} />
       <span className="min-w-0 flex-1 truncate">{p.project_name}</span>
       {!!p.bottleneck_count && <BottleneckMark red={p.bottleneck_alert === "red"} title={p.bottleneck_tag} />}
-      {p.project_code && <span className="num shrink-0 rounded-md bg-overlay/[0.04] px-1.5 font-mono text-[0.8rem] text-fg-subtle">{p.project_code.replace(/^[A-Z]+-\d{2,4}-/, "")}</span>}
+      {p.project_code && <span className="num shrink-0 rounded-md bg-overlay/[0.04] px-1.5 font-mono text-meta text-fg-subtle">{p.project_code.replace(/^[A-Z]+-\d{2,4}-/, "")}</span>}
     </button>
   );
 }
@@ -101,7 +101,7 @@ function GroupLabel({ children, count, first = false }: { children: ReactNode; c
   return (
     <div className={`flex items-center gap-2 px-2.5 pb-1.5 ${first ? "pt-1" : "mt-4 border-t border-line pt-4"}`}>
       <span className="eyebrow">{children}</span>
-      <span className="num ml-auto rounded-full bg-overlay/[0.05] px-2 font-mono text-[0.8rem] text-fg-muted">{count}</span>
+      <span className="num ml-auto rounded-full bg-overlay/[0.05] px-2 text-meta text-fg-muted">{count}</span>
     </div>
   );
 }
@@ -149,8 +149,8 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
   return (
     <div className="min-h-app flex h-full bg-canvas text-fg">
       <aside className="h-app sticky top-0 flex w-[16.5rem] max-lg:w-[14rem] shrink-0 flex-col border-r border-line bg-sidebar">
-        {/* 1.16.0 브랜드 머리: 은은한 Teal · 네이비 앰비언트 워시 위에 로고 + 서비스 이름(Bold) + 버전 모노 칩 */}
-        <div className="relative flex min-h-[5.5rem] flex-col justify-center gap-1.5 overflow-hidden px-4 py-4" style={{ backgroundImage: "var(--grad-surface-hero)" }}>
+        {/* 4.13.0 브랜드 머리: 로고 + 서비스 이름 + 시계. 배경 그라데이션 없음(9.8) */}
+        <div className="relative flex min-h-[5.5rem] flex-col justify-center gap-1.5 overflow-hidden px-4 py-4">
           <button onClick={() => go({ page: "home" })} className="-mx-1 w-fit rounded-md px-1" aria-label="이지템 선행연구팀 AX 현황 홈">
             <img src="/brand/easytem-logo-horizontal-darkbg.svg" alt="EASYTEM" className="only-dark h-[18px] w-auto" draggable={false} />
             <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM" className="only-light h-[18px] w-auto" draggable={false} />
@@ -158,8 +158,8 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
           <div className="text-t3 font-bold text-fg-strong">선행연구팀 AX</div>
           <SeoulClock />
           {health?.version && <div className="flex flex-wrap gap-1" title={health.build || undefined}>
-            <span className="rounded-md border border-line bg-overlay/[0.03] px-1.5 font-mono text-[0.8rem] text-fg-muted">Platform v{health.platform_version || health.version}</span>
-            {health.engine_version && <span className="rounded-md border border-line bg-overlay/[0.03] px-1.5 font-mono text-[0.8rem] text-fg-muted">Engine v{health.engine_version}</span>}
+            <span className="rounded-md border border-line bg-overlay/[0.03] px-1.5 font-mono text-meta text-fg-muted">Platform v{health.platform_version || health.version}</span>
+            {health.engine_version && <span className="rounded-md border border-line bg-overlay/[0.03] px-1.5 font-mono text-meta text-fg-muted">Engine v{health.engine_version}</span>}
           </div>}
         </div>
         {/* 4.13.0 대메뉴(9.7 · M-03): 활성은 정적인 알약(surface + raised-pill), 이동 · 왼쪽 막대 · 번짐 없음. 색 전환 150ms 만 */}
@@ -173,7 +173,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
                   on ? "bg-surface font-semibold text-fg-strong shadow-raised-pill" : "font-medium text-fg-secondary hover:bg-overlay/[0.04] hover:text-fg-strong"}`}>
                 <Icon className={`relative h-[18px] w-[18px] shrink-0 ${on ? "text-accent-icon" : "text-fg-muted group-hover:text-fg-secondary"}`} strokeWidth={1.75} />
                 <span className="relative flex-1 text-left">{label}</span>
-                {b && <span title={b.title} className={`relative num min-w-[1.5rem] rounded-full px-1.5 text-center font-mono text-[0.8rem] font-semibold ${
+                {b && <span title={b.title} className={`relative num min-w-[1.5rem] rounded-full px-1.5 text-center text-meta font-semibold ${
                   b.red ? "bg-danger-led/15 text-danger" : "bg-warn-led/15 text-warn"}`}>
                   <span className="sr-only">{b.title} · </span>{b.n}</span>}
                 {lock && <Lock className="relative h-3.5 w-3.5 text-fg-muted" aria-label="관리자 전용" />}

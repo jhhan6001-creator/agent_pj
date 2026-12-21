@@ -35,7 +35,7 @@ export default function PhotoLightbox({ images, index, onIndex, onClose: closeNo
   }, [index, n, onIndex]);
   if (!cur) return null;
   return createPortal(
-    <div data-state={presence} className="scrim fixed inset-0 z-[90] flex items-center justify-center bg-scrim/85 p-3 md:p-8"
+    <div data-state={presence} className="scrim fixed inset-0 z-modal flex items-center justify-center bg-scrim/85 p-3 md:p-8"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={ref} role="dialog" aria-modal="true" aria-label={`사진 크게 보기: ${cur.name}`} data-state={presence} className="modal relative flex max-h-full w-full max-w-5xl flex-col gap-2 outline-none">
         <div className="flex items-center gap-2 text-sm text-fg">
