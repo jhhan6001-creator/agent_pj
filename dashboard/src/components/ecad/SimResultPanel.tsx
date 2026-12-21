@@ -5,10 +5,10 @@ export type Simulation = {
 
 export function CheckStatus({ value }: { value: string }) {
   switch (value.toLowerCase()) {
-    case "pass": return <span className="text-emerald-300">PASS</span>;
-    case "fail": return <span className="text-rose-300">FAIL</span>;
+    case "pass": return <span className="text-ok">PASS</span>;
+    case "fail": return <span className="text-danger">FAIL</span>;
     case "skipped": return <span className="text-fg-muted">미실행</span>;
-    default: return <span className="text-amber-300">판정 불가</span>;
+    default: return <span className="text-warn">판정 불가</span>;
   }
 }
 

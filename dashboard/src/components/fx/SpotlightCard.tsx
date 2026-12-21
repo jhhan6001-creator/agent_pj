@@ -57,12 +57,12 @@ export function SpotlightCard({
   const baseStyle = { "--spot-color": spotlightColor } as CSSProperties;
 
   const tone = disabled
-    ? "border-white/[0.06] bg-[#101420] opacity-60"
+    ? "border-line bg-surface opacity-60"
     : active
-      ? "border-brand/45 bg-[#121927] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_4px_24px_rgba(1,178,186,0.16)]"
+      ? "border-accent-line/45 bg-surface-subtle shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_4px_24px_rgba(1,178,186,0.16)]"
       : interactive
-        ? "border-white/[0.08] bg-[#101420] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_6px_20px_-8px_rgba(0,0,0,0.5)] hover:border-brand/35 hover:bg-[#141928]"
-        : "border-white/[0.08] bg-[#101420] shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_6px_20px_-8px_rgba(0,0,0,0.5)]";
+        ? "border-line bg-surface shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_6px_20px_-8px_rgba(0,0,0,0.5)] hover:border-accent-line/35 hover:bg-surface-subtle"
+        : "border-line bg-surface shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_6px_20px_-8px_rgba(0,0,0,0.5)]";
   const motion = interactive
     ? "cursor-pointer transition-[transform,border-color,background-color,box-shadow] duration-hover ease-out hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.985] active:duration-press motion-reduce:transform-none motion-reduce:hover:translate-y-0"
     : "transition-[border-color,background-color] duration-hover";

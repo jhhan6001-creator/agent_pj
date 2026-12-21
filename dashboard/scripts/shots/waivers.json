@@ -1,4 +1,21 @@
 {
-  "_comment": "허용한 캡처 차이와 사유(계획안 14.3). { \"screen\": \"desk\", \"theme\": \"dark\", \"size\": \"1440x900\", \"maxRatio\": 0.004, \"reason\": \"…\" }",
-  "waivers": []
+  "_comment": "허용한 캡처 차이와 사유(계획안 14.3). { \"screen\": \"desk\", \"theme\": \"dark\", \"size\": \"1440x900\", \"maxRatio\": 0.004, \"reason\": \"…\" }. maxRatio를 적지 않은 항목은 첫 캡처 비교에서 실측값으로 채운다.",
+  "waivers": [
+    { "screen": "desk", "theme": "dark", "reason": "PR-2 상태 글자 최종값: 옛 text-warn · text-danger · text-ok 글자가 조금 밝아짐(AttentionList.tsx:25,32 · homeSignals.ts:10-14 · StatusHome.tsx:267,270 · DecisionDeck.tsx:95,97 · RangeSummary.tsx:101,143 · DailyBriefingCard.tsx:97). 대비가 오르는 쪽" },
+    { "screen": "today", "theme": "dark", "reason": "PR-2 상태 글자 최종값(MobileStatusHome.tsx:392 · homeSignals.ts:10-14)" },
+    { "screen": "admin-monitor", "theme": "dark", "reason": "PR-2 상태 글자 최종값(AdminMonitor.tsx:53,148,255,509,585,592)" },
+    { "screen": "cal-month", "theme": "dark", "reason": "PR-2 상태 글자 최종값(ScheduleCalendarPage.tsx:209)" },
+    { "screen": "cal-annual", "theme": "dark", "reason": "PR-2 상태 글자 최종값(AnnualGanttView.tsx:149)" },
+    { "screen": "settings", "theme": "dark", "reason": "PR-2 상태 글자 최종값(MyAiConnectionPage.tsx:740,863)" },
+    { "screen": "models", "theme": "dark", "reason": "PR-2 상태 글자 최종값(MyModelSettings.tsx:39,73,88,181)" },
+    { "screen": "office", "theme": "dark", "reason": "PR-2 상태 글자 최종값(LiveOffice.tsx:23)" },
+    { "screen": "drawer", "theme": "dark", "reason": "PR-2 상태 글자 최종값(InspectorDrawer.tsx:123 · Glyphs.tsx:137)" },
+    { "screen": "modal", "theme": "dark", "reason": "PR-2 상태 글자 최종값(BottleneckModal.tsx:145,146)" }
+  ],
+  "pr2StateText": {
+    "_comment": "PR-2에서 어두운 값이 바뀐 글자(계획안 11.2 단계 5). warn 12 · danger 23 · ok 5곳, 기준 커밋 c34f29e 줄 번호",
+    "text-warn": ["AdminMonitor.tsx:53", "AdminMonitor.tsx:255", "AdminMonitor.tsx:509", "AdminMonitor.tsx:585", "AnnualGanttView.tsx:149", "AttentionList.tsx:32", "BottleneckModal.tsx:146", "Glyphs.tsx:137", "homeSignals.ts:12", "MyAiConnectionPage.tsx:740", "ScheduleCalendarPage.tsx:209", "StatusHome.tsx:270"],
+    "text-danger": ["AdminMonitor.tsx:148", "AdminMonitor.tsx:255", "AttentionList.tsx:32", "BottleneckModal.tsx:145", "DecisionDeck.tsx:95", "DecisionDeck.tsx:97", "Glyphs.tsx:137", "InspectorDrawer.tsx:123", "LiveOffice.tsx:23", "MobileStatusHome.tsx:392", "RangeSummary.tsx:101", "RangeSummary.tsx:143", "homeSignals.ts:10", "homeSignals.ts:11", "MyAiConnectionPage.tsx:740", "MyAiConnectionPage.tsx:863", "MyModelSettings.tsx:39", "MyModelSettings.tsx:73", "MyModelSettings.tsx:88", "MyModelSettings.tsx:181", "ScheduleCalendarPage.tsx:209", "StatusHome.tsx:267", "StatusHome.tsx:270"],
+    "text-ok": ["AdminMonitor.tsx:592", "AttentionList.tsx:25", "DailyBriefingCard.tsx:97", "homeSignals.ts:14", "MyAiConnectionPage.tsx:740"]
+  }
 }

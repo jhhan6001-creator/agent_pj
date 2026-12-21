@@ -15,7 +15,7 @@ export default function SeoulClock() {
       document.removeEventListener("visibilitychange", refresh);
     };
   }, []);
-  return <time dateTime={now.toISOString()} title="한국 표준시" className="mono shrink-0 text-zinc-300">
-    {clock.format(now)}<span className="ml-1 hidden text-zinc-400 md:inline">KST</span>
+  return <time dateTime={now.toISOString()} title="한국 표준시" className="mono shrink-0 text-fg-secondary">
+    {clock.format(now)}<span className="ml-1 hidden text-fg-muted md:inline">KST</span>
   </time>;
 }

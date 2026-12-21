@@ -593,25 +593,25 @@ export default function GlobalCopilot({
       aria-modal={mobile ? true : undefined}
       aria-label="AX AI 코파일럿"
       style={panelStyle}
-      className={`pointer-events-auto flex flex-col overflow-hidden border border-brand/40 bg-ink-900/95 shadow-[0_18px_50px_rgba(0,0,0,0.65)] backdrop-blur-xl ${panelPos}`}
+      className={`pointer-events-auto flex flex-col overflow-hidden border border-accent-line/40 bg-surface/95 shadow-[0_18px_50px_rgba(0,0,0,0.65)] backdrop-blur-xl ${panelPos}`}
     >
-      <div className="flex items-center gap-2 border-b border-white/[0.08] bg-gradient-to-r from-brand/15 to-transparent px-4 py-3">
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand/25 text-brand-ink">
+      <div className="flex items-center gap-2 border-b border-line bg-gradient-to-r from-brand/15 to-transparent px-4 py-3">
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand/25 text-accent">
           <Sparkles className="h-4 w-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="text-xs font-bold text-zinc-100">AX 코파일럿</div>
-          <div className="truncate text-meta text-zinc-400">
+          <div className="text-xs font-bold text-fg-strong">AX 코파일럿</div>
+          <div className="truncate text-meta text-fg-muted">
             {mobile ? "현재 화면을 보고 답합니다" : "현재 화면을 보고 답합니다 · Ctrl/⌘+K"}
           </div>
         </div>
         {!mobile && (
           <button type="button" onClick={() => setDocked((v) => !v)} title={isDocked ? "작은 카드로" : "오른쪽에 고정"}
-            className="rounded-full p-1 text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100" aria-label={isDocked ? "작은 카드로 보기" : "오른쪽 패널로 고정"}>
+            className="rounded-full p-1 text-fg-muted hover:bg-overlay/[0.06] hover:text-fg-strong" aria-label={isDocked ? "작은 카드로 보기" : "오른쪽 패널로 고정"}>
             {isDocked ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
           </button>
         )}
-        <button type="button" onClick={() => setOpen(false)} className="rounded-full p-1 text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100" aria-label="코파일럿 닫기">
+        <button type="button" onClick={() => setOpen(false)} className="rounded-full p-1 text-fg-muted hover:bg-overlay/[0.06] hover:text-fg-strong" aria-label="코파일럿 닫기">
           <X className="h-4 w-4" />
         </button>
       </div>
@@ -627,19 +627,19 @@ export default function GlobalCopilot({
         )}
 
         {/* 4.2.0 📌 내 관심·지시사항 — 기본 접힘 (켜진 건수만) */}
-        <div className="rounded-xl border border-white/[0.07] bg-white/[0.02]" data-copilot-directives>
+        <div className="rounded-xl border border-line bg-overlay/[0.02]" data-copilot-directives>
           <button type="button" onClick={() => setDirOpen((v) => !v)} aria-expanded={dirOpen}
-            className={`flex w-full items-center gap-2 px-3 text-left text-xs font-semibold text-zinc-200 hover:text-zinc-50 ${mobile ? "min-h-[40px]" : "py-1.5"}`}>
+            className={`flex w-full items-center gap-2 px-3 text-left text-xs font-semibold text-fg hover:text-fg-strong ${mobile ? "min-h-[40px]" : "py-1.5"}`}>
             <span aria-hidden="true">📌</span>
             <span className="flex-1">내 관심·지시사항</span>
-            {dirCount > 0 && <span className="rounded-full bg-brand/20 px-1.5 text-meta font-bold text-brand-ink">{dirCount}건</span>}
-            <ChevronDown className={`h-3.5 w-3.5 text-zinc-400 transition-transform ${dirOpen ? "rotate-180" : ""}`} />
+            {dirCount > 0 && <span className="rounded-full bg-brand/20 px-1.5 text-meta font-bold text-accent">{dirCount}건</span>}
+            <ChevronDown className={`h-3.5 w-3.5 text-fg-muted transition-transform ${dirOpen ? "rotate-180" : ""}`} />
           </button>
           {dirOpen && (
-            <div className="space-y-1.5 border-t border-white/[0.06] px-3 py-2">
+            <div className="space-y-1.5 border-t border-line px-3 py-2">
               <div className="flex items-center gap-1.5">
                 <input
-                  className={`input min-w-0 flex-1 rounded-lg bg-white/[0.04] px-2 ${mobile ? "min-h-[40px] text-base" : "py-1 text-xs"}`}
+                  className={`input min-w-0 flex-1 rounded-lg bg-overlay/[0.04] px-2 ${mobile ? "min-h-[40px] text-base" : "py-1 text-xs"}`}
                   value={dirText}
                   maxLength={200}
                   onChange={(e) => setDirText(e.target.value)}
@@ -648,29 +648,29 @@ export default function GlobalCopilot({
                   aria-label="상시 관심 지시 추가"
                 />
                 <button type="button" disabled={dirBusy || !dirText.trim()} onClick={() => void addDirective()}
-                  className={`inline-flex items-center gap-1 rounded-lg bg-brand/25 px-2 text-meta font-semibold text-brand-ink hover:bg-brand/40 disabled:opacity-40 ${mobile ? "min-h-[40px]" : "py-1"}`}>
+                  className={`inline-flex items-center gap-1 rounded-lg bg-brand/25 px-2 text-meta font-semibold text-accent hover:bg-brand/40 disabled:opacity-40 ${mobile ? "min-h-[40px]" : "py-1"}`}>
                   <Plus className="h-3.5 w-3.5" />추가
                 </button>
               </div>
               {dirs.length === 0 ? (
-                <p className="text-meta text-zinc-400">"앞으로 ~ 알려줘"처럼 말하거나 여기에 적으면 관련 제안을 먼저 보여 드립니다.</p>
+                <p className="text-meta text-fg-muted">"앞으로 ~ 알려줘"처럼 말하거나 여기에 적으면 관련 제안을 먼저 보여 드립니다.</p>
               ) : dirs.map((d) => (
                 <div key={d.id} className="flex items-center gap-1.5">
-                  <span className={`min-w-0 flex-1 truncate text-meta ${d.active ? "text-zinc-100" : "text-zinc-500 line-through"}`} title={d.raw_text}>
-                    {d.priority >= 2 && <span className="mr-1 text-amber-300">우선</span>}{d.raw_text}
+                  <span className={`min-w-0 flex-1 truncate text-meta ${d.active ? "text-fg-strong" : "text-fg-subtle line-through"}`} title={d.raw_text}>
+                    {d.priority >= 2 && <span className="mr-1 text-warn">우선</span>}{d.raw_text}
                   </span>
                   <button type="button" onClick={() => void toggleDirective(d)} aria-pressed={d.active}
-                    className="rounded-md border border-white/[0.1] px-1.5 py-0.5 text-meta text-zinc-300 hover:border-brand hover:text-brand-ink">
+                    className="rounded-md border border-line px-1.5 py-0.5 text-meta text-fg-secondary hover:border-accent-line hover:text-accent">
                     {d.active ? "켜짐" : "꺼짐"}
                   </button>
                   <button type="button" onClick={() => void removeDirective(d)} aria-label="지시 삭제"
-                    className="rounded p-0.5 text-zinc-500 hover:text-red-300">
+                    className="rounded p-0.5 text-fg-subtle hover:text-danger">
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
               ))}
               <div className="flex justify-end pt-1">
-                <button type="button" onClick={() => void forgetMemory()} className="rounded px-1 text-meta text-zinc-500 hover:text-red-300">
+                <button type="button" onClick={() => void forgetMemory()} className="rounded px-1 text-meta text-fg-subtle hover:text-danger">
                   개인 기억 삭제
                 </button>
               </div>
@@ -681,49 +681,49 @@ export default function GlobalCopilot({
         {msgs.length === 0 && (
           <>
             {greeting && (
-              <p className="rounded-xl rounded-tl-sm border border-white/[0.07] bg-white/[0.03] px-3 py-2 text-xs leading-relaxed text-zinc-200">{greeting}</p>
+              <p className="rounded-xl rounded-tl-sm border border-line bg-overlay/[0.03] px-3 py-2 text-xs leading-relaxed text-fg">{greeting}</p>
             )}
             {items.length === 0 ? (
-              <p className="py-3 text-center text-xs text-zinc-400">지금 화면에서 급하게 처리할 제안은 없습니다.</p>
+              <p className="py-3 text-center text-xs text-fg-muted">지금 화면에서 급하게 처리할 제안은 없습니다.</p>
             ) : items.map((item) => (
-              <div key={item.key} className="rounded-xl border border-white/[0.08] bg-ink-850/90 p-3 transition-colors hover:border-brand/45">
+              <div key={item.key} className="rounded-xl border border-line bg-surface/90 p-3 transition-colors hover:border-accent-line/45">
                 {item.impression_id && <SeenMarker id={item.impression_id} />}
-                {item.miss_probability != null && <span className="text-xs text-amber-200">마감 초과 예상 확률 {Math.round(100*item.miss_probability)}%</span>}
+                {item.miss_probability != null && <span className="text-xs text-warn">마감 초과 예상 확률 {Math.round(100*item.miss_probability)}%</span>}
                 <div className="flex items-start justify-between gap-2">
-                  <span className="rounded-md bg-brand/15 px-1.5 py-0.5 text-meta font-semibold text-brand-ink">{item.badge || "제안"}</span>
-                  <button type="button" onClick={() => dismiss(item)} className="rounded p-0.5 text-zinc-500 hover:text-zinc-200" title="이 제안 잠시 숨기기" aria-label="제안 숨기기">
+                  <span className="rounded-md bg-brand/15 px-1.5 py-0.5 text-meta font-semibold text-accent">{item.badge || "제안"}</span>
+                  <button type="button" onClick={() => dismiss(item)} className="rounded p-0.5 text-fg-subtle hover:text-fg" title="이 제안 잠시 숨기기" aria-label="제안 숨기기">
                     <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-zinc-100">{item.speech || item.title}</p>
+                <p className="mt-1.5 text-xs leading-relaxed text-fg-strong">{item.speech || item.title}</p>
                 {(item.commitment?.personal?.applied || []).map((a) => (
-                  <div key={a.id} className="mt-1 flex items-center gap-1.5 text-meta text-zinc-400" data-copilot-why>
+                  <div key={a.id} className="mt-1 flex items-center gap-1.5 text-meta text-fg-muted" data-copilot-why>
                     <span className="min-w-0 flex-1 truncate" title={a.text}>
                       {a.effect === "overridden_by_deadline" ? "기한 우선 · " : "내 선호 적용 · "}{a.text}
                     </span>
-                    <button type="button" onClick={() => void pausePreference(a.id)} className="rounded px-1 hover:text-zinc-100">일시정지</button>
-                    <button type="button" onClick={() => void deletePreference(a.id)} className="rounded px-1 hover:text-red-300">삭제</button>
+                    <button type="button" onClick={() => void pausePreference(a.id)} className="rounded px-1 hover:text-fg-strong">일시정지</button>
+                    <button type="button" onClick={() => void deletePreference(a.id)} className="rounded px-1 hover:text-danger">삭제</button>
                   </div>
                 ))}
                 {item.commitment?.decision === "ask" ? (
                   <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5">
                     {item.commitment.options.map((opt) => (
                       <button key={opt} type="button" disabled={busyKey === item.key} onClick={() => void answer(item, opt)}
-                        className="rounded-lg bg-white/[0.06] px-2.5 py-1 text-xs text-zinc-100 hover:bg-white/[0.12]">{opt}</button>
+                        className="rounded-lg bg-overlay/[0.06] px-2.5 py-1 text-xs text-fg-strong hover:bg-overlay/[0.12]">{opt}</button>
                     ))}
                   </div>
                 ) : (
                 <div className="mt-2.5 flex items-center justify-end gap-2">
                   {item.commitment && (
                     <>
-                      <button type="button" onClick={() => settle(item, "already_done")} className="rounded-lg px-2 py-1 text-xs text-zinc-400 hover:text-zinc-100">이미 처리함</button>
-                      <button type="button" onClick={() => settle(item, "later")} className="rounded-lg px-2 py-1 text-xs text-zinc-400 hover:text-zinc-100">나중에</button>
-                      <button type="button" onClick={() => settle(item, "morning")} className="rounded-lg px-2 py-1 text-xs text-zinc-400 hover:text-zinc-100">오전에</button>
+                      <button type="button" onClick={() => settle(item, "already_done")} className="rounded-lg px-2 py-1 text-xs text-fg-muted hover:text-fg-strong">이미 처리함</button>
+                      <button type="button" onClick={() => settle(item, "later")} className="rounded-lg px-2 py-1 text-xs text-fg-muted hover:text-fg-strong">나중에</button>
+                      <button type="button" onClick={() => settle(item, "morning")} className="rounded-lg px-2 py-1 text-xs text-fg-muted hover:text-fg-strong">오전에</button>
                     </>
                   )}
                   <button type="button" disabled={busyKey === item.key} onClick={() => execute(item)}
                     className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                      item.needs_mail ? "bg-amber-400/20 text-amber-200 hover:bg-amber-400/30" : "bg-brand/25 text-brand-ink hover:bg-brand/40"}`}>
+                      item.needs_mail ? "bg-warn-led/20 text-warn hover:bg-warn-led/30" : "bg-brand/25 text-accent hover:bg-brand/40"}`}>
                     {item.needs_mail ? <Mail className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
                     <span>{busyKey === item.key ? "처리 중…" : item.cta_label}</span>
                   </button>
@@ -735,19 +735,19 @@ export default function GlobalCopilot({
         )}
 
         {msgs.map((m) => m.role === "user" ? (
-          <p key={m.id} className="ml-8 rounded-xl rounded-tr-sm bg-brand/20 px-3 py-2 text-xs leading-relaxed text-zinc-100">{m.text}</p>
+          <p key={m.id} className="ml-8 rounded-xl rounded-tr-sm bg-brand/20 px-3 py-2 text-xs leading-relaxed text-fg-strong">{m.text}</p>
         ) : (
-          <div key={m.id} className="mr-4 space-y-2 rounded-xl rounded-tl-sm border border-white/[0.07] bg-white/[0.03] px-3 py-2.5">
-            {m.status && <p className="text-meta text-zinc-400" role="status">{m.status}</p>}
+          <div key={m.id} className="mr-4 space-y-2 rounded-xl rounded-tl-sm border border-line bg-overlay/[0.03] px-3 py-2.5">
+            {m.status && <p className="text-meta text-fg-muted" role="status">{m.status}</p>}
             {(m.text || m.streaming) && (
-              <p className={`whitespace-pre-wrap text-xs leading-relaxed text-zinc-100 ${m.streaming ? "copilot-caret" : ""}`}>{m.text}</p>
+              <p className={`whitespace-pre-wrap text-xs leading-relaxed text-fg-strong ${m.streaming ? "copilot-caret" : ""}`}>{m.text}</p>
             )}
             {m.confirms?.map((c, i) => (
-              <div key={i} className="rounded-lg border border-amber-400/40 bg-amber-400/[0.06] px-2.5 py-2">
-                <p className="text-meta text-amber-200">{c.label}{c.description ? ` · ${c.description}` : ""}</p>
+              <div key={i} className="rounded-lg border border-warn-icon/40 bg-warn-led/[0.06] px-2.5 py-2">
+                <p className="text-meta text-warn">{c.label}{c.description ? ` · ${c.description}` : ""}</p>
                 <div className="mt-1.5 flex justify-end">
                   <button type="button" disabled={c.state === "busy" || c.state === "done"} onClick={() => confirm(m.id, i, c)}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-amber-400/25 px-2.5 text-xs font-semibold text-amber-100 hover:bg-amber-400/35 disabled:opacity-60">
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-warn-led/25 px-2.5 text-xs font-semibold text-warn hover:bg-warn-led/35 disabled:opacity-60">
                     <Check className="h-3.5 w-3.5" />
                     {c.state === "done" ? "완료됨" : c.state === "busy" ? "처리 중…" : `확인 후 ${c.label}`}
                   </button>
@@ -756,7 +756,7 @@ export default function GlobalCopilot({
             ))}
             {m.jobs?.map((j) => (
               <button key={j.job_id} type="button" onClick={() => j.project_id && navigate({ route: "project", project_id: j.project_id, tab: "flow" })}
-                className="flex w-full items-center gap-2 rounded-lg border border-brand/30 bg-brand/[0.06] px-2.5 py-1.5 text-left text-meta text-zinc-200 hover:border-brand">
+                className="flex w-full items-center gap-2 rounded-lg border border-accent-line/30 bg-brand/[0.06] px-2.5 py-1.5 text-left text-meta text-fg hover:border-accent-line">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand motion-reduce:animate-none" />
                 <span className="min-w-0 flex-1 truncate">백그라운드 작업 · {j.title}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -768,13 +768,13 @@ export default function GlobalCopilot({
                   <div key={i}>
                     {s.url ? (
                       <a href={s.url} target="_blank" rel="noreferrer noopener"
-                        className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-brand/30 bg-brand/[0.08] px-2.5 py-1 text-xs font-medium text-brand-ink hover:border-brand hover:bg-brand/15">
+                        className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-accent-line/30 bg-brand/[0.08] px-2.5 py-1 text-xs font-medium text-accent hover:border-accent-line hover:bg-brand/15">
                         <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                         <span className="truncate">{s.title || s.url}</span>
                       </a>
                     ) : (
                       <button type="button" onClick={() => s.link && navigate(s.link)}
-                        className="flex w-full items-center gap-1.5 rounded-lg border border-brand/35 bg-brand/[0.08] px-2.5 py-1.5 text-left text-xs font-semibold text-brand-ink transition-colors hover:border-brand hover:bg-brand/15">
+                        className="flex w-full items-center gap-1.5 rounded-lg border border-accent-line/35 bg-brand/[0.08] px-2.5 py-1.5 text-left text-xs font-semibold text-accent transition-colors hover:border-accent-line hover:bg-brand/15">
                         <ArrowRight className="h-3.5 w-3.5 shrink-0" />
                         <span className="min-w-0 flex-1 truncate">{s.title}</span>
                         <span className="shrink-0 text-meta opacity-80">이동</span>
@@ -788,7 +788,7 @@ export default function GlobalCopilot({
               <div className="flex flex-wrap gap-1.5" role="group" aria-label={m.clarify.question || "선택지"} data-clarify>
                 {m.clarify.options.map((o, i) => (
                   <button key={i} type="button" disabled={sending} onClick={() => { void sendRef.current(o.prompt); }}
-                    className={`rounded-full border border-brand/60 bg-brand/[0.06] px-3 text-meta font-semibold text-brand-ink transition-colors hover:bg-brand/15 disabled:opacity-50 ${mobile ? "min-h-[40px]" : "py-1.5"}`}>
+                    className={`rounded-full border border-accent-line/60 bg-brand/[0.06] px-3 text-meta font-semibold text-accent transition-colors hover:bg-brand/15 disabled:opacity-50 ${mobile ? "min-h-[40px]" : "py-1.5"}`}>
                     {o.label}
                   </button>
                 ))}
@@ -798,15 +798,15 @@ export default function GlobalCopilot({
               <div className="flex flex-wrap items-center gap-1.5">
                 {m.followups?.map((f, i) => (
                   <button key={i} type="button" onClick={() => followup(f)}
-                    className={`rounded-full border border-white/[0.1] px-2.5 text-meta text-zinc-200 hover:border-brand hover:text-brand-ink ${mobile ? "min-h-[36px]" : "py-1"}`}>
+                    className={`rounded-full border border-line px-2.5 text-meta text-fg hover:border-accent-line hover:text-accent ${mobile ? "min-h-[36px]" : "py-1"}`}>
                     {f.label}
                   </button>
                 ))}
-                {m.tier === "balanced" && <span className="text-meta text-zinc-500">심층 분석 모델</span>}
-                {m.quick && <span className="text-meta text-zinc-500">즉답 · 팀 공용 경량 모델{m.ms ? ` · ${(m.ms / 1000).toFixed(1)}초` : ""}</span>}
+                {m.tier === "balanced" && <span className="text-meta text-fg-subtle">심층 분석 모델</span>}
+                {m.quick && <span className="text-meta text-fg-subtle">즉답 · 팀 공용 경량 모델{m.ms ? ` · ${(m.ms / 1000).toFixed(1)}초` : ""}</span>}
                 {canRun && m.id === msgs[msgs.length - 1]?.id && lastUser && m.text && (
                   <button type="button" onClick={() => { const q = lastUser.text; void sendAsCommand(q); }}
-                    className={`ml-auto rounded-lg px-2 text-meta font-semibold text-brand-ink hover:bg-brand/15 ${mobile ? "min-h-[36px]" : "py-1"}`}>
+                    className={`ml-auto rounded-lg px-2 text-meta font-semibold text-accent hover:bg-brand/15 ${mobile ? "min-h-[36px]" : "py-1"}`}>
                     과제에 AI 지시로 넘기기
                   </button>
                 )}
@@ -828,12 +828,12 @@ export default function GlobalCopilot({
         </>}
         {SpeechCtor() && <button className="btn-ghost" onClick={dictate}>{listening ? "듣는 중 · 취소" : "받아쓰기"}</button>}
       </div>
-      <div className="flex items-end gap-1.5 border-t border-white/[0.08] bg-ink-950 px-3 py-2.5" style={mobile ? { paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" } : undefined}>
+      <div className="flex items-end gap-1.5 border-t border-line bg-canvas px-3 py-2.5" style={mobile ? { paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" } : undefined}>
         <textarea
           ref={inputRef}
           rows={1}
           data-autofocus
-          className={`input max-h-28 flex-1 resize-none rounded-lg bg-white/[0.04] px-2.5 py-2 ${mobile ? "min-h-[44px] text-base" : "min-h-[36px] text-xs"}`}
+          className={`input max-h-28 flex-1 resize-none rounded-lg bg-overlay/[0.04] px-2.5 py-2 ${mobile ? "min-h-[44px] text-base" : "min-h-[36px] text-xs"}`}
           value={askText}
           onChange={(e) => setAskText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}
@@ -841,12 +841,12 @@ export default function GlobalCopilot({
           aria-label="코파일럿에게 보낼 말"
         />
         {sending ? (
-          <button type="button" onClick={stop} className={`flex items-center justify-center rounded-lg border border-white/[0.15] text-zinc-200 ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="응답 중지">
+          <button type="button" onClick={stop} className={`flex items-center justify-center rounded-lg border border-line-strong text-fg ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="응답 중지">
             <Square className="h-3.5 w-3.5" />
           </button>
         ) : (
           <button type="button" disabled={uploading || !askText.trim()} onClick={() => void send()}
-            className={`flex items-center justify-center rounded-lg bg-brand text-ink-950 disabled:opacity-40 ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="보내기">
+            className={`flex items-center justify-center rounded-lg bg-accent-solid text-fg-on-accent disabled:opacity-40 ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="보내기">
             <Send className="h-3.5 w-3.5" />
           </button>
         )}
@@ -856,7 +856,7 @@ export default function GlobalCopilot({
 
   return (
     <>
-      {mobile && open && <div className="fixed inset-0 z-[79] bg-black/50" onClick={() => setOpen(false)} aria-hidden="true" />}
+      {mobile && open && <div className="fixed inset-0 z-[79] bg-scrim/50" onClick={() => setOpen(false)} aria-hidden="true" />}
       {(mobile || isDocked) && panel}
       <div className={`pointer-events-none fixed right-4 z-[65] flex flex-col items-end gap-2.5 ${
         mobile ? "mobile-ai-fab" : "bottom-5 right-5"}`}>
@@ -868,30 +868,30 @@ export default function GlobalCopilot({
             {/* 4.2.0: 확신도 높은 개인 AI 제안만 말풍선 + [바로 실행]. 포커스를 가져가지 않고 7초 뒤 사라진다 */}
             {!open && teaser && topItem && (
               <div role="status"
-                className={`flex max-w-[300px] items-center gap-2 rounded-2xl rounded-br-sm border border-brand/40 bg-ink-900/95 px-3 py-2 text-xs text-zinc-100 shadow-lg backdrop-blur-md transition-opacity duration-500 motion-reduce:transition-none ${
+                className={`flex max-w-[300px] items-center gap-2 rounded-2xl rounded-br-sm border border-accent-line/40 bg-surface/95 px-3 py-2 text-xs text-fg-strong shadow-lg backdrop-blur-md transition-opacity duration-500 motion-reduce:transition-none ${
                   teaserFading ? "opacity-0" : "opacity-100"}`}>
                 {topItem.impression_id && <SeenMarker id={topItem.impression_id} />}
                 <button type="button" onClick={() => { hideTeaser(); setOpen(true); }}
-                  className="line-clamp-2 min-w-0 flex-1 text-left leading-snug hover:text-zinc-50">
+                  className="line-clamp-2 min-w-0 flex-1 text-left leading-snug hover:text-fg-strong">
                   {teaserLine || topItem.speech || topItem.title}
                 </button>
                 <button type="button" disabled={busyKey === topItem.key} onClick={() => { const it = topItem; hideTeaser(); void execute(it); }}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand/25 px-2 py-1 text-meta font-semibold text-brand-ink hover:bg-brand/40">
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand/25 px-2 py-1 text-meta font-semibold text-accent hover:bg-brand/40">
                   <Zap className="h-3.5 w-3.5" />바로 실행
                 </button>
-                <button type="button" onClick={hideTeaser} className="shrink-0 text-zinc-500 hover:text-zinc-200" aria-label="말풍선 닫기">
+                <button type="button" onClick={hideTeaser} className="shrink-0 text-fg-subtle hover:text-fg" aria-label="말풍선 닫기">
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
             )}
             <button type="button" onClick={() => { hideTeaser(); setOpen((v) => !v); }}
               aria-label="AX 코파일럿 열기 (Ctrl/⌘+K)" aria-expanded={open}
-              className={`group relative flex h-12 items-center justify-center rounded-full border border-brand-ink/50 bg-gradient-to-br from-brand to-brand-dark text-white shadow-[0_8px_28px_rgba(1,178,186,0.45)] transition-transform hover:scale-105 active:scale-95 ${
+              className={`group relative flex h-12 items-center justify-center rounded-full border border-accent/50 bg-gradient-to-br from-brand to-brand-dark text-fg-strong shadow-[0_8px_28px_rgba(1,178,186,0.45)] transition-transform hover:scale-105 active:scale-95 ${
                 mobile ? "gap-1.5 px-4 text-sm font-bold" : "w-12"}`}>
               <Bot className="h-5 w-5" />
               {mobile && <span>AI 비서</span>}
               {items.length > 0 && nudge !== "list" && (
-                <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-400 px-1 text-meta font-bold text-zinc-950 shadow">{items.length}</span>
+                <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-warn-tint px-1 text-meta font-bold text-warn ring-1 ring-inset ring-warn-icon/30">{items.length}</span>
               )}
             </button>
           </div>

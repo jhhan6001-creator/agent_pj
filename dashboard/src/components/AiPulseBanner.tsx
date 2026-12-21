@@ -37,42 +37,42 @@ export default function AiPulseBanner({
     <div
       role="status"
       aria-live="polite"
-      className={`relative overflow-hidden rounded-xl border border-brand/45 bg-gradient-to-r from-brand/[0.12] via-[#0F1722] to-brand/[0.06] ${
+      className={`relative overflow-hidden rounded-xl border border-accent-line/45 bg-gradient-to-r from-brand/[0.12] via-[#0F1722] to-brand/[0.06] ${
         compact ? "px-3.5 py-2.5" : "px-4 py-3.5"
       }`}
     >
       <BorderBeam durationSec={4.5} colorFrom="#01B2BA" colorTo="#38BDF8" />
       <div className="relative flex items-center gap-3">
-        <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand/20 text-brand-ink">
+        <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand/20 text-accent">
           <span className="absolute inset-0 rounded-full bg-brand/35 motion-safe:animate-ping" />
           <Sparkles className="relative h-4 w-4 motion-safe:animate-pulse" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-zinc-50">{title}</span>
+            <span className="text-sm font-semibold text-fg-strong">{title}</span>
             <span className="inline-flex gap-0.5" aria-hidden>
               <span className="h-1.5 w-1.5 rounded-full bg-[#5EEAD4] motion-safe:animate-bounce [animation-delay:0ms]" />
               <span className="h-1.5 w-1.5 rounded-full bg-[#5EEAD4] motion-safe:animate-bounce [animation-delay:150ms]" />
               <span className="h-1.5 w-1.5 rounded-full bg-[#5EEAD4] motion-safe:animate-bounce [animation-delay:300ms]" />
             </span>
           </div>
-          {detail && <p className={`mt-0.5 text-xs text-zinc-300 ${compact ? "truncate" : ""}`}>{detail}</p>}
-          {live && <p className="mt-1 truncate text-xs text-brand-ink" title={live}>지금: {live}</p>}
+          {detail && <p className={`mt-0.5 text-xs text-fg-secondary ${compact ? "truncate" : ""}`}>{detail}</p>}
+          {live && <p className="mt-1 truncate text-xs text-accent" title={live}>지금: {live}</p>}
           {steps && steps.length > 0 && (
             <ol className="mt-1.5 flex flex-wrap gap-1.5 text-meta">
               {steps.map(([label, st]) => (
                 <li key={label} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 ${
-                  st === "done" ? "border-emerald-400/30 text-emerald-300" : st === "now" ? "border-brand/50 bg-brand/10 text-brand-ink" : "border-white/10 text-zinc-500"}`}>
+                  st === "done" ? "border-ok-icon/30 text-ok" : st === "now" ? "border-accent-line/50 bg-brand/10 text-accent" : "border-line text-fg-subtle"}`}>
                   {st === "done" ? "✓" : st === "now" ? <span className="ai-dot" aria-hidden /> : "·"} {label}
                 </li>
               ))}
             </ol>
           )}
-          <div className="relative mt-2 h-1 w-full overflow-hidden rounded-full bg-white/[0.08]">
+          <div className="relative mt-2 h-1 w-full overflow-hidden rounded-full bg-overlay/[0.08]">
             <div className="ai-sweep-bar absolute inset-y-0 w-2/5 rounded-full bg-gradient-to-r from-transparent via-[#5EEAD4] to-transparent" />
           </div>
         </div>
-        <span className="num shrink-0 rounded-md border border-brand/30 bg-brand/10 px-2 py-0.5 font-mono text-xs text-brand-ink" aria-label={`경과 ${mm}분 ${ss}초`}>
+        <span className="num shrink-0 rounded-md border border-accent-line/30 bg-brand/10 px-2 py-0.5 font-mono text-xs text-accent" aria-label={`경과 ${mm}분 ${ss}초`}>
           {mm}:{ss}
         </span>
       </div>

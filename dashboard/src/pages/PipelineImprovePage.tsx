@@ -20,11 +20,11 @@ function ActionDetail({ imp }: { imp: Improvement }) {
   const a = imp.proposed_action ?? {};
   if (imp.bucket === "RETRIEVAL") {
     return <div className="space-y-0.5">{Object.entries(a.synonyms ?? {}).map(([k, v]) => (
-      <div key={k}><span className="text-zinc-200">{k}</span> <span className="text-zinc-400">→</span> {(v as string[]).join(", ")}</div>))}</div>;
+      <div key={k}><span className="text-fg">{k}</span> <span className="text-fg-muted">→</span> {(v as string[]).join(", ")}</div>))}</div>;
   }
   if (imp.bucket === "RESEARCH") return <div>{a.research_query_hint}</div>;
   if (imp.bucket === "PLANNING") {
-    return <div>{a.wbs_note}{a.schedule_factor ? <span className="num ml-2 text-zinc-400">일정 보정 ×{a.schedule_factor}</span> : null}</div>;
+    return <div>{a.wbs_note}{a.schedule_factor ? <span className="num ml-2 text-fg-muted">일정 보정 ×{a.schedule_factor}</span> : null}</div>;
   }
   return <div><span className="tag mr-1.5">{a.rule_domain}</span>{a.rule_text}</div>;
 }
@@ -81,19 +81,19 @@ export default function PipelineImprovePage({ projects, tick, toast, reloadProje
           <div className="flex flex-wrap gap-1 border-b border-line px-3 py-2">
             {BUCKETS.map((b) => (
               <button key={b.id} className={`seg text-xs ${bucket === b.id ? "seg-on" : ""}`} onClick={() => setBucket(b.id)} title={b.hint}>
-                {b.id} <span className="text-zinc-400">{b.label}</span> <span className="num ml-1 text-zinc-400">{counts[b.id] ?? 0}</span>
+                {b.id} <span className="text-fg-muted">{b.label}</span> <span className="num ml-1 text-fg-muted">{counts[b.id] ?? 0}</span>
               </button>
             ))}
           </div>
-          <div className="border-b border-line px-4 py-2 text-xs text-zinc-400">{BUCKETS.find((b) => b.id === bucket)?.hint}</div>
+          <div className="border-b border-line px-4 py-2 text-xs text-fg-muted">{BUCKETS.find((b) => b.id === bucket)?.hint}</div>
           {items.length === 0 ? <Empty art="done">대기 중인 개선안이 없습니다.</Empty> : (
             <ul className="divide-y divide-line">
               {items.map((imp) => (
                 <li key={imp.id} className="grid gap-3 px-4 py-3 md:grid-cols-[minmax(0,1fr)_auto]">
                   <div className="min-w-0 space-y-1 text-xs">
-                    <div className="text-zinc-100">{imp.symptom}</div>
-                    <div className="text-zinc-300"><ActionDetail imp={imp} /></div>
-                    <div className="text-xs text-zinc-400">
+                    <div className="text-fg-strong">{imp.symptom}</div>
+                    <div className="text-fg-secondary"><ActionDetail imp={imp} /></div>
+                    <div className="text-xs text-fg-muted">
                       {names[imp.project_id] ?? "과제"} · {imp.source.startsWith("review") ? "기술 검토 보완 필요" : "사람 교정"} · {fmtAgo(imp.created_at)}
                     </div>
                   </div>

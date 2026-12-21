@@ -25,10 +25,10 @@ p, li, dd { text-wrap: pretty; }
      v0.8 「둥근 카드 금지 · gap 금지 · 글로우 금지」 헤어라인 규칙을 공식 폐기한다(사용자 지시 · UI_UX_DESIGN_OVERHAUL_PROMPT).
      동심원 라운드: 구역(panel) 16 · 카드 12 · 컨트롤 8 · 배지 6. 카드 사이는 gap-4~5 로 띄우고, 표면은 4단 깊이.
      기본 카드는 미세 경계 + 상단 반사광만. Teal 글로우는 호버 · 선택 · 실행 중일 때만 켠다. 본문 글자에는 그라데이션 · 글로우 금지. */
-  .card { @apply min-w-0 rounded-xl border bg-ink-850; border-color: var(--border-subtle); box-shadow: var(--edge-highlight), var(--shadow-card); }
-  .panel { @apply min-w-0 rounded-2xl border bg-ink-850; border-color: var(--border-subtle); box-shadow: var(--edge-highlight), var(--shadow-card); }
+  .card { @apply min-w-0 rounded-xl border bg-surface; border-color: var(--border-subtle); box-shadow: var(--edge-highlight), var(--shadow-card); }
+  .panel { @apply min-w-0 rounded-2xl border bg-surface; border-color: var(--border-subtle); box-shadow: var(--edge-highlight), var(--shadow-card); }
   /* 안쪽 카드: 바깥 16 - 안쪽 여백 4 = 12 → 겹친 모서리가 같은 중심을 갖는다 */
-  .tile { @apply min-w-0 rounded-xl border bg-ink-800/60 p-4; border-color: var(--border-subtle); box-shadow: var(--edge-highlight); }
+  .tile { @apply min-w-0 rounded-xl border bg-surface-subtle/60 p-4; border-color: var(--border-subtle); box-shadow: var(--edge-highlight); }
   .tile-link { transition: transform var(--dur-tap) var(--ease-tap), border-color var(--dur-state) var(--ease-state), background-color var(--dur-state) var(--ease-state); }
   .tile-link:hover { transform: translateY(-2px); border-color: rgb(1 178 186 / 0.35); background-color: rgb(var(--c-surface-subtle)); }
   .tile-link:active { transform: scale(0.985); }
@@ -52,30 +52,30 @@ p, li, dd { text-wrap: pretty; }
   /* L2 구역 제목 19px Bold */
   .t-section { @apply text-t2 font-bold text-fg-strong; }
   /* L3 카드 제목 15.5px SemiBold */
-  .t-card { @apply text-t3 font-semibold text-zinc-100; }
+  .t-card { @apply text-t3 font-semibold text-fg-strong; }
   /* L5 묶음 이름 · 표 머리 · 폼 라벨 13px SemiBold 넓은 자간 · 낮은 명도 */
   .eyebrow { @apply text-t5 font-semibold text-fg-subtle; }
   /* L6 숫자 (JetBrains Mono · tabular) */
-  .metric { @apply font-mono font-bold tabular-nums text-white; }
+  .metric { @apply font-mono font-bold tabular-nums text-fg-strong; }
   .card-h { @apply flex min-h-[3.6rem] flex-wrap items-center gap-2 border-b px-5 py-2 text-t2 font-bold text-fg-strong; border-color: var(--border-subtle); }
   .card-h > span:first-of-type, .sec-h > h2 { @apply text-t2 font-bold; }
   .sec-h { @apply flex min-h-[3.6rem] flex-wrap items-center gap-2 border-b px-5 py-2 text-t2 font-bold text-fg-strong; border-color: var(--border-subtle); }
   .sec-d { @apply border-b px-5 py-2 text-sm leading-relaxed text-fg-muted; border-color: var(--border-subtle); }
   .drow { @apply flex min-h-[3.4667rem] items-center gap-3 px-5 py-1.5 text-sm leading-relaxed text-fg; }
   .mono { @apply font-mono text-xs; font-variant-numeric: tabular-nums; }
-  .kpi-cell { @apply flex h-[6.4rem] flex-col justify-center border-r border-line px-5 text-left transition hover:bg-ink-850; }
-  .kpi-num { @apply font-mono text-3xl font-semibold tabular-nums text-white; }
+  .kpi-cell { @apply flex h-[6.4rem] flex-col justify-center border-r border-line px-5 text-left transition hover:bg-surface; }
+  .kpi-num { @apply font-mono text-3xl font-semibold tabular-nums text-fg-strong; }
   .trow { @apply h-[3.8667rem]; }
   /* 버튼 8px · 주 버튼은 Teal 그라데이션(어두운 글자 대비 8:1), 마우스를 올리면 작은 글로우 */
   .btn { @apply inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40; }
-  .btn-primary { @apply btn font-semibold text-[#041416]; background-image: var(--grad-brand); background-color: rgb(var(--c-brand)); }
+  .btn-primary { @apply btn font-semibold text-fg-on-accent; background-image: var(--grad-brand); background-color: rgb(var(--c-brand)); }
   .btn-primary:not(:disabled):hover { box-shadow: var(--glow-teal-sm), inset 0 1px 0 rgb(255 255 255 / 0.25); filter: brightness(1.06); }
-  .btn-ok { @apply btn bg-zinc-100 text-zinc-900 hover:bg-white; }
-  .btn-danger { @apply btn border border-rose-900/70 text-rose-300 hover:bg-rose-950/40; }
+  .btn-ok { @apply btn bg-fg-strong text-surface hover:bg-fg; }
+  .btn-danger { @apply btn border border-danger-icon/40 text-danger hover:bg-danger-tint/40; }
   /* 고스트 = 반투명 유리 버튼 */
-  .btn-ghost { @apply btn border text-zinc-200 hover:bg-ink-800; border-color: var(--border-default); background-color: rgb(255 255 255 / 0.025); }
+  .btn-ghost { @apply btn border text-fg hover:bg-surface-subtle; border-color: var(--border-default); background-color: rgb(255 255 255 / 0.025); }
   /* 입력 경계는 배경 대비 3:1 이상(line-control). 초점은 아래 전역 :focus-visible 링 */
-  .input { @apply w-full rounded-lg border border-line-control/80 bg-ink-950 px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-brand; }
+  .input { @apply w-full rounded-lg border border-line-control/80 bg-canvas px-3 py-1.5 text-sm text-fg-strong placeholder:text-fg-subtle focus:border-accent-line; }
   .label { @apply mb-1.5 block text-t5 font-semibold text-fg-subtle; }
   .th { @apply px-3 py-2.5 text-left text-t5 font-semibold text-fg-subtle; }
   /* 숫자 열은 오른쪽 정렬 + 고정폭 숫자 */
@@ -87,13 +87,13 @@ p, li, dd { text-wrap: pretty; }
   /* 표 머리 띠: 옅은 바탕 + 13px SemiBold */
   .thead-band { background-color: rgb(255 255 255 / 0.025); }
   .readable { max-width: 34em; line-height: 1.65; } /* 1.15.0: 한글 한 줄 약 40자(실측 35~45) */
-  .tag { @apply inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium text-zinc-300 bg-ink-800; }
-  .chip { @apply inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium text-zinc-300; border-color: var(--border-default); background-color: rgb(255 255 255 / 0.03); }
-  .bn-tag { @apply inline-flex max-w-full items-center gap-1.5 truncate rounded-md border border-amber-800/60 px-1.5 py-0.5 text-xs text-amber-300; }
-  .bn-tag-red { @apply border-rose-800/70 text-rose-300; }
+  .tag { @apply inline-flex items-center rounded-md px-1.5 py-0.5 text-xs font-medium text-fg-secondary bg-surface-subtle; }
+  .chip { @apply inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium text-fg-secondary; border-color: var(--border-default); background-color: rgb(255 255 255 / 0.03); }
+  .bn-tag { @apply inline-flex max-w-full items-center gap-1.5 truncate rounded-md border border-warn-icon/40 px-1.5 py-0.5 text-xs text-warn; }
+  .bn-tag-red { @apply border-danger-icon/40 text-danger; }
   /* 세그먼트: 8px 둥근 필. 활성 배경은 SegTabs 가 motion layoutId 로 미끄러뜨린다(.seg-on 은 단독 사용 폴백) */
-  .seg { @apply relative shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm text-zinc-400 transition hover:text-zinc-200; }
-  .seg-on { @apply bg-ink-800 text-zinc-100; box-shadow: var(--edge-highlight); }
+  .seg { @apply relative shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm text-fg-muted transition hover:text-fg; }
+  .seg-on { @apply bg-surface-subtle text-fg-strong; box-shadow: var(--edge-highlight); }
   .seg-bar { @apply flex gap-1 overflow-x-auto rounded-xl border p-1; scrollbar-width: none; border-color: var(--border-subtle); background-color: rgb(255 255 255 / 0.02); }
   .seg:focus-visible { outline-offset: -2px; }
   .seg-bar::-webkit-scrollbar { display: none; }
@@ -105,18 +105,18 @@ p, li, dd { text-wrap: pretty; }
 
 .markdown h1 { @apply mb-3 mt-5 text-t2 font-bold text-fg-strong; }
 .markdown h2 { @apply mb-2 mt-5 text-lg font-bold text-fg-strong; }
-.markdown h3 { @apply mb-2 mt-4 text-t3 font-semibold text-zinc-100; }
+.markdown h3 { @apply mb-2 mt-4 text-t3 font-semibold text-fg-strong; }
 .markdown { line-height: 1.65; }
 .markdown p, .markdown li, .markdown blockquote { max-width: 70ch; }
-.markdown p { @apply my-2.5 text-zinc-300; line-height: 1.65; }
-.markdown ul { @apply my-2 list-disc pl-5 text-zinc-300; }
-.markdown ol { @apply my-2 list-decimal pl-5 text-zinc-300; }
+.markdown p { @apply my-2.5 text-fg-secondary; line-height: 1.65; }
+.markdown ul { @apply my-2 list-disc pl-5 text-fg-secondary; }
+.markdown ol { @apply my-2 list-decimal pl-5 text-fg-secondary; }
 .markdown table { @apply my-3 w-full border-collapse text-sm; }
-.markdown th { @apply border border-line bg-ink-800 px-2 py-1 text-left; }
+.markdown th { @apply border border-line bg-surface-subtle px-2 py-1 text-left; }
 .markdown td { @apply border border-line px-2 py-1; }
-.markdown code { @apply rounded-md bg-ink-800 px-1 py-0.5 font-mono text-xs; }
-.markdown pre { @apply my-2 overflow-x-auto rounded-lg bg-ink-950 p-3; }
-.markdown blockquote { @apply rounded-r-md border-l-2 border-brand/60 bg-white/[0.02] py-1 pl-3 text-zinc-300; }
+.markdown code { @apply rounded-md bg-surface-subtle px-1 py-0.5 font-mono text-xs; }
+.markdown pre { @apply my-2 overflow-x-auto rounded-lg bg-canvas p-3; }
+.markdown blockquote { @apply rounded-r-md border-l-2 border-accent-line/60 bg-overlay/[0.02] py-1 pl-3 text-fg-secondary; }
 
 .react-flow__attribution { display: none; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }

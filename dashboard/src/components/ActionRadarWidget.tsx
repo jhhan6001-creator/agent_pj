@@ -37,12 +37,12 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
   const manage = data?.can_manage;
 
   return (
-    <Card title="필요 미팅 & 작은 마일스톤" icon={<Radar className="h-4 w-4 text-rose-400" />}
+    <Card title="필요 미팅 & 작은 마일스톤" icon={<Radar className="h-4 w-4 text-danger" />}
       right={
         <div className="flex items-center gap-1 text-xs font-normal">
           {(["all", "project"] as const).map((s) => (
             <button key={s} onClick={() => setScope(s)} disabled={s === "project" && !projectId}
-              className={`rounded px-2 py-0.5 ${scope === s ? "bg-zinc-700 text-white" : "text-zinc-400 hover:bg-ink-800"}`}>
+              className={`rounded px-2 py-0.5 ${scope === s ? "bg-surface-press text-fg-strong" : "text-fg-muted hover:bg-surface-subtle"}`}>
               {s === "all" ? "전체 과제" : "선택 과제"}
             </button>
           ))}
@@ -53,7 +53,7 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
       {err ? <Empty>{err}</Empty> : !data ? <Empty>불러오는 중…</Empty> : (
         <div className="space-y-4 p-4">
           {form && (
-            <div className="grid gap-2 rounded-lg border border-line-strong bg-ink-950 p-3 sm:grid-cols-[110px_1fr_100px_110px_auto]">
+            <div className="grid gap-2 rounded-lg border border-line-strong bg-canvas p-3 sm:grid-cols-[110px_1fr_100px_110px_auto]">
               <select className="input" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as any })}>
                 <option value="milestone">마일스톤</option><option value="meeting">필요 미팅</option>
               </select>
@@ -72,27 +72,27 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
           )}
 
           <section>
-            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-rose-300">필요 미팅 ({data.meetings.length})</h3>
-            {data.meetings.length === 0 ? <div className="text-xs text-zinc-400">지금 필요한 미팅이 없습니다.</div> : (
+            <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-danger">필요 미팅 ({data.meetings.length})</h3>
+            {data.meetings.length === 0 ? <div className="text-xs text-fg-muted">지금 필요한 미팅이 없습니다.</div> : (
               <div className="grid gap-2 md:grid-cols-2">
                 {data.meetings.map((m, i) => (
-                  <div key={m.id} className="rise rounded-lg border border-rose-700/50 bg-rose-950/20 p-3 transition-colors duration-200 hover:border-rose-600/70"
+                  <div key={m.id} className="rise rounded-lg border border-danger-icon/40 bg-danger-tint/20 p-3 transition-colors duration-200 hover:border-danger-icon/70"
                     style={{ animationDelay: `${i * 40}ms` }}>
                     <div className="flex items-start gap-2">
                       <div className="min-w-0 flex-1">
-                        <div className="text-sm font-semibold text-zinc-100">{m.title}</div>
-                        <div className="text-xs text-zinc-400">{name(m.project_id)} · {SOURCE[m.source]}</div>
+                        <div className="text-sm font-semibold text-fg-strong">{m.title}</div>
+                        <div className="text-xs text-fg-muted">{name(m.project_id)} · {SOURCE[m.source]}</div>
                       </div>
                       {manage && (
                         <div className="flex gap-1">
-                          <button aria-label="완료" title="완료" className="text-zinc-400 hover:text-emerald-400" onClick={() => act(() => api.updateItem(m.id, { status: "done" }), "미팅 완료 처리")}><Check className="h-4 w-4" /></button>
-                          <button aria-label="불필요" title="불필요" className="text-zinc-400 hover:text-rose-400" onClick={() => act(() => api.updateItem(m.id, { status: "dismissed" }), "보관했습니다")}><X className="h-4 w-4" /></button>
+                          <button aria-label="완료" title="완료" className="text-fg-muted hover:text-ok" onClick={() => act(() => api.updateItem(m.id, { status: "done" }), "미팅 완료 처리")}><Check className="h-4 w-4" /></button>
+                          <button aria-label="불필요" title="불필요" className="text-fg-muted hover:text-danger" onClick={() => act(() => api.updateItem(m.id, { status: "dismissed" }), "보관했습니다")}><X className="h-4 w-4" /></button>
                         </div>
                       )}
                     </div>
                     {m.attendees.length > 0 && <div className="mt-1.5 flex flex-wrap gap-1">{m.attendees.map((a) => <DisciplineBadge key={a} d={a} />)}</div>}
                     {m.agenda_or_notes && (
-                      <ul className="mt-1.5 space-y-0.5 text-xs text-zinc-300">
+                      <ul className="mt-1.5 space-y-0.5 text-xs text-fg-secondary">
                         {m.agenda_or_notes.split("\n").filter(Boolean).slice(0, 3).map((l, i) => <li key={i} className="line-clamp-2">{l.replace(/^-\s*/, "• ")}</li>)}
                       </ul>
                     )}
@@ -103,9 +103,9 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
           </section>
 
           <section>
-            <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold text-zinc-300">
+            <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold text-fg-secondary">
               작은 마일스톤 ({data.milestones.length})
-              <span className="ml-auto flex items-center gap-2 font-normal text-zinc-400">
+              <span className="ml-auto flex items-center gap-2 font-normal text-fg-muted">
                 완료 {data.progress.done}/{data.progress.total}
                 <span className="meter w-28" role="progressbar" aria-label="작은 마일스톤 완료율" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
                   <i style={{ width: `${pct}%` }} />
@@ -113,7 +113,7 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
                 <AnimatedNumber value={pct} className="mono w-9 text-right" />%
               </span>
             </h3>
-            {data.milestones.length === 0 ? <div className="text-xs text-zinc-400">열린 마일스톤 없음</div> : (
+            {data.milestones.length === 0 ? <div className="text-xs text-fg-muted">열린 마일스톤 없음</div> : (
               <ul className="divide-y divide-line rounded-lg border border-line">
                 {data.milestones.map((m) => <MilestoneRow key={m.id} m={m} name={name(m.project_id)} manage={!!manage}
                   onDone={() => act(() => api.updateItem(m.id, { status: "done" }), `완료: ${m.title}`)} />)}
@@ -128,17 +128,17 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
 
 function MilestoneRow({ m, name, manage, onDone }: { m: MMItem; name: string; manage: boolean; onDone: () => void }) {
   const d = dday(m.due_date);
-  const tone = !d ? "text-zinc-400" : d.n < 0 ? "bg-rose-900/60 text-rose-200" : d.n <= 2 ? "bg-amber-900/60 text-amber-200" : "bg-ink-800 text-zinc-300";
+  const tone = !d ? "text-fg-muted" : d.n < 0 ? "bg-danger-tint/60 text-danger" : d.n <= 2 ? "bg-warn-tint/60 text-warn" : "bg-surface-subtle text-fg-secondary";
   return (
-    <li className="flex items-center gap-2 px-3 py-2 text-sm transition-colors duration-150 hover:bg-ink-850">
+    <li className="flex items-center gap-2 px-3 py-2 text-sm transition-colors duration-150 hover:bg-surface">
       <button disabled={!manage} onClick={onDone} title={manage ? "완료로 표시" : "팀장만 변경할 수 있습니다"}
-        className="flex h-4 w-4 shrink-0 items-center justify-center rounded-md border border-zinc-600 transition-colors duration-150 hover:border-emerald-400 hover:bg-emerald-500/10 disabled:cursor-default disabled:hover:border-zinc-600" />
-      <span className="min-w-0 flex-1 truncate text-zinc-200">{m.title}</span>
+        className="flex h-4 w-4 shrink-0 items-center justify-center rounded-md border border-line-strong transition-colors duration-150 hover:border-ok-icon hover:bg-ok-led/10 disabled:cursor-default disabled:hover:border-line-strong" />
+      <span className="min-w-0 flex-1 truncate text-fg">{m.title}</span>
       <DisciplineBadge d={m.owner_discipline} />
-      <span className="hidden text-xs text-zinc-400 md:inline">{name}</span>
-      {m.source !== "manual" && <span className="text-xs text-zinc-400">{SOURCE[m.source]}</span>}
+      <span className="hidden text-xs text-fg-muted md:inline">{name}</span>
+      {m.source !== "manual" && <span className="text-xs text-fg-muted">{SOURCE[m.source]}</span>}
       {d ? <span className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-semibold ${tone}`}><CalendarClock className="h-3 w-3" />{d.label}</span>
-        : <span className="text-xs text-zinc-400">마감 없음</span>}
+        : <span className="text-xs text-fg-muted">마감 없음</span>}
     </li>
   );
 }

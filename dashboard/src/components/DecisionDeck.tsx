@@ -93,18 +93,18 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
 
   const head = (c: DeckCard) => c.kind === "gate"
     ? <><StatusMark shape="stop" className="text-danger" />팀장 승인 대기</>
-    : c.kind === "review" ? <><StatusMark shape="warn" className="text-amber-500" />보완 필요 · 확인</>
-      : <><StatusMark shape={c.b.alert === "red" ? "stop" : "warn"} className={c.b.alert === "red" ? "text-danger" : "text-amber-500"} />병목 확인 · {c.b.d_label}</>;
+    : c.kind === "review" ? <><StatusMark shape="warn" className="text-warn-icon" />보완 필요 · 확인</>
+      : <><StatusMark shape={c.b.alert === "red" ? "stop" : "warn"} className={c.b.alert === "red" ? "text-danger" : "text-warn-icon"} />병목 확인 · {c.b.d_label}</>;
 
   return (
     <>
       <button onClick={() => { setSkipped([]); setOpen(true); }}
-        className="flex min-h-[48px] w-full items-center gap-3 border-b border-line px-4 text-left active:bg-press">
-        <Inbox className="h-5 w-5 shrink-0 text-zinc-300" />
-        <span className="min-w-0 flex-1"><span className="block text-base font-semibold text-zinc-100">오늘의 판단함</span>
-          <span className="block truncate text-xs text-zinc-400">한 장씩 넘기며 승인 · 보완 요청 · 병목 확인</span></span>
-        <span className="mono text-lg font-semibold tabular-nums text-zinc-100">{cards.length}</span>
-        <ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" />
+        className="flex min-h-[48px] w-full items-center gap-3 border-b border-line px-4 text-left active:bg-surface-press">
+        <Inbox className="h-5 w-5 shrink-0 text-fg-secondary" />
+        <span className="min-w-0 flex-1"><span className="block text-base font-semibold text-fg-strong">오늘의 판단함</span>
+          <span className="block truncate text-xs text-fg-muted">한 장씩 넘기며 승인 · 보완 요청 · 병목 확인</span></span>
+        <span className="mono text-lg font-semibold tabular-nums text-fg-strong">{cards.length}</span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-fg-muted" />
       </button>
       <MobileBottomSheet open={open} onClose={() => setOpen(false)} title="오늘의 판단함" snap
         kicker={card ? <span className="mono">{all.length - cards.length + 1} / {all.length}</span> : undefined}
@@ -115,35 +115,35 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
           </div>) : undefined}>
         {card ? (
           <div className="px-4 py-4">
-            <div className={`relative border border-line-strong bg-ink-950 ${anim ? "transition-transform duration-200" : ""}`}
+            <div className={`relative border border-line-strong bg-canvas ${anim ? "transition-transform duration-200" : ""}`}
               style={{ transform: `translate3d(${x}px,0,0) rotate(${x / 40}deg)`, touchAction: "pan-y" }}
               onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={() => { start.current = null; setAnim(true); setX(0); }}>
-              <div className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-sm text-zinc-300">{head(card)}</div>
+              <div className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-sm text-fg-secondary">{head(card)}</div>
               <div className="space-y-2 px-4 py-4">
-                <div className="text-lg font-semibold leading-snug text-zinc-100">
+                <div className="text-lg font-semibold leading-snug text-fg-strong">
                   {card.kind === "bn" ? card.b.title : card.a.project_name}</div>
                 {card.kind === "bn" ? (
                   <dl className="grid grid-cols-[6.5rem_1fr] gap-y-1.5 text-sm">
-                    <dt className="text-zinc-400">과제</dt><dd className="text-zinc-200">{card.b.project_name || "-"}</dd>
-                    <dt className="text-zinc-400">관련 부서·업체</dt><dd className="text-zinc-200">{card.b.counterparty || "-"}</dd>
-                    <dt className="text-zinc-400">해소 예정일</dt><dd className={`mono ${card.b.overdue ? "text-rose-300" : "text-zinc-200"}`}>{card.b.expected_resolve_date || "미정"}{card.b.overdue ? " (초과)" : ""}</dd>
-                    <dt className="text-zinc-400">영향</dt><dd className="text-zinc-200">{card.b.impact_summary || "-"}</dd>
+                    <dt className="text-fg-muted">과제</dt><dd className="text-fg">{card.b.project_name || "-"}</dd>
+                    <dt className="text-fg-muted">관련 부서·업체</dt><dd className="text-fg">{card.b.counterparty || "-"}</dd>
+                    <dt className="text-fg-muted">해소 예정일</dt><dd className={`mono ${card.b.overdue ? "text-danger" : "text-fg"}`}>{card.b.expected_resolve_date || "미정"}{card.b.overdue ? " (초과)" : ""}</dd>
+                    <dt className="text-fg-muted">영향</dt><dd className="text-fg">{card.b.impact_summary || "-"}</dd>
                   </dl>
                 ) : (
                   <>
-                    <div className="text-sm text-zinc-300">{card.a.label}</div>
-                    {card.a.issue && <div className="text-sm leading-relaxed text-zinc-400">{clean(card.a.issue)}</div>}
-                    <button className="text-sm text-zinc-300 underline-offset-2 hover:underline" onClick={() => { setOpen(false); onOpen(card.a.project_id); }}>과제 상세 열기</button>
+                    <div className="text-sm text-fg-secondary">{card.a.label}</div>
+                    {card.a.issue && <div className="text-sm leading-relaxed text-fg-muted">{clean(card.a.issue)}</div>}
+                    <button className="text-sm text-fg-secondary underline-offset-2 hover:underline" onClick={() => { setOpen(false); onOpen(card.a.project_id); }}>과제 상세 열기</button>
                   </>
                 )}
               </div>
-              {x !== 0 && <div className={`pointer-events-none absolute inset-x-0 top-0 h-0.5 ${x > 0 ? "bg-brand" : "bg-amber-500"}`} />}
+              {x !== 0 && <div className={`pointer-events-none absolute inset-x-0 top-0 h-0.5 ${x > 0 ? "bg-brand" : "bg-warn-led"}`} />}
             </div>
-            <p className="mt-3 text-center text-xs text-zinc-400">오른쪽으로 밀면 {labels(card)[1]}, 왼쪽으로 밀면 {labels(card)[0]}. 처리 후 5초 안에 되돌릴 수 있습니다.</p>
-            {cards.length > 1 && <p className="mt-1 text-center text-xs text-zinc-500">다음 {cards.length - 1}건 대기</p>}
+            <p className="mt-3 text-center text-xs text-fg-muted">오른쪽으로 밀면 {labels(card)[1]}, 왼쪽으로 밀면 {labels(card)[0]}. 처리 후 5초 안에 되돌릴 수 있습니다.</p>
+            {cards.length > 1 && <p className="mt-1 text-center text-xs text-fg-subtle">다음 {cards.length - 1}건 대기</p>}
           </div>
         ) : (
-          <div className="px-4 py-10 text-center text-sm text-zinc-400">오늘 판단할 건을 모두 처리했습니다.</div>
+          <div className="px-4 py-10 text-center text-sm text-fg-muted">오늘 판단할 건을 모두 처리했습니다.</div>
         )}
       </MobileBottomSheet>
       <MemoSheet open={!!revise} onClose={() => setRevise(null)} nested title="보완 요청" kicker={revise?.project_name}

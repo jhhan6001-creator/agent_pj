@@ -48,9 +48,9 @@ interface Props {
 }
 
 const DIFF_CLS = {
-  OK: "border-emerald-600/60 bg-emerald-950 text-emerald-300",
-  WARNING: "border-amber-500/60 bg-amber-950 text-amber-300",
-  CONFLICT: "border-rose-500 bg-rose-950 text-rose-200",
+  OK: "border-ok-icon/60 bg-ok-tint text-ok",
+  WARNING: "border-warn-icon/60 bg-warn-tint text-warn",
+  CONFLICT: "border-danger-icon bg-danger-tint text-danger",
 };
 
 type CharterForm = { hyp: string; budget: string; weeks: string; reg: string; kpis: string };
@@ -152,7 +152,7 @@ function CharterEditor({ projectId, charter, toast, onSaved, tick }: {
   };
 
   return (
-    <Card title="과제 핵심 목표 · 기준" icon={<Scale className="h-4 w-4 text-zinc-400" />}
+    <Card title="과제 핵심 목표 · 기준" icon={<Scale className="h-4 w-4 text-fg-muted" />}
       right={edit ? (
         <>
           <button className="btn-ghost py-1" onClick={cancel}>취소</button>
@@ -163,11 +163,11 @@ function CharterEditor({ projectId, charter, toast, onSaved, tick }: {
       ) : null}>
       <SlackDeliveryBar projectId={projectId} tick={tick + deliveryTick} toast={toast} />
       {edit && conflicts.length > 0 && (
-        <div className="mx-4 mt-3 space-y-1.5 rounded-lg border border-amber-500/50 bg-amber-950/40 p-3 text-xs text-amber-100">
+        <div className="mx-4 mt-3 space-y-1.5 rounded-lg border border-warn-icon/50 bg-warn-tint/40 p-3 text-xs text-warn">
           <div className="font-medium">같은 항목을 다른 사람이 먼저 저장했습니다.</div>
           {conflicts.map((c) => (
             <div key={c.field} className="flex flex-wrap items-center gap-2">
-              <span className="w-20 shrink-0 text-amber-300">{CHARTER_LABEL[c.field] ?? c.field}</span>
+              <span className="w-20 shrink-0 text-warn">{CHARTER_LABEL[c.field] ?? c.field}</span>
               <span>현재 값 <b>{showVal(c.field, c.current)}</b></span>
               <span>· 내 입력 <b>{showVal(c.field, c.mine)}</b></span>
               <button className="btn-ghost py-0.5 text-xs" onClick={() => useCurrent(c)}>현재 값 유지</button>
@@ -176,7 +176,7 @@ function CharterEditor({ projectId, charter, toast, onSaved, tick }: {
         </div>
       )}
       {edit && changedOutside && conflicts.length === 0 && (
-        <div className="mx-4 mt-3 text-xs text-zinc-400">편집 중 다른 사람이 헌장을 저장했습니다. 저장 시 내가 바꾼 항목만 반영하고, 같은 항목이면 비교 화면을 보여 드립니다.</div>
+        <div className="mx-4 mt-3 text-xs text-fg-muted">편집 중 다른 사람이 헌장을 저장했습니다. 저장 시 내가 바꾼 항목만 반영하고, 같은 항목이면 비교 화면을 보여 드립니다.</div>
       )}
       {edit ? (
         <div className="grid gap-3 p-4 md:grid-cols-2">
@@ -193,12 +193,12 @@ function CharterEditor({ projectId, charter, toast, onSaved, tick }: {
         </div>
       ) : (
         <div className="grid gap-3 p-4 text-sm md:grid-cols-4">
-          <div className="md:col-span-4"><div className="label">핵심 가설</div><div className="text-zinc-200">{charter.core_hypothesis || "-"}</div></div>
-          <div><div className="label">시제품 예산</div><div className="text-lg font-semibold text-zinc-100">{charter.proto_budget_krw ? fmtKrw(charter.proto_budget_krw) : "-"}</div></div>
-          <div><div className="label">시연 목표</div><div className="text-lg font-semibold text-zinc-100">{charter.target_demo_weeks ? `${charter.target_demo_weeks}주` : "-"}</div></div>
+          <div className="md:col-span-4"><div className="label">핵심 가설</div><div className="text-fg">{charter.core_hypothesis || "-"}</div></div>
+          <div><div className="label">시제품 예산</div><div className="text-lg font-semibold text-fg-strong">{charter.proto_budget_krw ? fmtKrw(charter.proto_budget_krw) : "-"}</div></div>
+          <div><div className="label">시연 목표</div><div className="text-lg font-semibold text-fg-strong">{charter.target_demo_weeks ? `${charter.target_demo_weeks}주` : "-"}</div></div>
           <div><div className="label">성공 KPI</div>
-            <div className="space-y-0.5 text-xs text-zinc-300">{Object.entries(charter.success_kpis ?? {}).map(([k, v]) => <div key={k}>{k}: {String(v)}</div>)}{Object.keys(charter.success_kpis ?? {}).length === 0 && "-"}</div></div>
-          <div><div className="label">규제 경계</div><div className="text-xs text-zinc-300">{charter.regulatory_boundary}</div></div>
+            <div className="space-y-0.5 text-xs text-fg-secondary">{Object.entries(charter.success_kpis ?? {}).map(([k, v]) => <div key={k}>{k}: {String(v)}</div>)}{Object.keys(charter.success_kpis ?? {}).length === 0 && "-"}</div></div>
+          <div><div className="label">규제 경계</div><div className="text-xs text-fg-secondary">{charter.regulatory_boundary}</div></div>
         </div>
       )}
     </Card>
@@ -208,14 +208,14 @@ function CharterEditor({ projectId, charter, toast, onSaved, tick }: {
 function EvidenceNotices({ notices }: { notices?: EvidenceNotice[] }) {
   if (!notices?.length) return null;
   return (
-    <div className="mb-3 space-y-1 rounded-lg border border-line-strong bg-ink-850/60 p-2.5 text-xs text-zinc-300 not-prose">
+    <div className="mb-3 space-y-1 rounded-lg border border-line-strong bg-surface/60 p-2.5 text-xs text-fg-secondary not-prose">
       {notices.map((n, i) => (
-        <div key={i} className={n.kind === "value_changed" ? "text-amber-300" : ""}
+        <div key={i} className={n.kind === "value_changed" ? "text-warn" : ""}
           title={n.names?.join(", ")}>
           {n.kind === "value_changed" ? "인용 근거 " : ""}{n.text}
         </div>
       ))}
-      <div className="text-zinc-500">원문은 작성 당시 그대로입니다.</div>
+      <div className="text-fg-subtle">원문은 작성 당시 그대로입니다.</div>
     </div>
   );
 }
@@ -342,11 +342,11 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
       {/* Engine 3.4.0: 과제 입력물 통합 함 (회로도 · 기구물 사진 · 설계도 · 논문 근거) */}
       <Card
         title="과제 입력 자료함 (회로도 · 기구물 사진 · 설계도 · 논문·근거)"
-        icon={<FolderUp className="h-4 w-4 text-brand" />}
-        right={<span className="text-xs font-normal text-zinc-400">총 {inputs.length}건 · AI 설계·리서치 시 자동 참조</span>}
+        icon={<FolderUp className="h-4 w-4 text-accent-icon" />}
+        right={<span className="text-xs font-normal text-fg-muted">총 {inputs.length}건 · AI 설계·리서치 시 자동 참조</span>}
       >
         <div className="space-y-3 p-4 text-sm">
-          <div className={`grid gap-2 rounded-xl border border-dashed p-3 transition-colors md:grid-cols-[170px_1fr_auto] ${dragOver ? "border-brand bg-brand/[0.08]" : "border-brand/35 bg-brand/[0.03]"}`}
+          <div className={`grid gap-2 rounded-xl border border-dashed p-3 transition-colors md:grid-cols-[170px_1fr_auto] ${dragOver ? "border-accent-line bg-brand/[0.08]" : "border-accent-line/35 bg-brand/[0.03]"}`}
             onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)}
             onDrop={(e) => { e.preventDefault(); setDragOver(false); handleUploadInputs(Array.from(e.dataTransfer.files || [])); }}>
             <select className="input h-9 text-xs" value={inCat} onChange={(e) => setInCat(e.target.value)} aria-label="자료 분류">
@@ -361,43 +361,43 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
               handleUploadInputs(Array.from(e.target.files || []));
               e.target.value = "";
             }} />
-            <p className="text-meta text-zinc-500 md:col-span-3">여러 파일을 한 번에 고르거나 이 칸에 끌어다 놓으세요 (25MB 이하). 분류를 「기타」로 두면 파일 종류로 알아서 나눕니다.</p>
+            <p className="text-meta text-fg-subtle md:col-span-3">여러 파일을 한 번에 고르거나 이 칸에 끌어다 놓으세요 (25MB 이하). 분류를 「기타」로 두면 파일 종류로 알아서 나눕니다.</p>
           </div>
           {inputs.length === 0 ? (
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-fg-muted">
               내가 만든 회로도, 기구물 사진, 3D 도면, 논문 PDF, 시험 CSV를 올려두면 과제 자료로 통합 관리되고 AI가 설계·검토할 때 근거로 바로 활용합니다.
             </p>
           ) : (
             <ul className="grid gap-2 md:grid-cols-2">
               {inputs.map((inp) => (
-                <li key={inp.id} className="flex items-start gap-2.5 rounded-xl border border-line bg-ink-850 px-3.5 py-2.5 text-xs">
-                  <FileText className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+                <li key={inp.id} className="flex items-start gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs">
+                  <FileText className="mt-0.5 h-4 w-4 shrink-0 text-accent-icon" />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded bg-brand/15 px-1.5 py-0.5 text-meta font-semibold text-brand-ink">{inp.category_label}</span>
-                      <a href={inp.url_path} target="_blank" rel="noreferrer" className="truncate font-semibold text-zinc-100 hover:underline">
+                      <span className="rounded bg-brand/15 px-1.5 py-0.5 text-meta font-semibold text-accent">{inp.category_label}</span>
+                      <a href={inp.url_path} target="_blank" rel="noreferrer" className="truncate font-semibold text-fg-strong hover:underline">
                         {inp.original_name}
                       </a>
                     </div>
                     {inp.material && (inp.material.status === "unread"
-                      ? <p className="text-amber-200">원본 보관 · 내용 판독 불가</p>
-                      : <details className="mt-1 break-words text-zinc-300">
-                          <summary className="cursor-pointer text-brand-ink">자동 추출 · 미확정 {inp.material.range}</summary>
+                      ? <p className="text-warn">원본 보관 · 내용 판독 불가</p>
+                      : <details className="mt-1 break-words text-fg-secondary">
+                          <summary className="cursor-pointer text-accent">자동 추출 · 미확정 {inp.material.range}</summary>
                           {Object.entries(inp.material.measurements).map(([label, v]) =>
                             <div key={label}>{label} {v.value} · {v.cell}</div>)}
                           <p className="whitespace-pre-wrap">{inp.material.excerpt}</p>
                         </details>)}
-                    {inp.memo && <p className="mt-0.5 text-zinc-300">{inp.memo}</p>}
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-meta text-zinc-500">
+                    {inp.memo && <p className="mt-0.5 text-fg-secondary">{inp.memo}</p>}
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-meta text-fg-subtle">
                       <span>{inp.uploaded_by_name} · {Math.max(1, Math.round(inp.size_bytes / 1024))}KB · {fmtTime(inp.created_at)}</span>
                       {inp.ai_status_label && (
-                        <span className={`inline-flex items-center gap-1 rounded px-1.5 ${inp.ai_status === "indexing" ? "text-brand-ink" : inp.ai_status === "failed" ? "text-rose-300" : inp.ai_status === "stored" ? "text-zinc-400" : "text-emerald-300"}`}>
+                        <span className={`inline-flex items-center gap-1 rounded px-1.5 ${inp.ai_status === "indexing" ? "text-accent" : inp.ai_status === "failed" ? "text-danger" : inp.ai_status === "stored" ? "text-fg-muted" : "text-ok"}`}>
                           {inp.ai_status === "indexing" && <span className="ai-dot" aria-hidden />}{inp.ai_status_label}
                         </span>
                       )}
                     </div>
                   </div>
-                  <button type="button" className="text-zinc-500 hover:text-rose-300" aria-label="입력물 삭제" onClick={async () => {
+                  <button type="button" className="text-fg-subtle hover:text-danger" aria-label="입력물 삭제" onClick={async () => {
                     if (!window.confirm(`'${inp.original_name}' 자료를 삭제할까요?`)) return;
                     try { await api.deleteProjectInput(projectId, inp.id); loadInputs(); }
                     catch (e: any) { toast(e.message, "err"); }
@@ -411,9 +411,9 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
 
       {/* 산출물 아직 없을 때: 생성 시점 안내 & 원클릭 적극 서포팅 바 */}
       {latest.length === 0 && (
-        <Card title="AI 산출물은 언제 만들어지나요? · 바로 시작하기" icon={<Sparkles className="h-4 w-4 text-brand" />}>
+        <Card title="AI 산출물은 언제 만들어지나요? · 바로 시작하기" icon={<Sparkles className="h-4 w-4 text-accent-icon" />}>
           <div className="space-y-3 p-4 text-sm">
-            <p className="text-xs leading-relaxed text-zinc-300">
+            <p className="text-xs leading-relaxed text-fg-secondary">
               산출물(리서치 보고서 · 회로/기구/펌웨어 설계안 · BOM · 결과 발표 PPT)은 아래 버튼을 눌러 <b>개발 단계 AI를 실행</b>하면 자동으로 이곳에 생성되어 쌓입니다.
               위 <b>입력 자료함</b>에 참고 자료를 먼저 올려두면 훨씬 정확한 설계안이 나옵니다.
             </p>
@@ -422,7 +422,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
                 onClick={() => triggerStageAi("심층 리서치", "이 과제의 핵심 기술, 문헌 근거, 특허 회피 포인트를 심층 리서치해서 보고서로 정리해줘.")}>
                 <Sparkles className="h-3.5 w-3.5" />1. 심층 리서치 시작
               </button>
-              <button type="button" className="btn-ghost text-xs border-brand/40 text-brand-ink" disabled={!!project?.busy || !!aiStarting}
+              <button type="button" className="btn-ghost text-xs border-accent-line/40 text-accent" disabled={!!project?.busy || !!aiStarting}
                 onClick={() => triggerStageAi("HW·FW·ME 통합 설계", "과제 개요와 입력 자료를 바탕으로 HW(전력·회로·BOM), ME(기구·소재·방열), FW(제어·안전 인터락) 통합 구현 설계 청사진을 작성해줘.")}>
                 <Sparkles className="h-3.5 w-3.5" />2. HW · FW · ME 통합 설계 시작
               </button>
@@ -438,7 +438,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
       {diff && <CharterEditor projectId={projectId} charter={diff.charter} toast={toast} onSaved={load} tick={tick} />}
 
       <div className="grid gap-5 2xl:grid-cols-2">
-        <Card title="목표 대비 현재 검토 수치 비교" icon={<Scale className="h-4 w-4 text-zinc-400" />}
+        <Card title="목표 대비 현재 검토 수치 비교" icon={<Scale className="h-4 w-4 text-fg-muted" />}
           right={diff && (
             <div className="flex gap-1.5 text-xs font-normal">
               {(["OK", "WARNING", "CONFLICT"] as const).map((s) => (
@@ -451,28 +451,28 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
           ) : (
             <div className="max-h-[520px] overflow-auto">
               <table className="w-full max-md:min-w-[36rem]">
-                <thead className="sticky top-0 bg-ink-850">
+                <thead className="sticky top-0 bg-surface">
                   <tr><th className="th">담당 에이전트</th><th className="th">검토 항목</th><th className="th">현재 추정치</th><th className="th">목표 기준</th><th className="th">판정</th></tr>
                 </thead>
                 <tbody>
                   {diff.rows.map((r, i) => (
-                    <tr key={i} className={`border-t border-line ${r.status === "CONFLICT" ? "bg-rose-950/30" : ""}`}>
-                      <td className="td text-xs text-zinc-400">{r.agent}</td>
+                    <tr key={i} className={`border-t border-line ${r.status === "CONFLICT" ? "bg-danger-tint/30" : ""}`}>
+                      <td className="td text-xs text-fg-muted">{r.agent}</td>
                       <td className="td text-xs">{r.metric}</td>
                       <td className="td font-mono text-xs">{typeof r.estimate === "number" && r.estimate >= 10000 ? fmtKrw(r.estimate) : String(r.estimate)}</td>
-                      <td className="td text-xs"><div className="text-zinc-400">{r.target_label}</div>
+                      <td className="td text-xs"><div className="text-fg-muted">{r.target_label}</div>
                         <div className="font-mono">{typeof r.target === "number" && r.target >= 10000 ? fmtKrw(r.target) : String(r.target)}</div></td>
                       <td className="td"><span className={`rounded border px-1.5 py-0.5 text-xs font-semibold ${DIFF_CLS[r.status]}`}>{DIFF_LABEL[r.status] || r.status}</span>
-                        {r.note && <div className="mt-0.5 text-xs text-zinc-400">{r.note}</div>}</td>
+                        {r.note && <div className="mt-0.5 text-xs text-fg-muted">{r.note}</div>}</td>
                     </tr>
                   ))}
                   {diff.other_metrics.map((r, i) => (
-                    <tr key={`o${i}`} className="border-t border-line/50 text-zinc-400">
+                    <tr key={`o${i}`} className="border-t border-line/50 text-fg-muted">
                       <td className="td text-xs">{r.agent}</td>
                       <td className="td text-xs">{r.metric}</td>
                       <td className="td font-mono text-xs">{String(r.estimate)}</td>
-                      <td className="td text-xs text-zinc-400">목표 기준 미지정</td>
-                      <td className="td text-xs text-zinc-400">참고</td>
+                      <td className="td text-xs text-fg-muted">목표 기준 미지정</td>
+                      <td className="td text-xs text-fg-muted">참고</td>
                     </tr>
                   ))}
                 </tbody>
@@ -481,41 +481,41 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
           )}
         </Card>
 
-        <Card title="PPT 슬라이드 뷰어" icon={<Presentation className="h-4 w-4 text-zinc-400" />}
-          right={slides.length > 0 && <span className="text-xs font-normal text-zinc-400">{Math.min(slide, slides.length - 1) + 1} / {slides.length}</span>}>
+        <Card title="PPT 슬라이드 뷰어" icon={<Presentation className="h-4 w-4 text-fg-muted" />}
+          right={slides.length > 0 && <span className="text-xs font-normal text-fg-muted">{Math.min(slide, slides.length - 1) + 1} / {slides.length}</span>}>
           {slides.length === 0 || !cur ? (
             <Empty>결과 PPT가 만들어지면 슬라이드 그림을 여기서 바로 넘겨 볼 수 있습니다. PPT는 「3. 보고서 · PPT 초안 만들기」를 누르거나 기술 검토 뒤 팀장이 승인하면 만들어집니다.</Empty>
           ) : mobile ? (
             <div className="p-3"><MobileSlideViewer projectId={projectId} slides={slides} toast={toast} canMemo={can("view_artifacts")} deckRef={bundle?.deck_ref} changedSlides={bundle?.changed_slides} /></div>
           ) : (
             <div className="p-4">
-              <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-ink-950">
+              <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-canvas">
                 {cur.image_url ? (
                   <img src={cur.image_url} alt={`slide ${cur.slide_no}`} className="h-full w-full object-contain" />
                 ) : (
                   <div className="p-6 text-center">
-                    <div className="text-lg font-semibold text-zinc-100">{cur.title}</div>
-                    <ul className="mt-3 space-y-1 text-sm text-zinc-300">{(cur.bullets ?? []).map((b, i) => <li key={i}>• {b}</li>)}</ul>
-                    <div className="mt-4 text-xs text-zinc-400">(이 PC 에서는 슬라이드 이미지 렌더링이 없어 텍스트로 표시합니다)</div>
+                    <div className="text-lg font-semibold text-fg-strong">{cur.title}</div>
+                    <ul className="mt-3 space-y-1 text-sm text-fg-secondary">{(cur.bullets ?? []).map((b, i) => <li key={i}>• {b}</li>)}</ul>
+                    <div className="mt-4 text-xs text-fg-muted">(이 PC 에서는 슬라이드 이미지 렌더링이 없어 텍스트로 표시합니다)</div>
                   </div>
                 )}
-                <button aria-label="이전 슬라이드" className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-ink-850/80 p-1.5 hover:bg-ink-800 disabled:opacity-30"
+                <button aria-label="이전 슬라이드" className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-surface/80 p-1.5 hover:bg-surface-subtle disabled:opacity-30"
                   disabled={slide <= 0} onClick={() => setSlide((s) => s - 1)}><ChevronLeft className="h-5 w-5" /></button>
-                <button aria-label="다음 슬라이드" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-ink-850/80 p-1.5 hover:bg-ink-800 disabled:opacity-30"
+                <button aria-label="다음 슬라이드" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-surface/80 p-1.5 hover:bg-surface-subtle disabled:opacity-30"
                   disabled={slide >= slides.length - 1} onClick={() => setSlide((s) => s + 1)}><ChevronRight className="h-5 w-5" /></button>
               </div>
               <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1">
                 {slides.map((s, i) => (
                   <button key={i} onClick={() => setSlide(i)} title={bundle?.changed_slides?.includes(s.slide_no) ? "직전 판본 대비 바뀐 장" : undefined}
-                    className={`relative h-12 w-20 shrink-0 overflow-hidden rounded border ${i === slide ? "border-zinc-500" : bundle?.changed_slides?.includes(s.slide_no) ? "border-amber-400/70" : "border-line-strong"} bg-ink-950 text-xs text-zinc-400`}>
+                    className={`relative h-12 w-20 shrink-0 overflow-hidden rounded border ${i === slide ? "border-line-control" : bundle?.changed_slides?.includes(s.slide_no) ? "border-warn-icon/70" : "border-line-strong"} bg-canvas text-xs text-fg-muted`}>
                     {s.image_url ? <img src={s.image_url} className="h-full w-full object-cover" /> : s.slide_no}
-                    {bundle?.changed_slides?.includes(s.slide_no) && <span className="absolute left-0 top-0 bg-amber-500/80 px-1 text-meta text-black">변경</span>}
+                    {bundle?.changed_slides?.includes(s.slide_no) && <span className="absolute left-0 top-0 bg-warn-tint px-1 text-meta text-warn">변경</span>}
                   </button>
                 ))}
               </div>
               <div className="mt-3">
                 <div className="label">발표 노트 / 예상 Q&A</div>
-                <div className="min-h-12 whitespace-pre-wrap rounded-lg bg-ink-950 p-3 text-sm text-zinc-300">{cur.notes || "(노트 없음)"}</div>
+                <div className="min-h-12 whitespace-pre-wrap rounded-lg bg-canvas p-3 text-sm text-fg-secondary">{cur.notes || "(노트 없음)"}</div>
               </div>
             </div>
           )}
@@ -526,7 +526,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
       <EngineeringStudio files={bundle?.files ?? []} />
       <PcFiles key={projectId} pid={projectId} files={bundle?.files ?? []} />
 
-      <Card title="산출물 원문" icon={<FileText className="h-4 w-4 text-zinc-400" />}>
+      <Card title="산출물 원문" icon={<FileText className="h-4 w-4 text-fg-muted" />}>
         {latest.length === 0 ? (
           <Empty art="artifacts">아직 검증된 산출물이 없습니다.</Empty>
         ) : (
@@ -534,12 +534,12 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
             <div className="max-h-[600px] overflow-y-auto border-r border-line p-2">
               {latest.map((a) => (
                 <button key={a.artifact_id} onClick={() => setOpenArt(a.artifact_id)}
-                  className={`mb-1 w-full rounded-lg px-3 py-2 text-left text-sm ${shown?.artifact_id === a.artifact_id ? "bg-ink-850/40 text-zinc-100" : "hover:bg-ink-800"}`}>
-                  <div className="font-medium">{a.author.name} <span className="text-xs text-zinc-400">v{a.version}</span></div>
-                  <div className="line-clamp-2 text-xs text-zinc-400">{a.summary.headline}</div>
+                  className={`mb-1 w-full rounded-lg px-3 py-2 text-left text-sm ${shown?.artifact_id === a.artifact_id ? "bg-surface/40 text-fg-strong" : "hover:bg-surface-subtle"}`}>
+                  <div className="font-medium">{a.author.name} <span className="text-xs text-fg-muted">v{a.version}</span></div>
+                  <div className="line-clamp-2 text-xs text-fg-muted">{a.summary.headline}</div>
                   {a.prl && <div className="text-xs text-sky-300">PRL {a.prl.level}/5 {a.prl.next && `· 다음: ${a.prl.next}`}</div>}
-                  <div className="mt-0.5 flex items-center gap-1 text-xs text-zinc-400">{a.status} · <ProviderMark provider={a.author_model || ""} size={14} />{a.author_model} · {fmtTime(a.created_at)}</div>
-                  {a.release && <div className="text-xs text-zinc-400" title={a.release.build || undefined}>등록 당시 Platform v{a.release.platform_version} · AX Engine v{a.release.engine_version}</div>}
+                  <div className="mt-0.5 flex items-center gap-1 text-xs text-fg-muted">{a.status} · <ProviderMark provider={a.author_model || ""} size={14} />{a.author_model} · {fmtTime(a.created_at)}</div>
+                  {a.release && <div className="text-xs text-fg-muted" title={a.release.build || undefined}>등록 당시 Platform v{a.release.platform_version} · AX Engine v{a.release.engine_version}</div>}
                 </button>
               ))}
             </div>
@@ -564,15 +564,15 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
           </a>
         </div>
       ) : (
-      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-white/[0.08] px-5 py-3 backdrop-blur-xl" style={{ background: "var(--surface-glass)" }}>
+      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-line px-5 py-3 backdrop-blur-xl" style={{ background: "var(--surface-glass)" }}>
         <div className="flex flex-wrap items-center gap-3">
           <div className="text-sm">
             {gate ? (
-              <span className="text-rose-300">
+              <span className="text-danger">
                 {gate.kind === "ppt_approval" ? "기술 검토 완료 · 결과 PPT 생성 팀장 승인 대기" : gate.kind === "escalation" ? "기술 검토 2회 보완 필요 · 팀장 승인 필요" : "입력 대기"}
               </span>
             ) : (
-              <span className="text-zinc-400">대기 중인 승인 요청 없음</span>
+              <span className="text-fg-muted">대기 중인 승인 요청 없음</span>
             )}
           </div>
           {canGate && <>

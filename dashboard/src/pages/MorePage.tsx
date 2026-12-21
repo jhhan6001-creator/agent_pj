@@ -10,15 +10,15 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
   const [font, setFont] = useFontSize();
   const isLead = can("manage_rules") || can("manage_users_permissions");
   const name = me?.display_name || (me?.local ? "이 PC" : me?.email || "");
-  const row = "touch flex w-full items-center gap-3 px-4 py-3 text-left text-base text-zinc-100";
+  const row = "touch flex w-full items-center gap-3 px-4 py-3 text-left text-base text-fg-strong";
   return (
     <div>
       <div className="border-b border-line px-4 py-4">
         <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-md bg-ink-800 text-base font-semibold text-zinc-200">{(name || "?").slice(0, 1)}</span>
+          <span className="flex h-10 w-10 items-center justify-center rounded-md bg-surface-subtle text-base font-semibold text-fg">{(name || "?").slice(0, 1)}</span>
           <div className="min-w-0">
-            <div className="truncate text-base font-semibold text-zinc-100">{name || "사용자"}</div>
-            <div className="text-xs text-zinc-400">{me?.role === "lead" ? "관리자" : me?.role === "member" ? "팀원" : me?.role}
+            <div className="truncate text-base font-semibold text-fg-strong">{name || "사용자"}</div>
+            <div className="text-xs text-fg-muted">{me?.role === "lead" ? "관리자" : me?.role === "member" ? "팀원" : me?.role}
               {" · "}{connected ? "실시간 연결됨" : "재연결 중"}{health?.mock ? " · 모의 LLM" : ""}</div>
           </div>
         </div>
@@ -26,26 +26,26 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
       <div className="divide-y divide-line border-b border-line">
         {/* 1.24.0: 하단 탭에서 빠진 화면은 여기서 들어간다 */}
         <button className={row} onClick={() => go({ page: "urgent" })}>
-          <Zap className="h-5 w-5 shrink-0 text-zinc-400" /><span className="flex-1">긴급 · 단기업무</span><ChevronRight className="h-4 w-4 text-zinc-500" />
+          <Zap className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">긴급 · 단기업무</span><ChevronRight className="h-4 w-4 text-fg-subtle" />
         </button>
         {can("view_artifacts") && (
           <button className={row} onClick={() => go({ page: "research" })}>
-            <Database className="h-5 w-5 shrink-0 text-zinc-400" /><span className="flex-1">리서치 · 근거 DB</span><ChevronRight className="h-4 w-4 text-zinc-500" />
+            <Database className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">리서치 · 근거 DB</span><ChevronRight className="h-4 w-4 text-fg-subtle" />
           </button>
         )}
         {can("use_personal_llm") && (
           <>
             <button className={row} onClick={() => go({ page: "models" })}>
-              <Plug className="h-5 w-5 shrink-0 text-zinc-400" /><span className="flex-1">내 AI 연결</span><ChevronRight className="h-4 w-4 text-zinc-500" />
+              <Plug className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">내 AI 연결</span><ChevronRight className="h-4 w-4 text-fg-subtle" />
             </button>
             <div className="px-3 py-1"><WorkerStatus go={() => go({ page: "models" })} /></div>
           </>
         )}
         <button className={row} onClick={() => go({ page: "settings" })}>
-          <Settings className="h-5 w-5 shrink-0 text-zinc-400" /><span className="flex-1">내 설정 · 회사 메일</span><ChevronRight className="h-4 w-4 text-zinc-500" />
+          <Settings className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">내 설정 · 회사 메일</span><ChevronRight className="h-4 w-4 text-fg-subtle" />
         </button>
         <div className="flex min-h-[56px] items-center gap-3 px-4" role="group" aria-label="글자 크기">
-          <Type className="h-5 w-5 shrink-0 text-zinc-400" /><span className="flex-1 text-base text-zinc-100">글자 크기</span>
+          <Type className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1 text-base text-fg-strong">글자 크기</span>
           <div className="flex rounded-md border border-line p-0.5">
             <button className={`seg px-4 ${font !== "large" ? "seg-on" : ""}`} onClick={() => setFont("base")}>기본</button>
             <button className={`seg px-4 ${font === "large" ? "seg-on" : ""}`} onClick={() => setFont("large")}>크게</button>
@@ -53,18 +53,18 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
         </div>
         {isLead && (
           <button className={row} onClick={() => go({ page: "improve" })}>
-            <Sparkles className="h-5 w-5 shrink-0 text-zinc-400" /><span className="flex-1">지식·기준 관리</span>
-            <Lock className="h-3.5 w-3.5 text-zinc-500" /><ChevronRight className="h-4 w-4 text-zinc-500" />
+            <Sparkles className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">지식·기준 관리</span>
+            <Lock className="h-3.5 w-3.5 text-fg-subtle" /><ChevronRight className="h-4 w-4 text-fg-subtle" />
           </button>
         )}
         {me?.local && (
           <button className={row} onClick={() => setPreview(me.preview ? null : "member")}>
-            <UserRound className="h-5 w-5 shrink-0 text-zinc-400" />
+            <UserRound className="h-5 w-5 shrink-0 text-fg-muted" />
             <span className="flex-1">{me.preview ? "팀원 뷰 미리보기 끝내기" : "팀원 뷰 미리보기"}</span>
           </button>
         )}
       </div>
-      <div className="px-4 py-4 text-xs leading-relaxed text-zinc-400">
+      <div className="px-4 py-4 text-xs leading-relaxed text-fg-muted">
         <div className="mb-2"><OnboardingReopen /></div>
         이지템 선행연구팀 AX · 홈 화면에 추가하면 앱처럼 전체 화면으로 열립니다
         (iPhone: Safari 공유 버튼 → 홈 화면에 추가 · Android: Chrome ⋮ → 홈 화면에 추가).

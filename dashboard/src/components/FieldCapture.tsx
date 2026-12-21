@@ -119,12 +119,12 @@ export function FieldCapture({ open, onClose, projects, toast, onDone, defaultPr
             {photos.map((x) => (
               <li key={x.id} className="relative">
                 <img src={x.data} alt={`${x.name} 미리보기`} className="h-24 w-full border border-line object-cover" />
-                <span className={`absolute inset-x-0 bottom-0 px-1 py-0.5 text-center text-meta ${x.state === "ok" ? "bg-emerald-900/80 text-emerald-200" : x.state === "fail" ? "bg-rose-900/80 text-rose-200" : x.state === "sending" ? "bg-ink-900/80 text-zinc-200" : "bg-ink-900/70 text-zinc-300"}`}
+                <span className={`absolute inset-x-0 bottom-0 px-1 py-0.5 text-center text-meta ${x.state === "ok" ? "bg-ok-tint/80 text-ok" : x.state === "fail" ? "bg-danger-tint/80 text-danger" : x.state === "sending" ? "bg-surface/80 text-fg" : "bg-surface/70 text-fg-secondary"}`}
                   title={x.error || ""}>
                   {x.state === "ok" ? "저장됨" : x.state === "fail" ? "실패" : x.state === "sending" ? "전송 중" : "대기"}
                 </span>
                 {x.state !== "ok" && x.state !== "sending" && (
-                  <button type="button" aria-label={`${x.name} 빼기`} className="absolute right-0 top-0 bg-ink-900/80 px-1 text-xs text-zinc-200"
+                  <button type="button" aria-label={`${x.name} 빼기`} className="absolute right-0 top-0 bg-surface/80 px-1 text-xs text-fg"
                     onClick={() => setPhotos((list) => list.filter((y) => y.id !== x.id))}>×</button>
                 )}
               </li>
@@ -133,7 +133,7 @@ export function FieldCapture({ open, onClose, projects, toast, onDone, defaultPr
         )}
         <textarea className="input h-20" value={caption} onChange={(e) => setCaption(e.target.value)} maxLength={500}
           placeholder="무엇을 찍었는지 (예: 2차 시제품 RF 출력 파형, 3 W · 1 MHz)" />
-        <p className="text-xs text-zinc-400">{target ? `첨부 대상: ${projectLabel(target)}` : "과제를 선택하세요"} · 과제 자료에 저장 · 스레드에 알림</p>
+        <p className="text-xs text-fg-muted">{target ? `첨부 대상: ${projectLabel(target)}` : "과제를 선택하세요"} · 과제 자료에 저장 · 스레드에 알림</p>
       </div>
     </MobileBottomSheet>
   );
@@ -219,11 +219,11 @@ export function VoiceMemo({ open, onClose, projects, toast, onDone, onBottleneck
           {kind === "bottleneck" ? "병목 보고로 정리" : "메모 저장"}</button></div>}>
       <div className="space-y-3 px-4 py-3">
         {supported ? (
-          <button className={`touch flex w-full items-center justify-center gap-2 rounded-md border py-4 text-base ${rec ? "border-danger text-rose-200" : "border-line-strong text-zinc-100"}`}
+          <button className={`touch flex w-full items-center justify-center gap-2 rounded-md border py-4 text-base ${rec ? "border-danger-icon text-danger" : "border-line-strong text-fg-strong"}`}
             onClick={rec ? stop : startRec} aria-pressed={rec}>
-            {rec ? <><Square className="h-5 w-5" />멈추기 <span className="mono text-sm text-zinc-400">{left}s</span></> : <><Mic className="h-5 w-5" />누르고 10초 동안 말하기</>}
+            {rec ? <><Square className="h-5 w-5" />멈추기 <span className="mono text-sm text-fg-muted">{left}s</span></> : <><Mic className="h-5 w-5" />누르고 10초 동안 말하기</>}
           </button>
-        ) : <p className="text-sm text-amber-300">이 브라우저는 음성 인식을 지원하지 않습니다. 키보드의 마이크(받아쓰기) 버튼으로 입력하세요.</p>}
+        ) : <p className="text-sm text-warn">이 브라우저는 음성 인식을 지원하지 않습니다. 키보드의 마이크(받아쓰기) 버튼으로 입력하세요.</p>}
         <textarea className="input h-28" value={text} onChange={(e) => setText(e.target.value)}
           placeholder="예: 기구개발팀 도면 회신이 늦어서 2차 목업 조립이 다음 주 화요일로 밀릴 것 같아요" />
         {text.trim() && (
@@ -233,12 +233,12 @@ export function VoiceMemo({ open, onClose, projects, toast, onDone, onBottleneck
               <button className={`seg flex-1 ${kind === "idea" ? "seg-on" : ""}`} onClick={() => { manual.current = true; setKind("idea"); setPid(""); }}>아이디어방 메모</button>
             </div>
             <ProjectSelect value={pid} onChange={setPid} projects={projects} ideasOnly={kind === "idea"} />
-            <p className="text-xs text-zinc-400">{kind === "bottleneck"
+            <p className="text-xs text-fg-muted">{kind === "bottleneck"
               ? "사유 · 관련 부서 · 해소 예정일을 문장에서 찾아 병목 보고 양식에 채웁니다. 확인 후 등록하세요."
               : "말한 내용을 그대로 아이디어방 메모로 남기고 Slack 과제 채널에도 알립니다."} 정리는 규칙 기반이라 AI 요금이 들지 않습니다.</p>
           </>
         )}
-        {supported && <p className="text-xs text-zinc-500">음성 인식은 폰 · 브라우저가 제공하는 받아쓰기 서비스를 사용합니다.</p>}
+        {supported && <p className="text-xs text-fg-subtle">음성 인식은 폰 · 브라우저가 제공하는 받아쓰기 서비스를 사용합니다.</p>}
       </div>
     </MobileBottomSheet>
   );

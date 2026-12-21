@@ -12,8 +12,8 @@ const fmt = (d: string) => { const t = new Date(d + "T00:00:00"); return `${t.ge
 const addDays = (d: string, n: number) => { const t = new Date(d + "T00:00:00"); t.setDate(t.getDate() + n); return t.toLocaleDateString("sv-SE"); };
 const STATE: Record<AnnualRow["status"], { label: string; cls: string; shape: "run" | "warn" | "ok" }> = {
   active: { label: "진행 중", cls: "text-run", shape: "run" },
-  delayed: { label: "병목·지연", cls: "text-amber-300", shape: "warn" },
-  done: { label: "완료", cls: "text-zinc-400", shape: "ok" },
+  delayed: { label: "병목·지연", cls: "text-warn", shape: "warn" },
+  done: { label: "완료", cls: "text-fg-muted", shape: "ok" },
 };
 
 export default function RangeSummary({ start, end, x, y, pid, mobile, onClose, onOpen }: {
@@ -81,42 +81,42 @@ export default function RangeSummary({ start, end, x, y, pid, mobile, onClose, o
   };
   return (
     <div ref={box} tabIndex={-1} role="dialog" aria-label={`${fmt(start)}부터 ${fmt(last)}까지 기간 요약`} style={style}
-      className={`range-pop fixed z-50 flex max-h-[min(500px,80vh)] flex-col border border-line-strong bg-ink-900 shadow-2xl outline-none ${
+      className={`range-pop fixed z-50 flex max-h-[min(500px,80vh)] flex-col border border-line-strong bg-surface shadow-2xl outline-none ${
         mobile ? "inset-x-0 bottom-0 max-h-[70vh] rounded-t-lg" : "rounded-md"}`}>
       <div className="flex items-start gap-2 border-b border-line px-4 py-3">
         <div className="min-w-0 flex-1">
-          <div className="text-base font-semibold text-zinc-100">
+          <div className="text-base font-semibold text-fg-strong">
             <span className="mono">{fmt(start)}{days > 1 ? ` ~ ${fmt(last)}` : ""}</span>
-            <span className="ml-2 text-sm font-normal text-zinc-400">{days}일</span>
+            <span className="ml-2 text-sm font-normal text-fg-muted">{days}일</span>
           </div>
-          <div className="mt-0.5 text-sm text-zinc-300">
-            남은 업무 <b className="mono text-zinc-100">{tasks.length}</b> · 진행 과제 <b className="mono text-zinc-100">{running}</b>
-            {blocks.length > 0 && <> · 병목 <b className="mono text-amber-300">{blocks.length}</b></>}
+          <div className="mt-0.5 text-sm text-fg-secondary">
+            남은 업무 <b className="mono text-fg-strong">{tasks.length}</b> · 진행 과제 <b className="mono text-fg-strong">{running}</b>
+            {blocks.length > 0 && <> · 병목 <b className="mono text-warn">{blocks.length}</b></>}
           </div>
         </div>
-        <button className="touch-icon rounded-md p-1.5 text-zinc-400 hover:bg-ink-800 hover:text-zinc-100" aria-label="기간 요약 닫기" onClick={onClose}><X className="h-4 w-4" /></button>
+        <button className="touch-icon rounded-md p-1.5 text-fg-muted hover:bg-surface-subtle hover:text-fg-strong" aria-label="기간 요약 닫기" onClick={onClose}><X className="h-4 w-4" /></button>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {error && <p className="px-4 py-3 text-sm text-danger">{error}</p>}
-        {!error && (!events || !rows) && <p className="px-4 py-3 text-sm text-zinc-400">기간 정보를 모으는 중…</p>}
+        {!error && (!events || !rows) && <p className="px-4 py-3 text-sm text-fg-muted">기간 정보를 모으는 중…</p>}
         {events && rows && <>
-          <h4 className="px-4 pb-1 pt-3 text-xs font-medium text-zinc-400">남은 업무</h4>
-          {tasks.length === 0 ? <p className="px-4 pb-2 text-sm text-zinc-400">이 기간에 남은 마일스톤 · 미팅이 없습니다.</p> :
+          <h4 className="px-4 pb-1 pt-3 text-xs font-medium text-fg-muted">남은 업무</h4>
+          {tasks.length === 0 ? <p className="px-4 pb-2 text-sm text-fg-muted">이 기간에 남은 마일스톤 · 미팅이 없습니다.</p> :
             <table className="w-full text-sm">
               <tbody>{tasks.map((t) => (
                 <tr key={t.id} className="border-t border-line">
-                  <td className="mono w-[5.5rem] whitespace-nowrap py-1.5 pl-4 align-top text-zinc-300">{fmt(t.start.slice(0, 10))}</td>
+                  <td className="mono w-[5.5rem] whitespace-nowrap py-1.5 pl-4 align-top text-fg-secondary">{fmt(t.start.slice(0, 10))}</td>
                   <td className="py-1.5 pr-4 align-top">
-                    <div className="text-zinc-100">{t.title}</div>
-                    <div className="text-xs text-zinc-400">{t.extendedProps.kind === "meeting" ? "미팅 · 리뷰" : "마일스톤"}{t.extendedProps.project_name ? ` · ${t.extendedProps.project_name}` : ""}{t.extendedProps.owner_email ? <> · 담당 <span className="text-zinc-200">{personName(people, t.extendedProps.owner_email)}</span></> : ""}</div>
+                    <div className="text-fg-strong">{t.title}</div>
+                    <div className="text-xs text-fg-muted">{t.extendedProps.kind === "meeting" ? "미팅 · 리뷰" : "마일스톤"}{t.extendedProps.project_name ? ` · ${t.extendedProps.project_name}` : ""}{t.extendedProps.owner_email ? <> · 담당 <span className="text-fg">{personName(people, t.extendedProps.owner_email)}</span></> : ""}</div>
                   </td>
                 </tr>))}
               </tbody>
             </table>}
 
-          <h4 className="px-4 pb-1 pt-4 text-xs font-medium text-zinc-400">이 기간에 걸친 과제</h4>
-          {projects.length === 0 ? <p className="px-4 pb-2 text-sm text-zinc-400">이 기간에 걸친 정식 과제가 없습니다.</p> :
+          <h4 className="px-4 pb-1 pt-4 text-xs font-medium text-fg-muted">이 기간에 걸친 과제</h4>
+          {projects.length === 0 ? <p className="px-4 pb-2 text-sm text-fg-muted">이 기간에 걸친 정식 과제가 없습니다.</p> :
             <table className="w-full text-sm">
               <tbody>{projects.map((r) => {
                 const st = STATE[r.status];
@@ -124,10 +124,10 @@ export default function RangeSummary({ start, end, x, y, pid, mobile, onClose, o
                 return (
                   <tr key={r.project_id} className="border-t border-line">
                     <td className="py-1.5 pl-4 align-top">
-                      <button className="inline-flex max-w-full items-center gap-1 text-left text-zinc-100 hover:underline" onClick={() => onOpen(r.project_id)}>
+                      <button className="inline-flex max-w-full items-center gap-1 text-left text-fg-strong hover:underline" onClick={() => onOpen(r.project_id)}>
                         <span className="truncate">{projectLabel(r)}</span><ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
                       </button>
-                      <div className="mono text-xs text-zinc-400">{r.start} ~ {r.end}{r.estimated ? " (추정)" : ""}{inRange ? ` · 기간 내 마일스톤 ${inRange}` : ""}{r.owner_email ? ` · 담당 ${personName(people, r.owner_email)}` : ""}</div>
+                      <div className="mono text-xs text-fg-muted">{r.start} ~ {r.end}{r.estimated ? " (추정)" : ""}{inRange ? ` · 기간 내 마일스톤 ${inRange}` : ""}{r.owner_email ? ` · 담당 ${personName(people, r.owner_email)}` : ""}</div>
                     </td>
                     <td className={`w-24 whitespace-nowrap py-1.5 pr-4 text-right align-top ${st.cls}`}>
                       <span className="inline-flex items-center gap-1.5"><StatusMark shape={st.shape} />{st.label}</span>
@@ -137,17 +137,17 @@ export default function RangeSummary({ start, end, x, y, pid, mobile, onClose, o
             </table>}
 
           {blocks.length > 0 && <>
-            <h4 className="px-4 pb-1 pt-4 text-xs font-medium text-zinc-400">열린 병목·지연</h4>
+            <h4 className="px-4 pb-1 pt-4 text-xs font-medium text-fg-muted">열린 병목·지연</h4>
             <ul className="pb-2">{blocks.map((b) => (
               <li key={b.id} className="flex items-start gap-2 border-t border-line px-4 py-1.5 text-sm">
-                <StatusMark shape="warn" className={`mt-1.5 ${b.extendedProps.alert === "red" ? "text-danger" : "text-amber-300"}`} />
-                <span className="min-w-0 flex-1 text-zinc-200">{b.title}{b.extendedProps.project_name ? <span className="text-xs text-zinc-400"> · {b.extendedProps.project_name}</span> : null}</span>
+                <StatusMark shape="warn" className={`mt-1.5 ${b.extendedProps.alert === "red" ? "text-danger" : "text-warn"}`} />
+                <span className="min-w-0 flex-1 text-fg">{b.title}{b.extendedProps.project_name ? <span className="text-xs text-fg-muted"> · {b.extendedProps.project_name}</span> : null}</span>
               </li>))}
             </ul>
           </>}
         </>}
       </div>
-      <p className="border-t border-line px-4 py-2 text-xs text-zinc-400">날짜를 한 번 누르면 기존처럼 그 날에 일정을 등록합니다. Esc 로 닫기.</p>
+      <p className="border-t border-line px-4 py-2 text-xs text-fg-muted">날짜를 한 번 누르면 기존처럼 그 날에 일정을 등록합니다. Esc 로 닫기.</p>
     </div>
   );
 }

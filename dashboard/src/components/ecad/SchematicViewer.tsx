@@ -38,7 +38,7 @@ export function SchematicViewer({ projectId, tick }: { projectId: string; tick: 
   const files = bundle.files.filter(f => f.url === url("board.kicad_sch"));
   return <div className="space-y-4 text-sm">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <select aria-label="회로 설계 버전" className="rounded-lg border border-line bg-ink-950 px-3 py-2"
+      <select aria-label="회로 설계 버전" className="rounded-lg border border-line bg-canvas px-3 py-2"
         value={current.artifact_id} onChange={e => setChosen(e.target.value)}>
         {versions.map(a => <option key={a.artifact_id} value={a.artifact_id}>HW v{a.version} · {a.status}</option>)}
       </select>
@@ -59,6 +59,7 @@ export function SchematicViewer({ projectId, tick }: { projectId: string; tick: 
             </div>
           </div>
           <TransformComponent wrapperStyle={{ width: "100%" }} contentStyle={{ width: "100%" }}>
+            {/* design-lint-disable-next-line L01: 산출물 종이 */}
             <img alt={"회로도 " + name} src={url(name)} className="w-full rounded-lg bg-white" />
           </TransformComponent>
         </>}

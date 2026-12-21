@@ -126,21 +126,21 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
     window.addEventListener("mouseup", up);
   };
   const s = plan?.summary;
-  const counter = (f: Filter, label: string, n: number | undefined, tone = "text-zinc-100") => (
+  const counter = (f: Filter, label: string, n: number | undefined, tone = "text-fg-strong") => (
     <button onClick={() => setFilter(filter === f ? "" : f)} aria-pressed={filter === f}
-      className={`flex min-w-[6.5rem] flex-1 flex-col justify-center border-r border-line px-4 py-2.5 text-left transition-colors max-md:min-w-[25%] max-md:px-3 ${filter === f ? "bg-ink-850" : "hover:bg-ink-900"}`}>
-      <span className="text-xs text-zinc-400">{label}</span>
-      <span className={`mono text-xl font-semibold tabular-nums ${n ? tone : "text-zinc-500"}`}>{n ?? "-"}</span>
+      className={`flex min-w-[6.5rem] flex-1 flex-col justify-center border-r border-line px-4 py-2.5 text-left transition-colors max-md:min-w-[25%] max-md:px-3 ${filter === f ? "bg-surface" : "hover:bg-surface"}`}>
+      <span className="text-xs text-fg-muted">{label}</span>
+      <span className={`mono text-xl font-semibold tabular-nums ${n ? tone : "text-fg-subtle"}`}>{n ?? "-"}</span>
     </button>
   );
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-stretch border border-line bg-ink-900">
+      <div className="flex flex-wrap items-stretch border border-line bg-surface">
         <div className="flex items-center gap-1 border-r border-line px-2 py-2 max-md:w-full max-md:border-b max-md:border-r-0">
-          <button className="touch-icon text-zinc-300" onClick={() => setYear(year - 1)} aria-label="이전 연도"><ChevronLeft className="h-5 w-5" /></button>
-          <span className="mono min-w-[4.5rem] text-center text-lg font-semibold text-zinc-100">{year}년</span>
-          <button className="touch-icon text-zinc-300" onClick={() => setYear(year + 1)} aria-label="다음 연도"><ChevronRight className="h-5 w-5" /></button>
+          <button className="touch-icon text-fg-secondary" onClick={() => setYear(year - 1)} aria-label="이전 연도"><ChevronLeft className="h-5 w-5" /></button>
+          <span className="mono min-w-[4.5rem] text-center text-lg font-semibold text-fg-strong">{year}년</span>
+          <button className="touch-icon text-fg-secondary" onClick={() => setYear(year + 1)} aria-label="다음 연도"><ChevronRight className="h-5 w-5" /></button>
           <button className="btn-ghost ml-1 px-2.5 py-1 text-sm max-md:ml-auto" onClick={goToday}>오늘로 이동</button>
         </div>
         {counter("", "전체 과제", s?.total)}
@@ -164,24 +164,24 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
         </div>
       )}
 
-      <div ref={scroller} className="relative overflow-x-auto border border-line bg-ink-950" role="region" aria-label={`${year}년 연간 일정`}>
+      <div ref={scroller} className="relative overflow-x-auto border border-line bg-canvas" role="region" aria-label={`${year}년 연간 일정`}>
         <div ref={sheet} className="relative" style={mobile ? { width: nameW + monthW * 12 } : { minWidth: 960 }}
           onMouseDown={startDrag} onClickCapture={(e) => { if (swallowClick.current) { e.stopPropagation(); e.preventDefault(); } }}>
           {span && (() => {
             const lo = Math.min(span.a, span.b), hi = Math.max(span.a, span.b);
             const d0 = fracDate(lo, year), d1 = fracDate(hi, year);
             return <>
-              <div className="pointer-events-none absolute inset-y-0 z-[4] border-x border-brand bg-brand/10" aria-hidden
+              <div className="pointer-events-none absolute inset-y-0 z-[4] border-x border-accent-line bg-brand/10" aria-hidden
                 style={{ left: `calc(${nameW}px + (100% - ${nameW}px) * ${lo})`, width: `calc((100% - ${nameW}px) * ${hi - lo})` }} />
               <div className="span-drag-tip mono" style={{ position: "fixed", left: Math.min(span.x + 14, window.innerWidth - 240), top: span.y + 16 }} role="status" aria-live="polite">
-                <span className="text-zinc-100">{d0.slice(5).replace("-", "/")} ~ {d1.slice(5).replace("-", "/")}</span>
-                <span className="text-zinc-400"> · {Math.round((Date.parse(d1) - Date.parse(d0)) / 86400000) + 1}일</span>
+                <span className="text-fg-strong">{d0.slice(5).replace("-", "/")} ~ {d1.slice(5).replace("-", "/")}</span>
+                <span className="text-fg-muted"> · {Math.round((Date.parse(d1) - Date.parse(d0)) / 86400000) + 1}일</span>
               </div>
             </>;
           })()}
           {/* 월 머리글 */}
-          <div className="sticky top-0 z-[2] flex h-9 border-b border-line bg-ink-900 text-xs text-zinc-400">
-            <div className="sticky left-0 z-[3] flex shrink-0 items-center border-r border-line bg-ink-900 px-3" style={{ width: nameW }}>과제</div>
+          <div className="sticky top-0 z-[2] flex h-9 border-b border-line bg-surface text-xs text-fg-muted">
+            <div className="sticky left-0 z-[3] flex shrink-0 items-center border-r border-line bg-surface px-3" style={{ width: nameW }}>과제</div>
             <div className="relative flex flex-1">
               {MONTHS.map((m, i) => (
                 <div key={m} className={`flex flex-1 items-center border-r border-line/60 px-2 last:border-r-0 ${i % 3 === 0 ? "border-l border-l-line-strong" : ""}`}
@@ -189,40 +189,40 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
               ))}
             </div>
           </div>
-          {!plan && <div className="px-4 py-8 text-center text-sm text-zinc-400">불러오는 중…</div>}
-          {plan && rows.length === 0 && <div className="px-4 py-8 text-center text-sm text-zinc-400">{year}년에 표시할 과제가 없습니다.</div>}
+          {!plan && <div className="px-4 py-8 text-center text-sm text-fg-muted">불러오는 중…</div>}
+          {plan && rows.length === 0 && <div className="px-4 py-8 text-center text-sm text-fg-muted">{year}년에 표시할 과제가 없습니다.</div>}
           {rows.map((r) => {
             const span = barSpan(r.start, r.end, year);
             const p = r.status === "done" ? 100 : pct(r.project_id) ?? 0;
             return (
               <div key={r.project_id} className="group flex min-h-[52px] border-b border-line last:border-b-0">
-                <button className="sticky left-0 z-[1] flex shrink-0 flex-col justify-center gap-0.5 border-r border-line bg-ink-950 px-3 py-1.5 text-left group-hover:bg-ink-900"
+                <button className="sticky left-0 z-[1] flex shrink-0 flex-col justify-center gap-0.5 border-r border-line bg-canvas px-3 py-1.5 text-left group-hover:bg-surface"
                   style={{ width: nameW }} onClick={() => setSel(r)}>
-                  <span className="w-full truncate text-sm text-zinc-100">{r.project_name}</span>
-                  <span className="flex w-full items-center gap-1.5 text-xs text-zinc-400">
+                  <span className="w-full truncate text-sm text-fg-strong">{r.project_name}</span>
+                  <span className="flex w-full items-center gap-1.5 text-xs text-fg-muted">
                     <TrackIcon type={r.track_type} name={r.track_name} size={14} />
                     <span className="min-w-0 truncate max-md:hidden">{r.track_name}</span>
-                    {r.owner_email && <span className="shrink-0 truncate text-zinc-300" title={`담당 ${who(r.owner_email)}`}>· {who(r.owner_email)}</span>}
-                    <span className="mono ml-auto tabular-nums text-zinc-300">{p}%</span>
+                    {r.owner_email && <span className="shrink-0 truncate text-fg-secondary" title={`담당 ${who(r.owner_email)}`}>· {who(r.owner_email)}</span>}
+                    <span className="mono ml-auto tabular-nums text-fg-secondary">{p}%</span>
                   </span>
                 </button>
-                <div className="relative flex-1 group-hover:bg-ink-900/60">
+                <div className="relative flex-1 group-hover:bg-surface/60">
                   {/* 분기 구분선 */}
-                  {[1, 2, 3].map((q) => <div key={q} className="absolute inset-y-0 w-px bg-[#1F1F25]" style={{ left: `${q * 25}%` }} aria-hidden />)}
+                  {[1, 2, 3].map((q) => <div key={q} className="absolute inset-y-0 w-px bg-surface-subtle" style={{ left: `${q * 25}%` }} aria-hidden />)}
                   <button className="absolute top-1/2 h-4 -translate-y-1/2 text-left" style={{ left: `${span.left}%`, width: `${span.width}%` }}
                     onClick={() => setSel(r)} aria-label={`${r.project_name} ${r.start} ~ ${r.end}${r.estimated ? " (종료일 추정)" : ""} · ${STATUS_LABEL[r.status]} · 진행률 ${p}%`}
                     title={`${r.project_name}\n${r.start} ~ ${r.end}${r.estimated ? " (종료일 추정: 시작 후 12주)" : ""}\n${STATUS_LABEL[r.status]} · 진행률 ${p}%`}>
-                    <span className={`absolute inset-0 border ${r.status === "done" ? "border-zinc-600" : r.estimated ? "border-dashed border-zinc-500" : "border-zinc-400"}`} />
-                    <span className={`absolute inset-y-0 left-0 ${r.status === "done" ? "bg-zinc-600" : "bg-zinc-300"}`} style={{ width: `${p}%` }} />
+                    <span className={`absolute inset-0 border ${r.status === "done" ? "border-line-strong" : r.estimated ? "border-dashed border-line-control" : "border-fg-strong"}`} />
+                    <span className={`absolute inset-y-0 left-0 ${r.status === "done" ? "bg-surface-press" : "bg-fg-secondary"}`} style={{ width: `${p}%` }} />
                   </button>
                   {r.bottlenecks.map((b) => {
                     const bs = barSpan(b.start, b.end, year);
                     if (bs.left >= 100 || (b.end < `${year}-01-01`)) return null;
-                    return <span key={b.id} className={`pointer-events-none absolute top-1/2 h-4 -translate-y-1/2 border ${b.alert === "red" ? "gantt-hatch-red border-danger" : "gantt-hatch-amber border-warn"} ${b.open ? "" : "opacity-50"}`}
+                    return <span key={b.id} className={`pointer-events-none absolute top-1/2 h-4 -translate-y-1/2 border ${b.alert === "red" ? "gantt-hatch-red border-danger-icon" : "gantt-hatch-amber border-warn-icon"} ${b.open ? "" : "opacity-50"}`}
                       style={{ left: `${bs.left}%`, width: `${bs.width}%` }} title={`병목: ${b.title}${plan ? ` · ${bottleneckSpan(b, plan.today)}` : ""}`} aria-hidden />;
                   })}
                   {r.milestones.filter((m) => m.date.startsWith(String(year))).map((m) => (
-                    <span key={m.id || m.date + m.title} className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-zinc-100"
+                    <span key={m.id || m.date + m.title} className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-fg-strong"
                       style={{ left: `${yearFrac(m.date, year) * 100}%`, background: m.done ? "transparent" : "#FAFAFA", marginTop: -11 }}
                       title={`◆ ${m.title} (${m.date})${m.done ? " · 완료" : ""}`} aria-hidden />
                   ))}
@@ -233,13 +233,13 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
           })}
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-400">
-        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-6 bg-zinc-300" />완료 구간</span>
-        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-6 border border-zinc-400" />남은 구간</span>
-        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-6 border border-dashed border-zinc-500" />종료일 추정</span>
-        <span className="inline-flex items-center gap-1.5"><span className="gantt-hatch-amber inline-block h-3 w-6 border border-warn" />병목·지연</span>
-        <span className="inline-flex items-center gap-1.5"><span className="gantt-hatch-red inline-block h-3 w-6 border border-danger" />경보</span>
-        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rotate-45 border border-zinc-100 bg-[#FAFAFA]" />마일스톤</span>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-muted">
+        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-6 bg-fg-secondary" />완료 구간</span>
+        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-6 border border-fg-strong" />남은 구간</span>
+        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-6 border border-dashed border-line-control" />종료일 추정</span>
+        <span className="inline-flex items-center gap-1.5"><span className="gantt-hatch-amber inline-block h-3 w-6 border border-warn-icon" />병목·지연</span>
+        <span className="inline-flex items-center gap-1.5"><span className="gantt-hatch-red inline-block h-3 w-6 border border-danger-icon" />경보</span>
+        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rotate-45 border border-fg-strong bg-[#FAFAFA]" />마일스톤</span>
         <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-px bg-brand" />오늘</span>
       </div>
 
@@ -249,31 +249,31 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
         {sel && (
           <div className="space-y-4 px-5 py-4 text-sm">
             <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-2">
-              <dt className="text-zinc-400">트랙</dt><dd className="text-zinc-200">{sel.track_name || "-"}</dd>
-              <dt className="text-zinc-400">기간</dt><dd className="mono text-zinc-200">{sel.start} ~ {sel.end}{sel.estimated ? " (종료일 추정)" : ""}</dd>
-              <dt className="text-zinc-400">상태</dt><dd className="text-zinc-200">{STATUS_LABEL[sel.status]}</dd>
-              <dt className="text-zinc-400">진행률</dt><dd className="mono text-zinc-200">{sel.status === "done" ? 100 : pct(sel.project_id) ?? 0}%</dd>
-              <dt className="text-zinc-400">과제 담당</dt>
+              <dt className="text-fg-muted">트랙</dt><dd className="text-fg">{sel.track_name || "-"}</dd>
+              <dt className="text-fg-muted">기간</dt><dd className="mono text-fg">{sel.start} ~ {sel.end}{sel.estimated ? " (종료일 추정)" : ""}</dd>
+              <dt className="text-fg-muted">상태</dt><dd className="text-fg">{STATUS_LABEL[sel.status]}</dd>
+              <dt className="text-fg-muted">진행률</dt><dd className="mono text-fg">{sel.status === "done" ? 100 : pct(sel.project_id) ?? 0}%</dd>
+              <dt className="text-fg-muted">과제 담당</dt>
               <dd>{plan?.can_edit
                 ? <OwnerSelect className="h-9 py-0" value={sel.owner_email || ""} people={team} label="과제 담당자" onChange={(e) => setOwner(sel.project_id, e)} />
-                : <span className="text-zinc-100">{who(sel.owner_email) || <span className="text-zinc-400">지정 안 됨</span>}</span>}</dd>
-              {sel.owner_set_by && <><dt className="text-zinc-400">담당 지정</dt><dd className="text-zinc-300">{who(sel.owner_set_by)} <span className="mono text-xs text-zinc-400">{stampText(String(sel.owner_set_at || ""))}</span></dd></>}
-              <dt className="text-zinc-400">만든 사람</dt><dd className="text-zinc-300">{sel.created_by ? who(sel.created_by) : <span className="text-zinc-400">기록 없음 (이전 과제)</span>}</dd>
+                : <span className="text-fg-strong">{who(sel.owner_email) || <span className="text-fg-muted">지정 안 됨</span>}</span>}</dd>
+              {sel.owner_set_by && <><dt className="text-fg-muted">담당 지정</dt><dd className="text-fg-secondary">{who(sel.owner_set_by)} <span className="mono text-xs text-fg-muted">{stampText(String(sel.owner_set_at || ""))}</span></dd></>}
+              <dt className="text-fg-muted">만든 사람</dt><dd className="text-fg-secondary">{sel.created_by ? who(sel.created_by) : <span className="text-fg-muted">기록 없음 (이전 과제)</span>}</dd>
             </dl>
             <div>
               <div className="label">마일스톤 ({sel.milestones.length})</div>
               {sel.milestones.length ? <ul className="divide-y divide-line border-y border-line">{sel.milestones.map((m) => (
-                <li key={m.id || m.date + m.title} className="flex items-center gap-2 py-1.5"><span className="mono w-24 shrink-0 text-zinc-400">{m.date}</span>
-                  <span className={`min-w-0 flex-1 ${m.done ? "text-zinc-500 line-through" : "text-zinc-200"}`}>{m.title}</span></li>))}</ul>
-                : <p className="text-zinc-400">등록된 마일스톤이 없습니다.</p>}
+                <li key={m.id || m.date + m.title} className="flex items-center gap-2 py-1.5"><span className="mono w-24 shrink-0 text-fg-muted">{m.date}</span>
+                  <span className={`min-w-0 flex-1 ${m.done ? "text-fg-subtle line-through" : "text-fg"}`}>{m.title}</span></li>))}</ul>
+                : <p className="text-fg-muted">등록된 마일스톤이 없습니다.</p>}
             </div>
             {sel.bottlenecks.length > 0 && (
               <div>
                 <div className="label">병목·지연 ({sel.bottlenecks.length})</div>
                 <ul className="divide-y divide-line border-y border-line">{sel.bottlenecks.map((b) => (
-                  <li key={b.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5"><span className="mono w-44 shrink-0 text-zinc-400">{b.start} ~ {b.end}</span>
-                    <span className={`min-w-0 flex-1 ${b.open ? "text-amber-200" : "text-zinc-500"}`}>{b.title}{b.open ? "" : " (해소)"}</span>
-                    {plan && <span className={`num shrink-0 text-meta ${b.open ? "text-amber-300" : "text-zinc-500"}`}>{bottleneckSpan(b, plan.today)}</span>}</li>))}</ul>
+                  <li key={b.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5"><span className="mono w-44 shrink-0 text-fg-muted">{b.start} ~ {b.end}</span>
+                    <span className={`min-w-0 flex-1 ${b.open ? "text-warn" : "text-fg-subtle"}`}>{b.title}{b.open ? "" : " (해소)"}</span>
+                    {plan && <span className={`num shrink-0 text-meta ${b.open ? "text-warn" : "text-fg-subtle"}`}>{bottleneckSpan(b, plan.today)}</span>}</li>))}</ul>
               </div>
             )}
           </div>

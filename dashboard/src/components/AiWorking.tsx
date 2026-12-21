@@ -68,7 +68,7 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
   const tidy = (t: string) => (mine && !wait ? t.replace(/\s*·\s*PC 알림에서 실행을 승인하세요/, "") : t);
   return (
     <div role="status" aria-live="polite"
-      className={`ai-working border border-line bg-ink-900 ${personal ? "is-personal" : ""} ${wait ? "is-wait" : ""} ${className}`}>
+      className={`ai-working border border-line bg-surface ${personal ? "is-personal" : ""} ${wait ? "is-wait" : ""} ${className}`}>
       <div className="flex items-center gap-3 px-4 py-3">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center" aria-hidden>
           {personal ? <PersonalGlyph size={28} state={mine?.state ?? "running"} /> : <EngineGlyph size={28} agentColor={eng?.color} />}
@@ -77,19 +77,19 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
           <div className="ai-src max-w-full" style={{ color: personal ? PERSONAL_COLOR : ENGINE_COLOR }}>
             {logo && <ProviderMark provider={logo} size={14} />}
             <span className="truncate">{srcLabel}</span>
-            {wait && <span className="shrink-0 rounded border border-amber-400/40 bg-amber-500/10 px-1.5 text-meta font-semibold text-amber-200">대기</span>}
+            {wait && <span className="shrink-0 rounded border border-warn-icon/40 bg-warn-led/10 px-1.5 text-meta font-semibold text-warn">대기</span>}
           </div>
-          <div className={`truncate text-sm font-semibold ${wait ? "text-amber-200" : "text-zinc-50"}`}>{shown}</div>
-          <div className={`text-xs ${wait ? "text-amber-300/90" : "truncate text-zinc-400"}`}>{tidy(sub)}</div>
+          <div className={`truncate text-sm font-semibold ${wait ? "text-warn" : "text-fg-strong"}`}>{shown}</div>
+          <div className={`text-xs ${wait ? "text-warn/90" : "truncate text-fg-muted"}`}>{tidy(sub)}</div>
         </div>
-        <span className="mono shrink-0 text-xs tabular-nums text-zinc-400" aria-label={`${elapsed}초 경과`}>{mmss(elapsed)}</span>
+        <span className="mono shrink-0 text-xs tabular-nums text-fg-muted" aria-label={`${elapsed}초 경과`}>{mmss(elapsed)}</span>
       </div>
       {steps.length > 1 && (
         <ol className="space-y-1 border-t border-line px-4 py-2 text-xs">
           {steps.map((s, i) => {
             const last = i === steps.length - 1;
             return (
-              <li key={i + s} className={`flex items-start gap-2 ${last ? "text-zinc-200" : "text-zinc-500"}`}>
+              <li key={i + s} className={`flex items-start gap-2 ${last ? "text-fg" : "text-fg-subtle"}`}>
                 <span className="mt-0.5 w-3 shrink-0 text-center" aria-hidden>{last ? <span className="ai-dot" /> : "✓"}</span>{/* 점은 멈춘 표지 — 움직임은 아래 막대 하나 */}
                 <span className="min-w-0 flex-1 truncate">{tidy(s)}</span>
               </li>

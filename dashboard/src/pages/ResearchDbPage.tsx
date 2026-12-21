@@ -32,7 +32,7 @@ export default function ResearchDbPage({ projects, tick, onOpen, toast }: {
       <div className="flex gap-1 border-b border-line" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-            className={`-mb-px border-b-2 px-4 py-2.5 text-base transition ${tab === t.id ? "border-brand font-semibold text-zinc-100" : "border-transparent text-zinc-400 hover:text-zinc-200"}`}>
+            className={`-mb-px border-b-2 px-4 py-2.5 text-base transition ${tab === t.id ? "border-accent-line font-semibold text-fg-strong" : "border-transparent text-fg-muted hover:text-fg"}`}>
             {t.label}
           </button>
         ))}
@@ -77,7 +77,7 @@ function EvidenceTab({ projects, tick, onOpen }: {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="A등급" value={s.A ?? 0} sub="논문 · 데이터시트 · 규제 문서" />
         <Kpi label="B등급" value={s.B ?? 0} sub="특허 · App Note · 사내 리포트" />
-        <Kpi label="C등급" value={s.C ?? 0} tone={(s.C ?? 0) > 0 ? "text-amber-300/90" : "text-zinc-100"} sub="일반 웹 · 추정치, 검토 시 주의" />
+        <Kpi label="C등급" value={s.C ?? 0} tone={(s.C ?? 0) > 0 ? "text-warn/90" : "text-fg-strong"} sub="일반 웹 · 추정치, 검토 시 주의" />
         <Kpi label="출처 미확인" value={s.unverified ?? 0} sub={verified ? "검증 통과만 보는 중" : "목록에 흐리게 표시"} />
       </div>
       <Card>
@@ -96,16 +96,16 @@ function EvidenceTab({ projects, tick, onOpen }: {
             {Object.entries(SOURCE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
           <div className="relative min-w-[220px] flex-1">
-            <Search className="absolute left-2.5 top-2 h-4 w-4 text-zinc-400" />
+            <Search className="absolute left-2.5 top-2 h-4 w-4 text-fg-muted" />
             <input className="input pl-8" placeholder="주장 · RQ · 출처 검색" value={qInput}
               onChange={(e) => setQInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") setQ(qInput.trim()); }}
               onBlur={() => setQ(qInput.trim())} />
           </div>
-          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-zinc-400">
+          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-fg-muted">
             <input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} />검증 통과만
           </label>
         </div>
-        {err ? <div className="px-4 py-6 text-sm text-rose-300">{err}</div>
+        {err ? <div className="px-4 py-6 text-sm text-danger">{err}</div>
           : <EvidenceTable items={data?.items ?? []} showProject={!pid} onOpenProject={onOpen} onDecide={decide} />}
       </Card>
     </div>

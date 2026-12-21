@@ -36,11 +36,11 @@ export default function SlackDeliveryBar({ projectId, tick, toast }: {
 
   if (!items.length) return null;
   return (
-    <div className="mx-4 mt-3 space-y-1.5 rounded-lg border border-rose-500/50 bg-rose-950/30 p-2.5 text-xs text-rose-100">
+    <div className="mx-4 mt-3 space-y-1.5 rounded-lg border border-danger-icon/50 bg-danger-tint/30 p-2.5 text-xs text-danger">
       {items.map((n) => (
         <div key={n.id} className="flex flex-wrap items-center gap-2">
           <span className="font-medium">저장됨 · Slack 전송 실패</span>
-          <span className="text-rose-200/80">{n.summary} · {n.created_at ? fmtTime(n.created_at) : ""}{n.last_error ? ` · ${n.last_error}` : ""}</span>
+          <span className="text-danger/80">{n.summary} · {n.created_at ? fmtTime(n.created_at) : ""}{n.last_error ? ` · ${n.last_error}` : ""}</span>
           <button className="btn-ghost ml-auto py-0.5 text-xs" disabled={busy === n.id} onClick={() => retry(n)}>
             {busy === n.id ? "보내는 중" : "알림만 재시도"}
           </button>

@@ -18,7 +18,7 @@ function SlidePane({ s, onZoom, full }: { s: Slide; onZoom: (zoomed: boolean) =>
   const ref = useRef<ReactZoomPanPinchRef>(null);
   useEffect(() => { onZoom(scale > 1.02); }, [scale, onZoom]);
   return (
-    <div className={`flex w-full shrink-0 snap-center snap-always items-center justify-center ${full ? "h-full" : "aspect-video"} bg-ink-950`}>
+    <div className={`flex w-full shrink-0 snap-center snap-always items-center justify-center ${full ? "h-full" : "aspect-video"} bg-canvas`}>
       {s.image_url ? (
         <TransformWrapper ref={ref} minScale={1} maxScale={5} initialScale={1} centerOnInit
           doubleClick={{ mode: "toggle", step: 0.7 }} panning={{ disabled: scale <= 1.02, velocityDisabled: true }}
@@ -29,8 +29,8 @@ function SlidePane({ s, onZoom, full }: { s: Slide; onZoom: (zoomed: boolean) =>
         </TransformWrapper>
       ) : (
         <div className="p-5 text-center">
-          <div className="text-base font-semibold text-zinc-100">{s.title}</div>
-          <ul className="mt-2 space-y-1 text-sm text-zinc-300">{(s.bullets ?? []).map((b, i) => <li key={i}>• {b}</li>)}</ul>
+          <div className="text-base font-semibold text-fg-strong">{s.title}</div>
+          <ul className="mt-2 space-y-1 text-sm text-fg-secondary">{(s.bullets ?? []).map((b, i) => <li key={i}>• {b}</li>)}</ul>
         </div>
       )}
     </div>
@@ -71,13 +71,14 @@ export default function MobileSlideViewer({ projectId, slides, toast, canMemo = 
   }, [full]);
 
   if (!slides.length || !cur) return null;
+  // design-lint-disable-next-line L01: 전체 화면 슬라이드 바탕은 두 테마 모두 검정
   const wrap = full ? "fixed inset-0 z-[72] flex flex-col bg-black pt-safe" : "relative";
   return (
     <div className={wrap}>
       <div className={`flex items-center gap-2 ${full ? "h-12 px-2" : "pb-2"}`}>
-        <span className="mono rounded-md bg-ink-850 px-2 py-1 text-sm text-zinc-100" aria-live="polite">{idx + 1} / {slides.length}</span>
-        <span className="min-w-0 flex-1 truncate text-xs text-zinc-400">{zoomed ? "확대 중 · 두 번 탭하면 원래 크기" : "좌우로 넘기기 · 두 손가락 확대 · 두 번 탭 2배"}</span>
-        <button className="touch-icon rounded-md text-zinc-300" aria-label={full ? "크게 보기 닫기" : "크게 보기"} onClick={() => setFull((f) => !f)}>
+        <span className="mono rounded-md bg-surface px-2 py-1 text-sm text-fg-strong" aria-live="polite">{idx + 1} / {slides.length}</span>
+        <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">{zoomed ? "확대 중 · 두 번 탭하면 원래 크기" : "좌우로 넘기기 · 두 손가락 확대 · 두 번 탭 2배"}</span>
+        <button className="touch-icon rounded-md text-fg-secondary" aria-label={full ? "크게 보기 닫기" : "크게 보기"} onClick={() => setFull((f) => !f)}>
           {full ? <X className="h-5 w-5" /> : <Maximize2 className="h-4 w-4" />}
         </button>
       </div>
@@ -87,13 +88,13 @@ export default function MobileSlideViewer({ projectId, slides, toast, canMemo = 
         {slides.map((s) => <SlidePane key={s.slide_no} s={s} onZoom={onZoom} full={full} />)}
       </div>
       {!full && changedSlides.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
           <span>{deckRef ? `v${deckRef.version} ` : ""}바뀐 장</span>
           {changedSlides.map((n) => {
             const i = slides.findIndex((s) => s.slide_no === n);
             return i < 0 ? null : (
               <button key={n} type="button" onClick={() => jump(i)}
-                className={`mono rounded-md px-1.5 py-0.5 ${i === idx ? "bg-brand/25 text-brand-ink" : "bg-ink-850 text-zinc-200"}`}>#{n}</button>
+                className={`mono rounded-md px-1.5 py-0.5 ${i === idx ? "bg-brand/25 text-accent" : "bg-surface text-fg"}`}>#{n}</button>
             );
           })}
         </div>
@@ -101,13 +102,13 @@ export default function MobileSlideViewer({ projectId, slides, toast, canMemo = 
       {!full && (
         <div className="mt-2">
           <div className="label">발표 노트 / 예상 Q&A</div>
-          <div className="min-h-12 whitespace-pre-wrap bg-ink-950 p-3 text-sm text-zinc-300">{cur.notes || "(노트 없음)"}</div>
+          <div className="min-h-12 whitespace-pre-wrap bg-canvas p-3 text-sm text-fg-secondary">{cur.notes || "(노트 없음)"}</div>
         </div>
       )}
       {canMemo && (
         <div className={full ? "pb-safe px-3 pt-2" : "mt-3"}>
           <button className="btn-ghost w-full justify-center" onClick={() => setMemo(true)}>
-            <MessageSquarePlus className="h-4 w-4" />이 슬라이드 보완 메모 <span className="mono text-zinc-400">#{cur.slide_no}</span>
+            <MessageSquarePlus className="h-4 w-4" />이 슬라이드 보완 메모 <span className="mono text-fg-muted">#{cur.slide_no}</span>
           </button>
         </div>
       )}

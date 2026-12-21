@@ -33,26 +33,26 @@ export default function PhotoLightbox({ images, index, onIndex, onClose }: {
   }, [index, n, onIndex]);
   if (!cur) return null;
   return createPortal(
-    <div className="overlay-in fixed inset-0 z-[90] flex items-center justify-center bg-black/85 p-3 md:p-8"
+    <div className="overlay-in fixed inset-0 z-[90] flex items-center justify-center bg-scrim/85 p-3 md:p-8"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={ref} role="dialog" aria-modal="true" aria-label={`사진 크게 보기: ${cur.name}`} className="modal-in relative flex max-h-full w-full max-w-5xl flex-col gap-2 outline-none">
-        <div className="flex items-center gap-2 text-sm text-zinc-200">
+        <div className="flex items-center gap-2 text-sm text-fg">
           <span className="min-w-0 flex-1 truncate">{cur.name}</span>
-          {n > 1 && <span className="num shrink-0 text-meta text-zinc-400">{index + 1} / {n}</span>}
-          <a href={cur.url} target="_blank" rel="noreferrer" className="touch-icon inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-zinc-300 hover:bg-white/[0.08]" aria-label="원본 새 탭에서 열기" title="원본 열기">
+          {n > 1 && <span className="num shrink-0 text-meta text-fg-muted">{index + 1} / {n}</span>}
+          <a href={cur.url} target="_blank" rel="noreferrer" className="touch-icon inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-fg-secondary hover:bg-overlay/[0.08]" aria-label="원본 새 탭에서 열기" title="원본 열기">
             <ExternalLink className="h-4 w-4" aria-hidden />
           </a>
-          <button type="button" data-autofocus className="touch-icon inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-zinc-300 hover:bg-white/[0.08]" onClick={onClose} aria-label="닫기">
+          <button type="button" data-autofocus className="touch-icon inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-fg-secondary hover:bg-overlay/[0.08]" onClick={onClose} aria-label="닫기">
             <X className="h-5 w-5" aria-hidden />
           </button>
         </div>
         <div className="relative flex min-h-0 flex-1 items-center justify-center">
           <img src={cur.url} alt={cur.name} className="max-h-[80dvh] max-w-full rounded-lg object-contain" />
           {n > 1 && <>
-            <button type="button" className="touch-icon absolute inline-flex h-11 w-11 items-center justify-center left-1 top-1/2 -translate-y-1/2 rounded-full bg-black/55 text-zinc-100 hover:bg-black/75" onClick={() => onIndex((index - 1 + n) % n)} aria-label="이전 사진">
+            <button type="button" className="touch-icon absolute inline-flex h-11 w-11 items-center justify-center left-1 top-1/2 -translate-y-1/2 rounded-full bg-scrim/55 text-fg-strong hover:bg-scrim/75" onClick={() => onIndex((index - 1 + n) % n)} aria-label="이전 사진">
               <ChevronLeft className="h-5 w-5" aria-hidden />
             </button>
-            <button type="button" className="touch-icon absolute inline-flex h-11 w-11 items-center justify-center right-1 top-1/2 -translate-y-1/2 rounded-full bg-black/55 text-zinc-100 hover:bg-black/75" onClick={() => onIndex((index + 1) % n)} aria-label="다음 사진">
+            <button type="button" className="touch-icon absolute inline-flex h-11 w-11 items-center justify-center right-1 top-1/2 -translate-y-1/2 rounded-full bg-scrim/55 text-fg-strong hover:bg-scrim/75" onClick={() => onIndex((index + 1) % n)} aria-label="다음 사진">
               <ChevronRight className="h-5 w-5" aria-hidden />
             </button>
           </>}

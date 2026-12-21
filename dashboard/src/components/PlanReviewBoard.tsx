@@ -16,7 +16,7 @@ import AiPulseBanner from "./AiPulseBanner";
 import CollabCard from "./CollabCard";
 
 const STATUS_TONE: Record<PlanStageStatus, string> = {
-  todo: "border-line text-zinc-400", active: "border-brand/50 text-brand", blocked: "border-rose-400/50 text-rose-300", done: "border-emerald-400/40 text-emerald-300",
+  todo: "border-line text-fg-muted", active: "border-accent-line/50 text-accent", blocked: "border-danger-icon/50 text-danger", done: "border-ok-icon/40 text-ok",
 };
 const STATUS_LABEL: Record<PlanStageStatus, string> = { todo: "대기", active: "진행", blocked: "막힘", done: "완료" };
 const DISCIPLINES = ["planner", "hw", "fw", "me", "lead"] as const;
@@ -102,22 +102,22 @@ function Comments({ items, onAdd, onResolve, onReact, onSeen, canEdit, placehold
     return (
       <div key={c.id} data-comment-id={c.id} ref={isNew ? (el) => { if (el) observeSeen(el, c.id, onSeen); } : undefined}
         className={`space-y-1 rounded-lg px-2.5 py-2 text-sm transition-colors ${isReply ? "ml-6" : ""} ${
-          isLeadMsg ? "border-l-2 border-indigo-300/45 bg-indigo-300/[0.045]"
-            : isAi ? "border-l-2 border-brand/35 bg-brand/[0.03]"
-              : isReply ? "border-l border-white/[0.1] bg-white/[0.015]" : "bg-white/[0.015]"
+          isLeadMsg ? "border-l-2 border-lead-line/45 bg-lead-line/[0.045]"
+            : isAi ? "border-l-2 border-accent-line/35 bg-brand/[0.03]"
+              : isReply ? "border-l border-line bg-overlay/[0.015]" : "bg-overlay/[0.015]"
         } ${c.resolved ? "opacity-60" : ""}`}>
         <div className="flex items-start gap-2">
-          {isReply ? <CornerDownRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden />
-            : <MessageSquare className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${isLeadMsg ? "text-indigo-200/80" : "text-zinc-500"}`} aria-hidden />}
+          {isReply ? <CornerDownRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden />
+            : <MessageSquare className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${isLeadMsg ? "text-lead/80" : "text-fg-subtle"}`} aria-hidden />}
           <div className="min-w-0 flex-1 break-keep">
-            <span className={`font-medium ${isLeadMsg ? "text-indigo-100" : isAi ? "text-brand-ink" : "text-zinc-300"}`}>{isAi ? "AI" : who}</span>
-            {isLeadMsg && <span className="ml-1.5 rounded border border-indigo-300/35 px-1.5 py-px text-meta text-indigo-100/90">팀장</span>}
-            {isNew && <span className="ml-1.5 rounded-full bg-brand/20 px-1.5 py-px text-meta font-semibold text-brand-ink">새 의견</span>}
-            <span className="ml-1.5 text-zinc-200">{c.body}</span>
-            <span className="ml-1.5 text-xs text-zinc-500">{fmtAgo(c.created_at)}{c.resolved ? " · 반영됨" : ""}</span>
+            <span className={`font-medium ${isLeadMsg ? "text-lead" : isAi ? "text-accent" : "text-fg-secondary"}`}>{isAi ? "AI" : who}</span>
+            {isLeadMsg && <span className="ml-1.5 rounded border border-lead-line/35 px-1.5 py-px text-meta text-lead/90">팀장</span>}
+            {isNew && <span className="ml-1.5 rounded-full bg-brand/20 px-1.5 py-px text-meta font-semibold text-accent">새 의견</span>}
+            <span className="ml-1.5 text-fg">{c.body}</span>
+            <span className="ml-1.5 text-xs text-fg-subtle">{fmtAgo(c.created_at)}{c.resolved ? " · 반영됨" : ""}</span>
           </div>
           {canEdit && !isReply && (
-            <button className="shrink-0 text-xs text-zinc-400 hover:text-zinc-100" onClick={() => onResolve(c.id, !c.resolved)}>
+            <button className="shrink-0 text-xs text-fg-muted hover:text-fg-strong" onClick={() => onResolve(c.id, !c.resolved)}>
               {c.resolved ? "다시 열기" : "반영됨 표시"}
             </button>
           )}
@@ -132,14 +132,14 @@ function Comments({ items, onAdd, onResolve, onReact, onSeen, canEdit, placehold
               <button key={em} type="button" onClick={() => onReact(c.id, em)} aria-pressed={mine}
                 title={names ? `${label}: ${names}` : `${label} 표시`}
                 className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 transition-colors ${
-                  mine ? "border-brand/50 bg-brand/15 text-brand-ink" : "border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:border-white/20 hover:text-zinc-200"
+                  mine ? "border-accent-line/50 bg-brand/15 text-accent" : "border-line bg-overlay/[0.02] text-fg-muted hover:border-line-strong hover:text-fg"
                 }`}>
                 <span aria-hidden>{em}</span><span>{list.length > 0 ? `${label} ${list.length}` : label}</span>
               </button>
             );
           })}
           {canEdit && (
-            <button type="button" className="ml-1 text-zinc-400 hover:text-zinc-100"
+            <button type="button" className="ml-1 text-fg-muted hover:text-fg-strong"
               onClick={() => {
                 const open = replyTo?.root === rootId && replyTo.name === (isReply ? who : "");
                 setReplyTo(open ? null : { root: rootId, name: isReply ? who : "" });
@@ -147,10 +147,10 @@ function Comments({ items, onAdd, onResolve, onReact, onSeen, canEdit, placehold
               }}>답글</button>
           )}
           {!isAi && (
-            <span className="ml-auto inline-flex items-center gap-1 text-zinc-500"
+            <span className="ml-auto inline-flex items-center gap-1 text-fg-subtle"
               title={readers.length ? `읽음: ${readers.map((r) => r.name || r.email.split("@")[0]).join(", ")}` : "아직 아무도 읽지 않았습니다"}>
-              {readers.length > 0 ? <><CheckCheck className="h-3.5 w-3.5 text-emerald-300/80" aria-hidden />읽음 {readers.length}</> : <><Check className="h-3.5 w-3.5" aria-hidden />안 읽음</>}
-              {mineMsg && (c.unread_names?.length ?? 0) > 0 && <span className="text-zinc-500">· 아직 {c.unread_names!.slice(0, 3).join(", ")}{c.unread_names!.length > 3 ? ` 외 ${c.unread_names!.length - 3}명` : ""}</span>}
+              {readers.length > 0 ? <><CheckCheck className="h-3.5 w-3.5 text-ok/80" aria-hidden />읽음 {readers.length}</> : <><Check className="h-3.5 w-3.5" aria-hidden />안 읽음</>}
+              {mineMsg && (c.unread_names?.length ?? 0) > 0 && <span className="text-fg-subtle">· 아직 {c.unread_names!.slice(0, 3).join(", ")}{c.unread_names!.length > 3 ? ` 외 ${c.unread_names!.length - 3}명` : ""}</span>}
             </span>
           )}
         </div>
@@ -294,11 +294,11 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
   if (!plan) {
     return (
       <Card title="과제 계획">
-        <div className="space-y-3 px-5 py-6 text-sm text-zinc-300">
+        <div className="space-y-3 px-5 py-6 text-sm text-fg-secondary">
           <p className="break-keep">이 과제는 아직 트랙 단계(개요 → 리서치 → 설계 → 검증 → 보고)로 진행 중입니다. 지금 화면과 진행 기록은 그대로 둡니다.</p>
-          <p className="break-keep text-zinc-400">맞춤 계획으로 전환하면 지금 트랙 진행 상태를 이어 받은 단계가 만들어지고, 팀이 단계 · 담당 · 완료 기준을 고친 뒤 확정합니다.</p>
+          <p className="break-keep text-fg-muted">맞춤 계획으로 전환하면 지금 트랙 진행 상태를 이어 받은 단계가 만들어지고, 팀이 단계 · 담당 · 완료 기준을 고친 뒤 확정합니다.</p>
           {canEdit ? <button className="btn-primary" disabled={converting} onClick={onConvert}>맞춤 계획으로 전환</button>
-            : <p className="text-zinc-400">계획을 만들 권한이 없습니다.</p>}
+            : <p className="text-fg-muted">계획을 만들 권한이 없습니다.</p>}
         </div>
       </Card>
     );
@@ -311,26 +311,26 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
 
   const stageCard = (s: PlanStage, i: number) => (
     <li key={s.stage_id} data-hl={`plan-stage-${s.stage_id}`}
-      className={`rounded-xl border px-4 py-3 ${s.is_current && agreed ? "border-brand/40 bg-brand/[0.04]" : "border-line bg-ink-850"}`}>
+      className={`rounded-xl border px-4 py-3 ${s.is_current && agreed ? "border-accent-line/40 bg-brand/[0.04]" : "border-line bg-surface"}`}>
       {editing === s.stage_id ? (
         <StageForm init={s} people={people} busy={busy} onCancel={() => setEditing("")}
           onSave={(v) => run(() => api.planUpdateStage(projectId, s.stage_id, { ...v, base }), "단계를 고쳤습니다.")} />
       ) : (
         <div className="space-y-2">
           <div className="flex flex-wrap items-start gap-2">
-            <span className="num mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line text-xs text-zinc-300">{s.seq}</span>
+            <span className="num mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line text-xs text-fg-secondary">{s.seq}</span>
             <div className="min-w-0 flex-1">
-              <div className="break-keep font-medium text-zinc-100">{s.title}</div>
-              {s.goal && <div className="mt-0.5 break-keep text-sm text-zinc-400">{s.goal}</div>}
+              <div className="break-keep font-medium text-fg-strong">{s.title}</div>
+              {s.goal && <div className="mt-0.5 break-keep text-sm text-fg-muted">{s.goal}</div>}
             </div>
             <span className={`chip shrink-0 border ${STATUS_TONE[s.status]}`}>{STATUS_LABEL[s.status]}</span>
           </div>
           <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
-            <div className="flex gap-1.5"><dt className="shrink-0 text-zinc-500">산출물</dt><dd className="min-w-0 break-keep text-zinc-300">{s.stage_deliverable || "-"}</dd></div>
-            <div className="flex gap-1.5"><dt className="shrink-0 text-zinc-500">완료 기준</dt><dd className="min-w-0 break-keep text-zinc-300">{s.handoff_criteria || "-"}</dd></div>
-            <div className="flex gap-1.5"><dt className="shrink-0 text-zinc-500">담당</dt><dd className="min-w-0 text-zinc-300">
+            <div className="flex gap-1.5"><dt className="shrink-0 text-fg-subtle">산출물</dt><dd className="min-w-0 break-keep text-fg-secondary">{s.stage_deliverable || "-"}</dd></div>
+            <div className="flex gap-1.5"><dt className="shrink-0 text-fg-subtle">완료 기준</dt><dd className="min-w-0 break-keep text-fg-secondary">{s.handoff_criteria || "-"}</dd></div>
+            <div className="flex gap-1.5"><dt className="shrink-0 text-fg-subtle">담당</dt><dd className="min-w-0 text-fg-secondary">
               {[s.discipline_label || DISCIPLINE_LABEL[s.owner_discipline], s.owner_name || (s.owner_email ? s.owner_email.split("@")[0] : "")].filter(Boolean).join(" · ") || "정하지 않음"}</dd></div>
-            <div className="flex gap-1.5"><dt className="shrink-0 text-zinc-500">마감</dt><dd className="mono text-zinc-300">{s.due_date || "-"}</dd></div>
+            <div className="flex gap-1.5"><dt className="shrink-0 text-fg-subtle">마감</dt><dd className="mono text-fg-secondary">{s.due_date || "-"}</dd></div>
           </dl>
           {canEdit && (
             <div className="flex flex-wrap items-center gap-1.5">
@@ -366,7 +366,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
 
   return (
     <div className="space-y-5">
-      <Card title="과제 계획" right={<span className="text-xs font-normal text-zinc-400">
+      <Card title="과제 계획" right={<span className="text-xs font-normal text-fg-muted">
         v{plan.version} · {plan.status_label}{plan.origin_label ? ` · ${plan.origin_label}` : ""}{locked && plan.locked_at ? ` · ${plan.locked_by_name || plan.locked_by.split("@")[0]} ${fmtAgo(plan.locked_at)} 확정` : ""}</span>}>
         <div className="space-y-3 px-5 py-4">
           {editing === "header" ? (
@@ -390,11 +390,11 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
             </div>
           ) : (
             <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[auto_minmax(0,1fr)]">
-              <dt className="text-zinc-500">최종 산출물</dt>
-              <dd className="break-keep text-zinc-100">{plan.final_deliverable || <span className="text-amber-300">아직 적지 않았습니다 (확정 전에 필요)</span>}
-                <span className="ml-2 text-xs text-zinc-400">{plan.kind_label}</span></dd>
-              <dt className="text-zinc-500">완료 기준</dt><dd className="break-keep text-zinc-300">{plan.definition_of_done || "-"}</dd>
-              {plan.summary && <><dt className="text-zinc-500">흐름</dt><dd className="break-keep text-zinc-400">{plan.summary}</dd></>}
+              <dt className="text-fg-subtle">최종 산출물</dt>
+              <dd className="break-keep text-fg-strong">{plan.final_deliverable || <span className="text-warn">아직 적지 않았습니다 (확정 전에 필요)</span>}
+                <span className="ml-2 text-xs text-fg-muted">{plan.kind_label}</span></dd>
+              <dt className="text-fg-subtle">완료 기준</dt><dd className="break-keep text-fg-secondary">{plan.definition_of_done || "-"}</dd>
+              {plan.summary && <><dt className="text-fg-subtle">흐름</dt><dd className="break-keep text-fg-muted">{plan.summary}</dd></>}
             </dl>
           )}
           <div className="flex flex-wrap items-center gap-2">
@@ -412,8 +412,8 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
             )}
           </div>
           {plan.origin === "preset" && !agreed && (
-            <div className="rounded-lg border border-brand/25 bg-brand/[0.04] px-3 py-2 text-sm text-zinc-300">
-              <p className="break-keep">지금 단계는 <b className="text-zinc-100">트랙 기본 틀</b>입니다. 이 과제의 개요서와 최종 산출물에 맞춘 단계가 필요하면 AI가 초안을 먼저 제안하고, 팀이 의견을 달아 고친 뒤 팀장이 확정합니다.</p>
+            <div className="rounded-lg border border-accent-line/25 bg-brand/[0.04] px-3 py-2 text-sm text-fg-secondary">
+              <p className="break-keep">지금 단계는 <b className="text-fg-strong">트랙 기본 틀</b>입니다. 이 과제의 개요서와 최종 산출물에 맞춘 단계가 필요하면 AI가 초안을 먼저 제안하고, 팀이 의견을 달아 고친 뒤 팀장이 확정합니다.</p>
               {canEdit && !drafting && (
                 <button className="btn-primary mt-2 py-1 text-xs" disabled={busy}
                   onClick={() => { if (!plan.stages.length || window.confirm("지금 단계를 AI 맞춤 초안으로 바꿀까요? 단계에 달린 의견은 그대로 남습니다.")) draft(); }}>
@@ -422,9 +422,9 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
             </div>
           )}
           {plan.origin === "ai" && !agreed && (
-            <p className="break-keep text-xs text-zinc-400">AI가 제안한 초안입니다. 단계마다 의견을 달고 고친 뒤 「프로세스 확정」을 누르면 일정 · 달력에 올라갑니다. 개요서가 바뀌면 AI가 단계 흐름을 다시 맞춥니다.</p>
+            <p className="break-keep text-xs text-fg-muted">AI가 제안한 초안입니다. 단계마다 의견을 달고 고친 뒤 「프로세스 확정」을 누르면 일정 · 달력에 올라갑니다. 개요서가 바뀌면 AI가 단계 흐름을 다시 맞춥니다.</p>
           )}
-          {!locked && agreed && <p className="text-xs text-amber-300">v{plan.version} 개정 협의 중입니다. 진행 기준은 계속 이 계획이며, 다시 확정하면 판본 기록이 남습니다.</p>}
+          {!locked && agreed && <p className="text-xs text-warn">v{plan.version} 개정 협의 중입니다. 진행 기준은 계속 이 계획이며, 다시 확정하면 판본 기록이 남습니다.</p>}
         </div>
       </Card>
 
@@ -437,8 +437,8 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
           />
           {drafting.length > 0 && (
             <Card title="생성 중인 맞춤 단계 미리보기">
-              <ol className="space-y-1.5 px-5 py-4 text-sm text-zinc-300">
-                {drafting.map((s, i) => <li key={i} className="modal-in">{i + 1}. {s.title} <span className="text-zinc-500">· {s.stage_deliverable}</span></li>)}
+              <ol className="space-y-1.5 px-5 py-4 text-sm text-fg-secondary">
+                {drafting.map((s, i) => <li key={i} className="modal-in">{i + 1}. {s.title} <span className="text-fg-subtle">· {s.stage_deliverable}</span></li>)}
               </ol>
             </Card>
           )}
@@ -460,7 +460,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
         </div>
       </Card>
 
-      <Card title="전체 의견 · AI 재정리" right={<span className="text-xs font-normal text-zinc-400">반영 안 된 의견 {openCount}건</span>}>
+      <Card title="전체 의견 · AI 재정리" right={<span className="text-xs font-normal text-fg-muted">반영 안 된 의견 {openCount}건</span>}>
         <div className="space-y-3 px-5 py-4">
           <Comments items={byStage[""] ?? []} canEdit={canEdit} myEmail={myEmail} unread={unread} onSeen={onSeen} placeholder="계획 전체에 대한 의견"
             onResolve={(id, r) => run(() => api.planResolveComment(projectId, id, r))}
@@ -483,18 +483,18 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
                   try { const r = await api.planAiReviseBg(projectId, instruction.trim()); onData(r); setInstruction(""); toast("AI가 계획을 다시 정리하기 시작했습니다. 끝나면 이 화면이 바뀌고 알림이 옵니다.", "info"); }
                   catch (e: any) { toast(e.message, "err"); setRevisingAi(false); }
                 }}><Sparkles className={`h-4 w-4 ${aiRunning ? "motion-safe:animate-spin" : ""}`} />{aiRunning ? "AI가 다시 정리하는 중…" : "AI에게 의견 반영해 계획 재정리"}</button>
-              {locked && <p className="w-full text-xs text-zinc-400">확정된 계획이라 반영하면 v{plan.version + 1} 개정 협의로 열립니다.</p>}
+              {locked && <p className="w-full text-xs text-fg-muted">확정된 계획이라 반영하면 v{plan.version + 1} 개정 협의로 열립니다.</p>}
             </div>
           )}
         </div>
       </Card>
 
       {/* Engine 3.4.0: PM → 팀원 @멘션 협업 요청 & 수락/조율 루프 */}
-      <Card title="@멘션 협조 요청" icon={<AtSign className="h-4 w-4 text-brand" />}
-        right={<span className="text-xs font-normal text-zinc-400">{collabs.length}건 · 합의되면 받은 사람 일정 · 할 일에 등록</span>}>
+      <Card title="@멘션 협조 요청" icon={<AtSign className="h-4 w-4 text-accent-icon" />}
+        right={<span className="text-xs font-normal text-fg-muted">{collabs.length}건 · 합의되면 받은 사람 일정 · 할 일에 등록</span>}>
         <div className="space-y-3 px-5 py-4 text-sm">
           {canEdit && (
-            <div className="grid gap-2 rounded-xl border border-line bg-ink-900/60 p-3 md:grid-cols-[160px_1fr_140px_auto]">
+            <div className="grid gap-2 rounded-xl border border-line bg-surface/60 p-3 md:grid-cols-[160px_1fr_140px_auto]">
               <OwnerSelect value={colWho} people={people} label="협조 받을 팀원" onChange={setColWho} />
               <input className="input h-9 text-sm" value={colTitle} onChange={(e) => setColTitle(e.target.value)}
                 placeholder="부탁할 일 (예: 브러시 헤드 방수 도면 검토)" aria-label="부탁할 일" />
@@ -512,7 +512,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
             </div>
           )}
           {collabs.length === 0 ? (
-            <p className="break-keep text-xs text-zinc-400">아직 협조 요청이 없습니다. PM이 팀원을 골라 할 일과 기한을 보내면, 받은 사람이 수락하거나 기한 · 방식을 조율합니다. 합의되면 받은 사람의 일정과 할 일에 자동으로 올라갑니다.</p>
+            <p className="break-keep text-xs text-fg-muted">아직 협조 요청이 없습니다. PM이 팀원을 골라 할 일과 기한을 보내면, 받은 사람이 수락하거나 기한 · 방식을 조율합니다. 합의되면 받은 사람의 일정과 할 일에 자동으로 올라갑니다.</p>
           ) : (
             <ul className="space-y-2">
               {collabs.map((c) => (
@@ -530,8 +530,8 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
           <ul className="divide-y divide-line px-5 text-sm">
             {plan.revisions.map((r) => (
               <li key={r.version} className="flex items-center gap-3 py-2.5">
-                <span className="num text-zinc-200">v{r.version}</span>
-                <span className="text-zinc-400">{r.locked_by.split("@")[0]} · {fmtAgo(r.locked_at)}</span>
+                <span className="num text-fg">v{r.version}</span>
+                <span className="text-fg-muted">{r.locked_by.split("@")[0]} · {fmtAgo(r.locked_at)}</span>
                 <button className="btn-ghost ml-auto py-1 text-xs"
                   onClick={() => rev?.version === r.version ? setRev(null)
                     : api.planRevision(projectId, r.version).then((x) => setRev({ version: x.version, stages: x.plan.stages })).catch((e) => toast(e.message, "err"))}>
@@ -540,8 +540,8 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
             ))}
           </ul>
           {rev && (
-            <ol className="space-y-1 border-t border-line px-5 py-3 text-sm text-zinc-300">
-              {rev.stages.map((s, i) => <li key={i}>{i + 1}. {s.title} <span className="text-zinc-500">· {s.stage_deliverable || "-"} · {s.due_date || "마감 없음"}</span></li>)}
+            <ol className="space-y-1 border-t border-line px-5 py-3 text-sm text-fg-secondary">
+              {rev.stages.map((s, i) => <li key={i}>{i + 1}. {s.title} <span className="text-fg-subtle">· {s.stage_deliverable || "-"} · {s.due_date || "마감 없음"}</span></li>)}
             </ol>
           )}
         </Card>

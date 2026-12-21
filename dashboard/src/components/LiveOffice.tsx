@@ -19,8 +19,8 @@ type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 type Ev = Pick<ExecEvent, "id" | "agent_id" | "status" | "message" | "created_at" | "project_id">;
 
 export const STATE_MARK: Record<OfficeState, { shape: MarkShape; cls: string }> = {
-  working: { shape: "run", cls: "text-run" }, review: { shape: "run", cls: "text-brand" },
-  research: { shape: "run", cls: "text-[#60A5FA]" }, idle: { shape: "idle", cls: "text-zinc-500" }, error: { shape: "stop", cls: "text-danger" },
+  working: { shape: "run", cls: "text-run" }, review: { shape: "run", cls: "text-accent" },
+  research: { shape: "run", cls: "text-[#60A5FA]" }, idle: { shape: "idle", cls: "text-fg-subtle" }, error: { shape: "stop", cls: "text-danger" },
 };
 const ORDER: OfficeState[] = ["working", "review", "research", "idle", "error"];
 
@@ -285,16 +285,16 @@ function useAwake(ref: RefObject<HTMLElement | null>) {
 
 function AgentLog({ id, events, names, onOpen }: { id: string; events: Ev[]; names: Record<string, string>; onOpen?: (pid: string) => void }) {
   const rows = events.filter((e) => officeAgentOf(e.agent_id) === id).slice(-20).reverse();
-  if (!rows.length) return <div className="px-4 py-6 text-sm text-zinc-400">최근 실행 기록이 없습니다.</div>;
+  if (!rows.length) return <div className="px-4 py-6 text-sm text-fg-muted">최근 실행 기록이 없습니다.</div>;
   return (
     <ul className="divide-y divide-line text-sm">
       {rows.map((e) => (
         <li key={e.id} className="px-4 py-2">
-          <div className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-400">
+          <div className="flex flex-wrap items-center gap-x-2 text-xs text-fg-muted">
             <span className="mono whitespace-nowrap">{hhmmss(e.created_at)}</span><span className="whitespace-nowrap">{e.agent_id} · {e.status}</span>
-            {e.project_id && onOpen && <button className="ml-auto max-w-full truncate text-zinc-300 hover:underline" onClick={() => onOpen(e.project_id)}>{names[e.project_id] || "제목 미정 과제"}</button>}
+            {e.project_id && onOpen && <button className="ml-auto max-w-full truncate text-fg-secondary hover:underline" onClick={() => onOpen(e.project_id)}>{names[e.project_id] || "제목 미정 과제"}</button>}
           </div>
-          <div className="mt-0.5 break-words text-zinc-200">{e.message || "-"}</div>
+          <div className="mt-0.5 break-words text-fg">{e.message || "-"}</div>
         </li>
       ))}
     </ul>
@@ -377,14 +377,14 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
     <div className="flex min-h-[3.4rem] flex-wrap items-center border-b border-line">
       <div className="flex min-w-0 items-center gap-2 px-4 py-2 text-lg font-bold text-fg-strong max-md:w-full max-md:text-base">
         에이전트 라이브 오피스
-        <span className="text-xs font-normal text-zinc-400 max-md:ml-auto">실시간</span>
+        <span className="text-xs font-normal text-fg-muted max-md:ml-auto">실시간</span>
       </div>
       <div className="flex flex-1 items-stretch max-md:w-full max-md:border-t max-md:border-line">
         {ORDER.map((s) => (
           <div key={s} className="flex flex-1 items-center justify-center gap-1.5 border-l border-line px-3 py-2 first:max-md:border-l-0 md:flex-none md:px-4" title={STATE_LABEL[s]}>
             <StatusMark shape={STATE_MARK[s].shape} className={STATE_MARK[s].cls} live={s !== "idle" && s !== "error" && counts[s] > 0} />
-            <span className="text-xs text-zinc-400 max-md:hidden">{STATE_LABEL[s]}</span>
-            <span className={`mono tabular-nums text-base font-semibold ${counts[s] ? (s === "error" ? "text-[#F07A72]" : "text-zinc-100") : "text-zinc-500"}`}
+            <span className="text-xs text-fg-muted max-md:hidden">{STATE_LABEL[s]}</span>
+            <span className={`mono tabular-nums text-base font-semibold ${counts[s] ? (s === "error" ? "text-danger" : "text-fg-strong") : "text-fg-subtle"}`}
               aria-label={`${STATE_LABEL[s]} ${counts[s]}`}>{counts[s]}</span>
           </div>
         ))}
@@ -402,9 +402,9 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
     <>
       <div className="flex min-h-[3rem] items-center gap-2 border-b border-line px-4">
         <StatusMark shape={STATE_MARK[live[sel].state].shape} className={STATE_MARK[live[sel].state].cls} />
-        <span className="font-semibold text-zinc-100">{prefs.agents[sel]?.nickname || selMeta.label}</span>
-        <span className="text-xs text-zinc-400">{selMeta.en} · {STATE_LABEL[live[sel].state]}</span>
-        {!mobile && <button className="touch-icon ml-auto text-zinc-400" onClick={() => setSel("")} aria-label="닫기"><X className="h-4 w-4" /></button>}
+        <span className="font-semibold text-fg-strong">{prefs.agents[sel]?.nickname || selMeta.label}</span>
+        <span className="text-xs text-fg-muted">{selMeta.en} · {STATE_LABEL[live[sel].state]}</span>
+        {!mobile && <button className="touch-icon ml-auto text-fg-muted" onClick={() => setSel("")} aria-label="닫기"><X className="h-4 w-4" /></button>}
       </div>
       <AgentLog id={sel} events={events} names={names} onOpen={onOpen} />
     </>
@@ -424,19 +424,19 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
             const look = lookOf(a, prefs.agents[a.id]);
             return (
               <button key={a.id} role="listitem" onClick={() => setSel(a.id)}
-                className="flex w-[9.5rem] shrink-0 snap-start items-center gap-2 border-r border-line px-3 py-2 text-left active:bg-press">
+                className="flex w-[9.5rem] shrink-0 snap-start items-center gap-2 border-r border-line px-3 py-2 text-left active:bg-surface-press">
                 <svg viewBox="-18 -46 36 50" width={34} height={46} aria-hidden className="shrink-0">
                   <Character meta={a} preset={prefs.preset} {...look} state={l.state} uid={`${scope}-m-${a.id}`} />
                 </svg>
                 <span className="min-w-0">
-                  <span className="flex items-center gap-1 text-sm text-zinc-100"><StatusMark shape={STATE_MARK[l.state].shape} className={STATE_MARK[l.state].cls} />{look.nickname || a.label}</span>
-                  <span className="line-clamp-2 text-xs text-zinc-400">{l.message || STATE_LABEL[l.state]}</span>
+                  <span className="flex items-center gap-1 text-sm text-fg-strong"><StatusMark shape={STATE_MARK[l.state].shape} className={STATE_MARK[l.state].cls} />{look.nickname || a.label}</span>
+                  <span className="line-clamp-2 text-xs text-fg-muted">{l.message || STATE_LABEL[l.state]}</span>
                 </span>
               </button>
             );
           })}
-          <div className="flex shrink-0 items-center gap-2 px-3 py-2 text-sm text-zinc-400" role="listitem">
-            <StatusMark shape="idle" className="text-zinc-500" />{activeAgents.length ? `대기 ${idleN}` : `모든 에이전트 대기 (${idleN})`}
+          <div className="flex shrink-0 items-center gap-2 px-3 py-2 text-sm text-fg-muted" role="listitem">
+            <StatusMark shape="idle" className="text-fg-subtle" />{activeAgents.length ? `대기 ${idleN}` : `모든 에이전트 대기 (${idleN})`}
           </div>
         </div>
       ) : (
@@ -457,12 +457,12 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
                 {OFFICE_AGENTS.map((a) => <Bubble key={a.id} live={live[a.id]} row={bubbleAt[a.id]?.row ?? 0} dx={bubbleAt[a.id]?.dx ?? 0} x={positions[a.id][0]} y={positions[a.id][1]} />)}
               </div>
             </div>
-            <div className="border-t border-line px-4 py-2 text-xs leading-6 text-zinc-400" aria-live="off" aria-label="라이브 피드">
+            <div className="border-t border-line px-4 py-2 text-xs leading-6 text-fg-muted" aria-live="off" aria-label="라이브 피드">
               {feed.length ? feed.map((e) => {
                 const a = OFFICE_AGENTS.find((x) => x.id === officeAgentOf(e.agent_id))!;
                 return (
-                  <div key={e.id} className="truncate"><span className="text-zinc-500">{hhmmss(e.created_at)}</span>{" "}
-                    <button className="text-zinc-200 hover:underline" onClick={() => setSel(a.id)}>[{a.en}]</button> {e.message}</div>
+                  <div key={e.id} className="truncate"><span className="text-fg-subtle">{hhmmss(e.created_at)}</span>{" "}
+                    <button className="text-fg hover:underline" onClick={() => setSel(a.id)}>[{a.en}]</button> {e.message}</div>
                 );
               }) : <div>아직 실행 기록이 없습니다. 과제를 지시하면 캐릭터가 해당 구역으로 이동합니다.</div>}
             </div>

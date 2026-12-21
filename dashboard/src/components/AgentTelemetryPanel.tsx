@@ -4,7 +4,7 @@ import type { AgentRow, AgentTelemetry } from "../api/client";
 import { SkeletonRows } from "./motion";
 import { StatusMark } from "./Glyphs";
 
-const STATE: Record<string, string> = { RUN: "text-[#9BD283]", IDLE: "text-zinc-500", ERR: "text-[#F07A72]" };
+const STATE: Record<string, string> = { RUN: "text-run", IDLE: "text-fg-subtle", ERR: "text-danger" };
 // 1.6.1 (R5): 화면 표시는 한글, 영어 이름은 마우스를 올렸을 때 보조로 보인다
 const STATE_KO: Record<string, string> = { RUN: "실행 중", IDLE: "대기", ERR: "오류" };
 const AGENT_KO: Record<string, string> = {
@@ -34,7 +34,7 @@ function Blocks({ row }: { row: AgentRow }) {
         const level = v === 0 ? 0 : Math.max(0.3, v / max);
         return (
           <div key={i} title={`${n - 1 - i}시간 전 · 이벤트 ${v}${err ? ` · 오류 ${row.errors[i]}` : ""}`}
-            className={`block-cell h-full flex-1 ${err ? "bg-danger" : v ? "bg-zinc-200" : "bg-seg-todo"} ${i === n - 1 && row.state === "RUN" ? "block-now" : ""}`}
+            className={`block-cell h-full flex-1 ${err ? "bg-danger-led" : v ? "bg-fg-strong" : "bg-seg-todo"} ${i === n - 1 && row.state === "RUN" ? "block-now" : ""}`}
             style={{ animationDelay: `${i * 14}ms`, ...(v && !err ? { opacity: level } : {}) }} />
         );
       })}
@@ -49,26 +49,26 @@ export default function AgentTelemetryPanel({ data, onRow }: { data: AgentTeleme
   return (
     <section className="min-w-0">
       <div className="sec-h">
-        AI 분석 작업 현황 <span className="text-sm font-normal text-zinc-400">(최근 {data?.hours ?? 24}h)</span>
-        <span className="num ml-auto text-xs normal-case tracking-normal text-zinc-400">{data ? `실행 중 ${data.running.length}` : ""}</span>
+        AI 분석 작업 현황 <span className="text-sm font-normal text-fg-muted">(최근 {data?.hours ?? 24}h)</span>
+        <span className="num ml-auto text-xs normal-case tracking-normal text-fg-muted">{data ? `실행 중 ${data.running.length}` : ""}</span>
       </div>
       <div className="divide-y divide-line">
         {rows.map((r) => (
-          <button key={r.key} onClick={() => onRow?.(r)} className="block-row drow w-full text-left hover:bg-ink-850"
+          <button key={r.key} onClick={() => onRow?.(r)} className="block-row drow w-full text-left hover:bg-surface"
             title={`${r.label}${r.last_message ? ` · ${r.last_message}` : " · 최근 24시간 실행 없음"}`}
             aria-label={`${AGENT_KO[r.key] ?? r.label} ${STATE_KO[r.state] ?? r.state}`}>
-            <span className={`w-36 shrink-0 truncate ${r.state === "IDLE" ? "text-zinc-400" : "text-zinc-100"}`}>{AGENT_KO[r.key] ?? r.label}</span>
+            <span className={`w-36 shrink-0 truncate ${r.state === "IDLE" ? "text-fg-muted" : "text-fg-strong"}`}>{AGENT_KO[r.key] ?? r.label}</span>
             <Blocks row={r} />
             <span className={`inline-flex w-16 shrink-0 items-center gap-1.5 text-xs ${STATE[r.state]}`}>
               <StatusMark shape={r.state === "RUN" ? "run" : r.state === "ERR" ? "stop" : "idle"} live={r.state === "RUN"} />
               {STATE_KO[r.state] ?? r.state}
             </span>
-            <span className="mono td-num w-16 shrink-0 text-zinc-400">
+            <span className="mono td-num w-16 shrink-0 text-fg-muted">
               {r.state === "RUN" ? elapsed(r.started_at, now) : r.last_at ? `${elapsed(r.last_at, now)}전` : "-"}
             </span>
           </button>
         ))}
-        {!rows.length && (data ? <div className="drow text-zinc-400">표시할 AI 분석 작업이 없습니다.</div>
+        {!rows.length && (data ? <div className="drow text-fg-muted">표시할 AI 분석 작업이 없습니다.</div>
           : <SkeletonRows rows={5} cols={[7, 18, 2.5, 3]} />)}
       </div>
     </section>

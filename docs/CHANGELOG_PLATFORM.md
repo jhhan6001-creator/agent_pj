@@ -1,5 +1,15 @@
 # RD-AX Platform 변경 이력
 
+## 4.12.2 · Claude Code · 밝은 테마 PR-2: 클래스 자동 변환(코드모드)
+
+Engine 4.9.0, Connect 0.12.0 유지. [계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md) 11.2 · 12.3 · 12.4. 어두운 화면은 거의 그대로이고, 상태 글자 몇 곳이 조금 밝아졌다(대비가 오르는 쪽).
+
+- 변환 스크립트 `dashboard/scripts/codemod/light-tokens.mjs`(대응표 `map.json`, 자동 규칙 130 · 쌍 규칙 2 · 수동 81). TypeScript AST의 문자열 조각, `index.css`의 `@apply`, `index.html`의 `<body class>`만 바꾼다. `--dry` · `--write` · `--check`, 보고서 `.codemod-report.json`.
+- 93개 파일 2,555곳의 원시 팔레트 · 임의 hex 클래스를 의미 토큰(`surface` · `fg` · `accent` · 상태 4단 · `lead`)으로 바꿨다. 다시 돌려도 바뀌는 것이 없다(멱등).
+- 수동 목록(12.4 「PR-2에서 손으로 처리」): 사이드바 `bg-sidebar`, 상태 우물 → `*-tint`, 우물 경계 → `*-icon/40`, 팀장 의견 남색 → `lead`, 중립 채움 · 반전 테두리 · 폼 색 · 오류 띠 바탕, 제안 개수 배지와 슬라이드 「변경」 칩.
+- 어두운 상태 글자 최종값: `--c-ok` #5CD3D8 · `--c-warn` #FCD34D · `--c-danger` #FDA4AF. 원래 `text-warn` 12 · `text-danger` 23 · `text-ok` 5곳이 조금 밝아졌다(`scripts/shots/waivers.json`).
+- design-lint 남은 건수 L01 45 · L02 32(그라데이션 · 개인 AI 하늘색 · 출처 보라 등 PR-3 ~ PR-6 몫).
+
 ## 4.12.1 · Claude Code · 밝은 테마 PR-1: 의미 토큰 · 테마 스위치 · 기준 문서 · 검사 도구
 
 Engine 4.9.0, Connect 0.12.0 유지. [ADR 041](adr/041-light-theme-optical-bench.md), [계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md) 11.1. 사용자 화면 변화 없음.

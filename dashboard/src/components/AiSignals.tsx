@@ -86,11 +86,11 @@ function Lane({ glyph, label, color, line, tone = "", hint, onClick }: {
 }) {
   return (
     <button onClick={onClick} disabled={!onClick} title={hint} aria-label={hint ? `${label} · ${line} · ${hint}` : undefined}
-      className="ai-lane flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-ink-850 disabled:hover:bg-transparent">
+      className="ai-lane flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-surface disabled:hover:bg-transparent">
       {glyph}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-xs font-semibold" style={{ color }}>{label}</span>
-        <span className={`block truncate text-xs ${tone || "text-zinc-400"}`}>{line}</span>
+        <span className={`block truncate text-xs ${tone || "text-fg-muted"}`}>{line}</span>
       </span>
     </button>
   );
@@ -114,7 +114,7 @@ export function AiDock({ open, office }: { open: (projectId: string) => void; of
       {p0 && (
         <Lane glyph={<span className="inline-flex items-center gap-1"><PersonalGlyph size={22} state={p0.state} /><ProviderMark provider={p0.provider} size={16} /></span>} color={PERSONAL_COLOR}
           label={`내 AI · ${providerName(p0.provider)}`} line={personalLine(p0)}
-          tone={p0.state === "approval" || p0.state === "queued" ? "text-amber-300" : p0.state === "failed" ? "text-rose-300" : ""}
+          tone={p0.state === "approval" || p0.state === "queued" ? "text-warn" : p0.state === "failed" ? "text-danger" : ""}
           onClick={p0.project_id ? () => open(p0.project_id) : undefined} />
       )}
     </div>
