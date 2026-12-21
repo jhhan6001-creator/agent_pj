@@ -94,3 +94,10 @@ def test_dark_state_text_final_values():
     st = w["pr2StateText"]
     assert (len(st["text-warn"]), len(st["text-danger"]), len(st["text-ok"])) == (12, 23, 5)
     assert all(x.get("reason") for x in w["waivers"])
+
+
+def test_status_pill_tone_survives_codemod():
+    """StatusPill 이 클래스 문자열로 상태 색을 고르던 정규식이 새 이름을 본다(옛 색 이름 판별 금지)."""
+    ui = (DASH / "src" / "components" / "ui.tsx").read_text(encoding="utf-8")
+    assert "/danger-tint/.test(m.cls)" in ui and "/warn-tint/.test(m.cls)" in ui and "/ok-tint/.test(m.cls)" in ui
+    assert "/rose/.test" not in ui and "/emerald/.test" not in ui

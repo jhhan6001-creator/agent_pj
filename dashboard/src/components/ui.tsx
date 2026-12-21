@@ -38,9 +38,10 @@ export const STATUS_META: Record<NodeStatus, { label: string; cls: string }> = {
 
 export function StatusPill({ status }: { status: NodeStatus }) {
   const m = STATUS_META[status] ?? STATUS_META.idle;
-  const tone = /rose/.test(m.cls) ? "text-danger/90" : /amber|orange/.test(m.cls) ? "text-warn/90"
-    : /emerald/.test(m.cls) ? "text-ok/90" : "text-fg-muted";
-  const shape: MarkShape = /rose/.test(m.cls) ? "stop" : /amber|orange/.test(m.cls) ? "warn" : /emerald/.test(m.cls) ? "ok"
+  // 4.12.2: 코드모드가 색 이름을 의미 토큰으로 바꿨으므로 tint 이름으로 판별한다
+  const tone = /danger-tint/.test(m.cls) ? "text-danger/90" : /warn-tint/.test(m.cls) ? "text-warn/90"
+    : /ok-tint/.test(m.cls) ? "text-ok/90" : "text-fg-muted";
+  const shape: MarkShape = /danger-tint/.test(m.cls) ? "stop" : /warn-tint/.test(m.cls) ? "warn" : /ok-tint/.test(m.cls) ? "ok"
     : status === "running" || status === "reviewing" ? "run" : "idle";
   return <span className={`inline-flex items-center gap-1.5 text-xs ${tone}`}><StatusMark shape={shape} />{m.label}</span>;
 }
