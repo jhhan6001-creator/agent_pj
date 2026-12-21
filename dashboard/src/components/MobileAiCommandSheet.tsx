@@ -393,8 +393,8 @@ export default function MobileAiCommandSheet({
               </div>
             )}
 
-            {/* 자동 확장 16px 멀티라인 입력창 */}
-            <div className="relative rounded-2xl border border-line-strong bg-canvas p-3 focus-within:border-accent-line/80 focus-within:ring-1 focus-within:ring-accent-line/40">
+            {/* 자동 확장 16px 멀티라인 입력창 · 4.14.0 10.13 가장자리 빛(light-edge) */}
+            <div className="light-edge relative p-3" data-state={busy ? "responding" : undefined}>
               <textarea
                 ref={textareaRef}
                 value={prompt}

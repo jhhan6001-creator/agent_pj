@@ -27,6 +27,7 @@ import { useVisualViewport } from "../hooks/useVisualViewport";
 import { useAuth } from "../context/AuthContext";
 import { openMobileAiComposer } from "./MobileAiCommandSheet";
 import { markAccepted } from "../lib/aiActivity";
+import { BorderBeam } from "./fx/BorderBeam";
 import { currentProjectView, flashHighlight, onCopilotAsk, onProactiveUpdate, requestProjectTab, VIEW_CHANGE_EVENT } from "../lib/copilotBus";
 import { setTelemetryView, startCopilotTelemetry } from "../lib/copilotTelemetry";
 
@@ -72,6 +73,11 @@ function typingNow(): boolean {
 }
 const PAGES = new Set(["home", "urgent", "calendar", "research", "improve", "models", "projects", "more", "office", "settings"]);
 let seq = 0;
+
+// 4.14.0 10.15 맥락 칩: 지금 보고 있는 화면 · 과제 탭(「Lead with the active property beside the item」)
+const PAGE_LABEL: Record<string, string> = { home: "현황 홈", projects: "과제", urgent: "긴급 · 단기업무", calendar: "일정 및 달력",
+  research: "리서치 · 근거 DB", improve: "지식 · 기준 관리", models: "내 AI 연결", more: "더보기", office: "라이브 오피스", settings: "내 설정", project: "과제" };
+const TAB_LABEL: Record<string, string> = { brief: "개요 · 근거", plan: "과제 계획", spec: "목표 · 입력자료 · 산출물", ecad: "회로도", files: "세부 산출물", flow: "AI 분석 흐름도" };
 
 export default function GlobalCopilot({
   route,
@@ -603,16 +609,13 @@ export default function GlobalCopilot({
       data-state={presence} data-opened-by={openedBy}
       className={`copilot-panel glass-thick pointer-events-auto flex flex-col overflow-hidden border ${panelPos}`}
     >
-      <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand/25 text-accent">
-          <Sparkles className="h-4 w-4" />
+      <div className="flex min-h-[52px] items-center gap-2 border-b border-line px-4 py-2">
+        <Sparkles className="h-[18px] w-[18px] shrink-0 text-accent-icon" aria-hidden />
+        <h2 className="shrink-0 text-t3 text-fg-strong">AX 코파일럿</h2>
+        <span className="chip min-w-0 truncate" data-tone="neutral" title={mobile ? "현재 화면을 보고 답합니다" : "현재 화면을 보고 답합니다 · Ctrl/⌘+K"}>
+          {PAGE_LABEL[routeName] ?? "현재 화면"}{routeName === "project" && viewTab && TAB_LABEL[viewTab] ? ` · ${TAB_LABEL[viewTab]}` : ""}
         </span>
-        <div className="min-w-0 flex-1">
-          <div className="text-xs font-bold text-fg-strong">AX 코파일럿</div>
-          <div className="truncate text-meta text-fg-muted">
-            {mobile ? "현재 화면을 보고 답합니다" : "현재 화면을 보고 답합니다 · Ctrl/⌘+K"}
-          </div>
-        </div>
+        <span className="flex-1" />
         {!mobile && (
           <button type="button" onClick={() => setDocked((v) => !v)} title={isDocked ? "작은 카드로" : "오른쪽에 고정"}
             className="rounded-full p-1 text-fg-muted hover:bg-overlay/[0.06] hover:text-fg-strong" aria-label={isDocked ? "작은 카드로 보기" : "오른쪽 패널로 고정"}>
@@ -743,12 +746,12 @@ export default function GlobalCopilot({
         )}
 
         {msgs.map((m) => m.role === "user" ? (
-          <p key={m.id} className="ml-8 rounded-xl rounded-tr-sm bg-brand/20 px-3 py-2 text-xs leading-relaxed text-fg-strong">{m.text}</p>
+          <p key={m.id} className="ml-8 rounded-xl rounded-br-sm bg-surface-sunken px-3 py-2 text-sm leading-relaxed text-fg-strong">{m.text}</p>
         ) : (
-          <div key={m.id} className="mr-4 space-y-2 rounded-xl rounded-tl-sm border border-line bg-overlay/[0.03] px-3 py-2.5">
+          <div key={m.id} className="mr-2 space-y-2 py-1">
             {m.status && <p className="text-meta text-fg-muted" role="status">{m.status}</p>}
             {(m.text || m.streaming) && (
-              <p className={`whitespace-pre-wrap text-xs leading-relaxed text-fg-strong ${m.streaming ? "copilot-caret" : ""}`}>{m.text}</p>
+              <p className={`whitespace-pre-wrap text-sm leading-relaxed text-fg ${m.streaming ? "copilot-caret" : ""}`}>{m.text}</p>
             )}
             {m.confirms?.map((c, i) => (
               <div key={i} className="rounded-lg border border-warn-icon/40 bg-warn-led/[0.06] px-2.5 py-2">
@@ -764,10 +767,14 @@ export default function GlobalCopilot({
             ))}
             {m.jobs?.map((j) => (
               <button key={j.job_id} type="button" onClick={() => j.project_id && navigate({ route: "project", project_id: j.project_id, tab: "flow" })}
-                className="flex w-full items-center gap-2 rounded-lg border border-accent-line/30 bg-brand/[0.06] px-2.5 py-1.5 text-left text-meta text-fg hover:border-accent-line">
-                <span className="led" data-tone="run" aria-hidden />
-                <span className="min-w-0 flex-1 truncate">백그라운드 작업 · {j.title}</span>
-                <ArrowRight className="h-3.5 w-3.5" />
+                className="card block w-full px-2.5 pb-1 pt-1.5 text-left text-xs text-fg hover:border-line-strong">
+                <span className="flex items-center gap-2">
+                  <span className="led" data-tone="run" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">백그라운드 작업 · {j.title}</span>
+                  <span className="shrink-0 text-accent-strong">열기</span><ArrowRight className="h-3.5 w-3.5" />
+                </span>
+                {/* 4.14.0 10.15: 실행 중 작업 쓸기 선 */}
+                <span className="light-sweep mt-1.5 block" data-source="engine" data-state="run" aria-hidden />
               </button>
             ))}
             {!!m.sources?.length && (
@@ -836,12 +843,15 @@ export default function GlobalCopilot({
         </>}
         {SpeechCtor() && <button className="btn-ghost" onClick={dictate}>{listening ? "듣는 중 · 취소" : "받아쓰기"}</button>}
       </div>
-      <div className="flex items-end gap-1.5 border-t border-line bg-canvas px-3 py-2.5" style={mobile ? { paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" } : undefined}>
+      <div className="border-t border-line px-3 py-2.5" style={mobile ? { paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" } : undefined}>
+      {/* 4.14.0 10.15: 입력은 가장자리 빛(초점), 응답 중에는 data-state="responding" */}
+      <div className="light-edge flex items-end gap-1.5 p-1" data-state={sending ? "responding" : undefined}>
+        {sending && <BorderBeam variant="edge" />}
         <textarea
           ref={inputRef}
           rows={1}
           data-autofocus
-          className={`input max-h-28 flex-1 resize-none rounded-lg bg-overlay/[0.04] px-2.5 py-2 ${mobile ? "min-h-[44px] text-base" : "min-h-[36px] text-xs"}`}
+          className={`max-h-28 flex-1 resize-none bg-transparent px-2 py-2 text-fg-strong outline-none placeholder:text-fg-subtle ${mobile ? "min-h-[44px] text-base" : "min-h-[36px] text-sm"}`}
           value={askText}
           onChange={(e) => setAskText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}
@@ -858,6 +868,7 @@ export default function GlobalCopilot({
             <Send className="h-3.5 w-3.5" />
           </button>
         )}
+      </div>
       </div>
     </div>
   );

@@ -300,7 +300,7 @@ export default function MobileStatusHome({
     <PullToRefresh onRefresh={async () => { await refresh(); loadMs(); loadBriefing(); }}>
       <div className="space-y-5 px-3.5 pb-4 pt-3">
         {/* 요약 카드 · 3지표 + 오늘 먼저 챙길 일 */}
-        <section className="relative overflow-hidden rounded-2xl border border-line bg-surface p-4">
+        <section className="light-studio relative overflow-hidden p-4">
           <div className="space-y-3.5">
             <div className="min-w-0">
               <h1 className="break-keep text-[1.12rem] font-bold leading-snug text-fg-strong">
