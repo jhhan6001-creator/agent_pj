@@ -37,7 +37,7 @@ export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }:
   return (
     <div className={`panel ${mobile ? "p-4" : "p-5"}`} data-desk="jobs" aria-live="polite">
       <div className="mb-2.5 flex items-baseline justify-between gap-2">
-        <h2 className="text-base font-bold text-fg-strong">내 백그라운드 AI 작업함</h2>
+        <h2 className="text-t3 text-fg-strong">내 백그라운드 AI 작업함</h2>
         <span className="text-xs text-fg-muted">{running ? `진행 중 ${running}건` : "진행 중인 작업 없음"}</span>
       </div>
       {shown.length === 0 ? (
@@ -52,7 +52,7 @@ export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }:
                   : j.status === "done" ? <CheckCircle2 className="h-4 w-4 shrink-0 text-ok" aria-label="완료" />
                   : <XCircle className="h-4 w-4 shrink-0 text-danger" aria-label="실패" />}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm text-fg-strong">{j.title}</span>
+                  <span className={`block truncate text-sm ${j.status === "running" ? "text-fg-strong" : "text-fg-muted"}`}>{j.title}</span>
                   <span className="block truncate text-xs text-fg-muted">
                     {JOB_KIND_LABEL[j.kind] ?? "AI 작업"} · {j.status === "running" ? `${since(j.started_at)} 시작` : `${since(j.finished_at)} ${j.status === "done" ? "완료" : "실패"}`}
                     {j.status !== "running" && j.message ? ` · ${j.message}` : ""}
@@ -60,6 +60,8 @@ export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }:
                 </span>
                 {j.project_id && <ChevronRight className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden />}
               </button>
+              {/* 4.14.0 10.1: 실행 중 항목 아래 쓸기 선(엔진 청록 · 내 AI 파랑) */}
+              {j.status === "running" && <div className="light-sweep mb-2" data-source={j.source === "personal" ? "personal" : "engine"} data-state="run" aria-hidden />}
             </li>
           ))}
         </ul>

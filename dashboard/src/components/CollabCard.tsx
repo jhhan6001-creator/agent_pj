@@ -29,8 +29,10 @@ const FORM_META: Record<Exclude<Form, "">, { title: string; date: boolean; place
   comment: { title: "의견 남기기", date: false, placeholder: "진행 상황 · 질문 · 참고 사항", submit: "의견 남기기", needNote: true },
 };
 
-export default function CollabCard({ c, me, isLead = false, isPm = false, showProject = false, onChanged, onOpenProject, toast }: {
+export default function CollabCard({ c, me, isLead = false, isPm = false, showProject = false, row = false, onChanged, onOpenProject, toast }: {
   c: CollabRequest;
+  /** 4.14.0: 패널 안 행(테두리 상자 없음, 데스크 10.1) */
+  row?: boolean;
   /** 내 이메일 (소문자) */
   me: string;
   isLead?: boolean;
@@ -83,7 +85,7 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
   };
 
   return (
-    <li data-hl={`collab-${c.id}`} className={`space-y-1.5 rounded-xl border px-3.5 py-2.5 text-sm ${myTurn ? "border-accent-line/45 bg-brand/[0.04]" : "border-line bg-surface"}`}>
+    <li data-hl={`collab-${c.id}`} className={row ? "space-y-1.5 py-3 text-sm" : `space-y-1.5 rounded-xl border px-3.5 py-2.5 text-sm ${myTurn ? "border-accent-line/45 bg-brand/[0.04]" : "border-line bg-surface"}`}>
       <div className="flex flex-wrap items-center gap-2">
         <span className={`rounded-full border px-2 py-0.5 text-meta font-semibold ${STATUS_TONE[c.status] ?? STATUS_TONE.pending}`}>{c.status_label}</span>
         {showProject && (onOpenProject

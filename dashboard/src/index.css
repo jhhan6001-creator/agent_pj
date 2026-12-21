@@ -111,6 +111,7 @@ p, li, dd { text-wrap: pretty; }
   .chip[data-tone="danger"] { background-color: rgb(var(--c-danger-tint)); color: rgb(var(--c-danger)); border-color: transparent; }
   .chip[data-tone="personal"] { background-color: rgb(var(--c-personal-tint)); color: rgb(var(--c-personal)); border-color: transparent; }
   .chip[data-tone="neutral"] { background-color: rgb(var(--c-surface-sunken)); color: rgb(var(--c-fg-muted)); border-color: transparent; }
+  .chip[data-tone="accent"] { background-color: rgb(var(--c-accent-soft)); color: rgb(var(--c-accent)); border-color: transparent; }
   .chip[data-tone="lead"] { background-color: rgb(var(--c-lead-tint)); color: rgb(var(--c-lead)); border-color: transparent; } /* 4.13.0 「팀장 전용」 칩 */
   .bn-tag { @apply inline-flex max-w-full items-center gap-1.5 truncate rounded-md border border-warn-icon/40 px-1.5 py-0.5 text-xs text-warn; }
   .bn-tag-red { @apply border-danger-icon/40 text-danger; }
