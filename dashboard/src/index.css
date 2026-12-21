@@ -355,6 +355,28 @@ p, li, dd { text-wrap: pretty; }
 /* 고정(도킹) 패널은 #root 여백이 바뀌므로 움직이지 않는다 */
 html[data-copilot-dock] .copilot-panel { transition: none; transform: none; opacity: 1; }
 
+/* 4.13.0 상단 바(9.8): 스크롤 0이면 바탕색, 내용이 밑으로 지나가면 유리 thin + 아래 1px 선(그림자 대신 선). 높이 변화 없음 */
+.topbar { background: rgb(var(--c-canvas)); border-bottom: 1px solid transparent; transition: background-color var(--dur-hover) ease, border-color var(--dur-hover) ease; }
+.topbar[data-scrolled] { background: var(--glass-thin); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)); border-bottom-color: rgb(var(--c-line)); }
+
+/* 4.13.0 빛 장치(7.1). 스튜디오 조명은 한 화면 하나(홈 첫 패널 · 로그인 카드), 가장자리 빛은 AI 지시 입력창, 포인터 광원은 조작 카드 */
+.light-studio { background: var(--light-studio); border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-section); box-shadow: var(--shadow-e1); }
+.light-edge { position: relative; border: 1px solid rgb(var(--c-line-strong)); border-radius: var(--radius-card); background: rgb(var(--c-surface));
+  transition: border-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease; }
+.light-edge:focus-within, .light-edge[data-state="responding"] { border-color: transparent; box-shadow: 0 0 0 4px rgb(var(--c-accent-50)); }
+.light-edge::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px; pointer-events: none; opacity: 0;
+  background: linear-gradient(100deg, rgb(var(--c-accent-600)) 0%, rgb(var(--c-accent-300)) 45%, rgb(var(--c-line-strong)) 70%, rgb(var(--c-accent-600)) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  transition: opacity var(--dur-hover) ease; }
+.light-edge:focus-within::before { opacity: 1; }
+.light-edge[data-state="responding"]::before { opacity: 0; }
+/* 포인터 광원 두 겹: 면(--light-spot-size 원) + 테두리에 맺히는 빛(160px, 1px 테두리 모양 마스크) */
+.spot-light { background: radial-gradient(var(--light-spot-size) circle at var(--mx, 50%) var(--my, 0%), var(--spot-color, var(--light-spot)), transparent 70%); }
+.spot-light::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
+  background: radial-gradient(160px circle at var(--mx, 50%) var(--my, 0%), var(--light-edge), transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+
 /* 4.13.0 M-09 테두리 광선: 화면 밖 · 숨긴 탭에서 멈추고, 모션 감소면 회전 없이 정적 테두리 */
 [data-offscreen] .beam-rotor, html[data-hidden] .beam-rotor { animation-play-state: paused; }
 

@@ -8,6 +8,7 @@ import { useCallback, useState } from "react";
 import { CalendarDays, ChevronLeft, FolderKanban, Home, Menu, MoreHorizontal } from "lucide-react";
 import { api, type Bottleneck, type Project, projectLabel } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { useScrolled } from "../hooks/useScrolled";
 import BottleneckModal from "../components/BottleneckModal";
 import MobileBottomSheet from "../components/MobileBottomSheet";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
@@ -128,11 +129,12 @@ export default function MobileAppShell({ route, go, projects, connected, health,
   const activeTabIdx = Math.max(0, shown.findIndex((x) => x.on));
   const bleed = route.page === "home" || route.page === "projects" || route.page === "more";
   const backToProjects = route.page === "project" || route.page === "urgent";
+  const scrolled = useScrolled();
 
   return (
     <div className="min-h-app bg-canvas text-fg">
       {/* 슬림 3요소 헤더: SeoulClock 제거 · 상태 칩 통합으로 제목 가용 폭 극대화 */}
-      <header className="pt-safe sticky top-0 z-30 border-b border-line bg-canvas/90 backdrop-blur-xl">
+      <header data-scrolled={scrolled || undefined} className="topbar pt-safe sticky top-0 z-30">
         <div className="flex min-h-[3.35rem] items-center gap-2 px-2 py-1">
           {backToProjects ? (
             <button className="touch-icon shrink-0 rounded-xl text-fg active:bg-overlay/[0.08]"
