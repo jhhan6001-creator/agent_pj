@@ -1,5 +1,14 @@
 # RD-AX Platform 변경 이력
 
+## 4.12.1 · Claude Code · 밝은 테마 PR-1: 의미 토큰 · 테마 스위치 · 기준 문서 · 검사 도구
+
+Engine 4.9.0, Connect 0.12.0 유지. [ADR 041](adr/041-light-theme-optical-bench.md), [계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md) 11.1. 사용자 화면 변화 없음.
+
+- 색 값의 원본을 `design-tokens.css`의 테마 변수(`--c-*`, 어두운 · 밝은 두 블록)로 옮겼다. Tailwind 의미 색(`canvas` · `surface` · `fg` · `accent` · 상태 4단 · `lead`)은 `rgb(var(--c-x) / <alpha-value>)`로 읽는다. 어두운 값은 지금 화면과 같다.
+- `<html data-theme>`을 그리기 전에 정하는 스크립트(`?theme=light|dark`, `rdax.theme`), `lib/theme.ts`(`applyTheme` · `useTheme`). 기본은 어두운 판.
+- 디자인 기준 `dashboard/DESIGN.md` · `PRODUCT.md`, impeccable 프로젝트 설정(텔레메트리 끔, `dist/**` 제외).
+- 검사 도구(보고만): `npm run lint:design`(L01 ~ L17), `lint:impeccable`(판 고정 래퍼), 캡처 리그 `shots` · `shots:diff` · `shots:impeccable`, axe.
+
 ## 4.12.0 · AI 3종 연결, 검증 근거, 수정본 비교
 
 - 내 AI 연결에 Gemini 로고와 연결 상태를 추가했다.

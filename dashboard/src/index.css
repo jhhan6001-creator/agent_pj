@@ -11,7 +11,7 @@
 html { font-size: 15px; }
 html[data-font="large"] { font-size: 17px; }
 html, body, #root { height: 100%; }
-body { font-family: theme("fontFamily.sans"); background: theme("colors.ink.950"); color: theme("colors.zinc.200"); font-size: 1rem; line-height: theme("lineHeight.reading"); letter-spacing: theme("letterSpacing.reading"); font-feature-settings: "tnum" 0;
+body { font-family: theme("fontFamily.sans"); background: rgb(var(--c-canvas)); color: rgb(var(--c-fg)); font-size: 1rem; line-height: theme("lineHeight.reading"); letter-spacing: theme("letterSpacing.reading"); font-feature-settings: "tnum" 0;
   /* 1.14.0 한글은 어절 단위로 줄바꿈하고, 칸을 넘는 긴 URL · 식별자만 강제로 끊는다 */
   word-break: keep-all; overflow-wrap: anywhere; }
 html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
@@ -30,7 +30,7 @@ p, li, dd { text-wrap: pretty; }
   /* 안쪽 카드: 바깥 16 - 안쪽 여백 4 = 12 → 겹친 모서리가 같은 중심을 갖는다 */
   .tile { @apply min-w-0 rounded-xl border bg-ink-800/60 p-4; border-color: var(--border-subtle); box-shadow: var(--edge-highlight); }
   .tile-link { transition: transform var(--dur-tap) var(--ease-tap), border-color var(--dur-state) var(--ease-state), background-color var(--dur-state) var(--ease-state); }
-  .tile-link:hover { transform: translateY(-2px); border-color: rgb(1 178 186 / 0.35); background-color: theme("colors.ink.800"); }
+  .tile-link:hover { transform: translateY(-2px); border-color: rgb(1 178 186 / 0.35); background-color: rgb(var(--c-surface-subtle)); }
   .tile-link:active { transform: scale(0.985); }
   .card-h, .sec-h, .page-t, h1, h2, h3 { @apply tracking-heading leading-heading; }
   .btn, .input { @apply shadow-control; }
@@ -40,7 +40,7 @@ p, li, dd { text-wrap: pretty; }
     content: "";
     @apply absolute top-6 h-2 w-2 rounded-full bg-brand;
     left: -0.28rem;
-    box-shadow: 0 0 0 4px theme("colors.ink.850");
+    box-shadow: 0 0 0 4px rgb(var(--c-surface));
   }
   .idea-event > div:first-child { @apply flex-wrap; }
 
@@ -68,7 +68,7 @@ p, li, dd { text-wrap: pretty; }
   .trow { @apply h-[3.8667rem]; }
   /* 버튼 8px · 주 버튼은 Teal 그라데이션(어두운 글자 대비 8:1), 마우스를 올리면 작은 글로우 */
   .btn { @apply inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40; }
-  .btn-primary { @apply btn font-semibold text-[#041416]; background-image: var(--grad-brand); background-color: theme("colors.brand.DEFAULT"); }
+  .btn-primary { @apply btn font-semibold text-[#041416]; background-image: var(--grad-brand); background-color: rgb(var(--c-brand)); }
   .btn-primary:not(:disabled):hover { box-shadow: var(--glow-teal-sm), inset 0 1px 0 rgb(255 255 255 / 0.25); filter: brightness(1.06); }
   .btn-ok { @apply btn bg-zinc-100 text-zinc-900 hover:bg-white; }
   .btn-danger { @apply btn border border-rose-900/70 text-rose-300 hover:bg-rose-950/40; }
@@ -97,7 +97,7 @@ p, li, dd { text-wrap: pretty; }
   .seg-bar { @apply flex gap-1 overflow-x-auto rounded-xl border p-1; scrollbar-width: none; border-color: var(--border-subtle); background-color: rgb(255 255 255 / 0.02); }
   .seg:focus-visible { outline-offset: -2px; }
   .seg-bar::-webkit-scrollbar { display: none; }
-  .seg-pill { position: absolute; inset: 0; z-index: 0; border-radius: 8px; background: linear-gradient(180deg, theme("colors.ink.700"), theme("colors.ink.800"));
+  .seg-pill { position: absolute; inset: 0; z-index: 0; border-radius: 8px; background: linear-gradient(180deg, rgb(var(--c-surface-raised)), rgb(var(--c-surface-subtle)));
     box-shadow: var(--edge-highlight), 0 0 0 1px rgb(1 178 186 / 0.28); }
   /* 페이지 공통 여백(데스크톱 px-7 py-6 · 모바일 px-4 py-4) + 구역 간격 */
   .page-wrap { @apply mx-auto w-full max-w-[1440px] space-y-6 px-7 py-6 max-md:space-y-4 max-md:px-4 max-md:py-4; }
@@ -169,7 +169,7 @@ p, li, dd { text-wrap: pretty; }
 .fc-event-mirror { opacity: 0.7; }
 /* 1.16.0: 다른 달 날짜는 투명도 0.3(대비 1.85:1) 대신 보조 글자색 + 옅은 바탕으로 구분 (대비 5.9:1) */
 .fc .fc-day-other .fc-daygrid-day-top { opacity: 1; }
-.fc .fc-day-other .fc-daygrid-day-number { color: theme("colors.fg.subtle"); }
+.fc .fc-day-other .fc-daygrid-day-number { color: rgb(var(--c-fg-subtle)); }
 .fc .fc-daygrid-day.fc-day-other { background: rgb(0 0 0 / 0.18); }
 /* v0.85: 흐름도 라이브러리 기본 글자(10~12px)도 13px 이상으로 */
 .react-flow__edge-text { font-size: 0.9333rem; }
@@ -269,7 +269,7 @@ p, li, dd { text-wrap: pretty; }
 /* 1.8.0 달력 기간 요약 팝오버 */
 .range-pop { animation: rise var(--t-base) var(--ease-out) both; }
 /* 1.14.0 모달: 떠 있는 패널(그림자 float) · 350ms 등장 */
-.modal-in { animation: pop var(--dur-modal) var(--ease-out) both; box-shadow: theme("boxShadow.float"); }
+.modal-in { animation: pop var(--dur-modal) var(--ease-out) both; box-shadow: var(--shadow-float); }
 
 /* 토스트: 오른쪽 아래에서 올라오고, 사라질 때 오른쪽으로 빠진다 */
 .toast-in { animation: rise var(--t-enter) var(--ease-out) both; }

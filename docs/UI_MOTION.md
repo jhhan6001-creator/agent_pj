@@ -1,5 +1,7 @@
 # 대시보드 모션 기준과 시각화 점검
 
+> 4.12.1부터 색 · 빛 · 글자 기준은 [`dashboard/DESIGN.md`](../dashboard/DESIGN.md), 움직임 세부는 이 문서와 [MOTION_PLANS.md](design/light/MOTION_PLANS.md)를 따른다([ADR 041](adr/041-light-theme-optical-bench.md)).
+
 [공동 개발 기준서](../PROJECT_CONTEXT.md) · [Connect 화면 안](CONNECT_UX_PROPOSAL.md) · [Platform 이력](CHANGELOG_PLATFORM.md)
 
 Platform 1.0.2(Claude Code, 2026-12-13 KST)에서 대시보드에 공통 모션 계층을 넣었다. v0.8 hairline 톤(1px 선, 직각, 모노크롬과 상태색)은 그대로 두고 움직임만 더했다.

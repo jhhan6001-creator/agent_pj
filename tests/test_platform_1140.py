@@ -14,14 +14,19 @@ def read(rel: str) -> str:
 
 def test_semantic_tokens_have_one_source():
     tw = (DASH / "tailwind.config.js").read_text(encoding="utf-8")
-    for name in ("fg:", 'ok: "#01B2BA"', 'run: "#73B956"', 'warn: "#F59E0B"', 'danger: "#E94F45"', '"line-control"', "hoverOnlyWhenSupported"):
+    for name in ("fg:", '"line-control"', "hoverOnlyWhenSupported"):
         assert name in tw
+    # T-01 (4.12.1, ADR 041): 상태 의미 색은 hex 가 아니라 테마 변수(v("…"))로 정의한다
+    for st in ("ok", "run", "warn", "danger", "personal"):
+        m = re.search(rf"\n\s*{st}: \{{([^}}]*)\}}", tw)
+        assert m and f'DEFAULT: v("{st}")' in m.group(1) and "#" not in m.group(1), st
     css = read("styles/design-tokens.css")
     for var in ("--color-bg", "--color-surface", "--color-raised", "--color-border-control", "--color-focus", "--chart-baseline",
                 "--dur-fast", "--dur-menu-in", "--dur-panel-in"):
         assert var in css
-    # 색 원본은 tailwind 한 곳: CSS 의미 토큰은 theme() 로 읽는다
-    assert 'theme("colors.danger")' in css
+    # T-02 (4.12.1): 색 원본은 design-tokens.css 의 --c-* 한 곳. 옛 이름은 rgb(var(--c-…)) 로 읽고 theme() 는 쓰지 않는다
+    assert "--color-danger: rgb(var(--c-danger))" in css
+    assert 'theme("colors.' not in css
 
 
 def test_low_contrast_text_and_thin_focus_ring_are_gone():

@@ -1,0 +1,871 @@
+<!doctype html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>RD-AX 밝은 테마 기준표</title>
+<!-- 글꼴: Pretendard 1.3.9 (OFL). 오프라인이면 시스템 한글 글꼴로 대체된다 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>/* docs/design/light/theme-tokens.css (옛 이름 블록 제외) */
+/* RD-AX 테마 토큰 원본안 (Optical Bench, 2026-12-20 계획안 5장)
+ *
+ * 참조용 파일이다. PR-1에서 dashboard/src/styles/design-tokens.css 를 이 구조로 바꾼다.
+ * - `--c-*` 는 공백으로 구분한 sRGB 채널 값이다. Tailwind 는 rgb(var(--c-x) / <alpha-value>) 로 읽는다.
+ * - 두 블록의 `--c-*` 이름 집합은 같아야 한다(test_light_pr1_tokens ①).
+ * - 어두운 블록은 지금 화면과 같은 값이다. 단, 「PR-1 임시값」 세 개는 PR-2에서 주석의 값으로 바꾼다(계획안 11.2).
+ * - 대비는 WCAG 2.x 상대 휘도로 계산했다(계획안 17.4). 밝은 판 기준 표면 #FFFFFF · 캔버스 #F5F8FA · 사이드바 #F0F4F7.
+ * - 이 파일에는 키 · 토큰 · 실제 자료가 없다.
+ */
+
+/* ════════════════════════════════════════════════════════════════════════════
+   1. 어두운 테마 (지금 값, PR-7 전까지 기본)
+   ════════════════════════════════════════════════════════════════════════════ */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* 표면과 선 */
+  --c-canvas: 7 9 15;              /* #07090F ink-950 */
+  --c-sidebar: 11 14 23;           /* #0B0E17 ink-900 */
+  --c-surface: 16 20 32;           /* #101420 ink-850 */
+  --c-surface-subtle: 22 27 43;    /* #161B2B ink-800 */
+  --c-surface-sunken: 7 9 15;      /* #07090F */
+  --c-surface-raised: 29 36 56;    /* #1D2438 ink-700 */
+  --c-surface-hover: 22 27 43;     /* #161B2B */
+  --c-surface-press: 26 32 50;     /* #1A2032 */
+  --c-line: 31 37 53;              /* #1F2535 */
+  --c-line-strong: 52 60 80;       /* #343C50 */
+  --c-line-inspect: 42 49 66;      /* #2A3142 */
+  --c-line-control: 107 112 128;   /* #6B7080 */
+  --c-overlay: 255 255 255;        /* bg-overlay/5 = 지금 bg-white/5 */
+  --c-scrim: 0 0 0;
+
+  /* 글자 */
+  --c-fg-strong: 248 250 252;      /* #F8FAFC */
+  --c-fg: 226 232 240;             /* #E2E8F0 */
+  --c-fg-secondary: 203 213 225;   /* #CBD5E1 */
+  --c-fg-muted: 167 177 194;       /* #A7B1C2 */
+  --c-fg-subtle: 140 151 170;      /* #8C97AA */
+  --c-fg-disabled: 91 101 119;     /* #5B6577 */
+  --c-fg-on-accent: 4 20 22;       /* #041416 */
+
+  /* 청록 단계(어두운 판 제안값. 공용 CSS · 차트에서만 숫자 단계를 쓴다) */
+  --c-accent-25: 15 30 41;         /* #0F1E29 */
+  --c-accent-50: 14 42 54;         /* #0E2A36 */
+  --c-accent-100: 15 58 68;        /* #0F3A44 */
+  --c-accent-200: 11 90 99;        /* #0B5A63 */
+  --c-accent-300: 8 126 134;       /* #087E86 */
+  --c-accent-400: 3 154 162;       /* #039AA2 */
+  --c-accent-500: 1 178 186;       /* #01B2BA 브랜드 */
+  --c-accent-600: 44 195 202;      /* #2CC3CA */
+  --c-accent-700: 92 211 216;      /* #5CD3D8 */
+  --c-accent-800: 155 230 234;     /* #9BE6EA */
+  --c-accent-900: 207 244 246;     /* #CFF4F6 */
+
+  /* 청록 역할 */
+  --c-accent: 124 234 239;         /* #7CEAEF 지금 brand-ink */
+  --c-accent-strong: 207 244 246;  /* #CFF4F6 */
+  --c-accent-icon: 1 178 186;
+  --c-accent-line: 1 178 186;
+  --c-accent-solid: 1 178 186;
+  --c-accent-solid-hover: 44 195 202; /* #2CC3CA */
+  --c-accent-soft: 14 42 54;       /* #0E2A36 */
+  --c-accent-softer: 15 30 41;     /* #0F1E29 */
+  --c-accent-led: 1 178 186;
+  --c-brand: 1 178 186;
+  --c-focus: 1 178 186;
+  --c-spot: 1 178 186;
+
+  /* 상태: 글자 · 아이콘 · LED · 옅은 바탕 */
+  --c-ok: 1 178 186;               /* PR-1 임시값(지금 text-ok). PR-2에서 92 211 216 (#5CD3D8) */
+  --c-ok-icon: 1 178 186;
+  --c-ok-led: 1 178 186;
+  --c-ok-tint: 14 42 54;           /* #0E2A36 */
+  --c-run: 115 185 86;             /* #73B956 */
+  --c-run-icon: 115 185 86;
+  --c-run-led: 115 185 86;
+  --c-run-tint: 26 37 37;          /* #1A2525 ≈ run 10% on surface */
+  --c-warn: 245 158 11;            /* PR-1 임시값(지금 text-warn). PR-2에서 252 211 77 (#FCD34D) */
+  --c-warn-icon: 245 158 11;       /* #F59E0B */
+  --c-warn-led: 245 158 11;
+  --c-warn-tint: 39 34 30;         /* #27221E ≈ amber 10% on surface */
+  --c-danger: 233 79 69;           /* PR-1 임시값(지금 text-danger). PR-2에서 253 164 175 (#FDA4AF) */
+  --c-danger-icon: 233 79 69;      /* #E94F45 */
+  --c-danger-led: 233 79 69;
+  --c-danger-tint: 38 26 36;       /* #261A24 ≈ coral 10% on surface */
+  --c-personal: 167 139 250;       /* #A78BFA (어두운 판은 지금 보라 유지, PR-8에서 판 자체를 지움) */
+  --c-personal-icon: 167 139 250;
+  --c-personal-led: 167 139 250;
+  --c-personal-tint: 31 32 54;     /* #1F2036 */
+  --c-lead: 224 231 255;           /* #E0E7FF */
+  --c-lead-line: 165 180 252;      /* #A5B4FC */
+  --c-lead-tint: 23 27 42;         /* #171B2A */
+
+  /* 바뀐 값 강조(M-09) */
+  --c-changed-ink: 248 250 252;
+  --c-changed-bg: 14 42 54;
+
+  /* 차트 */
+  --chart-1: #338CED;
+  --chart-2: #E76624;
+  --chart-3: #00A888;
+  --chart-team: #01B2BA;
+  --chart-personal: #A78BFA;
+  --chart-4cat-1: #01B2BA;
+  --chart-4cat-2: #A78BFA;
+  --chart-4cat-3: #F59E0B;
+  --chart-4cat-4: #73B956;
+  --chart-grid: #1F2535;
+  --chart-axis: #343C50;
+  --chart-baseline: #343C50;       /* 지금 line.strong */
+  --chart-tick: #A7B1C2;
+
+  /* 높이: 지금 rdax-theme.json boxShadow 값 그대로 */
+  --shadow-e1: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 24px -8px rgb(0 0 0 / 0.45);
+  --shadow-e2: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 24px -8px rgb(0 0 0 / 0.45);
+  --shadow-e3: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 24px 64px -12px rgb(0 0 0 / 0.72), 0 0 0 1px rgb(255 255 255 / 0.06);
+  --shadow-e4: 0 24px 64px -12px rgb(0 0 0 / 0.72), 0 0 0 1px rgb(255 255 255 / 0.10);
+  --shadow-raised-pill: inset 0 1px 0 rgb(255 255 255 / 0.07);
+  --shadow-inset: none;
+  --shadow-surface: var(--shadow-e1);
+  --shadow-control: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-float: var(--shadow-e3);
+
+  /* 재질 */
+  --glass-thin: rgb(16 20 32 / 0.72);
+  --glass-thick: rgb(16 20 32 / 0.86);
+  --glass-edge: inset 0 1px 0 0 rgb(255 255 255 / 0.07);
+
+  /* 빛 장치(어두운 판은 지금 모양) */
+  --spot-a: 0.14;
+  --light-spot: rgb(1 178 186 / 0.14);
+  --light-edge: rgb(1 178 186 / 0.45);
+  --light-led-halo: 0 0 0 3px rgb(1 178 186 / 0.22);
+  --light-studio: radial-gradient(80% 120% at 12% 0%, rgb(1 178 186 / 0.14) 0%, rgb(33 21 84 / 0.16) 45%, rgb(16 20 32 / 0) 100%);
+
+  /* 빈 화면 그림 */
+  --illust-color: #8C97AA;
+  --illust-accent: #01B2BA;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   2. 밝은 테마 (PR-3에서 light.css 로 켜고, PR-7에서 기본)
+   ════════════════════════════════════════════════════════════════════════════ */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  /* 표면과 선: 차가운 슬레이트 H≈250 (크림 · 베이지 금지) */
+  --c-canvas: 245 248 250;         /* #F5F8FA */
+  --c-sidebar: 240 244 247;        /* #F0F4F7 */
+  --c-surface: 255 255 255;        /* #FFFFFF */
+  --c-surface-subtle: 242 245 248; /* #F2F5F8 */
+  --c-surface-sunken: 239 242 246; /* #EFF2F6 */
+  --c-surface-raised: 255 255 255; /* #FFFFFF + shadow-raised-pill */
+  --c-surface-hover: 235 239 243;  /* #EBEFF3 */
+  --c-surface-press: 226 231 235;  /* #E2E7EB */
+  --c-line: 224 229 234;           /* #E0E5EA 1.27:1 장식 */
+  --c-line-strong: 210 216 223;    /* #D2D8DF 1.44:1 */
+  --c-line-inspect: 203 210 217;   /* #CBD2D9 */
+  --c-line-control: 132 141 151;   /* #848D97 3.37 / 3.16 (WCAG 1.4.11) */
+  --c-overlay: 17 25 34;           /* 잉크색 막 */
+  --c-scrim: 17 25 34;             /* 모달 뒤 28% + blur 2px */
+
+  /* 글자: 한 가지 근흑 잉크 */
+  --c-fg-strong: 17 25 34;         /* #111922 17.71 / 16.60 */
+  --c-fg: 38 46 57;                /* #262E39 13.70 */
+  --c-fg-secondary: 59 67 78;      /* #3B434E 10.01 */
+  --c-fg-muted: 92 100 111;        /* #5C646F 5.99 / 5.61 / 5.41 */
+  --c-fg-subtle: 100 109 120;      /* #646D78 5.25 / 4.92 / 4.75 (13px 이상) */
+  --c-fg-disabled: 159 165 173;    /* #9FA5AD 비활성 예외 */
+  --c-fg-on-accent: 255 255 255;
+
+  /* 청록 단계 */
+  --c-accent-25: 242 251 252;      /* #F2FBFC */
+  --c-accent-50: 229 248 249;      /* #E5F8F9 */
+  --c-accent-100: 205 242 244;     /* #CDF2F4 */
+  --c-accent-200: 163 233 238;     /* #A3E9EE */
+  --c-accent-300: 114 215 221;     /* #72D7DD */
+  --c-accent-400: 70 198 206;      /* #46C6CE */
+  --c-accent-500: 1 178 186;       /* #01B2BA 빛 전용(글자 · 정보 경계 금지, 2.60:1) */
+  --c-accent-600: 12 149 156;      /* #0C959C 3.62 / 3.40 */
+  --c-accent-700: 9 124 130;       /* #097C82 4.98 */
+  --c-accent-800: 4 102 107;       /* #04666B 6.74 */
+  --c-accent-900: 7 73 77;         /* #07494D */
+
+  /* 청록 역할 */
+  --c-accent: 9 124 130;           /* 700 */
+  --c-accent-strong: 4 102 107;    /* 800 */
+  --c-accent-icon: 12 149 156;     /* 600 */
+  --c-accent-line: 12 149 156;     /* 600 */
+  --c-accent-solid: 9 124 130;     /* 700, 흰 글자 4.98 */
+  --c-accent-solid-hover: 4 102 107;
+  --c-accent-soft: 229 248 249;    /* 50 */
+  --c-accent-softer: 242 251 252;  /* 25 */
+  --c-accent-led: 1 178 186;       /* 500 */
+  --c-brand: 1 178 186;
+  --c-focus: 12 149 156;
+  --c-spot: 1 178 186;
+
+  /* 상태 */
+  --c-ok: 9 124 130;               /* #097C82 4.98 */
+  --c-ok-icon: 12 149 156;         /* #0C959C */
+  --c-ok-led: 1 178 186;           /* #01B2BA */
+  --c-ok-tint: 229 248 249;        /* #E5F8F9 */
+  --c-run: 65 116 41;              /* #417429 5.59 / 5.17 */
+  --c-run-icon: 85 147 56;         /* #559338 3.74 */
+  --c-run-led: 116 185 85;         /* #74B955 */
+  --c-run-tint: 236 250 231;       /* #ECFAE7 */
+  --c-warn: 126 79 2;              /* #7E4F02 6.99 / 6.49 */
+  --c-warn-icon: 187 119 4;        /* #BB7704 3.65 (모든 표면 3.25 이상) */
+  --c-warn-led: 245 158 10;        /* #F59E0A */
+  --c-warn-tint: 255 245 234;      /* #FFF5EA */
+  --c-danger: 175 48 42;           /* #AF302A 6.40 / 5.86 */
+  --c-danger-icon: 208 61 53;      /* #D03D35 4.77 */
+  --c-danger-led: 233 79 69;       /* #E94F45 */
+  --c-danger-tint: 255 242 240;    /* #FFF2F0 */
+  --c-personal: 38 91 197;         /* #265BC5 6.20 / 5.72 (보라 대신 파랑) */
+  --c-personal-icon: 68 123 228;   /* #447BE4 4.04 */
+  --c-personal-led: 68 123 228;
+  --c-personal-tint: 241 246 254;  /* #F1F6FE */
+  --c-lead: 33 21 84;              /* #211554 EASYTEM 남색 16.15 / 14.44 */
+  --c-lead-line: 201 196 224;      /* #C9C4E0 */
+  --c-lead-tint: 243 241 250;      /* #F3F1FA */
+
+  --c-changed-ink: 4 102 107;      /* accent-strong */
+  --c-changed-bg: 229 248 249;     /* accent-50 */
+
+  /* 차트(dataviz 검증기, 흰 바탕) */
+  --chart-1: #257DE0;
+  --chart-2: #F47230;              /* 2.88:1 → 범례 · 직접 표기 · 표로 보기 필수 */
+  --chart-3: #00B894;              /* 2.54:1 → 같음 */
+  --chart-team: #0C959C;
+  --chart-personal: #265BC5;
+  --chart-4cat-1: #0C959C;
+  --chart-4cat-2: #F47230;
+  --chart-4cat-3: #257DE0;
+  --chart-4cat-4: #F2A600;
+  --chart-grid: #EBEFF3;
+  --chart-axis: #D2D8DF;
+  --chart-baseline: #848D97;
+  --chart-tick: #646D78;
+
+  /* 높이: 빛은 위에서. 그림자는 잉크색, 휴식 상태는 좁게 */
+  --shadow-e1: 0 1px 2px 0 rgb(17 25 34 / 0.05);
+  --shadow-e2: 0 1px 2px 0 rgb(17 25 34 / 0.06), 0 4px 12px -4px rgb(17 25 34 / 0.10);
+  --shadow-e3: 0 0 0 1px rgb(17 25 34 / 0.06), 0 2px 4px -1px rgb(17 25 34 / 0.06), 0 12px 28px -6px rgb(17 25 34 / 0.16);
+  --shadow-e4: 0 0 0 1px rgb(17 25 34 / 0.06), 0 4px 8px -2px rgb(17 25 34 / 0.08), 0 28px 56px -12px rgb(17 25 34 / 0.28);
+  --shadow-raised-pill: 0 1px 2px 0 rgb(17 25 34 / 0.08), 0 0 0 1px rgb(17 25 34 / 0.04);
+  --shadow-inset: inset 0 1px 2px 0 rgb(17 25 34 / 0.06);
+  --shadow-surface: var(--shadow-e1);  /* 옛 boxShadow.surface */
+  --shadow-control: var(--shadow-e1);  /* 옛 boxShadow.control */
+  --shadow-float: var(--shadow-e3);    /* 옛 boxShadow.float */
+
+  /* 재질: 떠 있는 층만 확산판 유리 */
+  --glass-thin: rgb(255 255 255 / 0.72);
+  --glass-thick: rgb(255 255 255 / 0.86);
+  --glass-edge: inset 0 1px 0 0 rgb(255 255 255 / 0.70);
+
+  /* 빛 장치(7장): 쉬는 곳에는 빛이 없다 */
+  --spot-a: 0.075;
+  --light-spot: rgb(1 178 186 / 0.075);
+  --light-edge: rgb(12 149 156 / 0.55);
+  --light-led-halo: 0 0 0 3px rgb(205 242 244);
+  --light-studio:
+    radial-gradient(62% 70% at 14% -6%, rgb(205 242 244 / 0.85) 0%, rgb(229 248 249 / 0.45) 36%, rgb(255 255 255 / 0) 72%),
+    radial-gradient(46% 52% at 92% 6%, rgb(241 246 254 / 0.9) 0%, rgb(255 255 255 / 0) 70%),
+    linear-gradient(180deg, #FFFFFF 0%, #FBFCFD 100%);
+
+  --illust-color: #646D78;
+  --illust-accent: #0C959C;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   3. 두 테마 공통
+   ════════════════════════════════════════════════════════════════════════════ */
+:root {
+  --glass-blur: 20px;
+  --glass-blur-thick: 28px;
+  --glass-saturate: 180%;
+  --light-spot-size: 240px;
+  --light-sweep: linear-gradient(90deg, rgb(1 178 186 / 0) 0%, rgb(1 178 186 / 0.95) 50%, rgb(1 178 186 / 0) 100%);
+
+  --radius-section: 16px;
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --radius-chip: 6px;
+
+  --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --illust-width: 160px;
+  --illust-height: 120px;
+  --illust-stroke: 1.5px;
+}
+
+/* 움직임(8장) — PR-4(M-05)에서 넣는다. PR-1에서는 지금 모션 변수를 그대로 둔다. */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-enter: var(--ease-out);
+  --dur-press: 160ms;
+  --dur-hover: 150ms;
+  --dur-fast: 150ms;
+  --dur-tooltip: 150ms;
+  --dur-menu-in: 180ms;
+  --dur-menu-out: 120ms;
+  --dur-popover-in: 200ms;
+  --dur-popover-out: 140ms;
+  --dur-tab: 200ms;
+  --dur-panel-in: 260ms;
+  --dur-panel-out: 200ms;
+  --dur-modal-in: 250ms;
+  --dur-modal-out: 180ms;
+  --dur-sheet: 500ms;
+  --dur-toast-in: 400ms;
+  --dur-toast-out: 200ms;
+  --dur-changed: 900ms;
+  --move-menu: 4px;
+  --move-panel: 16px;
+}
+
+/* 접근성 설정 */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme="light"] { --glass-thin: rgb(255 255 255); --glass-thick: rgb(255 255 255); }
+  :root { --glass-blur: 0px; --glass-blur-thick: 0px; }
+}
+@media (prefers-contrast: more) {
+  :root[data-theme="light"] { --c-line: 203 210 217; --c-fg-muted: 59 67 78; --c-fg-subtle: 92 100 111; --c-line-control: 100 109 120; }
+}
+
+</style>
+<style>/* docs/design/light/components.reference.css */
+/* RD-AX 밝은 테마 컴포넌트 기준 CSS (계획안 9장 · 부록)
+ * 시안 HTML 이 쓰는 클래스다. 구현에서는 index.css 의 @layer components 와 Tailwind 유틸리티로 옮긴다.
+ * 색은 theme-tokens.css 의 변수만 쓴다. 숫자 단계(accent-100 등)는 공용 CSS 에서만 쓴다(계획안 5.3).
+ */
+*, *::before, *::after { box-sizing: border-box; }
+html { font-size: 15px; -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: "Pretendard Variable", Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+  font-size: 1rem; line-height: 1.65; color: rgb(var(--c-fg)); background: rgb(var(--c-canvas));
+  word-break: keep-all; overflow-wrap: anywhere;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
+::selection { background: rgb(var(--c-accent-100)); color: rgb(var(--c-fg-strong)); }
+.num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+.mono { font-family: "JetBrains Mono Variable", "JetBrains Mono", Consolas, monospace; font-size: 0.9333rem; }
+svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+svg.i.s16 { width: 16px; height: 16px; }
+svg.i.s20 { width: 20px; height: 20px; }
+
+/* ── 글자 위계: 13 / 15 / 17 / 20 / 24 / 30 (비율 ≈1.18) ─────────────────────── */
+.t1 { font-size: 1.6rem; line-height: 1.35; font-weight: 700; letter-spacing: -0.01em; color: rgb(var(--c-fg-strong)); margin: 0; text-wrap: balance; }
+.t2 { font-size: 1.3333rem; line-height: 1.4; font-weight: 650; letter-spacing: -0.005em; color: rgb(var(--c-fg-strong)); margin: 0; text-wrap: balance; }
+.t3 { font-size: 1.1333rem; line-height: 1.45; font-weight: 600; color: rgb(var(--c-fg-strong)); margin: 0; }
+.t4 { font-size: 1rem; line-height: 1.65; }
+.t5 { font-size: 0.8667rem; line-height: 1.5; font-weight: 500; color: rgb(var(--c-fg-subtle)); }
+.kpi { font-size: 2rem; line-height: 1.1; font-weight: 650; color: rgb(var(--c-fg-strong)); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.muted { color: rgb(var(--c-fg-muted)); }
+.subtle { color: rgb(var(--c-fg-subtle)); }
+.strong { color: rgb(var(--c-fg-strong)); }
+
+/* ── 표면 ─────────────────────────────────────────────────────────────────── */
+.panel { background: rgb(var(--c-surface)); border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-section); box-shadow: var(--shadow-e1); }
+.card { background: rgb(var(--c-surface)); border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-card); box-shadow: var(--shadow-e1); }
+.well { background: rgb(var(--c-surface-sunken)); border-radius: var(--radius-card); }
+.hair { height: 1px; background: rgb(var(--c-line)); border: 0; margin: 0; }
+
+/* ── 단추: 한 화면에 채운 주 단추 하나. 그라데이션·글로우·그림자 없음 ─────────────── */
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px 0 12px; border-radius: var(--radius-control);
+  font: inherit; font-size: 0.9333rem; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; border: 1px solid transparent;
+  transition: background-color var(--dur-hover) ease, border-color var(--dur-hover) ease, color var(--dur-hover) ease, transform var(--dur-press) var(--ease-out); }
+.btn:active { transform: scale(0.97); }
+.btn-primary { background: rgb(var(--c-accent-solid)); color: rgb(var(--c-fg-on-accent)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14); }
+.btn-primary:hover, .btn-primary.is-hover { background: rgb(var(--c-accent-solid-hover)); }
+.btn-secondary { background: rgb(var(--c-surface)); color: rgb(var(--c-fg)); border-color: rgb(var(--c-line-strong)); }
+.btn-secondary:hover, .btn-secondary.is-hover { background: rgb(var(--c-surface-subtle)); border-color: rgb(var(--c-line-inspect)); }
+.btn-quiet { background: transparent; color: rgb(var(--c-fg-muted)); padding: 0 10px; }
+.btn-quiet:hover, .btn-quiet.is-hover { background: rgb(var(--c-surface-hover)); color: rgb(var(--c-fg)); }
+.btn-danger { background: rgb(var(--c-surface)); color: rgb(var(--c-danger)); border-color: rgb(var(--c-danger-icon) / 0.45); }
+.btn[disabled], .btn.is-disabled { background: rgb(var(--c-surface-sunken)); color: rgb(var(--c-fg-disabled)); border-color: transparent; box-shadow: none; cursor: not-allowed; }
+.btn.sm { height: 30px; padding: 0 10px; font-size: 0.8667rem; }
+.focus-demo { outline: 2px solid rgb(var(--c-focus)); outline-offset: 2px; }
+
+/* ── 입력 ──────────────────────────────────────────────────────────────────── */
+.input { width: 100%; height: 38px; padding: 0 12px; border-radius: var(--radius-control); background: rgb(var(--c-surface));
+  border: 1px solid rgb(var(--c-line-control)); color: rgb(var(--c-fg)); font: inherit; font-size: 0.9333rem; }
+.input::placeholder { color: rgb(var(--c-fg-subtle)); }
+.input.is-focus { border-color: rgb(var(--c-accent-700)); box-shadow: 0 0 0 3px rgb(var(--c-accent-100)); outline: none; }
+.input.is-error { border-color: rgb(var(--c-danger-icon)); box-shadow: 0 0 0 3px rgb(var(--c-danger-tint)); }
+
+/* ── 칩 · 상태 표지 (아이콘 + 글자) ──────────────────────────────────────────── */
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: var(--radius-chip);
+  font-size: 0.8667rem; font-weight: 500; line-height: 1; background: rgb(var(--c-surface-sunken)); color: rgb(var(--c-fg-muted)); white-space: nowrap; }
+.chip svg.i { width: 14px; height: 14px; stroke-width: 2; }
+.st-ok { background: rgb(var(--c-ok-tint)); color: rgb(var(--c-accent-800)); }
+.st-run { background: rgb(var(--c-run-tint)); color: rgb(var(--c-run)); }
+.st-warn { background: rgb(var(--c-warn-tint)); color: rgb(var(--c-warn)); }
+.st-danger { background: rgb(var(--c-danger-tint)); color: rgb(var(--c-danger)); }
+.st-personal { background: rgb(var(--c-personal-tint)); color: rgb(var(--c-personal)); }
+.st-off { background: rgb(var(--c-surface-sunken)); color: rgb(var(--c-fg-subtle)); }
+
+/* LED: 정적 고리. 실행 중일 때만 숨쉬기(불투명도, 크기 변화 없음) */
+.led { display: inline-block; vertical-align: middle; width: 8px; height: 8px; border-radius: 999px; flex: none; background: rgb(var(--c-accent-500)); box-shadow: 0 0 0 3px rgb(var(--c-accent-100)); }
+.led.run { background: rgb(var(--c-run-led)); box-shadow: 0 0 0 3px rgb(var(--c-run-tint)); }
+.led.warn { background: rgb(var(--c-warn-led)); box-shadow: 0 0 0 3px rgb(var(--c-warn-tint)); }
+.led.danger { background: rgb(var(--c-danger-led)); box-shadow: 0 0 0 3px rgb(var(--c-danger-tint)); }
+.led.personal { background: rgb(var(--c-personal-icon)); box-shadow: 0 0 0 3px rgb(var(--c-personal-tint)); }
+.led.off { background: transparent; box-shadow: inset 0 0 0 1.5px rgb(var(--c-fg-subtle)); }
+
+/* ── 분할 선택(SegTabs): 우물 트랙 위 흰 알약 = 빛을 받은 선택 ───────────────────── */
+.seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: rgb(var(--c-surface-sunken)); }
+.seg button { height: 32px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; font: inherit; font-size: 0.9333rem; font-weight: 500;
+  color: rgb(var(--c-fg-muted)); cursor: pointer; }
+.seg button[aria-selected="true"] { background: rgb(var(--c-surface)); color: rgb(var(--c-fg-strong)); font-weight: 500; box-shadow: var(--shadow-raised-pill); }
+
+/* 페이지 탭: 밑줄 표시(2px, accent-600 3.62:1) */
+.tabs { display: flex; gap: 22px; border-bottom: 1px solid rgb(var(--c-line)); }
+.tabs a { position: relative; padding: 10px 0 11px; font-size: 0.9333rem; font-weight: 500; color: rgb(var(--c-fg-muted)); text-decoration: none; }
+.tabs a[aria-current="page"] { color: rgb(var(--c-fg-strong)); font-weight: 600; }
+.tabs a[aria-current="page"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: rgb(var(--c-accent-600)); }
+
+/* ── 유리(떠 있는 층 전용) ──────────────────────────────────────────────────── */
+.glass { background: var(--glass-thin); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)); box-shadow: var(--glass-edge), var(--shadow-e3); }
+.glass-thick { background: var(--glass-thick); -webkit-backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--glass-saturate)); box-shadow: var(--glass-edge), var(--shadow-e4); }
+
+/* ── 빛 ────────────────────────────────────────────────────────────────────── */
+/* 포인터 광원 카드(조작 카드만, 한 화면 한 종류). 시안은 --mx/--my 고정값으로 정지 화면을 보여 준다 */
+.spot { position: relative; overflow: hidden; isolation: isolate; }
+.spot::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: var(--spot-o, 0); pointer-events: none;
+  background: radial-gradient(var(--light-spot-size) circle at var(--mx, 50%) var(--my, 0%), var(--light-spot), transparent 70%);
+  transition: opacity var(--dur-hover) ease; }
+.spot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; opacity: var(--spot-o, 0);
+  background: radial-gradient(160px circle at var(--mx, 50%) var(--my, 0%), var(--light-edge), transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  transition: opacity var(--dur-hover) ease; }
+.spot.is-hover { --spot-o: 1; box-shadow: var(--shadow-e2); }
+
+/* AI 실행 중 쓸기 선(2px). 실제로 실행 중일 때만, 화면 밖·탭 숨김에서 멈춘다 */
+.sweep { position: relative; height: 2px; border-radius: 2px; background: rgb(var(--c-surface-sunken)); overflow: hidden; }
+.sweep::after { content: ""; position: absolute; top: 0; bottom: 0; width: 38%; left: var(--sweep-x, 30%); background: var(--light-sweep); border-radius: 2px; }
+
+/* 테두리 광선(BorderBeam) — 한 화면 하나, 실행 중인 AI 묶음에만 */
+.beam { position: relative; }
+.beam::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: conic-gradient(from var(--beam-a, 130deg), rgb(1 178 186 / 0) 0deg, rgb(1 178 186 / 0) 250deg, rgb(70 198 206 / 0.85) 320deg, rgb(1 178 186 / 1) 350deg, rgb(1 178 186 / 0) 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+
+/* 코파일럿 입력의 가장자리 빛(edge-glow): 초점 · 응답 중에만 */
+.prompt { position: relative; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 14px; border-radius: 12px;
+  background: rgb(var(--c-surface)); border: 1px solid rgb(var(--c-line-strong)); }
+.prompt.is-lit { border-color: transparent; box-shadow: 0 0 0 4px rgb(var(--c-accent-50)); }
+.prompt.is-lit::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px; pointer-events: none;
+  background: linear-gradient(100deg, rgb(var(--c-accent-600)) 0%, rgb(var(--c-accent-300)) 45%, rgb(var(--c-line-strong)) 70%, rgb(var(--c-accent-600)) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.prompt input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 0.9667rem; color: rgb(var(--c-fg)); }
+.prompt input::placeholder { color: rgb(var(--c-fg-subtle)); }
+.prompt .send { width: 32px; height: 32px; border-radius: 8px; border: 0; display: grid; place-items: center; background: rgb(var(--c-accent-700)); color: #fff; }
+
+/* 표 */
+.table { width: 100%; border-collapse: collapse; font-size: 0.9333rem; }
+.table th { text-align: left; font-weight: 500; font-size: 0.8667rem; color: rgb(var(--c-fg-subtle)); padding: 8px 12px; border-bottom: 1px solid rgb(var(--c-line-strong)); }
+.table td { padding: 11px 12px; border-bottom: 1px solid rgb(var(--c-line)); color: rgb(var(--c-fg)); }
+.table tr.is-hover td { background: rgb(var(--c-surface-hover)); }
+.table tr.is-selected td { background: rgb(var(--c-accent-25)); }
+
+/* ── 앱 골격 ───────────────────────────────────────────────────────────────── */
+.app { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; }
+.side { background: rgb(var(--c-sidebar)); border-right: 1px solid rgb(var(--c-line)); padding: 18px 12px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh; overflow: auto; }
+.brand { display: flex; flex-direction: column; gap: 6px; padding: 2px 8px 14px; }
+.brand .name { font-size: 1.0667rem; font-weight: 650; color: rgb(var(--c-fg-strong)); }
+.nav a { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px; border-radius: 8px; color: rgb(var(--c-fg-secondary));
+  font-size: 0.9667rem; font-weight: 500; text-decoration: none; }
+.nav a svg.i { color: rgb(var(--c-fg-subtle)); }
+.nav a.is-hover { background: rgb(var(--c-surface-hover)); }
+.nav a[aria-current="page"] { background: rgb(var(--c-surface)); color: rgb(var(--c-fg-strong)); font-weight: 600; box-shadow: var(--shadow-raised-pill); }
+.nav a[aria-current="page"] svg.i { color: rgb(var(--c-accent-700)); }
+.side-sec { margin-top: 14px; padding: 12px 10px 4px; border-top: 1px solid rgb(var(--c-line)); }
+.side-sec h4 { margin: 0 0 6px; display: flex; justify-content: space-between; font-size: 0.8667rem; font-weight: 500; color: rgb(var(--c-fg-muted)); }
+.side-sec a { display: block; padding: 4px 0; color: rgb(var(--c-fg-secondary)); font-size: 0.9333rem; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.main { min-width: 0; }
+.topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 26px 32px 18px; }
+.topbar.is-scrolled { background: var(--glass-thin); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)); box-shadow: 0 1px 0 rgb(var(--c-line)); }
+.content { padding: 0 32px 40px; display: flex; flex-direction: column; gap: 20px; }
+.row { display: flex; align-items: center; gap: 8px; }
+.grid-12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 20px; }
+
+/* ════ 계획안 단계에서 더한 것 (시안 렌더 뒤 확정) ════════════════════════════ */
+
+/* 제목 위 머리글: 대문자 · 넓은 자간 금지(impeccable kicker · wide-tracking) */
+.eyebrow { font-size: 0.8667rem; line-height: 1.5; font-weight: 500; letter-spacing: 0; color: rgb(var(--c-fg-subtle)); }
+
+/* 위험 확정: 확인 창의 마지막 단추에만 */
+.btn-danger-solid { background: rgb(var(--c-danger)); color: #fff; }
+.btn-danger-solid:hover { background: #962823; }
+.btn-danger:hover { background: rgb(var(--c-danger-tint)); }
+
+/* 개수 배지(메뉴 옆 건수) */
+.count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px;
+  border-radius: 999px; font-size: 0.8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.count.warn { background: rgb(var(--c-warn-tint)); color: rgb(var(--c-warn)); }
+.count.danger { background: rgb(var(--c-danger-tint)); color: rgb(var(--c-danger)); }
+
+/* 켜기/끄기 스위치: 손잡이는 160ms ease-out 으로 미끄러진다(emil: 자주 쓰는 조작은 짧게) */
+.switch { position: relative; width: 36px; height: 20px; border-radius: 999px; border: 1px solid rgb(var(--c-line-control));
+  background: rgb(var(--c-surface-sunken)); cursor: pointer; transition: background-color var(--dur-hover) ease, border-color var(--dur-hover) ease; }
+.switch-thumb { position: absolute; top: 1px; left: 1px; width: 16px; height: 16px; border-radius: 999px; background: #fff;
+  box-shadow: var(--shadow-raised-pill); transition: transform var(--dur-press) var(--ease-out); }
+.switch[aria-checked="true"] { background: rgb(var(--c-accent-solid)); border-color: rgb(var(--c-accent-solid)); }
+.switch[aria-checked="true"] .switch-thumb { transform: translateX(16px); }
+
+/* 진행 막대(9.18) */
+.seg-wrap { display: flex; align-items: center; gap: 2px; height: 12px; }
+.seg-cell { height: 8px; border-radius: 2px; flex: 1; background: rgb(var(--c-surface-press)); }
+.seg-cell[data-status="done"] { background: rgb(var(--c-accent-600)); }
+.seg-cell[data-status="run"] { background: rgb(var(--c-run)); }
+.seg-cell[data-status="wait"] { background: rgb(var(--c-warn-icon)); }
+.seg-cell[data-status="conflict"] { background-color: rgb(var(--c-danger-icon));
+  background-image: repeating-linear-gradient(45deg, rgb(255 255 255 / .4) 0 2px, transparent 2px 4px); }
+.seg-cell[data-current] { height: 12px; }
+@media (forced-colors: active) { .seg-cell { forced-color-adjust: none; border: 1px solid CanvasText; } }
+
+.meter { height: 6px; border-radius: 999px; background: rgb(var(--c-surface-sunken)); overflow: hidden; }
+.meter > i { display: block; height: 100%; background: rgb(var(--c-accent-600)); transform-origin: left;
+  transform: scaleX(var(--meter, 0)); transition: transform 300ms var(--ease-out); }
+.meter[data-level="high"] > i { background: rgb(var(--c-warn-icon)); }
+.meter[data-level="over"] > i { background: rgb(var(--c-danger-icon)); }
+
+/* 움직임 감소: 이동 · 크기 변화는 끄고 색 · 투명도만 남긴다 */
+@media (prefers-reduced-motion: reduce) {
+  .btn:active { transform: none; }
+  .switch-thumb, .meter > i { transition-duration: 0ms; }
+  .sweep::after { animation: none; }
+}
+</style>
+<style>
+  body { width: 1440px; background: rgb(var(--c-canvas)); }
+  .wrap { padding: 40px 48px 56px; display: grid; grid-template-columns: repeat(12, 1fr); gap: 20px; }
+  .head { grid-column: 1 / -1; display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 4px; }
+  .sec { padding: 22px 24px 24px; }
+  .sec h2 { margin: 0 0 14px; font-size: 1.1333rem; font-weight: 650; color: rgb(var(--c-fg-strong)); }
+  .cap { font-size: .8667rem; color: rgb(var(--c-fg-subtle)); }
+  .cap b { color: rgb(var(--c-fg-secondary)); font-weight: 600; }
+  .sw { height: 56px; border-radius: 10px; border: 1px solid rgb(var(--c-line)); }
+  .swrow { display: grid; gap: 10px; }
+  .swrow > div { min-width: 0; }
+  .swl { margin-top: 6px; font-size: .8667rem; color: rgb(var(--c-fg-secondary)); font-weight: 600; }
+  .swv { font-size: .8rem; color: rgb(var(--c-fg-subtle)); font-family: "JetBrains Mono Variable", ui-monospace, monospace; }
+  /* 층 쌓기: 방 → 작업대 → 묶음 → 우물 */
+  .stack { position: relative; height: 196px; border-radius: 12px; background: rgb(var(--c-canvas)); border: 1px solid rgb(var(--c-line)); padding: 18px; }
+  .stack .l1 { position: absolute; inset: 18px 18px 18px 120px; background: rgb(var(--c-surface)); border: 1px solid rgb(var(--c-line)); border-radius: 12px; box-shadow: var(--shadow-e1); padding: 14px; }
+  .stack .l0 { position: absolute; left: 18px; top: 18px; bottom: 18px; width: 86px; background: rgb(var(--c-sidebar)); border: 1px solid rgb(var(--c-line)); border-radius: 10px; }
+  .stack .l2 { margin-top: 10px; background: rgb(var(--c-surface-subtle)); border-radius: 8px; padding: 10px; }
+  .stack .l3 { margin-top: 8px; height: 30px; background: rgb(var(--c-surface-sunken)); border-radius: 8px; box-shadow: var(--shadow-inset); }
+  .tag { position: absolute; font-size: .8rem; color: rgb(var(--c-fg-subtle)); }
+  .ramp { display: grid; grid-template-columns: repeat(10, 1fr); border-radius: 10px; overflow: hidden; border: 1px solid rgb(var(--c-line)); }
+  .ramp div { height: 64px; display: flex; align-items: flex-end; padding: 6px; font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .roles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
+  .role { border: 1px solid rgb(var(--c-line)); border-radius: 10px; padding: 10px 12px; }
+  .role .k { font-size: .8667rem; font-weight: 650; color: rgb(var(--c-fg-strong)); display: flex; align-items: center; gap: 8px; }
+  .role .d { font-size: .8667rem; color: rgb(var(--c-fg-muted)); margin-top: 4px; line-height: 1.5; }
+  .stt { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  .stt th { text-align: left; font-weight: 500; font-size: .8667rem; color: rgb(var(--c-fg-subtle)); padding: 0 10px 8px; border-bottom: 1px solid rgb(var(--c-line-strong)); }
+  .stt td { padding: 9px 10px; border-bottom: 1px solid rgb(var(--c-line)); vertical-align: middle; }
+  .typo .r { display: grid; grid-template-columns: 112px 1fr; align-items: baseline; gap: 14px; padding: 9px 0; border-top: 1px solid rgb(var(--c-line)); }
+  .typo .r:first-child { border-top: 0; }
+  .elev { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; padding: 18px; background: rgb(var(--c-canvas)); border-radius: 12px; }
+  .elev > div { height: 92px; background: #fff; border-radius: 12px; padding: 12px; }
+  .glassdemo { position: relative; height: 230px; border-radius: 12px; overflow: hidden; border: 1px solid rgb(var(--c-line)); background: rgb(var(--c-canvas)); }
+  .glassdemo .under { position: absolute; inset: 0; padding: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .glassdemo .under > div { border-radius: 10px; background: #fff; border: 1px solid rgb(var(--c-line)); padding: 12px; font-size: .9rem; color: rgb(var(--c-fg)); }
+  .glassdemo .bar { position: absolute; left: 16px; right: 16px; bottom: 16px; height: 64px; border-radius: 16px; display: flex; align-items: center; justify-content: space-around; }
+  .glassdemo .bar span { display: grid; justify-items: center; gap: 3px; font-size: .8rem; color: rgb(var(--c-fg-muted)); }
+  .glassdemo .bar span.on { color: rgb(var(--c-accent-700)); font-weight: 600; }
+  .studio { height: 150px; border-radius: 16px; border: 1px solid rgb(var(--c-line)); background: var(--light-studio); padding: 18px 20px; position: relative; overflow: hidden; }
+  .mot { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  .mot th { text-align: left; font-weight: 500; font-size: .8667rem; color: rgb(var(--c-fg-subtle)); padding: 0 10px 8px; border-bottom: 1px solid rgb(var(--c-line-strong)); }
+  .mot td { padding: 8px 10px; border-bottom: 1px solid rgb(var(--c-line)); color: rgb(var(--c-fg)); }
+  .mot td.m { font-family: "JetBrains Mono Variable", ui-monospace, monospace; font-size: .8rem; color: rgb(var(--c-fg-secondary)); }
+  .legend { display: flex; gap: 16px; font-size: .8667rem; color: rgb(var(--c-fg-secondary)); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9v12h13V9"/><path d="M9.5 21v-6h5v6"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M16 2.5v4M8 2.5v4M3 10h18"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8.5" ry="3"/><path d="M3.5 5.5v13c0 1.7 3.8 3 8.5 3s8.5-1.3 8.5-3v-13"/><path d="M3.5 12c0 1.7 3.8 3 8.5 3s8.5-1.3 8.5-3"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5 13.9 9l5.6 1.9-5.6 1.9L12 18.5l-1.9-5.7L4.5 10.9 10.1 9z"/><path d="M19 3v3M17.5 4.5h3"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 2.5v5M15 2.5v5"/><path d="M6.5 7.5h11V12a5.5 5.5 0 0 1-11 0z"/><path d="M12 17.5v4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M4.8 4.8l1.7 1.7M17.5 17.5l1.7 1.7M2.8 12h2.4M18.8 12h2.4M4.8 19.2l1.7-1.7M17.5 6.5l1.7-1.7"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="11" width="15" height="10" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 2 18.2a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17.2h.01"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6.5 9.5 17 4 11.5"/></symbol>
+  <symbol id="i-checkc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.6-4.8"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4.5M9 13.5h.01M15 13.5h.01M2 13v3M22 13v3"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M21.5 2.5 10.5 13.5"/><path d="m21.5 2.5-7 19-4-8-8-4z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20.5c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 15.3c1.7.8 2.7 2.6 3 5.2"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A2 2 0 0 1 5 4.5h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8z"/><path d="M14 2.5V8h5.5M8.5 13h7M8.5 17h5"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4-4"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="m21 11.5-8.8 8.8a5.6 5.6 0 0 1-8-8l8.9-8.9a3.8 3.8 0 0 1 5.3 5.3L9.6 17.5a1.9 1.9 0 0 1-2.7-2.7l8.2-8.2"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="m3 6.5 9 6.5 9-6.5"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a16 16 0 0 1-2.6 3.4M6.6 6.6C3.9 8.4 2 12 2 12s3.5 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 10a3 3 0 0 0 4.1 4.1"/></symbol>
+  <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2.5v3.5M15 2.5v3.5M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18.5" cy="12" r="1"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4.5M5 4.5h11l-2 4 2 4H5"/></symbol>
+  <symbol id="i-pc" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16v4"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><path d="M4 12h3l2-5 3 10 2-5h6"/></symbol>
+</svg>
+
+<div class="wrap">
+  <div class="head">
+    <div>
+      <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MjAgOTYiIGZpbGw9Im5vbmUiPgogIDwhLS0gRUFTWVRFTSBTeW1ib2wgTWFyayAtLT4KICA8ZyBpZD0ic3ltYm9sIj4KICAgIDxjaXJjbGUgY3g9IjQwIiBjeT0iNDkiIHI9IjIxIiBmaWxsPSIjRTk0RjQ1Ii8+CiAgICA8cmVjdCB4PSI3MSIgeT0iMTgiIHdpZHRoPSIxMC41IiBoZWlnaHQ9IjMzIiByeD0iMS41IiBmaWxsPSIjMjExNTU0Ii8+CiAgICA8cGF0aCBkPSJNOTQgMzAuNSBDOTQgMjUuNSwgOTkuNSAyMi41LCAxMDMuOCAyNS4yIEwxMjkuNSA0MS44IEMxMzMuNSA0NC4zLCAxMzMuNSA0OS43LCAxMjkuNSA1Mi4yIEwxMDMuOCA2OC44IEM5OS41IDcxLjUsIDk0IDY4LjUsIDk0IDYzLjUgWiIgZmlsbD0iIzczQjk1NiIvPgogICAgPHJlY3QgeD0iMTM5IiB5PSI0NyIgd2lkdGg9IjEwLjUiIGhlaWdodD0iMzMiIHJ4PSIxLjUiIGZpbGw9IiMyMTE1NTQiLz4KICAgIDxyZWN0IHg9IjE1OSIgeT0iMjgiIHdpZHRoPSI0MSIgaGVpZ2h0PSI0MSIgcng9IjExLjUiIGZpbGw9IiMwMUIyQkEiLz4KICA8L2c+CiAgPCEtLSBFQVNZVEVNIFdvcmRtYXJrIC0tPgogIDxnIGlkPSJ3b3JkbWFyayIgZmlsbD0iIzIxMTU1NCI+CiAgICA8IS0tIEUgLS0+CiAgICA8cGF0aCBkPSJNMjI0IDI5IEgyNTMgVjM2IEgyMzIgVjQ1IEgyNTAgVjUyIEgyMzIgVjYxIEgyNTMgVjY4IEgyMjQgWiIvPgogICAgPCEtLSBBIChjaGV2cm9uIHN0eWxlKSAtLT4KICAgIDxwYXRoIGQ9Ik0yNzQgMjkgSDI4MiBMMjk3IDY4IEgyODguNSBMMjc4IDM5LjUgTDI2Ny41IDY4IEgyNTkgWiIvPgogICAgPCEtLSBTIC0tPgogICAgPHBhdGggZD0iTTMwMyA1OS41IEMzMDcuNSA2MiwgMzEzIDYzLCAzMTguNSA2Mi41IEMzMjQgNjIsIDMyNyA1OS44LCAzMjcgNTYuNSBDMzI3IDUzLCAzMjMuNSA1MS44LCAzMTYgNTAuOCBDMzA3IDQ5LjUsIDMwMSA0Ni44LCAzMDEgMzkuOCBDMzAxIDMyLjUsIDMwOC4yIDI4LjUsIDMxNy41IDI4LjUgQzMyMy41IDI4LjUsIDMyOSAyOS44LCAzMzMgMzIgTDMzMCAzOC41IEMzMjYuMiAzNi41LCAzMjIgMzUuNSwgMzE3LjIgMzUuNSBDMzEyIDM1LjUsIDMwOSAzNy4yLCAzMDkgNDAgQzMwOSA0MywgMzEyIDQ0LjIsIDMxOS41IDQ1LjIgQzMyOC44IDQ2LjUsIDMzNSA0OS4yLCAzMzUgNTYuNSBDMzM1IDY0LjIsIDMyNy41IDY5LCAzMTcuNSA2OSBDMzEwLjggNjksIDMwNC41IDY3LjUsIDMwMCA2NSBaIi8+CiAgICA8IS0tIFkgLS0+CiAgICA8cGF0aCBkPSJNMzM5IDI5IEgzNDggTDM1OS41IDQ3LjUgTDM3MSAyOSBIMzgwIEwzNjMuNSA1NC41IFY2OCBIMzU1LjUgVjU0LjUgWiIvPgogICAgPCEtLSBUIC0tPgogICAgPHBhdGggZD0iTTM4MyAyOSBINDE1IFYzNiBINDAzIFY2OCBIMzk1IFYzNiBIMzgzIFoiLz4KICAgIDwhLS0gRSAtLT4KICAgIDxwYXRoIGQ9Ik00MjAgMjkgSDQ0OSBWMzYgSDQyOCBWNDUgSDQ0NiBWNTIgSDQyOCBWNjEgSDQ0OSBWNjggSDQyMCBaIi8+CiAgICA8IS0tIE0gLS0+CiAgICA8cGF0aCBkPSJNNDU2IDI5IEg0NjQuNSBMNDc4IDUxLjUgTDQ5MS41IDI5IEg1MDAgVjY4IEg0OTIgVjQyLjUgTDQ4MC41IDYxIEg0NzUuNSBMNDY0IDQyLjUgVjY4IEg0NTYgWiIvPgogIDwvZz4KPC9zdmc+Cg==" alt="EASYTEM" style="width:112px;height:auto;margin-left:-6px">
+      <h1 class="t1" style="margin-top:10px">RD-AX 밝은 테마 기준표</h1>
+      <p class="muted" style="margin:6px 0 0;max-width:72ch">Optical Bench: 빛을 다루는 흰 실험대. 바탕은 조용히, 빛은 지금 일이 일어나는 곳에만 둔다.</p>
+    </div>
+    <div class="cap" style="text-align:right">시안 · 2026-12-20<br>토큰 원본: docs/design/light/tokens.light.css</div>
+  </div>
+
+  <!-- 1. 표면 -->
+  <section class="panel sec" style="grid-column: span 5">
+    <h2>표면과 층</h2>
+    <div class="stack">
+      <div class="l0"></div>
+      <div class="l1">
+        <div class="t5" style="color:rgb(var(--c-fg-secondary));font-weight:600">surface · 작업대 #FFFFFF</div>
+        <div class="l2"><span class="cap">subtle · 카드 안 묶음 #F2F5F8</span><div class="l3"></div></div>
+      </div>
+      <span class="tag" style="left:22px;bottom:2px">sidebar</span>
+      <span class="tag" style="right:22px;top:2px">canvas · 방 #F5F8FA</span>
+    </div>
+    <div class="swrow" style="grid-template-columns:repeat(4,1fr);margin-top:14px">
+      <div><div class="sw" style="background:rgb(var(--c-line))"></div><div class="swl">line</div><div class="swv">#E0E5EA 장식</div></div>
+      <div><div class="sw" style="background:rgb(var(--c-line-strong))"></div><div class="swl">line-strong</div><div class="swv">#D2D8DF 표 머리</div></div>
+      <div><div class="sw" style="background:rgb(var(--c-line-control))"></div><div class="swl">line-control</div><div class="swv">#848D97 3:1</div></div>
+      <div><div class="sw" style="background:rgb(var(--c-surface-hover))"></div><div class="swl">hover</div><div class="swv">#EBEFF3</div></div>
+    </div>
+  </section>
+
+  <!-- 2. 글자색 -->
+  <section class="panel sec" style="grid-column: span 7">
+    <h2>글자 단계 <span class="cap" style="font-weight:500">흰 바탕 / canvas 대비</span></h2>
+    <table class="stt">
+      <thead><tr><th>토큰</th><th>보기</th><th>쓰는 곳</th><th style="text-align:right">대비</th></tr></thead>
+      <tbody>
+        <tr><td class="swv">fg-strong</td><td style="color:rgb(var(--c-fg-strong));font-weight:650">판단 대기 3건</td><td class="muted">제목 · 핵심 수치</td><td class="num" style="text-align:right">17.7</td></tr>
+        <tr><td class="swv">fg</td><td style="color:rgb(var(--c-fg))">광출력 편차를 ±3% 안으로</td><td class="muted">본문</td><td class="num" style="text-align:right">13.7</td></tr>
+        <tr><td class="swv">fg-secondary</td><td style="color:rgb(var(--c-fg-secondary))">HW 엔지니어가 3안을 비교 중</td><td class="muted">보조 본문</td><td class="num" style="text-align:right">10.0</td></tr>
+        <tr><td class="swv">fg-muted</td><td style="color:rgb(var(--c-fg-muted))">어제 17:20 · 근거 2건</td><td class="muted">설명 · 메타</td><td class="num" style="text-align:right">6.0 / 5.6</td></tr>
+        <tr><td class="swv">fg-subtle</td><td style="color:rgb(var(--c-fg-subtle))">표 머리 라벨</td><td class="muted">13px 이상 라벨만</td><td class="num" style="text-align:right">5.25 / 4.92</td></tr>
+        <tr><td class="swv">fg-disabled</td><td style="color:rgb(var(--c-fg-disabled))">비활성</td><td class="muted">비활성 조작(대비 예외)</td><td class="num" style="text-align:right">2.5</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- 3. 청록 역할 -->
+  <section class="panel sec" style="grid-column: span 12">
+    <h2>브랜드 청록: 단계마다 역할이 정해져 있다</h2>
+    <div class="ramp">
+      <div style="background:rgb(var(--c-accent-25));color:rgb(var(--c-accent-900))">25</div>
+      <div style="background:rgb(var(--c-accent-50));color:rgb(var(--c-accent-900))">50</div>
+      <div style="background:rgb(var(--c-accent-100));color:rgb(var(--c-accent-900))">100</div>
+      <div style="background:rgb(var(--c-accent-200));color:rgb(var(--c-accent-900))">200</div>
+      <div style="background:rgb(var(--c-accent-300));color:rgb(var(--c-accent-900))">300</div>
+      <div style="background:rgb(var(--c-accent-400));color:rgb(var(--c-accent-900))">400</div>
+      <div style="background:rgb(var(--c-accent-500));color:#fff">500 · #01B2BA</div>
+      <div style="background:rgb(var(--c-accent-600));color:#fff">600</div>
+      <div style="background:rgb(var(--c-accent-700));color:#fff">700</div>
+      <div style="background:rgb(var(--c-accent-800));color:#fff">800</div>
+    </div>
+    <div class="roles">
+      <div class="role"><div class="k"><span class="led"></span>500 · 빛 전용</div><div class="d">LED, 포인터 광원, 쓸기 선, 테두리 광선. 흰 바탕 대비 2.6:1이라 글자 · 정보 경계에 쓰지 않는다.</div></div>
+      <div class="role"><div class="k"><svg class="i s16" style="color:rgb(var(--c-accent-600))"><use href="#i-checkc"/></svg>600 · 그래픽</div><div class="d">초점 고리, 아이콘, 탭 밑줄, 차트의 팀 계열, 흐름도 선택 선. 3.6:1.</div></div>
+      <div class="role"><div class="k"><span style="color:rgb(var(--c-accent-700));text-decoration:underline;text-underline-offset:3px">700 · 글자 · 채움</span></div><div class="d">링크 글자, 주 단추 채움(흰 글자 5.0:1), 정상 상태 글자.</div></div>
+      <div class="role"><div class="k">25–100 · 옅은 바탕</div><div class="d">선택 행(25), 정상 칩 · 바뀐 줄(50), LED 고리 · 입력 초점 고리(100). 글자는 800–900.</div></div>
+    </div>
+  </section>
+
+  <!-- 4. 상태 -->
+  <section class="panel sec" style="grid-column: span 7">
+    <h2>상태는 아이콘 + 글자 + 색, 색만으로는 표시하지 않는다</h2>
+    <table class="stt">
+      <thead><tr><th>상태</th><th>칩</th><th>LED</th><th>글자</th><th>빛 전용 원색</th></tr></thead>
+      <tbody>
+        <tr><td>정상 · 완료</td><td><span class="chip st-ok"><svg class="i"><use href="#i-checkc"/></svg>완료</span></td><td><span class="led"></span></td><td style="color:rgb(var(--c-ok));font-weight:600">#097C82</td><td class="swv">#01B2BA</td></tr>
+        <tr><td>실행 중</td><td><span class="chip st-run"><span class="led run" style="width:6px;height:6px;box-shadow:none"></span>AI 작업 중</span></td><td><span class="led run"></span></td><td style="color:rgb(var(--c-run));font-weight:600">#417429</td><td class="swv">#74B955</td></tr>
+        <tr><td>병목 · 지연</td><td><span class="chip st-warn"><svg class="i"><use href="#i-alert"/></svg>병목 D+2</span></td><td><span class="led warn"></span></td><td style="color:rgb(var(--c-warn));font-weight:600">#7E4F02</td><td class="swv">#F59E0A</td></tr>
+        <tr><td>오류 · 실패</td><td><span class="chip st-danger"><svg class="i"><use href="#i-x"/></svg>실패</span></td><td><span class="led danger"></span></td><td style="color:rgb(var(--c-danger));font-weight:600">#AF302A</td><td class="swv">#E94F45</td></tr>
+        <tr><td>내 AI(개인 구독)</td><td><span class="chip st-personal"><svg class="i"><use href="#i-pc"/></svg>내 PC</span></td><td><span class="led personal"></span></td><td style="color:rgb(var(--c-personal));font-weight:600">#265BC5</td><td class="muted" style="font-size:.8667rem">보라 대신 파랑</td></tr>
+        <tr><td>꺼짐 · 대기</td><td><span class="chip st-off"><svg class="i"><use href="#i-clock"/></svg>대기</span></td><td><span class="led off"></span></td><td style="color:rgb(var(--c-fg-subtle));font-weight:600">#646D78</td><td class="swv">-</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- 5. 글자 -->
+  <section class="panel sec typo" style="grid-column: span 5">
+    <h2>글자 크기 6단계 · Pretendard</h2>
+    <div class="r"><span class="cap">t1 · 24/700</span><span class="t1">VCSEL 피부 리프팅 모듈</span></div>
+    <div class="r"><span class="cap">t2 · 20/650</span><span class="t2">프로젝트 개요서</span></div>
+    <div class="r"><span class="cap">t3 · 17/600</span><span class="t3">오늘 판단할 일</span></div>
+    <div class="r"><span class="cap">t4 · 15/400</span><span class="t4">30분 연속 조사에서 접촉면 온도를 42 °C 이하로 유지한다.</span></div>
+    <div class="r"><span class="cap">t5 · 13/500</span><span class="t5">어제 17:20 · HW 검토 v2</span></div>
+    <div class="r"><span class="cap">KPI · 32/650</span><span class="kpi">3<span style="font-size:1rem;font-weight:600;color:rgb(var(--c-fg-muted));margin-left:4px">건</span></span></div>
+    <div class="r"><span class="cap">mono · 13</span><span class="mono" style="font-size:.8667rem;color:rgb(var(--c-fg-secondary))">web_idea_1a2940b6a6b · 6c88626</span></div>
+  </section>
+
+  <!-- 6. 조작 -->
+  <section class="panel sec" style="grid-column: span 7">
+    <h2>조작 요소</h2>
+    <div class="row" style="gap:10px;flex-wrap:wrap">
+      <button class="btn btn-primary"><svg class="i s16"><use href="#i-plus"/></svg>새 과제</button>
+      <button class="btn btn-primary is-hover">hover</button>
+      <button class="btn btn-primary" style="transform:scale(.97)">누름 .97</button>
+      <button class="btn btn-primary focus-demo">초점</button>
+      <button class="btn btn-secondary">보조</button>
+      <button class="btn btn-quiet">조용한</button>
+      <button class="btn btn-danger">삭제</button>
+      <button class="btn" disabled>비활성</button>
+    </div>
+    <div class="cap" style="margin-top:8px">주 단추는 한 화면 하나. 그라데이션 · 번짐 그림자 없음, 위쪽 1px 안쪽 반사만. hover는 색만 바뀌고 떠오르지 않는다.</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:18px">
+      <div><div class="cap" style="margin-bottom:6px">입력 · 기본</div><input class="input" placeholder="과제 이름"></div>
+      <div><div class="cap" style="margin-bottom:6px">입력 · 초점</div><input class="input is-focus" value="LED 마스크 배터리"></div>
+      <div><div class="cap" style="margin-bottom:6px">입력 · 오류</div><input class="input is-error" value="2027-13-40"><div style="margin-top:6px;font-size:.8667rem;color:rgb(var(--c-danger));display:flex;gap:6px;align-items:center"><svg class="i s16"><use href="#i-alert"/></svg>날짜 형식이 맞지 않습니다</div></div>
+    </div>
+    <div class="row" style="gap:28px;margin-top:20px;align-items:flex-end">
+      <div><div class="cap" style="margin-bottom:6px">분할 선택</div><div class="seg" role="tablist"><button aria-selected="true">내 업무 데스크</button><button>팀 전체 현황</button></div></div>
+      <div style="flex:1"><div class="cap" style="margin-bottom:0">페이지 탭</div><nav class="tabs"><a href="#" aria-current="page">개요 · 근거</a><a href="#">과제 계획</a><a href="#">산출물</a></nav></div>
+    </div>
+  </section>
+
+  <!-- 7. 깊이 -->
+  <section class="panel sec" style="grid-column: span 5">
+    <h2>깊이: 빛은 위에서, 그림자는 아래로</h2>
+    <div class="elev">
+      <div style="box-shadow:var(--shadow-e1);border:1px solid rgb(var(--c-line))"><b class="strong" style="font-size:.9333rem">e1</b><div class="cap">패널 · 카드</div></div>
+      <div style="box-shadow:var(--shadow-e2);border:1px solid rgb(var(--c-line))"><b class="strong" style="font-size:.9333rem">e2</b><div class="cap">hover 카드 · 메뉴</div></div>
+      <div style="box-shadow:var(--shadow-e3)"><b class="strong" style="font-size:.9333rem">e3</b><div class="cap">팝오버 · 토스트</div></div>
+      <div style="box-shadow:var(--shadow-e4)"><b class="strong" style="font-size:.9333rem">e4</b><div class="cap">모달 · 시트</div></div>
+    </div>
+    <div class="cap" style="margin-top:10px">색 번짐(glow) 그림자와 중심 정렬 그림자는 쓰지 않는다. 경계는 1px 선 또는 그림자 고리 하나.</div>
+  </section>
+
+  <!-- 8. 빛 -->
+  <section class="panel sec" style="grid-column: span 12">
+    <h2>빛 예산: 한 화면에서 쓸 수 있는 빛</h2>
+    <div style="display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:18px">
+      <div>
+        <div class="studio">
+          <div class="t5" style="color:rgb(var(--c-fg-secondary))">studio light · 현황 홈 첫 패널 안에서만</div>
+          <div class="t2" style="margin-top:8px">도윤님, 오늘 판단할 일이 3건 있습니다</div>
+          <div class="prompt is-lit" style="margin-top:14px"><svg class="i s16" style="color:rgb(var(--c-accent-700))"><use href="#i-spark"/></svg><input placeholder="AI에게 맡길 일을 적으세요" aria-label="AI에게 지시"><button class="send" aria-label="보내기"><svg class="i s16"><use href="#i-send"/></svg></button></div>
+        </div>
+        <div class="cap" style="margin-top:8px"><b>가장자리 빛</b>: 입력창 초점 · AI 응답 중에만 켠다.</div>
+      </div>
+      <div>
+        <div class="card spot is-hover" style="--mx:72%;--my:18%;padding:16px;height:150px">
+          <div class="row" style="justify-content:space-between"><span class="chip st-warn"><svg class="i"><use href="#i-alert"/></svg>병목 D+2</span><span class="t5">부품 · 공급사</span></div>
+          <div class="t3" style="margin-top:10px">드라이버 IC 납기 지연</div>
+          <div class="muted" style="font-size:.9333rem;margin-top:4px">대체 부품 2종 조사 가능. 메일 초안을 만들 수 있습니다.</div>
+        </div>
+        <div class="cap" style="margin-top:8px"><b>포인터 광원</b>: 누를 수 있는 판단 카드에만. 한 화면 한 종류, 카드는 떠오르지 않는다.</div>
+      </div>
+      <div>
+        <div class="card beam" style="--beam-a:120deg;padding:16px;height:150px">
+          <div class="row" style="justify-content:space-between"><span class="t3">AI 작업</span><span class="chip st-run"><span class="led run" style="width:6px;height:6px;box-shadow:none"></span>1건 실행 중</span></div>
+          <div style="margin-top:12px;font-size:.9333rem;color:rgb(var(--c-fg))">코어 엔진 · 광출력 안정화 회로 3안 비교</div>
+          <div class="sweep" style="margin-top:10px;--sweep-x:44%"></div>
+          <div style="margin-top:12px;font-size:.9333rem;color:rgb(var(--c-personal));display:flex;gap:6px;align-items:center"><span class="led personal" style="width:6px;height:6px;box-shadow:none"></span>내 AI · PC 승인 대기</div>
+        </div>
+        <div class="cap" style="margin-top:8px"><b>쓸기 선 · 테두리 광선</b>: 실제로 실행 중인 AI에만. 광선은 한 화면 하나, 6초 주기, 화면 밖에서 멈춘다.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 9. 유리 -->
+  <section class="panel sec" style="grid-column: span 6">
+    <h2>유리: 떠 있는 층에만</h2>
+    <div class="glassdemo">
+      <div class="under">
+        <div><b class="strong">이번 주 일정</b><div class="muted" style="margin-top:6px">12/22 시험 지그 입고<br>12/23 1차 측정</div></div>
+        <div style="background:rgb(var(--c-accent-50));border-color:rgb(var(--c-accent-200))"><b class="strong">VCSEL 리프팅</b><div class="muted" style="margin-top:6px">3단계 · AI 작업 중<br>D-68</div></div>
+        <div><b class="strong">판단 대기</b><div class="muted" style="margin-top:6px">병목 2 · 승인 1</div></div>
+        <div style="background:rgb(var(--c-warn-tint));border-color:rgb(var(--c-warn-led) / .35)"><b class="strong">병목</b><div class="muted" style="margin-top:6px">드라이버 IC 납기</div></div>
+      </div>
+      <nav class="bar glass" aria-label="모바일 하단 메뉴 예시">
+        <span class="on"><svg class="i"><use href="#i-home"/></svg>오늘</span>
+        <span><svg class="i"><use href="#i-folder"/></svg>과제</span>
+        <span><svg class="i"><use href="#i-cal"/></svg>일정</span>
+        <span><svg class="i"><use href="#i-more"/></svg>더보기</span>
+      </nav>
+    </div>
+    <div class="cap" style="margin-top:8px">흰색 72% + blur 20px + saturate 180% + 위 모서리 반사. 사이드바 · 카드 · 표에는 쓰지 않는다. 투명도 줄이기 설정에서는 불투명.</div>
+  </section>
+
+  <!-- 10. 차트 -->
+  <section class="panel sec" style="grid-column: span 6">
+    <div class="row" style="justify-content:space-between;align-items:baseline"><h2 style="margin:0">차트: 공급자별 하루 비용</h2><button class="btn btn-quiet sm"><svg class="i s16"><use href="#i-grid"/></svg>표로 보기</button></div>
+    <div class="legend" style="margin:10px 0 4px"><span><i style="background:var(--chart-1)"></i>Claude</span><span><i style="background:var(--chart-2)"></i>Gemini</span><span><i style="background:var(--chart-3)"></i>OpenAI</span></div>
+    <svg id="chart" width="620" height="200" role="img" aria-label="12월 14일부터 20일까지 공급자별 비용 막대 차트"></svg>
+    <div class="cap">공급자 색은 검증기 통과(색각 이상 ΔE 12.6). 주황 · 초록은 흰 바탕 대비가 낮아 범례와 표 보기를 함께 둔다.</div>
+  </section>
+
+  <!-- 11. 움직임 -->
+  <section class="panel sec" style="grid-column: span 12">
+    <h2>움직임: 자주 쓰는 것일수록 짧게, 거의 매번 쓰는 것은 움직이지 않는다</h2>
+    <table class="mot">
+      <thead><tr><th>상황</th><th>시간</th><th>곡선</th><th>규칙</th></tr></thead>
+      <tbody>
+        <tr><td>단추 누름</td><td class="num">160ms</td><td class="m">--ease-out</td><td>scale .97(카드 .985). 떼면 같은 속도로 복귀</td></tr>
+        <tr><td>hover 색</td><td class="num">150ms</td><td class="m">ease</td><td>색 · 선 · 그림자만. 위치는 바꾸지 않는다</td></tr>
+        <tr><td>메뉴 · 팝오버</td><td class="num">180 / 120ms</td><td class="m">--ease-out</td><td>scale .96 → 1 + 4px, 여는 버튼 쪽에서 자란다(transform-origin)</td></tr>
+        <tr><td>모달</td><td class="num">250 / 180ms</td><td class="m">--ease-out</td><td>scale .96 → 1, 가운데에서. 닫힘이 더 짧다</td></tr>
+        <tr><td>시트 · 서랍</td><td class="num">500ms</td><td class="m">--ease-drawer</td><td>끌어서 닫기는 속도 0.11 이상이면 닫음</td></tr>
+        <tr><td>토스트</td><td class="num">400 / 200ms</td><td class="m">--ease-out</td><td>아래에서 올라오고 쌓임은 겹침으로</td></tr>
+        <tr><td>방금 바뀐 값</td><td class="num">900ms</td><td class="m">ease</td><td>accent-50 바탕이 투명으로. 숫자 세기(count-up) 없음</td></tr>
+        <tr><td>메뉴 이동 · 탭 · Ctrl K</td><td class="num">0</td><td class="m">-</td><td>하루 수십 번 쓰는 것은 애니메이션 없이 즉시</td></tr>
+      </tbody>
+    </table>
+  </section>
+</div>
+<script>
+  // 합성 데이터 · 막대 끝 4px 둥글게, 쌓인 칸 사이 2px 흰 틈, 그리드는 옅게
+  const d = [['12/14',1.2,.4,.8],['12/15',1.6,.5,.9],['12/16',.9,.3,.6],['12/17',2.1,.6,1.1],['12/18',1.8,.7,1.0],['12/19',1.4,.5,.7],['12/20',.8,.2,.4]];
+  const css = getComputedStyle(document.documentElement);
+  const c = [1,2,3].map(i => css.getPropertyValue('--chart-' + i).trim());
+  const grid = css.getPropertyValue('--chart-grid').trim(), base = css.getPropertyValue('--chart-baseline').trim(), tick = css.getPropertyValue('--chart-tick').trim();
+  const W = 620, H = 200, L = 40, B = 26, T = 18, max = 4, bw = 34;
+  const y = v => H - B - (v / max) * (H - B - T);
+  let s = '';
+  for (let g = 0; g <= 4; g++) { s += `<line x1="${L}" x2="${W}" y1="${y(g)}" y2="${y(g)}" stroke="${g ? grid : base}" stroke-width="1"/>`; s += `<text x="${L - 8}" y="${y(g) + 4}" text-anchor="end" font-size="12" fill="${tick}" style="font-variant-numeric:tabular-nums">$${g}</text>`; }
+  const step = (W - L) / d.length;
+  d.forEach((r, i) => {
+    const x = L + i * step + (step - bw) / 2; let acc = 0;
+    r.slice(1).forEach((v, k) => {
+      const y0 = y(acc), y1 = y(acc + v); const h = y0 - y1 - (k ? 2 : 0); const top = k === 2;
+      if (top) s += `<path d="M${x},${y0 - (k ? 2 : 0)} V${y1 + 4} q0,-4 4,-4 H${x + bw - 4} q4,0 4,4 V${y0 - (k ? 2 : 0)} Z" fill="${c[k]}"/>`;
+      else s += `<rect x="${x}" y="${y1}" width="${bw}" height="${Math.max(0, h)}" fill="${c[k]}"/>`;
+      acc += v;
+    });
+    s += `<text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle" font-size="12" fill="${tick}">${r[0]}</text>`;
+    if (i === 3) s += `<text x="${x + bw / 2}" y="${y(acc) - 6}" text-anchor="middle" font-size="12" font-weight="600" fill="rgb(38 46 57)" style="font-variant-numeric:tabular-nums">$${acc.toFixed(1)}</text>`;
+  });
+  document.getElementById('chart').innerHTML = s;
+</script>
+</body>
+</html>
