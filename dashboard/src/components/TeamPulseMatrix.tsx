@@ -29,22 +29,20 @@ export function SourceBadge({ source }: { source?: string }) {
   );
 }
 
+// 4.14.0 10.2(roster): 7일 활동량을 칸 7개의 순차 색(accent-50 → 300, 4단계)으로. 0은 빈 칸(경계만), 등장 애니메이션 없음
+const HEAT = ["", "bg-accent-50", "bg-accent-100", "bg-accent-200", "bg-accent-300"];
 export function Spark({ values, days }: { values: number[]; days?: string[] }) {
   const max = Math.max(1, ...values);
-  const w = 7 * 6 - 2;
   return (
-    <svg width={w} height={14} viewBox={`0 0 ${w} 14`} className="shrink-0" role="img"
-      aria-label={`최근 7일 활동 ${values.join(", ")}`}>
+    <span className="inline-flex shrink-0 gap-[2px]" role="img" aria-label={`최근 7일 활동 ${values.join(", ")}`}>
       {values.map((v, i) => {
-        const h = v ? Math.max(2, Math.round((v / max) * 14)) : 1;
+        const lv = v ? Math.min(4, Math.max(1, Math.ceil((v / max) * 4))) : 0;
         return (
-          <rect key={i} x={i * 6} y={14 - h} width={4} height={h} className="grow-y" style={{ animationDelay: `${i * 45}ms` }}
-            fill={v ? (i === values.length - 1 ? "#E4E4E7" : "#A1A1AA") : "#27272A"}>
-            <title>{`${days?.[i] ?? ""} · ${v}건`}</title>
-          </rect>
+          <span key={i} title={`${days?.[i] ?? ""} · ${v}건`}
+            className={`h-3.5 w-[5px] ${lv ? HEAT[lv] : "border border-line"}`} />
         );
       })}
-    </svg>
+    </span>
   );
 }
 
