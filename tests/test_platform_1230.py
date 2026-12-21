@@ -64,7 +64,8 @@ def test_versions_synced_1230():
 def test_type_and_motion_tokens():
     tw = (DASH / "tailwind.config.js").read_text(encoding="utf-8")
     assert 'meta: ["0.8rem"' in tw and 'aux: ["0.8667rem"' in tw  # 12px · 13px (rem → 큰 글씨 모드 비례)
-    assert 'ink: v("accent")' in tw  # T-03 (4.12.1): 어두운 --c-accent = #7CEAEF
+    # 4.16.0 T-25: 옛 이름(brand-bright · seg · st · brand 객체의 ink 키)은 없다
+    assert 'ink: v("accent")' not in tw and "brand-bright" not in tw and "seg: {" not in tw and "st: {" not in tw
     # 4.13.0 (T-09 · T-10, MOTION_PLANS M-05)
     for k in ('press: "160ms"', 'hover: "150ms"', 'tab: "200ms"', 'menu: "180ms"', 'panel: "260ms"', 'modal: "250ms"', 'sheet: "500ms"', 'toast: "400ms"'):
         assert k in tw

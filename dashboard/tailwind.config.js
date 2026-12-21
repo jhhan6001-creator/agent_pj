@@ -6,7 +6,7 @@ const v = (name) => `rgb(var(--c-${name}) / <alpha-value>)`;
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
-  // 테마는 <html data-theme>. dark: 변형은 지금 0곳이라 남겨 두기만 한다(새로 쓰지 않는다, design-lint L16)
+  // 테마는 <html data-theme>. 4.16.0부터 밝은 판이 기본. dark: 변형은 0곳이라 남겨 두기만 한다(새로 쓰지 않는다, design-lint L16)
   darkMode: ["selector", '[data-theme="dark"]'],
   // 1.14.0: 터치 기기에서 hover: 가 눌린 뒤 남아 "선택된 것처럼" 보이지 않게 (hover 가능한 포인터에서만)
   future: { hoverOnlyWhenSupported: true },
@@ -36,15 +36,9 @@ export default {
         personal: { DEFAULT: v("personal"), icon: v("personal-icon"), led: v("personal-led"), tint: v("personal-tint") },
         lead: { DEFAULT: v("lead"), line: v("lead-line"), tint: v("lead-tint") }, // 팀장 의견 표시(계획안 5.3 끝)
         overlay: v("overlay"), scrim: v("scrim"), focus: v("focus"),
-        brand: { DEFAULT: v("brand"), dark: "#007C83", navy: "#211554", red: "#E94F45", green: "#73B956", ink: v("accent") },
-        // ---- 이행 기간에만 남김(PR-7에서 삭제): ink · zinc(slate 재정의) · emerald(청록 재정의) · brand.ink · st · seg · press
-        seg: { done: "#E4E4E7", run: "#73B956", bad: "#E94F45", todo: "#27272A" },
-        st: { connected: "#01B2BA", working: "#73B956", attention: "#E94F45", disconnected: "#71717A" },
-        press: "#1A2032",
-        // 1.16.0 그라데이션 하이엔드 포인트(장식 전용, 글자색으로 쓰지 않는다)
-        // 정상·연결 = 브랜드 Teal (기존 emerald 클래스가 그대로 Teal 계열로 그려진다)
-        emerald: { 50: "#E6F9FA", 100: "#C2F0F2", 200: "#8EE2E6", 300: "#5CD3D8", 400: "#2CC3CA", 500: "#01B2BA",
-                   600: "#019AA1", 700: "#007C83", 800: "#065F64", 900: "#08494D", 950: "#042B2E" },
+        brand: { DEFAULT: v("brand"), dark: "#007C83", navy: "#211554", red: "#E94F45", green: "#73B956" },
+        // 4.16.0 (T-25): 이행 기간에만 두었던 옛 색 이름(계획안 11.7 단계 3)은 지웠다.
+        //   design-lint L01 · L04 0건으로 쓰는 곳이 없음을 확인했다
       },
       // 높이(계획안 5.6): 새 이름 e1 ~ e4. 옛 surface · control · float 는 rdax-theme.json 에서 var(--shadow-*) 로 읽는다
       boxShadow: {

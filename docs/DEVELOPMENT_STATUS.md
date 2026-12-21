@@ -10,6 +10,7 @@
 - PR-4 · 4.13.0 · `claude/light-pr4-light-motion`: M-01 ~ M-15, 빛 장치 · 유리 · 층 이름, 장식 정리. L06 ~ L15 0.
 - PR-5 · 4.14.0 · `claude/light-pr5-screens1`: 데스크 · 팀 현황 · 과제 작업실 · 코파일럿 · 모바일, 진행 막대 9.18.
 - PR-6 · 4.15.0 · `claude/light-pr6-screens2`: 달력 · 긴급 · 리서치 · 아이디어방 · 내 AI · 설정 · 관리 · 흐름도 · 오피스.
+- PR-7 · 4.16.0 · `claude/light-pr7-default`: 밝은 화면 전환(되돌리기 `?theme=dark`, DEFAULT 한 줄), 검사 차단.
 
 ## 화이트 톤 UI/UX 재설계 계획안 · Claude Code · 6c88626 기반(b0bf345 대조) · claude/project-thread-xtk686
 

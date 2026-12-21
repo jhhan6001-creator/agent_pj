@@ -31,8 +31,8 @@ def _channels(block: str) -> dict[str, tuple[int, int, int]]:
 
 def _dark_light():
     css = TOKENS.read_text(encoding="utf-8")
-    dark = _block(css, ':root,\n:root[data-theme="dark"] {')
-    light = _block(css, ':root[data-theme="light"] {')
+    dark = _block(css, ':root[data-theme="dark"] {')
+    light = _block(css, ':root,\n:root[data-theme="light"] {')  # 4.16.0: 밝은 판이 기본(:root)
     return css, dark, light
 
 
@@ -65,8 +65,8 @@ def test_no_theme_colors_function():
 # ④ index.html: 테마 스크립트 위치 · 기본값
 def test_index_html_theme_script():
     html = (DASH / "index.html").read_text(encoding="utf-8")
-    assert '<html lang="ko" data-theme="dark">' in html and 'class="dark"' not in html
-    script = html.index('var DEFAULT = "dark"')
+    assert '<html lang="ko" data-theme="light">' in html and 'class="dark"' not in html  # 4.16.0 밝은 화면 전환
+    script = html.index('var DEFAULT = "light"')
     assert html.index('<meta name="theme-color"') < script
     first_css = html.find('<link rel="stylesheet"')
     assert first_css == -1 or script < first_css
