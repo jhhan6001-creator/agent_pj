@@ -42,7 +42,7 @@ export default function MobileBottomSheet({ open, onClose, title, kicker, childr
       <Drawer.Portal>
         <Drawer.Overlay className="scrim fixed inset-0 z-scrim bg-scrim/65" />
         <Drawer.Content aria-describedby={undefined} style={dockStyle}
-          className={`fixed inset-x-0 bottom-0 z-modal flex flex-col glass-thick rounded-t-[22px] border-t border-line-strong outline-none transition-[bottom] duration-hover ease-drawer ${
+          className={`fixed inset-x-0 bottom-0 z-modal flex flex-col glass-thick rounded-t-2xl border-t border-line-strong outline-none transition-[bottom] duration-hover ease-drawer ${
             snap ? "h-full" : "max-h-[92dvh]"}`}>
           <div className="flex shrink-0 justify-center pb-1 pt-2.5">
             <Drawer.Handle className="!h-1 !w-11 !rounded-full !bg-line-control/80" />

@@ -475,7 +475,7 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
               : `PC 트레이 아이콘 메뉴에서 ‘업데이트 확인’을 누르면 v${data.version}으로 자동 업데이트됩니다.`}</p>}
           {data.route === d.id && <p className="text-xs text-fg-muted">자동 실행 설정은 구독 연결에서 변경할 수 있습니다. 연결이 끊겨도 API로 자동 전환하지 않습니다.</p>}
           {d.job ? <div className="space-y-2 rounded-md border border-line p-3">
-            <p className="inline-flex items-center gap-2 text-sky-300"><ProviderMark provider={d.job.provider} size={16} />{jobTitle(d.job)} · {d.job.check && d.job.state === "complete" ? "PC에서 답변을 받았습니다." : (d.job.kind === "login" || d.job.kind === "status") && d.job.state === "complete" ? "PC에서 계정을 보고했습니다." : jobLabel[d.job.state]}</p>
+            <p className="inline-flex items-center gap-2 text-run"><ProviderMark provider={d.job.provider} size={16} />{jobTitle(d.job)} · {d.job.check && d.job.state === "complete" ? "PC에서 답변을 받았습니다." : (d.job.kind === "login" || d.job.kind === "status") && d.job.state === "complete" ? "PC에서 계정을 보고했습니다." : jobLabel[d.job.state]}</p>
             {!d.job.kind || d.job.kind === "ask" || d.job.kind === "check" ? <p className="whitespace-pre-wrap break-words">{d.job.prompt}</p> : null}
             {d.job.answer && <div className="whitespace-pre-wrap break-words border-t border-line pt-3">{d.job.answer}</div>}
             {d.job.state !== "running" && (!d.job.ax || d.job.state === "pending") && <button className="btn-ghost" disabled={busy}
@@ -610,7 +610,7 @@ type Pill = "done" | "busy" | "warn" | "off";
 function StatePill({ s, children }: { s: Pill; children: ReactNode }) {
   const cls = {
     done: "border-ok-icon/50 bg-ok-led/10 text-ok",
-    busy: "border-sky-400/40 bg-sky-400/10 text-sky-300",
+    busy: "border-run-icon/40 bg-run-tint text-run",
     warn: "border-warn-icon/40 bg-warn-led/10 text-warn",
     off: "border-line-strong text-fg-muted",
   }[s];
@@ -816,14 +816,14 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
   if (!pc) body = <p className="text-sm text-fg-muted">불러오는 중…</p>;
   else if (!allowed) body = <p className="text-sm text-warn">관리자가 {b.label} 개인 구독 사용을 제한했습니다. 관리자에게 요청하세요.</p>;
   else if (!device) body = <p className="flex items-center gap-2 text-sm text-fg-muted"><Lock className="h-4 w-4" />① 내 PC 연결을 먼저 마치면 이 단계가 열립니다.</p>;
-  else if (installing) body = <div role="status" className="space-y-2 text-sm text-sky-200">
+  else if (installing) body = <div role="status" className="space-y-2 text-sm text-run">
     <p>{device.hostname}의 Connect에서 {b.cli} 설치를 승인하세요. 설치 후 로그인이 시작됩니다.</p>
     {job.state === "pending" && <button className="btn-ghost" onClick={() => act("cancel", () => api.clearConnect(device.id, job.id))}>취소</button>}
   </div>;
   else if (loginWaiting) body = <LoginSteps key={job!.id} provider={provider} device={device} job={job!} toast={toast} reload={reload}
     onCancel={() => act("cancel", () => api.clearConnect(device.id, job!.id))} />;
   else if (loggedIn) body = <>
-    {checkJob && <p className="flex items-center gap-2 rounded-md border border-sky-400/30 px-4 py-3 text-sm text-sky-200">
+    {checkJob && <p className="flex items-center gap-2 rounded-md border border-run-icon/30 bg-run-tint px-4 py-3 text-sm text-run">
       <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />{checkJob.auto
         ? `로그인을 확인했습니다. ${device.hostname}에서 짧은 확인 질문으로 응답을 확인하는 중입니다.`
         : checkJob.state === "pending" ? "PC의 RD-AX Connect 창에서 ‘확인 실행’을 눌러 승인하세요." : "PC에서 답변을 기다리는 중입니다."}</p>}

@@ -224,7 +224,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
             <button key={l.id} onClick={() => toggle(l.id)} aria-pressed={layers.includes(l.id)}
               className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm transition duration-tab ${
                 layers.includes(l.id) ? "border-line-strong text-fg-strong" : "border-line text-fg-muted line-through opacity-60"}`}>
-              <span className={`inline-block h-3 w-5 rounded-[2px] ${l.swatch}`} />{l.label}
+              <span className={`inline-block h-3 w-5 rounded ${l.swatch}`} />{l.label}
             </button>
           ))}
           <select className="input h-9 w-56 py-0 max-md:h-11 max-md:w-full" value={pid} onChange={(e) => setPid(e.target.value)} aria-label="과제 필터">

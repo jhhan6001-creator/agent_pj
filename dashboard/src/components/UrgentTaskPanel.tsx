@@ -16,7 +16,7 @@ type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 function SourcePill({ source, slackUrl, channelName }: { source: string; slackUrl?: string; channelName?: string }) {
   if (source === "slack" || slackUrl) {
     const badge = (
-      <span className="inline-flex items-center gap-1 rounded-full border border-purple-400/35 bg-purple-500/15 px-2 py-0.5 text-meta font-semibold text-purple-200">
+      <span className="tag inline-flex items-center gap-1">
         <Hash className="h-3 w-3" />
         <span>Slack {channelName || "#긴급업무"}</span>
         {slackUrl && <ExternalLink className="h-2.5 w-2.5 opacity-80" />}

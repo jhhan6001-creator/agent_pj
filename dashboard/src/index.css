@@ -117,7 +117,7 @@ p, li, dd { text-wrap: pretty; }
   .bn-tag-red { @apply border-danger-icon/40 text-danger; }
   /* 4.13.0 분할 선택(9.4, M-02): 우물 트랙 3px 여백 · 반경 10, 표시기 반경 7. 표시기는 clip-path 로만 옮겨 간다.
      바탕 · 그림자 값은 변수 고리(밝은 판은 styles/light.css). .seg-on 은 SegTabs 밖 단독 사용 폴백 */
-  .seg { @apply relative z-10 shrink-0 whitespace-nowrap rounded-[7px] px-3 py-1.5 text-sm font-medium text-fg-muted;
+  .seg { @apply relative z-10 shrink-0 whitespace-nowrap px-3 py-1.5 text-sm font-medium text-fg-muted; border-radius: 7px;
     transition: color var(--dur-tab) var(--ease-in-out), background-color var(--dur-hover) ease; }
   .seg.is-on { @apply text-fg-strong; }
   @media (hover: hover) and (pointer: fine) { .seg:not(.is-on):not(.seg-on):hover { @apply text-fg-secondary; } }

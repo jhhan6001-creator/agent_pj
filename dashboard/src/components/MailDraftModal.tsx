@@ -232,7 +232,7 @@ export default function MailDraftModal({
         role="dialog"
         aria-modal="true"
         aria-label="회사 메일 초안 및 발송"
-        className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-line-strong bg-surface shadow-2xl md:max-w-2xl md:rounded-2xl"
+        className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-line-strong bg-surface shadow-e4 md:max-w-2xl md:rounded-2xl"
       >
         {/* 헤더 */}
         <div className="flex items-center gap-2.5 border-b border-line px-4 py-3.5">

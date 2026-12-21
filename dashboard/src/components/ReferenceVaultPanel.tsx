@@ -108,7 +108,7 @@ function CategoryCard({ cat, toast, reload, onOpen, onToggle, onRevoke }: {
               </button>
               <span className="text-fg-subtle">rev {it.current_rev}</span>
               {it.visibility === "team_readonly" &&
-                <span className="rounded bg-sky-500/15 px-1 text-sky-300">팀원 읽기 전용</span>}
+                <span className="chip" data-tone="neutral">팀원 읽기 전용</span>}
               {it.extraction_status !== "extracted" &&
                 <span className="rounded bg-warn-led/15 px-1 text-warn">추출 {it.extraction_status}</span>}
               <span className="ml-auto flex items-center gap-1.5">

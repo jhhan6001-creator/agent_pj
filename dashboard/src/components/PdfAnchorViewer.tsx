@@ -37,7 +37,7 @@ export default function PdfAnchorViewer({docId, page, sha, bbox, onClose}: Props
       const layer = document.createElement("div");
       const mark = document.createElement("div");
       layer.className = "ax-pdf-text";
-      mark.className = "pointer-events-none absolute rounded-sm bg-warn-led/40 ring-2 ring-warn-icon";
+      mark.className = "pointer-events-none absolute rounded bg-warn-led/40 ring-2 ring-warn-icon";
       Object.assign(mark.style, {left: Math.min(left, right) + "px", top: Math.min(top, bottom) + "px",
         width: Math.abs(left - right) + "px", height: Math.abs(top - bottom) + "px"});
       canvas.width = Math.ceil(view.width);

@@ -15,7 +15,7 @@ function ClaimBadge({c}: {c: Claim}) {
   const p = c.page || c.source_page;
   const link = p ? "[근거 p." + p + "]" : "[근거 없음]";
   const bad = c.status === "mismatch" || c.status === "unit_incompatible";
-  return <span className={bad ? "text-xs text-red-400" : "text-xs text-sky-300"}>{" "}
+  return <span className={bad ? "text-xs text-danger" : "text-xs text-accent"}>{" "}
     {c.source_doc && c.bbox && c.page && c.sha ?
       <><button className="underline" onClick={() => setOpen(true)}>{link}</button>
         {open && <Suspense fallback=" PDF 준비 중…"><PdfAnchorViewer docId={c.source_doc}

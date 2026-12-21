@@ -16,7 +16,7 @@ export function SourceBadge({ source }: { source?: string }) {
   const s = source || "slack";
   if (s === "slack") {
     return (
-      <span className="inline-flex shrink-0 items-center rounded border border-purple-400/35 bg-purple-500/15 px-1.5 py-0.5 text-meta font-semibold text-purple-200">
+      <span className="tag shrink-0">
         Slack
       </span>
     );
@@ -65,7 +65,7 @@ export default function TeamPulseMatrix({ pulse, onMember, limit = 8 }: {
         <span>팀원 활동</span>
         {sc && (
           <span className="text-xs font-normal text-fg-muted">
-            Slack <strong className="num text-purple-200">{sc.slack}</strong> · 대시보드 <strong className="num text-accent">{sc.dashboard}</strong>
+            Slack <strong className="num text-fg-strong">{sc.slack}</strong> · 대시보드 <strong className="num text-accent">{sc.dashboard}</strong>
           </span>
         )}
         <div className="ml-auto flex items-center gap-1" role="group" aria-label="활동 출처 필터">

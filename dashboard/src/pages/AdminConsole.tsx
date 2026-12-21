@@ -141,7 +141,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
   return (
     <div className="grid gap-5 2xl:grid-cols-2">
       {users && <div className="2xl:col-span-2">
-        <Card title="가입 승인" icon={<UserCog className="h-4 w-4 text-sky-300" />}>
+        <Card title="가입 승인" icon={<UserCog className="h-4 w-4 text-accent-icon" />}>
           <div className="space-y-3 p-4 text-sm">
             <div className="flex flex-wrap items-center gap-3">
               <strong>승인제 {users.approval_required ? "사용 중" : "꺼짐"}</strong>
@@ -237,7 +237,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                         <tr key={u.email} className="border-t border-line">
                           <td className="td text-xs">
                             <div>{u.email}</div>
-                            {u.auth_origin === "slack_synced" && <span className="mt-0.5 inline-block rounded bg-purple-500/15 px-1.5 py-0.5 text-meta text-purple-200">Slack 자동 권한</span>}
+                            {u.auth_origin === "slack_synced" && <span className="tag mt-0.5">Slack 자동 권한</span>}
                           </td>
                           <td className="td"><input className="input py-0.5 text-xs" value={e.slack_user_id} onChange={(ev) => set({ slack_user_id: ev.target.value })} /></td>
                           <td className="td"><input className="input py-0.5 text-xs" value={e.display_name} onChange={(ev) => set({ display_name: ev.target.value })} /></td>
@@ -282,7 +282,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
       <div className="2xl:col-span-2">
         <Card
           title="업무 성향 메모리 (팀장 PC 로컬 전용)"
-          icon={<Brain className="h-4 w-4 text-cyan-300" />}
+          icon={<Brain className="h-4 w-4 text-accent-icon" />}
           right={
             <button className="btn-primary py-1 text-xs" disabled={refreshingProfiles} onClick={refreshProfiles}>
               <RefreshCw className={`h-3.5 w-3.5 ${refreshingProfiles ? "animate-spin motion-reduce:animate-none" : ""}`} />
@@ -315,7 +315,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                       </div>
 
                       <div className="flex flex-wrap gap-1.5 text-meta">
-                        <span className="rounded-md border border-cyan-500/25 bg-cyan-500/10 px-2 py-0.5 text-cyan-200">
+                        <span className="chip" data-tone="accent">
                           선호 채널: {p.preferred_channel || "balanced"}
                         </span>
                         {p.work_rhythm && (

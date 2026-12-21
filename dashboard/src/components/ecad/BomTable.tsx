@@ -8,7 +8,7 @@ export function BomTable({ rows, url }: { rows: BomRow[]; url: string }) {
   return <section className="rounded-xl border border-line p-4">
     <div className="mb-3 flex items-center justify-between">
       <h3 className="font-semibold">부품표 · {rows.length}개</h3>
-      <a className="text-sky-300" href={url}>엑셀 받기</a>
+      <a className="text-accent underline-offset-2 hover:underline" href={url}>엑셀 받기</a>
     </div>
     <div className="overflow-x-auto">
       <table className="w-full whitespace-nowrap text-left text-sm">

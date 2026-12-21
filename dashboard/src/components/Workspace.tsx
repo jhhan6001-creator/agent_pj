@@ -106,8 +106,8 @@ export function BriefView({ brief, tracks, changed = [] }: { brief: Brief; track
                 <div className="break-keep text-fg sm:truncate" title={w.deliverable}>
                   {w.name} {w.discipline && <span className="text-fg-muted">· {w.discipline}</span>}
                 </div>
-                <div className="relative h-4 rounded-full bg-surface-subtle sm:rounded-sm">
-                  <div className="absolute top-0 h-4 rounded-full bg-brand/60 sm:rounded-sm sm:bg-fg-subtle/70"
+                <div className="relative h-4 rounded-full bg-surface-subtle sm:rounded">
+                  <div className="absolute top-0 h-4 rounded-full bg-brand/60 sm:rounded sm:bg-fg-subtle/70"
                     style={{ left: `${((start - 1) / weeks) * 100}%`, width: `${(dur / weeks) * 100}%` }} />
                   <span className="num absolute right-1.5 top-0 text-meta leading-4 text-fg-secondary">W{start}–{start + dur - 1}</span>
                 </div>

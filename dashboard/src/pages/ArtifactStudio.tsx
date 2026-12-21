@@ -537,7 +537,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
                   className={`mb-1 w-full rounded-lg px-3 py-2 text-left text-sm ${shown?.artifact_id === a.artifact_id ? "bg-surface/40 text-fg-strong" : "hover:bg-surface-subtle"}`}>
                   <div className="font-medium">{a.author.name} <span className="text-xs text-fg-muted">v{a.version}</span></div>
                   <div className="line-clamp-2 text-xs text-fg-muted">{a.summary.headline}</div>
-                  {a.prl && <div className="text-xs text-sky-300">PRL {a.prl.level}/5 {a.prl.next && `· 다음: ${a.prl.next}`}</div>}
+                  {a.prl && <div className="text-xs text-accent">PRL {a.prl.level}/5 {a.prl.next && `· 다음: ${a.prl.next}`}</div>}
                   <div className="mt-0.5 flex items-center gap-1 text-xs text-fg-muted">{a.status} · <ProviderMark provider={a.author_model || ""} size={14} />{a.author_model} · {fmtTime(a.created_at)}</div>
                   {a.release && <div className="text-xs text-fg-muted" title={a.release.build || undefined}>등록 당시 Platform v{a.release.platform_version} · AX Engine v{a.release.engine_version}</div>}
                 </button>

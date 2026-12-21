@@ -9,7 +9,7 @@
 import { useAuth } from "../context/AuthContext";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Background, Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps,
+  Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps,
 } from "@xyflow/react";
 import { Bot, GitBranch, History, RotateCcw, ShieldCheck, Square, UserCheck, Workflow } from "lucide-react";
 import { api, fmtTime, RETRYABLE_RUN, type BusEvent, type ExecEvent, type FlowNodeData, type Pipeline, type Project } from "../api/client";
@@ -17,6 +17,7 @@ import { Card, Empty, STATUS_META, StatusPill } from "../components/ui";
 import { ProviderMark } from "../components/ProviderMark";
 import AdaptiveInspector from "../components/AdaptiveInspector";
 import { useIsMobile } from "../hooks/useIsMobile";
+import { useTheme } from "../lib/theme";
 
 type AgentNode = Node<FlowNodeData & { changed?: string }, "agent">;
 
@@ -27,7 +28,8 @@ function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
   const meta = STATUS_META[data.status] ?? STATUS_META.idle;
   const Icon = KIND_ICON[data.kind] ?? Bot;
   return (
-    <div className={`w-[200px] rounded-xl border-2 px-3 py-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_8px_20px_-8px_rgb(0_0_0/0.6)] ${meta.cls} ${selected ? "outline outline-2 outline-offset-2 outline-focus" : ""}`}>
+    // 4.15.0 10.11: 카드(반경 12 · e1, 폭 220), 고르면 accent-softer + 1.5px accent-line, 실행 중이면 바닥 쓸기 선
+    <div className={`w-[220px] rounded-xl border px-3 py-2.5 shadow-e1 ${meta.cls} ${selected ? "!bg-accent-softer outline outline-[1.5px] outline-offset-0 outline-accent-line" : ""}`}>
       <Handle type="target" position={Position.Left} className="!bg-fg-subtle" />
       <div className="flex items-center gap-2">
         <Icon key={data.changed || "i"} className={`h-4 w-4 shrink-0 ${data.changed ? "node-changed" : ""}`} />
@@ -38,6 +40,7 @@ function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
         <span key={data.changed || "s"} className={`font-medium ${data.changed ? "node-changed" : ""}`}>{meta.label}</span>
       </div>
       {data.message && <div className="mt-1 line-clamp-2 text-xs opacity-70">{data.message}</div>}
+      {(data.status === "running" || data.status === "reviewing") && <div className="light-sweep mt-2" data-source="engine" data-state="run" aria-hidden />}
       <Handle type="source" position={Position.Right} className="!bg-fg-subtle" />
     </div>
   );
@@ -119,6 +122,7 @@ interface Props {
 }
 
 export default function LivePipeline({ projectId, project, tick, progress, toast }: Props) {
+  const [theme] = useTheme(); // 4.15.0: 흐름도 색 모드는 화면 테마를 따른다
   const canRun = useAuth().can("run_commands");
   const mobile = useIsMobile();
   const [data, setData] = useState<Pipeline | null>(null);
@@ -173,8 +177,9 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
         const near = !!sel && (e.source === sel || e.target === sel);
         return {
           ...e,
-          style: near ? { stroke: "#01B2BA", strokeWidth: 2.5 }
-            : { stroke: e.animated ? "#73B956" : "#343c50", strokeWidth: e.animated ? 2 : 1.5, opacity: sel ? 0.35 : 1 },
+          // 4.15.0 10.11(T-21): 고른 단계와 이웃한 선은 팀 색 2px, 실행 중 구간은 run, 나머지는 line-strong 1.5px
+          style: near ? { stroke: "var(--chart-team)", strokeWidth: 2 }
+            : { stroke: e.animated ? "rgb(var(--c-run-icon))" : "rgb(var(--c-line-strong))", strokeWidth: e.animated ? 2 : 1.5, opacity: sel ? 0.35 : 1 },
         };
       }),
     [data, sel],
@@ -292,7 +297,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
               ))}
             </div>
           )}
-          <div className={mobile ? "" : "h-[560px]"}>
+          <div className={mobile ? "" : "h-[560px] bg-canvas"}>
             {error ? (
               <Empty>{error}</Empty>
             ) : mobile && data?.run ? (
@@ -311,10 +316,9 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                 nodesDraggable={false}
                 onNodeClick={(_, n) => { openedFrom.current = "graph"; setSel(n.id); }}
                 onPaneClick={() => setSel("")}
-                colorMode="dark"
+                colorMode={theme}
                 proOptions={{ hideAttribution: true }}
               >
-                <Background color="var(--rf-dot, #25304a)" gap={22} size={1.4} bgColor="rgb(var(--c-canvas))" />
                 <Controls showInteractive={false} />
               </ReactFlow>
             )}

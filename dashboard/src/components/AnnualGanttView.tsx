@@ -227,7 +227,7 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
                   })}
                   {r.milestones.filter((m) => m.date.startsWith(String(year))).map((m) => (
                     <span key={m.id || m.date + m.title} className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-fg-strong"
-                      style={{ left: `${yearFrac(m.date, year) * 100}%`, background: m.done ? "transparent" : "#FAFAFA", marginTop: -11 }}
+                      style={{ left: `${yearFrac(m.date, year) * 100}%`, background: m.done ? "transparent" : "rgb(var(--c-fg-strong))", marginTop: -11 }}
                       title={`◆ ${m.title} (${m.date})${m.done ? " · 완료" : ""}`} aria-hidden />
                   ))}
                   {todayFrac !== null && <div className="pointer-events-none absolute inset-y-0 w-px bg-brand" style={{ left: `${todayFrac * 100}%` }} aria-hidden />}
@@ -243,7 +243,7 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
         <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-6 border border-dashed border-line-control" />종료일 추정</span>
         <span className="inline-flex items-center gap-1.5"><span className="gantt-hatch-amber inline-block h-3 w-6 border border-warn-icon" />병목·지연</span>
         <span className="inline-flex items-center gap-1.5"><span className="gantt-hatch-red inline-block h-3 w-6 border border-danger-icon" />경보</span>
-        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rotate-45 border border-fg-strong bg-[#FAFAFA]" />마일스톤</span>
+        <span className="inline-flex items-center gap-1.5"><span className="inline-block h-2.5 w-2.5 rotate-45 border border-fg-strong bg-fg-strong" />마일스톤</span>
         <span className="inline-flex items-center gap-1.5"><span className="inline-block h-3 w-px bg-brand" />오늘</span>
       </div>
 

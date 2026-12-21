@@ -52,7 +52,7 @@ export function BorderBeam({ variant = "card", durationSec, className = "" }: Bo
       <div
         className="absolute inset-0 overflow-hidden rounded-[inherit] p-[1px] motion-reduce:hidden"
         style={{
-          WebkitMask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
+          WebkitMask: "linear-gradient(white 0 0) content-box, linear-gradient(white 0 0)",
           WebkitMaskComposite: "xor",
           maskComposite: "exclude",
         }}
