@@ -329,8 +329,18 @@ p, li, dd { text-wrap: pretty; }
 .skel { display: inline-block; border-radius: 6px; background: rgb(var(--skel-bg, var(--c-surface-raised))); animation: skel 1.4s var(--ease-in-out) infinite both; }
 
 /* 4.13.0 M-15 데이터 채움: 화면을 열 때 자라나는 애니메이션 없음. 값이 바뀔 때만 막대 끝이 300ms 따라간다 */
-.seg-cell, .grow-y, .block-cell { animation: none; }
-.seg-cell { transition: background-color var(--dur-hover) ease, opacity var(--dur-hover) ease; }
+.grow-y, .block-cell { animation: none; }
+/* 4.14.0 진행 막대(9.18): 크기로 현재 단계, 무늬로 막힌 곳. 차오르는 등장 없음 */
+.seg-wrap { display: flex; align-items: center; gap: 2px; height: 12px; }
+.seg-cell { height: 8px; border-radius: 2px; flex: 1; background-color: rgb(var(--c-seg-todo));
+  transition: background-color var(--dur-hover) ease, opacity var(--dur-hover) ease; }
+.seg-cell[data-status="done"] { background-color: rgb(var(--c-seg-done)); }
+.seg-cell[data-status="in_progress"] { background-color: rgb(var(--c-seg-run)); }
+.seg-cell[data-status="waiting"] { background-color: rgb(var(--c-seg-wait)); }
+.seg-cell[data-status="conflict"] { background-color: rgb(var(--c-seg-bad));
+  background-image: repeating-linear-gradient(45deg, rgb(var(--c-thumb) / 0.4) 0 2px, transparent 2px 4px); } /* design-lint-disable-line L07: 보완 필요 칸 빗금(색약 구분, 9.18) */
+.seg-cell[data-current] { height: 12px; }
+@media (forced-colors: active) { .seg-cell { forced-color-adjust: none; border: 1px solid CanvasText; } }
 .grow-y { transform-origin: bottom; transform-box: fill-box; }
 .block-cell { transform-origin: bottom; transition: opacity var(--dur-hover) ease; }
 @media (hover: hover) and (pointer: fine) {
@@ -593,3 +603,15 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
 @keyframes copilot-hl { 0% { box-shadow: 0 0 0 6px rgb(var(--c-accent-led) / 0.28); } 100% { box-shadow: 0 0 0 0 rgb(var(--c-accent-led) / 0); } }
 @media (min-width: 1280px) { html[data-copilot-dock] #root { padding-right: 420px; } }
 .copilot-caret::after { content: "▍"; margin-left: 1px; color: rgb(var(--c-accent-icon)); animation: none; } /* 4.13.0 M-14: 흘러나오는 동안만, 깜빡임 없음 */
+
+/* 4.14.0 페이지 탭(9.4): 밑줄형, 밑줄은 움직이지 않는다 */
+.page-tabs { display: flex; align-items: flex-end; gap: 0.75rem; border-bottom: 1px solid rgb(var(--c-line)); }
+.page-tabs-row { display: flex; gap: 1.4667rem; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.page-tabs-row::-webkit-scrollbar { display: none; }
+.page-tab { position: relative; display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; padding: 10px 0 11px;
+  font-size: 0.9333rem; font-weight: 500; color: rgb(var(--c-fg-muted)); transition: color var(--dur-hover) ease; }
+.page-tab[aria-selected="true"] { font-weight: 600; color: rgb(var(--c-fg-strong)); }
+.page-tab[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: rgb(var(--c-accent-line)); }
+@media (hover: hover) and (pointer: fine) { .page-tab:not([aria-selected="true"]):hover { color: rgb(var(--c-fg)); } }
+.page-tab:disabled { color: rgb(var(--c-fg-disabled)); }
+.page-tab-count { border-radius: 999px; padding: 0 0.4rem; font-size: 0.8rem; font-weight: 600; background: rgb(var(--c-accent-soft)); color: rgb(var(--c-accent)); }
