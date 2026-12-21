@@ -6,13 +6,13 @@
 //  모바일(<768px)은 한 줄 순서: 협조 요청 → 첫 패널(+ 오늘 먼저 볼 일) → 집중 TASK → GPS → 작업함. 제목은 두 줄까지(line-clamp-2 break-keep).
 //  메일 버튼은 초안 모달까지만 연다(자동 발송 없음). 「단계 완료 · 다음 전환」은 한 번 더 눌러 확인해야 실행된다.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, Check, CheckCircle2, FileText, Flag, Loader2, Mail, MapPin, Search, Send, Sparkles } from "lucide-react";
+import { ArrowRight, Check, CheckCircle2, FileText, Flag, Loader2, Mail, MapPin, Search, Send } from "lucide-react";
 import { api, type BriefItem, type DeskAction, type DeskFocusCard, type DeskProjectCard, type MorningDesk as Desk } from "../api/client";
 import CollabCard from "./CollabCard";
 import { askCopilot, flashHighlight, requestProjectTab } from "../lib/copilotBus";
 import { setBgJobs, useBgJobs } from "../lib/bgJobs";
 import BackgroundJobTray from "./BackgroundJobTray";
-import { BorderBeam, SpotlightCard } from "./fx";
+import { BorderBeam, OpticalAperture, SpotlightCard } from "./fx";
 import { Disclosure } from "./motion";
 import { SegTabs } from "./SegTabs";
 import { Led } from "./ui";
@@ -150,12 +150,12 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
           </div>
         ))}
       </dl>
-      <form onSubmit={submit} className="light-edge mt-4 flex h-11 items-center gap-2 pl-3 pr-1" data-desk="commands">
-        <Sparkles className="h-[18px] w-[18px] shrink-0 text-accent-icon" aria-hidden />
+      <form onSubmit={submit} className="optical-bar mt-4 flex h-12 items-center gap-2.5 pl-3.5 pr-1.5" data-desk="commands">
+        <OpticalAperture size={19} state={jobsRunning > 0 ? "thinking" : "idle"} className="text-accent-icon" />
         <input className="h-full min-w-0 flex-1 bg-transparent text-sm text-fg-strong outline-none placeholder:text-fg-subtle" value={text}
           onChange={(e) => setText(e.target.value)} aria-label="AI에게 바로 시키기"
           placeholder={mobile ? "AI에게 한 줄로 시키기" : "조사 · 메일 · 보고서 · 긴급업무 등록을 한 줄로 시키기 (Ctrl+K 로도 열립니다)"} />
-        <button className="press inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-solid text-fg-on-accent hover:bg-accent-solid-hover disabled:opacity-40"
+        <button className="optical-push inline-flex h-9 w-9 shrink-0 items-center justify-center"
           disabled={!text.trim()} aria-label="코파일럿에 보내기">
           <Send className="h-4 w-4" aria-hidden />
         </button>
@@ -164,7 +164,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
         <div className="mt-3 flex flex-wrap gap-2">
           {desk.commands.slice(0, 3).map((c) => (
             <button key={c.id} type="button" onClick={() => askCopilot(c.prompt)} className="chip press min-h-[36px] text-fg-secondary hover:text-fg-strong">
-              <Sparkles className="h-3.5 w-3.5 text-accent-icon" aria-hidden />{c.label}
+              <OpticalAperture size={14} className="text-accent-icon" />{c.label}
             </button>
           ))}
         </div>
@@ -229,7 +229,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
           <p className="mt-1 text-sm text-fg-muted">지금 내 담당 단계 · 마감 · 병목이 없습니다. 남은 시간은 AI와 함께 다음 일을 준비해 보세요.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className="btn-ghost" onClick={() => askCopilot("이번 주 내 과제 진행을 점검하고 미리 준비할 일을 정리해줘")}>
-              <Sparkles className="h-4 w-4" aria-hidden />이번 주 미리 준비할 일
+              <OpticalAperture size={16} className="text-accent-icon" />이번 주 미리 준비할 일
             </button>
             <button type="button" className="btn-ghost" onClick={() => askCopilot("내 분야 최신 기술 동향을 빠르게 조사해줘")}>
               <Search className="h-4 w-4" aria-hidden />최신 기술 동향 조사
@@ -344,7 +344,7 @@ function FocusCard({ c, armed, busy, onProject, onRun, onDisarm }: {
       {c.actions.length > 0 && (
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           {ai.map((a) => {
-            const Icon = ICON[a.kind] ?? Sparkles;
+            const Icon = ICON[a.kind] ?? OpticalAperture;
             return (
               <button key={a.kind + a.label} type="button" className="btn-ghost" onClick={() => onRun(a)}
                 title={a.kind === "open" ? "과제로 이동" : "코파일럿에 맡기기"}>

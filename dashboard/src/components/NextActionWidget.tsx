@@ -2,7 +2,8 @@
 //  - DB 사실 기반 트리거 + 개인별 업무 성향 가중치 + [실행]/[무시] 피드백 학습 루프
 //  - 제안이 없으면 아예 숨겨 화면을 방해하지 않는다.
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, Mail, Sparkles, X } from "lucide-react";
+import { ArrowRight, Mail, X } from "lucide-react";
+import { OpticalAperture } from "./fx";
 import { api, type NextActionItem, type NextActionOutcome } from "../api/client";
 import MailDraftModal, { type MailDraftInit } from "./MailDraftModal";
 
@@ -110,7 +111,7 @@ export default function NextActionWidget({
       <>
         {top && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-accent-line/35 bg-accent-softer px-3.5 py-2 text-xs">
-            <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent" />
+            <OpticalAperture size={15} state={busyKey === top.key ? "thinking" : "idle"} className="text-accent" />
             <span className="font-semibold text-accent">다음 제안</span>
             <span className="min-w-0 flex-1 break-keep text-fg">{top.title} — <span className="text-fg-muted">{top.reason}</span></span>
             <button
@@ -139,7 +140,7 @@ export default function NextActionWidget({
         : "panel overflow-hidden border-accent-line/25"} aria-labelledby="next-act-h">
         <div className={compact ? "flex items-center justify-between gap-2" : "sec-h flex-wrap gap-2"}>
           <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-accent" />
+            <OpticalAperture size={17} state={busyKey ? "thinking" : "idle"} className="text-accent" />
             <h2 id="next-act-h" className={compact ? "text-sm font-bold text-fg-strong" : "t-section"}>
               AI 다음 작업 제안
             </h2>

@@ -1,5 +1,6 @@
 // v0.91/v0.92 모바일 [더보기] 탭 (1.24.0: 긴급·단기업무 · 리서치·근거 DB 추가) — 내 AI 연결(GPT · Gemini 구독 상태) · 글자 크기 · 지식·기준 관리(팀장) · 팀원 뷰 미리보기(팀장) 1열 리스트
-import { ChevronRight, Database, Lock, Plug, Sparkles, Type, UserRound, Zap, Settings } from "lucide-react";
+import { ChevronRight, Database, Lock, Plug, Type, UserRound, Zap, Settings } from "lucide-react";
+import { OpticalDial } from "../components/fx";
 import type { Health } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { WorkerStatus, useFontSize, type Route } from "../layouts/AppShell";
@@ -53,7 +54,7 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
         </div>
         {isLead && (
           <button className={row} onClick={() => go({ page: "improve" })}>
-            <Sparkles className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">지식·기준 관리</span>
+            <OpticalDial size={20} className="text-fg-muted" /><span className="flex-1">지식·기준 관리</span>
             <Lock className="h-3.5 w-3.5 text-fg-subtle" /><ChevronRight className="h-4 w-4 text-fg-subtle" />
           </button>
         )}

@@ -4,7 +4,8 @@
 // - AI가 질문하거나 단계 입력을 기다리면 입력창이 「AI 질문에 답하기」로 바뀌고, 답은 멈춘 단계로 이어진다.
 // - 지금 단계에 맞는 AX 작업을 위에서 권한다(심층 리서치 · 통합 설계 · 시험 시트 · 보고서). 누르면 이 대화에 지시로 남는다.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowRight, Bot, ChevronDown, FileText, ListChecks, MessagesSquare, Send, ShieldCheck, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowRight, Bot, ChevronDown, FileText, ListChecks, MessagesSquare, Send, ShieldCheck } from "lucide-react";
+import { OpticalAperture } from "./fx";
 import { api, fmtAgo, type BusEvent, type DialogItem, type PlanGps, type ProjectDialogResponse } from "../api/client";
 import { Card } from "./ui";
 import AiPulseBanner from "./AiPulseBanner";
@@ -169,7 +170,7 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-medium text-fg-secondary">
-                  <Sparkles className="mr-1 inline h-3.5 w-3.5 text-accent-icon" />
+                  <OpticalAperture size={15} state={running ? "thinking" : "idle"} className="mr-1 inline align-text-bottom text-accent-icon" />
                   {cur ? <>지금 {cur.seq}단계 「{cur.title}」에 맞는 AX 작업</> : "AX에게 맡길 수 있는 작업"}
                 </span>
                 <button type="button" className="inline-flex items-center gap-0.5 text-fg-muted hover:text-fg" aria-expanded={moreAx}

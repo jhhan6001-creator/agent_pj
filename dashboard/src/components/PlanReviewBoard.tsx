@@ -5,7 +5,8 @@
 //   확정 뒤에는 단계 진행 상태(대기 · 진행 · 막힘 · 완료)와 「단계 완료 · 다음 전환」으로 진행을 표시한다 (판본은 그대로).
 //   순서 바꾸기는 끌어 놓기 대신 ↑↓ 단추로 한다 (터치 · 키보드 · 화면 낭독기에서 같은 동작).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, AtSign, Check, CheckCheck, CornerDownRight, Lock, MessageSquare, Pencil, Plus, Send, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, AtSign, Check, CheckCheck, CornerDownRight, Lock, MessageSquare, Pencil, Plus, Send, Trash2, X } from "lucide-react";
+import { OpticalPrism } from "./fx";
 import {
   ApiError, api, DISCIPLINE_LABEL, fmtAgo, type CollabRequest, type PlanComment, type PlanResponse, type PlanStage, type PlanStageInput, type PlanStageStatus,
 } from "../api/client";
@@ -422,7 +423,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
               {canEdit && !drafting && (
                 <button className="btn-primary mt-2 py-1 text-xs" disabled={busy}
                   onClick={() => { if (!plan.stages.length || window.confirm("지금 단계를 AI 맞춤 초안으로 바꿀까요? 단계에 달린 의견은 그대로 남습니다.")) draft(); }}>
-                  <Sparkles className="h-3.5 w-3.5" />AI 맞춤 초안 받기</button>
+                  <OpticalPrism size={14} />AI 맞춤 초안 받기</button>
               )}
             </div>
           )}
@@ -452,7 +453,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
 
       <Card title={`단계 ${plan.stages.length}개`} right={canEdit && !drafting && !agreed ? (
         <button className="btn-ghost py-1 text-xs" disabled={busy} onClick={() => { if (!plan.stages.length || window.confirm("지금 단계를 AI 초안으로 바꿀까요?")) draft(); }}>
-          <Sparkles className="h-4 w-4" />{plan.stages.length ? "AI 초안 다시 만들기" : "AI 초안 만들기"}</button>) : undefined}>
+          <OpticalPrism size={16} />{plan.stages.length ? "AI 초안 다시 만들기" : "AI 초안 만들기"}</button>) : undefined}>
         <div className="px-5 py-4">
           {plan.stages.length ? <ol className="space-y-3">{plan.stages.map(stageCard)}</ol>
             : <Empty>아직 단계가 없습니다. 「AI 초안 만들기」나 「단계 추가」로 시작하세요.</Empty>}
@@ -496,7 +497,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
                   if (plan) setBeforeAi({ at: plan.updated_at, stages: plan.stages.map((x) => ({ ...x })) });
                   try { const r = await api.planAiReviseBg(projectId, instruction.trim()); onData(r); setInstruction(""); toast("AI가 계획을 다시 정리하기 시작했습니다. 끝나면 이 화면이 바뀌고 알림이 옵니다.", "info"); }
                   catch (e: any) { toast(e.message, "err"); setRevisingAi(false); }
-                }}><Sparkles className={`h-4 w-4 ${aiRunning ? "motion-safe:animate-spin motion-reduce:animate-none" : ""}`} />{aiRunning ? "AI가 다시 정리하는 중…" : "AI에게 의견 반영해 계획 재정리"}</button>
+                }}><OpticalPrism size={16} state={aiRunning ? "thinking" : "idle"} />{aiRunning ? "AI가 다시 정리하는 중…" : "AI에게 의견 반영해 계획 재정리"}</button>
               {locked && <p className="w-full text-xs text-fg-muted">확정된 계획이라 반영하면 v{plan.version + 1} 개정 협의로 열립니다.</p>}
             </div>
           )}

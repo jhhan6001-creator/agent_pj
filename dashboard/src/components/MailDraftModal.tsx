@@ -1,6 +1,7 @@
 // Engine 2.8 / Platform 1.19 · 이카운트(ECOUNT) 회사 메일 AI 초안 · 임시보관함 저장 · 확인 후 발송 모달
 import { useEffect, useRef, useState } from "react";
-import { BookUser, CheckCircle2, FolderDown, Lock, Mail, Paperclip, RefreshCw, Send, Settings, Sparkles, Upload, X } from "lucide-react";
+import { BookUser, CheckCircle2, FolderDown, Lock, Mail, Paperclip, RefreshCw, Send, Settings, Upload, X } from "lucide-react";
+import { OpticalPrism } from "./fx";
 import { api, ApiError, type MailAccount, type MailAttachment, type MailContact, type MailDraft } from "../api/client";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 
@@ -323,7 +324,7 @@ export default function MailDraftModal({
               placeholder="추가 요청 (예: 조금 더 정중하게, 다음 주 화요일 회신 요청 강조)"
             />
             <button type="button" className="btn-ghost shrink-0 rounded-xl text-xs" disabled={busy} onClick={regenerate}>
-              <Sparkles className="h-3.5 w-3.5 text-accent" />초안 다시 쓰기
+              <OpticalPrism size={14} state={busy ? "thinking" : "idle"} className="text-accent" />초안 다시 쓰기
             </button>
           </div>
 

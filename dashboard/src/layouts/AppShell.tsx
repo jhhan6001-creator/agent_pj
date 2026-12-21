@@ -4,7 +4,8 @@ import SeoulClock from "../components/SeoulClock";
 // 메뉴: 현황 홈 · 일정 및 달력 · 리서치·근거 DB · 지식·기준 관리(팀장) · 내 AI 연결 / 정식 과제 · 아이디어방 목록
 // 하단: 내 AI 워커 상태 · 실시간 연결 · 글자 크기 [기본 | 크게] · 사용자 · 팀원 뷰 미리보기
 import { useEffect, useState, type ReactNode } from "react";
-import { CalendarDays, Database, Home, Lock, Plug, Sparkles, Zap, Settings } from "lucide-react";
+import { CalendarDays, Database, Home, Lock, Plug, Zap, Settings } from "lucide-react";
+import { OpticalDial } from "../components/fx";
 import { api, type ConnectStatus, type Health, type MyWorker, type Project } from "../api/client";
 import { ProviderMark } from "../components/ProviderMark";
 import { useAuth } from "../context/AuthContext";
@@ -123,12 +124,12 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
   const active = projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE");
   const incubating = projects.filter((p) => p.lifecycle_stage === "IDEA"); // v0.8 아이디어방
   const [font, setFont] = useFontSize();
-  const menu: { r: Route; label: string; icon: typeof Home; show: boolean; lock?: boolean }[] = [
+  const menu: { r: Route; label: string; icon: typeof Home | typeof OpticalDial; show: boolean; lock?: boolean }[] = [
     { r: { page: "home" }, label: "현황 홈", icon: Home, show: true },
     { r: { page: "urgent" }, label: "긴급 · 단기업무", icon: Zap, show: true },
     { r: { page: "calendar" }, label: "일정 및 달력", icon: CalendarDays, show: can("view_milestones_meetings") },
     { r: { page: "research" }, label: "리서치 · 근거 DB", icon: Database, show: can("view_artifacts") },
-    { r: { page: "improve" }, label: "지식·기준 관리", icon: Sparkles, show: isLead, lock: true },
+    { r: { page: "improve" }, label: "지식·기준 관리", icon: OpticalDial, show: isLead, lock: true },
     { r: { page: "models" }, label: "내 AI 연결", icon: Plug, show: can("use_personal_llm") },
     { r: { page: "settings" }, label: "내 설정 · 메일", icon: Settings, show: true },
   ];

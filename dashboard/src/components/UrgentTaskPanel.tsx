@@ -5,7 +5,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, CheckSquare, ExternalLink, FileText, Hash, Mail, Paperclip, Plus, Sparkles, Square, Trash2, X } from "lucide-react";
+import { Check, CheckSquare, ExternalLink, FileText, Hash, Mail, Paperclip, Plus, Square, Trash2, X } from "lucide-react";
+import { OpticalAperture } from "./fx";
 import { api, type UrgentAiRec, type UrgentParsed, type UrgentTask } from "../api/client";
 import { askCopilot } from "../lib/copilotBus";
 import AiPulseBanner from "./AiPulseBanner";
@@ -430,7 +431,7 @@ export default function UrgentTaskPanel({
                       onClick={() => loadRecommendations(task.id)}
                       className="btn-ghost press h-8 px-2.5 text-sm"
                     >
-                      <Sparkles className="h-3 w-3" />
+                      <OpticalAperture size={14} state={recLoading[task.id] ? "thinking" : "idle"} />
                       <span>{hiddenRecs[task.id] ? "AX 추천 다시 보기" : "AX 추천 새로 받기"}</span>
                     </button>
                     <button
@@ -438,7 +439,7 @@ export default function UrgentTaskPanel({
                       onClick={() => (task.summary_md && !openSummary[task.id] ? setOpenSummary((m) => ({ ...m, [task.id]: true })) : synthesize(task.id))}
                       className="btn-ghost press h-8 px-2.5 text-sm"
                     >
-                      {task.summary_md ? <FileText className="h-3 w-3" /> : <Sparkles className="h-3 w-3" />}
+                      {task.summary_md ? <FileText className="h-3 w-3" /> : <OpticalAperture size={14} state={synthLoading[task.id] ? "thinking" : "idle"} />}
                       <span>{task.summary_md ? "취합 요약 업데이트" : "취합 요약"}</span>
                     </button>
                   </div>
@@ -468,7 +469,7 @@ export default function UrgentTaskPanel({
                           </div>
                           <button type="button" onClick={() => runRec(rec)}
                             className="btn-ghost press h-8 shrink-0 px-2.5 text-sm">
-                            {rec.kind === "mail" ? <Mail className="h-3 w-3" /> : <Sparkles className="h-3 w-3" />}
+                            {rec.kind === "mail" ? <Mail className="h-3 w-3" /> : <OpticalAperture size={14} />}
                             <span>{rec.cta_label}</span>
                           </button>
                         </div>

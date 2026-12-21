@@ -122,6 +122,43 @@
   --shadow-e4: 0 0 0 1px rgb(17 25 34 / 0.06), 0 4px 8px -2px rgb(17 25 34 / 0.08), 0 28px 56px -12px rgb(17 25 34 / 0.28);
   --shadow-raised-pill: 0 1px 2px 0 rgb(17 25 34 / 0.08), 0 0 0 1px rgb(17 25 34 / 0.04);
   --shadow-inset: inset 0 1px 2px 0 rgb(17 25 34 / 0.06);
+  /* 4.18.0 촉각적 광학 계측기 물리 챔퍼 · 오목 베젤 셰이딩 (Braun · Leica 키캡 깊이) */
+  --shadow-keycap-primary:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.28),
+    inset 0 -1.5px 0 0 rgb(4 60 64 / 0.45),
+    0 1px 2px 0 rgb(17 25 34 / 0.16),
+    0 3px 6px -2px rgb(17 25 34 / 0.14);
+  --shadow-keycap-primary-hover:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.34),
+    inset 0 -1.5px 0 0 rgb(4 52 56 / 0.55),
+    0 1px 3px 0 rgb(17 25 34 / 0.20),
+    0 4px 8px -2px rgb(17 25 34 / 0.16);
+  --shadow-keycap-primary-press:
+    inset 0 2px 4px 0 rgb(4 48 52 / 0.42),
+    inset 0 -1px 0 0 rgb(255 255 255 / 0.12),
+    0 0 0 1px rgb(4 102 107 / 0.25);
+  --shadow-keycap-secondary:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.95),
+    inset 0 -1px 0 0 rgb(17 25 34 / 0.07),
+    0 1px 2px 0 rgb(17 25 34 / 0.08),
+    0 2px 4px -1px rgb(17 25 34 / 0.05);
+  --shadow-keycap-secondary-press:
+    inset 0 1.5px 3px 0 rgb(17 25 34 / 0.14),
+    0 0 0 1px rgb(17 25 34 / 0.08);
+  --shadow-well-recessed:
+    inset 0 1.5px 3px 0 rgb(17 25 34 / 0.11),
+    inset 0 0 0 1px rgb(17 25 34 / 0.05),
+    0 1px 0 0 rgb(255 255 255 / 0.85);
+  --shadow-optical-bar:
+    inset 0 1.5px 3px 0 rgb(17 25 34 / 0.06),
+    inset 0 -1px 0 0 rgb(255 255 255 / 0.9),
+    0 1px 2px 0 rgb(17 25 34 / 0.04);
+  --shadow-optical-bar-focus:
+    inset 0 1px 2px 0 rgb(17 25 34 / 0.05),
+    0 0 0 3px rgb(205 242 244 / 0.85),
+    0 2px 8px -2px rgb(17 25 34 / 0.08);
+  --light-guide-beam: linear-gradient(90deg, rgb(1 178 186 / 0) 0%, rgb(1 178 186 / 0.92) 50%, rgb(1 178 186 / 0) 100%);
+  --light-glint-sweep: linear-gradient(112deg, rgb(255 255 255 / 0) 28%, rgb(255 255 255 / 0.55) 48%, rgb(205 242 244 / 0.35) 54%, rgb(255 255 255 / 0) 72%);
   --shadow-surface: var(--shadow-e1);  /* 옛 boxShadow.surface */
   --shadow-control: var(--shadow-e1);  /* 옛 boxShadow.control */
   --shadow-float: var(--shadow-e3);    /* 옛 boxShadow.float */
@@ -229,6 +266,13 @@
   --dur-changed-in: 150ms;   /* 시험 단정 유지 */
   --dur-meter: 300ms;        /* 한도 막대 채움(9.18) */
   --dur-walk: 900ms;         /* 라이브 오피스 캐릭터 이동 */
+  --dur-aperture: 220ms;     /* 4.18.0 광학 조리개 개폐 */
+  --dur-shutter: 180ms;      /* 4.18.0 완료 셔터 스냅 */
+  --dur-glint: 460ms;        /* 4.18.0 붕규산 유리 1회 반사광 */
+  --dur-ripple: 560ms;       /* 4.18.0 완료 감쇠 동심원 리플 */
+  --dur-wave: 1.35s;         /* 4.18.0 연산 중 오실로스코프 위상 흐름 */
+  --dur-rotor: 4.8s;         /* 4.18.0 연산 중 조리개 베젤 저속 회전 */
+  --ease-shutter: cubic-bezier(0.16, 1, 0.3, 1);
   --dur-instant: 0s;
   --move-menu: 4px;
   --move-panel: 16px;

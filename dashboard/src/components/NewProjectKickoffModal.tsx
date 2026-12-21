@@ -3,7 +3,8 @@
 //   만들면 바로 AI(요청자 개인 구독 우선)가 맞춤 단계 3~7개를 짜고, 단계가 하나씩 화면에 나타난다.
 //   끝나면 과제 작업실 「과제 계획」 탭이 열리고, 팀이 고치고 의견을 단 뒤 승인 권한자가 확정한다.
 import { useRef, useState } from "react";
-import { Sparkles, X } from "lucide-react";
+import { X } from "lucide-react";
+import { OpticalPrism } from "./fx";
 import { api, type DeliverableKind, type PlanStageInput } from "../api/client";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import { useModalPresence } from "../lib/motion";
@@ -87,7 +88,7 @@ export default function NewProjectKickoffModal({ onClose: closeNow, onCreated, t
             </div>
             <div className="flex shrink-0 justify-end gap-2 border-t border-line px-5 py-3">
               <button className="btn-ghost" onClick={onClose}>취소</button>
-              <button className="btn-primary" disabled={!ready} onClick={start}><Sparkles className="h-4 w-4" />과제 만들고 계획 초안 받기</button>
+              <button className="btn-primary" disabled={!ready} onClick={start}><OpticalPrism size={16} />과제 만들고 계획 초안 받기</button>
             </div>
           </>
         ) : (
