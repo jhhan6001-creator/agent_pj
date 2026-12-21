@@ -14,9 +14,9 @@ export const startsAtEdge = (x: number, width: number = typeof window === "undef
 
 export interface SwipeAction { label: string; tone?: "ok" | "warn" | "info"; run: () => void }
 const TONE: Record<string, string> = {
-  ok: "bg-gradient-to-r from-brand to-[#2DD4BF] text-fg-on-accent",
-  warn: "bg-gradient-to-l from-amber-500 to-amber-400 text-[#1A1003]",
-  info: "bg-gradient-to-r from-emerald-500 to-teal-400 text-fg-on-accent",
+  ok: "bg-accent-solid text-fg-on-accent",
+  warn: "bg-danger-icon text-fg-on-accent",
+  info: "bg-surface-press text-fg-strong",
 };
 
 /** 가로 이동량 → 표시 위치 (임계값 이후는 저항감) — 순수 함수 */
@@ -94,7 +94,7 @@ export default function SwipeableRow({ children, onRight, onLeft, className = ""
       {onRight && x > 0 && (
         <div className={`absolute inset-y-0 left-0 flex items-center gap-1.5 overflow-hidden px-3.5 text-xs font-bold ${TONE[onRight.tone ?? "ok"]}`}
           style={{ width: Math.max(x, 0), opacity: pastR ? 1 : 0.78 }} aria-hidden>
-          <Check className={`h-4 w-4 shrink-0 transition-transform duration-150 ${pastR ? "scale-125" : "scale-95"}`} />
+          <Check className={`h-4 w-4 shrink-0 transition-transform duration-hover ${pastR ? "scale-125" : "scale-95"}`} />
           <span className="whitespace-nowrap">{onRight.label}</span>
         </div>
       )}
@@ -102,10 +102,10 @@ export default function SwipeableRow({ children, onRight, onLeft, className = ""
         <div className={`absolute inset-y-0 right-0 flex items-center justify-end gap-1.5 overflow-hidden px-3.5 text-xs font-bold ${TONE[onLeft.tone ?? "warn"]}`}
           style={{ width: Math.max(-x, 0), opacity: pastL ? 1 : 0.78 }} aria-hidden>
           <span className="whitespace-nowrap">{onLeft.label}</span>
-          <Clock className={`h-4 w-4 shrink-0 transition-transform duration-150 ${pastL ? "scale-125" : "scale-95"}`} />
+          <Clock className={`h-4 w-4 shrink-0 transition-transform duration-hover ${pastL ? "scale-125" : "scale-95"}`} />
         </div>
       )}
-      <div className={`relative ${anim ? "transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)]" : ""}`}
+      <div className={`relative ${anim ? "transition-transform duration-tab ease-drawer" : ""}`}
         style={{ transform: `translate3d(${x}px,0,0)`, touchAction: "pan-y" }}
         onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onCancel}
         onClickCapture={(e) => { if (moved.current) { e.stopPropagation(); e.preventDefault(); moved.current = false; } }}>
@@ -173,19 +173,19 @@ export function UndoProvider({ children, onError, onDone }: {
     <UndoCtx.Provider value={value}>
       {children}
       {items.length > 0 && (
-        <div className="fixed inset-x-3 z-[65] flex flex-col gap-2 md:inset-x-auto md:right-4 md:w-96"
+        <div className="fixed inset-x-3 z-toast flex flex-col gap-2 md:inset-x-auto md:right-4 md:w-96"
           style={{ bottom: "calc(var(--tabbar-h) + 0.75rem)" }} role="status">
           {items.map((it) => {
             const leftMs = Math.max(0, it.until - Date.now());
             const pct = Math.max(0, Math.min(100, (leftMs / UNDO_MS) * 100));
             return (
-              <div key={it.key} className="relative flex min-h-[50px] items-center gap-3 overflow-hidden rounded-2xl border border-accent-line/40 bg-surface/95 pl-4 pr-2 text-sm text-fg-strong shadow-2xl backdrop-blur-xl">
+              <div key={it.key} className="relative flex min-h-[50px] items-center gap-3 overflow-hidden rounded-2xl glass-thick border border-accent-line/40 pl-4 pr-2 text-sm text-fg-strong">
                 <span className="min-w-0 flex-1 truncate font-medium">{it.label}</span>
                 <span className="mono shrink-0 text-xs text-fg-muted">{Math.ceil(leftMs / 1000)}s</span>
-                <button className="touch shrink-0 rounded-xl bg-overlay/[0.1] px-3 py-1.5 text-xs font-bold text-accent active:scale-95" onClick={() => undo(it.key)}>
+                <button className="touch shrink-0 rounded-xl bg-overlay/[0.1] px-3 py-1.5 text-xs font-bold text-accent press" onClick={() => undo(it.key)}>
                   실행 취소
                 </button>
-                <span aria-hidden className="absolute inset-x-0 bottom-0 h-[2px] bg-brand/75 transition-[width] duration-200" style={{ width: `${pct}%` }} />
+                <span aria-hidden className="absolute inset-x-0 bottom-0 h-[2px] bg-brand/75 transition-[width] duration-tab" style={{ width: `${pct}%` }} />
               </div>
             );
           })}

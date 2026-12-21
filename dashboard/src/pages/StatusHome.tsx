@@ -13,6 +13,7 @@
 //  ├ 아이디어방 52px 테이블 + [정식 프로젝트 발의]
 //  └ AGENT RUNTIME TELEMETRY (24h) │ TEAM PULSE (Slack 7일 스파크바)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useModalPresence } from "../lib/motion";
 import { AlertTriangle, ArrowUpRight, Check, Plus, X } from "lucide-react";
 import AttentionList from "../components/AttentionList";
 import StatusBreakdown from "../components/StatusBreakdown";
@@ -27,7 +28,7 @@ import InspectorDrawer, { readInspect, writeInspect, type InspectKey } from "../
 import PromoteModal from "../components/PromoteModal";
 import SegmentedTrackBar from "../components/SegmentedTrackBar";
 import TeamPulseMatrix from "../components/TeamPulseMatrix";
-import { PageHeader, clean } from "../components/ui";
+import { PageHeader, clean, AlertMark, alertBorder } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileStatusHome, { type MobileHomeView } from "../components/MobileStatusHome";
@@ -47,18 +48,17 @@ import NewProjectKickoffModal from "../components/NewProjectKickoffModal";
 import { requestProjectTab } from "../lib/copilotBus";
 
 // 1.16.0 KPI 벤토 타일: 독립된 12px 둥근 스포트라이트 카드. 라벨 13px → 큰 모노 숫자(34px) → 보조 칩.
-//   주의 상태(승인 대기 · 빨간 병목)면 위쪽 2px 코랄/호박 그라데이션 선이 켜진다
+//   주의 상태(승인 대기 · 빨간 병목)면 머리에 상태 표시 + 글자, 경계가 상태색(4.13.0)
 function KpiCell({ label, value, unit = "건", onClick, tone = "text-fg-strong", sub, alert }: {
   label: string; value: number | string; unit?: string; onClick?: () => void; tone?: string; sub?: string; alert?: "danger" | "warn";
 }) {
   return (
-    <SpotlightCard onClick={onClick} className="min-h-[7.4rem] px-5 py-4">
-      {alert && <span aria-hidden className={`absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r ${alert === "danger" ? "from-danger-led via-danger-led/50" : "from-warn-led via-warn-led/50"} to-transparent`} />}
+    <SpotlightCard onClick={onClick} className={`min-h-[7.4rem] px-5 py-4 ${alertBorder(alert)}`}>
       <div className="flex items-center gap-1 text-sm font-medium text-fg-muted">
-        {label}{onClick && <ArrowUpRight className="ml-auto h-4 w-4 text-fg-subtle transition-colors group-hover:text-accent-icon" aria-hidden />}
+        {label}{alert && <AlertMark alert={alert} />}{onClick && <ArrowUpRight className="ml-auto h-4 w-4 text-fg-subtle transition-colors group-hover:text-accent-icon" aria-hidden />}
       </div>
       <div className="mt-2 flex items-baseline gap-1.5">
-        <AnimatedNumber value={value} className={`metric text-t6-kpi transition-colors duration-300 ${tone}`} />
+        <AnimatedNumber value={value} className={`metric text-t6-kpi transition-colors duration-panel ${tone}`} />
         <span className="text-sm text-fg-muted">{unit}</span>
       </div>
       {sub && <div className="mt-1.5 truncate text-xs text-fg-muted" title={sub}>{sub}</div>}
@@ -66,9 +66,10 @@ function KpiCell({ label, value, unit = "건", onClick, tone = "text-fg-strong",
   );
 }
 
-function NewIdeaModal({ onClose, onCreated, toast }: {
+function NewIdeaModal({ onClose: closeNow, onCreated, toast }: {
   onClose: () => void; onCreated: (id: string) => void; toast: (t: string, tone?: "info" | "ok" | "err") => void;
 }) {
+  const { state: presence, close: onClose } = useModalPresence(closeNow); // 4.13.0 M-06: 닫힘 전환 180ms
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -78,8 +79,8 @@ function NewIdeaModal({ onClose, onCreated, toast }: {
     catch (e: any) { toast(e.message, "err"); }
   };
   return (
-    <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="새 아이디어방" className="modal-in w-[520px] max-w-full overflow-hidden rounded-2xl border border-line bg-surface-raised">
+    <div data-state={presence} className="scrim fixed inset-0 z-modal flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="새 아이디어방" data-state={presence} className="modal w-[520px] max-w-full overflow-hidden rounded-2xl border border-line bg-surface-raised">
         <div className="flex h-14 items-center border-b border-line px-5">
           <span className="t-card">새 아이디어방</span>
           <button className="ml-auto rounded-lg p-1.5 text-fg-muted hover:bg-overlay/[0.06]" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
@@ -228,7 +229,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
 
   return (
     <div className="min-h-app">
-      <PageHeader bleed title="현황 홈" eyebrow="선행연구팀 AX · 오늘"
+      <PageHeader padded title="현황 홈"
         desc={<>과제 · 승인 · 병목 · AI 작업 한눈에 보기
           <span className="ml-2 text-fg-subtle">· 데이터 갱신 <time className="num">{stamp ?? "확인 중"}</time> KST (30초마다, 실시간 알림이 오면 바로)</span></>}
         right={<>

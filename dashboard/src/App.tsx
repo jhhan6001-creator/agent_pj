@@ -21,6 +21,7 @@ const MySettingsPage = lazy(() => import("./pages/MySettingsPage"));
 const GlobalCopilot = lazy(() => import("./components/GlobalCopilot"));
 import { clean } from "./components/ui";
 import { PageEnter } from "./components/motion";
+import { BeamSlotProvider } from "./components/fx/BorderBeam";
 import { useAuth } from "./context/AuthContext";
 import MorePage from "./pages/MorePage";
 import { UndoProvider } from "./components/SwipeableRow";
@@ -28,7 +29,7 @@ import { useMobileReconnect } from "./hooks/useMobileReconnect";
 
 export interface Toast { id: number; text: string; tone: "info" | "ok" | "err"; leaving?: boolean }
 const TOAST_MS = 6000;
-const TOAST_OUT_MS = 220;
+const TOAST_OUT_MS = 200; // 4.13.0 M-07: --dur-toast-out 과 같다
 
 /** 1.7.0: PWA 가 백그라운드에서 돌아왔을 때 멈춘 채 남은 등장·전환 애니메이션을 끝 상태로 보낸다 (무한 반복은 그대로) */
 export function finishStuckAnimations(): number {
@@ -39,6 +40,22 @@ export function finishStuckAnimations(): number {
     if (t && t.endTime !== Infinity && a.playState !== "finished") { try { a.finish(); n += 1; } catch { /* 무한·취소된 애니메이션 */ } }
   }
   return n;
+}
+
+/** 4.13.0 M-07: 토스트는 키프레임 대신 전환. 붙은 다음 프레임에 data-mounted=true, 닫힐 때 들어온 아래쪽으로 나간다 */
+function ToastItem({ t, onDismiss }: { t: Toast; onDismiss: () => void }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { const r = requestAnimationFrame(() => setMounted(true)); return () => cancelAnimationFrame(r); }, []);
+  return (
+    <div role="status" onClick={onDismiss} title="누르면 닫힙니다" data-mounted={mounted} data-leaving={!!t.leaving}
+      className={`toast glass-thick relative cursor-pointer overflow-hidden rounded-lg border px-4 py-2.5 text-sm ${
+        t.tone === "err" ? "border-danger-icon/40 text-danger" : "border-line-strong text-fg-strong"}`}>
+      {t.tone === "ok" && <span className="led mr-2 translate-y-[-1px]" data-tone="ok" aria-hidden />}
+      {t.tone === "err" && <span className="led mr-2 translate-y-[-1px]" data-tone="danger" aria-hidden />}
+      {t.text}
+      <span className="toast-bar" style={{ ["--toast-ms" as string]: `${TOAST_MS}ms` }} />
+    </div>
+  );
 }
 
 export default function App() {
@@ -109,6 +126,7 @@ export default function App() {
     }
     if (e.type === "cost_limit") toast(e.message ?? "일일 비용 한도 초과", "err");
     // 3.5.0: 나에게만 온 알림 (협조 요청 차례 · AI 계획 재정리 실패 등) — 서버가 본인에게만 보낸다
+    // design-lint-disable-next-line L12: 서버 문구의 머리 기호로 오류 알림을 가린다(화면 아이콘 아님)
     if (e.type === "personal_notice" && e.message) toast(e.message, String(e.message).startsWith("⚠️") ? "err" : "info");
     // 1.21: 저장 · 승인은 끝났지만 Slack 알림 전송이 실패한 경우 (스튜디오의 헌장 카드에서 알림만 재시도)
     if (e.type === "notify" && e.status === "failed") toast(`${nameOf(e.project_id)}: ${e.message ?? "Slack 전송 실패"}`, "err");
@@ -173,6 +191,7 @@ export default function App() {
       {authError && <div className="mb-4 rounded-md border border-danger-icon/40 px-4 py-2 text-sm text-danger">{authError}</div>}
       {me && !me.active && <div className="mb-4 rounded-md border border-danger-icon/40 px-4 py-2 text-sm text-danger">비활성화된 계정입니다. 팀장에게 문의하세요.</div>}
       <PageEnter k={route.page === "project" ? `p/${route.id}` : route.page}>
+      <BeamSlotProvider>
       <Suspense fallback={<div className="px-4 py-10 text-center text-sm text-fg-muted" role="status">화면을 불러오는 중입니다.</div>}>
       {(route.page === "home" || (route.page === "projects" && isMobile)) && (
         <StatusHome projects={projects} tick={tick} progress={progress} execs={execs} onOpen={open} toast={toast} reload={loadProjects}
@@ -192,6 +211,7 @@ export default function App() {
           toast={toast} reload={loadProjects} />
       )}
       </Suspense>
+      </BeamSlotProvider>
       </PageEnter>
 
       {/* 3.0.0: 전역 AI 코파일럿 (1.24.0 플로팅 비서 대체). 데스크톱 · 모바일 공통, 모바일에서는 유일한 AI 진입점이다 */}
@@ -199,18 +219,8 @@ export default function App() {
         <GlobalCopilot route={route} tick={tick} onOpenProject={open} onGo={go} onRefresh={bump} toast={toast} />
       </Suspense>
 
-      <div className="fixed inset-x-3 z-[75] flex flex-col gap-2 max-md:!bottom-[calc(var(--tabbar-h)+0.75rem)] md:inset-x-auto md:bottom-4 md:right-4 md:w-96">
-        {toasts.map((t) => (
-          <div key={t.id} role="status" onClick={() => dismissToast(t.id)} title="누르면 닫힙니다"
-            className={`relative cursor-pointer overflow-hidden rounded-md border bg-surface px-4 py-2.5 text-sm shadow-lg ${
-              t.leaving ? "toast-out" : "toast-in"} ${
-              t.tone === "err" ? "border-danger-icon/40 text-danger" : "border-line-strong text-fg-strong"}`}>
-            {t.tone === "ok" && <span className="mr-2 inline-block h-1.5 w-1.5 translate-y-[-1px] rounded-full bg-ok-led" />}
-            {t.tone === "err" && <span className="mr-2 inline-block h-1.5 w-1.5 translate-y-[-1px] rounded-full bg-danger-led" />}
-            {t.text}
-            <span className="toast-bar" style={{ ["--toast-ms" as string]: `${TOAST_MS}ms` }} />
-          </div>
-        ))}
+      <div className="fixed inset-x-3 z-toast flex flex-col gap-2 max-md:!bottom-[calc(var(--tabbar-h)+0.75rem)] md:inset-x-auto md:bottom-4 md:right-4 md:w-96">
+        {toasts.map((t) => <ToastItem key={t.id} t={t} onDismiss={() => dismissToast(t.id)} />)}
       </div>
     </AppShell>
     </UndoProvider>

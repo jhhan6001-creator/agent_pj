@@ -27,7 +27,7 @@ function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
   const meta = STATUS_META[data.status] ?? STATUS_META.idle;
   const Icon = KIND_ICON[data.kind] ?? Bot;
   return (
-    <div className={`w-[200px] rounded-xl border-2 px-3 py-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_8px_20px_-8px_rgb(0_0_0/0.6)] ${meta.cls} ${LIVE.includes(data.status) ? "shadow-glow-md" : ""} ${selected ? "outline outline-2 outline-offset-2 outline-focus" : ""}`}>
+    <div className={`w-[200px] rounded-xl border-2 px-3 py-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_8px_20px_-8px_rgb(0_0_0/0.6)] ${meta.cls} ${selected ? "outline outline-2 outline-offset-2 outline-focus" : ""}`}>
       <Handle type="target" position={Position.Left} className="!bg-fg-subtle" />
       <div className="flex items-center gap-2">
         <Icon key={data.changed || "i"} className={`h-4 w-4 shrink-0 ${data.changed ? "node-changed" : ""}`} />

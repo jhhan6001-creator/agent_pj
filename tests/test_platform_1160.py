@@ -17,7 +17,7 @@ def test_versions_in_sync():
     v = tomllib.loads((ROOT / "core" / "versions.toml").read_text(encoding="utf-8"))
     pkg = json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))
     assert pkg["version"] == v["platform"]
-    assert "motion" in pkg["dependencies"]
+    assert "motion" not in pkg["dependencies"]  # 4.13.0 M-03 (T-14): 화면 전환 · 메뉴 이동 애니메이션과 함께 제거
 
 
 def test_typography_and_surface_tokens():
@@ -25,8 +25,9 @@ def test_typography_and_surface_tokens():
     for t in ("t1:", "t2:", "t3:", "t4:", "t5:", '"t6-kpi":'):
         assert t in tw
     css = read("styles/design-tokens.css")
-    for var in ("--surface-1", "--surface-2", "--surface-3", "--grad-brand", "--glow-teal-sm", "--radius-section", "--radius-card"):
+    for var in ("--surface-1", "--surface-2", "--surface-3", "--radius-section", "--radius-card"):
         assert var in css
+    assert "--glow-" not in css and "--grad-brand" not in css  # 4.13.0 T-15: 번짐 · 그라데이션 변수 삭제(PR-4 슬롭 제거)
     idx = read("index.css")
     assert ".panel" in idx and ".tile" in idx and ".page-t" in idx
     # 본문은 그라데이션 · 네온 금지: 글로우는 단추 · 활성 표시에만
@@ -37,9 +38,11 @@ def test_seg_tabs_keyboard_and_shared_pill():
     seg = read("components/SegTabs.tsx")
     assert 'role="tablist"' in seg and 'role="tab"' in seg and "aria-selected" in seg
     assert "ArrowRight" in seg and "Home" in seg and "End" in seg
-    assert "layoutId={`seg-${uid}`}" in seg
+    assert "seg-indicator" in seg and "layoutId" not in seg  # 4.13.0 M-02 (T-13)
     main = read("main.tsx")
-    assert "LazyMotion" in main and 'reducedMotion="user"' in main
+    assert "LazyMotion" not in main and "motion/react" not in main
+    # T-14: src 전체에 layoutId 0건
+    assert not [p for p in (ROOT / "dashboard" / "src").rglob("*.tsx") if "layoutId" in p.read_text(encoding="utf-8")]
 
 
 def test_daily_briefing_on_home():

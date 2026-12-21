@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { EMPTY_ART, type EmptyArtKind } from "./EmptyArt";
 import type { NodeStatus, Signal } from "../api/client";
 import { StatusMark, type MarkShape } from "./Glyphs";
-import { AmbientBackdrop } from "./fx/AmbientBackdrop";
 import { SpotlightCard } from "./fx/SpotlightCard";
 
 /** 상태 색은 data-tone 한 이름으로 고른다(9.3). 클래스 문자열은 지금 모양을 위한 것 */
@@ -28,12 +27,12 @@ export function SignalBadge({ signal }: { signal: Signal }) {
 export const STATUS_META: Record<NodeStatus, { label: string; cls: string; tone: Tone }> = {
   idle: { label: "대기 전", cls: "border-line-strong bg-surface/90 text-fg-muted", tone: "neutral" },
   queued: { label: "대기", cls: "border-line-strong bg-surface text-fg-secondary", tone: "neutral" },
-  running: { label: "실행 중", cls: "border-accent-line/70 bg-surface text-fg-strong animate-pulsering", tone: "run" },
-  reviewing: { label: "기술 검토 중", cls: "border-accent-line/70 bg-surface text-fg-strong animate-pulsering", tone: "run" },
+  running: { label: "실행 중", cls: "border-accent-line/70 bg-surface text-fg-strong", tone: "run" },
+  reviewing: { label: "기술 검토 중", cls: "border-accent-line/70 bg-surface text-fg-strong", tone: "run" },
   rejected: { label: "보완 필요", cls: "border-warn-icon bg-warn-tint text-warn", tone: "warn" },
   passed: { label: "기술 검토 완료", cls: "border-ok-icon bg-ok-tint text-ok", tone: "ok" },
   escalated: { label: "에스컬레이션", cls: "border-danger-icon bg-danger-tint text-danger", tone: "danger" },
-  waiting: { label: "승인 대기", cls: "border-danger-icon bg-danger-tint text-danger animate-pulse", tone: "danger" },
+  waiting: { label: "승인 대기", cls: "border-danger-icon bg-danger-tint text-danger", tone: "danger" },
   failed: { label: "오류", cls: "border-danger-icon bg-danger-tint text-danger", tone: "danger" },
   cancelled: { label: "중단됨", cls: "border-line-control bg-surface text-fg-secondary", tone: "neutral" },
   blocked: { label: "비용 차단", cls: "border-warn-icon/40 bg-warn-tint text-warn", tone: "warn" },
@@ -64,21 +63,19 @@ export function Card({ title, icon, right, children, className = "" }: {
   );
 }
 
-/** 1.16.0: 페이지 머리 — L1 제목(28px Bold, 왼쪽 브랜드 막대) + 1줄 설명. 전체 폭(bleed) 페이지는 오로라 메쉬 · 도트 앰비언트 위에 놓는다 */
-export function PageHeader({ title, desc, right, bleed = false, eyebrow }: {
-  title: ReactNode; desc: ReactNode; right?: ReactNode; bleed?: boolean; eyebrow?: ReactNode;
+/** 4.13.0: 페이지 머리 — 제목(t1) + 설명 한 줄 + 오른쪽 동작. 제목 위 라벨 · 배경 그림 · 제목 옆 막대 없음(6.5 · 9.8). padded는 페이지 머리 여백만 */
+export function PageHeader({ title, desc, right, padded = false }: {
+  title: ReactNode; desc: ReactNode; right?: ReactNode; padded?: boolean;
 }) {
-  const inner = (
-    <header className={`flex flex-wrap items-end gap-3 max-md:flex-col max-md:items-stretch ${bleed ? "px-7 pb-6 pt-7 max-md:px-4 max-md:py-4" : "pb-1"}`}>
+  return (
+    <header className={`flex flex-wrap items-end gap-3 max-md:flex-col max-md:items-stretch ${padded ? "px-7 pb-6 pt-7 max-md:px-4 max-md:py-4" : "pb-1"}`}>
       <div className="min-w-0 flex-1">
-        {eyebrow && <div className="eyebrow mb-1.5 pl-[0.85rem]">{eyebrow}</div>}
         <h1 className="page-t">{title}</h1>
         <p className="page-d mt-1.5">{desc}</p>
       </div>
       {right && <div className="flex shrink-0 flex-wrap items-center gap-2">{right}</div>}
     </header>
   );
-  return bleed ? <AmbientBackdrop variant="hero">{inner}</AmbientBackdrop> : inner;
 }
 
 /** 1.16.0: 구역 제목(L2 19px Bold) + 1줄 설명 */
@@ -118,13 +115,22 @@ export function GuideCard({ title, children, icon = null }: { title: ReactNode; 
 }
 
 /** 1.16.0: KPI 벤토 타일 — 라벨(13px) + 큰 모노 숫자 + 보조 줄. 마우스를 올리면 따라오는 Teal 광채(SpotlightCard) */
+/** 4.13.0: 카드 위 2px 그라데이션 띠 대신 머리의 상태 표시 + 글자, 경계는 상태색 40%(12.4 그라데이션 표) */
+export function AlertMark({ alert }: { alert: "danger" | "warn" }) {
+  return (
+    <span className={`ml-1.5 inline-flex items-center gap-1 text-xs font-medium ${alert === "danger" ? "text-danger" : "text-warn"}`}>
+      <StatusMark shape={alert === "danger" ? "stop" : "warn"} />{alert === "danger" ? "위험" : "주의"}
+    </span>
+  );
+}
+export const alertBorder = (alert?: "danger" | "warn") => alert === "danger" ? "!border-danger-icon/40" : alert === "warn" ? "!border-warn-icon/40" : "";
+
 export function Kpi({ label, value, sub, tone = "text-fg-strong", onClick, alert }: {
   label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: string; icon?: ReactNode; onClick?: () => void; alert?: "danger" | "warn";
 }) {
   return (
-    <SpotlightCard onClick={onClick} className="px-5 py-4">
-      {alert && <span aria-hidden className={`absolute inset-x-0 top-0 h-[2px] ${alert === "danger" ? "bg-gradient-to-r from-danger-led via-danger-led/60 to-transparent" : "bg-gradient-to-r from-warn-led via-warn-led/60 to-transparent"}`} />}
-      <div className="text-sm font-medium text-fg-muted">{label}</div>
+    <SpotlightCard onClick={onClick} className={`px-5 py-4 ${alertBorder(alert)}`}>
+      <div className="flex items-center text-sm font-medium text-fg-muted">{label}{alert && <AlertMark alert={alert} />}</div>
       <div className={`metric mt-1.5 text-t6-kpi ${tone}`}>{value}</div>
       {sub && <div className="mt-1 text-xs text-fg-muted">{sub}</div>}
     </SpotlightCard>

@@ -41,10 +41,10 @@ export default function ReferenceVaultPanel({ toast }: { toast: (t: string, tone
 
   return (
     <div className="space-y-4">
-      <Card title={<span className="flex items-center gap-2"><Lock className="h-4 w-4" /> 사내 기준 자료실 (🔒 팀장 전용)</span>}
+      <Card title={<span className="flex items-center gap-2">사내 기준 자료실 <span className="chip" data-tone="lead"><Lock className="h-3.5 w-3.5" aria-hidden />팀장 전용</span></span>}
         right={<button className="btn-ghost" onClick={load} disabled={busy}><RefreshCw className="h-4 w-4" /></button>}>
         <p className="mb-3 text-xs text-fg-muted">
-          <span className="mr-2 rounded bg-warn-led/15 px-1.5 py-0.5 text-warn">🔒 팀장 전용 · 외부 AI 미전송</span>
+          <span className="mr-2 inline-flex items-center gap-1 rounded bg-warn-tint px-1.5 py-0.5 text-warn"><Lock className="h-3 w-3" aria-hidden />외부 AI 미전송</span>
           업로드 자료는 로컬에서 구조만 추출해 색인한다. 팀원 화면 · 에이전트 프롬프트에는 노출되지 않는다.
         </p>
         {!cats ? <Empty>불러오는 중</Empty> : (

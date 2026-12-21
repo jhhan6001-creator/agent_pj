@@ -8,6 +8,7 @@ import { useCallback, useState } from "react";
 import { CalendarDays, ChevronLeft, FolderKanban, Home, Menu, MoreHorizontal } from "lucide-react";
 import { api, type Bottleneck, type Project, projectLabel } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { useScrolled } from "../hooks/useScrolled";
 import BottleneckModal from "../components/BottleneckModal";
 import MobileBottomSheet from "../components/MobileBottomSheet";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
@@ -30,7 +31,7 @@ function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
   const ideas = projects.filter((p) => p.lifecycle_stage === "IDEA");
   const row = (p: Project, hollow = false) => (
     <button key={p.project_id} onClick={() => { onClose(); go({ page: "project", id: p.project_id }); }}
-      className={`flex min-h-[54px] w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-transform active:scale-[0.98] ${
+      className={`flex min-h-[54px] w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left press-card ${
         current === p.project_id ? "border border-accent-line/40 bg-brand/12" : "bg-overlay/[0.02] active:bg-overlay/[0.07]"}`}>
       <ProjectAiMark p={p} hollow={hollow} />
       <span className="min-w-0 flex-1">
@@ -128,11 +129,12 @@ export default function MobileAppShell({ route, go, projects, connected, health,
   const activeTabIdx = Math.max(0, shown.findIndex((x) => x.on));
   const bleed = route.page === "home" || route.page === "projects" || route.page === "more";
   const backToProjects = route.page === "project" || route.page === "urgent";
+  const scrolled = useScrolled();
 
   return (
     <div className="min-h-app bg-canvas text-fg">
       {/* 슬림 3요소 헤더: SeoulClock 제거 · 상태 칩 통합으로 제목 가용 폭 극대화 */}
-      <header className="pt-safe sticky top-0 z-30 border-b border-line bg-canvas/90 backdrop-blur-xl">
+      <header data-scrolled={scrolled || undefined} className="topbar glass-thin pt-safe sticky top-0 z-sticky">
         <div className="flex min-h-[3.35rem] items-center gap-2 px-2 py-1">
           {backToProjects ? (
             <button className="touch-icon shrink-0 rounded-xl text-fg active:bg-overlay/[0.08]"
@@ -174,12 +176,12 @@ export default function MobileAppShell({ route, go, projects, connected, health,
       {/* 1.24.0: 별도 「AI 지시」 버튼은 두지 않는다 — 모바일 AI 진입점은 플로팅 비서 하나 (App.tsx). 지시 시트는 비서가 openMobileAiComposer로 연다 */}
 
       {/* 플로팅 글래스 하단 탭바 + 스프링 활성 알약 */}
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-canvas/92 backdrop-blur-xl" aria-label="하단 메뉴">
+      <nav className="glass-thin pb-safe fixed inset-x-0 bottom-0 z-dock border-t border-line" aria-label="하단 메뉴">
         <div className="relative grid h-[58px] px-2 py-1" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
           {shown.some((x) => x.on) && (
             <span
               aria-hidden
-              className="pointer-events-none absolute inset-y-1.5 left-2 rounded-2xl bg-brand/14 ring-1 ring-accent-line/30 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
+              className="pointer-events-none absolute inset-y-1.5 left-2 rounded-2xl bg-brand/14 ring-1 ring-accent-line/30 transition-transform duration-panel ease-drawer motion-reduce:transition-none"
               style={{
                 width: `calc((100% - 1rem) / ${shown.length})`,
                 transform: `translateX(${activeTabIdx * 100}%)`,
@@ -189,9 +191,9 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           {shown.map(({ r, label, icon: Icon, on }) => (
             <button key={label} onClick={() => { try { navigator.vibrate?.(5); } catch { /* ignore */ } go(r); }}
               aria-current={on ? "page" : undefined}
-              className={`relative z-10 flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-meta transition-colors active:scale-95 ${
+              className={`relative z-10 flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-meta transition-colors press ${
                 on ? "text-accent" : "text-fg-muted"}`}>
-              <Icon className={`h-[19px] w-[19px] transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] ${on ? "-translate-y-0.5 scale-105" : ""}`} />
+              <Icon className={`h-[19px] w-[19px] transition-transform duration-tab ease-drawer ${on ? "-translate-y-0.5 scale-105" : ""}`} />
               <span className={on ? "font-bold text-fg-strong" : "font-medium"}>{label}</span>
             </button>
           ))}

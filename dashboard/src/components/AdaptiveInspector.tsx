@@ -7,7 +7,7 @@ import { X } from "lucide-react";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileBottomSheet from "./MobileBottomSheet";
 
-export default function AdaptiveInspector({ open, onClose, title, kicker = "상세", children, footer, label = "상세 인스펙터", bodyClass = "divide-y divide-line", returnFocus }: {
+export default function AdaptiveInspector({ open, onClose, title, kicker, children, footer, label = "상세 인스펙터", bodyClass = "divide-y divide-line", returnFocus }: {
   open: boolean; onClose: () => void; title: ReactNode; kicker?: ReactNode; children: ReactNode; footer?: ReactNode;
   label?: string; bodyClass?: string;
   /** 닫을 때 초점을 돌려줄 곳을 직접 정한다(흐름도 노드처럼 마우스로 눌러도 초점을 받지 않는 요소). 없으면 연 요소 */
@@ -62,10 +62,12 @@ export default function AdaptiveInspector({ open, onClose, title, kicker = "상�
   if (!mounted) return null;
   return (
     <aside role="dialog" aria-label={label} ref={panel} tabIndex={-1} data-state={state} inert={state === "closed" || undefined}
-      className="inspector fixed bottom-0 right-0 top-0 z-40 flex w-[480px] max-w-full flex-col border-l border-line-inspect bg-surface shadow-float outline-none lg:w-[480px] md:w-[420px]">
+      className="inspector fixed bottom-0 right-0 top-0 z-dock flex w-[480px] max-w-full flex-col border-l border-line-inspect bg-surface shadow-float outline-none lg:w-[480px] md:w-[420px]">
       <div className="flex min-h-[3.2rem] shrink-0 items-center gap-2 border-b border-line px-4">
-        {kicker && <span className="text-xs text-fg-muted">{kicker}</span>}
-        <span className="truncate text-base font-semibold text-fg-strong">{title}</span>
+        <div className="min-w-0 py-1.5">
+          <span className="block truncate text-base font-semibold text-fg-strong">{title}</span>
+          {kicker && <span className="block truncate text-t5 text-fg-muted">{kicker}</span>}
+        </div>
         <button className="ml-auto rounded-md p-1 text-fg-muted hover:bg-surface-subtle hover:text-fg" onClick={onClose} aria-label="닫기 (Esc)">
           <X className="h-4 w-4" />
         </button>

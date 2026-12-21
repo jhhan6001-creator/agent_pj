@@ -109,7 +109,7 @@ export default function NextActionWidget({
     return (
       <>
         {top && (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-accent-line/35 bg-gradient-to-r from-brand/14 via-[#0E181D] to-[#101218] px-3.5 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-accent-line/35 bg-accent-softer px-3.5 py-2 text-xs">
             <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent" />
             <span className="font-semibold text-accent">다음 제안</span>
             <span className="min-w-0 flex-1 break-keep text-fg">{top.title} — <span className="text-fg-muted">{top.reason}</span></span>
@@ -135,7 +135,7 @@ export default function NextActionWidget({
   return (
     <>
       <section className={compact
-        ? "rounded-2xl border border-accent-line/25 bg-gradient-to-br from-[#0D171B] to-[#101218] p-4 space-y-3"
+        ? "rounded-2xl border border-accent-line/25 bg-surface p-4 space-y-3"
         : "panel overflow-hidden border-accent-line/25"} aria-labelledby="next-act-h">
         <div className={compact ? "flex items-center justify-between gap-2" : "sec-h flex-wrap gap-2"}>
           <div className="flex items-center gap-2">
@@ -194,7 +194,7 @@ export default function NextActionWidget({
                     type="button"
                     disabled={busyKey === item.key}
                     onClick={() => execute(item)}
-                    className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl bg-accent-solid px-3 text-xs font-bold text-fg-on-accent hover:bg-accent-solid-hover active:scale-95"
+                    className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl bg-accent-solid px-3 text-xs font-bold text-fg-on-accent hover:bg-accent-solid-hover press"
                   >
                     <span>{busyKey === item.key ? "실행 중…" : item.cta_label}</span>
                     <ArrowRight className="h-3.5 w-3.5" />

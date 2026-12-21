@@ -298,13 +298,14 @@ def test_baton_wording_replaced():
 # ---------------------------------------------------------------- 4. 내 업무 데스크
 def test_morning_desk_layout():
     # 3.5.0: 청록 글자색은 같은 값의 토큰(text-brand-ink = #7CEAEF)으로 바꿨다 (test_platform_1230 토큰 규칙)
-    # 4.12.2: 코드모드가 원시 색을 의미 토큰으로 바꿨다(T-05). 그라데이션 · 메시 · w-[3px] · 그림자는 PR-5까지 그대로
+    # 4.12.2: 코드모드가 원시 색을 의미 토큰으로 바꿨다(T-05).
+    # 4.13.0: 메시 그림 · 3색 그라데이션 · 번짐 그림자를 지우고 스튜디오 조명(light-studio) 하나로(PR-4 슬롭 제거, 7.1)
     d = read("components/MorningDesk.tsx")
-    for s in ('data-desk="hero"', "from-[#0B1218]/90 via-[#0C1017]/95 to-[#090B10]", "border-accent-line/25",
-              "/brand/hero-mesh-dark.webp", "좋은 아침입니다", "오후 업무 화이팅입니다", "오늘도 수고 많으셨습니다",
+    assert "hero-mesh-dark" not in d and "from-[#0B1218]" not in d and "shadow-[0_0_8px" not in d
+    for s in ('data-desk="hero" className="light-studio', "좋은 아침입니다", "오후 업무 화이팅입니다", "오늘도 수고 많으셨습니다",
               "집중 TASK", "진행 과제", "AI 작업", "오늘의 집중 TASK", "w-[3px]", "bg-danger-led", "bg-warn-led",
               "bg-brand", "text-[15.5px] font-bold text-fg-strong", "bg-brand/10 text-accent", "완료 시",
-              "오늘의 집중 TASK를 모두 확인했습니다", "참여 과제 GPS", "SpotlightCard", "shadow-[0_0_8px_rgba(1,178,186,0.6)]",
+              "오늘의 집중 TASK를 모두 확인했습니다", "참여 과제 GPS", "SpotlightCard", "ring-2 ring-accent-line/40",
               "<BorderBeam", "<BackgroundJobTray", "line-clamp-2 break-keep", "md:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]",
               "한 번 더 누르면 전환합니다", "api.planHandoff(", "askCopilot("):
         assert s in d, s

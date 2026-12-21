@@ -5,12 +5,14 @@ import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
 import { useDialogFocus } from "../hooks/useDialogFocus";
+import { useModalPresence } from "../lib/motion";
 
 export interface LightboxImage { url: string; name: string }
 
-export default function PhotoLightbox({ images, index, onIndex, onClose }: {
+export default function PhotoLightbox({ images, index, onIndex, onClose: closeNow }: {
   images: LightboxImage[]; index: number; onIndex: (i: number) => void; onClose: () => void;
 }) {
+  const { state: presence, close: onClose } = useModalPresence(closeNow); // 4.13.0 M-06: 닫힘 전환 180ms
   const ref = useRef<HTMLDivElement>(null);
   useDialogFocus(ref, { onEscape: onClose });
   const n = images.length;
@@ -33,9 +35,9 @@ export default function PhotoLightbox({ images, index, onIndex, onClose }: {
   }, [index, n, onIndex]);
   if (!cur) return null;
   return createPortal(
-    <div className="overlay-in fixed inset-0 z-[90] flex items-center justify-center bg-scrim/85 p-3 md:p-8"
+    <div data-state={presence} className="scrim fixed inset-0 z-modal flex items-center justify-center bg-scrim/85 p-3 md:p-8"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={ref} role="dialog" aria-modal="true" aria-label={`사진 크게 보기: ${cur.name}`} className="modal-in relative flex max-h-full w-full max-w-5xl flex-col gap-2 outline-none">
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={`사진 크게 보기: ${cur.name}`} data-state={presence} className="modal relative flex max-h-full w-full max-w-5xl flex-col gap-2 outline-none">
         <div className="flex items-center gap-2 text-sm text-fg">
           <span className="min-w-0 flex-1 truncate">{cur.name}</span>
           {n > 1 && <span className="num shrink-0 text-meta text-fg-muted">{index + 1} / {n}</span>}

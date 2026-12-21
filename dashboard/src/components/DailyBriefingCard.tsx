@@ -71,7 +71,6 @@ export default function DailyBriefingCard({ tick, onOpen, toast, onCaptured }: {
 
   return (
     <section className="panel relative flex flex-col overflow-hidden" aria-labelledby="brief-h">
-      <span aria-hidden className="pointer-events-none absolute inset-0" style={{ backgroundImage: "var(--grad-surface-hero)" }} />
       <div className="relative flex flex-wrap items-center gap-2 border-b border-line px-5 py-3.5">
         <Sparkles className="h-[18px] w-[18px] text-accent-icon" strokeWidth={1.75} aria-hidden />
         <h2 id="brief-h" className="t-section">오늘 할 일</h2>
@@ -113,7 +112,7 @@ export default function DailyBriefingCard({ tick, onOpen, toast, onCaptured }: {
                         <span className="block truncate text-sm font-medium text-fg-strong">{strip(a.label)}</span>
                         <span className="block truncate text-xs text-fg-muted">{a.project}{t && !/오늘 마감|승인/.test(t) ? ` · ${t}` : ""}</span>
                       </span>
-                      {pid && <ArrowRight className="h-4 w-4 text-fg-subtle transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-fg" aria-hidden />}
+                      {pid && <ArrowRight className="h-4 w-4 text-fg-subtle transition-transform duration-hover group-hover:translate-x-0.5 group-hover:text-fg" aria-hidden />}
                     </button>
                   </li>
                 );
@@ -128,7 +127,7 @@ export default function DailyBriefingCard({ tick, onOpen, toast, onCaptured }: {
           <input id="intent-in" className="input" value={text} onChange={(e) => setText(e.target.value)} maxLength={500}
             placeholder="예: 금요일에 기구팀 방열 미팅 잡자" disabled={busy} />
           <button className="btn-primary shrink-0" disabled={!text.trim() || busy}>
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <CalendarPlus className="h-4 w-4" aria-hidden />}
+            {busy ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <CalendarPlus className="h-4 w-4" aria-hidden />}
             {busy ? "등록 중…" : "등록"}
           </button>
         </div>

@@ -49,7 +49,7 @@ def test_mobile_home_is_summary_first_and_trimmed():
 def test_mobile_readability_and_tactile_components():
     card = read("components/fx/MobileTactileCard.tsx")
     assert "line-clamp-2 break-keep" in card
-    assert "active:scale-[0.975]" in card
+    assert "press-card" in card and "active:scale-" not in card  # 4.13.0 M-13: 누름은 .press-card(.985 · 160ms)
     ws = read("components/Workspace.tsx")
     assert "grid-cols-1" in ws and "sm:grid-cols-[minmax(160px,1fr)_2fr]" in ws
     pw = read("pages/ProjectWorkspace.tsx")

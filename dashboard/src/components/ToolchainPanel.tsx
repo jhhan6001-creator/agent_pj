@@ -86,7 +86,7 @@ export default function ToolchainPanel({ toast }: { toast: Toast }) {
                         <button className="btn-ghost" disabled={!!busy || (!t.pinned && t.tool_id !== "kicad_cli")}
                           title={t.tool_id === "kicad_cli" ? "winget으로 KiCad 설치" : t.pinned ? "고정된 주소에서 받아 SHA256 을 확인한 뒤 설치합니다." : "먼저 공식 주소와 SHA256 을 고정하세요."}
                           onClick={() => run(`install:${t.tool_id}`, () => api.toolchainInstall(t.tool_id), "설치를 마쳤습니다.")}>
-                          {busy === `install:${t.tool_id}` ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} 설치
+                          {busy === `install:${t.tool_id}` ? <Loader2 size={13} className="animate-spin motion-reduce:animate-none" /> : <Download size={13} />} 설치
                         </button>
                       </>
                     )}
@@ -114,7 +114,7 @@ export default function ToolchainPanel({ toast }: { toast: Toast }) {
         <button className="btn-ghost" disabled={!!busy} onClick={async () => {
           setBusy("check");
           try { setCheck(await api.toolchainCheck()); } catch (e: any) { toast(e.message || String(e), "err"); } finally { setBusy(""); }
-        }}>{busy === "check" ? <Loader2 size={14} className="animate-spin" /> : <CircuitBoard size={14} />} 점검</button>}>
+        }}>{busy === "check" ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" /> : <CircuitBoard size={14} />} 점검</button>}>
         <p className="text-xs text-fg-muted">합성 점검 소스로 오픈 ARM GCC 링크와 .hex 생성까지 확인합니다. 보드 플래시 · 실기 시험은 하지 않습니다.</p>
         {check && (
           <div className="mt-3 space-y-1 text-sm">

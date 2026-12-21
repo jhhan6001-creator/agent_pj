@@ -11,28 +11,12 @@
 :root[data-theme="light"] .only-light { display: revert !important; } /* 기본 숨김은 index.css .only-light */
 
 :root[data-theme="light"] {
-  /* 어두운 판의 장식 변수를 밝은 판에서 끈다(빛은 그림자 방향으로만, 9.5 · 9.7) */
-  /* design-lint-disable-next-line L07: 옛 변수를 단색(accent-600)으로 바꾸는 값 */
-  --grad-brand: linear-gradient(rgb(var(--c-accent-600)), rgb(var(--c-accent-600)));
-  --grad-surface-hero: none;
-  --grad-card-active: none;
-  /* design-lint-disable-next-line L06: 밝은 판에서 번짐을 끄는 값 */
-  --glow-teal-sm: 0 0 #0000;
-  /* design-lint-disable-next-line L06: 밝은 판에서 번짐을 끄는 값 */
-  --glow-teal-md: 0 0 #0000;
-  /* design-lint-disable-next-line L06: 밝은 판에서 번짐을 끄는 값 */
-  --glow-danger-sm: 0 0 #0000;
-
   /* 공통 클래스 고리(index.css) */
-  --page-t-bar: none;               /* 제목 왼쪽 3px 막대 삭제(9.8) */
-  --page-t-pad: 0;
   --tile-border: transparent;       /* 칸: 바탕만, 경계 없음(9.5) */
-  --tile-link-hover-border: rgb(var(--c-line-strong));
-  --tile-link-hover-bg: var(--c-surface-hover);
   --trow-h: 2.9333rem;              /* 표 행 44px(9.6) */
   --row-hover-bg: rgb(var(--c-surface-hover));
   --thead-band-bg: rgb(var(--c-surface-subtle));
-  --btn-primary-image: none;        /* 주 단추: accent-solid 단색 + 윗면 반사 한 줄(9.1) */
+  /* 주 단추: accent-solid 단색 + 윗면 반사 한 줄(9.1) */
   --btn-primary-bg: var(--c-accent-solid);
   --btn-primary-hover-bg: var(--c-accent-solid-hover);
   --btn-primary-hover-shadow: inset 0 1px 0 rgb(var(--c-thumb) / 0.14);
@@ -47,11 +31,11 @@
   --seg-on-bg: var(--c-surface);
   --seg-on-shadow: var(--shadow-raised-pill);
   --seg-pill-bg: rgb(var(--c-surface));
-  --seg-pill-shadow: var(--shadow-raised-pill);
+  --seg-indicator-line: rgb(var(--c-overlay) / 0.04);
+  --seg-indicator-filter: drop-shadow(0 1px 1.5px rgb(var(--c-overlay) / 0.10)); /* 잘린 표시기를 따라 생기는 그림자 */
   --scrollbar-thumb: var(--c-line-strong);
   --scrollbar-thumb-hover: var(--c-line-control);
   --skel-bg: var(--c-surface-sunken);
-  --meter-track: var(--c-surface-sunken);
   --rf-dot: transparent;            /* 흐름도 점 격자 끔(9.14) */
 }
 
@@ -112,7 +96,7 @@
 }
 /* 다른 달 날짜: 옅은 바탕 + fg-subtle */
 :root[data-theme="light"] .fc .fc-daygrid-day.fc-day-other { background: rgb(var(--c-surface-subtle)); }
-:root[data-theme="light"] .fc .fc-daygrid-day:hover { background-color: rgb(var(--c-surface-hover)); }
+@media (hover: hover) and (pointer: fine) { :root[data-theme="light"] .fc .fc-daygrid-day:hover { background-color: rgb(var(--c-surface-hover)); } }
 :root[data-theme="light"] .fc .fc-event:hover { filter: none; }
 /* 층 세 개(왼쪽 굵은 테두리 삭제) */
 :root[data-theme="light"] .fc .ev-milestone { background: rgb(var(--c-surface)); border: 1px solid rgb(var(--c-line-control)); color: rgb(var(--c-fg)); }
@@ -158,17 +142,18 @@
 :root[data-theme="light"] .recharts-cartesian-axis-tick-value { font-variant-numeric: tabular-nums; }
 
 /* ── 바뀜 · 표시 · 진행(M-11 · 9.18) ──────────────────────────────────────── */
-:root[data-theme="light"] .block-now { box-shadow: inset 0 -1px 0 rgb(var(--c-fg-strong)); }
-:root[data-theme="light"] .meter > i { background: rgb(var(--c-accent-600)); }
+:root[data-theme="light"] { --block-now: var(--c-fg-strong); }
 
 /* ── AI 진행 표시: 흰 바탕에서 읽히게 ───────────────────────────────────────── */
 :root[data-theme="light"] .ai-shimmer { color: rgb(var(--c-fg-strong)); }
-:root[data-theme="light"] .ai-typing i { background: rgb(var(--c-accent-icon)); }
 
 /* ── 로그인 · 시작 화면(10.14) ────────────────────────────────────────────── */
 /* 오른쪽 40% 그림은 밝은 판 새 그림이 오기 전까지 숨긴다(빈 canvas) */
 :root[data-theme="light"] .auth-bg { background-color: rgb(var(--c-canvas)); background-image: none; }
-:root[data-theme="light"] .auth-card { background-color: rgb(var(--c-surface)); border-radius: 16px; box-shadow: var(--shadow-e2); }
+:root[data-theme="light"] .auth-card { background: var(--light-studio); /* 7.1 스튜디오 조명: 로그인 카드 */ border-radius: 16px; box-shadow: var(--shadow-e2); }
 
 /* ── 라이브 오피스 말풍선: 장면 색은 PR-6(9.15). 지금은 흰 바탕에서 깨지지 않게만 ─────── */
 :root[data-theme="light"] .office-hit:focus-visible { outline-color: rgb(var(--c-focus)); }
+
+/* 4.13.0 7.3 시트 뒷배경: 흰 화면에서는 옅게(28%) */
+:root[data-theme="light"] .scrim { background-color: rgb(var(--c-scrim) / 0.28); }

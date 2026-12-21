@@ -65,15 +65,16 @@ def test_type_and_motion_tokens():
     tw = (DASH / "tailwind.config.js").read_text(encoding="utf-8")
     assert 'meta: ["0.8rem"' in tw and 'aux: ["0.8667rem"' in tw  # 12px · 13px (rem → 큰 글씨 모드 비례)
     assert 'ink: v("accent")' in tw  # T-03 (4.12.1): 어두운 --c-accent = #7CEAEF
-    for k in ('press: "90ms"', 'hover: "140ms"', 'tab: "180ms"', 'expand: "220ms"', 'modal: "240ms"', 'drawer: "270ms"', 'done: "500ms"'):
+    # 4.13.0 (T-09 · T-10, MOTION_PLANS M-05)
+    for k in ('press: "160ms"', 'hover: "150ms"', 'tab: "200ms"', 'menu: "180ms"', 'panel: "260ms"', 'modal: "250ms"', 'sheet: "500ms"', 'toast: "400ms"'):
         assert k in tw
     tokens = read("styles/design-tokens.css")
-    for k in ("--dur-press: 90ms", "--dur-hover: 140ms", "--dur-tab: 180ms", "--dur-expand: 220ms", "--dur-modal: 240ms",
-              "--dur-drawer: 270ms", "--dur-done: 500ms", "--dur-menu-in: 180ms", "--dur-panel-in: 270ms"):
+    for k in ("--dur-press: 160ms", "--dur-hover: 150ms", "--dur-tab: 200ms", "--dur-menu-in: 180ms", "--dur-panel-in: 260ms",
+              "--dur-modal-in: 250ms", "--dur-sheet: 500ms"):
         assert k in tokens
     css = read("index.css")
-    assert ".modal-in { animation: pop var(--dur-modal)" in css
-    assert "duration: 0.18" in read("components/SegTabs.tsx")
+    assert '.modal[data-state="open"] { transition-duration: var(--dur-modal-in); }' in css and ".modal-in" not in css  # 4.13.0 M-06 (T-11)
+    assert ".seg-indicator" in css and "clip-path var(--dur-tab)" in css  # 4.13.0 M-02 (T-12)
 
 
 def test_no_fixed_tiny_korean_text():
@@ -96,7 +97,7 @@ def test_spotlight_card_split_info_and_action():
     assert "requestAnimationFrame" in s  # 추적은 프레임당 1회
     assert "onMouseMove={interactive ? handleMove : undefined}" in s  # 정보 카드는 추적 없음
     assert 'data-card={interactive ? "action" : "info"}' in s
-    assert "motion-reduce:hidden" in s and "motion-reduce:hover:translate-y-0" in s
+    assert "motion-reduce:hidden" in s and "hover:-translate-y" not in s  # 4.13.0 M-01 (T-16)
 
 
 def test_dialogs_return_focus():
@@ -119,8 +120,8 @@ def test_ai_working_source_without_pc_name():
     body = sig[sig.index("export function personalLine"):sig.index("export function ProjectAiMark")]
     assert "a.pc" not in body
     css = read("index.css")
-    assert ".ai-working .ai-dot { animation: none; }" in css
-    assert ".ai-working.is-wait .ai-bar::after { animation: none;" in css
+    assert "ai-dot" not in css and ".led {" in css  # 4.13.0 M-08 (T-17)
+    assert "ai-bar" not in css and '.light-sweep[data-state="wait"]::after' in css  # 4.13.0 M-10 (T-18)
 
 
 def test_live_office_lighting():

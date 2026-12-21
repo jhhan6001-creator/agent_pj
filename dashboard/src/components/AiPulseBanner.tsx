@@ -1,9 +1,9 @@
-// Platform 3.4.0 · 전역 AI 동작 인디케이션 애니메이션 배너 (BorderBeam + 맥동 오브 + 실시간 경과 타이머 + 흐르는 막대)
+// Platform 3.4.0 · 전역 AI 동작 인디케이션 애니메이션 배너 (실시간 경과 타이머 + 쓸기 선. 4.13.0: 테두리 광선 · 맥동 삭제)
 // 3.5.0: since(시작 시각)로 경과 시간이 화면을 다시 그려도 처음부터 세지 않게, live(지금 하는 일 한 줄)로
 // 「AI가 지금 무엇을 하는지」를 보여 준다. 모션 감소 설정이면 움직임 없이 같은 정보만 보인다.
 import { useEffect, useState } from "react";
-import { Sparkles } from "lucide-react";
-import { BorderBeam } from "./fx";
+import { Check, Sparkles } from "lucide-react";
+import { useOffscreenPause } from "../hooks/useOffscreenPause";
 
 export default function AiPulseBanner({
   title,
@@ -24,6 +24,7 @@ export default function AiPulseBanner({
   steps?: [string, "done" | "now" | "todo"][];
 }) {
   const [start] = useState(() => since ?? Date.now());
+  const sweepRef = useOffscreenPause<HTMLDivElement>();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 1000);
@@ -37,24 +38,18 @@ export default function AiPulseBanner({
     <div
       role="status"
       aria-live="polite"
-      className={`relative overflow-hidden rounded-xl border border-accent-line/45 bg-gradient-to-r from-brand/[0.12] via-[#0F1722] to-brand/[0.06] ${
+      className={`relative overflow-hidden rounded-xl border border-accent-line/45 bg-accent-softer ${
         compact ? "px-3.5 py-2.5" : "px-4 py-3.5"
       }`}
     >
-      <BorderBeam durationSec={4.5} colorFrom="#01B2BA" colorTo="#38BDF8" />
       <div className="relative flex items-center gap-3">
-        <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand/20 text-accent">
-          <span className="absolute inset-0 rounded-full bg-brand/35 motion-safe:animate-ping" />
-          <Sparkles className="relative h-4 w-4 motion-safe:animate-pulse" aria-hidden />
+        <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-strong">
+          <Sparkles className="relative h-4 w-4" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className="text-sm font-semibold text-fg-strong">{title}</span>
-            <span className="inline-flex gap-0.5" aria-hidden>
-              <span className="h-1.5 w-1.5 rounded-full bg-[#5EEAD4] motion-safe:animate-bounce [animation-delay:0ms]" />
-              <span className="h-1.5 w-1.5 rounded-full bg-[#5EEAD4] motion-safe:animate-bounce [animation-delay:150ms]" />
-              <span className="h-1.5 w-1.5 rounded-full bg-[#5EEAD4] motion-safe:animate-bounce [animation-delay:300ms]" />
-            </span>
+            <span className="led" data-tone="run" aria-hidden />
           </div>
           {detail && <p className={`mt-0.5 text-xs text-fg-secondary ${compact ? "truncate" : ""}`}>{detail}</p>}
           {live && <p className="mt-1 truncate text-xs text-accent" title={live}>지금: {live}</p>}
@@ -63,14 +58,12 @@ export default function AiPulseBanner({
               {steps.map(([label, st]) => (
                 <li key={label} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 ${
                   st === "done" ? "border-ok-icon/30 text-ok" : st === "now" ? "border-accent-line/50 bg-brand/10 text-accent" : "border-line text-fg-subtle"}`}>
-                  {st === "done" ? "✓" : st === "now" ? <span className="ai-dot" aria-hidden /> : "·"} {label}
+                  {st === "done" ? <Check className="h-3 w-3" aria-hidden /> : st === "now" ? <span className="led" data-tone="run" aria-hidden /> : "·"} {label}
                 </li>
               ))}
             </ol>
           )}
-          <div className="relative mt-2 h-1 w-full overflow-hidden rounded-full bg-overlay/[0.08]">
-            <div className="ai-sweep-bar absolute inset-y-0 w-2/5 rounded-full bg-gradient-to-r from-transparent via-[#5EEAD4] to-transparent" />
-          </div>
+          <div ref={sweepRef} className="light-sweep mt-2 w-full" data-source="engine" data-state="run" aria-hidden />
         </div>
         <span className="num shrink-0 rounded-md border border-accent-line/30 bg-brand/10 px-2 py-0.5 font-mono text-xs text-accent" aria-label={`경과 ${mm}분 ${ss}초`}>
           {mm}:{ss}

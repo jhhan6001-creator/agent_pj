@@ -150,7 +150,7 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
               <span>2. 개인 메일 서명 (AI 초안 하단에 자동 삽입)</span>
             </div>
             <button type="button" className="btn-ghost py-1 text-xs" disabled={!account?.verified || busy === "sig_extract"} onClick={extractSignature}>
-              <RefreshCw className={`h-3.5 w-3.5 ${busy === "sig_extract" ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${busy === "sig_extract" ? "animate-spin motion-reduce:animate-none" : ""}`} />
               {busy === "sig_extract" ? "보낸편지함 분석 중…" : "보낸편지함에서 서명 자동 불러오기"}
             </button>
           </div>
@@ -177,7 +177,7 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
             </div>
             <div className="flex flex-wrap gap-1.5">
               <button type="button" className="btn-ghost py-1 text-xs" disabled={!account?.verified || busy === "contacts"} onClick={syncContacts}>
-                <RefreshCw className={`h-3.5 w-3.5 ${busy === "contacts" ? "animate-spin" : ""}`} />
+                <RefreshCw className={`h-3.5 w-3.5 ${busy === "contacts" ? "animate-spin motion-reduce:animate-none" : ""}`} />
                 {busy === "contacts" ? "송수신함 스캔 중…" : "이카운트 송수신함 주소록 동기화"}
               </button>
               <button type="button" className="btn-ghost py-1 text-xs" disabled={busy === "import"} onClick={() => fileRef.current?.click()}>

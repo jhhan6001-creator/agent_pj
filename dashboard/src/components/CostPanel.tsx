@@ -18,7 +18,8 @@ const SURFACE = "rgb(var(--c-surface))";
 const GRID = "var(--chart-grid)";
 const AXIS = "var(--chart-axis)";
 const TICK = { fill: "var(--chart-tick)", fontSize: 14, fontVariantNumeric: "tabular-nums" };
-const ANIM = { animationDuration: 640, animationEasing: "ease-out" as const };
+// 4.13.0 M-15: 차트는 자라나는 애니메이션 없이 바로 그린다
+const ANIM = { isAnimationActive: false } as const;
 /** 축 최댓값을 1·2·4·8·10×10^n 으로 올려 눈금이 0·¼·½·¾·1 로 떨어지게 한다 ($1.95 같은 눈금 방지) */
 const niceMax = (max: number) => {
   if (!(max > 0)) return 1;

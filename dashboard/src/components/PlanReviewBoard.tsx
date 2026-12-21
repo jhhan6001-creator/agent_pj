@@ -438,7 +438,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
           {drafting.length > 0 && (
             <Card title="생성 중인 맞춤 단계 미리보기">
               <ol className="space-y-1.5 px-5 py-4 text-sm text-fg-secondary">
-                {drafting.map((s, i) => <li key={i} className="modal-in">{i + 1}. {s.title} <span className="text-fg-subtle">· {s.stage_deliverable}</span></li>)}
+                {drafting.map((s, i) => <li key={i} className="dialog-in">{i + 1}. {s.title} <span className="text-fg-subtle">· {s.stage_deliverable}</span></li>)}
               </ol>
             </Card>
           )}
@@ -482,7 +482,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
                   setRevisingAi(true); setAiSince(Date.now());
                   try { const r = await api.planAiReviseBg(projectId, instruction.trim()); onData(r); setInstruction(""); toast("AI가 계획을 다시 정리하기 시작했습니다. 끝나면 이 화면이 바뀌고 알림이 옵니다.", "info"); }
                   catch (e: any) { toast(e.message, "err"); setRevisingAi(false); }
-                }}><Sparkles className={`h-4 w-4 ${aiRunning ? "motion-safe:animate-spin" : ""}`} />{aiRunning ? "AI가 다시 정리하는 중…" : "AI에게 의견 반영해 계획 재정리"}</button>
+                }}><Sparkles className={`h-4 w-4 ${aiRunning ? "motion-safe:animate-spin motion-reduce:animate-none" : ""}`} />{aiRunning ? "AI가 다시 정리하는 중…" : "AI에게 의견 반영해 계획 재정리"}</button>
               {locked && <p className="w-full text-xs text-fg-muted">확정된 계획이라 반영하면 v{plan.version + 1} 개정 협의로 열립니다.</p>}
             </div>
           )}

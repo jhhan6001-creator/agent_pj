@@ -28,7 +28,7 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
     { id: "providers", label: "AI 연결 현황", show: can("manage_users_permissions") },
     { id: "access", label: "팀원 · 권한 설정", show: can("manage_users_permissions") },
     // 코어 PR 2: role === lead 와 manage_reference_vault 를 모두 만족할 때만 탭 자체를 렌더한다
-    { id: "vault", label: "사내 기준 자료실 (🔒 팀장 전용)", show: me?.role === "lead" && can("manage_reference_vault") },
+    { id: "vault", label: "사내 기준 자료실 (팀장 전용)", show: me?.role === "lead" && can("manage_reference_vault") },
     // 코어 PR 3: 공학 툴체인 (팀장 전용, 서버도 role == lead 이중 확인)
     { id: "toolchain", label: "공학 툴체인", show: can("manage_users_permissions") && me?.role === "lead" },
   ];
@@ -285,7 +285,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
           icon={<Brain className="h-4 w-4 text-cyan-300" />}
           right={
             <button className="btn-primary py-1 text-xs" disabled={refreshingProfiles} onClick={refreshProfiles}>
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshingProfiles ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshingProfiles ? "animate-spin motion-reduce:animate-none" : ""}`} />
               {refreshingProfiles ? "분석 중…" : "전체 팀원 메모리 최신화"}
             </button>
           }

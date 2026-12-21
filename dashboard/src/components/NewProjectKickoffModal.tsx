@@ -6,10 +6,12 @@ import { useRef, useState } from "react";
 import { Sparkles, X } from "lucide-react";
 import { api, type DeliverableKind, type PlanStageInput } from "../api/client";
 import { useDialogFocus } from "../hooks/useDialogFocus";
+import { useModalPresence } from "../lib/motion";
 
-export default function NewProjectKickoffModal({ onClose, onCreated, toast }: {
+export default function NewProjectKickoffModal({ onClose: closeNow, onCreated, toast }: {
   onClose: () => void; onCreated: (projectId: string) => void; toast: (t: string, tone?: "info" | "ok" | "err") => void;
 }) {
+  const { state: presence, close: onClose } = useModalPresence(closeNow); // 4.13.0 M-06: 닫힘 전환 180ms
   const [name, setName] = useState("");
   const [purpose, setPurpose] = useState("");
   const [kind, setKind] = useState<DeliverableKind>("tangible");
@@ -47,10 +49,10 @@ export default function NewProjectKickoffModal({ onClose, onCreated, toast }: {
   };
 
   return (
-    <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-4 sm:p-6"
+    <div data-state={presence} className="scrim fixed inset-0 z-modal flex items-center justify-center bg-scrim/60 p-4 sm:p-6"
       onMouseDown={(e) => { if (e.target === e.currentTarget && phase === "form") onClose(); }}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="새 과제 킥오프"
-        className="modal-in flex max-h-[calc(100dvh-2rem)] w-[600px] max-w-full flex-col overflow-hidden rounded-2xl border border-line bg-surface-raised">
+        data-state={presence} className="modal flex max-h-[calc(100dvh-2rem)] w-[600px] max-w-full flex-col overflow-hidden rounded-2xl border border-line bg-surface-raised">
         <div className="flex h-14 shrink-0 items-center border-b border-line px-5">
           <span className="t-card">새 과제 킥오프</span>
           {phase === "form" && <button className="ml-auto rounded-lg p-1.5 text-fg-muted hover:bg-overlay/[0.06]" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>}
@@ -93,7 +95,7 @@ export default function NewProjectKickoffModal({ onClose, onCreated, toast }: {
             <div className="text-sm text-fg-secondary">{phase === "creating" ? "과제를 만드는 중입니다." : status || "맞춤 단계를 짜는 중입니다."}</div>
             <ol className="space-y-2">
               {stages.map((s, i) => (
-                <li key={i} className="modal-in rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm">
+                <li key={i} className="dialog-in rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm">
                   <div className="font-medium text-fg-strong"><span className="num mr-1.5 text-fg-muted">{i + 1}</span>{s.title}</div>
                   <div className="mt-0.5 text-xs text-fg-muted">{[s.stage_deliverable, s.due_date].filter(Boolean).join(" · ")}</div>
                 </li>

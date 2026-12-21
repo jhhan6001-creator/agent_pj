@@ -1,7 +1,7 @@
 // Platform 1.0.2 · 모션 계층 공통 훅
 //  - 모든 애니메이션은 prefers-reduced-motion: reduce 이면 즉시 최종값으로 그린다 (CSS 쪽은 index.css 의 전역 스위치)
 //  - 숫자는 "변한 만큼만" 부드럽게 이동한다. 처음 그릴 때는 0에서 올라오고, 이후 실시간 갱신은 이전 값에서 출발한다
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const RM_QUERY = "(prefers-reduced-motion: reduce)";
 
@@ -91,4 +91,24 @@ export function usePresence(open: boolean, exitMs: number): { mounted: boolean; 
     return () => window.clearTimeout(t);
   }, [open, exitMs]);
   return { mounted, state };
+}
+
+
+/** 4.13.0 (MOTION_PLANS M-06): 부모가 조건부로 그리는 모달용. 붙은 다음 프레임에 open, close() 는 closed 로 바꾸고
+ *  --dur-modal-out(180ms) 뒤 실제 닫기를 부른다(모션 감소면 바로). 같은 닫기를 여러 번 불러도 한 번만 닫는다. */
+export function useModalPresence(onClose: () => void, exitMs = 180): { state: "open" | "closed"; close: () => void } {
+  const [state, setState] = useState<"open" | "closed">("closed");
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  const timer = useRef<number | null>(null);
+  useEffect(() => {
+    const r = requestAnimationFrame(() => requestAnimationFrame(() => setState("open")));
+    return () => { cancelAnimationFrame(r); if (timer.current) window.clearTimeout(timer.current); };
+  }, []);
+  const close = useCallback(() => {
+    if (timer.current) return;
+    setState("closed");
+    timer.current = window.setTimeout(() => latest.current(), prefersReducedMotion() ? 0 : exitMs);
+  }, [exitMs]);
+  return { state, close };
 }

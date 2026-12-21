@@ -7,9 +7,9 @@ import { TrackLabel } from "./Glyphs";
 import { quantDelta, quantText, UNMEASURED } from "../lib/measure";
 
 const STEP_TONE: Record<StageStatus, { num: string; label: string; hint: string }> = {
-  // 1.16.0: 완료 = Teal 그라데이션 원 · 현재 = Teal 펄스 링 · 보완 = 코랄 링 · 승인 대기 = 호박 링 (색 + 글자로 함께 알림)
-  done: { num: "bg-gradient-to-br from-brand to-brand-bright text-fg-on-accent", label: "text-fg", hint: "완료" },
-  in_progress: { num: "border-2 border-accent-line text-ok animate-pulsering bg-brand/10", label: "font-semibold text-fg-strong", hint: "진행 중" },
+  // 4.13.0: 완료 = 옅은 청록 원 · 현재 = 청록 링 · 보완 = 코랄 링 · 승인 대기 = 호박 링 (색 + 글자로 함께 알림)
+  done: { num: "bg-accent-soft text-accent-strong", label: "text-fg", hint: "완료" },
+  in_progress: { num: "border-2 border-accent-line text-ok bg-brand/10", label: "font-semibold text-fg-strong", hint: "진행 중" },
   conflict: { num: "border-2 border-danger-icon text-danger bg-danger-led/10", label: "text-danger", hint: "보완 필요 (근거 부족 · 스펙 충돌 · 설계 재검토)" },
   waiting: { num: "border-2 border-warn-icon text-warn bg-warn-led/10", label: "text-warn", hint: "승인 대기" },
   todo: { num: "border border-line-strong text-fg-muted", label: "text-fg-muted", hint: "대기 전" },
@@ -30,7 +30,7 @@ export function TrackStepper({ flow, selected, onSelect }: { flow: Flow | null; 
               <span className={`text-sm ${t.label}`}>{s.label}</span>
               {s.artifact_count > 0 && <span className="num text-xs text-fg-muted">{s.artifact_count}</span>}
             </button>
-            {i < flow.stages.length - 1 && <span aria-hidden className={`mx-1 h-[2px] w-6 rounded-full ${s.status === "done" ? "bg-gradient-to-r from-brand to-brand-bright" : "bg-line-strong"}`} />}
+            {i < flow.stages.length - 1 && <span aria-hidden className={`mx-1 h-[2px] w-6 rounded-full ${s.status === "done" ? "bg-accent-line" : "bg-line-strong"}`} />}
           </li>
         );
       })}

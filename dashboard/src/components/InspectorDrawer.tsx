@@ -2,6 +2,7 @@
 // v0.8 Master-Detail 인스펙터 — 현황판 KPI/항목 클릭 시 우측 480px 직각 패널 (페이지 이동 없음)
 // URL ?inspect=active_projects | idea_rooms | pending_actions | bottlenecks | agent_runs | member:<key> 와 동기화 (새로고침·링크 공유)
 import { useEffect, useState, type ReactNode } from "react";
+import { Square } from "lucide-react";
 import AdaptiveInspector from "./AdaptiveInspector";
 import { useIsMobile } from "../hooks/useIsMobile";
 import {
@@ -177,7 +178,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
           const ev = [...progress].reverse().find((e) => e.project_id === r.project_id);
           return (
             <Row key={r.run_id}>
-              <span className="h-1.5 w-1.5 shrink-0 animate-subtle rounded-full bg-run-led" />
+              <span className="led" data-tone="run" aria-hidden />
               <button className="min-w-0 flex-1 text-left" onClick={() => onOpen(r.project_id)}>
                 <div className="truncate text-fg-strong">{r.project_name}</div>
                 <div className="truncate text-xs text-fg-muted">{clean(ev?.message) || "실행 중"}</div>
@@ -185,7 +186,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
               <span className="mono shrink-0 text-fg-secondary">{elapsed(r.started_at || p?.latest_run_updated_at || "", now)}</span>
               {can("run_commands") && (
                 <button className="btn-danger shrink-0 px-2 py-1 text-xs"
-                  onClick={() => act(() => api.cancelRun(r.project_id), "작업 중단을 요청했습니다.")}>⏹ 중단</button>
+                  onClick={() => act(() => api.cancelRun(r.project_id), "작업 중단을 요청했습니다.")}><Square className="mr-1 inline h-3 w-3" aria-hidden />중단</button>
               )}
             </Row>
           );

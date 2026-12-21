@@ -37,7 +37,7 @@ export function addDays(base: string, n: number): string {
 function SectionHeading({ title, count, action }: { title: string; count: number; action?: ReactNode }) {
   return (
     <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
-      <h2 className="text-[0.84rem] font-bold tracking-tight text-fg">{title}</h2>
+      <h2 className="text-t5 font-bold text-fg">{title}</h2>
       <span className="flex items-center gap-2">
         {action}
         <span className="mono rounded-full bg-overlay/[0.06] px-2 py-0.5 text-meta text-fg-muted">{count}</span>
@@ -252,7 +252,7 @@ export default function MobileStatusHome({
       <PullToRefresh onRefresh={async () => { await refresh(); loadMs(); }}>
         <div className="space-y-5 px-3.5 pb-4 pt-3">
           <button type="button" onClick={() => onView?.("urgent")}
-            className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-left active:scale-[0.98]">
+            className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-left press-card">
             <Zap className="h-4 w-4 shrink-0 text-warn" />
             <span className="min-w-0 flex-1 text-sm font-semibold text-fg-strong">긴급 · 단기업무</span>
             <ChevronRight className="h-4 w-4 shrink-0 text-fg-subtle" />
@@ -303,20 +303,20 @@ export default function MobileStatusHome({
         <section className="relative overflow-hidden rounded-2xl border border-line bg-surface p-4">
           <div className="space-y-3.5">
             <div className="min-w-0">
-              <p className="text-meta font-semibold uppercase tracking-wider text-accent">{briefing?.date || "오늘"}</p>
-              <h1 className="mt-0.5 break-keep text-[1.12rem] font-bold leading-snug text-fg-strong">
+              <h1 className="break-keep text-[1.12rem] font-bold leading-snug text-fg-strong">
                 {greetingName}님, 오늘 현황
               </h1>
+              <p className="mt-0.5 text-t5 text-fg-muted">{briefing?.date || "오늘"}</p>
             </div>
 
             <div className="grid grid-cols-3 gap-2">
               <button type="button" onClick={() => onView?.("projects")}
-                className="rounded-xl border border-line bg-overlay/[0.04] px-3 py-2.5 text-left transition-transform active:scale-95">
+                className="rounded-xl border border-line bg-overlay/[0.04] px-3 py-2.5 text-left press">
                 <span className="block text-meta font-medium text-fg-muted">진행 과제</span>
                 <AnimatedNumber value={active.length} className="mt-0.5 block font-mono text-xl font-bold tabular-nums text-fg-strong" />
               </button>
               <button type="button" onClick={() => setInspect(pendingShown.length ? "pending_actions" : "bottlenecks")}
-                className={`rounded-xl border px-3 py-2.5 text-left transition-transform active:scale-95 ${
+                className={`rounded-xl border px-3 py-2.5 text-left press ${
                   urgentCount > 0 ? "border-danger-icon/35 bg-danger-led/10" : "border-line bg-overlay/[0.04]"
                 }`}>
                 <span className="block text-meta font-medium text-fg-muted">승인·병목</span>
@@ -325,7 +325,7 @@ export default function MobileStatusHome({
                 }`} />
               </button>
               <button type="button" onClick={() => onView?.("projects")}
-                className="rounded-xl border border-line bg-overlay/[0.04] px-3 py-2.5 text-left transition-transform active:scale-95">
+                className="rounded-xl border border-line bg-overlay/[0.04] px-3 py-2.5 text-left press">
                 <span className="block text-meta font-medium text-fg-muted">아이디어</span>
                 <AnimatedNumber value={ideas.length} className="mt-0.5 block font-mono text-xl font-bold tabular-nums text-fg-strong" />
               </button>
@@ -351,7 +351,7 @@ export default function MobileStatusHome({
         {/* AI 진행 단계: 접수 → 내 기기 대기 · 실행 승인 → 실행 중 (실행 중인 것이 있을 때만) */}
         {runIds.length > 0 && (
           <section className="relative overflow-hidden rounded-2xl border border-accent-line/35 bg-surface">
-            <BorderBeam durationSec={4.5} colorFrom="#01B2BA" colorTo="#38BDF8" />
+            <BorderBeam />
             <div className="flex items-center gap-2 px-4 pt-3 text-sm font-bold text-accent">
               <EngineGlyph size={18} />
               <span>AI 작업 {runIds.length}건 진행 중</span>

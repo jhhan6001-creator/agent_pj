@@ -392,7 +392,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
                       <span>{inp.uploaded_by_name} · {Math.max(1, Math.round(inp.size_bytes / 1024))}KB · {fmtTime(inp.created_at)}</span>
                       {inp.ai_status_label && (
                         <span className={`inline-flex items-center gap-1 rounded px-1.5 ${inp.ai_status === "indexing" ? "text-accent" : inp.ai_status === "failed" ? "text-danger" : inp.ai_status === "stored" ? "text-fg-muted" : "text-ok"}`}>
-                          {inp.ai_status === "indexing" && <span className="ai-dot" aria-hidden />}{inp.ai_status_label}
+                          {inp.ai_status === "indexing" && <span className="led" data-tone="run" aria-hidden />}{inp.ai_status_label}
                         </span>
                       )}
                     </div>
@@ -564,7 +564,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
           </a>
         </div>
       ) : (
-      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-line px-5 py-3 backdrop-blur-xl" style={{ background: "var(--surface-glass)" }}>
+      <div className="glass-thin fixed inset-x-0 bottom-0 z-sticky border-t border-line px-5 py-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="text-sm">
             {gate ? (

@@ -72,7 +72,7 @@ export default function MobileSlideViewer({ projectId, slides, toast, canMemo = 
 
   if (!slides.length || !cur) return null;
   // design-lint-disable-next-line L01: 전체 화면 슬라이드 바탕은 두 테마 모두 검정
-  const wrap = full ? "fixed inset-0 z-[72] flex flex-col bg-black pt-safe" : "relative";
+  const wrap = full ? "fixed inset-0 z-modal flex flex-col bg-black pt-safe" : "relative";
   return (
     <div className={wrap}>
       <div className={`flex items-center gap-2 ${full ? "h-12 px-2" : "pb-2"}`}>

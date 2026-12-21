@@ -80,7 +80,7 @@ export default function RagCategoryMap({ tick, projects, toast }: {
               <span>검색 히트 <b className="text-fg-strong">{stats.total.hits.toLocaleString()}</b></span>
             </>}
             <button className="btn-ghost py-0.5 text-xs" onClick={() => load(true)} disabled={busy}>
-              <RefreshCw className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} />Qdrant 동기화
+              <RefreshCw className={`h-3.5 w-3.5 ${busy ? "animate-spin motion-reduce:animate-none" : ""}`} />Qdrant 동기화
             </button>
           </div>
         }>

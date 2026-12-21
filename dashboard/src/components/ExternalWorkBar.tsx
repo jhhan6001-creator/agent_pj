@@ -5,6 +5,7 @@ import { ClipboardCopy, Upload, X } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useDialogFocus } from "../hooks/useDialogFocus";
+import { usePresence } from "../lib/motion";
 
 const STAGES = [["research", "리서치"], ["business", "사업·시장"], ["prd", "기획(PRD)"], ["hw", "회로(HW)"], ["fw", "펌웨어(FW)"],
   ["me", "기구(ME)"], ["wbs", "일정(WBS)"], ["detail", "기타"]];
@@ -22,6 +23,7 @@ export default function ExternalWorkBar({ projectId, toast, onCommitted }: {
 }) {
   const { can } = useAuth();
   const [open, setOpen] = useState(false);
+  const { mounted, state: presence } = usePresence(open, 180); // 4.13.0 M-06: 닫힘 전환 180ms
   const [busy, setBusy] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocus(dialogRef, { enabled: open, onEscape: () => { if (!busy) setOpen(false); } });
@@ -56,9 +58,9 @@ export default function ExternalWorkBar({ projectId, toast, onCommitted }: {
           </button>
         )}
       </div>
-      {open && (
-        <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-6">
-          <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="외부 작업 결과 커밋" className="modal-in flex max-h-[90vh] w-[720px] max-w-full flex-col border border-line-inspect bg-surface">
+      {mounted && (
+        <div data-state={presence} className="scrim fixed inset-0 z-modal flex items-center justify-center bg-scrim/60 p-6">
+          <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="외부 작업 결과 커밋" data-state={presence} className="modal flex max-h-[90vh] w-[720px] max-w-full flex-col border border-line-inspect bg-surface">
             <div className="flex h-12 items-center border-b border-line px-5">
               <span className="text-xs font-medium text-fg-strong">AX에 결과 가져오기</span>
               <button className="ml-auto rounded-md p-1 text-fg-muted hover:bg-surface-subtle" onClick={() => setOpen(false)} aria-label="닫기"><X className="h-4 w-4" /></button>
