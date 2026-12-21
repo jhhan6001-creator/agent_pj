@@ -5,8 +5,9 @@ import { ProviderMark } from "../components/ProviderMark";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ClaimReport } from "../components/ClaimBadge";
 import {
-  CheckCircle2, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText, FolderUp, Pencil, Presentation, Save, Scale, Sparkles, Trash2, Upload,
+  CheckCircle2, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText, FolderUp, Pencil, Presentation, Save, Scale, Trash2, Upload,
 } from "lucide-react";
+import { OpticalPrism } from "../components/fx";
 import {
   api, ApiError, fmtKrw, fmtTime, type ArtifactBundle, type Charter, type CharterConflictItem, type EvidenceNotice,
   type Project, type ProjectInputItem, type SpecDiff,
@@ -411,7 +412,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
 
       {/* 산출물 아직 없을 때: 생성 시점 안내 & 원클릭 적극 서포팅 바 */}
       {latest.length === 0 && (
-        <Card title="AI 산출물은 언제 만들어지나요? · 바로 시작하기" icon={<Sparkles className="h-4 w-4 text-accent-icon" />}>
+        <Card title="AI 산출물은 언제 만들어지나요? · 바로 시작하기" icon={<OpticalPrism size={16} state={project?.busy || aiStarting ? "thinking" : "idle"} className="text-accent-icon" />}>
           <div className="space-y-3 p-4 text-sm">
             <p className="text-xs leading-relaxed text-fg-secondary">
               산출물(리서치 보고서 · 회로/기구/펌웨어 설계안 · BOM · 결과 발표 PPT)은 아래 버튼을 눌러 <b>개발 단계 AI를 실행</b>하면 자동으로 이곳에 생성되어 쌓입니다.
@@ -420,11 +421,11 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
             <div className="flex flex-wrap gap-2">
               <button type="button" className="btn-primary text-xs" disabled={!!project?.busy || !!aiStarting}
                 onClick={() => triggerStageAi("심층 리서치", "이 과제의 핵심 기술, 문헌 근거, 특허 회피 포인트를 심층 리서치해서 보고서로 정리해줘.")}>
-                <Sparkles className="h-3.5 w-3.5" />1. 심층 리서치 시작
+                <OpticalPrism size={14} />1. 심층 리서치 시작
               </button>
               <button type="button" className="btn-ghost text-xs border-accent-line/40 text-accent" disabled={!!project?.busy || !!aiStarting}
                 onClick={() => triggerStageAi("HW·FW·ME 통합 설계", "과제 개요와 입력 자료를 바탕으로 HW(전력·회로·BOM), ME(기구·소재·방열), FW(제어·안전 인터락) 통합 구현 설계 청사진을 작성해줘.")}>
-                <Sparkles className="h-3.5 w-3.5" />2. HW · FW · ME 통합 설계 시작
+                <OpticalPrism size={14} />2. HW · FW · ME 통합 설계 시작
               </button>
               <button type="button" className="btn-ghost text-xs" disabled={!!project?.busy || !!aiStarting}
                 onClick={() => triggerStageAi("발표 PPT 초안", "지금까지의 과제 개요, 리서치, 설계 내용을 정리해 경영진 보고용 제안서 및 PPT 초안을 작성해줘.")}>

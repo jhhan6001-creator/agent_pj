@@ -2,7 +2,8 @@
 // 3.5.0: since(시작 시각)로 경과 시간이 화면을 다시 그려도 처음부터 세지 않게, live(지금 하는 일 한 줄)로
 // 「AI가 지금 무엇을 하는지」를 보여 준다. 모션 감소 설정이면 움직임 없이 같은 정보만 보인다.
 import { useEffect, useState } from "react";
-import { Check, Sparkles } from "lucide-react";
+import { Check } from "lucide-react";
+import { OpticalAperture } from "./fx";
 import { useOffscreenPause } from "../hooks/useOffscreenPause";
 
 export default function AiPulseBanner({
@@ -44,7 +45,7 @@ export default function AiPulseBanner({
     >
       <div className="relative flex items-center gap-3">
         <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-strong">
-          <Sparkles className="relative h-4 w-4" aria-hidden />
+          <OpticalAperture size={20} state="thinking" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -58,7 +59,7 @@ export default function AiPulseBanner({
               {steps.map(([label, st]) => (
                 <li key={label} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 ${
                   st === "done" ? "border-ok-icon/30 text-ok" : st === "now" ? "border-accent-line/50 bg-brand/10 text-accent" : "border-line text-fg-subtle"}`}>
-                  {st === "done" ? <Check className="h-3 w-3" aria-hidden /> : st === "now" ? <span className="led" data-tone="run" aria-hidden /> : "·"} {label}
+                  {st === "done" ? <Check className="optical-step-done h-3 w-3" aria-hidden /> : st === "now" ? <span className="led" data-tone="run" aria-hidden /> : "·"} {label}
                 </li>
               ))}
             </ol>

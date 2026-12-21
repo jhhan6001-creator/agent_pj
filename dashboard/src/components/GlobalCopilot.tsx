@@ -12,7 +12,8 @@ import { observeSuggestion } from "../lib/copilotTelemetry";
 //  · 드로어 상단 「📌 내 관심·지시사항」에서 상시 지시를 추가 · 끄기 · 삭제한다. 내부 계산 값은 화면에 쓰지 않는다 (한국어 배지만)
 import { SpeechCtor } from "./FieldCapture";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Bot, Check, ChevronDown, ExternalLink, Mail, PanelRightClose, PanelRightOpen, Pin, Plus, Send, Sparkles, Square, Trash2, X, Zap } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ExternalLink, Mail, PanelRightClose, PanelRightOpen, Pin, Plus, Send, Square, Trash2, X, Zap } from "lucide-react";
+import { OpticalAperture } from "./fx";
 import {
   api, ApiError, copilotConfirmAllowed,
   type CopilotAction, type CopilotClarify, type CopilotConfirm, type CopilotEvent, type CopilotFollowup, type CopilotJob, type CopilotSource,
@@ -611,7 +612,7 @@ export default function GlobalCopilot({
       className={`copilot-panel glass-thick pointer-events-auto flex flex-col overflow-hidden border ${panelPos}`}
     >
       <div className="flex min-h-[52px] items-center gap-2 border-b border-line px-4 py-2">
-        <Sparkles className="h-[18px] w-[18px] shrink-0 text-accent-icon" aria-hidden />
+        <OpticalAperture size={19} state={sending ? "thinking" : "focus"} className="text-accent-icon" />
         <h2 className="shrink-0 text-t3 text-fg-strong">AX 코파일럿</h2>
         <span className="chip min-w-0 truncate" data-tone="neutral" title={mobile ? "현재 화면을 보고 답합니다" : "현재 화면을 보고 답합니다 · Ctrl/⌘+K"}>
           {PAGE_LABEL[routeName] ?? "현재 화면"}{routeName === "project" && viewTab && TAB_LABEL[viewTab] ? ` · ${TAB_LABEL[viewTab]}` : ""}
@@ -633,7 +634,7 @@ export default function GlobalCopilot({
         {mobile && canRun && (
           <button type="button" onClick={() => { setOpen(false); openMobileAiComposer(projectId || undefined); }}
             className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-accent-solid px-3 text-sm font-bold text-fg-on-accent press">
-            <Sparkles className="h-4 w-4" />
+            <OpticalAperture size={16} />
             <span>{projectId ? "이 과제에 AI 지시 (음성 가능)" : "AI에게 지시 (과제 선택 · 음성 가능)"}</span>
           </button>
         )}
@@ -847,14 +848,17 @@ export default function GlobalCopilot({
         {SpeechCtor() && <button className="btn-ghost" onClick={dictate}>{listening ? "듣는 중 · 취소" : "받아쓰기"}</button>}
       </div>
       <div className="border-t border-line px-3 py-2.5" style={mobile ? { paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" } : undefined}>
-      {/* 4.14.0 10.15: 입력은 가장자리 빛(초점), 응답 중에는 data-state="responding" */}
-      <div className="light-edge flex items-end gap-1.5 p-1" data-state={sending ? "responding" : undefined}>
+      {/* 4.18.0 Leica 스타일 AI 커맨드 바(하단 내측 도광선 + 광학 조리개 + 원형 물리 전송 버튼) */}
+      <div className="optical-bar flex items-end gap-1.5 p-1.5" data-state={sending ? "responding" : undefined}>
         {sending && <BorderBeam variant="edge" />}
+        <span className="mb-2 ml-1.5 flex shrink-0 items-center" aria-hidden>
+          <OpticalAperture size={17} state={sending ? "thinking" : "idle"} className="text-accent-icon" />
+        </span>
         <textarea
           ref={inputRef}
           rows={1}
           data-autofocus
-          className={`max-h-28 flex-1 resize-none bg-transparent px-2 py-2 text-fg-strong outline-none placeholder:text-fg-subtle ${mobile ? "min-h-[44px] text-base" : "min-h-[36px] text-sm"}`}
+          className={`max-h-28 flex-1 resize-none bg-transparent px-1.5 py-2 text-fg-strong outline-none placeholder:text-fg-subtle ${mobile ? "min-h-[44px] text-base" : "min-h-[36px] text-sm"}`}
           value={askText}
           onChange={(e) => setAskText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}
@@ -862,12 +866,12 @@ export default function GlobalCopilot({
           aria-label="코파일럿에게 보낼 말"
         />
         {sending ? (
-          <button type="button" onClick={stop} className={`flex items-center justify-center rounded-lg border border-line-strong text-fg ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="응답 중지">
+          <button type="button" onClick={stop} className={`flex items-center justify-center rounded-full border border-line-strong text-fg ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="응답 중지">
             <Square className="h-3.5 w-3.5" />
           </button>
         ) : (
           <button type="button" disabled={uploading || !askText.trim()} onClick={() => void send()}
-            className={`flex items-center justify-center rounded-lg bg-accent-solid text-fg-on-accent disabled:opacity-40 ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="보내기">
+            className={`optical-push flex items-center justify-center ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="보내기">
             <Send className="h-3.5 w-3.5" />
           </button>
         )}
@@ -908,9 +912,9 @@ export default function GlobalCopilot({
             )}
             <button type="button" onClick={() => { hideTeaser(); setOpenedBy("click"); setOpen((v) => !v); }}
               aria-label="AX 코파일럿 열기 (Ctrl/⌘+K)" aria-expanded={open}
-              className={`glass press group relative flex h-12 items-center justify-center rounded-full border border-line text-accent-strong shadow-e3 ${
+              className={`glass optical-orb press group relative flex h-12 items-center justify-center rounded-full border border-line text-accent-strong ${
                 mobile ? "gap-1.5 px-4 text-sm font-bold" : "w-12"}`}>
-              <Bot className="h-5 w-5" />
+              <OpticalAperture size={22} state={sending ? "thinking" : open ? "focus" : "idle"} />
               {mobile && <span>AI 비서</span>}
               {items.length > 0 && nudge !== "list" && (
                 <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-warn-tint px-1 text-meta font-bold text-warn ring-1 ring-inset ring-warn-icon/30">{items.length}</span>

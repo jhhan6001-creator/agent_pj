@@ -2,7 +2,8 @@
 //  읽는 순서: 오늘 할 일 수(지연 · 오늘 마감 · 승인 대기 · 병목 · 이번 주) → 최우선 5건(종류 칩 + 무엇 + 어느 과제) → 한 줄 빠른 등록
 //  종류는 색만이 아니라 글자로도 쓴다(지연 · 오늘 · 승인 · 병목 · 예정). 등록 결과는 몇 건이 어떤 날짜로 들어갔는지 그대로 알린다.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, CalendarPlus, Loader2, Sparkles } from "lucide-react";
+import { ArrowRight, CalendarPlus, Loader2 } from "lucide-react";
+import { OpticalAperture } from "./fx";
 import { api, type BriefingAction, type DailyBriefing } from "../api/client";
 import { StatusMark } from "./Glyphs";
 
@@ -72,7 +73,7 @@ export default function DailyBriefingCard({ tick, onOpen, toast, onCaptured }: {
   return (
     <section className="panel relative flex flex-col overflow-hidden" aria-labelledby="brief-h">
       <div className="relative flex flex-wrap items-center gap-2 border-b border-line px-5 py-3.5">
-        <Sparkles className="h-[18px] w-[18px] text-accent-icon" strokeWidth={1.75} aria-hidden />
+        <OpticalAperture size={18} state={busy ? "thinking" : "idle"} className="text-accent-icon" strokeWidth={1.6} />
         <h2 id="brief-h" className="t-section">오늘 할 일</h2>
         {b && <span className="chip num">{b.date.slice(5).replace("-", "/")} · {b.user.name}님</span>}
         <span className="ml-auto text-xs text-fg-subtle">AX 일정 비서</span>

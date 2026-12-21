@@ -13,7 +13,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArrowDown, Check, ChevronDown, ChevronRight, FileText, ImageIcon, Paperclip, RefreshCw, Send, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowDown, Check, ChevronDown, ChevronRight, FileText, ImageIcon, Paperclip, RefreshCw, Send, Trash2, X } from "lucide-react";
+import { OpticalPrism } from "./fx";
 import { revealElement } from "../lib/motion";
 import { Disclosure } from "./motion";
 import { api, fmtAgo, type BusEvent, type IdeaDraft, type IdeaNote, type IdeaRoom } from "../api/client";
@@ -421,7 +422,7 @@ function DraftCard({ projectId, room, progress, toast, reload, onJump, onReady }
         )}
         {!done.length && <button className="btn-primary px-3 py-1.5 text-sm" disabled={sending || !!running || !room?.my_llm.ready} onClick={start}
           title={room?.my_llm.ready ? "" : room?.my_llm.label}>
-          <Sparkles className="h-4 w-4" />{busyLabel || "내 AI로 초안 쓰기"}</button>}
+          <OpticalPrism size={16} state={sending || !!running ? "thinking" : "idle"} />{busyLabel || "내 AI로 초안 쓰기"}</button>}
       </div>}>
       <div className="space-y-3 px-5 py-4">
         {(room?.notes.length ?? 0) > 100 && <p className="text-xs text-fg-muted">긴 토론은 내 AI가 여러 번 나눠 정리할 수 있습니다.</p>}

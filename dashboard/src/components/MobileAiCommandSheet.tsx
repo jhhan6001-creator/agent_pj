@@ -16,13 +16,13 @@ import {
   RefreshCw,
   Search,
   Send,
-  Sparkles,
   Square,
   Wrench,
   X,
   Zap,
   type LucideIcon,
 } from "lucide-react";
+import { OpticalAperture } from "./fx";
 import { api, type Project } from "../api/client";
 import { markAccepted } from "../lib/aiActivity";
 import { useVisualViewport } from "../hooks/useVisualViewport";
@@ -278,7 +278,7 @@ export default function MobileAiCommandSheet({
           {/* 헤더 */}
           <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 pb-2.5 pt-1">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-solid text-fg-on-accent">
-              <Sparkles className="h-4 w-4" />
+              <OpticalAperture size={16} state="focus" />
             </span>
             <div className="min-w-0 flex-1">
               <Drawer.Title className="text-[1.02rem] font-bold leading-tight text-fg-strong">

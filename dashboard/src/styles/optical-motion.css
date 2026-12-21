@@ -1,0 +1,266 @@
+/* RD-AX Platform 4.18.0 · Optical Aperture × Tactile Chamfer Motion System
+ *
+ * 원칙 (dashboard/DESIGN.md ADR 041 준수):
+ *  1. 휴식(Idle) 시 움직임 0 — 모든 광학 애니메이션은 포커스 · 클릭 · 실제 AI 연산 중(thinking) · 완료 순간에만 작동한다.
+ *  2. 모든 색·그림자·시간은 design-tokens.css 변수를 참조한다(design-lint L05/L06/L07/L10 준수).
+ *  3. hover 시 들림·확대(L09) 금지 — 조리개 날개 회전 · 챔퍼 명암 깊이 · 도광선 점등으로만 반응한다.
+ *  4. prefers-reduced-motion / forced-colors / offscreen 자동 대응.
+ */
+
+/* ════════════════════════════════════════════════════════════════════════════
+   1. 6날 광학 조리개 × 오실로스코프 정현파 (OpticalAperture)
+   ════════════════════════════════════════════════════════════════════════════ */
+.optical-aperture { overflow: visible; }
+.optical-aperture .oa-bezel,
+.optical-aperture .oa-ticks,
+.optical-aperture .oa-blades,
+.optical-aperture .oa-ring,
+.optical-aperture .oa-core,
+.optical-aperture .oa-wave,
+.optical-aperture .oa-ripple {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+}
+
+.optical-aperture .oa-bezel { opacity: 0.78; transition: opacity var(--dur-hover) var(--ease-out); }
+.optical-aperture .oa-ticks { opacity: 0.55; transition: opacity var(--dur-hover) var(--ease-out), transform var(--dur-aperture) var(--ease-shutter); }
+.optical-aperture .oa-ring { opacity: 0; transform: scale(0.72); transition: opacity var(--dur-aperture) var(--ease-shutter), transform var(--dur-aperture) var(--ease-shutter); }
+.optical-aperture .oa-blades { opacity: 0.92; transition: transform var(--dur-aperture) var(--ease-shutter), opacity var(--dur-aperture) var(--ease-shutter); }
+.optical-aperture .oa-core { opacity: 0.9; transition: transform var(--dur-shutter) var(--ease-shutter), opacity var(--dur-shutter) var(--ease-shutter); }
+.optical-aperture .oa-wave { opacity: 0; stroke-dasharray: 18 8; stroke-dashoffset: 0; transition: opacity var(--dur-fast) var(--ease-out); }
+.optical-aperture .oa-ripple { opacity: 0; transform: scale(0.7); pointer-events: none; }
+
+/* 포커스 / 입력 중 (또는 부모 .optical-bar:focus-within / 버튼 hover): 6날 조리개 회전 개방 + 포커스 링 점등 */
+.optical-aperture[data-optical-state="focus"] .oa-blades,
+.optical-bar:focus-within .optical-aperture:not([data-optical-state="thinking"]) .oa-blades,
+:is(button, a):not(:disabled):hover > .optical-aperture:not([data-optical-state="thinking"]) .oa-blades {
+  transform: rotate(30deg) scale(0.92);
+  opacity: 0.96;
+}
+.optical-aperture[data-optical-state="focus"] .oa-ring,
+.optical-bar:focus-within .optical-aperture:not([data-optical-state="thinking"]) .oa-ring {
+  opacity: 0.72;
+  transform: scale(1);
+}
+.optical-aperture[data-optical-state="focus"] .oa-core,
+.optical-bar:focus-within .optical-aperture:not([data-optical-state="thinking"]) .oa-core {
+  transform: scale(0.78);
+}
+
+/* 실제 AI 연산 중(thinking): 조리개 완전 개방 + 오실로스코프 정현파 위상 흐름 + 미세 캘리브레이션 회전 */
+.optical-aperture[data-optical-state="thinking"] .oa-blades {
+  opacity: 0.24;
+  transform: rotate(52deg) scale(0.86);
+}
+.optical-aperture[data-optical-state="thinking"] .oa-ring {
+  opacity: 0.95;
+  transform: scale(1);
+}
+.optical-aperture[data-optical-state="thinking"] .oa-core {
+  opacity: 0;
+  transform: scale(0.2);
+}
+.optical-aperture[data-optical-state="thinking"] .oa-ticks {
+  opacity: 0.9;
+  animation: oa-calibrate var(--dur-rotor) linear infinite; /* design-lint-disable-line L11: 실제 AI 연산 중(thinking)에만 도는 광학 캘리브레이션 회전, 휴식·모션감소 시 정지 */
+}
+.optical-aperture[data-optical-state="thinking"] .oa-wave {
+  opacity: 1;
+  animation: oa-wave-flow var(--dur-wave) linear infinite; /* design-lint-disable-line L11: 실제 AI 연산 중(thinking)에만 흐르는 오실로스코프 정현파, 휴식·모션감소 시 정지 */
+}
+
+/* 완료(done): 셔터 스냅 닫힘 + 1회 감쇠 동심원 리플 */
+.optical-aperture[data-optical-state="done"] .oa-blades {
+  animation: oa-shutter-snap var(--dur-shutter) var(--ease-shutter) both;
+}
+.optical-aperture[data-optical-state="done"] .oa-ripple {
+  animation: oa-done-ripple var(--dur-ripple) var(--ease-out) both;
+}
+
+@keyframes oa-calibrate { to { transform: rotate(360deg); } }
+@keyframes oa-wave-flow { from { stroke-dashoffset: 26; } to { stroke-dashoffset: 0; } }
+@keyframes oa-shutter-snap { 0% { transform: rotate(34deg) scale(0.9); } 100% { transform: rotate(0deg) scale(1); } }
+@keyframes oa-done-ripple { 0% { opacity: 0.72; transform: scale(0.85); } 100% { opacity: 0; transform: scale(1.42); } }
+
+/* ── OpticalPrism & OpticalDial 미세 반응 (hover 시 들림 없이 내부 광선/노치만 정밀 반응) ── */
+.optical-prism .op-ray { transition: opacity var(--dur-hover) var(--ease-out), transform var(--dur-aperture) var(--ease-shutter); opacity: 0.72; }
+.optical-prism[data-optical-state="thinking"] .op-ray { opacity: 1; }
+.optical-prism[data-optical-state="thinking"] .op-ray-1 { animation: op-ray-pulse var(--dur-wave) var(--ease-in-out) infinite; } /* design-lint-disable-line L11: 실제 AI 산출물 생성 중(thinking)에만 분광 광선 점멸 */
+.optical-prism[data-optical-state="thinking"] .op-ray-2 { animation: op-ray-pulse var(--dur-wave) var(--ease-in-out) infinite; animation-delay: 180ms; } /* design-lint-disable-line L10, L11: 실제 AI 연산 중 분광 위상차 */
+.optical-prism[data-optical-state="thinking"] .op-ray-3 { animation: op-ray-pulse var(--dur-wave) var(--ease-in-out) infinite; animation-delay: 360ms; } /* design-lint-disable-line L10, L11: 실제 AI 연산 중 분광 위상차 */
+@keyframes op-ray-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+
+.optical-dial { transform-box: view-box; transform-origin: 12px 12px; transition: transform var(--dur-aperture) var(--ease-shutter); }
+:is(button, a):not(:disabled):hover > .optical-dial { transform: rotate(24deg); }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   2. Leica 스타일 AI 커맨드 바 & 하단 내측 광학 도광선 (.optical-bar)
+   ════════════════════════════════════════════════════════════════════════════ */
+.optical-bar {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgb(var(--c-line-strong));
+  border-radius: var(--radius-card);
+  background-color: rgb(var(--c-surface));
+  box-shadow: var(--shadow-optical-bar);
+  transition: border-color var(--dur-hover) var(--ease-out), box-shadow var(--dur-aperture) var(--ease-shutter);
+}
+.optical-bar:focus-within,
+.optical-bar[data-state="responding"] {
+  border-color: rgb(var(--c-accent-line));
+  box-shadow: var(--shadow-optical-bar-focus);
+}
+/* 하단 내측 챔퍼 도광선(Light-Guide): 포커스 시 좌→우 점화, 응답 중 콜리메이터 스윕 */
+.optical-bar::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  pointer-events: none;
+  background: var(--light-guide-beam);
+  opacity: 0;
+  transform: scaleX(0.18);
+  transform-origin: left center;
+  transition: transform var(--dur-panel-in) var(--ease-shutter), opacity var(--dur-hover) var(--ease-out);
+}
+.optical-bar:focus-within::after {
+  opacity: 0.9;
+  transform: scaleX(1);
+}
+.optical-bar[data-state="responding"]::after {
+  left: 0;
+  right: auto;
+  width: 42%;
+  opacity: 1;
+  transform: none;
+  animation: light-sweep var(--dur-wave) linear infinite; /* design-lint-disable-line L11: 실제 AI 응답 대기 중(responding)에만 도는 광학 스윕 */
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   3. 물리 키캡 챔퍼 깊이 · 오목 세그먼트 우물 · 원형 물리 푸시 버튼
+   ════════════════════════════════════════════════════════════════════════════ */
+:root:not([data-theme="dark"]) .btn-primary:not(:disabled) {
+  box-shadow: var(--shadow-keycap-primary);
+}
+@media (hover: hover) and (pointer: fine) {
+  :root:not([data-theme="dark"]) .btn-primary:not(:disabled):hover {
+    box-shadow: var(--shadow-keycap-primary-hover);
+  }
+}
+:root:not([data-theme="dark"]) .btn-primary:not(:disabled):active {
+  box-shadow: var(--shadow-keycap-primary-press);
+}
+
+:root:not([data-theme="dark"]) .btn-ghost:not(:disabled) {
+  box-shadow: var(--shadow-keycap-secondary);
+}
+:root:not([data-theme="dark"]) .btn-ghost:not(:disabled):active {
+  box-shadow: var(--shadow-keycap-secondary-press);
+}
+
+/* 세그먼트 오목 우물 깊이 강화 + 활성 알약 물리 부상감 (clip-path 슬라이딩 100% 호환) */
+:root:not([data-theme="dark"]) .seg-bar {
+  box-shadow: var(--shadow-well-recessed);
+}
+
+/* 원형 물리 전송/실행 키캡 (Leica 커맨드 바 우측) */
+.optical-push {
+  position: relative;
+  border-radius: 9999px;
+  background-color: rgb(var(--c-accent-solid));
+  color: rgb(var(--c-fg-on-accent));
+  box-shadow: var(--shadow-keycap-primary);
+  transition: transform var(--dur-press) var(--ease-shutter), background-color var(--dur-hover) var(--ease-out), box-shadow var(--dur-press) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .optical-push:not(:disabled):hover {
+    background-color: rgb(var(--c-accent-solid-hover));
+    box-shadow: var(--shadow-keycap-primary-hover);
+  }
+}
+.optical-push:not(:disabled):active {
+  transform: scale(0.94);
+  box-shadow: var(--shadow-keycap-primary-press);
+}
+.optical-push:disabled {
+  background-color: rgb(var(--c-surface-sunken));
+  color: rgb(var(--c-fg-disabled));
+  box-shadow: var(--shadow-inset);
+}
+
+/* 코파일럿 플로팅 오브 — 가공 베젤 링 + 조리개 호버 개방 */
+.optical-orb {
+  box-shadow: var(--shadow-keycap-secondary), var(--shadow-e3);
+  transition: transform var(--dur-press) var(--ease-shutter), border-color var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .optical-orb:hover {
+    border-color: rgb(var(--c-accent-line));
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   4. 붕규산 유리 1-Shot 광학 반사 (Specular Glint) — 열릴 때 단 1회만 스쳐 지나감
+   ════════════════════════════════════════════════════════════════════════════ */
+.copilot-panel[data-state="open"]::before,
+.modal[data-state="open"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  border-radius: inherit;
+  background: var(--light-glint-sweep);
+  transform: translateX(-120%);
+  animation: optical-glint var(--dur-glint) var(--ease-shutter) both;
+}
+@keyframes optical-glint {
+  0% { opacity: 0; transform: translateX(-110%); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(110%); }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   5. AI 단계 완료 위상 스냅(Phase-Lock Snap) & 오프스크린/모션감소 보호
+   ════════════════════════════════════════════════════════════════════════════ */
+.optical-step-done {
+  animation: optical-step-snap var(--dur-shutter) var(--ease-shutter) both;
+}
+@keyframes optical-step-snap {
+  0% { opacity: 0; transform: scale(0.65); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* 화면 밖 · 숨긴 탭이면 모든 연산 중 광학 모션 일시 정지 */
+[data-offscreen] .optical-aperture *,
+html[data-hidden] .optical-aperture *,
+[data-offscreen] .optical-prism *,
+html[data-hidden] .optical-prism *,
+[data-offscreen] .optical-bar::after,
+html[data-hidden] .optical-bar::after {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .optical-aperture *,
+  .optical-prism *,
+  .optical-bar::after,
+  .copilot-panel::before,
+  .modal::before,
+  .optical-step-done {
+    animation: none !important;
+    transition: none !important;
+  }
+  .optical-dial { transition: none !important; transform: none !important; }
+}
+
+@media (forced-colors: active), (prefers-contrast: more) {
+  .optical-bar::after,
+  .copilot-panel::before,
+  .modal::before {
+    display: none;
+  }
+}

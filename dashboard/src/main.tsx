@@ -7,6 +7,7 @@ import "@xyflow/react/dist/style.css";
 import "./index.css";
 import "./styles/light.css"; // 4.12.3 밝은 판 전용 규칙(:root[data-theme="light"] 아래만)
 import "./styles/tactile.css"; // 4.17.0 Tactile 에셋: 질감 · 9-Slice · 3D 아이콘 · 로그인 그림(ADR 042)
+import "./styles/optical-motion.css"; // 4.18.0 광학 조리개 엠블럼 · 물리 키캡 챔퍼 · 60fps 광학 모션
 import App from "./App";
 import { AuthProvider } from "./context/AuthContext";
 

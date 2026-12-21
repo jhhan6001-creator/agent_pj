@@ -1,6 +1,7 @@
 import { EmptyAiDisconnected, EmptyOffline } from "../components/EmptyArt";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, Check, ChevronDown, ChevronUp, ClipboardCopy, GripVertical, Cpu, Download, ExternalLink, Loader2, Lock, RefreshCw, Sparkles } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, ChevronUp, ClipboardCopy, GripVertical, Cpu, Download, ExternalLink, Loader2, Lock, RefreshCw } from "lucide-react";
+import { OpticalDial } from "../components/fx";
 import { api, fmtAgo, type AiAuthSession, type AiConnection, type ConnectStatus, type CliProfile, type HostedEngine, type MyWorker } from "../api/client";
 import { copyText } from "../components/ExternalWorkBar";
 import { PageTabs, pageTabPanelProps } from "../components/PageTabs";
@@ -283,7 +284,7 @@ function AdvancedSettings({ toast, revision }: { toast: Toast; revision: number 
       )}
 
       <section id="hosted-engines" className="border-b border-line">
-        <SectionHead icon={<Sparkles className="h-4 w-4 text-fg-muted" />} title="서버에서 내 구독 쓰기 · PC를 선택하지 않은 경우"
+        <SectionHead icon={<OpticalDial size={16} className="text-fg-muted" />} title="서버에서 내 구독 쓰기 · PC를 선택하지 않은 경우"
           desc="이전 방식입니다. 기본 연결은 ‘구독 연결’ 탭의 내 PC 연결입니다. PC를 사용하지 않을 때만 서버가 내 ChatGPT · Gemini 로그인으로 요청을 처리합니다. 로그인 정보는 팀원별로 따로 보관하고 [연결 해제]하면 바로 지웁니다. Claude 는 약관상 서버 로그인을 하지 않습니다." />
         <div className="grid grid-cols-1 border-b border-line md:grid-cols-2">
           {(c?.profiles ?? []).map((p) => <EngineCard key={p.engine} p={p} toast={toast} onChanged={load} />)}

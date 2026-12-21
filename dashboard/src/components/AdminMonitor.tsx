@@ -12,8 +12,9 @@ import {
 } from "recharts";
 import {
   Activity, AlertTriangle, BookOpen, Boxes, CircuitBoard, Cpu, Database, FileImage, FileSpreadsheet, FileText, Gauge, HardDrive,
-  Laptop, Loader2, MessageSquare, MonitorPlay, Network, Play, Presentation, RefreshCcw, ShieldCheck, Smartphone, Sparkles, Users,
+  Laptop, Loader2, MessageSquare, MonitorPlay, Network, Play, Presentation, RefreshCcw, ShieldCheck, Smartphone, Users,
 } from "lucide-react";
+import { OpticalDial } from "./fx";
 import {
   api, fmtAgo, fmtUsd, type MonitorUser, type Project,
 } from "../api/client";
@@ -326,7 +327,7 @@ function UsageTab({ projects }: { projects: Project[] }) {
       <div className="grid gap-4 xl:grid-cols-3">
         <BudgetGauge pct={bg.daily_budget_used_pct} today={bg.today_shared_cost_usd} limit={bg.daily_cost_limit_usd}
           remaining={bg.remaining_daily_budget_usd} blocked={bg.is_blocked} />
-        <Panel title="개인 구독 분담률" icon={<Sparkles className="h-[18px] w-[18px] text-personal" aria-hidden />} className="xl:col-span-1">
+        <Panel title="개인 구독 분담률" icon={<OpticalDial size={18} className="text-personal" />} className="xl:col-span-1">
           <div className="flex items-center gap-4 px-5 py-4">
             <div className="relative h-[8.5rem] w-[8.5rem] shrink-0">
               {shared + personal > 0 ? (
