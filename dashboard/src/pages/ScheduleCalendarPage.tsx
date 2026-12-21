@@ -1,6 +1,6 @@
 // v0.91: 모바일(<768px)은 listWeek(주간 목록) 기본 + [주간목록 | 월간] 토글 · 상세는 바텀 시트(AdaptiveInspector)
-// v0.85 일정 및 달력 — FullCalendar(MIT 코어) Monochrome Dark
-//  레이어: 과제 마일스톤(화이트 보더) · 필요 미팅·리뷰(블루) · 병목·지연 구간(앰버/레드 점선, reported_at ~ 해소 예정일)
+// v0.85 일정 및 달력 — FullCalendar(MIT 코어). 4.15.0 10.4 화이트 톤
+//  레이어: 과제 마일스톤(선 + ◆) · 회의 · 리뷰(accent-softer) · 병목·지연 구간(warn 빗금 + 아이콘, reported_at ~ 해소 예정일)
 //  상단 병목 요약 스트립 · 이벤트 클릭 → 우측 480px 인스펙터 · 날짜 클릭 → 새 마일스톤/미팅/병목 · 마일스톤 드래그 → PATCH
 //  1.8.0: 빈 날짜를 끌어 기간을 잡으면 그 기간의 남은 업무 · 진행 과제 · 병목 요약표(RangeSummary)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -13,14 +13,13 @@ import interactionPlugin from "@fullcalendar/interaction";
 import type { DateSelectArg, DatesSetArg, EventClickArg, EventDropArg, EventInput } from "@fullcalendar/core";
 import type { DateClickArg } from "@fullcalendar/interaction";
 import koLocale from "@fullcalendar/core/locales/ko";
-import { ArrowUpRight, Plus, X } from "lucide-react";
+import { ArrowUpRight, Check, Plus, X } from "lucide-react";
 import AdaptiveInspector from "../components/AdaptiveInspector";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { api, type BnSummary, type Bottleneck, type CalEvent, type Project, projectLabel } from "../api/client";
 import BottleneckModal, { BnDot } from "../components/BottleneckModal";
 import { SegTabs } from "../components/SegTabs";
-import { PageHeader } from "../components/ui";
-import { AnimatedNumber } from "../components/motion";
+import { Led, PageHeader } from "../components/ui";
 import { EmptySchedule } from "../components/EmptyArt";
 import { useAuth } from "../context/AuthContext";
 import AnnualGanttView from "../components/AnnualGanttView";
@@ -33,12 +32,14 @@ type Layer = "milestone" | "meeting" | "bottleneck";
 type CalView = "dayGridMonth" | "timeGridWeek" | "listWeek" | "annual";
 const TABS: [CalView, string][] = [["dayGridMonth", "월간"], ["timeGridWeek", "주간"], ["listWeek", "목록"], ["annual", "연간(간트)"]];
 const MOBILE_TABS: [CalView, string][] = [["listWeek", "주간목록"], ["dayGridMonth", "월간"], ["annual", "연간"]];
-const LAYERS: { id: Layer; label: string; swatch: string }[] = [
-  { id: "milestone", label: "과제 마일스톤", swatch: "border border-fg-strong" },
-  { id: "meeting", label: "필요 미팅 · 리뷰", swatch: "bg-brand" },
-  { id: "bottleneck", label: "병목·지연 구간", swatch: "border border-dashed border-warn-icon bg-warn-led/20" },
+// 4.15.0 10.4: 층 토글 칩 3개(「일정」 「마일스톤」 「병목」), aria-pressed
+const LAYERS: { id: Layer; label: string }[] = [
+  { id: "meeting", label: "일정" },
+  { id: "milestone", label: "마일스톤" },
+  { id: "bottleneck", label: "병목" },
 ];
 const LAYER_KEY = "rdax.calLayers";
+const ownerOf = (e: CalEvent): string => { const p = e.extendedProps; return (p.kind === "bottleneck" ? p.owner_email : p.owner_email || p.project_owner) || ""; };
 const KIND_LABEL: Record<string, string> = { milestone: "과제 마일스톤", meeting: "필요 미팅 · 리뷰", bottleneck: "병목·지연" };
 const STATUS_LABEL: Record<string, string> = { open: "예정", in_progress: "진행 중", done: "완료", dismissed: "취소" };
 
@@ -109,6 +110,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
     catch { return ["milestone", "meeting", "bottleneck"]; }
   });
   const [pid, setPid] = useState("");
+  const [owner, setOwner] = useState(""); // 4.15.0 10.4 담당 선택(화면에서 거른다)
   const [range, setRange] = useState<{ start: string; end: string } | null>(null);
   const [events, setEvents] = useState<CalEvent[]>([]);
   const [summary, setSummary] = useState<BnSummary | null>(null);
@@ -146,11 +148,30 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   }, [mobile, view]);
 
   // 1.9.0: 달력 칸에도 담당자 이름을 붙여 누구 일정인지 바로 보이게 한다
-  const fcEvents = useMemo<EventInput[]>(() => events.map((e) => {
+  const shown = useMemo(() => (owner ? events.filter((e) => ownerOf(e) === owner) : events), [events, owner]);
+  // 4.15.0 10.4 「Mark conflicting entries」: 같은 담당이 같은 시각(시각이 있는 일정)에 둘 이상이면 겹침
+  const overlaps = useMemo(() => {
+    const by = new Map<string, CalEvent[]>();
+    for (const e of shown) {
+      const who = ownerOf(e);
+      if (!who || e.allDay || !/T\d{2}:\d{2}/.test(e.start)) continue;
+      const k = `${who}|${e.start.slice(0, 16)}`;
+      by.set(k, [...(by.get(k) ?? []), e]);
+    }
+    const out = new Map<string, CalEvent[]>();
+    by.forEach((list) => { if (list.length > 1) list.forEach((e) => out.set(e.id, list.filter((x) => x.id !== e.id))); });
+    return out;
+  }, [shown]);
+  const fcEvents = useMemo<EventInput[]>(() => shown.map((e) => {
     const p = e.extendedProps;
-    const who = personName(people, p.kind === "bottleneck" ? p.owner_email : p.owner_email || p.project_owner);
-    return { ...e, title: who && p.kind !== "bottleneck" ? `${e.title} · ${who}` : e.title };
-  }), [events, people]);
+    const who = personName(people, ownerOf(e));
+    return { ...e, classNames: overlaps.has(e.id) ? [...(e.classNames ?? []), "ev-overlap"] : e.classNames,
+      title: who && p.kind !== "bottleneck" ? `${e.title} · ${who}` : e.title };
+  }), [shown, people, overlaps]);
+  // 긴급 띠: 열린 병목 중 빨강 먼저, 그다음 이른 순
+  const openBns = useMemo(() => events.filter((e) => e.extendedProps.kind === "bottleneck" && e.extendedProps.status !== "resolved")
+    .sort((a, b) => Number(!!b.extendedProps.alert) - Number(!!a.extendedProps.alert) || a.start.localeCompare(b.start)), [events]);
+  const owners = useMemo(() => Array.from(new Set(events.map(ownerOf).filter(Boolean))).sort(), [events]);
   const toggle = (l: Layer) => setLayers((cur) => (cur.includes(l) ? cur.filter((x) => x !== l) : [...cur, l]));
   const onDates = (a: DatesSetArg) => {
     setRange({ start: a.startStr.slice(0, 10), end: a.endStr.slice(0, 10) });
@@ -188,7 +209,6 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   };
 
   const sp = sel?.extendedProps;
-  const cats = (summary?.by_category ?? []).filter((c) => ["cross_team", "vendor", "parts"].includes(c.category) || c.count > 0);
 
   return (
     <div className="space-y-4">
@@ -203,38 +223,41 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
       {view === "annual" ? <AnnualGanttView tick={tick} onOpen={onOpen} mobile={mobile} toast={toast}
         onRange={(start, end, x, y) => setSpan({ start, end, x, y })} /> : <>
 
-      {/* 상단 병목 요약 스트립 */}
-      <div className="flex flex-wrap items-stretch overflow-hidden rounded-2xl border border-line bg-surface shadow-surface">
-        <div className="flex min-w-[11rem] flex-col justify-center border-r border-line px-5 py-3 max-md:min-w-[50%] max-md:px-4">
-          <div className="text-xs text-fg-muted">미해소 병목</div>
-          <div className="flex items-baseline gap-2">
-            <AnimatedNumber value={summary?.open ?? 0} className={`kpi-num transition-colors duration-panel ${summary?.alert ? "!text-danger" : summary?.open ? "!text-warn" : ""}`} />
-            {!!summary?.escalated && <span className="text-xs text-danger">팀장 개입 {summary.escalated}</span>}
-            {!!summary?.overdue && <span className="text-xs text-danger">예정일 초과 {summary.overdue}</span>}
-          </div>
-        </div>
-        {cats.map((c) => (
-          <div key={c.category} className="flex min-w-[9rem] flex-col justify-center border-r border-line px-5 py-3 max-md:min-w-[50%] max-md:border-b max-md:px-4">
-            <div className="text-xs text-fg-muted">{c.label}</div>
-            <AnimatedNumber value={c.count} className={`mono block !text-xl font-semibold transition-colors duration-panel ${c.count ? "text-warn" : "text-fg-muted"}`} />
-          </div>
-        ))}
-        <div className="ml-auto flex flex-wrap items-center gap-2 px-4 py-3 max-md:ml-0 max-md:w-full max-md:border-t max-md:border-line">
-          {LAYERS.map((l) => (
-            <button key={l.id} onClick={() => toggle(l.id)} aria-pressed={layers.includes(l.id)}
-              className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm transition duration-tab ${
-                layers.includes(l.id) ? "border-line-strong text-fg-strong" : "border-line text-fg-muted line-through opacity-60"}`}>
-              <span className={`inline-block h-3 w-5 rounded ${l.swatch}`} />{l.label}
+      {/* 4.15.0 10.4: 필터를 도구 줄 한 곳에. 층 토글 칩 · 과제 · 담당 */}
+      <div className="flex flex-wrap items-center gap-2">
+        {LAYERS.map((l) => {
+          const on = layers.includes(l.id);
+          return (
+            <button key={l.id} type="button" onClick={() => toggle(l.id)} aria-pressed={on}
+              className={`press inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm max-md:h-11 ${
+                on ? "border-transparent bg-accent-soft font-medium text-accent" : "border-line-strong bg-surface text-fg-muted hover:text-fg"}`}>
+              {on && <Check className="h-3.5 w-3.5" aria-hidden />}{l.label}
             </button>
-          ))}
-          <select className="input h-9 w-56 py-0 max-md:h-11 max-md:w-full" value={pid} onChange={(e) => setPid(e.target.value)} aria-label="과제 필터">
-            <option value="">전체 과제</option>
-            {projects.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
-          </select>
-        </div>
+          );
+        })}
+        <select className="input ml-auto h-9 w-56 py-0 max-md:ml-0 max-md:h-11 max-md:w-full" value={pid} onChange={(e) => setPid(e.target.value)} aria-label="과제 필터">
+          <option value="">전체 과제</option>
+          {projects.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
+        </select>
+        <select className="input h-9 w-40 py-0 max-md:h-11 max-md:w-full" value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="담당 필터">
+          <option value="">전체 담당</option>
+          {owners.map((o) => <option key={o} value={o}>{personName(people, o) || o}</option>)}
+        </select>
       </div>
 
-      <div ref={calBox} className="rounded-2xl border border-line bg-surface p-4 shadow-surface max-md:p-2">
+      {/* 긴급 띠: 열린 병목이 있을 때만 한 줄 */}
+      {openBns.length > 0 && (
+        <div className={`flex items-center gap-2.5 rounded-lg px-4 py-2.5 text-sm ${openBns[0].extendedProps.alert ? "bg-danger-tint text-danger" : "bg-warn-tint text-warn"}`} role="status">
+          <Led tone={openBns[0].extendedProps.alert ? "danger" : "warn"} />
+          <span className="min-w-0 flex-1 truncate">가장 급한 병목 · <b className="font-semibold">{openBns[0].title}</b>
+            {openBns[0].extendedProps.project_name ? ` · ${openBns[0].extendedProps.project_name}` : ""}
+            {openBns.length > 1 && <span className="text-fg-muted"> 외 {openBns.length - 1}건</span>}
+            {!!summary?.escalated && <span className="text-fg-muted"> · 팀장 개입 {summary.escalated}</span>}</span>
+          <button type="button" className="btn-ghost h-8 shrink-0 px-3 text-sm" onClick={() => { setMemo(null); setSel(openBns[0]); }}>열기</button>
+        </div>
+      )}
+
+      <div ref={calBox} data-impeccable-ignore="repeating-stripes-gradient" className="rounded-2xl border border-line bg-surface p-4 shadow-surface max-md:p-2">
         <FullCalendar ref={calRef}
           plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
           locale={koLocale} initialView={mobile && view === "timeGridWeek" ? "listWeek" : view} height="auto" firstDay={1}
@@ -274,7 +297,11 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
             )}
           </> : undefined}>
         {sel && sp && <div className="space-y-4 px-5 py-4">
-            <div className="text-lg font-semibold leading-snug text-fg-strong">{sp.kind === "bottleneck" ? sel.title.replace(/ D\+\d+$/, "") : sel.title}</div>
+            <div className="text-t2 font-semibold leading-snug text-fg-strong">{sp.kind === "bottleneck" ? sel.title.replace(/ D\+\d+$/, "") : sel.title}</div>
+            {overlaps.has(sel.id) && (
+              <p className="flex items-center gap-2 rounded-lg bg-danger-tint px-3 py-2 text-sm text-danger"><Led tone="danger" />
+                겹침: {overlaps.get(sel.id)!.map((o) => `${o.start.slice(5, 10).replace("-", "/")} ${o.start.slice(11, 16)} ${o.title}`).join(" · ")}</p>
+            )}
             <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-2.5 text-sm">
               <dt className="text-fg-muted">과제</dt>
               <dd>{sp.project_id ? <button className="inline-flex items-center gap-1 text-fg-strong hover:underline" onClick={() => onOpen(sp.project_id)}>

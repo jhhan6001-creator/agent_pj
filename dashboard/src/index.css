@@ -167,55 +167,69 @@ p, li, dd { text-wrap: pretty; }
 ::-webkit-scrollbar-thumb { background: rgb(var(--scrollbar-thumb, var(--c-line-inspect))); border-radius: 8px; }
 ::-webkit-scrollbar-thumb:hover { background: rgb(var(--scrollbar-thumb-hover, var(--c-line-inspect))); }
 
-/* ================================================================ v0.85 FullCalendar Monochrome Dark */
-.fc { --fc-border-color: rgb(var(--c-overlay) / 0.06); --fc-page-bg-color: rgb(var(--c-surface)); --fc-neutral-bg-color: rgb(var(--c-surface-subtle));
-  --fc-neutral-text-color: rgb(var(--c-fg-muted)); --fc-today-bg-color: rgb(var(--c-brand) / 0.08); --fc-list-event-hover-bg-color: rgb(var(--c-surface-subtle));
-  --fc-event-bg-color: rgb(var(--c-surface-subtle)); --fc-event-border-color: rgb(var(--c-line-strong)); --fc-event-text-color: rgb(var(--c-fg));
-  --fc-button-bg-color: rgb(var(--c-surface-subtle)); --fc-button-border-color: rgb(var(--c-overlay) / 0.11); --fc-button-text-color: rgb(var(--c-fg));
-  --fc-button-hover-bg-color: rgb(var(--c-surface-raised)); --fc-button-hover-border-color: rgb(var(--c-overlay) / 0.18);
-  --fc-button-active-bg-color: rgb(var(--c-brand)); --fc-button-active-border-color: rgb(var(--c-brand));
-  --fc-highlight-color: rgb(var(--c-brand) / 0.16); --fc-now-indicator-color: rgb(var(--c-danger-led));
+/* ================================================================ 4.15.0 10.4 FullCalendar (테마 변수 · 화이트 기본) */
+.fc { --fc-border-color: rgb(var(--c-line)); --fc-page-bg-color: rgb(var(--c-surface)); --fc-neutral-bg-color: rgb(var(--c-surface-subtle));
+  --fc-neutral-text-color: rgb(var(--c-fg-muted)); --fc-today-bg-color: rgb(var(--c-accent-softer)); --fc-list-event-hover-bg-color: rgb(var(--c-surface-subtle));
+  --fc-event-bg-color: rgb(var(--c-surface)); --fc-event-border-color: rgb(var(--c-line-strong)); --fc-event-text-color: rgb(var(--c-fg));
+  --fc-button-bg-color: rgb(var(--c-surface)); --fc-button-border-color: rgb(var(--c-line-strong)); --fc-button-text-color: rgb(var(--c-fg));
+  --fc-button-hover-bg-color: rgb(var(--c-surface-hover)); --fc-button-hover-border-color: rgb(var(--c-line-strong));
+  --fc-button-active-bg-color: rgb(var(--c-accent-solid)); --fc-button-active-border-color: rgb(var(--c-accent-solid));
+  --fc-highlight-color: rgb(var(--c-accent-softer)); --fc-now-indicator-color: rgb(var(--c-danger-led));
   font-size: 1rem; color: rgb(var(--c-fg)); }
-.fc .fc-toolbar-title { font-size: 1.2667rem; font-weight: 700; letter-spacing: -0.02em; color: rgb(var(--c-fg-strong)); }
+.fc .fc-toolbar-title { font-size: 1.3333rem; font-weight: 650; letter-spacing: -0.01em; color: rgb(var(--c-fg-strong)); } /* t2 */
 .fc .fc-button { font-size: 0.9333rem; border-radius: 8px; padding: 0.35rem 0.7rem; box-shadow: none !important; text-transform: none; }
-.fc .fc-button-primary:not(:disabled).fc-button-active, .fc .fc-button-primary:not(:disabled):active { color: #09090B; }
+.fc .fc-button-primary:not(:disabled).fc-button-active, .fc .fc-button-primary:not(:disabled):active { color: rgb(var(--c-fg-on-accent)); }
 .fc .fc-col-header-cell-cushion, .fc .fc-daygrid-day-number, .fc .fc-list-day-text, .fc .fc-list-day-side-text { color: rgb(var(--c-fg-muted)); font-size: 0.9333rem; font-weight: 500; text-decoration: none; }
-.fc .fc-day-today .fc-daygrid-day-number { color: rgb(var(--c-fg-strong)); font-weight: 700; }
+/* 오늘: 칸 accent-softer + 날짜를 accent-solid 22px 원 안 흰 글자(번짐 막대 없음) */
+.fc .fc-day-today .fc-daygrid-day-number { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; margin: 4px;
+  padding: 0 5px; border-radius: 999px; background: rgb(var(--c-accent-solid)); color: rgb(var(--c-fg-on-accent)); font-weight: 650; font-variant-numeric: tabular-nums; }
 .fc .fc-daygrid-day-frame { min-height: 7rem; }
-.fc .fc-scrollgrid, .fc-theme-standard td, .fc-theme-standard th { border-color: rgb(var(--c-overlay) / 0.06); }
+.fc .fc-scrollgrid, .fc-theme-standard td, .fc-theme-standard th { border-color: rgb(var(--c-line)); }
 .fc .fc-scrollgrid { border-radius: 12px; overflow: hidden; }
+/* 주말 칸 surface-subtle 55% · 다른 달 칸 surface-subtle + fg-disabled 날짜 */
+.fc .fc-daygrid-day.fc-day-sat, .fc .fc-daygrid-day.fc-day-sun { background: rgb(var(--c-surface-subtle) / 0.55); }
 .fc .fc-event { border-radius: 6px; font-size: 0.9333rem; line-height: 1.35; padding: 1px 4px; cursor: pointer; }
 .fc .fc-daygrid-event-dot { display: none; }
 .fc .fc-event-title { font-weight: 500; }
-.fc .fc-list { border-color: rgb(var(--c-overlay) / 0.06); border-radius: 12px; overflow: hidden; }
-.fc .fc-list-event td { border-color: rgb(var(--c-overlay) / 0.05); font-size: 1rem; }
+.fc .fc-list { border-color: rgb(var(--c-line)); border-radius: 12px; overflow: hidden; }
+.fc .fc-list-event td { border-color: rgb(var(--c-line)); font-size: 1rem; }
 .fc .fc-list-empty { background: rgb(var(--c-surface)); color: rgb(var(--c-fg-muted)); }
 .fc .fc-timegrid-slot-label-cushion, .fc .fc-timegrid-axis-cushion { color: rgb(var(--c-fg-muted)); font-size: 0.9333rem; }
 .fc .fc-more-link { color: rgb(var(--c-fg-muted)); font-size: 0.9333rem; }
-.fc .fc-popover { background: rgb(var(--c-surface-raised)); border-color: rgb(var(--c-overlay) / 0.11); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-modal); }
+.fc .fc-popover { background: rgb(var(--c-surface-raised)); border-color: rgb(var(--c-line)); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-modal); }
 .fc .fc-popover-header { background: rgb(var(--c-surface-subtle)); color: rgb(var(--c-fg)); }
-/* 과제 마일스톤: 화이트/그레이 보더 바 */
-.fc .ev-milestone { background: rgb(var(--c-surface-subtle)); border: 1px solid rgb(var(--c-fg-secondary)); border-left-width: 3px; color: #F1F5F9; }
-.fc .ev-milestone.ev-st-done { border-color: #475569; color: rgb(var(--c-fg-muted)); text-decoration: line-through; }
-/* 필요 미팅·리뷰: 블루 포인트 바 */
-.fc .ev-meeting { background: rgb(var(--c-brand) / 0.14); border: 1px solid rgb(var(--c-brand)); border-left-width: 3px; color: rgb(var(--c-accent-strong)); }
-.fc .ev-meeting.ev-st-done { opacity: 0.55; }
-/* 병목·지연 구간: 앰버/레드 점선 경고 바 */
-.fc .ev-bottleneck { background: repeating-linear-gradient(135deg, rgb(var(--c-warn-led) / 0.16) 0 6px, rgb(var(--c-warn-led) / 0.06) 6px 12px); /* design-lint-disable-line L07: 달력 · 간트 빗금(병목 · 지연 표시, PR-6 재검토) */
-  border: 1px dashed rgb(var(--c-warn-led)); color: #FDE68A; }
-.fc .ev-bottleneck.ev-alert-red { background: repeating-linear-gradient(135deg, rgb(var(--c-danger-led) / 0.18) 0 6px, rgb(var(--c-danger-led) / 0.06) 6px 12px); /* design-lint-disable-line L07: 달력 · 간트 빗금(병목 · 지연 표시, PR-6 재검토) */
-  border-color: rgb(var(--c-danger-led)); color: #F8C9C5; }
-.fc .ev-bottleneck.ev-bn-resolved { background: transparent; border-color: rgb(var(--c-line-strong)); color: rgb(var(--c-fg-subtle)); text-decoration: line-through; }
+/* 마일스톤: surface + 1px line-strong + 앞 아이콘(왼쪽 3px 띠 없음) */
+.fc .ev-milestone { background: rgb(var(--c-surface)); border: 1px solid rgb(var(--c-line-strong)); color: rgb(var(--c-fg)); }
+.fc .ev-milestone .fc-event-title::before { content: "\25C6"; margin-right: 4px; color: rgb(var(--c-accent-icon)); font-size: 0.8em; }
+.fc .ev-milestone.ev-st-done { color: rgb(var(--c-fg-muted)); text-decoration: line-through; }
+.fc .ev-milestone.ev-st-done .fc-event-title::before { content: "\2713"; color: rgb(var(--c-ok-icon)); }
+/* 회의 · 리뷰: accent-softer 바탕 + accent-strong 글자 */
+.fc .ev-meeting { background: rgb(var(--c-accent-softer)); border: 1px solid transparent; color: rgb(var(--c-accent-strong)); }
+.fc .ev-meeting.ev-st-done { color: rgb(var(--c-fg-muted)); text-decoration: line-through; }
+/* taste roster 「conflicts by texture and text」: 병목은 색이 아니라 무늬와 글자로 */
+.fc .ev-bottleneck { background-color: rgb(var(--c-warn-tint));
+  background-image: repeating-linear-gradient(45deg, rgb(var(--c-warn) / 0.18) 0 4px, transparent 4px 9px); /* design-lint-disable-line L07: 병목 빗금(색 · 빗금 · 아이콘 세 가지 구분, 10.4) */
+  border: 1px solid rgb(var(--c-warn-icon) / 0.6); color: rgb(var(--c-warn)); }
+.fc .ev-bottleneck .fc-event-title::before { content: "\26A0"; margin-right: 4px; }
+.fc .ev-bottleneck.ev-alert-red { background-color: rgb(var(--c-danger-tint));
+  background-image: repeating-linear-gradient(45deg, rgb(var(--c-danger) / 0.18) 0 4px, transparent 4px 9px); /* design-lint-disable-line L07: 병목 빗금(색 · 빗금 · 아이콘 세 가지 구분, 10.4) */
+  border-color: rgb(var(--c-danger-icon) / 0.6); color: rgb(var(--c-danger)); }
+.fc .ev-bottleneck.ev-bn-resolved { background: rgb(var(--c-surface)); border-color: rgb(var(--c-line-strong)); color: rgb(var(--c-fg-subtle)); text-decoration: line-through; }
+.fc .ev-bottleneck.ev-bn-resolved .fc-event-title::before { content: none; }
+/* 겹침: 같은 담당 · 같은 시각 두 일정 모두 오른쪽 위 danger 점 */
+.fc .ev-overlap { position: relative; }
+.fc .ev-overlap::after { content: ""; position: absolute; top: -3px; right: -3px; width: 7px; height: 7px; border-radius: 999px;
+  background: rgb(var(--c-danger-led)); box-shadow: 0 0 0 1.5px rgb(var(--c-surface)); }
 .fc .fc-list-event.ev-milestone, .fc .fc-list-event.ev-meeting, .fc .fc-list-event.ev-bottleneck { background: transparent; border: 0; }
 .fc .fc-list-event-dot { border-color: rgb(var(--c-fg)); }
-.fc .fc-list-event.ev-meeting .fc-list-event-dot { border-color: rgb(var(--c-brand)); }
-.fc .fc-list-event.ev-bottleneck .fc-list-event-dot { border-color: rgb(var(--c-warn-led)); }
-.fc .fc-list-event.ev-alert-red .fc-list-event-dot { border-color: rgb(var(--c-danger-led)); }
+.fc .fc-list-event.ev-meeting .fc-list-event-dot { border-color: rgb(var(--c-accent-icon)); }
+.fc .fc-list-event.ev-bottleneck .fc-list-event-dot { border-color: rgb(var(--c-warn-icon)); }
+.fc .fc-list-event.ev-alert-red .fc-list-event-dot { border-color: rgb(var(--c-danger-icon)); }
 .fc-event-mirror { opacity: 0.7; }
 /* 1.16.0: 다른 달 날짜는 투명도 0.3(대비 1.85:1) 대신 보조 글자색 + 옅은 바탕으로 구분 (대비 5.9:1) */
 .fc .fc-day-other .fc-daygrid-day-top { opacity: 1; }
-.fc .fc-day-other .fc-daygrid-day-number { color: rgb(var(--c-fg-subtle)); }
-.fc .fc-daygrid-day.fc-day-other { background: rgb(var(--c-scrim) / 0.18); }
+.fc .fc-day-other .fc-daygrid-day-number { color: rgb(var(--c-fg-disabled)); }
+.fc .fc-daygrid-day.fc-day-other { background: rgb(var(--c-surface-subtle)); }
 /* v0.85: 흐름도 라이브러리 기본 글자(10~12px)도 13px 이상으로 */
 .react-flow__edge-text { font-size: 0.9333rem; }
 .react-flow__node-input, .react-flow__node-default, .react-flow__node-output, .react-flow__node-group { font-size: 0.9333rem; }
@@ -434,24 +448,7 @@ button.kpi-cell:hover::after, button.kpi-cell:focus-visible::after { transform: 
 :where(button, a, select, input, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 :where(input, textarea, select):focus-visible { outline-offset: 0; }
 
-/* 달력: 일정 막대 등장 · 호버 시 테두리 밝힘 · 미해소 병목 사선이 천천히 흐름 · 보기 전환 시 페이드 */
-.fc .fc-view-harness .fc-view { animation: fade-in var(--t-enter) var(--ease-out) both; }
-.fc .fc-event { animation: rise 320ms var(--ease-out) both; transition: border-color var(--t-fast) var(--ease-out),
-  background-color var(--t-fast) var(--ease-out), filter var(--t-fast) var(--ease-out); }
-.fc .fc-event:hover { filter: brightness(1.2); }
-.fc .ev-milestone:hover { border-color: #FFFFFF; }
-/* 이음매 없는 사선 타일(17px) — 기존 v0.85 색 그대로, 위치만 한 타일씩 이동 */
-.fc .ev-bottleneck:not(.ev-bn-resolved) { background-color: rgb(var(--c-warn-led) / 0.06);
-  background-image: linear-gradient(135deg, rgb(var(--c-warn-led) / 0.16) 25%, transparent 25%, transparent 50%, rgb(var(--c-warn-led) / 0.16) 50%, rgb(var(--c-warn-led) / 0.16) 75%, transparent 75%); /* design-lint-disable-line L07: 달력 · 간트 빗금(병목 · 지연 표시, PR-6 재검토) */
-  background-size: 17px 17px; animation: rise 320ms var(--ease-out) both; }
-.fc .ev-bottleneck.ev-alert-red:not(.ev-bn-resolved) { background-color: rgb(var(--c-danger-led) / 0.06);
-  background-image: linear-gradient(135deg, rgb(var(--c-danger-led) / 0.18) 25%, transparent 25%, transparent 50%, rgb(var(--c-danger-led) / 0.18) 50%, rgb(var(--c-danger-led) / 0.18) 75%, transparent 75%); } /* design-lint-disable-line L07: 달력 · 간트 빗금(병목 · 지연 표시, PR-6 재검토) */
-.fc .fc-list-event.ev-bottleneck { background-image: none !important; animation: rise 320ms var(--ease-out) both; }
-.fc .fc-daygrid-day { transition: background-color var(--t-fast) var(--ease-out); }
-@media (hover: hover) and (pointer: fine) { .fc .fc-daygrid-day:hover { background-color: rgb(var(--c-overlay) / 0.025); } }
-/* 1.16.0 오늘 칸: 위쪽 2px Teal 그라데이션 막대 + 옅은 Teal 바탕 */
-.fc .fc-day-today .fc-daygrid-day-frame { position: relative; }
-.fc .fc-day-today .fc-daygrid-day-frame::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: rgb(var(--c-brand)); }
+/* 4.15.0 M-12 달력 움직임 정리: 등장 애니메이션 · 일정 hover 밝기 · 칸 hover · 사선 흐름 · 오늘 번짐 막대 지움. 달 넘김은 즉시 */
 .fc .fc-button { transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out), color var(--t-fast); }
 
 /* 1.0.3 빈 화면 선화: 실선은 그려지고(순차), 점선은 뒤이어 나타난다 */
@@ -508,8 +505,8 @@ html.cal-span-dragging, html.cal-span-dragging * { user-select: none !important;
   transform-origin: left; animation: span-dwell 700ms linear both; }
 @keyframes span-dwell { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 /* Platform 1.7.0 연간 간트: 병목·지연 구간 해칭 */
-.gantt-hatch-amber { background: repeating-linear-gradient(135deg, rgb(var(--c-warn-led) / 0.55) 0 3px, transparent 3px 6px); } /* design-lint-disable-line L07: 달력 · 간트 빗금(병목 · 지연 표시, PR-6 재검토) */
-.gantt-hatch-red { background: repeating-linear-gradient(135deg, rgb(var(--c-danger-led) / 0.7) 0 3px, transparent 3px 6px); } /* design-lint-disable-line L07: 달력 · 간트 빗금(병목 · 지연 표시, PR-6 재검토) */
+.gantt-hatch-amber { background-color: rgb(var(--c-warn-tint)); background-image: repeating-linear-gradient(45deg, rgb(var(--c-warn) / 0.45) 0 3px, transparent 3px 6px); } /* design-lint-disable-line L07: 달력 · 간트 빗금(병목 · 지연 표시, PR-6 재검토) */
+.gantt-hatch-red { background-color: rgb(var(--c-danger-tint)); background-image: repeating-linear-gradient(45deg, rgb(var(--c-danger) / 0.5) 0 3px, transparent 3px 6px); } /* design-lint-disable-line L07: 달력 · 간트 빗금(병목 · 지연 표시, PR-6 재검토) */
 /* Platform 1.7.0 모바일: 바텀 시트가 열려 있는 동안 뒤 화면의 당겨서 새로고침 · 스크롤 연쇄를 막는다 */
 html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
 /* Platform 1.7.0 모바일: Recharts 범례가 가로로 넘치지 않게 차트 아래에서 줄바꿈 */
@@ -554,7 +551,6 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
   .seg-indicator { transition: none; } /* 4.13.0 M-02 */
   :root { --move-menu: 0px; --move-panel: 0px; } /* 1.15.0: 메뉴 · 패널은 이동 없이 */
   /* 1.16.0: 카드 들림 · 눌림 · 스포트라이트 이동을 끄고 색 · 투명도만 남긴다 */
-  .fc .fc-day-today .fc-daygrid-day-frame::before { box-shadow: none; }
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important;
     transition-duration: 1ms !important; scroll-behavior: auto !important; } /* design-lint-disable-line L10: 움직임 줄이기 전역 규칙 */
   .toast-bar { display: none; }
