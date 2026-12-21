@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { BorderBeam } from "./fx";
+import { useOffscreenPause } from "../hooks/useOffscreenPause";
 
 export default function AiPulseBanner({
   title,
@@ -24,6 +25,7 @@ export default function AiPulseBanner({
   steps?: [string, "done" | "now" | "todo"][];
 }) {
   const [start] = useState(() => since ?? Date.now());
+  const sweepRef = useOffscreenPause<HTMLDivElement>();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 1000);
@@ -68,9 +70,7 @@ export default function AiPulseBanner({
               ))}
             </ol>
           )}
-          <div className="relative mt-2 h-1 w-full overflow-hidden rounded-full bg-overlay/[0.08]">
-            <div className="ai-sweep-bar absolute inset-y-0 w-2/5 rounded-full bg-gradient-to-r from-transparent via-[#5EEAD4] to-transparent" />
-          </div>
+          <div ref={sweepRef} className="light-sweep mt-2 w-full" data-source="engine" data-state="run" aria-hidden />
         </div>
         <span className="num shrink-0 rounded-md border border-accent-line/30 bg-brand/10 px-2 py-0.5 font-mono text-xs text-accent" aria-label={`경과 ${mm}분 ${ss}초`}>
           {mm}:{ss}

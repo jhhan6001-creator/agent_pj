@@ -329,6 +329,8 @@
   --glass-saturate: 180%;
   --light-spot-size: 240px;
   --light-sweep: linear-gradient(90deg, rgb(1 178 186 / 0) 0%, rgb(1 178 186 / 0.95) 50%, rgb(1 178 186 / 0) 100%);
+  --light-sweep-personal: linear-gradient(90deg, rgb(var(--c-personal-led) / 0) 0%, rgb(var(--c-personal-led) / 0.95) 50%, rgb(var(--c-personal-led) / 0) 100%);
+  --light-sweep-wait: rgb(var(--c-warn-led) / 0.45);  /* 승인 · 기기 대기: 멈춘 호박색 선 */
 
   /* 동심원 라운드: 구역 16 · 카드 12 · 컨트롤 8 · 배지 6 */
   --radius-section: 16px;
