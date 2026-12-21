@@ -177,7 +177,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
           const ev = [...progress].reverse().find((e) => e.project_id === r.project_id);
           return (
             <Row key={r.run_id}>
-              <span className="h-1.5 w-1.5 shrink-0 animate-subtle rounded-full bg-run-led" />
+              <span className="led" data-tone="run" aria-hidden />
               <button className="min-w-0 flex-1 text-left" onClick={() => onOpen(r.project_id)}>
                 <div className="truncate text-fg-strong">{r.project_name}</div>
                 <div className="truncate text-xs text-fg-muted">{clean(ev?.message) || "실행 중"}</div>

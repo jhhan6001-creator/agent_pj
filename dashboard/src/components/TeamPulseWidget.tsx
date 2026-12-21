@@ -66,7 +66,7 @@ export default function TeamPulseWidget({ tick }: { tick: number }) {
           {data.members.map((m) => (
             <div key={m.key} className="rounded-lg border border-line bg-canvas/60 p-3">
               <div className="flex items-center gap-2">
-                <span className={`h-2.5 w-2.5 rounded-full ${DOT[m.status].cls} ${m.status === "active" ? "animate-pulse" : ""}`}
+                <span className={`h-2.5 w-2.5 rounded-full ${DOT[m.status].cls}`}
                   title={DOT[m.status].label} aria-label={DOT[m.status].label} />
                 <span className="font-semibold text-fg-strong">{m.name}</span>
                 <DisciplineBadge d={m.discipline} />

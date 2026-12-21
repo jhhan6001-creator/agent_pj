@@ -45,7 +45,7 @@ export default function AiPulseBanner({
       <div className="relative flex items-center gap-3">
         <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand/20 text-accent">
           <span className="absolute inset-0 rounded-full bg-brand/35 motion-safe:animate-ping" />
-          <Sparkles className="relative h-4 w-4 motion-safe:animate-pulse" aria-hidden />
+          <Sparkles className="relative h-4 w-4" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -63,7 +63,7 @@ export default function AiPulseBanner({
               {steps.map(([label, st]) => (
                 <li key={label} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 ${
                   st === "done" ? "border-ok-icon/30 text-ok" : st === "now" ? "border-accent-line/50 bg-brand/10 text-accent" : "border-line text-fg-subtle"}`}>
-                  {st === "done" ? "✓" : st === "now" ? <span className="ai-dot" aria-hidden /> : "·"} {label}
+                  {st === "done" ? "✓" : st === "now" ? <span className="led" data-tone="run" aria-hidden /> : "·"} {label}
                 </li>
               ))}
             </ol>

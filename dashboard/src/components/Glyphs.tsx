@@ -20,7 +20,7 @@ export function StatusMark({ shape, className = "", live = false, title }: {
     idle: <circle cx="4" cy="4" r="3" fill="none" stroke="currentColor" strokeWidth="1.2" />,
   }[shape];
   return (
-    <svg viewBox="0 0 8 8" width={8} height={8} className={`shrink-0 ${live ? "live-dot" : ""} ${className}`}
+    <svg viewBox="0 0 8 8" width={8} height={8} className={`shrink-0 ${className}`} data-live={live || undefined}
       role={title ? "img" : undefined} aria-label={title} aria-hidden={title ? undefined : true}>
       {title && <title>{title}</title>}
       {body}

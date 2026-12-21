@@ -210,7 +210,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
             </div>
           </div>
           <div className="flex items-center gap-2 px-1 text-fg-muted" title="실시간 연결 (끊기면 자동으로 다시 연결합니다)">
-            <span className={`h-2 w-2 rounded-full transition-colors duration-300 ${connected ? "bg-ok-led shadow-glow" : "live-dot bg-warn-led"}`} />
+            <span className="led" data-tone={connected ? "ok" : "warn"} aria-hidden />
             {connected ? "실시간 연결됨" : "재연결 중"}
             {health?.mock && <span className="ml-auto rounded-md bg-overlay/[0.04] px-1.5 text-xs text-fg-muted">모의 LLM</span>}
           </div>

@@ -757,7 +757,7 @@ export default function GlobalCopilot({
             {m.jobs?.map((j) => (
               <button key={j.job_id} type="button" onClick={() => j.project_id && navigate({ route: "project", project_id: j.project_id, tab: "flow" })}
                 className="flex w-full items-center gap-2 rounded-lg border border-accent-line/30 bg-brand/[0.06] px-2.5 py-1.5 text-left text-meta text-fg hover:border-accent-line">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand motion-reduce:animate-none" />
+                <span className="led" data-tone="run" aria-hidden />
                 <span className="min-w-0 flex-1 truncate">백그라운드 작업 · {j.title}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>

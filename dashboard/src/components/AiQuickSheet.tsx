@@ -38,7 +38,7 @@ export default function AiQuickSheet({ onOpenFull, compact = false, connected = 
     return (
       <span className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-line bg-overlay/[0.04] px-2.5 text-xs text-fg-secondary"
         title="실시간 연결 상태" aria-label={connected ? "실시간 연결됨" : "재연결 중"}>
-        <span className={`h-2 w-2 rounded-full ${connected ? "bg-ok-led" : "live-dot bg-warn-led"}`} />
+        <span className="led" data-tone={connected ? "ok" : "warn"} aria-hidden />
         {mock ? "모의" : connected ? "LIVE" : "재연결"}
       </span>
     );
@@ -55,7 +55,7 @@ export default function AiQuickSheet({ onOpenFull, compact = false, connected = 
           ? "inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-overlay/[0.05] px-2.5 text-xs text-fg press active:bg-overlay/[0.1]"
           : "touch flex h-8 shrink-0 items-center gap-1.5 rounded-sm border border-line-strong px-2 text-xs text-fg active:bg-surface-press"}>
         {compact && (
-          <span className={`h-2 w-2 shrink-0 rounded-full ${connected ? "bg-ok-led" : "live-dot bg-warn-led"}`}
+          <span className="led" data-tone={connected ? "ok" : "warn"}
             title={connected ? "실시간 연결됨" : "재연결 중"} />
         )}
         <span className="font-mono text-[0.72rem] font-semibold tracking-tight text-fg">AI</span>{dot}

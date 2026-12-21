@@ -120,7 +120,7 @@ def test_ai_working_source_without_pc_name():
     body = sig[sig.index("export function personalLine"):sig.index("export function ProjectAiMark")]
     assert "a.pc" not in body
     css = read("index.css")
-    assert ".ai-working .ai-dot { animation: none; }" in css
+    assert "ai-dot" not in css and ".led {" in css  # 4.13.0 M-08 (T-17)
     assert ".ai-working.is-wait .ai-bar::after { animation: none;" in css
 
 

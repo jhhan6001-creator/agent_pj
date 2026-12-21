@@ -81,21 +81,14 @@ export default {
         mono: ["JetBrains Mono Variable", "JetBrains Mono", "Consolas", "monospace"],
       },
       keyframes: {
-        subtle: { "0%,100%": { opacity: "1" }, "50%": { opacity: "0.55" } },
         slidein: { "0%": { transform: "translateX(24px)", opacity: "0" }, "100%": { transform: "translateX(0)", opacity: "1" } },
-        pulsering: {
-          "0%": { boxShadow: "0 0 0 0 rgba(228,228,231,0.25)" },
-          "70%": { boxShadow: "0 0 0 8px rgba(228,228,231,0)" },
-          "100%": { boxShadow: "0 0 0 0 rgba(228,228,231,0)" },
-        },
       },
-      // 1.14.0 모션 토큰 (index.css --dur-* 와 같은 값) — 사용 빈도와 이동 거리로 정한다
       // 4.13.0 (MOTION_PLANS M-05): design-tokens.css 의 --dur-* · --ease-* 와 같은 값
       transitionDuration: { fast: "150ms", hover: "150ms", press: "160ms", tooltip: "150ms", menu: "180ms", tab: "200ms", popover: "200ms",
         panel: "260ms", modal: "250ms", sheet: "500ms", toast: "400ms" },
       transitionTimingFunction: { out: "cubic-bezier(0.23, 1, 0.32, 1)", "in-out": "cubic-bezier(0.77, 0, 0.175, 1)", drawer: "cubic-bezier(0.32, 0.72, 0, 1)" },
-      animation: { pulsering: "pulsering 1.8s ease-out infinite", subtle: "subtle 1.6s ease-in-out infinite",
-                   slidein: "slidein 160ms ease-out" },
+      // 4.13.0 M-08: 상시 깜빡임(pulsering · subtle) 삭제. 실행 중 표시는 .light-sweep 하나
+      animation: { slidein: "slidein 160ms ease-out" },
     },
   },
   plugins: [],

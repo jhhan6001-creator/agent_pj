@@ -90,7 +90,7 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
             const last = i === steps.length - 1;
             return (
               <li key={i + s} className={`flex items-start gap-2 ${last ? "text-fg" : "text-fg-subtle"}`}>
-                <span className="mt-0.5 w-3 shrink-0 text-center" aria-hidden>{last ? <span className="ai-dot" /> : "✓"}</span>{/* 점은 멈춘 표지 — 움직임은 아래 막대 하나 */}
+                <span className="mt-0.5 w-3 shrink-0 text-center" aria-hidden>{last ? <span className="led" data-tone="run" /> : "✓"}</span>{/* 점은 멈춘 표지 — 움직임은 아래 막대 하나 */}
                 <span className="min-w-0 flex-1 truncate">{tidy(s)}</span>
               </li>
             );

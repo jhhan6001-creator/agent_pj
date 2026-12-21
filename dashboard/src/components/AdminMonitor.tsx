@@ -145,7 +145,7 @@ function UsersTab({ toast }: { toast: Toast }) {
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
         <Stat label="지금 접속 중" value={s.online_now} sub={`웹 ${s.web_online} · Connect PC ${s.connect_pc_online} · 전체 ${s.total_accounts}명`}
-          tone={s.online_now ? "text-run" : "text-fg-strong"} icon={<span className={`inline-block h-2.5 w-2.5 rounded-full ${s.online_now ? "live-dot bg-run-led" : "bg-line-control"}`} style={s.online_now ? { boxShadow: "0 0 10px rgb(var(--c-run-led) / 0.6)" } : undefined} />} />
+          tone={s.online_now ? "text-run" : "text-fg-strong"} icon={<span className="led" data-tone={s.online_now ? "run" : "off"} aria-hidden />} />
         <Stat label="가입 승인 대기" value={s.pending_approvals} tone={s.pending_approvals ? "text-danger" : "text-fg-strong"}
           alert={s.pending_approvals ? "danger" : undefined} sub={pol.approval_required ? "허가제 켜짐" : "허가제 꺼짐 · 가입 즉시 활성"} icon={<ShieldCheck className="h-4 w-4" />} />
         <Stat label="관리자" value={s.admins_count} sub={pol.lead_emails_env.length ? `.env 고정 ${pol.lead_emails_env.length}명 포함` : "관리자 콘솔에서 지정"} icon={<Users className="h-4 w-4" />} />
