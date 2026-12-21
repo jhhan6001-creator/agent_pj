@@ -1,4 +1,4 @@
-import{al as ne,af as c,b3 as re,ao as d,aj as t,f_ as ce,gj as oe,ar as de,aG as ie,b8 as me,ax as xe,aE as ue,az as pe,b9 as he,aF as fe}from"./index-CXS0S-u1.js";import{B as be}from"./book-user-CL_POXJD.js";import{P as ge}from"./paperclip-BXJEe1MV.js";/**
+import{al as ne,af as c,b3 as re,ao as d,aj as t,f_ as ce,gj as oe,ar as de,aG as ie,b8 as me,ax as xe,aE as ue,az as pe,b9 as he,aF as fe}from"./index-C-unmEyc.js";import{B as be}from"./book-user-Br2IAy_k.js";import{P as ge}from"./paperclip-DdQjcszG.js";/**
  * @license lucide-react v0.460.0 - ISC
  *
  * This source code is licensed under the ISC license.

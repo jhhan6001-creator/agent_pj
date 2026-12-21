@@ -5,45 +5,46 @@ import { StatusMark, type MarkShape } from "./Glyphs";
 import { AmbientBackdrop } from "./fx/AmbientBackdrop";
 import { SpotlightCard } from "./fx/SpotlightCard";
 
-export const SIGNAL_META: Record<Signal, { label: string; dot: string; text: string; ring: string; shape: MarkShape; mark: string }> = {
-  ok: { label: "정상", dot: "bg-ok-led", text: "text-fg-secondary", ring: "", shape: "ok", mark: "text-ok-icon" },
-  review_rejected: { label: "보완 필요", dot: "bg-warn-led", text: "text-warn/90", ring: "", shape: "warn", mark: "text-warn-icon" },
-  gate_waiting: { label: "팀장 승인 대기", dot: "bg-danger-led", text: "text-danger/90", ring: "", shape: "stop", mark: "text-danger-icon" },
+/** 상태 색은 data-tone 한 이름으로 고른다(9.3). 클래스 문자열은 지금 모양을 위한 것 */
+export type Tone = "ok" | "run" | "warn" | "danger" | "personal" | "neutral";
+
+export const SIGNAL_META: Record<Signal, { label: string; dot: string; text: string; ring: string; shape: MarkShape; mark: string; tone: Tone }> = {
+  ok: { label: "정상", dot: "bg-ok-led", text: "text-fg-secondary", ring: "", shape: "ok", mark: "text-ok-icon", tone: "ok" },
+  review_rejected: { label: "보완 필요", dot: "bg-warn-led", text: "text-warn/90", ring: "", shape: "warn", mark: "text-warn-icon", tone: "warn" },
+  gate_waiting: { label: "팀장 승인 대기", dot: "bg-danger-led", text: "text-danger/90", ring: "", shape: "stop", mark: "text-danger-icon", tone: "danger" },
 };
 
 /** v0.7: 알약 배지 대신 점 + 텍스트 (Anti-Slop) */
 export function SignalBadge({ signal }: { signal: Signal }) {
   const m = SIGNAL_META[signal] ?? SIGNAL_META.ok;
   return (
-    <span className={`inline-flex items-center gap-1.5 text-xs ${m.text}`}>
+    <span data-tone={m.tone} className={`status-mark inline-flex items-center gap-1.5 text-xs ${m.text}`}>
       <StatusMark shape={m.shape} className={m.mark} />
       {m.label}
     </span>
   );
 }
 
-export const STATUS_META: Record<NodeStatus, { label: string; cls: string }> = {
-  idle: { label: "대기 전", cls: "border-line-strong bg-surface/90 text-fg-muted" },
-  queued: { label: "대기", cls: "border-line-strong bg-surface text-fg-secondary" },
-  running: { label: "실행 중", cls: "border-accent-line/70 bg-surface text-fg-strong animate-pulsering" },
-  reviewing: { label: "기술 검토 중", cls: "border-accent-line/70 bg-surface text-fg-strong animate-pulsering" },
-  rejected: { label: "보완 필요", cls: "border-warn-icon bg-warn-tint text-warn" },
-  passed: { label: "기술 검토 완료", cls: "border-ok-icon bg-ok-tint text-ok" },
-  escalated: { label: "에스컬레이션", cls: "border-danger-icon bg-danger-tint text-danger" },
-  waiting: { label: "승인 대기", cls: "border-danger-icon bg-danger-tint text-danger animate-pulse" },
-  failed: { label: "오류", cls: "border-danger-icon bg-danger-tint text-danger" },
-  cancelled: { label: "중단됨", cls: "border-line-control bg-surface text-fg-secondary" },
-  blocked: { label: "비용 차단", cls: "border-warn-icon/40 bg-warn-tint text-warn" },
+export const STATUS_META: Record<NodeStatus, { label: string; cls: string; tone: Tone }> = {
+  idle: { label: "대기 전", cls: "border-line-strong bg-surface/90 text-fg-muted", tone: "neutral" },
+  queued: { label: "대기", cls: "border-line-strong bg-surface text-fg-secondary", tone: "neutral" },
+  running: { label: "실행 중", cls: "border-accent-line/70 bg-surface text-fg-strong animate-pulsering", tone: "run" },
+  reviewing: { label: "기술 검토 중", cls: "border-accent-line/70 bg-surface text-fg-strong animate-pulsering", tone: "run" },
+  rejected: { label: "보완 필요", cls: "border-warn-icon bg-warn-tint text-warn", tone: "warn" },
+  passed: { label: "기술 검토 완료", cls: "border-ok-icon bg-ok-tint text-ok", tone: "ok" },
+  escalated: { label: "에스컬레이션", cls: "border-danger-icon bg-danger-tint text-danger", tone: "danger" },
+  waiting: { label: "승인 대기", cls: "border-danger-icon bg-danger-tint text-danger animate-pulse", tone: "danger" },
+  failed: { label: "오류", cls: "border-danger-icon bg-danger-tint text-danger", tone: "danger" },
+  cancelled: { label: "중단됨", cls: "border-line-control bg-surface text-fg-secondary", tone: "neutral" },
+  blocked: { label: "비용 차단", cls: "border-warn-icon/40 bg-warn-tint text-warn", tone: "warn" },
 };
 
 export function StatusPill({ status }: { status: NodeStatus }) {
   const m = STATUS_META[status] ?? STATUS_META.idle;
-  // 4.12.2: 코드모드가 색 이름을 의미 토큰으로 바꿨으므로 tint 이름으로 판별한다
-  const tone = /danger-tint/.test(m.cls) ? "text-danger/90" : /warn-tint/.test(m.cls) ? "text-warn/90"
-    : /ok-tint/.test(m.cls) ? "text-ok/90" : "text-fg-muted";
-  const shape: MarkShape = /danger-tint/.test(m.cls) ? "stop" : /warn-tint/.test(m.cls) ? "warn" : /ok-tint/.test(m.cls) ? "ok"
-    : status === "running" || status === "reviewing" ? "run" : "idle";
-  return <span className={`inline-flex items-center gap-1.5 text-xs ${tone}`}><StatusMark shape={shape} />{m.label}</span>;
+  // 4.12.3: 클래스 문자열 대신 tone 필드로 고른다(9.3)
+  const text = m.tone === "danger" ? "text-danger/90" : m.tone === "warn" ? "text-warn/90" : m.tone === "ok" ? "text-ok/90" : "text-fg-muted";
+  const shape: MarkShape = m.tone === "danger" ? "stop" : m.tone === "warn" ? "warn" : m.tone === "ok" ? "ok" : m.tone === "run" ? "run" : "idle";
+  return <span data-tone={m.tone} className={`status-mark inline-flex items-center gap-1.5 text-xs ${text}`}><StatusMark shape={shape} />{m.label}</span>;
 }
 
 export function Card({ title, icon, right, children, className = "" }: {
@@ -136,8 +137,9 @@ export const clean = (t?: string | null) => (t ?? "").replace(EMOJI, "").trim();
 
 /** v0.7: 근거 등급 표시 (A/B/C) */
 export function GradeMark({ grade }: { grade: string }) {
-  // 1.16.0 유리 칩: A = Teal · B = Sky · C = Amber
-  const tone = grade === "A" ? "text-ok border-accent-line/50 bg-brand/10" : grade === "B" ? "text-sky-300 border-sky-500/45 bg-sky-500/10"
-    : "text-warn border-warn-icon/50 bg-warn-led/10";
-  return <span title={`${grade}등급`} aria-label={`${grade}등급`} className={`num inline-flex h-6 w-6 items-center justify-center rounded-md border text-xs font-bold ${tone}`}>{grade}</span>;
+  // 4.12.3: A = 정상(ok) 칩 · B = 중립 태그 · C = 주의(warn) 칩 (12.4)
+  const tone: Tone = grade === "A" ? "ok" : grade === "B" ? "neutral" : "warn";
+  const cls = tone === "ok" ? "text-ok border-ok-icon/50 bg-ok-tint" : tone === "neutral" ? "text-fg-muted border-line-strong bg-surface-sunken"
+    : "text-warn border-warn-icon/50 bg-warn-tint";
+  return <span title={`${grade}등급`} aria-label={`${grade}등급`} data-tone={tone} className={`num inline-flex h-6 w-6 items-center justify-center rounded-md border text-xs font-bold ${cls}`}>{grade}</span>;
 }

@@ -99,5 +99,6 @@ def test_dark_state_text_final_values():
 def test_status_pill_tone_survives_codemod():
     """StatusPill 이 클래스 문자열로 상태 색을 고르던 정규식이 새 이름을 본다(옛 색 이름 판별 금지)."""
     ui = (DASH / "src" / "components" / "ui.tsx").read_text(encoding="utf-8")
-    assert "/danger-tint/.test(m.cls)" in ui and "/warn-tint/.test(m.cls)" in ui and "/ok-tint/.test(m.cls)" in ui
+    # 4.12.3(PR-3)부터는 클래스 문자열 대신 STATUS_META 의 tone 필드로 고른다
+    assert 'm.tone === "danger" ? "stop"' in ui and 'm.tone === "warn" ? "warn"' in ui and 'm.tone === "ok" ? "ok"' in ui
     assert "/rose/.test" not in ui and "/emerald/.test" not in ui

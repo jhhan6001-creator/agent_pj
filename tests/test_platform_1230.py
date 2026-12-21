@@ -113,7 +113,7 @@ def test_ai_working_source_without_pc_name():
     w = read("components/AiWorking.tsx")
     assert "mine.pc" not in w and "그분 PC" not in w
     assert "export function sourceLabel" in w and "ProviderMark" in w
-    assert 'style={{ color: personal ? PERSONAL_COLOR : ENGINE_COLOR }}' in w  # 출처 색은 상태와 분리
+    assert 'style={{ color: personal ? PERSONAL_INK : ENGINE_INK }}' in w  # 출처 색은 상태와 분리(4.12.3 글자용 _INK, T-07)
     assert "ai-shimmer" not in w
     sig = read("components/AiSignals.tsx")
     body = sig[sig.index("export function personalLine"):sig.index("export function ProjectAiMark")]

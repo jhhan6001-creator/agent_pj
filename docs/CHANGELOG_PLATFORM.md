@@ -1,5 +1,17 @@
 # RD-AX Platform 변경 이력
 
+## 4.12.3 · Claude Code · 밝은 테마 PR-3: 밝은 판 바탕 공사
+
+Engine 4.9.0, Connect 0.12.0 유지. [계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md) 11.3 · 9장 · 10.14 · 12.5 · 12.6. 어두운 화면은 그대로이며, 팀장은 「내 설정 › 화면 › 화면 테마(시험)」로 밝은 판을 켤 수 있다.
+
+- `dashboard/src/styles/light.css`(새 파일, `index.css` 다음에 가져옴): 규칙은 모두 `:root[data-theme="light"]` 아래. 공통 클래스는 `index.css`의 변수 고리(`var(--x, 어두운 값)`)를 채우는 방식이라 화면에 직접 붙은 유틸리티가 계속 이긴다. 달력(9.13) · 흐름도 · 차트 · 모바일 고정값 · 로그인(10.14) 포함.
+- 공통: 주 단추 단색(`accent-solid`), 사용할 수 없는 단추는 우물 바탕 + 비활성 글자, 입력 초점 고리, 칩 반경 6 · 상태 칩 `data-tone`, 분할 선택 우물 + 흰 알약, 표 행 44px, 스크롤바 · 선택 영역, 켜고 끄기 `.switch` · `.switch-thumb`.
+- JS 색 상수(12.6): `AiSignals`(글자용 `_INK` 추가) · `AdminMonitor` · `CostPanel`(눈금 Pretendard) · `ProviderMark` · `EmptyArt` · `GuideArt`를 테마 변수로.
+- 상태표 `SIGNAL_META` · `STATUS_META`에 `tone` 필드, `GradeMark` A 정상 칩 · B 중립 · C 주의 칩.
+- 껍데기: 색 로고(`public/brand/easytem-logo-horizontal-color.svg`), 시작 화면 밝은 규칙, 로그인 카드 `auth-card`.
+- M-11: 숫자 갱신 `tick`이 흰색(`#FFFFFF`)에서 시작해 흰 바탕에서 사라지던 문제를 `--c-changed-ink`로 고치고, 「바뀜」 표시를 바탕 한 번 · 글자색 한 번으로 통일.
+- `index.css`의 원시 색 중 어두운 값이 토큰과 같은 70곳을 토큰으로(어두운 판 차이 0).
+
 ## 4.12.2 · Claude Code · 밝은 테마 PR-2: 클래스 자동 변환(코드모드)
 
 Engine 4.9.0, Connect 0.12.0 유지. [계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md) 11.2 · 12.3 · 12.4. 어두운 화면은 거의 그대로이고, 상태 글자 몇 곳이 조금 밝아졌다(대비가 오르는 쪽).

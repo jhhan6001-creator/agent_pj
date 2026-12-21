@@ -7,16 +7,17 @@ import { Card, Empty } from "./ui";
 
 // 제공사 색상: 고정 순서(검증된 다크 팔레트 1~3번 슬롯). 제공사 → 색이 바뀌지 않는다.
 const PROVIDERS = [
-  { key: "claude", label: "Claude", color: "#338ced" },
-  { key: "gemini", label: "Gemini", color: "#e76624" },
-  { key: "openai", label: "OpenAI", color: "#00a888" },
+  { key: "claude", label: "Claude", color: "var(--chart-1)" },
+  { key: "gemini", label: "Gemini", color: "var(--chart-2)" },
+  { key: "openai", label: "OpenAI", color: "var(--chart-3)" },
 ] as const;
 // 1.6.2 (R10): 헤어라인 톤 — 막대 사이 간격은 패널 바탕(ink-850), 격자·축은 공통 회색, 글자는 텍스트 색(계열 색 금지)
 // 제공사 3색은 dataviz 기준 팔레트 1~3번(어두운 화면용)으로, #141417 바탕에서 모든 쌍 검증 통과(CVD ΔE 12.8, 일반 19.4)
-const SURFACE = "#141417";
-const GRID = "#1F1F23";
-const AXIS = "#2E2E34";
-const TICK = { fill: "#A1A1AA", fontSize: 14, fontFamily: "JetBrains Mono Variable, JetBrains Mono, monospace" };
+// 4.12.3: 테마 변수(design-tokens.css --chart-*). 눈금은 Pretendard + tabular-nums(9.12)
+const SURFACE = "rgb(var(--c-surface))";
+const GRID = "var(--chart-grid)";
+const AXIS = "var(--chart-axis)";
+const TICK = { fill: "var(--chart-tick)", fontSize: 14, fontVariantNumeric: "tabular-nums" };
 const ANIM = { animationDuration: 640, animationEasing: "ease-out" as const };
 /** 축 최댓값을 1·2·4·8·10×10^n 으로 올려 눈금이 0·¼·½·¾·1 로 떨어지게 한다 ($1.95 같은 눈금 방지) */
 const niceMax = (max: number) => {
@@ -73,8 +74,8 @@ export default function CostPanel({ tick, projects }: { tick: number; projects: 
                   <CartesianGrid stroke={GRID} vertical={false} />
                   <XAxis dataKey="day" tick={TICK} axisLine={{ stroke: AXIS }} tickLine={false} />
                   <YAxis tick={TICK} axisLine={false} tickLine={false} tickFormatter={fmtAxisUsd} width={56} domain={[0, niceMax]} tickCount={5} />
-                  <Tooltip content={<ChartTooltip unit="usd" />} cursor={{ fill: "rgba(228,228,231,0.04)" }} />
-                  <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 14 }} formatter={(v) => <span style={{ color: "#D4D4D8" }}>{v}</span>} />
+                  <Tooltip content={<ChartTooltip unit="usd" />} cursor={{ fill: "rgb(var(--c-overlay) / 0.04)" }} />
+                  <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 14 }} formatter={(v) => <span style={{ color: "rgb(var(--c-fg-secondary))" }}>{v}</span>} />
                   {presentProviders.map((p, i) => (
                     <Bar key={p.key} dataKey={p.key} name={p.label} stackId="cost" fill={p.color} stroke={SURFACE} strokeWidth={2}
                       maxBarSize={36} {...ANIM} radius={i === presentProviders.length - 1 ? [4, 4, 0, 0] : 0} />
@@ -92,8 +93,8 @@ export default function CostPanel({ tick, projects }: { tick: number; projects: 
                   <XAxis dataKey="day" tick={TICK} axisLine={{ stroke: AXIS }} tickLine={false} />
                   <YAxis tick={TICK} axisLine={false} tickLine={false} width={60} domain={[0, niceMax]} tickCount={5}
                     tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} />
-                  <Tooltip content={<ChartTooltip unit="tokens" />} cursor={{ fill: "rgba(228,228,231,0.04)" }} />
-                  <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 14 }} formatter={(v) => <span style={{ color: "#D4D4D8" }}>{v}</span>} />
+                  <Tooltip content={<ChartTooltip unit="tokens" />} cursor={{ fill: "rgb(var(--c-overlay) / 0.04)" }} />
+                  <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 14 }} formatter={(v) => <span style={{ color: "rgb(var(--c-fg-secondary))" }}>{v}</span>} />
                   {presentProviders.map((p, i) => (
                     <Bar key={p.key} dataKey={`${p.key}_tokens`} name={p.label} stackId="tok" fill={p.color} stroke={SURFACE} strokeWidth={2}
                       maxBarSize={36} {...ANIM} radius={i === presentProviders.length - 1 ? [4, 4, 0, 0] : 0} />

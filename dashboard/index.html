@@ -59,6 +59,16 @@
       @keyframes boot-draw { to { stroke-dashoffset: 0; } }
       @keyframes boot-fill { to { fill: #FAFAFA; stroke-width: 0; } }
       @media (prefers-reduced-motion: reduce) { #boot svg * { animation: none; fill: #FAFAFA; stroke-width: 0; } }
+      /* 4.12.3 밝은 판 시작 화면(10.14): 차가운 흰 바탕, 잉크 선, 기호는 색 로고와 같은 브랜드 색 */
+      html[data-theme="light"] #boot { background: #F5F8FA; }
+      html[data-theme="light"] #boot svg * { stroke: #111922; }
+      @keyframes boot-fill-light { to { fill: var(--boot-fill, #111922); stroke-width: 0; } }
+      html[data-theme="light"] #boot svg * { animation-name: boot-draw, boot-fill-light; }
+      html[data-theme="light"] #boot #symbol circle { --boot-fill: #E94F45; }
+      html[data-theme="light"] #boot #symbol rect:nth-of-type(1), html[data-theme="light"] #boot #symbol rect:nth-of-type(2) { --boot-fill: #211554; }
+      html[data-theme="light"] #boot #symbol path { --boot-fill: #73B956; }
+      html[data-theme="light"] #boot #symbol rect:nth-of-type(3) { --boot-fill: #01B2BA; }
+      @media (prefers-reduced-motion: reduce) { html[data-theme="light"] #boot svg * { animation: none; fill: var(--boot-fill, #111922); stroke-width: 0; } }
     </style>
   </head>
   <body class="bg-canvas text-fg">

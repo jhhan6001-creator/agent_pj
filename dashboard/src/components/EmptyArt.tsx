@@ -3,10 +3,11 @@
 // 나타날 때 선이 그려진다(.art-draw, index.css). 모션 줄이기 설정이면 바로 완성된 그림.
 import type { ReactNode } from "react";
 
-const BASE = "#71717A";
-const DIM = "#52525B";
-const TEAL = "#01B2BA";
-const CORAL = "#E94F45";
+// 4.12.3: 색은 테마 변수(design-tokens.css --illust-*, 9.11)
+const BASE = "var(--illust-color)";
+const DIM = "var(--illust-dim)";
+const TEAL = "var(--illust-accent)";
+const CORAL = "var(--illust-alert)";
 
 function Art({ label, children }: { label: string; children: ReactNode }) {
   return (
