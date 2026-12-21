@@ -8,23 +8,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#F5F8FA" />
     <meta name="color-scheme" content="light" />
-    <!-- 4.12.1 (ADR 041): 테마는 그리기 전에 정한다(깜빡임 방지). ?theme=light|dark 를 붙이면 저장된다.
-         4.16.0 밝은 화면 전환: 기본값 light. 급히 되돌리려면 아래 DEFAULT 한 줄을 "dark"로 -->
+    <!-- 4.16.1 (계획안 11.8 PR-8): 테마는 밝은 판 하나로 고정. 예전 ?theme=dark 로 저장된 값은 지운다 -->
     <script>
       (function () {
-        var DEFAULT = "light"; // 4.16.0 밝은 화면 전환(되돌리기: "dark")
-        var t = DEFAULT;
-        try {
-          var q = new URLSearchParams(location.search).get("theme");
-          if (q === "light" || q === "dark") localStorage.setItem("rdax.theme", q);
-          var s = localStorage.getItem("rdax.theme");
-          if (s === "light" || s === "dark") t = s;
-        } catch (e) {}
         var d = document.documentElement;
-        d.setAttribute("data-theme", t);
-        d.style.colorScheme = t;
-        var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute("content", t === "light" ? "#F5F8FA" : "#09090B");
+        d.setAttribute("data-theme", "light");
+        d.style.colorScheme = "light";
+        try { localStorage.removeItem("rdax.theme"); } catch (e) {}
       })();
     </script>
     <!-- v0.91 PWA: Cloudflare Access 쿠키가 있어야 매니페스트를 받을 수 있으므로 use-credentials -->
@@ -51,28 +41,23 @@
     <title>이지템 선행연구팀 AX 현황</title>
     <!-- Platform 1.0.3 · 첫 로딩(#37): 로고 선이 0.6초 동안 그려진 뒤 채워진다. 앱이 붙으면 main.tsx 가 지운다 -->
     <style>
-      #boot { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: #09090B; transition: opacity 300ms cubic-bezier(0.65,0,0.35,1); }
+      #boot { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: #F5F8FA; transition: opacity 300ms cubic-bezier(0.65,0,0.35,1); }
       #boot.boot-out { opacity: 0; pointer-events: none; }
       #boot svg { width: min(260px, 60vw); height: auto; overflow: visible; }
-      #boot svg * { fill: transparent; stroke: #FAFAFA; stroke-width: 1.4; stroke-dasharray: 1; stroke-dashoffset: 1;
+      #boot svg * { fill: transparent; stroke: #111922; stroke-width: 1.4; stroke-dasharray: 1; stroke-dashoffset: 1;
         animation: boot-draw 600ms cubic-bezier(0.16,1,0.3,1) forwards, boot-fill 280ms 520ms ease-out forwards; }
       #boot #wordmark * { animation-delay: 120ms, 600ms; }
       @keyframes boot-draw { to { stroke-dashoffset: 0; } }
-      @keyframes boot-fill { to { fill: #FAFAFA; stroke-width: 0; } }
-      @media (prefers-reduced-motion: reduce) { #boot svg * { animation: none; fill: #FAFAFA; stroke-width: 0; } }
-      /* 4.12.3 밝은 판 시작 화면(10.14): 차가운 흰 바탕, 잉크 선, 기호는 색 로고와 같은 브랜드 색 */
-      html:not([data-theme="dark"]) #boot { background: #F5F8FA; }
-      html:not([data-theme="dark"]) #boot svg * { stroke: #111922; }
-      @keyframes boot-fill-light { to { fill: var(--boot-fill, #111922); stroke-width: 0; } }
-      html:not([data-theme="dark"]) #boot svg * { animation-name: boot-draw, boot-fill-light; }
-      html:not([data-theme="dark"]) #boot #symbol circle { --boot-fill: #E94F45; }
-      html:not([data-theme="dark"]) #boot #symbol rect:nth-of-type(1), html:not([data-theme="dark"]) #boot #symbol rect:nth-of-type(2) { --boot-fill: #211554; }
-      html:not([data-theme="dark"]) #boot #symbol path { --boot-fill: #73B956; }
-      html:not([data-theme="dark"]) #boot #symbol rect:nth-of-type(3) { --boot-fill: #01B2BA; }
-      @media (prefers-reduced-motion: reduce) { html:not([data-theme="dark"]) #boot svg * { animation: none; fill: var(--boot-fill, #111922); stroke-width: 0; } }
+      /* 4.16.1 PR-8: 밝은 판 하나. 잉크 선 → 기호는 색 로고와 같은 브랜드 색, 글자는 잉크 */
+      @keyframes boot-fill { to { fill: var(--boot-fill, #111922); stroke-width: 0; } }
+      #boot #symbol circle { --boot-fill: #E94F45; }
+      #boot #symbol rect:nth-of-type(1), #boot #symbol rect:nth-of-type(2) { --boot-fill: #211554; }
+      #boot #symbol path { --boot-fill: #73B956; }
+      #boot #symbol rect:nth-of-type(3) { --boot-fill: #01B2BA; }
+      @media (prefers-reduced-motion: reduce) { #boot svg * { animation: none; fill: var(--boot-fill, #111922); stroke-width: 0; } }
     </style>
-    <script type="module" crossorigin src="/assets/index-Cu0oKiOL.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-sQ3WO4Zz.css">
+    <script type="module" crossorigin src="/assets/index-CU4EE4eE.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-cK4HLdzX.css">
   </head>
   <body class="bg-canvas text-fg">
     <div id="boot" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 96" fill="none"><g id="symbol">

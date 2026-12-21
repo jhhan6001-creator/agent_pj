@@ -13,16 +13,15 @@ DASH = ROOT / "dashboard"
 SRC = DASH / "src"
 
 
-# ① 기본값 light, 되돌리기는 ?theme=dark 또는 DEFAULT 한 줄
+# ① 기본값 light(4.16.1 PR-8부터 밝은 판 고정, ?theme=dark 되돌리기 길은 지웠다)
 def test_default_light():
     html = (DASH / "index.html").read_text(encoding="utf-8")
-    assert 'var DEFAULT = "light"' in html and '<html lang="ko" data-theme="light">' in html
-    assert 'if (q === "light" || q === "dark")' in html  # ?theme=dark 되돌리기 길은 PR-8 전까지 남는다
+    assert 'd.setAttribute("data-theme", "light")' in html and '<html lang="ko" data-theme="light">' in html
+    assert 'get("theme")' not in html
     theme = (SRC / "lib" / "theme.ts").read_text(encoding="utf-8")
     assert 'dataset.theme === "dark" ? "dark" : "light"' in theme
     tokens = (SRC / "styles" / "design-tokens.css").read_text(encoding="utf-8")
-    assert ':root,\n:root[data-theme="light"] {' in tokens and ':root[data-theme="dark"] {' in tokens
-    assert ':root,\n:root[data-theme="dark"]' not in tokens
+    assert ':root {\n  color-scheme: light;' in tokens and '[data-theme="dark"]' not in tokens
     light = (SRC / "styles" / "light.css").read_text(encoding="utf-8")
     assert ':root[data-theme="light"]' not in light and ':root:not([data-theme="dark"])' in light
 

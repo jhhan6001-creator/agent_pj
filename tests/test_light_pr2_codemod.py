@@ -85,11 +85,9 @@ def test_pr2_hand_fixes():
 
 
 def test_dark_state_text_final_values():
+    # 4.16.1 PR-8: 어두운 블록을 지웠다(T-26). 기록용 면제 목록(waivers.json)만 확인한다
     css = (DASH / "src" / "styles" / "design-tokens.css").read_text(encoding="utf-8")
-    dark = css.split(':root[data-theme="light"]')[0]
-    assert "--c-ok: 92 211 216;" in dark
-    assert "--c-warn: 252 211 77;" in dark
-    assert "--c-danger: 253 164 175;" in dark
+    assert '[data-theme="dark"]' not in css
     w = json.loads((DASH / "scripts" / "shots" / "waivers.json").read_text(encoding="utf-8"))
     st = w["pr2StateText"]
     assert (len(st["text-warn"]), len(st["text-danger"]), len(st["text-ok"])) == (12, 23, 5)

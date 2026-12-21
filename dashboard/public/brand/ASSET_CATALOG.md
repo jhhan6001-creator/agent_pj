@@ -6,16 +6,11 @@
 
 | 에셋 경로 (웹 URL) | 해상도 / WebP 크기 | 용도 및 배치 가이드 |
 |---|---|---|
-| `/brand/auth-bg-v2.webp` (`.png`) | `1344×756` / 40KB | 로그인·허가제 승인 대기 화면 배경 (좌측 55% 깊은 옵시디언 여백 → 폼 100% 가독성, 우측 45% 스모크 글래스 + EASYTEM Teal RF 파형) |
-| `/brand/hero-mesh-dark.webp` (`.png`) | `1344×756` / 6.5KB | 상단 `PageHeader`·사이드바 브랜드 헤더·관리자 관제 헤더 배경 앰비언트 오로라 워시 (`AmbientBackdrop` 컴포넌트에 자동 연결됨) |
-| `/brand/studio-hardware-hero.webp` (`.png`) | `1344×756` / 35KB | 온보딩 카드, 새 아이디어방/과제 스튜디오 빈 상태 배너, R&D 하드웨어 프로토타입 컨셉 비주얼 |
 
 ## 2. 엔지니어링 텍스처 · 패턴 SVG
 
 | 에셋 경로 | 크기 | 용도 |
 |---|---|---|
-| `/brand/blueprint-dot-grid.svg` | `48×48` 타일 | R&D 계측 캔버스 느낌의 미세 도트 + Teal 십자점 패턴 (히어로·React Flow 흐름도·회로도 뷰어 배경) |
-| `/brand/noise-texture.svg` | `240×240` 타일 | 다크 글래스 그라데이션 밴딩 방지용 미세 필름 그레인 오버레이 (`opacity: 0.03`) |
 
 ## 3. 8대 전문 에이전트 시그니처 듀얼톤 SVG 배지 (`/brand/agents/`)
 
@@ -44,8 +39,9 @@
 import {
   SpotlightCard,       // 마우스 추적 미세 Teal 광채 카드 (KPI, 관제 카드, AI 연결 카드)
   BorderBeam,          // 실행 중 AI 카드 / 연결 완료 카드 전용 1px 회전 빛줄기
-  AmbientBackdrop,     // hero-mesh-dark + blueprint-dot-grid + noise-texture 통합 헤더 배경
   AgentSignatureBadge, // 8대 전문 에이전트 듀얼톤 배지
   TrackSignatureIcon,  // 5대 트랙 아이콘
 } from "../components/fx";
 ```
+
+> 4.16.1 (밝은 테마 PR-8): 어두운 판 전용 그림 `auth-bg-v2` · `hero-mesh-dark` · `studio-hardware-hero` · `blueprint-dot-grid` · `noise-texture` · `easytem-symbol-ondark`는 지웠다.
