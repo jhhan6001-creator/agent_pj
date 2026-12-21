@@ -45,7 +45,7 @@ def test_segmented_track_bar_9_18():
     assert "fill-x" not in css
     tokens = read("styles/design-tokens.css")
     for n in ("--c-seg-done", "--c-seg-run", "--c-seg-wait", "--c-seg-bad", "--c-seg-todo"):
-        assert tokens.count(n + ":") == 2, n  # 두 테마 블록 모두
+        assert tokens.count(n + ":") == 1, n  # 4.16.1: 밝은 블록 하나
 
 
 # ③ 데스크(T-19와 같은 줄기)

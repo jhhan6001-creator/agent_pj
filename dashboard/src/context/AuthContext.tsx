@@ -70,7 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // 4.15.0 10.14: 폼 카드 light-studio · 반경 16 · e2. 밝은 판 오른쪽 그림 자리는 새 그림이 오기 전까지 빈 canvas(light.css)
     return <main className="auth-bg grid min-h-app place-items-center p-6 text-fg-strong md:grid-cols-[60%_40%]">
       <section className="auth-card light-studio w-full max-w-md space-y-5 rounded-2xl p-7 shadow-e2">
-        <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM" className="only-light h-[18px] w-auto" draggable={false} />
+        <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM" className="h-[18px] w-auto" draggable={false} />
         {me.account_status === "pending" && <GuideApproval size={300} />}
         {["unregistered", "login"].includes(me.account_status) && <GuideWelcome size={300} />}
         {["suspended", "rejected"].includes(me.account_status) && <EmptyAccountSuspended />}

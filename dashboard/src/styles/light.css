@@ -1,14 +1,12 @@
 /* RD-AX 밝은 판 전용 규칙 (Platform 4.12.3, 계획안 11.3 · 9장 · 10.14 · 12.5)
  *
- * 4.16.0 밝은 화면 전환: 모든 규칙은 :root:not([data-theme="dark"]) 아래에 둔다. 밝은 판이 기본이고, 어두운 판(?theme=dark)은 이 파일의 영향을 받지 않는다.
+ * 4.16.1 PR-8: 테마는 밝은 판 하나다. 규칙은 :root:not([data-theme="dark"]) 아래에 그대로 둔다(늘 맞는 선택자, 우선순위를 바꾸지 않으려고).
  * 공통 클래스는 index.css 의 변수 고리(var(--x, 어두운 값))를 여기서 채우는 방식이라,
  * 요소에 직접 붙은 Tailwind 유틸리티가 계속 이긴다(밝은 판 규칙이 개별 화면의 의도를 덮지 않게).
  * 색은 테마 변수만 쓴다(design-lint L05). PR-7에서 이 파일 내용이 기본이 되고, PR-8에서 어두운 규칙을 지운다.
  */
 
 /* ── 테마별 그림: 어두운 판 전용 · 밝은 판 전용 ─────────────────────────────── */
-:root:not([data-theme="dark"]) .only-dark { display: none !important; }
-:root:not([data-theme="dark"]) .only-light { display: revert !important; } /* 기본 숨김은 index.css .only-light */
 
 :root:not([data-theme="dark"]) {
   /* 공통 클래스 고리(index.css) */

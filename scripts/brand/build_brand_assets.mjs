@@ -127,8 +127,7 @@ async function main() {
   for (const f of ["easytem-logo-horizontal-darkbg.svg", "easytem-logo-horizontal-mono-white.svg", "easytem-symbol-square-darkbg.svg", "easytem-symbol-square-color.svg"]) {
     copyFileSync(join(SRC, f), join(PUB, "brand", f));
   }
-  // 어두운 화면 위 투명 배경 심볼(바는 흰색) — 모바일 헤더용
-  write(join(PUB, "brand/easytem-symbol-ondark.svg"), Buffer.from(symbolSvg({ pad: 0 })));
+  // 4.16.1 PR-8: 어두운 화면용 심볼(easytem-symbol-ondark.svg)은 만들지 않는다(밝은 판 하나)
   write(join(PUB, "favicon.svg"), Buffer.from(symbolSvg({ bars: INK, bg: BG, rx: 24, pad: 0.02 })));
   const fav = [];
   for (const size of [16, 32, 48]) fav.push({ size, buf: await render(img(tightSymbolLess(BG, INK), size, size), size, size, { transparent: true }) });

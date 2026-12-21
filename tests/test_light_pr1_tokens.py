@@ -29,31 +29,29 @@ def _channels(block: str) -> dict[str, tuple[int, int, int]]:
     return out
 
 
-def _dark_light():
+def _light():
     css = TOKENS.read_text(encoding="utf-8")
-    dark = _block(css, ':root[data-theme="dark"] {')
-    light = _block(css, ':root,\n:root[data-theme="light"] {')  # 4.16.0: 밝은 판이 기본(:root)
-    return css, dark, light
+    light = _block(css, ':root {\n  color-scheme: light;')
+    return css, light
 
 
-# ① 두 블록, 같은 이름 집합
-def test_two_theme_blocks_with_same_names():
-    css, dark, light = _dark_light()
-    dn, ln = set(re.findall(r"(--c-[a-z0-9-]+):", dark)), set(re.findall(r"(--c-[a-z0-9-]+):", light))
-    assert dn and dn == ln, dn ^ ln
-    assert "color-scheme: dark" in dark and "color-scheme: light" in light
+# ① T-26 (4.16.1 PR-8): 테마 블록은 밝은 판 하나(어두운 블록 없음)
+def test_single_light_block():
+    css, light = _light()
+    assert '[data-theme="dark"]' not in css and "color-scheme: dark" not in css
+    assert css.count("color-scheme: light") == 1 and "--c-canvas: 245 248 250;" in light
 
 
-# ② tailwind 의 모든 v("x") 에 대해 --c-x 가 두 블록에 있다
-def test_tailwind_vars_exist_in_both_blocks():
-    _, dark, light = _dark_light()
+# ② tailwind 의 모든 v("x") 에 대해 --c-x 가 밝은 블록에 있다
+def test_tailwind_vars_exist_in_light_block():
+    _, light = _light()
     tw = (DASH / "tailwind.config.js").read_text(encoding="utf-8")
     names = set(re.findall(r'v\("([a-z0-9-]+)"\)', tw))
     theme = json.loads((DASH / "rdax-theme.json").read_text(encoding="utf-8"))
     names |= set(re.findall(r"--c-([a-z0-9-]+)", json.dumps(theme)))
     assert {"canvas", "surface", "fg", "accent", "ok", "personal", "lead", "line"} <= names
     for n in names:
-        assert f"--c-{n}:" in dark and f"--c-{n}:" in light, n
+        assert f"--c-{n}:" in light, n
 
 
 # ③ theme("colors.…") 0건
@@ -65,13 +63,13 @@ def test_no_theme_colors_function():
 # ④ index.html: 테마 스크립트 위치 · 기본값
 def test_index_html_theme_script():
     html = (DASH / "index.html").read_text(encoding="utf-8")
-    assert '<html lang="ko" data-theme="light">' in html and 'class="dark"' not in html  # 4.16.0 밝은 화면 전환
-    script = html.index('var DEFAULT = "light"')
+    assert '<html lang="ko" data-theme="light">' in html and 'class="dark"' not in html  # 4.16.1 밝은 판 고정
+    script = html.index('d.setAttribute("data-theme", "light")')
     assert html.index('<meta name="theme-color"') < script
     first_css = html.find('<link rel="stylesheet"')
     assert first_css == -1 or script < first_css
     assert script < html.index("<style>")  # 시작 화면 스타일보다 먼저
-    assert 'localStorage.setItem("rdax.theme", q)' in html and "d.style.colorScheme = t" in html
+    assert 'localStorage.removeItem("rdax.theme")' in html and "?theme" not in html.split("<script>")[1].split("</script>")[0]
 
 
 # ⑤ lib/theme.ts
@@ -125,7 +123,7 @@ def _ratio(a, b):
 
 
 def test_light_contrast_pairs():
-    _, _, light = _dark_light()
+    _, light = _light()
     c = _channels(light)
     bgs = [c["--c-surface"], c["--c-canvas"], c["--c-sidebar"]]
     for fg in ("--c-fg", "--c-fg-secondary", "--c-fg-muted", "--c-fg-subtle"):
@@ -141,14 +139,6 @@ def test_light_contrast_pairs():
         for bg in (c["--c-surface"], c["--c-canvas"]):
             assert _ratio(c[g], bg) >= 3.0, (g, round(_ratio(c[g], bg), 2))
     assert _ratio(c["--c-fg-on-accent"], c["--c-accent-solid"]) >= 4.5
-
-
-def test_dark_values_equal_current_screen():
-    """PR-1 의 어두운 값은 지금 화면과 같다(대표값)."""
-    _, dark, _ = _dark_light()
-    c = _channels(dark)
-    assert c["--c-canvas"] == (7, 9, 15) and c["--c-surface"] == (16, 20, 32) and c["--c-fg"] == (226, 232, 240)
-    assert c["--c-accent"] == (124, 234, 239) and c["--c-brand"] == (1, 178, 186) and c["--c-personal"] == (167, 139, 250)
 
 
 def test_version_4121_and_adr():
