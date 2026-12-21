@@ -192,8 +192,8 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                         <td key={r} className="td text-center">
                           <button role="switch" aria-checked={on} aria-label={`${r} ${perms.labels[k]}`} disabled={lk}
                             onClick={() => toggle(r, k, !on)} title={lk ? "관리자 모드 잠김 방지를 위해 고정" : ""}
-                            className={`relative inline-flex h-5 w-9 items-center rounded-full transition disabled:opacity-50 ${on ? "bg-ok-led" : "bg-surface-press"}`}>
-                            <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition ${on ? "translate-x-4" : "translate-x-0.5"}`} />
+                            className="switch align-middle">
+                            <span className="switch-thumb" aria-hidden />
                           </button>
                         </td>
                       );

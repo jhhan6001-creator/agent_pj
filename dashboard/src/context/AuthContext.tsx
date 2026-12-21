@@ -68,7 +68,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     // 1.6.1: 로그인·가입 화면 배경(auth-bg, 오른쪽 40%만 옅은 선)과 안내 일러스트. 폼은 왼쪽 60% 가운데에 둔다
     return <main className="auth-bg grid min-h-app place-items-center p-6 text-fg-strong md:grid-cols-[60%_40%]">
-      <section className="w-full max-w-md space-y-5 rounded-xl border border-line bg-surface-sunken p-7">
+      <section className="auth-card w-full max-w-md space-y-5 rounded-xl border border-line bg-surface p-7">
+        <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM" className="only-light h-[18px] w-auto" draggable={false} />
         {me.account_status === "pending" && <GuideApproval size={300} />}
         {["unregistered", "login"].includes(me.account_status) && <GuideWelcome size={300} />}
         {["suspended", "rejected"].includes(me.account_status) && <EmptyAccountSuspended />}

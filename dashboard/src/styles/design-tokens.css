@@ -93,6 +93,7 @@
 
   /* 바뀐 값 강조(M-09) */
   --c-changed-ink: 248 250 252;
+  --c-thumb: 255 255 255;          /* 켜고 끄기 손잡이(9.2). 두 판 모두 흰색 */
   --c-changed-bg: 14 42 54;
 
   /* 차트 */
@@ -142,6 +143,12 @@
   --edge-highlight: inset 0 1px 0 rgb(255 255 255 / 0.07);
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 24px -8px rgb(0 0 0 / 0.45);
   --shadow-modal: 0 24px 64px -12px rgb(0 0 0 / 0.72), 0 0 0 1px rgb(255 255 255 / 0.10);
+  /* 빈 화면 · 안내 선화(9.11). 4.12.3: 테마마다 값을 둔다 */
+  --illust-color: #8C97AA;
+  --illust-dim: #52525B;
+  --illust-accent: #01B2BA;
+  --illust-alert: #E94F45;
+  --illust-guide: #E4E4E7;         /* 안내 그림(GuideArt) 선. 어두운 판은 지금 값 */
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -228,6 +235,7 @@
   --c-lead-tint: 243 241 250;      /* #F3F1FA */
 
   --c-changed-ink: 4 102 107;      /* accent-strong */
+  --c-thumb: 255 255 255;
   --c-changed-bg: 229 248 249;     /* accent-50 */
 
   /* 차트(dataviz 검증기, 흰 바탕) */
@@ -280,13 +288,26 @@
   --edge-highlight: 0 0 #0000;
   --shadow-card: var(--shadow-e1);
   --shadow-modal: var(--shadow-e4);
+  /* 빈 화면 · 안내 선화(9.11 Empty) */
+  --illust-color: #A3ADB7;
+  --illust-dim: #C9D1D8;
+  --illust-accent: #0C959C;
+  --illust-alert: #D03D35;
+  --illust-guide: #A3ADB7;
+  /* 이름에 테마가 박힌 옛 고정값의 밝은 판(12.5). 새 코드는 --c-* 를 쓴다 */
+  --brand-primary: #0C959C;         /* accent-600: 선 · 표시(흰 바탕 3.62:1) */
+  --brand-primary-dark: #097C82;
+  --status-connected: #0C959C;
+  --status-working: #559338;
+  --status-attention: #D03D35;
+  --status-disconnected: #848D97;
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
    3. 두 테마 공통
    ════════════════════════════════════════════════════════════════════════════ */
 :root {
-  /* EASYTEM Brand Palette (Pixel & PPTX Verified) — 이름에 테마가 박힌 고정값. 밝은 판 재정의는 PR-3 */
+  /* EASYTEM Brand Palette (Pixel & PPTX Verified) — 이름에 테마가 박힌 고정값. 밝은 판 값은 :root[data-theme="light"] 블록(4.12.3) */
   --brand-primary: #01B2BA;         /* Brand Accent #3 (Teal — Primary CTA / Active Line) */
   --brand-primary-dark: #007C83;    /* Hover / Pressed Teal */
   --brand-navy: #211554;            /* EASYTEM Deep Navy (PPT / Light Surface) */
@@ -365,8 +386,6 @@
   --illust-width: 160px;
   --illust-height: 120px;
   --illust-stroke: 1.5px;
-  --illust-color: #8C97AA;
-  --illust-accent: #01B2BA;
 }
 
 /* 접근성 설정 (밝은 판에서만 값이 달라진다) */

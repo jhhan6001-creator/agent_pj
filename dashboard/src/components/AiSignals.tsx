@@ -12,10 +12,13 @@ import { PROVIDER_NAME, personalFor, useAiActivity, type PersonalAct, type Perso
 import { ProviderMark } from "./ProviderMark";
 import { ProjectMark } from "./Glyphs";
 
-export const ENGINE_COLOR = "#01B2BA";
-export const PERSONAL_COLOR = "#A78BFA";
-export const WAIT_COLOR = "#F59E0B";
-export const FAIL_COLOR = "#E94F45";
+// 4.12.3: 색은 테마 변수(밝은 · 어두운 판이 같은 이름). 글자에는 _INK(아이콘 색은 흰 바탕 3:1 미만일 수 있다)
+export const ENGINE_COLOR = "rgb(var(--c-accent-icon))";
+export const ENGINE_INK = "rgb(var(--c-accent))";
+export const PERSONAL_COLOR = "rgb(var(--c-personal-icon))";
+export const PERSONAL_INK = "rgb(var(--c-personal))";
+export const WAIT_COLOR = "rgb(var(--c-warn-icon))";
+export const FAIL_COLOR = "rgb(var(--c-danger-icon))";
 
 /** AX 코어 엔진 표시 — 중심 + 궤도 점 3개 */
 export function EngineGlyph({ size = 20, active = true, agentColor = "", title }: {

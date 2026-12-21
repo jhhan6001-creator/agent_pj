@@ -153,7 +153,8 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
         {/* 1.16.0 브랜드 머리: 은은한 Teal · 네이비 앰비언트 워시 위에 로고 + 서비스 이름(Bold) + 버전 모노 칩 */}
         <div className="relative flex min-h-[5.5rem] flex-col justify-center gap-1.5 overflow-hidden px-4 py-4" style={{ backgroundImage: "var(--grad-surface-hero)" }}>
           <button onClick={() => go({ page: "home" })} className="-mx-1 w-fit rounded-md px-1" aria-label="이지템 선행연구팀 AX 현황 홈">
-            <img src="/brand/easytem-logo-horizontal-darkbg.svg" alt="EASYTEM" className="h-[18px] w-auto" draggable={false} />
+            <img src="/brand/easytem-logo-horizontal-darkbg.svg" alt="EASYTEM" className="only-dark h-[18px] w-auto" draggable={false} />
+            <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM" className="only-light h-[18px] w-auto" draggable={false} />
           </button>
           <div className="text-t3 font-bold text-fg-strong">선행연구팀 AX</div>
           <SeoulClock />

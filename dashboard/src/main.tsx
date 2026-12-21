@@ -5,6 +5,7 @@ import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "@fontsource-variable/jetbrains-mono";
 import "@xyflow/react/dist/style.css";
 import "./index.css";
+import "./styles/light.css"; // 4.12.3 밝은 판 전용 규칙(:root[data-theme="light"] 아래만)
 import { LazyMotion, MotionConfig } from "motion/react";
 const motionFeatures = () => import("./lib/motionFeatures").then((r) => r.default);
 import App from "./App";

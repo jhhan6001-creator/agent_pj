@@ -1,15 +1,15 @@
 // Platform 1.8.0 · AI 공급자 표시 / 1.8.1: GPT · Claude 는 사용자가 제공한 공식 로고(벡터)로 바꿨다.
-// GPT 로고는 어두운 화면에서 글자색(currentColor 대신 #E4E4E7), Claude 로고는 원본 주황(#D97757).
+// GPT 로고는 글자색 토큰(fg-strong, 밝은 판에서 검정), Claude 로고는 원본 주황.
 // 표식만으로 구분하지 않도록 항상 이름 글자와 함께 쓴다(가독성 R6).
 import { CLAUDE_LOGO, GPT_LOGO } from "./providerLogos";
 
 export type ProviderKey = "codex" | "openai" | "gpt" | "claude" | "anthropic" | "gemini" | "google" | "antigravity" | "agy" | string;
 
 const MARKS: Record<string, { letter: string; color: string; label: string; small?: boolean }> = {
-  gpt: { letter: "G", color: "#00a888", label: "GPT" },
-  claude: { letter: "C", color: "#338ced", label: "Claude" },
-  gemini: { letter: "Ge", color: "#e76624", label: "Gemini", small: true },
-  antigravity: { letter: "A", color: "#71717A", label: "Antigravity" },
+  gpt: { letter: "G", color: "var(--chart-3)", label: "GPT" },
+  claude: { letter: "C", color: "var(--chart-1)", label: "Claude" },
+  gemini: { letter: "Ge", color: "var(--chart-2)", label: "Gemini", small: true },
+  antigravity: { letter: "A", color: "rgb(var(--c-fg-subtle))", label: "Antigravity" },
 };
 
 export function providerKey(provider: ProviderKey): keyof typeof MARKS | "" {
@@ -40,7 +40,8 @@ export function ProviderMark({ provider, size = 18, title, className = "" }: {
       <svg viewBox={logo.viewBox} width={size} height={size} className={`shrink-0 ${className}`}
         role={title ? "img" : undefined} aria-label={title} aria-hidden={title ? undefined : true}>
         {title && <title>{title}</title>}
-        <g transform={logo.transform} fill={key === "gpt" ? "#E4E4E7" : "#D97757"}><path fillRule="evenodd" d={logo.d} /></g>
+        {/* design-lint-disable-next-line L03: Claude 로고는 공급자 원래 색(#D97757), GPT 로고는 글자색 토큰 */}
+        <g transform={logo.transform} fill={key === "gpt" ? "rgb(var(--c-fg-strong))" : "#D97757"}><path fillRule="evenodd" d={logo.d} /></g>
       </svg>
     );
   }

@@ -6,14 +6,18 @@ import { PageHeader } from "../components/ui";
 import MailPersonalSettings from "../components/MailPersonalSettings";
 import { useAuth } from "../context/AuthContext";
 import { useFontSize } from "../layouts/AppShell";
+import { useTheme } from "../lib/theme";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 // 주소창 해시는 화면 이동에 쓰이므로 목차는 해시 대신 스크롤로 옮긴다.
 const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
 export default function MySettingsPage({ toast, goModels }: { toast: Toast; goModels: () => void }) {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const [font, setFont] = useFontSize();
+  const [theme, setTheme] = useTheme();
+  // 4.12.3 (계획안 11.3 단계 7): 밝은 화면 시험 스위치는 팀장에게만 보인다(AdminConsole 팀장 전용 탭과 같은 조건)
+  const canTryTheme = me?.role === "lead";
   return (
     <div className="min-h-app">
       <PageHeader bleed title="내 설정"
@@ -44,6 +48,18 @@ export default function MySettingsPage({ toast, goModels }: { toast: Toast; goMo
               <button className={`seg px-4 ${font === "large" ? "seg-on" : ""}`} onClick={() => setFont("large")}>크게</button>
             </div>
           </div>
+          {canTryTheme && (
+            <div className="mt-4 border-t border-line pt-4" data-theme-switch>
+              <div className="flex items-center gap-3" role="group" aria-label="화면 테마(시험)">
+                <span className="flex-1 text-sm text-fg-secondary">화면 테마(시험)</span>
+                <div className="flex rounded-md border border-line p-0.5">
+                  <button className={`seg px-4 ${theme !== "light" ? "seg-on" : ""}`} aria-pressed={theme !== "light"} onClick={() => setTheme("dark")}>어둡게</button>
+                  <button className={`seg px-4 ${theme === "light" ? "seg-on" : ""}`} aria-pressed={theme === "light"} onClick={() => setTheme("light")}>밝게</button>
+                </div>
+              </div>
+              <p className="mt-2 text-sm text-fg-muted">밝은 화면은 다듬는 중입니다. 이상한 곳을 보면 알려 주세요.</p>
+            </div>
+          )}
         </section>
       </div>
     </div>

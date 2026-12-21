@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { BusEvent } from "../api/client";
 import { engineFor, personalFor, useAiActivity } from "../lib/aiActivity";
-import { ENGINE_COLOR, EngineGlyph, PERSONAL_COLOR, PersonalGlyph, providerName } from "./AiSignals";
+import { ENGINE_INK, EngineGlyph, PERSONAL_INK, PersonalGlyph, providerName } from "./AiSignals";
 import { ProviderMark, providerKey } from "./ProviderMark";
 
 /** 진행 메시지에서 이모지 · [태그] 를 걷어 사람이 읽는 문장만 남긴다 (순수 함수) */
@@ -74,7 +74,7 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
           {personal ? <PersonalGlyph size={28} state={mine?.state ?? "running"} /> : <EngineGlyph size={28} agentColor={eng?.color} />}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="ai-src max-w-full" style={{ color: personal ? PERSONAL_COLOR : ENGINE_COLOR }}>
+          <div className="ai-src max-w-full" style={{ color: personal ? PERSONAL_INK : ENGINE_INK }}>
             {logo && <ProviderMark provider={logo} size={14} />}
             <span className="truncate">{srcLabel}</span>
             {wait && <span className="shrink-0 rounded border border-warn-icon/40 bg-warn-led/10 px-1.5 text-meta font-semibold text-warn">대기</span>}

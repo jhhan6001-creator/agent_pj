@@ -38,10 +38,11 @@ function agentName(id: string): string {
 export type AdminJump = "access" | "rag" | "cost";
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 
-const TEAL = "#01B2BA";
-const PERSONAL = "#A78BFA";
-const GRID = "#1F2535";
-const TICK = { fill: "#A7B1C2", fontSize: 13, fontFamily: "JetBrains Mono Variable, JetBrains Mono, monospace" };
+// 4.12.3: 차트 색은 테마 변수(design-tokens.css --chart-*). 눈금은 Pretendard + tabular-nums(9.12)
+const TEAL = "var(--chart-team)";
+const PERSONAL = "var(--chart-personal)";
+const GRID = "var(--chart-grid)";
+const TICK = { fill: "var(--chart-tick)", fontSize: 13, fontVariantNumeric: "tabular-nums" };
 const bytes = (n: number) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(2)} GB` : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB`
   : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
 const tok = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(n));
@@ -144,7 +145,7 @@ function UsersTab({ toast }: { toast: Toast }) {
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
         <Stat label="지금 접속 중" value={s.online_now} sub={`웹 ${s.web_online} · Connect PC ${s.connect_pc_online} · 전체 ${s.total_accounts}명`}
-          tone={s.online_now ? "text-run" : "text-fg-strong"} icon={<span className={`inline-block h-2.5 w-2.5 rounded-full ${s.online_now ? "live-dot bg-run-led" : "bg-line-control"}`} style={s.online_now ? { boxShadow: "0 0 10px rgb(115 185 86 / 0.6)" } : undefined} />} />
+          tone={s.online_now ? "text-run" : "text-fg-strong"} icon={<span className={`inline-block h-2.5 w-2.5 rounded-full ${s.online_now ? "live-dot bg-run-led" : "bg-line-control"}`} style={s.online_now ? { boxShadow: "0 0 10px rgb(var(--c-run-led) / 0.6)" } : undefined} />} />
         <Stat label="가입 승인 대기" value={s.pending_approvals} tone={s.pending_approvals ? "text-danger" : "text-fg-strong"}
           alert={s.pending_approvals ? "danger" : undefined} sub={pol.approval_required ? "허가제 켜짐" : "허가제 꺼짐 · 가입 즉시 활성"} icon={<ShieldCheck className="h-4 w-4" />} />
         <Stat label="관리자" value={s.admins_count} sub={pol.lead_emails_env.length ? `.env 고정 ${pol.lead_emails_env.length}명 포함` : "관리자 콘솔에서 지정"} icon={<Users className="h-4 w-4" />} />
@@ -156,8 +157,8 @@ function UsersTab({ toast }: { toast: Toast }) {
           <span className="text-fg-muted">허가제</span>
           <button role="switch" aria-checked={pol.approval_required} disabled={busy === "policy"}
             onClick={() => act("policy", () => api.setApproval(!pol.approval_required), pol.approval_required ? "허가제를 껐습니다." : "허가제를 켰습니다. 새 가입은 승인 후 사용할 수 있습니다.")}
-            className={`relative h-6 w-11 shrink-0 rounded-full transition-colors duration-200 ${pol.approval_required ? "bg-brand" : "bg-surface-raised ring-1 ring-line"}`}>
-            <span className={`absolute left-0 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ${pol.approval_required ? "translate-x-[1.35rem]" : "translate-x-0.5"}`} />
+            className="switch">
+            <span className="switch-thumb" aria-hidden />
             <span className="sr-only">가입 허가제 {pol.approval_required ? "켜짐" : "꺼짐"}</span>
           </button>
           <button className="btn-ghost px-2.5 py-1 text-xs" onClick={load}><RefreshCcw className="h-3.5 w-3.5" />새로 고침</button>
@@ -351,7 +352,7 @@ function UsageTab({ projects }: { projects: Project[] }) {
                 <CartesianGrid stroke={GRID} vertical={false} />
                 <XAxis dataKey="day" tick={TICK} tickLine={false} axisLine={{ stroke: GRID }} minTickGap={16} />
                 <YAxis tick={TICK} tickLine={false} axisLine={false} width={56} tickFormatter={(v) => `$${v}`} />
-                <Tooltip content={<GlassTip fmt={fmtUsd} />} cursor={{ stroke: "#343c50" }} />
+                <Tooltip content={<GlassTip fmt={fmtUsd} />} cursor={{ stroke: "var(--chart-axis)" }} />
                 <Area type="monotone" dataKey="shared_cost_usd" name="공용 API" stroke={TEAL} strokeWidth={2} fill="url(#g-shared)" animationDuration={650} />
                 <Area type="monotone" dataKey="personal_cost_usd" name="개인 구독" stroke={PERSONAL} strokeWidth={2} fill="url(#g-personal)" animationDuration={650} />
               </AreaChart>
@@ -400,7 +401,7 @@ const ASSETS: { key: string; label: string; icon: typeof FileText }[] = [
   { key: "artifact_reports", label: "에이전트 보고서", icon: FileText },
   { key: "csv_lab_logs", label: "계측 CSV", icon: Activity },
 ];
-const STORE_COLORS = ["#01B2BA", "#A78BFA", "#F59E0B", "#73B956"];
+const STORE_COLORS = ["var(--chart-4cat-1)", "var(--chart-4cat-2)", "var(--chart-4cat-3)", "var(--chart-4cat-4)"];
 
 function ConfirmRun({ label, running, onRun, icon }: { label: string; running: boolean; onRun: () => void; icon: ReactNode }) {
   const [ask, setAsk] = useState(false);
@@ -541,12 +542,12 @@ const JUMPS: Record<string, { label: string; to: Tab | AdminJump | "bench" | "re
 
 function Score({ label, pct, on }: { label: string; pct?: number; on?: boolean }) {
   const v = pct ?? (on ? 100 : 0);
-  const tone = v >= 70 ? TEAL : v >= 40 ? "#F59E0B" : "#E94F45";
+  const tone = v >= 70 ? TEAL : v >= 40 ? "rgb(var(--c-warn-icon))" : "rgb(var(--c-danger-icon))";
   const r = 26; const c = 2 * Math.PI * r;
   return (
     <SpotlightCard className="flex items-center gap-3 px-4 py-3.5">
       <svg viewBox="0 0 64 64" className="h-14 w-14 shrink-0 -rotate-90" aria-hidden>
-        <circle cx="32" cy="32" r={r} fill="none" stroke="#1D2438" strokeWidth="7" />
+        <circle cx="32" cy="32" r={r} fill="none" stroke="rgb(var(--c-surface-sunken))" strokeWidth="7" />
         <circle cx="32" cy="32" r={r} fill="none" stroke={tone} strokeWidth="7" strokeLinecap="round" strokeDasharray={c}
           strokeDashoffset={c * (1 - v / 100)} style={{ transition: "stroke-dashoffset 650ms cubic-bezier(0.16,1,0.3,1)" }} />
       </svg>

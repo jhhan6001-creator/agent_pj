@@ -314,7 +314,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                 colorMode="dark"
                 proOptions={{ hideAttribution: true }}
               >
-                <Background color="#25304a" gap={22} size={1.4} bgColor="#07090f" />
+                <Background color="var(--rf-dot, #25304a)" gap={22} size={1.4} bgColor="rgb(var(--c-canvas))" />
                 <Controls showInteractive={false} />
               </ReactFlow>
             )}
