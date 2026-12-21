@@ -77,7 +77,7 @@ export function trackKey(trackType?: string | null, trackName?: string | null) {
   return hit?.[1];
 }
 
-export function TrackIcon({ type, name, size = 16, className = "text-zinc-400" }: {
+export function TrackIcon({ type, name, size = 16, className = "text-fg-muted" }: {
   type?: string | null; name?: string | null; size?: number; className?: string;
 }) {
   const key = trackKey(type, name);
@@ -87,7 +87,7 @@ export function TrackIcon({ type, name, size = 16, className = "text-zinc-400" }
 
 /** 트랙 아이콘 + 이름. 표·배지에서 이름이 잘려도 아이콘으로 구분된다 */
 export function TrackLabel({ type, name, className = "" }: { type?: string | null; name?: string | null; className?: string }) {
-  if (!name) return <span className="text-zinc-400">-</span>;
+  if (!name) return <span className="text-fg-muted">-</span>;
   return (
     <span className={`inline-flex min-w-0 max-w-full items-center gap-1.5 ${className}`}>
       <TrackIcon type={type} name={name} size={18} />
@@ -117,7 +117,7 @@ const ROLE_PATHS: Record<string, ReactNode> = {
 // 화면마다 직군 키 이름이 달라 한곳에서 맞춘다 (planner·prd → plan)
 const ROLE_ALIAS: Record<string, string> = { plan: "plan", planner: "plan", prd: "plan", hw: "hw", fw: "fw", me: "me" };
 
-export function RoleIcon({ role, size = 16, className = "text-zinc-400" }: { role?: string | null; size?: number; className?: string }) {
+export function RoleIcon({ role, size = 16, className = "text-fg-muted" }: { role?: string | null; size?: number; className?: string }) {
   const key = ROLE_ALIAS[role ?? ""];
   if (!key) return null;
   return <Icon size={size} className={className}>{ROLE_PATHS[key]}</Icon>;
@@ -126,10 +126,10 @@ export function RoleIcon({ role, size = 16, className = "text-zinc-400" }: { rol
 /** 과제 목록의 상태 기호: 실행 중 ◆ · 승인 대기 ■ · 보완 필요 ▲ · 정상 ● · 아이디어방 ○ */
 export function ProjectMark({ signal, busy, hollow = false }: { signal?: string; busy?: boolean; hollow?: boolean }) {
   if (busy) return <StatusMark shape="run" live className="text-run" title="실행 중" />;
-  if (hollow) return <StatusMark shape="idle" className="text-zinc-500" title="아이디어방" />;
-  if (signal === "gate_waiting") return <StatusMark shape="stop" className="text-rose-500" title="팀장 승인 대기" />;
-  if (signal === "review_rejected") return <StatusMark shape="warn" className="text-amber-500" title="보완 필요" />;
-  return <StatusMark shape="ok" className="text-zinc-500" title="정상" />;
+  if (hollow) return <StatusMark shape="idle" className="text-fg-subtle" title="아이디어방" />;
+  if (signal === "gate_waiting") return <StatusMark shape="stop" className="text-danger-icon" title="팀장 승인 대기" />;
+  if (signal === "review_rejected") return <StatusMark shape="warn" className="text-warn-icon" title="보완 필요" />;
+  return <StatusMark shape="ok" className="text-fg-subtle" title="정상" />;
 }
 
 /** 병목·지연 표시: 빨강(팀장 개입·예정일 초과)은 ■, 그 외는 ▲ */

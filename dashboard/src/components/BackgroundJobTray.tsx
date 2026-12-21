@@ -37,28 +37,28 @@ export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }:
   return (
     <div className={`panel ${mobile ? "p-4" : "p-5"}`} data-desk="jobs" aria-live="polite">
       <div className="mb-2.5 flex items-baseline justify-between gap-2">
-        <h2 className="text-base font-bold text-zinc-50">내 백그라운드 AI 작업함</h2>
-        <span className="text-xs text-zinc-400">{running ? `진행 중 ${running}건` : "진행 중인 작업 없음"}</span>
+        <h2 className="text-base font-bold text-fg-strong">내 백그라운드 AI 작업함</h2>
+        <span className="text-xs text-fg-muted">{running ? `진행 중 ${running}건` : "진행 중인 작업 없음"}</span>
       </div>
       {shown.length === 0 ? (
-        <p className="text-sm text-zinc-400">코파일럿이나 위 버튼으로 시킨 조사 · 보고서 · PPT 작업이 여기에 모입니다.</p>
+        <p className="text-sm text-fg-muted">코파일럿이나 위 버튼으로 시킨 조사 · 보고서 · PPT 작업이 여기에 모입니다.</p>
       ) : (
-        <ul style={{ maxHeight: limit * 72, overflowY: "auto" }} className="divide-y divide-white/[0.06]">
+        <ul style={{ maxHeight: limit * 72, overflowY: "auto" }} className="divide-y divide-line">
           {shown.map((j) => (
             <li key={j.job_id}>
               <button type="button" disabled={!j.project_id} onClick={() => open(j)}
                 className="flex w-full items-center gap-3 py-2.5 text-left disabled:cursor-default">
-                {j.status === "running" ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand" aria-label="진행 중" />
-                  : j.status === "done" ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-label="완료" />
-                  : <XCircle className="h-4 w-4 shrink-0 text-rose-400" aria-label="실패" />}
+                {j.status === "running" ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-accent-icon" aria-label="진행 중" />
+                  : j.status === "done" ? <CheckCircle2 className="h-4 w-4 shrink-0 text-ok" aria-label="완료" />
+                  : <XCircle className="h-4 w-4 shrink-0 text-danger" aria-label="실패" />}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm text-zinc-100">{j.title}</span>
-                  <span className="block truncate text-xs text-zinc-400">
+                  <span className="block truncate text-sm text-fg-strong">{j.title}</span>
+                  <span className="block truncate text-xs text-fg-muted">
                     {JOB_KIND_LABEL[j.kind] ?? "AI 작업"} · {j.status === "running" ? `${since(j.started_at)} 시작` : `${since(j.finished_at)} ${j.status === "done" ? "완료" : "실패"}`}
                     {j.status !== "running" && j.message ? ` · ${j.message}` : ""}
                   </span>
                 </span>
-                {j.project_id && <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden />}
+                {j.project_id && <ChevronRight className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden />}
               </button>
             </li>
           ))}

@@ -117,7 +117,7 @@ export default function Model3DViewer({ files }: { files: FileInfo[] }) {
     <label className="flex items-center gap-3 text-sm">단면
       <input type="range" min={0} max={100} value={slice} onChange={e=>setSlice(Number(e.target.value))} />{slice}%
     </label>
-    {issues.length > 0 && <p className="text-sm text-amber-200">{issues.join(" · ")}</p>}
+    {issues.length > 0 && <p className="text-sm text-warn">{issues.join(" · ")}</p>}
     <div className="flex flex-wrap gap-2">{files.filter(m=>m.url.startsWith(parent)).map(m=>
       <a className="btn-ghost py-1 text-xs" key={m.url} download={m.name} href={m.url}>{m.url.slice(parent.length)} ↓</a>)}</div>
   </article>;

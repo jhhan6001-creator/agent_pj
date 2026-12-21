@@ -17,15 +17,15 @@ type Tone = "info" | "ok" | "err";
 
 // 왼쪽 3px 강조 바와 배지 색: 지연 · 긴급 · 승인 대기 = rose / 오늘 마감 · 병목 · 막힘 = amber / 내 단계 = Teal
 const KIND: Record<string, { label: string; bar: string; badge: string }> = {
-  gate: { label: "승인 대기", bar: "bg-rose-400", badge: "bg-rose-400/10 text-rose-300 ring-rose-400/30" },
-  urgent: { label: "긴급", bar: "bg-rose-400", badge: "bg-rose-400/10 text-rose-300 ring-rose-400/30" },
-  overdue: { label: "지연", bar: "bg-rose-400", badge: "bg-rose-400/10 text-rose-300 ring-rose-400/30" },
-  stage_blocked: { label: "막힘", bar: "bg-amber-400", badge: "bg-amber-400/10 text-amber-300 ring-amber-400/30" },
-  due_today: { label: "오늘 마감", bar: "bg-amber-400", badge: "bg-amber-400/10 text-amber-300 ring-amber-400/30" },
-  bottleneck: { label: "병목", bar: "bg-amber-400", badge: "bg-amber-400/10 text-amber-300 ring-amber-400/30" },
-  stage: { label: "내 단계", bar: "bg-[#01B2BA]", badge: "bg-[#01B2BA]/10 text-brand-ink ring-[#01B2BA]/30" },
-  collab_ask: { label: "협조 요청", bar: "bg-indigo-300", badge: "bg-indigo-300/10 text-indigo-100 ring-indigo-300/30" },
-  collab: { label: "맡은 협업", bar: "bg-[#01B2BA]", badge: "bg-[#01B2BA]/10 text-brand-ink ring-[#01B2BA]/30" },
+  gate: { label: "승인 대기", bar: "bg-danger-led", badge: "bg-danger-led/10 text-danger ring-danger-icon/30" },
+  urgent: { label: "긴급", bar: "bg-danger-led", badge: "bg-danger-led/10 text-danger ring-danger-icon/30" },
+  overdue: { label: "지연", bar: "bg-danger-led", badge: "bg-danger-led/10 text-danger ring-danger-icon/30" },
+  stage_blocked: { label: "막힘", bar: "bg-warn-led", badge: "bg-warn-led/10 text-warn ring-warn-icon/30" },
+  due_today: { label: "오늘 마감", bar: "bg-warn-led", badge: "bg-warn-led/10 text-warn ring-warn-icon/30" },
+  bottleneck: { label: "병목", bar: "bg-warn-led", badge: "bg-warn-led/10 text-warn ring-warn-icon/30" },
+  stage: { label: "내 단계", bar: "bg-brand", badge: "bg-brand/10 text-accent ring-accent-line/30" },
+  collab_ask: { label: "협조 요청", bar: "bg-lead-line", badge: "bg-lead-line/10 text-lead ring-lead-line/30" },
+  collab: { label: "맡은 협업", bar: "bg-brand", badge: "bg-brand/10 text-accent ring-accent-line/30" },
 };
 
 const ICON: Record<string, typeof Search> = { research: Search, report: FileText, mail: Mail, handoff: Check, open: ArrowRight };
@@ -97,7 +97,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
 
   if (!desk) {
     return (
-      <section aria-label="내 업무 데스크" className="panel px-5 py-6 text-sm text-zinc-400" role="status">
+      <section aria-label="내 업무 데스크" className="panel px-5 py-6 text-sm text-fg-muted" role="status">
         {err || <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" aria-hidden />내 업무 데스크를 불러오는 중입니다.</span>}
       </section>
     );
@@ -128,35 +128,35 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
 
   // ---------------------------------------------------------------- Zone 1. Morning Hero & AI Command Dock
   const hero = (
-    <div data-desk="hero" className="relative overflow-hidden rounded-2xl border border-[#01B2BA]/25">
+    <div data-desk="hero" className="relative overflow-hidden rounded-2xl border border-accent-line/25">
       <div aria-hidden className="absolute inset-0 bg-cover bg-center opacity-60"
         style={{ backgroundImage: "url('/brand/hero-mesh-dark.webp'), url('/brand/hero-mesh-dark.png')" }} />
       <div aria-hidden className="absolute inset-0 bg-gradient-to-br from-[#0B1218]/90 via-[#0C1017]/95 to-[#090B10]" />
       <div className={`relative ${mobile ? "px-4 py-5" : "px-6 py-6"}`}>
-        <p className="text-xs font-semibold tracking-wide text-brand-ink">{desk.date || "오늘"} · 내 업무 데스크</p>
-        <h1 className={`mt-1 break-keep font-bold text-zinc-50 ${mobile ? "text-xl" : "text-2xl"}`}>
+        <p className="text-xs font-semibold tracking-wide text-accent">{desk.date || "오늘"} · 내 업무 데스크</p>
+        <h1 className={`mt-1 break-keep font-bold text-fg-strong ${mobile ? "text-xl" : "text-2xl"}`}>
           {name ? `${name}님, ` : ""}{greeting}
         </h1>
         <div className="mt-3 flex flex-wrap gap-2" data-desk="pills">
           {pills.map((p) => (
-            <span key={p.label} className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-1 text-xs text-zinc-300">
-              <p.icon className="h-3.5 w-3.5 text-[#01B2BA]" aria-hidden />
-              {p.label}<span className="num font-semibold text-zinc-50">{p.value}</span>
+            <span key={p.label} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-overlay/[0.04] px-3 py-1 text-xs text-fg-secondary">
+              <p.icon className="h-3.5 w-3.5 text-accent" aria-hidden />
+              {p.label}<span className="num font-semibold text-fg-strong">{p.value}</span>
             </span>
           ))}
         </div>
-        {brief && <section className="mt-4 rounded-xl border border-line bg-ink-950/60 px-3 py-2" aria-label="오늘의 브리핑">
+        {brief && <section className="mt-4 rounded-xl border border-line bg-canvas/60 px-3 py-2" aria-label="오늘의 브리핑">
           <div className="flex items-center justify-between gap-2 py-1">
-            <h2 className="text-sm font-semibold text-zinc-100">{desk.is_lead ? "팀 판단과 오늘의 우선순위" : "오늘 먼저 볼 일"}</h2>
+            <h2 className="text-sm font-semibold text-fg-strong">{desk.is_lead ? "팀 판단과 오늘의 우선순위" : "오늘 먼저 볼 일"}</h2>
             <span className="text-xs text-fg-muted">{brief.total}건</span>
           </div>
           {!brief.total && <p className="py-2 text-sm text-fg-muted">현재 표시할 우선 업무가 없습니다.</p>}
           {brief.items.map(item => <div key={item.key} className="flex items-center gap-2 border-t border-line">
             <button className="group min-w-0 flex-1 py-2 text-left" onClick={() => respond(item, "executed")}>
-              <span className="block truncate text-sm font-medium text-zinc-100 group-hover:text-brand-ink">
-                <span className={item.level === 0 ? "text-rose-300" : "text-brand-ink"}>{item.project_name || "공통"} · </span>{item.title}
+              <span className="block truncate text-sm font-medium text-fg-strong group-hover:text-accent">
+                <span className={item.level === 0 ? "text-danger" : "text-accent"}>{item.project_name || "공통"} · </span>{item.title}
               </span>
-              <span className="mt-1 block break-words text-xs leading-relaxed text-zinc-300">{item.reason}</span>
+              <span className="mt-1 block break-words text-xs leading-relaxed text-fg-secondary">{item.reason}</span>
             </button>
             <button className="btn-ghost shrink-0 text-xs" aria-label={item.title + " 오늘 숨기기"} onClick={() => respond(item, "dismissed")}>오늘 숨김</button>
           </div>)}
@@ -166,7 +166,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
               <button className={weekly ? "btn-ghost" : "btn-primary"} aria-pressed={!weekly} onClick={() => setWeekly(false)}>오늘 할 일</button>
               <button className={weekly ? "btn-primary" : "btn-ghost"} aria-pressed={weekly} onClick={() => setWeekly(true)}>최근 7일</button>
             </div>
-            <pre className="my-2 whitespace-pre-wrap break-words font-sans text-sm leading-relaxed text-zinc-200">{weekly ? brief.weekly : brief.draft}</pre>
+            <pre className="my-2 whitespace-pre-wrap break-words font-sans text-sm leading-relaxed text-fg">{weekly ? brief.weekly : brief.draft}</pre>
             <button className="btn-ghost" onClick={async () => {
               try { await navigator.clipboard.writeText(weekly ? brief.weekly : brief.draft); toast("초안을 복사했습니다.", "ok"); }
               catch { toast("초안 내용을 선택해 복사해 주세요.", "info"); }
@@ -174,9 +174,9 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
           </details>
         </section>}
         <form onSubmit={submit} className="mt-4 flex gap-2" data-desk="commands">
-          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-white/[0.1] bg-[#090B10]/80 px-3 focus-within:border-[#01B2BA]/60">
-            <Sparkles className="h-4 w-4 shrink-0 text-[#01B2BA]" aria-hidden />
-            <input className="h-11 min-w-0 flex-1 bg-transparent text-sm text-zinc-100 outline-none placeholder:text-zinc-500" value={text}
+          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-line bg-canvas/80 px-3 focus-within:border-accent-line/60">
+            <Sparkles className="h-4 w-4 shrink-0 text-accent-icon" aria-hidden />
+            <input className="h-11 min-w-0 flex-1 bg-transparent text-sm text-fg-strong outline-none placeholder:text-fg-subtle" value={text}
               onChange={(e) => setText(e.target.value)} aria-label="AI에게 바로 시키기"
               placeholder={mobile ? "AI에게 한 줄로 시키기" : "조사 · 메일 · 보고서 · 긴급업무 등록을 한 줄로 시키기 (Ctrl+K 로도 열립니다)"} />
           </div>
@@ -188,7 +188,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
           <div className="mt-3 flex flex-wrap gap-2">
             {desk.commands.slice(0, 3).map((c) => (
               <button key={c.id} type="button" onClick={() => askCopilot(c.prompt)}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#01B2BA]/30 bg-[#01B2BA]/[0.06] px-3 text-xs font-semibold text-brand-ink transition-colors hover:bg-[#01B2BA]/15">
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-accent-line/30 bg-brand/[0.06] px-3 text-xs font-semibold text-accent transition-colors hover:bg-brand/15">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden />{c.label}
               </button>
             ))}
@@ -202,17 +202,17 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
   const focus = (
     <div className={`panel ${mobile ? "p-4" : "p-5"}`} data-desk="focus">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-base font-bold text-zinc-50">오늘의 집중 TASK</h2>
-        <span className="text-xs text-zinc-400">
+        <h2 className="text-base font-bold text-fg-strong">오늘의 집중 TASK</h2>
+        <span className="text-xs text-fg-muted">
           {desk.focus_total > desk.focus.length ? `${desk.focus_total}건 중 먼저 볼 ${desk.focus.length}건` : `${desk.focus.length}건`}
         </span>
       </div>
       {desk.focus.length === 0 ? (
-        <div className="rounded-xl border border-[#01B2BA]/25 bg-[#01B2BA]/[0.06] px-4 py-5" data-desk="focus-empty">
-          <p className="flex items-center gap-2 font-semibold text-zinc-50">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-[#01B2BA]" aria-hidden />오늘의 집중 TASK를 모두 확인했습니다
+        <div className="rounded-xl border border-accent-line/25 bg-brand/[0.06] px-4 py-5" data-desk="focus-empty">
+          <p className="flex items-center gap-2 font-semibold text-fg-strong">
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-accent-icon" aria-hidden />오늘의 집중 TASK를 모두 확인했습니다
           </p>
-          <p className="mt-1 text-sm text-zinc-400">지금 내 담당 단계 · 마감 · 병목이 없습니다. 남은 시간은 AI와 함께 다음 일을 준비해 보세요.</p>
+          <p className="mt-1 text-sm text-fg-muted">지금 내 담당 단계 · 마감 · 병목이 없습니다. 남은 시간은 AI와 함께 다음 일을 준비해 보세요.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className="btn-ghost" onClick={() => askCopilot("이번 주 내 과제 진행을 점검하고 미리 준비할 일을 정리해줘")}>
               <Sparkles className="h-4 w-4" aria-hidden />이번 주 미리 준비할 일
@@ -235,13 +235,13 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
   const gps = (
     <div className={`panel ${mobile ? "p-4" : "p-5"}`} data-desk="projects">
       <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 className="text-base font-bold text-zinc-50">참여 과제 GPS</h2>
+        <h2 className="text-base font-bold text-fg-strong">참여 과제 GPS</h2>
         {desk.projects_total > desk.projects.length && (
-          <span className="text-xs text-zinc-400">{desk.projects_total}개 중 {desk.projects.length}개</span>
+          <span className="text-xs text-fg-muted">{desk.projects_total}개 중 {desk.projects.length}개</span>
         )}
       </div>
       {desk.projects.length === 0 ? (
-        <p className="text-sm text-zinc-400">담당 단계나 담당 과제가 아직 없습니다.</p>
+        <p className="text-sm text-fg-muted">담당 단계나 담당 과제가 아직 없습니다.</p>
       ) : (
         <div className="space-y-2.5">
           {desk.projects.map((p) => <GpsCard key={p.project_id} p={p} onOpen={() => openPlan(p.project_id)} />)}
@@ -260,10 +260,10 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
   const collabs = desk.collab_requests ?? [];
   const me = (desk.user?.email || "").toLowerCase();
   const collabBox = collabs.length > 0 ? (
-    <div className={`panel border-brand/35 ${mobile ? "p-4" : "p-5"}`} data-desk="collabs">
+    <div className={`panel border-accent-line/35 ${mobile ? "p-4" : "p-5"}`} data-desk="collabs">
       <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 className="text-base font-bold text-zinc-50">내 답이 필요한 협조 요청</h2>
-        <span className="text-xs text-brand-ink">{collabs.length}건 · 합의되면 일정 · 할 일에 등록</span>
+        <h2 className="text-base font-bold text-fg-strong">내 답이 필요한 협조 요청</h2>
+        <span className="text-xs text-accent">{collabs.length}건 · 합의되면 일정 · 할 일에 등록</span>
       </div>
       <ul className="space-y-2.5">
         {collabs.map((c) => (
@@ -301,24 +301,24 @@ function FocusCard({ c, armed, busy, onProject, onRun, onDisarm }: {
   const ai = c.actions.filter((a) => a.kind !== "handoff");
   const handoff = c.actions.find((a) => a.kind === "handoff");
   return (
-    <li data-hl={c.id} className="relative overflow-hidden rounded-xl border border-white/[0.07] bg-[#0C1017] py-3 pl-5 pr-4">
+    <li data-hl={c.id} className="relative overflow-hidden rounded-xl border border-line bg-canvas py-3 pl-5 pr-4">
       <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${k.bar}`} />
       {/* line 1: 배지 · 과제 · D-day */}
       <div className="flex items-center gap-2 text-xs">
         <span className={`shrink-0 rounded px-1.5 py-0.5 font-semibold ring-1 ${k.badge}`}>{k.label}</span>
         {c.project_id ? (
-          <button type="button" className="min-w-0 truncate text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline" onClick={onProject}>
+          <button type="button" className="min-w-0 truncate text-fg-muted underline-offset-2 hover:text-fg hover:underline" onClick={onProject}>
             {c.project_name}
           </button>
-        ) : <span className="min-w-0 truncate text-zinc-400">{c.project_name}</span>}
-        <span className="ml-auto shrink-0 font-mono text-zinc-300">{c.d_label}</span>
+        ) : <span className="min-w-0 truncate text-fg-muted">{c.project_name}</span>}
+        <span className="ml-auto shrink-0 font-mono text-fg-secondary">{c.d_label}</span>
       </div>
       {/* line 2: 제목 */}
-      <p className="mt-1.5 line-clamp-2 break-keep text-[15.5px] font-bold text-zinc-50">{c.title}</p>
-      {c.why && <p className="mt-0.5 line-clamp-2 break-keep text-xs text-zinc-400">{c.why}</p>}
+      <p className="mt-1.5 line-clamp-2 break-keep text-[15.5px] font-bold text-fg-strong">{c.title}</p>
+      {c.why && <p className="mt-0.5 line-clamp-2 break-keep text-xs text-fg-muted">{c.why}</p>}
       {/* line 3: 완료 시 → 다음 단계 */}
       {c.handoff && (
-        <p className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full bg-[#01B2BA]/10 px-2.5 py-1 text-xs text-brand-ink" data-handoff>
+        <p className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full bg-brand/10 px-2.5 py-1 text-xs text-accent" data-handoff>
           <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
           <span className="truncate">{c.kind === "gate" ? "승인 시" : "완료 시"} → {handoffTarget(c.handoff.text)}</span>
         </p>
@@ -337,7 +337,7 @@ function FocusCard({ c, armed, busy, onProject, onRun, onDisarm }: {
           {handoff && (
             <button type="button" disabled={busy} onClick={() => onRun(handoff)} onBlur={() => { if (armed) onDisarm(); }}
               className={`ml-auto inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-colors ${
-                armed ? "bg-[#01B2BA] text-[#090B10] hover:bg-[#01B2BA]/90" : "border border-[#01B2BA]/50 text-brand-ink hover:bg-[#01B2BA]/10"}`}>
+                armed ? "bg-accent-solid text-fg-on-accent hover:bg-accent-solid-hover" : "border border-accent-line/50 text-accent hover:bg-brand/10"}`}>
               {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Check className="h-4 w-4" aria-hidden />}
               {armed ? "한 번 더 누르면 전환합니다" : handoff.label}
             </button>
@@ -357,26 +357,26 @@ function GpsCard({ p, onOpen }: { p: DeskProjectCard; onOpen: () => void }) {
     <SpotlightCard onClick={onOpen} className="px-4 py-3">
       <div data-gps-card={p.project_id} className="flex w-full flex-col gap-2 text-left">
         <span className="flex w-full items-baseline justify-between gap-2">
-          <span className="min-w-0 line-clamp-2 break-keep font-semibold text-zinc-100">{p.project_name}</span>
-          {p.has_plan && <span className="num shrink-0 font-mono text-sm font-semibold text-brand-ink">{pct}%</span>}
+          <span className="min-w-0 line-clamp-2 break-keep font-semibold text-fg-strong">{p.project_name}</span>
+          {p.has_plan && <span className="num shrink-0 font-mono text-sm font-semibold text-accent">{pct}%</span>}
         </span>
         {p.has_plan ? (
           <>
-            <span className="flex min-w-0 items-center gap-1.5 text-sm text-zinc-300">
-              <Flag className="h-3.5 w-3.5 shrink-0 text-[#01B2BA]" aria-hidden />
+            <span className="flex min-w-0 items-center gap-1.5 text-sm text-fg-secondary">
+              <Flag className="h-3.5 w-3.5 shrink-0 text-accent-icon" aria-hidden />
               <span className="truncate">최종 산출물 · {p.final_deliverable || "미기재"}</span>
             </span>
             <span className="flex w-full gap-1 pt-1.5" aria-label={`단계 ${p.total}개 중 ${p.done}개 완료${cur ? `, 현재 ${cur.seq}단계` : ""}${mine.length ? `, 내 단계 ${mine.join(" · ")}` : ""}`}>
               {stages.map((s) => (
                 <span key={s.stage_id} title={`${s.seq}단계 · ${s.title}${s.mine ? " (내 단계)" : ""}`} className="relative h-2 flex-1">
-                  {s.mine && <span aria-hidden className="absolute -top-1.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-zinc-50" />}
+                  {s.mine && <span aria-hidden className="absolute -top-1.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-fg-strong" />}
                   <span className={`block h-2 rounded-full ${
-                    s.status === "done" ? "bg-[#01B2BA]/60" : s.status === "blocked" ? "bg-rose-400/80"
-                      : s.is_current ? "bg-[#01B2BA] shadow-[0_0_8px_rgba(1,178,186,0.6)]" : "bg-white/[0.08]"}`} />
+                    s.status === "done" ? "bg-brand/60" : s.status === "blocked" ? "bg-danger-led/80"
+                      : s.is_current ? "bg-brand shadow-[0_0_8px_rgba(1,178,186,0.6)]" : "bg-overlay/[0.08]"}`} />
                 </span>
               ))}
             </span>
-            <span className="flex min-w-0 items-center gap-1.5 text-xs text-zinc-400">
+            <span className="flex min-w-0 items-center gap-1.5 text-xs text-fg-muted">
               <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden />
               <span className="truncate">
                 {cur ? `${cur.seq}단계 · ${cur.title}${cur.mine ? " · 내 담당" : ""}` : "전체 단계 완료"}
@@ -385,7 +385,7 @@ function GpsCard({ p, onOpen }: { p: DeskProjectCard; onOpen: () => void }) {
             </span>
           </>
         ) : (
-          <span className="text-sm text-zinc-400">트랙 단계로 진행 중 · {p.lifecycle_stage === "IDEA" ? "아이디어방" : "정식 과제"}</span>
+          <span className="text-sm text-fg-muted">트랙 단계로 진행 중 · {p.lifecycle_stage === "IDEA" ? "아이디어방" : "정식 과제"}</span>
         )}
       </div>
     </SpotlightCard>

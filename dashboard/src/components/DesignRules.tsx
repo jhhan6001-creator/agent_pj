@@ -33,9 +33,9 @@ function RuleRow({ r, projName, onDone, toast }: { r: Rule; projName: (id: strin
         </div>
       ) : (
         <div className="min-w-0 flex-1">
-          <div className="text-sm leading-relaxed text-zinc-100">{r.rule_text}</div>
-          <div className="mt-0.5 text-xs text-zinc-400">
-            {(r.evidence_count ?? 1) > 1 && <span className="text-amber-300">근거 {r.evidence_count}회 · </span>}
+          <div className="text-sm leading-relaxed text-fg-strong">{r.rule_text}</div>
+          <div className="mt-0.5 text-xs text-fg-muted">
+            {(r.evidence_count ?? 1) > 1 && <span className="text-warn">근거 {r.evidence_count}회 · </span>}
             {r.source_project_id ? `출처: ${projName(r.source_project_id)} · ` : ""}{fmtTime(r.created_at)}
           </div>
         </div>
@@ -46,10 +46,10 @@ function RuleRow({ r, projName, onDone, toast }: { r: Rule; projName: (id: strin
             <button className="btn-primary py-1 text-xs" onClick={() => act(() => api.approveRule(r.rule_id), "팀 공용 기준으로 확정했습니다. 다음 실행부터 AI 분석에 반영됩니다.")}>
               <Check className="h-3.5 w-3.5" />공용 확정</button>
           )}
-          <button aria-label="수정" className="rounded-md p-1.5 text-zinc-400 hover:bg-ink-800 hover:text-zinc-100" title="수정" onClick={() => setEdit(true)}><Pencil className="h-4 w-4" /></button>
-          <button aria-label={r.status === "approved" ? "적용 중지(보관)" : "보류(보관)"} className="rounded-md p-1.5 text-zinc-400 hover:bg-ink-800 hover:text-rose-300" title={r.status === "approved" ? "적용 중지(보관)" : "보류(보관)"}
+          <button aria-label="수정" className="rounded-md p-1.5 text-fg-muted hover:bg-surface-subtle hover:text-fg-strong" title="수정" onClick={() => setEdit(true)}><Pencil className="h-4 w-4" /></button>
+          <button aria-label={r.status === "approved" ? "적용 중지(보관)" : "보류(보관)"} className="rounded-md p-1.5 text-fg-muted hover:bg-surface-subtle hover:text-danger" title={r.status === "approved" ? "적용 중지(보관)" : "보류(보관)"}
             onClick={() => act(() => api.rejectRule(r.rule_id), r.status === "approved" ? "적용을 멈추고 보관했습니다." : "보류(보관)했습니다.")}><X className="h-4 w-4" /></button>
-          <button aria-label="삭제" className="rounded-md p-1.5 text-zinc-400 hover:bg-ink-800 hover:text-rose-300" title="삭제"
+          <button aria-label="삭제" className="rounded-md p-1.5 text-fg-muted hover:bg-surface-subtle hover:text-danger" title="삭제"
             onClick={() => { if (window.confirm("이 기준을 완전히 삭제할까요?")) act(() => api.deleteRule(r.rule_id), "삭제했습니다."); }}><Trash2 className="h-4 w-4" /></button>
         </div>
       )}
@@ -81,7 +81,7 @@ export default function DesignRules({ tick, projects, toast }: { tick: number; p
   };
 
   return (
-    <div className="border border-line bg-ink-900">
+    <div className="border border-line bg-surface">
       <SectionHead title={`팀 공용 설계·검토 기준 (${approved.length})`}
         desc="확정 기준은 AI 분석 · 기술 검토에 자동 반영"
         right={<div className="flex flex-wrap gap-1">

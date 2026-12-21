@@ -40,20 +40,20 @@ export default function MobileBottomSheet({ open, onClose, title, kicker, childr
   return (
     <Root open={open} onOpenChange={(o) => { if (!o) onClose(); }} noBodyStyles repositionInputs={!snap && !keyboardDock} {...(snapProps as object)}>
       <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-[3px]" />
+        <Drawer.Overlay className="fixed inset-0 z-[70] bg-scrim/65 backdrop-blur-[3px]" />
         <Drawer.Content aria-describedby={undefined} style={dockStyle}
-          className={`fixed inset-x-0 bottom-0 z-[71] flex flex-col rounded-t-[22px] border-t border-white/[0.12] bg-[#0F1117] shadow-[0_-14px_40px_rgba(0,0,0,0.6)] outline-none transition-[bottom] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+          className={`fixed inset-x-0 bottom-0 z-[71] flex flex-col rounded-t-[22px] border-t border-line-strong bg-surface shadow-[0_-14px_40px_rgba(0,0,0,0.6)] outline-none transition-[bottom] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] ${
             snap ? "h-full" : "max-h-[92dvh]"}`}>
           <div aria-hidden className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent" />
           <div className="flex shrink-0 justify-center pb-1 pt-2.5">
-            <Drawer.Handle className="!h-1 !w-11 !rounded-full !bg-zinc-600/80" />
+            <Drawer.Handle className="!h-1 !w-11 !rounded-full !bg-line-control/80" />
           </div>
-          <div className="flex min-h-[3.1rem] shrink-0 items-center gap-2 border-b border-white/[0.08] py-1.5 pl-4 pr-1.5">
+          <div className="flex min-h-[3.1rem] shrink-0 items-center gap-2 border-b border-line py-1.5 pl-4 pr-1.5">
             <div className="min-w-0 flex-1">
-              {kicker && <div className="text-meta font-medium text-zinc-400">{kicker}</div>}
-              <Drawer.Title className="line-clamp-2 break-keep text-[1rem] font-semibold leading-snug text-zinc-50">{title}</Drawer.Title>
+              {kicker && <div className="text-meta font-medium text-fg-muted">{kicker}</div>}
+              <Drawer.Title className="line-clamp-2 break-keep text-[1rem] font-semibold leading-snug text-fg-strong">{title}</Drawer.Title>
             </div>
-            <button className="touch-icon rounded-full text-zinc-400 active:bg-white/[0.08]" onClick={onClose} aria-label="닫기"><X className="h-5 w-5" /></button>
+            <button className="touch-icon rounded-full text-fg-muted active:bg-overlay/[0.08]" onClick={onClose} aria-label="닫기"><X className="h-5 w-5" /></button>
           </div>
           {/* snap 모드: 보이는 높이(55% 또는 92%)만큼만 스크롤 영역을 잡아 절반 상태에서도 끝까지 스크롤 */}
           <div className="sheet-scroll min-h-0 flex-1 overflow-y-auto"
@@ -62,7 +62,7 @@ export default function MobileBottomSheet({ open, onClose, title, kicker, childr
             {!footer && <div className="pb-safe" />}
           </div>
           {footer && (
-            <div className="shrink-0 border-t border-white/[0.08] px-4 pt-3"
+            <div className="shrink-0 border-t border-line px-4 pt-3"
               style={{ paddingBottom: keyboardDock && keyboardHeight > 0 ? "0.75rem" : "calc(0.75rem + var(--safe-bottom))" }}>
               {footer}
             </div>
@@ -103,7 +103,7 @@ export function MemoSheet({ open, onClose, title, kicker, placeholder, submitLab
       </div>}>
       <div className="space-y-3 px-4 py-3">
         {extra}
-        <textarea ref={areaRef} className="input min-h-[104px] rounded-xl bg-[#090B0F] p-3 text-[16px] leading-relaxed"
+        <textarea ref={areaRef} className="input min-h-[104px] rounded-xl bg-canvas p-3 text-[16px] leading-relaxed"
           autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} />
       </div>
     </MobileBottomSheet>

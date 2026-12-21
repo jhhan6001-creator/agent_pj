@@ -37,10 +37,10 @@ export function addDays(base: string, n: number): string {
 function SectionHeading({ title, count, action }: { title: string; count: number; action?: ReactNode }) {
   return (
     <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
-      <h2 className="text-[0.84rem] font-bold tracking-tight text-zinc-200">{title}</h2>
+      <h2 className="text-[0.84rem] font-bold tracking-tight text-fg">{title}</h2>
       <span className="flex items-center gap-2">
         {action}
-        <span className="mono rounded-full bg-white/[0.06] px-2 py-0.5 text-meta text-zinc-400">{count}</span>
+        <span className="mono rounded-full bg-overlay/[0.06] px-2 py-0.5 text-meta text-fg-muted">{count}</span>
       </span>
     </div>
   );
@@ -148,7 +148,7 @@ export default function MobileStatusHome({
         <MobileBottomSheet open={!!postpone} onClose={() => setPostpone(null)}
           title={postpone?.kind === "bn" ? `연기 · ${postpone.b.title}` : postpone ? `일정 연기 · ${postpone.m.title}` : "연기"}>
           <div className="space-y-3 px-4 py-4">
-            <div className="text-sm text-zinc-400">
+            <div className="text-sm text-fg-muted">
               {postpone?.kind === "bn" ? `현재 해소 예정일: ${postpone.b.expected_resolve_date || "미정"}` : postpone ? `현재 날짜: ${postpone.m.due_date}` : ""}
             </div>
             <div className="grid grid-cols-2 gap-2.5">
@@ -212,17 +212,17 @@ export default function MobileStatusHome({
         kicker={
           <>
             {p.track_name && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2 py-0.5 text-meta text-zinc-300">
+              <span className="inline-flex items-center gap-1 rounded-md bg-overlay/[0.06] px-2 py-0.5 text-meta text-fg-secondary">
                 <TrackIcon type={p.track_type} name={p.track_name} size={14} className="" />
                 <span className="truncate max-w-[10rem]">{p.track_name}</span>
               </span>
             )}
-            {p.project_code && <span className="mono text-meta text-zinc-500">{p.project_code}</span>}
+            {p.project_code && <span className="mono text-meta text-fg-subtle">{p.project_code}</span>}
           </>
         }
         statusBadge={
           <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-meta font-semibold ${
-            p.busy ? "bg-brand/20 text-brand-ink" : "bg-white/[0.06] " + sig.text
+            p.busy ? "bg-brand/20 text-accent" : "bg-overlay/[0.06] " + sig.text
           }`}>
             {p.busy ? <EngineGlyph size={13} /> : <StatusMark shape={sig.shape} className={sig.mark} />}
             {p.busy ? "실행 중" : sig.label}
@@ -233,7 +233,7 @@ export default function MobileStatusHome({
         onPress={() => onOpen(p.project_id)}
         expandableDetail={
           previewLines.length > 0 ? (
-            <div className="space-y-1.5 text-xs leading-relaxed text-zinc-300">
+            <div className="space-y-1.5 text-xs leading-relaxed text-fg-secondary">
               {previewLines.map((line, idx) => (
                 <p key={idx} className="break-keep">{line}</p>
               ))}
@@ -252,16 +252,16 @@ export default function MobileStatusHome({
       <PullToRefresh onRefresh={async () => { await refresh(); loadMs(); }}>
         <div className="space-y-5 px-3.5 pb-4 pt-3">
           <button type="button" onClick={() => onView?.("urgent")}
-            className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl border border-white/[0.08] bg-ink-850 px-4 text-left active:scale-[0.98]">
-            <Zap className="h-4 w-4 shrink-0 text-amber-300" />
-            <span className="min-w-0 flex-1 text-sm font-semibold text-zinc-100">긴급 · 단기업무</span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
+            className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-left active:scale-[0.98]">
+            <Zap className="h-4 w-4 shrink-0 text-warn" />
+            <span className="min-w-0 flex-1 text-sm font-semibold text-fg-strong">긴급 · 단기업무</span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-fg-subtle" />
           </button>
 
           <section>
             <SectionHeading title="진행 중인 과제" count={active.length} />
             {active.length === 0 ? (
-              <div className="rounded-2xl border border-white/[0.07] bg-ink-850 px-4 py-5 text-sm text-zinc-400">
+              <div className="rounded-2xl border border-line bg-surface px-4 py-5 text-sm text-fg-muted">
                 진행 중인 과제가 없습니다. 아이디어방에서 개요서가 정리되면 정식 과제로 발의하세요.
               </div>
             ) : (
@@ -279,7 +279,7 @@ export default function MobileStatusHome({
                     title={p.project_name}
                     kicker={
                       <>
-                        <StatusMark shape="idle" className="text-zinc-400" />
+                        <StatusMark shape="idle" className="text-fg-muted" />
                         <span>{p.has_brief ? `추천 ${p.track_name || "트랙 검토"}` : "자유 논의 중"}</span>
                       </>
                     }
@@ -300,42 +300,42 @@ export default function MobileStatusHome({
     <PullToRefresh onRefresh={async () => { await refresh(); loadMs(); loadBriefing(); }}>
       <div className="space-y-5 px-3.5 pb-4 pt-3">
         {/* 요약 카드 · 3지표 + 오늘 먼저 챙길 일 */}
-        <section className="relative overflow-hidden rounded-2xl border border-white/[0.1] bg-ink-850 p-4">
+        <section className="relative overflow-hidden rounded-2xl border border-line bg-surface p-4">
           <div className="space-y-3.5">
             <div className="min-w-0">
-              <p className="text-meta font-semibold uppercase tracking-wider text-brand-ink">{briefing?.date || "오늘"}</p>
-              <h1 className="mt-0.5 break-keep text-[1.12rem] font-bold leading-snug text-zinc-50">
+              <p className="text-meta font-semibold uppercase tracking-wider text-accent">{briefing?.date || "오늘"}</p>
+              <h1 className="mt-0.5 break-keep text-[1.12rem] font-bold leading-snug text-fg-strong">
                 {greetingName}님, 오늘 현황
               </h1>
             </div>
 
             <div className="grid grid-cols-3 gap-2">
               <button type="button" onClick={() => onView?.("projects")}
-                className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5 text-left transition-transform active:scale-95">
-                <span className="block text-meta font-medium text-zinc-400">진행 과제</span>
-                <AnimatedNumber value={active.length} className="mt-0.5 block font-mono text-xl font-bold tabular-nums text-zinc-50" />
+                className="rounded-xl border border-line bg-overlay/[0.04] px-3 py-2.5 text-left transition-transform active:scale-95">
+                <span className="block text-meta font-medium text-fg-muted">진행 과제</span>
+                <AnimatedNumber value={active.length} className="mt-0.5 block font-mono text-xl font-bold tabular-nums text-fg-strong" />
               </button>
               <button type="button" onClick={() => setInspect(pendingShown.length ? "pending_actions" : "bottlenecks")}
                 className={`rounded-xl border px-3 py-2.5 text-left transition-transform active:scale-95 ${
-                  urgentCount > 0 ? "border-rose-500/35 bg-rose-500/10" : "border-white/[0.08] bg-white/[0.04]"
+                  urgentCount > 0 ? "border-danger-icon/35 bg-danger-led/10" : "border-line bg-overlay/[0.04]"
                 }`}>
-                <span className="block text-meta font-medium text-zinc-400">승인·병목</span>
+                <span className="block text-meta font-medium text-fg-muted">승인·병목</span>
                 <AnimatedNumber value={urgentCount} className={`mt-0.5 block font-mono text-xl font-bold tabular-nums ${
-                  urgentCount > 0 ? "text-rose-300" : "text-zinc-50"
+                  urgentCount > 0 ? "text-danger" : "text-fg-strong"
                 }`} />
               </button>
               <button type="button" onClick={() => onView?.("projects")}
-                className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2.5 text-left transition-transform active:scale-95">
-                <span className="block text-meta font-medium text-zinc-400">아이디어</span>
-                <AnimatedNumber value={ideas.length} className="mt-0.5 block font-mono text-xl font-bold tabular-nums text-zinc-50" />
+                className="rounded-xl border border-line bg-overlay/[0.04] px-3 py-2.5 text-left transition-transform active:scale-95">
+                <span className="block text-meta font-medium text-fg-muted">아이디어</span>
+                <AnimatedNumber value={ideas.length} className="mt-0.5 block font-mono text-xl font-bold tabular-nums text-fg-strong" />
               </button>
             </div>
 
             {topActions.length > 0 && (
-              <div className="space-y-1.5 rounded-xl border border-white/[0.07] bg-black/30 px-3 py-2.5">
-                <div className="text-meta font-semibold text-zinc-400">오늘 먼저 챙길 일</div>
+              <div className="space-y-1.5 rounded-xl border border-line bg-scrim/30 px-3 py-2.5">
+                <div className="text-meta font-semibold text-fg-muted">오늘 먼저 챙길 일</div>
                 {topActions.map((act, i) => (
-                  <div key={`${act.ref_id}-${i}`} className="flex items-start gap-2 text-xs leading-snug text-zinc-200">
+                  <div key={`${act.ref_id}-${i}`} className="flex items-start gap-2 text-xs leading-snug text-fg">
                     <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
                     <span className="line-clamp-2 break-keep">{act.label}</span>
                   </div>
@@ -350,21 +350,21 @@ export default function MobileStatusHome({
 
         {/* AI 진행 단계: 접수 → 내 기기 대기 · 실행 승인 → 실행 중 (실행 중인 것이 있을 때만) */}
         {runIds.length > 0 && (
-          <section className="relative overflow-hidden rounded-2xl border border-brand/35 bg-ink-850">
+          <section className="relative overflow-hidden rounded-2xl border border-accent-line/35 bg-surface">
             <BorderBeam durationSec={4.5} colorFrom="#01B2BA" colorTo="#38BDF8" />
-            <div className="flex items-center gap-2 px-4 pt-3 text-sm font-bold text-brand-ink">
+            <div className="flex items-center gap-2 px-4 pt-3 text-sm font-bold text-accent">
               <EngineGlyph size={18} />
               <span>AI 작업 {runIds.length}건 진행 중</span>
             </div>
             <div className="mt-1.5">
               {runIds.slice(0, 4).map((pid) => (
                 <button key={pid} type="button" onClick={() => onOpen(pid)}
-                  className="flex min-h-[48px] w-full items-center gap-3 border-t border-white/[0.06] px-4 py-2 text-left active:bg-white/[0.04]">
+                  className="flex min-h-[48px] w-full items-center gap-3 border-t border-line px-4 py-2 text-left active:bg-overlay/[0.04]">
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-zinc-100">{nameOf(pid)}</span>
-                    <span className="block truncate text-xs text-zinc-400">{stageOf(pid) || "AI가 처리 중"}</span>
+                    <span className="block truncate text-sm font-semibold text-fg-strong">{nameOf(pid)}</span>
+                    <span className="block truncate text-xs text-fg-muted">{stageOf(pid) || "AI가 처리 중"}</span>
                   </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-fg-subtle" />
                 </button>
               ))}
             </div>
@@ -389,7 +389,7 @@ export default function MobileStatusHome({
                         <>
                           <StatusMark
                             shape={a.kind === "gate" ? "stop" : "warn"}
-                            className={a.kind === "gate" ? "text-danger" : "text-amber-400"}
+                            className={a.kind === "gate" ? "text-danger" : "text-warn"}
                           />
                           <span>{a.label}</span>
                         </>
@@ -408,7 +408,7 @@ export default function MobileStatusHome({
             <section>
               <SectionHeading title="병목 · 지연" count={bnItems.length} />
               {bnItems.length === 0 ? (
-                <div className="rounded-2xl border border-white/[0.07] bg-ink-850 px-4 py-4 text-sm text-zinc-400">
+                <div className="rounded-2xl border border-line bg-surface px-4 py-4 text-sm text-fg-muted">
                   지금 걸려 있는 병목·지연이 없습니다.
                 </div>
               ) : (
@@ -431,7 +431,7 @@ export default function MobileStatusHome({
                         }
                         statusBadge={
                           <span className={`mono rounded-full px-2 py-0.5 text-xs font-semibold ${
-                            b.alert === "red" ? "bg-rose-500/20 text-rose-300" : "bg-amber-500/20 text-amber-300"
+                            b.alert === "red" ? "bg-danger-led/20 text-danger" : "bg-warn-led/20 text-warn"
                           }`}>
                             {b.d_label}
                           </span>
@@ -457,7 +457,7 @@ export default function MobileStatusHome({
             <section>
               <SectionHeading title="다가오는 마일스톤" count={msItems.length} />
               {msItems.length === 0 ? (
-                <div className="rounded-2xl border border-white/[0.07] bg-ink-850 px-4 py-4 text-sm text-zinc-400">
+                <div className="rounded-2xl border border-line bg-surface px-4 py-4 text-sm text-fg-muted">
                   예정된 마일스톤이 없습니다.
                 </div>
               ) : (
@@ -478,7 +478,7 @@ export default function MobileStatusHome({
                           statusBadge={
                             dd && (
                               <span className={`mono rounded-full px-2 py-0.5 text-xs font-semibold ${
-                                dd.n < 0 ? "bg-rose-500/20 text-rose-300" : dd.n <= 3 ? "bg-amber-500/20 text-amber-300" : "bg-white/[0.06] text-zinc-300"
+                                dd.n < 0 ? "bg-danger-led/20 text-danger" : dd.n <= 3 ? "bg-warn-led/20 text-warn" : "bg-overlay/[0.06] text-fg-secondary"
                               }`}>
                                 {dd.label}
                               </span>
@@ -498,14 +498,14 @@ export default function MobileStatusHome({
         <section>
           <SectionHeading title="내 과제" count={active.length} />
           {active.length === 0 ? (
-            <div className="rounded-2xl border border-white/[0.07] bg-ink-850 px-4 py-5 text-sm text-zinc-400">
+            <div className="rounded-2xl border border-line bg-surface px-4 py-5 text-sm text-fg-muted">
               진행 중인 과제가 없습니다.
             </div>
           ) : (
             <div className="space-y-3">{myTop.map(projectCard)}</div>
           )}
           <button type="button" onClick={() => onView?.("projects")}
-            className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-1 rounded-xl border border-white/[0.08] text-sm font-semibold text-zinc-200 active:bg-white/[0.04]">
+            className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-1 rounded-xl border border-line text-sm font-semibold text-fg active:bg-overlay/[0.04]">
             과제 전체 보기 <ChevronRight className="h-4 w-4" />
           </button>
         </section>

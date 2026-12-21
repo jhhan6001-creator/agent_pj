@@ -9,12 +9,12 @@ import { api, fmtAgo, type CollabAction, type CollabRequest } from "../api/clien
 type Tone = "info" | "ok" | "err";
 
 const STATUS_TONE: Record<string, string> = {
-  pending: "border-brand/40 bg-brand/15 text-brand-ink",
-  discussing: "border-amber-500/40 bg-amber-500/15 text-amber-200",
-  accepted: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
-  declined: "border-rose-500/40 bg-rose-500/15 text-rose-300",
-  cancelled: "border-white/15 bg-white/[0.04] text-zinc-400",
-  done: "border-emerald-500/30 bg-emerald-500/10 text-emerald-200",
+  pending: "border-accent-line/40 bg-brand/15 text-accent",
+  discussing: "border-warn-icon/40 bg-warn-led/15 text-warn",
+  accepted: "border-ok-icon/40 bg-ok-led/15 text-ok",
+  declined: "border-danger-icon/40 bg-danger-led/15 text-danger",
+  cancelled: "border-line-strong bg-overlay/[0.04] text-fg-muted",
+  done: "border-ok-icon/30 bg-ok-led/10 text-ok",
 };
 export const COLLAB_ACTION_LABEL: Record<string, string> = {
   request: "요청", accept: "수락", propose: "조율 제안", discuss: "조율 제안", decline: "어려움", agree: "조율안 동의",
@@ -83,38 +83,38 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
   };
 
   return (
-    <li data-hl={`collab-${c.id}`} className={`space-y-1.5 rounded-xl border px-3.5 py-2.5 text-sm ${myTurn ? "border-brand/45 bg-brand/[0.04]" : "border-line bg-ink-850"}`}>
+    <li data-hl={`collab-${c.id}`} className={`space-y-1.5 rounded-xl border px-3.5 py-2.5 text-sm ${myTurn ? "border-accent-line/45 bg-brand/[0.04]" : "border-line bg-surface"}`}>
       <div className="flex flex-wrap items-center gap-2">
         <span className={`rounded-full border px-2 py-0.5 text-meta font-semibold ${STATUS_TONE[c.status] ?? STATUS_TONE.pending}`}>{c.status_label}</span>
         {showProject && (onOpenProject
-          ? <button type="button" className="text-xs text-zinc-400 hover:text-zinc-100 hover:underline" onClick={onOpenProject}>{c.project_name}</button>
-          : <span className="text-xs text-zinc-400">{c.project_name}</span>)}
-        <span className="text-xs text-zinc-400">{c.requester_name} → <b className="font-semibold text-zinc-200">@{c.assignee_name}</b></span>
-        {c.due_date && <span className="ml-auto font-mono text-xs text-zinc-300">기한 {c.due_date}</span>}
+          ? <button type="button" className="text-xs text-fg-muted hover:text-fg-strong hover:underline" onClick={onOpenProject}>{c.project_name}</button>
+          : <span className="text-xs text-fg-muted">{c.project_name}</span>)}
+        <span className="text-xs text-fg-muted">{c.requester_name} → <b className="font-semibold text-fg">@{c.assignee_name}</b></span>
+        {c.due_date && <span className="ml-auto font-mono text-xs text-fg-secondary">기한 {c.due_date}</span>}
       </div>
-      <p className="break-keep font-semibold text-zinc-100">{c.title}</p>
-      {c.description && <p className="break-keep text-xs text-zinc-400">{c.description}</p>}
+      <p className="break-keep font-semibold text-fg-strong">{c.title}</p>
+      {c.description && <p className="break-keep text-xs text-fg-muted">{c.description}</p>}
       {waitingName && ["pending", "discussing"].includes(c.status) && (
-        <p className={`text-xs ${myTurn ? "font-semibold text-brand-ink" : "text-zinc-400"}`}>
+        <p className={`text-xs ${myTurn ? "font-semibold text-accent" : "text-fg-muted"}`}>
           {myTurn ? "내 차례입니다 — 아래에서 답해 주세요." : `${waitingName}님의 답을 기다리는 중`}
           {c.status === "discussing" && lastProposal ? ` · 조율 제안 기한 ${lastProposal.proposed_due_date}` : ""}
         </p>
       )}
       {c.responses.length > 1 && (
-        <ol className="space-y-0.5 border-t border-white/[0.06] pt-1.5 text-xs text-zinc-400">
+        <ol className="space-y-0.5 border-t border-line pt-1.5 text-xs text-fg-muted">
           {c.responses.slice(-4).map((r) => (
             <li key={r.id} className="break-keep">
-              <span className="text-zinc-300">{r.actor_name}</span> · {COLLAB_ACTION_LABEL[r.action] ?? r.action}
+              <span className="text-fg-secondary">{r.actor_name}</span> · {COLLAB_ACTION_LABEL[r.action] ?? r.action}
               {r.proposed_due_date ? ` · 기한 ${r.proposed_due_date}` : ""}{r.note ? ` — ${r.note}` : ""}
-              <span className="ml-1 text-zinc-500">{fmtAgo(r.created_at)}</span>
+              <span className="ml-1 text-fg-subtle">{fmtAgo(r.created_at)}</span>
             </li>
           ))}
         </ol>
       )}
 
       {form ? (
-        <div className="space-y-1.5 rounded-lg border border-white/[0.08] bg-ink-900/60 p-2.5">
-          <div className="text-xs font-medium text-zinc-300">{FORM_META[form].title}</div>
+        <div className="space-y-1.5 rounded-lg border border-line bg-surface/60 p-2.5">
+          <div className="text-xs font-medium text-fg-secondary">{FORM_META[form].title}</div>
           <div className="flex flex-wrap gap-1.5">
             {FORM_META[form].date && (
               <input type="date" className="input h-9 w-40 text-xs" value={date} onChange={(e) => setDate(e.target.value)} aria-label="제안 기한" />
@@ -137,7 +137,7 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
                 onClick={() => respond("accept", { note: "수락합니다." }, "수락했습니다. 내 일정과 할 일에 올렸습니다.")}>
                 <Check className="h-3.5 w-3.5" />수락 (일정 · 할 일 등록)</button>
               <button type="button" className="btn-ghost py-1 text-xs" onClick={() => { setForm("propose"); setDate(c.due_date || ""); }}>기한 · 방식 조율</button>
-              <button type="button" className="btn-ghost py-1 text-xs text-rose-300" onClick={() => setForm("decline")}>어려움</button>
+              <button type="button" className="btn-ghost py-1 text-xs text-danger" onClick={() => setForm("decline")}>어려움</button>
             </>
           )}
           {isAssignee && c.status === "accepted" && (
@@ -157,7 +157,7 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
             </>
           )}
           {isRequesterSide && !isAssignee && ["pending", "discussing", "accepted"].includes(c.status) && (
-            <button type="button" className="btn-ghost py-1 text-xs text-zinc-400" disabled={busy}
+            <button type="button" className="btn-ghost py-1 text-xs text-fg-muted" disabled={busy}
               onClick={() => { if (window.confirm(`「${c.title}」 협조 요청을 취소할까요? 일정에 올라간 항목도 내려갑니다.`)) respond("cancel", {}, "협조 요청을 취소했습니다."); }}>
               요청 취소</button>
           )}

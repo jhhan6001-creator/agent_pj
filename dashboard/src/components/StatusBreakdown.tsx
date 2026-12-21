@@ -28,10 +28,10 @@ export default function StatusBreakdown({ rows, total, loaded, filter, onFilter 
           return (
             <li key={r.key} style={{ height: ROW }} className="flex items-center">
               <button aria-pressed={on} data-status={r.key} onClick={(e) => onFilter(on ? "" : r.key, e.currentTarget)}
-                className={`pick flex min-h-[2.25rem] w-full items-center gap-2 rounded-md px-2 text-left text-sm ${on ? "bg-ink-800 text-fg-strong" : "text-zinc-300 hover:bg-ink-850"}`}>
+                className={`pick flex min-h-[2.25rem] w-full items-center gap-2 rounded-md px-2 text-left text-sm ${on ? "bg-surface-subtle text-fg-strong" : "text-fg-secondary hover:bg-surface"}`}>
                 <StatusMark shape={r.shape} className={r.mark} />
                 <span className="min-w-0 flex-1 truncate">{r.label}</span>
-                {on && <Check aria-hidden className="h-3.5 w-3.5 shrink-0 text-brand" />}
+                {on && <Check aria-hidden className="h-3.5 w-3.5 shrink-0 text-accent-icon" />}
                 <span className="sr-only">{loaded ? `${r.count}건` : "불러오는 중"}{on ? ", 거르는 중" : ""}</span>
               </button>
             </li>

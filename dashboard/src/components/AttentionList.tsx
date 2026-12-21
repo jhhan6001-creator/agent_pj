@@ -15,25 +15,25 @@ export default function AttentionList({ items, loaded, criteria, onOpen, onBottl
     <section className="panel overflow-hidden" aria-labelledby="attn-h">
       <div className="sec-h">
         <h2 id="attn-h" className="t-section">지금 확인할 항목</h2>
-        {loaded && <span className="chip num font-normal">{items.length}건{danger ? <span className="text-rose-300"> · 긴급 {danger}건</span> : ""}</span>}
+        {loaded && <span className="chip num font-normal">{items.length}건{danger ? <span className="text-danger"> · 긴급 {danger}건</span> : ""}</span>}
       </div>
       <p className="sec-d">{criteria}</p>
       {!loaded ? (
         <p className="px-5 py-5 text-sm text-fg-muted" role="status">확인할 항목을 불러오는 중입니다.</p>
       ) : items.length === 0 ? (
-        <p className="flex items-center gap-2 px-5 py-5 text-sm text-zinc-300">
+        <p className="flex items-center gap-2 px-5 py-5 text-sm text-fg-secondary">
           <StatusMark shape="ok" className="text-ok" />지금 확인할 항목이 없습니다. 아래 진행 현황에서 과제별 상태를 볼 수 있습니다.
         </p>
       ) : (
-        <ul className="divide-y divide-white/[0.06]">
+        <ul className="divide-y divide-line">
           {items.map((it) => (
             <li key={it.key} className="hover-row grid grid-cols-[8.5rem_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 px-5 py-3.5 max-md:grid-cols-[minmax(0,1fr)_auto]">
-              <span className={`inline-flex items-center gap-2 pt-0.5 text-sm font-medium ${it.severity === "danger" ? "text-rose-300" : "text-amber-300"}`}>
+              <span className={`inline-flex items-center gap-2 pt-0.5 text-sm font-medium ${it.severity === "danger" ? "text-danger" : "text-warn"}`}>
                 <StatusMark shape={it.shape} className={it.severity === "danger" ? "text-danger" : "text-warn"} />{it.kind}
               </span>
               <div className="min-w-0 max-md:col-span-2 max-md:row-start-2">
                 <div className="text-sm font-medium text-fg-strong">{it.project_name || "과제 미지정"}</div>
-                <p className="mt-0.5 text-sm leading-relaxed text-zinc-300">{it.reason}</p>
+                <p className="mt-0.5 text-sm leading-relaxed text-fg-secondary">{it.reason}</p>
               </div>
               <div className="flex items-center gap-3 max-md:col-start-2 max-md:row-start-1">
                 {it.at && <time className="num whitespace-nowrap text-xs text-fg-muted" dateTime={it.at}>{fmtAgo(it.at)}</time>}

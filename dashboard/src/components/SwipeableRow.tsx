@@ -14,9 +14,9 @@ export const startsAtEdge = (x: number, width: number = typeof window === "undef
 
 export interface SwipeAction { label: string; tone?: "ok" | "warn" | "info"; run: () => void }
 const TONE: Record<string, string> = {
-  ok: "bg-gradient-to-r from-brand to-[#2DD4BF] text-[#021314]",
+  ok: "bg-gradient-to-r from-brand to-[#2DD4BF] text-fg-on-accent",
   warn: "bg-gradient-to-l from-amber-500 to-amber-400 text-[#1A1003]",
-  info: "bg-gradient-to-r from-emerald-500 to-teal-400 text-[#041416]",
+  info: "bg-gradient-to-r from-emerald-500 to-teal-400 text-fg-on-accent",
 };
 
 /** 가로 이동량 → 표시 위치 (임계값 이후는 저항감) — 순수 함수 */
@@ -179,10 +179,10 @@ export function UndoProvider({ children, onError, onDone }: {
             const leftMs = Math.max(0, it.until - Date.now());
             const pct = Math.max(0, Math.min(100, (leftMs / UNDO_MS) * 100));
             return (
-              <div key={it.key} className="relative flex min-h-[50px] items-center gap-3 overflow-hidden rounded-2xl border border-brand/40 bg-[#11151E]/95 pl-4 pr-2 text-sm text-zinc-100 shadow-2xl backdrop-blur-xl">
+              <div key={it.key} className="relative flex min-h-[50px] items-center gap-3 overflow-hidden rounded-2xl border border-accent-line/40 bg-surface/95 pl-4 pr-2 text-sm text-fg-strong shadow-2xl backdrop-blur-xl">
                 <span className="min-w-0 flex-1 truncate font-medium">{it.label}</span>
-                <span className="mono shrink-0 text-xs text-zinc-400">{Math.ceil(leftMs / 1000)}s</span>
-                <button className="touch shrink-0 rounded-xl bg-white/[0.1] px-3 py-1.5 text-xs font-bold text-brand-ink active:scale-95" onClick={() => undo(it.key)}>
+                <span className="mono shrink-0 text-xs text-fg-muted">{Math.ceil(leftMs / 1000)}s</span>
+                <button className="touch shrink-0 rounded-xl bg-overlay/[0.1] px-3 py-1.5 text-xs font-bold text-accent active:scale-95" onClick={() => undo(it.key)}>
                   실행 취소
                 </button>
                 <span aria-hidden className="absolute inset-x-0 bottom-0 h-[2px] bg-brand/75 transition-[width] duration-200" style={{ width: `${pct}%` }} />

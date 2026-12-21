@@ -7,11 +7,11 @@ export type ProjStatus = "gate" | "review" | "stopped" | "running" | "ok";
 
 /** 화면 표시 순서 = 주의가 필요한 순서 */
 export const PROJ_STATUS: { key: ProjStatus; label: string; shape: MarkShape; text: string; mark: string; color: string }[] = [
-  { key: "gate", label: "팀장 승인 대기", shape: "stop", text: "text-rose-300/90", mark: "text-danger", color: "var(--chart-danger)" },
-  { key: "stopped", label: "실행 멈춤", shape: "stop", text: "text-rose-300/90", mark: "text-danger", color: "var(--chart-danger)" },
-  { key: "review", label: "보완 필요", shape: "warn", text: "text-amber-300/90", mark: "text-warn", color: "var(--chart-warn)" },
-  { key: "running", label: "엔진 실행 중", shape: "run", text: "text-[#5FD4DA]", mark: "text-run", color: "var(--chart-run)" },
-  { key: "ok", label: "정상", shape: "ok", text: "text-zinc-300", mark: "text-ok", color: "var(--chart-ok)" },
+  { key: "gate", label: "팀장 승인 대기", shape: "stop", text: "text-danger/90", mark: "text-danger", color: "var(--chart-danger)" },
+  { key: "stopped", label: "실행 멈춤", shape: "stop", text: "text-danger/90", mark: "text-danger", color: "var(--chart-danger)" },
+  { key: "review", label: "보완 필요", shape: "warn", text: "text-warn/90", mark: "text-warn", color: "var(--chart-warn)" },
+  { key: "running", label: "엔진 실행 중", shape: "run", text: "text-accent", mark: "text-run", color: "var(--chart-run)" },
+  { key: "ok", label: "정상", shape: "ok", text: "text-fg-secondary", mark: "text-ok", color: "var(--chart-ok)" },
 ];
 export const statusMeta = (k: ProjStatus) => PROJ_STATUS.find((s) => s.key === k)!;
 

@@ -23,7 +23,7 @@ export default function SegmentedTrackBar({ segments, pct, note, compact = false
   /** 1.23.0: 모바일 과제 머리처럼 남는 폭을 모두 쓰는 경우 */
   fluid?: boolean;
 }) {
-  if (!segments.length) return <span className="mono text-zinc-400">-</span>;
+  if (!segments.length) return <span className="mono text-fg-muted">-</span>;
   return (
     <div className={`flex min-w-0 items-center gap-3 ${fluid ? "w-full" : ""}`}>
       <div className={`seg-wrap flex gap-[2px] ${fluid ? "min-w-0 flex-1" : compact ? "w-24" : "w-36"}`} role="img"
@@ -33,8 +33,8 @@ export default function SegmentedTrackBar({ segments, pct, note, compact = false
             className={`seg-cell h-2 flex-1 ${TONE[s.status] ?? TONE.todo}`} />
         ))}
       </div>
-      {pct !== undefined && <span className="mono w-9 text-right text-zinc-300"><AnimatedNumber value={pct} />%</span>}
-      {note && <span className="truncate text-xs text-zinc-400">{note}</span>}
+      {pct !== undefined && <span className="mono w-9 text-right text-fg-secondary"><AnimatedNumber value={pct} />%</span>}
+      {note && <span className="truncate text-xs text-fg-muted">{note}</span>}
     </div>
   );
 }

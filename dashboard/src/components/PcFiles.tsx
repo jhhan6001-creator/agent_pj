@@ -11,7 +11,7 @@ export function PcFiles({pid,files}: {pid:string;files: FileInfo[]}) {
   if (!available.length) return null;
   return <details className="rounded-xl border border-line p-4 text-sm">
     <summary className="cursor-pointer font-semibold">내 PC에서 열기 · 수정본 비교</summary>
-    <p className="my-3 text-zinc-400">연결한 PC에서 열고 저장하세요. Connect에서 업로드를 승인하면 원본을 보존한 채 수정본이 추가됩니다.</p>
+    <p className="my-3 text-fg-muted">연결한 PC에서 열고 저장하세요. Connect에서 업로드를 승인하면 원본을 보존한 채 수정본이 추가됩니다.</p>
     {available.map(f=><div key={f.pc_file_id} className="flex items-center justify-between gap-2 py-1">
       <span className="truncate">{f.name}</span>
       <button className="shrink-0 text-sky-300" onClick={()=>api.openOnPc(pid,f.pc_file_id!).then(r=>setNotice(r.hostname+"에 열기를 요청했습니다.")).catch(fail)}>PC에서 열기</button>
@@ -22,7 +22,7 @@ export function PcFiles({pid,files}: {pid:string;files: FileInfo[]}) {
     {rows?.map(r=><div key={r.revision} className="border-t border-line py-2">
       <a className="underline" href={`/api/projects/${encodeURIComponent(pid)}/files/revisions/${r.revision}/download`}>{r.name} · {r.revision.slice(0,8)}</a>
       <span> ({r.diff.bytes_delta>0?"+":""}{r.diff.bytes_delta} B)</span>
-      {r.diff.conflict && <p className="text-amber-300">원본이 변경돼 자동으로 반영할 수 없습니다.</p>}
+      {r.diff.conflict && <p className="text-warn">원본이 변경돼 자동으로 반영할 수 없습니다.</p>}
       {r.diff.changed_pages && <p>수정한 장 또는 시트 · {r.diff.changed_pages.join(", ")||"없음"}</p>}
       {r.diff.geometry && <p>
         외형 변화 {r.diff.geometry.bbox_delta_mm.map(n => n.toFixed(2)).join(" × ")} mm

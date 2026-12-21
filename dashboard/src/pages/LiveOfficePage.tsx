@@ -43,7 +43,7 @@ export default function LiveOfficePage({ execs, projects, tick, onOpen, toast }:
         ) : (
           <ul className="grid gap-2 md:grid-cols-2">
             {engine.map((e) => (
-              <li key={`e${e.project_id}`} className="ai-run-card flex items-center gap-3 rounded-xl border border-line bg-white/[0.02] px-3 py-2.5">
+              <li key={`e${e.project_id}`} className="ai-run-card flex items-center gap-3 rounded-xl border border-line bg-overlay/[0.02] px-3 py-2.5">
                 <EngineGlyph size={26} agentColor={e.color} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-semibold text-fg-strong">{e.name || nameOf(e.project_id)}</div>
@@ -57,11 +57,11 @@ export default function LiveOfficePage({ execs, projects, tick, onOpen, toast }:
               </li>
             ))}
             {live.map((p) => (
-              <li key={`p${p.job}`} className="ai-run-card flex items-center gap-3 rounded-xl border border-line bg-white/[0.02] px-3 py-2.5">
+              <li key={`p${p.job}`} className="ai-run-card flex items-center gap-3 rounded-xl border border-line bg-overlay/[0.02] px-3 py-2.5">
                 <PersonalGlyph size={26} state={p.state} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-semibold text-fg-strong">{p.project_id ? nameOf(p.project_id) : "내 AI 작업"}</div>
-                  <div className={`truncate text-xs ${p.state === "failed" ? "text-rose-300" : p.state === "approval" || p.state === "queued" ? "text-amber-300" : "text-fg-muted"}`}>
+                  <div className={`truncate text-xs ${p.state === "failed" ? "text-danger" : p.state === "approval" || p.state === "queued" ? "text-warn" : "text-fg-muted"}`}>
                     내 AI · {personalText(p)}
                   </div>
                 </div>

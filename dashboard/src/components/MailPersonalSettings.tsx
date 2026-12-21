@@ -105,31 +105,31 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
   return (
     <Card
       title="회사 메일(이카운트) 개인 설정 · 서명 · 주소록 사전 동기화"
-      icon={<Mail className="h-4 w-4 text-brand" />}
+      icon={<Mail className="h-4 w-4 text-accent-icon" />}
       right={
         account?.verified ? (
-          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-xs text-emerald-300">
+          <span className="inline-flex items-center gap-1 rounded-full border border-ok-icon/35 bg-ok-led/10 px-2.5 py-0.5 text-xs text-ok">
             <CheckCircle2 className="h-3.5 w-3.5" />이카운트 인증됨 ({account.mail_email})
           </span>
         ) : (
-          <span className="rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-0.5 text-xs text-amber-300">
+          <span className="rounded-full border border-warn-icon/35 bg-warn-led/10 px-2.5 py-0.5 text-xs text-warn">
             사전 연동 필요
           </span>
         )
       }
     >
       <div className="space-y-5 px-5 py-4 text-sm">
-        <p className="text-xs text-zinc-400">
+        <p className="text-xs text-fg-muted">
           여기서 회사 메일 계정·서명·주소록을 미리 동기화해 두면, 나중에 업무 중 AI 메일 초안이 필요할 때 별도 설정 없이 바로 작성·임시저장·확인 발송할 수 있습니다.
         </p>
 
         {/* 1. 이카운트 계정 사전 인증 */}
-        <div className="space-y-2.5 rounded-xl border border-line bg-ink-900/70 p-4">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
-            <Lock className="h-3.5 w-3.5 text-brand" />
+        <div className="space-y-2.5 rounded-xl border border-line bg-surface/70 p-4">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-fg">
+            <Lock className="h-3.5 w-3.5 text-accent-icon" />
             <span>1. 이카운트 계정 연결 (Fernet 암호화 보관 · 실제 IMAP/SMTP 로그인 검증)</span>
           </div>
-          <div className="text-meta text-zinc-400">
+          <div className="text-meta text-fg-muted">
             IMAP {account?.imap_host || "wmbox2.ecount.com"}:{account?.imap_port || 993} (SSL) · SMTP {account?.smtp_host || "wsmtp.ecount.com"}:{account?.smtp_port || 465} (SSL/587 TLS 자동 폴백)
           </div>
           <div className="grid gap-2 md:grid-cols-[1fr_1fr_auto]">
@@ -139,14 +139,14 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
               {busy === "auth" ? "실제 인증 중…" : "연결 검증 후 저장"}
             </button>
           </div>
-          {account?.last_error && !account.verified && <div className="text-xs text-rose-300">{account.last_error}</div>}
+          {account?.last_error && !account.verified && <div className="text-xs text-danger">{account.last_error}</div>}
         </div>
 
         {/* 2. 개인 메일 서명(Signature) */}
-        <div className="space-y-2.5 rounded-xl border border-line bg-ink-900/70 p-4">
+        <div className="space-y-2.5 rounded-xl border border-line bg-surface/70 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
-              <FileSignature className="h-3.5 w-3.5 text-brand" />
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-fg">
+              <FileSignature className="h-3.5 w-3.5 text-accent-icon" />
               <span>2. 개인 메일 서명 (AI 초안 하단에 자동 삽입)</span>
             </div>
             <button type="button" className="btn-ghost py-1 text-xs" disabled={!account?.verified || busy === "sig_extract"} onClick={extractSignature}>
@@ -169,10 +169,10 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
         </div>
 
         {/* 3. 이카운트 주소록 동기화 & 관리 */}
-        <div className="space-y-2.5 rounded-xl border border-line bg-ink-900/70 p-4">
+        <div className="space-y-2.5 rounded-xl border border-line bg-surface/70 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
-              <BookUser className="h-3.5 w-3.5 text-brand" />
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-fg">
+              <BookUser className="h-3.5 w-3.5 text-accent-icon" />
               <span>3. 주소록 동기화 · 가져오기 (표시 {contacts.length}명)</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -190,8 +190,8 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
               }} />
             </div>
           </div>
-          <p className="text-meta text-zinc-400">
-            {mailStatus && <span role="status" className="mb-2 block text-zinc-200">{mailStatus}</span>}
+          <p className="text-meta text-fg-muted">
+            {mailStatus && <span role="status" className="mb-2 block text-fg">{mailStatus}</span>}
             이카운트 웹메일 보낸편지함·받은편지함 최근 송수신자에서 자동으로 주소록을 모으며, 이카운트 웹메일 [주소록 → 내보내기(CSV/vCard)] 파일(한글 CP949/UTF-8 자동 인식)도 바로 올릴 수 있습니다.
           </p>
           <div className="flex flex-wrap gap-2">
@@ -204,9 +204,9 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
           {contacts.length > 0 && (
             <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto pt-1">
               {contacts.slice(0, 40).map((c) => (
-                <span key={c.contact_email} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-meta text-zinc-200">
+                <span key={c.contact_email} className="inline-flex items-center gap-1 rounded-full border border-line bg-overlay/[0.04] px-2.5 py-0.5 text-meta text-fg">
                   <span>{c.display_name ? `${c.display_name} <${c.contact_email}>` : c.contact_email}</span>
-                  <button type="button" onClick={() => removeContact(c.contact_email)} className="text-zinc-500 hover:text-rose-300" aria-label="삭제">
+                  <button type="button" onClick={() => removeContact(c.contact_email)} className="text-fg-subtle hover:text-danger" aria-label="삭제">
                     <Trash2 className="h-3 w-3" />
                   </button>
                 </span>

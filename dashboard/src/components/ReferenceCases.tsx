@@ -18,7 +18,7 @@ export default function ReferenceCases({ tick, projects, onOpen, toast }: { tick
   const trackName = (t: string) => projects.find((p) => p.track_type === t)?.track_name ?? t;
 
   return (
-    <div className="border border-line bg-ink-900">
+    <div className="border border-line bg-surface">
       <SectionHead title={`표준 레퍼런스 과제 (${items.length})`}
         desc="완료 과제의 구조 · 일정 기준선" />
       {items.length === 0 ? <Empty>지정된 표준 레퍼런스 과제가 없습니다.{canManage ? " 아래에서 완료된 과제를 지정하세요." : ""}</Empty> : (
@@ -30,11 +30,11 @@ export default function ReferenceCases({ tick, projects, onOpen, toast }: { tick
           <tbody className="divide-y divide-line">
             {items.map((g) => (
               <tr key={g.id} className="trow">
-                <td className="td" data-label="과제"><button className="text-left text-zinc-100 hover:underline" onClick={() => onOpen(g.project_id)}>{g.title}</button>
-                  {g.brief?.work_packages?.length ? <div className="text-xs text-zinc-400">작업 패키지 {g.brief.work_packages.length}개</div> : null}</td>
-                <td className="td text-zinc-300" data-label="트랙"><TrackLabel type={g.track_type} name={trackName(g.track_type)} /></td>
-                <td className="td mono td-num text-zinc-200" data-label="실제 소요">{g.actual_duration_days}일</td>
-                <td className="td readable text-zinc-300" data-label="핵심 시사점">{g.key_lessons || "-"}</td>
+                <td className="td" data-label="과제"><button className="text-left text-fg-strong hover:underline" onClick={() => onOpen(g.project_id)}>{g.title}</button>
+                  {g.brief?.work_packages?.length ? <div className="text-xs text-fg-muted">작업 패키지 {g.brief.work_packages.length}개</div> : null}</td>
+                <td className="td text-fg-secondary" data-label="트랙"><TrackLabel type={g.track_type} name={trackName(g.track_type)} /></td>
+                <td className="td mono td-num text-fg" data-label="실제 소요">{g.actual_duration_days}일</td>
+                <td className="td readable text-fg-secondary" data-label="핵심 시사점">{g.key_lessons || "-"}</td>
                 {canManage && <td className="td text-right">
                   <button className="btn-ghost py-0.5 text-xs" onClick={() => act(() => api.deleteGolden(g.id), "지정을 해제했습니다.")}>해제</button></td>}
               </tr>

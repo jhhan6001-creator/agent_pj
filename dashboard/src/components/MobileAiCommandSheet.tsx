@@ -255,14 +255,14 @@ export default function MobileAiCommandSheet({
       repositionInputs={false}
     >
       <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-[3px]" />
+        <Drawer.Overlay className="fixed inset-0 z-[70] bg-scrim/65 backdrop-blur-[3px]" />
         <Drawer.Content
           aria-describedby={undefined}
           style={{
             maxHeight: `${maxSheetHeight}px`,
             bottom: keyboardHeight > 0 ? `${keyboardHeight}px` : "0px",
           }}
-          className="fixed inset-x-0 z-[71] flex flex-col rounded-t-[24px] border-t border-brand/35 bg-[#0D1015] shadow-[0_-16px_48px_rgba(0,0,0,0.65)] outline-none transition-[bottom] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)]"
+          className="fixed inset-x-0 z-[71] flex flex-col rounded-t-[24px] border-t border-accent-line/35 bg-canvas shadow-[0_-16px_48px_rgba(0,0,0,0.65)] outline-none transition-[bottom] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)]"
         >
           {/* 상단 유리 반사 엣지 & 드래그 핸들 */}
           <div
@@ -270,19 +270,19 @@ export default function MobileAiCommandSheet({
             className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-brand/55 to-transparent"
           />
           <div className="flex shrink-0 justify-center pb-1 pt-2.5">
-            <Drawer.Handle className="!h-1 !w-11 !rounded-full !bg-zinc-600/80" />
+            <Drawer.Handle className="!h-1 !w-11 !rounded-full !bg-line-control/80" />
           </div>
 
           {/* 헤더 */}
-          <div className="flex shrink-0 items-center gap-2 border-b border-white/[0.07] px-4 pb-2.5 pt-1">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-brand to-[#2DD4BF] text-[#041416] shadow-[0_0_16px_rgba(1,178,186,0.45)]">
+          <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 pb-2.5 pt-1">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-brand to-[#2DD4BF] text-fg-on-accent shadow-[0_0_16px_rgba(1,178,186,0.45)]">
               <Sparkles className="h-4 w-4" />
             </span>
             <div className="min-w-0 flex-1">
-              <Drawer.Title className="text-[1.02rem] font-bold leading-tight text-zinc-50">
+              <Drawer.Title className="text-[1.02rem] font-bold leading-tight text-fg-strong">
                 AI에게 바로 지시하기
               </Drawer.Title>
-              <p className="text-meta text-zinc-400">
+              <p className="text-meta text-fg-muted">
                 집에서도 모바일로 분석 · 보완 · 아이디어 정리를 실행합니다
               </p>
             </div>
@@ -290,7 +290,7 @@ export default function MobileAiCommandSheet({
               type="button"
               onClick={onClose}
               aria-label="닫기"
-              className="touch-icon rounded-full text-zinc-400 active:bg-white/[0.08]"
+              className="touch-icon rounded-full text-fg-muted active:bg-overlay/[0.08]"
             >
               <X className="h-5 w-5" />
             </button>
@@ -300,15 +300,15 @@ export default function MobileAiCommandSheet({
           <div className="sheet-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
             {/* 대상 과제 1탭 선택 알약 */}
             <div>
-              <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-zinc-400">
+              <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-fg-muted">
                 <span>대상 과제 선택</span>
                 {isIdea && (
-                  <div className="inline-flex rounded-full border border-white/10 bg-white/[0.04] p-0.5 text-meta">
+                  <div className="inline-flex rounded-full border border-line bg-overlay/[0.04] p-0.5 text-meta">
                     <button
                       type="button"
                       onClick={() => setIdeaAction("note")}
                       className={`rounded-full px-2.5 py-0.5 transition-colors ${
-                        ideaAction === "note" ? "bg-brand font-semibold text-[#041416]" : "text-zinc-400"
+                        ideaAction === "note" ? "bg-accent-solid font-semibold text-fg-on-accent" : "text-fg-muted"
                       }`}
                     >
                       의견+정리
@@ -317,7 +317,7 @@ export default function MobileAiCommandSheet({
                       type="button"
                       onClick={() => setIdeaAction("draft")}
                       className={`rounded-full px-2.5 py-0.5 transition-colors ${
-                        ideaAction === "draft" ? "bg-brand font-semibold text-[#041416]" : "text-zinc-400"
+                        ideaAction === "draft" ? "bg-accent-solid font-semibold text-fg-on-accent" : "text-fg-muted"
                       }`}
                     >
                       초안 수정
@@ -331,8 +331,8 @@ export default function MobileAiCommandSheet({
                   onClick={() => setTargetId("__new")}
                   className={`min-h-[36px] shrink-0 rounded-full border px-3 text-xs font-medium transition-all active:scale-95 ${
                     targetId === "__new"
-                      ? "border-brand bg-brand/20 text-[#6EE7EB]"
-                      : "border-white/10 bg-white/[0.03] text-zinc-300"
+                      ? "border-accent-line bg-brand/20 text-accent"
+                      : "border-line bg-overlay/[0.03] text-fg-secondary"
                   }`}
                 >
                   + 새 과제 시작
@@ -346,8 +346,8 @@ export default function MobileAiCommandSheet({
                       onClick={() => setTargetId(p.project_id)}
                       className={`min-h-[36px] max-w-[14rem] shrink-0 truncate rounded-full border px-3 text-xs font-medium transition-all active:scale-95 ${
                         active
-                          ? "border-brand bg-brand/20 text-[#6EE7EB]"
-                          : "border-white/10 bg-white/[0.03] text-zinc-300"
+                          ? "border-accent-line bg-brand/20 text-accent"
+                          : "border-line bg-overlay/[0.03] text-fg-secondary"
                       }`}
                     >
                       {p.lifecycle_stage === "IDEA" ? "💡 " : ""}
@@ -365,7 +365,7 @@ export default function MobileAiCommandSheet({
                   key={chip.label}
                   type="button"
                   onClick={() => applyChip(chip.text)}
-                  className="min-h-[34px] shrink-0 rounded-xl border border-white/[0.09] bg-[#161922] px-3 text-xs font-medium text-zinc-200 transition-transform active:scale-95 active:border-brand/50"
+                  className="min-h-[34px] shrink-0 rounded-xl border border-line bg-surface-subtle px-3 text-xs font-medium text-fg transition-transform active:scale-95 active:border-accent-line/50"
                 >
                   {chip.label}
                 </button>
@@ -376,14 +376,14 @@ export default function MobileAiCommandSheet({
             {errorMsg && (
               <div
                 role="alert"
-                className="flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-950/35 px-3 py-2 text-xs text-rose-200"
+                className="flex items-center gap-2 rounded-xl border border-danger-icon/40 bg-danger-tint/35 px-3 py-2 text-xs text-danger"
               >
                 <span className="min-w-0 flex-1 break-keep">{errorMsg}</span>
                 <button
                   type="button"
                   onClick={submit}
                   disabled={busy}
-                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg bg-rose-500/20 px-2.5 font-semibold text-rose-100"
+                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg bg-danger-led/20 px-2.5 font-semibold text-danger"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   다시 시도
@@ -392,7 +392,7 @@ export default function MobileAiCommandSheet({
             )}
 
             {/* 자동 확장 16px 멀티라인 입력창 */}
-            <div className="relative rounded-2xl border border-white/15 bg-[#090B0F] p-3 focus-within:border-brand/80 focus-within:ring-1 focus-within:ring-brand/40">
+            <div className="relative rounded-2xl border border-line-strong bg-canvas p-3 focus-within:border-accent-line/80 focus-within:ring-1 focus-within:ring-accent-line/40">
               <textarea
                 ref={textareaRef}
                 value={prompt}
@@ -407,15 +407,15 @@ export default function MobileAiCommandSheet({
                       : "이 과제에서 AI가 바로 돌릴 작업을 적어 주세요.\n예: GaN 증폭기 변경안으로 회로 블록도와 시뮬레이션 업데이트해줘"
                 }
                 aria-label="AI 지시 내용"
-                className="w-full resize-none bg-transparent text-[16px] leading-[1.55] text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+                className="w-full resize-none bg-transparent text-[16px] leading-[1.55] text-fg-strong placeholder:text-fg-subtle focus:outline-none"
               />
               {prompt.length > 0 && (
-                <div className="mt-1 flex items-center justify-between text-meta text-zinc-500">
+                <div className="mt-1 flex items-center justify-between text-meta text-fg-subtle">
                   <span>{prompt.length} / 3000</span>
                   <button
                     type="button"
                     onClick={() => setPrompt("")}
-                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-zinc-400 active:bg-white/[0.06]"
+                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-fg-muted active:bg-overlay/[0.06]"
                   >
                     <Eraser className="h-3 w-3" />
                     지우기
@@ -442,9 +442,9 @@ export default function MobileAiCommandSheet({
                       onClose();
                       onQuickTool(id);
                     }}
-                    className="flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl border border-white/[0.07] bg-white/[0.03] text-meta font-medium text-zinc-300 transition-transform active:scale-95 active:bg-white/[0.08]"
+                    className="flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl border border-line bg-overlay/[0.03] text-meta font-medium text-fg-secondary transition-transform active:scale-95 active:bg-overlay/[0.08]"
                   >
-                    <Icon className="h-4 w-4 text-zinc-400" />
+                    <Icon className="h-4 w-4 text-fg-muted" />
                     <span>{label}</span>
                   </button>
                 ))}
@@ -454,7 +454,7 @@ export default function MobileAiCommandSheet({
 
           {/* 키보드 바로 위에 밀착되는 하단 전송 바 */}
           <div
-            className="flex shrink-0 items-center gap-2 border-t border-white/[0.08] bg-[#0D1015]/95 px-4 pt-2.5"
+            className="flex shrink-0 items-center gap-2 border-t border-line bg-canvas/95 px-4 pt-2.5"
             style={{
               paddingBottom: keyboardHeight > 0 ? "0.65rem" : "calc(0.75rem + var(--safe-bottom))",
             }}
@@ -467,11 +467,11 @@ export default function MobileAiCommandSheet({
                 aria-label={recording ? "음성 인식 멈추기" : "말로 지시 입력"}
                 className={`inline-flex min-h-[46px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-sm font-medium transition-all active:scale-95 ${
                   recording
-                    ? "border-rose-500/70 bg-rose-500/15 text-rose-200"
-                    : "border-white/12 bg-white/[0.04] text-zinc-200"
+                    ? "border-danger-icon/70 bg-danger-led/15 text-danger"
+                    : "border-line-strong bg-overlay/[0.04] text-fg"
                 }`}
               >
-                {recording ? <Square className="h-4 w-4 fill-current" /> : <Mic className="h-4 w-4 text-[#2DD4BF]" />}
+                {recording ? <Square className="h-4 w-4 fill-current" /> : <Mic className="h-4 w-4 text-accent" />}
                 <span>{recording ? "듣는 중…" : "말로 입력"}</span>
               </button>
             )}
@@ -479,7 +479,7 @@ export default function MobileAiCommandSheet({
               type="button"
               disabled={busy || !prompt.trim()}
               onClick={submit}
-              className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand to-[#2DD4BF] px-4 text-[0.95rem] font-bold text-[#041416] shadow-[0_8px_20px_-6px_rgba(1,178,186,0.55)] transition-transform active:scale-[0.98] disabled:opacity-40"
+              className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand to-[#2DD4BF] px-4 text-[0.95rem] font-bold text-fg-on-accent shadow-[0_8px_20px_-6px_rgba(1,178,186,0.55)] transition-transform active:scale-[0.98] disabled:opacity-40"
             >
               <Send className="h-4 w-4" />
               <span>{busy ? "전송 중…" : targetId === "__new" ? "새 AI 분석 시작" : "AI 바로 실행"}</span>

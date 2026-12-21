@@ -41,7 +41,7 @@ export function AgentSignatureBadge({
         className="shrink-0 select-none"
         draggable={false}
       />
-      {showLabel && <span className="text-sm font-semibold text-slate-100">{label}</span>}
+      {showLabel && <span className="text-sm font-semibold text-fg-strong">{label}</span>}
     </span>
   );
 }

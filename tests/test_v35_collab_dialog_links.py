@@ -281,7 +281,7 @@ def test_dashboard_wiring():
     board = read("components/PlanReviewBoard.tsx")
     assert "<CollabCard" in board and "window.prompt" not in board
     assert "api.planMarkRead(" in board and "IntersectionObserver" in board
-    assert "border-indigo-300/45" in board and "amber-400/60" not in board  # 팀장 의견: 은은한 남색
+    assert "border-lead-line/45" in board and "amber-400/60" not in board  # 팀장 의견: lead 토큰(4.12.2, T-06)
     assert "planAiReviseBg(" in board and "<AiPulseBanner" in board
     desk = read("components/MorningDesk.tsx")
     assert "<CollabCard" in desk and "window.prompt" not in desk

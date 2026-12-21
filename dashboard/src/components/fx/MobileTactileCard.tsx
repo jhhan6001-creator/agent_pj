@@ -23,10 +23,10 @@ export interface MobileTactileCardProps {
 }
 
 const TONE_RING: Record<NonNullable<MobileTactileCardProps["tone"]>, string> = {
-  default: "border-white/[0.08] bg-[#101218]/90",
-  active: "border-brand/40 bg-gradient-to-br from-[#0F1B1E]/95 to-[#101218]/95 shadow-[0_8px_28px_-12px_rgba(1,178,186,0.28)]",
-  warn: "border-amber-500/35 bg-gradient-to-br from-[#1C160C]/95 to-[#101218]/95",
-  danger: "border-rose-500/40 bg-gradient-to-br from-[#1E1014]/95 to-[#101218]/95",
+  default: "border-line bg-surface/90",
+  active: "border-accent-line/40 bg-gradient-to-br from-[#0F1B1E]/95 to-[#101218]/95 shadow-[0_8px_28px_-12px_rgba(1,178,186,0.28)]",
+  warn: "border-warn-icon/35 bg-gradient-to-br from-[#1C160C]/95 to-[#101218]/95",
+  danger: "border-danger-icon/40 bg-gradient-to-br from-[#1E1014]/95 to-[#101218]/95",
 };
 
 /**
@@ -105,32 +105,32 @@ export function MobileTactileCard({
       >
         {(kicker || statusBadge) && (
           <div className="mb-2 flex items-center justify-between gap-2">
-            <div className="min-w-0 flex items-center gap-1.5 text-xs font-medium text-zinc-400">
+            <div className="min-w-0 flex items-center gap-1.5 text-xs font-medium text-fg-muted">
               {kicker}
             </div>
             {statusBadge && <div className="shrink-0">{statusBadge}</div>}
           </div>
         )}
 
-        <h3 className="line-clamp-2 break-keep text-[1.0625rem] font-semibold leading-[1.38] tracking-[-0.015em] text-zinc-50">
+        <h3 className="line-clamp-2 break-keep text-[1.0625rem] font-semibold leading-[1.38] tracking-[-0.015em] text-fg-strong">
           {title}
         </h3>
 
         {summary && (
-          <div className="mt-1.5 line-clamp-2 break-keep text-[0.875rem] leading-[1.55] text-zinc-400">
+          <div className="mt-1.5 line-clamp-2 break-keep text-[0.875rem] leading-[1.55] text-fg-muted">
             {summary}
           </div>
         )}
 
         {clampedPct !== null && (
           <div className="mt-3 flex items-center gap-2.5">
-            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.07]">
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-overlay/[0.07]">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-brand to-[#38BDF8] transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
                 style={{ width: `${clampedPct}%` }}
               />
             </div>
-            <span className="font-mono text-xs font-medium tabular-nums text-zinc-300">
+            <span className="font-mono text-xs font-medium tabular-nums text-fg-secondary">
               {clampedPct}%
             </span>
           </div>
@@ -145,7 +145,7 @@ export function MobileTactileCard({
           ].join(" ")}
         >
           <div className="overflow-hidden">
-            <div className="border-t border-white/[0.06] px-4 py-3 text-sm leading-relaxed text-zinc-300">
+            <div className="border-t border-line px-4 py-3 text-sm leading-relaxed text-fg-secondary">
               {expandableDetail}
             </div>
           </div>
@@ -153,7 +153,7 @@ export function MobileTactileCard({
       )}
 
       {(footer || (expandableDetail && onPress)) && (
-        <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] px-4 py-2.5">
+        <div className="flex items-center justify-between gap-2 border-t border-line px-4 py-2.5">
           <div className="min-w-0 flex-1">{footer}</div>
           {expandableDetail && onPress && (
             <button
@@ -163,7 +163,7 @@ export function MobileTactileCard({
                 setExpanded((prev) => !prev);
               }}
               aria-expanded={expanded}
-              className="min-h-[36px] shrink-0 rounded-lg px-2.5 text-xs font-medium text-zinc-400 active:bg-white/[0.06] active:text-zinc-100"
+              className="min-h-[36px] shrink-0 rounded-lg px-2.5 text-xs font-medium text-fg-muted active:bg-overlay/[0.06] active:text-fg-strong"
             >
               {expanded ? "요약 접기" : "미리보기"}
             </button>

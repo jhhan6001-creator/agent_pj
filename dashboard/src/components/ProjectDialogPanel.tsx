@@ -127,14 +127,14 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
   const runTitle = data?.brief_running ? "AI가 개요서를 고치는 중" : "AI가 이 과제 일을 하는 중";
 
   return (
-    <Card title="과제 대화" icon={<MessagesSquare className="h-4 w-4 text-brand" />}
-      right={<span className="text-xs font-normal text-zinc-400">지시 · AI 답 · 질문이 여기 모입니다</span>}>
+    <Card title="과제 대화" icon={<MessagesSquare className="h-4 w-4 text-accent-icon" />}
+      right={<span className="text-xs font-normal text-fg-muted">지시 · AI 답 · 질문이 여기 모입니다</span>}>
       <div className="flex flex-col">
         <div ref={scroller} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}
           className="max-h-[440px] min-h-[140px] space-y-2.5 overflow-y-auto px-4 py-3" aria-live="polite">
           {items.length === 0 && !running && (
-            <div className="rounded-xl border border-dashed border-line px-3.5 py-3 text-xs leading-relaxed text-zinc-400">
-              개요서가 마음에 들지 않으면 아래에 <b className="text-zinc-200">「이렇게 고쳐줘」</b>라고 적어 보내세요. AI가 바로 다시 쓰고, 바뀐 항목을 이 대화와 왼쪽 개요서에 표시합니다.
+            <div className="rounded-xl border border-dashed border-line px-3.5 py-3 text-xs leading-relaxed text-fg-muted">
+              개요서가 마음에 들지 않으면 아래에 <b className="text-fg">「이렇게 고쳐줘」</b>라고 적어 보내세요. AI가 바로 다시 쓰고, 바뀐 항목을 이 대화와 왼쪽 개요서에 표시합니다.
               리서치 · 설계 같은 실제 작업은 「작업 맡기기」나 위의 AX 버튼으로 맡기면 진행과 결과가 여기로 돌아옵니다.
             </div>
           )}
@@ -155,8 +155,8 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
         </div>
 
         {awaiting && (
-          <div className={`flex flex-wrap items-center gap-2 border-t px-4 py-2.5 text-xs ${awaiting.kind === "answer" ? "border-amber-400/25 bg-amber-400/[0.05] text-amber-100" : "border-brand/25 bg-brand/[0.05] text-zinc-200"}`}>
-            {awaiting.kind === "answer" ? <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" /> : <ShieldCheck className="h-4 w-4 shrink-0 text-brand-ink" />}
+          <div className={`flex flex-wrap items-center gap-2 border-t px-4 py-2.5 text-xs ${awaiting.kind === "answer" ? "border-warn-icon/25 bg-warn-led/[0.05] text-warn" : "border-accent-line/25 bg-brand/[0.05] text-fg"}`}>
+            {awaiting.kind === "answer" ? <AlertTriangle className="h-4 w-4 shrink-0 text-warn" /> : <ShieldCheck className="h-4 w-4 shrink-0 text-accent" />}
             <span className="min-w-0 flex-1"><b>{awaiting.label}</b> · {awaiting.hint}</span>
             {awaiting.kind === "approve" && (
               <button type="button" className="btn-ghost py-1 text-xs" onClick={() => onOpenTab("flow")}>승인 화면 열기 <ArrowRight className="h-3.5 w-3.5" /></button>
@@ -168,11 +168,11 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
           <div className="space-y-2.5 border-t border-line px-4 py-3">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-zinc-300">
-                  <Sparkles className="mr-1 inline h-3.5 w-3.5 text-brand" />
+                <span className="font-medium text-fg-secondary">
+                  <Sparkles className="mr-1 inline h-3.5 w-3.5 text-accent-icon" />
                   {cur ? <>지금 {cur.seq}단계 「{cur.title}」에 맞는 AX 작업</> : "AX에게 맡길 수 있는 작업"}
                 </span>
-                <button type="button" className="inline-flex items-center gap-0.5 text-zinc-400 hover:text-zinc-200" aria-expanded={moreAx}
+                <button type="button" className="inline-flex items-center gap-0.5 text-fg-muted hover:text-fg" aria-expanded={moreAx}
                   onClick={() => setMoreAx((v) => !v)}>
                   다른 작업 <ChevronDown className={`h-3.5 w-3.5 transition-transform ${moreAx ? "rotate-180" : ""}`} />
                 </button>
@@ -182,12 +182,12 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
                   <button key={a.id} type="button" disabled={running}
                     onClick={() => send(a.prompt, "command")}
                     title={`결과: ${a.where}`}
-                    className={`group rounded-lg border px-3 py-2 text-left text-xs transition-colors disabled:opacity-50 ${i < rec.length ? "border-brand/40 bg-brand/[0.06] hover:border-brand" : "border-line bg-ink-850 hover:border-brand/50"}`}>
-                    <span className="flex items-center justify-between gap-2 font-semibold text-zinc-100">
-                      {a.label}{i < rec.length && <span className="rounded-full bg-brand/15 px-1.5 text-meta font-medium text-brand-ink">추천</span>}
+                    className={`group rounded-lg border px-3 py-2 text-left text-xs transition-colors disabled:opacity-50 ${i < rec.length ? "border-accent-line/40 bg-brand/[0.06] hover:border-accent-line" : "border-line bg-surface hover:border-accent-line/50"}`}>
+                    <span className="flex items-center justify-between gap-2 font-semibold text-fg-strong">
+                      {a.label}{i < rec.length && <span className="rounded-full bg-brand/15 px-1.5 text-meta font-medium text-accent">추천</span>}
                     </span>
-                    <span className="mt-0.5 block text-zinc-400">{a.what}</span>
-                    <span className="mt-0.5 block text-meta text-zinc-500">결과 → {a.where}</span>
+                    <span className="mt-0.5 block text-fg-muted">{a.what}</span>
+                    <span className="mt-0.5 block text-meta text-fg-subtle">결과 → {a.where}</span>
                   </button>
                 ))}
               </div>
@@ -197,8 +197,8 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
               {modes.map((k) => (
                 <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)}
                   className={`rounded-lg border px-2.5 py-1 font-medium ${mode === k
-                    ? k === "answer" ? "border-amber-400/60 bg-amber-400/10 text-amber-100" : "border-brand bg-brand/20 text-brand-ink"
-                    : "border-line text-zinc-400 hover:text-zinc-200"}`}>
+                    ? k === "answer" ? "border-warn-icon/60 bg-warn-led/10 text-warn" : "border-accent-line bg-brand/20 text-accent"
+                    : "border-line text-fg-muted hover:text-fg"}`}>
                   {MODE_META[k].label}
                 </button>
               ))}
@@ -215,7 +215,7 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
                 <Send className="h-4 w-4" />
               </button>
             </div>
-            <p className="text-meta text-zinc-500">{running && mode !== "answer" ? "AI가 작업을 끝내면 이어서 보낼 수 있습니다. " : ""}{meta.hint} (Enter 보내기 · Shift+Enter 줄바꿈)</p>
+            <p className="text-meta text-fg-subtle">{running && mode !== "answer" ? "AI가 작업을 끝내면 이어서 보낼 수 있습니다. " : ""}{meta.hint} (Enter 보내기 · Shift+Enter 줄바꿈)</p>
           </div>
         )}
       </div>
@@ -231,36 +231,36 @@ function Bubble({ m, open, onToggle, onAnswer, onOpenTab, onRetry }: {
   const body = long && !open ? `${m.text.slice(0, 520)}…` : m.text;
   if (mine) {
     return (
-      <div className="dialog-in ml-8 rounded-xl border border-white/[0.07] bg-white/[0.035] px-3 py-2 text-sm">
-        <div className="mb-0.5 flex items-center gap-1.5 text-meta text-zinc-500">
-          <span className="font-medium text-zinc-300">{m.author_name || "나"}</span>
+      <div className="dialog-in ml-8 rounded-xl border border-line bg-overlay/[0.035] px-3 py-2 text-sm">
+        <div className="mb-0.5 flex items-center gap-1.5 text-meta text-fg-subtle">
+          <span className="font-medium text-fg-secondary">{m.author_name || "나"}</span>
           <span>· {m.meta.answering ? "AI 질문에 답함" : KIND_LABEL[m.kind]}</span>
           <span className="ml-auto">{fmtAgo(m.created_at)}</span>
         </div>
-        <p className="whitespace-pre-wrap break-words text-zinc-100">{m.text}</p>
+        <p className="whitespace-pre-wrap break-words text-fg-strong">{m.text}</p>
       </div>
     );
   }
-  const tone = m.kind === "error" ? "border-rose-400/35 bg-rose-500/[0.06]"
-    : m.kind === "question" || m.kind === "gate" ? "border-amber-400/35 bg-amber-400/[0.05]"
-      : m.kind === "plan_sync" ? "border-indigo-300/30 bg-indigo-300/[0.05]" : "border-brand/30 bg-brand/[0.05]";
+  const tone = m.kind === "error" ? "border-danger-icon/35 bg-danger-led/[0.06]"
+    : m.kind === "question" || m.kind === "gate" ? "border-warn-icon/35 bg-warn-led/[0.05]"
+      : m.kind === "plan_sync" ? "border-lead-line/30 bg-lead-line/[0.05]" : "border-accent-line/30 bg-brand/[0.05]";
   const Icon = m.kind === "error" ? AlertTriangle : m.kind === "plan_sync" ? ListChecks : m.kind === "gate" ? ShieldCheck : Bot;
   return (
     <div className={`dialog-in mr-4 rounded-xl border px-3 py-2 text-sm ${tone}`}>
-      <div className="mb-0.5 flex items-center gap-1.5 text-meta text-zinc-400">
+      <div className="mb-0.5 flex items-center gap-1.5 text-meta text-fg-muted">
         <Icon className="h-3.5 w-3.5" aria-hidden />
-        <span className="font-medium text-zinc-200">AI · {KIND_LABEL[m.kind]}</span>
+        <span className="font-medium text-fg">AI · {KIND_LABEL[m.kind]}</span>
         <span className="ml-auto">{fmtAgo(m.created_at)}</span>
       </div>
-      <p className="whitespace-pre-wrap break-words text-zinc-200">{body}</p>
-      {long && <button type="button" className="mt-1 text-xs text-brand-ink hover:underline" onClick={onToggle}>{open ? "접기" : "전체 보기"}</button>}
+      <p className="whitespace-pre-wrap break-words text-fg">{body}</p>
+      {long && <button type="button" className="mt-1 text-xs text-accent hover:underline" onClick={onToggle}>{open ? "접기" : "전체 보기"}</button>}
       {!!m.meta.changes?.length && (
         <div className="mt-1.5 flex flex-wrap gap-1">
-          {m.meta.changes.map((c) => <span key={c.key} className="rounded-full border border-brand/35 bg-brand/10 px-2 text-meta text-brand-ink">{c.label}</span>)}
+          {m.meta.changes.map((c) => <span key={c.key} className="rounded-full border border-accent-line/35 bg-brand/10 px-2 text-meta text-accent">{c.label}</span>)}
         </div>
       )}
       {!!m.meta.files?.length && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-1 text-meta text-zinc-400">
+        <div className="mt-1.5 flex flex-wrap items-center gap-1 text-meta text-fg-muted">
           <FileText className="h-3.5 w-3.5" />{m.meta.files.slice(0, 4).join(", ")}{m.meta.files.length > 4 ? ` 외 ${m.meta.files.length - 4}개` : ""}
         </div>
       )}
@@ -280,7 +280,7 @@ function Bubble({ m, open, onToggle, onAnswer, onOpenTab, onRetry }: {
 function Act({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick}
-      className="inline-flex items-center gap-0.5 rounded-md border border-white/10 px-2 py-0.5 text-xs text-zinc-200 hover:border-brand/50 hover:text-zinc-50">
+      className="inline-flex items-center gap-0.5 rounded-md border border-line px-2 py-0.5 text-xs text-fg hover:border-accent-line/50 hover:text-fg-strong">
       {children}<ArrowRight className="h-3 w-3" />
     </button>
   );

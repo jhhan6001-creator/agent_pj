@@ -9,9 +9,9 @@ import MobileBottomSheet from "./MobileBottomSheet";
 import { clean } from "./ui";
 
 const TONE_BADGE = {
-  ok: "bg-emerald-500/15 text-emerald-300",
-  wait: "bg-amber-500/20 text-amber-300",
-  err: "bg-rose-500/20 text-rose-300",
+  ok: "bg-ok-led/15 text-ok",
+  wait: "bg-warn-led/20 text-warn",
+  err: "bg-danger-led/20 text-danger",
 } as const;
 
 /** 실시간 결과 이벤트 → 결과 카드 형식 */
@@ -40,35 +40,35 @@ export default function RecentAiResults({ projects, progress, onOpen, limit = 5 
   return (
     <section>
       <div className="mb-2.5 flex items-center justify-between px-1">
-        <h2 className="text-[0.84rem] font-bold tracking-tight text-zinc-200">최근 AI 결과</h2>
-        <span className="mono rounded-full bg-white/[0.06] px-2 py-0.5 text-meta text-zinc-400">{items.length}</span>
+        <h2 className="text-[0.84rem] font-bold tracking-tight text-fg">최근 AI 결과</h2>
+        <span className="mono rounded-full bg-overlay/[0.06] px-2 py-0.5 text-meta text-fg-muted">{items.length}</span>
       </div>
       {items.length === 0 ? (
-        <div className="rounded-2xl border border-white/[0.07] bg-ink-850 px-4 py-4 text-sm text-zinc-400">
+        <div className="rounded-2xl border border-line bg-surface px-4 py-4 text-sm text-fg-muted">
           아직 끝난 AI 작업이 없습니다. 지시를 보내면 결과가 여기에 모입니다.
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-ink-850">
+        <div className="overflow-hidden rounded-2xl border border-line bg-surface">
           {shown.map((r, i) => {
             const t = resultTone(r.kind);
             return (
               <button key={`${r.run_id || r.created_at}-${i}`} type="button" onClick={() => setSel(r)}
-                className="flex min-h-[56px] w-full items-center gap-3 border-b border-white/[0.06] px-4 py-2.5 text-left last:border-b-0 active:bg-white/[0.04]">
+                className="flex min-h-[56px] w-full items-center gap-3 border-b border-line px-4 py-2.5 text-left last:border-b-0 active:bg-overlay/[0.04]">
                 <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2 text-meta text-zinc-400">
+                  <span className="flex items-center gap-2 text-meta text-fg-muted">
                     <span className={`shrink-0 rounded-full px-2 py-0.5 font-semibold ${TONE_BADGE[t.tone]}`}>{t.label}</span>
                     <span className="truncate">{nameOf(r.project_id)}</span>
                     <span className="ml-auto shrink-0">{fmtAgo(r.created_at)}</span>
                   </span>
-                  <span className="mt-1 line-clamp-2 break-keep text-sm text-zinc-100">{clean(resultHeadline(r))}</span>
+                  <span className="mt-1 line-clamp-2 break-keep text-sm text-fg-strong">{clean(resultHeadline(r))}</span>
                 </span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
+                <ChevronRight className="h-4 w-4 shrink-0 text-fg-subtle" />
               </button>
             );
           })}
           {items.length > limit && (
             <button type="button" onClick={() => setAll((v) => !v)}
-              className="min-h-[44px] w-full border-t border-white/[0.06] text-xs font-semibold text-brand-ink active:bg-white/[0.04]">
+              className="min-h-[44px] w-full border-t border-line text-xs font-semibold text-accent active:bg-overlay/[0.04]">
               {all ? "접기" : `${items.length - limit}건 더 보기`}
             </button>
           )}
@@ -80,12 +80,12 @@ export default function RecentAiResults({ projects, progress, onOpen, limit = 5 
         kicker={sel ? `${nameOf(sel.project_id)} · ${resultTone(sel.kind).label} · ${fmtAgo(sel.created_at)}` : undefined}>
         {sel && (
           <div className="space-y-3 px-4 py-4">
-            <div className="whitespace-pre-wrap break-keep text-sm leading-relaxed text-zinc-200">
+            <div className="whitespace-pre-wrap break-keep text-sm leading-relaxed text-fg">
               {clean(sel.text || sel.message) || "본문이 없습니다."}
             </div>
-            {sel.truncated && <p className="text-meta text-zinc-500">본문이 길어 앞부분만 보입니다. 전체는 과제 화면에서 확인하세요.</p>}
+            {sel.truncated && <p className="text-meta text-fg-subtle">본문이 길어 앞부분만 보입니다. 전체는 과제 화면에서 확인하세요.</p>}
             {sel.files.length > 0 && (
-              <ul className="space-y-1 text-xs text-zinc-400">
+              <ul className="space-y-1 text-xs text-fg-muted">
                 {sel.files.map((f) => <li key={f} className="truncate">· {f}</li>)}
               </ul>
             )}

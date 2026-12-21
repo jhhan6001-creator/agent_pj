@@ -67,13 +67,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login: "회사 계정으로 로그인하세요.",
     };
     // 1.6.1: 로그인·가입 화면 배경(auth-bg, 오른쪽 40%만 옅은 선)과 안내 일러스트. 폼은 왼쪽 60% 가운데에 둔다
-    return <main className="auth-bg grid min-h-app place-items-center p-6 text-zinc-100 md:grid-cols-[60%_40%]">
-      <section className="w-full max-w-md space-y-5 rounded-xl border border-zinc-800 bg-zinc-900 p-7">
+    return <main className="auth-bg grid min-h-app place-items-center p-6 text-fg-strong md:grid-cols-[60%_40%]">
+      <section className="w-full max-w-md space-y-5 rounded-xl border border-line bg-surface-sunken p-7">
         {me.account_status === "pending" && <GuideApproval size={300} />}
         {["unregistered", "login"].includes(me.account_status) && <GuideWelcome size={300} />}
         {["suspended", "rejected"].includes(me.account_status) && <EmptyAccountSuspended />}
         <h1 className="text-xl font-bold">RD-AX · 계정 승인</h1>
-        <p className="text-sm text-zinc-400">{me.email}</p>
+        <p className="text-sm text-fg-muted">{me.email}</p>
         <p>{labels[me.account_status] || labels.suspended}</p>
         <div className="flex gap-2">
           {me.account_status === "unregistered" && <button className="btn-primary" onClick={async () => {
@@ -82,7 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }}>가입 요청</button>}
           <button className="btn-ghost" onClick={reload}>상태 확인</button>
         </div>
-        {error && <p role="alert" className="text-sm text-amber-300">{error}</p>}
+        {error && <p role="alert" className="text-sm text-warn">{error}</p>}
       </section>
     </main>;
   }

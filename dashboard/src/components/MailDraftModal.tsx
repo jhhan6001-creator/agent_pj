@@ -224,7 +224,7 @@ export default function MailDraftModal({
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm md:items-center md:p-6"
+      className="fixed inset-0 z-[80] flex items-end justify-center bg-scrim/70 p-0 backdrop-blur-sm md:items-center md:p-6"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
@@ -232,29 +232,29 @@ export default function MailDraftModal({
         role="dialog"
         aria-modal="true"
         aria-label="회사 메일 초안 및 발송"
-        className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-white/[0.12] bg-ink-850 shadow-2xl md:max-w-2xl md:rounded-2xl"
+        className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-line-strong bg-surface shadow-2xl md:max-w-2xl md:rounded-2xl"
       >
         {/* 헤더 */}
-        <div className="flex items-center gap-2.5 border-b border-white/[0.08] px-4 py-3.5">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand/20 text-brand-ink">
+        <div className="flex items-center gap-2.5 border-b border-line px-4 py-3.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand/20 text-accent">
             <Mail className="h-4 w-4" />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-bold text-zinc-50">회사 메일 AI 초안 · 발송</h2>
-            <p className="text-xs text-zinc-400">
+            <h2 className="text-base font-bold text-fg-strong">회사 메일 AI 초안 · 발송</h2>
+            <p className="text-xs text-fg-muted">
               이카운트({account?.smtp_host || "wsmtp.ecount.com"}) · 무승인 자동 발송 차단 · 임시보관함 저장 지원
             </p>
           </div>
           <button
             type="button"
             onClick={() => setShowSetup((v) => !v)}
-            className={`btn-ghost rounded-lg px-2.5 py-1 text-xs ${account?.verified ? "text-emerald-300" : "text-amber-300"}`}
+            className={`btn-ghost rounded-lg px-2.5 py-1 text-xs ${account?.verified ? "text-ok" : "text-warn"}`}
             title="메일 계정 설정"
           >
             <Settings className="h-3.5 w-3.5" />
             <span>{account?.verified ? "이카운트 인증됨" : "이카운트 연동 필요"}</span>
           </button>
-          <button type="button" onClick={onClose} aria-label="닫기" className="touch-icon rounded-full text-zinc-400">
+          <button type="button" onClick={onClose} aria-label="닫기" className="touch-icon rounded-full text-fg-muted">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -263,7 +263,7 @@ export default function MailDraftModal({
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
           {/* 3.5.0: 계정 · 서명 · 주소록은 「내 설정」에서 미리 맞춰 두는 것이 기본. 여기서는 급할 때만 연결한다 */}
           {account && !account.verified && !showSetup && (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-400/30 bg-amber-400/[0.05] px-3.5 py-2.5 text-xs text-zinc-300">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warn-icon/30 bg-warn-led/[0.05] px-3.5 py-2.5 text-xs text-fg-secondary">
               <span className="min-w-0 flex-1 break-keep">회사 메일이 아직 연결되지 않았습니다. 「내 설정」에서 계정 · 서명 · 주소록을 한 번 맞춰 두면 다음부터는 바로 씁니다.</span>
               <button type="button" className="btn-primary rounded-lg py-1 text-xs" onClick={() => { onClose(); location.hash = "settings"; }}>내 설정 열기</button>
               <button type="button" className="btn-ghost rounded-lg py-1 text-xs" onClick={() => setShowSetup(true)}>여기서 바로 연결</button>
@@ -271,12 +271,12 @@ export default function MailDraftModal({
           )}
           {/* 메일 계정 암호화 연결 패널 */}
           {showSetup && (
-            <div className="space-y-2.5 rounded-xl border border-brand/35 bg-[#0A0E14] p-3.5 text-xs">
-              <div className="flex items-center gap-1.5 font-semibold text-brand-ink">
+            <div className="space-y-2.5 rounded-xl border border-accent-line/35 bg-canvas p-3.5 text-xs">
+              <div className="flex items-center gap-1.5 font-semibold text-accent">
                 <Lock className="h-3.5 w-3.5" />
                 <span>이카운트 회사 메일 연결 (비밀번호는 Fernet 암호화 보관)</span>
               </div>
-              <div className="text-meta text-zinc-400">
+              <div className="text-meta text-fg-muted">
                 IMAP {account?.imap_host || "wmbox2.ecount.com"}:{account?.imap_port || 993} (SSL) · SMTP {account?.smtp_host || "wsmtp.ecount.com"}:{account?.smtp_port || 465} (SSL)
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
@@ -306,9 +306,9 @@ export default function MailDraftModal({
                   if (f) handleImportFile(f);
                   e.target.value = "";
                 }} />
-                {account?.verified && <span className="inline-flex items-center gap-1 text-emerald-300"><CheckCircle2 className="h-3.5 w-3.5" />실제 인증 완료</span>}
+                {account?.verified && <span className="inline-flex items-center gap-1 text-ok"><CheckCircle2 className="h-3.5 w-3.5" />실제 인증 완료</span>}
                 {(authErr || account?.last_test_ok === false) && (
-                  <span className="w-full text-rose-300">{authErr || account?.last_error}</span>
+                  <span className="w-full text-danger">{authErr || account?.last_error}</span>
                 )}
               </div>
             </div>
@@ -323,7 +323,7 @@ export default function MailDraftModal({
               placeholder="추가 요청 (예: 조금 더 정중하게, 다음 주 화요일 회신 요청 강조)"
             />
             <button type="button" className="btn-ghost shrink-0 rounded-xl text-xs" disabled={busy} onClick={regenerate}>
-              <Sparkles className="h-3.5 w-3.5 text-brand-ink" />초안 다시 쓰기
+              <Sparkles className="h-3.5 w-3.5 text-accent" />초안 다시 쓰기
             </button>
           </div>
 
@@ -340,15 +340,15 @@ export default function MailDraftModal({
 
           {contacts.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 text-meta">
-              <span className="inline-flex items-center gap-1 text-zinc-400">
-                <BookUser className="h-3.5 w-3.5 text-brand-ink" />주소록 빠른 선택:
+              <span className="inline-flex items-center gap-1 text-fg-muted">
+                <BookUser className="h-3.5 w-3.5 text-accent" />주소록 빠른 선택:
               </span>
               {contacts.slice(0, 8).map((c) => (
                 <button
                   key={c.contact_email}
                   type="button"
                   onClick={() => appendRecipient(c.contact_email)}
-                  className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-zinc-200 hover:border-brand/50 hover:bg-brand/15"
+                  className="rounded-full border border-line bg-overlay/[0.04] px-2 py-0.5 text-fg hover:border-accent-line/50 hover:bg-brand/15"
                   title={c.contact_email}
                 >
                   {c.display_name ? `${c.display_name} (${c.contact_email.split("@")[0]})` : c.contact_email}
@@ -365,19 +365,19 @@ export default function MailDraftModal({
           <label className="block">
             <span className="label">본문 (확인·수정 후 임시보관함 저장 또는 발송)</span>
             <textarea
-              className="input min-h-[190px] rounded-xl bg-[#090B10] p-3 text-sm leading-relaxed"
+              className="input min-h-[190px] rounded-xl bg-canvas p-3 text-sm leading-relaxed"
               value={bodyText}
               onChange={(e) => setBodyText(e.target.value)}
             />
           </label>
 
           {(attached.length > 0 || addable.length > 0) && (
-            <div className="space-y-1.5 rounded-xl border border-white/10 bg-white/[0.02] p-2.5 text-xs text-zinc-300">
+            <div className="space-y-1.5 rounded-xl border border-line bg-overlay/[0.02] p-2.5 text-xs text-fg-secondary">
               <div className="flex flex-wrap items-center gap-1.5">
-                <Paperclip className="h-3.5 w-3.5 text-brand-ink" />
+                <Paperclip className="h-3.5 w-3.5 text-accent" />
                 <span className="font-medium">첨부</span>
                 {summary && (
-                  <span className="text-zinc-400">
+                  <span className="text-fg-muted">
                     수집 {summary.collected} · 선택 {summary.selected} · 전송 가능 {summary.sendable}
                   </span>
                 )}
@@ -389,30 +389,30 @@ export default function MailDraftModal({
               </div>
               {attached.map((a) => (
                 <div key={a.path} className="flex items-center gap-2">
-                  <span className={`truncate rounded-md border px-2 py-0.5 text-meta ${a.sendable ? "border-white/10 bg-white/[0.04]" : "border-rose-500/60 bg-rose-950/40 text-rose-200"}`}>{a.name}</span>
-                  {!a.sendable && <span className="text-rose-300">{a.reason_label} · 발송 불가</span>}
+                  <span className={`truncate rounded-md border px-2 py-0.5 text-meta ${a.sendable ? "border-line bg-overlay/[0.04]" : "border-danger-icon/60 bg-danger-tint/40 text-danger"}`}>{a.name}</span>
+                  {!a.sendable && <span className="text-danger">{a.reason_label} · 발송 불가</span>}
                   <button type="button" className="btn-ghost ml-auto py-0.5 text-meta" disabled={busy}
                     onClick={() => setAttachments(attached.filter((x) => x.path !== a.path))}>제외</button>
                 </div>
               ))}
               {showCollected && addable.map((c) => (
-                <div key={c.path} className="flex items-center gap-2 text-zinc-400">
+                <div key={c.path} className="flex items-center gap-2 text-fg-muted">
                   <span className="truncate px-2 py-0.5 text-meta">{c.name}</span>
                   <button type="button" className="btn-ghost ml-auto py-0.5 text-meta" disabled={busy}
                     onClick={() => setAttachments([...attached, c])}>추가</button>
                 </div>
               ))}
               {blocked.length > 0 && (
-                <div className="text-rose-300">보낼 수 없는 첨부 {blocked.length}건을 제외하거나 교체해야 발송할 수 있습니다. 본문의 첨부 건수는 자동으로 맞춥니다.</div>
+                <div className="text-danger">보낼 수 없는 첨부 {blocked.length}건을 제외하거나 교체해야 발송할 수 있습니다. 본문의 첨부 건수는 자동으로 맞춥니다.</div>
               )}
             </div>
           )}
         </div>
 
         {/* 하단 안전한 2단계 액션 바 */}
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/[0.08] px-4 py-3 pb-[calc(0.75rem+var(--safe-bottom))]">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3 pb-[calc(0.75rem+var(--safe-bottom))]">
           <button type="button" className="btn-ghost rounded-xl" onClick={onClose}>닫기</button>
-          <button type="button" className="btn-ghost rounded-xl border-brand/40 text-brand-ink" disabled={busy || !account?.verified} onClick={saveToImap}>
+          <button type="button" className="btn-ghost rounded-xl border-accent-line/40 text-accent" disabled={busy || !account?.verified} onClick={saveToImap}>
             <FolderDown className="h-4 w-4" />이카운트 임시보관함 저장
           </button>
           <button type="button" className="btn-primary rounded-xl font-bold" disabled={busy || !account?.configured || !toAddrs.trim() || blocked.length > 0} onClick={sendNow}>

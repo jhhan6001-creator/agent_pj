@@ -26,8 +26,8 @@ export default function ProjectGpsBanner({ data, onOpenPlan, onConvert, converti
   if (!plan || !gps) {
     if (!data.can_edit || !onConvert) return null;
     return (
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-ink-850 px-3.5 py-2 text-sm text-zinc-300">
-        <Route className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden />
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2 text-sm text-fg-secondary">
+        <Route className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden />
         <span className="min-w-0 flex-1 break-keep">트랙 단계로 진행 중입니다. 이 과제에 맞는 단계 · 담당 · 완료 기준으로 바꿀 수 있습니다.</span>
         <button className="btn-ghost shrink-0" disabled={converting} onClick={onConvert}>맞춤 계획으로 전환</button>
       </div>
@@ -36,10 +36,10 @@ export default function ProjectGpsBanner({ data, onOpenPlan, onConvert, converti
   if (!gps.agreed) {
     return (
       <button type="button" onClick={onOpenPlan} data-gps="draft"
-        className="flex w-full items-center gap-2 rounded-xl border border-line bg-ink-850 px-3.5 py-2 text-left text-sm text-zinc-300 transition-colors hover:border-line-strong">
-        <Route className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden />
+        className="flex w-full items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2 text-left text-sm text-fg-secondary transition-colors hover:border-line-strong">
+        <Route className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden />
         <span className="min-w-0 flex-1 truncate">과제 계획 {plan.status_label} · 단계 {plan.stages.length}개{plan.open_comments ? ` · 의견 ${plan.open_comments}건` : ""} · 최종 산출물: {plan.final_deliverable || "미기재"}</span>
-        <span className="shrink-0 text-xs text-zinc-400">계획 보기</span>
+        <span className="shrink-0 text-xs text-fg-muted">계획 보기</span>
       </button>
     );
   }
@@ -47,28 +47,28 @@ export default function ProjectGpsBanner({ data, onOpenPlan, onConvert, converti
   const pct = gps.total ? Math.round((gps.done / gps.total) * 100) : 0;
   return (
     <button type="button" onClick={onOpenPlan} data-gps="agreed" title={gpsLine(gps)} aria-label={`과제 GPS: ${gpsLine(gps)}`}
-      className="group relative flex w-full items-center gap-3 overflow-hidden rounded-xl border border-brand/30 bg-brand/[0.06] px-3.5 py-2 text-left text-sm transition-colors hover:border-brand/50">
+      className="group relative flex w-full items-center gap-3 overflow-hidden rounded-xl border border-accent-line/30 bg-brand/[0.06] px-3.5 py-2 text-left text-sm transition-colors hover:border-accent-line/50">
       <span aria-hidden className="absolute inset-y-0 left-0 bg-brand/[0.08]" style={{ width: `${pct}%` }} />
       <span className="relative flex min-w-0 flex-1 items-center gap-x-3 gap-y-0.5 overflow-hidden">
         <span className={`flex min-w-0 items-center gap-1.5 ${mobile ? "hidden" : ""}`}>
-          <Flag className="h-4 w-4 shrink-0 text-brand" aria-hidden />
-          <span className="truncate text-zinc-200"><span className="text-zinc-400">최종 산출물 </span>{gps.final_deliverable || "미기재"}</span>
+          <Flag className="h-4 w-4 shrink-0 text-accent-icon" aria-hidden />
+          <span className="truncate text-fg"><span className="text-fg-muted">최종 산출물 </span>{gps.final_deliverable || "미기재"}</span>
         </span>
         <span className="flex min-w-0 items-center gap-1.5">
-          <MapPin className="h-4 w-4 shrink-0 text-brand" aria-hidden />
-          <span className="truncate text-zinc-100">
+          <MapPin className="h-4 w-4 shrink-0 text-accent-icon" aria-hidden />
+          <span className="truncate text-fg-strong">
             {gps.all_done ? `전체 ${gps.total}단계 완료` : c ? <><span className="num">{c.seq}/{gps.total}</span>단계 · {c.title}</> : "단계 없음"}
-            {c?.status === "blocked" && <span className="ml-1.5 text-rose-300">막힘</span>}
+            {c?.status === "blocked" && <span className="ml-1.5 text-danger">막힘</span>}
           </span>
         </span>
         {c && !gps.all_done && (
-          <span className="flex min-w-0 items-center gap-1.5 text-zinc-300">
+          <span className="flex min-w-0 items-center gap-1.5 text-fg-secondary">
             <span className="truncate">{who(c)}</span>
-            {gps.next && <><ArrowRight className="h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden /><span className="truncate text-zinc-400">{who(gps.next)}</span></>}
+            {gps.next && <><ArrowRight className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden /><span className="truncate text-fg-muted">{who(gps.next)}</span></>}
           </span>
         )}
       </span>
-      <span className="relative shrink-0 text-xs text-zinc-400">{gps.status === "locked" ? `v${gps.version} 확정` : `v${gps.version} 개정 협의`}</span>
+      <span className="relative shrink-0 text-xs text-fg-muted">{gps.status === "locked" ? `v${gps.version} 확정` : `v${gps.version} 개정 협의`}</span>
     </button>
   );
 }

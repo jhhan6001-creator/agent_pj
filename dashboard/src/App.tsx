@@ -170,10 +170,10 @@ export default function App() {
   return (
     <UndoProvider onError={(m) => toast(m, "err")} onDone={bump}>
     <AppShell route={route} go={go} projects={projects} connected={connected} health={health} toast={toast} onChanged={bump}>
-      {authError && <div className="mb-4 rounded-md border border-rose-900/70 px-4 py-2 text-sm text-rose-300">{authError}</div>}
-      {me && !me.active && <div className="mb-4 rounded-md border border-rose-900/70 px-4 py-2 text-sm text-rose-300">비활성화된 계정입니다. 팀장에게 문의하세요.</div>}
+      {authError && <div className="mb-4 rounded-md border border-danger-icon/40 px-4 py-2 text-sm text-danger">{authError}</div>}
+      {me && !me.active && <div className="mb-4 rounded-md border border-danger-icon/40 px-4 py-2 text-sm text-danger">비활성화된 계정입니다. 팀장에게 문의하세요.</div>}
       <PageEnter k={route.page === "project" ? `p/${route.id}` : route.page}>
-      <Suspense fallback={<div className="px-4 py-10 text-center text-sm text-zinc-400" role="status">화면을 불러오는 중입니다.</div>}>
+      <Suspense fallback={<div className="px-4 py-10 text-center text-sm text-fg-muted" role="status">화면을 불러오는 중입니다.</div>}>
       {(route.page === "home" || (route.page === "projects" && isMobile)) && (
         <StatusHome projects={projects} tick={tick} progress={progress} execs={execs} onOpen={open} toast={toast} reload={loadProjects}
           mobileView={route.page === "projects" ? "projects" : "today"}
@@ -202,11 +202,11 @@ export default function App() {
       <div className="fixed inset-x-3 z-[75] flex flex-col gap-2 max-md:!bottom-[calc(var(--tabbar-h)+0.75rem)] md:inset-x-auto md:bottom-4 md:right-4 md:w-96">
         {toasts.map((t) => (
           <div key={t.id} role="status" onClick={() => dismissToast(t.id)} title="누르면 닫힙니다"
-            className={`relative cursor-pointer overflow-hidden rounded-md border bg-ink-850 px-4 py-2.5 text-sm shadow-lg ${
+            className={`relative cursor-pointer overflow-hidden rounded-md border bg-surface px-4 py-2.5 text-sm shadow-lg ${
               t.leaving ? "toast-out" : "toast-in"} ${
-              t.tone === "err" ? "border-rose-900/80 text-rose-200" : "border-line-strong text-zinc-100"}`}>
-            {t.tone === "ok" && <span className="mr-2 inline-block h-1.5 w-1.5 translate-y-[-1px] rounded-full bg-emerald-500" />}
-            {t.tone === "err" && <span className="mr-2 inline-block h-1.5 w-1.5 translate-y-[-1px] rounded-full bg-rose-500" />}
+              t.tone === "err" ? "border-danger-icon/40 text-danger" : "border-line-strong text-fg-strong"}`}>
+            {t.tone === "ok" && <span className="mr-2 inline-block h-1.5 w-1.5 translate-y-[-1px] rounded-full bg-ok-led" />}
+            {t.tone === "err" && <span className="mr-2 inline-block h-1.5 w-1.5 translate-y-[-1px] rounded-full bg-danger-led" />}
             {t.text}
             <span className="toast-bar" style={{ ["--toast-ms" as string]: `${TOAST_MS}ms` }} />
           </div>

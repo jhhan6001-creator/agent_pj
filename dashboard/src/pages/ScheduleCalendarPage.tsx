@@ -33,9 +33,9 @@ type CalView = "dayGridMonth" | "timeGridWeek" | "listWeek" | "annual";
 const TABS: [CalView, string][] = [["dayGridMonth", "월간"], ["timeGridWeek", "주간"], ["listWeek", "목록"], ["annual", "연간(간트)"]];
 const MOBILE_TABS: [CalView, string][] = [["listWeek", "주간목록"], ["dayGridMonth", "월간"], ["annual", "연간"]];
 const LAYERS: { id: Layer; label: string; swatch: string }[] = [
-  { id: "milestone", label: "과제 마일스톤", swatch: "border border-fg" },
+  { id: "milestone", label: "과제 마일스톤", swatch: "border border-fg-strong" },
   { id: "meeting", label: "필요 미팅 · 리뷰", swatch: "bg-brand" },
-  { id: "bottleneck", label: "병목·지연 구간", swatch: "border border-dashed border-warn bg-warn/20" },
+  { id: "bottleneck", label: "병목·지연 구간", swatch: "border border-dashed border-warn-icon bg-warn-led/20" },
 ];
 const LAYER_KEY = "rdax.calLayers";
 const KIND_LABEL: Record<string, string> = { milestone: "과제 마일스톤", meeting: "필요 미팅 · 리뷰", bottleneck: "병목·지연" };
@@ -58,17 +58,17 @@ function NewItemModal({ date, projects, onClose, onDone, onBottleneck, toast }: 
     catch (e: any) { toast(e.message, "err"); }
   };
   return (
-    <div className="overlay-in fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="일정 등록" className="modal-in w-[520px] max-w-full border border-line-inspect bg-ink-900">
+    <div className="overlay-in fixed inset-0 z-[60] flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="일정 등록" className="modal-in w-[520px] max-w-full border border-line-inspect bg-surface">
         <div className="flex min-h-[3.2rem] items-center border-b border-line px-5">
-          <span className="text-base font-semibold text-zinc-100">{date} 에 등록</span>
-          <button className="ml-auto rounded-md p-1 text-zinc-400 hover:bg-ink-800" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
+          <span className="text-base font-semibold text-fg-strong">{date} 에 등록</span>
+          <button className="ml-auto rounded-md p-1 text-fg-muted hover:bg-surface-subtle" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
         </div>
         <div className="space-y-3 px-5 py-4">
           <div className="flex rounded-md border border-line p-0.5">
             <button className={`seg flex-1 ${kind === "milestone" ? "seg-on" : ""}`} onClick={() => setKind("milestone")}>마일스톤</button>
             <button className={`seg flex-1 ${kind === "meeting" ? "seg-on" : ""}`} onClick={() => setKind("meeting")}>미팅 · 리뷰</button>
-            <button className="seg flex-1 text-amber-300" onClick={onBottleneck}>병목 보고</button>
+            <button className="seg flex-1 text-warn" onClick={onBottleneck}>병목 보고</button>
           </div>
           <label className="block"><span className="label">과제</span>
             <select className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
@@ -84,7 +84,7 @@ function NewItemModal({ date, projects, onClose, onDone, onBottleneck, toast }: 
             <label className="block"><span className="label">담당자</span>
               <OwnerSelect value={owner} onChange={setOwner} people={people} /></label>
           </div>
-          <p className="text-xs text-zinc-400">등록하면 작성자(나)와 시각이 함께 기록됩니다.</p>
+          <p className="text-xs text-fg-muted">등록하면 작성자(나)와 시각이 함께 기록됩니다.</p>
         </div>
         <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
           <button className="btn-ghost" onClick={onClose}>취소</button>
@@ -202,26 +202,26 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         onRange={(start, end, x, y) => setSpan({ start, end, x, y })} /> : <>
 
       {/* 상단 병목 요약 스트립 */}
-      <div className="flex flex-wrap items-stretch overflow-hidden rounded-2xl border border-white/[0.07] bg-ink-850 shadow-surface">
-        <div className="flex min-w-[11rem] flex-col justify-center border-r border-white/[0.06] px-5 py-3 max-md:min-w-[50%] max-md:px-4">
-          <div className="text-xs text-zinc-400">미해소 병목</div>
+      <div className="flex flex-wrap items-stretch overflow-hidden rounded-2xl border border-line bg-surface shadow-surface">
+        <div className="flex min-w-[11rem] flex-col justify-center border-r border-line px-5 py-3 max-md:min-w-[50%] max-md:px-4">
+          <div className="text-xs text-fg-muted">미해소 병목</div>
           <div className="flex items-baseline gap-2">
             <AnimatedNumber value={summary?.open ?? 0} className={`kpi-num transition-colors duration-300 ${summary?.alert ? "!text-danger" : summary?.open ? "!text-warn" : ""}`} />
-            {!!summary?.escalated && <span className="text-xs text-rose-300">팀장 개입 {summary.escalated}</span>}
-            {!!summary?.overdue && <span className="text-xs text-rose-300">예정일 초과 {summary.overdue}</span>}
+            {!!summary?.escalated && <span className="text-xs text-danger">팀장 개입 {summary.escalated}</span>}
+            {!!summary?.overdue && <span className="text-xs text-danger">예정일 초과 {summary.overdue}</span>}
           </div>
         </div>
         {cats.map((c) => (
-          <div key={c.category} className="flex min-w-[9rem] flex-col justify-center border-r border-white/[0.06] px-5 py-3 max-md:min-w-[50%] max-md:border-b max-md:px-4">
-            <div className="text-xs text-zinc-400">{c.label}</div>
-            <AnimatedNumber value={c.count} className={`mono block !text-xl font-semibold transition-colors duration-300 ${c.count ? "text-amber-300" : "text-zinc-400"}`} />
+          <div key={c.category} className="flex min-w-[9rem] flex-col justify-center border-r border-line px-5 py-3 max-md:min-w-[50%] max-md:border-b max-md:px-4">
+            <div className="text-xs text-fg-muted">{c.label}</div>
+            <AnimatedNumber value={c.count} className={`mono block !text-xl font-semibold transition-colors duration-300 ${c.count ? "text-warn" : "text-fg-muted"}`} />
           </div>
         ))}
         <div className="ml-auto flex flex-wrap items-center gap-2 px-4 py-3 max-md:ml-0 max-md:w-full max-md:border-t max-md:border-line">
           {LAYERS.map((l) => (
             <button key={l.id} onClick={() => toggle(l.id)} aria-pressed={layers.includes(l.id)}
               className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm transition duration-200 ${
-                layers.includes(l.id) ? "border-line-strong text-zinc-100" : "border-line text-zinc-400 line-through opacity-60"}`}>
+                layers.includes(l.id) ? "border-line-strong text-fg-strong" : "border-line text-fg-muted line-through opacity-60"}`}>
               <span className={`inline-block h-3 w-5 rounded-[2px] ${l.swatch}`} />{l.label}
             </button>
           ))}
@@ -232,7 +232,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         </div>
       </div>
 
-      <div ref={calBox} className="rounded-2xl border border-white/[0.07] bg-ink-850 p-4 shadow-surface max-md:p-2">
+      <div ref={calBox} className="rounded-2xl border border-line bg-surface p-4 shadow-surface max-md:p-2">
         <FullCalendar ref={calRef}
           plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
           locale={koLocale} initialView={mobile && view === "timeGridWeek" ? "listWeek" : view} height="auto" firstDay={1}
@@ -245,7 +245,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
           selectAllow={(info) => !mobile || info.end.getTime() - info.start.getTime() > 86400000}
           editable={canEdit} eventDurationEditable={false} eventDrop={onDrop}
           allDayText="종일" noEventsContent={() => (
-            <div className="py-6 text-center text-sm text-zinc-400"><div className="mb-3"><EmptySchedule /></div>이 기간에 표시할 일정이 없습니다.</div>)} />
+            <div className="py-6 text-center text-sm text-fg-muted"><div className="mb-3"><EmptySchedule /></div>이 기간에 표시할 일정이 없습니다.</div>)} />
       </div>
       </>}
 
@@ -272,72 +272,72 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
             )}
           </> : undefined}>
         {sel && sp && <div className="space-y-4 px-5 py-4">
-            <div className="text-lg font-semibold leading-snug text-zinc-100">{sp.kind === "bottleneck" ? sel.title.replace(/ D\+\d+$/, "") : sel.title}</div>
+            <div className="text-lg font-semibold leading-snug text-fg-strong">{sp.kind === "bottleneck" ? sel.title.replace(/ D\+\d+$/, "") : sel.title}</div>
             <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-2.5 text-sm">
-              <dt className="text-zinc-400">과제</dt>
-              <dd>{sp.project_id ? <button className="inline-flex items-center gap-1 text-zinc-100 hover:underline" onClick={() => onOpen(sp.project_id)}>
-                {sp.project_name || "제목 미정 과제"}<ArrowUpRight className="h-3.5 w-3.5" /></button> : <span className="text-zinc-400">공통</span>}</dd>
+              <dt className="text-fg-muted">과제</dt>
+              <dd>{sp.project_id ? <button className="inline-flex items-center gap-1 text-fg-strong hover:underline" onClick={() => onOpen(sp.project_id)}>
+                {sp.project_name || "제목 미정 과제"}<ArrowUpRight className="h-3.5 w-3.5" /></button> : <span className="text-fg-muted">공통</span>}</dd>
               {sp.kind === "bottleneck" ? (
                 <>
-                  <dt className="text-zinc-400">분류</dt><dd className="text-zinc-200">{sp.category_label}</dd>
-                  <dt className="text-zinc-400">관련 부서·업체</dt><dd className="text-zinc-200">{sp.counterparty || "-"}</dd>
-                  <dt className="text-zinc-400">지연 경과</dt><dd className="mono text-zinc-100">{sp.d_label} · {sp.status_label}</dd>
-                  <dt className="text-zinc-400">최초 보고</dt><dd className="mono text-zinc-200">{sel.start}</dd>
-                  <dt className="text-zinc-400">해소 예정일</dt>
-                  <dd className={`mono ${sp.overdue ? "text-rose-300" : "text-zinc-200"}`}>{sp.expected_resolve_date || "미정"}{sp.overdue ? " (초과)" : ""}</dd>
-                  <dt className="text-zinc-400">영향 범위</dt><dd className="text-zinc-200">{sp.impact_summary || "-"}</dd>
-                  <dt className="text-zinc-400">팔로업 담당</dt><dd className="text-zinc-200">{sp.owner_email ? personName(people, sp.owner_email) : "-"}</dd>
-                  <dt className="text-zinc-400">보고한 사람</dt><dd className="text-zinc-200">{sp.reported_by ? <>{personName(people, sp.reported_by)} <span className="mono text-xs text-zinc-400">{stampText(sp.created_at)}</span></> : <span className="text-zinc-400">기록 없음</span>}</dd>
+                  <dt className="text-fg-muted">분류</dt><dd className="text-fg">{sp.category_label}</dd>
+                  <dt className="text-fg-muted">관련 부서·업체</dt><dd className="text-fg">{sp.counterparty || "-"}</dd>
+                  <dt className="text-fg-muted">지연 경과</dt><dd className="mono text-fg-strong">{sp.d_label} · {sp.status_label}</dd>
+                  <dt className="text-fg-muted">최초 보고</dt><dd className="mono text-fg">{sel.start}</dd>
+                  <dt className="text-fg-muted">해소 예정일</dt>
+                  <dd className={`mono ${sp.overdue ? "text-danger" : "text-fg"}`}>{sp.expected_resolve_date || "미정"}{sp.overdue ? " (초과)" : ""}</dd>
+                  <dt className="text-fg-muted">영향 범위</dt><dd className="text-fg">{sp.impact_summary || "-"}</dd>
+                  <dt className="text-fg-muted">팔로업 담당</dt><dd className="text-fg">{sp.owner_email ? personName(people, sp.owner_email) : "-"}</dd>
+                  <dt className="text-fg-muted">보고한 사람</dt><dd className="text-fg">{sp.reported_by ? <>{personName(people, sp.reported_by)} <span className="mono text-xs text-fg-muted">{stampText(sp.created_at)}</span></> : <span className="text-fg-muted">기록 없음</span>}</dd>
                 </>
               ) : (
                 <>
-                  <dt className="text-zinc-400">날짜</dt><dd className="mono text-zinc-200">{sel.start}</dd>
-                  <dt className="text-zinc-400">상태</dt><dd className="text-zinc-200">{STATUS_LABEL[sp.status] ?? sp.status}</dd>
-                  {sp.owner_discipline && <><dt className="text-zinc-400">담당 직군</dt><dd className="text-zinc-200">{sp.owner_discipline}</dd></>}
-                  {sp.attendees?.length > 0 && <><dt className="text-zinc-400">참석</dt><dd className="text-zinc-200">{sp.attendees.join(", ")}</dd></>}
-                  <dt className="text-zinc-400">담당자</dt>
+                  <dt className="text-fg-muted">날짜</dt><dd className="mono text-fg">{sel.start}</dd>
+                  <dt className="text-fg-muted">상태</dt><dd className="text-fg">{STATUS_LABEL[sp.status] ?? sp.status}</dd>
+                  {sp.owner_discipline && <><dt className="text-fg-muted">담당 직군</dt><dd className="text-fg">{sp.owner_discipline}</dd></>}
+                  {sp.attendees?.length > 0 && <><dt className="text-fg-muted">참석</dt><dd className="text-fg">{sp.attendees.join(", ")}</dd></>}
+                  <dt className="text-fg-muted">담당자</dt>
                   <dd>{canEdit
                     ? <OwnerSelect className="h-9 py-0" value={sp.owner_email || ""} people={team}
                         onChange={(email) => act(() => api.updateItem(sp.ref_id, { owner_email: email }), email ? `담당자를 ${personName(people, email) || email.split("@")[0]} 님으로 정했습니다.` : "담당자를 비웠습니다.")} />
-                    : <span className="text-zinc-100">{personName(people, sp.owner_email) || <span className="text-zinc-400">지정 안 됨</span>}</span>}</dd>
-                  {sp.project_owner && <><dt className="text-zinc-400">과제 담당</dt><dd className="text-zinc-200">{personName(people, sp.project_owner)}</dd></>}
+                    : <span className="text-fg-strong">{personName(people, sp.owner_email) || <span className="text-fg-muted">지정 안 됨</span>}</span>}</dd>
+                  {sp.project_owner && <><dt className="text-fg-muted">과제 담당</dt><dd className="text-fg">{personName(people, sp.project_owner)}</dd></>}
                 </>
               )}
             </dl>
             {sp.kind !== "bottleneck" && <section className="space-y-2 border-t border-line pt-4" aria-label="메모">
               <div className="flex items-baseline gap-2">
-                <h3 className="text-base font-semibold text-zinc-100">메모</h3>
-                {sp.notes && <span className="text-xs text-zinc-400">{sp.notes_by ? <>마지막 작성 <b className="font-medium text-zinc-200">{personName(people, sp.notes_by)}</b> · <span className="mono">{stampText(sp.notes_at)}</span></> : "작성자 기록 없음 (이전 데이터)"}</span>}
+                <h3 className="text-base font-semibold text-fg-strong">메모</h3>
+                {sp.notes && <span className="text-xs text-fg-muted">{sp.notes_by ? <>마지막 작성 <b className="font-medium text-fg">{personName(people, sp.notes_by)}</b> · <span className="mono">{stampText(sp.notes_at)}</span></> : "작성자 기록 없음 (이전 데이터)"}</span>}
               </div>
               {memo === null
-                ? <>{sp.notes ? <p className="whitespace-pre-wrap rounded-md border border-line bg-ink-950 p-3 text-sm text-zinc-200">{sp.notes}</p> : <p className="text-sm text-zinc-400">메모가 없습니다.</p>}
+                ? <>{sp.notes ? <p className="whitespace-pre-wrap rounded-md border border-line bg-canvas p-3 text-sm text-fg">{sp.notes}</p> : <p className="text-sm text-fg-muted">메모가 없습니다.</p>}
                     {canEdit && <button className="btn-ghost text-sm" onClick={() => setMemo(sp.notes || "")}>{sp.notes ? "메모 수정" : "메모 쓰기"}</button>}</>
                 : <>
                     <textarea autoFocus className="input min-h-[6rem]" value={memo} maxLength={4000} onChange={(e) => setMemo(e.target.value)} aria-label="메모 내용" />
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-zinc-400">저장하면 내 이름과 시각이 함께 남습니다.</span>
+                      <span className="text-xs text-fg-muted">저장하면 내 이름과 시각이 함께 남습니다.</span>
                       <button className="btn-ghost ml-auto text-sm" onClick={() => setMemo(null)}>취소</button>
                       <button className="btn-primary text-sm" onClick={() => act(() => api.updateItem(sp.ref_id, { agenda_or_notes: memo }), "메모를 저장했습니다.")}>저장</button>
                     </div>
                   </>}
             </section>}
             {sp.kind !== "bottleneck" && <section className="space-y-1.5 border-t border-line pt-4 text-sm" aria-label="기록">
-              <h3 className="text-base font-semibold text-zinc-100">기록</h3>
+              <h3 className="text-base font-semibold text-fg-strong">기록</h3>
               <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1.5">
-                <dt className="text-zinc-400">등록</dt>
-                <dd className="text-zinc-200">{sp.created_by ? <>{personName(people, sp.created_by)} <span className="mono text-xs text-zinc-400">{stampText(sp.created_at)}</span></>
-                  : <span className="text-zinc-400">{sp.source === "manual" ? "작성자 기록 없음 (이전 데이터)" : sp.source === "collab" ? "협조 요청 합의로 자동 등록" : sp.source === "slack_extracted" ? "Slack 대화에서 자동 추출" : "AI 자동 감지"} <span className="mono text-xs">{stampText(sp.created_at)}</span></span>}</dd>
-                {sp.updated_by && <><dt className="text-zinc-400">마지막 수정</dt><dd className="text-zinc-200">{personName(people, sp.updated_by)} <span className="mono text-xs text-zinc-400">{stampText(sp.updated_at)}</span></dd></>}
+                <dt className="text-fg-muted">등록</dt>
+                <dd className="text-fg">{sp.created_by ? <>{personName(people, sp.created_by)} <span className="mono text-xs text-fg-muted">{stampText(sp.created_at)}</span></>
+                  : <span className="text-fg-muted">{sp.source === "manual" ? "작성자 기록 없음 (이전 데이터)" : sp.source === "collab" ? "협조 요청 합의로 자동 등록" : sp.source === "slack_extracted" ? "Slack 대화에서 자동 추출" : "AI 자동 감지"} <span className="mono text-xs">{stampText(sp.created_at)}</span></span>}</dd>
+                {sp.updated_by && <><dt className="text-fg-muted">마지막 수정</dt><dd className="text-fg">{personName(people, sp.updated_by)} <span className="mono text-xs text-fg-muted">{stampText(sp.updated_at)}</span></dd></>}
               </dl>
             </section>}
-            {sp.kind === "milestone" && canEdit && <div className="text-xs text-zinc-400">달력에서 끌어 날짜 변경</div>}
+            {sp.kind === "milestone" && canEdit && <div className="text-xs text-fg-muted">달력에서 끌어 날짜 변경</div>}
           </div>}
       </AdaptiveInspector>
 
       {drag && (
         <div className="span-drag-tip mono" style={{ left: Math.min(drag.x + 14, window.innerWidth - 240), top: drag.y + 76 > window.innerHeight ? drag.y - 64 : drag.y + 16 }} role="status" aria-live="polite">
-          <span className="text-zinc-100">{drag.start.slice(5).replace("-", "/")} ~ {drag.last.slice(5).replace("-", "/")}</span>
-          <span className="text-zinc-400"> · {Math.round((new Date(addDays(drag.last, 1) + "T00:00:00").getTime() - new Date(drag.start + "T00:00:00").getTime()) / 86400000)}일</span>
+          <span className="text-fg-strong">{drag.start.slice(5).replace("-", "/")} ~ {drag.last.slice(5).replace("-", "/")}</span>
+          <span className="text-fg-muted"> · {Math.round((new Date(addDays(drag.last, 1) + "T00:00:00").getTime() - new Date(drag.start + "T00:00:00").getTime()) / 86400000)}일</span>
           {drag.edge && <span className="span-drag-edge">{drag.edge === "next" ? `잠시 후 다음 ${drag.unit}로 →` : `← 잠시 후 이전 ${drag.unit}로`}</span>}
         </div>
       )}

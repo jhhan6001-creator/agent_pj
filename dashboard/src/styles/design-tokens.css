@@ -67,7 +67,7 @@
   --c-spot: 1 178 186;
 
   /* 상태: 글자 · 아이콘 · LED · 옅은 바탕 */
-  --c-ok: 1 178 186;               /* PR-1 임시값(지금 text-ok). PR-2에서 92 211 216 (#5CD3D8) */
+  --c-ok: 92 211 216;              /* #5CD3D8 (PR-2 최종값, 옛 text-emerald-300 자리) */
   --c-ok-icon: 1 178 186;
   --c-ok-led: 1 178 186;
   --c-ok-tint: 14 42 54;           /* #0E2A36 */
@@ -75,11 +75,11 @@
   --c-run-icon: 115 185 86;
   --c-run-led: 115 185 86;
   --c-run-tint: 26 37 37;          /* #1A2525 ≈ run 10% on surface */
-  --c-warn: 245 158 11;            /* PR-1 임시값(지금 text-warn). PR-2에서 252 211 77 (#FCD34D) */
+  --c-warn: 252 211 77;            /* #FCD34D (PR-2 최종값, 옛 text-amber-300) */
   --c-warn-icon: 245 158 11;       /* #F59E0B */
   --c-warn-led: 245 158 11;
   --c-warn-tint: 39 34 30;         /* #27221E ≈ amber 10% on surface */
-  --c-danger: 233 79 69;           /* PR-1 임시값(지금 text-danger). PR-2에서 253 164 175 (#FDA4AF) */
+  --c-danger: 253 164 175;         /* #FDA4AF (PR-2 최종값, 옛 text-rose-300) */
   --c-danger-icon: 233 79 69;      /* #E94F45 */
   --c-danger-led: 233 79 69;
   --c-danger-tint: 38 26 36;       /* #261A24 ≈ coral 10% on surface */
