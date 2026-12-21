@@ -33,7 +33,7 @@ def test_pwa_manifest_in_public_and_dist():
         m = json.loads((base / "manifest.json").read_text(encoding="utf-8"))
         assert m["name"] == "이지템 선행연구팀 AX" and m["short_name"] == "이지템 AX"
         assert m["display"] == "standalone"
-        assert m["background_color"] == m["theme_color"] == "#09090B"
+        assert m["background_color"] == m["theme_color"] == "#F5F8FA"  # 4.16.0 T-22
         sizes = {i["sizes"] for i in m["icons"]}
         assert {"192x192", "512x512"} <= sizes
         assert any(i.get("purpose") == "maskable" for i in m["icons"])
@@ -45,11 +45,11 @@ def test_pwa_manifest_in_public_and_dist():
 def test_index_html_mobile_meta_tags():
     for html in ((DASH / "index.html").read_text(encoding="utf-8"), (DASH / "dist" / "index.html").read_text(encoding="utf-8")):
         assert "viewport-fit=cover" in html
-        assert re.search(r'<meta name="theme-color" content="#09090B"', html)
+        assert re.search(r'<meta name="theme-color" content="#F5F8FA"', html)  # 4.16.0 T-23
         # Cloudflare Access 뒤에서는 쿠키를 같이 보내야 매니페스트를 받을 수 있다
         assert re.search(r'<link rel="manifest" href="/manifest.json" crossorigin="use-credentials"', html)
         assert 'name="apple-mobile-web-app-capable" content="yes"' in html
-        assert 'name="apple-mobile-web-app-status-bar-style" content="black-translucent"' in html
+        assert 'name="apple-mobile-web-app-status-bar-style" content="default"' in html  # 4.16.0 T-24
         assert 'rel="apple-touch-icon"' in html
 
 

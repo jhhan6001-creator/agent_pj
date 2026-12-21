@@ -10,7 +10,7 @@
 html { font-size: 15px; }
 html[data-font="large"] { font-size: 17px; }
 html, body, #root { height: 100%; }
-body { font-family: theme("fontFamily.sans"); background: rgb(var(--c-canvas)); color: rgb(var(--c-fg)); font-size: 1rem; line-height: theme("lineHeight.reading"); letter-spacing: theme("letterSpacing.reading"); font-feature-settings: "tnum" 0;
+body { font-family: "Pretendard Variable", "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; /* tailwind fontFamily.sans 와 같은 목록 */ background: rgb(var(--c-canvas)); color: rgb(var(--c-fg)); font-size: 1rem; line-height: theme("lineHeight.reading"); letter-spacing: theme("letterSpacing.reading"); font-feature-settings: "tnum" 0;
   /* 1.14.0 한글은 어절 단위로 줄바꿈하고, 칸을 넘는 긴 URL · 식별자만 강제로 끊는다 */
   word-break: keep-all; overflow-wrap: anywhere; }
 html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
@@ -239,7 +239,7 @@ p, li, dd { text-wrap: pretty; }
    - 100vh 대신 100dvh (주소창이 접혔다 펴져도 하단 탭 바가 가려지지 않게)
    - 노치·홈 인디케이터 안전영역: .pt-safe / .pb-safe / .tabbar-h
    - iOS Safari 입력창 자동 확대 방지: input · textarea · select 16px
-   - 터치 타겟 44px · 탭 하이라이트 제거 후 눌림 색(#1C1C21)로 피드백 */
+   - 터치 타겟 44px · 탭 하이라이트 제거 후 눌림 색(surface-press)으로 피드백 */
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -259,7 +259,7 @@ p, li, dd { text-wrap: pretty; }
   input, textarea, select, .input { font-size: 16px !important; }
   .btn, .seg, .touch { min-height: 44px; }
   .touch-icon { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
-  .btn:active, .seg:active, .touch:active, .touch-icon:active { background-color: #1C1C21; }
+  .btn:active, .seg:active, .touch:active, .touch-icon:active { background-color: rgb(var(--c-surface-press)); }
   .page-t { font-size: 1.3333rem; line-height: 1.8rem; }
   /* 표는 페이지 전체가 아니라 자기 칸 안에서만 가로로 움직이게 */
   .m-table-wrap { overflow-x: auto; max-width: 100%; }
@@ -268,7 +268,7 @@ p, li, dd { text-wrap: pretty; }
   table.m-cards, table.m-cards tbody, table.m-cards tr, table.m-cards td { display: block; width: 100%; max-width: 100%; }
   table.m-cards { table-layout: auto; min-width: 0 !important; }
   table.m-cards thead { display: none; }
-  table.m-cards tr { padding: 0.75rem 1rem; border-bottom: 1px solid #1F1F23; }
+  table.m-cards tr { padding: 0.75rem 1rem; border-bottom: 1px solid rgb(var(--c-line)); }
   table.m-cards td { padding: 0.2rem 0; text-align: left; white-space: normal; }
   table.m-cards td[data-label]::before { content: attr(data-label); display: block; font-size: 0.8667rem; color: var(--color-text-subtle); }
   table.m-cards td:empty { display: none; }
@@ -284,7 +284,7 @@ p, li, dd { text-wrap: pretty; }
   .fc .fc-daygrid-day-frame { min-height: 4.2rem; }
   .fc .fc-daygrid-event { font-size: 0.9333rem; }
   /* Platform 1.16.0 모바일 전용: 부드러운 카드 라운드 · 네이티브 터치 눌림 · FAB 글로우 */
-  .card { border-radius: 1rem; border-color: rgb(var(--c-overlay) / 0.09); background-color: #101218; }
+  .card { border-radius: 1rem; border-color: rgb(var(--c-line)); background-color: rgb(var(--c-surface)); }
   .card-h { border-top-left-radius: 1rem; border-top-right-radius: 1rem; min-height: 3.1rem; font-size: 1rem; }
   .mobile-ai-fab { will-change: transform; bottom: calc(var(--tabbar-h) + 0.9rem); }
   /* 1.24.0: 과제 화면 하단 승인 바가 떠 있으면 플로팅 비서를 그 위로 올린다 */
@@ -482,11 +482,11 @@ button.kpi-cell:hover::after, button.kpi-cell:focus-visible::after { transform: 
   padding: 0; background: none; border: 0; cursor: pointer; outline: none; }
 .office-hit:focus-visible { outline: 2px solid rgb(var(--c-brand)); outline-offset: 1px; }
 .office-bubble { position: absolute; left: 0; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; max-width: 150px; border-radius: 6px;
-  white-space: nowrap; padding: 2px 7px; font-size: clamp(10px, calc(10.5 * var(--u)), 12.5px); line-height: 1.45; color: #E4E4E7;
-  background: #1C1C21; border: 1px solid #3F3F46; pointer-events: none; }
+  white-space: nowrap; padding: 2px 7px; font-size: clamp(10px, calc(10.5 * var(--u)), 12.5px); line-height: 1.45; color: rgb(var(--c-fg));
+  background: rgb(var(--c-surface-raised)); border: 1px solid rgb(var(--c-line-strong)); box-shadow: var(--shadow-e1); pointer-events: none; }
 .office-bubble::after { content: ""; position: absolute; left: var(--tail, 50%); bottom: -5px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg);
-  background: #1C1C21; border-right: 1px solid #3F3F46; border-bottom: 1px solid #3F3F46; }
-.office-bubble.is-err { color: #F8B4AF; border-color: #7F1D1D; } .office-bubble.is-err::after { border-color: #7F1D1D; }
+  background: rgb(var(--c-surface-raised)); border-right: 1px solid rgb(var(--c-line-strong)); border-bottom: 1px solid rgb(var(--c-line-strong)); }
+.office-bubble.is-err { color: rgb(var(--c-danger)); border-color: rgb(var(--c-danger-icon)); } .office-bubble.is-err::after { border-color: rgb(var(--c-danger-icon)); }
 .office-dots { display: inline-flex; gap: 2px; } .office-dots i { width: 3px; height: 3px; border-radius: 50%; background: rgb(var(--c-run-led)); }
 @keyframes office-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
 @keyframes office-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
@@ -499,7 +499,7 @@ button.kpi-cell:hover::after, button.kpi-cell:focus-visible::after { transform: 
 /* Platform 1.8.1 달력 여러 달 끌기: 끄는 동안 글자 선택 금지 · 포인터 옆 기간 표시 · 가장자리 대기 막대 */
 html.cal-span-dragging, html.cal-span-dragging * { user-select: none !important; cursor: col-resize; }
 .span-drag-tip { position: fixed; z-index: theme("zIndex.popover"); pointer-events: none; padding: 4px 8px; font-size: 13px; line-height: 1.5;
-  background: #18181B; border: 1px solid #3F3F46; box-shadow: 0 6px 18px rgb(var(--c-scrim) / 0.45); white-space: nowrap; }
+  background: rgb(var(--c-surface-raised)); border: 1px solid rgb(var(--c-line-strong)); box-shadow: var(--shadow-e2); white-space: nowrap; }
 .span-drag-edge { display: block; position: relative; margin-top: 2px; padding-bottom: 3px; font-size: 13px; color: rgb(var(--c-accent-icon)); }
 .span-drag-edge::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: rgb(var(--c-accent-icon));
   transform-origin: left; animation: span-dwell 700ms linear both; }
@@ -518,7 +518,7 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
 
 /* 1.11.0 AI 작업 진행 표시 (AiWorking) */
 .ai-working { position: relative; overflow: hidden; animation: rise 240ms var(--ease-out, ease-out) both; }
-.ai-shimmer { color: #FAFAFA; }
+.ai-shimmer { color: rgb(var(--c-fg-strong)); }
 
 /* Platform 1.12.0 · 어떤 AI가 도는가 (AiSignals.tsx) — 엔진: 궤도 회전 · 내 AI: PC → 대시보드 신호 · 승인 대기: 호박색 깜빡임 */
 .ai-glyph { overflow: visible; }

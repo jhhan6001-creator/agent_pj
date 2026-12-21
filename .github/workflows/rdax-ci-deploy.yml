@@ -35,6 +35,11 @@ jobs:
       - run: python -m pytest -q
       - run: npm run build
         working-directory: dashboard
+      # 4.16.0 밝은 화면 전환(계획안 11.7 · 14.3): 디자인 검사를 차단 모드로. 네트워크 · Pro 엔진은 래퍼가 끈다
+      - name: Design lint (strict)
+        run: node dashboard/scripts/design-lint.mjs --strict
+      - name: Impeccable static scan (strict)
+        run: npm --prefix dashboard run lint:impeccable -- --strict --github
       - name: Verify the deployed dashboard bundle
         run: |
           if [[ -n "$(git status --porcelain -- dashboard/dist)" ]]; then

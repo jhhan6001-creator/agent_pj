@@ -40,23 +40,19 @@ def test_light_css_imported_after_index():
     assert main.index('import "./index.css";') < main.index('import "./styles/light.css";')
 
 
-# ② 모든 규칙 선택자가 :root[data-theme="light"] 로 시작
+# ② 모든 규칙 선택자가 밝은 판 범위로 시작(4.16.0: 밝은 판이 기본이라 :root:not([data-theme="dark"]))
 def test_light_css_rules_scoped_to_light():
     sels = _rules(read("styles/light.css"))
     assert len(sels) > 30
     for sel in sels:
         for part in sel.split(","):
-            assert part.strip().startswith(':root[data-theme="light"]'), part
+            assert part.strip().startswith(':root:not([data-theme="dark"])'), part
 
 
-# ③ 테마 시험 스위치는 팀장에게만
-def test_theme_switch_lead_only():
+# ③ 테마 시험 스위치(PR-3 ~ PR-6, 팀장 전용)는 4.16.0 밝은 화면 전환에서 지웠다(결정 1 권장안 A)
+def test_theme_switch_removed_after_default():
     s = read("pages/MySettingsPage.tsx")
-    assert 'const canTryTheme = me?.role === "lead";' in s
-    assert "{canTryTheme && (" in s and "useTheme()" in s
-    block = s[s.index("{canTryTheme && ("):]
-    assert "화면 테마(시험)" in block and "밝은 화면은 다듬는 중입니다. 이상한 곳을 보면 알려 주세요." in block
-    assert 'setTheme("light")' in block and 'setTheme("dark")' in block
+    assert "canTryTheme" not in s and "화면 테마(시험)" not in s and "useTheme()" not in s
 
 
 # ④ JS 색 상수는 테마 변수
@@ -102,7 +98,7 @@ def test_shell_light_assets():
     shell = (SRC / "layouts" / "AppShell.tsx").read_text(encoding="utf-8")
     assert "easytem-logo-horizontal-color.svg" in shell and "only-light" in shell and "only-dark" in shell
     html = (DASH / "index.html").read_text(encoding="utf-8")
-    assert 'html[data-theme="light"] #boot { background: #F5F8FA; }' in html
+    assert 'html:not([data-theme="dark"]) #boot { background: #F5F8FA; }' in html
     assert '<body class="bg-canvas text-fg">' in html
     light = read("styles/light.css")
     assert '.auth-bg { background-color: rgb(var(--c-canvas)); background-image: none; }' in light

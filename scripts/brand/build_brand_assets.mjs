@@ -25,7 +25,11 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const SRC = join(ROOT, "assets/brand/source");
 const PUB = join(ROOT, "dashboard/public");
 const CONNECT = join(ROOT, "assets/brand/connect");
-const BG = "#09090B";
+// 4.16.0 밝은 화면 전환(계획안 10.14 · 11.7): 대시보드 · PWA 그림은 차가운 흰 바탕 + 색 기호(바는 남색 그대로).
+// Connect 트레이 · 설치 그림 · Slack 봇은 어두운 바탕 + 흰 바를 유지한다(BG_DARK).
+const BG = "#F5F8FA";
+const BG_DARK = "#09090B";
+const INK = "#211554";
 const TEAL = "#01B2BA";
 
 const svgText = (name) => readFileSync(join(SRC, name), "utf8");
@@ -57,12 +61,12 @@ function tightSymbolSvg({ bars, dot, dim = 1 }) {
 }
 
 let browser;
-async function render(html, w, h, { transparent = false } = {}) {
+async function render(html, w, h, { transparent = false, bg = BG } = {}) {
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
   await page.setContent(`<!doctype html><html><head><style>
     @font-face { font-family: "Pretendard Variable"; src: url("file://${join(ROOT, "dashboard/node_modules/pretendard/dist/web/variable/woff2/PretendardVariable.woff2")}") format("woff2"); font-weight: 45 920; }
-    html,body{margin:0;width:${w}px;height:${h}px;overflow:hidden;${transparent ? "background:transparent" : `background:${BG}`}}
-    body{font-family:"Pretendard Variable",sans-serif;color:#FAFAFA}
+    html,body{margin:0;width:${w}px;height:${h}px;overflow:hidden;${transparent ? "background:transparent" : `background:${bg}`}}
+    body{font-family:"Pretendard Variable",sans-serif;color:${bg === BG ? "#111922" : "#FAFAFA"}}
     </style></head><body>${html}</body></html>`, { waitUntil: "load" });
   await page.evaluate(() => document.fonts.ready);
   const buf = await page.screenshot({ type: "png", omitBackground: transparent });
@@ -115,8 +119,8 @@ const write = (p, b) => { mkdirSync(dirname(p), { recursive: true }); writeFileS
 
 async function main() {
   browser = await chromium.launch();
-  const darkSquare = symbolSvg({ bg: BG, rx: 28 });
-  const logoDark = svgText("easytem-logo-horizontal-darkbg.svg");
+  const darkSquare = symbolSvg({ bg: BG_DARK, rx: 28 });
+  const logoColor = svgText("easytem-logo-horizontal-color.svg");
 
   console.log("대시보드 · PWA");
   mkdirSync(join(PUB, "brand"), { recursive: true });
@@ -125,29 +129,29 @@ async function main() {
   }
   // 어두운 화면 위 투명 배경 심볼(바는 흰색) — 모바일 헤더용
   write(join(PUB, "brand/easytem-symbol-ondark.svg"), Buffer.from(symbolSvg({ pad: 0 })));
-  write(join(PUB, "favicon.svg"), Buffer.from(symbolSvg({ bg: BG, rx: 24, pad: 0.02 })));
+  write(join(PUB, "favicon.svg"), Buffer.from(symbolSvg({ bars: INK, bg: BG, rx: 24, pad: 0.02 })));
   const fav = [];
-  for (const size of [16, 32, 48]) fav.push({ size, buf: await render(img(tightSymbolLess(), size, size), size, size, { transparent: true }) });
+  for (const size of [16, 32, 48]) fav.push({ size, buf: await render(img(tightSymbolLess(BG, INK), size, size), size, size, { transparent: true }) });
   write(join(PUB, "favicon.ico"), ico(fav));
-  for (const size of [192, 512]) write(join(PUB, `icon-${size}.png`), await render(img(symbolSvg({ bg: BG, rx: 0, pad: 0.06 }), size, size), size, size));
-  write(join(PUB, "icon-maskable-512.png"), await render(img(symbolSvg({ bg: BG, rx: 0, pad: 0.2 }), 512, 512), 512, 512));
-  write(join(PUB, "apple-touch-icon.png"), await render(img(symbolSvg({ bg: BG, rx: 0, pad: 0.1 }), 180, 180), 180, 180));
+  for (const size of [192, 512]) write(join(PUB, `icon-${size}.png`), await render(img(symbolSvg({ bars: INK, bg: BG, rx: 0, pad: 0.06 }), size, size), size, size));
+  write(join(PUB, "icon-maskable-512.png"), await render(img(symbolSvg({ bars: INK, bg: BG, rx: 0, pad: 0.2 }), 512, 512), 512, 512));
+  write(join(PUB, "apple-touch-icon.png"), await render(img(symbolSvg({ bars: INK, bg: BG, rx: 0, pad: 0.1 }), 180, 180), 180, 180));
   write(join(PUB, "og-image.png"), await render(`
     <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:44px">
-      ${img(logoDark, 640, 118)}
-      <div style="font-size:34px;font-weight:500;letter-spacing:-0.01em;color:#D4D4D8">RD-AX · 선행연구팀 연구·실행 관제 플랫폼</div>
+      ${img(logoColor, 640, 118)}
+      <div style="font-size:34px;font-weight:500;letter-spacing:-0.01em;color:#4A5561">RD-AX · 선행연구팀 연구·실행 관제 플랫폼</div>
     </div>
     <div style="position:absolute;left:0;right:0;bottom:0;height:8px;background:${TEAL}"></div>`, 1200, 630));
   // iOS 시작 화면 (세로) — index.html 의 apple-touch-startup-image 와 같은 목록
   for (const [w, h] of SPLASH) {
     const lw = Math.round(w * 0.56);
     write(join(PUB, `splash/splash-${w}x${h}.png`), await render(
-      `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">${img(logoDark, lw, Math.round(lw * 96 / 520))}</div>`, w, h));
+      `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">${img(logoColor, lw, Math.round(lw * 96 / 520))}</div>`, w, h));
   }
 
   console.log("Connect");
   const app = [];
-  for (const size of [16, 24, 32, 48, 64, 256]) app.push({ size, buf: await render(img(size <= 32 ? tightSymbolLess(BG) : darkSquare, size, size), size, size, { transparent: true }) });
+  for (const size of [16, 24, 32, 48, 64, 256]) app.push({ size, buf: await render(img(size <= 32 ? tightSymbolLess(BG_DARK) : darkSquare, size, size), size, size, { transparent: true }) });
   write(join(CONNECT, "app.ico"), ico(app));
   const STATES = { connected: "#01B2BA", working: "#73B956", attention: "#E94F45", disconnected: "#71717A" };
   const THEMES = { light: "#211554", dark: "#FFFFFF" };
@@ -165,31 +169,31 @@ async function main() {
       <div style="font-size:19px;font-weight:700;letter-spacing:-0.01em;line-height:1.2">RD-AX<br>Connect</div>
       <div style="font-size:11px;color:#A1A1AA;line-height:1.5">선행연구팀 개인 PC 연동</div>
       <div style="margin-top:auto">${img(svgText("easytem-logo-horizontal-mono-white.svg"), 110, 20, "opacity:.55")}</div>
-    </div><div style="position:absolute;left:0;top:0;bottom:0;width:3px;background:${TEAL}"></div>`, 164, 314);
+    </div><div style="position:absolute;left:0;top:0;bottom:0;width:3px;background:${TEAL}"></div>`, 164, 314, { bg: BG_DARK });
   write(join(CONNECT, "installer-side-164x314.png"), side);
   write(join(CONNECT, "installer-side-164x314.bmp"), await bmpFromPng(side, 164, 314));
   const header = await render(`
     <div style="position:absolute;inset:0;display:flex;align-items:center;gap:8px;padding:0 10px">
       ${img(symbolSvg({}), 40, 40, "margin-left:-4px")}
       <div style="font-size:13px;font-weight:700;line-height:1.1">RD-AX<br><span style="font-weight:500;color:#A1A1AA">Connect</span></div>
-    </div>`, 150, 57);
+    </div>`, 150, 57, { bg: BG_DARK });
   write(join(CONNECT, "installer-header-150x57.png"), header);
   write(join(CONNECT, "installer-header-150x57.bmp"), await bmpFromPng(header, 150, 57));
 
   console.log("Slack");
-  write(join(ROOT, "assets/brand/slack-bot-512.png"), await render(img(symbolSvg({ bg: BG, rx: 0, pad: 0.08 }), 512, 512), 512, 512));
+  write(join(ROOT, "assets/brand/slack-bot-512.png"), await render(img(symbolSvg({ bg: BG_DARK, rx: 0, pad: 0.08 }), 512, 512), 512, 512, { bg: BG_DARK }));
 
   await browser.close();
 }
 
 // 16~32px 용: 둥근 사각 배경(선택) + 가로를 꽉 채운 심볼, 상태 점 없음
-function tightSymbolLess(bg = null) {
-  const inner = SYMBOL_INNER.replace(/<g[^>]*>/, "").replace(/<\/g>$/, "").replaceAll("#211554", "#FFFFFF");
+function tightSymbolLess(bg = null, bars = "#FFFFFF") {
+  const inner = SYMBOL_INNER.replace(/<g[^>]*>/, "").replace(/<\/g>$/, "").replaceAll("#211554", bars);
   const padX = bg ? 10 : 2;
   const k = (128 - padX * 2) / 190;
   const y = 64 - ((21 + 86) / 2) * k;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-    ${bg ? `<rect width="128" height="128" rx="24" fill="${bg}"/>` : `<rect width="128" height="128" rx="24" fill="${BG}"/>`}
+    ${bg ? `<rect width="128" height="128" rx="24" fill="${bg}"/>` : `<rect width="128" height="128" rx="24" fill="${BG_DARK}"/>`}
     <g transform="translate(${padX - 2 * k} ${y}) scale(${k})">${inner}</g></svg>`;
 }
 
