@@ -6,8 +6,6 @@ import "@fontsource-variable/jetbrains-mono";
 import "@xyflow/react/dist/style.css";
 import "./index.css";
 import "./styles/light.css"; // 4.12.3 밝은 판 전용 규칙(:root[data-theme="light"] 아래만)
-import { LazyMotion, MotionConfig } from "motion/react";
-const motionFeatures = () => import("./lib/motionFeatures").then((r) => r.default);
 import App from "./App";
 import { AuthProvider } from "./context/AuthContext";
 
@@ -38,13 +36,8 @@ document.addEventListener("focusin", showFullText);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    {/* 1.16.0: 운영체제 「동작 줄이기」면 motion 의 이동 · 크기 전환을 끄고 투명도만 남긴다 */}
-    <LazyMotion features={motionFeatures} strict>
-      <MotionConfig reducedMotion="user">
-        <AuthProvider>
-          <App />
-        </AuthProvider>
-      </MotionConfig>
-    </LazyMotion>
+    <AuthProvider>
+      <App />
+    </AuthProvider>
   </StrictMode>,
 );

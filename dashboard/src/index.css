@@ -279,8 +279,6 @@ p, li, dd { text-wrap: pretty; }
 @keyframes tick-line { from { transform: scaleX(1); opacity: 0.9; } to { transform: scaleX(0); opacity: 0; } }
 @keyframes live-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
-/* 페이지 전환: 투명도만 (transform 을 쓰면 안쪽 fixed 모달·인스펙터 기준이 흔들린다) */
-.page-enter { animation: fade-in var(--t-enter) var(--ease-out) both; }
 /* 섹션·행 등장 (style={stagger(i)} 로 순차) */
 .rise { animation: rise var(--t-enter) var(--ease-out) both; }
 .overlay-in { animation: fade-in var(--t-base) var(--ease-out) both; }
@@ -341,7 +339,6 @@ button.kpi-cell:hover::after, button.kpi-cell:focus-visible::after { transform: 
 .btn:not(:disabled):active { transform: scale(0.975); }
 
 /* 좌측 메뉴 활성 표시: 왼쪽 2px 선이 위아래로 미끄러진다 */
-.nav-ind { position: absolute; left: 0; width: 2px; background: var(--brand-primary); transition: transform 280ms var(--ease-out), height 280ms var(--ease-out), opacity var(--t-base); }
 
 /* 키보드 초점 (1.14.0: 1px → 2px Teal, 바탕 대비 7.7:1 · 마우스 클릭에는 표시하지 않음) */
 :where(button, a, select, input, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }

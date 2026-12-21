@@ -17,7 +17,7 @@ def test_versions_in_sync():
     v = tomllib.loads((ROOT / "core" / "versions.toml").read_text(encoding="utf-8"))
     pkg = json.loads((ROOT / "dashboard" / "package.json").read_text(encoding="utf-8"))
     assert pkg["version"] == v["platform"]
-    assert "motion" in pkg["dependencies"]
+    assert "motion" not in pkg["dependencies"]  # 4.13.0 M-03 (T-14): 화면 전환 · 메뉴 이동 애니메이션과 함께 제거
 
 
 def test_typography_and_surface_tokens():
@@ -39,7 +39,9 @@ def test_seg_tabs_keyboard_and_shared_pill():
     assert "ArrowRight" in seg and "Home" in seg and "End" in seg
     assert "seg-indicator" in seg and "layoutId" not in seg  # 4.13.0 M-02 (T-13)
     main = read("main.tsx")
-    assert "LazyMotion" in main and 'reducedMotion="user"' in main
+    assert "LazyMotion" not in main and "motion/react" not in main
+    # T-14: src 전체에 layoutId 0건
+    assert not [p for p in (ROOT / "dashboard" / "src").rglob("*.tsx") if "layoutId" in p.read_text(encoding="utf-8")]
 
 
 def test_daily_briefing_on_home():

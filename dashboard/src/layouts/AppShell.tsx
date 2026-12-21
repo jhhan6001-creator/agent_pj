@@ -4,7 +4,6 @@ import SeoulClock from "../components/SeoulClock";
 // 메뉴: 현황 홈 · 일정 및 달력 · 리서치·근거 DB · 지식·기준 관리(팀장) · 내 AI 연결 / 정식 과제 · 아이디어방 목록
 // 하단: 내 AI 워커 상태 · 실시간 연결 · 글자 크기 [기본 | 크게] · 사용자 · 팀원 뷰 미리보기
 import { useEffect, useState, type ReactNode } from "react";
-import * as m from "motion/react-m";
 import { CalendarDays, Database, Home, Lock, Plug, Sparkles, Zap, Settings } from "lucide-react";
 import { api, type ConnectStatus, type Health, type MyWorker, type Project } from "../api/client";
 import { ProviderMark } from "../components/ProviderMark";
@@ -163,24 +162,19 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
             {health.engine_version && <span className="rounded-md border border-line bg-overlay/[0.03] px-1.5 font-mono text-[0.8rem] text-fg-muted">Engine v{health.engine_version}</span>}
           </div>}
         </div>
-        {/* 1.16.0 L3 대메뉴: 42px · 18px 아이콘 · 15.5px SemiBold. 활성 필(그라데이션 + 왼쪽 3px Teal 글로우 막대)이 motion layoutId 로 미끄러진다 */}
+        {/* 4.13.0 대메뉴(9.7 · M-03): 활성은 정적인 알약(surface + raised-pill), 이동 · 왼쪽 막대 · 번짐 없음. 색 전환 150ms 만 */}
         <nav aria-label="주 메뉴" className="space-y-1 px-2.5 py-3">
           {menu.filter((m) => m.show).map(({ r, label, icon: Icon, lock }) => {
             const on = isOn(r);
             const b = badge(r.page);
             return (
               <button key={label} onClick={() => go(r)} data-on={on || undefined} aria-current={on ? "page" : undefined}
-                className={`group relative flex h-[2.8rem] w-full items-center gap-3 rounded-lg px-3 text-t3 transition-colors duration-150 ${
-                  on ? "font-bold text-fg-strong" : "font-semibold text-fg-muted hover:bg-overlay/[0.035] hover:text-fg-strong"}`}>
-                {on && <m.span layoutId="nav-pill" aria-hidden className="absolute inset-0 rounded-lg border border-accent-line/30"
-                  style={{ background: "linear-gradient(90deg, rgb(1 178 186 / 0.18), rgb(1 178 186 / 0.04))" }}
-                  transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}>
-                  <span className="absolute -left-px top-2 bottom-2 w-[3px] rounded-full bg-brand" style={{ boxShadow: "var(--glow-teal-sm)" }} />
-                </m.span>}
-                <Icon className={`relative h-[18px] w-[18px] shrink-0 transition-colors duration-150 ${on ? "text-accent" : "text-fg-muted group-hover:text-fg"}`} strokeWidth={1.75} />
+                className={`group relative flex h-[2.8rem] w-full items-center gap-3 rounded-lg px-3 text-t3 transition-colors duration-hover ${
+                  on ? "bg-surface font-semibold text-fg-strong shadow-raised-pill" : "font-medium text-fg-secondary hover:bg-overlay/[0.04] hover:text-fg-strong"}`}>
+                <Icon className={`relative h-[18px] w-[18px] shrink-0 ${on ? "text-accent-icon" : "text-fg-muted group-hover:text-fg-secondary"}`} strokeWidth={1.75} />
                 <span className="relative flex-1 text-left">{label}</span>
                 {b && <span title={b.title} className={`relative num min-w-[1.5rem] rounded-full px-1.5 text-center font-mono text-[0.8rem] font-semibold ${
-                  b.red ? "bg-danger-led/15 text-danger" : "bg-warn-led/15 text-warn"}`} style={b.red ? { boxShadow: "var(--glow-danger-sm)" } : undefined}>
+                  b.red ? "bg-danger-led/15 text-danger" : "bg-warn-led/15 text-warn"}`}>
                   <span className="sr-only">{b.title} · </span>{b.n}</span>}
                 {lock && <Lock className="relative h-3.5 w-3.5 text-fg-muted" aria-label="관리자 전용" />}
               </button>

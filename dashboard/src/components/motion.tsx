@@ -27,9 +27,9 @@ export function SkeletonRows({ rows = 4, cols = [8, 18, 4], className = "drow" }
   );
 }
 
-/** 페이지 전환 시 내용만 살짝 올라오며 나타난다 (key 가 바뀌면 다시 재생) */
+/** 4.13.0 (M-03): 화면 이동은 즉시. key 로 화면마다 새로 마운트하는 동작(상태 초기화)만 남긴다 */
 export function PageEnter({ children, k }: { children: ReactNode; k: string }) {
-  return <div key={k} className="page-enter">{children}</div>;
+  return <div key={k}>{children}</div>;
 }
 
 /** 1.15.0 펼침 목록(드롭다운 계열) — 단추 아래로 4px 내려오며 나타난다. 열기 250ms · 닫기 150ms, 곡선 cubic-bezier(0.2, 0, 0, 1).
