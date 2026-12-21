@@ -59,19 +59,19 @@ export default function PullToRefresh({ onRefresh, children }: { onRefresh: () =
   const pct = Math.min(1, pull / PULL_TRIGGER);
   return (
     <div onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onCancel}>
-      <div className="flex items-end justify-center overflow-hidden text-xs text-zinc-400 transition-[height] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)]"
+      <div className="flex items-end justify-center overflow-hidden text-xs text-fg-muted transition-[height] duration-hover ease-drawer"
         style={{ height: pull }} aria-live="polite">
         {pull > 10 && (
-          <span className={`mb-2.5 inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#10131A]/90 px-3 py-1 transition-transform duration-150 ${ready ? "scale-105 border-brand/50 text-brand-ink" : ""}`}>
-            <svg width="22" height="22" viewBox="0 0 24 24" className={busy ? "animate-spin" : ""} aria-hidden>
-              <circle cx="12" cy="12" r="10" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="2.2" />
+          <span className={`mb-2.5 inline-flex items-center gap-2 rounded-full border border-line bg-surface/90 px-3 py-1 transition-transform duration-hover ${ready ? "scale-105 border-accent-line/50 text-accent" : ""}`}>
+            <svg width="22" height="22" viewBox="0 0 24 24" className={busy ? "animate-spin motion-reduce:animate-none" : ""} aria-hidden>
+              <circle cx="12" cy="12" r="10" fill="none" stroke="rgb(var(--c-line))" strokeWidth="2" />
               <circle
                 cx="12"
                 cy="12"
                 r="10"
                 fill="none"
-                stroke="#2DD4BF"
-                strokeWidth="2.2"
+                stroke="rgb(var(--c-accent-icon))"
+                strokeWidth="2"
                 strokeLinecap="round"
                 strokeDasharray={RING_C}
                 strokeDashoffset={busy ? RING_C * 0.28 : RING_C * (1 - pct)}

@@ -1,9 +1,80 @@
 # RD-AX Platform 변경 이력
 
-## 4.12.1 · Gemini 연결 상태와 모델 목록
+## 4.15.1 · Gemini 연결 상태와 모델 목록
 
 - Gemini의 서버 미활성화와 계정별 차단을 구분한다. 서버 활성화 후 차단하지 않은 등록 팀원은 각자 로그인할 수 있다. 자동 설치 허용은 기존 관리자 설정을 사용한다.
 - Claude와 Gemini 목록은 Connect가 보고한 값으로 갱신한다. 선택한 모델이 실행 기기에 없으면 해당 구독의 기본값으로 실행한다.
+
+## 4.15.0 · Claude Code · 밝은 테마 PR-6: 화면 2차(달력 · 긴급업무 · 리서치 · 아이디어방 · 내 AI · 설정 · 관리 · 흐름도 · 라이브 오피스)
+
+Engine 4.9.0, Connect 0.12.0 유지. [계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md) 11.6 · 10.4 ~ 10.12 · 10.14. 새 API 없음(지금 응답 값만 씀).
+
+- 달력: 층 토글 칩(aria-pressed) · 과제 · 담당 필터를 한 줄로, 열린 병목이 있을 때만 긴급 띠, 오늘은 `accent-solid` 원, 마일스톤 선 + ◆(왼쪽 띠 삭제), 회의 `accent-softer`, 병목 `warn` 빗금 + 아이콘(빗금 예외 사유 주석 · `data-impeccable-ignore`), 같은 담당 · 같은 시각 겹침 점, M-12(등장 · hover 밝기 · 오늘 번짐 삭제). 연간 간트 이름 열 220px · 막대 반경 4.
+- 긴급 · 단기업무: 페이지 머리 하나(완료 포함 칩 · 긴급업무 등록), 지난 기한 · 이번 주 · 기한 없음 묶음, 흰 카드 · 지난 기한은 칩만 `danger`, `Meter`, 완료는 `surface-subtle` + 취소선, 요약 중 쓸기 선, 빈 상태 그림 + 주 단추.
+- 리서치: 공통 `PageTabs`, 등급 KPI 4칸 → 등급 분할 선택 개수, 고정 도구 줄, 출처 미확인은 투명도 대신 `warn` 칩.
+- 아이디어방: 단계 원 · 선, 타임라인 정적 LED, 의견 이니셜 원 · 「내 AI 정리」 칩, 끌어 놓기 점선, 새 의견 `glass-thin` 알약(목록 위), 판 비교(+ · − 줄), 수정 요청 가장자리 빛 · 작성 중 쓸기(파랑), 모바일 분할 선택.
+- 내 AI 연결: 한 줄 페이지 탭, 「AX 작업은 지금 …로 실행됩니다 · 다음: …」 한 줄, 단계 번호 원, 순위 칩 + 위 · 아래 단추(끌기 손잡이는 정밀 포인터만), 상태 칩, 순위 변경 · 해제 전 영향 확인, 고급 설정은 `SubNav`, 만료 경고 `warn-tint` + 「다시 연결」.
+- 내 설정: 데스크톱 `SubNav` 목차(스크롤 위치로 갱신), 메일 준비 순서 중복 삭제, 회사 메일 카드는 상자 없는 단계 행 · 상태 칩, 예시 문구 합성 값.
+- 지식 · 기준 관리 · 관리자 콘솔: `PageTabs` → `SubNav`(팀장 전용 자물쇠 + `sr-only`) → 분할 선택, KPI는 대기함에서만, 승인 확인에 「반영 후 되돌릴 수 없음」, 처리 뒤 다음 행 초점, 관제 차트 단위 · 간격 제목 · 마지막 갱신 · 값 없는 날 끊기 · 「표로 보기」(`ChartTable`), 비용 표 이름 열 고정 · 합계 행.
+- 흐름도: 단계 띠(완료 n / m), 실패 · 막힘 노드 280px + 원인 + 재시도, 상세 「다음」, 모바일 「다음 단계」.
+- 라이브 오피스: `OFFICE_PALETTE` 두 벌(낮 · 밤), 캐릭터 단추 24px. 남은 원시 색 정리(L01 ~ L04 · L17 0건).
+- PR-5에서 넘긴 것: 팀 펄스 roster 격자, 세부 산출물 directory 행, 과제 계획 AI 재정리 항목별 비교 · 단계별 원래대로.
+- 로그인 카드 스튜디오 조명(밝은 판 오른쪽 그림 자리는 새 그림 전까지 빈 canvas).
+- 시험 T-21, 새 `tests/test_light_pr6_screens2.py`.
+
+## 4.14.0 · Claude Code · 밝은 테마 PR-5: 화면 1차(데스크 · 팀 현황 · 과제 작업실 · 코파일럿 · 모바일)
+
+Engine 4.9.0, Connect 0.12.0 유지. [계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md) 11.5 · 10.0 · 10.1 · 10.2 · 10.3 · 10.13 · 10.15 · 9.18. 새 API 없음(지금 응답 값만 씀).
+
+- 공통: `PageTabs`(밑줄형 페이지 탭, 밑줄은 움직이지 않음), `SubNav`(세 번째 단계 목록 · 좁으면 선택 상자), `Led` · `Meter`. 진행 막대 9.18(현재 칸 12px, 보완 필요 칸 빗금, 테마 토큰 `--c-seg-*`, 차오르는 등장 삭제).
+- 내 업무 데스크: 첫 패널(스튜디오 조명)에 인사 · 요약 한 문장 · 숫자 3개 · 가장자리 빛 명령 입력, 왼쪽 열은 협조 요청 → 오늘 먼저 볼 일 → 집중 TASK(패널 안 행, 종류 칩, 왼쪽 띠 삭제), GPS 막대 9.18, 작업함 실행 중 항목 쓸기 선.
+- 팀 전체 현황: 범위 줄 · 90초 넘으면 「갱신 지연」 칩, 「지금 확인할 항목」 스튜디오 조명 · 기준은 ⓘ, KPI 숫자는 늘 진한 글자 · 경고는 칩, 상태 · 트랙 필터를 보기 전환 뒤에도 기억, 팀 펄스 순차 색 칸.
+- 과제 작업실: 머리 3줄(제목 · 코드 · 병목 칩 / 설명 / PM · 트랙 · 단계 · 신호 · 갱신), 데스크톱 페이지 탭, 단계 표시 · GPS 줄 막대, 작업 GPS 상태 칩, 계획 보드 팀장 의견 `lead-tint` · 「팀장」 칩 · 의견 왼쪽 띠 삭제 · 「확정 뒤 의견」 칩, 회로도 무대 `surface-sunken` · 도구 왼쪽 위.
+- 코파일럿: 맥락 칩(화면 · 과제 탭), 내 말 우물 말풍선 · AI 말 바탕 없음, 입력 가장자리 빛 · 응답 중 광선, 작업 카드 쓸기 선, 강조 고리 1.2초.
+- 모바일: 하단 메뉴 흰 활성 알약 · 아이콘 들림 삭제, 밝은 판 색 기호, 오늘 첫 패널 스튜디오 조명, 지시 시트 입력 가장자리 빛, 당겨서 새로 고침 고리 토큰, 밀어서 동작을 ⋯ 메뉴로도.
+- 시험 T-19 · T-20, 새 `tests/test_light_pr5_screens1.py`.
+
+## 4.13.0 · Claude Code · 밝은 테마 PR-4: 빛 · 유리 · 움직임 · 장식 정리
+
+Engine 4.9.0, Connect 0.12.0 유지. [계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md) 11.4 · 6장 · 7장 · 8장 · 12.4, `docs/design/light/MOTION_PLANS.md` M-01 ~ M-10 · M-13 ~ M-15(건마다 커밋). 두 테마 모두에 적용된다.
+
+- 움직임: 곡선 · 시간 토큰을 8.1 값으로(`--ease-out` · `--ease-in-out` · `--ease-drawer`, `--dur-*`), Tailwind `duration-*` · `ease-*` 이름. hover 규칙은 마우스 기기에서만. `motion` 패키지 삭제(화면 전환 · 메뉴 이동 애니메이션 없음, 번들 JS 약 156KB 감소).
+- 분할 선택 표시(clip-path), 카드는 떠오르지 않고 경계 · 그림자만, 누름 0.97 · 카드 0.985, 모달 · 시트 · 팝오버 · 토스트 열고 닫기(`useModalPresence`), 상태 점 `.led`(깜빡임 없음), AI 진행 쓸기 선 `.light-sweep`, 테두리 광선은 화면에 하나(`BeamSlotProvider`), 화면 밖 · 숨은 탭에서 정지(`useOffscreenPause`), 한도 막대 `.meter`, 차트 진입 애니메이션 끔.
+- 빛 장치: `.light-studio`(데스크 첫 패널 · 로그인 카드), `.light-edge`, 포인터 광원 두 겹(`SpotlightCard`, 조작 카드만). 유리 `.glass-thin` · `.glass-thick`(모바일 상단 바는 스크롤 뒤에만, 하단 메뉴, 시트, 코파일럿, 토스트), 지원 안 함 · 투명도 줄이기 · 고대비에서 불투명.
+- 장식 정리: 번짐 그림자 · 그라데이션 변수와 클래스, `AmbientBackdrop` · 메시 그림 · 점 격자, 제목 옆 막대, `PageHeader`의 `eyebrow` · `bleed`(→ `padded`), 카드 위 상태 띠(→ 상태 표시 + 글자 + 경계), 대문자 · 넓은 자간. 시트 · 패널 · 카드의 `kicker`는 제목 아래 보조 줄로.
+- 층 이름(`z-sticky` ~ `z-toast`), 글자 단계 6.2(제목 24 · 20 · 17, 라벨 자간 0, KPI 30), 이모지 아이콘을 lucide로(「팀장 전용」 칩).
+- design-lint L06 ~ L15 0건(달력 · 간트 빗금, 사이드바 AI 표시, 연간 표 국소 층은 사유 주석). 시험 T-08 ~ T-18 · T-15, 새 `tests/test_light_pr4_motion.py`.
+
+## 4.12.3 · Claude Code · 밝은 테마 PR-3: 밝은 판 바탕 공사
+
+Engine 4.9.0, Connect 0.12.0 유지. [계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md) 11.3 · 9장 · 10.14 · 12.5 · 12.6. 어두운 화면은 그대로이며, 팀장은 「내 설정 › 화면 › 화면 테마(시험)」로 밝은 판을 켤 수 있다.
+
+- `dashboard/src/styles/light.css`(새 파일, `index.css` 다음에 가져옴): 규칙은 모두 `:root[data-theme="light"]` 아래. 공통 클래스는 `index.css`의 변수 고리(`var(--x, 어두운 값)`)를 채우는 방식이라 화면에 직접 붙은 유틸리티가 계속 이긴다. 달력(9.13) · 흐름도 · 차트 · 모바일 고정값 · 로그인(10.14) 포함.
+- 공통: 주 단추 단색(`accent-solid`), 사용할 수 없는 단추는 우물 바탕 + 비활성 글자, 입력 초점 고리, 칩 반경 6 · 상태 칩 `data-tone`, 분할 선택 우물 + 흰 알약, 표 행 44px, 스크롤바 · 선택 영역, 켜고 끄기 `.switch` · `.switch-thumb`.
+- JS 색 상수(12.6): `AiSignals`(글자용 `_INK` 추가) · `AdminMonitor` · `CostPanel`(눈금 Pretendard) · `ProviderMark` · `EmptyArt` · `GuideArt`를 테마 변수로.
+- 상태표 `SIGNAL_META` · `STATUS_META`에 `tone` 필드, `GradeMark` A 정상 칩 · B 중립 · C 주의 칩.
+- 껍데기: 색 로고(`public/brand/easytem-logo-horizontal-color.svg`), 시작 화면 밝은 규칙, 로그인 카드 `auth-card`.
+- M-11: 숫자 갱신 `tick`이 흰색(`#FFFFFF`)에서 시작해 흰 바탕에서 사라지던 문제를 `--c-changed-ink`로 고치고, 「바뀜」 표시를 바탕 한 번 · 글자색 한 번으로 통일.
+- `index.css`의 원시 색 중 어두운 값이 토큰과 같은 70곳을 토큰으로(어두운 판 차이 0).
+
+## 4.12.2 · Claude Code · 밝은 테마 PR-2: 클래스 자동 변환(코드모드)
+
+Engine 4.9.0, Connect 0.12.0 유지. [계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md) 11.2 · 12.3 · 12.4. 어두운 화면은 거의 그대로이고, 상태 글자 몇 곳이 조금 밝아졌다(대비가 오르는 쪽).
+
+- 변환 스크립트 `dashboard/scripts/codemod/light-tokens.mjs`(대응표 `map.json`, 자동 규칙 130 · 쌍 규칙 2 · 수동 81). TypeScript AST의 문자열 조각, `index.css`의 `@apply`, `index.html`의 `<body class>`만 바꾼다. `--dry` · `--write` · `--check`, 보고서 `.codemod-report.json`.
+- 93개 파일 2,555곳의 원시 팔레트 · 임의 hex 클래스를 의미 토큰(`surface` · `fg` · `accent` · 상태 4단 · `lead`)으로 바꿨다. 다시 돌려도 바뀌는 것이 없다(멱등).
+- 수동 목록(12.4 「PR-2에서 손으로 처리」): 사이드바 `bg-sidebar`, 상태 우물 → `*-tint`, 우물 경계 → `*-icon/40`, 팀장 의견 남색 → `lead`, 중립 채움 · 반전 테두리 · 폼 색 · 오류 띠 바탕, 제안 개수 배지와 슬라이드 「변경」 칩.
+- 어두운 상태 글자 최종값: `--c-ok` #5CD3D8 · `--c-warn` #FCD34D · `--c-danger` #FDA4AF. 원래 `text-warn` 12 · `text-danger` 23 · `text-ok` 5곳이 조금 밝아졌다(`scripts/shots/waivers.json`).
+- design-lint 남은 건수 L01 45 · L02 32(그라데이션 · 개인 AI 하늘색 · 출처 보라 등 PR-3 ~ PR-6 몫).
+
+## 4.12.1 · Claude Code · 밝은 테마 PR-1: 의미 토큰 · 테마 스위치 · 기준 문서 · 검사 도구
+
+Engine 4.9.0, Connect 0.12.0 유지. [ADR 041](adr/041-light-theme-optical-bench.md), [계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md) 11.1. 사용자 화면 변화 없음.
+
+- 색 값의 원본을 `design-tokens.css`의 테마 변수(`--c-*`, 어두운 · 밝은 두 블록)로 옮겼다. Tailwind 의미 색(`canvas` · `surface` · `fg` · `accent` · 상태 4단 · `lead`)은 `rgb(var(--c-x) / <alpha-value>)`로 읽는다. 어두운 값은 지금 화면과 같다.
+- `<html data-theme>`을 그리기 전에 정하는 스크립트(`?theme=light|dark`, `rdax.theme`), `lib/theme.ts`(`applyTheme` · `useTheme`). 기본은 어두운 판.
+- 디자인 기준 `dashboard/DESIGN.md` · `PRODUCT.md`, impeccable 프로젝트 설정(텔레메트리 끔, `dist/**` 제외).
+- 검사 도구(보고만): `npm run lint:design`(L01 ~ L17), `lint:impeccable`(판 고정 래퍼), 캡처 리그 `shots` · `shots:diff` · `shots:impeccable`, axe.
 
 ## 4.12.0 · AI 3종 연결, 검증 근거, 수정본 비교
 

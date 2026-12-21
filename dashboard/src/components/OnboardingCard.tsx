@@ -35,7 +35,7 @@ export default function OnboardingCard({ onNewIdea, compact = false }: { onNewId
           <div key={s.title} className="tile flex flex-col gap-2">
             {!compact && <div className="mb-1">{s.art}</div>}
             <h3 className="t-card">{s.title}</h3>
-            <p className="readable text-sm text-zinc-400">{s.body}</p>
+            <p className="readable text-sm text-fg-muted">{s.body}</p>
             {s.action && <div className="mt-auto pt-1">{s.action}</div>}
           </div>
         ))}
@@ -48,7 +48,7 @@ export default function OnboardingCard({ onNewIdea, compact = false }: { onNewId
 export function OnboardingReopen() {
   if (!onboardingDismissed()) return null;
   return (
-    <button className="text-xs text-zinc-400 underline-offset-4 hover:text-zinc-200 hover:underline"
+    <button className="text-xs text-fg-muted underline-offset-4 hover:text-fg hover:underline"
       onClick={() => { resetOnboarding(); location.reload(); }}>첫 사용 안내 다시 보기</button>
   );
 }

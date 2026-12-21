@@ -8,10 +8,12 @@
 // 1.23.0: 출처 표시에서 PC 이름을 뺀다(「내 AI · GPT」 + 제공자 로고). 출처 색은 상태와 따로 유지하고,
 //  상태는 제목·막대·「대기」 표시로만 알린다. 움직이는 효과는 아래 막대 하나뿐이며 대기 중에는 멈춘다.
 import { useEffect, useMemo, useState } from "react";
+import { Check } from "lucide-react";
 import type { BusEvent } from "../api/client";
 import { engineFor, personalFor, useAiActivity } from "../lib/aiActivity";
-import { ENGINE_COLOR, EngineGlyph, PERSONAL_COLOR, PersonalGlyph, providerName } from "./AiSignals";
+import { ENGINE_INK, EngineGlyph, PERSONAL_INK, PersonalGlyph, providerName } from "./AiSignals";
 import { ProviderMark, providerKey } from "./ProviderMark";
+import { useOffscreenPause } from "../hooks/useOffscreenPause";
 
 /** 진행 메시지에서 이모지 · [태그] 를 걷어 사람이 읽는 문장만 남긴다 (순수 함수) */
 export function cleanStep(msg = ""): string {
@@ -64,40 +66,41 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
   const shown = queued ? "켜진 내 기기를 기다리는 중" : wait ? "Connect에 요청 전달 중" : title;
   const sub = queued ? "내 PC 중 한 대에서 RD-AX Connect를 켜면 이어서 처리합니다. 급하면 내 AI 연결 › 내 PC에서 ‘팀 엔진으로 실행’을 누르세요."
     : wait ? "수동 모드에서 실행 승인을 기다리는 중이면 PC의 Connect 알림을 확인하세요." : current || hint || "AI가 작업을 시작했습니다";
+  const sweepRef = useOffscreenPause<HTMLDivElement>();
   // PC가 이미 실행 중이면 「승인하세요」 안내는 지난 말이므로 뺀다
   const tidy = (t: string) => (mine && !wait ? t.replace(/\s*·\s*PC 알림에서 실행을 승인하세요/, "") : t);
   return (
     <div role="status" aria-live="polite"
-      className={`ai-working border border-line bg-ink-900 ${personal ? "is-personal" : ""} ${wait ? "is-wait" : ""} ${className}`}>
+      className={`ai-working border border-line bg-surface ${className}`}>
       <div className="flex items-center gap-3 px-4 py-3">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center" aria-hidden>
           {personal ? <PersonalGlyph size={28} state={mine?.state ?? "running"} /> : <EngineGlyph size={28} agentColor={eng?.color} />}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="ai-src max-w-full" style={{ color: personal ? PERSONAL_COLOR : ENGINE_COLOR }}>
+          <div className="ai-src max-w-full" style={{ color: personal ? PERSONAL_INK : ENGINE_INK }}>
             {logo && <ProviderMark provider={logo} size={14} />}
             <span className="truncate">{srcLabel}</span>
-            {wait && <span className="shrink-0 rounded border border-amber-400/40 bg-amber-500/10 px-1.5 text-meta font-semibold text-amber-200">대기</span>}
+            {wait && <span className="shrink-0 rounded border border-warn-icon/40 bg-warn-led/10 px-1.5 text-meta font-semibold text-warn">대기</span>}
           </div>
-          <div className={`truncate text-sm font-semibold ${wait ? "text-amber-200" : "text-zinc-50"}`}>{shown}</div>
-          <div className={`text-xs ${wait ? "text-amber-300/90" : "truncate text-zinc-400"}`}>{tidy(sub)}</div>
+          <div className={`truncate text-sm font-semibold ${wait ? "text-warn" : "text-fg-strong"}`}>{shown}</div>
+          <div className={`text-xs ${wait ? "text-warn/90" : "truncate text-fg-muted"}`}>{tidy(sub)}</div>
         </div>
-        <span className="mono shrink-0 text-xs tabular-nums text-zinc-400" aria-label={`${elapsed}초 경과`}>{mmss(elapsed)}</span>
+        <span className="mono shrink-0 text-xs tabular-nums text-fg-muted" aria-label={`${elapsed}초 경과`}>{mmss(elapsed)}</span>
       </div>
       {steps.length > 1 && (
         <ol className="space-y-1 border-t border-line px-4 py-2 text-xs">
           {steps.map((s, i) => {
             const last = i === steps.length - 1;
             return (
-              <li key={i + s} className={`flex items-start gap-2 ${last ? "text-zinc-200" : "text-zinc-500"}`}>
-                <span className="mt-0.5 w-3 shrink-0 text-center" aria-hidden>{last ? <span className="ai-dot" /> : "✓"}</span>{/* 점은 멈춘 표지 — 움직임은 아래 막대 하나 */}
+              <li key={i + s} className={`flex items-start gap-2 ${last ? "text-fg" : "text-fg-subtle"}`}>
+                <span className="mt-0.5 w-3 shrink-0 text-center" aria-hidden>{last ? <span className="led" data-tone="run" /> : <Check className="inline h-3 w-3" />}</span>{/* 점은 멈춘 표지 — 움직임은 아래 막대 하나 */}
                 <span className="min-w-0 flex-1 truncate">{tidy(s)}</span>
               </li>
             );
           })}
         </ol>
       )}
-      <div className="ai-bar" aria-hidden />
+      <div ref={sweepRef} className="light-sweep absolute inset-x-0 bottom-0" data-source={personal ? "personal" : "engine"} data-state={wait ? "wait" : "run"} aria-hidden />
     </div>
   );
 }

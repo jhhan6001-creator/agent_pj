@@ -6,10 +6,12 @@ import { useRef, useState } from "react";
 import { Sparkles, X } from "lucide-react";
 import { api, type DeliverableKind, type PlanStageInput } from "../api/client";
 import { useDialogFocus } from "../hooks/useDialogFocus";
+import { useModalPresence } from "../lib/motion";
 
-export default function NewProjectKickoffModal({ onClose, onCreated, toast }: {
+export default function NewProjectKickoffModal({ onClose: closeNow, onCreated, toast }: {
   onClose: () => void; onCreated: (projectId: string) => void; toast: (t: string, tone?: "info" | "ok" | "err") => void;
 }) {
+  const { state: presence, close: onClose } = useModalPresence(closeNow); // 4.13.0 M-06: 닫힘 전환 180ms
   const [name, setName] = useState("");
   const [purpose, setPurpose] = useState("");
   const [kind, setKind] = useState<DeliverableKind>("tangible");
@@ -47,13 +49,13 @@ export default function NewProjectKickoffModal({ onClose, onCreated, toast }: {
   };
 
   return (
-    <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 sm:p-6"
+    <div data-state={presence} className="scrim fixed inset-0 z-modal flex items-center justify-center bg-scrim/60 p-4 sm:p-6"
       onMouseDown={(e) => { if (e.target === e.currentTarget && phase === "form") onClose(); }}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="새 과제 킥오프"
-        className="modal-in flex max-h-[calc(100dvh-2rem)] w-[600px] max-w-full flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-ink-700">
-        <div className="flex h-14 shrink-0 items-center border-b border-white/[0.06] px-5">
+        data-state={presence} className="modal flex max-h-[calc(100dvh-2rem)] w-[600px] max-w-full flex-col overflow-hidden rounded-2xl border border-line bg-surface-raised">
+        <div className="flex h-14 shrink-0 items-center border-b border-line px-5">
           <span className="t-card">새 과제 킥오프</span>
-          {phase === "form" && <button className="ml-auto rounded-lg p-1.5 text-zinc-400 hover:bg-white/[0.06]" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>}
+          {phase === "form" && <button className="ml-auto rounded-lg p-1.5 text-fg-muted hover:bg-overlay/[0.06]" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>}
         </div>
         {phase === "form" ? (
           <>
@@ -66,9 +68,9 @@ export default function NewProjectKickoffModal({ onClose, onCreated, toast }: {
                 <legend className="label">② 최종 산출물</legend>
                 <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="최종 산출물 구분">
                   {([["tangible", "유형 산출물", "보드 · 시제품 · 지그 · 시편"], ["intangible", "무형 산출물", "보고서 · 특허 · 사양서 · 분석"]] as const).map(([k, label, ex]) => (
-                    <label key={k} className={`cursor-pointer rounded-xl border px-3 py-2.5 text-sm transition-colors ${kind === k ? "border-brand/60 bg-brand/[0.08] text-zinc-100" : "border-line text-zinc-300 hover:border-line-strong"}`}>
+                    <label key={k} className={`cursor-pointer rounded-xl border px-3 py-2.5 text-sm transition-colors ${kind === k ? "border-accent-line/60 bg-brand/[0.08] text-fg-strong" : "border-line text-fg-secondary hover:border-line-strong"}`}>
                       <input type="radio" name="kickoff-kind" className="sr-only" checked={kind === k} onChange={() => setKind(k)} />
-                      <span className="block font-medium">{label}</span><span className="block text-xs text-zinc-400">{ex}</span>
+                      <span className="block font-medium">{label}</span><span className="block text-xs text-fg-muted">{ex}</span>
                     </label>
                   ))}
                 </div>
@@ -81,21 +83,21 @@ export default function NewProjectKickoffModal({ onClose, onCreated, toast }: {
                 <label className="block"><span className="label">참고 자료 (선택)</span>
                   <input className="input" maxLength={4000} value={refs} onChange={(e) => setRefs(e.target.value)} placeholder="관련 문헌 · 이전 과제 · 링크 메모" /></label>
               </div>
-              <p className="text-xs text-zinc-400">만들면 AI가 최종 산출물에서 거꾸로 맞춤 단계 3~7개와 단계별 산출물 · 담당 직군 · 완료 기준 · 일정 초안을 짭니다. 확정 전까지 팀이 자유롭게 고칩니다.</p>
+              <p className="text-xs text-fg-muted">만들면 AI가 최종 산출물에서 거꾸로 맞춤 단계 3~7개와 단계별 산출물 · 담당 직군 · 완료 기준 · 일정 초안을 짭니다. 확정 전까지 팀이 자유롭게 고칩니다.</p>
             </div>
-            <div className="flex shrink-0 justify-end gap-2 border-t border-white/[0.06] px-5 py-3">
+            <div className="flex shrink-0 justify-end gap-2 border-t border-line px-5 py-3">
               <button className="btn-ghost" onClick={onClose}>취소</button>
               <button className="btn-primary" disabled={!ready} onClick={start}><Sparkles className="h-4 w-4" />과제 만들고 계획 초안 받기</button>
             </div>
           </>
         ) : (
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-5" aria-live="polite">
-            <div className="text-sm text-zinc-300">{phase === "creating" ? "과제를 만드는 중입니다." : status || "맞춤 단계를 짜는 중입니다."}</div>
+            <div className="text-sm text-fg-secondary">{phase === "creating" ? "과제를 만드는 중입니다." : status || "맞춤 단계를 짜는 중입니다."}</div>
             <ol className="space-y-2">
               {stages.map((s, i) => (
-                <li key={i} className="modal-in rounded-xl border border-line bg-ink-850 px-3.5 py-2.5 text-sm">
-                  <div className="font-medium text-zinc-100"><span className="num mr-1.5 text-zinc-400">{i + 1}</span>{s.title}</div>
-                  <div className="mt-0.5 text-xs text-zinc-400">{[s.stage_deliverable, s.due_date].filter(Boolean).join(" · ")}</div>
+                <li key={i} className="dialog-in rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm">
+                  <div className="font-medium text-fg-strong"><span className="num mr-1.5 text-fg-muted">{i + 1}</span>{s.title}</div>
+                  <div className="mt-0.5 text-xs text-fg-muted">{[s.stage_deliverable, s.due_date].filter(Boolean).join(" · ")}</div>
                 </li>
               ))}
             </ol>

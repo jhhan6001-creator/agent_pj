@@ -4,9 +4,10 @@
 // 원본의 <g> 묶음은 풀어서 도형마다 직접 자식으로 두었다(그리기 순서·지연을 CSS 가 도형 단위로 주기 때문).
 import type { ReactNode, SVGProps } from "react";
 
-const LINE = "#E4E4E7";
-const TEAL = "#01B2BA";
-const CORAL = "#E94F45";
+// 4.12.3: 색은 테마 변수(design-tokens.css --illust-*, 9.11)
+const LINE = "var(--illust-guide)";
+const TEAL = "var(--illust-accent)";
+const CORAL = "var(--illust-alert)";
 
 function Frame({ label, size = 320, children }: { label: string; size?: number; children: ReactNode }) {
   return (

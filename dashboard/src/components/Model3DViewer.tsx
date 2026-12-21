@@ -108,7 +108,7 @@ export default function Model3DViewer({ files }: { files: FileInfo[] }) {
       <select className="input max-w-full text-xs" aria-label="기구 모델" value={f.url} onChange={e=>setSelected(e.target.value)}>
         {models.map(m=><option key={m.url} value={m.url}>{m.name}</option>)}
       </select></div>
-    <div ref={mount} className="h-80 overflow-hidden rounded-lg bg-[#0a101c]" aria-label="기구 모델 회전 및 확대" />
+    <div ref={mount} className="h-80 overflow-hidden rounded-lg border border-line bg-surface-sunken" aria-label="기구 모델 회전 및 확대" />
     {error && <p role="status">{error}</p>}
     <div className="flex max-h-28 flex-wrap gap-3 overflow-auto text-sm">
       {parts.map(k=><label key={k}><input type="checkbox" checked={!hidden.includes(k)}
@@ -117,7 +117,7 @@ export default function Model3DViewer({ files }: { files: FileInfo[] }) {
     <label className="flex items-center gap-3 text-sm">단면
       <input type="range" min={0} max={100} value={slice} onChange={e=>setSlice(Number(e.target.value))} />{slice}%
     </label>
-    {issues.length > 0 && <p className="text-sm text-amber-200">{issues.join(" · ")}</p>}
+    {issues.length > 0 && <p className="text-sm text-warn">{issues.join(" · ")}</p>}
     <div className="flex flex-wrap gap-2">{files.filter(m=>m.url.startsWith(parent)).map(m=>
       <a className="btn-ghost py-1 text-xs" key={m.url} download={m.name} href={m.url}>{m.url.slice(parent.length)} ↓</a>)}</div>
   </article>;

@@ -10,10 +10,9 @@
           "950": "#07090f"
         },
         "line": {
-          "DEFAULT": "#1f2535",
-          "strong": "#343c50",
-          "inspect": "#2a3142",
-          "reflect": "rgb(255 255 255 / 0.07)"
+          "DEFAULT": "rgb(var(--c-line) / <alpha-value>)",
+          "strong": "rgb(var(--c-line-strong) / <alpha-value>)",
+          "inspect": "rgb(var(--c-line-inspect) / <alpha-value>)"
         },
         "zinc": {
           "50": "#f8fafc",
@@ -30,9 +29,9 @@
         }
       },
       "boxShadow": {
-        "surface": "inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 24px -8px rgb(0 0 0 / 0.45)",
-        "control": "inset 0 1px 0 rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.3)",
-        "float": "inset 0 1px 0 rgb(255 255 255 / 0.08), 0 24px 64px -12px rgb(0 0 0 / 0.72), 0 0 0 1px rgb(255 255 255 / 0.06)",
+        "surface": "var(--shadow-surface)",
+        "control": "var(--shadow-control)",
+        "float": "var(--shadow-float)",
         "glow": "0 0 12px rgb(1 178 186 / 0.28), 0 0 2px rgb(34 211 238 / 0.45)",
         "glow-md": "0 4px 20px rgb(1 178 186 / 0.22), 0 0 0 1px rgb(1 178 186 / 0.35)",
         "glow-danger": "0 0 12px rgb(233 79 69 / 0.30)"
@@ -46,10 +45,8 @@
         "2xl": "16px"
       },
       "letterSpacing": {
-        "heading": "-0.02em",
-        "reading": "-0.005em",
-        "display": "-0.03em",
-        "eyebrow": "0.06em"
+        "heading": "-0.01em",
+        "reading": "-0.005em"
       },
       "lineHeight": {
         "reading": "1.6",

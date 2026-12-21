@@ -5,6 +5,7 @@ import { ClipboardCopy, Upload, X } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useDialogFocus } from "../hooks/useDialogFocus";
+import { usePresence } from "../lib/motion";
 
 const STAGES = [["research", "리서치"], ["business", "사업·시장"], ["prd", "기획(PRD)"], ["hw", "회로(HW)"], ["fw", "펌웨어(FW)"],
   ["me", "기구(ME)"], ["wbs", "일정(WBS)"], ["detail", "기타"]];
@@ -22,6 +23,7 @@ export default function ExternalWorkBar({ projectId, toast, onCommitted }: {
 }) {
   const { can } = useAuth();
   const [open, setOpen] = useState(false);
+  const { mounted, state: presence } = usePresence(open, 180); // 4.13.0 M-06: 닫힘 전환 180ms
   const [busy, setBusy] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocus(dialogRef, { enabled: open, onEscape: () => { if (!busy) setOpen(false); } });
@@ -56,12 +58,12 @@ export default function ExternalWorkBar({ projectId, toast, onCommitted }: {
           </button>
         )}
       </div>
-      {open && (
-        <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6">
-          <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="외부 작업 결과 커밋" className="modal-in flex max-h-[90vh] w-[720px] max-w-full flex-col border border-line-inspect bg-ink-900">
+      {mounted && (
+        <div data-state={presence} className="scrim fixed inset-0 z-modal flex items-center justify-center bg-scrim/60 p-6">
+          <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="외부 작업 결과 커밋" data-state={presence} className="modal flex max-h-[90vh] w-[720px] max-w-full flex-col border border-line-inspect bg-surface">
             <div className="flex h-12 items-center border-b border-line px-5">
-              <span className="text-xs font-medium text-zinc-100">AX에 결과 가져오기</span>
-              <button className="ml-auto rounded-md p-1 text-zinc-400 hover:bg-ink-800" onClick={() => setOpen(false)} aria-label="닫기"><X className="h-4 w-4" /></button>
+              <span className="text-xs font-medium text-fg-strong">AX에 결과 가져오기</span>
+              <button className="ml-auto rounded-md p-1 text-fg-muted hover:bg-surface-subtle" onClick={() => setOpen(false)} aria-label="닫기"><X className="h-4 w-4" /></button>
             </div>
             <div className="grid grid-cols-3 gap-3 overflow-y-auto px-5 py-4">
               <label className="col-span-2 block"><span className="label">제목</span>
@@ -74,12 +76,12 @@ export default function ExternalWorkBar({ projectId, toast, onCommitted }: {
                 <textarea className="input mono h-72" value={f.content} onChange={(e) => setF({ ...f, content: e.target.value })} /></label>
               <label className="block"><span className="label">사용한 AI</span>
                 <input className="input" value={f.client} onChange={(e) => setF({ ...f, client: e.target.value })} /></label>
-              <label className="col-span-2 flex items-end gap-2 pb-1.5 text-xs text-zinc-300">
+              <label className="col-span-2 flex items-end gap-2 pb-1.5 text-xs text-fg-secondary">
                 <input type="checkbox" checked={f.slack} onChange={(e) => setF({ ...f, slack: e.target.checked })} /> Slack 과제 채널에도 알림
               </label>
             </div>
             <div className="flex items-center gap-2 border-t border-line px-5 py-3">
-              <span className="text-xs text-zinc-400">커밋하면 이 과제의 산출물(작성자: 나)로 등록되고 다른 에이전트가 참고합니다.</span>
+              <span className="text-xs text-fg-muted">커밋하면 이 과제의 산출물(작성자: 나)로 등록되고 다른 에이전트가 참고합니다.</span>
               <button className="btn-ghost ml-auto" onClick={() => setOpen(false)}>취소</button>
               <button className="btn-primary" disabled={busy || !f.title.trim() || !f.content.trim()} onClick={commit}>커밋</button>
             </div>

@@ -1,0 +1,104 @@
+"""밝은 테마 PR-2: 클래스 자동 변환(코드모드) 시험 (계획안 11.2 · 12.3 · 13.2).
+
+① 코드모드 단위 시험 통과 ② `--check` 종료 코드 0(이미 적용됨, 멱등)
+③ 자동 규칙의 `from` 이름이 src에 남지 않음(12.4 수동 목록의 줄만 예외)
+"""
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+DASH = ROOT / "dashboard"
+NODE = shutil.which("node")
+
+# 12.4 「단색 흰색 · 검은색」: 켜고 끄기 손잡이는 PR-3(.switch-thumb), 산출물 종이 · 전체 화면 슬라이드는 두 테마 같은 색
+ALLOWED = {
+    "bg-white": {"components/AdminMonitor.tsx", "pages/AdminConsole.tsx",
+                 "components/EngineeringStudio.tsx", "components/ecad/SchematicViewer.tsx"},
+    "bg-black": {"components/MobileSlideViewer.tsx"},
+}
+
+
+def _src_files():
+    for p in (DASH / "src").rglob("*"):
+        if p.suffix in (".ts", ".tsx", ".css") and p.name != "design-tokens.css":
+            yield p
+
+
+@pytest.mark.skipif(NODE is None, reason="node 없음")
+def test_codemod_unit_tests_pass():
+    r = subprocess.run([NODE, "--test", "scripts/codemod/light-tokens.test.mjs"], cwd=DASH,
+                       capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
+
+
+@pytest.mark.skipif(NODE is None, reason="node 없음")
+def test_codemod_check_is_idempotent():
+    r = subprocess.run([NODE, "scripts/codemod/light-tokens.mjs", "--check", "--quiet"], cwd=DASH,
+                       capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
+
+
+def test_auto_rule_from_names_absent():
+    rules = json.loads((DASH / "scripts" / "codemod" / "map.json").read_text(encoding="utf-8"))["rules"]
+    assert len(rules) >= 130
+    left = []
+    for p in _src_files():
+        rel = p.relative_to(DASH / "src").as_posix()
+        text = p.read_text(encoding="utf-8")
+        for r in rules:
+            fr = r["from"]
+            if rel in ALLOWED.get(fr, ()):
+                continue
+            if re.search(r"(?:^|[\s\"`':!])" + re.escape(fr) + r"(?=$|[\s\"`'/])", text, re.M):
+                left.append(f"{rel}: {fr}")
+    assert left == [], left
+
+
+def test_pr2_hand_fixes():
+    """12.4 「PR-2에서 손으로 처리」 표."""
+    src = DASH / "src"
+    shell = (src / "layouts" / "AppShell.tsx").read_text(encoding="utf-8")
+    assert "border-r border-line bg-sidebar" in shell and "theme(colors." not in shell
+    gc = (src / "components" / "GlobalCopilot.tsx").read_text(encoding="utf-8")
+    assert "bg-warn-tint px-1 text-meta font-bold text-warn ring-1 ring-inset ring-warn-icon/30" in gc
+    assert "text-zinc-950" not in gc
+    studio = (src / "pages" / "ArtifactStudio.tsx").read_text(encoding="utf-8")
+    assert "text-black" not in studio and "bg-warn-tint px-1 text-meta text-warn" in studio
+    for rel in ("components/AiQuickSheet.tsx", "components/SessionExpiredBanner.tsx"):
+        t = (src / rel).read_text(encoding="utf-8")
+        assert "bg-[#1A0B0E]" not in t and "bg-danger-tint" in t, rel
+    raw = re.compile(r"\b(?:bg|border|text|ring|accent)-(?:rose|amber|emerald|orange|indigo|zinc|ink)-\d+")
+    for p in _src_files():
+        if "components/office" in p.as_posix():
+            continue
+        t = p.read_text(encoding="utf-8")
+        # 그라데이션 줄(PR-4 · PR-5)은 다음 PR 몫
+        bad = [ln for ln in t.splitlines() if raw.search(ln) and "gradient" not in ln]
+        assert bad == [], (p.name, bad[:3])
+    for rel in ("components/EngineeringStudio.tsx", "components/ecad/SchematicViewer.tsx", "components/MobileSlideViewer.tsx"):
+        assert "design-lint-disable-next-line L01:" in (src / rel).read_text(encoding="utf-8"), rel
+
+
+def test_dark_state_text_final_values():
+    css = (DASH / "src" / "styles" / "design-tokens.css").read_text(encoding="utf-8")
+    dark = css.split(':root[data-theme="light"]')[0]
+    assert "--c-ok: 92 211 216;" in dark
+    assert "--c-warn: 252 211 77;" in dark
+    assert "--c-danger: 253 164 175;" in dark
+    w = json.loads((DASH / "scripts" / "shots" / "waivers.json").read_text(encoding="utf-8"))
+    st = w["pr2StateText"]
+    assert (len(st["text-warn"]), len(st["text-danger"]), len(st["text-ok"])) == (12, 23, 5)
+    assert all(x.get("reason") for x in w["waivers"])
+
+
+def test_status_pill_tone_survives_codemod():
+    """StatusPill 이 클래스 문자열로 상태 색을 고르던 정규식이 새 이름을 본다(옛 색 이름 판별 금지)."""
+    ui = (DASH / "src" / "components" / "ui.tsx").read_text(encoding="utf-8")
+    # 4.12.3(PR-3)부터는 클래스 문자열 대신 STATUS_META 의 tone 필드로 고른다
+    assert 'm.tone === "danger" ? "stop"' in ui and 'm.tone === "warn" ? "warn"' in ui and 'm.tone === "ok" ? "ok"' in ui
+    assert "/rose/.test" not in ui and "/emerald/.test" not in ui

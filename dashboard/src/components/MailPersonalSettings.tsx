@@ -1,6 +1,6 @@
 // Platform 3.4.0 · 개인 설정 내 회사 메일(이카운트) 사전 동기화 · 서명 자동 불러오기 · 주소록 통합 관리
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BookUser, CheckCircle2, FileSignature, Lock, Mail, Plus, RefreshCw, Save, Trash2, Upload } from "lucide-react";
+import { BookUser, Check, CheckCircle2, FileSignature, Lock, Mail, Plus, RefreshCw, Save, Trash2, Upload } from "lucide-react";
 import { api, type MailAccount, type MailContact } from "../api/client";
 import { Card } from "./ui";
 
@@ -104,62 +104,67 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
 
   return (
     <Card
-      title="회사 메일(이카운트) 개인 설정 · 서명 · 주소록 사전 동기화"
-      icon={<Mail className="h-4 w-4 text-brand" />}
+      title="회사 메일"
+      icon={<Mail className="h-4 w-4 text-accent-icon" />}
       right={
         account?.verified ? (
-          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 text-xs text-emerald-300">
-            <CheckCircle2 className="h-3.5 w-3.5" />이카운트 인증됨 ({account.mail_email})
+          <span className="chip" data-tone="ok" title={account.mail_email}>
+            <CheckCircle2 className="h-3.5 w-3.5" />이카운트 인증됨
           </span>
         ) : (
-          <span className="rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-0.5 text-xs text-amber-300">
-            사전 연동 필요
-          </span>
+          <span className="chip" data-tone="warn">사전 연동 필요</span>
         )
       }
     >
       <div className="space-y-5 px-5 py-4 text-sm">
-        <p className="text-xs text-zinc-400">
-          여기서 회사 메일 계정·서명·주소록을 미리 동기화해 두면, 나중에 업무 중 AI 메일 초안이 필요할 때 별도 설정 없이 바로 작성·임시저장·확인 발송할 수 있습니다.
+        <p className="text-t5 text-fg-muted">
+          계정 · 서명 · 주소록을 미리 맞춰 두면 AI 메일 초안을 바로 쓰고 임시저장 · 확인 발송할 수 있습니다.
         </p>
 
         {/* 1. 이카운트 계정 사전 인증 */}
-        <div className="space-y-2.5 rounded-xl border border-line bg-ink-900/70 p-4">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
-            <Lock className="h-3.5 w-3.5 text-brand" />
-            <span>1. 이카운트 계정 연결 (Fernet 암호화 보관 · 실제 IMAP/SMTP 로그인 검증)</span>
+        <div className="space-y-2.5 border-t border-line pt-5">
+          {/* 4.15.0 10.9: 상자 없이 구분선으로 나눈 단계 행. 기술 설명은 제목에서 빼 내용 첫 줄로 */}
+          <div className="flex items-center gap-2.5">
+            <StepNum n={1} done={!!account?.verified} />
+            <h3 className="text-t3 font-semibold text-fg-strong">계정 연결</h3>
+            <span className="chip" data-tone={account?.verified ? "ok" : "neutral"}>{account?.verified ? "인증됨" : "미연결"}</span>
+            <Lock className="ml-auto h-4 w-4 text-fg-subtle" aria-hidden />
           </div>
-          <div className="text-meta text-zinc-400">
+          <p className="text-t5 text-fg-muted">암호화 보관 · 실제 IMAP/SMTP 로그인 검증</p>
+          <div className="text-meta text-fg-muted">
             IMAP {account?.imap_host || "wmbox2.ecount.com"}:{account?.imap_port || 993} (SSL) · SMTP {account?.smtp_host || "wsmtp.ecount.com"}:{account?.smtp_port || 465} (SSL/587 TLS 자동 폴백)
           </div>
           <div className="grid gap-2 md:grid-cols-[1fr_1fr_auto]">
-            <input className="input text-xs" value={mailEmail} onChange={(e) => setMailEmail(e.target.value)} placeholder="jhhan@easytem.co.kr" />
+            <input className="input text-xs" value={mailEmail} onChange={(e) => setMailEmail(e.target.value)} placeholder="name@company.example" />
             <input className="input text-xs" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="이카운트 메일 비밀번호" />
             <button type="button" className="btn-primary text-xs" disabled={busy === "auth"} onClick={saveAccount}>
               {busy === "auth" ? "실제 인증 중…" : "연결 검증 후 저장"}
             </button>
           </div>
-          {account?.last_error && !account.verified && <div className="text-xs text-rose-300">{account.last_error}</div>}
+          {account?.last_error && !account.verified && <div className="text-xs text-danger">{account.last_error}</div>}
         </div>
 
         {/* 2. 개인 메일 서명(Signature) */}
-        <div className="space-y-2.5 rounded-xl border border-line bg-ink-900/70 p-4">
+        <div className="space-y-2.5 border-t border-line pt-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
-              <FileSignature className="h-3.5 w-3.5 text-brand" />
-              <span>2. 개인 메일 서명 (AI 초안 하단에 자동 삽입)</span>
+            <div className="flex items-center gap-2.5">
+              <StepNum n={2} done={!!signature.trim()} />
+              <h3 className="text-t3 font-semibold text-fg-strong">서명 불러오기</h3>
+              <span className="chip" data-tone={signature.trim() ? "ok" : "neutral"}>{signature.trim() ? "입력됨" : "비어 있음"}</span>
+              <FileSignature className="h-4 w-4 text-fg-subtle" aria-hidden />
             </div>
             <button type="button" className="btn-ghost py-1 text-xs" disabled={!account?.verified || busy === "sig_extract"} onClick={extractSignature}>
-              <RefreshCw className={`h-3.5 w-3.5 ${busy === "sig_extract" ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${busy === "sig_extract" ? "animate-spin motion-reduce:animate-none" : ""}`} />
               {busy === "sig_extract" ? "보낸편지함 분석 중…" : "보낸편지함에서 서명 자동 불러오기"}
             </button>
           </div>
+          <p className="text-t5 text-fg-muted">AI 초안 아래에 자동으로 넣습니다.</p>
           <textarea
             rows={4}
-            className="input w-full text-xs leading-relaxed"
+            className="input w-full text-sm leading-relaxed"
             value={signature}
             onChange={(e) => setSignature(e.target.value)}
-            placeholder={"예:\n한지호 팀장 | (주)이지템 선행연구팀\nM. 010-0000-0000 | E. jhhan@easytem.co.kr"}
+            placeholder={"예:\n홍길동 책임 | (주)예시회사 연구팀\nM. 010-0000-0000 | E. name@company.example"}
           />
           <div className="flex justify-end">
             <button type="button" className="btn-primary py-1 text-xs" disabled={!account?.configured || busy === "sig_save"} onClick={saveSignature}>
@@ -169,15 +174,17 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
         </div>
 
         {/* 3. 이카운트 주소록 동기화 & 관리 */}
-        <div className="space-y-2.5 rounded-xl border border-line bg-ink-900/70 p-4">
+        <div className="space-y-2.5 border-t border-line pt-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-200">
-              <BookUser className="h-3.5 w-3.5 text-brand" />
-              <span>3. 주소록 동기화 · 가져오기 (표시 {contacts.length}명)</span>
+            <div className="flex items-center gap-2.5">
+              <StepNum n={3} done={contacts.length > 0} />
+              <h3 className="text-t3 font-semibold text-fg-strong">주소록</h3>
+              <span className="chip num" data-tone={contacts.length ? "ok" : "neutral"}>{contacts.length}명</span>
+              <BookUser className="h-4 w-4 text-fg-subtle" aria-hidden />
             </div>
             <div className="flex flex-wrap gap-1.5">
               <button type="button" className="btn-ghost py-1 text-xs" disabled={!account?.verified || busy === "contacts"} onClick={syncContacts}>
-                <RefreshCw className={`h-3.5 w-3.5 ${busy === "contacts" ? "animate-spin" : ""}`} />
+                <RefreshCw className={`h-3.5 w-3.5 ${busy === "contacts" ? "animate-spin motion-reduce:animate-none" : ""}`} />
                 {busy === "contacts" ? "송수신함 스캔 중…" : "이카운트 송수신함 주소록 동기화"}
               </button>
               <button type="button" className="btn-ghost py-1 text-xs" disabled={busy === "import"} onClick={() => fileRef.current?.click()}>
@@ -190,8 +197,8 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
               }} />
             </div>
           </div>
-          <p className="text-meta text-zinc-400">
-            {mailStatus && <span role="status" className="mb-2 block text-zinc-200">{mailStatus}</span>}
+          <p className="text-meta text-fg-muted">
+            {mailStatus && <span role="status" className="mb-2 block text-fg">{mailStatus}</span>}
             이카운트 웹메일 보낸편지함·받은편지함 최근 송수신자에서 자동으로 주소록을 모으며, 이카운트 웹메일 [주소록 → 내보내기(CSV/vCard)] 파일(한글 CP949/UTF-8 자동 인식)도 바로 올릴 수 있습니다.
           </p>
           <div className="flex flex-wrap gap-2">
@@ -204,9 +211,9 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
           {contacts.length > 0 && (
             <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto pt-1">
               {contacts.slice(0, 40).map((c) => (
-                <span key={c.contact_email} className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-meta text-zinc-200">
+                <span key={c.contact_email} className="inline-flex items-center gap-1 rounded-full border border-line bg-overlay/[0.04] px-2.5 py-0.5 text-meta text-fg">
                   <span>{c.display_name ? `${c.display_name} <${c.contact_email}>` : c.contact_email}</span>
-                  <button type="button" onClick={() => removeContact(c.contact_email)} className="text-zinc-500 hover:text-rose-300" aria-label="삭제">
+                  <button type="button" onClick={() => removeContact(c.contact_email)} className="text-fg-subtle hover:text-danger" aria-label="삭제">
                     <Trash2 className="h-3 w-3" />
                   </button>
                 </span>
@@ -216,5 +223,14 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
         </div>
       </div>
     </Card>
+  );
+}
+
+// 4.15.0 10.9 단계 번호 원 24px(10.8 규칙): 대기 surface-sunken, 완료 accent-solid + 흰 체크
+function StepNum({ n, done }: { n: number; done: boolean }) {
+  return (
+    <span className={`num inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${done ? "bg-accent-solid text-fg-on-accent" : "bg-surface-sunken text-fg-secondary"}`}>
+      {done ? <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-label={`${n}단계 완료`} /> : n}
+    </span>
   );
 }

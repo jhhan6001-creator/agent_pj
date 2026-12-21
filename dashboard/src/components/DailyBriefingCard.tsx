@@ -7,11 +7,11 @@ import { api, type BriefingAction, type DailyBriefing } from "../api/client";
 import { StatusMark } from "./Glyphs";
 
 const KIND: Record<string, { label: string; cls: string; shape: "stop" | "warn" | "run" | "idle" }> = {
-  P0_OVERDUE: { label: "지연", cls: "bg-danger/15 text-rose-300 ring-danger/40", shape: "stop" },
-  P1_TODAY: { label: "오늘 마감", cls: "bg-warn/15 text-amber-300 ring-warn/40", shape: "warn" },
-  P1_GATE: { label: "승인 대기", cls: "bg-danger/15 text-rose-300 ring-danger/40", shape: "stop" },
-  P2_BOTTLENECK: { label: "병목", cls: "bg-warn/15 text-amber-300 ring-warn/40", shape: "warn" },
-  P3_UPCOMING: { label: "예정", cls: "bg-white/[0.05] text-zinc-300 ring-white/10", shape: "idle" },
+  P0_OVERDUE: { label: "지연", cls: "bg-danger-led/15 text-danger ring-danger-icon/40", shape: "stop" },
+  P1_TODAY: { label: "오늘 마감", cls: "bg-warn-led/15 text-warn ring-warn-icon/40", shape: "warn" },
+  P1_GATE: { label: "승인 대기", cls: "bg-danger-led/15 text-danger ring-danger-icon/40", shape: "stop" },
+  P2_BOTTLENECK: { label: "병목", cls: "bg-warn-led/15 text-warn ring-warn-icon/40", shape: "warn" },
+  P3_UPCOMING: { label: "예정", cls: "bg-overlay/[0.05] text-fg-secondary ring-line", shape: "idle" },
 };
 const GATE: Record<string, string> = { ppt_approval: "결과 PPT 생성 승인", escalation: "팀장 판단", approval: "승인" };
 const strip = (l: string) => l.replace(/^\[[^\]]*\]\s*/, "").replace(/\s*\(([a-z_]+)\)$/, (_, k) => ` · ${GATE[k] ?? "승인"}`);
@@ -61,19 +61,18 @@ export default function DailyBriefingCard({ tick, onOpen, toast, onCaptured }: {
 
   const c = b?.counts;
   const stats: { k: string; label: string; n: number; tone: string }[] = c ? [
-    { k: "overdue", label: "지연", n: c.overdue, tone: c.overdue ? "text-rose-300" : "text-white" },
-    { k: "today", label: "오늘 마감", n: c.due_today, tone: c.due_today ? "text-amber-300" : "text-white" },
-    { k: "gate", label: "승인 대기", n: c.pending_gates, tone: c.pending_gates ? "text-rose-300" : "text-white" },
-    { k: "bn", label: "병목", n: c.bottlenecks, tone: c.bottlenecks ? "text-amber-300" : "text-white" },
-    { k: "week", label: "이번 주", n: c.upcoming_7d, tone: "text-white" },
+    { k: "overdue", label: "지연", n: c.overdue, tone: c.overdue ? "text-danger" : "text-fg-strong" },
+    { k: "today", label: "오늘 마감", n: c.due_today, tone: c.due_today ? "text-warn" : "text-fg-strong" },
+    { k: "gate", label: "승인 대기", n: c.pending_gates, tone: c.pending_gates ? "text-danger" : "text-fg-strong" },
+    { k: "bn", label: "병목", n: c.bottlenecks, tone: c.bottlenecks ? "text-warn" : "text-fg-strong" },
+    { k: "week", label: "이번 주", n: c.upcoming_7d, tone: "text-fg-strong" },
   ] : [];
   const actions = (b?.priority_actions ?? []).slice(0, 5);
 
   return (
     <section className="panel relative flex flex-col overflow-hidden" aria-labelledby="brief-h">
-      <span aria-hidden className="pointer-events-none absolute inset-0" style={{ backgroundImage: "var(--grad-surface-hero)" }} />
-      <div className="relative flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-5 py-3.5">
-        <Sparkles className="h-[18px] w-[18px] text-brand" strokeWidth={1.75} aria-hidden />
+      <div className="relative flex flex-wrap items-center gap-2 border-b border-line px-5 py-3.5">
+        <Sparkles className="h-[18px] w-[18px] text-accent-icon" strokeWidth={1.75} aria-hidden />
         <h2 id="brief-h" className="t-section">오늘 할 일</h2>
         {b && <span className="chip num">{b.date.slice(5).replace("-", "/")} · {b.user.name}님</span>}
         <span className="ml-auto text-xs text-fg-subtle">AX 일정 비서</span>
@@ -86,14 +85,14 @@ export default function DailyBriefingCard({ tick, onOpen, toast, onCaptured }: {
         <>
           <dl className="relative grid grid-cols-5 gap-2 px-5 pt-4 max-sm:grid-cols-3">
             {stats.map((s) => (
-              <div key={s.k} className="rounded-lg border border-white/[0.06] bg-white/[0.025] px-2.5 py-2">
+              <div key={s.k} className="rounded-lg border border-line bg-overlay/[0.025] px-2.5 py-2">
                 <dt className="truncate text-xs text-fg-muted">{s.label}</dt>
                 <dd className={`metric text-xl ${s.tone}`}>{s.n}</dd>
               </div>
             ))}
           </dl>
           {actions.length === 0 ? (
-            <p className="relative flex items-center gap-2 px-5 py-4 text-sm text-zinc-300">
+            <p className="relative flex items-center gap-2 px-5 py-4 text-sm text-fg-secondary">
               <StatusMark shape="ok" className="text-ok" />오늘 급하게 처리할 마감이나 열린 병목이 없습니다.
             </p>
           ) : (
@@ -105,7 +104,7 @@ export default function DailyBriefingCard({ tick, onOpen, toast, onCaptured }: {
                 return (
                   <li key={`${a.priority}-${a.ref_id}-${i}`}>
                     <button disabled={!pid} onClick={() => pid && onOpen(pid)}
-                      className="group grid w-full grid-cols-[6.2rem_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-white/[0.04] disabled:cursor-default disabled:hover:bg-transparent">
+                      className="group grid w-full grid-cols-[6.2rem_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-overlay/[0.04] disabled:cursor-default disabled:hover:bg-transparent">
                       <span className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${k.cls}`}>
                         <StatusMark shape={k.shape} />{k.label}
                       </span>
@@ -113,7 +112,7 @@ export default function DailyBriefingCard({ tick, onOpen, toast, onCaptured }: {
                         <span className="block truncate text-sm font-medium text-fg-strong">{strip(a.label)}</span>
                         <span className="block truncate text-xs text-fg-muted">{a.project}{t && !/오늘 마감|승인/.test(t) ? ` · ${t}` : ""}</span>
                       </span>
-                      {pid && <ArrowRight className="h-4 w-4 text-zinc-500 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-zinc-200" aria-hidden />}
+                      {pid && <ArrowRight className="h-4 w-4 text-fg-subtle transition-transform duration-hover group-hover:translate-x-0.5 group-hover:text-fg" aria-hidden />}
                     </button>
                   </li>
                 );
@@ -122,13 +121,13 @@ export default function DailyBriefingCard({ tick, onOpen, toast, onCaptured }: {
           )}
         </>
       )}
-      <form onSubmit={submit} className="relative mt-auto border-t border-white/[0.06] px-5 py-3.5">
+      <form onSubmit={submit} className="relative mt-auto border-t border-line px-5 py-3.5">
         <label htmlFor="intent-in" className="label">빠른 일정 등록 (자연어)</label>
         <div className="flex gap-2">
           <input id="intent-in" className="input" value={text} onChange={(e) => setText(e.target.value)} maxLength={500}
             placeholder="예: 금요일에 기구팀 방열 미팅 잡자" disabled={busy} />
           <button className="btn-primary shrink-0" disabled={!text.trim() || busy}>
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <CalendarPlus className="h-4 w-4" aria-hidden />}
+            {busy ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <CalendarPlus className="h-4 w-4" aria-hidden />}
             {busy ? "등록 중…" : "등록"}
           </button>
         </div>

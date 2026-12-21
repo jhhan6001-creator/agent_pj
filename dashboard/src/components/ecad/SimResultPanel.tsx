@@ -5,10 +5,10 @@ export type Simulation = {
 
 export function CheckStatus({ value }: { value: string }) {
   switch (value.toLowerCase()) {
-    case "pass": return <span className="text-emerald-300">PASS</span>;
-    case "fail": return <span className="text-rose-300">FAIL</span>;
+    case "pass": return <span className="text-ok">PASS</span>;
+    case "fail": return <span className="text-danger">FAIL</span>;
     case "skipped": return <span className="text-fg-muted">미실행</span>;
-    default: return <span className="text-amber-300">판정 불가</span>;
+    default: return <span className="text-warn">판정 불가</span>;
   }
 }
 
@@ -24,7 +24,7 @@ export function SimResultPanel({ cases, url }: { cases: Simulation[]; url: (name
       </div>)}
       {c.image && <figure className="mt-3">
         <img loading="lazy" className="w-full max-w-3xl rounded-lg" alt={c.id + " 시뮬레이션 파형"} src={url(c.image)} />
-        <figcaption className="mt-2"><a className="text-sky-300" href={url("sim_" + c.id + ".csv")}>파형 CSV 받기</a></figcaption>
+        <figcaption className="mt-2"><a className="text-accent" href={url("sim_" + c.id + ".csv")}>파형 CSV 받기</a></figcaption>
       </figure>}
     </div>)}
   </section>;

@@ -6,6 +6,7 @@ import { Wand2, X } from "lucide-react";
 import { api, type BnCategory, type Bottleneck, type Project, projectLabel } from "../api/client";
 import { StatusMark } from "./Glyphs";
 import { useDialogFocus } from "../hooks/useDialogFocus";
+import { useModalPresence } from "../lib/motion";
 
 export const BN_CATEGORIES: { id: BnCategory; label: string; hint: string }[] = [
   { id: "cross_team", label: "타 부서 협조", hint: "예: 기구개발팀 도면 전달 지연" },
@@ -17,13 +18,14 @@ export const BN_CATEGORIES: { id: BnCategory; label: string; hint: string }[] = 
 
 const today = () => new Date().toLocaleDateString("sv-SE");
 
-export default function BottleneckModal({ projects, initial, onClose, onSaved, toast }: {
+export default function BottleneckModal({ projects, initial, onClose: closeNow, onSaved, toast }: {
   projects: Project[];
   initial?: Partial<Bottleneck> & { mode?: "create" | "resolve" };
   onClose: () => void;
   onSaved: (b: Bottleneck) => void;
   toast: (t: string, tone?: "info" | "ok" | "err") => void;
 }) {
+  const { state: presence, close: onClose } = useModalPresence(closeNow); // 4.13.0 M-06: 닫힘 전환 180ms
   const resolving = initial?.mode === "resolve" && initial.id;
   const editing = !!initial?.id && !resolving;
   const [raw, setRaw] = useState("");
@@ -73,18 +75,18 @@ export default function BottleneckModal({ projects, initial, onClose, onSaved, t
   const active = projects.filter((p) => p.lifecycle_stage !== "ARCHIVED");
 
   return (
-    <div className="overlay-in fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="병목·지연 보고" className="modal-in w-[600px] max-w-full border border-line-inspect bg-ink-900">
+    <div data-state={presence} className="scrim fixed inset-0 z-modal flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="병목·지연 보고" data-state={presence} className="modal w-[600px] max-w-full border border-line-inspect bg-surface">
         <div className="flex min-h-[3.2rem] items-center border-b border-line px-5">
           <div>
-            <div className="text-base font-semibold text-zinc-100">{resolving ? "병목 해소 처리" : editing ? "병목·지연 수정" : "병목·지연 보고"}</div>
-            <div className="text-xs text-zinc-400">{resolving ? initial?.title : "타 부서 협조 · 외주 회신 · 부품 수급 지연처럼 일정이 밀리는 이유를 남깁니다."}</div>
+            <div className="text-base font-semibold text-fg-strong">{resolving ? "병목 해소 처리" : editing ? "병목·지연 수정" : "병목·지연 보고"}</div>
+            <div className="text-xs text-fg-muted">{resolving ? initial?.title : "타 부서 협조 · 외주 회신 · 부품 수급 지연처럼 일정이 밀리는 이유를 남깁니다."}</div>
           </div>
-          <button className="ml-auto rounded-md p-1 text-zinc-400 hover:bg-ink-800" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
+          <button className="ml-auto rounded-md p-1 text-fg-muted hover:bg-surface-subtle" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
         </div>
         {resolving ? (
           <div className="space-y-3 px-5 py-4">
-            <div className="text-sm text-zinc-300">
+            <div className="text-sm text-fg-secondary">
               {initial?.category_label} · {initial?.counterparty || "관련 부서 미지정"} · <span className="mono">{initial?.d_label}</span>
               {initial?.expected_resolve_date && <> · 해소 예정 <span className="mono">{initial.expected_resolve_date}</span></>}
             </div>
@@ -124,7 +126,7 @@ export default function BottleneckModal({ projects, initial, onClose, onSaved, t
               <label className="col-span-2 block"><span className="label">영향 범위</span>
                 <input className="input" value={f.impact_summary} onChange={(e) => setF({ ...f, impact_summary: e.target.value })} placeholder="예: 1차 프로토타입 조립 일정 5일 순연 예상" /></label>
             </div>
-            <div className="text-xs text-zinc-400">{BN_CATEGORIES.find((c) => c.id === f.category)?.hint} · Slack 과제 채널에서 <span className="mono text-zinc-300">@봇 병목 보고: …</span> 로도 등록할 수 있습니다.</div>
+            <div className="text-xs text-fg-muted">{BN_CATEGORIES.find((c) => c.id === f.category)?.hint} · Slack 과제 채널에서 <span className="mono text-fg-secondary">@봇 병목 보고: …</span> 로도 등록할 수 있습니다.</div>
           </div>
         )}
         <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
@@ -144,5 +146,5 @@ export default function BottleneckModal({ projects, initial, onClose, onSaved, t
 export function BnDot({ alert }: { alert: string }) {
   if (alert === "red") return <StatusMark shape="stop" className="text-danger" title="팀장 개입 필요 또는 예정일 초과" />;
   if (alert === "amber") return <StatusMark shape="warn" className="text-warn" title="3일 이상 지연" />;
-  return <StatusMark shape="idle" className="text-zinc-500" title="보고됨" />;
+  return <StatusMark shape="idle" className="text-fg-subtle" title="보고됨" />;
 }

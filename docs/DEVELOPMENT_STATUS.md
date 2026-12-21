@@ -1,10 +1,27 @@
 # RD-AX 개발 현황과 인수인계
 
-## Claude·Gemini 모델 목록 · Platform 4.12.1 · Connect 0.12.1
+## Claude·Gemini 모델 목록 · Platform 4.15.1 · Connect 0.12.1
 
-기준 커밋은 PR #88의 `b0bf345`다. Gemini 서버 미활성화와 계정별 차단을 구분한다. 운영 관리자 약관 검토 후 `RDAX_AGY_TERMS_CONFIRMED=1`을 설정해야 개인 구독 경로를 열 수 있다. 그 뒤에는 별도로 차단하지 않은 등록 팀원이 사용할 수 있다.
+기준 커밋은 PR #96의 `534afb3`다. Gemini 서버 미활성화와 계정별 차단을 구분한다. 운영 관리자 약관 검토 후 `RDAX_AGY_TERMS_CONFIRMED=1`을 설정해야 개인 구독 경로를 열 수 있다. 그 뒤에는 별도로 차단하지 않은 등록 팀원이 사용할 수 있다.
 
 Claude Code의 공식 SDK 초기화 응답과 Antigravity ACP의 모델 선택 목록을 사용한다. Claude Code 2.1.353이 프롬프트 없이 모델 ID와 추론 수준을 반환하는 것을 확인했다. 모델과 추론 옵션은 로그인, 수동 새로고침, Connect 유휴 시 15분 주기에 갱신한다. Windows의 실제 Claude 구독·Gemini 로그인과 요금제에 따른 모델 사용 권한 확인은 남아 있다.
+
+## 밝은 테마 재설계 · Claude Code · 22e1e07(PR #90) 기반 연쇄 PR
+
+[계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md) · [ADR 041](adr/041-light-theme-optical-bench.md). 팀장 결정 6건은 권장안(A)으로 진행. 미검증 공통: 캡처 비교 · axe · 화면 검사(작업 환경에 Chromium 없음), impeccable 스킬 명령(document 등).
+
+- PR-1 · 4.12.1 · `claude/light-pr1-tokens`: `--c-*` 두 테마 블록, `data-theme` 스크립트, `lib/theme.ts`, DESIGN.md · PRODUCT.md, design-lint · impeccable 래퍼 · 캡처 리그. 어두운 판 CSS 계산값 차이 없음. 기준선 design-lint 3,195건, impeccable 78건.
+- PR-2 · 4.12.2 · `claude/light-pr2-codemod`: 코드모드로 93개 파일 2,555곳 변환, 12.4 수동 목록 반영, 어두운 상태 글자 최종값. design-lint 737건(L01 45 · L02 31), impeccable 77건. 대응표가 가까운 값끼리 묶은 클래스 137쌍의 어두운 값이 조금 달라짐(캡처 비교로 0.5 % 확인 필요).
+- PR-3 · 4.12.3 · `claude/light-pr3-foundation`: `styles/light.css`, 공통 클래스 변수 고리, 달력 · 로그인 · 시작 화면, JS 색 상수, M-11, 팀장 전용 테마 스위치. 어두운 판 CSS 차이는 M-11 · 켜고 끄기 · 등급 B 칩뿐.
+- PR-4 · 4.13.0 · `claude/light-pr4-light-motion`: M-01 ~ M-15, 빛 장치 · 유리 · 층 이름, 장식 정리. L06 ~ L15 0.
+- PR-5 · 4.14.0 · `claude/light-pr5-screens1`: 데스크 · 팀 현황 · 과제 작업실 · 코파일럿 · 모바일, 진행 막대 9.18.
+- PR-6 · 4.15.0 · `claude/light-pr6-screens2`: 달력 · 긴급 · 리서치 · 아이디어방 · 내 AI · 설정 · 관리 · 흐름도 · 오피스.
+
+## 화이트 톤 UI/UX 재설계 계획안 · Claude Code · 6c88626 기반(b0bf345 대조) · claude/project-thread-xtk686
+
+[계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md)과 보조 파일([토큰 원본안](design/light/theme-tokens.css) · [DESIGN.md 초안](design/light/DESIGN.draft.md) · [PRODUCT.md 초안](design/light/PRODUCT.draft.md) · [컴포넌트 CSS](design/light/components.reference.css) · [변환표](design/light/codemod-map.json) · [움직임 계획](design/light/MOTION_PLANS.md)), [정적 시안 5종](mockups/light_redesign/README.md). 문서만 추가했고 제품 코드 · 버전은 바꾸지 않았다. 방향은 어두운 네온에서 흰 「Optical Bench」로, 빛 · 유리 · 움직임은 일하는 곳에만 남긴다. 역할: 방향 taste-skill, 움직임 emilkowalski/skills, 검수 pbakaus/impeccable.
+
+자동: 계획안 · 보조 문서의 상대 링크와 목차 앵커 검사(깨진 것 0), 토큰 파일 두 테마의 `--c-*` 이름 집합 일치(69개), 대비 값은 WCAG 상대 휘도 계산, 차트 팔레트는 dataviz 검증기. 시안은 Playwright로 1440 · 390px 렌더(가로 넘침 0, 콘솔 오류 0). 미검증: impeccable CLI 실제 실행(파일 · 화면 검사), 실제 Windows 브라우저 · 휴대폰 화면, 팀원 체감. `파일:줄` 위치는 6c88626 기준이며 #88 이후 바뀐 파일은 계획안 머리말에 적었다. 다음 행동: 팀장이 16장 결정 항목 6개를 정하면 PR-1(토큰 · 테마 스크립트 · 검사 도구, 화면 변화 없음)부터 시작.
 
 ## PR #87 구현 브랜치 · Platform 4.12.0 · Engine 4.9.0 · Connect 0.12.0
 

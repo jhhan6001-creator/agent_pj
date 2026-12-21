@@ -9,13 +9,13 @@ const reasons: Record<string, string> = {
 export function RefinementHistory({ project, item }: { project: string; item: Artifact }) {
   const [log, setLog] = useState<RefinementLog>();
   const [error, setError] = useState(false);
-  return <div className="not-prose mb-3 space-y-2 text-sm text-zinc-300">
-    {item.same_family_review && <p className="text-amber-300">같은 계열 검토(신뢰 낮음)</p>}
+  return <div className="not-prose mb-3 space-y-2 text-sm text-fg-secondary">
+    {item.same_family_review && <p className="text-warn">같은 계열 검토(신뢰 낮음)</p>}
     {!!item.assumptions?.length && <details>
       <summary className="cursor-pointer">가정 장부 · {item.assumptions.length}건</summary>
       {item.assumptions.map((a, idx) => <div key={idx} className="my-2 border-l border-line pl-3">
         {a.statement} {a.value} {a.unit}
-        <div className="text-xs text-zinc-400">{a.source === "estimate" ? "추정 · 확인 필요" : a.source}
+        <div className="text-xs text-fg-muted">{a.source === "estimate" ? "추정 · 확인 필요" : a.source}
           {" · 신뢰도 "}{a.confidence} · {a.owner || "담당 미정"}</div>
       </div>)}
     </details>}
@@ -32,13 +32,13 @@ export function RefinementHistory({ project, item }: { project: string; item: Ar
           {!log.rounds.length && <p>검토 기록이 없습니다.</p>}
           {log.rounds.map((r, idx) => <section key={idx} className="rounded-lg border border-line p-3">
             <strong>{r.round_no}회 · {reasons[r.stop_reason] || "수정 요청"}</strong>
-            {r.verifier.map(v => <div key={v.verifier} className="text-xs text-zinc-400">
+            {r.verifier.map(v => <div key={v.verifier} className="text-xs text-fg-muted">
               {v.verifier} · {v.status} {v.reason}
               {v.findings.map((f, n) => <p key={n}>{f.detail}</p>)}
             </div>)}
             {r.issues.map(i => <div className="mt-2" key={i.issue_id}>
               <p>{i.severity} · {i.claim}</p>
-              <p className="text-xs text-zinc-400">수정안 · {i.fix}</p>
+              <p className="text-xs text-fg-muted">수정안 · {i.fix}</p>
               {r.responses.filter(x => x.issue_id === i.issue_id).map(x =>
                 <p key={x.issue_id}>응답 · {x.action} {x.rebuttal}</p>)}
               {r.rulings.filter(x => x.issue_id === i.issue_id).map(x =>

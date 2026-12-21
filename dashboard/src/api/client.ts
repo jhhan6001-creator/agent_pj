@@ -1033,8 +1033,8 @@ export interface MorningDesk {
 export const DISCIPLINE_LABEL: Record<string, string> = { lead: "팀장", planner: "기획", hw: "회로", fw: "펌웨어", me: "기구" };
 export const DISCIPLINE_COLOR: Record<string, string> = {
   // v0.7: 직군 색 배지 대신 단색 (Anti-Slop)
-  lead: "border-zinc-500 text-zinc-200", planner: "border-line-strong text-zinc-300", hw: "border-line-strong text-zinc-300",
-  fw: "border-line-strong text-zinc-300", me: "border-line-strong text-zinc-300",
+  lead: "border-line-control text-fg", planner: "border-line-strong text-fg-secondary", hw: "border-line-strong text-fg-secondary",
+  fw: "border-line-strong text-fg-secondary", me: "border-line-strong text-fg-secondary",
 };
 
 export const SESSION_EXPIRED = "로그인 세션이 만료되었거나 연결이 끊겼습니다. 새로고침(F5) 후 다시 시도하세요.";
@@ -1352,6 +1352,7 @@ export const api = {
   planHandoff: (projectId: string) => req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/handoff`),
   planComment: (projectId: string, body: string, stageId = "", parentId = "") =>
     req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/comments`, { body, stage_id: stageId, parent_id: parentId }),
+  // design-lint-disable-next-line L12: 계획 의견 반응 이모지(대화 관습, 아이콘 아님)
   planReactComment: (projectId: string, commentId: string, emoji: "👀" | "✅" | "👍") =>
     req<PlanResponse>("POST", `/api/projects/${enc(projectId)}/plan/comments/${enc(commentId)}/react`, { emoji }),
   planResolveComment: (projectId: string, commentId: string, resolved = true) =>

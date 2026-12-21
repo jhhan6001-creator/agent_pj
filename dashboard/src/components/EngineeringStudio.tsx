@@ -33,8 +33,8 @@ function SchematicViewer({ files }: { files: FileInfo[] }) {
   if (!f) return null;
   return (
     <article className="card flex min-w-0 flex-col overflow-hidden" aria-labelledby="sch-h">
-      <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-4 py-3">
-        <CircuitBoard className="h-[18px] w-[18px] text-brand" strokeWidth={1.75} aria-hidden />
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+        <CircuitBoard className="h-[18px] w-[18px] text-accent-icon" strokeWidth={1.75} aria-hidden />
         <h3 id="sch-h" className="t-card">회로도 · 블록도</h3>
         <span className="chip">SVG 벡터</span>
         <a className="btn-ghost ml-auto px-2.5 py-1 text-xs" href={f.url} download={f.name}><Download className="h-3.5 w-3.5" aria-hidden />SVG 원본</a>
@@ -47,15 +47,15 @@ function SchematicViewer({ files }: { files: FileInfo[] }) {
       )}
       <TransformWrapper key={f.url} minScale={0.6} maxScale={6} initialScale={1} centerOnInit wheel={{ step: 0.12 }} doubleClick={{ step: 0.8 }}>
         {({ zoomIn, zoomOut, resetTransform }) => (
-          <div className="relative m-4 mt-3 overflow-hidden rounded-lg border border-white/[0.06] bg-[#0A0E18]">
-            <span aria-hidden className="pointer-events-none absolute inset-0 opacity-70" style={{ backgroundImage: "url('/brand/blueprint-dot-grid.svg')", backgroundSize: "48px 48px" }} />
+          <div className="relative m-4 mt-3 overflow-hidden rounded-lg border border-line bg-surface-sunken">
             <TransformComponent wrapperClass="!h-[22rem] !w-full max-md:!h-[16rem]" contentClass="!h-full !w-full !flex items-center justify-center">
+              {/* design-lint-disable-next-line L01: 산출물 종이 */}
               <img src={f.url} alt={`${pretty(f.name, "회로도")} (${f.name})`} className="max-h-[21rem] w-auto max-w-full rounded-md bg-white p-2 max-md:max-h-[15rem]" draggable={false} />
             </TransformComponent>
-            <div className="absolute bottom-2 right-2 flex gap-1 rounded-lg border border-white/[0.08] bg-ink-900/85 p-1 backdrop-blur" role="group" aria-label="회로도 확대 · 축소">
-              <button className="touch-icon rounded-md p-1.5 text-zinc-300 hover:bg-white/[0.08]" onClick={() => zoomIn()} aria-label="확대"><ZoomIn className="h-4 w-4" /></button>
-              <button className="touch-icon rounded-md p-1.5 text-zinc-300 hover:bg-white/[0.08]" onClick={() => zoomOut()} aria-label="축소"><ZoomOut className="h-4 w-4" /></button>
-              <button className="touch-icon rounded-md p-1.5 text-zinc-300 hover:bg-white/[0.08]" onClick={() => resetTransform()} aria-label="화면에 맞추기"><Maximize2 className="h-4 w-4" /></button>
+            <div className="absolute left-2 top-2 z-10 flex flex-col gap-1 rounded-lg border border-line bg-surface p-1" role="group" aria-label="회로도 확대 · 축소">
+              <button className="touch-icon rounded-md p-1.5 text-fg-secondary hover:bg-overlay/[0.08]" onClick={() => zoomIn()} aria-label="확대"><ZoomIn className="h-4 w-4" /></button>
+              <button className="touch-icon rounded-md p-1.5 text-fg-secondary hover:bg-overlay/[0.08]" onClick={() => zoomOut()} aria-label="축소"><ZoomOut className="h-4 w-4" /></button>
+              <button className="touch-icon rounded-md p-1.5 text-fg-secondary hover:bg-overlay/[0.08]" onClick={() => resetTransform()} aria-label="화면에 맞추기"><Maximize2 className="h-4 w-4" /></button>
             </div>
           </div>
         )}
@@ -71,8 +71,8 @@ function SimulatorPreview({ files }: { files: FileInfo[] }) {
   if (!f) return null;
   return (
     <article className="card flex min-w-0 flex-col overflow-hidden" aria-labelledby="sim-h">
-      <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-4 py-3">
-        <MonitorPlay className="h-[18px] w-[18px] text-brand" strokeWidth={1.75} aria-hidden />
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+        <MonitorPlay className="h-[18px] w-[18px] text-accent-icon" strokeWidth={1.75} aria-hidden />
         <h3 id="sim-h" className="t-card">대화형 웹 시뮬레이터</h3>
         <span className="chip">샌드박스 실행</span>
         <a className="btn-ghost ml-auto px-2.5 py-1 text-xs" href={f.url} target="_blank" rel="noopener noreferrer">
@@ -84,7 +84,8 @@ function SimulatorPreview({ files }: { files: FileInfo[] }) {
             items={files.map((x) => ({ id: x.name, label: pretty(x.name, "시뮬레이터"), title: x.name }))} />
         </div>
       )}
-      <div className="m-4 mt-3 overflow-hidden rounded-lg border border-white/[0.06] bg-white">
+      {/* design-lint-disable-next-line L01: 산출물 종이 */}
+      <div className="m-4 mt-3 overflow-hidden rounded-lg border border-line bg-white">
         <iframe key={f.url} src={f.url} title={`${pretty(f.name, "웹 시뮬레이터")} 미리보기`} loading="lazy"
           sandbox="allow-scripts allow-downloads" referrerPolicy="no-referrer"
           className="block h-[22rem] w-full max-md:h-[26rem]" />
@@ -97,16 +98,16 @@ function SimulatorPreview({ files }: { files: FileInfo[] }) {
 function LabSheets({ files }: { files: FileInfo[] }) {
   return (
     <article className="card min-w-0 overflow-hidden xl:col-span-2" aria-labelledby="lab-h">
-      <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-4 py-3">
-        <FileSpreadsheet className="h-[18px] w-[18px] text-brand" strokeWidth={1.75} aria-hidden />
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+        <FileSpreadsheet className="h-[18px] w-[18px] text-accent-icon" strokeWidth={1.75} aria-hidden />
         <h3 id="lab-h" className="t-card">실험 셋팅 시트</h3>
         <span className="chip num">{files.length}개</span>
       </div>
       <ul className="grid gap-3 p-4 md:grid-cols-2">
         {files.map((f) => (
           <li key={f.name} className="tile tile-link flex items-center gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 ring-1 ring-brand/30">
-              <FileSpreadsheet className="h-5 w-5 text-emerald-300" aria-hidden /></span>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-ok-led/10 ring-1 ring-accent-line/30">
+              <FileSpreadsheet className="h-5 w-5 text-ok" aria-hidden /></span>
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-semibold text-fg-strong">{pretty(f.name, "실험 셋팅 워크북")}</div>
               <div className="mt-1 flex flex-wrap gap-1">
@@ -129,8 +130,7 @@ export default function EngineeringStudio({ files }: { files: FileInfo[] }) {
   if (!hasModels && !schematics.length && !sims.length && !labs.length) return null;
   return (
     <section className="panel overflow-hidden" aria-labelledby="studio-h">
-      <div className="relative flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-5 py-3.5">
-        <span aria-hidden className="pointer-events-none absolute inset-0" style={{ backgroundImage: "var(--grad-surface-hero)" }} />
+      <div className="relative flex flex-wrap items-center gap-2 border-b border-line px-5 py-3.5">
         <h2 id="studio-h" className="t-section relative">공학 스튜디오</h2>
         <span className="relative text-sm text-fg-muted">AI가 만든 회로도 · 시뮬레이터 · 실험 시트를 화면에서 바로 확인합니다</span>
         <span className="relative ml-auto flex flex-wrap gap-1.5">

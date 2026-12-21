@@ -28,10 +28,10 @@ export default function StatusBreakdown({ rows, total, loaded, filter, onFilter 
           return (
             <li key={r.key} style={{ height: ROW }} className="flex items-center">
               <button aria-pressed={on} data-status={r.key} onClick={(e) => onFilter(on ? "" : r.key, e.currentTarget)}
-                className={`pick flex min-h-[2.25rem] w-full items-center gap-2 rounded-md px-2 text-left text-sm ${on ? "bg-ink-800 text-fg-strong" : "text-zinc-300 hover:bg-ink-850"}`}>
+                className={`pick flex min-h-[2.25rem] w-full items-center gap-2 rounded-md px-2 text-left text-sm ${on ? "bg-surface-subtle text-fg-strong" : "text-fg-secondary hover:bg-surface"}`}>
                 <StatusMark shape={r.shape} className={r.mark} />
                 <span className="min-w-0 flex-1 truncate">{r.label}</span>
-                {on && <Check aria-hidden className="h-3.5 w-3.5 shrink-0 text-brand" />}
+                {on && <Check aria-hidden className="h-3.5 w-3.5 shrink-0 text-accent-icon" />}
                 <span className="sr-only">{loaded ? `${r.count}건` : "불러오는 중"}{on ? ", 거르는 중" : ""}</span>
               </button>
             </li>
@@ -49,7 +49,7 @@ export default function StatusBreakdown({ rows, total, loaded, filter, onFilter 
                 onClick={(d: any) => d?.key && onFilter(filter === d.key ? "" : d.key, document.querySelector<HTMLElement>(`[data-status="${d.key}"]`))}>
                 {rows.map((r) => <Cell key={r.key} fill={r.color} fillOpacity={!filter ? 0.6 : filter === r.key ? 0.9 : 0.2}
                   stroke={filter === r.key ? "var(--color-focus)" : "none"} strokeWidth={filter === r.key ? 2 : 0} />)}
-                <LabelList dataKey="count" position="right" offset={8} className="num" fill="#E4E4E7" fontSize={13} />
+                <LabelList dataKey="count" position="right" offset={8} className="num" fill="rgb(var(--c-fg))" fontSize={13} />
               </Bar>
             </BarChart>
           </ResponsiveContainer>

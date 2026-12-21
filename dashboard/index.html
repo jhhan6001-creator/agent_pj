@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" class="dark">
+<html lang="ko" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -8,6 +8,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#09090B" />
     <meta name="color-scheme" content="dark" />
+    <!-- 4.12.1 (ADR 041): 테마는 그리기 전에 정한다(깜빡임 방지). ?theme=light|dark 를 붙이면 저장된다. 기본값은 PR-7에서 light -->
+    <script>
+      (function () {
+        var DEFAULT = "dark"; // PR-7에서 "light"
+        var t = DEFAULT;
+        try {
+          var q = new URLSearchParams(location.search).get("theme");
+          if (q === "light" || q === "dark") localStorage.setItem("rdax.theme", q);
+          var s = localStorage.getItem("rdax.theme");
+          if (s === "light" || s === "dark") t = s;
+        } catch (e) {}
+        var d = document.documentElement;
+        d.setAttribute("data-theme", t);
+        d.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute("content", t === "light" ? "#F5F8FA" : "#09090B");
+      })();
+    </script>
     <!-- v0.91 PWA: Cloudflare Access 쿠키가 있어야 매니페스트를 받을 수 있으므로 use-credentials -->
     <link rel="manifest" href="/manifest.json" crossorigin="use-credentials" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -41,9 +59,19 @@
       @keyframes boot-draw { to { stroke-dashoffset: 0; } }
       @keyframes boot-fill { to { fill: #FAFAFA; stroke-width: 0; } }
       @media (prefers-reduced-motion: reduce) { #boot svg * { animation: none; fill: #FAFAFA; stroke-width: 0; } }
+      /* 4.12.3 밝은 판 시작 화면(10.14): 차가운 흰 바탕, 잉크 선, 기호는 색 로고와 같은 브랜드 색 */
+      html[data-theme="light"] #boot { background: #F5F8FA; }
+      html[data-theme="light"] #boot svg * { stroke: #111922; }
+      @keyframes boot-fill-light { to { fill: var(--boot-fill, #111922); stroke-width: 0; } }
+      html[data-theme="light"] #boot svg * { animation-name: boot-draw, boot-fill-light; }
+      html[data-theme="light"] #boot #symbol circle { --boot-fill: #E94F45; }
+      html[data-theme="light"] #boot #symbol rect:nth-of-type(1), html[data-theme="light"] #boot #symbol rect:nth-of-type(2) { --boot-fill: #211554; }
+      html[data-theme="light"] #boot #symbol path { --boot-fill: #73B956; }
+      html[data-theme="light"] #boot #symbol rect:nth-of-type(3) { --boot-fill: #01B2BA; }
+      @media (prefers-reduced-motion: reduce) { html[data-theme="light"] #boot svg * { animation: none; fill: var(--boot-fill, #111922); stroke-width: 0; } }
     </style>
   </head>
-  <body class="bg-ink-950 text-zinc-200">
+  <body class="bg-canvas text-fg">
     <div id="boot" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 96" fill="none"><g id="symbol">
     <circle pathLength="1" cx="40" cy="49" r="21"/>
     <rect pathLength="1" x="71" y="18" width="10.5" height="33" rx="1.5"/>

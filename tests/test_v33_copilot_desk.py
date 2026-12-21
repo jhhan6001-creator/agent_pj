@@ -277,7 +277,7 @@ def test_copilot_ui_renders_clarify_chips():
     ts = read("api/client.ts")
     assert 'type: "clarify"' in ts and "CopilotClarifyOption" in ts
     assert 'e.data.type === "clarify"' in gc and "data-clarify" in gc and "sendRef.current(o.prompt)" in gc
-    assert "border-brand/60" in gc and "text-brand-ink" in gc  # Teal 외곽선 칩 (브랜드 토큰)
+    assert "border-accent-line/60" in gc and "text-accent" in gc  # Teal 외곽선 칩 (4.12.2 의미 토큰, T-04)
 
 
 # ---------------------------------------------------------------- 3. 문구: '바통' 제거
@@ -298,14 +298,17 @@ def test_baton_wording_replaced():
 # ---------------------------------------------------------------- 4. 내 업무 데스크
 def test_morning_desk_layout():
     # 3.5.0: 청록 글자색은 같은 값의 토큰(text-brand-ink = #7CEAEF)으로 바꿨다 (test_platform_1230 토큰 규칙)
+    # 4.12.2: 코드모드가 원시 색을 의미 토큰으로 바꿨다(T-05).
+    # 4.14.0 T-19(계획안 10.1): 스튜디오 조명 첫 패널, 집중 TASK는 패널 안 행 + 종류 칩(왼쪽 3px 띠 없음),
+    #   GPS 막대는 9.18 seg-cell, 번짐 그림자 · 메시 없음
     d = read("components/MorningDesk.tsx")
-    for s in ('data-desk="hero"', "from-[#0B1218]/90 via-[#0C1017]/95 to-[#090B10]", "border-[#01B2BA]/25",
-              "/brand/hero-mesh-dark.webp", "좋은 아침입니다", "오후 업무 화이팅입니다", "오늘도 수고 많으셨습니다",
-              "집중 TASK", "진행 과제", "AI 작업", "오늘의 집중 TASK", "w-[3px]", "bg-rose-400", "bg-amber-400",
-              "bg-[#01B2BA]", "text-[15.5px] font-bold text-zinc-50", "bg-[#01B2BA]/10 text-brand-ink", "완료 시",
-              "오늘의 집중 TASK를 모두 확인했습니다", "참여 과제 GPS", "SpotlightCard", "shadow-[0_0_8px_rgba(1,178,186,0.6)]",
-              "<BorderBeam", "<BackgroundJobTray", "line-clamp-2 break-keep", "md:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]",
-              "한 번 더 누르면 전환합니다", "api.planHandoff(", "askCopilot("):
+    assert "hero-mesh" not in d and "from-[#0B1218]" not in d and "shadow-[0_0_8px" not in d and "w-[3px]" not in d
+    for s in ('data-desk="hero"', "light-studio", "light-edge", "좋은 아침입니다", "오후 업무 화이팅입니다", "오늘도 수고 많으셨습니다",
+              "집중 TASK", "진행 과제", "AI 작업", "오늘의 집중 TASK", 'className="chip shrink-0" data-tone={k.tone}',
+              "line-clamp-2 break-keep text-t3 text-fg-strong", "완료 시", "오늘의 집중 TASK를 모두 확인했습니다", "참여 과제 GPS",
+              "SpotlightCard", "seg-cell", "<Led", "<BorderBeam", "<BackgroundJobTray", "line-clamp-2 break-keep",
+              "md:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]", "한 번 더 누르면 전환합니다", "api.planHandoff(", "askCopilot(",
+              "오늘 먼저 볼 일", "내 답이 필요한 협조 요청"):
         assert s in d, s
     # 모바일: 히어로 → 집중 TASK → GPS → 작업함
     assert "{hero}{focus}{gps}{tray}" in d

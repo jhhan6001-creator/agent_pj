@@ -37,7 +37,7 @@ export default function PdfAnchorViewer({docId, page, sha, bbox, onClose}: Props
       const layer = document.createElement("div");
       const mark = document.createElement("div");
       layer.className = "ax-pdf-text";
-      mark.className = "pointer-events-none absolute rounded-sm bg-amber-400/40 ring-2 ring-orange-500";
+      mark.className = "pointer-events-none absolute rounded bg-warn-led/40 ring-2 ring-warn-icon";
       Object.assign(mark.style, {left: Math.min(left, right) + "px", top: Math.min(top, bottom) + "px",
         width: Math.abs(left - right) + "px", height: Math.abs(top - bottom) + "px"});
       canvas.width = Math.ceil(view.width);
@@ -54,7 +54,7 @@ export default function PdfAnchorViewer({docId, page, sha, bbox, onClose}: Props
     return () => {active = false; modal.close(); pane.replaceChildren(); void source.destroy();};
   }, [docId, page, sha, bbox]);
   return createPortal(<dialog aria-label="근거 PDF" ref={dialog} onCancel={onClose}
-    className="m-auto w-[96vw] max-w-5xl rounded-xl bg-zinc-900 text-zinc-100 backdrop:bg-black/70">
+    className="m-auto w-[96vw] max-w-5xl rounded-xl bg-surface text-fg-strong backdrop:bg-scrim/70">
     <header className="flex items-center justify-between p-3"><b>원문 · {page}쪽</b>
       <button className="btn-ghost" onClick={onClose}>닫기</button></header>
     {message && <p role="status" className="p-3">{message}</p>}

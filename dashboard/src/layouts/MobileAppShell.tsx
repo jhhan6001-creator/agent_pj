@@ -8,6 +8,7 @@ import { useCallback, useState } from "react";
 import { CalendarDays, ChevronLeft, FolderKanban, Home, Menu, MoreHorizontal } from "lucide-react";
 import { api, type Bottleneck, type Project, projectLabel } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { useScrolled } from "../hooks/useScrolled";
 import BottleneckModal from "../components/BottleneckModal";
 import MobileBottomSheet from "../components/MobileBottomSheet";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
@@ -30,12 +31,12 @@ function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
   const ideas = projects.filter((p) => p.lifecycle_stage === "IDEA");
   const row = (p: Project, hollow = false) => (
     <button key={p.project_id} onClick={() => { onClose(); go({ page: "project", id: p.project_id }); }}
-      className={`flex min-h-[54px] w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left transition-transform active:scale-[0.98] ${
-        current === p.project_id ? "border border-brand/40 bg-brand/12" : "bg-white/[0.02] active:bg-white/[0.07]"}`}>
+      className={`flex min-h-[54px] w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left press-card ${
+        current === p.project_id ? "border border-accent-line/40 bg-brand/12" : "bg-overlay/[0.02] active:bg-overlay/[0.07]"}`}>
       <ProjectAiMark p={p} hollow={hollow} />
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 break-keep text-[0.95rem] font-medium leading-snug text-zinc-100">{p.project_name}</span>
-        {p.project_code && <span className="mono mt-0.5 block text-meta text-zinc-400">{p.project_code}</span>}
+        <span className="line-clamp-2 break-keep text-[0.95rem] font-medium leading-snug text-fg-strong">{p.project_name}</span>
+        {p.project_code && <span className="mono mt-0.5 block text-meta text-fg-muted">{p.project_code}</span>}
       </span>
       {!!p.bottleneck_count && <BottleneckMark red={p.bottleneck_alert === "red"} title={p.bottleneck_tag} />}
     </button>
@@ -44,12 +45,12 @@ function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
     <MobileBottomSheet open={open} onClose={onClose} title="과제 · 아이디어방 전환" kicker="빠른 이동">
       <div className="space-y-4 px-4 py-3">
         <div>
-          <div className="mb-2 text-xs font-semibold text-zinc-400">진행 중인 과제 ({active.length})</div>
-          <div className="space-y-1.5">{active.length ? active.map((p) => row(p)) : <div className="py-2 text-sm text-zinc-400">진행 중인 과제가 없습니다.</div>}</div>
+          <div className="mb-2 text-xs font-semibold text-fg-muted">진행 중인 과제 ({active.length})</div>
+          <div className="space-y-1.5">{active.length ? active.map((p) => row(p)) : <div className="py-2 text-sm text-fg-muted">진행 중인 과제가 없습니다.</div>}</div>
         </div>
         <div>
-          <div className="mb-2 text-xs font-semibold text-zinc-400">아이디어방 ({ideas.length})</div>
-          <div className="space-y-1.5 pb-2">{ideas.length ? ideas.map((p) => row(p, true)) : <div className="py-2 text-sm text-zinc-400">아이디어방이 없습니다.</div>}</div>
+          <div className="mb-2 text-xs font-semibold text-fg-muted">아이디어방 ({ideas.length})</div>
+          <div className="space-y-1.5 pb-2">{ideas.length ? ideas.map((p) => row(p, true)) : <div className="py-2 text-sm text-fg-muted">아이디어방이 없습니다.</div>}</div>
         </div>
       </div>
     </MobileBottomSheet>
@@ -128,28 +129,32 @@ export default function MobileAppShell({ route, go, projects, connected, health,
   const activeTabIdx = Math.max(0, shown.findIndex((x) => x.on));
   const bleed = route.page === "home" || route.page === "projects" || route.page === "more";
   const backToProjects = route.page === "project" || route.page === "urgent";
+  const scrolled = useScrolled();
 
   return (
-    <div className="min-h-app bg-[#08090C] text-zinc-200">
+    <div className="min-h-app bg-canvas text-fg">
       {/* 슬림 3요소 헤더: SeoulClock 제거 · 상태 칩 통합으로 제목 가용 폭 극대화 */}
-      <header className="pt-safe sticky top-0 z-30 border-b border-white/[0.08] bg-[#0A0C10]/90 backdrop-blur-xl">
+      <header data-scrolled={scrolled || undefined} className="topbar glass-thin pt-safe sticky top-0 z-sticky">
         <div className="flex min-h-[3.35rem] items-center gap-2 px-2 py-1">
           {backToProjects ? (
-            <button className="touch-icon shrink-0 rounded-xl text-zinc-200 active:bg-white/[0.08]"
+            <button className="touch-icon shrink-0 rounded-xl text-fg active:bg-overlay/[0.08]"
               aria-label="과제 목록으로" onClick={() => go({ page: "projects" })}>
               <ChevronLeft className="h-5 w-5" />
             </button>
           ) : (
-            <button className="touch-icon shrink-0 rounded-xl text-zinc-200 active:bg-white/[0.08]"
+            <button className="touch-icon shrink-0 rounded-xl text-fg active:bg-overlay/[0.08]"
               aria-label="과제 · 아이디어방 전환" onClick={() => setSwitcher(true)}>
               <Menu className="h-5 w-5" />
             </button>
           )}
           {route.page === "home" && (
-            <img src="/brand/easytem-symbol-ondark.svg" alt="" aria-hidden className="h-6 w-6 shrink-0" draggable={false} />
+            <>
+              <img src="/brand/easytem-symbol-ondark.svg" alt="" aria-hidden className="only-dark h-6 w-6 shrink-0" draggable={false} />
+              <img src="/brand/easytem-symbol-square-color.svg" alt="" aria-hidden className="only-light h-6 w-6 shrink-0" draggable={false} />
+            </>
           )}
           <div className="min-w-0 flex-1 pr-1">
-            <span className={`block break-keep font-bold text-zinc-50 ${
+            <span className={`block break-keep font-bold text-fg-strong ${
               projectId ? "line-clamp-2 text-[0.95rem] leading-[1.26]" : "truncate text-[1.06rem] leading-tight"
             }`}>
               {title}
@@ -164,7 +169,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
 
       <SessionExpiredBanner />
       {me?.preview && (
-        <div className="border-b border-white/[0.08] bg-[#11131A] px-4 py-2 text-xs text-zinc-400">팀원 권한 화면을 미리 보는 중입니다.</div>
+        <div className="border-b border-line bg-surface px-4 py-2 text-xs text-fg-muted">팀원 권한 화면을 미리 보는 중입니다.</div>
       )}
 
       <main className="pb-tabbar min-w-0 overflow-x-clip">
@@ -173,13 +178,13 @@ export default function MobileAppShell({ route, go, projects, connected, health,
 
       {/* 1.24.0: 별도 「AI 지시」 버튼은 두지 않는다 — 모바일 AI 진입점은 플로팅 비서 하나 (App.tsx). 지시 시트는 비서가 openMobileAiComposer로 연다 */}
 
-      {/* 플로팅 글래스 하단 탭바 + 스프링 활성 알약 */}
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.09] bg-[#0C0E14]/92 backdrop-blur-xl" aria-label="하단 메뉴">
+      {/* 4.14.0 10.13: 유리 하단 메뉴 + 흰 활성 알약(200ms --ease-in-out), 아이콘은 들리거나 커지지 않는다 */}
+      <nav className="glass-thin pb-safe fixed inset-x-0 bottom-0 z-dock border-t border-line" aria-label="하단 메뉴">
         <div className="relative grid h-[58px] px-2 py-1" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}>
           {shown.some((x) => x.on) && (
             <span
               aria-hidden
-              className="pointer-events-none absolute inset-y-1.5 left-2 rounded-2xl bg-brand/14 ring-1 ring-brand/30 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
+              className="pointer-events-none absolute inset-y-1.5 left-2 rounded-2xl bg-surface shadow-raised-pill transition-transform duration-tab ease-in-out motion-reduce:transition-none"
               style={{
                 width: `calc((100% - 1rem) / ${shown.length})`,
                 transform: `translateX(${activeTabIdx * 100}%)`,
@@ -189,10 +194,10 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           {shown.map(({ r, label, icon: Icon, on }) => (
             <button key={label} onClick={() => { try { navigator.vibrate?.(5); } catch { /* ignore */ } go(r); }}
               aria-current={on ? "page" : undefined}
-              className={`relative z-10 flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-meta transition-colors active:scale-95 ${
-                on ? "text-[#5EEAD4]" : "text-zinc-400"}`}>
-              <Icon className={`h-[19px] w-[19px] transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] ${on ? "-translate-y-0.5 scale-105" : ""}`} />
-              <span className={on ? "font-bold text-zinc-50" : "font-medium"}>{label}</span>
+              className={`relative z-10 flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-meta transition-colors press ${
+                on ? "text-fg-strong" : "text-fg-muted"}`}>
+              <Icon className={`h-[19px] w-[19px] ${on ? "text-accent-icon" : ""}`} />
+              <span className={on ? "font-semibold text-fg-strong" : "font-medium"}>{label}</span>
             </button>
           ))}
         </div>
@@ -229,7 +234,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
               {ideas.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
               <option value="__new">+ 새 아이디어방 열기 (첫 줄이 이름)</option>
             </select></label>
-          <textarea className="input h-32 rounded-xl bg-[#090B0F] p-3" value={text} onChange={(e) => setText(e.target.value)}
+          <textarea className="input h-32 rounded-xl bg-canvas p-3" value={text} onChange={(e) => setText(e.target.value)}
             placeholder="떠오른 아이디어 · 참고 자료 · 질문 (Slack 과제 채널에도 남습니다)" />
         </div>
       </MobileBottomSheet>

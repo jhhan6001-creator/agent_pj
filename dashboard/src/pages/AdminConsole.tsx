@@ -9,7 +9,7 @@ import RagCategoryMap from "../components/RagCategoryMap";
 import AdminMonitor from "../components/AdminMonitor";
 import ReferenceVaultPanel from "../components/ReferenceVaultPanel";
 import ToolchainPanel from "../components/ToolchainPanel";
-import { SegTabs } from "../components/SegTabs";
+import { SubNav } from "../components/SubNav";
 import { Card, Empty } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 
@@ -19,7 +19,7 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
   tick: number; projects: Project[]; toast: (t: string, tone?: "info" | "ok" | "err") => void; reloadProjects: () => void;
 }) {
   const { can, me } = useAuth();
-  const sections: { id: Section; label: string; show: boolean }[] = [
+  const sections: { id: Section; label: string; show: boolean; locked?: boolean }[] = [
     // 1.16.0 Engine 2.6 통합 관제 (계정 · 접속 / 공용 API 비용 / 로컬 DB · 자산 / 저활용 진단)
     { id: "monitor", label: "시스템 관제", show: can("manage_users_permissions") },
     { id: "quality", label: "코파일럿 품질", show: can("manage_users_permissions") },
@@ -28,9 +28,9 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
     { id: "providers", label: "AI 연결 현황", show: can("manage_users_permissions") },
     { id: "access", label: "팀원 · 권한 설정", show: can("manage_users_permissions") },
     // 코어 PR 2: role === lead 와 manage_reference_vault 를 모두 만족할 때만 탭 자체를 렌더한다
-    { id: "vault", label: "사내 기준 자료실 (🔒 팀장 전용)", show: me?.role === "lead" && can("manage_reference_vault") },
+    { id: "vault", label: "사내 기준 자료실", locked: true, show: me?.role === "lead" && can("manage_reference_vault") },
     // 코어 PR 3: 공학 툴체인 (팀장 전용, 서버도 role == lead 이중 확인)
-    { id: "toolchain", label: "공학 툴체인", show: can("manage_users_permissions") && me?.role === "lead" },
+    { id: "toolchain", label: "공학 툴체인", locked: true, show: can("manage_users_permissions") && me?.role === "lead" },
   ];
   const visible = sections.filter((s) => s.show);
   const [sec, setSec] = useState<Section>(visible[0]?.id ?? "rag");
@@ -39,10 +39,13 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
   const cur = visible.some((s) => s.id === sec) ? sec : visible[0].id;
 
   return (
-    <div className="space-y-4">
+    // 4.15.0 10.10: 세 겹 분할 선택 대신 장소(PageTabs) · 장소(SubNav) · 보기(SegTabs)
+    <div className="flex gap-6 max-lg:flex-col">
+      <SubNav label="관리자 콘솔 구역" value={cur} onChange={setSec}
+        items={visible.map((s) => ({ id: s.id, label: s.label, locked: s.locked }))} />
+      <div className="min-w-0 flex-1 space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <SegTabs label="관리자 콘솔 구역" value={cur} onChange={setSec} items={visible.map((s) => ({ id: s.id, label: s.label }))} />
-        <label className="ml-auto flex cursor-pointer items-center gap-2 px-3 text-xs text-zinc-400"
+        <label className="ml-auto flex cursor-pointer items-center gap-2 px-3 text-xs text-fg-muted"
           title="v03_test · pc_mock · rf-demo.* 같은 테스트/목업 데이터를 과제 목록과 RAG 맵에 함께 보여줍니다 (이 브라우저에만 적용)">
           <input type="checkbox" checked={withTest} onChange={(e) => {
             setIncludeTest(e.target.checked);
@@ -60,6 +63,7 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
       {cur === "vault" && <ReferenceVaultPanel toast={toast} />}
       {cur === "toolchain" && <ToolchainPanel toast={toast} />}
       {cur === "access" && <AccessPanel projects={projects} toast={toast} reloadProjects={reloadProjects} />}
+      </div>
     </div>
   );
 }
@@ -141,7 +145,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
   return (
     <div className="grid gap-5 2xl:grid-cols-2">
       {users && <div className="2xl:col-span-2">
-        <Card title="가입 승인" icon={<UserCog className="h-4 w-4 text-sky-300" />}>
+        <Card title="가입 승인" icon={<UserCog className="h-4 w-4 text-accent-icon" />}>
           <div className="space-y-3 p-4 text-sm">
             <div className="flex flex-wrap items-center gap-3">
               <strong>승인제 {users.approval_required ? "사용 중" : "꺼짐"}</strong>
@@ -162,16 +166,16 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                 catch (e: any) { toast(e.message, "err"); }
               }}>{users.approval_required ? "승인제 끄기" : "승인제 켜기"}</button>
             </div>
-            <p className="text-xs text-zinc-400">회사 로그인과 팀원 매핑을 먼저 확인하세요. 승인하면 팀원으로 시작합니다. Slack은 아래에서 ID를 등록한 뒤 사용할 수 있습니다.</p>
+            <p className="text-xs text-fg-muted">회사 로그인과 팀원 매핑을 먼저 확인하세요. 승인하면 팀원으로 시작합니다. Slack은 아래에서 ID를 등록한 뒤 사용할 수 있습니다.</p>
             {pending.map(u => <div key={u.email} className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
-              <span>{u.email}</span><span className="text-xs text-zinc-400">{new Date(u.created_at).toLocaleString("ko-KR")}</span>
+              <span>{u.email}</span><span className="text-xs text-fg-muted">{new Date(u.created_at).toLocaleString("ko-KR")}</span>
               <button className="btn-primary ml-auto" onClick={() => decide(u.email, true)}>팀원 승인</button>
               <button className="btn-danger" onClick={() => decide(u.email, false)}>거절</button>
             </div>)}
           </div>
         </Card>
       </div>}
-      <Card title="역할별 세부 권한 (토글하면 즉시 반영)" icon={<KeyRound className="h-4 w-4 text-amber-300" />}
+      <Card title="역할별 세부 권한 (토글하면 즉시 반영)" icon={<KeyRound className="h-4 w-4 text-warn" />}
         right={me?.local && (
           <button className="btn-ghost py-0.5 text-xs font-normal" onClick={() => setPreview("member")} title="이 PC 에서 팀원 권한 화면으로 전환해 확인">
             <Eye className="h-3.5 w-3.5" />팀원 화면 미리보기
@@ -184,7 +188,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
               <tbody>
                 {keys.map((k) => (
                   <tr key={k} className="border-t border-line">
-                    <td className="td"><div className="text-zinc-200">{perms.labels[k]}</div><div className="font-mono text-xs text-zinc-400">{k}</div></td>
+                    <td className="td"><div className="text-fg">{perms.labels[k]}</div><div className="font-mono text-xs text-fg-muted">{k}</div></td>
                     {roles.map((r) => {
                       const on = !!perms.roles[r]?.[k];
                       const lk = locked(r, k);
@@ -192,8 +196,8 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                         <td key={r} className="td text-center">
                           <button role="switch" aria-checked={on} aria-label={`${r} ${perms.labels[k]}`} disabled={lk}
                             onClick={() => toggle(r, k, !on)} title={lk ? "관리자 모드 잠김 방지를 위해 고정" : ""}
-                            className={`relative inline-flex h-5 w-9 items-center rounded-full transition disabled:opacity-50 ${on ? "bg-emerald-500" : "bg-zinc-700"}`}>
-                            <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition ${on ? "translate-x-4" : "translate-x-0.5"}`} />
+                            className="switch align-middle">
+                            <span className="switch-thumb" aria-hidden />
                           </button>
                         </td>
                       );
@@ -202,13 +206,13 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                 ))}
               </tbody>
             </table>
-            <p className="px-4 py-2 text-xs text-zinc-400">저장 위치: {perms.saved_path} (기본값은 config/permissions.json). 코드 수정·재시작 없이 바로 적용됩니다.</p>
+            <p className="px-4 py-2 text-xs text-fg-muted">저장 위치: {perms.saved_path} (기본값은 config/permissions.json). 코드 수정·재시작 없이 바로 적용됩니다.</p>
           </div>
         )}
       </Card>
 
       <div className="space-y-5">
-        <Card title="팀원 매핑 (이메일 Slack ID 직군 역할)" icon={<UserCog className="h-4 w-4 text-amber-300" />}>
+        <Card title="팀원 매핑 (이메일 Slack ID 직군 역할)" icon={<UserCog className="h-4 w-4 text-warn" />}>
           {!users ? <Empty>불러오는 중…</Empty> : (
             <div className="space-y-3 p-4">
               <div className="grid gap-2 md:grid-cols-[1.4fr_1fr_1fr_90px_100px_auto]">
@@ -237,7 +241,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                         <tr key={u.email} className="border-t border-line">
                           <td className="td text-xs">
                             <div>{u.email}</div>
-                            {u.auth_origin === "slack_synced" && <span className="mt-0.5 inline-block rounded bg-purple-500/15 px-1.5 py-0.5 text-meta text-purple-200">Slack 자동 권한</span>}
+                            {u.auth_origin === "slack_synced" && <span className="tag mt-0.5">Slack 자동 권한</span>}
                           </td>
                           <td className="td"><input className="input py-0.5 text-xs" value={e.slack_user_id} onChange={(ev) => set({ slack_user_id: ev.target.value })} /></td>
                           <td className="td"><input className="input py-0.5 text-xs" value={e.display_name} onChange={(ev) => set({ display_name: ev.target.value })} /></td>
@@ -245,10 +249,10 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                             {Object.entries(DISCIPLINE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
                           <td className="td"><select className="input py-0.5 text-xs" value={e.role} onChange={(ev) => set({ role: ev.target.value })}>
                             {users.roles.map((r) => <option key={r} value={r}>{r}</option>)}</select></td>
-                          <td className="td"><label className="flex items-center gap-1 whitespace-nowrap text-xs">{e.is_active ? "활성" : u.account_status === "rejected" ? "거절" : "정지"}<input type="checkbox" className="h-4 w-4 accent-emerald-500" checked={e.is_active} onChange={(ev) => set({ is_active: ev.target.checked })} /></label></td>
+                          <td className="td"><label className="flex items-center gap-1 whitespace-nowrap text-xs">{e.is_active ? "활성" : u.account_status === "rejected" ? "거절" : "정지"}<input type="checkbox" className="h-4 w-4 accent-accent-solid" checked={e.is_active} onChange={(ev) => set({ is_active: ev.target.checked })} /></label></td>
                           <td className="td"><div className="flex gap-1">
                             <button className="btn-ghost py-0.5 text-xs" disabled={!edits[u.email]} onClick={() => saveUser(u.email, edits[u.email])}><Save className="h-3.5 w-3.5" /></button>
-                            <button className="text-zinc-400 hover:text-rose-400" onClick={() => delUser(u.email)}><Trash2 className="h-4 w-4" /></button>
+                            <button className="text-fg-muted hover:text-danger" onClick={() => delUser(u.email)}><Trash2 className="h-4 w-4" /></button>
                           </div></td>
                         </tr>
                       );
@@ -256,19 +260,19 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                   </tbody>
                 </table>
               )}
-              {users.lead_emails.length > 0 && <p className="text-xs text-zinc-400">.env LEAD_EMAILS (표에 없어도 팀장): {users.lead_emails.join(", ")}</p>}
+              {users.lead_emails.length > 0 && <p className="text-xs text-fg-muted">.env LEAD_EMAILS (표에 없어도 팀장): {users.lead_emails.join(", ")}</p>}
             </div>
           )}
         </Card>
 
-        <Card title="과제 공개 범위" icon={<KeyRound className="h-4 w-4 text-amber-300" />}>
+        <Card title="과제 공개 범위" icon={<KeyRound className="h-4 w-4 text-warn" />}>
           {projects.length === 0 ? <Empty>과제가 없습니다.</Empty> : (
             <ul className="divide-y divide-line">
               {projects.map((p) => (
                 <li key={p.project_id} className="flex items-center gap-3 px-4 py-2 text-sm">
-                  <span className="min-w-0 flex-1 truncate text-zinc-200">{p.project_name} {p.channel_name && <span className="text-xs text-zinc-400">{p.channel_name}</span>}</span>
-                  <label className="flex items-center gap-2 text-xs text-zinc-400">
-                    <input type="checkbox" className="h-4 w-4 accent-amber-500" checked={!!p.is_private} onChange={(e) => setPrivate(p, e.target.checked)} />
+                  <span className="min-w-0 flex-1 truncate text-fg">{p.project_name} {p.channel_name && <span className="text-xs text-fg-muted">{p.channel_name}</span>}</span>
+                  <label className="flex items-center gap-2 text-xs text-fg-muted">
+                    <input type="checkbox" className="h-4 w-4 accent-warn-icon" checked={!!p.is_private} onChange={(e) => setPrivate(p, e.target.checked)} />
                     비공개 (팀원 숨김)
                   </label>
                 </li>
@@ -282,18 +286,18 @@ function AccessPanel({ projects, toast, reloadProjects }: {
       <div className="2xl:col-span-2">
         <Card
           title="업무 성향 메모리 (팀장 PC 로컬 전용)"
-          icon={<Brain className="h-4 w-4 text-cyan-300" />}
+          icon={<Brain className="h-4 w-4 text-accent-icon" />}
           right={
             <button className="btn-primary py-1 text-xs" disabled={refreshingProfiles} onClick={refreshProfiles}>
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshingProfiles ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshingProfiles ? "animate-spin motion-reduce:animate-none" : ""}`} />
               {refreshingProfiles ? "분석 중…" : "전체 팀원 메모리 최신화"}
             </button>
           }
         >
           <div className="space-y-3 p-4">
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-fg-muted">
               객관적 업무 활동(선호 채널 · 강점 · 반복 병목 패턴 · 제안 실행/무시 가중치)만 팀장 PC 로컬 DB와{" "}
-              <code className="font-mono text-zinc-300">{profiles?.profiles_dir ?? "workspace/_profiles"}</code>에 누적합니다.
+              <code className="font-mono text-fg-secondary">{profiles?.profiles_dir ?? "workspace/_profiles"}</code>에 누적합니다.
               개인 성격 평가는 기록하지 않으며, 관리자 외에는 열람할 수 없습니다.
             </p>
             {!profiles || profiles.items.length === 0 ? (
@@ -307,41 +311,41 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                   return (
                     <div key={p.email} className="rounded-xl border border-line bg-surface-1/60 p-3.5 space-y-2.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <strong className="text-sm text-zinc-100">{p.display_name || p.email}</strong>
-                        <span className="rounded bg-white/5 px-1.5 py-0.5 text-meta text-zinc-300">
+                        <strong className="text-sm text-fg-strong">{p.display_name || p.email}</strong>
+                        <span className="rounded bg-overlay/5 px-1.5 py-0.5 text-meta text-fg-secondary">
                           {DISCIPLINE_LABEL[p.discipline] ?? p.discipline} · {p.role}
                         </span>
-                        <span className="ml-auto font-mono text-meta text-zinc-400">{p.email}</span>
+                        <span className="ml-auto font-mono text-meta text-fg-muted">{p.email}</span>
                       </div>
 
                       <div className="flex flex-wrap gap-1.5 text-meta">
-                        <span className="rounded-md border border-cyan-500/25 bg-cyan-500/10 px-2 py-0.5 text-cyan-200">
+                        <span className="chip" data-tone="accent">
                           선호 채널: {p.preferred_channel || "balanced"}
                         </span>
                         {p.work_rhythm && (
-                          <span className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-zinc-300">
+                          <span className="rounded-md border border-line bg-overlay/5 px-2 py-0.5 text-fg-secondary">
                             {p.work_rhythm}
                           </span>
                         )}
                       </div>
 
                       {p.strengths?.length > 0 && (
-                        <div className="text-xs text-zinc-300">
-                          <span className="text-zinc-400">강점: </span>
+                        <div className="text-xs text-fg-secondary">
+                          <span className="text-fg-muted">강점: </span>
                           {p.strengths.join(" · ")}
                         </div>
                       )}
                       {p.bottleneck_patterns?.length > 0 && (
-                        <div className="text-xs text-amber-200/90">
-                          <span className="text-zinc-400">반복 병목: </span>
+                        <div className="text-xs text-warn/90">
+                          <span className="text-fg-muted">반복 병목: </span>
                           {p.bottleneck_patterns.join(" · ")}
                         </div>
                       )}
                       {weights.length > 0 && (
                         <div className="flex flex-wrap gap-1 text-meta">
-                          <span className="text-zinc-400">제안 가중치:</span>
+                          <span className="text-fg-muted">제안 가중치:</span>
                           {weights.map(([k, v]) => (
-                            <span key={k} className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-zinc-300">
+                            <span key={k} className="rounded bg-overlay/5 px-1.5 py-0.5 font-mono text-fg-secondary">
                               {k}: {Number(v).toFixed(2)}
                             </span>
                           ))}
@@ -349,7 +353,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                       )}
 
                       <div className="space-y-1.5 pt-1 border-t border-line/60">
-                        <label className="block text-meta text-zinc-400">
+                        <label className="block text-meta text-fg-muted">
                           팀장 코칭 지침 메모 (AI 다음 작업 제안·브리핑에 반영)
                         </label>
                         <div className="flex gap-2">

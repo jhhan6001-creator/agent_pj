@@ -49,31 +49,31 @@ export default function ToolchainPanel({ toast }: { toast: Toast }) {
         <button className="btn-ghost" disabled={!!busy} onClick={() => run("probe", () => load(true), "버전 확인을 마쳤습니다.")}>
           <RefreshCw size={14} /> 버전 확인
         </button>}>
-        <p className="mb-3 text-xs text-zinc-400">
+        <p className="mb-3 text-xs text-fg-muted">
           설치는 공식 배포 주소와 SHA256 을 고정한 오픈 라이선스 툴만 가능하며, 전역 PATH · 레지스트리를 바꾸지 않습니다.
           상용 툴은 감지만 하고, 보드 플래시 도구는 설치 대상이 아닙니다.
         </p>
-        <label className="mb-3 flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
+        <label className="mb-3 flex cursor-pointer items-center gap-2 text-xs text-fg-secondary">
           <input type="checkbox" checked={data.policy.auto_provision_open_tools} disabled={!!busy}
             onChange={(e) => run("policy", () => api.toolchainPolicy(e.target.checked), "자동 설치 정책을 저장했습니다.")} />
           고정된 오픈 라이선스 툴이 없으면 빌드 직전 자동 설치 허용
         </label>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className="text-left text-xs text-zinc-400">
+            <thead><tr className="text-left text-xs text-fg-muted">
               <th className="py-1 pr-3">툴</th><th className="pr-3">상태</th><th className="pr-3">라이선스</th><th className="pr-3">버전</th><th />
             </tr></thead>
             <tbody>
               {data.tools.map((t) => (
-                <tr key={t.tool_id} className="border-t border-zinc-800 align-top">
+                <tr key={t.tool_id} className="border-t border-line align-top">
                   <td className="py-2 pr-3">
                     <div>{TOOL_LABEL[t.tool_id] ?? t.tool_id}</div>
-                    {t.status !== "ok" && t.install_hint && <div className="mt-1 text-xs text-zinc-500">{t.install_hint}</div>}
+                    {t.status !== "ok" && t.install_hint && <div className="mt-1 text-xs text-fg-subtle">{t.install_hint}</div>}
                   </td>
                   <td className="pr-3">
                     {t.status === "ok"
-                      ? <span className="text-emerald-300">감지됨{t.source ? ` · ${t.source}` : ""}</span>
-                      : <span className="text-amber-300">필요</span>}
+                      ? <span className="text-ok">감지됨{t.source ? ` · ${t.source}` : ""}</span>
+                      : <span className="text-warn">필요</span>}
                   </td>
                   <td className="pr-3 text-xs">{t.license_open ? "오픈" : "상용"} · {t.license}</td>
                   <td className="pr-3 font-mono text-xs">{t.detected_version || t.version || "-"}</td>
@@ -86,7 +86,7 @@ export default function ToolchainPanel({ toast }: { toast: Toast }) {
                         <button className="btn-ghost" disabled={!!busy || (!t.pinned && t.tool_id !== "kicad_cli")}
                           title={t.tool_id === "kicad_cli" ? "winget으로 KiCad 설치" : t.pinned ? "고정된 주소에서 받아 SHA256 을 확인한 뒤 설치합니다." : "먼저 공식 주소와 SHA256 을 고정하세요."}
                           onClick={() => run(`install:${t.tool_id}`, () => api.toolchainInstall(t.tool_id), "설치를 마쳤습니다.")}>
-                          {busy === `install:${t.tool_id}` ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} 설치
+                          {busy === `install:${t.tool_id}` ? <Loader2 size={13} className="animate-spin motion-reduce:animate-none" /> : <Download size={13} />} 설치
                         </button>
                       </>
                     )}
@@ -97,8 +97,8 @@ export default function ToolchainPanel({ toast }: { toast: Toast }) {
           </table>
         </div>
         {pinFor && (
-          <div className="mt-3 space-y-2 rounded border border-zinc-700 p-3 text-sm">
-            <div className="text-xs text-zinc-400">{TOOL_LABEL[pinFor] ?? pinFor}: 공식 배포처에서 확인한 주소와 SHA256 을 입력하십시오.</div>
+          <div className="mt-3 space-y-2 rounded border border-line-strong p-3 text-sm">
+            <div className="text-xs text-fg-muted">{TOOL_LABEL[pinFor] ?? pinFor}: 공식 배포처에서 확인한 주소와 SHA256 을 입력하십시오.</div>
             <input className="input w-full" placeholder="https:// (허용된 공식 호스트만)" value={pin.url} onChange={(e) => setPin({ ...pin, url: e.target.value })} />
             <input className="input w-full font-mono" placeholder="SHA256 (16진수 64자)" value={pin.sha256} onChange={(e) => setPin({ ...pin, sha256: e.target.value })} />
             <div className="flex gap-2">
@@ -114,23 +114,23 @@ export default function ToolchainPanel({ toast }: { toast: Toast }) {
         <button className="btn-ghost" disabled={!!busy} onClick={async () => {
           setBusy("check");
           try { setCheck(await api.toolchainCheck()); } catch (e: any) { toast(e.message || String(e), "err"); } finally { setBusy(""); }
-        }}>{busy === "check" ? <Loader2 size={14} className="animate-spin" /> : <CircuitBoard size={14} />} 점검</button>}>
-        <p className="text-xs text-zinc-400">합성 점검 소스로 오픈 ARM GCC 링크와 .hex 생성까지 확인합니다. 보드 플래시 · 실기 시험은 하지 않습니다.</p>
+        }}>{busy === "check" ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" /> : <CircuitBoard size={14} />} 점검</button>}>
+        <p className="text-xs text-fg-muted">합성 점검 소스로 오픈 ARM GCC 링크와 .hex 생성까지 확인합니다. 보드 플래시 · 실기 시험은 하지 않습니다.</p>
         {check && (
           <div className="mt-3 space-y-1 text-sm">
             {check.status === "built" ? (
               <>
-                <div className="text-emerald-300">{check.verification_badge}</div>
-                <div className="font-mono text-xs text-zinc-300">
+                <div className="text-ok">{check.verification_badge}</div>
+                <div className="font-mono text-xs text-fg-secondary">
                   {check.mcu_part} · Flash {check.flash_bytes} B · RAM {check.ram_bytes} B · {check.memory_fits ? "메모리 적합" : "메모리 초과"}
                 </div>
-                <div className="font-mono text-xs text-zinc-500">HEX SHA256 {check.hex_sha256}</div>
-                {check.note && <div className="text-xs text-amber-300">{check.note}</div>}
+                <div className="font-mono text-xs text-fg-subtle">HEX SHA256 {check.hex_sha256}</div>
+                {check.note && <div className="text-xs text-warn">{check.note}</div>}
               </>
             ) : check.status === "tool_required" ? (
-              <div className="text-amber-300">필요한 툴이 없습니다: {check.missing_tool_id}. {check.install_hint}</div>
+              <div className="text-warn">필요한 툴이 없습니다: {check.missing_tool_id}. {check.install_hint}</div>
             ) : (
-              <div className="text-rose-300">점검 실패 ({check.code ?? check.status}) {check.message ?? ""}</div>
+              <div className="text-danger">점검 실패 ({check.code ?? check.status}) {check.message ?? ""}</div>
             )}
           </div>
         )}

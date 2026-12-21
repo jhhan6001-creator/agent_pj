@@ -12,7 +12,7 @@ def read(rel: str) -> str:
 
 def test_motion_tokens_and_reduced_motion():
     css = read("styles/design-tokens.css")
-    for var in ("--dur-tooltip: 150ms", "--dur-changed-in: 150ms", "--ease-enter: cubic-bezier(0.2, 0, 0, 1)", "--move-menu: 4px", "--move-panel: 16px"):
+    for var in ("--dur-tooltip: 150ms", "--dur-changed-in: 150ms", "--ease-out: cubic-bezier(0.23, 1, 0.32, 1)", "--ease-enter: var(--ease-out)", "--move-menu: 4px", "--move-panel: 16px"):
         assert var in css
     idx = read("index.css")
     # 모션 감소: 이동 거리를 0 으로
@@ -26,7 +26,7 @@ def test_disclosure_and_panel_use_interruptible_transitions():
     # 메뉴 열기 250 · 닫기 150, 패널 열기 400 · 닫기 250 — 키프레임이 아니라 transition
     assert "transition: grid-template-rows var(--dur-menu-out)" in idx
     assert "transition-duration: var(--dur-menu-in)" in idx
-    assert "visibility 0s linear var(--dur-panel-out)" in idx
+    assert "visibility var(--dur-instant) linear var(--dur-panel-out)" in idx  # 4.13.0: 숫자 0s 대신 토큰(L10)
     motion = read("components/motion.tsx")
     assert "export function Disclosure" in motion and "inert={!open" in motion and "aria-expanded={open}" in motion
     insp = read("components/AdaptiveInspector.tsx")
@@ -53,5 +53,5 @@ def test_draft_request_flow():
 def test_pipeline_error_detail():
     flow = read("pages/LivePipeline.tsx")
     assert "node-changed" in flow and "prevStatus" in flow  # 바뀐 노드만, 같은 상태 반복은 재생하지 않음
-    assert 'stroke: "#01B2BA", strokeWidth: 2.5' in flow  # 고른 단계의 연결선
+    assert 'stroke: "var(--chart-team)", strokeWidth: 2' in flow  # 고른 단계의 연결선(4.15.0 T-21, 9.14)
     assert "<AdaptiveInspector" in flow and 'openedFrom.current === "list"' in flow

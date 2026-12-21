@@ -1,17 +1,325 @@
-/* RD-AX x EASYTEM Design Tokens (Platform 1.0.2+)
+/* RD-AX x EASYTEM Design Tokens (Platform 1.0.2+) → Platform 4.12.1 테마 토큰 (Optical Bench, 계획안 5장 · ADR 041)
+ *
+ * - 색 값의 원본은 이 파일이다. `--c-*` 는 공백으로 구분한 sRGB 채널이고 Tailwind 는 rgb(var(--c-x) / <alpha-value>) 로 읽는다.
+ * - 테마는 <html data-theme="light|dark"> 로 고른다. PR-1 ~ PR-6 동안 기본은 dark(지금 화면과 같은 값), PR-7에서 light.
+ * - 두 테마 블록의 `--c-*` 이름 집합은 같아야 한다(tests/test_light_pr1_tokens.py).
+ * - 대비는 WCAG 2.x 상대 휘도(계획안 17.4). 화면 · 글자 규칙은 dashboard/DESIGN.md.
  * Extracted from EASYTEM official logo PNG & 선행연구팀 보고 템플릿.pptx
  */
-:root {
-  /* Dashboard Base (Dark) */
-  --rdax-bg: theme("colors.ink.950");
-  --rdax-surface: theme("colors.ink.850");
-  --rdax-surface-elevated: theme("colors.ink.800");
-  --rdax-border: theme("colors.line.DEFAULT");
-  --rdax-text-primary: theme("colors.zinc.100");
-  --rdax-text-secondary: theme("colors.zinc.400");
-  --rdax-text-muted: theme("colors.zinc.500");
 
-  /* EASYTEM Brand Palette (Pixel & PPTX Verified) */
+/* ════════════════════════════════════════════════════════════════════════════
+   1. 어두운 테마 (지금 값, PR-7 전까지 기본)
+   ════════════════════════════════════════════════════════════════════════════ */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* 표면과 선 */
+  --c-canvas: 7 9 15;              /* #07090F ink-950 */
+  --c-sidebar: 11 14 23;           /* #0B0E17 ink-900 */
+  --c-surface: 16 20 32;           /* #101420 ink-850 */
+  --c-surface-subtle: 22 27 43;    /* #161B2B ink-800 */
+  --c-surface-sunken: 7 9 15;      /* #07090F */
+  --c-surface-raised: 29 36 56;    /* #1D2438 ink-700 */
+  --c-surface-hover: 22 27 43;     /* #161B2B */
+  --c-surface-press: 26 32 50;     /* #1A2032 */
+  --c-line: 31 37 53;              /* #1F2535 */
+  --c-line-strong: 52 60 80;       /* #343C50 */
+  --c-line-inspect: 42 49 66;      /* #2A3142 */
+  --c-line-control: 107 112 128;   /* #6B7080 */
+  --c-overlay: 255 255 255;        /* bg-overlay/5 = 지금 bg-white/5 */
+  --c-scrim: 0 0 0;
+
+  /* 글자 */
+  --c-fg-strong: 248 250 252;      /* #F8FAFC */
+  --c-fg: 226 232 240;             /* #E2E8F0 */
+  --c-fg-secondary: 203 213 225;   /* #CBD5E1 */
+  --c-fg-muted: 167 177 194;       /* #A7B1C2 */
+  --c-fg-subtle: 140 151 170;      /* #8C97AA */
+  --c-fg-disabled: 91 101 119;     /* #5B6577 */
+  --c-fg-on-accent: 4 20 22;       /* #041416 */
+
+  /* 청록 단계(어두운 판 제안값. 공용 CSS · 차트에서만 숫자 단계를 쓴다) */
+  --c-accent-25: 15 30 41;         /* #0F1E29 */
+  --c-accent-50: 14 42 54;         /* #0E2A36 */
+  --c-accent-100: 15 58 68;        /* #0F3A44 */
+  --c-accent-200: 11 90 99;        /* #0B5A63 */
+  --c-accent-300: 8 126 134;       /* #087E86 */
+  --c-accent-400: 3 154 162;       /* #039AA2 */
+  --c-accent-500: 1 178 186;       /* #01B2BA 브랜드 */
+  --c-accent-600: 44 195 202;      /* #2CC3CA */
+  --c-accent-700: 92 211 216;      /* #5CD3D8 */
+  --c-accent-800: 155 230 234;     /* #9BE6EA */
+  --c-accent-900: 207 244 246;     /* #CFF4F6 */
+
+  /* 청록 역할 */
+  --c-accent: 124 234 239;         /* #7CEAEF 지금 brand-ink */
+  --c-accent-strong: 207 244 246;  /* #CFF4F6 */
+  --c-accent-icon: 1 178 186;
+  --c-accent-line: 1 178 186;
+  --c-accent-solid: 1 178 186;
+  --c-accent-solid-hover: 44 195 202; /* #2CC3CA */
+  --c-accent-soft: 14 42 54;       /* #0E2A36 */
+  --c-accent-softer: 15 30 41;     /* #0F1E29 */
+  --c-accent-led: 1 178 186;
+  --c-brand: 1 178 186;
+  --c-focus: 1 178 186;
+  --c-spot: 1 178 186;
+
+  /* 상태: 글자 · 아이콘 · LED · 옅은 바탕 */
+  --c-ok: 92 211 216;              /* #5CD3D8 (PR-2 최종값, 옛 text-emerald-300 자리) */
+  --c-ok-icon: 1 178 186;
+  --c-ok-led: 1 178 186;
+  --c-ok-tint: 14 42 54;           /* #0E2A36 */
+  --c-run: 115 185 86;             /* #73B956 */
+  --c-run-icon: 115 185 86;
+  --c-run-led: 115 185 86;
+  --c-run-tint: 26 37 37;          /* #1A2525 ≈ run 10% on surface */
+  --c-warn: 252 211 77;            /* #FCD34D (PR-2 최종값, 옛 text-amber-300) */
+  --c-warn-icon: 245 158 11;       /* #F59E0B */
+  --c-warn-led: 245 158 11;
+  --c-warn-tint: 39 34 30;         /* #27221E ≈ amber 10% on surface */
+  --c-danger: 253 164 175;         /* #FDA4AF (PR-2 최종값, 옛 text-rose-300) */
+  --c-danger-icon: 233 79 69;      /* #E94F45 */
+  /* 4.14.0 진행 막대 칸(9.18). 어두운 판은 1.0.2 값 그대로 */
+  --c-seg-done: 228 228 231;       /* #E4E4E7 */
+  --c-seg-run: 115 185 86;         /* #73B956 */
+  --c-seg-wait: 115 185 86;        /* 어두운 판은 진행과 같은 색(이행 기간) */
+  --c-seg-bad: 233 79 69;          /* #E94F45 */
+  --c-seg-todo: 39 39 42;          /* #27272A */
+  --c-danger-led: 233 79 69;
+  --c-danger-tint: 38 26 36;       /* #261A24 ≈ coral 10% on surface */
+  --c-personal: 167 139 250;       /* #A78BFA (어두운 판은 지금 보라 유지, PR-8에서 판 자체를 지움) */
+  --c-personal-icon: 167 139 250;
+  --c-personal-led: 167 139 250;
+  --c-personal-tint: 31 32 54;     /* #1F2036 */
+  --c-lead: 224 231 255;           /* #E0E7FF */
+  --c-lead-line: 165 180 252;      /* #A5B4FC */
+  --c-lead-tint: 23 27 42;         /* #171B2A */
+
+  /* 바뀐 값 강조(M-09) */
+  --c-changed-ink: 248 250 252;
+  --c-thumb: 255 255 255;          /* 켜고 끄기 손잡이(9.2). 두 판 모두 흰색 */
+  --c-changed-bg: 14 42 54;
+
+  /* 차트 */
+  --chart-1: #338CED;
+  --chart-2: #E76624;
+  --chart-3: #00A888;
+  --chart-team: #01B2BA;
+  --chart-personal: #A78BFA;
+  --chart-4cat-1: #01B2BA;
+  --chart-4cat-2: #A78BFA;
+  --chart-4cat-3: #F59E0B;
+  --chart-4cat-4: #73B956;
+  --chart-grid: #1F2535;
+  --chart-axis: #343C50;
+  --chart-baseline: #343C50;       /* 지금 line.strong */
+  --chart-tick: #A7B1C2;
+
+  /* 높이: 지금 rdax-theme.json boxShadow 값 그대로 */
+  --shadow-e1: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 24px -8px rgb(0 0 0 / 0.45);
+  --shadow-e2: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 24px -8px rgb(0 0 0 / 0.45);
+  --shadow-e3: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 24px 64px -12px rgb(0 0 0 / 0.72), 0 0 0 1px rgb(255 255 255 / 0.06);
+  --shadow-e4: 0 24px 64px -12px rgb(0 0 0 / 0.72), 0 0 0 1px rgb(255 255 255 / 0.10);
+  --shadow-raised-pill: inset 0 1px 0 rgb(255 255 255 / 0.07);
+  --shadow-inset: none;
+  --shadow-surface: var(--shadow-e1);
+  --shadow-control: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-float: var(--shadow-e3);
+
+  /* 재질 */
+  --glass-thin: rgb(16 20 32 / 0.72);
+  --glass-thick: rgb(16 20 32 / 0.86);
+  --glass-edge: inset 0 1px 0 0 rgb(255 255 255 / 0.07);
+
+  /* 빛 장치(어두운 판은 지금 모양) */
+  --spot-a: 0.14;
+  --light-spot: rgb(1 178 186 / 0.14);
+  --light-edge: rgb(1 178 186 / 0.45);
+  --light-led-halo: 0 0 0 3px rgb(1 178 186 / 0.22);
+  --light-studio: radial-gradient(80% 120% at 12% 0%, rgb(1 178 186 / 0.14) 0%, rgb(33 21 84 / 0.16) 45%, rgb(16 20 32 / 0) 100%);
+
+  /* 1.16.0 이름(값이 테마마다 다르다, 계획안 12.5). 번짐 · 그라데이션 변수는 4.13.0에서 삭제 */
+  --surface-glass: rgb(16 20 32 / 0.72);
+  --border-subtle: rgb(255 255 255 / 0.07);
+  --border-default: rgb(255 255 255 / 0.11);
+  --border-strong: rgb(255 255 255 / 0.18);
+  --border-glow-teal: rgb(1 178 186 / 0.45);
+  --edge-highlight: inset 0 1px 0 rgb(255 255 255 / 0.07);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 24px -8px rgb(0 0 0 / 0.45);
+  --shadow-modal: 0 24px 64px -12px rgb(0 0 0 / 0.72), 0 0 0 1px rgb(255 255 255 / 0.10);
+  /* 빈 화면 · 안내 선화(9.11). 4.12.3: 테마마다 값을 둔다 */
+  --illust-color: #8C97AA;
+  --illust-dim: #52525B;
+  --illust-accent: #01B2BA;
+  --illust-alert: #E94F45;
+  --illust-guide: #E4E4E7;         /* 안내 그림(GuideArt) 선. 어두운 판은 지금 값 */
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   2. 밝은 테마 (PR-3에서 light.css 로 켜고, PR-7에서 기본)
+   ════════════════════════════════════════════════════════════════════════════ */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  /* 표면과 선: 차가운 슬레이트 H≈250 (크림 · 베이지 금지) */
+  --c-canvas: 245 248 250;         /* #F5F8FA */
+  --c-sidebar: 240 244 247;        /* #F0F4F7 */
+  --c-surface: 255 255 255;        /* #FFFFFF */
+  --c-surface-subtle: 242 245 248; /* #F2F5F8 */
+  --c-surface-sunken: 239 242 246; /* #EFF2F6 */
+  --c-surface-raised: 255 255 255; /* #FFFFFF + shadow-raised-pill */
+  --c-surface-hover: 235 239 243;  /* #EBEFF3 */
+  --c-surface-press: 226 231 235;  /* #E2E7EB */
+  --c-line: 224 229 234;           /* #E0E5EA 1.27:1 장식 */
+  --c-line-strong: 210 216 223;    /* #D2D8DF 1.44:1 */
+  --c-line-inspect: 203 210 217;   /* #CBD2D9 */
+  --c-line-control: 132 141 151;   /* #848D97 3.37 / 3.16 (WCAG 1.4.11) */
+  --c-overlay: 17 25 34;           /* 잉크색 막 */
+  --c-scrim: 17 25 34;             /* 모달 뒤 28% + blur 2px */
+
+  /* 글자: 한 가지 근흑 잉크 */
+  --c-fg-strong: 17 25 34;         /* #111922 17.71 / 16.60 */
+  --c-fg: 38 46 57;                /* #262E39 13.70 */
+  --c-fg-secondary: 59 67 78;      /* #3B434E 10.01 */
+  --c-fg-muted: 92 100 111;        /* #5C646F 5.99 / 5.61 / 5.41 */
+  --c-fg-subtle: 100 109 120;      /* #646D78 5.25 / 4.92 / 4.75 (13px 이상) */
+  --c-fg-disabled: 159 165 173;    /* #9FA5AD 비활성 예외 */
+  --c-fg-on-accent: 255 255 255;
+
+  /* 청록 단계 */
+  --c-accent-25: 242 251 252;      /* #F2FBFC */
+  --c-accent-50: 229 248 249;      /* #E5F8F9 */
+  --c-accent-100: 205 242 244;     /* #CDF2F4 */
+  --c-accent-200: 163 233 238;     /* #A3E9EE */
+  --c-accent-300: 114 215 221;     /* #72D7DD */
+  --c-accent-400: 70 198 206;      /* #46C6CE */
+  --c-accent-500: 1 178 186;       /* #01B2BA 빛 전용(글자 · 정보 경계 금지, 2.60:1) */
+  --c-accent-600: 12 149 156;      /* #0C959C 3.62 / 3.40 */
+  --c-accent-700: 9 124 130;       /* #097C82 4.98 */
+  --c-accent-800: 4 102 107;       /* #04666B 6.74 */
+  --c-accent-900: 7 73 77;         /* #07494D */
+
+  /* 청록 역할 */
+  --c-accent: 9 124 130;           /* 700 */
+  --c-accent-strong: 4 102 107;    /* 800 */
+  --c-accent-icon: 12 149 156;     /* 600 */
+  --c-accent-line: 12 149 156;     /* 600 */
+  --c-accent-solid: 9 124 130;     /* 700, 흰 글자 4.98 */
+  --c-accent-solid-hover: 4 102 107;
+  --c-accent-soft: 229 248 249;    /* 50 */
+  --c-accent-softer: 242 251 252;  /* 25 */
+  --c-accent-led: 1 178 186;       /* 500 */
+  --c-brand: 1 178 186;
+  --c-focus: 12 149 156;
+  --c-spot: 1 178 186;
+
+  /* 상태 */
+  --c-ok: 9 124 130;               /* #097C82 4.98 */
+  --c-ok-icon: 12 149 156;         /* #0C959C */
+  --c-ok-led: 1 178 186;           /* #01B2BA */
+  --c-ok-tint: 229 248 249;        /* #E5F8F9 */
+  --c-run: 65 116 41;              /* #417429 5.59 / 5.17 */
+  --c-run-icon: 85 147 56;         /* #559338 3.74 */
+  --c-run-led: 116 185 85;         /* #74B955 */
+  --c-run-tint: 236 250 231;       /* #ECFAE7 */
+  --c-warn: 126 79 2;              /* #7E4F02 6.99 / 6.49 */
+  --c-warn-icon: 187 119 4;        /* #BB7704 3.65 (모든 표면 3.25 이상) */
+  --c-warn-led: 245 158 10;        /* #F59E0A */
+  --c-warn-tint: 255 245 234;      /* #FFF5EA */
+  --c-danger: 175 48 42;           /* #AF302A 6.40 / 5.86 */
+  --c-danger-icon: 208 61 53;      /* #D03D35 4.77 */
+  /* 4.14.0 진행 막대 칸(9.18): 완료 청록 · 진행 초록 · 승인 대기 호박 · 보완 빨강(+빗금) · 대기 */
+  --c-seg-done: 12 149 156;        /* #0C959C */
+  --c-seg-run: 65 116 41;          /* #417429 */
+  --c-seg-wait: 187 119 4;         /* #BB7704 */
+  --c-seg-bad: 208 61 53;          /* #D03D35 */
+  --c-seg-todo: 226 231 235;       /* #E2E7EB */
+  --c-danger-led: 233 79 69;       /* #E94F45 */
+  --c-danger-tint: 255 242 240;    /* #FFF2F0 */
+  --c-personal: 38 91 197;         /* #265BC5 6.20 / 5.72 (보라 대신 파랑) */
+  --c-personal-icon: 68 123 228;   /* #447BE4 4.04 */
+  --c-personal-led: 68 123 228;
+  --c-personal-tint: 241 246 254;  /* #F1F6FE */
+  --c-lead: 33 21 84;              /* #211554 EASYTEM 남색 16.15 / 14.44 */
+  --c-lead-line: 201 196 224;      /* #C9C4E0 */
+  --c-lead-tint: 243 241 250;      /* #F3F1FA */
+
+  --c-changed-ink: 4 102 107;      /* accent-strong */
+  --c-thumb: 255 255 255;
+  --c-changed-bg: 229 248 249;     /* accent-50 */
+
+  /* 차트(dataviz 검증기, 흰 바탕) */
+  --chart-1: #257DE0;
+  --chart-2: #F47230;              /* 2.88:1 → 범례 · 직접 표기 · 표로 보기 필수 */
+  --chart-3: #00B894;              /* 2.54:1 → 같음 */
+  --chart-team: #0C959C;
+  --chart-personal: #265BC5;
+  --chart-4cat-1: #0C959C;
+  --chart-4cat-2: #F47230;
+  --chart-4cat-3: #257DE0;
+  --chart-4cat-4: #F2A600;
+  --chart-grid: #EBEFF3;
+  --chart-axis: #D2D8DF;
+  --chart-baseline: #848D97;
+  --chart-tick: #646D78;
+
+  /* 높이: 빛은 위에서. 그림자는 잉크색, 휴식 상태는 좁게 */
+  --shadow-e1: 0 1px 2px 0 rgb(17 25 34 / 0.05);
+  --shadow-e2: 0 1px 2px 0 rgb(17 25 34 / 0.06), 0 4px 12px -4px rgb(17 25 34 / 0.10);
+  --shadow-e3: 0 0 0 1px rgb(17 25 34 / 0.06), 0 2px 4px -1px rgb(17 25 34 / 0.06), 0 12px 28px -6px rgb(17 25 34 / 0.16);
+  --shadow-e4: 0 0 0 1px rgb(17 25 34 / 0.06), 0 4px 8px -2px rgb(17 25 34 / 0.08), 0 28px 56px -12px rgb(17 25 34 / 0.28);
+  --shadow-raised-pill: 0 1px 2px 0 rgb(17 25 34 / 0.08), 0 0 0 1px rgb(17 25 34 / 0.04);
+  --shadow-inset: inset 0 1px 2px 0 rgb(17 25 34 / 0.06);
+  --shadow-surface: var(--shadow-e1);  /* 옛 boxShadow.surface */
+  --shadow-control: var(--shadow-e1);  /* 옛 boxShadow.control */
+  --shadow-float: var(--shadow-e3);    /* 옛 boxShadow.float */
+
+  /* 재질: 떠 있는 층만 확산판 유리 */
+  --glass-thin: rgb(255 255 255 / 0.72);
+  --glass-thick: rgb(255 255 255 / 0.86);
+  --glass-edge: inset 0 1px 0 0 rgb(255 255 255 / 0.70);
+
+  /* 빛 장치(7장): 쉬는 곳에는 빛이 없다 */
+  --spot-a: 0.075;
+  --light-spot: rgb(1 178 186 / 0.075);
+  --light-edge: rgb(12 149 156 / 0.55);
+  --light-led-halo: 0 0 0 3px rgb(205 242 244);
+  --light-studio:
+    radial-gradient(62% 70% at 14% -6%, rgb(205 242 244 / 0.85) 0%, rgb(229 248 249 / 0.45) 36%, rgb(255 255 255 / 0) 72%),
+    radial-gradient(46% 52% at 92% 6%, rgb(241 246 254 / 0.9) 0%, rgb(255 255 255 / 0) 70%),
+    linear-gradient(180deg, #FFFFFF 0%, #FBFCFD 100%);
+
+  /* 1.16.0 이름의 밝은 값(7.3 · 5.6). 패널 윗면 반사선은 밝은 판에서 쓰지 않는다(9.5) */
+  --surface-glass: var(--glass-thin);
+  --border-subtle: rgb(var(--c-line));
+  --border-default: rgb(var(--c-line-strong));
+  --border-strong: rgb(var(--c-line-inspect));
+  --border-glow-teal: rgb(12 149 156 / 0.45);
+  --edge-highlight: 0 0 #0000;
+  --shadow-card: var(--shadow-e1);
+  --shadow-modal: var(--shadow-e4);
+  /* 빈 화면 · 안내 선화(9.11 Empty) */
+  --illust-color: #A3ADB7;
+  --illust-dim: #C9D1D8;
+  --illust-accent: #0C959C;
+  --illust-alert: #D03D35;
+  --illust-guide: #A3ADB7;
+  /* 이름에 테마가 박힌 옛 고정값의 밝은 판(12.5). 새 코드는 --c-* 를 쓴다 */
+  --brand-primary: #0C959C;         /* accent-600: 선 · 표시(흰 바탕 3.62:1) */
+  --brand-primary-dark: #097C82;
+  --status-connected: #0C959C;
+  --status-working: #559338;
+  --status-attention: #D03D35;
+  --status-disconnected: #848D97;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   3. 두 테마 공통
+   ════════════════════════════════════════════════════════════════════════════ */
+:root {
+  /* EASYTEM Brand Palette (Pixel & PPTX Verified) — 이름에 테마가 박힌 고정값. 밝은 판 값은 :root[data-theme="light"] 블록(4.12.3) */
   --brand-primary: #01B2BA;         /* Brand Accent #3 (Teal — Primary CTA / Active Line) */
   --brand-primary-dark: #007C83;    /* Hover / Pressed Teal */
   --brand-navy: #211554;            /* EASYTEM Deep Navy (PPT / Light Surface) */
@@ -25,109 +333,140 @@
   --status-attention: #E94F45;      /* 확인 필요 / 오류 / 이슈 */
   --status-disconnected: #71717A;   /* 끊김 / 비활성 */
 
-  /* 1.14.0 의미 토큰 (값의 원본은 tailwind.config.js colors) — 깊이 3단: 바탕 → 본문 표면 → 떠 있는 패널 */
-  --color-bg: theme("colors.ink.950");
-  --color-surface: theme("colors.ink.850");
-  --color-raised: theme("colors.ink.900");
-  --color-border: theme("colors.line.DEFAULT");
-  --color-border-strong: theme("colors.line.strong");
-  --color-border-control: theme("colors.line-control");
-  --color-text: theme("colors.fg.DEFAULT");
-  --color-text-strong: theme("colors.fg.strong");
-  --color-text-secondary: theme("colors.fg.muted");
-  --color-text-subtle: theme("colors.fg.subtle");
-  --color-accent: theme("colors.brand.DEFAULT");
-  --color-focus: theme("colors.brand.DEFAULT");
-  --color-ok: theme("colors.ok");
-  --color-run: theme("colors.run");
-  --color-warn: theme("colors.warn");
-  --color-danger: theme("colors.danger");
-  --color-personal: theme("colors.personal");
-  --color-press: theme("colors.press");
-  /* 차트 계열: 상태 막대는 상태 색과 같은 뜻으로만 쓴다 */
-  --chart-ok: theme("colors.ok");
-  --chart-run: theme("colors.run");
-  --chart-warn: theme("colors.warn");
-  --chart-danger: theme("colors.danger");
   --chart-neutral: #8C97AA;
-  --chart-baseline: theme("colors.line.strong");
 
-  /* 1.14.0 모션 토큰 — 즉시~150ms(입력·행·탭) · 150ms(툴팁·상태) · 메뉴 250/150ms · 패널 400/250ms */
-  --dur-fast: 150ms;
-  --dur-menu-in: 180ms;
-  --dur-menu-out: 150ms;
-  --dur-panel-in: 270ms;
-  --dur-panel-out: 250ms;
-  --ease-out-soft: cubic-bezier(0.2, 0, 0, 1);
-  /* 1.15.0 — 툴팁 · 상태 아이콘 150ms, 바뀐 행 강조는 150ms 안에 나타나 한 번만 옅어진다.
-     --ease-enter = 메뉴 · 패널 진입(빨리 출발해 천천히 멈춤), --move-* = 이동 거리(모션 감소 설정이면 0) */
-  --dur-tooltip: 150ms;
-  --dur-changed-in: 150ms;
-  --ease-enter: cubic-bezier(0.2, 0, 0, 1);
-  --move-menu: 4px;
-  --move-panel: 16px;
+  /* 재질 · 빛 공통(7장). 사용은 PR-4 */
+  --glass-blur: 20px;
+  --glass-blur-thick: 28px;
+  --glass-saturate: 180%;
+  --light-spot-size: 240px;
+  --light-sweep: linear-gradient(90deg, rgb(1 178 186 / 0) 0%, rgb(1 178 186 / 0.95) 50%, rgb(1 178 186 / 0) 100%);
+  --light-sweep-personal: linear-gradient(90deg, rgb(var(--c-personal-led) / 0) 0%, rgb(var(--c-personal-led) / 0.95) 50%, rgb(var(--c-personal-led) / 0) 100%);
+  --light-sweep-wait: rgb(var(--c-warn-led) / 0.45);  /* 승인 · 기기 대기: 멈춘 호박색 선 */
 
-  /* ================================================================ 1.16.0 디자인 시스템 v2 (UI_UX_DESIGN_OVERHAUL_PROMPT 2장)
-     값의 원본은 tailwind(rdax-theme.json · tailwind.config.js). 여기서는 theme() 로 읽어 CSS 변수로 노출한다. */
-  /* 4단 다크 서피스: 캔버스 → 사이드바 → 표면1(카드) → 표면2(호버 · 입력) → 표면3(팝오버 · 모달) */
-  --bg-canvas: theme("colors.ink.950");
-  --bg-sidebar: theme("colors.ink.900");
-  --surface-1: theme("colors.ink.850");
-  --surface-2: theme("colors.ink.800");
-  --surface-3: theme("colors.ink.700");
-  --surface-glass: rgb(16 20 32 / 0.72);
-  /* 경계 · 상단 반사광 */
-  --border-subtle: rgb(255 255 255 / 0.07);
-  --border-default: rgb(255 255 255 / 0.11);
-  --border-strong: rgb(255 255 255 / 0.18);
-  --border-glow-teal: rgb(1 178 186 / 0.45);
-  --edge-highlight: inset 0 1px 0 rgb(255 255 255 / 0.07);
-  /* 텍스트 4단 */
-  --text-strong: theme("colors.fg.strong");
-  --text-primary: theme("colors.fg.DEFAULT");
-  --text-secondary: theme("colors.fg.muted");
-  --text-muted: theme("colors.fg.subtle");
-  /* 절제된 그라데이션 · 글로우 — 활성 메뉴 · 주 버튼 · 실행 중 상태 · 차트 채움에만. 본문 글자에는 쓰지 않는다 */
-  --brand-teal: #01B2BA;
-  --brand-teal-bright: #22D3EE;
-  --grad-brand: linear-gradient(135deg, #01B2BA 0%, #22D3EE 100%);
-  --grad-surface-hero: radial-gradient(80% 120% at 12% 0%, rgb(1 178 186 / 0.14) 0%, rgb(33 21 84 / 0.16) 45%, rgb(16 20 32 / 0) 100%);
-  --grad-card-active: linear-gradient(135deg, rgb(1 178 186 / 0.14) 0%, rgb(16 20 32 / 0.92) 60%);
-  --glow-teal-sm: 0 0 12px rgb(1 178 186 / 0.28), 0 0 2px rgb(34 211 238 / 0.45);
-  --glow-teal-md: 0 4px 20px rgb(1 178 186 / 0.22), 0 0 0 1px rgb(1 178 186 / 0.35);
-  --glow-danger-sm: 0 0 12px rgb(233 79 69 / 0.30);
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 24px -8px rgb(0 0 0 / 0.45);
-  --shadow-modal: 0 24px 64px -12px rgb(0 0 0 / 0.72), 0 0 0 1px rgb(255 255 255 / 0.10);
   /* 동심원 라운드: 구역 16 · 카드 12 · 컨트롤 8 · 배지 6 */
   --radius-section: 16px;
   --radius-card: 12px;
   --radius-control: 8px;
   --radius-chip: 6px;
-  /* 모션 v2: 즉각 140 · 상태 220 · 등장 280(퇴장 180) · 채움 650 */
-  --dur-tap: 90ms;
-  --dur-state: 220ms;
-  --dur-enter: 280ms;
-  --dur-exit: 180ms;
-  --dur-fill: 650ms;
-  /* 1.23.0 모션 단계: 누름 90 · 호버 140 · 탭·드롭다운 180 · 카드 펼침 220 · 모달 240 · 패널 270 · 완료 500 */
-  --dur-press: 90ms;
-  --dur-hover: 140ms;
-  --dur-tab: 180ms;
-  --dur-expand: 220ms;
-  --dur-modal: 240ms;
-  --dur-drawer: 270ms;
-  --dur-done: 500ms;
-  --ease-tap: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-state: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* 1.16.0 절제된 그라데이션 · 글로우 — PR-4(슬롭 제거)에서 지운다 */
+  --brand-teal: #01B2BA;
+
+  /* 1.14.0 모션 토큰 — 즉시~150ms(입력·행·탭) · 150ms(툴팁·상태) · 메뉴 250/150ms · 패널 400/250ms
+     (PR-4 M-05에서 계획안 8.1 값으로 바꾼다. PR-1은 지금 값 그대로) */
+  /* 4.13.0 움직임(계획안 8.1 · MOTION_PLANS M-05): 곡선 셋 · 시간 토큰. 강한 감속 곡선으로 출발은 빠르고 끝은 부드럽게 */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-fast: 150ms;
+  --dur-press: 160ms;
+  --dur-hover: 150ms;
+  --dur-tooltip: 150ms;
+  --dur-menu-in: 180ms;
+  --dur-menu-out: 120ms;
+  --dur-popover-in: 200ms;
+  --dur-popover-out: 140ms;
+  --dur-tab: 200ms;
+  --dur-panel-in: 260ms;
+  --dur-panel-out: 200ms;
+  --dur-modal-in: 250ms;
+  --dur-modal-out: 180ms;
+  --dur-sheet: 500ms;
+  --dur-toast-in: 400ms;
+  --dur-toast-out: 200ms;
+  --dur-changed: 900ms;
+  --dur-changed-in: 150ms;   /* 시험 단정 유지 */
+  --dur-meter: 300ms;        /* 한도 막대 채움(9.18) */
+  --dur-walk: 900ms;         /* 라이브 오피스 캐릭터 이동 */
+  --dur-instant: 0s;
+  --move-menu: 4px;
+  --move-panel: 16px;
+  /* 호환 별칭(PR-7에서 호출부 정리 후 삭제) */
+  --ease-enter: var(--ease-out);
+  --ease-state: var(--ease-out);
+  --ease-tap: var(--ease-out);
+  --ease-out-soft: var(--ease-out);
+  --t-fast: var(--dur-fast);
+  --t-base: var(--dur-tab);
+  --t-enter: var(--dur-panel-in);
+  --t-fill: 300ms;
+  --dur-tap: var(--dur-press);
+  --dur-state: var(--dur-tab);
+  --dur-enter: var(--dur-panel-in);
+  --dur-exit: var(--dur-panel-out);
+  --dur-fill: 300ms;
+  --dur-expand: var(--dur-menu-in);
+  --dur-modal: var(--dur-modal-in);
+  --dur-drawer: var(--dur-sheet);
+  --dur-done: 400ms;
 
   /* Typography (#4 OFL Webfonts) */
   --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* Empty-State Line Illustration Spec */
+  /* Empty-State Line Illustration Spec (밝은 판 색은 PR-3) */
   --illust-width: 160px;
   --illust-height: 120px;
   --illust-stroke: 1.5px;
-  --illust-color: #8C97AA;
-  --illust-accent: #01B2BA;
+}
+
+/* 접근성 설정 (밝은 판에서만 값이 달라진다) */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme="light"] { --glass-thin: rgb(255 255 255); --glass-thick: rgb(255 255 255); }
+  :root { --glass-blur: 0px; --glass-blur-thick: 0px; }
+}
+@media (prefers-contrast: more) {
+  :root[data-theme="light"] { --c-line: 203 210 217; --c-fg-muted: 59 67 78; --c-fg-subtle: 92 100 111; --c-line-control: 100 109 120; }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   4. 옛 이름 (1.0.2 · 1.14.0 · 1.16.0). Tailwind theme() 함수 대신 rgb(var(--c-…)) 로 읽는다. 이름은 유지한다
+   호출부와 test_platform_1140:21-22 가 이 이름을 본다.
+   ════════════════════════════════════════════════════════════════════════════ */
+:root {
+  /* Dashboard Base (--rdax-* 7, 저장소 안에서 쓰는 곳 없음) */
+  --rdax-bg: rgb(var(--c-canvas));
+  --rdax-surface: rgb(var(--c-surface));
+  --rdax-surface-elevated: rgb(var(--c-surface-subtle));
+  --rdax-border: rgb(var(--c-line));
+  --rdax-text-primary: rgb(var(--c-fg));
+  --rdax-text-secondary: rgb(var(--c-fg-muted));
+  --rdax-text-muted: rgb(var(--c-fg-subtle));
+
+  /* 1.14.0 의미 토큰 — 깊이 3단: 바탕 → 본문 표면 → 떠 있는 패널 */
+  --color-bg: rgb(var(--c-canvas));
+  --color-surface: rgb(var(--c-surface));
+  --color-raised: rgb(var(--c-sidebar));        /* 지금 ink.900 = 사이드바 색 */
+  --color-border: rgb(var(--c-line));
+  --color-border-strong: rgb(var(--c-line-strong));
+  --color-border-control: rgb(var(--c-line-control));
+  --color-text: rgb(var(--c-fg));
+  --color-text-strong: rgb(var(--c-fg-strong));
+  --color-text-secondary: rgb(var(--c-fg-muted));
+  --color-text-subtle: rgb(var(--c-fg-subtle));
+  --color-accent: rgb(var(--c-accent-solid));
+  --color-focus: rgb(var(--c-focus));
+  --color-ok: rgb(var(--c-ok));
+  --color-run: rgb(var(--c-run));
+  --color-warn: rgb(var(--c-warn));
+  --color-danger: rgb(var(--c-danger));
+  --color-personal: rgb(var(--c-personal));
+  --color-press: rgb(var(--c-surface-press));
+  /* 차트 계열: 상태 막대는 상태 색과 같은 뜻으로만 쓴다(--chart-baseline 은 테마 블록) */
+  --chart-ok: rgb(var(--c-ok-icon));
+  --chart-run: rgb(var(--c-run-icon));
+  --chart-warn: rgb(var(--c-warn-icon));
+  --chart-danger: rgb(var(--c-danger-icon));
+
+  /* 1.16.0 4단 서피스 · 텍스트 4단 */
+  --bg-canvas: rgb(var(--c-canvas));
+  --bg-sidebar: rgb(var(--c-sidebar));
+  --surface-1: rgb(var(--c-surface));
+  --surface-2: rgb(var(--c-surface-subtle));
+  --surface-3: rgb(var(--c-surface-raised));
+  --text-strong: rgb(var(--c-fg-strong));
+  --text-primary: rgb(var(--c-fg));
+  --text-secondary: rgb(var(--c-fg-muted));
+  --text-muted: rgb(var(--c-fg-subtle));
 }
