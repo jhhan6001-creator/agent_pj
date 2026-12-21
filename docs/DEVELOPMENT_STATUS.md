@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.17.0 · Tactile 에셋 통합 · Claude Code · 87056b8 기반 · claude/tactile-assets-v1
+
+[ADR 042](adr/042-tactile-optical-bench-assets.md). 묶음 `rdax-tactile-assets-v1` WebP 28종 + manifest.json을 `dashboard/public/assets/`에 두고 `styles/tactile.css`(질감 · 9-Slice · 폴백 · 움직임), `lib/tactileAssets.ts`, `fx/TactileIcon.tsx`를 추가했다. 3D 아이콘은 흐름도 에이전트 단계 · AI 작업함 · 코파일럿 작업 카드 · 빈 화면 6종 · 참여 과제 GPS · 과제 작업실 머리 · 정식 프로젝트 등록 트랙 카드, 로그인 오른쪽 40%에 밝은 판 그림. 서버는 데스크 과제 카드에 `track_type`만 더했다.
+
+자동: `npm ci` · `npm run build`(tsc 포함) 통과, dist 갱신. `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과(권고 30건, 기준 커밋과 같음). 정적 소스 시험 89건 통과(밝은 판 PR 시험 · fastapi 없이 도는 platform 시험, pytest 대역 실행). manifest 대조: 28종 경로 · 크기 · 용량 일치. 대비 계산: 주 단추 그림 위 흰 글자 평균 5.02 · 글자 영역 최저 4.92, 질감 위 `fg-subtle` 최저 4.61(우물).
+
+미검증: 전체 `python -m pytest -q`(작업 환경에 fastapi 등 미설치, CI에서 확인), 실제 브라우저 캡처(1440×900 · 390×844 · 큰 글자 17px · 200%)와 9-Slice 모서리 · 가로 넘침 · relative 전환에 따른 위치 변화, Safari · Firefox의 `border-image` 렌더링(Chromium 없음). 지시서의 `.btn-secondary`는 저장소에 없어 보조 단추 `.btn-ghost`에, `.seg-wrap`(12px 진행 칸)은 9-Slice 높이가 맞지 않아 분할 선택 트랙 `.seg-bar`에 적용했다. 새 과제 킥오프 모달에는 트랙 선택이 없어 정식 프로젝트 등록(PromoteModal)에 적용했다. 다음 행동: Chromium 있는 PC에서 `npm --prefix dashboard run shots` 캡처 비교.
+
 ## Platform 4.16.3 · Connect 0.12.2 · Codex
 
 GPT 계정 한도와 Claude 실행 응답의 사용률을 개인 연결 화면에 표시한다. Claude는 해당 PC에서 로그인한 계정의 최근 실행에서 제공된 값만 사용한다. 재시작 후 또는 정보가 없는 경우 미확인으로 표시한다. 실제 구독 계정과 서명된 Connect 배포는 별도 확인이 필요하다.

@@ -148,7 +148,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
 
   return (
     <div className="min-h-app flex h-full bg-canvas text-fg">
-      <aside className="h-app sticky top-0 flex w-[16.5rem] max-lg:w-[14rem] shrink-0 flex-col border-r border-line bg-sidebar">
+      <aside className="app-sidebar h-app sticky top-0 flex w-[16.5rem] max-lg:w-[14rem] shrink-0 flex-col border-r border-line bg-sidebar">
         {/* 4.13.0 브랜드 머리: 로고 + 서비스 이름 + 시계. 배경 그라데이션 없음(9.8) */}
         <div className="relative flex min-h-[5.5rem] flex-col justify-center gap-1.5 overflow-hidden px-4 py-4">
           <button onClick={() => go({ page: "home" })} className="-mx-1 w-fit rounded-md px-1" aria-label="이지템 선행연구팀 AX 현황 홈">

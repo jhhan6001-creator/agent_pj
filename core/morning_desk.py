@@ -253,7 +253,8 @@ def build_morning_desk(engine: Any, *, email: str, role: str, can: Callable[[str
     for pid in mine[:PROJECT_LIMIT]:
         meta = engine.ax.project_meta(pid)
         card: dict[str, Any] = {"project_id": pid, "project_name": pname(pid),
-                                "lifecycle_stage": meta.get("lifecycle_stage", "ACTIVE"), "has_plan": False}
+                                "lifecycle_stage": meta.get("lifecycle_stage", "ACTIVE"), "has_plan": False,
+                                "track_type": meta.get("track_type") or ""}  # 4.17.0: GPS 카드 트랙 3D 아이콘
         got = plan_of(pid)
         if got:
             h, stages = got

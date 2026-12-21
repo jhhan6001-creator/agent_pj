@@ -4,6 +4,7 @@ import { GuideApproval, GuideWelcome } from "../components/GuideArt";
 // 권한이 false 인 탭/버튼/위젯은 화면에서 자동으로 숨긴다. (서버도 같은 권한표로 403 을 돌려주므로 이중 방어)
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, DEV_ROLE_KEY, type AuthMe, type Perm } from "../api/client";
+import { AUTH_ARTWORK_URL } from "../lib/tactileAssets";
 
 interface AuthValue {
   me: AuthMe | null;
@@ -67,8 +68,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login: "회사 계정으로 로그인하세요.",
     };
     // 1.6.1: 로그인·가입 화면 배경(auth-bg, 오른쪽 40%만 옅은 선)과 안내 일러스트. 폼은 왼쪽 60% 가운데에 둔다
-    // 4.15.0 10.14: 폼 카드 light-studio · 반경 16 · e2. 밝은 판 오른쪽 그림 자리는 새 그림이 오기 전까지 빈 canvas(light.css)
-    return <main className="auth-bg grid min-h-app place-items-center p-6 text-fg-strong md:grid-cols-[60%_40%]">
+    // 4.15.0 10.14: 폼 카드 light-studio · 반경 16 · e2.
+    // 4.17.0 오른쪽 40%: 밝은 판 로그인 그림(auth-optical-bench-light, 장식). 왼쪽 35%가 canvas 와 이어지도록 오른쪽 기준으로 자른다. 768px 미만은 숨김
+    return <main className="auth-bg grid min-h-app place-items-center p-6 text-fg-strong md:grid-cols-[60%_40%] md:py-0 md:pr-0">
       <section className="auth-card light-studio w-full max-w-md space-y-5 rounded-2xl p-7 shadow-e2">
         <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM" className="h-[18px] w-auto" draggable={false} />
         {me.account_status === "pending" && <GuideApproval size={300} />}
@@ -86,6 +88,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         </div>
         {error && <p role="alert" className="text-sm text-warn">{error}</p>}
       </section>
+      <div className="auth-art hidden h-full w-full md:block" aria-hidden="true">
+        <img src={AUTH_ARTWORK_URL} alt="" aria-hidden="true" loading="lazy" decoding="async" draggable={false} width={960} height={1200} />
+      </div>
     </main>;
   }
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

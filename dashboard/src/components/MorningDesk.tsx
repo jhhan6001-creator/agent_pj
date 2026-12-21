@@ -16,6 +16,8 @@ import { BorderBeam, SpotlightCard } from "./fx";
 import { Disclosure } from "./motion";
 import { SegTabs } from "./SegTabs";
 import { Led } from "./ui";
+import { TactileIcon } from "./fx/TactileIcon";
+import { trackAssetKey } from "../lib/tactileAssets";
 
 type Tone = "info" | "ok" | "err";
 
@@ -369,9 +371,13 @@ function GpsCard({ p, onOpen }: { p: DeskProjectCard; onOpen: () => void }) {
   const cur = stages.find((s) => s.is_current);
   const mine = stages.filter((s) => s.mine).map((s) => s.seq);
   const pct = p.has_plan && p.total ? Math.round(((p.done || 0) / p.total) * 100) : 0;
+  const track = trackAssetKey(p.track_type);
   return (
     <SpotlightCard onClick={onOpen} className="px-4 py-3">
-      <div data-gps-card={p.project_id} className="flex w-full flex-col gap-2 text-left">
+      <div className="flex w-full items-start gap-3">
+      {/* 4.17.0 트랙 3D 아이콘(40px, 장식). 정식 과제만 — 아이디어방은 트랙이 아직 없다 */}
+      {track && p.lifecycle_stage !== "IDEA" && <TactileIcon track={track} size={40} className="mt-0.5" />}
+      <div data-gps-card={p.project_id} className="flex min-w-0 flex-1 flex-col gap-2 text-left">
         <span className="flex w-full items-baseline justify-between gap-2">
           <span className="min-w-0 line-clamp-2 break-keep text-t4 font-semibold text-fg-strong">{p.project_name}</span>
           {p.has_plan && <span className="num shrink-0 text-sm font-semibold text-fg-strong">{pct}%</span>}
@@ -403,6 +409,7 @@ function GpsCard({ p, onOpen }: { p: DeskProjectCard; onOpen: () => void }) {
         ) : (
           <span className="text-sm text-fg-muted">트랙 단계로 진행 중 · {p.lifecycle_stage === "IDEA" ? "아이디어방" : "정식 과제"}</span>
         )}
+      </div>
       </div>
     </SpotlightCard>
   );

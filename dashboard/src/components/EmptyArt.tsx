@@ -2,6 +2,8 @@
 // 규격: viewBox 0 0 160 120 · 단색 선 1.5px · round cap/join · 기본 선 #52525B~#71717A · 포인트 1곳만 Teal(경고류는 Coral)
 // 나타날 때 선이 그려진다(.art-draw, index.css). 모션 줄이기 설정이면 바로 완성된 그림.
 import type { ReactNode } from "react";
+import type { AgentAssetKey, TrackAssetKey } from "../lib/tactileAssets";
+import { TactileIcon } from "./fx/TactileIcon";
 
 // 4.12.3: 색은 테마 변수(design-tokens.css --illust-*, 9.11)
 const BASE = "var(--illust-color)";
@@ -9,12 +11,22 @@ const DIM = "var(--illust-dim)";
 const TEAL = "var(--illust-accent)";
 const CORAL = "var(--illust-alert)";
 
-function Art({ label, children }: { label: string; children: ReactNode }) {
-  return (
+// 4.17.0 (ADR 042): 일을 맡는 빈 화면 6종은 오른쪽 아래에 그 일을 하는 에이전트 · 트랙의 3D 아이콘(44px, 장식)을 포인트로 둔다.
+//   선화의 청록 포인트는 그대로. 잠금 · 끊김 · 대기 · 정지 같은 상태 화면에는 붙이지 않는다(차분하게).
+type Point = { agent: AgentAssetKey } | { track: TrackAssetKey };
+function Art({ label, point, children }: { label: string; point?: Point; children: ReactNode }) {
+  const svg = (
     <svg viewBox="0 0 160 120" width={160} height={120} role="img" aria-label={label} className="art-draw mx-auto block h-auto max-w-[45vw]"
       fill="none" stroke={BASE} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
       {children}
     </svg>
+  );
+  if (!point) return svg;
+  return (
+    <span className="relative mx-auto block w-fit">
+      {svg}
+      <TactileIcon {...point} size={44} className="absolute -bottom-1 -right-3" />
+    </span>
   );
 }
 // 실선만 pathLength=1 (그리기 애니메이션용). 점선에 주면 점선 간격까지 길이 1 기준으로 바뀌어 실선이 된다
@@ -25,7 +37,7 @@ const R = (props: React.SVGProps<SVGRectElement>) => <rect {...len(props.strokeD
 
 /** #11 정식 과제 없음 — 빈 트랙 레일 + 점선 마커 */
 export const EmptyTrackRail = () => (
-  <Art label="빈 과제 트랙">
+  <Art label="빈 과제 트랙" point={{ track: "integrated_poc" }}>
     <P d="M20 46 H140" stroke={DIM} /><P d="M20 74 H140" stroke={DIM} />
     {[34, 58, 82, 106, 130].map((x) => <P key={x} d={`M${x - 4} 42 V78`} stroke={DIM} />)}
     <R x="44" y="53" width="22" height="14" rx="2" strokeDasharray="3 3" />
@@ -36,7 +48,7 @@ export const EmptyTrackRail = () => (
 
 /** #12 실행 기록 없음 — 점선으로 연결 대기 중인 노드 3개 */
 export const EmptyFlowNodes = () => (
-  <Art label="연결 대기 중인 흐름도 노드">
+  <Art label="연결 대기 중인 흐름도 노드" point={{ agent: "planner" }}>
     <R x="16" y="48" width="30" height="24" rx="3" />
     <R x="65" y="30" width="30" height="24" rx="3" />
     <R x="114" y="62" width="30" height="24" rx="3" stroke={TEAL} />
@@ -48,7 +60,7 @@ export const EmptyFlowNodes = () => (
 
 /** #13 산출물 없음 — 빈 문서 묶음 + 점선 체크 영역 */
 export const EmptyArtifacts = () => (
-  <Art label="빈 산출물 문서 묶음">
+  <Art label="빈 산출물 문서 묶음" point={{ agent: "ppt_builder" }}>
     <P d="M52 26 H96 L108 38 V96 H52 Z" stroke={DIM} />
     <P d="M44 32 H88 L100 44 V102 H44 Z" />
     <P d="M88 32 V44 H100" />
@@ -60,7 +72,7 @@ export const EmptyArtifacts = () => (
 
 /** #14 팀원 활동 없음 — 빈 말풍선 */
 export const EmptyTeamActivity = () => (
-  <Art label="빈 말풍선">
+  <Art label="빈 말풍선" point={{ agent: "strategist" }}>
     <P d="M34 30 H100 A8 8 0 0 1 108 38 V66 A8 8 0 0 1 100 74 H62 L48 86 V74 H34 A8 8 0 0 1 26 66 V38 A8 8 0 0 1 34 30 Z" />
     <P d="M108 60 H126 A8 8 0 0 1 134 68 V86 A8 8 0 0 1 126 94 H118 V104 L106 94 H82 A8 8 0 0 1 74 86 V74" stroke={DIM} />
     <C cx="54" cy="52" r="2" stroke={TEAL} /><C cx="67" cy="52" r="2" stroke={DIM} /><C cx="80" cy="52" r="2" stroke={DIM} />
@@ -69,7 +81,7 @@ export const EmptyTeamActivity = () => (
 
 /** #15 일정 없음 — 빈 달력 한 칸 */
 export const EmptySchedule = () => (
-  <Art label="빈 달력">
+  <Art label="빈 달력" point={{ agent: "pmo_wbs" }}>
     <R x="40" y="28" width="80" height="70" rx="4" />
     <P d="M40 44 H120" /><P d="M58 22 V34" /><P d="M102 22 V34" />
     <P d="M66 44 V98" stroke={DIM} /><P d="M93 44 V98" stroke={DIM} /><P d="M40 71 H120" stroke={DIM} />
@@ -120,7 +132,7 @@ export const EmptyOffline = () => (
 
 /** #20 검색 결과 없음 — 돋보기 + 빈 문서 라인 */
 export const EmptySearchResult = () => (
-  <Art label="검색 결과 없음">
+  <Art label="검색 결과 없음" point={{ agent: "researcher" }}>
     <P d="M30 34 H78" stroke={DIM} /><P d="M30 46 H70" stroke={DIM} /><P d="M30 58 H62" stroke={DIM} /><P d="M30 70 H56" stroke={DIM} />
     <C cx="98" cy="60" r="20" />
     <P d="M112 74 L128 90" stroke={TEAL} />

@@ -27,6 +27,8 @@ import ProjectGpsBanner from "../components/ProjectGpsBanner";
 import PlanReviewBoard from "../components/PlanReviewBoard";
 import ProjectDialogPanel from "../components/ProjectDialogPanel";
 import { OwnerSelect, useTeamPeople } from "../components/People";
+import { TactileIcon } from "../components/fx/TactileIcon";
+import { trackAssetKey } from "../lib/tactileAssets";
 
 type Sub = "brief" | "plan" | "spec" | "ecad" | "files" | "flow";
 const SUBS: Sub[] = ["brief", "plan", "spec", "ecad", "files", "flow"];
@@ -200,6 +202,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   };
 
   const curStage = flow?.stages[flow.current_index];
+  const trackArt = incubating ? null : trackAssetKey(project?.track_type, flow?.track_name ?? project?.track_name);
   const pct = flow?.stages.length ? Math.round((flow.stages.filter((s) => s.status === "done").length / flow.stages.length) * 100) : 0;
 
   return (
@@ -208,6 +211,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         <header className="space-y-3">
           <div className="rounded-2xl border border-line bg-surface p-4 space-y-3">
             <div className="flex items-start justify-between gap-2">
+              {trackArt && <TactileIcon track={trackArt} size={44} />}
               <div className="min-w-0 flex-1 space-y-1">
                 {editName === null ? (
                   <h1 className="break-keep text-[1.15rem] font-bold leading-snug text-fg-strong">
@@ -279,6 +283,10 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         </header>
       ) : (
         <header className="space-y-3">
+          {/* 4.17.0 트랙 3D 아이콘(56px, 장식) + 머리 세 줄. 아이디어방은 트랙이 없어 아이콘 없이 */}
+          <div className="flex items-start gap-4">
+          {trackArt && <TactileIcon track={trackArt} size={56} className="mt-0.5" />}
+          <div className="min-w-0 flex-1 space-y-3">
           {/* 4.14.0 10.3 머리 1줄: 제목(연필은 hover · 초점 때만) + 코드 + 병목 칩 */}
           <div className="group flex flex-wrap items-baseline gap-x-3 gap-y-1">
             {editName === null ? (
@@ -330,6 +338,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               <a className="text-sm text-fg-muted underline-offset-2 hover:text-fg hover:underline" target="_blank" rel="noreferrer" href={info?.canvas_url || project?.canvas_url}>Slack Canvas</a>
             )}
             {!incubating && <div className="ml-auto"><ExternalWorkBar projectId={projectId} toast={toast} onCommitted={() => { reload(); load(); }} /></div>}
+          </div>
+          </div>
           </div>
           {gpsBar}
           {!incubating && <TrackStepper flow={flow} selected={selectedStep} onSelect={chooseStage} />}

@@ -1,0 +1,126 @@
+/* RD-AX Tactile Optical Bench 에셋 통합 (Platform 4.17.0, ADR 042, 지시서 RDAX_TACTILE_ASSETS_INTEGRATION 3장)
+ *
+ * 묶음: public/assets/rdax-tactile-assets-v1/ (manifest.json 이 크기 · 9-Slice 수치의 원본). main.tsx 에서 light.css 다음에 읽는다.
+ * 원칙
+ *  - 색 · 그림자 값은 새로 만들지 않는다(design-lint L05 · L06). 그림 파일과 기존 토큰만 쓴다.
+ *  - 9-Slice 는 manifest 의 slice_px · border_width_px 를 그대로 쓴다. 그림 둘레의 투명 여백(원본 px ÷ 2)은 border-image-outset 으로
+ *    상자 밖으로 밀어, 그림 속 판의 가장자리가 요소 경계와 겹치게 한다(카드 6 · 히어로 8 · 단추 4 · 트랙 3px). 구워진 그림자는 그 여백에 있다.
+ *  - 위치를 주는 선언은 :where() 로 감싸 우선순위 0 이다. absolute · fixed · sticky 유틸리티나 다른 클래스가 있으면 늘 그쪽이 이긴다.
+ *  - 바탕 · 경계 · 그림자를 유틸리티로 바꾼 요소(bg- · border- · shadow- · rounded- 클래스)는 그 뜻(상태 색 등)을 지키려고 9-Slice 를 붙이지 않는다.
+ *  - 강제 색 모드 · 대비 높임에서는 9-Slice · 질감을 모두 끄고 기존 경계선으로 돌아간다.
+ */
+
+:root {
+  --tactile-tex-ceramic: url("/assets/rdax-tactile-assets-v1/textures/tex_ceramic_pbt_white.webp");
+  --tactile-tex-slate: url("/assets/rdax-tactile-assets-v1/textures/tex_anodized_slate.webp");
+  --tactile-tex-frosted: url("/assets/rdax-tactile-assets-v1/textures/tex_optical_frosted_glass.webp");
+  --tactile-tex-grain: url("/assets/rdax-tactile-assets-v1/textures/tex_sunken_micro_grain.webp");
+  --tactile-tex-keycap: url("/assets/rdax-tactile-assets-v1/textures/tex_teal_anodized_keycap.webp"); /* 9-Slice 를 못 쓰는 주 단추 보조(.btn-primary.no-9slice) */
+  --tactile-9s-hero: url("/assets/rdax-tactile-assets-v1/ui/panel_studio_hero_9slice.webp");
+  --tactile-9s-card: url("/assets/rdax-tactile-assets-v1/ui/panel_card_bench_9slice.webp");
+  --tactile-9s-seg: url("/assets/rdax-tactile-assets-v1/ui/seg_track_sunken_9slice.webp");
+  --tactile-btn-primary: url("/assets/rdax-tactile-assets-v1/ui/btn_primary_rest.webp");
+  --tactile-btn-primary-hover: url("/assets/rdax-tactile-assets-v1/ui/btn_primary_hover.webp");
+  --tactile-btn-primary-press: url("/assets/rdax-tactile-assets-v1/ui/btn_primary_press.webp");
+  --tactile-btn-secondary: url("/assets/rdax-tactile-assets-v1/ui/btn_secondary_rest.webp");
+  --tactile-btn-secondary-hover: url("/assets/rdax-tactile-assets-v1/ui/btn_secondary_hover.webp");
+  --tactile-btn-secondary-press: url("/assets/rdax-tactile-assets-v1/ui/btn_secondary_press.webp");
+  --tactile-tex-size: 256px 256px;
+}
+
+/* ── 3.1 질감 오버레이: ::after 한 겹(누르기 통과, 부모 반경 따름) ─────────────────── */
+/* 질감을 얹는 곳. 이미 ::after 를 쓰는 장치(포인터 광원 · 가장자리 빛 · KPI 밑줄)는 뺀다 */
+:where(.light-studio, .panel, .card, .app-sidebar, .glass, .glass-thick, .bg-surface-sunken, .seg-row):where(:not(.light-spot, .light-edge, .kpi-cell, .no-texture)) {
+  position: relative;
+}
+:where(.light-studio, .panel, .card, .app-sidebar, .glass, .glass-thick, .bg-surface-sunken, .seg-row):where(:not(.light-spot, .light-edge, .kpi-cell, .no-texture))::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background-image: var(--tactile-tex); background-size: var(--tactile-tex-size); background-repeat: repeat;
+  opacity: var(--tactile-tex-opacity); mix-blend-mode: var(--tactile-tex-blend, multiply);
+}
+:where(.light-studio) { --tactile-tex: var(--tactile-tex-ceramic); --tactile-tex-opacity: 0.04; --tactile-tex-blend: multiply; }
+:where(.panel, .card, .app-sidebar) { --tactile-tex: var(--tactile-tex-slate); --tactile-tex-opacity: 0.03; --tactile-tex-blend: multiply; }
+:where(.glass, .glass-thick) { --tactile-tex: var(--tactile-tex-frosted); --tactile-tex-opacity: 0.05; --tactile-tex-blend: normal; }
+:where(.bg-surface-sunken, .seg-row) { --tactile-tex: var(--tactile-tex-grain); --tactile-tex-opacity: 0.05; --tactile-tex-blend: multiply; }
+
+/* ── 3.2 9-Slice 패널: 요소 자신의 1px 경계 위에 그린다(fill 이 바탕을 덮고, 글자 · 자식은 그 위) ───────── */
+/* 홈 첫 패널 · 로그인 카드(스튜디오) */
+.light-studio:where(:not([class*="bg-"], .no-9slice)) {
+  border-image: var(--tactile-9s-hero) 48 fill / 24px / 8px stretch;
+  box-shadow: none;
+}
+/* 표준 벤치 카드. 패널 · 카드 · 유리 안에 들어간 카드는 판을 겹치지 않는다(평평한 안쪽 칸으로 둔다) */
+.card:where(:not([class*="bg-"], [class*="border-"], [class*="shadow-"], [class*="rounded-"], .no-9slice)):where(:not(:is(.panel, .card, .light-studio, .glass, .glass-thin, .glass-thick) *)) {
+  border-image: var(--tactile-9s-card) 36 fill / 18px / 6px stretch;
+  box-shadow: none;
+}
+/* 분할 선택 트랙(SegTabs 의 우물). 표시기 알약 · 단추는 트랙 안 .seg-row 위에 그대로 */
+.seg-bar:where(:not([class*="bg-"], .no-9slice)) {
+  border-image: var(--tactile-9s-seg) 24 fill / 12px / 3px stretch;
+}
+
+/* ── 3.2 9-Slice 단추: 주 단추는 경계가 0px 이라 요소 자신에 그리면 브라우저마다 다르다 → ::before 한 겹(z -1)으로 그린다 ── */
+:where(.btn-primary, .btn-ghost):where(:not([class*="bg-"], [class*="border-"], [class*="rounded-"], .no-9slice)) {
+  position: relative; isolation: isolate;
+}
+.btn-primary:where(:not([class*="bg-"], [class*="border-"], [class*="rounded-"], .no-9slice))::before,
+.btn-ghost:where(:not([class*="bg-"], [class*="border-"], [class*="rounded-"], .no-9slice))::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; box-sizing: border-box;
+  border: 12px solid transparent; border-radius: inherit;
+  border-image: var(--tactile-btn-primary) 24 fill / 12px / 4px stretch;
+}
+/* 보조 단추는 1px 경계가 있어 그 바깥 선까지 덮는다 */
+.btn-ghost:where(:not([class*="bg-"], [class*="border-"], [class*="rounded-"], .no-9slice))::before {
+  inset: -1px; border-image-source: var(--tactile-btn-secondary);
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:not(:disabled):hover::before { border-image-source: var(--tactile-btn-primary-hover); }
+  .btn-ghost:not(:disabled):hover::before { border-image-source: var(--tactile-btn-secondary-hover); }
+}
+/* 누름: 그림이 눌린 판으로 바뀌고, 기존 .97 축소(M-13)가 함께 돈다 */
+.btn-primary:not(:disabled):active::before { border-image-source: var(--tactile-btn-primary-press); }
+.btn-ghost:not(:disabled):active::before { border-image-source: var(--tactile-btn-secondary-press); }
+/* 사용할 수 없음: 그림 없이 기존 우물 바탕 + 비활성 글자(light.css) */
+.btn:disabled::before { display: none; }
+/* 9-Slice 를 쓸 수 없는 주 단추(.no-9slice)의 보조 질감 */
+.btn-primary.no-9slice { position: relative; isolation: isolate; }
+.btn-primary.no-9slice::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background-image: var(--tactile-tex-keycap); background-size: var(--tactile-tex-size); opacity: 0.06; mix-blend-mode: soft-light;
+}
+
+/* ── 3.3 3D 아이콘: 나타날 때 한 번 옅게, 누를 수 있는 부모에 올리면 4도 기울기(들지 않는다 · M-01) ─────────── */
+@keyframes tactile-in { from { opacity: 0; } to { opacity: 1; } }
+.tactile-icon {
+  object-fit: contain;
+  animation: tactile-in var(--dur-panel-in) var(--ease-out) both;
+  transition: transform var(--dur-hover) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(button, a, label, [role="button"], [role="radio"]):not(:disabled):hover .tactile-icon { transform: rotate(-4deg); }
+}
+/* 트랙 카드를 고른 순간: 아이콘이 한 번 제자리에 놓인다(.94 → 1, 200ms) */
+@keyframes tactile-pick { from { transform: scale(0.94); } to { transform: none; } }
+.tactile-pick { animation: tactile-pick var(--dur-tab) var(--ease-out) both; }
+
+/* ── 3.4 로그인 그림: 오른쪽 40% 칸을 끝까지 채운다. 왼쪽이 canvas 와 이어지도록 오른쪽 기준으로 자른다 ─────── */
+.auth-art { position: relative; overflow: hidden; align-self: stretch; justify-self: stretch; min-height: 100%; }
+.auth-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: right center;
+  animation: fade-in var(--dur-sheet) var(--ease-out) both; }
+
+/* ── 모션 줄이기: 아이콘 등장 · 기울기 · 그림 등장 없음(전역 스위치 외에 명시) ───────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .tactile-icon, .tactile-pick, .auth-art img { animation: none; }
+  .tactile-icon { transition: none; transform: none !important; }
+}
+
+/* ── 강제 색 모드 · 대비 높임: 그림 · 질감을 끄고 기존 경계선으로 ──────────────────────────────────────── */
+@media (forced-colors: active), (prefers-contrast: more) {
+  .light-studio, .card, .seg-bar { border-image: none; }
+  .btn-primary::before, .btn-ghost::before { display: none; }
+  :where(.light-studio, .panel, .card, .app-sidebar, .glass, .glass-thick, .bg-surface-sunken, .seg-row):where(:not(.light-spot, .light-edge, .kpi-cell, .no-texture))::after,
+  .btn-primary.no-9slice::after { display: none; }
+}
+@media (forced-colors: active) {
+  .auth-art { display: none; }
+}

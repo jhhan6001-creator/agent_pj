@@ -6,6 +6,8 @@ import { X } from "lucide-react";
 import { api, type Brief, type PromoteDraft } from "../api/client";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import { useModalPresence } from "../lib/motion";
+import { TactileIcon } from "./fx/TactileIcon";
+import { trackAssetKey } from "../lib/tactileAssets";
 
 const list = (v?: string[]) => (v ?? []).join(", ");
 const split = (v: string) => v.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
@@ -96,11 +98,27 @@ export default function PromoteModal({ projectId, onClose: closeNow, toast, onDo
             <div className="grid grid-cols-2 gap-4 px-5 py-4">
               <Field label="과제명" wide><input className="input" value={f.title} onChange={set("title")} /></Field>
               <Field label="정식 과제 코드"><input className="input mono" value={f.code} onChange={set("code")} placeholder="EZT-26-01" /></Field>
-              <Field label="트랙">
-                <select className="input" value={f.track} onChange={set("track")}>
-                  {d.tracks.map((t) => <option key={t.track_type} value={t.track_type}>{t.name}{t.track_type === d.recommended_track ? " (추천)" : ""}</option>)}
-                </select>
-              </Field>
+              {/* 4.17.0 트랙 선택 카드: 3D 아이콘(40px, 장식) + 이름. 같은 name 의 단일 선택이라 방향키로 옮긴다 */}
+              <fieldset className="col-span-2">
+                <legend className="mb-1 block text-xs font-medium text-fg-muted">트랙</legend>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                  {d.tracks.map((t) => {
+                    const on = f.track === t.track_type;
+                    const art = trackAssetKey(t.track_type, t.name);
+                    return (
+                      <label key={t.track_type}
+                        className={`press-card flex min-h-[44px] cursor-pointer flex-col items-start gap-1.5 rounded-xl border px-3 py-2.5 text-sm has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent-line ${
+                          on ? "border-accent-line bg-accent-softer text-fg-strong" : "border-line bg-surface text-fg-secondary hover:border-line-strong"}`}>
+                        <input type="radio" name="promote-track" className="sr-only" value={t.track_type} checked={on}
+                          onChange={() => setF((x) => ({ ...x, track: t.track_type }))} />
+                        {art && <TactileIcon key={on ? "on" : "off"} track={art} size={40} className={on ? "tactile-pick" : ""} />}
+                        <span className="font-medium leading-snug">{t.name}</span>
+                        {t.track_type === d.recommended_track && <span className="chip" data-tone="accent">추천</span>}
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
               {track && <div className="col-span-2 -mt-2 text-xs text-fg-muted">단계: {track.stages.map((s) => s.label).join(" → ")} · 제외: {track.excluded_label}</div>}
               <Field label="필요성" wide><textarea className="input h-20" value={f.necessity} onChange={set("necessity")} /></Field>
               <Field label="배경 · 기존 기술의 한계" wide><textarea className="input h-16" value={f.background} onChange={set("background")} /></Field>

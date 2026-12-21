@@ -969,6 +969,7 @@ export interface DeskCommand { id: string; label: string; prompt: string }
 export interface DeskProjectStage { stage_id: string; seq: number; title: string; status: PlanStageStatus; mine: boolean; is_current: boolean }
 export interface DeskProjectCard {
   project_id: string; project_name: string; lifecycle_stage: string; has_plan: boolean;
+  track_type?: string; // 4.17.0 트랙 3D 아이콘(아이디어방 · 옛 서버는 빈 값)
   agreed?: boolean; version?: number; final_deliverable?: string; deliverable_kind?: string;
   total?: number; done?: number; position?: number; current_stage_id?: string; stages?: DeskProjectStage[];
 }

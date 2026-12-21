@@ -6,6 +6,8 @@ import { CheckCircle2, ChevronRight, Loader2, XCircle } from "lucide-react";
 import type { BackgroundJob } from "../api/client";
 import { JOB_KIND_LABEL, useBgJobs } from "../lib/bgJobs";
 import { requestProjectTab } from "../lib/copilotBus";
+import { jobAgentKey } from "../lib/tactileAssets";
+import { TactileIcon } from "./fx/TactileIcon";
 
 function since(iso: string): string {
   const t = Date.parse(iso);
@@ -48,6 +50,8 @@ export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }:
             <li key={j.job_id}>
               <button type="button" disabled={!j.project_id} onClick={() => open(j)}
                 className="flex w-full items-center gap-3 py-2.5 text-left disabled:cursor-default">
+                {/* 4.17.0 맡은 에이전트 3D 아이콘(40px, 장식). 상태는 옆 lucide 아이콘과 글자가 말한다 */}
+                <TactileIcon agent={jobAgentKey(j.kind)} size={40} />
                 {j.status === "running" ? <Loader2 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none text-accent-icon" aria-label="진행 중" />
                   : j.status === "done" ? <CheckCircle2 className="h-4 w-4 shrink-0 text-ok" aria-label="완료" />
                   : <XCircle className="h-4 w-4 shrink-0 text-danger" aria-label="실패" />}

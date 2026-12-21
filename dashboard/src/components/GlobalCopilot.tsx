@@ -30,6 +30,7 @@ import { markAccepted } from "../lib/aiActivity";
 import { BorderBeam } from "./fx/BorderBeam";
 import { currentProjectView, flashHighlight, onCopilotAsk, onProactiveUpdate, requestProjectTab, VIEW_CHANGE_EVENT } from "../lib/copilotBus";
 import { setTelemetryView, startCopilotTelemetry } from "../lib/copilotTelemetry";
+import { TactileIcon } from "./fx/TactileIcon";
 
 type Tone = "info" | "ok" | "err";
 interface Msg {
@@ -769,6 +770,8 @@ export default function GlobalCopilot({
               <button key={j.job_id} type="button" onClick={() => j.project_id && navigate({ route: "project", project_id: j.project_id, tab: "flow" })}
                 className="card block w-full px-2.5 pb-1 pt-1.5 text-left text-xs text-fg hover:border-line-strong">
                 <span className="flex items-center gap-2">
+                  {/* 4.17.0 코파일럿이 맡긴 작업: 기획 에이전트 3D 아이콘(40px, 장식) */}
+                  <TactileIcon agent="planner" size={40} />
                   <span className="led" data-tone="run" aria-hidden />
                   <span className="min-w-0 flex-1 truncate">백그라운드 작업 · {j.title}</span>
                   <span className="shrink-0 text-accent-strong">열기</span><ArrowRight className="h-3.5 w-3.5" />
