@@ -47,12 +47,12 @@ function SchematicViewer({ files }: { files: FileInfo[] }) {
       )}
       <TransformWrapper key={f.url} minScale={0.6} maxScale={6} initialScale={1} centerOnInit wheel={{ step: 0.12 }} doubleClick={{ step: 0.8 }}>
         {({ zoomIn, zoomOut, resetTransform }) => (
-          <div className="relative m-4 mt-3 overflow-hidden rounded-lg border border-line bg-[#0A0E18]">
+          <div className="relative m-4 mt-3 overflow-hidden rounded-lg border border-line bg-surface-sunken">
             <TransformComponent wrapperClass="!h-[22rem] !w-full max-md:!h-[16rem]" contentClass="!h-full !w-full !flex items-center justify-center">
               {/* design-lint-disable-next-line L01: 산출물 종이 */}
               <img src={f.url} alt={`${pretty(f.name, "회로도")} (${f.name})`} className="max-h-[21rem] w-auto max-w-full rounded-md bg-white p-2 max-md:max-h-[15rem]" draggable={false} />
             </TransformComponent>
-            <div className="absolute bottom-2 right-2 flex gap-1 glass-thin rounded-lg border border-line p-1" role="group" aria-label="회로도 확대 · 축소">
+            <div className="absolute left-2 top-2 z-10 flex flex-col gap-1 rounded-lg border border-line bg-surface p-1" role="group" aria-label="회로도 확대 · 축소">
               <button className="touch-icon rounded-md p-1.5 text-fg-secondary hover:bg-overlay/[0.08]" onClick={() => zoomIn()} aria-label="확대"><ZoomIn className="h-4 w-4" /></button>
               <button className="touch-icon rounded-md p-1.5 text-fg-secondary hover:bg-overlay/[0.08]" onClick={() => zoomOut()} aria-label="축소"><ZoomOut className="h-4 w-4" /></button>
               <button className="touch-icon rounded-md p-1.5 text-fg-secondary hover:bg-overlay/[0.08]" onClick={() => resetTransform()} aria-label="화면에 맞추기"><Maximize2 className="h-4 w-4" /></button>
