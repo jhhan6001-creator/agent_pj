@@ -1,0 +1,1210 @@
+{
+ "version": 1,
+ "base_commit": "6c88626",
+ "scope": {
+  "files": [
+   "dashboard/src/**/*.ts",
+   "dashboard/src/**/*.tsx",
+   "dashboard/src/index.css (@apply 줄)",
+   "dashboard/index.html (body class)"
+  ],
+  "literals": "TypeScript AST의 StringLiteral · NoSubstitutionTemplateLiteral · TemplateHead/Middle/Tail 조각",
+  "token": "공백으로 나눈 한 단어. 앞의 변형 접두사(hover: focus-visible: group-hover: md: aria-*: data-*: placeholder: disabled: motion-reduce: 등)는 그대로 두고 뒤의 투명도 접미사(/NN, /[0.xx])는 alpha 규칙대로"
+ },
+ "keep": [
+  "bg-brand",
+  "bg-line-strong",
+  "border-l-line-strong",
+  "border-line",
+  "border-line-control",
+  "border-line-inspect",
+  "border-line-strong",
+  "divide-line",
+  "from-brand",
+  "text-danger",
+  "text-fg",
+  "text-fg-muted",
+  "text-fg-strong",
+  "text-fg-subtle",
+  "text-ok",
+  "text-personal",
+  "text-run",
+  "text-warn",
+  "to-brand",
+  "via-brand"
+ ],
+ "rules": [
+  {
+   "from": "bg-[#01B2BA]",
+   "to": "bg-brand",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#08090C]",
+   "to": "bg-canvas",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#080A0E]",
+   "to": "bg-canvas",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#090B0F]",
+   "to": "bg-canvas",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#090B10]",
+   "to": "bg-canvas",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#0A0C10]",
+   "to": "bg-canvas",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#0A0D12]",
+   "to": "bg-canvas",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#0A0E14]",
+   "to": "bg-canvas",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#0B0D12]",
+   "to": "bg-canvas",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#0B0E14]",
+   "to": "bg-canvas",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#0C0E14]",
+   "to": "bg-canvas",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#0C1017]",
+   "to": "bg-canvas",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#0D1015]",
+   "to": "bg-canvas",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#0F1117]",
+   "to": "bg-surface",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#101218]",
+   "to": "bg-surface",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#10131A]",
+   "to": "bg-surface",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#101420]",
+   "to": "bg-surface",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#111114]",
+   "to": "bg-surface",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#11131A]",
+   "to": "bg-surface",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#11151E]",
+   "to": "bg-surface",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#121927]",
+   "to": "bg-surface-subtle",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#141928]",
+   "to": "bg-surface-subtle",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#161922]",
+   "to": "bg-surface-subtle",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#1CC2C9]",
+   "to": "bg-accent-solid-hover",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-[#1F1F25]",
+   "to": "bg-surface-subtle",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-amber-400",
+   "to": "bg-warn-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-amber-500",
+   "to": "bg-warn-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-black",
+   "to": "bg-scrim",
+   "alpha": "keep",
+   "solid": "manual",
+   "note": "단색 bg-black 1곳(MobileSlideViewer.tsx:74 전체 화면 슬라이드 보기)은 두 테마 모두 검은 바탕이 맞으므로 그대로 두고 design-lint 예외 주석. 투명도가 있으면 bg-scrim/NN"
+  },
+  {
+   "from": "bg-danger",
+   "to": "bg-danger-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-emerald-400",
+   "to": "bg-ok-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-emerald-500",
+   "to": "bg-ok-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-ink-700",
+   "to": "bg-surface-raised",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-ink-800",
+   "to": "bg-surface-subtle",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-ink-850",
+   "to": "bg-surface",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-ink-900",
+   "to": "bg-surface",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-ink-950",
+   "to": "bg-canvas",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-ok",
+   "to": "bg-ok-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-personal",
+   "to": "bg-personal-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-press",
+   "to": "bg-surface-press",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-rose-400",
+   "to": "bg-danger-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-rose-500",
+   "to": "bg-danger-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-run",
+   "to": "bg-run-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-warn",
+   "to": "bg-warn-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-white",
+   "to": "bg-overlay",
+   "alpha": "keep",
+   "solid": "manual",
+   "note": "단색 bg-white는 수동: 켜고 끄기 손잡이 2곳(AdminMonitor.tsx:160 · AdminConsole.tsx:194) → 9.2 .switch-thumb(PR-3), 산출물 종이 2곳(EngineeringStudio.tsx:51 · :85) → 그대로 두고 design-lint 예외 주석, 반전 단추 2곳(SessionExpiredBanner.tsx:11 · index.css:73 hover) → PAIR-inverse"
+  },
+  {
+   "from": "bg-zinc-100",
+   "to": "bg-fg-strong",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-zinc-200",
+   "to": "bg-fg-strong",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-zinc-300",
+   "to": "bg-fg-secondary",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-zinc-50",
+   "to": "bg-fg-strong",
+   "alpha": "keep"
+  },
+  {
+   "from": "bg-zinc-500",
+   "to": "bg-fg-subtle",
+   "alpha": "keep"
+  },
+  {
+   "from": "border-[#01B2BA]",
+   "to": "border-accent-line",
+   "alpha": "keep"
+  },
+  {
+   "from": "border-amber-400",
+   "to": "border-warn-icon",
+   "alpha": "keep"
+  },
+  {
+   "from": "border-amber-500",
+   "to": "border-warn-icon",
+   "alpha": "keep"
+  },
+  {
+   "from": "border-brand",
+   "to": "border-accent-line",
+   "alpha": "keep"
+  },
+  {
+   "from": "border-brand-ink",
+   "to": "border-accent",
+   "alpha": "keep"
+  },
+  {
+   "from": "border-danger",
+   "to": "border-danger-icon",
+   "alpha": "keep"
+  },
+  {
+   "from": "border-emerald-400",
+   "to": "border-ok-icon",
+   "alpha": "keep"
+  },
+  {
+   "from": "border-emerald-500",
+   "to": "border-ok-icon",
+   "alpha": "keep"
+  },
+  {
+   "from": "border-emerald-600",
+   "to": "border-ok-icon",
+   "alpha": "keep"
+  },
+  {
+   "from": "border-rose-400",
+   "to": "border-danger-icon",
+   "alpha": "keep"
+  },
+  {
+   "from": "border-rose-500",
+   "to": "border-danger-icon",
+   "alpha": "keep"
+  },
+  {
+   "from": "border-rose-600",
+   "to": "border-danger-icon",
+   "alpha": "keep"
+  },
+  {
+   "from": "border-warn",
+   "to": "border-warn-icon",
+   "alpha": "keep"
+  },
+  {
+   "from": "border-white",
+   "to": null,
+   "alpha": "consume",
+   "alpha_map": {
+    "[0.05]": "border-line",
+    "[0.06]": "border-line",
+    "[0.07]": "border-line",
+    "[0.08]": "border-line",
+    "[0.09]": "border-line",
+    "[0.1]": "border-line",
+    "10": "border-line",
+    "12": "border-line-strong",
+    "[0.12]": "border-line-strong",
+    "15": "border-line-strong",
+    "[0.15]": "border-line-strong",
+    "20": "border-line-strong"
+   },
+   "solid": "manual",
+   "solid_suggest": "border-fg-strong",
+   "note": "단색 border-white(선택한 색 견본 테두리 1곳, CharacterCustomizer.tsx:79)는 border-fg-strong"
+  },
+  {
+   "from": "border-zinc-500",
+   "to": "border-line-control",
+   "alpha": "keep"
+  },
+  {
+   "from": "border-zinc-600",
+   "to": "border-line-strong",
+   "alpha": "keep"
+  },
+  {
+   "from": "border-zinc-700",
+   "to": "border-line-strong",
+   "alpha": "keep"
+  },
+  {
+   "from": "border-zinc-800",
+   "to": "border-line",
+   "alpha": "keep"
+  },
+  {
+   "from": "decoration-zinc-600",
+   "to": "decoration-line-strong",
+   "alpha": "keep"
+  },
+  {
+   "from": "divide-white",
+   "to": "divide-line",
+   "alpha": "consume"
+  },
+  {
+   "from": "from-danger",
+   "to": "from-danger-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "from-ok",
+   "to": "from-ok-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "from-personal",
+   "to": "from-personal-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "from-run",
+   "to": "from-run-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "from-warn",
+   "to": "from-warn-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "outline-brand",
+   "to": "outline-focus",
+   "alpha": "keep"
+  },
+  {
+   "from": "ring-[#01B2BA]",
+   "to": "ring-accent-line",
+   "alpha": "keep"
+  },
+  {
+   "from": "ring-amber-400",
+   "to": "ring-warn-icon",
+   "alpha": "keep"
+  },
+  {
+   "from": "ring-brand",
+   "to": "ring-accent-line",
+   "alpha": "keep"
+  },
+  {
+   "from": "ring-danger",
+   "to": "ring-danger-icon",
+   "alpha": "keep"
+  },
+  {
+   "from": "ring-ink-850",
+   "to": "ring-surface",
+   "alpha": "keep"
+  },
+  {
+   "from": "ring-rose-400",
+   "to": "ring-danger-icon",
+   "alpha": "keep"
+  },
+  {
+   "from": "ring-rose-500",
+   "to": "ring-danger-icon",
+   "alpha": "keep"
+  },
+  {
+   "from": "ring-warn",
+   "to": "ring-warn-icon",
+   "alpha": "keep"
+  },
+  {
+   "from": "ring-white",
+   "to": "ring-line",
+   "alpha": "consume"
+  },
+  {
+   "from": "text-[#01B2BA]",
+   "to": "text-accent",
+   "alpha": "keep",
+   "icon_to": "text-accent-icon"
+  },
+  {
+   "from": "text-[#021314]",
+   "to": "text-fg-on-accent",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-[#041416]",
+   "to": "text-fg-on-accent",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-[#2DD4BF]",
+   "to": "text-accent",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-[#5EEAD4]",
+   "to": "text-accent",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-[#5FD4DA]",
+   "to": "text-accent",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-[#67D4D9]",
+   "to": "text-accent",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-[#6EE7EB]",
+   "to": "text-accent",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-[#7CEAEF]",
+   "to": "text-accent",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-[#9BD283]",
+   "to": "text-run",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-[#F07A72]",
+   "to": "text-danger",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-amber-100",
+   "to": "text-warn",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-amber-200",
+   "to": "text-warn",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-amber-300",
+   "to": "text-warn",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-amber-400",
+   "to": "text-warn",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-amber-500",
+   "to": "text-warn-icon",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-brand",
+   "to": "text-accent",
+   "alpha": "keep",
+   "icon_to": "text-accent-icon"
+  },
+  {
+   "from": "text-brand-ink",
+   "to": "text-accent",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-emerald-200",
+   "to": "text-ok",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-emerald-300",
+   "to": "text-ok",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-emerald-400",
+   "to": "text-ok",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-emerald-500",
+   "to": "text-ok-icon",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-red-300",
+   "to": "text-danger",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-rose-100",
+   "to": "text-danger",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-rose-200",
+   "to": "text-danger",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-rose-300",
+   "to": "text-danger",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-rose-400",
+   "to": "text-danger",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-rose-500",
+   "to": "text-danger-icon",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-slate-100",
+   "to": "text-fg-strong",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-white",
+   "to": "text-fg-strong",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-zinc-100",
+   "to": "text-fg-strong",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-zinc-200",
+   "to": "text-fg",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-zinc-300",
+   "to": "text-fg-secondary",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-zinc-400",
+   "to": "text-fg-muted",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-zinc-50",
+   "to": "text-fg-strong",
+   "alpha": "keep"
+  },
+  {
+   "from": "text-zinc-500",
+   "to": "text-fg-subtle",
+   "alpha": "keep"
+  },
+  {
+   "from": "to-danger",
+   "to": "to-danger-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "to-ok",
+   "to": "to-ok-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "to-personal",
+   "to": "to-personal-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "to-run",
+   "to": "to-run-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "to-warn",
+   "to": "to-warn-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "via-danger",
+   "to": "via-danger-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "via-ok",
+   "to": "via-ok-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "via-personal",
+   "to": "via-personal-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "via-run",
+   "to": "via-run-led",
+   "alpha": "keep"
+  },
+  {
+   "from": "via-warn",
+   "to": "via-warn-led",
+   "alpha": "keep"
+  }
+ ],
+ "pairs": [
+  {
+   "id": "PAIR-teal-fill",
+   "when_all": [
+    [
+     "bg-brand",
+     "bg-[#01B2BA]",
+     "bg-[#1CC2C9]"
+    ],
+    [
+     "text-[#041416]",
+     "text-[#021314]",
+     "text-[#090B10]",
+     "text-[#09090B]",
+     "text-ink-950",
+     "text-zinc-950",
+     "text-black"
+    ]
+   ],
+   "unless_any": [
+    "bg-gradient-to-*",
+    "from-*",
+    "via-*",
+    "to-*"
+   ],
+   "replace": {
+    "bg-brand": "bg-accent-solid",
+    "bg-[#01B2BA]": "bg-accent-solid",
+    "bg-[#1CC2C9]": "bg-accent-solid-hover",
+    "hover:bg-[#01B2BA]/90": "hover:bg-accent-solid-hover",
+    "hover:bg-brand/90": "hover:bg-accent-solid-hover",
+    "*dark-text*": "text-fg-on-accent"
+   },
+   "note": "청록 단색 채움 위 어두운 글자 → 주 단추 색 쌍. 밝은 판에서 흰 글자 4.98:1"
+  },
+  {
+   "id": "PAIR-inverse",
+   "when_all": [
+    [
+     "bg-zinc-50",
+     "bg-zinc-100",
+     "bg-zinc-200",
+     "bg-[#FAFAFA]",
+     "bg-white"
+    ],
+    [
+     "text-[#09090B]",
+     "text-[#090B10]",
+     "text-zinc-900",
+     "text-zinc-950",
+     "text-black",
+     "text-ink-950"
+    ]
+   ],
+   "unless_any": [
+    "bg-gradient-to-*",
+    "from-*",
+    "via-*",
+    "to-*"
+   ],
+   "replace": {
+    "bg-zinc-50": "bg-fg-strong",
+    "bg-zinc-100": "bg-fg-strong",
+    "bg-zinc-200": "bg-fg-strong",
+    "bg-[#FAFAFA]": "bg-fg-strong",
+    "bg-white": "bg-fg-strong",
+    "*dark-text*": "text-surface",
+    "hover:bg-white": "hover:bg-fg"
+   },
+   "note": "반전 알약 · 단추(밝은 채움 + 검은 글자) → 잉크 채움 + 흰 글자. 어두운 판은 그대로"
+  }
+ ],
+ "manual": [
+  {
+   "from": "accent-amber-500",
+   "suggest": "accent-warn-icon",
+   "note": ""
+  },
+  {
+   "from": "accent-emerald-500",
+   "suggest": "accent-accent-solid",
+   "note": "체크박스 · 범위 입력"
+  },
+  {
+   "from": "accent-zinc-500",
+   "suggest": "accent-fg-subtle",
+   "note": ""
+  },
+  {
+   "from": "bg-[#0A0E18]",
+   "suggest": "bg-surface-sunken",
+   "note": "EngineeringStudio 무대(10.3)"
+  },
+  {
+   "from": "bg-[#1A0B0E]",
+   "suggest": "bg-danger-tint",
+   "note": "오류 띠 바탕"
+  },
+  {
+   "from": "bg-[#27272A]",
+   "suggest": "bg-surface-press",
+   "note": "진행 막대 대기 칸(9.18)"
+  },
+  {
+   "from": "bg-[#5EEAD4]",
+   "suggest": "bg-accent-led",
+   "note": "밝은 청록 점 · 막대. 어두운 판 색이 바뀌므로 수동"
+  },
+  {
+   "from": "bg-[#FAFAFA]",
+   "suggest": "bg-fg-strong",
+   "note": "반전 알약. 짝 글자색(text-[#09090B] 등)과 함께 확인"
+  },
+  {
+   "from": "bg-amber-900",
+   "suggest": "bg-warn-tint",
+   "note": "같음"
+  },
+  {
+   "from": "bg-amber-950",
+   "suggest": "bg-warn-tint",
+   "note": "같음"
+  },
+  {
+   "from": "bg-cyan-500",
+   "suggest": "bg-personal-led | 삭제",
+   "note": "개인 AI 표시면 personal, 장식이면 삭제"
+  },
+  {
+   "from": "bg-emerald-900",
+   "suggest": "bg-ok-tint",
+   "note": "어두운 상태 우물 → 옅은 상태 바탕"
+  },
+  {
+   "from": "bg-emerald-950",
+   "suggest": "bg-ok-tint",
+   "note": "어두운 상태 우물 → 옅은 상태 바탕"
+  },
+  {
+   "from": "bg-indigo-300",
+   "suggest": "bg-lead-tint",
+   "note": "팀장 의견(PlanReviewBoard). 10.3 · 13장 T-06 · T-20"
+  },
+  {
+   "from": "bg-orange-950",
+   "suggest": "bg-warn-tint",
+   "note": "같음"
+  },
+  {
+   "from": "bg-purple-500",
+   "suggest": "bg-personal-led | 삭제",
+   "note": "개인 AI 표시면 personal, 장식이면 삭제"
+  },
+  {
+   "from": "bg-rose-900",
+   "suggest": "bg-danger-tint",
+   "note": "같음"
+  },
+  {
+   "from": "bg-rose-950",
+   "suggest": "bg-danger-tint",
+   "note": "같음"
+  },
+  {
+   "from": "bg-seg-bad",
+   "suggest": "9.18 seg-cell[data-status]",
+   "note": "PR-5에서 SegmentedTrackBar 재작성. PR-2는 그대로 둔다"
+  },
+  {
+   "from": "bg-seg-done",
+   "suggest": "9.18 seg-cell[data-status]",
+   "note": "PR-5에서 SegmentedTrackBar 재작성. PR-2는 그대로 둔다"
+  },
+  {
+   "from": "bg-seg-run",
+   "suggest": "9.18 seg-cell[data-status]",
+   "note": "PR-5에서 SegmentedTrackBar 재작성. PR-2는 그대로 둔다"
+  },
+  {
+   "from": "bg-seg-todo",
+   "suggest": "9.18 seg-cell[data-status]",
+   "note": "PR-5에서 SegmentedTrackBar 재작성. PR-2는 그대로 둔다"
+  },
+  {
+   "from": "bg-sky-400",
+   "suggest": "bg-personal-led | 삭제",
+   "note": "개인 AI 표시면 personal, 장식이면 삭제"
+  },
+  {
+   "from": "bg-sky-500",
+   "suggest": "bg-personal-led | 삭제",
+   "note": "개인 AI 표시면 personal, 장식이면 삭제"
+  },
+  {
+   "from": "bg-zinc-600",
+   "suggest": "bg-line-control | bg-surface-raised",
+   "note": "점 · 막대 · 손잡이 등 쓰임별로 고른다"
+  },
+  {
+   "from": "bg-zinc-700",
+   "suggest": "bg-line-control | bg-surface-raised",
+   "note": "점 · 막대 · 손잡이 등 쓰임별로 고른다"
+  },
+  {
+   "from": "bg-zinc-900",
+   "suggest": "bg-line-control | bg-surface-raised",
+   "note": "점 · 막대 · 손잡이 등 쓰임별로 고른다"
+  },
+  {
+   "from": "border-amber-800",
+   "suggest": "border-danger-icon/40 | border-warn-icon/40",
+   "note": "어두운 테두리. 옅은 바탕 칸의 테두리로"
+  },
+  {
+   "from": "border-cyan-500",
+   "suggest": "border-personal-icon | 삭제",
+   "note": "개인 AI면 personal"
+  },
+  {
+   "from": "border-fg",
+   "suggest": "border-fg-strong",
+   "note": ""
+  },
+  {
+   "from": "border-indigo-300",
+   "suggest": "border-lead-line",
+   "note": "팀장 의견"
+  },
+  {
+   "from": "border-ink-800",
+   "suggest": "border-line | border-surface",
+   "note": "겹침 고리"
+  },
+  {
+   "from": "border-ink-850",
+   "suggest": "border-line | border-surface",
+   "note": "겹침 고리"
+  },
+  {
+   "from": "border-orange-500",
+   "suggest": "border-danger-icon/40 | border-warn-icon/40",
+   "note": "어두운 테두리. 옅은 바탕 칸의 테두리로"
+  },
+  {
+   "from": "border-purple-400",
+   "suggest": "border-personal-icon | 삭제",
+   "note": "개인 AI면 personal"
+  },
+  {
+   "from": "border-rose-700",
+   "suggest": "border-danger-icon/40 | border-warn-icon/40",
+   "note": "어두운 테두리. 옅은 바탕 칸의 테두리로"
+  },
+  {
+   "from": "border-rose-800",
+   "suggest": "border-danger-icon/40 | border-warn-icon/40",
+   "note": "어두운 테두리. 옅은 바탕 칸의 테두리로"
+  },
+  {
+   "from": "border-rose-900",
+   "suggest": "border-danger-icon/40 | border-warn-icon/40",
+   "note": "어두운 테두리. 옅은 바탕 칸의 테두리로"
+  },
+  {
+   "from": "border-sky-400",
+   "suggest": "border-personal-icon | 삭제",
+   "note": "개인 AI면 personal"
+  },
+  {
+   "from": "border-sky-500",
+   "suggest": "border-personal-icon | 삭제",
+   "note": "개인 AI면 personal"
+  },
+  {
+   "from": "border-zinc-100",
+   "suggest": "border-fg-strong | border-line-control",
+   "note": "반전 · 강조 테두리"
+  },
+  {
+   "from": "border-zinc-400",
+   "suggest": "border-fg-strong | border-line-control",
+   "note": "반전 · 강조 테두리"
+  },
+  {
+   "from": "from-[#0B1218]",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "from-[#0D171B]",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "from-[#0F1B1E]",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "from-[#1B1014]",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "from-[#1C160C]",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "from-[#1E1014]",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "from-amber-500",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "from-emerald-500",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "ring-indigo-300",
+   "suggest": "ring-lead-line",
+   "note": "팀장 의견"
+  },
+  {
+   "from": "text-[#1A1003]",
+   "suggest": "text-fg-on-accent",
+   "note": "호박색 채움 위 글자. 밝은 판에서는 warn 칩(옅은 바탕 + text-warn)으로"
+  },
+  {
+   "from": "text-[#60A5FA]",
+   "suggest": "text-personal | text-accent",
+   "note": "개인 AI면 personal, 장식 청록이면 accent"
+  },
+  {
+   "from": "text-cyan-200",
+   "suggest": "text-personal | text-accent",
+   "note": "개인 AI면 personal, 장식 청록이면 accent"
+  },
+  {
+   "from": "text-cyan-300",
+   "suggest": "text-personal | text-accent",
+   "note": "개인 AI면 personal, 장식 청록이면 accent"
+  },
+  {
+   "from": "text-indigo-100",
+   "suggest": "text-lead",
+   "note": "팀장 의견"
+  },
+  {
+   "from": "text-indigo-200",
+   "suggest": "text-lead",
+   "note": "팀장 의견"
+  },
+  {
+   "from": "text-orange-200",
+   "suggest": "text-warn",
+   "note": "주황 글자 한 곳"
+  },
+  {
+   "from": "text-purple-200",
+   "suggest": "text-personal | text-accent",
+   "note": "개인 AI면 personal, 장식 청록이면 accent"
+  },
+  {
+   "from": "text-sky-200",
+   "suggest": "text-personal | text-accent",
+   "note": "개인 AI면 personal, 장식 청록이면 accent"
+  },
+  {
+   "from": "text-sky-300",
+   "suggest": "text-personal | text-accent",
+   "note": "개인 AI면 personal, 장식 청록이면 accent"
+  },
+  {
+   "from": "to-[#090B10]",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "to-[#101218]",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "to-[#2DD4BF]",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "to-[#38BDF8]",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "to-amber-400",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "to-brand-bright",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "to-brand-dark",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "to-rose-400",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "to-teal-400",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "via-[#0C1017]",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "via-[#0E181D]",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "via-[#0F1722]",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "via-[#5EEAD4]",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "via-white",
+   "suggest": "삭제",
+   "note": "그라데이션은 PR-4 · PR-5에서 단색 · 빛 장치로 바꾼다(7장)"
+  },
+  {
+   "from": "text-[#09090B]",
+   "suggest": "PAIR 규칙 또는 수동",
+   "note": "같은 문자열에 채움이 없으면 수동"
+  },
+  {
+   "from": "text-[#090B10]",
+   "suggest": "PAIR 규칙 또는 수동",
+   "note": "같은 문자열에 채움이 없으면 수동"
+  },
+  {
+   "from": "text-zinc-900",
+   "suggest": "PAIR 규칙 또는 수동",
+   "note": "같은 문자열에 채움이 없으면 수동"
+  },
+  {
+   "from": "text-zinc-950",
+   "suggest": "PAIR 규칙 또는 수동",
+   "note": "같은 문자열에 채움이 없으면 수동"
+  },
+  {
+   "from": "text-black",
+   "suggest": "PAIR 규칙 또는 수동",
+   "note": "같은 문자열에 채움이 없으면 수동"
+  },
+  {
+   "from": "text-ink-950",
+   "suggest": "PAIR 규칙 또는 수동",
+   "note": "같은 문자열에 채움이 없으면 수동"
+  }
+ ],
+ "icon_rule": {
+  "applies_to": [
+   "text-brand",
+   "text-[#01B2BA]"
+  ],
+  "when": "문자열이 lucide-react에서 가져온 컴포넌트의 className 속성에 바로 놓였을 때",
+  "to": "text-accent-icon",
+  "else": "text-accent"
+ },
+ "report": {
+  "path": "dashboard/.codemod-report.json",
+  "fields": [
+   "file",
+   "line",
+   "from",
+   "to",
+   "rule"
+  ],
+  "manual_listed": true
+ }
+}

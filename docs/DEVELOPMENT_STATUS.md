@@ -1,5 +1,11 @@
 # RD-AX 개발 현황과 인수인계
 
+## 화이트 톤 UI/UX 재설계 계획안 · Claude Code · 6c88626 기반(b0bf345 대조) · claude/project-thread-xtk686
+
+[계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md)과 보조 파일([토큰 원본안](design/light/theme-tokens.css) · [DESIGN.md 초안](design/light/DESIGN.draft.md) · [PRODUCT.md 초안](design/light/PRODUCT.draft.md) · [컴포넌트 CSS](design/light/components.reference.css) · [변환표](design/light/codemod-map.json) · [움직임 계획](design/light/MOTION_PLANS.md)), [정적 시안 5종](mockups/light_redesign/README.md). 문서만 추가했고 제품 코드 · 버전은 바꾸지 않았다. 방향은 어두운 네온에서 흰 「Optical Bench」로, 빛 · 유리 · 움직임은 일하는 곳에만 남긴다. 역할: 방향 taste-skill, 움직임 emilkowalski/skills, 검수 pbakaus/impeccable.
+
+자동: 계획안 · 보조 문서의 상대 링크와 목차 앵커 검사(깨진 것 0), 토큰 파일 두 테마의 `--c-*` 이름 집합 일치(69개), 대비 값은 WCAG 상대 휘도 계산, 차트 팔레트는 dataviz 검증기. 시안은 Playwright로 1440 · 390px 렌더(가로 넘침 0, 콘솔 오류 0). 미검증: impeccable CLI 실제 실행(파일 · 화면 검사), 실제 Windows 브라우저 · 휴대폰 화면, 팀원 체감. `파일:줄` 위치는 6c88626 기준이며 #88 이후 바뀐 파일은 계획안 머리말에 적었다. 다음 행동: 팀장이 16장 결정 항목 6개를 정하면 PR-1(토큰 · 테마 스크립트 · 검사 도구, 화면 변화 없음)부터 시작.
+
 ## PR #87 구현 브랜치 · Platform 4.12.0 · Engine 4.9.0 · Connect 0.12.0
 
 기준은 PR #86 병합 커밋 `6c886260`이다. 첨부 원본은 작업 환경에서 열 수 없어 같은 제목과 날짜의 GitHub PR #87 계획서를 사용했다. Gemini 로고는 대화의 이미지를 참고해 SVG로 재구성했다. 이 브랜치의 구현은 운영에 병합 또는 배포하지 않았다.
