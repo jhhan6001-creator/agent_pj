@@ -19,6 +19,12 @@ p, li, dd { text-wrap: pretty; }
 /* 겹치는 창 안의 스크롤이 끝에 닿아도 뒤 페이지가 따라 움직이지 않게 */
 [role="dialog"], [role="dialog"] .overflow-y-auto { overscroll-behavior: contain; }
 
+/* 4.13.0 유리를 그리지 못하는 브라우저 · 강제 색 모드에서는 불투명 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root, :root[data-theme="dark"], :root[data-theme="light"] { --glass-thin: rgb(var(--c-surface)); --glass-thick: rgb(var(--c-surface)); }
+}
+@media (forced-colors: active) { .glass, .glass-thick { background: Canvas; border-color: CanvasText; } .led { forced-color-adjust: none; border: 1px solid CanvasText; } }
+
 /* 4.12.3 밝은 판 전용 그림(색 로고 등). 밝은 판에서 보이게 하는 규칙은 styles/light.css */
 .only-light { display: none; }
 
@@ -116,6 +122,11 @@ p, li, dd { text-wrap: pretty; }
   .seg-indicator-wrap { position: absolute; inset: 0; z-index: 0; pointer-events: none; filter: var(--seg-indicator-filter, none); }
   .seg-indicator { position: absolute; inset: 0; border-radius: 7px; background: var(--seg-pill-bg, linear-gradient(180deg, rgb(var(--c-surface-raised)), rgb(var(--c-surface-subtle))));
     box-shadow: inset 0 0 0 1px var(--seg-indicator-line, rgb(var(--c-brand) / 0.28)); transition: clip-path var(--dur-tab) var(--ease-in-out); }
+  /* 4.13.0 유리(7.3): 떠 있는 층에만(팝오버 · 메뉴 · 시트 · 토스트 · 코파일럿 · 상단 바 · 떠 있는 버튼). 패널 · 카드 · 표는 불투명 */
+  .glass { background: var(--glass-thin); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)); box-shadow: var(--glass-edge), var(--shadow-e3); }
+  .glass-thick { background: var(--glass-thick); -webkit-backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur-thick)) saturate(var(--glass-saturate)); box-shadow: var(--glass-edge), var(--shadow-e4); }
   /* 4.12.3 켜고 끄기(9.2): 36×20, 끔 = 우물 + line-control 경계, 켬 = accent-solid. 손잡이는 흰색 + raised-pill, 160ms 미끄러짐 */
   .switch { position: relative; display: inline-flex; flex-shrink: 0; width: 2.4rem; height: 1.3333rem; border-radius: 999px; cursor: pointer;
     border: 1px solid rgb(var(--c-line-control)); background-color: rgb(var(--c-surface-sunken));
@@ -331,6 +342,20 @@ p, li, dd { text-wrap: pretty; }
 .meter { position: relative; display: block; height: 4px; overflow: hidden; border-radius: 999px; background: rgb(var(--meter-track, var(--c-surface-raised))); }
 .meter > i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--grad-brand); transition: width var(--t-fill) var(--ease-out); }
 
+
+/* 4.13.0 M-04 코파일럿: 단축키로 열면 움직임 없음, 버튼으로 열면 버튼 쪽(오른쪽 아래)에서. 모바일은 아래에서 올라오는 시트 */
+.copilot-panel { transform-origin: bottom right; }
+.copilot-panel[data-opened-by="click"] { transition: opacity var(--dur-popover-out) var(--ease-out), transform var(--dur-popover-out) var(--ease-out); }
+.copilot-panel[data-opened-by="click"][data-state="open"] { transition-duration: var(--dur-popover-in); }
+.copilot-panel[data-opened-by="click"][data-state="closed"] { opacity: 0; transform: scale(0.96); }
+.copilot-scrim { transition: opacity var(--dur-sheet) var(--ease-drawer); }
+.copilot-scrim[data-state="closed"] { opacity: 0; }
+@media (max-width: 767px) {
+  .copilot-panel[data-opened-by="click"] { transform-origin: bottom center; transition: transform var(--dur-sheet) var(--ease-drawer); }
+  .copilot-panel[data-opened-by="click"][data-state="closed"] { opacity: 1; transform: translateY(100%); }
+}
+/* 고정(도킹) 패널은 #root 여백이 바뀌므로 움직이지 않는다 */
+html[data-copilot-dock] .copilot-panel { transition: none; transform: none; opacity: 1; }
 
 /* 4.13.0 M-10 쓸기 선(7.1 (4)): 실행 중인 AI 항목 아래 2px 하나로 통일. 일정한 움직임이라 linear, 화면 밖 · 숨긴 탭에서 멈춘다 */
 .light-sweep { position: relative; height: 2px; border-radius: 2px; overflow: hidden; background: rgb(var(--c-surface-sunken)); }

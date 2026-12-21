@@ -21,6 +21,7 @@ import {
 import type { Route } from "../layouts/AppShell";
 import MailDraftModal, { type MailDraftInit } from "./MailDraftModal";
 import { useDialogFocus } from "../hooks/useDialogFocus";
+import { usePresence } from "../lib/motion";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useVisualViewport } from "../hooks/useVisualViewport";
 import { useAuth } from "../context/AuthContext";
@@ -94,6 +95,8 @@ export default function GlobalCopilot({
   const canRun = can("run_commands");
 
   const [open, setOpen] = useState(false);
+  // 4.13.0 M-04: 단축키로 열면 즉시(움직임 없음), 버튼 · 말풍선으로 열면 버튼 쪽에서 커진다
+  const [openedBy, setOpenedBy] = useState<"key" | "click">("key");
   const [docked, setDocked] = useState(() => { try { return localStorage.getItem(DOCK_KEY) === "1"; } catch { return false; } });
   const [teaser, setTeaser] = useState(false);
   const [teaserFading, setTeaserFading] = useState(false);
@@ -174,6 +177,7 @@ export default function GlobalCopilot({
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setTeaser(false);
+        setOpenedBy("key");
         setOpen(true);
         window.setTimeout(() => inputRef.current?.focus(), 30);
       }
@@ -454,6 +458,7 @@ export default function GlobalCopilot({
       } else if (item.action_kind === "open_bottlenecks") {
         navigate({ route: "calendar" });
       } else if (item.action_kind === "answer_commitment") {
+        setOpenedBy("click");
         setOpen(true); // 확인 질문은 패널의 선택지 버튼으로 답한다
       }
     } catch (e: any) {
@@ -470,6 +475,7 @@ export default function GlobalCopilot({
   sendingRef.current = sending;
   useEffect(() => onCopilotAsk((d) => {
     setTeaser(false);
+    setOpenedBy("click");
     setOpen(true);
     if (d.send && !sendingRef.current) { void sendRef.current(d.prompt); return; }
     setAskText(d.prompt);
@@ -586,14 +592,16 @@ export default function GlobalCopilot({
       : "w-[min(92vw,400px)] rounded-2xl";
   const panelStyle = mobile ? { maxHeight: `${Math.max(320, Math.round((vvh || 700) * 0.86))}px`, bottom: keyboardHeight } : undefined;
 
-  const panel = open && (
+  const { mounted, state: presence } = usePresence(open, openedBy === "key" ? 0 : mobile ? 500 : 140);
+  const panel = mounted && (
     <div
       ref={dialogRef}
       role="dialog"
       aria-modal={mobile ? true : undefined}
       aria-label="AX AI 코파일럿"
       style={panelStyle}
-      className={`pointer-events-auto flex flex-col overflow-hidden border border-accent-line/40 bg-surface/95 shadow-[0_18px_50px_rgba(0,0,0,0.65)] backdrop-blur-xl ${panelPos}`}
+      data-state={presence} data-opened-by={openedBy}
+      className={`copilot-panel glass-thick pointer-events-auto flex flex-col overflow-hidden border ${panelPos}`}
     >
       <div className="flex items-center gap-2 border-b border-line bg-gradient-to-r from-brand/15 to-transparent px-4 py-3">
         <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand/25 text-accent">
@@ -856,7 +864,7 @@ export default function GlobalCopilot({
 
   return (
     <>
-      {mobile && open && <div className="fixed inset-0 z-[79] bg-scrim/50" onClick={() => setOpen(false)} aria-hidden="true" />}
+      {mobile && mounted && <div data-state={presence} className="copilot-scrim fixed inset-0 z-[79] bg-scrim/[0.28] backdrop-blur-[2px]" onClick={() => setOpen(false)} aria-hidden="true" />}
       {(mobile || isDocked) && panel}
       <div className={`pointer-events-none fixed right-4 z-[65] flex flex-col items-end gap-2.5 ${
         mobile ? "mobile-ai-fab" : "bottom-5 right-5"}`}>
@@ -871,7 +879,7 @@ export default function GlobalCopilot({
                 className={`flex max-w-[300px] items-center gap-2 rounded-2xl rounded-br-sm border border-accent-line/40 bg-surface/95 px-3 py-2 text-xs text-fg-strong shadow-lg backdrop-blur-md transition-opacity duration-500 motion-reduce:transition-none ${
                   teaserFading ? "opacity-0" : "opacity-100"}`}>
                 {topItem.impression_id && <SeenMarker id={topItem.impression_id} />}
-                <button type="button" onClick={() => { hideTeaser(); setOpen(true); }}
+                <button type="button" onClick={() => { hideTeaser(); setOpenedBy("click"); setOpen(true); }}
                   className="line-clamp-2 min-w-0 flex-1 text-left leading-snug hover:text-fg-strong">
                   {teaserLine || topItem.speech || topItem.title}
                 </button>
@@ -884,9 +892,9 @@ export default function GlobalCopilot({
                 </button>
               </div>
             )}
-            <button type="button" onClick={() => { hideTeaser(); setOpen((v) => !v); }}
+            <button type="button" onClick={() => { hideTeaser(); setOpenedBy("click"); setOpen((v) => !v); }}
               aria-label="AX 코파일럿 열기 (Ctrl/⌘+K)" aria-expanded={open}
-              className={`group relative flex h-12 items-center justify-center rounded-full border border-accent/50 bg-gradient-to-br from-brand to-brand-dark text-fg-strong shadow-[0_8px_28px_rgba(1,178,186,0.45)] press ${
+              className={`glass press group relative flex h-12 items-center justify-center rounded-full border border-line text-accent-strong shadow-e3 ${
                 mobile ? "gap-1.5 px-4 text-sm font-bold" : "w-12"}`}>
               <Bot className="h-5 w-5" />
               {mobile && <span>AI 비서</span>}
