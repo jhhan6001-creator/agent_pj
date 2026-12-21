@@ -100,14 +100,20 @@ p, li, dd { text-wrap: pretty; }
   .chip[data-tone="neutral"] { background-color: rgb(var(--c-surface-sunken)); color: rgb(var(--c-fg-muted)); border-color: transparent; }
   .bn-tag { @apply inline-flex max-w-full items-center gap-1.5 truncate rounded-md border border-warn-icon/40 px-1.5 py-0.5 text-xs text-warn; }
   .bn-tag-red { @apply border-danger-icon/40 text-danger; }
-  /* 세그먼트: 8px 둥근 필. 활성 배경은 SegTabs 가 motion layoutId 로 미끄러뜨린다(.seg-on 은 단독 사용 폴백) */
-  .seg { @apply relative shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm text-fg-muted transition hover:text-fg; }
+  /* 4.13.0 분할 선택(9.4, M-02): 우물 트랙 3px 여백 · 반경 10, 표시기 반경 7. 표시기는 clip-path 로만 옮겨 간다.
+     바탕 · 그림자 값은 변수 고리(밝은 판은 styles/light.css). .seg-on 은 SegTabs 밖 단독 사용 폴백 */
+  .seg { @apply relative z-[1] shrink-0 whitespace-nowrap rounded-[7px] px-3 py-1.5 text-sm font-medium text-fg-muted;
+    transition: color var(--dur-tab) var(--ease-in-out), background-color var(--dur-hover) ease; }
+  .seg.is-on { @apply text-fg-strong; }
+  @media (hover: hover) and (pointer: fine) { .seg:not(.is-on):not(.seg-on):hover { @apply text-fg-secondary; } }
   .seg-on { @apply text-fg-strong; background-color: rgb(var(--seg-on-bg, var(--c-surface-subtle))); box-shadow: var(--seg-on-shadow, var(--edge-highlight)); }
-  .seg-bar { @apply flex gap-1 overflow-x-auto rounded-xl border p-1; scrollbar-width: none; border-color: var(--seg-bar-border, var(--border-subtle)); background-color: var(--seg-bar-bg, rgb(var(--c-overlay) / 0.02)); }
+  .seg-bar { @apply flex overflow-x-auto border; padding: 3px; border-radius: 10px; scrollbar-width: none; border-color: var(--seg-bar-border, var(--border-subtle)); background-color: var(--seg-bar-bg, rgb(var(--c-overlay) / 0.02)); }
+  .seg-row { position: relative; display: flex; gap: 2px; min-width: max-content; }
   .seg:focus-visible { outline-offset: -2px; }
   .seg-bar::-webkit-scrollbar { display: none; }
-  .seg-pill { position: absolute; inset: 0; z-index: 0; border-radius: 8px; background: var(--seg-pill-bg, linear-gradient(180deg, rgb(var(--c-surface-raised)), rgb(var(--c-surface-subtle))));
-    box-shadow: var(--seg-pill-shadow, var(--edge-highlight), 0 0 0 1px rgb(var(--c-brand) / 0.28)); }
+  .seg-indicator-wrap { position: absolute; inset: 0; z-index: 0; pointer-events: none; filter: var(--seg-indicator-filter, none); }
+  .seg-indicator { position: absolute; inset: 0; border-radius: 7px; background: var(--seg-pill-bg, linear-gradient(180deg, rgb(var(--c-surface-raised)), rgb(var(--c-surface-subtle))));
+    box-shadow: inset 0 0 0 1px var(--seg-indicator-line, rgb(var(--c-brand) / 0.28)); transition: clip-path var(--dur-tab) var(--ease-in-out); }
   /* 4.12.3 켜고 끄기(9.2): 36×20, 끔 = 우물 + line-control 경계, 켬 = accent-solid. 손잡이는 흰색 + raised-pill, 160ms 미끄러짐 */
   .switch { position: relative; display: inline-flex; flex-shrink: 0; width: 2.4rem; height: 1.3333rem; border-radius: 999px; cursor: pointer;
     border: 1px solid rgb(var(--c-line-control)); background-color: rgb(var(--c-surface-sunken));
@@ -481,6 +487,7 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 @media (prefers-reduced-motion: reduce) {
+  .seg-indicator { transition: none; } /* 4.13.0 M-02 */
   :root { --move-menu: 0px; --move-panel: 0px; } /* 1.15.0: 메뉴 · 패널은 이동 없이 */
   /* 1.16.0: 카드 들림 · 눌림 · 스포트라이트 이동을 끄고 색 · 투명도만 남긴다 */
   .tile-link:hover, .tile-link:active, .btn:not(:disabled):active { transform: none !important; }

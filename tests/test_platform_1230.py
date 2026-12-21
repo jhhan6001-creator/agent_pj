@@ -74,7 +74,7 @@ def test_type_and_motion_tokens():
         assert k in tokens
     css = read("index.css")
     assert ".modal-in { animation: pop var(--dur-modal)" in css
-    assert "duration: 0.18" in read("components/SegTabs.tsx")
+    assert ".seg-indicator" in css and "clip-path var(--dur-tab)" in css  # 4.13.0 M-02 (T-12)
 
 
 def test_no_fixed_tiny_korean_text():

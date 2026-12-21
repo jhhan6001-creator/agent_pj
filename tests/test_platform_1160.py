@@ -37,7 +37,7 @@ def test_seg_tabs_keyboard_and_shared_pill():
     seg = read("components/SegTabs.tsx")
     assert 'role="tablist"' in seg and 'role="tab"' in seg and "aria-selected" in seg
     assert "ArrowRight" in seg and "Home" in seg and "End" in seg
-    assert "layoutId={`seg-${uid}`}" in seg
+    assert "seg-indicator" in seg and "layoutId" not in seg  # 4.13.0 M-02 (T-13)
     main = read("main.tsx")
     assert "LazyMotion" in main and 'reducedMotion="user"' in main
 

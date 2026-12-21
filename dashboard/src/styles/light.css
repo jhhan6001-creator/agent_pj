@@ -47,7 +47,8 @@
   --seg-on-bg: var(--c-surface);
   --seg-on-shadow: var(--shadow-raised-pill);
   --seg-pill-bg: rgb(var(--c-surface));
-  --seg-pill-shadow: var(--shadow-raised-pill);
+  --seg-indicator-line: rgb(var(--c-overlay) / 0.04);
+  --seg-indicator-filter: drop-shadow(0 1px 1.5px rgb(var(--c-overlay) / 0.10)); /* 잘린 표시기를 따라 생기는 그림자 */
   --scrollbar-thumb: var(--c-line-strong);
   --scrollbar-thumb-hover: var(--c-line-control);
   --skel-bg: var(--c-surface-sunken);
