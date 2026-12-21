@@ -64,7 +64,7 @@ def test_versions_synced_1230():
 def test_type_and_motion_tokens():
     tw = (DASH / "tailwind.config.js").read_text(encoding="utf-8")
     assert 'meta: ["0.8rem"' in tw and 'aux: ["0.8667rem"' in tw  # 12px · 13px (rem → 큰 글씨 모드 비례)
-    assert 'ink: "#7CEAEF"' in tw
+    assert 'ink: v("accent")' in tw  # T-03 (4.12.1): 어두운 --c-accent = #7CEAEF
     for k in ('press: "90ms"', 'hover: "140ms"', 'tab: "180ms"', 'expand: "220ms"', 'modal: "240ms"', 'drawer: "270ms"', 'done: "500ms"'):
         assert k in tw
     tokens = read("styles/design-tokens.css")

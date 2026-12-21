@@ -40,3 +40,4 @@
 | [038 PC 수정본과 원본 판본 관리](038-pc-file-revisions.md) | 시험 적용 · 기본 off |
 | [039 실무 준비 수준과 반복 평가](039-practical-readiness.md) | 시험 적용 |
 | [040 코파일럿 기대 효용과 추천 기록](040-expected-utility-copilot.md) | 시험 적용 · 기본 shadow |
+| [041 밝은 테마(Optical Bench) · 의미 토큰과 단계 전환](041-light-theme-optical-bench.md) | 시험 적용 · 기본 어두운 판(PR-7에서 전환) |

@@ -1,5 +1,11 @@
 # RD-AX 개발 현황과 인수인계
 
+## 밝은 테마 PR-1 · Platform 4.12.1 · Claude Code · 22e1e07(PR #90) 기반 · claude/light-pr1-tokens
+
+[ADR 041](adr/041-light-theme-optical-bench.md). 의미 토큰(`--c-*` 두 테마 블록) · `data-theme` 스크립트 · `lib/theme.ts` · `dashboard/DESIGN.md` · `PRODUCT.md` · design-lint(L01 ~ L17) · impeccable 4.13.16 래퍼 · 캡처 리그. 팀장 결정 6건은 계획안 권장안(A)으로 진행. 사용자 화면 변화 없음(기본 어두운 판).
+
+자동: pytest 전체 통과, build 통과(번들 +0.1 %), 빌드된 CSS의 어두운 판 계산값을 규칙별로 대조해 차이 없음(투명도 반올림 1/255 이내 제외). 기준선 design-lint 3,195건(L01 2,059 · L03 321 · L04 272 · L05 128 · L02 123 · L07 73 · L11 59 · L10 42 · L15 33 · L17 24 · L12 18 · L08 13 · L06 10 · L13 9 · L14 7 · L09 4 · L16 0), impeccable 파일 검사 78건(design-system-color 58 · -font-size 8 · -radius 5 · -font 3 · bounce-easing 3 · gray-on-color 1). 미검증: 캡처 리그 실행(이 작업 환경에 Chromium 없음, 픽셀 비교 · axe · 화면 검사 미실시), `/impeccable document` 사이드카 `design.json`(스킬 미설치). 다음 행동: PR-2 코드모드.
+
 ## 화이트 톤 UI/UX 재설계 계획안 · Claude Code · 6c88626 기반(b0bf345 대조) · claude/project-thread-xtk686
 
 [계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md)과 보조 파일([토큰 원본안](design/light/theme-tokens.css) · [DESIGN.md 초안](design/light/DESIGN.draft.md) · [PRODUCT.md 초안](design/light/PRODUCT.draft.md) · [컴포넌트 CSS](design/light/components.reference.css) · [변환표](design/light/codemod-map.json) · [움직임 계획](design/light/MOTION_PLANS.md)), [정적 시안 5종](mockups/light_redesign/README.md). 문서만 추가했고 제품 코드 · 버전은 바꾸지 않았다. 방향은 어두운 네온에서 흰 「Optical Bench」로, 빛 · 유리 · 움직임은 일하는 곳에만 남긴다. 역할: 방향 taste-skill, 움직임 emilkowalski/skills, 검수 pbakaus/impeccable.

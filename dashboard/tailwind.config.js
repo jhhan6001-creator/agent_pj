@@ -1,9 +1,13 @@
 import tokens from "./rdax-theme.json";
 
+// 4.12.1 (ADR 041): 색은 design-tokens.css 의 테마 변수(--c-*)에서 읽는다. bg-surface/80 같은 투명도 클래스가 그대로 동작한다
+const v = (name) => `rgb(var(--c-${name}) / <alpha-value>)`;
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
-  darkMode: "class",
+  // 테마는 <html data-theme>. dark: 변형은 지금 0곳이라 남겨 두기만 한다(새로 쓰지 않는다, design-lint L16)
+  darkMode: ["selector", '[data-theme="dark"]'],
   // 1.14.0: 터치 기기에서 hover: 가 눌린 뒤 남아 "선택된 것처럼" 보이지 않게 (hover 가능한 포인터에서만)
   future: { hoverOnlyWhenSupported: true },
   theme: {
@@ -11,24 +15,44 @@ export default {
       ...tokens.theme.extend,
       colors: {
         ...tokens.theme.extend.colors,
+        // ---- 4.12.1 의미 토큰 (계획안 5.4). 값은 테마마다 design-tokens.css 에 있다
+        canvas: v("canvas"), sidebar: v("sidebar"),
+        surface: { DEFAULT: v("surface"), subtle: v("surface-subtle"), sunken: v("surface-sunken"),
+                   raised: v("surface-raised"), hover: v("surface-hover"), press: v("surface-press") },
+        "line-control": v("line-control"),
+        //  대비: 어두운 판은 1.16.0 실측 그대로, 밝은 판은 계획안 17.4(fg-strong 17.7 · fg 13.7 · fg-muted 6.0 · fg-subtle 5.25 on #FFFFFF)
+        fg: { DEFAULT: v("fg"), strong: v("fg-strong"), secondary: v("fg-secondary"), muted: v("fg-muted"),
+              subtle: v("fg-subtle"), disabled: v("fg-disabled"), "on-accent": v("fg-on-accent") },
+        accent: { DEFAULT: v("accent"), strong: v("accent-strong"), icon: v("accent-icon"), line: v("accent-line"),
+                  solid: v("accent-solid"), "solid-hover": v("accent-solid-hover"), soft: v("accent-soft"),
+                  softer: v("accent-softer"), led: v("accent-led") },
+        // 상태: 글자(DEFAULT) · 아이콘 · 빛(led) · 옅은 바탕(tint). bg-ok · text-warn 은 DEFAULT 를 읽는다
+        ok: { DEFAULT: v("ok"), icon: v("ok-icon"), led: v("ok-led"), tint: v("ok-tint") },
+        run: { DEFAULT: v("run"), icon: v("run-icon"), led: v("run-led"), tint: v("run-tint") },
+        warn: { DEFAULT: v("warn"), icon: v("warn-icon"), led: v("warn-led"), tint: v("warn-tint") },
+        danger: { DEFAULT: v("danger"), icon: v("danger-icon"), led: v("danger-led"), tint: v("danger-tint") },
+        personal: { DEFAULT: v("personal"), icon: v("personal-icon"), led: v("personal-led"), tint: v("personal-tint") },
+        lead: { DEFAULT: v("lead"), line: v("lead-line"), tint: v("lead-tint") }, // 팀장 의견 표시(계획안 5.3 끝)
+        overlay: v("overlay"), scrim: v("scrim"), focus: v("focus"),
+        brand: { DEFAULT: v("brand"), dark: "#007C83", navy: "#211554", red: "#E94F45", green: "#73B956", ink: v("accent") },
+        // ---- 이행 기간에만 남김(PR-7에서 삭제): ink · zinc(slate 재정의) · emerald(청록 재정의) · brand.ink · brand-bright · st · seg · press
         seg: { done: "#E4E4E7", run: "#73B956", bad: "#E94F45", todo: "#27272A" },
-        brand: { DEFAULT: "#01B2BA", dark: "#007C83", navy: "#211554", red: "#E94F45", green: "#73B956", ink: "#7CEAEF" },
         st: { connected: "#01B2BA", working: "#73B956", attention: "#E94F45", disconnected: "#71717A" },
-        // 1.14.0 의미 토큰 — 컴포넌트는 hex 대신 이 이름을 쓴다. design-tokens.css 의 --color-* 도 여기서 읽는다(원본 한 곳).
-        //  대비(실측, ink-950 #08090a / ink-850 #15161c 배경): fg 15.4/14.0 · fg-muted 7.8/7.0 · fg-subtle 6.7/6.1 · ok 7.7/6.9
-        //  run 8.4/7.6 · warn 9.3/8.4 · danger 5.4/4.9 · personal 7.3/6.6 · line-control 4.0/3.7 (입력 경계 3:1 이상)
-        // 1.16.0 텍스트 4단(차가운 슬레이트) — 대비(실측, 캔버스 #07090F / 표면1 #101420 / 표면3 #1D2438):
-        //  strong 19.0/17.6/14.7 · DEFAULT 16.2/14.9/12.5 · muted 9.2/8.5/7.1 · subtle 6.8/6.2/5.2 (본문 4.5:1 이상)
-        fg: { DEFAULT: "#E2E8F0", strong: "#F8FAFC", muted: "#A7B1C2", subtle: "#8C97AA" },
-        ok: "#01B2BA", run: "#73B956", warn: "#F59E0B", danger: "#E94F45", personal: "#A78BFA",
         press: "#1A2032",
-        "line-control": "#6B7080",
         // 1.16.0 그라데이션 하이엔드 포인트(장식 전용, 글자색으로 쓰지 않는다)
         "brand-bright": "#22D3EE",
         // 정상·연결 = 브랜드 Teal (기존 emerald 클래스가 그대로 Teal 계열로 그려진다)
         emerald: { 50: "#E6F9FA", 100: "#C2F0F2", 200: "#8EE2E6", 300: "#5CD3D8", 400: "#2CC3CA", 500: "#01B2BA",
                    600: "#019AA1", 700: "#007C83", 800: "#065F64", 900: "#08494D", 950: "#042B2E" },
       },
+      // 높이(계획안 5.6): 새 이름 e1 ~ e4. 옛 surface · control · float 는 rdax-theme.json 에서 var(--shadow-*) 로 읽는다
+      boxShadow: {
+        ...tokens.theme.extend.boxShadow,
+        e1: "var(--shadow-e1)", e2: "var(--shadow-e2)", e3: "var(--shadow-e3)", e4: "var(--shadow-e4)",
+        "raised-pill": "var(--shadow-raised-pill)", inset: "var(--shadow-inset)", "glass-edge": "var(--glass-edge)",
+      },
+      // 층(계획안 5.6). 임의 z-[60] 등의 치환은 PR-4
+      zIndex: { sticky: "10", sidebar: "20", dock: "40", fab: "50", scrim: "60", modal: "70", popover: "80", toast: "90" },
       fontSize: {
         ...tokens.theme.extend.fontSize,
         // 1.16.0 한글 6단 타이포 (기본 15px 기준 rem — 글자 「크게」 17px 에서도 비율 유지)

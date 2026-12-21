@@ -1,0 +1,10 @@
+{
+  "telemetry": false,
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [
+      "dist/**"
+    ],
+    "ignoreValues": []
+  }
+}
