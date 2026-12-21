@@ -6,6 +6,7 @@ import { Copy, ExternalLink, FileText, Library as LibIcon, Link2, Lock, Trash2 }
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { api, fmtTime, type Library, type LibraryItem, type Project, type ShareRow } from "../api/client";
+import { SegTabs } from "../components/SegTabs";
 import { Card, Empty } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 
@@ -73,14 +74,10 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
               {projects.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
             </select>
           ) : null}>
-          <div className="flex flex-wrap gap-1 border-b border-line px-4 py-2">
-            {GROUP_ORDER.map((g) => (
-              <button key={g} onClick={() => setGroup(g)}
-                className={`seg px-2.5 py-1 text-xs ${group === g ? "seg-on" : ""}`}>
-                {g === "all" ? "전체" : lib?.groups[g] ?? g}
-                <span className="ml-1 opacity-70">{g === "all" ? lib?.items.length ?? 0 : lib?.counts[g] ?? 0}</span>
-              </button>
-            ))}
+          <div className="border-b border-line px-4 py-2">
+            <SegTabs label="산출물 분류" value={group} onChange={setGroup}
+              items={GROUP_ORDER.map((g) => ({ id: g, label: g === "all" ? "전체" : lib?.groups[g] ?? g,
+                badge: <span className="num text-fg-muted">{g === "all" ? lib?.items.length ?? 0 : lib?.counts[g] ?? 0}</span> }))} />
           </div>
           {err ? <Empty>{err}</Empty> : !lib ? <Empty>불러오는 중…</Empty> : items.length === 0 ? (
             <Empty art="artifacts">이 분류의 산출물이 없습니다. 계측 CSV 는 Antigravity 의 rd_lab_data 로 리포트를 만들면 자동 등록됩니다.</Empty>
@@ -88,25 +85,28 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
             <div className="divide-y divide-line">
               {byProject.map(([name, list]) => (
                 <section key={name} className="px-4 py-3">
-                  <h3 className="mb-2 text-xs font-semibold text-fg-muted">{name} · {list.length}건</h3>
-                  <ul className="space-y-1.5">
+                  <h3 className="mb-1 text-t5 font-semibold text-fg-muted">{name} · <span className="num">{list.length}</span>건</h3>
+                  {/* 4.15.0 10.3 directory: 이름 · 종류 · 판 · 갱신 색인 행, 고른 행은 글자와 색 둘 다로 표시 */}
+                  <ul className="divide-y divide-line">
                     {list.map((i) => (
-                      <li data-hl={`artifact-${i.artifact_id}`} key={i.artifact_id} className="flex items-center gap-2 rounded-lg border border-line bg-canvas/50 px-3 py-2 text-sm">
+                      <li data-hl={`artifact-${i.artifact_id}`} key={i.artifact_id} aria-current={preview?.item.artifact_id === i.artifact_id ? "true" : undefined}
+                        className={`flex items-center gap-2 rounded-md px-2 py-2 text-sm ${preview?.item.artifact_id === i.artifact_id ? "bg-accent-softer" : "hover:bg-surface-hover"}`}>
                         {lib.can_share && (
                           <input type="checkbox" className="h-4 w-4 accent-fg-subtle" checked={picked.includes(i.artifact_id)}
                             onChange={() => toggle(i.artifact_id)} aria-label="부분 공유 선택" />
                         )}
-                        <FileText className="h-4 w-4 shrink-0 text-fg-muted" />
-                        <button className="min-w-0 flex-1 truncate text-left text-fg-strong hover:text-fg-secondary" onClick={() => open(i)}>{i.title}</button>
-                        <span className="hidden rounded bg-surface-subtle px-1.5 py-0.5 text-xs text-fg-secondary md:inline">{i.sub_category}</span>
+                        <FileText className="h-4 w-4 shrink-0 text-fg-subtle" />
+                        <button className={`min-w-0 flex-1 truncate text-left text-fg-strong hover:underline ${preview?.item.artifact_id === i.artifact_id ? "font-semibold" : ""}`} onClick={() => open(i)}>
+                          {i.title}{preview?.item.artifact_id === i.artifact_id && <span className="sr-only"> (선택됨)</span>}</button>
+                        <span className="tag hidden md:inline-flex">{i.sub_category}</span>
                         {lib.can_manage ? (
-                          <select className="rounded border border-line-strong bg-canvas px-1 py-0.5 text-xs text-fg-secondary" value={i.visibility}
+                          <select className="input h-8 w-auto px-2 py-0 text-xs" value={i.visibility}
                             onChange={(e) => setVis(i, e.target.value)} title="공개 범위">
                             {Object.entries(VIS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                           </select>
                         ) : <span className={`text-xs ${VIS[i.visibility]?.cls}`}>{i.visibility === "lead_only" && <Lock className="mr-0.5 inline h-3 w-3" />}{VIS[i.visibility]?.label}</span>}
                         {i.file_url && <a className="text-fg-muted hover:text-fg-secondary" href={i.file_url} target="_blank" rel="noreferrer" title="파일 열기"><ExternalLink className="h-4 w-4" /></a>}
-                        <span className="w-24 text-right text-xs text-fg-muted">{fmtTime(i.created_at).slice(0, 12)}</span>
+                        <span className="num w-24 text-right text-xs text-fg-muted">{fmtTime(i.created_at).slice(0, 12)}</span>
                       </li>
                     ))}
                   </ul>
@@ -115,7 +115,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
             </div>
           )}
           {lib?.can_share && (
-            <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-line bg-surface/95 px-4 py-3">
+            <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-line bg-surface px-4 py-3">
               <span className="text-xs text-fg-muted">선택 {picked.length}건</span>
               <input className="input w-64" placeholder="공유 제목 (예: RF 열 테스트 결과 공유)" value={title} onChange={(e) => setTitle(e.target.value)} />
               <select className="input w-24" value={days} onChange={(e) => setDays(Number(e.target.value))}>
@@ -147,7 +147,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
             {shares.length === 0 ? <Empty>아직 만든 공유 링크가 없습니다.</Empty> : (
               <ul className="max-h-96 divide-y divide-line overflow-y-auto">
                 {shares.map((s) => (
-                  <li key={s.token} className={`px-4 py-2 text-sm ${s.revoked || s.expired ? "opacity-50" : ""}`}>
+                  <li key={s.token} className={`px-4 py-2 text-sm ${s.revoked || s.expired ? "text-fg-subtle" : ""}`}>
                     <div className="flex items-center gap-2">
                       <span className="min-w-0 flex-1 truncate text-fg">{s.title}</span>
                       {!s.revoked && !s.expired && <>
