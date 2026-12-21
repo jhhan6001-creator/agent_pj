@@ -9,6 +9,7 @@
 - PR-3 · 4.12.3 · `claude/light-pr3-foundation`: `styles/light.css`, 공통 클래스 변수 고리, 달력 · 로그인 · 시작 화면, JS 색 상수, M-11, 팀장 전용 테마 스위치. 어두운 판 CSS 차이는 M-11 · 켜고 끄기 · 등급 B 칩뿐.
 - PR-4 · 4.13.0 · `claude/light-pr4-light-motion`: M-01 ~ M-15, 빛 장치 · 유리 · 층 이름, 장식 정리. L06 ~ L15 0.
 - PR-5 · 4.14.0 · `claude/light-pr5-screens1`: 데스크 · 팀 현황 · 과제 작업실 · 코파일럿 · 모바일, 진행 막대 9.18.
+- PR-6 · 4.15.0 · `claude/light-pr6-screens2`: 달력 · 긴급 · 리서치 · 아이디어방 · 내 AI · 설정 · 관리 · 흐름도 · 오피스.
 
 ## 화이트 톤 UI/UX 재설계 계획안 · Claude Code · 6c88626 기반(b0bf345 대조) · claude/project-thread-xtk686
 
