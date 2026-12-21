@@ -28,7 +28,7 @@ import { useMobileReconnect } from "./hooks/useMobileReconnect";
 
 export interface Toast { id: number; text: string; tone: "info" | "ok" | "err"; leaving?: boolean }
 const TOAST_MS = 6000;
-const TOAST_OUT_MS = 220;
+const TOAST_OUT_MS = 200; // 4.13.0 M-07: --dur-toast-out 과 같다
 
 /** 1.7.0: PWA 가 백그라운드에서 돌아왔을 때 멈춘 채 남은 등장·전환 애니메이션을 끝 상태로 보낸다 (무한 반복은 그대로) */
 export function finishStuckAnimations(): number {
@@ -39,6 +39,22 @@ export function finishStuckAnimations(): number {
     if (t && t.endTime !== Infinity && a.playState !== "finished") { try { a.finish(); n += 1; } catch { /* 무한·취소된 애니메이션 */ } }
   }
   return n;
+}
+
+/** 4.13.0 M-07: 토스트는 키프레임 대신 전환. 붙은 다음 프레임에 data-mounted=true, 닫힐 때 들어온 아래쪽으로 나간다 */
+function ToastItem({ t, onDismiss }: { t: Toast; onDismiss: () => void }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { const r = requestAnimationFrame(() => setMounted(true)); return () => cancelAnimationFrame(r); }, []);
+  return (
+    <div role="status" onClick={onDismiss} title="누르면 닫힙니다" data-mounted={mounted} data-leaving={!!t.leaving}
+      className={`toast glass-thick relative cursor-pointer overflow-hidden rounded-lg border px-4 py-2.5 text-sm ${
+        t.tone === "err" ? "border-danger-icon/40 text-danger" : "border-line-strong text-fg-strong"}`}>
+      {t.tone === "ok" && <span className="led mr-2 translate-y-[-1px]" data-tone="ok" aria-hidden />}
+      {t.tone === "err" && <span className="led mr-2 translate-y-[-1px]" data-tone="danger" aria-hidden />}
+      {t.text}
+      <span className="toast-bar" style={{ ["--toast-ms" as string]: `${TOAST_MS}ms` }} />
+    </div>
+  );
 }
 
 export default function App() {
@@ -200,17 +216,7 @@ export default function App() {
       </Suspense>
 
       <div className="fixed inset-x-3 z-[75] flex flex-col gap-2 max-md:!bottom-[calc(var(--tabbar-h)+0.75rem)] md:inset-x-auto md:bottom-4 md:right-4 md:w-96">
-        {toasts.map((t) => (
-          <div key={t.id} role="status" onClick={() => dismissToast(t.id)} title="누르면 닫힙니다"
-            className={`relative cursor-pointer overflow-hidden rounded-md border bg-surface px-4 py-2.5 text-sm shadow-lg ${
-              t.leaving ? "toast-out" : "toast-in"} ${
-              t.tone === "err" ? "border-danger-icon/40 text-danger" : "border-line-strong text-fg-strong"}`}>
-            {t.tone === "ok" && <span className="mr-2 inline-block h-1.5 w-1.5 translate-y-[-1px] rounded-full bg-ok-led" />}
-            {t.tone === "err" && <span className="mr-2 inline-block h-1.5 w-1.5 translate-y-[-1px] rounded-full bg-danger-led" />}
-            {t.text}
-            <span className="toast-bar" style={{ ["--toast-ms" as string]: `${TOAST_MS}ms` }} />
-          </div>
-        ))}
+        {toasts.map((t) => <ToastItem key={t.id} t={t} onDismiss={() => dismissToast(t.id)} />)}
       </div>
     </AppShell>
     </UndoProvider>

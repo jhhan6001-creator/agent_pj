@@ -271,7 +271,6 @@ p, li, dd { text-wrap: pretty; }
 
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@keyframes slide-out-right { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(16px); } }
 @keyframes fill-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes fill-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
@@ -299,9 +298,10 @@ p, li, dd { text-wrap: pretty; }
 .tooltip[data-state="closed"] { opacity: 0; transform: scale(0.97); }
 .tooltip[data-instant] { transition-duration: 0ms; }
 
-/* 토스트: 오른쪽 아래에서 올라오고, 사라질 때 오른쪽으로 빠진다 */
-.toast-in { animation: rise var(--t-enter) var(--ease-out) both; }
-.toast-out { animation: slide-out-right 220ms var(--ease-in-out) both; }
+/* 4.13.0 M-07 토스트: 키프레임 대신 전환(400ms ease), 들어온 아래쪽으로 200ms 에 나간다 */
+.toast { opacity: 1; transform: translateY(0); transition: opacity var(--dur-toast-in) ease, transform var(--dur-toast-in) ease; }
+.toast[data-mounted="false"] { opacity: 0; transform: translateY(100%); }
+.toast[data-leaving="true"] { opacity: 0; transform: translateY(100%); transition-duration: var(--dur-toast-out); }
 .toast-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; transform-origin: left; background: currentColor; opacity: 0.35;
   animation: tick-line var(--toast-ms, 6000ms) linear both; }
 
