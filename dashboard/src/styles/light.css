@@ -162,7 +162,6 @@
 
 /* ── AI 진행 표시: 흰 바탕에서 읽히게 ───────────────────────────────────────── */
 :root[data-theme="light"] .ai-shimmer { color: rgb(var(--c-fg-strong)); }
-:root[data-theme="light"] .ai-typing i { background: rgb(var(--c-accent-icon)); }
 
 /* ── 로그인 · 시작 화면(10.14) ────────────────────────────────────────────── */
 /* 오른쪽 40% 그림은 밝은 판 새 그림이 오기 전까지 숨긴다(빈 canvas) */
