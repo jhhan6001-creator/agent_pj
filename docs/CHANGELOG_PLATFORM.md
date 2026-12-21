@@ -1,5 +1,14 @@
 # RD-AX Platform 변경 이력
 
+## 4.16.1 · Claude Code · 밝은 테마 PR-8: 어두운 판 정리
+
+Engine 4.9.0, Connect 0.12.0 유지. [계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md) 11.8, ADR 041 덧붙임.
+
+- `design-tokens.css` 어두운 블록 삭제. 테마 블록은 밝은 판 `:root` 하나(T-26). 옛 변수 이름은 별칭으로 남김.
+- `index.html`: `data-theme="light"` 고정, `?theme=dark` 처리 삭제 · 저장값 정리, 시작 화면은 밝은 값 하나.
+- 어두운 판 전용 그림 6종(`auth-bg-v2` · `hero-mesh-dark` · `studio-hardware-hero` · `blueprint-dot-grid` · `noise-texture` · `easytem-symbol-ondark`)과 `only-dark` 로고 삭제. 서버 쪽 사용처 0건 확인.
+- 시험 T-26: 「두 블록 이름 집합 같음」 → 「밝은 블록 하나」.
+
 ## 4.16.0 · Claude Code · 밝은 테마 PR-7: 밝은 화면 전환
 
 Engine 4.9.0, Connect 0.12.0 유지. [계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md) 11.7 · 10.14.

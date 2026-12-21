@@ -68,7 +68,7 @@ def test_js_color_constants_use_vars():
     assert 'const STORE_COLORS = ["var(--chart-4cat-1)", "var(--chart-4cat-2)", "var(--chart-4cat-3)", "var(--chart-4cat-4)"];' in adm
     assert "JetBrains Mono" not in read("components/CostPanel.tsx")
     tokens = read("styles/design-tokens.css")
-    light = tokens.split(':root[data-theme="light"]')[1]
+    light = tokens.split("color-scheme: light;")[1]  # 4.16.1: 밝은 블록 하나
     for v in ("--illust-color: #A3ADB7;", "--illust-dim: #C9D1D8;", "--illust-accent: #0C959C;", "--illust-alert: #D03D35;",
               "--status-disconnected: #848D97;"):
         assert v in light, v
@@ -96,9 +96,10 @@ def test_switch_component():
 def test_shell_light_assets():
     assert (DASH / "public" / "brand" / "easytem-logo-horizontal-color.svg").is_file()
     shell = (SRC / "layouts" / "AppShell.tsx").read_text(encoding="utf-8")
-    assert "easytem-logo-horizontal-color.svg" in shell and "only-light" in shell and "only-dark" in shell
+    # 4.16.1 PR-8: 색 로고만 남고 어두운 판 로고(only-dark)는 지웠다
+    assert "easytem-logo-horizontal-color.svg" in shell and "only-light" not in shell and "only-dark" not in shell
     html = (DASH / "index.html").read_text(encoding="utf-8")
-    assert 'html:not([data-theme="dark"]) #boot { background: #F5F8FA; }' in html
+    assert "justify-content: center; background: #F5F8FA;" in html and "#09090B" not in html  # 시작 화면 밝은 값 하나
     assert '<body class="bg-canvas text-fg">' in html
     light = read("styles/light.css")
     assert '.auth-bg { background-color: rgb(var(--c-canvas)); background-image: none; }' in light

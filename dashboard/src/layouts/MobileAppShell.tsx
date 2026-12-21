@@ -149,8 +149,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           )}
           {route.page === "home" && (
             <>
-              <img src="/brand/easytem-symbol-ondark.svg" alt="" aria-hidden className="only-dark h-6 w-6 shrink-0" draggable={false} />
-              <img src="/brand/easytem-symbol-square-color.svg" alt="" aria-hidden className="only-light h-6 w-6 shrink-0" draggable={false} />
+              <img src="/brand/easytem-symbol-square-color.svg" alt="" aria-hidden className="h-6 w-6 shrink-0" draggable={false} />
             </>
           )}
           <div className="min-w-0 flex-1 pr-1">

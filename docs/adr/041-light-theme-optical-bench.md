@@ -34,3 +34,11 @@
 - 결정 1이 「둘 다 유지」로 바뀌면 PR-8을 하지 않고 테마 선택을 모두에게 연다.
 - impeccable 판을 올리면 별도 PR에서 detect 결과 차이를 적는다. 공급망 문제가 확인되면 결정 6 B(CI 제외)로 낮춘다.
 - PR-7 실사용 확인에서 눈부심 · 피로 평균이 2를 넘으면 기본값 전환을 미룬다.
+
+## 덧붙임: 어두운 판 삭제 완료 (Platform 4.16.1, PR-8)
+
+- `design-tokens.css`의 어두운 블록을 지워 테마 블록은 밝은 판 `:root` 하나다(T-26). 옛 변수 이름(`--color-*` · `--rdax-*` · `--surface-1` ~ `3` · `--radius-*`)은 별칭으로 남겼다.
+- `index.html`은 `data-theme="light"` 고정이고 `?theme=dark` 처리와 저장값을 지운다. 시작 화면은 밝은 값 하나다.
+- 어두운 판 전용 그림(`auth-bg-v2` · `hero-mesh-dark` · `studio-hardware-hero` · `blueprint-dot-grid` · `noise-texture` · `easytem-symbol-ondark`)과 `only-dark` 로고를 지웠다. 서버(`core/`)는 이 경로를 내보내지 않는다(검색 0건).
+- `lib/theme.ts`의 바꾸기 함수는 남겼지만 화면에 노출하지 않는다.
+
