@@ -351,7 +351,7 @@ export default function MobileStatusHome({
         {/* AI 진행 단계: 접수 → 내 기기 대기 · 실행 승인 → 실행 중 (실행 중인 것이 있을 때만) */}
         {runIds.length > 0 && (
           <section className="relative overflow-hidden rounded-2xl border border-accent-line/35 bg-surface">
-            <BorderBeam durationSec={4.5} colorFrom="#01B2BA" colorTo="#38BDF8" />
+            <BorderBeam />
             <div className="flex items-center gap-2 px-4 pt-3 text-sm font-bold text-accent">
               <EngineGlyph size={18} />
               <span>AI 작업 {runIds.length}건 진행 중</span>

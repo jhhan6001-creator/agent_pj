@@ -21,6 +21,7 @@ const MySettingsPage = lazy(() => import("./pages/MySettingsPage"));
 const GlobalCopilot = lazy(() => import("./components/GlobalCopilot"));
 import { clean } from "./components/ui";
 import { PageEnter } from "./components/motion";
+import { BeamSlotProvider } from "./components/fx/BorderBeam";
 import { useAuth } from "./context/AuthContext";
 import MorePage from "./pages/MorePage";
 import { UndoProvider } from "./components/SwipeableRow";
@@ -189,6 +190,7 @@ export default function App() {
       {authError && <div className="mb-4 rounded-md border border-danger-icon/40 px-4 py-2 text-sm text-danger">{authError}</div>}
       {me && !me.active && <div className="mb-4 rounded-md border border-danger-icon/40 px-4 py-2 text-sm text-danger">비활성화된 계정입니다. 팀장에게 문의하세요.</div>}
       <PageEnter k={route.page === "project" ? `p/${route.id}` : route.page}>
+      <BeamSlotProvider>
       <Suspense fallback={<div className="px-4 py-10 text-center text-sm text-fg-muted" role="status">화면을 불러오는 중입니다.</div>}>
       {(route.page === "home" || (route.page === "projects" && isMobile)) && (
         <StatusHome projects={projects} tick={tick} progress={progress} execs={execs} onOpen={open} toast={toast} reload={loadProjects}
@@ -208,6 +210,7 @@ export default function App() {
           toast={toast} reload={loadProjects} />
       )}
       </Suspense>
+      </BeamSlotProvider>
       </PageEnter>
 
       {/* 3.0.0: 전역 AI 코파일럿 (1.24.0 플로팅 비서 대체). 데스크톱 · 모바일 공통, 모바일에서는 유일한 AI 진입점이다 */}

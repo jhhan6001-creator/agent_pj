@@ -253,7 +253,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
   const tray = (
     <div className="relative overflow-hidden rounded-2xl" data-desk="jobs-wrap">
       <BackgroundJobTray onOpen={onOpen} mobile={mobile} />
-      {jobsRunning > 0 && <BorderBeam durationSec={4.5} colorFrom="#01B2BA" colorTo="#38BDF8" />}
+      {jobsRunning > 0 && <BorderBeam />}
     </div>
   );
 

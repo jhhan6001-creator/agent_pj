@@ -1,9 +1,8 @@
-// Platform 3.4.0 · 전역 AI 동작 인디케이션 애니메이션 배너 (BorderBeam + 맥동 오브 + 실시간 경과 타이머 + 흐르는 막대)
+// Platform 3.4.0 · 전역 AI 동작 인디케이션 애니메이션 배너 (실시간 경과 타이머 + 쓸기 선. 4.13.0: 테두리 광선 · 맥동 삭제)
 // 3.5.0: since(시작 시각)로 경과 시간이 화면을 다시 그려도 처음부터 세지 않게, live(지금 하는 일 한 줄)로
 // 「AI가 지금 무엇을 하는지」를 보여 준다. 모션 감소 설정이면 움직임 없이 같은 정보만 보인다.
 import { useEffect, useState } from "react";
 import { Sparkles } from "lucide-react";
-import { BorderBeam } from "./fx";
 import { useOffscreenPause } from "../hooks/useOffscreenPause";
 
 export default function AiPulseBanner({
@@ -43,7 +42,6 @@ export default function AiPulseBanner({
         compact ? "px-3.5 py-2.5" : "px-4 py-3.5"
       }`}
     >
-      <BorderBeam durationSec={4.5} colorFrom="#01B2BA" colorTo="#38BDF8" />
       <div className="relative flex items-center gap-3">
         <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand/20 text-accent">
           <span className="absolute inset-0 rounded-full bg-brand/35 motion-safe:animate-ping" />

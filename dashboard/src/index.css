@@ -357,6 +357,9 @@ p, li, dd { text-wrap: pretty; }
 /* 고정(도킹) 패널은 #root 여백이 바뀌므로 움직이지 않는다 */
 html[data-copilot-dock] .copilot-panel { transition: none; transform: none; opacity: 1; }
 
+/* 4.13.0 M-09 테두리 광선: 화면 밖 · 숨긴 탭에서 멈추고, 모션 감소면 회전 없이 정적 테두리 */
+[data-offscreen] .beam-rotor, html[data-hidden] .beam-rotor { animation-play-state: paused; }
+
 /* 4.13.0 M-10 쓸기 선(7.1 (4)): 실행 중인 AI 항목 아래 2px 하나로 통일. 일정한 움직임이라 linear, 화면 밖 · 숨긴 탭에서 멈춘다 */
 .light-sweep { position: relative; height: 2px; border-radius: 2px; overflow: hidden; background: rgb(var(--c-surface-sunken)); }
 .light-sweep::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 38%; border-radius: inherit; background: var(--light-sweep);
@@ -519,6 +522,7 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(var(--move-menu)); } to { opacity: 1; transform: none; } }
 
 @media (prefers-reduced-motion: reduce) {
+  .beam-static { box-shadow: inset 0 0 0 1px rgb(var(--c-accent-line) / 0.5); } /* 4.13.0 M-09 */
   .seg-indicator { transition: none; } /* 4.13.0 M-02 */
   :root { --move-menu: 0px; --move-panel: 0px; } /* 1.15.0: 메뉴 · 패널은 이동 없이 */
   /* 1.16.0: 카드 들림 · 눌림 · 스포트라이트 이동을 끄고 색 · 투명도만 남긴다 */
