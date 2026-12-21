@@ -1,9 +1,22 @@
 # RD-AX Platform 변경 이력
 
-## 4.15.1 · Gemini 연결 상태와 모델 목록
+## 4.16.2 · Gemini 연결 상태와 모델 목록
 
 - Gemini의 서버 미활성화와 계정별 차단을 구분한다. 서버 활성화 후 차단하지 않은 등록 팀원은 각자 로그인할 수 있다. 자동 설치 허용은 기존 관리자 설정을 사용한다.
 - Claude와 Gemini 목록은 Connect가 보고한 값으로 갱신한다. 선택한 모델이 실행 기기에 없으면 해당 구독의 기본값으로 실행한다.
+
+## 4.16.0 · Claude Code · 밝은 테마 PR-7: 밝은 화면 전환
+
+Engine 4.9.0, Connect 0.12.0 유지. [계획안](PLAN_LIGHT_REDESIGN_2026-12-20.md) 11.7 · 10.14.
+
+- **모두 밝은 화면.** `index.html` 테마 스크립트 기본값 `light`, `<html data-theme="light">`, 정적 메타 `theme-color #F5F8FA` · `color-scheme light`, iOS 상태 표시줄 `default`, `manifest.json` 바탕 · 테마 색 `#F5F8FA`.
+- 토큰: `design-tokens.css`의 `:root` 기본 블록이 밝은 값. 어두운 값은 `:root[data-theme="dark"]`에만 남는다(PR-8에서 삭제). `light.css` 규칙은 `:root:not([data-theme="dark"])` 범위로 기본이 된다.
+- 내 설정의 팀장 전용 테마 시험 스위치 삭제(결정 1 권장안 A).
+- 옛 Tailwind 색 이름 삭제(T-25): `ink` · `zinc` 재정의 · `emerald` 재정의 · `brand.ink` · `st` · `seg` · `press`.
+- 디자인 검사 차단 모드: CI에 `design-lint --strict`, `lint:impeccable -- --strict --github`. CSS 원시 색(L05) 0건, impeccable 비권고 발견 0건.
+- 그림 생성기 `scripts/brand/build_brand_assets.mjs`: 대시보드 · PWA 바탕 `#F5F8FA` + 색 기호, Connect · Slack은 어두운 바탕 유지. `favicon.svg`는 새로 만들었고, PNG · ICO 아이콘 · 시작 그림 · og 그림은 Chromium이 있는 PC에서 생성기를 한 번 실행해야 바뀐다.
+- 시험 T-22 ~ T-25, 새 `tests/test_light_pr7_default.py`.
+- **되돌리기**: 한 사람만 어둡게 보려면 주소 뒤에 `?theme=dark`. 모두 되돌리려면 `index.html` 스크립트의 `DEFAULT`를 `"dark"`로 바꾸는 한 줄. 홈 화면 앱은 다시 설치해야 상태 표시줄 색이 바뀔 수 있다.
 
 ## 4.15.0 · Claude Code · 밝은 테마 PR-6: 화면 2차(달력 · 긴급업무 · 리서치 · 아이디어방 · 내 AI · 설정 · 관리 · 흐름도 · 라이브 오피스)
 

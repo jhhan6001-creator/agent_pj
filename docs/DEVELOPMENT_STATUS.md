@@ -1,8 +1,8 @@
 # RD-AX 개발 현황과 인수인계
 
-## Claude·Gemini 모델 목록 · Platform 4.15.1 · Connect 0.12.1
+## Claude·Gemini 모델 목록 · Platform 4.16.2 · Connect 0.12.1
 
-기준 커밋은 PR #96의 `534afb3`다. Gemini 서버 미활성화와 계정별 차단을 구분한다. 운영 관리자 약관 검토 후 `RDAX_AGY_TERMS_CONFIRMED=1`을 설정해야 개인 구독 경로를 열 수 있다. 그 뒤에는 별도로 차단하지 않은 등록 팀원이 사용할 수 있다.
+기준 커밋은 PR #97의 `e70a8fd`다. Gemini 서버 미활성화와 계정별 차단을 구분한다. 운영 관리자 약관 검토 후 `RDAX_AGY_TERMS_CONFIRMED=1`을 설정해야 개인 구독 경로를 열 수 있다. 그 뒤에는 별도로 차단하지 않은 등록 팀원이 사용할 수 있다.
 
 Claude Code의 공식 SDK 초기화 응답과 Antigravity ACP의 모델 선택 목록을 사용한다. Claude Code 2.1.353이 프롬프트 없이 모델 ID와 추론 수준을 반환하는 것을 확인했다. 모델과 추론 옵션은 로그인, 수동 새로고침, Connect 유휴 시 15분 주기에 갱신한다. Windows의 실제 Claude 구독·Gemini 로그인과 요금제에 따른 모델 사용 권한 확인은 남아 있다.
 
@@ -16,6 +16,7 @@ Claude Code의 공식 SDK 초기화 응답과 Antigravity ACP의 모델 선택 �
 - PR-4 · 4.13.0 · `claude/light-pr4-light-motion`: M-01 ~ M-15, 빛 장치 · 유리 · 층 이름, 장식 정리. L06 ~ L15 0.
 - PR-5 · 4.14.0 · `claude/light-pr5-screens1`: 데스크 · 팀 현황 · 과제 작업실 · 코파일럿 · 모바일, 진행 막대 9.18.
 - PR-6 · 4.15.0 · `claude/light-pr6-screens2`: 달력 · 긴급 · 리서치 · 아이디어방 · 내 AI · 설정 · 관리 · 흐름도 · 오피스.
+- PR-7 · 4.16.0 · `claude/light-pr7-default`: 밝은 화면 전환(되돌리기 `?theme=dark`, DEFAULT 한 줄), 검사 차단.
 
 ## 화이트 톤 UI/UX 재설계 계획안 · Claude Code · 6c88626 기반(b0bf345 대조) · claude/project-thread-xtk686
 

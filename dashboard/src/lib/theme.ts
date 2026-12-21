@@ -11,7 +11,7 @@ export const THEME_KEY = "rdax.theme";
 const THEME_COLOR: Record<Theme, string> = { light: "#F5F8FA", dark: "#09090B" };
 
 export function currentTheme(): Theme {
-  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light"; // 4.16.0 기본은 밝은 판
 }
 
 export function applyTheme(t: Theme): void {
@@ -27,7 +27,7 @@ export function applyTheme(t: Theme): void {
 export function useTheme(): [Theme, (t: Theme) => void] {
   const [theme, setTheme] = useState<Theme>(currentTheme);
   useEffect(() => {
-    const on = (e: Event) => setTheme(((e as CustomEvent<Theme>).detail === "light") ? "light" : "dark");
+    const on = (e: Event) => setTheme(((e as CustomEvent<Theme>).detail === "dark") ? "dark" : "light");
     window.addEventListener("rdax:theme", on);
     return () => window.removeEventListener("rdax:theme", on);
   }, []);

@@ -10,7 +10,6 @@
 /* ════════════════════════════════════════════════════════════════════════════
    1. 어두운 테마 (지금 값, PR-7 전까지 기본)
    ════════════════════════════════════════════════════════════════════════════ */
-:root,
 :root[data-theme="dark"] {
   color-scheme: dark;
 
@@ -160,6 +159,8 @@
 /* ════════════════════════════════════════════════════════════════════════════
    2. 밝은 테마 (PR-3에서 light.css 로 켜고, PR-7에서 기본)
    ════════════════════════════════════════════════════════════════════════════ */
+/* 4.16.0 밝은 화면 전환(계획안 11.7): 밝은 판이 기본(:root). 어두운 판은 :root[data-theme="dark"]에만 남는다(PR-8에서 삭제) */
+:root,
 :root[data-theme="light"] {
   color-scheme: light;
 
@@ -413,11 +414,11 @@
 
 /* 접근성 설정 (밝은 판에서만 값이 달라진다) */
 @media (prefers-reduced-transparency: reduce) {
-  :root[data-theme="light"] { --glass-thin: rgb(255 255 255); --glass-thick: rgb(255 255 255); }
+  :root:not([data-theme="dark"]) { --glass-thin: rgb(255 255 255); --glass-thick: rgb(255 255 255); }
   :root { --glass-blur: 0px; --glass-blur-thick: 0px; }
 }
 @media (prefers-contrast: more) {
-  :root[data-theme="light"] { --c-line: 203 210 217; --c-fg-muted: 59 67 78; --c-fg-subtle: 92 100 111; --c-line-control: 100 109 120; }
+  :root:not([data-theme="dark"]) { --c-line: 203 210 217; --c-fg-muted: 59 67 78; --c-fg-subtle: 92 100 111; --c-line-control: 100 109 120; }
 }
 
 /* ════════════════════════════════════════════════════════════════════════════

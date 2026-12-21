@@ -2,30 +2,10 @@
   "theme": {
     "extend": {
       "colors": {
-        "ink": {
-          "700": "#1d2438",
-          "800": "#161b2b",
-          "850": "#101420",
-          "900": "#0b0e17",
-          "950": "#07090f"
-        },
         "line": {
           "DEFAULT": "rgb(var(--c-line) / <alpha-value>)",
           "strong": "rgb(var(--c-line-strong) / <alpha-value>)",
           "inspect": "rgb(var(--c-line-inspect) / <alpha-value>)"
-        },
-        "zinc": {
-          "50": "#f8fafc",
-          "100": "#f1f5f9",
-          "200": "#e2e8f0",
-          "300": "#cbd5e1",
-          "400": "#a7b1c2",
-          "500": "#8c97aa",
-          "600": "#475569",
-          "700": "#334155",
-          "800": "#1e2535",
-          "900": "#131826",
-          "950": "#0a0d15"
         }
       },
       "boxShadow": {
