@@ -10,6 +10,7 @@ import MobileBottomSheet from "./MobileBottomSheet";
 import Character from "./office/Character";
 import { ACCESSORY_LABEL, OFFICE_AGENTS, PALETTE, PRESET_LABEL, lookOf, toAvatar } from "./office/agents";
 import { useDialogFocus } from "../hooks/useDialogFocus";
+import { usePresence } from "../lib/motion";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 const PRESETS: OfficePreset[] = ["minimal", "pixel", "mascot", "geometric"];
@@ -114,6 +115,7 @@ export default function CharacterCustomizer({ open, onClose, mobile, toast }: { 
   const [draft, setDraft] = useState<UiPrefs>(prefs);
   const [busy, setBusy] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const { mounted, state: presence } = usePresence(open, 180); // 4.13.0 M-06: 닫힘 전환 180ms
   useDialogFocus(dialogRef, { enabled: open && !mobile, onEscape: () => { if (!busy) onClose(); } });
   useEffect(() => { if (open) setDraft(prefs); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async () => {
@@ -133,11 +135,11 @@ export default function CharacterCustomizer({ open, onClose, mobile, toast }: { 
       {open && <Body draft={draft} setDraft={setDraft} toast={toast} />}
     </MobileBottomSheet>;
   }
-  if (!open) return null;
+  if (!mounted) return null;
   // 사무실 캐릭터 층(z-index)과 섞이지 않도록 body 바로 아래에 띄운다
   return createPortal(
-    <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="캐릭터 꾸미기" className="modal-in flex max-h-[90vh] w-[760px] max-w-full flex-col border border-line-inspect bg-surface">
+    <div data-state={presence} className="scrim fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="캐릭터 꾸미기" data-state={presence} className="modal flex max-h-[90vh] w-[760px] max-w-full flex-col border border-line-inspect bg-surface">
         <div className="flex h-12 shrink-0 items-center border-b border-line px-5">
           <span className="text-base font-semibold text-fg-strong">캐릭터 꾸미기</span>
           <button className="ml-auto rounded-md p-1 text-fg-muted hover:bg-surface-subtle" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>

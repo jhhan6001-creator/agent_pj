@@ -438,7 +438,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
           {drafting.length > 0 && (
             <Card title="생성 중인 맞춤 단계 미리보기">
               <ol className="space-y-1.5 px-5 py-4 text-sm text-fg-secondary">
-                {drafting.map((s, i) => <li key={i} className="modal-in">{i + 1}. {s.title} <span className="text-fg-subtle">· {s.stage_deliverable}</span></li>)}
+                {drafting.map((s, i) => <li key={i} className="dialog-in">{i + 1}. {s.title} <span className="text-fg-subtle">· {s.stage_deliverable}</span></li>)}
               </ol>
             </Card>
           )}

@@ -73,7 +73,7 @@ def test_type_and_motion_tokens():
               "--dur-modal-in: 250ms", "--dur-sheet: 500ms"):
         assert k in tokens
     css = read("index.css")
-    assert ".modal-in { animation: pop var(--dur-modal)" in css
+    assert '.modal[data-state="open"] { transition-duration: var(--dur-modal-in); }' in css and ".modal-in" not in css  # 4.13.0 M-06 (T-11)
     assert ".seg-indicator" in css and "clip-path var(--dur-tab)" in css  # 4.13.0 M-02 (T-12)
 
 

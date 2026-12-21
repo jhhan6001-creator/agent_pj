@@ -6,6 +6,7 @@ import { Wand2, X } from "lucide-react";
 import { api, type BnCategory, type Bottleneck, type Project, projectLabel } from "../api/client";
 import { StatusMark } from "./Glyphs";
 import { useDialogFocus } from "../hooks/useDialogFocus";
+import { useModalPresence } from "../lib/motion";
 
 export const BN_CATEGORIES: { id: BnCategory; label: string; hint: string }[] = [
   { id: "cross_team", label: "타 부서 협조", hint: "예: 기구개발팀 도면 전달 지연" },
@@ -17,13 +18,14 @@ export const BN_CATEGORIES: { id: BnCategory; label: string; hint: string }[] = 
 
 const today = () => new Date().toLocaleDateString("sv-SE");
 
-export default function BottleneckModal({ projects, initial, onClose, onSaved, toast }: {
+export default function BottleneckModal({ projects, initial, onClose: closeNow, onSaved, toast }: {
   projects: Project[];
   initial?: Partial<Bottleneck> & { mode?: "create" | "resolve" };
   onClose: () => void;
   onSaved: (b: Bottleneck) => void;
   toast: (t: string, tone?: "info" | "ok" | "err") => void;
 }) {
+  const { state: presence, close: onClose } = useModalPresence(closeNow); // 4.13.0 M-06: 닫힘 전환 180ms
   const resolving = initial?.mode === "resolve" && initial.id;
   const editing = !!initial?.id && !resolving;
   const [raw, setRaw] = useState("");
@@ -73,8 +75,8 @@ export default function BottleneckModal({ projects, initial, onClose, onSaved, t
   const active = projects.filter((p) => p.lifecycle_stage !== "ARCHIVED");
 
   return (
-    <div className="overlay-in fixed inset-0 z-[60] flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="병목·지연 보고" className="modal-in w-[600px] max-w-full border border-line-inspect bg-surface">
+    <div data-state={presence} className="scrim fixed inset-0 z-[60] flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="병목·지연 보고" data-state={presence} className="modal w-[600px] max-w-full border border-line-inspect bg-surface">
         <div className="flex min-h-[3.2rem] items-center border-b border-line px-5">
           <div>
             <div className="text-base font-semibold text-fg-strong">{resolving ? "병목 해소 처리" : editing ? "병목·지연 수정" : "병목·지연 보고"}</div>

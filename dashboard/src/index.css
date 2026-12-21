@@ -271,7 +271,6 @@ p, li, dd { text-wrap: pretty; }
 
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes slide-out-right { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(16px); } }
 @keyframes fill-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes fill-y { from { transform: scaleY(0); } to { transform: scaleY(1); } }
@@ -283,11 +282,22 @@ p, li, dd { text-wrap: pretty; }
 
 /* 섹션·행 등장 (style={stagger(i)} 로 순차) */
 .rise { animation: rise var(--t-enter) var(--ease-out) both; }
-.overlay-in { animation: fade-in var(--t-base) var(--ease-out) both; }
-/* 1.8.0 달력 기간 요약 팝오버 */
-.range-pop { animation: rise var(--t-base) var(--ease-out) both; }
-/* 1.14.0 모달: 떠 있는 패널(그림자 float) · 350ms 등장 */
-.modal-in { animation: pop var(--dur-modal) var(--ease-out) both; box-shadow: var(--shadow-float); }
+/* 4.13.0 M-06 떠 있는 층: 모달은 가운데 고정 scale .96 + 불투명, 뒷배경과 같은 시간. 열림 250ms · 닫힘 180ms */
+.modal { transform-origin: center; transition: opacity var(--dur-modal-out) var(--ease-out), transform var(--dur-modal-out) var(--ease-out); box-shadow: var(--shadow-e4); }
+.modal[data-state="open"] { transition-duration: var(--dur-modal-in); }
+.modal[data-state="closed"] { opacity: 0; transform: scale(0.96); }
+.scrim { -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); transition: opacity var(--dur-modal-out) var(--ease-out); }
+.scrim[data-state="open"] { transition-duration: var(--dur-modal-in); }
+.scrim[data-state="closed"] { opacity: 0; }
+/* 팝오버: 누른 것 쪽에서(--popover-origin) */
+.popover { transform-origin: var(--popover-origin, top left); transition: opacity var(--dur-popover-out) var(--ease-out), transform var(--dur-popover-out) var(--ease-out); box-shadow: var(--shadow-e3); }
+.popover[data-state="open"] { transition-duration: var(--dur-popover-in); animation: popover-in var(--dur-popover-in) var(--ease-out) both; }
+.popover[data-state="closed"] { opacity: 0; transform: scale(0.96); }
+@keyframes popover-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+/* 툴팁: 등장 150ms, 열린 툴팁이 있으면 이웃은 즉시 */
+.tooltip { transform-origin: var(--popover-origin, bottom center); transition: opacity var(--dur-tooltip) var(--ease-out), transform var(--dur-tooltip) var(--ease-out); }
+.tooltip[data-state="closed"] { opacity: 0; transform: scale(0.97); }
+.tooltip[data-instant] { transition-duration: 0ms; }
 
 /* 토스트: 오른쪽 아래에서 올라오고, 사라질 때 오른쪽으로 빠진다 */
 .toast-in { animation: rise var(--t-enter) var(--ease-out) both; }
@@ -484,8 +494,8 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
   animation: ai-bounce 1.1s ease-in-out infinite; }
 .ai-typing i:nth-child(2) { animation-delay: 0.15s; }
 .ai-typing i:nth-child(3) { animation-delay: 0.3s; }
-.dialog-in { animation: dialog-in var(--dur-panel-in) var(--ease-out) both; }
-@keyframes dialog-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.dialog-in { animation: dialog-in var(--dur-popover-in) var(--ease-out) both; }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(var(--move-menu)); } to { opacity: 1; transform: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   .seg-indicator { transition: none; } /* 4.13.0 M-02 */

@@ -74,14 +74,17 @@ export default function RangeSummary({ start, end, x, y, pid, mobile, onClose, o
   // 끌어서 놓은 지점 아래에 열고, 화면 아래가 모자라면 위쪽으로 올려 선택한 줄을 가리지 않게 한다.
   const H = Math.min(500, window.innerHeight * 0.8);
   const below = y + 24 + H <= window.innerHeight;
+  const left = Math.max(12, Math.min(x - W / 2, window.innerWidth - W - 12));
+  // 4.13.0 M-06: 놓은 지점 쪽 모서리에서 커진다(--popover-origin)
   const style = mobile ? undefined : {
-    left: Math.max(12, Math.min(x - W / 2, window.innerWidth - W - 12)),
+    left,
     top: below ? y + 24 : Math.max(12, y - H - 96),
     width: W,
-  };
+    ["--popover-origin" as string]: `${Math.round(Math.max(0, Math.min(W, x - left)))}px ${below ? "top" : "bottom"}`,
+  } as React.CSSProperties;
   return (
     <div ref={box} tabIndex={-1} role="dialog" aria-label={`${fmt(start)}부터 ${fmt(last)}까지 기간 요약`} style={style}
-      className={`range-pop fixed z-50 flex max-h-[min(500px,80vh)] flex-col border border-line-strong bg-surface shadow-2xl outline-none ${
+      data-state="open" className={`popover fixed z-50 flex max-h-[min(500px,80vh)] flex-col border border-line-strong bg-surface outline-none ${
         mobile ? "inset-x-0 bottom-0 max-h-[70vh] rounded-t-lg" : "rounded-md"}`}>
       <div className="flex items-start gap-2 border-b border-line px-4 py-3">
         <div className="min-w-0 flex-1">

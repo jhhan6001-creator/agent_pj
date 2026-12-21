@@ -13,6 +13,7 @@
 //  ├ 아이디어방 52px 테이블 + [정식 프로젝트 발의]
 //  └ AGENT RUNTIME TELEMETRY (24h) │ TEAM PULSE (Slack 7일 스파크바)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useModalPresence } from "../lib/motion";
 import { AlertTriangle, ArrowUpRight, Check, Plus, X } from "lucide-react";
 import AttentionList from "../components/AttentionList";
 import StatusBreakdown from "../components/StatusBreakdown";
@@ -66,9 +67,10 @@ function KpiCell({ label, value, unit = "건", onClick, tone = "text-fg-strong",
   );
 }
 
-function NewIdeaModal({ onClose, onCreated, toast }: {
+function NewIdeaModal({ onClose: closeNow, onCreated, toast }: {
   onClose: () => void; onCreated: (id: string) => void; toast: (t: string, tone?: "info" | "ok" | "err") => void;
 }) {
+  const { state: presence, close: onClose } = useModalPresence(closeNow); // 4.13.0 M-06: 닫힘 전환 180ms
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -78,8 +80,8 @@ function NewIdeaModal({ onClose, onCreated, toast }: {
     catch (e: any) { toast(e.message, "err"); }
   };
   return (
-    <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="새 아이디어방" className="modal-in w-[520px] max-w-full overflow-hidden rounded-2xl border border-line bg-surface-raised">
+    <div data-state={presence} className="scrim fixed inset-0 z-50 flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="새 아이디어방" data-state={presence} className="modal w-[520px] max-w-full overflow-hidden rounded-2xl border border-line bg-surface-raised">
         <div className="flex h-14 items-center border-b border-line px-5">
           <span className="t-card">새 아이디어방</span>
           <button className="ml-auto rounded-lg p-1.5 text-fg-muted hover:bg-overlay/[0.06]" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>

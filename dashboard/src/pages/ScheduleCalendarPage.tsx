@@ -4,6 +4,7 @@
 //  상단 병목 요약 스트립 · 이벤트 클릭 → 우측 480px 인스펙터 · 날짜 클릭 → 새 마일스톤/미팅/병목 · 마일스톤 드래그 → PATCH
 //  1.8.0: 빈 날짜를 끌어 기간을 잡으면 그 기간의 남은 업무 · 진행 과제 · 병목 요약표(RangeSummary)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useModalPresence } from "../lib/motion";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
@@ -41,10 +42,11 @@ const LAYER_KEY = "rdax.calLayers";
 const KIND_LABEL: Record<string, string> = { milestone: "과제 마일스톤", meeting: "필요 미팅 · 리뷰", bottleneck: "병목·지연" };
 const STATUS_LABEL: Record<string, string> = { open: "예정", in_progress: "진행 중", done: "완료", dismissed: "취소" };
 
-function NewItemModal({ date, projects, onClose, onDone, onBottleneck, toast }: {
+function NewItemModal({ date, projects, onClose: closeNow, onDone, onBottleneck, toast }: {
   date: string; projects: Project[]; onClose: () => void; onDone: () => void; onBottleneck: () => void;
   toast: (t: string, tone?: "info" | "ok" | "err") => void;
 }) {
+  const { state: presence, close: onClose } = useModalPresence(closeNow); // 4.13.0 M-06: 닫힘 전환 180ms
   const [kind, setKind] = useState<"milestone" | "meeting">("milestone");
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocus(dialogRef, { onEscape: onClose });
@@ -58,8 +60,8 @@ function NewItemModal({ date, projects, onClose, onDone, onBottleneck, toast }: 
     catch (e: any) { toast(e.message, "err"); }
   };
   return (
-    <div className="overlay-in fixed inset-0 z-[60] flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="일정 등록" className="modal-in w-[520px] max-w-full border border-line-inspect bg-surface">
+    <div data-state={presence} className="scrim fixed inset-0 z-[60] flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="일정 등록" data-state={presence} className="modal w-[520px] max-w-full border border-line-inspect bg-surface">
         <div className="flex min-h-[3.2rem] items-center border-b border-line px-5">
           <span className="text-base font-semibold text-fg-strong">{date} 에 등록</span>
           <button className="ml-auto rounded-md p-1 text-fg-muted hover:bg-surface-subtle" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
