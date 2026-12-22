@@ -4,6 +4,7 @@
 *.ps1 text eol=crlf
 
 # Ubuntu CI (npm run build) 번들과 줄바꿈이 일치하도록 LF 유지
+dashboard/index.html text eol=lf
 dashboard/dist/** text eol=lf
 # 바이너리(그림 · 글꼴)는 줄바꿈 변환 금지 — 위 dist 규칙이 바이너리를 깨뜨리지 않도록 (Platform 1.8.1)
 dashboard/dist/**/*.png binary
