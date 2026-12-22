@@ -10,6 +10,7 @@ import MobileBottomSheet, { MemoSheet } from "../components/MobileBottomSheet";
 import { api, dday, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type MMItem, type PlanResponse, type Project, type ProjectPm, type TrackInfo } from "../api/client";
 import { BriefView, EvidenceTable, TrackStepper } from "../components/Workspace";
 import { SchematicViewer } from "../components/ecad/SchematicViewer";
+import DesignBox from "../components/DesignBox";
 import { PageTabs, pageTabPanelProps } from "../components/PageTabs";
 import { Card, Empty, SignalBadge } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
@@ -33,8 +34,8 @@ import { OwnerSelect, useTeamPeople } from "../components/People";
 import { TactileIcon } from "../components/fx/TactileIcon";
 import { trackAssetKey } from "../lib/tactileAssets";
 
-type Sub = "brief" | "plan" | "spec" | "ecad" | "files" | "flow";
-const SUBS: Sub[] = ["brief", "plan", "spec", "ecad", "files", "flow"];
+type Sub = "brief" | "plan" | "spec" | "ecad" | "design" | "files" | "flow";
+const SUBS: Sub[] = ["brief", "plan", "spec", "ecad", "design", "files", "flow"];
 const asSub = (t: string): Sub | "" => (SUBS.includes(t as Sub) ? (t as Sub) : "");
 
 export default function ProjectWorkspace({ projectId, project, tick, progress, toast, reload }: {
@@ -47,11 +48,15 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const [tracks, setTracks] = useState<TrackInfo[]>([]);
   const [evError, setEvError] = useState(false);
   const [evs, setEvs] = useState<Evidence[]>([]);
+  const [designView, setDesignView] = useState("");
   // 3.0.0: 코파일럿이 「이 과제 ○○ 탭 열어줘」로 연 경우 그 탭으로 시작한다
   useEffect(() => {
     const jump = () => {
-      const id = new URLSearchParams(location.hash.split("?")[1]).get("collab");
+      const q = new URLSearchParams(location.hash.split("?")[1]);
+      const id = q.get("collab");
       if (id && /^[a-zA-Z0-9_-]+$/.test(id)) { setSub("plan"); flashHighlight("collab-" + id); }
+      const view = q.get("design"); // 4.22.0: 설계함 공유 보기
+      if (view && /^[a-zA-Z0-9_-]+$/.test(view)) { setSub("design"); setDesignView(view); }
     };
     jump();
     window.addEventListener("hashchange", jump);
@@ -188,6 +193,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     { id: "plan", label: "과제 계획", show: true },
     { id: "spec", label: "목표 · 입력자료 · 산출물", show: can("view_artifacts") && !incubating, hint: "조건을 정하는 곳" },
     { id: "ecad", label: "회로", show: can("view_artifacts") && !incubating },
+    { id: "design", label: "설계함", show: can("view_artifacts") && !incubating, hint: "PCB · 기구 파일을 겹쳐 보는 곳" },
     { id: "files", label: "세부 산출물", show: can("view_artifacts") && (!incubating || !!project?.thread_ts), hint: "결과를 검토하는 곳" },
     { id: "flow", label: "AI 분석 흐름도", show: !incubating },
   ];
@@ -477,6 +483,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         onConvert={convertPlan} converting={converting} pmEmail={pm?.pm_email || ""} tick={tick} />}
       {curSub === "spec" && <ArtifactStudio projectId={projectId} project={project} tick={tick} toast={toast} />}
       {curSub === "ecad" && <SchematicViewer key={projectId} projectId={projectId} tick={tick} />}
+      {curSub === "design" && <DesignBox key={projectId} projectId={projectId} tick={tick} toast={toast} viewToken={designView} />}
       {curSub === "files" && <ArtifactLibrary projects={project ? [project] : []} lockProject={projectId} tick={tick} toast={toast} />}
       {curSub === "flow" && <LivePipeline projectId={projectId} project={project} tick={tick} progress={progress} toast={toast} />}
       </div>
