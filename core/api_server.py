@@ -2602,15 +2602,20 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         can_edit = ctx.can("manage_milestones_meetings")
         events: list[dict[str, Any]] = []
         statuses = ("open", "in_progress", "done") if include_done else ("open", "in_progress")
-        for it in ops.list_items(project_id=project_id or None, statuses=statuses, limit=2000):
+        items = ops.list_items(project_id=project_id or None, statuses=statuses, limit=2000)
+        # 4.20.0: 협조 요청으로 합의한 일정은 확정 기한 자리에 그대로 두고, 제안 중인 기한은 글자로만 알린다
+        collabs = engine.collab.by_milestone(it["id"] for it in items if it["source"] == "collab")
+        for it in items:
             kind = it["item_type"]
             if kind not in want or not it["due_date"] or not visible(it["project_id"]):
                 continue
             if (s and it["due_date"] < s) or (e and it["due_date"] >= e):
                 continue
             pname = names.get(it["project_id"], "")
+            col = collabs.get(it["id"])
+            open_date = f" · {int(col['proposed_due_date'][8:])}일 제안 중" if col and col["proposed_due_date"] else ""
             events.append({
-                "id": f"mm:{it['id']}", "title": it["title"], "start": it["due_date"], "allDay": True,
+                "id": f"mm:{it['id']}", "title": it["title"] + open_date, "start": it["due_date"], "allDay": True,
                 "classNames": [f"ev-{kind}", f"ev-st-{it['status']}"], "editable": can_edit and kind == "milestone",
                 "extendedProps": {"kind": kind, "ref_id": it["id"], "project_id": it["project_id"], "project_name": pname,
                                   "status": it["status"], "owner_discipline": it["owner_discipline"],
@@ -2619,6 +2624,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                                   "created_at": it.get("created_at", ""), "updated_by": it.get("updated_by", ""),
                                   "updated_at": it.get("updated_at", ""), "notes_by": it.get("notes_by", ""),
                                   "notes_at": it.get("notes_at", ""),
+                                  "collab": {k: col[k] for k in ("id", "status_label", "confirmed_due", "proposed_due_date",
+                                                                 "turn_text", "assignee_email", "assignee_name", "version")} if col else None,
                                   "project_owner": owners.get(it["project_id"], {}).get("owner_email", "")}})
         bn_rows: list[dict[str, Any]] = []
         if "milestone" in want or "urgent" in want:
@@ -4546,6 +4553,14 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not ctx.active:
             raise HTTPException(403, "비활성화된 계정입니다.")
         return {"items": _require_mail().list_contacts(identity(ctx), query=q, limit=limit)}
+
+    @app.get("/api/me/mail/recipients")
+    async def search_mail_recipients(request: Request, q: str = "", limit: int = 5) -> dict[str, Any]:
+        """4.20.0: 받는 사람 · 참조 추천 (등록 팀원 + 내 주소록). 외부 주소를 골라도 과제 열람 권한은 바뀌지 않는다."""
+        ctx = ctx_of(request)
+        if not ctx.active:
+            raise HTTPException(403, "비활성화된 계정입니다.")
+        return _require_mail().search_recipients(identity(ctx), q[:80], limit)
 
     @app.post("/api/me/mail/contacts/sync")
     async def sync_my_mail_contacts(request: Request) -> dict[str, Any]:

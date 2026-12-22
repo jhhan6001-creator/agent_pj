@@ -1,15 +1,19 @@
 // Engine 2.8 / Platform 1.19 · 이카운트(ECOUNT) 회사 메일 AI 초안 · 임시보관함 저장 · 확인 후 발송 모달
 import { useEffect, useRef, useState } from "react";
-import { BookUser, CheckCircle2, FolderDown, Lock, Mail, Paperclip, RefreshCw, Send, Settings, Upload, X } from "lucide-react";
+import { CheckCircle2, FolderDown, Lock, Mail, Paperclip, RefreshCw, Send, Settings, Upload, X } from "lucide-react";
 import { OpticalPrism } from "./fx";
-import { api, ApiError, type MailAccount, type MailAttachment, type MailContact, type MailDraft } from "../api/client";
+import { api, ApiError, type MailAccount, type MailAttachment, type MailContact, type MailDraft, type MailPerson } from "../api/client";
 import { useDialogFocus } from "../hooks/useDialogFocus";
+import { addressOf, externalOf, splitRecipients } from "../lib/recipients";
+import RecipientInput, { type RecipientHandle } from "./RecipientInput";
 
 export interface MailDraftInit {
   context_type?: string;
   context_id?: string;
   instruction?: string;
   to_addrs?: string;
+  /** 4.20.0: 같은 이름이 여럿이라 고르지 않은 받는 사람. 목록을 열어 사람이 고른다 */
+  to_query?: string;
   // Platform 4.3.0: 고객 약속 초안. 서버가 실행 직전 권한 · 회차 · 상태 버전을 다시 확인하고 회차당 1건만 만든다
   project_id?: string;
   commitment_id?: string;
@@ -41,6 +45,11 @@ export default function MailDraftModal({
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
   const [contacts, setContacts] = useState<MailContact[]>([]);
+  const [people, setPeople] = useState<Map<string, MailPerson>>(new Map());
+  const [domains, setDomains] = useState<string[]>([]);
+  const [syncCount, setSyncCount] = useState(0);
+  const toRef = useRef<RecipientHandle>(null);
+  const ccRef = useRef<RecipientHandle>(null);
   const [syncingContacts, setSyncingContacts] = useState(false);
   const [authErr, setAuthErr] = useState("");
   const [showCollected, setShowCollected] = useState(false);
@@ -105,6 +114,7 @@ export default function MailDraftModal({
     try {
       const r = await api.syncMailContacts();
       setContacts(r.items || []);
+      setSyncCount((n) => n + 1);
       toast(r.ok ? `이카운트 주소록 ${r.total_contacts}명 동기화 완료` : `팀원 주소록 반영 (IMAP: ${r.error})`, r.ok ? "ok" : "info");
     } catch (e: any) { toast(e.message, "err"); } finally { setSyncingContacts(false); }
   };
@@ -118,9 +128,9 @@ export default function MailDraftModal({
     } catch (e: any) { toast(e.message, "err"); }
   };
 
-  const appendRecipient = (addr: string) => {
-    const cur = toAddrs.split(",").map((s) => s.trim()).filter(Boolean);
-    if (!cur.includes(addr)) setToAddrs([...cur, addr].join(", "));
+  const learnPeople = (list: MailPerson[], org: string[]) => {
+    setPeople((m) => new Map([...m, ...list.map((p) => [p.email, p] as const)]));
+    setDomains(org);
   };
 
   const testAccount = async () => {
@@ -153,19 +163,29 @@ export default function MailDraftModal({
     } catch (e: any) { toast(e.message, "err"); } finally { setBusy(false); }
   };
 
-  const syncEdits = async (): Promise<MailDraft | null> => {
+  const syncEdits = async (to = toAddrs, cc = ccAddrs): Promise<MailDraft | null> => {
     if (!draft) return null;
     const updated = await api.updateMailDraft(draft.id, {
-      to_addrs: toAddrs, cc_addrs: ccAddrs, subject, body_text: bodyText,
+      to_addrs: to, cc_addrs: cc, subject, body_text: bodyText,
     });
     setDraft(updated);
     return updated;
   };
 
+  /** 쓰다 만 주소를 정리한다. 확인되지 않은 이름이 있으면 그 칸으로 돌아가고 null */
+  const settleRecipients = (): { to: string; cc: string } | null => {
+    const to = toRef.current?.settle() ?? { value: toAddrs, ok: true };
+    if (!to.ok) return null;
+    const cc = ccRef.current?.settle() ?? { value: ccAddrs, ok: true };
+    return cc.ok ? { to: to.value, cc: cc.value } : null;
+  };
+
   const saveToImap = async () => {
+    const who = settleRecipients();
+    if (!who) return;
     setBusy(true);
     try {
-      const cur = await syncEdits();
+      const cur = await syncEdits(who.to, who.cc);
       if (!cur) return;
       const res = await api.saveMailDraftImap(cur.id);
       setDraft(res);
@@ -192,23 +212,29 @@ export default function MailDraftModal({
   const addable = (draft?.collected_files ?? []).filter((c) => c.sendable && !attached.some((a) => a.path === c.path));
 
   const sendNow = async () => {
-    if (!toAddrs.trim()) { toast("받는 사람(To) 이메일을 입력해 주세요.", "err"); return; }
+    const who = settleRecipients();
+    if (!who) return;
+    if (!who.to.trim()) { toast("받는 사람(To) 이메일을 입력해 주세요.", "err"); return; }
     if (blocked.length) {
       toast(`보낼 수 없는 첨부 ${blocked.length}건이 있습니다. 제외하거나 교체한 뒤 발송해 주세요.`, "err");
       return;
     }
     // 최종 확인 화면 = 실제 발송 내용 (받는 사람 · 참조 · 제목 · 첨부 이름)
     const names = attached.map((a) => a.name);
+    const named = (v: string) => splitRecipients(v).map((t) => { const a = addressOf(t), n = people.get(a)?.name; return n ? `${n} <${a}>` : t; });
+    const outside = externalOf(splitRecipients(`${who.to},${who.cc}`).map(addressOf), domains,
+      new Set([...people.values()].filter((p) => p.member).map((p) => p.email)));
     const lines = [
-      `받는 사람: ${toAddrs}`,
-      ccAddrs.trim() ? `참조: ${ccAddrs}` : "",
+      `받는 사람: ${named(who.to).join(", ")}`,
+      who.cc.trim() ? `참조: ${named(who.cc).join(", ")}` : "",
+      outside.length ? `외부 수신자 ${outside.length}명: ${outside.join(", ")}` : "",
       `제목: ${subject}`,
       `첨부 ${names.length}건${names.length ? `: ${names.join(", ")}` : ""}`,
     ].filter(Boolean);
     if (!window.confirm(`${lines.join("\n")}\n\n이 내용으로 실제 회사 메일을 발송할까요?`)) return;
     setBusy(true);
     try {
-      const cur = await syncEdits();
+      const cur = await syncEdits(who.to, who.cc);
       if (!cur) return;
       const res = await api.sendMailDraft(cur.id, true, names);
       setDraft(res);
@@ -328,35 +354,14 @@ export default function MailDraftModal({
             </button>
           </div>
 
-          <div className="grid gap-2 sm:grid-cols-2">
-            <label className="block">
-              <span className="label">받는 사람 (To)</span>
-              <input className="input rounded-xl" value={toAddrs} onChange={(e) => setToAddrs(e.target.value)} placeholder="partner@vendor.co.kr" />
-            </label>
-            <label className="block">
-              <span className="label">참조 (Cc, 선택)</span>
-              <input className="input rounded-xl" value={ccAddrs} onChange={(e) => setCcAddrs(e.target.value)} placeholder="team@easytem.co.kr" />
-            </label>
+          <div className="space-y-2">
+            <RecipientInput ref={toRef} label="받는 사람" value={toAddrs} onChange={setToAddrs} otherLabel="참조" otherValue={ccAddrs}
+              startQuery={init?.to_query} placeholder="이름이나 메일 주소" people={people} onPeople={learnPeople}
+              onSync={account?.verified ? syncContactsNow : undefined} syncing={syncingContacts} synced={syncCount} />
+            <RecipientInput ref={ccRef} label="참조 (선택)" value={ccAddrs} onChange={setCcAddrs} otherLabel="받는 사람" otherValue={toAddrs}
+              placeholder="이름이나 메일 주소" people={people} onPeople={learnPeople}
+              onSync={account?.verified ? syncContactsNow : undefined} syncing={syncingContacts} synced={syncCount} />
           </div>
-
-          {contacts.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 text-meta">
-              <span className="inline-flex items-center gap-1 text-fg-muted">
-                <BookUser className="h-3.5 w-3.5 text-accent" />주소록 빠른 선택:
-              </span>
-              {contacts.slice(0, 8).map((c) => (
-                <button
-                  key={c.contact_email}
-                  type="button"
-                  onClick={() => appendRecipient(c.contact_email)}
-                  className="rounded-full border border-line bg-overlay/[0.04] px-2 py-0.5 text-fg hover:border-accent-line/50 hover:bg-brand/15"
-                  title={c.contact_email}
-                >
-                  {c.display_name ? `${c.display_name} (${c.contact_email.split("@")[0]})` : c.contact_email}
-                </button>
-              ))}
-            </div>
-          )}
 
           <label className="block">
             <span className="label">제목</span>
@@ -416,7 +421,7 @@ export default function MailDraftModal({
           <button type="button" className="btn-ghost rounded-xl border-accent-line/40 text-accent" disabled={busy || !account?.verified} onClick={saveToImap}>
             <FolderDown className="h-4 w-4" />이카운트 임시보관함 저장
           </button>
-          <button type="button" className="btn-primary rounded-xl font-bold" disabled={busy || !account?.configured || !toAddrs.trim() || blocked.length > 0} onClick={sendNow}>
+          <button type="button" className="btn-primary rounded-xl font-bold" disabled={busy || !account?.configured || blocked.length > 0} onClick={sendNow}>
             <Send className="h-4 w-4" />확인 후 발송
           </button>
         </div>

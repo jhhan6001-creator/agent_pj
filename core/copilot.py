@@ -650,10 +650,14 @@ class Copilot:
         mail = getattr(self.engine, "mail", None)
         if hint and mail is not None and ctx.email:
             try:
-                found = mail.list_contacts(ctx.email, query=hint, limit=3)
-                if found:
-                    init["to_addrs"] = found[0]["contact_email"]
-                    note = f" 받는 사람은 주소록의 {found[0].get('display_name') or found[0]['contact_email']} 으로 채웠습니다."
+                found = mail.search_recipients(ctx.email, hint, 5)["items"]
+                best = [p for p in found if p["rank"] == found[0]["rank"]]
+                if len(best) == 1:
+                    init["to_addrs"] = best[0]["email"]
+                    note = f" 받는 사람은 주소록의 {best[0]['name'] or best[0]['email']} ({best[0]['email']}) 으로 채웠습니다."
+                elif best:  # 4.20.0: 같은 이름이 여럿이면 고르지 않고 화면에서 확인하게 한다
+                    init["to_query"] = hint
+                    note = f" '{hint}'에 맞는 연락처가 {len(best)}명이라 받는 사람은 비워 두었습니다. 목록에서 골라 주세요."
             except Exception:  # noqa: BLE001
                 log.debug("주소록 조회 실패", exc_info=True)
         return ToolResult("메일 초안 미리보기를 열었습니다. 내용과 받는 사람을 확인한 뒤 직접 저장하거나 발송해 주세요." + note,

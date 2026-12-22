@@ -372,6 +372,12 @@ class CollabAndInputsStore:
         args.append(max(1, min(limit, 100)))
         return [self._hydrate_collab(r) for r in self._rows(sql, args)]
 
+    def by_milestone(self, item_ids: Iterable[str]) -> dict[str, dict[str, Any]]:
+        """달력 일정에 연결된, 끝나지 않은 협조 요청. 달력이 합의한 기한과 제안 중인 기한을 따로 보여 줄 때 쓴다."""
+        want = set(item_ids)
+        rows = self._rows("SELECT * FROM collab_requests WHERE linked_milestone_id != '' AND status IN ('pending', 'discussing', 'accepted')")
+        return {r["linked_milestone_id"]: self._hydrate_collab(r) for r in rows if r["linked_milestone_id"] in want}
+
     def get_collab(self, req_id: str) -> Optional[dict[str, Any]]:
         row = self._one("SELECT * FROM collab_requests WHERE id=?", (req_id,))
         return self._hydrate_collab(row) if row else None

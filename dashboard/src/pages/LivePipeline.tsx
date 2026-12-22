@@ -12,11 +12,12 @@ import {
   Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps,
 } from "@xyflow/react";
 import { Bot, GitBranch, History, RotateCcw, ShieldCheck, Square, UserCheck, Workflow } from "lucide-react";
-import { api, fmtTime, RETRYABLE_RUN, type BusEvent, type ExecEvent, type FlowNodeData, type Pipeline, type Project } from "../api/client";
+import { api, fmtTime, type BusEvent, type ExecEvent, type FlowNodeData, type Pipeline, type Project } from "../api/client";
 import { Card, Empty, STATUS_META, StatusPill } from "../components/ui";
 import { ProviderMark } from "../components/ProviderMark";
 import { TactileIcon } from "../components/fx/TactileIcon";
 import { agentAssetKey } from "../lib/tactileAssets";
+import RunHealthPanel from "../components/RunHealthPanel";
 import AdaptiveInspector from "../components/AdaptiveInspector";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useTheme } from "../lib/theme";
@@ -266,7 +267,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
     }
   };
   const runStatus = data?.run?.status ?? "";
-  const canRetry = canRun && !!data?.run && RETRYABLE_RUN.includes(runStatus) && !project?.busy;
+  const canRetry = canRun && !!data?.run && !!data.health?.can_retry && !project?.busy;
   const failEvent = [...(data?.events ?? [])].reverse().find((e) => ["failed", "blocked", "cancelled"].includes(e.status));
   const liveNodes = nodes.filter((n) => LIVE.includes(n.data.status));
   const stopNodes = nodes.filter((n) => STOP.includes(n.data.status));
@@ -319,6 +320,11 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
               <button className="btn-primary ml-auto py-1 text-xs" onClick={retry} disabled={busyBtn}>
                 <RotateCcw className="h-3.5 w-3.5" /> 이 단계부터 재시도
               </button>
+            </div>
+          )}
+          {data?.health?.damaged && (
+            <div className="border-b border-line bg-surface-subtle px-4 py-3 text-sm">
+              <RunHealthPanel projectId={projectId} health={data.health} canRun={canRun} toast={toast} onStarted={() => setRunId("")} />
             </div>
           )}
           {(liveNodes.length > 0 || stopNodes.length > 0) && (
@@ -479,7 +485,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                       </div>
                     </div>
                   )}
-                  {selNode.data.task_id && canRun && (
+                  {selNode.data.task_id && canRun && !data?.health?.damaged && (
                     <button className="btn-ghost w-full justify-center" onClick={rerun} disabled={!data?.run || project?.busy}>
                       <RotateCcw className="h-4 w-4" /> 이 에이전트 재실행
                     </button>

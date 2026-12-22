@@ -1,0 +1,185 @@
+// Platform 4.20.0 · 메일 받는 사람 · 참조 공용 입력
+//  · 칸에 들어가면 최근 연락처(최대 5명), 이름을 치면 0.15초 뒤 등록 팀원과 내 주소록을 함께 찾는다
+//  · 누르거나 ↑↓ + Enter 로 고른 사람만 지금 칸에 들어간다. 이름이 같은 사람을 대신 고르지 않는다
+//  · 한글 조합 중의 Enter 는 고르지 않는다. 늦게 도착한 앞선 검색 결과는 버린다
+//  · 주소를 직접 써도 되고, 주소가 아닌 이름은 「확인 필요」로 남아 발송 전에 이 칸으로 돌아온다
+import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
+import { X } from "lucide-react";
+import { api, type MailPerson } from "../api/client";
+import { addRecipient, addressOf, splitRecipients } from "../lib/recipients";
+
+export interface RecipientHandle {
+  /** 쓰던 글을 정리한다. 주소면 칸에 넣고, 이름이면 초점을 돌려주고 false */
+  settle: () => { value: string; ok: boolean };
+}
+type State = "idle" | "loading" | "ready" | "failed";
+
+export default forwardRef<RecipientHandle, {
+  label: string; value: string; onChange: (v: string) => void; otherLabel: string; otherValue: string;
+  people: Map<string, MailPerson>; onPeople: (list: MailPerson[], domains: string[]) => void;
+  startQuery?: string; placeholder?: string; onSync?: () => void; syncing?: boolean; synced?: number;
+}>(function RecipientInput({ label, value, onChange, otherLabel, otherValue, people, onPeople, startQuery = "", placeholder, onSync, syncing, synced = 0 }, ref) {
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const seq = useRef(0);
+  const [text, setText] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const [items, setItems] = useState<MailPerson[]>([]);
+  const [book, setBook] = useState(true); // 내 주소록을 한 번이라도 가져왔는지
+  const [state, setState] = useState<State>("idle");
+  const [note, setNote] = useState("");
+  const tokens = splitRecipients(value);
+
+  useEffect(() => { if (startQuery) setText(startQuery); }, [startQuery]);
+
+  useEffect(() => {
+    if (!open) return;
+    const mine = ++seq.current;
+    setState("loading");
+    setActive(-1);
+    const t = window.setTimeout(() => {
+      api.mailRecipients(text.trim()).then((r) => {
+        if (mine !== seq.current) return;
+        setItems(r.items); setBook(r.synced); setState("ready");
+        onPeople(r.items, r.org_domains);
+      }).catch(() => { if (mine === seq.current) { setItems([]); setState("failed"); } });
+    }, text.trim() ? 150 : 0);
+    return () => { window.clearTimeout(t); seq.current += 1; };
+  }, [text, open, synced]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const put = (token: string, shown = token): string | null => {
+    const r = addRecipient(value, token, otherValue);
+    if (!r.added) {
+      setNote(`${shown}님은 이미 ${r.reason === "other" ? otherLabel : label}에 있습니다.`);
+      return null;
+    }
+    setNote("");
+    onChange(r.value);
+    return r.value;
+  };
+  const pick = (p: MailPerson) => {
+    put(p.email, p.name || p.email);
+    setText(""); // 같은 칸에서 다음 사람을 바로 찾는다
+    setActive(-1);
+    input.current?.focus();
+  };
+  /** 직접 쓴 글: 주소들은 칸에 넣고 이름은 입력 칸에 그대로 둔다 */
+  const takeTyped = (raw: string): { value: string; left: string } => {
+    let v = value;
+    const left: string[] = [];
+    for (const t of splitRecipients(raw)) {
+      if (!addressOf(t)) { left.push(t); continue; }
+      const r = addRecipient(v, t, otherValue);
+      if (!r.added) setNote(`${addressOf(t)} 주소는 이미 ${r.reason === "other" ? otherLabel : label}에 있습니다.`);
+      v = r.value;
+    }
+    if (v !== value) onChange(v);
+    setText(left.join(", "));
+    return { value: v, left: left.join(", ") };
+  };
+
+  useImperativeHandle(ref, () => ({
+    settle: () => {
+      const got = takeTyped(text);
+      const names = [...splitRecipients(got.value).filter((t) => !addressOf(t)), ...splitRecipients(got.left)];
+      if (names.length) {
+        setNote(`「${names.join(", ")}」의 메일 주소를 확인해 주세요. 목록에서 고르거나 주소를 입력하세요.`);
+        input.current?.focus();
+        setOpen(true);
+      }
+      return { value: got.value, ok: names.length === 0 };
+    },
+  }));
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) { setOpen(true); return; }
+      if (items.length) setActive((a) => (e.key === "ArrowDown" ? (a + 1) % items.length : (a <= 0 ? items.length : a) - 1));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (open && state === "ready" && items[active]) { pick(items[active]); return; }
+      if (text.trim() && takeTyped(text).left) setNote("목록에서 고르거나 메일 주소를 입력해 주세요.");
+    } else if ((e.key === "," || e.key === ";") && addressOf(text)) {
+      e.preventDefault();
+      takeTyped(text);
+    } else if (e.key === "Escape" && open) {
+      e.preventDefault(); // 목록만 닫고 메일 창은 그대로 둔다
+      setOpen(false);
+    } else if (e.key === "Backspace" && !text && tokens.length) {
+      onChange(tokens.slice(0, -1).join(", "));
+    }
+  };
+
+  const listId = `${id}-list`;
+  const message = state === "failed" ? "연락처를 불러오지 못했습니다. 메일 주소를 직접 입력할 수 있습니다."
+    : state === "ready" && !items.length ? (text.trim()
+      ? `「${text.trim()}」에 맞는 연락처가 없습니다.${book ? "" : " 주소록을 아직 동기화하지 않았습니다."}`
+      : "아직 연락처가 없습니다. 메일 주소를 직접 입력할 수 있습니다.")
+      : state === "ready" && !book ? "등록 팀원만 보입니다. 주소록을 아직 동기화하지 않았습니다." : "";
+
+  return (
+    <div className="relative" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) { setOpen(false); if (addressOf(text)) takeTyped(text); } }}>
+      <label className="label" htmlFor={id}>{label}</label>
+      <div className="input flex min-h-[2.5rem] flex-wrap items-center gap-1.5 rounded-xl py-1.5" onMouseDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); input.current?.focus(); } }}>
+        {tokens.map((t) => {
+          const addr = addressOf(t);
+          const p = people.get(addr);
+          return (
+            <span key={t} className="chip max-w-full text-t5" data-tone={addr ? "neutral" : "warn"} title={addr || t}>
+              <span className="truncate">{addr ? (p?.name ? `${p.name} · ${addr}` : t) : `${t} · 확인 필요`}</span>
+              <button type="button" className="press -mr-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-surface-hover pointer-coarse-44" aria-label={`${p?.name || t} 빼기`}
+                onClick={() => { onChange(tokens.filter((x) => x !== t).join(", ")); setNote(""); input.current?.focus(); }}>
+                <X className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            </span>
+          );
+        })}
+        <input ref={input} id={id} role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list" autoComplete="off"
+          aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined} aria-describedby={`${id}-note`}
+          className="min-w-[9rem] flex-1 bg-transparent py-0.5 text-sm text-fg-strong outline-none placeholder:text-fg-subtle"
+          data-autofocus={startQuery ? "" : undefined} value={text} placeholder={tokens.length ? "" : placeholder}
+          onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onKeyDown={onKeyDown}
+          onChange={(e) => { setNote(""); setOpen(true); setText(e.target.value); }}
+          onPaste={(e) => {
+            const raw = e.clipboardData.getData("text");
+            if (splitRecipients(raw).filter(addressOf).length) { e.preventDefault(); takeTyped(raw); }
+          }} />
+      </div>
+      <p id={`${id}-note`} role="status" className={note ? "mt-1 text-t5 text-warn" : "sr-only"}>{note}</p>
+      {open && (
+        <div className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-xl border border-line-strong bg-surface shadow-e3" data-recipient-list>
+          <div className="flex items-center justify-between gap-2 px-3 pt-2 text-t5 text-fg-muted">
+            <span>{text.trim() ? "팀원 · 내 주소록" : "최근 연락처"}</span>
+            {state === "loading" && <span role="status">찾는 중</span>}
+          </div>
+          <ul id={listId} role="listbox" aria-label={`${label} 추천`} className="py-1" aria-busy={state === "loading"}>
+            {items.map((p, i) => (
+              <li key={p.email} id={`${id}-${i}`} role="option" aria-selected={i === active}
+                className={`flex min-h-[2.75rem] cursor-pointer items-center gap-2 px-3 py-1.5 ${i === active ? "bg-accent-soft" : "hover:bg-surface-hover"}`}
+                onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)}>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-fg-strong">{p.name || p.email}</span>
+                  <span className="block break-all text-t5 text-fg-muted">{p.email}</span>
+                </span>
+                {p.team && <span className="chip shrink-0" data-tone="neutral">{p.team}</span>}
+                {p.external && <span className="chip shrink-0" data-tone="warn">외부</span>}
+              </li>
+            ))}
+          </ul>
+          {message && (
+            <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2 text-t5 text-fg-secondary">
+              <span className="min-w-0 flex-1 break-keep">{message}</span>
+              {!book && onSync && state === "ready" && (
+                <button type="button" className="btn-ghost py-1 text-xs" disabled={syncing} onMouseDown={(e) => e.preventDefault()} onClick={onSync}>
+                  {syncing ? "동기화 중" : "주소록 동기화"}</button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+});
