@@ -3045,7 +3045,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                                                       project_code=body.project_code)))
         return {"status": "started", "thread_id": thread_id}
 
-    @app.post("/api/ideas", dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
+    @app.post("/api/ideas", dependencies=[Depends(need("create_ideas")), Depends(rate_limited)])
     async def new_idea(body: IdeaBody, request: Request) -> dict[str, Any]:
         """[+ 새 아이디어방] 웹에서 아이디어방을 연다 (Slack 없이). 무거운 실행은 하지 않는다."""
         name = body.name.strip()[:80]
@@ -3057,7 +3057,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if body.note.strip():
             ctx = ctx_of(request)
             engine.bb.log_event(IncomingEvent(event_id=f"web_{pid}_0", project_id=pid, thread_id="web_idea", source="web",
-                                              actor=Actor(id="web_lead", name=ctx.display_name or "팀장", role="lead"),
+                                              actor=Actor(id=f"web_{identity(ctx) or 'local'}",
+                                                          name=ctx.display_name or identity(ctx) or "대시보드",
+                                                          role="lead" if ctx.role == "lead" else "planner"),
                                               message=body.note.strip()[:4000]))
         audit(request, "아이디어방 생성", pid, name)
         engine.events.broadcast({"type": "project", "project_id": pid, "message": "아이디어방 생성"})

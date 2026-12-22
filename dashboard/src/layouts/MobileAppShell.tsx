@@ -254,7 +254,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
             <select className="input rounded-xl" value={pid} onChange={(e) => setPid(e.target.value)}>
               <option value="">선택하세요</option>
               {ideas.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
-              <option value="__new">+ 새 아이디어방 열기 (첫 줄이 이름)</option>
+              {can("create_ideas") && <option value="__new">+ 새 아이디어방 열기 (첫 줄이 이름)</option>}
             </select></label>
           <textarea className="input h-32 rounded-xl bg-canvas p-3" value={text} onChange={(e) => setText(e.target.value)}
             placeholder="떠오른 아이디어 · 참고 자료 · 질문 (Slack 과제 채널에도 남습니다)" />

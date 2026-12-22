@@ -61,6 +61,8 @@ PERMISSIONS: dict[str, tuple[str, bool, bool]] = {
     "report_bottlenecks": ("병목·지연 보고 등록 · 해소 처리", True, True),
     # Platform 3.1.0: 합의형 과제 계획 (단계 편집 · 의견 · AI 재정리 · 진행 표시). 확정(Lock)은 approve_gates
     "edit_project_plans": ("과제 계획 편집 · 의견 · 진행 표시", True, True),
+    # Platform 4.25.0: 새 아이디어방 만들기. AI 실행 지시(run_commands)와 나눠 팀원에게도 연다
+    "create_ideas": ("새 아이디어방 만들기", True, True),
     # 코어 PR 2: 팀장 전용 사내 기준 자료실 (팀원은 켤 수 없고 존재도 보이지 않음)
     "manage_reference_vault": ("사내 기준 자료실(팀장 전용 보안 금고) 업로드 · 열람 · 공개 전환 · 툴체인 관리", True, False),
 }
