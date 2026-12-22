@@ -1,9 +1,9 @@
 // 4.28.0 과제와 사람 (ADR 048): 이 과제를 지금 함께 보는 사람과 마지막으로 고친 사람
 import { fmtAgo, type Project } from "../api/client";
+import { useAccount } from "../hooks/useAccount";
 import { whatText } from "../lib/changes";
 import { useTeamNow } from "../lib/teamNow";
 import { whenText } from "../lib/when";
-import { useAccount } from "./AccountCard";
 import { AiAvatar, AvatarStack, PersonAvatar } from "./People";
 
 /** 나 말고 지금 이 과제를 보고 있는 사람. 없으면 아무것도 그리지 않는다 */

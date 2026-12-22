@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowRight, ChevronDown, History } from "lucide-react";
 import { api, projectLabel, thumbUrl, type ChangePage, type ChangeQuery, type ChangeRow, type EarlierRow, type FieldChange, type TeamPerson } from "../api/client";
 import { useProject, useProjects } from "../context/ProjectsContext";
+import { useAccount } from "../hooks/useAccount";
 import { briefDiff, whatText, wordDiff } from "../lib/changes";
 import { clockOf, dayOf, dayText, whenText } from "../lib/when";
 import { Disclosure, SkeletonRows } from "./motion";
@@ -12,7 +13,6 @@ import { AiAvatar, PersonAvatar } from "./People";
 import { ProjectThumb } from "./ProjectThumb";
 import { SheetDialog, useSheet } from "./SheetDialog";
 import { Empty } from "./ui";
-import { useAccount } from "./AccountCard";
 
 const FEW = 3;          // 처음에 보이는 바뀐 항목 수
 const LONG_TEXT = 220;  // 이보다 긴 글은 바뀐 곳만 먼저 보인다
@@ -265,15 +265,16 @@ function HistoryDialog({ query, title, onClose }: { query: ChangeQuery; title: s
   );
 }
 
-/** 항목 하나(일정 · 계획 · 긴급업무 · 병목 · 산출물)의 이력을 여는 단추 */
-export function HistoryButton({ entity, id, title, className = "btn-ghost", children = "변경 이력" }: {
-  entity: string; id: string | number; title: string; className?: string; children?: ReactNode;
+/** 항목 하나(일정 · 계획 · 긴급업무 · 병목 · 산출물)의 이력을 여는 단추. icon: 좁은 자리에서 그림만 */
+export function HistoryButton({ entity, id, title, className = "btn-ghost", icon = false }: {
+  entity: string; id: string | number; title: string; className?: string; icon?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className={className} aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
-        <History className="h-4 w-4" aria-hidden="true" />{children}
+      <button type="button" className={className} aria-haspopup="dialog" title={icon ? "변경 이력" : undefined}
+        aria-label={icon ? `${title} 변경 이력` : undefined} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
+        <History className="h-4 w-4" aria-hidden="true" />{!icon && "변경 이력"}
       </button>
       {open && <span className="contents" onClick={(e) => e.stopPropagation()}><HistoryDialog query={{ entity, entity_id: String(id) }} title={title} onClose={() => setOpen(false)} /></span>}
     </>

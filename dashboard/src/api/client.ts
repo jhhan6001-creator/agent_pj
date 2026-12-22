@@ -394,6 +394,8 @@ export interface Artifact {
   version: number;
   author: { name: string };
   author_model: string;
+  /** 시킨 사람(AI 산출물) · 올린 사람. 이력을 남기기 전의 산출물은 null */
+  made_by?: MadeBy | null;
   status: string;
   summary: { headline: string; key_findings: string[]; key_metrics: Record<string, any>; open_risks: string[] };
   created_at: string;
@@ -1073,7 +1075,7 @@ export interface ProjectPlan {
   plan_id: string; project_id: string; version: number; status: PlanStatus; status_label: string;
   deliverable_kind: DeliverableKind; kind_label: string; final_deliverable: string; definition_of_done: string; summary: string;
   locked_by: string; locked_by_name: string; locked_at: string; created_at: string; updated_at: string;
-  stages: PlanStage[]; comments: PlanComment[]; revisions: { version: number; locked_by: string; locked_at: string }[];
+  stages: PlanStage[]; comments: PlanComment[]; revisions: { version: number; locked_by: string; locked_by_name?: string; locked_at: string }[];
   open_comments: number; agreed: boolean;
   origin?: "" | "preset" | "ai"; origin_label?: string; // 3.5.0 단계 출처 (트랙 기본 틀 · AI 맞춤 초안)
 }

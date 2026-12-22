@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-from .change_log import Entity, Field, Target, derived, tracking
+from .change_log import Entity, Field, Target, derived, resolve_who, tracking
 from .daily_assistant import _DATE_EXPR_RE, resolve_korean_due_date
 from .db_utils import connect as db_connect, retry_locked
 
@@ -560,8 +560,8 @@ class UrgentTaskStore:
             )
             if st == "done" and changes.get("complete_all_items"):
                 self._conn.execute(
-                    "UPDATE urgent_task_items SET status='done', done_at=CASE WHEN done_at='' THEN ? ELSE done_at END WHERE task_id=?",
-                    (now, task_id),
+                    "UPDATE urgent_task_items SET status='done', done_by=?, done_at=? WHERE task_id=? AND status<>'done'",
+                    (resolve_who(self._conn)[0].name, now, task_id),
                 )
         return self.get(task_id)
 

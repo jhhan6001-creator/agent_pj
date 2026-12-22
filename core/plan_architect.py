@@ -859,7 +859,7 @@ class PlanArchitect:
             return None
         audience = self.audience(plan)
         names = self._people([s["owner_email"] for s in plan["stages"]] + [plan.get("locked_by", "")]
-                             + [c["author_email"] for c in plan["comments"]]
+                             + [r["locked_by"] for r in plan["revisions"]] + [c["author_email"] for c in plan["comments"]]
                              + [r["email"] for c in plan["comments"] for r in c.get("read_by", [])] + sorted(audience))
         cur = current_stage(plan["stages"])
         stages = [{**s, "owner_name": names.get(s["owner_email"], "") if s["owner_email"] else "",
@@ -877,6 +877,7 @@ class PlanArchitect:
         comments = [{**c, "author_name": c["author_name"] or names.get(c["author_email"], ""), **receipts(c)}
                     for c in plan["comments"]]
         return {**plan, "stages": stages, "comments": comments,
+                "revisions": [{**r, "locked_by_name": names.get(r["locked_by"], "")} for r in plan["revisions"]],
                 "status_label": PLAN_STATUS_LABELS.get(plan["status"], plan["status"]),
                 "origin": plan.get("origin") or "",
                 "origin_label": ORIGIN_LABELS.get(plan.get("origin") or "", ""),

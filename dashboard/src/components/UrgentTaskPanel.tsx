@@ -9,8 +9,11 @@ import { Check, CheckSquare, ExternalLink, FileText, Hash, Mail, Paperclip, Plus
 import { OpticalAperture } from "./fx";
 import { api, type UrgentAiRec, type UrgentParsed, type UrgentTask } from "../api/client";
 import { askCopilot } from "../lib/copilotBus";
+import { whenText } from "../lib/when";
 import AiPulseBanner from "./AiPulseBanner";
+import { HistoryButton } from "./ChangeHistory";
 import MailDraftModal, { type MailDraftInit } from "./MailDraftModal";
+import { PersonTag } from "./People";
 import { Led, Meter, PageHeader } from "./ui";
 import { EmptyTeamActivity } from "./EmptyArt";
 
@@ -315,6 +318,7 @@ export default function UrgentTaskPanel({
                         <Check className="h-3 w-3" />완료
                       </button>
                     )}
+                    <HistoryButton entity="urgent" id={task.id} title={task.title} className="btn-ghost press h-8 px-2.5 text-sm" icon />
                     <button
                       type="button"
                       onClick={() => removeTask(task)}
@@ -331,6 +335,10 @@ export default function UrgentTaskPanel({
                   <h3 className={`line-clamp-2 break-keep text-t3 font-semibold leading-snug ${isDone ? "line-through text-fg-muted" : "text-fg-strong"}`}>
                     {task.title}
                   </h3>
+                  {(task.requester_name || task.requester_email) && (
+                    <p className="mt-1 flex items-center gap-1.5 text-aux text-fg-muted">
+                      <PersonTag email={task.requester_email} name={task.requester_name} className="text-fg-secondary" /><span className="shrink-0">{whenText(task.created_at)} 등록</span></p>
+                  )}
                   <div className="mt-2 flex items-center gap-2.5">
                     <Meter value={task.progress_pct} label={`${task.title} 진행률`} className="flex-1" />
                     <span className="num text-sm text-fg-secondary">
@@ -357,14 +365,11 @@ export default function UrgentTaskPanel({
                             ) : (
                               <Square className="h-4 w-4 shrink-0 text-fg-subtle" />
                             )}
-                            <span className={`min-w-0 flex-1 break-keep ${checked ? "line-through" : ""}`}>
-                              {it.title}
+                            <span className="min-w-0 flex-1 break-keep">
+                              <span className={checked ? "line-through" : ""}>{it.title}</span>
+                              {checked && it.done_by && <span className="block text-aux text-fg-muted">{it.done_by} 완료{it.done_at && ` · ${whenText(it.done_at)}`}</span>}
                             </span>
-                            {it.assignee_name && (
-                              <span className="tag shrink-0">
-                                {it.assignee_name}
-                              </span>
-                            )}
+                            {it.assignee_name && <PersonTag email={it.assignee_email} name={it.assignee_name} className="shrink-0 text-fg-secondary" />}
                           </button>
                         </li>
                       );
@@ -409,6 +414,7 @@ export default function UrgentTaskPanel({
                           href={f.url_path}
                           target="_blank"
                           rel="noreferrer"
+                          title={[f.original_name, f.uploaded_by && `${f.uploaded_by} 올림`, whenText(f.created_at)].filter(Boolean).join(" · ")}
                           className="tag max-w-[11rem] truncate hover:text-fg-strong"
                         >
                           <Paperclip className="h-3 w-3 shrink-0 text-fg-subtle" />

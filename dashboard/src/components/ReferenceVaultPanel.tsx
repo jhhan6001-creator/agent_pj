@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Eye, EyeOff, Lock, RefreshCw, Trash2, Upload } from "lucide-react";
 import { api, fmtTime, type VaultCategory, type VaultItem } from "../api/client";
+import { PersonTag } from "./People";
 import { Card, Empty } from "./ui";
 
 export default function ReferenceVaultPanel({ toast }: { toast: (t: string, tone?: "info" | "ok" | "err") => void }) {
@@ -161,13 +162,13 @@ function ItemDetail({ item, onClose }: { item: VaultItem; onClose: () => void })
       {item.revisions && (
         <div className="mt-3 text-xs">
           <p className="mb-1 text-fg-subtle">개정 이력</p>
-          {item.revisions.map((r) => <p key={r.rev} className="text-fg-muted">rev {r.rev} · {r.uploaded_by} · {fmtTime(r.created_at)}</p>)}
+          {item.revisions.map((r) => <p key={r.rev} className="text-fg-muted">rev {r.rev} · <PersonTag email={r.uploaded_by} className="text-fg-secondary" /> · {fmtTime(r.created_at)}</p>)}
         </div>
       )}
       {item.audit && (
         <div className="mt-3 text-xs">
           <p className="mb-1 text-fg-subtle">감사 기록</p>
-          {item.audit.map((a, i) => <p key={i} className="text-fg-muted">{fmtTime(a.created_at)} · {a.action} · {a.actor} · {a.detail}</p>)}
+          {item.audit.map((a, i) => <p key={i} className="text-fg-muted">{fmtTime(a.created_at)} · {a.action} · <PersonTag email={a.actor} className="text-fg-secondary" /> · {a.detail}</p>)}
         </div>
       )}
     </Card>

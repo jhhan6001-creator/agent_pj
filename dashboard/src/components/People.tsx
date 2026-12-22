@@ -2,6 +2,8 @@
 // Platform 4.28.0: 사람을 늘 같은 모양으로 — 동그란 얼굴 자리(이름 두 글자) + 이름. 나는 짙은 바탕, AI 는 둥근 네모
 import { useEffect, useState } from "react";
 import { api, type Person } from "../api/client";
+import { useAccount } from "../hooks/useAccount";
+import { useTeamNow } from "../lib/teamNow";
 import { EngineGlyph } from "./AiSignals";
 
 export const roleName = (role?: string) => (role === "lead" ? "팀장" : role === "member" ? "팀원" : role || "");
@@ -62,12 +64,17 @@ export function AiAvatar({ size = 32, className = "" }: { size?: number; classNa
   );
 }
 
-/** 얼굴 자리 + 이름 한 덩어리 (표 · 머리줄) */
-export function PersonTag({ name, email, size = 24, me = false, className = "" }: { name: string; email?: string; size?: number; me?: boolean; className?: string }) {
+/** 얼굴 자리 + 이름. 「누가」 를 쓰는 자리는 모두 이 조각을 쓴다. 이름을 모르면 팀원 목록에서 찾고, 없으면 이메일 앞부분만 쓴다 */
+export function PersonTag({ email = "", name = "", size = 20, className = "" }: { email?: string; name?: string; size?: number; className?: string }) {
+  const mine = useAccount()?.email;
+  const { people } = useTeamNow();
+  const id = email.trim().toLowerCase();
+  const label = name.trim() || (id === "local" ? "서버 PC" : people.find((p) => p.email === id)?.name || id.split("@")[0]);
+  if (!label) return null;
   return (
-    <span title={email && email !== name ? `${name} · ${email}` : undefined} className={`inline-flex min-w-0 items-center gap-1.5 ${className}`}>
-      <PersonAvatar name={name} size={size} me={me} />
-      <span className="truncate">{name}</span>
+    <span title={id.includes("@") ? `${label} · ${id}` : undefined} className={`inline-flex min-w-0 max-w-full items-center gap-1.5 align-middle ${className}`}>
+      <PersonAvatar name={label} size={size} me={!!id && id === mine} />
+      <span className="truncate">{label}</span>
     </span>
   );
 }

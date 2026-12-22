@@ -5,6 +5,7 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, ChevronsUpDown, Eye, History, LogOut, Settings, X } from "lucide-react";
 import type { TeamNowPerson } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { useAccount } from "../hooks/useAccount";
 import type { Route } from "../layouts/AppShell";
 import { whatText } from "../lib/changes";
 import { useTeamNow } from "../lib/teamNow";
@@ -16,17 +17,6 @@ import { AvatarStack, PersonAvatar, RoleBadge, roleName } from "./People";
 
 type Go = (r: Route) => void;
 const LOGOUT = "/cdn-cgi/access/logout"; // Cloudflare Access: 이 대시보드의 로그인만 끝내고 로그인 화면으로 보낸다
-
-/** 이 화면에서 한 일이 남는 계정 */
-export function useAccount() {
-  const { me } = useAuth();
-  if (!me) return null;
-  const email = me.account?.email ?? me.email ?? "";
-  return {
-    name: me.account?.name || me.display_name || email, email: email === "local" ? "" : email, role: me.role,
-    member: me.account?.member ?? true, canLogout: me.cf_access_required && !me.local,
-  };
-}
 
 /** 이름 · 역할 · 이메일 */
 function Identity({ size }: { size: number }) {

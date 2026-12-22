@@ -1,9 +1,10 @@
 // 4.28.0 팀 전체 변경 이력 (ADR 048): 누가 무엇을 바꿨는지 과제를 가로질러 보고, 옆에서 지금 누가 무엇을 하는지 함께 본다
 import { useState } from "react";
 import type { ChangePage } from "../api/client";
-import { TeamNowList, useAccount } from "../components/AccountCard";
+import { TeamNowList } from "../components/AccountCard";
 import { ChangeFilters, ChangeList, ProjectSelect } from "../components/ChangeHistory";
 import { PageHeader } from "../components/ui";
+import { useAccount } from "../hooks/useAccount";
 import type { Route } from "../layouts/AppShell";
 import { useSessionState } from "../lib/viewState";
 import { dayOf, dayText } from "../lib/when";
