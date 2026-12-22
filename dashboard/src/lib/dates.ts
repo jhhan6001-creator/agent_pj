@@ -21,6 +21,9 @@ export const fmtClock = (w: When, seconds = false) => {
 /** 「12/22 10:20」 */
 export const fmtTime = (w: When, seconds = false) => (w && kst(w) ? `${fmtDay(w)} ${fmtClock(w, seconds)}` : String(w ?? ""));
 
+/** 가까운 시각: 오늘이면 「10:40」, 다른 날이면 「12/24 09:00」. 곧 바뀌는 값(한도 초기화)처럼 오늘인지가 중요한 자리에서만 쓴다 */
+export const fmtNear = (w: When, now: When = Date.now()) => (w && fmtDay(w) === fmtDay(now) ? fmtClock(w) : fmtTime(w));
+
 /** 4.29.0: 「D+5」는 마감에서는 5일 지났다, 병목(held)에서는 생긴 지 5일이라는 뜻이라 글로 나눠 적는다. 앞으로 남은 날은 D-3 그대로 */
 export const dayWord = (label: string, held = false) =>
   (label || "").replace(/D-Day/g, "오늘 마감").replace(/D\+(\d+)/g, (_, n: string) => (!held ? `${n}일 지남` : n === "0" ? "오늘 생김" : `${n}일째`));

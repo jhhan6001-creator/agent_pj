@@ -204,7 +204,7 @@ function Row({ r, lead, mobile, armed, busy, onRun, onBrief, onPlan, onDisarm }:
     </>
   );
   return (
-    <li data-hl={r.id} data-flip={r.id} data-lead={lead || undefined}>
+    <li className="stop" data-hl={r.id} data-flip={r.id} data-lead={lead || undefined}>
       <span className="trail-dot" data-tone={k.tone} aria-hidden />
       <div className="trail-row">
       <div className="flex items-center gap-x-3">

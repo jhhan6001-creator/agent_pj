@@ -1824,4 +1824,4 @@ export function useEventStream(onEvent: (e: BusEvent) => void, onReconnect?: () 
 export const fmtKrw = (n: any) => (typeof n === "number" ? `${Math.round(n).toLocaleString("ko-KR")}원` : String(n ?? "-"));
 export const fmtUsd = (n: number) => `$${(n ?? 0).toFixed(n >= 1 ? 2 : 4)}`;
 // 날짜 · 시각 표기의 원본은 lib/dates.ts 하나다(4.29.0 · ADR 049). 화면은 이 파일에서 함께 가져다 쓴다
-export { dayWord, dday, fmtClock, fmtDay, fmtTime } from "../lib/dates";
+export { dayWord, dday, fmtClock, fmtDay, fmtNear, fmtTime } from "../lib/dates";

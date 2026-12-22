@@ -9,6 +9,7 @@ import { emitProactiveUpdate } from "./lib/copilotBus";
 import { api, useEventStream, type BusEvent, type ExecEvent, type Health, type Project } from "./api/client";
 import AppShell, { hashToRoute, routeToHash, type Route } from "./layouts/AppShell";
 import StatusHome from "./pages/StatusHome";
+import PageBoundary from "./components/PageBoundary";
 // 1.24.0: 첫 화면(현황 홈)에 필요 없는 화면은 들어갈 때 받는다 → 폰에서 첫 화면이 빨리 뜬다
 const ProjectWorkspace = lazy(() => import("./pages/ProjectWorkspace"));
 const ResearchDbPage = lazy(() => import("./pages/ResearchDbPage"));
@@ -206,6 +207,7 @@ export default function App() {
       {me && !me.active && <div className="mb-4 rounded-md border border-danger-icon/40 px-4 py-2 text-sm text-danger">비활성화된 계정입니다. 팀장에게 문의하세요.</div>}
       <PageEnter k={route.page === "project" ? `p/${route.id}` : route.page}>
       <BeamSlotProvider>
+      <PageBoundary page={route.page === "project" ? `p/${route.id}` : route.page}>
       <Suspense fallback={<div className="px-4 py-10 text-center text-sm text-fg-muted" role="status" data-page-loading>화면을 불러오는 중입니다.</div>}>
       {(route.page === "home" || (route.page === "projects" && isMobile)) && (
         <StatusHome projects={projects} tick={tick} progress={progress} execs={execs} onOpen={open} toast={toast} reload={loadProjects}
@@ -225,6 +227,7 @@ export default function App() {
           toast={toast} reload={loadProjects} />
       )}
       </Suspense>
+      </PageBoundary>
       </BeamSlotProvider>
       </PageEnter>
 

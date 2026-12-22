@@ -8,6 +8,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { api, fmtDay, fmtTime, type Library, type LibraryItem, type Project, type ShareRow } from "../api/client";
 import ActionButton from "../components/ActionButton";
+import { useArmed } from "../hooks/useArmed";
 import AdaptiveInspector from "../components/AdaptiveInspector";
 import { KindMark } from "../components/AgentMark";
 import { IconCopy, IconFiles, IconLock, IconOpen, IconShare } from "../components/icons/AxIcons";
@@ -294,13 +295,11 @@ function ShareBar({ open, picked, stop, toast, onMade }: {
 }
 
 function Shares({ rows, fresh, toast, reload, mobile }: { rows: ShareRow[]; fresh: string; toast: Toast; reload: () => void; mobile: boolean }) {
-  const [armed, setArmed] = useState("");
-  useEffect(() => { if (!armed) return; const t = window.setTimeout(() => setArmed(""), 4000); return () => window.clearTimeout(t); }, [armed]);
+  const { armed, twice } = useArmed<string>();
   const over = (s: ShareRow) => s.revoked || s.expired;
   const live = rows.filter((s) => !over(s));
   const revoke = async (s: ShareRow) => {
-    if (armed !== s.token) { setArmed(s.token); return; }
-    try { await api.revokeShare(s.token); setArmed(""); reload(); } catch (e: any) { toast(e.message, "err"); }
+    try { await api.revokeShare(s.token); reload(); } catch (e: any) { toast(e.message, "err"); }
   };
   const copy = async (s: ShareRow) => {
     const ok = await copyText(`${window.location.origin}${s.url}`);
@@ -328,7 +327,7 @@ function Shares({ rows, fresh, toast, reload, mobile }: { rows: ShareRow[]; fres
                   <a className="btn-quiet" href={s.url} target="_blank" rel="noreferrer" title="공유 화면 열기" aria-label={`${s.title} 공유 화면 열기`}><IconOpen className="h-4 w-4" /></a>
                 </>}
                 <button type="button" className={`btn-quiet ${armed === s.token ? "is-armed" : ""}`} title="회수" aria-label={armed === s.token ? `${s.title} 회수 확인` : `${s.title} 회수`}
-                  onClick={() => revoke(s)}><Trash2 className="h-4 w-4" strokeWidth={1.75} />{armed === s.token && <span role="status">한 번 더 누르면 회수</span>}</button>
+                  onClick={twice(s.token, () => revoke(s))}><Trash2 className="h-4 w-4" strokeWidth={1.75} />{armed === s.token && <span role="status">한 번 더 누르면 회수</span>}</button>
               </div>
             )}
           </li>

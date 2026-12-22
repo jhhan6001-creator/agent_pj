@@ -1,4 +1,4 @@
-// Platform 1.0.3 · 빈 화면 선화 12종 (EASYTEM 에셋 명세 3장)
+// Platform 1.0.3 · 빈 화면 선화 12종 (EASYTEM 에셋 명세 3장), 4.29.0 화면 오류 1종 추가
 // Platform 4.29.0 (ADR 049): 단추 아이콘 · 안내 그림(GuideArt)과 같은 말로 다시 그렸다 — 구조는 선, 볼 곳은 채운 광점 하나.
 //   광점은 다음 일이 시작될 자리(청록)나 멈춘 까닭(붉은색)에 놓인다. 4.17.0에서 선화 옆에 붙였던 작은 3D 아이콘은
 //   한 그림에 두 가지 그림체가 섞여 뺐다(3D 아이콘은 40px 이상으로 홀로 서는 자리에만 쓴다, ADR 042).
@@ -155,9 +155,19 @@ export const EmptyAccountSuspended = (a: ArtProps) => (
   </Art>
 );
 
+/** 화면 오류 — 그리다 멈춘 화면 */
+export const EmptyBrokenPage = (a: ArtProps) => (
+  <Art label="그리다 멈춘 화면" {...a}>
+    <P d="M104 95H42a6 6 0 0 1-6-6V31a6 6 0 0 1 6-6h76a6 6 0 0 1 6 6v44" />
+    <P d="M36 42h88M44.5 33.5h.01M51.5 33.5h.01" />
+    <P d="M49 57h36M49 69h48M49 81h24" stroke={DIM} />
+    <Light x={118} y={89} alert />
+  </Art>
+);
+
 export const EMPTY_ART = {
   track: EmptyTrackRail, flow: EmptyFlowNodes, artifacts: EmptyArtifacts, team: EmptyTeamActivity, schedule: EmptySchedule,
   done: EmptyNoSuggestions, ai: EmptyAiDisconnected, locked: EmptyNoPermission, offline: EmptyOffline, search: EmptySearchResult,
-  pending: EmptyPendingApproval, suspended: EmptyAccountSuspended,
+  pending: EmptyPendingApproval, suspended: EmptyAccountSuspended, broken: EmptyBrokenPage,
 } as const;
 export type EmptyArtKind = keyof typeof EMPTY_ART;

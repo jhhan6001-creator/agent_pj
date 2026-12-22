@@ -189,6 +189,9 @@
   --bar-track-ticks: repeating-linear-gradient(90deg, rgb(var(--c-overlay) / 0.08) 0 1px, transparent 1px 16px);
   /* 4.29.0 확인란 · 단일 선택의 표시(styles/instruments.css 11) */
   --tick-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.75 8.4 2.9 2.9 5.6-6.2'/%3E%3C/svg%3E");
+  /* 4.29.0 펼침 · 고르기 화살표도 아이콘과 같은 1.75 선이다(브라우저 기본 모양을 쓰지 않는다) */
+  --chevron-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
+  --chevron-select: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235C646F' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --bar-meter-ticks: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), rgb(var(--c-overlay) / 0.14) calc(25% - 1px) 25%);
   --bar-meter-fill: linear-gradient(180deg, rgb(var(--c-accent-600)) 0%, rgb(var(--c-accent-700)) 65%, rgb(var(--c-accent-800)) 100%);
   --bar-meter-warn: linear-gradient(180deg, rgb(var(--c-warn-led)) 0%, rgb(var(--c-warn-icon)) 100%);

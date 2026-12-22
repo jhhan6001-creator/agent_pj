@@ -6,6 +6,7 @@ import type { Health } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { WorkerStatus, useFontSize, type Route } from "../layouts/AppShell";
 import { OnboardingReopen } from "../components/OnboardingCard";
+import { SegChoice } from "../components/SegTabs";
 
 export default function MorePage({ go, connected, health }: { go: (r: Route) => void; connected: boolean; health: Health | null }) {
   const { me, can, setPreview } = useAuth();
@@ -47,12 +48,9 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
         <button className={row} onClick={() => go({ page: "settings" })}>
           <IconSettings className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">내 설정 · 회사 메일</span><ChevronRight className="h-4 w-4 text-fg-subtle" />
         </button>
-        <div className="flex min-h-[56px] items-center gap-3 px-4" role="group" aria-label="글자 크기">
+        <div className="flex min-h-[56px] items-center gap-3 px-4">
           <Type className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1 text-base text-fg-strong">글자 크기</span>
-          <div className="flex rounded-md border border-line p-0.5">
-            <button className={`seg px-4 ${font !== "large" ? "seg-on" : ""}`} onClick={() => setFont("base")}>기본</button>
-            <button className={`seg px-4 ${font === "large" ? "seg-on" : ""}`} onClick={() => setFont("large")}>크게</button>
-          </div>
+          <SegChoice label="글자 크기" value={font === "large" ? "large" : "base"} onChange={setFont} items={[{ id: "base", label: "기본" }, { id: "large", label: "크게" }]} />
         </div>
         {isLead && (
           <button className={row} onClick={() => go({ page: "improve" })}>

@@ -21,7 +21,7 @@ import { useIsMobile } from "../hooks/useIsMobile";
 import { useSessionState } from "../lib/viewState";
 import { api, dayWord, fmtDay, type BnSummary, type Bottleneck, type CalEvent, type Project, projectLabel } from "../api/client";
 import BottleneckModal, { BnDot } from "../components/BottleneckModal";
-import { SegTabs } from "../components/SegTabs";
+import { SegChoice, SegTabs } from "../components/SegTabs";
 import { Led, PageHeader } from "../components/ui";
 import { EmptySchedule } from "../components/EmptyArt";
 import { useAuth } from "../context/AuthContext";
@@ -75,10 +75,9 @@ function NewItemModal({ date, projects, onClose: closeNow, onDone, onBottleneck,
           <button className="ml-auto rounded-md p-1 text-fg-muted hover:bg-surface-subtle" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
         </div>
         <div className="space-y-3 px-5 py-4">
-          <div className="flex rounded-md border border-line p-0.5">
-            <button className={`seg flex-1 ${kind === "milestone" ? "seg-on" : ""}`} onClick={() => setKind("milestone")}>마일스톤</button>
-            <button className={`seg flex-1 ${kind === "meeting" ? "seg-on" : ""}`} onClick={() => setKind("meeting")}>미팅 · 리뷰</button>
-            <button className="seg flex-1 text-warn" onClick={onBottleneck}>병목 보고</button>
+          <div className="flex items-center gap-2">
+            <SegChoice label="일정 종류" value={kind} onChange={setKind} items={[{ id: "milestone", label: "마일스톤" }, { id: "meeting", label: "미팅 · 리뷰" }]} />
+            <button type="button" className="btn-quiet ml-auto" onClick={onBottleneck}><IconBottleneck className="h-4 w-4" />병목 보고로 바꾸기</button>
           </div>
           <label className="block"><span className="label">과제</span>
             <select className="input" value={pid} onChange={(e) => setPid(e.target.value)}>

@@ -6,6 +6,7 @@ import { IconEdit } from "./icons/AxIcons";
 import { api, fmtTime, type Project, type Rule } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { Empty, SectionHead } from "./ui";
+import { SegChoice } from "./SegTabs";
 
 const DOMAINS = ["general", "hw", "fw", "me", "regulatory"];
 export const DOMAIN_LABEL: Record<string, string> = { general: "공통", hw: "회로(HW)", fw: "펌웨어(FW)", me: "기구(ME)", regulatory: "인증·규제" };
@@ -85,11 +86,7 @@ export default function DesignRules({ tick, projects, toast }: { tick: number; p
     <div className="border border-line bg-surface">
       <SectionHead title={`팀 공용 설계·검토 기준 (${approved.length})`}
         desc="확정 기준은 AI 분석 · 기술 검토에 자동 반영"
-        right={<div className="flex flex-wrap gap-1">
-          {["", ...DOMAINS].map((d) => (
-            <button key={d || "all"} className={`seg px-2.5 py-1 text-xs ${domain === d ? "seg-on" : ""}`} onClick={() => setDomain(d)}>{d ? DOMAIN_LABEL[d] : "전체"}</button>
-          ))}
-        </div>} />
+        right={<SegChoice label="분야 거르기" size="sm" value={domain} onChange={setDomain} items={["", ...DOMAINS].map((d) => ({ id: d, label: d ? DOMAIN_LABEL[d] : "전체" }))} />} />
       {approved.length === 0 ? <Empty>아직 확정된 기준이 없습니다.</Empty>
         : <ul className="divide-y divide-line">{approved.map((r) => <RuleRow key={r.rule_id} r={r} projName={projName} onDone={load} toast={toast} />)}</ul>}
 

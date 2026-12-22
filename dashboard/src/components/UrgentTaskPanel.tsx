@@ -16,6 +16,7 @@ import { useFlip } from "../lib/flip";
 import { revealElement } from "../lib/motion";
 import { bands, digestText, waitingText, withItem } from "../lib/urgent";
 import ActionButton from "./ActionButton";
+import { useArmed } from "../hooks/useArmed";
 import AdaptiveInspector from "./AdaptiveInspector";
 import { IconCopy, IconDigest, IconMail, IconOpen } from "./icons/AxIcons";
 import MailDraftModal, { type MailDraftInit } from "./MailDraftModal";
@@ -310,11 +311,9 @@ function AddItem({ first, onAdd }: { first: boolean; onAdd: (title: string, who:
 /** 늘 보이는 도구. 되돌리기 어려운 것은 한 번 더 눌러야 한다 */
 function TaskFoot({ task: t, act }: { task: UrgentTask; act: Actions }) {
   const mobile = useIsMobile();
-  const [armed, setArmed] = useState<"" | "finish" | "remove">("");
-  useEffect(() => { if (!armed) return; const id = window.setTimeout(() => setArmed(""), 4000); return () => window.clearTimeout(id); }, [armed]);
+  const { armed, twice } = useArmed<"finish" | "remove">();
   const left = t.total_count - t.done_count;
   const show = () => window.setTimeout(() => { const el = document.querySelector<HTMLElement>(`[data-digest="${t.id}"]`); if (el) revealElement(el, "start"); }, 60);
-  const twice = (k: "finish" | "remove", run: () => void) => () => { if (armed === k) { setArmed(""); run(); } else setArmed(k); };
   return (
     <div className="flex w-full flex-wrap items-center gap-x-1 gap-y-2">
       {t.summary_md && !t.summary_stale

@@ -3,9 +3,10 @@
 //   개인 AI 구독(ChatGPT · Claude) 연결은 「내 AI 연결」 화면 그대로 두고 여기서 바로 갈 수 있게 한다.
 import { useEffect, useState } from "react";
 import { Type } from "lucide-react";
-import { IconConnect, IconMail, IconNext } from "../components/icons/AxIcons";
+import { IconConnect, IconMail } from "../components/icons/AxIcons";
+import { SegChoice } from "../components/SegTabs";
 import { SubNav } from "../components/SubNav";
-import { PageHeader } from "../components/ui";
+import { Card, PageHeader } from "../components/ui";
 import MailPersonalSettings from "../components/MailPersonalSettings";
 import { useAuth } from "../context/AuthContext";
 import { useDeskLayout } from "../lib/deskLayout";
@@ -20,7 +21,7 @@ export default function MySettingsPage({ toast, goModels }: { toast: Toast; goMo
   const [layout, setLayout] = useDeskLayout();
   const [font, setFont] = useFontSize();
   // 4.16.0 밝은 화면 전환: 시험용 테마 스위치는 지웠다(결정 1 권장안 A). 어두운 판은 주소 뒤 ?theme=dark 로만 연다
-  // 4.15.0 10.9: 목차는 데스크톱 왼쪽 SubNav(현재 구역 aria-current, 스크롤 위치로 갱신), 모바일은 칩 줄
+  // 4.15.0 10.9: 목차는 데스크톱 왼쪽 SubNav(현재 구역 aria-current, 스크롤 위치로 갱신). 4.29.0: 휴대폰은 구역이 이어져 있어 목차를 두지 않는다
   const [here, setHere] = useState<"mail" | "view">("mail");
   useEffect(() => {
     const els = ["settings-mail", "settings-view"].map((id) => document.getElementById(id)).filter(Boolean) as HTMLElement[];
@@ -46,35 +47,21 @@ export default function MySettingsPage({ toast, goModels }: { toast: Toast; goMo
           <SubNav label="내 설정 목차" value={here} onChange={(v) => (v === "models" ? goModels() : jump(`settings-${v}`))} items={navItems} />
         </div>
         <div className="min-w-0 flex-1 space-y-5">
-        <nav aria-label="내 설정 목차" className="flex flex-wrap gap-2 text-sm lg:hidden">
-          <button type="button" onClick={() => jump("settings-mail")} className="chip border border-line text-fg-secondary hover:text-fg-strong"><IconMail className="h-3.5 w-3.5" />회사 메일</button>
-          <button type="button" onClick={() => jump("settings-view")} className="chip border border-line text-fg-secondary hover:text-fg-strong"><Type className="h-3.5 w-3.5" />화면</button>
-          {can("use_personal_llm") && (
-            <button type="button" onClick={goModels} className="chip border border-line text-fg-secondary hover:text-fg-strong">
-              <IconConnect className="h-3.5 w-3.5" />내 AI 연결 (ChatGPT · Claude)<IconNext className="h-3.5 w-3.5" /></button>
-          )}
-        </nav>
         <section id="settings-mail" aria-label="회사 메일" className="scroll-mt-20">
           <MailPersonalSettings toast={toast} />
         </section>
-        <section id="settings-view" aria-label="화면" className="card scroll-mt-20 p-5">
-          <h2 className="mb-3 text-base font-semibold text-fg-strong">화면</h2>
-          <div className="flex items-center gap-3" role="group" aria-label="글자 크기">
-            <span className="flex-1 text-sm text-fg-secondary">글자 크기</span>
-            <div className="flex rounded-md border border-line p-0.5">
-              <button className={`seg px-4 ${font !== "large" ? "seg-on" : ""}`} onClick={() => setFont("base")}>기본</button>
-              <button className={`seg px-4 ${font === "large" ? "seg-on" : ""}`} onClick={() => setFont("large")}>크게</button>
-            </div>
+        <section id="settings-view" aria-label="화면" className="scroll-mt-20">
+          <Card title="화면">
+          <div className="set-row">
+            <span>글자 크기</span>
+            <SegChoice label="글자 크기" value={font === "large" ? "large" : "base"} onChange={setFont} items={[{ id: "base", label: "기본" }, { id: "large", label: "크게" }]} />
           </div>
           {/* 4.19.0: 새 첫 화면 배치를 써 보고, 맞지 않으면 기존 배치로 돌아간다 */}
-          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4" role="group" aria-label="내 업무 데스크 배치">
-            <span className="min-w-0 flex-1 basis-56 text-sm text-fg-secondary">내 업무 데스크 배치
-              <span className="block text-xs text-fg-muted">새 배치는 할 일을 맨 위에 둡니다. 이 브라우저에만 적용됩니다.</span></span>
-            <div className="flex rounded-md border border-line p-0.5">
-              <button className={`seg px-4 ${layout === "next" ? "seg-on" : ""}`} aria-pressed={layout === "next"} onClick={() => setLayout("next")}>새 배치</button>
-              <button className={`seg px-4 ${layout === "classic" ? "seg-on" : ""}`} aria-pressed={layout === "classic"} onClick={() => setLayout("classic")}>기존 배치</button>
-            </div>
+          <div className="set-row">
+            <span>내 업무 데스크 배치<small>새 배치는 할 일을 맨 위에 둡니다. 이 브라우저에만 적용됩니다.</small></span>
+            <SegChoice label="내 업무 데스크 배치" value={layout} onChange={setLayout} items={[{ id: "next", label: "새 배치" }, { id: "classic", label: "기존 배치" }]} />
           </div>
+          </Card>
         </section>
         </div>
       </div>

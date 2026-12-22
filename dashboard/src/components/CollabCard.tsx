@@ -206,7 +206,7 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
   );
   if (trail) {
     return (
-      <li data-hl={`collab-${c.id}`} data-flip={`collab:${c.id}`} data-lead={!quiet || undefined} className="text-sm">
+      <li data-hl={`collab-${c.id}`} data-flip={`collab:${c.id}`} data-lead={!quiet || undefined} className="stop text-sm">
         <span className="trail-dot" data-tone={tone} aria-hidden />
         <div className="trail-row space-y-1.5">{body}</div>
       </li>

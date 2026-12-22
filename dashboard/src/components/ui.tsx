@@ -24,6 +24,11 @@ export function SignalBadge({ signal }: { signal: Signal }) {
   );
 }
 
+/** 「3일 전 만듦 · 아직 사용 안 함」처럼 조각을 가운뎃점으로 잇는다. 좁은 화면에서 줄이 바뀌어도 조각 안에서는 끊기지 않는다 */
+export function Dots({ items }: { items: (ReactNode | false | null | undefined)[] }) {
+  return <span className="dots">{items.filter(Boolean).map((it, i) => <span key={i}>{it}</span>)}</span>;
+}
+
 /** 4.29.0 상태 글자: 한 상태에 표시는 하나(모양 + 글자)뿐이다. 바탕 · 테두리 없이, 살펴야 할 상태에만 색이 붙는다 */
 export type WordTone = "muted" | "neutral" | "accent" | "run" | "warn" | "danger" | "lead";
 export function Word({ tone = "muted", shape, children, className = "" }: { tone?: WordTone; shape?: MarkShape; children: ReactNode; className?: string }) {

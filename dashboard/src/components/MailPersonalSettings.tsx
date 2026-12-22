@@ -1,10 +1,14 @@
 // Platform 3.4.0 · 개인 설정 내 회사 메일(이카운트) 사전 동기화 · 서명 자동 불러오기 · 주소록 통합 관리
+//   4.29.0: 연결 화면들과 같은 단계 모양(Steps). 지금 할 단계 하나만 채운 단추를 갖는다
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Plus, Save, Trash2 } from "lucide-react";
-import { IconApprove, IconEdit, IconLock, IconMail, IconRefresh, IconTeam, IconUpload } from "./icons/AxIcons";
+import { Plus, Save, Trash2 } from "lucide-react";
+import { IconRefresh, IconUpload } from "./icons/AxIcons";
 import ActionButton from "./ActionButton";
 import { api, type MailAccount, type MailContact } from "../api/client";
-import { Card } from "./ui";
+import { Step, Steps } from "./Steps";
+import { Card, Word } from "./ui";
+
+const SHOWN = 40;
 
 export default function MailPersonalSettings({ toast }: { toast: (t: string, tone?: "info" | "ok" | "err") => void }) {
   const [account, setAccount] = useState<MailAccount | null>(null);
@@ -102,134 +106,89 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
     } catch (e: any) { toast(e.message, "err"); }
   };
 
+  // 지금 할 단계 하나만 진하다: 계정 → 서명 → 주소록. 앞 단계가 끝나야 뒤 단계의 자동 불러오기를 쓸 수 있다
+  const verified = !!account?.verified, signed = !!signature.trim();
+  const due = !verified ? 1 : !signed ? 2 : !contacts.length ? 3 : 0;
+  const at = (n: number, done: boolean) => (done ? "done" : due === n ? "now" : "wait") as "done" | "now" | "wait";
+  const changed = signature !== (account?.signature_text || "");
+  const spin = (on: boolean) => `h-4 w-4 ${on ? "animate-spin motion-reduce:animate-none" : ""}`;
+
   return (
     <Card
       title="회사 메일"
-      icon={<IconMail className="h-4 w-4 text-accent-icon" />}
-      right={
-        account?.verified ? (
-          <span className="chip" data-tone="ok" title={account.mail_email}>
-            <IconApprove className="h-3.5 w-3.5" />이카운트 인증됨
-          </span>
-        ) : (
-          <span className="chip" data-tone="warn">사전 연동 필요</span>
-        )
-      }
+      right={account && (verified ? <Word tone="accent" shape="ok">연결됨</Word> : <Word shape="idle">연결 전</Word>)}
     >
-      <div className="space-y-5 px-5 py-4 text-sm">
-        <p className="text-t5 text-fg-muted">
-          계정 · 서명 · 주소록을 미리 맞춰 두면 AI 메일 초안을 바로 쓰고 임시저장 · 확인 발송할 수 있습니다.
-        </p>
+      <div className="px-5 py-5 max-md:px-4">
+        <Steps label="회사 메일 준비">
+          <Step n={1} title="계정 연결" note={verified ? account?.mail_email : undefined} state={at(1, verified)}>
+            <p className="part-note">비밀번호는 암호화해 보관합니다. 저장할 때 이카운트에 실제로 로그인해 확인합니다.</p>
+            <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); saveAccount(); }}>
+              <input className="input min-w-0 flex-1 basis-56" type="email" autoComplete="username" value={mailEmail} onChange={(e) => setMailEmail(e.target.value)} aria-label="회사 메일 주소" placeholder="name@company.example" />
+              <input className="input min-w-0 flex-1 basis-56" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} aria-label="이카운트 메일 비밀번호" placeholder="이카운트 메일 비밀번호" />
+              <button type="submit" className={`${verified ? "btn-ghost" : "btn-primary"} touch max-md:w-full`} disabled={busy === "auth"}>
+                {busy === "auth" ? "로그인 확인 중…" : "연결 검증 후 저장"}</button>
+            </form>
+            {account?.last_error && !verified && <p className="text-t4 text-danger">{account.last_error}</p>}
+            <details className="part-note">
+              <summary>메일 서버 주소</summary>
+              <p className="mt-1">받기 {account?.imap_host || "wmbox2.ecount.com"}:{account?.imap_port || 993} (IMAP · SSL)<br />
+                보내기 {account?.smtp_host || "wsmtp.ecount.com"}:{account?.smtp_port || 465} (SMTP · SSL, 안 되면 587 TLS)</p>
+            </details>
+          </Step>
 
-        {/* 1. 이카운트 계정 사전 인증 */}
-        <div className="space-y-2.5 border-t border-line pt-5">
-          {/* 4.15.0 10.9: 상자 없이 구분선으로 나눈 단계 행. 기술 설명은 제목에서 빼 내용 첫 줄로 */}
-          <div className="flex items-center gap-2.5">
-            <StepNum n={1} done={!!account?.verified} />
-            <h3 className="text-t3 font-semibold text-fg-strong">계정 연결</h3>
-            <span className="chip" data-tone={account?.verified ? "ok" : "neutral"}>{account?.verified ? "인증됨" : "미연결"}</span>
-            <IconLock className="ml-auto h-4 w-4 text-fg-subtle" aria-hidden />
-          </div>
-          <p className="text-t5 text-fg-muted">암호화 보관 · 실제 IMAP/SMTP 로그인 검증</p>
-          <div className="text-meta text-fg-muted">
-            IMAP {account?.imap_host || "wmbox2.ecount.com"}:{account?.imap_port || 993} (SSL) · SMTP {account?.smtp_host || "wsmtp.ecount.com"}:{account?.smtp_port || 465} (SSL/587 TLS 자동 폴백)
-          </div>
-          <div className="grid gap-2 md:grid-cols-[1fr_1fr_auto]">
-            <input className="input text-xs" value={mailEmail} onChange={(e) => setMailEmail(e.target.value)} placeholder="name@company.example" />
-            <input className="input text-xs" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="이카운트 메일 비밀번호" />
-            <button type="button" className="btn-primary text-xs" disabled={busy === "auth"} onClick={saveAccount}>
-              {busy === "auth" ? "실제 인증 중…" : "연결 검증 후 저장"}
-            </button>
-          </div>
-          {account?.last_error && !account.verified && <div className="text-xs text-danger">{account.last_error}</div>}
-        </div>
-
-        {/* 2. 개인 메일 서명(Signature) */}
-        <div className="space-y-2.5 border-t border-line pt-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <StepNum n={2} done={!!signature.trim()} />
-              <h3 className="text-t3 font-semibold text-fg-strong">서명 불러오기</h3>
-              <span className="chip" data-tone={signature.trim() ? "ok" : "neutral"}>{signature.trim() ? "입력됨" : "비어 있음"}</span>
-              <IconEdit className="h-4 w-4 text-fg-subtle" aria-hidden />
+          <Step n={2} title="서명" state={at(2, signed)}>
+            <p className="part-note">AI가 쓴 메일 초안 아래에 자동으로 붙습니다.</p>
+            <textarea
+              rows={4}
+              className="input w-full leading-relaxed"
+              value={signature}
+              onChange={(e) => setSignature(e.target.value)}
+              aria-label="메일 서명"
+              placeholder={"예:\n홍길동 책임 | (주)예시회사 연구팀\nM. 010-0000-0000 | E. name@company.example"}
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="btn-ghost touch" disabled={!verified || busy === "sig_extract"} onClick={extractSignature}>
+                <IconRefresh className={spin(busy === "sig_extract")} />{busy === "sig_extract" ? "보낸편지함 확인 중…" : "보낸편지함에서 불러오기"}</button>
+              <ActionButton className={`${changed && verified ? "btn-primary" : "btn-ghost"} touch`} icon={<Save className="h-4 w-4" />} done="저장됨"
+                disabled={!account?.configured || !changed} onAction={saveSignature}>서명 저장</ActionButton>
+              {!verified && <span className="part-note">계정을 연결하면 쓸 수 있습니다.</span>}
             </div>
-            <button type="button" className="btn-ghost py-1 text-xs" disabled={!account?.verified || busy === "sig_extract"} onClick={extractSignature}>
-              <IconRefresh className={`h-3.5 w-3.5 ${busy === "sig_extract" ? "animate-spin motion-reduce:animate-none" : ""}`} />
-              {busy === "sig_extract" ? "보낸편지함 분석 중…" : "보낸편지함에서 서명 자동 불러오기"}
-            </button>
-          </div>
-          <p className="text-t5 text-fg-muted">AI 초안 아래에 자동으로 넣습니다.</p>
-          <textarea
-            rows={4}
-            className="input w-full text-sm leading-relaxed"
-            value={signature}
-            onChange={(e) => setSignature(e.target.value)}
-            placeholder={"예:\n홍길동 책임 | (주)예시회사 연구팀\nM. 010-0000-0000 | E. name@company.example"}
-          />
-          <div className="flex justify-end">
-            <ActionButton className="btn-primary py-1 text-xs" icon={<Save className="h-3.5 w-3.5" />} done="저장됨"
-              disabled={!account?.configured} onAction={saveSignature}>서명 저장</ActionButton>
-          </div>
-        </div>
+          </Step>
 
-        {/* 3. 이카운트 주소록 동기화 & 관리 */}
-        <div className="space-y-2.5 border-t border-line pt-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <StepNum n={3} done={contacts.length > 0} />
-              <h3 className="text-t3 font-semibold text-fg-strong">주소록</h3>
-              <span className="chip num" data-tone={contacts.length ? "ok" : "neutral"}>{contacts.length}명</span>
-              <IconTeam className="h-4 w-4 text-fg-subtle" aria-hidden />
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              <button type="button" className="btn-ghost py-1 text-xs" disabled={!account?.verified || busy === "contacts"} onClick={syncContacts}>
-                <IconRefresh className={`h-3.5 w-3.5 ${busy === "contacts" ? "animate-spin motion-reduce:animate-none" : ""}`} />
-                {busy === "contacts" ? "송수신함 스캔 중…" : "이카운트 송수신함 주소록 동기화"}
-              </button>
-              <button type="button" className="btn-ghost py-1 text-xs" disabled={busy === "import"} onClick={() => fileRef.current?.click()}>
-                <IconUpload className="h-3.5 w-3.5" />이카운트 CSV / vCard(.vcf) 가져오기
-              </button>
-              <input ref={fileRef} type="file" accept=".csv,.vcf,.txt" className="sr-only" onChange={(e) => {
+          <Step n={3} title="주소록" note={contacts.length ? `${contacts.length}명` : undefined} state={at(3, contacts.length > 0)}>
+            <p className="part-note">메일을 주고받은 사람을 모읍니다. 이카운트 주소록에서 내보낸 CSV · vCard 파일도 올릴 수 있습니다.</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="btn-ghost touch" disabled={!verified || busy === "contacts"} onClick={syncContacts}>
+                <IconRefresh className={spin(busy === "contacts")} />{busy === "contacts" ? "송수신함 확인 중…" : "송수신함에서 모으기"}</button>
+              <button type="button" className="btn-ghost touch" disabled={busy === "import"} onClick={() => fileRef.current?.click()}>
+                <IconUpload className="h-4 w-4" />{busy === "import" ? "읽는 중…" : "CSV · vCard 올리기"}</button>
+              <input ref={fileRef} type="file" accept=".csv,.vcf,.txt" className="sr-only" tabIndex={-1} aria-label="주소록 파일" onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) importFile(f);
                 e.target.value = "";
               }} />
+              {mailStatus && <span role="status" className="part-note">{mailStatus}</span>}
             </div>
-          </div>
-          <p className="text-meta text-fg-muted">
-            {mailStatus && <span role="status" className="mb-2 block text-fg">{mailStatus}</span>}
-            이카운트 웹메일 보낸편지함·받은편지함 최근 송수신자에서 자동으로 주소록을 모으며, 이카운트 웹메일 [주소록 → 내보내기(CSV/vCard)] 파일(한글 CP949/UTF-8 자동 인식)도 바로 올릴 수 있습니다.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <input className="input h-8 w-36 text-xs" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="이름 (예: 김부장)" />
-            <input className="input h-8 flex-1 min-w-[180px] text-xs" value={newAddr} onChange={(e) => setNewAddr(e.target.value)} placeholder="이메일 주소 직접 추가" />
-            <button type="button" className="btn-ghost h-8 text-xs" disabled={!newAddr.includes("@")} onClick={addOneContact}>
-              <Plus className="h-3.5 w-3.5" />추가
-            </button>
-          </div>
-          {contacts.length > 0 && (
-            <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto pt-1">
-              {contacts.slice(0, 40).map((c) => (
-                <span key={c.contact_email} className="inline-flex items-center gap-1 rounded-full border border-line bg-overlay/[0.04] px-2.5 py-0.5 text-meta text-fg">
-                  <span>{c.display_name ? `${c.display_name} <${c.contact_email}>` : c.contact_email}</span>
-                  <button type="button" onClick={() => removeContact(c.contact_email)} className="text-fg-subtle hover:text-danger" aria-label="삭제">
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
+            {contacts.length > 0 && (
+              <ul className="people-list" aria-label={`주소록 ${contacts.length}명`} tabIndex={contacts.length > 8 ? 0 : undefined}>
+                {contacts.slice(0, SHOWN).map((c) => (
+                  <li key={c.contact_email}>
+                    <span className="min-w-0 flex-1">{c.display_name && <b>{c.display_name}</b>}<span>{c.contact_email}</span></span>
+                    <button type="button" onClick={() => removeContact(c.contact_email)} aria-label={`${c.display_name || c.contact_email} 삭제`} title="주소록에서 삭제">
+                      <Trash2 className="h-4 w-4" /></button>
+                  </li>
+                ))}
+                {contacts.length > SHOWN && <li className="text-fg-muted">외 {contacts.length - SHOWN}명은 메일 초안의 받는 사람 칸에서 찾을 수 있습니다.</li>}
+              </ul>
+            )}
+            <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); addOneContact(); }}>
+              <input className="input min-w-0 flex-1 basis-32" value={newName} onChange={(e) => setNewName(e.target.value)} aria-label="이름" placeholder="이름" />
+              <input className="input min-w-0 flex-[2] basis-56" value={newAddr} onChange={(e) => setNewAddr(e.target.value)} aria-label="메일 주소" placeholder="메일 주소 직접 추가" />
+              <button type="submit" className="btn-ghost touch" disabled={!newAddr.includes("@")}><Plus className="h-4 w-4" />추가</button>
+            </form>
+          </Step>
+        </Steps>
       </div>
     </Card>
-  );
-}
-
-// 4.15.0 10.9 단계 번호 원 24px(10.8 규칙): 대기 surface-sunken, 완료 accent-solid + 흰 체크
-function StepNum({ n, done }: { n: number; done: boolean }) {
-  return (
-    <span className={`num inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${done ? "bg-accent-solid text-fg-on-accent" : "bg-surface-sunken text-fg-secondary"}`}>
-      {done ? <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-label={`${n}단계 완료`} /> : n}
-    </span>
   );
 }

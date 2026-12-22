@@ -304,25 +304,27 @@ button.bench-num:focus-visible .stat-open { opacity: 1; }
    8. 할 일의 길 (components/DeskNow.tsx): 위에서 아래로 한 줄. 첫 일에만 광점이 놓이고 나머지는 그 뒤에 선다
    ════════════════════════════════════════════════════════════════════════════ */
 .trail { --x: 7px; --in: 2rem; }
-.trail h3 { position: relative; padding: 0.9rem 0 0 var(--in); font-size: 0.8667rem; line-height: 1.5; font-weight: 600; color: rgb(var(--c-fg-muted)); }
-.trail li { position: relative; padding-left: var(--in); }
-.trail li > .trail-row { padding: 0.75rem 0; }
-.trail li + li > .trail-row { border-top: 1px solid rgb(var(--c-line)); }
-.trail li[data-lead] > .trail-row { padding: 0.6rem 0 1.1rem; }
+.trail > section > h3 { position: relative; padding: 0.9rem 0 0 var(--in); font-size: 0.8667rem; line-height: 1.5; font-weight: 600; color: rgb(var(--c-fg-muted)); }
+.trail .stop { position: relative; padding-left: var(--in); }
+.trail .stop > .trail-row { padding: 0.75rem 0; }
+.trail .stop + .stop > .trail-row { border-top: 1px solid rgb(var(--c-line)); }
+.trail .stop[data-lead] > .trail-row { padding: 0.6rem 0 1.1rem; }
 /* 홈: 첫 점에서 마지막 점까지 끊기지 않는다 */
-.trail :is(h3, li)::before { content: ""; position: absolute; left: calc(var(--x) - 2px); top: 0; bottom: 0; width: 4px; background-color: rgb(var(--c-well)); box-shadow: var(--shadow-groove-v); }
-.trail > section:first-child > h3::before, .trail > section:only-child li:only-child::before { display: none; }
-.trail > section:first-child li:first-child::before { top: var(--dot, 1.35rem); border-radius: 2px 2px 0 0; }
-.trail > section:last-child li:last-child::before { bottom: auto; height: var(--dot, 1.35rem); border-radius: 0 0 2px 2px; }
+.trail :is(section > h3, .stop)::before { content: ""; position: absolute; left: calc(var(--x) - 2px); top: 0; bottom: 0; width: 4px; background-color: rgb(var(--c-well)); box-shadow: var(--shadow-groove-v); }
+.trail > section:first-child > h3::before, .trail > section:only-child .stop:only-child::before { display: none; }
+.trail > section:first-child .stop:first-child::before { top: var(--dot, 1.35rem); border-radius: 2px 2px 0 0; }
+.trail > section:last-child .stop:last-child::before { bottom: auto; height: var(--dot, 1.35rem); border-radius: 0 0 2px 2px; }
 .trail-dot { position: absolute; left: calc(var(--x) - 5px); top: calc(var(--dot, 1.35rem) - 5px); width: 10px; height: 10px; border-radius: 50%; background-color: rgb(var(--c-surface)); box-shadow: inset 0 0 0 1.5px rgb(var(--c-line-control)); }
 .trail-dot[data-tone="warn"] { background-color: rgb(var(--c-warn-icon)); box-shadow: none; }
+.trail-dot[data-tone="on"] { background-color: rgb(var(--c-accent-700)); box-shadow: none; }
+.trail-dot[data-tone="run"] { background-color: rgb(var(--c-run-icon)); box-shadow: none; }
 .trail-dot[data-tone="danger"] { border-radius: 2px; background-color: rgb(var(--c-danger-icon)); box-shadow: none; }
-.trail li[data-lead] { --dot: 1.2rem; }
+.trail .stop[data-lead] { --dot: 1.2rem; }
 /* 첫 일의 광점은 종류와 상관없이 청록이다: 「여기부터」라는 자리 표시이고, 무엇이 문제인지는 글자가 말한다 */
-.trail li[data-lead] > .trail-dot { left: calc(var(--x) - 7px); top: calc(var(--dot) - 7px); width: 14px; height: 14px; border-radius: 50%; background-color: rgb(var(--c-accent-led)); box-shadow: var(--light-point); }
+.trail .stop[data-lead] > .trail-dot { left: calc(var(--x) - 7px); top: calc(var(--dot) - 7px); width: 14px; height: 14px; border-radius: 50%; background-color: rgb(var(--c-accent-led)); box-shadow: var(--light-point); }
 .trail-title { font-size: 1rem; line-height: 1.5; font-weight: 600; color: rgb(var(--c-fg-strong)); }
-.trail li[data-lead] .trail-title { font-size: 1.3333rem; line-height: 1.4; font-weight: 650; letter-spacing: -0.005em; }
-@media (forced-colors: active) { .trail :is(h3, li)::before { forced-color-adjust: none; background-color: GrayText; } .trail-dot { forced-color-adjust: none; background-color: CanvasText; } .trail li[data-lead] > .trail-dot { background-color: Highlight; } }
+.trail .stop[data-lead] .trail-title { font-size: 1.3333rem; line-height: 1.4; font-weight: 650; letter-spacing: -0.005em; }
+@media (forced-colors: active) { .trail :is(section > h3, .stop)::before { forced-color-adjust: none; background-color: GrayText; } .trail-dot { forced-color-adjust: none; background-color: CanvasText; } .trail .stop[data-lead] > .trail-dot { background-color: Highlight; } }
 
 /* 종류 · 상태 글자: 바탕 없이 글자에만 색을 쓴다 */
 /* 라이브 오피스 머리: 상태별 인원. 0명은 흐리게 둔다 */
@@ -554,7 +556,7 @@ label.shelf-open { cursor: pointer; }
 .part { padding: 1rem 1.25rem 0.25rem; }
 .part:last-child { padding-bottom: 1.25rem; }
 .part-h { margin-bottom: 0.35rem; font-size: 0.9333rem; line-height: 1.6; font-weight: 600; color: rgb(var(--c-fg-secondary)); }
-.part-note { font-size: 0.9333rem; line-height: 1.6; word-break: keep-all; color: rgb(var(--c-fg-muted)); }
+.part-note { text-wrap: pretty; font-size: 0.9333rem; line-height: 1.6; word-break: keep-all; color: rgb(var(--c-fg-muted)); }
 .figs dd[data-zero] { font-weight: 500; color: rgb(var(--c-fg-subtle)); }
 
 .todo { margin-inline: -0.5rem; }
@@ -596,3 +598,150 @@ label.todo-row { cursor: pointer; }
   .compose-in, .compose-out { padding-inline: 1rem; }
 }
 @media (forced-colors: active) { .item-ticks > i { forced-color-adjust: none; } }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   14. 연결 길 (components/ConnectRoute.tsx): 내 PC에서 구독까지 한 줄. 지금 요청이 지나는 만큼 홈이 차고, 맡는 구독에 광점이 놓인다
+   ════════════════════════════════════════════════════════════════════════════ */
+.route-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.1rem 0.75rem; padding: 0.8rem 1.25rem 1rem; }
+.route-head > h2 { flex: 1 1 auto; min-height: 2.4rem; display: flex; align-items: center; gap: 0.6rem; }
+.route-now { flex: 1 0 100%; min-width: 0; font-size: 1.0667rem; line-height: 1.6; word-break: keep-all; color: rgb(var(--c-fg-secondary)); }
+.route-now b { font-weight: 650; color: rgb(var(--c-fg-strong)); }
+.route-now > span { color: rgb(var(--c-fg-muted)); }
+.route-setup { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; padding: 0.9rem 1.25rem; border-top: 1px solid rgb(var(--c-line)); background-color: rgb(var(--c-surface-subtle)); }
+
+.route { --x: 7px; --in: 2.1rem; container: route / inline-size; padding: 0 1.25rem; border-top: 1px solid rgb(var(--c-line)); }
+.route .stop, .route .stop[data-lead] { --dot: 2.6rem; }
+.route .stop > .trail-row, .route .stop[data-lead] > .trail-row { padding: 0.7rem 0; }
+.route .trail-dot { z-index: 1; }
+.route .stop::before { transition: background-color var(--dur-panel-in) ease; }
+.route .stop[data-path]::before { background-color: rgb(var(--c-seg-done)); box-shadow: none; }
+.route .stop[data-lead]::after { content: ""; position: absolute; left: calc(var(--x) - 2px); top: 0; width: 4px; height: var(--dot); background-color: rgb(var(--c-seg-done)); }
+
+.route-row { display: grid; grid-template: "mark name meters state act more" minmax(3.8rem, auto) / 2.6rem minmax(12rem, 1.1fr) minmax(0, 1.2fr) 7.8rem minmax(8.2rem, auto) 4.6rem; align-items: center; gap: 0 1rem; }
+.route-mark { grid-area: mark; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: var(--radius-control); color: rgb(var(--c-fg-secondary)); background-color: rgb(var(--c-surface)); box-shadow: inset 0 0 0 1px rgb(var(--c-line-strong)); }
+.route-grip { display: grid; place-items: center; width: 100%; height: 100%; cursor: grab; color: rgb(var(--c-fg-muted)); }
+.route-grip:active { cursor: grabbing; }
+.route-name { grid-area: name; min-width: 0; }
+.route-name h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 0.6rem; font-size: 1.0667rem; line-height: 1.5; font-weight: 600; overflow-wrap: anywhere; color: rgb(var(--c-fg-strong)); }
+.route .stop[data-lead] .route-name h3 { font-size: 1.2rem; font-weight: 650; }
+.route-name h3 > span { font-size: 0.8667rem; font-weight: 500; color: rgb(var(--c-fg-muted)); }
+/* 가운뎃점은 조각 왼쪽 여백에 두고 왼쪽 끝을 잘라 낸다 → 줄이 바뀌어도 새 줄이 점으로 시작하지 않는다 */
+.dots { display: flex; flex-wrap: wrap; margin-left: -0.85em; clip-path: inset(0 0 0 0.85em); }
+.dots > span { position: relative; padding-left: 0.85em; }
+.dots > span::before { content: "·"; position: absolute; left: 0.3em; }
+.route-name p { font-size: 0.8667rem; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; color: rgb(var(--c-fg-muted)); }
+.route-meters { grid-area: meters; }
+.route-state { grid-area: state; }
+.route-act { grid-area: act; display: flex; gap: 0.4rem; justify-content: flex-end; }
+.route-act .route-step { width: 2.4rem; padding-inline: 0; }
+.route-more { grid-area: more; justify-self: end; }
+.route-body { padding: 0.25rem 0 0.9rem 3.6rem; }
+.route-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 2.5rem; }
+.route-layers { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); gap: 0.45rem 0.9rem; font-size: 0.9333rem; line-height: 1.6; color: rgb(var(--c-fg-strong)); }
+.route-layers dt { display: flex; align-items: center; align-self: start; gap: 0.5rem; color: rgb(var(--c-fg-muted)); }
+.route-layers dd { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.route-foot { display: grid; gap: 0.6rem; padding: 0.9rem 1.25rem 1.1rem; border-top: 1px solid rgb(var(--c-line)); }
+
+.route-pair { display: grid; grid-template-columns: 13rem minmax(0, 1fr); align-items: start; gap: 1.5rem 2.5rem; padding: 0.5rem 1.25rem 1.25rem; }
+.route-pair > :only-child { grid-column: 1 / -1; }
+/* 차례가 없는 목록(내 기기): 홈 없이 선으로 나누고, 광점만 같은 자리에 남긴다 */
+.route[data-flat] .stop::before, .route[data-flat] .stop[data-lead]::after, .route[data-flat] .stop:not([data-lead]) > .trail-dot { display: none; }
+.route-subs { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; font-size: 0.8667rem; line-height: 1.5; }
+.route .route-subs > li { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0; color: rgb(var(--c-fg-subtle)); }
+.route .route-subs > li[data-on] { font-weight: 600; color: rgb(var(--c-fg-strong)); }
+.route-subs > li:not([data-on]) > svg { opacity: 0.45; }
+
+/* 남은 한도: 숫자 한 줄과 그 아래 가는 홈. 두 칸이 같은 자로 읽힌다 */
+.limits { display: grid; grid-template-columns: repeat(2, minmax(0, 11rem)); gap: 0.4rem 1.5rem; font-size: 0.8667rem; line-height: 1.5; }
+.limits > div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; gap: 0.3rem 0.5rem; }
+.limits dt { color: rgb(var(--c-fg-muted)); }
+.limits dd { color: rgb(var(--c-fg-muted)); }
+.limits dd b { font-weight: 600; color: rgb(var(--c-fg-strong)); }
+.limits .limit-reset { grid-column: 1 / -1; color: rgb(var(--c-warn)); }
+.limits i { grid-column: 1 / -1; height: 4px; border-radius: 2px; overflow: hidden; background-color: rgb(var(--c-well)); box-shadow: var(--shadow-groove); }
+.limits i::before { content: ""; display: block; width: calc(var(--v) * 100%); min-width: 3px; height: 100%; border-radius: 0 2px 2px 0; background-color: rgb(var(--c-accent-600)); }
+.limits [data-low] i::before { background-color: rgb(var(--c-warn-icon)); }
+
+@container route (max-width: 920px) {
+  .route-row { grid-template: "mark name state act more" minmax(3.8rem, auto) "mark meters meters meters meters" auto / 2.6rem minmax(0, 1fr) auto auto auto; }
+  .route-meters { padding: 0.2rem 0 0.5rem; }
+  .route-mark { align-self: start; margin-top: 0.6rem; }
+}
+@container route (max-width: 620px) {
+  .route-row { grid-template: "mark name more" minmax(3.4rem, auto) "mark state act" auto "mark meters meters" auto / 2.6rem minmax(0, 1fr) auto; gap: 0 0.8rem; }
+  .route-mark { margin-top: 0.4rem; }
+  .route .stop, .route .stop[data-lead] { --dot: 2.4rem; }
+  .route-state { justify-self: start; padding-block: 0.15rem; }
+  .route-act { justify-self: end; }
+  .route-meters { padding: 0.4rem 0 0.3rem; }
+  .route-more { align-self: start; }
+  .route-more > span { display: none; }
+  .route-body { padding-left: 0; }
+  .route-cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 767px) { .route-head, .route-setup, .route-foot { padding-inline: 1rem; } .route-pair { grid-template-columns: minmax(0, 1fr); padding-inline: 1rem; } .route { --in: 1.6rem; padding-inline: 1rem; } .route-setup > .btn-primary { flex: 1 0 100%; justify-content: center; } }
+@media (forced-colors: active) { .route .stop[data-path]::before, .route .stop[data-lead]::after { background-color: Highlight; } .limits i { forced-color-adjust: none; background-color: GrayText; } .limits i::before { background-color: Highlight; } }
+@media (prefers-reduced-motion: reduce) { .route .stop::before { transition: none; } }
+
+/* 줄 모양만 쓰는 목록(등록한 키 · 연결한 앱 · 서버 구독): 순서도 「지금 맡는 자리」도 없다 */
+.route[data-flat="plain"] { --in: 0rem; }
+.route-steps { padding: 1.1rem 1.25rem 1.25rem; }
+.disclose-body > .route-steps { border-top: 1px solid rgb(var(--c-line)); }
+@media (max-width: 767px) { .route-steps { padding-inline: 1rem; } }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   15. 차례대로 하는 일 (components/Steps.tsx): 번호 원과 선 하나. 끝난 단계는 체크로 바뀌고 선이 차오른다
+   ════════════════════════════════════════════════════════════════════════════ */
+.steps { display: grid; }
+.step { position: relative; display: grid; grid-template-columns: 1.7rem minmax(0, 1fr); gap: 0 0.9rem; padding-bottom: 1.35rem; }
+.step:last-child { padding-bottom: 0; }
+.step:not(:last-child)::before { content: ""; position: absolute; left: calc(0.85rem - 1px); top: 2.05rem; bottom: 0.35rem; width: 2px; border-radius: 1px; background-color: rgb(var(--c-line)); transition: background-color var(--dur-panel-in) ease; }
+.step[data-state="done"]::before { background-color: rgb(var(--c-seg-done)); }
+.step-n { display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; font-size: 0.8667rem; font-weight: 600; color: rgb(var(--c-fg-secondary)); background-color: rgb(var(--c-surface-sunken)); transition: background-color var(--dur-state) ease, color var(--dur-state) ease; }
+.step[data-state="now"] > .step-n { color: rgb(var(--c-accent)); background-color: rgb(var(--c-accent-softer)); box-shadow: inset 0 0 0 1.5px rgb(var(--c-accent-icon)); }
+.step-n[data-done] { color: rgb(var(--c-fg-on-accent)); background-color: rgb(var(--c-accent-solid)); }
+.step-body { min-width: 0; }
+.step-body > * + * { margin-top: 0.6rem; }
+.step-t { font-size: 1rem; line-height: 1.7rem; font-weight: 600; word-break: keep-all; color: rgb(var(--c-fg-strong)); }
+.step-t > span { font-weight: 400; color: rgb(var(--c-fg-muted)); }
+.step[data-state="wait"] .step-t, .step[data-state="wait"] .step-t > span { font-weight: 500; color: rgb(var(--c-fg-muted)); }
+
+/* 복사할 글 한 칸 (components/CopyBox.tsx) */
+.copybox { display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.35rem 0.35rem 0.9rem; border-radius: var(--radius-control); background-color: rgb(var(--c-surface-sunken)); }
+.copybox > code { flex: 1 1 auto; min-width: 0; overflow-x: auto; white-space: nowrap; font-size: 0.9333rem; line-height: 1.6; color: rgb(var(--c-fg-strong)); }
+.copybox > code[data-big] { font-size: 1.3333rem; line-height: 1.7; font-weight: 600; }
+.copybox[data-lines] { display: block; }
+.copybox-h { display: flex; align-items: center; gap: 0.75rem; }
+.copybox-h > span { flex: 1 1 auto; min-width: 0; font-size: 0.8667rem; line-height: 1.5; overflow-wrap: anywhere; color: rgb(var(--c-fg-muted)); }
+.copybox > pre { overflow-x: auto; padding: 0.35rem 0.55rem 0.55rem 0; font-size: 0.8667rem; line-height: 1.65; color: rgb(var(--c-fg-strong)); }
+
+/* 값 하나 고르기: 자리가 모자라면 옆으로 밀지 않고 두 칸씩 접는다 */
+@media (max-width: 767px) { .seg-row[data-wrap] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-width: 0; width: 100%; } .seg-bar:has(> [data-wrap]) { width: 100%; } .seg-row[data-wrap] > .seg { min-height: 44px; } }
+@media (forced-colors: active) { .step::before { forced-color-adjust: none; background-color: GrayText; } .step[data-state="done"]::before { background-color: Highlight; } }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   16. 고르기 · 펼치기의 화살표: 브라우저마다 다른 기본 모양 대신 아이콘과 같은 선을 쓴다
+   ════════════════════════════════════════════════════════════════════════════ */
+select.input { appearance: none; padding-right: 2.1rem; background-image: var(--chevron-select); background-repeat: no-repeat; background-position: right 0.6rem center; background-size: 1.1rem; text-overflow: ellipsis; }
+select.input:not(:disabled) { cursor: pointer; }
+summary { list-style: none; cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: ""; display: inline-block; flex-shrink: 0; width: 0.9333rem; height: 0.9333rem; margin-right: 0.4rem; vertical-align: -0.12em; background-color: currentColor; mask: var(--chevron-right) center / contain no-repeat; transition: rotate var(--dur-fast) var(--ease-enter); }
+details[open] > summary::before { rotate: 90deg; }
+@media (hover: hover) and (pointer: fine) { summary:hover { color: rgb(var(--c-fg-strong)); } }
+@media (forced-colors: active) { select.input { appearance: auto; background-image: none; } summary::before { forced-color-adjust: none; background-color: CanvasText; } }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   17. 내 설정: 설정 한 줄(이름 · 설명 | 고르기)과 사람 목록
+   ════════════════════════════════════════════════════════════════════════════ */
+.set-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-inline: 1.25rem; padding-block: 0.9rem; }
+.set-row + .set-row { border-top: 1px solid rgb(var(--c-line)); }
+.set-row > :first-child { flex: 1 1 16rem; min-width: 0; font-size: 1rem; line-height: 1.5; color: rgb(var(--c-fg-strong)); }
+.set-row small { display: block; font-size: 0.9333rem; line-height: 1.6; word-break: keep-all; color: rgb(var(--c-fg-muted)); }
+.people-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 0 1.25rem; max-height: 15.5rem; overflow-y: auto; overscroll-behavior: contain; border-block: 1px solid rgb(var(--c-line)); }
+.people-list > li { display: flex; align-items: center; gap: 0.5rem; min-height: 2.5rem; font-size: 0.9333rem; line-height: 1.45; }
+.people-list b { margin-right: 0.5rem; font-weight: 600; color: rgb(var(--c-fg-strong)); }
+.people-list span > span { color: rgb(var(--c-fg-muted)); overflow-wrap: anywhere; }
+.people-list button { display: grid; place-items: center; width: 2rem; height: 2rem; flex-shrink: 0; border-radius: var(--radius-chip); color: rgb(var(--c-fg-subtle)); transition: color var(--dur-hover) ease, background-color var(--dur-hover) ease; }
+.people-list button:hover { color: rgb(var(--c-danger)); background-color: rgb(var(--c-danger-tint)); }
+@media (max-width: 767px) { .set-row { margin-inline: 1rem; } .people-list { grid-template-columns: minmax(0, 1fr); } .people-list > li { min-height: 44px; } .people-list button { width: 44px; height: 44px; margin-right: -0.75rem; } }

@@ -1,0 +1,665 @@
+{
+ "_comment": "내 PC에 구독 두 개가 연결되고 하나는 아직 설치 전인 합성 자료",
+ "routes": [
+  {
+   "path": "^/api/me/connect$",
+   "body": {
+    "setup": true,
+    "reporting": true,
+    "codex_allowed": true,
+    "claude_allowed": true,
+    "agy_allowed": true,
+    "agy_availability": "ready",
+    "install_allowed": {
+     "codex": true,
+     "claude": true,
+     "agy": true
+    },
+    "priority": [
+     "codex",
+     "claude",
+     "agy"
+    ],
+    "route": "@auto",
+    "auto_route": true,
+    "route_requires_pc": false,
+    "version": "0.13.0",
+    "server": "https://example.test",
+    "pending": false,
+    "devices": [
+     {
+      "id": "dev-syn-1",
+      "hostname": "SYN-PC",
+      "version": "0.13.0",
+      "online": true,
+      "seen": 1797811140,
+      "expires": 1830000000,
+      "job": null,
+      "ax_consent": true,
+      "approval": {
+       "codex": false,
+       "claude": false,
+       "agy": true
+      },
+      "logins": {
+       "codex": true,
+       "claude": true,
+       "agy": false
+      },
+      "last_used": 1797809000,
+      "accounts": {
+       "codex": {
+        "provider": "codex",
+        "account": "member@example.test",
+        "plan": "plus",
+        "logged_in": true,
+        "installed": true,
+        "checked_at": 1797810900,
+        "usage": [
+         {
+          "group": "codex",
+          "window": "5h",
+          "remaining": 0.62,
+          "resets_at": "2026-12-21T03:20:00+00:00",
+          "observed_at": "2026-12-20T23:55:00+00:00"
+         },
+         {
+          "group": "codex",
+          "window": "weekly",
+          "remaining": 0.41,
+          "resets_at": "2026-12-24T00:00:00+00:00",
+          "observed_at": "2026-12-20T23:55:00+00:00"
+         }
+        ]
+       },
+       "claude": {
+        "provider": "claude",
+        "account": "member@example.test",
+        "plan": "max",
+        "logged_in": true,
+        "installed": true,
+        "checked_at": 1797810900,
+        "usage": [
+         {
+          "group": "claude",
+          "window": "5h",
+          "remaining": 0.08,
+          "resets_at": "2026-12-21T01:40:00+00:00",
+          "observed_at": "2026-12-20T23:55:00+00:00"
+         },
+         {
+          "group": "claude",
+          "window": "weekly",
+          "remaining": 0.55,
+          "resets_at": "2026-12-25T06:00:00+00:00",
+          "observed_at": "2026-12-20T23:55:00+00:00"
+         }
+        ]
+       },
+       "agy": {
+        "provider": "agy",
+        "account": "",
+        "plan": "",
+        "logged_in": false,
+        "installed": false,
+        "checked_at": 1797810900,
+        "usage": []
+       }
+      }
+     },
+     {
+      "id": "dev-syn-2",
+      "hostname": "SYN-NOTE",
+      "version": "0.13.0",
+      "online": false,
+      "seen": 1797772800,
+      "expires": 1830000000,
+      "job": null,
+      "ax_consent": true,
+      "approval": {
+       "codex": false,
+       "claude": false,
+       "agy": true
+      },
+      "logins": {
+       "codex": false,
+       "claude": true,
+       "agy": false
+      },
+      "last_used": 1797770000,
+      "accounts": {
+       "codex": {
+        "provider": "codex",
+        "account": "member@example.test",
+        "plan": "plus",
+        "logged_in": false,
+        "installed": true,
+        "checked_at": 1797810900,
+        "usage": [
+         {
+          "group": "codex",
+          "window": "5h",
+          "remaining": 0.62,
+          "resets_at": "2026-12-21T03:20:00+00:00",
+          "observed_at": "2026-12-20T23:55:00+00:00"
+         },
+         {
+          "group": "codex",
+          "window": "weekly",
+          "remaining": 0.41,
+          "resets_at": "2026-12-24T00:00:00+00:00",
+          "observed_at": "2026-12-20T23:55:00+00:00"
+         }
+        ]
+       },
+       "claude": {
+        "provider": "claude",
+        "account": "member@example.test",
+        "plan": "max",
+        "logged_in": true,
+        "installed": true,
+        "checked_at": 1797810900,
+        "usage": [
+         {
+          "group": "claude",
+          "window": "5h",
+          "remaining": 0.08,
+          "resets_at": "2026-12-21T01:40:00+00:00",
+          "observed_at": "2026-12-20T23:55:00+00:00"
+         },
+         {
+          "group": "claude",
+          "window": "weekly",
+          "remaining": 0.55,
+          "resets_at": "2026-12-25T06:00:00+00:00",
+          "observed_at": "2026-12-20T23:55:00+00:00"
+         }
+        ]
+       },
+       "agy": {
+        "provider": "agy",
+        "account": "",
+        "plan": "",
+        "logged_in": false,
+        "installed": false,
+        "checked_at": 1797810900,
+        "usage": []
+       }
+      }
+     }
+    ],
+    "checks": {
+     "codex": {
+      "provider": "codex",
+      "ok": true,
+      "detail": "",
+      "latency_ms": 4100,
+      "hostname": "SYN-PC",
+      "device": "dev-syn-1",
+      "checked_at": 1797810960
+     },
+     "claude": {
+      "provider": "claude",
+      "ok": true,
+      "detail": "",
+      "latency_ms": 3800,
+      "hostname": "SYN-PC",
+      "device": "dev-syn-1",
+      "checked_at": 1797810990
+     }
+    },
+    "accounts": {
+     "codex": {
+      "provider": "codex",
+      "account": "member@example.test",
+      "plan": "plus",
+      "logged_in": true,
+      "installed": true,
+      "checked_at": 1797810900,
+      "usage": [
+       {
+        "group": "codex",
+        "window": "5h",
+        "remaining": 0.62,
+        "resets_at": "2026-12-21T03:20:00+00:00",
+        "observed_at": "2026-12-20T23:55:00+00:00"
+       },
+       {
+        "group": "codex",
+        "window": "weekly",
+        "remaining": 0.41,
+        "resets_at": "2026-12-24T00:00:00+00:00",
+        "observed_at": "2026-12-20T23:55:00+00:00"
+       }
+      ],
+      "device": "dev-syn-1",
+      "hostname": "SYN-PC",
+      "method": "cli",
+      "cli_version": "1.0.0"
+     },
+     "claude": {
+      "provider": "claude",
+      "account": "member@example.test",
+      "plan": "max",
+      "logged_in": true,
+      "installed": true,
+      "checked_at": 1797810900,
+      "usage": [
+       {
+        "group": "claude",
+        "window": "5h",
+        "remaining": 0.08,
+        "resets_at": "2026-12-21T01:40:00+00:00",
+        "observed_at": "2026-12-20T23:55:00+00:00"
+       },
+       {
+        "group": "claude",
+        "window": "weekly",
+        "remaining": 0.55,
+        "resets_at": "2026-12-25T06:00:00+00:00",
+        "observed_at": "2026-12-20T23:55:00+00:00"
+       }
+      ],
+      "device": "dev-syn-1",
+      "hostname": "SYN-PC",
+      "method": "cli",
+      "cli_version": "1.0.0"
+     },
+     "agy": {
+      "provider": "agy",
+      "account": "",
+      "plan": "",
+      "logged_in": false,
+      "installed": false,
+      "checked_at": 1797810900,
+      "usage": [],
+      "device": "dev-syn-1",
+      "hostname": "SYN-PC",
+      "method": "cli",
+      "cli_version": "1.0.0"
+     }
+    },
+    "models": {
+     "codex": {
+      "model": "syn-gpt-a",
+      "effort": "medium"
+     },
+     "claude": {
+      "model": "",
+      "effort": ""
+     },
+     "agy": {
+      "model": "",
+      "effort": ""
+     }
+    },
+    "model_options": {
+     "models": {
+      "codex": [
+       {
+        "id": "",
+        "label": "계정 기본 모델"
+       },
+       {
+        "id": "syn-gpt-a",
+        "label": "합성 GPT 표준",
+        "efforts": [
+         "low",
+         "medium",
+         "high"
+        ]
+       },
+       {
+        "id": "syn-gpt-b",
+        "label": "합성 GPT 심층",
+        "efforts": [
+         "medium",
+         "high"
+        ]
+       }
+      ],
+      "claude": [
+       {
+        "id": "",
+        "label": "계정 기본 모델"
+       },
+       {
+        "id": "syn-claude-a",
+        "label": "합성 Claude 표준"
+       },
+       {
+        "id": "syn-claude-b",
+        "label": "합성 Claude 심층"
+       }
+      ],
+      "agy": [
+       {
+        "id": "",
+        "label": "계정 기본 모델"
+       }
+      ]
+     },
+     "efforts": {
+      "codex": [
+       {
+        "id": "",
+        "label": "기본"
+       },
+       {
+        "id": "low",
+        "label": "낮음"
+       },
+       {
+        "id": "medium",
+        "label": "보통"
+       },
+       {
+        "id": "high",
+        "label": "높음"
+       }
+      ],
+      "claude": [
+       {
+        "id": "",
+        "label": "기본"
+       },
+       {
+        "id": "low",
+        "label": "낮음"
+       },
+       {
+        "id": "medium",
+        "label": "보통"
+       },
+       {
+        "id": "high",
+        "label": "높음"
+       }
+      ],
+      "agy": [
+       {
+        "id": "",
+        "label": "기본"
+       },
+       {
+        "id": "low",
+        "label": "낮음"
+       },
+       {
+        "id": "medium",
+        "label": "보통"
+       },
+       {
+        "id": "high",
+        "label": "높음"
+       }
+      ]
+     },
+     "source": {
+      "codex": "pc",
+      "claude": "pc",
+      "agy": "builtin"
+     }
+    }
+   }
+  },
+  {
+   "path": "^/api/me/connect/queue$",
+   "body": {
+    "items": [],
+    "team": {
+     "used": 0,
+     "limit": 3,
+     "left": 3,
+     "active_until": 0
+    },
+    "wait_s": 1800
+   }
+  },
+  {
+   "path": "^/api/me/mcp$",
+   "body": {
+    "email": "lead@example.test",
+    "enabled": true,
+    "public": true,
+    "url": "https://mcp.example.test/mcp",
+    "tokens": [
+     {
+      "token_id": "tok-syn-1",
+      "label": "Codex CLI (ChatGPT Plus)",
+      "token_hint": "…a1b2",
+      "created_at": "2026-12-08T01:00:00+00:00",
+      "last_used_at": "2026-12-20T07:40:00+00:00"
+     },
+     {
+      "token_id": "tok-syn-2",
+      "label": "Claude Code",
+      "token_hint": "…c3d4",
+      "created_at": "2026-12-19T05:20:00+00:00",
+      "last_used_at": ""
+     }
+    ],
+    "snippets": [
+     {
+      "client": "codex",
+      "label": "Codex CLI (ChatGPT Plus)",
+      "format": "toml",
+      "where": "~/.codex/config.toml",
+      "snippet": "[mcp_servers.ax_syn]\nurl = \"https://mcp.example.test/mcp\"\nhttp_headers = { \"X-User-Token\" = \"<여기에_토큰>\" }"
+     },
+     {
+      "client": "claude_code",
+      "label": "Claude Code",
+      "format": "shell",
+      "where": "PowerShell 또는 터미널에 붙여 넣고 실행",
+      "snippet": "claude mcp add --transport http --scope user ax-syn https://mcp.example.test/mcp --header \"X-User-Token: <여기에_토큰>\""
+     },
+     {
+      "client": "gemini_cli",
+      "label": "Gemini CLI (기업 계정)",
+      "format": "json",
+      "where": "~/.gemini/settings.json",
+      "snippet": "{\n  \"mcpServers\": {\n    \"ax-syn\": {\n      \"httpUrl\": \"https://mcp.example.test/mcp\",\n      \"headers\": {\n        \"X-User-Token\": \"<\\uc5ec\\uae30\\uc5d0_\\ud1a0\\ud070>\"\n      },\n      \"timeout\": 60000\n    }\n  }\n}"
+     },
+     {
+      "client": "antigravity",
+      "label": "Antigravity (Google AI Pro)",
+      "format": "json",
+      "where": "Agent 패널 … → MCP Servers → Manage → View raw config (mcp_config.json)",
+      "snippet": "{\n  \"mcpServers\": {\n    \"ax-syn\": {\n      \"serverUrl\": \"https://mcp.example.test/mcp\",\n      \"headers\": {\n        \"X-User-Token\": \"<\\uc5ec\\uae30\\uc5d0_\\ud1a0\\ud070>\"\n      }\n    }\n  }\n}"
+     }
+    ],
+    "tools": [
+     "rd_list_projects",
+     "rd_get_project",
+     "rd_context_pack",
+     "rd_rag_search",
+     "rd_list_artifacts",
+     "rd_read_artifact",
+     "commit_external_work"
+    ]
+   }
+  },
+  {
+   "path": "^/api/me/mcp/tokens$",
+   "method": "POST",
+   "body": {
+    "token_id": "tok-syn-3",
+    "label": "Codex CLI (ChatGPT Plus)",
+    "token_hint": "…e5f6",
+    "created_at": "2026-12-21T00:00:00+00:00",
+    "last_used_at": "",
+    "token": "syn-token-e5f6",
+    "url": "https://mcp.example.test/mcp",
+    "snippets": [
+     {
+      "client": "codex",
+      "label": "Codex CLI (ChatGPT Plus)",
+      "format": "toml",
+      "where": "~/.codex/config.toml",
+      "snippet": "[mcp_servers.ax_syn]\nurl = \"https://mcp.example.test/mcp\"\nhttp_headers = { \"X-User-Token\" = \"syn-token-e5f6\" }"
+     },
+     {
+      "client": "claude_code",
+      "label": "Claude Code",
+      "format": "shell",
+      "where": "PowerShell 또는 터미널에 붙여 넣고 실행",
+      "snippet": "claude mcp add --transport http --scope user ax-syn https://mcp.example.test/mcp --header \"X-User-Token: syn-token-e5f6\""
+     },
+     {
+      "client": "gemini_cli",
+      "label": "Gemini CLI (기업 계정)",
+      "format": "json",
+      "where": "~/.gemini/settings.json",
+      "snippet": "{\n  \"mcpServers\": {\n    \"ax-syn\": {\n      \"httpUrl\": \"https://mcp.example.test/mcp\",\n      \"headers\": {\n        \"X-User-Token\": \"syn-token-e5f6\"\n      },\n      \"timeout\": 60000\n    }\n  }\n}"
+     },
+     {
+      "client": "antigravity",
+      "label": "Antigravity (Google AI Pro)",
+      "format": "json",
+      "where": "Agent 패널 … → MCP Servers → Manage → View raw config (mcp_config.json)",
+      "snippet": "{\n  \"mcpServers\": {\n    \"ax-syn\": {\n      \"serverUrl\": \"https://mcp.example.test/mcp\",\n      \"headers\": {\n        \"X-User-Token\": \"syn-token-e5f6\"\n      }\n    }\n  }\n}"
+     }
+    ]
+   }
+  },
+  {
+   "path": "^/api/me/llm$",
+   "body": {
+    "email": "lead@example.test",
+    "display_name": "팀장 가",
+    "vault_ok": true,
+    "vault_source": "env",
+    "team_models": {},
+    "today_personal_usd": 0.42,
+    "team_fallback_limit_usd": 5,
+    "routing": "",
+    "providers": [
+     {
+      "id": "openai",
+      "label": "OpenAI (GPT)"
+     },
+     {
+      "id": "gemini",
+      "label": "Google Gemini"
+     },
+     {
+      "id": "openrouter",
+      "label": "OpenRouter"
+     }
+    ],
+    "credentials": [
+     {
+      "user_email": "lead@example.test",
+      "provider": "gemini",
+      "provider_label": "Google Gemini",
+      "masked_key": "…9f2c",
+      "preferred_model": "",
+      "is_active": true,
+      "last_test_ok": false,
+      "last_test_at": "2026-12-20T02:10:00+00:00",
+      "last_error": "키가 만료되었거나 권한이 없습니다(401).",
+      "updated_at": "2026-12-10T00:00:00+00:00"
+     },
+     {
+      "user_email": "lead@example.test",
+      "provider": "openai",
+      "provider_label": "OpenAI (GPT)",
+      "masked_key": "…71de",
+      "preferred_model": "gpt-5.5",
+      "is_active": true,
+      "last_test_ok": true,
+      "last_test_at": "2026-12-20T22:30:00+00:00",
+      "last_error": "",
+      "updated_at": "2026-12-12T00:00:00+00:00"
+     }
+    ]
+   }
+  },
+  {
+   "path": "^/api/me/ai-connection$",
+   "body": {
+    "email": "lead@example.test",
+    "server_engines": [
+     "codex",
+     "gemini"
+    ],
+    "preferred_engine": "",
+    "enabled": true,
+    "server_enabled": true,
+    "active_engine": "codex",
+    "active_label": "GPT",
+    "expired": [
+     "gemini"
+    ],
+    "profiles": [
+     {
+      "allowed": true,
+      "engine": "codex",
+      "label": "GPT (Codex)",
+      "short": "GPT",
+      "flow": "device_poll",
+      "installed": true,
+      "status": "connected",
+      "account_hint": "le…@example.test",
+      "last_verified_at": "2026-12-20T09:00:00+00:00",
+      "last_used_at": "2026-12-19T03:00:00+00:00",
+      "last_error": ""
+     },
+     {
+      "allowed": true,
+      "engine": "gemini",
+      "label": "Gemini",
+      "short": "Gemini",
+      "flow": "code_submit",
+      "installed": true,
+      "status": "expired",
+      "account_hint": "",
+      "last_verified_at": "2026-12-01T09:00:00+00:00",
+      "last_used_at": "",
+      "last_error": "로그인이 만료되었습니다."
+     }
+    ],
+    "legacy_worker": {
+     "online": false,
+     "engines": [],
+     "active_engine": "",
+     "connections": [],
+     "server_url": "wss://mcp.example.test/ws/worker"
+    },
+    "routing": [],
+    "team_fallback_limit_usd": 5
+   }
+  },
+  {
+   "path": "^/api/me/worker$",
+   "body": {
+    "email": "lead@example.test",
+    "online": false,
+    "enabled": true,
+    "server_enabled": true,
+    "engines": [],
+    "preferred_engine": "",
+    "active_engine": "",
+    "active_label": "",
+    "connections": [],
+    "server_url": "wss://mcp.example.test/ws/worker",
+    "public": true,
+    "engines_all": [],
+    "command": "python eztem_worker.py --server wss://mcp.example.test/ws/worker --token <개인토큰>",
+    "tokens": [
+     {
+      "token_id": "wk-syn-1",
+      "label": "eztem-worker 사무실",
+      "token_hint": "…77aa",
+      "created_at": "2026-12-02T01:00:00+00:00",
+      "last_used_at": ""
+     }
+    ],
+    "byok": [],
+    "team_fallback_limit_usd": 5,
+    "routing": []
+   }
+  }
+ ]
+}

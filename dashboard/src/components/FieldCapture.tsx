@@ -7,6 +7,7 @@ import { Square } from "lucide-react";
 import { IconCamera, IconVoice } from "./icons/AxIcons";
 import { api, type Bottleneck, type Project, projectLabel } from "../api/client";
 import MobileBottomSheet from "./MobileBottomSheet";
+import { SegChoice } from "./SegTabs";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 
@@ -229,10 +230,8 @@ export function VoiceMemo({ open, onClose, projects, toast, onDone, onBottleneck
           placeholder="예: 기구개발팀 도면 회신이 늦어서 2차 목업 조립이 다음 주 화요일로 밀릴 것 같아요" />
         {text.trim() && (
           <>
-            <div className="flex rounded-md border border-line p-0.5" role="group" aria-label="정리 방식">
-              <button className={`seg flex-1 ${kind === "bottleneck" ? "seg-on" : ""}`} onClick={() => { manual.current = true; setKind("bottleneck"); setPid(""); }}>병목 보고</button>
-              <button className={`seg flex-1 ${kind === "idea" ? "seg-on" : ""}`} onClick={() => { manual.current = true; setKind("idea"); setPid(""); }}>아이디어방 메모</button>
-            </div>
+            <SegChoice label="정리 방식" grow value={kind} onChange={(k) => { manual.current = true; setKind(k); setPid(""); }}
+              items={[{ id: "bottleneck", label: "병목 보고" }, { id: "idea", label: "아이디어방 메모" }]} />
             <ProjectSelect value={pid} onChange={setPid} projects={projects} ideasOnly={kind === "idea"} />
             <p className="text-xs text-fg-muted">{kind === "bottleneck"
               ? "사유 · 관련 부서 · 해소 예정일을 문장에서 찾아 병목 보고 양식에 채웁니다. 확인 후 등록하세요."

@@ -3,9 +3,13 @@
 //  - 대기열: 모든 내 기기가 꺼져 있으면 요청을 보관했다가 기기가 켜지면 처리한다(서버 메모리, 기본 30분).
 //  - 팀 엔진 수동 실행: 본인이 직접 누를 때만 30분 동안 팀 비용으로 돈다. 팀원별 하루 횟수 한도.
 //  - 본인 기기끼리만: 다른 사람의 기기 · 계정으로는 보내지 않는다(서버가 판정).
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { IconDevice, IconTeam } from "./icons/AxIcons";
+import { Fold } from "./motion";
+import { ProviderMark } from "./ProviderMark";
+import { RouteStop } from "./ConnectRoute";
+import { Dots, Word } from "./ui";
 import { api, fmtClock, AUTO_ROUTE, fmtAgo, type ConnectQueue, type ConnectStatus } from "../api/client";
 
 type Device = ConnectStatus["devices"][number];
@@ -21,9 +25,10 @@ export function nextDevice(data: ConnectStatus): Device | undefined {
     Number(logged(b)) - Number(logged(a)) || (b.last_used ?? 0) - (a.last_used ?? 0) || b.seen - a.seen)[0];
 }
 
-export function MyDevicesPanel({ data, mobile, busy, change, toast }: {
+export function MyDevicesPanel({ data, mobile, busy, change, toast, add, detail, foot }: {
   data: ConnectStatus; mobile: boolean; busy: boolean;
   change: (task: () => Promise<void>) => Promise<void>; toast: Toast;
+  /** PC 추가 안내(PC 화면에서만) */ add?: ReactNode; /** 한 기기를 펼친 자리 */ detail: (d: Device) => ReactNode; foot?: ReactNode;
 }) {
   const auto = data.route === AUTO_ROUTE;
   const next = nextDevice(data);
@@ -45,60 +50,60 @@ export function MyDevicesPanel({ data, mobile, busy, change, toast }: {
   const team = queue?.team;
   const teamOn = !!team?.active_until;
 
+  const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+
   return (
-    <div className="space-y-4 rounded-xl border border-line-strong bg-surface p-4">
-      <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1 basis-64">
-          <h3 className="text-lg font-semibold text-fg-strong">내 기기 연결 · {data.devices.length}대</h3>
-          <p className="mt-1 text-sm text-fg-muted">어디서 요청하든 켜져 있는 내 기기가 내 구독으로 처리합니다. 다른 팀원의 기기로는 보내지 않습니다.</p>
-        </div>
-        <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-semibold text-fg-strong max-sm:w-full">
-          <input type="checkbox" className="h-4 w-4" checked={auto} disabled={mobile || busy || data.devices.length === 0}
-            onChange={(e) => toggleAuto(e.target.checked)} />
+    <article className="panel" aria-labelledby="my-pcs">
+      <header className="route-head">
+        <h2 id="my-pcs" className="t-section">내 PC <span className="sec-n num">{data.devices.length}대</span></h2>
+        <label className="flex min-h-[2.4rem] cursor-pointer items-center gap-2 text-t4 font-semibold text-fg-strong max-md:min-h-[44px]">
+          <input type="checkbox" checked={auto} disabled={mobile || busy || data.devices.length === 0} onChange={(e) => toggleAuto(e.target.checked)} />
           켜진 내 기기 자동 배정
         </label>
+        {add && <button type="button" className="btn-ghost" aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? "설치 안내 접기" : "PC 추가"}</button>}
+        <p className="route-now">어디서 요청하든 켜져 있는 내 기기가 내 구독으로 처리합니다.</p>
+      </header>
+      {add && <Fold open={adding}><div className="route-setup"><div className="min-w-0 flex-1">{add}</div></div></Fold>}
+
+      <div className="trail route" data-flat>
+        <section><ul aria-label="내 기기" aria-live="polite">
+          {data.devices.map((d) => {
+            const current = d.version === data.version;
+            const takes = auto ? next?.id === d.id : data.route === d.id;
+            const shown = open[d.id] ?? !!d.job; // 이 PC에 보낸 요청이 있으면 열어 둔다
+            return (
+              <RouteStop key={d.id} id={`pc-${d.id}`} lead={takes} mark={<IconDevice className="h-[22px] w-[22px]" />} name={d.hostname}
+                rank={takes ? (auto ? "다음 요청을 맡을 기기" : "지금 쓰는 기기") : undefined}
+                sub={<Dots items={[`Connect v${d.version}`, `확인 ${fmtAgo(new Date(d.seen * 1000).toISOString())}`, `마지막 작업 ${d.last_used ? fmtAgo(new Date(d.last_used * 1000).toISOString()) : "없음"}`]} />}
+                state={!current ? "warn" : d.online ? "done" : "off"} word={!current ? "업데이트 필요" : d.online ? "켜짐" : "꺼짐"}
+                meters={<ul className="route-subs" aria-label="이 PC에 로그인된 구독">{PROVIDERS.map((p) => (
+                  <li key={p.id} data-on={d.logins?.[p.id] || undefined}><ProviderMark provider={p.id} size={16} />{p.label}<span className={d.logins?.[p.id] ? "sr-only" : undefined}>{d.logins?.[p.id] ? "로그인됨" : "로그인 전"}</span></li>))}</ul>}
+                toggle={{ text: "설정", open: shown, onToggle: () => setOpen({ ...open, [d.id]: !shown }) }}>{detail(d)}</RouteStop>
+            );
+          })}
+        </ul></section>
       </div>
+      {auto && !next && <p className="border-t border-line px-5 py-3 text-t4 text-warn max-md:px-4">지금 켜진 내 기기가 없습니다. 새 요청은 보관했다가 기기가 켜지면 처리합니다(최대 {Math.round((queue?.wait_s ?? 1800) / 60)}분).</p>}
 
-      <ul className="grid gap-2 sm:grid-cols-2" aria-label="내 기기">
-        {data.devices.map((d) => {
-          const current = d.version === data.version;
-          const takes = auto ? next?.id === d.id : data.route === d.id;
-          return (
-            <li key={d.id} className={`rounded-lg border px-3 py-2.5 text-sm ${takes ? "border-accent-line/60" : "border-line"}`}>
-              <div className="flex items-center gap-2">
-                <IconDevice className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden />
-                <span className="min-w-0 flex-1 truncate font-semibold text-fg-strong" title={d.hostname}>{d.hostname}</span>
-                <span className={`text-xs ${d.online ? "text-ok" : "text-fg-muted"}`}>{d.online ? "켜짐" : "꺼짐"}</span>
-              </div>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted">
-                {PROVIDERS.map((p) => <span key={p.id} className={d.logins?.[p.id] ? "font-semibold text-fg-strong" : "text-fg-muted"}>
-                  {p.label} {d.logins?.[p.id] ? "로그인됨" : "미로그인"}</span>)}
-                <span>마지막 작업 {d.last_used ? fmtAgo(new Date(d.last_used * 1000).toISOString()) : "없음"}</span>
-                {!current && <span className="text-warn">Connect 업데이트 필요</span>}
-              </div>
-              {takes && <p className="mt-1.5 text-xs font-semibold text-accent">{auto ? "다음 요청을 맡을 기기" : "지금 쓰는 기기"}</p>}
-            </li>
-          );
-        })}
-      </ul>
-      {auto && !next && <p className="text-sm text-warn">지금 켜진 내 기기가 없습니다. 새 요청은 보관했다가 기기가 켜지면 처리합니다(최대 {Math.round((queue?.wait_s ?? 1800) / 60)}분).</p>}
-
-      {(queue?.items.length || teamOn) ? <div className="space-y-2 border-t border-line pt-3" aria-live="polite">
-        {queue!.items.map((w) => <div key={w.id} className="flex flex-wrap items-center gap-2 text-sm">
-          <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none text-warn" aria-hidden />
-          <span className="min-w-0 flex-1 text-warn max-sm:basis-[calc(100%-1.5rem)]">켜진 내 기기를 기다리는 요청 · {Math.max(1, Math.round(w.waited_s / 60))}분째</span>
+      {(queue?.items.length || teamOn) ? <div className="space-y-2 border-t border-line px-5 py-3 max-md:px-4" aria-live="polite">
+        {queue!.items.map((w) => <div key={w.id} className="flex flex-wrap items-center gap-2 text-t4">
+          <Word tone="run" shape="run" className="min-w-0 flex-1 max-sm:basis-full">켜진 내 기기를 기다리는 요청 · {Math.max(1, Math.round(w.waited_s / 60))}분째</Word>
           {w.team_ok && <button className="btn-ghost touch" disabled={!!acting || !team || (!teamOn && team.left <= 0)}
             onClick={() => window.confirm(`이 요청과 앞으로 30분 동안의 내 에이전트 작업을 팀 엔진(팀 비용)으로 실행할까요? 오늘 ${team?.left ?? 0}회 남았습니다.`)
               && act("team:" + w.id, () => api.teamEngine(w.id), "팀 엔진으로 실행합니다.")}>
             {acting === "team:" + w.id ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <IconTeam className="h-4 w-4" aria-hidden />}팀 엔진으로 실행</button>}
           <button className="btn-ghost touch" disabled={!!acting} onClick={() => act("cancel:" + w.id, () => api.cancelQueued(w.id), "요청을 취소했습니다.")}>취소</button>
         </div>)}
-        {teamOn && <div className="flex flex-wrap items-center gap-2 text-sm">
+        {teamOn && <div className="flex flex-wrap items-center gap-2 text-t4">
           <span className="min-w-0 flex-1 text-fg">팀 엔진으로 실행 중 · {fmtClock(team!.active_until * 1000)}까지 · 오늘 {team!.used}/{team!.limit}회</span>
           <button className="btn-ghost touch" disabled={!!acting} onClick={() => act("off", () => api.teamEngineOff(), "다시 내 기기로 처리합니다.")}>내 기기로 되돌리기</button>
         </div>}
       </div> : null}
-      {team && <p className="text-xs text-fg-muted">‘팀 엔진으로 실행’은 기기를 기다리는 에이전트 작업에서 직접 누를 때만 팀 비용으로 돕니다. 오늘 {team.left}/{team.limit}회 남음. 아이디어방 · Slack 개인 작업은 내 기기로만 처리합니다.</p>}
-    </div>
+      <footer className="route-foot">
+        <p className="part-note">다른 팀원의 기기로는 보내지 않습니다. {team && <>‘팀 엔진으로 실행’은 기기를 기다리는 에이전트 작업에서 직접 누를 때만 팀 비용으로 돕니다. 오늘 {team.left}/{team.limit}회 남음. </>}아이디어방 · Slack 개인 작업은 내 기기로만 처리합니다.</p>
+        {foot}
+      </footer>
+    </article>
   );
 }
