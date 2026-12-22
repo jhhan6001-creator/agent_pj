@@ -270,6 +270,46 @@ export interface RevisionChange {
   before_pos?: RevisionPos | null; after_pos?: RevisionPos | null;
   before_evidence?: RevisionEvidence | null; after_evidence?: RevisionEvidence | null;
 }
+// Platform 4.22.0: 설계함 · 평면 정합 · 공유 보기
+export type DesignPrim = { t: "l"; a: [number, number]; b: [number, number] } | { t: "a"; c: [number, number]; r: number; a: [number, number]; b: [number, number]; sweep: number };
+export interface DesignFile {
+  id: string; project_id: string; kind: "pcb" | "mech"; kind_label: string; board: string; revision: string; original_name: string;
+  sha256: string; size: number; format: string; format_label: string; units: string; units_code: number | null; units_source: string;
+  units_set_by: string; parent_id: string; uploaded_by: string; uploaded_at: string; duplicate?: boolean;
+  summary: { units_known?: boolean; header_units?: string; size_mm?: [number, number] | null; size_if?: { mm: [number, number]; inch: [number, number] };
+    closed_loops?: number; circles?: number; open_chains?: number; skipped?: Record<string, number>; layers?: string[];
+    solids?: number; products?: string[]; check?: string; originating_system?: string };
+}
+export type DesignStatus = "pass" | "fail" | "undetermined" | "na";
+export interface DesignItem {
+  id: string; no: number; kind: "source" | "alignment" | "hole" | "outline"; title: string; status: DesignStatus; status_label: string; detail: string;
+  at?: [number, number] | null; to?: [number, number] | null; value_mm?: number; limit_mm?: number | null; dx_mm?: number; dy_mm?: number;
+  shortfall_mm?: number; worst_mm?: number; margin_mm?: number; nominal_mm?: number;
+}
+export interface DesignAlignCandidate { index: number; rotation_deg: number; tx_mm: number; ty_mm: number; mirror: boolean; matched: number; reference: number; residual_mm: number | null }
+export interface DesignResult {
+  verdict: DesignStatus; verdict_label: string; summary: string; counts: Record<string, number>; items: DesignItem[]; reused?: boolean;
+  alignment: null | { status: string; how?: string; note?: string; reason?: string; rotation_deg?: number; tx_mm?: number; ty_mm?: number;
+    mirror?: boolean; residual_mm?: number | null; reference_holes?: number; candidates: DesignAlignCandidate[] };
+  rules: DesignRules; geometry: { housing?: { loops: DesignPrim[][]; circles: { c: [number, number]; r: number }[] };
+    pcb?: { outline: DesignPrim[]; loops: DesignPrim[][]; holes: { c: [number, number]; r: number }[] } };
+  inputs?: { pcb: { id: string; revision: string; sha256: string; units: string; original_name: string };
+    mech: { id: string; revision: string; sha256: string; units: string; original_name: string }; rules_set_by: string; alignment_by: string };
+}
+export interface DesignRules { min_edge_clearance_mm: number | null; hole_offset_max_mm: number | null; assembly_tol_mm: number | null;
+  housing_tol_mm: number | null; align_residual_max_mm: number; source: string }
+export interface DesignPairBrief { id: string; pcb_id: string; mech_id: string; created_at: string; verdict: DesignStatus | ""; verdict_label: string; summary: string }
+export interface DesignComment { id: string; item_id: string; x: number | null; y: number | null; body: string; author: string; author_name: string;
+  pcb_sha: string; mech_sha: string; created_at: string }
+export interface DesignMove { hole: number | null; change: "moved" | "added" | "removed"; dx_mm?: number; dy_mm?: number; distance_mm?: number; at: [number, number] }
+export interface DesignPairDetail {
+  pair: DesignPairBrief; result: DesignResult; comments: DesignComment[];
+  reviews: { reviewer: string; pcb_sha: string; mech_sha: string; verdict: string; reviewed_at: string }[];
+  pcb_diff: null | { base: string; comparable: boolean; moves: DesignMove[] }; mech_diff: null | { base: string; comparable: boolean; moves: DesignMove[] };
+}
+export interface DesignBoxData { files: DesignFile[]; pairs: DesignPairBrief[]; kinds: Record<string, string>;
+  rules: Record<string, { board: string; rules: DesignRules; set_by: string; set_at: string }> }
+export interface DesignViewState { center?: [number, number]; zoom?: number; item_id?: string }
 export interface RevisionMeta { artifact_id: string; version: number; status: string; author: string; created_at: string; headline: string }
 export interface RevisionDiff {
   current: RevisionMeta; base: RevisionMeta | null; bases: RevisionMeta[]; changes: RevisionChange[]; read_keys: string[];
@@ -1184,6 +1224,44 @@ export const api = {
   rerun: (projectId: string, runId: string, taskId: string) =>
     req("POST", `/api/projects/${enc(projectId)}/runs/${enc(runId)}/tasks/${enc(taskId)}/rerun`),
   specDiff: (projectId: string) => req<SpecDiff>("GET", `/api/projects/${enc(projectId)}/spec-diff`),
+  // 4.22.0: 설계함
+  designBox: (projectId: string) => req<DesignBoxData>("GET", `/api/projects/${enc(projectId)}/design-box`),
+  uploadDesignFile: async (projectId: string, file: File, kind: string, board: string, revision: string) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("kind", kind);
+    fd.append("board", board);
+    fd.append("revision", revision);
+    const headers: Record<string, string> = {};
+    if (devRole()) headers["X-Dev-Role"] = devRole();
+    const res = await fetch(`${API_BASE_URL}/api/projects/${enc(projectId)}/design-box/files`, { method: "POST", credentials: "same-origin", headers, body: fd });
+    if (!res.ok) {
+      const raw = await res.text();
+      let msg = raw;
+      try { msg = JSON.parse(raw).detail || raw; } catch { /* 글 그대로 */ }
+      throw new Error(res.status === 413 ? "파일이 너무 큽니다 (25MB 이하)." : msg || `올리기 실패 (${res.status})`);
+    }
+    return res.json() as Promise<{ file: DesignFile; pair: DesignPairDetail | null }>;
+  },
+  designRawUrl: (projectId: string, fileId: string) => `${API_BASE_URL}/api/projects/${enc(projectId)}/design-box/files/${enc(fileId)}/raw`,
+  setDesignUnits: (projectId: string, fileId: string, units: string) =>
+    req<{ file: DesignFile }>("PUT", `/api/projects/${enc(projectId)}/design-box/files/${enc(fileId)}/units`, { units }),
+  setDesignRules: (projectId: string, board: string, rules: Partial<DesignRules>) =>
+    req<{ board: string; rules: DesignRules; set_by: string; set_at: string }>("PUT", `/api/projects/${enc(projectId)}/design-box/rules`, { board, ...rules }),
+  designPair: (projectId: string, pairId: string) => req<DesignPairDetail>("GET", `/api/projects/${enc(projectId)}/design-box/pairs/${enc(pairId)}`),
+  makeDesignPair: (projectId: string, pcbId: string, mechId: string) =>
+    req<DesignPairDetail>("POST", `/api/projects/${enc(projectId)}/design-box/pairs`, { pcb_id: pcbId, mech_id: mechId }),
+  setDesignAlignment: (projectId: string, pairId: string, choice: DesignAlignCandidate | null) =>
+    req<DesignPairDetail>("PUT", `/api/projects/${enc(projectId)}/design-box/pairs/${enc(pairId)}/alignment`, { choice }),
+  addDesignComment: (projectId: string, pairId: string, body: { body: string; x?: number; y?: number; item_id?: string; request_id: string }) =>
+    req<{ comments: DesignComment[] }>("POST", `/api/projects/${enc(projectId)}/design-box/pairs/${enc(pairId)}/comments`, body),
+  reviewDesignPair: (projectId: string, pairId: string, pcbSha: string, mechSha: string, verdict: "checked" | "needs_change") =>
+    req<{ reviews: DesignPairDetail["reviews"] }>("POST", `/api/projects/${enc(projectId)}/design-box/pairs/${enc(pairId)}/review`,
+      { pcb_sha: pcbSha, mech_sha: mechSha, verdict }),
+  shareDesignView: (projectId: string, pairId: string, state: DesignViewState) =>
+    req<{ token: string; path: string }>("POST", `/api/projects/${enc(projectId)}/design-box/views`, { pair_id: pairId, state }),
+  designView: (token: string) =>
+    req<{ project_id: string; pair_id: string; file_id: string; state: DesignViewState; created_by: string; created_at: string }>("GET", `/api/design-box/views/${enc(token)}`),
   revisionDiff: (projectId: string, artifactId: string, base = "") =>
     req<RevisionDiff>("GET", `/api/projects/${enc(projectId)}/artifacts/${enc(artifactId)}/changes?base=${enc(base)}`),
   markRevisionRead: (projectId: string, artifactId: string, base: string, key: string, read: boolean) =>

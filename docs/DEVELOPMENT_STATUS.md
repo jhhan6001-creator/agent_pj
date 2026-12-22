@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.22.0 · 설계함과 PCB · 하우징 평면 정합 · Claude Code · 189e33c 기반 · claude/design-box-planar-fit
+
+[개발 자동화 계획안](PLAN_AX_ENGINEERING_AUTOMATION_2026-12-22.md) 10.1의 2~3주차 범위(설계함 · 판본 고정 링크 · 위치 의견 · 평면 외곽과 홀 검사) · [ADR 045](adr/045-design-box-planar-fit.md). 계획안 작성 기준(4c32c17 · 4.18.0) 이후 main 이 4.21.0 으로 올라가 있어 189e33c 에서 시작했다. 새 모듈 `core/dxf2d.py` · `core/board_fit.py` · `core/design_box.py`, 화면 `components/DesignBox.tsx`(과제 화면 「설계함」 탭), 새 표 6개. Engine · Connect 는 그대로다.
+
+자동: 전체 pytest 1,039건 통과 · 15건 건너뜀(기준 커밋 1,012건 통과 · 15건 건너뜀), 새 시험 27건(합성 DXF · STEP). 인수 시험 대응: A08(inch 머리 단위 · 반전 보드 · 대칭 홀 방향 질문 · 열린 윤곽 미판정), A12(0.40 − 0.15 − 0.10 = 0.15 → 0.05 mm 부족, 명목 관통 구분), A13(동시 의견 보존 · 재전송 중복 없음 · 이전 판본 확인으로 새 조합 확인 차단), A14(공유 열쇠를 열 때 과제 권한 재확인 · 원본 내려받기 별도 권한). `npm run build`(tsc 포함) 통과 · dist 갱신, `design-lint --strict` 0건, `lint:impeccable -- --strict` 기준 커밋과 같은 결과.
+
+미검증: 실제 브라우저 화면(작업 환경에 Chromium 없음, 캡처 · axe 미실행), 실제 CAD(SolidWorks · Altium · KiCad)가 내보낸 DXF 와 STEP, 블록 참조를 쓰는 도면, 실제 두 계정의 동시 사용, 운영 서버. 3D 간섭 · 단면 · 높이 검사, Gerber · 드릴 · KiCad PCB 직접 읽기, 펌웨어 검증 빌드 한 묶음(3장), 회로 모듈 부품 추천(4장)은 다음 단계다. 다음 행동: 팀장이 「설계함」 탭을 확인하고 병합을 결정한 뒤, 대표 보드의 외곽 DXF 한 쌍과 J2 위치 변경본으로 수동 결과와 대조한다.
+
 ## Platform 4.20.0 · Engine 4.10.0 · Connect 0.12.3 · 변경점 검토와 협업 상태 · Claude Code · 30564f9 기반 · claude/project-thread-10pw3e
 
 [계획안](PLAN_AX_UI_BENCHMARK_2026-12-22.md) 5장 「다음 적용 순서」 1~4단계 · [ADR 044](adr/044-readonly-revision-review-and-collab-integrity.md). 단계마다 커밋을 나눴다. 새 모듈은 `core/text_integrity.py` · `core/run_recovery.py` · `core/revision_review.py`, 새 표는 `collab_responses` · `revision_reads`다. 계획안이 가리키는 시안 2종과 코어 엔진 수정안은 저장소에 없어 첨부 문서만 보고 구현했다.
