@@ -326,6 +326,22 @@ export interface FwRun { id: string; board: string; source_id: string; status: "
       ram_delta_bytes?: number | null; memory_fits?: boolean; log_tail?: string; files?: Record<string, { name: string; sha256: string; bytes: number }> };
     bench: { status: string }; bundle?: { name: string; entries: string[] }; error?: string } }
 export interface FwHome { boards: FwBoard[]; sources: FwSource[]; runs: FwRun[]; parts: string[]; functions: string[]; tools: Record<string, string> }
+// Platform 4.24.0: 회로 모듈 부품 추천
+export interface PartPick { mpn: string; manufacturer: string; approval: string; approval_label: string; status: "fit" | "excluded" | "need_data";
+  reasons: string[]; checks: { name: string; status: string; detail: string }[]; loss_W: number | null; footprint: string; height_mm: number | null;
+  supply: { price_krw: number | null; price_qty: number | null; stock: number | null; lead_weeks: number | null; checked_at: string };
+  evidence: { datasheet: string; page: number | null } }
+export interface PartRole { recommended: PartPick | null; alternatives: PartPick[]; excluded: PartPick[]; need_data: PartPick[]; empty: boolean;
+  detail: string; need?: Record<string, any> | null; current?: PartPick | null; impact?: { replaceable: boolean | null; work: string[]; detail: string };
+  loss_delta_W?: number }
+export interface PartRecommendation {
+  topology: { kind: string; label: string; reason: string; rows: { item: string; value: string }[] };
+  ratings: { notes: string[]; inductor?: { formula: string }; sense_resistor?: { formula: string } };
+  driver: string; vref_source: string; roles: Record<"driver_ic" | "inductor" | "sense_resistor", PartRole>;
+  library: { rows: number; approved: number; note: string }; caveats: string[]; requirement: Record<string, any>;
+}
+export interface PartLibrarySummary { count: number; by_category: Record<string, number>; approved: number; uploaded_by: string; uploaded_at: string;
+  source_name: string; categories: Record<string, string>; skipped?: string[] }
 export interface RevisionMeta { artifact_id: string; version: number; status: string; author: string; created_at: string; headline: string }
 export interface RevisionDiff {
   current: RevisionMeta; base: RevisionMeta | null; bases: RevisionMeta[]; changes: RevisionChange[]; read_keys: string[];
@@ -1240,6 +1256,24 @@ export const api = {
   rerun: (projectId: string, runId: string, taskId: string) =>
     req("POST", `/api/projects/${enc(projectId)}/runs/${enc(runId)}/tasks/${enc(taskId)}/rerun`),
   specDiff: (projectId: string) => req<SpecDiff>("GET", `/api/projects/${enc(projectId)}/spec-diff`),
+  // 4.24.0: 부품 추천
+  partLibrary: () => req<PartLibrarySummary>("GET", "/api/parts/library"),
+  uploadPartLibrary: async (file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    const headers: Record<string, string> = {};
+    if (devRole()) headers["X-Dev-Role"] = devRole();
+    const res = await fetch(`${API_BASE_URL}/api/parts/library`, { method: "POST", credentials: "same-origin", headers, body: fd });
+    if (!res.ok) {
+      const raw = await res.text();
+      let msg = raw;
+      try { msg = JSON.parse(raw).detail || raw; } catch { /* 글 그대로 */ }
+      throw new Error(msg || `올리기 실패 (${res.status})`);
+    }
+    return res.json() as Promise<PartLibrarySummary>;
+  },
+  recommendParts: (projectId: string, body: Record<string, any>) =>
+    req<PartRecommendation>("POST", `/api/projects/${enc(projectId)}/parts/recommend`, body),
   // 4.23.0: 펌웨어 검증 빌드
   fwHome: (projectId: string) => req<FwHome>("GET", `/api/projects/${enc(projectId)}/fw`),
   setFwBoard: (projectId: string, body: { board: string; mcu_part: string; bindings: FwBinding[]; pc_tests_allowed?: boolean }) =>

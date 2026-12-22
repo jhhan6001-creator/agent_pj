@@ -1,4 +1,4 @@
-import{r as Ot,j as pt}from"./index-zbmcvK5i.js";/**
+import{r as Ot,j as pt}from"./index-C_crXbLU.js";/**
  * @license
  * Copyright 2010-2025 Three.js Authors
  * SPDX-License-Identifier: MIT
