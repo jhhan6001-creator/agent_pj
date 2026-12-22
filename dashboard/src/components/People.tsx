@@ -5,7 +5,6 @@ import { api, type MadeBy, type Person } from "../api/client";
 import { useAccount } from "../hooks/useAccount";
 import { initials, roleName } from "../lib/people";
 import { useTeamNow } from "../lib/teamNow";
-import { EngineGlyph } from "./AiSignals";
 
 const rem = (px: number) => `${px / 15}rem`; // 글자 크기 「크게」 에서 함께 커진다
 
@@ -41,13 +40,11 @@ export function AvatarStack({ people, size = 24, max = 4 }: { people: { email: s
   );
 }
 
-/** AI 가 한 일의 표시: 사람과 헷갈리지 않게 둥근 네모 + 코어 엔진 그림 */
+/** AI 가 한 일의 표시: 사람과 헷갈리지 않게 둥근 네모 */
 export function AiAvatar({ size = 32, className = "" }: { size?: number; className?: string }) {
   return (
     <span aria-hidden="true" style={{ width: rem(size), height: rem(size) }}
-      className={`inline-grid shrink-0 place-items-center rounded-lg border border-line-strong bg-surface ${className}`}>
-      <EngineGlyph size={Math.round(size * 0.62)} active={false} />
-    </span>
+      className={`inline-grid shrink-0 select-none place-items-center rounded-md border border-line-strong bg-surface text-aux font-semibold leading-none text-accent-strong ${className}`}>AI</span>
   );
 }
 
@@ -80,7 +77,7 @@ export function MadeByTag({ by, className = "" }: { by?: MadeBy | null; classNam
 export const personName = (people: Record<string, string> | undefined, email?: string) =>
   !email ? "" : people?.[email.toLowerCase()] || email.split("@")[0];
 
-/** 담당자 고르기 (활성 팀원). 한 번 불러와 페이지 안에서 다시 쓴다. */
+/** 담당자 고르기 (활성 팀원). 이름이 같은 사람이 있을 때만 이메일을 붙인다. 한 번 불러와 페이지 안에서 다시 쓴다. */
 let peopleCache: Promise<Person[]> | null = null;
 export function useTeamPeople(enabled: boolean) {
   const [people, setPeople] = useState<Person[]>([]);
@@ -98,7 +95,8 @@ export function OwnerSelect({ value, onChange, people, label = "담당자", clas
     <select className={`input ${className}`} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">담당자 없음</option>
       {value && !people.some((p) => p.email === value) && <option value={value}>{value.split("@")[0]}</option>}
-      {people.map((p) => <option key={p.email} value={p.email}>{p.name} · {p.email}</option>)}
+      {people.map((p) => <option key={p.email} value={p.email}>
+        {p.name}{people.filter((o) => o.name === p.name).length > 1 ? ` · ${p.email}` : ""}</option>)}
     </select>
   );
 }

@@ -154,12 +154,13 @@ PROJECT = Entity("project", "과제 정보", "info", "projects", (
     Field("lifecycle_stage", "단계", "choice", {"IDEA": "아이디어방", "INCUBATING": "아이디어방", "ACTIVE": "정식 과제",
                                                "ARCHIVED": "보관"}, first="IDEA"),
     Field("track_type", "트랙", "choice", {k: t.name for k, t in TRACKS.items()}, first=DEFAULT_TRACK),
-    Field("charter.core_hypothesis", "핵심 가설", "long"), Field(_KPIS, "성공 기준", "long"),
+    Field("charter.core_hypothesis", "핵심 가설", "long"), Field(_KPIS, "성공 KPI", "long"),
     Field("charter.proto_budget_krw", "시제품 예산", read=lambda v: f"{int(v):,}원" if v else ""),
-    Field("charter.target_demo_weeks", "목표 시연", read=lambda v: f"{v}주" if v else ""),
-    Field("charter.regulatory_boundary", "규제 범위", first=PoCCharter().regulatory_boundary),
+    Field("charter.target_demo_weeks", "시연 목표", read=lambda v: f"{v}주" if v else ""),
+    Field("charter.regulatory_boundary", "규제 경계", first=PoCCharter().regulatory_boundary),
     *(Field(f"brief.{k}", f"개요 · {label}", "long") for k, label in BRIEF_FIELDS if k != "title")),
     pk="project_id", title="", view=_flat_project)
+CHARTER_LABELS = {f.key.partition(".")[2]: f.label for f in PROJECT.fields if f.key.startswith("charter.")}
 
 ARTIFACT_TYPE_LABELS = {"research": "리서치", "business": "사업성", "prd": "기획 (PRD)", "hw": "회로", "fw": "펌웨어",
                         "me": "기구", "wbs": "일정 (WBS)", "ppt": "PPT", "detail": "세부 자료"}

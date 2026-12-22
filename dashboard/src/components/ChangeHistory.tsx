@@ -15,7 +15,7 @@ import { SheetDialog, useSheet } from "./SheetDialog";
 import { Empty } from "./ui";
 
 const FEW = 3;          // 처음에 보이는 바뀐 항목 수
-const LONG_TEXT = 220;  // 이보다 긴 글은 바뀐 곳만 먼저 보인다
+const isLong = (text: string) => text.length > 220 || text.split("\n").length > 5; // 긴 글은 몇 줄만 먼저 보인다
 const VIA_TEXT: Record<string, string> = { mobile: "휴대폰에서", slack: "Slack에서", mcp: "외부 AI 도구에서", pc: "내 PC 연결에서", cli: "서버 PC 명령창에서" };
 
 /** 조건에 맞는 이력. 다시 불러와도 펼친 아래쪽은 그대로 두고 새 줄만 위에 얹는다 (한 번 적힌 줄은 바뀌지 않는다) */
@@ -52,7 +52,7 @@ const shown = (kind: FieldChange["kind"], v: string) => (kind === "date" ? dayTe
 
 /** 긴 글: 지운 말은 줄을 긋고 새로 쓴 말은 옅은 바탕을 깐다. 새로 쓰거나 지운 글은 표시 없이 통째로 보인다 */
 function LongText({ c, full }: { c: FieldChange; full: boolean }) {
-  const box = `block whitespace-pre-wrap break-words ${full ? "" : "line-clamp-4"}`;
+  const box = full ? "block whitespace-pre-wrap break-words" : "line-clamp-4 break-words";
   if (!c.pieces) return c.after ? <span className={box}>{c.after}</span> : <del className={`${box} text-fg-muted decoration-line-control`}>{c.before}</del>;
   return (
     <span className={box}>
@@ -79,7 +79,8 @@ function Change({ c, row, full }: { c: FieldChange; row: ChangeRow; full: boolea
         {c.kind === "image" ? <span className="flex items-center">{row.action === "update" && <><Picture id={row.project_id} sha={c.before} />{arrow}</>}<Picture id={row.project_id} sha={row.action === "delete" ? c.before : c.after} /></span>
           : c.kind === "long" ? <LongText c={c} full={full} />
             : row.action !== "update" ? <span className="break-words">{after || before}</span>
-              : <span className="break-words"><del className="text-fg-muted decoration-line-control">{before || "없음"}</del>{arrow}<span className="font-medium text-fg-strong">{after || "비움"}</span></span>}
+              : <span className="break-words">{before ? <del className="text-fg-muted decoration-line-control">{before}</del> : <span className="text-fg-muted">없음</span>}
+                {arrow}<span className="font-medium text-fg-strong">{after || "없음"}</span></span>}
       </dd>
     </div>
   );
@@ -92,9 +93,9 @@ function Row({ row: listed, withProject, onOpen }: { row: ChangeRow; withProject
   const [whole, setWhole] = useState<ChangeRow | null>(null);
   const row = open && whole ? whole : listed;
   const { actor } = row;
-  const size = (c: FieldChange) => (c.pieces ? c.pieces.reduce((n, [, text]) => n + text.length, 0) : c.before.length + c.after.length);
-  const long = row.changes.some((c) => c.kind === "long" && size(c) > LONG_TEXT) || row.summary.length > LONG_TEXT;
-  const expandable = listed.cut || long || row.changes.length > FEW;
+  const text = (c: FieldChange) => (c.pieces ? c.pieces.map(([, t]) => t).join("") : c.before + c.after);
+  const expandable = listed.cut || row.changes.length > FEW || isLong(row.summary) || row.changes.some((c) => c.kind === "long" && isLong(text(c)));
+  const full = open || !expandable;
   const toggle = () => {
     setOpen(!open);
     if (!open && listed.cut && !whole) api.change(listed.id).then(setWhole).catch(() => undefined);
@@ -111,9 +112,9 @@ function Row({ row: listed, withProject, onOpen }: { row: ChangeRow; withProject
         </p>
         <time dateTime={row.at} title={whenText(row.at)} className="num shrink-0 text-aux text-fg-muted">{clockOf(row.at)}</time>
       </div>
-      {row.summary && <p className={`mt-1 whitespace-pre-wrap break-words text-t4 text-fg-secondary ${open ? "" : "line-clamp-3"}`}>“{row.summary}”</p>}
+      {row.summary && <p className={`mt-1 break-words text-t4 text-fg-secondary ${full ? "whitespace-pre-wrap" : "line-clamp-3"}`}>“{row.summary}”</p>}
       {row.changes.length > 0 && (
-        <dl className="mt-1 space-y-1 text-t4">{(open ? row.changes : row.changes.slice(0, FEW)).map((c, i) => <Change key={i} c={c} row={row} full={open} />)}</dl>
+        <dl className="mt-1 space-y-1 text-t4">{(open ? row.changes : row.changes.slice(0, FEW)).map((c, i) => <Change key={i} c={c} row={row} full={full} />)}</dl>
       )}
       {(expandable || where || known) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-aux text-fg-muted">
@@ -169,8 +170,8 @@ export function ChangeFilters({ page, actor, area, onActor, onArea, children }: 
   const chip = (on: boolean) => `inline-flex min-h-[2.2rem] shrink-0 items-center gap-1.5 rounded-full border py-0.5 pl-1.5 pr-3 text-t4 max-md:min-h-[44px] ${
     on ? "border-accent-line bg-accent-soft font-semibold text-accent-strong" : "border-line bg-surface text-fg-secondary hover:bg-surface-hover"}`;
   return (
-    <div className="space-y-2.5">
-      <div role="group" aria-label="사람으로 거르기" className="flex gap-1.5 overflow-x-auto pb-0.5">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+      <div role="group" aria-label="사람으로 거르기" className="flex max-w-full gap-1.5 overflow-x-auto pb-0.5">
         <button type="button" aria-pressed={!actor} className={`${chip(!actor)} pl-3`} onClick={() => onActor("")}>모든 사람</button>
         {people.map((p) => {
           const value = p.email === me?.email ? "me" : p.email;
@@ -182,8 +183,8 @@ export function ChangeFilters({ page, actor, area, onActor, onArea, children }: 
         })}
         <button type="button" aria-pressed={actor === "ai"} className={chip(actor === "ai")} onClick={() => onActor("ai")}><AiAvatar size={24} />AI가 바꾼 것</button>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <select className="input h-9 w-44 py-0 text-sm" aria-label="종류로 거르기" value={area} onChange={(e) => onArea(e.target.value)}>
+      <div className="flex gap-2 max-md:w-full">
+        <select className="input h-9 w-44 min-w-0 py-0 text-sm max-md:h-11 max-md:flex-1" aria-label="종류로 거르기" value={area} onChange={(e) => onArea(e.target.value)}>
           <option value="">모든 종류</option>
           {Object.entries(page?.areas ?? {}).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
         </select>
@@ -284,7 +285,7 @@ export function HistoryButton({ entity, id, title, className = "btn-ghost", icon
 export function ProjectSelect({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   const { projects } = useProjects();
   return (
-    <select className="input h-9 w-64 max-w-full py-0 text-sm" aria-label="과제로 거르기" value={value} onChange={(e) => onChange(e.target.value)}>
+    <select className="input h-9 w-64 min-w-0 py-0 text-sm max-md:h-11 max-md:flex-1" aria-label="과제로 거르기" value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">모든 과제</option>
       {projects.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
     </select>

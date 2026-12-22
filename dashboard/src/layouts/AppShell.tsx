@@ -2,7 +2,7 @@ import SeoulClock from "../components/SeoulClock";
 // v0.91: 768px 미만이면 MobileAppShell(슬림 상단 헤더 + 하단 4탭 바 + 과제 전환 시트 + 빠른 입력 FAB)로 자동 분기
 // v0.85 좌측 사이드바(16rem) — "이지템 선행연구팀 AX" · 1px 헤어라인 분할 · 현황 홈/내 AI 연결은 전체 폭(bleed)
 // 4.19.0 메뉴 순서: 업무(현황 홈 … 지식·기준 관리) → 참여 과제(정식 과제 · 아이디어방) → 개인 설정(내 AI 연결 · 내 설정)
-// 4.28.0 내 계정과 접속 중인 사람은 로고 바로 아래(AccountCard). 하단: 내 AI 워커 상태 · 글자 크기 [기본 | 크게]
+// 4.28.0 내 계정과 접속 중인 사람은 로고 바로 아래(AccountCard). 하단: 내 AI 연결 상태 · 글자 크기와 시계 · 버전
 import { useEffect, useState, type ReactNode } from "react";
 import { CalendarDays, Database, History, Home, Lock, Plug, Zap, Settings } from "lucide-react";
 import { BrandNameplate, OpticalDial } from "../components/fx";
@@ -96,7 +96,7 @@ function ProjectRow({ p, active, onClick, hollow = false }: { p: Project; active
   return (
     <a {...linkTo(routeToHash({ page: "project", id: p.project_id }), onClick)} data-nav-row={p.project_id}
       title={p.channel_name || p.project_name} aria-current={active ? "page" : undefined}
-      className={`group relative flex min-h-[2.4rem] w-full items-center gap-2 rounded-lg py-1.5 pl-2.5 pr-2 text-left text-t4-sub transition-colors duration-hover ${
+      className={`group relative flex min-h-[2.4rem] w-full items-center gap-2 rounded-lg py-1 pl-2.5 pr-2 text-left text-t4-sub transition-colors duration-hover ${
         active ? "font-semibold text-fg-strong" : "text-fg-secondary hover:bg-overlay/[0.035] hover:text-fg-strong"}`}>
       <ProjectFace p={p} size={26} hollow={hollow} />
       <span className="line-clamp-2 min-w-0 flex-1 break-keep leading-snug">{p.project_name}</span>
@@ -109,7 +109,7 @@ function ProjectRow({ p, active, onClick, hollow = false }: { p: Project; active
 /** 1.16.0 L5 묶음 이름: 13px SemiBold · 넓은 자간 · 옅은 색 + 위쪽 구분선과 여백 + 둥근 개수 칩 */
 function GroupLabel({ children, count, first = false }: { children: ReactNode; count: number; first?: boolean }) {
   return (
-    <div className={`flex items-center gap-2 px-2.5 pb-1.5 ${first ? "pt-1" : "mt-4 border-t border-line pt-4"}`}>
+    <div className={`flex items-center gap-2 px-2.5 pb-1.5 ${first ? "pt-1" : "mt-3 border-t border-line pt-3"}`}>
       <span className="eyebrow">{children}</span>
       <span className="num ml-auto rounded-full bg-overlay/[0.05] px-2 text-meta text-fg-muted">{count}</span>
     </div>
@@ -164,7 +164,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
     const b = badge(r.page);
     return (
       <a key={label} {...linkTo(routeToHash(r), () => go(r))} data-nav-row={r.page} aria-current={on ? "page" : undefined}
-        className={`group relative flex min-h-[2.8rem] w-full items-center gap-3 rounded-lg px-3 text-t3 transition-colors duration-hover ${
+        className={`group relative flex min-h-[2.5rem] w-full items-center gap-3 rounded-lg px-3 text-t3 transition-colors duration-hover ${
           on ? "font-semibold text-fg-strong" : "font-medium text-fg-secondary hover:bg-overlay/[0.04] hover:text-fg-strong"}`}>
         <Icon className={`relative h-[18px] w-[18px] shrink-0 group-active:opacity-60 ${on ? "text-accent-icon" : "text-fg-muted group-hover:text-fg-secondary"}`} strokeWidth={1.75} aria-hidden />
         <span className="relative flex-1 text-left">{label}</span>
@@ -178,27 +178,21 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
   };
 
   return (
-    <div className="min-h-app flex h-full bg-canvas text-fg">
+    // 높이를 화면에 묶지 않는다: 묶으면 긴 화면을 내릴 때 메뉴와 내 계정이 함께 밀려 올라간다
+    <div className="min-h-app flex bg-canvas text-fg">
       <aside className="app-sidebar h-app sticky top-0 flex w-[16.5rem] max-lg:w-[14rem] shrink-0 flex-col border-r border-line bg-sidebar">
         {/* 4.26.0: 회사 로고를 맨 위에 크게(이전 14px 높이 · 명판 아래). 4.21.0 브랜드 명판: 브러시드 알루미늄 + 6날 조리개 + 하단 음각 그루브 */}
         <div className="relative flex flex-col justify-center gap-2 px-3 pb-3 pt-3">
           <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM" className="h-auto w-[200px] max-w-full" draggable={false} />
           <BrandNameplate onClick={() => go({ page: "home" })} />
           <div className="brand-groove" aria-hidden />
-          <div className="flex items-start justify-between gap-2 px-1">
-            {health?.version && <div className="flex min-w-0 flex-col items-start gap-1" title={health.build || undefined}>
-              <span className="code-etch rounded-md px-1.5 font-mono text-meta text-fg-muted">Platform v{health.platform_version || health.version}</span>
-              {health.engine_version && <span className="code-etch rounded-md px-1.5 font-mono text-meta text-fg-muted">Engine v{health.engine_version}</span>}
-            </div>}
-            <SeoulClock />
-          </div>
         </div>
         <AccountCard go={go} connected={connected} />
         {/* 4.19.0 5장: 업무 → 참여 과제 → 개인 설정. 과제만 길어지면 가운데만 스크롤하고, 높이가 모자라면(낮은 창 · 확대) 셋이 한 스크롤 영역이 된다 */}
         <nav aria-label="주 메뉴" className="side-groups">
           <div className="side-groups-in">
-            <NavGroup label="업무" active={rowKey} className="shrink-0 px-2.5 py-3">{work.filter((m) => m.show).map(menuRow)}</NavGroup>
-            <div className="side-projects border-t border-line px-2.5 pb-3 pt-3">
+            <NavGroup label="업무" active={rowKey} className="shrink-0 px-2.5 py-2">{work.filter((m) => m.show).map(menuRow)}</NavGroup>
+            <div className="side-projects border-t border-line px-2.5 pb-2 pt-2.5">
               <GroupLabel count={active.length} first>정식 과제</GroupLabel>
               {active.length === 0 && <div className="px-2.5 py-1 text-t4-sub text-fg-subtle">없음</div>}
               <NavGroup label="정식 과제" active={projectId} className="space-y-0.5">
@@ -219,17 +213,19 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
           </div>
         </nav>
         <AiDock open={(id) => go({ page: "project", id })} office={() => go({ page: "office" })} />
-        {/* 1.16.0 하단 상태 독: 내 AI 연결 미니 카드 → 글자 크기 (4.28.0: 연결 상태와 사용자는 위 계정 칸으로) */}
-        <div className="space-y-2.5 border-t border-line px-3 py-3 text-sm">
-          {can("use_personal_llm") && <div className="rounded-xl border border-line bg-overlay/[0.03] p-1.5"><WorkerStatus go={() => go({ page: "models" })} /></div>}
-          <div className="flex items-center gap-2 px-1" role="group" aria-label="글자 크기">
-            <span className="text-fg-muted">글자 크기</span>
-            <div className="ml-auto seg-bar">
+        {/* 하단 상태 독: 내 AI 연결 → 글자 크기 · 시계 → 버전 (4.28.0: 사용자 줄은 위 계정 칸으로) */}
+        <div className="space-y-2 border-t border-line px-3 py-2.5 text-sm">
+          {can("use_personal_llm") && <div className="rounded-xl border border-line bg-overlay/[0.03] px-1.5 py-0.5"><WorkerStatus go={() => go({ page: "models" })} /></div>}
+          <div className="flex items-center gap-2 px-1">
+            <span className="text-fg-muted max-lg:hidden" aria-hidden>글자</span>
+            <div className="seg-bar" role="group" aria-label="글자 크기">
               <button className={`seg px-2.5 py-0.5 text-xs ${font !== "large" ? "seg-on" : ""}`} aria-pressed={font !== "large"} onClick={() => setFont("base")}>기본</button>
               <button className={`seg px-2.5 py-0.5 text-xs ${font === "large" ? "seg-on" : ""}`} aria-pressed={font === "large"} onClick={() => setFont("large")}>크게</button>
             </div>
+            <span className="ml-auto"><SeoulClock /></span>
           </div>
-          {health?.mock && <div className="px-1 text-xs text-fg-muted">모의 LLM으로 실행 중</div>}
+          {health?.version && <div className="px-1 text-meta text-fg-muted" title={health.build || undefined}>
+            Platform v{health.platform_version || health.version}{health.engine_version && ` · Engine v${health.engine_version}`}{health.mock && <span title="모의 LLM으로 실행 중"> · 모의</span>}</div>}
         </div>
       </aside>
       <main className="min-w-0 flex-1 pb-16">{/* 아래 여백: 오른쪽 아래 AI 단추가 마지막 줄의 단추를 가리지 않게 */}

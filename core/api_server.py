@@ -36,7 +36,7 @@ from core.rag_admin import RagAdminService
 
 from . import change_log
 from .versions import CURRENT, PLATFORM
-from .blackboard import safe_name
+from .blackboard import CHARTER_LABELS, safe_name
 from .project_names import display_name, looks_like_id
 from .connect_devices import install_connect_routes
 from .action_policy import feature_mode as commitment_mode
@@ -559,7 +559,7 @@ def flow_stages(project: Any, artifacts: list[Any], meta: dict[str, dict[str, st
 
 
 WEB_ACTIVITY = {
-    "승인": "approve", "수정 요청": "override", "지시": "command", "헌장 수정": "override",
+    "승인": "approve", "수정 요청": "override", "지시": "command", "과제 핵심 목표 수정": "override",
     "에이전트 재실행": "override", "새 계획 실행": "command", "작업 중단": "override", "실패 단계부터 재시도": "override",
     "외부 작업 커밋": "file_upload", "병목 보고": "message", "병목 해소": "approve",
     "정식 과제 발의": "approve", "아이디어방 생성": "message", "아이디어방 메모": "message",
@@ -1465,13 +1465,13 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         thread_id = gate.get("thread_id") or (run["thread_id"] if run else "")
         slack = slack_for(project_id, thread_id) if changed else None
         if changed:
-            audit(request, "헌장 수정", project_id, ", ".join(changed))
+            audit(request, "과제 핵심 목표 수정", project_id, ", ".join(CHARTER_LABELS.get(k, k) for k in changed))
         delivery: Optional[dict[str, Any]] = None
         if slack is not None:
-            shown = "\n".join(f"• {k}: {before.get(k)} → {v}" for k, v in changed.items())
+            shown = "\n".join(f"• {CHARTER_LABELS.get(k, k)}: {before.get(k) or '없음'} → {v or '비움'}" for k, v in changed.items())
             delivery = await deliver_notice(
                 project_id, thread_id, f"🖥️ {who_name(request)}님이 대시보드에서 과제 핵심 목표를 수정했습니다.\n{shown}",
-                kind="charter", summary="헌장 수정 알림", who=who_name(request), slack=slack)
+                kind="charter", summary="과제 핵심 목표 수정 알림", who=who_name(request), slack=slack)
         # 1.21: 저장 결과와 Slack 전달 결과를 따로 알린다 (전송 실패 시 slack_notified=false)
         return {"charter": after, "changed": changed, "saved": True,
                 "slack_notified": bool(delivery and delivery["status"] == "sent"),

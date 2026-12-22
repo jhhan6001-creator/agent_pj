@@ -104,6 +104,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   // 3.4.0: PM 지정 · 개요서 실시간 수정 & 인라인 응답 · 단계 재정리 연계
   const people = useTeamPeople(can("view_milestones_meetings"));
   const [pm, setPm] = useState<ProjectPm | null>(null);
+  const pmEmail = pm?.pm_email ?? project?.owner?.email ?? "", pmName = pm?.pm_name ?? project?.owner?.name; // 읽는 동안에는 과제 목록의 담당자(같은 사람)
   // 3.5.0: 과제 대화에서 AI가 개요서를 고치면 바뀐 항목을 왼쪽 개요서에 잠시 표시한다
   const [briefChanged, setBriefChanged] = useState<string[]>([]);
   const onBriefChanged = useCallback((keys: string[]) => {
@@ -257,7 +258,6 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-muted">
                   {incubating ? <span>아이디어방</span> : <TrackLabel className="text-fg" type={project?.track_type} name={flow?.track_name ?? project?.track_name} />}
                 </div>
-                {project && <div className="flex flex-wrap items-center gap-x-3 text-xs text-fg"><LastEdited project={project} onOpen={() => setSub("history")} /><ViewersNow projectId={projectId} /></div>}
               </div>
               <button
                 type="button"
@@ -268,6 +268,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
                 <MoreHorizontal className="h-4 w-4" />
               </button>
             </div>
+            {project && <div className="!mt-1 -mb-1 flex flex-wrap items-center gap-x-3 text-xs text-fg"><LastEdited short project={project} onOpen={() => setSub("history")} /><ViewersNow short projectId={projectId} /></div>}
 
             {!incubating && <StageLine now={now} onOpen={setSub} />}
             {(project?.bottleneck_tag || nextMs) && (
@@ -307,7 +308,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         </header>
       ) : (
         <header className="space-y-3">
-          {back}
+          <div className="flex items-center justify-between gap-4">{back}<ViewersNow projectId={projectId} /></div>
           {/* 과제 썸네일(그림이 없으면 트랙 기본 그림) + 머리 세 줄 */}
           <div className="flex items-start gap-5">
           <ThumbButton id={projectId} size={72} toast={toast} className="mt-0.5" />
@@ -337,21 +338,20 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               <UserCheck className="h-4 w-4 text-fg-subtle" aria-hidden />
               <span className="text-t5 text-fg-muted">PM</span>
               {can("approve_gates") || can("edit_project_plans") ? (
-                <span className="inline-block w-36">
-                  <OwnerSelect value={pm?.pm_email || ""} people={people} label="과제 PM 지정" onChange={async (em) => {
+                <span className="inline-block w-32">
+                  <OwnerSelect value={pmEmail} people={people} label="과제 PM 지정" onChange={async (em) => {
                     try { const res = await api.setProjectPm(projectId, em); setPm(res); toast(res.pm_name ? `과제 PM을 ${res.pm_name}님으로 지정했습니다.` : "PM 지정을 해제했습니다.", "ok"); }
                     catch (e: any) { toast(e.message, "err"); }
                   }} />
                 </span>
               ) : (
-                <span className="font-medium text-fg">{pm?.pm_name || "미지정"}</span>
+                <span className="font-medium text-fg">{pmName || "미지정"}</span>
               )}
             </span>
             <span className="inline-flex items-center gap-1.5"><span className="text-t5 text-fg-muted">트랙</span>{incubating ? <span className="text-fg">미확정 (아이디어방)</span> : <TrackLabel className="text-fg" type={project?.track_type} name={flow?.track_name ?? project?.track_name} />}</span>
             {incubating && <span className="text-fg-muted">아이디어방 단계</span>}
             {!incubating && project && <span className="inline-flex items-center gap-1.5"><span className="text-t5 text-fg-muted">신호</span><SignalBadge signal={project.signal} /></span>}
             {project && <LastEdited project={project} onOpen={() => setSub("history")} />}
-            <ViewersNow projectId={projectId} />
             {project?.release && <span className="inline-flex h-6 w-6 items-center justify-center rounded text-fg-subtle hover:text-fg" tabIndex={0} role="img"
               title={`생성 당시 Platform v${project.release.platform_version} · AX Engine v${project.release.engine_version}${project.release.build ? ` · ${project.release.build}` : ""}`}
               aria-label={`생성 당시 Platform v${project.release.platform_version} · AX Engine v${project.release.engine_version}`}><Info className="h-4 w-4" aria-hidden /></span>}

@@ -5,7 +5,7 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, ChevronsUpDown, Eye, History, LogOut, Settings, X } from "lucide-react";
 import type { TeamNowPerson } from "../api/client";
 import { useAuth } from "../context/AuthContext";
-import { useAccount } from "../hooks/useAccount";
+import { useAccount, type Account } from "../hooks/useAccount";
 import type { Route } from "../layouts/AppShell";
 import { whatText } from "../lib/changes";
 import { roleName } from "../lib/people";
@@ -19,8 +19,13 @@ import { AvatarStack, PersonAvatar, RoleBadge } from "./People";
 type Go = (r: Route) => void;
 const LOGOUT = "/cdn-cgi/access/logout"; // Cloudflare Access: 이 대시보드의 로그인만 끝내고 로그인 화면으로 보낸다
 
-/** 이름 · 역할 · 이메일 */
-function Identity({ size }: { size: number }) {
+/** 내 역할. 팀원 목록에 없는 계정이면 역할 대신 그 사실을 알린다 */
+function MyBadge({ account }: { account: Account }) {
+  return account.member ? <RoleBadge role={account.role} /> : <span className="shrink-0 rounded-md bg-warn-tint px-1.5 text-aux font-semibold text-warn">미등록</span>;
+}
+
+/** 이름 · 역할 · 이메일. end: 이름 줄 오른쪽 끝 (이메일이 칸 끝까지 보이게 아래 줄은 비워 둔다) */
+function Identity({ size, end }: { size: number; end?: ReactNode }) {
   const account = useAccount();
   if (!account) return null;
   return (
@@ -29,7 +34,8 @@ function Identity({ size }: { size: number }) {
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <span className="truncate text-t3 font-semibold text-fg-strong">{account.name}</span>
-          <RoleBadge role={account.role} />
+          <MyBadge account={account} />
+          {end}
         </span>
         <span title={account.email || undefined} className={`block truncate text-aux ${account.member ? "text-fg-muted" : "text-warn"}`}>
           {account.email || "로그인 없이 연 화면"}</span>
@@ -112,13 +118,12 @@ export function AccountCard({ go, connected }: { go: Go; connected: boolean }) {
   return (
     <section aria-label="내 계정과 접속 중인 사람" className="mx-3 mb-3 rounded-xl border border-line bg-surface">
       <button ref={mine} type="button" aria-haspopup="dialog" aria-expanded={open === "account"} onClick={() => setOpen(open === "account" ? "" : "account")}
-        className="flex w-full items-center gap-2.5 rounded-t-xl py-2 pl-2.5 pr-2 text-left hover:bg-surface-hover">
-        <Identity size={38} />
-        <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden="true" />
+        className="flex w-full items-center gap-2.5 rounded-t-xl py-1.5 pl-2.5 pr-2 text-left hover:bg-surface-hover">
+        <Identity size={38} end={<ChevronsUpDown className="ml-auto h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden="true" />} />
       </button>
       <button ref={team} type="button" aria-haspopup="dialog" aria-expanded={open === "team"} disabled={!everyone || !people.length}
         onClick={() => setOpen(open === "team" ? "" : "team")} title={connected ? undefined : "끊긴 연결을 자동으로 다시 잇고 있습니다"}
-        className="flex min-h-[2.2rem] w-full items-center gap-2 rounded-b-xl border-t border-line py-1 pl-3 pr-2.5 text-left text-aux text-fg-secondary enabled:hover:bg-surface-hover">
+        className="flex min-h-[2.1rem] w-full items-center gap-2 rounded-b-xl border-t border-line py-1 pl-3 pr-2.5 text-left text-aux text-fg-secondary enabled:hover:bg-surface-hover">
         <span className="led" data-tone={connected ? "ok" : "warn"} aria-hidden="true" />
         <span className="flex-1">{!connected ? "재연결 중" : everyone && online.length ? <>접속 중 <b className="num font-semibold text-fg-strong">{online.length}</b>명</> : "실시간 연결됨"}</span>
         <AvatarStack people={online.filter((p) => !p.me)} />
@@ -187,7 +192,7 @@ export function AccountPanel({ go }: { go: Go }) {
     <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
       <div className="flex items-center gap-3.5">
         <PersonAvatar name={account.name} size={56} me />
-        <span className="flex items-center gap-2 text-t2 text-fg-strong">{account.name}<RoleBadge role={account.role} /></span>
+        <span className="flex items-center gap-2 text-t2 text-fg-strong">{account.name}<MyBadge account={account} /></span>
       </div>
       <dl className="grid min-w-0 flex-1 basis-64 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-t4">
         {rows.map(([label, value, tone]) => [
@@ -208,15 +213,15 @@ export function AccountNotice() {
   const [hidden, setHidden] = useSessionState("rdax.accountNotice", "");
   if (!account || account.member || hidden === account.email + "!") return null;
   return (
-    <div role="status" className="flex items-center gap-3 border-b border-warn-icon/40 bg-warn-tint px-7 py-2 text-t4 text-fg max-md:items-start max-md:px-4">
+    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-warn-icon/40 bg-warn-tint px-7 py-2 text-t4 text-fg max-md:items-start max-md:px-4">
       <p className="min-w-0 flex-1 break-keep">
         {account.email
           ? <><b className="break-all font-semibold">{account.email}</b> 계정은 팀원 목록에 없습니다. 하는 일이 이메일 이름으로만 남고 내 PC 연결을 쓸 수 없습니다. 등록된 계정으로 다시 로그인하거나 팀장에게 등록을 요청하세요.</>
           : <>로그인 없이 연 화면입니다. 여기서 하는 일은 「{account.name}」 이름으로 남습니다. 내 이름으로 남기려면 회사 주소로 로그인해 여세요.</>}
       </p>
-      {account.canLogout && <a href={LOGOUT} className="btn-ghost shrink-0">다른 계정으로 로그인</a>}
-      <button type="button" className="touch-icon shrink-0 rounded-md p-1.5 text-fg-muted hover:text-fg-strong" aria-label="안내 닫기" onClick={() => setHidden(account.email + "!")}>
+      <button type="button" className="touch-icon -mr-2 shrink-0 rounded-md p-1.5 text-fg-muted hover:text-fg-strong md:order-last" aria-label="안내 닫기" onClick={() => setHidden(account.email + "!")}>
         <X className="h-4 w-4" /></button>
+      {account.canLogout && <span className="shrink-0 max-md:w-full max-md:pb-1"><a href={LOGOUT} className="btn-ghost">다른 계정으로 로그인</a></span>}
     </div>
   );
 }

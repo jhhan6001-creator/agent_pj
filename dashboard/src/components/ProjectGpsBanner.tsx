@@ -72,7 +72,7 @@ export default function ProjectGpsBanner({ data, onOpenPlan, onConvert, converti
         </span>}
         {!mobile && c && !gps.all_done && (
           <span className="flex min-w-0 items-center gap-1.5 text-fg-secondary">
-            {c.owner_email ? <PersonTag email={c.owner_email} name={c.owner_name} /> : <span className="truncate">{who(c)}</span>}
+            {c.owner_email ? <PersonTag email={c.owner_email} name={who(c)} /> : <span className="truncate">{who(c)}</span>}
             {gps.next && <><ArrowRight className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden /><span className="truncate text-fg-muted">{who(gps.next)}</span></>}
           </span>
         )}

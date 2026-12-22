@@ -43,7 +43,7 @@ export default function MySettingsPage({ toast, go }: { toast: Toast; go: (r: Ro
   return (
     <div className="min-h-app">
       <PageHeader padded title="내 설정"
-        desc="회사 메일 계정 · 서명 · 주소록을 미리 연결해 두면 메일이 필요한 순간에 바로 초안을 쓰고 보낼 수 있습니다." />
+        desc="지금 로그인한 계정, 회사 메일(서명 · 주소록), 화면 보기 방식을 한곳에서 맞춥니다." />
       <div className="mx-auto flex max-w-6xl gap-6 p-6 max-md:p-3">
         <div className="sticky top-4 hidden self-start lg:block">
           <SubNav label="내 설정 목차" value={here} onChange={(v) => (v === "models" ? goModels() : jump(`settings-${v}`))} items={navItems} />

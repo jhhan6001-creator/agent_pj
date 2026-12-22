@@ -23,7 +23,7 @@ from typing import Any, Awaitable, Callable, Literal, Optional
 
 from agents.registry import AGENT_SPECS, AgentRunner, deck_path_for, wbs_path_for
 
-from .blackboard import Blackboard, artifact_label, safe_name
+from .blackboard import CHARTER_LABELS, Blackboard, artifact_label, safe_name
 from .change_log import ChangeLog, Who, by_ai, change, derived, now_iso, set_who
 from .config import Settings
 from .event_bus import EventBus
@@ -1330,7 +1330,7 @@ class Engine:
         project.phase = "proto_plan"
         self.bb.save_project(project)
         if updates:
-            shown = ", ".join(f"{k}={v:,}" if isinstance(v, int) else f"{k}={v}" for k, v in updates.items())
+            shown = ", ".join(f"{CHARTER_LABELS.get(k, k)} {v:,}" if isinstance(v, int) else f"{CHARTER_LABELS.get(k, k)} {v}" for k, v in updates.items())
             await _emit(on_progress, f"📝 과제 핵심 목표 업데이트: {shown}")
         fb = feedback.strip()
         request = "경영진 승인된 PoC 의 시제품 상세 설계와 WBS" + (f" (경영진 피드백: {fb})" if fb else "")
