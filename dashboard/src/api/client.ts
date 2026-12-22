@@ -310,6 +310,22 @@ export interface DesignPairDetail {
 export interface DesignBoxData { files: DesignFile[]; pairs: DesignPairBrief[]; kinds: Record<string, string>;
   rules: Record<string, { board: string; rules: DesignRules; set_by: string; set_at: string }> }
 export interface DesignViewState { center?: [number, number]; zoom?: number; item_id?: string }
+// Platform 4.23.0: 펌웨어 검증 빌드
+export interface FwBinding { signal_id: string; pin: string; function: string; resource: string; active_level: "" | "high" | "low";
+  voltage_v?: number | null; epistemic_state: "verified" | "unverified" }
+export interface FwBoard { board: string; mcu_part: string; bindings: FwBinding[]; pc_tests_allowed: boolean; pc_tests_by: string; set_by: string; set_at: string }
+export interface FwSource { id: string; board: string; revision: string; tree_sha: string; origin: "upload" | "change"; parent_id: string;
+  original_name: string; uploaded_by: string; uploaded_at: string; file_count: number; c_files: number; has_tests: boolean; has_ewp: boolean;
+  duplicate?: boolean; change: null | { path: string; hunks: number; requirement_ids: string[]; tests: string[]; assumptions: string[] } }
+export type FwStepStatus = "pending" | "ok" | "warn" | "skipped" | "waiting" | "blocked" | "failed";
+export interface FwStep { key: string; label: string; status: FwStepStatus; detail: string; data?: Record<string, any> }
+export interface FwRun { id: string; board: string; source_id: string; status: "running" | "done" | "incomplete"; started_by: string; started_at: string;
+  finished_at: string; steps: FwStep[];
+  result: null | { pc: { status: string; passed?: number; total?: number; tests?: { name: string; status: string; output: string }[] };
+    target: { status: string; code?: string; verification_badge?: string; flash_bytes?: number; ram_bytes?: number; flash_delta_bytes?: number | null;
+      ram_delta_bytes?: number | null; memory_fits?: boolean; log_tail?: string; files?: Record<string, { name: string; sha256: string; bytes: number }> };
+    bench: { status: string }; bundle?: { name: string; entries: string[] }; error?: string } }
+export interface FwHome { boards: FwBoard[]; sources: FwSource[]; runs: FwRun[]; parts: string[]; functions: string[]; tools: Record<string, string> }
 export interface RevisionMeta { artifact_id: string; version: number; status: string; author: string; created_at: string; headline: string }
 export interface RevisionDiff {
   current: RevisionMeta; base: RevisionMeta | null; bases: RevisionMeta[]; changes: RevisionChange[]; read_keys: string[];
@@ -1224,6 +1240,32 @@ export const api = {
   rerun: (projectId: string, runId: string, taskId: string) =>
     req("POST", `/api/projects/${enc(projectId)}/runs/${enc(runId)}/tasks/${enc(taskId)}/rerun`),
   specDiff: (projectId: string) => req<SpecDiff>("GET", `/api/projects/${enc(projectId)}/spec-diff`),
+  // 4.23.0: 펌웨어 검증 빌드
+  fwHome: (projectId: string) => req<FwHome>("GET", `/api/projects/${enc(projectId)}/fw`),
+  setFwBoard: (projectId: string, body: { board: string; mcu_part: string; bindings: FwBinding[]; pc_tests_allowed?: boolean }) =>
+    req<FwBoard>("PUT", `/api/projects/${enc(projectId)}/fw/boards`, body),
+  uploadFwSource: async (projectId: string, file: File, board: string, revision: string) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("board", board);
+    fd.append("revision", revision);
+    const headers: Record<string, string> = {};
+    if (devRole()) headers["X-Dev-Role"] = devRole();
+    const res = await fetch(`${API_BASE_URL}/api/projects/${enc(projectId)}/fw/sources`, { method: "POST", credentials: "same-origin", headers, body: fd });
+    if (!res.ok) {
+      const raw = await res.text();
+      let msg = raw;
+      try { msg = JSON.parse(raw).detail || raw; } catch { /* 글 그대로 */ }
+      throw new Error(res.status === 413 ? "파일이 너무 큽니다 (50MB 이하)." : msg || `올리기 실패 (${res.status})`);
+    }
+    return res.json() as Promise<FwSource>;
+  },
+  applyFwChange: (projectId: string, sourceId: string, response: string) =>
+    req<FwSource>("POST", `/api/projects/${enc(projectId)}/fw/sources/${enc(sourceId)}/change`, { response }),
+  startFwRun: (projectId: string, sourceId: string) =>
+    req<{ run: FwRun; reused: boolean }>("POST", `/api/projects/${enc(projectId)}/fw/runs`, { source_id: sourceId }),
+  fwRun: (projectId: string, runId: string) => req<FwRun>("GET", `/api/projects/${enc(projectId)}/fw/runs/${enc(runId)}`),
+  fwBundleUrl: (projectId: string, runId: string) => `${API_BASE_URL}/api/projects/${enc(projectId)}/fw/runs/${enc(runId)}/bundle`,
   // 4.22.0: 설계함
   designBox: (projectId: string) => req<DesignBoxData>("GET", `/api/projects/${enc(projectId)}/design-box`),
   uploadDesignFile: async (projectId: string, file: File, kind: string, board: string, revision: string) => {

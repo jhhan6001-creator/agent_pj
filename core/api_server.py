@@ -1973,6 +1973,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     toolchains = ToolchainManager(settings.data_dir / "toolchains")
     app.state.toolchains = toolchains
+    from .fw_build import install as install_fw_build  # 4.23.0: 펌웨어 검증 빌드 한 묶음
+    install_fw_build(app, engine, ensure_visible=ensure_visible, who=lambda r: request_user(r.state) or "local", audit=audit,
+                     manager=toolchains)
 
     def toolchain_admin(request: Request) -> UserContext:
         ctx = ctx_of(request)

@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.23.0 · 펌웨어 검증 빌드 한 묶음 · Claude Code · c4ccbb3 기반 · claude/fw-verify-build
+
+[개발 자동화 계획안](PLAN_AX_ENGINEERING_AUTOMATION_2026-12-22.md) 3장 · [ADR 046](adr/046-fw-verify-build-bundle.md). 새 모듈 `core/fw_build.py`, 화면 `components/FwBuildPanel.tsx`(과제 화면 「펌웨어 빌드」 탭), 새 표 3개. `build_gcc` 에 보드 전체 핀 확정 잠금(`pins_verified`)과 작업 폴더 지정(`work_base`)을 더했다(기존 호출 동작 유지). Engine · Connect 는 그대로다.
+
+자동: 전체 pytest 1,049건 통과 · 15건 건너뜀, 새 시험 10건. 대상 컴파일러는 가짜 도구로 대신해 순서 · 잠금 · 묶음을 확인했고(A01 같은 기록 반환, A02 타이머 · 핀 충돌 차단, A03 컴파일러 없음 시 실행 파일 없음 · 설치 후 재실행, A04 기준 해시 불일치 거절 · 원본 보존), PC 시험은 실제 호스트 gcc 로 컴파일 · 실행했다. `npm run build` 통과 · dist 갱신, `design-lint --strict` 0건, `lint:impeccable -- --strict` 기존과 같은 결과.
+
+미검증: 실제 Arm GCC 링크(작업 환경에 없음), 실제 GD32F310 프로젝트 소스와 벤더 startup, IAR 9.2 경로(이 화면에 미연결), Windows 운영 PC 에서 PC 시험 실행 한도(POSIX 한도만 적용, Windows 는 시간 제한만), 실제 브라우저 화면, Codex 호출 연결(응답 적용만 구현). 다음 행동: 팀장이 대표 보드 한 종의 핀표와 소스 zip 으로 「이 판본 빌드」를 실행해 수동 빌드 결과와 대조한다. 이어서 회로 모듈 부품 추천(계획안 4장)을 진행한다.
+
 ## Platform 4.22.0 · 설계함과 PCB · 하우징 평면 정합 · Claude Code · 189e33c 기반 · claude/design-box-planar-fit
 
 [개발 자동화 계획안](PLAN_AX_ENGINEERING_AUTOMATION_2026-12-22.md) 10.1의 2~3주차 범위(설계함 · 판본 고정 링크 · 위치 의견 · 평면 외곽과 홀 검사) · [ADR 045](adr/045-design-box-planar-fit.md). 계획안 작성 기준(4c32c17 · 4.18.0) 이후 main 이 4.21.0 으로 올라가 있어 189e33c 에서 시작했다. 새 모듈 `core/dxf2d.py` · `core/board_fit.py` · `core/design_box.py`, 화면 `components/DesignBox.tsx`(과제 화면 「설계함」 탭), 새 표 6개. Engine · Connect 는 그대로다.
