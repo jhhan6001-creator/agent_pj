@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.25.0 · 달력 일정과 회사 로고 잘 보이게 · Claude Code · 16b8421 기반 · claude/project-thread-9gxrtb
+
+팀장 요청(긴 과제명이 잘려 달력을 읽기 어려움, 왼쪽 위 회사 로고가 흐림). `ScheduleCalendarPage` · `AnnualGanttView` · `AppShell` · `MobileAppShell` · 로그인 화면과 달력 CSS만 바꿨다. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 4.25.0. 서버 API · DB · Engine · Connect 유지.
+
+자동: 전체 pytest 1,060건 통과 · 15건 건너뜀(새 시험 4건), `npm run build` 통과 · dist 갱신, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과. 긴 제목 · 과제명을 담은 합성 자료(`fixtures/scenarios/calendar-busy.json`)와 실제 Chromium으로 PC 1440 · 1920 · 1024px, 큰 글자, 390px 캡처(가로 넘침 0, 월간 칸의 잘린 글자 0)와 날짜 선택 · 더보기 · 기간 끌기 · 마일스톤 끌기 · 상세 날짜 변경 조작을 확인했다. axe 위반은 같은 달력 화면 묶음에서 57 → 43건(늘어난 화면 없음). `shots:interactions`의 「press」 「chat」 실패 2건은 바꾸기 전 dist에서도 같다. 「back」 「model」은 첫 실행에서 실패했고 다시 실행하니 통과했다.
+
+미검증: 운영 자료의 실제 과제명 · 일정 수, 실제 휴대폰, 화면 낭독기. 다음 행동: 배포 뒤 월간 달력에서 긴 과제명과 일정이 많은 날의 높이를 확인한다.
+
 ## Platform 4.24.0 · 회로 모듈 부품 추천 · Claude Code · 3d34240 기반 · claude/parts-recommend
 
 [개발 자동화 계획안](PLAN_AX_ENGINEERING_AUTOMATION_2026-12-22.md) 4장 · [ADR 047](adr/047-led-driver-part-recommendation.md). 새 모듈 `core/part_select.py`, 화면 `components/PartsAdvisor.tsx`(회로 탭 아래), 새 표 `part_library`. 계획안 첫 출시 범위 세 갈래(설계함 #107 · 펌웨어 검증 빌드 #108 · 부품 추천)가 이 PR 로 모두 들어간다.

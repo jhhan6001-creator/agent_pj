@@ -79,7 +79,7 @@ def test_copilot_fab_and_input():
 def test_mobile_nav_icons_still():
     m = read("layouts/MobileAppShell.tsx")
     assert "-translate-y" not in m and "scale-105" not in m
-    assert "bg-surface shadow-raised-pill" in m and "easytem-symbol-square-color.svg" in m
+    assert "bg-surface shadow-raised-pill" in m and "easytem-logo-horizontal-color.svg" in m  # 4.25.0: 작은 심볼 → 가로 로고
 
 
 # 10.2 팀 현황: 필터 기억 · 갱신 지연 · KPI 숫자 색

@@ -16,7 +16,7 @@ import { backToHome, cameFrom } from "../lib/viewState";
 import type { Route, ShellProps } from "./AppShell";
 import { BottleneckMark } from "../components/Glyphs";
 import { AiHeaderChip, ProjectAiMark } from "../components/AiSignals";
-import { BrandNameplate, OpticalAperture } from "../components/fx";
+import { OpticalAperture } from "../components/fx";
 import { openCopilot, useCopilotStatus } from "../lib/copilotBus";
 import AiQuickSheet from "../components/AiQuickSheet";
 import { FieldCapture, VoiceMemo } from "../components/FieldCapture";
@@ -169,8 +169,8 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           )}
           {route.page === "home" ? (
             <div className="flex min-w-0 flex-1 items-center gap-1.5 pr-1">
-              <img src="/brand/easytem-symbol-square-color.svg" alt="" aria-hidden className="h-5 w-5 shrink-0" draggable={false} />
-              <BrandNameplate compact />
+              {/* 4.25.0: 좁은 머리줄에서는 잘리던 명판 대신 회사 로고를 크게 */}
+              <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM 선행연구팀 AX" className="h-auto w-[148px] min-w-0" draggable={false} />
             </div>
           ) : (
             <div className="min-w-0 flex-1 pr-1">

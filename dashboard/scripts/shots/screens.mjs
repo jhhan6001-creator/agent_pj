@@ -24,6 +24,8 @@ export const SCREENS = {
     { name: "cal-week", hash: "calendar", steps: [{ click: "주간" }] },
     { name: "cal-list", hash: "calendar", steps: [{ click: "목록" }] },
     { name: "cal-annual", hash: "calendar", steps: [{ click: "연간" }] },
+    { name: "cal-busy", hash: "calendar", scenario: "calendar-busy", steps: [{ click: "월간" }] }, // 4.25.0: 긴 제목 · 긴 과제명
+    { name: "cal-busy-annual", hash: "calendar", scenario: "calendar-busy", steps: [{ click: "연간" }] },
     { name: "drawer", hash: "calendar", steps: [{ selector: ".fc-event" }] },
     { name: "improve-inbox", hash: "improve" },
     { name: "admin-monitor", hash: "improve", steps: [{ click: "관제" }, { click: "시스템 관제" }] },
@@ -55,6 +57,7 @@ export const SCREENS = {
     { name: "cal-list", hash: "calendar" },
     { name: "cal-month", hash: "calendar", steps: [{ click: "월간" }] },
     { name: "cal-annual", hash: "calendar", steps: [{ click: "연간" }] },
+    { name: "cal-busy", hash: "calendar", scenario: "calendar-busy", steps: [{ click: "월간" }] },
     { name: "improve", hash: "improve" },
     { name: "models", hash: "models" },
     { name: "settings", hash: "settings" },

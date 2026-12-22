@@ -2,6 +2,7 @@
 // v0.85 일정 및 달력 — FullCalendar(MIT 코어). 4.15.0 10.4 화이트 톤
 //  레이어: 과제 마일스톤(선 + ◆) · 회의 · 리뷰(accent-softer) · 병목·지연 구간(warn 빗금 + 아이콘, reported_at ~ 해소 예정일)
 //  상단 병목 요약 스트립 · 이벤트 클릭 → 우측 480px 인스펙터 · 날짜 클릭 → 새 마일스톤/미팅/병목 · 마일스톤 드래그 → PATCH
+//  4.25.0: 일정 제목을 자르지 않고 줄을 바꿔 다 보이고, 아래 줄에 담당 · 과제명. 휴대폰 월간은 색 막대 + 고른 날의 일정 목록
 //  1.8.0: 빈 날짜를 끌어 기간을 잡으면 그 기간의 남은 업무 · 진행 과제 · 병목 요약표(RangeSummary)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useModalPresence } from "../lib/motion";
@@ -10,7 +11,7 @@ import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import listPlugin from "@fullcalendar/list";
 import interactionPlugin from "@fullcalendar/interaction";
-import type { DateSelectArg, DatesSetArg, EventClickArg, EventDropArg, EventInput } from "@fullcalendar/core";
+import type { DateSelectArg, DatesSetArg, EventClickArg, EventContentArg, EventDropArg, EventInput } from "@fullcalendar/core";
 import type { DateClickArg } from "@fullcalendar/interaction";
 import koLocale from "@fullcalendar/core/locales/ko";
 import { ArrowUpRight, Check, Plus, X } from "lucide-react";
@@ -41,6 +42,10 @@ const LAYERS: { id: Layer; label: string }[] = [
 ];
 const LAYER_KEY = "rdax.calLayers";
 const ownerOf = (e: CalEvent): string => { const p = e.extendedProps; return (p.kind === "bottleneck" ? p.owner_email : p.owner_email || p.project_owner) || ""; };
+/** 달력 칸에 쓰는 제목: 긴급업무 머리표는 아래 줄(과제명 자리)에 이미 있으므로 뺀다 */
+const calTitle = (t: string) => t.replace(/^\[#긴급업무\]\s*/, "");
+const dayText = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" });
+const inDay = (e: CalEvent, d: string) => { const s = e.start.slice(0, 10), x = (e.end ?? "").slice(0, 10); return x > s ? s <= d && d < x : s === d; };
 const KIND_LABEL: Record<string, string> = { milestone: "과제 마일스톤", meeting: "필요 미팅 · 리뷰", bottleneck: "병목·지연" };
 const STATUS_LABEL: Record<string, string> = { open: "예정", in_progress: "진행 중", done: "완료", dismissed: "취소" };
 
@@ -126,6 +131,8 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   const [sel, setSel] = useState<CalEvent | null>(null);
   const [newDate, setNewDate] = useState("");
   const [bnModal, setBnModal] = useState<(Partial<Bottleneck> & { mode?: "create" | "resolve" }) | null>(null);
+  const [day, setDay] = useState(() => new Date().toLocaleDateString("sv-SE")); // 휴대폰 월간에서 고른 날
+  const dayPick = mobile && view === "dayGridMonth";
   const calRef = useRef<FullCalendar>(null);
   const [span, setSpan] = useState<{ start: string; end: string; x: number; y: number } | null>(null);
   const closeSpan = useCallback(() => { setSpan(null); calRef.current?.getApi().unselect(); }, []);
@@ -152,7 +159,6 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
     if (api_.view.type !== want) api_.changeView(want);
   }, [mobile, view]);
 
-  // 1.9.0: 달력 칸에도 담당자 이름을 붙여 누구 일정인지 바로 보이게 한다
   const shown = useMemo(() => (owner ? events.filter((e) => ownerOf(e) === owner) : events), [events, owner]);
   // 4.15.0 10.4 「Mark conflicting entries」: 같은 담당이 같은 시각(시각이 있는 일정)에 둘 이상이면 겹침
   const overlaps = useMemo(() => {
@@ -168,11 +174,23 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
     return out;
   }, [shown]);
   const fcEvents = useMemo<EventInput[]>(() => shown.map((e) => {
-    const p = e.extendedProps;
-    const who = personName(people, ownerOf(e));
-    return { ...e, classNames: overlaps.has(e.id) ? [...(e.classNames ?? []), "ev-overlap"] : e.classNames,
-      title: who && p.kind !== "bottleneck" ? `${e.title} · ${who}` : e.title };
-  }), [shown, people, overlaps]);
+    return { ...e, title: calTitle(e.title), classNames: overlaps.has(e.id) ? [...(e.classNames ?? []), "ev-overlap"] : e.classNames };
+  }), [shown, overlaps]);
+  // 1.9.0 담당 이름을 먼저, 이어서 과제명 전체
+  const metaOf = (p: CalEvent["extendedProps"]) => [personName(people, (p.kind === "bottleneck" ? p.owner_email : p.owner_email || p.project_owner) || ""), p.project_name].filter(Boolean).join(" · ");
+  const eventContent = (a: EventContentArg) => {
+    if (mobile && a.view.type === "dayGridMonth") return <span className="sr-only">{a.event.title}</span>; // 글자는 아래 목록에서 읽는다
+    const meta = metaOf(a.event.extendedProps as CalEvent["extendedProps"]);
+    const body = <>
+      {a.timeText && !a.view.type.startsWith("list") && <span className="num cal-ev-meta">{a.timeText}</span>}
+      <span className="fc-event-title">{a.event.title}</span>
+      {meta && <span className="cal-ev-meta">{meta}</span>}
+    </>;
+    // 목록 보기는 줄(tr)에 초점이 가지 않으므로 단추로 감싼다. 누르면 줄의 eventClick 으로 이어진다
+    return a.view.type.startsWith("list") ? <button type="button" className="cal-ev">{body}</button>
+      : <div className="cal-ev" title={meta ? `${a.event.title}\n${meta}` : a.event.title}>{body}</div>;
+  };
+  const timed = useMemo(() => shown.some((e) => !e.allDay), [shown]);
   // 긴급 띠: 열린 병목 중 빨강 먼저, 그다음 이른 순
   const openBns = useMemo(() => events.filter((e) => e.extendedProps.kind === "bottleneck" && e.extendedProps.status !== "resolved")
     .sort((a, b) => Number(!!b.extendedProps.alert) - Number(!!a.extendedProps.alert) || a.start.localeCompare(b.start)), [events]);
@@ -182,6 +200,11 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
     setRange({ start: a.startStr.slice(0, 10), end: a.endStr.slice(0, 10) });
     const d = a.view.calendar.getDate().toLocaleDateString("sv-SE");
     setBaseDate(d === new Date().toLocaleDateString("sv-SE") ? "" : d); // 오늘을 보고 있었다면 내일은 내일의 오늘에서
+    if (a.view.type === "dayGridMonth") { // 달을 넘기면 고른 날도 그 달로: 이번 달이면 오늘, 아니면 1일
+      const s = a.view.currentStart.toLocaleDateString("sv-SE"), e = a.view.currentEnd.toLocaleDateString("sv-SE");
+      const today = new Date().toLocaleDateString("sv-SE");
+      setDay((cur) => (cur >= s && cur < e ? cur : today >= s && today < e ? today : s));
+    }
     // 1.16.0: FullCalendar 이전 · 다음 화살표 아이콘(role=img, 이름 없음)은 단추 title 이 이름을 대신하므로 낭독기에서 숨긴다
     requestAnimationFrame(() => calBox.current?.querySelectorAll(".fc-icon").forEach((i) => i.setAttribute("aria-hidden", "true")));
   };
@@ -189,6 +212,10 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   const onDateClick = (a: DateClickArg) => {
     if (suppressClick.current) return; // 끌기 끝에 같은 칸으로 돌아와 놓은 경우
     const d = a.dateStr.slice(0, 10);
+    if (dayPick) setDay(d); else addOn(d);
+  };
+  const canAdd = can("manage_milestones_meetings") || can("report_bottlenecks");
+  const addOn = (d: string) => {
     if (can("manage_milestones_meetings")) setNewDate(d);
     else if (can("report_bottlenecks")) setBnModal({ project_id: pid, reported_date: d }); // 팀원: 병목 보고만
   };
@@ -232,6 +259,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   };
 
   const sp = sel?.extendedProps;
+  const dayEvents = dayPick ? shown.filter((e) => inDay(e, day)) : [];
 
   return (
     <div className="space-y-4">
@@ -258,7 +286,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
             </button>
           );
         })}
-        <select className="input ml-auto h-9 w-56 py-0 max-md:ml-0 max-md:h-11 max-md:w-full" value={pid} onChange={(e) => setPid(e.target.value)} aria-label="과제 필터">
+        <select className="input ml-auto h-9 w-80 py-0 max-md:ml-0 max-md:h-11 max-md:w-full" value={pid} onChange={(e) => setPid(e.target.value)} aria-label="과제 필터">
           <option value="">전체 과제</option>
           {projects.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
         </select>
@@ -273,7 +301,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
       {openBns.length > 0 && (
         <div className={`flex items-center gap-2.5 rounded-lg px-4 py-2.5 text-sm ${openBns[0].extendedProps.alert ? "bg-danger-tint text-danger" : "bg-warn-tint text-warn"}`} role="status">
           <Led tone={openBns[0].extendedProps.alert ? "danger" : "warn"} />
-          <span className="min-w-0 flex-1 truncate">가장 급한 병목 · <b className="font-semibold">{openBns[0].title}</b>
+          <span className="min-w-0 flex-1 break-keep">가장 급한 병목 · <b className="font-semibold">{openBns[0].title}</b>
             {openBns[0].extendedProps.project_name ? ` · ${openBns[0].extendedProps.project_name}` : ""}
             {openBns.length > 1 && <span className="text-fg-muted"> 외 {openBns.length - 1}건</span>}
             {!!summary?.escalated && <span className="text-fg-muted"> · 팀장 개입 {summary.escalated}</span>}</span>
@@ -281,14 +309,16 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         </div>
       )}
 
-      <div ref={calBox} data-impeccable-ignore="repeating-stripes-gradient" className="rounded-2xl border border-line bg-surface p-4 shadow-surface max-md:p-2">
+      <div ref={calBox} data-impeccable-ignore="repeating-stripes-gradient" className={`rounded-2xl border border-line bg-surface p-4 shadow-surface max-md:p-2 ${dayPick ? "cal-daypick" : ""}`}>
         <FullCalendar ref={calRef}
           plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
           locale={koLocale} initialView={mobile && view === "timeGridWeek" ? "listWeek" : view} height="auto" firstDay={1}
           initialDate={/^\d{4}-\d{2}-\d{2}$/.test(baseDate) ? baseDate : undefined}
           headerToolbar={mobile ? { left: "prev,next", center: "title", right: "today" }
             : { left: "prev,next today", center: "title", right: "" }}
-          dayMaxEvents={mobile ? 2 : 4} longPressDelay={350}
+          fixedWeekCount={false} dayMaxEvents={mobile ? 3 : 4} views={{ timeGridWeek: { dayMaxEvents: false } }} longPressDelay={350}
+          slotMinTime={timed ? "00:00:00" : "08:00:00"} slotMaxTime={timed ? "24:00:00" : "20:00:00"}
+          eventContent={eventContent} dayCellClassNames={(a) => (dayPick && a.date.toLocaleDateString("sv-SE") === day ? ["cal-picked"] : [])}
           buttonText={{ today: "오늘", month: "월간", week: "주간", list: "일정 목록" }}
           events={fcEvents} datesSet={onDates} eventClick={onClick} dateClick={onDateClick}
           selectable={!monthDrag} selectMinDistance={mobile ? 0 : 6} select={onSelect} unselectAuto={false}
@@ -297,6 +327,24 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
           allDayText="종일" noEventsContent={() => (
             <div className="py-6 text-center text-sm text-fg-muted"><div className="mb-3"><EmptySchedule /></div>이 기간에 표시할 일정이 없습니다.</div>)} />
       </div>
+      {dayPick && (
+        <section className="rounded-2xl border border-line bg-surface p-4 shadow-surface" aria-label={`${dayText(day)} 일정`}>
+          <div className="flex items-center gap-2">
+            <h2 className="flex-1 text-base font-semibold text-fg-strong" aria-live="polite">{dayText(day)} <span className="num text-sm font-normal text-fg-muted">{dayEvents.length}건</span></h2>
+            {canAdd && <button type="button" className="btn-ghost text-sm" onClick={() => addOn(day)}><Plus className="h-4 w-4" />등록</button>}
+          </div>
+          {dayEvents.length === 0 ? <p className="mt-2 text-sm text-fg-muted">이 날은 일정이 없습니다.</p> :
+            <ul className="mt-2 divide-y divide-line">{dayEvents.map((e) => (
+              <li key={e.id}><button type="button" className="flex w-full items-start gap-3 py-3 text-left" onClick={() => { setMemo(null); setSel(e); }}>
+                <span className={`cal-key ${e.classNames.join(" ")}`} aria-hidden />
+                <span className="min-w-0 flex-1 break-keep">
+                  <span className={`block font-semibold ${e.extendedProps.status === "done" ? "text-fg-muted line-through" : "text-fg-strong"}`}>{calTitle(e.title)}</span>
+                  <span className="block text-sm text-fg-muted">{[KIND_LABEL[e.extendedProps.kind], metaOf(e.extendedProps)].filter(Boolean).join(" · ")}</span>
+                </span>
+              </button></li>))}
+            </ul>}
+        </section>
+      )}
       </>}
 
       <AdaptiveInspector open={!!(sel && sp) && !(mobile && bnModal)} onClose={() => setSel(null)} label="일정 상세" bodyClass=""
@@ -345,7 +393,11 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
                 </>
               ) : (
                 <>
-                  <dt className="text-fg-muted">날짜</dt><dd className="mono text-fg">{sel.start}</dd>
+                  <dt className="text-fg-muted">날짜</dt>
+                  <dd className="mono text-fg">{sel.editable && !sp.collab
+                    ? <input key={sel.id} type="date" className="input h-9 py-0" defaultValue={sel.start.slice(0, 10)} aria-label="날짜 바꾸기"
+                        onBlur={(e) => { const to = e.target.value; if (to && to !== sel.start.slice(0, 10)) act(() => api.updateItem(sp.ref_id, { due_date: to }), `일정을 ${to}로 옮겼습니다.`); }} />
+                    : sel.start}</dd>
                   <dt className="text-fg-muted">상태</dt><dd className="text-fg">{STATUS_LABEL[sp.status] ?? sp.status}</dd>
                   {sp.collab && <><dt className="text-fg-muted">협조 요청</dt>
                     <dd className="break-keep text-fg">{sp.collab.status_label} · 확정 기한 <span className="num">{sp.collab.confirmed_due || "없음"}</span>
@@ -387,7 +439,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
                 {sp.updated_by && <><dt className="text-fg-muted">마지막 수정</dt><dd className="text-fg">{personName(people, sp.updated_by)} <span className="mono text-xs text-fg-muted">{stampText(sp.updated_at)}</span></dd></>}
               </dl>
             </section>}
-            {sp.kind === "milestone" && canEdit && <div className="text-xs text-fg-muted">달력에서 끌어 날짜 변경</div>}
+            {sp.kind === "milestone" && canEdit && <div className="text-xs text-fg-muted">날짜는 위 칸에서 바꾸거나, PC 달력에서 일정을 끌어 옮길 수 있습니다.</div>}
           </div>}
       </AdaptiveInspector>
 

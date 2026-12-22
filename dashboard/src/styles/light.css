@@ -99,23 +99,30 @@
 :root:not([data-theme="dark"]) .fc .ev-milestone { background: rgb(var(--c-surface)); border: 1px solid rgb(var(--c-line-control)); color: rgb(var(--c-fg)); }
 :root:not([data-theme="dark"]) .fc .ev-milestone:hover { border-color: rgb(var(--c-fg-muted)); }
 :root:not([data-theme="dark"]) .fc .ev-milestone.ev-st-done { border-color: rgb(var(--c-line-strong)); color: rgb(var(--c-fg-subtle)); }
-:root:not([data-theme="dark"]) .fc .ev-meeting { background: rgb(var(--c-accent-soft)); border: 1px solid transparent; color: rgb(var(--c-accent-900)); }
+:root:not([data-theme="dark"]) .fc .ev-meeting { background: rgb(var(--c-accent-soft)); border: 1px solid rgb(var(--c-accent-line) / 0.6); color: rgb(var(--c-accent-900)); }
 :root:not([data-theme="dark"]) .fc .ev-bottleneck,
 :root:not([data-theme="dark"]) .fc .ev-bottleneck:not(.ev-bn-resolved) {
   background-color: transparent;
   /* design-lint-disable-next-line L07: 병목 빗금(9.13 규격, 색만으로 말하지 않기) */
-  background-image: repeating-linear-gradient(135deg, rgb(var(--c-warn-led) / 0.22) 0 6px, rgb(var(--c-warn-led) / 0.08) 6px 12px);
+  background-image: repeating-linear-gradient(135deg, rgb(var(--c-warn-led) / 0.14) 0 6px, rgb(var(--c-warn-led) / 0.08) 6px 12px);
   background-size: auto; border: 1px dashed rgb(var(--c-warn-icon)); color: rgb(var(--c-warn));
 }
 :root:not([data-theme="dark"]) .fc .ev-bottleneck.ev-alert-red,
 :root:not([data-theme="dark"]) .fc .ev-bottleneck.ev-alert-red:not(.ev-bn-resolved) {
   /* design-lint-disable-next-line L07: 병목 빗금(9.13 규격, 색만으로 말하지 않기) */
-  background-image: repeating-linear-gradient(135deg, rgb(var(--c-danger-led) / 0.22) 0 6px, rgb(var(--c-danger-led) / 0.08) 6px 12px);
+  background-image: repeating-linear-gradient(135deg, rgb(var(--c-danger-led) / 0.14) 0 6px, rgb(var(--c-danger-led) / 0.08) 6px 12px);
   border-color: rgb(var(--c-danger-icon)); color: rgb(var(--c-danger));
 }
 :root:not([data-theme="dark"]) .fc .ev-bottleneck.ev-bn-resolved { background: transparent; border-color: rgb(var(--c-line-strong)); color: rgb(var(--c-fg-subtle)); }
 :root:not([data-theme="dark"]) .fc .fc-list-event.ev-milestone, :root:not([data-theme="dark"]) .fc .fc-list-event.ev-meeting,
-:root:not([data-theme="dark"]) .fc .fc-list-event.ev-bottleneck { background: transparent; background-image: none; border: 0; }
+:root:not([data-theme="dark"]) .fc .fc-list-event.ev-bottleneck,
+:root:not([data-theme="dark"]) .fc .fc-list-event.ev-bottleneck.ev-alert-red { background: transparent; background-image: none; border: 0; }
+/* 4.25.0 휴대폰 월간 색 막대 · 아래 목록의 종류 표시 */
+:root:not([data-theme="dark"]) .cal-key, :root:not([data-theme="dark"]) .cal-daypick .fc .fc-daygrid-event.fc-event { background: rgb(var(--c-fg-muted)); border: 0; }
+:root:not([data-theme="dark"]) .cal-key.ev-meeting, :root:not([data-theme="dark"]) .cal-daypick .fc .fc-daygrid-event.ev-meeting { background: rgb(var(--c-accent-icon)); border: 0; }
+:root:not([data-theme="dark"]) .cal-key.ev-bottleneck, :root:not([data-theme="dark"]) .cal-daypick .fc .fc-daygrid-event.ev-bottleneck { background: rgb(var(--c-warn-icon)); border: 0; }
+:root:not([data-theme="dark"]) .cal-key.ev-alert-red, :root:not([data-theme="dark"]) .cal-daypick .fc .fc-daygrid-event.ev-bottleneck.ev-alert-red { background: rgb(var(--c-danger-icon)); border: 0; }
+:root:not([data-theme="dark"]) .cal-key.ev-st-done, :root:not([data-theme="dark"]) .cal-daypick .fc .fc-daygrid-event.ev-st-done { background: rgb(var(--c-line-inspect)); border: 0; }
 :root:not([data-theme="dark"]) .fc .fc-list-event-dot { border-color: rgb(var(--c-fg-muted)); }
 :root:not([data-theme="dark"]) .fc .fc-list-event.ev-meeting .fc-list-event-dot { border-color: rgb(var(--c-accent-icon)); }
 :root:not([data-theme="dark"]) .fc .fc-list-event.ev-bottleneck .fc-list-event-dot { border-color: rgb(var(--c-warn-icon)); }

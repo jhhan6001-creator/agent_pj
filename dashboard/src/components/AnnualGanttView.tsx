@@ -74,7 +74,7 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
   const rows = (plan?.rows ?? []).filter((r) => (!filter || r.status === filter) && (!track || r.track_name === track));
   const todayFrac = plan && plan.today.startsWith(String(year)) ? yearFrac(plan.today, year) : null;
   const monthW = mobile ? 84 : 0; // 모바일은 달마다 84px 고정 → 가로 스크롤
-  const nameW = mobile ? 132 : 220; // 4.15.0 10.4: 과제 이름 열 220px 고정
+  const nameW = mobile ? 152 : 320; // 4.25.0: 긴 과제명을 줄바꿈으로 다 보이게 넓힘(이전 132 · 220)
 
   const jump = (frac: number) => {
     const el = scroller.current;
@@ -165,7 +165,7 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
       )}
 
       <div ref={scroller} className="relative overflow-x-auto border border-line bg-canvas" role="region" aria-label={`${year}년 연간 일정`}>
-        <div ref={sheet} className="relative" style={mobile ? { width: nameW + monthW * 12 } : { minWidth: 960 }}
+        <div ref={sheet} className="relative" style={mobile ? { width: nameW + monthW * 12 } : { minWidth: 1040 }}
           onMouseDown={startDrag} onClickCapture={(e) => { if (swallowClick.current) { e.stopPropagation(); e.preventDefault(); } }}>
           {span && (() => {
             const lo = Math.min(span.a, span.b), hi = Math.max(span.a, span.b);
@@ -202,12 +202,12 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
                 {/* design-lint-disable-next-line L15: 연간 표 안 국소 층(머리 · 이름 칸 · 오늘 선) */}
                 <button className="sticky left-0 z-[1] flex shrink-0 flex-col justify-center gap-0.5 border-r border-line bg-canvas px-3 py-1.5 text-left group-hover:bg-surface"
                   style={{ width: nameW }} onClick={() => setSel(r)}>
-                  <span className="w-full truncate text-sm text-fg-strong">{r.project_name}</span>
+                  <span className="w-full break-keep text-sm font-semibold leading-snug text-fg-strong [overflow-wrap:anywhere]">{r.project_name}</span>
                   <span className="flex w-full items-center gap-1.5 text-xs text-fg-muted">
                     <TrackIcon type={r.track_type} name={r.track_name} size={14} />
                     <span className="min-w-0 truncate max-md:hidden">{r.track_name}</span>
                     {r.owner_email && <span className="shrink-0 truncate text-fg-secondary" title={`담당 ${who(r.owner_email)}`}>· {who(r.owner_email)}</span>}
-                    <span className="mono ml-auto tabular-nums text-fg-secondary">{p}%</span>
+                    <span className="mono ml-auto shrink-0 whitespace-nowrap tabular-nums text-fg-secondary">{p}%</span>
                   </span>
                 </button>
                 <div className="relative flex-1 group-hover:bg-surface/60">
