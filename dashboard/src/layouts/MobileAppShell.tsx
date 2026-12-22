@@ -13,11 +13,11 @@ import BottleneckModal from "../components/BottleneckModal";
 import MobileBottomSheet from "../components/MobileBottomSheet";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
 import { AccountButton, AccountNotice } from "../components/AccountCard";
-import { ProjectThumb } from "../components/ProjectThumb";
+import { ProjectFace } from "../components/ProjectThumb";
 import { backToHome, cameFrom } from "../lib/viewState";
 import type { Route, ShellProps } from "./AppShell";
 import { BottleneckMark } from "../components/Glyphs";
-import { AiHeaderChip, ProjectAiMark } from "../components/AiSignals";
+import { AiHeaderChip } from "../components/AiSignals";
 import { OpticalAperture } from "../components/fx";
 import { openCopilot, useCopilotStatus } from "../lib/copilotBus";
 import AiQuickSheet from "../components/AiQuickSheet";
@@ -38,7 +38,7 @@ function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
     <button key={p.project_id} onClick={() => { onClose(); go({ page: "project", id: p.project_id }); }}
       className={`flex min-h-[54px] w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left press-card ${
         current === p.project_id ? "border border-accent-line/40 bg-brand/12" : "bg-overlay/[0.02] active:bg-overlay/[0.07]"}`}>
-      <ProjectAiMark p={p} hollow={hollow} />
+      <ProjectFace p={p} size={36} hollow={hollow} />
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 break-keep text-[0.95rem] font-medium leading-snug text-fg-strong">{p.project_name}</span>
         {p.project_code && <span className="mono mt-0.5 block text-meta text-fg-muted">{p.project_code}</span>}

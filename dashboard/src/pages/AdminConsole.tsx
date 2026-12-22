@@ -9,6 +9,7 @@ import RagCategoryMap from "../components/RagCategoryMap";
 import AdminMonitor from "../components/AdminMonitor";
 import ReferenceVaultPanel from "../components/ReferenceVaultPanel";
 import ToolchainPanel from "../components/ToolchainPanel";
+import { ProjectThumb } from "../components/ProjectThumb";
 import { SubNav } from "../components/SubNav";
 import { Card, Empty } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
@@ -270,6 +271,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
             <ul className="divide-y divide-line">
               {projects.map((p) => (
                 <li key={p.project_id} className="flex items-center gap-3 px-4 py-2 text-sm">
+                  <ProjectThumb id={p.project_id} size={24} />
                   <span className="min-w-0 flex-1 truncate text-fg">{p.project_name} {p.channel_name && <span className="text-xs text-fg-muted">{p.channel_name}</span>}</span>
                   <label className="flex items-center gap-2 text-xs text-fg-muted">
                     <input type="checkbox" className="h-4 w-4 accent-warn-icon" checked={!!p.is_private} onChange={(e) => setPrivate(p, e.target.checked)} />

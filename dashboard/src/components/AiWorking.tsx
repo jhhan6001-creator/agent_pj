@@ -33,12 +33,12 @@ export function sourceLabel({ personal, who = "", provider = "", agent = "" }: {
 
 const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 
-export default function AiWorking({ projectId, title, events, since, hint, source = "engine", who = "", className = "" }: {
+export default function AiWorking({ projectId, title, events, since, hint, source = "engine", who = "", asker = "", className = "" }: {
   projectId: string; title: string; events: BusEvent[]; since: number; hint?: string;
   /** 처음부터 알고 있는 실행 주체 (서버가 내 AI 단계를 보내면 그쪽이 우선) */
   source?: "engine" | "personal";
   /** 다른 팀원의 개인 AI 작업이면 그 이름 (그 사람의 PC 단계는 본인 화면에만 오므로 여기서는 이름만 보인다) */
-  who?: string; className?: string;
+  who?: string; /** 4.28.0: 이 작업을 시킨 사람 */ asker?: string; className?: string;
 }) {
   const act = useAiActivity();
   const mine = who ? undefined : personalFor(act, projectId);
@@ -80,6 +80,7 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
           <div className="ai-src max-w-full" style={{ color: personal ? PERSONAL_INK : ENGINE_INK }}>
             {logo && <ProviderMark provider={logo} size={14} />}
             <span className="truncate">{srcLabel}</span>
+            {asker && <span className="shrink-0 text-t5 font-normal text-fg-muted">요청 {asker}</span>}
             {wait && <span className="shrink-0 rounded border border-warn-icon/40 bg-warn-led/10 px-1.5 text-meta font-semibold text-warn">대기</span>}
           </div>
           <div className={`truncate text-sm font-semibold ${wait ? "text-warn" : "text-fg-strong"}`}>{shown}</div>

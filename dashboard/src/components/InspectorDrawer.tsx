@@ -17,6 +17,7 @@ import { SourceBadge, Spark } from "./TeamPulseMatrix";
 import { clean } from "./ui";
 import { GuideApproval, GuideBottleneck } from "./GuideArt";
 import { StatusMark } from "./Glyphs";
+import { ProjectTag, ProjectThumb } from "./ProjectThumb";
 
 export type InspectKey = "active_projects" | "idea_rooms" | "pending_actions" | "bottlenecks" | "agent_runs" | `member:${string}`;
 
@@ -120,6 +121,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
         <Row key={p.project_id} onClick={() => onOpen(p.project_id)} title="과제 워크스페이스로 이동">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
+              <ProjectThumb id={p.project_id} size={24} />
               <span className="mono text-fg-muted">{p.project_code || "-"}</span>
               <span className="truncate text-fg-strong">{p.project_name}</span>
               <span className="tag ml-auto shrink-0">{p.track_name}</span>
@@ -137,7 +139,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
     body = ideas.length === 0 ? <Row><span className="text-fg-muted">아이디어방이 없습니다.</span></Row>
       : ideas.map((p) => (
         <Row key={p.project_id}>
-          <StatusMark shape="idle" className="text-fg-subtle" title="아이디어방" />
+          <ProjectThumb id={p.project_id} size={32} />
           <button className="min-w-0 flex-1 text-left" onClick={() => onOpen(p.project_id)}>
             <div className="truncate text-fg-strong">{p.project_name}</div>
             <div className="truncate text-xs text-fg-muted">
@@ -155,7 +157,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
         <Row key={a.project_id}>
           <StatusMark shape={a.kind === "gate" ? "stop" : "warn"} className={a.kind === "gate" ? "text-danger" : "text-warn-icon"} title={a.kind === "gate" ? "팀장 승인 필요" : "확인 필요"} />
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2"><span className="truncate text-fg-strong">{a.project_name}</span>
+            <div className="flex items-center gap-2"><ProjectTag id={a.project_id} name={a.project_name} className="text-fg-strong" />
               <span className="shrink-0 text-xs text-fg-muted">{a.label}</span></div>
             {a.issue && <div className="truncate text-xs text-fg-muted">{clean(a.issue)}</div>}
           </div>
@@ -181,7 +183,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
                 <span className={`mono ml-auto shrink-0 ${b.alert === "red" ? "text-danger" : "text-warn"}`}>{b.d_label}</span>
               </div>
               <div className="truncate text-xs text-fg-muted">
-                <button className="hover:underline" onClick={() => onOpen(b.project_id)}>{b.project_name || "공통"}</button>
+                <button className="align-bottom hover:underline" onClick={() => onOpen(b.project_id)}><ProjectTag id={b.project_id} name={b.project_name || "공통"} size={16} /></button>
                 {" · "}{b.category_label}{b.counterparty ? ` · ${b.counterparty}` : ""}
                 {b.expected_resolve_date ? ` · 해소 예정 ${b.expected_resolve_date}${b.overdue ? " (초과)" : ""}` : ""}
                 {b.status === "escalated" ? " · 팀장 개입 필요" : ""}
@@ -213,7 +215,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
             <Row key={r.run_id}>
               <span className="led" data-tone="run" aria-hidden />
               <button className="min-w-0 flex-1 text-left" onClick={() => onOpen(r.project_id)}>
-                <div className="truncate text-fg-strong">{r.project_name}</div>
+                <ProjectTag id={r.project_id} name={r.project_name} className="text-fg-strong" />
                 <div className="truncate text-xs text-fg-muted">{clean(ev?.message) || "실행 중"}</div>
               </button>
               <span className="mono shrink-0 text-fg-secondary">{elapsed(r.started_at || p?.latest_run_updated_at || "", now)}</span>

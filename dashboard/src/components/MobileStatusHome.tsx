@@ -20,6 +20,7 @@ import { useAuth } from "../context/AuthContext";
 import { AnimatedNumber } from "./motion";
 import { BottleneckMark, StatusMark, TrackIcon } from "./Glyphs";
 import { EngineGlyph } from "./AiSignals";
+import { ProjectTag, ProjectThumb } from "./ProjectThumb";
 import { BorderBeam, MobileTactileCard } from "./fx";
 import { engineFor, personalFor, useAiActivity } from "../lib/aiActivity";
 import { stageLabel, todayOrder } from "../lib/mobileToday";
@@ -210,6 +211,7 @@ export default function MobileStatusHome({
       <MobileTactileCard
         tone={tone}
         title={p.project_name}
+        media={<ProjectThumb id={p.project_id} size={48} />}
         kicker={
           <>
             {p.track_name && (
@@ -280,6 +282,7 @@ export default function MobileStatusHome({
                   <MobileTactileCard
                     key={p.project_id}
                     title={p.project_name}
+                    media={<ProjectThumb id={p.project_id} size={48} />}
                     kicker={
                       <>
                         <StatusMark shape="idle" className="text-fg-muted" />
@@ -363,6 +366,7 @@ export default function MobileStatusHome({
               {runIds.slice(0, 4).map((pid) => (
                 <button key={pid} type="button" onClick={() => onOpen(pid)}
                   className="flex min-h-[48px] w-full items-center gap-3 border-t border-line px-4 py-2 text-left active:bg-overlay/[0.04]">
+                  <ProjectThumb id={pid} size={32} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold text-fg-strong">{nameOf(pid)}</span>
                     <span className="block truncate text-xs text-fg-muted">{stageOf(pid) || "AI가 처리 중"}</span>
@@ -388,6 +392,7 @@ export default function MobileStatusHome({
                     <MobileTactileCard
                       tone={a.kind === "gate" ? "danger" : "warn"}
                       title={a.project_name}
+                      media={<ProjectThumb id={a.project_id} size={48} />}
                       kicker={
                         <>
                           <StatusMark
@@ -429,7 +434,7 @@ export default function MobileStatusHome({
                         kicker={
                           <>
                             <BottleneckMark red={b.alert === "red"} />
-                            <span className="truncate">{b.project_name || "공통"} · {b.category_label}</span>
+                            <ProjectTag id={b.project_id} name={`${b.project_name || "공통"} · ${b.category_label}`} />
                           </>
                         }
                         statusBadge={
@@ -477,7 +482,7 @@ export default function MobileStatusHome({
                       >
                         <MobileTactileCard
                           title={m.title}
-                          kicker={<span className="truncate">{pname} · {m.due_date}</span>}
+                          kicker={<ProjectTag id={m.project_id} name={`${pname} · ${m.due_date}`} />}
                           statusBadge={
                             dd && (
                               <span className={`mono rounded-full px-2 py-0.5 text-xs font-semibold ${

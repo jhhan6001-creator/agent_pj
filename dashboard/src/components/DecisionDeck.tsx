@@ -9,6 +9,7 @@ import { useAuth } from "../context/AuthContext";
 import MobileBottomSheet, { MemoSheet } from "./MobileBottomSheet";
 import { SWIPE_THRESHOLD, dampen, lockAxis, startsAtEdge, useUndo } from "./SwipeableRow";
 import { StatusMark } from "./Glyphs";
+import { ProjectTag, ProjectThumb } from "./ProjectThumb";
 import { clean } from "./ui";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
@@ -120,11 +121,12 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
               onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={() => { start.current = null; setAnim(true); setX(0); }}>
               <div className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-sm text-fg-secondary">{head(card)}</div>
               <div className="space-y-2 px-4 py-4">
-                <div className="text-lg font-semibold leading-snug text-fg-strong">
-                  {card.kind === "bn" ? card.b.title : card.a.project_name}</div>
+                <div className="flex items-center gap-3 text-lg font-semibold leading-snug text-fg-strong">
+                  {card.kind !== "bn" && <ProjectThumb id={card.a.project_id} size={48} />}
+                  <span className="min-w-0 break-keep">{card.kind === "bn" ? card.b.title : card.a.project_name}</span></div>
                 {card.kind === "bn" ? (
                   <dl className="grid grid-cols-[6.5rem_1fr] gap-y-1.5 text-sm">
-                    <dt className="text-fg-muted">과제</dt><dd className="text-fg">{card.b.project_name || "-"}</dd>
+                    <dt className="text-fg-muted">과제</dt><dd className="text-fg"><ProjectTag id={card.b.project_id} name={card.b.project_name || "-"} /></dd>
                     <dt className="text-fg-muted">관련 부서·업체</dt><dd className="text-fg">{card.b.counterparty || "-"}</dd>
                     <dt className="text-fg-muted">해소 예정일</dt><dd className={`mono ${card.b.overdue ? "text-danger" : "text-fg"}`}>{card.b.expected_resolve_date || "미정"}{card.b.overdue ? " (초과)" : ""}</dd>
                     <dt className="text-fg-muted">영향</dt><dd className="text-fg">{card.b.impact_summary || "-"}</dd>

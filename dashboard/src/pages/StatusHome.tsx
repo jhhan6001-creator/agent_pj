@@ -1,3 +1,4 @@
+// Platform 4.28.0: 정식 과제를 표로도 그림으로도 본다(과제 썸네일, 고른 보기는 이 브라우저에 기억). 갱신 칸에 마지막으로 고친 사람을 함께 보인다.
 // Platform 1.15.0: 상태 막대 → 표 거르기 — 고른 막대 · 단추 · 표 머리에 같은 Teal 선과 체크. 표 제목에 조건과 건수를 쓰고
 //   (화면 낭독기에는 한 번 알림), 거르기를 풀면 고르기 전 스크롤 위치와 누른 단추로 돌아간다. 거르기는 이미 받은 목록을
 //   같은 함수로 나눌 뿐 새 요청이 없어 이전 수치가 새 조건 값처럼 보일 일이 없다. 표 행은 자주 바뀌어 등장 애니메이션을 뺐다.
@@ -14,7 +15,7 @@
 //  └ AGENT RUNTIME TELEMETRY (24h) │ TEAM PULSE (Slack 7일 스파크바)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useModalPresence } from "../lib/motion";
-import { AlertTriangle, ArrowUpRight, Check, Plus, X } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Check, LayoutGrid, List, Plus, X } from "lucide-react";
 import AttentionList from "../components/AttentionList";
 import StatusBreakdown from "../components/StatusBreakdown";
 import { attentionItems, countByStatus, projectStatus, statusMeta, type ProjStatus } from "../lib/homeSignals";
@@ -25,6 +26,9 @@ import ActionRadarWidget from "../components/ActionRadarWidget";
 import BottleneckModal from "../components/BottleneckModal";
 import AgentTelemetryPanel from "../components/AgentTelemetryPanel";
 import InspectorDrawer, { readInspect, writeInspect, type InspectKey } from "../components/InspectorDrawer";
+import ProjectGallery from "../components/ProjectGallery";
+import { LastEditor } from "../components/ProjectPeople";
+import { ProjectThumb } from "../components/ProjectThumb";
 import PromoteModal from "../components/PromoteModal";
 import SegmentedTrackBar from "../components/SegmentedTrackBar";
 import TeamPulseMatrix from "../components/TeamPulseMatrix";
@@ -110,6 +114,11 @@ function readHomeTab(): HomeTab {
   try { return localStorage.getItem(HOME_TAB_KEY) === "team" ? "team" : "desk"; } catch { return "desk"; }
 }
 function writeHomeTab(t: HomeTab) { try { localStorage.setItem(HOME_TAB_KEY, t); } catch { /* ignore */ } }
+type ProjectView = "list" | "grid";
+const PROJECT_VIEW_KEY = "rdax.projectView";
+function readProjectView(): ProjectView {
+  try { return localStorage.getItem(PROJECT_VIEW_KEY) === "grid" ? "grid" : "list"; } catch { return "list"; }
+}
 const TEAM_FILTERS_KEY = "rdax.teamFilters";
 function readTeamFilters(): { status: string; track: string } {
   try { const v = JSON.parse(sessionStorage.getItem(TEAM_FILTERS_KEY) || "{}"); return { status: String(v.status || ""), track: String(v.track || "") }; }
@@ -131,6 +140,8 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   const setHomeTab = (t: HomeTab) => { setHomeTabState(t); writeHomeTab(t); };
   const homeTabs = <SegTabs<HomeTab> label="첫 화면 보기" value={homeTab} onChange={setHomeTab} grow={mobile}
     items={[{ id: "desk", label: "내 업무 데스크" }, { id: "team", label: "팀 전체 현황" }]} />;
+  const [projectView, setProjectViewState] = useState<ProjectView>(() => readProjectView());
+  const setProjectView = (v: ProjectView) => { setProjectViewState(v); try { localStorage.setItem(PROJECT_VIEW_KEY, v); } catch { /* ignore */ } };
   const [inspect, setInspectState] = useState<InspectKey | null>(() => readInspect());
   const [segments, setSegments] = useState<ProjectSegments[]>([]);
   const [telemetry, setTelemetry] = useState<AgentTelemetry | null>(null);
@@ -334,13 +345,17 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
               <Check className="h-3.5 w-3.5 text-accent-icon" aria-hidden />{statusMeta(statusFilter).label}만 보는 중 · 전체 보기<X className="h-3.5 w-3.5" aria-hidden />
             </button>
           )}
+          <div className="ml-auto flex items-center gap-2">
           {tracks.length > 1 && (
-            <select className="input ml-auto h-9 w-44 py-0 text-xs font-normal normal-case tracking-normal" value={trackFilter}
+            <select className="input h-9 w-44 py-0 text-xs font-normal normal-case tracking-normal" value={trackFilter}
               onChange={(e) => setTrackFilter(e.target.value)} aria-label="트랙 필터">
               <option value="">필터: 전체 트랙</option>
               {tracks.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
           )}
+          <SegTabs<ProjectView> label="정식 과제 보기" size="sm" value={projectView} onChange={setProjectView}
+            items={[{ id: "list", label: <><List className="h-4 w-4" aria-hidden />목록</> }, { id: "grid", label: <><LayoutGrid className="h-4 w-4" aria-hidden />그림</> }]} />
+          </div>
         </div>
         {active.length > 0 && (
           <div className="border-b border-line">
@@ -354,13 +369,13 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
             {active.length === 0 ? <><div className="mb-3"><EmptyTrackRail /></div>정식 과제가 없습니다. 아이디어방에서 발의하세요.</>
               : <>조건에 맞는 과제가 없습니다. <button className="underline underline-offset-2 hover:text-fg" onClick={() => { pickStatus(""); setTrackFilter(""); }}>필터 풀기</button></>}
           </div>
-        ) : (
+        ) : projectView === "grid" ? <ProjectGallery projects={shown} onOpen={onOpen} toast={toast} /> : (
           <table className="w-full table-fixed text-sm">
             <thead className="thead-band">
               <tr className="h-11 border-b border-line text-left">
                 <th className="eyebrow w-32 px-5 max-xl:hidden">코드</th><th className="eyebrow px-4">과제명</th>
                 <th className="eyebrow w-44 px-4 max-xl:w-36 2xl:w-48">트랙</th><th className="eyebrow w-[270px] px-4 max-xl:w-[200px] 2xl:w-[340px]">진행 세그먼트</th>
-                <th className="eyebrow w-36 px-4 2xl:w-40">상태</th><th className="eyebrow th-num w-24 px-5 max-xl:hidden">갱신</th>
+                <th className="eyebrow w-36 px-4 2xl:w-40">상태</th><th className="eyebrow th-num w-32 px-5 max-xl:hidden">마지막 수정</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -373,8 +388,10 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                     <td className="mono truncate px-5 text-fg-subtle max-xl:hidden">{p.project_code || "-"}</td>
                     <td className="px-4" title={clean(p.latest_intent)}>
                       {/* 1.6.1 (R3): 병목 태그가 과제명을 밀어내 "L…"처럼 잘리던 문제 → 과제명 아래 줄로 내린다 */}
-                      <div className="flex min-w-0 flex-col items-start gap-1 py-1">
-                        <button className="max-w-full truncate text-left text-t3 font-semibold text-fg-strong hover:underline hover:underline-offset-4"
+                      <div className="flex min-w-0 items-center gap-3 py-1.5">
+                      <ProjectThumb id={p.project_id} size={40} />
+                      <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+                        <button className="line-clamp-2 max-w-full break-keep text-left text-t3 font-semibold text-fg-strong hover:underline hover:underline-offset-4"
                           onClick={(e) => { e.stopPropagation(); onOpen(p.project_id); }}>{p.project_name}</button>
                         {p.bottleneck_tag && (
                           <button className="chip max-w-full truncate" data-tone={p.bottleneck_alert === "red" ? "danger" : "warn"}
@@ -382,6 +399,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                             {p.bottleneck_tag}
                           </button>
                         )}
+                      </div>
                       </div>
                     </td>
                     <td className="px-4 text-fg-secondary"><TrackLabel type={p.track_type} name={p.track_name} /></td>
@@ -395,7 +413,9 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                         {st.label}
                       </span>
                     </td>
-                    <td className="mono td-num px-5 text-fg-subtle max-xl:hidden">{fmtAgo(p.latest_run_updated_at || p.updated_at).replace(" 전", "")}</td>
+                    <td className="td-num px-5 text-fg-subtle max-xl:hidden">
+                      <span className="inline-flex items-center gap-2"><LastEditor project={p} /><span className="mono">{fmtAgo(p.last_change?.at || p.latest_run_updated_at || p.updated_at).replace(" 전", "")}</span></span>
+                    </td>
                   </tr>
                 );
               })}
@@ -410,12 +430,12 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
           <div className="divide-y divide-line">
             {ideas.map((p) => (
               <div key={p.project_id} className="drow hover-row">
-                <StatusMark shape="idle" className="text-fg-subtle" title="아이디어방" />
-                <button className="min-w-0 flex-1 truncate text-left text-t3 font-semibold text-fg-strong" onClick={() => onOpen(p.project_id)}>{p.project_name}</button>
+                <ProjectThumb id={p.project_id} size={32} />
+                <button className="line-clamp-2 min-w-0 flex-1 break-keep py-1 text-left text-t3 font-semibold text-fg-strong" onClick={() => onOpen(p.project_id)}>{p.project_name}</button>
                 <span className="w-64 shrink-0 truncate text-xs text-fg-muted">
                   {p.has_brief ? `개요서 · 추천 ${p.track_name}` : "자유 논의 중"}{p.channel_name ? ` · ${p.channel_name}` : ""}
                 </span>
-                <span className="mono td-num w-20 shrink-0 text-fg-subtle">{fmtAgo(p.updated_at).replace(" 전", "")}</span>
+                <span className="inline-flex w-24 shrink-0 items-center justify-end gap-2 text-fg-subtle"><LastEditor project={p} /><span className="mono td-num">{fmtAgo(p.last_change?.at || p.updated_at).replace(" 전", "")}</span></span>
                 {can("approve_gates") && (
                   <button className="btn-ghost shrink-0 px-2.5 py-1 text-xs" onClick={() => setPromoteId(p.project_id)} aria-label={`${p.project_name} 정식 프로젝트 발의`}>발의</button>
                 )}

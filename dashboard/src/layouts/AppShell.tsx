@@ -12,10 +12,10 @@ import { useAuth } from "../context/AuthContext";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
 import { AccountCard, AccountNotice } from "../components/AccountCard";
-import { ProjectThumb } from "../components/ProjectThumb";
+import { ProjectFace } from "../components/ProjectThumb";
 import MobileAppShell from "./MobileAppShell";
 import { BottleneckMark } from "../components/Glyphs";
-import { AiDock, ProjectAiMark } from "../components/AiSignals";
+import { AiDock } from "../components/AiSignals";
 import { NavGroup, linkTo } from "../components/NavGroup";
 
 // 1.24.0: projects = 모바일 「과제」 탭 (데스크톱에서는 현황 홈으로 넘긴다)
@@ -98,10 +98,10 @@ function ProjectRow({ p, active, onClick, hollow = false }: { p: Project; active
       title={p.channel_name || p.project_name} aria-current={active ? "page" : undefined}
       className={`group relative flex min-h-[2.4rem] w-full items-center gap-2 rounded-lg py-1.5 pl-2.5 pr-2 text-left text-t4-sub transition-colors duration-hover ${
         active ? "font-semibold text-fg-strong" : "text-fg-secondary hover:bg-overlay/[0.035] hover:text-fg-strong"}`}>
-      <ProjectAiMark p={p} hollow={hollow} />
-      <span className="min-w-0 flex-1 truncate">{p.project_name}</span>
+      <ProjectFace p={p} size={26} hollow={hollow} />
+      <span className="line-clamp-2 min-w-0 flex-1 break-keep leading-snug">{p.project_name}</span>
       {!!p.bottleneck_count && <BottleneckMark red={p.bottleneck_alert === "red"} title={p.bottleneck_tag} />}
-      {p.project_code && <span className="num code-etch shrink-0 rounded-md px-1.5 font-mono text-meta text-fg-subtle">{p.project_code.replace(/^[A-Z]+-\d{2,4}-/, "")}</span>}
+      {p.project_code && <span className="num code-etch shrink-0 rounded-md px-1.5 font-mono text-meta text-fg-subtle max-lg:hidden">{p.project_code.replace(/^[A-Z]+-\d{2,4}-/, "")}</span>}
     </a>
   );
 }

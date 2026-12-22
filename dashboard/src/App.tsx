@@ -224,7 +224,7 @@ export default function App() {
       {route.page === "research" && <ResearchDbPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "models" && <MyAiConnectionPage toast={toast} />}
       {route.page === "more" && <MorePage go={go} connected={connected} health={health} />}
-      {route.page === "settings" && <MySettingsPage toast={toast} goModels={() => go({ page: "models" })} />}
+      {route.page === "settings" && <MySettingsPage toast={toast} go={go} />}
       {route.page === "history" && <HistoryPage by={route.by} go={go} tick={tick} />}
       {route.page === "office" && <LiveOfficePage execs={execs} projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "improve" && <PipelineImprovePage projects={projects} tick={tick} toast={toast} reloadProjects={loadProjects} />}

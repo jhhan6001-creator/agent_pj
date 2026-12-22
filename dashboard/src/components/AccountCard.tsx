@@ -182,6 +182,35 @@ export function AccountHead({ go, connected }: { go: Go; connected: boolean }) {
   );
 }
 
+/** 내 설정의 「내 계정」: 로그인한 계정 · 역할 · 등록 여부 */
+export function AccountPanel({ go }: { go: Go }) {
+  const { can } = useAuth();
+  const account = useAccount();
+  if (!account) return null;
+  const rows = [
+    ["로그인 계정", account.email || "로그인 없이 연 화면", ""],
+    ["역할", roleName(account.role), ""],
+    ["팀원 등록", account.member ? "등록됨" : "팀원 목록에 없음", account.member ? "" : "text-warn"],
+  ];
+  return (
+    <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+      <div className="flex items-center gap-3.5">
+        <PersonAvatar name={account.name} size={56} me />
+        <span className="flex items-center gap-2 text-t2 text-fg-strong">{account.name}<RoleBadge role={account.role} /></span>
+      </div>
+      <dl className="grid min-w-0 flex-1 basis-64 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-t4">
+        {rows.map(([label, value, tone]) => [
+          <dt key={label} className="text-fg-muted">{label}</dt>, <dd key={label + "v"} className={`break-all ${tone || "text-fg-strong"}`}>{value}</dd>])}
+      </dl>
+      <div className="flex w-full flex-wrap items-center gap-2 border-t border-line pt-4">
+        <p className="min-w-0 flex-1 basis-64 break-keep text-t5 text-fg-muted">여기서 한 일은 이 이름으로 변경 이력에 남습니다. 이름과 역할은 팀장이 지식·기준 관리에서 바꿉니다.</p>
+        {can("view_team_pulse") && <button type="button" className="btn-ghost" onClick={() => go({ page: "history", by: "me" })}><History className="h-4 w-4" aria-hidden />내 작업 이력</button>}
+        {account.canLogout && <a className="btn-ghost" href={LOGOUT}><LogOut className="h-4 w-4" aria-hidden />다른 계정으로 로그인</a>}
+      </div>
+    </div>
+  );
+}
+
 /** 팀원 목록에 없는 계정으로 들어왔을 때. 기록이 이메일 이름으로만 남고 내 PC 연결이 막힌다(core/connect_devices.py) */
 export function AccountNotice() {
   const account = useAccount();

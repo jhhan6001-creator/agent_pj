@@ -7,6 +7,7 @@ import { projectLabel, thumbUrl, type Project } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useProject } from "../context/ProjectsContext";
 import { TACTILE_ICON_MIN, trackAssetKey } from "../lib/tactileAssets";
+import { ProjectAiMark } from "./AiSignals";
 import { TactileIcon } from "./fx/TactileIcon";
 import { TrackIcon } from "./Glyphs";
 
@@ -24,18 +25,38 @@ function DefaultArt({ project, size }: { project?: Project; size: number }) {
   return art >= TACTILE_ICON_MIN ? <TactileIcon track={track} size={art} /> : <TrackIcon type={track} size={icon} className="" />;
 }
 
-export function ProjectThumb({ id, size = 40, className = "" }: { id: string; size?: number; className?: string }) {
+/** fill: 크기를 정하지 않고 부모 너비를 채우는 정사각형 (그림으로 보기) */
+export function ProjectThumb({ id, size = 40, fill = false, className = "" }: { id: string; size?: number; fill?: boolean; className?: string }) {
   const project = useProject(id);
   const [broken, setBroken] = useState("");
   const sha = project?.thumb?.sha ?? "";
-  const round = size >= 56 ? "rounded-xl" : size >= 32 ? "rounded-lg" : "rounded-md";
+  const shape = fill ? "aspect-square w-full" : `border border-line ${size >= 56 ? "rounded-xl" : size >= 32 ? "rounded-lg" : "rounded-md"}`;
   return (
-    <span aria-hidden="true" style={{ width: size, height: size }}
-      className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-line bg-surface-subtle text-fg-muted ${round} ${className}`}>
+    <span aria-hidden="true" style={fill ? undefined : { width: size, height: size }}
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden bg-surface-subtle text-fg-muted ${shape} ${className}`}>
       {sha && broken !== sha
-        ? <img src={thumbUrl(id, sha, size <= 80 ? "s" : "l")} alt="" width={size} height={size} loading="lazy" decoding="async"
+        ? <img src={thumbUrl(id, sha, fill || size > 80 ? "l" : "s")} alt="" loading="lazy" decoding="async"
             draggable={false} className="h-full w-full object-cover" onError={() => setBroken(sha)} />
         : <DefaultArt project={project} size={size} />}
+    </span>
+  );
+}
+
+/** 썸네일 + 과제 이름 한 줄 (목록의 보조 줄 · 상세의 과제 칸). 과제에 속하지 않으면 이름만 */
+export function ProjectTag({ id, name, size = 20, className = "" }: { id: string; name: string; size?: number; className?: string }) {
+  return (
+    <span className={`inline-flex min-w-0 max-w-full items-center gap-1.5 ${className}`}>
+      {id && <ProjectThumb id={id} size={size} />}<span className="truncate">{name}</span>
+    </span>
+  );
+}
+
+/** 과제 목록(사이드바 · 휴대폰 전환 창): 썸네일 모서리에 지금 상태 표시(정상 · 주의 · 정지 · 대기 · 실행 중)를 얹는다 */
+export function ProjectFace({ p, size, hollow = false }: { p: Project; size: number; hollow?: boolean }) {
+  return (
+    <span className="relative inline-flex shrink-0">
+      <ProjectThumb id={p.project_id} size={size} />
+      <span className="absolute -bottom-1 -right-1 grid h-4 w-4 place-items-center rounded-full bg-surface shadow-e1"><ProjectAiMark p={p} hollow={hollow} /></span>
     </span>
   );
 }

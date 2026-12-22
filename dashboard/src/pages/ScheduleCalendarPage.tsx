@@ -27,7 +27,9 @@ import { useAuth } from "../context/AuthContext";
 import AnnualGanttView from "../components/AnnualGanttView";
 import RangeSummary from "../components/RangeSummary";
 import { addDays, useMonthSpanDrag } from "../hooks/useMonthSpanDrag";
+import { HistoryButton } from "../components/ChangeHistory";
 import { OwnerSelect, personName, stampText, useTeamPeople } from "../components/People";
+import { ProjectThumb } from "../components/ProjectThumb";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 
 type Layer = "milestone" | "meeting" | "bottleneck";
@@ -377,8 +379,8 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
             )}
             <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-2.5 text-sm">
               <dt className="text-fg-muted">과제</dt>
-              <dd>{sp.project_id ? <button className="inline-flex items-center gap-1 text-fg-strong hover:underline" onClick={() => onOpen(sp.project_id)}>
-                {sp.project_name || "제목 미정 과제"}<ArrowUpRight className="h-3.5 w-3.5" /></button> : <span className="text-fg-muted">공통</span>}</dd>
+              <dd>{sp.project_id ? <button className="inline-flex items-center gap-1.5 text-left text-fg-strong hover:underline" onClick={() => onOpen(sp.project_id)}>
+                <ProjectThumb id={sp.project_id} size={24} />{sp.project_name || "제목 미정 과제"}<ArrowUpRight className="h-3.5 w-3.5 shrink-0" /></button> : <span className="text-fg-muted">공통</span>}</dd>
               {sp.kind === "bottleneck" ? (
                 <>
                   <dt className="text-fg-muted">분류</dt><dd className="text-fg">{sp.category_label}</dd>
@@ -430,15 +432,18 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
                     </div>
                   </>}
             </section>}
-            {sp.kind !== "bottleneck" && <section className="space-y-1.5 border-t border-line pt-4 text-sm" aria-label="기록">
-              <h3 className="text-base font-semibold text-fg-strong">기록</h3>
-              <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1.5">
+            <section className="space-y-1.5 border-t border-line pt-4 text-sm" aria-label="기록">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-semibold text-fg-strong">기록</h3>
+                <HistoryButton entity={sp.kind === "bottleneck" ? "bottleneck" : "item"} id={sp.ref_id} title={sel.title.replace(/ D\+\d+$/, "")} className="btn-ghost text-sm" />
+              </div>
+              {sp.kind !== "bottleneck" && <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1.5">
                 <dt className="text-fg-muted">등록</dt>
                 <dd className="text-fg">{sp.created_by ? <>{personName(people, sp.created_by)} <span className="mono text-xs text-fg-muted">{stampText(sp.created_at)}</span></>
                   : <span className="text-fg-muted">{sp.source === "manual" ? "작성자 기록 없음 (이전 데이터)" : sp.source === "collab" ? "협조 요청 합의로 자동 등록" : sp.source === "slack_extracted" ? "Slack 대화에서 자동 추출" : "AI 자동 감지"} <span className="mono text-xs">{stampText(sp.created_at)}</span></span>}</dd>
                 {sp.updated_by && <><dt className="text-fg-muted">마지막 수정</dt><dd className="text-fg">{personName(people, sp.updated_by)} <span className="mono text-xs text-fg-muted">{stampText(sp.updated_at)}</span></dd></>}
-              </dl>
-            </section>}
+              </dl>}
+            </section>
             {sp.kind === "milestone" && canEdit && <div className="text-xs text-fg-muted">날짜는 위 칸에서 바꾸거나, PC 달력에서 일정을 끌어 옮길 수 있습니다.</div>}
           </div>}
       </AdaptiveInspector>
