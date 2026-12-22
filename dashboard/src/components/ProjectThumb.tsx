@@ -1,0 +1,78 @@
+// 4.28.0 과제 썸네일 (ADR 048): 올린 그림이 있으면 그 그림, 없으면 트랙 기본 그림을 같은 모양의 정사각형 칸에 그린다.
+//  · 과제를 그리는 화면은 모두 이 조각만 쓴다 → 한 번 올리면 누구에게나, 어느 화면에서나 같은 그림이다.
+//  · 옆에 늘 과제 이름이 있으므로 그림은 장식이다(alt="" · aria-hidden).
+import { lazy, Suspense, useState, type ReactNode } from "react";
+import { FolderKanban, ImagePlus, Lightbulb } from "lucide-react";
+import { projectLabel, thumbUrl, type Project } from "../api/client";
+import { useAuth } from "../context/AuthContext";
+import { useProject } from "../context/ProjectsContext";
+import { TACTILE_ICON_MIN, trackAssetKey } from "../lib/tactileAssets";
+import { TactileIcon } from "./fx/TactileIcon";
+import { TrackIcon } from "./Glyphs";
+
+const ThumbDialog = lazy(() => import("./ThumbDialog"));
+
+type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
+
+/** 그림을 올리지 않은 과제의 기본 그림. 3D 트랙 아이콘은 40px 부터만 쓴다(그보다 작은 칸은 선 아이콘) */
+function DefaultArt({ project, size }: { project?: Project; size: number }) {
+  const icon = Math.round(size * 0.55);
+  if (project?.lifecycle_stage === "IDEA") return <Lightbulb size={icon} strokeWidth={1.5} />;
+  const track = trackAssetKey(project?.track_type, project?.track_name);
+  if (!track) return <FolderKanban size={icon} strokeWidth={1.5} />;
+  const art = Math.round(size * 0.84);
+  return art >= TACTILE_ICON_MIN ? <TactileIcon track={track} size={art} /> : <TrackIcon type={track} size={icon} className="" />;
+}
+
+export function ProjectThumb({ id, size = 40, className = "" }: { id: string; size?: number; className?: string }) {
+  const project = useProject(id);
+  const [broken, setBroken] = useState("");
+  const sha = project?.thumb?.sha ?? "";
+  const round = size >= 56 ? "rounded-xl" : size >= 32 ? "rounded-lg" : "rounded-md";
+  return (
+    <span aria-hidden="true" style={{ width: size, height: size }}
+      className={`inline-flex shrink-0 items-center justify-center overflow-hidden border border-line bg-surface-subtle text-fg-muted ${round} ${className}`}>
+      {sha && broken !== sha
+        ? <img src={thumbUrl(id, sha, size <= 80 ? "s" : "l")} alt="" width={size} height={size} loading="lazy" decoding="async"
+            draggable={false} className="h-full w-full object-cover" onError={() => setBroken(sha)} />
+        : <DefaultArt project={project} size={size} />}
+    </span>
+  );
+}
+
+/** 썸네일 창을 여는 단추. 누르면 크게 보고, 바꿀 수 있는 사람은 그 자리에서 바꾼다. children 이 없으면 썸네일 자체가 단추다 */
+export function ThumbButton({ id, size = 40, toast, className = "", children }: {
+  id: string; size?: number; toast: Toast; className?: string; children?: ReactNode;
+}) {
+  const { can, me } = useAuth();
+  const project = useProject(id);
+  const [open, setOpen] = useState(false);
+  const mine = me?.account?.email;
+  // 서버(core/project_thumbs.py can_edit)와 같은 규칙. 저장할 때 서버가 다시 확인한다
+  const canEdit = can("edit_project_plans") || (!!mine && [project?.owner?.email, project?.created_by?.email].includes(mine));
+  if (!project || (!canEdit && (children || !project.thumb))) return children ? null : <ProjectThumb id={id} size={size} className={className} />;
+  const name = projectLabel(project);
+  return (
+    <>
+      <button type="button" aria-haspopup="dialog" onClick={(e) => { e.stopPropagation(); setOpen(true); }}
+        title={canEdit ? "과제 썸네일 바꾸기" : "과제 썸네일 크게 보기"}
+        aria-label={`${name} 썸네일 ${canEdit ? (project.thumb ? "보기 · 바꾸기" : "올리기") : "크게 보기"}`}
+        className={children ? className : `relative shrink-0 rounded-xl ${className}`}>
+        {children ?? <>
+          <ProjectThumb id={id} size={size} />
+          {canEdit && (
+            <span aria-hidden="true" className="absolute -bottom-1.5 -right-1.5 grid h-6 w-6 place-items-center rounded-full border border-line-strong bg-surface text-fg-secondary shadow-e1">
+              <ImagePlus className="h-3.5 w-3.5" />
+            </span>
+          )}
+        </>}
+      </button>
+      {/* 창 안을 누른 일이 바깥의 과제 행 · 카드(누르면 과제 열기)로 번지지 않게 */}
+      {open && (
+        <span className="contents" onClick={(e) => e.stopPropagation()}>
+          <Suspense fallback={null}><ThumbDialog projectId={id} onClose={() => setOpen(false)} toast={toast} /></Suspense>
+        </span>
+      )}
+    </>
+  );
+}

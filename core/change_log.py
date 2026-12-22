@@ -19,6 +19,7 @@ from __future__ import annotations
 import contextvars
 import json
 import logging
+import os
 import sqlite3
 import threading
 from contextlib import contextmanager
@@ -38,6 +39,7 @@ VIAS = {"dashboard": "대시보드", "mobile": "휴대폰", "slack": "Slack", "m
         "cli": "서버 PC 명령창", "system": "시스템 자동"}
 MAX_VALUE = 20_000      # 값 하나에 남기는 최대 글자
 LIST_VALUE = 600        # 목록으로 보낼 때 값 하나의 최대 글자 (전문은 GET /api/changes/{id})
+LEAD = 80               # 긴 글은 달라지기 시작한 곳 앞을 이만큼 함께 보낸다
 LOCAL_NAME = "서버 PC"
 META_KEY = "rdax_who"   # MCP 호출에 행위자를 실어 보내는 이름
 INDEXED = "올린 파일을 지식창고에 등록"
@@ -531,14 +533,22 @@ class ChangeLog:
         return {r["entity_id"]: {"email": r["actor_email"], "name": r["actor_name"], "ai": bool(r["by_ai"])} for r in rows}
 
     @staticmethod
-    def _out(r: dict[str, Any], full: bool = False) -> dict[str, Any]:
+    def _shorten(before: str, after: str) -> tuple[str, str]:
+        """긴 글 한 쌍을 달라지기 시작한 곳부터 보낸다. 앞부분만 보내면 뒤에서 바뀐 글이 그대로인 것처럼 보인다."""
+        same = len(os.path.commonprefix([before, after])) if before and after else 0
+        start = max(0, same - LEAD)
+        a, b = (("…" if start and v else "") + v[start:start + LIST_VALUE] + ("…" if len(v) > start + LIST_VALUE else "")
+                for v in (before, after))
+        return a, b
+
+    @classmethod
+    def _out(cls, r: dict[str, Any], full: bool = False) -> dict[str, Any]:
         cut = False
         changes, summary = json.loads(r["changes_json"] or "[]"), r["summary"]
         if not full:
             for c in changes:
-                for side in ("before", "after"):
-                    if len(c[side]) > LIST_VALUE:
-                        c[side], cut = c[side][:LIST_VALUE] + "…", True
+                if max(len(c["before"]), len(c["after"])) > LIST_VALUE:
+                    (c["before"], c["after"]), cut = cls._shorten(c["before"], c["after"]), True
             if len(summary) > LIST_VALUE:
                 summary, cut = summary[:LIST_VALUE] + "…", True
         return {"id": r["id"], "at": r["at"], "project_id": r["project_id"], "area": r["area"], "entity": r["entity"],

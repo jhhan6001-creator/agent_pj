@@ -1,0 +1,202 @@
+// 4.28.0 내 계정과 함께 일하는 사람 (ADR 048): 지금 어느 계정으로 들어와 있고 누가 무엇을 하는지 어느 화면에서나 보이게 한다.
+//  · PC 는 사이드바 로고 바로 아래, 휴대폰은 머리줄 오른쪽 동그라미. 같은 내용을 창 · 시트로 나눠 보여 준다
+//  · 여기 보이는 이름이 변경 이력에 남는 이름이다. 팀원 목록에 없는 계정으로 들어왔으면 바로 알린다
+import { useCallback, useRef, useState, type ReactNode } from "react";
+import { ChevronRight, ChevronsUpDown, Eye, History, LogOut, Settings, X } from "lucide-react";
+import type { TeamNowPerson } from "../api/client";
+import { useAuth } from "../context/AuthContext";
+import type { Route } from "../layouts/AppShell";
+import { whatText } from "../lib/changes";
+import { useTeamNow } from "../lib/teamNow";
+import { useSessionState } from "../lib/viewState";
+import { clockOf, whenText } from "../lib/when";
+import { AnchoredPopover } from "./AnchoredPopover";
+import MobileBottomSheet from "./MobileBottomSheet";
+import { AvatarStack, PersonAvatar, RoleBadge, roleName } from "./People";
+
+type Go = (r: Route) => void;
+const LOGOUT = "/cdn-cgi/access/logout"; // Cloudflare Access: 이 대시보드의 로그인만 끝내고 로그인 화면으로 보낸다
+
+/** 이 화면에서 한 일이 남는 계정 */
+export function useAccount() {
+  const { me } = useAuth();
+  if (!me) return null;
+  const email = me.account?.email ?? me.email ?? "";
+  return {
+    name: me.account?.name || me.display_name || email, email: email === "local" ? "" : email, role: me.role,
+    member: me.account?.member ?? true, canLogout: me.cf_access_required && !me.local,
+  };
+}
+
+/** 이름 · 역할 · 이메일 */
+function Identity({ size }: { size: number }) {
+  const account = useAccount();
+  if (!account) return null;
+  return (
+    <>
+      <PersonAvatar name={account.name} size={size} me />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5">
+          <span className="truncate text-t3 font-semibold text-fg-strong">{account.name}</span>
+          <RoleBadge role={account.role} />
+        </span>
+        <span title={account.email || undefined} className={`block truncate text-aux ${account.member ? "text-fg-muted" : "text-warn"}`}>
+          {account.email || "로그인 없이 연 화면"}</span>
+      </span>
+    </>
+  );
+}
+
+function MenuRow({ icon, children, ...to }: { icon: ReactNode; children: ReactNode; onClick?: () => void; href?: string }) {
+  const Tag = to.href ? "a" : "button";
+  return (
+    <Tag {...to} {...(to.href ? {} : { type: "button" as const })}
+      className="flex min-h-[2.6rem] w-full items-center gap-2.5 px-3.5 text-left text-t4 text-fg hover:bg-surface-hover max-md:min-h-[3.25rem] max-md:px-4">
+      <span className="text-fg-muted" aria-hidden="true">{icon}</span>{children}
+    </Tag>
+  );
+}
+
+function AccountMenu({ go }: { go: Go }) {
+  const { me, can, setPreview } = useAuth();
+  const account = useAccount();
+  const icon = "h-[18px] w-[18px]";
+  return (
+    <div className="py-1.5">
+      {can("view_team_pulse") && <MenuRow icon={<History className={icon} />} onClick={() => go({ page: "history", by: "me" })}>내 작업 이력</MenuRow>}
+      <MenuRow icon={<Settings className={icon} />} onClick={() => go({ page: "settings" })}>내 설정</MenuRow>
+      {me?.local && <MenuRow icon={<Eye className={icon} />} onClick={() => setPreview(me.preview ? null : "member")}>
+        {me.preview ? "팀원 화면 미리보기 끝내기" : "팀원 화면 미리보기"}</MenuRow>}
+      {account?.canLogout && <MenuRow icon={<LogOut className={icon} />} href={LOGOUT}>다른 계정으로 로그인</MenuRow>}
+    </div>
+  );
+}
+
+/** 지금 하는 일. 없으면 마지막으로 바꾼 것 */
+function doing(p: TeamNowPerson): string {
+  const now = [
+    p.task && `AI 작업 중 · ${p.task.project_name} · ${clockOf(p.task.since)}부터`,
+    p.online && p.project_name && p.project_id !== p.task?.project_id && `${p.project_name} 보는 중`,
+  ].filter(Boolean);
+  if (now.length) return now.join(" · ");
+  return p.last_change ? `${whenText(p.last_change.at)} · ${whatText(p.last_change)}` : p.online ? "대시보드를 켜 둠" : "남은 기록 없음";
+}
+
+export function TeamNowList({ go }: { go: Go }) {
+  const { people } = useTeamNow();
+  const groups = [["접속 중", people.filter((p) => p.online)], ["자리에 없음", people.filter((p) => !p.online)]] as const;
+  return (
+    <>
+      {groups.filter(([, list]) => list.length).map(([title, list]) => (
+        <section key={title} aria-label={title} className="border-b border-line py-2 last:border-b-0">
+          <h3 className="px-3.5 pb-1 pt-0.5 text-aux font-semibold text-fg-muted max-md:px-4">{title} <span className="num">{list.length}</span>명</h3>
+          {list.map((p) => (
+            <button key={p.email} type="button" title={`${p.name} · ${p.email} 작업 이력 보기`} onClick={() => go({ page: "history", by: p.me ? "me" : p.email })}
+              className="flex w-full items-start gap-2.5 px-3.5 py-2 text-left hover:bg-surface-hover max-md:px-4 max-md:py-2.5">
+              <PersonAvatar name={p.name} size={32} me={p.me} online={p.online} />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5">
+                  <span className="truncate text-t4 font-semibold text-fg-strong">{p.name}</span>
+                  <span className={`shrink-0 text-aux ${p.registered ? "text-fg-muted" : "text-warn"}`}>
+                    {p.me ? "나" : p.registered ? roleName(p.role) : "등록 안 된 계정"}</span>
+                </span>
+                <span className="line-clamp-2 break-keep text-aux text-fg-secondary">{doing(p)}</span>
+              </span>
+            </button>
+          ))}
+        </section>
+      ))}
+    </>
+  );
+}
+
+/** PC 사이드바: 내 계정 + 접속 중인 사람 */
+export function AccountCard({ go, connected }: { go: Go; connected: boolean }) {
+  const { people, everyone } = useTeamNow();
+  const [open, setOpen] = useState<"" | "account" | "team">("");
+  const close = useCallback(() => setOpen(""), []);
+  const mine = useRef<HTMLButtonElement>(null), team = useRef<HTMLButtonElement>(null);
+  const jump: Go = (r) => { close(); go(r); };
+  const online = people.filter((p) => p.online);
+  return (
+    <section aria-label="내 계정과 접속 중인 사람" className="mx-3 mb-3 rounded-xl border border-line bg-surface">
+      <button ref={mine} type="button" aria-haspopup="dialog" aria-expanded={open === "account"} onClick={() => setOpen(open === "account" ? "" : "account")}
+        className="flex w-full items-center gap-2.5 rounded-t-xl py-2 pl-2.5 pr-2 text-left hover:bg-surface-hover">
+        <Identity size={38} />
+        <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden="true" />
+      </button>
+      <button ref={team} type="button" aria-haspopup="dialog" aria-expanded={open === "team"} disabled={!everyone || !people.length}
+        onClick={() => setOpen(open === "team" ? "" : "team")} title={connected ? undefined : "끊긴 연결을 자동으로 다시 잇고 있습니다"}
+        className="flex min-h-[2.2rem] w-full items-center gap-2 rounded-b-xl border-t border-line py-1 pl-3 pr-2.5 text-left text-aux text-fg-secondary enabled:hover:bg-surface-hover">
+        <span className="led" data-tone={connected ? "ok" : "warn"} aria-hidden="true" />
+        <span className="flex-1">{!connected ? "재연결 중" : everyone && online.length ? <>접속 중 <b className="num font-semibold text-fg-strong">{online.length}</b>명</> : "실시간 연결됨"}</span>
+        <AvatarStack people={online.filter((p) => !p.me)} />
+      </button>
+      <AnchoredPopover anchor={mine} open={open === "account"} onClose={close} label="내 계정" width={264}><AccountMenu go={jump} /></AnchoredPopover>
+      <AnchoredPopover anchor={team} open={open === "team"} onClose={close} label="접속 중인 사람" width={340}><TeamNowList go={jump} /></AnchoredPopover>
+    </section>
+  );
+}
+
+/** 휴대폰: 누르면 내 계정과 접속 중인 사람 시트가 열린다. children 이 없으면 머리줄의 동그라미다 */
+export function AccountButton({ go, children, className = "touch-icon relative shrink-0 rounded-full" }: { go: Go; children?: ReactNode; className?: string }) {
+  const account = useAccount();
+  const { everyone } = useTeamNow();
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  if (!account) return null;
+  const jump: Go = (r) => { close(); go(r); };
+  return (
+    <>
+      <button type="button" className={className} aria-haspopup="dialog" aria-label={children ? undefined : `내 계정 · ${account.name} ${roleName(account.role)}`}
+        onClick={() => setOpen(true)}>
+        {children ?? <>
+          <PersonAvatar name={account.name} size={32} me />
+          {!account.member && <span className="led absolute right-1 top-1" data-tone="warn" aria-hidden="true" />}
+        </>}
+      </button>
+      <MobileBottomSheet open={open} onClose={close} title="내 계정">
+        <div className="flex items-center gap-3 border-b border-line px-4 py-3.5"><Identity size={44} /></div>
+        <div className="border-b border-line"><AccountMenu go={jump} /></div>
+        {everyone && <TeamNowList go={jump} />}
+      </MobileBottomSheet>
+    </>
+  );
+}
+
+/** 더보기 맨 위: 내 계정과 접속 중인 사람을 한 단추로 */
+export function AccountHead({ go, connected }: { go: Go; connected: boolean }) {
+  const { people, everyone } = useTeamNow();
+  const online = people.filter((p) => p.online);
+  return (
+    <AccountButton go={go} className="flex w-full items-center gap-3 border-b border-line px-4 py-4 text-left active:bg-overlay/[0.05]">
+      <Identity size={48} />
+      <span className="flex shrink-0 flex-col items-end gap-1">
+        <AvatarStack people={online.filter((p) => !p.me)} max={3} />
+        <span className="flex items-center gap-1.5 text-aux text-fg-muted">
+          <span className="led" data-tone={connected ? "ok" : "warn"} aria-hidden="true" />
+          {!connected ? "재연결 중" : everyone && online.length ? `접속 중 ${online.length}명` : "연결됨"}</span>
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden="true" />
+    </AccountButton>
+  );
+}
+
+/** 팀원 목록에 없는 계정으로 들어왔을 때. 기록이 이메일 이름으로만 남고 내 PC 연결이 막힌다(core/connect_devices.py) */
+export function AccountNotice() {
+  const account = useAccount();
+  const [hidden, setHidden] = useSessionState("rdax.accountNotice", "");
+  if (!account || account.member || hidden === account.email + "!") return null;
+  return (
+    <div role="status" className="flex items-center gap-3 border-b border-warn-icon/40 bg-warn-tint px-7 py-2 text-t4 text-fg max-md:items-start max-md:px-4">
+      <p className="min-w-0 flex-1 break-keep">
+        {account.email
+          ? <><b className="break-all font-semibold">{account.email}</b> 계정은 팀원 목록에 없습니다. 하는 일이 이메일 이름으로만 남고 내 PC 연결을 쓸 수 없습니다. 등록된 계정으로 다시 로그인하거나 팀장에게 등록을 요청하세요.</>
+          : <>로그인 없이 연 화면입니다. 여기서 하는 일은 「{account.name}」 이름으로 남습니다. 내 이름으로 남기려면 회사 주소로 로그인해 여세요.</>}
+      </p>
+      {account.canLogout && <a href={LOGOUT} className="btn-ghost shrink-0">다른 계정으로 로그인</a>}
+      <button type="button" className="touch-icon shrink-0 rounded-md p-1.5 text-fg-muted hover:text-fg-strong" aria-label="안내 닫기" onClick={() => setHidden(account.email + "!")}>
+        <X className="h-4 w-4" /></button>
+    </div>
+  );
+}

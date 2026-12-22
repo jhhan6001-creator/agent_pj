@@ -2,15 +2,17 @@ import SeoulClock from "../components/SeoulClock";
 // v0.91: 768px 미만이면 MobileAppShell(슬림 상단 헤더 + 하단 4탭 바 + 과제 전환 시트 + 빠른 입력 FAB)로 자동 분기
 // v0.85 좌측 사이드바(16rem) — "이지템 선행연구팀 AX" · 1px 헤어라인 분할 · 현황 홈/내 AI 연결은 전체 폭(bleed)
 // 4.19.0 메뉴 순서: 업무(현황 홈 … 지식·기준 관리) → 참여 과제(정식 과제 · 아이디어방) → 개인 설정(내 AI 연결 · 내 설정)
-// 하단: 내 AI 워커 상태 · 실시간 연결 · 글자 크기 [기본 | 크게] · 사용자 · 팀원 뷰 미리보기
+// 4.28.0 내 계정과 접속 중인 사람은 로고 바로 아래(AccountCard). 하단: 내 AI 워커 상태 · 글자 크기 [기본 | 크게]
 import { useEffect, useState, type ReactNode } from "react";
-import { CalendarDays, Database, Home, Lock, Plug, Zap, Settings } from "lucide-react";
+import { CalendarDays, Database, History, Home, Lock, Plug, Zap, Settings } from "lucide-react";
 import { BrandNameplate, OpticalDial } from "../components/fx";
 import { api, type ConnectStatus, type Health, type MyWorker, type Project } from "../api/client";
 import { ProviderMark } from "../components/ProviderMark";
 import { useAuth } from "../context/AuthContext";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
+import { AccountCard, AccountNotice } from "../components/AccountCard";
+import { ProjectThumb } from "../components/ProjectThumb";
 import MobileAppShell from "./MobileAppShell";
 import { BottleneckMark } from "../components/Glyphs";
 import { AiDock, ProjectAiMark } from "../components/AiSignals";
@@ -18,13 +20,16 @@ import { NavGroup, linkTo } from "../components/NavGroup";
 
 // 1.24.0: projects = 모바일 「과제」 탭 (데스크톱에서는 현황 홈으로 넘긴다)
 export type Route = { page: "home" } | { page: "projects" } | { page: "urgent" } | { page: "calendar" } | { page: "research" } | { page: "improve" } | { page: "models" }
-  | { page: "more" } | { page: "office" } | { page: "settings" } | { page: "project"; id: string };
+  | { page: "more" } | { page: "office" } | { page: "settings" } | { page: "project"; id: string }
+  /** 4.28.0 팀 전체 변경 이력. by: 한 사람만 (이메일 · 나는 "me" · AI 가 바꾼 것은 "ai") */ | { page: "history"; by?: string };
 
-export const routeToHash = (r: Route) => (r.page === "project" ? `p/${encodeURIComponent(r.id)}` : r.page);
+export const routeToHash = (r: Route) => (r.page === "project" ? `p/${encodeURIComponent(r.id)}`
+  : r.page === "history" && r.by ? `history?by=${encodeURIComponent(r.by)}` : r.page);
 export const hashToRoute = (h: string): Route => {
   const v = h.replace(/^#/, "");
   if (v.startsWith("p/")) return { page: "project", id: decodeURIComponent(v.slice(2).split("?")[0]) };
   if (v.startsWith("research")) return { page: "research" };
+  if (v.split("?")[0] === "history") return { page: "history", by: new URLSearchParams(v.split("?")[1]).get("by") || undefined };
   if (v === "projects" || v === "urgent" || v === "calendar" || v === "improve" || v === "models" || v === "more" || v === "office" || v === "settings") return { page: v };
   return { page: "home" };
 };
@@ -123,7 +128,7 @@ export default function AppShell(props: ShellProps) {
 }
 
 function DesktopShell({ route, go, projects, connected, health, children }: ShellProps) {
-  const { me, can, setPreview } = useAuth();
+  const { me, can } = useAuth();
   const isLead = can("manage_rules") || can("manage_users_permissions");
   const active = projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE");
   const incubating = projects.filter((p) => p.lifecycle_stage === "IDEA"); // v0.8 아이디어방
@@ -134,6 +139,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
     { r: { page: "urgent" }, label: "긴급 · 단기업무", icon: Zap, show: true },
     { r: { page: "calendar" }, label: "일정 및 달력", icon: CalendarDays, show: can("view_milestones_meetings") },
     { r: { page: "research" }, label: "리서치 · 근거 DB", icon: Database, show: can("view_artifacts") },
+    { r: { page: "history" }, label: "변경 이력", icon: History, show: can("view_team_pulse") },
     { r: { page: "improve" }, label: "지식·기준 관리", icon: OpticalDial, show: isLead, lock: true },
   ];
   const personal: Item[] = [
@@ -141,7 +147,6 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
     { r: { page: "settings" }, label: "내 설정 · 메일", icon: Settings, show: true },
   ];
   const bleed = route.page === "home" || route.page === "urgent" || route.page === "models";
-  const name = me?.display_name || (me?.local ? "이 PC" : me?.email || "");
   const isOn = (r: Route) => r.page === route.page;
   const projectId = route.page === "project" ? route.id : "";
   // 1.16.0: 대메뉴 알림 칩 — 승인 대기(현황 홈) · 열린 병목(일정 및 달력). 메뉴를 열지 않아도 보인다
@@ -188,6 +193,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
             <SeoulClock />
           </div>
         </div>
+        <AccountCard go={go} connected={connected} />
         {/* 4.19.0 5장: 업무 → 참여 과제 → 개인 설정. 과제만 길어지면 가운데만 스크롤하고, 높이가 모자라면(낮은 창 · 확대) 셋이 한 스크롤 영역이 된다 */}
         <nav aria-label="주 메뉴" className="side-groups">
           <div className="side-groups-in">
@@ -213,7 +219,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
           </div>
         </nav>
         <AiDock open={(id) => go({ page: "project", id })} office={() => go({ page: "office" })} />
-        {/* 1.16.0 하단 상태 독: 내 AI 연결 미니 카드 → 글자 크기 · 실시간 연결 → 사용자 */}
+        {/* 1.16.0 하단 상태 독: 내 AI 연결 미니 카드 → 글자 크기 (4.28.0: 연결 상태와 사용자는 위 계정 칸으로) */}
         <div className="space-y-2.5 border-t border-line px-3 py-3 text-sm">
           {can("use_personal_llm") && <div className="rounded-xl border border-line bg-overlay/[0.03] p-1.5"><WorkerStatus go={() => go({ page: "models" })} /></div>}
           <div className="flex items-center gap-2 px-1" role="group" aria-label="글자 크기">
@@ -223,33 +229,12 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
               <button className={`seg px-2.5 py-0.5 text-xs ${font === "large" ? "seg-on" : ""}`} aria-pressed={font === "large"} onClick={() => setFont("large")}>크게</button>
             </div>
           </div>
-          <div className="flex items-center gap-2 px-1 text-fg-muted" title="실시간 연결 (끊기면 자동으로 다시 연결합니다)">
-            <span className="led" data-tone={connected ? "ok" : "warn"} aria-hidden />
-            {connected ? "실시간 연결됨" : "재연결 중"}
-            {health?.mock && <span className="ml-auto rounded-md bg-overlay/[0.04] px-1.5 text-xs text-fg-muted">모의 LLM</span>}
-          </div>
-          {me && (
-            <div className="flex items-center gap-2 px-1">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-subtle text-xs font-bold text-fg ring-1 ring-line">
-                {(name || "?").slice(0, 1)}
-              </span>
-              <div className="min-w-0 flex-1 truncate font-medium text-fg">{name}</div>
-              <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold ${me.role === "lead" ? "badge-role-metal" : "code-etch text-fg-muted"}`}>
-                {me.role === "lead" ? "관리자" : me.role === "member" ? "팀원" : me.role}
-              </span>
-            </div>
-          )}
-          {me?.local && (
-            <button className="w-full rounded-lg border border-line px-2 py-1 text-left text-xs text-fg-muted hover:bg-overlay/[0.04]"
-              title="이 PC(127.0.0.1)에서 접속할 때만 보입니다"
-              onClick={() => setPreview(me.preview ? null : "member")}>
-              {me.preview ? "팀원 뷰 미리보기 끝내기" : "팀원 뷰 미리보기"}
-            </button>
-          )}
+          {health?.mock && <div className="px-1 text-xs text-fg-muted">모의 LLM으로 실행 중</div>}
         </div>
       </aside>
       <main className="min-w-0 flex-1 pb-16">{/* 아래 여백: 오른쪽 아래 AI 단추가 마지막 줄의 단추를 가리지 않게 */}
         <SessionExpiredBanner />
+        <AccountNotice />
         {me?.preview && (
           <div className="border-b border-line bg-surface px-8 py-2 text-xs text-fg-muted">
             팀원 권한 화면을 미리 보는 중입니다. 숨겨진 메뉴와 버튼은 실제 팀원 화면과 같습니다.

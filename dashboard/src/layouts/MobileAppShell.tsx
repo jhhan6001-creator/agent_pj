@@ -12,6 +12,8 @@ import { useScrolled } from "../hooks/useScrolled";
 import BottleneckModal from "../components/BottleneckModal";
 import MobileBottomSheet from "../components/MobileBottomSheet";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
+import { AccountButton, AccountNotice } from "../components/AccountCard";
+import { ProjectThumb } from "../components/ProjectThumb";
 import { backToHome, cameFrom } from "../lib/viewState";
 import type { Route, ShellProps } from "./AppShell";
 import { BottleneckMark } from "../components/Glyphs";
@@ -24,7 +26,7 @@ import MobileAiCommandSheet, { useMobileAiTrigger, type QuickToolAction } from "
 
 const PAGE_TITLE: Record<string, string> = {
   home: "선행연구팀 AX", projects: "과제", urgent: "긴급 · 단기업무", calendar: "일정 · 달력", research: "리서치 · 근거 DB",
-  improve: "지식·기준 관리", models: "내 AI 연결", more: "더보기",
+  improve: "지식·기준 관리", models: "내 AI 연결", more: "더보기", history: "변경 이력", settings: "내 설정",
 };
 
 function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
@@ -142,7 +144,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
     { r: { page: "home" }, label: "오늘", icon: Home, show: true, on: route.page === "home" },
     { r: { page: "projects" }, label: "과제", icon: FolderKanban, show: true, on: ["projects", "project", "urgent"].includes(route.page) },
     { r: { page: "calendar" }, label: "일정", icon: CalendarDays, show: can("view_milestones_meetings"), on: route.page === "calendar" },
-    { r: { page: "more" }, label: "더보기", icon: MoreHorizontal, show: true, on: ["more", "models", "improve", "research", "office", "settings"].includes(route.page) },
+    { r: { page: "more" }, label: "더보기", icon: MoreHorizontal, show: true, on: ["more", "models", "improve", "research", "office", "settings", "history"].includes(route.page) },
   ];
   const shown = tabs.filter((t) => t.show);
   const activeTabIdx = Math.max(0, shown.findIndex((x) => x.on));
@@ -185,11 +187,13 @@ export default function MobileAppShell({ route, go, projects, connected, health,
             <AiHeaderChip open={(id) => go({ page: "project", id })} />
             <CopilotButton connected={connected} />
             <AiQuickSheet compact hideTrigger connected={connected} mock={health?.mock} onOpenFull={() => go({ page: "models" })} />
+            <AccountButton go={go} />
           </div>
         </div>
       </header>
 
       <SessionExpiredBanner />
+      <AccountNotice />
       {me?.preview && (
         <div className="border-b border-line bg-surface px-4 py-2 text-xs text-fg-muted">팀원 권한 화면을 미리 보는 중입니다.</div>
       )}
