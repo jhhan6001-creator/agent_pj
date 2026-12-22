@@ -21,6 +21,9 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
+from . import change_log
+from .blackboard import ARTIFACT
+from .change_log import Entity, Field, Target, tracking
 from .db_utils import connect as db_connect, retry_locked
 from .db_v6_migration import DEFAULT_SUB_CATEGORY
 from .db_v085_migration import migrate
@@ -102,6 +105,41 @@ def _parse_iso(value: str) -> Optional[datetime]:
 
 ITEM_AUTHOR_COLUMNS = ("owner_email", "created_by", "updated_by", "updated_at", "notes_by", "notes_at")
 
+# ---------------------------------------------------------------- Platform 4.28.0: 변경 이력에 남길 항목 (core/change_log.py)
+ITEM = Entity("item", "일정", "schedule", "milestones_and_meetings", (
+    Field("title", "제목"), Field("item_type", "구분", "choice", {"meeting": "미팅", "milestone": "마일스톤"}),
+    Field("due_date", "날짜", "date"),
+    Field("status", "상태", "choice", {"open": "예정", "in_progress": "진행 중", "done": "완료", "dismissed": "취소"}),
+    Field("owner_email", "담당자", "person"), Field("owner_discipline", "담당 직군", "choice", DISCIPLINE_LABELS),
+    Field("attendees_json", "참석", "list", DISCIPLINE_LABELS), Field("agenda_or_notes", "메모", "long"),
+    Field("project_id", "과제", "project")))
+OWNER = Entity("owner", "과제 담당자", "info", "project_owners", (Field("owner_email", "담당자", "person"),),
+               pk="project_id", title="", blank={"owner_email": ""})
+PRIVACY = Entity("privacy", "과제 공개 범위", "info", "project_flags", (
+    Field("is_private", "공개 범위", "choice", {0: "팀 전체", 1: "비공개"}),),
+    pk="project_id", title="", blank={"is_private": 0})
+USER = Entity("user", "팀원", "team", "users", (
+    Field("display_name", "이름"), Field("role", "역할", "choice", {"lead": "팀장", "member": "팀원"}),
+    Field("discipline", "직군", "choice", DISCIPLINE_LABELS), Field("slack_user_id", "Slack ID"),
+    Field("is_active", "사용", "choice", {0: "정지", 1: "사용 중"})),
+    pk="email", title=lambda r: r["display_name"] or r["email"], project="", need="manage_users_permissions")
+SIGNUP = Entity("signup", "가입 요청", "team", "signup_requests", (
+    Field("status", "상태", "choice", {"pending": "승인 대기", "rejected": "거절"}),),
+    pk="email", title="email", project="", need="manage_users_permissions")
+SIGNUP_POLICY = Entity("signup_policy", "가입 승인 방식", "team", "account_policy", (
+    Field("required", "가입", "choice", {0: "바로 사용", 1: "관리자 승인 뒤 사용"}),),
+    title="", project="", need="manage_users_permissions", blank={"required": 0})
+RAG_DOC = Entity("rag_doc", "지식창고 문서", "file", "rag_catalog", (
+    Field("source_file", "파일"), Field("category", "분류", "choice", RAG_CATEGORY_LABELS),
+    Field("status", "검색", "choice", {"active": "사용", "quarantined": "검색 제외"}),
+    Field("tier", "범위", "choice", {"company": "회사 공통", "project": "과제", "domain": "분야별"})),
+    pk="doc_id", title="source_file", need="view_rag_map")
+SHARE = Entity("share", "공유 링크", "command", "share_links", (
+    Field("title", "제목"), Field("expires_at", "만료", "date"),
+    Field("revoked", "상태", "choice", {0: "열림", 1: "회수"})),
+    pk="token", need="create_partial_share",
+    ident=lambda r: hashlib.sha256(r["token"].encode()).hexdigest()[:12])  # 주소를 열 수 있는 토큰은 남기지 않는다
+
 
 class OpsStore:
     def __init__(self, db_path: Path):
@@ -154,7 +192,7 @@ class OpsStore:
         return bool(self._one("SELECT 1 FROM account_policy WHERE required=1"))
 
     def set_approval(self, required: bool) -> None:
-        self._exec("INSERT OR REPLACE INTO account_policy VALUES(1,?)", (int(required),))
+        self._exec("INSERT OR REPLACE INTO account_policy VALUES(1,?)", (int(required),), SIGNUP_POLICY.at(1))
 
     def access_state(self, email: str) -> str:
         row = self._one("SELECT status FROM signup_requests WHERE email=?", (email.lower(),))
@@ -164,7 +202,7 @@ class OpsStore:
         email = email.strip().lower()
         if "@" not in email or len(email) > 254:
             return False
-        with self._lock, self._conn:
+        with self._lock, self._conn, tracking(self._conn, SIGNUP.at(email)):
             inserted = self._conn.execute(
                 "INSERT OR IGNORE INTO users(email,display_name,is_active,created_at) VALUES(?,?,0,?)",
                 (email, email.split("@")[0], now_iso()))
@@ -176,11 +214,12 @@ class OpsStore:
     def approve_access(self, email: str) -> bool:
         return bool(self._exec(
             "UPDATE users SET is_active=1, role='member' WHERE email=? AND is_active=0 "
-            "AND email IN (SELECT email FROM signup_requests WHERE status='pending')", (email.lower(),)))
+            "AND email IN (SELECT email FROM signup_requests WHERE status='pending')", (email.lower(),),
+            USER.at(email.lower(), verb="가입 승인")))
 
     def reject_access(self, email: str) -> bool:
         return bool(self._exec("UPDATE signup_requests SET status='rejected' WHERE email=? AND status='pending'",
-                               (email.lower(),)))
+                               (email.lower(),), SIGNUP.at(email.lower(), verb="거절")))
 
     def slack_allowed(self, user_id: str) -> bool:
         user = self.get_user_by_slack(user_id)
@@ -199,9 +238,10 @@ class OpsStore:
         return dict(row) if row else None
 
     @retry_locked
-    def _exec(self, sql: str, args: Any = ()) -> int:
+    def _exec(self, sql: str, args: Any = (), change: Optional[Target] = None) -> int:
+        """change: 앞뒤 값을 변경 이력에 남길 행 (같은 거래에 함께 적는다)."""
         params = args if isinstance(args, dict) else tuple(args)
-        with self._lock, self._conn:
+        with self._lock, self._conn, tracking(self._conn, change):
             return self._conn.execute(sql, params).rowcount
 
     # ================================================================ v0.61: 업로드 파일명
@@ -301,7 +341,7 @@ class OpsStore:
             "VALUES (:email, :slack_user_id, :display_name, :discipline, :role, :is_active, :auth_origin, :created_at) "
             "ON CONFLICT(email) DO UPDATE SET slack_user_id=excluded.slack_user_id, display_name=excluded.display_name, "
             "discipline=excluded.discipline, role=excluded.role, is_active=excluded.is_active, "
-            "auth_origin=excluded.auth_origin", row)
+            "auth_origin=excluded.auth_origin", row, USER.at(email))
         return self.get_user(email)  # type: ignore[return-value]
 
     def sync_slack_members(self, members: Iterable[dict[str, Any]], *, lead_emails: Iterable[str] = ()) -> dict[str, int]:
@@ -359,7 +399,8 @@ class OpsStore:
         return {"added": added, "updated": updated, "skipped": skipped, "total_synced": added + updated}
 
     def delete_user(self, email: str) -> bool:
-        return self._exec("DELETE FROM users WHERE lower(email) = lower(?)", (email,)) > 0
+        email = (email or "").strip().lower()
+        return self._exec("DELETE FROM users WHERE lower(email) = ?", (email,), USER.at(email)) > 0
 
     # ================================================================ 팀원 활동
     @retry_locked
@@ -587,7 +628,8 @@ class OpsStore:
             "owner_discipline=excluded.owner_discipline, attendees_json=excluded.attendees_json, "
             "due_date=excluded.due_date, status=excluded.status, agenda_or_notes=excluded.agenda_or_notes, "
             "source=excluded.source, owner_email=excluded.owner_email, updated_by=excluded.updated_by, "
-            "updated_at=excluded.updated_at, notes_by=excluded.notes_by, notes_at=excluded.notes_at", row)
+            "updated_at=excluded.updated_at, notes_by=excluded.notes_by, notes_at=excluded.notes_at", row,
+            ITEM.at(row["id"]))
         return self.get_item(row["id"])  # type: ignore[return-value]
 
     # ---------------------------------------------------------------- Platform 1.9.0 사람 표시 · 과제 담당자
@@ -610,11 +652,11 @@ class OpsStore:
         self._exec("INSERT INTO project_owners(project_id, owner_email, owner_set_by, owner_set_at) VALUES (?,?,?,?) "
                    "ON CONFLICT(project_id) DO UPDATE SET owner_email=excluded.owner_email, "
                    "owner_set_by=excluded.owner_set_by, owner_set_at=excluded.owner_set_at",
-                   (project_id, (owner_email or "").strip().lower(), (actor or "").lower(), stamp))
+                   (project_id, (owner_email or "").strip().lower(), (actor or "").lower(), stamp), OWNER.at(project_id))
         return self._one("SELECT * FROM project_owners WHERE project_id=?", (project_id,)) or {}
 
     def delete_item(self, item_id: str) -> bool:
-        return self._exec("DELETE FROM milestones_and_meetings WHERE id = ?", (item_id,)) > 0
+        return self._exec("DELETE FROM milestones_and_meetings WHERE id = ?", (item_id,), ITEM.at(item_id)) > 0
 
     def list_items(self, *, project_id: Optional[str] = None, item_type: Optional[str] = None,
                    statuses: Optional[Iterable[str]] = None, limit: int = 200) -> list[dict[str, Any]]:
@@ -684,28 +726,40 @@ class OpsStore:
         return self._rows(sql, args)
 
     def set_rag_status(self, doc_id: str, status: str) -> None:
-        self._exec("UPDATE rag_catalog SET status = ?, updated_at = ? WHERE doc_id = ?", (status, now_iso(), doc_id))
+        self._exec("UPDATE rag_catalog SET status = ?, updated_at = ? WHERE doc_id = ?", (status, now_iso(), doc_id),
+                   RAG_DOC.at(doc_id))
 
     def set_rag_category(self, doc_id: str, category: str) -> Optional[dict[str, Any]]:
         if category not in RAG_CATEGORIES:
             raise ValueError(f"category 는 {RAG_CATEGORIES} 중 하나입니다.")
-        self._exec("UPDATE rag_catalog SET category = ?, updated_at = ? WHERE doc_id = ?", (category, now_iso(), doc_id))
+        self._exec("UPDATE rag_catalog SET category = ?, updated_at = ? WHERE doc_id = ?", (category, now_iso(), doc_id),
+                   RAG_DOC.at(doc_id))
         return self.get_rag_doc(doc_id)
 
-    def delete_rag_doc(self, doc_id: str) -> bool:
-        return self._exec("DELETE FROM rag_catalog WHERE doc_id = ?", (doc_id,)) > 0
+    @retry_locked
+    def record_rag_edit(self, doc_id: str, before: str, after: str) -> None:
+        """문서 본문은 벡터 저장소에 있다. 고친 앞뒤 값만 이력에 남긴다."""
+        with self._lock, self._conn:
+            RAG_DOC.note(self._conn, doc_id, "본문 수정", changes=[change_log.change("본문", before, after, "long")])
 
+    def delete_rag_doc(self, doc_id: str) -> bool:
+        return self._exec("DELETE FROM rag_catalog WHERE doc_id = ?", (doc_id,), RAG_DOC.at(doc_id)) > 0
+
+    @retry_locked
     def delete_rag_docs_matching(self, source_file: str, tier: Optional[str] = None,
                                  project_id: Optional[str] = None) -> int:
-        sql = "DELETE FROM rag_catalog WHERE source_file = ?"
+        where = "source_file = ?"
         args: list[Any] = [source_file]
         if tier:
-            sql += " AND tier = ?"
+            where += " AND tier = ?"
             args.append(tier)
         if project_id:
-            sql += " AND project_id = ?"
+            where += " AND project_id = ?"
             args.append(project_id)
-        return self._exec(sql, args)
+        with self._lock:
+            ids = [r["doc_id"] for r in self._rows(f"SELECT doc_id FROM rag_catalog WHERE {where}", args)]
+            with self._conn, tracking(self._conn, *(RAG_DOC.at(i) for i in ids)):
+                return self._conn.execute(f"DELETE FROM rag_catalog WHERE {where}", args).rowcount
 
     @retry_locked
     def add_rag_hits(self, doc_ids: Iterable[str]) -> None:
@@ -744,7 +798,7 @@ class OpsStore:
     def set_project_private(self, project_id: str, is_private: bool) -> None:
         self._exec("INSERT INTO project_flags(project_id, is_private, updated_at) VALUES (?, ?, ?) "
                    "ON CONFLICT(project_id) DO UPDATE SET is_private=excluded.is_private, updated_at=excluded.updated_at",
-                   (project_id, 1 if is_private else 0, now_iso()))
+                   (project_id, 1 if is_private else 0, now_iso()), PRIVACY.at(project_id))
 
     # ================================================================ 산출물 분류
     def artifact_meta(self, project_id: Optional[str] = None) -> dict[str, dict[str, str]]:
@@ -770,7 +824,8 @@ class OpsStore:
         if not sets:
             return False
         args.append(artifact_id)
-        return self._exec(f"UPDATE artifacts SET {', '.join(sets)} WHERE artifact_id = ?", args) > 0
+        return self._exec(f"UPDATE artifacts SET {', '.join(sets)} WHERE artifact_id = ?", args,
+                          ARTIFACT.at(artifact_id)) > 0
 
     # ================================================================ 공유 링크
     def create_share(self, row: dict[str, Any]) -> dict[str, Any]:
@@ -779,7 +834,8 @@ class OpsStore:
         row["artifact_ids"] = json.dumps(row.get("artifact_ids") or [], ensure_ascii=False)
         self._exec("INSERT INTO share_links(token, title, artifact_ids, project_id, html_path, md_path, created_by, "
                    "removed_lines, expires_at, revoked, created_at) VALUES (:token, :title, :artifact_ids, :project_id, "
-                   ":html_path, :md_path, :created_by, :removed_lines, :expires_at, :revoked, :created_at)", row)
+                   ":html_path, :md_path, :created_by, :removed_lines, :expires_at, :revoked, :created_at)", row,
+                   SHARE.at(row["token"]))
         return self.get_share(row["token"])  # type: ignore[return-value]
 
     def get_share(self, token: str) -> Optional[dict[str, Any]]:
@@ -797,7 +853,7 @@ class OpsStore:
                 self._rows("SELECT token FROM share_links ORDER BY created_at DESC LIMIT 100")]
 
     def revoke_share(self, token: str) -> bool:
-        return self._exec("UPDATE share_links SET revoked = 1 WHERE token = ?", (token,)) > 0
+        return self._exec("UPDATE share_links SET revoked = 1 WHERE token = ?", (token,), SHARE.at(token, verb="회수")) > 0
 
 
 # ---------------------------------------------------------------- 날짜

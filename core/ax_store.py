@@ -13,6 +13,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
+from .blackboard import PROJECT
+from .change_log import Entity, Field, Target, tracking
 from .db_utils import connect as db_connect, retry_locked
 from .db_v09_migration import migrate
 from .tracks import DEFAULT_TRACK, normalize_track
@@ -27,6 +29,17 @@ def normalize_stage(stage: Optional[str]) -> str:
 BUCKETS = ("RETRIEVAL", "RESEARCH", "PLANNING", "ENGINEERING")
 GRADES = ("A", "B", "C")
 SOURCE_TYPES = ("paper", "patent", "datasheet", "internal_rag", "web")
+
+EVIDENCE_REVISION = Entity("evidence", "측정 자료 비교", "file", "evidence_revisions", (
+    Field("status", "판단", "choice", {"pending": "확인 전", "correction": "정정 (새 값 사용)", "separate": "별도 측정 (둘 다 사용)"}),
+    Field("prev_quant", "이전 값"), Field("new_quant", "새 값")), title="original_name")
+PROPOSAL = Entity("proposal", "엔진 개선 제안", "team", "improvement_proposals", (
+    Field("symptom", "증상", "long"),
+    Field("status", "상태", "choice", {"proposed": "검토 대기", "approved": "승인", "dismissed": "보류"})),
+    title="symptom", need="manage_rules")
+GOLDEN_CASE = Entity("golden_case", "모범 과제", "team", "golden_cases", (
+    Field("title", "제목"), Field("actual_duration_days", "실제 기간", read=lambda v: f"{v}일"),
+    Field("key_lessons", "교훈", "long")))
 
 
 def now_iso() -> str:
@@ -56,9 +69,10 @@ class AXStore:
         return dict(row) if row else None
 
     @retry_locked
-    def _exec(self, sql: str, args: Any = ()) -> int:
+    def _exec(self, sql: str, args: Any = (), change: Optional[Target] = None) -> int:
+        """change: 변경 이력에 남길 행 (바꾸기 전 · 뒤 값을 같은 거래에 적는다)."""
         params = args if isinstance(args, dict) else tuple(args)
-        with self._lock, self._conn:
+        with self._lock, self._conn, tracking(self._conn, change):
             return self._conn.execute(sql, params).rowcount
 
     @retry_locked
@@ -154,16 +168,17 @@ class AXStore:
         stage = normalize_stage(stage)
         if stage not in LIFECYCLE_STAGES:
             raise ValueError(f"lifecycle_stage 는 {LIFECYCLE_STAGES} 중 하나여야 합니다: {stage}")
-        self._exec("UPDATE projects SET lifecycle_stage = ? WHERE project_id = ?", (stage, project_id))
+        self._exec("UPDATE projects SET lifecycle_stage = ? WHERE project_id = ?", (stage, project_id),
+                   PROJECT.at(project_id, verb="보관" if stage == "ARCHIVED" else ""))
 
     def set_track(self, project_id: str, track_type: str) -> str:
         track = normalize_track(track_type)
-        self._exec("UPDATE projects SET track_type = ? WHERE project_id = ?", (track, project_id))
+        self._exec("UPDATE projects SET track_type = ? WHERE project_id = ?", (track, project_id), PROJECT.at(project_id))
         return track
 
     def save_brief(self, project_id: str, brief: dict[str, Any]) -> None:
         self._exec("UPDATE projects SET brief_json = ? WHERE project_id = ?",
-                   (json.dumps(brief, ensure_ascii=False), project_id))
+                   (json.dumps(brief, ensure_ascii=False), project_id), PROJECT.at(project_id))
 
     def next_project_code(self, year: Optional[int] = None) -> str:
         """v0.8: EZT-26-01 형식 (PROJECT_CODE_PREFIX, 기본 EZT). 같은 해 번호 중 가장 큰 번호 + 1.
@@ -184,7 +199,7 @@ class AXStore:
         code = meta["project_code"] or project_code or self.next_project_code()
         track = normalize_track(track_type or meta["track_type"])
         self._exec("UPDATE projects SET lifecycle_stage = 'ACTIVE', track_type = ?, project_code = ? WHERE project_id = ?",
-                   (track, code, project_id))
+                   (track, code, project_id), PROJECT.at(project_id, verb="정식 과제 등록"))
         return {**self.project_meta(project_id), "project_id": project_id}
 
     # ================================================================ 근거 매트릭스
@@ -338,7 +353,7 @@ class AXStore:
         self._exec("INSERT INTO evidence_revisions(id, project_id, prev_evidence_id, new_evidence_id, original_name, "
                    "prev_quant, new_quant, status, decided_by, decided_at, created_at) VALUES (:id, :project_id, "
                    ":prev_evidence_id, :new_evidence_id, :original_name, :prev_quant, :new_quant, :status, "
-                   ":decided_by, :decided_at, :created_at)", row)
+                   ":decided_by, :decided_at, :created_at)", row, EVIDENCE_REVISION.at(row["id"]) if status != "pending" else None)
         return row
 
     def get_evidence_revision(self, revision_id: str) -> Optional[dict[str, Any]]:
@@ -362,7 +377,7 @@ class AXStore:
         if not self.get_evidence_revision(revision_id):
             return None
         self._exec("UPDATE evidence_revisions SET status=?, decided_by=?, decided_at=? WHERE id=?",
-                   (decision, decided_by[:120], now_iso(), revision_id))
+                   (decision, decided_by[:120], now_iso(), revision_id), EVIDENCE_REVISION.at(revision_id, verb="판단"))
         return self.get_evidence_revision(revision_id)
 
     def evidence_revision_map(self, project_id: str = "") -> dict[str, dict[str, Any]]:
@@ -443,7 +458,7 @@ class AXStore:
                "status": "proposed", "created_at": now_iso(), "source": source, "decided_at": ""}
         self._exec("INSERT INTO improvement_proposals(id, bucket, project_id, run_id, symptom, proposed_action_json, "
                    "status, created_at, source, decided_at) VALUES (:id, :bucket, :project_id, :run_id, :symptom, "
-                   ":proposed_action_json, :status, :created_at, :source, :decided_at)", row)
+                   ":proposed_action_json, :status, :created_at, :source, :decided_at)", row, PROPOSAL.at(row["id"]))
         return self._proposal_out(row)
 
     @staticmethod
@@ -477,7 +492,8 @@ class AXStore:
         if action is not None:
             self._exec("UPDATE improvement_proposals SET proposed_action_json = ? WHERE id = ?",
                        (json.dumps(action, ensure_ascii=False), pid))
-        self._exec("UPDATE improvement_proposals SET status = ?, decided_at = ? WHERE id = ?", (status, now_iso(), pid))
+        self._exec("UPDATE improvement_proposals SET status = ?, decided_at = ? WHERE id = ?", (status, now_iso(), pid),
+                   PROPOSAL.at(pid))
         return self.get_proposal(pid)
 
     def proposal_counts(self) -> dict[str, int]:
@@ -491,16 +507,19 @@ class AXStore:
         return int(r["n"]) if r else 0
 
     # ================================================================ 모범 과제 (Golden Case)
+    @retry_locked
     def add_golden_case(self, *, project_id: str, track_type: str, title: str, brief: dict[str, Any],
                         duration_days: int, key_lessons: str) -> dict[str, Any]:
         row = {"id": f"gc_{uuid.uuid4().hex[:10]}", "project_id": project_id, "track_type": normalize_track(track_type),
                "title": title[:200], "brief_snapshot_json": json.dumps(brief, ensure_ascii=False),
                "actual_duration_days": max(0, int(duration_days)), "key_lessons": key_lessons[:4000],
                "created_at": now_iso()}
-        self._exec("DELETE FROM golden_cases WHERE project_id = ?", (project_id,))  # 과제당 1건 (최신으로 교체)
-        self._exec("INSERT INTO golden_cases(id, project_id, track_type, title, brief_snapshot_json, actual_duration_days, "
-                   "key_lessons, created_at) VALUES (:id, :project_id, :track_type, :title, :brief_snapshot_json, "
-                   ":actual_duration_days, :key_lessons, :created_at)", row)
+        with self._lock, self._conn, tracking(self._conn, GOLDEN_CASE.at(row["id"])):
+            self._conn.execute("DELETE FROM golden_cases WHERE project_id = ?", (project_id,))  # 과제당 1건 (최신으로 교체)
+            self._conn.execute(
+                "INSERT INTO golden_cases(id, project_id, track_type, title, brief_snapshot_json, actual_duration_days, "
+                "key_lessons, created_at) VALUES (:id, :project_id, :track_type, :title, :brief_snapshot_json, "
+                ":actual_duration_days, :key_lessons, :created_at)", row)
         return self._golden_out(row)
 
     @staticmethod
@@ -520,7 +539,7 @@ class AXStore:
         return [self._golden_out(r) for r in rows]
 
     def delete_golden_case(self, gid: str) -> bool:
-        return self._exec("DELETE FROM golden_cases WHERE id = ?", (gid,)) > 0
+        return self._exec("DELETE FROM golden_cases WHERE id = ?", (gid,), GOLDEN_CASE.at(gid)) > 0
 
     def similar_golden_cases(self, text: str, track_type: str = "", k: int = 2) -> list[dict[str, Any]]:
         """같은 트랙 우선 + 제목/개요 단어 겹침이 큰 순서로 최대 k 건."""

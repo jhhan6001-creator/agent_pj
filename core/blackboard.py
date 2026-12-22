@@ -10,13 +10,19 @@ import json
 import re
 import sqlite3
 import threading
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 
+from . import change_log
+from .change_log import Entity, Field, tracking
 from .versions import CURRENT
 from .db_utils import connect as db_connect, retry_locked
+from .project_dialog import BRIEF_FIELDS, brief_text
+from .project_names import display_name
 from .schemas import Artifact, IncomingEvent, ProjectBlackboard, SummaryCard
+from .tracks import TRACKS
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS refinement_usage (
@@ -127,6 +133,52 @@ def is_test_source(source_file: str, project_id: str = "") -> bool:
     return bool(project_id) and is_test_project(project_id, use_env=False)
 
 
+# ---------------------------------------------------------------- Platform 4.28.0: 변경 이력에 남길 항목 (core/change_log.py)
+_KPIS = "charter.success_kpis"
+
+
+def _flat_project(row: dict[str, Any]) -> dict[str, Any]:
+    """projects 한 줄의 JSON 두 칸(과제 헌장 · 개요서)을 항목별 값으로 펼친다. 이름은 화면에 보이는 이름."""
+    data, brief = json.loads(row["data_json"] or "{}"), json.loads(row["brief_json"] or "{}") or {}
+    out = {**row, "name": display_name(row["project_id"], data.get("project_name") or "", {
+        "brief_title": brief.get("title") or "", "lifecycle_stage": row["lifecycle_stage"],
+        "main_channel_id": row["main_channel_id"]})}
+    out.update({f"charter.{k}": v for k, v in (data.get("charter") or {}).items()})
+    out[_KPIS] = "\n".join(f"- {k}: {v}" for k, v in (out.get(_KPIS) or {}).items())
+    out.update({f"brief.{k}": brief_text(k, brief.get(k)) for k, _ in BRIEF_FIELDS})
+    return out
+
+
+PROJECT = Entity("project", "과제 정보", "info", "projects", (
+    Field("name", "과제 이름"), Field("project_code", "과제 코드"),
+    Field("lifecycle_stage", "단계", "choice", {"IDEA": "아이디어방", "INCUBATING": "아이디어방", "ACTIVE": "정식 과제",
+                                               "ARCHIVED": "보관"}),
+    Field("track_type", "트랙", "choice", {k: t.name for k, t in TRACKS.items()}),
+    Field("charter.core_hypothesis", "핵심 가설", "long"), Field(_KPIS, "성공 기준", "long"),
+    Field("charter.proto_budget_krw", "시제품 예산", read=lambda v: f"{int(v):,}원" if v else ""),
+    Field("charter.target_demo_weeks", "목표 시연", read=lambda v: f"{v}주" if v else ""),
+    Field("charter.regulatory_boundary", "규제 범위"),
+    *(Field(f"brief.{k}", f"개요 · {label}", "long") for k, label in BRIEF_FIELDS if k != "title")),
+    pk="project_id", title="", view=_flat_project)
+
+ARTIFACT_TYPE_LABELS = {"research": "리서치", "business": "사업성", "prd": "기획 (PRD)", "hw": "회로", "fw": "펌웨어",
+                        "me": "기구", "wbs": "일정 (WBS)", "ppt": "PPT", "detail": "세부 자료"}
+
+
+def artifact_title(row: Mapping[str, Any]) -> str:
+    """「회로 v2 · 요약 제목」 (artifacts 표 한 줄에서)."""
+    headline = (json.loads(row["data_json"] or "{}").get("summary") or {}).get("headline") or ""
+    kind = ARTIFACT_TYPE_LABELS.get(row["artifact_type"], row["artifact_type"])
+    return f"{kind} v{row['version']}" + (f" · {headline[:120]}" if headline else "")
+
+
+ARTIFACT = Entity("artifact", "산출물", "file", "artifacts", (
+    Field("status", "상태", "choice", {"draft": "초안", "verified": "검증됨", "approved": "승인됨", "rejected": "반려"}),
+    Field("sub_category", "분류"),
+    Field("visibility", "공개 범위", "choice", {"team": "팀 전체", "lead_only": "팀장 전용", "shared_link": "공유 링크"})),
+    pk="artifact_id", title=artifact_title)
+
+
 class Blackboard:
     def __init__(self, db_path: Path, workspace_dir: Path):
         self.db_path = Path(db_path)
@@ -168,8 +220,8 @@ class Blackboard:
         return path
 
     # ---------------------------------------------------------------- 프로젝트
-    def get_project(self, project_id: str, project_name: Optional[str] = None) -> ProjectBlackboard:
-        """프로젝트를 읽는다. 없으면 생성."""
+    def get_project(self, project_id: str, project_name: Optional[str] = None, stage: str = "") -> ProjectBlackboard:
+        """프로젝트를 읽는다. 없으면 생성. stage: 새로 만들 때의 단계 (IDEA = 아이디어방)."""
         with self._lock:
             row = self._conn.execute(
                 "SELECT data_json FROM projects WHERE project_id = ?", (project_id,)
@@ -177,14 +229,14 @@ class Blackboard:
         if row:
             return ProjectBlackboard.model_validate_json(row["data_json"])
         project = ProjectBlackboard(release=CURRENT, project_id=project_id, project_name=project_name or project_id)
-        self.save_project(project)
+        self.save_project(project, stage=stage)
         return project
 
     @retry_locked
     def get_slack_thread(self, channel: str, thread_ts: str, title: str) -> str:
         project_id = f"{channel}:{thread_ts}"
         project = ProjectBlackboard(release=CURRENT, project_id=project_id, project_name=title.strip()[:80] or "Slack 아이디어")
-        with self._lock, self._conn:
+        with self._lock, self._conn, tracking(self._conn, PROJECT.at(project_id)):
             new = self._conn.execute(
                 "INSERT OR IGNORE INTO projects(project_id, data_json, updated_at, is_test, lifecycle_stage, "
                 "main_channel_id, thread_ts) VALUES (?, ?, ?, ?, 'IDEA', ?, ?)",
@@ -195,16 +247,10 @@ class Blackboard:
         return project_id
 
     def _record_creator(self, project_id: str) -> None:
-        """새 과제 행이 생길 때 요청자(웹 로그인 · Slack 매핑 이메일)를 만든 사람으로 남긴다. 요청자가 없으면 비워 둔다."""
-        try:
-            from .llm_clients import current_requester
-
-            req = current_requester()
-            who = (req.email if req and not req.system else "") or ""
-            self._conn.execute("INSERT OR IGNORE INTO project_owners(project_id, created_by, created_at) VALUES (?,?,?)",
-                               (project_id, who, _now_iso()))
-        except sqlite3.Error:
-            pass
+        """새 과제 행이 생길 때 요청자(웹 로그인 · Slack 매핑 이메일)를 만든 사람으로 남긴다. 요청자를 모르면 비워 둔다."""
+        who, _agent = change_log.resolve_who(self._conn)
+        self._conn.execute("INSERT OR IGNORE INTO project_owners(project_id, created_by, created_at) VALUES (?,?,?)",
+                           (project_id, who.email, _now_iso()))
 
     def project_exists(self, project_id: str) -> bool:
         """v0.8: 조회만 (get_project 와 달리 없으면 만들지 않는다)."""
@@ -212,11 +258,11 @@ class Blackboard:
             return self._conn.execute("SELECT 1 FROM projects WHERE project_id = ?", (project_id,)).fetchone() is not None
 
     @retry_locked
-    def save_project(self, project: ProjectBlackboard) -> None:
+    def save_project(self, project: ProjectBlackboard, stage: str = "") -> None:
         # v0.62: 처음 만들 때 is_test 자동 판별 (이후 저장에서는 그대로 둔다)
         # v0.7: 처음 만들 때 lifecycle_stage 결정 (Slack 새 채널 → IDEA 아이디어방, 그 외 ACTIVE)
-        stage = self.initial_stage(project.project_id)
-        with self._lock, self._conn:
+        stage = stage or self.initial_stage(project.project_id)
+        with self._lock, self._conn, tracking(self._conn, PROJECT.at(project.project_id)):
             new = self._conn.execute("SELECT 1 FROM projects WHERE project_id = ?", (project.project_id,)).fetchone() is None
             self._conn.execute(
                 "INSERT INTO projects(project_id, data_json, updated_at, is_test, lifecycle_stage) VALUES (?, ?, ?, ?, ?) "
@@ -280,11 +326,12 @@ class Blackboard:
                 (run_id, None if intent is None else intent[:120], status, _now_iso(), project_id))
             if cur.rowcount == 0:  # 과제 행이 아직 없으면 만든다
                 project = ProjectBlackboard(release=CURRENT, project_id=project_id, project_name=project_id)
-                self._conn.execute(
-                    "INSERT OR IGNORE INTO projects(project_id, data_json, updated_at, is_test, latest_run_id, "
-                    "latest_intent, latest_run_status, latest_run_updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    (project_id, project.model_dump_json(), _now_iso(), int(is_test_project(project_id)), run_id,
-                     (intent or "")[:120], status, _now_iso()))
+                with tracking(self._conn, PROJECT.at(project_id)):
+                    self._conn.execute(
+                        "INSERT OR IGNORE INTO projects(project_id, data_json, updated_at, is_test, latest_run_id, "
+                        "latest_intent, latest_run_status, latest_run_updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        (project_id, project.model_dump_json(), _now_iso(), int(is_test_project(project_id)), run_id,
+                         (intent or "")[:120], status, _now_iso()))
 
     def get_latest_run(self, project_id: str) -> dict[str, str]:
         with self._lock:
@@ -369,7 +416,10 @@ class Blackboard:
             path = Path(artifact.content_path)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8")
-        with self._lock, self._conn:
+        # 새 산출물은 만든 에이전트 이름으로, 상태 변경은 부른 쪽이 정한 대로(사람의 승인 · AI 검토) 이력에 남긴다
+        made_by_ai = not artifact.author.is_human and self.get_artifact(artifact.artifact_id) is None
+        with (change_log.by_ai(artifact.author.name) if made_by_ai else nullcontext(), self._lock, self._conn,
+              tracking(self._conn, ARTIFACT.at(artifact.artifact_id))):
             self._conn.execute(
                 "INSERT INTO artifacts(artifact_id, project_id, artifact_type, version, status, data_json, created_at) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?) "

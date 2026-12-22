@@ -14,6 +14,7 @@
 """
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 import os
@@ -21,6 +22,7 @@ import socket
 import sys
 from typing import Any, Optional
 
+from . import change_log
 from .config import PROJECT_ROOT, Settings
 
 log = logging.getLogger("rdax.mcp")
@@ -147,9 +149,12 @@ class MCPGateway:
 
     async def call(self, server: str, tool: str, args: dict[str, Any]) -> Any:
         client = self._client(server)
+        extra: dict[str, Any] = {}
+        if "meta" in inspect.signature(client.call_tool).parameters:  # 4.28.0: 요청한 사람 (옛 fastmcp 에는 없다)
+            extra["meta"] = {change_log.META_KEY: change_log.outgoing()}
         try:
             async with client:
-                result = await client.call_tool(tool, args, timeout=TOOL_TIMEOUT_S.get(tool, 300))
+                result = await client.call_tool(tool, args, timeout=TOOL_TIMEOUT_S.get(tool, 300), **extra)
         except Exception as exc:  # noqa: BLE001
             raise MCPError(f"{server}.{tool} 호출 실패: {exc}") from exc
         data = getattr(result, "data", None)

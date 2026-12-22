@@ -24,15 +24,19 @@ from __future__ import annotations
 import json
 import logging
 import re
+import sqlite3
 import threading
 import time
 import uuid
+from contextlib import nullcontext
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Literal, Optional
 
 from pydantic import BaseModel, Field
 
+from . import change_log
+from .change_log import Entity, Field as Logged, Target, tracking
 from .db_utils import connect as db_connect, retry_locked
 
 log = logging.getLogger("rdax.plan")
@@ -53,6 +57,40 @@ _TEXT_LIMITS = {"title": 120, "goal": 600, "stage_deliverable": 400, "handoff_cr
                 "final_deliverable": 300, "definition_of_done": 600, "summary": 800}
 _ITEM_STATUS = {"todo": "open", "active": "in_progress", "blocked": "open", "done": "done"}
 _STRUCT_FIELDS = ("title", "goal", "stage_deliverable", "handoff_criteria", "owner_discipline", "owner_email", "due_date")
+
+
+class _WholePlan(Entity):
+    """단계를 통째로 바꾸는 일(AI 초안 · 재정리 · 전환)은 단계마다 한 줄씩이 아니라 「단계 구성」 한 줄로 남긴다."""
+
+    def row(self, conn: sqlite3.Connection, key: Any) -> Optional[dict[str, Any]]:
+        head = super().row(conn, key)
+        if head is None:
+            return None
+        lines = []
+        for st in conn.execute("SELECT * FROM project_plan_stages WHERE plan_id = ? ORDER BY seq", (key,)).fetchall():
+            who = change_log.person_name(conn, st["owner_email"]) or DISCIPLINE_LABELS.get(st["owner_discipline"], "")
+            lines.append(f"{st['seq']}. {st['title']}" + (f" · {who}" if who else "")
+                         + (f" · {st['due_date']}" if st["due_date"] else ""))
+            lines += [f"   {label}: {st[k]}" for k, label in (("goal", "목표"), ("stage_deliverable", "산출물"),
+                                                             ("handoff_criteria", "완료 기준")) if st[k]]
+        return {**head, "stages": "\n".join(lines)}
+
+
+_PLAN_LOGGED = (Logged("deliverable_kind", "산출물 구분", "choice", KIND_LABELS), Logged("final_deliverable", "최종 산출물", "long"),
+                Logged("definition_of_done", "완료 기준", "long"), Logged("summary", "계획 요약", "long"),
+                Logged("status", "상태", "choice", PLAN_STATUS_LABELS), Logged("version", "판본", read=lambda v: f"v{v}"))
+PLAN = Entity("plan", "과제 계획", "plan", "project_plans", _PLAN_LOGGED, pk="plan_id", title="")
+WHOLE_PLAN = _WholePlan("plan", "과제 계획", "plan", "project_plans", (*_PLAN_LOGGED, Logged("stages", "단계 구성", "long")),
+                        pk="plan_id", title="")
+STAGE = Entity("plan_stage", "계획 단계", "plan", "project_plan_stages", (
+    Logged("title", "단계 이름"), Logged("seq", "순서", read=lambda v: f"{v}번째"),
+    Logged("status", "진행", "choice", STAGE_STATUS_LABELS), Logged("owner_email", "담당자", "person"),
+    Logged("owner_discipline", "담당 직군", "choice", DISCIPLINE_LABELS), Logged("due_date", "마감", "date"),
+    Logged("goal", "목표", "long"), Logged("stage_deliverable", "산출물", "long"),
+    Logged("handoff_criteria", "완료 기준", "long")), pk="stage_id")
+COMMENT = Entity("plan_comment", "계획 의견", "talk", "project_plan_comments", (
+    Logged("body", "의견", "long"), Logged("resolved", "처리", "choice", {0: "열림", 1: "정리됨"})),
+    title="", project="")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS project_plans (
@@ -326,9 +364,9 @@ class PlanStore:
         return dict(row) if row else None
 
     @retry_locked
-    def _tx(self, statements: list[tuple[str, Any]]) -> None:
-        """여러 문장을 한 트랜잭션으로 (계획 헤더 · 단계 · 판본이 서로 어긋나지 않게)."""
-        with self._lock, self._conn:
+    def _tx(self, statements: list[tuple[str, Any]], *changes: Target) -> None:
+        """여러 문장을 한 트랜잭션으로 (계획 헤더 · 단계 · 판본이 서로 어긋나지 않게). changes: 변경 이력에 남길 행."""
+        with self._lock, self._conn, tracking(self._conn, *changes):
             for sql, args in statements:
                 self._conn.execute(sql, args if isinstance(args, dict) else tuple(args))
 
@@ -445,7 +483,7 @@ class PlanStore:
             ":project_id, :version, :status, :deliverable_kind, :final_deliverable, :definition_of_done, :summary, "
             ":locked_by, :locked_at, :created_at, :updated_at, :origin)", h)]
         stmts += [(self._INSERT_STAGE, self._stage_row(h, i + 1, f, stamp)) for i, f in enumerate(rows)]
-        self._tx(stmts)
+        self._tx(stmts, WHOLE_PLAN.at(h["plan_id"]))
         return self.get(project_id)  # type: ignore[return-value]
 
     def replace_stages(self, project_id: str, stages: list[dict[str, Any]], *, summary: Optional[str] = None,
@@ -488,7 +526,8 @@ class PlanStore:
             args.append(_clip(definition_of_done, "definition_of_done"))
         if sets:
             stmts.append((f"UPDATE project_plans SET {', '.join(sets)} WHERE plan_id = ?", (*args, h["plan_id"])))
-        self._tx(stmts)
+        with change_log.by_ai() if origin == "ai" else nullcontext():
+            self._tx(stmts, WHOLE_PLAN.at(h["plan_id"], verb="다시 정리" if old else "단계 구성"))
         return self.get(project_id)  # type: ignore[return-value]
 
     # ------------------------------------------------------------ 헤더 · 단계 편집 (구조 변경)
@@ -509,7 +548,7 @@ class PlanStore:
         stmts = self._structural(h, stamp)
         stmts.append((f"UPDATE project_plans SET {', '.join(f'{k} = ?' for k in sets)} WHERE plan_id = ?",
                       (*sets.values(), h["plan_id"])))
-        self._tx(stmts)
+        self._tx(stmts, PLAN.at(h["plan_id"]))
         return self.get(project_id)  # type: ignore[return-value]
 
     def add_stage(self, project_id: str, fields: dict[str, Any], *, after_seq: Optional[int] = None,
@@ -525,8 +564,9 @@ class PlanStore:
         stamp = now_iso()
         stmts = self._structural(h, stamp)
         stmts.append(("UPDATE project_plan_stages SET seq = seq + 1 WHERE plan_id = ? AND seq >= ?", (h["plan_id"], seq)))
-        stmts.append((self._INSERT_STAGE, self._stage_row(h, seq, f, stamp)))
-        self._tx(stmts)
+        row = self._stage_row(h, seq, f, stamp)
+        stmts.append((self._INSERT_STAGE, row))
+        self._tx(stmts, PLAN.at(h["plan_id"]), STAGE.at(row["stage_id"]))
         return self.get(project_id)  # type: ignore[return-value]
 
     def update_stage(self, project_id: str, stage_id: str, fields: dict[str, Any], *,
@@ -542,7 +582,7 @@ class PlanStore:
         stmts = self._structural(h, stamp)
         stmts.append((f"UPDATE project_plan_stages SET {', '.join(f'{k} = ?' for k in changed)}, updated_at = ? "
                       "WHERE stage_id = ?", (*changed.values(), stamp, stage_id)))
-        self._tx(stmts)
+        self._tx(stmts, PLAN.at(h["plan_id"]), STAGE.at(stage_id))
         return self.get(project_id)  # type: ignore[return-value]
 
     def delete_stage(self, project_id: str, stage_id: str, *, base: Optional[str] = None) -> tuple[dict[str, Any], str]:
@@ -555,7 +595,7 @@ class PlanStore:
         stmts.append(("DELETE FROM project_plan_stages WHERE stage_id = ?", (stage_id,)))
         stmts.append(("UPDATE project_plan_stages SET seq = seq - 1 WHERE plan_id = ? AND seq > ?", (h["plan_id"], cur["seq"])))
         stmts.append(("UPDATE project_plan_comments SET stage_id = '' WHERE stage_id = ?", (stage_id,)))
-        self._tx(stmts)
+        self._tx(stmts, PLAN.at(h["plan_id"]), STAGE.at(stage_id))
         return self.get(project_id), cur["linked_milestone_id"]  # type: ignore[return-value]
 
     def move_stage(self, project_id: str, stage_id: str, direction: str, *, base: Optional[str] = None) -> dict[str, Any]:
@@ -573,7 +613,7 @@ class PlanStore:
         stmts.append(("UPDATE project_plan_stages SET seq = ?, updated_at = ? WHERE stage_id = ?", (target, stamp, stage_id)))
         stmts.append(("UPDATE project_plan_stages SET seq = ?, updated_at = ? WHERE stage_id = ?",
                       (cur["seq"], stamp, other["stage_id"])))
-        self._tx(stmts)
+        self._tx(stmts, PLAN.at(h["plan_id"]), STAGE.at(stage_id, verb="순서 변경"))
         return self.get(project_id)  # type: ignore[return-value]
 
     # ------------------------------------------------------------ 진행 (판본을 올리지 않는다)
@@ -583,7 +623,7 @@ class PlanStore:
         if status not in STAGE_STATUSES:
             raise PlanError(f"단계 상태는 {', '.join(STAGE_STATUSES)} 중 하나여야 합니다.")
         self._tx([("UPDATE project_plan_stages SET status = ?, updated_at = ? WHERE stage_id = ?",
-                   (status, now_iso(), stage_id))])
+                   (status, now_iso(), stage_id))], STAGE.at(stage_id))
         return self.get(project_id)  # type: ignore[return-value]
 
     def handoff(self, project_id: str) -> tuple[dict[str, Any], Optional[dict[str, Any]], Optional[dict[str, Any]]]:
@@ -600,7 +640,7 @@ class PlanStore:
         if nxt:
             stmts.append(("UPDATE project_plan_stages SET status = 'active', updated_at = ? WHERE stage_id = ?",
                           (stamp, nxt["stage_id"])))
-        self._tx(stmts)
+        self._tx(stmts, STAGE.at(cur["stage_id"]), *([STAGE.at(nxt["stage_id"])] if nxt else []))
         plan = self.get(project_id)
         moved = next((s for s in plan["stages"] if nxt and s["stage_id"] == nxt["stage_id"]), None)  # type: ignore[index]
         return plan, cur, moved  # type: ignore[return-value]
@@ -634,7 +674,8 @@ class PlanStore:
         self._tx([("INSERT INTO project_plan_comments(id, plan_id, stage_id, parent_id, author_email, author_name, "
                    "author_role, body, reactions_json, resolved, created_at) "
                    "VALUES (:id, :plan_id, :stage_id, :parent_id, :author_email, :author_name, :author_role, :body, "
-                   ":reactions_json, :resolved, :created_at)", row)])
+                   ":reactions_json, :resolved, :created_at)", row)],
+                 *([] if row["author_email"] == AI_AUTHOR else [COMMENT.at(row["id"], project_id=project_id)]))
         if pid_clean and row["author_email"]:  # 답글을 단 사람은 원래 의견을 읽은 것
             self.mark_read(project_id, [pid_clean], row["author_email"])
         return {**row, "resolved": bool(resolved), "reactions": {}}
@@ -693,13 +734,17 @@ class PlanStore:
         r = self._one("SELECT id FROM project_plan_comments WHERE id = ? AND plan_id = ?", (comment_id, h["plan_id"]))
         if not r:
             raise PlanNotFound("의견을 찾을 수 없습니다.")
-        self._tx([("UPDATE project_plan_comments SET resolved = ? WHERE id = ?", (1 if resolved else 0, comment_id))])
+        self._tx([("UPDATE project_plan_comments SET resolved = ? WHERE id = ?", (1 if resolved else 0, comment_id))],
+                 COMMENT.at(comment_id, project_id=project_id))
         return self.get(project_id)  # type: ignore[return-value]
 
     def resolve_many(self, plan_id: str, ids: list[str]) -> None:
+        """AI 재정리에 쓰인 의견 정리. 재정리 한 줄이 이미 이력에 있으므로 의견마다의 줄은 자동 변경으로 남긴다."""
         if ids:
-            self._tx([("UPDATE project_plan_comments SET resolved = 1 WHERE plan_id = ? AND id = ?", (plan_id, i))
-                      for i in ids])
+            pid = (self._one("SELECT project_id FROM project_plans WHERE plan_id = ?", (plan_id,)) or {}).get("project_id", "")
+            with change_log.derived("AI 재정리에 쓰임"):
+                self._tx([("UPDATE project_plan_comments SET resolved = 1 WHERE plan_id = ? AND id = ?", (plan_id, i))
+                          for i in ids], *(COMMENT.at(i, project_id=pid) for i in ids))
 
     # ------------------------------------------------------------ 확정
     def lock(self, project_id: str, *, actor: str, base: Optional[str] = None) -> dict[str, Any]:
@@ -714,14 +759,16 @@ class PlanStore:
             raise PlanError("최종 산출물을 적어야 확정할 수 있습니다.")
         stamp = now_iso()
         stmts: list[tuple[str, Any]] = []
+        changes = [PLAN.at(h["plan_id"], verb="확정")]
         if not any(s["status"] in ("active", "blocked") for s in stages):
             first = next((s for s in stages if s["status"] != "done"), None)
             if first:
+                changes.append(STAGE.at(first["stage_id"]))
                 stmts.append(("UPDATE project_plan_stages SET status = 'active', updated_at = ? WHERE stage_id = ?",
                               (stamp, first["stage_id"])))
         stmts.append(("UPDATE project_plans SET status = 'locked', locked_by = ?, locked_at = ?, updated_at = ? "
                       "WHERE plan_id = ?", ((actor or "").lower(), stamp, stamp, h["plan_id"])))
-        self._tx(stmts)
+        self._tx(stmts, *changes)
         plan = self.get(project_id)
         snap = {k: plan[k] for k in ("plan_id", "project_id", "version", "deliverable_kind", "final_deliverable",  # type: ignore[index]
                                      "definition_of_done", "summary")}
@@ -928,6 +975,10 @@ class PlanArchitect:
     # ------------------------------------------------------------ 일정 · 달력 동기화
     def sync_milestones(self, project_id: str, *, actor: str = "") -> dict[str, Any]:
         """합의된 계획의 단계 마감을 milestones_and_meetings 에 반영한다 (linked_milestone_id 로 upsert)."""
+        with change_log.derived("확정한 계획에 맞춤"):
+            return self._sync_milestones(project_id, actor)
+
+    def _sync_milestones(self, project_id: str, actor: str) -> dict[str, Any]:
         h = self.store.header(project_id)
         if not h or not plan_is_agreed(h):
             return {"synced": 0, "dismissed": 0, "skipped": True}
@@ -975,8 +1026,9 @@ class PlanArchitect:
             return
         try:
             if self.engine.ops.get_item(milestone_id):
-                self.engine.ops.upsert_item(item_type="milestone", item_id=milestone_id, title="", project_id=project_id,
-                                            status="dismissed", actor=actor)
+                with change_log.derived("확정한 계획에 맞춤"):
+                    self.engine.ops.upsert_item(item_type="milestone", item_id=milestone_id, title="",
+                                                project_id=project_id, status="dismissed", actor=actor)
         except Exception:  # noqa: BLE001
             log.warning("마일스톤 정리 실패", exc_info=True)
 

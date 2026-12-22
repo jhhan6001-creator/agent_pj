@@ -25,8 +25,9 @@ from typing import Any, Callable, Optional
 from fastapi import File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
-from . import board_fit
+from . import board_fit, change_log
 from .blackboard import safe_name
+from .change_log import Entity, Field, size_text, tracking
 from .db_utils import connect, retry_locked
 from .dxf2d import INSUNITS_MM, INSUNITS_NAME, DxfError, parse
 
@@ -62,6 +63,37 @@ DDL = [
     "CREATE INDEX IF NOT EXISTS idx_design_files_project ON design_files(project_id, kind, board)",
     "CREATE INDEX IF NOT EXISTS idx_design_comments_pair ON design_comments(pair_id)",
 ]
+
+
+FILE = Entity("design_file", "설계 파일", "file", "design_files", (
+    Field("kind", "구분", "choice", KINDS), Field("board", "보드"), Field("revision", "판본"),
+    Field("units_code", "단위", read=lambda v: INSUNITS_NAME.get(v, "") if v is not None else ""),
+    Field("size", "크기", read=size_text)), title=lambda r: f"{r['revision']} · {r['original_name']}")
+RULES = Entity("design_rule", "정합 검사 기준", "file", "design_rules", (
+    Field("min_edge_clearance_mm", "외곽 최소 간격(mm)"), Field("hole_offset_max_mm", "홀 허용 편차(mm)"),
+    Field("assembly_tol_mm", "조립 위치 공차(mm)"), Field("housing_tol_mm", "하우징 공차(mm)"),
+    Field("align_residual_max_mm", "정렬 잔차 한계(mm)"), Field("source", "출처")), title="board")
+COMMENT = Entity("design_comment", "설계 의견", "talk", "design_comments", (Field("body", "의견", "long"),), title="")
+
+
+class _Pair(Entity):
+    """PCB · 하우징 조합. 이름은 두 파일의 판본으로 보인다."""
+
+    def row(self, conn: Any, key: Any) -> Optional[dict[str, Any]]:
+        row = super().row(conn, key)
+        if row is None:
+            return None
+        a, b = (FILE.row(conn, row[k]) or {} for k in ("pcb_id", "mech_id"))
+        return {**row, "title": f"{a.get('revision', '')} ↔ {b.get('revision', '')} · {a.get('board', '')}"}
+
+
+def _alignment_text(raw: Any) -> str:
+    c = json.loads(raw) if raw else None
+    return f"회전 {c['rotation_deg']}° · 이동 {c['tx_mm']}, {c['ty_mm']} mm" + (" · 뒤집음" if c.get("mirror") else "") if c else "자동"
+
+
+PAIR = _Pair("design_pair", "PCB · 하우징 조합", "file", "design_pairs", (Field("alignment_json", "정렬", read=_alignment_text),))
+VERDICTS = {"checked": "확인", "needs_change": "수정 필요"}
 
 
 def _now() -> str:
@@ -194,7 +226,7 @@ class DesignStore:
         count = 1 + sum(1 for f in self.list_files(project_id) if f["kind"] == kind and f["board"] == board)
         revision = revision or f"{'B' if kind == 'pcb' else 'H'}{count:02d}"
         units = summary.get("units_code") if fmt == "dxf" else None
-        with closing(connect(self._db)) as conn, conn:
+        with closing(connect(self._db)) as conn, conn, tracking(conn, FILE.at(fid)):
             conn.execute("INSERT INTO design_files (id, project_id, kind, board, revision, original_name, stored_name, sha256, size, format, "
                          "units_code, units_source, summary_json, parent_id, uploaded_by, uploaded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                          (fid, project_id, kind, board, revision, (name or stored)[:200], stored, sha, len(data), fmt,
@@ -220,7 +252,7 @@ class DesignStore:
         if f["summary"].get("header_units") not in ("없음", "단위 없음"):
             raise ValueError("파일 머리에 단위가 적혀 있어 바꿀 수 없습니다. 단위가 틀렸다면 원본에서 다시 내보내 주세요.")
         summary = dxf_summary(self.read_text(f), UNITS[units])
-        with closing(connect(self._db)) as conn, conn:
+        with closing(connect(self._db)) as conn, conn, tracking(conn, FILE.at(file_id, verb="단위 지정")):
             conn.execute("UPDATE design_files SET units_code=?, units_source='person', units_set_by=?, summary_json=? WHERE id=?",
                          (UNITS[units], who, json.dumps(summary, ensure_ascii=False), file_id))
         return self.get_file(project_id, file_id) or {}
@@ -236,7 +268,10 @@ class DesignStore:
     @retry_locked
     def set_rules(self, project_id: str, board: str, body: dict[str, Any], who: str) -> dict[str, Any]:
         rules = board_fit.Rules.from_dict(body)
+        base = {"project_id": project_id, "board": board}
         with closing(connect(self._db)) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            RULES.write(conn, f"{project_id}/{board}", {**base, **self.rules(project_id, board)["rules"]}, {**base, **rules.as_dict()})
             conn.execute("INSERT INTO design_rules VALUES (?,?,?,?,?) ON CONFLICT(project_id, board) DO UPDATE SET "
                          "rules_json=excluded.rules_json, set_by=excluded.set_by, set_at=excluded.set_at",
                          (project_id, board, json.dumps(rules.as_dict(), ensure_ascii=False), who, _now()))
@@ -259,9 +294,11 @@ class DesignStore:
         pcb, mech = self.get_file(project_id, pcb_id), self.get_file(project_id, mech_id)
         if not pcb or not mech or pcb["kind"] != "pcb" or mech["kind"] != "mech":
             raise ValueError("PCB 파일 하나와 하우징 · 기구 파일 하나를 골라 주세요.")
-        with closing(connect(self._db)) as conn, conn:
+        new_id = "dsp_" + uuid.uuid4().hex[:16]
+        with closing(connect(self._db)) as conn, conn, change_log.derived("같은 보드의 파일끼리 자동으로 묶음"), \
+                tracking(conn, PAIR.at(new_id)):
             conn.execute("INSERT OR IGNORE INTO design_pairs (id, project_id, pcb_id, mech_id, created_by, created_at) VALUES (?,?,?,?,?,?)",
-                         ("dsp_" + uuid.uuid4().hex[:16], project_id, pcb_id, mech_id, who, _now()))
+                         (new_id, project_id, pcb_id, mech_id, who, _now()))
             r = self._row(conn, "SELECT * FROM design_pairs WHERE pcb_id=? AND mech_id=?", (pcb_id, mech_id))
         return _pair_out(r)
 
@@ -270,7 +307,7 @@ class DesignStore:
         if choice is not None:
             board_fit.xform_from_choice(choice)  # 숫자 확인
             choice = {k: choice.get(k) for k in ("rotation_deg", "tx_mm", "ty_mm", "mirror")}
-        with closing(connect(self._db)) as conn, conn:
+        with closing(connect(self._db)) as conn, conn, tracking(conn, PAIR.at(pair_id, verb="정렬 변경")):
             n = conn.execute("UPDATE design_pairs SET alignment_json=?, alignment_by=? WHERE project_id=? AND id=?",
                              (json.dumps(choice) if choice else "", who if choice else "", project_id, pair_id)).rowcount
         if not n:
@@ -362,9 +399,10 @@ class DesignStore:
         x = float(x) if isinstance(x, (int, float)) and math.isfinite(x) else None
         y = float(y) if isinstance(y, (int, float)) and math.isfinite(y) else None
         shas = self._shas(project_id, pair)
-        with closing(connect(self._db)) as conn, conn:
+        new_id = "dsc_" + uuid.uuid4().hex[:16]
+        with closing(connect(self._db)) as conn, conn, tracking(conn, COMMENT.at(new_id)):  # 같은 요청을 다시 보내면 새 줄이 없다
             conn.execute("INSERT OR IGNORE INTO design_comments VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                         ("dsc_" + uuid.uuid4().hex[:16], project_id, pair["id"], str(body.get("item_id") or "")[:40], x, y,
+                         (new_id, project_id, pair["id"], str(body.get("item_id") or "")[:40], x, y,
                           text[:2000], who, name[:80], shas[0], shas[1], req, _now()))
         return {"comments": self.comments(pair["id"])}
 
@@ -403,6 +441,7 @@ class DesignStore:
             raise LookupError("검토한 판본과 지금 조합의 판본이 다릅니다.")
         with closing(connect(self._db)) as conn, conn:
             conn.execute("INSERT OR REPLACE INTO design_reviews VALUES (?,?,?,?,?,?)", (pair["id"], who, pcb_sha, mech_sha, verdict, _now()))
+            PAIR.note(conn, pair["id"], f"검토: {VERDICTS.get(verdict, verdict)}", action="review")
         return self.reviews(pair["id"])
 
 

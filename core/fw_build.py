@@ -32,6 +32,7 @@ from fastapi import File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
 from .blackboard import safe_name
+from .change_log import Entity, Field, tracking
 from .db_utils import connect, retry_locked
 from .fw_implement import ResponseRejected
 from .fw_verifier import load_catalog, part_info, pin_csp
@@ -183,6 +184,22 @@ def interface_check(mcu_part: str, bindings: list[dict[str, Any]]) -> dict[str, 
 
 
 # ---------------------------------------------------------------- 저장소
+def _binding_text(b: dict[str, Any]) -> str:
+    level = {"high": "High 활성", "low": "Low 활성"}.get(b["active_level"], "극성 미정")
+    volt = f"{b['voltage_v']:g}V" if b["voltage_v"] is not None else "전압 미정"
+    return " · ".join(x for x in (b["signal_id"], b["pin"] or "핀 미정", b["function"], b["resource"], level, volt,
+                                  "확정" if b["epistemic_state"] == "verified" else "미확정") if x)
+
+
+BOARD = Entity("fw_board", "펌웨어 보드 설정", "file", "fw_boards", (
+    Field("mcu_part", "MCU"), Field("bindings", "핀 연결", "long", read=lambda v: "\n".join(map(_binding_text, v or []))),
+    Field("pc_tests_allowed", "PC 시험 실행", "choice", {False: "막음", True: "허용"})), title="board")
+SOURCE = Entity("fw_source", "펌웨어 소스", "file", "fw_sources", (
+    Field("board", "보드"), Field("origin", "들어온 길", "choice", {"upload": "파일 올림", "change": "변경안 적용"}),
+    Field("change_json", "코드 변경", "long", read=lambda v: json.loads(v).get("patch", "") if v else "")),
+    title=lambda r: f"{r['revision']} · {r['original_name']}")
+
+
 class FwStore:
     def __init__(self, db_path: Path, workspace: Path):
         self._db = db_path
@@ -230,11 +247,14 @@ class FwStore:
         by = cur["pc_tests_by"] if cur else ""
         if pc_tests is not None and pc_tests != allowed:
             allowed, by = pc_tests, who if pc_tests else ""
+        mcu = part_info(mcu_part)["part"]
         with closing(connect(self._db)) as conn, conn:
             conn.execute("INSERT INTO fw_boards VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(project_id, board) DO UPDATE SET "
                          "mcu_part=excluded.mcu_part, bindings_json=excluded.bindings_json, pc_tests_allowed=excluded.pc_tests_allowed, "
                          "pc_tests_by=excluded.pc_tests_by, set_by=excluded.set_by, set_at=excluded.set_at",
-                         (project_id, board, part_info(mcu_part)["part"], json.dumps(rows, ensure_ascii=False), int(allowed), by, who, _now()))
+                         (project_id, board, mcu, json.dumps(rows, ensure_ascii=False), int(allowed), by, who, _now()))
+            BOARD.write(conn, f"{project_id}/{board}", {**cur, "project_id": project_id} if cur else None,
+                        {"project_id": project_id, "board": board, "mcu_part": mcu, "bindings": rows, "pc_tests_allowed": allowed})
         return self.board(project_id, board) or {}
 
     # 소스
@@ -259,7 +279,7 @@ class FwStore:
         shutil.move(str(tmp), str(dest))
         shutil.rmtree(tmp.parent, ignore_errors=True)
         n = 1 + len(self._all("SELECT id FROM fw_sources WHERE project_id=? AND board=?", (project_id, board)))
-        with closing(connect(self._db)) as conn, conn:
+        with closing(connect(self._db)) as conn, conn, tracking(conn, SOURCE.at(sid)):
             conn.execute("INSERT INTO fw_sources VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                          (sid, project_id, board, (revision or f"F{n:02d}")[:40], sha, json.dumps(files, ensure_ascii=False), origin, parent,
                           json.dumps(change, ensure_ascii=False) if change else "", name[:200], who, _now()))

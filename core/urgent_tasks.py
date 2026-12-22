@@ -9,12 +9,14 @@ import hashlib
 import json
 import logging
 import re
+import sqlite3
 import threading
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
+from .change_log import Entity, Field, Target, derived, tracking
 from .daily_assistant import _DATE_EXPR_RE, resolve_korean_due_date
 from .db_utils import connect as db_connect, retry_locked
 
@@ -25,6 +27,28 @@ PRIORITIES = ("urgent", "high", "normal")
 PRIORITY_LABELS = {"urgent": "긴급", "high": "높음", "normal": "일반"}
 TASK_STATUSES = ("open", "in_progress", "done", "archived")
 SOURCES = ("slack", "dashboard", "mobile")
+
+
+class _Part(Entity):
+    """세부 업무 · 취합 자료. 긴급업무 번호로 남겨서 업무 하나의 이력에 함께 보인다."""
+
+    def row(self, conn: sqlite3.Connection, key: Any) -> Optional[dict[str, Any]]:
+        row = super().row(conn, key)
+        task = conn.execute("SELECT title FROM urgent_tasks WHERE id=?", (row["task_id"],)).fetchone() if row else None
+        return {**row, "task_title": task["title"] if task else ""} if row else None
+
+
+URGENT = Entity("urgent", "긴급업무", "work", "urgent_tasks", (
+    Field("title", "제목"), Field("description", "내용", "long"), Field("priority", "급한 정도", "choice", PRIORITY_LABELS),
+    Field("due_date", "기한", "date"),
+    Field("status", "상태", "choice", {"open": "시작 전", "in_progress": "진행 중", "done": "완료", "archived": "보관"}),
+    Field("summary_md", "취합 요약", "long")), project="")
+URGENT_ITEM = _Part("urgent", "긴급업무 세부 업무", "work", "urgent_task_items", (
+    Field("title", "세부 업무"), Field("assignee_name", "담당"),
+    Field("status", "상태", "choice", {"open": "진행 전", "done": "완료"})),
+    title=lambda r: f"{r['task_title']} › {r['title']}", project="", ident=lambda r: r["task_id"])
+URGENT_FILE = _Part("urgent", "긴급업무 자료", "work", "urgent_task_files", (Field("original_name", "파일"),),
+                    title=lambda r: f"{r['task_title']} › {r['original_name']}", project="", ident=lambda r: r["task_id"])
 
 _PREFIX_RE = re.compile(
     r"^\s*(?:\[?\s*(?:긴급업무|긴급지시|긴급|대표님\s*긴급지시|업무지시|업무분배)\s*\]?\s*[:：\-]?\s*)+",
@@ -343,10 +367,16 @@ class UrgentTaskStore:
         return dict(row) if row else None
 
     @retry_locked
-    def _exec(self, sql: str, args: Any = ()) -> int:
+    def _exec(self, sql: str, args: Any = (), change: Optional[Target] = None) -> int:
+        """change: 변경 이력에 남길 행 (바꾸기 전 · 뒤 값을 같은 거래에 적는다)."""
         params = args if isinstance(args, dict) else tuple(args)
-        with self._lock, self._conn:
+        with self._lock, self._conn, tracking(self._conn, change):
             return self._conn.execute(sql, params).rowcount
+
+    def _parts_text(self, items: Iterable[dict[str, Any]]) -> str:
+        """「시장자료 정리(민수), 사진 정리」"""
+        return ", ".join(str(x["title"]).strip()[:80] + (f"({x['assignee_name']})" if x.get("assignee_name") else "")
+                         for x in items if str(x.get("title") or "").strip())
 
     def _hydrate(self, row: dict[str, Any], today: Optional[date] = None) -> dict[str, Any]:
         tid = row["id"]
@@ -428,7 +458,8 @@ class UrgentTaskStore:
         prio = priority if priority in PRIORITIES else "urgent"
         src = source if source in SOURCES else "dashboard"
         norm_due = resolve_korean_due_date(due_date) if due_date else ""
-        with self._lock, self._conn:
+        parts = self._parts_text(items or [])
+        with self._lock, self._conn, tracking(self._conn, URGENT.at(tid, summary=f"세부 업무: {parts}" if parts else "")):
             self._conn.execute(
                 "INSERT INTO urgent_tasks(id, title, description, priority, status, due_date, source, "
                 "requester_email, requester_name, slack_channel_id, slack_thread_ts, created_at, updated_at) "
@@ -499,6 +530,7 @@ class UrgentTaskStore:
             (channel_id, thread_ts, card_ts, now_iso(), task_id),
         )
 
+    @retry_locked
     def update(self, task_id: str, **changes: Any) -> Optional[dict[str, Any]]:
         cur = self._one("SELECT * FROM urgent_tasks WHERE id=?", (task_id,))
         if not cur:
@@ -516,7 +548,11 @@ class UrgentTaskStore:
             due = resolve_korean_due_date(str(due)) or str(due)[:10]
         summary_md = changes.get("summary_md", cur["summary_md"])
         now = now_iso()
-        with self._lock, self._conn:
+        finish = st == "done" and cur["status"] != "done"
+        left = self._rows("SELECT title, assignee_name FROM urgent_task_items WHERE task_id=? AND status<>'done' "
+                          "ORDER BY sort_order", (task_id,)) if st == "done" and changes.get("complete_all_items") else []
+        with self._lock, self._conn, tracking(self._conn, URGENT.at(
+                task_id, verb="완료" if finish else "", summary=f"함께 완료: {self._parts_text(left)}" if left else "")):
             self._conn.execute(
                 "UPDATE urgent_tasks SET title=?, description=?, priority=?, status=?, due_date=?, summary_md=?, updated_at=? WHERE id=?",
                 (title, desc, prio, st, due or "", summary_md, now, task_id),
@@ -528,6 +564,7 @@ class UrgentTaskStore:
                 )
         return self.get(task_id)
 
+    @retry_locked
     def add_item(
         self,
         task_id: str,
@@ -550,16 +587,18 @@ class UrgentTaskStore:
                 sid = sid or u["slack_user_id"]
         cnt = self._one("SELECT COALESCE(MAX(sort_order), -1) + 1 AS n FROM urgent_task_items WHERE task_id=?", (task_id,))
         now = now_iso()
-        with self._lock, self._conn:
+        iid = f"ui_{uuid.uuid4().hex[:10]}"
+        with self._lock, self._conn, tracking(self._conn, URGENT_ITEM.at(iid)):
             self._conn.execute(
                 "INSERT INTO urgent_task_items(id, task_id, title, assignee_name, assignee_email, assignee_slack_id, "
                 "status, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?)",
-                (f"ui_{uuid.uuid4().hex[:10]}", task_id, title.strip()[:200], name, email, sid, int(cnt["n"]), now),
+                (iid, task_id, title.strip()[:200], name, email, sid, int(cnt["n"]), now),
             )
             new_st = "in_progress" if cur["status"] == "done" else cur["status"]
             self._conn.execute("UPDATE urgent_tasks SET status=?, updated_at=? WHERE id=?", (new_st, now, task_id))
         return self.get(task_id)
 
+    @retry_locked
     def toggle_item(self, task_id: str, item_id: str, *, actor: str = "", status: Optional[str] = None) -> Optional[dict[str, Any]]:
         it = self._one("SELECT * FROM urgent_task_items WHERE id=? AND task_id=?", (item_id, task_id))
         if not it:
@@ -570,7 +609,7 @@ class UrgentTaskStore:
             task = self.get(task_id)
             return {**task, "unchanged": True} if task else None
         now = now_iso()
-        with self._lock, self._conn:
+        with self._lock, self._conn, tracking(self._conn, URGENT_ITEM.at(item_id, verb="완료" if next_st == "done" else "완료 취소")):
             self._conn.execute(
                 "UPDATE urgent_task_items SET status=?, done_by=?, done_at=? WHERE id=?",
                 (next_st, actor if next_st == "done" else "", now if next_st == "done" else "", item_id),
@@ -582,15 +621,21 @@ class UrgentTaskStore:
                 task_st = "in_progress"
             else:
                 task_st = "open"
-            self._conn.execute("UPDATE urgent_tasks SET status=?, updated_at=? WHERE id=?", (task_st, now, task_id))
+            with derived("세부 업무에 맞춤"), tracking(self._conn, URGENT.at(task_id)):
+                self._conn.execute("UPDATE urgent_tasks SET status=?, updated_at=? WHERE id=?", (task_st, now, task_id))
         return self.get(task_id)
 
     def delete_item(self, task_id: str, item_id: str) -> Optional[dict[str, Any]]:
-        self._exec("DELETE FROM urgent_task_items WHERE id=? AND task_id=?", (item_id, task_id))
+        self._exec("DELETE FROM urgent_task_items WHERE id=? AND task_id=?", (item_id, task_id), URGENT_ITEM.at(item_id))
         return self.get(task_id)
 
+    @retry_locked
     def delete(self, task_id: str) -> bool:
-        with self._lock, self._conn:
+        items = self._parts_text(self._rows("SELECT title, assignee_name FROM urgent_task_items WHERE task_id=? "
+                                            "ORDER BY sort_order", (task_id,)))
+        files = ", ".join(f["original_name"] for f in self._rows("SELECT original_name FROM urgent_task_files WHERE task_id=?", (task_id,)))
+        gone = "\n".join(x for x in (f"세부 업무: {items}" if items else "", f"취합 자료: {files}" if files else "") if x)
+        with self._lock, self._conn, tracking(self._conn, URGENT.at(task_id, summary=gone)):
             self._conn.execute("DELETE FROM urgent_task_items WHERE task_id=?", (task_id,))
             self._conn.execute("DELETE FROM urgent_task_files WHERE task_id=?", (task_id,))
             return self._conn.execute("DELETE FROM urgent_tasks WHERE id=?", (task_id,)).rowcount > 0
@@ -614,6 +659,7 @@ class UrgentTaskStore:
             "INSERT INTO urgent_task_files(id, task_id, original_name, stored_path, url_path, source, uploaded_by, summary, created_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (fid, task_id, original_name[:200], str(stored_path), url_path, source, uploaded_by[:120], summary[:500], now),
+            URGENT_FILE.at(fid),
         )
         self._exec("UPDATE urgent_tasks SET updated_at=? WHERE id=?", (now, task_id))
         return self.get(task_id)

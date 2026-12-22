@@ -28,6 +28,8 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from . import change_log
+from .change_log import Entity, tracking
 from .db_utils import connect
 
 log = logging.getLogger("rdax.idea")
@@ -233,6 +235,17 @@ def opinion_excerpts(notes: list[dict[str, Any]], remaining: int) -> str:
     return "".join(excerpts)
 
 
+def _note_view(row: dict[str, Any]) -> dict[str, Any]:
+    files = ", ".join(f["name"] for f in json.loads(row["files_json"] or "[]"))
+    return {**row, "files": files, "title": " ".join(row["body"].split())[:60] or files}
+
+
+NOTE = Entity("idea_note", "자유의견", "talk", "idea_notes",
+              (change_log.Field("body", "의견", "long"), change_log.Field("files", "자료")), view=_note_view)
+DRAFT = Entity("idea_draft", "제안서 초안", "file", "idea_drafts", (change_log.Field("content_md", "초안", "long"),), title="",
+               ident=lambda r: r["project_id"])  # 과제마다 판이 이어지는 문서 하나로 본다
+
+
 class DraftIn(BaseModel):
     feedback: str = Field(default="", max_length=2000)
     base_id: int | None = Field(default=None, gt=0)
@@ -303,6 +316,7 @@ class IdeaStore:
         with self._conn() as conn, conn:
             cur = conn.execute("INSERT INTO idea_notes(project_id, author_email, author_name, body, files_json, created_at) "
                                "VALUES (?,?,?,?,?,?)", (project_id, email, name, body, json.dumps(files, ensure_ascii=False), now_iso()))
+            NOTE.write(conn, cur.lastrowid, None, NOTE.row(conn, cur.lastrowid))
             return int(cur.lastrowid)
 
     def set_note(self, note_id: int, **fields: Any) -> None:
@@ -311,7 +325,7 @@ class IdeaStore:
             conn.execute(f"UPDATE idea_notes SET {keys} WHERE id=?", (*fields.values(), note_id))
 
     def delete_note(self, note_id: int) -> None:
-        with self._conn() as conn, conn:
+        with self._conn() as conn, conn, tracking(conn, NOTE.at(note_id)):
             conn.execute("DELETE FROM idea_notes WHERE id=?", (note_id,))
 
     def drafts(self, project_id: str, limit: int = -1) -> list[dict[str, Any]]:
@@ -355,6 +369,12 @@ class IdeaStore:
         keys = ", ".join(f"{k}=?" for k in fields)
         with self._conn() as conn, conn:
             conn.execute(f"UPDATE idea_drafts SET {keys} WHERE id=?", (*fields.values(), draft_id))
+            if fields.get("status") == "done":  # 초안은 시킨 사람의 개인 AI 가 쓴다. 바탕이 된 이전 판과 비교해 남긴다
+                new = DRAFT.row(conn, draft_id)
+                old = DRAFT.row(conn, new["base_id"]) if new["base_id"] else None
+                with change_log.by_ai("내 AI"):
+                    DRAFT.write(conn, draft_id, old, new, verb="다시 씀" if old else "작성",
+                                summary=f"수정 요청: {new['feedback']}" if new["feedback"] else f"의견 {new['note_count']}개를 모아 작성")
 
 
 def idea_markdown(title: str, notes: list[dict[str, Any]], draft: Optional[dict[str, Any]]) -> str:

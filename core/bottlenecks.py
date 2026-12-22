@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
+from .change_log import Entity, Field, Target, tracking
 from .db_utils import connect as db_connect, retry_locked
 from .db_v085_migration import migrate
 
@@ -26,6 +27,11 @@ STATUSES = ("open", "escalated", "resolved")
 STATUS_LABELS = {"open": "진행 중", "escalated": "팀장 개입 필요", "resolved": "해소됨"}
 SOURCES = ("manual", "slack", "dashboard", "calendar")
 OPEN_STATUSES = ("open", "escalated")
+BOTTLENECK = Entity("bottleneck", "병목", "work", "project_bottlenecks", (
+    Field("title", "제목"), Field("category", "구분", "choice", CATEGORY_LABELS), Field("counterparty", "상대"),
+    Field("impact_summary", "영향", "long"), Field("owner_email", "담당자", "person"),
+    Field("expected_resolve_date", "해소 예정일", "date"), Field("status", "상태", "choice", STATUS_LABELS),
+    Field("resolution_note", "해소 내용", "long"), Field("project_id", "과제", "project")))
 
 
 def now_iso() -> str:
@@ -176,8 +182,9 @@ class BottleneckStore:
             return [dict(r) for r in self._conn.execute(sql, tuple(args)).fetchall()]
 
     @retry_locked
-    def _exec(self, sql: str, args: Any = ()) -> int:
-        with self._lock, self._conn:
+    def _exec(self, sql: str, args: Any = (), change: Optional[Target] = None) -> int:
+        """change: 앞뒤 값을 변경 이력에 남길 행 (같은 거래에 함께 적는다)."""
+        with self._lock, self._conn, tracking(self._conn, change):
             return self._conn.execute(sql, args).rowcount
 
     @staticmethod
@@ -231,7 +238,7 @@ class BottleneckStore:
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (bid, project_id or "", milestone_id or None, category, title[:200], (counterparty or "").strip()[:80],
              (impact_summary or "").strip()[:500], (owner_email or "").strip().lower(), reported_by or "",
-             source if source in SOURCES else "manual", rep, exp_s, status, now_iso()))
+             source if source in SOURCES else "manual", rep, exp_s, status, now_iso()), BOTTLENECK.at(bid))
         return self.get(bid)  # type: ignore[return-value]
 
     def update(self, bid: str, **fields: Any) -> Optional[dict[str, Any]]:
@@ -262,14 +269,14 @@ class BottleneckStore:
             return cur
         sets["updated_at"] = now_iso()
         cols = ", ".join(f"{k} = ?" for k in sets)
-        self._exec(f"UPDATE project_bottlenecks SET {cols} WHERE id = ?", (*sets.values(), bid))
+        self._exec(f"UPDATE project_bottlenecks SET {cols} WHERE id = ?", (*sets.values(), bid), BOTTLENECK.at(bid))
         return self.get(bid)
 
     def resolve(self, bid: str, note: str = "") -> Optional[dict[str, Any]]:
         return self.update(bid, status="resolved", resolution_note=(note or "").strip()[:500])
 
     def delete(self, bid: str) -> bool:
-        return self._exec("DELETE FROM project_bottlenecks WHERE id = ?", (bid,)) > 0
+        return self._exec("DELETE FROM project_bottlenecks WHERE id = ?", (bid,), BOTTLENECK.at(bid)) > 0
 
     def list(self, *, project_id: str = "", statuses: Optional[Iterable[str]] = None,
              since: str = "", until: str = "", limit: int = 500) -> list[dict[str, Any]]:
