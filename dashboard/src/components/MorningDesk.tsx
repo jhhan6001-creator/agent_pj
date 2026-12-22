@@ -95,7 +95,14 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
         {err ? (
           <span className="flex flex-wrap items-center gap-3"><span>{err}</span>
             <button type="button" className="btn-ghost" onClick={load}>다시 불러오기</button></span>
-        ) : <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />내 업무 데스크를 불러오는 중입니다.</span>}
+        ) : (
+          <div className="space-y-3" aria-busy="true">
+            <span className="skel block h-5 w-44" />
+            <span className="skel block h-10 w-full" />
+            <span className="skel block h-10 w-3/4" />
+            <span className="sr-only">내 업무 데스크를 불러오는 중입니다.</span>
+          </div>
+        )}
       </section>
     );
   }
@@ -136,7 +143,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
         <OpticalAperture size={19} state={jobsRunning > 0 ? "thinking" : "idle"} className="text-accent-icon" />
         <input className="h-full min-w-0 flex-1 bg-transparent text-sm text-fg-strong outline-none placeholder:text-fg-subtle" value={text}
           onChange={(e) => setText(e.target.value)} aria-label="AI에게 바로 시키기"
-          placeholder={mobile ? "AI에게 한 줄로 시키기" : "조사 · 메일 · 보고서 · 긴급업무 등록을 한 줄로 시키기 (Ctrl+K 로도 열립니다)"} />
+          placeholder={mobile ? "AI에게 한 줄로 묻기" : "조사 · 메일 · 보고서 · 긴급업무를 한 줄로 입력 (Ctrl+K)"} />
         <button className="optical-push inline-flex h-9 w-9 shrink-0 items-center justify-center"
           disabled={!text.trim()} aria-label="코파일럿에 보내기">
           <Send className="h-4 w-4" aria-hidden />
@@ -164,7 +171,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
         {stats.map((p) => (
           <div key={p.label} className="min-w-0 px-4 first:pl-0 last:pr-0">
             <dt className="text-t5 text-fg-muted">{p.label}</dt>
-            <dd className="num text-t2 text-fg-strong">{p.value}</dd>
+            <dd className="num text-t6-kpi text-fg-strong">{p.value}</dd>
           </div>
         ))}
       </dl>

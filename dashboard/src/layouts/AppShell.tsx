@@ -5,7 +5,7 @@ import SeoulClock from "../components/SeoulClock";
 // 하단: 내 AI 워커 상태 · 실시간 연결 · 글자 크기 [기본 | 크게] · 사용자 · 팀원 뷰 미리보기
 import { useEffect, useState, type ReactNode } from "react";
 import { CalendarDays, Database, Home, Lock, Plug, Zap, Settings } from "lucide-react";
-import { OpticalDial } from "../components/fx";
+import { BrandNameplate, OpticalDial } from "../components/fx";
 import { api, type ConnectStatus, type Health, type MyWorker, type Project } from "../api/client";
 import { ProviderMark } from "../components/ProviderMark";
 import { useAuth } from "../context/AuthContext";
@@ -96,7 +96,7 @@ function ProjectRow({ p, active, onClick, hollow = false }: { p: Project; active
       <ProjectAiMark p={p} hollow={hollow} />
       <span className="min-w-0 flex-1 truncate">{p.project_name}</span>
       {!!p.bottleneck_count && <BottleneckMark red={p.bottleneck_alert === "red"} title={p.bottleneck_tag} />}
-      {p.project_code && <span className="num shrink-0 rounded-md bg-overlay/[0.04] px-1.5 font-mono text-meta text-fg-subtle">{p.project_code.replace(/^[A-Z]+-\d{2,4}-/, "")}</span>}
+      {p.project_code && <span className="num code-etch shrink-0 rounded-md px-1.5 font-mono text-meta text-fg-subtle">{p.project_code.replace(/^[A-Z]+-\d{2,4}-/, "")}</span>}
     </a>
   );
 }
@@ -175,16 +175,17 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
   return (
     <div className="min-h-app flex h-full bg-canvas text-fg">
       <aside className="app-sidebar h-app sticky top-0 flex w-[16.5rem] max-lg:w-[14rem] shrink-0 flex-col border-r border-line bg-sidebar">
-        {/* 4.13.0 브랜드 머리: 로고 + 서비스 이름 + 시계. 배경 그라데이션 없음(9.8) */}
-        <div className="relative flex min-h-[5.5rem] flex-col justify-center gap-1.5 overflow-hidden px-4 py-4">
-          <a {...linkTo("home", () => go({ page: "home" }))} className="-mx-1 w-fit rounded-md px-1" aria-label="이지템 선행연구팀 AX 현황 홈">
-            <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM" className="h-[18px] w-auto" draggable={false} />
-          </a>
-          <div className="text-t3 font-bold text-fg-strong">선행연구팀 AX</div>
-          <SeoulClock />
-          {health?.version && <div className="flex flex-wrap gap-1" title={health.build || undefined}>
-            <span className="rounded-md border border-line bg-overlay/[0.03] px-1.5 font-mono text-meta text-fg-muted">Platform v{health.platform_version || health.version}</span>
-            {health.engine_version && <span className="rounded-md border border-line bg-overlay/[0.03] px-1.5 font-mono text-meta text-fg-muted">Engine v{health.engine_version}</span>}
+        {/* 4.21.0 브랜드 명판: 브러시드 알루미늄 + 6날 조리개 + 하단 음각 그루브 */}
+        <div className="relative flex flex-col justify-center gap-2 px-3 pb-3 pt-4">
+          <BrandNameplate onClick={() => go({ page: "home" })} />
+          <div className="brand-groove" aria-hidden />
+          <div className="flex items-center justify-between gap-2 px-1">
+            <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM" className="h-[14px] w-auto opacity-90" draggable={false} />
+            <SeoulClock />
+          </div>
+          {health?.version && <div className="flex flex-wrap gap-1 px-1" title={health.build || undefined}>
+            <span className="code-etch rounded-md px-1.5 font-mono text-meta text-fg-muted">Platform v{health.platform_version || health.version}</span>
+            {health.engine_version && <span className="code-etch rounded-md px-1.5 font-mono text-meta text-fg-muted">Engine v{health.engine_version}</span>}
           </div>}
         </div>
         {/* 4.19.0 5장: 업무 → 참여 과제 → 개인 설정. 과제만 길어지면 가운데만 스크롤하고, 높이가 모자라면(낮은 창 · 확대) 셋이 한 스크롤 영역이 된다 */}
@@ -217,7 +218,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
           {can("use_personal_llm") && <div className="rounded-xl border border-line bg-overlay/[0.03] p-1.5"><WorkerStatus go={() => go({ page: "models" })} /></div>}
           <div className="flex items-center gap-2 px-1" role="group" aria-label="글자 크기">
             <span className="text-fg-muted">글자 크기</span>
-            <div className="ml-auto flex rounded-lg border border-line p-0.5">
+            <div className="ml-auto seg-bar">
               <button className={`seg px-2.5 py-0.5 text-xs ${font !== "large" ? "seg-on" : ""}`} aria-pressed={font !== "large"} onClick={() => setFont("base")}>기본</button>
               <button className={`seg px-2.5 py-0.5 text-xs ${font === "large" ? "seg-on" : ""}`} aria-pressed={font === "large"} onClick={() => setFont("large")}>크게</button>
             </div>
@@ -233,7 +234,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
                 {(name || "?").slice(0, 1)}
               </span>
               <div className="min-w-0 flex-1 truncate font-medium text-fg">{name}</div>
-              <span className={`shrink-0 rounded-full px-2 text-xs font-semibold ${me.role === "lead" ? "bg-brand/15 text-ok" : "bg-overlay/[0.05] text-fg-muted"}`}>
+              <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold ${me.role === "lead" ? "badge-role-metal" : "code-etch text-fg-muted"}`}>
                 {me.role === "lead" ? "관리자" : me.role === "member" ? "팀원" : me.role}
               </span>
             </div>
