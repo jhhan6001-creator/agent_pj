@@ -410,6 +410,174 @@ const checks = {
     ok("초기화는 처음 모습으로", reset === reset2);
     await ctx.close();
   },
+  // ---------------------------------------------------------------- 4.20.0
+  async "gps"(ok) {
+    for (const size of [PC, PHONE]) {
+      const { ctx, page, errors } = await open(size, { hash: "p/P-SYN-001", scenario: "flow42" });
+      const w = size.width, box = page.locator("[data-run-health]");
+      await box.waitFor({ timeout: 8000 });
+      const t = await box.innerText();
+      ok(`${w}: 실패 직군 · 원인 · 남은 결과를 함께 보인다`, /회로 실패/.test(t) && /한글이 깨져/.test(t) && /방열 구조 검토/.test(t), t);
+      ok(`${w}: 깨진 계획은 이어서 재시도할 수 없다`, (await page.getByRole("button", { name: /이 단계부터 재시도|실행 이력 · 재시도/ }).count()) === 0);
+      await box.getByRole("button", { name: "새 계획 미리보기" }).click();
+      const dlg = page.getByRole("dialog", { name: "새 계획 미리보기" });
+      ok(`${w}: 원문과 실행 위치 · 비용을 먼저 보인다`, /보호 회로/.test(await dlg.locator("textarea").inputValue()) && /개인 구독/.test(await dlg.innerText()));
+      ok(`${w}: 미리보기 전에는 실행 단추가 없다`, (await dlg.getByRole("button", { name: "이 계획으로 실행" }).count()) === 0);
+      await page.waitForTimeout(300);
+      await page.keyboard.press("Escape");
+      await dlg.waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+      ok(`${w}: 닫으면 누른 단추로 돌아온다`, (await active(page)).includes("새 계획 미리보기"), await active(page));
+      ok(`${w}: 오류 없음`, !errors.length, errors[0]);
+      await ctx.close();
+    }
+  },
+  async "recipient"(ok) {
+    for (const size of [PC, PHONE]) {
+      const w = size.width;
+      const { ctx, page, errors } = await open(size, { scenario: "flow42", stream: true });
+      await page.locator("[data-copilot-open]").first().click();
+      await page.locator(HAS_FILL).fill("민호님께 메일 써줘");
+      await page.locator(HAS_FILL).press("Enter");
+      await page.waitForTimeout(150);
+      await page.evaluate(() => { window.__chat[0].push("client_action", { type: "open_mail_draft", init: { instruction: "합성 요청" } }); window.__chat[0].push("done", { sources: [], followups: [] }); window.__chat[0].close(); });
+      const to = page.getByRole("combobox", { name: "받는 사람" });
+      await to.waitFor({ timeout: 5000 });
+      await to.click();
+      await page.getByText("최근 연락처").waitFor({ timeout: 3000 });
+      await to.fill("민호");
+      await page.clock.runFor(200);
+      const opts = page.getByRole("option");
+      await opts.nth(2).waitFor();
+      ok(`${w}: 동명이인을 주소와 소속으로 나눈다`, /기구팀/.test(await opts.nth(0).innerText()) && /구매팀/.test(await opts.nth(1).innerText()) && /외부/.test(await opts.nth(2).innerText()));
+      ok(`${w}: 고르지 않으면 아무도 들어가지 않는다`, (await opts.locator("[aria-selected=true]").count()) === 0 && (await page.getByRole("button", { name: /빼기$/ }).count()) === 0);
+      await to.press("ArrowDown"); await to.press("ArrowDown"); await to.press("Enter");
+      const dlg = page.getByRole("dialog").filter({ has: to });
+      ok(`${w}: 고른 사람만 받는 사람 칸에 들어간다`, (await page.getByRole("button", { name: /빼기$/ }).count()) === 1 && /minho\.lee2@example\.test/.test(await dlg.innerText()));
+      ok(`${w}: 이어서 다음 사람을 쓸 수 있다`, (await to.inputValue()) === "" && (await to.evaluate((e) => e === document.activeElement)));
+      await page.keyboard.press("Escape");
+      ok(`${w}: Esc 는 목록만 닫는다`, (await page.locator("[data-recipient-list]").count()) === 0 && (await to.count()) === 1);
+      const cc = page.getByRole("combobox", { name: "참조" });
+      await cc.fill("minho.lee2@example.test"); await cc.press("Enter");
+      ok(`${w}: 받는 사람과 참조에 겹쳐 넣지 않는다`, (await page.getByRole("button", { name: /빼기$/ }).count()) === 1 && /이미 받는 사람/.test(await dlg.innerText()));
+      ok(`${w}: 가로 넘침 · 오류 없음`, !errors.length && (await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), errors[0]);
+      await ctx.close();
+    }
+  },
+  async "collab"(ok) {
+    for (const size of [PC, PHONE]) {
+      const w = size.width;
+      const { ctx, page, errors } = await open(size, { hash: "p/P-SYN-001", scenario: "flow42" });
+      const sent = [];
+      page.on("request", (r) => { if (/collab-requests\/.+\/(respond|schedule)$/.test(r.url())) sent.push([r.url().split("/").pop(), r.postDataJSON()]); });
+      await page.getByRole("tab", { name: /과제 계획/ }).click();
+      const card = page.locator("li").filter({ hasText: "드라이버 보호 회로 조건 확인" }).last();
+      await card.waitFor({ timeout: 8000 });
+      const t = await card.innerText();
+      ok(`${w}: 누구 차례인지와 제안 기한을 보인다`, /내가 답할 차례/.test(t) && /12[-/.월 ]+29|29일/.test(t), t);
+      const wait = page.locator("li").filter({ hasText: "전극 시료 준비" }).last();
+      ok(`${w}: 일정에 못 올린 합의는 완료라고 하지 않는다`, (await wait.getByRole("button", { name: /일정 다시 등록/ }).count()) === 1 && !/일정에 올렸|등록했습니다/.test(await wait.innerText()), await wait.innerText());
+      await wait.getByRole("button", { name: /일정 다시 등록/ }).click();
+      await page.waitForTimeout(200);
+      ok(`${w}: 일정만 다시 등록한다`, sent.length === 1 && sent[0][0] === "schedule", JSON.stringify(sent));
+      ok(`${w}: 오류 없음`, !errors.length, errors[0]);
+      await ctx.close();
+    }
+  },
+  async "review"(ok) {
+    for (const size of [PC, PHONE]) {
+      const w = size.width, pc = size === PC;
+      const { ctx, page, errors } = await open(size, { hash: "p/P-SYN-001", scenario: "flow42" });
+      const keys = [];
+      await ctx.route("**/changes/*/read", (r) => { const k = r.request().url().split("/").at(-2); if (r.request().postDataJSON().read) keys.push(k); else keys.splice(keys.indexOf(k), 1); return r.fulfill({ json: { read_keys: keys } }); });
+      await page.getByRole("tab", { name: "회로", exact: true }).click();
+      const opener = page.getByRole("button", { name: "변경점 검토" });
+      await opener.click();
+      const dlg = page.getByRole("dialog", { name: "변경점 검토" });
+      const list = dlg.getByRole("list", { name: "바뀐 항목" }).getByRole("button");
+      await list.first().waitFor({ timeout: 5000 });
+      await page.waitForTimeout(500);
+      ok(`${w}: 바뀐 항목만 번호로 보인다`, (await list.count()) === 4, String(await list.count()));
+      ok(`${w}: 두 판이 함께 보인다`, (await dlg.locator("figure").count()) === 2);
+      const tops = await dlg.locator("figure").evaluateAll((n) => n.map((x) => Math.round(x.getBoundingClientRect().top)));
+      ok(`${w}: ${pc ? "나란히" : "위아래로"} 놓인다`, pc ? tops[0] === tops[1] : tops[1] > tops[0], tops.join());
+      ok(`${w}: 없던 부품은 이전 도면에 표시하지 않는다`, (await dlg.locator('[data-side=before] [data-mark="D2"]').count()) === 0 && (await dlg.locator('[data-side=after] [data-mark="D2"]').count()) === 1);
+      // 표시가 그림 속 부품 상자 위에 정확히 놓이는지: 원본 SVG 좌표를 화면 좌표로 옮겨 비교한다
+      const off = await dlg.locator("[data-side=after]").evaluate(async (f) => {
+        const img = f.querySelector("img"), r = img.getBoundingClientRect(), m = f.querySelector('[data-mark="R1"]').getBoundingClientRect();
+        const svg = new DOMParser().parseFromString(await (await fetch(img.src)).text(), "image/svg+xml");
+        const t = [...svg.querySelectorAll("text[font-weight=bold]")].find((x) => x.textContent === "R1"), b = t.previousElementSibling;
+        const k = r.width / +svg.documentElement.getAttribute("width");
+        return Math.max(Math.abs(r.left + b.getAttribute("x") * k - m.left), Math.abs(r.top + b.getAttribute("y") * k - m.top), Math.abs(b.getAttribute("width") * k - m.width));
+      });
+      ok(`${w}: 표시가 부품 상자와 겹친다`, off < 1.5, String(off));
+      await dlg.getByRole("button", { name: "변경 위치 확대" }).click(); // 전체 도면에서 다른 표시를 누른다
+      await page.waitForTimeout(300);
+      await dlg.locator('[data-side=after] [data-mark="R1"]').click();
+      ok(`${w}: 도면에서 고르면 목록과 설명이 따라온다`, (await list.nth(1).getAttribute("aria-current")) === "true" && (await dlg.locator('[data-change="R1"]').count()) === 1);
+      ok(`${w}: 이전 값과 제안 값`, /100 mOhm[\s\S]*150 mOhm/.test(await dlg.locator('[data-change="R1"] table').innerText()));
+      if (pc) {
+        await dlg.getByRole("button", { name: "한 장씩" }).click();
+        const y = () => dlg.locator("[data-change]").evaluate((e) => Math.round(e.getBoundingClientRect().top));
+        const y0 = await y(), hold = dlg.getByRole("button", { name: "누르고 이전 판 보기" });
+        await hold.hover(); await page.mouse.down(); await page.waitForTimeout(80);
+        ok("누르는 동안만 이전 판", (await dlg.locator("figure").getAttribute("data-side")) === "before" && (await y()) === y0, `${y0} ${await y()}`);
+        await page.mouse.up(); await page.waitForTimeout(80);
+        ok("떼면 제안 판, 설명 자리는 그대로", (await dlg.locator("figure").getAttribute("data-side")) === "after" && (await y()) === y0);
+        await dlg.getByRole("button", { name: "이전", exact: true }).click();
+        ok("누르고 있기 어려우면 단추로 바꾼다", (await dlg.locator("figure").getAttribute("data-side")) === "before");
+        await dlg.getByRole("button", { name: "나란히" }).click();
+      } else {
+        const fig = await dlg.locator("figure").last().boundingBox(), btn = await dlg.getByRole("button", { name: "확인 후 다음" }).first().boundingBox();
+        ok("휴대폰은 도면 바로 아래에서 확인한다", btn.y > fig.y + fig.height && btn.y - fig.y - fig.height < 90, `${fig.y + fig.height} ${btn.y}`);
+      }
+      const next = dlg.getByRole("button", { name: "확인 후 다음" }).last();
+      await next.click(); await page.waitForTimeout(80);
+      ok(`${w}: 확인하면 다음 미확인 항목`, (await list.nth(2).getAttribute("aria-current")) === "true");
+      const claim = await dlg.locator("[data-change]").innerText();
+      ok(`${w}: 위치 없는 근거는 문서와 쪽만 알린다`, /이전 근거 4쪽 열기/.test(claim) && /정확한 위치 정보는 없습니다/.test(claim), claim);
+      await next.click(); await page.waitForTimeout(80); await next.click(); await page.waitForTimeout(80);
+      ok(`${w}: 한 바퀴 돌아 남은 항목으로`, (await list.nth(0).getAttribute("aria-current")) === "true");
+      await next.click(); await page.waitForTimeout(120);
+      ok(`${w}: 모두 확인해도 승인은 아니다`, /확인 4 \/ 4/.test((await dlg.innerText()).replace(/\s+/g, " ")) && /승인이 아닙니다/.test(await dlg.innerText()));
+      ok(`${w}: 가로 넘침 없음`, await dlg.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
+      await page.keyboard.press("Escape");
+      await dlg.waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+      ok(`${w}: 닫으면 연 단추로 돌아온다`, (await active(page)).includes("변경점 검토"), await active(page));
+      ok(`${w}: 오류 없음`, !errors.length, errors[0]);
+      await ctx.close();
+    }
+    const { ctx, page } = await open(PC, { hash: "p/P-SYN-001", scenario: "flow42", reducedMotion: true });
+    await page.getByRole("tab", { name: "회로", exact: true }).click();
+    await page.getByRole("button", { name: "변경점 검토" }).click();
+    const plane = page.locator("[data-side=after] .rev-plane");
+    await plane.waitFor();
+    ok("모션 감소: 위치 이동이 즉시 끝난다", (await plane.evaluate((e) => parseFloat(getComputedStyle(e).transitionDuration))) <= 0.001);
+    await ctx.close();
+  },
+  async "plan-diff"(ok) {
+    const { ctx, page, errors } = await open(PC, { hash: "p/P-SYN-001", scenario: "flow42" });
+    await page.getByRole("tab", { name: /과제 계획/ }).click();
+    const t = page.getByRole("button", { name: /달라진 단계만/ });
+    await t.click();
+    const d = page.locator("[data-plan-diff]");
+    await d.waitFor();
+    const s = await d.innerText();
+    ok("달라진 단계만 담당 · 기한을 비교한다", /시제품 검증/.test(s) && /박서준[\s\S]*이수민/.test(s) && /2027-01-08[\s\S]*2027-01-15/.test(s) && !/요구 조건 정리/.test(s), s);
+    await t.click();
+    ok("끄면 전체 단계로 돌아온다", (await d.count()) === 0 && (await page.getByText("요구 조건 정리").count()) > 0);
+    ok("오류 없음", !errors.length, errors[0]);
+    await ctx.close();
+    const home = await open(PC, { hash: "home" });
+    await home.page.goto(home.page.url().replace("/#", "/?inspect=bottlenecks#"));
+    const h = home.page.locator("[data-bn-history]");
+    await h.waitFor({ timeout: 8000 });
+    await home.ctx.route(/\/api\/bottlenecks\?.*status=resolved/, (r) => r.fulfill({ json: { items: [{ id: "bn_old", project_id: "P-SYN-001", project_name: "VCSEL 피부 리프팅 모듈", title: "방열판 견적 회신 지연", resolved_at: "2026-12-17T01:00:00+00:00", resolution_note: "다른 업체 견적으로 진행했습니다.", days_open: 7, status: "resolved" }], summary: {} } }));
+    ok("해결된 병목은 펼치기 전에는 보이지 않는다", (await home.page.getByText("방열판 견적 회신 지연").count()) === 0);
+    await h.getByRole("button", { name: "해결 이력 보기" }).click();
+    await h.getByText("방열판 견적 회신 지연").waitFor({ timeout: 3000 }).catch(() => {});
+    ok("이력에서 해결 내용을 본다", /다른 업체 견적/.test(await h.innerText()) && /7일 걸림/.test(await h.innerText()), await h.innerText());
+    await home.ctx.close();
+  },
   async "overflow"(ok) {
     for (const w of [320, 390, 767, 768, 1024, 1279, 1280, 1440]) {
       const { ctx, page } = await open({ width: w, height: 800 });

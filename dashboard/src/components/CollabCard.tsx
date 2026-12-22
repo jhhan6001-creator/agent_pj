@@ -122,7 +122,7 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
       {c.description && <p className="break-keep text-xs text-fg-muted">{c.description}</p>}
       {waitingName && (
         <p className={`break-keep text-xs ${myTurn ? "font-semibold text-accent" : "text-fg-secondary"}`} data-collab-turn>
-          {c.turn_text}{myTurn ? " · 내가 답할 차례입니다" : ""}
+          {c.waiting_on && c.waiting_on.toLowerCase() === me.toLowerCase() ? "내가 답할 차례입니다" : `${c.turn_text}${myTurn ? " · 내가 대신 답할 수 있습니다" : ""}`}
         </p>
       )}
       {c.calendar_due && <p className="break-keep text-xs text-warn">달력에는 {c.calendar_due}로 옮겨져 있습니다. 합의한 기한은 {confirmed || "없음"} 그대로입니다.</p>}

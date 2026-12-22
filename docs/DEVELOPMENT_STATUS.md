@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.20.0 · Engine 4.10.0 · Connect 0.12.3 · 변경점 검토와 협업 상태 · Claude Code · 30564f9 기반 · claude/project-thread-10pw3e
+
+[계획안](PLAN_AX_UI_BENCHMARK_2026-12-22.md) 5장 「다음 적용 순서」 1~4단계 · [ADR 044](adr/044-readonly-revision-review-and-collab-integrity.md). 단계마다 커밋을 나눴다. 새 모듈은 `core/text_integrity.py` · `core/run_recovery.py` · `core/revision_review.py`, 새 표는 `collab_responses` · `revision_reads`다. 계획안이 가리키는 시안 2종과 코어 엔진 수정안은 저장소에 없어 첨부 문서만 보고 구현했다.
+
+자동: 전체 pytest 1,015건 통과 · 12건 건너뜀, `npm run build`(tsc 포함) 통과 · dist 갱신, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과. 합성 자료와 실제 Chromium으로 조작 검사 20묶음(`npm run shots:interactions`) 통과, 새 창 2종(변경점 검토 · 메일) axe 위반 0건, 1440px · 390px 캡처. Connect.cs는 Mono로 컴파일하고 CP949 환경의 가짜 CLI로 한글 왕복을 확인했다(이전 코드는 깨짐). 도면 좌표는 KiCad 7.0.11이 내보낸 SVG에서 부품 위치와 일치함을 확인했다.
+
+미검증: 실제 Windows PC의 Connect 업데이트와 Claude 한글 응답(보고된 `empty_response`의 원인이 문자표인지는 확정하지 못함), 실제 KiCad 8 이상 산출물의 도면 표시, 실제 이카운트 주소록과 발송, 실제 Slack 알림, 실제 두 계정의 동시 조율, 운영 자료, 실제 휴대폰과 화면 낭독기. 남은 범위: 비교 화면의 범위 조정 · 승인 연결 · 「이 변경만 질문하기」(코어 엔진 수정안 P0 뒤), 별도 「결과 확인 요청」. 다음 행동: 팀장이 화면을 보고 병합을 결정하고, 배포 뒤 PC 트레이에서 Connect를 0.12.3으로 올린 다음 실패했던 과제에서 「새 계획 미리보기」를 실행한다.
+
 ## Platform 4.19.0 · 업무 흐름을 끊지 않는 화면 · Claude Code · 4c32c17 기반 · claude/project-thread-6crgue
 
 [계획안](PLAN_AX_UI_UX_INTERACTIONS_2026-12-21.md) 9장 0~5단계 · [ADR 043](adr/043-uninterrupted-work-flow.md). 대시보드와 화면 검사 도구만 바꿨다. 서버 API · DB · Engine 4.9.0 · Connect 0.12.2 유지. 단계마다 커밋을 나눴다: 비교 기준, 코파일럿 가림과 초점, 첫 화면의 지금 할 일, 메뉴 이동과 복귀, 대화 흐름, 3D 보기 단추.

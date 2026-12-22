@@ -18,7 +18,8 @@ NODE = shutil.which("node")
 # 12.4 「단색 흰색 · 검은색」: 켜고 끄기 손잡이는 PR-3(.switch-thumb), 산출물 종이 · 전체 화면 슬라이드는 두 테마 같은 색
 ALLOWED = {
     "bg-white": {"components/AdminMonitor.tsx", "pages/AdminConsole.tsx",
-                 "components/EngineeringStudio.tsx", "components/ecad/SchematicViewer.tsx"},
+                 "components/EngineeringStudio.tsx", "components/ecad/SchematicViewer.tsx",
+                 "components/RevisionReview.tsx"},
     "bg-black": {"components/MobileSlideViewer.tsx"},
 }
 

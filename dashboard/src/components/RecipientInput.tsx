@@ -31,7 +31,8 @@ export default forwardRef<RecipientHandle, {
   const [note, setNote] = useState("");
   const tokens = splitRecipients(value);
 
-  useEffect(() => { if (startQuery) setText(startQuery); }, [startQuery]);
+  // 코파일럿이 이름만 넘겼으면(동명이인) 고를 목록을 바로 연다
+  useEffect(() => { if (startQuery) { setText(startQuery); setOpen(true); input.current?.focus({ preventScroll: true }); } }, [startQuery]);
 
   useEffect(() => {
     if (!open) return;
@@ -123,7 +124,7 @@ export default forwardRef<RecipientHandle, {
   return (
     <div className="relative" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) { setOpen(false); if (addressOf(text)) takeTyped(text); } }}>
       <label className="label" htmlFor={id}>{label}</label>
-      <div className="input flex min-h-[2.5rem] flex-wrap items-center gap-1.5 rounded-xl py-1.5" onMouseDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); input.current?.focus(); } }}>
+      <div className="recipient-box input flex min-h-[2.5rem] flex-wrap items-center gap-1.5 rounded-xl py-1.5" onMouseDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); input.current?.focus(); } }}>
         {tokens.map((t) => {
           const addr = addressOf(t);
           const p = people.get(addr);

@@ -446,7 +446,8 @@ button.kpi-cell:hover::after, button.kpi-cell:focus-visible::after { transform: 
 :where(button, a, select, input, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 :where(input, textarea, select):focus-visible { outline-offset: 0; }
 /* 4.19.0: 초점 테두리는 겹치지 않게 바깥 입력 줄 하나만 */
-.optical-bar textarea:focus-visible { outline: none; }
+.optical-bar textarea:focus-visible, .recipient-box input:focus-visible { outline: none; }
+.recipient-box:has(input:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 0; } /* 4.20.0 메일 받는 사람 */
 .optical-bar:has(textarea:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 0; }
 
 /* 4.15.0 M-12 달력 움직임 정리: 등장 애니메이션 · 일정 hover 밝기 · 칸 hover · 사선 흐름 · 오늘 번짐 막대 지움. 달 넘김은 즉시 */

@@ -22,7 +22,7 @@ from .schemas import Artifact
 
 PART_FIELDS = (("value", "값"), ("mpn", "품번"), ("manufacturer", "제조사"), ("footprint", "풋프린트"), ("symbol", "기호"),
                ("pins", "핀 수"), ("nets", "연결"))
-CLAIM_FIELDS = (("text", "문장"), ("value", "값"), ("condition", "조건"), ("source_doc", "문서"), ("page", "쪽"),
+CLAIM_FIELDS = (("value", "값"), ("condition", "조건"), ("text", "문장"), ("source_doc", "문서"), ("page", "쪽"),
                 ("quote", "인용문"), ("status", "원문 대조"))
 CLAIM_STATUS = {"match": "수치 일치", "mismatch": "수치 불일치", "quote_not_found": "원문 확인 필요",
                 "unit_incompatible": "단위 불일치", "no_source": "출처 미확인"}

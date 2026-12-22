@@ -75,7 +75,7 @@ function loadFixtures(scenario) {
   const routes = []; const ws = [];
   for (const f of files) {
     const j = JSON.parse(fs.readFileSync(f, "utf8"));
-    for (const r of j.routes || []) routes.push({ re: new RegExp(r.path), method: (r.method || "GET").toUpperCase(), status: r.status || 200, body: r.body, delayMs: r.delayMs || 0 });
+    for (const r of j.routes || []) routes.push({ re: new RegExp(r.path), method: (r.method || "GET").toUpperCase(), status: r.status || 200, body: r.body, type: r.type || "", delayMs: r.delayMs || 0 });
     ws.push(...(j.ws || []));
   }
   return { routes, ws };
@@ -100,7 +100,7 @@ export async function newContext(browser, { size, theme, font, reducedMotion, fo
     const hit = fx.routes.find((r) => r.method === req.method() && r.re.test(u.pathname));
     if (hit) {
       if (hit.delayMs) await new Promise((r) => { setTimeout(r, hit.delayMs).unref(); });
-      return route.fulfill({ status: hit.status, json: hit.body }).catch(() => {}); // 늦은 응답은 화면이 먼저 닫힐 수 있다
+      return route.fulfill(hit.type ? { status: hit.status, contentType: hit.type, body: hit.body } : { status: hit.status, json: hit.body }).catch(() => {}); // 늦은 응답은 화면이 먼저 닫힐 수 있다
     }
     // 모르는 GET 은 빈 목록, 쓰기 요청은 빈 성공. 화면이 깨지지 않을 만큼만 답한다
     if (req.method() === "GET") return route.fulfill({ status: 200, json: /s$|list|events|people|members|documents/.test(u.pathname) ? [] : {} });

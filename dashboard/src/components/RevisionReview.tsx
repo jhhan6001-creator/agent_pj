@@ -11,6 +11,7 @@ import { nextUnread, viewOf } from "../lib/revisionView";
 
 const PdfAnchorViewer = lazy(() => import("./PdfAnchorViewer"));
 type Side = "before" | "after";
+type Size = { w: number; h: number };
 const SIDE: Record<Side, string> = { before: "이전", after: "제안" };
 const KIND = { part: "부품", claim: "근거", metric: "수치" };
 const CHANGE = { added: "추가", removed: "삭제", changed: "변경" };
@@ -31,23 +32,23 @@ export function RevisionReviewButton({ projectId, artifact, all, toast }: {
   );
 }
 
-function Sheet({ side, meta, src, changes, picked, onPick, view, ratio, onRatio }: {
+function Sheet({ side, meta, src, changes, picked, onPick, view, size, onSize }: {
   side: Side; meta: RevisionMeta; src: string; changes: RevisionChange[]; picked: string; onPick: (key: string) => void;
-  view: { x: number; y: number; z: number }; ratio: number; onRatio: (n: number) => void;
+  view: { x: number; y: number; z: number }; size: Size; onSize: (n: Size) => void;
 }) {
   const name = decodeURIComponent(src.split("/").pop() ?? "");
   const marks = changes.flatMap((c) => { const p = side === "before" ? c.before_pos : c.after_pos; return p && p.image === name ? [{ c, p }] : []; });
-  const style = { "--ratio": ratio, "--z": view.z, "--tx": `${(0.5 - view.x * view.z) * 100}%`, "--ty": `${(0.5 - view.y * view.z) * 100}%` } as CSSProperties;
+  const style = { "--ratio": size.w / size.h, "--z": view.z, "--tx": `${(0.5 - view.x * view.z) * 100}%`, "--ty": `${(0.5 - view.y * view.z) * 100}%` } as CSSProperties;
   return (
     <figure className="min-w-0" data-side={side}>
       <figcaption className="mb-1 flex h-6 items-center gap-2 text-t5 text-fg-secondary"><b className="text-fg-strong">{SIDE[side]}</b>{label(meta)}</figcaption>
       {/* design-lint-disable-next-line L01: 산출물 종이 */}
-      <div className="rev-frame relative h-[38dvh] min-h-[14rem] overflow-hidden rounded-lg border border-line bg-white md:h-[44dvh]">
+      <div className="rev-frame relative h-[28dvh] min-h-[11rem] overflow-hidden rounded-lg border border-line bg-white md:h-[44dvh]">
         {src ? (
           <div className="rev-sheet" style={style}>
             <div className="rev-plane relative h-full w-full">
               <img src={src} alt={`${SIDE[side]} 도면 ${name}`} className="h-full w-full" draggable={false}
-                onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth) onRatio(i.naturalWidth / i.naturalHeight); }} />
+                onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth) onSize({ w: i.naturalWidth, h: i.naturalHeight }); }} />
               {marks.map(({ c, p }) => <Mark key={c.key} c={c} p={p} on={c.key === picked} onPick={onPick} />)}
             </div>
           </div>
@@ -64,7 +65,7 @@ function Mark({ c, p, on, onPick }: { c: RevisionChange; p: RevisionPos; on: boo
     ? { left: `${p.x * 100}%`, top: `${p.y * 100}%`, width: "calc(2.25rem / var(--z))", height: "calc(2.25rem / var(--z))", translate: "-50% -50%" }
     : { left: `${p.x * 100}%`, top: `${p.y * 100}%`, width: `${p.w * 100}%`, height: `${p.h * 100}%` };
   return (
-    <button type="button" tabIndex={-1} data-on={on} data-mark={c.title} aria-label={`${c.no}번 ${c.title} 고르기`} onClick={() => onPick(c.key)} style={box}
+    <button type="button" tabIndex={-1} data-on={on} data-mark={c.title} aria-label={`${c.no} ${c.title} 고르기`} onClick={() => onPick(c.key)} style={box}
       className={`rev-mark absolute ${point ? "rounded-full" : "rounded"} ${on ? "z-10 border-accent-line" : "border-dashed border-warn-icon"}`}>
       <span className={`rev-badge absolute bottom-full left-0 whitespace-nowrap rounded px-1.5 text-t5 font-semibold ${on ? "bg-accent-soft text-accent" : "bg-warn-tint text-warn"}`}>{c.no}{on && ` ${c.title}`}</span>
     </button>
@@ -94,7 +95,7 @@ function RevisionReview({ projectId, artifactId, onClose: closeNow, toast }: {
   const [side, setSide] = useState<Side>("after");
   const [held, setHeld] = useState(false);
   const [zoom, setZoom] = useState(true);
-  const [ratios, setRatios] = useState<Record<Side, number>>({ before: 1.414, after: 1.414 });
+  const [sizes, setSizes] = useState<Record<Side, Size>>({ before: { w: 297, h: 210 }, after: { w: 297, h: 210 } });
   const [doc, setDoc] = useState<{ ev: RevisionEvidence; from: HTMLElement } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -141,7 +142,9 @@ function RevisionReview({ projectId, artifactId, onClose: closeNow, toast }: {
     return own && names.includes(own) ? own : names[0];
   };
   const located = !!(c?.before_pos || c?.after_pos);
-  const view = viewOf(zoom ? [c?.before_pos, c?.after_pos] : []);
+  // 종이 크기가 같을 때만 같은 좌표로 보고 두 판을 함께 움직인다. 다르면 각 도면에서 그 부품 위치를 따로 비춘다
+  const same = sizes.before.w === sizes.after.w && sizes.before.h === sizes.after.h;
+  const view = (s: Side) => viewOf(!zoom ? [] : same ? [c?.before_pos, c?.after_pos] : [s === "before" ? c?.before_pos : c?.after_pos]);
   const shown: Side = held ? "before" : side;
   const done = d ? d.changes.filter((x) => read.includes(x.key)).length : 0;
   const isRead = !!c && read.includes(c.key);
@@ -198,7 +201,7 @@ function RevisionReview({ projectId, artifactId, onClose: closeNow, toast }: {
                     className={`press w-full rounded-lg border px-3 py-2 text-left text-sm ${x.key === picked ? "border-accent-line bg-accent-soft" : "border-transparent hover:bg-surface-hover"}`}>
                     <span className="flex items-center gap-1.5 font-semibold text-fg-strong"><span className="num">{x.no}</span><span className="min-w-0 flex-1 truncate">{x.title}</span>
                       {read.includes(x.key) && <span className="inline-flex items-center gap-0.5 text-t5 font-normal text-ok"><Check className="h-3.5 w-3.5" aria-hidden />확인</span>}</span>
-                    <span className="mt-0.5 block truncate text-fg-secondary">{KIND[x.kind]} {CHANGE[x.change]}{x.change === "changed" && ` · ${x.headline}`}</span>
+                    <span className="mt-0.5 line-clamp-2 break-words text-fg-secondary">{KIND[x.kind]} {CHANGE[x.change]}{x.change === "changed" && ` · ${x.headline}`}</span>
                   </button>
                 </li>
               ))}
@@ -222,11 +225,11 @@ function RevisionReview({ projectId, artifactId, onClose: closeNow, toast }: {
                   <div className={mobile || mode === "one" ? "space-y-3" : "grid grid-cols-2 gap-3"}>
                     {(mobile || mode === "both" ? (["before", "after"] as const) : [shown]).map((s) => (
                       <Sheet key={mode === "one" && !mobile ? "one" : s} side={s} meta={s === "before" ? d.base! : d.current} src={url(s === "before" ? d.base! : d.current, imageOf(s))}
-                        changes={d.changes} picked={picked} onPick={pick} view={view} ratio={ratios[s]} onRatio={(n) => setRatios((r) => (r[s] === n ? r : { ...r, [s]: n }))} />
+                        changes={d.changes} picked={picked} onPick={pick} view={view(s)} size={sizes[s]} onSize={(n) => setSizes((r) => (r[s].w === n.w && r[s].h === n.h ? r : { ...r, [s]: n }))} />
                     ))}
                   </div>
                   {!located && <p className="mt-2 text-sm text-fg-muted">이 항목은 도면 안의 위치 정보가 없습니다. 아래 값으로 비교해 주세요.</p>}
-                  {Math.abs(ratios.before - ratios.after) > 0.01 && <p className="mt-2 break-keep text-sm text-fg-muted">두 도면의 크기가 달라 같은 부품이 다른 자리에 보일 수 있습니다.</p>}
+                  {!same && d.drawing!.before.length > 0 && d.drawing!.after.length > 0 && <p className="mt-2 break-keep text-sm text-fg-muted">두 도면의 크기가 달라 같은 좌표로 맞추지 않았습니다. 각 도면에서 이 항목의 위치를 따로 보여 드립니다.</p>}
                   {mobile && <div className="mt-3">{confirm}</div>}
                 </section>
               )}

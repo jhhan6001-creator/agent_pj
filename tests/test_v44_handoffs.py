@@ -218,8 +218,8 @@ def test_no_re_request_structured_collab(engine):
     assert f.structured_id == req["id"] and f.state == "requested"
     assert d.action != "prepare_collab" and "new_collab_request" in d.forbid
     # 받는 쪽이 금요일로 역제안 → 같은 스레드에서 조율
-    engine.collab._exec("UPDATE collab_requests SET status='discussing', responses_json=? WHERE id=?",
-                        (json.dumps([{"action": "counter", "proposed_due_date": "2026-12-18"}]), req["id"]))
+    # 4.20.0: 응답은 collab_responses 표에 한 줄씩 쌓인다 → 실제 응답 경로로 제안한다
+    engine.collab.respond_collab(req["id"], actor_email=LEE, action="propose", proposed_due_date="2026-12-18", note="금요일이면 됩니다")
     _f, d2 = dep_one(engine)
     assert d2.action == "negotiate_dependency" and "new_collab_request" in d2.forbid
     engine.collab._exec("UPDATE collab_requests SET status='done' WHERE id=?", (req["id"],))
