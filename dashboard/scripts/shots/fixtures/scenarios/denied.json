@@ -1,0 +1,8 @@
+{
+  "_comment": "권한 거부: 업무 데스크 · 연결 상태가 403",
+  "routes": [
+    {"path": "^/api/auth/me$", "body": {"account_status": "active", "email": "sumin.lee@example.test", "role": "member", "permissions": {"view_all_projects": true, "view_private_projects": false, "view_team_pulse": false, "view_milestones_meetings": false, "manage_milestones_meetings": false, "view_artifacts": false, "view_lead_only_artifacts": false, "manage_artifacts": false, "create_partial_share": false, "view_rag_map": false, "edit_delete_rag": false, "view_api_costs": false, "run_commands": false, "approve_gates": false, "manage_rules": false, "manage_users_permissions": false, "use_personal_llm": false, "commit_external_work": false, "propose_rules": false, "report_bottlenecks": false, "edit_project_plans": false, "manage_reference_vault": false}, "display_name": "이수민", "discipline": "hw", "slack_user_id": "U000SYNTH", "local": false, "registered": true, "active": true, "preview": false, "cf_access_required": false, "roles": ["member"], "labels": {}}},
+    {"path": "^/api/me/morning-desk$", "status": 403, "body": {"detail": "이 화면을 볼 권한이 없습니다."}},
+    {"path": "^/api/me/connect$", "status": 403, "body": {"detail": "이 화면을 볼 권한이 없습니다."}}
+  ]
+}

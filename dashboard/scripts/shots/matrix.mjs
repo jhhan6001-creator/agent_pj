@@ -12,7 +12,7 @@ const { server, url } = await serveDist(o.dist ? path.resolve(o.dist) : undefine
 const browser = await launch();
 const rows = [];
 async function shot(label, kind, size, s, cond) {
-  const ctx = await newContext(browser, { size, theme: cond.theme, font: cond.font, reducedMotion: cond.reducedMotion, forcedColors: cond.forcedColors, scale: cond.scale || 1, session: s.session !== false });
+  const ctx = await newContext(browser, { size, theme: cond.theme, font: cond.font, reducedMotion: cond.reducedMotion, forcedColors: cond.forcedColors, scale: cond.scale || 1, session: s.session !== false, scenario: s.scenario });
   const { page, errors, info } = await openScreen(ctx, url, s, { freeze: !cond.reducedMotion });
   let reducedTransparency = null;
   if (cond.reducedTransparency) {
@@ -22,7 +22,7 @@ async function shot(label, kind, size, s, cond) {
   }
   const file = path.join(ensureDir(path.join(out, label, cond.theme, `${size.width}x${size.height}`)), `${s.name}.png`);
   await page.screenshot({ path: file, animations: cond.reducedMotion ? "allow" : "disabled", caret: "hide" });
-  rows.push({ screen: s.name, label, theme: cond.theme, size: `${size.width}x${size.height}`, overflow: info.overflowDoc || info.overflowMain, consoleErrors: errors.length,
+  rows.push({ screen: s.name, label, theme: cond.theme, size: `${size.width}x${size.height}`, overflow: info.overflowDoc || info.overflowMain, consoleErrors: errors.length, errors,
     reducedTransparency: reducedTransparency === null ? undefined : (reducedTransparency ? "확인" : "미검증") });
   await ctx.close();
 }

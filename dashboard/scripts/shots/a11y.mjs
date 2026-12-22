@@ -16,7 +16,7 @@ try {
   for (const theme of String(o.theme).split(",")) for (const kind of String(o.kind).split(",")) {
     const size = SIZES[kind];
     for (const s of screensFor(kind, o.only)) {
-      const ctx = await newContext(browser, { size, theme, session: s.session !== false });
+      const ctx = await newContext(browser, { size, theme, session: s.session !== false, scenario: s.scenario });
       const { page } = await openScreen(ctx, url, s);
       await page.addScriptTag({ content: axeSource });
       const r = await page.evaluate(() => window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } }));
