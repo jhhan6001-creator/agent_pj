@@ -1,4 +1,4 @@
-import{r as nn,j as Tt}from"./index-CNcOWFr4.js";/**
+import{r as nn,j as Tt}from"./index-D_xk45vu.js";/**
  * @license
  * Copyright 2010-2025 Three.js Authors
  * SPDX-License-Identifier: MIT

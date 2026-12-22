@@ -180,7 +180,9 @@ def test_mobile_tabs_and_routes():
     more = read("pages/MorePage.tsx")
     assert 'go({ page: "research" })' in more and 'go({ page: "urgent" })' in more
     css = read("index.css")
-    assert "html[data-thumbbar] .mobile-ai-fab" in css
+    # 4.19.0: 떠 있는 비서 단추가 본문을 가려 머리줄 「AI 비서」로 옮겼다. 승인 바가 뜨면 본문 끝 여백을 늘린다
+    assert "data-copilot-open" in shell and "mobile-ai-fab" not in css
+    assert "html[data-thumbbar] .pb-tabbar" in css
     assert "dataset.thumbbar" in read("pages/ProjectWorkspace.tsx")
 
 
@@ -228,5 +230,5 @@ def test_mobile_single_ai_entry_is_floating_assistant():
     assert "openMobileAiComposer(projectId || undefined)" in fa  # 카드 안 「AI에게 지시」 → 지시 시트
     assert "openMobileAiComposer(undefined, q)" in fa  # 과제 밖 짧은 지시는 시트로 넘겨 과제만 고르게
     assert "markAccepted(pid)" in fa and "markAccepted(job.project_id)" in fa  # 접수 단계 표시
-    assert '"mobile-ai-fab"' in fa  # 승인 바가 뜨면 비서를 위로 올린다
+    assert "mobile-ai-fab" not in fa and "{!mobile && <div" in fa  # 4.19.0: 떠 있는 호출 단추는 PC 만
     assert "useDialogFocus(" in fa

@@ -9,6 +9,7 @@ import { api, fmtAgo, SESSION_EXPIRED, type ConnectStatus } from "../api/client"
 import { useAuth } from "../context/AuthContext";
 import { EXPIRED_KEEP_TEXT, connectView } from "../lib/connectView";
 import { useSessionExpired } from "../lib/apiClient";
+import { AI_CONNECTION_EVENT } from "../lib/copilotBus";
 import MobileBottomSheet from "./MobileBottomSheet";
 import { StatusMark } from "./Glyphs";
 
@@ -17,8 +18,10 @@ const JOB: Record<string, string> = {
   quota: "GPT 한도 도달", failed: "실행 실패", complete: "답변 도착",
 };
 
-export default function AiQuickSheet({ onOpenFull, compact = false, connected = true, mock = false }: {
+export default function AiQuickSheet({ onOpenFull, compact = false, connected = true, mock = false, hideTrigger = false }: {
   onOpenFull: () => void; compact?: boolean; connected?: boolean; mock?: boolean;
+  /** 4.19.0: 단추 없이 시트만 둔다. 코파일럿 머리의 「연결 정보」와 더보기가 openAiConnection() 으로 연다 */
+  hideTrigger?: boolean;
 }) {
   const { me, can } = useAuth();
   const expired = useSessionExpired();
@@ -33,8 +36,13 @@ export default function AiQuickSheet({ onOpenFull, compact = false, connected = 
   }, [allowed]);
   useEffect(() => { load(); const t = window.setInterval(load, 30000); return () => window.clearInterval(t); }, [load]);
   useEffect(() => { if (open) load(); }, [open, load]);
+  useEffect(() => {
+    const h = () => setOpen(true);
+    window.addEventListener(AI_CONNECTION_EVENT, h);
+    return () => window.removeEventListener(AI_CONNECTION_EVENT, h);
+  }, []);
   if (!allowed) {
-    if (!compact) return null;
+    if (!compact || hideTrigger) return null;
     return (
       <span className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-line bg-overlay/[0.04] px-2.5 text-xs text-fg-secondary"
         title="실시간 연결 상태" aria-label={connected ? "실시간 연결됨" : "재연결 중"}>
@@ -50,7 +58,7 @@ export default function AiQuickSheet({ onOpenFull, compact = false, connected = 
 
   return (
     <>
-      <button onClick={() => setOpen(true)} aria-label={`내 AI 연결: ${view.label}`}
+      {!hideTrigger && <button onClick={() => setOpen(true)} aria-label={`내 AI 연결: ${view.label}`}
         className={compact
           ? "inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-overlay/[0.05] px-2.5 text-xs text-fg press active:bg-overlay/[0.1]"
           : "touch flex h-8 shrink-0 items-center gap-1.5 rounded border border-line-strong px-2 text-xs text-fg active:bg-surface-press"}>
@@ -63,7 +71,7 @@ export default function AiQuickSheet({ onOpenFull, compact = false, connected = 
           <span className="max-w-[5.5rem] truncate">{view.kind === "online" || view.kind === "offline" ? view.host : view.kind === "none" ? "PC 없음" : view.kind === "expired" ? "세션 만료" : view.kind === "loading" ? "…" : view.kind === "forbidden" ? "권한 없음" : "확인"}</span>
         )}
         {compact && mock && <span className="text-meta text-warn">모의</span>}
-      </button>
+      </button>}
       <MobileBottomSheet open={open} onClose={() => setOpen(false)} title="내 AI 연결" kicker="빠른 확인">
         <div className="divide-y divide-line">
           <div className="px-4 py-3 text-sm">

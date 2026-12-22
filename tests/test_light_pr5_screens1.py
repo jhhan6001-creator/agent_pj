@@ -51,7 +51,7 @@ def test_segmented_track_bar_9_18():
 # ③ 데스크(T-19와 같은 줄기)
 def test_desk_layout():
     d = read("components/MorningDesk.tsx")
-    assert 'data-desk="hero" className={`light-studio' in d and 'className="light-edge' in d
+    assert 'data-desk="hero" className={`light-studio' in d and 'className="optical-bar' in d
     assert "w-[3px]" not in d and "text-[15.5px]" not in d and "hero-mesh" not in d
     assert 'data-desk="brief"' in d and "{hero}{focus}{gps}{tray}" in d
     assert "<dl" in d and "divide-x divide-line" in d  # 숫자 3개는 알약이 아니라 dl
@@ -69,7 +69,7 @@ def test_plan_board_lead():
 def test_copilot_fab_and_input():
     g = read("components/GlobalCopilot.tsx")
     assert "bg-gradient" not in g and "hover:scale" not in g
-    assert 'className="light-edge' in g and '<BorderBeam variant="edge"' in g
+    assert 'className="optical-bar' in g and '<BorderBeam variant="edge"' in g
     assert "PAGE_LABEL" in g and "rounded-br-sm bg-surface-sunken" in g
 
 

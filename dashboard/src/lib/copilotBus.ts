@@ -2,6 +2,9 @@
 //  · 코파일럿이 과제 하위 탭을 열라고 하면: 이미 열린 과제는 이벤트로, 아직 안 열린 과제는 대기 값으로 전달한다
 //  · 화면은 지금 보고 있는 하위 탭 · 선택 항목을 알려 준다 (코파일럿 view_context)
 //  · 이동 뒤 data-hl 표식이 붙은 요소를 2초간 강조한다
+import { useSyncExternalStore } from "react";
+import { prefersReducedMotion } from "./motion";
+
 export const PROJECT_TAB_EVENT = "rdax:project-tab";
 export interface ProjectTabDetail { projectId: string; tab: string }
 
@@ -51,7 +54,7 @@ export function flashHighlight(id: string, waitMs = 3500): void {
   const tryOnce = () => {
     const el = document.querySelector<HTMLElement>(sel);
     if (el) {
-      el.scrollIntoView({ block: "center", behavior: "smooth" });
+      el.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
       el.classList.add(HL_CLASS);
       window.setTimeout(() => el.classList.remove(HL_CLASS), HL_MS);
       return;
@@ -95,3 +98,34 @@ export function onProactiveUpdate(fn: (d: ProactiveUpdateDetail) => void): () =>
   window.addEventListener(PROACTIVE_UPDATE_EVENT, h);
   return () => window.removeEventListener(PROACTIVE_UPDATE_EVENT, h);
 }
+
+// ---------------------------------------------------------------- 4.19.0 호출 단추 ↔ 코파일럿
+//  · 모바일 호출 단추는 머리줄에 늘 있다(떠 있는 단추 제거). 코파일럿은 열림 · 건수만 알려 주고 단추는 그것만 그린다
+//  · 코파일럿은 늦게 불러오므로(lazy) 먼저 누른 요청을 기억했다가 준비되면 연다
+export interface CopilotStatus { open: boolean; count: number; sending: boolean; docked: boolean }
+let status: CopilotStatus = { open: false, count: 0, sending: false, docked: false };
+const statusSubs = new Set<() => void>();
+export function publishCopilotStatus(next: CopilotStatus): void {
+  if ((Object.keys(next) as (keyof CopilotStatus)[]).every((k) => next[k] === status[k])) return;
+  status = next;
+  statusSubs.forEach((f) => f());
+}
+export function useCopilotStatus(): CopilotStatus {
+  return useSyncExternalStore((f) => { statusSubs.add(f); return () => { statusSubs.delete(f); }; }, () => status);
+}
+
+let openRequested = false;
+const openSubs = new Set<() => void>();
+export function openCopilot(): void {
+  openRequested = !openSubs.size;
+  openSubs.forEach((f) => f());
+}
+export function onOpenCopilot(fn: () => void): () => void {
+  openSubs.add(fn);
+  if (openRequested) { openRequested = false; fn(); }
+  return () => { openSubs.delete(fn); };
+}
+
+/** 모바일 「내 AI 연결」 빠른 확인 시트 열기 (코파일럿 머리의 「연결 정보」 · 더보기) */
+export const AI_CONNECTION_EVENT = "rdax:ai-connection";
+export const openAiConnection = () => window.dispatchEvent(new Event(AI_CONNECTION_EVENT));

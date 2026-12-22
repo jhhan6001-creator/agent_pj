@@ -247,7 +247,7 @@ p, li, dd { text-wrap: pretty; }
 .min-h-app { min-height: 100vh; min-height: 100dvh; }
 .pt-safe { padding-top: var(--safe-top); }
 .pb-safe { padding-bottom: var(--safe-bottom); }
-.pb-tabbar { padding-bottom: calc(var(--tabbar-h) + 5rem); }
+.pb-tabbar { padding-bottom: calc(var(--tabbar-h) + 1.5rem); }
 .bottom-tabbar { bottom: var(--tabbar-h); }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -284,9 +284,8 @@ p, li, dd { text-wrap: pretty; }
   /* Platform 1.16.0 모바일 전용: 부드러운 카드 라운드 · 네이티브 터치 눌림 · FAB 글로우 */
   .card { border-radius: 1rem; border-color: rgb(var(--c-line)); background-color: rgb(var(--c-surface)); }
   .card-h { border-top-left-radius: 1rem; border-top-right-radius: 1rem; min-height: 3.1rem; font-size: 1rem; }
-  .mobile-ai-fab { will-change: transform; bottom: calc(var(--tabbar-h) + 0.9rem); }
-  /* 1.24.0: 과제 화면 하단 승인 바가 떠 있으면 플로팅 비서를 그 위로 올린다 */
-  html[data-thumbbar] .mobile-ai-fab { bottom: calc(var(--tabbar-h) + 4.6rem); }
+  /* 4.19.0: 과제 화면 하단 승인 바가 떠 있으면 본문 마지막 줄 아래에 탭바 + 승인 바 높이를 함께 비운다 */
+  html[data-thumbbar] .pb-tabbar { padding-bottom: calc(var(--tabbar-h) + 5.5rem); }
 }
 
 /* vaul 바텀 시트 */
@@ -371,18 +370,17 @@ p, li, dd { text-wrap: pretty; }
 
 
 /* 4.13.0 M-04 코파일럿: 단축키로 열면 움직임 없음, 버튼으로 열면 버튼 쪽(오른쪽 아래)에서. 모바일은 아래에서 올라오는 시트 */
-.copilot-panel { transform-origin: bottom right; }
-.copilot-panel[data-opened-by="click"] { transition: opacity var(--dur-popover-out) var(--ease-out), transform var(--dur-popover-out) var(--ease-out); }
-.copilot-panel[data-opened-by="click"][data-state="open"] { transition-duration: var(--dur-popover-in); }
-.copilot-panel[data-opened-by="click"][data-state="closed"] { opacity: 0; transform: scale(0.96); }
+/* 4.19.0: 규칙을 화면 모드(data-mode)로 나눈다. PC 선택자가 모바일 시트의 시간을 덮지 않고, 시트와 배경이 같은 500ms 에 끝난다 */
+.copilot-panel[data-mode="card"][data-opened-by="click"] { transform-origin: bottom right; transition: opacity var(--dur-popover-out) var(--ease-out), transform var(--dur-popover-out) var(--ease-out); }
+.copilot-panel[data-mode="card"][data-opened-by="click"][data-state="open"] { transition-duration: var(--dur-popover-in); }
+.copilot-panel[data-mode="card"][data-opened-by="click"][data-state="closed"] { opacity: 0; transform: scale(0.96); }
+.copilot-panel[data-mode="sheet"][data-opened-by="click"] { transition: transform var(--dur-sheet) var(--ease-drawer); }
+.copilot-panel[data-mode="sheet"][data-opened-by="click"][data-state="closed"] { transform: translateY(100%); }
 .copilot-scrim, .copilot-scrim[data-state] { transition: opacity var(--dur-sheet) var(--ease-drawer); }
 .copilot-scrim[data-state="closed"] { opacity: 0; }
-@media (max-width: 767px) {
-  .copilot-panel[data-opened-by="click"] { transform-origin: bottom center; transition: transform var(--dur-sheet) var(--ease-drawer); }
-  .copilot-panel[data-opened-by="click"][data-state="closed"] { opacity: 1; transform: translateY(100%); }
-}
+.copilot-scrim[data-opened-by="key"] { transition: none; }
 /* 고정(도킹) 패널은 #root 여백이 바뀌므로 움직이지 않는다 */
-html[data-copilot-dock] .copilot-panel { transition: none; transform: none; opacity: 1; }
+.copilot-panel[data-mode="dock"] { transition: none; }
 
 /* 4.13.0 상단 바(9.8): 스크롤 0이면 바탕색, 내용이 밑으로 지나가면 유리 thin + 아래 1px 선(그림자 대신 선). 높이 변화 없음 */
 .topbar { background: rgb(var(--c-canvas)); border-bottom: 1px solid transparent; transition: background-color var(--dur-hover) ease, border-color var(--dur-hover) ease; }
@@ -594,7 +592,8 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
 /* 4.12.3 M-11: 「바뀜」 표시는 바탕 한 번(행) · 글자색 한 번(숫자) · 코파일럿이 가리킨 곳의 윤곽 */
 .copilot-hl { outline: 2px solid rgb(var(--c-accent-line)); outline-offset: 2px; border-radius: 0.75rem; animation: copilot-hl 1.2s var(--ease-out); }
 @keyframes copilot-hl { 0% { box-shadow: 0 0 0 4px rgb(var(--c-accent-soft)); } 100% { box-shadow: 0 0 0 0 rgb(var(--c-accent-soft) / 0); } } /* 4.14.0 10.15: 1.2초 고리 */
-@media (min-width: 1280px) { html[data-copilot-dock] #root { padding-right: 420px; } }
+@media (pointer: coarse) { .pointer-coarse-44 { height: 44px; width: 44px; } }
+html[data-copilot-dock] #root { padding-right: 420px; } /* 4.19.0: 고정할 폭이 되는지는 useDockFit 한 곳에서 판정한다 */
 .copilot-caret::after { content: "▍"; margin-left: 1px; color: rgb(var(--c-accent-icon)); animation: none; } /* 4.13.0 M-14: 흘러나오는 동안만, 깜빡임 없음 */
 
 /* 4.14.0 페이지 탭(9.4): 밑줄형, 밑줄은 움직이지 않는다 */

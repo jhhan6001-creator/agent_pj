@@ -1,8 +1,8 @@
 // Platform 1.16.0 → 1.24.0 모바일 레이아웃 (< 768px)
-//  ┌ 슬림 헤더: [☰ 전환 | 과제 화면에서는 ← 과제 목록] 2줄 허용 제목 ··· [● AI 통합 알약]
+//  ┌ 슬림 헤더: [☰ 전환 | 과제 화면에서는 ← 과제 목록] 2줄 허용 제목 ··· [AI 비서]
 //  ├ 본문 (가로 스크롤 금지 · 하단 플로팅 글래스 탭바 여백)
-//  ├ AI 진입점은 플로팅 비서 하나 — 비서 카드의 「AI에게 지시」가 MobileAiCommandSheet를 연다 (전 화면)
-//  │  (1.24.0: 화면마다 따로 있던 AI 버튼을 이 버튼으로 모은다. 과제 화면 하단 고정 바가 있으면 그 위로 올린다)
+//  ├ AI 진입점은 머리줄 「AI 비서」 하나 — 시트의 「AI에게 지시」가 MobileAiCommandSheet를 연다 (전 화면)
+//  │  (4.19.0: 떠 있던 단추가 본문 단추 · 마지막 줄을 가려 머리줄로 옮겼다. 내 AI 연결 확인은 시트의 「연결 정보」와 더보기)
 //  └ 4탭 바: 오늘 · 과제 · 일정 · 더보기 (리서치·근거 DB는 더보기로)
 import { useCallback, useState } from "react";
 import { CalendarDays, ChevronLeft, FolderKanban, Home, Menu, MoreHorizontal } from "lucide-react";
@@ -15,6 +15,8 @@ import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
 import type { Route, ShellProps } from "./AppShell";
 import { BottleneckMark } from "../components/Glyphs";
 import { AiHeaderChip, ProjectAiMark } from "../components/AiSignals";
+import { OpticalAperture } from "../components/fx";
+import { openCopilot, useCopilotStatus } from "../lib/copilotBus";
 import AiQuickSheet from "../components/AiQuickSheet";
 import { FieldCapture, VoiceMemo } from "../components/FieldCapture";
 import MobileAiCommandSheet, { useMobileAiTrigger, type QuickToolAction } from "../components/MobileAiCommandSheet";
@@ -54,6 +56,21 @@ function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
         </div>
       </div>
     </MobileBottomSheet>
+  );
+}
+
+/** 4.19.0 모바일 AI 호출 단추: 머리줄에 고정한다. 본문 단추를 가리지 않고, 시트를 닫으면 초점이 여기로 돌아온다 */
+function CopilotButton({ connected }: { connected: boolean }) {
+  const s = useCopilotStatus();
+  return (
+    <button type="button" data-copilot-open onClick={openCopilot} aria-haspopup="dialog" aria-expanded={s.open}
+      aria-label={`AI 비서 열기${s.count ? ` · 제안 ${s.count}건` : ""}${connected ? "" : " · 서버 재연결 중"}`}
+      className="relative inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 text-sm font-semibold text-accent-strong press">
+      <OpticalAperture size={18} state={s.sending ? "focus" : "idle"} />
+      <span className="whitespace-nowrap">AI 비서</span>
+      {s.count > 0 && <span className="num min-w-[1.35rem] rounded-full bg-warn-tint px-1 text-center text-meta font-bold text-warn" aria-hidden>{s.count > 9 ? "9+" : s.count}</span>}
+      {!connected && <span className="led" data-tone="warn" title="재연결 중" aria-hidden />}
+    </button>
   );
 }
 
@@ -161,7 +178,8 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           </div>
           <div className="flex shrink-0 items-center gap-1.5 pr-1">
             <AiHeaderChip open={(id) => go({ page: "project", id })} />
-            <AiQuickSheet compact connected={connected} mock={health?.mock} onOpenFull={() => go({ page: "models" })} />
+            <CopilotButton connected={connected} />
+            <AiQuickSheet compact hideTrigger connected={connected} mock={health?.mock} onOpenFull={() => go({ page: "models" })} />
           </div>
         </div>
       </header>
@@ -175,7 +193,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
         {bleed ? children : <div className="px-4 py-4">{children}</div>}
       </main>
 
-      {/* 1.24.0: 별도 「AI 지시」 버튼은 두지 않는다 — 모바일 AI 진입점은 플로팅 비서 하나 (App.tsx). 지시 시트는 비서가 openMobileAiComposer로 연다 */}
+      {/* 1.24.0: 별도 「AI 지시」 버튼은 두지 않는다 — 모바일 AI 진입점은 머리줄 「AI 비서」 하나. 지시 시트는 비서가 openMobileAiComposer로 연다 */}
 
       {/* 4.14.0 10.13: 유리 하단 메뉴 + 흰 활성 알약(200ms --ease-in-out), 아이콘은 들리거나 커지지 않는다 */}
       <nav className="glass-thin pb-safe fixed inset-x-0 bottom-0 z-dock border-t border-line" aria-label="하단 메뉴">

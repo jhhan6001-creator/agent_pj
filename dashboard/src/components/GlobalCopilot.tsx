@@ -11,7 +11,8 @@ import { observeSuggestion } from "../lib/copilotTelemetry";
 //  · 확신도 0.75 이상이고 입력 중이 아닐 때만 말풍선 + [바로 실행] (7초 뒤 사라짐, 포커스를 가져가지 않음). 0.5~0.75 는 배지만
 //  · 드로어 상단 「📌 내 관심·지시사항」에서 상시 지시를 추가 · 끄기 · 삭제한다. 내부 계산 값은 화면에 쓰지 않는다 (한국어 배지만)
 import { SpeechCtor } from "./FieldCapture";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { ArrowRight, Check, ChevronDown, ExternalLink, Mail, PanelRightClose, PanelRightOpen, Pin, Plus, Send, Square, Trash2, X, Zap } from "lucide-react";
 import { OpticalAperture } from "./fx";
 import {
@@ -25,11 +26,13 @@ import { useDialogFocus } from "../hooks/useDialogFocus";
 import { usePresence } from "../lib/motion";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useVisualViewport } from "../hooks/useVisualViewport";
+import { useDockFit } from "../hooks/useDockFit";
+import { useSessionExpired } from "../lib/apiClient";
 import { useAuth } from "../context/AuthContext";
 import { openMobileAiComposer } from "./MobileAiCommandSheet";
 import { markAccepted } from "../lib/aiActivity";
 import { BorderBeam } from "./fx/BorderBeam";
-import { currentProjectView, flashHighlight, onCopilotAsk, onProactiveUpdate, requestProjectTab, VIEW_CHANGE_EVENT } from "../lib/copilotBus";
+import { currentProjectView, flashHighlight, onCopilotAsk, onOpenCopilot, onProactiveUpdate, openAiConnection, publishCopilotStatus, requestProjectTab, VIEW_CHANGE_EVENT } from "../lib/copilotBus";
 import { setTelemetryView, startCopilotTelemetry } from "../lib/copilotTelemetry";
 import { TactileIcon } from "./fx/TactileIcon";
 
@@ -50,6 +53,7 @@ interface Msg {
   ms?: number;
 }
 
+const ICON_BTN = "press inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-overlay/[0.06] hover:text-fg-strong pointer-coarse-44";
 const DOCK_KEY = "rdax.copilotDock";
 const TEASER_MS = 7000; // 4.2.0 말풍선은 7초 뒤 자연 페이드아웃
 const TEASER_FADE_MS = 600;
@@ -167,32 +171,72 @@ export default function GlobalCopilot({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const { height: vvh, keyboardHeight } = useVisualViewport(mobile && open);
-  const isDocked = docked && !mobile;
+  // 4.19.0: 고정은 본문이 640px 이상 남을 때만. 선호는 저장해 두고 넓어지면 다시 고정한다
+  const canDock = useDockFit() && !mobile;
+  const isDocked = docked && canDock;
+  const expired = useSessionExpired();
 
-  // 카드 · 도킹 패널은 비모달(포커스 가두기 없음), 모바일 시트는 모달
-  useDialogFocus(dialogRef, { enabled: open && !mailInit, trap: mobile, onEscape: () => setOpen(false) });
+  // 카드 · 도킹 패널은 비모달(포커스 가두기 없음), 모바일 시트는 모달. Esc 는 안쪽 목록 → 대화 순으로 한 층씩 닫는다
+  useDialogFocus(dialogRef, { enabled: open && !mailInit, trap: mobile, fallback: "[data-copilot-open]",
+    onEscape: () => { if (dirOpen) setDirOpen(false); else setOpen(false); } });
 
+  // 모바일 시트가 열린 동안 뒤 화면은 스크롤하지 않는다
   useEffect(() => {
+    if (!mobile || !open) return;
+    const el = document.documentElement;
+    const before = el.style.overflow;
+    el.style.overflow = "hidden";
+    return () => { el.style.overflow = before; };
+  }, [mobile, open]);
+
+  // 고정을 켜고 끌 때 본문 폭이 바뀌어도 읽던 줄을 같은 높이에 둔다
+  const anchor = useRef<{ el: Element; top: number } | null>(null);
+  const holdLine = () => {
+    const main = document.querySelector("main")?.getBoundingClientRect();
+    const el = main && window.scrollY > 0 ? document.elementFromPoint(main.left + 60, 140) : null;
+    anchor.current = el ? { el, top: el.getBoundingClientRect().top } : null;
+  };
+  const toggleDock = () => {
+    if (canDock) holdLine();
+    else toast("화면을 넓히면 고정할 수 있습니다. 넓어지면 자동으로 고정합니다.", "info");
+    setDocked((v) => (canDock ? !v : true));
+  };
+
+  useLayoutEffect(() => {
     try { localStorage.setItem(DOCK_KEY, docked ? "1" : "0"); } catch { /* ignore */ }
     if (isDocked && open) document.documentElement.dataset.copilotDock = "1";
     else delete document.documentElement.dataset.copilotDock;
+    const a = anchor.current;
+    anchor.current = null;
+    if (a?.el.isConnected) window.scrollBy(0, a.el.getBoundingClientRect().top - a.top);
     return () => { delete document.documentElement.dataset.copilotDock; };
   }, [docked, isDocked, open]);
 
+  const openRef = useRef(open);
+  openRef.current = open;
   // Ctrl/Cmd + K: 어디서든 열고 입력창으로
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+        // 4.19.0: 다른 확인창 · 시트가 열려 있으면 가로채지 않는다
+        const other = Array.from(document.querySelectorAll('[aria-modal="true"], [data-vaul-drawer][data-state="open"]'))
+          .some((n) => n !== dialogRef.current && !n.contains(dialogRef.current));
         e.preventDefault();
+        if (other) return;
         setTeaser(false);
-        setOpenedBy("key");
-        setOpen(true);
-        window.setTimeout(() => inputRef.current?.focus(), 30);
+        // 이미 열려 있으면 초안과 선택 범위를 그대로 두고 초점만 옮긴다
+        if (!openRef.current) flushSync(() => { setOpenedBy("key"); setOpen(true); });
+        inputRef.current?.focus({ preventScroll: true });
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // 4.19.0 모바일 머리줄 「AI 비서」 단추: 건수 · 열림을 알려 주고, 누르면 여기서 연다
+  useEffect(() => onOpenCopilot(() => { setTeaser(false); setOpenedBy("click"); setOpen(true); }), []);
+  const badgeCount = nudge === "list" ? 0 : items.length;
+  useEffect(() => { publishCopilotStatus({ open, count: badgeCount, sending, docked: isDocked }); }, [open, badgeCount, sending, isDocked]);
 
   // 4.2.0: 화면 체류 텔레메트리 (메타데이터만) · 하위 탭 변화 추적
   useEffect(() => startCopilotTelemetry(), []);
@@ -483,7 +527,7 @@ export default function GlobalCopilot({
   sendingRef.current = sending;
   useEffect(() => onCopilotAsk((d) => {
     setTeaser(false);
-    setOpenedBy("click");
+    if (!openRef.current) setOpenedBy("click");
     setOpen(true);
     if (d.send && !sendingRef.current) { void sendRef.current(d.prompt); return; }
     setAskText(d.prompt);
@@ -597,10 +641,11 @@ export default function GlobalCopilot({
     ? "fixed inset-x-0 bottom-0 z-modal rounded-t-2xl"
     : isDocked
       ? "fixed right-0 top-0 z-modal h-dvh w-[420px] rounded-none border-l"
-      : "w-[min(92vw,400px)] rounded-2xl";
-  const panelStyle = mobile ? { maxHeight: `${Math.max(320, Math.round((vvh || 700) * 0.86))}px`, bottom: keyboardHeight } : undefined;
+      : "w-[min(400px,calc(100vw-32px))] rounded-2xl";
+  // 키보드가 올라와 보이는 높이가 줄어도 시트 머리와 입력 줄이 함께 들어온다
+  const panelStyle = mobile ? { maxHeight: `${Math.min((vvh || 700) - 8, Math.max(320, Math.round((vvh || 700) * 0.86)))}px`, bottom: keyboardHeight } : undefined;
 
-  const { mounted, state: presence } = usePresence(open, openedBy === "key" ? 0 : mobile ? 500 : 140);
+  const { mounted, state: presence } = usePresence(open, openedBy === "key" || isDocked ? 0 : mobile ? 500 : 140);
   const panel = mounted && (
     <div
       ref={dialogRef}
@@ -608,26 +653,41 @@ export default function GlobalCopilot({
       aria-modal={mobile ? true : undefined}
       aria-label="AX AI 코파일럿"
       style={panelStyle}
-      data-state={presence} data-opened-by={openedBy}
+      data-state={presence} data-opened-by={openedBy} data-mode={mobile ? "sheet" : isDocked ? "dock" : "card"}
       className={`copilot-panel glass-thick pointer-events-auto flex flex-col overflow-hidden border ${panelPos}`}
     >
-      <div className="flex min-h-[52px] items-center gap-2 border-b border-line px-4 py-2">
-        <OpticalAperture size={19} state={sending ? "thinking" : "focus"} className="text-accent-icon" />
-        <h2 className="shrink-0 text-t3 text-fg-strong">AX 코파일럿</h2>
-        <span className="chip min-w-0 truncate" data-tone="neutral" title={mobile ? "현재 화면을 보고 답합니다" : "현재 화면을 보고 답합니다 · Ctrl/⌘+K"}>
-          {PAGE_LABEL[routeName] ?? "현재 화면"}{routeName === "project" && viewTab && TAB_LABEL[viewTab] ? ` · ${TAB_LABEL[viewTab]}` : ""}
-        </span>
-        <span className="flex-1" />
-        {!mobile && (
-          <button type="button" onClick={() => setDocked((v) => !v)} title={isDocked ? "작은 카드로" : "오른쪽에 고정"}
-            className="rounded-full p-1 text-fg-muted hover:bg-overlay/[0.06] hover:text-fg-strong" aria-label={isDocked ? "작은 카드로 보기" : "오른쪽 패널로 고정"}>
-            {isDocked ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
+      <div className="border-b border-line py-2 pl-4 pr-2">
+        <div className="flex items-center gap-1">
+          <OpticalAperture size={19} state={sending ? "thinking" : "focus"} className="mr-1 shrink-0 text-accent-icon" />
+          {/* 모바일은 제목으로 들어온다(열자마자 키보드가 화면을 덮지 않게). PC 는 입력창으로 */}
+          <h2 className="min-w-0 flex-1 truncate text-t3 text-fg-strong outline-none" tabIndex={-1} data-autofocus={mobile ? "" : undefined}>AX 코파일럿</h2>
+          {!mobile && (
+            <button type="button" onClick={toggleDock} aria-pressed={isDocked}
+              title={isDocked ? "작은 카드로" : canDock ? "오른쪽에 고정" : "화면을 넓히면 고정할 수 있습니다"}
+              className={`${ICON_BTN} ${canDock ? "" : "opacity-50"}`} aria-label={isDocked ? "작은 카드로 보기" : canDock ? "오른쪽 패널로 고정" : "오른쪽 패널로 고정 · 화면을 넓히면 고정할 수 있습니다"}>
+              {isDocked ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
+            </button>
+          )}
+          <button type="button" onClick={() => setOpen(false)} className={ICON_BTN} aria-label="코파일럿 닫기" title="닫기 (Esc)">
+            <X className="h-4 w-4" />
           </button>
-        )}
-        <button type="button" onClick={() => setOpen(false)} className="rounded-full p-1 text-fg-muted hover:bg-overlay/[0.06] hover:text-fg-strong" aria-label="코파일럿 닫기">
-          <X className="h-4 w-4" />
-        </button>
+        </div>
+        <div className="flex items-center gap-2 pr-2">
+          <span className="chip min-w-0 truncate" data-tone="neutral" title={mobile ? "현재 화면을 보고 답합니다" : "현재 화면을 보고 답합니다 · Ctrl/⌘+K"}>
+            {PAGE_LABEL[routeName] ?? "현재 화면"}{routeName === "project" && viewTab && TAB_LABEL[viewTab] ? ` · ${TAB_LABEL[viewTab]}` : ""}
+          </span>
+          {can("use_personal_llm") && (
+            <button type="button" className={`ml-auto shrink-0 rounded-md px-2 text-meta font-semibold text-accent-strong hover:bg-overlay/[0.05] ${mobile ? "min-h-[44px]" : "min-h-[28px]"}`}
+              onClick={() => { if (mobile) { setOpen(false); openAiConnection(); } else onGo({ page: "models" }); }}>연결 정보</button>
+          )}
+        </div>
       </div>
+      {expired && (
+        <div role="alert" className="flex items-center gap-2 border-b border-line bg-warn-tint px-4 py-2 text-xs text-warn">
+          <span className="min-w-0 flex-1">로그인 시간이 끝나 답을 받을 수 없습니다.</span>
+          <button type="button" className="btn-ghost shrink-0" onClick={() => window.location.reload()}>다시 로그인</button>
+        </div>
+      )}
 
       <div ref={logRef} className={`min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-3.5 ${
         mobile || isDocked ? "" : "max-h-[54dvh]"}`} aria-live="polite">
@@ -857,7 +917,7 @@ export default function GlobalCopilot({
         <textarea
           ref={inputRef}
           rows={1}
-          data-autofocus
+          data-autofocus={mobile ? undefined : ""}
           className={`max-h-28 flex-1 resize-none bg-transparent px-1.5 py-2 text-fg-strong outline-none placeholder:text-fg-subtle ${mobile ? "min-h-[44px] text-base" : "min-h-[36px] text-sm"}`}
           value={askText}
           onChange={(e) => setAskText(e.target.value)}
@@ -882,14 +942,14 @@ export default function GlobalCopilot({
 
   return (
     <>
-      {mobile && mounted && <div data-state={presence} className="copilot-scrim scrim fixed inset-0 z-scrim bg-scrim/[0.28]" onClick={() => setOpen(false)} aria-hidden="true" />}
+      {mobile && mounted && <div data-state={presence} data-opened-by={openedBy} className="copilot-scrim scrim fixed inset-0 z-scrim bg-scrim/[0.28]" onClick={() => setOpen(false)} aria-hidden="true" />}
       {(mobile || isDocked) && panel}
-      <div className={`pointer-events-none fixed right-4 z-fab flex flex-col items-end gap-2.5 ${
-        mobile ? "mobile-ai-fab" : "bottom-5 right-5"}`}>
-        {!mobile && !isDocked && panel}
+      {/* 4.19.0: 떠 있는 호출 단추는 PC 만. 모바일은 머리줄 「AI 비서」(MobileAppShell)가 같은 일을 한다 */}
+      {!mobile && <div className="pointer-events-none fixed bottom-5 right-5 z-fab flex flex-col items-end gap-2.5">
+        {!isDocked && panel}
 
         {/* 접힌 상태: 1줄 말풍선 티저 + 오브 */}
-        {!(open && (mobile || isDocked)) && (
+        {!(open && isDocked) && (
           <div className="pointer-events-auto flex items-center gap-2">
             {/* 4.2.0: 확신도 높은 개인 AI 제안만 말풍선 + [바로 실행]. 포커스를 가져가지 않고 7초 뒤 사라진다 */}
             {!open && teaser && topItem && (
@@ -910,19 +970,17 @@ export default function GlobalCopilot({
                 </button>
               </div>
             )}
-            <button type="button" onClick={() => { hideTeaser(); setOpenedBy("click"); setOpen((v) => !v); }}
+            <button type="button" data-copilot-open onClick={() => { hideTeaser(); setOpenedBy("click"); setOpen((v) => !v); }}
               aria-label="AX 코파일럿 열기 (Ctrl/⌘+K)" aria-expanded={open}
-              className={`glass optical-orb press group relative flex h-12 items-center justify-center rounded-full border border-line text-accent-strong ${
-                mobile ? "gap-1.5 px-4 text-sm font-bold" : "w-12"}`}>
+              className="glass optical-orb press group relative flex h-12 w-12 items-center justify-center rounded-full border border-line text-accent-strong">
               <OpticalAperture size={22} state={sending ? "thinking" : open ? "focus" : "idle"} />
-              {mobile && <span>AI 비서</span>}
-              {items.length > 0 && nudge !== "list" && (
-                <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-warn-tint px-1 text-meta font-bold text-warn ring-1 ring-inset ring-warn-icon/30">{items.length}</span>
+              {badgeCount > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-warn-tint px-1 text-meta font-bold text-warn ring-1 ring-inset ring-warn-icon/30">{badgeCount}</span>
               )}
             </button>
           </div>
         )}
-      </div>
+      </div>}
 
       <MailDraftModal open={mailInit !== null} init={mailInit} onClose={() => setMailInit(null)} toast={toast} />
     </>

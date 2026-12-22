@@ -30,7 +30,8 @@ def test_disclosure_and_panel_use_interruptible_transitions():
     motion = read("components/motion.tsx")
     assert "export function Disclosure" in motion and "inert={!open" in motion and "aria-expanded={open}" in motion
     insp = read("components/AdaptiveInspector.tsx")
-    assert "usePresence(open && !mobile, 250)" in insp and "returnFocus" in insp and "animate-slidein" not in insp
+    assert "usePresence(open && !mobile, 200)" in insp  # 4.19.0: --dur-panel-out 과 같은 값
+    assert "returnFocus" in insp and "animate-slidein" not in insp
 
 
 def test_status_bar_filter_restores_position():
