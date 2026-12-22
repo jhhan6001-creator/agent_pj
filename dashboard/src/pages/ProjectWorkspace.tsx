@@ -11,6 +11,7 @@ import { api, dday, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type F
 import { BriefView, EvidenceTable, TrackStepper } from "../components/Workspace";
 import { SchematicViewer } from "../components/ecad/SchematicViewer";
 import DesignBox from "../components/DesignBox";
+import FwBuildPanel from "../components/FwBuildPanel";
 import { PageTabs, pageTabPanelProps } from "../components/PageTabs";
 import { Card, Empty, SignalBadge } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
@@ -34,8 +35,8 @@ import { OwnerSelect, useTeamPeople } from "../components/People";
 import { TactileIcon } from "../components/fx/TactileIcon";
 import { trackAssetKey } from "../lib/tactileAssets";
 
-type Sub = "brief" | "plan" | "spec" | "ecad" | "design" | "files" | "flow";
-const SUBS: Sub[] = ["brief", "plan", "spec", "ecad", "design", "files", "flow"];
+type Sub = "brief" | "plan" | "spec" | "ecad" | "design" | "fw" | "files" | "flow";
+const SUBS: Sub[] = ["brief", "plan", "spec", "ecad", "design", "fw", "files", "flow"];
 const asSub = (t: string): Sub | "" => (SUBS.includes(t as Sub) ? (t as Sub) : "");
 
 export default function ProjectWorkspace({ projectId, project, tick, progress, toast, reload }: {
@@ -194,6 +195,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     { id: "spec", label: "목표 · 입력자료 · 산출물", show: can("view_artifacts") && !incubating, hint: "조건을 정하는 곳" },
     { id: "ecad", label: "회로", show: can("view_artifacts") && !incubating },
     { id: "design", label: "설계함", show: can("view_artifacts") && !incubating, hint: "PCB · 기구 파일을 겹쳐 보는 곳" },
+    { id: "fw", label: "펌웨어 빌드", show: can("view_artifacts") && !incubating, hint: "소스 판본을 검증 빌드하는 곳" },
     { id: "files", label: "세부 산출물", show: can("view_artifacts") && (!incubating || !!project?.thread_ts), hint: "결과를 검토하는 곳" },
     { id: "flow", label: "AI 분석 흐름도", show: !incubating },
   ];
@@ -483,6 +485,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         onConvert={convertPlan} converting={converting} pmEmail={pm?.pm_email || ""} tick={tick} />}
       {curSub === "spec" && <ArtifactStudio projectId={projectId} project={project} tick={tick} toast={toast} />}
       {curSub === "ecad" && <SchematicViewer key={projectId} projectId={projectId} tick={tick} />}
+      {curSub === "fw" && <FwBuildPanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}
       {curSub === "design" && <DesignBox key={projectId} projectId={projectId} tick={tick} toast={toast} viewToken={designView} />}
       {curSub === "files" && <ArtifactLibrary projects={project ? [project] : []} lockProject={projectId} tick={tick} toast={toast} />}
       {curSub === "flow" && <LivePipeline projectId={projectId} project={project} tick={tick} progress={progress} toast={toast} />}

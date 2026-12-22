@@ -92,8 +92,15 @@ def _has_newlib(gcc: str) -> bool:
 
 def build_gcc(project_dir: Path, *, manager, mcu_part: str, pin_states: dict[str, str], out_dir: Path,
               defines: list[str] | None = None, baseline: Optional[dict] = None, run_id: str | None = None,
-              timeout_s: float = 300.0) -> dict:
-    gate = pin_gate(mcu_part, pin_states)
+              timeout_s: float = 300.0, pins_verified: Optional[bool] = None, work_base: Path | None = None) -> dict:
+    """pins_verified 를 주면 REQ-07 전용 잠금 대신 호출부가 확인한 보드 전체 핀 확정 여부로 잠근다(4.23.0 검증 빌드)."""
+    if pins_verified is None:
+        gate = pin_gate(mcu_part, pin_states)
+    elif not pins_verified or not part_info(mcu_part):
+        gate = {"status": "blocked_unconfirmed_pin", "missing": ["pins"] if pins_verified is False else ["mcu_part"],
+                "message": "핀 · 극성 · 형번이 모두 확인되지 않아 대상 빌드를 막았습니다.", "deployable": False}
+    else:
+        gate = None
     if gate:
         return {**gate, "toolchain": TOOLCHAIN}
     req = manager.require("arm_none_eabi_gcc")
@@ -104,7 +111,7 @@ def build_gcc(project_dir: Path, *, manager, mcu_part: str, pin_states: dict[str
     if bad:
         return {"status": "build_failed", "code": "BAD_DEFINE", "detail": bad, "toolchain": TOOLCHAIN, "deployable": False}
     rid = run_id or new_run_id()
-    work, removed = prepare_isolated_copy(Path(project_dir), rid)
+    work, removed = prepare_isolated_copy(Path(project_dir), rid, work_base)
     build = work / "build_gcc"
     build.mkdir()
     sources = sorted((work / "User").rglob("*.c")) if (work / "User").is_dir() else []
