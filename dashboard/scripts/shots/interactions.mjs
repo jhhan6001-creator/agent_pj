@@ -30,6 +30,123 @@ const PANEL = ".copilot-panel";
 const HAS_FILL = 'textarea[aria-label="코파일럿에게 보낼 말"]';
 
 const checks = {
+  async "nav"(ok) {
+    const { ctx, page, errors } = await open(PC);
+    const nav = page.getByRole("navigation", { name: "주 메뉴" });
+    const link = (n) => nav.getByRole("link", { name: n });
+    const mark = (g) => page.evaluate((g) => {
+      const box = document.querySelector(`nav [role=group][aria-label="${g}"]`), m = box.querySelector("[data-nav-mark]");
+      const on = box.querySelector("[aria-current=page]")?.getBoundingClientRect(), r = m.getBoundingClientRect();
+      return { move: m.dataset.move, shown: m.style.opacity === "1", off: on ? Math.round(Math.abs(on.top - r.top)) : -1, hits: getComputedStyle(m).pointerEvents };
+    }, g);
+    ok("묶음 순서: 업무, 과제, 개인 설정", (await nav.locator("[role=group]").evaluateAll((n) => n.map((x) => x.getAttribute("aria-label")))).join() === "업무,정식 과제,아이디어방,개인 설정");
+    ok("첫 표시는 움직임 없음", (await mark("업무")).move === "still");
+    const lefts = () => nav.locator("[data-nav-row] span.flex-1").evaluateAll((n) => n.map((x) => Math.round(x.getBoundingClientRect().left * 10 + x.getBoundingClientRect().top * 1000)).join());
+    const l0 = await lefts();
+    await link(/긴급/).click();
+    ok("바로 옆 행은 미끄러진다", (await mark("업무")).move === "slide");
+    await page.waitForTimeout(260);
+    ok("행 위치에 정확히 놓인다", (await mark("업무")).off === 0, JSON.stringify(await mark("업무")));
+    ok("글자 위치는 그대로", (await lefts()) === l0);
+    ok("새 화면 제목에 초점", (await active(page)).startsWith("H1:긴급"), await active(page));
+    await link(/현황 홈/).click();
+    await link(/지식/).click();
+    ok("먼 행은 새 자리에서 나타난다", (await mark("업무")).move === "appear" && (await mark("업무")).off === 0, JSON.stringify(await mark("업무")));
+    await link(/내 설정/).click();
+    ok("다른 묶음이면 원래 묶음 표시가 사라진다", !(await mark("업무")).shown && (await mark("개인 설정")).move === "appear");
+    ok("선택은 한 곳", (await page.locator("nav [aria-current=page]").count()) === 1);
+    ok("장식은 클릭을 가로채지 않는다", (await mark("업무")).hits === "none");
+    for (const n of [/현황 홈/, /긴급/, /일정/, /리서치/]) await link(n).click({ noWaitAfter: true });
+    await page.waitForTimeout(700);
+    ok("빠르게 눌러도 마지막 화면", (await page.evaluate(() => location.hash)) === "#research" && (await mark("업무")).off === 0);
+    ok("오류 없음", !errors.length, errors[0]);
+    await ctx.close();
+  },
+  async "back"(ok) {
+    for (const size of [PC, PHONE]) {
+      const { ctx, page } = await open(size, { hash: "home" });
+      const w = size.width;
+      await page.setViewportSize({ width: w, height: 620 });
+      const go = page.locator('[data-desk="now"]').getByRole("button", { name: "과제 계획 보기" }).first();
+      await go.waitFor();
+      await go.scrollIntoViewIfNeeded();
+      await page.evaluate(() => { window.scrollBy(0, 90); if (!scrollY) document.body.scrollTop += 90; });
+      await page.waitForTimeout(200);
+      const y0 = await page.evaluate(() => Math.round(Math.max(scrollY, document.body.scrollTop)));
+      await go.focus();
+      const y1 = await page.evaluate(() => Math.round(Math.max(scrollY, document.body.scrollTop)));
+      await go.press("Enter");
+      await page.locator("[data-stage-line]").first().waitFor();
+      await page.waitForTimeout(500);
+      ok(`${w}: 과제는 맨 위에서 제목 초점`, (await page.evaluate(() => Math.max(scrollY, document.body.scrollTop))) === 0 && (await active(page)).startsWith("H1:"), await active(page));
+      if (w > 768) await page.getByRole("button", { name: "오늘 할 일" }).click(); else await page.getByLabel("오늘 할 일로 돌아가기").click();
+      await page.waitForTimeout(900);
+      const y2 = await page.evaluate(() => Math.round(Math.max(scrollY, document.body.scrollTop)));
+      ok(`${w}: 돌아오면 같은 스크롤`, Math.abs(y2 - y1) < 3 && y1 > 0, `${y0} ${y1} ${y2}`);
+      ok(`${w}: 돌아오면 누른 행에 초점`, (await active(page)).includes("과제 계획 보기"), await active(page));
+      await page.goForward();
+      await page.waitForTimeout(500);
+      ok(`${w}: 앞으로 가면 떠날 때 탭`, (await page.getByRole("tab", { selected: true }).first().innerText()).includes("과제 계획"));
+      await ctx.close();
+    }
+    const { ctx, page } = await open(PC, { hash: "calendar" });
+    await page.getByLabel("과제 필터").selectOption("P-SYN-001");
+    await page.locator(".fc-next-button").click();
+    const t = await page.locator(".fc-toolbar-title").innerText();
+    const reqs = [];
+    page.on("request", (r) => reqs.push(r.url()));
+    await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: /일정 및 달력/ }).click();
+    await page.waitForTimeout(300);
+    ok("같은 메뉴를 다시 눌러도 달력을 다시 조회하지 않는다", !reqs.some((u) => /calendar/.test(u)), reqs[0]);
+    await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: /VCSEL/ }).click();
+    await page.locator("[data-stage-line]").waitFor();
+    await page.goBack();
+    await page.locator(".fc-toolbar-title").waitFor();
+    ok("달력 기준일과 필터 유지", (await page.locator(".fc-toolbar-title").innerText()) === t && (await page.getByLabel("과제 필터").inputValue()) === "P-SYN-001");
+    await ctx.close();
+  },
+  async "tabs"(ok) {
+    for (const size of [PC, PHONE]) {
+      const { ctx, page } = await open(size, { hash: "p/P-SYN-001" });
+      const w = size.width;
+      const list = page.getByRole("tablist", { name: "과제 화면" });
+      await list.waitFor();
+      const bar = () => list.evaluate((l) => { const m = l.querySelector(".page-tab-bar").getBoundingClientRect(), t = l.querySelector("[aria-selected=true]").getBoundingClientRect(), b = l.getBoundingClientRect();
+        return { slide: l.querySelector(".page-tab-bar").dataset.slide, off: Math.round(Math.abs(m.left - t.left) + Math.abs(m.width - t.width)), seen: t.left >= b.left - 1 && t.right <= b.right + 1 }; });
+      await list.getByRole("tab").nth(1).click();
+      ok(`${w}: 옆 탭은 밑줄이 이동`, (await bar()).slide === "true");
+      await page.waitForTimeout(260);
+      ok(`${w}: 밑줄 폭과 자리 일치`, (await bar()).off <= 1, JSON.stringify(await bar()));
+      await list.getByRole("tab").nth(1).press("End");
+      await page.waitForTimeout(100);
+      ok(`${w}: 먼 탭은 바로 놓이고 잘리지 않는다`, (await bar()).slide === "false" && (await bar()).seen && (await bar()).off <= 1, JSON.stringify(await bar()));
+      ok(`${w}: 탭과 패널 연결`, await page.evaluate(() => { const t = document.querySelector('[role=tablist][aria-label="과제 화면"] [aria-selected=true]'); return document.getElementById(t.getAttribute("aria-controls"))?.getAttribute("aria-labelledby") === t.id; }));
+      if (w < 768) ok("휴대폰 탭 높이 44 이상", (await list.getByRole("tab").evaluateAll((n) => Math.min(...n.map((x) => x.offsetHeight)))) >= 44);
+      await ctx.close();
+    }
+  },
+  async "press"(ok) {
+    const { ctx, page } = await open(PC);
+    const b = page.getByRole("button", { name: "새 과제" });
+    const r = await b.boundingBox();
+    await page.mouse.move(r.x + 1, r.y + r.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(200);
+    const d = await b.boundingBox();
+    ok("누르는 동안 클릭 면적이 그대로", Math.abs(d.width - r.width) < 0.1 && Math.abs(d.height - r.height) < 0.1);
+    await page.mouse.up();
+    await page.getByRole("dialog").waitFor({ timeout: 2000 });
+    ok("가장자리를 눌러도 실행된다", true);
+    await ctx.close();
+  },
+  async "short"(ok) {
+    const { ctx, page } = await open({ width: 1280, height: 560 });
+    const last = page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: /내 설정/ });
+    await last.focus();
+    await page.waitForTimeout(100);
+    ok("낮은 창에서도 마지막 메뉴에 닿는다", await last.evaluate((n) => { const r = n.getBoundingClientRect(); return n.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }));
+    await ctx.close();
+  },
   async "phone-focus"(ok) {
     const { ctx, page } = await open(PHONE);
     await page.locator("[data-copilot-open]").click();

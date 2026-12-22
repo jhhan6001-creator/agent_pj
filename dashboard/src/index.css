@@ -80,7 +80,7 @@ p, li, dd { text-wrap: pretty; }
   .kpi-num { @apply font-mono text-3xl font-semibold tabular-nums text-fg-strong; }
   .trow { height: var(--trow-h, 3.8667rem); }
   /* 버튼 8px · 주 버튼은 Teal 그라데이션(어두운 글자 대비 8:1), 마우스를 올리면 작은 글로우 */
-  .btn { @apply inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40; }
+  .btn { min-height: 2.4rem; @apply inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40; }
   .btn-primary { @apply btn font-semibold text-fg-on-accent; background-color: rgb(var(--btn-primary-bg, var(--c-brand))); }
   .btn-primary:not(:disabled):hover { background-color: rgb(var(--btn-primary-hover-bg, var(--c-brand))); box-shadow: var(--btn-primary-hover-shadow, inset 0 1px 0 rgb(var(--c-overlay) / 0.25)); filter: var(--btn-primary-hover-filter, brightness(1.06)); }
   .btn-ok { @apply btn bg-fg-strong text-surface hover:bg-fg; }
@@ -435,6 +435,8 @@ button.kpi-cell:hover::after, button.kpi-cell:focus-visible::after { transform: 
 /* 4.13.0 M-13: 누름은 두 가지(.97 단추 · .985 넓은 면) 160ms. 모션 감소에서도 피드백은 남긴다(즉시 적용 · 즉시 복귀) */
 .press, .btn { transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-hover) ease, border-color var(--dur-hover) ease, color var(--dur-hover) ease, box-shadow var(--dur-hover) ease; }
 .press:not(:disabled):active, .btn:not(:disabled):active { transform: scale(0.97); }
+/* 4.19.0 6장: 줄어든 동안에도 누를 수 있는 면적은 그대로(가장자리를 눌렀다 놓아도 실행된다). 변형된 단추가 기준 상자가 된다 */
+.press:not(:disabled):active::after, .btn:not(:disabled):active::after { content: ""; position: absolute; inset: -2%; border-radius: inherit; }
 .press-card { transition: transform var(--dur-press) var(--ease-out), border-color var(--dur-hover) ease, box-shadow var(--dur-hover) ease, background-color var(--dur-hover) ease; }
 .press-card:active { transform: scale(0.985); }
 
@@ -540,6 +542,7 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(var(--move-menu)); } to { opacity: 1; transform: none; } }
 
 @media (prefers-reduced-motion: reduce) {
+  .page-tab-bar, .nav-mark { transition: none !important; animation: none !important; }
   .beam-static { box-shadow: inset 0 0 0 1px rgb(var(--c-accent-line) / 0.5); } /* 4.13.0 M-09 */
   .seg-indicator { transition: none; } /* 4.13.0 M-02 */
   :root { --move-menu: 0px; --move-panel: 0px; } /* 1.15.0: 메뉴 · 패널은 이동 없이 */
@@ -593,7 +596,8 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
 .copilot-hl { outline: 2px solid rgb(var(--c-accent-line)); outline-offset: 2px; border-radius: 0.75rem; animation: copilot-hl 1.2s var(--ease-out); }
 @keyframes copilot-hl { 0% { box-shadow: 0 0 0 4px rgb(var(--c-accent-soft)); } 100% { box-shadow: 0 0 0 0 rgb(var(--c-accent-soft) / 0); } } /* 4.14.0 10.15: 1.2초 고리 */
 @media (pointer: coarse) { .pointer-coarse-44 { height: 44px; width: 44px; } }
-html[data-copilot-dock] #root { padding-right: 420px; } /* 4.19.0: 고정할 폭이 되는지는 useDockFit 한 곳에서 판정한다 */
+html[data-copilot-dock] #root { padding-right: 420px; }
+html[data-copilot-dock] .studio-bar { right: 420px; padding-right: 1.25rem; } /* 4.19.0: 고정할 폭이 되는지는 useDockFit 한 곳에서 판정한다 */
 .copilot-caret::after { content: "▍"; margin-left: 1px; color: rgb(var(--c-accent-icon)); animation: none; } /* 4.13.0 M-14: 흘러나오는 동안만, 깜빡임 없음 */
 
 /* 4.19.0 새 첫 화면: 본문 안쪽이 실제로 960px 이상일 때만 두 열(코파일럿 고정 · 글자 확대에도 같은 기준) */
@@ -604,12 +608,30 @@ html[data-copilot-dock] #root { padding-right: 420px; } /* 4.19.0: 고정할 폭
 
 /* 4.14.0 페이지 탭(9.4): 밑줄형, 밑줄은 움직이지 않는다 */
 .page-tabs { display: flex; align-items: flex-end; gap: 0.75rem; border-bottom: 1px solid rgb(var(--c-line)); }
-.page-tabs-row { display: flex; gap: 1.4667rem; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.page-tabs-row { position: relative; display: flex; gap: 1.4667rem; overflow-x: auto; scrollbar-width: none; min-width: 0; }
 .page-tabs-row::-webkit-scrollbar { display: none; }
 .page-tab { position: relative; display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; padding: 10px 0 11px;
   font-size: 0.9333rem; font-weight: 500; color: rgb(var(--c-fg-muted)); transition: color var(--dur-hover) ease; }
 .page-tab[aria-selected="true"] { font-weight: 600; color: rgb(var(--c-fg-strong)); }
-.page-tab[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: rgb(var(--c-accent-line)); }
+/* 4.19.0: 밑줄은 줄마다 하나. 바로 옆 탭으로 옮길 때만 200ms(data-slide), 폭 · 자리는 PageTabs 가 잰다 */
+.page-tab-bar { position: absolute; left: 0; bottom: 0; height: 2px; border-radius: 2px; background: rgb(var(--c-accent-line)); pointer-events: none; }
+.page-tab-bar[data-slide="true"] { transition: transform var(--dur-tab) var(--ease-in-out), width var(--dur-tab) var(--ease-in-out); }
+@media (forced-colors: active) { .page-tab-bar { background: Highlight; } }
+@media (max-width: 767px) { .page-tab { min-height: 44px; padding-block: 12px; } }
+
+/* 4.19.0 5장 사이드바: 선택 배경 하나(NavGroup) + 왼쪽 3px 선. 클릭을 가로채지 않는다 */
+.nav-mark { position: absolute; left: 0; top: 0; border-radius: 8px; opacity: 0; pointer-events: none; }
+.nav-mark::before { content: ""; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px; border-radius: 0 3px 3px 0; background: rgb(var(--c-accent-line)); }
+.nav-mark[data-move="slide"] { transition: transform var(--dur-tab) var(--ease-in-out); }
+.nav-mark[data-move="appear"] { animation: fade-in var(--dur-hover) var(--ease-out); }
+/* 높이가 모자라면(낮은 창 · 확대 · 큰 글자) 세 묶음을 한 스크롤 영역으로 합친다 */
+.side-groups { flex: 1 1 0%; min-height: 0; container: side / size; border-top: 1px solid rgb(var(--c-line)); }
+.side-groups-in { display: flex; flex-direction: column; height: 100%; }
+.side-projects { flex: 1 1 0%; min-height: 0; overflow-y: auto; }
+@container side (max-height: 28rem) {
+  .side-groups-in { overflow-y: auto; }
+  .side-projects { flex: none; overflow: visible; }
+}
 @media (hover: hover) and (pointer: fine) { .page-tab:not([aria-selected="true"]):hover { color: rgb(var(--c-fg)); } }
 .page-tab:disabled { color: rgb(var(--c-fg-disabled)); }
 .page-tab-count { border-radius: 999px; padding: 0 0.4rem; font-size: 0.8rem; font-weight: 600; background: rgb(var(--c-accent-soft)); color: rgb(var(--c-accent)); }

@@ -36,6 +36,7 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, opts: { enabl
     if (!enabled) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const box = ref.current;
+    let shown = !!box; // 창을 그리지 않은 채 붙어 있던 화면이 사라질 때는 초점을 건드리지 않는다
     const layer = {};
     layers.push(layer);
     if (box && !box.contains(document.activeElement)) {
@@ -46,6 +47,7 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, opts: { enabl
     const onKey = (e: KeyboardEvent) => {
       const el = ref.current;
       if (!el) return;
+      shown = true;
       // 겹친 대화상자에서는 포커스를 가진 쪽만 Esc에 반응한다
       const inside = el.contains(document.activeElement) || document.activeElement === document.body;
       if (e.key === "Escape") {
@@ -66,6 +68,7 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, opts: { enabl
     return () => {
       document.removeEventListener("keydown", onKey);
       layers.splice(layers.indexOf(layer), 1);
+      if (!shown) return;
       const now = document.activeElement;
       const moved = now && now !== document.body && now !== opener && !box?.contains(now);
       if (!trap && moved) return;

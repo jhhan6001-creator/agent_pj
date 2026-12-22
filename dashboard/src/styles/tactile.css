@@ -77,7 +77,18 @@
   .btn-primary:not(:disabled):hover::before { border-image-source: var(--tactile-btn-primary-hover); }
   .btn-ghost:not(:disabled):hover::before { border-image-source: var(--tactile-btn-secondary-hover); }
 }
-/* 누름: 그림이 눌린 판으로 바뀌고, 기존 .97 축소(M-13)가 함께 돈다 */
+/* 4.19.0 6장: 테두리 담당은 판(::before) 한 겹. 단추 자신의 경계선 · 키캡 그림자는 비우고, 그림을 못 받아도 보이도록 판에 바탕색과 기본선을 둔다.
+   누르면 단추가 아니라 이 판만 .97 로 줄어든다. 클릭 면적 · 초점선 · 글자는 그대로다. 대비 높임에서는 판을 끄므로 적용하지 않는다 */
+@media not all and (prefers-contrast: more) {
+  :root:not([data-theme="dark"]) :is(.btn-primary, .btn-ghost):not([class*="bg-"], [class*="border-"], [class*="rounded-"], .no-9slice, :disabled) { box-shadow: none; border-color: transparent; background-color: transparent; }
+  :root:not([data-theme="dark"]) .btn-primary:not([class*="bg-"], [class*="border-"], [class*="rounded-"], .no-9slice, :disabled)::before { background-color: rgb(var(--c-accent-solid)); }
+  :root:not([data-theme="dark"]) .btn-ghost:not([class*="bg-"], [class*="border-"], [class*="rounded-"], .no-9slice, :disabled)::before { background-color: rgb(var(--c-surface)); outline: 1px solid rgb(var(--c-line-strong)); outline-offset: -1px; }
+  :is(.btn-primary, .btn-ghost):not([class*="bg-"], [class*="border-"], [class*="rounded-"], .no-9slice, :disabled):active { transform: none; }
+  :is(.btn-primary, .btn-ghost):not([class*="bg-"], [class*="border-"], [class*="rounded-"], .no-9slice, :disabled):active::before { transform: scale(0.97); }
+  :is(.btn-primary, .btn-ghost)::before { transition: transform var(--dur-press) var(--ease-out); }
+}
+@media (forced-colors: active) { :is(.btn-primary, .btn-ghost):not(:disabled) { border: 1px solid ButtonBorder; } }
+/* 누름: 그림이 눌린 판으로 바뀐다 */
 .btn-primary:not(:disabled):active::before { border-image-source: var(--tactile-btn-primary-press); }
 .btn-ghost:not(:disabled):active::before { border-image-source: var(--tactile-btn-secondary-press); }
 /* 사용할 수 없음: 그림 없이 기존 우물 바탕 + 비활성 글자(light.css) */

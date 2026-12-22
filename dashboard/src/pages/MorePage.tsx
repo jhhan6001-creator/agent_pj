@@ -14,6 +14,7 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
   const row = "touch flex w-full items-center gap-3 px-4 py-3 text-left text-base text-fg-strong";
   return (
     <div>
+      <h1 className="px-4 pt-4 text-t2 text-fg-strong">더보기</h1>
       <div className="border-b border-line px-4 py-4">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-md bg-surface-subtle text-base font-semibold text-fg">{(name || "?").slice(0, 1)}</span>
@@ -35,12 +36,12 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
           </button>
         )}
         {can("use_personal_llm") && (
-          <>
-            <button className={row} onClick={() => go({ page: "models" })}>
-              <Plug className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">내 AI 연결</span><ChevronRight className="h-4 w-4 text-fg-subtle" />
-            </button>
-            <div className="px-3 py-1"><WorkerStatus go={() => go({ page: "models" })} /></div>
-          </>
+          // 4.19.0: 이름과 상태를 한 행으로. 상태는 작은 줄이고 행 전체가 단추다
+          <button className={row} onClick={() => go({ page: "models" })}>
+            <Plug className="h-5 w-5 shrink-0 text-fg-muted" aria-hidden />
+            <span className="min-w-0 flex-1"><span className="block">내 AI 연결</span><WorkerStatus /></span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden />
+          </button>
         )}
         <button className={row} onClick={() => go({ page: "settings" })}>
           <Settings className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">내 설정 · 회사 메일</span><ChevronRight className="h-4 w-4 text-fg-subtle" />

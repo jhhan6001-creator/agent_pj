@@ -49,26 +49,27 @@ export default function ProjectGpsBanner({ data, onOpenPlan, onConvert, converti
     <button type="button" onClick={onOpenPlan} data-gps="agreed" title={gpsLine(gps)} aria-label={`과제 GPS: ${gpsLine(gps)}`}
       className="group relative flex w-full items-center gap-3 overflow-hidden rounded-xl bg-surface-subtle px-3.5 py-2 text-left text-sm transition-colors hover:bg-surface-hover">
       {/* 4.14.0 9.18 단계 막대: 완료 · 현재(12px, 막힘이면 빗금) · 남은 칸 */}
-      <span className={`seg-wrap w-24 shrink-0 ${mobile ? "hidden" : ""}`} aria-hidden title={`${pct}% 완료`}>
+      {!mobile && <span className="seg-wrap w-24 shrink-0" aria-hidden title={`${pct}% 완료`}>
         {Array.from({ length: gps.total || 0 }, (_, i) => {
           const cur = !!c && !gps.all_done && i === c.seq - 1;
           return <span key={i} className="seg-cell" data-current={cur || undefined}
             data-status={i < gps.done ? "done" : cur ? (c?.status === "blocked" ? "conflict" : "in_progress") : "todo"} />;
         })}
-      </span>
+      </span>}
       <span className="relative flex min-w-0 flex-1 items-center gap-x-3 gap-y-0.5 overflow-hidden">
-        <span className={`flex min-w-0 items-center gap-1.5 ${mobile ? "hidden" : ""}`}>
+        <span className="flex min-w-0 items-center gap-1.5">
           <Flag className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden />
           <span className="truncate text-fg"><span className="text-fg-muted">최종 산출물 </span>{gps.final_deliverable || "미기재"}</span>
         </span>
-        <span className="flex min-w-0 items-center gap-1.5">
+        {/* 4.19.0: 휴대폰은 바로 위 한 줄(현재 단계 · 담당 · 마감)과 겹치지 않게 최종 산출물만 */}
+        {!mobile && <span className="flex min-w-0 items-center gap-1.5">
           <MapPin className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden />
           <span className="truncate text-fg-strong">
             {gps.all_done ? `전체 ${gps.total}단계 완료` : c ? <><span className="num">{c.seq}/{gps.total}</span>단계 · {c.title}</> : "단계 없음"}
             {c?.status === "blocked" && <span className="ml-1.5 text-danger">막힘</span>}
           </span>
-        </span>
-        {c && !gps.all_done && (
+        </span>}
+        {!mobile && c && !gps.all_done && (
           <span className="flex min-w-0 items-center gap-1.5 text-fg-secondary">
             <span className="truncate">{who(c)}</span>
             {gps.next && <><ArrowRight className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden /><span className="truncate text-fg-muted">{who(gps.next)}</span></>}

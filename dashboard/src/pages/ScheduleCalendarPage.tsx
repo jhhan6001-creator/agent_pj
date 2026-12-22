@@ -16,6 +16,7 @@ import koLocale from "@fullcalendar/core/locales/ko";
 import { ArrowUpRight, Check, Plus, X } from "lucide-react";
 import AdaptiveInspector from "../components/AdaptiveInspector";
 import { useIsMobile } from "../hooks/useIsMobile";
+import { useSessionState } from "../lib/viewState";
 import { api, type BnSummary, type Bottleneck, type CalEvent, type Project, projectLabel } from "../api/client";
 import BottleneckModal, { BnDot } from "../components/BottleneckModal";
 import { SegTabs } from "../components/SegTabs";
@@ -104,13 +105,17 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   const { can } = useAuth();
   const mobile = useIsMobile();
   // 1.7.0: 상단 탭 [월간] [주간] [목록] [연간(간트)] — 모바일은 [주간목록] [월간] [연간]
-  const [view, setView] = useState<CalView>(() => (window.matchMedia?.("(max-width: 767px)").matches ? "listWeek" : "dayGridMonth"));
+  // 4.19.0: 보기 · 기준일 · 필터는 이 탭에서 기억한다. 과제에 다녀와도 보던 달과 담당이 그대로다
+  const [viewRaw, setViewRaw] = useSessionState("rdax.cal.view", "");
+  const view: CalView = (["dayGridMonth", "timeGridWeek", "listWeek", "annual"] as string[]).includes(viewRaw) ? viewRaw as CalView : mobile ? "listWeek" : "dayGridMonth";
+  const setView = (v: CalView) => setViewRaw(v);
+  const [baseDate, setBaseDate] = useSessionState("rdax.cal.date", "");
   const [layers, setLayers] = useState<Layer[]>(() => {
     try { const v = JSON.parse(localStorage.getItem(LAYER_KEY) || "null"); return Array.isArray(v) && v.length ? v : ["milestone", "meeting", "bottleneck"]; }
     catch { return ["milestone", "meeting", "bottleneck"]; }
   });
-  const [pid, setPid] = useState("");
-  const [owner, setOwner] = useState(""); // 4.15.0 10.4 담당 선택(화면에서 거른다)
+  const [pid, setPid] = useSessionState("rdax.cal.project", "");
+  const [owner, setOwner] = useSessionState("rdax.cal.owner", ""); // 4.15.0 10.4 담당 선택(화면에서 거른다)
   const [range, setRange] = useState<{ start: string; end: string } | null>(null);
   const [events, setEvents] = useState<CalEvent[]>([]);
   const [summary, setSummary] = useState<BnSummary | null>(null);
@@ -175,6 +180,8 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   const toggle = (l: Layer) => setLayers((cur) => (cur.includes(l) ? cur.filter((x) => x !== l) : [...cur, l]));
   const onDates = (a: DatesSetArg) => {
     setRange({ start: a.startStr.slice(0, 10), end: a.endStr.slice(0, 10) });
+    const d = a.view.calendar.getDate().toLocaleDateString("sv-SE");
+    setBaseDate(d === new Date().toLocaleDateString("sv-SE") ? "" : d); // 오늘을 보고 있었다면 내일은 내일의 오늘에서
     // 1.16.0: FullCalendar 이전 · 다음 화살표 아이콘(role=img, 이름 없음)은 단추 title 이 이름을 대신하므로 낭독기에서 숨긴다
     requestAnimationFrame(() => calBox.current?.querySelectorAll(".fc-icon").forEach((i) => i.setAttribute("aria-hidden", "true")));
   };
@@ -241,6 +248,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         </select>
         <select className="input h-9 w-40 py-0 max-md:h-11 max-md:w-full" value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="담당 필터">
           <option value="">전체 담당</option>
+          {owner && !owners.includes(owner) && <option value={owner}>{personName(people, owner) || "선택한 담당 · 이 기간에 일정 없음"}</option>}
           {owners.map((o) => <option key={o} value={o}>{personName(people, o) || o}</option>)}
         </select>
       </div>
@@ -261,6 +269,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         <FullCalendar ref={calRef}
           plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
           locale={koLocale} initialView={mobile && view === "timeGridWeek" ? "listWeek" : view} height="auto" firstDay={1}
+          initialDate={/^\d{4}-\d{2}-\d{2}$/.test(baseDate) ? baseDate : undefined}
           headerToolbar={mobile ? { left: "prev,next", center: "title", right: "today" }
             : { left: "prev,next today", center: "title", right: "" }}
           dayMaxEvents={mobile ? 2 : 4} longPressDelay={350}

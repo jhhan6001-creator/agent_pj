@@ -1,6 +1,7 @@
 // v0.91 → Platform 1.16.0 탄성 당겨서 새로고침 (Teal SVG 프로그레스 링 + 임계점 햅틱 틱)
 //  - 화면 맨 위(scrollY 0)에서 아래로 당기면 당긴 비율에 따라 Teal 원형 아크가 차오름
 //  - 임계치(80px) 도달 순간 미세 팝(scale) + 햅틱 틱, 바텀 시트가 열려 있으면(html.sheet-open) 동작 중지
+import { pageScroll } from "../lib/viewState";
 import { useRef, useState, type ReactNode } from "react";
 
 export const PULL_TRIGGER = 80;
@@ -15,7 +16,7 @@ export default function PullToRefresh({ onRefresh, children }: { onRefresh: () =
   const [busy, setBusy] = useState(false);
   const startY = useRef<number | null>(null);
   const ticked = useRef(false);
-  const atTop = () => (document.scrollingElement?.scrollTop ?? window.scrollY) <= 0;
+  const atTop = () => pageScroll() <= 0;
 
   const onStart = (e: React.TouchEvent) => {
     // React portals can bubble touches from a bottom sheet into the page behind it.

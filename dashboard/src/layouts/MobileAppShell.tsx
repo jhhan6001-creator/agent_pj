@@ -12,6 +12,7 @@ import { useScrolled } from "../hooks/useScrolled";
 import BottleneckModal from "../components/BottleneckModal";
 import MobileBottomSheet from "../components/MobileBottomSheet";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
+import { backToHome, cameFrom } from "../lib/viewState";
 import type { Route, ShellProps } from "./AppShell";
 import { BottleneckMark } from "../components/Glyphs";
 import { AiHeaderChip, ProjectAiMark } from "../components/AiSignals";
@@ -146,6 +147,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
   const activeTabIdx = Math.max(0, shown.findIndex((x) => x.on));
   const bleed = route.page === "home" || route.page === "projects" || route.page === "more";
   const backToProjects = route.page === "project" || route.page === "urgent";
+  const fromToday = backToProjects && cameFrom() === "home"; // 「오늘」에서 들어왔으면 누른 행으로 돌아간다
   const scrolled = useScrolled();
 
   return (
@@ -155,7 +157,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
         <div className="flex min-h-[3.35rem] items-center gap-2 px-2 py-1">
           {backToProjects ? (
             <button className="touch-icon shrink-0 rounded-xl text-fg active:bg-overlay/[0.08]"
-              aria-label="과제 목록으로" onClick={() => go({ page: "projects" })}>
+              aria-label={fromToday ? "오늘 할 일로 돌아가기" : "과제 목록으로"} onClick={() => (fromToday ? backToHome() : go({ page: "projects" }))}>
               <ChevronLeft className="h-5 w-5" />
             </button>
           ) : (

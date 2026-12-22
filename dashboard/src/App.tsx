@@ -20,6 +20,7 @@ const LiveOfficePage = lazy(() => import("./pages/LiveOfficePage"));
 const MySettingsPage = lazy(() => import("./pages/MySettingsPage"));
 const GlobalCopilot = lazy(() => import("./components/GlobalCopilot"));
 import { clean } from "./components/ui";
+import { arriveNav, initNav, pushNav, settle } from "./lib/viewState";
 import { PageEnter } from "./components/motion";
 import { BeamSlotProvider } from "./components/fx/BorderBeam";
 import { useAuth } from "./context/AuthContext";
@@ -161,14 +162,27 @@ export default function App() {
     return () => window.clearInterval(t);
   }, [loadProjects]);
 
-  const go = useCallback((r: Route) => {
-    setRoute(r);
+  // 4.19.0 5장: 같은 화면을 다시 눌러도 조회 · 스크롤을 건드리지 않는다. 새 화면은 맨 위 제목, 뒤로 가면 떠났던 행과 스크롤로
+  const here = useRef(routeToHash(route));
+  const go = useCallback((r: Route, replace = false) => {
     const h = routeToHash(r);
-    if (location.hash.slice(1) !== h) location.hash = h;
-    window.scrollTo(0, 0);
+    if (here.current === h) return;
+    here.current = h;
+    pushNav(h, replace);
+    setRoute(r);
+    settle("push");
   }, []);
+  useEffect(() => initNav(), []);
   useEffect(() => {
-    const onHash = () => setRoute(hashToRoute(location.hash));
+    const onHash = (e: HashChangeEvent) => {
+      const how = arriveNav(e.oldURL);
+      const r = hashToRoute(location.hash);
+      const h = routeToHash(r);
+      if (!how || here.current === h) return; // 같은 화면 안의 표시(?collab=)는 그 화면이 스스로 처리한다
+      here.current = h;
+      setRoute(r);
+      settle(how);
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -176,9 +190,9 @@ export default function App() {
   const isLead = can("manage_rules") || can("manage_users_permissions");
   useEffect(() => {
     if (!me) return;
-    if (route.page === "projects" && !isMobile) { go({ page: "home" }); return; }
+    if (route.page === "projects" && !isMobile) { go({ page: "home" }, true); return; }
     if ((route.page === "improve" && !isLead) || (route.page === "research" && !can("view_artifacts"))
-      || (route.page === "calendar" && !can("view_milestones_meetings"))) go({ page: "home" });
+      || (route.page === "calendar" && !can("view_milestones_meetings"))) go({ page: "home" }, true);
   }, [me, route, isLead, can, go, isMobile]);
   useEffect(() => { if (me) { loadProjects(); setTick((t) => t + 1); } }, [me?.role, me?.preview, me?.permissions, loadProjects]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -192,7 +206,7 @@ export default function App() {
       {me && !me.active && <div className="mb-4 rounded-md border border-danger-icon/40 px-4 py-2 text-sm text-danger">비활성화된 계정입니다. 팀장에게 문의하세요.</div>}
       <PageEnter k={route.page === "project" ? `p/${route.id}` : route.page}>
       <BeamSlotProvider>
-      <Suspense fallback={<div className="px-4 py-10 text-center text-sm text-fg-muted" role="status">화면을 불러오는 중입니다.</div>}>
+      <Suspense fallback={<div className="px-4 py-10 text-center text-sm text-fg-muted" role="status" data-page-loading>화면을 불러오는 중입니다.</div>}>
       {(route.page === "home" || (route.page === "projects" && isMobile)) && (
         <StatusHome projects={projects} tick={tick} progress={progress} execs={execs} onOpen={open} toast={toast} reload={loadProjects}
           mobileView={route.page === "projects" ? "projects" : "today"}

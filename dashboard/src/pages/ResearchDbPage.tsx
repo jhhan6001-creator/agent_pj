@@ -2,6 +2,7 @@
 //   문헌·자료: Researcher 서브에이전트가 수집·검증한 문헌·특허·데이터시트·사내 RAG 근거 (근거 등급 필터)
 //   설계·검토 기준 · 표준 레퍼런스 과제: 팀원 전원 열람·제안, 최종 확정/삭제는 팀장
 import { useEffect, useState } from "react";
+import { useEntryState } from "../lib/viewState";
 import { Search } from "lucide-react";
 import { api, type EvidenceList, type Project, projectLabel } from "../api/client";
 import DesignRules from "../components/DesignRules";
@@ -26,7 +27,7 @@ export default function ResearchDbPage({ projects, tick, onOpen, toast }: {
   projects: Project[]; tick: number; onOpen: (id: string) => void; toast: (t: string, tone?: "info" | "ok" | "err") => void;
 }) {
   const [tab, setTabState] = useState<Tab>(tabFromHash);
-  const setTab = (t: Tab) => { setTabState(t); history.replaceState(null, "", `#research${t === "docs" ? "" : "/" + t}`); };
+  const setTab = (t: Tab) => { setTabState(t); history.replaceState(history.state, "", `#research${t === "docs" ? "" : "/" + t}`); };
   const cur = TABS.find((t) => t.id === tab)!;
   return (
     <div className="space-y-5">
@@ -47,9 +48,10 @@ const GRADES = ["", "A", "B", "C"] as const;
 function EvidenceTab({ projects, tick, onOpen }: {
   projects: Project[]; tick: number; onOpen: (id: string) => void;
 }) {
-  const [pid, setPid] = useState("");
-  const [grade, setGrade] = useState("");
-  const [stype, setStype] = useState("");
+  // 4.19.0: 과제에 다녀오면 고른 필터가 그대로다(검색어는 저장하지 않는다)
+  const [pid, setPid] = useEntryState<string>("ev.project", "");
+  const [grade, setGrade] = useEntryState<string>("ev.grade", "");
+  const [stype, setStype] = useEntryState<string>("ev.type", "");
   const [q, setQ] = useState("");
   const [qInput, setQInput] = useState("");
   const [verified, setVerified] = useState(true);

@@ -25,10 +25,11 @@ def test_page_tabs_and_subnav_keyboard():
     pt = read("components/PageTabs.tsx")
     assert "aria-controls" in pt and '"aria-labelledby"' in pt
     css = read("index.css")
-    assert ".page-tab[aria-selected=\"true\"]::after" in css
-    # 밑줄은 움직이지 않는다(전환 즉시): 밑줄 규칙에 transition 없음
-    rule = re.search(r"\.page-tab\[aria-selected=\"true\"\]::after \{[^}]*\}", css).group(0)
+    # 4.19.0: 밑줄은 줄마다 하나. 기본은 즉시 놓이고, 바로 옆 탭으로 옮길 때(data-slide)만 탭 시간으로 움직인다
+    rule = re.search(r"\.page-tab-bar \{[^}]*\}", css).group(0)
     assert "transition" not in rule
+    assert re.search(r'\.page-tab-bar\[data-slide="true"\] \{ transition: transform var\(--dur-tab\)', css)
+    assert "prefersReducedMotion()" in pt and "=== 1)" in pt
     sub = read("components/SubNav.tsx")
     assert "<select" in sub and "aria-current" in sub and "1024px" in sub
     ui = read("components/ui.tsx")
