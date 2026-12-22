@@ -331,4 +331,4 @@ def test_new_idea_room_from_web(settings):
         p = next(x for x in client.get("/api/projects").json() if x["project_id"] == r["project_id"])
         assert p["lifecycle_stage"] == "IDEA" and p["project_name"] == "실리콘 접착 아이디어"
         assert client.post("/api/ideas", json={"name": " "}).status_code == 400
-        assert client.post("/api/ideas", json={"name": "x"}, headers={"X-Dev-Role": "member"}).status_code == 403
+        assert client.post("/api/ideas", json={"name": "x"}, headers={"X-Dev-Role": "member"}).status_code == 200  # 4.25.0: 팀원도 만든다

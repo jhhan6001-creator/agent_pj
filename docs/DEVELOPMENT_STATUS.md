@@ -2,11 +2,27 @@
 
 ## Platform 4.27.0 · Connect 0.13.0 · 코딩 프로그램 한 번에 설치 · Claude Code · 16b8421 기반 · claude/project-thread-q5sts6
 
-「내 AI 연결」에서 버튼 한 번, PC 승인 한 번으로 없는 공식 프로그램을 모두 설치하고 로그인까지 잇는다. `core/connect_jobs.py`(`install-all`, `Job.batch`), `connect/windows/Connect.cs`(`InstallBatch`, 설치 실패 표시 해제), `MyAiConnectionPage.tsx`. 번호 4.25.0은 동시에 열린 PR #110 · #111이 쓰고 있어 4.27.0으로 매겼다. Engine 4.10.0 유지.
+「내 AI 연결」에서 버튼 한 번, PC 승인 한 번으로 없는 공식 프로그램을 모두 설치하고 로그인까지 잇는다. `core/connect_jobs.py`(`install-all`, `Job.batch`), `connect/windows/Connect.cs`(`InstallBatch`, 설치 실패 표시 해제), `MyAiConnectionPage.tsx`. 4.25.0(#110) · 4.26.0(#111)을 병합한 위에 올렸다. Engine 4.10.0 유지.
 
-자동: 전체 pytest 1,065건 통과 · 12건 건너뜀(새 시험 6건), `npm run build`(tsc 포함) 통과 · dist 갱신, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과. Connect.cs는 Mono C# 5로 컴파일하고 묶음 검증을 실행했다. 합성 자료와 실제 Chromium으로 설치 대기 → 일부 실패 → 로그인 → 취소 후 다음 구독 이동을 확인했다(1440px · 390px 가로 넘침 0). PC 쪽 응답은 모의다.
+자동: (#110 · #111 병합 뒤 다시 실행) 전체 pytest 1,074건 통과 · 12건 건너뜀(새 시험 6건), `npm run build`(tsc 포함) 통과 · dist 갱신, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과. Connect.cs는 Mono C# 5로 컴파일하고 묶음 검증을 실행했다. 합성 자료와 실제 Chromium으로 설치 대기 → 일부 실패 → 로그인 → 취소 후 다음 구독 이동을 확인했다(1440px · 390px 가로 넘침 0). PC 쪽 응답은 모의다.
 
 미검증: 실제 Windows에서 설치 창 → 공식 설치 → 서명 확인 → 로그인 전 과정(팀장 PC에는 설치 기록 `install.log`가 없어 자동 설치가 한 번도 실행되지 않은 상태다), 공식 설치 파일의 실제 서명자 이름, 백신 · 방화벽 반응. 다음 행동: 배포 뒤 Connect가 0.13.0으로 올라간 것을 확인하고, 프로그램이 없는 팀원 PC 한 대에서 「한 번에 설치하고 연결」을 눌러 본다.
+
+## Platform 4.26.0 · 달력 일정과 회사 로고 잘 보이게 · Claude Code · e88401c 병합 · claude/project-thread-9gxrtb
+
+팀장 요청(긴 과제명이 잘려 달력을 읽기 어려움, 왼쪽 위 회사 로고가 흐림). `ScheduleCalendarPage` · `AnnualGanttView` · `AppShell` · `MobileAppShell` · 로그인 화면과 달력 CSS만 바꿨다. 내용은 [Platform 이력](CHANGELOG_PLATFORM.md) 4.26.0. 서버 API · DB · Engine · Connect 유지.
+
+자동(4.25.0 병합 뒤 다시 실행): 전체 pytest 1,065건 통과 · 15건 건너뜀(새 시험 4건), `npm run build` 통과 · dist 갱신, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과. 긴 제목 · 과제명을 담은 합성 자료(`fixtures/scenarios/calendar-busy.json`)와 실제 Chromium으로 PC 1440 · 1920 · 1024px, 큰 글자, 390px 캡처(가로 넘침 0, 월간 칸의 잘린 글자 0)와 날짜 선택 · 더보기 · 기간 끌기 · 마일스톤 끌기 · 상세 날짜 변경 조작을 확인했다. axe 위반은 같은 달력 화면 묶음에서 57 → 43건(늘어난 화면 없음). `shots:interactions`의 「press」 「chat」 실패 2건은 바꾸기 전 dist에서도 같다. 「back」 「model」은 첫 실행에서 실패했고 다시 실행하니 통과했다.
+
+미검증: 운영 자료의 실제 과제명 · 일정 수, 실제 휴대폰, 화면 낭독기. 다음 행동: 배포 뒤 월간 달력에서 긴 과제명과 일정이 많은 날의 높이를 확인한다.
+
+## Platform 4.25.0 · 팀원도 새 아이디어방 만들기 · Claude Code · 16b8421 기반 · claude/project-thread-crtdu3
+
+새 권한 `create_ideas`(팀장 · 팀원 기본 허용)로 `POST /api/ideas`와 만들기 버튼을 `run_commands`에서 분리했다. 새 방의 첫 메모는 실제 작성자와 역할로 남는다. 휴대폰 과제 탭에 「새 아이디어방」 버튼을 더했다. DB · Engine · Connect 변경 없음.
+
+자동: 전체 pytest 1,061건 통과 · 15건 건너뜀(새 시험 5건: 팀원 생성과 작성자, 과제 지시 · 새 과제 · 발의는 계속 403, 권한표에서 끄기, 새 항목이 없는 기존 `data/permissions.json` 읽기, 화면 연결), `npm run build` 통과 · dist 갱신. 모의 서버를 팀원 역할로 띄워 Chromium 1440px · iPhone 13에서 방 만들기를 확인했다(가로 넘침 0).
+
+미검증: 운영 서버의 실제 권한표와 팀원 계정. 알려진 점: 첫 메모는 대화 기록에만 남고 방의 「과제 자유의견」 목록에는 보이지 않는다(기존 동작). 다음 행동: 배포 뒤 팀원 계정으로 방 하나를 만들어 본다.
 
 ## Platform 4.24.0 · 회로 모듈 부품 추천 · Claude Code · 3d34240 기반 · claude/parts-recommend
 

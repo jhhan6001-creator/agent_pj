@@ -5,7 +5,7 @@
 //  ※ 1.24.0: 팀 활동 · AI 작업 탭, 필터 알약, 카드마다 붙던 AI 버튼, 라이브 오피스는 모바일에서 뺀다
 //    (AI 지시는 화면 오른쪽 아래 버튼 하나로 모은다. 팀 활동 · 실행 로그 · 라이브 오피스는 데스크톱에서 본다)
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronRight, Zap } from "lucide-react";
+import { ChevronRight, Plus, Zap } from "lucide-react";
 import {
   api, dday, type AgentTelemetry, type BnList, type Bottleneck, type BusEvent, type DailyBriefing,
   type MMItem, type PendingAction, type Project, type ProjectSegments,
@@ -48,12 +48,13 @@ function SectionHeading({ title, count, action }: { title: string; count: number
 
 export default function MobileStatusHome({
   projects, segments, pending, bn, telemetry, progress, tick: _tick = 0, setInspect, onOpen, toast, refresh, top,
-  view = "today", onView,
+  view = "today", onView, onNewIdea,
 }: {
   projects: Project[]; segments: ProjectSegments[]; pending: PendingAction[]; bn: BnList | null; telemetry: AgentTelemetry | null;
   progress: BusEvent[]; tick?: number; setInspect: (k: InspectKey | null) => void; onOpen: (id: string) => void;
   toast: (t: string, tone?: "info" | "ok" | "err") => void; refresh: () => Promise<void> | void;
   top?: ReactNode; view?: MobileHomeView; onView?: (v: MobileHomeView | "urgent") => void;
+  /** 4.25.0: 새 아이디어방 만들기 권한이 있을 때만 넘어온다 */ onNewIdea?: () => void;
 }) {
   const { me, can } = useAuth();
   const undo = useUndo();
@@ -269,9 +270,11 @@ export default function MobileStatusHome({
             )}
           </section>
 
-          {ideas.length > 0 && (
+          {(ideas.length > 0 || onNewIdea) && (
             <section>
-              <SectionHeading title="아이디어방" count={ideas.length} />
+              <SectionHeading title="아이디어방" count={ideas.length} action={onNewIdea && (
+                <button type="button" className="btn-ghost min-h-[44px] rounded-xl" onClick={onNewIdea}><Plus className="h-4 w-4" />새 아이디어방</button>
+              )} />
               <div className="space-y-2.5">
                 {ideas.map((p) => (
                   <MobileTactileCard
