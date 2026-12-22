@@ -1,7 +1,7 @@
 // v0.6: Slack 팀원 활동 현황 (Team Pulse)
 // 이름 · 직군 배지 · 활동 상태 점(1시간 이내 초록 / 오늘 노랑 / 비활성 회색) · 참여 채널 · 최근 활동 1줄 + 협업 타임라인
 import { useEffect, useState } from "react";
-import { Users } from "lucide-react";
+import { IconTeam } from "./icons/AxIcons";
 import { api, DISCIPLINE_COLOR, DISCIPLINE_LABEL, fmtAgo, type TeamPulse } from "../api/client";
 import { Card, Empty } from "./ui";
 import { RoleIcon } from "./Glyphs";
@@ -33,7 +33,7 @@ export default function TeamPulseWidget({ tick }: { tick: number }) {
   }, [tick]);
 
   return (
-    <Card title="팀원 활동 (Slack)" icon={<Users className="h-4 w-4 text-fg-muted" />}
+    <Card title="팀원 활동 (Slack)" icon={<IconTeam className="h-4 w-4 text-fg-muted" />}
       right={data && (
         <div className="flex items-center gap-3 text-xs font-normal text-fg-muted">
           {(["active", "today", "idle"] as const).map((k) => (

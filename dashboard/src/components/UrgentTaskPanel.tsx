@@ -5,8 +5,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, CheckSquare, ExternalLink, FileText, Hash, Mail, Paperclip, Plus, Square, Trash2, X } from "lucide-react";
+import { Check, Hash, Paperclip, Plus, Square, Trash2, X } from "lucide-react";
+import { IconDigest, IconOpen, IconRefresh, IconToday } from "./icons/AxIcons";
 import { OpticalAperture } from "./fx";
+import { taskIcon } from "../lib/workIcons";
 import { api, type UrgentAiRec, type UrgentParsed, type UrgentTask } from "../api/client";
 import { askCopilot } from "../lib/copilotBus";
 import AiPulseBanner from "./AiPulseBanner";
@@ -22,7 +24,7 @@ function SourcePill({ source, slackUrl, channelName }: { source: string; slackUr
       <span className="tag inline-flex items-center gap-1">
         <Hash className="h-3 w-3 text-fg-subtle" />
         <span>Slack {channelName || "#긴급업무"}</span>
-        {slackUrl && <ExternalLink className="h-2.5 w-2.5 opacity-80" />}
+        {slackUrl && <IconOpen className="h-2.5 w-2.5 opacity-80" />}
       </span>
     );
     return slackUrl ? (
@@ -353,7 +355,7 @@ export default function UrgentTaskPanel({
                               checked ? "text-fg-muted" : "text-fg hover:bg-surface-hover"}`}
                           >
                             {checked ? (
-                              <CheckSquare className="h-4 w-4 shrink-0 text-accent-icon" />
+                              <IconToday className="h-4 w-4 shrink-0 text-accent-icon" />
                             ) : (
                               <Square className="h-4 w-4 shrink-0 text-fg-subtle" />
                             )}
@@ -431,7 +433,7 @@ export default function UrgentTaskPanel({
                       onClick={() => loadRecommendations(task.id)}
                       className="btn-ghost press h-8 px-2.5 text-sm"
                     >
-                      <OpticalAperture size={14} state={recLoading[task.id] ? "thinking" : "idle"} />
+                      {recLoading[task.id] ? <OpticalAperture size={14} state="thinking" /> : <IconRefresh className="h-4 w-4" />}
                       <span>{hiddenRecs[task.id] ? "AX 추천 다시 보기" : "AX 추천 새로 받기"}</span>
                     </button>
                     <button
@@ -439,7 +441,7 @@ export default function UrgentTaskPanel({
                       onClick={() => (task.summary_md && !openSummary[task.id] ? setOpenSummary((m) => ({ ...m, [task.id]: true })) : synthesize(task.id))}
                       className="btn-ghost press h-8 px-2.5 text-sm"
                     >
-                      {task.summary_md ? <FileText className="h-3 w-3" /> : <OpticalAperture size={14} state={synthLoading[task.id] ? "thinking" : "idle"} />}
+                      {synthLoading[task.id] ? <OpticalAperture size={14} state="thinking" /> : <IconDigest className="h-4 w-4" />}
                       <span>{task.summary_md ? "취합 요약 업데이트" : "취합 요약"}</span>
                     </button>
                   </div>
@@ -469,7 +471,7 @@ export default function UrgentTaskPanel({
                           </div>
                           <button type="button" onClick={() => runRec(rec)}
                             className="btn-ghost press h-8 shrink-0 px-2.5 text-sm">
-                            {rec.kind === "mail" ? <Mail className="h-3 w-3" /> : <OpticalAperture size={14} />}
+                            {(() => { const Icon = taskIcon(rec.id); return <Icon className="h-4 w-4" />; })()}
                             <span>{rec.cta_label}</span>
                           </button>
                         </div>

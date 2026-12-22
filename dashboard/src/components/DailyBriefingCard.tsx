@@ -2,8 +2,8 @@
 //  읽는 순서: 오늘 할 일 수(지연 · 오늘 마감 · 승인 대기 · 병목 · 이번 주) → 최우선 5건(종류 칩 + 무엇 + 어느 과제) → 한 줄 빠른 등록
 //  종류는 색만이 아니라 글자로도 쓴다(지연 · 오늘 · 승인 · 병목 · 예정). 등록 결과는 몇 건이 어떤 날짜로 들어갔는지 그대로 알린다.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, CalendarPlus, Loader2 } from "lucide-react";
-import { OpticalAperture } from "./fx";
+import { Loader2 } from "lucide-react";
+import { IconCalendar, IconNext, IconToday } from "./icons/AxIcons";
 import { api, type BriefingAction, type DailyBriefing } from "../api/client";
 import { StatusMark } from "./Glyphs";
 
@@ -73,7 +73,7 @@ export default function DailyBriefingCard({ tick, onOpen, toast, onCaptured }: {
   return (
     <section className="panel relative flex flex-col overflow-hidden" aria-labelledby="brief-h">
       <div className="relative flex flex-wrap items-center gap-2 border-b border-line px-5 py-3.5">
-        <OpticalAperture size={18} state={busy ? "thinking" : "idle"} className="text-accent-icon" strokeWidth={1.6} />
+        <IconToday size={18} className="text-accent-icon" />
         <h2 id="brief-h" className="t-section">오늘 할 일</h2>
         {b && <span className="chip num">{b.date.slice(5).replace("-", "/")} · {b.user.name}님</span>}
         <span className="ml-auto text-xs text-fg-subtle">AX 일정 비서</span>
@@ -113,7 +113,7 @@ export default function DailyBriefingCard({ tick, onOpen, toast, onCaptured }: {
                         <span className="block truncate text-sm font-medium text-fg-strong">{strip(a.label)}</span>
                         <span className="block truncate text-xs text-fg-muted">{a.project}{t && !/오늘 마감|승인/.test(t) ? ` · ${t}` : ""}</span>
                       </span>
-                      {pid && <ArrowRight className="h-4 w-4 text-fg-subtle transition-transform duration-hover group-hover:translate-x-0.5 group-hover:text-fg" aria-hidden />}
+                      {pid && <IconNext className="h-4 w-4 text-fg-subtle group-hover:text-fg" aria-hidden />}
                     </button>
                   </li>
                 );
@@ -128,7 +128,7 @@ export default function DailyBriefingCard({ tick, onOpen, toast, onCaptured }: {
           <input id="intent-in" className="input" value={text} onChange={(e) => setText(e.target.value)} maxLength={500}
             placeholder="예: 금요일에 기구팀 방열 미팅 잡자" disabled={busy} />
           <button className="btn-primary shrink-0" disabled={!text.trim() || busy}>
-            {busy ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <CalendarPlus className="h-4 w-4" aria-hidden />}
+            {busy ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <IconCalendar className="h-4 w-4" aria-hidden />}
             {busy ? "등록 중…" : "등록"}
           </button>
         </div>

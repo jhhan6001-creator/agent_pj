@@ -4,7 +4,7 @@ import SeoulClock from "../components/SeoulClock";
 // 4.19.0 메뉴 순서: 업무(현황 홈 … 지식·기준 관리) → 참여 과제(정식 과제 · 아이디어방) → 개인 설정(내 AI 연결 · 내 설정)
 // 하단: 내 AI 워커 상태 · 실시간 연결 · 글자 크기 [기본 | 크게] · 사용자 · 팀원 뷰 미리보기
 import { useEffect, useState, type ReactNode } from "react";
-import { CalendarDays, Database, Home, Lock, Plug, Zap, Settings } from "lucide-react";
+import { IconCalendar, IconConnect, IconHome, IconLock, IconResearch, IconSettings, IconUrgent } from "../components/icons/AxIcons";
 import { BrandNameplate, OpticalDial } from "../components/fx";
 import { api, type ConnectStatus, type Health, type MyWorker, type Project } from "../api/client";
 import { ProviderMark } from "../components/ProviderMark";
@@ -128,17 +128,17 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
   const active = projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE");
   const incubating = projects.filter((p) => p.lifecycle_stage === "IDEA"); // v0.8 아이디어방
   const [font, setFont] = useFontSize();
-  type Item = { r: Route; label: string; icon: typeof Home | typeof OpticalDial; show: boolean; lock?: boolean };
+  type Item = { r: Route; label: string; icon: typeof IconHome | typeof OpticalDial; show: boolean; lock?: boolean };
   const work: Item[] = [
-    { r: { page: "home" }, label: "현황 홈", icon: Home, show: true },
-    { r: { page: "urgent" }, label: "긴급 · 단기업무", icon: Zap, show: true },
-    { r: { page: "calendar" }, label: "일정 및 달력", icon: CalendarDays, show: can("view_milestones_meetings") },
-    { r: { page: "research" }, label: "리서치 · 근거 DB", icon: Database, show: can("view_artifacts") },
+    { r: { page: "home" }, label: "현황 홈", icon: IconHome, show: true },
+    { r: { page: "urgent" }, label: "긴급 · 단기업무", icon: IconUrgent, show: true },
+    { r: { page: "calendar" }, label: "일정 및 달력", icon: IconCalendar, show: can("view_milestones_meetings") },
+    { r: { page: "research" }, label: "리서치 · 근거 DB", icon: IconResearch, show: can("view_artifacts") },
     { r: { page: "improve" }, label: "지식·기준 관리", icon: OpticalDial, show: isLead, lock: true },
   ];
   const personal: Item[] = [
-    { r: { page: "models" }, label: "내 AI 연결", icon: Plug, show: can("use_personal_llm") },
-    { r: { page: "settings" }, label: "내 설정 · 메일", icon: Settings, show: true },
+    { r: { page: "models" }, label: "내 AI 연결", icon: IconConnect, show: can("use_personal_llm") },
+    { r: { page: "settings" }, label: "내 설정 · 메일", icon: IconSettings, show: true },
   ];
   const bleed = route.page === "home" || route.page === "urgent" || route.page === "models";
   const name = me?.display_name || (me?.local ? "이 PC" : me?.email || "");
@@ -167,7 +167,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
         {b && <span title={b.title} className={`relative num min-w-[2.6rem] shrink-0 rounded-full px-1.5 text-center text-meta font-semibold ${
           b.red ? "bg-danger-led/15 text-danger" : "bg-warn-led/15 text-warn"}`}>
           <span className="sr-only">{b.title}</span><span aria-hidden>{b.n > 99 ? "99+" : b.n}</span></span>}
-        {lock && <Lock className="relative h-3.5 w-3.5 shrink-0 text-fg-muted" aria-label="관리자 전용" />}
+        {lock && <IconLock className="relative h-3.5 w-3.5 shrink-0 text-fg-muted" aria-label="관리자 전용" />}
       </a>
     );
   };

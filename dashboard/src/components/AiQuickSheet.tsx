@@ -4,7 +4,8 @@
 //  - 모바일에서는 PC 해제 · 새 연결 코드 발급 · 사용 PC 변경을 잠근다(읽기 전용). 상태 조회 API 만 부른다.
 import { ProviderMark } from "./ProviderMark";
 import { useCallback, useEffect, useState } from "react";
-import { ChevronRight, Lock, RefreshCw } from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import { IconLock, IconRefresh } from "./icons/AxIcons";
 import { api, fmtAgo, SESSION_EXPIRED, type ConnectStatus } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { EXPIRED_KEEP_TEXT, connectView } from "../lib/connectView";
@@ -81,7 +82,7 @@ export default function AiQuickSheet({ onOpenFull, compact = false, connected = 
           {view.kind === "expired" && (
             <div role="alert" className="flex items-center gap-3 bg-danger-tint px-4 py-3 text-sm text-danger">
               <span className="min-w-0 flex-1">{EXPIRED_KEEP_TEXT}</span>
-              <button className="btn touch shrink-0 bg-fg-strong text-surface" onClick={() => window.location.reload()}><RefreshCw className="h-4 w-4" />다시 로그인</button>
+              <button className="btn touch shrink-0 bg-fg-strong text-surface" onClick={() => window.location.reload()}><IconRefresh className="h-4 w-4" />다시 로그인</button>
             </div>
           )}
           {view.kind === "error" && <div className="px-4 py-3 text-sm text-warn">PC 상태를 지금 확인하지 못했습니다. 서버의 PC 연결은 그대로 유지됩니다. <button className="underline" onClick={load}>다시 확인</button></div>}
@@ -110,7 +111,7 @@ export default function AiQuickSheet({ onOpenFull, compact = false, connected = 
             </div>
           )}
           <div className="flex items-start gap-2 px-4 py-3 text-xs text-fg-muted">
-            <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <IconLock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             PC 연결 변경은 PC 화면에서만 할 수 있습니다.
           </div>
           <button className="touch flex w-full items-center gap-2 px-4 py-3 text-left text-sm text-fg active:bg-surface-press" onClick={() => { setOpen(false); onOpenFull(); }}>

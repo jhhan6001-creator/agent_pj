@@ -4,24 +4,8 @@
 //  - 대상 과제 가로 스크롤 알약 선택 (정식 과제 · 아이디어방 · 새 과제 시작) + 실패 시 입력 글 보존 & 즉시 재시도
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Drawer } from "vaul";
-import {
-  AlertTriangle,
-  BarChart3,
-  CalendarPlus,
-  Camera,
-  Eraser,
-  Lightbulb,
-  Mic,
-  NotebookPen,
-  RefreshCw,
-  Search,
-  Send,
-  Square,
-  Wrench,
-  X,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
+import { Eraser, Send, Square, X } from "lucide-react";
+import { IconCalendar, IconCamera, IconCircuit, IconDigest, IconIdea, IconRefresh, IconResearch, IconRisk, IconSlides, IconVoice, type AxIconType } from "./icons/AxIcons";
 import { OpticalAperture } from "./fx";
 import { api, type Project } from "../api/client";
 import { markAccepted } from "../lib/aiActivity";
@@ -58,12 +42,12 @@ const getSpeechCtor = (): (new () => SpeechRec) | null => {
   return w.SpeechRecognition || w.webkitSpeechRecognition || null;
 };
 
-const PROMPT_CHIPS: { label: string; text: string; icon: LucideIcon }[] = [
-  { icon: Zap, label: "3줄 현황 요약", text: "현재 진행 단계, 핵심 리스크, 다음 액션을 3줄로 요약해줘." },
-  { icon: Wrench, label: "회로·설계 대안", text: "현재 설계의 병목 포인트를 점검하고 현실적인 토폴로지·구현 대안 2가지를 비교해줘." },
-  { icon: BarChart3, label: "PPT 보완", text: "결과 PPT에서 핵심 수치 근거와 실험 검증 계획 슬라이드를 보완해줘." },
-  { icon: Search, label: "논문·특허 보강", text: "최신 논문과 특허 기준으로 기술 타당성 근거를 추가로 조사해 정리해줘." },
-  { icon: Lightbulb, label: "아이디어 구체화", text: "지금까지 쌓인 의견과 자료를 바탕으로 핵심 목적·산출물·구현안을 정리해줘." },
+const PROMPT_CHIPS: { label: string; text: string; icon: AxIconType }[] = [
+  { icon: IconDigest, label: "3줄 현황 요약", text: "현재 진행 단계, 핵심 리스크, 다음 액션을 3줄로 요약해줘." },
+  { icon: IconCircuit, label: "회로·설계 대안", text: "현재 설계의 병목 포인트를 점검하고 현실적인 토폴로지·구현 대안 2가지를 비교해줘." },
+  { icon: IconSlides, label: "PPT 보완", text: "결과 PPT에서 핵심 수치 근거와 실험 검증 계획 슬라이드를 보완해줘." },
+  { icon: IconResearch, label: "논문·특허 보강", text: "최신 논문과 특허 기준으로 기술 타당성 근거를 추가로 조사해 정리해줘." },
+  { icon: IconIdea, label: "아이디어 구체화", text: "지금까지 쌓인 의견과 자료를 바탕으로 핵심 목적·산출물·구현안을 정리해줘." },
 ];
 
 export type QuickToolAction = "photo" | "bottleneck" | "idea" | "milestone";
@@ -352,7 +336,7 @@ export default function MobileAiCommandSheet({
                           : "border-line bg-overlay/[0.03] text-fg-secondary"
                       }`}
                     >
-                      {p.lifecycle_stage === "IDEA" && <Lightbulb className="mr-1 inline h-3.5 w-3.5" aria-hidden />}
+                      {p.lifecycle_stage === "IDEA" && <IconIdea className="mr-1 inline h-3.5 w-3.5" aria-hidden />}
                       {p.project_name}
                     </button>
                   );
@@ -387,7 +371,7 @@ export default function MobileAiCommandSheet({
                   disabled={busy}
                   className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg bg-danger-led/20 px-2.5 font-semibold text-danger"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
+                  <IconRefresh className="h-3.5 w-3.5" />
                   다시 시도
                 </button>
               </div>
@@ -431,10 +415,10 @@ export default function MobileAiCommandSheet({
               <div className="grid grid-cols-4 gap-2 pt-1">
                 {(
                   [
-                    { id: "photo", label: "실험 사진", icon: Camera },
-                    { id: "bottleneck", label: "병목 보고", icon: AlertTriangle },
-                    { id: "idea", label: "아이디어", icon: NotebookPen },
-                    { id: "milestone", label: "일정 추가", icon: CalendarPlus },
+                    { id: "photo", label: "실험 사진", icon: IconCamera },
+                    { id: "bottleneck", label: "병목 보고", icon: IconRisk },
+                    { id: "idea", label: "아이디어", icon: IconIdea },
+                    { id: "milestone", label: "일정 추가", icon: IconCalendar },
                   ] as const
                 ).map(({ id, label, icon: Icon }) => (
                   <button
@@ -473,7 +457,7 @@ export default function MobileAiCommandSheet({
                     : "border-line-strong bg-overlay/[0.04] text-fg"
                 }`}
               >
-                {recording ? <Square className="h-4 w-4 fill-current" /> : <Mic className="h-4 w-4 text-accent" />}
+                {recording ? <Square className="h-4 w-4 fill-current" /> : <IconVoice className="h-4 w-4 text-accent" />}
                 <span>{recording ? "듣는 중…" : "말로 입력"}</span>
               </button>
             )}

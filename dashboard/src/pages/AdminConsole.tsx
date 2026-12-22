@@ -1,8 +1,10 @@
 // v0.6 팀장 전용 관리자 모드
 // 1. RAG DB 카테고리 현황 맵 & 정화 콘솔   2. API 비용·토큰 관제   3. 팀원 매핑 & 동적 권한 설정 (+ 과제 비공개)
 import { useEffect, useState } from "react";
-import { Brain, Eye, KeyRound, Plus, RefreshCw, Save, Trash2, UserCog } from "lucide-react";
+import { Eye, Plus, Save, Trash2 } from "lucide-react";
+import { IconKey, IconKnowledge, IconRefresh, IconUser } from "../components/icons/AxIcons";
 import { api, DISCIPLINE_LABEL, includeTest, setIncludeTest, type AdminUser, type Project, type WorkProfile } from "../api/client";
+import ActionButton from "../components/ActionButton";
 import ProviderAdmin from "./ProviderAdmin";
 import CostPanel from "../components/CostPanel";
 import RagCategoryMap from "../components/RagCategoryMap";
@@ -80,12 +82,17 @@ function AccessPanel({ projects, toast, reloadProjects }: {
   const [noteEdits, setNoteEdits] = useState<Record<string, string>>({});
   const [refreshingProfiles, setRefreshingProfiles] = useState(false);
 
-  const load = () => {
-    api.permissions().then(setPerms).catch((e) => toast(e.message, "err"));
-    api.users().then(setUsers).catch((e) => toast(e.message, "err"));
-    api.workProfiles().then(setProfiles).catch(() => {});
+  /** 권한 · 팀원 · 업무 성향을 함께 다시 읽는다. 권한이나 팀원을 못 읽으면 false */
+  const load = async (): Promise<boolean> => {
+    const failed = (e: any) => { toast(e.message, "err"); return false; };
+    const [perm, team] = await Promise.all([
+      api.permissions().then((r) => { setPerms(r); return true; }).catch(failed),
+      api.users().then((r) => { setUsers(r); return true; }).catch(failed),
+      api.workProfiles().then(setProfiles).catch(() => {}),
+    ]);
+    return perm && team;
   };
-  useEffect(load, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refreshProfiles = async () => {
     setRefreshingProfiles(true);
@@ -145,7 +152,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
   return (
     <div className="grid gap-5 2xl:grid-cols-2">
       {users && <div className="2xl:col-span-2">
-        <Card title="가입 승인" icon={<UserCog className="h-4 w-4 text-accent-icon" />}>
+        <Card title="가입 승인" icon={<IconUser className="h-4 w-4 text-accent-icon" />}>
           <div className="space-y-3 p-4 text-sm">
             <div className="flex flex-wrap items-center gap-3">
               <strong>승인제 {users.approval_required ? "사용 중" : "꺼짐"}</strong>
@@ -157,7 +164,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                   load();
                 } catch (e: any) { toast(e.message, "err"); }
               }}>Slack 팀원 동기화</button>
-              <button className="btn-ghost" onClick={load}>새로고침</button>
+              <ActionButton icon={<IconRefresh className="h-4 w-4" />} done="새로 불러왔습니다" onAction={load}>새로고침</ActionButton>
               <button className="btn-primary" onClick={async () => {
                 if (!window.confirm(users.approval_required
                   ? "미등록 이메일에 다시 기본 역할을 부여하고 미등록 Slack 사용자의 접근을 허용할까요?"
@@ -175,7 +182,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
           </div>
         </Card>
       </div>}
-      <Card title="역할별 세부 권한 (토글하면 즉시 반영)" icon={<KeyRound className="h-4 w-4 text-warn" />}
+      <Card title="역할별 세부 권한 (토글하면 즉시 반영)" icon={<IconKey className="h-4 w-4 text-warn" />}
         right={me?.local && (
           <button className="btn-ghost py-0.5 text-xs font-normal" onClick={() => setPreview("member")} title="이 PC 에서 팀원 권한 화면으로 전환해 확인">
             <Eye className="h-3.5 w-3.5" />팀원 화면 미리보기
@@ -212,7 +219,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
       </Card>
 
       <div className="space-y-5">
-        <Card title="팀원 매핑 (이메일 Slack ID 직군 역할)" icon={<UserCog className="h-4 w-4 text-warn" />}>
+        <Card title="팀원 매핑 (이메일 Slack ID 직군 역할)" icon={<IconUser className="h-4 w-4 text-warn" />}>
           {!users ? <Empty>불러오는 중…</Empty> : (
             <div className="space-y-3 p-4">
               <div className="grid gap-2 md:grid-cols-[1.4fr_1fr_1fr_90px_100px_auto]">
@@ -265,7 +272,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
           )}
         </Card>
 
-        <Card title="과제 공개 범위" icon={<KeyRound className="h-4 w-4 text-warn" />}>
+        <Card title="과제 공개 범위" icon={<IconKey className="h-4 w-4 text-warn" />}>
           {projects.length === 0 ? <Empty>과제가 없습니다.</Empty> : (
             <ul className="divide-y divide-line">
               {projects.map((p) => (
@@ -286,10 +293,10 @@ function AccessPanel({ projects, toast, reloadProjects }: {
       <div className="2xl:col-span-2">
         <Card
           title="업무 성향 메모리 (팀장 PC 로컬 전용)"
-          icon={<Brain className="h-4 w-4 text-accent-icon" />}
+          icon={<IconKnowledge className="h-4 w-4 text-accent-icon" />}
           right={
             <button className="btn-primary py-1 text-xs" disabled={refreshingProfiles} onClick={refreshProfiles}>
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshingProfiles ? "animate-spin motion-reduce:animate-none" : ""}`} />
+              <IconRefresh className={`h-3.5 w-3.5 ${refreshingProfiles ? "animate-spin motion-reduce:animate-none" : ""}`} />
               {refreshingProfiles ? "분석 중…" : "전체 팀원 메모리 최신화"}
             </button>
           }

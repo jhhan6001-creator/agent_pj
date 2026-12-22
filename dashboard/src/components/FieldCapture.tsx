@@ -3,7 +3,8 @@
 //    사진은 폰에서 긴 변 1600px JPEG 로 줄여 보낸다. 지식창고(RAG) 자동 등록은 유료 이미지 분석이 필요해 하지 않는다.
 //  - [10초 음성 메모]: 브라우저 음성 인식으로 받아 적고, 규칙 기반(모델 호출 없음)으로 병목 보고 / 아이디어방 메모로 정리
 import { useEffect, useRef, useState } from "react";
-import { Camera, Mic, Square } from "lucide-react";
+import { Square } from "lucide-react";
+import { IconCamera, IconVoice } from "./icons/AxIcons";
 import { api, type Bottleneck, type Project, projectLabel } from "../api/client";
 import MobileBottomSheet from "./MobileBottomSheet";
 
@@ -111,7 +112,7 @@ export function FieldCapture({ open, onClose, projects, toast, onDone, defaultPr
       <div className="space-y-3 px-4 py-3">
         <fieldset disabled={busy}><ProjectSelect value={pid} onChange={setPid} projects={projects} /></fieldset>
         <label className="btn-ghost touch w-full cursor-pointer justify-center py-3 text-base">
-          <Camera className="h-5 w-5" />{photos.length ? "사진 더 찍기 · 추가" : "카메라로 찍기 · 사진 선택"}
+          <IconCamera className="h-5 w-5" />{photos.length ? "사진 더 찍기 · 추가" : "카메라로 찍기 · 사진 선택"}
           <input type="file" accept="image/*" capture="environment" multiple className="sr-only" onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
         </label>
         {photos.length > 0 && (
@@ -221,7 +222,7 @@ export function VoiceMemo({ open, onClose, projects, toast, onDone, onBottleneck
         {supported ? (
           <button className={`touch flex w-full items-center justify-center gap-2 rounded-md border py-4 text-base ${rec ? "border-danger-icon text-danger" : "border-line-strong text-fg-strong"}`}
             onClick={rec ? stop : startRec} aria-pressed={rec}>
-            {rec ? <><Square className="h-5 w-5" />멈추기 <span className="mono text-sm text-fg-muted">{left}s</span></> : <><Mic className="h-5 w-5" />누르고 10초 동안 말하기</>}
+            {rec ? <><Square className="h-5 w-5" />멈추기 <span className="mono text-sm text-fg-muted">{left}s</span></> : <><IconVoice className="h-5 w-5" />누르고 10초 동안 말하기</>}
           </button>
         ) : <p className="text-sm text-warn">이 브라우저는 음성 인식을 지원하지 않습니다. 키보드의 마이크(받아쓰기) 버튼으로 입력하세요.</p>}
         <textarea className="input h-28" value={text} onChange={(e) => setText(e.target.value)}

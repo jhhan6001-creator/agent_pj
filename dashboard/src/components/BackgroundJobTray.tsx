@@ -2,7 +2,8 @@
 //  · 코파일럿 · 데스크 · 과제 지시로 시켜 둔 조사 · 보고서 · PPT 작업을 진행 중 먼저 보여 준다 (본인 작업만)
 //  · 실시간: 서버의 bg_job 이벤트(요청자 본인 화면에만) → lib/bgJobs 저장소. 끝나면 App 이 알림을 띄운다
 //  · 결과 열기: 그 과제 「결과 파일 또는 관련」 탭으로 바로 간다
-import { CheckCircle2, ChevronRight, Loader2, XCircle } from "lucide-react";
+import { ChevronRight, Loader2 } from "lucide-react";
+import { IconApprove, IconFail } from "./icons/AxIcons";
 import type { BackgroundJob } from "../api/client";
 import { JOB_KIND_LABEL, useBgJobs } from "../lib/bgJobs";
 import { requestProjectTab } from "../lib/copilotBus";
@@ -60,8 +61,8 @@ export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }:
                 {/* 4.17.0 맡은 에이전트 3D 아이콘(40px, 장식). 상태는 옆 lucide 아이콘과 글자가 말한다 */}
                 <TactileIcon agent={jobAgentKey(j.kind)} size={40} />
                 {j.status === "running" ? <Loader2 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none text-accent-icon" aria-label="진행 중" />
-                  : j.status === "done" ? <CheckCircle2 className="h-4 w-4 shrink-0 text-ok" aria-label="완료" />
-                  : <XCircle className="h-4 w-4 shrink-0 text-danger" aria-label="실패" />}
+                  : j.status === "done" ? <IconApprove className="h-4 w-4 shrink-0 text-ok" aria-label="완료" />
+                  : <IconFail className="h-4 w-4 shrink-0 text-danger" aria-label="실패" />}
                 <span className="min-w-0 flex-1">
                   <span className={`block truncate text-sm ${j.status === "running" ? "text-fg-strong" : "text-fg-muted"}`}>{j.title}</span>
                   <span className="block truncate text-xs text-fg-muted">

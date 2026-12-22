@@ -4,7 +4,8 @@
 //  여기서도 iframe sandbox 를 같은 범위로 건다(같은 출처 쿠키 · API 접근 불가). 셋 다 없으면 아무것도 그리지 않는다.
 import { lazy, Suspense, useState } from "react";
 import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
-import { CircuitBoard, Download, ExternalLink, FileSpreadsheet, Maximize2, MonitorPlay, ZoomIn, ZoomOut } from "lucide-react";
+import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
+import { IconCircuit, IconDownload, IconOpen, IconSheet, IconSimulator } from "./icons/AxIcons";
 import type { FileInfo } from "../api/client";
 import { SegTabs } from "./SegTabs";
 
@@ -34,10 +35,10 @@ function SchematicViewer({ files }: { files: FileInfo[] }) {
   return (
     <article className="card flex min-w-0 flex-col overflow-hidden" aria-labelledby="sch-h">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
-        <CircuitBoard className="h-[18px] w-[18px] text-accent-icon" strokeWidth={1.75} aria-hidden />
+        <IconCircuit className="h-[18px] w-[18px] text-accent-icon" strokeWidth={1.75} aria-hidden />
         <h3 id="sch-h" className="t-card">회로도 · 블록도</h3>
         <span className="chip">SVG 벡터</span>
-        <a className="btn-ghost ml-auto px-2.5 py-1 text-xs" href={f.url} download={f.name}><Download className="h-3.5 w-3.5" aria-hidden />SVG 원본</a>
+        <a className="btn-ghost ml-auto px-2.5 py-1 text-xs" href={f.url} download={f.name}><IconDownload className="h-3.5 w-3.5" aria-hidden />SVG 원본</a>
       </div>
       {files.length > 1 && (
         <div className="px-4 pt-3">
@@ -72,11 +73,11 @@ function SimulatorPreview({ files }: { files: FileInfo[] }) {
   return (
     <article className="card flex min-w-0 flex-col overflow-hidden" aria-labelledby="sim-h">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
-        <MonitorPlay className="h-[18px] w-[18px] text-accent-icon" strokeWidth={1.75} aria-hidden />
+        <IconSimulator className="h-[18px] w-[18px] text-accent-icon" strokeWidth={1.75} aria-hidden />
         <h3 id="sim-h" className="t-card">대화형 웹 시뮬레이터</h3>
         <span className="chip">샌드박스 실행</span>
         <a className="btn-ghost ml-auto px-2.5 py-1 text-xs" href={f.url} target="_blank" rel="noopener noreferrer">
-          <ExternalLink className="h-3.5 w-3.5" aria-hidden />새 탭 전체 화면</a>
+          <IconOpen className="h-3.5 w-3.5" aria-hidden />새 탭 전체 화면</a>
       </div>
       {files.length > 1 && (
         <div className="px-4 pt-3">
@@ -99,7 +100,7 @@ function LabSheets({ files }: { files: FileInfo[] }) {
   return (
     <article className="card min-w-0 overflow-hidden xl:col-span-2" aria-labelledby="lab-h">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
-        <FileSpreadsheet className="h-[18px] w-[18px] text-accent-icon" strokeWidth={1.75} aria-hidden />
+        <IconSheet className="h-[18px] w-[18px] text-accent-icon" strokeWidth={1.75} aria-hidden />
         <h3 id="lab-h" className="t-card">실험 셋팅 시트</h3>
         <span className="chip num">{files.length}개</span>
       </div>
@@ -107,7 +108,7 @@ function LabSheets({ files }: { files: FileInfo[] }) {
         {files.map((f) => (
           <li key={f.name} className="tile tile-link flex items-center gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-ok-led/10 ring-1 ring-accent-line/30">
-              <FileSpreadsheet className="h-5 w-5 text-ok" aria-hidden /></span>
+              <IconSheet className="h-5 w-5 text-ok" aria-hidden /></span>
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-semibold text-fg-strong">{pretty(f.name, "실험 셋팅 워크북")}</div>
               <div className="mt-1 flex flex-wrap gap-1">
@@ -116,7 +117,7 @@ function LabSheets({ files }: { files: FileInfo[] }) {
               </div>
               <div className="mt-1 truncate text-xs text-fg-subtle">{f.name} · {kb(f.size)} · {when(f.modified)}</div>
             </div>
-            <a className="btn-primary shrink-0" href={f.url} download={f.name} aria-label={`${f.name} 내려받기`}><Download className="h-4 w-4" aria-hidden />XLSX</a>
+            <a className="btn-primary shrink-0" href={f.url} download={f.name} aria-label={`${f.name} 내려받기`}><IconDownload className="h-4 w-4" aria-hidden />XLSX</a>
           </li>
         ))}
       </ul>

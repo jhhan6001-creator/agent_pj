@@ -14,7 +14,8 @@ import { pageScroll, scrollPage } from "../lib/viewState";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArrowDown, Check, ChevronDown, ChevronRight, FileText, ImageIcon, Paperclip, RefreshCw, Send, Trash2, X } from "lucide-react";
+import { ArrowDown, Check, ChevronDown, ChevronRight, Paperclip, Send, Trash2, X } from "lucide-react";
+import { IconImage, IconRefresh, IconReport } from "./icons/AxIcons";
 import { OpticalPrism } from "./fx";
 import { revealElement } from "../lib/motion";
 import { Disclosure } from "./motion";
@@ -204,7 +205,7 @@ function Composer({ projectId, room, toast, onDone }: { projectId: string; room:
         <ul className="flex flex-wrap gap-1.5">
           {files.map((f, i) => (
             <li key={i + f.name} className="tag max-w-full">
-              {f.type.startsWith("image/") ? <ImageIcon className="h-3.5 w-3.5" /> : <FileText className="h-3.5 w-3.5" />}
+              {f.type.startsWith("image/") ? <IconImage className="h-3.5 w-3.5" /> : <IconReport className="h-3.5 w-3.5" />}
               <span className="max-w-[12rem] truncate">{f.name}</span><span className="text-fg-subtle">{kb(f.size)}</span>
               <button aria-label={`${f.name} 빼기`} className="text-fg-muted hover:text-fg-strong" onClick={() => setFiles(files.filter((_, j) => j !== i))}><X className="h-3.5 w-3.5" /></button>
             </li>
@@ -303,7 +304,7 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload, isNew, v
             <ul className="flex flex-wrap gap-1.5">
               {docs.map((f) => (
                 <li key={f.stored}><a href={f.url} className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs text-fg-secondary hover:border-line-strong">
-                  <FileText className="h-3.5 w-3.5" /><span className="max-w-[14rem] truncate">{f.name}</span><span className="text-fg-subtle">{kb(f.bytes)}</span></a></li>
+                  <IconReport className="h-3.5 w-3.5" /><span className="max-w-[14rem] truncate">{f.name}</span><span className="text-fg-subtle">{kb(f.bytes)}</span></a></li>
               ))}
             </ul>
           )}
@@ -322,7 +323,7 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload, isNew, v
               <span className={n.status === "error" ? "text-danger" : "text-fg-muted"}>
                 {n.status === "error" ? `정리 실패: ${n.error}` : n.mine ? "아직 정리 전입니다." : "올린 분의 개인 AI로 정리를 기다립니다."}</span>
               {n.mine && <button className="btn-ghost px-2 py-1 text-xs" onClick={() => act(() => api.digestIdeaNote(projectId, n.id), "내 AI로 정리를 시작했습니다.")}>
-                <RefreshCw className="h-3.5 w-3.5" />내 AI로 정리</button>}
+                <IconRefresh className="h-3.5 w-3.5" />내 AI로 정리</button>}
             </div>
           )}
         </div>
@@ -486,7 +487,7 @@ function DraftCard({ projectId, room, progress, toast, reload, onJump, onReady }
                 <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg bg-danger-tint px-3 py-2 text-sm text-danger">
                   <span className="min-w-0 flex-1">초안을 만들지 못했습니다{failed?.error ? ` · ${failed.error}` : ""}. 보낸 요청 글은 아래에 그대로 있습니다.</span>
                   <button className="btn-ghost py-1 text-sm" disabled={sending || !!running || !room?.my_llm.ready} onClick={start}>
-                    <RefreshCw className="h-3.5 w-3.5" aria-hidden />다시 시도</button>
+                    <IconRefresh className="h-3.5 w-3.5" aria-hidden />다시 시도</button>
                 </div>
               )}
               {/* 4.15.0 10.7: 수정 요청은 AI에게 보내므로 가장자리 빛 */}
@@ -652,7 +653,7 @@ export default function IdeaRoomPanel({ projectId, tick, progress, toast, archiv
                   <ArrowDown className="h-4 w-4" aria-hidden />새 의견 {unread.length}개 보기
                 </button>}
                 {readyV > 0 && <button className="glass-thin pointer-events-auto inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-fg shadow-e2" onClick={showDraft}>
-                  <FileText className="h-4 w-4" aria-hidden />v{readyV} 초안 보기
+                  <IconReport className="h-4 w-4" aria-hidden />v{readyV} 초안 보기
                 </button>}
               </div>
             )}

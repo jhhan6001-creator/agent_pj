@@ -1,5 +1,5 @@
 // 4.19.0: 내 업무 데스크의 종류 칩 · 아이콘 · 문구 도우미. 기존 배치(MorningDesk)와 새 배치(DeskNow)가 함께 쓴다
-import { ArrowRight, Check, FileText, Mail, Search } from "lucide-react";
+import { IconApprove, IconMail, IconNext, IconReport, IconResearch, type AxIconType } from "../components/icons/AxIcons";
 
 // 4.14.0 종류 칩(data-tone): 병목 · 막힘 · 지연 · 긴급 = danger / 마감 = warn / 승인 = accent / 내 단계 · 협업 = neutral.
 //   따뜻한 색(호박 · 빨강)은 예외(지난 기한 · 병목 · 차단)에만 쓴다(「Reserve warmth for exceptions」). 왼쪽 색 띠는 없다
@@ -15,7 +15,7 @@ export const DESK_KIND: Record<string, { label: string; tone: "danger" | "warn" 
   collab: { label: "맡은 협업", tone: "neutral" },
 };
 
-export const DESK_ICON: Record<string, typeof Search> = { research: Search, report: FileText, mail: Mail, handoff: Check, open: ArrowRight };
+export const DESK_ICON: Record<string, AxIconType> = { research: IconResearch, report: IconReport, mail: IconMail, handoff: IconApprove, open: IconNext };
 
 /** 서버 문구(「완료 시 → …」, 3.2.0 이전 「끝내면 → …」)에서 머리말을 떼고 목적지만 남긴다 */
 export function handoffTarget(text: string): string {

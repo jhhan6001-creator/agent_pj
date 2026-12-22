@@ -2,7 +2,8 @@
 // 사내 공용 / 프로젝트별 / 직군별 3개 영역 × 카테고리 카드(문서·청크·검색 제외·히트)
 // 카테고리 클릭 → 문서 목록 → [청크 열람/인라인 수정] [검색 제외(보류)] [영구 삭제]  (1.7.0 용어: 격리 → 검색 제외)
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Database, RefreshCw, RotateCcw, Save, Search, ShieldAlert, Trash2, X } from "lucide-react";
+import { Save, Trash2, X } from "lucide-react";
+import { IconKnowledge, IconRefresh, IconResearch, IconRisk } from "./icons/AxIcons";
 import { api, fmtTime, type Project, type RagCatalogDoc, type RagChunk, type RagStats } from "../api/client";
 import { Card, Empty, GuideCard } from "./ui";
 import { useAuth } from "../context/AuthContext";
@@ -70,17 +71,17 @@ export default function RagCategoryMap({ tick, projects, toast }: {
 
   return (
     <div className="space-y-4">
-      <Card title="RAG DB 카테고리 현황 맵" icon={<Database className="h-4 w-4 text-fg-muted" />}
+      <Card title="RAG DB 카테고리 현황 맵" icon={<IconKnowledge className="h-4 w-4 text-fg-muted" />}
         right={
           <div className="flex items-center gap-3 text-xs font-normal text-fg-muted">
             {stats && <>
               <span>문서 <b className="text-fg-strong">{stats.total.docs}</b></span>
               <span>청크 <b className="text-fg-strong">{stats.total.chunks.toLocaleString()}</b></span>
-              <span className="flex items-center gap-1"><ShieldAlert className="h-3.5 w-3.5 text-warn" />검색 제외 <b className="text-warn">{stats.total.quarantined}</b></span>
+              <span className="flex items-center gap-1"><IconRisk className="h-3.5 w-3.5 text-warn" />검색 제외 <b className="text-warn">{stats.total.quarantined}</b></span>
               <span>검색 히트 <b className="text-fg-strong">{stats.total.hits.toLocaleString()}</b></span>
             </>}
             <button className="btn-ghost py-0.5 text-xs" onClick={() => load(true)} disabled={busy}>
-              <RefreshCw className={`h-3.5 w-3.5 ${busy ? "animate-spin motion-reduce:animate-none" : ""}`} />Qdrant 동기화
+              <IconRefresh className={`h-3.5 w-3.5 ${busy ? "animate-spin motion-reduce:animate-none" : ""}`} />Qdrant 동기화
             </button>
           </div>
         }>
@@ -112,7 +113,7 @@ export default function RagCategoryMap({ tick, projects, toast }: {
                               className={`w-full rounded-lg px-2 py-1.5 text-left transition hover:bg-surface-subtle/80 ${active ? "bg-surface-subtle" : ""}`}>
                               <div className="flex items-center gap-2 text-xs">
                                 <span className="text-fg">{c.category_label}</span>
-                                {c.quarantined > 0 && <span className="flex items-center gap-0.5 text-warn"><AlertTriangle className="h-3 w-3" />검색 제외 {c.quarantined}</span>}
+                                {c.quarantined > 0 && <span className="flex items-center gap-0.5 text-warn"><IconRisk className="h-3 w-3" />검색 제외 {c.quarantined}</span>}
                                 <span className="ml-auto font-mono text-fg-secondary">{c.docs}건</span>
                               </div>
                               <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-subtle">
@@ -136,7 +137,7 @@ export default function RagCategoryMap({ tick, projects, toast }: {
 
       {sel && stats && (
         <Card title={`${stats.tier_labels[sel.tier]} · ${stats.categories[sel.category] ?? sel.category} 문서 (${docs.length})`}
-          icon={<Search className="h-4 w-4 text-fg-muted" />}
+          icon={<IconResearch className="h-4 w-4 text-fg-muted" />}
           right={<button className="text-fg-muted hover:text-fg" onClick={() => setSel(null)}><X className="h-4 w-4" /></button>}>
           {docs.length === 0 ? <Empty>문서가 없습니다.</Empty> : (
             <div className="max-h-96 overflow-y-auto">
@@ -158,13 +159,13 @@ export default function RagCategoryMap({ tick, projects, toast }: {
                       <td className="td text-right font-mono text-xs">{d.chunk_count}</td>
                       <td className="td text-right font-mono text-xs">{d.hit_count}</td>
                       <td className="td text-xs">{d.status === "quarantined"
-                        ? <span className="flex items-center gap-1 text-warn"><AlertTriangle className="h-3.5 w-3.5" />검색 제외(보류)</span>
+                        ? <span className="flex items-center gap-1 text-warn"><IconRisk className="h-3.5 w-3.5" />검색 제외(보류)</span>
                         : <span className="text-ok">● 검색 중</span>}</td>
                       <td className="td">
                         <div className="flex justify-end gap-1">
                           <button className="btn-ghost py-0.5 text-xs" onClick={() => openDoc(d)}>청크 열람{editable ? "/수정" : ""}</button>
                           {editable && (d.status === "quarantined"
-                            ? <button className="btn-ghost py-0.5 text-xs" onClick={() => action(d, "restore")}><RotateCcw className="h-3.5 w-3.5" />검색 다시 포함</button>
+                            ? <button className="btn-ghost py-0.5 text-xs" onClick={() => action(d, "restore")}><IconRefresh className="h-3.5 w-3.5" />검색 다시 포함</button>
                             : <button className="btn-ghost py-0.5 text-xs text-warn" onClick={() => action(d, "quarantine")}>검색 제외</button>)}
                           {editable && <button className="btn-danger py-0.5 text-xs" onClick={() => action(d, "delete_permanent")}><Trash2 className="h-3.5 w-3.5" />영구 삭제</button>}
                         </div>
@@ -179,7 +180,7 @@ export default function RagCategoryMap({ tick, projects, toast }: {
       )}
 
       {open && (
-        <Card title={`청크 열람 · ${open.source_file}`} icon={<Search className="h-4 w-4 text-fg-muted" />}
+        <Card title={`청크 열람 · ${open.source_file}`} icon={<IconResearch className="h-4 w-4 text-fg-muted" />}
           right={<button className="text-fg-muted hover:text-fg" onClick={() => setOpen(null)}><X className="h-4 w-4" /></button>}>
           {chunks === null ? <Empty>불러오는 중…</Empty> : chunks.length === 0 ? <Empty>청크가 없습니다.</Empty> : (
             <ul className="max-h-[560px] divide-y divide-line overflow-y-auto">

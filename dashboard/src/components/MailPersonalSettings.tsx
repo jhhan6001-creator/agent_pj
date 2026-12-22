@@ -1,6 +1,8 @@
 // Platform 3.4.0 · 개인 설정 내 회사 메일(이카운트) 사전 동기화 · 서명 자동 불러오기 · 주소록 통합 관리
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BookUser, Check, CheckCircle2, FileSignature, Lock, Mail, Plus, RefreshCw, Save, Trash2, Upload } from "lucide-react";
+import { Check, Plus, Save, Trash2 } from "lucide-react";
+import { IconApprove, IconEdit, IconLock, IconMail, IconRefresh, IconTeam, IconUpload } from "./icons/AxIcons";
+import ActionButton from "./ActionButton";
 import { api, type MailAccount, type MailContact } from "../api/client";
 import { Card } from "./ui";
 
@@ -66,13 +68,11 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
     } catch (e: any) { toast(e.message, "err"); } finally { setBusy(""); }
   };
 
-  const saveSignature = async () => {
-    setBusy("sig_save");
+  const saveSignature = async (): Promise<boolean> => {
     try {
-      const a = await api.saveMailSignature(signature);
-      setAccount(a);
-      toast("개인 메일 서명을 저장했습니다. 앞으로 AI 메일 초안에 자동 포함됩니다.", "ok");
-    } catch (e: any) { toast(e.message, "err"); } finally { setBusy(""); }
+      setAccount(await api.saveMailSignature(signature));
+      return true;
+    } catch (e: any) { toast(e.message, "err"); return false; }
   };
 
   const importFile = async (file: File) => {
@@ -105,11 +105,11 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
   return (
     <Card
       title="회사 메일"
-      icon={<Mail className="h-4 w-4 text-accent-icon" />}
+      icon={<IconMail className="h-4 w-4 text-accent-icon" />}
       right={
         account?.verified ? (
           <span className="chip" data-tone="ok" title={account.mail_email}>
-            <CheckCircle2 className="h-3.5 w-3.5" />이카운트 인증됨
+            <IconApprove className="h-3.5 w-3.5" />이카운트 인증됨
           </span>
         ) : (
           <span className="chip" data-tone="warn">사전 연동 필요</span>
@@ -128,7 +128,7 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
             <StepNum n={1} done={!!account?.verified} />
             <h3 className="text-t3 font-semibold text-fg-strong">계정 연결</h3>
             <span className="chip" data-tone={account?.verified ? "ok" : "neutral"}>{account?.verified ? "인증됨" : "미연결"}</span>
-            <Lock className="ml-auto h-4 w-4 text-fg-subtle" aria-hidden />
+            <IconLock className="ml-auto h-4 w-4 text-fg-subtle" aria-hidden />
           </div>
           <p className="text-t5 text-fg-muted">암호화 보관 · 실제 IMAP/SMTP 로그인 검증</p>
           <div className="text-meta text-fg-muted">
@@ -151,10 +151,10 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
               <StepNum n={2} done={!!signature.trim()} />
               <h3 className="text-t3 font-semibold text-fg-strong">서명 불러오기</h3>
               <span className="chip" data-tone={signature.trim() ? "ok" : "neutral"}>{signature.trim() ? "입력됨" : "비어 있음"}</span>
-              <FileSignature className="h-4 w-4 text-fg-subtle" aria-hidden />
+              <IconEdit className="h-4 w-4 text-fg-subtle" aria-hidden />
             </div>
             <button type="button" className="btn-ghost py-1 text-xs" disabled={!account?.verified || busy === "sig_extract"} onClick={extractSignature}>
-              <RefreshCw className={`h-3.5 w-3.5 ${busy === "sig_extract" ? "animate-spin motion-reduce:animate-none" : ""}`} />
+              <IconRefresh className={`h-3.5 w-3.5 ${busy === "sig_extract" ? "animate-spin motion-reduce:animate-none" : ""}`} />
               {busy === "sig_extract" ? "보낸편지함 분석 중…" : "보낸편지함에서 서명 자동 불러오기"}
             </button>
           </div>
@@ -167,9 +167,8 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
             placeholder={"예:\n홍길동 책임 | (주)예시회사 연구팀\nM. 010-0000-0000 | E. name@company.example"}
           />
           <div className="flex justify-end">
-            <button type="button" className="btn-primary py-1 text-xs" disabled={!account?.configured || busy === "sig_save"} onClick={saveSignature}>
-              <Save className="h-3.5 w-3.5" />서명 저장
-            </button>
+            <ActionButton className="btn-primary py-1 text-xs" icon={<Save className="h-3.5 w-3.5" />} done="서명을 저장했습니다"
+              disabled={!account?.configured} onAction={saveSignature}>서명 저장</ActionButton>
           </div>
         </div>
 
@@ -180,15 +179,15 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
               <StepNum n={3} done={contacts.length > 0} />
               <h3 className="text-t3 font-semibold text-fg-strong">주소록</h3>
               <span className="chip num" data-tone={contacts.length ? "ok" : "neutral"}>{contacts.length}명</span>
-              <BookUser className="h-4 w-4 text-fg-subtle" aria-hidden />
+              <IconTeam className="h-4 w-4 text-fg-subtle" aria-hidden />
             </div>
             <div className="flex flex-wrap gap-1.5">
               <button type="button" className="btn-ghost py-1 text-xs" disabled={!account?.verified || busy === "contacts"} onClick={syncContacts}>
-                <RefreshCw className={`h-3.5 w-3.5 ${busy === "contacts" ? "animate-spin motion-reduce:animate-none" : ""}`} />
+                <IconRefresh className={`h-3.5 w-3.5 ${busy === "contacts" ? "animate-spin motion-reduce:animate-none" : ""}`} />
                 {busy === "contacts" ? "송수신함 스캔 중…" : "이카운트 송수신함 주소록 동기화"}
               </button>
               <button type="button" className="btn-ghost py-1 text-xs" disabled={busy === "import"} onClick={() => fileRef.current?.click()}>
-                <Upload className="h-3.5 w-3.5" />이카운트 CSV / vCard(.vcf) 가져오기
+                <IconUpload className="h-3.5 w-3.5" />이카운트 CSV / vCard(.vcf) 가져오기
               </button>
               <input ref={fileRef} type="file" accept=".csv,.vcf,.txt" className="sr-only" onChange={(e) => {
                 const f = e.target.files?.[0];

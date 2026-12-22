@@ -2,7 +2,8 @@
 //  - DB 사실 기반 트리거 + 개인별 업무 성향 가중치 + [실행]/[무시] 피드백 학습 루프
 //  - 제안이 없으면 아예 숨겨 화면을 방해하지 않는다.
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, Mail, X } from "lucide-react";
+import { X } from "lucide-react";
+import { IconMail, IconNext } from "./icons/AxIcons";
 import { OpticalAperture } from "./fx";
 import { api, type NextActionItem, type NextActionOutcome } from "../api/client";
 import MailDraftModal, { type MailDraftInit } from "./MailDraftModal";
@@ -121,7 +122,7 @@ export default function NextActionWidget({
               className="inline-flex items-center gap-1 rounded-lg bg-accent-solid px-2.5 py-1 text-xs font-bold text-fg-on-accent hover:bg-accent-solid-hover"
             >
               <span>{busyKey === top.key ? "실행 중…" : top.cta_label}</span>
-              <ArrowRight className="h-3 w-3" />
+              <IconNext className="h-3 w-3" />
             </button>
             <button type="button" onClick={() => dismiss(top)} aria-label="제안 닫기" className="rounded-md p-1 text-fg-muted hover:text-fg-strong">
               <X className="h-3.5 w-3.5" />
@@ -151,7 +152,7 @@ export default function NextActionWidget({
             onClick={() => setMailInit({ context_type: "general", instruction: "" })}
             className="inline-flex min-h-[32px] items-center gap-1.5 rounded-xl border border-line bg-overlay/[0.04] px-3 py-1 text-xs font-semibold text-fg hover:border-accent-line/50 hover:text-accent"
           >
-            <Mail className="h-3.5 w-3.5 text-accent" />
+            <IconMail className="h-3.5 w-3.5 text-accent" />
             <span>회사 메일 초안</span>
           </button>
         </div>
@@ -198,7 +199,7 @@ export default function NextActionWidget({
                     className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-xl bg-accent-solid px-3 text-xs font-bold text-fg-on-accent hover:bg-accent-solid-hover press"
                   >
                     <span>{busyKey === item.key ? "실행 중…" : item.cta_label}</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
+                    <IconNext className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>

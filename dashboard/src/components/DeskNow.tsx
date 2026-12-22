@@ -3,7 +3,8 @@
 //  · 읽는 중에 새 소식이 와도 행을 옮기지 않는다. 「변경 n건 반영」을 눌러야 순서가 바뀐다
 //  · 본문 안쪽이 960px 이상일 때만 두 열(65:35). AI 작업함은 확인할 결과 · 실패가 있으면 오른쪽 맨 위
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, Check, ChevronDown, Loader2 } from "lucide-react";
+import { Check, ChevronDown, Loader2 } from "lucide-react";
+import { IconNext } from "./icons/AxIcons";
 import type { BriefItem, DeskAction, DeskFocusCard, MorningDesk as Desk } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useBgJobs } from "../lib/bgJobs";
@@ -12,7 +13,7 @@ import { DESK_GROUP, deskGroup, deskRows, rowChanges, type DeskRow } from "../li
 import { jobsToCheck, useJobsSeen } from "../lib/jobsSeen";
 import { revealElement } from "../lib/motion";
 import CollabCard from "./CollabCard";
-import { OpticalAperture } from "./fx";
+import { taskIcon } from "../lib/workIcons";
 
 type Tone = "info" | "ok" | "err";
 
@@ -174,7 +175,7 @@ function Row({ r, lead, armed, busy, onRun, onBrief, onPlan, onDisarm }: {
       </div>
       {expanded && f?.handoff && (
         <p className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-md bg-accent-soft px-2.5 py-1 text-xs text-accent" data-handoff>
-          <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          <IconNext className="h-3.5 w-3.5 shrink-0" aria-hidden />
           <span className="truncate">{f.kind === "gate" ? "승인 시" : "완료 시"} → {handoffTarget(f.handoff.text)}</span>
         </p>
       )}
@@ -182,7 +183,7 @@ function Row({ r, lead, armed, busy, onRun, onBrief, onPlan, onDisarm }: {
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           {lead && <button type="button" className="btn-primary" onClick={go}>{label}</button>}
           {rest.map((a) => {
-            const Icon = DESK_ICON[a.kind] ?? OpticalAperture;
+            const Icon = DESK_ICON[a.kind] ?? taskIcon(a.kind);
             return <button key={a.kind + a.label} type="button" className="btn-ghost" onClick={() => onRun(a)} title="코파일럿에 맡기기"><Icon className="h-4 w-4" aria-hidden />{a.label}</button>;
           })}
           {b && <button type="button" className="btn-ghost" aria-label={`${b.title} 오늘 숨기기`} onClick={() => onBrief("dismissed")}>오늘 숨김</button>}

@@ -13,7 +13,10 @@ import { observeSuggestion } from "../lib/copilotTelemetry";
 import { SpeechCtor } from "./FieldCapture";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ArrowRight, Check, ArrowDown, ChevronDown, Copy, ExternalLink, Mail, PanelRightClose, PanelRightOpen, Pin, Plus, Send, Square, Trash2, X, Zap } from "lucide-react";
+import { Check, ArrowDown, ChevronDown, PanelRightClose, PanelRightOpen, Pin, Plus, Send, Square, Trash2, X } from "lucide-react";
+import { IconCopy, IconMail, IconNext, IconOpen } from "./icons/AxIcons";
+import ActionButton from "./ActionButton";
+import { copyText } from "../lib/clipboard";
 import { OpticalAperture } from "./fx";
 import {
   api, ApiError, copilotConfirmAllowed,
@@ -718,8 +721,9 @@ export default function GlobalCopilot({
   };
 
   const copy = async (text: string) => {
-    try { await navigator.clipboard.writeText(text); toast("답변을 복사했습니다.", "ok"); }
-    catch { toast("복사하지 못했습니다. 답변을 직접 선택해 복사해 주세요.", "err"); }
+    const ok = await copyText(text);
+    if (!ok) toast("복사하지 못했습니다. 답변을 직접 선택해 복사해 주세요.", "err");
+    return ok;
   };
   // 서버 작업이 남아 있을 수 있을 때 확인하러 가는 곳: 그 과제의 실행 이력, 과제 밖이면 홈의 작업함
   const openWork = (m: Msg) => {
@@ -914,7 +918,7 @@ export default function GlobalCopilot({
                   <button type="button" disabled={busyKey === item.key} onClick={() => execute(item)}
                     className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                       item.needs_mail ? "bg-warn-led/20 text-warn hover:bg-warn-led/30" : "bg-brand/25 text-accent hover:bg-brand/40"}`}>
-                    {item.needs_mail ? <Mail className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
+                    {item.needs_mail ? <IconMail className="h-3.5 w-3.5" /> : <IconNext className="h-3.5 w-3.5" />}
                     <span>{busyKey === item.key ? "처리 중…" : item.cta_label}</span>
                   </button>
                 </div>
@@ -975,7 +979,7 @@ export default function GlobalCopilot({
                   <TactileIcon agent="planner" size={40} />
                   <span className="led" data-tone="run" aria-hidden />
                   <span className="min-w-0 flex-1 truncate">백그라운드 작업 · {j.title}</span>
-                  <span className="shrink-0 text-accent-strong">열기</span><ArrowRight className="h-3.5 w-3.5" />
+                  <span className="shrink-0 text-accent-strong">열기</span><IconNext className="h-3.5 w-3.5" />
                 </span>
                 {/* 4.14.0 10.15: 실행 중 작업 쓸기 선 */}
                 <span className="light-sweep mt-1.5 block" data-source="engine" data-state="run" aria-hidden />
@@ -988,13 +992,13 @@ export default function GlobalCopilot({
                     {s.url ? (
                       <a href={s.url} target="_blank" rel="noreferrer noopener"
                         className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-accent-line/30 bg-brand/[0.08] px-2.5 py-1 text-xs font-medium text-accent hover:border-accent-line hover:bg-brand/15">
-                        <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                        <IconOpen className="h-3.5 w-3.5 shrink-0" />
                         <span className="truncate">{s.title || s.url}</span>
                       </a>
                     ) : (
                       <button type="button" onClick={() => s.link && navigate(s.link)}
                         className="flex w-full items-center gap-1.5 rounded-lg border border-accent-line/35 bg-brand/[0.08] px-2.5 py-1.5 text-left text-xs font-semibold text-accent transition-colors hover:border-accent-line hover:bg-brand/15">
-                        <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+                        <IconNext className="h-3.5 w-3.5 shrink-0" />
                         <span className="min-w-0 flex-1 truncate">{s.title}</span>
                         <span className="shrink-0 text-meta opacity-80">이동</span>
                       </button>
@@ -1021,8 +1025,8 @@ export default function GlobalCopilot({
                     {f.label}
                   </button>
                 ))}
-                {m.text && <button type="button" onClick={() => void copy(m.text)} className={`inline-flex items-center gap-1 rounded-lg px-2 text-meta text-fg-muted hover:text-fg ${mobile ? "min-h-[44px]" : "py-1"}`}>
-                  <Copy className="h-3.5 w-3.5" aria-hidden />복사</button>}
+                {m.text && <ActionButton onAction={() => copy(m.text)} done="복사함" icon={<IconCopy className="h-3.5 w-3.5" />}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 text-meta text-fg-muted hover:text-fg ${mobile ? "min-h-[44px]" : "py-1"}`}>복사</ActionButton>}
                 {m.tier === "balanced" && <span className="text-meta text-fg-subtle">심층 분석 모델</span>}
                 {m.quick && <span className="text-meta text-fg-subtle">즉답 · 팀 공용 경량 모델{m.ms ? ` · ${(m.ms / 1000).toFixed(1)}초` : ""}</span>}
                 {canRun && m.id === msgs[msgs.length - 1]?.id && lastUser && m.text && (
@@ -1107,7 +1111,7 @@ export default function GlobalCopilot({
                 </button>
                 <button type="button" disabled={busyKey === topItem.key} onClick={() => { const it = topItem; hideTeaser(); void execute(it); }}
                   className="btn-ghost min-h-[32px] shrink-0 px-2.5 text-meta font-semibold text-accent">
-                  <Zap className="h-3.5 w-3.5" />{topItem.cta_label || "제안 실행"}
+                  <IconNext className="h-3.5 w-3.5" />{topItem.cta_label || "제안 실행"}
                 </button>
                 <button type="button" onClick={hideTeaser} className="shrink-0 text-fg-subtle hover:text-fg" aria-label="말풍선 닫기">
                   <X className="h-3.5 w-3.5" />

@@ -2,7 +2,7 @@
 //   데스크톱 ≥1024px: 왼쪽 220px 세로 목록(aria-current), 그보다 좁으면 <select> 하나.
 //   세로 목록도 탭과 같은 키보드 규칙(↑/↓ · ←/→ · Home · End)을 쓴다.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Lock } from "lucide-react";
+import { IconLock } from "./icons/AxIcons";
 
 const WIDE = "(min-width: 1024px)";
 function useWide() {
@@ -60,7 +60,7 @@ export function SubNav<T extends string>({ items, value, onChange, label, classN
               className={`flex min-h-[2.25rem] items-center gap-2 rounded-lg px-3 text-left text-sm transition-colors duration-hover ${
                 on ? "bg-surface font-semibold text-fg-strong shadow-raised-pill" : "text-fg-muted hover:bg-surface-hover hover:text-fg"}`}>
               {it.icon && <span className={on ? "text-accent-icon" : "text-fg-subtle"}>{it.icon}</span>}
-              <span className="min-w-0 flex-1 truncate">{it.label}{it.locked && <><Lock className="ml-1.5 inline h-3.5 w-3.5 align-[-2px] text-fg-subtle" aria-hidden="true" /><span className="sr-only"> 팀장 전용</span></>}</span>
+              <span className="min-w-0 flex-1 truncate">{it.label}{it.locked && <><IconLock className="ml-1.5 inline h-3.5 w-3.5 align-[-2px] text-fg-subtle" aria-hidden="true" /><span className="sr-only"> 팀장 전용</span></>}</span>
               {!!it.count && <span className="num text-xs text-fg-muted">{it.count}</span>}
             </button>
           );

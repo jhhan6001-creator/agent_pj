@@ -14,7 +14,8 @@ import interactionPlugin from "@fullcalendar/interaction";
 import type { DateSelectArg, DatesSetArg, EventClickArg, EventContentArg, EventDropArg, EventInput } from "@fullcalendar/core";
 import type { DateClickArg } from "@fullcalendar/interaction";
 import koLocale from "@fullcalendar/core/locales/ko";
-import { ArrowUpRight, Check, Plus, X } from "lucide-react";
+import { Check, Plus, X } from "lucide-react";
+import { IconBottleneck, IconOpen } from "../components/icons/AxIcons";
 import AdaptiveInspector from "../components/AdaptiveInspector";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useSessionState } from "../lib/viewState";
@@ -266,7 +267,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
       <PageHeader title="일정 및 달력"
         desc="마일스톤 · 미팅 · 병목 일정 · 끌어서 기간 요약"
         right={can("report_bottlenecks") && !mobile && (
-          <button className="btn-ghost" onClick={() => setBnModal({ project_id: pid })}><Plus className="h-4 w-4" />병목·지연 보고</button>)} />
+          <button className="btn-ghost" onClick={() => setBnModal({ project_id: pid })}><IconBottleneck className="h-4 w-4" />병목·지연 보고</button>)} />
 
       <SegTabs label="달력 보기" value={view} onChange={setView} grow={mobile}
         items={(mobile ? MOBILE_TABS : TABS).map(([id, label]) => ({ id, label: <span className="md:min-w-[5rem]">{label}</span> }))} />
@@ -378,7 +379,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
             <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-2.5 text-sm">
               <dt className="text-fg-muted">과제</dt>
               <dd>{sp.project_id ? <button className="inline-flex items-center gap-1 text-fg-strong hover:underline" onClick={() => onOpen(sp.project_id)}>
-                {sp.project_name || "제목 미정 과제"}<ArrowUpRight className="h-3.5 w-3.5" /></button> : <span className="text-fg-muted">공통</span>}</dd>
+                {sp.project_name || "제목 미정 과제"}<IconOpen className="h-3.5 w-3.5" /></button> : <span className="text-fg-muted">공통</span>}</dd>
               {sp.kind === "bottleneck" ? (
                 <>
                   <dt className="text-fg-muted">분류</dt><dd className="text-fg">{sp.category_label}</dd>

@@ -1,5 +1,6 @@
 // v0.91/v0.92 모바일 [더보기] 탭 (1.24.0: 긴급·단기업무 · 리서치·근거 DB 추가) — 내 AI 연결(GPT · Gemini 구독 상태) · 글자 크기 · 지식·기준 관리(팀장) · 팀원 뷰 미리보기(팀장) 1열 리스트
-import { ChevronRight, Database, Lock, Plug, Type, UserRound, Zap, Settings } from "lucide-react";
+import { ChevronRight, Type } from "lucide-react";
+import { IconConnect, IconLock, IconResearch, IconSettings, IconUrgent, IconUser } from "../components/icons/AxIcons";
 import { OpticalDial } from "../components/fx";
 import type { Health } from "../api/client";
 import { useAuth } from "../context/AuthContext";
@@ -28,23 +29,23 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
       <div className="divide-y divide-line border-b border-line">
         {/* 1.24.0: 하단 탭에서 빠진 화면은 여기서 들어간다 */}
         <button className={row} onClick={() => go({ page: "urgent" })}>
-          <Zap className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">긴급 · 단기업무</span><ChevronRight className="h-4 w-4 text-fg-subtle" />
+          <IconUrgent className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">긴급 · 단기업무</span><ChevronRight className="h-4 w-4 text-fg-subtle" />
         </button>
         {can("view_artifacts") && (
           <button className={row} onClick={() => go({ page: "research" })}>
-            <Database className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">리서치 · 근거 DB</span><ChevronRight className="h-4 w-4 text-fg-subtle" />
+            <IconResearch className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">리서치 · 근거 DB</span><ChevronRight className="h-4 w-4 text-fg-subtle" />
           </button>
         )}
         {can("use_personal_llm") && (
           // 4.19.0: 이름과 상태를 한 행으로. 상태는 작은 줄이고 행 전체가 단추다
           <button className={row} onClick={() => go({ page: "models" })}>
-            <Plug className="h-5 w-5 shrink-0 text-fg-muted" aria-hidden />
+            <IconConnect className="h-5 w-5 shrink-0 text-fg-muted" aria-hidden />
             <span className="min-w-0 flex-1"><span className="block">내 AI 연결</span><WorkerStatus /></span>
             <ChevronRight className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden />
           </button>
         )}
         <button className={row} onClick={() => go({ page: "settings" })}>
-          <Settings className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">내 설정 · 회사 메일</span><ChevronRight className="h-4 w-4 text-fg-subtle" />
+          <IconSettings className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">내 설정 · 회사 메일</span><ChevronRight className="h-4 w-4 text-fg-subtle" />
         </button>
         <div className="flex min-h-[56px] items-center gap-3 px-4" role="group" aria-label="글자 크기">
           <Type className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1 text-base text-fg-strong">글자 크기</span>
@@ -56,12 +57,12 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
         {isLead && (
           <button className={row} onClick={() => go({ page: "improve" })}>
             <OpticalDial size={20} className="text-fg-muted" /><span className="flex-1">지식·기준 관리</span>
-            <Lock className="h-3.5 w-3.5 text-fg-subtle" /><ChevronRight className="h-4 w-4 text-fg-subtle" />
+            <IconLock className="h-3.5 w-3.5 text-fg-subtle" /><ChevronRight className="h-4 w-4 text-fg-subtle" />
           </button>
         )}
         {me?.local && (
           <button className={row} onClick={() => setPreview(me.preview ? null : "member")}>
-            <UserRound className="h-5 w-5 shrink-0 text-fg-muted" />
+            <IconUser className="h-5 w-5 shrink-0 text-fg-muted" />
             <span className="flex-1">{me.preview ? "팀원 뷰 미리보기 끝내기" : "팀원 뷰 미리보기"}</span>
           </button>
         )}

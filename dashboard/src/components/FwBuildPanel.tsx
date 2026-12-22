@@ -3,19 +3,20 @@
 //  · PC 시험 · 대상 빌드 · 실보드 시험은 서로 대신하지 않는다. 실보드 시험은 늘 「미확인」이다.
 //  · 실패하거나 컴파일러가 없으면 그 실행에는 실행 파일이 없다(과거 HEX 를 보이지 않음).
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { CheckCircle2, CircleDashed, CircleHelp, Clock, Download, Hammer, Loader2, MinusCircle, Plus, Trash2, Upload, XCircle } from "lucide-react";
+import { Loader2, Plus, Trash2 } from "lucide-react";
+import { IconApprove, IconBuild, IconDownload, IconDue, IconFail, IconPending, IconSkip, IconUnknown, IconUpload } from "./icons/AxIcons";
 import { api, fmtAgo, type FwBinding, type FwBoard, type FwHome, type FwRun, type FwStepStatus } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
-const STEP: Record<FwStepStatus, { label: string; cls: string; Icon: typeof CheckCircle2 }> = {
-  pending: { label: "대기", cls: "text-fg-muted", Icon: CircleDashed },
-  ok: { label: "완료", cls: "text-ok", Icon: CheckCircle2 },
-  warn: { label: "확인 필요", cls: "text-warn", Icon: CircleHelp },
-  skipped: { label: "건너뜀", cls: "text-fg-muted", Icon: MinusCircle },
-  waiting: { label: "도구 대기", cls: "text-warn", Icon: Clock },
-  blocked: { label: "막힘", cls: "text-danger", Icon: XCircle },
-  failed: { label: "실패", cls: "text-danger", Icon: XCircle },
+const STEP: Record<FwStepStatus, { label: string; cls: string; Icon: typeof IconApprove }> = {
+  pending: { label: "대기", cls: "text-fg-muted", Icon: IconPending },
+  ok: { label: "완료", cls: "text-ok", Icon: IconApprove },
+  warn: { label: "확인 필요", cls: "text-warn", Icon: IconUnknown },
+  skipped: { label: "건너뜀", cls: "text-fg-muted", Icon: IconSkip },
+  waiting: { label: "도구 대기", cls: "text-warn", Icon: IconDue },
+  blocked: { label: "막힘", cls: "text-danger", Icon: IconFail },
+  failed: { label: "실패", cls: "text-danger", Icon: IconFail },
 };
 const PC: Record<string, string> = { passed: "통과", failed: "실패", no_tests: "시험 코드 없음", not_allowed: "실행 미허용", tool_required: "컴파일러 없음", not_run: "미실행" };
 const TARGET: Record<string, string> = { built: "빌드 성공", blocked: "막힘", blocked_unconfirmed_pin: "미확인 핀으로 보류", tool_required: "컴파일러 없음",
@@ -109,7 +110,7 @@ export default function FwBuildPanel({ projectId, tick, toast }: { projectId: st
                   </div>
                   <button type="button" className="btn-primary press" disabled={busy || !home.boards.some((b) => b.board === s.board)}
                     title={`대상 ${s.board} · ${home.boards.find((b) => b.board === s.board)?.mcu_part ?? "보드 설정 필요"} · 기준 고정부터 묶음 생성까지`}
-                    onClick={() => start(s.id)}><Hammer className="h-4 w-4" aria-hidden />이 판본 빌드</button>
+                    onClick={() => start(s.id)}><IconBuild className="h-4 w-4" aria-hidden />이 판본 빌드</button>
                 </div>
                 <ChangeBox onApply={async (raw) => {
                   try { const n = await api.applyFwChange(projectId, s.id, raw); toast(`변경안을 새 판본 ${n.revision}으로 만들었습니다.`, "ok"); load(); }
@@ -194,7 +195,7 @@ function SourceUpload({ board, onUpload }: { board: string; onUpload: (f: File, 
         <input className="input" type="file" accept=".zip" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
       <label className="flex w-24 flex-col gap-1"><span className="text-fg-secondary">판본</span>
         <input className="input" value={rev} onChange={(e) => setRev(e.target.value)} placeholder="자동" /></label>
-      <button type="submit" className="btn-ghost" disabled={!file || !board.trim() || busy}><Upload className="h-4 w-4" aria-hidden />소스 올리기</button>
+      <button type="submit" className="btn-ghost" disabled={!file || !board.trim() || busy}><IconUpload className="h-4 w-4" aria-hidden />소스 올리기</button>
     </form>
   );
 }
@@ -239,7 +240,7 @@ function RunView({ run, projectId }: { run: FwRun; projectId: string }) {
       {t?.status === "built" && <p className="text-fg-secondary">Flash {t.flash_bytes} B{delta(t.flash_delta_bytes)} · RAM {t.ram_bytes} B{delta(t.ram_delta_bytes)}{t.memory_fits === false ? " · 메모리 초과" : ""}</p>}
       {t?.log_tail && <details><summary className="cursor-pointer text-fg-secondary">빌드 기록</summary><pre className="max-h-48 overflow-auto whitespace-pre-wrap text-fg-secondary">{t.log_tail}</pre></details>}
       {r?.error && <p className="text-danger">{r.error}</p>}
-      {r?.bundle && <a className="btn-ghost inline-flex" href={api.fwBundleUrl(projectId, run.id)}><Download className="h-4 w-4" aria-hidden />검토 묶음 받기{t?.status === "built" ? " (실행 파일 포함)" : " (실행 파일 없음)"}</a>}
+      {r?.bundle && <a className="btn-ghost inline-flex" href={api.fwBundleUrl(projectId, run.id)}><IconDownload className="h-4 w-4" aria-hidden />검토 묶음 받기{t?.status === "built" ? " (실행 파일 포함)" : " (실행 파일 없음)"}</a>}
       <p className="text-fg-muted">{run.started_by} · {fmtAgo(run.started_at)}</p>
     </section>
   );

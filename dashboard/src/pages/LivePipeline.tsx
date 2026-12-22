@@ -11,7 +11,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import {
   Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps,
 } from "@xyflow/react";
-import { Bot, GitBranch, History, RotateCcw, ShieldCheck, Square, UserCheck, Workflow } from "lucide-react";
+import { Square } from "lucide-react";
+import { IconAgent, IconFlow, IconHistory, IconOwner, IconRefresh, IconShield } from "../components/icons/AxIcons";
 import { api, fmtTime, type BusEvent, type ExecEvent, type FlowNodeData, type Pipeline, type Project } from "../api/client";
 import { Card, Empty, STATUS_META, StatusPill } from "../components/ui";
 import { ProviderMark } from "../components/ProviderMark";
@@ -24,7 +25,7 @@ import { useTheme } from "../lib/theme";
 
 type AgentNode = Node<FlowNodeData & { changed?: string }, "agent">;
 
-const KIND_ICON = { router: GitBranch, agent: Bot, reviewer: ShieldCheck, gate: UserCheck };
+const KIND_ICON = { router: IconFlow, agent: IconAgent, reviewer: IconShield, gate: IconOwner };
 const SQUAD_TAG: Record<string, string> = { A: "Squad A · 기획", B: "Squad B · 설계", C: "Squad C · 실행" };
 
 // 4.15.0 10.11 「Widen the bottleneck for cause and next step」: 실패 · 막힘 노드 안에 원인 한 줄 + 재시도 단추
@@ -33,7 +34,7 @@ const BOTTLENECK: string[] = ["failed", "blocked", "escalated"];
 
 function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
   const meta = STATUS_META[data.status] ?? STATUS_META.idle;
-  const Icon = KIND_ICON[data.kind] ?? Bot;
+  const Icon = KIND_ICON[data.kind] ?? IconAgent;
   const rt = useContext(RetryCtx);
   const wide = BOTTLENECK.includes(data.status);
   // 4.17.0 3D 아이콘(40px): 전문 에이전트 단계만. 작업 배분 · 검토 · 승인 단계는 lucide 아이콘 그대로
@@ -59,7 +60,7 @@ function AgentNodeView({ data, selected }: NodeProps<AgentNode>) {
       {wide && rt.can && (
         <button type="button" className="btn-ghost nodrag mt-2 h-8 w-full justify-center bg-surface text-xs" disabled={rt.busy}
           onClick={(e) => { e.stopPropagation(); rt.retry(); }}>
-          <RotateCcw className="h-3.5 w-3.5" aria-hidden />이 단계부터 재시도
+          <IconRefresh className="h-3.5 w-3.5" aria-hidden />이 단계부터 재시도
         </button>
       )}
       {(data.status === "running" || data.status === "reviewing") && <div className="light-sweep mt-2" data-source="engine" data-state="run" aria-hidden />}
@@ -292,7 +293,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
       <div className="space-y-5">
         <Card
           title={<>실시간 에이전트 흐름도 <span className="font-normal text-fg-muted">· {project?.project_name ?? projectId}</span></>}
-          icon={<Workflow className="h-4 w-4 text-fg-muted" />}
+          icon={<IconFlow className="h-4 w-4 text-fg-muted" />}
           right={<>
             {project?.busy && canRun && (
               <button className="btn-ghost border-danger-icon/40 py-1 text-xs text-danger hover:bg-danger-tint" onClick={stopRun} disabled={busyBtn}
@@ -318,7 +319,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                 {failEvent?.message && <span className="text-danger"> {failEvent.agent_id}: {failEvent.message.slice(0, 120)}</span>}
               </span>
               <button className="btn-primary ml-auto py-1 text-xs" onClick={retry} disabled={busyBtn}>
-                <RotateCcw className="h-3.5 w-3.5" /> 이 단계부터 재시도
+                <IconRefresh className="h-3.5 w-3.5" /> 이 단계부터 재시도
               </button>
             </div>
           )}
@@ -382,7 +383,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
           </div>
         </Card>
 
-        <Card title="실행 타임라인" icon={<History className="h-4 w-4 text-fg-muted" />}
+        <Card title="실행 타임라인" icon={<IconHistory className="h-4 w-4 text-fg-muted" />}
           right={data?.run && <span className="text-xs font-normal text-fg-muted">{fmtTime(data.run.started_at)} · {data.run.status}</span>}>
           <div className="max-h-72 overflow-y-auto">
             <table className="w-full">
@@ -409,7 +410,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
 
       <div className="space-y-5">
         {!mobile && data?.run && nodes.length > 0 && (
-          <Card title="단계" icon={<Workflow className="h-4 w-4 text-fg-muted" />}
+          <Card title="단계" icon={<IconFlow className="h-4 w-4 text-fg-muted" />}
             right={<span className="text-xs font-normal text-fg-muted">실행 순서 · 누르면 상세</span>}>
             <StepList nodes={nodes} sel={sel} setSel={pickFromList} />
           </Card>
@@ -417,7 +418,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
         {!mobile && !selNode && data?.run && (
           <p className="px-1 text-sm text-fg-muted">흐름도나 단계 목록에서 단계를 고르면 지시 · 요약 · 보완 사유 · 오류가 오른쪽 패널에 열립니다.</p>
         )}
-        <Card title="진행 메시지" icon={<History className="h-4 w-4 text-fg-muted" />}>
+        <Card title="진행 메시지" icon={<IconHistory className="h-4 w-4 text-fg-muted" />}>
           <div className="max-h-64 space-y-1 overflow-y-auto p-3 text-xs">
             {runProgress.length === 0 ? <div className="text-fg-muted">아직 없음</div> : runProgress.map((p, i) => (
               <div key={i}><span className="text-fg-muted">{fmtTime(p.created_at)} </span>{p.message}</div>
@@ -487,7 +488,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                   )}
                   {selNode.data.task_id && canRun && !data?.health?.damaged && (
                     <button className="btn-ghost w-full justify-center" onClick={rerun} disabled={!data?.run || project?.busy}>
-                      <RotateCcw className="h-4 w-4" /> 이 에이전트 재실행
+                      <IconRefresh className="h-4 w-4" /> 이 에이전트 재실행
                     </button>
                   )}
                   <div>

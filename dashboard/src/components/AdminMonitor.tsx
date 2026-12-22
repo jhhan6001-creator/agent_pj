@@ -10,14 +10,13 @@ import { OFFICE_AGENTS, officeAgentOf } from "./office/agents";
 import {
   Area, AreaChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
-import {
-  Activity, AlertTriangle, BookOpen, Boxes, CircuitBoard, Cpu, Database, FileImage, FileSpreadsheet, FileText, Gauge, HardDrive,
-  Laptop, Loader2, MessageSquare, MonitorPlay, Network, Play, Presentation, RefreshCcw, ShieldCheck, Smartphone, Users,
-} from "lucide-react";
+import { Loader2, Play } from "lucide-react";
+import { IconCircuit, IconDevice, IconFlow, IconImage, IconKnowledge, IconMeeting, IconParts, IconPhone, IconRefresh, IconReport, IconRisk, IconSheet, IconShield, IconSimulator, IconSlides, IconStorage, IconTeam, IconTest, IconUsage } from "./icons/AxIcons";
 import { OpticalDial } from "./fx";
 import {
   api, fmtAgo, fmtUsd, type MonitorUser, type Project,
 } from "../api/client";
+import ActionButton from "./ActionButton";
 import { SegTabs } from "./SegTabs";
 import { ChartTable } from "./ChartTable";
 import { Disclosure } from "./motion";
@@ -54,8 +53,8 @@ const tok = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `
 function Loading({ err, retry, what }: { err: string; retry: () => void; what: string }) {
   return err ? (
     <div className="panel flex flex-wrap items-center gap-3 px-5 py-5 text-sm text-fg-secondary" role="alert">
-      <AlertTriangle className="h-4 w-4 text-warn" aria-hidden />{what}을(를) 불러오지 못했습니다: {err}
-      <button className="btn-ghost ml-auto" onClick={retry}><RefreshCcw className="h-4 w-4" />다시 시도</button>
+      <IconRisk className="h-4 w-4 text-warn" aria-hidden />{what}을(를) 불러오지 못했습니다: {err}
+      <button className="btn-ghost ml-auto" onClick={retry}><IconRefresh className="h-4 w-4" />다시 시도</button>
     </div>
   ) : (
     <div className="panel flex items-center gap-2 px-5 py-6 text-sm text-fg-muted" role="status">
@@ -68,8 +67,10 @@ function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   const [data, setData] = useState<T | null>(null);
   const [err, setErr] = useState("");
   const [at, setAt] = useState<Date | null>(null);
-  const load = useCallback(() => { fn().then((d) => { setData(d); setErr(""); setAt(new Date()); }).catch((e) => setErr(e.message || "오류")); }, deps); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { load(); }, [load]);
+  /** 다시 불러온 결과를 돌려준다(새로 고침 단추가 끝남을 보여 줄지 정한다) */
+  const load = useCallback((): Promise<boolean> => fn().then((d) => { setData(d); setErr(""); setAt(new Date()); return true; })
+    .catch((e) => { setErr(e.message || "오류"); return false; }), deps); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(); }, [load]);
   return { data, err, load, at };
 }
 
@@ -131,10 +132,10 @@ function DeviceBadges({ u }: { u: MonitorUser }) {
   const kinds = new Set(u.registered_devices);
   return (
     <div className="flex flex-wrap gap-1">
-      {kinds.has("desktop") && <span className="chip"><Laptop className="h-3.5 w-3.5" aria-hidden />PC</span>}
-      {kinds.has("mobile") && <span className="chip"><Smartphone className="h-3.5 w-3.5" aria-hidden />휴대폰</span>}
+      {kinds.has("desktop") && <span className="chip"><IconDevice className="h-3.5 w-3.5" aria-hidden />PC</span>}
+      {kinds.has("mobile") && <span className="chip"><IconPhone className="h-3.5 w-3.5" aria-hidden />휴대폰</span>}
       {u.connect_pc_count > 0 && <span className={`chip ${u.connect_pc_online ? "border-accent-line/40 text-ok" : ""}`}>
-        <Cpu className="h-3.5 w-3.5" aria-hidden />Connect {u.connect_pc_count}</span>}
+        <IconDevice className="h-3.5 w-3.5" aria-hidden />Connect {u.connect_pc_count}</span>}
       {!kinds.size && !u.connect_pc_count && <span className="text-xs text-fg-subtle">접속 기록 없음</span>}
     </div>
   );
@@ -157,12 +158,12 @@ function UsersTab({ toast }: { toast: Toast }) {
         <Stat label="지금 접속 중" value={s.online_now} sub={`웹 ${s.web_online} · Connect PC ${s.connect_pc_online} · 전체 ${s.total_accounts}명`}
           tone={s.online_now ? "text-run" : "text-fg-strong"} icon={<span className="led" data-tone={s.online_now ? "run" : "off"} aria-hidden />} />
         <Stat label="가입 승인 대기" value={s.pending_approvals} tone={s.pending_approvals ? "text-danger" : "text-fg-strong"}
-          alert={s.pending_approvals ? "danger" : undefined} sub={pol.approval_required ? "허가제 켜짐" : "허가제 꺼짐 · 가입 즉시 활성"} icon={<ShieldCheck className="h-4 w-4" />} />
-        <Stat label="관리자" value={s.admins_count} sub={pol.lead_emails_env.length ? `.env 고정 ${pol.lead_emails_env.length}명 포함` : "관리자 콘솔에서 지정"} icon={<Users className="h-4 w-4" />} />
-        <Stat label="휴대폰 등록 인원" value={s.mobile_registered_users} sub="휴대폰 브라우저로 접속한 적이 있는 팀원" icon={<Smartphone className="h-4 w-4" />} />
+          alert={s.pending_approvals ? "danger" : undefined} sub={pol.approval_required ? "허가제 켜짐" : "허가제 꺼짐 · 가입 즉시 활성"} icon={<IconShield className="h-4 w-4" />} />
+        <Stat label="관리자" value={s.admins_count} sub={pol.lead_emails_env.length ? `.env 고정 ${pol.lead_emails_env.length}명 포함` : "관리자 콘솔에서 지정"} icon={<IconTeam className="h-4 w-4" />} />
+        <Stat label="휴대폰 등록 인원" value={s.mobile_registered_users} sub="휴대폰 브라우저로 접속한 적이 있는 팀원" icon={<IconPhone className="h-4 w-4" />} />
       </div>
 
-      <Panel title="팀원별 접속 · 기기" icon={<Users className="h-[18px] w-[18px] text-accent-icon" aria-hidden />}
+      <Panel title="팀원별 접속 · 기기" icon={<IconTeam className="h-[18px] w-[18px] text-accent-icon" aria-hidden />}
         right={<>
           <span className="text-fg-muted">허가제</span>
           <button role="switch" aria-checked={pol.approval_required} disabled={busy === "policy"}
@@ -171,7 +172,7 @@ function UsersTab({ toast }: { toast: Toast }) {
             <span className="switch-thumb" aria-hidden />
             <span className="sr-only">가입 허가제 {pol.approval_required ? "켜짐" : "꺼짐"}</span>
           </button>
-          <button className="btn-ghost px-2.5 py-1 text-xs" onClick={load}><RefreshCcw className="h-3.5 w-3.5" />새로 고침</button>
+          <ActionButton className="btn-ghost px-2.5 py-1 text-xs" icon={<IconRefresh className="h-3.5 w-3.5" />} done="새로 불러왔습니다" onAction={load}>새로 고침</ActionButton>
         </>}>
         {data.users.length === 0 ? <p className="px-5 py-6 text-sm text-fg-muted">등록된 계정이 없습니다.</p> : (
           <div className="m-table-wrap">
@@ -256,7 +257,7 @@ function UsersTab({ toast }: { toast: Toast }) {
 function BudgetGauge({ pct, today, limit, remaining, blocked }: { pct: number; today: number; limit: number; remaining: number | null; blocked: boolean }) {
   const tone = blocked || pct >= 100 ? "danger" : pct >= 80 ? "warn" : "ok";
   return (
-    <Panel title="오늘 공용 API 예산" icon={<Gauge className="h-[18px] w-[18px] text-accent-icon" aria-hidden />}
+    <Panel title="오늘 공용 API 예산" icon={<IconUsage className="h-[18px] w-[18px] text-accent-icon" aria-hidden />}
       right={blocked ? <span className="chip" data-tone="danger">차단됨</span> : undefined}>
       <div className="px-5 py-4">
         {limit > 0 ? (
@@ -355,11 +356,11 @@ function UsageTab({ projects }: { projects: Project[] }) {
           </div>
           <p className="border-t border-line px-5 py-2.5 text-xs text-fg-muted">개인 구독으로 처리한 몫만큼 공용 API 비용이 줄어듭니다. 기간 {data.days}일.</p>
         </Panel>
-        <Stat label="오늘 공용 API 호출" value={data.today_shared.calls.toLocaleString()} icon={<Activity className="h-4 w-4" />}
+        <Stat label="오늘 공용 API 호출" value={data.today_shared.calls.toLocaleString()} icon={<IconTest className="h-4 w-4" />}
           sub={`입력 ${tok(data.today_shared.input_tokens)} · 출력 ${tok(data.today_shared.output_tokens)} 토큰 · ${fmtUsd(data.today_shared.cost_usd)}`} />
       </div>
 
-      <Panel title="일자별 비용 · USD · 일별" icon={<Activity className="h-[18px] w-[18px] text-accent-icon" aria-hidden />}
+      <Panel title="일자별 비용 · USD · 일별" icon={<IconTest className="h-[18px] w-[18px] text-accent-icon" aria-hidden />}
         right={<span className="flex flex-wrap items-center gap-3 text-xs text-fg-muted"><Updated at={at} />
           <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-md" style={{ background: TEAL }} />공용 API 비용</span>
           <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-md" style={{ background: PERSONAL }} />개인 구독 환산 비용</span>
@@ -416,16 +417,16 @@ function UsageTab({ projects }: { projects: Project[] }) {
 }
 
 // ---------------------------------------------------------------- ③ 로컬 DB · 멀티모달 자산 · 벤치마크
-const ASSETS: { key: string; label: string; icon: typeof FileText }[] = [
-  { key: "pdf_docs", label: "PDF 문서", icon: BookOpen },
-  { key: "pptx_decks", label: "PPT 보고서", icon: Presentation },
-  { key: "raster_images", label: "그림 (PNG · JPG)", icon: FileImage },
-  { key: "schematics_svg", label: "회로도 (SVG)", icon: CircuitBoard },
-  { key: "simulators_html", label: "웹 시뮬레이터", icon: MonitorPlay },
-  { key: "excel_workbooks", label: "엑셀 시트", icon: FileSpreadsheet },
-  { key: "memory_markdown", label: "Slack 기억 (MD)", icon: MessageSquare },
-  { key: "artifact_reports", label: "에이전트 보고서", icon: FileText },
-  { key: "csv_lab_logs", label: "계측 CSV", icon: Activity },
+const ASSETS: { key: string; label: string; icon: typeof IconReport }[] = [
+  { key: "pdf_docs", label: "PDF 문서", icon: IconKnowledge },
+  { key: "pptx_decks", label: "PPT 보고서", icon: IconSlides },
+  { key: "raster_images", label: "그림 (PNG · JPG)", icon: IconImage },
+  { key: "schematics_svg", label: "회로도 (SVG)", icon: IconCircuit },
+  { key: "simulators_html", label: "웹 시뮬레이터", icon: IconSimulator },
+  { key: "excel_workbooks", label: "엑셀 시트", icon: IconSheet },
+  { key: "memory_markdown", label: "Slack 기억 (MD)", icon: IconMeeting },
+  { key: "artifact_reports", label: "에이전트 보고서", icon: IconReport },
+  { key: "csv_lab_logs", label: "계측 CSV", icon: IconTest },
 ];
 const STORE_COLORS = ["var(--chart-4cat-1)", "var(--chart-4cat-2)", "var(--chart-4cat-3)", "var(--chart-4cat-4)"];
 
@@ -461,7 +462,7 @@ function DataTab({ toast, canRun }: { toast: Toast; canRun: boolean }) {
   return (
     <div className="space-y-5">
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <Panel title="로컬 저장소 용량" icon={<HardDrive className="h-[18px] w-[18px] text-accent-icon" aria-hidden />}
+        <Panel title="로컬 저장소 용량" icon={<IconStorage className="h-[18px] w-[18px] text-accent-icon" aria-hidden />}
           right={<span className="num font-mono text-fg-strong">{bytes(st.total_managed_bytes)}</span>}>
           <div className="px-5 py-4">
             <div className="flex h-4 overflow-hidden rounded-full bg-surface-subtle ring-1 ring-line" role="img"
@@ -487,7 +488,7 @@ function DataTab({ toast, canRun }: { toast: Toast; canRun: boolean }) {
             ))}
           </div>
         </Panel>
-        <Panel title="지식 파이프라인" icon={<Network className="h-[18px] w-[18px] text-accent-icon" aria-hidden />}>
+        <Panel title="지식 파이프라인" icon={<IconFlow className="h-[18px] w-[18px] text-accent-icon" aria-hidden />}>
           <dl className="grid grid-cols-2 gap-3 p-4">
             {[["적재 문서", kp.total_documents, `활성 ${kp.active_documents} · 격리 ${kp.quarantined_documents}`], ["청크", kp.total_chunks, "검색 단위"],
               ["검색 인용", kp.total_search_hits, "누적 히트"], ["공학 온톨로지", kp.ontology_entities, `관계 ${kp.ontology_relations}`]].map(([l, v, s]) => (
@@ -503,7 +504,7 @@ function DataTab({ toast, canRun }: { toast: Toast; canRun: boolean }) {
         </Panel>
       </div>
 
-      <Panel title="멀티모달 자산" icon={<Boxes className="h-[18px] w-[18px] text-accent-icon" aria-hidden />}
+      <Panel title="멀티모달 자산" icon={<IconParts className="h-[18px] w-[18px] text-accent-icon" aria-hidden />}
         right={<span className="num font-mono text-fg-strong">{bytes(data.multimodal_assets.total_bytes)}</span>}>
         <ul className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 xl:grid-cols-5">
           {ASSETS.map(({ key, label, icon: Icon }) => {
@@ -517,17 +518,17 @@ function DataTab({ toast, canRun }: { toast: Toast; canRun: boolean }) {
             );
           })}
           <li className="tile flex items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-overlay/[0.03] ring-1 ring-line"><Network className="h-5 w-5 text-fg-muted" aria-hidden /></span>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-overlay/[0.03] ring-1 ring-line"><IconFlow className="h-5 w-5 text-fg-muted" aria-hidden /></span>
             <div className="min-w-0"><div className="truncate text-xs text-fg-muted">온톨로지 엔티티 · 관계</div><div className="metric text-xl">{kp.ontology_entities} · {kp.ontology_relations}</div></div>
           </li>
         </ul>
       </Panel>
 
-      <Panel title={<>AX Engine 벤치마크 · 점수 · 실행별 <Updated at={at} /></>} icon={<Database className="h-[18px] w-[18px] text-accent-icon" aria-hidden />}
+      <Panel title={<>AX Engine 벤치마크 · 점수 · 실행별 <Updated at={at} /></>} icon={<IconStorage className="h-[18px] w-[18px] text-accent-icon" aria-hidden />}
         right={canRun ? <>
           <ConfirmRun label="지금 벤치마크 실행" running={running === "bench"} icon={<Play className="h-4 w-4" aria-hidden />}
             onRun={() => run("bench", api.benchmarkRun, (r) => `벤치마크 ${r.total_score}/${r.max_score}점`)} />
-          <ConfirmRun label="재귀 개선 사이클" running={running === "rec"} icon={<RefreshCcw className="h-4 w-4" aria-hidden />}
+          <ConfirmRun label="재귀 개선 사이클" running={running === "rec"} icon={<IconRefresh className="h-4 w-4" aria-hidden />}
             onRun={() => run("rec", api.recursiveImprove, (r) => `규칙 ${r.promoted_rules_count}건 승격`)} />
         </> : <span className="text-xs text-fg-muted">실행은 기준 관리 권한이 필요합니다</span>}>
         <div className="grid gap-4 p-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
@@ -611,7 +612,7 @@ function UnderTab({ toast, go, setTab, canRun }: { toast: Toast; go: (j: AdminJu
         <Score label="공학 온톨로지" on={sb.ontology_populated} />
         <Score label="활동 팀원" pct={sb.active_member_ratio_pct} />
       </div>
-      <Panel title="진단 결과 · 패치 권고" icon={<AlertTriangle className="h-[18px] w-[18px] text-warn" aria-hidden />}
+      <Panel title="진단 결과 · 패치 권고" icon={<IconRisk className="h-[18px] w-[18px] text-warn" aria-hidden />}
         right={<span className="flex gap-1.5">
           <span className="chip num text-danger">긴급 {data.finding_counts.high}</span>
           <span className="chip num text-warn">주의 {data.finding_counts.medium}</span>
@@ -656,10 +657,10 @@ export default function AdminMonitor({ projects, toast, go }: { projects: Projec
   const { can } = useAuth();
   const [tab, setTab] = useState<Tab>("users");
   const items: { id: Tab; label: ReactNode }[] = [
-    { id: "users", label: <><Users className="h-4 w-4" aria-hidden />계정 · 접속</> },
-    { id: "usage", label: <><Gauge className="h-4 w-4" aria-hidden />공용 API 비용</> },
-    { id: "data", label: <><Database className="h-4 w-4" aria-hidden />로컬 DB · 자산</> },
-    { id: "under", label: <><AlertTriangle className="h-4 w-4" aria-hidden />저활용 진단</> },
+    { id: "users", label: <><IconTeam className="h-4 w-4" aria-hidden />계정 · 접속</> },
+    { id: "usage", label: <><IconUsage className="h-4 w-4" aria-hidden />공용 API 비용</> },
+    { id: "data", label: <><IconStorage className="h-4 w-4" aria-hidden />로컬 DB · 자산</> },
+    { id: "under", label: <><IconRisk className="h-4 w-4" aria-hidden />저활용 진단</> },
   ];
   return (
     <div className="space-y-5">

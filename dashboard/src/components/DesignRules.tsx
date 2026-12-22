@@ -1,7 +1,8 @@
 // v0.85 설계·검토 기준 (구 '경험 규칙' learned_rules) — 팀원 전원 열람 · 신규 제안 / 팀장 확정 · 수정 · 삭제
 import { RoleIcon } from "./Glyphs";
 import { useCallback, useEffect, useState } from "react";
-import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Check, Plus, Trash2, X } from "lucide-react";
+import { IconEdit } from "./icons/AxIcons";
 import { api, fmtTime, type Project, type Rule } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { Empty, SectionHead } from "./ui";
@@ -46,7 +47,7 @@ function RuleRow({ r, projName, onDone, toast }: { r: Rule; projName: (id: strin
             <button className="btn-primary py-1 text-xs" onClick={() => act(() => api.approveRule(r.rule_id), "팀 공용 기준으로 확정했습니다. 다음 실행부터 AI 분석에 반영됩니다.")}>
               <Check className="h-3.5 w-3.5" />공용 확정</button>
           )}
-          <button aria-label="수정" className="rounded-md p-1.5 text-fg-muted hover:bg-surface-subtle hover:text-fg-strong" title="수정" onClick={() => setEdit(true)}><Pencil className="h-4 w-4" /></button>
+          <button aria-label="수정" className="rounded-md p-1.5 text-fg-muted hover:bg-surface-subtle hover:text-fg-strong" title="수정" onClick={() => setEdit(true)}><IconEdit className="h-4 w-4" /></button>
           <button aria-label={r.status === "approved" ? "적용 중지(보관)" : "보류(보관)"} className="rounded-md p-1.5 text-fg-muted hover:bg-surface-subtle hover:text-danger" title={r.status === "approved" ? "적용 중지(보관)" : "보류(보관)"}
             onClick={() => act(() => api.rejectRule(r.rule_id), r.status === "approved" ? "적용을 멈추고 보관했습니다." : "보류(보관)했습니다.")}><X className="h-4 w-4" /></button>
           <button aria-label="삭제" className="rounded-md p-1.5 text-fg-muted hover:bg-surface-subtle hover:text-danger" title="삭제"

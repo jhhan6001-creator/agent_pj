@@ -1,6 +1,7 @@
 import { EmptySearchResult } from "../components/EmptyArt";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { IconRefresh } from "../components/icons/AxIcons";
+import ActionButton from "../components/ActionButton";
 import { api, type HostedEngine, type ProviderOverview } from "../api/client";
 
 const tools = { codex: "GPT · Codex", gemini: "Gemini CLI", agy: "Gemini · Antigravity", claude: "Claude" };
@@ -16,13 +17,15 @@ export default function ProviderAdmin() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const seq = useRef(0);
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<boolean> => {
     const current = ++seq.current;
     try {
       const next = await api.providerOverview();
       if (current === seq.current) { setData(next); setError(""); }
+      return true;
     } catch (e) {
       if (current === seq.current) { setData(undefined); setError(String(e)); }
+      return false;
     }
   }, []);
   useEffect(() => {
@@ -48,7 +51,7 @@ export default function ProviderAdmin() {
       <h2 className="text-lg font-semibold">팀원별 AI 연결</h2>
       {data && <span className="text-fg-muted">활성 {members.length}명 · PC {devices.filter(d => d.online).length}/{devices.length}대 온라인 · 서버 구독 {data.hosted_enabled ? "켜짐" : "꺼짐"}</span>}
       <input aria-label="팀원 검색" className="input ml-auto max-w-xs" placeholder="이름 또는 이메일" value={query} onChange={e => setQuery(e.target.value)} />
-      <button className="btn-ghost" onClick={load}><RefreshCw className="h-4 w-4" />새로고침</button>
+      <ActionButton icon={<IconRefresh className="h-4 w-4" />} done="새로 불러왔습니다" onAction={load}>새로고침</ActionButton>
     </div>
     <p className="text-xs leading-relaxed text-fg-muted">개인 구독 권한은 Connect, 서버 구독, 기존 워커에 적용됩니다. 개인·팀 API 키와 비용 대체 규칙은 별도입니다.
       PC 상태는 팀원이 공유한 시점의 기록입니다. 요금제와 잔여 한도는 미확인입니다. 팀원의 Claude · GPT 계정 이메일과 요금제는 본인 화면에만 보이고 여기에는 나오지 않습니다.</p>

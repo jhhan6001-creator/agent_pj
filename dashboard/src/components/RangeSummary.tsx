@@ -2,7 +2,8 @@
 // 달력에서 날짜를 끌어 기간을 잡으면, 그 기간에 남은 업무(마일스톤 · 미팅)와 진행 중인 과제, 열린 병목을 표로 보여 준다.
 // 데이터는 기존 /api/calendar(기간 이벤트)와 /api/calendar/annual(과제별 기간 막대)을 그대로 쓴다. 서버 변경 없음.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, X } from "lucide-react";
+import { X } from "lucide-react";
+import { IconOpen } from "./icons/AxIcons";
 import { personName } from "./People";
 import { api, type AnnualRow, type CalEvent, projectLabel } from "../api/client";
 import { StatusMark } from "./Glyphs";
@@ -128,7 +129,7 @@ export default function RangeSummary({ start, end, x, y, pid, mobile, onClose, o
                   <tr key={r.project_id} className="border-t border-line">
                     <td className="py-1.5 pl-4 align-top">
                       <button className="inline-flex max-w-full items-center gap-1 text-left text-fg-strong hover:underline" onClick={() => onOpen(r.project_id)}>
-                        <span className="truncate">{projectLabel(r)}</span><ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{projectLabel(r)}</span><IconOpen className="h-3.5 w-3.5 shrink-0" />
                       </button>
                       <div className="mono text-xs text-fg-muted">{r.start} ~ {r.end}{r.estimated ? " (추정)" : ""}{inRange ? ` · 기간 내 마일스톤 ${inRange}` : ""}{r.owner_email ? ` · 담당 ${personName(people, r.owner_email)}` : ""}</div>
                     </td>

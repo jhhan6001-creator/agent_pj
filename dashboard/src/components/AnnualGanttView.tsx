@@ -5,7 +5,8 @@
 //  - 모바일: 과제명 열 고정 + 12개월 가로 스크롤 + [1분기]…[4분기] [오늘] 점프
 //  - 1.11.0: PC에서 타임라인을 끌면 그 기간 요약(RangeSummary)을 연다 — 월간 · 주간과 같은 동작
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent } from "react";
-import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { IconOpen } from "./icons/AxIcons";
 import { api, type AnnualPlan, type AnnualRow, type ProjectSegments } from "../api/client";
 import AdaptiveInspector from "./AdaptiveInspector";
 import { TrackIcon } from "./Glyphs";
@@ -250,7 +251,7 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
 
       <AdaptiveInspector open={!!sel} onClose={() => setSel(null)} label="과제 일정 상세" kicker="연간 일정" bodyClass=""
         title={sel?.project_name ?? ""}
-        footer={sel ? <button className="btn-primary" onClick={() => { const id = sel.project_id; setSel(null); onOpen(id); }}>과제 열기<ArrowUpRight className="h-4 w-4" /></button> : undefined}>
+        footer={sel ? <button className="btn-primary" onClick={() => { const id = sel.project_id; setSel(null); onOpen(id); }}>과제 열기<IconOpen className="h-4 w-4" /></button> : undefined}>
         {sel && (
           <div className="space-y-4 px-5 py-4 text-sm">
             <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-2">

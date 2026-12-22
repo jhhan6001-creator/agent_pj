@@ -3,7 +3,7 @@
 //   설계·검토 기준 · 표준 레퍼런스 과제: 팀원 전원 열람·제안, 최종 확정/삭제는 팀장
 import { useEffect, useState } from "react";
 import { useEntryState } from "../lib/viewState";
-import { Search } from "lucide-react";
+import { IconResearch } from "../components/icons/AxIcons";
 import { api, type EvidenceList, type Project, projectLabel } from "../api/client";
 import DesignRules from "../components/DesignRules";
 import ReferenceCases from "../components/ReferenceCases";
@@ -97,7 +97,7 @@ function EvidenceTab({ projects, tick, onOpen }: {
             {Object.entries(SOURCE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
           <div className="relative min-w-[220px] flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
+            <IconResearch className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
             <input className="input pl-8" placeholder="주장 · RQ · 출처 검색" value={qInput} aria-label="근거 검색"
               onChange={(e) => setQInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") setQ(qInput.trim()); }}
               onBlur={() => setQ(qInput.trim())} />

@@ -1,6 +1,7 @@
 // Engine 2.8 / Platform 1.19 · 이카운트(ECOUNT) 회사 메일 AI 초안 · 임시보관함 저장 · 확인 후 발송 모달
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, FolderDown, Lock, Mail, Paperclip, RefreshCw, Send, Settings, Upload, X } from "lucide-react";
+import { Paperclip, Send, X } from "lucide-react";
+import { IconApprove, IconDownload, IconLock, IconMail, IconRefresh, IconSettings, IconUpload } from "./icons/AxIcons";
 import { OpticalPrism } from "./fx";
 import { api, ApiError, type MailAccount, type MailAttachment, type MailContact, type MailDraft, type MailPerson } from "../api/client";
 import { useDialogFocus } from "../hooks/useDialogFocus";
@@ -264,7 +265,7 @@ export default function MailDraftModal({
         {/* 헤더 */}
         <div className="flex items-center gap-2.5 border-b border-line px-4 py-3.5">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand/20 text-accent">
-            <Mail className="h-4 w-4" />
+            <IconMail className="h-4 w-4" />
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="text-base font-bold text-fg-strong">회사 메일 AI 초안 · 발송</h2>
@@ -278,7 +279,7 @@ export default function MailDraftModal({
             className={`btn-ghost rounded-lg px-2.5 py-1 text-xs ${account?.verified ? "text-ok" : "text-warn"}`}
             title="메일 계정 설정"
           >
-            <Settings className="h-3.5 w-3.5" />
+            <IconSettings className="h-3.5 w-3.5" />
             <span>{account?.verified ? "이카운트 인증됨" : "이카운트 연동 필요"}</span>
           </button>
           <button type="button" onClick={onClose} aria-label="닫기" className="touch-icon rounded-full text-fg-muted">
@@ -300,7 +301,7 @@ export default function MailDraftModal({
           {showSetup && (
             <div className="space-y-2.5 rounded-xl border border-accent-line/35 bg-canvas p-3.5 text-xs">
               <div className="flex items-center gap-1.5 font-semibold text-accent">
-                <Lock className="h-3.5 w-3.5" />
+                <IconLock className="h-3.5 w-3.5" />
                 <span>이카운트 회사 메일 연결 (비밀번호는 Fernet 암호화 보관)</span>
               </div>
               <div className="text-meta text-fg-muted">
@@ -321,19 +322,19 @@ export default function MailDraftModal({
                 )}
                 {account?.verified && (
                   <button type="button" className="btn-ghost rounded-lg text-xs" disabled={syncingContacts} onClick={syncContactsNow}>
-                    <RefreshCw className={`h-3.5 w-3.5 ${syncingContacts ? "animate-spin motion-reduce:animate-none" : ""}`} />
+                    <IconRefresh className={`h-3.5 w-3.5 ${syncingContacts ? "animate-spin motion-reduce:animate-none" : ""}`} />
                     주소록 동기화 ({contacts.length})
                   </button>
                 )}
                 <button type="button" className="btn-ghost rounded-lg text-xs" onClick={() => importRef.current?.click()}>
-                  <Upload className="h-3.5 w-3.5" />CSV/vCard 가져오기
+                  <IconUpload className="h-3.5 w-3.5" />CSV/vCard 가져오기
                 </button>
                 <input ref={importRef} type="file" accept=".csv,.vcf,.txt" className="sr-only" onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (f) handleImportFile(f);
                   e.target.value = "";
                 }} />
-                {account?.verified && <span className="inline-flex items-center gap-1 text-ok"><CheckCircle2 className="h-3.5 w-3.5" />실제 인증 완료</span>}
+                {account?.verified && <span className="inline-flex items-center gap-1 text-ok"><IconApprove className="h-3.5 w-3.5" />실제 인증 완료</span>}
                 {(authErr || account?.last_test_ok === false) && (
                   <span className="w-full text-danger">{authErr || account?.last_error}</span>
                 )}
@@ -419,7 +420,7 @@ export default function MailDraftModal({
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3 pb-[calc(0.75rem+var(--safe-bottom))]">
           <button type="button" className="btn-ghost rounded-xl" onClick={onClose}>닫기</button>
           <button type="button" className="btn-ghost rounded-xl border-accent-line/40 text-accent" disabled={busy || !account?.verified} onClick={saveToImap}>
-            <FolderDown className="h-4 w-4" />이카운트 임시보관함 저장
+            <IconDownload className="h-4 w-4" />이카운트 임시보관함 저장
           </button>
           <button type="button" className="btn-primary rounded-xl font-bold" disabled={busy || !account?.configured || blocked.length > 0} onClick={sendNow}>
             <Send className="h-4 w-4" />확인 후 발송

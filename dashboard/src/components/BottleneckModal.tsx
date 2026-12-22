@@ -2,7 +2,8 @@
 //  - 보고: 자연어 한 줄 붙여넣기 → [자동 채우기] (분류 · 관련 부서·업체 · 해소 예정일) → 확인 후 등록
 //  - 해소: 해소 메모 입력 → [병목 해소 처리]  /  [팀장 개입 요청]
 import { useEffect, useRef, useState } from "react";
-import { Wand2, X } from "lucide-react";
+import { X } from "lucide-react";
+import { IconBring } from "./icons/AxIcons";
 import { api, type BnCategory, type Bottleneck, type Project, projectLabel } from "../api/client";
 import { StatusMark } from "./Glyphs";
 import { useDialogFocus } from "../hooks/useDialogFocus";
@@ -101,7 +102,7 @@ export default function BottleneckModal({ projects, initial, onClose: closeNow, 
                 <div className="flex gap-2">
                   <input className="input" value={raw} onChange={(e) => setRaw(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") autofill(); }}
                     placeholder="예: 기구개발팀 도면 전달 지연으로 목업 조립이 다음 주 화요일까지 밀릴 예정" />
-                  <button className="btn-ghost shrink-0" disabled={!raw.trim()} onClick={autofill}><Wand2 className="h-4 w-4" />자동 채우기</button>
+                  <button className="btn-ghost shrink-0" disabled={!raw.trim()} onClick={autofill}><IconBring className="h-4 w-4" />자동 채우기</button>
                 </div>
               </div>
             )}

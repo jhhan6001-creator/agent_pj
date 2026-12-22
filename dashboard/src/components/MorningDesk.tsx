@@ -6,7 +6,10 @@
 //  모바일(<768px)은 한 줄 순서: 협조 요청 → 첫 패널(+ 오늘 먼저 볼 일) → 집중 TASK → GPS → 작업함. 제목은 두 줄까지(line-clamp-2 break-keep).
 //  메일 버튼은 초안 모달까지만 연다(자동 발송 없음). 「단계 완료 · 다음 전환」은 한 번 더 눌러 확인해야 실행된다.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, Check, CheckCircle2, Flag, Loader2, MapPin, Search, Send } from "lucide-react";
+import { Check, Loader2, Send } from "lucide-react";
+import { IconApprove, IconCopy, IconLocate, IconNext, IconResearch, IconStage, IconToday } from "./icons/AxIcons";
+import ActionButton from "./ActionButton";
+import { copyText } from "../lib/clipboard";
 import { api, type BriefItem, type DeskAction, type DeskFocusCard, type DeskProjectCard, type MorningDesk as Desk } from "../api/client";
 import CollabCard from "./CollabCard";
 import { askCopilot, flashHighlight, openCopilot, requestProjectTab, useCopilotStatus } from "../lib/copilotBus";
@@ -20,6 +23,7 @@ import { TactileIcon } from "./fx/TactileIcon";
 import { trackAssetKey } from "../lib/tactileAssets";
 import { DESK_ICON, DESK_KIND, handoffTarget, overdueLabel } from "../lib/deskKinds";
 import { useDeskLayout } from "../lib/deskLayout";
+import { taskIcon } from "../lib/workIcons";
 import DeskNow from "./DeskNow";
 
 type Tone = "info" | "ok" | "err";
@@ -136,7 +140,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
   const commandBar = copilot.open ? (
     // 4.19.0: 대화가 열려 있으면 입력 줄을 두 곳에 두지 않는다
     <button type="button" className="optical-bar mt-4 flex h-12 w-full items-center gap-2.5 pl-3.5 pr-3 text-left text-sm font-semibold text-accent-strong" data-desk="commands" onClick={openCopilot}>
-      <OpticalAperture size={19} state="idle" className="text-accent-icon" /><span className="flex-1">열린 대화로 이동</span><ArrowRight className="h-4 w-4" aria-hidden />
+      <OpticalAperture size={19} state="idle" className="text-accent-icon" /><span className="flex-1">열린 대화로 이동</span><IconNext className="h-4 w-4" aria-hidden />
     </button>
   ) : (
       <form onSubmit={submit} className="optical-bar mt-4 flex h-12 items-center gap-2.5 pl-3.5 pr-1.5" data-desk="commands">
@@ -152,11 +156,14 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
   );
   const chips = desk.commands.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
-          {desk.commands.slice(0, 3).map((c) => (
+          {desk.commands.slice(0, 3).map((c) => {
+            const Icon = taskIcon(c.id);
+            return (
             <button key={c.id} type="button" onClick={() => askCopilot(c.prompt)} className="chip press min-h-[36px] text-fg-secondary hover:text-fg-strong">
-              <OpticalAperture size={14} className="text-accent-icon" />{c.label}
+              <Icon className="h-4 w-4 text-accent-icon" />{c.label}
             </button>
-          ))}
+            );
+          })}
         </div>
       );
 
@@ -185,10 +192,11 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
         <SegTabs size="sm" className="mt-2" label="업무 초안 기간" value={weekly ? "week" : "today"}
           onChange={(v) => setWeekly(v === "week")} items={[{ id: "today", label: "오늘 할 일" }, { id: "week", label: "최근 7일" }]} />
         <pre className="my-2 whitespace-pre-wrap break-words rounded-lg bg-surface-subtle p-3 font-sans text-t4 leading-relaxed text-fg">{weekly ? brief.weekly : brief.draft}</pre>
-        <button className="btn-ghost" onClick={async () => {
-          try { await navigator.clipboard.writeText(weekly ? brief.weekly : brief.draft); toast("초안을 복사했습니다.", "ok"); }
-          catch { toast("초안 내용을 선택해 복사해 주세요.", "info"); }
-        }}>초안 복사</button>
+        <ActionButton done="초안을 복사했습니다" icon={<IconCopy className="h-4 w-4" />} onAction={async () => {
+          const ok = await copyText(weekly ? brief.weekly : brief.draft);
+          if (!ok) toast("초안 내용을 선택해 복사해 주세요.", "info");
+          return ok;
+        }}>초안 복사</ActionButton>
       </Disclosure>
   ) : null;
 
@@ -236,15 +244,15 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
       {desk.focus.length === 0 ? (
         <div className="mt-2 rounded-xl bg-surface-subtle px-4 py-5" data-desk="focus-empty">
           <p className="flex items-center gap-2 font-semibold text-fg-strong">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-accent-icon" aria-hidden />오늘의 집중 TASK를 모두 확인했습니다
+            <IconApprove className="h-5 w-5 shrink-0 text-accent-icon" aria-hidden />오늘의 집중 TASK를 모두 확인했습니다
           </p>
           <p className="mt-1 text-sm text-fg-muted">지금 내 담당 단계 · 마감 · 병목이 없습니다. 남은 시간은 AI와 함께 다음 일을 준비해 보세요.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className="btn-ghost" onClick={() => askCopilot("이번 주 내 과제 진행을 점검하고 미리 준비할 일을 정리해줘")}>
-              <OpticalAperture size={16} className="text-accent-icon" />이번 주 미리 준비할 일
+              <IconToday className="h-4 w-4" />이번 주 미리 준비할 일
             </button>
             <button type="button" className="btn-ghost" onClick={() => askCopilot("내 분야 최신 기술 동향을 빠르게 조사해줘")}>
-              <Search className="h-4 w-4" aria-hidden />최신 기술 동향 조사
+              <IconResearch className="h-4 w-4" aria-hidden />최신 기술 동향 조사
             </button>
           </div>
         </div>
@@ -360,7 +368,7 @@ function FocusCard({ c, armed, busy, onProject, onRun, onDisarm }: {
       {/* 4줄: 완료 시 → 다음 단계 */}
       {c.handoff && (
         <p className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-md bg-accent-soft px-2.5 py-1 text-xs text-accent" data-handoff>
-          <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          <IconNext className="h-3.5 w-3.5 shrink-0" aria-hidden />
           <span className="truncate">{c.kind === "gate" ? "승인 시" : "완료 시"} → {handoffTarget(c.handoff.text)}</span>
         </p>
       )}
@@ -368,7 +376,7 @@ function FocusCard({ c, armed, busy, onProject, onRun, onDisarm }: {
       {c.actions.length > 0 && (
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           {ai.map((a) => {
-            const Icon = DESK_ICON[a.kind] ?? OpticalAperture;
+            const Icon = DESK_ICON[a.kind] ?? taskIcon(a.kind);
             return (
               <button key={a.kind + a.label} type="button" className="btn-ghost" onClick={() => onRun(a)}
                 title={a.kind === "open" ? "과제로 이동" : "코파일럿에 맡기기"}>
@@ -409,7 +417,7 @@ function GpsCard({ p, onOpen }: { p: DeskProjectCard; onOpen: () => void }) {
         {p.has_plan ? (
           <>
             <span className="flex min-w-0 items-center gap-1.5 text-t4-sub text-fg-secondary">
-              <Flag className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden />
+              <IconStage className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden />
               <span className="truncate">최종 산출물 · {p.final_deliverable || "미기재"}</span>
             </span>
             {/* 9.18 단계 막대: 완료 · 현재(12px, 막힘이면 빗금) · 남은 칸, 내 단계는 칸 위 점 */}
@@ -423,7 +431,7 @@ function GpsCard({ p, onOpen }: { p: DeskProjectCard; onOpen: () => void }) {
               ))}
             </span>
             <span className="flex min-w-0 items-center gap-1.5 text-t5 text-fg-muted">
-              <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <IconLocate className="h-3.5 w-3.5 shrink-0" aria-hidden />
               <span className="truncate">
                 {cur ? `${cur.seq}단계 · ${cur.title}${cur.mine ? " · 내 담당" : ""}` : "전체 단계 완료"}
                 {!p.agreed && " · 계획 협의 중"}

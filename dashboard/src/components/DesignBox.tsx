@@ -4,16 +4,19 @@
 //  · 상태는 글자 · 아이콘 · 색을 함께 쓴다. 움직임 효과는 쓰지 않는다(자동 회전 · 미끄러짐 없음).
 //  · 공유 링크는 보기 상태만 담고, 받는 사람이 열 때 서버가 과제 권한을 다시 확인한다.
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
-import { CheckCircle2, CircleHelp, Crosshair, Link2, Maximize2, MessageSquarePlus, MinusCircle, Upload, XCircle, ZoomIn, ZoomOut } from "lucide-react";
+import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
+import { IconAlign, IconApprove, IconComment, IconFail, IconShare, IconSkip, IconUnknown, IconUpload } from "./icons/AxIcons";
 import { api, ApiError, fmtAgo, type DesignAlignCandidate, type DesignBoxData, type DesignFile, type DesignItem, type DesignPairDetail,
   type DesignPrim, type DesignRules, type DesignStatus } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { copyText } from "../lib/clipboard";
+import ActionButton from "./ActionButton";
 import { SegTabs } from "./SegTabs";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 type View = { cx: number; cy: number; zoom: number };
 const STATUS_CLS: Record<DesignStatus, string> = { pass: "text-ok", fail: "text-danger", undetermined: "text-warn", na: "text-fg-muted" };
-const STATUS_ICON: Record<DesignStatus, typeof CheckCircle2> = { pass: CheckCircle2, fail: XCircle, undetermined: CircleHelp, na: MinusCircle };
+const STATUS_ICON: Record<DesignStatus, typeof IconApprove> = { pass: IconApprove, fail: IconFail, undetermined: IconUnknown, na: IconSkip };
 const RULE_FIELDS: [keyof DesignRules, string][] = [
   ["min_edge_clearance_mm", "외곽 최소 간격"], ["hole_offset_max_mm", "홀 허용 편차"], ["assembly_tol_mm", "조립 위치 공차"], ["housing_tol_mm", "하우징 공차"],
 ];
@@ -155,14 +158,15 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
 
-  const share = async () => {
-    if (!detail || !v) return;
+  const share = async (): Promise<boolean> => {
+    if (!detail || !v) return false;
     try {
       const r = await api.shareDesignView(projectId, detail.pair.id, { center: [v.cx, v.cy], zoom: v.zoom, item_id: picked || undefined });
       const url = `${location.origin}${location.pathname}${r.path}`;
-      try { await navigator.clipboard.writeText(url); toast("공유 링크를 복사했습니다. 받는 사람도 이 과제를 볼 권한이 있어야 열립니다.", "ok"); }
-      catch { window.prompt("공유 링크", url); }
-    } catch (e: any) { setErr(e.message); }
+      if (!(await copyText(url))) { window.prompt("공유 링크", url); return false; }
+      toast("받는 사람도 이 과제를 볼 권한이 있어야 링크가 열립니다.", "info");
+      return true;
+    } catch (e: any) { setErr(e.message); return false; }
   };
 
   const review = async (verdict: "checked" | "needs_change") => {
@@ -204,7 +208,7 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
           <span className="text-fg-secondary">DXF 외곽 · 홀 도면 또는 STEP</span>
           <input className="input" type="file" accept=".dxf,.step,.stp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         </label>
-        <button type="submit" className="btn-primary press" disabled={!file || busy}><Upload className="h-4 w-4" aria-hidden />설계함에 올리기</button>
+        <button type="submit" className="btn-primary press" disabled={!file || busy}><IconUpload className="h-4 w-4" aria-hidden />설계함에 올리기</button>
         <p className="basis-full text-fg-muted">같은 보드의 상대 파일이 있으면 자동으로 겹쳐 검사합니다. 같은 내용을 다시 올리면 기존 판본을 엽니다.</p>
       </form>
       {err && <p role="alert" className="rounded-lg bg-danger-tint px-3 py-2 text-danger">{err}</p>}
@@ -243,8 +247,8 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
               <button type="button" className="btn-ghost" onClick={() => zoomBy(1.6)} aria-label="확대" disabled={!v}><ZoomIn className="h-4 w-4" aria-hidden /></button>
               <button type="button" className="btn-ghost" onClick={() => setView(null)} disabled={!v}><Maximize2 className="h-4 w-4" aria-hidden />전체</button>
               <button type="button" className="btn-ghost" onClick={() => setPlacing((p) => !p)} disabled={!detail} aria-pressed={placing}>
-                <MessageSquarePlus className="h-4 w-4" aria-hidden />{placing ? "도면을 눌러 위치 지정" : "위치에 의견"}</button>
-              <button type="button" className="btn-ghost" onClick={share} disabled={!detail}><Link2 className="h-4 w-4" aria-hidden />보기 공유</button>
+                <IconComment className="h-4 w-4" aria-hidden />{placing ? "도면을 눌러 위치 지정" : "위치에 의견"}</button>
+              <ActionButton icon={<IconShare className="h-4 w-4" />} done="링크를 복사했습니다" disabled={!detail} onAction={share}>보기 공유</ActionButton>
             </div>
           </div>
           <div className={`relative overflow-hidden rounded-lg border border-line bg-surface ${placing ? "cursor-crosshair" : ""}`}>
@@ -295,7 +299,7 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
                 {Math.round(c.rotation_deg)}° 회전{c.mirror ? " · 뒤집음" : ""}</button>)}</div>
             </div>}
             {al?.how === "chosen" && <button type="button" className="btn-ghost" onClick={() => choose(null)}>
-              <Crosshair className="h-4 w-4" aria-hidden />고른 방향 지우고 자동 정렬</button>}
+              <IconAlign className="h-4 w-4" aria-hidden />고른 방향 지우고 자동 정렬</button>}
             <ol className="space-y-2">
               {items.map((it) => (
                 <li key={it.id} className={`rounded-lg border p-2 ${it.id === picked ? "border-accent-line" : "border-line"}`}>

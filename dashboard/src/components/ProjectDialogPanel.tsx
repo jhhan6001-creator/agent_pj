@@ -4,7 +4,8 @@
 // - AI가 질문하거나 단계 입력을 기다리면 입력창이 「AI 질문에 답하기」로 바뀌고, 답은 멈춘 단계로 이어진다.
 // - 지금 단계에 맞는 AX 작업을 위에서 권한다(심층 리서치 · 통합 설계 · 시험 시트 · 보고서). 누르면 이 대화에 지시로 남는다.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowRight, Bot, ChevronDown, FileText, ListChecks, MessagesSquare, Send, ShieldCheck } from "lucide-react";
+import { ChevronDown, Send } from "lucide-react";
+import { IconAgent, IconMeeting, IconNext, IconPlan, IconReport, IconRisk, IconShield } from "./icons/AxIcons";
 import { OpticalAperture } from "./fx";
 import { api, fmtAgo, type BusEvent, type DialogItem, type PlanGps, type ProjectDialogResponse } from "../api/client";
 import { Card } from "./ui";
@@ -128,7 +129,7 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
   const runTitle = data?.brief_running ? "AI가 개요서를 고치는 중" : "AI가 이 과제 일을 하는 중";
 
   return (
-    <Card title="과제 대화" icon={<MessagesSquare className="h-4 w-4 text-accent-icon" />}
+    <Card title="과제 대화" icon={<IconMeeting className="h-4 w-4 text-accent-icon" />}
       right={<span className="text-xs font-normal text-fg-muted">지시 · AI 답 · 질문이 여기 모입니다</span>}>
       <div className="flex flex-col">
         <div ref={scroller} onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}
@@ -157,10 +158,10 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
 
         {awaiting && (
           <div className={`flex flex-wrap items-center gap-2 border-t px-4 py-2.5 text-xs ${awaiting.kind === "answer" ? "border-warn-icon/25 bg-warn-led/[0.05] text-warn" : "border-accent-line/25 bg-brand/[0.05] text-fg"}`}>
-            {awaiting.kind === "answer" ? <AlertTriangle className="h-4 w-4 shrink-0 text-warn" /> : <ShieldCheck className="h-4 w-4 shrink-0 text-accent" />}
+            {awaiting.kind === "answer" ? <IconRisk className="h-4 w-4 shrink-0 text-warn" /> : <IconShield className="h-4 w-4 shrink-0 text-accent" />}
             <span className="min-w-0 flex-1"><b>{awaiting.label}</b> · {awaiting.hint}</span>
             {awaiting.kind === "approve" && (
-              <button type="button" className="btn-ghost py-1 text-xs" onClick={() => onOpenTab("flow")}>승인 화면 열기 <ArrowRight className="h-3.5 w-3.5" /></button>
+              <button type="button" className="btn-ghost py-1 text-xs" onClick={() => onOpenTab("flow")}>승인 화면 열기 <IconNext className="h-3.5 w-3.5" /></button>
             )}
           </div>
         )}
@@ -245,7 +246,7 @@ function Bubble({ m, open, onToggle, onAnswer, onOpenTab, onRetry }: {
   const tone = m.kind === "error" ? "border-danger-icon/35 bg-danger-led/[0.06]"
     : m.kind === "question" || m.kind === "gate" ? "border-warn-icon/35 bg-warn-led/[0.05]"
       : m.kind === "plan_sync" ? "border-lead-line/30 bg-lead-tint" : "border-accent-line/30 bg-brand/[0.05]";
-  const Icon = m.kind === "error" ? AlertTriangle : m.kind === "plan_sync" ? ListChecks : m.kind === "gate" ? ShieldCheck : Bot;
+  const Icon = m.kind === "error" ? IconRisk : m.kind === "plan_sync" ? IconPlan : m.kind === "gate" ? IconShield : IconAgent;
   return (
     <div className={`dialog-in mr-4 rounded-xl border px-3 py-2 text-sm ${tone}`}>
       <div className="mb-0.5 flex items-center gap-1.5 text-meta text-fg-muted">
@@ -262,7 +263,7 @@ function Bubble({ m, open, onToggle, onAnswer, onOpenTab, onRetry }: {
       )}
       {!!m.meta.files?.length && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1 text-meta text-fg-muted">
-          <FileText className="h-3.5 w-3.5" />{m.meta.files.slice(0, 4).join(", ")}{m.meta.files.length > 4 ? ` 외 ${m.meta.files.length - 4}개` : ""}
+          <IconReport className="h-3.5 w-3.5" />{m.meta.files.slice(0, 4).join(", ")}{m.meta.files.length > 4 ? ` 외 ${m.meta.files.length - 4}개` : ""}
         </div>
       )}
       <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -282,7 +283,7 @@ function Act({ onClick, children }: { onClick: () => void; children: React.React
   return (
     <button type="button" onClick={onClick}
       className="inline-flex items-center gap-0.5 rounded-md border border-line px-2 py-0.5 text-xs text-fg hover:border-accent-line/50 hover:text-fg-strong">
-      {children}<ArrowRight className="h-3 w-3" />
+      {children}<IconNext className="h-3 w-3" />
     </button>
   );
 }

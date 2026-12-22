@@ -4,7 +4,8 @@
 // 아이디어방(IDEA)이면 개요서 + [정식 과제 발의] 패널, 정식 과제면 트랙 변경 · 모범 과제 등록 (팀장)
 // 3.1.0: 모든 탭 맨 위에 과제 GPS 바 + 「과제 계획」 탭 (합의형 맞춤 계획). 계획이 없는 과제는 트랙 스테퍼 · 개요서 그대로
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Check, CheckCircle2, ChevronDown, Info, MoreHorizontal, Pencil, RefreshCw, UserCheck, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, X } from "lucide-react";
+import { IconApprove, IconEdit, IconInfo, IconMore, IconOwner, IconRefresh } from "../components/icons/AxIcons";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileBottomSheet, { MemoSheet } from "../components/MobileBottomSheet";
 import { api, dday, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type MMItem, type PlanResponse, type Project, type ProjectPm, type TrackInfo } from "../api/client";
@@ -240,7 +241,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
                     {can("run_commands") && (
                       <button className="ml-1.5 inline-flex align-middle text-fg-muted active:text-fg-strong"
                         aria-label="과제 이름 고치기" onClick={() => setEditName(name)}>
-                        <Pencil className="h-3.5 w-3.5" />
+                        <IconEdit className="h-3.5 w-3.5" />
                       </button>
                     )}
                   </h1>
@@ -263,7 +264,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
                 aria-label="과제 정보 및 추가 도구"
                 className="touch-icon inline-flex shrink-0 items-center justify-center rounded-xl border border-line bg-overlay/[0.04] text-fg-secondary press"
               >
-                <MoreHorizontal className="h-4 w-4" />
+                <IconMore className="h-4 w-4" />
               </button>
             </div>
 
@@ -315,7 +316,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             {editName === null ? (
               <h1 className="page-t inline-flex items-baseline gap-2">{name}
                 {can("run_commands") && <button className="self-center text-fg-subtle opacity-0 transition-opacity duration-hover hover:text-fg focus-visible:opacity-100 group-hover:opacity-100" aria-label="과제 이름 고치기" title="과제 이름 고치기"
-                  onClick={() => setEditName(name)}><Pencil className="h-4 w-4" /></button>}</h1>
+                  onClick={() => setEditName(name)}><IconEdit className="h-4 w-4" /></button>}</h1>
             ) : (
               <span className="flex items-center gap-1.5">
                 <input autoFocus className="input h-10 w-[22rem] max-w-full text-lg" maxLength={80} value={editName} aria-label="과제 이름"
@@ -332,7 +333,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
           {/* 머리 3줄: 라벨 t5 fg-muted · 값 t4-sub fg */}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-t4-sub text-fg">
             <span className="inline-flex items-center gap-1.5">
-              <UserCheck className="h-4 w-4 text-fg-subtle" aria-hidden />
+              <IconOwner className="h-4 w-4 text-fg-subtle" aria-hidden />
               <span className="text-t5 text-fg-muted">PM</span>
               {can("approve_gates") || can("edit_project_plans") ? (
                 <span className="inline-block w-36">
@@ -351,7 +352,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             {project?.updated_at && <span className="inline-flex items-center gap-1.5"><span className="text-t5 text-fg-muted">갱신</span>{fmtAgo(project.updated_at)}</span>}
             {project?.release && <span className="inline-flex h-6 w-6 items-center justify-center rounded text-fg-subtle hover:text-fg" tabIndex={0} role="img"
               title={`생성 당시 Platform v${project.release.platform_version} · AX Engine v${project.release.engine_version}${project.release.build ? ` · ${project.release.build}` : ""}`}
-              aria-label={`생성 당시 Platform v${project.release.platform_version} · AX Engine v${project.release.engine_version}`}><Info className="h-4 w-4" aria-hidden /></span>}
+              aria-label={`생성 당시 Platform v${project.release.platform_version} · AX Engine v${project.release.engine_version}`}><IconInfo className="h-4 w-4" aria-hidden /></span>}
             {project?.main_channel_id && project.thread_ts && (
               <a className="text-sm text-fg-muted underline-offset-2 hover:text-fg hover:underline" target="_blank" rel="noreferrer"
                 href={`https://app.slack.com/archives/${encodeURIComponent(project.main_channel_id)}/p${project.thread_ts.replace(".", "")}`}>Slack 스레드</a>
@@ -410,7 +411,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             {can("run_commands") && (
               <button className="btn-ghost" disabled={!!busy}
                 onClick={() => { setJob({ title: "AI가 개요서를 다시 만드는 중", since: Date.now() }); act(() => api.regenerateBrief(projectId), "개요서를 다시 만들기 시작했습니다."); }}>
-                <RefreshCw className="h-4 w-4" />개요서 다시 만들기
+                <IconRefresh className="h-4 w-4" />개요서 다시 만들기
               </button>
             )}
             {can("approve_gates") && (
@@ -500,8 +501,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             {gateKind === "escalation" ? "기술 검토 2회 보완 필요 · 팀장 승인 필요" : "기술 검토 완료 · 결과 PPT 생성 팀장 승인 대기"}
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <button className="btn-ghost justify-center" disabled={gateBusy} onClick={() => setReviseOpen(true)}><Pencil className="h-4 w-4" />보완 요청</button>
-            <button className="btn-primary justify-center" disabled={gateBusy} onClick={approveNow}><CheckCircle2 className="h-4 w-4" />승인 확정</button>
+            <button className="btn-ghost justify-center" disabled={gateBusy} onClick={() => setReviseOpen(true)}><IconEdit className="h-4 w-4" />보완 요청</button>
+            <button className="btn-primary justify-center" disabled={gateBusy} onClick={approveNow}><IconApprove className="h-4 w-4" />승인 확정</button>
           </div>
         </div>
       )}

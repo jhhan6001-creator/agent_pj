@@ -3,7 +3,8 @@
 //  - 우측 스와이프 = onRight (Teal 그라데이션: 즉시 승인 · 해소/완료) · 좌측 스와이프 = onLeft (Amber 그라데이션: 보완 요청 · 연기)
 //  - 되돌리기 어려운 액션은 useUndo().schedule() 로 5초 [실행 취소] 플로팅 토스트 뒤에 서버에 확정
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, Clock, MoreHorizontal } from "lucide-react";
+import { Check } from "lucide-react";
+import { IconDue, IconMore } from "./icons/AxIcons";
 
 export const SWIPE_THRESHOLD = 72;
 const LOCK_PX = 8;
@@ -104,7 +105,7 @@ export default function SwipeableRow({ children, onRight, onLeft, className = ""
         <div className={`absolute inset-y-0 right-0 flex items-center justify-end gap-1.5 overflow-hidden px-3.5 text-xs font-bold ${TONE[onLeft.tone ?? "warn"]}`}
           style={{ width: Math.max(-x, 0), opacity: pastL ? 1 : 0.78 }} aria-hidden>
           <span className="whitespace-nowrap">{onLeft.label}</span>
-          <Clock className={`h-4 w-4 shrink-0 transition-transform duration-hover ${pastL ? "scale-125" : "scale-95"}`} />
+          <IconDue className={`h-4 w-4 shrink-0 transition-transform duration-hover ${pastL ? "scale-125" : "scale-95"}`} />
         </div>
       )}
       <div className={`relative ${anim ? "transition-transform duration-tab ease-drawer" : ""}`}
@@ -116,7 +117,7 @@ export default function SwipeableRow({ children, onRight, onLeft, className = ""
             <div className="min-w-0 flex-1">{children}</div>
             <button type="button" className="touch-icon shrink-0 self-center rounded-lg text-fg-subtle active:bg-surface-press"
               aria-label="동작 더 보기" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
-              <MoreHorizontal className="h-4 w-4" aria-hidden />
+              <IconMore className="h-4 w-4" aria-hidden />
             </button>
           </div>
         ) : children}

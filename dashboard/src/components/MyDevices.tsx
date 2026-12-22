@@ -4,7 +4,8 @@
 //  - 팀 엔진 수동 실행: 본인이 직접 누를 때만 30분 동안 팀 비용으로 돈다. 팀원별 하루 횟수 한도.
 //  - 본인 기기끼리만: 다른 사람의 기기 · 계정으로는 보내지 않는다(서버가 판정).
 import { useCallback, useEffect, useState } from "react";
-import { Laptop, Loader2, Users } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { IconDevice, IconTeam } from "./icons/AxIcons";
 import { api, AUTO_ROUTE, fmtAgo, type ConnectQueue, type ConnectStatus } from "../api/client";
 
 type Device = ConnectStatus["devices"][number];
@@ -66,7 +67,7 @@ export function MyDevicesPanel({ data, mobile, busy, change, toast }: {
           return (
             <li key={d.id} className={`rounded-lg border px-3 py-2.5 text-sm ${takes ? "border-accent-line/60" : "border-line"}`}>
               <div className="flex items-center gap-2">
-                <Laptop className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden />
+                <IconDevice className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden />
                 <span className="min-w-0 flex-1 truncate font-semibold text-fg-strong" title={d.hostname}>{d.hostname}</span>
                 <span className={`text-xs ${d.online ? "text-ok" : "text-fg-muted"}`}>{d.online ? "켜짐" : "꺼짐"}</span>
               </div>
@@ -90,7 +91,7 @@ export function MyDevicesPanel({ data, mobile, busy, change, toast }: {
           {w.team_ok && <button className="btn-ghost touch" disabled={!!acting || !team || (!teamOn && team.left <= 0)}
             onClick={() => window.confirm(`이 요청과 앞으로 30분 동안의 내 에이전트 작업을 팀 엔진(팀 비용)으로 실행할까요? 오늘 ${team?.left ?? 0}회 남았습니다.`)
               && act("team:" + w.id, () => api.teamEngine(w.id), "팀 엔진으로 실행합니다.")}>
-            {acting === "team:" + w.id ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Users className="h-4 w-4" aria-hidden />}팀 엔진으로 실행</button>}
+            {acting === "team:" + w.id ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <IconTeam className="h-4 w-4" aria-hidden />}팀 엔진으로 실행</button>}
           <button className="btn-ghost touch" disabled={!!acting} onClick={() => act("cancel:" + w.id, () => api.cancelQueued(w.id), "요청을 취소했습니다.")}>취소</button>
         </div>)}
         {teamOn && <div className="flex flex-wrap items-center gap-2 text-sm">

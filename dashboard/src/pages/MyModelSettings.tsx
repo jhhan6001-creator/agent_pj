@@ -2,9 +2,11 @@
 //  PersonalKeys : 개인 API 키(OpenAI/Gemini/OpenRouter — v0.92 부터 Anthropic 제외). 암호화 저장, 끝 4자리만 표시, [연결 테스트]
 //  McpConnect   : 내 AI 앱(Codex · Claude Code · Antigravity …)에서 이지템 AX 를 쓰는 연결. 앱 고르기 → 연결 만들기 → 붙여 넣기 3단계
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Check, ChevronDown, ClipboardCopy, Trash2 } from "lucide-react";
+import { ChevronDown, Trash2 } from "lucide-react";
+import { IconCopy } from "../components/icons/AxIcons";
 import { api, fmtAgo, type Credential, type MyLLM, type MyMCP, type Snippet } from "../api/client";
-import { copyText } from "../components/ExternalWorkBar";
+import ActionButton from "../components/ActionButton";
+import { copyText } from "../lib/clipboard";
 import { ProviderMark } from "../components/ProviderMark";
 import { StatusMark } from "../components/Glyphs";
 
@@ -127,15 +129,12 @@ export function PersonalKeys({ toast }: { toast: Toast }) {
 }
 
 function CopyBlock({ s, toast }: { s: Snippet; toast: Toast }) {
-  const [done, setDone] = useState(false);
   return (
     <div className="border border-line">
       <div className="flex items-center gap-2 border-b border-line bg-surface px-3 py-2">
         <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">{s.where}</span>
-        <button className="btn-primary shrink-0 px-3 py-1 text-sm"
-          onClick={async () => { if (await copyText(s.snippet)) { setDone(true); toast(`${s.label} 설정을 복사했습니다.`, "ok"); window.setTimeout(() => setDone(false), 1500); } }}>
-          {done ? <Check className="h-4 w-4" /> : <ClipboardCopy className="h-4 w-4" />}{done ? "복사됨" : "복사"}
-        </button>
+        <ActionButton className="btn-primary shrink-0 px-3 py-1 text-sm" done="복사됨" icon={<IconCopy className="h-4 w-4" />}
+          onAction={async () => { const ok = await copyText(s.snippet); if (!ok) toast(`${s.label} 설정을 복사하지 못했습니다. 아래 글을 직접 선택해 복사하세요.`, "err"); return ok; }}>복사</ActionButton>
       </div>
       <pre className="mono overflow-x-auto whitespace-pre bg-canvas px-3 py-2 text-xs text-fg-secondary">{s.snippet}</pre>
     </div>

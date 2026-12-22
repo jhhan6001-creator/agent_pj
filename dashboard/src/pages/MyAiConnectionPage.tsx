@@ -1,9 +1,11 @@
 import { EmptyAiDisconnected, EmptyOffline } from "../components/EmptyArt";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, Check, ChevronDown, ChevronUp, ClipboardCopy, GripVertical, Cpu, Download, ExternalLink, Loader2, Lock, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, GripVertical, Loader2 } from "lucide-react";
+import { IconCopy, IconDevice, IconDownload, IconLock, IconOpen, IconRefresh, IconRisk } from "../components/icons/AxIcons";
 import { OpticalDial } from "../components/fx";
 import { api, fmtAgo, type AiAuthSession, type AiConnection, type ConnectStatus, type CliProfile, type HostedEngine, type MyWorker } from "../api/client";
-import { copyText } from "../components/ExternalWorkBar";
+import ActionButton from "../components/ActionButton";
+import { copyText } from "../lib/clipboard";
 import { PageTabs, pageTabPanelProps } from "../components/PageTabs";
 import { SubNav } from "../components/SubNav";
 import { PageHeader, SectionHead } from "../components/ui";
@@ -30,14 +32,11 @@ export function useMyWorker(poll = 15000) {
 }
 
 function CopyLine({ text, label, toast, big = false }: { text: string; label: string; toast: Toast; big?: boolean }) {
-  const [done, setDone] = useState(false);
   return (
     <div className="flex items-center gap-2 rounded-lg bg-surface-sunken px-3 py-2">
       <code className={`mono min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-fg-strong ${big ? "text-[20px] font-semibold leading-8" : ""}`}>{text}</code>
-      <button className="btn-ghost touch shrink-0 px-2 py-1 text-xs"
-        onClick={async () => { if (await copyText(text)) { setDone(true); toast(`${label} 복사했습니다.`, "ok"); window.setTimeout(() => setDone(false), 1500); } }}>
-        {done ? <Check className="h-3.5 w-3.5" /> : <ClipboardCopy className="h-3.5 w-3.5" />}복사
-      </button>
+      <ActionButton className="btn-ghost touch shrink-0 px-2 py-1 text-xs" done="복사함" icon={<IconCopy className="h-3.5 w-3.5" />}
+        onAction={async () => { const ok = await copyText(text); if (!ok) toast(`${label} 복사하지 못했습니다. 직접 선택해 복사하세요.`, "err"); return ok; }}>복사</ActionButton>
     </div>
   );
 }
@@ -123,7 +122,7 @@ function HostedSteps({ h, toast }: { h: HostedLogin; toast: Toast }) {
             : <div className="text-xs text-fg-muted">코드가 화면에 바로 나오지 않으면 인증 페이지 안내를 따라 주세요.</div>}
           <div className="flex items-center text-sm text-fg-strong"><Num n={2} />OpenAI 페이지에서 로그인하고 코드를 붙여 넣으세요</div>
           <a className="btn-primary touch inline-flex" href={sess.verification_url} target="_blank" rel="noopener noreferrer">
-            <ExternalLink className="h-4 w-4" />OpenAI 로그인 페이지 열기</a>
+            <IconOpen className="h-4 w-4" />OpenAI 로그인 페이지 열기</a>
           <div className="flex items-center text-sm text-fg-secondary"><Num n={3} />
             <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />{sess.status === "verifying" ? "로그인 확인 중…" : "승인되면 자동으로 연결 완료됩니다"}</div>
         </>
@@ -131,7 +130,7 @@ function HostedSteps({ h, toast }: { h: HostedLogin; toast: Toast }) {
         <>
           <div className="flex items-center text-sm text-fg-strong"><Num n={1} />Google 계정으로 로그인하고 승인하세요</div>
           {sess.verification_url
-            ? <a className="btn-primary touch inline-flex" href={sess.verification_url} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" />Google 로그인 열기</a>
+            ? <a className="btn-primary touch inline-flex" href={sess.verification_url} target="_blank" rel="noopener noreferrer"><IconOpen className="h-4 w-4" />Google 로그인 열기</a>
             : <div className="flex items-center gap-2 text-sm text-fg-muted"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />로그인 주소를 준비하는 중…</div>}
           <div className="flex items-center text-sm text-fg-strong"><Num n={2} />화면에 나온 인증 코드를 붙여 넣으세요</div>
           <input className="input mono" autoComplete="off" inputMode="text" value={h.code} onChange={(e) => h.setCode(e.target.value)}
@@ -185,7 +184,7 @@ function EngineCard({ p, toast, onChanged }: { p: CliProfile; toast: Toast; onCh
           {p.status === "expired" && <div className="text-xs text-warn">구독 로그인이 만료되었습니다. 다시 연결해 주세요.</div>}
           {p.last_error && <div className="text-xs text-fg-muted" title={p.last_error}>최근 오류: {p.last_error.slice(0, 120)}</div>}
           <button className="btn-primary touch" disabled={p.allowed === false || !p.installed || !!h.busy} onClick={h.start}>
-            {h.busy === "start" ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <ExternalLink className="h-4 w-4" />}브라우저로 연결
+            {h.busy === "start" ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <IconOpen className="h-4 w-4" />}브라우저로 연결
           </button>
           {!p.installed && <div className="text-xs text-fg-muted">서버 PC 에 {engine} CLI 가 아직 없습니다. 관리자에게 설치를 요청하세요.</div>}
         </div>
@@ -231,7 +230,7 @@ export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
     <div className="min-h-app">
       <PageHeader padded title="내 AI 연결"
         desc="개인 AI 구독(ChatGPT · Claude · Gemini)을 내 PC로 연결합니다. 회사 메일 · 서명 · 주소록은 「내 설정」에서 미리 연결합니다."
-        right={<button className="btn-ghost" onClick={() => setRevision(v => v + 1)}><RefreshCw className="h-4 w-4" />새로고침</button>} />
+        right={<button className="btn-ghost" onClick={() => setRevision(v => v + 1)}><IconRefresh className="h-4 w-4" />새로고침</button>} />
       {/* 4.15.0 10.8: 한 줄 페이지 탭. 탭 설명은 각 탭 내용의 첫 줄로 */}
       <PageTabs label="내 AI 연결 메뉴" idBase="ai" value={tab} onChange={setTab} className="px-6 max-md:px-3"
         items={TABS.map(([id, title]) => ({ id, label: title }))} />
@@ -278,7 +277,7 @@ function AdvancedSettings({ toast, revision }: { toast: Toast; revision: number 
       {tab === "hosted" && <>
       {expired.length > 0 && (
         <div className="mb-3 flex items-start gap-2 rounded-lg bg-warn-tint px-4 py-3 text-sm text-warn">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn-icon" />
+          <IconRisk className="mt-0.5 h-4 w-4 shrink-0 text-warn-icon" />
           <span className="min-w-0 flex-1">구독 로그인이 만료되었습니다. 일부 요청은 백업 키로 처리될 수 있습니다. ({expired.map((p) => ENGINE_SHORT[p.engine]).join(" · ")})</span>
           <button type="button" className="btn-ghost h-8 shrink-0 px-3 text-sm" onClick={() => document.getElementById("hosted-engines")?.scrollIntoView({ block: "start" })}>다시 연결</button>
         </div>
@@ -337,7 +336,7 @@ function LegacyWorkerPanel({ toast }: { toast: Toast }) {
   return (
     <details className="border-b border-line" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
       <summary className="flex cursor-pointer items-center gap-2 px-6 py-3 text-sm text-fg-secondary">
-        <Cpu className="h-4 w-4 text-fg-muted" />고급 · 로컬 폴더 브릿지용 PC 워커 (선택)
+        <IconDevice className="h-4 w-4 text-fg-muted" />고급 · 로컬 폴더 브릿지용 PC 워커 (선택)
         <span className="ml-auto text-xs text-fg-muted">대부분의 팀원은 필요 없습니다</span>
       </summary>
       {open && (
@@ -357,7 +356,7 @@ function LegacyWorkerPanel({ toast }: { toast: Toast }) {
               </ul>
             </li>
             <li>워커 파일을 내려받아 압축을 풉니다.
-              <a className="btn-ghost ml-2 inline-flex py-1 text-xs" href="/api/me/worker/download"><Download className="h-3.5 w-3.5" />eztem-worker.zip</a></li>
+              <a className="btn-ghost ml-2 inline-flex py-1 text-xs" href="/api/me/worker/download"><IconDownload className="h-3.5 w-3.5" />eztem-worker.zip</a></li>
             <li>그 폴더에서 PowerShell 을 열고 <span className="mono text-fg-strong">python -m pip install websockets</span> 를 한 번 실행합니다.</li>
             <li>아래에서 연결 토큰을 발급하고, 나온 1줄 명령을 PowerShell 에 붙여 넣습니다.</li>
           </ol>
@@ -535,7 +534,7 @@ function PairSteps({ data, toast, onChanged }: { data: ConnectStatus; toast: Toa
       <li className="space-y-2">
         <div className="font-semibold text-fg-strong">1. 이 PC에 RD-AX Connect 설치 <span className="font-normal text-fg-muted">(한 번만)</span></div>
         <div className="flex flex-wrap items-center gap-3">
-          <a className="btn-ghost touch" href={data.setup ? "/api/me/connect/setup" : "/api/me/connect/download"}><Download className="h-4 w-4" />{data.setup ? "Windows 설치 파일" : "Windows 설치 ZIP"}</a>
+          <a className="btn-ghost touch" href={data.setup ? "/api/me/connect/setup" : "/api/me/connect/download"}><IconDownload className="h-4 w-4" />{data.setup ? "Windows 설치 파일" : "Windows 설치 ZIP"}</a>
           <span className="text-xs text-fg-muted">{data.setup ? "내려받은 파일을 실행하세요." : "압축을 풀고 Install.cmd를 실행하세요."} 이미 설치했다면 2번으로.</span>
         </div>
         {data.server !== "https://mcp.ziaco.dev" && <details className="max-w-lg text-xs text-fg-muted">
@@ -819,7 +818,7 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
   if (!pc) body = <p className="text-sm text-fg-muted">불러오는 중…</p>;
   else if (needsGeminiSetup) body = <p className="text-sm text-warn">서버에서 Gemini 개인 구독 연결을 아직 활성화하지 않았습니다. 운영 설정이 적용되면 연결할 수 있습니다.</p>;
   else if (!allowed) body = <p className="text-sm text-warn">관리자가 {b.label} 개인 구독 사용을 제한했습니다. 관리자에게 요청하세요.</p>;
-  else if (!device) body = <p className="flex items-center gap-2 text-sm text-fg-muted"><Lock className="h-4 w-4" />① 내 PC 연결을 먼저 마치면 이 단계가 열립니다.</p>;
+  else if (!device) body = <p className="flex items-center gap-2 text-sm text-fg-muted"><IconLock className="h-4 w-4" />① 내 PC 연결을 먼저 마치면 이 단계가 열립니다.</p>;
   else if (installing) body = <div role="status" className="space-y-2 text-sm text-run">
     <p>{job.state === "pending"
       ? <>{device.hostname} 화면에 설치 확인 창이 뜹니다(최대 15초). <b>[{job.batch?.length ? "모두 설치" : "설치"}]</b>를 한 번 누르세요.</>
@@ -890,12 +889,12 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
     {provider === "agy" && !missing && <button className="btn-ghost touch" disabled={!!busy || !canRecheck}
       onClick={() => act("login", () => api.connectAccount(device.id, "agy", "login", true))}>다른 기기에서 Google 로그인 · 코드 입력</button>}
     {!missing && installAllowed && (job?.state === "failed" || (latest?.device === device.id && latest.method === "update_required")) && <button className="btn-ghost touch" disabled={!!busy || mobile || !canRecheck} onClick={install}>
-      <Download className="h-4 w-4" />{b.cli} 다시 설치</button>}
+      <IconDownload className="h-4 w-4" />{b.cli} 다시 설치</button>}
     {missing && <Disclosure key={installAllowed ? "auto" : "manual"} defaultOpen={!installAllowed} className="text-sm text-fg-muted" summary="버튼이 안 될 때 직접 설치하기">
       <div className="space-y-2 pt-2">
         <p>PC의 시작 메뉴에서 PowerShell을 열고 아래 한 줄을 붙여 넣으세요. 끝나면 ‘설치 다시 확인’을 누르세요.</p>
         <CopyLine text={INSTALL_COMMAND[provider]} label="설치 명령을" toast={toast} />
-        <button className="btn-ghost touch" disabled={!!busy || mobile || !canRecheck} onClick={refreshAcct}><RefreshCw className="h-4 w-4" />설치 다시 확인</button>
+        <button className="btn-ghost touch" disabled={!!busy || mobile || !canRecheck} onClick={refreshAcct}><IconRefresh className="h-4 w-4" />설치 다시 확인</button>
       </div>
     </Disclosure>}
     {!canRecheck && !job && <p className="text-xs text-fg-muted">{["pending", "running"].includes(device.job?.state || "")
@@ -906,7 +905,7 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
   return (
     <CardShell provider={b.mark} title={b.title} sub={b.sub} pill={pill}
       foot={pc && allowed && device && loggedIn && !loginWaiting ? <>
-        <button className="btn-ghost touch text-sm" disabled={!!busy || !canRecheck} onClick={refreshAcct}>{busy === "status" ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <RefreshCw className="h-4 w-4" />}모델 및 계정 새로고침</button>
+        <button className="btn-ghost touch text-sm" disabled={!!busy || !canRecheck} onClick={refreshAcct}>{busy === "status" ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <IconRefresh className="h-4 w-4" />}모델 및 계정 새로고침</button>
         {on && !mobile && <button className="btn-danger touch ml-auto text-sm" disabled={!!busy} onClick={stopUse}>연결 해제</button>}
       </> : undefined}>
       {latest?.device === device?.id && latest?.method === "update_required" && <p className="text-sm text-warn">Antigravity CLI 1.5.22 이상으로 업데이트하세요.</p>}
@@ -944,7 +943,7 @@ function LoginSteps({ provider, device, job, toast, reload, onCancel }: {
           <CopyLine text={job.user_code!} label="1회용 코드를" toast={toast} big />
           <div className="flex items-center text-sm text-fg-strong"><Num n={2} />OpenAI 페이지에서 ChatGPT 계정으로 로그인하고 코드를 입력하세요</div>
           <a className="btn-primary touch inline-flex" href={job.login_url} target="_blank" rel="noopener noreferrer">
-            <ExternalLink className="h-4 w-4" />OpenAI 로그인 페이지 열기</a>
+            <IconOpen className="h-4 w-4" />OpenAI 로그인 페이지 열기</a>
           <div className="flex items-center text-sm text-fg-secondary"><Num n={3} /><Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />승인되면 응답 확인까지 자동으로 이어집니다</div>
         </>
       ) : job.code_sent ? (
@@ -953,7 +952,7 @@ function LoginSteps({ provider, device, job, toast, reload, onCancel }: {
         <>
           <div className="flex items-center text-sm text-fg-strong"><Num n={1} />{BRAND[provider].plan} 로그인 페이지에서 내 계정으로 로그인하세요</div>
           <a className="btn-primary touch inline-flex" href={job.login_url} target="_blank" rel="noopener noreferrer">
-            <ExternalLink className="h-4 w-4" />{BRAND[provider].plan} 로그인 페이지 열기</a>
+            <IconOpen className="h-4 w-4" />{BRAND[provider].plan} 로그인 페이지 열기</a>
           <div className="flex items-center text-sm text-fg-strong"><Num n={2} />[Authorize] 후 화면에 나온 코드를 복사해 붙여 넣으세요</div>
           <input className="input mono" autoComplete="off" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)}
             placeholder="공식 로그인 페이지에 표시된 인증 코드" onKeyDown={(e) => { if (e.key === "Enter") submit(); }} aria-label={BRAND[provider].label + " 인증 코드"} />
@@ -1116,6 +1115,6 @@ function SetupAll({pc, order, toast, refresh}: {
     </div>
     {phase ? <button className="btn-ghost touch" onClick={() => { seq.current++; setPhase(""); void refresh(); }}>다음 단계 중단</button>
       : <button className="btn-primary touch px-5 py-2.5 text-base" disabled={!!device.job && ["pending","running"].includes(device.job.state)} onClick={setup}>
-        {missing.length ? <Download className="h-4 w-4" /> : null}{missing.length ? "한 번에 설치하고 연결" : "차례로 연결"}</button>}
+        {missing.length ? <IconDownload className="h-4 w-4" /> : null}{missing.length ? "한 번에 설치하고 연결" : "차례로 연결"}</button>}
   </div>;
 }

@@ -300,6 +300,7 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 1, 1); /* 4.29.0 나갈 때만: 머뭇거리지 않고 빠져나간다(들어올 때는 --ease-out) */
   --dur-fast: 150ms;
   --dur-press: 160ms;
   --dur-hover: 150ms;
@@ -332,6 +333,9 @@
   --dur-wave: 1.35s;         /* 4.18.0 연산 중 오실로스코프 위상 흐름 */
   --dur-rotor: 4.8s;         /* 4.18.0 연산 중 조리개 베젤 저속 회전 */
   --ease-shutter: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-move: 280ms;         /* 4.29.0 자리 바꿈(거르기 · 정렬 · 단계 넘김): 눈이 따라갈 수 있는 가장 짧은 시간 */
+  --dur-ack: 200ms;          /* 4.29.0 단추의 답: 체크가 그려지는 시간 */
+  --delay-ack: 60ms;         /* 4.29.0 앞 글자가 빠진 다음 체크를 그린다 */
   --dur-instant: 0s;
   --move-menu: 4px;
   --move-panel: 16px;

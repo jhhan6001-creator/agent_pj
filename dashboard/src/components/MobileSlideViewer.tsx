@@ -5,7 +5,8 @@
 //  - 하단 고정 [이 슬라이드 보완 메모] → 슬라이드 번호가 붙은 메모를 Slack 과제 스레드 + Blackboard 에 등록
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
-import { Maximize2, MessageSquarePlus, X } from "lucide-react";
+import { Maximize2, X } from "lucide-react";
+import { IconComment } from "./icons/AxIcons";
 import { api, type Slide } from "../api/client";
 import { MemoSheet } from "./MobileBottomSheet";
 
@@ -108,7 +109,7 @@ export default function MobileSlideViewer({ projectId, slides, toast, canMemo = 
       {canMemo && (
         <div className={full ? "pb-safe px-3 pt-2" : "mt-3"}>
           <button className="btn-ghost w-full justify-center" onClick={() => setMemo(true)}>
-            <MessageSquarePlus className="h-4 w-4" />이 슬라이드 보완 메모 <span className="mono text-fg-muted">#{cur.slide_no}</span>
+            <IconComment className="h-4 w-4" />이 슬라이드 보완 메모 <span className="mono text-fg-muted">#{cur.slide_no}</span>
           </button>
         </div>
       )}

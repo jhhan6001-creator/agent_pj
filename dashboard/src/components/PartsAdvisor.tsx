@@ -3,7 +3,7 @@
 //  · 제외 · 자료 필요 사유를 수치와 함께 보인다. 승인 상태와 조달 정보(확인 시각)를 나눠 보인다.
 //  · 검토자가 채택하기 전까지 승인 BOM 은 바뀌지 않는다.
 import { useEffect, useState, type FormEvent } from "react";
-import { Calculator, Upload } from "lucide-react";
+import { IconCircuit, IconUpload } from "./icons/AxIcons";
 import { api, fmtAgo, type PartLibrarySummary, type PartPick, type PartRecommendation, type PartRole } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 
@@ -80,7 +80,7 @@ export default function PartsAdvisor({ projectId, toast }: { projectId: string; 
         품번은 이 표에서만 고르고, 채택 전까지 승인 BOM 은 바뀌지 않습니다.
       </p>
       {(can("manage_rules") || can("approve_gates")) && <label className="btn-ghost inline-flex cursor-pointer">
-        <Upload className="h-4 w-4" aria-hidden />팀 부품표 CSV 교체
+        <IconUpload className="h-4 w-4" aria-hidden />팀 부품표 CSV 교체
         <input type="file" accept=".csv" className="sr-only" onChange={async (e) => {
           const f = e.target.files?.[0]; if (!f) return;
           try { const r = await api.uploadPartLibrary(f); setLib(r); toast(`부품표 ${r.count}행을 올렸습니다${r.skipped?.length ? `(건너뜀 ${r.skipped.length}행)` : ""}.`, "ok"); }
@@ -101,7 +101,7 @@ export default function PartsAdvisor({ projectId, toast }: { projectId: string; 
           <label className="flex flex-col gap-1"><span className="text-fg-secondary">허용 풋프린트(쉼표)</span>
             <input className="input" value={footprints} onChange={(e) => setFootprints(e.target.value)} /></label>
         </div>
-        <button type="submit" className="btn-primary press" disabled={busy}><Calculator className="h-4 w-4" aria-hidden />회로안과 부품 후보 만들기</button>
+        <button type="submit" className="btn-primary press" disabled={busy}><IconCircuit className="h-4 w-4" aria-hidden />회로안과 부품 후보 만들기</button>
       </form>
       {err && <p role="alert" className="rounded-lg bg-danger-tint px-3 py-2 text-danger">{err}</p>}
       {res && <div className="space-y-3">

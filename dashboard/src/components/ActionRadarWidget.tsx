@@ -2,7 +2,8 @@
 // 상단: 필요 미팅 카드 (AI 감지 안건 + 참석 직군 태그 + 핵심 쟁점 3줄)
 // 하단: 작은 마일스톤 체크리스트 (D-day 배지, 직군 컬러 태그, 완료율 프로그레스 바)
 import { useEffect, useState } from "react";
-import { CalendarClock, Check, Plus, Radar, X } from "lucide-react";
+import { Check, Plus, X } from "lucide-react";
+import { IconDue, IconMeeting } from "./icons/AxIcons";
 import { api, dday, type Milestones, type MMItem, type Project } from "../api/client";
 import { Card, Empty } from "./ui";
 import { DisciplineBadge } from "./TeamPulseWidget";
@@ -37,7 +38,7 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
   const manage = data?.can_manage;
 
   return (
-    <Card title="필요 미팅 & 작은 마일스톤" icon={<Radar className="h-4 w-4 text-danger" />}
+    <Card title="필요 미팅 & 작은 마일스톤" icon={<IconMeeting className="h-4 w-4 text-danger" />}
       right={
         <div className="flex items-center gap-1 text-xs font-normal">
           {(["all", "project"] as const).map((s) => (
@@ -137,7 +138,7 @@ function MilestoneRow({ m, name, manage, onDone }: { m: MMItem; name: string; ma
       <DisciplineBadge d={m.owner_discipline} />
       <span className="hidden text-xs text-fg-muted md:inline">{name}</span>
       {m.source !== "manual" && <span className="text-xs text-fg-muted">{SOURCE[m.source]}</span>}
-      {d ? <span className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-semibold ${tone}`}><CalendarClock className="h-3 w-3" />{d.label}</span>
+      {d ? <span className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-semibold ${tone}`}><IconDue className="h-3 w-3" />{d.label}</span>
         : <span className="text-xs text-fg-muted">마감 없음</span>}
     </li>
   );

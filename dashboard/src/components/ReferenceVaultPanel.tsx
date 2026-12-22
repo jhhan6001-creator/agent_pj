@@ -2,7 +2,8 @@
 // 4개 범주 카드(IAR 기준 ZIP · 회로 모음 · 실험 템플릿 · PPT 템플릿) · 업로드 · 공개 범위(팀원 읽기 전용) · 철회
 // 업로드 파일은 로컬에서만 구조를 추출하며 외부 AI 로 보내지 않는다. 초기 상태는 비어 있다.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, Eye, EyeOff, Lock, RefreshCw, Trash2, Upload } from "lucide-react";
+import { Eye, EyeOff, Trash2 } from "lucide-react";
+import { IconDownload, IconLock, IconRefresh, IconUpload } from "./icons/AxIcons";
 import { api, fmtTime, type VaultCategory, type VaultItem } from "../api/client";
 import { Card, Empty } from "./ui";
 
@@ -41,10 +42,10 @@ export default function ReferenceVaultPanel({ toast }: { toast: (t: string, tone
 
   return (
     <div className="space-y-4">
-      <Card title={<span className="flex items-center gap-2">사내 기준 자료실 <span className="chip" data-tone="lead"><Lock className="h-3.5 w-3.5" aria-hidden />팀장 전용</span></span>}
-        right={<button className="btn-ghost" onClick={load} disabled={busy}><RefreshCw className="h-4 w-4" /></button>}>
+      <Card title={<span className="flex items-center gap-2">사내 기준 자료실 <span className="chip" data-tone="lead"><IconLock className="h-3.5 w-3.5" aria-hidden />팀장 전용</span></span>}
+        right={<button className="btn-ghost" onClick={load} disabled={busy}><IconRefresh className="h-4 w-4" /></button>}>
         <p className="mb-3 text-xs text-fg-muted">
-          <span className="mr-2 inline-flex items-center gap-1 rounded bg-warn-tint px-1.5 py-0.5 text-warn"><Lock className="h-3 w-3" aria-hidden />외부 AI 미전송</span>
+          <span className="mr-2 inline-flex items-center gap-1 rounded bg-warn-tint px-1.5 py-0.5 text-warn"><IconLock className="h-3 w-3" aria-hidden />외부 AI 미전송</span>
           업로드 자료는 로컬에서 구조만 추출해 색인한다. 팀원 화면 · 에이전트 프롬프트에는 노출되지 않는다.
         </p>
         {!cats ? <Empty>불러오는 중</Empty> : (
@@ -95,7 +96,7 @@ function CategoryCard({ cat, toast, reload, onOpen, onToggle, onRevoke }: {
         <input className="input flex-1 text-xs" placeholder="자료 제목 (비우면 파일명)" value={title}
           onChange={(e) => setTitle(e.target.value)} />
         <button className="btn-primary text-xs" disabled={uploading} onClick={() => pick()}>
-          <Upload className="h-3.5 w-3.5" /> {uploading ? "업로드 중" : "업로드"}
+          <IconUpload className="h-3.5 w-3.5" /> {uploading ? "업로드 중" : "업로드"}
         </button>
         <input ref={fileRef} type="file" hidden accept={cat.accepts.join(",")} onChange={(e) => onFile(e.target.files?.[0])} />
       </div>
@@ -113,10 +114,10 @@ function CategoryCard({ cat, toast, reload, onOpen, onToggle, onRevoke }: {
                 <span className="rounded bg-warn-led/15 px-1 text-warn">추출 {it.extraction_status}</span>}
               <span className="ml-auto flex items-center gap-1.5">
                 <button title="새 개정 업로드" className="text-fg-muted hover:text-fg-strong" onClick={() => pick(it.vault_id)}>
-                  <Upload className="h-3.5 w-3.5" />
+                  <IconUpload className="h-3.5 w-3.5" />
                 </button>
                 <a title="원본 다운로드" className="text-fg-muted hover:text-fg-strong" href={api.vaultDownloadUrl(it.vault_id)}>
-                  <Download className="h-3.5 w-3.5" />
+                  <IconDownload className="h-3.5 w-3.5" />
                 </a>
                 <button title={it.visibility === "lead_only" ? "팀원 읽기 전용으로 공개" : "팀장 전용으로 환원"}
                   className="text-fg-muted hover:text-fg-strong" onClick={() => onToggle(it)}>

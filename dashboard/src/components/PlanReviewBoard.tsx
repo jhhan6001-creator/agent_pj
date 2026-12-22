@@ -5,7 +5,8 @@
 //   확정 뒤에는 단계 진행 상태(대기 · 진행 · 막힘 · 완료)와 「단계 완료 · 다음 전환」으로 진행을 표시한다 (판본은 그대로).
 //   순서 바꾸기는 끌어 놓기 대신 ↑↓ 단추로 한다 (터치 · 키보드 · 화면 낭독기에서 같은 동작).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, AtSign, Check, CheckCheck, CornerDownRight, Lock, MessageSquare, Pencil, Plus, Send, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, AtSign, Check, CheckCheck, CornerDownRight, Plus, Send, Trash2, X } from "lucide-react";
+import { IconEdit, IconLock, IconMeeting } from "./icons/AxIcons";
 import { OpticalPrism } from "./fx";
 import {
   ApiError, api, DISCIPLINE_LABEL, fmtAgo, type CollabRequest, type PlanComment, type PlanResponse, type PlanStage, type PlanStageInput, type PlanStageStatus,
@@ -109,7 +110,7 @@ function Comments({ items, onAdd, onResolve, onReact, onSeen, canEdit, placehold
         } ${c.resolved ? "opacity-60" : ""}`}>
         <div className="flex items-start gap-2">
           {isReply ? <CornerDownRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden />
-            : <MessageSquare className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${isLeadMsg ? "text-lead/80" : "text-fg-subtle"}`} aria-hidden />}
+            : <IconMeeting className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${isLeadMsg ? "text-lead/80" : "text-fg-subtle"}`} aria-hidden />}
           <div className="min-w-0 flex-1 break-keep">
             <span className={`${isLeadMsg ? "font-semibold text-lead" : isAi ? "font-medium text-accent" : "font-medium text-fg-secondary"}`}>{isAi ? "AI" : who}</span>
             {isLeadMsg && <span className="ml-1.5 rounded border border-lead-line bg-lead-tint px-1.5 py-px text-meta text-lead">팀장</span>}
@@ -339,7 +340,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
           </dl>
           {canEdit && (
             <div className="flex flex-wrap items-center gap-1.5">
-              <button className="btn-ghost px-2" disabled={busy} onClick={() => setEditing(s.stage_id)} aria-label={`${s.seq}단계 고치기`}><Pencil className="h-4 w-4" />고치기</button>
+              <button className="btn-ghost px-2" disabled={busy} onClick={() => setEditing(s.stage_id)} aria-label={`${s.seq}단계 고치기`}><IconEdit className="h-4 w-4" />고치기</button>
               <button className="btn-ghost px-2" disabled={busy || i === 0} aria-label={`${s.seq}단계 위로`}
                 onClick={() => run(() => api.planMoveStage(projectId, s.stage_id, "up", base))}><ArrowUp className="h-4 w-4" /></button>
               <button className="btn-ghost px-2" disabled={busy || i === plan.stages.length - 1} aria-label={`${s.seq}단계 아래로`}
@@ -407,7 +408,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
             </dl>
           )}
           <div className="flex flex-wrap items-center gap-2">
-            {canEdit && editing !== "header" && <button className="btn-ghost" onClick={() => setEditing("header")}><Pencil className="h-4 w-4" />최종 산출물 · 완료 기준 고치기</button>}
+            {canEdit && editing !== "header" && <button className="btn-ghost" onClick={() => setEditing("header")}><IconEdit className="h-4 w-4" />최종 산출물 · 완료 기준 고치기</button>}
             {agreed && current && canEdit && (
               <button className="btn-ghost" disabled={busy}
                 onClick={() => run(() => api.planHandoff(projectId), `${current.seq}단계를 완료로 표시하고 다음 단계로 전환했습니다.`)}>
@@ -417,7 +418,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
               <button className="btn-primary ml-auto" disabled={busy || !plan.stages.length || !plan.final_deliverable.trim()}
                 title={!plan.final_deliverable.trim() ? "최종 산출물을 먼저 적어 주세요" : undefined}
                 onClick={() => { if (window.confirm(`이 계획을 v${plan.version}로 확정할까요? 단계 마감이 일정 · 달력에 올라가고 AI 에이전트가 이 계획을 기준으로 일합니다.`)) run(() => api.planLock(projectId, base), `계획 v${plan.version}를 확정했습니다.`); }}>
-                <Lock className="h-4 w-4" />프로세스 확정 (Lock v{plan.version})</button>
+                <IconLock className="h-4 w-4" />프로세스 확정 (Lock v{plan.version})</button>
             )}
           </div>
           {plan.origin === "preset" && !agreed && (

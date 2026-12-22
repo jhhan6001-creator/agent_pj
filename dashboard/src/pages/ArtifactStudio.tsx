@@ -4,9 +4,8 @@ import { RefinementHistory } from "../components/RefinementHistory";
 import { ProviderMark } from "../components/ProviderMark";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ClaimReport } from "../components/ClaimBadge";
-import {
-  CheckCircle2, ChevronLeft, ChevronRight, Download, FileSpreadsheet, FileText, FolderUp, Pencil, Presentation, Save, Scale, Trash2, Upload,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Save, Trash2 } from "lucide-react";
+import { IconApprove, IconCompare, IconDownload, IconEdit, IconReport, IconSheet, IconSlides, IconTarget, IconUpload } from "../components/icons/AxIcons";
 import { OpticalPrism } from "../components/fx";
 import {
   api, ApiError, fmtKrw, fmtTime, type ArtifactBundle, type Charter, type CharterConflictItem, type EvidenceNotice,
@@ -154,14 +153,14 @@ function CharterEditor({ projectId, charter, toast, onSaved, tick }: {
   };
 
   return (
-    <Card title="과제 핵심 목표 · 기준" icon={<Scale className="h-4 w-4 text-fg-muted" />}
+    <Card title="과제 핵심 목표 · 기준" icon={<IconTarget className="h-4 w-4 text-fg-muted" />}
       right={edit ? (
         <>
           <button className="btn-ghost py-1" onClick={cancel}>취소</button>
           <button className="btn-primary py-1" onClick={save}><Save className="h-4 w-4" />{conflicts.length ? "내 입력으로 저장" : "저장 + Slack 알림"}</button>
         </>
       ) : canEdit ? (
-        <button className="btn-ghost py-1" onClick={start}><Pencil className="h-4 w-4" />수정</button>
+        <button className="btn-ghost py-1" onClick={start}><IconEdit className="h-4 w-4" />수정</button>
       ) : null}>
       <SlackDeliveryBar projectId={projectId} tick={tick + deliveryTick} toast={toast} />
       {edit && conflicts.length > 0 && (
@@ -344,7 +343,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
       {/* Engine 3.4.0: 과제 입력물 통합 함 (회로도 · 기구물 사진 · 설계도 · 논문 근거) */}
       <Card
         title="과제 입력 자료함 (회로도 · 기구물 사진 · 설계도 · 논문·근거)"
-        icon={<FolderUp className="h-4 w-4 text-accent-icon" />}
+        icon={<IconUpload className="h-4 w-4 text-accent-icon" />}
         right={<span className="text-xs font-normal text-fg-muted">총 {inputs.length}건 · AI 설계·리서치 시 자동 참조</span>}
       >
         <div className="space-y-3 p-4 text-sm">
@@ -357,7 +356,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
             <input className="input h-9 text-xs" value={inMemo} onChange={(e) => setInMemo(e.target.value)}
               placeholder="자료 설명 메모 (예: 은사 전극 통전 기구 초안 도면 v1 / 항균 시험 논문 PDF)" />
             <button type="button" className="btn-primary h-9 text-xs" disabled={uploading} onClick={() => fileRef.current?.click()}>
-              <Upload className="h-3.5 w-3.5" />{uploading ? "올리는 중…" : "자료 올리기"}
+              <IconUpload className="h-3.5 w-3.5" />{uploading ? "올리는 중…" : "자료 올리기"}
             </button>
             <input ref={fileRef} type="file" multiple className="sr-only" onChange={(e) => {
               handleUploadInputs(Array.from(e.target.files || []));
@@ -373,7 +372,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
             <ul className="grid gap-2 md:grid-cols-2">
               {inputs.map((inp) => (
                 <li key={inp.id} className="flex items-start gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs">
-                  <FileText className="mt-0.5 h-4 w-4 shrink-0 text-accent-icon" />
+                  <IconReport className="mt-0.5 h-4 w-4 shrink-0 text-accent-icon" />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="rounded bg-brand/15 px-1.5 py-0.5 text-meta font-semibold text-accent">{inp.category_label}</span>
@@ -430,7 +429,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
               </button>
               <button type="button" className="btn-ghost text-xs" disabled={!!project?.busy || !!aiStarting}
                 onClick={() => triggerStageAi("발표 PPT 초안", "지금까지의 과제 개요, 리서치, 설계 내용을 정리해 경영진 보고용 제안서 및 PPT 초안을 작성해줘.")}>
-                <Presentation className="h-3.5 w-3.5" />3. 보고서 · PPT 초안 만들기
+                <IconSlides className="h-3.5 w-3.5" />3. 보고서 · PPT 초안 만들기
               </button>
             </div>
           </div>
@@ -440,7 +439,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
       {diff && <CharterEditor projectId={projectId} charter={diff.charter} toast={toast} onSaved={load} tick={tick} />}
 
       <div className="grid gap-5 2xl:grid-cols-2">
-        <Card title="목표 대비 현재 검토 수치 비교" icon={<Scale className="h-4 w-4 text-fg-muted" />}
+        <Card title="목표 대비 현재 검토 수치 비교" icon={<IconCompare className="h-4 w-4 text-fg-muted" />}
           right={diff && (
             <div className="flex gap-1.5 text-xs font-normal">
               {(["OK", "WARNING", "CONFLICT"] as const).map((s) => (
@@ -483,7 +482,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
           )}
         </Card>
 
-        <Card title="PPT 슬라이드 뷰어" icon={<Presentation className="h-4 w-4 text-fg-muted" />}
+        <Card title="PPT 슬라이드 뷰어" icon={<IconSlides className="h-4 w-4 text-fg-muted" />}
           right={slides.length > 0 && <span className="text-xs font-normal text-fg-muted">{Math.min(slide, slides.length - 1) + 1} / {slides.length}</span>}>
           {slides.length === 0 || !cur ? (
             <Empty>결과 PPT가 만들어지면 슬라이드 그림을 여기서 바로 넘겨 볼 수 있습니다. PPT는 「3. 보고서 · PPT 초안 만들기」를 누르거나 기술 검토 뒤 팀장이 승인하면 만들어집니다.</Empty>
@@ -528,7 +527,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
       <EngineeringStudio files={bundle?.files ?? []} />
       <PcFiles key={projectId} pid={projectId} files={bundle?.files ?? []} />
 
-      <Card title="산출물 원문" icon={<FileText className="h-4 w-4 text-fg-muted" />}>
+      <Card title="산출물 원문" icon={<IconReport className="h-4 w-4 text-fg-muted" />}>
         {latest.length === 0 ? (
           <Empty art="artifacts">아직 검증된 산출물이 없습니다.</Empty>
         ) : (
@@ -560,10 +559,10 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
       {mobile ? (
         <div className="grid grid-cols-2 gap-2">
           <a className={`btn-ghost justify-center ${bundle?.pptx ? "" : "pointer-events-none opacity-40"}`} href={bundle?.pptx?.url ?? "#"} download>
-            <Download className="h-4 w-4" /> PPTX
+            <IconDownload className="h-4 w-4" /> PPTX
           </a>
           <a className={`btn-ghost justify-center ${wbs ? "" : "pointer-events-none opacity-40"}`} href={wbs?.url ?? "#"} download>
-            <FileSpreadsheet className="h-4 w-4" /> WBS XLSX
+            <IconSheet className="h-4 w-4" /> WBS XLSX
           </a>
         </div>
       ) : (
@@ -580,20 +579,20 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
           </div>
           {canGate && <>
           <button className="btn-ok" disabled={!canApprove || busy} onClick={approve}>
-            <CheckCircle2 className="h-4 w-4" /> 승인 및 Slack 전송
+            <IconApprove className="h-4 w-4" /> 승인 및 Slack 전송
           </button>
           <input className="input w-80" placeholder="수정 요청 피드백 (예: 예산 1500만원으로 줄여줘)" value={feedback}
             onChange={(e) => setFeedback(e.target.value)} disabled={!canApprove} />
           <button className="btn-ghost" disabled={!canApprove || busy || !feedback.trim()} onClick={revise}>
-            <Pencil className="h-4 w-4" /> 수정 요청
+            <IconEdit className="h-4 w-4" /> 수정 요청
           </button>
           </>}
           <div className="ml-auto flex gap-2">
             <a className={`btn-ghost ${bundle?.pptx ? "" : "pointer-events-none opacity-40"}`} href={bundle?.pptx?.url ?? "#"} download>
-              <Download className="h-4 w-4" /> PPTX 다운로드
+              <IconDownload className="h-4 w-4" /> PPTX 다운로드
             </a>
             <a className={`btn-ghost ${wbs ? "" : "pointer-events-none opacity-40"}`} href={wbs?.url ?? "#"} download>
-              <FileSpreadsheet className="h-4 w-4" /> WBS XLSX 다운로드
+              <IconSheet className="h-4 w-4" /> WBS XLSX 다운로드
             </a>
           </div>
         </div>

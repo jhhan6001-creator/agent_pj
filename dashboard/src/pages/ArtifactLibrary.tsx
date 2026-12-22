@@ -2,7 +2,8 @@
 // 카테고리 필터(전체 | 테스트 리포트 | 회로 | 펌웨어 | 기구 | 기획/PPT | 회의록) + 과제별 그룹핑
 // create_partial_share 권한일 때만 체크박스 + [선택 항목 부분 공유 패키지 생성]
 import { useEffect, useMemo, useState } from "react";
-import { Copy, ExternalLink, FileText, Library as LibIcon, Link2, Lock, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
+import { IconCopy, IconFiles, IconLock, IconOpen, IconReport, IconShare } from "../components/icons/AxIcons";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { api, fmtTime, type Library, type LibraryItem, type Project, type ShareRow } from "../api/client";
@@ -67,7 +68,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="space-y-4">
-        <Card title="세부 산출물 라이브러리" icon={<LibIcon className="h-4 w-4 text-fg-muted" />}
+        <Card title="세부 산출물 라이브러리" icon={<IconFiles className="h-4 w-4 text-fg-muted" />}
           right={lockProject === undefined ? (
             <select className="input w-52 py-0.5 text-xs font-normal" value={pid} onChange={(e) => setPid(e.target.value)}>
               <option value="">전체 과제</option>
@@ -95,7 +96,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
                           <input type="checkbox" className="h-4 w-4 accent-fg-subtle" checked={picked.includes(i.artifact_id)}
                             onChange={() => toggle(i.artifact_id)} aria-label="부분 공유 선택" />
                         )}
-                        <FileText className="h-4 w-4 shrink-0 text-fg-subtle" />
+                        <IconReport className="h-4 w-4 shrink-0 text-fg-subtle" />
                         <button className={`min-w-0 flex-1 truncate text-left text-fg-strong hover:underline ${preview?.item.artifact_id === i.artifact_id ? "font-semibold" : ""}`} onClick={() => open(i)}>
                           {i.title}{preview?.item.artifact_id === i.artifact_id && <span className="sr-only"> (선택됨)</span>}</button>
                         <span className="tag hidden md:inline-flex">{i.sub_category}</span>
@@ -104,8 +105,8 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
                             onChange={(e) => setVis(i, e.target.value)} title="공개 범위">
                             {Object.entries(VIS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                           </select>
-                        ) : <span className={`text-xs ${VIS[i.visibility]?.cls}`}>{i.visibility === "lead_only" && <Lock className="mr-0.5 inline h-3 w-3" />}{VIS[i.visibility]?.label}</span>}
-                        {i.file_url && <a className="text-fg-muted hover:text-fg-secondary" href={i.file_url} target="_blank" rel="noreferrer" title="파일 열기"><ExternalLink className="h-4 w-4" /></a>}
+                        ) : <span className={`text-xs ${VIS[i.visibility]?.cls}`}>{i.visibility === "lead_only" && <IconLock className="mr-0.5 inline h-3 w-3" />}{VIS[i.visibility]?.label}</span>}
+                        {i.file_url && <a className="text-fg-muted hover:text-fg-secondary" href={i.file_url} target="_blank" rel="noreferrer" title="파일 열기"><IconOpen className="h-4 w-4" /></a>}
                         <span className="num w-24 text-right text-xs text-fg-muted">{fmtTime(i.created_at).slice(0, 12)}</span>
                       </li>
                     ))}
@@ -122,7 +123,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
                 {[1, 7, 14, 30].map((d) => <option key={d} value={d}>{d}일</option>)}
               </select>
               <button className="btn-primary" disabled={picked.length === 0 || picked.length > 5} onClick={share}>
-                <Link2 className="h-4 w-4" />선택 항목 부분 공유 패키지 생성
+                <IconShare className="h-4 w-4" />선택 항목 부분 공유 패키지 생성
               </button>
               <span className="text-xs text-fg-muted">예산·원가·사업성 줄은 자동으로 빠집니다 (최대 5건).</span>
             </div>
@@ -132,7 +133,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
 
       <div className="space-y-4">
         {preview && (
-          <Card title={preview.item.title} icon={<FileText className="h-4 w-4 text-fg-muted" />}
+          <Card title={preview.item.title} icon={<IconReport className="h-4 w-4 text-fg-muted" />}
             right={<button className="text-xs font-normal text-fg-muted hover:text-fg" onClick={() => setPreview(null)}>닫기</button>}>
             <div className="markdown max-h-[520px] overflow-y-auto px-4 py-2 text-sm">
               <ReactMarkdown remarkPlugins={[remarkGfm]}
@@ -143,7 +144,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
           </Card>
         )}
         {can("create_partial_share") && (
-          <Card title={`공유 링크 (${shares.filter((s) => !s.revoked && !s.expired).length})`} icon={<Link2 className="h-4 w-4 text-fg-muted" />}>
+          <Card title={`공유 링크 (${shares.filter((s) => !s.revoked && !s.expired).length})`} icon={<IconShare className="h-4 w-4 text-fg-muted" />}>
             {shares.length === 0 ? <Empty>아직 만든 공유 링크가 없습니다.</Empty> : (
               <ul className="max-h-96 divide-y divide-line overflow-y-auto">
                 {shares.map((s) => (
@@ -151,9 +152,9 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
                     <div className="flex items-center gap-2">
                       <span className="min-w-0 flex-1 truncate text-fg">{s.title}</span>
                       {!s.revoked && !s.expired && <>
-                        <a className="text-fg-muted hover:text-fg-secondary" href={s.url} target="_blank" rel="noreferrer" title="열기"><ExternalLink className="h-4 w-4" /></a>
+                        <a className="text-fg-muted hover:text-fg-secondary" href={s.url} target="_blank" rel="noreferrer" title="열기"><IconOpen className="h-4 w-4" /></a>
                         <button aria-label="주소 복사" className="text-fg-muted hover:text-fg-secondary" title="주소 복사"
-                          onClick={() => navigator.clipboard?.writeText(`${window.location.origin}${s.url}`).then(() => toast("주소를 복사했습니다.", "ok"))}><Copy className="h-4 w-4" /></button>
+                          onClick={() => navigator.clipboard?.writeText(`${window.location.origin}${s.url}`).then(() => toast("주소를 복사했습니다.", "ok"))}><IconCopy className="h-4 w-4" /></button>
                         <button aria-label="회수" className="text-fg-muted hover:text-danger" title="회수"
                           onClick={() => api.revokeShare(s.token).then(() => { toast("공유 링크를 회수했습니다.", "ok"); loadShares(); })}><Trash2 className="h-4 w-4" /></button>
                       </>}

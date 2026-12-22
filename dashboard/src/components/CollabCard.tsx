@@ -5,7 +5,8 @@
 //  「일정 반영 대기」로 두고 다시 등록할 수 있다. 같은 조작은 한 번만 저장되고, 보는 사이 내용이 바뀌었으면 덮어쓰지 않는다.
 // 브라우저 입력 창 대신 카드 안에서 기한 · 의견을 적는다.
 import { useRef, useState } from "react";
-import { Check, MessageSquare, X } from "lucide-react";
+import { Check, X } from "lucide-react";
+import { IconMeeting } from "./icons/AxIcons";
 import { api, fmtAgo, type CollabAction, type CollabRequest } from "../api/client";
 
 type Tone = "info" | "ok" | "err";
@@ -196,7 +197,7 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
               요청 취소</button>
           )}
           {participant && (
-            <button type="button" className="btn-ghost py-1 text-xs" onClick={() => setForm("comment")}><MessageSquare className="h-3.5 w-3.5" />의견</button>
+            <button type="button" className="btn-ghost py-1 text-xs" onClick={() => setForm("comment")}><IconMeeting className="h-3.5 w-3.5" />의견</button>
           )}
         </div>
       )}

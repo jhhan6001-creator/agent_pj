@@ -2,7 +2,8 @@
 //   회사 메일(이카운트) 계정 연결 · 서명 · 주소록을 먼저 맞춰 두면, 메일 초안 창에서는 쓰기만 하면 된다.
 //   개인 AI 구독(ChatGPT · Claude) 연결은 「내 AI 연결」 화면 그대로 두고 여기서 바로 갈 수 있게 한다.
 import { useEffect, useState } from "react";
-import { ArrowRight, Mail, Plug, Type } from "lucide-react";
+import { Type } from "lucide-react";
+import { IconConnect, IconMail, IconNext } from "../components/icons/AxIcons";
 import { SubNav } from "../components/SubNav";
 import { PageHeader } from "../components/ui";
 import MailPersonalSettings from "../components/MailPersonalSettings";
@@ -32,9 +33,9 @@ export default function MySettingsPage({ toast, goModels }: { toast: Toast; goMo
     return () => io.disconnect();
   }, []);
   const navItems = [
-    { id: "mail" as const, label: "회사 메일", icon: <Mail className="h-4 w-4" /> },
+    { id: "mail" as const, label: "회사 메일", icon: <IconMail className="h-4 w-4" /> },
     { id: "view" as const, label: "화면", icon: <Type className="h-4 w-4" /> },
-    ...(can("use_personal_llm") ? [{ id: "models" as const, label: "내 AI 연결", icon: <Plug className="h-4 w-4" /> }] : []),
+    ...(can("use_personal_llm") ? [{ id: "models" as const, label: "내 AI 연결", icon: <IconConnect className="h-4 w-4" /> }] : []),
   ];
   return (
     <div className="min-h-app">
@@ -46,11 +47,11 @@ export default function MySettingsPage({ toast, goModels }: { toast: Toast; goMo
         </div>
         <div className="min-w-0 flex-1 space-y-5">
         <nav aria-label="내 설정 목차" className="flex flex-wrap gap-2 text-sm lg:hidden">
-          <button type="button" onClick={() => jump("settings-mail")} className="chip border border-line text-fg-secondary hover:text-fg-strong"><Mail className="h-3.5 w-3.5" />회사 메일</button>
+          <button type="button" onClick={() => jump("settings-mail")} className="chip border border-line text-fg-secondary hover:text-fg-strong"><IconMail className="h-3.5 w-3.5" />회사 메일</button>
           <button type="button" onClick={() => jump("settings-view")} className="chip border border-line text-fg-secondary hover:text-fg-strong"><Type className="h-3.5 w-3.5" />화면</button>
           {can("use_personal_llm") && (
             <button type="button" onClick={goModels} className="chip border border-line text-fg-secondary hover:text-fg-strong">
-              <Plug className="h-3.5 w-3.5" />내 AI 연결 (ChatGPT · Claude)<ArrowRight className="h-3.5 w-3.5" /></button>
+              <IconConnect className="h-3.5 w-3.5" />내 AI 연결 (ChatGPT · Claude)<IconNext className="h-3.5 w-3.5" /></button>
           )}
         </nav>
         <section id="settings-mail" aria-label="회사 메일" className="scroll-mt-20">

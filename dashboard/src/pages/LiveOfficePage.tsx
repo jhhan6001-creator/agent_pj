@@ -1,7 +1,7 @@
 // Platform 3.5.0 「라이브 오피스」 — 사이드바 아래 「AX 코어 엔진」 표시를 누르면 오는 곳.
 //  ┌ 지금 일하는 AI: 과제별 엔진 단계(담당 에이전트 · 현재 작업)와 내 PC AI 단계, [흐름도 보기] → 그 과제의 흐름도 탭
 //  └ 에이전트 라이브 오피스(현황 홈 「팀 전체 현황」과 같은 장면)
-import { ArrowRight, Workflow } from "lucide-react";
+import { IconFlow, IconNext } from "../components/icons/AxIcons";
 import type { ExecEvent, Project } from "../api/client";
 import LiveOffice from "../components/LiveOffice";
 import { EngineGlyph, PersonalGlyph } from "../components/AiSignals";
@@ -52,7 +52,7 @@ export default function LiveOfficePage({ execs, projects, tick, onOpen, toast }:
                   </div>
                 </div>
                 <button className="btn-ghost shrink-0" onClick={() => openFlow(e.project_id)}>
-                  <Workflow size={14} aria-hidden /> 흐름도 보기
+                  <IconFlow size={14} aria-hidden /> 흐름도 보기
                 </button>
               </li>
             ))}
@@ -67,7 +67,7 @@ export default function LiveOfficePage({ execs, projects, tick, onOpen, toast }:
                 </div>
                 {p.project_id && (
                   <button className="btn-ghost shrink-0" onClick={() => openFlow(p.project_id)}>
-                    과제 열기 <ArrowRight size={14} aria-hidden />
+                    과제 열기 <IconNext size={14} aria-hidden />
                   </button>
                 )}
               </li>

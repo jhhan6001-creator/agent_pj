@@ -14,7 +14,8 @@
 //  └ AGENT RUNTIME TELEMETRY (24h) │ TEAM PULSE (Slack 7일 스파크바)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useModalPresence } from "../lib/motion";
-import { AlertTriangle, ArrowUpRight, Check, Plus, X } from "lucide-react";
+import { Check, X } from "lucide-react";
+import { IconBottleneck, IconIdea, IconNewProject, IconOpen } from "../components/icons/AxIcons";
 import AttentionList from "../components/AttentionList";
 import StatusBreakdown from "../components/StatusBreakdown";
 import { attentionItems, countByStatus, projectStatus, statusMeta, type ProjStatus } from "../lib/homeSignals";
@@ -57,7 +58,7 @@ function KpiCell({ label, value, unit = "건", onClick, sub, alert, alertText }:
   return (
     <SpotlightCard onClick={onClick} className={`min-h-[7.4rem] px-5 py-4 ${alertBorder(alert)}`}>
       <div className="flex items-center gap-1 text-t5 text-fg-muted">
-        {label}{onClick && <ArrowUpRight className="ml-auto h-4 w-4 text-fg-subtle transition-colors group-hover:text-accent-icon" aria-hidden />}
+        {label}{onClick && <IconOpen className="ml-auto h-4 w-4 text-fg-subtle transition-colors group-hover:text-accent-icon" aria-hidden />}
       </div>
       {alert && alertText && <span className="chip mt-1.5" data-tone={alert}>{alertText}</span>}
       <div className="mt-2 flex items-baseline gap-1">
@@ -259,9 +260,9 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
           {homeTabs}
           <span className="text-t5 text-fg-muted" title="30초마다, 실시간 알림이 오면 바로 갱신"><time className="num">{stamp?.slice(0, 5) ?? "확인 중"}</time> 갱신</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {can("report_bottlenecks") && <button className="btn-ghost" onClick={() => setBnModal(true)}><AlertTriangle className="h-4 w-4" />병목·지연 보고</button>}
-            {can("create_ideas") && <button className="btn-ghost" onClick={() => setNewIdea(true)}><Plus className="h-4 w-4" />새 아이디어방</button>}
-            {can("run_commands") && <button className="btn-ghost" onClick={() => setKickoff(true)}><Plus className="h-4 w-4" />새 과제</button>}
+            {can("report_bottlenecks") && <button className="btn-ghost" onClick={() => setBnModal(true)}><IconBottleneck className="h-4 w-4" />병목·지연 보고</button>}
+            {can("create_ideas") && <button className="btn-ghost" onClick={() => setNewIdea(true)}><IconIdea className="h-4 w-4" />새 아이디어방</button>}
+            {can("run_commands") && <button className="btn-ghost" onClick={() => setKickoff(true)}><IconNewProject className="h-4 w-4" />새 과제</button>}
           </div>
         </header>
       ) : <PageHeader padded title="현황 홈"
@@ -269,13 +270,13 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
           <span className="ml-2 text-t5 text-fg-subtle" title="30초마다, 실시간 알림이 오면 바로 갱신"><time className="num">{stamp ?? "확인 중"}</time> 갱신</span></>}
         right={<>
           {can("report_bottlenecks") && (
-            <button className="btn-ghost" onClick={() => setBnModal(true)}><AlertTriangle className="h-4 w-4" />병목·지연 보고</button>
+            <button className="btn-ghost" onClick={() => setBnModal(true)}><IconBottleneck className="h-4 w-4" />병목·지연 보고</button>
           )}
           {can("create_ideas") && (
-            <button className="btn-ghost" onClick={() => setNewIdea(true)}><Plus className="h-4 w-4" />새 아이디어방</button>
+            <button className="btn-ghost" onClick={() => setNewIdea(true)}><IconIdea className="h-4 w-4" />새 아이디어방</button>
           )}
           {can("run_commands") && (
-            <button className="btn-primary" onClick={() => setKickoff(true)}><Plus className="h-4 w-4" />새 과제</button>
+            <button className="btn-primary" onClick={() => setKickoff(true)}><IconNewProject className="h-4 w-4" />새 과제</button>
           )}
         </>} />}
 

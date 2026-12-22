@@ -2,7 +2,8 @@
 //  · 위치는 서버가 도면 자료에서 읽은 것만 표시한다. 없으면 「위치 정보 없음」과 문서 · 쪽만 알린다.
 //  · 「확인」은 내 읽음 표시다. 산출물의 승인 상태를 바꾸지 않는다.
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { Check, GitCompareArrows, Loader2, X } from "lucide-react";
+import { Check, Loader2, X } from "lucide-react";
+import { IconCompare } from "./icons/AxIcons";
 import { api, ApiError, fmtTime, type Artifact, type RevisionChange, type RevisionDiff, type RevisionEvidence, type RevisionMeta, type RevisionPos } from "../api/client";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import { useIsMobile } from "../hooks/useIsMobile";
@@ -26,7 +27,7 @@ export function RevisionReviewButton({ projectId, artifact, all, toast }: {
   if (artifact.artifact_type === "detail" || !all.some((a) => a.artifact_type === artifact.artifact_type && a.version < artifact.version)) return null;
   return (
     <>
-      <button type="button" className="btn-ghost press mb-3" onClick={() => setOpen(true)}><GitCompareArrows className="h-4 w-4" aria-hidden />변경점 검토</button>
+      <button type="button" className="btn-ghost press mb-3" onClick={() => setOpen(true)}><IconCompare className="h-4 w-4" aria-hidden />변경점 검토</button>
       {open && <RevisionReview projectId={projectId} artifactId={artifact.artifact_id} onClose={() => setOpen(false)} toast={toast} />}
     </>
   );

@@ -1,7 +1,7 @@
 // 관리자 모드: LLM 비용 · 토큰 관제 (v0.6: 'AX 두뇌' 탭에서 관리자 모드로 이동)
 import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CircleDollarSign } from "lucide-react";
+import { IconCost } from "./icons/AxIcons";
 import { api, fmtUsd, type Costs, type Project } from "../api/client";
 import { Card, Empty } from "./ui";
 import { ChartTable } from "./ChartTable";
@@ -56,7 +56,7 @@ export default function CostPanel({ tick, projects }: { tick: number; projects: 
   const presentProviders = PROVIDERS.filter((p) => daily.some((d) => (d[`${p.key}_tokens`] ?? 0) > 0));
   const projName = (id: string) => projects.find((p) => p.project_id === id)?.project_name ?? "제목 미정 과제";
   return (
-    <Card title="LLM 비용 관제" icon={<CircleDollarSign className="h-4 w-4 text-fg-muted" />}
+    <Card title="LLM 비용 관제" icon={<IconCost className="h-4 w-4 text-fg-muted" />}
       right={
         <div className="flex items-center gap-3 text-xs font-normal">
           <span className="text-fg-muted">기간 합계 <span className="num font-semibold text-fg-strong">{fmtUsd(costs?.total_cost_usd ?? 0)}</span></span>

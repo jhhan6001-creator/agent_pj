@@ -5,7 +5,8 @@
 //  ※ 1.24.0: 팀 활동 · AI 작업 탭, 필터 알약, 카드마다 붙던 AI 버튼, 라이브 오피스는 모바일에서 뺀다
 //    (AI 지시는 화면 오른쪽 아래 버튼 하나로 모은다. 팀 활동 · 실행 로그 · 라이브 오피스는 데스크톱에서 본다)
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronRight, Plus, Zap } from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import { IconIdea, IconUrgent } from "./icons/AxIcons";
 import {
   api, dday, type AgentTelemetry, type BnList, type Bottleneck, type BusEvent, type DailyBriefing,
   type MMItem, type PendingAction, type Project, type ProjectSegments,
@@ -254,7 +255,7 @@ export default function MobileStatusHome({
         <div className="space-y-5 px-3.5 pb-4 pt-3">
           <button type="button" onClick={() => onView?.("urgent")}
             className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-left press-card">
-            <Zap className="h-4 w-4 shrink-0 text-warn" />
+            <IconUrgent className="h-4 w-4 shrink-0 text-warn" />
             <span className="min-w-0 flex-1 text-sm font-semibold text-fg-strong">긴급 · 단기업무</span>
             <ChevronRight className="h-4 w-4 shrink-0 text-fg-subtle" />
           </button>
@@ -273,7 +274,7 @@ export default function MobileStatusHome({
           {(ideas.length > 0 || onNewIdea) && (
             <section>
               <SectionHeading title="아이디어방" count={ideas.length} action={onNewIdea && (
-                <button type="button" className="btn-ghost min-h-[44px] rounded-xl" onClick={onNewIdea}><Plus className="h-4 w-4" />새 아이디어방</button>
+                <button type="button" className="btn-ghost min-h-[44px] rounded-xl" onClick={onNewIdea}><IconIdea className="h-4 w-4" />새 아이디어방</button>
               )} />
               <div className="space-y-2.5">
                 {ideas.map((p) => (

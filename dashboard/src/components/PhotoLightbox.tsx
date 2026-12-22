@@ -3,7 +3,8 @@
 //  · ← → 로 같은 의견의 다른 사진, Esc 로 닫기. 「원본 열기」는 기존처럼 새 탭.
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, ExternalLink, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { IconOpen } from "./icons/AxIcons";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import { useModalPresence } from "../lib/motion";
 
@@ -42,7 +43,7 @@ export default function PhotoLightbox({ images, index, onIndex, onClose: closeNo
           <span className="min-w-0 flex-1 truncate">{cur.name}</span>
           {n > 1 && <span className="num shrink-0 text-meta text-fg-muted">{index + 1} / {n}</span>}
           <a href={cur.url} target="_blank" rel="noreferrer" className="touch-icon inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-fg-secondary hover:bg-overlay/[0.08]" aria-label="원본 새 탭에서 열기" title="원본 열기">
-            <ExternalLink className="h-4 w-4" aria-hidden />
+            <IconOpen className="h-4 w-4" aria-hidden />
           </a>
           <button type="button" data-autofocus className="touch-icon inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-fg-secondary hover:bg-overlay/[0.08]" onClick={onClose} aria-label="닫기">
             <X className="h-5 w-5" aria-hidden />

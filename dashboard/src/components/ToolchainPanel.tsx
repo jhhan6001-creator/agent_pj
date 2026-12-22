@@ -3,7 +3,8 @@
 //  - 상용 툴(IAR 9.2): 감지만 하며 설치 · 라이선스 처리는 하지 않는다.
 //  - 보드 플래시 도구는 설치 대상이 아니다. [점검]은 합성 소스로 .hex 생성까지만 확인한다(실기 미검증).
 import { useEffect, useState } from "react";
-import { CircuitBoard, Download, Loader2, Pin, RefreshCw, ShieldCheck } from "lucide-react";
+import { Loader2, Pin } from "lucide-react";
+import { IconCircuit, IconDownload, IconRefresh, IconShield } from "./icons/AxIcons";
 import { api, type ToolchainCheck, type ToolchainOverview } from "../api/client";
 import { Card, Empty } from "./ui";
 
@@ -45,9 +46,9 @@ export default function ToolchainPanel({ toast }: { toast: Toast }) {
   if (!data) return <Card title="공학 툴체인"><Empty>불러오는 중입니다.</Empty></Card>;
   return (
     <div className="space-y-4">
-      <Card title="공학 툴체인" icon={<CircuitBoard size={16} />} right={
+      <Card title="공학 툴체인" icon={<IconCircuit size={16} />} right={
         <button className="btn-ghost" disabled={!!busy} onClick={() => run("probe", () => load(true), "버전 확인을 마쳤습니다.")}>
-          <RefreshCw size={14} /> 버전 확인
+          <IconRefresh size={14} /> 버전 확인
         </button>}>
         <p className="mb-3 text-xs text-fg-muted">
           설치는 공식 배포 주소와 SHA256 을 고정한 오픈 라이선스 툴만 가능하며, 전역 PATH · 레지스트리를 바꾸지 않습니다.
@@ -86,7 +87,7 @@ export default function ToolchainPanel({ toast }: { toast: Toast }) {
                         <button className="btn-ghost" disabled={!!busy || (!t.pinned && t.tool_id !== "kicad_cli")}
                           title={t.tool_id === "kicad_cli" ? "winget으로 KiCad 설치" : t.pinned ? "고정된 주소에서 받아 SHA256 을 확인한 뒤 설치합니다." : "먼저 공식 주소와 SHA256 을 고정하세요."}
                           onClick={() => run(`install:${t.tool_id}`, () => api.toolchainInstall(t.tool_id), "설치를 마쳤습니다.")}>
-                          {busy === `install:${t.tool_id}` ? <Loader2 size={13} className="animate-spin motion-reduce:animate-none" /> : <Download size={13} />} 설치
+                          {busy === `install:${t.tool_id}` ? <Loader2 size={13} className="animate-spin motion-reduce:animate-none" /> : <IconDownload size={13} />} 설치
                         </button>
                       </>
                     )}
@@ -110,11 +111,11 @@ export default function ToolchainPanel({ toast }: { toast: Toast }) {
           </div>
         )}
       </Card>
-      <Card title="빌드 점검" icon={<ShieldCheck size={16} />} right={
+      <Card title="빌드 점검" icon={<IconShield size={16} />} right={
         <button className="btn-ghost" disabled={!!busy} onClick={async () => {
           setBusy("check");
           try { setCheck(await api.toolchainCheck()); } catch (e: any) { toast(e.message || String(e), "err"); } finally { setBusy(""); }
-        }}>{busy === "check" ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" /> : <CircuitBoard size={14} />} 점검</button>}>
+        }}>{busy === "check" ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" /> : <IconCircuit size={14} />} 점검</button>}>
         <p className="text-xs text-fg-muted">합성 점검 소스로 오픈 ARM GCC 링크와 .hex 생성까지 확인합니다. 보드 플래시 · 실기 시험은 하지 않습니다.</p>
         {check && (
           <div className="mt-3 space-y-1 text-sm">

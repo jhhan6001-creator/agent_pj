@@ -5,7 +5,8 @@
 //  │  (4.19.0: 떠 있던 단추가 본문 단추 · 마지막 줄을 가려 머리줄로 옮겼다. 내 AI 연결 확인은 시트의 「연결 정보」와 더보기)
 //  └ 4탭 바: 오늘 · 과제 · 일정 · 더보기 (리서치·근거 DB는 더보기로)
 import { useCallback, useState } from "react";
-import { CalendarDays, ChevronLeft, FolderKanban, Home, Menu, MoreHorizontal } from "lucide-react";
+import { ChevronLeft, Menu } from "lucide-react";
+import { IconCalendar, IconHome, IconMore, IconProjects } from "../components/icons/AxIcons";
 import { api, type Bottleneck, type Project, projectLabel } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useScrolled } from "../hooks/useScrolled";
@@ -138,11 +139,11 @@ export default function MobileAppShell({ route, go, projects, connected, health,
     } else await api.addNote(pid, text.trim());
   }, pid === "__new" ? "새 아이디어방을 열었습니다." : "아이디어방에 메모를 남겼습니다.");
 
-  const tabs: { r: Route; label: string; icon: typeof Home; show: boolean; on: boolean }[] = [
-    { r: { page: "home" }, label: "오늘", icon: Home, show: true, on: route.page === "home" },
-    { r: { page: "projects" }, label: "과제", icon: FolderKanban, show: true, on: ["projects", "project", "urgent"].includes(route.page) },
-    { r: { page: "calendar" }, label: "일정", icon: CalendarDays, show: can("view_milestones_meetings"), on: route.page === "calendar" },
-    { r: { page: "more" }, label: "더보기", icon: MoreHorizontal, show: true, on: ["more", "models", "improve", "research", "office", "settings"].includes(route.page) },
+  const tabs: { r: Route; label: string; icon: typeof IconHome; show: boolean; on: boolean }[] = [
+    { r: { page: "home" }, label: "오늘", icon: IconHome, show: true, on: route.page === "home" },
+    { r: { page: "projects" }, label: "과제", icon: IconProjects, show: true, on: ["projects", "project", "urgent"].includes(route.page) },
+    { r: { page: "calendar" }, label: "일정", icon: IconCalendar, show: can("view_milestones_meetings"), on: route.page === "calendar" },
+    { r: { page: "more" }, label: "더보기", icon: IconMore, show: true, on: ["more", "models", "improve", "research", "office", "settings"].includes(route.page) },
   ];
   const shown = tabs.filter((t) => t.show);
   const activeTabIdx = Math.max(0, shown.findIndex((x) => x.on));

@@ -3,7 +3,8 @@
 //  저장하면 내 계정(이메일)에만 적용되고 PC·모바일 어디서 접속해도 같게 보인다. 다른 팀원 화면은 바뀌지 않는다.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Upload, X } from "lucide-react";
+import { X } from "lucide-react";
+import { IconUpload } from "./icons/AxIcons";
 import type { AgentLook, OfficePreset, UiPrefs } from "../api/client";
 import { useUiPrefs } from "../hooks/useUiPrefs";
 import MobileBottomSheet from "./MobileBottomSheet";
@@ -96,7 +97,7 @@ function Body({ draft, setDraft, toast }: { draft: UiPrefs; setDraft: (p: UiPref
             <div>
               <div className="mb-1 text-xs text-fg-muted">내 이미지 (512KB 이하)</div>
               <div className="flex flex-wrap items-center gap-2">
-                <label className="btn-ghost touch cursor-pointer"><Upload className="h-4 w-4" />이미지 선택
+                <label className="btn-ghost touch cursor-pointer"><IconUpload className="h-4 w-4" />이미지 선택
                   <input type="file" className="sr-only" accept="image/png,image/jpeg,image/gif,image/svg+xml,image/webp"
                     onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} /></label>
                 {cur.avatar && <button className="btn-ghost touch" onClick={() => patch({ avatar: "" })}>이미지 지우기</button>}

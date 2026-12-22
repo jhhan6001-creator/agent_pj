@@ -65,7 +65,7 @@ def test_admin_console_three_levels():
     assert "<SubNav" in console and "<SegTabs" not in console
     assert "(팀장 전용)" not in console and "locked: true" in console
     sub = read("components/SubNav.tsx")
-    assert "<Lock" in sub and "팀장 전용" in sub
+    assert "<IconLock" in sub and "팀장 전용" in sub  # 4.29.0: AX 아이콘
     mon = read("components/AdminMonitor.tsx")
     assert "<SegTabs" in mon  # 관제 보기 · 기간은 분할 선택 유지
     assert "<ChartTable" in mon and "마지막 갱신" in read("components/AdminMonitor.tsx")

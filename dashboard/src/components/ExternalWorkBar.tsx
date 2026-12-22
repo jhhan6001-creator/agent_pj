@@ -1,22 +1,17 @@
 // v0.8 웹 구독 팀원 폴백 — [요약 복사] / [외부 작업 결과 붙여넣기 & 커밋]
 // MCP 를 못 쓰는 웹 UI(일반 ChatGPT 웹 등)만 쓰는 팀원용. 결과는 Blackboard 산출물 + 대시보드 + Slack 에 반영된다.
 import { useRef, useState } from "react";
-import { ClipboardCopy, Upload, X } from "lucide-react";
+import { X } from "lucide-react";
+import { IconCopy, IconUpload } from "./icons/AxIcons";
 import { api } from "../api/client";
+import ActionButton from "./ActionButton";
+import { copyText } from "../lib/clipboard";
 import { useAuth } from "../context/AuthContext";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import { usePresence } from "../lib/motion";
 
 const STAGES = [["research", "리서치"], ["business", "사업·시장"], ["prd", "기획(PRD)"], ["hw", "회로(HW)"], ["fw", "펌웨어(FW)"],
   ["me", "기구(ME)"], ["wbs", "일정(WBS)"], ["detail", "기타"]];
-
-export async function copyText(text: string) {
-  try { await navigator.clipboard.writeText(text); return true; } catch {
-    const ta = document.createElement("textarea");
-    ta.value = text; document.body.appendChild(ta); ta.select();
-    const ok = document.execCommand("copy"); ta.remove(); return ok;
-  }
-}
 
 export default function ExternalWorkBar({ projectId, toast, onCommitted }: {
   projectId: string; toast: (t: string, tone?: "info" | "ok" | "err") => void; onCommitted: () => void;
@@ -34,8 +29,7 @@ export default function ExternalWorkBar({ projectId, toast, onCommitted }: {
     try {
       const { markdown } = await api.contextPack(projectId);
       if (!(await copyText(markdown))) throw new Error("복사할 수 없습니다. 클립보드 권한을 확인하세요.");
-      toast("과제 요약을 복사했습니다.", "ok");
-    } catch (e: any) { toast(e.message, "err"); }
+    } catch (e: any) { toast(e.message, "err"); return false; }
   };
   const commit = async () => {
     setBusy(true);
@@ -49,12 +43,11 @@ export default function ExternalWorkBar({ projectId, toast, onCommitted }: {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <button className="btn-ghost px-2.5 py-1 text-xs" onClick={copy} title="개요서 · 헌장 · 최신 산출물 요약 · 검증 근거를 마크다운으로 복사">
-          <ClipboardCopy className="h-3.5 w-3.5" />요약 복사
-        </button>
+        <ActionButton className="btn-ghost px-2.5 py-1 text-xs" onAction={copy} done="요약을 복사했습니다" icon={<IconCopy className="h-3.5 w-3.5" />}
+          title="개요서 · 헌장 · 최신 산출물 요약 · 검증 근거를 마크다운으로 복사">요약 복사</ActionButton>
         {can("commit_external_work") && (
           <button className="btn-ghost px-2.5 py-1 text-xs" onClick={() => setOpen(true)}>
-            <Upload className="h-3.5 w-3.5" />AX에 결과 가져오기
+            <IconUpload className="h-3.5 w-3.5" />AX에 결과 가져오기
           </button>
         )}
       </div>
