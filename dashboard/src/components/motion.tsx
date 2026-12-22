@@ -46,9 +46,16 @@ export function Disclosure({ summary, children, className = "", defaultOpen = fa
         <ChevronRight aria-hidden className={`disclose-chevron h-3.5 w-3.5 shrink-0 ${open ? "rotate-90" : ""}`} />
         {summary}
       </button>
-      <div id={id} className="disclose" data-state={open ? "open" : "closed"} inert={!open || undefined}>
-        <div className="disclose-inner"><div className="disclose-body">{children}</div></div>
-      </div>
+      <Fold id={id} open={open}>{children}</Fold>
+    </div>
+  );
+}
+
+/** 4.29.0 펼침만. 여는 단추가 다른 곳에 있을 때(목록의 「다른 작업」) Disclosure 와 같은 움직임을 쓴다 */
+export function Fold({ open, id, children }: { open: boolean; id?: string; children: ReactNode }) {
+  return (
+    <div id={id} className="disclose" data-state={open ? "open" : "closed"} inert={!open || undefined}>
+      <div className="disclose-inner"><div className="disclose-body">{children}</div></div>
     </div>
   );
 }

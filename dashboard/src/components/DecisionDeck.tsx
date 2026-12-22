@@ -2,14 +2,19 @@
 //  - 엄지 영역 하단 버튼 [보완 요청]/[승인] (병목은 [팀장 개입]/[해소]) 또는 좌우 스와이프
 //  - 되돌리기 어려운 처리는 5초 [실행 취소] 토스트 뒤에 서버에 확정 + 미세 진동(navigator.vibrate(10))
 //  - 화면 끝 24px 에서 시작한 몸짓과 대각선 이동은 받지 않는다(iOS 뒤로가기 · 세로 스크롤 우선)
-import { useMemo, useRef, useState } from "react";
-import { ChevronRight, Inbox } from "lucide-react";
+//  - 4.29.0 (ADR 049): 뒤에 남은 장의 가장자리가 보인다. 밀거나 단추를 누르면 카드가 그쪽으로 빠지고 다음 장이 올라온다.
+//    손을 놓았는데 모자라면 밀던 속도를 이어받아 제자리로 돌아온다. 여는 단추는 휴대폰 현황의 채운 단추 하나다
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, type BnList, type Bottleneck, type PendingAction } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import MobileBottomSheet, { MemoSheet } from "./MobileBottomSheet";
 import { SWIPE_THRESHOLD, dampen, lockAxis, startsAtEdge, useUndo } from "./SwipeableRow";
-import { StatusMark } from "./Glyphs";
-import { clean } from "./ui";
+import { motionToken } from "../lib/flip";
+import { prefersReducedMotion } from "../lib/motion";
+import { toMs } from "../lib/motionMath";
+import { leave, settle, Velocity } from "../lib/spring";
+import { IconApprove } from "./icons/AxIcons";
+import { Empty, Word, clean } from "./ui";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 export type DeckCard =
@@ -27,6 +32,11 @@ export function deckCards(pending: PendingAction[], bn: Bottleneck[], canGate: b
   return [...gates, ...red, ...reviews, ...rest];
 }
 
+/** 카드가 떠나는 처리인지: 승인 · 해소 · 개입 요청 · 다음은 떠나고, 보완 메모를 쓰거나 과제를 여는 동안에는 남는다 */
+const departs = (c: DeckCard, dir: 1 | -1) => (dir > 0 ? c.kind !== "review" : c.kind !== "gate");
+const THROW = SWIPE_THRESHOLD * 1.2;
+const at = (x: number) => `translate3d(${x}px,0,0) rotate(${x / 40}deg)`;
+
 const vibrate = () => { try { navigator.vibrate?.(10); } catch { /* 지원 안 함 */ } };
 
 export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
@@ -38,13 +48,23 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
   const [skipped, setSkipped] = useState<string[]>([]);
   const [revise, setRevise] = useState<PendingAction | null>(null);
   const [x, setX] = useState(0);
-  const [anim, setAnim] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const vel = useRef(new Velocity());
   const start = useRef<{ x: number; y: number } | null>(null);
   const axis = useRef<"x" | "y" | null>(null);
 
   const all = useMemo(() => deckCards(pending, bn?.items ?? [], can("approve_gates"), !!bn?.can_report), [pending, bn, can]);
-  const cards = all.filter((c) => !undo.pending(c.key) && !skipped.includes(c.key));
+  const due = all.filter((c) => !undo.pending(c.key)); // 아직 판단하지 않은 것. 「다음」으로 넘긴 카드도 남아 있다
+  const cards = due.filter((c) => !skipped.includes(c.key));
   const card = cards[0];
+  // 앞 장이 떠난 뒤에만 다음 장이 올라온다(처음 열 때는 시트가 이미 움직인다)
+  const last = useRef("");
+  useLayoutEffect(() => {
+    const prev = last.current;
+    last.current = open && card ? card.key : "";
+    if (!prev || !card || prev === card.key || prefersReducedMotion()) return;
+    box.current?.animate([{ transform: "translate3d(0,10px,0) scale(0.965)" }, { transform: "none" }], { duration: toMs(motionToken("--dur-move", "280ms")), easing: motionToken("--ease-out", "ease-out") });
+  }, [card?.key, open]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!all.length) return null;
 
   const next = (c: DeckCard) => setSkipped((s) => [...s, c.key]);
@@ -72,78 +92,88 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
   const labels = (c: DeckCard): [string, string] =>
     c.kind === "gate" ? ["보완 요청", "승인"] : c.kind === "bn" ? [c.b.status === "escalated" ? "다음" : "팀장 개입", "해소"] : ["다음", "과제 열기"];
 
+  /** 단추와 밀기가 같은 길을 쓴다 */
+  const decide = (c: DeckCard, dir: 1 | -1, from = 0) => {
+    const run = () => { (dir > 0 ? right : left)(c); setX(0); };
+    if (departs(c, dir)) leave(box.current, from, dir * window.innerWidth, at, run);
+    else { if (from) settle(box.current, from, 0, at); run(); }
+  };
+
   const onStart = (e: React.TouchEvent) => {
     const t = e.touches[0];
     if (startsAtEdge(t.clientX)) { start.current = null; return; }
-    start.current = { x: t.clientX, y: t.clientY }; axis.current = null; setAnim(false);
+    start.current = { x: t.clientX, y: t.clientY }; axis.current = null; vel.current.reset();
   };
   const onMove = (e: React.TouchEvent) => {
     if (!start.current) return;
     const t = e.touches[0];
     const dx = t.clientX - start.current.x, dy = t.clientY - start.current.y;
     if (!axis.current) axis.current = lockAxis(dx, dy);
-    if (axis.current === "x") setX(dampen(dx, SWIPE_THRESHOLD * 1.4));
+    if (axis.current !== "x") return;
+    const nx = dampen(dx, SWIPE_THRESHOLD * 1.4);
+    vel.current.add(nx, e.timeStamp);
+    setX(nx);
   };
-  const onEnd = () => {
-    const dx = x;
-    start.current = null; setAnim(true); setX(0);
-    if (axis.current === "x" && card && Math.abs(dx) >= SWIPE_THRESHOLD * 1.2) (dx > 0 ? right : left)(card);
-    axis.current = null;
+  const back = (v: number) => { const from = x; setX(0); settle(box.current, from, v, at); };
+  const onEnd = (e: React.TouchEvent) => {
+    const go = axis.current === "x" && Math.abs(x) >= THROW;
+    start.current = null; axis.current = null;
+    if (go && card) decide(card, x > 0 ? 1 : -1, x); else back(vel.current.at(e.timeStamp));
   };
 
-  const head = (c: DeckCard) => c.kind === "gate"
-    ? <><StatusMark shape="stop" className="text-danger" />팀장 승인 대기</>
-    : c.kind === "review" ? <><StatusMark shape="warn" className="text-warn-icon" />보완 필요 · 확인</>
-      : <><StatusMark shape={c.b.alert === "red" ? "stop" : "warn"} className={c.b.alert === "red" ? "text-danger" : "text-warn-icon"} />병목 확인 · {c.b.d_label}</>;
+  const head = (c: DeckCard) => c.kind === "gate" ? <Word tone="danger" shape="stop">팀장 승인 대기</Word>
+    : c.kind === "review" ? <Word tone="warn" shape="warn">보완 필요</Word>
+      : <Word tone={c.b.alert === "red" ? "danger" : "warn"} shape={c.b.alert === "red" ? "stop" : "warn"}>병목 {c.b.d_label}</Word>;
 
   return (
     <>
-      <button onClick={() => { setSkipped([]); setOpen(true); }}
-        className="flex min-h-[48px] w-full items-center gap-3 border-b border-line px-4 text-left active:bg-surface-press">
-        <Inbox className="h-5 w-5 shrink-0 text-fg-secondary" />
-        <span className="min-w-0 flex-1"><span className="block text-base font-semibold text-fg-strong">오늘의 판단함</span>
-          <span className="block truncate text-xs text-fg-muted">한 장씩 넘기며 승인 · 보완 요청 · 병목 확인</span></span>
-        <span className="mono text-lg font-semibold tabular-nums text-fg-strong">{cards.length}</span>
-        <ChevronRight className="h-4 w-4 shrink-0 text-fg-muted" />
-      </button>
+      {due.length > 0 && (
+        <button type="button" onClick={() => { setSkipped([]); setOpen(true); }} className="btn-primary mt-3.5 min-h-[48px] w-full justify-center">
+          <IconApprove className="h-5 w-5" aria-hidden /><span>오늘의 판단함 <span className="num">{due.length}</span>건 보기</span>
+        </button>
+      )}
       <MobileBottomSheet open={open} onClose={() => setOpen(false)} title="오늘의 판단함" snap
-        kicker={card ? <span className="mono">{all.length - cards.length + 1} / {all.length}</span> : undefined}
+        kicker={card ? <span className="num">{all.length - cards.length + 1} / {all.length}</span> : undefined}
         footer={card ? (
           <div className="grid grid-cols-2 gap-2">
-            <button className="btn-ghost min-h-[52px] justify-center text-base" onClick={() => left(card)}>{labels(card)[0]}</button>
-            <button className="btn-primary min-h-[52px] justify-center text-base" onClick={() => right(card)}>{labels(card)[1]}</button>
+            <button className="btn-ghost min-h-[52px] justify-center text-base" onClick={() => decide(card, -1)}>{labels(card)[0]}</button>
+            <button className="btn-primary min-h-[52px] justify-center text-base" onClick={() => decide(card, 1)}>{labels(card)[1]}</button>
           </div>) : undefined}>
         {card ? (
-          <div className="px-4 py-4">
-            <div className={`relative border border-line-strong bg-canvas ${anim ? "transition-transform duration-tab" : ""}`}
-              style={{ transform: `translate3d(${x}px,0,0) rotate(${x / 40}deg)`, touchAction: "pan-y" }}
-              onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={() => { start.current = null; setAnim(true); setX(0); }}>
-              <div className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-sm text-fg-secondary">{head(card)}</div>
-              <div className="space-y-2 px-4 py-4">
-                <div className="text-lg font-semibold leading-snug text-fg-strong">
-                  {card.kind === "bn" ? card.b.title : card.a.project_name}</div>
+          <div className="px-4 pb-4 pt-5">
+            <div className="deck" data-behind={Math.min(2, cards.length - 1)}>
+              <div key={card.key} ref={box} className="deck-card" style={{ transform: x ? at(x) : undefined, touchAction: "pan-y" }}
+                onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={() => { start.current = null; axis.current = null; back(0); }}>
+                <div className="flex min-h-[1.75rem] items-center justify-between gap-2">
+                  {head(card)}
+                  {x !== 0 && <span className="deck-act" data-armed={Math.abs(x) >= THROW || undefined} data-side={x > 0 ? "right" : "left"} style={{ opacity: Math.min(1, Math.abs(x) / THROW) }} aria-hidden>{labels(card)[x > 0 ? 1 : 0]}</span>}
+                </div>
+                <p className="mt-1 break-keep text-t2 text-fg-strong">{card.kind === "bn" ? card.b.title : card.a.project_name}</p>
                 {card.kind === "bn" ? (
-                  <dl className="grid grid-cols-[6.5rem_1fr] gap-y-1.5 text-sm">
-                    <dt className="text-fg-muted">과제</dt><dd className="text-fg">{card.b.project_name || "-"}</dd>
-                    <dt className="text-fg-muted">관련 부서·업체</dt><dd className="text-fg">{card.b.counterparty || "-"}</dd>
-                    <dt className="text-fg-muted">해소 예정일</dt><dd className={`mono ${card.b.overdue ? "text-danger" : "text-fg"}`}>{card.b.expected_resolve_date || "미정"}{card.b.overdue ? " (초과)" : ""}</dd>
-                    <dt className="text-fg-muted">영향</dt><dd className="text-fg">{card.b.impact_summary || "-"}</dd>
+                  <dl className="mt-3 grid grid-cols-[6.5rem_1fr] gap-y-1.5 text-t4-sub">
+                    <dt className="text-fg-muted">과제</dt><dd className="break-keep text-fg">{card.b.project_name || "공통"}</dd>
+                    {card.b.counterparty && <><dt className="text-fg-muted">관련 부서·업체</dt><dd className="break-keep text-fg">{card.b.counterparty}</dd></>}
+                    <dt className="text-fg-muted">해소 예정일</dt><dd className={`num ${card.b.overdue ? "font-semibold text-danger" : "text-fg"}`}>{card.b.expected_resolve_date || "미정"}{card.b.overdue ? " (초과)" : ""}</dd>
+                    {card.b.impact_summary && <><dt className="text-fg-muted">영향</dt><dd className="break-keep text-fg">{card.b.impact_summary}</dd></>}
                   </dl>
                 ) : (
                   <>
-                    <div className="text-sm text-fg-secondary">{card.a.label}</div>
-                    {card.a.issue && <div className="text-sm leading-relaxed text-fg-muted">{clean(card.a.issue)}</div>}
-                    <button className="text-sm text-fg-secondary underline-offset-2 hover:underline" onClick={() => { setOpen(false); onOpen(card.a.project_id); }}>과제 상세 열기</button>
+                    <p className="mt-1 text-t4 text-fg-secondary">{card.a.label}</p>
+                    {card.a.issue && <p className="mt-2 break-keep text-t4-sub text-fg-muted">{clean(card.a.issue)}</p>}
+                    <button type="button" className="btn-quiet -ml-2.5 mt-2 min-h-[44px]" onClick={() => { setOpen(false); onOpen(card.a.project_id); }}>과제 열어 자세히 보기</button>
                   </>
                 )}
               </div>
-              {x !== 0 && <div className={`pointer-events-none absolute inset-x-0 top-0 h-0.5 ${x > 0 ? "bg-brand" : "bg-warn-led"}`} />}
             </div>
-            <p className="mt-3 text-center text-xs text-fg-muted">오른쪽으로 밀면 {labels(card)[1]}, 왼쪽으로 밀면 {labels(card)[0]}. 처리 후 5초 안에 되돌릴 수 있습니다.</p>
-            {cards.length > 1 && <p className="mt-1 text-center text-xs text-fg-subtle">다음 {cards.length - 1}건 대기</p>}
+            <p className="mt-3 text-balance break-keep text-center text-t5 text-fg-muted">카드를 오른쪽으로 밀면 {labels(card)[1]}, 왼쪽으로 밀면 {labels(card)[0]}. 처리한 뒤 5초 안에 되돌릴 수 있습니다.</p>
           </div>
         ) : (
-          <div className="px-4 py-10 text-center text-sm text-fg-muted">오늘 판단할 건을 모두 처리했습니다.</div>
+          <Empty art={due.length ? "pending" : "done"} title={due.length ? "끝까지 살펴봤습니다" : "오늘 판단할 일을 모두 마쳤습니다"}
+            action={<div className="flex gap-2">
+              {due.length > 0 && <button type="button" className="btn-ghost" onClick={() => setSkipped([])}>남은 {due.length}건 다시 보기</button>}
+              <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>닫기</button></div>}>
+            {due.length ? "넘긴 카드는 판단하지 않은 채로 남아 있습니다." : "처리한 내용은 5초 안에 되돌릴 수 있습니다."}
+          </Empty>
         )}
       </MobileBottomSheet>
       <MemoSheet open={!!revise} onClose={() => setRevise(null)} nested title="보완 요청" kicker={revise?.project_name}

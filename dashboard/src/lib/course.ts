@@ -3,8 +3,8 @@
 import type { Flow, PlanResponse, Project } from "../api/client";
 
 export type StageTab = "plan" | "spec" | "files" | "flow";
-/** 끝남 · 지금 · 승인 대기 · 막힘(보완 필요) · 남음 */
-export type StationState = "done" | "now" | "wait" | "bad" | "todo";
+/** 끝남 · 지금 · 승인 대기 · 보완 필요 · 막힘 · 남음 */
+export type StationState = "done" | "now" | "wait" | "fix" | "bad" | "todo";
 export interface Station { key: string; seq: number; label: string; state: StationState; owner: string; due: string; out: string; count: number }
 export interface Course {
   kind: "plan" | "track";
@@ -15,9 +15,9 @@ export interface Course {
   final: string;
 }
 
-export const STATION_LABEL: Record<StationState, string> = { done: "완료", now: "진행 중", wait: "승인 대기", bad: "막힘", todo: "남음" };
+export const STATION_LABEL: Record<StationState, string> = { done: "완료", now: "진행 중", wait: "승인 대기", fix: "보완 필요", bad: "막힘", todo: "남음" };
 
-const TRACK_STATE: Record<string, StationState> = { done: "done", in_progress: "now", waiting: "wait", conflict: "bad", todo: "todo" };
+const TRACK_STATE: Record<string, StationState> = { done: "done", in_progress: "now", waiting: "wait", conflict: "fix", todo: "todo" };
 
 export function buildCourse(flow: Flow | null, plan: PlanResponse | null, waiting = false): Course | null {
   const gps = plan?.gps?.agreed ? plan.gps : null;

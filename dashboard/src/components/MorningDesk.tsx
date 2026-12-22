@@ -7,7 +7,7 @@
 //  메일 버튼은 초안 모달까지만 연다(자동 발송 없음). 「단계 완료 · 다음 전환」은 한 번 더 눌러 확인해야 실행된다.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Check, Loader2, Send } from "lucide-react";
-import { IconApprove, IconCopy, IconLocate, IconNext, IconResearch, IconStage, IconToday } from "./icons/AxIcons";
+import { IconApprove, IconCopy, IconNext, IconResearch, IconStage, IconToday } from "./icons/AxIcons";
 import ActionButton from "./ActionButton";
 import { copyText } from "../lib/clipboard";
 import { api, type BriefItem, type DeskAction, type DeskFocusCard, type DeskProjectCard, type MorningDesk as Desk } from "../api/client";
@@ -409,34 +409,34 @@ function GpsCard({ p, onOpen }: { p: DeskProjectCard; onOpen: () => void }) {
       <div className="flex w-full items-start gap-3">
       {/* 4.17.0 트랙 3D 아이콘(40px, 장식). 정식 과제만 — 아이디어방은 트랙이 아직 없다 */}
       {track && p.lifecycle_stage !== "IDEA" && <TactileIcon track={track} size={40} className="mt-0.5" />}
-      <div data-gps-card={p.project_id} className="flex min-w-0 flex-1 flex-col gap-2 text-left">
+      <div data-gps-card={p.project_id} className="flex min-w-0 flex-1 flex-col gap-1.5 text-left">
         <span className="flex w-full items-baseline justify-between gap-2">
           <span className="min-w-0 line-clamp-2 break-keep text-t4 font-semibold text-fg-strong">{p.project_name}</span>
           {p.has_plan && <span className="num shrink-0 text-sm font-semibold text-fg-strong">{pct}%</span>}
         </span>
         {p.has_plan ? (
           <>
-            <span className="flex min-w-0 items-center gap-1.5 text-t4-sub text-fg-secondary">
-              <IconStage className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden />
-              <span className="truncate">최종 산출물 · {p.final_deliverable || "미기재"}</span>
-            </span>
-            {/* 9.18 단계 막대: 완료 · 현재(12px, 막힘이면 빗금) · 남은 칸, 내 단계는 칸 위 점 */}
-            <span className="seg-wrap w-full pt-1.5" role="img" aria-label={`단계 ${p.total}개 중 ${p.done}개 완료${cur ? `, 현재 ${cur.seq}단계` : ""}${mine.length ? `, 내 단계 ${mine.join(" · ")}` : ""}`}>
+            {/* 과제 계기판의 작은 모습(instruments.css 7절): 지나온 길 · 지금 자리의 광점, 진한 점은 내 담당 단계 */}
+            <span className="seg-wrap w-full" role="img" aria-label={`단계 ${p.total}개 중 ${p.done}개 완료${cur ? `, 현재 ${cur.seq}단계` : ""}${mine.length ? `, 내 단계 ${mine.join(" · ")}` : ""}`}>
               {stages.map((s) => (
-                <span key={s.stage_id} title={`${s.seq}단계 · ${s.title}${s.mine ? " (내 단계)" : ""}`} className="seg-cell relative"
-                  data-status={s.status === "done" ? "done" : s.status === "blocked" ? "conflict" : s.is_current ? "in_progress" : "todo"}
-                  data-current={s.is_current || undefined}>
-                  {s.mine && <span aria-hidden className="absolute -top-2 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-fg-strong" />}
-                </span>
+                <span key={s.stage_id} title={`${s.seq}단계 · ${s.title}${s.mine ? " (내 단계)" : ""}`} className="seg-cell"
+                  data-status={s.status === "done" ? "done" : s.status === "blocked" ? "blocked" : s.is_current ? "in_progress" : "todo"}
+                  data-current={s.is_current || undefined} data-mine={s.mine || undefined} />
               ))}
             </span>
-            <span className="flex min-w-0 items-center gap-1.5 text-t5 text-fg-muted">
-              <IconLocate className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              <span className="truncate">
-                {cur ? `${cur.seq}단계 · ${cur.title}${cur.mine ? " · 내 담당" : ""}` : "전체 단계 완료"}
-                {!p.agreed && " · 계획 협의 중"}
+            <span className="flex min-w-0 items-baseline justify-between gap-3 text-t4-sub">
+              <span className="min-w-0 break-keep text-fg">
+                {cur ? <><span className="num text-fg-muted">{cur.seq}단계</span> {cur.title}</> : "전체 단계 완료"}
+                {!p.agreed && <span className="text-fg-muted"> · 계획 협의 중</span>}
               </span>
+              {mine.length > 0 && <span className="shrink-0 text-t5 text-fg-muted">{cur?.mine ? <span className="font-semibold text-accent">내 담당</span> : <>내 단계 <span className="num">{mine.join(" · ")}</span></>}</span>}
             </span>
+            {p.final_deliverable && (
+              <span className="flex min-w-0 items-start gap-1.5 text-t5 text-fg-muted">
+                <IconStage className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /><span className="sr-only">최종 산출물</span>
+                <span className="line-clamp-2 min-w-0 break-keep">{p.final_deliverable}</span>
+              </span>
+            )}
           </>
         ) : (
           <span className="text-sm text-fg-muted">트랙 단계로 진행 중 · {p.lifecycle_stage === "IDEA" ? "아이디어방" : "정식 과제"}</span>

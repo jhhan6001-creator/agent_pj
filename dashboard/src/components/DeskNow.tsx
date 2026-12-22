@@ -2,17 +2,22 @@
 //  · 할 일을 명령 입력보다 먼저, 한 번씩만 보여 준다. 첫 행에만 채운 단추 하나를 둔다
 //  · 읽는 중에 새 소식이 와도 행을 옮기지 않는다. 「변경 n건 반영」을 눌러야 순서가 바뀐다
 //  · 본문 안쪽이 960px 이상일 때만 두 열(65:35). AI 작업함은 확인할 결과 · 실패가 있으면 오른쪽 맨 위
+//  4.29.0 (ADR 049): 할 일은 위에서 아래로 한 줄의 길이다. 광점은 첫 일에만 놓이고, 처리하면 다음 일이 그 자리로 올라온다(useFlip).
+//    종류는 바탕 없는 글자로, 두 번째 줄부터의 단추는 조용하게. 휴대폰은 줄 전체를 눌러 연다
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, Loader2 } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { IconNext } from "./icons/AxIcons";
 import type { BriefItem, DeskAction, DeskFocusCard, MorningDesk as Desk } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useBgJobs } from "../lib/bgJobs";
-import { DESK_ICON, DESK_KIND, handoffTarget, overdueLabel } from "../lib/deskKinds";
+import { deskWhy, DESK_ICON, DESK_KIND, handoffTarget, overdueLabel } from "../lib/deskKinds";
 import { DESK_GROUP, deskGroup, deskRows, rowChanges, type DeskRow } from "../lib/deskRows";
 import { jobsToCheck, useJobsSeen } from "../lib/jobsSeen";
+import { useFlip } from "../lib/flip";
+import { Fold } from "./motion";
 import { revealElement } from "../lib/motion";
 import CollabCard from "./CollabCard";
+import { Word } from "./ui";
 import { taskIcon } from "../lib/workIcons";
 
 type Tone = "info" | "ok" | "err";
@@ -33,7 +38,9 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
   const [held, setHeld] = useState(latest);
   const mine = useRef(false); // 내가 누른 처리 뒤의 갱신은 바로 반영한다
   const changes = rowChanges(held.rows.map((r) => r.id), latest.rows.map((r) => r.id));
+  const flip = useFlip<HTMLDivElement>();
   useEffect(() => {
+    if (changes && mine.current) flip.capture(); // 처리한 줄이 빠지면 다음 일이 그 자리로 올라온다
     if (!changes || mine.current || document.hidden || !held.rows.length) { mine.current = false; setHeld(latest); }
   }, [latest]); // eslint-disable-line react-hooks/exhaustive-deps
   // 같은 목록이면 내용(기한 · 상태)은 제자리에서 새 값으로 그린다
@@ -50,7 +57,7 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
   const settled = useRef(false);
   useEffect(() => { if (!settled.current && jobs.length) { settled.current = true; setTrayFirst(toCheck > 0); } }, [jobs, toCheck]);
 
-  const refresh = () => { setHeld(latest); setTrayFirst(toCheck > 0); };
+  const refresh = () => { flip.capture(); setHeld(latest); setTrayFirst(toCheck > 0); };
   const gpsRef = useRef<HTMLDivElement>(null);
   const Title = mobile ? "h1" : "h2"; // PC 는 화면 제목(현황 홈)이 h1
 
@@ -74,16 +81,16 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
           )}
         </div>
       ) : (
-        <div className="divide-y divide-line">
+        <div className="trail" ref={flip.ref}>
           {groups.map((g) => (
             <section key={g.id} aria-labelledby={`desk-g-${g.id}`} data-desk-group={g.id}>
-              <h3 id={`desk-g-${g.id}`} className="pt-3 text-t5 font-semibold text-fg-muted">{DESK_GROUP[g.id]} <span className="num">{g.rows.length}</span></h3>
-              <ol className="divide-y divide-line">
+              <h3 id={`desk-g-${g.id}`}>{DESK_GROUP[g.id]} <span className="num">{g.rows.length}</span></h3>
+              <ol>
           {g.rows.map(({ r, i }) => r.type === "collab" ? (
-            <CollabCard key={r.id} c={r.c} me={me} showProject row quiet={i > 0} onOpenProject={() => onPlan(r.c.project_id)}
+            <CollabCard key={r.id} c={r.c} me={me} showProject trail quiet={i > 0} onOpenProject={() => onPlan(r.c.project_id)}
               onChanged={() => { mine.current = true; reload(); }} toast={toast} />
           ) : (
-            <Row key={r.id} r={r} lead={i === 0} armed={armed === r.id} busy={busy === r.id} onDisarm={onDisarm} onPlan={onPlan}
+            <Row key={r.id} r={r} lead={i === 0} mobile={mobile} armed={armed === r.id} busy={busy === r.id} onDisarm={onDisarm} onPlan={onPlan}
               onRun={(a) => { if (r.type !== "focus") return; mine.current = a.kind === "handoff"; onRun(r.f, a); }}
               onBrief={(o) => { if (r.type !== "brief") return; mine.current = o === "dismissed"; onBrief(r.b, o); }} />
           ))}
@@ -93,7 +100,7 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
         </div>
       )}
       {waiting.length > 0 && (
-        <section className="border-t border-line" aria-labelledby="desk-g-wait" data-desk-group="wait">
+        <section className="mt-1 border-t border-line" aria-labelledby="desk-g-wait" data-desk-group="wait">
           <h3 id="desk-g-wait" className="pt-3 text-t5 font-semibold text-fg-muted">{DESK_GROUP.wait} <span className="num">{waiting.length}</span></h3>
           <ul className="divide-y divide-line">
             {waiting.map((c) => (
@@ -102,7 +109,7 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
                   <span className="block truncate font-semibold text-fg-strong">{c.title}</span>
                   <span className="block break-keep text-t4-sub text-fg-muted">{c.project_name} · {c.turn_text}</span>
                 </span>
-                <button type="button" className="btn-ghost shrink-0" aria-label={`협업 내용 보기: ${c.title}`} onClick={() => onPlan(c.project_id)}>협업 내용 보기</button>
+                <button type="button" className="btn-quiet -mr-2 shrink-0" aria-label={`협업 내용 보기: ${c.title}`} onClick={() => onPlan(c.project_id)}>협업 내용 보기</button>
               </li>
             ))}
           </ul>
@@ -125,8 +132,8 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
   );
 }
 
-function Row({ r, lead, armed, busy, onRun, onBrief, onPlan, onDisarm }: {
-  r: Exclude<DeskRow, { type: "collab" }>; lead: boolean; armed: boolean; busy: boolean;
+function Row({ r, lead, mobile, armed, busy, onRun, onBrief, onPlan, onDisarm }: {
+  r: Exclude<DeskRow, { type: "collab" }>; lead: boolean; mobile: boolean; armed: boolean; busy: boolean;
   onRun: (a: DeskAction) => void; onBrief: (o: "executed" | "dismissed") => void; onPlan: (pid: string) => void; onDisarm: () => void;
 }) {
   const [more, setMore] = useState(false);
@@ -134,8 +141,9 @@ function Row({ r, lead, armed, busy, onRun, onBrief, onPlan, onDisarm }: {
   const b = r.type === "brief" ? r.b : null;
   const k = f ? DESK_KIND[f.kind] ?? DESK_KIND.stage : b && DESK_KIND[b.kind] ? DESK_KIND[b.kind] : { label: b?.kind === "revision" ? "문서 정정" : b?.kind === "risk" ? "일정 확인" : "예정", tone: "neutral" as const };
   const pid = f?.project_id || b?.project_id || "";
-  const why = f ? f.why : b?.reason;
-  const due = f && f.d_label !== k.label ? f.d_label || (f.kind === "gate" ? "" : "기한 미정") : "";
+  const why = deskWhy(f ? f.why : b?.reason);
+  // 종류를 이미 적었으니 「병목 D+5」 는 「D+5」 만 남긴다
+  const due = f && f.d_label !== k.label ? f.d_label.replace(`${k.label} `, "") || (f.kind === "gate" ? "" : "기한 미정") : "";
   const common = !!f && !pid && f.kind !== "urgent"; // 과제에 속하지 않은 공통 일정
   const openAct = f?.actions.find((a) => a.kind === "open");
   const rest = (f?.actions ?? []).filter((a) => a.kind !== "open" && a.kind !== "handoff");
@@ -148,39 +156,35 @@ function Row({ r, lead, armed, busy, onRun, onBrief, onPlan, onDisarm }: {
     else onPlan(pid);
   };
   const extra = rest.length > 0 || !!handoff || !!b;
-  const expanded = lead || more;
-  return (
-    <li data-hl={r.id} className={lead ? "py-4" : "py-2.5"}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <div className="min-w-0 flex-1 basis-56">
-          <div className="flex items-center gap-2 text-xs">
-            <span className="chip shrink-0" data-tone={k.tone}>{k.label}</span>
-            <span className="min-w-0 truncate text-fg-muted">{f?.project_name || b?.project_name || "공통"}</span>
-            {due && <span className={`num shrink-0 ${overdueLabel(due) ? "font-semibold text-danger" : "text-fg-secondary"}`}>{due}</span>}
-          </div>
-          <p className={`mt-1 line-clamp-2 break-keep text-fg-strong ${lead ? "text-t3" : "text-t4 font-semibold"}`}>{f?.title ?? b?.title}</p>
-          {why && <p className={`mt-0.5 break-keep text-t4-sub text-fg-muted ${lead ? "line-clamp-2" : "line-clamp-1"}`}>{why}</p>}
-        </div>
-        {!lead && (
-          <div className="flex shrink-0 items-center gap-1">
-            <button type="button" className="btn-ghost" onClick={go} aria-label={`${label}: ${f?.title ?? b?.title}`}>{label}</button>
-            {extra && (
-              <button type="button" className="press inline-flex h-9 w-9 items-center justify-center rounded-lg text-fg-muted hover:bg-surface-hover pointer-coarse-44" aria-expanded={more}
-                aria-label={`다른 작업: ${f?.title ?? b?.title}`} onClick={() => setMore((v) => !v)}>
-                <ChevronDown className={`h-4 w-4 transition-transform duration-hover ${more ? "rotate-180" : ""}`} aria-hidden />
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-      {expanded && f?.handoff && (
-        <p className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-md bg-accent-soft px-2.5 py-1 text-xs text-accent" data-handoff>
-          <IconNext className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          <span className="truncate">{f.kind === "gate" ? "승인 시" : "완료 시"} → {handoffTarget(f.handoff.text)}</span>
+  const title = f?.title ?? b?.title ?? "";
+  const home = f?.project_name || b?.project_name || "공통"; // 제목이 과제명으로 시작하면 위 줄에 또 적지 않는다
+  const text = (
+    <>
+      <span className="flex min-w-0 items-center gap-2 text-t5 text-fg-muted">
+        <Word tone={k.tone}>{k.label}</Word>
+        {!title.startsWith(home) && <span className="min-w-0 truncate">{home}</span>}
+        {due && <span className={`num shrink-0 ${overdueLabel(due) ? "font-semibold text-danger" : ""}`}>{due}</span>}
+      </span>
+      <span className="trail-title mt-0.5 line-clamp-2 break-keep">{title}</span>
+      {why && <span className={`mt-0.5 break-keep text-t4-sub text-fg-muted ${lead ? "line-clamp-2" : "line-clamp-1"}`}>{why}</span>}
+    </>
+  );
+  const toggle = extra && (
+    <button type="button" className="press inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-fg-muted hover:bg-surface-hover pointer-coarse-44" aria-expanded={more}
+      aria-label={`다른 작업: ${title}`} onClick={() => setMore((v) => !v)}>
+      <ChevronDown className={`h-4 w-4 transition-transform duration-hover ${more ? "rotate-180" : ""}`} aria-hidden />
+    </button>
+  );
+  const work = (
+    <>
+      {f?.handoff && (
+        <p className="mt-1.5 flex max-w-full items-start gap-1.5 text-t4-sub text-fg-secondary" data-handoff>
+          <IconNext className="mt-0.5 h-4 w-4 shrink-0 text-accent-icon" aria-hidden />
+          <span className="min-w-0 break-keep"><span className="text-fg-muted">{f.kind === "gate" ? "승인 시" : "완료 시"}</span> {handoffTarget(f.handoff.text)}</span>
         </p>
       )}
-      {expanded && (lead || extra) && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+      {(lead || extra) && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           {lead && <button type="button" className="btn-primary" onClick={go}>{label}</button>}
           {rest.map((a) => {
             const Icon = DESK_ICON[a.kind] ?? taskIcon(a.kind);
@@ -196,6 +200,25 @@ function Row({ r, lead, armed, busy, onRun, onBrief, onPlan, onDisarm }: {
           )}
         </div>
       )}
+    </>
+  );
+  return (
+    <li data-hl={r.id} data-flip={r.id} data-lead={lead || undefined}>
+      <span className="trail-dot" data-tone={k.tone} aria-hidden />
+      <div className="trail-row">
+      <div className="flex items-center gap-x-3">
+        {!lead && mobile
+          ? <button type="button" className="min-w-0 flex-1 text-left" onClick={go} aria-label={`${label}: ${title}`}>{text}</button>
+          : <div className="min-w-0 flex-1">{text}</div>}
+        {!lead && (mobile ? toggle || <ChevronRight className="mr-3 h-4 w-4 shrink-0 text-fg-subtle" aria-hidden /> : (
+          <div className="flex shrink-0 items-center">
+            <button type="button" className="btn-quiet" onClick={go} aria-label={`${label}: ${title}`}>{label}</button>
+            {toggle || <span className="w-9" />}
+          </div>
+        ))}
+      </div>
+      {lead ? work : extra && <Fold open={more}>{work}</Fold>}
+      </div>
     </li>
   );
 }

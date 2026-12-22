@@ -2,8 +2,8 @@
 //  · 코파일럿 · 데스크 · 과제 지시로 시켜 둔 조사 · 보고서 · PPT 작업을 진행 중 먼저 보여 준다 (본인 작업만)
 //  · 실시간: 서버의 bg_job 이벤트(요청자 본인 화면에만) → lib/bgJobs 저장소. 끝나면 App 이 알림을 띄운다
 //  · 결과 열기: 그 과제 「결과 파일 또는 관련」 탭으로 바로 간다
-import { ChevronRight, Loader2 } from "lucide-react";
-import { IconApprove, IconFail } from "./icons/AxIcons";
+//  4.29.0 (ADR 049): 상태는 오른쪽 글자 하나로만 말한다(확인 필요 · 진행 중 · 실패 · 확인함). 아이콘 옆의 작은 상태 그림은 뺐다
+import { ChevronRight } from "lucide-react";
 import type { BackgroundJob } from "../api/client";
 import { JOB_KIND_LABEL, useBgJobs } from "../lib/bgJobs";
 import { requestProjectTab } from "../lib/copilotBus";
@@ -11,6 +11,7 @@ import { jobsToCheck, markJobSeen, useJobsSeen } from "../lib/jobsSeen";
 import { jobAgentKey } from "../lib/tactileAssets";
 import { openCopilot } from "../lib/copilotBus";
 import { TactileIcon } from "./fx/TactileIcon";
+import { Word } from "./ui";
 
 function since(iso: string): string {
   const t = Date.parse(iso);
@@ -28,7 +29,8 @@ export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }:
   const jobs = useBgJobs();
   const shown = jobs;
   const running = jobs.filter((j) => j.status === "running").length;
-  const toCheck = jobsToCheck(jobs, useJobsSeen());
+  const seen = useJobsSeen();
+  const toCheck = jobsToCheck(jobs, seen);
   const open = (j: BackgroundJob) => {
     if (j.status !== "running") markJobSeen(j.job_id);
     if (!j.project_id) return;
@@ -43,9 +45,9 @@ export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }:
   };
   return (
     <div className={`panel ${mobile ? "p-4" : "p-5"}`} data-desk="jobs" aria-live="polite">
-      <div className="mb-2.5 flex items-baseline justify-between gap-2">
+      <div className="mb-1.5 flex items-baseline gap-2">
         <h2 className="text-t3 text-fg-strong">내 백그라운드 AI 작업함</h2>
-        <span className="text-xs text-fg-muted">{[toCheck ? `확인 필요 ${toCheck}건` : "", running ? `진행 중 ${running}건` : ""].filter(Boolean).join(" · ") || "진행 중인 작업 없음"}</span>
+        <span className="sec-n num">{[toCheck ? `확인 필요 ${toCheck}건` : "", running ? `진행 중 ${running}건` : ""].filter(Boolean).join(" · ") || (jobs.length ? `${jobs.length}건` : "")}</span>
       </div>
       {shown.length === 0 ? (
         <div className="space-y-3">
@@ -58,18 +60,18 @@ export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }:
             <li key={j.job_id}>
               <button type="button" disabled={!j.project_id} onClick={() => open(j)}
                 className="flex w-full items-center gap-3 py-2.5 text-left disabled:cursor-default">
-                {/* 4.17.0 맡은 에이전트 3D 아이콘(40px, 장식). 상태는 옆 lucide 아이콘과 글자가 말한다 */}
+                {/* 4.17.0 맡은 에이전트 3D 아이콘(40px, 장식). 상태는 오른쪽 글자가 말한다 */}
                 <TactileIcon agent={jobAgentKey(j.kind)} size={40} />
-                {j.status === "running" ? <Loader2 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none text-accent-icon" aria-label="진행 중" />
-                  : j.status === "done" ? <IconApprove className="h-4 w-4 shrink-0 text-ok" aria-label="완료" />
-                  : <IconFail className="h-4 w-4 shrink-0 text-danger" aria-label="실패" />}
                 <span className="min-w-0 flex-1">
-                  <span className={`block truncate text-sm ${j.status === "running" ? "text-fg-strong" : "text-fg-muted"}`}>{j.title}</span>
-                  <span className="block truncate text-xs text-fg-muted">
-                    {JOB_KIND_LABEL[j.kind] ?? "AI 작업"} · {j.status === "running" ? `${since(j.started_at)} 시작` : `${since(j.finished_at)} ${j.status === "done" ? "완료" : "실패"}`}
+                  <span className="block truncate text-t4 font-semibold text-fg-strong">{j.title}</span>
+                  <span className="block truncate text-t5 text-fg-muted">
+                    {JOB_KIND_LABEL[j.kind] ?? "AI 작업"} · {j.status === "running" ? `${since(j.started_at)} 시작` : `${since(j.finished_at)} ${j.status === "done" ? "완료" : "멈춤"}`}
                     {j.status !== "running" && j.message ? ` · ${j.message}` : ""}
                   </span>
                 </span>
+                {j.status === "running" ? <Word tone="run" shape="run">진행 중</Word>
+                  : j.status === "failed" ? <Word tone="danger" shape="stop">실패</Word>
+                  : seen.includes(j.job_id) ? <Word>확인함</Word> : <Word tone="accent" shape="ok">확인 필요</Word>}
                 {j.project_id && <ChevronRight className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden />}
               </button>
               {/* 4.14.0 10.1: 실행 중 항목 아래 쓸기 선(엔진 청록 · 내 AI 파랑) */}

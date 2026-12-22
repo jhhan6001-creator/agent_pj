@@ -1,25 +1,17 @@
 // Platform 1.16.0 · Engine 2.5 「오늘 할 일 · 일정 비서」 (GET /api/me/daily-briefing · POST /api/me/intent/capture)
-//  읽는 순서: 오늘 할 일 수(지연 · 오늘 마감 · 승인 대기 · 병목 · 이번 주) → 최우선 5건(종류 칩 + 무엇 + 어느 과제) → 한 줄 빠른 등록
-//  종류는 색만이 아니라 글자로도 쓴다(지연 · 오늘 · 승인 · 병목 · 예정). 등록 결과는 몇 건이 어떤 날짜로 들어갔는지 그대로 알린다.
+//  읽는 순서: 오늘 할 일 수(긴급업무 · 지연 · 오늘 마감 · 승인 대기 · 병목 · 이번 주) → 최우선 5건(종류 + 무엇 + 어느 과제) → 한 줄 빠른 등록
+//  4.29.0 (ADR 049): 모두 0이면 숫자 상자를 늘어놓지 않고 한 문장으로 말한다. 값이 있을 때만 수치 띠로 보인다.
+//  종류는 색만이 아니라 글자로도 쓴다(긴급업무 · 지연 · 오늘 · 승인 · 병목 · 예정). 긴급업무는 긴급업무 화면으로 간다. 등록 결과는 몇 건이 어떤 날짜로 들어갔는지 그대로 알린다.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { IconCalendar, IconNext, IconToday } from "./icons/AxIcons";
 import { api, type BriefingAction, type DailyBriefing } from "../api/client";
-import { StatusMark } from "./Glyphs";
+import StatStrip, { type Stat } from "./StatStrip";
+import { briefKind, briefTag, briefTitle } from "../lib/briefing";
+import { Empty, Word } from "./ui";
 
-const KIND: Record<string, { label: string; cls: string; shape: "stop" | "warn" | "run" | "idle" }> = {
-  P0_OVERDUE: { label: "지연", cls: "bg-danger-led/15 text-danger ring-danger-icon/40", shape: "stop" },
-  P1_TODAY: { label: "오늘 마감", cls: "bg-warn-led/15 text-warn ring-warn-icon/40", shape: "warn" },
-  P1_GATE: { label: "승인 대기", cls: "bg-danger-led/15 text-danger ring-danger-icon/40", shape: "stop" },
-  P2_BOTTLENECK: { label: "병목", cls: "bg-warn-led/15 text-warn ring-warn-icon/40", shape: "warn" },
-  P3_UPCOMING: { label: "예정", cls: "bg-overlay/[0.05] text-fg-secondary ring-line", shape: "idle" },
-};
-const GATE: Record<string, string> = { ppt_approval: "결과 PPT 생성 승인", escalation: "팀장 판단", approval: "승인" };
-const strip = (l: string) => l.replace(/^\[[^\]]*\]\s*/, "").replace(/\s*\(([a-z_]+)\)$/, (_, k) => ` · ${GATE[k] ?? "승인"}`);
-const tag = (l: string) => (l.match(/^\[([^\]]*)\]/)?.[1] ?? "");
-
-export default function DailyBriefingCard({ tick, onOpen, toast, onCaptured }: {
-  tick: number; onOpen: (projectId: string) => void; toast: (t: string, tone?: "info" | "ok" | "err") => void; onCaptured?: () => void;
+export default function DailyBriefingCard({ tick, onOpen, onUrgent, toast, onCaptured }: {
+  tick: number; onOpen: (projectId: string) => void; onUrgent?: () => void; toast: (t: string, tone?: "info" | "ok" | "err") => void; onCaptured?: () => void;
 }) {
   const [b, setB] = useState<DailyBriefing | null>(null);
   const [err, setErr] = useState("");
@@ -61,13 +53,12 @@ export default function DailyBriefingCard({ tick, onOpen, toast, onCaptured }: {
   };
 
   const c = b?.counts;
-  const stats: { k: string; label: string; n: number; tone: string }[] = c ? [
-    { k: "overdue", label: "지연", n: c.overdue, tone: c.overdue ? "text-danger" : "text-fg-strong" },
-    { k: "today", label: "오늘 마감", n: c.due_today, tone: c.due_today ? "text-warn" : "text-fg-strong" },
-    { k: "gate", label: "승인 대기", n: c.pending_gates, tone: c.pending_gates ? "text-danger" : "text-fg-strong" },
-    { k: "bn", label: "병목", n: c.bottlenecks, tone: c.bottlenecks ? "text-warn" : "text-fg-strong" },
-    { k: "week", label: "이번 주", n: c.upcoming_7d, tone: "text-fg-strong" },
+  const stats: Stat[] = c ? [
+    { key: "urgent", label: "긴급업무", value: c.urgent_tasks ?? 0 }, { key: "overdue", label: "지연", value: c.overdue }, { key: "today", label: "오늘 마감", value: c.due_today },
+    { key: "gate", label: "승인 대기", value: c.pending_gates }, { key: "bn", label: "병목", value: c.bottlenecks },
+    { key: "week", label: "이번 주", value: c.upcoming_7d },
   ] : [];
+  const clear = stats.every((s) => s.value === 0);
   const actions = (b?.priority_actions ?? []).slice(0, 5);
 
   return (
@@ -75,8 +66,8 @@ export default function DailyBriefingCard({ tick, onOpen, toast, onCaptured }: {
       <div className="relative flex flex-wrap items-center gap-2 border-b border-line px-5 py-3.5">
         <IconToday size={18} className="text-accent-icon" />
         <h2 id="brief-h" className="t-section">오늘 할 일</h2>
-        {b && <span className="chip num">{b.date.slice(5).replace("-", "/")} · {b.user.name}님</span>}
-        <span className="ml-auto text-xs text-fg-subtle">AX 일정 비서</span>
+        {b && <span className="sec-n num">{b.date.slice(5).replace("-", "/")}</span>}
+        <span className="ml-auto text-sm text-fg-subtle">AX 일정 비서</span>
       </div>
       {err ? (
         <p className="relative px-5 py-5 text-sm text-fg-muted" role="status">오늘 할 일을 불러오지 못했습니다. {err}</p>
@@ -84,36 +75,26 @@ export default function DailyBriefingCard({ tick, onOpen, toast, onCaptured }: {
         <p className="relative px-5 py-5 text-sm text-fg-muted" role="status">오늘 할 일을 불러오는 중입니다.</p>
       ) : (
         <>
-          <dl className="relative grid grid-cols-5 gap-2 px-5 pt-4 max-sm:grid-cols-3">
-            {stats.map((s) => (
-              <div key={s.k} className="rounded-lg border border-line bg-overlay/[0.025] px-2.5 py-2">
-                <dt className="truncate text-xs text-fg-muted">{s.label}</dt>
-                <dd className={`metric text-xl ${s.tone}`}>{s.n}</dd>
-              </div>
-            ))}
-          </dl>
+          {!clear && <div className="px-5 pt-3.5"><StatStrip dense items={stats} label="오늘 할 일 수" /></div>}
           {actions.length === 0 ? (
-            <p className="relative flex items-center gap-2 px-5 py-4 text-sm text-fg-secondary">
-              <StatusMark shape="ok" className="text-ok" />오늘 급하게 처리할 마감이나 열린 병목이 없습니다.
-            </p>
+            <div className="grid flex-1 place-items-center px-5 py-5"><Empty art="done" compact>오늘 급하게 처리할 마감이나 열린 병목이 없습니다.</Empty></div>
           ) : (
             <ol className="relative mt-3 space-y-1 px-3 pb-2" aria-label="오늘 최우선 처리 항목">
               {actions.map((a, i) => {
-                const k = KIND[a.priority] ?? KIND.P3_UPCOMING;
+                const k = briefKind(a.priority);
                 const pid = projectOf(a);
-                const t = tag(a.label);
+                const go = a.priority === "P0_URGENT" ? onUrgent : pid ? () => onOpen(pid) : undefined;
+                const t = briefTag(a.label);
                 return (
                   <li key={`${a.priority}-${a.ref_id}-${i}`}>
-                    <button disabled={!pid} onClick={() => pid && onOpen(pid)}
-                      className="group grid w-full grid-cols-[6.2rem_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-overlay/[0.04] disabled:cursor-default disabled:hover:bg-transparent">
-                      <span className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ${k.cls}`}>
-                        <StatusMark shape={k.shape} />{k.label}
-                      </span>
+                    <button disabled={!go} onClick={go}
+                      className="group grid w-full grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-overlay/[0.04] disabled:cursor-default disabled:hover:bg-transparent">
+                      <Word tone={k.tone} shape={k.shape} className="w-fit">{k.label}</Word>
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium text-fg-strong">{strip(a.label)}</span>
+                        <span className="block truncate text-sm font-medium text-fg-strong">{briefTitle(a.label)}</span>
                         <span className="block truncate text-xs text-fg-muted">{a.project}{t && !/오늘 마감|승인/.test(t) ? ` · ${t}` : ""}</span>
                       </span>
-                      {pid && <IconNext className="h-4 w-4 text-fg-subtle group-hover:text-fg" aria-hidden />}
+                      {go && <IconNext className="h-4 w-4 text-fg-subtle group-hover:text-fg" aria-hidden />}
                     </button>
                   </li>
                 );
@@ -123,7 +104,7 @@ export default function DailyBriefingCard({ tick, onOpen, toast, onCaptured }: {
         </>
       )}
       <form onSubmit={submit} className="relative mt-auto border-t border-line px-5 py-3.5">
-        <label htmlFor="intent-in" className="label">빠른 일정 등록 (자연어)</label>
+        <label htmlFor="intent-in" className="label">빠른 일정 등록</label>
         <div className="flex gap-2">
           <input id="intent-in" className="input" value={text} onChange={(e) => setText(e.target.value)} maxLength={500}
             placeholder="예: 금요일에 기구팀 방열 미팅 잡자" disabled={busy} />

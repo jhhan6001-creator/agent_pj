@@ -5,14 +5,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { api, fmtAgo, type BusEvent, type Project, type RecentResult } from "../api/client";
 import { mergeResults, resultHeadline, resultTone, RECENT_RESULTS_MAX } from "../lib/mobileToday";
+import type { MarkShape } from "./Glyphs";
 import MobileBottomSheet from "./MobileBottomSheet";
-import { clean } from "./ui";
+import { Word, clean, type WordTone } from "./ui";
 
-const TONE_BADGE = {
-  ok: "bg-ok-led/15 text-ok",
-  wait: "bg-warn-led/20 text-warn",
-  err: "bg-danger-led/20 text-danger",
-} as const;
+/** 작업함(BackgroundJobTray)과 같은 말 · 같은 색: 끝난 것은 조용히, 확인할 것은 청록, 실패는 빨강 */
+const WORD: Record<ReturnType<typeof resultTone>["tone"], [WordTone, MarkShape?]> = { ok: ["muted"], wait: ["accent", "ok"], err: ["danger", "stop"] };
 
 /** 실시간 결과 이벤트 → 결과 카드 형식 */
 export function eventToResult(e: BusEvent): RecentResult {
@@ -29,7 +27,7 @@ export default function RecentAiResults({ projects, progress, onOpen, limit = 5 
   const [all, setAll] = useState(false);
   const [sel, setSel] = useState<RecentResult | null>(null);
 
-  const load = useCallback(() => { api.recentResults(RECENT_RESULTS_MAX).then((r) => setStored(r.items)).catch(() => undefined); }, []);
+  const load = useCallback(() => { api.recentResults(RECENT_RESULTS_MAX).then((r) => setStored(r.items ?? [])).catch(() => undefined); }, []);
   useEffect(() => { load(); }, [load]);
 
   const live = useMemo(() => progress.filter((e) => e.type === "result").map(eventToResult), [progress]);
@@ -38,42 +36,28 @@ export default function RecentAiResults({ projects, progress, onOpen, limit = 5 
   const nameOf = (pid: string) => projects.find((p) => p.project_id === pid)?.project_name || (pid ? "과제" : "공통");
 
   return (
-    <section>
-      <div className="mb-2.5 flex items-center justify-between px-1">
-        <h2 className="text-t5 font-bold text-fg">최근 AI 결과</h2>
-        <span className="mono rounded-full bg-overlay/[0.06] px-2 py-0.5 text-meta text-fg-muted">{items.length}</span>
-      </div>
-      {items.length === 0 ? (
-        <div className="rounded-2xl border border-line bg-surface px-4 py-4 text-sm text-fg-muted">
-          아직 끝난 AI 작업이 없습니다. 지시를 보내면 결과가 여기에 모입니다.
-        </div>
-      ) : (
-        <div className="overflow-hidden rounded-2xl border border-line bg-surface">
-          {shown.map((r, i) => {
-            const t = resultTone(r.kind);
-            return (
-              <button key={`${r.run_id || r.created_at}-${i}`} type="button" onClick={() => setSel(r)}
-                className="flex min-h-[56px] w-full items-center gap-3 border-b border-line px-4 py-2.5 text-left last:border-b-0 active:bg-overlay/[0.04]">
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2 text-meta text-fg-muted">
-                    <span className={`shrink-0 rounded-full px-2 py-0.5 font-semibold ${TONE_BADGE[t.tone]}`}>{t.label}</span>
-                    <span className="truncate">{nameOf(r.project_id)}</span>
-                    <span className="ml-auto shrink-0">{fmtAgo(r.created_at)}</span>
-                  </span>
-                  <span className="mt-1 line-clamp-2 break-keep text-sm text-fg-strong">{clean(resultHeadline(r))}</span>
+    <section data-flip="sec:results" aria-labelledby="mh-results">
+      <div className="m-head"><h2 id="mh-results">최근 AI 결과</h2>{items.length > 0 && <span className="sec-n num">{items.length}건</span>}</div>
+      <div className="m-list">
+        {items.length === 0 && <p className="m-empty">아직 끝난 AI 작업이 없습니다. 지시를 보내면 결과가 여기에 모입니다.</p>}
+        {shown.map((r, i) => {
+          const t = resultTone(r.kind);
+          const [tone, shape] = WORD[t.tone];
+          return (
+            <button key={`${r.run_id || r.created_at}-${i}`} type="button" onClick={() => setSel(r)} className="m-hit press-card">
+              <span className="m-body">
+                <span className="flex items-start gap-2.5">
+                  <span className="line-clamp-2 min-w-0 flex-1 break-keep text-t4 font-semibold text-fg-strong">{clean(resultHeadline(r))}</span>
+                  <Word tone={tone} shape={shape} className="mt-0.5">{t.label}</Word>
                 </span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-fg-subtle" />
-              </button>
-            );
-          })}
-          {items.length > limit && (
-            <button type="button" onClick={() => setAll((v) => !v)}
-              className="min-h-[44px] w-full border-t border-line text-xs font-semibold text-accent active:bg-overlay/[0.04]">
-              {all ? "접기" : `${items.length - limit}건 더 보기`}
+                <span className="m-meta"><span className="min-w-0 truncate">{nameOf(r.project_id)}</span><span className="shrink-0">{fmtAgo(r.created_at)}</span></span>
+              </span>
+              <span className="m-end"><ChevronRight className="h-4 w-4" aria-hidden /></span>
             </button>
-          )}
-        </div>
-      )}
+          );
+        })}
+        {items.length > limit && <button type="button" onClick={() => setAll((v) => !v)} className="m-more">{all ? "접기" : `${items.length - limit}건 더 보기`}</button>}
+      </div>
 
       <MobileBottomSheet open={!!sel} onClose={() => setSel(null)} snap
         title={sel ? clean(resultHeadline(sel)) : "AI 결과"}

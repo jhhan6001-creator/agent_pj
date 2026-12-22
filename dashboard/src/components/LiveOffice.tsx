@@ -3,6 +3,7 @@
 //  ├ 아이소메트릭 연구실(SVG): 5개 구역으로 캐릭터가 부드럽게 이동, 머리 위 말풍선에 현재 작업 1줄
 //  └ 미니 라이브 피드 3줄 · 캐릭터 클릭 → 해당 에이전트 실행 기록
 //  모바일(767px 이하): 컴팩트 캐릭터 스트립. prefers-reduced-motion 이면 이동·호흡 모션 없이 최종 위치만 그린다.
+//  4.29.0 (ADR 049): 쉬는 자리를 반 칸씩 어긋나게 놓고, 이름은 일하는 캐릭터에만 단다. 쉬는 캐릭터는 손을 대거나 고르면 이름이 나온다
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactElement, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Palette, X } from "lucide-react";
 import { api, type ExecEvent, type OfficePreset, type Project } from "../api/client";
@@ -39,8 +40,13 @@ const ZONE_RECT: Record<Zone, [number, number, number, number]> = {
 };
 const pts = (...p: [number, number][]) => p.map(([x, y]) => iso(x, y).join(",")).join(" ");
 
+/** 쉬는 자리: 앞줄과 뒷줄이 반 칸씩 어긋나 열 명이 다 쉬어도 서로를 가리지 않는다. 소파 · 커피 머신 자리는 비운다 */
+const SEATS: [number, number][] = [
+  [7.5, 4.9], [9.3, 6], [10.3, 4.9], [7.9, 6], [9.9, 7.15], [6.5, 6], [8.9, 4.9], [10.7, 6], [11.1, 7.15], [6.15, 4.9], [11.7, 5.4], [6.4, 7.1],
+];
 /** 구역 안 i 번째 자리 (그리드 좌표) */
 export function slotOf(zone: Zone, i: number): [number, number] {
+  if (zone === "lounge") return SEATS[i % SEATS.length];
   const [x0, y0, x1] = ZONE_RECT[zone];
   const cols = Math.max(2, x1 - x0 - 1);
   const col = i % cols, row = Math.floor(i / cols);
@@ -258,7 +264,7 @@ const AgentSprite = memo(function AgentSprite({ meta, x, y, live, selected, pres
           {selected && <ellipse cx={0} cy={0} rx={15} ry={6} fill="none" stroke={P.selectRing} strokeWidth={1.2} />}
           {done > 0 && <ellipse key={done} className="office-done" cx={0} cy={0} rx={16} ry={6.5} fill="none" stroke={P.doneRing} strokeWidth={1.4} />}
           <g className={motion}><Character meta={meta} preset={preset} color={color} accessory={accessory} avatar={avatar} state={live.state} uid={`${scope}-${meta.id}`} animate /></g>
-          <text y={12} fontSize={10} textAnchor="middle" fill={live.state === "idle" ? P.nameIdle : P.nameActive} className="select-none">{short(name, 7)}</text>
+          <text y={13} fontSize={10.5} textAnchor="middle" fill={live.state === "idle" ? P.nameIdle : P.nameActive} className="office-name select-none" data-rest={live.state === "idle" && !selected ? "true" : undefined}>{short(name, 7)}</text>
         </svg>
       </button>
     </div>
@@ -376,25 +382,19 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
   }, [live, positions]);
 
   const strip = (
-    <div className="flex min-h-[3.4rem] flex-wrap items-center border-b border-line">
-      <div className="flex min-w-0 items-center gap-2 px-4 py-2 text-lg font-bold text-fg-strong max-md:w-full max-md:text-base">
-        에이전트 라이브 오피스
-        <span className="text-xs font-normal text-fg-muted max-md:ml-auto">실시간</span>
-      </div>
-      <div className="flex flex-1 items-stretch max-md:w-full max-md:border-t max-md:border-line">
+    <div className="sec-h">
+      <h2 className="t-section">에이전트 라이브 오피스</h2>
+      <ul className="office-tally" aria-label="에이전트 상태">
         {ORDER.map((s) => (
-          <div key={s} className="flex flex-1 items-center justify-center gap-1.5 border-l border-line px-3 py-2 first:max-md:border-l-0 md:flex-none md:px-4" title={STATE_LABEL[s]}>
-            <StateMark s={s} live={s !== "idle" && s !== "error" && counts[s] > 0} />
-            <span className="text-xs text-fg-muted max-md:hidden">{STATE_LABEL[s]}</span>
-            <span className={`mono tabular-nums text-base font-semibold ${counts[s] ? (s === "error" ? "text-danger" : "text-fg-strong") : "text-fg-subtle"}`}
-              aria-label={`${STATE_LABEL[s]} ${counts[s]}`}>{counts[s]}</span>
-          </div>
+          <li key={s} data-zero={counts[s] ? undefined : "true"}>
+            <StateMark s={s} live={s !== "idle" && s !== "error" && counts[s] > 0} />{STATE_LABEL[s]} <b className="num">{counts[s]}</b>
+          </li>
         ))}
-      </div>
-      <div className="flex items-center gap-1 border-l border-line px-2 max-md:w-full max-md:justify-end max-md:border-l-0 max-md:border-t">
-        <button className="btn-ghost touch px-2.5 py-1 text-xs" onClick={() => setCustom(true)}><Palette className="h-3.5 w-3.5" />캐릭터 꾸미기</button>
-        <button className="btn-ghost touch px-2 py-1 text-xs" onClick={toggle} aria-expanded={!collapsed} aria-label={collapsed ? "오피스 펼치기" : "오피스 접기"}>
-          {collapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}{collapsed ? "펼치기" : "접기"}
+      </ul>
+      <div className="ml-auto flex items-center">
+        <button type="button" className="btn-quiet" onClick={() => setCustom(true)}><Palette className="h-4 w-4" aria-hidden />캐릭터 꾸미기</button>
+        <button type="button" className="btn-quiet" onClick={toggle} aria-expanded={!collapsed} aria-label={collapsed ? "오피스 펼치기" : "오피스 접기"}>
+          {collapsed ? <ChevronDown className="h-4 w-4" aria-hidden /> : <ChevronUp className="h-4 w-4" aria-hidden />}{collapsed ? "펼치기" : "접기"}
         </button>
       </div>
     </div>
@@ -459,12 +459,12 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
                 {OFFICE_AGENTS.map((a) => <Bubble key={a.id} live={live[a.id]} row={bubbleAt[a.id]?.row ?? 0} dx={bubbleAt[a.id]?.dx ?? 0} x={positions[a.id][0]} y={positions[a.id][1]} />)}
               </div>
             </div>
-            <div className="border-t border-line px-4 py-2 text-xs leading-6 text-fg-muted" aria-live="off" aria-label="라이브 피드">
+            <div className="border-t border-line px-5 py-2.5 text-t5 leading-6 text-fg-muted" aria-live="off" aria-label="라이브 피드">
               {feed.length ? feed.map((e) => {
                 const a = OFFICE_AGENTS.find((x) => x.id === officeAgentOf(e.agent_id))!;
                 return (
-                  <div key={e.id} className="truncate"><span className="text-fg-subtle">{hhmmss(e.created_at)}</span>{" "}
-                    <button className="text-fg hover:underline" onClick={() => setSel(a.id)}>[{a.en}]</button> {e.message}</div>
+                  <div key={e.id} className="truncate"><span className="num mr-2 text-fg-subtle">{hhmmss(e.created_at)}</span>
+                    <button type="button" className="mr-1.5 font-semibold text-fg hover:underline" onClick={() => setSel(a.id)}>{prefs.agents[a.id]?.nickname || a.label}</button>{e.message}</div>
                 );
               }) : <div>아직 실행 기록이 없습니다. 과제를 지시하면 캐릭터가 해당 구역으로 이동합니다.</div>}
             </div>

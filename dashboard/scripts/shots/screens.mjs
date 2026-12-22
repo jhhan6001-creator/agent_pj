@@ -12,6 +12,8 @@ export const SCREENS = {
     { name: "desk-denied", hash: "home", scenario: "denied", must: ["[aria-label='내 업무 데스크']"], expect: ["403"] },
     { name: "desk-slow", hash: "home", scenario: "slow", must: ["text=불러오는 중입니다"] },
     { name: "team", hash: "home", steps: [{ click: "팀 전체 현황" }] },
+    { name: "team-many", hash: "home", scenario: "team-many", steps: [{ click: "팀 전체 현황" }], must: [".bench-tick"] }, // 4.29.0: 과제 12건 · 다섯 상태
+    { name: "team-empty", hash: "home", scenario: "empty", steps: [{ click: "팀 전체 현황" }], must: ["text=아직 정식 과제가 없습니다"] },
     { name: "ws-brief", hash: `p/${P}` },
     { name: "ws-plan", hash: `p/${P}`, steps: [{ selector: `[role=tab]:has-text("과제 계획")` }] },
     { name: "ws-spec", hash: `p/${P}`, steps: [{ selector: `[role=tab]:has-text("목표 · 입력자료 · 산출물")` }] },
@@ -45,6 +47,8 @@ export const SCREENS = {
     { name: "today-empty", hash: "home", scenario: "empty" },
     { name: "today-denied", hash: "home", scenario: "denied", must: ["[aria-label='내 업무 데스크']"], expect: ["403"] },
     { name: "today-slow", hash: "home", scenario: "slow", must: ["text=불러오는 중입니다"] },
+    { name: "team", hash: "home", steps: [{ click: "팀 전체 현황" }], must: ["text=최근 AI 결과"] },
+    { name: "team-many", hash: "home", scenario: "team-many", steps: [{ click: "팀 전체 현황" }] },
     { name: "projects", hash: "projects" },
     { name: "ws-brief", hash: `p/${P}` },
     { name: "ws-plan", hash: `p/${P}`, steps: [{ selector: `[role=tab]:has-text("과제 계획")` }] },

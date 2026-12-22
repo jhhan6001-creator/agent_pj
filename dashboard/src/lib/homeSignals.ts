@@ -2,16 +2,19 @@
 //  표 · 막대 · 필터가 모두 projectStatus() 하나를 쓰므로 막대의 숫자와 필터한 표의 행 수가 항상 같다.
 import type { Bottleneck, PendingAction, Project } from "../api/client";
 import type { MarkShape } from "../components/Glyphs";
+import type { WordTone } from "../components/ui";
 
 export type ProjStatus = "gate" | "review" | "stopped" | "running" | "ok";
 
-/** 화면 표시 순서 = 주의가 필요한 순서 */
-export const PROJ_STATUS: { key: ProjStatus; label: string; shape: MarkShape; text: string; mark: string; color: string }[] = [
-  { key: "gate", label: "팀장 승인 대기", shape: "stop", text: "text-danger/90", mark: "text-danger", color: "var(--chart-danger)" },
-  { key: "stopped", label: "실행 멈춤", shape: "stop", text: "text-danger/90", mark: "text-danger", color: "var(--chart-danger)" },
-  { key: "review", label: "보완 필요", shape: "warn", text: "text-warn/90", mark: "text-warn", color: "var(--chart-warn)" },
-  { key: "running", label: "엔진 실행 중", shape: "run", text: "text-accent", mark: "text-run", color: "var(--chart-run)" },
-  { key: "ok", label: "정상", shape: "ok", text: "text-fg-secondary", mark: "text-ok", color: "var(--chart-ok)" },
+/** 화면 표시 순서 = 주의가 필요한 순서. 색의 뜻은 어디서나 같다(4.29.0, ADR 049):
+ *  빨강 ■ = 사람이 풀 때까지 멈춰 있다(승인 대기 · 실행 멈춤 · 막힘) / 호박 ▲ = 고치면서 갈 수 있다(보완 필요 · 오늘 마감) / 초록 ◆ = AI가 일하는 중.
+ *  정상은 색을 쓰지 않는다 */
+export const PROJ_STATUS: { key: ProjStatus; label: string; shape: MarkShape; tone: WordTone }[] = [
+  { key: "gate", label: "팀장 승인 대기", shape: "stop", tone: "danger" },
+  { key: "stopped", label: "실행 멈춤", shape: "stop", tone: "danger" },
+  { key: "review", label: "보완 필요", shape: "warn", tone: "warn" },
+  { key: "running", label: "엔진 실행 중", shape: "run", tone: "run" },
+  { key: "ok", label: "정상", shape: "ok", tone: "muted" },
 ];
 export const statusMeta = (k: ProjStatus) => PROJ_STATUS.find((s) => s.key === k)!;
 

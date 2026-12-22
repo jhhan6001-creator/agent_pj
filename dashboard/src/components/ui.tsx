@@ -24,6 +24,12 @@ export function SignalBadge({ signal }: { signal: Signal }) {
   );
 }
 
+/** 4.29.0 상태 글자: 한 상태에 표시는 하나(모양 + 글자)뿐이다. 바탕 · 테두리 없이, 살펴야 할 상태에만 색이 붙는다 */
+export type WordTone = "muted" | "neutral" | "accent" | "run" | "warn" | "danger" | "lead";
+export function Word({ tone = "muted", shape, children, className = "" }: { tone?: WordTone; shape?: MarkShape; children: ReactNode; className?: string }) {
+  return <span className={`word ${className}`} data-tone={tone}>{shape && <StatusMark shape={shape} />}{children}</span>;
+}
+
 export const STATUS_META: Record<NodeStatus, { label: string; cls: string; tone: Tone }> = {
   idle: { label: "대기 전", cls: "border-line-strong bg-surface/90 text-fg-muted", tone: "neutral" },
   queued: { label: "대기", cls: "border-line-strong bg-surface text-fg-secondary", tone: "neutral" },
@@ -88,13 +94,18 @@ export function SectionHead({ title, desc, right, icon }: { title: ReactNode; de
   );
 }
 
-/** 1.0.3: art 를 주면 160×120 선화가 글자 위에 그려진다 (EmptyArt.tsx 12종) */
-export function Empty({ children, art }: { children: ReactNode; art?: EmptyArtKind }) {
+/** 빈 화면 한 가지 모양(4.29.0): 그림 → (제목) → 무엇이 비었고 어떻게 채우는지 한 문장 → 바로 할 수 있는 단추.
+ *  art 는 선화 12종(EmptyArt.tsx). compact 는 카드 안처럼 낮은 자리 */
+export function Empty({ children, art, title, action, compact = false }: {
+  children: ReactNode; art?: EmptyArtKind; title?: ReactNode; action?: ReactNode; compact?: boolean;
+}) {
   const Art = art ? EMPTY_ART[art] : null;
   return (
-    <div className="px-4 py-8 text-center text-sm text-fg-muted">
-      {Art && <div className="mb-3"><Art /></div>}
-      {children}
+    <div className="empty" data-compact={compact || undefined}>
+      {Art && <Art size={compact ? 96 : 128} />}
+      {title && <p className="empty-t">{title}</p>}
+      <div className="empty-d">{children}</div>
+      {action && <div className="empty-a">{action}</div>}
     </div>
   );
 }

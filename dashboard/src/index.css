@@ -358,21 +358,9 @@ button.cal-ev { width: 100%; text-align: left; }
 
 /* 4.13.0 M-15 데이터 채움: 화면을 열 때 자라나는 애니메이션 없음. 값이 바뀔 때만 막대 끝이 300ms 따라간다 */
 .grow-y, .block-cell { animation: none; }
-/* 4.14.0 진행 막대(9.18): 크기로 현재 단계, 무늬로 막힌 곳. 차오르는 등장 없음 */
-.seg-wrap { display: flex; align-items: center; gap: 2px; height: 12px; }
-.seg-cell { height: 8px; border-radius: 2px; flex: 1; background-color: rgb(var(--c-seg-todo));
-  transition: background-color var(--dur-hover) ease, opacity var(--dur-hover) ease; }
-.seg-cell[data-status="done"] { background-color: rgb(var(--c-seg-done)); }
-.seg-cell[data-status="in_progress"] { background-color: rgb(var(--c-seg-run)); }
-.seg-cell[data-status="waiting"] { background-color: rgb(var(--c-seg-wait)); }
-.seg-cell[data-status="conflict"] { background-color: rgb(var(--c-seg-bad));
-  background-image: repeating-linear-gradient(45deg, rgb(var(--c-thumb) / 0.4) 0 2px, transparent 2px 4px); } /* design-lint-disable-line L07: 보완 필요 칸 빗금(색약 구분, 9.18) */
-.seg-cell[data-current] { height: 12px; }
-@media (forced-colors: active) { .seg-cell { forced-color-adjust: none; border: 1px solid CanvasText; } }
 .grow-y { transform-origin: bottom; transform-box: fill-box; }
 .block-cell { transform-origin: bottom; transition: opacity var(--dur-hover) ease; }
 @media (hover: hover) and (pointer: fine) {
-  .seg-wrap:hover .seg-cell { opacity: 0.55; } .seg-wrap .seg-cell:hover { opacity: 1; }
   .block-row:hover .block-cell { opacity: 0.85; }
 }
 .block-now { box-shadow: inset 0 -1px 0 rgb(var(--block-now, var(--c-fg))); }
@@ -496,6 +484,9 @@ button.kpi-cell:hover::after, button.kpi-cell:focus-visible::after { transform: 
   min-width: 24px; min-height: 24px; /* 4.15.0 10.12: axe target-size 24px */
   padding: 0; background: none; border: 0; cursor: pointer; outline: none; }
 .office-hit:focus-visible { outline: 2px solid rgb(var(--c-brand)); outline-offset: 1px; }
+.office-name { paint-order: stroke; stroke: rgb(var(--c-surface)); stroke-width: 3px; stroke-linejoin: round; transition: opacity var(--dur-hover) ease; }
+.office-name[data-rest] { opacity: 0; } .office-hit:is(:hover, :focus-visible) .office-name { opacity: 1; }
+.office-agent:has(.office-hit:is(:hover, :focus-visible)) { z-index: 999 !important; /* design-lint-disable-line L15: 오피스 그림판 안 국소 층. 손을 댄 캐릭터를 맨 앞에 세운다 */ }
 .office-bubble { position: absolute; left: 0; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; max-width: 150px; border-radius: 6px;
   white-space: nowrap; padding: 2px 7px; font-size: clamp(10px, calc(10.5 * var(--u)), 12.5px); line-height: 1.45; color: rgb(var(--c-fg));
   background: rgb(var(--c-surface-raised)); border: 1px solid rgb(var(--c-line-strong)); box-shadow: var(--shadow-e1); pointer-events: none; }

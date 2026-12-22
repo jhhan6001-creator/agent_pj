@@ -469,11 +469,11 @@ export interface BriefingItem {
   id: number | string; item_type: string; title: string; project_id: string; project_name: string; due_date: string;
   d_label: string; delta_days: number | null; status: string; owner_discipline: string; notes: string; source: string;
 }
-export interface BriefingAction { priority: "P0_OVERDUE" | "P1_TODAY" | "P1_GATE" | "P2_BOTTLENECK" | "P3_UPCOMING" | string; label: string; project: string; ref_id: string | number }
+export interface BriefingAction { priority: "P0_URGENT" | "P0_OVERDUE" | "P1_TODAY" | "P1_GATE" | "P2_BOTTLENECK" | "P3_UPCOMING" | string; label: string; project: string; ref_id: string | number }
 export interface DailyBriefing {
   date: string;
   user: { email: string; name: string; discipline: string; role: string };
-  counts: { overdue: number; due_today: number; upcoming_7d: number; unscheduled: number; bottlenecks: number; pending_gates: number };
+  counts: { urgent_tasks?: number; overdue: number; due_today: number; upcoming_7d: number; unscheduled: number; bottlenecks: number; pending_gates: number };
   priority_actions: BriefingAction[];
   overdue: BriefingItem[]; due_today: BriefingItem[]; upcoming: BriefingItem[]; unscheduled: BriefingItem[];
   bottlenecks: { id: number; title: string; project_id: string; project_name: string; d_label: string; status: string; expected_resolve_date: string }[];

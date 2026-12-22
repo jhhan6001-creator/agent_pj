@@ -22,5 +22,9 @@ export function handoffTarget(text: string): string {
   return text.replace(/^(완료 시|끝내면|승인하면)\s*→\s*/, "");
 }
 
+/** 4.29.0 (ADR 049): 종류와 기한이 이미 말한 이유는 다시 적지 않는다(「지연 D+2」 아래 「기한이 지났습니다」) */
+const SAID = new Set(["기한이 지났습니다", "오늘 마감", "열린 병목", "내 담당 TASK", "#긴급업무 내 담당"]);
+export const deskWhy = (why?: string) => (why && !SAID.has(why.trim()) ? why : "");
+
 /** D-day 글자: 지난 기한(D+1 이상)만 danger */
 export function overdueLabel(d: string) { return /^D\+[1-9]/.test(d || ""); }

@@ -2,11 +2,13 @@
 //  ┌ 오늘(view="today"): 요약 카드(3지표 + 오늘 먼저 챙길 일) → 긴급 결정 덱 → AI 진행 단계 → 최근 AI 결과
 //  │                    → 승인 대기 → 병목 → 다가오는 마일스톤(3) → 내 과제(우선 3건)
 //  └ 과제(view="projects"): 긴급·단기업무 바로가기 → 진행 중인 과제 전체 → 아이디어방
+//  4.29.0 (ADR 049): 색을 칠한 카드 더미 대신 구역마다 흰 상자 하나, 그 안의 줄(.m-list). 상태는 글자 하나로 말하고
+//    과제의 진행은 계기판을 줄인 작은 레일로 보인다. 줄을 처리하면 밀던 쪽으로 빠지고 아래가 올라온다(useFlip)
 //  ※ 1.24.0: 팀 활동 · AI 작업 탭, 필터 알약, 카드마다 붙던 AI 버튼, 라이브 오피스는 모바일에서 뺀다
 //    (AI 지시는 화면 오른쪽 아래 버튼 하나로 모은다. 팀 활동 · 실행 로그 · 라이브 오피스는 데스크톱에서 본다)
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
-import { IconIdea, IconUrgent } from "./icons/AxIcons";
+import { IconIdea, IconRevise, IconUrgent } from "./icons/AxIcons";
 import {
   api, dday, type AgentTelemetry, type BnList, type Bottleneck, type BusEvent, type DailyBriefing,
   type MMItem, type PendingAction, type Project, type ProjectSegments,
@@ -15,14 +17,18 @@ import MobileBottomSheet, { MemoSheet } from "./MobileBottomSheet";
 import PullToRefresh from "./PullToRefresh";
 import SwipeableRow, { useUndo } from "./SwipeableRow";
 import RecentAiResults from "./RecentAiResults";
-import { SIGNAL_META, clean } from "./ui";
+import SegmentedTrackBar from "./SegmentedTrackBar";
+import StatStrip from "./StatStrip";
+import { Word, clean } from "./ui";
 import type { InspectKey } from "./InspectorDrawer";
 import { useAuth } from "../context/AuthContext";
-import { AnimatedNumber } from "./motion";
-import { BottleneckMark, StatusMark, TrackIcon } from "./Glyphs";
+import { TrackIcon } from "./Glyphs";
 import { EngineGlyph } from "./AiSignals";
 import { BorderBeam, MobileTactileCard } from "./fx";
 import { engineFor, personalFor, useAiActivity } from "../lib/aiActivity";
+import { briefKind, briefTitle } from "../lib/briefing";
+import { useFlip } from "../lib/flip";
+import { projectStatus, statusMeta } from "../lib/homeSignals";
 import { stageLabel, todayOrder } from "../lib/mobileToday";
 
 export type MobileHomeView = "today" | "projects";
@@ -35,15 +41,14 @@ export function addDays(base: string, n: number): string {
   return d.toLocaleDateString("sv-SE");
 }
 
-function SectionHeading({ title, count, action }: { title: string; count: number; action?: ReactNode }) {
+/** 구역 하나: 제목 · 건수 · 흰 상자 안의 줄들 */
+function Section({ id, title, count, action, hint, children }: { id: string; title: string; count?: number; action?: ReactNode; hint?: string; children: ReactNode }) {
   return (
-    <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
-      <h2 className="text-t5 font-bold text-fg">{title}</h2>
-      <span className="flex items-center gap-2">
-        {action}
-        <span className="mono rounded-full bg-overlay/[0.06] px-2 py-0.5 text-meta text-fg-muted">{count}</span>
-      </span>
-    </div>
+    <section data-flip={`sec:${id}`} aria-labelledby={`mh-${id}`}>
+      <div className="m-head"><h2 id={`mh-${id}`}>{title}</h2>{count !== undefined && <span className="sec-n num">{count}건</span>}{action}</div>
+      <div className="m-list">{children}</div>
+      {hint && <p className="m-hint">{hint}</p>}
+    </section>
   );
 }
 
@@ -59,6 +64,7 @@ export default function MobileStatusHome({
 }) {
   const { me, can } = useAuth();
   const undo = useUndo();
+  const flip = useFlip<HTMLDivElement>();
   const ai = useAiActivity();
   const [ms, setMs] = useState<MMItem[]>([]);
   const [msManage, setMsManage] = useState(false);
@@ -106,15 +112,17 @@ export default function MobileStatusHome({
     busy: projects.some((p) => p.project_id === pid && p.busy) || (telemetry?.running ?? []).some((r) => r.project_id === pid),
   });
 
-  const approve = (a: PendingAction) => undo.schedule(`approve:${a.project_id}`, `'${a.project_name}' 승인`, async () => {
+  /** 처리한 줄이 빠지고 아래 줄이 올라온다. 서버에는 5초 [실행 취소] 뒤에 확정 */
+  const settleRow = (key: string, label: string, commit: () => Promise<void>) => { flip.capture(); undo.schedule(key, label, commit); };
+  const approve = (a: PendingAction) => settleRow(`approve:${a.project_id}`, `'${a.project_name}' 승인`, async () => {
     const r = await api.approve(a.project_id);
     toast(`승인했습니다${r.slack_delivery?.status === "queued" ? " · Slack 스레드 알림을 보내는 중입니다" : ""}.`, "ok");
   });
-  const resolveBn = (b: Bottleneck) => undo.schedule(`bn:${b.id}`, `'${b.title}' 해소 처리`, async () => {
+  const resolveBn = (b: Bottleneck) => settleRow(`bn:${b.id}`, `'${b.title}' 해소 처리`, async () => {
     await api.resolveBottleneck(b.id, "모바일에서 해소 처리");
     toast("병목을 해소 처리했습니다.", "ok");
   });
-  const doneMs = (m: MMItem) => undo.schedule(`ms:${m.id}`, `'${m.title}' 완료 처리`, async () => {
+  const doneMs = (m: MMItem) => settleRow(`ms:${m.id}`, `'${m.title}' 완료 처리`, async () => {
     await api.updateItem(m.id, { status: "done" });
     toast("마일스톤을 완료 처리했습니다.", "ok");
     loadMs();
@@ -182,117 +190,81 @@ export default function MobileStatusHome({
   const topActions = (briefing?.priority_actions ?? []).slice(0, 3);
   const myTop = todayOrder(active, 3);
 
-  const pendingRow = (a: PendingAction, key: string, body: ReactNode) => (
-    <SwipeableRow key={key} className="rounded-2xl"
-      onRight={a.can_approve && canGate ? { label: "즉시 승인", tone: "ok", run: () => approve(a) } : undefined}
-      onLeft={a.can_approve && canGate ? { label: "보완 요청", tone: "warn", run: () => setRevise(a) } : undefined}>
+  const showMs = can("view_milestones_meetings") && msItems.length > 0;
+  const showBn = can("view_milestones_meetings") && bnItems.length > 0;
+  const gateRow = canGate && pendingShown.some((a) => a.can_approve);
+  // 미는 방법은 한 화면에 한 번만, 밀 수 있는 첫 구역 아래에 적는다
+  const hintAt = gateRow ? "gate" : canBn && showBn ? "bn" : msManage && showMs ? "ms" : "";
+
+  // 같은 과제가 「승인 대기」와 「내 과제」에 함께 있을 수 있어 자리 이름을 구역마다 다르게 둔다
+  const pendingRow = (a: PendingAction, body: ReactNode, where: "gate" | "p") => (
+    <SwipeableRow key={a.project_id} flipId={`${where}:${a.project_id}`}
+      onRight={a.can_approve && canGate ? { label: "승인", exits: true, run: () => approve(a) } : undefined}
+      onLeft={a.can_approve && canGate ? { label: "보완 요청", icon: IconRevise, run: () => setRevise(a) } : undefined}>
       {body}
     </SwipeableRow>
   );
 
-  const projectCard = (p: Project) => {
+  const projectRow = (p: Project) => {
     const s = segOf(p.project_id);
     const cur = s?.segments[s.current_index];
-    const sig = SIGNAL_META[p.signal] ?? SIGNAL_META.ok;
+    const st = statusMeta(projectStatus(p));
     const due = nextDue(p.project_id);
     const dd = due ? dday(due.due_date) : null;
     const pa = pending.find((a) => a.project_id === p.project_id);
-    const tone = p.busy ? "active" : p.signal === "gate_waiting" ? "danger" : p.bottleneck_alert === "red" ? "danger" : p.signal === "review_rejected" ? "warn" : "default";
-    const summaryText = [
-      cur ? (s && s.rejections ? `보완 필요 (${cur.label})` : `현재 단계: ${cur.label}`) : p.phase_label,
-      dd ? `다음 일정 ${dd.label}` : "",
-      p.bottleneck_tag ? p.bottleneck_tag : "",
-    ].filter(Boolean).join(" · ");
-    const previewLines = [
-      p.latest_intent ? clean(p.latest_intent) : "",
-      ...(p.issues ?? []).slice(0, 2).map((x) => `주의: ${clean(x)}`),
-    ].filter(Boolean);
+    const issue = (p.issues ?? [])[0];
     const card = (
       <MobileTactileCard
-        tone={tone}
         title={p.project_name}
+        statusBadge={<Word tone={st.tone} shape={st.key === "ok" ? undefined : st.shape}>{st.label}</Word>}
         kicker={
           <>
-            {p.track_name && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-overlay/[0.06] px-2 py-0.5 text-meta text-fg-secondary">
-                <TrackIcon type={p.track_type} name={p.track_name} size={14} className="" />
-                <span className="truncate max-w-[10rem]">{p.track_name}</span>
-              </span>
-            )}
-            {p.project_code && <span className="mono text-meta text-fg-subtle">{p.project_code}</span>}
+            {p.track_name && <span className="inline-flex min-w-0 items-center gap-1"><TrackIcon type={p.track_type} name={p.track_name} size={16} /><span className="truncate">{p.track_name}</span></span>}
+            {p.project_code && <span className="mono text-fg-subtle">{p.project_code}</span>}
           </>
         }
-        statusBadge={
-          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-meta font-semibold ${
-            p.busy ? "bg-brand/20 text-accent" : "bg-overlay/[0.06] " + sig.text
-          }`}>
-            {p.busy ? <EngineGlyph size={13} /> : <StatusMark shape={sig.shape} className={sig.mark} />}
-            {p.busy ? "실행 중" : sig.label}
-          </span>
+        summary={
+          <>
+            <span className="break-keep">{[cur ? cur.label : p.phase_label, dd ? `다음 일정 ${dd.label}` : ""].filter(Boolean).join(" · ")}</span>
+            {p.bottleneck_tag ? <Word tone={p.bottleneck_alert === "red" ? "danger" : "warn"} className="min-w-0 !whitespace-normal break-keep !shrink">{p.bottleneck_tag}</Word>
+              : issue && <span className="line-clamp-1 min-w-0 text-fg-muted">{clean(issue)}</span>}
+          </>
         }
-        summary={summaryText}
-        progressPct={s?.progress_pct}
+        track={s && s.segments.length > 0 ? <SegmentedTrackBar fluid segments={s.segments} pct={s.progress_pct} /> : undefined}
         onPress={() => onOpen(p.project_id)}
-        expandableDetail={
-          previewLines.length > 0 ? (
-            <div className="space-y-1.5 text-xs leading-relaxed text-fg-secondary">
-              {previewLines.map((line, idx) => (
-                <p key={idx} className="break-keep">{line}</p>
-              ))}
-            </div>
-          ) : undefined
-        }
       />
     );
-    return pa && !undo.pending(`approve:${pa.project_id}`)
-      ? pendingRow(pa, p.project_id, card)
-      : <div key={p.project_id}>{card}</div>;
+    return pa && !undo.pending(`approve:${pa.project_id}`) ? pendingRow(pa, card, "p") : <div key={p.project_id} data-flip={`p:${p.project_id}`}>{card}</div>;
   };
 
   if (view === "projects") {
     return (
       <PullToRefresh onRefresh={async () => { await refresh(); loadMs(); }}>
-        <div className="space-y-5 px-3.5 pb-4 pt-3">
-          <button type="button" onClick={() => onView?.("urgent")}
-            className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-left press-card">
-            <IconUrgent className="h-4 w-4 shrink-0 text-warn" />
-            <span className="min-w-0 flex-1 text-sm font-semibold text-fg-strong">긴급 · 단기업무</span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-fg-subtle" />
-          </button>
+        <div ref={flip.ref} className="space-y-6 px-3.5 pb-4 pt-3">
+          <div className="m-list">
+            <button type="button" onClick={() => onView?.("urgent")} className="m-hit press-card !items-center">
+              <IconUrgent className="h-5 w-5 shrink-0 text-fg-muted" />
+              <span className="m-title">긴급 · 단기업무</span>
+              <span className="m-end"><ChevronRight className="h-4 w-4" aria-hidden /></span>
+            </button>
+          </div>
 
-          <section>
-            <SectionHeading title="진행 중인 과제" count={active.length} />
-            {active.length === 0 ? (
-              <div className="rounded-2xl border border-line bg-surface px-4 py-5 text-sm text-fg-muted">
-                진행 중인 과제가 없습니다. 아이디어방에서 개요서가 정리되면 정식 과제로 발의하세요.
-              </div>
-            ) : (
-              <div className="space-y-3">{todayOrder(active, active.length).map(projectCard)}</div>
-            )}
-          </section>
+          <Section id="active" title="진행 중인 과제" count={active.length} hint={gateRow && active.length ? "승인 대기 과제는 오른쪽으로 밀면 승인, 왼쪽으로 밀면 보완 요청입니다." : undefined}>
+            {active.length === 0
+              ? <p className="m-empty">진행 중인 과제가 없습니다. 아이디어방에서 개요서가 정리되면 정식 과제로 발의하세요.</p>
+              : todayOrder(active, active.length).map(projectRow)}
+          </Section>
 
           {(ideas.length > 0 || onNewIdea) && (
-            <section>
-              <SectionHeading title="아이디어방" count={ideas.length} action={onNewIdea && (
-                <button type="button" className="btn-ghost min-h-[44px] rounded-xl" onClick={onNewIdea}><IconIdea className="h-4 w-4" />새 아이디어방</button>
-              )} />
-              <div className="space-y-2.5">
-                {ideas.map((p) => (
-                  <MobileTactileCard
-                    key={p.project_id}
-                    title={p.project_name}
-                    kicker={
-                      <>
-                        <StatusMark shape="idle" className="text-fg-muted" />
-                        <span>{p.has_brief ? `추천 ${p.track_name || "트랙 검토"}` : "자유 논의 중"}</span>
-                      </>
-                    }
-                    summary={p.channel_name ? `Slack #${p.channel_name.replace(/^#/, "")}` : "의견과 자료를 모아 제안서 초안을 키웁니다."}
-                    onPress={() => onOpen(p.project_id)}
-                  />
-                ))}
-              </div>
-            </section>
+            <Section id="ideas" title="아이디어방" count={ideas.length}
+              action={onNewIdea && <button type="button" className="btn-quiet -mr-2 min-h-[44px]" onClick={onNewIdea}><IconIdea className="h-5 w-5" />새 아이디어방</button>}>
+              {ideas.length === 0 ? <p className="m-empty">아직 아이디어방이 없습니다.</p> : ideas.map((p) => (
+                <MobileTactileCard key={p.project_id} title={p.project_name}
+                  kicker={p.has_brief ? `개요서 · 추천 ${p.track_name || "트랙 검토"}` : "자유 논의 중"}
+                  summary={p.channel_name ? `Slack #${p.channel_name.replace(/^#/, "")}` : undefined}
+                  onPress={() => onOpen(p.project_id)} />
+              ))}
+            </Section>
           )}
         </div>
         {sheetsBlock}
@@ -302,73 +274,49 @@ export default function MobileStatusHome({
 
   return (
     <PullToRefresh onRefresh={async () => { await refresh(); loadMs(); loadBriefing(); }}>
-      <div className="space-y-5 px-3.5 pb-4 pt-3">
-        {/* 요약 카드 · 3지표 + 오늘 먼저 챙길 일 */}
-        <section className="light-studio relative overflow-hidden p-4">
-          <div className="space-y-3.5">
-            <div className="min-w-0">
-              <h1 className="break-keep text-[1.12rem] font-bold leading-snug text-fg-strong">
-                {greetingName}님, 오늘 현황
-              </h1>
-              <p className="mt-0.5 text-t5 text-fg-muted">{briefing?.date || "오늘"}</p>
+      <div ref={flip.ref} className="space-y-6 px-3.5 pb-4 pt-3">
+        {/* 요약: 수치 3개 → 오늘 먼저 챙길 일 → 판단함 단추(있을 때만, 이 화면의 채운 단추 하나) */}
+        <section className="light-studio px-4 pb-4 pt-3.5">
+          <h1 className="break-keep text-t3 text-fg-strong">{greetingName}님, 오늘 현황</h1>
+          <p className="text-t5 text-fg-muted">{briefing?.date || "오늘"}</p>
+          <StatStrip dense className="mt-3" label="팀 현황 수" items={[
+            { key: "active", label: "진행 과제", value: active.length, onClick: () => onView?.("projects") },
+            { key: "urgent", label: "승인·병목", value: urgentCount, onClick: () => setInspect(pendingShown.length ? "pending_actions" : "bottlenecks") },
+            { key: "ideas", label: "아이디어", value: ideas.length, onClick: () => onView?.("projects") },
+          ]} />
+          {topActions.length > 0 && (
+            <div className="mt-3 border-t border-line pt-3">
+              <h2 className="text-t5 font-semibold text-fg-muted">오늘 먼저 챙길 일</h2>
+              <ul className="mt-1.5 space-y-1.5">
+                {topActions.map((act, i) => {
+                  const k = briefKind(act.priority);
+                  return (
+                    <li key={`${act.ref_id}-${i}`} className="grid grid-cols-[5.4rem_minmax(0,1fr)] items-baseline gap-2">
+                      <Word tone={k.tone} shape={k.shape}>{k.label}</Word>
+                      <span className="line-clamp-2 break-keep text-t4-sub text-fg">{briefTitle(act.label)}</span>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              <button type="button" onClick={() => onView?.("projects")}
-                className="rounded-xl border border-line bg-overlay/[0.04] px-3 py-2.5 text-left press">
-                <span className="block text-meta font-medium text-fg-muted">진행 과제</span>
-                <AnimatedNumber value={active.length} className="mt-0.5 block font-mono text-xl font-bold tabular-nums text-fg-strong" />
-              </button>
-              <button type="button" onClick={() => setInspect(pendingShown.length ? "pending_actions" : "bottlenecks")}
-                className={`rounded-xl border px-3 py-2.5 text-left press ${
-                  urgentCount > 0 ? "border-danger-icon/35 bg-danger-led/10" : "border-line bg-overlay/[0.04]"
-                }`}>
-                <span className="block text-meta font-medium text-fg-muted">승인·병목</span>
-                <AnimatedNumber value={urgentCount} className={`mt-0.5 block font-mono text-xl font-bold tabular-nums ${
-                  urgentCount > 0 ? "text-danger" : "text-fg-strong"
-                }`} />
-              </button>
-              <button type="button" onClick={() => onView?.("projects")}
-                className="rounded-xl border border-line bg-overlay/[0.04] px-3 py-2.5 text-left press">
-                <span className="block text-meta font-medium text-fg-muted">아이디어</span>
-                <AnimatedNumber value={ideas.length} className="mt-0.5 block font-mono text-xl font-bold tabular-nums text-fg-strong" />
-              </button>
-            </div>
-
-            {topActions.length > 0 && (
-              <div className="space-y-1.5 rounded-xl border border-line bg-scrim/30 px-3 py-2.5">
-                <div className="text-meta font-semibold text-fg-muted">오늘 먼저 챙길 일</div>
-                {topActions.map((act, i) => (
-                  <div key={`${act.ref_id}-${i}`} className="flex items-start gap-2 text-xs leading-snug text-fg">
-                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
-                    <span className="line-clamp-2 break-keep">{act.label}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          )}
+          {top}
         </section>
-
-        {/* 긴급 의사결정 덱 (있을 때만) */}
-        {top}
 
         {/* AI 진행 단계: 접수 → 내 기기 대기 · 실행 승인 → 실행 중 (실행 중인 것이 있을 때만) */}
         {runIds.length > 0 && (
-          <section className="relative overflow-hidden rounded-2xl border border-accent-line/35 bg-surface">
-            <BorderBeam />
-            <div className="flex items-center gap-2 px-4 pt-3 text-sm font-bold text-accent">
-              <EngineGlyph size={18} />
-              <span>AI 작업 {runIds.length}건 진행 중</span>
-            </div>
-            <div className="mt-1.5">
+          <section data-flip="sec:run" aria-labelledby="mh-run">
+            <div className="m-head"><h2 id="mh-run">AI 작업</h2><Word tone="run">{runIds.length}건 진행 중</Word></div>
+            <div className="m-list relative">
+              <BorderBeam />
               {runIds.slice(0, 4).map((pid) => (
-                <button key={pid} type="button" onClick={() => onOpen(pid)}
-                  className="flex min-h-[48px] w-full items-center gap-3 border-t border-line px-4 py-2 text-left active:bg-overlay/[0.04]">
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-fg-strong">{nameOf(pid)}</span>
-                    <span className="block truncate text-xs text-fg-muted">{stageOf(pid) || "AI가 처리 중"}</span>
+                <button key={pid} type="button" onClick={() => onOpen(pid)} className="m-hit press-card !items-center">
+                  <EngineGlyph size={22} />
+                  <span className="m-body">
+                    <span className="truncate text-t4 font-semibold text-fg-strong">{nameOf(pid)}</span>
+                    <span className="truncate text-t5 text-fg-muted">{stageOf(pid) || "AI가 처리 중"}</span>
                   </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-fg-subtle" />
+                  <span className="m-end"><ChevronRight className="h-4 w-4" aria-hidden /></span>
                 </button>
               ))}
             </div>
@@ -377,142 +325,58 @@ export default function MobileStatusHome({
 
         <RecentAiResults projects={projects} progress={progress} onOpen={onOpen} />
 
-          {/* 승인 대기 */}
-          {pendingShown.length > 0 && (
-            <section>
-              <SectionHeading title="승인 대기 · 확인 필요" count={pendingShown.length} />
-              <div className="space-y-2.5">
-                {pendingShown.map((a) =>
-                  pendingRow(
-                    a,
-                    a.project_id,
-                    <MobileTactileCard
-                      tone={a.kind === "gate" ? "danger" : "warn"}
-                      title={a.project_name}
-                      kicker={
-                        <>
-                          <StatusMark
-                            shape={a.kind === "gate" ? "stop" : "warn"}
-                            className={a.kind === "gate" ? "text-danger" : "text-warn"}
-                          />
-                          <span>{a.label}</span>
-                        </>
-                      }
-                      summary={a.issue ? clean(a.issue) : "오른쪽으로 밀면 즉시 승인, 왼쪽으로 밀면 보완 요청"}
-                      onPress={() => onOpen(a.project_id)}
-                    />
-                  )
-                )}
-              </div>
-            </section>
-          )}
+        {/* 승인 대기 */}
+        {pendingShown.length > 0 && (
+          <Section id="pending" title="승인 대기 · 확인 필요" count={pendingShown.length} hint={hintAt === "gate" ? "줄을 오른쪽으로 밀면 승인, 왼쪽으로 밀면 보완 요청입니다." : undefined}>
+            {pendingShown.map((a) => pendingRow(a, (
+              <MobileTactileCard title={a.project_name}
+                statusBadge={<Word tone={a.kind === "gate" ? "danger" : "warn"} shape={a.kind === "gate" ? "stop" : "warn"}>{a.kind === "gate" ? "승인 대기" : "보완 필요"}</Word>}
+                kicker={a.label} summary={a.issue ? clean(a.issue) : undefined} onPress={() => onOpen(a.project_id)} />
+            ), "gate"))}
+          </Section>
+        )}
 
-          {/* 병목·지연 */}
-          {can("view_milestones_meetings") && bnItems.length > 0 && (
-            <section>
-              <SectionHeading title="병목 · 지연" count={bnItems.length} />
-              {bnItems.length === 0 ? (
-                <div className="rounded-2xl border border-line bg-surface px-4 py-4 text-sm text-fg-muted">
-                  지금 걸려 있는 병목·지연이 없습니다.
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {bnItems.map((b) => (
-                    <SwipeableRow
-                      key={b.id}
-                      className="rounded-2xl"
-                      onRight={canBn ? { label: "해소 처리", tone: "ok", run: () => resolveBn(b) } : undefined}
-                      onLeft={canBn ? { label: "연기 · 사유", tone: "warn", run: () => setPostpone({ kind: "bn", b }) } : undefined}
-                    >
-                      <MobileTactileCard
-                        tone={b.alert === "red" ? "danger" : "warn"}
-                        title={b.title}
-                        kicker={
-                          <>
-                            <BottleneckMark red={b.alert === "red"} />
-                            <span className="truncate">{b.project_name || "공통"} · {b.category_label}</span>
-                          </>
-                        }
-                        statusBadge={
-                          <span className={`mono rounded-full px-2 py-0.5 text-xs font-semibold ${
-                            b.alert === "red" ? "bg-danger-led/20 text-danger" : "bg-warn-led/20 text-warn"
-                          }`}>
-                            {b.d_label}
-                          </span>
-                        }
-                        summary={
-                          [
-                            b.counterparty && `대상 ${b.counterparty}`,
-                            b.expected_resolve_date && `해소 예정 ${b.expected_resolve_date.slice(5)}${b.overdue ? " (초과)" : ""}`,
-                            b.impact_summary,
-                          ].filter(Boolean).join(" · ")
-                        }
-                        onPress={() => setInspect("bottlenecks")}
-                      />
-                    </SwipeableRow>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
+        {/* 병목·지연 */}
+        {showBn && (
+          <Section id="bn" title="병목 · 지연" count={bnItems.length} hint={hintAt === "bn" ? "줄을 오른쪽으로 밀면 해소, 왼쪽으로 밀면 연기입니다." : undefined}>
+            {bnItems.map((b) => (
+              <SwipeableRow key={b.id} flipId={`bn:${b.id}`}
+                onRight={canBn ? { label: "해소", exits: true, run: () => resolveBn(b) } : undefined}
+                onLeft={canBn ? { label: "연기 · 사유", run: () => setPostpone({ kind: "bn", b }) } : undefined}>
+                <MobileTactileCard title={b.title}
+                  statusBadge={<Word tone={b.alert === "red" ? "danger" : "warn"} shape={b.alert === "red" ? "stop" : "warn"}>{b.d_label}</Word>}
+                  kicker={`${b.project_name || "공통"} · ${b.category_label}`}
+                  summary={[b.counterparty && `대상 ${b.counterparty}`, b.expected_resolve_date && `해소 예정 ${b.expected_resolve_date.slice(5)}${b.overdue ? " (초과)" : ""}`, b.impact_summary].filter(Boolean).join(" · ")}
+                  onPress={() => setInspect("bottlenecks")} />
+              </SwipeableRow>
+            ))}
+          </Section>
+        )}
 
-          {/* 다가오는 마일스톤 */}
-          {can("view_milestones_meetings") && msItems.length > 0 && (
-            <section>
-              <SectionHeading title="다가오는 마일스톤" count={msItems.length} />
-              {msItems.length === 0 ? (
-                <div className="rounded-2xl border border-line bg-surface px-4 py-4 text-sm text-fg-muted">
-                  예정된 마일스톤이 없습니다.
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {msItems.map((m) => {
-                    const dd = dday(m.due_date);
-                    const pname = projects.find((p) => p.project_id === m.project_id)?.project_name || "공통";
-                    return (
-                      <SwipeableRow
-                        key={m.id}
-                        className="rounded-2xl"
-                        onRight={msManage ? { label: "완료 처리", tone: "ok", run: () => doneMs(m) } : undefined}
-                        onLeft={msManage ? { label: "일정 연기", tone: "warn", run: () => setPostpone({ kind: "ms", m }) } : undefined}
-                      >
-                        <MobileTactileCard
-                          title={m.title}
-                          kicker={<span className="truncate">{pname} · {m.due_date}</span>}
-                          statusBadge={
-                            dd && (
-                              <span className={`mono rounded-full px-2 py-0.5 text-xs font-semibold ${
-                                dd.n < 0 ? "bg-danger-led/20 text-danger" : dd.n <= 3 ? "bg-warn-led/20 text-warn" : "bg-overlay/[0.06] text-fg-secondary"
-                              }`}>
-                                {dd.label}
-                              </span>
-                            )
-                          }
-                          onPress={() => m.project_id && onOpen(m.project_id)}
-                        />
-                      </SwipeableRow>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          )}
+        {/* 다가오는 마일스톤 */}
+        {showMs && (
+          <Section id="ms" title="다가오는 마일스톤" count={msItems.length} hint={hintAt === "ms" ? "줄을 오른쪽으로 밀면 완료, 왼쪽으로 밀면 연기입니다." : undefined}>
+            {msItems.map((m) => {
+              const dd = dday(m.due_date);
+              return (
+                <SwipeableRow key={m.id} flipId={`ms:${m.id}`}
+                  onRight={msManage ? { label: "완료", exits: true, run: () => doneMs(m) } : undefined}
+                  onLeft={msManage ? { label: "일정 연기", run: () => setPostpone({ kind: "ms", m }) } : undefined}>
+                  <MobileTactileCard title={m.title}
+                    statusBadge={dd && <Word tone={dd.n < 0 ? "danger" : dd.n <= 3 ? "warn" : "muted"}>{dd.label}</Word>}
+                    kicker={`${projects.find((p) => p.project_id === m.project_id)?.project_name || "공통"} · ${m.due_date}`}
+                    onPress={() => m.project_id && onOpen(m.project_id)} />
+                </SwipeableRow>
+              );
+            })}
+          </Section>
+        )}
 
         {/* 내 과제 · 먼저 볼 3건 */}
-        <section>
-          <SectionHeading title="내 과제" count={active.length} />
-          {active.length === 0 ? (
-            <div className="rounded-2xl border border-line bg-surface px-4 py-5 text-sm text-fg-muted">
-              진행 중인 과제가 없습니다.
-            </div>
-          ) : (
-            <div className="space-y-3">{myTop.map(projectCard)}</div>
-          )}
-          <button type="button" onClick={() => onView?.("projects")}
-            className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-1 rounded-xl border border-line text-sm font-semibold text-fg active:bg-overlay/[0.04]">
-            과제 전체 보기 <ChevronRight className="h-4 w-4" />
-          </button>
-        </section>
+        <Section id="mine" title="내 과제" count={active.length}>
+          {active.length === 0 ? <p className="m-empty">진행 중인 과제가 없습니다.</p> : myTop.map(projectRow)}
+          <button type="button" onClick={() => onView?.("projects")} className="m-more">과제 전체 보기 <ChevronRight className="h-4 w-4" aria-hidden /></button>
+        </Section>
       </div>
       {sheetsBlock}
     </PullToRefresh>

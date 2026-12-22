@@ -7,6 +7,8 @@ import { useRef, useState, type CSSProperties, type PointerEvent, type ReactNode
 import { IconNext, IconPlan, IconStage } from "./icons/AxIcons";
 import { dday, type Flow, type PlanGps, type PlanGpsStage, type PlanResponse, type Project } from "../api/client";
 import { buildCourse, nextStep, stationAt, STATION_LABEL, type Course, type StageTab, type Station } from "../lib/course";
+import type { MarkShape } from "./Glyphs";
+import { Word, type WordTone } from "./ui";
 
 const who = (s: PlanGpsStage | null) => {
   if (!s) return "";
@@ -24,7 +26,12 @@ export function gpsLine(g: PlanGps): string {
 }
 
 const md = (iso: string) => iso.slice(5).replace("-", "/");
-const Alert = ({ state }: { state: Station["state"] }) => <span className={state === "bad" ? "text-danger" : "text-warn"}>{STATION_LABEL[state]}</span>;
+/** 사람이 살펴야 할 상태만 색을 쓴다(뜻은 homeSignals.PROJ_STATUS 와 같다) */
+const ALERT: Partial<Record<Station["state"], [WordTone, MarkShape]>> = { wait: ["danger", "stop"], bad: ["danger", "stop"], fix: ["warn", "warn"] };
+const State = ({ of, mark = false }: { of: Station["state"]; mark?: boolean }) => {
+  const a = ALERT[of];
+  return a ? <Word tone={a[0]} shape={mark ? a[1] : undefined}>{STATION_LABEL[of]}</Word> : <>{STATION_LABEL[of]}</>;
+};
 
 /** 끝난 단계는 날짜만(지난 기한이어도 붉게 하지 않는다) */
 function Due({ due, done }: { due: string; done: boolean }) {
@@ -48,7 +55,7 @@ function Reading({ course, s, here, pm, compact }: { course: Course; s: Station;
       <p className="course-count"><b className="num">{s.seq}</b><span className="num"> / {course.stations.length}</span></p>
       <div className="course-name">
         <p className="course-title">{s.label}</p>
-        <p className="course-state">{s.state === "bad" || s.state === "wait" ? <Alert state={s.state} /> : STATION_LABEL[s.state]}</p>
+        <p className="course-state"><State of={s.state} mark /></p>
       </div>
       <dl className="course-facts">
         {(plan || here) && <Fact name="담당">{owner || <span className={here ? "text-warn" : "text-fg-muted"}>{here ? "지정 필요" : "미정"}</span>}</Fact>}
@@ -141,7 +148,7 @@ export default function ProjectGpsBanner({ flow, data, project, pmName = "", bus
                 onClick={() => (mobile ? setProbe(i === at ? null : i) : onStation(s.key, kind))}>
                 <span className="course-dot" aria-hidden />
                 <span className="course-label">{s.label}</span>
-                <span className="course-sub">{s.state === "bad" || s.state === "wait" ? <Alert state={s.state} />
+                <span className="course-sub">{ALERT[s.state] ? <State of={s.state} />
                   : kind === "plan" ? s.due && <span className="num">{md(s.due)}</span> : s.count > 0 && <span className="num">산출물 {s.count}건</span>}</span>
               </button>
             </li>

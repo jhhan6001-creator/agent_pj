@@ -1,60 +1,57 @@
-// Platform 1.14.0 현황 홈 「상태별 정식 과제」 — 공통 기준선(0)에서 시작하는 가로 막대 + 막대 끝 숫자 직접 표기
-//  - 왼쪽 상태 이름은 버튼이다: 누르면 아래 표가 그 상태로 걸러지고, 다시 누르거나 「전체 보기」로 풀린다(키보드 · 터치 동일).
-//  - 막대도 눌러서 거를 수 있다. 막대 수와 표의 행 수는 같은 함수(projectStatus)로 센다.
-//  - 0건은 막대 없이 "0"을 쓰고, 아직 못 불러온 상태는 막대 자리를 비워 "불러오는 중"으로 구분한다.
-//  - 1.15.0: 고른 상태는 단추와 막대에 같은 Teal 선(.pick · 막대 외곽선)과 체크 표시를 붙인다. 막대는 다시 그리지 않고 색 · 선만 바뀐다.
-//    막대 두께를 14px로 줄이고 고르지 않은 막대는 60% 불투명으로 둬서, 위의 「지금 확인할 항목」보다 눈에 덜 띄게 했다.
-import { Bar, BarChart, Cell, LabelList, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from "recharts";
-import type { ProjStatus } from "../lib/homeSignals";
+// Platform 4.29.0 「과제 눈금」 (ADR 049): 눈금 하나가 정식 과제 하나다. 상태별 홈 위에 과제 수만큼 서고, 색이 켜진 눈금만 살피면 된다.
+//  - 눈금에 손을 대면 그 과제의 이름 · 상태 · 갱신이 위 한 줄에 나오고(높이는 그대로), 누르면 과제가 열린다.
+//  - 상태 이름은 단추다: 누르면 아래 표가 그 상태로 걸러지고, 다시 누르면 풀린다(키보드 · 터치 동일). 같은 내용의 표가 바로 아래에 있다.
+//  - 눈금 수와 표의 행 수는 같은 함수(projectStatus)로 센다. 0건은 홈만 남기고, 아직 못 불러온 상태는 숫자를 비운다.
+// (이력) 1.14.0 가로 막대 → 1.15.0 고른 상태 표시 · 막대 두께 14px
+import { useState } from "react";
 import { Check } from "lucide-react";
-import { StatusMark, type MarkShape } from "./Glyphs";
+import { fmtAgo, type Project } from "../api/client";
+import { projectStatus, statusMeta, type countByStatus, type ProjStatus } from "../lib/homeSignals";
+import { StatusMark } from "./Glyphs";
+import { Word } from "./ui";
 
-const ROW = 40;
+const NEEDS_LOOK: ProjStatus[] = ["gate", "stopped", "review"];
 
-export default function StatusBreakdown({ rows, total, loaded, filter, onFilter }: {
-  rows: { key: ProjStatus; label: string; count: number; shape: MarkShape; mark: string; color: string }[];
-  total: number; loaded: boolean; filter: ProjStatus | ""; onFilter: (k: ProjStatus | "", from?: HTMLElement | null) => void;
+export default function StatusBreakdown({ rows, projects, loaded, filter, onFilter, onOpen }: {
+  rows: ReturnType<typeof countByStatus>; projects: Project[]; loaded: boolean; filter: ProjStatus | "";
+  onFilter: (k: ProjStatus | "", from?: HTMLElement | null) => void; onOpen: (projectId: string) => void;
 }) {
-  const max = Math.max(1, ...rows.map((r) => r.count));
-  const summary = loaded
-    ? rows.filter((r) => r.count).map((r) => `${r.label} ${r.count}건`).join(", ") || "정식 과제 없음"
-    : "불러오는 중";
+  const [probe, setProbe] = useState<{ key: ProjStatus; pid?: string } | null>(null);
+  const look = rows.filter((r) => NEEDS_LOOK.includes(r.key)).reduce((n, r) => n + r.count, 0);
+  const hit = probe?.pid ? projects.find((p) => p.project_id === probe.pid) : undefined;
+  const seen = probe ? statusMeta(probe.key) : null;
+  const names = probe && !hit ? projects.filter((p) => projectStatus(p) === probe.key).map((p) => p.project_name).join(", ") : "";
   return (
-    <div className="grid max-w-3xl grid-cols-[minmax(10rem,13rem)_minmax(0,1fr)] gap-x-3 px-4 py-3 max-md:grid-cols-[minmax(8.5rem,10rem)_minmax(0,1fr)]">
-      <p className="sr-only">상태별 정식 과제 {total}건: {summary}</p>
-      <ul aria-label="상태로 표 거르기" className="m-0 p-0">
+    <div className="bench" data-probing={!!probe || undefined} onPointerLeave={() => setProbe(null)}>
+      <p className="bench-read" aria-hidden>
+        {!loaded ? "상태를 불러오는 중입니다"
+          : hit && seen ? <><b>{hit.project_name}</b><Word tone={seen.tone}>{seen.label}</Word><span>{fmtAgo(hit.latest_run_updated_at || hit.updated_at)}</span></>
+          : seen ? <><b>{seen.label}</b><span>{names || "해당하는 과제가 없습니다"}</span></>
+          : look ? <><b>{look}건</b><span>확인이 필요합니다</span></>
+          : <span>확인이 필요한 과제가 없습니다</span>}
+      </p>
+      <p className="sr-only">{loaded ? `상태별 정식 과제: ${rows.map((r) => `${r.label} ${r.count}건`).join(", ")}` : "상태별 정식 과제를 불러오는 중"}</p>
+      <ul aria-label="상태로 표 거르기" className="bench-groups">
         {rows.map((r) => {
           const on = filter === r.key;
           return (
-            <li key={r.key} style={{ height: ROW }} className="flex items-center">
-              <button aria-pressed={on} data-status={r.key} onClick={(e) => onFilter(on ? "" : r.key, e.currentTarget)}
-                className={`pick flex min-h-[2.25rem] w-full items-center gap-2 rounded-md px-2 text-left text-sm ${on ? "bg-surface-subtle text-fg-strong" : "text-fg-secondary hover:bg-surface"}`}>
-                <StatusMark shape={r.shape} className={r.mark} />
-                <span className="min-w-0 flex-1 truncate">{r.label}</span>
-                {on && <Check aria-hidden className="h-3.5 w-3.5 shrink-0 text-accent-icon" />}
-                <span className="sr-only">{loaded ? `${r.count}건` : "불러오는 중"}{on ? ", 거르는 중" : ""}</span>
+            <li key={r.key} data-status={r.key} data-on={on || undefined} data-dim={(filter && !on) || undefined}>
+              <div className="bench-ticks" aria-hidden>
+                {loaded && projects.filter((p) => projectStatus(p) === r.key).map((p) => (
+                  <button key={p.project_id} type="button" tabIndex={-1} className="bench-tick" data-hit={probe?.pid === p.project_id || undefined}
+                    onPointerEnter={() => setProbe({ key: r.key, pid: p.project_id })} onClick={() => onOpen(p.project_id)} />
+                ))}
+              </div>
+              <button type="button" aria-pressed={on} data-pick={r.key} className="bench-label" onClick={(e) => onFilter(on ? "" : r.key, e.currentTarget)}
+                onPointerEnter={() => setProbe({ key: r.key })} onFocus={() => setProbe({ key: r.key })} onBlur={() => setProbe(null)}>
+                {/* 고르면 표시 자리에 체크가 온다(글자 폭이 그대로라 옆 묶음이 밀리지 않는다) */}
+                <span className="bench-mark" data-zero={!r.count || undefined}>{on ? <Check aria-hidden className="h-3 w-3" /> : <StatusMark shape={r.shape} />}</span>
+                <span>{r.label}</span><b className="num">{loaded ? r.count : ""}</b>
               </button>
             </li>
           );
         })}
       </ul>
-      <div style={{ height: rows.length * ROW }} aria-hidden className="min-w-0">
-        {loaded && (
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart accessibilityLayer={false} data={rows} layout="vertical" margin={{ top: 0, right: 36, bottom: 0, left: 0 }} barCategoryGap={13}>
-              <XAxis type="number" domain={[0, max]} hide allowDecimals={false} />
-              <YAxis type="category" dataKey="label" hide />
-              <ReferenceLine x={0} stroke="var(--chart-baseline)" strokeWidth={1} />
-              <Bar dataKey="count" isAnimationActive={false} radius={[0, 2, 2, 0]} cursor="pointer" minPointSize={0} maxBarSize={14}
-                onClick={(d: any) => d?.key && onFilter(filter === d.key ? "" : d.key, document.querySelector<HTMLElement>(`[data-status="${d.key}"]`))}>
-                {rows.map((r) => <Cell key={r.key} fill={r.color} fillOpacity={!filter ? 0.6 : filter === r.key ? 0.9 : 0.2}
-                  stroke={filter === r.key ? "var(--color-focus)" : "none"} strokeWidth={filter === r.key ? 2 : 0} />)}
-                <LabelList dataKey="count" position="right" offset={8} className="num" fill="rgb(var(--c-fg))" fontSize={13} />
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        )}
-      </div>
     </div>
   );
 }

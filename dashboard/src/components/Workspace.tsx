@@ -8,12 +8,12 @@ import { TrackLabel } from "./Glyphs";
 import { quantDelta, quantText, UNMEASURED } from "../lib/measure";
 
 const STEP_TONE: Record<StageStatus, { num: string; label: string; hint: string }> = {
-  // 4.14.0 10.3: 완료 = accent-solid 원 + 흰 체크 · 현재 = 흰 원 + 2px run 고리 + 이름 600 · 보완 = 빨강 고리 ·
-  //   승인 대기 = 호박 고리 · 남은 단계 = 우물 원 + 옅은 숫자 (색 + 글자로 함께 알림)
+  // 4.14.0 10.3: 완료 = accent-solid 원 + 흰 체크 · 현재 = 흰 원 + 2px run 고리 + 이름 600 · 남은 단계 = 우물 원 + 옅은 숫자 (색 + 글자로 함께 알림)
+  // 4.29.0: 고리 색을 과제 상태(homeSignals.PROJ_STATUS)와 맞췄다. 승인 대기 = 빨강(멈춤) · 보완 필요 = 호박(고치는 중)
   done: { num: "bg-accent-solid text-fg-on-accent", label: "text-fg", hint: "완료" },
   in_progress: { num: "border-2 border-run-icon bg-surface text-fg-strong", label: "font-semibold text-fg-strong", hint: "진행 중" },
-  conflict: { num: "border-2 border-danger-icon bg-surface text-danger", label: "font-semibold text-danger", hint: "보완 필요 (근거 부족 · 스펙 충돌 · 설계 재검토)" },
-  waiting: { num: "border-2 border-warn-icon bg-surface text-warn", label: "font-semibold text-warn", hint: "승인 대기" },
+  conflict: { num: "border-2 border-warn-icon bg-surface text-warn", label: "font-semibold text-warn", hint: "보완 필요 (근거 부족 · 스펙 충돌 · 설계 재검토)" },
+  waiting: { num: "border-2 border-danger-icon bg-surface text-danger", label: "font-semibold text-danger", hint: "승인 대기" },
   todo: { num: "bg-surface-sunken text-fg-subtle", label: "text-fg-muted", hint: "대기 전" },
 };
 

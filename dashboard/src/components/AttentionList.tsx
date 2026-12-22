@@ -1,11 +1,11 @@
 // Platform 1.14.0 현황 홈 첫 구역 「지금 확인할 항목」
 //  읽는 순서: 무엇(종류 · 모양 + 글자) → 어느 과제 → 왜(이유 원문, 말줄임 없이) → 언제 → 할 수 있는 일(버튼 하나)
 //  색만으로 구분하지 않는다: 모양(■ 정지 · ▲ 주의)과 종류 글자가 함께 간다.
+//  4.29.0 (ADR 049): 한 상태에 표시는 하나만. 상태등 · 칩 바탕을 빼고 모양과 글자에만 색을 쓴다.
 import { IconInfo, IconNext } from "./icons/AxIcons";
 import { fmtAgo } from "../api/client";
 import type { AttentionItem } from "../lib/homeSignals";
 import { StatusMark } from "./Glyphs";
-import { Led } from "./ui";
 
 export default function AttentionList({ items, loaded, criteria, onOpen, onBottlenecks }: {
   items: AttentionItem[]; loaded: boolean; criteria: string;
@@ -17,8 +17,7 @@ export default function AttentionList({ items, loaded, criteria, onOpen, onBottl
     <section className="light-studio overflow-hidden" aria-labelledby="attn-h">
       <div className="sec-h">
         <h2 id="attn-h" className="t-section">지금 확인할 항목</h2>
-        {loaded && <span className="chip num font-normal">{items.length}건</span>}
-        {loaded && danger > 0 && <span className="chip num" data-tone="danger">긴급 {danger}건</span>}
+        {loaded && items.length > 0 && <span className="sec-n num">{items.length}건{danger > 0 && <b>긴급 {danger}</b>}</span>}
         <span className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-md text-fg-subtle hover:text-fg" title={criteria}
           tabIndex={0} role="img" aria-label={criteria}><IconInfo className="h-4 w-4" aria-hidden /></span>
       </div>
@@ -31,12 +30,9 @@ export default function AttentionList({ items, loaded, criteria, onOpen, onBottl
       ) : (
         <ul className="divide-y divide-line">
           {items.map((it) => (
-            <li key={it.key} className="hover-row grid grid-cols-[8.5rem_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 px-5 py-3.5 max-md:grid-cols-[minmax(0,1fr)_auto]">
-              <span className="inline-flex items-center gap-2 pt-0.5">
-                <Led tone={it.severity === "danger" ? "danger" : "warn"} />
-                <span className="chip" data-tone={it.severity === "danger" ? "danger" : "warn"}>
-                  <StatusMark shape={it.shape} />{it.kind}
-                </span>
+            <li key={it.key} className="hover-row grid grid-cols-[6.75rem_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 px-5 py-3.5 max-md:grid-cols-[minmax(0,1fr)_auto]">
+              <span className={`inline-flex items-center gap-1.5 text-sm font-semibold ${it.severity === "danger" ? "text-danger" : "text-warn"}`}>
+                <StatusMark shape={it.shape} />{it.kind}
               </span>
               <div className="min-w-0 max-md:col-span-2 max-md:row-start-2">
                 <div className="text-sm font-medium text-fg-strong">{it.project_name || "과제 미지정"}</div>

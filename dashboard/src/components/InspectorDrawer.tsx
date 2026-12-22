@@ -13,7 +13,8 @@ import BottleneckModal, { BnDot } from "./BottleneckModal";
 import { useAuth } from "../context/AuthContext";
 import SegmentedTrackBar from "./SegmentedTrackBar";
 import { elapsed } from "./AgentTelemetryPanel";
-import { SourceBadge, Spark } from "./TeamPulseMatrix";
+import MiniBars from "./MiniBars";
+import { SourceBadge } from "./TeamPulseMatrix";
 import { clean } from "./ui";
 import { GuideApproval, GuideBottleneck } from "./GuideArt";
 import { StatusMark } from "./Glyphs";
@@ -240,7 +241,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
         <div className="grid grid-cols-3 divide-x divide-line border-b border-line">
           <div className="px-4 py-3"><div className="text-xs text-fg-muted">오늘 (Slack · 웹)</div>
             <div className="mono mt-1 text-lg text-fg-strong">{member.today_count} <span className="text-xs text-fg-muted">(S {member.slack_count ?? 0} · 웹 {member.dashboard_count ?? 0})</span></div></div>
-          <div className="px-4 py-3"><div className="text-xs text-fg-muted">7일</div><div className="mt-1"><Spark values={member.daily ?? []} /></div></div>
+          <div className="px-4 py-3"><div className="text-xs text-fg-muted">7일</div><div className="mt-1"><MiniBars className="w-24" values={member.daily ?? []} label={`최근 7일 활동 ${(member.daily ?? []).join(", ")}건`} /></div></div>
           <div className="px-4 py-3"><div className="text-xs text-fg-muted">개인 LLM</div>
             <div className="mt-1 truncate text-xs text-fg-secondary">
               {member.byok_providers.length ? member.byok_providers.map((p) => PROVIDER[p] ?? p).join(" · ") : "공용 키 사용"}

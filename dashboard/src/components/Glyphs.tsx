@@ -55,7 +55,7 @@ export function TrackLabel({ type, name, className = "" }: { type?: string | nul
   return (
     <span className={`inline-flex min-w-0 max-w-full items-center gap-1.5 ${className}`}>
       <TrackIcon type={type} name={name} size={18} />
-      <span className="truncate">{name}</span>
+      <span className="line-clamp-2 min-w-0 break-keep leading-snug">{name}</span>
     </span>
   );
 }

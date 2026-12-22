@@ -1,9 +1,9 @@
 // Platform 1.0.3 · 빈 화면 선화 12종 (EASYTEM 에셋 명세 3장)
-// 규격: viewBox 0 0 160 120 · 단색 선 1.5px · round cap/join · 기본 선 #52525B~#71717A · 포인트 1곳만 Teal(경고류는 Coral)
-// 나타날 때 선이 그려진다(.art-draw, index.css). 모션 줄이기 설정이면 바로 완성된 그림.
-import type { ReactNode } from "react";
-import type { AgentAssetKey, TrackAssetKey } from "../lib/tactileAssets";
-import { TactileIcon } from "./fx/TactileIcon";
+// Platform 4.29.0 (ADR 049): 단추 아이콘 · 안내 그림(GuideArt)과 같은 말로 다시 그렸다 — 구조는 선, 볼 곳은 채운 광점 하나.
+//   광점은 다음 일이 시작될 자리(청록)나 멈춘 까닭(붉은색)에 놓인다. 4.17.0에서 선화 옆에 붙였던 작은 3D 아이콘은
+//   한 그림에 두 가지 그림체가 섞여 뺐다(3D 아이콘은 40px 이상으로 홀로 서는 자리에만 쓴다, ADR 042).
+// 규격: viewBox 0 0 160 120 · 선 1.75 · round cap/join. 나타날 때 선이 그려지고 광점은 마지막에 켜진다(.art-draw).
+import type { ReactNode, SVGProps } from "react";
 
 // 4.12.3: 색은 테마 변수(design-tokens.css --illust-*, 9.11)
 const BASE = "var(--illust-color)";
@@ -11,152 +11,147 @@ const DIM = "var(--illust-dim)";
 const TEAL = "var(--illust-accent)";
 const CORAL = "var(--illust-alert)";
 
-// 4.17.0 (ADR 042): 일을 맡는 빈 화면 6종은 오른쪽 아래에 그 일을 하는 에이전트 · 트랙의 3D 아이콘(44px, 장식)을 포인트로 둔다.
-//   선화의 청록 포인트는 그대로. 잠금 · 끊김 · 대기 · 정지 같은 상태 화면에는 붙이지 않는다(차분하게).
-type Point = { agent: AgentAssetKey } | { track: TrackAssetKey };
-function Art({ label, point, children }: { label: string; point?: Point; children: ReactNode }) {
-  const svg = (
-    <svg viewBox="0 0 160 120" width={160} height={120} role="img" aria-label={label} className="art-draw mx-auto block h-auto max-w-[45vw]"
-      fill="none" stroke={BASE} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+export interface ArtProps { /** 그림 폭(px). 높이는 3/4 */ size?: number }
+function Art({ label, size = 128, children }: ArtProps & { label: string; children: ReactNode }) {
+  return (
+    <svg viewBox="0 0 160 120" width={size} height={size * 0.75} role="img" aria-label={label} className="art-draw mx-auto block h-auto max-w-[45vw]"
+      fill="none" stroke={BASE} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
       {children}
     </svg>
-  );
-  if (!point) return svg;
-  return (
-    <span className="relative mx-auto block w-fit">
-      {svg}
-      <TactileIcon {...point} size={44} className="absolute -bottom-1 -right-3" />
-    </span>
   );
 }
 // 실선만 pathLength=1 (그리기 애니메이션용). 점선에 주면 점선 간격까지 길이 1 기준으로 바뀌어 실선이 된다
 const len = (dash: unknown) => (dash === undefined ? { pathLength: 1 } : {});
-const P = (props: React.SVGProps<SVGPathElement>) => <path {...len(props.strokeDasharray)} {...props} />;
-const C = (props: React.SVGProps<SVGCircleElement>) => <circle {...len(props.strokeDasharray)} {...props} />;
-const R = (props: React.SVGProps<SVGRectElement>) => <rect {...len(props.strokeDasharray)} {...props} />;
+const P = (props: SVGProps<SVGPathElement>) => <path {...len(props.strokeDasharray)} {...props} />;
+const C = (props: SVGProps<SVGCircleElement>) => <circle {...len(props.strokeDasharray)} {...props} />;
+const R = (props: SVGProps<SVGRectElement>) => <rect {...len(props.strokeDasharray)} {...props} />;
+/** 광점: 점 하나와 둘레의 옅은 빛 */
+const Light = ({ x, y, alert = false }: { x: number; y: number; alert?: boolean }) => (
+  <g className="art-dot" stroke="none" fill={alert ? CORAL : TEAL}><circle cx={x} cy={y} r={9} opacity={0.16} /><circle cx={x} cy={y} r={4.5} /></g>
+);
 
-/** #11 정식 과제 없음 — 빈 트랙 레일 + 점선 마커 */
-export const EmptyTrackRail = () => (
-  <Art label="빈 과제 트랙" point={{ track: "integrated_poc" }}>
-    <P d="M20 46 H140" stroke={DIM} /><P d="M20 74 H140" stroke={DIM} />
-    {[34, 58, 82, 106, 130].map((x) => <P key={x} d={`M${x - 4} 42 V78`} stroke={DIM} />)}
-    <R x="44" y="53" width="22" height="14" rx="2" strokeDasharray="3 3" />
-    <C cx="104" cy="60" r="5" stroke={TEAL} />
-    <P d="M70 60 H96" strokeDasharray="2 4" />
+/** #11 정식 과제 없음 — 첫 단계에 불이 켜진 빈 경로(과제 계기판과 같은 그림) */
+export const EmptyTrackRail = (a: ArtProps) => (
+  <Art label="첫 단계만 켜진 빈 과제 경로" {...a}>
+    <P d="M31 66H50M58 66H82M90 66H114M122 66H134" />
+    <C cx="54" cy="66" r="4" /><C cx="86" cy="66" r="4" /><C cx="118" cy="66" r="4" />
+    <P d="M140 74V46h12l-3.5 5 3.5 5h-12" />
+    <P d="M18 40H52M18 50H40" stroke={DIM} /><P d="M46 82H66M78 82H98M110 82H128" stroke={DIM} />
+    <Light x={22} y={66} />
   </Art>
 );
 
-/** #12 실행 기록 없음 — 점선으로 연결 대기 중인 노드 3개 */
-export const EmptyFlowNodes = () => (
-  <Art label="연결 대기 중인 흐름도 노드" point={{ agent: "planner" }}>
-    <R x="16" y="48" width="30" height="24" rx="3" />
-    <R x="65" y="30" width="30" height="24" rx="3" />
-    <R x="114" y="62" width="30" height="24" rx="3" stroke={TEAL} />
-    <P d="M46 60 C56 60 56 42 65 42" strokeDasharray="3 4" stroke={DIM} />
-    <P d="M95 42 C106 42 104 74 114 74" strokeDasharray="3 4" stroke={DIM} />
-    <C cx="129" cy="74" r="2" stroke={TEAL} />
+/** #12 실행 기록 없음 — 첫 노드에 불이 켜진 흐름도 */
+export const EmptyFlowNodes = (a: ArtProps) => (
+  <Art label="실행을 기다리는 흐름도" {...a}>
+    <R x="14" y="46" width="34" height="28" rx="6" />
+    <R x="66" y="22" width="34" height="28" rx="6" /><R x="66" y="70" width="34" height="28" rx="6" />
+    <R x="118" y="46" width="28" height="28" rx="6" stroke={DIM} />
+    <P d="M48 60h5a5 5 0 0 0 5-5V41a5 5 0 0 1 5-5h3M48 60h5a5 5 0 0 1 5 5v14a5 5 0 0 0 5 5h3" />
+    <P d="M100 36h4a5 5 0 0 1 5 5v14a5 5 0 0 0 5 5h4M100 84h4a5 5 0 0 0 5-5V65" stroke={DIM} />
+    <Light x={31} y={60} />
   </Art>
 );
 
-/** #13 산출물 없음 — 빈 문서 묶음 + 점선 체크 영역 */
-export const EmptyArtifacts = () => (
-  <Art label="빈 산출물 문서 묶음" point={{ agent: "ppt_builder" }}>
-    <P d="M52 26 H96 L108 38 V96 H52 Z" stroke={DIM} />
-    <P d="M44 32 H88 L100 44 V102 H44 Z" />
-    <P d="M88 32 V44 H100" />
-    <P d="M54 58 H88" stroke={DIM} /><P d="M54 66 H80" stroke={DIM} />
-    <R x="54" y="78" width="14" height="14" rx="2" strokeDasharray="2.5 2.5" stroke={TEAL} />
-    <P d="M74 85 H90" stroke={DIM} />
+/** #13 산출물 없음 — 첫 줄을 기다리는 문서 */
+export const EmptyArtifacts = (a: ArtProps) => (
+  <Art label="첫 줄을 기다리는 빈 문서" {...a}>
+    <P d="M60 18h32l18 18v52a5 5 0 0 1-5 5H60a5 5 0 0 1-5-5V23a5 5 0 0 1 5-5Z" />
+    <P d="M92 18v13a5 5 0 0 0 5 5h13" />
+    <P d="M47 28v68a6 6 0 0 0 6 6h44" stroke={DIM} />
+    <P d="M80 54h18M67 66h31M67 77h20" stroke={DIM} />
+    <Light x={69} y={54} />
   </Art>
 );
 
-/** #14 팀원 활동 없음 — 빈 말풍선 */
-export const EmptyTeamActivity = () => (
-  <Art label="빈 말풍선" point={{ agent: "strategist" }}>
-    <P d="M34 30 H100 A8 8 0 0 1 108 38 V66 A8 8 0 0 1 100 74 H62 L48 86 V74 H34 A8 8 0 0 1 26 66 V38 A8 8 0 0 1 34 30 Z" />
-    <P d="M108 60 H126 A8 8 0 0 1 134 68 V86 A8 8 0 0 1 126 94 H118 V104 L106 94 H82 A8 8 0 0 1 74 86 V74" stroke={DIM} />
-    <C cx="54" cy="52" r="2" stroke={TEAL} /><C cx="67" cy="52" r="2" stroke={DIM} /><C cx="80" cy="52" r="2" stroke={DIM} />
+/** #14 팀원 활동 없음 — 첫 마디를 기다리는 말풍선 */
+export const EmptyTeamActivity = (a: ArtProps) => (
+  <Art label="첫 마디를 기다리는 말풍선" {...a}>
+    <P d="M36 24h62a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H60L46 80V68H36a8 8 0 0 1-8-8V32a8 8 0 0 1 8-8Z" />
+    <P d="M116 48h8a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8h-8v11l-13-11H82a8 8 0 0 1-8-8v-5" stroke={DIM} />
+    <C cx="68" cy="46" r="2.5" stroke={DIM} /><C cx="85" cy="46" r="2.5" stroke={DIM} />
+    <Light x={50} y={46} />
   </Art>
 );
 
-/** #15 일정 없음 — 빈 달력 한 칸 */
-export const EmptySchedule = () => (
-  <Art label="빈 달력" point={{ agent: "pmo_wbs" }}>
-    <R x="40" y="28" width="80" height="70" rx="4" />
-    <P d="M40 44 H120" /><P d="M58 22 V34" /><P d="M102 22 V34" />
-    <P d="M66 44 V98" stroke={DIM} /><P d="M93 44 V98" stroke={DIM} /><P d="M40 71 H120" stroke={DIM} />
-    <R x="70" y="75" width="19" height="19" rx="2" stroke={TEAL} strokeDasharray="3 3" />
+/** #15 일정 없음 — 오늘 자리에 불이 켜진 달력 */
+export const EmptySchedule = (a: ArtProps) => (
+  <Art label="오늘만 켜진 빈 달력" {...a}>
+    <R x="38" y="24" width="84" height="74" rx="7" />
+    <P d="M38 43h84M58 18v11M102 18v11" />
+    <P d="M54 57h6M77 57h6M100 57h6M54 71h6M100 71h6M54 85h6M77 85h6" stroke={DIM} />
+    <Light x={80} y={71} />
   </Art>
 );
 
-/** #16 승인 대기·개선안 없음 — 원 안의 얇은 체크 */
-export const EmptyNoSuggestions = () => (
-  <Art label="모두 처리됨">
-    <C cx="80" cy="60" r="30" />
-    <C cx="80" cy="60" r="38" stroke={DIM} strokeDasharray="2 5" />
-    <P d="M67 61 L76 70 L94 51" stroke={TEAL} />
+/** #16 승인 대기·개선안 없음 — 마지막 빈틈까지 닫힌 고리 */
+export const EmptyNoSuggestions = (a: ArtProps) => (
+  <Art label="모두 처리됨" {...a}>
+    <P d="M98.4 34.8A31 31 0 1 0 110.6 55.7" />
+    <P d="M66 61l10 10 18-20" />
+    <P d="M34 60h6M120 60h6M80 14v5M80 101v5" stroke={DIM} />
+    <Light x={106.8} y={44.5} />
   </Art>
 );
 
-/** #17 내 AI 미연결 — 끊긴 플러그 2개 */
-export const EmptyAiDisconnected = () => (
-  <Art label="연결이 끊긴 플러그">
-    <P d="M14 60 H40" stroke={DIM} />
-    <R x="40" y="48" width="22" height="24" rx="3" />
-    <P d="M62 54 H72" /><P d="M62 66 H72" />
-    <R x="98" y="48" width="22" height="24" rx="3" />
-    <P d="M90 54 H98" /><P d="M90 66 H98" stroke={DIM} />
-    <P d="M120 60 H146" stroke={DIM} />
-    <P d="M80 40 L77 48 M86 42 L82 49 M80 80 L77 72 M86 78 L82 71" stroke={CORAL} />
+/** #17 내 AI 미연결 — 떨어진 플러그와 그 사이 */
+export const EmptyAiDisconnected = (a: ArtProps) => (
+  <Art label="연결이 끊긴 플러그" {...a}>
+    <P d="M10 60h20M36 46h16a6 6 0 0 1 6 6v16a6 6 0 0 1-6 6H36a6 6 0 0 1-6-6V52a6 6 0 0 1 6-6Z" />
+    <P d="M58 54h8M58 66h8" />
+    <P d="M150 60h-20M124 46h-16a6 6 0 0 0-6 6v16a6 6 0 0 0 6 6h16a6 6 0 0 0 6-6V52a6 6 0 0 0-6-6Z" />
+    <P d="M110 54h6M110 66h6" stroke={DIM} />
+    <Light x={84} y={60} alert />
   </Art>
 );
 
 /** #18 권한 없음 — 자물쇠 */
-export const EmptyNoPermission = () => (
-  <Art label="자물쇠">
-    <R x="56" y="54" width="48" height="40" rx="5" />
-    <P d="M66 54 V42 A14 14 0 0 1 94 42 V54" />
-    <C cx="80" cy="70" r="4" stroke={CORAL} /><P d="M80 74 V82" stroke={CORAL} />
-    <P d="M40 100 H120" stroke={DIM} strokeDasharray="2 5" />
+export const EmptyNoPermission = (a: ArtProps) => (
+  <Art label="자물쇠" {...a}>
+    <R x="52" y="50" width="56" height="46" rx="8" />
+    <P d="M64 50V38a16 16 0 0 1 32 0v12" />
+    <P d="M80 78v7" />
+    <P d="M34 104h92" stroke={DIM} />
+    <Light x={80} y={70} alert />
   </Art>
 );
 
-/** #19 세션 만료·오프라인 — 끊긴 신호 파형 */
-export const EmptyOffline = () => (
-  <Art label="끊긴 신호">
-    <P d="M14 62 H38 L46 44 L56 80 L64 54 L70 62 H76" />
-    <P d="M88 62 H94 L100 54 L108 74 L114 62 H146" stroke={DIM} strokeDasharray="3 4" />
-    <P d="M78 52 L86 72" stroke={CORAL} />
+/** #19 세션 만료·오프라인 — 끊긴 신호 */
+export const EmptyOffline = (a: ArtProps) => (
+  <Art label="끊긴 신호" {...a}>
+    <P d="M10 62h24l9-20 11 40 9-28 4 8h3" />
+    <P d="M94 62h5l7-11 9 23 6-12h29" stroke={DIM} strokeDasharray="3 5" />
+    <Light x={82} y={62} alert />
   </Art>
 );
 
-/** #20 검색 결과 없음 — 돋보기 + 빈 문서 라인 */
-export const EmptySearchResult = () => (
-  <Art label="검색 결과 없음" point={{ agent: "researcher" }}>
-    <P d="M30 34 H78" stroke={DIM} /><P d="M30 46 H70" stroke={DIM} /><P d="M30 58 H62" stroke={DIM} /><P d="M30 70 H56" stroke={DIM} />
-    <C cx="98" cy="60" r="20" />
-    <P d="M112 74 L128 90" stroke={TEAL} />
-    <P d="M90 60 H106" stroke={DIM} strokeDasharray="2 4" />
+/** #20 검색 결과 없음 — 돋보기와 빈 줄 */
+export const EmptySearchResult = (a: ArtProps) => (
+  <Art label="검색 결과 없음" {...a}>
+    <C cx="74" cy="54" r="25" />
+    <P d="M92 72l22 22" />
+    <P d="M116 36h26M118 50h16M22 36h12M18 50h16M22 64h12" stroke={DIM} />
+    <Light x={74} y={54} />
   </Art>
 );
 
 /** #21 가입 승인 대기 — 모래시계 */
-export const EmptyPendingApproval = () => (
-  <Art label="승인 대기 모래시계">
-    <P d="M60 24 H100" /><P d="M60 96 H100" />
-    <P d="M64 24 C64 46 80 50 80 60 C80 70 64 74 64 96" />
-    <P d="M96 24 C96 46 80 50 80 60 C80 70 96 74 96 96" />
-    <P d="M70 88 C74 80 86 80 90 88 Z" stroke={TEAL} />
-    <P d="M80 62 V76" stroke={TEAL} strokeDasharray="1.5 3.5" />
+export const EmptyPendingApproval = (a: ArtProps) => (
+  <Art label="승인 대기 모래시계" {...a}>
+    <P d="M56 20h48M56 100h48" />
+    <P d="M62 20c0 24 14 30 14 40S62 76 62 100" /><P d="M98 20c0 24-14 30-14 40s14 16 14 40" />
+    <P d="M70 34h20" stroke={DIM} /><P d="M80 64v8" stroke={DIM} strokeDasharray="1.5 4" />
+    <Light x={80} y={86} />
   </Art>
 );
 
-/** #22 계정 정지·거절 — 일시정지 심볼 */
-export const EmptyAccountSuspended = () => (
-  <Art label="일시 정지">
-    <C cx="80" cy="60" r="32" />
-    <P d="M72 46 V74" stroke={CORAL} /><P d="M88 46 V74" stroke={CORAL} />
-    <P d="M36 60 H44 M116 60 H124" stroke={DIM} />
+/** #22 계정 정지·거절 — 멈춤 */
+export const EmptyAccountSuspended = (a: ArtProps) => (
+  <Art label="일시 정지" {...a}>
+    <P d="M98.4 34.8A31 31 0 1 0 110.6 55.7" />
+    <P d="M72 48v24M88 48v24" />
+    <P d="M34 60h6M120 60h6" stroke={DIM} />
+    <Light x={106.8} y={44.5} alert />
   </Art>
 );
 

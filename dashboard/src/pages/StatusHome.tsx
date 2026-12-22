@@ -1,3 +1,5 @@
+// Platform 4.29.0 (ADR 049): 팀 보기의 KPI 카드 6장 · 가로 막대 → 수치 띠(StatStrip) 한 줄과 「정식 과제」 머리의 과제 눈금(StatusBreakdown).
+//   거르기를 누르면 남는 줄이 제자리로 미끄러진다(lib/flip.ts). 갱신 시각은 머리 한 곳에만 쓴다.
 // Platform 1.15.0: 상태 막대 → 표 거르기 — 고른 막대 · 단추 · 표 머리에 같은 Teal 선과 체크. 표 제목에 조건과 건수를 쓰고
 //   (화면 낭독기에는 한 번 알림), 거르기를 풀면 고르기 전 스크롤 위치와 누른 단추로 돌아간다. 거르기는 이미 받은 목록을
 //   같은 함수로 나눌 뿐 새 요청이 없어 이전 수치가 새 조건 값처럼 보일 일이 없다. 표 행은 자주 바뀌어 등장 애니메이션을 뺐다.
@@ -14,9 +16,10 @@
 //  └ AGENT RUNTIME TELEMETRY (24h) │ TEAM PULSE (Slack 7일 스파크바)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useModalPresence } from "../lib/motion";
-import { Check, X } from "lucide-react";
+import { X } from "lucide-react";
 import { IconBottleneck, IconIdea, IconNewProject, IconOpen } from "../components/icons/AxIcons";
 import AttentionList from "../components/AttentionList";
+import StatStrip from "../components/StatStrip";
 import StatusBreakdown from "../components/StatusBreakdown";
 import { attentionItems, countByStatus, projectStatus, statusMeta, type ProjStatus } from "../lib/homeSignals";
 import {
@@ -29,12 +32,11 @@ import InspectorDrawer, { readInspect, writeInspect, type InspectKey } from "../
 import PromoteModal from "../components/PromoteModal";
 import SegmentedTrackBar from "../components/SegmentedTrackBar";
 import TeamPulseMatrix from "../components/TeamPulseMatrix";
-import { PageHeader, clean, alertBorder } from "../components/ui";
+import { Empty, PageHeader, Word, clean } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileStatusHome, { type MobileHomeView } from "../components/MobileStatusHome";
 import { AnimatedNumber } from "../components/motion";
-import { EmptyNoPermission, EmptyTrackRail } from "../components/EmptyArt";
 import { StatusMark, TrackLabel } from "../components/Glyphs";
 import OnboardingCard, { OnboardingReopen } from "../components/OnboardingCard";
 import LiveOffice from "../components/LiveOffice";
@@ -43,30 +45,21 @@ import { EngineGlyph } from "../components/AiSignals";
 import DailyBriefingCard from "../components/DailyBriefingCard";
 import MorningDesk from "../components/MorningDesk";
 import { SegTabs } from "../components/SegTabs";
-import { SpotlightCard } from "../components/fx/SpotlightCard";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import NewProjectKickoffModal from "../components/NewProjectKickoffModal";
 import { requestProjectTab } from "../lib/copilotBus";
 import { useDeskLayout } from "../lib/deskLayout";
+import { useFlip } from "../lib/flip";
 
-// 4.14.0 KPI 칸(계획안 10.2): 라벨 → 숫자(t6-kpi Pretendard, 늘 fg-strong) + 단위. 경고는 숫자 색이 아니라
-//   라벨 줄 아래 칩(「게이트 승인 2」 danger · 「최장 D+5」 warn)과 경계 색으로만 알린다
-function KpiCell({ label, value, unit = "건", onClick, sub, alert, alertText }: {
-  label: string; value: number | string; unit?: string; onClick?: () => void; sub?: string;
-  alert?: "danger" | "warn"; alertText?: string;
-}) {
+/** 4.29.0 「정식 과제」 머리: 제목과 이 화면의 가장 큰 숫자 하나. 누르면 오른쪽에 목록이 열린다 */
+function KpiCell({ label, value, onClick }: { label: string; value: number; onClick: () => void }) {
   return (
-    <SpotlightCard onClick={onClick} className={`min-h-[7.4rem] px-5 py-4 ${alertBorder(alert)}`}>
-      <div className="flex items-center gap-1 text-t5 text-fg-muted">
-        {label}{onClick && <IconOpen className="ml-auto h-4 w-4 text-fg-subtle transition-colors group-hover:text-accent-icon" aria-hidden />}
-      </div>
-      {alert && alertText && <span className="chip mt-1.5" data-tone={alert}>{alertText}</span>}
-      <div className="mt-2 flex items-baseline gap-1">
-        <AnimatedNumber value={value} className="num text-t6-kpi text-fg-strong" />
-        <span className="text-t5 text-fg-muted">{unit}</span>
-      </div>
-      {sub && <div className="mt-1.5 truncate text-t5 text-fg-muted" title={sub}>{sub}</div>}
-    </SpotlightCard>
+    <div className="bench-lead">
+      <h2 id="proj-h" className="t-section">{label}</h2>
+      {value > 0 && <button type="button" className="bench-num" onClick={onClick} aria-label={`${label} ${value}건, 옆에 목록 열기`}>
+        <AnimatedNumber value={value} className="num text-fg-strong" />건<IconOpen className="stat-open h-4 w-4" />
+      </button>}
+    </div>
   );
 }
 
@@ -152,22 +145,23 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
   const setInspect = useCallback((k: InspectKey | null) => { setInspectState(k); writeInspect(k); }, []);
+  const { ref: rowsRef, capture } = useFlip<HTMLTableSectionElement>(); // 4.29.0: 거를 때만 줄이 새 자리로 미끄러진다
   // 1.15.0: 거르기 전 위치(스크롤 · 누른 단추)를 기억했다가 풀 때 돌려준다
   const before = useRef<{ y: number; el: HTMLElement | null } | null>(null);
   const pickStatus = useCallback((k: ProjStatus | "", from?: HTMLElement | null) => {
     if (k) {
       if (!before.current) before.current = { y: window.scrollY, el: from ?? null };
-      setStatusFilter(k);
+      capture(); setStatusFilter(k);
       return;
     }
     const b = before.current;
     before.current = null;
-    setStatusFilter("");
+    capture(); setStatusFilter("");
     if (b) requestAnimationFrame(() => {
       window.scrollTo({ top: b.y });
       if (b.el?.isConnected) b.el.focus({ preventScroll: true });
     });
-  }, []);
+  }, [capture]);
   const load = useCallback(() => {
     Promise.allSettled([
       api.segments().then(setSegments),
@@ -200,6 +194,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   const next = layout === "next";
   const newcomer = !!updatedAt && active.length === 0;
   const todayActs = (pulse?.members ?? []).reduce((n, m) => n + (m.today_count || 0), 0);
+  const gates = pending.filter((p) => p.kind === "gate").length;
   const runningN = telemetry?.running.length ?? projects.filter((p) => p.busy).length;
 
   const start = async () => {
@@ -258,7 +253,8 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
         <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-7 pb-4 pt-5">
           <h1 className="page-t">현황 홈</h1>
           {homeTabs}
-          <span className="text-t5 text-fg-muted" title="30초마다, 실시간 알림이 오면 바로 갱신"><time className="num">{stamp?.slice(0, 5) ?? "확인 중"}</time> 갱신</span>
+          {staleMin >= 2 ? <span className="chip" data-tone="warn" role="status">갱신 지연 · {staleMin}분 전</span>
+            : <span className="text-t5 text-fg-muted" title="30초마다, 실시간 알림이 오면 바로 갱신"><time className="num">{stamp?.slice(0, 5) ?? "확인 중"}</time> 갱신</span>}
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {can("report_bottlenecks") && <button className="btn-ghost" onClick={() => setBnModal(true)}><IconBottleneck className="h-4 w-4" />병목·지연 보고</button>}
             {can("create_ideas") && <button className="btn-ghost" onClick={() => setNewIdea(true)}><IconIdea className="h-4 w-4" />새 아이디어방</button>}
@@ -282,16 +278,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
 
       <div className="page-wrap pt-1">
       {(!next || newcomer) && <OnboardingCard onNewIdea={can("create_ideas") ? () => setNewIdea(true) : undefined} />}
-      {(!next || homeTab === "team") && <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {!next && homeTabs}
-        {homeTab === "team" && (
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-t5 text-fg-muted" role="status">
-            <span>선행연구팀 · 정식 과제 <span className="num">{active.length}</span> · 아이디어방 <span className="num">{ideas.length}</span></span>
-            {staleMin >= 2 ? <span className="chip" data-tone="warn">갱신 지연 · {staleMin}분 전</span>
-              : <span><time className="num">{stamp ?? "확인 중"}</time> 갱신</span>}
-          </p>
-        )}
-      </div>}
+      {!next && homeTabs}
 
       {homeTab === "desk" ? (<>
         <MorningDesk tick={tick} onOpen={onOpen} onUrgent={() => onMobileView?.("urgent")} toast={toast} />
@@ -302,59 +289,42 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
       <div className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <AttentionList items={attention} loaded={!!updatedAt} onOpen={onOpen} onBottlenecks={() => setInspect("bottlenecks")}
           criteria={`기준: 팀장 승인 대기 · 빨간 병목 · 실행이 멈춘 과제 · 보완 요청 · 해소 예정일이 지났거나 주의 표시된 병목${can("view_milestones_meetings") ? "" : " (병목은 일정 보기 권한이 있어야 보입니다)"}`} />
-        <DailyBriefingCard tick={tick} onOpen={onOpen} toast={toast} onCaptured={() => { reload(); load(); }} />
+        <DailyBriefingCard tick={tick} onOpen={onOpen} onUrgent={() => onMobileView?.("urgent")} toast={toast} onCaptured={() => { reload(); load(); }} />
       </div>
 
-      <h2 className="sr-only">진행 현황</h2>
-      <div className="grid grid-cols-2 gap-3.5 md:grid-cols-3 xl:grid-cols-6">
-        <KpiCell label="정식 과제" value={active.length} onClick={() => setInspect("active_projects")}
-          sub={segments.some((s) => s.rejections) ? `보완 필요 ${segments.reduce((n, s) => n + s.rejections, 0)}` : undefined} />
-        <KpiCell label="아이디어방" value={ideas.length} unit="개" onClick={() => setInspect("idea_rooms")} />
-        <KpiCell label="팀장 승인 대기" value={pending.length} onClick={() => setInspect("pending_actions")}
-          alert={pending.some((p) => p.kind === "gate") ? "danger" : undefined}
-          alertText={`게이트 승인 ${pending.filter((p) => p.kind === "gate").length}`} />
-        {can("view_milestones_meetings") && (
-          <KpiCell label="병목·지연" value={bn?.summary.open ?? 0} onClick={() => setInspect("bottlenecks")}
-            alert={bn?.summary.alert ? "danger" : bn?.summary.open ? "warn" : undefined}
-            alertText={bn?.summary.open ? `최장 D+${bn.summary.max_days}` : undefined}
-            sub={bn?.summary.escalated ? `팀장 개입 ${bn.summary.escalated}` : undefined} />
-        )}
-        <KpiCell label="AI 분석 작업" value={runningN} onClick={() => setInspect("agent_runs")} />
-        <KpiCell label="오늘 활동" value={todayActs} sub="Slack · 대시보드" />
-      </div>
+      <StatStrip label="팀 현황 수치" items={[
+        { key: "pending", label: "승인 · 보완", value: pending.length, unit: "건", onClick: () => setInspect("pending_actions"),
+          note: gates ? `팀장 승인 ${gates}` : undefined, tone: "danger" },
+        ...(can("view_milestones_meetings") ? [{ key: "bn", label: "병목 · 지연", value: bn?.summary.open ?? 0, unit: "건", onClick: () => setInspect("bottlenecks"),
+          note: bn?.summary.open ? `최장 D+${bn.summary.max_days}${bn.summary.escalated ? ` · 팀장 개입 ${bn.summary.escalated}` : ""}` : undefined,
+          tone: bn?.summary.alert ? "danger" as const : "warn" as const }] : []),
+        { key: "runs", label: "진행 중인 AI 작업", value: runningN, unit: "건", onClick: () => setInspect("agent_runs") },
+        { key: "ideas", label: "아이디어방", value: ideas.length, unit: "개", onClick: () => setInspect("idea_rooms") },
+        ...(can("view_team_pulse") ? [{ key: "acts", label: "오늘 팀 활동", value: todayActs, unit: "건", note: "Slack · 대시보드" }] : []),
+      ]} />
 
       <section className="panel overflow-hidden" aria-labelledby="proj-h">
-        <div className="sec-h">
-          <h2 id="proj-h" className="t-section">정식 과제</h2>
-          <span className="chip num font-normal" role="status">
-            {statusFilter ? <><span className="text-fg-strong">{statusMeta(statusFilter).label}</span> {shown.length}건 / 전체 {active.length}건</>
-              : <>{shown.length}건{trackFilter ? ` / 전체 ${active.length}건` : ""}</>}
-          </span>
-          {statusFilter && (
-            <button aria-pressed="true" className="pick btn-ghost ml-2 py-1 text-sm font-normal" onClick={() => pickStatus("")}>
-              <Check className="h-3.5 w-3.5 text-accent-icon" aria-hidden />{statusMeta(statusFilter).label}만 보는 중 · 전체 보기<X className="h-3.5 w-3.5" aria-hidden />
-            </button>
-          )}
-          {tracks.length > 1 && (
-            <select className="input ml-auto h-9 w-44 py-0 text-xs font-normal normal-case tracking-normal" value={trackFilter}
-              onChange={(e) => setTrackFilter(e.target.value)} aria-label="트랙 필터">
-              <option value="">필터: 전체 트랙</option>
-              {tracks.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
-          )}
+        <div className="bench-head">
+          <div className="bench-grid">
+            <KpiCell label="정식 과제" value={active.length} onClick={() => setInspect("active_projects")} />
+            {active.length > 0 && <StatusBreakdown rows={statusRows} projects={byTrack} loaded={segments.length > 0 || !!updatedAt} filter={statusFilter} onFilter={pickStatus} onOpen={onOpen} />}
+            <div className="bench-tools">
+              <span className={statusFilter || trackFilter ? "num text-sm text-fg-muted" : "sr-only"} role="status">
+                {statusFilter && `${statusMeta(statusFilter).label} `}{shown.length}건 / 전체 {active.length}건</span>
+              {statusFilter && <button type="button" className="btn-ghost" onClick={() => pickStatus("")}>전체 보기<X className="h-4 w-4" aria-hidden /></button>}
+              {tracks.length > 1 && (
+                <select className="input h-9 w-44 py-0 text-sm" value={trackFilter} onChange={(e) => { capture(); setTrackFilter(e.target.value); }} aria-label="트랙 필터">
+                  <option value="">전체 트랙</option>
+                  {tracks.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              )}
+            </div>
+          </div>
         </div>
-        {active.length > 0 && (
-          <div className="border-b border-line">
-            <p className="px-5 pt-3 text-xs text-fg-muted">상태별 과제 수 · 현재 기준{trackFilter ? ` · ${trackFilter} 트랙` : ""} · 상태 이름이나 막대를 누르면 아래 표가 걸러집니다</p>
-            <StatusBreakdown rows={statusRows} total={byTrack.length} loaded={segments.length > 0 || !!updatedAt}
-              filter={statusFilter} onFilter={pickStatus} />
-          </div>
-        )}
         {shown.length === 0 ? (
-          <div className="px-6 py-8 text-center text-sm text-fg-muted">
-            {active.length === 0 ? <><div className="mb-3"><EmptyTrackRail /></div>정식 과제가 없습니다. 아이디어방에서 발의하세요.</>
-              : <>조건에 맞는 과제가 없습니다. <button className="underline underline-offset-2 hover:text-fg" onClick={() => { pickStatus(""); setTrackFilter(""); }}>필터 풀기</button></>}
-          </div>
+          active.length === 0
+            ? <Empty art="track" title="아직 정식 과제가 없습니다" action={can("run_commands") && <button type="button" className="btn-ghost" onClick={() => setKickoff(true)}><IconNewProject className="h-4 w-4" />새 과제 만들기</button>}>아이디어방에서 의견을 모아 발의하거나, 최종 산출물을 정하고 바로 시작하세요.</Empty>
+            : <Empty art="search" compact action={<button type="button" className="btn-ghost" onClick={() => { pickStatus(""); setTrackFilter(""); }}>전체 과제 보기</button>}>조건에 맞는 과제가 없습니다.</Empty>
         ) : (
           <table className="w-full table-fixed text-sm">
             <thead className="thead-band">
@@ -364,13 +334,13 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                 <th className="eyebrow w-36 px-4 2xl:w-40">상태</th><th className="eyebrow th-num w-24 px-5 max-xl:hidden">갱신</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line">
+            <tbody ref={rowsRef} className="divide-y divide-line">
               {shown.map((p) => {
                 const s = segOf(p.project_id);
                 const cur = s?.segments[s.current_index];
                 const st = statusMeta(projectStatus(p));
                 return (
-                  <tr key={p.project_id} className="trow cursor-pointer" onClick={() => onOpen(p.project_id)}>
+                  <tr key={p.project_id} data-flip={p.project_id} className="trow cursor-pointer" onClick={() => onOpen(p.project_id)}>
                     <td className="mono truncate px-5 text-fg-subtle max-xl:hidden">{p.project_code || "-"}</td>
                     <td className="px-4" title={clean(p.latest_intent)}>
                       {/* 1.6.1 (R3): 병목 태그가 과제명을 밀어내 "L…"처럼 잘리던 문제 → 과제명 아래 줄로 내린다 */}
@@ -387,14 +357,10 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                     </td>
                     <td className="px-4 text-fg-secondary"><TrackLabel type={p.track_type} name={p.track_name} /></td>
                     <td className="px-4">
-                      <SegmentedTrackBar segments={s?.segments ?? []} pct={s?.progress_pct}
-                        note={cur ? `(${s && s.rejections ? `보완 필요 ${s.rejections}` : cur.label})` : undefined} />
+                      <SegmentedTrackBar segments={s?.segments ?? []} pct={s?.progress_pct} note={cur?.label} />
                     </td>
                     <td className="px-4">
-                      <span className={`inline-flex items-center gap-1.5 whitespace-nowrap ${st.text}`}>
-                        {p.busy ? <EngineGlyph size={14} /> : <StatusMark shape={st.shape} className={st.mark} />}
-                        {st.label}
-                      </span>
+                      {p.busy ? <Word tone="run"><EngineGlyph size={14} />{st.label}</Word> : <Word tone={st.tone} shape={st.shape}>{st.label}{s?.rejections ? <span className="num">{s.rejections}건</span> : null}</Word>}
                     </td>
                     <td className="mono td-num px-5 text-fg-subtle max-xl:hidden">{fmtAgo(p.latest_run_updated_at || p.updated_at).replace(" 전", "")}</td>
                   </tr>
@@ -407,7 +373,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
 
       {ideas.length > 0 && (
         <section className="panel overflow-hidden">
-          <div className="sec-h"><h2 className="t-section">아이디어방</h2> <span className="chip num font-normal">{ideas.length}개</span></div>
+          <div className="sec-h"><h2 className="t-section">아이디어방</h2><span className="sec-n num">{ideas.length}개</span></div>
           <div className="divide-y divide-line">
             {ideas.map((p) => (
               <div key={p.project_id} className="drow hover-row">
@@ -432,7 +398,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
         </div>
         <div className="panel overflow-hidden">
           {can("view_team_pulse") ? <TeamPulseMatrix pulse={pulse} onMember={(m) => setInspect(`member:${m.key}`)} />
-            : <div className="px-6 py-8 text-center text-xs text-fg-muted"><div className="mb-3"><EmptyNoPermission /></div>팀원 활동 보기 권한이 없습니다.</div>}
+            : <Empty art="locked">팀원 활동 보기 권한이 없습니다. 팀장에게 요청하세요.</Empty>}
         </div>
       </div>
 

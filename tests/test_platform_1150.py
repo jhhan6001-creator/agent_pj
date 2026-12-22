@@ -38,8 +38,10 @@ def test_status_bar_filter_restores_position():
     home = read("pages/StatusHome.tsx")
     assert "pickStatus" in home and "window.scrollTo({ top: b.y })" in home
     assert 'className="trow rise' not in home  # 자주 바뀌는 표 행은 등장 애니메이션 없음
-    bars = read("components/StatusBreakdown.tsx")
-    assert 'stroke={filter === r.key ? "var(--color-focus)"' in bars and "isAnimationActive={false}" in bars
+    # 4.29.0(ADR 049): 고른 상태는 막대 테두리 대신 홈에 켜지는 빛과 체크로 보인다. 등장 · 반복 애니메이션은 없다
+    bench, css = read("components/StatusBreakdown.tsx"), read("styles/instruments.css")
+    assert "data-on={on || undefined}" in bench and "{on ? <Check" in bench
+    assert ".bench-groups > li[data-on] .bench-ticks::after { scale: 1 1; }" in css and "infinite" not in css
 
 
 def test_draft_request_flow():

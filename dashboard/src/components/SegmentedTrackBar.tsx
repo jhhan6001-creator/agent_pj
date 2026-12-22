@@ -1,6 +1,6 @@
-// v0.8 멀티-트랙 세그먼트 진행 바 — 트랙 단계 수(4~5)만큼 얇은 직사각형, 칸 사이 2px
-// 4.14.0 계획안 9.18: 현재 칸은 높이 12px(크기로 알림), 보완 필요 칸은 빗금(무늬로 알림), 색은 테마 토큰(--c-seg-*).
-//   칸이 차오르는 등장 · 칸별 지연 · 칸 안 흰 띠는 없다. 호버 시 단계명/산출물 수/반려 사유(title).
+// v0.8 트랙 단계 진행 → 4.29.0 「작은 레일」(ADR 049, styles/instruments.css 7절): 과제 계기판과 같은 홈 · 점 · 빛을 표와 카드 크기로 줄였다.
+//  지나온 길은 빛이 차 있고 지금 단계에 광점이 놓인다. 승인 대기 = 빨강 네모, 보완 필요 = 호박, 모두 끝나면 광점이 끝에 선다.
+//  들어올 때 차오르는 움직임은 없다. 칸에 손을 대면 단계명 · 산출물 수 · 반려 사유(title)가 나온다. 색은 테마 토큰(--c-seg-*)
 import type { Segment } from "../api/client";
 import { AnimatedNumber } from "./motion";
 
@@ -26,7 +26,7 @@ export default function SegmentedTrackBar({ segments, pct, note, compact = false
   const cur = currentSegment(segments);
   return (
     <div className={`flex min-w-0 items-center gap-3 ${fluid ? "w-full" : ""}`}>
-      <div className={`seg-wrap ${fluid ? "min-w-0 flex-1" : compact ? "w-24" : "w-36"}`} role="img"
+      <div className={`seg-wrap ${fluid ? "min-w-0 flex-1" : compact ? "w-24" : "w-36"}`} data-done={segments.every((s) => s.status === "done") || undefined} role="img"
         aria-label={segments.map((s) => `${s.label} ${LABEL[s.status] ?? s.status}`).join(", ")}>
         {segments.map((s, i) => (
           <div key={s.key} title={segmentTip(s)} className="seg-cell"

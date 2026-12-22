@@ -1,168 +1,50 @@
-import React, { useState } from "react";
+// Platform 1.16.0 → 4.29.0 휴대폰 목록의 한 줄 (ADR 049)
+//  상태마다 카드를 칠하던 것을 한 상자(.m-list) 안의 줄로 바꿨다. 상태는 오른쪽 위 글자 하나가 말한다.
+//  왼쪽은 그림 자리(media), 오른쪽 44px 는 언제나 같은 자리다: 누르면 열리는 줄은 >, 밀 수 있는 줄은 ⋯(SwipeableRow)
+import type { ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
 
 export interface MobileTactileCardProps {
-  /** 과제/항목 제목 — 1줄 말줄임 대신 최대 2줄 keep-all로 잘림 방지 */
+  /** 과제 · 항목 제목. 한 줄로 자르지 않고 두 줄까지 보인다 */
   title: string;
-  /** 제목 위 또는 옆에 표시되는 트랙·상태 보조 칩 */
-  kicker?: React.ReactNode;
-  /** 우측 상태 배지 (진행 중 · 승인 대기 · 병목 등) */
-  statusBadge?: React.ReactNode;
-  /** 핵심 1~2줄 요약 텍스트 (빽빽한 본문 대신 핵심 요약 우선 노출) */
-  summary?: React.ReactNode;
-  /** 0~100 진행률 (지정 시 그라데이션 얇은 진행 바 표시) */
-  progressPct?: number;
-  /** 강조 상태 (Teal 글로우 테두리 또는 경고 강조) */
-  tone?: "default" | "active" | "warn" | "danger";
-  /** 탭하여 펼칠 수 있는 추가 상세 영역 (요약 보기 → 탭 시 아코디언 확장) */
-  expandableDetail?: React.ReactNode;
-  /** 카드 본문 탭 핸들러 (상세 이동 등) */
+  /** 제목 아래 한 줄: 트랙 · 코드 · 과제 이름 */
+  kicker?: ReactNode;
+  /** 오른쪽 위 상태 글자(ui.tsx Word) */
+  statusBadge?: ReactNode;
+  /** 지금 알아야 할 내용. 글이면 두 줄까지, 여러 조각이면 자리가 모자랄 때 다음 줄로 넘어간다 */
+  summary?: ReactNode;
+  /** 작은 레일(SegmentedTrackBar fluid) */
+  track?: ReactNode;
+  /** 왼쪽 그림 자리 */
+  media?: ReactNode;
   onPress?: () => void;
-  /** 하단 빠른 액션 슬롯 (예: [AI 지시], [상세 보기]) */
-  footer?: React.ReactNode;
   className?: string;
 }
 
-const TONE_RING: Record<NonNullable<MobileTactileCardProps["tone"]>, string> = {
-  default: "border-line bg-surface/90",
-  active: "border-accent-line/40 bg-accent-softer",
-  warn: "border-warn-icon/35 bg-warn-tint",
-  danger: "border-danger-icon/40 bg-danger-tint",
-};
-
-/**
- * 모바일 전용 요약 우선(Summary-First) 터치 피드백 카드.
- * - 1줄 강제 절단(`truncate`) 대신 `line-clamp-2` + `break-keep`으로 한글 과제명 잘림 차단
- * - 터치 시 네이티브 스프링 눌림(`눌림(.press-card)`)과 미세 보더 반사 제공
- * - 선택적 아코디언(`grid-rows-[0fr/1fr]`)으로 빽빽한 정보를 숨겼다가 탭 시 부드럽게 전개
- */
-export function MobileTactileCard({
-  title,
-  kicker,
-  statusBadge,
-  summary,
-  progressPct,
-  tone = "default",
-  expandableDetail,
-  onPress,
-  footer,
-  className = "",
-}: MobileTactileCardProps) {
-  const [expanded, setExpanded] = useState(false);
-
-  const handleMainTap = () => {
-    if (typeof navigator !== "undefined" && "vibrate" in navigator) {
-      try {
-        navigator.vibrate(6);
-      } catch {
-        // Ignore browsers blocking haptics
-      }
-    }
-    if (onPress) {
-      onPress();
-    } else if (expandableDetail) {
-      setExpanded((prev) => !prev);
-    }
+export function MobileTactileCard({ title, kicker, statusBadge, summary, track, media, onPress, className = "" }: MobileTactileCardProps) {
+  const tap = () => {
+    try { navigator.vibrate?.(6); } catch { /* 진동을 막은 브라우저 */ }
+    onPress?.();
   };
-
-  const clampedPct = typeof progressPct === "number" ? Math.max(0, Math.min(100, progressPct)) : null;
-
   return (
-    <article
-      className={[
-        "relative overflow-hidden rounded-2xl border",
-        "transition-transform duration-tab ease-drawer",
-        "motion-reduce:transition-none",
-        TONE_RING[tone],
-        className,
-      ].join(" ")}
-    >
-
-      <div
-        role={onPress || expandableDetail ? "button" : undefined}
-        tabIndex={onPress || expandableDetail ? 0 : undefined}
-        onClick={onPress || expandableDetail ? handleMainTap : undefined}
-        onKeyDown={
-          onPress || expandableDetail
-            ? (e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  handleMainTap();
-                }
-              }
-            : undefined
-        }
-        className={[
-          "w-full p-4 text-left outline-none",
-          onPress || expandableDetail
-            ? "cursor-pointer press-card"
-            : "",
-        ].join(" ")}
-      >
-        <div className="flex items-start gap-2">
-          <h3 className="line-clamp-2 min-w-0 flex-1 break-keep text-[1.0625rem] font-semibold leading-[1.38] text-fg-strong">
-            {title}
-          </h3>
-          {statusBadge && <div className="shrink-0">{statusBadge}</div>}
+    <article className={`m-card ${className}`}>
+      <div className={`m-hit ${onPress ? "press-card cursor-pointer" : ""}`}
+        {...(onPress ? {
+          role: "button", tabIndex: 0, onClick: tap,
+          onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tap(); } },
+        } : {})}>
+        {media && <span className="shrink-0">{media}</span>}
+        <div className="m-body">
+          <div className="flex items-start gap-2.5">
+            <h3 className="m-title line-clamp-2 break-keep">{title}</h3>
+            {statusBadge && <span className="mt-0.5 flex shrink-0">{statusBadge}</span>}
+          </div>
+          {kicker && <div className="m-meta">{kicker}</div>}
+          {summary && <div className={typeof summary === "string" ? "m-sum line-clamp-2 break-keep" : "m-sum flex flex-wrap items-baseline gap-x-2"}>{summary}</div>}
+          {track}
         </div>
-        {kicker && (
-          <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-t5 text-fg-muted">
-            {kicker}
-          </div>
-        )}
-
-        {summary && (
-          <div className="mt-1.5 line-clamp-2 break-keep text-[0.875rem] leading-[1.55] text-fg-muted">
-            {summary}
-          </div>
-        )}
-
-        {clampedPct !== null && (
-          <div className="mt-3 flex items-center gap-2.5">
-            <div className="meter flex-1" aria-hidden>
-              <i
-                style={{ ["--meter" as string]: clampedPct / 100 }}
-              />
-            </div>
-            <span className="font-mono text-xs font-medium tabular-nums text-fg-secondary">
-              {clampedPct}%
-            </span>
-          </div>
-        )}
+        {onPress && <span className="m-end" aria-hidden><ChevronRight className="h-4 w-4" /></span>}
       </div>
-
-      {expandableDetail && (
-        <div
-          className={[
-            "grid transition-[grid-template-rows,opacity] duration-modal ease-drawer motion-reduce:transition-none",
-            expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
-          ].join(" ")}
-        >
-          <div className="overflow-hidden">
-            <div className="border-t border-line px-4 py-3 text-sm leading-relaxed text-fg-secondary">
-              {expandableDetail}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {(footer || (expandableDetail && onPress)) && (
-        <div className="flex items-center justify-between gap-2 border-t border-line px-4 py-2.5">
-          <div className="min-w-0 flex-1">{footer}</div>
-          {expandableDetail && onPress && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setExpanded((prev) => !prev);
-              }}
-              aria-expanded={expanded}
-              className="min-h-[36px] shrink-0 rounded-lg px-2.5 text-xs font-medium text-fg-muted active:bg-overlay/[0.06] active:text-fg-strong"
-            >
-              {expanded ? "요약 접기" : "미리보기"}
-            </button>
-          )}
-        </div>
-      )}
     </article>
   );
 }

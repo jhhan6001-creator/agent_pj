@@ -4,15 +4,11 @@
 //  - 줄에는 data-flip="고유 값" 을 단다. transform 만 바꾸고, 도중에 다시 바뀌면 지금 보이는 자리에서 이어 간다
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { prefersReducedMotion } from "./motion";
+import { toMs } from "./motionMath";
 
 /** 화면 토큰(--dur-move · --ease-out …)을 읽는다. 값의 원본은 styles/design-tokens.css 하나다 */
 export function motionToken(name: string, fallback: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
-}
-/** "280ms" · "0.28s" → 280 — 순수 함수 */
-export function toMs(v: string): number {
-  const n = parseFloat(v);
-  return Number.isFinite(n) ? (/ms\s*$/.test(v) ? n : n * 1000) : 0;
 }
 
 const LIMIT = 60; // 한 번에 움직이는 줄 수. 넘으면 앞에서부터만
@@ -34,15 +30,20 @@ export function useFlip<T extends HTMLElement>() {
     before.current = null;
     const move = toMs(motionToken("--dur-move", "280ms")), appear = toMs(motionToken("--dur-fast", "150ms")), easing = motionToken("--ease-out", "ease-out");
     const h = window.innerHeight;
-    for (const el of [...root.querySelectorAll<HTMLElement>("[data-flip]")].slice(0, LIMIT)) {
-      const now = el.getBoundingClientRect();
-      const was = prev.get(el.dataset.flip!);
-      if (now.bottom < 0 && (!was || was.bottom < 0)) continue;
-      if (now.top > h && (!was || was.top > h)) continue;
+    const els = [...root.querySelectorAll<HTMLElement>("[data-flip]")].slice(0, LIMIT);
+    const now = new Map(els.map((el) => [el, el.getBoundingClientRect()])); // 먼저 모두 재고, 그다음에 움직인다
+    const shift = new Map<Element, [number, number]>();
+    for (const el of els) {
+      const at = now.get(el)!, was = prev.get(el.dataset.flip!);
+      if (at.bottom < 0 && (!was || was.bottom < 0)) continue;
+      if (at.top > h && (!was || was.top > h)) continue;
       if (!was) { el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: appear, easing }); continue; }
-      const dx = was.left - now.left, dy = was.top - now.top;
-      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
-      el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: move, easing });
+      // 구역이 통째로 밀리면 그 안의 줄은 구역을 따라간다: 줄은 구역보다 더 움직인 만큼만 옮긴다
+      const [px, py] = shift.get(el.parentElement?.closest("[data-flip]") as Element) ?? [0, 0];
+      const x = was.left - at.left, y = was.top - at.top;
+      shift.set(el, [x, y]);
+      if (Math.abs(x - px) < 1 && Math.abs(y - py) < 1) continue;
+      el.animate([{ transform: `translate(${x - px}px, ${y - py}px)` }, { transform: "none" }], { duration: move, easing });
     }
   });
   return { ref, capture };

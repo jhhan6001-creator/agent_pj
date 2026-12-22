@@ -1,10 +1,14 @@
-// v0.91 → Platform 1.16.0 리스트 좌·우 스와이프 퀵 액션 (네온 그라데이션 엣지 · 아이콘 탄성 팝 · 햅틱)
-//  - 72px 넘게 밀면 액션 실행 · 세로 스크롤로 시작하면 가로 스와이프 잠금 (touch-action: pan-y)
-//  - 우측 스와이프 = onRight (Teal 그라데이션: 즉시 승인 · 해소/완료) · 좌측 스와이프 = onLeft (Amber 그라데이션: 보완 요청 · 연기)
-//  - 되돌리기 어려운 액션은 useUndo().schedule() 로 5초 [실행 취소] 플로팅 토스트 뒤에 서버에 확정
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+// v0.91 → Platform 1.16.0 → 4.29.0 목록 줄을 좌우로 밀어 처리하기
+//  - 72px 넘게 밀면 실행 · 세로 스크롤로 시작하면 가로 밀기 잠금 (touch-action: pan-y)
+//  - 오른쪽으로 밀기 = onRight (청록: 승인 · 해소 · 완료) · 왼쪽으로 밀기 = onLeft (잉크: 보완 요청 · 연기)
+//  - 되돌리기 어려운 처리는 useUndo().schedule() 로 5초 [실행 취소] 뒤에 서버에 확정
+//  - 4.29.0 (ADR 049): 놓으면 밀던 속도를 이어받아 제자리로 돌아온다(lib/spring.ts). 처리하면 밀던 쪽으로 빠져나가고 아래 줄이 올라온다.
+//    밀기가 없는 화면(키보드 · 마우스)에서는 오른쪽 ⋯ 를 누르면 같은 동작이 줄 아래에 펼쳐진다
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
-import { IconDue, IconMore } from "./icons/AxIcons";
+import { leave, settle, Velocity } from "../lib/spring";
+import { IconDue, IconMore, type AxIconType } from "./icons/AxIcons";
+import { Fold } from "./motion";
 
 export const SWIPE_THRESHOLD = 72;
 const LOCK_PX = 8;
@@ -13,12 +17,12 @@ export const EDGE_PX = 24;
 export const startsAtEdge = (x: number, width: number = typeof window === "undefined" ? 1024 : window.innerWidth) =>
   x < EDGE_PX || x > width - EDGE_PX;
 
-export interface SwipeAction { label: string; tone?: "ok" | "warn" | "info"; run: () => void }
-const TONE: Record<string, string> = {
-  ok: "bg-accent-solid text-fg-on-accent",
-  warn: "bg-danger-icon text-fg-on-accent",
-  info: "bg-surface-press text-fg-strong",
-};
+export interface SwipeAction {
+  label: string; tone?: "ok" | "warn"; run: () => void; /** 미는 동안 보이는 표시(기본: 오른쪽 체크, 왼쪽 달력) */ icon?: AxIconType;
+  /** 실행하면 줄이 목록에서 빠지는 동작(승인 · 해소 · 완료) */ exits?: boolean;
+}
+const TONE = { ok: "bg-accent-solid text-fg-on-accent", warn: "bg-fg-secondary text-fg-on-accent" };
+const at = (x: number) => `translate3d(${x}px,0,0)`;
 
 /** 가로 이동량 → 표시 위치 (임계값 이후는 저항감) — 순수 함수 */
 export function dampen(dx: number, threshold = SWIPE_THRESHOLD): number {
@@ -32,13 +36,17 @@ export function lockAxis(dx: number, dy: number): "x" | "y" | null {
   return Math.abs(dx) >= 2 * Math.abs(dy) ? "x" : "y";
 }
 
-export default function SwipeableRow({ children, onRight, onLeft, className = "" }: {
-  children: ReactNode; onRight?: SwipeAction; onLeft?: SwipeAction; className?: string;
+export default function SwipeableRow({ children, onRight, onLeft, className = "", flipId }: {
+  children: ReactNode; onRight?: SwipeAction; onLeft?: SwipeAction; className?: string; /** lib/flip.ts 의 고유 값 */ flipId?: string;
 }) {
   const [x, setX] = useState(0);
-  const [anim, setAnim] = useState(false);
-  const [menu, setMenu] = useState(false); // 4.14.0 10.13 「Allow taps」: 밀기 동작을 ⋯ 메뉴로도
+  /** 밀리는 동안 · 돌아오는 동안 뒤에 깔리는 동작(1 = 오른쪽으로 민다) */
+  const [side, setSide] = useState<0 | 1 | -1>(0);
+  const [menu, setMenu] = useState(false); // 4.14.0 10.13 「Allow taps」: 밀기 동작을 ⋯ 로도
+  const menuId = useId();
   const acts = [onRight, onLeft].filter(Boolean) as SwipeAction[];
+  const row = useRef<HTMLDivElement>(null);
+  const vel = useRef(new Velocity());
   const start = useRef<{ x: number; y: number } | null>(null);
   const axis = useRef<"x" | "y" | null>(null);
   const moved = useRef(false);
@@ -51,7 +59,7 @@ export default function SwipeableRow({ children, onRight, onLeft, className = ""
     axis.current = null;
     moved.current = false;
     crossed.current = false;
-    setAnim(false);
+    vel.current.reset();
   };
   const onMove = (e: React.TouchEvent) => {
     if (!start.current) return;
@@ -60,76 +68,70 @@ export default function SwipeableRow({ children, onRight, onLeft, className = ""
     const dy = t.clientY - start.current.y;
     if (!axis.current) axis.current = lockAxis(dx, dy);
     if (axis.current !== "x") return;
-    if ((dx > 0 && !onRight) || (dx < 0 && !onLeft)) { setX(dampen(dx) * 0.15); return; }
+    const open = dx > 0 ? !!onRight : !!onLeft;
+    const nextX = open ? dampen(dx) : dampen(dx) * 0.15; // 동작이 없는 쪽은 살짝만 당겨진다
+    vel.current.add(nextX, e.timeStamp);
+    setX(nextX);
+    setSide(open ? (dx > 0 ? 1 : -1) : 0);
+    if (!open) return;
     moved.current = true;
-    const nextX = dampen(dx);
     if (Math.abs(nextX) >= SWIPE_THRESHOLD && !crossed.current) {
       crossed.current = true;
       try { navigator.vibrate?.(10); } catch { /* ignore */ }
     } else if (Math.abs(nextX) < SWIPE_THRESHOLD - 6) {
       crossed.current = false;
     }
-    setX(nextX);
   };
-  const onEnd = () => {
-    const dx = x;
+  const back = (from: number, v: number) => { setX(0); settle(row.current, from, v, at, () => setSide(0)); };
+  const onEnd = (e: React.TouchEvent) => {
+    const act = axis.current === "x" && Math.abs(x) >= SWIPE_THRESHOLD ? (x > 0 ? onRight : onLeft) : undefined;
     start.current = null;
-    setAnim(true);
-    setX(0);
-    if (axis.current === "x" && Math.abs(dx) >= SWIPE_THRESHOLD) {
-      try { navigator.vibrate?.(12); } catch { /* ignore */ }
-      if (dx > 0) onRight?.run(); else onLeft?.run();
-    }
     axis.current = null;
+    if (!act) { back(x, vel.current.at(e.timeStamp)); return; }
+    try { navigator.vibrate?.(12); } catch { /* ignore */ }
+    if (act.exits) leave(row.current, x, Math.sign(x) * (row.current?.offsetWidth ?? 0), at, () => { act.run(); setX(0); setSide(0); });
+    else { back(x, 0); act.run(); }
   };
   const onCancel = () => {
     start.current = null;
     axis.current = null;
     moved.current = false;
     crossed.current = false;
-    setAnim(true);
-    setX(0);
+    back(x, 0);
   };
-  const pastR = x >= SWIPE_THRESHOLD;
-  const pastL = -x >= SWIPE_THRESHOLD;
+  const past = Math.abs(x) >= SWIPE_THRESHOLD;
+  const behind = side > 0 ? onRight : side < 0 ? onLeft : undefined;
+  const Mark = behind?.icon ?? (side > 0 ? Check : IconDue);
   return (
-    <div className={`relative overflow-hidden ${className}`}>
-      {onRight && x > 0 && (
-        <div className={`absolute inset-y-0 left-0 flex items-center gap-1.5 overflow-hidden px-3.5 text-xs font-bold ${TONE[onRight.tone ?? "ok"]}`}
-          style={{ width: Math.max(x, 0), opacity: pastR ? 1 : 0.78 }} aria-hidden>
-          <Check className={`h-4 w-4 shrink-0 transition-transform duration-hover ${pastR ? "scale-125" : "scale-95"}`} />
-          <span className="whitespace-nowrap">{onRight.label}</span>
+    <div className={`relative overflow-hidden ${acts.length ? "swipe-acts" : ""} ${className}`} data-flip={flipId}>
+      {behind && (
+        <div className={`absolute inset-0 flex items-center gap-1.5 px-4 text-sm font-semibold ${side < 0 ? "flex-row-reverse" : ""} ${TONE[behind.tone ?? (side > 0 ? "ok" : "warn")]}`} aria-hidden>
+          <Mark className={`h-4 w-4 shrink-0 transition-transform duration-hover ${past ? "scale-125" : "scale-95"}`} />
+          <span className="whitespace-nowrap">{behind.label}</span>
         </div>
       )}
-      {onLeft && x < 0 && (
-        <div className={`absolute inset-y-0 right-0 flex items-center justify-end gap-1.5 overflow-hidden px-3.5 text-xs font-bold ${TONE[onLeft.tone ?? "warn"]}`}
-          style={{ width: Math.max(-x, 0), opacity: pastL ? 1 : 0.78 }} aria-hidden>
-          <span className="whitespace-nowrap">{onLeft.label}</span>
-          <IconDue className={`h-4 w-4 shrink-0 transition-transform duration-hover ${pastL ? "scale-125" : "scale-95"}`} />
-        </div>
-      )}
-      <div className={`relative ${anim ? "transition-transform duration-tab ease-drawer" : ""}`}
-        style={{ transform: `translate3d(${x}px,0,0)`, touchAction: "pan-y" }}
+      <div ref={row} className="relative bg-surface" style={{ transform: at(x), touchAction: "pan-y" }}
         onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onCancel}
         onClickCapture={(e) => { if (moved.current) { e.stopPropagation(); e.preventDefault(); moved.current = false; } }}>
         {acts.length > 0 ? (
           <div className="flex items-stretch">
             <div className="min-w-0 flex-1">{children}</div>
-            <button type="button" className="touch-icon shrink-0 self-center rounded-lg text-fg-subtle active:bg-surface-press"
-              aria-label="동작 더 보기" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
-              <IconMore className="h-4 w-4" aria-hidden />
+            <button type="button" className="press w-[44px] shrink-0 text-fg-subtle active:bg-surface-press" data-lit={menu || undefined}
+              aria-label="동작 더 보기" aria-expanded={menu} aria-controls={menuId} onClick={() => setMenu((v) => !v)}>
+              <IconMore className="mx-auto h-5 w-5" aria-hidden />
             </button>
           </div>
         ) : children}
+        {acts.length > 0 && (
+          <Fold id={menuId} open={menu}>
+            <div className="flex gap-2 px-4 pb-3">
+              {acts.map((a) => (
+                <button key={a.label} type="button" className="btn-ghost min-h-[44px] flex-1 justify-center" onClick={() => { setMenu(false); a.run(); }}>{a.label}</button>
+              ))}
+            </div>
+          </Fold>
+        )}
       </div>
-      {menu && acts.length > 0 && (
-        <div role="menu" aria-label="행 동작" className="flex flex-wrap justify-end gap-2 px-2 pb-2 pt-1">
-          {acts.map((a) => (
-            <button key={a.label} role="menuitem" type="button" className={`press min-h-[44px] rounded-lg px-3.5 text-sm font-semibold ${TONE[a.tone ?? "ok"]}`}
-              onClick={() => { setMenu(false); a.run(); }}>{a.label}</button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -198,13 +200,11 @@ export function UndoProvider({ children, onError, onDone }: {
             const leftMs = Math.max(0, it.until - Date.now());
             const pct = Math.max(0, Math.min(100, (leftMs / UNDO_MS) * 100));
             return (
-              <div key={it.key} className="relative flex min-h-[50px] items-center gap-3 overflow-hidden rounded-2xl glass-thick border border-accent-line/40 pl-4 pr-2 text-sm text-fg-strong">
-                <span className="min-w-0 flex-1 truncate font-medium">{it.label}</span>
-                <span className="mono shrink-0 text-xs text-fg-muted">{Math.ceil(leftMs / 1000)}s</span>
-                <button className="touch shrink-0 rounded-xl bg-overlay/[0.1] px-3 py-1.5 text-xs font-bold text-accent press" onClick={() => undo(it.key)}>
-                  실행 취소
-                </button>
-                <span aria-hidden className="absolute inset-x-0 bottom-0 h-[2px] bg-brand/75 transition-[width] duration-tab" style={{ width: `${pct}%` }} />
+              <div key={it.key} className="undo glass-thick">
+                <span className="min-w-0 flex-1 truncate">{it.label}</span>
+                <span className="num shrink-0 text-t5 text-fg-muted">{Math.ceil(leftMs / 1000)}초</span>
+                <button type="button" className="btn-quiet min-h-[44px] shrink-0 text-accent" onClick={() => undo(it.key)}>실행 취소</button>
+                <span aria-hidden className="undo-left" style={{ scale: `${pct / 100} 1` }} />
               </div>
             );
           })}

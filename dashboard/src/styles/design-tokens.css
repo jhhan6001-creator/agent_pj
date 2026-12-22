@@ -80,12 +80,12 @@
   --c-warn-tint: 255 245 234;      /* #FFF5EA */
   --c-danger: 175 48 42;           /* #AF302A 6.40 / 5.86 */
   --c-danger-icon: 208 61 53;      /* #D03D35 4.77 */
-  /* 4.14.0 진행 막대 칸(9.18): 완료 청록 · 진행 초록 · 승인 대기 호박 · 보완 빨강(+빗금) · 대기 */
+  /* 단계 레일(4.29.0, 9.18 칸 막대를 바꿈): 지나온 길 · 지금 자리의 빛 · 승인 대기 · 막힘 · 남은 홈 */
   --c-seg-done: 12 149 156;        /* #0C959C */
-  --c-seg-run: 65 116 41;          /* #417429 */
-  --c-seg-wait: 187 119 4;         /* #BB7704 */
-  --c-seg-bad: 208 61 53;          /* #D03D35 */
-  --c-seg-todo: 226 231 235;       /* #E2E7EB */
+  --c-seg-run: var(--c-accent-led);
+  --c-seg-wait: var(--c-danger-icon); /* 4.29.0 과제 상태와 같은 뜻으로: 승인 대기 · 막힘 = 멈춤 */
+  --c-seg-bad: var(--c-warn-icon);    /*   보완 필요 = 고치면서 갈 수 있음 */
+  --c-seg-todo: var(--c-well);
   --c-danger-led: 233 79 69;       /* #E94F45 */
   --c-danger-tint: 255 242 240;    /* #FFF2F0 */
   --c-personal: 38 91 197;         /* #265BC5 6.20 / 5.72 (보라 대신 파랑) */
@@ -193,7 +193,6 @@
   --bar-meter-danger: linear-gradient(180deg, rgb(var(--c-danger-led)) 0%, rgb(var(--c-danger-icon)) 100%);
   --bar-telemetry-engine: linear-gradient(90deg, rgb(var(--c-accent-led) / 0) 0%, rgb(var(--c-accent-600) / 0.36) 38%, rgb(var(--c-accent-led) / 0.96) 78%, rgb(var(--c-accent-50)) 96%, rgb(var(--c-accent-led) / 0) 100%);
   --bar-telemetry-personal: linear-gradient(90deg, rgb(var(--c-personal-led) / 0) 0%, rgb(var(--c-personal) / 0.36) 38%, rgb(var(--c-personal-led) / 0.96) 78%, rgb(var(--c-personal-tint)) 96%, rgb(var(--c-personal-led) / 0) 100%);
-  --bar-seg-sheen: linear-gradient(105deg, rgb(255 255 255 / 0) 20%, rgb(255 255 255 / 0.42) 50%, rgb(255 255 255 / 0) 80%);
   --bar-tube-gloss: linear-gradient(180deg, rgb(255 255 255 / 0.48) 0%, rgb(255 255 255 / 0.08) 42%, rgb(var(--c-overlay) / 0.08) 100%);
   --shadow-nameplate:
     inset 0 1px 0 0 rgb(255 255 255 / 0.96),
@@ -215,6 +214,7 @@
   --light-glint-sweep: linear-gradient(112deg, rgb(255 255 255 / 0) 28%, rgb(255 255 255 / 0.55) 48%, rgb(205 242 244 / 0.35) 54%, rgb(255 255 255 / 0) 72%);
   /* 4.29.0 계기 「광점 하나」(ADR 049): 판에 파인 홈 · 지나온 빛 · 지금 자리의 광점 */
   --shadow-groove: inset 0 1px 1.5px 0 rgb(var(--c-overlay) / 0.16), 0 1px 0 0 rgb(255 255 255 / 0.9);
+  --shadow-groove-v: inset 1px 0 1.5px 0 rgb(var(--c-overlay) / 0.14); /* 세로 홈(할 일의 길) */
   --light-course: linear-gradient(90deg, rgb(var(--c-accent-700)) 0%, rgb(var(--c-accent-600)) 55%, rgb(var(--c-accent-500)) 100%);
   --light-point: inset 0 1px 1px 0 rgb(255 255 255 / 0.7), 0 0 0 3px rgb(var(--c-accent-100));
   --light-point-warn: inset 0 1px 1px 0 rgb(255 255 255 / 0.6), 0 0 0 3px rgb(var(--c-warn-tint));
@@ -330,7 +330,6 @@
   --dur-press-in: 100ms;     /* 4.21.0 비대칭 물리 키캡 누름 */
   --dur-press-out: 180ms;    /* 4.21.0 비대칭 물리 키캡 복귀 */
   --dur-bar-scan: 1.55s;     /* 4.21.0 3층 광학 텔레메트리 스캔 */
-  --dur-seg-sheen: 2.1s;     /* 4.21.0 활성 세그먼트 금속 광택 */
   --dur-rim-glint: 340ms;    /* 4.21.0 붕규산 유리 상단 1-Shot 반사 */
   --dur-aperture: 220ms;     /* 4.18.0 광학 조리개 개폐 */
   --dur-shutter: 180ms;      /* 4.18.0 완료 셔터 스냅 */
