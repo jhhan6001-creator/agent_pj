@@ -24,7 +24,7 @@ const BLADE_ANGLES = [0, 60, 120, 180, 240, 300] as const;
 export function OpticalAperture({
   size = 18,
   state = "idle",
-  strokeWidth = 1.5,
+  strokeWidth = 1.75,
   className = "",
   title,
   ...rest
@@ -85,7 +85,7 @@ export function OpticalAperture({
 export function OpticalPrism({
   size = 18,
   state = "idle",
-  strokeWidth = 1.6,
+  strokeWidth = 1.75,
   className = "",
   title,
   ...rest
@@ -124,7 +124,7 @@ export function OpticalPrism({
 /** 정밀 널링 자이로 다이얼 — 지식·기준 관리 · 엔진 설정 */
 export function OpticalDial({
   size = 18,
-  strokeWidth = 1.6,
+  strokeWidth = 1.75,
   className = "",
   title,
   ...rest

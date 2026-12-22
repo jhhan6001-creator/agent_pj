@@ -1,0 +1,487 @@
+/* RD-AX Platform 4.21.0 · Glass & Brushed Aluminum Refinement Layer
+ * main.tsx import 순서: index.css → light.css → tactile.css → optical-motion.css → glass-aluminum.css
+ * 원칙 (StyleSeed · Emil Kowalski · DESIGN.md ADR 041):
+ *  - 모든 그라데이션·그림자는 design-tokens.css 변수만 참조한다(design-lint L05/L06/L07 0건).
+ *  - CSS background-image는 보간 불가하므로 hover 광택은 ::before opacity 전환(GPU 60fps)으로 구현한다.
+ *  - 모든 여백·크기는 4px/8px 그리드(4/8/12/16/24/32/36/40px)와 반경 4단(16/12/8/6px)을 따른다.
+ *  - prefers-reduced-motion / forced-colors / prefers-contrast / offscreen 자동 대응.
+ */
+
+/* ════════════════════════════════════════════════════════════════════════════
+   1. 4단 차가운 슬레이트 알루미늄 섀시 & 히어로 스튜디오 복원
+   ════════════════════════════════════════════════════════════════════════════ */
+:root:not([data-theme="dark"]) body {
+  background-color: rgb(var(--c-canvas-cool));
+}
+
+:root:not([data-theme="dark"]) .app-sidebar {
+  background-image: var(--metal-sidebar);
+  border-right-color: rgb(var(--c-line-strong));
+  box-shadow: inset -1px 0 0 0 rgb(var(--c-surface) / 0.65);
+  --tactile-tex: var(--tactile-tex-aluminum);
+  --tactile-tex-opacity: 0.055;
+  --tactile-tex-blend: multiply;
+}
+
+/* ADR 042 보완: 순백 9-Slice 채움이 --light-studio 조명을 덮어 밋밋해지던 문제를 해소 */
+:root:not([data-theme="dark"]) .light-studio {
+  border-image: none;
+  background-image: var(--light-studio-rich);
+  border-color: rgb(var(--c-line-strong));
+  box-shadow: var(--shadow-studio-card);
+}
+
+:root:not([data-theme="dark"]) .panel {
+  background-image: var(--metal-surface);
+  border-color: rgb(var(--c-line-strong) / 0.85);
+  box-shadow: var(--glass-rim-highlight), var(--shadow-e1);
+}
+
+/* 카드 수가 많은 화면에서 mix-blend-mode 합성 비용 완화 */
+:where(.card, .panel)::after {
+  mix-blend-mode: normal;
+  opacity: 0.025;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   2. 「선행연구팀 AX」 아노다이징 알루미늄 · 붕규산 유리 명판 (BrandNameplate)
+   ════════════════════════════════════════════════════════════════════════════ */
+.brand-nameplate {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border-radius: var(--radius-card);
+  border: 1px solid rgb(var(--c-line-strong));
+  background-image: var(--metal-plate);
+  box-shadow: var(--shadow-nameplate);
+  overflow: hidden;
+  transition: border-color var(--dur-hover) var(--ease-out), transform var(--dur-press-out) var(--ease-out), box-shadow var(--dur-press-out) var(--ease-out);
+}
+.brand-nameplate::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background-image: var(--metal-plate-hover);
+  box-shadow: inset 0 1px 0 0 rgb(var(--c-surface) / 0.96);
+  opacity: 0;
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+.brand-nameplate > * { position: relative; z-index: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .brand-nameplate:hover { border-color: rgb(var(--c-accent-line) / 0.55); }
+  .brand-nameplate:hover::before { opacity: 1; }
+}
+.brand-nameplate:active {
+  transform: scale(0.985) translateY(1px);
+  box-shadow: var(--shadow-micro-btn-press);
+  transition-duration: var(--dur-press-in);
+}
+
+.brand-nameplate-emblem {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: var(--radius-control);
+  border: 1px solid rgb(var(--c-accent-strong) / 0.55);
+  background-image: var(--metal-btn-primary);
+  color: rgb(var(--c-fg-on-accent));
+  box-shadow: var(--shadow-keycap-primary);
+}
+.brand-nameplate-emblem-sm {
+  width: 24px;
+  height: 24px;
+}
+
+.brand-nameplate-title {
+  display: block;
+  font-size: 1.3333rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: rgb(var(--c-fg-strong));
+  white-space: nowrap;
+}
+
+.brand-nameplate-sub {
+  display: block;
+  font-size: 0.8667rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: rgb(var(--c-fg-muted));
+  white-space: nowrap;
+}
+
+.brand-groove {
+  height: 1px;
+  width: 100%;
+  margin-top: 4px;
+  background-color: rgb(var(--c-line-strong));
+  box-shadow: 0 1px 0 0 rgb(var(--c-surface) / 0.85);
+}
+
+.brand-mobile-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 12px 4px 4px;
+  border-radius: var(--radius-control);
+  border: 1px solid rgb(var(--c-line-strong));
+  background-image: var(--metal-plate);
+  box-shadow: var(--shadow-micro-btn);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   3. 물리 키캡 버튼 · 작은 버튼 · 동심원 아이콘 소켓 (Emil 비대칭 피드백)
+   ════════════════════════════════════════════════════════════════════════════ */
+:root:not([data-theme="dark"]) .btn-primary:where(:not(.no-9slice))::before,
+:root:not([data-theme="dark"]) .btn-ghost:where(:not(.no-9slice))::before {
+  display: none;
+}
+:root:not([data-theme="dark"]) .btn-primary.no-9slice::after {
+  display: none;
+}
+
+:root:not([data-theme="dark"]) .btn-primary:not(:disabled) {
+  border: 1px solid rgb(var(--c-accent-strong) / 0.85);
+  background-color: rgb(var(--c-accent-solid));
+  background-image: var(--metal-btn-primary);
+  color: rgb(var(--c-fg-on-accent));
+  box-shadow: var(--shadow-keycap-primary);
+  transition: transform var(--dur-press-out) var(--ease-out), box-shadow var(--dur-press-out) var(--ease-out), border-color var(--dur-hover) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  :root:not([data-theme="dark"]) .btn-primary:not(:disabled):hover {
+    background-image: var(--metal-btn-primary-hover);
+    box-shadow: var(--shadow-keycap-primary-hover);
+  }
+}
+:root:not([data-theme="dark"]) .btn-primary:not(:disabled):active {
+  background-image: var(--metal-btn-primary-press);
+  box-shadow: var(--shadow-keycap-primary-press);
+  transform: translateY(1px) scale(0.97);
+  transition-duration: var(--dur-press-in);
+}
+
+:root:not([data-theme="dark"]) .btn-ghost:not(:disabled) {
+  border: 1px solid rgb(var(--c-line-strong));
+  background-color: rgb(var(--c-surface));
+  background-image: var(--metal-btn-secondary);
+  color: rgb(var(--c-fg));
+  box-shadow: var(--shadow-keycap-secondary);
+  transition: transform var(--dur-press-out) var(--ease-out), box-shadow var(--dur-press-out) var(--ease-out), border-color var(--dur-hover) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  :root:not([data-theme="dark"]) .btn-ghost:not(:disabled):hover {
+    background-image: var(--metal-btn-secondary-hover);
+    border-color: rgb(var(--c-line-inspect));
+  }
+}
+:root:not([data-theme="dark"]) .btn-ghost:not(:disabled):active {
+  background-image: var(--metal-btn-secondary-press);
+  box-shadow: var(--shadow-keycap-secondary-press);
+  transform: translateY(1px) scale(0.97);
+  transition-duration: var(--dur-press-in);
+}
+
+:root:not([data-theme="dark"]) .btn-danger:not(:disabled) {
+  background-image: var(--metal-btn-secondary);
+  border-color: rgb(var(--c-danger-icon) / 0.45);
+  box-shadow: var(--shadow-micro-btn);
+  transition: transform var(--dur-press-out) var(--ease-out), box-shadow var(--dur-press-out) var(--ease-out), background-color var(--dur-hover) var(--ease-out);
+}
+:root:not([data-theme="dark"]) .btn-danger:not(:disabled):active {
+  box-shadow: var(--shadow-micro-btn-press);
+  transform: translateY(1px) scale(0.97);
+  transition-duration: var(--dur-press-in);
+}
+
+/* 작은 액션 칩(상태 data-tone 칩 보호 가드 포함) */
+:root:not([data-theme="dark"]) button.chip:not([data-tone]),
+:root:not([data-theme="dark"]) a.chip:not([data-tone]) {
+  border: 1px solid rgb(var(--c-line-strong) / 0.85);
+  background-image: var(--metal-chip);
+  box-shadow: var(--shadow-micro-btn);
+  transition: transform var(--dur-press-out) var(--ease-out), box-shadow var(--dur-press-out) var(--ease-out), border-color var(--dur-hover) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  :root:not([data-theme="dark"]) button.chip:not([data-tone]):hover,
+  :root:not([data-theme="dark"]) a.chip:not([data-tone]):hover {
+    border-color: rgb(var(--c-accent-line) / 0.55);
+  }
+}
+:root:not([data-theme="dark"]) button.chip:not([data-tone]):active,
+:root:not([data-theme="dark"]) a.chip:not([data-tone]):active {
+  background-image: var(--metal-chip-press);
+  box-shadow: var(--shadow-micro-btn-press);
+  transform: translateY(1px) scale(0.96);
+  transition-duration: var(--dur-press-in);
+}
+
+/* 정사각 아이콘 소켓 (반경 8px 통일, 32px sm / 36px md) */
+.btn-icon-metal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: var(--radius-control);
+  border: 1px solid rgb(var(--c-line-strong));
+  background-image: var(--metal-btn-secondary);
+  color: rgb(var(--c-fg-secondary));
+  box-shadow: var(--shadow-micro-btn);
+  transition: transform var(--dur-press-out) var(--ease-out), box-shadow var(--dur-press-out) var(--ease-out), border-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn-icon-metal:not(:disabled):hover {
+    border-color: rgb(var(--c-accent-line) / 0.55);
+    color: rgb(var(--c-fg-strong));
+  }
+}
+.btn-icon-metal:not(:disabled):active {
+  background-image: var(--metal-btn-secondary-press);
+  box-shadow: var(--shadow-micro-btn-press);
+  transform: translateY(1px) scale(0.94);
+  transition-duration: var(--dur-press-in);
+}
+
+/* 동심원 전송 키캡 (optical-bar 12px - 4px 패딩 = 8px) */
+.optical-push {
+  border-radius: var(--radius-control);
+}
+
+/* NavGroup 활성 알약: 브러시드 유리·알루미늄 상판 + 좌측 딥 틸 노치 */
+:root:not([data-theme="dark"]) .nav-mark {
+  background-image: var(--metal-nav-active);
+  border: 1px solid rgb(var(--c-line-strong));
+  box-shadow: var(--shadow-micro-btn);
+}
+
+/* 음각 코드 각인 태그 (EZ-SYN-01, 버전 태그) · 중립 네이비 금속 역할 배지 (관리자) */
+.code-etch {
+  background-color: rgb(var(--c-well));
+  box-shadow: var(--shadow-code-etch);
+  border: 1px solid rgb(var(--c-line-strong) / 0.55);
+}
+.badge-role-metal {
+  background-image: var(--metal-role-badge);
+  border: 1px solid rgb(var(--c-lead-line));
+  color: rgb(var(--c-lead));
+  box-shadow: inset 0 1px 0 0 rgb(var(--c-surface) / 0.65);
+}
+
+/* 3D 아이콘: 잦은 hover 시 피로한 4도 회전 축소 (emil-design-eng 빈도 규칙) */
+@media (hover: hover) and (pointer: fine) {
+  :is(button, a, label, [role="button"], [role="radio"]):not(:disabled):hover .tactile-icon {
+    transform: rotate(-1.5deg);
+  }
+}
+
+/* 세그먼트 오목 트랙 · 물리 스위치 가로 스쿼시 피드백 */
+:root:not([data-theme="dark"]) .seg-bar {
+  border-image: none;
+  background-color: rgb(var(--c-well));
+  border: 1px solid rgb(var(--c-line-strong) / 0.7);
+  box-shadow: var(--shadow-well-recessed);
+}
+:root:not([data-theme="dark"]) .seg-indicator {
+  background-image: var(--metal-btn-secondary);
+  box-shadow: var(--shadow-micro-btn);
+}
+:root:not([data-theme="dark"]) .switch {
+  background-color: rgb(var(--c-well));
+  box-shadow: var(--shadow-well-recessed);
+}
+:root:not([data-theme="dark"]) .switch[aria-checked="true"] {
+  background-image: var(--metal-btn-primary);
+  box-shadow: var(--shadow-keycap-primary-press);
+}
+:root:not([data-theme="dark"]) .switch:not(:disabled):active .switch-thumb {
+  transform: scaleX(1.14);
+}
+:root:not([data-theme="dark"]) .switch[aria-checked="true"]:not(:disabled):active .switch-thumb {
+  transform: translateX(0.95rem) scaleX(1.14);
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   4. 동작 중(Active/Running) 바 4종 — Zero-Layout-Shift 광학 텔레메트리
+   ════════════════════════════════════════════════════════════════════════════ */
+
+/* 4-1. 3층 광학 텔레메트리 쓸기 바 (.light-sweep) */
+:root:not([data-theme="dark"]) .light-sweep {
+  height: 4px;
+  border-radius: 999px;
+  background-color: rgb(var(--c-well));
+  background-image: var(--bar-track-ticks);
+  box-shadow: var(--shadow-well-recessed);
+}
+:root:not([data-theme="dark"]) .light-sweep::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background-image: var(--bar-tube-gloss);
+}
+:root:not([data-theme="dark"]) .light-sweep::after {
+  width: 44%;
+  background-image: var(--bar-telemetry-engine);
+  animation: optical-telemetry-scan var(--dur-bar-scan) linear infinite;
+}
+:root:not([data-theme="dark"]) .light-sweep[data-source="personal"]::after {
+  background-image: var(--bar-telemetry-personal);
+}
+:root:not([data-theme="dark"]) .light-sweep[data-state="wait"]::after {
+  width: 100%;
+  transform: none;
+  animation: none;
+  background-color: var(--light-sweep-wait);
+  background-image: none;
+}
+@keyframes optical-telemetry-scan {
+  from { transform: translateX(-105%); }
+  to { transform: translateX(232%); }
+}
+
+/* 4-2. 멀티-트랙 세그먼트 바 (SegmentedTrackBar): 유리 반사 + 진행 중 칸 메탈 광택 */
+:root:not([data-theme="dark"]) .seg-cell {
+  position: relative;
+  overflow: hidden;
+  border-radius: 3px;
+  box-shadow: inset 0 1px 0 0 rgb(var(--c-surface) / 0.35), inset 0 -1px 0 0 rgb(var(--c-overlay) / 0.14);
+}
+:root:not([data-theme="dark"]) .seg-cell[data-status="todo"] {
+  background-color: rgb(var(--c-well));
+  box-shadow: var(--shadow-code-etch);
+}
+:root:not([data-theme="dark"]) .seg-cell[data-status="in_progress"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: var(--bar-seg-sheen);
+  transform: translateX(-120%);
+  animation: seg-metal-sheen var(--dur-seg-sheen) var(--ease-in-out) infinite; /* design-lint-disable-line L11: 진행 중 단계 칸 전용 금속 광택 스윕 */
+}
+@keyframes seg-metal-sheen {
+  0% { transform: translateX(-120%); }
+  55%, 100% { transform: translateX(130%); }
+}
+
+/* 4-3. 유리관 용량 미터 (.meter): 25% 눈금 + 액체 금속 채움 + 선단 광점 */
+:root:not([data-theme="dark"]) .meter {
+  height: 8px;
+  background-color: rgb(var(--c-well));
+  background-image: var(--bar-meter-ticks);
+  box-shadow: var(--shadow-well-recessed);
+}
+:root:not([data-theme="dark"]) .meter > i {
+  background-image: var(--bar-meter-fill);
+  box-shadow: inset 0 1px 0 0 rgb(var(--c-surface) / 0.42);
+}
+:root:not([data-theme="dark"]) .meter > i::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  border-radius: 999px;
+  background-color: rgb(var(--c-surface) / 0.78);
+}
+:root:not([data-theme="dark"]) .meter[data-level="high"] > i {
+  background-image: var(--bar-meter-warn);
+}
+:root:not([data-theme="dark"]) .meter[data-level="over"] > i {
+  background-image: var(--bar-meter-danger);
+}
+
+/* 4-4. Leica 커맨드 바 하단 도광선: Zero-Layout-Shift (transform/opacity 전용) */
+.optical-bar::after {
+  left: 0;
+  right: auto;
+  width: 100%;
+  background: var(--light-guide-beam);
+  opacity: 0;
+  transform: scaleX(0.18);
+  transform-origin: center;
+  transition: transform var(--dur-panel-in) var(--ease-shutter), opacity var(--dur-hover) var(--ease-out);
+}
+.optical-bar:focus-within::after {
+  opacity: 0.92;
+  transform: scaleX(0.92);
+}
+.optical-bar[data-state="responding"]::after {
+  width: 44%;
+  opacity: 1;
+  background-image: var(--bar-telemetry-engine);
+  animation: optical-telemetry-scan var(--dur-wave) linear infinite; /* design-lint-disable-line L11: AI 응답 대기 중 전용 콜리메이터 스윕 */
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   5. 붕규산 유리 상단 1-Shot 굴절 반사 (본문 가독성 침해 0%)
+   ════════════════════════════════════════════════════════════════════════════ */
+.copilot-panel[data-state="open"]::before,
+.modal[data-state="open"]::before {
+  bottom: auto;
+  height: 40px;
+  background: var(--glass-rim-glint);
+  animation: optical-glint var(--dur-rim-glint) var(--ease-shutter) both;
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   6. 오프스크린 · 모션 감소 · 강제 색 모드 · 고대비 보호
+   ════════════════════════════════════════════════════════════════════════════ */
+[data-offscreen] .seg-cell::after,
+html[data-hidden] .seg-cell::after,
+[data-offscreen] .light-sweep::after,
+html[data-hidden] .light-sweep::after {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seg-cell::after,
+  .light-sweep::after,
+  .brand-nameplate,
+  .brand-nameplate::before,
+  .btn-primary,
+  .btn-ghost,
+  .btn-danger,
+  .btn-icon-metal,
+  .switch-thumb {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (forced-colors: active), (prefers-contrast: more) {
+  .brand-nameplate,
+  .brand-mobile-pill,
+  .btn-primary,
+  .btn-ghost,
+  .btn-danger,
+  .btn-icon-metal,
+  .badge-role-metal,
+  .light-sweep,
+  .meter,
+  .seg-cell {
+    background-image: none;
+    box-shadow: none;
+  }
+  .seg-cell[data-status="in_progress"]::after,
+  .light-sweep::before,
+  .meter > i::after,
+  .brand-nameplate::before {
+    display: none;
+  }
+}

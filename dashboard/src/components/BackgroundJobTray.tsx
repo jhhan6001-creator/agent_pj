@@ -8,6 +8,7 @@ import { JOB_KIND_LABEL, useBgJobs } from "../lib/bgJobs";
 import { requestProjectTab } from "../lib/copilotBus";
 import { jobsToCheck, markJobSeen, useJobsSeen } from "../lib/jobsSeen";
 import { jobAgentKey } from "../lib/tactileAssets";
+import { openCopilot } from "../lib/copilotBus";
 import { TactileIcon } from "./fx/TactileIcon";
 
 function since(iso: string): string {
@@ -46,7 +47,10 @@ export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }:
         <span className="text-xs text-fg-muted">{[toCheck ? `확인 필요 ${toCheck}건` : "", running ? `진행 중 ${running}건` : ""].filter(Boolean).join(" · ") || "진행 중인 작업 없음"}</span>
       </div>
       {shown.length === 0 ? (
-        <p className="text-sm text-fg-muted">코파일럿이나 위 버튼으로 시킨 조사 · 보고서 · PPT 작업이 여기에 모입니다.</p>
+        <div className="space-y-3">
+          <p className="text-sm text-fg-muted">코파일럿이나 위 버튼으로 시킨 조사 · 보고서 · PPT 작업이 여기에 모입니다.</p>
+          <button type="button" className="btn-ghost" onClick={openCopilot}>코파일럿에 작업 맡기기</button>
+        </div>
       ) : (
         <ul style={{ maxHeight: limit * 72, overflowY: "auto" }} className="divide-y divide-line">
           {shown.map((j) => (

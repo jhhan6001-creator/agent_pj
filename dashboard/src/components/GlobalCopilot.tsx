@@ -1053,29 +1053,29 @@ export default function GlobalCopilot({
         {SpeechCtor() && <button className="btn-ghost" onClick={dictate}>{listening ? "듣는 중 · 취소" : "받아쓰기"}</button>}
       </div>
       <div className="border-t border-line px-3 py-2.5" style={mobile ? { paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" } : undefined}>
-      {/* 4.18.0 Leica 스타일 AI 커맨드 바(하단 내측 도광선 + 광학 조리개 + 원형 물리 전송 버튼) */}
-      <div className="optical-bar flex items-end gap-1.5 p-1.5">
-        <span className="mb-2 ml-1.5 flex shrink-0 items-center" aria-hidden>
-          <OpticalAperture size={17} state="idle" className="text-accent-icon" />
+      {/* 4.21.0 Leica 스타일 AI 커맨드 바(동심원 8px 전송 키캡 + 1줄 정렬 + Zero-Shift 도광선) */}
+      <div className="optical-bar flex items-center gap-1.5 p-1">
+        <span className="ml-2 flex shrink-0 items-center" aria-hidden>
+          <OpticalAperture size={18} strokeWidth={1.75} state={sending ? "thinking" : "idle"} className="text-accent-icon" />
         </span>
         <textarea
           ref={inputRef}
           rows={1}
           data-autofocus={mobile ? undefined : ""}
-          className={`max-h-28 flex-1 resize-none bg-transparent px-1.5 py-2 text-fg-strong outline-none placeholder:text-fg-subtle ${mobile ? "min-h-[44px] text-base" : "min-h-[36px] text-sm"}`}
+          className={`max-h-28 flex-1 resize-none bg-transparent px-2 py-2 leading-[1.45] text-fg-strong outline-none placeholder:text-fg-subtle ${mobile ? "min-h-[44px] text-base" : "min-h-[36px] text-sm"}`}
           value={askText}
           onChange={(e) => setAskText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}
-          placeholder={scope ? "이 과제에 질문하기" : "묻거나 시키기"}
+          placeholder={scope ? "이 과제에 질문하기" : "무엇을 도울까요?"}
           aria-label="코파일럿에게 보낼 말"
         />
         {sending ? (
-          <button type="button" onClick={stop} className={`flex items-center justify-center rounded-full border border-line-strong text-fg ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="응답 중지">
+          <button type="button" onClick={stop} className={`btn-icon-metal ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="응답 중지">
             <Square className="h-3.5 w-3.5" />
           </button>
         ) : (
           <button type="button" disabled={uploading || !askText.trim()} onClick={() => void send()}
-            className={`optical-push flex items-center justify-center ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="보내기">
+            className={`optical-push flex shrink-0 items-center justify-center ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="보내기">
             <Send className="h-3.5 w-3.5" />
           </button>
         )}
@@ -1106,8 +1106,8 @@ export default function GlobalCopilot({
                   {teaserLine || topItem.speech || topItem.title}
                 </button>
                 <button type="button" disabled={busyKey === topItem.key} onClick={() => { const it = topItem; hideTeaser(); void execute(it); }}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-brand/25 px-2 py-1 text-meta font-semibold text-accent hover:bg-brand/40">
-                  <Zap className="h-3.5 w-3.5" />바로 실행
+                  className="btn-ghost min-h-[32px] shrink-0 px-2.5 text-meta font-semibold text-accent">
+                  <Zap className="h-3.5 w-3.5" />{topItem.cta_label || "제안 실행"}
                 </button>
                 <button type="button" onClick={hideTeaser} className="shrink-0 text-fg-subtle hover:text-fg" aria-label="말풍선 닫기">
                   <X className="h-3.5 w-3.5" />

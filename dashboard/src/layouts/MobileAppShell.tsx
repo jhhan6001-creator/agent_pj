@@ -16,14 +16,14 @@ import { backToHome, cameFrom } from "../lib/viewState";
 import type { Route, ShellProps } from "./AppShell";
 import { BottleneckMark } from "../components/Glyphs";
 import { AiHeaderChip, ProjectAiMark } from "../components/AiSignals";
-import { OpticalAperture } from "../components/fx";
+import { BrandNameplate, OpticalAperture } from "../components/fx";
 import { openCopilot, useCopilotStatus } from "../lib/copilotBus";
 import AiQuickSheet from "../components/AiQuickSheet";
 import { FieldCapture, VoiceMemo } from "../components/FieldCapture";
 import MobileAiCommandSheet, { useMobileAiTrigger, type QuickToolAction } from "../components/MobileAiCommandSheet";
 
 const PAGE_TITLE: Record<string, string> = {
-  home: "이지템 AX", projects: "과제", urgent: "긴급 · 단기업무", calendar: "일정 · 달력", research: "리서치 · 근거 DB",
+  home: "선행연구팀 AX", projects: "과제", urgent: "긴급 · 단기업무", calendar: "일정 · 달력", research: "리서치 · 근거 DB",
   improve: "지식·기준 관리", models: "내 AI 연결", more: "더보기",
 };
 
@@ -66,8 +66,8 @@ function CopilotButton({ connected }: { connected: boolean }) {
   return (
     <button type="button" data-copilot-open onClick={openCopilot} aria-haspopup="dialog" aria-expanded={s.open}
       aria-label={`AI 비서 열기${s.count ? ` · 제안 ${s.count}건` : ""}${s.answers ? ` · 새 답변 ${s.answers}건` : ""}${connected ? "" : " · 서버 재연결 중"}`}
-      className="relative inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 text-sm font-semibold text-accent-strong press">
-      <OpticalAperture size={18} state={s.sending ? "focus" : "idle"} />
+      className="btn-ghost relative inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-accent-strong">
+      <OpticalAperture size={18} strokeWidth={1.75} state={s.sending ? "focus" : "idle"} />
       <span className="whitespace-nowrap">AI 비서</span>
       {s.count > 0 && <span className="num min-w-[1.35rem] rounded-full bg-warn-tint px-1 text-center text-meta font-bold text-warn" aria-hidden>{s.count > 9 ? "9+" : s.count}</span>}
       {s.answers > 0 && <span className="led" data-tone="ok" title="새 답변" aria-hidden />}
@@ -167,18 +167,20 @@ export default function MobileAppShell({ route, go, projects, connected, health,
               <Menu className="h-5 w-5" />
             </button>
           )}
-          {route.page === "home" && (
-            <>
-              <img src="/brand/easytem-symbol-square-color.svg" alt="" aria-hidden className="h-6 w-6 shrink-0" draggable={false} />
-            </>
+          {route.page === "home" ? (
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 pr-1">
+              <img src="/brand/easytem-symbol-square-color.svg" alt="" aria-hidden className="h-5 w-5 shrink-0" draggable={false} />
+              <BrandNameplate compact />
+            </div>
+          ) : (
+            <div className="min-w-0 flex-1 pr-1">
+              <span className={`block break-keep font-bold text-fg-strong ${
+                projectId ? "line-clamp-2 text-[0.95rem] leading-[1.26]" : "truncate text-[1.06rem] leading-tight"
+              }`}>
+                {title}
+              </span>
+            </div>
           )}
-          <div className="min-w-0 flex-1 pr-1">
-            <span className={`block break-keep font-bold text-fg-strong ${
-              projectId ? "line-clamp-2 text-[0.95rem] leading-[1.26]" : "truncate text-[1.06rem] leading-tight"
-            }`}>
-              {title}
-            </span>
-          </div>
           <div className="flex shrink-0 items-center gap-1.5 pr-1">
             <AiHeaderChip open={(id) => go({ page: "project", id })} />
             <CopilotButton connected={connected} />

@@ -1,8 +1,8 @@
 {
   "bundle": "rdax-tactile-assets-v1",
   "theme": "Optical Bench (Light-Only, Cool Slate H250)",
-  "total_assets": 28,
-  "total_kb": 157.14,
+  "total_assets": 29,
+  "total_kb": 166.11,
   "assets": [
     {
       "path": "textures/tex_anodized_slate.webp",
@@ -54,7 +54,7 @@
       "category": "artwork",
       "w": 960,
       "h": 1200,
-      "kb": 18.09,
+      "kb": 16.12,
       "quality": 84
     },
     {
@@ -170,7 +170,7 @@
       "category": "agents",
       "w": 256,
       "h": 256,
-      "kb": 9.47,
+      "kb": 9.53,
       "quality": 86,
       "transparent": true
     },
@@ -179,7 +179,7 @@
       "category": "agents",
       "w": 256,
       "h": 256,
-      "kb": 5.53,
+      "kb": 5.5,
       "quality": 86,
       "transparent": true
     },
@@ -188,7 +188,7 @@
       "category": "agents",
       "w": 256,
       "h": 256,
-      "kb": 8.84,
+      "kb": 8.88,
       "quality": 86,
       "transparent": true
     },
@@ -197,7 +197,7 @@
       "category": "agents",
       "w": 256,
       "h": 256,
-      "kb": 6.69,
+      "kb": 6.74,
       "quality": 86,
       "transparent": true
     },
@@ -206,7 +206,7 @@
       "category": "agents",
       "w": 256,
       "h": 256,
-      "kb": 10.8,
+      "kb": 10.94,
       "quality": 86,
       "transparent": true
     },
@@ -215,7 +215,7 @@
       "category": "agents",
       "w": 256,
       "h": 256,
-      "kb": 7.46,
+      "kb": 7.44,
       "quality": 86,
       "transparent": true
     },
@@ -224,7 +224,7 @@
       "category": "agents",
       "w": 256,
       "h": 256,
-      "kb": 6.31,
+      "kb": 6.22,
       "quality": 86,
       "transparent": true
     },
@@ -233,7 +233,7 @@
       "category": "tracks",
       "w": 256,
       "h": 256,
-      "kb": 4.73,
+      "kb": 4.65,
       "quality": 86,
       "transparent": true
     },
@@ -242,7 +242,7 @@
       "category": "tracks",
       "w": 256,
       "h": 256,
-      "kb": 8.76,
+      "kb": 8.69,
       "quality": 86,
       "transparent": true
     },
@@ -251,7 +251,7 @@
       "category": "tracks",
       "w": 256,
       "h": 256,
-      "kb": 12.21,
+      "kb": 12.34,
       "quality": 86,
       "transparent": true
     },
@@ -260,7 +260,7 @@
       "category": "tracks",
       "w": 256,
       "h": 256,
-      "kb": 5.62,
+      "kb": 5.54,
       "quality": 86,
       "transparent": true
     },
@@ -269,9 +269,18 @@
       "category": "tracks",
       "w": 256,
       "h": 256,
-      "kb": 6.42,
+      "kb": 6.41,
       "quality": 86,
       "transparent": true
+    },
+    {
+      "path": "textures/tex_brushed_aluminum_linear.webp",
+      "category": "textures",
+      "w": 512,
+      "h": 512,
+      "kb": 10.9,
+      "quality": 78,
+      "tileable": true
     }
   ]
 }
