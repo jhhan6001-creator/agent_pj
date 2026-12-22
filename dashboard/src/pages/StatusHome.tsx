@@ -46,6 +46,7 @@ import { SpotlightCard } from "../components/fx/SpotlightCard";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import NewProjectKickoffModal from "../components/NewProjectKickoffModal";
 import { requestProjectTab } from "../lib/copilotBus";
+import { useDeskLayout } from "../lib/deskLayout";
 
 // 4.14.0 KPI 칸(계획안 10.2): 라벨 → 숫자(t6-kpi Pretendard, 늘 fg-strong) + 단위. 경고는 숫자 색이 아니라
 //   라벨 줄 아래 칩(「게이트 승인 2」 danger · 「최장 D+5」 warn)과 경계 색으로만 알린다
@@ -193,6 +194,10 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   const staleMin = updatedAt && nowMs - updatedAt.getTime() > 90000 ? Math.max(2, Math.round((nowMs - updatedAt.getTime()) / 60000)) : 0;
   const stamp = updatedAt?.toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
   const segOf = (pid: string) => segments.find((s) => s.project_id === pid);
+  // 4.19.0: 진행 중 과제가 없는 새 사용자에게만 시작 안내를 위에 펼친다. 목록을 다 불러오기 전에는 판단하지 않는다
+  const [layout] = useDeskLayout();
+  const next = layout === "next";
+  const newcomer = !!updatedAt && active.length === 0;
   const todayActs = (pulse?.members ?? []).reduce((n, m) => n + (m.today_count || 0), 0);
   const runningN = telemetry?.running.length ?? projects.filter((p) => p.busy).length;
 
@@ -224,7 +229,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
     return (
       <div className="min-h-app space-y-4 px-3.5 pb-4 pt-3">
         {homeTabs}
-        <MorningDesk tick={tick} mobile onOpen={onOpen} onUrgent={() => onMobileView?.("urgent")} toast={toast} />
+        <MorningDesk tick={tick} mobile onOpen={onOpen} onUrgent={() => onMobileView?.("urgent")} onProjects={() => onMobileView?.("projects")} toast={toast} />
         {modals}
       </div>
     );
@@ -246,7 +251,19 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
 
   return (
     <div className="min-h-app">
-      <PageHeader padded title="현황 홈"
+      {/* 4.19.0 새 배치: 제목 · 보기 전환 · 갱신 시각을 한 줄에. 첫 업무가 1366×768 첫 화면에 들어온다 */}
+      {next ? (
+        <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-7 pb-4 pt-5">
+          <h1 className="page-t">현황 홈</h1>
+          {homeTabs}
+          <span className="text-t5 text-fg-muted" title="30초마다, 실시간 알림이 오면 바로 갱신"><time className="num">{stamp?.slice(0, 5) ?? "확인 중"}</time> 갱신</span>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {can("report_bottlenecks") && <button className="btn-ghost" onClick={() => setBnModal(true)}><AlertTriangle className="h-4 w-4" />병목·지연 보고</button>}
+            {can("run_commands") && <button className="btn-ghost" onClick={() => setNewIdea(true)}><Plus className="h-4 w-4" />새 아이디어방</button>}
+            {can("run_commands") && <button className="btn-ghost" onClick={() => setKickoff(true)}><Plus className="h-4 w-4" />새 과제</button>}
+          </div>
+        </header>
+      ) : <PageHeader padded title="현황 홈"
         desc={<>과제 · 승인 · 병목 · AI 작업을 한눈에 봅니다.
           <span className="ml-2 text-t5 text-fg-subtle" title="30초마다, 실시간 알림이 오면 바로 갱신"><time className="num">{stamp ?? "확인 중"}</time> 갱신</span></>}
         right={<>
@@ -259,12 +276,12 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
           {can("run_commands") && (
             <button className="btn-primary" onClick={() => setKickoff(true)}><Plus className="h-4 w-4" />새 과제</button>
           )}
-        </>} />
+        </>} />}
 
       <div className="page-wrap pt-1">
-      <OnboardingCard onNewIdea={can("run_commands") ? () => setNewIdea(true) : undefined} />
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {homeTabs}
+      {(!next || newcomer) && <OnboardingCard onNewIdea={can("run_commands") ? () => setNewIdea(true) : undefined} />}
+      {(!next || homeTab === "team") && <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {!next && homeTabs}
         {homeTab === "team" && (
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-t5 text-fg-muted" role="status">
             <span>선행연구팀 · 정식 과제 <span className="num">{active.length}</span> · 아이디어방 <span className="num">{ideas.length}</span></span>
@@ -272,11 +289,12 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
               : <span><time className="num">{stamp ?? "확인 중"}</time> 갱신</span>}
           </p>
         )}
-      </div>
+      </div>}
 
-      {homeTab === "desk" ? (
+      {homeTab === "desk" ? (<>
         <MorningDesk tick={tick} onOpen={onOpen} onUrgent={() => onMobileView?.("urgent")} toast={toast} />
-      ) : (<>
+        {next && !newcomer && <OnboardingCard collapsed onNewIdea={can("run_commands") ? () => setNewIdea(true) : undefined} />}
+      </>) : (<>
 
       {/* 1.16.0 첫 벤토 줄: 팀 전체 「지금 확인할 항목」 + 나에게 온 「오늘 할 일」(Engine 2.5) */}
       <div className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">

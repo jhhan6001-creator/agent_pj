@@ -1,0 +1,173 @@
+// Platform 4.19.0 · 새 첫 화면 배치 「지금 할 일」 (계획안 4.1)
+//  · 할 일을 명령 입력보다 먼저, 한 번씩만 보여 준다. 첫 행에만 채운 단추 하나를 둔다
+//  · 읽는 중에 새 소식이 와도 행을 옮기지 않는다. 「변경 n건 반영」을 눌러야 순서가 바뀐다
+//  · 본문 안쪽이 960px 이상일 때만 두 열(65:35). AI 작업함은 확인할 결과 · 실패가 있으면 오른쪽 맨 위
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowRight, Check, ChevronDown, Loader2 } from "lucide-react";
+import type { BriefItem, DeskAction, DeskFocusCard, MorningDesk as Desk } from "../api/client";
+import { useAuth } from "../context/AuthContext";
+import { useBgJobs } from "../lib/bgJobs";
+import { DESK_ICON, DESK_KIND, handoffTarget, overdueLabel } from "../lib/deskKinds";
+import { deskRows, rowChanges, type DeskRow } from "../lib/deskRows";
+import { jobsToCheck, useJobsSeen } from "../lib/jobsSeen";
+import { revealElement } from "../lib/motion";
+import CollabCard from "./CollabCard";
+import { OpticalAperture } from "./fx";
+
+type Tone = "info" | "ok" | "err";
+
+const OPEN_LABEL: Record<string, string> = { gate: "판단할 자료 열기", urgent: "긴급업무 열기", collab_ask: "요청 확인하기", collab: "협업 내용 보기" };
+const BRIEF_LABEL: Record<string, string> = { risk: "과제 계획 보기", revision: "바뀐 문서 보기", upcoming: "일정 확인하기" };
+
+export default function DeskNow({ desk, err, mobile, me, armed, busy, running, onRun, onDisarm, onPlan, onBrief, reload, toast, onProjects, command, drafts, gps, tray }: {
+  desk: Desk; err: string; mobile: boolean; me: string; armed: string; busy: string; running: number;
+  onRun: (c: DeskFocusCard, a: DeskAction) => void; onDisarm: () => void; onPlan: (pid: string) => void;
+  onBrief: (b: BriefItem, outcome: "executed" | "dismissed") => void; reload: () => void;
+  toast: (t: string, tone?: Tone) => void; onProjects?: () => void;
+  command: ReactNode; drafts: ReactNode; gps: ReactNode; tray: ReactNode;
+}) {
+  const { can } = useAuth();
+  const canApprove = can("approve_gates");
+  const latest = useMemo(() => deskRows(desk, canApprove), [desk, canApprove]);
+  const [held, setHeld] = useState(latest);
+  const mine = useRef(false); // 내가 누른 처리 뒤의 갱신은 바로 반영한다
+  const changes = rowChanges(held.rows.map((r) => r.id), latest.rows.map((r) => r.id));
+  useEffect(() => {
+    if (!changes || mine.current || document.hidden || !held.rows.length) { mine.current = false; setHeld(latest); }
+  }, [latest]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 같은 목록이면 내용(기한 · 상태)은 제자리에서 새 값으로 그린다
+  const { rows, total } = changes ? held : latest;
+
+  // 작업함 자리는 화면에 들어온 시점에 정한다(보는 중에 과제 카드가 밀리지 않게)
+  const jobs = useBgJobs();
+  const toCheck = jobsToCheck(jobs, useJobsSeen());
+  const [trayFirst, setTrayFirst] = useState(toCheck > 0);
+  const settled = useRef(false);
+  useEffect(() => { if (!settled.current && jobs.length) { settled.current = true; setTrayFirst(toCheck > 0); } }, [jobs, toCheck]);
+
+  const refresh = () => { setHeld(latest); setTrayFirst(toCheck > 0); };
+  const gpsRef = useRef<HTMLDivElement>(null);
+  const Title = mobile ? "h1" : "h2"; // PC 는 화면 제목(현황 홈)이 h1
+
+  const now = (
+    <section className={`panel light-studio ${mobile ? "p-4" : "px-5 py-4"}`} data-desk="now" aria-labelledby="desk-now-h">
+      <div className="flex min-h-[36px] flex-wrap items-center gap-x-3 gap-y-1">
+        <Title id="desk-now-h" className="text-t2 text-fg-strong">{rows.length ? <>지금 할 일 <span className="num">{total}</span>건</> : "지금 할 일"}</Title>
+        {total > rows.length && <span className="text-t5 text-fg-muted">먼저 볼 {rows.length}건</span>}
+        {changes > 0 && (
+          <button type="button" className="btn-ghost ml-auto" onClick={refresh}>변경 <span className="num">{changes}</span>건 반영</button>
+        )}
+        {err && <span className="chip ml-auto" data-tone="warn" role="status">새로 불러오지 못했습니다 · 이전 내용</span>}
+      </div>
+      {rows.length === 0 ? (
+        <div className="py-4" data-desk="now-empty">
+          <p className="text-t3 text-fg-strong">지금 맡은 일이 없습니다</p>
+          <p className="mt-1 text-sm text-fg-muted">담당 단계나 협조 요청이 생기면 여기에 먼저 보입니다.</p>
+          {(onProjects || gps) && (
+            <button type="button" className="btn-primary mt-3"
+              onClick={() => (onProjects ? onProjects() : revealElement(gpsRef.current, "start"))}>참여 과제 보기</button>
+          )}
+        </div>
+      ) : (
+        <ol className="divide-y divide-line">
+          {rows.map((r, i) => r.type === "collab" ? (
+            <CollabCard key={r.id} c={r.c} me={me} showProject row quiet={i > 0} onOpenProject={() => onPlan(r.c.project_id)}
+              onChanged={() => { mine.current = true; reload(); }} toast={toast} />
+          ) : (
+            <Row key={r.id} r={r} lead={i === 0} armed={armed === r.id} busy={busy === r.id} onDisarm={onDisarm} onPlan={onPlan}
+              onRun={(a) => { if (r.type !== "focus") return; mine.current = a.kind === "handoff"; onRun(r.f, a); }}
+              onBrief={(o) => { if (r.type !== "brief") return; mine.current = o === "dismissed"; onBrief(r.b, o); }} />
+          ))}
+        </ol>
+      )}
+      {command}
+      {drafts && <div className="mt-3">{drafts}</div>}
+    </section>
+  );
+  const gpsBox = gps && <div ref={gpsRef}>{gps}</div>;
+  const side = trayFirst ? <>{tray}{gpsBox}</> : <>{gpsBox}{tray}</>;
+
+  return (
+    <section aria-label="내 업무 데스크" className="desk-next" data-running={running || undefined}>
+      <div className="desk-next-cols" data-single={!gps && !tray ? "" : undefined}>
+        <div className="min-w-0">{now}</div>
+        {(gps || tray) && <div className="min-w-0 space-y-6 max-md:space-y-4">{side}</div>}
+      </div>
+    </section>
+  );
+}
+
+function Row({ r, lead, armed, busy, onRun, onBrief, onPlan, onDisarm }: {
+  r: Exclude<DeskRow, { type: "collab" }>; lead: boolean; armed: boolean; busy: boolean;
+  onRun: (a: DeskAction) => void; onBrief: (o: "executed" | "dismissed") => void; onPlan: (pid: string) => void; onDisarm: () => void;
+}) {
+  const [more, setMore] = useState(false);
+  const f = r.type === "focus" ? r.f : null;
+  const b = r.type === "brief" ? r.b : null;
+  const k = f ? DESK_KIND[f.kind] ?? DESK_KIND.stage : b && DESK_KIND[b.kind] ? DESK_KIND[b.kind] : { label: b?.kind === "revision" ? "문서 정정" : b?.kind === "risk" ? "일정 확인" : "예정", tone: "neutral" as const };
+  const pid = f?.project_id || b?.project_id || "";
+  const why = f ? f.why : b?.reason;
+  const due = f && f.d_label !== k.label ? f.d_label || (f.kind === "gate" ? "" : "기한 미정") : "";
+  const common = !!f && !pid && f.kind !== "urgent"; // 과제에 속하지 않은 공통 일정
+  const openAct = f?.actions.find((a) => a.kind === "open");
+  const rest = (f?.actions ?? []).filter((a) => a.kind !== "open" && a.kind !== "handoff");
+  const handoff = f?.actions.find((a) => a.kind === "handoff");
+  const label = common ? "일정 보기" : f ? OPEN_LABEL[f.kind] ?? openAct?.label ?? "과제 계획 보기" : BRIEF_LABEL[b!.kind] ?? "열기";
+  const go = () => {
+    if (b) onBrief("executed");
+    else if (common) location.hash = "calendar";
+    else if (openAct || !pid) onRun(openAct ?? { kind: "open", label, prompt: "" });
+    else onPlan(pid);
+  };
+  const extra = rest.length > 0 || !!handoff || !!b;
+  const expanded = lead || more;
+  return (
+    <li data-hl={r.id} className={lead ? "py-4" : "py-2.5"}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="min-w-0 flex-1 basis-56">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="chip shrink-0" data-tone={k.tone}>{k.label}</span>
+            <span className="min-w-0 truncate text-fg-muted">{f?.project_name || b?.project_name || "공통"}</span>
+            {due && <span className={`num shrink-0 ${overdueLabel(due) ? "font-semibold text-danger" : "text-fg-secondary"}`}>{due}</span>}
+          </div>
+          <p className={`mt-1 line-clamp-2 break-keep text-fg-strong ${lead ? "text-t3" : "text-t4 font-semibold"}`}>{f?.title ?? b?.title}</p>
+          {why && <p className={`mt-0.5 break-keep text-t4-sub text-fg-muted ${lead ? "line-clamp-2" : "line-clamp-1"}`}>{why}</p>}
+        </div>
+        {!lead && (
+          <div className="flex shrink-0 items-center gap-1">
+            <button type="button" className="btn-ghost" onClick={go} aria-label={`${label}: ${f?.title ?? b?.title}`}>{label}</button>
+            {extra && (
+              <button type="button" className="press inline-flex h-9 w-9 items-center justify-center rounded-lg text-fg-muted hover:bg-surface-hover pointer-coarse-44" aria-expanded={more}
+                aria-label={`다른 작업: ${f?.title ?? b?.title}`} onClick={() => setMore((v) => !v)}>
+                <ChevronDown className={`h-4 w-4 transition-transform duration-hover ${more ? "rotate-180" : ""}`} aria-hidden />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {expanded && f?.handoff && (
+        <p className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-md bg-accent-soft px-2.5 py-1 text-xs text-accent" data-handoff>
+          <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          <span className="truncate">{f.kind === "gate" ? "승인 시" : "완료 시"} → {handoffTarget(f.handoff.text)}</span>
+        </p>
+      )}
+      {expanded && (lead || extra) && (
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          {lead && <button type="button" className="btn-primary" onClick={go}>{label}</button>}
+          {rest.map((a) => {
+            const Icon = DESK_ICON[a.kind] ?? OpticalAperture;
+            return <button key={a.kind + a.label} type="button" className="btn-ghost" onClick={() => onRun(a)} title="코파일럿에 맡기기"><Icon className="h-4 w-4" aria-hidden />{a.label}</button>;
+          })}
+          {b && <button type="button" className="btn-ghost" aria-label={`${b.title} 오늘 숨기기`} onClick={() => onBrief("dismissed")}>오늘 숨김</button>}
+          {handoff && (
+            <button type="button" disabled={busy} onClick={() => onRun(handoff)} onBlur={() => { if (armed) onDisarm(); }} data-armed={armed || undefined}
+              className={`btn-ghost ${armed ? "border-accent-line text-accent-strong" : ""}`}>
+              {busy ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden /> : <Check className="h-4 w-4" aria-hidden />}
+              {armed ? "한 번 더 누르면 전환합니다" : handoff.label}
+            </button>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}

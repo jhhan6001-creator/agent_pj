@@ -96,6 +96,41 @@ const checks = {
     ok("다른 확인창이 열려 있으면 가로채지 않는다", (await page.locator(PANEL).count()) === 0);
     await ctx.close();
   },
+  async "desk"(ok) {
+    const { ctx, page } = await open({ width: 1366, height: 768 }, { scenario: "member" });
+    const now = page.locator('[data-desk="now"]');
+    const box = await now.locator(".btn-primary").first().boundingBox();
+    ok("첫 업무와 행동이 1366×768 첫 화면에 보인다", !!box && box.y + box.height < 768, JSON.stringify(box));
+    ok("채운 단추는 첫 행 하나", (await now.locator(".btn-primary").count()) === 1);
+    ok("같은 협조 요청은 한 번만", (await now.getByText("드라이버 보호 회로 조건 확인").count()) === 1);
+    const titles = () => now.locator("ol > li").evaluateAll((n) => n.map((x) => x.dataset.hl).join(","));
+    const before = await titles();
+    const desk = await page.evaluate(() => fetch("/api/me/morning-desk").then((r) => r.json()));
+    desk.focus.reverse(); desk.focus.pop();
+    await ctx.route("**/api/me/morning-desk", (r) => r.fulfill({ json: desk }));
+    await page.clock.runFor(61000);
+    await page.waitForTimeout(400);
+    ok("새 소식이 와도 읽던 행이 그대로", (await titles()) === before);
+    const btn = now.getByRole("button", { name: /변경\s*\d+\s*건 반영/ });
+    ok("변경 건수 단추를 보인다", (await btn.count()) === 1);
+    await btn.click();
+    ok("누르면 새 순서를 반영한다", (await titles()) !== before && (await btn.count()) === 0);
+    await page.keyboard.press("Control+k");
+    ok("대화가 열리면 홈 입력은 이동 단추로 바뀐다", (await now.getByRole("button", { name: "열린 대화로 이동" }).count()) === 1);
+    await page.evaluate(() => localStorage.setItem("rdax.deskLayout", "classic"));
+    await page.reload();
+    ok("기존 배치로 되돌릴 수 있다", await page.locator('[data-desk="hero"]').waitFor({ timeout: 8000 }).then(() => true, () => false));
+    await ctx.close();
+    const lead = await open(PC);
+    ok("승인 권한이 있으면 판단 대기가 첫 행", /승인 대기/.test(await lead.page.locator('[data-desk="now"] ol > li').first().innerText()));
+    await lead.ctx.close();
+    const denied = await open(PC, { scenario: "denied" });
+    await denied.ctx.route("**/api/me/morning-desk", (r) => r.fulfill({ status: 500, json: { detail: "서버 오류" } }));
+    await denied.page.reload();
+    await denied.page.getByRole("button", { name: "다시 불러오기" }).waitFor({ timeout: 8000 }).catch(() => {});
+    ok("조회 실패에 0건 문구를 쓰지 않는다", (await denied.page.getByText("지금 맡은 일이 없습니다").count()) === 0 && (await denied.page.getByRole("button", { name: "다시 불러오기" }).count()) === 1);
+    await denied.ctx.close();
+  },
   async "overflow"(ok) {
     for (const w of [320, 390, 767, 768, 1024, 1279, 1280, 1440]) {
       const { ctx, page } = await open({ width: w, height: 800 });

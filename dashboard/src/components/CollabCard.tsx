@@ -29,10 +29,12 @@ const FORM_META: Record<Exclude<Form, "">, { title: string; date: boolean; place
   comment: { title: "의견 남기기", date: false, placeholder: "진행 상황 · 질문 · 참고 사항", submit: "의견 남기기", needNote: true },
 };
 
-export default function CollabCard({ c, me, isLead = false, isPm = false, showProject = false, row = false, onChanged, onOpenProject, toast }: {
+export default function CollabCard({ c, me, isLead = false, isPm = false, showProject = false, row = false, quiet = false, onChanged, onOpenProject, toast }: {
   c: CollabRequest;
   /** 4.14.0: 패널 안 행(테두리 상자 없음, 데스크 10.1) */
   row?: boolean;
+  /** 4.19.0: 「지금 할 일」의 첫 행이 아니면 채운 단추를 쓰지 않는다 */
+  quiet?: boolean;
   /** 내 이메일 (소문자) */
   me: string;
   isLead?: boolean;
@@ -46,6 +48,7 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
   const [date, setDate] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const main = quiet ? "btn-ghost" : "btn-primary";
   const my = (me || "").toLowerCase();
   const isAssignee = c.assignee_email.toLowerCase() === my;
   const isRequesterSide = c.requester_email.toLowerCase() === my || isLead || isPm;
@@ -135,7 +138,7 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
         <div className="flex flex-wrap gap-1.5 pt-0.5">
           {isAssignee && (c.status === "pending" || c.status === "discussing") && (
             <>
-              <button type="button" className="btn-primary py-1 text-xs" disabled={busy}
+              <button type="button" className={`${main} py-1 text-xs`} disabled={busy}
                 onClick={() => respond("accept", { note: "수락합니다." }, "수락했습니다. 내 일정과 할 일에 올렸습니다.")}>
                 <Check className="h-3.5 w-3.5" />수락 (일정 · 할 일 등록)</button>
               <button type="button" className="btn-ghost py-1 text-xs" onClick={() => { setForm("propose"); setDate(c.due_date || ""); }}>기한 · 방식 조율</button>
@@ -144,7 +147,7 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
           )}
           {isAssignee && c.status === "accepted" && (
             <>
-              <button type="button" className="btn-primary py-1 text-xs" disabled={busy}
+              <button type="button" className={`${main} py-1 text-xs`} disabled={busy}
                 onClick={() => respond("done", { note: "완료했습니다." }, "완료로 표시했습니다. 요청자에게 알렸습니다.")}>
                 <Check className="h-3.5 w-3.5" />완료</button>
               <button type="button" className="btn-ghost py-1 text-xs" onClick={() => { setForm("propose"); setDate(c.due_date || ""); }}>기한 다시 조율</button>
@@ -152,7 +155,7 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
           )}
           {isRequesterSide && !isAssignee && c.status === "discussing" && (
             <>
-              <button type="button" className="btn-primary py-1 text-xs" disabled={busy}
+              <button type="button" className={`${main} py-1 text-xs`} disabled={busy}
                 onClick={() => respond("agree", { note: "조율안에 동의합니다." }, "조율안에 동의했습니다. 받는 사람 일정에 올렸습니다.")}>
                 <Check className="h-3.5 w-3.5" />조율안 동의{lastProposal ? ` (${lastProposal.proposed_due_date})` : ""}</button>
               <button type="button" className="btn-ghost py-1 text-xs" onClick={() => { setForm("counter"); setDate(c.due_date || ""); }}>다시 제안</button>

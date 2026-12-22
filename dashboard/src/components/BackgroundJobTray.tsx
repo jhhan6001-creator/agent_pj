@@ -6,6 +6,7 @@ import { CheckCircle2, ChevronRight, Loader2, XCircle } from "lucide-react";
 import type { BackgroundJob } from "../api/client";
 import { JOB_KIND_LABEL, useBgJobs } from "../lib/bgJobs";
 import { requestProjectTab } from "../lib/copilotBus";
+import { jobsToCheck, markJobSeen, useJobsSeen } from "../lib/jobsSeen";
 import { jobAgentKey } from "../lib/tactileAssets";
 import { TactileIcon } from "./fx/TactileIcon";
 
@@ -25,7 +26,9 @@ export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }:
   const jobs = useBgJobs();
   const shown = jobs;
   const running = jobs.filter((j) => j.status === "running").length;
+  const toCheck = jobsToCheck(jobs, useJobsSeen());
   const open = (j: BackgroundJob) => {
+    if (j.status !== "running") markJobSeen(j.job_id);
     if (!j.project_id) return;
     if (j.result_url?.startsWith("/static/workspace/")) {
       window.open(j.result_url, "_blank", "noopener,noreferrer");
@@ -40,7 +43,7 @@ export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }:
     <div className={`panel ${mobile ? "p-4" : "p-5"}`} data-desk="jobs" aria-live="polite">
       <div className="mb-2.5 flex items-baseline justify-between gap-2">
         <h2 className="text-t3 text-fg-strong">내 백그라운드 AI 작업함</h2>
-        <span className="text-xs text-fg-muted">{running ? `진행 중 ${running}건` : "진행 중인 작업 없음"}</span>
+        <span className="text-xs text-fg-muted">{[toCheck ? `확인 필요 ${toCheck}건` : "", running ? `진행 중 ${running}건` : ""].filter(Boolean).join(" · ") || "진행 중인 작업 없음"}</span>
       </div>
       {shown.length === 0 ? (
         <p className="text-sm text-fg-muted">코파일럿이나 위 버튼으로 시킨 조사 · 보고서 · PPT 작업이 여기에 모입니다.</p>

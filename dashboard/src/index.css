@@ -596,6 +596,12 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
 html[data-copilot-dock] #root { padding-right: 420px; } /* 4.19.0: 고정할 폭이 되는지는 useDockFit 한 곳에서 판정한다 */
 .copilot-caret::after { content: "▍"; margin-left: 1px; color: rgb(var(--c-accent-icon)); animation: none; } /* 4.13.0 M-14: 흘러나오는 동안만, 깜빡임 없음 */
 
+/* 4.19.0 새 첫 화면: 본문 안쪽이 실제로 960px 이상일 때만 두 열(코파일럿 고정 · 글자 확대에도 같은 기준) */
+.desk-next { container-type: inline-size; }
+.desk-next-cols { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 960px) { .desk-next-cols:not([data-single]) { grid-template-columns: minmax(0, 65fr) minmax(0, 35fr); align-items: start; } }
+@media (max-width: 767px) { .desk-next-cols { gap: 1rem; } }
+
 /* 4.14.0 페이지 탭(9.4): 밑줄형, 밑줄은 움직이지 않는다 */
 .page-tabs { display: flex; align-items: flex-end; gap: 0.75rem; border-bottom: 1px solid rgb(var(--c-line)); }
 .page-tabs-row { display: flex; gap: 1.4667rem; overflow-x: auto; scrollbar-width: none; min-width: 0; }

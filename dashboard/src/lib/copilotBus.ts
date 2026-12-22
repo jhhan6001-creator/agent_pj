@@ -70,15 +70,16 @@ export function flashHighlight(id: string, waitMs = 3500): void {
 export const COPILOT_ASK_EVENT = "rdax:copilot-ask";
 export interface CopilotAskDetail { prompt: string; send: boolean }
 
-export function askCopilot(prompt: string): void {
+/** 코파일럿이 받았으면 true. 아직 준비되지 않았으면(늦게 불러오는 중) false 이므로 부른 쪽은 적은 글을 지우지 않는다 */
+export function askCopilot(prompt: string): boolean {
   const p = (prompt || "").trim() ? prompt : "";
-  if (!p || typeof window === "undefined") return;
+  if (!p || typeof window === "undefined") return false;
   const send = !/:\s*$/.test(p);
-  window.dispatchEvent(new CustomEvent<CopilotAskDetail>(COPILOT_ASK_EVENT, { detail: { prompt: p, send } }));
+  return !window.dispatchEvent(new CustomEvent<CopilotAskDetail>(COPILOT_ASK_EVENT, { detail: { prompt: p, send }, cancelable: true }));
 }
 
 export function onCopilotAsk(fn: (d: CopilotAskDetail) => void): () => void {
-  const h = (e: Event) => fn((e as CustomEvent<CopilotAskDetail>).detail);
+  const h = (e: Event) => { e.preventDefault(); fn((e as CustomEvent<CopilotAskDetail>).detail); };
   window.addEventListener(COPILOT_ASK_EVENT, h);
   return () => window.removeEventListener(COPILOT_ASK_EVENT, h);
 }
