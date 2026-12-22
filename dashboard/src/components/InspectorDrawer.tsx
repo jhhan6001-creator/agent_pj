@@ -42,6 +42,38 @@ function Row({ children, onClick, title }: { children: ReactNode; onClick?: () =
     : <div className={cls} title={title}>{children}</div>;
 }
 
+/** 4.20.0: 해결한 병목은 활성 목록에서 빠지고 여기에서만 본다. 펼칠 때 불러온다 */
+function ResolvedBottlenecks({ open: openCount, onOpen }: { open: number; onOpen: (projectId: string) => void }) {
+  const [show, setShow] = useState(false);
+  const [items, setItems] = useState<Bottleneck[] | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => { // 하나를 해소하면(openCount 변화) 이력도 다시 읽는다
+    if (!show) return;
+    let live = true;
+    setErr("");
+    api.bottlenecks("", "resolved").then((r) => { if (live) setItems([...r.items].sort((a, b) => b.resolved_at.localeCompare(a.resolved_at))); })
+      .catch((e) => { if (live) setErr(e.message); });
+    return () => { live = false; };
+  }, [show, openCount]);
+  return (
+    <section className="border-t border-line px-4 py-3 text-sm" data-bn-history>
+      <button type="button" className="btn-ghost" aria-expanded={show} onClick={() => setShow(!show)}>{show ? "해결 이력 닫기" : "해결 이력 보기"}</button>
+      {show && (err ? <p role="alert" className="mt-2 text-danger">{err}</p> : !items ? <p role="status" className="mt-2 text-fg-muted">불러오는 중입니다.</p>
+        : !items.length ? <p className="mt-2 text-fg-muted">해결한 병목이 아직 없습니다.</p> : (
+          <ul className="mt-2 divide-y divide-line">
+            {items.map((b) => (
+              <li key={b.id} className="py-2.5">
+                <p className="break-words font-medium text-fg-strong">{b.title}</p>
+                <p className="text-fg-muted"><button type="button" className="hover:underline" onClick={() => onOpen(b.project_id)}>{b.project_name || "공통"}</button>{` · ${fmtAgo(b.resolved_at)} 해결`}{` · ${b.days_open}일 걸림`}</p>
+                {b.resolution_note && <p className="break-words text-fg-secondary">{b.resolution_note}</p>}
+              </li>
+            ))}
+          </ul>
+        ))}
+    </section>
+  );
+}
+
 export default function InspectorDrawer({ inspect, onClose, projects, segments, pending, telemetry, progress, onOpen,
   onPromote, toast, reload, bottlenecks }: {
   inspect: InspectKey | null; onClose: () => void; projects: Project[]; segments: ProjectSegments[]; bottlenecks?: BnList | null;
@@ -164,6 +196,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
         {bottlenecks?.can_report && (
           <div className="px-4 py-3"><button className="btn-ghost text-xs" onClick={() => setBnModal({})}>+ 병목·지연 보고</button></div>
         )}
+        <ResolvedBottlenecks open={items.length} onOpen={onOpen} />
       </>
     );
   } else if (inspect === "agent_runs") {

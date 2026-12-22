@@ -14,6 +14,7 @@ import { Card, Empty } from "./ui";
 import { OwnerSelect, useTeamPeople } from "./People";
 import { useAuth } from "../context/AuthContext";
 import AiPulseBanner from "./AiPulseBanner";
+import PlanDiffList from "./PlanDiffList";
 import CollabCard from "./CollabCard";
 
 const STATUS_TONE: Record<PlanStageStatus, string> = {
@@ -232,6 +233,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
   const [colDue, setColDue] = useState("");
   const [colNote, setColNote] = useState("");
   const [head, setHead] = useState({ final_deliverable: "", definition_of_done: "", deliverable_kind: "intangible" as "tangible" | "intangible" });
+  const [onlyDiff, setOnlyDiff] = useState(false); // 4.20.0 확정 판본과 비교
   const [rev, setRev] = useState<{ version: number; stages: PlanStageInput[] } | null>(null);
   useEffect(() => {
     if (plan) setHead({ final_deliverable: plan.final_deliverable, definition_of_done: plan.definition_of_done, deliverable_kind: plan.deliverable_kind });
@@ -308,6 +310,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
 
   const agreed = plan.agreed;
   const locked = plan.status === "locked";
+  const diffBase = plan.revisions.find((r) => !locked || r.version < plan.version); // 확정 상태면 지금 판본의 앞 판본과 비교
   const current = plan.stages.find((s) => s.is_current);
   const openCount = plan.open_comments;
 
@@ -455,7 +458,10 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
         <button className="btn-ghost py-1 text-xs" disabled={busy} onClick={() => { if (!plan.stages.length || window.confirm("지금 단계를 AI 초안으로 바꿀까요?")) draft(); }}>
           <OpticalPrism size={16} />{plan.stages.length ? "AI 초안 다시 만들기" : "AI 초안 만들기"}</button>) : undefined}>
         <div className="px-5 py-4">
-          {plan.stages.length ? <ol className="space-y-3">{plan.stages.map(stageCard)}</ol>
+          {diffBase && (
+            <button type="button" className="chip mb-3" aria-pressed={onlyDiff} data-tone={onlyDiff ? "accent" : undefined} onClick={() => setOnlyDiff(!onlyDiff)}>달라진 단계만 (v{diffBase.version} 대비)</button>
+          )}
+          {onlyDiff && diffBase ? <PlanDiffList projectId={projectId} version={diffBase.version} stages={plan.stages} people={people} /> : plan.stages.length ? <ol className="space-y-3">{plan.stages.map(stageCard)}</ol>
             : <Empty>아직 단계가 없습니다. 「AI 초안 만들기」나 「단계 추가」로 시작하세요.</Empty>}
           {canEdit && (editing === "new" ? (
             <div className="mt-3 rounded-xl border border-line px-4 py-3">

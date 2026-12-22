@@ -725,7 +725,8 @@ class PlanStore:
         plan = self.get(project_id)
         snap = {k: plan[k] for k in ("plan_id", "project_id", "version", "deliverable_kind", "final_deliverable",  # type: ignore[index]
                                      "definition_of_done", "summary")}
-        snap["stages"] = [{k: s[k] for k in ("seq", "title", "goal", "stage_deliverable", "handoff_criteria",
+        # 4.20.0: stage_id 가 있어야 다음 개정 때 이름을 고친 단계도 같은 단계로 비교한다 (이전 스냅숏에는 없다)
+        snap["stages"] = [{k: s[k] for k in ("stage_id", "seq", "title", "goal", "stage_deliverable", "handoff_criteria",
                                              "owner_discipline", "owner_email", "due_date")} for s in plan["stages"]]  # type: ignore[index]
         self._tx([("INSERT OR REPLACE INTO project_plan_revisions(plan_id, version, snapshot_json, locked_by, locked_at) "
                    "VALUES (?,?,?,?,?)", (h["plan_id"], plan["version"], json.dumps(snap, ensure_ascii=False),  # type: ignore[index]
