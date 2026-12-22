@@ -1,0 +1,132 @@
+/* RD-AX Platform 4.29.0 · 계기 「광점 하나」 (ADR 049 · DESIGN.md 「계기」)
+ *
+ * 화면마다 눈에 띄는 표현은 하나다. 과제 화면은 광학 레일, 팀 전체 현황은 단계 띠, 산출물 보관함은 종류 색인이 그 하나를 맡는다.
+ * 구조는 홈(선)이 만들고, 지금 볼 곳에만 빛이 켜진다. 상자는 두르지 않는다(중요한 것일수록 여백으로 띄운다).
+ * main.tsx 순서: … → glass-aluminum.css → instruments.css → motion-response.css
+ */
+
+/* ════════════════════════════════════════════════════════════════════════════
+   1. 과제 계기판 (components/ProjectGpsBanner.tsx)
+      위: 눈금판(몇 번째 · 무슨 단계 · 담당 · 마감 · 산출물)   아래: 광학 레일(단계 · 최종 산출물)
+   ════════════════════════════════════════════════════════════════════════════ */
+.course { --r: 7px; --y: 12px; --dot-bg: rgb(var(--c-surface)); container: course / inline-size; min-width: 0; padding-top: 0.5rem; }
+.course-wait { display: flex; align-items: center; min-height: 8.4rem; font-size: 0.9333rem; color: rgb(var(--c-fg-muted)); }
+
+.course-read { display: flex; align-items: flex-end; gap: 1.5rem; }
+/* 모든 단계의 눈금을 같은 칸에 겹쳐 둔다 → 단계를 훑어도 높이가 바뀌지 않는다 */
+.course-stack { display: grid; flex: 1 1 0; min-width: 0; }
+.course-panel { grid-area: 1 / 1; display: flex; align-items: flex-end; min-width: 0; visibility: hidden; }
+.course-panel[data-on="true"] { visibility: visible; }
+.course-count { flex-shrink: 0; padding-right: 1rem; font-size: 1.1333rem; line-height: 1.35; color: rgb(var(--c-fg-subtle)); white-space: nowrap; }
+.course-count > svg { color: rgb(var(--c-fg-subtle)); }
+.course-count b { font-size: 2.2667rem; line-height: 0.8; font-weight: 650; letter-spacing: -0.02em; color: rgb(var(--c-fg-strong)); }
+.course-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; min-width: 0; }
+.course-title { font-size: 1.3333rem; line-height: 1.35; font-weight: 650; letter-spacing: -0.005em; color: rgb(var(--c-fg-strong)); }
+.course-state { font-size: 0.8667rem; line-height: 1.5; color: rgb(var(--c-fg-muted)); white-space: nowrap; }
+.course-facts { display: flex; flex: 1 1 0; min-width: 0; margin-left: 1.5rem; }
+.course-facts > div { padding: 0 1.25rem; border-left: 1px solid rgb(var(--c-line-strong)); }
+.course-facts > div:last-child { padding-right: 0; }
+.course-facts dt { font-size: 0.8667rem; line-height: 1.4; color: rgb(var(--c-fg-muted)); }
+.course-facts dd { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 1rem; line-height: 1.45; color: rgb(var(--c-fg)); }
+.course-next { flex-shrink: 0; }
+
+.course-rail { position: relative; margin-top: 1.25rem; touch-action: pan-y; }
+.course-line { position: absolute; left: var(--r); top: calc(var(--y) - 2px); height: 4px; width: calc(100% * var(--span) / var(--cols)); border-radius: 2px;
+  background-color: rgb(var(--c-well)); box-shadow: var(--shadow-groove); }
+.course-beam { background: var(--light-course); box-shadow: none; transform-origin: 0 50%; scale: calc(var(--at) / var(--span)) 1; transition: scale var(--dur-move) var(--ease-out); }
+
+.course-stops { position: relative; display: flex; }
+.course-stops > li { flex: 1 1 0; min-width: 0; }
+.course-stops > .course-goal { flex-grow: 1.3; }
+.course-stops button { display: grid; justify-items: start; width: 100%; min-height: calc(2 * var(--y)); padding-right: 0.75rem; border-radius: var(--radius-control); text-align: left; }
+.course-stops > li:last-child button { padding-right: 0; }
+.course-dot { display: flex; align-items: center; justify-content: center; width: calc(2 * var(--r)); height: calc(2 * var(--y)); }
+.course-stops > li:not(.course-goal) .course-dot::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background-color: var(--dot-bg); box-shadow: inset 0 0 0 1.5px rgb(var(--c-line-control)); }
+.course-stops > li[data-state="done"] .course-dot::before { background-color: rgb(var(--c-accent-700)); box-shadow: none; }
+.course-stops > li[data-state="bad"] .course-dot::before { background-color: rgb(var(--c-danger-icon)); box-shadow: none; }
+.course-stops > li[data-state="wait"] .course-dot::before { background-color: rgb(var(--c-warn-icon)); box-shadow: none; }
+.course-stops > li[data-here] .course-dot::before { opacity: 0; } /* 그 자리에는 광점이 놓인다 */
+/* 경로의 끝: 홈은 깃발 앞에서 끝난다 */
+.course[data-goal] .course-line:not(.course-beam), .course[data-goal][data-done] .course-beam { clip-path: inset(-2px 15px -2px -2px); }
+.course-goal .course-dot { color: rgb(var(--c-fg-subtle)); }
+.course-goal .course-dot > svg { flex-shrink: 0; }
+.course-goal[data-here] .course-dot { color: rgb(var(--c-accent-icon)); }
+
+.course-label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 0.25rem; font-size: 0.9333rem; line-height: 1.4; font-weight: 500; color: rgb(var(--c-fg)); transition: color var(--dur-hover) ease; }
+.course-sub { min-height: 1.3rem; font-size: 0.8667rem; line-height: 1.5; color: rgb(var(--c-fg-subtle)); }
+.course-stops > li[data-state="todo"] .course-label { color: rgb(var(--c-fg-muted)); }
+.course-stops > li[data-here] .course-label { font-weight: 600; color: rgb(var(--c-fg-strong)); }
+.course-stops button[data-probe] .course-label, .course-stops button:active .course-label { color: rgb(var(--c-accent)); }
+@media (hover: hover) and (pointer: fine) { .course-goal button:hover .course-label { color: rgb(var(--c-accent)); } }
+
+/* 광점과 훑는 고리: 한 칸 폭의 반짜리 상자를 칸 수만큼 옮긴다(레이아웃을 건드리지 않는다) */
+.course-light, .course-probe { position: absolute; left: 0; top: 0; width: calc(50% / var(--cols)); height: calc(2 * var(--y)); pointer-events: none; }
+.course-light { translate: calc(200% * var(--at)) 0; transition: translate var(--dur-move) var(--ease-out); }
+.course-light::before { content: ""; position: absolute; left: 0; top: calc(var(--y) - var(--r)); width: calc(2 * var(--r)); height: calc(2 * var(--r)); border-radius: 50%;
+  background-color: rgb(var(--c-accent-led)); box-shadow: var(--light-point); }
+.course-light[data-state="wait"]::before { background-color: rgb(var(--c-warn-led)); box-shadow: var(--light-point-warn); }
+.course-light[data-state="bad"]::before { background-color: rgb(var(--c-danger-led)); box-shadow: var(--light-point-danger); }
+.course-probe { translate: calc(200% * var(--probe)) 0; transition: translate var(--dur-fast) var(--ease-out); }
+.course-probe::before { content: ""; position: absolute; left: calc(var(--r) - 12px); top: calc(var(--y) - 12px); width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid rgb(var(--c-accent-icon)); }
+
+/* 아이디어방: 아직 경로가 없으므로 계획 초안으로 가는 한 줄만 */
+.course-goal-row { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 44px; text-align: left; }
+.course-goal-row .course-label { margin-top: 0; }
+
+/* 좁은 폭: 담당 · 마감 · 산출물이 단계 이름 아래로 내려간다 */
+@container course (max-width: 900px) {
+  .course-panel { flex-wrap: wrap; row-gap: 0.75rem; align-content: flex-start; }
+  .course-name { flex: 1 1 0; }
+  .course-facts { flex: 1 0 100%; margin-left: 0; }
+  .course-facts > div:first-child { padding-left: 0; border-left: 0; }
+}
+
+/* 휴대폰: 단계 이름 대신 점만, 누르는 칸은 44px. 손가락으로 훑으면 눈금판이 따라 바뀐다 */
+.course[data-compact] { --y: 22px; padding-top: 0; }
+.course[data-compact] .course-rail { margin-top: 0.25rem; }
+.course[data-compact] .course-stops > .course-goal { flex-grow: 0.6; }
+.course[data-compact] .course-stops .course-label, .course[data-compact] .course-stops .course-sub { display: none; }
+.course[data-compact] .course-stops button { padding-right: 0; }
+.course[data-compact] .course-count b { font-size: 1.8667rem; }
+.course[data-compact] .course-title { font-size: 1.1333rem; }
+.course[data-compact] .course-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.5rem 1.5rem; }
+.course[data-compact] .course-facts > div { padding: 0; border-left: 0; }
+.course[data-compact] .course-facts > div:nth-child(3) { grid-column: 1 / -1; }
+.course[data-compact] .course-next { width: 100%; justify-content: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .course-beam, .course-light, .course-probe { transition: none; }
+}
+@media (forced-colors: active) {
+  .course-line { forced-color-adjust: none; background: GrayText; }
+  .course-beam { background: Highlight; }
+  .course-stops > li .course-dot::before, .course-light::before { forced-color-adjust: none; background-color: CanvasText; box-shadow: none; }
+  .course-light::before { background-color: Highlight; }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   2. AX에게 맡기는 일 (components/TaskRow.tsx): 한 상자 안에서 가는 선으로만 나눈다
+   ════════════════════════════════════════════════════════════════════════════ */
+.task-list { container: tasks / inline-size; overflow: hidden; border: 1px solid rgb(var(--c-line)); border-radius: var(--radius-card); background-color: rgb(var(--c-surface)); }
+.task-list > li + li { border-top: 1px solid rgb(var(--c-line)); }
+.task-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 0.75rem; width: 100%; min-height: 56px; padding: 0.6rem 0.75rem; text-align: left; }
+.task-plate { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-control); background-color: rgb(var(--c-accent-soft)); color: rgb(var(--c-accent)); }
+.task-text { display: grid; min-width: 0; }
+.task-title { font-size: 1rem; line-height: 1.45; font-weight: 600; color: rgb(var(--c-fg-strong)); }
+.task-detail { font-size: 0.9333rem; line-height: 1.45; color: rgb(var(--c-fg-muted)); }
+.task-end { flex-shrink: 0; }
+.task-meta { display: inline-flex; align-items: center; gap: 0.25rem; max-width: 9rem; font-size: 0.8667rem; line-height: 1.4; text-align: right; color: rgb(var(--c-fg-subtle)); }
+button.task-row { transition: background-color var(--dur-hover) ease; }
+button.task-row:disabled { opacity: 0.5; }
+button.task-row:not(:disabled):active { background-color: rgb(var(--c-surface-press)); }
+@media (hover: hover) and (pointer: fine) {
+  button.task-row:not(:disabled):hover { background-color: rgb(var(--c-surface-hover)); }
+  button.task-row:not(:disabled):hover .task-meta { color: rgb(var(--c-accent)); }
+}
+/* 좁은 칸에서는 단추 · 결과가 생기는 곳이 글 아래로 내려가 제목을 누르지 않는다 */
+@container tasks (max-width: 460px) {
+  .task-row { grid-template-columns: auto minmax(0, 1fr); }
+  .task-plate { align-self: start; }
+  .task-end { grid-column: 2; justify-self: start; margin-top: 0.35rem; text-align: left; }
+  .task-meta { max-width: none; margin-top: 0; }
+}

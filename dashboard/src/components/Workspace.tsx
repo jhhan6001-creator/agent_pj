@@ -17,9 +17,26 @@ const STEP_TONE: Record<StageStatus, { num: string; label: string; hint: string 
   todo: { num: "bg-surface-sunken text-fg-subtle", label: "text-fg-muted", hint: "대기 전" },
 };
 
-/** 트랙 맞춤형 컴팩트 스테퍼 (트랙에서 빠진 기구/목업 단계는 아예 표시하지 않는다) */
-export function TrackStepper({ flow, selected, onSelect }: { flow: Flow | null; selected?: string; onSelect?: (key: string) => void }) {
+/** 트랙 맞춤형 컴팩트 스테퍼 (트랙에서 빠진 기구/목업 단계는 아예 표시하지 않는다). 4.29.0 시트에서는 세로 목록 */
+export function TrackStepper({ flow, selected, onSelect, vertical = false }: { flow: Flow | null; selected?: string; onSelect?: (key: string) => void; vertical?: boolean }) {
   if (!flow) return <div className="h-10" />;
+  if (vertical) return (
+    <ol className="divide-y divide-line">
+      {flow.stages.map((s, i) => {
+        const t = STEP_TONE[s.status] ?? STEP_TONE.todo;
+        return (
+          <li key={s.key}>
+            <button type="button" onClick={() => onSelect?.(s.key)} className="press-card flex min-h-[48px] w-full items-center gap-3 text-left">
+              <span className={`num flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${t.num}`}>
+                {s.status === "done" ? <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden /> : i + 1}</span>
+              <span className={`min-w-0 flex-1 text-sm ${t.label}`}>{s.label}</span>
+              <span className="shrink-0 text-t5 text-fg-muted">{s.artifact_count > 0 ? `${t.hint.split(" (")[0]} · 산출물 ${s.artifact_count}건` : t.hint.split(" (")[0]}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
   return (
     <ol className="flex flex-wrap items-center gap-y-2">
       {flow.stages.map((s, i) => {

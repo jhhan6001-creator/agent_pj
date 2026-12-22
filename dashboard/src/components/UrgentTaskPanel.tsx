@@ -8,10 +8,10 @@ import remarkGfm from "remark-gfm";
 import { Check, Hash, Paperclip, Plus, Square, Trash2, X } from "lucide-react";
 import { IconDigest, IconOpen, IconRefresh, IconToday } from "./icons/AxIcons";
 import { OpticalAperture } from "./fx";
-import { taskIcon } from "../lib/workIcons";
 import { api, type UrgentAiRec, type UrgentParsed, type UrgentTask } from "../api/client";
 import { askCopilot } from "../lib/copilotBus";
 import AiPulseBanner from "./AiPulseBanner";
+import TaskRow, { TaskList } from "./TaskRow";
 import MailDraftModal, { type MailDraftInit } from "./MailDraftModal";
 import { Led, Meter, PageHeader } from "./ui";
 import { EmptyTeamActivity } from "./EmptyArt";
@@ -461,22 +461,9 @@ export default function UrgentTaskPanel({
                       <span>AX가 이 업무에서 대신 해 줄 수 있는 일</span>
                       <button type="button" className="text-fg-muted hover:text-fg-strong" onClick={() => setHiddenRecs((m) => ({ ...m, [task.id]: true }))}>접기</button>
                     </div>
-                    <div className="grid gap-1.5">
-                      {recs.map((rec) => (
-                        <div key={rec.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-surface px-2.5 py-2 shadow-e1">
-                          <span className="chip" data-tone="accent">{rec.badge}</span>
-                          <div className="min-w-0 flex-1">
-                            <div className="font-medium text-fg-strong">{rec.title}</div>
-                            <div className="text-meta text-fg-muted">{rec.reason}</div>
-                          </div>
-                          <button type="button" onClick={() => runRec(rec)}
-                            className="btn-ghost press h-8 shrink-0 px-2.5 text-sm">
-                            {(() => { const Icon = taskIcon(rec.id); return <Icon className="h-4 w-4" />; })()}
-                            <span>{rec.cta_label}</span>
-                          </button>
-                        </div>
-                      ))}
-                    </div>
+                    <TaskList label="AX 추천">
+                      {recs.map((rec) => <TaskRow key={rec.id} id={rec.id} title={rec.title} detail={rec.reason} cta={rec.cta_label} onRun={() => runRec(rec)} />)}
+                    </TaskList>
                   </div>
                 ); })()}
 

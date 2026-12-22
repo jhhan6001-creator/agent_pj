@@ -192,7 +192,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
         <SegTabs size="sm" className="mt-2" label="업무 초안 기간" value={weekly ? "week" : "today"}
           onChange={(v) => setWeekly(v === "week")} items={[{ id: "today", label: "오늘 할 일" }, { id: "week", label: "최근 7일" }]} />
         <pre className="my-2 whitespace-pre-wrap break-words rounded-lg bg-surface-subtle p-3 font-sans text-t4 leading-relaxed text-fg">{weekly ? brief.weekly : brief.draft}</pre>
-        <ActionButton done="초안을 복사했습니다" icon={<IconCopy className="h-4 w-4" />} onAction={async () => {
+        <ActionButton done="복사됨" icon={<IconCopy className="h-4 w-4" />} onAction={async () => {
           const ok = await copyText(weekly ? brief.weekly : brief.draft);
           if (!ok) toast("초안 내용을 선택해 복사해 주세요.", "info");
           return ok;

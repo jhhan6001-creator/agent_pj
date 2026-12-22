@@ -167,7 +167,7 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
             placeholder={"예:\n홍길동 책임 | (주)예시회사 연구팀\nM. 010-0000-0000 | E. name@company.example"}
           />
           <div className="flex justify-end">
-            <ActionButton className="btn-primary py-1 text-xs" icon={<Save className="h-3.5 w-3.5" />} done="서명을 저장했습니다"
+            <ActionButton className="btn-primary py-1 text-xs" icon={<Save className="h-3.5 w-3.5" />} done="저장됨"
               disabled={!account?.configured} onAction={saveSignature}>서명 저장</ActionButton>
           </div>
         </div>

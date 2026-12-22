@@ -46,7 +46,7 @@
    3. 단추의 답 (components/ActionButton.tsx)
    ════════════════════════════════════════════════════════════════════════════ */
 .ack { position: relative; display: inline-grid; align-items: center; }
-.ack-face { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; opacity: 0; translate: 0 var(--move-menu);
+.ack-face { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; white-space: nowrap; opacity: 0; translate: 0 var(--move-menu);
   transition: opacity var(--dur-press-in) var(--ease-exit), translate var(--dur-press-in) var(--ease-exit); }
 .ack-face[data-on="true"] { opacity: 1; translate: 0 0; transition: opacity var(--dur-ack) var(--ease-out) var(--delay-ack), translate var(--dur-ack) var(--ease-out) var(--delay-ack); }
 /* 쉬는 얼굴은 위로 빠지고 아래에서 돌아온다 → 같은 방향으로 한 바퀴 */

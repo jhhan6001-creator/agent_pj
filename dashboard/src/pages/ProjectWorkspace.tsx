@@ -2,9 +2,10 @@
 // v0.8 과제 워크스페이스 — 트랙 스테퍼 + 단계별 상세 (개요·근거 / 스펙·산출물 / 산출물 목록 / 에이전트 흐름도)
 // v0.8: 상단 [내 AI용 컨텍스트 복사] · [외부 작업 결과 붙여넣기 & 커밋], 아이디어방은 [정식 프로젝트 발의] 모달
 // 아이디어방(IDEA)이면 개요서 + [정식 과제 발의] 패널, 정식 과제면 트랙 변경 · 모범 과제 등록 (팀장)
-// 3.1.0: 모든 탭 맨 위에 과제 GPS 바 + 「과제 계획」 탭 (합의형 맞춤 계획). 계획이 없는 과제는 트랙 스테퍼 · 개요서 그대로
+// 3.1.0: 모든 탭 맨 위에 과제 GPS 바 + 「과제 계획」 탭 (합의형 맞춤 계획). 계획이 없는 과제는 트랙 단계 · 개요서 그대로
+// 4.29.0 (ADR 049): 머리에서 진행을 다섯 번 되풀이하던 것(한 줄 요약 · 신호 · GPS 바 · 스테퍼 · 작업 GPS)을 계기판 하나와 「최근 AI 작업」 한 줄로 줄였다
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Check, ChevronDown, X } from "lucide-react";
+import { ArrowLeft, Check, X } from "lucide-react";
 import { IconApprove, IconEdit, IconInfo, IconMore, IconOwner, IconRefresh } from "../components/icons/AxIcons";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileBottomSheet, { MemoSheet } from "../components/MobileBottomSheet";
@@ -15,7 +16,7 @@ import DesignBox from "../components/DesignBox";
 import FwBuildPanel from "../components/FwBuildPanel";
 import PartsAdvisor from "../components/PartsAdvisor";
 import { PageTabs, pageTabPanelProps } from "../components/PageTabs";
-import { Card, Empty, SignalBadge } from "../components/ui";
+import { Card, Empty } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import ExternalWorkBar from "../components/ExternalWorkBar";
 import PromoteModal from "../components/PromoteModal";
@@ -25,11 +26,11 @@ import LivePipeline from "./LivePipeline";
 import { TrackLabel } from "../components/Glyphs";
 import AiWorking from "../components/AiWorking";
 import IdeaRoomPanel from "../components/IdeaRoomPanel";
-import StageLine, { stageNow } from "../components/StageLine";
 import SegmentedTrackBar from "../components/SegmentedTrackBar";
 import { backToHome, useEntryState } from "../lib/viewState";
 import { flashHighlight, PROJECT_TAB_EVENT, reportProjectView, takePendingTab, type ProjectTabDetail } from "../lib/copilotBus";
 import ProjectGpsBanner from "../components/ProjectGpsBanner";
+import LastRunStrip, { LastRunText } from "../components/LastRunStrip";
 import RunHealthPanel from "../components/RunHealthPanel";
 import PlanReviewBoard from "../components/PlanReviewBoard";
 import ProjectDialogPanel from "../components/ProjectDialogPanel";
@@ -157,7 +158,6 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   if (err && !flow) return <Card><Empty>{err}</Empty></Card>;
   const incubating = (info?.lifecycle_stage ?? project?.lifecycle_stage) === "IDEA";
   const name = info?.project_name || project?.project_name || "과제";
-  const step = flow ? Math.min(flow.current_index + 1, flow.stages.length) : 0;
   const working = busy ? { title: job?.title || "AI가 이 과제를 처리하는 중", since: Date.parse(flow?.running_since || "") || job?.since || observed || Date.now() } : job;
   const chooseStage = (key: string) => {
     setSelectedStep(key);
@@ -172,8 +172,9 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       setSub("flow"); load(); reload();
     } catch (e: any) { toast(e.message, "err"); } finally { setStarting(false); }
   };
-  const lastState = ({completed:"완료", direct:"답변 완료", gate:"승인 대기", error:"실패", failed:"실패", interrupted:"중단", cancelled:"취소", blocked:"차단", clarify:"답변 대기", running:busy ? "진행 중" : "실행 상태 확인 필요"} as Record<string,string>)[flow?.last_run_status || ""] || "기록 확인";
-  const selected = flow?.stages.find(s => s.key === selectedStep);
+  const canDesign = can("approve_gates") && can("run_commands");
+  const pptGate = flow?.gate_kind === "ppt_approval" && can("approve_gates");
+  const unhealthy = !!flow?.health && (flow.health.damaged || flow.health.failed.length > 0);
   const saveName = async () => {
     const v = (editName ?? "").trim();
     if (!v) return;
@@ -186,7 +187,9 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     try { setPlanRes(await api.planConvert(projectId)); setSub("plan"); toast("맞춤 계획으로 옮겼습니다. 최종 산출물과 단계를 고친 뒤 확정하세요.", "ok"); }
     catch (e: any) { toast(e.message, "err"); } finally { setConverting(false); }
   };
-  const gpsBar = <ProjectGpsBanner data={planRes} mobile={mobile} converting={converting} onOpenPlan={() => setSub("plan")} onConvert={convertPlan} />;
+  const gpsBar = <ProjectGpsBanner flow={flow} data={planRes} project={project} pmName={pm?.pm_name} busy={busy} incubating={incubating} mobile={mobile} converting={converting}
+    canApprove={can("approve_gates")} canArtifacts={can("view_artifacts")} onOpenPlan={() => setSub("plan")} onConvert={convertPlan} onOpen={setSub}
+    onStation={(key, kind) => (kind === "plan" ? setSub("plan") : chooseStage(key))} />;
 
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     try { await fn(); toast(ok, "ok"); reload(); load(); } catch (e: any) { toast(e.message, "err"); }
@@ -217,8 +220,6 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     } catch (e: any) { toast(e.message, "err"); } finally { setGateBusy(false); }
   };
 
-  const curStage = flow?.stages[flow.current_index];
-  const now = incubating ? null : stageNow({ flow, plan: planRes, project, pmName: pm?.pm_name, busy, canApprove: can("approve_gates"), canArtifacts: can("view_artifacts") });
   const back = (
     <button type="button" onClick={backToHome} className="inline-flex min-h-[2.4rem] items-center gap-1 rounded-md pr-2 text-sm text-fg-muted hover:text-fg">
       <ArrowLeft className="h-4 w-4" aria-hidden />오늘 할 일
@@ -268,7 +269,6 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               </button>
             </div>
 
-            {!incubating && <StageLine now={now} onOpen={setSub} />}
             {(project?.bottleneck_tag || nextMs) && (
               <div className="flex flex-wrap items-center gap-2 text-xs text-fg-secondary">
                 {nextMs && (
@@ -278,30 +278,9 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               </div>
             )}
 
-            {/* 모바일 1줄 컴팩트 진행 바 (탭 시 전체 단계 시트 펼침) */}
-            {!incubating && flow && (
-              <button
-                type="button"
-                onClick={() => setMobileStepsOpen(true)}
-                className="w-full rounded-xl border border-line bg-overlay/[0.03] px-3 py-2.5 text-left press-card"
-              >
-                <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
-                  <span className="flex items-center gap-1.5 font-semibold text-fg-strong">
-                    {project && <SignalBadge signal={project.signal} />}
-                    <span>{step}/{flow.stages.length}단계 · {curStage?.label || "진행 중"}</span>
-                  </span>
-                  <span className="inline-flex items-center gap-0.5 text-meta text-fg-muted">
-                    단계 보기<ChevronDown className="h-3.5 w-3.5" />
-                  </span>
-                </div>
-                {/* 1.23.0: 데스크톱 표·상세와 같은 단계 막대 · 같은 계산(완료 단계 / 전체 단계, 서버 progress_pct와 동일) */}
-                <SegmentedTrackBar fluid pct={pct} segments={flow.stages.map((st) => ({ key: st.key, label: st.label, status: st.status, artifact_count: st.artifact_count, rejections: 0, reject_reason: "" }))} />
-              </button>
-            )}
-
+            <div className={incubating ? "" : "border-t border-line pt-3"}>{gpsBar}</div>
             {/* 1.24.0: 화면별 AI 버튼은 화면 오른쪽 아래 「AI 지시」 버튼 하나로 모았다 (이 과제가 대상으로 잡힌다) */}
           </div>
-          {gpsBar}
           {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} />}
         </header>
       ) : (
@@ -329,7 +308,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             {info?.project_code && <span className="tag mono">{info.project_code}</span>}
             {project?.bottleneck_tag && <span className="chip max-w-full truncate" data-tone={project.bottleneck_alert === "red" ? "danger" : "warn"}>{project.bottleneck_tag}</span>}
           </div>
-          {incubating ? <p className="page-d">의견과 자료를 모아 제안서로 키우는 아이디어방</p> : <StageLine now={now} onOpen={setSub} />}
+          {incubating && <p className="page-d">의견과 자료를 모아 제안서로 키우는 아이디어방</p>}
           {/* 머리 3줄: 라벨 t5 fg-muted · 값 t4-sub fg */}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-t4-sub text-fg">
             <span className="inline-flex items-center gap-1.5">
@@ -348,7 +327,6 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             </span>
             <span className="inline-flex items-center gap-1.5"><span className="text-t5 text-fg-muted">트랙</span>{incubating ? <span className="text-fg">미확정 (아이디어방)</span> : <TrackLabel className="text-fg" type={project?.track_type} name={flow?.track_name ?? project?.track_name} />}</span>
             {incubating && <span className="text-fg-muted">아이디어방 단계</span>}
-            {!incubating && project && <span className="inline-flex items-center gap-1.5"><span className="text-t5 text-fg-muted">신호</span><SignalBadge signal={project.signal} /></span>}
             {project?.updated_at && <span className="inline-flex items-center gap-1.5"><span className="text-t5 text-fg-muted">갱신</span>{fmtAgo(project.updated_at)}</span>}
             {project?.release && <span className="inline-flex h-6 w-6 items-center justify-center rounded text-fg-subtle hover:text-fg" tabIndex={0} role="img"
               title={`생성 당시 Platform v${project.release.platform_version} · AX Engine v${project.release.engine_version}${project.release.build ? ` · ${project.release.build}` : ""}`}
@@ -365,38 +343,33 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
           </div>
           </div>
           {gpsBar}
-          {!incubating && <TrackStepper flow={flow} selected={selectedStep} onSelect={chooseStage} />}
           {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} />}
         </header>
       )}
 
-      {!incubating && flow && <section className="panel space-y-3 p-4 text-sm" aria-label="작업 GPS">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-t3 text-fg-strong">작업 GPS</h2>
-          <span className="chip" data-tone={["error", "failed", "blocked"].includes(flow.last_run_status || "") ? "danger" : flow.last_run_status === "gate" ? "warn" : flow.last_run_status ? "neutral" : "neutral"}>
-            {flow.last_run_status ? lastState : "첫 실행 전"}</span>
-          {flow.last_run_status && <span className="min-w-0 truncate">{flow.last_intent || (flow.health?.damaged ? "이전 지시를 읽을 수 없습니다" : "AI 작업")}</span>}
-          {flow.last_activity && <span className="text-t5 text-fg-muted">{fmtAgo(flow.last_activity)}</span>}
-          <button className="btn-ghost ml-auto" onClick={() => setSub("flow")}>{flow.health?.can_retry ? "실행 이력 · 재시도" : "실행 이력"}</button>
-        </div>
-        <RunHealthPanel projectId={projectId} health={flow.health} canRun={can("run_commands")} toast={toast}
-          onOpenFiles={can("view_artifacts") ? () => setSub("files") : undefined} onStarted={() => { setSub("flow"); load(); reload(); }} />
-        {flow.recent_done?.length ? <div className="text-t5 text-fg-muted">
-          최근 완료 · {flow.recent_done.map(r => <span key={r.id} className="mr-3 inline-block">{r.title} ({fmtAgo(r.at)})</span>)}
-        </div> : null}
-        {selected && <div className="text-fg-muted">{selected.label} · {selected.artifacts.slice(0,3).map(a => a.title).join(" / ") || "표시할 산출물이 없습니다."}</div>}
-        {flow.gate_kind && can("approve_gates") && flow.gate_kind === "ppt_approval" &&
-          <button className="btn-primary" disabled={busy || gateBusy} onClick={approveNow}>검토 후 PPT 생성 승인</button>}
-        {flow.design_ready && can("approve_gates") && can("run_commands") ?
-          <div className="space-y-2 border-t border-line pt-3">
-            <p>확정 기술 → 구동·충전 회로와 MCU 선정 → 펌웨어 → 검증 계획</p>
-            <div className="flex flex-wrap gap-2">
-              <input className="input min-w-0 flex-1" maxLength={600} aria-label="확정 기술" value={technology} onChange={e => setTechnology(e.target.value)} placeholder="확정 기술과 조건 입력" />
-              <button className="btn-primary" disabled={busy || starting || !technology.trim()} onClick={design}>기술 확정 · 설계 실행</button>
-            </div>
-            <p className="text-xs text-fg-muted">AI가 설계 초안과 일정을 작성합니다. 실물 제작과 시험은 별도로 진행하세요.</p>
-          </div> : <p className="text-fg-muted">{flow.design_reason || "설계 시작에는 산출물 열람·실행·승인 권한이 필요합니다."}</p>}
-      </section>}
+      {!incubating && flow && (
+        <LastRunStrip flow={flow} busy={busy} compact={mobile} onHistory={() => setSub("flow")} onSteps={() => setMobileStepsOpen(true)}
+          note={canDesign && !flow.design_ready ? flow.design_reason : ""}
+          track={planRes?.gps?.agreed && <SegmentedTrackBar fluid pct={pct} segments={flow.stages.map((st) => ({ key: st.key, label: st.label, status: st.status, artifact_count: st.artifact_count, rejections: 0, reject_reason: "" }))} />}>
+          {unhealthy || pptGate || (flow.design_ready && canDesign) ? (
+            <>
+              <RunHealthPanel projectId={projectId} health={flow.health} canRun={can("run_commands")} toast={toast}
+                onOpenFiles={can("view_artifacts") ? () => setSub("files") : undefined} onStarted={() => { setSub("flow"); load(); reload(); }} />
+              {pptGate && <button className="btn-primary" disabled={busy || gateBusy} onClick={approveNow}>검토 후 PPT 생성 승인</button>}
+              {flow.design_ready && canDesign && (
+                <div className="space-y-2 border-t border-line pt-3">
+                  <p>확정 기술 → 구동·충전 회로와 MCU 선정 → 펌웨어 → 검증 계획</p>
+                  <div className="flex flex-wrap gap-2">
+                    <input className="input min-w-0 flex-1" maxLength={600} aria-label="확정 기술" value={technology} onChange={e => setTechnology(e.target.value)} placeholder="확정 기술과 조건 입력" />
+                    <button className="btn-primary" disabled={busy || starting || !technology.trim()} onClick={design}>기술 확정 · 설계 실행</button>
+                  </div>
+                  <p className="text-xs text-fg-muted">AI가 설계 초안과 일정을 작성합니다. 실물 제작과 시험은 별도로 진행하세요.</p>
+                </div>
+              )}
+            </>
+          ) : null}
+        </LastRunStrip>
+      )}
 
       {incubating && (
         <Card>
@@ -513,11 +486,14 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
           catch (e: any) { toast(e.message, "err"); }
         }} />
 
-      {/* 모바일 전용: 전체 단계 확인 시트 */}
+      {/* 모바일 전용: AI 산출물 단계와 최근 지시 */}
       {mobile && flow && (
-        <MobileBottomSheet open={mobileStepsOpen} onClose={() => setMobileStepsOpen(false)} title="단계별 진행 현황" kicker={name}>
-          <div className="px-4 py-4">
-            <TrackStepper flow={flow} onSelect={key => { setMobileStepsOpen(false); chooseStage(key); }} />
+        <MobileBottomSheet open={mobileStepsOpen} onClose={() => setMobileStepsOpen(false)} title="AI 산출물 단계" kicker={name}>
+          <div className="space-y-4 px-4 py-4 text-t4-sub">
+            <TrackStepper vertical flow={flow} selected={selectedStep} onSelect={key => { setMobileStepsOpen(false); chooseStage(key); }} />
+            {flow.last_run_status && <p className="flex items-center gap-2 border-t border-line pt-3"><span className="shrink-0 text-t5 text-fg-muted">최근 지시</span><LastRunText flow={flow} /></p>}
+            {canDesign && !flow.design_ready && flow.design_reason && <p className="text-t5 text-fg-muted">{flow.design_reason}</p>}
+            <button type="button" className="btn-ghost w-full justify-center" onClick={() => { setMobileStepsOpen(false); setSub("flow"); }}>{flow.health?.can_retry ? "실행 이력 · 재시도" : "실행 이력"}</button>
           </div>
         </MobileBottomSheet>
       )}

@@ -10,6 +10,7 @@ import { OpticalAperture } from "./fx";
 import { api, fmtAgo, type BusEvent, type DialogItem, type PlanGps, type ProjectDialogResponse } from "../api/client";
 import { Card } from "./ui";
 import AiPulseBanner from "./AiPulseBanner";
+import TaskRow, { TaskList } from "./TaskRow";
 import { AX_ACTIONS, axById, recommendAx } from "../lib/axSupport";
 
 type Mode = "brief" | "command" | "answer";
@@ -179,20 +180,11 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
                   다른 작업 <ChevronDown className={`h-3.5 w-3.5 transition-transform ${moreAx ? "rotate-180" : ""}`} />
                 </button>
               </div>
-              <div className="grid gap-1.5 sm:grid-cols-2">
-                {[...rec, ...(moreAx ? rest : [])].map((a, i) => (
-                  <button key={a.id} type="button" disabled={running}
-                    onClick={() => send(a.prompt, "command")}
-                    title={`결과: ${a.where}`}
-                    className={`group rounded-lg border px-3 py-2 text-left text-xs transition-colors disabled:opacity-50 ${i < rec.length ? "border-accent-line/40 bg-brand/[0.06] hover:border-accent-line" : "border-line bg-surface hover:border-accent-line/50"}`}>
-                    <span className="flex items-center justify-between gap-2 font-semibold text-fg-strong">
-                      {a.label}{i < rec.length && <span className="rounded-full bg-brand/15 px-1.5 text-meta font-medium text-accent">추천</span>}
-                    </span>
-                    <span className="mt-0.5 block text-fg-muted">{a.what}</span>
-                    <span className="mt-0.5 block text-meta text-fg-subtle">결과 → {a.where}</span>
-                  </button>
+              <TaskList label="AX에게 맡길 수 있는 작업">
+                {[...rec, ...(moreAx ? rest : [])].map((a) => (
+                  <TaskRow key={a.id} id={a.id} title={a.label} detail={a.what} meta={`결과는 ${a.where}`} disabled={running} onRun={() => send(a.prompt, "command")} />
                 ))}
-              </div>
+              </TaskList>
             </div>
 
             <div className="flex flex-wrap gap-1.5 text-xs" role="tablist" aria-label="보낼 방식">

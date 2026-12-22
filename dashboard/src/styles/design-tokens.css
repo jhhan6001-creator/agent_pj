@@ -213,6 +213,12 @@
   --tactile-tex-aluminum: url("/assets/rdax-tactile-assets-v1/textures/tex_brushed_aluminum_linear.webp");
   --light-guide-beam: linear-gradient(90deg, rgb(1 178 186 / 0) 0%, rgb(1 178 186 / 0.92) 50%, rgb(1 178 186 / 0) 100%);
   --light-glint-sweep: linear-gradient(112deg, rgb(255 255 255 / 0) 28%, rgb(255 255 255 / 0.55) 48%, rgb(205 242 244 / 0.35) 54%, rgb(255 255 255 / 0) 72%);
+  /* 4.29.0 계기 「광점 하나」(ADR 049): 판에 파인 홈 · 지나온 빛 · 지금 자리의 광점 */
+  --shadow-groove: inset 0 1px 1.5px 0 rgb(var(--c-overlay) / 0.16), 0 1px 0 0 rgb(255 255 255 / 0.9);
+  --light-course: linear-gradient(90deg, rgb(var(--c-accent-700)) 0%, rgb(var(--c-accent-600)) 55%, rgb(var(--c-accent-500)) 100%);
+  --light-point: inset 0 1px 1px 0 rgb(255 255 255 / 0.7), 0 0 0 3px rgb(var(--c-accent-100));
+  --light-point-warn: inset 0 1px 1px 0 rgb(255 255 255 / 0.6), 0 0 0 3px rgb(var(--c-warn-tint));
+  --light-point-danger: inset 0 1px 1px 0 rgb(255 255 255 / 0.6), 0 0 0 3px rgb(var(--c-danger-tint));
   --shadow-surface: var(--shadow-e1);  /* 옛 boxShadow.surface */
   --shadow-control: var(--shadow-e1);  /* 옛 boxShadow.control */
   --shadow-float: var(--shadow-e3);    /* 옛 boxShadow.float */

@@ -172,7 +172,7 @@ function UsersTab({ toast }: { toast: Toast }) {
             <span className="switch-thumb" aria-hidden />
             <span className="sr-only">가입 허가제 {pol.approval_required ? "켜짐" : "꺼짐"}</span>
           </button>
-          <ActionButton className="btn-ghost px-2.5 py-1 text-xs" icon={<IconRefresh className="h-3.5 w-3.5" />} done="새로 불러왔습니다" onAction={load}>새로 고침</ActionButton>
+          <ActionButton className="btn-ghost px-2.5 py-1 text-xs" icon={<IconRefresh className="h-3.5 w-3.5" />} done="갱신됨" onAction={load}>새로 고침</ActionButton>
         </>}>
         {data.users.length === 0 ? <p className="px-5 py-6 text-sm text-fg-muted">등록된 계정이 없습니다.</p> : (
           <div className="m-table-wrap">

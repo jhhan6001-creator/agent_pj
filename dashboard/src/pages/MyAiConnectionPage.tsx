@@ -35,7 +35,7 @@ function CopyLine({ text, label, toast, big = false }: { text: string; label: st
   return (
     <div className="flex items-center gap-2 rounded-lg bg-surface-sunken px-3 py-2">
       <code className={`mono min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-fg-strong ${big ? "text-[20px] font-semibold leading-8" : ""}`}>{text}</code>
-      <ActionButton className="btn-ghost touch shrink-0 px-2 py-1 text-xs" done="복사함" icon={<IconCopy className="h-3.5 w-3.5" />}
+      <ActionButton className="btn-ghost touch shrink-0 px-2 py-1 text-xs" done="복사됨" icon={<IconCopy className="h-3.5 w-3.5" />}
         onAction={async () => { const ok = await copyText(text); if (!ok) toast(`${label} 복사하지 못했습니다. 직접 선택해 복사하세요.`, "err"); return ok; }}>복사</ActionButton>
     </div>
   );

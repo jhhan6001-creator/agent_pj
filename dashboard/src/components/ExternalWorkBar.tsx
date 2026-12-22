@@ -43,7 +43,7 @@ export default function ExternalWorkBar({ projectId, toast, onCommitted }: {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <ActionButton className="btn-ghost px-2.5 py-1 text-xs" onAction={copy} done="요약을 복사했습니다" icon={<IconCopy className="h-3.5 w-3.5" />}
+        <ActionButton className="btn-ghost px-2.5 py-1 text-xs" onAction={copy} done="복사됨" icon={<IconCopy className="h-3.5 w-3.5" />}
           title="개요서 · 헌장 · 최신 산출물 요약 · 검증 근거를 마크다운으로 복사">요약 복사</ActionButton>
         {can("commit_external_work") && (
           <button className="btn-ghost px-2.5 py-1 text-xs" onClick={() => setOpen(true)}>

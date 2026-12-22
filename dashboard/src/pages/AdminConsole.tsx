@@ -164,7 +164,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                   load();
                 } catch (e: any) { toast(e.message, "err"); }
               }}>Slack 팀원 동기화</button>
-              <ActionButton icon={<IconRefresh className="h-4 w-4" />} done="새로 불러왔습니다" onAction={load}>새로고침</ActionButton>
+              <ActionButton icon={<IconRefresh className="h-4 w-4" />} done="갱신됨" onAction={load}>새로고침</ActionButton>
               <button className="btn-primary" onClick={async () => {
                 if (!window.confirm(users.approval_required
                   ? "미등록 이메일에 다시 기본 역할을 부여하고 미등록 Slack 사용자의 접근을 허용할까요?"

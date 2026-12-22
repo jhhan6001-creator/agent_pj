@@ -248,7 +248,7 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
               <button type="button" className="btn-ghost" onClick={() => setView(null)} disabled={!v}><Maximize2 className="h-4 w-4" aria-hidden />전체</button>
               <button type="button" className="btn-ghost" onClick={() => setPlacing((p) => !p)} disabled={!detail} aria-pressed={placing}>
                 <IconComment className="h-4 w-4" aria-hidden />{placing ? "도면을 눌러 위치 지정" : "위치에 의견"}</button>
-              <ActionButton icon={<IconShare className="h-4 w-4" />} done="링크를 복사했습니다" disabled={!detail} onAction={share}>보기 공유</ActionButton>
+              <ActionButton icon={<IconShare className="h-4 w-4" />} done="링크 복사됨" disabled={!detail} onAction={share}>보기 공유</ActionButton>
             </div>
           </div>
           <div className={`relative overflow-hidden rounded-lg border border-line bg-surface ${placing ? "cursor-crosshair" : ""}`}>

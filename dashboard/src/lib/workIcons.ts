@@ -28,7 +28,7 @@ export function agentIcon(agentId?: string | null): AxIconType | null {
 /** AI 에게 맡기는 일: 단계별 AX 작업(lib/axSupport) · 데스크 명령(core/morning_desk) · 긴급업무 추천(core/urgent_tasks) · 다음 제안(core/next_actions) */
 const TASK_ICON: Record<string, AxIconType> = {
   research: IconResearch, integrated: IconDesign, circuit: IconCircuit, test: IconTest, tradeoff: IconCompare, report: IconReport,
-  today: IconToday, weekly: IconReport, bn_mail: IconMail,
+  today: IconToday, weekly: IconReport, bn_mail: IconMail, mail: IconMail,
   rec_res: IconResearch, rec_split: IconTeam, rec_synth: IconDigest, rec_mail: IconMail, rec_eng: IconTest, rec_sched: IconCalendar, rec_guide: IconEdit,
   open_mail_draft: IconMail, synthesize_urgent: IconDigest, run_command: IconFlow, open_bottlenecks: IconBottleneck,
   ppt: IconSlides, plan: IconPlan, urgent: IconDigest, command: IconFlow,

@@ -1025,7 +1025,7 @@ export default function GlobalCopilot({
                     {f.label}
                   </button>
                 ))}
-                {m.text && <ActionButton onAction={() => copy(m.text)} done="복사함" icon={<IconCopy className="h-3.5 w-3.5" />}
+                {m.text && <ActionButton onAction={() => copy(m.text)} done="복사됨" icon={<IconCopy className="h-3.5 w-3.5" />}
                   className={`inline-flex items-center gap-1 rounded-lg px-2 text-meta text-fg-muted hover:text-fg ${mobile ? "min-h-[44px]" : "py-1"}`}>복사</ActionButton>}
                 {m.tier === "balanced" && <span className="text-meta text-fg-subtle">심층 분석 모델</span>}
                 {m.quick && <span className="text-meta text-fg-subtle">즉답 · 팀 공용 경량 모델{m.ms ? ` · ${(m.ms / 1000).toFixed(1)}초` : ""}</span>}

@@ -1,8 +1,12 @@
-// Platform 3.1.0 · RD-AX 3.0 Phase 2: 과제 GPS 바 — 과제 어느 탭에서든 맨 위 1줄
-//   [최종 산출물] · [현재 위치 N/M단계 · 단계명] · [현재 집중 TASK: 담당 → 다음: 담당]
-//   맞춤 계획이 없는 기존 과제는 트랙 스테퍼 · 개요서를 그대로 두고 「맞춤 계획으로 전환」만 보여 준다.
-import { IconLocate, IconNext, IconPlan, IconStage } from "./icons/AxIcons";
-import type { PlanGps, PlanGpsStage, PlanResponse } from "../api/client";
+// Platform 4.29.0 · 과제 계기판 (ADR 049): 광학 레일 위에 단계가 놓이고, 지금 단계에만 광점이 켜진다. 빛이 지나온 길이 끝난 단계다.
+//   [최종 산출물] · [현재 위치 N/M단계] · [현재 집중 TASK: 담당 → 다음: 담당] 을 한 그림에서 읽는다(3.1.0 GPS 바 · 4.19.0 머리 한 줄 · 트랙 스테퍼를 합쳤다).
+//   · 단계에 마우스 · 초점 · 손가락을 대면 위 눈금판이 그 단계 값으로 바뀐다. 떼면 지금 단계로 돌아온다. 누르면 그 단계를 연다
+//   · 눈금판은 모든 단계 값을 같은 칸에 겹쳐 두어 높이가 바뀌지 않는다(훑는 동안 레일이 움직이지 않는다)
+//   · 경로의 끝(깃발)은 최종 산출물이다. 맞춤 계획이 없는 과제는 트랙 단계가 경로이고, 그 끝에서 「맞춤 계획으로 전환」할 수 있다
+import { useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { IconNext, IconPlan, IconStage } from "./icons/AxIcons";
+import { dday, type Flow, type PlanGps, type PlanGpsStage, type PlanResponse, type Project } from "../api/client";
+import { buildCourse, nextStep, stationAt, STATION_LABEL, type Course, type StageTab, type Station } from "../lib/course";
 
 const who = (s: PlanGpsStage | null) => {
   if (!s) return "";
@@ -10,6 +14,7 @@ const who = (s: PlanGpsStage | null) => {
   return s.owner_name && s.discipline_label ? `${name}(${s.discipline_label})` : name;
 };
 
+/** 한 줄로 읽는 과제 GPS (화면 낭독기) */
 export function gpsLine(g: PlanGps): string {
   if (g.all_done) return `최종 산출물: ${g.final_deliverable} · 전체 ${g.total}단계 완료`;
   const c = g.current;
@@ -18,66 +23,145 @@ export function gpsLine(g: PlanGps): string {
     c ? `현재 집중 TASK: ${who(c)}${g.next ? ` → 다음: ${who(g.next)}` : ""}` : ""].filter(Boolean).join(" · ");
 }
 
-export default function ProjectGpsBanner({ data, onOpenPlan, onConvert, converting = false, mobile = false }: {
-  data: PlanResponse | null; onOpenPlan: () => void; onConvert?: () => void; converting?: boolean; mobile?: boolean;
-}) {
-  if (!data) return null;
-  const { plan, gps } = data;
-  if (!plan || !gps) {
-    if (!data.can_edit || !onConvert) return null;
-    return (
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2 text-sm text-fg-secondary">
-        <IconPlan className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden />
-        <span className="min-w-0 flex-1 break-keep">트랙 단계로 진행 중입니다. 이 과제에 맞는 단계 · 담당 · 완료 기준으로 바꿀 수 있습니다.</span>
-        <button className="btn-ghost shrink-0" disabled={converting} onClick={onConvert}>맞춤 계획으로 전환</button>
-      </div>
-    );
-  }
-  if (!gps.agreed) {
-    return (
-      <button type="button" onClick={onOpenPlan} data-gps="draft"
-        className="flex w-full items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2 text-left text-sm text-fg-secondary transition-colors hover:border-line-strong">
-        <IconPlan className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden />
-        <span className="min-w-0 flex-1 truncate">과제 계획 {plan.status_label} · 단계 {plan.stages.length}개{plan.open_comments ? ` · 의견 ${plan.open_comments}건` : ""} · 최종 산출물: {plan.final_deliverable || "미기재"}</span>
-        <span className="shrink-0 text-xs text-fg-muted">계획 보기</span>
-      </button>
-    );
-  }
-  const c = gps.current;
-  const pct = gps.total ? Math.round((gps.done / gps.total) * 100) : 0;
+const md = (iso: string) => iso.slice(5).replace("-", "/");
+const Alert = ({ state }: { state: Station["state"] }) => <span className={state === "bad" ? "text-danger" : "text-warn"}>{STATION_LABEL[state]}</span>;
+
+/** 끝난 단계는 날짜만(지난 기한이어도 붉게 하지 않는다) */
+function Due({ due, done }: { due: string; done: boolean }) {
+  if (!due) return <span className="text-fg-muted">기한 미정</span>;
+  if (done) return <span className="num">{md(due)}</span>;
+  const d = dday(due);
+  if (d && d.n < 0) return <span className="num text-danger">{md(due)} · {-d.n}일 지남</span>;
+  return <span className="num">{md(due)} <span className="text-fg-muted">{d?.label}</span></span>;
+}
+
+const Fact = ({ name, wide = false, children }: { name: string; wide?: boolean; children: ReactNode }) => (
+  <div className={wide ? "min-w-0 flex-1" : "shrink-0"}><dt>{name}</dt><dd>{children}</dd></div>
+);
+
+/** 눈금판 한 장. 비어 있는 값은 무엇이 빠졌는지 적는다(휴대폰은 줄인다) */
+function Reading({ course, s, here, pm, compact }: { course: Course; s: Station; here: boolean; pm: string; compact: boolean }) {
+  const plan = course.kind === "plan";
+  const owner = s.owner || (here && !plan ? pm : "");
   return (
-    <button type="button" onClick={onOpenPlan} data-gps="agreed" title={gpsLine(gps)} aria-label={`과제 GPS: ${gpsLine(gps)}`}
-      className="group relative flex w-full items-center gap-3 overflow-hidden rounded-xl bg-surface-subtle px-3.5 py-2 text-left text-sm transition-colors hover:bg-surface-hover">
-      {/* 4.14.0 9.18 단계 막대: 완료 · 현재(12px, 막힘이면 빗금) · 남은 칸 */}
-      {!mobile && <span className="seg-wrap w-24 shrink-0" aria-hidden title={`${pct}% 완료`}>
-        {Array.from({ length: gps.total || 0 }, (_, i) => {
-          const cur = !!c && !gps.all_done && i === c.seq - 1;
-          return <span key={i} className="seg-cell" data-current={cur || undefined}
-            data-status={i < gps.done ? "done" : cur ? (c?.status === "blocked" ? "conflict" : "in_progress") : "todo"} />;
-        })}
-      </span>}
-      <span className="relative flex min-w-0 flex-1 items-center gap-x-3 gap-y-0.5 overflow-hidden">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <IconStage className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden />
-          <span className="truncate text-fg"><span className="text-fg-muted">최종 산출물 </span>{gps.final_deliverable || "미기재"}</span>
-        </span>
-        {/* 4.19.0: 휴대폰은 바로 위 한 줄(현재 단계 · 담당 · 마감)과 겹치지 않게 최종 산출물만 */}
-        {!mobile && <span className="flex min-w-0 items-center gap-1.5">
-          <IconLocate className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden />
-          <span className="truncate text-fg-strong">
-            {gps.all_done ? `전체 ${gps.total}단계 완료` : c ? <><span className="num">{c.seq}/{gps.total}</span>단계 · {c.title}</> : "단계 없음"}
-            {c?.status === "blocked" && <span className="ml-1.5 text-danger">막힘</span>}
-          </span>
-        </span>}
-        {!mobile && c && !gps.all_done && (
-          <span className="flex min-w-0 items-center gap-1.5 text-fg-secondary">
-            <span className="truncate">{who(c)}</span>
-            {gps.next && <><IconNext className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden /><span className="truncate text-fg-muted">{who(gps.next)}</span></>}
-          </span>
-        )}
-      </span>
-      <span className="relative shrink-0 text-xs text-fg-muted">{gps.status === "locked" ? `v${gps.version} 확정` : `v${gps.version} 개정 협의`}</span>
-      <span className="relative shrink-0 text-xs font-medium text-accent-strong group-hover:underline">과제 계획 열기</span>
+    <>
+      <p className="course-count"><b className="num">{s.seq}</b><span className="num"> / {course.stations.length}</span></p>
+      <div className="course-name">
+        <p className="course-title">{s.label}</p>
+        <p className="course-state">{s.state === "bad" || s.state === "wait" ? <Alert state={s.state} /> : STATION_LABEL[s.state]}</p>
+      </div>
+      <dl className="course-facts">
+        {(plan || here) && <Fact name="담당">{owner || <span className={here ? "text-warn" : "text-fg-muted"}>{here ? "지정 필요" : "미정"}</span>}</Fact>}
+        {plan && <Fact name="마감"><Due due={s.due} done={s.state === "done"} /></Fact>}
+        {(s.out || (plan && !compact)) && <Fact name={here ? "이번 산출물" : "산출물"} wide>{s.out || <span className="text-fg-muted">아직 정하지 않았습니다</span>}</Fact>}
+      </dl>
+    </>
+  );
+}
+
+export default function ProjectGpsBanner({ flow, data, project, pmName = "", busy = false, incubating = false, mobile = false, converting = false, canApprove = false, canArtifacts = false,
+  onOpenPlan, onConvert, onOpen, onStation }: {
+  flow: Flow | null; data: PlanResponse | null; project?: Project; pmName?: string; busy?: boolean; incubating?: boolean; mobile?: boolean; converting?: boolean;
+  canApprove?: boolean; canArtifacts?: boolean;
+  onOpenPlan: () => void; onConvert: () => void; onOpen: (t: StageTab) => void; onStation: (key: string, kind: Course["kind"]) => void;
+}) {
+  const [probe, setProbe] = useState<number | null>(null);
+  const drag = useRef(false);
+  const plan = data?.plan ?? null;
+  const gps = data?.gps?.agreed ? data.gps : null;
+  const canConvert = !!data && !plan && data.can_edit;
+  const planNote = !plan ? "" : gps ? `v${gps.version} ${gps.status === "locked" ? "확정" : "개정 협의"}` : `계획 ${plan.status_label}${plan.open_comments ? ` · 의견 ${plan.open_comments}건` : ""}`;
+
+  /* 경로의 끝: 최종 산출물(누르면 계획) 또는 맞춤 계획으로 전환 */
+  const goal = plan ? { icon: IconStage, title: plan.final_deliverable || "최종 산출물 미기재", sub: `최종 산출물 · ${planNote}`, act: "과제 계획 열기", run: onOpenPlan }
+    : canConvert ? { icon: IconPlan, title: converting ? "옮기는 중" : "맞춤 계획으로 전환", sub: "단계 · 담당 · 완료 기준을 이 과제에 맞게", act: "맞춤 계획으로 전환", run: onConvert } : null;
+  if (incubating) return goal && (
+    <button type="button" className="course-goal-row border-y border-line py-2" data-gps={gps ? "agreed" : plan ? "draft" : undefined} onClick={goal.run} disabled={converting}>
+      <goal.icon size={18} className="shrink-0 text-fg-subtle" />
+      <span className="min-w-0 flex-1"><span className="course-label">{goal.title}</span><span className="course-sub">{goal.sub}</span></span>
+      <IconNext className="h-4 w-4 shrink-0 text-fg-subtle" />
     </button>
+  );
+
+  const course = buildCourse(flow, data, project?.signal === "gate_waiting");
+  if (!course) return <div className="course-wait" role="status">현재 단계를 불러오는 중</div>;
+
+  const { stations, at, kind } = course;
+  const n = stations.length;
+  const cols = n + (goal ? (mobile ? 0.6 : 1.3) : 0);
+  const shown = probe ?? at;
+  const next = nextStep({ flow, plan: data, project, busy, canApprove, canArtifacts });
+  const button = (label: string, go: () => void, urgent = false, name?: string) => (
+    <button type="button" className={`${urgent ? "btn-primary" : "btn-ghost"} course-next`} aria-label={name} disabled={converting} onClick={go}>{label}<IconNext className="h-4 w-4" /></button>
+  );
+  const nextBtn = mobile && probe !== null && probe !== at
+    ? probe < n ? button("이 단계 열기", () => onStation(stations[probe].key, kind)) : goal && button(goal.act, goal.run)
+    : next && button(next.label, () => onOpen(next.tab), next.urgent, `다음 행동: ${next.label}`);
+
+  const slide = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse" || !drag.current) return;
+    const b = e.currentTarget.getBoundingClientRect();
+    const i = stationAt(e.clientX - b.left, b.width, cols, goal ? n + 1 : n);
+    if (i !== shown) { setProbe(i); try { navigator.vibrate?.(5); } catch { /* 지원하지 않는 기기 */ } }
+  };
+  const drop = () => { drag.current = false; };
+
+  return (
+    <section className="course" data-stage-line data-gps={gps ? "agreed" : plan ? "draft" : "track"} data-compact={mobile || undefined} data-goal={!!goal || undefined} data-done={at === n || undefined}
+      aria-label={gps ? `과제 GPS: ${gpsLine(gps)}` : "과제 진행 단계"}
+      style={{ "--cols": cols, "--span": goal ? n : Math.max(1, n - 1), "--at": Math.min(at, goal ? n : n - 1) } as CSSProperties}>
+      <div className="course-read">
+        <div className="course-stack">
+          {stations.map((s, i) => (
+            <div key={s.key} className="course-panel" data-on={i === shown} aria-hidden={i !== shown || undefined}>
+              <Reading course={course} s={s} here={i === at} pm={pmName} compact={mobile} />
+            </div>
+          ))}
+          <div className="course-panel" data-on={shown === n} aria-hidden={shown !== n || undefined}>
+            <p className="course-count">{at === n ? <><b className="num">{n}</b><span className="num"> / {n}</span></> : goal && <goal.icon size={34} />}</p>
+            <div className="course-name"><p className="course-title">{goal?.title ?? "모든 단계를 마쳤습니다"}</p><p className="course-state">{at === n ? `모든 단계 완료${goal ? ` · ${goal.sub}` : ""}` : goal?.sub}</p></div>
+            {plan?.definition_of_done && <dl className="course-facts"><Fact name="완료 기준" wide>{plan.definition_of_done}</Fact></dl>}
+          </div>
+        </div>
+        {!mobile && nextBtn}
+      </div>
+
+      {/* 경로가 트랙 ↔ 계획으로 바뀌면 새로 그린다(광점이 엉뚱한 길을 지나가지 않게) */}
+      <div key={`${kind}${n}`} className="course-rail" onPointerLeave={(e) => { if (e.pointerType === "mouse") setProbe(null); }}
+        onPointerDown={(e) => { drag.current = e.pointerType !== "mouse"; }} onPointerMove={slide} onPointerUp={drop} onPointerCancel={drop}>
+        <span className="course-line" aria-hidden />
+        <span className="course-line course-beam" aria-hidden />
+        <ol className="course-stops">
+          {stations.map((s, i) => (
+            <li key={s.key} data-state={s.state} data-here={i === at || undefined}>
+              <button type="button" aria-current={i === at ? "step" : undefined} data-probe={probe === i || undefined}
+                aria-label={[`${s.seq}단계 ${s.label}`, STATION_LABEL[s.state], s.owner && `담당 ${s.owner}`, s.due && `마감 ${md(s.due)}`, s.out].filter(Boolean).join(", ")}
+                onPointerEnter={(e) => { if (e.pointerType === "mouse") setProbe(i); }}
+                onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) setProbe(i); }} onBlur={() => { if (!mobile) setProbe(null); }}
+                onClick={() => (mobile ? setProbe(i === at ? null : i) : onStation(s.key, kind))}>
+                <span className="course-dot" aria-hidden />
+                <span className="course-label">{s.label}</span>
+                <span className="course-sub">{s.state === "bad" || s.state === "wait" ? <Alert state={s.state} />
+                  : kind === "plan" ? s.due && <span className="num">{md(s.due)}</span> : s.count > 0 && <span className="num">산출물 {s.count}건</span>}</span>
+              </button>
+            </li>
+          ))}
+          {goal && (
+            <li className="course-goal" data-here={at === n || undefined}>
+              <button type="button" data-probe={probe === n || undefined} aria-label={`${goal.title}, ${goal.sub}. ${goal.act}`} disabled={converting}
+                onPointerEnter={(e) => { if (e.pointerType === "mouse") setProbe(n); }}
+                onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) setProbe(n); }} onBlur={() => { if (!mobile) setProbe(null); }}
+                onClick={() => (mobile ? setProbe(n) : goal.run())}>
+                <span className="course-dot" aria-hidden><goal.icon size={18} /></span>
+                <span className="course-label">{goal.title}</span><span className="course-sub">{goal.sub}</span>
+              </button>
+            </li>
+          )}
+        </ol>
+        {at < n && <span className="course-light" data-state={stations[at].state} aria-hidden />}
+        {probe !== null && <span className="course-probe" style={{ "--probe": probe } as CSSProperties} aria-hidden />}
+      </div>
+      {mobile && nextBtn}
+    </section>
   );
 }
