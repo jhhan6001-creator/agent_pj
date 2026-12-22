@@ -210,6 +210,10 @@ def test_ai_run_shows_the_agent_and_the_person_who_asked(client):
     assert (gate["verb"], gate["actor"]["name"], gate["by_ai"]) == ("승인", "한지호", False)
     approved = [r for r in rows(client, project_id=pid, auto=True) if r["auto"] == "승인" and r["entity"] == "artifact"]
     assert approved and all(diff(r)["상태"][1] == "승인됨" for r in approved)
+    # 산출물 목록에도 시킨 사람이 붙는다
+    asked = {"email": LEAD, "name": "한지호", "ai": True}
+    assert {a["made_by"]["name"] for a in ok(client.get(f"/api/projects/{pid}/artifacts", headers=L))["artifacts"]} == {"한지호"}
+    assert all(a["made_by"] == asked for a in ok(client.get("/api/library", headers=L, params={"project_id": pid}))["items"])
     # 「AI 가 한 일」 만 골라 보기
     assert all(r["by_ai"] for r in rows(client, project_id=pid, actor="ai"))
 
@@ -342,7 +346,7 @@ put_project_owner project_photo plan_update_header plan_preview_run plan_ai_revi
 plan_convert plan_draft plan_handoff plan_lock plan_add_stage plan_delete_stage plan_update_stage plan_move_stage
 plan_stage_progress set_project_pm_api revise_ppt_endpoint promote retry_run rerun slide_feedback put_track rag_delete add_rule
 delete_rule edit_rule approve_rule reject_rule create_urgent_task_api delete_urgent_task_api update_urgent_task_api
-add_urgent_item_api delete_urgent_item_api toggle_urgent_item_api synthesize_urgent_task_api revision upload_dropzone
+add_urgent_item_api delete_urgent_item_api toggle_urgent_item_api synthesize_urgent_task_api revision upload_dropzone upload_thumb use_thumb
 """.split()
 NOT_RECORDED = {
     "내 계정만의 설정 · 메일 · 연결 (남에게 보이지 않는 값)": """

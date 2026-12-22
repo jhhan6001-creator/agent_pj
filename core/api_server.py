@@ -978,6 +978,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         metas = engine.ax.all_project_meta()  # v0.7
         names = engine.ax.names("channel")  # v0.63: Slack 채널 이름 캐시
         open_bn = engine.bottlenecks.open_by_project()  # v0.85: 병목 인라인 태그
+        thumbs = project_thumbs()
         for p in out:
             bn = open_bn.get(p["project_id"], [])
             p["bottleneck_count"] = len(bn)
@@ -995,6 +996,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             p["busy"] = engine.is_busy(p["project_id"])
             p["active_run_id"] = engine.active_run(p["project_id"])  # v0.61: 중단 버튼 대상
             p["is_private"] = p["project_id"] in private
+            p["thumb"] = thumbs.get(p["project_id"])
         return with_people(request, out)
 
     @app.get("/api/projects/{project_id}")
@@ -1266,11 +1268,13 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not ctx.can("view_lead_only_artifacts"):
             arts = [a for a in arts if meta.get(a.artifact_id, {}).get("visibility") != "lead_only"]
         latest_ids = set(project.latest_artifacts.values())
+        makers = engine.changes.makers("artifact", project_id)
         items = []
         from .prl import readiness
         from .tool_roundtrip import file_id as pc_file_id
         for a in reversed(arts):
             items.append({**a.model_dump(mode="json"), "is_latest": a.artifact_id in latest_ids,
+                          "made_by": makers.get(a.artifact_id),  # 4.28.0: 시킨 사람 (이력 이전 산출물은 None)
                           "prl": readiness(a.artifact_type, a.verification),
                           "refinement_enabled": settings.refine_loop == "on",
                           **meta.get(a.artifact_id, {"sub_category": "", "visibility": "team"}),
@@ -1749,6 +1753,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         visible = project_filter(ctx)
         pids = [project_id] if project_id else [p["project_id"] for p in service.list_active_projects()]
         names = project_names()
+        makers = engine.changes.makers("artifact", project_id)
         items: list[dict[str, Any]] = []
         for pid in pids:
             if not visible(pid):
@@ -1764,7 +1769,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 items.append({"artifact_id": a.artifact_id, "project_id": pid, "project_name": names.get(pid, pid),
                               "artifact_type": a.artifact_type, "version": a.version, "status": a.status,
                               "title": a.summary.headline, "key_metrics": a.summary.key_metrics,
-                              "author": a.author.name, "created_at": a.created_at.isoformat(),
+                              "author": a.author.name, "made_by": makers.get(a.artifact_id), "created_at": a.created_at.isoformat(),
                               "sub_category": m["sub_category"], "visibility": m["visibility"], "group": g,
                               "file_name": Path(a.content_path).name,
                               "file_url": _static_url(engine, Path(a.content_path)) if a.artifact_type == "detail" else None})
@@ -2271,6 +2276,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     from .change_routes import install_change_routes  # 4.28.0: 변경 이력 · 지금 누가
     with_people = install_change_routes(app, engine, ensure_visible=ensure_visible, project_filter=project_filter,
                                         project_names=lambda: project_names(), identity=identity, lead_only_ids=lead_only_ids)
+    from .project_thumbs import install as install_project_thumbs  # 4.28.0: 과제 썸네일
+    project_thumbs = install_project_thumbs(app, engine, ensure_visible=ensure_visible, project_or_404=project_or_404,
+                                            identity=identity, audit=audit)
 
     def mcp_url() -> str:
         if settings.public_mcp_url:

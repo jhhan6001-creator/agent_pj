@@ -523,10 +523,12 @@ class ChangeLog:
         rows = self._rows("SELECT at FROM change_log ORDER BY id LIMIT 1")
         return rows[0]["at"] if rows else ""
 
-    def created(self, entity: str, project_id: str = "") -> dict[str, dict[str, Any]]:
-        """항목 번호 → 처음 등록한 줄 (산출물을 시킨 사람 표시)."""
-        where, args = self._where((), True, project_id=project_id, entity=entity, action="create")
-        return {r["entity_id"]: self._out(r) for r in self._rows(f"SELECT * FROM change_log{where} ORDER BY id DESC", args)}
+    def makers(self, entity: str, project_id: str = "") -> dict[str, dict[str, Any]]:
+        """항목 번호 → 등록한 사람 (ai: AI 가 만들고 이 사람이 시켰다). 권한은 부르는 쪽이 이미 확인했다. 기록이 없으면 빠진다."""
+        rows = self._rows("SELECT entity_id, actor_email, actor_name, by_ai FROM change_log WHERE entity = ? AND "
+                          "action = 'create' AND actor_name <> ''" + (" AND project_id = ?" if project_id else ""),
+                          [entity, *([project_id] if project_id else [])])
+        return {r["entity_id"]: {"email": r["actor_email"], "name": r["actor_name"], "ai": bool(r["by_ai"])} for r in rows}
 
     @staticmethod
     def _out(r: dict[str, Any], full: bool = False) -> dict[str, Any]:
