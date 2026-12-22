@@ -55,10 +55,10 @@ COLLAB_VERBS = {"accept": "수락", "propose": "조율 제안", "decline": "거�
 COLLAB = Entity("collab", "협조 요청", "work", "collab_requests", (
     Field("title", "제목"), Field("description", "내용", "long"), Field("assignee_email", "받는 사람", "person"),
     Field("due_date", "요청 기한", "date"), Field("confirmed_due", "합의한 기한", "date"),
-    Field("status", "상태", "choice", COLLAB_STATUS_LABELS)))
+    Field("status", "상태", "choice", COLLAB_STATUS_LABELS, first="pending")))
 INPUT = Entity("input", "과제 입력자료", "file", "project_inputs", (
-    Field("category", "구분", "choice", INPUT_CATEGORIES), Field("memo", "메모", "long"),
-    Field("size_bytes", "크기", read=size_text)), title="original_name")
+    Field("category", "구분", "choice", INPUT_CATEGORIES, first="other"), Field("memo", "메모", "long"),
+    Field("size_bytes", "크기", read=size_text)), title="original_name", made="올림")
 
 
 def _valid_date(value: str) -> str:

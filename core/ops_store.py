@@ -110,7 +110,7 @@ ITEM_AUTHOR_COLUMNS = ("owner_email", "created_by", "updated_by", "updated_at", 
 ITEM = Entity("item", "일정", "schedule", "milestones_and_meetings", (
     Field("title", "제목"), Field("item_type", "구분", "choice", {"meeting": "미팅", "milestone": "마일스톤"}),
     Field("due_date", "날짜", "date"),
-    Field("status", "상태", "choice", {"open": "예정", "in_progress": "진행 중", "done": "완료", "dismissed": "취소"}),
+    Field("status", "상태", "choice", {"open": "예정", "in_progress": "진행 중", "done": "완료", "dismissed": "취소"}, first="open"),
     Field("owner_email", "담당자", "person"), Field("owner_discipline", "담당 직군", "choice", DISCIPLINE_LABELS),
     Field("attendees_json", "참석", "list", DISCIPLINE_LABELS), Field("agenda_or_notes", "메모", "long"),
     Field("project_id", "과제", "project")), need="view_milestones_meetings")
@@ -122,7 +122,7 @@ PRIVACY = Entity("privacy", "과제 공개 범위", "info", "project_flags", (
 USER = Entity("user", "팀원", "team", "users", (
     Field("display_name", "이름"), Field("role", "역할", "choice", ROLE_LABELS),
     Field("discipline", "직군", "choice", DISCIPLINE_LABELS), Field("slack_user_id", "Slack ID"),
-    Field("is_active", "사용", "choice", {0: "정지", 1: "사용 중"})),
+    Field("is_active", "사용", "choice", {0: "정지", 1: "사용 중"}, first=1)),
     pk="email", title=lambda r: r["display_name"] or r["email"], project="", need="manage_users_permissions")
 SIGNUP = Entity("signup", "가입 요청", "team", "signup_requests", (
     Field("status", "상태", "choice", {"pending": "승인 대기", "rejected": "거절"}),),
@@ -132,12 +132,12 @@ SIGNUP_POLICY = Entity("signup_policy", "가입 승인 방식", "team", "account
     title="", project="", need="manage_users_permissions", blank={"required": 0})
 RAG_DOC = Entity("rag_doc", "지식창고 문서", "file", "rag_catalog", (
     Field("source_file", "파일"), Field("category", "분류", "choice", RAG_CATEGORY_LABELS),
-    Field("status", "검색", "choice", {"active": "사용", "quarantined": "검색 제외"}),
+    Field("status", "검색", "choice", {"active": "사용", "quarantined": "검색 제외"}, first="active"),
     Field("tier", "범위", "choice", {"company": "회사 공통", "project": "과제", "domain": "분야별"})),
     pk="doc_id", title="source_file", need="view_rag_map")
 SHARE = Entity("share", "공유 링크", "command", "share_links", (
-    Field("title", "제목"), Field("expires_at", "만료", "date"),
-    Field("revoked", "상태", "choice", {0: "열림", 1: "회수"})),
+    Field("title", "제목"), Field("artifact_ids", "담은 산출물", read=lambda v: f"{len(json.loads(v or '[]'))}건"),
+    Field("expires_at", "만료", "time"), Field("revoked", "상태", "choice", {0: "열림", 1: "회수"}, first=0)),
     pk="token", need="create_partial_share",
     ident=lambda r: hashlib.sha256(r["token"].encode()).hexdigest()[:12])  # 주소를 열 수 있는 토큰은 남기지 않는다
 

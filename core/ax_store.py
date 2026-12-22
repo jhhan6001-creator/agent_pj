@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Iterable, Optional
 
 from .blackboard import PROJECT
-from .change_log import Entity, Field, Target, tracking
+from .change_log import Entity, Field, Target, size_text, tracking
 from .db_utils import connect as db_connect, retry_locked
 from .db_v09_migration import migrate
 from .tracks import DEFAULT_TRACK, normalize_track
@@ -35,11 +35,13 @@ EVIDENCE_REVISION = Entity("evidence", "측정 자료 비교", "file", "evidence
     Field("prev_quant", "이전 값"), Field("new_quant", "새 값")), title="original_name", need="view_artifacts")
 PROPOSAL = Entity("proposal", "엔진 개선 제안", "team", "improvement_proposals", (
     Field("symptom", "증상", "long"),
-    Field("status", "상태", "choice", {"proposed": "검토 대기", "approved": "승인", "dismissed": "보류"})),
+    Field("status", "상태", "choice", {"proposed": "검토 대기", "approved": "승인", "dismissed": "보류"}, first="proposed")),
     title="symptom", need="manage_rules")
 GOLDEN_CASE = Entity("golden_case", "모범 과제", "team", "golden_cases", (
     Field("title", "제목"), Field("actual_duration_days", "실제 기간", read=lambda v: f"{v}일"),
     Field("key_lessons", "교훈", "long")), need="view_artifacts")
+SHARED_FILE = Entity("shared_file", "공유 파일", "file", "slack_bridge_files", (Field("size", "크기", read=size_text),),
+                     pk="file_id", title="name", made="올림")
 
 
 def now_iso() -> str:
@@ -141,7 +143,7 @@ class AXStore:
 
     def save_bridge_file(self, file_id: str, project_id: str, path: Path, name: str, size: int) -> None:
         self._exec("INSERT OR IGNORE INTO slack_bridge_files VALUES (?, ?, ?, ?, ?, ?)",
-                   (file_id, project_id, str(path), name, size, now_iso()))
+                   (file_id, project_id, str(path), name, size, now_iso()), SHARED_FILE.at(file_id))
 
     def drop_upload(self, destination: str, digest: str, owner: str) -> dict[str, Any]:
         self._exec("INSERT OR IGNORE INTO slack_bridge_uploads(destination,digest,owner,created_at) VALUES (?,?,?,?)",

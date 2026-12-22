@@ -68,12 +68,12 @@ DDL = [
 FILE = Entity("design_file", "설계 파일", "file", "design_files", (
     Field("kind", "구분", "choice", KINDS), Field("board", "보드"), Field("revision", "판본"),
     Field("units_code", "단위", read=lambda v: INSUNITS_NAME.get(v, "") if v is not None else ""),
-    Field("size", "크기", read=size_text)), title=lambda r: f"{r['revision']} · {r['original_name']}")
+    Field("size", "크기", read=size_text)), title=lambda r: f"{r['revision']} · {r['original_name']}", made="올림")
 RULES = Entity("design_rule", "정합 검사 기준", "file", "design_rules", (
     Field("min_edge_clearance_mm", "외곽 최소 간격(mm)"), Field("hole_offset_max_mm", "홀 허용 편차(mm)"),
     Field("assembly_tol_mm", "조립 위치 공차(mm)"), Field("housing_tol_mm", "하우징 공차(mm)"),
     Field("align_residual_max_mm", "정렬 잔차 한계(mm)"), Field("source", "출처")), title="board")
-COMMENT = Entity("design_comment", "설계 의견", "talk", "design_comments", (Field("body", "의견", "long"),), title="")
+COMMENT = Entity("design_comment", "설계 의견", "talk", "design_comments", (Field("body", "의견", "long"),), title="", made="남김")
 
 
 class _Pair(Entity):

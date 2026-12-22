@@ -30,7 +30,7 @@ OPEN_STATUSES = ("open", "escalated")
 BOTTLENECK = Entity("bottleneck", "병목", "work", "project_bottlenecks", (
     Field("title", "제목"), Field("category", "구분", "choice", CATEGORY_LABELS), Field("counterparty", "상대"),
     Field("impact_summary", "영향", "long"), Field("owner_email", "담당자", "person"),
-    Field("expected_resolve_date", "해소 예정일", "date"), Field("status", "상태", "choice", STATUS_LABELS),
+    Field("expected_resolve_date", "해소 예정일", "date"), Field("status", "상태", "choice", STATUS_LABELS, first="open"),
     Field("resolution_note", "해소 내용", "long"), Field("project_id", "과제", "project")))
 
 

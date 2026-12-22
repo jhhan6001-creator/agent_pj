@@ -41,14 +41,15 @@ class _Part(Entity):
 URGENT = Entity("urgent", "긴급업무", "work", "urgent_tasks", (
     Field("title", "제목"), Field("description", "내용", "long"), Field("priority", "급한 정도", "choice", PRIORITY_LABELS),
     Field("due_date", "기한", "date"),
-    Field("status", "상태", "choice", {"open": "시작 전", "in_progress": "진행 중", "done": "완료", "archived": "보관"}),
+    Field("status", "상태", "choice", {"open": "시작 전", "in_progress": "진행 중", "done": "완료", "archived": "보관"}, first="open"),
     Field("summary_md", "취합 요약", "long")), project="")
 URGENT_ITEM = _Part("urgent", "긴급업무 세부 업무", "work", "urgent_task_items", (
     Field("title", "세부 업무"), Field("assignee_name", "담당"),
-    Field("status", "상태", "choice", {"open": "진행 전", "done": "완료"})),
+    Field("status", "상태", "choice", {"open": "진행 전", "done": "완료"}, first="open")),
     title=lambda r: f"{r['task_title']} › {r['title']}", project="", ident=lambda r: r["task_id"])
 URGENT_FILE = _Part("urgent", "긴급업무 자료", "work", "urgent_task_files", (Field("original_name", "파일"),),
-                    title=lambda r: f"{r['task_title']} › {r['original_name']}", project="", ident=lambda r: r["task_id"])
+                    title=lambda r: f"{r['task_title']} › {r['original_name']}", project="", ident=lambda r: r["task_id"],
+                    made="올림")
 
 _PREFIX_RE = re.compile(
     r"^\s*(?:\[?\s*(?:긴급업무|긴급지시|긴급|대표님\s*긴급지시|업무지시|업무분배)\s*\]?\s*[:：\-]?\s*)+",

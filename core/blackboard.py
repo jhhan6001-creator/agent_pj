@@ -21,8 +21,8 @@ from .versions import CURRENT
 from .db_utils import connect as db_connect, retry_locked
 from .project_dialog import BRIEF_FIELDS, brief_text
 from .project_names import display_name
-from .schemas import Artifact, IncomingEvent, ProjectBlackboard, SummaryCard
-from .tracks import TRACKS
+from .schemas import Artifact, IncomingEvent, PoCCharter, ProjectBlackboard, SummaryCard
+from .tracks import DEFAULT_TRACK, TRACKS
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS refinement_usage (
@@ -152,12 +152,12 @@ def _flat_project(row: dict[str, Any]) -> dict[str, Any]:
 PROJECT = Entity("project", "과제 정보", "info", "projects", (
     Field("name", "과제 이름"), Field("project_code", "과제 코드"),
     Field("lifecycle_stage", "단계", "choice", {"IDEA": "아이디어방", "INCUBATING": "아이디어방", "ACTIVE": "정식 과제",
-                                               "ARCHIVED": "보관"}),
-    Field("track_type", "트랙", "choice", {k: t.name for k, t in TRACKS.items()}),
+                                               "ARCHIVED": "보관"}, first="IDEA"),
+    Field("track_type", "트랙", "choice", {k: t.name for k, t in TRACKS.items()}, first=DEFAULT_TRACK),
     Field("charter.core_hypothesis", "핵심 가설", "long"), Field(_KPIS, "성공 기준", "long"),
     Field("charter.proto_budget_krw", "시제품 예산", read=lambda v: f"{int(v):,}원" if v else ""),
     Field("charter.target_demo_weeks", "목표 시연", read=lambda v: f"{v}주" if v else ""),
-    Field("charter.regulatory_boundary", "규제 범위"),
+    Field("charter.regulatory_boundary", "규제 범위", first=PoCCharter().regulatory_boundary),
     *(Field(f"brief.{k}", f"개요 · {label}", "long") for k, label in BRIEF_FIELDS if k != "title")),
     pk="project_id", title="", view=_flat_project)
 
@@ -176,9 +176,9 @@ def _artifact_title(row: Mapping[str, Any]) -> str:
 
 
 ARTIFACT = Entity("artifact", "산출물", "file", "artifacts", (
-    Field("status", "상태", "choice", {"draft": "초안", "verified": "검증됨", "approved": "승인됨", "rejected": "반려"}),
+    Field("status", "상태", "choice", {"draft": "초안", "verified": "검증됨", "approved": "승인됨", "rejected": "반려"}, first="draft"),
     Field("sub_category", "분류"),
-    Field("visibility", "공개 범위", "choice", {"team": "팀 전체", "lead_only": "팀장 전용", "shared_link": "공유 링크"})),
+    Field("visibility", "공개 범위", "choice", {"team": "팀 전체", "lead_only": "팀장 전용", "shared_link": "공유 링크"}, first="team")),
     pk="artifact_id", title=_artifact_title, need="view_artifacts")
 
 

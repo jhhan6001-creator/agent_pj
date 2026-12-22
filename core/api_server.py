@@ -2940,6 +2940,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(401, "유효한 개인 워커 토큰이 필요합니다.")
         if not await bridge.member(user["slack_user_id"]):
             raise HTTPException(403, "Slack 팀 채널 멤버십을 확인할 수 없습니다.")
+        change_log.set_who(user["email"], role=user.get("role") or "", via="pc", slack_user_id=user["slack_user_id"])
         return bridge, user
 
     @app.post(f"{WORKER_BRIDGE_PREFIX}upload-dropzone")
@@ -4915,7 +4916,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             if engine.mcp is None:
                 status = "text"
             else:
-                res = await engine.mcp.ingest_document(path, "project", project_id, "general")
+                with change_log.derived(change_log.INDEXED):
+                    res = await engine.mcp.ingest_document(path, "project", project_id, "general")
                 status = "failed" if (isinstance(res, dict) and res.get("error")) else "indexed"
         except Exception:  # noqa: BLE001
             log.warning("과제 입력물 지식창고 등록 실패 (%s)", item.get("original_name"), exc_info=True)

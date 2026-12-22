@@ -24,7 +24,7 @@ from typing import Any, Awaitable, Callable, Literal, Optional
 from agents.registry import AGENT_SPECS, AgentRunner, deck_path_for, wbs_path_for
 
 from .blackboard import Blackboard, artifact_label, safe_name
-from .change_log import ChangeLog, Who, by_ai, derived, now_iso, set_who
+from .change_log import ChangeLog, Who, by_ai, change, derived, now_iso, set_who
 from .config import Settings
 from .event_bus import EventBus
 from .context_packer import TwoStrikeBreaker, signature_from_review
@@ -1788,7 +1788,9 @@ class Engine:
         run_id = self.telemetry.start_run(project_id, thread_id, plan_dump)
         with derived(auto):
             self.changes.record(entity="run", label="AI 작업", project_id=project_id, entity_id=run_id,
-                                title=plan.intent_summary, verb=verb, summary=request if note is None else note)
+                                title=plan.intent_summary, verb=verb, summary=request if note is None else note,
+                                changes=[change("첨부", "", [self.ops.original_name(Path(a).name) for a in attachments])]
+                                if attachments else ())
         self._track(project_id, run_id, "running", plan.intent_summary)  # v0.62
         final_status = "failed"
         for agent_id, msg, u in pre_usage or []:

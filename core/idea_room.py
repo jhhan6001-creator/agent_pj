@@ -241,7 +241,7 @@ def _note_view(row: dict[str, Any]) -> dict[str, Any]:
 
 
 NOTE = Entity("idea_note", "자유의견", "talk", "idea_notes",
-              (change_log.Field("body", "의견", "long"), change_log.Field("files", "자료")), view=_note_view)
+              (change_log.Field("body", "의견", "long"), change_log.Field("files", "자료")), view=_note_view, made="남김")
 DRAFT = Entity("idea_draft", "제안서 초안", "file", "idea_drafts", (change_log.Field("content_md", "초안", "long"),), title="",
                ident=lambda r: r["project_id"])  # 과제마다 판이 이어지는 문서 하나로 본다
 

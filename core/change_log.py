@@ -40,6 +40,7 @@ MAX_VALUE = 20_000      # 값 하나에 남기는 최대 글자
 LIST_VALUE = 600        # 목록으로 보낼 때 값 하나의 최대 글자 (전문은 GET /api/changes/{id})
 LOCAL_NAME = "서버 PC"
 META_KEY = "rdax_who"   # MCP 호출에 행위자를 실어 보내는 이름
+INDEXED = "올린 파일을 지식창고에 등록"
 
 _DDL = (
     """CREATE TABLE IF NOT EXISTS change_log (
@@ -165,7 +166,7 @@ def _current() -> Optional[Who]:
 def outgoing() -> dict[str, str]:
     """따로 도는 MCP 서버에 넘길 행위자. 그쪽 저장소도 누가 시켰는지 알고 적는다."""
     who = _current()
-    return {**(asdict(who) if who else {}), "agent": _AI.get()}
+    return {**(asdict(who) if who else {}), "agent": _AI.get(), "derived": _DERIVED.get()}
 
 
 @contextmanager
@@ -176,7 +177,8 @@ def incoming(data: Any) -> Iterator[None]:
     if not (who["email"] or who["slack_user_id"]):
         yield
         return
-    with acting(**who), by_ai(str(data["agent"])) if data.get("agent") else by_person():
+    with acting(**who), derived(str(data.get("derived") or "")), \
+            by_ai(str(data["agent"])) if data.get("agent") else by_person():
         yield
 
 
@@ -254,12 +256,14 @@ def resolve_who(conn: sqlite3.Connection, project_id: str = "") -> tuple[Who, st
 # ================================================================ 값 비교
 @dataclass(frozen=True)
 class Field:
-    """이력에 남기는 항목 하나. kind: text | long | date | person | project | choice | list | image"""
+    """이력에 남기는 항목 하나. kind: text | long | date | time | person | project | choice | list | image
+    first: 새로 만들 때 늘 이 값이라 등록 줄에 적지 않는 값 (상태 「예정」 …)."""
     key: str
     label: str
     kind: str = "text"
     choices: Mapping[Any, str] = field(default_factory=dict)
     read: Optional[Callable[[Any], str]] = None
+    first: Any = None
 
     def show(self, conn: sqlite3.Connection, value: Any) -> str:
         if self.read is not None:
@@ -338,13 +342,15 @@ class Entity:
     title · project: 열 이름이거나 행 → 글자 함수.  view: JSON 열을 펼쳐 항목으로 만드는 함수.
     blank: 과제마다 한 줄인 설정 표에서 아직 줄이 없을 때의 값 (첫 지정도 「수정」 으로 남는다).
     ident: 이력에 남길 번호 (행의 키가 비밀 값일 때).  need: 이 이력을 볼 수 있는 권한 (빈 값 = 팀 전체).
+    made: 등록 줄의 동사 (「등록」 대신 파일은 「올림」, 의견은 「남김」).
     """
 
     def __init__(self, key: str, label: str, area: str, table: str, fields: Iterable[Field], *, pk: str = "id",
                  title: Rule = "title", project: Rule = "project_id", need: str = "",
                  view: Optional[Callable[[dict[str, Any]], dict[str, Any]]] = None,
-                 blank: Optional[Mapping[str, Any]] = None, ident: Optional[Callable[[Mapping[str, Any]], str]] = None):
-        self.key, self.label, self.area, self.table, self.pk = key, label, area, table, pk
+                 blank: Optional[Mapping[str, Any]] = None, ident: Optional[Callable[[Mapping[str, Any]], str]] = None,
+                 made: str = ""):
+        self.key, self.label, self.area, self.table, self.pk, self.made = key, label, area, table, pk, made
         self.fields, self.need = tuple(fields), need
         self._title, self._project, self._view, self._blank, self._ident = title, project, view, blank, ident
 
@@ -368,6 +374,7 @@ class Entity:
         if base is None:
             return 0
         action = "create" if before is None else "delete" if after is None else "update"
+        verb = verb or (self.made if action == "create" else "")
         title, changes = "", []
         entity_id = "" if self._ident else str(key)
         try:
@@ -375,7 +382,9 @@ class Entity:
             project_id = project_id or (self._of(self._project, base) if self._project else "")
             entity_id = self._ident(base) if self._ident else entity_id
             # 등록 · 삭제 줄에서는 이미 제목 · 과제로 보이는 두 항목을 되풀이하지 않는다
-            fields = self.fields if action == "update" else [f for f in self.fields if f.key not in (self._title, self._project)]
+            fields = self.fields if action == "update" else [
+                f for f in self.fields if f.key not in (self._title, self._project)
+                and not (action == "create" and f.first is not None and base.get(f.key) == f.first)]
             changes = diff(conn, fields, before, after)
         except sqlite3.Error:
             raise

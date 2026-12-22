@@ -470,10 +470,15 @@ class FtsIndex:
         return {"revoked": ids, "gate_seconds": gate_s, "db_seconds": time.perf_counter() - t0}
 
     def revoke_doc(self, doc_id: str, *, purge: bool = True) -> dict[str, Any]:
-        ids = [r["source_id"] for r in self._conn.execute("SELECT source_id FROM rag_sources WHERE doc_id=?", (doc_id,))]
+        ids = [r["source_id"] for r in self._read("SELECT source_id FROM rag_sources WHERE doc_id=?", (doc_id,))]
         return self.revoke(ids, purge=purge)
 
     # ---------------------------------------------------------- 조회
+    def _read(self, sql: str, args: tuple[Any, ...]) -> list[Any]:
+        """여러 에이전트가 각자의 스레드에서 동시에 검색한다. 연결 하나를 같이 쓰므로 잠근 채 끝까지 읽는다."""
+        with self._lock:
+            return self._conn.execute(sql, args).fetchall()
+
     def _row(self, row: Any) -> dict[str, Any]:
         d = dict(row)
         d["warnings"] = json.loads(d.pop("warnings_json") or "[]")
@@ -483,11 +488,11 @@ class FtsIndex:
         return d
 
     def get_source(self, source_id: str) -> Optional[dict[str, Any]]:
-        row = self._conn.execute("SELECT * FROM rag_sources WHERE source_id=?", (source_id,)).fetchone()
-        return self._row(row) if row is not None else None
+        rows = self._read("SELECT * FROM rag_sources WHERE source_id=?", (source_id,))
+        return self._row(rows[0]) if rows else None
 
     def sources_for_doc(self, doc_id: str) -> list[dict[str, Any]]:
-        return [self._row(r) for r in self._conn.execute(
+        return [self._row(r) for r in self._read(
             "SELECT * FROM rag_sources WHERE doc_id=? ORDER BY created_at", (doc_id,))]
 
     def replace_pdf_anchors(self, src: dict, path: Path, anchors: list[dict]) -> None:
@@ -513,16 +518,15 @@ class FtsIndex:
                 continue
             if not self.visible(src, viewer):
                 continue
-            file = self._conn.execute("SELECT path FROM pdf_files WHERE source_id=? AND sha=?",
-                                      (src["source_id"], src["content_sha256"])).fetchone()
-            if file and Path(file[0]).is_file():
-                return {**src, "path": file[0]}
+            file = self._read("SELECT path FROM pdf_files WHERE source_id=? AND sha=?",
+                              (src["source_id"], src["content_sha256"]))
+            if file and Path(file[0][0]).is_file():
+                return {**src, "path": file[0][0]}
         return None
 
     def pdf_page(self, source_id: str, page: int) -> list[dict]:
-        row = self._conn.execute("SELECT data FROM pdf_anchors WHERE source_id=? AND page=?",
-                                 (source_id, page)).fetchone()
-        return json.loads(row[0]) if row else []
+        rows = self._read("SELECT data FROM pdf_anchors WHERE source_id=? AND page=?", (source_id, page))
+        return json.loads(rows[0][0]) if rows else []
 
     def lifecycle_of_doc(self, doc_id: str, legacy_status: str = "verified") -> str:
         rows = [s for s in self.sources_for_doc(doc_id) if not s["revoked"]]
@@ -534,9 +538,10 @@ class FtsIndex:
         """반환 직전 원자 필터: 게이트 · 최신 DB 상태 · 공개 범위 · 외부 전송 허용."""
         if self.gate.is_revoked(src["source_id"]):
             return False
-        row = self._conn.execute(
+        rows = self._read(
             "SELECT state, revoked, lifecycle, visibility, external_llm_allowed FROM rag_sources WHERE source_id=?",
-            (src["source_id"],)).fetchone()
+            (src["source_id"],))
+        row = rows[0] if rows else None
         if row is None or row["revoked"] or row["state"] != "active" or row["lifecycle"] not in SEARCHABLE_LIFECYCLE:
             return False
         return viewer.allows(row["visibility"], bool(row["external_llm_allowed"]))
@@ -548,7 +553,7 @@ class FtsIndex:
         if not q:
             return []
         try:
-            rows = self._conn.execute(
+            rows = self._read(
                 "SELECT f.chunk_id, f.doc_id AS source_id, f.title, f.identifiers, f.body,"
                 " bm25(rag_chunks_fts, 0.0, 0.0, 1.5, 3.0, 1.0) AS bm25,"
                 " s.doc_id, s.original_filename, s.tier, s.project_id, s.domain, s.is_test, s.visibility,"
@@ -556,7 +561,7 @@ class FtsIndex:
                 " FROM rag_chunks_fts f JOIN rag_sources s ON s.source_id = f.doc_id"
                 " LEFT JOIN rag_chunk_meta m ON m.chunk_id = f.chunk_id"
                 " WHERE rag_chunks_fts MATCH ? AND s.revoked=0 AND s.state='active'"
-                " ORDER BY bm25 LIMIT ?", (q, max(1, limit) * 4)).fetchall()
+                " ORDER BY bm25 LIMIT ?", (q, max(1, limit) * 4))
         except Exception:  # noqa: BLE001  잘못된 질의 문법은 0건 처리
             return []
         out: list[dict[str, Any]] = []

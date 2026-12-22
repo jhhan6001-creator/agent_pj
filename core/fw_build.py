@@ -197,7 +197,7 @@ BOARD = Entity("fw_board", "펌웨어 보드 설정", "file", "fw_boards", (
 SOURCE = Entity("fw_source", "펌웨어 소스", "file", "fw_sources", (
     Field("board", "보드"), Field("origin", "들어온 길", "choice", {"upload": "파일 올림", "change": "변경안 적용"}),
     Field("change_json", "코드 변경", "long", read=lambda v: json.loads(v).get("patch", "") if v else "")),
-    title=lambda r: f"{r['revision']} · {r['original_name']}", need="view_artifacts")
+    title=lambda r: f"{r['revision']} · {r['original_name']}", need="view_artifacts", made="올림")
 
 
 class FwStore:

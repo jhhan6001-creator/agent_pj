@@ -22,7 +22,7 @@ from slack_sdk.errors import SlackApiError
 
 from core.versions import CURRENT
 from core.blackboard import safe_upload_name
-from core.change_log import by_ai, set_who
+from core.change_log import by_ai, derived, set_who
 from core.config import Settings
 from core.engine import PROMOTE, STAGE2, STAGE_LABELS, TRADEOFF, Engine, EngineResult, format_result
 from core.schemas import Actor, IncomingEvent
@@ -441,8 +441,9 @@ class SlackAdapter:
                     title="PPT Visual QA 보고서" if p.stem.endswith("_qa_report") else FILE_TITLES.get(p.suffix.lower(), p.name),
                 )
                 if channel == self.bridge.channel and self.engine.bb.project_exists(f"{channel}:{thread_ts}"):
-                    for file in response.get("files") or ([response["file"]] if response.get("file") else []):
-                        self.engine._spawn(self.bridge.accept_slack_file(client, f"{channel}:{thread_ts}", file))
+                    with derived("산출물을 Slack 에 올린 사본"):
+                        for file in response.get("files") or ([response["file"]] if response.get("file") else []):
+                            self.engine._spawn(self.bridge.accept_slack_file(client, f"{channel}:{thread_ts}", file))
             except Exception as exc:  # noqa: BLE001
                 log.exception("파일 업로드 실패: %s", p)
                 await client.chat_postMessage(channel=channel, thread_ts=thread_ts,

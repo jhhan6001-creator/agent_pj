@@ -78,19 +78,20 @@ class _WholePlan(Entity):
 
 _PLAN_LOGGED = (Logged("deliverable_kind", "산출물 구분", "choice", KIND_LABELS), Logged("final_deliverable", "최종 산출물", "long"),
                 Logged("definition_of_done", "완료 기준", "long"), Logged("summary", "계획 요약", "long"),
-                Logged("status", "상태", "choice", PLAN_STATUS_LABELS), Logged("version", "판본", read=lambda v: f"v{v}"))
+                Logged("status", "상태", "choice", PLAN_STATUS_LABELS, first="draft"),
+                Logged("version", "판본", read=lambda v: f"v{v}", first=1))
 PLAN = Entity("plan", "과제 계획", "plan", "project_plans", _PLAN_LOGGED, pk="plan_id", title="")
 WHOLE_PLAN = _WholePlan("plan", "과제 계획", "plan", "project_plans", (*_PLAN_LOGGED, Logged("stages", "단계 구성", "long")),
                         pk="plan_id", title="")
 STAGE = Entity("plan_stage", "계획 단계", "plan", "project_plan_stages", (
     Logged("title", "단계 이름"), Logged("seq", "순서", read=lambda v: f"{v}번째"),
-    Logged("status", "진행", "choice", STAGE_STATUS_LABELS), Logged("owner_email", "담당자", "person"),
+    Logged("status", "진행", "choice", STAGE_STATUS_LABELS, first="todo"), Logged("owner_email", "담당자", "person"),
     Logged("owner_discipline", "담당 직군", "choice", DISCIPLINE_LABELS), Logged("due_date", "마감", "date"),
     Logged("goal", "목표", "long"), Logged("stage_deliverable", "산출물", "long"),
     Logged("handoff_criteria", "완료 기준", "long")), pk="stage_id")
 COMMENT = Entity("plan_comment", "계획 의견", "talk", "project_plan_comments", (
-    Logged("body", "의견", "long"), Logged("resolved", "처리", "choice", {0: "열림", 1: "정리됨"})),
-    title="", project="")
+    Logged("body", "의견", "long"), Logged("resolved", "처리", "choice", {0: "열림", 1: "정리됨"}, first=0)),
+    title="", project="", made="남김")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS project_plans (

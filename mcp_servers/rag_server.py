@@ -379,6 +379,9 @@ class QdrantWriter:
                 res = await asyncio.to_thread(fn, *args, **kwargs)
                 if not fut.done():
                     fut.set_result(res)
+            except asyncio.CancelledError:  # 서버를 끌 때 색인 중이면 여기서 취소된다. 삼키면 서버가 꺼지지 않는다
+                fut.cancel()
+                raise
             except BaseException as exc:  # noqa: BLE001
                 if not fut.done():
                     fut.set_exception(exc)
