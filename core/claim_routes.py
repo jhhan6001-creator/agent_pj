@@ -34,16 +34,8 @@ def install_claim_routes(app, engine, vault, ensure_visible, ctx_of):
             return None
         return src
 
-    @app.get("/api/projects/{project_id}/artifacts/{artifact_id}/claims")
-    def artifact_claims(project_id: str, artifact_id: str, request: Request):
-        ctx = ensure_visible(request, project_id)
-        art = engine.bb.get_artifact(artifact_id)
-        if not art or art.project_id != project_id:
-            raise HTTPException(404, "산출물을 찾을 수 없습니다.")
-        meta = engine.ops.artifact_meta(project_id).get(artifact_id, {})
-        if not ctx.can("view_artifacts") or (meta.get("visibility") == "lead_only"
-                                            and not ctx.can("view_lead_only_artifacts")):
-            raise HTTPException(403, "산출물 열람 권한이 필요합니다.")
+    def claims_of(request, project_id, artifact_id):
+        """권한과 원문 판본이 맞는 근거만 온전히, 나머지는 문장과 쪽만. 산출물 열람 권한은 부르는 쪽이 확인한다."""
         with fts._lock:
             row = fts._conn.execute("SELECT data FROM pdf_claims WHERE project_id=? AND artifact_id=?",
                                     (project_id, artifact_id)).fetchone()
@@ -54,7 +46,19 @@ def install_claim_routes(app, engine, vault, ensure_visible, ctx_of):
                 result.append({"text": claim["text"], "page": claim.get("page", claim["source_page"])})
             else:
                 result.append(claim)
-        return JSONResponse({"claims": result}, headers=private)
+        return result
+
+    @app.get("/api/projects/{project_id}/artifacts/{artifact_id}/claims")
+    def artifact_claims(project_id: str, artifact_id: str, request: Request):
+        ctx = ensure_visible(request, project_id)
+        art = engine.bb.get_artifact(artifact_id)
+        if not art or art.project_id != project_id:
+            raise HTTPException(404, "산출물을 찾을 수 없습니다.")
+        meta = engine.ops.artifact_meta(project_id).get(artifact_id, {})
+        if not ctx.can("view_artifacts") or (meta.get("visibility") == "lead_only"
+                                            and not ctx.can("view_lead_only_artifacts")):
+            raise HTTPException(403, "산출물 열람 권한이 필요합니다.")
+        return JSONResponse({"claims": claims_of(request, project_id, artifact_id)}, headers=private)
 
     @app.get("/api/projects/{project_id}/anchors")
     def anchors(project_id: str, request: Request, doc_id: str, page: int = Query(ge=1)):
@@ -79,3 +83,5 @@ def install_claim_routes(app, engine, vault, ensure_visible, ctx_of):
         if not source(request, doc_id):
             raise HTTPException(403, "원문을 열 수 없습니다.")
         return Response(data, media_type="application/pdf", headers=private)
+
+    return claims_of

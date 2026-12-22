@@ -27,6 +27,7 @@ from typing import Any, Iterable, Optional
 
 from .crypto_vault import Vault, build_vault
 from .db_utils import connect as db_connect, retry_locked
+from .ops_store import DISCIPLINE_LABELS
 
 log = logging.getLogger("rdax.mail")
 
@@ -86,6 +87,27 @@ def _test_imap_smtp_credentials(
         else:
             raise
     return {"drafts_folder": drafts_folder, "smtp_port": used_smtp_port}
+
+
+_ADDR_RE = re.compile(r"^[^\s@<>\",]+@[^\s@<>\",]+\.[^\s@<>\",]+$")
+
+
+def unresolved_recipients(raw: str) -> list[str]:
+    """받는 사람 칸에 남은, 이메일 주소가 아닌 조각 (예: 고르지 않은 이름)."""
+    parts = [p.strip() for p in (raw or "").replace(";", ",").split(",") if p.strip()]
+    return [p for p in parts if not _ADDR_RE.match((re.search(r"<([^<>]*)>\s*$", p) or [None, p])[1].strip())]
+
+
+def _unique_addrs(addrs: list[str], skip: Iterable[str] = ()) -> list[str]:
+    def key(a: str) -> str:
+        return (email.utils.parseaddr(a)[1] or a).lower()
+
+    seen, out = {key(a) for a in skip}, []
+    for a in addrs:
+        if key(a) not in seen:
+            seen.add(key(a))
+            out.append(a)
+    return out
 
 
 def _parse_addrs(raw: str) -> list[str]:
@@ -768,6 +790,45 @@ class MailService:
             return team[:limit]
         return rows
 
+    def search_recipients(self, user_email: str, query: str = "", limit: int = 5) -> dict[str, Any]:
+        """4.20.0: 받는 사람 · 참조 추천. 등록 팀원과 내 주소록을 이메일 하나당 한 줄로 합친다.
+        검색어가 없으면 최근 연락처, 있으면 이름 일치 → 이름 시작 → 이름 포함 → 이메일 순서. 같은 이름은 모두 보여 주고 고르지 않는다."""
+        em = (user_email or "").strip().lower()
+        q = " ".join((query or "").split()).lower()
+        mine = self._rows("SELECT contact_email, display_name, freq, last_seen_at FROM mail_contacts "
+                          "WHERE lower(user_email)=lower(?)", (em,))
+        people: dict[str, dict[str, Any]] = {}
+        for c in mine:
+            addr = c["contact_email"].strip().lower()
+            people[addr] = {"email": addr, "name": c["display_name"] or "", "freq": int(c["freq"] or 0),
+                            "last_seen_at": c["last_seen_at"] or "", "member": False, "team": ""}
+        for u in self.engine.ops.list_users():
+            addr = (u.get("email") or "").strip().lower()
+            if "@" not in addr or addr == em or not u.get("is_active", 1):
+                continue
+            cur = people.setdefault(addr, {"email": addr, "name": "", "freq": 0, "last_seen_at": ""})
+            cur.update(name=u.get("display_name") or cur["name"], member=True,
+                       team=DISCIPLINE_LABELS.get(u.get("discipline") or "", ""))
+
+        def rank(p: dict[str, Any]) -> int:
+            name = p["name"].lower()
+            if not q:
+                return 0
+            return (0 if name == q else 1 if name.startswith(q) else 2 if q in name else 3 if q in p["email"] else 9)
+
+        hits = [(rank(p), p) for p in people.values()]
+        hits = [h for h in hits if h[0] < 9]
+        if q:  # 안정 정렬: 최근 → 빈도 → 일치 순위
+            hits.sort(key=lambda h: h[1]["last_seen_at"], reverse=True)
+            hits.sort(key=lambda h: h[1]["freq"], reverse=True)
+            hits.sort(key=lambda h: h[0])
+        else:  # 주소록을 한꺼번에 동기화하면 시각이 몇 초씩만 달라 날짜까지만 비교한다
+            hits.sort(key=lambda h: (h[1]["last_seen_at"][:10], h[1]["freq"], h[1]["last_seen_at"]), reverse=True)
+        domains = self.engine.settings.org_email_domains
+        items = [{**p, "rank": r, "external": (not p["member"] and p["email"].rsplit("@", 1)[-1] not in domains) if domains else None}
+                 for r, p in hits[:max(1, min(limit, 20))]]
+        return {"items": items, "total": len(hits), "synced": bool(mine), "org_domains": list(domains)}
+
     # ------------------------------------------------------------------ 초안 생성 · 조회 · 수정
     def _hydrate_draft(self, row: dict[str, Any]) -> dict[str, Any]:
         try:
@@ -1092,8 +1153,13 @@ class MailService:
         draft = self.get_draft(draft_id, user_email)
         if not draft:
             raise ValueError("메일 초안을 찾을 수 없습니다.")
-        to_list = _parse_addrs(draft["to_addrs"])
-        cc_list = _parse_addrs(draft["cc_addrs"])
+        # 4.20.0: 주소가 아닌 이름을 조용히 빼고 보내지 않는다. 받는 사람과 참조에 겹친 주소는 한 번만 보낸다
+        for label, raw in (("받는 사람", draft["to_addrs"]), ("참조", draft["cc_addrs"])):
+            unknown = unresolved_recipients(raw)
+            if unknown:
+                raise ValueError(f"{label}에 확인되지 않은 이름이 있어 보내지 않았습니다: {', '.join(unknown)}. 주소를 골라 주세요.")
+        to_list = _unique_addrs(_parse_addrs(draft["to_addrs"]))
+        cc_list = _unique_addrs(_parse_addrs(draft["cc_addrs"]), skip=to_list)
         if not to_list:
             raise ValueError("받는 사람(To) 이메일 주소를 1개 이상 입력해 주세요.")
         att_paths = self.check_attachments(draft, expected_attachments)
@@ -1141,6 +1207,11 @@ class MailService:
                 "UPDATE mail_drafts SET status='sent', sent_at=?, error_msg='', updated_at=? WHERE id=?",
                 (now, now, draft_id),
             )
+            try:  # 실제로 보낸 사람이 다음 추천의 「최근」이 된다. 기록에 실패해도 발송 성공은 유지
+                for name, addr in email.utils.getaddresses(to_list + cc_list):
+                    self._upsert_contact(user_email, addr, name, source="sent", inc=1)
+            except Exception:  # noqa: BLE001
+                log.debug("보낸 연락처 기록 생략", exc_info=True)
             return self.get_draft(draft_id, user_email)  # type: ignore[return-value]
         except Exception as exc:  # noqa: BLE001
             self._exec(

@@ -43,3 +43,4 @@
 | [041 밝은 테마(Optical Bench) · 의미 토큰과 단계 전환](041-light-theme-optical-bench.md) | 시험 적용 · 기본 어두운 판(PR-7에서 전환) |
 | [042 Tactile Optical Bench 에셋 · 질감 · 9-Slice · 3D 아이콘](042-tactile-optical-bench-assets.md) | 적용 |
 | [043 업무 흐름을 끊지 않는 화면 · 채우기와 보내기 구분 · 과제별 대화](043-uninterrupted-work-flow.md) | 시험 적용 |
+| [044 읽기 전용 판본 비교 · 협조 응답의 동시 저장 · 깨진 실행의 복구](044-readonly-revision-review-and-collab-integrity.md) | 시험 적용 |

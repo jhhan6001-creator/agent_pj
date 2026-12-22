@@ -18,15 +18,24 @@ export function deskRows(d: Pick<MorningDesk, "focus" | "focus_total" | "collab_
   const seen = new Set([...focus.map((f) => same(f.project_id, f.title)), ...collabs.map((c) => same(c.project_id, c.title))]);
   const brief = (d.assistant_brief?.items ?? []).filter((b) => !seen.has(same(b.project_id, b.title)) && !asked.has((b.highlight || "").replace(/^collab-/, "")));
   const gates = canApprove ? focus.filter((f) => f.kind === "gate") : [];
-  const rows: DeskRow[] = [
+  const all: DeskRow[] = [
     ...gates.map((f): DeskRow => ({ id: f.id, type: "focus", f })),
     ...collabs.map((c): DeskRow => ({ id: `collab:${c.id}`, type: "collab", c })),
     ...focus.filter((f) => !gates.includes(f)).map((f): DeskRow => ({ id: f.id, type: "focus", f })),
     ...brief.map((b): DeskRow => ({ id: b.key, type: "brief", b })),
   ];
+  const rows = [...all.filter((r) => deskGroup(r, canApprove) === "answer"), ...all.filter((r) => deskGroup(r, canApprove) !== "answer")];
   const hiddenDup = d.focus.length - focus.length;
   const total = collabs.length + Math.max(focus.length, d.focus_total - hiddenDup) + brief.filter((b) => !FROM_FOCUS.has(b.kind)).length;
   return { rows, total: Math.max(total, rows.length) };
+}
+
+export type DeskGroup = "answer" | "work" | "wait";
+export const DESK_GROUP: Record<DeskGroup, string> = { answer: "내 답변 필요", work: "진행 중", wait: "상대 답변 대기" };
+
+/** 4.20.0: 내가 답해야 다음으로 넘어가는 일(판단 대기 · 협조 요청)과 직접 하는 일을 나눈다 */
+export function deskGroup(r: DeskRow, canApprove: boolean): DeskGroup {
+  return r.type === "collab" || (r.type === "focus" && (r.f.kind === "collab_ask" || (r.f.kind === "gate" && canApprove))) ? "answer" : "work";
 }
 
 /** 읽는 중인 목록과 새 목록의 차이 건수. 순서만 바뀌었으면 1 */

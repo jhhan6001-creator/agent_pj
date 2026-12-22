@@ -38,7 +38,8 @@ export interface BnList { items: Bottleneck[]; summary: BnSummary; categories: {
 export interface BnParsed { title: string; category: BnCategory; counterparty: string; impact_summary: string; expected_resolve_date: string }
 export interface CalEvent {
   id: string; title: string; start: string; end?: string; allDay: boolean; classNames: string[]; editable: boolean;
-  extendedProps: Record<string, any> & { kind: "milestone" | "meeting" | "bottleneck"; ref_id: string; project_id: string; project_name: string; status: string };
+  extendedProps: Record<string, any> & { kind: "milestone" | "meeting" | "bottleneck"; ref_id: string; project_id: string; project_name: string; status: string;
+    collab?: Pick<CollabRequest, "id" | "status_label" | "confirmed_due" | "proposed_due_date" | "turn_text" | "assignee_email" | "assignee_name" | "version"> | null };
 }
 export interface CalFeed { events: CalEvent[]; summary: BnSummary; can_edit: boolean; can_report: boolean; people?: Record<string, string> }
 export interface WorkerConnInfo { conn_id: string; engines: string[]; default_engine: string; hostname: string; version: string; connected_at: string; running_jobs: number; done_jobs: number; failed_jobs: number; last_seen_sec: number }
@@ -223,6 +224,7 @@ export interface FlowNodeData {
 }
 
 export interface Pipeline {
+  health?: RunHealth;
   run: RunInfo | null;
   runs: RunInfo[];
   nodes: { id: string; type: string; position: { x: number; y: number }; data: FlowNodeData }[];
@@ -257,6 +259,22 @@ export interface RefinementLog {
     responses: {issue_id: string; action: string; rebuttal: string}[];
     rulings: {issue_id: string; ruling: string; reason: string}[];
   }[];
+}
+
+/** 4.20.0 판본 비교(읽기 전용). 위치(pos)는 도면을 만든 자료에서 읽힌 것만 온다 */
+export interface RevisionPos { image: string; x: number; y: number; w: number; h: number }
+export interface RevisionEvidence { doc_id: string; page: number; sha: string; bbox: number[] | null; original: string; located: boolean }
+export interface RevisionChange {
+  key: string; no: number; kind: "part" | "claim" | "metric"; title: string; change: "added" | "removed" | "changed"; headline: string;
+  rows: { label: string; before: string; after: string; changed: boolean }[];
+  before_pos?: RevisionPos | null; after_pos?: RevisionPos | null;
+  before_evidence?: RevisionEvidence | null; after_evidence?: RevisionEvidence | null;
+}
+export interface RevisionMeta { artifact_id: string; version: number; status: string; author: string; created_at: string; headline: string }
+export interface RevisionDiff {
+  current: RevisionMeta; base: RevisionMeta | null; bases: RevisionMeta[]; changes: RevisionChange[]; read_keys: string[];
+  comparable?: { parts: boolean; claims: boolean; metrics: boolean }; hidden_claims?: number;
+  drawing?: { before: string[]; after: string[] } | null;
 }
 
 export interface Artifact {
@@ -519,7 +537,22 @@ export interface FlowArtifact {
   sub_category: string; visibility: string; created_at: string;
 }
 export interface FlowStage { key: string; label: string; status: StageStatus; artifact_count: number; artifacts: FlowArtifact[] }
+/** 4.20.0: 마지막 실행의 상태. 원인 · 남은 결과 · 다시 실행 가능 여부는 서버가 판정한다 */
+export interface RunHealth {
+  run_id: string; status: string; damaged: boolean; can_retry: boolean; can_preview: boolean; retry_blocked: string;
+  failed: { task_id: string; agent_id: string; label: string; kind: "garbled" | "empty" | "format" | "timeout" | "other"; reason: string }[];
+  preserved: { task_id: string; label: string; artifact_id: string; title: string; status: string; needs_check: boolean }[];
+  request?: { text: string; source: "" | "recorded" | "thread" };
+  route?: RunRoute;
+}
+export interface RunRoute { where: string; billing: string }
+export interface PlanPreview {
+  preview_id: string; run_id: string; status: "running" | "ready" | "failed"; message: string;
+  summary?: string; request?: string; answer?: string;
+  steps?: { task_id: string; label: string; instruction: string; after: string[] }[];
+}
 export interface Flow {
+  health?: RunHealth;
   recent_done?: {id:string; title:string; at:string}[];
   running_since?: string; last_run_status?: string; last_activity?: string; last_intent?: string;
   design_reason?: string; design_ready?: boolean;
@@ -772,7 +805,7 @@ export interface CopilotClarify { type: "clarify"; question: string; options: Co
 export type CopilotAction =
   | CopilotNavigate
   | CopilotClarify
-  | { type: "open_mail_draft"; init: { context_type?: string; context_id?: string; instruction?: string; to_addrs?: string } }
+  | { type: "open_mail_draft"; init: { context_type?: string; context_id?: string; instruction?: string; to_addrs?: string; to_query?: string } }
   | CopilotConfirm
   | { type: "offer_command"; project_id: string; message: string };
 export interface CopilotSource { kind: string; title: string; snippet?: string; url?: string; link?: Partial<CopilotNavigate> & { route?: string } }
@@ -895,6 +928,11 @@ export interface MailAccount {
 export interface MailContact {
   contact_email: string; display_name: string; source: string; freq: number; last_seen_at: string;
 }
+/** 4.20.0: 받는 사람 추천 한 명 (등록 팀원 + 내 주소록, 이메일 하나당 한 줄) */
+export interface MailPerson {
+  email: string; name: string; freq: number; last_seen_at: string; member: boolean; team: string;
+  rank: number; external: boolean | null; // 회사 도메인 설정이 없으면 null (판정하지 않음)
+}
 export interface MailDraft {
   id: string; user_email: string; to_addrs: string; cc_addrs: string;
   subject: string; body_text: string; attachments: MailAttachment[];
@@ -993,6 +1031,9 @@ export interface CollabRequest {
   responses: CollabResponseItem[]; linked_milestone_id: string; created_at: string; updated_at: string;
   waiting_on?: string; // 3.5.0: 지금 차례인 사람 이메일
   waiting_role?: "" | "assignee" | "requester"; // 조율 중이면 요청자 쪽(과제 PM · 팀장 포함) 차례
+  // 4.20.0: 합의한 기한 · 제안 중인 기한 · 일정 반영 상태를 따로 받는다
+  version?: number; confirmed_due?: string; proposed_due_date?: string; turn_text?: string; waiting_name?: string;
+  schedule_state?: "" | "pending" | "synced"; calendar_due?: string;
 }
 export type CollabStatus = "pending" | "discussing" | "accepted" | "declined" | "cancelled" | "done";
 export type CollabAction = "accept" | "propose" | "decline" | "agree" | "counter" | "cancel" | "done" | "comment";
@@ -1026,7 +1067,7 @@ export interface BriefItem {
 export interface MorningDesk {
   assistant_brief?: {items: BriefItem[]; draft: string; weekly: string; total: number};
   date: string; user: { email?: string; name?: string; discipline?: string; role?: string };
-  focus: DeskFocusCard[]; focus_total: number; collab_requests?: CollabRequest[];
+  focus: DeskFocusCard[]; focus_total: number; collab_requests?: CollabRequest[]; collab_waiting?: CollabRequest[];
   commands: DeskCommand[]; projects: DeskProjectCard[]; projects_total: number;
   jobs: BackgroundJob[]; jobs_running: number; counts: Record<string, number>; is_lead: boolean; elapsed_ms: number;
 }
@@ -1134,10 +1175,19 @@ export const api = {
   pipeline: (projectId: string, runId?: string) =>
     req<Pipeline>("GET", `/api/projects/${enc(projectId)}/pipeline${runId ? `?run_id=${enc(runId)}` : ""}`),
   cancelRun: (projectId: string) => req<{ ok: boolean; run_id: string; message: string }>("POST", `/api/projects/${enc(projectId)}/cancel`),
+  previewPlan: (projectId: string, runId: string, message = "") =>
+    req<{ preview_id: string; status: string; route: RunRoute }>("POST", `/api/projects/${enc(projectId)}/runs/${enc(runId)}/plan-preview`, { message }),
+  planPreview: (projectId: string, previewId: string) => req<PlanPreview>("GET", `/api/projects/${enc(projectId)}/plan-previews/${enc(previewId)}`),
+  runPlanPreview: (projectId: string, previewId: string) =>
+    req<{ status: string; job_id: string }>("POST", `/api/projects/${enc(projectId)}/plan-previews/${enc(previewId)}/run`),
   retryRun: (projectId: string, runId: string) => req("POST", `/api/projects/${enc(projectId)}/runs/${enc(runId)}/retry`),
   rerun: (projectId: string, runId: string, taskId: string) =>
     req("POST", `/api/projects/${enc(projectId)}/runs/${enc(runId)}/tasks/${enc(taskId)}/rerun`),
   specDiff: (projectId: string) => req<SpecDiff>("GET", `/api/projects/${enc(projectId)}/spec-diff`),
+  revisionDiff: (projectId: string, artifactId: string, base = "") =>
+    req<RevisionDiff>("GET", `/api/projects/${enc(projectId)}/artifacts/${enc(artifactId)}/changes?base=${enc(base)}`),
+  markRevisionRead: (projectId: string, artifactId: string, base: string, key: string, read: boolean) =>
+    req<{ read_keys: string[] }>("PUT", `/api/projects/${enc(projectId)}/artifacts/${enc(artifactId)}/changes/${enc(key)}/read`, { base, read }),
   artifacts: (projectId: string) => req<ArtifactBundle>("GET", `/api/projects/${enc(projectId)}/artifacts`),
   approve: (projectId: string) =>
     req<{ status: string; slack_notified: boolean; slack_delivery?: SlackDelivery }>("POST", `/api/projects/${enc(projectId)}/gate/approve`),
@@ -1444,6 +1494,7 @@ export const api = {
   deleteMailAccount: () => req<{ deleted: boolean }>("DELETE", "/api/me/mail/account"),
   testMailAccount: () => req<{ ok: boolean; message: string; drafts_folder?: string }>("POST", "/api/me/mail/test", {}),
   mailContacts: (q = "") => req<{ items: MailContact[] }>("GET", `/api/me/mail/contacts?q=${enc(q)}`),
+  mailRecipients: (q = "") => req<{ items: MailPerson[]; total: number; synced: boolean; org_domains: string[] }>("GET", `/api/me/mail/recipients?q=${enc(q)}`),
   syncMailContacts: () => req<{ ok: boolean; scanned_messages: number; team_contacts: number; total_contacts: number; error: string; items: MailContact[] }>("POST", "/api/me/mail/contacts/sync", {}),
   importMailContacts: (text: string) => req<{ ok: boolean; imported: number; items: MailContact[] }>("POST", "/api/me/mail/contacts/import", { text }),
   importMailContactsFile: async (file: File) => {
@@ -1470,8 +1521,9 @@ export const api = {
   myCollabs: (includeClosed = false) => req<{ items: CollabRequest[] }>("GET", `/api/me/collab-requests?include_closed=${includeClosed}`),
   createCollab: (projectId: string, body: { assignee_email?: string; title: string; description?: string; due_date?: string; stage_id?: string }) =>
     req<CollabRequest>("POST", `/api/projects/${enc(projectId)}/collab-requests`, body),
-  respondCollab: (reqId: string, body: { action: CollabAction | "discuss"; note?: string; proposed_due_date?: string }) =>
+  respondCollab: (reqId: string, body: { action: CollabAction | "discuss"; note?: string; proposed_due_date?: string; request_id?: string; expected_version?: number }) =>
     req<CollabRequest>("POST", `/api/collab-requests/${enc(reqId)}/respond`, body),
+  retryCollabSchedule: (reqId: string) => req<CollabRequest>("POST", `/api/collab-requests/${enc(reqId)}/schedule`),
   projectInputs: (projectId: string) => req<{ items: ProjectInputItem[]; categories: Record<string, string> }>("GET", `/api/projects/${enc(projectId)}/inputs`),
   uploadProjectInput: async (projectId: string, file: File, category: string, memo: string, analyzeImages = false) => {
     const fd = new FormData();

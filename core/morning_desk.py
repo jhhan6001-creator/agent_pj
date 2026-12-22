@@ -186,20 +186,26 @@ def build_morning_desk(engine: Any, *, email: str, role: str, can: Callable[[str
     for c in collab_items:
         mine_assignee = (c["assignee_email"] or "").lower() == email
         mine_requester = (c["requester_email"] or "").lower() == email
-        due_label = engine.daily._d_label(c["due_date"], _today())[0] if c.get("due_date") else "기한 미정"
+        confirmed = c.get("confirmed_due") or ""  # 4.20.0: 제안 중인 기한을 확정 기한처럼 보이지 않는다
+        shown = confirmed or c["due_date"]
+        due_label = engine.daily._d_label(shown, _today())[0] if shown else "기한 미정"
+        if c.get("linked_milestone_id") and (mine_assignee or c["waiting_on"].lower() == email):
+            collab_ids_in_milestones.add(c["linked_milestone_id"])
         if (c["status"] == "pending" and mine_assignee) or (c["status"] == "discussing" and mine_requester):
             ask = "수락 · 조율 · 거절을 골라 주세요" if mine_assignee else f"{c['assignee_name']}님의 조율 제안에 답해 주세요"
             focus.append({"id": f"collab:{c['id']}", "kind": "collab_ask", "title": f"[협조 요청] {c['title']}",
-                          "project_id": c["project_id"], "project_name": c["project_name"], "due_date": c["due_date"],
-                          "d_label": due_label, "why": ask, "handoff": None,
+                          "project_id": c["project_id"], "project_name": c["project_name"], "due_date": shown,
+                          "d_label": due_label, "why": ask + (f" ({c['turn_text']})" if confirmed else ""), "handoff": None,
                           "actions": [{"kind": "open", "label": "협조 요청 보기", "prompt": ""}],
                           "ref": {"collab_id": c["id"], "waiting_on": c["waiting_on"]}})
-        elif c["status"] == "accepted" and mine_assignee:
-            if c.get("linked_milestone_id"):
-                collab_ids_in_milestones.add(c["linked_milestone_id"])
+        elif mine_assignee and (c["status"] == "accepted" or confirmed):
+            # 합의한 일은 기한을 다시 조율하는 동안에도 할 일에 남는다
+            why = f"{c['requester_name']}님 요청 · 수락한 협업" if c["status"] == "accepted" else c["turn_text"]
+            if c.get("schedule_state") == "pending":
+                why += " · 일정 반영 대기"
             focus.append({"id": f"collab:{c['id']}", "kind": "collab", "title": f"[협업] {c['title']}",
-                          "project_id": c["project_id"], "project_name": c["project_name"], "due_date": c["due_date"],
-                          "d_label": due_label, "why": f"{c['requester_name']}님 요청 · 수락한 협업", "handoff": None,
+                          "project_id": c["project_id"], "project_name": c["project_name"], "due_date": shown,
+                          "d_label": due_label, "why": why, "handoff": None,
                           "actions": ai_actions(c["title"], project_name=c["project_name"], default="report")
                           + [{"kind": "open", "label": "협조 요청 보기", "prompt": ""}],
                           "ref": {"collab_id": c["id"], "item_id": c.get("linked_milestone_id", "")}})
@@ -284,6 +290,8 @@ def build_morning_desk(engine: Any, *, email: str, role: str, can: Callable[[str
         "focus": focus[:FOCUS_LIMIT],
         "focus_total": total_focus,
         "collab_requests": my_collabs,
+        # 4.20.0: 내가 답할 차례는 아니지만 상대 답을 기다리는 협조 요청 (데스크에서 「상대 답변 대기」로 묶는다)
+        "collab_waiting": [c for c in collab_items if c["waiting_role"] and c not in my_collabs][:10],
         "commands": COMMAND_CHIPS if can("run_commands") else [c for c in COMMAND_CHIPS if c["id"] == "today"],
         "projects": projects,
         "projects_total": len(mine),

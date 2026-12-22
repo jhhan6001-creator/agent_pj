@@ -22,6 +22,7 @@ import base64
 import contextvars
 import hashlib
 import inspect
+from .text_integrity import garbled_in
 from .families import family, HINT, PERSONAL_ONLY
 import json
 import logging
@@ -460,6 +461,15 @@ class LLMClient:
                        + _json.dumps(schema.model_json_schema(), ensure_ascii=False))
         return prompt
 
+    @staticmethod
+    def _reject_garbled(result: Any, job: dict[str, Any]) -> None:
+        """Engine 4.10.0: 한글이 깨진 답을 계획 · 산출물로 저장하기 전에 막는다. 답 내용은 기록하지 않는다.
+        요청 자체에 깨진 글이 있으면(복원 문의, 옛 기억) 답이 인용했을 수 있어 여기서는 통과시키고, 계획은 엔진이 다시 본다."""
+        value = result.model_dump(mode="json") if hasattr(result, "model_dump") else result
+        if garbled_in(value) and not garbled_in(str(job.get("user") or "")):
+            log.warning("AI 답변의 한글이 깨져 저장하지 않았습니다.")
+            raise LLMError("AI 답변의 한글이 깨져 저장하지 않았습니다. 트레이의 RD-AX Connect를 최신으로 업데이트한 뒤 다시 실행하세요.")
+
     async def _via_worker(self, provider: str, job: dict[str, Any]) -> Optional[tuple[Any, dict[str, Any]]]:
         """선택한 Connect PC를 우선하며 실패하면 호출을 중단한다. 미선택 시 기존 정책을 따른다.
 
@@ -489,6 +499,7 @@ class LLMClient:
                 except Exception as exc:  # noqa: BLE001  (3.5.0: 원인이 보이는 한 줄로)
                     log.warning("%s 님의 내 PC AI 답을 구조로 읽지 못했습니다: %s", req.email, _short(exc))
                     raise LLMError("내 PC AI 답변을 과제 형식으로 읽지 못했습니다. 다시 시도하면 대부분 해결됩니다.") from exc
+                self._reject_garbled(result, job)
                 return result, with_estimated_tokens(
                     {"provider": "connect", "model": source, "worker": source, "billed_to": req.email,
                      **({"fallback_from": requested} if family("connect:" + source) != requested else {}),
@@ -504,6 +515,7 @@ class LLMClient:
                 text, usage = await hosted.run(req.email, system=job["system"], prompt=self._job_prompt(job),
                                                provider=provider, timeout_s=self.settings.hosted_cli_timeout_s)
                 result: Any = schema.model_validate_json(_extract_json(text)) if schema is not None else text
+                self._reject_garbled(result, job)
             except HostedAuthExpired as exc:
                 log.warning("%s 님의 내 AI 구독 로그인이 만료되었습니다 → 개인 키/팀 공용 키로 대체합니다: %s",
                             req.email, _short(exc))
@@ -521,6 +533,7 @@ class LLMClient:
         try:
             text, usage = await hub.run(req.email, system=job["system"], prompt=self._job_prompt(job), provider=provider)
             result = schema.model_validate_json(_extract_json(text)) if schema is not None else text
+            self._reject_garbled(result, job)
         except Exception as exc:  # noqa: BLE001
             log.warning("%s 님의 AI 워커 실행 실패 → 개인 키/팀 공용 키로 대체합니다: %s", req.email, _short(exc))
             if "연결" in str(exc) or "시간 초과" in str(exc):

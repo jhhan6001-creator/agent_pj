@@ -91,6 +91,7 @@ CHECK_ERRORS = {
     "chatgpt_login": "Codex에서 ChatGPT 구독 로그인이 확인되지 않았습니다.",
     "timeout": "PC의 AI 프로그램이 제한 시간 안에 답을 보내지 않았습니다.",
     "empty_response": "PC에서 확인할 수 있는 답변을 받지 못했습니다.",
+    "bad_format": "PC의 AI가 답했지만 형식을 읽지 못했습니다. 구독 만료나 한도 문제로 단정할 수 없습니다.",
     "cli_start": "PC에서 공식 AI 프로그램을 시작하지 못했습니다.",
     "cli_failed": "PC의 AI 프로그램이 실행을 완료하지 못했습니다. 버전과 연결 상태를 확인하세요.",
     "too_long": "PC의 AI 답이 너무 길어(6만 자 초과) 받지 못했습니다.",
@@ -198,7 +199,7 @@ class ClientInfo(BaseModel):
 class Decision(BaseModel):
     action: Literal["start", "decline", "complete", "failed", "withheld", "quota"]
     answer: str = Field(default="", max_length=AX_ANSWER_MAX)
-    reason: Literal["chatgpt_login", "timeout", "empty_response", "cli_start", "cli_failed", "too_long", "tool_blocked"] | None = None
+    reason: Literal["chatgpt_login", "timeout", "empty_response", "cli_start", "cli_failed", "too_long", "tool_blocked", "bad_format"] | None = None
 
 
 @dataclass

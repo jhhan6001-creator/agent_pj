@@ -374,11 +374,7 @@ class HandoffService:
                 deps[did] = hit
             hit["structured_id"] = str(r.get("id") or "")
             if st == "counter":
-                prop = ""
-                for resp in reversed(r.get("responses") or []):
-                    if isinstance(resp, dict) and resp.get("proposed_due_date"):
-                        prop = str(resp["proposed_due_date"])
-                        break
+                prop = str(r.get("proposed_due_date") or "")
                 hit["state"], hit["counter_at"] = "counter", (prop + "T18:00:00+09:00") if len(prop) == 10 else (prop or None)
             elif st == "accepted":
                 due = str(r.get("due_date") or "")

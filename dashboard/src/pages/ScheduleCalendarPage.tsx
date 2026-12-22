@@ -102,7 +102,7 @@ function NewItemModal({ date, projects, onClose: closeNow, onDone, onBottleneck,
 export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: {
   projects: Project[]; tick: number; onOpen: (id: string) => void; toast: (t: string, tone?: "info" | "ok" | "err") => void;
 }) {
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const mobile = useIsMobile();
   // 1.7.0: 상단 탭 [월간] [주간] [목록] [연간(간트)] — 모바일은 [주간목록] [월간] [연간]
   // 4.19.0: 보기 · 기준일 · 필터는 이 탭에서 기억한다. 과제에 다녀와도 보던 달과 담당이 그대로다
@@ -205,9 +205,25 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   const onDrop = async (a: EventDropArg) => {
     const p = a.event.extendedProps as CalEvent["extendedProps"];
     if (p.kind !== "milestone") { a.revert(); return; }
+    const to = a.event.startStr.slice(0, 10);
+    if (p.collab) { // 4.20.0: 합의한 기한은 달력에서 바로 바꾸지 않는다. 받는 사람이 옮기면 조율 제안으로 보낸다
+      a.revert();
+      const c = p.collab, now = c.confirmed_due || "";
+      if (c.assignee_email.toLowerCase() !== (me?.email || "").toLowerCase()) {
+        toast(`협조 요청으로 합의한 기한(${now})이라 옮기지 않았습니다. 과제 계획의 협조 요청에서 ${c.assignee_name}님과 조율해 주세요.`, "info");
+        return;
+      }
+      if (!window.confirm(`합의한 기한 ${now}은 그대로 두고, ${to}로 바꾸자고 요청자에게 제안할까요?`)) return;
+      try {
+        await api.respondCollab(c.id, { action: "propose", proposed_due_date: to, expected_version: c.version });
+        toast(`${to}로 조율을 제안했습니다. 답이 올 때까지 ${now} 기한을 유지합니다.`, "ok");
+        load();
+      } catch (e: any) { toast(e.message, "err"); }
+      return;
+    }
     try {
-      await api.updateItem(p.ref_id, { due_date: a.event.startStr.slice(0, 10) });
-      toast(`'${a.event.title}' 일정을 ${a.event.startStr.slice(0, 10)} 로 옮겼습니다.`, "ok");
+      await api.updateItem(p.ref_id, { due_date: to });
+      toast(`'${a.event.title}' 일정을 ${a.oldEvent.startStr.slice(0, 10)}에서 ${to}로 옮겼습니다.`, "ok");
       load();
     } catch (e: any) { a.revert(); toast(e.message, "err"); }
   };
@@ -331,6 +347,9 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
                 <>
                   <dt className="text-fg-muted">날짜</dt><dd className="mono text-fg">{sel.start}</dd>
                   <dt className="text-fg-muted">상태</dt><dd className="text-fg">{STATUS_LABEL[sp.status] ?? sp.status}</dd>
+                  {sp.collab && <><dt className="text-fg-muted">협조 요청</dt>
+                    <dd className="break-keep text-fg">{sp.collab.status_label} · 확정 기한 <span className="num">{sp.collab.confirmed_due || "없음"}</span>
+                      {sp.collab.proposed_due_date && <span className="block text-fg-secondary">{sp.collab.turn_text}</span>}</dd></>}
                   {sp.owner_discipline && <><dt className="text-fg-muted">담당 직군</dt><dd className="text-fg">{sp.owner_discipline}</dd></>}
                   {sp.attendees?.length > 0 && <><dt className="text-fg-muted">참석</dt><dd className="text-fg">{sp.attendees.join(", ")}</dd></>}
                   <dt className="text-fg-muted">담당자</dt>

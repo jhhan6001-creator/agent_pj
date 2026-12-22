@@ -1,8 +1,10 @@
 // Platform 3.5.0 · @멘션 협조 요청 카드 (내 업무 데스크 · 과제 계획 탭 공용)
 // 흐름: PM(요청자)이 요청 → 받는 사람이 수락 · 기한/방식 조율 제안 · 어려움 → 요청자가 조율안에 동의하거나 다시 제안 → 합의되면
 // 받는 사람의 일정(달력)과 할 일(내 업무 데스크)에 자동으로 올라간다. 누가 무엇을 할 수 있는지는 서버가 다시 판정한다.
+// 4.20.0: 합의한 기한 · 제안 중인 기한 · 지금 답할 사람 · 일정 반영 상태는 서버 값을 그대로 보여 준다. 일정에 못 올렸으면
+//  「일정 반영 대기」로 두고 다시 등록할 수 있다. 같은 조작은 한 번만 저장되고, 보는 사이 내용이 바뀌었으면 덮어쓰지 않는다.
 // 브라우저 입력 창 대신 카드 안에서 기한 · 의견을 적는다.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Check, MessageSquare, X } from "lucide-react";
 import { api, fmtAgo, type CollabAction, type CollabRequest } from "../api/client";
 
@@ -20,6 +22,8 @@ export const COLLAB_ACTION_LABEL: Record<string, string> = {
   request: "요청", accept: "수락", propose: "조율 제안", discuss: "조율 제안", decline: "어려움", agree: "조율안 동의",
   counter: "다시 제안", cancel: "요청 취소", done: "완료", comment: "의견",
 };
+
+const newId = () => (typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 type Form = "" | "propose" | "counter" | "decline" | "comment";
 const FORM_META: Record<Exclude<Form, "">, { title: string; date: boolean; placeholder: string; submit: string; needNote: boolean }> = {
@@ -53,24 +57,41 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
   const isAssignee = c.assignee_email.toLowerCase() === my;
   const isRequesterSide = c.requester_email.toLowerCase() === my || isLead || isPm;
   const participant = isAssignee || isRequesterSide;
-  const waitingName = c.waiting_on
-    ? (c.waiting_on.toLowerCase() === c.assignee_email.toLowerCase() ? c.assignee_name : c.requester_name) : "";
+  const waitingName = c.waiting_name || "";
+  const attempt = useRef({ key: "", id: "" }); // 전송이 끊겨 다시 눌러도 같은 조작이면 같은 번호를 쓴다
   const myTurn = (!!c.waiting_on && c.waiting_on.toLowerCase() === my)
     || (c.waiting_role === "requester" && isRequesterSide && !isAssignee);
-  const lastProposal = [...c.responses].reverse().find((r) => (r.action === "propose" || r.action === "discuss") && r.proposed_due_date);
+  const confirmed = c.confirmed_due || "";
+  const proposed = c.proposed_due_date || "";
+  const unscheduled = c.schedule_state === "pending" && c.status !== "pending" && c.status !== "discussing";
 
   const respond = async (action: CollabAction, extra: { note?: string; proposed_due_date?: string } = {}, ok = "") => {
+    const key = JSON.stringify([c.id, c.version, action, extra]);
+    if (attempt.current.key !== key) attempt.current = { key, id: newId() };
     setBusy(true);
     try {
-      const r = await api.respondCollab(c.id, { action, ...extra });
+      const r = await api.respondCollab(c.id, { action, ...extra, request_id: attempt.current.id, expected_version: c.version });
+      attempt.current = { key: "", id: "" };
       onChanged(r);
       setForm(""); setNote(""); setDate("");
-      toast(ok || `${COLLAB_ACTION_LABEL[action]}: ${r.status_label}`, "ok");
+      // 일정 등록까지 확인된 때만 「올렸습니다」라고 알린다
+      if (r.schedule_state === "pending") toast(`${ok || r.status_label} 일정에는 아직 올리지 못했습니다. 「일정 다시 등록」을 눌러 주세요.`, "info");
+      else toast(`${ok || `${COLLAB_ACTION_LABEL[action]}: ${r.status_label}`}${["accept", "agree"].includes(action) && r.schedule_state === "synced" ? " 받는 사람 일정에 올렸습니다." : ""}`, "ok");
     } catch (e: any) {
       toast(e.message, "err");
+      if (e.status === 409) {
+        const latest = (await api.projectCollabs(c.project_id).catch(() => null))?.items.find((x) => x.id === c.id);
+        if (latest) onChanged(latest); // 적던 글은 그대로 두고 카드만 새 내용으로 바꾼다
+      }
     } finally {
       setBusy(false);
     }
+  };
+
+  const reschedule = async () => {
+    setBusy(true);
+    try { onChanged(await api.retryCollabSchedule(c.id)); toast("합의한 기한을 일정에 올렸습니다.", "ok"); }
+    catch (e: any) { toast(e.message, "err"); } finally { setBusy(false); }
   };
 
   const submitForm = () => {
@@ -95,16 +116,24 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
           ? <button type="button" className="text-xs text-fg-muted hover:text-fg-strong hover:underline" onClick={onOpenProject}>{c.project_name}</button>
           : <span className="text-xs text-fg-muted">{c.project_name}</span>)}
         <span className="text-xs text-fg-muted">{c.requester_name} → <b className="font-semibold text-fg">@{c.assignee_name}</b></span>
-        {c.due_date && <span className="ml-auto font-mono text-xs text-fg-secondary">기한 {c.due_date}</span>}
+        {(confirmed || c.due_date) && <span className="num ml-auto text-xs text-fg-secondary">{confirmed ? `확정 기한 ${confirmed}` : `요청 기한 ${c.due_date}`}</span>}
       </div>
       <p className="break-keep font-semibold text-fg-strong">{c.title}</p>
       {c.description && <p className="break-keep text-xs text-fg-muted">{c.description}</p>}
-      {waitingName && ["pending", "discussing"].includes(c.status) && (
-        <p className={`text-xs ${myTurn ? "font-semibold text-accent" : "text-fg-muted"}`}>
-          {myTurn ? "내 차례입니다 — 아래에서 답해 주세요." : `${waitingName}님의 답을 기다리는 중`}
-          {c.status === "discussing" && lastProposal ? ` · 조율 제안 기한 ${lastProposal.proposed_due_date}` : ""}
+      {waitingName && (
+        <p className={`break-keep text-xs ${myTurn ? "font-semibold text-accent" : "text-fg-secondary"}`} data-collab-turn>
+          {c.waiting_on && c.waiting_on.toLowerCase() === me.toLowerCase() ? "내가 답할 차례입니다" : `${c.turn_text}${myTurn ? " · 내가 대신 답할 수 있습니다" : ""}`}
         </p>
       )}
+      {c.calendar_due && <p className="break-keep text-xs text-warn">달력에는 {c.calendar_due}로 옮겨져 있습니다. 합의한 기한은 {confirmed || "없음"} 그대로입니다.</p>}
+      {unscheduled && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="chip" data-tone="warn">일정 반영 대기</span>
+          <span className="break-keep text-fg-secondary">합의한 내용은 저장했고 일정에는 아직 올리지 못했습니다.</span>
+          {participant && <button type="button" className="btn-ghost py-1 text-xs" disabled={busy} onClick={reschedule}>일정 다시 등록</button>}
+        </div>
+      )}
+      {c.status === "done" && <p className="text-xs text-fg-muted">맡은 일을 마쳤다는 표시입니다. 산출물 승인은 따로 진행합니다.</p>}
       {c.responses.length > 1 && (
         <ol className="space-y-0.5 border-t border-line pt-1.5 text-xs text-fg-muted">
           {c.responses.slice(-4).map((r) => (
@@ -139,7 +168,7 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
           {isAssignee && (c.status === "pending" || c.status === "discussing") && (
             <>
               <button type="button" className={`${main} py-1 text-xs`} disabled={busy}
-                onClick={() => respond("accept", { note: "수락합니다." }, "수락했습니다. 내 일정과 할 일에 올렸습니다.")}>
+                onClick={() => respond("accept", { note: "수락합니다." }, "수락했습니다.")}>
                 <Check className="h-3.5 w-3.5" />수락 (일정 · 할 일 등록)</button>
               <button type="button" className="btn-ghost py-1 text-xs" onClick={() => { setForm("propose"); setDate(c.due_date || ""); }}>기한 · 방식 조율</button>
               <button type="button" className="btn-ghost py-1 text-xs text-danger" onClick={() => setForm("decline")}>어려움</button>
@@ -156,8 +185,8 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
           {isRequesterSide && !isAssignee && c.status === "discussing" && (
             <>
               <button type="button" className={`${main} py-1 text-xs`} disabled={busy}
-                onClick={() => respond("agree", { note: "조율안에 동의합니다." }, "조율안에 동의했습니다. 받는 사람 일정에 올렸습니다.")}>
-                <Check className="h-3.5 w-3.5" />조율안 동의{lastProposal ? ` (${lastProposal.proposed_due_date})` : ""}</button>
+                onClick={() => respond("agree", { note: "조율안에 동의합니다." }, "조율안에 동의했습니다.")}>
+                <Check className="h-3.5 w-3.5" />조율안 동의{proposed ? ` (${proposed})` : ""}</button>
               <button type="button" className="btn-ghost py-1 text-xs" onClick={() => { setForm("counter"); setDate(c.due_date || ""); }}>다시 제안</button>
             </>
           )}

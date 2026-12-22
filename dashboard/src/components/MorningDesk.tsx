@@ -278,7 +278,8 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
 
   const collabs = desk.collab_requests ?? [];
   const me = (desk.user?.email || "").toLowerCase();
-  const collabBox = collabs.length > 0 ? (
+  const waiting = desk.collab_waiting ?? [];
+  const collabBox = collabs.length + waiting.length > 0 ? (
     <section className={`panel ${mobile ? "p-4" : "p-5"}`} data-desk="collabs" aria-labelledby="desk-collab-h">
       <div className="mb-1 flex flex-wrap items-center gap-2">
         <h2 id="desk-collab-h" className="text-t3 text-fg-strong">내 답이 필요한 협조 요청</h2>
@@ -291,6 +292,12 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
             onChanged={() => load()} toast={toast} />
         ))}
       </ul>
+      {waiting.length > 0 && (
+        <div className="border-t border-line pt-2 text-sm">
+          <h3 className="text-t5 font-semibold text-fg-muted">상대 답변 대기 <span className="num">{waiting.length}</span></h3>
+          {waiting.map((c) => <p key={c.id} className="break-keep py-1"><span className="text-fg-strong">{c.title}</span> <span className="text-fg-muted">{c.turn_text}</span></p>)}
+        </div>
+      )}
     </section>
   ) : null;
 

@@ -32,7 +32,9 @@ from .llm_clients import (LLMClient, LLMClientProtocol, MockLLMClient, Requester
 from .mcp_client import MCPGateway
 from .reviewer import Reviewer
 from .router import PLAYBOOK_PHASE, Router, load_playbook
+from .run_recovery import PlanPreviews, damage_message, run_request, stored_plan
 from .telemetry import Telemetry, domains_for_agent
+from .text_integrity import plan_damage
 from .schemas import (
     Actor, Artifact, CharterUpdateLLM, IncomingEvent, PrototypeWBS, ReviewResult, SlideDeckSpec, SubTask, TaskPlan,
 )
@@ -159,6 +161,8 @@ PERSONAL_PC_ERRORS = (
     ("너무 길어", "내 PC AI 답변 길이 초과"),
     ("확인할 수 있는 답변을 받지 못했", "내 PC AI 답변 없음"),
     ("과제 형식으로 읽지 못했", "내 PC AI 답변 형식 오류"),
+    ("한글이 깨져 저장하지 않았", "AI 답변 한글 깨짐"),
+    ("형식을 읽지 못했", "내 PC AI 답변 형식 오류"),
     ("chatgpt 구독 로그인", "내 PC AI 로그인 필요"),
     ("공식 ai 프로그램을 시작하지 못했", "내 PC AI 프로그램 시작 실패"),
     ("ai 프로그램이 실행을 완료하지 못했", "내 PC AI 실행 실패"),
@@ -436,6 +440,7 @@ class Engine:
         from .collab_requests import CollabAndInputsStore
 
         self.bgjobs = BackgroundJobs(notify=self.events.broadcast)
+        self.previews = PlanPreviews(notify=self.events.broadcast)  # Engine 4.10.0
         self.collab = CollabAndInputsStore(self)
         # Platform 3.5.0: 개요 탭 「과제 대화」 기록 (지시 ↔ AI 답 · 질문 · 실패를 새로 고쳐도 남게)
         from .project_dialog import ProjectDialog
@@ -704,8 +709,10 @@ class Engine:
         run = self.telemetry.get_run(run_id)
         if not run or run["project_id"] != project_id:
             return EngineResult("error", "실행 기록을 찾을 수 없습니다.", project_id)
-        raw_plan = dict(run["plan"] or {})
-        attachments = [a for a in raw_plan.pop("_attachments", []) or [] if isinstance(a, str)]
+        damaged = self.plan_block(run)
+        if damaged is not None:
+            return damaged
+        raw_plan, attachments, request = stored_plan(run)
         plan = TaskPlan.model_validate(raw_plan)
         tasks = {t.task_id for t in plan.subtasks}
         completed: dict[str, str] = {}
@@ -719,7 +726,86 @@ class Engine:
             left = len(tasks) - len(completed)
             await _emit(on_progress, f"🔄 실패한 단계부터 다시 실행합니다 (완료된 {len(completed)}단계 재사용, 남은 {left}단계)")
             return await self._run_plan(project_id, run.get("thread_id", ""), plan, completed, attachments, on_progress,
-                                        final_gate=True)
+                                        final_gate=True, request=request)
+
+    # ---------------------------------------------------------------- Engine 4.10.0: 손상된 계획
+    def plan_block(self, run: Optional[dict[str, Any]]) -> Optional[EngineResult]:
+        """저장된 계획의 한글이 깨졌으면 재시도 · 재실행 · 이어 하기를 모델 호출 전에 멈춘다."""
+        if not run:
+            return None
+        raw, _attachments, request = stored_plan(run)
+        if not (raw.get("_unreadable") or self._damaged(raw, request)):
+            return None
+        return EngineResult("blocked", damage_message(), run["project_id"], run.get("thread_id", ""),
+                            run_id=run["run_id"])
+
+    @staticmethod
+    def _damaged(plan: dict[str, Any], request: str = "") -> bool:
+        d = plan_damage(plan, request)
+        return d["damaged"] and not d["request_damaged"]
+
+    async def _unreadable_plan(self, event: IncomingEvent, usage: list[dict[str, Any]]) -> EngineResult:
+        """새로 받은 계획이 깨졌으면 그 글은 저장하지 않고, 실패한 실행과 입력 원문만 남긴다."""
+        run_id = self.telemetry.start_run(event.project_id, event.thread_id, {
+            "tier": "tier0_direct", "intent_summary": "실행 계획을 읽지 못함", "subtasks": [], "_unreadable": True,
+            "_attachments": list(event.attachments), "_request": event.message})
+        await self._publish(run_id, event.project_id, "router", "failed", "실행 계획의 한글이 깨져 저장하지 않았습니다.",
+                            usage=usage[-1] if usage else None)
+        self.telemetry.finish_run(run_id, "error")
+        self._track(event.project_id, run_id, "failed", "실행 계획을 읽지 못함")
+        return EngineResult("blocked", damage_message(), event.project_id, event.thread_id, usage=usage, run_id=run_id)
+
+    def execution_route(self) -> dict[str, str]:
+        """새로 호출하기 전에 보여 줄 실행 위치와 비용 경로 (지금 요청한 사람 기준)."""
+        req = current_requester()
+        email = req.email if req else ""
+        if self._personal_pc():
+            return {"where": "내 PC", "billing": "내 AI 구독으로 실행합니다. PC 실행이 실패하면 팀 API로 자동 전환하지 않습니다."}
+        hosted = getattr(self.llm, "hosted_cli", None)
+        if email and hosted is not None and hosted.available(email):
+            return {"where": "서버에 연결한 내 구독", "billing": "내 AI 구독으로 실행하고, 실패하면 등록한 키나 팀 공용 API 비용이 생길 수 있습니다."}
+        if self.has_personal_key(email):
+            return {"where": "서버", "billing": "내가 등록한 API 키로 호출하며 사용량만큼 비용이 생깁니다."}
+        return {"where": "서버", "billing": "팀 공용 API로 호출하며 팀 비용이 생깁니다."}
+
+    async def preview_plan(self, project_id: str, run_id: str, preview_id: str, message: str = "") -> None:
+        """입력 원문으로 계획만 다시 세운다. 직군 작업은 시작하지 않고, 이전 결과를 완료로 넣지도 않는다."""
+        run = self.telemetry.get_run(run_id)
+        assert run is not None
+        _raw, attachments, _req = stored_plan(run)
+        text = message.strip() or run_request(self.bb, run)["text"]
+        event = IncomingEvent(event_id=f"preview_{uuid.uuid4().hex[:10]}", project_id=project_id,
+                              thread_id=run.get("thread_id", ""), source="web",
+                              actor=Actor(id="web_lead", name="대시보드", role="lead"), message=text,
+                              attachments=attachments)
+        try:
+            async with self._locks[project_id]:
+                blocked = self.budget_block(project_id, event.thread_id)
+                if blocked is not None:
+                    return self.previews.fail(preview_id, blocked.message)
+                plan, u = await self.router.route(self.bb.get_project(project_id), event)
+            if self._damaged(plan.model_dump(mode="json"), text):
+                return self.previews.fail(preview_id, "새 계획도 한글이 깨져 돌아왔습니다. 트레이의 RD-AX Connect를 업데이트한 뒤 다시 시도하세요.")
+            if self.settings.review_on_gate:
+                plan = self.apply_review_on_gate(plan)
+            self.previews.ready(preview_id, plan, event, u)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("새 계획 미리보기 실패")
+            self.previews.fail(preview_id, friendly_error(str(exc)))
+
+    async def run_preview(self, project_id: str, preview_id: str, on_progress: ProgressFn = None) -> EngineResult:
+        """확인한 새 계획을 처음부터 실행한다 (한 번만). 손상된 계획의 산출물은 「검토 대상」으로 남고 재사용하지 않는다."""
+        on_progress = self._progress(project_id, on_progress)
+        got = self.previews.take(project_id, preview_id)
+        if got is None:
+            return EngineResult("error", "새 계획 미리보기가 만료되었습니다. 다시 만들어 주세요.", project_id)
+        plan, event, u = got
+        async with self._locks[project_id]:
+            project = self.bb.get_project(project_id)
+            if project.pending_human_gate:
+                project.pending_human_gate = None
+                self.bb.save_project(project)
+            return await self._dispatch_plan(event, project, plan, u, [u], on_progress)
 
     def _personal_pc(self) -> bool:
         """1.11.0: 지금 요청한 팀원이 개인 구독 PC 를 지정했는지 (진행 표시 문구용)."""
@@ -967,54 +1053,60 @@ class Engine:
                 log.exception("라우팅 실패")
                 return EngineResult("error", f"❌ 라우팅 실패: {exc}", event.project_id, event.thread_id)
             usage.append(u)
-
+            if self._damaged(plan.model_dump(mode="json"), event.message):
+                return await self._unreadable_plan(event, usage)
             if self.settings.review_on_gate:
                 plan = self.apply_review_on_gate(plan)
-            project = self.bb.apply_charter_updates(project, plan.charter_updates)
-            if plan.tier == "tier_clarify":
-                run_id = self.telemetry.start_run(event.project_id, event.thread_id, plan.model_dump(mode="json"))
-                self._track(event.project_id, run_id, "running", plan.intent_summary or event.message)
-                await self._publish(run_id, event.project_id, "router", "passed",
-                                    f"역질문 명확화: {plan.intent_summary}", usage=u)
-                self.telemetry.finish_run(run_id, "clarify")
-                self._track(event.project_id, run_id, "completed")
-                msg = plan.direct_answer or (
-                    "정확한 공학 구현안을 제안하기 위해 아래 사항을 먼저 확인해 주세요:\n"
-                    + "\n".join(f"{i}. {q}" for i, q in enumerate(plan.clarification_questions, 1))
-                )
-                return EngineResult("clarify", msg, event.project_id, event.thread_id, plan=plan, usage=usage)
+            return await self._dispatch_plan(event, project, plan, u, usage, on_progress)
 
-            if plan.tier == "tier0_direct":
-                run_id = self.telemetry.start_run(event.project_id, event.thread_id, plan.model_dump(mode="json"))
-                self._track(event.project_id, run_id, "running", plan.intent_summary or event.message)
-                await self._publish(run_id, event.project_id, "router", "passed", f"직접 답변: {plan.intent_summary}",
-                                    usage=u)
-                self.telemetry.finish_run(run_id, "direct")
-                self._track(event.project_id, run_id, "completed")
-                return EngineResult("direct", plan.direct_answer or plan.intent_summary,
-                                    event.project_id, event.thread_id, plan=plan, usage=usage)
+    async def _dispatch_plan(self, event: IncomingEvent, project: ProjectState, plan: TaskPlan, u: dict[str, Any],
+                             usage: list[dict[str, Any]], on_progress: ProgressFn) -> EngineResult:
+        """라우팅된 계획을 갈래에 맞게 실행한다 (과제 잠금 안에서 부른다)."""
+        project = self.bb.apply_charter_updates(project, plan.charter_updates)
+        if plan.tier == "tier_clarify":
+            run_id = self.telemetry.start_run(event.project_id, event.thread_id, plan.model_dump(mode="json"))
+            self._track(event.project_id, run_id, "running", plan.intent_summary or event.message)
+            await self._publish(run_id, event.project_id, "router", "passed",
+                                f"역질문 명확화: {plan.intent_summary}", usage=u)
+            self.telemetry.finish_run(run_id, "clarify")
+            self._track(event.project_id, run_id, "completed")
+            msg = plan.direct_answer or (
+                "정확한 공학 구현안을 제안하기 위해 아래 사항을 먼저 확인해 주세요:\n"
+                + "\n".join(f"{i}. {q}" for i, q in enumerate(plan.clarification_questions, 1))
+            )
+            return EngineResult("clarify", msg, event.project_id, event.thread_id, plan=plan, usage=usage)
 
-            # v0.7: 아이디어방에서는 풀코스 Playbook 대신 개요서 갱신 + [정식 과제 발의] 안내
-            meta = self.ax.project_meta(event.project_id)
-            if meta["lifecycle_stage"] == "IDEA" and plan.tier == "tier2_playbook" \
-                    and plan.playbook_id in HEAVY_PLAYBOOKS:
-                await _emit(on_progress, "🧪 아이디어방 단계라 정식 파이프라인 대신 프로젝트 개요서를 갱신합니다.")
-                res = await self._update_brief_locked(event.project_id, event.thread_id, event.attachments,
-                                                      event.message, on_progress)
-                res.usage = usage + res.usage
-                return res
-            self._apply_track(event.project_id, plan)
-            if plan.playbook_id in PLAYBOOK_PHASE:
-                project.phase = PLAYBOOK_PHASE[plan.playbook_id]  # type: ignore[assignment]
-                self.bb.save_project(project)
+        if plan.tier == "tier0_direct":
+            run_id = self.telemetry.start_run(event.project_id, event.thread_id, plan.model_dump(mode="json"))
+            self._track(event.project_id, run_id, "running", plan.intent_summary or event.message)
+            await self._publish(run_id, event.project_id, "router", "passed", f"직접 답변: {plan.intent_summary}",
+                                usage=u)
+            self.telemetry.finish_run(run_id, "direct")
+            self._track(event.project_id, run_id, "completed")
+            return EngineResult("direct", plan.direct_answer or plan.intent_summary,
+                                event.project_id, event.thread_id, plan=plan, usage=usage)
 
-            label = plan.playbook_id or "단발 업무"
-            await _emit(on_progress, f"🧭 [Router] {plan.tier} / {label}: {plan.intent_summary}")
-            result = await self._run_plan(event.project_id, event.thread_id, plan, {}, event.attachments,
-                                          on_progress, final_gate=True,
-                                          pre_usage=[("router", f"{plan.tier} / {label}: {plan.intent_summary}", u)])
-            result.usage = usage + result.usage
-            return result
+        # v0.7: 아이디어방에서는 풀코스 Playbook 대신 개요서 갱신 + [정식 과제 발의] 안내
+        meta = self.ax.project_meta(event.project_id)
+        if meta["lifecycle_stage"] == "IDEA" and plan.tier == "tier2_playbook" \
+                and plan.playbook_id in HEAVY_PLAYBOOKS:
+            await _emit(on_progress, "🧪 아이디어방 단계라 정식 파이프라인 대신 프로젝트 개요서를 갱신합니다.")
+            res = await self._update_brief_locked(event.project_id, event.thread_id, event.attachments,
+                                                  event.message, on_progress)
+            res.usage = usage + res.usage
+            return res
+        self._apply_track(event.project_id, plan)
+        if plan.playbook_id in PLAYBOOK_PHASE:
+            project.phase = PLAYBOOK_PHASE[plan.playbook_id]  # type: ignore[assignment]
+            self.bb.save_project(project)
+
+        label = plan.playbook_id or "단발 업무"
+        await _emit(on_progress, f"🧭 [Router] {plan.tier} / {label}: {plan.intent_summary}")
+        result = await self._run_plan(event.project_id, event.thread_id, plan, {}, event.attachments,
+                                      on_progress, final_gate=True, request=event.message,
+                                      pre_usage=[("router", f"{plan.tier} / {label}: {plan.intent_summary}", u)])
+        result.usage = usage + result.usage
+        return result
 
     async def resume(self, project_id: str, action: Literal["approve", "revise", "view"],
                      feedback: Optional[str] = None, on_progress: ProgressFn = None) -> EngineResult:
@@ -1078,7 +1170,11 @@ class Engine:
         run = self.telemetry.get_run(run_id)
         if not run or run["project_id"] != project_id:
             return EngineResult("error", "실행 기록을 찾을 수 없습니다.", project_id)
-        plan = TaskPlan.model_validate(run["plan"])
+        damaged = self.plan_block(run)
+        if damaged is not None:
+            return damaged
+        raw_plan, _attachments, request = stored_plan(run)
+        plan = TaskPlan.model_validate(raw_plan)
         task = next((t for t in plan.subtasks if t.task_id == task_id), None)
         if task is None:
             return EngineResult("error", f"태스크 {task_id} 가 실행 계획에 없습니다.", project_id)
@@ -1093,7 +1189,8 @@ class Engine:
                        subtasks=[single])
         async with self._locks[project_id]:
             await _emit(on_progress, f"🔄 [대시보드] {AGENT_SPECS[task.agent_id].display_name} 재실행")
-            return await self._run_plan(project_id, run.get("thread_id", ""), sub, {}, [], on_progress, final_gate=False)
+            return await self._run_plan(project_id, run.get("thread_id", ""), sub, {}, [], on_progress, final_gate=False,
+                                        request=request)
 
     # ================================================================ v0.3: Stage 2 / 트레이드오프
     def request_stage_input(self, project_id: str, thread_id: str, stage: str) -> EngineResult:
@@ -1502,6 +1599,10 @@ class Engine:
             return EngineResult("info", "대기 중인 승인 요청이 없습니다.", project_id)
 
         thread_id = gate.get("thread_id", "")
+        source_run = self.telemetry.get_run(str(gate.get("run_id") or "")) or {}
+        request = stored_plan(source_run)[2] if source_run else ""
+        if self._damaged(gate.get("plan") or {}, request):  # Engine 4.10.0: 승인 대기는 그대로 둔다
+            return EngineResult("blocked", damage_message(), project_id, thread_id, gate=gate)
         plan = TaskPlan.model_validate(gate["plan"])
         completed: dict[str, str] = dict(gate.get("completed", {}))
         attachments: list[str] = gate.get("attachments", [])
@@ -1526,7 +1627,7 @@ class Engine:
                     completed[esc["task_id"]] = esc["artifact_id"]
                 await _emit(on_progress, "✅ 팀장 승인으로 에스컬레이션 산출물을 채택하고 계속 진행합니다.")
                 return await self._run_plan(project_id, thread_id, plan, completed, attachments, on_progress,
-                                            final_gate=gate.get("final_gate", True))
+                                            final_gate=gate.get("final_gate", True), request=request)
             # revise: 팀장 피드백을 수정 지시로 주입해 해당 태스크 재실행 (재시도 카운트 초기화)
             tasks = {t.task_id: t for t in plan.subtasks}
             outcomes = await asyncio.gather(*[
@@ -1540,7 +1641,7 @@ class Engine:
                 return await self._stop_with(stop, project_id, thread_id, plan, completed, attachments, outcomes, usage,
                                              final_gate=gate.get("final_gate", True))
             res = await self._run_plan(project_id, thread_id, plan, completed, attachments, on_progress,
-                                       final_gate=gate.get("final_gate", True))
+                                       final_gate=gate.get("final_gate", True), request=request)
             res.usage = usage + res.usage
             return res
 
@@ -1581,7 +1682,7 @@ class Engine:
                     return await self._stop_with(stop, project_id, thread_id, plan, completed, attachments, outcomes, usage,
                                                  final_gate=True)
                 res = await self._run_plan(project_id, thread_id, plan, completed, attachments, on_progress,
-                                           final_gate=True)
+                                           final_gate=True, request=request)
                 res.usage = usage + res.usage
                 return res
             # revise: 범위가 넓거나 모호한 피드백은 라우터로 재계획 (필요 시 tier_clarify 역질문)
@@ -1596,6 +1697,8 @@ class Engine:
             await _emit(on_progress, "✏️ 피드백을 반영해 다시 계획합니다.")
             project = self.bb.get_project(project_id)
             plan2, u = await self.router.route(project, event)
+            if self._damaged(plan2.model_dump(mode="json"), event.message):
+                return await self._unreadable_plan(event, [u])
             self.bb.apply_charter_updates(project, plan2.charter_updates)
             if plan2.tier == "tier_clarify":
                 return EngineResult("clarify", plan2.direct_answer or plan2.intent_summary, project_id, thread_id,
@@ -1603,7 +1706,8 @@ class Engine:
             if plan2.tier == "tier0_direct":
                 return EngineResult("direct", plan2.direct_answer or plan2.intent_summary, project_id, thread_id,
                                     plan=plan2, usage=[u])
-            res = await self._run_plan(project_id, thread_id, plan2, {}, attachments, on_progress, final_gate=True)
+            res = await self._run_plan(project_id, thread_id, plan2, {}, attachments, on_progress, final_gate=True,
+                                       request=event.message)
             res.usage = [u] + res.usage
             return res
 
@@ -1612,12 +1716,15 @@ class Engine:
     # ================================================================ DAG
     async def _run_plan(self, project_id: str, thread_id: str, plan: TaskPlan, completed: dict[str, str],
                         attachments: list[str], on_progress: ProgressFn, *, final_gate: bool,
-                        pre_usage: Optional[list[tuple[str, str, dict[str, Any]]]] = None) -> EngineResult:
+                        pre_usage: Optional[list[tuple[str, str, dict[str, Any]]]] = None,
+                        request: str = "") -> EngineResult:
         blocked = self.budget_block(project_id, thread_id)  # v0.61: 일일 비용 차단기
         if blocked is not None:
             return blocked
         plan_dump = plan.model_dump(mode="json")
         plan_dump["_attachments"] = list(attachments)  # v0.61: [🔄 재시도] 때 첨부까지 복원
+        if request:
+            plan_dump["_request"] = request  # Engine 4.10.0: 계획이 손상됐을 때 입력 원문으로 다시 세운다
         run_id = self.telemetry.start_run(project_id, thread_id, plan_dump)
         self._track(project_id, run_id, "running", plan.intent_summary)  # v0.62
         final_status = "failed"

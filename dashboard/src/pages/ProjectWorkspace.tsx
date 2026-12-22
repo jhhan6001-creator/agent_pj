@@ -26,6 +26,7 @@ import SegmentedTrackBar from "../components/SegmentedTrackBar";
 import { backToHome, useEntryState } from "../lib/viewState";
 import { flashHighlight, PROJECT_TAB_EVENT, reportProjectView, takePendingTab, type ProjectTabDetail } from "../lib/copilotBus";
 import ProjectGpsBanner from "../components/ProjectGpsBanner";
+import RunHealthPanel from "../components/RunHealthPanel";
 import PlanReviewBoard from "../components/PlanReviewBoard";
 import ProjectDialogPanel from "../components/ProjectDialogPanel";
 import { OwnerSelect, useTeamPeople } from "../components/People";
@@ -364,10 +365,12 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
           <h2 className="text-t3 text-fg-strong">작업 GPS</h2>
           <span className="chip" data-tone={["error", "failed", "blocked"].includes(flow.last_run_status || "") ? "danger" : flow.last_run_status === "gate" ? "warn" : flow.last_run_status ? "neutral" : "neutral"}>
             {flow.last_run_status ? lastState : "첫 실행 전"}</span>
-          {flow.last_run_status && <span className="min-w-0 truncate">{flow.last_intent || "AI 작업"}</span>}
+          {flow.last_run_status && <span className="min-w-0 truncate">{flow.last_intent || (flow.health?.damaged ? "이전 지시를 읽을 수 없습니다" : "AI 작업")}</span>}
           {flow.last_activity && <span className="text-t5 text-fg-muted">{fmtAgo(flow.last_activity)}</span>}
-          <button className="btn-ghost ml-auto" onClick={() => setSub("flow")}>실행 이력 · 재시도</button>
+          <button className="btn-ghost ml-auto" onClick={() => setSub("flow")}>{flow.health?.can_retry ? "실행 이력 · 재시도" : "실행 이력"}</button>
         </div>
+        <RunHealthPanel projectId={projectId} health={flow.health} canRun={can("run_commands")} toast={toast}
+          onOpenFiles={can("view_artifacts") ? () => setSub("files") : undefined} onStarted={() => { setSub("flow"); load(); reload(); }} />
         {flow.recent_done?.length ? <div className="text-t5 text-fg-muted">
           최근 완료 · {flow.recent_done.map(r => <span key={r.id} className="mr-3 inline-block">{r.title} ({fmtAgo(r.at)})</span>)}
         </div> : null}

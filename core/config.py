@@ -152,6 +152,7 @@ class Settings:
     # ---- v0.6: 동적 RBAC / 부분 공유 ----
     local_dev_role: str = "lead"              # 이 PC 에서 직접(127.0.0.1) 접속할 때의 역할
     default_role: str = "member"              # users 표에 없는 Cloudflare 로그인 이메일의 역할
+    org_email_domains: tuple[str, ...] = ()   # 회사 메일 도메인. 비우면 등록 팀원만 내부로 보고 「외부」 표시는 하지 않는다
     lead_emails: tuple[str, ...] = ()         # users 표에 없어도 팀장으로 볼 이메일 (처음 설정용)
     permissions_file: Optional[Path] = None   # 관리자 화면에서 저장하는 권한표 (기본: data/permissions.json)
     public_share_links: bool = False          # true 면 /share/<토큰> 링크를 Cloudflare 로그인 없이 열람 허용
@@ -417,6 +418,8 @@ def load_settings(env_file: str | Path | None = None, *, mock: bool | None = Non
         rate_limit_per_min=int(_env("RATE_LIMIT_PER_MIN", "10")),
         local_dev_role=_env("LOCAL_DEV_ROLE", "lead").lower(),
         default_role=_env("DEFAULT_ROLE", "member").lower(),
+        org_email_domains=tuple(d.strip().lower().lstrip("@") for d in
+                                _env("ORG_EMAIL_DOMAINS").replace(";", ",").split(",") if d.strip()),
         lead_emails=tuple(e.strip().lower() for e in _env("LEAD_EMAILS").replace(";", ",").split(",") if e.strip()),
         permissions_file=Path(_env("PERMISSIONS_FILE")) if _env("PERMISSIONS_FILE") else None,
         public_share_links=_env_bool("PUBLIC_SHARE_LINKS"),

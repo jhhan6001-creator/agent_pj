@@ -1,0 +1,1444 @@
+{
+ "_comment": "4.20.0 합성 자료: 멈춘 실행, 협조 요청 조율, 동명이인 메일, 회로 판본 v1 · v2 비교, 개정 중인 계획, 해결된 병목. 사람 · 값은 모두 지어낸 것",
+ "routes": [
+  {
+   "path": "^/api/projects/P-SYN-001/flow$",
+   "body": {
+    "stages": [
+     {
+      "key": "ideation",
+      "label": "개요·근거",
+      "status": "todo",
+      "artifact_count": 0,
+      "artifacts": []
+     },
+     {
+      "key": "research",
+      "label": "심층리서치",
+      "status": "todo",
+      "artifact_count": 0,
+      "artifacts": []
+     },
+     {
+      "key": "design",
+      "label": "HW/FW/ME 통합",
+      "status": "todo",
+      "artifact_count": 0,
+      "artifacts": []
+     },
+     {
+      "key": "verify",
+      "label": "목업·성능검증",
+      "status": "todo",
+      "artifact_count": 0,
+      "artifacts": []
+     },
+     {
+      "key": "result_ppt",
+      "label": "결과 PPT",
+      "status": "todo",
+      "artifact_count": 0,
+      "artifacts": []
+     }
+    ],
+    "current_index": 0,
+    "gate_kind": "",
+    "track_type": "integrated_poc",
+    "track_name": "통합 프로토타입형",
+    "lifecycle_stage": "ACTIVE",
+    "project_code": "",
+    "design_ready": false,
+    "design_reason": "검토를 통과한 심층리서치가 필요합니다. AI 분석 흐름도에서 실패 단계를 확인하세요.",
+    "recent_done": [],
+    "project_id": "P-SYN-001",
+    "project_name": "VCSEL 피부 리프팅 모듈",
+    "busy": false,
+    "run_id": "run_syn1",
+    "spec_conflicts": 0,
+    "last_run_status": "error",
+    "health": {
+     "run_id": "run_syn1",
+     "status": "error",
+     "damaged": true,
+     "can_retry": false,
+     "can_preview": true,
+     "retry_blocked": "저장된 계획의 한글이 깨져 이어서 실행할 수 없습니다. 새 계획을 미리 보고 다시 실행해 주세요.",
+     "failed": [
+      {
+       "task_id": "t1",
+       "agent_id": "hw_eng",
+       "label": "회로",
+       "kind": "garbled",
+       "reason": "받은 답의 한글이 깨져 저장하지 않았습니다."
+      }
+     ],
+     "preserved": [
+      {
+       "task_id": "t2",
+       "label": "기구",
+       "artifact_id": "art_syn_me",
+       "title": "방열 구조 검토",
+       "status": "verified",
+       "needs_check": false
+      }
+     ],
+     "request": {
+      "text": "보호 회로를 더해 드라이버 회로를 다시 검토해줘",
+      "source": "recorded"
+     },
+     "route": {
+      "where": "내 PC (합성 PC)",
+      "billing": "개인 구독으로 실행합니다. 추가 API 비용은 없습니다."
+     }
+    }
+   }
+  },
+  {
+   "path": "^/api/projects/P-SYN-001/plan$",
+   "body": {
+    "plan": {
+     "plan_id": "plan_bffb8694355c",
+     "project_id": "P-SYN-001",
+     "version": 2,
+     "status": "reviewing",
+     "deliverable_kind": "tangible",
+     "final_deliverable": "검증 보고서와 시제품 1대",
+     "definition_of_done": "",
+     "summary": "",
+     "locked_by": "",
+     "locked_at": "",
+     "created_at": "2026-12-22T00:37:17.324972+00:00",
+     "updated_at": "2026-12-22T00:37:17.325361+00:00",
+     "origin": "",
+     "stages": [
+      {
+       "stage_id": "st_d7e813794003",
+       "plan_id": "plan_bffb8694355c",
+       "project_id": "P-SYN-001",
+       "seq": 1,
+       "title": "요구 조건 정리",
+       "goal": "",
+       "stage_deliverable": "",
+       "handoff_criteria": "",
+       "owner_discipline": "planner",
+       "owner_email": "",
+       "due_date": "2026-12-10",
+       "status": "done",
+       "linked_milestone_id": "",
+       "created_at": "2026-12-22T00:37:17.324972+00:00",
+       "updated_at": "2026-12-22T00:37:17.325618+00:00",
+       "owner_name": "",
+       "status_label": "완료",
+       "discipline_label": "기획",
+       "is_current": false
+      },
+      {
+       "stage_id": "st_32575545dcf0",
+       "plan_id": "plan_bffb8694355c",
+       "project_id": "P-SYN-001",
+       "seq": 2,
+       "title": "구동 방식 비교",
+       "goal": "",
+       "stage_deliverable": "",
+       "handoff_criteria": "",
+       "owner_discipline": "hw",
+       "owner_email": "sumin.lee@example.test",
+       "due_date": "2026-12-17",
+       "status": "done",
+       "linked_milestone_id": "",
+       "created_at": "2026-12-22T00:37:17.324972+00:00",
+       "updated_at": "2026-12-22T00:37:17.325720+00:00",
+       "owner_name": "이수민",
+       "status_label": "완료",
+       "discipline_label": "회로",
+       "is_current": false
+      },
+      {
+       "stage_id": "st_9dfd450e990b",
+       "plan_id": "plan_bffb8694355c",
+       "project_id": "P-SYN-001",
+       "seq": 3,
+       "title": "드라이버 회로 설계",
+       "goal": "",
+       "stage_deliverable": "",
+       "handoff_criteria": "정전류 구동 회로도와 부품표",
+       "owner_discipline": "hw",
+       "owner_email": "sumin.lee@example.test",
+       "due_date": "2026-12-24",
+       "status": "active",
+       "linked_milestone_id": "",
+       "created_at": "2026-12-22T00:37:17.324972+00:00",
+       "updated_at": "2026-12-22T00:37:17.325720+00:00",
+       "owner_name": "이수민",
+       "status_label": "진행",
+       "discipline_label": "회로",
+       "is_current": true
+      },
+      {
+       "stage_id": "st_05e257485207",
+       "plan_id": "plan_bffb8694355c",
+       "project_id": "P-SYN-001",
+       "seq": 4,
+       "title": "시제품 검증",
+       "goal": "",
+       "stage_deliverable": "",
+       "handoff_criteria": "",
+       "owner_discipline": "fw",
+       "owner_email": "sumin.lee@example.test",
+       "due_date": "2027-01-15",
+       "status": "todo",
+       "linked_milestone_id": "",
+       "created_at": "2026-12-22T00:37:17.324972+00:00",
+       "updated_at": "2026-12-22T00:37:17.324972+00:00",
+       "owner_name": "이수민",
+       "status_label": "대기",
+       "discipline_label": "펌웨어",
+       "is_current": false
+      }
+     ],
+     "comments": [],
+     "revisions": [
+      {
+       "version": 1,
+       "locked_by": "doyun.kim@example.test",
+       "locked_at": "2026-12-22T00:37:17.325361+00:00"
+      }
+     ],
+     "status_label": "개정 협의 중",
+     "origin_label": "",
+     "kind_label": "유형 산출물",
+     "locked_by_name": "",
+     "open_comments": 0,
+     "agreed": true
+    },
+    "gps": {
+     "plan_id": "plan_bffb8694355c",
+     "version": 1,
+     "status": "locked",
+     "status_label": "확정",
+     "agreed": true,
+     "deliverable_kind": "tangible",
+     "kind_label": "유형 산출물",
+     "final_deliverable": "검증 보고서와 시제품 1대",
+     "definition_of_done": "",
+     "total": 4,
+     "done": 2,
+     "position": 3,
+     "all_done": false,
+     "current": {
+      "stage_id": "st_9dfd450e990b",
+      "seq": 3,
+      "title": "드라이버 회로 설계",
+      "status": "active",
+      "owner_email": "sumin.lee@example.test",
+      "owner_name": "이수민",
+      "owner_discipline": "hw",
+      "discipline_label": "회로",
+      "due_date": "2026-12-24",
+      "goal": "",
+      "stage_deliverable": "",
+      "handoff_criteria": "정전류 구동 회로도와 부품표"
+     },
+     "next": {
+      "stage_id": "st_05e257485207",
+      "seq": 4,
+      "title": "시제품 검증",
+      "status": "todo",
+      "owner_email": "seojun.park@example.test",
+      "owner_name": "박서준",
+      "owner_discipline": "fw",
+      "discipline_label": "펌웨어",
+      "due_date": "2027-01-08",
+      "goal": "",
+      "stage_deliverable": "",
+      "handoff_criteria": ""
+     },
+     "updated_at": "2026-12-22T00:37:17.325361+00:00"
+    },
+    "me": "doyun.kim@example.test",
+    "unread_ids": [],
+    "ai_running": false,
+    "can_edit": true,
+    "can_lock": true
+   }
+  },
+  {
+   "path": "^/api/projects/P-SYN-001/plan/revisions/1$",
+   "body": {
+    "version": 1,
+    "locked_by": "doyun.kim@example.test",
+    "locked_at": "2026-12-18T01:00:00+00:00",
+    "plan": {
+     "stages": [
+      {
+       "stage_id": "st_d7e813794003",
+       "plan_id": "plan_bffb8694355c",
+       "project_id": "P-SYN-001",
+       "seq": 1,
+       "title": "요구 조건 정리",
+       "goal": "",
+       "stage_deliverable": "",
+       "handoff_criteria": "",
+       "owner_discipline": "planner",
+       "owner_email": "",
+       "due_date": "2026-12-10",
+       "status": "done",
+       "linked_milestone_id": "",
+       "created_at": "2026-12-22T00:37:17.324972+00:00",
+       "updated_at": "2026-12-22T00:37:17.325618+00:00",
+       "owner_name": "",
+       "status_label": "완료",
+       "discipline_label": "기획",
+       "is_current": false
+      },
+      {
+       "stage_id": "st_32575545dcf0",
+       "plan_id": "plan_bffb8694355c",
+       "project_id": "P-SYN-001",
+       "seq": 2,
+       "title": "구동 방식 비교",
+       "goal": "",
+       "stage_deliverable": "",
+       "handoff_criteria": "",
+       "owner_discipline": "hw",
+       "owner_email": "sumin.lee@example.test",
+       "due_date": "2026-12-17",
+       "status": "done",
+       "linked_milestone_id": "",
+       "created_at": "2026-12-22T00:37:17.324972+00:00",
+       "updated_at": "2026-12-22T00:37:17.325720+00:00",
+       "owner_name": "이수민",
+       "status_label": "완료",
+       "discipline_label": "회로",
+       "is_current": false
+      },
+      {
+       "stage_id": "st_9dfd450e990b",
+       "plan_id": "plan_bffb8694355c",
+       "project_id": "P-SYN-001",
+       "seq": 3,
+       "title": "드라이버 회로 설계",
+       "goal": "",
+       "stage_deliverable": "",
+       "handoff_criteria": "정전류 구동 회로도와 부품표",
+       "owner_discipline": "hw",
+       "owner_email": "sumin.lee@example.test",
+       "due_date": "2026-12-24",
+       "status": "active",
+       "linked_milestone_id": "",
+       "created_at": "2026-12-22T00:37:17.324972+00:00",
+       "updated_at": "2026-12-22T00:37:17.325720+00:00",
+       "owner_name": "이수민",
+       "status_label": "진행",
+       "discipline_label": "회로",
+       "is_current": true
+      },
+      {
+       "stage_id": "st_05e257485207",
+       "plan_id": "plan_bffb8694355c",
+       "project_id": "P-SYN-001",
+       "seq": 4,
+       "title": "시제품 검증",
+       "goal": "",
+       "stage_deliverable": "",
+       "handoff_criteria": "",
+       "owner_discipline": "fw",
+       "owner_email": "seojun.park@example.test",
+       "due_date": "2027-01-08",
+       "status": "todo",
+       "linked_milestone_id": "",
+       "created_at": "2026-12-22T00:37:17.324972+00:00",
+       "updated_at": "2026-12-22T00:37:17.324972+00:00",
+       "owner_name": "박서준",
+       "status_label": "대기",
+       "discipline_label": "펌웨어",
+       "is_current": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "path": "^/api/projects/P-SYN-001/collab-requests$",
+   "body": {
+    "items": [
+     {
+      "id": "col_1",
+      "project_id": "P-SYN-001",
+      "project_name": "VCSEL 피부 리프팅 모듈",
+      "stage_id": "",
+      "requester_email": "doyun.kim@example.test",
+      "requester_name": "김도윤",
+      "assignee_email": "sumin.lee@example.test",
+      "assignee_name": "이수민",
+      "title": "드라이버 보호 회로 조건 확인",
+      "description": "",
+      "due_date": "2026-12-26",
+      "status": "discussing",
+      "status_label": "조율 중",
+      "responses": [],
+      "linked_milestone_id": "",
+      "created_at": "2026-12-20T05:00:00+00:00",
+      "updated_at": "2026-12-20T05:00:00+00:00",
+      "waiting_on": "doyun.kim@example.test",
+      "waiting_role": "requester",
+      "version": 3,
+      "confirmed_due": "",
+      "proposed_due_date": "2026-12-29",
+      "turn_text": "김도윤님 답변 차례",
+      "waiting_name": "김도윤",
+      "schedule_state": "",
+      "calendar_due": ""
+     },
+     {
+      "id": "col_2",
+      "project_id": "P-SYN-001",
+      "project_name": "VCSEL 피부 리프팅 모듈",
+      "stage_id": "",
+      "requester_email": "doyun.kim@example.test",
+      "requester_name": "김도윤",
+      "assignee_email": "sumin.lee@example.test",
+      "assignee_name": "이수민",
+      "title": "전극 시료 준비",
+      "description": "",
+      "due_date": "2026-12-26",
+      "status": "accepted",
+      "status_label": "수락",
+      "responses": [],
+      "linked_milestone_id": "",
+      "created_at": "2026-12-20T05:00:00+00:00",
+      "updated_at": "2026-12-20T05:00:00+00:00",
+      "waiting_on": "",
+      "waiting_role": "",
+      "version": 2,
+      "confirmed_due": "2026-12-28",
+      "proposed_due_date": "",
+      "turn_text": "",
+      "waiting_name": "",
+      "schedule_state": "pending",
+      "calendar_due": ""
+     }
+    ]
+   }
+  },
+  {
+   "path": "^/api/projects/P-SYN-001/artifacts$",
+   "body": {
+    "artifacts": [
+     {
+      "verification": {
+       "ecad": {
+        "ir": {
+         "modules": [
+          {
+           "id": "M1",
+           "name": "구동"
+          }
+         ],
+         "components": [
+          {
+           "refdes": "J1",
+           "symbol": "Connector:Conn_01x02",
+           "module": "M1",
+           "block": "구동",
+           "value": "전원 입력",
+           "unit": "",
+           "footprint": "",
+           "mpn": "",
+           "manufacturer": "",
+           "epistemic_state": "unconfirmed"
+          },
+          {
+           "refdes": "F1",
+           "symbol": "Device:Fuse",
+           "module": "M1",
+           "block": "구동",
+           "value": "1",
+           "unit": "A",
+           "footprint": "",
+           "mpn": "",
+           "manufacturer": "",
+           "epistemic_state": "unconfirmed"
+          },
+          {
+           "refdes": "U1",
+           "symbol": "Driver:LED_Driver",
+           "module": "M1",
+           "block": "구동",
+           "value": "정전류 드라이버",
+           "unit": "",
+           "footprint": "",
+           "mpn": "",
+           "manufacturer": "",
+           "epistemic_state": "unconfirmed"
+          },
+          {
+           "refdes": "R1",
+           "symbol": "Device:R",
+           "module": "M1",
+           "block": "구동",
+           "value": "150",
+           "unit": "mOhm",
+           "footprint": "",
+           "mpn": "",
+           "manufacturer": "",
+           "epistemic_state": "unconfirmed"
+          },
+          {
+           "refdes": "C1",
+           "symbol": "Device:C",
+           "module": "M1",
+           "block": "구동",
+           "value": "10",
+           "unit": "uF",
+           "footprint": "",
+           "mpn": "",
+           "manufacturer": "",
+           "epistemic_state": "unconfirmed"
+          },
+          {
+           "refdes": "D1",
+           "symbol": "Device:LED",
+           "module": "M1",
+           "block": "구동",
+           "value": "VCSEL 배열",
+           "unit": "",
+           "footprint": "",
+           "mpn": "",
+           "manufacturer": "",
+           "epistemic_state": "unconfirmed"
+          },
+          {
+           "refdes": "D2",
+           "symbol": "Device:D_TVS",
+           "module": "M1",
+           "block": "구동",
+           "value": "5.6",
+           "unit": "V",
+           "footprint": "",
+           "mpn": "SYN-TVS-01",
+           "manufacturer": "",
+           "epistemic_state": "unconfirmed"
+          }
+         ],
+         "pins": [
+          {
+           "comp_id": "C1",
+           "pin_no": "1",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "C1",
+           "pin_no": "2",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "D1",
+           "pin_no": "1",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "D1",
+           "pin_no": "2",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "D2",
+           "pin_no": "1",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "D2",
+           "pin_no": "2",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "F1",
+           "pin_no": "1",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "F1",
+           "pin_no": "2",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "J1",
+           "pin_no": "1",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "J1",
+           "pin_no": "2",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "R1",
+           "pin_no": "1",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "R1",
+           "pin_no": "2",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "U1",
+           "pin_no": "1",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "U1",
+           "pin_no": "2",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "U1",
+           "pin_no": "3",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "U1",
+           "pin_no": "4",
+           "elec_type": "PASSIVE"
+          }
+         ],
+         "nets": [
+          {
+           "net_id": "VIN",
+           "class": "power",
+           "pins": [
+            "J1.1",
+            "F1.1"
+           ]
+          },
+          {
+           "net_id": "VDD",
+           "class": "power",
+           "pins": [
+            "F1.2",
+            "U1.1",
+            "C1.1",
+            "D2.1"
+           ]
+          },
+          {
+           "net_id": "SENSE",
+           "class": "signal",
+           "pins": [
+            "U1.3",
+            "R1.1",
+            "D1.2"
+           ]
+          },
+          {
+           "net_id": "LEDA",
+           "class": "signal",
+           "pins": [
+            "U1.4",
+            "D1.1"
+           ]
+          },
+          {
+           "net_id": "GND",
+           "class": "ground",
+           "pins": [
+            "J1.2",
+            "U1.2",
+            "C1.2",
+            "R1.2",
+            "D2.2"
+           ]
+          }
+         ],
+         "sim_cases": []
+        },
+        "bom": [
+         {
+          "refdes": "J1",
+          "symbol": "Connector:Conn_01x02",
+          "module": "M1",
+          "block": "구동",
+          "value": "전원 입력",
+          "unit": "",
+          "footprint": "",
+          "mpn": "",
+          "manufacturer": "",
+          "epistemic_state": "unconfirmed"
+         },
+         {
+          "refdes": "F1",
+          "symbol": "Device:Fuse",
+          "module": "M1",
+          "block": "구동",
+          "value": "1",
+          "unit": "A",
+          "footprint": "",
+          "mpn": "",
+          "manufacturer": "",
+          "epistemic_state": "unconfirmed"
+         },
+         {
+          "refdes": "U1",
+          "symbol": "Driver:LED_Driver",
+          "module": "M1",
+          "block": "구동",
+          "value": "정전류 드라이버",
+          "unit": "",
+          "footprint": "",
+          "mpn": "",
+          "manufacturer": "",
+          "epistemic_state": "unconfirmed"
+         },
+         {
+          "refdes": "R1",
+          "symbol": "Device:R",
+          "module": "M1",
+          "block": "구동",
+          "value": "150",
+          "unit": "mOhm",
+          "footprint": "",
+          "mpn": "",
+          "manufacturer": "",
+          "epistemic_state": "unconfirmed"
+         },
+         {
+          "refdes": "C1",
+          "symbol": "Device:C",
+          "module": "M1",
+          "block": "구동",
+          "value": "10",
+          "unit": "uF",
+          "footprint": "",
+          "mpn": "",
+          "manufacturer": "",
+          "epistemic_state": "unconfirmed"
+         },
+         {
+          "refdes": "D1",
+          "symbol": "Device:LED",
+          "module": "M1",
+          "block": "구동",
+          "value": "VCSEL 배열",
+          "unit": "",
+          "footprint": "",
+          "mpn": "",
+          "manufacturer": "",
+          "epistemic_state": "unconfirmed"
+         },
+         {
+          "refdes": "D2",
+          "symbol": "Device:D_TVS",
+          "module": "M1",
+          "block": "구동",
+          "value": "5.6",
+          "unit": "V",
+          "footprint": "",
+          "mpn": "SYN-TVS-01",
+          "manufacturer": "",
+          "epistemic_state": "unconfirmed"
+         }
+        ],
+        "images": [
+         "topology.svg"
+        ],
+        "files": [
+         "topology.svg"
+        ],
+        "checks": [],
+        "sim": [],
+        "kicad": {
+         "roundtrip": false,
+         "reason": "KiCad 미실행"
+        }
+       }
+      },
+      "same_family_review": false,
+      "assumptions": [],
+      "release": null,
+      "artifact_id": "art_syn_hw_v2",
+      "project_id": "P-SYN-001",
+      "artifact_type": "hw",
+      "version": 2,
+      "author": {
+       "id": "hw_eng",
+       "name": "회로 설계 AI",
+       "role": "ai_agent",
+       "is_human": true
+      },
+      "author_model": "mock:mock",
+      "status": "verified",
+      "summary": {
+       "headline": "보호 소자를 더한 정전류 구동 회로",
+       "key_findings": [],
+       "key_metrics": {
+        "구동 전류": "1.8 A"
+       },
+       "open_risks": []
+      },
+      "content_path": "",
+      "created_at": "2026-12-20T05:00:00+00:00",
+      "content": "# 합성 회로 검토\n\n정전류 구동 회로의 합성 본문입니다."
+     },
+     {
+      "verification": {
+       "ecad": {
+        "ir": {
+         "modules": [
+          {
+           "id": "M1",
+           "name": "구동"
+          }
+         ],
+         "components": [
+          {
+           "refdes": "J1",
+           "symbol": "Connector:Conn_01x02",
+           "module": "M1",
+           "block": "구동",
+           "value": "전원 입력",
+           "unit": "",
+           "footprint": "",
+           "mpn": "",
+           "manufacturer": "",
+           "epistemic_state": "unconfirmed"
+          },
+          {
+           "refdes": "F1",
+           "symbol": "Device:Fuse",
+           "module": "M1",
+           "block": "구동",
+           "value": "1",
+           "unit": "A",
+           "footprint": "",
+           "mpn": "",
+           "manufacturer": "",
+           "epistemic_state": "unconfirmed"
+          },
+          {
+           "refdes": "U1",
+           "symbol": "Driver:LED_Driver",
+           "module": "M1",
+           "block": "구동",
+           "value": "정전류 드라이버",
+           "unit": "",
+           "footprint": "",
+           "mpn": "",
+           "manufacturer": "",
+           "epistemic_state": "unconfirmed"
+          },
+          {
+           "refdes": "R1",
+           "symbol": "Device:R",
+           "module": "M1",
+           "block": "구동",
+           "value": "100",
+           "unit": "mOhm",
+           "footprint": "",
+           "mpn": "",
+           "manufacturer": "",
+           "epistemic_state": "unconfirmed"
+          },
+          {
+           "refdes": "C1",
+           "symbol": "Device:C",
+           "module": "M1",
+           "block": "구동",
+           "value": "10",
+           "unit": "uF",
+           "footprint": "",
+           "mpn": "",
+           "manufacturer": "",
+           "epistemic_state": "unconfirmed"
+          },
+          {
+           "refdes": "D1",
+           "symbol": "Device:LED",
+           "module": "M1",
+           "block": "구동",
+           "value": "VCSEL 배열",
+           "unit": "",
+           "footprint": "",
+           "mpn": "",
+           "manufacturer": "",
+           "epistemic_state": "unconfirmed"
+          }
+         ],
+         "pins": [
+          {
+           "comp_id": "C1",
+           "pin_no": "1",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "C1",
+           "pin_no": "2",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "D1",
+           "pin_no": "1",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "D1",
+           "pin_no": "2",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "F1",
+           "pin_no": "1",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "F1",
+           "pin_no": "2",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "J1",
+           "pin_no": "1",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "J1",
+           "pin_no": "2",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "R1",
+           "pin_no": "1",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "R1",
+           "pin_no": "2",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "U1",
+           "pin_no": "1",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "U1",
+           "pin_no": "2",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "U1",
+           "pin_no": "3",
+           "elec_type": "PASSIVE"
+          },
+          {
+           "comp_id": "U1",
+           "pin_no": "4",
+           "elec_type": "PASSIVE"
+          }
+         ],
+         "nets": [
+          {
+           "net_id": "VIN",
+           "class": "power",
+           "pins": [
+            "J1.1",
+            "F1.1"
+           ]
+          },
+          {
+           "net_id": "VDD",
+           "class": "power",
+           "pins": [
+            "F1.2",
+            "U1.1",
+            "C1.1"
+           ]
+          },
+          {
+           "net_id": "SENSE",
+           "class": "signal",
+           "pins": [
+            "U1.3",
+            "R1.1",
+            "D1.2"
+           ]
+          },
+          {
+           "net_id": "LEDA",
+           "class": "signal",
+           "pins": [
+            "U1.4",
+            "D1.1"
+           ]
+          },
+          {
+           "net_id": "GND",
+           "class": "ground",
+           "pins": [
+            "J1.2",
+            "U1.2",
+            "C1.2",
+            "R1.2"
+           ]
+          }
+         ],
+         "sim_cases": []
+        },
+        "bom": [
+         {
+          "refdes": "J1",
+          "symbol": "Connector:Conn_01x02",
+          "module": "M1",
+          "block": "구동",
+          "value": "전원 입력",
+          "unit": "",
+          "footprint": "",
+          "mpn": "",
+          "manufacturer": "",
+          "epistemic_state": "unconfirmed"
+         },
+         {
+          "refdes": "F1",
+          "symbol": "Device:Fuse",
+          "module": "M1",
+          "block": "구동",
+          "value": "1",
+          "unit": "A",
+          "footprint": "",
+          "mpn": "",
+          "manufacturer": "",
+          "epistemic_state": "unconfirmed"
+         },
+         {
+          "refdes": "U1",
+          "symbol": "Driver:LED_Driver",
+          "module": "M1",
+          "block": "구동",
+          "value": "정전류 드라이버",
+          "unit": "",
+          "footprint": "",
+          "mpn": "",
+          "manufacturer": "",
+          "epistemic_state": "unconfirmed"
+         },
+         {
+          "refdes": "R1",
+          "symbol": "Device:R",
+          "module": "M1",
+          "block": "구동",
+          "value": "100",
+          "unit": "mOhm",
+          "footprint": "",
+          "mpn": "",
+          "manufacturer": "",
+          "epistemic_state": "unconfirmed"
+         },
+         {
+          "refdes": "C1",
+          "symbol": "Device:C",
+          "module": "M1",
+          "block": "구동",
+          "value": "10",
+          "unit": "uF",
+          "footprint": "",
+          "mpn": "",
+          "manufacturer": "",
+          "epistemic_state": "unconfirmed"
+         },
+         {
+          "refdes": "D1",
+          "symbol": "Device:LED",
+          "module": "M1",
+          "block": "구동",
+          "value": "VCSEL 배열",
+          "unit": "",
+          "footprint": "",
+          "mpn": "",
+          "manufacturer": "",
+          "epistemic_state": "unconfirmed"
+         }
+        ],
+        "images": [
+         "topology.svg"
+        ],
+        "files": [
+         "topology.svg"
+        ],
+        "checks": [],
+        "sim": [],
+        "kicad": {
+         "roundtrip": false,
+         "reason": "KiCad 미실행"
+        }
+       }
+      },
+      "same_family_review": false,
+      "assumptions": [],
+      "release": null,
+      "artifact_id": "art_syn_hw_v1",
+      "project_id": "P-SYN-001",
+      "artifact_type": "hw",
+      "version": 1,
+      "author": {
+       "id": "hw_eng",
+       "name": "회로 설계 AI",
+       "role": "ai_agent",
+       "is_human": true
+      },
+      "author_model": "mock:mock",
+      "status": "approved",
+      "summary": {
+       "headline": "정전류 구동 회로 초안",
+       "key_findings": [],
+       "key_metrics": {
+        "구동 전류": "2 A"
+       },
+       "open_risks": []
+      },
+      "content_path": "",
+      "created_at": "2026-12-20T05:00:00+00:00",
+      "content": "# 합성 회로 검토\n\n정전류 구동 회로의 합성 본문입니다."
+     }
+    ],
+    "files": [],
+    "slides": [],
+    "pptx": null,
+    "xlsx": null,
+    "gate": null
+   }
+  },
+  {
+   "path": "^/api/projects/P-SYN-001/artifacts/art_syn_hw_v2/changes$",
+   "body": {
+    "current": {
+     "artifact_id": "art_syn_hw_v2",
+     "version": 2,
+     "status": "verified",
+     "author": "회로 설계 AI",
+     "created_at": "2026-12-20T05:00:00+00:00",
+     "headline": "보호 소자를 더한 정전류 구동 회로"
+    },
+    "bases": [
+     {
+      "artifact_id": "art_syn_hw_v1",
+      "version": 1,
+      "status": "approved",
+      "author": "회로 설계 AI",
+      "created_at": "2026-12-20T05:00:00+00:00",
+      "headline": "정전류 구동 회로 초안"
+     }
+    ],
+    "base": {
+     "artifact_id": "art_syn_hw_v1",
+     "version": 1,
+     "status": "approved",
+     "author": "회로 설계 AI",
+     "created_at": "2026-12-20T05:00:00+00:00",
+     "headline": "정전류 구동 회로 초안"
+    },
+    "read_keys": [],
+    "changes": [
+     {
+      "key": "1bd59c50501db82f8181983f",
+      "no": 1,
+      "kind": "part",
+      "title": "D2",
+      "change": "added",
+      "rows": [
+       {
+        "label": "값",
+        "before": "",
+        "after": "5.6 V",
+        "changed": true
+       },
+       {
+        "label": "품번",
+        "before": "",
+        "after": "SYN-TVS-01",
+        "changed": true
+       },
+       {
+        "label": "기호",
+        "before": "",
+        "after": "Device:D_TVS",
+        "changed": true
+       },
+       {
+        "label": "핀 수",
+        "before": "",
+        "after": "2핀",
+        "changed": true
+       },
+       {
+        "label": "연결",
+        "before": "",
+        "after": "1번 VDD, 2번 GND",
+        "changed": true
+       }
+      ],
+      "headline": "새로 들어감",
+      "before_pos": null,
+      "after_pos": {
+       "image": "topology.svg",
+       "x": 0.5,
+       "y": 0.57778,
+       "w": 0.16667,
+       "h": 0.13333
+      }
+     },
+     {
+      "key": "f7943604daa5d3cbbe19be26",
+      "no": 2,
+      "kind": "part",
+      "title": "R1",
+      "change": "changed",
+      "rows": [
+       {
+        "label": "값",
+        "before": "100 mOhm",
+        "after": "150 mOhm",
+        "changed": true
+       },
+       {
+        "label": "기호",
+        "before": "Device:R",
+        "after": "Device:R",
+        "changed": false
+       },
+       {
+        "label": "핀 수",
+        "before": "2핀",
+        "after": "2핀",
+        "changed": false
+       },
+       {
+        "label": "연결",
+        "before": "1번 SENSE, 2번 GND",
+        "after": "1번 SENSE, 2번 GND",
+        "changed": false
+       }
+      ],
+      "headline": "값 100 mOhm → 150 mOhm",
+      "before_pos": {
+       "image": "topology.svg",
+       "x": 0.72917,
+       "y": 0.44118,
+       "w": 0.16667,
+       "h": 0.17647
+      },
+      "after_pos": {
+       "image": "topology.svg",
+       "x": 0.72917,
+       "y": 0.33333,
+       "w": 0.16667,
+       "h": 0.13333
+      }
+     },
+     {
+      "key": "b80e12170bd057808432378b",
+      "no": 3,
+      "kind": "claim",
+      "title": "최대 출력 전류",
+      "change": "changed",
+      "rows": [
+       {
+        "label": "값",
+        "before": "2.5 A",
+        "after": "2.2 A",
+        "changed": true
+       },
+       {
+        "label": "조건",
+        "before": "25 °C",
+        "after": "25 °C",
+        "changed": false
+       },
+       {
+        "label": "문장",
+        "before": "드라이버 최대 출력 전류는 2.5 A다",
+        "after": "드라이버 최대 출력 전류는 2.2 A다",
+        "changed": true
+       },
+       {
+        "label": "문서",
+        "before": "vault:syn-driver",
+        "after": "vault:syn-driver",
+        "changed": false
+       },
+       {
+        "label": "쪽",
+        "before": "4",
+        "after": "4",
+        "changed": false
+       },
+       {
+        "label": "인용문",
+        "before": "Output current",
+        "after": "Output current",
+        "changed": false
+       },
+       {
+        "label": "원문 대조",
+        "before": "수치 일치",
+        "after": "수치 일치",
+        "changed": false
+       }
+      ],
+      "headline": "값 2.5 A → 2.2 A",
+      "before_evidence": {
+       "doc_id": "vault:syn-driver",
+       "page": 4,
+       "sha": "synsha",
+       "bbox": [
+        72,
+        120,
+        300,
+        140
+       ],
+       "original": "",
+       "located": true
+      },
+      "after_evidence": {
+       "doc_id": "vault:syn-driver",
+       "page": 4,
+       "sha": "synsha",
+       "bbox": null,
+       "original": "",
+       "located": false
+      }
+     },
+     {
+      "key": "77178210086af0c662a9f802",
+      "no": 4,
+      "kind": "metric",
+      "title": "구동 전류",
+      "change": "changed",
+      "rows": [
+       {
+        "label": "값",
+        "before": "2 A",
+        "after": "1.8 A",
+        "changed": true
+       }
+      ],
+      "headline": "값 2 A → 1.8 A"
+     }
+    ],
+    "comparable": {
+     "parts": true,
+     "claims": true,
+     "metrics": true
+    },
+    "hidden_claims": 0,
+    "drawing": {
+     "before": [
+      "topology.svg"
+     ],
+     "after": [
+      "topology.svg"
+     ]
+    }
+   }
+  },
+  {
+   "path": "^/api/projects/P-SYN-001/ecad/art_syn_hw_v1/topology.svg$",
+   "type": "image/svg+xml",
+   "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"960\" height=\"340\" font-family=\"sans-serif\" font-size=\"12\">\n<path d=\"M200,70.0 H230.0 V70.0 H260\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"234.0\" y=\"66.0\" fill=\"#b45309\">? 미확인 VIN</text>\n<path d=\"M420,70.0 H450.0 V70.0 H480\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"454.0\" y=\"66.0\" fill=\"#b45309\">? 미확인 VDD</text>\n<path d=\"M420,70.0 H450.0 V180.0 H480\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"454.0\" y=\"121.0\" fill=\"#b45309\">? 미확인 VDD</text>\n<path d=\"M640,70.0 H670.0 V180.0 H700\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"674.0\" y=\"121.0\" fill=\"#b45309\">? 미확인 SENSE</text>\n<path d=\"M640,70.0 H670.0 V70.0 H700\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"674.0\" y=\"66.0\" fill=\"#b45309\">? 미확인 SENSE</text>\n<path d=\"M640,70.0 H670.0 V70.0 H700\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"674.0\" y=\"66.0\" fill=\"#b45309\">? 미확인 LEDA</text>\n<path d=\"M200,70.0 H340.0 V70.0 H480\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"344.0\" y=\"66.0\" fill=\"#b45309\">? 미확인 GND</text>\n<path d=\"M200,70.0 H340.0 V180.0 H480\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"344.0\" y=\"121.0\" fill=\"#b45309\">? 미확인 GND</text>\n<path d=\"M200,70.0 H450.0 V180.0 H700\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"454.0\" y=\"121.0\" fill=\"#b45309\">? 미확인 GND</text>\n<rect x=\"40\" y=\"40\" width=\"160\" height=\"60\" rx=\"6\" fill=\"#fff\" stroke=\"#111\"/>\n<text x=\"48\" y=\"62\" font-weight=\"bold\">J1</text>\n<text x=\"48\" y=\"82\">?</text>\n<rect x=\"260\" y=\"40\" width=\"160\" height=\"60\" rx=\"6\" fill=\"#fff\" stroke=\"#111\"/>\n<text x=\"268\" y=\"62\" font-weight=\"bold\">F1</text>\n<text x=\"268\" y=\"82\">?</text>\n<rect x=\"480\" y=\"40\" width=\"160\" height=\"60\" rx=\"6\" fill=\"#fff\" stroke=\"#111\"/>\n<text x=\"488\" y=\"62\" font-weight=\"bold\">U1</text>\n<text x=\"488\" y=\"82\">?</text>\n<rect x=\"480\" y=\"150\" width=\"160\" height=\"60\" rx=\"6\" fill=\"#fff\" stroke=\"#111\"/>\n<text x=\"488\" y=\"172\" font-weight=\"bold\">C1</text>\n<text x=\"488\" y=\"192\">?</text>\n<rect x=\"700\" y=\"40\" width=\"160\" height=\"60\" rx=\"6\" fill=\"#fff\" stroke=\"#111\"/>\n<text x=\"708\" y=\"62\" font-weight=\"bold\">D1</text>\n<text x=\"708\" y=\"82\">?</text>\n<rect x=\"700\" y=\"150\" width=\"160\" height=\"60\" rx=\"6\" fill=\"#fff\" stroke=\"#111\"/>\n<text x=\"708\" y=\"172\" font-weight=\"bold\">R1</text>\n<text x=\"708\" y=\"192\">?</text>\n</svg>"
+  },
+  {
+   "path": "^/api/projects/P-SYN-001/ecad/art_syn_hw_v2/topology.svg$",
+   "type": "image/svg+xml",
+   "body": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"960\" height=\"450\" font-family=\"sans-serif\" font-size=\"12\">\n<path d=\"M200,70.0 H230.0 V70.0 H260\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"234.0\" y=\"66.0\" fill=\"#b45309\">? 미확인 VIN</text>\n<path d=\"M420,70.0 H450.0 V70.0 H480\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"454.0\" y=\"66.0\" fill=\"#b45309\">? 미확인 VDD</text>\n<path d=\"M420,70.0 H450.0 V180.0 H480\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"454.0\" y=\"121.0\" fill=\"#b45309\">? 미확인 VDD</text>\n<path d=\"M420,70.0 H450.0 V290.0 H480\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"454.0\" y=\"176.0\" fill=\"#b45309\">? 미확인 VDD</text>\n<path d=\"M640,70.0 H670.0 V180.0 H700\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"674.0\" y=\"121.0\" fill=\"#b45309\">? 미확인 SENSE</text>\n<path d=\"M640,70.0 H670.0 V70.0 H700\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"674.0\" y=\"66.0\" fill=\"#b45309\">? 미확인 SENSE</text>\n<path d=\"M640,70.0 H670.0 V70.0 H700\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"674.0\" y=\"66.0\" fill=\"#b45309\">? 미확인 LEDA</text>\n<path d=\"M200,70.0 H340.0 V70.0 H480\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"344.0\" y=\"66.0\" fill=\"#b45309\">? 미확인 GND</text>\n<path d=\"M200,70.0 H340.0 V180.0 H480\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"344.0\" y=\"121.0\" fill=\"#b45309\">? 미확인 GND</text>\n<path d=\"M200,70.0 H450.0 V180.0 H700\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"454.0\" y=\"121.0\" fill=\"#b45309\">? 미확인 GND</text>\n<path d=\"M200,70.0 H340.0 V290.0 H480\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5,4\"/>\n<text x=\"344.0\" y=\"176.0\" fill=\"#b45309\">? 미확인 GND</text>\n<rect x=\"40\" y=\"40\" width=\"160\" height=\"60\" rx=\"6\" fill=\"#fff\" stroke=\"#111\"/>\n<text x=\"48\" y=\"62\" font-weight=\"bold\">J1</text>\n<text x=\"48\" y=\"82\">?</text>\n<rect x=\"260\" y=\"40\" width=\"160\" height=\"60\" rx=\"6\" fill=\"#fff\" stroke=\"#111\"/>\n<text x=\"268\" y=\"62\" font-weight=\"bold\">F1</text>\n<text x=\"268\" y=\"82\">?</text>\n<rect x=\"480\" y=\"40\" width=\"160\" height=\"60\" rx=\"6\" fill=\"#fff\" stroke=\"#111\"/>\n<text x=\"488\" y=\"62\" font-weight=\"bold\">U1</text>\n<text x=\"488\" y=\"82\">?</text>\n<rect x=\"480\" y=\"150\" width=\"160\" height=\"60\" rx=\"6\" fill=\"#fff\" stroke=\"#111\"/>\n<text x=\"488\" y=\"172\" font-weight=\"bold\">C1</text>\n<text x=\"488\" y=\"192\">?</text>\n<rect x=\"480\" y=\"260\" width=\"160\" height=\"60\" rx=\"6\" fill=\"#fff\" stroke=\"#111\"/>\n<text x=\"488\" y=\"282\" font-weight=\"bold\">D2</text>\n<text x=\"488\" y=\"302\">SYN-TVS-01</text>\n<rect x=\"700\" y=\"40\" width=\"160\" height=\"60\" rx=\"6\" fill=\"#fff\" stroke=\"#111\"/>\n<text x=\"708\" y=\"62\" font-weight=\"bold\">D1</text>\n<text x=\"708\" y=\"82\">?</text>\n<rect x=\"700\" y=\"150\" width=\"160\" height=\"60\" rx=\"6\" fill=\"#fff\" stroke=\"#111\"/>\n<text x=\"708\" y=\"172\" font-weight=\"bold\">R1</text>\n<text x=\"708\" y=\"192\">?</text>\n</svg>"
+  },
+  {
+   "path": "^/api/projects/P-SYN-001/runs/run_syn1/plan-preview$",
+   "method": "POST",
+   "body": {
+    "preview_id": "pv_1",
+    "route": {
+     "where": "내 PC (합성 PC)",
+     "billing": "개인 구독으로 실행합니다. 추가 API 비용은 없습니다."
+    }
+   }
+  },
+  {
+   "path": "^/api/me/mail/recipients$",
+   "body": {
+    "items": [
+     {
+      "email": "minho.lee@example.test",
+      "name": "이민호",
+      "freq": 3,
+      "last_seen_at": "2026-12-18",
+      "member": true,
+      "team": "기구팀",
+      "rank": 0,
+      "external": false
+     },
+     {
+      "email": "minho.lee2@example.test",
+      "name": "이민호",
+      "freq": 3,
+      "last_seen_at": "2026-12-18",
+      "member": true,
+      "team": "구매팀",
+      "rank": 1,
+      "external": false
+     },
+     {
+      "email": "minho@partner.test",
+      "name": "이민호",
+      "freq": 3,
+      "last_seen_at": "2026-12-18",
+      "member": false,
+      "team": "",
+      "rank": 2,
+      "external": true
+     }
+    ],
+    "synced": true,
+    "org_domains": [
+     "example.test"
+    ]
+   }
+  },
+  {
+   "path": "^/api/me/mail/account$",
+   "body": {
+    "configured": true,
+    "verified": true,
+    "mail_email": "doyun.kim@example.test",
+    "imap_host": "wmbox2.ecount.com",
+    "imap_port": 993,
+    "smtp_host": "wsmtp.ecount.com",
+    "smtp_port": 465,
+    "last_test_ok": null,
+    "last_test_at": "",
+    "last_error": "",
+    "contact_count": 0,
+    "signature_text": ""
+   }
+  },
+  {
+   "path": "^/api/me/mail/draft",
+   "method": "POST",
+   "body": {
+    "id": "md_1",
+    "user_email": "doyun.kim@example.test",
+    "to_addrs": "",
+    "cc_addrs": "",
+    "subject": "[합성] 자료 요청",
+    "body_text": "안녕하세요. 합성 본문입니다.",
+    "attachments": [],
+    "context_type": "",
+    "context_id": "",
+    "status": "draft",
+    "imap_folder": "",
+    "sent_at": "",
+    "error_msg": "",
+    "created_at": "",
+    "updated_at": ""
+   }
+  }
+ ]
+}

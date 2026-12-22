@@ -19,6 +19,7 @@ import { useAuth } from "../context/AuthContext";
 import { Card, Empty } from "../components/ui";
 import EngineeringStudio, { isLabSheet } from "../components/EngineeringStudio";
 import AiPulseBanner from "../components/AiPulseBanner";
+import { RevisionReviewButton } from "../components/RevisionReview";
 
 const DIFF_LABEL: Record<string, string> = { OK: "적합", WARNING: "주의", CONFLICT: "기준 초과" };
 /** 3.5.0: 파일 이름으로 입력물 분류 짐작 (분류를 「기타」로 두고 올렸을 때) */
@@ -545,6 +546,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
               ))}
             </div>
             <div className="markdown max-h-[600px] overflow-y-auto p-5">
+              {shown && <RevisionReviewButton projectId={projectId} artifact={shown} all={bundle?.artifacts ?? []} toast={toast} />}
               {shown && <RefinementHistory key={shown.artifact_id} project={projectId} item={shown} />}
               <EvidenceNotices notices={shown?.evidence_notices} />
               {shown ? <ClaimReport key={shown.artifact_id} projectId={projectId} artifactId={shown.artifact_id}

@@ -8,7 +8,7 @@ import type { BriefItem, DeskAction, DeskFocusCard, MorningDesk as Desk } from "
 import { useAuth } from "../context/AuthContext";
 import { useBgJobs } from "../lib/bgJobs";
 import { DESK_ICON, DESK_KIND, handoffTarget, overdueLabel } from "../lib/deskKinds";
-import { deskRows, rowChanges, type DeskRow } from "../lib/deskRows";
+import { DESK_GROUP, deskGroup, deskRows, rowChanges, type DeskRow } from "../lib/deskRows";
 import { jobsToCheck, useJobsSeen } from "../lib/jobsSeen";
 import { revealElement } from "../lib/motion";
 import CollabCard from "./CollabCard";
@@ -37,6 +37,10 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
   }, [latest]); // eslint-disable-line react-hooks/exhaustive-deps
   // 같은 목록이면 내용(기한 · 상태)은 제자리에서 새 값으로 그린다
   const { rows, total } = changes ? held : latest;
+
+  const waiting = desk.collab_waiting ?? [];
+  const groups = (["answer", "work"] as const).map((id) => ({ id, rows: rows.map((r, i) => ({ r, i })).filter((x) => deskGroup(x.r, canApprove) === id) }))
+    .filter((g) => g.rows.length);
 
   // 작업함 자리는 화면에 들어온 시점에 정한다(보는 중에 과제 카드가 밀리지 않게)
   const jobs = useBgJobs();
@@ -69,8 +73,12 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
           )}
         </div>
       ) : (
-        <ol className="divide-y divide-line">
-          {rows.map((r, i) => r.type === "collab" ? (
+        <div className="divide-y divide-line">
+          {groups.map((g) => (
+            <section key={g.id} aria-labelledby={`desk-g-${g.id}`} data-desk-group={g.id}>
+              <h3 id={`desk-g-${g.id}`} className="pt-3 text-t5 font-semibold text-fg-muted">{DESK_GROUP[g.id]} <span className="num">{g.rows.length}</span></h3>
+              <ol className="divide-y divide-line">
+          {g.rows.map(({ r, i }) => r.type === "collab" ? (
             <CollabCard key={r.id} c={r.c} me={me} showProject row quiet={i > 0} onOpenProject={() => onPlan(r.c.project_id)}
               onChanged={() => { mine.current = true; reload(); }} toast={toast} />
           ) : (
@@ -78,7 +86,26 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
               onRun={(a) => { if (r.type !== "focus") return; mine.current = a.kind === "handoff"; onRun(r.f, a); }}
               onBrief={(o) => { if (r.type !== "brief") return; mine.current = o === "dismissed"; onBrief(r.b, o); }} />
           ))}
-        </ol>
+              </ol>
+            </section>
+          ))}
+        </div>
+      )}
+      {waiting.length > 0 && (
+        <section className="border-t border-line" aria-labelledby="desk-g-wait" data-desk-group="wait">
+          <h3 id="desk-g-wait" className="pt-3 text-t5 font-semibold text-fg-muted">{DESK_GROUP.wait} <span className="num">{waiting.length}</span></h3>
+          <ul className="divide-y divide-line">
+            {waiting.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
+                <span className="min-w-0 flex-1 basis-56">
+                  <span className="block truncate font-semibold text-fg-strong">{c.title}</span>
+                  <span className="block break-keep text-t4-sub text-fg-muted">{c.project_name} · {c.turn_text}</span>
+                </span>
+                <button type="button" className="btn-ghost shrink-0" aria-label={`협업 내용 보기: ${c.title}`} onClick={() => onPlan(c.project_id)}>협업 내용 보기</button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {command}
       {drafts && <div className="mt-3">{drafts}</div>}
