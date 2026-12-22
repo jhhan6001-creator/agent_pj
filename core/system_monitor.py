@@ -37,6 +37,7 @@ _TOUCH_THROTTLE_SECONDS = 20.0  # 동일 사용자·기기 DB 쓰기 부하 방�
 
 _MOBILE_UA = re.compile(r"(iphone|ipod|android.*mobile|windows phone|mobile)", re.I)
 _TABLET_UA = re.compile(r"(ipad|tablet|android(?!.*mobile))", re.I)
+PRESENCE_SECONDS = 150  # 화면은 30초마다 계정 상태를 다시 묻는다. 뒤로 간 탭의 느린 주기(1분)까지 접속 중으로 본다
 
 _SESSION_SCHEMA = """
 CREATE TABLE IF NOT EXISTS user_access_sessions (
@@ -116,6 +117,7 @@ class SystemMonitor:
             self._conn.executescript(_SESSION_SCHEMA)
         # 메모리 실시간 캐시: {(email, device_kind): {"last_mono": float, "last_iso": str, "path": str, "ip": str, "ua": str, "pending_hits": int}}
         self._live: dict[tuple[str, str], dict[str, Any]] = {}
+        self._viewing: dict[str, tuple[str, float]] = {}  # 이메일 → 보고 있는 과제 (Platform 4.28.0, 메모리에만)
 
     def close(self) -> None:
         self._conn.close()
@@ -194,6 +196,23 @@ class SystemMonitor:
             keys = [k for k, v in self._live.items() if v.get("pending_hits", 0) > 0]
         for k in keys:
             self._flush_key(k)
+
+    def set_viewing(self, email: str, project_id: str) -> None:
+        """화면이 알려 준 「지금 보고 있는 과제」 (과제 밖이면 빈 값)."""
+        with self._lock:
+            self._viewing[email] = (project_id, time.monotonic())
+
+    def present(self, *, window_s: int = PRESENCE_SECONDS) -> dict[str, dict[str, str]]:
+        """Platform 4.28.0: 지금 대시보드를 켜 둔 사람 → 마지막 시각 · 보고 있는 과제. 기기 · IP 는 넘기지 않는다."""
+        now, since = time.monotonic(), _now_utc() - timedelta(seconds=window_s)
+        out: dict[str, dict[str, str]] = {}
+        with self._lock:
+            for (email, _device), cur in self._live.items():
+                seen = _parse_iso(cur["last_iso"])
+                if seen and seen >= since and cur["last_iso"] > out.get(email, {}).get("last_at", ""):
+                    project_id, opened = self._viewing.get(email, ("", 0.0))
+                    out[email] = {"last_at": cur["last_iso"], "project_id": project_id if now - opened <= window_s else ""}
+        return out
 
     def list_sessions(self) -> list[dict[str, Any]]:
         self.flush_all()

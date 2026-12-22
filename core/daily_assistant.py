@@ -23,6 +23,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field
 
+from .change_log import by_ai
 from .ops_store import normalize_due_date
 
 log = logging.getLogger("rdax.daily_assistant")
@@ -187,18 +188,19 @@ class DailyAssistant:
         for it in extracted:
             due = resolve_korean_due_date(it.due_date_expr, today=today)
             disc = it.owner_hint if it.owner_hint in ("hw", "fw", "me", "planner") else default_disc
-            row = self.engine.ops.upsert_item(
-                item_type=it.item_type,
-                project_id=project_id,
-                title=it.title,
-                due_date=due,
-                owner_discipline=disc or None,
-                attendees=[slack_user_id] if slack_user_id else ([owner_email] if owner_email else None),
-                agenda_or_notes=it.notes,
-                source="slack_extracted",
-                actor=owner_email,
-                owner_email=owner_email or None,
-            )
+            with by_ai():  # 사람의 말에서 자동으로 뽑아 적은 일정
+                row = self.engine.ops.upsert_item(
+                    item_type=it.item_type,
+                    project_id=project_id,
+                    title=it.title,
+                    due_date=due,
+                    owner_discipline=disc or None,
+                    attendees=[slack_user_id] if slack_user_id else ([owner_email] if owner_email else None),
+                    agenda_or_notes=it.notes,
+                    source="slack_extracted",
+                    actor=owner_email,
+                    owner_email=owner_email or None,
+                )
             saved.append(row)
         if saved:
             self.engine.events.broadcast({

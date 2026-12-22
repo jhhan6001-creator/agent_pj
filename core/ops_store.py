@@ -30,6 +30,7 @@ from .db_v085_migration import migrate
 
 DISCIPLINES = ("lead", "planner", "hw", "fw", "me")
 DISCIPLINE_LABELS = {"lead": "팀장", "planner": "기획", "hw": "회로", "fw": "펌웨어", "me": "기구"}
+ROLE_LABELS = {"lead": "팀장", "member": "팀원"}
 ACTION_TYPES = ("mention", "message", "file_upload", "override", "approve", "command", "urgent_task", "milestone")
 ACTIVITY_SOURCES = ("slack", "dashboard", "mobile", "ai_engine")
 ITEM_TYPES = ("meeting", "milestone")
@@ -112,14 +113,14 @@ ITEM = Entity("item", "일정", "schedule", "milestones_and_meetings", (
     Field("status", "상태", "choice", {"open": "예정", "in_progress": "진행 중", "done": "완료", "dismissed": "취소"}),
     Field("owner_email", "담당자", "person"), Field("owner_discipline", "담당 직군", "choice", DISCIPLINE_LABELS),
     Field("attendees_json", "참석", "list", DISCIPLINE_LABELS), Field("agenda_or_notes", "메모", "long"),
-    Field("project_id", "과제", "project")))
+    Field("project_id", "과제", "project")), need="view_milestones_meetings")
 OWNER = Entity("owner", "과제 담당자", "info", "project_owners", (Field("owner_email", "담당자", "person"),),
                pk="project_id", title="", blank={"owner_email": ""})
 PRIVACY = Entity("privacy", "과제 공개 범위", "info", "project_flags", (
     Field("is_private", "공개 범위", "choice", {0: "팀 전체", 1: "비공개"}),),
     pk="project_id", title="", blank={"is_private": 0})
 USER = Entity("user", "팀원", "team", "users", (
-    Field("display_name", "이름"), Field("role", "역할", "choice", {"lead": "팀장", "member": "팀원"}),
+    Field("display_name", "이름"), Field("role", "역할", "choice", ROLE_LABELS),
     Field("discipline", "직군", "choice", DISCIPLINE_LABELS), Field("slack_user_id", "Slack ID"),
     Field("is_active", "사용", "choice", {0: "정지", 1: "사용 중"})),
     pk="email", title=lambda r: r["display_name"] or r["email"], project="", need="manage_users_permissions")

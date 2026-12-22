@@ -193,11 +193,11 @@ def _binding_text(b: dict[str, Any]) -> str:
 
 BOARD = Entity("fw_board", "펌웨어 보드 설정", "file", "fw_boards", (
     Field("mcu_part", "MCU"), Field("bindings", "핀 연결", "long", read=lambda v: "\n".join(map(_binding_text, v or []))),
-    Field("pc_tests_allowed", "PC 시험 실행", "choice", {False: "막음", True: "허용"})), title="board")
+    Field("pc_tests_allowed", "PC 시험 실행", "choice", {False: "막음", True: "허용"})), title="board", need="view_artifacts")
 SOURCE = Entity("fw_source", "펌웨어 소스", "file", "fw_sources", (
     Field("board", "보드"), Field("origin", "들어온 길", "choice", {"upload": "파일 올림", "change": "변경안 적용"}),
     Field("change_json", "코드 변경", "long", read=lambda v: json.loads(v).get("patch", "") if v else "")),
-    title=lambda r: f"{r['revision']} · {r['original_name']}")
+    title=lambda r: f"{r['revision']} · {r['original_name']}", need="view_artifacts")
 
 
 class FwStore:
@@ -672,6 +672,8 @@ def install(app: Any, engine: Any, *, ensure_visible: Callable[..., Any], who: C
         run, new = store.start(project_id, sid, key, who(request))
         if new:
             audit(request, "펌웨어 검증 빌드 실행", project_id, f"{src['board']} {src['revision']}")
+            engine.changes.record(entity="fw_run", label="펌웨어 검증 빌드", project_id=project_id, entity_id=run["id"],
+                                  title=f"{src['board']} {src['revision']}", verb="실행", need="view_artifacts")
             async def go() -> None:
                 await asyncio.to_thread(execute, store, manager, project_id, run["id"])
                 changed(project_id, "펌웨어 빌드 완료")

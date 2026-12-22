@@ -165,18 +165,21 @@ ARTIFACT_TYPE_LABELS = {"research": "리서치", "business": "사업성", "prd":
                         "me": "기구", "wbs": "일정 (WBS)", "ppt": "PPT", "detail": "세부 자료"}
 
 
-def artifact_title(row: Mapping[str, Any]) -> str:
-    """「회로 v2 · 요약 제목」 (artifacts 표 한 줄에서)."""
-    headline = (json.loads(row["data_json"] or "{}").get("summary") or {}).get("headline") or ""
-    kind = ARTIFACT_TYPE_LABELS.get(row["artifact_type"], row["artifact_type"])
-    return f"{kind} v{row['version']}" + (f" · {headline[:120]}" if headline else "")
+def artifact_label(kind: str, version: int, headline: str = "") -> str:
+    """「회로 v2 · 요약 제목」"""
+    return f"{ARTIFACT_TYPE_LABELS.get(kind, kind)} v{version}" + (f" · {headline[:120]}" if headline else "")
+
+
+def _artifact_title(row: Mapping[str, Any]) -> str:
+    summary = json.loads(row["data_json"] or "{}").get("summary") or {}
+    return artifact_label(row["artifact_type"], row["version"], summary.get("headline") or "")
 
 
 ARTIFACT = Entity("artifact", "산출물", "file", "artifacts", (
     Field("status", "상태", "choice", {"draft": "초안", "verified": "검증됨", "approved": "승인됨", "rejected": "반려"}),
     Field("sub_category", "분류"),
     Field("visibility", "공개 범위", "choice", {"team": "팀 전체", "lead_only": "팀장 전용", "shared_link": "공유 링크"})),
-    pk="artifact_id", title=artifact_title)
+    pk="artifact_id", title=_artifact_title, need="view_artifacts")
 
 
 class Blackboard:
@@ -410,16 +413,17 @@ class Blackboard:
         return f"art_{safe_name(project_id)}_{artifact_type}_v{version}"
 
     @retry_locked
-    def save_artifact(self, artifact: Artifact, content: Optional[str] = None) -> Artifact:
-        """Artifact 메타데이터 저장. content 가 있으면 원문 .md 도 UTF-8 로 기록."""
+    def save_artifact(self, artifact: Artifact, content: Optional[str] = None, *, verb: str = "") -> Artifact:
+        """Artifact 메타데이터 저장. content 가 있으면 원문 .md 도 UTF-8 로 기록. verb: 변경 이력에 적을 말."""
         if content is not None:
             path = Path(artifact.content_path)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8")
         # 새 산출물은 만든 에이전트 이름으로, 상태 변경은 부른 쪽이 정한 대로(사람의 승인 · AI 검토) 이력에 남긴다
         made_by_ai = not artifact.author.is_human and self.get_artifact(artifact.artifact_id) is None
-        with (change_log.by_ai(artifact.author.name) if made_by_ai else nullcontext(), self._lock, self._conn,
-              tracking(self._conn, ARTIFACT.at(artifact.artifact_id))):
+        agent = artifact.author.name if artifact.author.id.startswith("agent_") else "AI"  # Slack 카드는 요청한 사람 이름이 들어 있다
+        with (change_log.by_ai(agent) if made_by_ai else nullcontext(), self._lock, self._conn,
+              tracking(self._conn, ARTIFACT.at(artifact.artifact_id, verb=verb))):
             self._conn.execute(
                 "INSERT INTO artifacts(artifact_id, project_id, artifact_type, version, status, data_json, created_at) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?) "
@@ -429,12 +433,12 @@ class Blackboard:
             )
         return artifact
 
-    def set_artifact_status(self, artifact_id: str, status: str) -> Optional[Artifact]:
+    def set_artifact_status(self, artifact_id: str, status: str, *, verb: str = "") -> Optional[Artifact]:
         artifact = self.get_artifact(artifact_id)
         if artifact is None:
             return None
         artifact.status = status  # type: ignore[assignment]
-        self.save_artifact(artifact)
+        self.save_artifact(artifact, verb=verb)
         if status in ("verified", "approved"):
             project = self.get_project(artifact.project_id)
             project.latest_artifacts[artifact.artifact_type] = artifact.artifact_id

@@ -22,6 +22,7 @@ from slack_sdk.errors import SlackApiError
 
 from core.versions import CURRENT
 from core.blackboard import safe_upload_name
+from core.change_log import by_ai, set_who
 from core.config import Settings
 from core.engine import PROMOTE, STAGE2, STAGE_LABELS, TRADEOFF, Engine, EngineResult, format_result
 from core.schemas import Actor, IncomingEvent
@@ -305,6 +306,7 @@ class SlackAdapter:
             user_id = context.get("user_id")
             if not self.engine.ops.slack_allowed(user_id or ""):
                 return BoltResponse(status=200, body="")
+            set_who(via="slack", slack_user_id=user_id or "")  # 4.28.0 변경 이력의 행위자 (버튼 · 글 · 이모지를 누른 사람)
             return await next()
 
         self._dedup = _Dedup()
@@ -785,12 +787,13 @@ class SlackAdapter:
                 seen_titles.add(intent.title)
                 due = resolve_korean_due_date(intent.due_date_expr)
                 disc = intent.owner_hint if intent.owner_hint in ("hw", "fw", "me", "planner") else owner
-                out.append(self.engine.ops.upsert_item(
-                    item_type=intent.item_type, project_id=channel, title=intent.title,
-                    due_date=due, owner_discipline=disc or None,
-                    attendees=[user] if user else None, agenda_or_notes=intent.notes,
-                    source="slack_extracted", actor=owner_email, owner_email=owner_email or None,
-                ))
+                with by_ai():  # 대화에서 자동으로 뽑은 일정 (위의 「TODO:」 줄은 사람이 직접 적은 것)
+                    out.append(self.engine.ops.upsert_item(
+                        item_type=intent.item_type, project_id=channel, title=intent.title,
+                        due_date=due, owner_discipline=disc or None,
+                        attendees=[user] if user else None, agenda_or_notes=intent.notes,
+                        source="slack_extracted", actor=owner_email, owner_email=owner_email or None,
+                    ))
             if out:
                 self.engine.events.broadcast({"type": "milestones", "project_id": channel,
                                               "message": f"Slack 에서 일정/할 일 {len(out)}건 실시간 반영"})

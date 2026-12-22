@@ -259,6 +259,12 @@ class CollabAndInputsStore:
                     "assigned_by": owner.get("owner_set_by", ""), "updated_at": owner.get("owner_set_at", "")}
         return row or {"project_id": project_id, "pm_email": "", "pm_name": "", "assigned_by": "", "updated_at": ""}
 
+    def pm_emails(self) -> dict[str, str]:
+        """과제 → 담당(PM) 이메일. get_pm 과 같은 순서로 고른다 (과제 목록에서 한 번에)."""
+        owners = {pid: (o.get("owner_email") or "").lower() for pid, o in self.engine.ops.project_owners().items()}
+        return {**owners, **{r["project_id"]: r["pm_email"] for r in self._rows(
+            "SELECT project_id, pm_email FROM project_pms WHERE pm_email <> ''")}}
+
     def set_pm(self, project_id: str, pm_email: str, *, assigned_by: str = "") -> dict[str, Any]:
         em = (pm_email or "").strip().lower()
         name = ""

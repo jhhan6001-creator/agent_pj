@@ -20,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+from .change_log import by_ai, derived
 from .config import PROJECT_ROOT
 from .rule_learning import LEARN_SEVERITIES, SKIP_CATEGORIES, looks_like_correction
 from .schemas_v07 import ImprovementLLM
@@ -134,8 +135,9 @@ class PipelineImprover:
         else:
             action.update(rule_domain=out.rule_domain, rule_text=out.rule_text)
         try:
-            row = self.store.add_proposal(bucket=out.bucket, symptom=out.symptom, action=action,
-                                          project_id=project_id, run_id=run_id, source=source)
+            with by_ai(), derived("AI 학습 제안"):
+                row = self.store.add_proposal(bucket=out.bucket, symptom=out.symptom, action=action,
+                                              project_id=project_id, run_id=run_id, source=source)
         except Exception:  # noqa: BLE001
             log.warning("개선 제안 저장 실패", exc_info=True)
             return None
@@ -197,9 +199,10 @@ class PipelineImprover:
                     applied.append(f"일정 보정 계수 {action['schedule_factor']}")
             save_tuning(self.settings, t)
         if bucket == "ENGINEERING" and (action.get("rule_text") or "").strip():
-            rule = self.telemetry.propose_rule(action.get("rule_domain") or "general", action["rule_text"],
-                                               prop.get("project_id", ""), prop.get("run_id", ""))
-            self.telemetry.set_rule_status(rule["rule_id"], "approved")
+            with derived("개선 제안 승인"):
+                rule = self.telemetry.propose_rule(action.get("rule_domain") or "general", action["rule_text"],
+                                                   prop.get("project_id", ""), prop.get("run_id", ""))
+                self.telemetry.set_rule_status(rule["rule_id"], "approved")
             applied.append(f"경험 규칙 승인: {action['rule_text']}")
         out = self.store.set_proposal_status(pid, "approved", action)
         return {"proposal": out, "applied": applied,

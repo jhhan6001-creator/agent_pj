@@ -32,14 +32,14 @@ SOURCE_TYPES = ("paper", "patent", "datasheet", "internal_rag", "web")
 
 EVIDENCE_REVISION = Entity("evidence", "측정 자료 비교", "file", "evidence_revisions", (
     Field("status", "판단", "choice", {"pending": "확인 전", "correction": "정정 (새 값 사용)", "separate": "별도 측정 (둘 다 사용)"}),
-    Field("prev_quant", "이전 값"), Field("new_quant", "새 값")), title="original_name")
+    Field("prev_quant", "이전 값"), Field("new_quant", "새 값")), title="original_name", need="view_artifacts")
 PROPOSAL = Entity("proposal", "엔진 개선 제안", "team", "improvement_proposals", (
     Field("symptom", "증상", "long"),
     Field("status", "상태", "choice", {"proposed": "검토 대기", "approved": "승인", "dismissed": "보류"})),
     title="symptom", need="manage_rules")
 GOLDEN_CASE = Entity("golden_case", "모범 과제", "team", "golden_cases", (
     Field("title", "제목"), Field("actual_duration_days", "실제 기간", read=lambda v: f"{v}일"),
-    Field("key_lessons", "교훈", "long")))
+    Field("key_lessons", "교훈", "long")), need="view_artifacts")
 
 
 def now_iso() -> str:
@@ -176,9 +176,10 @@ class AXStore:
         self._exec("UPDATE projects SET track_type = ? WHERE project_id = ?", (track, project_id), PROJECT.at(project_id))
         return track
 
-    def save_brief(self, project_id: str, brief: dict[str, Any]) -> None:
+    def save_brief(self, project_id: str, brief: dict[str, Any], summary: str = "") -> None:
+        """summary: 개요서를 이렇게 고치라고 사람이 적은 지시 (변경 이력에 함께 남긴다)."""
         self._exec("UPDATE projects SET brief_json = ? WHERE project_id = ?",
-                   (json.dumps(brief, ensure_ascii=False), project_id), PROJECT.at(project_id))
+                   (json.dumps(brief, ensure_ascii=False), project_id), PROJECT.at(project_id, summary=summary))
 
     def next_project_code(self, year: Optional[int] = None) -> str:
         """v0.8: EZT-26-01 형식 (PROJECT_CODE_PREFIX, 기본 EZT). 같은 해 번호 중 가장 큰 번호 + 1.

@@ -290,6 +290,11 @@ def change(label: str, before: Any, after: Any, kind: str = "text", key: str = "
     return {"field": key, "label": label, "kind": kind, "before": a, "after": b}
 
 
+def switched(label: str, before: Any, after: Any, words: tuple[str, str] = ("막음", "허용"), key: str = "") -> list[dict[str, Any]]:
+    """켜고 끄는 값. 그대로면 빈 목록."""
+    return [change(label, words[bool(before)], words[bool(after)], key=key)] if bool(before) != bool(after) else []
+
+
 def diff(conn: sqlite3.Connection, fields: Iterable[Field], before: Optional[Mapping[str, Any]],
          after: Optional[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """달라진 항목만. 한쪽이 없으면(등록 · 삭제) 값이 있는 항목을 모두 적는다."""
@@ -432,11 +437,15 @@ class ChangeLog:
         with self._lock, self._conn:
             return write(self._conn, **row)
 
-    def requester(self) -> tuple[str, str]:
-        """(이메일, 이름) — 지금 요청을 보낸 사람. 실행 기록의 「요청」 칸에 쓴다."""
+    def requester(self) -> Who:
+        """지금 요청을 보낸 사람 (이름 · 역할까지 찾아서). 모르면 이름이 비어 있다."""
         with self._lock:
-            who, _ = resolve_who(self._conn)
-        return who.email, who.name
+            return resolve_who(self._conn)[0]
+
+    def name_of(self, email: str) -> str:
+        """이메일 → 지금 이름 (등록되지 않았으면 이메일 앞부분)."""
+        with self._lock:
+            return person_name(self._conn, email)
 
     def _rows(self, sql: str, args: Iterable[Any] = ()) -> list[dict[str, Any]]:
         with self._lock:
@@ -491,11 +500,19 @@ class ChangeLog:
             f"SELECT actor_email, MAX(id) AS last_id FROM change_log{where} AND actor_email <> '' "
             "GROUP BY actor_email ORDER BY last_id DESC LIMIT 60", args)]
 
-    def last_by_project(self) -> dict[str, dict[str, Any]]:
-        """과제마다 가장 최근 변경 한 줄 (과제 목록의 「마지막 수정」)."""
-        return {r["project_id"]: self._out(r) for r in self._rows(
-            "SELECT * FROM change_log WHERE id IN (SELECT MAX(id) FROM change_log WHERE project_id <> '' "
-            "AND derived = '' AND need = '' GROUP BY project_id)")}
+    def last_by(self, column: str, *, allowed: Iterable[str] = ()) -> dict[str, dict[str, Any]]:
+        """과제(project_id) · 사람(actor_email)마다 가장 최근 변경 한 줄. 보는 사람이 볼 수 있는 줄에서 고른다."""
+        if column not in ("project_id", "actor_email"):
+            raise ValueError(column)
+        where, args = self._where(allowed, False)
+        return {r[column]: self._out(r) for r in self._rows(
+            f"SELECT * FROM change_log WHERE id IN (SELECT MAX(id) FROM change_log{where} AND {column} <> '' "
+            f"GROUP BY {column})", args)}
+
+    def started_at(self) -> str:
+        """이력을 남기기 시작한 시각 (첫 줄). 아직 없으면 빈 값."""
+        rows = self._rows("SELECT at FROM change_log ORDER BY id LIMIT 1")
+        return rows[0]["at"] if rows else ""
 
     def created(self, entity: str, project_id: str = "") -> dict[str, dict[str, Any]]:
         """항목 번호 → 처음 등록한 줄 (산출물을 시킨 사람 표시)."""

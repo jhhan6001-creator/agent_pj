@@ -23,7 +23,8 @@ from typing import Any, Awaitable, Callable, Literal, Optional
 
 from agents.registry import AGENT_SPECS, AgentRunner, deck_path_for, wbs_path_for
 
-from .blackboard import Blackboard, safe_name
+from .blackboard import Blackboard, artifact_label, safe_name
+from .change_log import ChangeLog, Who, by_ai, derived, now_iso, set_who
 from .config import Settings
 from .event_bus import EventBus
 from .context_packer import TwoStrikeBreaker, signature_from_review
@@ -123,6 +124,8 @@ def write_qa_report(pptx_path: Path, res: dict[str, Any]) -> str:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return str(path)
 
+
+GATE_LABELS = {"ppt_approval": "제안 내용", "escalation": "리뷰 반려 산출물"}  # 변경 이력의 「무엇을 승인했는지」
 
 # v0.62 → v1.0: EngineResult.kind → projects.latest_run_status
 LATEST_STATUS = {"gate": "waiting_approval", "completed": "completed", "error": "failed", "blocked": "failed",
@@ -324,6 +327,26 @@ class _TaskOutcome:
     notes: list[str] = field(default_factory=list)
 
 
+class ProjectLock(asyncio.Lock):
+    """과제마다 한 번에 한 작업. 잠근 동안 누가 시킨 일인지 함께 들고 있어 화면에 「○○○ 님이 시킨 작업」 을 보여 준다."""
+
+    def __init__(self, requester: Callable[[], Who]):
+        super().__init__()
+        self._requester = requester
+        self.by: Optional[Who] = None
+        self.since = ""
+
+    async def acquire(self) -> Literal[True]:
+        who = self._requester()
+        await super().acquire()
+        self.by, self.since = who, now_iso()
+        return True
+
+    def release(self) -> None:
+        self.by = None
+        super().release()
+
+
 def build_llm(settings: Settings) -> LLMClientProtocol:
     return MockLLMClient() if settings.mock_llm else LLMClient(settings)
 
@@ -344,7 +367,7 @@ class Engine:
             self.reviewer.search_fn = lambda q: mcp.search_web_market(q, 3)
         self.runner = AgentRunner(settings, self.llm, self.bb, knowledge=self._search_knowledge if mcp else None,
                                   tools=mcp)
-        self._locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+        self._locks: dict[str, asyncio.Lock] = defaultdict(lambda: ProjectLock(self.changes.requester))
         # 코어 PR 4: revise_ppt_slide → _build_pptx 부분 갱신 지시 (과제별 1회용)
         self._ppt_partial: dict[str, dict[str, Any]] = {}
         # v0.4: 실행 텔레메트리 + 이벤트 버스 (웹 지휘통제실 실시간 연동)
@@ -354,6 +377,7 @@ class Engine:
         from .ops_store import OpsStore
 
         self.ops = OpsStore(settings.db_path)
+        self.changes = ChangeLog(settings.db_path)  # Platform 4.28.0: 변경 이력 (누가 · 언제 · 무엇을)
         self.runner.rules_fn = lambda agent_id: self.telemetry.rules_prompt(domains_for_agent(agent_id))
         # v0.62: 리뷰어도 산출물 작성 에이전트의 직군 규칙 + general 규칙 (근거 많은 순 최대 12건)
         self.reviewer.rules_fn = lambda agent_id="": self.telemetry.rules_prompt(
@@ -517,7 +541,15 @@ class Engine:
         """이 작업(asyncio Task)의 요청자를 정한다 → LLM 호출 시 그 팀원의 개인 키를 먼저 쓴다."""
         email = (email or self.email_for_slack(slack_user_id)).strip().lower()
         set_requester(email, slack_user_id)
+        if slack_user_id:
+            set_who(email, via="slack", slack_user_id=slack_user_id)
         return Requester(email, slack_user_id)
+
+    def requester_actor(self) -> Actor:
+        """지금 지시한 사람 (대시보드 · 승인 버튼). 대화 기록에 「팀장」 이 아니라 실제 이름으로 남는다."""
+        who = self.changes.requester()
+        return Actor(id=f"web_{who.email or 'local'}", name=who.name or "이름 없음",
+                     role="lead" if who.role == "lead" else "planner")
 
     def has_personal_key(self, email: str = "") -> bool:
         email = email or ((current_requester() or Requester()).email)
@@ -640,6 +672,15 @@ class Engine:
     def is_busy(self, project_id: str) -> bool:
         return self._locks[project_id].locked()
 
+    def busy_by(self, project_id: str) -> Optional[dict[str, str]]:
+        """지금 이 과제에서 AI 에게 일을 시킨 사람과 그 작업. 쉬고 있으면 None."""
+        lock = self._locks[project_id]
+        if not lock.locked():
+            return None
+        who = getattr(lock, "by", None) or Who()
+        return {"email": who.email, "name": who.name, "role": who.role, "since": getattr(lock, "since", ""),
+                "title": (self._active.get(project_id) or {}).get("title", "")}
+
     # ================================================================ v0.61: 중단 / 재시도 / 비용 차단기
     def active_run(self, project_id: str) -> Optional[str]:
         a = self._active.get(project_id)
@@ -652,6 +693,8 @@ class Engine:
             return {"ok": False, "message": "지금 실행 중인 에이전트 작업이 없습니다."}
         a["cancel"].set()
         a["task"].cancel()
+        self.changes.record(entity="run", label="AI 작업", project_id=project_id, entity_id=a["run_id"], title=a["title"],
+                            verb="중단")
         log.info("작업 중단 요청: %s %s", project_id, a["run_id"])
         return {"ok": True, "run_id": a["run_id"], "message": "⏹ 작업 중단을 요청했습니다."}
 
@@ -726,7 +769,7 @@ class Engine:
             left = len(tasks) - len(completed)
             await _emit(on_progress, f"🔄 실패한 단계부터 다시 실행합니다 (완료된 {len(completed)}단계 재사용, 남은 {left}단계)")
             return await self._run_plan(project_id, run.get("thread_id", ""), plan, completed, attachments, on_progress,
-                                        final_gate=True, request=request)
+                                        final_gate=True, request=request, verb="이어서 시작", note="")
 
     # ---------------------------------------------------------------- Engine 4.10.0: 손상된 계획
     def plan_block(self, run: Optional[dict[str, Any]]) -> Optional[EngineResult]:
@@ -776,7 +819,7 @@ class Engine:
         text = message.strip() or run_request(self.bb, run)["text"]
         event = IncomingEvent(event_id=f"preview_{uuid.uuid4().hex[:10]}", project_id=project_id,
                               thread_id=run.get("thread_id", ""), source="web",
-                              actor=Actor(id="web_lead", name="대시보드", role="lead"), message=text,
+                              actor=self.requester_actor(), message=text,
                               attachments=attachments)
         try:
             async with self._locks[project_id]:
@@ -1062,7 +1105,8 @@ class Engine:
     async def _dispatch_plan(self, event: IncomingEvent, project: ProjectState, plan: TaskPlan, u: dict[str, Any],
                              usage: list[dict[str, Any]], on_progress: ProgressFn) -> EngineResult:
         """라우팅된 계획을 갈래에 맞게 실행한다 (과제 잠금 안에서 부른다)."""
-        project = self.bb.apply_charter_updates(project, plan.charter_updates)
+        with by_ai():
+            project = self.bb.apply_charter_updates(project, plan.charter_updates)
         if plan.tier == "tier_clarify":
             run_id = self.telemetry.start_run(event.project_id, event.thread_id, plan.model_dump(mode="json"))
             self._track(event.project_id, run_id, "running", plan.intent_summary or event.message)
@@ -1190,7 +1234,7 @@ class Engine:
         async with self._locks[project_id]:
             await _emit(on_progress, f"🔄 [대시보드] {AGENT_SPECS[task.agent_id].display_name} 재실행")
             return await self._run_plan(project_id, run.get("thread_id", ""), sub, {}, [], on_progress, final_gate=False,
-                                        request=request)
+                                        request=request, note="")
 
     # ================================================================ v0.3: Stage 2 / 트레이드오프
     def request_stage_input(self, project_id: str, thread_id: str, stage: str) -> EngineResult:
@@ -1243,7 +1287,8 @@ class Engine:
             project = self.bb.get_project(pid)
             project.phase = "proto_plan"
             self.bb.save_project(project)
-            return await self._run_plan(pid, thread, plan, {}, [], self._progress(pid, on_progress), final_gate=False)
+            return await self._run_plan(pid, thread, plan, {}, [], self._progress(pid, on_progress), final_gate=False,
+                                        note=f"확정 기술: {technology}")
 
     async def start_stage2(self, project_id: str, thread_id: str, feedback: str = "",
                            on_progress: ProgressFn = None, attachments: Optional[list[str]] = None) -> EngineResult:
@@ -1280,7 +1325,8 @@ class Engine:
         await _emit(on_progress, "🚀 [Stage 2] 경영진 피드백 반영 → 상세 개발계획(WBS) 수립 시작")
         updates, u = await self._extract_charter(project_id, feedback)
         usage = [u] if u else []
-        project = self.bb.apply_charter_updates(self.bb.get_project(project_id), updates)
+        with by_ai():
+            project = self.bb.apply_charter_updates(self.bb.get_project(project_id), updates)
         project.phase = "proto_plan"
         self.bb.save_project(project)
         if updates:
@@ -1292,7 +1338,7 @@ class Engine:
                         intent_summary="Stage 2 시제품 상세 개발계획(WBS) 수립", charter_updates=updates,
                         subtasks=load_playbook("pb_proto_plan", request))
         self._apply_track(project_id, plan)
-        res = await self._run_plan(project_id, thread_id, plan, {}, attachments, on_progress, final_gate=False,
+        res = await self._run_plan(project_id, thread_id, plan, {}, attachments, on_progress, final_gate=False, note=fb,
                                    pre_usage=[("router", "경영진 피드백 → 헌장 변경 추출", u)] if u else None)
         res.usage = usage + res.usage
         return res
@@ -1309,7 +1355,8 @@ class Engine:
                         intent_summary=f"사양 변경 영향도 분석: {change_request.strip()[:60]}",
                         subtasks=load_playbook("pb_spec_tradeoff", change_request.strip()))
         self._apply_track(project_id, plan)
-        return await self._run_plan(project_id, thread_id, plan, {}, attachments, on_progress, final_gate=False)
+        return await self._run_plan(project_id, thread_id, plan, {}, attachments, on_progress, final_gate=False,
+                                    note=change_request)
 
     # ================================================================ v0.7: 트랙 · 아이디어방 · 정식 발의
     def _apply_track(self, project_id: str, plan: TaskPlan) -> list[str]:
@@ -1393,11 +1440,12 @@ class Engine:
                 updates["target_demo_weeks"] = int(brief["total_weeks"])
             if not project.charter.core_hypothesis and brief.get("necessity"):
                 updates["core_hypothesis"] = str(brief["necessity"])[:300]
-            if updates:
-                project = self.bb.apply_charter_updates(project, updates)
-            if brief.get("title") and project.project_name in ("", project_id):
-                project.project_name = brief["title"][:80]
-                self.bb.save_project(project)
+            with derived("개요서 값으로 채움"):
+                if updates:
+                    project = self.bb.apply_charter_updates(project, updates)
+                if brief.get("title") and project.project_name in ("", project_id):
+                    project.project_name = brief["title"][:80]
+                    self.bb.save_project(project)
             self.events.broadcast({"type": "project", "project_id": project_id,
                                    "message": f"정식 과제 발의: {info['project_code']}"})
             msg = (f"✅ *정식 과제 발의 완료* · {info['project_code']} · 트랙: {t.name}\n"
@@ -1410,7 +1458,8 @@ class Engine:
             plan = TaskPlan(tier="tier2_playbook", playbook_id="pb_deep_research",
                             intent_summary="정식 발의 → 심층리서치 (Lead + Sub-Agents, 근거 등급)",
                             subtasks=load_playbook("pb_deep_research", request))
-            res = await self._run_plan(project_id, thread_id, plan, {}, [], on_progress, final_gate=False)
+            res = await self._run_plan(project_id, thread_id, plan, {}, [], on_progress, final_gate=False,
+                                       auto="정식 과제 등록")
             res.message = msg + "\n\n" + res.message
             return res
 
@@ -1613,6 +1662,10 @@ class Engine:
             self.bb.save_project(project)
             return EngineResult("info", "✏️ 수정 조건이나 피드백을 이 스레드에 입력해 주세요.", project_id, thread_id, gate=gate)
 
+        verb = "승인" if action == "approve" else "수정 요청"
+        self.changes.record(entity="gate", label=GATE_LABELS.get(gate["kind"], "승인 요청"), project_id=project_id,
+                            entity_id=str(gate.get("run_id") or ""), title=plan.intent_summary, verb=verb,
+                            summary=feedback or "")
         # 게이트 해제
         project.pending_human_gate = None
         self.bb.save_project(project)
@@ -1623,11 +1676,12 @@ class Engine:
             escalations = gate.get("escalations", [])
             if action == "approve":
                 for esc in escalations:
-                    self.bb.set_artifact_status(esc["artifact_id"], "approved")
+                    with derived(verb):
+                        self.bb.set_artifact_status(esc["artifact_id"], "approved")
                     completed[esc["task_id"]] = esc["artifact_id"]
                 await _emit(on_progress, "✅ 팀장 승인으로 에스컬레이션 산출물을 채택하고 계속 진행합니다.")
                 return await self._run_plan(project_id, thread_id, plan, completed, attachments, on_progress,
-                                            final_gate=gate.get("final_gate", True), request=request)
+                                            final_gate=gate.get("final_gate", True), request=request, auto=verb)
             # revise: 팀장 피드백을 수정 지시로 주입해 해당 태스크 재실행 (재시도 카운트 초기화)
             tasks = {t.task_id: t for t in plan.subtasks}
             outcomes = await asyncio.gather(*[
@@ -1641,7 +1695,7 @@ class Engine:
                 return await self._stop_with(stop, project_id, thread_id, plan, completed, attachments, outcomes, usage,
                                              final_gate=gate.get("final_gate", True))
             res = await self._run_plan(project_id, thread_id, plan, completed, attachments, on_progress,
-                                       final_gate=gate.get("final_gate", True), request=request)
+                                       final_gate=gate.get("final_gate", True), request=request, auto=verb)
             res.usage = usage + res.usage
             return res
 
@@ -1650,7 +1704,8 @@ class Engine:
                 for aid in completed.values():
                     art = self.bb.get_artifact(aid)
                     if art and art.status == "verified":
-                        self.bb.set_artifact_status(aid, "approved")
+                        with derived(verb):
+                            self.bb.set_artifact_status(aid, "approved")
                 await _emit(on_progress, "✅ 승인 완료. ⚡ [PPT Builder] 결과 PPT 슬라이드 설계 중...")
                 from .consistency import ppt_budget_instruction
 
@@ -1662,7 +1717,8 @@ class Engine:
                     require_llm_review=True,  # v0.62.1: PPT 도 교차 모델 검토 (이전에는 python:rules 만)
                 )
                 ppt_plan = TaskPlan(tier="tier1_targeted", intent_summary="PoC 제안 PPT 스토리보드 생성", subtasks=[ppt_task])
-                return await self._run_plan(project_id, thread_id, ppt_plan, {}, attachments, on_progress, final_gate=False)
+                return await self._run_plan(project_id, thread_id, ppt_plan, {}, attachments, on_progress, final_gate=False,
+                                            auto=verb)
             # v1.0 Surgical Revision: 특정 1~2개 직군만 겨냥한 수정이면 전체 재라우팅 대신 해당 산출물만 정밀 패치
             surgical_tasks = _detect_revision_targets(feedback or "", plan, completed)
             if surgical_tasks:
@@ -1682,14 +1738,14 @@ class Engine:
                     return await self._stop_with(stop, project_id, thread_id, plan, completed, attachments, outcomes, usage,
                                                  final_gate=True)
                 res = await self._run_plan(project_id, thread_id, plan, completed, attachments, on_progress,
-                                           final_gate=True, request=request)
+                                           final_gate=True, request=request, auto=verb)
                 res.usage = usage + res.usage
                 return res
             # revise: 범위가 넓거나 모호한 피드백은 라우터로 재계획 (필요 시 tier_clarify 역질문)
             event = IncomingEvent(
                 event_id=f"revise_{uuid.uuid4().hex[:10]}", project_id=project_id, thread_id=thread_id,
                 source="slack" if thread_id and not thread_id.startswith("cli") else "cli",
-                actor=Actor(id="lead_gate", name="팀장", role="lead"),
+                actor=self.requester_actor(),
                 message=f"[제안 수정 요청] {feedback}\n(원 요청 의도: {plan.intent_summary})",
                 attachments=attachments,
             )
@@ -1699,7 +1755,8 @@ class Engine:
             plan2, u = await self.router.route(project, event)
             if self._damaged(plan2.model_dump(mode="json"), event.message):
                 return await self._unreadable_plan(event, [u])
-            self.bb.apply_charter_updates(project, plan2.charter_updates)
+            with by_ai():
+                self.bb.apply_charter_updates(project, plan2.charter_updates)
             if plan2.tier == "tier_clarify":
                 return EngineResult("clarify", plan2.direct_answer or plan2.intent_summary, project_id, thread_id,
                                     plan=plan2, usage=[u])
@@ -1707,7 +1764,7 @@ class Engine:
                 return EngineResult("direct", plan2.direct_answer or plan2.intent_summary, project_id, thread_id,
                                     plan=plan2, usage=[u])
             res = await self._run_plan(project_id, thread_id, plan2, {}, attachments, on_progress, final_gate=True,
-                                       request=event.message)
+                                       request=event.message, auto=verb)
             res.usage = [u] + res.usage
             return res
 
@@ -1717,7 +1774,10 @@ class Engine:
     async def _run_plan(self, project_id: str, thread_id: str, plan: TaskPlan, completed: dict[str, str],
                         attachments: list[str], on_progress: ProgressFn, *, final_gate: bool,
                         pre_usage: Optional[list[tuple[str, str, dict[str, Any]]]] = None,
-                        request: str = "") -> EngineResult:
+                        request: str = "", verb: str = "시작", note: Optional[str] = None,
+                        auto: str = "") -> EngineResult:
+        """verb · note · auto: 변경 이력의 「AI 작업 시작」 줄. note 는 사람이 적은 지시(없으면 request),
+        auto 는 승인처럼 이미 한 줄로 남은 일에 이어지는 실행일 때 그 이름."""
         blocked = self.budget_block(project_id, thread_id)  # v0.61: 일일 비용 차단기
         if blocked is not None:
             return blocked
@@ -1726,6 +1786,9 @@ class Engine:
         if request:
             plan_dump["_request"] = request  # Engine 4.10.0: 계획이 손상됐을 때 입력 원문으로 다시 세운다
         run_id = self.telemetry.start_run(project_id, thread_id, plan_dump)
+        with derived(auto):
+            self.changes.record(entity="run", label="AI 작업", project_id=project_id, entity_id=run_id,
+                                title=plan.intent_summary, verb=verb, summary=request if note is None else note)
         self._track(project_id, run_id, "running", plan.intent_summary)  # v0.62
         final_status = "failed"
         for agent_id, msg, u in pre_usage or []:
@@ -1735,6 +1798,7 @@ class Engine:
         inner = asyncio.ensure_future(self._run_plan_inner(run_id, project_id, thread_id, plan, completed, attachments,
                                                            on_progress, final_gate=final_gate))
         self._active[project_id] = {"run_id": run_id, "task": inner, "cancel": cancel, "thread_id": thread_id,
+                                    "title": plan.intent_summary,
                                     "started_at": datetime.now().astimezone().isoformat()}
         try:
             result = await inner
@@ -1993,6 +2057,11 @@ class Engine:
             existing = [a for a in self.bb.list_artifacts(project_id) if a.artifact_type == "ppt"]
             prev_ppt = existing[-1] if existing else None
             check_ppt_target(prev_ppt, slide_no=slide_no, base_artifact_id=base_artifact_id, slide_title=slide_title)
+            self.changes.record(entity="artifact", label="PPT", project_id=project_id,
+                                entity_id=prev_ppt.artifact_id if prev_ppt else "", verb="수정 지시", summary=feedback,
+                                need="view_artifacts",
+                                title=(artifact_label("ppt", prev_ppt.version) if prev_ppt else "PPT")
+                                + (f" · {slide_no}번 슬라이드" if slide_no else ""))
             verified_ids = [
                 a.artifact_id for a in self.bb.list_artifacts(project_id)
                 if a.status in ("verified", "approved") and a.artifact_type != "ppt"
@@ -2076,7 +2145,7 @@ class Engine:
                 # v1.0 2-Tier 모델 전략: 최종 PPT 스토리보드는 AX 시스템 고성능 API 사용
                 from contextlib import nullcontext
                 force_team = task.agent_id == "ppt_builder" and self.settings.system_api_for_final
-                with (system_api_scope() if force_team else nullcontext()):
+                with (system_api_scope() if force_team else nullcontext()), derived("AI 초안"):
                     artifact, u = await self.runner.run(
                         task.agent_id, project, task.instruction, inputs, fixes, attachments,
                         previous_content=previous_content,
@@ -2090,7 +2159,7 @@ class Engine:
                     candidates = self.reviewer.candidates(artifact.author_provider, task.agent_id)
                     second = next((p for p in candidates if p != artifact.author_provider), None)
                     if second:
-                        with self.reviewer.route(second, artifact.author_provider):
+                        with self.reviewer.route(second, artifact.author_provider), derived("AI 초안"):
                             alt, other = await self.runner.run(
                                 task.agent_id, project, task.instruction, inputs, fixes, attachments,
                                 previous_content=previous_content, independent_family=second)
@@ -2099,7 +2168,8 @@ class Engine:
                             asyncio.to_thread(draft_score, self.bb, alt, other, inputs, project.charter))
                         if alt.author_provider != artifact.author_provider and scores[1] < scores[0]:
                             artifact, u, alt, other = alt, other, artifact, u
-                        self.bb.set_artifact_status(alt.artifact_id, "rejected")
+                        with by_ai(name), derived("AI 검토"):
+                            self.bb.set_artifact_status(alt.artifact_id, "rejected")
                         task_usage.append(other)
                         refine.tokens += sum(other.get(k) or other.get("estimated_" + k) or 0
                                              for k in ("input_tokens", "output_tokens"))
@@ -2145,7 +2215,8 @@ class Engine:
                                     issues=[i.model_dump() for i in review.issues], retry=retry)
 
                 if review.decision == "PASS":
-                    self.bb.set_artifact_status(artifact.artifact_id, "verified")
+                    with by_ai(name):
+                        self.bb.set_artifact_status(artifact.artifact_id, "verified", verb="작성")
                     artifact.status = "verified"
                     tag = f" (리뷰: {review.reviewer_model})" if task.require_llm_review else ""
                     await _emit(on_progress, f"✅ [{name}] 완료: {artifact.summary.headline}{tag}")
@@ -2159,7 +2230,8 @@ class Engine:
                             outcome.notes = [f"📐 [{name}] 회로도·시뮬레이터·실험셋팅 생성 완료: {names_str}"]
                     break
 
-                self.bb.set_artifact_status(artifact.artifact_id, "rejected")
+                with by_ai(name), derived("AI 검토"):
+                    self.bb.set_artifact_status(artifact.artifact_id, "rejected")
                 artifact.status = "rejected"
                 self.learn_from_review(project_id, run_id, task.agent_id, review.issues)  # v0.62: 학습 루프
                 two_strike = ""
