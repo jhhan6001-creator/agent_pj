@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.27.0 · Connect 0.13.0 · 코딩 프로그램 한 번에 설치 · Claude Code · 16b8421 기반 · claude/project-thread-q5sts6
+
+「내 AI 연결」에서 버튼 한 번, PC 승인 한 번으로 없는 공식 프로그램을 모두 설치하고 로그인까지 잇는다. `core/connect_jobs.py`(`install-all`, `Job.batch`), `connect/windows/Connect.cs`(`InstallBatch`, 설치 실패 표시 해제), `MyAiConnectionPage.tsx`. 번호 4.25.0은 동시에 열린 PR #110 · #111이 쓰고 있어 4.27.0으로 매겼다. Engine 4.10.0 유지.
+
+자동: 전체 pytest 1,065건 통과 · 12건 건너뜀(새 시험 6건), `npm run build`(tsc 포함) 통과 · dist 갱신, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과. Connect.cs는 Mono C# 5로 컴파일하고 묶음 검증을 실행했다. 합성 자료와 실제 Chromium으로 설치 대기 → 일부 실패 → 로그인 → 취소 후 다음 구독 이동을 확인했다(1440px · 390px 가로 넘침 0). PC 쪽 응답은 모의다.
+
+미검증: 실제 Windows에서 설치 창 → 공식 설치 → 서명 확인 → 로그인 전 과정(팀장 PC에는 설치 기록 `install.log`가 없어 자동 설치가 한 번도 실행되지 않은 상태다), 공식 설치 파일의 실제 서명자 이름, 백신 · 방화벽 반응. 다음 행동: 배포 뒤 Connect가 0.13.0으로 올라간 것을 확인하고, 프로그램이 없는 팀원 PC 한 대에서 「한 번에 설치하고 연결」을 눌러 본다.
+
 ## Platform 4.24.0 · 회로 모듈 부품 추천 · Claude Code · 3d34240 기반 · claude/parts-recommend
 
 [개발 자동화 계획안](PLAN_AX_ENGINEERING_AUTOMATION_2026-12-22.md) 4장 · [ADR 047](adr/047-led-driver-part-recommendation.md). 새 모듈 `core/part_select.py`, 화면 `components/PartsAdvisor.tsx`(회로 탭 아래), 새 표 `part_library`. 계획안 첫 출시 범위 세 갈래(설계함 #107 · 펌웨어 검증 빌드 #108 · 부품 추천)가 이 PR 로 모두 들어간다.

@@ -230,6 +230,8 @@ class Job:
     # Platform 4.2.0: 능동형 코파일럿 유휴 추론. 전경 요청이 오면 즉시 양보(선점)하고, 알림 · 대기열 · 상태 표시를 만들지 않는다
     remote: bool = False
     background: bool = False
+    # Platform 4.27.0: 「한 번에 설치」. PC에서 한 번 승인하면 이 공급자들의 공식 설치를 차례로 실행한다 (비면 단일 설치)
+    batch: tuple[str, ...] = ()
 
 
 @dataclass
@@ -778,6 +780,29 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             jobs.items[device_id] = job
             return {"id": job.id}
 
+    @app.post("/api/me/connect/devices/{device_id}/install-all", dependencies=[Depends(rate_limited)])
+    def install_all(device_id: str, request: Request):
+        """Platform 4.27.0: 이 PC에 없는 공식 프로그램을 한 요청으로 묶는다. 대상은 서버가 정하고(본인 PC 보고 · 관리자 허용),
+        명령은 서버가 보내지 않는다. PC의 Connect 가 내장한 공식 설치 명령을 보여 주고 한 번 승인받아 실행한다."""
+        email = owner(request)
+        policy = prefs.install_policy(email)
+        with closing(connect(db)) as conn, jobs.lock:
+            row = owned(conn, email, device_id)
+            if row["version"] != CONNECT or time.time() - row["seen"] >= offline_after:
+                raise HTTPException(409, "최신 Connect를 실행하세요.")
+            have = ai.device_accounts(email).get(device_id, {})
+            batch = tuple(p for p in ai.priority(email) if policy[p] and prefs.allowed(email, p)
+                          and not (have.get(p) or {}).get("installed") and not (have.get(p) or {}).get("logged_in"))
+            if not batch:
+                raise HTTPException(409, "이 PC에 새로 설치할 프로그램이 없습니다.")
+            jobs.preempt_background(device_id)
+            cur = jobs.current(device_id)
+            if cur and (cur.ax or cur.state in ("pending", "running") or (cur.kind == "ask" and not cur.check)):
+                raise HTTPException(409, "이전 요청을 먼저 정리하세요.")
+            job = Job(secrets.token_hex(16), "", int(time.monotonic()) + 600, provider=batch[0], kind="install", batch=batch)
+            jobs.items[device_id] = job
+            return {"id": job.id, "providers": list(batch)}
+
     @app.post("/api/me/connect/devices/{device_id}/account", dependencies=[Depends(rate_limited)])
     def account_action(device_id: str, data: AccountAction, request: Request):
         """Platform 1.9.0: 「Claude 연결」 · 「GPT 연결(PC)」 버튼. PC의 Connect 가 공식 CLI 로
@@ -967,9 +992,10 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
         return {"ok": True}
 
     def check_client(conn, row, job):
-        require_provider(row["email"], job.provider)
-        if job.kind == "install" and not prefs.install_policy(row["email"])[job.provider]:
-            raise HTTPException(403, "관리자가 자동 설치를 막았습니다.")
+        for provider in job.batch or (job.provider,):
+            require_provider(row["email"], provider)
+            if job.kind == "install" and not prefs.install_policy(row["email"])[provider]:
+                raise HTTPException(403, "관리자가 자동 설치를 막았습니다.")
         if job.ax and not routed(conn, row["email"], row["id"]):
             raise HTTPException(409, "개인 AI 연결이 변경되었습니다.")
         if (job.ax or job.provider in ("claude", "agy") or job.kind == "install") and row["version"] != CONNECT:
@@ -1018,7 +1044,7 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
                     elif consent:
                         job.ax_consent = True
             return {**policy, "job": job.id, "prompt": job.prompt, "provider": job.provider,
-                    "remote": job.remote,
+                    "remote": job.remote, "batch": list(job.batch),
                     "check": bool(job.check), "kind": job.kind, "model": job.model, "effort": job.effort,
                     "ax": job.ax, "ax_consent": job.ax_consent, "auto": job.auto}  if job and job.state == "pending" else policy
 
@@ -1068,12 +1094,15 @@ def install_jobs(app, db, owner, identify, rate_limited, offline_after, prefs, e
             if data.action in ("start", "complete"):
                 check_client(conn, row, job)
             if job.kind == "install":
-                if data.action == "complete":
+                if data.action == "complete" and not job.batch:
                     jobs.items[row["id"]] = Job(secrets.token_hex(16), "login", int(time.monotonic()) + 600,
                                                 provider=job.provider, kind="login", remote=job.remote)
-                elif data.action in ("start", "failed", "decline"):
+                elif data.action in ("start", "failed", "decline", "complete"):
+                    # 묶음 설치의 complete 는 상태만 남긴다. 로그인은 대시보드가 설치된 것부터 차례로 요청한다.
                     job.state = "running" if data.action == "start" else data.action
-                    job.expires = int(time.monotonic()) + (600 if data.action == "start" else 90)
+                    # PC는 프로그램마다 최대 10분을 기다린다. 묶음은 그만큼 늘리고 확인 시간을 조금 더 둔다.
+                    running = 660 * len(job.batch) if job.batch else 600
+                    job.expires = int(time.monotonic()) + (running if data.action == "start" else 90)
                 else:
                     raise HTTPException(422, "설치 결과를 확인하세요.")
                 return {"ok": True}
