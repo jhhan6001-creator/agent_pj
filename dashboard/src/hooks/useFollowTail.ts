@@ -6,19 +6,20 @@ const NEAR = 48;
 
 export function useFollowTail(ref: RefObject<HTMLElement | null>, content: unknown, scope: string, active: boolean) {
   const follow = useRef(true);
+  const put = useRef(0); // 마지막으로 내려놓은 자리
   const [behind, setBehind] = useState(false);
   const toEnd = useCallback(() => {
     follow.current = true;
     setBehind(false);
     const el = ref.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el) { el.scrollTop = el.scrollHeight; put.current = el.scrollTop; }
   }, [ref]);
   useEffect(() => {
     const el = ref.current;
     if (!el || !active) return;
     const on = () => {
       follow.current = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR;
-      if (follow.current) setBehind(false);
+      if (follow.current) { put.current = el.scrollTop; setBehind(false); }
     };
     el.addEventListener("scroll", on, { passive: true });
     return () => el.removeEventListener("scroll", on);
@@ -28,7 +29,9 @@ export function useFollowTail(ref: RefObject<HTMLElement | null>, content: unkno
     if (!el) return;
     const sel = window.getSelection();
     const picking = !!sel && !sel.isCollapsed && el.contains(sel.anchorNode);
-    if (follow.current && !picking) el.scrollTop = el.scrollHeight;
+    // 위로 민 직후 스크롤 알림보다 새 글이 먼저 오기도 한다. 내려놓은 자리보다 위면 읽는 중으로 본다
+    if (el.scrollTop < put.current - 1) follow.current = false;
+    if (follow.current && !picking) { el.scrollTop = el.scrollHeight; put.current = el.scrollTop; }
     else if (el.scrollHeight - el.scrollTop - el.clientHeight > NEAR) setBehind(true);
   }, [ref, content]);
   useLayoutEffect(() => { if (active) toEnd(); }, [scope, active, toEnd]);

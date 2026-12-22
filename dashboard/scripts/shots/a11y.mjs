@@ -9,7 +9,7 @@ import { DASH, SIZES, parseArgs, serveDist, launch, newContext, openScreen, scre
 const require = createRequire(import.meta.url);
 const axeSource = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 const o = parseArgs(process.argv.slice(2), { theme: "light", kind: "desktop,mobile", out: path.join(DASH, ".shots", "a11y") });
-const { server, url } = await serveDist();
+const { server, url } = await serveDist(o.dist ? path.resolve(o.dist) : undefined);
 const browser = await launch();
 const summary = { violations: 0, incomplete: 0, screens: [] };
 try {

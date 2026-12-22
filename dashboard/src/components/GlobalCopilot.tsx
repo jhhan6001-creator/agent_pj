@@ -1094,7 +1094,7 @@ export default function GlobalCopilot({
 
         {/* 접힌 상태: 1줄 말풍선 티저 + 오브 */}
         {!(open && isDocked && !yielded) && (
-          <div className="pointer-events-auto flex items-center gap-2">
+          <div className={`pointer-events-auto flex items-center gap-2 ${slot.inspectors ? "copilot-fab-aside" : ""}`}>
             {/* 4.2.0: 확신도 높은 개인 AI 제안만 말풍선 + [바로 실행]. 포커스를 가져가지 않고 7초 뒤 사라진다 */}
             {!open && teaser && topItem && (
               <div role="status" data-copilot-teaser onPointerEnter={holdTeaser} onPointerLeave={runTeaser} onFocus={holdTeaser} onBlur={runTeaser}

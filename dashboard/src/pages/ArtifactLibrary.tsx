@@ -65,7 +65,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
   };
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="space-y-4">
         <Card title="세부 산출물 라이브러리" icon={<LibIcon className="h-4 w-4 text-fg-muted" />}
           right={lockProject === undefined ? (

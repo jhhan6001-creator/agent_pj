@@ -603,6 +603,9 @@ html[data-copilot-dock] #root { padding-right: 420px; }
 html[data-copilot-dock] .studio-bar { right: 420px; padding-right: 1.25rem; } /* 4.19.0: 고정할 폭이 되는지는 useDockFit 한 곳에서 판정한다 */
 /* 4.19.0 7장: 답변 옆 표시만 움직인다. 완료는 한 번 닫힘(동심원 없음), 열려 있는 동안 사이드바 점멸과 작업 쓸기는 멈춘다 */
 .copilot-sign .oa-ripple { display: none; }
+/* 상세창 아래쪽 단추(완료 처리 등)를 가리지 않게 상세창 왼쪽으로 비킨다 */
+.copilot-fab-aside { margin-right: 420px; }
+@media (min-width: 1024px) { .copilot-fab-aside { margin-right: 480px; } }
 .copilot-panel[data-yield] { visibility: hidden; }
 html[data-copilot-live] :is(.ai-dock, .ai-chip) .ai-glyph *, html[data-copilot-live] .copilot-panel .light-sweep::after { animation-play-state: paused !important; }
 .copilot-caret::after { content: "▍"; margin-left: 1px; color: rgb(var(--c-accent-icon)); animation: none; } /* 4.13.0 M-14: 흘러나오는 동안만, 깜빡임 없음 */
