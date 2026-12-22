@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.19.0 · 업무 흐름을 끊지 않는 화면 · Claude Code · 4c32c17 기반 · claude/project-thread-6crgue
+
+[계획안](PLAN_AX_UI_UX_INTERACTIONS_2026-12-21.md) 9장 0~5단계 · [ADR 043](adr/043-uninterrupted-work-flow.md). 대시보드와 화면 검사 도구만 바꿨다. 서버 API · DB · Engine 4.9.0 · Connect 0.12.2 유지. 단계마다 커밋을 나눴다: 비교 기준, 코파일럿 가림과 초점, 첫 화면의 지금 할 일, 메뉴 이동과 복귀, 대화 흐름, 3D 보기 단추.
+
+자동: `npm run build`(tsc 포함) 통과 · dist 갱신, 전체 pytest 964건 통과 · 13건 건너뜀, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과. 합성 자료와 실제 Chromium으로 PC 30장 · 모바일 26장 캡처(가로 넘침 0), 조작 검사 15묶음(`npm run shots:interactions`) 통과, axe 위반 139 → 121건(새로 늘어난 화면 없음).
+
+미검증: 운영 자료와 실제 계정, 실제 휴대폰(iOS Safari 키보드 · 뒤로가기 몸짓), Windows 화면 낭독기, 실제 모델 응답의 끊김과 재시도, 계획안 8장의 60Hz PC 프레임 측정, 10장 사용성 시험(팀원). 남은 범위: 계획안 4.4 중 서버 자료가 필요한 항목(긴급업무 중복 후보, 메일 발송 이력 확인, 권한 변경 전후 비교). 다음 행동: 팀장이 전후 화면을 보고 병합을 결정하고, 배포 뒤 첫 화면 → 과제 → 뒤로, 코파일럿 대화 중 과제 이동을 PC와 휴대폰에서 한 번씩 확인.
+
 ## Platform 4.17.0 · Tactile 에셋 통합 · Claude Code · 87056b8 기반 · claude/tactile-assets-v1
 
 [ADR 042](adr/042-tactile-optical-bench-assets.md). 묶음 `rdax-tactile-assets-v1` WebP 28종 + manifest.json을 `dashboard/public/assets/`에 두고 `styles/tactile.css`(질감 · 9-Slice · 폴백 · 움직임), `lib/tactileAssets.ts`, `fx/TactileIcon.tsx`를 추가했다. 3D 아이콘은 흐름도 에이전트 단계 · AI 작업함 · 코파일럿 작업 카드 · 빈 화면 6종 · 참여 과제 GPS · 과제 작업실 머리 · 정식 프로젝트 등록 트랙 카드, 로그인 오른쪽 40%에 밝은 판 그림. 서버는 데스크 과제 카드에 `track_type`만 더했다.

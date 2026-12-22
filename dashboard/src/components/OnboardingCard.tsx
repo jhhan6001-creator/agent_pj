@@ -8,9 +8,18 @@ const KEY = "rdax.onboarding.v1";
 export const onboardingDismissed = () => { try { return localStorage.getItem(KEY) === "done"; } catch { return false; } };
 export const resetOnboarding = () => { try { localStorage.removeItem(KEY); } catch { /* ignore */ } };
 
-export default function OnboardingCard({ onNewIdea, compact = false }: { onNewIdea?: () => void; compact?: boolean }) {
+export default function OnboardingCard({ onNewIdea, compact = false, collapsed = false }: { onNewIdea?: () => void; compact?: boolean; /** 4.19.0: 한 줄로 접어 둔다(진행 중 과제가 있는 사람) */ collapsed?: boolean }) {
   const [hidden, setHidden] = useState(onboardingDismissed);
+  const [folded, setFolded] = useState(collapsed);
   if (hidden) return null;
+  if (folded) {
+    return (
+      <section className="flex min-h-[44px] flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-line px-4 py-1.5 text-sm text-fg-muted" aria-label="첫 사용 안내">
+        <span>첫 사용 안내 · 아이디어방 / Slack / 내 PC 연결</span>
+        <button type="button" className="btn-ghost ml-auto" aria-expanded={false} onClick={() => setFolded(false)}>펼치기</button>
+      </section>
+    );
+  }
   const close = () => { try { localStorage.setItem(KEY, "done"); } catch { /* ignore */ } setHidden(true); };
   const steps = [
     { art: <GuideFirstIdea size={200} />, title: "1. 아이디어방 열기",
@@ -19,7 +28,7 @@ export default function OnboardingCard({ onNewIdea, compact = false }: { onNewId
     { art: <GuideSlack size={200} />, title: "2. Slack에서 지시하기",
       body: "과제 채널에서 봇을 멘션해 지시하면 리서치와 문서가 만들어지고, 진행 상황은 이 화면에 그대로 보입니다." },
     { art: <GuideConnect size={200} />, title: "3. 내 PC 연결하기 (선택)",
-      body: "내 Codex 구독으로 질문하려면 내 AI 연결에서 Connect를 설치하고 일회용 코드로 이 PC를 등록합니다.",
+      body: "개인 AI를 쓰려면 내 PC를 연결하세요. 내 AI 연결에서 Connect를 설치하고 일회용 코드로 이 PC를 등록합니다.",
       action: <a className="btn-ghost" href="#models">내 AI 연결 열기</a> },
   ];
   return (

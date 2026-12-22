@@ -25,10 +25,11 @@ def test_page_tabs_and_subnav_keyboard():
     pt = read("components/PageTabs.tsx")
     assert "aria-controls" in pt and '"aria-labelledby"' in pt
     css = read("index.css")
-    assert ".page-tab[aria-selected=\"true\"]::after" in css
-    # 밑줄은 움직이지 않는다(전환 즉시): 밑줄 규칙에 transition 없음
-    rule = re.search(r"\.page-tab\[aria-selected=\"true\"\]::after \{[^}]*\}", css).group(0)
+    # 4.19.0: 밑줄은 줄마다 하나. 기본은 즉시 놓이고, 바로 옆 탭으로 옮길 때(data-slide)만 탭 시간으로 움직인다
+    rule = re.search(r"\.page-tab-bar \{[^}]*\}", css).group(0)
     assert "transition" not in rule
+    assert re.search(r'\.page-tab-bar\[data-slide="true"\] \{ transition: transform var\(--dur-tab\)', css)
+    assert "prefersReducedMotion()" in pt and "=== 1)" in pt
     sub = read("components/SubNav.tsx")
     assert "<select" in sub and "aria-current" in sub and "1024px" in sub
     ui = read("components/ui.tsx")
@@ -51,7 +52,7 @@ def test_segmented_track_bar_9_18():
 # ③ 데스크(T-19와 같은 줄기)
 def test_desk_layout():
     d = read("components/MorningDesk.tsx")
-    assert 'data-desk="hero" className={`light-studio' in d and 'className="light-edge' in d
+    assert 'data-desk="hero" className={`light-studio' in d and 'className="optical-bar' in d
     assert "w-[3px]" not in d and "text-[15.5px]" not in d and "hero-mesh" not in d
     assert 'data-desk="brief"' in d and "{hero}{focus}{gps}{tray}" in d
     assert "<dl" in d and "divide-x divide-line" in d  # 숫자 3개는 알약이 아니라 dl
@@ -69,7 +70,8 @@ def test_plan_board_lead():
 def test_copilot_fab_and_input():
     g = read("components/GlobalCopilot.tsx")
     assert "bg-gradient" not in g and "hover:scale" not in g
-    assert 'className="light-edge' in g and '<BorderBeam variant="edge"' in g
+    assert 'className="optical-bar' in g
+    assert "BorderBeam" not in g and g.count("copilot-sign") == 1  # 4.19.0: 응답 중 움직임은 답변 옆 조리개 하나
     assert "PAGE_LABEL" in g and "rounded-br-sm bg-surface-sunken" in g
 
 

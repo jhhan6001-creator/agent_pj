@@ -1,7 +1,8 @@
 // v0.91 반응형 인스펙터: PC(≥768px) 우측 480px 직각 패널 ↔ 모바일 vaul 바텀 시트(55% 요약 / 92% 전체)
-// 1.15.0 PC 패널: 열기 400ms · 닫기 250ms(오른쪽 16px, transition 이라 도중에 반대로 이어짐). 열 때 패널로 초점을 옮기고
+// 1.15.0 PC 패널: 열기 400ms · 닫기 200ms(오른쪽 16px, transition 이라 도중에 반대로 이어짐). 열 때 패널로 초점을 옮기고
 //   닫으면(Esc · 닫기 단추) 패널을 연 요소로 초점을 돌려준다. 모바일 시트는 vaul 이 움직임을 맡는다(CSS transform 을 겹치지 않음).
 import { useEffect, useRef, type ReactNode } from "react";
+import { enterInspector, useCopilotStatus } from "../lib/copilotBus";
 import { usePresence } from "../lib/motion";
 import { X } from "lucide-react";
 import { useIsMobile } from "../hooks/useIsMobile";
@@ -14,7 +15,7 @@ export default function AdaptiveInspector({ open, onClose, title, kicker, childr
   returnFocus?: () => HTMLElement | null;
 }) {
   const mobile = useIsMobile();
-  const { mounted, state } = usePresence(open && !mobile, 250);
+  const { mounted, state } = usePresence(open && !mobile, 200);
   const panel = useRef<HTMLElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -44,9 +45,12 @@ export default function AdaptiveInspector({ open, onClose, title, kicker, childr
   useEffect(() => {
     if (state === "open" && !mobile && !panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });
   }, [state, mobile]);
+  // 4.19.0: 오른쪽 자리는 하나. 상세창이 열리면 코파일럿은 뒤에서 기다린다
+  const chat = useCopilotStatus();
+  useEffect(() => { if (open && !mobile) return enterInspector(); }, [open, mobile]);
   useEffect(() => {
     if (!open || mobile) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); onClose(); } };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, mobile, onClose]);
@@ -68,7 +72,8 @@ export default function AdaptiveInspector({ open, onClose, title, kicker, childr
           <span className="block truncate text-base font-semibold text-fg-strong">{title}</span>
           {kicker && <span className="block truncate text-t5 text-fg-muted">{kicker}</span>}
         </div>
-        <button className="ml-auto rounded-md p-1 text-fg-muted hover:bg-surface-subtle hover:text-fg" onClick={onClose} aria-label="닫기 (Esc)">
+        {chat.open && <button type="button" className="ml-auto shrink-0 rounded-md px-2 py-1.5 text-sm font-medium text-accent hover:bg-surface-subtle" onClick={onClose}>대화로 돌아가기</button>}
+        <button className={`${chat.open ? "" : "ml-auto"} rounded-md p-2 text-fg-muted hover:bg-surface-subtle hover:text-fg`} onClick={onClose} aria-label="닫기 (Esc)">
           <X className="h-4 w-4" />
         </button>
       </div>

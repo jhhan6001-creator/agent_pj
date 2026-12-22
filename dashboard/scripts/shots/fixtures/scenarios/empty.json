@@ -1,0 +1,10 @@
+{
+  "_comment": "팀원 빈 목록: 맡은 일 · 참여 과제 · AI 작업이 모두 없음",
+  "routes": [
+    {"path": "^/api/auth/me$", "body": {"account_status": "active", "email": "sumin.lee@example.test", "role": "member", "permissions": {"view_all_projects": true, "view_private_projects": false, "view_team_pulse": true, "view_milestones_meetings": true, "manage_milestones_meetings": false, "view_artifacts": true, "view_lead_only_artifacts": false, "manage_artifacts": false, "create_partial_share": false, "view_rag_map": false, "edit_delete_rag": false, "view_api_costs": false, "run_commands": false, "approve_gates": false, "manage_rules": false, "manage_users_permissions": false, "use_personal_llm": true, "commit_external_work": true, "propose_rules": true, "report_bottlenecks": true, "edit_project_plans": true, "manage_reference_vault": false}, "display_name": "이수민", "discipline": "hw", "slack_user_id": "U000SYNTH", "local": false, "registered": true, "active": true, "preview": false, "cf_access_required": false, "roles": ["member"], "labels": {}}},
+    {"path": "^/api/me$", "body": {"email": "sumin.lee@example.test", "name": "이수민", "display_name": "이수민", "role": "member", "discipline": "hw"}},
+    {"path": "^/api/me/morning-desk$", "body": {"date": "2026-12-21", "user": {"email": "sumin.lee@example.test", "name": "이수민", "discipline": "hw", "role": "member"}, "assistant_brief": {"items": [], "draft": "오늘 할 일\n1. 합성 업무", "weekly": "최근 7일\n- 합성 업무 정리", "total": 0}, "focus": [], "focus_total": 0, "collab_requests": [], "commands": [{"id": "today", "label": "오늘 할 일 정리", "prompt": "오늘 내가 할 일을 정리해줘"}, {"id": "research", "label": "빠른 조사", "prompt": "빠른 조사: "}, {"id": "mail", "label": "메일 초안", "prompt": "메일 초안: "}], "projects": [], "projects_total": 0, "jobs": [], "jobs_running": 0, "counts": {}, "is_lead": false, "elapsed_ms": 12}},
+    {"path": "^/api/projects$", "body": []},
+    {"path": "^/api/copilot/proactive$", "body": {"greeting": "", "route": "home", "items": []}}
+  ]
+}

@@ -18,7 +18,7 @@ try {
   for (const theme of String(o.theme).split(",")) for (const kind of String(o.kind).split(",")) {
     const size = SIZES[kind];
     for (const s of screensFor(kind, o.only)) {
-      const ctx = await newContext(browser, { size, theme, session: s.session !== false });
+      const ctx = await newContext(browser, { size, theme, session: s.session !== false, scenario: s.scenario });
       const { page } = await openScreen(ctx, url, s, { freeze: true });
       // 주소의 고유 조각: 화면마다 붙인 질의 문자열로 한 페이지만 고른다
       const tag = `shot=${theme}-${kind}-${s.name}-${Date.now()}`;

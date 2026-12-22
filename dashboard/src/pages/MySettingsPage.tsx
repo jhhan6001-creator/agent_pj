@@ -7,6 +7,7 @@ import { SubNav } from "../components/SubNav";
 import { PageHeader } from "../components/ui";
 import MailPersonalSettings from "../components/MailPersonalSettings";
 import { useAuth } from "../context/AuthContext";
+import { useDeskLayout } from "../lib/deskLayout";
 import { useFontSize } from "../layouts/AppShell";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
@@ -15,6 +16,7 @@ const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behav
 
 export default function MySettingsPage({ toast, goModels }: { toast: Toast; goModels: () => void }) {
   const { can } = useAuth();
+  const [layout, setLayout] = useDeskLayout();
   const [font, setFont] = useFontSize();
   // 4.16.0 밝은 화면 전환: 시험용 테마 스위치는 지웠다(결정 1 권장안 A). 어두운 판은 주소 뒤 ?theme=dark 로만 연다
   // 4.15.0 10.9: 목차는 데스크톱 왼쪽 SubNav(현재 구역 aria-current, 스크롤 위치로 갱신), 모바일은 칩 줄
@@ -61,6 +63,15 @@ export default function MySettingsPage({ toast, goModels }: { toast: Toast; goMo
             <div className="flex rounded-md border border-line p-0.5">
               <button className={`seg px-4 ${font !== "large" ? "seg-on" : ""}`} onClick={() => setFont("base")}>기본</button>
               <button className={`seg px-4 ${font === "large" ? "seg-on" : ""}`} onClick={() => setFont("large")}>크게</button>
+            </div>
+          </div>
+          {/* 4.19.0: 새 첫 화면 배치를 써 보고, 맞지 않으면 기존 배치로 돌아간다 */}
+          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4" role="group" aria-label="내 업무 데스크 배치">
+            <span className="min-w-0 flex-1 basis-56 text-sm text-fg-secondary">내 업무 데스크 배치
+              <span className="block text-xs text-fg-muted">새 배치는 할 일을 맨 위에 둡니다. 이 브라우저에만 적용됩니다.</span></span>
+            <div className="flex rounded-md border border-line p-0.5">
+              <button className={`seg px-4 ${layout === "next" ? "seg-on" : ""}`} aria-pressed={layout === "next"} onClick={() => setLayout("next")}>새 배치</button>
+              <button className={`seg px-4 ${layout === "classic" ? "seg-on" : ""}`} aria-pressed={layout === "classic"} onClick={() => setLayout("classic")}>기존 배치</button>
             </div>
           </div>
         </section>

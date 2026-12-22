@@ -63,19 +63,26 @@ export async function launch({ cdpPort, headless = true } = {}) {
   }
 }
 
-function loadFixtures() {
+/** 기본 자료(fixtures/*.json)에 상황별 자료(scenarios/<이름>.json)를 앞에 얹는다: member · empty · denied · slow. 없으면 팀장 정상 */
+function loadFixtures(scenario) {
   const dir = path.join(DASH, "scripts", "shots", "fixtures");
+  const files = fs.readdirSync(dir).filter((x) => x.endsWith(".json")).sort().map((f) => path.join(dir, f));
+  if (scenario && scenario !== "lead") {
+    const f = path.join(dir, "scenarios", `${scenario}.json`);
+    if (!fs.existsSync(f)) throw new Error(`상황 자료가 없습니다: ${scenario}`);
+    files.unshift(f);
+  }
   const routes = []; const ws = [];
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".json")).sort()) {
-    const j = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
-    for (const r of j.routes || []) routes.push({ re: new RegExp(r.path), method: (r.method || "GET").toUpperCase(), status: r.status || 200, body: r.body });
+  for (const f of files) {
+    const j = JSON.parse(fs.readFileSync(f, "utf8"));
+    for (const r of j.routes || []) routes.push({ re: new RegExp(r.path), method: (r.method || "GET").toUpperCase(), status: r.status || 200, body: r.body, delayMs: r.delayMs || 0 });
     ws.push(...(j.ws || []));
   }
   return { routes, ws };
 }
 
 /** 새 문맥: 크기 · 시계 · 언어 · 합성 응답 · 실시간 이벤트. */
-export async function newContext(browser, { size, theme, font, reducedMotion, forcedColors, scale = 1, session = true }) {
+export async function newContext(browser, { size, theme, font, reducedMotion, forcedColors, scale = 1, session = true, scenario = "" }) {
   const ctx = await browser.newContext({
     viewport: size, deviceScaleFactor: scale, locale: "ko-KR", timezoneId: "Asia/Seoul",
     reducedMotion: reducedMotion ? "reduce" : "no-preference", forcedColors: forcedColors ? "active" : "none",
@@ -85,13 +92,16 @@ export async function newContext(browser, { size, theme, font, reducedMotion, fo
   await ctx.addInitScript(([t, f]) => {
     try { localStorage.setItem("rdax.theme", t); if (f) localStorage.setItem("rdax.fontSize", "large"); } catch { /* ignore */ }
   }, [theme, font === "large"]);
-  const fx = loadFixtures();
+  const fx = loadFixtures(scenario);
   await ctx.route("**/api/**", async (route) => {
     const req = route.request();
     const u = new URL(req.url());
     if (!session && /\/api\/(auth\/)?me$/.test(u.pathname)) return route.fulfill({ status: 401, json: { detail: "login required" } });
     const hit = fx.routes.find((r) => r.method === req.method() && r.re.test(u.pathname));
-    if (hit) return route.fulfill({ status: hit.status, json: hit.body });
+    if (hit) {
+      if (hit.delayMs) await new Promise((r) => { setTimeout(r, hit.delayMs).unref(); });
+      return route.fulfill({ status: hit.status, json: hit.body }).catch(() => {}); // 늦은 응답은 화면이 먼저 닫힐 수 있다
+    }
     // 모르는 GET 은 빈 목록, 쓰기 요청은 빈 성공. 화면이 깨지지 않을 만큼만 답한다
     if (req.method() === "GET") return route.fulfill({ status: 200, json: /s$|list|events|people|members|documents/.test(u.pathname) ? [] : {} });
     return route.fulfill({ status: 200, json: { ok: true } });
@@ -108,12 +118,12 @@ export const FREEZE_CSS = `*, *::before, *::after { animation-duration: 0s !impo
 export async function openScreen(ctx, baseUrl, screen, { freeze = true } = {}) {
   const page = await ctx.newPage();
   const errors = [];
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "error" && !(screen.expect || []).some((x) => m.text().includes(x))) errors.push(m.text()); });
   page.on("pageerror", (e) => errors.push(String(e)));
   if (screen.boot) await page.route("**/assets/*.js", (r) => r.abort());
   await page.goto(`${baseUrl}/${screen.hash ? `#${screen.hash}` : ""}`, { waitUntil: "domcontentloaded" });
   if (freeze) await page.addStyleTag({ content: FREEZE_CSS });
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.waitForLoadState("networkidle", { timeout: screen.scenario === "slow" ? 1500 : 30000 }).catch(() => {});
   await page.evaluate(() => document.fonts.ready).catch(() => {});
   for (const step of screen.steps || []) {
     if (step.click) await page.getByText(step.click, { exact: false }).first().click({ timeout: 4000 }).catch(() => errors.push(`step click 실패: ${step.click}`));
@@ -123,6 +133,11 @@ export async function openScreen(ctx, baseUrl, screen, { freeze = true } = {}) {
   }
   if (screen.ready) await page.locator(screen.ready).first().waitFor({ timeout: 5000 }).catch(() => errors.push(`준비 선택자 없음: ${screen.ready}`));
   await page.clock.runFor(1000).catch(() => {});
+  // 4.19.0: 빈 화면을 성공으로 세지 않는다. 화면마다 있어야 할 제목 · 첫 행동을 확인한다
+  for (const sel of screen.must || []) {
+    if (!(await page.locator(sel).first().isVisible().catch(() => false))) errors.push(`필수 요소 없음: ${sel}`);
+  }
+  if (!screen.boot && !screen.must && !(await page.locator("h1, h2, [role=dialog]").first().isVisible().catch(() => false))) errors.push("제목 없음(빈 화면)");
   const info = await page.evaluate(() => {
     const doc = document.documentElement;
     const main = document.querySelector("main");

@@ -6,6 +6,10 @@ import type { FileInfo } from "../api/client";
 
 const names: Record<string, string> = { top: "상판", bottom: "하판", pcb: "PCB", battery: "배터리", lid: "배터리 덮개", tray: "트레이" };
 
+// 4.19.0: 보는 방향 단추. 자동 회전 없이 누른 순간 그 방향으로 바로 놓는다(키보드로도 같은 결과)
+type View = "front" | "side" | "all" | "reset";
+const VIEWS: [View, string][] = [["front", "앞"], ["side", "옆"], ["all", "전체"], ["reset", "초기화"]];
+
 export default function Model3DViewer({ files }: { files: FileInfo[] }) {
   const models = files.filter(f => f.kind === "glb" && f.url.includes("/mcad/"));
   const [selected, setSelected] = useState("");
@@ -16,15 +20,18 @@ export default function Model3DViewer({ files }: { files: FileInfo[] }) {
   const [parts, setParts] = useState<string[]>([]);
   const [issues, setIssues] = useState<string[]>([]);
   const [error, setError] = useState("");
+  const [ready, setReady] = useState(false);
   const [slice, setSlice] = useState(100);
   const [hidden, setHidden] = useState<string[]>([]);
+  const [attempt, setAttempt] = useState(0);
+  const view = useRef<((v: View) => void) | null>(null);
   const update = useRef<((hidden: string[], slice: number) => void) | null>(null);
 
   useEffect(() => {
     const node = mount.current!;
     const abort = new AbortController();
     let cleanup: (() => void) | undefined;
-    setParts([]); setIssues([]); setError(""); setHidden([]); setSlice(100);
+    setParts([]); setIssues([]); setError(""); setHidden([]); setSlice(100); setReady(false);
     async function init() {
       const get = async (url: string) => {
         const r = await fetch(url, { signal: abort.signal, mode: "same-origin" });
@@ -60,7 +67,8 @@ export default function Model3DViewer({ files }: { files: FileInfo[] }) {
       const centre = box.getCenter(new THREE.Vector3());
       const size = Math.max(0.001, box.getSize(new THREE.Vector3()).length());
       const camera = new THREE.PerspectiveCamera(42, 1, size / 500, size * 50);
-      camera.position.copy(centre).addScaledVector(new THREE.Vector3(0.7, 0.4, 1.4), size);
+      const HOME = new THREE.Vector3(0.7, 0.4, 1.4);
+      camera.position.copy(centre).addScaledVector(HOME, size);
       node.replaceChildren(renderer.domElement);
       const controls = new OrbitControls(camera, renderer.domElement);
       controls.target.copy(centre); controls.update();
@@ -87,6 +95,17 @@ export default function Model3DViewer({ files }: { files: FileInfo[] }) {
         renderer.setSize(w,h); camera.aspect = w/h; camera.updateProjectionMatrix(); draw();
       });
       resize.observe(node);
+      view.current = (v) => {
+        // 전체: 보던 방향은 그대로 두고 모델이 다 들어오는 거리로만 물러난다
+        const dir = v === "front" ? new THREE.Vector3(0, 0, 1) : v === "side" ? new THREE.Vector3(1, 0, 0)
+          : v === "all" ? camera.position.clone().sub(controls.target).normalize() : HOME.clone();
+        const fit = size / 2 / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.min(1, camera.aspect);
+        controls.target.copy(centre);
+        camera.position.copy(centre).addScaledVector(dir, v === "reset" ? size : fit);
+        controls.update();
+        draw();
+      };
+      setReady(true);
       update.current = (omit, pct) => {
         plane.constant = box.min.z + (box.max.z-box.min.z) * pct/100;
         renderer.clippingPlanes = pct === 100 ? [] : [plane];
@@ -99,24 +118,31 @@ export default function Model3DViewer({ files }: { files: FileInfo[] }) {
         renderer.dispose(); renderer.domElement.remove();
       };
     }
-    init().catch(() => { if (!abort.signal.aborted) setError("3D 표시를 지원하지 않거나 파일을 열 수 없습니다. 원본을 내려받아 확인하세요."); });
-    return () => { abort.abort(); update.current = null; cleanup?.(); };
-  }, [f.url, parent, assembly]);
+    init().catch(() => { if (!abort.signal.aborted) setError("3D 표시를 지원하지 않거나 파일을 열 수 없습니다. 다시 열거나 아래 파일을 내려받아 확인하세요."); });
+    return () => { abort.abort(); update.current = null; view.current = null; cleanup?.(); };
+  }, [f.url, parent, assembly, attempt]);
   useEffect(() => update.current?.(hidden, slice), [hidden, slice]);
   return <article className="card min-w-0 space-y-3 p-4 xl:col-span-2">
     <div className="flex flex-wrap items-center gap-2"><h3 className="t-card">기구 조립 검토 · 초안</h3>
       <select className="input max-w-full text-xs" aria-label="기구 모델" value={f.url} onChange={e=>setSelected(e.target.value)}>
         {models.map(m=><option key={m.url} value={m.url}>{m.name}</option>)}
       </select></div>
-    <div ref={mount} className="h-80 overflow-hidden rounded-lg border border-line bg-surface-sunken" aria-label="기구 모델 회전 및 확대" />
-    {error && <p role="status">{error}</p>}
+    <div ref={mount} className={`${error ? "hidden" : ""} h-80 overflow-hidden rounded-lg border border-line bg-surface-sunken`} aria-label="기구 모델 회전 및 확대" />
+    {ready && <div className="flex flex-wrap gap-2" role="group" aria-label="보는 방향">
+      {VIEWS.map(([v, label]) => <button key={v} type="button" className="btn-ghost"
+        onClick={() => { if (v === "reset") { setHidden([]); setSlice(100); } view.current?.(v); }}>{label}</button>)}
+    </div>}
+    {error && <div className="flex flex-wrap items-center gap-2 text-sm" role="alert">
+      <p className="min-w-0 flex-1">{f.name} · {error}</p>
+      <button type="button" className="btn-ghost" onClick={() => setAttempt((n) => n + 1)}>다시 열기</button>
+    </div>}
     <div className="flex max-h-28 flex-wrap gap-3 overflow-auto text-sm">
       {parts.map(k=><label key={k}><input type="checkbox" checked={!hidden.includes(k)}
         onChange={()=>setHidden(h=>h.includes(k)?h.filter(x=>x!==k):[...h,k])}/> {names[k] || k}</label>)}
     </div>
-    <label className="flex items-center gap-3 text-sm">단면
+    {!error && <label className="flex items-center gap-3 text-sm">단면
       <input type="range" min={0} max={100} value={slice} onChange={e=>setSlice(Number(e.target.value))} />{slice}%
-    </label>
+    </label>}
     {issues.length > 0 && <p className="text-sm text-warn">{issues.join(" · ")}</p>}
     <div className="flex flex-wrap gap-2">{files.filter(m=>m.url.startsWith(parent)).map(m=>
       <a className="btn-ghost py-1 text-xs" key={m.url} download={m.name} href={m.url}>{m.url.slice(parent.length)} ↓</a>)}</div>

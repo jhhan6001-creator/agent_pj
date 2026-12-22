@@ -6,10 +6,10 @@
 //  모바일(<768px)은 한 줄 순서: 협조 요청 → 첫 패널(+ 오늘 먼저 볼 일) → 집중 TASK → GPS → 작업함. 제목은 두 줄까지(line-clamp-2 break-keep).
 //  메일 버튼은 초안 모달까지만 연다(자동 발송 없음). 「단계 완료 · 다음 전환」은 한 번 더 눌러 확인해야 실행된다.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, Check, CheckCircle2, FileText, Flag, Loader2, Mail, MapPin, Search, Send } from "lucide-react";
+import { ArrowRight, Check, CheckCircle2, Flag, Loader2, MapPin, Search, Send } from "lucide-react";
 import { api, type BriefItem, type DeskAction, type DeskFocusCard, type DeskProjectCard, type MorningDesk as Desk } from "../api/client";
 import CollabCard from "./CollabCard";
-import { askCopilot, flashHighlight, requestProjectTab } from "../lib/copilotBus";
+import { askCopilot, flashHighlight, openCopilot, requestProjectTab, useCopilotStatus } from "../lib/copilotBus";
 import { setBgJobs, useBgJobs } from "../lib/bgJobs";
 import BackgroundJobTray from "./BackgroundJobTray";
 import { BorderBeam, OpticalAperture, SpotlightCard } from "./fx";
@@ -18,24 +18,11 @@ import { SegTabs } from "./SegTabs";
 import { Led } from "./ui";
 import { TactileIcon } from "./fx/TactileIcon";
 import { trackAssetKey } from "../lib/tactileAssets";
+import { DESK_ICON, DESK_KIND, handoffTarget, overdueLabel } from "../lib/deskKinds";
+import { useDeskLayout } from "../lib/deskLayout";
+import DeskNow from "./DeskNow";
 
 type Tone = "info" | "ok" | "err";
-
-// 4.14.0 종류 칩(data-tone): 병목 · 막힘 · 지연 · 긴급 = danger / 마감 = warn / 승인 = accent / 내 단계 · 협업 = neutral.
-//   따뜻한 색(호박 · 빨강)은 예외(지난 기한 · 병목 · 차단)에만 쓴다(「Reserve warmth for exceptions」). 왼쪽 색 띠는 없다
-const KIND: Record<string, { label: string; tone: "danger" | "warn" | "accent" | "neutral" | "lead" }> = {
-  gate: { label: "승인 대기", tone: "accent" },
-  urgent: { label: "긴급", tone: "danger" },
-  overdue: { label: "지연", tone: "danger" },
-  stage_blocked: { label: "막힘", tone: "danger" },
-  due_today: { label: "오늘 마감", tone: "warn" },
-  bottleneck: { label: "병목", tone: "danger" },
-  stage: { label: "내 단계", tone: "neutral" },
-  collab_ask: { label: "협조 요청", tone: "lead" },
-  collab: { label: "맡은 협업", tone: "neutral" },
-};
-
-const ICON: Record<string, typeof Search> = { research: Search, report: FileText, mail: Mail, handoff: Check, open: ArrowRight };
 
 /** 시간대 인사: 정오 전 · 18시 전 · 그 뒤 */
 export function greetingFor(hour: number): string {
@@ -44,13 +31,9 @@ export function greetingFor(hour: number): string {
   return "오늘도 수고 많으셨습니다";
 }
 
-/** 서버 문구(「완료 시 → …」, 3.2.0 이전 「끝내면 → …」)에서 머리말을 떼고 목적지만 남긴다 */
-function handoffTarget(text: string): string {
-  return text.replace(/^(완료 시|끝내면|승인하면)\s*→\s*/, "");
-}
-
-export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, toast }: {
+export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, onProjects, toast }: {
   tick: number; mobile?: boolean; onOpen: (projectId: string) => void; onUrgent?: () => void;
+  /** 4.19.0: 할 일이 없을 때 「참여 과제 보기」 (모바일은 과제 탭, 없으면 아래 과제 구역으로) */ onProjects?: () => void;
   toast: (t: string, tone?: Tone) => void;
 }) {
   const [desk, setDesk] = useState<Desk | null>(null);
@@ -69,6 +52,9 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
   }, []);
   useEffect(() => { load(); }, [load, tick]);
   useEffect(() => { const t = window.setInterval(load, 60000); return () => window.clearInterval(t); }, [load]);
+
+  const [layout] = useDeskLayout();
+  const copilot = useCopilotStatus();
 
   const openPlan = (pid: string) => { if (!pid) return; requestProjectTab(pid, "plan"); onOpen(pid); };
 
@@ -98,14 +84,18 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
     e.preventDefault();
     const t = text.trim();
     if (!t) return;
-    askCopilot(t);
-    setText("");
+    // 4.19.0: 대화가 받은 뒤에만 지운다. 아직 준비되지 않았으면 적은 글을 그대로 둔다
+    if (askCopilot(t, "send")) setText("");
+    else toast("코파일럿을 준비하는 중입니다. 잠시 뒤 다시 보내 주세요.", "info");
   };
 
   if (!desk) {
     return (
       <section aria-label="내 업무 데스크" className="panel px-5 py-6 text-sm text-fg-muted" role="status">
-        {err || <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />내 업무 데스크를 불러오는 중입니다.</span>}
+        {err ? (
+          <span className="flex flex-wrap items-center gap-3"><span>{err}</span>
+            <button type="button" className="btn-ghost" onClick={load}>다시 불러오기</button></span>
+        ) : <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />내 업무 데스크를 불러오는 중입니다.</span>}
       </section>
     );
   }
@@ -135,6 +125,34 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
   const summary = brief?.items?.[0]?.reason || "";
   const pad = mobile ? "p-4" : "p-6";
 
+  // ---------------------------------------------------------------- 한 줄 명령 (두 배치가 함께 쓴다)
+  const commandBar = copilot.open ? (
+    // 4.19.0: 대화가 열려 있으면 입력 줄을 두 곳에 두지 않는다
+    <button type="button" className="optical-bar mt-4 flex h-12 w-full items-center gap-2.5 pl-3.5 pr-3 text-left text-sm font-semibold text-accent-strong" data-desk="commands" onClick={openCopilot}>
+      <OpticalAperture size={19} state="idle" className="text-accent-icon" /><span className="flex-1">열린 대화로 이동</span><ArrowRight className="h-4 w-4" aria-hidden />
+    </button>
+  ) : (
+      <form onSubmit={submit} className="optical-bar mt-4 flex h-12 items-center gap-2.5 pl-3.5 pr-1.5" data-desk="commands">
+        <OpticalAperture size={19} state={jobsRunning > 0 ? "thinking" : "idle"} className="text-accent-icon" />
+        <input className="h-full min-w-0 flex-1 bg-transparent text-sm text-fg-strong outline-none placeholder:text-fg-subtle" value={text}
+          onChange={(e) => setText(e.target.value)} aria-label="AI에게 바로 시키기"
+          placeholder={mobile ? "AI에게 한 줄로 시키기" : "조사 · 메일 · 보고서 · 긴급업무 등록을 한 줄로 시키기 (Ctrl+K 로도 열립니다)"} />
+        <button className="optical-push inline-flex h-9 w-9 shrink-0 items-center justify-center"
+          disabled={!text.trim()} aria-label="코파일럿에 보내기">
+          <Send className="h-4 w-4" aria-hidden />
+        </button>
+      </form>
+  );
+  const chips = desk.commands.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {desk.commands.slice(0, 3).map((c) => (
+            <button key={c.id} type="button" onClick={() => askCopilot(c.prompt)} className="chip press min-h-[36px] text-fg-secondary hover:text-fg-strong">
+              <OpticalAperture size={14} className="text-accent-icon" />{c.label}
+            </button>
+          ))}
+        </div>
+      );
+
   // ---------------------------------------------------------------- 첫 패널: 인사 · 요약 · 숫자 · 명령
   const heroPanel = (
     <div data-desk="hero" className={`light-studio relative overflow-hidden ${pad}`}>
@@ -150,27 +168,22 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
           </div>
         ))}
       </dl>
-      <form onSubmit={submit} className="optical-bar mt-4 flex h-12 items-center gap-2.5 pl-3.5 pr-1.5" data-desk="commands">
-        <OpticalAperture size={19} state={jobsRunning > 0 ? "thinking" : "idle"} className="text-accent-icon" />
-        <input className="h-full min-w-0 flex-1 bg-transparent text-sm text-fg-strong outline-none placeholder:text-fg-subtle" value={text}
-          onChange={(e) => setText(e.target.value)} aria-label="AI에게 바로 시키기"
-          placeholder={mobile ? "AI에게 한 줄로 시키기" : "조사 · 메일 · 보고서 · 긴급업무 등록을 한 줄로 시키기 (Ctrl+K 로도 열립니다)"} />
-        <button className="optical-push inline-flex h-9 w-9 shrink-0 items-center justify-center"
-          disabled={!text.trim()} aria-label="코파일럿에 보내기">
-          <Send className="h-4 w-4" aria-hidden />
-        </button>
-      </form>
-      {desk.commands.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {desk.commands.slice(0, 3).map((c) => (
-            <button key={c.id} type="button" onClick={() => askCopilot(c.prompt)} className="chip press min-h-[36px] text-fg-secondary hover:text-fg-strong">
-              <OpticalAperture size={14} className="text-accent-icon" />{c.label}
-            </button>
-          ))}
-        </div>
-      )}
+      {commandBar}
+      {chips}
     </div>
   );
+
+  const drafts = brief ? (
+      <Disclosure className="border-t border-line pt-2 text-xs text-fg-muted" summary="일일·주간 업무 초안">
+        <SegTabs size="sm" className="mt-2" label="업무 초안 기간" value={weekly ? "week" : "today"}
+          onChange={(v) => setWeekly(v === "week")} items={[{ id: "today", label: "오늘 할 일" }, { id: "week", label: "최근 7일" }]} />
+        <pre className="my-2 whitespace-pre-wrap break-words rounded-lg bg-surface-subtle p-3 font-sans text-t4 leading-relaxed text-fg">{weekly ? brief.weekly : brief.draft}</pre>
+        <button className="btn-ghost" onClick={async () => {
+          try { await navigator.clipboard.writeText(weekly ? brief.weekly : brief.draft); toast("초안을 복사했습니다.", "ok"); }
+          catch { toast("초안 내용을 선택해 복사해 주세요.", "info"); }
+        }}>초안 복사</button>
+      </Disclosure>
+  ) : null;
 
   // ---------------------------------------------------------------- 오늘 먼저 볼 일 (서버 순위 그대로)
   const briefPanel = brief ? (
@@ -197,15 +210,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
           </li>
         ))}
       </ul>
-      <Disclosure className="border-t border-line pt-2 text-xs text-fg-muted" summary="일일·주간 업무 초안">
-        <SegTabs size="sm" className="mt-2" label="업무 초안 기간" value={weekly ? "week" : "today"}
-          onChange={(v) => setWeekly(v === "week")} items={[{ id: "today", label: "오늘 할 일" }, { id: "week", label: "최근 7일" }]} />
-        <pre className="my-2 whitespace-pre-wrap break-words rounded-lg bg-surface-subtle p-3 font-sans text-t4 leading-relaxed text-fg">{weekly ? brief.weekly : brief.draft}</pre>
-        <button className="btn-ghost" onClick={async () => {
-          try { await navigator.clipboard.writeText(weekly ? brief.weekly : brief.draft); toast("초안을 복사했습니다.", "ok"); }
-          catch { toast("초안 내용을 선택해 복사해 주세요.", "info"); }
-        }}>초안 복사</button>
-      </Disclosure>
+      {drafts}
     </section>
   ) : null;
 
@@ -289,6 +294,14 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
     </section>
   ) : null;
 
+  if (layout === "next") {
+    return (
+      <DeskNow desk={desk} err={err} mobile={mobile} me={me} armed={armed} busy={busy} running={jobsRunning}
+        onRun={run} onDisarm={() => setArmed("")} onPlan={openPlan} onBrief={respond} reload={load} toast={toast} onProjects={onProjects}
+        command={<>{commandBar}{chips}</>} drafts={drafts} gps={desk.projects.length ? gps : null} tray={jobs.length ? tray : null} />
+    );
+  }
+
   if (mobile) {
     return (
       <section aria-label="내 업무 데스크" className="space-y-4">
@@ -308,13 +321,10 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, to
   );
 }
 
-/** D-day 글자: 지난 기한(D+1 이상)만 danger */
-function overdueLabel(d: string) { return /^D\+[1-9]/.test(d || ""); }
-
 function FocusCard({ c, armed, busy, onProject, onRun, onDisarm }: {
   c: DeskFocusCard; armed: boolean; busy: boolean; onProject: () => void; onRun: (a: DeskAction) => void; onDisarm: () => void;
 }) {
-  const k = KIND[c.kind] ?? KIND.stage;
+  const k = DESK_KIND[c.kind] ?? DESK_KIND.stage;
   const ai = c.actions.filter((a) => a.kind !== "handoff");
   const handoff = c.actions.find((a) => a.kind === "handoff");
   return (
@@ -344,7 +354,7 @@ function FocusCard({ c, armed, busy, onProject, onRun, onDisarm }: {
       {c.actions.length > 0 && (
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           {ai.map((a) => {
-            const Icon = ICON[a.kind] ?? OpticalAperture;
+            const Icon = DESK_ICON[a.kind] ?? OpticalAperture;
             return (
               <button key={a.kind + a.label} type="button" className="btn-ghost" onClick={() => onRun(a)}
                 title={a.kind === "open" ? "과제로 이동" : "코파일럿에 맡기기"}>

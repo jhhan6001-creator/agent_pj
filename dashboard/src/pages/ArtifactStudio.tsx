@@ -565,7 +565,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
           </a>
         </div>
       ) : (
-      <div className="glass-thin fixed inset-x-0 bottom-0 z-sticky border-t border-line px-5 py-3">
+      <div className="studio-bar glass-thin fixed inset-x-0 bottom-0 z-sticky border-t border-line px-5 py-3 md:left-[14rem] md:pr-20 lg:left-[16.5rem]">{/* 메뉴를 덮지 않고, 오른쪽 아래 AI 단추 자리를 비운다 */}
         <div className="flex flex-wrap items-center gap-3">
           <div className="text-sm">
             {gate ? (

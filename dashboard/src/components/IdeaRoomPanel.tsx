@@ -10,6 +10,7 @@
 //  새 버전이 완성되면 제목줄(버전)을 먼저 보여 주되, 다른 의견을 읽는 중이면 초점을 뺏지 않고 「vN 초안 보기」로 알린다.
 //  작성이 실패하면 보냈던 요청 글을 입력칸에 되살리고 오류와 「다시 시도」를 입력칸 바로 위에 둔다.
 //  좁은 화면 탭은 탭마다 스크롤 위치를 기억해 돌아오면 같은 자리다. 펼침 목록은 공통 Disclosure(4px · 250/150ms).
+import { pageScroll, scrollPage } from "../lib/viewState";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -549,9 +550,9 @@ export default function IdeaRoomPanel({ projectId, tick, progress, toast, archiv
     if (k === "draft") setReadyV(0);
     const from = activeRef.current;
     if (from !== k) {
-      paneY.current[from] = window.scrollY;
+      paneY.current[from] = pageScroll();
       const y = paneY.current[k];
-      if (y !== undefined) requestAnimationFrame(() => window.scrollTo({ top: y }));
+      if (y !== undefined) requestAnimationFrame(() => scrollPage(y));
     }
     setPaneState(k);
   }, []);

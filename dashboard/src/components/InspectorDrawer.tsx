@@ -26,7 +26,7 @@ export const readInspect = (): InspectKey | null =>
 export function writeInspect(k: InspectKey | null) {
   const u = new URL(location.href);
   if (k) u.searchParams.set("inspect", k); else u.searchParams.delete("inspect");
-  history.replaceState(null, "", u.toString());
+  history.replaceState(history.state, "", u.toString());
 }
 
 const ACTION_LABEL: Record<string, string> = {

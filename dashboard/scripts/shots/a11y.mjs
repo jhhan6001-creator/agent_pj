@@ -9,14 +9,14 @@ import { DASH, SIZES, parseArgs, serveDist, launch, newContext, openScreen, scre
 const require = createRequire(import.meta.url);
 const axeSource = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 const o = parseArgs(process.argv.slice(2), { theme: "light", kind: "desktop,mobile", out: path.join(DASH, ".shots", "a11y") });
-const { server, url } = await serveDist();
+const { server, url } = await serveDist(o.dist ? path.resolve(o.dist) : undefined);
 const browser = await launch();
 const summary = { violations: 0, incomplete: 0, screens: [] };
 try {
   for (const theme of String(o.theme).split(",")) for (const kind of String(o.kind).split(",")) {
     const size = SIZES[kind];
     for (const s of screensFor(kind, o.only)) {
-      const ctx = await newContext(browser, { size, theme, session: s.session !== false });
+      const ctx = await newContext(browser, { size, theme, session: s.session !== false, scenario: s.scenario });
       const { page } = await openScreen(ctx, url, s);
       await page.addScriptTag({ content: axeSource });
       const r = await page.evaluate(() => window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } }));

@@ -73,6 +73,12 @@ export function revealElement(el: HTMLElement | null, block: ScrollLogicalPositi
   el.focus({ preventScroll: true });
 }
 
+/** 4.19.0: 두 프레임 뒤 실행. 취소하면 안쪽 프레임 예약까지 함께 지운다(닫힌 뒤 늦게 도착한 open 이 상태를 되돌리지 않게) */
+function afterTwoFrames(fn: () => void): () => void {
+  let r = requestAnimationFrame(() => { r = requestAnimationFrame(fn); });
+  return () => cancelAnimationFrame(r);
+}
+
 /** 1.15.0: 열고 닫는 패널용 — 닫힐 때 바로 지우지 않고 exitMs 동안 남겨 닫힘 전환을 보여 준다.
  *  state 는 "open" | "closed" 이며 CSS transition 이 data-state 를 따라간다. 닫히는 도중 다시 열면
  *  transition 이 지금 위치에서 반대로 이어진다(키프레임처럼 처음부터 다시 시작하지 않는다). */
@@ -83,14 +89,14 @@ export function usePresence(open: boolean, exitMs: number): { mounted: boolean; 
     if (open) {
       setMounted(true);
       // 붙인 다음 프레임에 open 으로 바꿔야 진입 전환이 보인다
-      const r = requestAnimationFrame(() => requestAnimationFrame(() => setState("open")));
-      return () => cancelAnimationFrame(r);
+      return afterTwoFrames(() => setState("open"));
     }
     setState("closed");
     const t = window.setTimeout(() => setMounted(false), prefersReducedMotion() ? 0 : exitMs);
     return () => window.clearTimeout(t);
   }, [open, exitMs]);
-  return { mounted, state };
+  // 4.19.0: 여는 순간의 렌더에서 바로 붙인다 → 초점 훅이 같은 시점에 패널을 찾는다(여는 지연 타이머가 필요 없다)
+  return { mounted: open || mounted, state };
 }
 
 
@@ -102,8 +108,8 @@ export function useModalPresence(onClose: () => void, exitMs = 180): { state: "o
   latest.current = onClose;
   const timer = useRef<number | null>(null);
   useEffect(() => {
-    const r = requestAnimationFrame(() => requestAnimationFrame(() => setState("open")));
-    return () => { cancelAnimationFrame(r); if (timer.current) window.clearTimeout(timer.current); };
+    const cancel = afterTwoFrames(() => setState("open"));
+    return () => { cancel(); if (timer.current) window.clearTimeout(timer.current); };
   }, []);
   const close = useCallback(() => {
     if (timer.current) return;

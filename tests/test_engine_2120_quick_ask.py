@@ -184,5 +184,7 @@ def test_floating_assistant_tries_quick_ask_first():
     assert '"/api/me/quick-ask"' in client_ts and "QuickAskResponse" in client_ts
     i_chat, i_quick, i_cmd = fa.index("api.copilotChat("), fa.index("api.quickAsk(q, projectId)"), fa.index("await sendAsCommand(q)")
     assert fa.index("await legacyAsk(q, aid)") > i_chat and i_quick < i_cmd  # 즉답이 아니면 기존 개인 구독 경로로 넘긴다
-    assert 'r.route === "answer"' in fa and "과제에 AI 지시로 넘기기" in fa and 'aria-live="polite"' in fa
+    assert 'r.route === "answer"' in fa and "과제에 AI 지시로 넘기기" in fa
+    # 4.19.0: 답변 글자마다 다시 읽히던 대화 전체의 aria-live 대신 시작 · 완료 · 실패만 한 번씩 알린다
+    assert 'aria-live="polite"' not in fa and 'className="sr-only" role="status">{spoken}' in fa
     assert 'setMailInit({ ...a.init })' in fa  # 메일은 초안 모달만 연다

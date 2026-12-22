@@ -14,11 +14,11 @@ try {
     for (const kind of String(o.kind).split(",")) {
       const size = SIZES[kind];
       for (const s of screensFor(kind, o.only)) {
-        const ctx = await newContext(browser, { size, theme, scale: +o.scale, session: s.session !== false });
+        const ctx = await newContext(browser, { size, theme, scale: +o.scale, session: s.session !== false, scenario: s.scenario });
         const { page, errors, info } = await openScreen(ctx, url, s);
         const file = path.join(ensureDir(path.join(out, theme, `${size.width}x${size.height}`)), `${s.name}.png`);
         await page.screenshot({ path: file, fullPage: false, animations: "disabled", caret: "hide" });
-        matrix.push({ screen: s.name, theme, size: `${size.width}x${size.height}`, overflow: info.overflowDoc || info.overflowMain, consoleErrors: errors.length, pretendard: info.pretendard, file: path.relative(out, file) });
+        matrix.push({ screen: s.name, theme, size: `${size.width}x${size.height}`, overflow: info.overflowDoc || info.overflowMain, consoleErrors: errors.length, errors, pretendard: info.pretendard, file: path.relative(out, file) });
         await ctx.close();
         process.stdout.write(".");
       }
@@ -31,3 +31,8 @@ try {
 fs.writeFileSync(path.join(ensureDir(out), "matrix.json"), JSON.stringify(matrix, null, 2));
 const over = matrix.filter((m) => m.overflow);
 console.log(`\n캡처 ${matrix.length}장 → ${out}  (가로 넘침 ${over.length}${over.length ? ": " + over.map((m) => `${m.theme}/${m.size}/${m.screen}`).join(", ") : ""})`);
+const bad = matrix.filter((m) => m.consoleErrors);
+if (bad.length) {
+  console.log(`확인 실패 ${bad.length}장\n` + bad.map((m) => `  ${m.size}/${m.screen}: ${m.errors.slice(0, 3).join(" | ")}`).join("\n"));
+  process.exitCode = 1;
+}
