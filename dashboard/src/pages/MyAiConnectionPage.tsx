@@ -15,6 +15,7 @@ import { useIsMobile } from "../hooks/useIsMobile";
 import { EXPIRED_KEEP_TEXT } from "../lib/connectView";
 import { SESSION_EXPIRED, AUTO_ROUTE } from "../api/client";
 import { MyDevicesPanel } from "../components/MyDevices";
+import { Disclosure } from "../components/motion";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 const ENGINE_SHORT: Record<string, string> = { codex: "GPT (Codex)", gemini: "Gemini" };
@@ -644,9 +645,13 @@ function SectionLabel({ children }: { children: ReactNode }) {
   return <div className="text-t5 font-semibold text-fg-muted">{children}</div>;
 }
 
-const CLAUDE_INSTALL = "irm https://claude.ai/install.ps1 | iex";
-const CODEX_INSTALL = "npm install -g @openai/codex";
 type Provider = "codex" | "claude" | "agy";
+/** Connect 가 PC에서 실행하는 공식 명령과 같다(Connect.cs InstallSpec). 버튼이 안 될 때만 직접 붙여 넣는다. */
+const INSTALL_COMMAND: Record<Provider, string> = {
+  codex: "irm https://chatgpt.com/codex/install.ps1 | iex",
+  claude: "irm https://claude.ai/install.ps1 | iex",
+  agy: "irm https://antigravity.google/cli/install.ps1 | iex",
+};
 type Device = ConnectStatus["devices"][number];
 type Job = NonNullable<Device["job"]>;
 const BRAND: Record<Provider, { title: string; label: string; plan: string; sub: string; mark: "gpt" | "claude" | "gemini"; cli: string }> = {
@@ -768,7 +773,8 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
   const ask = device?.approval?.[provider] ?? provider === "agy";
   const installAllowed = pc?.install_allowed?.[provider];
   const install = () => device && act("install", () => api.installProvider(device.id, provider, mobile), "PC의 설치 요청을 확인하세요.");
-  const mine = device?.job && device.job.provider === provider ? device.job : null;
+  const mine = device?.job && (device.job.provider === provider || device.job.batch?.includes(provider)) ? device.job : null;
+  const missing = acct?.installed === false;
   const job = mine && (mine.kind === "login" || mine.kind === "status" || mine.kind === "install") ? mine : null;
   const checkJob = mine?.check && ["pending", "running"].includes(mine.state) ? mine : null;
   const installing = !!job && job.kind === "install" && ["pending", "running"].includes(job.state);
@@ -803,7 +809,7 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
     : needsGeminiSetup ? <StatePill s="warn">서버 활성화 필요</StatePill>
     : !allowed ? <StatePill s="off">사용 제한</StatePill>
     : installing ? <StatePill s="busy">{job.state === "pending" ? "PC 설치 승인 대기" : "설치 중"}</StatePill>
-    : job && ["failed", "decline"].includes(job.state) ? <StatePill s="warn">확인 필요</StatePill>
+    : job && ["failed", "decline"].includes(job.state) && (job.kind !== "install" || !acct?.installed) ? <StatePill s="warn">확인 필요</StatePill>
     : loginWaiting ? <StatePill s="busy">로그인 중</StatePill> : checkJob ? <StatePill s="busy">응답 확인 중</StatePill>
     : checkFailed ? <StatePill s="warn">응답 확인 실패</StatePill>
     : on ? (lastCheck?.ok ? <StatePill s="done">연결 완료</StatePill> : <StatePill s="warn">응답 미확인</StatePill>)
@@ -815,7 +821,9 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
   else if (!allowed) body = <p className="text-sm text-warn">관리자가 {b.label} 개인 구독 사용을 제한했습니다. 관리자에게 요청하세요.</p>;
   else if (!device) body = <p className="flex items-center gap-2 text-sm text-fg-muted"><Lock className="h-4 w-4" />① 내 PC 연결을 먼저 마치면 이 단계가 열립니다.</p>;
   else if (installing) body = <div role="status" className="space-y-2 text-sm text-run">
-    <p>{device.hostname}의 Connect에서 {b.cli} 설치를 승인하세요. 설치 후 로그인이 시작됩니다.</p>
+    <p>{job.state === "pending"
+      ? <>{device.hostname} 화면에 설치 확인 창이 뜹니다(최대 15초). <b>[{job.batch?.length ? "모두 설치" : "설치"}]</b>를 한 번 누르세요.</>
+      : <>{device.hostname}에서 설치하는 중입니다. 몇 분 걸릴 수 있습니다. 끝나면 로그인이 이어집니다.</>}</p>
     {job.state === "pending" && <button className="btn-ghost" onClick={() => act("cancel", () => api.clearConnect(device.id, job.id))}>취소</button>}
   </div>;
   else if (loginWaiting) body = <LoginSteps key={job!.id} provider={provider} device={device} job={job!} toast={toast} reload={reload}
@@ -867,22 +875,29 @@ function ProviderCard({ provider, pc, toast, reload, legacy }: { provider: Provi
   </>;
   else body = <>
     {checkFailed && <p className="text-sm text-danger">{lastCheck.detail}</p>}
-    <p className="text-sm leading-relaxed text-fg-secondary">{b.plan} 로그인 페이지에서 내 계정으로 로그인하면 <b className="text-fg-strong">{device.hostname}</b>의 공식 {b.cli}가 로그인을 마치고, 응답 확인까지 자동으로 이어집니다. 로그인 정보는 그 PC에만 저장됩니다.</p>
-    {installAllowed ? <button className="btn-ghost touch" disabled={!!busy || !canRecheck || mobile} onClick={install}>
-      <Download className="h-4 w-4" />{b.cli} 설치 후 연결</button> :
-      <p className="text-xs text-fg-muted">관리자가 자동 설치를 막았습니다.</p>}
-    {acct?.installed === false && <div className="space-y-2 text-sm">
-      <p className="text-warn">이 PC에 {b.cli}가 없습니다. PowerShell에 아래 한 줄을 붙여 넣어 설치한 뒤 다시 누르세요.{provider === "codex" ? " (Node.js 필요)" : ""}</p>
-      <CopyLine text={provider === "agy" ? "irm https://antigravity.google/cli/install.ps1 | iex" : provider === "codex" ? CODEX_INSTALL : CLAUDE_INSTALL} label="설치 명령을" toast={toast} />
-    </div>}
-    {provider === "agy" && <button className="btn-ghost touch" disabled={!!busy || !canRecheck}
+    {missing
+      ? <p className="text-sm leading-relaxed text-fg-secondary"><b className="text-fg-strong">{device.hostname}</b>에 {b.cli}가 없습니다. {installAllowed
+        ? "버튼을 누르고 PC에 뜨는 확인 창에서 [설치]를 누르면 설치부터 로그인까지 이어집니다."
+        : "관리자가 자동 설치를 막아 두었습니다. 관리자에게 설치 허용을 요청하거나 아래 방법으로 직접 설치하세요."}</p>
+      : <p className="text-sm leading-relaxed text-fg-secondary">{b.plan} 로그인 페이지에서 내 계정으로 로그인하면 <b className="text-fg-strong">{device.hostname}</b>의 공식 {b.cli}가 로그인을 마치고, 응답 확인까지 자동으로 이어집니다. 로그인 정보는 그 PC에만 저장됩니다.</p>}
+    {job?.kind === "install" && !acct?.installed && <p className="text-sm text-warn">{job.state === "decline" ? "PC에서 설치를 취소했습니다. 다시 누르면 처음부터 진행합니다." : "설치를 마치지 못했습니다. 다시 눌러 보고, 계속 안 되면 아래 방법으로 직접 설치하세요."}</p>}
+    {job && job.kind !== "install" && job.state !== "complete" && !missing && <p className="text-sm text-warn">{job.state === "decline" ? "PC에서 로그인을 취소했습니다." : "PC에서 로그인을 마치지 못했습니다."} 다시 눌러 주세요.</p>}
+    {job?.state === "complete" && acct?.installed && !acct.logged_in && job.kind !== "install" && <p className="text-sm text-warn">로그인이 확인되지 않았습니다. 로그인 페이지에서 승인을 마친 뒤 다시 눌러 주세요.</p>}
+    {(!missing || installAllowed) && <button className="btn-primary touch w-full justify-center py-2.5 text-base sm:w-auto" disabled={!!busy || mobile || !canRecheck}
+      onClick={missing ? install : connect} title={mobile ? "PC 화면에서 연결하세요." : undefined}>
+      {busy === "login" || busy === "install" ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <ProviderMark provider={b.mark} size={18} />}
+      {missing ? `${b.cli} 설치하고 연결` : b.title}</button>}
+    {provider === "agy" && !missing && <button className="btn-ghost touch" disabled={!!busy || !canRecheck}
       onClick={() => act("login", () => api.connectAccount(device.id, "agy", "login", true))}>다른 기기에서 Google 로그인 · 코드 입력</button>}
-    {job?.kind === "install" && <p className="text-sm text-warn">{job.state === "decline" ? "설치를 취소했습니다." : "설치에 실패했습니다. PC의 RD-AX Connect 폴더에서 install.log를 확인하세요."}</p>}
-    {job && job.kind !== "install" && job.state !== "complete" && acct?.installed !== false && <p className="text-sm text-warn">{job.state === "decline" ? "PC에서 로그인을 취소했습니다." : "PC에서 로그인을 마치지 못했습니다."} 다시 눌러 주세요.</p>}
-    {job?.state === "complete" && acct?.installed && !acct.logged_in && <p className="text-sm text-warn">로그인이 확인되지 않았습니다. 로그인 페이지에서 승인을 마친 뒤 다시 눌러 주세요.</p>}
-    <button className="btn-primary touch w-full justify-center py-2.5 text-base sm:w-auto" disabled={!!busy || mobile || !canRecheck} onClick={connect}
-      title={mobile ? "PC 화면에서 연결하세요." : undefined}>
-      {busy === "login" ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <ProviderMark provider={b.mark} size={18} />}{b.title}</button>
+    {!missing && installAllowed && (job?.state === "failed" || (latest?.device === device.id && latest.method === "update_required")) && <button className="btn-ghost touch" disabled={!!busy || mobile || !canRecheck} onClick={install}>
+      <Download className="h-4 w-4" />{b.cli} 다시 설치</button>}
+    {missing && <Disclosure key={installAllowed ? "auto" : "manual"} defaultOpen={!installAllowed} className="text-sm text-fg-muted" summary="버튼이 안 될 때 직접 설치하기">
+      <div className="space-y-2 pt-2">
+        <p>PC의 시작 메뉴에서 PowerShell을 열고 아래 한 줄을 붙여 넣으세요. 끝나면 ‘설치 다시 확인’을 누르세요.</p>
+        <CopyLine text={INSTALL_COMMAND[provider]} label="설치 명령을" toast={toast} />
+        <button className="btn-ghost touch" disabled={!!busy || mobile || !canRecheck} onClick={refreshAcct}><RefreshCw className="h-4 w-4" />설치 다시 확인</button>
+      </div>
+    </Disclosure>}
     {!canRecheck && !job && <p className="text-xs text-fg-muted">{["pending", "running"].includes(device.job?.state || "")
       ? "PC에서 처리 중인 다른 요청이 끝나면 연결할 수 있습니다."
       : "직전 요청 기록이 정리되면(최대 5분) 연결할 수 있습니다. 잠시 뒤 다시 누르세요."}</p>}
@@ -1025,56 +1040,82 @@ function SubscriptionHub({ toast, revision, onChanged, onOpenPc, onOpenAdv }: { 
   );
 }
 
-/** One device only. Never overwrite another pending job or repeat a cancelled setup. */
+/** 4.27.0: 없는 프로그램은 PC에서 한 번 승인받아 모두 설치하고, 이어서 구독 로그인을 하나씩 연다.
+ *  한 PC만 다룬다. 한 구독이 실패하거나 취소돼도 다음 구독으로 넘어간다. */
 function SetupAll({pc, order, toast, refresh}: {
   pc: ConnectStatus | null; order: Provider[]; toast: Toast; refresh: () => Promise<void>;
 }) {
   const mobile = useIsMobile();
   const device = readyDevice(pc);
-  const [active, setActive] = useState<Provider | null>(null);
+  const [phase, setPhase] = useState<"" | "install" | Provider>("");
   const seq = useRef(0);
   useEffect(() => () => { seq.current++; }, []);
+  const missingOf = (status: ConnectStatus, d: Device) => order.filter(p =>
+    status[`${p}_allowed`] && status.install_allowed?.[p] && !d.logins?.[p] && !d.accounts?.[p]?.installed);
+  const loginOf = (status: ConnectStatus, d: Device) => order.filter(p =>
+    status[`${p}_allowed`] && !d.logins?.[p] && d.accounts?.[p]?.installed);
   const setup = async () => {
     if (!device || !pc) return;
     const generation = ++seq.current;
-    try {
-      for (const provider of order) {
-        if (seq.current !== generation) return;
-        if (!pc[`${provider}_allowed`] || device.logins?.[provider]) continue;
-        const installed = device.accounts?.[provider]?.installed;
-        if (!installed && !pc.install_allowed?.[provider]) continue;
-        setActive(provider);
-        if (installed) await api.connectAccount(device.id, provider, "login");
-        else await api.installProvider(device.id, provider);
-        await refresh();
-        for (;;) {
-          await new Promise(resolve => window.setTimeout(resolve, 2200));
-          if (seq.current !== generation) return;
-          const status = await api.connectStatus();
-          const target = status.devices.find(d => d.id === device.id);
-          const job = target?.job;
-          if (!target?.online || job?.provider !== provider) throw new Error("연결이 취소되었거나 만료되었습니다.");
-          if (["pending","running"].includes(job.state)) continue;
-          if (job.check && job.state === "complete" && status.checks?.[provider]?.ok) break;
-          throw new Error(BRAND[provider].label + " 연결을 마치지 못했습니다. 해당 카드에서 다시 시도하세요.");
-        }
+    const stopped = () => seq.current !== generation;
+    // 이 PC의 요청이 끝날 때까지 기다린다. 중단하면 null
+    const settle = async () => {
+      for (let misses = 0;;) {
+        await new Promise(resolve => window.setTimeout(resolve, 2200));
+        if (stopped()) return null;
+        let status: ConnectStatus;
+        try { status = await api.connectStatus(); misses = 0; }
+        catch (e) { if (++misses >= 3) throw e; continue; }
+        if (stopped()) return null;
+        const target = status.devices.find(d => d.id === device.id);
+        if (!target?.online) throw new Error("PC 연결이 끊겼습니다. PC의 RD-AX Connect를 확인하세요.");
+        if (!target.job || !["pending", "running"].includes(target.job.state)) return { status, target };
       }
-      if (seq.current === generation) toast("허용된 구독 연결을 마쳤습니다.", "ok");
+    };
+    const failed: string[] = [];
+    try {
+      let now = { status: pc, target: device };
+      if (missingOf(pc, device).length) {
+        setPhase("install");
+        const { id } = await api.installAllProviders(device.id);
+        await refresh();
+        const done = await settle();
+        if (!done) return;
+        if (done.target.job?.id !== id || done.target.job.state === "decline") throw new Error("설치를 취소했습니다.");
+        now = done;
+        failed.push(...missingOf(done.status, done.target).map(p => `${BRAND[p].cli} 설치`));
+      }
+      for (const provider of loginOf(now.status, now.target)) {
+        setPhase(provider);
+        await api.connectAccount(device.id, provider, "login");
+        await refresh();
+        const done = await settle();
+        if (!done) return;
+        if (!done.target.logins?.[provider]) failed.push(`${BRAND[provider].label} 로그인`);
+      }
+      if (failed.length) toast(`마치지 못한 항목: ${failed.join(", ")}. 해당 카드에서 다시 시도하세요.`, "err");
+      else toast("설치와 구독 연결을 마쳤습니다.", "ok");
     } catch (e) {
-      if (seq.current === generation) toast(e instanceof Error ? e.message : "연결 오류", "err");
+      if (!stopped()) toast(e instanceof Error ? e.message : "연결 오류", "err");
     } finally {
-      if (seq.current === generation) { setActive(null); void refresh(); }
+      if (!stopped()) { setPhase(""); void refresh(); }
     }
   };
   if (!pc || !device || mobile) return null;
-  const pending = order.filter(p => pc[`${p}_allowed`] && !device.logins?.[p] &&
-    (device.accounts?.[p]?.installed || pc.install_allowed?.[p]));
-  if (!pending.length && !active) return null;
-  return <div className="mb-4 flex flex-wrap items-center gap-3">
-    {active ? <button className="btn-ghost" onClick={() => { seq.current++; setActive(null); }}>
-      {BRAND[active].label} 연결 중 · 다음 설치 중단</button>
-      : <button className="btn-primary touch" disabled={!!device.job && ["pending","running"].includes(device.job.state)}
-        onClick={setup}>세 가지 한 번에 설치 · 연결</button>}
-    <p className="text-xs text-fg-muted">허용된 미연결 구독만 순서대로 진행합니다. PC에서 설치를 각각 승인하세요.</p>
+  const missing = missingOf(pc, device);
+  const rest = loginOf(pc, device);
+  if (!missing.length && !rest.length && !phase) return null;
+  return <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-line-strong bg-surface px-5 py-4">
+    <div className="min-w-0 flex-1 basis-72">
+      <p className="font-semibold text-fg-strong">{phase === "install" ? "PC에 설치하는 중" : phase ? `${BRAND[phase].label} 로그인 차례`
+        : missing.length ? `이 PC에 없는 프로그램: ${missing.map(p => BRAND[p].cli).join(", ")}` : `아직 연결하지 않은 구독: ${rest.map(p => BRAND[p].label).join(", ")}`}</p>
+      <p className="mt-1 text-sm leading-relaxed text-fg-muted" role="status">{phase === "install" ? `${device.hostname} 화면의 확인 창에서 [모두 설치]를 한 번 누르세요. 설치는 몇 분 걸릴 수 있습니다.`
+        : phase ? "아래 카드의 안내대로 로그인하세요. 쓰지 않는 구독은 카드에서 취소하면 다음으로 넘어갑니다."
+        : missing.length ? "PowerShell을 열 필요가 없습니다. PC에 뜨는 확인 창에서 한 번만 승인하면 모두 설치하고 로그인까지 차례로 이어집니다."
+        : "구독 로그인을 하나씩 차례로 엽니다."}</p>
+    </div>
+    {phase ? <button className="btn-ghost touch" onClick={() => { seq.current++; setPhase(""); void refresh(); }}>다음 단계 중단</button>
+      : <button className="btn-primary touch px-5 py-2.5 text-base" disabled={!!device.job && ["pending","running"].includes(device.job.state)} onClick={setup}>
+        {missing.length ? <Download className="h-4 w-4" /> : null}{missing.length ? "한 번에 설치하고 연결" : "차례로 연결"}</button>}
   </div>;
 }

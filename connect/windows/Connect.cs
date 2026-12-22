@@ -56,6 +56,7 @@ internal sealed class Reply {
     [DataMember] public bool agy_allowed;
     [DataMember] public InstallPolicy install_allowed;
     [DataMember] public bool? ax_consent;
+    [DataMember] public string[] batch;
 
     internal bool CanUseAxConsent(bool registrationApproved) {
         return (ax_consent ?? (provider != "agy" && registrationApproved)) && ax && kind == "ask" && !check;
@@ -926,11 +927,8 @@ internal sealed class ConnectWindow : Form {
         }
         if (path != null && await RegisteredPost(origin, path, "start") == null) return false;
         Render(driver.Label + " " + operation + " 중…", false);
-        string error = null;
         var ct = registration.Token;
-        try { await Task.Run(() => spec.Run(update, ct)); }
-        catch (InvalidDataException ex) { error = ex.Message; }
-        catch { error = "네트워크 · 방화벽 · 백신 정책을 확인하세요."; }
+        string error = await RunInstall(spec, update, ct);
         if (token == null || ct.IsCancellationRequested) return false;
         if (path != null && await RegisteredPost(origin, path, error == null ? "complete" : "failed",
                 reason: error == null ? null : "cli_failed") == null) return false;
@@ -938,6 +936,68 @@ internal sealed class ConnectWindow : Form {
         MessageBox.Show(this, error + "\n\n공식 설치 명령\n" + spec.Command + "\n로그 " + InstallSpec.Log +
             "\n확인 후 대시보드에서 설치를 다시 실행하세요.", driver.Label + " " + operation + " 실패");
         return false;
+    }
+
+    // Null when the official installer finished and the result passed the signature and version checks.
+    static async Task<string> RunInstall(InstallSpec spec, bool update, CancellationToken ct) {
+        try { await Task.Run(() => spec.Run(update, ct)); return null; }
+        catch (InvalidDataException ex) { return ex.Message; }
+        catch { return "네트워크 · 방화벽 · 백신 정책을 확인하세요."; }
+    }
+
+    // Only providers built into this binary and allowed by the server policy; duplicates or unknown ids reject the batch.
+    internal static List<IProviderDriver> BatchDrivers(Reply item) {
+        var list = new List<IProviderDriver>();
+        foreach (var id in item.batch) {
+            var driver = Drivers.Get(id);
+            if (driver == null || item.install_allowed == null || !item.install_allowed.Allows(id) || list.Contains(driver)) return null;
+            list.Add(driver);
+        }
+        return list;
+    }
+
+    // Connect 0.13.0 「한 번에 설치」: 실행할 공식 명령을 모두 보여 주고 이 PC에서 한 번 승인받아 차례로 설치한다.
+    // 하나가 실패해도 나머지는 계속한다. 로그인은 대시보드가 설치된 것부터 이어서 요청한다.
+    async Task<string> InstallBatch(List<IProviderDriver> drivers, string origin, string path) {
+        // 이미 있는 프로그램은 다시 설치하지 않는다. 대시보드의 설치 여부는 마지막 보고라 늦을 수 있다.
+        var have = await Task.Run(() => drivers.FindAll(d => d.Find() != null));
+        drivers.RemoveAll(d => have.Contains(d));
+        if (drivers.Count == 0) {
+            if (await RegisteredPost(origin, path, "start") == null) return RevokedMessage;
+            await SendAccounts(origin);
+            if (await RegisteredPost(origin, path, "complete") == null) return RevokedMessage;
+            return "필요한 프로그램이 이미 설치되어 있습니다.";
+        }
+        RestoreWindow();
+        var names = new List<string>();
+        var text = new StringBuilder("이 PC에서 다음 공식 설치 명령을 차례로 실행합니다. 한 번만 승인하면 됩니다.\n");
+        foreach (var driver in drivers) {
+            names.Add(driver.Label);
+            text.Append("\n" + driver.Label + "\n" + driver.Install.Command + "\n예상 서명자 " + driver.Install.Publisher +
+                        " · 최소 버전 " + driver.Install.Minimum + "\n");
+        }
+        text.Append("\n로그 " + InstallSpec.Log);
+        if (!Review("AI 프로그램 한 번에 설치 · " + String.Join(", ", names), text.ToString(), "모두 설치") || token == null) {
+            await RegisteredPost(origin, path, "decline");
+            return "설치를 취소했습니다.";
+        }
+        if (await RegisteredPost(origin, path, "start") == null) return RevokedMessage;
+        var ct = registration.Token;
+        var failed = new List<string>();
+        for (int i = 0; i < drivers.Count; i++) {
+            Render(drivers[i].Label + " 설치 중… (" + (i + 1) + "/" + drivers.Count + ")", false);
+            string error = await RunInstall(drivers[i].Install, false, ct);
+            if (token == null || ct.IsCancellationRequested) return RevokedMessage;
+            if (error != null) failed.Add(drivers[i].Label + ": " + error);
+        }
+        Render("설치 결과 확인 중…", false);
+        await SendAccounts(origin); // 대시보드가 결과를 읽기 전에 무엇이 설치됐는지 먼저 알린다
+        if (await RegisteredPost(origin, path, failed.Count == 0 ? "complete" : "failed",
+                reason: failed.Count == 0 ? null : "cli_failed") == null) return RevokedMessage;
+        string result = failed.Count == 0 ? String.Join(", ", names) + " 설치 완료 · 대시보드에서 로그인을 이어가세요."
+            : "설치하지 못한 항목 · " + String.Join(" / ", failed) + " · 로그 " + InstallSpec.Log;
+        Note(result, true);
+        return result;
     }
 
     async Task UpdateProvider(IProviderDriver driver) {
@@ -996,6 +1056,15 @@ internal sealed class ConnectWindow : Form {
             agyAllowed = item.agy_allowed;
             var driver = Drivers.Get(item.provider ?? "codex");
             if (driver == null || (driver.Id == "agy" && !agyAllowed)) return;
+            if (item.kind == "install" && item.batch != null && item.batch.Length > 0) {
+                var batch = BatchDrivers(item);
+                if (batch == null) {
+                    await RegisteredPost(origin, "jobs/" + item.job, "decline");
+                    message = "관리자가 자동 설치를 막았습니다."; return;
+                }
+                message = await InstallBatch(batch, origin, "jobs/" + item.job);
+                return;
+            }
             if (item.kind == "install") {
                 if (item.provider == null || item.install_allowed == null || !item.install_allowed.Allows(driver.Id)) {
                     await RegisteredPost(origin, "jobs/" + item.job, "decline");
@@ -2718,7 +2787,16 @@ internal sealed class InstallSpec {
     }
 
     static string Block(string id) { return Path.Combine(Root, id + ".unverified"); }
-    public static bool Blocked(string id) { return File.Exists(Block(id)); }
+    static volatile bool installing;
+    // 0.13.0: 자동 설치가 중간에 실패해 표시가 남았어도, 나중에 직접 설치한 공식 프로그램이 같은 서명 · 버전 검사를
+    // 통과하면 표시를 지운다. 이전에는 PowerShell로 직접 설치해도 계속 「설치 안 됨」으로 보였다.
+    public static bool Blocked(string id) {
+        if (!File.Exists(Block(id))) return false;
+        var driver = Drivers.Get(id);
+        if (installing || driver == null) return true;
+        try { driver.Install.Accept(Cli.Discover(id), CancellationToken.None); return false; }
+        catch { return true; }
+    }
 
     [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
     struct TrustFile {
@@ -2761,6 +2839,23 @@ internal sealed class InstallSpec {
     public string Describe(bool update) { return update && Id != "codex" ? Id + " update" : Command; }
 
     public void Run(bool update, CancellationToken ct) {
+        installing = true;
+        try { Execute(update, ct); }
+        finally { installing = false; }
+    }
+
+    // Signature and version check shared by a finished install and a later manual install.
+    void Accept(string found, CancellationToken ct) {
+        if (!Trusted(found)) throw new InvalidDataException("설치 파일 또는 서명자를 확인하지 못했습니다.");
+        string version = LocalCodex.Invoke(found, Root, "--version", null, 10000, cancel:ct);
+        Version actual;
+        if (!Version.TryParse(Regex.Match(version, @"\d+\.\d+\.\d+").Value, out actual) || actual < Minimum)
+            throw new InvalidDataException("지원 버전은 " + Minimum + " 이상입니다.");
+        Cli.Remember(Id, found);
+        File.Delete(Block(Id));
+    }
+
+    void Execute(bool update, CancellationToken ct) {
         ct.ThrowIfCancellationRequested();
         Directory.CreateDirectory(Root);
         string exe = Cli.Find(Id);
@@ -2787,14 +2882,7 @@ internal sealed class InstallSpec {
             ct.ThrowIfCancellationRequested();
             if (process.ExitCode != 0) throw new InvalidOperationException();
         }
-        string found = update && Id != "codex" ? exe : Cli.Discover(Id);
-        if (!Trusted(found)) throw new InvalidDataException("설치 파일 또는 서명자를 확인하지 못했습니다.");
-        string version = LocalCodex.Invoke(found, Root, "--version", null, 10000, cancel:ct);
-        Version actual;
-        if (!Version.TryParse(Regex.Match(version, @"\d+\.\d+\.\d+").Value, out actual) || actual < Minimum)
-            throw new InvalidDataException("지원 버전은 " + Minimum + " 이상입니다.");
-        Cli.Remember(Id, found);
-        File.Delete(Block(Id));
+        Accept(update && Id != "codex" ? exe : Cli.Discover(Id), ct);
     }
 }
 

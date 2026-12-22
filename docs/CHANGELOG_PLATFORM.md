@@ -1,5 +1,14 @@
 # RD-AX Platform 변경 이력
 
+## 4.27.0 · Claude Code · 코딩 프로그램 한 번에 설치하고 연결
+
+Engine 4.10.0 유지, [Connect 0.13.0](CHANGELOG_CONNECT.md). DB 변경 없음.
+
+- 내 AI 연결 「한 번에 설치하고 연결」: 이 PC에 없는 공식 프로그램(Codex · Claude Code, 허용된 경우 Antigravity)을 PC 승인 한 번으로 모두 설치하고, 구독 로그인을 차례로 연다. 이전에는 구독마다 설치 승인을 따로 받았고 하나가 실패하면 나머지도 멈췄다.
+- 구독 카드의 단추를 하나로 줄였다. 프로그램이 없으면 「Codex 설치하고 연결」, 있으면 「GPT 연결」이다. PowerShell 명령은 「버튼이 안 될 때 직접 설치하기」 안으로 옮겼다. 직접 설치한 뒤에는 「설치 다시 확인」을 누른다.
+- 직접 설치용 Codex 명령을 Node.js가 필요한 npm 명령에서 공식 PowerShell 설치 명령으로 바꿨다(Connect가 실행하는 것과 같다).
+- `POST /api/me/connect/devices/{id}/install-all` 추가. 설치 대상은 서버가 PC 보고와 관리자 허용으로 정하고, 명령은 보내지 않는다. 기존 `/install`은 그대로다.
+
 ## 4.26.0 · Claude Code · 달력 일정과 회사 로고 잘 보이게
 
 Engine 4.10.0, Connect 0.12.3 유지. 대시보드만 바꿨다. 서버 API · DB 변경 없음.
