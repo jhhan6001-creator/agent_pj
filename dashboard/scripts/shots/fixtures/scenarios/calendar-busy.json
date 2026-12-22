@@ -1,0 +1,728 @@
+{
+ "routes": [
+  {
+   "path": "^/api/calendar/events$",
+   "body": {
+    "events": [
+     {
+      "id": "mm:1",
+      "title": "1단계 · 광원 사양 확정과 안전 기준 검토",
+      "start": "2026-12-02",
+      "allDay": true,
+      "classNames": [
+       "ev-milestone",
+       "ev-st-done"
+      ],
+      "editable": true,
+      "extendedProps": {
+       "kind": "milestone",
+       "ref_id": "mi_1",
+       "project_id": "P-SYN-001",
+       "project_name": "VCSEL 피부 리프팅 모듈 광출력 균일도 개선 및 열 관리 설계",
+       "status": "done",
+       "owner_discipline": "",
+       "notes": "",
+       "attendees": [],
+       "source": "manual",
+       "owner_email": "sumin.lee@example.test",
+       "created_by": "",
+       "created_at": "2026-12-01T00:00:00+00:00",
+       "updated_by": "",
+       "updated_at": "",
+       "notes_by": "",
+       "notes_at": "",
+       "collab": null,
+       "project_owner": ""
+      }
+     },
+     {
+      "id": "mm:2",
+      "title": "기구 · 회로 인터페이스 협의",
+      "start": "2026-12-03",
+      "allDay": true,
+      "classNames": [
+       "ev-meeting",
+       "ev-st-done"
+      ],
+      "editable": false,
+      "extendedProps": {
+       "kind": "meeting",
+       "ref_id": "mi_2",
+       "project_id": "P-SYN-001",
+       "project_name": "VCSEL 피부 리프팅 모듈 광출력 균일도 개선 및 열 관리 설계",
+       "status": "done",
+       "owner_discipline": "",
+       "notes": "",
+       "attendees": [],
+       "source": "manual",
+       "owner_email": "doyun.kim@example.test",
+       "created_by": "",
+       "created_at": "2026-12-01T00:00:00+00:00",
+       "updated_by": "",
+       "updated_at": "",
+       "notes_by": "",
+       "notes_at": "",
+       "collab": null,
+       "project_owner": ""
+      }
+     },
+     {
+      "id": "mm:3",
+      "title": "2단계 · 구동 전류별 광출력 측정표 정리",
+      "start": "2026-12-10",
+      "allDay": true,
+      "classNames": [
+       "ev-milestone",
+       "ev-st-open"
+      ],
+      "editable": true,
+      "extendedProps": {
+       "kind": "milestone",
+       "ref_id": "mi_3",
+       "project_id": "P-SYN-001",
+       "project_name": "VCSEL 피부 리프팅 모듈 광출력 균일도 개선 및 열 관리 설계",
+       "status": "open",
+       "owner_discipline": "",
+       "notes": "",
+       "attendees": [],
+       "source": "manual",
+       "owner_email": "sumin.lee@example.test",
+       "created_by": "",
+       "created_at": "2026-12-01T00:00:00+00:00",
+       "updated_by": "",
+       "updated_at": "",
+       "notes_by": "",
+       "notes_at": "",
+       "collab": null,
+       "project_owner": ""
+      }
+     },
+     {
+      "id": "mm:4",
+      "title": "정전류 IC 후보 3종 비교 시험 결과 보고",
+      "start": "2026-12-10",
+      "allDay": true,
+      "classNames": [
+       "ev-milestone",
+       "ev-st-open"
+      ],
+      "editable": true,
+      "extendedProps": {
+       "kind": "milestone",
+       "ref_id": "mi_4",
+       "project_id": "P-SYN-002",
+       "project_name": "홈케어용 LED 마스크 정전류 구동 회로 국산화",
+       "status": "open",
+       "owner_discipline": "",
+       "notes": "",
+       "attendees": [],
+       "source": "manual",
+       "owner_email": "doyun.kim@example.test",
+       "created_by": "",
+       "created_at": "2026-12-01T00:00:00+00:00",
+       "updated_by": "",
+       "updated_at": "",
+       "notes_by": "",
+       "notes_at": "",
+       "collab": null,
+       "project_owner": ""
+      }
+     },
+     {
+      "id": "mm:5",
+      "title": "외주 PCB 업체 일정 조율 회의",
+      "start": "2026-12-11",
+      "allDay": true,
+      "classNames": [
+       "ev-meeting",
+       "ev-st-open"
+      ],
+      "editable": false,
+      "extendedProps": {
+       "kind": "meeting",
+       "ref_id": "mi_5",
+       "project_id": "P-SYN-002",
+       "project_name": "홈케어용 LED 마스크 정전류 구동 회로 국산화",
+       "status": "open",
+       "owner_discipline": "",
+       "notes": "",
+       "attendees": [],
+       "source": "manual",
+       "owner_email": "seojun.park@example.test",
+       "created_by": "",
+       "created_at": "2026-12-01T00:00:00+00:00",
+       "updated_by": "",
+       "updated_at": "",
+       "notes_by": "",
+       "notes_at": "",
+       "collab": null,
+       "project_owner": ""
+      }
+     },
+     {
+      "id": "mm:6",
+      "title": "접촉 감지 임계값 실측 데이터 확보",
+      "start": "2026-12-16",
+      "allDay": true,
+      "classNames": [
+       "ev-milestone",
+       "ev-st-open"
+      ],
+      "editable": true,
+      "extendedProps": {
+       "kind": "milestone",
+       "ref_id": "mi_6",
+       "project_id": "P-SYN-003",
+       "project_name": "초음파 · 고주파 복합 핸드피스 접촉 감지 알고리즘 선행 검토",
+       "status": "open",
+       "owner_discipline": "",
+       "notes": "",
+       "attendees": [],
+       "source": "manual",
+       "owner_email": "seojun.park@example.test",
+       "created_by": "",
+       "created_at": "2026-12-01T00:00:00+00:00",
+       "updated_by": "",
+       "updated_at": "",
+       "notes_by": "",
+       "notes_at": "",
+       "collab": null,
+       "project_owner": ""
+      }
+     },
+     {
+      "id": "mm:7",
+      "title": "3단계 · 방열 구조 열해석 결과와 시제품 비교",
+      "start": "2026-12-21",
+      "allDay": true,
+      "classNames": [
+       "ev-milestone",
+       "ev-st-open"
+      ],
+      "editable": true,
+      "extendedProps": {
+       "kind": "milestone",
+       "ref_id": "mi_7",
+       "project_id": "P-SYN-001",
+       "project_name": "VCSEL 피부 리프팅 모듈 광출력 균일도 개선 및 열 관리 설계",
+       "status": "open",
+       "owner_discipline": "",
+       "notes": "",
+       "attendees": [],
+       "source": "manual",
+       "owner_email": "sumin.lee@example.test",
+       "created_by": "",
+       "created_at": "2026-12-01T00:00:00+00:00",
+       "updated_by": "",
+       "updated_at": "",
+       "notes_by": "",
+       "notes_at": "",
+       "collab": null,
+       "project_owner": ""
+      }
+     },
+     {
+      "id": "mm:8",
+      "title": "주간 선행연구 정례 회의",
+      "start": "2026-12-21",
+      "allDay": true,
+      "classNames": [
+       "ev-meeting",
+       "ev-st-open"
+      ],
+      "editable": false,
+      "extendedProps": {
+       "kind": "meeting",
+       "ref_id": "mi_8",
+       "project_id": "",
+       "project_name": "",
+       "status": "open",
+       "owner_discipline": "",
+       "notes": "",
+       "attendees": [],
+       "source": "manual",
+       "owner_email": "",
+       "created_by": "",
+       "created_at": "2026-12-01T00:00:00+00:00",
+       "updated_by": "",
+       "updated_at": "",
+       "notes_by": "",
+       "notes_at": "",
+       "collab": null,
+       "project_owner": ""
+      }
+     },
+     {
+      "id": "mm:9",
+      "title": "4단계 · 시제품 1차 조립과 광출력 균일도 실측",
+      "start": "2026-12-23",
+      "allDay": true,
+      "classNames": [
+       "ev-milestone",
+       "ev-st-open"
+      ],
+      "editable": true,
+      "extendedProps": {
+       "kind": "milestone",
+       "ref_id": "mi_9",
+       "project_id": "P-SYN-001",
+       "project_name": "VCSEL 피부 리프팅 모듈 광출력 균일도 개선 및 열 관리 설계",
+       "status": "open",
+       "owner_discipline": "",
+       "notes": "",
+       "attendees": [],
+       "source": "manual",
+       "owner_email": "seojun.park@example.test",
+       "created_by": "",
+       "created_at": "2026-12-01T00:00:00+00:00",
+       "updated_by": "",
+       "updated_at": "",
+       "notes_by": "",
+       "notes_at": "",
+       "collab": null,
+       "project_owner": ""
+      }
+     },
+     {
+      "id": "mm:10",
+      "title": "LED 드라이버 보드 2차 발주",
+      "start": "2026-12-23",
+      "allDay": true,
+      "classNames": [
+       "ev-milestone",
+       "ev-st-open"
+      ],
+      "editable": true,
+      "extendedProps": {
+       "kind": "milestone",
+       "ref_id": "mi_10",
+       "project_id": "P-SYN-002",
+       "project_name": "홈케어용 LED 마스크 정전류 구동 회로 국산화",
+       "status": "open",
+       "owner_discipline": "",
+       "notes": "",
+       "attendees": [],
+       "source": "manual",
+       "owner_email": "doyun.kim@example.test",
+       "created_by": "",
+       "created_at": "2026-12-01T00:00:00+00:00",
+       "updated_by": "",
+       "updated_at": "",
+       "notes_by": "",
+       "notes_at": "",
+       "collab": null,
+       "project_owner": ""
+      }
+     },
+     {
+      "id": "mm:11",
+      "title": "펠티어 소자 공급사 기술 미팅",
+      "start": "2026-12-23",
+      "allDay": true,
+      "classNames": [
+       "ev-meeting",
+       "ev-st-open"
+      ],
+      "editable": false,
+      "extendedProps": {
+       "kind": "meeting",
+       "ref_id": "mi_11",
+       "project_id": "P-SYN-005",
+       "project_name": "펠티어 냉각 헤드 소형화",
+       "status": "open",
+       "owner_discipline": "",
+       "notes": "",
+       "attendees": [],
+       "source": "manual",
+       "owner_email": "sumin.lee@example.test",
+       "created_by": "",
+       "created_at": "2026-12-01T00:00:00+00:00",
+       "updated_by": "",
+       "updated_at": "",
+       "notes_by": "",
+       "notes_at": "",
+       "collab": null,
+       "project_owner": ""
+      }
+     },
+     {
+      "id": "mm:12",
+      "title": "접촉 감지 알고리즘 중간 보고서 초안",
+      "start": "2026-12-23",
+      "allDay": true,
+      "classNames": [
+       "ev-milestone",
+       "ev-st-open"
+      ],
+      "editable": true,
+      "extendedProps": {
+       "kind": "milestone",
+       "ref_id": "mi_12",
+       "project_id": "P-SYN-003",
+       "project_name": "초음파 · 고주파 복합 핸드피스 접촉 감지 알고리즘 선행 검토",
+       "status": "open",
+       "owner_discipline": "",
+       "notes": "",
+       "attendees": [],
+       "source": "manual",
+       "owner_email": "seojun.park@example.test",
+       "created_by": "",
+       "created_at": "2026-12-01T00:00:00+00:00",
+       "updated_by": "",
+       "updated_at": "",
+       "notes_by": "",
+       "notes_at": "",
+       "collab": null,
+       "project_owner": ""
+      }
+     },
+     {
+      "id": "mm:13",
+      "title": "핸드피스 목업 외형 검토",
+      "start": "2026-12-23",
+      "allDay": true,
+      "classNames": [
+       "ev-milestone",
+       "ev-st-open"
+      ],
+      "editable": true,
+      "extendedProps": {
+       "kind": "milestone",
+       "ref_id": "mi_13",
+       "project_id": "P-SYN-003",
+       "project_name": "초음파 · 고주파 복합 핸드피스 접촉 감지 알고리즘 선행 검토",
+       "status": "open",
+       "owner_discipline": "",
+       "notes": "",
+       "attendees": [],
+       "source": "manual",
+       "owner_email": "doyun.kim@example.test",
+       "created_by": "",
+       "created_at": "2026-12-01T00:00:00+00:00",
+       "updated_by": "",
+       "updated_at": "",
+       "notes_by": "",
+       "notes_at": "",
+       "collab": null,
+       "project_owner": ""
+      }
+     },
+     {
+      "id": "mm:14",
+      "title": "연말 과제 점검 회의",
+      "start": "2026-12-29",
+      "allDay": true,
+      "classNames": [
+       "ev-meeting",
+       "ev-st-open"
+      ],
+      "editable": false,
+      "extendedProps": {
+       "kind": "meeting",
+       "ref_id": "mi_14",
+       "project_id": "",
+       "project_name": "",
+       "status": "open",
+       "owner_discipline": "",
+       "notes": "",
+       "attendees": [],
+       "source": "manual",
+       "owner_email": "",
+       "created_by": "",
+       "created_at": "2026-12-01T00:00:00+00:00",
+       "updated_by": "",
+       "updated_at": "",
+       "notes_by": "",
+       "notes_at": "",
+       "collab": null,
+       "project_owner": ""
+      }
+     },
+     {
+      "id": "mm:15",
+      "title": "냉각 헤드 소음 측정",
+      "start": "2026-12-29",
+      "allDay": true,
+      "classNames": [
+       "ev-milestone",
+       "ev-st-open"
+      ],
+      "editable": true,
+      "extendedProps": {
+       "kind": "milestone",
+       "ref_id": "mi_15",
+       "project_id": "P-SYN-005",
+       "project_name": "펠티어 냉각 헤드 소형화",
+       "status": "open",
+       "owner_discipline": "",
+       "notes": "",
+       "attendees": [],
+       "source": "manual",
+       "owner_email": "sumin.lee@example.test",
+       "created_by": "",
+       "created_at": "2026-12-01T00:00:00+00:00",
+       "updated_by": "",
+       "updated_at": "",
+       "notes_by": "",
+       "notes_at": "",
+       "collab": null,
+       "project_owner": ""
+      }
+     },
+     {
+      "id": "urg:1",
+      "title": "[#긴급업무] 전시회 시연용 샘플 3대 준비 (1/4)",
+      "start": "2026-12-24",
+      "allDay": true,
+      "editable": false,
+      "classNames": [
+       "ev-milestone",
+       "ev-urgent"
+      ],
+      "extendedProps": {
+       "kind": "milestone",
+       "ref_id": "u1",
+       "project_id": "",
+       "project_name": "#긴급업무",
+       "status": "open",
+       "source": "manual",
+       "notes": ""
+      }
+     },
+     {
+      "id": "bn:b1",
+      "title": "정전류 IC 샘플 입고 지연으로 비교 시험 대기 D+7",
+      "start": "2026-12-14",
+      "end": "2026-12-24",
+      "allDay": true,
+      "editable": false,
+      "classNames": [
+       "ev-bottleneck",
+       "ev-bn-open",
+       "ev-alert-red"
+      ],
+      "extendedProps": {
+       "kind": "bottleneck",
+       "ref_id": "b1",
+       "project_id": "P-SYN-002",
+       "project_name": "홈케어용 LED 마스크 정전류 구동 회로 국산화",
+       "status": "open",
+       "status_label": "진행 중",
+       "category": "parts",
+       "category_label": "부품·시편 수급",
+       "counterparty": "",
+       "impact_summary": "",
+       "d_label": "D+7",
+       "expected_resolve_date": "",
+       "overdue": false,
+       "alert": "red",
+       "owner_email": "doyun.kim@example.test",
+       "reported_by": "",
+       "created_at": ""
+      }
+     },
+     {
+      "id": "bn:b2",
+      "title": "방열판 가공 업체 회신 대기 D+4",
+      "start": "2026-12-17",
+      "end": "2026-12-19",
+      "allDay": true,
+      "editable": false,
+      "classNames": [
+       "ev-bottleneck",
+       "ev-bn-open",
+       "ev-alert-amber"
+      ],
+      "extendedProps": {
+       "kind": "bottleneck",
+       "ref_id": "b2",
+       "project_id": "P-SYN-001",
+       "project_name": "VCSEL 피부 리프팅 모듈 광출력 균일도 개선 및 열 관리 설계",
+       "status": "open",
+       "status_label": "진행 중",
+       "category": "parts",
+       "category_label": "부품·시편 수급",
+       "counterparty": "",
+       "impact_summary": "",
+       "d_label": "D+4",
+       "expected_resolve_date": "",
+       "overdue": false,
+       "alert": "amber",
+       "owner_email": "sumin.lee@example.test",
+       "reported_by": "",
+       "created_at": ""
+      }
+     }
+    ],
+    "summary": {
+     "open": 2,
+     "escalated": 0,
+     "overdue": 0,
+     "alert": 1,
+     "by_category": [],
+     "max_days": 7
+    },
+    "can_edit": true,
+    "can_report": true,
+    "people": {
+     "doyun.kim@example.test": "김도윤",
+     "seojun.park@example.test": "박서준",
+     "sumin.lee@example.test": "이수민"
+    }
+   }
+  },
+  {
+   "path": "^/api/calendar/annual$",
+   "body": {
+    "year": 2026,
+    "today": "2026-12-21",
+    "rows": [
+     {
+      "project_id": "P-SYN-001",
+      "project_name": "VCSEL 피부 리프팅 모듈 광출력 균일도 개선 및 열 관리 설계",
+      "project_code": "",
+      "track_type": "integrated_poc",
+      "track_name": "통합 프로토타입형",
+      "start": "2026-09-01",
+      "end": "2027-01-20",
+      "estimated": false,
+      "status": "active",
+      "milestones": [
+       {
+        "id": "mm:1",
+        "title": "1단계 · 광원 사양 확정과 안전 기준 검토",
+        "date": "2026-12-02",
+        "done": true
+       },
+       {
+        "id": "mm:3",
+        "title": "2단계 · 구동 전류별 광출력 측정표 정리",
+        "date": "2026-12-10",
+        "done": false
+       },
+       {
+        "id": "mm:7",
+        "title": "3단계 · 방열 구조 열해석 결과와 시제품 비교",
+        "date": "2026-12-21",
+        "done": false
+       },
+       {
+        "id": "mm:9",
+        "title": "4단계 · 시제품 1차 조립과 광출력 균일도 실측",
+        "date": "2026-12-23",
+        "done": false
+       }
+      ],
+      "bottlenecks": [],
+      "owner_email": "sumin.lee@example.test",
+      "created_by": "",
+      "owner_set_by": "",
+      "owner_set_at": ""
+     },
+     {
+      "project_id": "P-SYN-002",
+      "project_name": "홈케어용 LED 마스크 정전류 구동 회로 국산화",
+      "project_code": "",
+      "track_type": "integrated_poc",
+      "track_name": "통합 프로토타입형",
+      "start": "2026-10-12",
+      "end": "2026-12-31",
+      "estimated": false,
+      "status": "delayed",
+      "milestones": [
+       {
+        "id": "mm:4",
+        "title": "정전류 IC 후보 3종 비교 시험 결과 보고",
+        "date": "2026-12-10",
+        "done": false
+       },
+       {
+        "id": "mm:10",
+        "title": "LED 드라이버 보드 2차 발주",
+        "date": "2026-12-23",
+        "done": false
+       }
+      ],
+      "bottlenecks": [],
+      "owner_email": "sumin.lee@example.test",
+      "created_by": "",
+      "owner_set_by": "",
+      "owner_set_at": ""
+     },
+     {
+      "project_id": "P-SYN-003",
+      "project_name": "초음파 · 고주파 복합 핸드피스 접촉 감지 알고리즘 선행 검토",
+      "project_code": "",
+      "track_type": "integrated_poc",
+      "track_name": "통합 프로토타입형",
+      "start": "2026-11-02",
+      "end": "2027-02-28",
+      "estimated": false,
+      "status": "active",
+      "milestones": [
+       {
+        "id": "mm:6",
+        "title": "접촉 감지 임계값 실측 데이터 확보",
+        "date": "2026-12-16",
+        "done": false
+       },
+       {
+        "id": "mm:12",
+        "title": "접촉 감지 알고리즘 중간 보고서 초안",
+        "date": "2026-12-23",
+        "done": false
+       },
+       {
+        "id": "mm:13",
+        "title": "핸드피스 목업 외형 검토",
+        "date": "2026-12-23",
+        "done": false
+       }
+      ],
+      "bottlenecks": [],
+      "owner_email": "sumin.lee@example.test",
+      "created_by": "",
+      "owner_set_by": "",
+      "owner_set_at": ""
+     },
+     {
+      "project_id": "P-SYN-005",
+      "project_name": "펠티어 냉각 헤드 소형화",
+      "project_code": "",
+      "track_type": "integrated_poc",
+      "track_name": "통합 프로토타입형",
+      "start": "2026-06-01",
+      "end": "2026-12-29",
+      "estimated": false,
+      "status": "active",
+      "milestones": [
+       {
+        "id": "mm:15",
+        "title": "냉각 헤드 소음 측정",
+        "date": "2026-12-29",
+        "done": false
+       }
+      ],
+      "bottlenecks": [],
+      "owner_email": "sumin.lee@example.test",
+      "created_by": "",
+      "owner_set_by": "",
+      "owner_set_at": ""
+     }
+    ],
+    "summary": {
+     "total": 4,
+     "active": 3,
+     "done": 0,
+     "delayed": 1
+    },
+    "people": {
+     "doyun.kim@example.test": "김도윤",
+     "seojun.park@example.test": "박서준",
+     "sumin.lee@example.test": "이수민"
+    },
+    "can_edit": true
+   }
+  }
+ ]
+}

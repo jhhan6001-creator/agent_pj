@@ -188,7 +188,13 @@ p, li, dd { text-wrap: pretty; }
 .fc .fc-daygrid-day.fc-day-sat, .fc .fc-daygrid-day.fc-day-sun { background: rgb(var(--c-surface-subtle) / 0.55); }
 .fc .fc-event { border-radius: 6px; font-size: 0.9333rem; line-height: 1.35; padding: 1px 4px; cursor: pointer; }
 .fc .fc-daygrid-event-dot { display: none; }
-.fc .fc-event-title { font-weight: 500; }
+.fc .fc-event-title { font-weight: 600; }
+/* 4.26.0: 일정 제목은 자르지 않고 줄을 바꿔 다 보인다. 아래 줄은 담당 · 과제명 */
+.fc .fc-daygrid-event { white-space: normal; padding: 3px 6px; margin-bottom: 2px; }
+.cal-ev { display: block; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+button.cal-ev { width: 100%; text-align: left; }
+.fc .cal-ev .fc-event-title { display: block; padding: 0; overflow: visible; white-space: normal; }
+.cal-ev-meta { display: block; font-size: 0.8667rem; font-weight: 400; color: rgb(var(--c-fg-secondary)); }
 .fc .fc-list { border-color: rgb(var(--c-line)); border-radius: 12px; overflow: hidden; }
 .fc .fc-list-event td { border-color: rgb(var(--c-line)); font-size: 1rem; }
 .fc .fc-list-empty { background: rgb(var(--c-surface)); color: rgb(var(--c-fg-muted)); }
@@ -199,11 +205,13 @@ p, li, dd { text-wrap: pretty; }
 /* 마일스톤: surface + 1px line-strong + 앞 아이콘(왼쪽 3px 띠 없음) */
 .fc .ev-milestone { background: rgb(var(--c-surface)); border: 1px solid rgb(var(--c-line-strong)); color: rgb(var(--c-fg)); }
 .fc .ev-milestone .fc-event-title::before { content: "\25C6"; margin-right: 4px; color: rgb(var(--c-accent-icon)); font-size: 0.8em; }
-.fc .ev-milestone.ev-st-done { color: rgb(var(--c-fg-muted)); text-decoration: line-through; }
-.fc .ev-milestone.ev-st-done .fc-event-title::before { content: "\2713"; color: rgb(var(--c-ok-icon)); }
+.fc .ev-milestone.ev-st-done { color: rgb(var(--c-fg-muted)); }
+.fc .fc-list-event.ev-st-done .fc-event-title { text-decoration: line-through; } /* 칸에서는 앞의 ✓ 와 옅은 글자로만(여러 줄 취소선은 읽기 어렵다) */
+.fc .ev-st-done.ev-st-done .fc-event-title::before { content: "\2713"; color: rgb(var(--c-ok-icon)); }
 /* 회의 · 리뷰: accent-softer 바탕 + accent-strong 글자 */
 .fc .ev-meeting { background: rgb(var(--c-accent-softer)); border: 1px solid transparent; color: rgb(var(--c-accent-strong)); }
-.fc .ev-meeting.ev-st-done { color: rgb(var(--c-fg-muted)); text-decoration: line-through; }
+.fc .ev-meeting.ev-st-done { color: rgb(var(--c-fg-muted)); }
+.fc .ev-meeting .fc-event-title::before { content: "\25CF"; margin-right: 4px; color: rgb(var(--c-accent-icon)); font-size: 0.7em; vertical-align: 0.1em; }
 /* taste roster 「conflicts by texture and text」: 병목은 색이 아니라 무늬와 글자로 */
 .fc .ev-bottleneck { background-color: rgb(var(--c-warn-tint));
   background-image: repeating-linear-gradient(45deg, rgb(var(--c-warn) / 0.18) 0 4px, transparent 4px 9px); /* design-lint-disable-line L07: 병목 빗금(색 · 빗금 · 아이콘 세 가지 구분, 10.4) */
@@ -224,6 +232,14 @@ p, li, dd { text-wrap: pretty; }
 .fc .fc-list-event.ev-bottleneck .fc-list-event-dot { border-color: rgb(var(--c-warn-icon)); }
 .fc .fc-list-event.ev-alert-red .fc-list-event-dot { border-color: rgb(var(--c-danger-icon)); }
 .fc-event-mirror { opacity: 0.7; }
+.fc .fc-list-event .fc-event-title::before { content: none !important; } /* 목록은 앞의 점이 종류를 보인다 */
+.fc .fc-more-popover { width: 320px; }
+/* 4.26.0 휴대폰 월간: 48px 칸에서는 글자가 읽히지 않으므로 색 막대만 두고, 누른 날의 일정을 아래 목록으로 */
+.cal-daypick .fc-daygrid-event { height: 7px; min-height: 0; padding: 0; border-radius: 3px; }
+.cal-daypick .fc-daygrid-event, .cal-daypick .fc-daygrid-more-link { pointer-events: none; }
+.cal-daypick .fc .fc-daygrid-day.cal-picked { box-shadow: inset 0 0 0 2px rgb(var(--c-accent-icon)); }
+.cal-key { margin-top: 0.4em; width: 10px; height: 10px; flex: none; border-radius: 3px; }
+.cal-key.ev-meeting { border-radius: 999px; }
 /* 1.16.0: 다른 달 날짜는 투명도 0.3(대비 1.85:1) 대신 보조 글자색 + 옅은 바탕으로 구분 (대비 5.9:1) */
 .fc .fc-day-other .fc-daygrid-day-top { opacity: 1; }
 .fc .fc-day-other .fc-daygrid-day-number { color: rgb(var(--c-fg-disabled)); }

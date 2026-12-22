@@ -175,18 +175,18 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
   return (
     <div className="min-h-app flex h-full bg-canvas text-fg">
       <aside className="app-sidebar h-app sticky top-0 flex w-[16.5rem] max-lg:w-[14rem] shrink-0 flex-col border-r border-line bg-sidebar">
-        {/* 4.21.0 브랜드 명판: 브러시드 알루미늄 + 6날 조리개 + 하단 음각 그루브 */}
-        <div className="relative flex flex-col justify-center gap-2 px-3 pb-3 pt-4">
+        {/* 4.26.0: 회사 로고를 맨 위에 크게(이전 14px 높이 · 명판 아래). 4.21.0 브랜드 명판: 브러시드 알루미늄 + 6날 조리개 + 하단 음각 그루브 */}
+        <div className="relative flex flex-col justify-center gap-2 px-3 pb-3 pt-3">
+          <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM" className="h-auto w-[200px] max-w-full" draggable={false} />
           <BrandNameplate onClick={() => go({ page: "home" })} />
           <div className="brand-groove" aria-hidden />
-          <div className="flex items-center justify-between gap-2 px-1">
-            <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM" className="h-[14px] w-auto opacity-90" draggable={false} />
+          <div className="flex items-start justify-between gap-2 px-1">
+            {health?.version && <div className="flex min-w-0 flex-col items-start gap-1" title={health.build || undefined}>
+              <span className="code-etch rounded-md px-1.5 font-mono text-meta text-fg-muted">Platform v{health.platform_version || health.version}</span>
+              {health.engine_version && <span className="code-etch rounded-md px-1.5 font-mono text-meta text-fg-muted">Engine v{health.engine_version}</span>}
+            </div>}
             <SeoulClock />
           </div>
-          {health?.version && <div className="flex flex-wrap gap-1 px-1" title={health.build || undefined}>
-            <span className="code-etch rounded-md px-1.5 font-mono text-meta text-fg-muted">Platform v{health.platform_version || health.version}</span>
-            {health.engine_version && <span className="code-etch rounded-md px-1.5 font-mono text-meta text-fg-muted">Engine v{health.engine_version}</span>}
-          </div>}
         </div>
         {/* 4.19.0 5장: 업무 → 참여 과제 → 개인 설정. 과제만 길어지면 가운데만 스크롤하고, 높이가 모자라면(낮은 창 · 확대) 셋이 한 스크롤 영역이 된다 */}
         <nav aria-label="주 메뉴" className="side-groups">
@@ -255,7 +255,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
             팀원 권한 화면을 미리 보는 중입니다. 숨겨진 메뉴와 버튼은 실제 팀원 화면과 같습니다.
           </div>
         )}
-        {bleed ? children : <div className="mx-auto max-w-[1440px] px-7 py-6">{children}</div>}
+        {bleed ? children : <div className={`mx-auto px-7 py-6 ${route.page === "calendar" ? "max-w-[1880px]" : "max-w-[1440px]"}`}>{children}</div>}
       </main>
     </div>
   );
