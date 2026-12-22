@@ -261,6 +261,22 @@ export interface RefinementLog {
   }[];
 }
 
+/** 4.20.0 판본 비교(읽기 전용). 위치(pos)는 도면을 만든 자료에서 읽힌 것만 온다 */
+export interface RevisionPos { image: string; x: number; y: number; w: number; h: number }
+export interface RevisionEvidence { doc_id: string; page: number; sha: string; bbox: number[] | null; original: string; located: boolean }
+export interface RevisionChange {
+  key: string; no: number; kind: "part" | "claim" | "metric"; title: string; change: "added" | "removed" | "changed"; headline: string;
+  rows: { label: string; before: string; after: string; changed: boolean }[];
+  before_pos?: RevisionPos | null; after_pos?: RevisionPos | null;
+  before_evidence?: RevisionEvidence | null; after_evidence?: RevisionEvidence | null;
+}
+export interface RevisionMeta { artifact_id: string; version: number; status: string; author: string; created_at: string; headline: string }
+export interface RevisionDiff {
+  current: RevisionMeta; base: RevisionMeta | null; bases: RevisionMeta[]; changes: RevisionChange[]; read_keys: string[];
+  comparable?: { parts: boolean; claims: boolean; metrics: boolean }; hidden_claims?: number;
+  drawing?: { before: string[]; after: string[] } | null;
+}
+
 export interface Artifact {
   same_family_review?: boolean;
   refinement_enabled?: boolean;
@@ -1168,6 +1184,10 @@ export const api = {
   rerun: (projectId: string, runId: string, taskId: string) =>
     req("POST", `/api/projects/${enc(projectId)}/runs/${enc(runId)}/tasks/${enc(taskId)}/rerun`),
   specDiff: (projectId: string) => req<SpecDiff>("GET", `/api/projects/${enc(projectId)}/spec-diff`),
+  revisionDiff: (projectId: string, artifactId: string, base = "") =>
+    req<RevisionDiff>("GET", `/api/projects/${enc(projectId)}/artifacts/${enc(artifactId)}/changes?base=${enc(base)}`),
+  markRevisionRead: (projectId: string, artifactId: string, base: string, key: string, read: boolean) =>
+    req<{ read_keys: string[] }>("PUT", `/api/projects/${enc(projectId)}/artifacts/${enc(artifactId)}/changes/${enc(key)}/read`, { base, read }),
   artifacts: (projectId: string) => req<ArtifactBundle>("GET", `/api/projects/${enc(projectId)}/artifacts`),
   approve: (projectId: string) =>
     req<{ status: string; slack_notified: boolean; slack_delivery?: SlackDelivery }>("POST", `/api/projects/${enc(projectId)}/gate/approve`),

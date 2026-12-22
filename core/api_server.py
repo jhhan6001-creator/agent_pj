@@ -1869,7 +1869,12 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     vault = ReferenceVault(settings.db_path, settings.workspace_dir)
     app.state.reference_vault = vault
     from .claim_routes import install_claim_routes
-    install_claim_routes(app, engine, vault, ensure_visible, ctx_of)
+    claims_of = install_claim_routes(app, engine, vault, ensure_visible, ctx_of)
+    from .revision_review import install as install_revision_review
+    install_revision_review(
+        app, engine, detail=artifact_detail, claims=claims_of, who=lambda r: request_user(r.state) or "local",
+        hidden=lambda r, pid: set() if ctx_of(r).can("view_lead_only_artifacts") else lead_only_ids(pid),
+        folder=lambda pid, aid: settings.workspace_dir.resolve() / safe_name(pid) / "artifacts" / "ecad" / aid)
 
     def vault_admin(request: Request) -> UserContext:
         ctx = ctx_of(request)

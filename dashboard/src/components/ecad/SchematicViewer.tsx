@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
 import { api, type Artifact, type ArtifactBundle } from "../../api/client";
 import { PcFiles } from "../PcFiles";
+import { RevisionReviewButton } from "../RevisionReview";
 import { BomTable, type BomRow } from "./BomTable";
 import { SimResultPanel, CheckStatus, type Simulation } from "./SimResultPanel";
 
@@ -42,6 +43,7 @@ export function SchematicViewer({ projectId, tick }: { projectId: string; tick: 
         value={current.artifact_id} onChange={e => setChosen(e.target.value)}>
         {versions.map(a => <option key={a.artifact_id} value={a.artifact_id}>HW v{a.version} · {a.status}</option>)}
       </select>
+      <RevisionReviewButton projectId={projectId} artifact={current} all={versions} />
       {info.files?.includes("board.zip") && <a href={url("board.zip")} className="rounded-lg border border-line px-3 py-2 text-accent">
         {info.files.includes("board.kicad_sch") ? "KiCad 프로젝트 받기" : "회로 자료 받기"} · ZIP
       </a>}
