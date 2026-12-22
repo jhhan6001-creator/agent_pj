@@ -1,4 +1,4 @@
-// v0.91/v0.92 모바일 [더보기] 탭 (1.24.0: 긴급·단기업무 · 리서치·근거 DB 추가) — 내 AI 연결(GPT · Gemini 구독 상태) · 글자 크기 · 지식·기준 관리(팀장) · 팀원 뷰 미리보기(팀장) 1열 리스트
+// v0.91/v0.92 모바일 [더보기] 탭 (1.24.0: 긴급·단기업무 · 리서치·근거 DB 추가) — 내 계정 · 변경 이력 · 내 AI 연결(GPT · Gemini 구독 상태) · 글자 크기 · 지식·기준 관리(팀장) 1열 리스트
 import { ChevronRight, Database, History, Lock, Plug, Type, Zap, Settings } from "lucide-react";
 import { OpticalDial } from "../components/fx";
 import type { Health } from "../api/client";

@@ -9,6 +9,7 @@ import RagCategoryMap from "../components/RagCategoryMap";
 import AdminMonitor from "../components/AdminMonitor";
 import ReferenceVaultPanel from "../components/ReferenceVaultPanel";
 import ToolchainPanel from "../components/ToolchainPanel";
+import { PersonAvatar, PersonTag } from "../components/People";
 import { ProjectThumb } from "../components/ProjectThumb";
 import { SubNav } from "../components/SubNav";
 import { Card, Empty } from "../components/ui";
@@ -169,7 +170,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
             </div>
             <p className="text-xs text-fg-muted">회사 로그인과 팀원 매핑을 먼저 확인하세요. 승인하면 팀원으로 시작합니다. Slack은 아래에서 ID를 등록한 뒤 사용할 수 있습니다.</p>
             {pending.map(u => <div key={u.email} className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
-              <span>{u.email}</span><span className="text-xs text-fg-muted">{new Date(u.created_at).toLocaleString("ko-KR")}</span>
+              <PersonTag email={u.email} name={u.email} size={24} /><span className="text-xs text-fg-muted">{new Date(u.created_at).toLocaleString("ko-KR")}</span>
               <button className="btn-primary ml-auto" onClick={() => decide(u.email, true)}>팀원 승인</button>
               <button className="btn-danger" onClick={() => decide(u.email, false)}>거절</button>
             </div>)}
@@ -241,7 +242,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                       return (
                         <tr key={u.email} className="border-t border-line">
                           <td className="td text-xs">
-                            <div>{u.email}</div>
+                            <div className="flex items-center gap-2"><PersonAvatar name={u.display_name || u.email} size={24} me={u.email === me?.email} />{u.email}</div>
                             {u.auth_origin === "slack_synced" && <span className="tag mt-0.5">Slack 자동 권한</span>}
                           </td>
                           <td className="td"><input className="input py-0.5 text-xs" value={e.slack_user_id} onChange={(ev) => set({ slack_user_id: ev.target.value })} /></td>
@@ -313,7 +314,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
                   return (
                     <div key={p.email} className="rounded-xl border border-line bg-surface-1/60 p-3.5 space-y-2.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <strong className="text-sm text-fg-strong">{p.display_name || p.email}</strong>
+                        <PersonTag email={p.email} name={p.display_name} size={24} className="text-sm font-semibold text-fg-strong" />
                         <span className="rounded bg-overlay/5 px-1.5 py-0.5 text-meta text-fg-secondary">
                           {DISCIPLINE_LABEL[p.discipline] ?? p.discipline} · {p.role}
                         </span>

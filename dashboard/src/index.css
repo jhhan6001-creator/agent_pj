@@ -656,6 +656,9 @@ html[data-copilot-live] :is(.ai-dock, .ai-chip) .ai-glyph *, html[data-copilot-l
 @media (forced-colors: active) { .page-tab-bar { background: Highlight; } }
 @media (max-width: 767px) { .page-tab { min-height: 44px; padding-block: 12px; } }
 
+/* 4.28.0 변경 이력: 얼굴 자리(2.1333rem) 가운데를 지나는 세로선. 마지막 줄에서 끝난다 */
+.change-line > li:not(:last-child)::before { content: ""; position: absolute; left: 1.0333rem; top: 0; bottom: 0; width: 1px; background: rgb(var(--c-line)); }
+
 /* 4.19.0 5장 사이드바: 선택 배경 하나(NavGroup) + 왼쪽 3px 선. 클릭을 가로채지 않는다 */
 .nav-mark { position: absolute; left: 0; top: 0; border-radius: 8px; opacity: 0; pointer-events: none; }
 .nav-mark::before { content: ""; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px; border-radius: 0 3px 3px 0; background: rgb(var(--c-accent-line)); }

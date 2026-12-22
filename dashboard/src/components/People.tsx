@@ -1,7 +1,7 @@
 // Platform 1.9.0: 달력 · 연간 보기의 담당자 · 작성자 표시와 담당자 고르기
 // Platform 4.28.0: 사람을 늘 같은 모양으로 — 동그란 얼굴 자리(이름 두 글자) + 이름. 나는 짙은 바탕, AI 는 둥근 네모
 import { useEffect, useState } from "react";
-import { api, type Person } from "../api/client";
+import { api, type MadeBy, type Person } from "../api/client";
 import { useAccount } from "../hooks/useAccount";
 import { useTeamNow } from "../lib/teamNow";
 import { EngineGlyph } from "./AiSignals";
@@ -79,16 +79,19 @@ export function PersonTag({ email = "", name = "", size = 20, className = "" }: 
   );
 }
 
+/** 산출물을 만든 사람. AI 가 만들었으면 시킨 사람을 「요청 OOO」 로 적는다 */
+export function MadeByTag({ by, className = "" }: { by?: MadeBy | null; className?: string }) {
+  if (!by) return null;
+  return (
+    <span className={`inline-flex min-w-0 max-w-full items-center gap-1 ${className}`}>
+      {by.ai && <span className="shrink-0">요청</span>}<PersonTag email={by.email} name={by.name} />{!by.ai && <span className="shrink-0">올림</span>}
+    </span>
+  );
+}
+
 /** Platform 1.9.0: 이메일 → 이름. 모르면 이메일 앞부분. */
 export const personName = (people: Record<string, string> | undefined, email?: string) =>
   !email ? "" : people?.[email.toLowerCase()] || email.split("@")[0];
-/** "2026-12-14T09:30:00" → "12/14 09:30" (기록 시각) */
-export const stampText = (iso?: string) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return iso;
-  return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-};
 
 /** 담당자 고르기 (활성 팀원). 한 번 불러와 페이지 안에서 다시 쓴다. */
 let peopleCache: Promise<Person[]> | null = null;

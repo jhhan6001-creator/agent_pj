@@ -9,7 +9,8 @@ import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { api, type AnnualPlan, type AnnualRow, type ProjectSegments } from "../api/client";
 import AdaptiveInspector from "./AdaptiveInspector";
 import { TrackIcon } from "./Glyphs";
-import { OwnerSelect, personName, stampText, useTeamPeople } from "./People";
+import { whenText } from "../lib/when";
+import { OwnerSelect, personName, PersonTag, useTeamPeople } from "./People";
 import { ProjectThumb } from "./ProjectThumb";
 import { bottleneckSpan } from "../lib/measure";
 
@@ -265,9 +266,9 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
               <dt className="text-fg-muted">과제 담당</dt>
               <dd>{plan?.can_edit
                 ? <OwnerSelect className="h-9 py-0" value={sel.owner_email || ""} people={team} label="과제 담당자" onChange={(e) => setOwner(sel.project_id, e)} />
-                : <span className="text-fg-strong">{who(sel.owner_email) || <span className="text-fg-muted">지정 안 됨</span>}</span>}</dd>
-              {sel.owner_set_by && <><dt className="text-fg-muted">담당 지정</dt><dd className="text-fg-secondary">{who(sel.owner_set_by)} <span className="mono text-xs text-fg-muted">{stampText(String(sel.owner_set_at || ""))}</span></dd></>}
-              <dt className="text-fg-muted">만든 사람</dt><dd className="text-fg-secondary">{sel.created_by ? who(sel.created_by) : <span className="text-fg-muted">기록 없음 (이전 과제)</span>}</dd>
+                : sel.owner_email ? <PersonTag email={sel.owner_email} name={who(sel.owner_email)} className="text-fg-strong" /> : <span className="text-fg-muted">지정 안 됨</span>}</dd>
+              {sel.owner_set_by && <><dt className="text-fg-muted">담당 지정</dt><dd className="text-fg-secondary"><PersonTag email={sel.owner_set_by} name={who(sel.owner_set_by)} /> <span className="num text-xs text-fg-muted">{whenText(String(sel.owner_set_at || ""))}</span></dd></>}
+              <dt className="text-fg-muted">만든 사람</dt><dd className="text-fg-secondary">{sel.created_by ? <PersonTag email={sel.created_by} name={who(sel.created_by)} /> : <span className="text-fg-muted">기록 없음 (이전 과제)</span>}</dd>
             </dl>
             <div>
               <div className="label">마일스톤 ({sel.milestones.length})</div>
