@@ -4,13 +4,14 @@ from __future__ import annotations
 import json
 import logging
 import re
+import sqlite3
 import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-from .db_utils import connect as db_connect, retry_locked
+from .db_utils import connect as db_connect, db_transaction, retry_locked
 
 log = logging.getLogger("rdax.collab")
 
@@ -41,6 +42,11 @@ COLLAB_STATUS_LABELS = {
     "cancelled": "요청 취소",
     "done": "완료",
 }
+# 4.20.0: 합의(상태)와 일정 반영은 따로 성공한다. 연결된 일정의 담당자 · 기한 · 상태를 다시 읽어 맞을 때만 synced 다.
+SCHEDULE_LABELS = {"": "", "pending": "일정 반영 대기", "synced": "일정 등록"}
+# 협조 상태 → 연결 일정의 상태 (합의된 기한이 있을 때)
+_ITEM_STATUS = {"pending": "in_progress", "discussing": "in_progress", "accepted": "in_progress",
+                "declined": "dismissed", "cancelled": "dismissed", "done": "done"}
 COLLAB_ACTIONS = ("accept", "propose", "decline", "agree", "counter", "cancel", "done", "comment")
 
 
@@ -60,6 +66,22 @@ def _safe_filename(name: str) -> str:
     base = Path(name or "file").name
     cleaned = re.sub(r"[^0-9A-Za-z가-힣._ -]+", "_", base).strip()
     return (cleaned[:120] or "upload.bin")
+
+
+def _short_date(value: str) -> str:
+    try:
+        d = datetime.strptime(value, "%Y-%m-%d")
+        return f"{d.month}월 {d.day}일"
+    except ValueError:
+        return ""
+
+
+class CollabConflict(Exception):
+    """화면에서 본 뒤 다른 사람이 먼저 상태를 바꿨다. current 는 지금 값."""
+
+    def __init__(self, current: dict[str, Any]) -> None:
+        super().__init__(f"다른 사람이 먼저 답해 「{current['status_label']}」 상태가 되었습니다. 바뀐 내용을 확인하고 다시 골라 주세요.")
+        self.current = current
 
 
 class CollabAndInputsStore:
@@ -100,6 +122,22 @@ class CollabAndInputsStore:
                 CREATE INDEX IF NOT EXISTS idx_collab_proj ON collab_requests(project_id, updated_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_collab_assignee ON collab_requests(assignee_email, status);
 
+                CREATE TABLE IF NOT EXISTS collab_responses (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    collab_id TEXT NOT NULL,
+                    id TEXT NOT NULL,
+                    client_id TEXT NOT NULL DEFAULT '',
+                    actor_email TEXT NOT NULL DEFAULT '',
+                    actor_name TEXT NOT NULL DEFAULT '',
+                    action TEXT NOT NULL,
+                    note TEXT NOT NULL DEFAULT '',
+                    proposed_due_date TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    UNIQUE(collab_id, id)
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_collab_resp_client
+                    ON collab_responses(collab_id, actor_email, client_id) WHERE client_id <> '';
+
                 CREATE TABLE IF NOT EXISTS project_materials (
                     project_id TEXT NOT NULL, source_id TEXT NOT NULL,
                     recorded_at TEXT NOT NULL, metadata_json TEXT NOT NULL,
@@ -123,6 +161,56 @@ class CollabAndInputsStore:
             cols = {r[1] for r in self._conn.execute("PRAGMA table_info(project_inputs)")}
             if "ai_status" not in cols:  # 3.5.0: AI 가 읽을 수 있는지 (indexing · indexed · text · stored · failed)
                 self._conn.execute("ALTER TABLE project_inputs ADD COLUMN ai_status TEXT NOT NULL DEFAULT ''")
+            self._migrate_collab()
+
+    def _migrate_collab(self) -> None:
+        """4.20.0: 의견을 요청 행의 JSON 묶음에서 한 줄씩으로 옮기고, 합의한 기한과 일정 반영 상태를 따로 둔다.
+        responses_json 은 이전 판본으로 되돌려도 읽히게 같은 거래에서 사본으로 유지한다."""
+        cols = {r[1] for r in self._conn.execute("PRAGMA table_info(collab_requests)")}
+        fresh = "version" not in cols
+        for name, ddl in (("version", "INTEGER NOT NULL DEFAULT 1"), ("confirmed_due", "TEXT NOT NULL DEFAULT ''"),
+                          ("schedule_state", "TEXT NOT NULL DEFAULT ''")):
+            if name not in cols:
+                self._conn.execute(f"ALTER TABLE collab_requests ADD COLUMN {name} {ddl}")
+        rows = self._conn.execute(
+            "SELECT id, status, due_date, linked_milestone_id, responses_json FROM collab_requests c "
+            "WHERE NOT EXISTS (SELECT 1 FROM collab_responses r WHERE r.collab_id = c.id)").fetchall()
+        for row in rows:
+            for i, r in enumerate(self._legacy_responses(row["responses_json"])):
+                self._conn.execute(
+                    "INSERT OR IGNORE INTO collab_responses(collab_id, id, actor_email, actor_name, action, note, "
+                    "proposed_due_date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (row["id"], str(r.get("id") or f"legacy_{i}"), str(r.get("actor_email") or ""),
+                     str(r.get("actor_name") or ""), str(r.get("action") or "comment"), str(r.get("note") or ""),
+                     str(r.get("proposed_due_date") or ""), str(r.get("created_at") or "")))
+        if not fresh:
+            return
+        for row in self._conn.execute("SELECT id, status, due_date, linked_milestone_id FROM collab_requests").fetchall():
+            item = self._linked_item(row["linked_milestone_id"])
+            agreed = row["status"] in ("accepted", "done") or bool(item)
+            self._conn.execute(
+                "UPDATE collab_requests SET confirmed_due=?, schedule_state=? WHERE id=?",
+                ((item["due_date"] if item else row["due_date"]) if agreed else "",
+                 "synced" if item else ("pending" if row["status"] == "accepted" else ""), row["id"]))
+
+    @staticmethod
+    def _legacy_responses(raw: str) -> list[dict[str, Any]]:
+        try:
+            data = json.loads(raw or "[]")
+        except ValueError:
+            return []
+        return [r for r in data if isinstance(r, dict)] if isinstance(data, list) else []
+
+    def _linked_item(self, item_id: str) -> Optional[dict[str, Any]]:
+        """연결된 일정의 지금 값. 달력에서 지웠거나 표가 아직 없으면 None."""
+        if not item_id:
+            return None
+        try:
+            row = self._conn.execute("SELECT id, due_date, owner_email, status FROM milestones_and_meetings WHERE id=?",
+                                     (item_id,)).fetchone()
+        except sqlite3.OperationalError:
+            return None
+        return dict(row) if row else None
 
     def close(self) -> None:
         self._conn.close()
@@ -189,11 +277,22 @@ class CollabAndInputsStore:
     #      ▼                                        │
     #   discussing(요청자 차례) ──counter(다시 제안)──▶ pending
     #   decline ▶ declined · cancel(요청자) ▶ cancelled · comment 는 상태를 바꾸지 않는다
+    def _responses(self, collab_id: str) -> list[dict[str, Any]]:
+        return self._rows("SELECT id, actor_email, actor_name, action, note, proposed_due_date, created_at "
+                          "FROM collab_responses WHERE collab_id=? ORDER BY seq", (collab_id,))
+
+    @staticmethod
+    def _open_proposal(responses: list[dict[str, Any]]) -> str:
+        """지금 조율 중인 회차에서 받는 사람이 마지막으로 제안한 기한. 앞선 회차의 제안은 쓰지 않는다."""
+        for r in reversed(responses):
+            if r["action"] == "propose" and r["proposed_due_date"]:
+                return r["proposed_due_date"]
+            if r["action"] not in ("propose", "comment"):
+                break
+        return ""
+
     def _hydrate_collab(self, row: dict[str, Any]) -> dict[str, Any]:
-        try:
-            responses = json.loads(row.get("responses_json") or "[]")
-        except ValueError:
-            responses = []
+        responses = self._responses(row["id"])
         proj_name = row["project_id"]
         try:
             p = self.engine.bb.get_project(row["project_id"])
@@ -204,13 +303,39 @@ class CollabAndInputsStore:
         # 지금 답할 차례: 요청 대기 = 받는 사람, 조율 중 = 요청한 사람(과제 PM · 팀장도 대신 답할 수 있다)
         waiting_role = {"pending": "assignee", "discussing": "requester"}.get(status, "")
         waiting_on = {"assignee": row.get("assignee_email") or "", "requester": row.get("requester_email") or ""}.get(waiting_role, "")
+        waiting_name = {"assignee": row.get("assignee_name") or "받는 사람",
+                        "requester": row.get("requester_name") or "요청자"}.get(waiting_role, "")
+        confirmed = row.get("confirmed_due") or ""
+        proposed = self._open_proposal(responses) if status == "discussing" else ""
+        if status == "pending" and confirmed and row["due_date"] != confirmed:
+            proposed = row["due_date"]  # 요청자가 다시 제안한 기한
+        schedule = row.get("schedule_state") or ""
+        label = COLLAB_STATUS_LABELS.get(status, status)
+        if status == "accepted" and schedule == "pending":
+            label = "수락됨 · 일정 반영 대기"
+        item = self._linked_item(row.get("linked_milestone_id") or "") if status in ("pending", "discussing", "accepted") else None
+        calendar_due = item["due_date"] if item and schedule == "synced" and item["due_date"] != confirmed else ""
+        parts = []
+        if confirmed and (proposed or waiting_role):
+            parts.append(f"현재 {_short_date(confirmed)} 유지")
+        if proposed:
+            parts.append(f"{_short_date(proposed)} 제안 중")
+        if waiting_name:
+            parts.append(f"{waiting_name}님 답변 대기")
         return {
             **row,
             "project_name": proj_name,
-            "status_label": COLLAB_STATUS_LABELS.get(status, status),
+            "status_label": label,
             "waiting_on": waiting_on,
             "waiting_role": waiting_role,
-            "responses": responses if isinstance(responses, list) else [],
+            "waiting_name": waiting_name,
+            "confirmed_due": confirmed,
+            "proposed_due_date": proposed,
+            "schedule_state": schedule,
+            "schedule_label": SCHEDULE_LABELS.get(schedule, ""),
+            "calendar_due": calendar_due,  # 달력에서 따로 옮겨 합의한 기한과 달라진 경우만
+            "turn_text": " · ".join(parts),
+            "responses": responses,
         }
 
     def list_collabs(
@@ -298,16 +423,34 @@ class CollabAndInputsStore:
         due = _valid_date((due_date or "").strip()[:10])
         rid = f"col_{uuid.uuid4().hex[:10]}"
         now = now_iso()
-        first = [{"id": f"cr_{uuid.uuid4().hex[:8]}", "actor_email": req_em, "actor_name": req_nm, "action": "request",
-                  "note": (description or "").strip()[:800], "proposed_due_date": due, "created_at": now}]
-        self._exec(
-            "INSERT INTO collab_requests(id, project_id, stage_id, requester_email, requester_name, "
-            "assignee_email, assignee_name, title, description, due_date, status, responses_json, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)",
+        self._insert_collab(
             (rid, project_id, stage_id, req_em, req_nm, asg_em, asg_nm, clean_title, (description or "").strip()[:1500],
-             due, json.dumps(first, ensure_ascii=False), now, now),
-        )
+             due, now, now),
+            {"actor_email": req_em, "actor_name": req_nm, "action": "request",
+             "note": (description or "").strip()[:800], "proposed_due_date": due, "created_at": now})
         return self.get_collab(rid)  # type: ignore[return-value]
+
+    @retry_locked
+    def _insert_collab(self, values: tuple[Any, ...], first: dict[str, Any]) -> None:
+        with db_transaction(self._conn, self._lock) as conn:
+            conn.execute(
+                "INSERT INTO collab_requests(id, project_id, stage_id, requester_email, requester_name, assignee_email, "
+                "assignee_name, title, description, due_date, status, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)", values)
+            self._add_response(conn, values[0], first)
+
+    @staticmethod
+    def _add_response(conn: sqlite3.Connection, collab_id: str, r: dict[str, Any]) -> None:
+        """의견 한 줄을 붙인다. 앞선 의견은 다시 쓰지 않는다. JSON 사본은 같은 거래에서 행으로부터 다시 만든다."""
+        conn.execute(
+            "INSERT INTO collab_responses(collab_id, id, client_id, actor_email, actor_name, action, note, "
+            "proposed_due_date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (collab_id, f"cr_{uuid.uuid4().hex[:8]}", r.get("client_id", ""), r["actor_email"], r["actor_name"],
+             r["action"], r["note"], r["proposed_due_date"], r["created_at"]))
+        rows = conn.execute("SELECT id, actor_email, actor_name, action, note, proposed_due_date, created_at "
+                            "FROM collab_responses WHERE collab_id=? ORDER BY seq", (collab_id,)).fetchall()
+        conn.execute("UPDATE collab_requests SET responses_json=? WHERE id=?",
+                     (json.dumps([dict(x) for x in rows], ensure_ascii=False), collab_id))
 
     def _is_pm(self, project_id: str, email: str) -> bool:
         pm = self.get_pm(project_id).get("pm_email") or ""
@@ -323,7 +466,10 @@ class CollabAndInputsStore:
         note: str = "",
         proposed_due_date: str = "",
         is_lead: bool = False,
+        request_id: str = "",
+        expected_version: Optional[int] = None,
     ) -> dict[str, Any]:
+        """request_id: 같은 화면 조작을 다시 보내도 한 번만 남는다. expected_version: 화면에서 본 상태 번호."""
         cur = self._one("SELECT * FROM collab_requests WHERE id=?", (req_id,))
         if not cur:
             raise LookupError("협조 요청을 찾을 수 없습니다.")
@@ -333,7 +479,6 @@ class CollabAndInputsStore:
         actor_em = (actor_email or "local").strip().lower()
         is_assignee = actor_em == (cur["assignee_email"] or "").lower()
         is_requester = actor_em == (cur["requester_email"] or "").lower() or self._is_pm(cur["project_id"], actor_em)
-        status = cur["status"]
         # ---- 누가 무엇을 할 수 있는지 (서버가 판정)
         if act in ("accept", "propose", "decline") and not is_assignee:
             raise PermissionError(f"{cur['assignee_name'] or '받는 사람'}님만 수락 · 조율 제안 · 거절을 할 수 있습니다.")
@@ -341,73 +486,110 @@ class CollabAndInputsStore:
             raise PermissionError("요청한 사람 · 과제 PM · 팀장만 조율 제안에 답하거나 요청을 취소할 수 있습니다.")
         if act in ("done", "comment") and not (is_assignee or is_requester or is_lead):
             raise PermissionError("이 협조 요청에 참여한 사람만 남길 수 있습니다.")
-        allowed = {
-            "accept": ("pending", "discussing"), "propose": ("pending", "discussing", "accepted"),
-            "decline": ("pending", "discussing"), "agree": ("discussing",), "counter": ("discussing",),
-            "cancel": ("pending", "discussing", "accepted"), "done": ("accepted",),
-            "comment": ("pending", "discussing", "accepted", "declined", "done", "cancelled"),
-        }[act]
-        if status not in allowed:
-            raise ValueError(f"지금 상태({COLLAB_STATUS_LABELS.get(status, status)})에서는 할 수 없는 응답입니다.")
         text = (note or "").strip()[:800]
         proposed = _valid_date((proposed_due_date or "").strip()[:10])
         if act in ("propose", "counter") and not (proposed or text):
             raise ValueError("바꾸고 싶은 기한이나 의견을 적어 주세요.")
         if act == "comment" and not text:
             raise ValueError("의견을 입력해 주세요.")
-        now = now_iso()
-        try:
-            responses = json.loads(cur.get("responses_json") or "[]")
-        except ValueError:
-            responses = []
         actor_nm = actor_name.strip() or (self.engine.ops.get_user(actor_em) or {}).get("display_name") or actor_em.split("@")[0]
-        responses.append({"id": f"cr_{uuid.uuid4().hex[:8]}", "actor_email": actor_em, "actor_name": actor_nm,
-                          "action": act, "note": text, "proposed_due_date": proposed, "created_at": now})
-        new_status = {"accept": "accepted", "propose": "discussing", "decline": "declined", "agree": "accepted",
-                      "counter": "pending", "cancel": "cancelled", "done": "done"}.get(act, status)
-        due = cur["due_date"]
-        if act in ("agree",):  # 받는 사람이 제안한 마지막 기한으로 확정
-            last = next((r for r in reversed(responses[:-1]) if r.get("action") == "propose" and r.get("proposed_due_date")), None)
-            due = (last or {}).get("proposed_due_date") or due
-        elif act == "counter" and proposed:
-            due = proposed  # 요청자가 다시 제안한 기한이 새 요청 기한
-        linked_mid = cur["linked_milestone_id"]
-
-        # 합의(수락 · 동의)되면 일정(달력)과 받는 사람의 할 일(내 업무 데스크)에 올린다. 기한을 다시 조율하면 함께 고친다.
-        if new_status == "accepted":
-            linked_mid = self._sync_milestone(cur, due, linked_mid)
-        elif act in ("cancel", "decline") and linked_mid:
-            self._set_milestone(linked_mid, "dismissed")
-        elif act == "done" and linked_mid:
-            self._set_milestone(linked_mid, "done")
-
-        self._exec(
-            "UPDATE collab_requests SET status=?, due_date=?, responses_json=?, linked_milestone_id=?, updated_at=? WHERE id=?",
-            (new_status, due, json.dumps(responses, ensure_ascii=False), linked_mid, now, req_id),
-        )
+        repeated = self._apply_response(req_id, act, {
+            "client_id": (request_id or "").strip()[:80], "actor_email": actor_em, "actor_name": actor_nm, "action": act,
+            "note": text, "proposed_due_date": proposed, "created_at": now_iso()}, expected_version)
+        row = self._one("SELECT schedule_state FROM collab_requests WHERE id=?", (req_id,)) or {}
+        if row.get("schedule_state") == "pending":  # 합의는 저장됐다. 일정만 이어서 맞춘다 (같은 요청을 다시 보낸 때도)
+            self.sync_schedule(req_id)
         out = self.get_collab(req_id)
         out["last_action"] = act  # type: ignore[index]
+        out["repeated"] = repeated  # type: ignore[index]
         return out  # type: ignore[return-value]
 
-    def _sync_milestone(self, cur: dict[str, Any], due: str, linked_mid: str) -> str:
-        try:
-            u = self.engine.ops.get_user(cur["assignee_email"])
-            ms = self.engine.ops.upsert_item(
-                item_type="milestone", item_id=linked_mid or None, project_id=cur["project_id"],
-                title=f"[협업] {cur['title']}", due_date=due, status="in_progress",
-                owner_discipline=(u or {}).get("discipline") or "", owner_email=cur["assignee_email"],
-                agenda_or_notes=f"협조 요청 · 요청: {cur['requester_name']}" + (f" · {cur['description'][:180]}" if cur["description"] else ""),
-                source="collab", actor=cur["requester_email"])
-            return str(ms.get("id") or linked_mid)
-        except Exception:  # noqa: BLE001
-            log.warning("협업 수락 일정 등록 실패", exc_info=True)
-        return linked_mid
+    @retry_locked
+    def _apply_response(self, req_id: str, act: str, response: dict[str, Any], expected_version: Optional[int]) -> bool:
+        """상태 확인 · 의견 추가 · 상태 변경을 한 거래로. 이미 받은 요청이면 True (아무것도 바꾸지 않는다)."""
+        allowed = {
+            "accept": ("pending", "discussing"), "propose": ("pending", "discussing", "accepted"),
+            "decline": ("pending", "discussing"), "agree": ("discussing",), "counter": ("discussing",),
+            "cancel": ("pending", "discussing", "accepted"), "done": ("accepted",),
+            "comment": tuple(COLLAB_STATUS_LABELS),
+        }[act]
+        with db_transaction(self._conn, self._lock) as conn:
+            if response["client_id"] and conn.execute(
+                    "SELECT 1 FROM collab_responses WHERE collab_id=? AND actor_email=? AND client_id=?",
+                    (req_id, response["actor_email"], response["client_id"])).fetchone():
+                return True
+            cur = dict(conn.execute("SELECT * FROM collab_requests WHERE id=?", (req_id,)).fetchone())
+            status = cur["status"]
+            if act != "comment" and expected_version is not None and expected_version != cur["version"]:
+                raise CollabConflict(self._hydrate_collab(cur))
+            if status not in allowed:
+                raise ValueError(f"지금 상태({COLLAB_STATUS_LABELS.get(status, status)})에서는 할 수 없는 응답입니다.")
+            proposal = self._open_proposal(self._responses(req_id))
+            self._add_response(conn, req_id, response)
+            if act == "comment":  # 의견은 상태도 번호도 바꾸지 않아 다른 사람의 수락을 막지 않는다
+                conn.execute("UPDATE collab_requests SET updated_at=? WHERE id=?", (response["created_at"], req_id))
+                return False
+            new_status = {"accept": "accepted", "propose": "discussing", "decline": "declined", "agree": "accepted",
+                          "counter": "pending", "cancel": "cancelled", "done": "done"}[act]
+            due = cur["due_date"]
+            if act == "agree":  # 받는 사람이 이번 조율에서 제안한 마지막 기한으로 확정
+                due = proposal or due
+            elif act == "counter" and response["proposed_due_date"]:
+                due = response["proposed_due_date"]  # 요청자가 다시 제안한 기한이 새 요청 기한
+            confirmed = due if new_status == "accepted" else cur["confirmed_due"]
+            # 합의한 기한이 바뀌거나 끝난 요청만 일정을 다시 맞춘다. 조율 중에는 합의한 기한이 달력에 그대로 남는다.
+            touch = new_status == "accepted" or (act in ("cancel", "decline", "done") and
+                                                 (cur["linked_milestone_id"] or cur["schedule_state"] == "pending"))
+            conn.execute(
+                "UPDATE collab_requests SET status=?, due_date=?, confirmed_due=?, schedule_state=?, version=version+1, "
+                "updated_at=? WHERE id=?",
+                (new_status, due, confirmed, "pending" if touch else cur["schedule_state"], response["created_at"], req_id))
+        return False
 
-    def _set_milestone(self, linked_mid: str, status: str) -> None:
+    def sync_schedule(self, req_id: str) -> bool:
+        """합의한 내용을 일정(달력 · 할 일)에 맞춘다. 연결된 일정을 다시 읽어 담당자 · 기한 · 상태가 맞을 때만 등록 완료로 적는다.
+        일정 번호가 요청마다 정해져 있어 중간에 끊겨 다시 해도 일정이 두 개가 되지 않는다."""
+        cur = self._one("SELECT * FROM collab_requests WHERE id=?", (req_id,))
+        if not cur or cur["schedule_state"] != "pending":
+            return bool(cur)
+        want_status = _ITEM_STATUS[cur["status"]]
+        item_id = cur["linked_milestone_id"] or f"mi_{req_id}"
         try:
-            self.engine.ops.upsert_item(item_type="milestone", title="", item_id=linked_mid, status=status)
+            if want_status == "in_progress" or self._linked_item(item_id):
+                u = self.engine.ops.get_user(cur["assignee_email"])
+                self.engine.ops.upsert_item(
+                    item_type="milestone", item_id=item_id, project_id=cur["project_id"],
+                    title=f"[협업] {cur['title']}", due_date=cur["confirmed_due"], status=want_status,
+                    owner_discipline=(u or {}).get("discipline") or "", owner_email=cur["assignee_email"],
+                    agenda_or_notes=f"협조 요청 · 요청: {cur['requester_name']}" + (f" · {cur['description'][:180]}" if cur["description"] else ""),
+                    source="collab", actor=cur["requester_email"])
+                got = self._linked_item(item_id)
+                if not got or (got["due_date"], got["owner_email"].lower(), got["status"]) != (
+                        cur["confirmed_due"], cur["assignee_email"].lower(), want_status):
+                    raise RuntimeError("등록한 일정이 합의한 내용과 다릅니다.")
+            else:
+                item_id = ""  # 일정이 만들어지기 전에 취소 · 거절 · 완료된 요청
         except Exception:  # noqa: BLE001
-            log.debug("협업 일정 상태 변경 실패", exc_info=True)
+            log.warning("협조 요청 일정 반영 실패 → 일정 반영 대기로 둡니다 (%s)", req_id, exc_info=True)
+            return False
+        # 그 사이 다른 사람이 상태를 바꿨으면(번호가 다르면) 그쪽이 다시 맞춘다
+        return self._exec("UPDATE collab_requests SET schedule_state='synced', linked_milestone_id=? WHERE id=? AND version=?",
+                          (item_id, req_id, cur["version"])) == 1
+
+    def retry_schedule(self, req_id: str, *, actor_email: str, is_lead: bool = False) -> dict[str, Any]:
+        """「일정 다시 등록」: 합의는 그대로 두고 일정만 다시 처리한다."""
+        cur = self._one("SELECT * FROM collab_requests WHERE id=?", (req_id,))
+        if not cur:
+            raise LookupError("협조 요청을 찾을 수 없습니다.")
+        em = (actor_email or "").strip().lower()
+        if not (is_lead or em in (cur["assignee_email"].lower(), cur["requester_email"].lower())
+                or self._is_pm(cur["project_id"], em)):
+            raise PermissionError("이 협조 요청에 참여한 사람만 일정을 다시 등록할 수 있습니다.")
+        was_pending = cur["schedule_state"] == "pending"
+        ok = self.sync_schedule(req_id)
+        out = self.get_collab(req_id)
+        out["scheduled_now"] = was_pending and ok  # type: ignore[index]
+        return out  # type: ignore[return-value]
 
     # ------------------------------------------------------------------ 3. 과제 입력물(회로도·기구·도면·논문) 통합 관리
     def inputs_dir(self, project_id: str) -> Path:

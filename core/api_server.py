@@ -55,6 +55,8 @@ from .fts_index import Viewer as SearchViewer
 from .reference_vault import ReferenceVault, VaultError
 from .security import (CloudflareAccessMiddleware, RateLimiter, audit_log, build_verifier, limiter_key,
                        request_user, user_label)
+from .collab_requests import CollabConflict
+from .run_recovery import run_health, run_request
 from .engine import CharterConflict, PptTargetMismatch, changed_slide_numbers, check_ppt_target, friendly_error, load_deck, Engine, EngineResult, format_result
 from .mail_client import MailAttachmentError
 from .notify_outbox import public as outbox_public
@@ -151,6 +153,10 @@ class AiAuthStartBody(BaseModel):
 
 class AiAuthCodeBody(BaseModel):
     code: str
+
+
+class PlanPreviewBody(BaseModel):
+    message: str = Field(default="", max_length=8000)
 
 
 class CommandBody(BaseModel):
@@ -403,7 +409,7 @@ def pipeline_graph(run: Optional[dict[str, Any]], events: list[dict[str, Any]]) 
     """TaskPlan DAG + 이벤트 → React Flow 노드/엣지 (위치 포함)."""
     if not run:
         return {"run": None, "nodes": [], "edges": [], "events": []}
-    plan = run["plan"]
+    plan = {k: v for k, v in run["plan"].items() if k != "_request"}
     subtasks = plan.get("subtasks", [])
     ids = {t["task_id"] for t in subtasks}
     latest: dict[str, dict[str, Any]] = {}
@@ -553,7 +559,7 @@ def flow_stages(project: Any, artifacts: list[Any], meta: dict[str, dict[str, st
 
 WEB_ACTIVITY = {
     "승인": "approve", "수정 요청": "override", "지시": "command", "헌장 수정": "override",
-    "에이전트 재실행": "override", "작업 중단": "override", "실패 단계부터 재시도": "override",
+    "에이전트 재실행": "override", "새 계획 실행": "command", "작업 중단": "override", "실패 단계부터 재시도": "override",
     "외부 작업 커밋": "file_upload", "병목 보고": "message", "병목 해소": "approve",
     "정식 과제 발의": "approve", "아이디어방 생성": "message", "아이디어방 메모": "message",
     "현장 사진 업로드": "file_upload", "슬라이드 보완 메모": "message", "개요서 갱신": "command",
@@ -1072,7 +1078,79 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             events = [strip_costs(e) for e in events]
         graph = pipeline_graph(run, events)
         graph["runs"] = engine.telemetry.list_runs(project_id, 20)
+        if run:
+            graph["health"] = health_of(ctx, project_id, run, events)
         return graph
+
+    def health_of(ctx: Any, project_id: str, run: dict[str, Any], events: list[dict[str, Any]]) -> dict[str, Any]:
+        """Platform 4.20.0: 작업 GPS 와 흐름도가 같은 판정(재시도 가능 여부 · 원인 · 남은 결과)을 쓴다."""
+        meta = ops.artifact_meta(project_id)
+        lead = ctx.can("view_lead_only_artifacts")
+        out = run_health(run, events, bb=engine.bb, friendly=friendly_error, busy=engine.is_busy(project_id),
+                         hidden=lambda aid: not lead and meta.get(aid, {}).get("visibility") == "lead_only",
+                         with_content=ctx.can("view_artifacts"))
+        if out["can_preview"]:
+            out["route"] = engine.execution_route()
+        return out
+
+    def run_or_404(project_id: str, run_id: str) -> dict[str, Any]:
+        run = engine.telemetry.get_run(run_id)
+        if not run or run["project_id"] != project_id:
+            raise HTTPException(404, "실행 기록을 찾을 수 없습니다.")
+        return run
+
+    def refuse_damaged(run: dict[str, Any]) -> None:
+        if engine.plan_block(run) is not None:
+            raise HTTPException(409, "계획의 한글이 손상되어 이전 지시로 다시 실행할 수 없습니다. "
+                                     "작업 GPS에서 「새 계획 미리보기」를 눌러 주세요.")
+
+    @app.post("/api/projects/{project_id}/runs/{run_id}/plan-preview",
+              dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
+    async def plan_preview(project_id: str, run_id: str, body: PlanPreviewBody, request: Request) -> dict[str, Any]:
+        """손상된 계획 대신 입력 원문으로 계획만 새로 세운다. 직군 작업은 확인 뒤에 시작한다."""
+        ctx = ensure_visible(request, project_id)
+        if not ctx.can("view_artifacts"):
+            raise HTTPException(403, "입력 원문을 볼 권한이 필요합니다.")
+        run = run_or_404(project_id, run_id)
+        if engine.plan_block(run) is None:
+            raise HTTPException(409, "이 실행은 계획이 정상입니다. 실패한 단계부터 다시 실행하세요.")
+        if not (body.message.strip() or run_request(engine.bb, run)["text"]):
+            raise HTTPException(400, "입력 원문이 남아 있지 않습니다. 요청을 다시 적어 주세요.")
+        item, created = engine.previews.start(project_id, run_id)
+        if created:
+            if engine.is_busy(project_id):
+                engine.previews.fail(item["preview_id"], "이 과제는 지금 실행 중입니다.")
+                raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
+            audit(request, "새 계획 미리보기", project_id, run_id)
+            spawn(engine.preview_plan(project_id, run_id, item["preview_id"], body.message))
+        return {"preview_id": item["preview_id"], "status": item["status"], "route": engine.execution_route()}
+
+    @app.get("/api/projects/{project_id}/plan-previews/{preview_id}")
+    async def plan_preview_view(project_id: str, preview_id: str, request: Request) -> dict[str, Any]:
+        ctx = ensure_visible(request, project_id)
+        if not ctx.can("view_artifacts"):
+            raise HTTPException(403, "산출물 열람 권한이 필요합니다.")
+        out = engine.previews.view(project_id, preview_id)
+        if out is None:
+            raise HTTPException(404, "새 계획 미리보기가 만료되었습니다. 다시 만들어 주세요.")
+        return out
+
+    @app.post("/api/projects/{project_id}/plan-previews/{preview_id}/run",
+              dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
+    async def plan_preview_run(project_id: str, preview_id: str, request: Request) -> dict[str, Any]:
+        ctx = ensure_visible(request, project_id)
+        if engine.is_busy(project_id):
+            raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
+        view = engine.previews.view(project_id, preview_id)
+        if view is None or view["status"] != "ready":
+            raise HTTPException(409, "실행할 새 계획이 없습니다. 미리보기를 다시 만들어 주세요.")
+        audit(request, "새 계획 실행", project_id, preview_id)
+        run = engine.telemetry.get_run(view["run_id"]) or {}
+        thread_id = run.get("thread_id", "")
+        job = engine.bgjobs.start(owner=identity(ctx), project_id=project_id, title="새 계획으로 실행", thread_id=thread_id)
+        spawn(run_job(project_id, thread_id, "새 계획 실행",
+                      lambda progress: engine.run_preview(project_id, preview_id, progress), job_id=job["job_id"]))
+        return {"status": "started", "job_id": job["job_id"]}
 
     @app.post("/api/projects/{project_id}/runs/{run_id}/tasks/{task_id}/rerun",
               dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
@@ -1083,6 +1161,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not run or run["project_id"] != project_id:
             raise HTTPException(404, "실행 기록을 찾을 수 없습니다.")
         thread_id = run.get("thread_id", "")
+        refuse_damaged(run)
         audit(request, "에이전트 재실행", project_id, task_id)
         spawn(run_job(project_id, thread_id, "에이전트 재실행",
                       lambda progress: engine.rerun_task(project_id, run_id, task_id, progress)))
@@ -1108,6 +1187,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not run or run["project_id"] != project_id:
             raise HTTPException(404, "실행 기록을 찾을 수 없습니다.")
         thread_id = run.get("thread_id", "")
+        refuse_damaged(run)
         audit(request, "실패 단계부터 재시도", project_id, run_id)
         spawn(run_job(project_id, thread_id, "재시도", lambda progress: engine.retry_run(project_id, run_id, progress)))
         return {"status": "started"}
@@ -1537,7 +1617,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             if engine.active_run(project_id) == run["run_id"]:
                 out["running_since"] = run["started_at"]
             out.update(last_run_status=run["status"], last_activity=run.get("finished_at") or "",
-                       last_intent=run["intent"] if ctx.can("view_artifacts") else "")
+                       last_intent=run["intent"] if ctx.can("view_artifacts") else "",
+                       health=health_of(ctx, project_id, run, events))
+            if out["health"]["damaged"]:
+                out["last_intent"] = ""  # 깨진 글은 제목으로 보여 주지 않는다
         out.update(project_id=project_id, project_name=shown, busy=engine.is_busy(project_id) or project_id in design_pending,
                    run_id=run["run_id"] if run else "", spec_conflicts=diff.get("CONFLICT", 0))
         return out
@@ -4561,20 +4644,26 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         who = item.get("assignee_name") or "받는 사람"
         by = item.get("requester_name") or "요청자"
         due = f" · 기한 {item['due_date']}" if item.get("due_date") else ""
+        # 4.20.0: 일정이 실제로 등록된 것을 확인했을 때만 등록했다고 알린다
+        placed = "일정과 할 일에 올렸습니다." if item.get("schedule_state") == "synced" else \
+            "합의는 저장했고 일정 반영은 대기 중입니다."
         last = (item.get("responses") or [{}])[-1]
         note = f"\n“{last.get('note', '')[:120]}”" if last.get("note") else ""
         to_assignee = {"request": f"📌 {by}님이 협조를 요청했습니다: 「{item['title']}」{due}. 수락 · 조율 · 거절을 골라 주세요.",
                        "counter": f"🔁 {by}님이 기한을 다시 제안했습니다: 「{item['title']}」{due}.",
-                       "agree": f"✅ {by}님이 조율안에 동의했습니다: 「{item['title']}」{due}. 일정과 할 일에 올렸습니다.",
+                       "agree": f"✅ {by}님이 조율안에 동의했습니다: 「{item['title']}」{due}. {placed}",
+                       "scheduled": f"📅 합의한 협업이 일정과 할 일에 등록되었습니다: 「{item['title']}」{due}.",
                        "cancel": f"↩️ {by}님이 협조 요청을 취소했습니다: 「{item['title']}」."}
         prop = last.get("proposed_due_date") or ""
-        to_requester = {"accept": f"✅ {who}님이 수락했습니다: 「{item['title']}」{due}. 일정과 할 일에 올렸습니다.",
+        to_requester = {"accept": f"✅ {who}님이 수락했습니다: 「{item['title']}」{due}. {placed}",
+                        "scheduled": f"📅 합의한 협업이 일정과 할 일에 등록되었습니다: 「{item['title']}」{due}.",
                         "propose": f"🗓 {who}님이 조율을 제안했습니다: 「{item['title']}」" + (f" · 제안 기한 {prop}" if prop else "")
                                    + ". 동의하거나 다시 제안해 주세요.",
                         "decline": f"⛔ {who}님이 협조 요청을 거절했습니다: 「{item['title']}」.",
                         "done": f"🎉 「{item['title']}」 협조가 완료되었습니다."}
         payload = {"collab": {k: item.get(k) for k in ("id", "title", "status", "status_label", "due_date", "project_name",
-                                                         "requester_name", "assignee_name", "waiting_on")}}
+                                                         "requester_name", "assignee_name", "waiting_on", "turn_text",
+                                                         "schedule_state")}}
         targets: list[tuple[str, str]] = []
         if action in to_assignee:
             targets.append((item["assignee_email"], to_assignee[action]))
@@ -4676,16 +4765,43 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 note=str(body.get("note") or ""),
                 proposed_due_date=str(body.get("proposed_due_date") or ""),
                 is_lead=ctx.can("approve_gates"),
+                request_id=str(body.get("request_id") or ""),
+                expected_version=body.get("expected_version") if isinstance(body.get("expected_version"), int) else None,
             )
         except LookupError as exc:
             raise HTTPException(404, str(exc)) from exc
         except PermissionError as exc:
             raise HTTPException(403, str(exc)) from exc
+        except CollabConflict as exc:
+            raise HTTPException(409, str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
+        if item["repeated"]:  # 같은 조작을 다시 받았다: 기록도 알림도 한 번만. 밀린 일정이 이번에 등록됐으면 그것만 알린다
+            if cur["schedule_state"] == "pending" and item["schedule_state"] == "synced" and item["status"] == "accepted":
+                notify_collab(item, "scheduled", "")
+            return item
         audit(request, "협조 요청 응답", item["project_id"], f"{item['status_label']} · {item['title']}")
         engine.events.broadcast({"type": "project", "project_id": item["project_id"], "message": f"협조 요청 {item['status_label']}"})
         notify_collab(item, item.get("last_action", ""), identity(ctx))
+        return item
+
+    @app.post("/api/collab-requests/{req_id}/schedule")
+    async def retry_collab_schedule_api(req_id: str, request: Request) -> dict[str, Any]:
+        """4.20.0: 합의는 됐지만 일정에 못 올린 협조 요청의 일정만 다시 등록한다."""
+        ctx = ctx_of(request)
+        cur = engine.collab.get_collab(req_id)
+        if not ctx.active or not cur or not project_filter(ctx)(cur["project_id"]):
+            raise HTTPException(404, "협조 요청을 찾을 수 없습니다.")
+        try:
+            item = engine.collab.retry_schedule(req_id, actor_email=identity(ctx) or "local", is_lead=ctx.can("approve_gates"))
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc)) from exc
+        if item["schedule_state"] == "pending":
+            raise HTTPException(503, "일정에 아직 올리지 못했습니다. 합의한 내용은 그대로 저장되어 있습니다. 잠시 뒤 다시 눌러 주세요.")
+        if item["scheduled_now"]:
+            audit(request, "협조 일정 다시 등록", item["project_id"], item["title"])
+            if item["status"] == "accepted":
+                notify_collab(item, "scheduled", identity(ctx))
         return item
 
     @app.get("/api/projects/{project_id}/inputs")

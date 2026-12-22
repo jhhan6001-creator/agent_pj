@@ -1041,6 +1041,7 @@ internal sealed class ConnectWindow : Form {
                 catch (ChatGptLoginRequired) { failure = "chatgpt_login"; }
                 catch (TimeoutException) { failure = "timeout"; }
                 catch (AnswerTooLong) { failure = "too_long"; }
+                catch (UnreadableAnswer) { failure = "bad_format"; }
                 catch (InvalidDataException) { failure = "empty_response"; }
                 catch (System.ComponentModel.Win32Exception) { failure = "cli_start"; }
                 catch { failure = "cli_failed"; }
@@ -1324,6 +1325,7 @@ internal sealed class ConnectWindow : Form {
         catch (ChatGptLoginRequired) { reason = "chatgpt_login"; }
         catch (TimeoutException) { reason = "timeout"; }
         catch (AnswerTooLong) { reason = "too_long"; }
+        catch (UnreadableAnswer) { reason = "bad_format"; }
         catch (InvalidDataException) { reason = "empty_response"; }
         catch (FileNotFoundException) { reason = "empty_response"; }
         catch (System.ComponentModel.Win32Exception) { reason = "cli_start"; }
@@ -1561,6 +1563,8 @@ internal sealed class SubscriptionLimit : Exception {}
 internal sealed class ChatGptLoginRequired : Exception {}
 // 0.10.5: AX 작업 답이 서버가 받는 한도(6만 자)를 넘었다. 잘라 보내면 JSON 이 깨지므로 이유를 알려 다시 요청하게 한다.
 internal sealed class AnswerTooLong : Exception {}
+// 0.12.3: 답은 왔지만 형식을 읽지 못했다 (빈 답과 구분한다). 답 내용은 남기지 않는다.
+internal sealed class UnreadableAnswer : Exception {}
 
 internal static class LocalCodex {
     internal static readonly string[] Env = { "CODEX_HOME" };
@@ -1634,7 +1638,9 @@ internal static class LocalCodex {
         cancel.ThrowIfCancellationRequested();
         var start = new System.Diagnostics.ProcessStartInfo(exe, args) {
             WorkingDirectory = cwd, UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            // 0.12.3: 공식 CLI 는 UTF-8 로 쓴다. 정하지 않으면 Windows 한글판이 CP949 로 읽어 답이 깨지거나 비어 보인다.
+            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
         Drivers.EnvironmentFor(start, extraEnv);
         using (var process = System.Diagnostics.Process.Start(start))
@@ -1676,6 +1682,7 @@ internal static class LocalCodex {
             string file = Path.Combine(cwd, "answer.txt");
             string answer = File.Exists(file) ? File.ReadAllText(file, Encoding.UTF8).Trim() : "";
             if (answer.Length == 0) answer = LastMessage(events);
+            if (answer.Length == 0 && events.Contains("\"agent_message\"")) throw new UnreadableAnswer();
             if (answer.Length == 0 || answer.IndexOf('\0') >= 0) throw new InvalidDataException();
             if (answer.Length > maxAnswer) throw new AnswerTooLong();
             return answer;
@@ -1704,14 +1711,16 @@ internal static class LocalClaude {
                 "Answer only the following request in plain text. Do not use tools or files.\n" + question,
                 timeout, true, Env, cancel: cancel);
             string answer = "";
+            bool unreadable = false;
             var windows = new Dictionary<string, UsageItem>();
             foreach (var line in events.Split('\n')) {
                 var ev = ClaudeUsage.Parse(line.Trim());
-                if (ev == null) continue;
+                if (ev == null) { unreadable |= line.Trim().Length > 0; continue; }
                 if (ev.type == "result") answer = (ev.result ?? "").Trim();
                 if (ev.type == "rate_limit_event") foreach (var w in ClaudeUsage.Windows(ev.rate_limit_info)) windows[w.window] = w;
             }
             if (windows.Count > 0) ClaudeUsage.Remember(account.account, new List<UsageItem>(windows.Values).ToArray());
+            if (answer.Length == 0 && unreadable) throw new UnreadableAnswer();
             if (answer.Length == 0 || answer.IndexOf('\0') >= 0) throw new InvalidDataException();
             if (answer.Length > maxAnswer) {
                 // 응답 확인은 앞부분만 보면 된다(이전 동작). 과제 단계 답은 자르면 구조가 깨지므로 이유를 알린다.
@@ -2265,7 +2274,8 @@ internal static class ClaudeCatalog {
                 "--tools \"\" --setting-sources \"\" --strict-mcp-config --no-session-persistence --disable-slash-commands";
             var start = new System.Diagnostics.ProcessStartInfo(exe, args) {
                 WorkingDirectory=cwd, UseShellExecute=false, CreateNoWindow=true,
-                RedirectStandardInput=true, RedirectStandardOutput=true, RedirectStandardError=true
+                RedirectStandardInput=true, RedirectStandardOutput=true, RedirectStandardError=true,
+                StandardOutputEncoding=Encoding.UTF8, StandardErrorEncoding=Encoding.UTF8
             };
             Drivers.EnvironmentFor(start, LocalClaude.Env);
             using (var process = System.Diagnostics.Process.Start(start))
@@ -2375,6 +2385,8 @@ internal static class ClaudeUsage {
             using (var bytes = new MemoryStream(Encoding.UTF8.GetBytes(line)))
                 return (ClaudeRateEvent)new DataContractJsonSerializer(typeof(ClaudeRateEvent)).ReadObject(bytes);
         } catch (SerializationException) { return null; }
+          catch (System.Xml.XmlException) { return null; }
+          catch (System.Reflection.TargetInvocationException) { return null; }
     }
     internal static UsageItem[] Windows(ClaudeRateInfo info) {
         var list = new List<UsageItem>();
