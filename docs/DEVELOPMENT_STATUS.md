@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.24.0 · 회로 모듈 부품 추천 · Claude Code · 3d34240 기반 · claude/parts-recommend
+
+[개발 자동화 계획안](PLAN_AX_ENGINEERING_AUTOMATION_2026-12-22.md) 4장 · [ADR 047](adr/047-led-driver-part-recommendation.md). 새 모듈 `core/part_select.py`, 화면 `components/PartsAdvisor.tsx`(회로 탭 아래), 새 표 `part_library`. 계획안 첫 출시 범위 세 갈래(설계함 #107 · 펌웨어 검증 빌드 #108 · 부품 추천)가 이 PR 로 모두 들어간다.
+
+자동: 전체 pytest 1,056건 통과 · 15건 건너뜀, 새 시험 7건(합성 부품표). A05(가장 싼 인덕터가 포화 전류 1.2 A < 요구 1.38 A 로 제외, 높이 2.3 mm > 2.0 mm 제외), A06(승인 0건 · 후보 없음일 때 품번을 지어내지 않고 빈자리 · 미승인 표시), 계획안 4.3 예시의 손실 차 +30 mW 재현. `npm run build` 통과 · dist 갱신, `design-lint --strict` 0건, `lint:impeccable -- --strict` 기존과 같은 결과.
+
+미검증: 실제 승인 부품표와 데이터시트(저장소 승인표는 머리만 있음), 승압 · 승강압 인덕터 계산(미구현), 공급처 실시간 조회, 실제 브라우저 화면. 다음 행동: 대표 보드 한 종의 승인 BOM · 데이터시트로 부품표 CSV 와 정답표를 만들어 권장 결과를 대조한다.
+
 ## Platform 4.23.0 · 펌웨어 검증 빌드 한 묶음 · Claude Code · c4ccbb3 기반 · claude/fw-verify-build
 
 [개발 자동화 계획안](PLAN_AX_ENGINEERING_AUTOMATION_2026-12-22.md) 3장 · [ADR 046](adr/046-fw-verify-build-bundle.md). 새 모듈 `core/fw_build.py`, 화면 `components/FwBuildPanel.tsx`(과제 화면 「펌웨어 빌드」 탭), 새 표 3개. `build_gcc` 에 보드 전체 핀 확정 잠금(`pins_verified`)과 작업 폴더 지정(`work_base`)을 더했다(기존 호출 동작 유지). Engine · Connect 는 그대로다.

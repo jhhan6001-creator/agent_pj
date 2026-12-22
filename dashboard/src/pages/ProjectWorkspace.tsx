@@ -12,6 +12,7 @@ import { BriefView, EvidenceTable, TrackStepper } from "../components/Workspace"
 import { SchematicViewer } from "../components/ecad/SchematicViewer";
 import DesignBox from "../components/DesignBox";
 import FwBuildPanel from "../components/FwBuildPanel";
+import PartsAdvisor from "../components/PartsAdvisor";
 import { PageTabs, pageTabPanelProps } from "../components/PageTabs";
 import { Card, Empty, SignalBadge } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
@@ -485,6 +486,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         onConvert={convertPlan} converting={converting} pmEmail={pm?.pm_email || ""} tick={tick} />}
       {curSub === "spec" && <ArtifactStudio projectId={projectId} project={project} tick={tick} toast={toast} />}
       {curSub === "ecad" && <SchematicViewer key={projectId} projectId={projectId} tick={tick} />}
+      {curSub === "ecad" && <PartsAdvisor key={`parts-${projectId}`} projectId={projectId} toast={toast} />}
       {curSub === "fw" && <FwBuildPanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}
       {curSub === "design" && <DesignBox key={projectId} projectId={projectId} tick={tick} toast={toast} viewToken={designView} />}
       {curSub === "files" && <ArtifactLibrary projects={project ? [project] : []} lockProject={projectId} tick={tick} toast={toast} />}

@@ -1877,6 +1877,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         folder=lambda pid, aid: settings.workspace_dir.resolve() / safe_name(pid) / "artifacts" / "ecad" / aid)
     from .design_box import install as install_design_box  # 4.22.0: 설계함 · 평면 정합 · 공유 보기
     install_design_box(app, engine, ensure_visible=ensure_visible, who=lambda r: request_user(r.state) or "local", audit=audit)
+    from .part_select import install as install_part_select  # 4.24.0: 회로 모듈 부품 추천
+    install_part_select(app, engine, ensure_visible=ensure_visible, ctx_of=ctx_of, who=lambda r: request_user(r.state) or "local", audit=audit)
 
     def vault_admin(request: Request) -> UserContext:
         ctx = ctx_of(request)
