@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.25.0 · 팀원도 새 아이디어방 만들기 · Claude Code · 16b8421 기반 · claude/project-thread-crtdu3
+
+새 권한 `create_ideas`(팀장 · 팀원 기본 허용)로 `POST /api/ideas`와 만들기 버튼을 `run_commands`에서 분리했다. 새 방의 첫 메모는 실제 작성자와 역할로 남는다. 휴대폰 과제 탭에 「새 아이디어방」 버튼을 더했다. DB · Engine · Connect 변경 없음.
+
+자동: 전체 pytest 1,061건 통과 · 15건 건너뜀(새 시험 5건: 팀원 생성과 작성자, 과제 지시 · 새 과제 · 발의는 계속 403, 권한표에서 끄기, 새 항목이 없는 기존 `data/permissions.json` 읽기, 화면 연결), `npm run build` 통과 · dist 갱신. 모의 서버를 팀원 역할로 띄워 Chromium 1440px · iPhone 13에서 방 만들기를 확인했다(가로 넘침 0).
+
+미검증: 운영 서버의 실제 권한표와 팀원 계정. 알려진 점: 첫 메모는 대화 기록에만 남고 방의 「과제 자유의견」 목록에는 보이지 않는다(기존 동작). 다음 행동: 배포 뒤 팀원 계정으로 방 하나를 만들어 본다.
+
 ## Platform 4.24.0 · 회로 모듈 부품 추천 · Claude Code · 3d34240 기반 · claude/parts-recommend
 
 [개발 자동화 계획안](PLAN_AX_ENGINEERING_AUTOMATION_2026-12-22.md) 4장 · [ADR 047](adr/047-led-driver-part-recommendation.md). 새 모듈 `core/part_select.py`, 화면 `components/PartsAdvisor.tsx`(회로 탭 아래), 새 표 `part_library`. 계획안 첫 출시 범위 세 갈래(설계함 #107 · 펌웨어 검증 빌드 #108 · 부품 추천)가 이 PR 로 모두 들어간다.

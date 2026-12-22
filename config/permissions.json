@@ -21,6 +21,7 @@
     "propose_rules": true,
     "report_bottlenecks": true,
     "edit_project_plans": true,
+    "create_ideas": true,
     "manage_reference_vault": true
   },
   "member": {
@@ -45,6 +46,7 @@
     "propose_rules": true,
     "report_bottlenecks": true,
     "edit_project_plans": true,
+    "create_ideas": true,
     "manage_reference_vault": false
   }
 }

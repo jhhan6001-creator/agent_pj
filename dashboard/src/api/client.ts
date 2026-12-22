@@ -571,6 +571,7 @@ export type Perm =
   | "use_personal_llm" | "commit_external_work" // v0.8
   | "propose_rules" | "report_bottlenecks" // v0.85
   | "edit_project_plans" // 3.1.0 과제 계획
+  | "create_ideas" // 4.25.0 새 아이디어방 만들기 (팀원 포함)
   | "manage_reference_vault"; // 코어 PR 2: 팀장 전용 사내 기준 자료실
 
 // 코어 PR 2: 팀장 전용 사내 기준 자료실 (외부 AI 미전송)
