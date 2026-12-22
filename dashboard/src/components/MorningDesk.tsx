@@ -85,7 +85,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
     const t = text.trim();
     if (!t) return;
     // 4.19.0: 대화가 받은 뒤에만 지운다. 아직 준비되지 않았으면 적은 글을 그대로 둔다
-    if (askCopilot(t)) setText("");
+    if (askCopilot(t, "send")) setText("");
     else toast("코파일럿을 준비하는 중입니다. 잠시 뒤 다시 보내 주세요.", "info");
   };
 

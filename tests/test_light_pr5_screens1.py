@@ -70,7 +70,8 @@ def test_plan_board_lead():
 def test_copilot_fab_and_input():
     g = read("components/GlobalCopilot.tsx")
     assert "bg-gradient" not in g and "hover:scale" not in g
-    assert 'className="optical-bar' in g and '<BorderBeam variant="edge"' in g
+    assert 'className="optical-bar' in g
+    assert "BorderBeam" not in g and g.count("copilot-sign") == 1  # 4.19.0: 응답 중 움직임은 답변 옆 조리개 하나
     assert "PAGE_LABEL" in g and "rounded-br-sm bg-surface-sunken" in g
 
 

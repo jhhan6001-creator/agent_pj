@@ -230,7 +230,7 @@ export default function App() {
 
       {/* 3.0.0: 전역 AI 코파일럿 (1.24.0 플로팅 비서 대체). 데스크톱 · 모바일 공통, 모바일에서는 유일한 AI 진입점이다 */}
       <Suspense fallback={null}>
-        <GlobalCopilot route={route} tick={tick} onOpenProject={open} onGo={go} onRefresh={bump} toast={toast} />
+        <GlobalCopilot route={route} nameOf={nameOf} tick={tick} onOpenProject={open} onGo={go} onRefresh={bump} toast={toast} />
       </Suspense>
 
       <div className="fixed inset-x-3 z-toast flex flex-col gap-2 max-md:!bottom-[calc(var(--tabbar-h)+0.75rem)] md:inset-x-auto md:bottom-4 md:right-4 md:w-96">

@@ -65,11 +65,12 @@ function CopilotButton({ connected }: { connected: boolean }) {
   const s = useCopilotStatus();
   return (
     <button type="button" data-copilot-open onClick={openCopilot} aria-haspopup="dialog" aria-expanded={s.open}
-      aria-label={`AI 비서 열기${s.count ? ` · 제안 ${s.count}건` : ""}${connected ? "" : " · 서버 재연결 중"}`}
+      aria-label={`AI 비서 열기${s.count ? ` · 제안 ${s.count}건` : ""}${s.answers ? ` · 새 답변 ${s.answers}건` : ""}${connected ? "" : " · 서버 재연결 중"}`}
       className="relative inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3 text-sm font-semibold text-accent-strong press">
       <OpticalAperture size={18} state={s.sending ? "focus" : "idle"} />
       <span className="whitespace-nowrap">AI 비서</span>
       {s.count > 0 && <span className="num min-w-[1.35rem] rounded-full bg-warn-tint px-1 text-center text-meta font-bold text-warn" aria-hidden>{s.count > 9 ? "9+" : s.count}</span>}
+      {s.answers > 0 && <span className="led" data-tone="ok" title="새 답변" aria-hidden />}
       {!connected && <span className="led" data-tone="warn" title="재연결 중" aria-hidden />}
     </button>
   );

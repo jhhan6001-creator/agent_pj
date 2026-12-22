@@ -13,7 +13,7 @@ import { observeSuggestion } from "../lib/copilotTelemetry";
 import { SpeechCtor } from "./FieldCapture";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ArrowRight, Check, ChevronDown, ExternalLink, Mail, PanelRightClose, PanelRightOpen, Pin, Plus, Send, Square, Trash2, X, Zap } from "lucide-react";
+import { ArrowRight, Check, ArrowDown, ChevronDown, Copy, ExternalLink, Mail, PanelRightClose, PanelRightOpen, Pin, Plus, Send, Square, Trash2, X, Zap } from "lucide-react";
 import { OpticalAperture } from "./fx";
 import {
   api, ApiError, copilotConfirmAllowed,
@@ -31,8 +31,9 @@ import { useSessionExpired } from "../lib/apiClient";
 import { useAuth } from "../context/AuthContext";
 import { openMobileAiComposer } from "./MobileAiCommandSheet";
 import { markAccepted } from "../lib/aiActivity";
-import { BorderBeam } from "./fx/BorderBeam";
-import { currentProjectView, flashHighlight, onCopilotAsk, onOpenCopilot, onProactiveUpdate, openAiConnection, publishCopilotStatus, requestProjectTab, VIEW_CHANGE_EVENT } from "../lib/copilotBus";
+import { GENERAL, useConversations } from "../hooks/useConversations";
+import { useFollowTail } from "../hooks/useFollowTail";
+import { chatToFront, currentProjectView, flashHighlight, onCopilotAsk, onOpenCopilot, onProactiveUpdate, openAiConnection, publishCopilotStatus, requestProjectTab, useRightSlot, VIEW_CHANGE_EVENT } from "../lib/copilotBus";
 import { setTelemetryView, startCopilotTelemetry } from "../lib/copilotTelemetry";
 import { TactileIcon } from "./fx/TactileIcon";
 
@@ -41,6 +42,12 @@ interface Msg {
   id: number;
   role: "user" | "assistant";
   text: string;
+  /** 4.19.0: 어떻게 끝났는가. 끊긴 답은 받은 부분을 남기고 「답변 미완료」로 표시한다 */
+  end?: "done" | "stopped" | "failed";
+  error?: string;
+  question?: string; // 다시 시도할 문장
+  since?: number;
+  held?: CopilotAction[]; // 다른 화면을 보는 동안 도착한 화면 동작. 저절로 옮기지 않고 단추로 남긴다
   status?: string;
   streaming?: boolean;
   sources?: CopilotSource[];
@@ -77,6 +84,13 @@ function typingNow(): boolean {
   return tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable
     || (tag === "INPUT" && !["button", "checkbox", "radio", "submit", "reset"].includes((el as HTMLInputElement).type));
 }
+// 4.19.0 말풍선: 같은 제안은 이 탭에서 한 번만, 원하지 않으면 끈다(이 브라우저에 기억)
+const TEASED_KEY = "rdax.teased", TEASER_OFF_KEY = "rdax.copilotTeaserOff";
+const teased = (): string[] => { try { return JSON.parse(sessionStorage.getItem(TEASED_KEY) || "[]"); } catch { return []; } };
+const wasTeased = (key: string) => teased().includes(key);
+const rememberTeased = (key: string) => { try { sessionStorage.setItem(TEASED_KEY, JSON.stringify([...teased(), key].slice(-60))); } catch { /* ignore */ } };
+const teaserAllowed = () => { try { return localStorage.getItem(TEASER_OFF_KEY) !== "1"; } catch { return true; } };
+const allowTeaser = (on: boolean) => { try { if (on) localStorage.removeItem(TEASER_OFF_KEY); else localStorage.setItem(TEASER_OFF_KEY, "1"); } catch { /* ignore */ } };
 const PAGES = new Set(["home", "urgent", "calendar", "research", "improve", "models", "projects", "more", "office", "settings"]);
 let seq = 0;
 
@@ -92,8 +106,10 @@ export default function GlobalCopilot({
   onGo,
   onRefresh,
   toast,
+  nameOf,
 }: {
   route: Route;
+  nameOf: (projectId?: string) => string;
   tick: number;
   onOpenProject: (projectId: string) => void;
   onGo: (r: Route) => void;
@@ -103,7 +119,7 @@ export default function GlobalCopilot({
   const projectId = route.page === "project" ? route.id : "";
   const routeName = route.page;
   const mobile = useIsMobile();
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const canRun = can("run_commands");
 
   const [open, setOpen] = useState(false);
@@ -121,13 +137,20 @@ export default function GlobalCopilot({
   const [dirs, setDirs] = useState<CopilotDirective[]>([]);
   const [dirText, setDirText] = useState("");
   const [dirBusy, setDirBusy] = useState(false);
+  const [teaserOn, setTeaserOn] = useState(teaserAllowed);
   const [greeting, setGreeting] = useState("");
   const [items, setItems] = useState<NextActionItem[]>([]);
   const [busyKey, setBusyKey] = useState("");
-  const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [sending, setSending] = useState(false);
+  // 4.19.0: 대화 · 초안 · 이력은 과제마다 따로. keep 은 화면을 옮긴 뒤에도 앞 대화를 이어 볼 때의 대상이다
+  const [keep, setKeep] = useState<string | null>(null);
+  const scope = keep ?? (projectId || GENERAL);
+  const chat = useConversations<Msg>(scope, `${me?.email ?? ""}|${me?.role ?? ""}`);
+  const { msgs, patch, draft: askText, setDraft: setAskText } = chat;
+  const sending = chat.running.includes(scope);
+  const scopeName = (s: string) => (s ? nameOf(s) : "전체 업무");
+  const lastScope = useRef(projectId || GENERAL);
+  const [prevScope, setPrevScope] = useState<string | null>(null);
   const [mailInit, setMailInit] = useState<MailDraftInit | null>(null);
-  const [askText, setAskText] = useState("");
   const [uploading, setUploading] = useState(false);
   const speech = useRef<{abort: () => void} | null>(null);
   const [listening, setListening] = useState(false);
@@ -159,9 +182,6 @@ export default function GlobalCopilot({
       }
     } finally { setUploading(false); }
   };
-  const sessionId = useRef("");
-  const abortRef = useRef<AbortController | null>(null);
-  const lastTeasedKey = useRef("");
   const teaserTimer = useRef<number | undefined>(undefined);
   const fadeTimer = useRef<number | undefined>(undefined);
   const dismissedKeys = useRef<Set<string>>(new Set());
@@ -177,7 +197,9 @@ export default function GlobalCopilot({
   const expired = useSessionExpired();
 
   // 카드 · 도킹 패널은 비모달(포커스 가두기 없음), 모바일 시트는 모달. Esc 는 안쪽 목록 → 대화 순으로 한 층씩 닫는다
-  useDialogFocus(dialogRef, { enabled: open && !mailInit, trap: mobile, fallback: "[data-copilot-open]",
+  const slot = useRightSlot();
+  const yielded = open && !mobile && slot.inspectors > 0 && slot.front === "inspector"; // 상세창에 자리를 내준 동안
+  useDialogFocus(dialogRef, { enabled: open && !mailInit && !yielded, trap: mobile, fallback: "[data-copilot-open]",
     onEscape: () => { if (dirOpen) setDirOpen(false); else setOpen(false); } });
 
   // 모바일 시트가 열린 동안 뒤 화면은 스크롤하지 않는다
@@ -225,7 +247,7 @@ export default function GlobalCopilot({
         if (other) return;
         setTeaser(false);
         // 이미 열려 있으면 초안과 선택 범위를 그대로 두고 초점만 옮긴다
-        if (!openRef.current) flushSync(() => { setOpenedBy("key"); setOpen(true); });
+        flushSync(() => { chatToFront(); if (!openRef.current) { setOpenedBy("key"); setOpen(true); } });
         inputRef.current?.focus({ preventScroll: true });
       }
     };
@@ -234,9 +256,31 @@ export default function GlobalCopilot({
   }, []);
 
   // 4.19.0 모바일 머리줄 「AI 비서」 단추: 건수 · 열림을 알려 주고, 누르면 여기서 연다
-  useEffect(() => onOpenCopilot(() => { setTeaser(false); setOpenedBy("click"); setOpen(true); }), []);
+  useEffect(() => onOpenCopilot(() => { setTeaser(false); chatToFront(); setOpenedBy("click"); setOpen(true); }), []);
   const badgeCount = nudge === "list" ? 0 : items.length;
-  useEffect(() => { publishCopilotStatus({ open, count: badgeCount, sending, docked: isDocked }); }, [open, badgeCount, sending, isDocked]);
+  const anySending = chat.running.length > 0;
+  const answers = chat.unread.length;
+  // 화면을 옮기면 대화도 새 범위로 바뀐다. 코파일럿이 옮긴 경우에만 보던 답을 붙잡아 둔다(navigate 의 follow)
+  const follow = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const now = projectId || GENERAL;
+    if (now === lastScope.current) return;
+    setPrevScope(lastScope.current);
+    lastScope.current = now;
+    setKeep(follow.current !== null && follow.current !== now ? follow.current : null);
+    follow.current = null;
+  }, [projectId]);
+  // 답을 기다리는 동안 움직이는 신호는 답변 옆 하나만(사이드바 점멸을 멈춘다)
+  useEffect(() => {
+    if (!open || !sending) return;
+    document.documentElement.dataset.copilotLive = "1";
+    return () => { delete document.documentElement.dataset.copilotLive; };
+  }, [open, sending]);
+  const seenScope = useRef<string | null>(null);
+  seenScope.current = open && !yielded ? scope : null;
+  const { markRead } = chat;
+  useEffect(() => { if (open && !yielded) markRead(scope); }, [open, yielded, scope, chat.unread, markRead]);
+  useEffect(() => { publishCopilotStatus({ open, count: badgeCount, sending: anySending, docked: isDocked, answers }); }, [open, badgeCount, anySending, isDocked, answers]);
 
   // 4.2.0: 화면 체류 텔레메트리 (메타데이터만) · 하위 탭 변화 추적
   useEffect(() => startCopilotTelemetry(), []);
@@ -258,6 +302,24 @@ export default function GlobalCopilot({
     setTeaserFading(false);
   }, []);
 
+  // 읽는 동안(올려 두기 · 초점)에는 시간을 멈추고, 벗어나면 남은 만큼만 더 보여 준다
+  const teaserLeft = useRef(0);
+  const teaserSince = useRef(0);
+  const runTeaser = useCallback(() => {
+    window.clearTimeout(teaserTimer.current);
+    window.clearTimeout(fadeTimer.current);
+    setTeaserFading(false);
+    teaserSince.current = Date.now();
+    fadeTimer.current = window.setTimeout(() => setTeaserFading(true), Math.max(0, teaserLeft.current - TEASER_FADE_MS));
+    teaserTimer.current = window.setTimeout(() => { setTeaser(false); setTeaserFading(false); }, teaserLeft.current);
+  }, []);
+  const holdTeaser = () => {
+    window.clearTimeout(teaserTimer.current);
+    window.clearTimeout(fadeTimer.current);
+    setTeaserFading(false);
+    teaserLeft.current = Math.max(2000, teaserLeft.current - (Date.now() - teaserSince.current));
+  };
+
   // 응답 반영: 목록은 그대로 바꾸고(제자리), 말풍선 · 배지는 확신도로 정한다
   const apply = useCallback((r: NextActionsResponse) => {
     const list = (r.items || []).filter((x) => !dismissedKeys.current.has(x.key));
@@ -269,17 +331,16 @@ export default function GlobalCopilot({
     const top = list[0];
     if (level !== "teaser" || !top) return;
     const line = r.teaser_line || top.speech || top.title;
-    const teaseKey = `${routeName}:${projectId}:${top.key}:${line}`;
-    if (teaseKey === lastTeasedKey.current || askTextRef.current.trim() || typingNow()) return;
-    lastTeasedKey.current = teaseKey;
+    // 4.19.0: 같은 제안은 한 세션에 한 번. 대화 · 다른 창이 열려 있거나 쓰는 중이면 꺼내지 않고 다음 기회로 미룬다
+    if (!teaserAllowed() || wasTeased(top.key) || openRef.current || askTextRef.current.trim() || typingNow()
+      || document.querySelector('[aria-modal="true"], .inspector, [data-vaul-drawer][data-state="open"]')) return;
+    rememberTeased(top.key);
     setTeaserLine(line);
     setTeaserFading(false);
     setTeaser(true);
-    window.clearTimeout(teaserTimer.current);
-    window.clearTimeout(fadeTimer.current);
-    fadeTimer.current = window.setTimeout(() => setTeaserFading(true), TEASER_MS - TEASER_FADE_MS);
-    teaserTimer.current = window.setTimeout(() => { setTeaser(false); setTeaserFading(false); }, TEASER_MS);
-  }, [projectId, routeName]);
+    teaserLeft.current = TEASER_MS;
+    runTeaser();
+  }, [runTeaser]);
 
   // 선제 제안: 결정론 목록 즉시 표시. 구버전 서버면 종전 next-actions
   const load = useCallback(() => {
@@ -349,18 +410,13 @@ export default function GlobalCopilot({
     catch (e: any) { toast(e.message || "삭제하지 못했습니다.", "err"); }
   };
 
-  useEffect(() => {
-    const el = logRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [msgs]);
-
-  useEffect(() => () => abortRef.current?.abort(), []);
-
-  const patch = (id: number, f: (m: Msg) => Msg) => setMsgs((list) => list.map((m) => (m.id === id ? f(m) : m)));
+  const tail = useFollowTail(logRef, msgs, scope, open);
+  const [spoken, setSpoken] = useState(""); // 낭독기에는 시작 · 완료 · 실패만 한 번씩
 
   // ------------------------------------------------------------ 화면 동작
   const navigate = (a: { route?: string; project_id?: string; tab?: string; highlight_id?: string }) => {
     const r = a.route || "home";
+    follow.current = (r === "project" ? a.project_id || GENERAL : GENERAL) === (projectId || GENERAL) ? null : scope;
     if (r === "project" && a.project_id) {
       if (a.tab) requestProjectTab(a.project_id, a.tab);
       onOpenProject(a.project_id);
@@ -378,7 +434,7 @@ export default function GlobalCopilot({
   };
 
   // 과제 맥락에서 일해야 하는 요청: 기존 개인 구독 경로 (과제 지시 · 모바일 지시 시트)
-  const sendAsCommand = async (q: string, pid = projectId) => {
+  const sendAsCommand = async (q: string, pid = scope) => {
     if (pid && canRun) {
       try {
         await api.command(pid, q);
@@ -527,32 +583,58 @@ export default function GlobalCopilot({
   sendingRef.current = sending;
   useEffect(() => onCopilotAsk((d) => {
     setTeaser(false);
+    chatToFront();
     if (!openRef.current) setOpenedBy("click");
     setOpen(true);
     if (d.send && !sendingRef.current) { void sendRef.current(d.prompt); return; }
-    setAskText(d.prompt);
-    window.setTimeout(() => inputRef.current?.focus(), 30);
+    fillRef.current(d.prompt);
   }), []);
+
+  // 초안 채우기: 쓰던 글이 있으면 지우지 않고 다음 줄에 붙인다. 앞서 채운 문장을 고치지 않았으면 바꿔 넣는다
+  const filled = useRef("");
+  const fill = (p: string) => {
+    setAskText((d) => (!d.trim() || d === filled.current ? p : `${d.trimEnd()}\n${p}`));
+    filled.current = p;
+    window.setTimeout(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      el.focus({ preventScroll: true });
+      el.setSelectionRange(el.value.length, el.value.length);
+    }, 30);
+  };
+  const fillRef = useRef(fill);
+  fillRef.current = fill;
 
   // ------------------------------------------------------------ 대화 (SSE)
   const send = async (raw?: string) => {
     const q = (raw ?? askText).trim();
-    if (!q || sending || uploading) return;
-    setAskText("");
+    if (!q || uploading) return;
+    const at = scope; // 과제 · 처리 범위는 보낸 순간에 고정한다
+    const ctrl = chat.begin(at);
+    if (!ctrl) return;
+    if (raw === undefined) setAskText("");
+    setKeep(at === (projectId || GENERAL) ? null : at);
+    tail.toEnd();
+    setSpoken("응답을 기다리는 중");
     const history = msgs.filter((m) => m.text && !m.streaming).slice(-8).map((m) => ({ role: m.role, content: m.text }));
     const uid = ++seq;
     const aid = ++seq;
-    setMsgs((list) => [...list.slice(-30), { id: uid, role: "user", text: q }, { id: aid, role: "assistant", text: "", streaming: true, status: "요청을 이해하는 중…" }]);
-    setSending(true);
-    const pv = projectId ? currentProjectView(projectId) : { tab: "", stageId: "", selectedId: "" };
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
+    chat.append(at, [{ id: uid, role: "user", text: q }, { id: aid, role: "assistant", text: "", streaming: true, status: "", question: q, since: Date.now() }]);
+    const pv = at ? currentProjectView(at) : { tab: "", stageId: "", selectedId: "" };
     let gotAny = false;
+    let ended: Msg["end"];
+    const finish = (end: NonNullable<Msg["end"]>, error = "") => {
+      ended = end;
+      patch(aid, (m) => ({ ...m, streaming: false, status: "", end, error }));
+      if (ctrl.signal.aborted && end !== "stopped") return;
+      if (seenScope.current === at) setSpoken(end === "done" ? "답변 완료" : end === "failed" ? "답변 미완료" : "응답 수신을 중지했습니다");
+      else if (end !== "stopped") chat.markUnread(at);
+    };
     const onEvent = (e: CopilotEvent) => {
       gotAny = true;
       switch (e.event) {
         case "status":
-          if (e.data.session_id) sessionId.current = e.data.session_id;
+          if (e.data.session_id) chat.sessions.current.set(at, e.data.session_id);
           patch(aid, (m) => ({ ...m, status: e.data.text }));
           break;
         case "delta":
@@ -565,8 +647,11 @@ export default function GlobalCopilot({
           } else if (e.data.type === "clarify") {
             const c = e.data;
             patch(aid, (m) => ({ ...m, clarify: c }));
-          } else {
+          } else if (seenScope.current === at) {
             runAction(e.data);
+          } else { // 그사이 다른 화면으로 갔거나 닫았다: 하던 일을 끊지 않는다
+            const c = e.data;
+            patch(aid, (m) => ({ ...m, held: [...(m.held || []), c] }));
           }
           break;
         case "background_job": {
@@ -578,39 +663,40 @@ export default function GlobalCopilot({
           break;
         }
         case "error":
-          patch(aid, (m) => ({ ...m, text: m.text || e.data.message }));
+          finish("failed", e.data.message);
           break;
         case "done":
-          if (e.data.session_id) sessionId.current = e.data.session_id;
-          patch(aid, (m) => ({ ...m, streaming: false, status: "", sources: e.data.sources, followups: e.data.followups, ms: e.data.elapsed_ms, tier: e.data.tier }));
+          if (e.data.session_id) chat.sessions.current.set(at, e.data.session_id);
+          patch(aid, (m) => ({ ...m, sources: e.data.sources, followups: e.data.followups, ms: e.data.elapsed_ms, tier: e.data.tier }));
+          if (!ended) finish("done");
           break;
       }
     };
     try {
       await api.copilotChat({
         message: q,
-        session_id: sessionId.current || undefined,
-        view_context: { route: routeName, project_id: projectId || undefined, project_tab: pv.tab || undefined,
+        session_id: chat.sessions.current.get(at),
+        view_context: { route: at === (projectId || GENERAL) ? routeName : at ? "project" : "home", project_id: at || undefined, project_tab: pv.tab || undefined,
           active_stage_id: pv.stageId || undefined, selected_item_id: pv.selectedId || undefined },
         history,
       }, onEvent, ctrl.signal);
-      patch(aid, (m) => ({ ...m, streaming: false, status: "" }));
+      if (!ended) finish("failed", "완료 신호 없이 연결이 끝났습니다."); // 받은 부분을 다 온 답처럼 보이지 않게
     } catch (err: any) {
       if (err?.name === "AbortError") {
-        patch(aid, (m) => ({ ...m, streaming: false, status: "", text: m.text || "중지했습니다." }));
-      } else if (!gotAny && (!(err instanceof ApiError) || err.status === 404 || err.status === 405)) {
-        // 구버전 서버 · 연결 실패: 종전 즉답 → 과제 지시 경로
+        finish("stopped");
+      } else if (!gotAny && err instanceof ApiError && (err.status === 404 || err.status === 405)) {
+        // 구버전 서버: 종전 즉답 → 과제 지시 경로. 연결이 끊긴 경우는 이미 처리됐을 수 있어 저절로 다시 보내지 않는다
         await legacyAsk(q, aid);
+        finish("done");
       } else {
-        patch(aid, (m) => ({ ...m, streaming: false, status: "", text: m.text || err?.message || "응답을 받지 못했습니다." }));
+        finish("failed", err?.message || "응답을 받지 못했습니다.");
       }
     } finally {
-      abortRef.current = null;
-      setSending(false);
+      chat.end(at, ctrl);
     }
   };
 
-  const legacyAsk = async (q: string, aid: number) => {
+  const legacyAsk = async (q: string, aid: number, projectId = scope) => {
     try {
       const r = await api.quickAsk(q, projectId);
       if (r.route === "answer" && r.answer) {
@@ -620,18 +706,30 @@ export default function GlobalCopilot({
     } catch {
       // 즉답 실패는 조용히 기존 지시 경로로 넘긴다
     }
-    patch(aid, (m) => ({ ...m, streaming: false, status: "", text: "과제 AI 지시로 넘깁니다." }));
+    patch(aid, (m) => ({ ...m, status: "", text: "과제 AI 지시로 넘깁니다." }));
     await sendAsCommand(q);
   };
 
   sendRef.current = send;
-  const stop = () => abortRef.current?.abort();
+  const stop = () => chat.stop(scope);
   const followup = (f: CopilotFollowup) => {
     if (f.action) { runAction(f.action); return; }
-    const p = f.prompt || "";
-    if (p.endsWith(": ") || p.endsWith(":")) { setAskText(p); inputRef.current?.focus(); return; }
-    void send(p);
+    if (f.prompt) fill(f.prompt); // 추천은 채우기만 한다. 보내기는 사용자가 누른다
   };
+
+  const copy = async (text: string) => {
+    try { await navigator.clipboard.writeText(text); toast("답변을 복사했습니다.", "ok"); }
+    catch { toast("복사하지 못했습니다. 답변을 직접 선택해 복사해 주세요.", "err"); }
+  };
+  // 서버 작업이 남아 있을 수 있을 때 확인하러 가는 곳: 그 과제의 실행 이력, 과제 밖이면 홈의 작업함
+  const openWork = (m: Msg) => {
+    const pid = m.jobs?.find((j) => j.project_id)?.project_id || scope;
+    navigate(pid ? { route: "project", project_id: pid, tab: "flow" } : { route: "home" });
+  };
+  // 이 화면의 대화가 아닌 것을 보고 있거나, 방금 옮겨 와 앞 대화가 남아 있을 때
+  const here = projectId || GENERAL;
+  const other = scope !== here ? here
+    : [...chat.unread, ...chat.running, ...(prevScope !== null && !msgs.length ? [prevScope] : [])].find((s) => s !== here && chat.has(s)) ?? null;
 
   const topItem = items[0];
   const lastUser = [...msgs].reverse().find((m) => m.role === "user");
@@ -654,13 +752,14 @@ export default function GlobalCopilot({
       aria-label="AX AI 코파일럿"
       style={panelStyle}
       data-state={presence} data-opened-by={openedBy} data-mode={mobile ? "sheet" : isDocked ? "dock" : "card"}
+      data-yield={yielded || undefined} inert={yielded || undefined}
       className={`copilot-panel glass-thick pointer-events-auto flex flex-col overflow-hidden border ${panelPos}`}
     >
       <div className="border-b border-line py-2 pl-4 pr-2">
         <div className="flex items-center gap-1">
-          <OpticalAperture size={19} state={sending ? "thinking" : "focus"} className="mr-1 shrink-0 text-accent-icon" />
+          <OpticalAperture size={19} state="focus" className="mr-1 shrink-0 text-accent-icon" />
           {/* 모바일은 제목으로 들어온다(열자마자 키보드가 화면을 덮지 않게). PC 는 입력창으로 */}
-          <h2 className="min-w-0 flex-1 truncate text-t3 text-fg-strong outline-none" tabIndex={-1} data-autofocus={mobile ? "" : undefined}>AX 코파일럿</h2>
+          <h2 className="min-w-0 flex-1 truncate text-t3 text-fg-strong outline-none" tabIndex={-1} data-autofocus={mobile ? "" : undefined} title={scopeName(scope)}>{scope ? scopeName(scope) : "AX 코파일럿"}</h2>
           {!mobile && (
             <button type="button" onClick={toggleDock} aria-pressed={isDocked}
               title={isDocked ? "작은 카드로" : canDock ? "오른쪽에 고정" : "화면을 넓히면 고정할 수 있습니다"}
@@ -689,8 +788,17 @@ export default function GlobalCopilot({
         </div>
       )}
 
-      <div ref={logRef} className={`min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-3.5 ${
-        mobile || isDocked ? "" : "max-h-[54dvh]"}`} aria-live="polite">
+      {other !== null && (
+        <div className="flex items-center gap-2 border-b border-line bg-surface-subtle px-4 py-1 text-xs text-fg-secondary">
+          <span className="min-w-0 flex-1 truncate">{scope !== here ? `${scopeName(scope)} 대화를 보는 중` : `${scopeName(other)} 대화${chat.unread.includes(other) ? "에 새 답변" : chat.running.includes(other) ? "에서 답변을 받는 중" : ""}`}</span>
+          <button type="button" className="min-h-[32px] shrink-0 rounded-md px-2 font-semibold text-accent hover:bg-overlay/[0.05] max-md:min-h-[44px]"
+            onClick={() => setKeep(other === here ? null : other)}>{scope !== here ? "이 화면 대화로" : "이어 보기"}</button>
+        </div>
+      )}
+      <p className="sr-only" role="status">{spoken}</p>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div ref={logRef} data-copilot-log className={`min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-3.5 ${
+        mobile || isDocked ? "" : "max-h-[54dvh]"}`}>
         {mobile && canRun && (
           <button type="button" onClick={() => { setOpen(false); openMobileAiComposer(projectId || undefined); }}
             className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-accent-solid px-3 text-sm font-bold text-fg-on-accent press">
@@ -742,7 +850,11 @@ export default function GlobalCopilot({
                   </button>
                 </div>
               ))}
-              <div className="flex justify-end pt-1">
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <label className="inline-flex items-center gap-1.5 text-meta text-fg-secondary max-md:min-h-[44px]">
+                  <input type="checkbox" checked={teaserOn} onChange={(e) => { setTeaserOn(e.target.checked); allowTeaser(e.target.checked); if (!e.target.checked) hideTeaser(); }} />
+                  먼저 말 거는 제안 표시
+                </label>
                 <button type="button" onClick={() => void forgetMemory()} className="rounded px-1 text-meta text-fg-subtle hover:text-danger">
                   개인 기억 삭제
                 </button>
@@ -756,6 +868,11 @@ export default function GlobalCopilot({
             {greeting && (
               <p className="rounded-xl rounded-tl-sm border border-line bg-overlay/[0.03] px-3 py-2 text-xs leading-relaxed text-fg">{greeting}</p>
             )}
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="질문 예시">
+              {(scope ? ["이 과제에서 지금 할 일 알려줘", "이 과제 관련 근거 자료 찾아줘"] : ["지연된 병목 알려줘", "이번 주 마감 정리해줘"]).map((q) => (
+                <button key={q} type="button" onClick={() => fill(q)} className="rounded-full border border-line px-3 py-1.5 text-xs text-fg-secondary hover:border-accent-line hover:text-accent max-md:min-h-[44px]">{q}</button>
+              ))}
+            </div>
             {items.length === 0 ? (
               <p className="py-3 text-center text-xs text-fg-muted">지금 화면에서 급하게 처리할 제안은 없습니다.</p>
             ) : items.map((item) => (
@@ -811,10 +928,33 @@ export default function GlobalCopilot({
           <p key={m.id} className="ml-8 rounded-xl rounded-br-sm bg-surface-sunken px-3 py-2 text-sm leading-relaxed text-fg-strong">{m.text}</p>
         ) : (
           <div key={m.id} className="mr-2 space-y-2 py-1">
-            {m.status && <p className="text-meta text-fg-muted" role="status">{m.status}</p>}
-            {(m.text || m.streaming) && (
-              <p className={`whitespace-pre-wrap text-sm leading-relaxed text-fg ${m.streaming ? "copilot-caret" : ""}`}>{m.text}</p>
+            {/* 움직이는 신호는 여기 하나: 보내면 조리개가 한 번 열리고, 다 받으면 한 번 닫힌다. 첫 글자가 오면 멈춘다 */}
+            <div className="flex items-start gap-2">
+              <OpticalAperture size={16} state={m.streaming ? "focus" : m.end === "done" ? "done" : "idle"} className="copilot-sign mt-1 shrink-0 text-accent-icon" />
+              <div className="min-w-0 flex-1">
+                {m.streaming && !m.text && <Waiting status={m.status} since={m.since ?? 0} />}
+                {m.text && <p className={`whitespace-pre-wrap text-sm leading-relaxed text-fg ${m.streaming ? "copilot-caret" : ""}`}>{m.text}</p>}
+                {m.streaming && m.text && m.status && <p className="mt-1 text-meta text-fg-muted">{m.status}</p>}
+              </div>
+            </div>
+            {m.end === "failed" && (
+              <div className="rounded-lg border border-danger-icon/40 px-3 py-2 text-xs text-fg-secondary" data-copilot-incomplete>
+                <p><b className="font-semibold text-danger">답변 미완료</b>{m.error ? ` · ${m.error}` : ""}</p>
+                <p className="mt-0.5">{m.jobs?.length ? "이 요청의 작업이 이미 시작됐습니다. 다시 보내면 한 번 더 실행될 수 있습니다." : "앞선 요청이 처리됐을 수 있으니 작업 상태를 먼저 확인하세요."}</p>
+                <div className="mt-1.5 flex flex-wrap gap-2">
+                  <button type="button" className="btn-ghost" onClick={() => openWork(m)}>작업 상태 보기</button>
+                  {m.question && <button type="button" className="btn-ghost" disabled={sending} onClick={() => void send(m.question)}>다시 시도</button>}
+                </div>
+              </div>
             )}
+            {m.end === "stopped" && (
+              <p className="text-xs text-fg-muted" data-copilot-stopped>응답 수신 중지
+                {!!m.jobs?.length && <> · <button type="button" className="font-semibold text-accent underline-offset-2 hover:underline max-md:min-h-[44px]" onClick={() => openWork(m)}>작업 상태 보기</button></>}</p>
+            )}
+            {m.held?.map((a, i) => (
+              <button key={`held-${i}`} type="button" className="btn-ghost" onClick={() => runAction(a)}>
+                {a.type === "open_mail_draft" ? "메일 초안 열기" : a.type === "offer_command" ? "과제에 AI 지시로 보내기" : "안내한 화면 열기"}</button>
+            ))}
             {m.confirms?.map((c, i) => (
               <div key={i} className="rounded-lg border border-warn-icon/40 bg-warn-led/[0.06] px-2.5 py-2">
                 <p className="text-meta text-warn">{c.label}{c.description ? ` · ${c.description}` : ""}</p>
@@ -881,6 +1021,8 @@ export default function GlobalCopilot({
                     {f.label}
                   </button>
                 ))}
+                {m.text && <button type="button" onClick={() => void copy(m.text)} className={`inline-flex items-center gap-1 rounded-lg px-2 text-meta text-fg-muted hover:text-fg ${mobile ? "min-h-[44px]" : "py-1"}`}>
+                  <Copy className="h-3.5 w-3.5" aria-hidden />복사</button>}
                 {m.tier === "balanced" && <span className="text-meta text-fg-subtle">심층 분석 모델</span>}
                 {m.quick && <span className="text-meta text-fg-subtle">즉답 · 팀 공용 경량 모델{m.ms ? ` · ${(m.ms / 1000).toFixed(1)}초` : ""}</span>}
                 {canRun && m.id === msgs[msgs.length - 1]?.id && lastUser && m.text && (
@@ -894,6 +1036,9 @@ export default function GlobalCopilot({
           </div>
         ))}
       </div>
+      {tail.behind && <button type="button" onClick={tail.toEnd}
+        className="btn-ghost absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-surface"><ArrowDown className="h-4 w-4" aria-hidden />새 답변</button>}
+      </div>
 
       <div className="flex flex-wrap items-center gap-2 px-3 py-1 text-xs text-fg-muted">
         {projectId && can("view_artifacts") && <>
@@ -903,16 +1048,15 @@ export default function GlobalCopilot({
               accept=".png,.jpg,.jpeg,.pdf,.pptx,.csv,.xlsx,.txt,.md,.docx"
               onChange={e => { void attach(Array.from(e.target.files || [])); e.target.value = ""; }} />
           </label>
-          <button className="btn-ghost" disabled={sending || uploading} onClick={() => void send("측정값 비교")}>측정값 비교</button>
+          <button className="btn-ghost" disabled={sending || uploading} onClick={() => fill("측정값 비교")}>측정값 비교</button>
         </>}
         {SpeechCtor() && <button className="btn-ghost" onClick={dictate}>{listening ? "듣는 중 · 취소" : "받아쓰기"}</button>}
       </div>
       <div className="border-t border-line px-3 py-2.5" style={mobile ? { paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" } : undefined}>
       {/* 4.18.0 Leica 스타일 AI 커맨드 바(하단 내측 도광선 + 광학 조리개 + 원형 물리 전송 버튼) */}
-      <div className="optical-bar flex items-end gap-1.5 p-1.5" data-state={sending ? "responding" : undefined}>
-        {sending && <BorderBeam variant="edge" />}
+      <div className="optical-bar flex items-end gap-1.5 p-1.5">
         <span className="mb-2 ml-1.5 flex shrink-0 items-center" aria-hidden>
-          <OpticalAperture size={17} state={sending ? "thinking" : "idle"} className="text-accent-icon" />
+          <OpticalAperture size={17} state="idle" className="text-accent-icon" />
         </span>
         <textarea
           ref={inputRef}
@@ -922,7 +1066,7 @@ export default function GlobalCopilot({
           value={askText}
           onChange={(e) => setAskText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}
-          placeholder={mobile ? "묻거나 시키기 (예: 지연된 병목 알려줘)" : "묻거나 시키기 (예: VCSEL 과제 일정 탭 열어줘 · 팀장님께 결과 메일 써줘)"}
+          placeholder={scope ? "이 과제에 질문하기" : "묻거나 시키기"}
           aria-label="코파일럿에게 보낼 말"
         />
         {sending ? (
@@ -949,11 +1093,11 @@ export default function GlobalCopilot({
         {!isDocked && panel}
 
         {/* 접힌 상태: 1줄 말풍선 티저 + 오브 */}
-        {!(open && isDocked) && (
+        {!(open && isDocked && !yielded) && (
           <div className="pointer-events-auto flex items-center gap-2">
             {/* 4.2.0: 확신도 높은 개인 AI 제안만 말풍선 + [바로 실행]. 포커스를 가져가지 않고 7초 뒤 사라진다 */}
             {!open && teaser && topItem && (
-              <div role="status"
+              <div role="status" data-copilot-teaser onPointerEnter={holdTeaser} onPointerLeave={runTeaser} onFocus={holdTeaser} onBlur={runTeaser}
                 className={`flex max-w-[300px] items-center gap-2 rounded-2xl rounded-br-sm glass-thin border border-accent-line/40 px-3 py-2 text-xs text-fg-strong transition-opacity duration-sheet motion-reduce:transition-none ${
                   teaserFading ? "opacity-0" : "opacity-100"}`}>
                 {topItem.impression_id && <SeenMarker id={topItem.impression_id} />}
@@ -970,10 +1114,11 @@ export default function GlobalCopilot({
                 </button>
               </div>
             )}
-            <button type="button" data-copilot-open onClick={() => { hideTeaser(); setOpenedBy("click"); setOpen((v) => !v); }}
-              aria-label="AX 코파일럿 열기 (Ctrl/⌘+K)" aria-expanded={open}
+            <button type="button" data-copilot-open onClick={() => { hideTeaser(); setOpenedBy("click"); if (yielded) chatToFront(); else { chatToFront(); setOpen((v) => !v); } }}
+              aria-label={`AX 코파일럿 열기 (Ctrl/⌘+K)${answers ? ` · 새 답변 ${answers}건` : ""}`} aria-expanded={open && !yielded}
               className="glass optical-orb press group relative flex h-12 w-12 items-center justify-center rounded-full border border-line text-accent-strong">
-              <OpticalAperture size={22} state={sending ? "thinking" : open ? "focus" : "idle"} />
+              <OpticalAperture size={22} state={open || anySending ? "focus" : "idle"} />
+              {answers > 0 && <span className="led absolute bottom-0.5 right-0.5" data-tone="ok" title="새 답변" aria-hidden />}
               {badgeCount > 0 && (
                 <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-warn-tint px-1 text-meta font-bold text-warn ring-1 ring-inset ring-warn-icon/30">{badgeCount}</span>
               )}
@@ -985,6 +1130,16 @@ export default function GlobalCopilot({
       <MailDraftModal open={mailInit !== null} init={mailInit} onClose={() => setMailInit(null)} toast={toast} />
     </>
   );
+}
+
+/** 첫 글자 전까지의 한 줄. 진행률을 지어내지 않고, 10초가 넘으면 기다리는 중임을 알린다 */
+function Waiting({ status, since }: { status?: string; since: number }) {
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setLong(true), Math.max(0, since + 10_000 - Date.now()));
+    return () => window.clearTimeout(t);
+  }, [since]);
+  return <p className="text-sm text-fg-muted" data-copilot-waiting>{long ? `아직 응답을 기다리고 있어요${status ? ` · ${status}` : ""}` : status || "응답 기다리는 중"}</p>;
 }
 
 function SeenMarker({id}: {id:string}) {

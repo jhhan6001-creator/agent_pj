@@ -66,16 +66,16 @@ export function flashHighlight(id: string, waitMs = 3500): void {
 
 // ---------------------------------------------------------------- 3.2.0 내 업무 데스크 → 코파일럿 직결
 //  · 데스크의 명령 칩 · 카드 AI 버튼은 문장만 코파일럿에 넘긴다. 실행은 코파일럿 도구의 권한 검사 · 확인 버튼을 그대로 거친다
-//  · "빠른 조사: " 처럼 콜론으로 끝나는 문장은 보내지 않고 입력창에 채워 이어 쓰게 한다
+//  · 4.19.0: 채우기와 보내기를 부르는 쪽이 정한다(문장 끝 기호로 짐작하지 않는다). 추천 · 칩 · 카드 단추는 늘 채우기만 하고,
+//    사용자가 직접 써서 보낸 문장만 send 다. 누르는 것만으로 모델 호출이 나가지 않는다
 export const COPILOT_ASK_EVENT = "rdax:copilot-ask";
 export interface CopilotAskDetail { prompt: string; send: boolean }
 
 /** 코파일럿이 받았으면 true. 아직 준비되지 않았으면(늦게 불러오는 중) false 이므로 부른 쪽은 적은 글을 지우지 않는다 */
-export function askCopilot(prompt: string): boolean {
+export function askCopilot(prompt: string, mode: "fill" | "send" = "fill"): boolean {
   const p = (prompt || "").trim() ? prompt : "";
   if (!p || typeof window === "undefined") return false;
-  const send = !/:\s*$/.test(p);
-  return !window.dispatchEvent(new CustomEvent<CopilotAskDetail>(COPILOT_ASK_EVENT, { detail: { prompt: p, send }, cancelable: true }));
+  return !window.dispatchEvent(new CustomEvent<CopilotAskDetail>(COPILOT_ASK_EVENT, { detail: { prompt: p, send: mode === "send" }, cancelable: true }));
 }
 
 export function onCopilotAsk(fn: (d: CopilotAskDetail) => void): () => void {
@@ -103,8 +103,8 @@ export function onProactiveUpdate(fn: (d: ProactiveUpdateDetail) => void): () =>
 // ---------------------------------------------------------------- 4.19.0 호출 단추 ↔ 코파일럿
 //  · 모바일 호출 단추는 머리줄에 늘 있다(떠 있는 단추 제거). 코파일럿은 열림 · 건수만 알려 주고 단추는 그것만 그린다
 //  · 코파일럿은 늦게 불러오므로(lazy) 먼저 누른 요청을 기억했다가 준비되면 연다
-export interface CopilotStatus { open: boolean; count: number; sending: boolean; docked: boolean }
-let status: CopilotStatus = { open: false, count: 0, sending: false, docked: false };
+export interface CopilotStatus { open: boolean; count: number; sending: boolean; docked: boolean; /** 보지 않은 답변 */ answers: number }
+let status: CopilotStatus = { open: false, count: 0, sending: false, docked: false, answers: 0 };
 const statusSubs = new Set<() => void>();
 export function publishCopilotStatus(next: CopilotStatus): void {
   if ((Object.keys(next) as (keyof CopilotStatus)[]).every((k) => next[k] === status[k])) return;
@@ -130,3 +130,18 @@ export function onOpenCopilot(fn: () => void): () => void {
 /** 모바일 「내 AI 연결」 빠른 확인 시트 열기 (코파일럿 머리의 「연결 정보」 · 더보기) */
 export const AI_CONNECTION_EVENT = "rdax:ai-connection";
 export const openAiConnection = () => window.dispatchEvent(new Event(AI_CONNECTION_EVENT));
+
+// ---------------------------------------------------------------- 4.19.0 오른쪽 자리 교대 (상세창 480px ↔ 코파일럿)
+//  · 둘 다 열려 있으면 나중에 부른 쪽만 보인다. 코파일럿은 숨을 뿐 닫히지 않으므로 답 · 인용 · 초안이 그대로다
+export interface RightSlot { inspectors: number; front: "inspector" | "chat" }
+let slot: RightSlot = { inspectors: 0, front: "chat" };
+const slotSubs = new Set<() => void>();
+function setSlot(next: RightSlot) { slot = next; slotSubs.forEach((f) => f()); }
+export function enterInspector(): () => void {
+  setSlot({ inspectors: slot.inspectors + 1, front: "inspector" });
+  return () => setSlot({ inspectors: slot.inspectors - 1, front: slot.inspectors > 1 ? slot.front : "chat" });
+}
+export const chatToFront = () => { if (slot.front !== "chat") setSlot({ ...slot, front: "chat" }); };
+export function useRightSlot(): RightSlot {
+  return useSyncExternalStore((f) => { slotSubs.add(f); return () => { slotSubs.delete(f); }; }, () => slot);
+}

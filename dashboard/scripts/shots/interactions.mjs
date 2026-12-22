@@ -9,8 +9,9 @@ const browser = await launch();
 const PC = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
-async function open(size, { hash = "home", scenario = "", init, reducedMotion, font } = {}) {
+async function open(size, { hash = "home", scenario = "", init, reducedMotion, font, stream } = {}) {
   const ctx = await newContext(browser, { size, theme: "light", scenario, reducedMotion, font });
+  if (stream) await ctx.addInitScript(fakeStream);
   if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage();
   const errors = [];
@@ -21,6 +22,32 @@ async function open(size, { hash = "home", scenario = "", init, reducedMotion, f
   await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
   await page.locator("[data-copilot-open]").first().waitFor({ timeout: 8000 });
   return { ctx, page, errors, chats };
+}
+/** 변의 길이가 모두 다른 상자 하나짜리 GLB */
+function boxGlb() {
+  const pos = new Float32Array(24), idx = new Uint16Array([0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3]);
+  for (let i = 0; i < 8; i++) pos.set([i & 1 ? 40 : 0, i & 2 ? 10 : 0, i & 4 ? 22 : 0], i * 3);
+  const bin = Buffer.concat([Buffer.from(pos.buffer), Buffer.from(idx.buffer)]);
+  let json = JSON.stringify({ asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, name: "top" }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }], buffers: [{ byteLength: bin.length }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 96 }, { buffer: 0, byteOffset: 96, byteLength: 72 }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 8, type: "VEC3", min: [0, 0, 0], max: [40, 10, 22] }, { bufferView: 1, componentType: 5123, count: 36, type: "SCALAR" }] });
+  json = json.padEnd(Math.ceil(json.length / 4) * 4);
+  const u32 = (...n) => Buffer.from(new Uint32Array(n).buffer);
+  return Buffer.concat([u32(0x46546c67, 2, 28 + json.length + bin.length), u32(json.length, 0x4e4f534a), Buffer.from(json), u32(bin.length, 0x004e4942), bin]);
+}
+/** 코파일럿 답변을 검사에서 한 조각씩 흘려보낸다: window.__chat[i].push(event, data) · close() */
+function fakeStream() {
+  window.__chat = [];
+  const real = window.fetch;
+  window.fetch = (u, o) => {
+    if (!String(u).endsWith("/api/copilot/chat")) return real(u, o);
+    let c;
+    const e = { body: JSON.parse(o.body), aborted: false, close: () => c.close(), push: (ev, d) => c.enqueue(new TextEncoder().encode(`event: ${ev}\ndata: ${JSON.stringify(d)}\n\n`)) };
+    window.__chat.push(e);
+    o.signal?.addEventListener("abort", () => { e.aborted = true; try { c.error(new DOMException("stop", "AbortError")); } catch { /* 이미 끝남 */ } });
+    return Promise.resolve(new Response(new ReadableStream({ start: (x) => { c = x; } }), { headers: { "Content-Type": "text/event-stream" } }));
+  };
 }
 const active = (page) => page.evaluate(() => {
   const a = document.activeElement;
@@ -247,6 +274,141 @@ const checks = {
     await denied.page.getByRole("button", { name: "다시 불러오기" }).waitFor({ timeout: 8000 }).catch(() => {});
     ok("조회 실패에 0건 문구를 쓰지 않는다", (await denied.page.getByText("지금 맡은 일이 없습니다").count()) === 0 && (await denied.page.getByRole("button", { name: "다시 불러오기" }).count()) === 1);
     await denied.ctx.close();
+  },
+  async "ask"(ok) {
+    const { ctx, page, chats } = await open(PC);
+    const box = page.locator(HAS_FILL);
+    await page.locator("[data-copilot-open]").click();
+    await page.getByRole("group", { name: "질문 예시" }).getByRole("button").first().click();
+    await page.waitForTimeout(100);
+    ok("예시는 채우기만 한다", (await box.inputValue()).length > 3 && !chats.length);
+    await box.fill("내가 쓰던 글");
+    await page.getByRole("group", { name: "질문 예시" }).getByRole("button").first().click();
+    ok("쓰던 글을 지우지 않는다", (await box.inputValue()).startsWith("내가 쓰던 글\n"), await box.inputValue());
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(250);
+    const home = page.locator('[data-desk="now"] input, [data-desk="now"] textarea').first();
+    await home.fill("이번 주 마감 알려줘");
+    await home.press("Enter");
+    await page.waitForTimeout(400);
+    ok("직접 쓴 문장은 한 번 보낸다", chats.length === 1 && chats[0].message === "이번 주 마감 알려줘", JSON.stringify(chats));
+    ok("쓰던 초안은 남아 있다", (await box.inputValue()).startsWith("내가 쓰던 글"));
+    await ctx.close();
+  },
+  async "chat"(ok) {
+    const { ctx, page, errors } = await open(PC, { hash: "p/P-SYN-001", init: () => { localStorage.setItem("rdax.copilotDock", "1"); }, stream: true });
+    const box = page.locator(HAS_FILL), log = page.locator("[data-copilot-log]"), panel = page.locator(PANEL);
+    const emit = (i, event, data) => page.evaluate(([i, e, d]) => window.__chat[i].push(e, d), [i, event, data]);
+    const n = () => page.evaluate(() => window.__chat.length);
+    const body = (i) => page.evaluate((i) => window.__chat[i].body, i);
+    const go = (h) => page.evaluate((h) => { location.hash = h; }, h).then(() => page.waitForTimeout(500));
+    await page.locator("[data-copilot-open]").click();
+    await box.fill("측정 조건 정리");
+    await box.evaluate((t) => { for (let i = 0; i < 2; i++) t.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
+    await page.waitForTimeout(150);
+    ok("연타해도 요청은 하나", (await n()) === 1, String(await n()));
+    ok("첫 글자 전 문구", /응답 기다리는 중/.test(await log.innerText()));
+    const moving = () => panel.evaluate((p) => { const own = new Set(); document.getAnimations().forEach((a) => { const t = a.effect?.target; if (a.playState === "running" && a.effect.getTiming().iterations === Infinity && t?.checkVisibility?.()) own.add(t.closest?.("svg,.ai-glyph,.light-sweep,.copilot-caret") ?? t); }); return [...own].map((x) => String(x.className?.baseVal ?? x.className)); });
+    await page.clock.runFor(10_500);
+    ok("10초가 넘으면 기다린다고 알린다", /아직 응답을 기다리고 있어요/.test(await log.innerText()), await log.innerText());
+    await emit(0, "status", { text: "자료 찾는 중…", session_id: "cp_a" });
+    await emit(0, "delta", { text: "가나다라 ".repeat(400) });
+    await page.waitForTimeout(150);
+    const end = () => log.evaluate((e) => Math.round(e.scrollHeight - e.scrollTop - e.clientHeight));
+    ok("바닥에서는 답을 따라간다", (await end()) <= 2, String(await end()));
+    const m = await moving();
+    ok("끝없이 도는 신호는 하나 이하", m.length <= 1, m.join(" | "));
+    await log.evaluate((e) => { e.scrollTop = 40; });
+    await page.waitForTimeout(80);
+    await emit(0, "delta", { text: "추가 ".repeat(300) });
+    await page.waitForTimeout(150);
+    ok("위로 읽으면 줄이 그대로", (await log.evaluate((e) => e.scrollTop)) === 40);
+    await page.getByRole("button", { name: "새 답변", exact: true }).click();
+    ok("새 답변 단추는 끝으로", (await end()) <= 2 && (await page.getByRole("button", { name: "새 답변", exact: true }).count()) === 0);
+
+    await box.fill("A 초안");
+    await go("p/P-SYN-002");
+    ok("다른 과제에는 초안 · 이력이 섞이지 않는다", (await box.inputValue()) === "" && !(await log.innerText()).includes("측정 조건 정리"));
+    await box.fill("둘째 질문");
+    await box.press("Enter");
+    await page.waitForTimeout(120);
+    const b = await body(1);
+    ok("보낸 과제 · 이력이 정확하다", (await n()) === 2 && b.view_context.project_id === "P-SYN-002" && !b.history?.length && !b.session_id, JSON.stringify(b));
+    await emit(0, "client_action", { type: "navigate", route: "calendar" });
+    await emit(0, "done", { elapsed_ms: 1200, session_id: "cp_a", sources: [], followups: [] });
+    await page.evaluate(() => window.__chat[0].close());
+    await page.waitForTimeout(250);
+    ok("앞 대화의 화면 이동이 끼어들지 않는다", (await page.evaluate(() => location.hash)) === "#p/P-SYN-002");
+    ok("새 답변 도착을 한 줄로 알린다", (await panel.getByText(/대화에 새 답변/).count()) === 1);
+    await page.getByRole("button", { name: "중지", exact: true }).or(page.getByRole("button", { name: /중지/ })).first().click();
+    await page.waitForTimeout(200);
+    ok("중지하면 수신 중지로 표시", (await page.locator("[data-copilot-stopped]").count()) === 1 && (await page.evaluate(() => window.__chat[1].aborted)));
+    await go("p/P-SYN-001");
+    ok("돌아오면 초안이 그대로", (await box.inputValue()) === "A 초안", await box.inputValue());
+    ok("안내한 화면은 단추로 남는다", (await page.getByRole("button", { name: "안내한 화면 열기" }).count()) === 1);
+
+    await box.press("Enter");
+    await page.waitForTimeout(120);
+    ok("이어 물으면 같은 대화", (await body(2)).session_id === "cp_a" && (await body(2)).history.length >= 1, JSON.stringify(await body(2)));
+    await emit(2, "delta", { text: "부분 답변입니다" });
+    await panel.getByRole("button", { name: "코파일럿 닫기" }).click();
+    await page.waitForTimeout(250);
+    ok("닫아도 요청을 끊지 않는다", !(await page.evaluate(() => window.__chat[2].aborted)));
+    await page.evaluate(() => window.__chat[2].close());
+    await page.waitForTimeout(150);
+    ok("닫힌 동안 온 결과를 단추에 표시", /새 답변 1건/.test((await page.locator("[data-copilot-open]").getAttribute("aria-label")) ?? ""));
+    await page.locator("[data-copilot-open]").click();
+    await page.waitForTimeout(250);
+    ok("끊긴 답은 부분을 남기고 미완료로 표시", /부분 답변입니다/.test(await log.innerText()) && (await page.locator("[data-copilot-incomplete]").count()) === 1);
+    ok("저절로 다시 보내지 않는다", (await n()) === 3);
+    await page.getByRole("button", { name: "다시 시도" }).click();
+    await page.waitForTimeout(120);
+    ok("다시 시도는 같은 질문 한 번", (await n()) === 4 && (await body(3)).message === "A 초안");
+
+    ok("오류 없음", !errors.length, errors[0]);
+    await ctx.close();
+  },
+  async "slot"(ok) {
+    const { ctx, page, errors } = await open(PC, { init: () => { localStorage.setItem("rdax.copilotDock", "1"); localStorage.setItem("rdax.homeTab", "team"); }, stream: true });
+    const box = page.locator(HAS_FILL), log = page.locator("[data-copilot-log]"), panel = page.locator(PANEL);
+    await page.locator("[data-copilot-open]").click();
+    await box.fill("병목 정리");
+    await box.press("Enter");
+    await page.waitForTimeout(150);
+    await page.evaluate(() => { const c = window.__chat[0]; c.push("delta", { text: "긴 답 ".repeat(700) }); c.push("done", { elapsed_ms: 900, sources: [], followups: [] }); c.close(); });
+    await box.fill("이어 쓸 말");
+    await page.waitForTimeout(250);
+    await log.evaluate((e) => { e.scrollTop = 60; });
+    await page.waitForTimeout(80);
+    await page.locator("main .group").filter({ hasText: /^정식 과제/ }).first().click({ timeout: 4000 });
+    await page.waitForTimeout(400);
+    ok("상세창이 열리면 대화는 비킨다", (await page.locator(".inspector").count()) === 1 && !(await panel.isVisible()));
+    await page.getByRole("button", { name: "대화로 돌아가기" }).click({ timeout: 3000 });
+    await page.waitForTimeout(400);
+    ok("돌아오면 위치 · 초안 유지", (await panel.isVisible()) && (await log.evaluate((e) => e.scrollTop)) === 60 && (await box.inputValue()) === "이어 쓸 말", String(await log.evaluate((e) => e.scrollTop)));
+    ok("오류 없음", !errors.length, errors[0]);
+    await ctx.close();
+  },
+  async "model"(ok) {
+    const { ctx, page } = await open(PC, { hash: "p/P-SYN-001" });
+    const f = { name: "assembly.glb", kind: "glb", size: 900, url: "/api/projects/P-SYN-001/files/mcad/v1/assembly.glb", modified: 1 };
+    await ctx.route("**/api/projects/P-SYN-001/artifacts", (r) => r.fulfill({ json: { artifacts: [], files: [f], slides: [], pptx: null, xlsx: null, gate: null } }));
+    let up = false;
+    await ctx.route("**/mcad/v1/*", (r) => (!up ? r.fulfill({ status: 500, body: "" }) : r.request().url().endsWith("json") ? r.fulfill({ json: { checks: [] } }) : r.fulfill({ body: boxGlb() })));
+    await page.reload();
+    await page.getByRole("button", { name: /산출물|스펙|설계/ }).or(page.getByRole("tab", { name: /산출물|스펙|설계/ })).first().click();
+    const again = page.getByRole("button", { name: "다시 열기" });
+    await again.waitFor({ timeout: 8000 });
+    ok("열지 못하면 파일 이름과 내려받기를 남긴다", (await page.getByRole("link", { name: /assembly\.glb/ }).count()) === 1);
+    up = true;
+    await again.click();
+    const views = page.getByRole("group", { name: "보는 방향" });
+    await views.waitFor({ timeout: 8000 });
+    const shot = async (n) => { await views.getByRole("button", { name: n }).click(); return (await page.locator('[aria-label="기구 모델 회전 및 확대"]').screenshot()).toString("base64"); };
+    const [reset, front, side, reset2] = [await shot("초기화"), await shot("앞"), await shot("옆"), await shot("초기화")];
+    ok("앞 · 옆은 서로 다른 모습", front !== side && front !== reset);
+    ok("초기화는 처음 모습으로", reset === reset2);
+    await ctx.close();
   },
   async "overflow"(ok) {
     for (const w of [320, 390, 767, 768, 1024, 1279, 1280, 1440]) {

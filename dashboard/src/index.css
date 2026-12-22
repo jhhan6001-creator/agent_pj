@@ -445,6 +445,9 @@ button.kpi-cell:hover::after, button.kpi-cell:focus-visible::after { transform: 
 /* 키보드 초점 (1.14.0: 1px → 2px Teal, 바탕 대비 7.7:1 · 마우스 클릭에는 표시하지 않음) */
 :where(button, a, select, input, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 :where(input, textarea, select):focus-visible { outline-offset: 0; }
+/* 4.19.0: 초점 테두리는 겹치지 않게 바깥 입력 줄 하나만 */
+.optical-bar textarea:focus-visible { outline: none; }
+.optical-bar:has(textarea:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 0; }
 
 /* 4.15.0 M-12 달력 움직임 정리: 등장 애니메이션 · 일정 hover 밝기 · 칸 hover · 사선 흐름 · 오늘 번짐 막대 지움. 달 넘김은 즉시 */
 .fc .fc-button { transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out), color var(--t-fast); }
@@ -598,6 +601,10 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
 @media (pointer: coarse) { .pointer-coarse-44 { height: 44px; width: 44px; } }
 html[data-copilot-dock] #root { padding-right: 420px; }
 html[data-copilot-dock] .studio-bar { right: 420px; padding-right: 1.25rem; } /* 4.19.0: 고정할 폭이 되는지는 useDockFit 한 곳에서 판정한다 */
+/* 4.19.0 7장: 답변 옆 표시만 움직인다. 완료는 한 번 닫힘(동심원 없음), 열려 있는 동안 사이드바 점멸과 작업 쓸기는 멈춘다 */
+.copilot-sign .oa-ripple { display: none; }
+.copilot-panel[data-yield] { visibility: hidden; }
+html[data-copilot-live] :is(.ai-dock, .ai-chip) .ai-glyph *, html[data-copilot-live] .copilot-panel .light-sweep::after { animation-play-state: paused !important; }
 .copilot-caret::after { content: "▍"; margin-left: 1px; color: rgb(var(--c-accent-icon)); animation: none; } /* 4.13.0 M-14: 흘러나오는 동안만, 깜빡임 없음 */
 
 /* 4.19.0 새 첫 화면: 본문 안쪽이 실제로 960px 이상일 때만 두 열(코파일럿 고정 · 글자 확대에도 같은 기준) */
