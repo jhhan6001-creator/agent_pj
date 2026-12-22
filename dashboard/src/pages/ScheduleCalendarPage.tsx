@@ -2,7 +2,7 @@
 // v0.85 일정 및 달력 — FullCalendar(MIT 코어). 4.15.0 10.4 화이트 톤
 //  레이어: 과제 마일스톤(선 + ◆) · 회의 · 리뷰(accent-softer) · 병목·지연 구간(warn 빗금 + 아이콘, reported_at ~ 해소 예정일)
 //  상단 병목 요약 스트립 · 이벤트 클릭 → 우측 480px 인스펙터 · 날짜 클릭 → 새 마일스톤/미팅/병목 · 마일스톤 드래그 → PATCH
-//  4.25.0: 일정 제목을 자르지 않고 줄을 바꿔 다 보이고, 아래 줄에 담당 · 과제명. 휴대폰 월간은 색 막대 + 고른 날의 일정 목록
+//  4.26.0: 일정 제목을 자르지 않고 줄을 바꿔 다 보이고, 아래 줄에 담당 · 과제명. 휴대폰 월간은 색 막대 + 고른 날의 일정 목록
 //  1.8.0: 빈 날짜를 끌어 기간을 잡으면 그 기간의 남은 업무 · 진행 과제 · 병목 요약표(RangeSummary)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useModalPresence } from "../lib/motion";

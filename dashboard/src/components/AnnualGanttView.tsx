@@ -74,7 +74,7 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
   const rows = (plan?.rows ?? []).filter((r) => (!filter || r.status === filter) && (!track || r.track_name === track));
   const todayFrac = plan && plan.today.startsWith(String(year)) ? yearFrac(plan.today, year) : null;
   const monthW = mobile ? 84 : 0; // 모바일은 달마다 84px 고정 → 가로 스크롤
-  const nameW = mobile ? 152 : 320; // 4.25.0: 긴 과제명을 줄바꿈으로 다 보이게 넓힘(이전 132 · 220)
+  const nameW = mobile ? 152 : 320; // 4.26.0: 긴 과제명을 줄바꿈으로 다 보이게 넓힘(이전 132 · 220)
 
   const jump = (frac: number) => {
     const el = scroller.current;

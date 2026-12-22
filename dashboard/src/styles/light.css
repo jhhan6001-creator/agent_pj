@@ -117,7 +117,7 @@
 :root:not([data-theme="dark"]) .fc .fc-list-event.ev-milestone, :root:not([data-theme="dark"]) .fc .fc-list-event.ev-meeting,
 :root:not([data-theme="dark"]) .fc .fc-list-event.ev-bottleneck,
 :root:not([data-theme="dark"]) .fc .fc-list-event.ev-bottleneck.ev-alert-red { background: transparent; background-image: none; border: 0; }
-/* 4.25.0 휴대폰 월간 색 막대 · 아래 목록의 종류 표시 */
+/* 4.26.0 휴대폰 월간 색 막대 · 아래 목록의 종류 표시 */
 :root:not([data-theme="dark"]) .cal-key, :root:not([data-theme="dark"]) .cal-daypick .fc .fc-daygrid-event.fc-event { background: rgb(var(--c-fg-muted)); border: 0; }
 :root:not([data-theme="dark"]) .cal-key.ev-meeting, :root:not([data-theme="dark"]) .cal-daypick .fc .fc-daygrid-event.ev-meeting { background: rgb(var(--c-accent-icon)); border: 0; }
 :root:not([data-theme="dark"]) .cal-key.ev-bottleneck, :root:not([data-theme="dark"]) .cal-daypick .fc .fc-daygrid-event.ev-bottleneck { background: rgb(var(--c-warn-icon)); border: 0; }

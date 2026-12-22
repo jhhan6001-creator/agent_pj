@@ -169,7 +169,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           )}
           {route.page === "home" ? (
             <div className="flex min-w-0 flex-1 items-center gap-1.5 pr-1">
-              {/* 4.25.0: 좁은 머리줄에서는 잘리던 명판 대신 회사 로고를 크게 */}
+              {/* 4.26.0: 좁은 머리줄에서는 잘리던 명판 대신 회사 로고를 크게 */}
               <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM 선행연구팀 AX" className="h-auto w-[148px] min-w-0" draggable={false} />
             </div>
           ) : (
@@ -254,7 +254,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
             <select className="input rounded-xl" value={pid} onChange={(e) => setPid(e.target.value)}>
               <option value="">선택하세요</option>
               {ideas.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
-              <option value="__new">+ 새 아이디어방 열기 (첫 줄이 이름)</option>
+              {can("create_ideas") && <option value="__new">+ 새 아이디어방 열기 (첫 줄이 이름)</option>}
             </select></label>
           <textarea className="input h-32 rounded-xl bg-canvas p-3" value={text} onChange={(e) => setText(e.target.value)}
             placeholder="떠오른 아이디어 · 참고 자료 · 질문 (Slack 과제 채널에도 남습니다)" />

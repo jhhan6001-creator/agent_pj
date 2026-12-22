@@ -1,4 +1,4 @@
-"""Platform 4.25.0: 달력 일정이 잘리지 않고, 회사 로고가 크게 보인다. 파일만 읽는 정적 검사다."""
+"""Platform 4.26.0: 달력 일정이 잘리지 않고, 회사 로고가 크게 보인다. 파일만 읽는 정적 검사다."""
 from __future__ import annotations
 
 import re

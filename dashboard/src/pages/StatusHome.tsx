@@ -243,6 +243,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
         <MobileStatusHome projects={projects} segments={segments} pending={pending} bn={bn} telemetry={telemetry}
           progress={progress} tick={tick} setInspect={setInspect} onOpen={onOpen} toast={toast}
           refresh={async () => { reload(); load(); }} view={mobileView} onView={onMobileView}
+          onNewIdea={can("create_ideas") ? () => setNewIdea(true) : undefined}
           top={mobileView === "today" ? <DecisionDeck pending={pending} bn={bn} toast={toast} onOpen={onOpen} reload={() => { reload(); load(); }} /> : undefined} />
         {modals}
       </div>
@@ -259,7 +260,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
           <span className="text-t5 text-fg-muted" title="30초마다, 실시간 알림이 오면 바로 갱신"><time className="num">{stamp?.slice(0, 5) ?? "확인 중"}</time> 갱신</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {can("report_bottlenecks") && <button className="btn-ghost" onClick={() => setBnModal(true)}><AlertTriangle className="h-4 w-4" />병목·지연 보고</button>}
-            {can("run_commands") && <button className="btn-ghost" onClick={() => setNewIdea(true)}><Plus className="h-4 w-4" />새 아이디어방</button>}
+            {can("create_ideas") && <button className="btn-ghost" onClick={() => setNewIdea(true)}><Plus className="h-4 w-4" />새 아이디어방</button>}
             {can("run_commands") && <button className="btn-ghost" onClick={() => setKickoff(true)}><Plus className="h-4 w-4" />새 과제</button>}
           </div>
         </header>
@@ -270,7 +271,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
           {can("report_bottlenecks") && (
             <button className="btn-ghost" onClick={() => setBnModal(true)}><AlertTriangle className="h-4 w-4" />병목·지연 보고</button>
           )}
-          {can("run_commands") && (
+          {can("create_ideas") && (
             <button className="btn-ghost" onClick={() => setNewIdea(true)}><Plus className="h-4 w-4" />새 아이디어방</button>
           )}
           {can("run_commands") && (
@@ -279,7 +280,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
         </>} />}
 
       <div className="page-wrap pt-1">
-      {(!next || newcomer) && <OnboardingCard onNewIdea={can("run_commands") ? () => setNewIdea(true) : undefined} />}
+      {(!next || newcomer) && <OnboardingCard onNewIdea={can("create_ideas") ? () => setNewIdea(true) : undefined} />}
       {(!next || homeTab === "team") && <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {!next && homeTabs}
         {homeTab === "team" && (
@@ -293,7 +294,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
 
       {homeTab === "desk" ? (<>
         <MorningDesk tick={tick} onOpen={onOpen} onUrgent={() => onMobileView?.("urgent")} toast={toast} />
-        {next && !newcomer && <OnboardingCard collapsed onNewIdea={can("run_commands") ? () => setNewIdea(true) : undefined} />}
+        {next && !newcomer && <OnboardingCard collapsed onNewIdea={can("create_ideas") ? () => setNewIdea(true) : undefined} />}
       </>) : (<>
 
       {/* 1.16.0 첫 벤토 줄: 팀 전체 「지금 확인할 항목」 + 나에게 온 「오늘 할 일」(Engine 2.5) */}
