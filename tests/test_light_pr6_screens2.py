@@ -94,8 +94,10 @@ def test_t21_flow_selected_edge():
 def test_urgent_one_header_and_groups():
     panel = read("components/UrgentTaskPanel.tsx")
     assert "단기 · 긴급 분배 보드" not in panel
+    groups = read("lib/urgent.ts")  # 4.29.0(ADR 049): 기한 순서로 묶는 셈은 화면 밖 순수 함수로 옮겼다
     for g in ('"지난 기한"', '"이번 주"', '"기한 없음"'):
-        assert g in panel, g
+        assert g in groups, g
+    assert "bands(" in panel and 'from "../lib/urgent"' in panel
     for hexv in ("#0A0D12", "#080A0E", "#0B0D12", "#1B1014", "#101218"):
         assert hexv not in panel
     assert "opacity-75" not in panel and "transition-all" not in panel
@@ -108,7 +110,8 @@ def test_urgent_one_header_and_groups():
 def test_research_tabs_and_grade_counts():
     page = read("pages/ResearchDbPage.tsx")
     assert "<PageTabs" in page and "<Kpi" not in page
-    assert 'label="근거 등급"' in page and "sticky top-0" in page
+    # 4.29.0(ADR 049): 등급 셈과 거르기는 근거 눈금(EvidenceBench)이 함께 한다
+    assert "<EvidenceBench" in page and 'aria-label="근거 등급"' in read("components/EvidenceBench.tsx") and "sticky top-0" in page
     ws = read("components/Workspace.tsx")
     assert '"opacity-60"' not in ws and "출처 미확인" in ws
 

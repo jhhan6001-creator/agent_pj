@@ -10,7 +10,7 @@ import { IconApprove, IconEdit, IconInfo, IconMore, IconOwner, IconRefresh } fro
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileBottomSheet, { MemoSheet } from "../components/MobileBottomSheet";
 import { api, dday, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type MMItem, type PlanResponse, type Project, type ProjectPm, type TrackInfo } from "../api/client";
-import { BriefView, EvidenceTable, TrackStepper } from "../components/Workspace";
+import { BriefView, EvidenceTable, GradeCounts, TrackStepper } from "../components/Workspace";
 import { SchematicViewer } from "../components/ecad/SchematicViewer";
 import DesignBox from "../components/DesignBox";
 import FwBuildPanel from "../components/FwBuildPanel";
@@ -207,10 +207,13 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const curSub = subs.find((s) => s.id === sub && s.show) ? sub : "brief";
   const curHint = subs.find((s) => s.id === curSub)?.hint;
   const planUnread = planRes?.unread_ids?.length ?? 0;
-  const verified = evs.filter((e) => e.verified_by_sub_verifier);
   const gateKind = project?.gate_kind ?? "";
   const thumbBar = mobile && can("approve_gates") && !incubating && !busy && (project?.signal === "gate_waiting" || ["ppt_approval", "escalation"].includes(gateKind))
     && gateKind !== "stage_input";
+  const writeBrief = () => {
+    setJob({ title: "AI가 개요서를 쓰는 중", since: Date.now() });
+    act(() => api.regenerateBrief(projectId), "개요서를 만들기 시작했습니다.");
+  };
   const approveNow = async () => {
     setGateBusy(true);
     try {
@@ -383,7 +386,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             </select>
             {can("run_commands") && (
               <button className="btn-ghost" disabled={!!busy}
-                onClick={() => { setJob({ title: "AI가 개요서를 다시 만드는 중", since: Date.now() }); act(() => api.regenerateBrief(projectId), "개요서를 다시 만들기 시작했습니다."); }}>
+                onClick={writeBrief}>
                 <IconRefresh className="h-4 w-4" />개요서 다시 만들기
               </button>
             )}
@@ -419,11 +422,13 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         <div className="space-y-5">
           <IdeaRoomPanel key={projectId} projectId={projectId} tick={tick} progress={progress} toast={toast} archived={!incubating} />
           <div className={`grid gap-5 ${incubating ? "" : "xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]"}`}>
-            <Card title="프로젝트 개요서" right={info?.brief?.updated_at ? <span className="text-xs font-normal text-fg-muted">{fmtAgo(info.brief.updated_at)} 갱신</span> : null}>
+            <Card title="프로젝트 개요서" className={info?.brief && Object.keys(info.brief).length ? "" : "self-start"} right={info?.brief?.updated_at ? <span className="text-xs font-normal text-fg-muted">{fmtAgo(info.brief.updated_at)} 갱신</span> : null}>
               <div className="px-5 py-4">
                 {info?.brief && Object.keys(info.brief).length
                   ? <BriefView brief={info.brief} tracks={tracks} changed={briefChanged} />
-                  : <Empty>아직 개요서가 없습니다. 「개요서 다시 만들기」로 만드세요.</Empty>}
+                  : <Empty art="artifacts" title="아직 개요서가 없습니다"
+                      action={!incubating && can("run_commands") && <button type="button" className="btn-ghost" disabled={!!busy} onClick={writeBrief}><IconEdit className="h-4 w-4" />개요서 만들기</button>}>
+                      {incubating ? "의견과 자료를 모은 뒤 위의 「개요서 다시 만들기」를 누르세요." : "모인 대화와 자료를 읽어 목적 · 대상 · 최종 결과물을 정리합니다."}</Empty>}
               </div>
             </Card>
             <div className={incubating || mobile ? "hidden" : "space-y-5"}>
@@ -445,10 +450,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             </div>
           </div>
           {can("view_artifacts") && !incubating && (
-            <Card title="근거 매트릭스" right={<span className="num text-xs font-normal text-fg-muted">
-              {evError ? "조회 실패" : "검증 " + verified.length} · A등급 {verified.filter((e) => e.evidence_grade === "A").length} · B등급 {verified.filter((e) => e.evidence_grade === "B").length} · C등급 {verified.filter((e) => e.evidence_grade === "C").length}
-            </span>}>
-              {evError ? <button className="btn-ghost" onClick={load}>근거 조회 실패 · 다시 불러오기</button> : <EvidenceTable items={evs} onDecide={(id, d) => act(() => api.decideEvidenceRevision(id, d),
+            <Card title="모은 근거" right={!evError && evs.length > 0 && <GradeCounts items={evs} />}>
+              {evError ? <Empty compact art="offline" title="근거를 불러오지 못했습니다" action={<button type="button" className="btn-ghost" onClick={load}>다시 불러오기</button>}>잠시 뒤 다시 시도해 주세요.</Empty> : <EvidenceTable items={evs} onDecide={(id, d) => act(() => api.decideEvidenceRevision(id, d),
                 d === "correction" ? "이전 결과의 정정으로 표시했습니다. 인용한 보고서에 값 변경을 알립니다." : "별도 측정으로 표시했습니다. 두 자료를 모두 유지합니다.")} />}
             </Card>
           )}

@@ -38,10 +38,10 @@ export default function MySettingsPage({ toast, goModels }: { toast: Toast; goMo
     ...(can("use_personal_llm") ? [{ id: "models" as const, label: "내 AI 연결", icon: <IconConnect className="h-4 w-4" /> }] : []),
   ];
   return (
-    <div className="min-h-app">
-      <PageHeader padded title="내 설정"
+    <div className="space-y-5">
+      <PageHeader title="내 설정"
         desc="회사 메일 계정 · 서명 · 주소록을 미리 연결해 두면 메일이 필요한 순간에 바로 초안을 쓰고 보낼 수 있습니다." />
-      <div className="mx-auto flex max-w-6xl gap-6 p-6 max-md:p-3">
+      <div className="flex gap-6">
         <div className="sticky top-4 hidden self-start lg:block">
           <SubNav label="내 설정 목차" value={here} onChange={(v) => (v === "models" ? goModels() : jump(`settings-${v}`))} items={navItems} />
         </div>

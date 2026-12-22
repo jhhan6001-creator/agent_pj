@@ -181,7 +181,8 @@ def test_dashboard_drops_external_chat_buttons_and_adds_ai_indicator():
     shell = (src / "layouts" / "AppShell.tsx").read_text(encoding="utf-8")
     assert "일정 및 달력" in shell and "병목 달력" not in shell
     research = (src / "pages" / "ResearchDbPage.tsx").read_text(encoding="utf-8")
-    assert "\"Grade " not in research and "A등급" in research
+    grades = (src / "lib" / "evidence.ts").read_text(encoding="utf-8")  # 4.29.0: 등급 이름은 근거 눈금 한 곳에만 적는다
+    assert "\"Grade " not in research + grades and '"A등급"' in grades and 'from "../lib/evidence"' in research
     cc = (src / "components" / "CharacterCustomizer.tsx").read_text(encoding="utf-8")
     assert "createPortal" in cc
 

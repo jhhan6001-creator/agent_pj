@@ -80,7 +80,7 @@ p, li, dd { text-wrap: pretty; }
   .kpi-num { @apply font-mono text-3xl font-semibold tabular-nums text-fg-strong; }
   .trow { height: var(--trow-h, 3.8667rem); }
   /* 버튼 8px · 주 버튼은 Teal 그라데이션(어두운 글자 대비 8:1), 마우스를 올리면 작은 글로우 */
-  .btn { min-height: 2.4rem; @apply inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40; }
+  .btn { min-height: 2.4rem; @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40; }
   .btn-primary { @apply btn font-semibold text-fg-on-accent; background-color: rgb(var(--btn-primary-bg, var(--c-brand))); }
   .btn-primary:not(:disabled):hover { background-color: rgb(var(--btn-primary-hover-bg, var(--c-brand))); box-shadow: var(--btn-primary-hover-shadow, inset 0 1px 0 rgb(var(--c-overlay) / 0.25)); filter: var(--btn-primary-hover-filter, brightness(1.06)); }
   .btn-ok { @apply btn bg-fg-strong text-surface hover:bg-fg; }
@@ -148,6 +148,7 @@ p, li, dd { text-wrap: pretty; }
 .markdown h1 { @apply mb-3 mt-5 text-t2 font-bold text-fg-strong; }
 .markdown h2 { @apply mb-2 mt-5 text-lg font-bold text-fg-strong; }
 .markdown h3 { @apply mb-2 mt-4 text-t3 font-semibold text-fg-strong; }
+.markdown :is(h4, h5, h6) { @apply mb-1.5 mt-4 text-t4 font-semibold text-fg-strong; }
 .markdown { line-height: 1.65; }
 .markdown p, .markdown li, .markdown blockquote { max-width: 70ch; }
 .markdown p { @apply my-2.5 text-fg-secondary; line-height: 1.65; }

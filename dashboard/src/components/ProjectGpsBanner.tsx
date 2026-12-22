@@ -5,7 +5,7 @@
 //   · 경로의 끝(깃발)은 최종 산출물이다. 맞춤 계획이 없는 과제는 트랙 단계가 경로이고, 그 끝에서 「맞춤 계획으로 전환」할 수 있다
 import { useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { IconNext, IconPlan, IconStage } from "./icons/AxIcons";
-import { dday, type Flow, type PlanGps, type PlanGpsStage, type PlanResponse, type Project } from "../api/client";
+import { dday, fmtDay, type Flow, type PlanGps, type PlanGpsStage, type PlanResponse, type Project } from "../api/client";
 import { buildCourse, nextStep, stationAt, STATION_LABEL, type Course, type StageTab, type Station } from "../lib/course";
 import type { MarkShape } from "./Glyphs";
 import { Word, type WordTone } from "./ui";
@@ -25,7 +25,6 @@ export function gpsLine(g: PlanGps): string {
     c ? `현재 집중 TASK: ${who(c)}${g.next ? ` → 다음: ${who(g.next)}` : ""}` : ""].filter(Boolean).join(" · ");
 }
 
-const md = (iso: string) => iso.slice(5).replace("-", "/");
 /** 사람이 살펴야 할 상태만 색을 쓴다(뜻은 homeSignals.PROJ_STATUS 와 같다) */
 const ALERT: Partial<Record<Station["state"], [WordTone, MarkShape]>> = { wait: ["danger", "stop"], bad: ["danger", "stop"], fix: ["warn", "warn"] };
 const State = ({ of, mark = false }: { of: Station["state"]; mark?: boolean }) => {
@@ -36,10 +35,10 @@ const State = ({ of, mark = false }: { of: Station["state"]; mark?: boolean }) =
 /** 끝난 단계는 날짜만(지난 기한이어도 붉게 하지 않는다) */
 function Due({ due, done }: { due: string; done: boolean }) {
   if (!due) return <span className="text-fg-muted">기한 미정</span>;
-  if (done) return <span className="num">{md(due)}</span>;
+  if (done) return <span className="num">{fmtDay(due)}</span>;
   const d = dday(due);
-  if (d && d.n < 0) return <span className="num text-danger">{md(due)} · {-d.n}일 지남</span>;
-  return <span className="num">{md(due)} <span className="text-fg-muted">{d?.label}</span></span>;
+  if (d && d.n < 0) return <span className="num text-danger">{fmtDay(due)} · {-d.n}일 지남</span>;
+  return <span className="num">{fmtDay(due)} <span className="text-fg-muted">{d?.label}</span></span>;
 }
 
 const Fact = ({ name, wide = false, children }: { name: string; wide?: boolean; children: ReactNode }) => (
@@ -142,14 +141,14 @@ export default function ProjectGpsBanner({ flow, data, project, pmName = "", bus
           {stations.map((s, i) => (
             <li key={s.key} data-state={s.state} data-here={i === at || undefined}>
               <button type="button" aria-current={i === at ? "step" : undefined} data-probe={probe === i || undefined}
-                aria-label={[`${s.seq}단계 ${s.label}`, STATION_LABEL[s.state], s.owner && `담당 ${s.owner}`, s.due && `마감 ${md(s.due)}`, s.out].filter(Boolean).join(", ")}
+                aria-label={[`${s.seq}단계 ${s.label}`, STATION_LABEL[s.state], s.owner && `담당 ${s.owner}`, s.due && `마감 ${fmtDay(s.due)}`, s.out].filter(Boolean).join(", ")}
                 onPointerEnter={(e) => { if (e.pointerType === "mouse") setProbe(i); }}
                 onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) setProbe(i); }} onBlur={() => { if (!mobile) setProbe(null); }}
                 onClick={() => (mobile ? setProbe(i === at ? null : i) : onStation(s.key, kind))}>
                 <span className="course-dot" aria-hidden />
                 <span className="course-label">{s.label}</span>
                 <span className="course-sub">{ALERT[s.state] ? <State of={s.state} />
-                  : kind === "plan" ? s.due && <span className="num">{md(s.due)}</span> : s.count > 0 && <span className="num">산출물 {s.count}건</span>}</span>
+                  : kind === "plan" ? s.due && <span className="num">{fmtDay(s.due)}</span> : s.count > 0 && <span className="num">산출물 {s.count}건</span>}</span>
               </button>
             </li>
           ))}

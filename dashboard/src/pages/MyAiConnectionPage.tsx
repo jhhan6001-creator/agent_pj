@@ -232,10 +232,10 @@ export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
         desc="개인 AI 구독(ChatGPT · Claude · Gemini)을 내 PC로 연결합니다. 회사 메일 · 서명 · 주소록은 「내 설정」에서 미리 연결합니다."
         right={<button className="btn-ghost" onClick={() => setRevision(v => v + 1)}><IconRefresh className="h-4 w-4" />새로고침</button>} />
       {/* 4.15.0 10.8: 한 줄 페이지 탭. 탭 설명은 각 탭 내용의 첫 줄로 */}
-      <PageTabs label="내 AI 연결 메뉴" idBase="ai" value={tab} onChange={setTab} className="px-6 max-md:px-3"
+      <PageTabs label="내 AI 연결 메뉴" idBase="ai" value={tab} onChange={setTab} className="px-7 max-md:px-4"
         items={TABS.map(([id, title]) => ({ id, label: title }))} />
       <div {...pageTabPanelProps("ai", tab)} className="focus:outline-none">
-        <p className="px-6 pt-4 text-t5 text-fg-muted max-md:px-3">{TABS.find(([id]) => id === tab)?.[2]}</p>
+        <p className="px-7 pt-4 text-t5 text-fg-muted max-md:px-4">{TABS.find(([id]) => id === tab)?.[2]}</p>
         {tab === "subs" && <SubscriptionHub toast={toast} revision={revision} onChanged={() => setRevision((v) => v + 1)} onOpenPc={() => setTab("pc")} onOpenAdv={() => setTab("adv")} />}
         {tab === "pc" && <ConnectPanel toast={toast} revision={revision} />}
         {tab === "adv" && <AdvancedSettings toast={toast} revision={revision} />}
@@ -268,7 +268,7 @@ function AdvancedSettings({ toast, revision }: { toast: Toast; revision: number 
   return (
     <>
       {/* 4.15.0 10.8: 탭 안의 탭 대신 왼쪽 구역 목록(좁으면 선택 상자) */}
-      <div className="flex gap-6 px-6 pt-4 max-lg:flex-col max-md:px-3">
+      <div className="flex gap-6 px-7 pt-4 max-lg:flex-col max-md:px-4">
       <SubNav label="고급 설정" value={tab} onChange={setTab} items={TABS.map(([id, title]) => ({ id, label: title }))} />
       <div className="min-w-0 flex-1">
       <p className="mb-2 text-t5 text-fg-muted">{TABS.find(([id]) => id === tab)?.[2]}</p>
@@ -411,7 +411,7 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
     return who;
   };
   return (
-    <section className="space-y-5 px-6 py-6 max-md:px-3 max-md:py-4">
+    <section className="space-y-5 px-7 py-5 max-md:px-4 max-md:py-4">
       <div>
         <h2 className="text-2xl font-bold text-fg-strong">내 PC · RD-AX Connect{data ? <span className="ml-2 text-base font-normal text-fg-muted">v{data.version}</span> : null}</h2>
         <p className="mt-1 text-sm text-fg-muted">GPT · Claude · Gemini 구독은 이 프로그램으로 씁니다. 창을 닫아도 트레이에서 연결을 유지합니다.</p>
@@ -997,7 +997,7 @@ function SubscriptionHub({ toast, revision, onChanged, onOpenPc, onOpenAdv }: { 
     <p className="text-xs leading-relaxed text-fg-muted">이전 방식(서버 로그인)으로 연결한 ChatGPT{hosted.account_hint ? ` (${hosted.account_hint})` : ""}가 남아 있습니다. PC를 사용하지 않을 때만 쓰이며 <button className="underline underline-offset-2 hover:text-fg" onClick={onOpenAdv}>고급 설정</button>에서 관리합니다.</p>
   ) : undefined;
   return (
-    <section className="space-y-5 px-6 py-6 max-md:px-3 max-md:py-4" aria-labelledby="sub-hub">
+    <section className="space-y-5 px-7 py-5 max-md:px-4 max-md:py-4" aria-labelledby="sub-hub">
       <div>
         <h2 id="sub-hub" className="text-2xl font-bold text-fg-strong">내 AI 구독 연결</h2>
         <p className="mt-1 text-sm text-fg-muted">① 내 PC를 연결한 뒤 ② 구독을 연결합니다. 로그인이 끝나면 응답 확인까지 자동으로 진행되고, 이후 내 요청은 팀 API 키 대신 내 구독으로 처리됩니다.</p>

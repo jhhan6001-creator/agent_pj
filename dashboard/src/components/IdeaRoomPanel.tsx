@@ -19,7 +19,7 @@ import { IconImage, IconRefresh, IconReport } from "./icons/AxIcons";
 import { OpticalPrism } from "./fx";
 import { revealElement } from "../lib/motion";
 import { Disclosure } from "./motion";
-import { api, fmtAgo, type BusEvent, type IdeaDraft, type IdeaNote, type IdeaRoom } from "../api/client";
+import { api, fmtTime, fmtAgo, type BusEvent, type IdeaDraft, type IdeaNote, type IdeaRoom } from "../api/client";
 import { Card } from "./ui";
 import AiWorking from "./AiWorking";
 import PhotoLightbox from "./PhotoLightbox";
@@ -28,9 +28,6 @@ import { buildIdeaTimeline, lineDiff, stamp as tlStamp, type TimelineEntry } fro
 import { SegTabs } from "./SegTabs";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
-const stamp = (iso: string) => new Date(iso).toLocaleString("ko-KR", {
-  timeZone: "Asia/Seoul", month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit",
-});
 const MAX_FILES = 6;
 const MAX_BYTES = 15 * 1024 * 1024;
 const ACCEPT = ".png,.jpg,.jpeg,.gif,.webp,.pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.hwp,.hwpx,.txt,.md,.csv";
@@ -277,7 +274,7 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload, isNew, v
       {isOpen && (
         <div className="mt-2.5 space-y-2 border-t border-line pl-6 pt-2.5">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-fg-muted">
-            <time dateTime={n.created_at}>{stamp(n.created_at)}</time>
+            <time dateTime={n.created_at}>{fmtTime(n.created_at)}</time>
             <span className="num text-fg-subtle">#{n.id}</span>
             {!!versions?.length && <span>{versions.map((v) => `v${v}`).join(" · ")} 초안 요청에 보냄</span>}
             {(n.mine || canModerate) && (
@@ -474,7 +471,7 @@ function DraftCard({ projectId, room, progress, toast, reload, onJump, onReady }
                 <button aria-current={cur ? "true" : undefined}
                   className={`inline-flex items-center gap-2 rounded-md text-left ${cur ? "text-fg-strong" : "text-accent hover:underline"}`}
                   onClick={() => setPick(d.id)} disabled={cur}>
-                  <span className="num">v{d.version}</span> · {PROVIDER[d.provider] || "개인 AI"} 작성 · {stamp(d.created_at)}
+                  <span className="num">v{d.version}</span> · {PROVIDER[d.provider] || "개인 AI"} 작성 · {fmtTime(d.created_at)}
                   {cur && <span className="rounded-md bg-surface-subtle px-1.5 text-xs text-fg-secondary">보는 중</span>}
                 </button>
               </li>;

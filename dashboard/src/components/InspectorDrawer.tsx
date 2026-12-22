@@ -6,7 +6,7 @@ import { Square } from "lucide-react";
 import AdaptiveInspector from "./AdaptiveInspector";
 import { useIsMobile } from "../hooks/useIsMobile";
 import {
-  api, fmtAgo, type AgentTelemetry, type BnList, type Bottleneck, type BusEvent, type MemberDetail, type PendingAction,
+  api, dayWord, fmtClock, fmtAgo, type AgentTelemetry, type BnList, type Bottleneck, type BusEvent, type MemberDetail, type PendingAction,
   type Project, type ProjectSegments,
 } from "../api/client";
 import BottleneckModal, { BnDot } from "./BottleneckModal";
@@ -179,7 +179,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <span className="truncate text-fg-strong">{b.title}</span>
-                <span className={`mono ml-auto shrink-0 ${b.alert === "red" ? "text-danger" : "text-warn"}`}>{b.d_label}</span>
+                <span className={`num ml-auto shrink-0 ${b.alert === "red" ? "text-danger" : "text-warn"}`}>{dayWord(b.d_label, true)}</span>
               </div>
               <div className="truncate text-xs text-fg-muted">
                 <button className="hover:underline" onClick={() => onOpen(b.project_id)}>{b.project_name || "공통"}</button>
@@ -229,7 +229,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
         {log.length === 0 && <Row><span className="text-fg-muted">최근 진행 메시지가 없습니다.</span></Row>}
         {log.map((e, i) => (
           <div key={i} className="flex gap-3 px-4 py-1.5 text-xs">
-            <span className="mono shrink-0 text-fg-muted">{e.created_at ? new Date(e.created_at).toLocaleTimeString("ko-KR", { hour12: false }) : ""}</span>
+            <span className="mono shrink-0 text-fg-muted">{fmtClock(e.created_at, true)}</span>
             <span className="min-w-0 flex-1 text-fg-secondary">{clean(e.message)}</span>
           </div>
         ))}

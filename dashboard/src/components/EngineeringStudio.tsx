@@ -6,13 +6,13 @@ import { lazy, Suspense, useState } from "react";
 import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
 import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import { IconCircuit, IconDownload, IconOpen, IconSheet, IconSimulator } from "./icons/AxIcons";
-import type { FileInfo } from "../api/client";
+import { fmtTime, type FileInfo } from "../api/client";
 import { SegTabs } from "./SegTabs";
 
 const Model3DViewer = lazy(() => import("./Model3DViewer"));
 
 const kb = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-const when = (s: number) => new Date(s * 1000).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+const when = (s: number) => fmtTime(s * 1000);
 /** art_proj_gan_hw_v1_schematic.svg → 「hw v1 회로도」 처럼 사람이 읽는 이름 */
 const pretty = (name: string, kind: string) => {
   const m = name.match(/_(hw|fw|me|planner|researcher|strategist)_v(\d+)_/i);

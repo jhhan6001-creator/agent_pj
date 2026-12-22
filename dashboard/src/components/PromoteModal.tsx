@@ -3,7 +3,7 @@
 // 2) 팀장이 확인·수정 → [정식 과제 확정 및 Flow 시작] → lifecycle_stage=ACTIVE + 선택 트랙 파이프라인 착수
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
-import { api, type Brief, type PromoteDraft } from "../api/client";
+import { api, fmtTime, type Brief, type PromoteDraft } from "../api/client";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import { useModalPresence } from "../lib/motion";
 import { TactileIcon } from "./fx/TactileIcon";
@@ -91,7 +91,7 @@ export default function PromoteModal({ projectId, onClose: closeNow, toast, onDo
             )}
             {d.has_brief && (
               <div className="flex items-center gap-3 border-b border-line px-5 py-2 text-xs text-fg-muted">
-                AI 초안 · {d.brief.updated_at ? new Date(d.brief.updated_at).toLocaleString("ko-KR") : ""}
+                AI 초안 · {fmtTime(d.brief.updated_at)}
                 <button className="btn-ghost ml-auto px-2 py-1 text-xs" disabled={busy} onClick={draft}>{busy ? "작성 중…" : "대화 반영해 다시 작성"}</button>
               </div>
             )}

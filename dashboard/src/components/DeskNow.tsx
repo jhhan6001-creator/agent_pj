@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { IconNext } from "./icons/AxIcons";
-import type { BriefItem, DeskAction, DeskFocusCard, MorningDesk as Desk } from "../api/client";
+import { dayWord, type BriefItem, type DeskAction, type DeskFocusCard, type MorningDesk as Desk } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useBgJobs } from "../lib/bgJobs";
 import { deskWhy, DESK_ICON, DESK_KIND, handoffTarget, overdueLabel } from "../lib/deskKinds";
@@ -142,8 +142,9 @@ function Row({ r, lead, mobile, armed, busy, onRun, onBrief, onPlan, onDisarm }:
   const k = f ? DESK_KIND[f.kind] ?? DESK_KIND.stage : b && DESK_KIND[b.kind] ? DESK_KIND[b.kind] : { label: b?.kind === "revision" ? "문서 정정" : b?.kind === "risk" ? "일정 확인" : "예정", tone: "neutral" as const };
   const pid = f?.project_id || b?.project_id || "";
   const why = deskWhy(f ? f.why : b?.reason);
-  // 종류를 이미 적었으니 「병목 D+5」 는 「D+5」 만 남긴다
-  const due = f && f.d_label !== k.label ? f.d_label.replace(`${k.label} `, "") || (f.kind === "gate" ? "" : "기한 미정") : "";
+  // 종류를 이미 적었으니 「병목 D+5」 는 「5일째」 만 남긴다. 마감이 지난 날만 붉다
+  const late = !!f && f.kind !== "bottleneck" && overdueLabel(f.d_label);
+  const due = f && f.d_label !== k.label ? dayWord(f.d_label.replace(`${k.label} `, ""), f.kind === "bottleneck") || (f.kind === "gate" ? "" : "기한 미정") : "";
   const common = !!f && !pid && f.kind !== "urgent"; // 과제에 속하지 않은 공통 일정
   const openAct = f?.actions.find((a) => a.kind === "open");
   const rest = (f?.actions ?? []).filter((a) => a.kind !== "open" && a.kind !== "handoff");
@@ -163,7 +164,7 @@ function Row({ r, lead, mobile, armed, busy, onRun, onBrief, onPlan, onDisarm }:
       <span className="flex min-w-0 items-center gap-2 text-t5 text-fg-muted">
         <Word tone={k.tone}>{k.label}</Word>
         {!title.startsWith(home) && <span className="min-w-0 truncate">{home}</span>}
-        {due && <span className={`num shrink-0 ${overdueLabel(due) ? "font-semibold text-danger" : ""}`}>{due}</span>}
+        {due && due !== k.label && <span className={`num shrink-0 ${late ? "font-semibold text-danger" : ""}`}>{due}</span>}
       </span>
       <span className="trail-title mt-0.5 line-clamp-2 break-keep">{title}</span>
       {why && <span className={`mt-0.5 break-keep text-t4-sub text-fg-muted ${lead ? "line-clamp-2" : "line-clamp-1"}`}>{why}</span>}

@@ -1,175 +1,340 @@
-// v0.6 세부 산출물 & 부분 공유함
-// 카테고리 필터(전체 | 테스트 리포트 | 회로 | 펌웨어 | 기구 | 기획/PPT | 회의록) + 과제별 그룹핑
-// create_partial_share 권한일 때만 체크박스 + [선택 항목 부분 공유 패키지 생성]
-import { useEffect, useMemo, useState } from "react";
+// v0.6 세부 산출물 & 부분 공유함 → 4.29.0 산출물 보관함 (ADR 049)
+//   한 판 안에서 왼쪽은 고르는 색인(종류 그림 · 제목 · 대표 수치), 오른쪽은 읽는 칸(대표 수치 → 본문)이다.
+//   한 산출물의 여러 판은 최신 판 한 줄로 모으고 이전 판은 그 아래 번호로 연다. 좁은 폭과 휴대폰에서는 읽는 칸이 옆 창 · 바텀 시트로 열린다
+//   create_partial_share 권한이면 「골라서 공유」로 최대 5건을 골라 팀 밖으로 보낼 읽기 전용 링크를 만든다
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
-import { IconCopy, IconFiles, IconLock, IconOpen, IconReport, IconShare } from "../components/icons/AxIcons";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { api, fmtTime, type Library, type LibraryItem, type Project, type ShareRow } from "../api/client";
+import { api, fmtDay, fmtTime, type Library, type LibraryItem, type Project, type ShareRow } from "../api/client";
+import ActionButton from "../components/ActionButton";
+import AdaptiveInspector from "../components/AdaptiveInspector";
+import { KindMark } from "../components/AgentMark";
+import { IconCopy, IconFiles, IconLock, IconOpen, IconShare } from "../components/icons/AxIcons";
+import { SkeletonRows } from "../components/motion";
 import { SegTabs } from "../components/SegTabs";
-import { Card, Empty } from "../components/ui";
+import { Empty, Word } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { useIsMobile, useMedia } from "../hooks/useIsMobile";
+import { copyText } from "../lib/clipboard";
+import { requestProjectTab, useHighlighted } from "../lib/copilotBus";
+import { useFlip } from "../lib/flip";
+import { authorName, bodyWithoutTitle, figures, groupCounts, groupName, shelves, subName, type Shelf } from "../lib/library";
+import { usePresence } from "../lib/motion";
+import { libraryIcon } from "../lib/workIcons";
 
-const GROUP_ORDER = ["all", "test", "circuit", "firmware", "mechanical", "planning", "meeting", "other"];
-const VIS: Record<string, { label: string; cls: string }> = {
-  team: { label: "팀 공개", cls: "text-fg-muted" },
-  lead_only: { label: "팀장 전용", cls: "text-warn" },
-  shared_link: { label: "공유 링크", cls: "text-fg-secondary" },
-};
+type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
+type Doc = { id: string; text?: string; error?: string };
+interface Pick { on: boolean; full: boolean; toggle: () => void }
+
+const VIS: Record<string, string> = { team: "팀 공개", lead_only: "팀장 전용", shared_link: "공유 링크" };
+const MAX_SHARE = 5;
 
 export default function ArtifactLibrary({ projects, tick, toast, lockProject }: {
-  projects: Project[]; tick: number; toast: (t: string, tone?: "info" | "ok" | "err") => void;
+  projects: Project[]; tick: number; toast: Toast;
   lockProject?: string; // v0.7: 과제 워크스페이스 안에서는 그 과제만
 }) {
   const { can } = useAuth();
+  const mobile = useIsMobile();
+  const split = useMedia("(min-width: 1280px)"); // 색인과 읽는 칸이 나란히 놓이는 폭
   const [group, setGroup] = useState("all");
   const [pidState, setPid] = useState("");
   const pid = lockProject ?? pidState;
   const [lib, setLib] = useState<Library | null>(null);
   const [err, setErr] = useState("");
+  const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
-  const [title, setTitle] = useState("");
-  const [days, setDays] = useState(7);
+  const [openId, setOpenId] = useState("");
+  const [doc, setDoc] = useState<Doc | null>(null);
   const [shares, setShares] = useState<ShareRow[]>([]);
-  const [preview, setPreview] = useState<{ item: LibraryItem; content: string } | null>(null);
+  const [fresh, setFresh] = useState("");
+  const flip = useFlip<HTMLDivElement>();
 
   const load = () => api.library(pid, "").then((l) => { setLib(l); setErr(""); }).catch((e) => setErr(e.message));
   const loadShares = () => { if (can("create_partial_share")) api.shares().then(setShares).catch(() => undefined); };
   useEffect(() => { load(); loadShares(); }, [pid, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const items = useMemo(() => (lib?.items ?? []).filter((i) => group === "all" || i.group === group), [lib, group]);
+  const rows = useMemo(() => shelves(lib?.items ?? []), [lib]);
+  const groups = useMemo(() => groupCounts(rows), [rows]);
+  const cur = groups.some((g) => g.id === group) ? group : "all";
+  const shown = cur === "all" ? rows : rows.filter((r) => r.item.group === cur);
   const byProject = useMemo(() => {
-    const m = new Map<string, LibraryItem[]>();
-    for (const i of items) m.set(i.project_name, [...(m.get(i.project_name) ?? []), i]);
+    const m = new Map<string, Shelf[]>();
+    for (const r of shown) m.set(r.item.project_name, [...(m.get(r.item.project_name) ?? []), r]);
     return [...m.entries()];
-  }, [items]);
+  }, [shown]);
 
-  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
-  const share = async () => {
-    try {
-      const r = await api.createShare(picked, title || "부분 공유 패키지", days);
-      const url = `${window.location.origin}${r.url}`;
-      try { await navigator.clipboard.writeText(url); } catch { /* ignore */ }
-      toast(`공유 링크를 만들었습니다 (민감 정보 ${r.removed_sensitive_lines}줄 제외). 주소를 복사했습니다.`, "ok");
-      setPicked([]); setTitle(""); loadShares(); load();
-    } catch (e: any) { toast(e.message, "err"); }
+  // 나란히 놓이는 폭에서는 읽는 칸을 비워 두지 않는다: 고르기 전에는 가장 최근 산출물이 열려 있다
+  const open = lib?.items.find((i) => i.artifact_id === openId) ?? (split ? rows[0]?.item : undefined) ?? null;
+  const read = (i: LibraryItem) => {
+    setDoc({ id: i.artifact_id });
+    fetchDetail(i).then((text) => setDoc((d) => (d?.id === i.artifact_id ? { id: d.id, text } : d)))
+      .catch((e) => setDoc((d) => (d?.id === i.artifact_id ? { id: d.id, error: e.message } : d)));
   };
-  const open = async (i: LibraryItem) => {
-    try {
-      const detail = await fetchDetail(i);
-      setPreview({ item: i, content: detail || "(본문 미리보기가 없는 파일입니다. 파일 열기를 누르세요.)" });
-    } catch (e: any) { toast(e.message, "err"); }
-  };
+  useEffect(() => { if (open && doc?.id !== open.artifact_id) read(open); }, [open?.artifact_id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useHighlighted((id) => { const i = lib?.items.find((x) => `artifact-${x.artifact_id}` === id); if (split && i) setOpenId(i.artifact_id); });
+
+  const canShare = !!lib?.can_share;
+  const stopPicking = () => { setPicking(false); setPicked([]); };
+  const pickOf = (id: string): Pick => ({
+    on: picked.includes(id), full: picked.length >= MAX_SHARE,
+    toggle: () => { setPicking(true); setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < MAX_SHARE ? [...p, id] : p)); },
+  });
   const setVis = async (i: LibraryItem, visibility: string) => {
     try { await api.setArtifactMeta(i.artifact_id, { visibility }); load(); } catch (e: any) { toast(e.message, "err"); }
   };
 
+  if (err && !lib) return <section className="card"><Empty art="offline" title="산출물을 불러오지 못했습니다" action={<button className="btn-ghost" onClick={load}>다시 불러오기</button>}>{err}</Empty></section>;
+  if (lib && rows.length === 0) {
+    return (
+      <section className="card">
+        <Empty art="artifacts" title="아직 산출물이 없습니다" action={lockProject && <button className="btn-ghost" onClick={() => requestProjectTab(lockProject, "brief")}>AX에게 맡길 작업 보기</button>}>
+          조사 · 설계 · 검토 결과가 나오면 여기에 모입니다. 계측 CSV로 만든 시험 리포트도 자동으로 등록됩니다.
+        </Empty>
+      </section>
+    );
+  }
+
+  const text = open && <Reader item={open} doc={doc?.id === open.artifact_id ? doc : null} retry={() => read(open)} />;
+  const tools = open && <ReaderTools item={open} canManage={!!lib?.can_manage} onVis={(v) => setVis(open, v)} pick={canShare ? pickOf(open.artifact_id) : null} />;
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="space-y-4">
-        <Card title="세부 산출물 라이브러리" icon={<IconFiles className="h-4 w-4 text-fg-muted" />}
-          right={lockProject === undefined ? (
-            <select className="input w-52 py-0.5 text-xs font-normal" value={pid} onChange={(e) => setPid(e.target.value)}>
+    <div className="space-y-5">
+      <section className="card archive" aria-label="세부 산출물">
+        <div className="sec-h">
+          <h2>세부 산출물</h2>{lib && <span className="sec-n">{rows.length}건</span>}
+          {lockProject === undefined && (
+            <select className="input w-52 text-sm font-normal" aria-label="과제" value={pid} onChange={(e) => { setOpenId(""); setPid(e.target.value); }}>
               <option value="">전체 과제</option>
               {projects.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
             </select>
-          ) : null}>
-          <div className="border-b border-line px-4 py-2">
-            <SegTabs label="산출물 분류" value={group} onChange={setGroup}
-              items={GROUP_ORDER.map((g) => ({ id: g, label: g === "all" ? "전체" : lib?.groups[g] ?? g,
-                badge: <span className="num text-fg-muted">{g === "all" ? lib?.items.length ?? 0 : lib?.counts[g] ?? 0}</span> }))} />
-          </div>
-          {err ? <Empty>{err}</Empty> : !lib ? <Empty>불러오는 중…</Empty> : items.length === 0 ? (
-            <Empty art="artifacts">이 분류의 산출물이 없습니다. 계측 CSV 는 Antigravity 의 rd_lab_data 로 리포트를 만들면 자동 등록됩니다.</Empty>
-          ) : (
-            <div className="divide-y divide-line">
-              {byProject.map(([name, list]) => (
-                <section key={name} className="px-4 py-3">
-                  <h3 className="mb-1 text-t5 font-semibold text-fg-muted">{name} · <span className="num">{list.length}</span>건</h3>
-                  {/* 4.15.0 10.3 directory: 이름 · 종류 · 판 · 갱신 색인 행, 고른 행은 글자와 색 둘 다로 표시 */}
-                  <ul className="divide-y divide-line">
-                    {list.map((i) => (
-                      <li data-hl={`artifact-${i.artifact_id}`} key={i.artifact_id} aria-current={preview?.item.artifact_id === i.artifact_id ? "true" : undefined}
-                        className={`flex items-center gap-2 rounded-md px-2 py-2 text-sm ${preview?.item.artifact_id === i.artifact_id ? "bg-accent-softer" : "hover:bg-surface-hover"}`}>
-                        {lib.can_share && (
-                          <input type="checkbox" className="h-4 w-4 accent-fg-subtle" checked={picked.includes(i.artifact_id)}
-                            onChange={() => toggle(i.artifact_id)} aria-label="부분 공유 선택" />
-                        )}
-                        <IconReport className="h-4 w-4 shrink-0 text-fg-subtle" />
-                        <button className={`min-w-0 flex-1 truncate text-left text-fg-strong hover:underline ${preview?.item.artifact_id === i.artifact_id ? "font-semibold" : ""}`} onClick={() => open(i)}>
-                          {i.title}{preview?.item.artifact_id === i.artifact_id && <span className="sr-only"> (선택됨)</span>}</button>
-                        <span className="tag hidden md:inline-flex">{i.sub_category}</span>
-                        {lib.can_manage ? (
-                          <select className="input h-8 w-auto px-2 py-0 text-xs" value={i.visibility}
-                            onChange={(e) => setVis(i, e.target.value)} title="공개 범위">
-                            {Object.entries(VIS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-                          </select>
-                        ) : <span className={`text-xs ${VIS[i.visibility]?.cls}`}>{i.visibility === "lead_only" && <IconLock className="mr-0.5 inline h-3 w-3" />}{VIS[i.visibility]?.label}</span>}
-                        {i.file_url && <a className="text-fg-muted hover:text-fg-secondary" href={i.file_url} target="_blank" rel="noreferrer" title="파일 열기"><IconOpen className="h-4 w-4" /></a>}
-                        <span className="num w-24 text-right text-xs text-fg-muted">{fmtTime(i.created_at).slice(0, 12)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
-            </div>
           )}
-          {lib?.can_share && (
-            <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-line bg-surface px-4 py-3">
-              <span className="text-xs text-fg-muted">선택 {picked.length}건</span>
-              <input className="input w-64" placeholder="공유 제목 (예: RF 열 테스트 결과 공유)" value={title} onChange={(e) => setTitle(e.target.value)} />
-              <select className="input w-24" value={days} onChange={(e) => setDays(Number(e.target.value))}>
-                {[1, 7, 14, 30].map((d) => <option key={d} value={d}>{d}일</option>)}
-              </select>
-              <button className="btn-primary" disabled={picked.length === 0 || picked.length > 5} onClick={share}>
-                <IconShare className="h-4 w-4" />선택 항목 부분 공유 패키지 생성
-              </button>
-              <span className="text-xs text-fg-muted">예산·원가·사업성 줄은 자동으로 빠집니다 (최대 5건).</span>
-            </div>
+          {groups.length > 1 && (
+            <SegTabs className="archive-kinds" label="산출물 분류" value={cur} onChange={(g) => { flip.capture(); setGroup(g); }}
+              items={[{ id: "all", n: rows.length }, ...groups].map(({ id, n }) => {
+                const Icon = id === "all" ? IconFiles : libraryIcon(id);
+                return { id, label: <><Icon className="h-4 w-4" />{id === "all" ? "전체" : groupName(id, lib?.groups)}</>, badge: <span className="num font-normal text-fg-muted">{n}</span> };
+              })} />
           )}
-        </Card>
-      </div>
-
-      <div className="space-y-4">
-        {preview && (
-          <Card title={preview.item.title} icon={<IconReport className="h-4 w-4 text-fg-muted" />}
-            right={<button className="text-xs font-normal text-fg-muted hover:text-fg" onClick={() => setPreview(null)}>닫기</button>}>
-            <div className="markdown max-h-[520px] overflow-y-auto px-4 py-2 text-sm">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}
-                urlTransform={(u) => (preview.item.file_url && !/^(https?:|data:|\/)/.test(u) ? preview.item.file_url.replace(/[^/]+$/, encodeURIComponent(u)) : u)}>
-                {preview.content}
-              </ReactMarkdown>
-            </div>
-          </Card>
-        )}
-        {can("create_partial_share") && (
-          <Card title={`공유 링크 (${shares.filter((s) => !s.revoked && !s.expired).length})`} icon={<IconShare className="h-4 w-4 text-fg-muted" />}>
-            {shares.length === 0 ? <Empty>아직 만든 공유 링크가 없습니다.</Empty> : (
-              <ul className="max-h-96 divide-y divide-line overflow-y-auto">
-                {shares.map((s) => (
-                  <li key={s.token} className={`px-4 py-2 text-sm ${s.revoked || s.expired ? "text-fg-subtle" : ""}`}>
-                    <div className="flex items-center gap-2">
-                      <span className="min-w-0 flex-1 truncate text-fg">{s.title}</span>
-                      {!s.revoked && !s.expired && <>
-                        <a className="text-fg-muted hover:text-fg-secondary" href={s.url} target="_blank" rel="noreferrer" title="열기"><IconOpen className="h-4 w-4" /></a>
-                        <button aria-label="주소 복사" className="text-fg-muted hover:text-fg-secondary" title="주소 복사"
-                          onClick={() => navigator.clipboard?.writeText(`${window.location.origin}${s.url}`).then(() => toast("주소를 복사했습니다.", "ok"))}><IconCopy className="h-4 w-4" /></button>
-                        <button aria-label="회수" className="text-fg-muted hover:text-danger" title="회수"
-                          onClick={() => api.revokeShare(s.token).then(() => { toast("공유 링크를 회수했습니다.", "ok"); loadShares(); })}><Trash2 className="h-4 w-4" /></button>
-                      </>}
-                    </div>
-                    <div className="text-xs text-fg-muted">
-                      {s.artifact_ids.length}건 · 민감 {s.removed_lines}줄 제외 · {s.revoked ? "회수됨" : s.expired ? "만료" : `${fmtTime(s.expires_at).slice(0, 6)} 까지`}
-                    </div>
-                  </li>
+          {canShare && (
+            <button type="button" className="btn-quiet archive-pick" aria-pressed={picking} title="골라서 팀 밖으로 보낼 읽기 전용 링크를 만듭니다"
+              onClick={() => (picking ? stopPicking() : setPicking(true))}><IconShare className="h-4 w-4" />골라서 공유</button>
+          )}
+        </div>
+        <div className="archive-body">
+          <div className="min-w-0">
+            {!lib ? <SkeletonRows rows={5} cols={[2.2, 14, 4]} className="shelf-skel" /> : (
+              <div ref={flip.ref} className="shelf-wrap">
+                {byProject.map(([name, list]) => (
+                  <section key={name}>
+                    {lockProject === undefined && <h3 className="px-5 pt-4 text-t5 font-semibold text-fg-muted">{name}</h3>}
+                    <ul className="shelf">
+                      {list.map((r) => <Row key={r.item.artifact_id} row={r} openId={open?.artifact_id ?? ""} onOpen={(i) => setOpenId(i.artifact_id)} pick={picking ? pickOf(r.item.artifact_id) : null} />)}
+                    </ul>
+                  </section>
                 ))}
-              </ul>
+              </div>
             )}
-          </Card>
-        )}
+            {canShare && <ShareBar open={picking} picked={picked} stop={stopPicking} toast={toast} onMade={(token) => { setFresh(token); loadShares(); load(); }} />}
+          </div>
+          {split && (
+            <div className="archive-read">
+              {open ? (
+                <article className="reader" aria-label="산출물 읽기">
+                  <header className="reader-head">
+                    <KindMark icon={libraryIcon(open.group)} size={36} />
+                    <div className="min-w-0"><h3>{open.title}</h3><Meta item={open} full /></div>
+                  </header>
+                  <div className="reader-body" tabIndex={0} role="region" aria-label={`${open.title} 본문`}>{text}</div>
+                  <footer className="reader-foot">{tools}</footer>
+                </article>
+              ) : <SkeletonRows rows={6} cols={[3, 16]} />}
+            </div>
+          )}
+        </div>
+      </section>
+      {!split && (
+        <AdaptiveInspector open={!!open} onClose={() => setOpenId("")} label="산출물 읽기" title={open?.title ?? ""} kicker={open ? <Meta item={open} full /> : undefined} bodyClass="" footer={tools}>
+          {text}
+        </AdaptiveInspector>
+      )}
+      {shares.length > 0 && <Shares rows={shares} fresh={fresh} toast={toast} reload={loadShares} mobile={mobile} />}
+    </div>
+  );
+}
+
+/** 종류 · 누가 · 언제 · 상태. 정상이면 색을 쓰지 않고, 보완이 필요하거나 팀장만 보는 것만 표시한다 */
+function Meta({ item: i, full = false }: { item: LibraryItem; full?: boolean }) {
+  return (
+    <span className="shelf-meta">
+      <span>{subName(i.sub_category)}</span>
+      {i.author && <span>{authorName(i.author)}</span>}
+      <span className="num">{full ? fmtTime(i.created_at) : fmtDay(i.created_at)}</span>
+      {full && i.artifact_type !== "detail" && <span className="num">v{i.version}</span>}
+      {i.status === "rejected" ? <Word tone="warn" shape="warn">보완 필요</Word> : full && i.status === "approved" ? <span>승인됨</span> : full && i.status === "draft" ? <span>초안</span> : null}
+      {i.visibility === "lead_only" && <Word tone="lead"><IconLock className="h-3.5 w-3.5" />팀장 전용</Word>}
+    </span>
+  );
+}
+
+/** 색인 한 줄. 고르는 중(pick)에는 종류 그림 자리가 확인란으로 바뀌고 줄 전체가 고르기가 된다(글자는 움직이지 않는다) */
+function Row({ row: { item: i, older }, openId, onOpen, pick }: { row: Shelf; openId: string; onOpen: (i: LibraryItem) => void; pick: Pick | null }) {
+  const on = openId === i.artifact_id;
+  const figs = figures(i.key_metrics, 2);
+  const body = (
+    <>
+      {pick ? <span className="shelf-box"><input type="checkbox" checked={pick.on} disabled={pick.full && !pick.on} onChange={pick.toggle} /></span>
+        : <KindMark icon={libraryIcon(i.group)} size={34} lit={on} />}
+      <span className="min-w-0">
+        <span className="shelf-title">{i.title}{on && !pick && <span className="sr-only"> (선택됨)</span>}</span>
+        <Meta item={i} />
+      </span>
+      {figs.length > 0 && (
+        <span className="shelf-figs">
+          {figs.map((f) => <span key={f.name} title={`${f.name} ${f.value}`}><b>{f.value}</b><span>{f.name}</span></span>)}
+        </span>
+      )}
+    </>
+  );
+  return (
+    <li data-hl={`artifact-${i.artifact_id}`} data-flip={i.artifact_id} aria-current={on ? "true" : undefined} data-picked={pick?.on || undefined} className={(pick ? pick.on : on) ? "bg-accent-softer" : ""}>
+      {pick ? <label className="shelf-open" title={pick.full && !pick.on ? `한 번에 ${MAX_SHARE}건까지 공유할 수 있습니다` : undefined}>{body}</label>
+        : <button type="button" className="shelf-open" onClick={() => onOpen(i)}>{body}</button>}
+      {older.length > 0 && !pick && (
+        <div className="shelf-old">
+          <span>이전 판</span>
+          {older.map((o) => (
+            <button key={o.artifact_id} type="button" data-hl={`artifact-${o.artifact_id}`} aria-current={openId === o.artifact_id ? "true" : undefined}
+              title={`${o.title} · ${fmtTime(o.created_at)}`} onClick={() => onOpen(o)}>v{o.version}{openId === o.artifact_id && <span className="sr-only"> (선택됨)</span>}</button>
+          ))}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** 대표 수치와 본문. 머리와 도구는 놓이는 자리(판 안 · 옆 창 · 시트)가 맡는다 */
+function Reader({ item, doc, retry }: { item: LibraryItem; doc: Doc | null; retry: () => void }) {
+  const figs = figures(item.key_metrics, 6);
+  return (
+    <>
+      {figs.length > 0 && <dl className="figs">{figs.map((f) => <div key={f.name}><dt>{f.name}</dt><dd data-long={f.value.length > 14 || undefined}>{f.value}</dd></div>)}</dl>}
+      {doc?.error ? (
+        <Empty compact title="본문을 불러오지 못했습니다" action={<button className="btn-ghost" onClick={retry}>다시 불러오기</button>}>{doc.error}</Empty>
+      ) : doc?.text === undefined ? <SkeletonRows rows={6} cols={[3, 16]} /> : doc.text.trim() === "" ? (
+        <Empty art="artifacts" compact>본문 미리보기가 없는 파일입니다.{item.file_url ? " 아래 「파일 열기」로 확인해 주세요." : ""}</Empty>
+      ) : (
+        <div className="markdown reader-text text-sm">
+          <ReactMarkdown remarkPlugins={[remarkGfm]}
+            urlTransform={(u) => (item.file_url && !/^(https?:|data:|\/)/.test(u) ? item.file_url.replace(/[^/]+$/, encodeURIComponent(u)) : u)}>
+            {bodyWithoutTitle(doc.text, item.title)}
+          </ReactMarkdown>
+        </div>
+      )}
+    </>
+  );
+}
+
+function ReaderTools({ item, canManage, onVis, pick }: { item: LibraryItem; canManage: boolean; onVis: (v: string) => void; pick: Pick | null }) {
+  return (
+    <div className="flex w-full flex-wrap items-center gap-x-1 gap-y-2">
+      {item.file_url && <a className="btn-ghost" href={item.file_url} target="_blank" rel="noreferrer"><IconOpen className="h-4 w-4" />파일 열기</a>}
+      {pick && (
+        <button type="button" className={`btn-quiet ${item.file_url ? "" : "-ml-2"}`} disabled={pick.full && !pick.on} onClick={pick.toggle}
+          title={pick.full && !pick.on ? `한 번에 ${MAX_SHARE}건까지 공유할 수 있습니다` : undefined}><IconShare className="h-4 w-4" />{pick.on ? "공유에서 빼기" : "공유에 담기"}</button>
+      )}
+      {canManage ? (
+        <label className="ml-auto flex items-center gap-2 text-sm text-fg-muted"><span className="max-md:sr-only">공개 범위</span>
+          <select className="input w-auto" value={item.visibility} onChange={(e) => onVis(e.target.value)}>
+            {Object.entries(VIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
+      ) : <span className="ml-auto text-sm text-fg-muted">{VIS[item.visibility]}</span>}
+    </div>
+  );
+}
+
+/** 고르는 동안만 색인 아래에 머문다. 만든 뒤에는 단추가 「링크 복사됨」이라고 답하고 물러난다 */
+function ShareBar({ open, picked, stop, toast, onMade }: {
+  open: boolean; picked: string[]; stop: () => void; toast: Toast; onMade: (token: string) => void;
+}) {
+  const [title, setTitle] = useState("");
+  const [days, setDays] = useState(7);
+  const bar = usePresence(open, 200);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const share = async () => {
+    try {
+      const r = await api.createShare(picked, title.trim() || "부분 공유 패키지", days);
+      const copied = await copyText(`${window.location.origin}${r.url}`);
+      if (!copied) toast("공유 링크를 만들었습니다. 아래 「공유 링크」에서 주소를 복사해 주세요.", "ok");
+      onMade(r.token);
+      timer.current = window.setTimeout(() => { stop(); setTitle(""); }, 1300);
+      return copied;
+    } catch (e: any) { toast(e.message, "err"); return false; }
+  };
+  if (!bar.mounted) return null;
+  return (
+    <div className="share-bar glass-thick" data-state={bar.state} role="group" aria-label="골라서 공유">
+      <div className="flex items-center gap-2">
+        <span className="min-w-0 text-sm text-fg-muted" role="status">
+          {picked.length === 0 ? "목록에서 보낼 산출물을 고르세요. " : <><b className="font-semibold text-fg-strong">{picked.length}건 선택</b>{picked.length === MAX_SHARE && " (최대)"} · </>}예산 · 원가 · 사업성 줄은 빠집니다
+        </span>
+        <button type="button" className="btn-quiet -mr-2 ml-auto" onClick={stop}>취소</button>
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <input className="input min-w-0 flex-[1_1_9rem]" aria-label="공유 제목" placeholder="공유 제목 (예: 열 시험 결과)" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <select className="input w-auto" aria-label="링크 유효 기간" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+          {[1, 7, 14, 30].map((d) => <option key={d} value={d}>{d}일 동안</option>)}
+        </select>
+        <ActionButton className="btn-primary" disabled={!picked.length} icon={<IconShare className="h-4 w-4" />} done="링크 복사됨" onAction={share}>공유 링크 만들기</ActionButton>
       </div>
     </div>
+  );
+}
+
+function Shares({ rows, fresh, toast, reload, mobile }: { rows: ShareRow[]; fresh: string; toast: Toast; reload: () => void; mobile: boolean }) {
+  const [armed, setArmed] = useState("");
+  useEffect(() => { if (!armed) return; const t = window.setTimeout(() => setArmed(""), 4000); return () => window.clearTimeout(t); }, [armed]);
+  const over = (s: ShareRow) => s.revoked || s.expired;
+  const live = rows.filter((s) => !over(s));
+  const revoke = async (s: ShareRow) => {
+    if (armed !== s.token) { setArmed(s.token); return; }
+    try { await api.revokeShare(s.token); setArmed(""); reload(); } catch (e: any) { toast(e.message, "err"); }
+  };
+  const copy = async (s: ShareRow) => {
+    const ok = await copyText(`${window.location.origin}${s.url}`);
+    if (!ok) toast("브라우저가 복사를 막았습니다. 링크를 연 뒤 주소창에서 복사해 주세요.", "err");
+    return ok;
+  };
+  return (
+    <section className="card" aria-label="공유 링크">
+      <div className="sec-h"><h2>공유 링크</h2>{live.length > 0 && <span className="sec-n">{live.length}건 사용 중</span>}</div>
+      <ul className="max-h-96 divide-y divide-line overflow-y-auto">
+        {[...live, ...rows.filter(over)].map((s) => (
+          <li key={s.token} className={`drow !flex-nowrap ${s.token === fresh ? "is-changed" : ""}`}>
+            <div className="min-w-0 flex-1 py-1">
+              <div className={`break-keep ${over(s) ? "text-fg-muted" : "font-medium text-fg-strong"}`}>{s.title}</div>
+              <div className="shelf-meta">
+                <span>산출물 {s.artifact_ids.length}건</span>
+                {s.removed_lines > 0 && <span>민감 {s.removed_lines}줄 제외</span>}
+                <span>{s.revoked ? "회수함" : s.expired ? "기간 끝남" : `${fmtDay(s.expires_at)}까지`}</span>
+              </div>
+            </div>
+            {!over(s) && (
+              <div className="-mr-2 flex shrink-0 items-center">
+                {armed !== s.token && <>
+                  <ActionButton className="btn-quiet" icon={<IconCopy className="h-4 w-4" />} done="복사됨" aria-label={`${s.title} 주소 복사`} onAction={() => copy(s)}>{mobile ? null : "주소 복사"}</ActionButton>
+                  <a className="btn-quiet" href={s.url} target="_blank" rel="noreferrer" title="공유 화면 열기" aria-label={`${s.title} 공유 화면 열기`}><IconOpen className="h-4 w-4" /></a>
+                </>}
+                <button type="button" className={`btn-quiet ${armed === s.token ? "is-armed" : ""}`} title="회수" aria-label={armed === s.token ? `${s.title} 회수 확인` : `${s.title} 회수`}
+                  onClick={() => revoke(s)}><Trash2 className="h-4 w-4" strokeWidth={1.75} />{armed === s.token && <span role="status">한 번 더 누르면 회수</span>}</button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { IconOpen } from "./icons/AxIcons";
-import { api, type AnnualPlan, type AnnualRow, type ProjectSegments } from "../api/client";
+import { api, fmtDay, type AnnualPlan, type AnnualRow, type ProjectSegments } from "../api/client";
 import AdaptiveInspector from "./AdaptiveInspector";
 import { TrackIcon } from "./Glyphs";
 import { OwnerSelect, personName, stampText, useTeamPeople } from "./People";
@@ -176,7 +176,7 @@ export default function AnnualGanttView({ tick, onOpen, mobile, toast, onRange }
               <div className="pointer-events-none absolute inset-y-0 z-[4] border-x border-accent-line bg-accent-softer/60" aria-hidden
                 style={{ left: `calc(${nameW}px + (100% - ${nameW}px) * ${lo})`, width: `calc((100% - ${nameW}px) * ${hi - lo})` }} />
               <div className="span-drag-tip mono" style={{ position: "fixed", left: Math.min(span.x + 14, window.innerWidth - 240), top: span.y + 16 }} role="status" aria-live="polite">
-                <span className="text-fg-strong">{d0.slice(5).replace("-", "/")} ~ {d1.slice(5).replace("-", "/")}</span>
+                <span className="text-fg-strong">{fmtDay(d0)} ~ {fmtDay(d1)}</span>
                 <span className="text-fg-muted"> · {Math.round((Date.parse(d1) - Date.parse(d0)) / 86400000) + 1}일</span>
               </div>
             </>;

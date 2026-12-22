@@ -19,7 +19,7 @@ import { IconBottleneck, IconOpen } from "../components/icons/AxIcons";
 import AdaptiveInspector from "../components/AdaptiveInspector";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useSessionState } from "../lib/viewState";
-import { api, type BnSummary, type Bottleneck, type CalEvent, type Project, projectLabel } from "../api/client";
+import { api, dayWord, fmtDay, type BnSummary, type Bottleneck, type CalEvent, type Project, projectLabel } from "../api/client";
 import BottleneckModal, { BnDot } from "../components/BottleneckModal";
 import { SegTabs } from "../components/SegTabs";
 import { Led, PageHeader } from "../components/ui";
@@ -374,7 +374,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
             <div className="text-t2 font-semibold leading-snug text-fg-strong">{sp.kind === "bottleneck" ? sel.title.replace(/ D\+\d+$/, "") : sel.title}</div>
             {overlaps.has(sel.id) && (
               <p className="flex items-center gap-2 rounded-lg bg-danger-tint px-3 py-2 text-sm text-danger"><Led tone="danger" />
-                겹침: {overlaps.get(sel.id)!.map((o) => `${o.start.slice(5, 10).replace("-", "/")} ${o.start.slice(11, 16)} ${o.title}`).join(" · ")}</p>
+                겹침: {overlaps.get(sel.id)!.map((o) => `${fmtDay(o.start.slice(0, 10))} ${o.start.slice(11, 16)} ${o.title}`).join(" · ")}</p>
             )}
             <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-2.5 text-sm">
               <dt className="text-fg-muted">과제</dt>
@@ -384,7 +384,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
                 <>
                   <dt className="text-fg-muted">분류</dt><dd className="text-fg">{sp.category_label}</dd>
                   <dt className="text-fg-muted">관련 부서·업체</dt><dd className="text-fg">{sp.counterparty || "-"}</dd>
-                  <dt className="text-fg-muted">지연 경과</dt><dd className="mono text-fg-strong">{sp.d_label} · {sp.status_label}</dd>
+                  <dt className="text-fg-muted">지연 경과</dt><dd className="num text-fg-strong">{dayWord(sp.d_label ?? "", true)} · {sp.status_label}</dd>
                   <dt className="text-fg-muted">최초 보고</dt><dd className="mono text-fg">{sel.start}</dd>
                   <dt className="text-fg-muted">해소 예정일</dt>
                   <dd className={`mono ${sp.overdue ? "text-danger" : "text-fg"}`}>{sp.expected_resolve_date || "미정"}{sp.overdue ? " (초과)" : ""}</dd>
@@ -446,7 +446,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
 
       {drag && (
         <div className="span-drag-tip mono" style={{ left: Math.min(drag.x + 14, window.innerWidth - 240), top: drag.y + 76 > window.innerHeight ? drag.y - 64 : drag.y + 16 }} role="status" aria-live="polite">
-          <span className="text-fg-strong">{drag.start.slice(5).replace("-", "/")} ~ {drag.last.slice(5).replace("-", "/")}</span>
+          <span className="text-fg-strong">{fmtDay(drag.start)} ~ {fmtDay(drag.last)}</span>
           <span className="text-fg-muted"> · {Math.round((new Date(addDays(drag.last, 1) + "T00:00:00").getTime() - new Date(drag.start + "T00:00:00").getTime()) / 86400000)}일</span>
           {drag.edge && <span className="span-drag-edge">{drag.edge === "next" ? `잠시 후 다음 ${drag.unit}로 →` : `← 잠시 후 이전 ${drag.unit}로`}</span>}
         </div>

@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { IconBring } from "./icons/AxIcons";
-import { api, type BnCategory, type Bottleneck, type Project, projectLabel } from "../api/client";
+import { api, dayWord, type BnCategory, type Bottleneck, type Project, projectLabel } from "../api/client";
 import { StatusMark } from "./Glyphs";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import { useModalPresence } from "../lib/motion";
@@ -88,7 +88,7 @@ export default function BottleneckModal({ projects, initial, onClose: closeNow, 
         {resolving ? (
           <div className="space-y-3 px-5 py-4">
             <div className="text-sm text-fg-secondary">
-              {initial?.category_label} · {initial?.counterparty || "관련 부서 미지정"} · <span className="mono">{initial?.d_label}</span>
+              {initial?.category_label} · {initial?.counterparty || "관련 부서 미지정"} · <span className="num">{dayWord(initial?.d_label ?? "", true)}</span>
               {initial?.expected_resolve_date && <> · 해소 예정 <span className="mono">{initial.expected_resolve_date}</span></>}
             </div>
             <label className="block"><span className="label">해소 메모 (선택)</span>

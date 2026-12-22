@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Eye, Plus, Save, Trash2 } from "lucide-react";
 import { IconKey, IconKnowledge, IconRefresh, IconUser } from "../components/icons/AxIcons";
-import { api, DISCIPLINE_LABEL, includeTest, setIncludeTest, type AdminUser, type Project, type WorkProfile } from "../api/client";
+import { api, fmtTime, DISCIPLINE_LABEL, includeTest, setIncludeTest, type AdminUser, type Project, type WorkProfile } from "../api/client";
 import ActionButton from "../components/ActionButton";
 import ProviderAdmin from "./ProviderAdmin";
 import CostPanel from "../components/CostPanel";
@@ -175,7 +175,7 @@ function AccessPanel({ projects, toast, reloadProjects }: {
             </div>
             <p className="text-xs text-fg-muted">회사 로그인과 팀원 매핑을 먼저 확인하세요. 승인하면 팀원으로 시작합니다. Slack은 아래에서 ID를 등록한 뒤 사용할 수 있습니다.</p>
             {pending.map(u => <div key={u.email} className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
-              <span>{u.email}</span><span className="text-xs text-fg-muted">{new Date(u.created_at).toLocaleString("ko-KR")}</span>
+              <span>{u.email}</span><span className="text-xs text-fg-muted">{fmtTime(u.created_at)}</span>
               <button className="btn-primary ml-auto" onClick={() => decide(u.email, true)}>팀원 승인</button>
               <button className="btn-danger" onClick={() => decide(u.email, false)}>거절</button>
             </div>)}

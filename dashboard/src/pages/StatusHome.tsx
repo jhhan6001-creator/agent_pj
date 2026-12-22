@@ -23,7 +23,7 @@ import StatStrip from "../components/StatStrip";
 import StatusBreakdown from "../components/StatusBreakdown";
 import { attentionItems, countByStatus, projectStatus, statusMeta, type ProjStatus } from "../lib/homeSignals";
 import {
-  api, fmtAgo, type AgentTelemetry, type BnList, type BusEvent, type ExecEvent, type PendingAction, type Project, type ProjectSegments, type Pulse8,
+  api, fmtClock, fmtAgo, type AgentTelemetry, type BnList, type BusEvent, type ExecEvent, type PendingAction, type Project, type ProjectSegments, type Pulse8,
 } from "../api/client";
 import ActionRadarWidget from "../components/ActionRadarWidget";
 import BottleneckModal from "../components/BottleneckModal";
@@ -187,7 +187,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => { const t = window.setInterval(() => setNowMs(Date.now()), 30000); return () => window.clearInterval(t); }, []);
   const staleMin = updatedAt && nowMs - updatedAt.getTime() > 90000 ? Math.max(2, Math.round((nowMs - updatedAt.getTime()) / 60000)) : 0;
-  const stamp = updatedAt?.toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+  const stamp = fmtClock(updatedAt, true);
   const segOf = (pid: string) => segments.find((s) => s.project_id === pid);
   // 4.19.0: 진행 중 과제가 없는 새 사용자에게만 시작 안내를 위에 펼친다. 목록을 다 불러오기 전에는 판단하지 않는다
   const [layout] = useDeskLayout();

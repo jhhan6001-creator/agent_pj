@@ -5,7 +5,7 @@
 //  - 4.29.0 (ADR 049): 뒤에 남은 장의 가장자리가 보인다. 밀거나 단추를 누르면 카드가 그쪽으로 빠지고 다음 장이 올라온다.
 //    손을 놓았는데 모자라면 밀던 속도를 이어받아 제자리로 돌아온다. 여는 단추는 휴대폰 현황의 채운 단추 하나다
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { api, type BnList, type Bottleneck, type PendingAction } from "../api/client";
+import { api, dayWord, type BnList, type Bottleneck, type PendingAction } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import MobileBottomSheet, { MemoSheet } from "./MobileBottomSheet";
 import { SWIPE_THRESHOLD, dampen, lockAxis, startsAtEdge, useUndo } from "./SwipeableRow";
@@ -123,7 +123,7 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
 
   const head = (c: DeckCard) => c.kind === "gate" ? <Word tone="danger" shape="stop">팀장 승인 대기</Word>
     : c.kind === "review" ? <Word tone="warn" shape="warn">보완 필요</Word>
-      : <Word tone={c.b.alert === "red" ? "danger" : "warn"} shape={c.b.alert === "red" ? "stop" : "warn"}>병목 {c.b.d_label}</Word>;
+      : <Word tone={c.b.alert === "red" ? "danger" : "warn"} shape={c.b.alert === "red" ? "stop" : "warn"}>병목 {dayWord(c.b.d_label, true)}</Word>;
 
   return (
     <>

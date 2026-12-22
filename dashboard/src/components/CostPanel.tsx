@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { IconCost } from "./icons/AxIcons";
-import { api, fmtUsd, type Costs, type Project } from "../api/client";
+import { api, fmtDay, fmtUsd, type Costs, type Project } from "../api/client";
 import { Card, Empty } from "./ui";
 import { ChartTable } from "./ChartTable";
 
@@ -52,7 +52,7 @@ export default function CostPanel({ tick, projects }: { tick: number; projects: 
   const [costs, setCosts] = useState<Costs | null>(null);
   const [days, setDays] = useState(30);
   useEffect(() => { api.costs(days).then(setCosts).catch(() => setCosts(null)); }, [days, tick]);
-  const daily: Record<string, any>[] = useMemo(() => (costs?.daily ?? []).map((d) => ({ ...d, day: String(d.day).slice(5) })), [costs]);
+  const daily: Record<string, any>[] = useMemo(() => (costs?.daily ?? []).map((d) => ({ ...d, day: fmtDay(String(d.day)) })), [costs]);
   const presentProviders = PROVIDERS.filter((p) => daily.some((d) => (d[`${p.key}_tokens`] ?? 0) > 0));
   const projName = (id: string) => projects.find((p) => p.project_id === id)?.project_name ?? "제목 미정 과제";
   return (

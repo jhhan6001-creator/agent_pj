@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { IconCalendar, IconNext, IconToday } from "./icons/AxIcons";
-import { api, type BriefingAction, type DailyBriefing } from "../api/client";
+import { api, fmtDay, type BriefingAction, type DailyBriefing } from "../api/client";
 import StatStrip, { type Stat } from "./StatStrip";
 import { briefKind, briefTag, briefTitle } from "../lib/briefing";
 import { Empty, Word } from "./ui";
@@ -66,7 +66,7 @@ export default function DailyBriefingCard({ tick, onOpen, onUrgent, toast, onCap
       <div className="relative flex flex-wrap items-center gap-2 border-b border-line px-5 py-3.5">
         <IconToday size={18} className="text-accent-icon" />
         <h2 id="brief-h" className="t-section">오늘 할 일</h2>
-        {b && <span className="sec-n num">{b.date.slice(5).replace("-", "/")}</span>}
+        {b && <span className="sec-n num">{fmtDay(b.date)}</span>}
         <span className="ml-auto text-sm text-fg-subtle">AX 일정 비서</span>
       </div>
       {err ? (

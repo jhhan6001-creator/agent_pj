@@ -2,14 +2,14 @@ import { EmptySearchResult } from "../components/EmptyArt";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconRefresh } from "../components/icons/AxIcons";
 import ActionButton from "../components/ActionButton";
-import { api, type HostedEngine, type ProviderOverview } from "../api/client";
+import { api, fmtTime, type HostedEngine, type ProviderOverview } from "../api/client";
 
 const tools = { codex: "GPT · Codex", gemini: "Gemini CLI", agy: "Gemini · Antigravity", claude: "Claude" };
 const labels: Record<string, string> = {
   authenticated: "인증 확인", installed: "설치 확인 · 인증 미확인", unknown: "인증 확인 실패",
   not_found: "찾지 못함", connected: "연결됨", disconnected: "미연결", expired: "재인증 필요",
 };
-const when = (seconds: number) => new Date(seconds * 1000).toLocaleString("ko-KR");
+const when = (seconds: number) => fmtTime(seconds * 1000);
 
 export default function ProviderAdmin() {
   const [data, setData] = useState<ProviderOverview>();
@@ -81,8 +81,8 @@ export default function ProviderAdmin() {
       <div className="space-y-3 p-4">
         <div className="flex flex-wrap gap-4 text-xs text-fg-muted"><strong>서버</strong>
           {m.hosted.map(h => <span key={h.engine}>{tools[h.engine]} · {h.installed ? labels[h.status] || "미확인" : "미설치"}
-            {h.last_verified_at && " · 확인 " + new Date(h.last_verified_at).toLocaleString("ko-KR")}
-            {h.last_used_at && " · 최근 성공 " + new Date(h.last_used_at).toLocaleString("ko-KR")}</span>)}
+            {h.last_verified_at && " · 확인 " + fmtTime(h.last_verified_at)}
+            {h.last_used_at && " · 최근 성공 " + fmtTime(h.last_used_at)}</span>)}
         </div>
         {!m.devices.length && <p className="text-fg-muted">등록된 PC 없음</p>}
         {m.devices.map((d, i) => <div key={i} className="space-y-2 border-t border-line pt-3">

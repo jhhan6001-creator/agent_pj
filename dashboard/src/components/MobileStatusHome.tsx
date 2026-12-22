@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { ChevronRight } from "lucide-react";
 import { IconIdea, IconRevise, IconUrgent } from "./icons/AxIcons";
 import {
-  api, dday, type AgentTelemetry, type BnList, type Bottleneck, type BusEvent, type DailyBriefing,
+  api, dayWord, fmtDay, dday, type AgentTelemetry, type BnList, type Bottleneck, type BusEvent, type DailyBriefing,
   type MMItem, type PendingAction, type Project, type ProjectSegments,
 } from "../api/client";
 import MobileBottomSheet, { MemoSheet } from "./MobileBottomSheet";
@@ -344,9 +344,9 @@ export default function MobileStatusHome({
                 onRight={canBn ? { label: "해소", exits: true, run: () => resolveBn(b) } : undefined}
                 onLeft={canBn ? { label: "연기 · 사유", run: () => setPostpone({ kind: "bn", b }) } : undefined}>
                 <MobileTactileCard title={b.title}
-                  statusBadge={<Word tone={b.alert === "red" ? "danger" : "warn"} shape={b.alert === "red" ? "stop" : "warn"}>{b.d_label}</Word>}
+                  statusBadge={<Word tone={b.alert === "red" ? "danger" : "warn"} shape={b.alert === "red" ? "stop" : "warn"}>{dayWord(b.d_label, true)}</Word>}
                   kicker={`${b.project_name || "공통"} · ${b.category_label}`}
-                  summary={[b.counterparty && `대상 ${b.counterparty}`, b.expected_resolve_date && `해소 예정 ${b.expected_resolve_date.slice(5)}${b.overdue ? " (초과)" : ""}`, b.impact_summary].filter(Boolean).join(" · ")}
+                  summary={[b.counterparty && `대상 ${b.counterparty}`, b.expected_resolve_date && `해소 예정 ${fmtDay(b.expected_resolve_date)}${b.overdue ? " (초과)" : ""}`, b.impact_summary].filter(Boolean).join(" · ")}
                   onPress={() => setInspect("bottlenecks")} />
               </SwipeableRow>
             ))}

@@ -3,21 +3,26 @@ import { useEffect, useState } from "react";
 
 export const MOBILE_QUERY = "(max-width: 767px)";
 
-const query = () => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia(MOBILE_QUERY) : null);
+const query = (q: string) => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia(q) : null);
 
 export function isMobileNow(): boolean {
-  return query()?.matches ?? false;
+  return query(MOBILE_QUERY)?.matches ?? false;
 }
 
-export function useIsMobile(): boolean {
-  const [mobile, setMobile] = useState(isMobileNow);
+/** 4.29.0: 폭 조건 하나를 지켜본다(화면을 돌리거나 창을 줄이면 바로 바뀐다) */
+export function useMedia(q: string): boolean {
+  const [hit, setHit] = useState(() => query(q)?.matches ?? false);
   useEffect(() => {
-    const mq = query();
+    const mq = query(q);
     if (!mq) return;
-    const on = () => setMobile(mq.matches);
+    const on = () => setHit(mq.matches);
     on();
     mq.addEventListener?.("change", on);
     return () => mq.removeEventListener?.("change", on);
-  }, []);
-  return mobile;
+  }, [q]);
+  return hit;
+}
+
+export function useIsMobile(): boolean {
+  return useMedia(MOBILE_QUERY);
 }

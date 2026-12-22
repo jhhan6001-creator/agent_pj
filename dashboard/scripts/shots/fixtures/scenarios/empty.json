@@ -5,6 +5,7 @@
     {"path": "^/api/me$", "body": {"email": "sumin.lee@example.test", "name": "이수민", "display_name": "이수민", "role": "member", "discipline": "hw"}},
     {"path": "^/api/me/morning-desk$", "body": {"date": "2026-12-21", "user": {"email": "sumin.lee@example.test", "name": "이수민", "discipline": "hw", "role": "member"}, "assistant_brief": {"items": [], "draft": "오늘 할 일\n1. 합성 업무", "weekly": "최근 7일\n- 합성 업무 정리", "total": 0}, "focus": [], "focus_total": 0, "collab_requests": [], "commands": [{"id": "today", "label": "오늘 할 일 정리", "prompt": "오늘 내가 할 일을 정리해줘"}, {"id": "research", "label": "빠른 조사", "prompt": "빠른 조사: "}, {"id": "mail", "label": "메일 초안", "prompt": "메일 초안: "}], "projects": [], "projects_total": 0, "jobs": [], "jobs_running": 0, "counts": {}, "is_lead": false, "elapsed_ms": 12}},
     {"path": "^/api/projects$", "body": []},
+    {"path": "^/api/urgent-tasks$", "body": {"items": [], "open_count": 0, "can_manage": true, "channel_name": "#긴급업무"}},
     {"path": "^/api/copilot/proactive$", "body": {"greeting": "", "route": "home", "items": []}}
   ]
 }

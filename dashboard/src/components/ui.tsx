@@ -74,10 +74,11 @@ export function PageHeader({ title, desc, right, padded = false }: {
   title: ReactNode; desc: ReactNode; right?: ReactNode; padded?: boolean;
 }) {
   return (
-    <header className={`flex flex-wrap items-end gap-3 max-md:flex-col max-md:items-stretch ${padded ? "px-7 pb-6 pt-7 max-md:px-4 max-md:py-4" : "pb-1"}`}>
+    <header className={`flex flex-wrap items-end gap-3 max-md:flex-col max-md:items-stretch ${padded ? "px-7 pb-5 pt-6 max-md:px-4 max-md:py-4" : "pb-1"}`}>
       <div className="min-w-0 flex-1">
-        <h1 className="page-t">{title}</h1>
-        <p className="page-d mt-1.5">{desc}</p>
+        {/* 4.29.0: 휴대폰은 머리줄에 같은 제목이 있으니 화면에는 한 번만 적는다(낭독기에는 남긴다) */}
+        <h1 className="page-t max-md:sr-only">{title}</h1>
+        <p className="page-d md:mt-1.5">{desc}</p>
       </div>
       {right && <div className="flex shrink-0 flex-wrap items-center gap-2">{right}</div>}
     </header>
@@ -182,9 +183,6 @@ export const clean = (t?: string | null) => (t ?? "").replace(EMOJI, "").trim();
 
 /** v0.7: 근거 등급 표시 (A/B/C) */
 export function GradeMark({ grade }: { grade: string }) {
-  // 4.12.3: A = 정상(ok) 칩 · B = 중립 태그 · C = 주의(warn) 칩 (12.4)
-  const tone: Tone = grade === "A" ? "ok" : grade === "B" ? "neutral" : "warn";
-  const cls = tone === "ok" ? "text-ok border-ok-icon/50 bg-ok-tint" : tone === "neutral" ? "text-fg-muted border-line-strong bg-surface-sunken"
-    : "text-warn border-warn-icon/50 bg-warn-tint";
-  return <span title={`${grade}등급`} aria-label={`${grade}등급`} data-tone={tone} className={`num inline-flex h-6 w-6 items-center justify-center rounded-md border text-xs font-bold ${cls}`}>{grade}</span>;
+  // 4.29.0(ADR 049): 등급은 상태가 아니라 차례다. 상태 색(호박 · 빨강)을 쓰지 않고 채움 → 옅은 채움 → 테두리로 무게만 나타낸다
+  return <span className="grade-mark num" data-grade={grade} title={`${grade}등급`} aria-label={`${grade}등급`} role="img">{grade}</span>;
 }

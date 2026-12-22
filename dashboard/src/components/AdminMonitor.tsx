@@ -14,7 +14,7 @@ import { Loader2, Play } from "lucide-react";
 import { IconCircuit, IconDevice, IconFlow, IconImage, IconKnowledge, IconMeeting, IconParts, IconPhone, IconRefresh, IconReport, IconRisk, IconSheet, IconShield, IconSimulator, IconSlides, IconStorage, IconTeam, IconTest, IconUsage } from "./icons/AxIcons";
 import { OpticalDial } from "./fx";
 import {
-  api, fmtAgo, fmtUsd, type MonitorUser, type Project,
+  api, fmtClock, fmtDay, fmtAgo, fmtUsd, type MonitorUser, type Project,
 } from "../api/client";
 import ActionButton from "./ActionButton";
 import { SegTabs } from "./SegTabs";
@@ -77,7 +77,7 @@ function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
 // 4.15.0 10.10 telemetry 「Date updates」: 차트 오른쪽 위 마지막 갱신 시각
 function Updated({ at }: { at: Date | null }) {
   if (!at) return null;
-  return <span className="num text-xs text-fg-subtle">마지막 갱신 {at.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false })}</span>;
+  return <span className="num text-xs text-fg-subtle">마지막 갱신 {fmtClock(at)}</span>;
 }
 
 
@@ -299,7 +299,7 @@ function UsageTab({ projects }: { projects: Project[] }) {
     for (let t = first; t <= last; t = new Date(t.getTime() + 86400000)) {
       const key = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
       const d = byDay.get(key);
-      out.push({ day: key.slice(5), shared_cost_usd: d ? d.shared_cost_usd : null, personal_cost_usd: d ? d.personal_cost_usd : null });
+      out.push({ day: fmtDay(key), shared_cost_usd: d ? d.shared_cost_usd : null, personal_cost_usd: d ? d.personal_cost_usd : null });
       if (out.length > 400) break;
     }
     return out;
@@ -456,7 +456,7 @@ function DataTab({ toast, canRun }: { toast: Toast; canRun: boolean }) {
   ];
   const total = Math.max(1, st.total_managed_bytes);
   const kp = data.knowledge_pipeline;
-  const hist = [...data.benchmark.history].reverse().map((b) => ({ t: (b.timestamp || "").slice(5, 10), score: b.total_score, v: b.engine_version }));
+  const hist = [...data.benchmark.history].reverse().map((b) => ({ t: fmtDay(b.timestamp), score: b.total_score, v: b.engine_version }));
   const latest = data.benchmark.latest;
   const tables = Object.entries(st.table_counts);
   return (

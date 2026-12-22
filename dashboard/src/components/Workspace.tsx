@@ -1,10 +1,12 @@
-// v0.7 과제 워크스페이스 공용 부품: 트랙 스테퍼 · 프로젝트 개요서 · 근거 매트릭스 표
+// v0.7 과제 워크스페이스 공용 부품: 트랙 스테퍼 · 프로젝트 개요서 · 근거 목록
 import { projectLabel } from "../api/client";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import type { Brief, Evidence, Flow, StageStatus, TrackInfo } from "../api/client";
-import { GradeMark } from "./ui";
+import { Empty, GradeMark, Word } from "./ui";
 import { TrackLabel } from "./Glyphs";
+import { IconOpen } from "./icons/AxIcons";
+import { evidenceOrder, groupEvidence, replaced, unverified } from "../lib/evidence";
 import { quantDelta, quantText, UNMEASURED } from "../lib/measure";
 
 const STEP_TONE: Record<StageStatus, { num: string; label: string; hint: string }> = {
@@ -150,11 +152,7 @@ export function BriefView({ brief, tracks, changed = [] }: { brief: Brief; track
 }
 
 export const SOURCE_LABEL: Record<string, string> = {
-  paper: "논문", patent: "특허", datasheet: "데이터시트", internal_rag: "사내 RAG", web: "웹",
-};
-export const SUB_LABEL: Record<string, string> = {
-  sub_literature: "학술·문헌", sub_patent_reg: "특허·규제", sub_market_need: "배경·시장", sub_tech_part: "부품·기술",
-  slack_shared: "Slack 공유",
+  paper: "논문", patent: "특허", datasheet: "데이터시트", internal_rag: "사내 자료", web: "웹",
 };
 
 function SourceRef({ e }: { e: Evidence }) {
@@ -162,83 +160,88 @@ function SourceRef({ e }: { e: Evidence }) {
     : /^PMID:\s*(\d+)/i.test(e.source_ref) ? `https://pubmed.ncbi.nlm.nih.gov/${e.source_ref.replace(/\D/g, "")}/` : "";
   const text = e.source_title || e.source_ref;
   return url
-    ? <a href={url} target="_blank" rel="noreferrer" className="text-fg-secondary underline decoration-line-strong underline-offset-2 hover:text-fg-strong" title={e.source_ref}>{text}</a>
+    ? <a href={url} target="_blank" rel="noreferrer" className="ev-link" title={e.source_ref}>{text}<IconOpen className="h-3.5 w-3.5" /></a>
     : <span title={e.source_ref}>{text}</span>;
 }
 
-/** Evidence Matrix 표 (근거 등급 · RQ · 주장 · 정량 값 · 출처) */
+/** 근거 목록 (등급 · 주장 · 정량 값 · 출처) */
 // Platform 1.21: 같은 이름 자료의 정정 · 별도 측정 표시 (결정 대기 자료는 팀원이 한 번에 고른다)
 function RevisionMark({ e, onDecide }: { e: Evidence; onDecide?: (revisionId: string, d: "correction" | "separate") => void }) {
   const r = e.revision;
-  if (e.superseded_by) return <div className="mt-0.5 text-xs text-fg-subtle">이전 값 · 정정본으로 대체됨</div>;
-  if (!r || !r.is_new) return null;
+  if (!r || !r.is_new || replaced(e)) return null;
   // 1.23.0: 빈 값은 「미측정」, 같은 단위의 숫자 하나끼리일 때만 변화량을 덧붙인다
   const delta = quantDelta(r.prev_quant, r.new_quant);
-  const change = <><span className="num">{quantText(r.prev_quant)}</span> → <span className="num">{quantText(r.new_quant)}</span>{delta && <span className="num ml-1 text-fg-secondary">({delta})</span>}</>;
-  if (r.status === "correction") return <div className="mt-0.5 text-xs text-warn">정정본 · 이전 {change}</div>;
-  if (r.status === "separate") return <div className="mt-0.5 text-xs text-fg-muted">별도 측정 · 이전 자료와 함께 유지</div>;
+  const change = <><span className="num">{quantText(r.prev_quant)}</span>에서 <span className="num">{quantText(r.new_quant)}</span>{delta && <span className="num"> ({delta})</span>}</>;
+  if (r.status === "correction") return <p className="ev-note">정정본입니다. 이전 {change}</p>;
+  if (r.status === "separate") return <p className="ev-note">별도 측정으로 두어 이전 자료와 함께 씁니다</p>;
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-warn">
-      <span>같은 이름의 이전 자료가 있습니다 ({change})</span>
+    <div className="ev-decide">
+      <p><Word tone="warn" shape="warn">같은 이름의 이전 자료가 있습니다</Word> <span>{change}</span></p>
       {onDecide && (
-        <>
-          <button className="btn-ghost py-0.5 text-xs" onClick={() => onDecide(r.id, "correction")}>이전 결과 정정</button>
-          <button className="btn-ghost py-0.5 text-xs" onClick={() => onDecide(r.id, "separate")}>별도 측정</button>
-        </>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-ghost" onClick={() => onDecide(r.id, "correction")}>이전 결과 정정</button>
+          <button type="button" className="btn-ghost" onClick={() => onDecide(r.id, "separate")}>별도 측정</button>
+        </div>
       )}
     </div>
   );
 }
 
-const unverifiedOf = (e: { superseded_by?: unknown; verified_by_sub_verifier?: unknown; revision?: { status?: string } | null }) =>
-  !e.superseded_by && !e.verified_by_sub_verifier && e.revision?.status !== "pending";
-
-export function EvidenceTable({ items, showProject = false, onOpenProject, onDecide }: {
-  items: Evidence[]; showProject?: boolean; onOpenProject?: (id: string) => void;
-  onDecide?: (revisionId: string, d: "correction" | "separate") => void;
-}) {
-  if (!items.length) return <div className="px-4 py-8 text-center text-sm text-fg-muted">근거가 아직 없습니다. 정식 발의 후 심층리서치가 끝나면 채워집니다.</div>;
+/** 카드 머리의 작은 눈금: 등급마다 판 하나와 건수. 사람이 볼 것이 있을 때만 뒤에 말이 붙는다 */
+export function GradeCounts({ items }: { items: Evidence[] }) {
+  const g = groupEvidence(items);
   return (
-    <div className="overflow-x-auto">
-      <table className="m-cards w-full text-sm">
-        <thead className="border-b border-line">
-          <tr>
-            <th className="th w-12 whitespace-nowrap">등급</th>
-            {showProject && <th className="th">과제</th>}
-            <th className="th">RQ</th>
-            <th className="th">주장</th>
-            <th className="th whitespace-nowrap">정량 값</th>
-            <th className="th">출처</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line">
-          {items.map((e) => (
-            // 4.15.0 10.6 ledger-room: 출처 미확인은 투명도 대신 warn 칩 + fg-secondary 글자
-            <tr key={e.id} data-hl={e.id} className={e.superseded_by ? "text-fg-subtle line-through decoration-line-strong" : ""}>
-              <td className="td" data-label="등급"><GradeMark grade={e.evidence_grade} /></td>
-              {showProject && (
-                <td className="td max-w-[160px] truncate text-xs text-fg-muted" data-label="과제">
-                  <button className="hover:text-fg-strong" onClick={() => onOpenProject?.(e.project_id)}>
-                    {projectLabel(e)}
-                  </button>
-                </td>
-              )}
-              <td className="td max-w-[180px] text-xs text-fg-muted" data-label="RQ">{e.rq_topic}</td>
-              <td className={`td readable min-w-[280px] text-sm ${unverifiedOf(e) ? "text-fg-secondary" : "font-medium text-fg-strong"}`} data-label="주장">
-                {unverifiedOf(e) && <span className="chip mr-1.5 align-middle" data-tone="warn">출처 미확인</span>}
-                {e.claim_summary}
-                {e.verifier_note && <div className="mt-0.5 text-xs text-warn/80">{e.verifier_note}</div>}
-                <RevisionMark e={e} onDecide={onDecide} />
-              </td>
-              <td className={`td num whitespace-nowrap text-right text-sm ${e.quantitative_data?.trim() ? "text-fg-secondary" : "text-fg-subtle"}`} data-label="정량 값">{e.quantitative_data?.trim() ? e.quantitative_data : <span title="측정값이 기록되지 않았습니다(0과 다름)">{UNMEASURED}</span>}</td>
-              <td className="td max-w-[260px] text-xs text-fg-muted" data-label="출처">
-                <div className="text-xs text-fg-muted">{SOURCE_LABEL[e.source_type] ?? e.source_type}{e.sub_agent ? ` · ${SUB_LABEL[e.sub_agent] ?? e.sub_agent}` : ""}</div>
-                <div className="truncate"><SourceRef e={e} /></div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <span className="grade-counts">
+      {(["A", "B", "C"] as const).map((k) => <span key={k}><GradeMark grade={k} /><b className="num">{g[k].length}</b></span>)}
+      {g.decide.length > 0 && <Word tone="warn" shape="warn">정정 확인 {g.decide.length}건</Word>}
+      {g.open.length > 0 && <Word>출처 미확인 {g.open.length}건</Word>}
+    </span>
+  );
+}
+
+const STEP = 80; // 한 번에 그리는 줄 수. 나머지는 「더 보기」로 잇는다
+
+/** 4.29.0(ADR 049): 표 여섯 칸을 네 칸으로. 주장이 가장 크고 값이 그다음, 질문 · 과제는 주장 아래 한 줄로 내려온다(과제 이름을 자르지 않는다).
+ *  정정본이 나온 이전 값은 지우지 않고 맨 아래에 기록으로 남긴다 */
+export function EvidenceTable({ items, showProject = false, onOpenProject, onDecide, reveal = "" }: {
+  items: Evidence[]; showProject?: boolean; onOpenProject?: (id: string) => void;
+  onDecide?: (revisionId: string, d: "correction" | "separate") => void; reveal?: string;
+}) {
+  const [limit, setLimit] = useState(STEP);
+  const { live, old } = evidenceOrder(items);
+  const upto = Math.max(limit, live.findIndex((e) => e.id === reveal) + 1); // 눈금에서 고른 줄은 늘 그려져 있다
+  if (!items.length) return <Empty art="search" title="모은 근거가 없습니다">정식 발의 뒤 심층리서치가 끝나면 채워집니다.</Empty>;
+  const row = (e: Evidence) => {
+    const value = e.quantitative_data?.trim();
+    return (
+      <li key={e.id} data-hl={e.id} data-flip={e.id} data-old={replaced(e) || undefined}>
+        <GradeMark grade={e.evidence_grade} />
+        <p className="ev-claim" data-open={unverified(e) || undefined}>{e.claim_summary}</p>
+        <div className="ev-more-of">
+          <div className="shelf-meta">
+            {unverified(e) && <Word tone="warn" shape="warn">출처 미확인</Word>}
+            <span>{e.rq_topic}</span>
+            {showProject && <button type="button" className="ev-link" onClick={() => onOpenProject?.(e.project_id)}>{projectLabel(e)}</button>}
+          </div>
+          {e.verifier_note && <p className="ev-note">{e.verifier_note}</p>}
+          <RevisionMark e={e} onDecide={onDecide} />
+        </div>
+        <p className="ev-value" data-none={!value || undefined} title={value ? undefined : "측정값이 기록되지 않았습니다(0과 다름)"}>{value || UNMEASURED}</p>
+        <div className="ev-src">
+          <span>{SOURCE_LABEL[e.source_type] ?? e.source_type}{e.sub_agent === "slack_shared" && " (Slack 공유)"}</span>
+          <SourceRef e={e} />
+        </div>
+      </li>
+    );
+  };
+  return (
+    <div className="ev-wrap">
+      <ul className="ev">{live.slice(0, upto).map(row)}</ul>
+      {live.length > upto && <button type="button" className="m-more ev-more" onClick={() => setLimit(upto + STEP)}>{Math.min(STEP, live.length - upto)}건 더 보기</button>}
+      {old.length > 0 && <>
+        <p className="ev-old-h">정정되어 쓰지 않는 값 <span className="num">{old.length}건</span></p>
+        <ul className="ev">{old.map(row)}</ul>
+      </>}
     </div>
   );
 }

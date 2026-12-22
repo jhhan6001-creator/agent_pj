@@ -13,7 +13,7 @@ import {
 } from "@xyflow/react";
 import { Square } from "lucide-react";
 import { IconAgent, IconFlow, IconHistory, IconOwner, IconRefresh, IconShield } from "../components/icons/AxIcons";
-import { api, fmtTime, type BusEvent, type ExecEvent, type FlowNodeData, type Pipeline, type Project } from "../api/client";
+import { api, fmtClock, fmtTime, type BusEvent, type ExecEvent, type FlowNodeData, type Pipeline, type Project } from "../api/client";
 import { Card, Empty, STATUS_META, StatusPill } from "../components/ui";
 import { ProviderMark } from "../components/ProviderMark";
 import { TactileIcon } from "../components/fx/TactileIcon";
@@ -128,7 +128,7 @@ function MobileFlow({ nodes, events, sel, setSel }: { nodes: AgentNode[]; events
               <div className="space-y-2 bg-surface px-4 pb-3 pt-1 text-sm">
                 {n.data.message && <p className="text-fg-secondary">{n.data.message}</p>}
                 {n.data.instruction && <p className="text-xs text-fg-muted">지시: {n.data.instruction}</p>}
-                {evs.map((e) => <div key={e.id} className="flex gap-2 text-xs"><span className="num text-fg-subtle">{fmtTime(e.created_at)}</span><span className="text-fg-secondary">{e.message || e.status}</span></div>)}
+                {evs.map((e) => <div key={e.id} className="flex gap-2 text-xs"><span className="num text-fg-subtle">{fmtClock(e.created_at, true)}</span><span className="text-fg-secondary">{e.message || e.status}</span></div>)}
                 <div className="flex items-center gap-2 pt-1 text-t5 text-fg-muted">
                   <span className="num">앞 {i}단계 · 뒤 {ordered.length - i - 1}단계</span>
                   {i < ordered.length - 1 && <button type="button" className="btn-ghost ml-auto h-11 px-3 text-sm" onClick={() => setSel(ordered[i + 1].id)}>다음 단계</button>}
@@ -393,7 +393,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
               <tbody>
                 {[...(data?.events ?? [])].reverse().map((e) => (
                   <tr key={e.id} className="border-t border-line/70">
-                    <td className="td whitespace-nowrap text-xs text-fg-muted">{fmtTime(e.created_at)}</td>
+                    <td className="td whitespace-nowrap text-xs text-fg-muted">{fmtTime(e.created_at, true)}</td>
                     <td className="td whitespace-nowrap text-xs">{e.agent_id}{e.task_id ? <span className="text-fg-muted"> · {e.task_id}</span> : null}</td>
                     <td className="td"><StatusPill status={e.status} /></td>
                     <td className={`td text-xs ${STOP.includes(e.status) ? "text-danger" : "text-fg-secondary"}`}>{e.message}</td>
@@ -421,7 +421,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
         <Card title="진행 메시지" icon={<IconHistory className="h-4 w-4 text-fg-muted" />}>
           <div className="max-h-64 space-y-1 overflow-y-auto p-3 text-xs">
             {runProgress.length === 0 ? <div className="text-fg-muted">아직 없음</div> : runProgress.map((p, i) => (
-              <div key={i}><span className="text-fg-muted">{fmtTime(p.created_at)} </span>{p.message}</div>
+              <div key={i}><span className="text-fg-muted">{fmtClock(p.created_at, true)} </span>{p.message}</div>
             ))}
           </div>
         </Card>
@@ -496,7 +496,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
                     <div className="space-y-1 text-xs">
                       {taskEvents.map((e) => (
                         <div key={e.id} className="flex gap-2">
-                          <span className="text-fg-muted">{fmtTime(e.created_at)}</span>
+                          <span className="text-fg-muted">{fmtTime(e.created_at, true)}</span>
                           <StatusPill status={e.status} />
                           {e.model && <span className="inline-flex items-center gap-1 text-fg-muted"><ProviderMark provider={e.model} size={14} />{e.model}</span>}
                         </div>

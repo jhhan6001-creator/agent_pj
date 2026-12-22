@@ -1446,7 +1446,7 @@ export const api = {
   setTrack: (projectId: string, track_type: string) => req("PUT", `/api/projects/${enc(projectId)}/track`, { track_type }),
   setLifecycle: (projectId: string, lifecycle_stage: string) =>
     req("PUT", `/api/projects/${enc(projectId)}/lifecycle`, { lifecycle_stage }),
-  evidences: (q: { project_id?: string; grade?: string; source_type?: string; q?: string; verified_only?: boolean }) => {
+  evidences: (q: { project_id?: string; grade?: string; source_type?: string; q?: string; verified_only?: boolean; limit?: number }) => {
     const p = new URLSearchParams();
     Object.entries(q).forEach(([k, v]) => { if (v !== undefined && v !== "" && v !== false) p.set(k, String(v)); });
     return req<EvidenceList>("GET", `/api/evidences?${p.toString()}`);
@@ -1750,16 +1750,6 @@ export const fmtAgo = (iso?: string | null) => {
   return `${Math.floor(s / 86400)}일 전`;
 };
 
-/** 마감일 D-day 배지 텍스트 */
-export const dday = (due: string) => {
-  if (!due) return null;
-  const d = new Date(due + "T00:00:00");
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const n = Math.round((d.getTime() - today.getTime()) / 86400000);
-  return { n, label: n === 0 ? "D-Day" : n > 0 ? `D-${n}` : `D+${-n}` };
-};
-
 const WS_RETRY_MIN_MS = 3000;
 const WS_RETRY_MAX_MS = 30000;
 
@@ -1833,8 +1823,5 @@ export function useEventStream(onEvent: (e: BusEvent) => void, onReconnect?: () 
 
 export const fmtKrw = (n: any) => (typeof n === "number" ? `${Math.round(n).toLocaleString("ko-KR")}원` : String(n ?? "-"));
 export const fmtUsd = (n: number) => `$${(n ?? 0).toFixed(n >= 1 ? 2 : 4)}`;
-export const fmtTime = (iso?: string) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return isNaN(d.getTime()) ? iso : d.toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
-};
+// 날짜 · 시각 표기의 원본은 lib/dates.ts 하나다(4.29.0 · ADR 049). 화면은 이 파일에서 함께 가져다 쓴다
+export { dayWord, dday, fmtClock, fmtDay, fmtTime } from "../lib/dates";

@@ -3,6 +3,7 @@
 import type { Bottleneck, PendingAction, Project } from "../api/client";
 import type { MarkShape } from "../components/Glyphs";
 import type { WordTone } from "../components/ui";
+import { dayWord } from "./dates";
 
 export type ProjStatus = "gate" | "review" | "stopped" | "running" | "ok";
 
@@ -61,7 +62,7 @@ export function attentionItems(pending: PendingAction[], bottlenecks: Bottleneck
     reason: a.issue || "기술 검토에서 보완 요청이 나왔습니다", at: a.updated_at, target: "project",
   }));
   const bnOf = (b: Bottleneck): AttentionItem => ({
-    key: `bn:${b.id}`, severity: b.alert === "red" ? "danger" : "warn", kind: `병목 ${b.d_label}`, shape: b.alert === "red" ? "stop" : "warn",
+    key: `bn:${b.id}`, severity: b.alert === "red" ? "danger" : "warn", kind: `병목 ${dayWord(b.d_label, true)}`, shape: b.alert === "red" ? "stop" : "warn",
     project_id: b.project_id, project_name: b.project_name || "", at: b.reported_at, target: "bottlenecks",
     reason: `${b.title}${b.counterparty ? ` · ${b.counterparty}` : ""}${b.overdue ? " · 해소 예정일 지남" : ""}`,
   });

@@ -10,7 +10,7 @@ import { Check, Loader2, Send } from "lucide-react";
 import { IconApprove, IconCopy, IconNext, IconResearch, IconStage, IconToday } from "./icons/AxIcons";
 import ActionButton from "./ActionButton";
 import { copyText } from "../lib/clipboard";
-import { api, type BriefItem, type DeskAction, type DeskFocusCard, type DeskProjectCard, type MorningDesk as Desk } from "../api/client";
+import { api, dayWord, type BriefItem, type DeskAction, type DeskFocusCard, type DeskProjectCard, type MorningDesk as Desk } from "../api/client";
 import CollabCard from "./CollabCard";
 import { askCopilot, flashHighlight, openCopilot, requestProjectTab, useCopilotStatus } from "../lib/copilotBus";
 import { setBgJobs, useBgJobs } from "../lib/bgJobs";
@@ -360,7 +360,7 @@ function FocusCard({ c, armed, busy, onProject, onRun, onDisarm }: {
             {c.project_name}
           </button>
         ) : <span className="min-w-0 truncate text-fg-muted">{c.project_name}</span>}
-        <span className={`num ml-auto shrink-0 ${overdueLabel(c.d_label) ? "font-semibold text-danger" : "text-fg-secondary"}`}>{c.d_label}</span>
+        <span className={`num ml-auto shrink-0 ${overdueLabel(c.d_label) ? "font-semibold text-danger" : "text-fg-secondary"}`}>{dayWord(c.d_label, c.kind === "bottleneck")}</span>
       </div>
       {/* 2줄: 제목 · 3줄: 이유 */}
       <p className="mt-1.5 line-clamp-2 break-keep text-t3 text-fg-strong">{c.title}</p>

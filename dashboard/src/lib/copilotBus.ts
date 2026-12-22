@@ -2,7 +2,7 @@
 //  · 코파일럿이 과제 하위 탭을 열라고 하면: 이미 열린 과제는 이벤트로, 아직 안 열린 과제는 대기 값으로 전달한다
 //  · 화면은 지금 보고 있는 하위 탭 · 선택 항목을 알려 준다 (코파일럿 view_context)
 //  · 이동 뒤 data-hl 표식이 붙은 요소를 2초간 강조한다
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { prefersReducedMotion } from "./motion";
 
 export const PROJECT_TAB_EVENT = "rdax:project-tab";
@@ -45,6 +45,18 @@ export function currentProjectView(projectId: string): { tab: string; stageId: s
 
 const HL_CLASS = "copilot-hl";
 const HL_MS = 2000;
+const HL_EVENT = "rdax:hl";
+
+/** 4.29.0: 코파일럿이 짚은 줄(data-hl)을 「색인 + 읽는 칸」 화면이 스스로 연다 */
+export function useHighlighted(onHit: (id: string) => void): void {
+  const cb = useRef(onHit);
+  cb.current = onHit;
+  useEffect(() => {
+    const h = (e: Event) => cb.current((e as CustomEvent<string>).detail);
+    document.addEventListener(HL_EVENT, h);
+    return () => document.removeEventListener(HL_EVENT, h);
+  }, []);
+}
 
 /** data-hl="id" 요소가 나타날 때까지 잠깐 기다렸다가 스크롤하고 2초간 강조한다 */
 export function flashHighlight(id: string, waitMs = 3500): void {
@@ -57,6 +69,7 @@ export function flashHighlight(id: string, waitMs = 3500): void {
       el.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
       el.classList.add(HL_CLASS);
       window.setTimeout(() => el.classList.remove(HL_CLASS), HL_MS);
+      document.dispatchEvent(new CustomEvent<string>(HL_EVENT, { detail: id }));
       return;
     }
     if (Date.now() - started < waitMs) window.setTimeout(tryOnce, 150);

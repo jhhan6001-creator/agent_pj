@@ -24,8 +24,8 @@ import { FieldCapture, VoiceMemo } from "../components/FieldCapture";
 import MobileAiCommandSheet, { useMobileAiTrigger, type QuickToolAction } from "../components/MobileAiCommandSheet";
 
 const PAGE_TITLE: Record<string, string> = {
-  home: "선행연구팀 AX", projects: "과제", urgent: "긴급 · 단기업무", calendar: "일정 · 달력", research: "리서치 · 근거 DB",
-  improve: "지식·기준 관리", models: "내 AI 연결", more: "더보기",
+  home: "선행연구팀 AX", projects: "과제", urgent: "긴급 · 단기업무", calendar: "일정 및 달력", research: "리서치 · 근거 DB",
+  improve: "지식·기준 관리", models: "내 AI 연결", settings: "내 설정", office: "라이브 오피스", more: "더보기",
 };
 
 function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
@@ -147,7 +147,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
   ];
   const shown = tabs.filter((t) => t.show);
   const activeTabIdx = Math.max(0, shown.findIndex((x) => x.on));
-  const bleed = route.page === "home" || route.page === "projects" || route.page === "more";
+  const bleed = ["home", "projects", "more", "urgent", "models"].includes(route.page); // 스스로 여백을 두는 화면
   const backToProjects = route.page === "project" || route.page === "urgent";
   const fromToday = backToProjects && cameFrom() === "home"; // 「오늘」에서 들어왔으면 누른 행으로 돌아간다
   const scrolled = useScrolled();

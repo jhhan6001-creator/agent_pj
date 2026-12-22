@@ -1,494 +1,378 @@
-// Engine 2.7 / Platform 1.18 · `#긴급업무` 경량 업무 분배 · 취합 · Slack ↔ 대시보드 양방향 실시간 패널
-//  - Slack `#긴급업무` 채널(또는 `@봇 긴급업무:`)에 올린 지시와 대시보드/모바일에서 등록한 업무를 한곳에서 관리
-//  - 담당자별 체크박스 클릭 시 Slack 스레드 카드(`chat.update`)와 대시보드 진행률이 양방향 즉시 동기화
-//  - 스레드에 올라온 파일·사진을 자동 취합하고, [취합 요약] 원클릭으로 1페이지 보고 요약을 생성
-import { useCallback, useEffect, useMemo, useState } from "react";
+// Engine 2.7 / Platform 1.18 · `#긴급업무` 업무 분배 · 취합 · Slack ↔ 대시보드 양방향 실시간 패널
+//  - Slack `#긴급업무` 채널(또는 `@봇 긴급업무:`)에 올린 지시와 대시보드 · 모바일에서 등록한 업무를 한곳에서 관리한다
+//  - 할 일을 체크하면 Slack 스레드 카드(`chat.update`)와 이 화면이 함께 바뀐다. 스레드에 올라온 파일은 자동으로 모인다
+// 4.29.0 (ADR 049): 산출물 보관함과 같은 「색인 + 읽는 칸」. 왼쪽은 기한 순서로 늘어선 일, 오른쪽은 고른 일 하나(기한 · 남은 일 → 할 일 → 자료 → 요약).
+//  - 눈금 하나 = 할 일 하나. 체크하면 누른 자리에서 바로 바뀌고, 서버가 거절하면 되돌아간다
+//  - 다 끝난 일은 다른 일을 고를 때까지 그 자리에 남는다(요약 · 메일까지 이어서 하도록)
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Check, Paperclip, Plus, Trash2, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Hash, Paperclip, Plus, Square, Trash2, X } from "lucide-react";
-import { IconDigest, IconOpen, IconRefresh, IconToday } from "./icons/AxIcons";
-import { OpticalAperture } from "./fx";
-import { api, type UrgentAiRec, type UrgentParsed, type UrgentTask } from "../api/client";
-import { askCopilot } from "../lib/copilotBus";
-import AiPulseBanner from "./AiPulseBanner";
-import TaskRow, { TaskList } from "./TaskRow";
+import { api, dayWord, fmtDay, fmtTime, type UrgentAiRec, type UrgentParsed, type UrgentTask, type UrgentTaskItem } from "../api/client";
+import { useIsMobile, useMedia } from "../hooks/useIsMobile";
+import { copyText } from "../lib/clipboard";
+import { askCopilot, useHighlighted } from "../lib/copilotBus";
+import { useFlip } from "../lib/flip";
+import { revealElement } from "../lib/motion";
+import { bands, digestText, waitingText, withItem } from "../lib/urgent";
+import ActionButton from "./ActionButton";
+import AdaptiveInspector from "./AdaptiveInspector";
+import { IconCopy, IconDigest, IconMail, IconOpen } from "./icons/AxIcons";
 import MailDraftModal, { type MailDraftInit } from "./MailDraftModal";
-import { Led, Meter, PageHeader } from "./ui";
-import { EmptyTeamActivity } from "./EmptyArt";
+import { SkeletonRows } from "./motion";
+import { useTeamPeople } from "./People";
+import TaskRow, { TaskList } from "./TaskRow";
+import { Empty, Meter, PageHeader, Word } from "./ui";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
-
-function SourcePill({ source, slackUrl, channelName }: { source: string; slackUrl?: string; channelName?: string }) {
-  if (source === "slack" || slackUrl) {
-    const badge = (
-      <span className="tag inline-flex items-center gap-1">
-        <Hash className="h-3 w-3 text-fg-subtle" />
-        <span>Slack {channelName || "#긴급업무"}</span>
-        {slackUrl && <IconOpen className="h-2.5 w-2.5 opacity-80" />}
-      </span>
-    );
-    return slackUrl ? (
-      <a href={slackUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title="Slack 원본 스레드 열기">
-        {badge}
-      </a>
-    ) : badge;
-  }
-  const label = source === "mobile" ? "모바일 등록" : "웹 대시보드";
-  return (
-    <span className="tag">{label}</span>
-  );
+interface Actions {
+  toggle: (t: UrgentTask, i: UrgentTaskItem) => void;
+  add: (t: UrgentTask, title: string, who: { name?: string; email?: string }) => Promise<boolean>;
+  digest: (t: UrgentTask) => Promise<boolean>;
+  finish: (t: UrgentTask) => void;
+  remove: (t: UrgentTask) => void;
+  mail: (init: MailDraftInit) => void;
 }
 
-function fmtKst(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso.slice(0, 16);
-  const k = new Date(d.getTime() + 9 * 3600 * 1000);
-  return `${k.getUTCMonth() + 1}/${k.getUTCDate()} ${String(k.getUTCHours()).padStart(2, "0")}:${String(k.getUTCMinutes()).padStart(2, "0")}`;
-}
-
-export default function UrgentTaskPanel({
-  tick,
-  toast,
-  compact = false,
-  onChanged,
-}: {
-  tick: number;
-  toast: Toast;
-  compact?: boolean;
-  onChanged?: () => void;
-}) {
-  const [tasks, setTasks] = useState<UrgentTask[]>([]);
-  const [channelName, setChannelName] = useState("#긴급업무");
+export default function UrgentTaskPanel({ tick, toast, onChanged }: { tick: number; toast: Toast; onChanged?: () => void }) {
+  const [tasks, setTasks] = useState<UrgentTask[] | null>(null);
+  const [err, setErr] = useState("");
+  const [channel, setChannel] = useState("#긴급업무");
   const [showDone, setShowDone] = useState(false);
-  // 1.21: 취합 자료 전체 보기 (기본 3개만 보이면 메일 첨부 대조가 어렵다)
-  const [allFiles, setAllFiles] = useState<Record<string, boolean>>({});
   const [creating, setCreating] = useState(false);
-  const [rawText, setRawText] = useState("");
-  const [parsed, setParsed] = useState<UrgentParsed | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [newItemText, setNewItemText] = useState<Record<string, string>>({});
-  const [newItemWho, setNewItemWho] = useState<Record<string, string>>({});
-  const [openSummary, setOpenSummary] = useState<Record<string, boolean>>({});
-  const [recsByTask, setRecsByTask] = useState<Record<string, UrgentAiRec[]>>({});
-  const [recLoading, setRecLoading] = useState<Record<string, boolean>>({});
-  const [hiddenRecs, setHiddenRecs] = useState<Record<string, boolean>>({});
-  const [synthLoading, setSynthLoading] = useState<Record<string, boolean>>({});
+  const [openId, setOpenId] = useState("");
+  const [fresh, setFresh] = useState("");
   const [mailInit, setMailInit] = useState<MailDraftInit | null>(null);
-  // 4.15.0 10.5 triage-desk: 사유로 묶는다(지난 기한 · 이번 주 · 기한 없음). 묶음 안은 서버 순서 유지
-  const groups = useMemo(() => {
-    const now = new Date();
-    const sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ((7 - now.getDay()) % 7));
-    const weekEnd = `${sunday.getFullYear()}-${String(sunday.getMonth() + 1).padStart(2, "0")}-${String(sunday.getDate()).padStart(2, "0")}`;
-    const g: Record<string, UrgentTask[]> = { overdue: [], week: [], later: [], none: [], done: [] };
-    for (const t of tasks) {
-      if (t.status === "done") g.done.push(t);
-      else if (t.overdue) g.overdue.push(t);
-      else if (!t.due_date) g.none.push(t);
-      else if (t.due_date <= weekEnd) g.week.push(t);
-      else g.later.push(t);
-    }
-    return ([["overdue", "지난 기한"], ["week", "이번 주"], ["later", "다음 주 이후"], ["none", "기한 없음"], ["done", "완료"]] as const)
-      .map(([id, label]) => ({ id, label, items: g[id] })).filter((x) => x.items.length > 0);
-  }, [tasks]);
-
-  const loadRecommendations = async (taskId: string) => {
-    setRecLoading((m) => ({ ...m, [taskId]: true }));
-    try {
-      const r = await api.urgentRecommendations(taskId);
-      setRecsByTask((m) => ({ ...m, [taskId]: r.items || [] }));
-      setHiddenRecs((m) => ({ ...m, [taskId]: false }));
-    } catch (e: any) { toast(e.message, "err"); }
-    finally { setRecLoading((m) => ({ ...m, [taskId]: false })); }
-  };
-
-  const runRec = (rec: UrgentAiRec) => {
-    if (rec.kind === "synthesize" && rec.task_id) { void synthesize(rec.task_id); return; }
-    if (rec.kind === "mail") {
-      setMailInit({ context_type: rec.context_type || "urgent_task", context_id: rec.context_id || "", instruction: rec.instruction || rec.title });
-      return;
-    }
-    if (rec.prompt) askCopilot(rec.prompt);
-  };
+  const split = useMedia("(min-width: 1280px)");
+  const flip = useFlip<HTMLDivElement>();
+  const groups = useMemo(() => bands(tasks ?? []), [tasks]);
+  const open = tasks?.find((t) => t.id === openId) ?? (split ? groups[0]?.items[0] : undefined) ?? null;
+  const seen = useRef("");
+  seen.current = open?.id ?? "";
 
   const load = useCallback(() => {
     api.urgentTasks(showDone).then((res) => {
-      setTasks(res.items);
-      if (res.channel_name) setChannelName(res.channel_name);
-    }).catch(() => undefined);
+      // 보고 있던 일이 방금 끝났으면 목록에서 사라져도 잠깐 남겨 둔다
+      setTasks((prev) => {
+        const held = prev?.find((t) => t.id === seen.current && t.status === "done");
+        return held && !res.items.some((t) => t.id === held.id) ? [...res.items, held] : res.items;
+      });
+      if (res.channel_name) setChannel(res.channel_name);
+      setErr("");
+    }).catch((e) => setErr(e.message));
   }, [showDone]);
-
   useEffect(() => { load(); }, [load, tick]);
 
-  const previewParse = async () => {
-    if (!rawText.trim()) return;
-    try {
-      const p = await api.parseUrgentTask(rawText.trim());
-      setParsed(p);
-    } catch (e: any) {
-      toast(e.message, "err");
-    }
+  const pick = (id: string) => {
+    if (tasks?.some((t) => t.status === "done" && t.id !== id) && !showDone) { flip.capture(); setTasks((prev) => prev?.filter((t) => t.status !== "done" || t.id === id) ?? prev); }
+    setOpenId(id);
+  };
+  useHighlighted((id) => { if (split && tasks?.some((t) => t.id === id)) pick(id); });
+
+  // 서버 답에는 AX 추천이 없다. 다음 목록을 받을 때까지 있던 것을 쓴다
+  const put = (t: UrgentTask) => setTasks((prev) => prev?.map((x) => (x.id === t.id ? { ...t, ax_recs: t.ax_recs ?? x.ax_recs } : x)) ?? prev);
+  const act: Actions = {
+    toggle: async (t, i) => {
+      const next = i.status === "done" ? "open" : "done"; // 목표 상태를 적어 보내 두 번 눌러도 한 번만 반영된다
+      setOpenId(t.id);
+      put(withItem(t, i.id, next));
+      try { put(await api.toggleUrgentItem(t.id, i.id, next)); onChanged?.(); }
+      catch (e: any) { put(t); toast(e.message, "err"); }
+    },
+    add: async (t, title, who) => {
+      try { put(await api.addUrgentItem(t.id, { title, assignee_name: who.name, assignee_email: who.email })); onChanged?.(); return true; }
+      catch (e: any) { toast(e.message, "err"); return false; }
+    },
+    digest: async (t) => {
+      try { put(await api.synthesizeUrgentTask(t.id)); return true; }
+      catch (e: any) { toast(e.message, "err"); return false; }
+    },
+    finish: async (t) => {
+      try { const done = await api.updateUrgentTask(t.id, { status: "done", complete_all_items: true }); setOpenId(t.id); flip.capture(); put(done); onChanged?.(); }
+      catch (e: any) { toast(e.message, "err"); }
+    },
+    remove: async (t) => {
+      try { await api.deleteUrgentTask(t.id); setOpenId(""); flip.capture(); setTasks((prev) => prev?.filter((x) => x.id !== t.id) ?? prev); toast(`「${t.title}」을 삭제했습니다.`, "ok"); onChanged?.(); }
+      catch (e: any) { toast(e.message, "err"); }
+    },
+    mail: setMailInit,
+  };
+  const made = (t: UrgentTask) => {
+    setCreating(false); flip.capture(); setTasks((prev) => [t, ...(prev ?? []).filter((x) => x.id !== t.id)]); setFresh(t.id); load(); onChanged?.();
+    if (split) setOpenId(t.id);
   };
 
-  const submitCreate = async () => {
-    if (!rawText.trim() || busy) return;
-    setBusy(true);
-    try {
-      await api.createUrgentTask({ raw_text: rawText.trim() });
-      toast(`#긴급업무를 등록했습니다 (${channelName} 동기화).`, "ok");
-      setRawText("");
-      setParsed(null);
-      setCreating(false);
-      load();
-      onChanged?.();
-    } catch (e: any) {
-      toast(e.message, "err");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // 목표 상태 지정: 화면에 보인 상태의 반대값을 명시 전송 → 중복 클릭·재전송 시 1회만 반영
-  const toggleItem = async (taskId: string, itemId: string, desired: "open" | "done") => {
-    try {
-      const updated = await api.toggleUrgentItem(taskId, itemId, desired);
-      setTasks((prev) => prev.map((t) => (t.id === taskId ? updated : t)));
-      onChanged?.();
-    } catch (e: any) {
-      toast(e.message, "err");
-    }
-  };
-
-  const addSubItem = async (taskId: string) => {
-    const title = (newItemText[taskId] || "").trim();
-    const who = (newItemWho[taskId] || "").trim();
-    if (!title) return;
-    try {
-      const updated = await api.addUrgentItem(taskId, { title, assignee_name: who });
-      setTasks((prev) => prev.map((t) => (t.id === taskId ? updated : t)));
-      setNewItemText((m) => ({ ...m, [taskId]: "" }));
-      setNewItemWho((m) => ({ ...m, [taskId]: "" }));
-      onChanged?.();
-    } catch (e: any) {
-      toast(e.message, "err");
-    }
-  };
-
-  const completeTask = async (task: UrgentTask) => {
-    try {
-      await api.updateUrgentTask(task.id, { status: "done", complete_all_items: true });
-      toast(`'${task.title}' 완료 처리했습니다.`, "ok");
-      load();
-      onChanged?.();
-    } catch (e: any) {
-      toast(e.message, "err");
-    }
-  };
-
-  const synthesize = async (taskId: string) => {
-    setSynthLoading((m) => ({ ...m, [taskId]: true }));
-    try {
-      const updated = await api.synthesizeUrgentTask(taskId);
-      setTasks((prev) => prev.map((t) => (t.id === taskId ? updated : t)));
-      setOpenSummary((m) => ({ ...m, [taskId]: true }));
-      toast("취합 요약을 생성했습니다.", "ok");
-    } catch (e: any) {
-      toast(e.message, "err");
-    } finally {
-      setSynthLoading((m) => ({ ...m, [taskId]: false }));
-    }
-  };
-
-  const removeTask = async (task: UrgentTask) => {
-    if (!window.confirm(`'#긴급업무: ${task.title}' 항목을 삭제할까요?`)) return;
-    try {
-      await api.deleteUrgentTask(task.id);
-      toast("삭제했습니다.", "ok");
-      load();
-      onChanged?.();
-    } catch (e: any) {
-      toast(e.message, "err");
-    }
-  };
-
+  const body = open && <TaskBody key={open.id} task={open} act={act} toast={toast} />;
+  const foot = open && <TaskFoot key={open.id} task={open} act={act} />;
   return (
-    <section className={compact ? "rounded-2xl border border-line bg-surface p-4 space-y-3" : ""} aria-labelledby="urgent-h">
-      {/* 4.15.0 10.5: 페이지 머리 하나로 합친다(패널 안 중복 제목 · 장미색 칩 지움). #긴급업무는 채널 이름이라 tag */}
-      {compact ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="urgent-h" className="flex items-center gap-2 text-sm font-bold text-fg-strong"><span className="tag"><Hash className="h-3 w-3 text-fg-subtle" />긴급업무</span>
-            <span className="num font-normal text-fg-muted">{tasks.filter((t) => t.status !== "done").length}건</span></h2>
-          <button type="button" className="btn-primary h-8 px-3 text-sm" onClick={() => setCreating((v) => !v)}>
-            {creating ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}{creating ? "닫기" : "긴급업무 등록"}</button>
-        </div>
-      ) : (
-        <PageHeader padded title={<span id="urgent-h">긴급 · 단기업무</span>}
-          desc={<>대표님 긴급지시, 보고회 준비, 단기 협조 요청을 나누고 모아 1페이지 요약으로 정리합니다. <span className="tag align-middle"><Hash className="h-3 w-3 text-fg-subtle" />{channelName.replace(/^#/, "")}</span> 와 양쪽으로 맞춰집니다.</>}
-          right={<>
-            <button type="button" aria-pressed={showDone} onClick={() => setShowDone((v) => !v)}
-              className={`press inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm ${showDone ? "border-transparent bg-accent-soft font-medium text-accent" : "border-line-strong bg-surface text-fg-muted hover:text-fg"}`}>
-              {showDone && <Check className="h-3.5 w-3.5" aria-hidden />}완료 포함</button>
-            <button type="button" className="btn-primary" onClick={() => setCreating((v) => !v)}>
-              {creating ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}{creating ? "닫기" : "긴급업무 등록"}</button>
-          </>} />
-      )}
-
-      {/* 등록 폼 (자연어 1줄 지시 → 자동 분배) */}
-      {creating && (
-        <div className={compact ? "space-y-2.5 rounded-xl border border-line bg-surface p-3" : "card mx-7 mb-4 space-y-3 p-5 max-md:mx-4"}>
-          <div className="text-t4 text-fg-muted">
-            Slack <code className="text-accent">{channelName}</code> 채널에 적듯이 한 줄로 입력하면 마감일과 담당자별 체크리스트가 자동 분배됩니다.
-          </div>
-          <textarea
-            value={rawText}
-            onChange={(e) => { setRawText(e.target.value); setParsed(null); }}
-            rows={3}
-            placeholder="예: 이번주 금요일까지 선행연구팀 보고회 발표 준비 — @민수 시장자료 정리, @지영 시제품 사진 촬영, @현우 발표 장표 초안"
-            className="input min-h-[82px] p-3 text-[15px] leading-relaxed"
-          />
-          {parsed && (
-            <div className="space-y-1.5 rounded-lg bg-surface-subtle p-3 text-sm">
-              <div className="flex flex-wrap items-center gap-2 font-semibold text-fg-strong">
-                <span>제목: {parsed.title}</span>
-                {parsed.due_date && <span className="chip num" data-tone="accent">마감 {parsed.due_date}</span>}
+    <section aria-labelledby="urgent-h">
+      <PageHeader padded title={<span id="urgent-h">긴급 · 단기업무</span>}
+        desc={<>급한 일을 나눠 맡기고, 끝난 일과 자료를 모아 1페이지로 정리합니다. Slack <span className="whitespace-nowrap">{channel}</span> 채널과 함께 바뀝니다.</>}
+        right={<>
+          <label className="mr-2 inline-flex min-h-[2.4rem] cursor-pointer items-center gap-2 text-sm text-fg-secondary">
+            <input type="checkbox" checked={showDone} onChange={(e) => { flip.capture(); setShowDone(e.target.checked); }} />완료 포함</label>
+          {creating ? <button type="button" className="btn-ghost" onClick={() => setCreating(false)}><X className="h-4 w-4" />닫기</button>
+            : <button type="button" className="btn-primary" onClick={() => setCreating(true)}><Plus className="h-4 w-4" />긴급업무 등록</button>}
+        </>} />
+      <div className="page-wrap !space-y-5 !pt-0">
+        {creating && <Composer channel={channel} toast={toast} onMade={made} />}
+        {err && !tasks ? (
+          <div className="card"><Empty art="offline" title="긴급업무를 불러오지 못했습니다" action={<button className="btn-ghost" onClick={load}>다시 불러오기</button>}>{err}</Empty></div>
+        ) : tasks?.length === 0 ? (!creating && (
+          <div className="card"><Empty art="done" title="진행 중인 #긴급업무가 없습니다">Slack {channel} 채널에 적거나 여기에서 등록하면 기한과 담당자별 할 일로 나뉩니다.</Empty></div>
+        )) : (
+          <div className="card archive" data-kind="urgent">
+            <div className="archive-body">
+              <div ref={flip.ref} className="shelf-wrap min-w-0">
+                {!tasks ? <SkeletonRows rows={4} cols={[3, 14, 3]} className="shelf-skel" /> : groups.map((g) => (
+                  <section key={g.id} aria-label={`${g.label} ${g.items.length}건`}>
+                    <h2 className="shelf-h" data-flip={`band:${g.id}`}>{g.label}<span className="num">{g.items.length}</span></h2>
+                    <ul className="shelf">
+                      {g.items.map((t) => <Row key={t.id} task={t} on={open?.id === t.id} fresh={fresh === t.id} onOpen={() => pick(t.id)} />)}
+                    </ul>
+                  </section>
+                ))}
               </div>
-              {parsed.items.length > 0 ? (
-                <ul className="space-y-1 text-fg-secondary">
-                  {parsed.items.map((it, idx) => (
-                    <li key={idx} className="flex items-center gap-2"><span className="min-w-0 flex-1">{it.title}</span>{it.assignee_name && <span className="tag">{it.assignee_name}</span>}</li>
-                  ))}
-                </ul>
-              ) : (
-                <div className="text-fg-muted">담당자 구분이 없으면 단일 긴급업무로 등록 후 항목을 추가할 수 있습니다.</div>
+              {split && (
+                <div className="archive-read">
+                  {open && (
+                    <article className="reader" aria-label="고른 긴급업무">
+                      <header className="reader-head"><div className="min-w-0"><h3>{open.title}</h3><Meta task={open} /></div></header>
+                      <div className="reader-body" tabIndex={0} role="region" aria-label={`${open.title} 내용`}>{body}</div>
+                      <footer className="reader-foot">{foot}</footer>
+                    </article>
+                  )}
+                </div>
               )}
             </div>
-          )}
-          <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" className="btn-ghost text-sm" disabled={!rawText.trim()} onClick={previewParse}>
-              자동 분배 미리보기
-            </button>
-            <button type="button" className="btn-primary text-sm" disabled={!rawText.trim() || busy} onClick={submitCreate}>
-              {busy ? "등록 중…" : "등록 · Slack 동기화"}
-            </button>
           </div>
-        </div>
-      )}
-
-      {/* 목록 */}
-      <div className={compact ? "space-y-3" : "page-wrap space-y-6 pt-2"}>
-        {tasks.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-10 text-center">
-            <EmptyTeamActivity />
-            <p className="text-t4 text-fg-muted">진행 중인 #긴급업무가 없습니다</p>
-            <button type="button" className="btn-primary" onClick={() => setCreating(true)}><Plus className="h-4 w-4" />긴급업무 등록</button>
-          </div>
-        ) : (
-          groups.map((g) => (
-          <section key={g.id} aria-label={`${g.label} ${g.items.length}건`} className="space-y-3">
-            <h3 className="flex items-center gap-2 text-t4 font-semibold text-fg-strong">
-              {g.id === "overdue" && <Led tone="danger" />}{g.label}<span className="num font-normal text-fg-muted">{g.items.length}</span>
-            </h3>
-            <div className={compact ? "space-y-3" : "grid gap-3.5 lg:grid-cols-2"}>
-          {g.items.map((task) => {
-            const isDone = task.status === "done";
-            return (
-              <article
-                key={task.id}
-                data-hl={task.id}
-                className={`card relative space-y-3 overflow-hidden p-4 ${isDone ? "bg-surface-subtle" : ""}`}
-              >
-                {/* 상단 메타 배지 */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <SourcePill source={task.source} slackUrl={task.slack_url} channelName={channelName} />
-                    {task.due_date && (
-                      <span className="chip num" data-tone={task.overdue ? "danger" : "neutral"}>
-                        {task.d_label || task.due_date} · {task.due_date.slice(5)}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1">
-                    {!isDone && (
-                      <button
-                        type="button"
-                        onClick={() => completeTask(task)}
-                        title="전체 완료 처리"
-                        className="btn-ghost press h-8 px-2.5 text-sm"
-                      >
-                        <Check className="h-3 w-3" />완료
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => removeTask(task)}
-                      aria-label="긴급업무 삭제"
-                      className="rounded-lg p-1 text-fg-subtle hover:text-danger"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* 제목 & 진행률 */}
-                <div>
-                  <h3 className={`line-clamp-2 break-keep text-t3 font-semibold leading-snug ${isDone ? "line-through text-fg-muted" : "text-fg-strong"}`}>
-                    {task.title}
-                  </h3>
-                  <div className="mt-2 flex items-center gap-2.5">
-                    <Meter value={task.progress_pct} label={`${task.title} 진행률`} className="flex-1" />
-                    <span className="num text-sm text-fg-secondary">
-                      {task.done_count}/{task.total_count} ({task.progress_pct}%)
-                    </span>
-                  </div>
-                </div>
-
-                {/* 담당자별 체크리스트 */}
-                {task.items.length > 0 && (
-                  <ul className="space-y-1.5">
-                    {task.items.map((it) => {
-                      const checked = it.status === "done";
-                      return (
-                        <li key={it.id}>
-                          <button
-                            type="button"
-                            onClick={() => toggleItem(task.id, it.id, checked ? "open" : "done")}
-                            className={`press flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-sm max-md:min-h-[44px] ${
-                              checked ? "text-fg-muted" : "text-fg hover:bg-surface-hover"}`}
-                          >
-                            {checked ? (
-                              <IconToday className="h-4 w-4 shrink-0 text-accent-icon" />
-                            ) : (
-                              <Square className="h-4 w-4 shrink-0 text-fg-subtle" />
-                            )}
-                            <span className={`min-w-0 flex-1 break-keep ${checked ? "line-through" : ""}`}>
-                              {it.title}
-                            </span>
-                            {it.assignee_name && (
-                              <span className="tag shrink-0">
-                                {it.assignee_name}
-                              </span>
-                            )}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-
-                {/* 빠른 세부 항목 추가 */}
-                {!isDone && (
-                  <div className="flex gap-1.5">
-                    <input
-                      value={newItemWho[task.id] || ""}
-                      onChange={(e) => setNewItemWho((m) => ({ ...m, [task.id]: e.target.value }))}
-                      placeholder="담당자"
-                      className="input h-8 w-20 rounded-lg px-2 text-xs"
-                    />
-                    <input
-                      value={newItemText[task.id] || ""}
-                      onChange={(e) => setNewItemText((m) => ({ ...m, [task.id]: e.target.value }))}
-                      onKeyDown={(e) => { if (e.key === "Enter") addSubItem(task.id); }}
-                      placeholder="할 일 항목 추가…"
-                      className="input h-8 flex-1 rounded-lg px-2.5 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => addSubItem(task.id)}
-                      disabled={!(newItemText[task.id] || "").trim()}
-                      className="btn-ghost h-8 shrink-0 rounded-lg px-2.5 text-xs"
-                    >
-                      추가
-                    </button>
-                  </div>
-                )}
-
-                {/* 스레드 취합 자료 + 1클릭 취합 요약 */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5 text-xs">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {task.files.length > 0 ? (
-                      (allFiles[task.id] ? task.files : task.files.slice(0, 3)).map((f) => (
-                        <a
-                          key={f.id}
-                          href={f.url_path}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="tag max-w-[11rem] truncate hover:text-fg-strong"
-                        >
-                          <Paperclip className="h-3 w-3 shrink-0 text-fg-subtle" />
-                          <span className="truncate">{f.original_name}</span>
-                        </a>
-                      ))
-                    ) : (
-                      <span className="text-meta text-fg-subtle">스레드에 올린 파일이 이곳에 자동 취합됩니다</span>
-                    )}
-                    {task.files.length > 3 && (
-                      <button type="button" className="text-meta text-accent hover:underline"
-                        onClick={() => setAllFiles((m) => ({ ...m, [task.id]: !m[task.id] }))}>
-                        {allFiles[task.id] ? "접기" : `외 ${task.files.length - 3}개`}
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => loadRecommendations(task.id)}
-                      className="btn-ghost press h-8 px-2.5 text-sm"
-                    >
-                      {recLoading[task.id] ? <OpticalAperture size={14} state="thinking" /> : <IconRefresh className="h-4 w-4" />}
-                      <span>{hiddenRecs[task.id] ? "AX 추천 다시 보기" : "AX 추천 새로 받기"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => (task.summary_md && !openSummary[task.id] ? setOpenSummary((m) => ({ ...m, [task.id]: true })) : synthesize(task.id))}
-                      className="btn-ghost press h-8 px-2.5 text-sm"
-                    >
-                      {synthLoading[task.id] ? <OpticalAperture size={14} state="thinking" /> : <IconDigest className="h-4 w-4" />}
-                      <span>{task.summary_md ? "취합 요약 업데이트" : "취합 요약"}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {synthLoading[task.id] && <div className="absolute inset-x-0 bottom-0" aria-hidden><div className="light-sweep" /></div>}
-                {(recLoading[task.id] || synthLoading[task.id]) && (
-                  <AiPulseBanner
-                    compact
-                    title={synthLoading[task.id] ? "AI가 #긴급업무 1페이지 취합 요약을 정리 중입니다" : "AX가 이 긴급업무에서 도울 수 있는 작업을 분석 중입니다"}
-                  />
-                )}
-
-                {(() => { const recs = recsByTask[task.id] ?? (task.status !== "done" ? task.ax_recs : undefined); return !!recs?.length && !hiddenRecs[task.id] && (
-                  <div className="space-y-1.5 rounded-lg bg-surface-subtle p-3 text-sm">
-                    <div className="flex items-center justify-between text-meta font-semibold text-accent">
-                      <span>AX가 이 업무에서 대신 해 줄 수 있는 일</span>
-                      <button type="button" className="text-fg-muted hover:text-fg-strong" onClick={() => setHiddenRecs((m) => ({ ...m, [task.id]: true }))}>접기</button>
-                    </div>
-                    <TaskList label="AX 추천">
-                      {recs.map((rec) => <TaskRow key={rec.id} id={rec.id} title={rec.title} detail={rec.reason} cta={rec.cta_label} onRun={() => runRec(rec)} />)}
-                    </TaskList>
-                  </div>
-                ); })()}
-
-                {task.summary_md && openSummary[task.id] && (
-                  <div className="rounded-lg bg-surface-subtle p-3 text-sm">
-                    <div className="mb-1 flex justify-between text-meta text-fg-muted">
-                      <span>취합 보고 요약{task.summary_at ? ` · 작성 ${fmtKst(task.summary_at)}` : ""}</span>
-                      <button type="button" onClick={() => setOpenSummary((m) => ({ ...m, [task.id]: false }))}>접기</button>
-                    </div>
-                    <div className={`mb-2 rounded-lg px-2 py-1 text-meta ${task.summary_stale ? "bg-warn-tint text-warn" : "bg-surface text-fg-muted"}`}>
-                      현재 진행 {task.done_count}/{task.total_count} ({task.progress_pct}%)
-                      {task.summary_stale ? " · 요약 작성 이후 변경 있음, 업데이트 필요" : " · 요약 작성 이후 변경 없음"}
-                    </div>
-                    <div className="markdown text-sm"><ReactMarkdown remarkPlugins={[remarkGfm]}>{task.summary_md}</ReactMarkdown></div>
-                  </div>
-                )}
-              </article>
-            );
-          })}
-            </div>
-          </section>
-          ))
         )}
       </div>
+      {!split && (
+        <AdaptiveInspector open={!!open} onClose={() => setOpenId("")} label="긴급업무" title={open?.title ?? ""} kicker={open ? <Meta task={open} /> : undefined} bodyClass="" footer={foot}>
+          {body}
+        </AdaptiveInspector>
+      )}
       <MailDraftModal open={mailInit !== null} init={mailInit} onClose={() => setMailInit(null)} toast={toast} />
     </section>
+  );
+}
+
+/** 눈금 하나 = 할 일 하나. 너무 많으면 막대로 바꾼다 */
+function ItemTicks({ task: t }: { task: UrgentTask }) {
+  if (t.total_count > 16) return <Meter value={t.progress_pct} label={`${t.title} 진행률`} className="w-16" />;
+  return <span className="item-ticks" aria-hidden>{t.items.map((i) => <i key={i.id} data-on={i.status === "done" || undefined} />)}</span>;
+}
+
+/** 색인 한 줄: 언제까지 → 무엇을 누가 → 얼마나. 붉은 글자는 지난 기한에만 쓴다 */
+function Row({ task: t, on, fresh, onOpen }: { task: UrgentTask; on: boolean; fresh: boolean; onOpen: () => void }) {
+  const done = t.status === "done";
+  return (
+    <li data-hl={t.id} data-flip={t.id} aria-current={on ? "true" : undefined} className={`${on ? "bg-accent-softer" : ""} ${fresh ? "is-changed" : ""}`}>
+      <button type="button" className="shelf-open" onClick={onOpen}>
+        <span className="when" data-late={(t.overdue && !done) || undefined}>
+          {t.due_date ? <><b className="num">{fmtDay(t.due_date)}</b><span>{done ? "완료" : dayWord(t.d_label)}</span></> : <span>{done ? "완료" : "기한 없음"}</span>}
+        </span>
+        <span className="min-w-0">
+          <span className="shelf-title" data-done={done || undefined}>{t.title}{on && <span className="sr-only"> (선택됨)</span>}</span>
+          <span className="shelf-meta"><span>{waitingText(t.items)}</span>{t.files.length > 0 && <span className="num">자료 {t.files.length}</span>}</span>
+        </span>
+        {t.total_count > 0 && <span className="tally"><span className="num" aria-hidden><b>{t.done_count}</b>/{t.total_count}</span><span className="sr-only">{t.total_count}건 중 {t.done_count}건 끝남</span><ItemTicks task={t} /></span>}
+      </button>
+    </li>
+  );
+}
+
+function Meta({ task: t }: { task: UrgentTask }) {
+  const slack = t.source === "slack" || !!t.slack_url;
+  return (
+    <span className="shelf-meta">
+      {t.requester_name && <span>{t.requester_name} 요청</span>}
+      <span className="num">{fmtTime(t.created_at)}</span>
+      {t.slack_url ? <a className="ev-link" href={t.slack_url} target="_blank" rel="noreferrer">Slack에서 보기<IconOpen className="h-3.5 w-3.5" /></a>
+        : <span>{slack ? "Slack에서 등록" : t.source === "mobile" ? "휴대폰에서 등록" : "웹에서 등록"}</span>}
+    </span>
+  );
+}
+
+function TaskBody({ task: t, act, toast }: { task: UrgentTask; act: Actions; toast: Toast }) {
+  const done = t.status === "done";
+  const left = t.total_count - t.done_count;
+  const [allFiles, setAllFiles] = useState(false); // 1.21: 메일 첨부와 견줄 수 있게 받은 자료를 모두 펼친다
+  const recs = done ? [] : (t.ax_recs ?? []).filter((r) => r.kind !== "synthesize"); // 요약은 아래 단추가 맡는다
+  const run = (r: UrgentAiRec) => {
+    if (r.kind === "mail") act.mail({ context_type: r.context_type || "urgent_task", context_id: r.context_id || "", instruction: r.instruction || r.title });
+    else if (r.prompt) askCopilot(r.prompt);
+  };
+  return (
+    <>
+      <dl className="figs">
+        <div><dt>{t.due_date ? (t.overdue && !done ? <Word tone="danger" shape="stop">{fmtDay(t.due_date)}까지</Word> : `${fmtDay(t.due_date)}까지`) : "기한"}</dt><dd>{done ? "완료" : t.due_date ? dayWord(t.d_label) : "없음"}</dd></div>
+        <div><dt>{t.total_count > 0 ? `${t.total_count}건 중` : "할 일"}</dt><dd data-zero={left === 0 || undefined}>{t.total_count > 0 ? `${left}건 남음` : "없음"}</dd></div>
+        <div><dt>받은 자료</dt><dd data-zero={t.files.length === 0 || undefined}>{t.files.length}개</dd></div>
+      </dl>
+
+      <section className="part" aria-label="할 일">
+        {done && t.total_count > 0 && <p className="part-note">모두 끝났습니다. 취합 요약을 만들면 보고나 메일에 바로 쓸 수 있습니다.</p>}
+        <ul className="todo">
+          {t.items.map((i) => {
+            const on = i.status === "done";
+            return (
+              <li key={i.id}>
+                <label className="todo-row">
+                  <input type="checkbox" checked={on} onChange={() => act.toggle(t, i)} />
+                  <span className="todo-text" data-done={on || undefined}>{i.title}</span>
+                  <span className="todo-who">{on ? <>{i.done_by || i.assignee_name}{i.done_at && <span className="num"> {fmtTime(i.done_at)}</span>}</> : i.assignee_name || "담당 없음"}</span>
+                </label>
+              </li>
+            );
+          })}
+          {!done && <AddItem first={t.items.length === 0} onAdd={(title, who) => act.add(t, title, who)} />}
+        </ul>
+      </section>
+
+      <section className="part" aria-label="받은 자료">
+        <h4 className="part-h">받은 자료</h4>
+        {t.files.length === 0 ? <p className="part-note">Slack 스레드에 올린 파일이 여기에 모입니다.</p> : (
+          <ul className="todo">
+            {(allFiles ? t.files : t.files.slice(0, 5)).map((f) => (
+              <li key={f.id}><a className="todo-row" href={f.url_path} target="_blank" rel="noreferrer">
+                <Paperclip className="h-4 w-4 shrink-0 text-fg-subtle" strokeWidth={1.75} aria-hidden />
+                <span className="todo-text">{f.original_name}</span>
+                <span className="todo-who">{f.uploaded_by && !f.uploaded_by.includes("@") ? `${f.uploaded_by} ` : ""}<span className="num">{fmtTime(f.created_at)}</span></span>
+              </a></li>
+            ))}
+            {t.files.length > 5 && <li><button type="button" className="btn-quiet -ml-2.5" aria-expanded={allFiles} onClick={() => setAllFiles((v) => !v)}>{allFiles ? "접기" : `${t.files.length - 5}개 더 보기`}</button></li>}
+          </ul>
+        )}
+      </section>
+
+      {recs.length > 0 && (
+        <section className="part" aria-label="AX에게 맡기기">
+          <h4 className="part-h">AX에게 맡기기</h4>
+          <TaskList label="AX 추천">{recs.map((r) => <TaskRow key={r.id} id={r.id} title={r.title} detail={r.reason} cta={r.cta_label} onRun={() => run(r)} />)}</TaskList>
+        </section>
+      )}
+
+      {t.summary_md && (
+        <section className="part" aria-label="취합 요약" data-digest={t.id}>
+          <div className="part-h flex flex-wrap items-center gap-x-3">
+            <h4>취합 요약</h4>
+            <span className="num font-normal text-fg-muted">{fmtTime(t.summary_at)}</span>
+            {t.summary_stale && <Word tone="warn" shape="warn">그 뒤 바뀐 것이 있습니다</Word>}
+            <span className="-mr-2.5 ml-auto flex">
+              <ActionButton className="btn-quiet" icon={<IconCopy className="h-4 w-4" />} done="복사됨" onAction={async () => {
+                const ok = await copyText(digestText(t.summary_md));
+                if (!ok) toast("브라우저가 복사를 막았습니다. 요약 글을 직접 골라 복사해 주세요.", "err");
+                return ok;
+              }}>복사</ActionButton>
+              <button type="button" className="btn-quiet" onClick={() => act.mail({ context_type: "urgent_task", context_id: t.id, instruction: `긴급업무 '${t.title}' 결과를 간결하게 전달하는 메일 초안 작성` })}><IconMail className="h-4 w-4" />메일 초안</button>
+            </span>
+          </div>
+          <div className="markdown digest text-sm"><ReactMarkdown remarkPlugins={[remarkGfm]}>{digestText(t.summary_md)}</ReactMarkdown></div>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** 할 일 한 줄 더하기. 이름을 고르면 그 팀원에게, 직접 적으면 적은 이름 그대로 맡긴다 */
+function AddItem({ first, onAdd }: { first: boolean; onAdd: (title: string, who: { name?: string; email?: string }) => Promise<boolean> }) {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState("");
+  const [who, setWho] = useState("");
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const listId = useId();
+  const people = useTeamPeople(open);
+  const add = async () => {
+    if (!title.trim() || busy) return;
+    const hit = people.find((p) => p.name === who.trim());
+    setBusy(true);
+    const ok = await onAdd(title.trim(), hit ? { email: hit.email } : { name: who.trim() });
+    setBusy(false);
+    if (ok) { setTitle(""); input.current?.focus(); } // 담당은 남겨 두어 같은 사람에게 이어서 맡길 수 있다
+  };
+  if (!open) return <li><button type="button" className="todo-row todo-add" onClick={() => setOpen(true)}><Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden />{first ? "할 일을 나눠 맡기기" : "할 일 추가"}</button></li>;
+  return (
+    <li>
+      <form className="todo-new" onSubmit={(e) => { e.preventDefault(); void add(); }}
+        onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); } }}>
+        <input ref={input} autoFocus className="input" aria-label="할 일" placeholder="할 일" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input className="input" aria-label="담당자" placeholder="담당자" list={listId} value={who} onChange={(e) => setWho(e.target.value)} />
+        <datalist id={listId}>{people.map((p) => <option key={p.email} value={p.name} />)}</datalist>
+        <button type="submit" className="btn-ghost" disabled={!title.trim() || busy}>추가</button>
+      </form>
+    </li>
+  );
+}
+
+/** 늘 보이는 도구. 되돌리기 어려운 것은 한 번 더 눌러야 한다 */
+function TaskFoot({ task: t, act }: { task: UrgentTask; act: Actions }) {
+  const mobile = useIsMobile();
+  const [armed, setArmed] = useState<"" | "finish" | "remove">("");
+  useEffect(() => { if (!armed) return; const id = window.setTimeout(() => setArmed(""), 4000); return () => window.clearTimeout(id); }, [armed]);
+  const left = t.total_count - t.done_count;
+  const show = () => window.setTimeout(() => { const el = document.querySelector<HTMLElement>(`[data-digest="${t.id}"]`); if (el) revealElement(el, "start"); }, 60);
+  const twice = (k: "finish" | "remove", run: () => void) => () => { if (armed === k) { setArmed(""); run(); } else setArmed(k); };
+  return (
+    <div className="flex w-full flex-wrap items-center gap-x-1 gap-y-2">
+      {t.summary_md && !t.summary_stale
+        ? <button type="button" className="btn-ghost" onClick={show}><IconDigest className="h-4 w-4" />취합 요약 보기</button>
+        : <ActionButton className="btn-ghost" icon={<IconDigest className="h-4 w-4" />} done="요약했습니다" onAction={async () => { const ok = await act.digest(t); if (ok) show(); return ok; }}>{t.summary_md ? "취합 요약 다시 만들기" : "취합 요약 만들기"}</ActionButton>}
+      {t.status !== "done" && armed !== "remove" && (
+        <button type="button" className={`btn-quiet ${armed === "finish" ? "is-sure" : ""}`} onClick={left > 0 ? twice("finish", () => act.finish(t)) : () => act.finish(t)}>
+          <Check className="h-4 w-4" strokeWidth={1.75} />{armed === "finish" ? <span role="status">한 번 더 누르면 남은 {left}건도 완료</span> : "전체 완료"}</button>
+      )}
+      <button type="button" className={`btn-quiet ml-auto ${mobile ? "" : "-mr-2"} ${armed === "remove" ? "is-armed" : ""}`} title="삭제" aria-label={armed === "remove" ? `${t.title} 삭제 확인` : `${t.title} 삭제`} onClick={twice("remove", () => act.remove(t))}>
+        <Trash2 className="h-4 w-4" strokeWidth={1.75} />{armed === "remove" && <span role="status">한 번 더 누르면 삭제</span>}</button>
+    </div>
+  );
+}
+
+/** 한 줄로 적으면 오른쪽에서 바로 제목 · 기한 · 담당자별 할 일로 나뉜다(서버의 규칙 기반 나누기라 모델 비용이 없다) */
+function Composer({ channel, toast, onMade }: { channel: string; toast: Toast; onMade: (t: UrgentTask) => void }) {
+  const [text, setText] = useState("");
+  const [plan, setPlan] = useState<UrgentParsed | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const q = text.trim();
+    if (!q) { setPlan(null); return; }
+    let live = true;
+    const id = window.setTimeout(() => { api.parseUrgentTask(q).then((p) => { if (live) setPlan(p); }).catch(() => undefined); }, 350);
+    return () => { live = false; window.clearTimeout(id); };
+  }, [text]);
+  const submit = async () => {
+    if (!text.trim() || busy) return;
+    setBusy(true);
+    try { onMade(await api.createUrgentTask({ raw_text: text.trim() })); }
+    catch (e: any) { toast(e.message, "err"); setBusy(false); }
+  };
+  return (
+    <form className="card compose" aria-label="긴급업무 등록" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <div className="compose-in">
+        <label className="compose-h" htmlFor="urgent-text">한 줄로 적어 주세요</label>
+        <textarea id="urgent-text" autoFocus rows={4} className="input" value={text} onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }}
+          placeholder="예: 이번 주 금요일까지 보고회 발표 준비 - @민수 시장자료 정리, @지영 시제품 사진 촬영, @현우 발표 장표 초안" />
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button type="submit" className="btn-primary" disabled={!text.trim() || busy}>{busy ? "등록 중" : "등록"}</button>
+          <span className="text-sm text-fg-muted">Slack {channel} 채널에도 함께 올라갑니다.</span>
+        </div>
+      </div>
+      <div className="compose-out" aria-live="polite">
+        <p className="compose-h">이렇게 나뉩니다</p>
+        {plan?.title ? (
+          <>
+            <p className="compose-t">{plan.title}</p>
+            <p className="text-sm text-fg-muted">{plan.due_date ? <><span className="num">{fmtDay(plan.due_date)}</span>까지</> : "기한 없음"}</p>
+            <ul className="mt-2">
+              {(plan.items ?? []).map((i, n) => <li key={n} className="todo-row"><span className="todo-blank" aria-hidden /><span className="todo-text">{i.title}</span><span className="todo-who">{i.assignee_name || "담당 없음"}</span></li>)}
+            </ul>
+            {(plan.items ?? []).length === 0 && <p className="mt-2 text-sm text-fg-muted">담당자를 적지 않으면 한 건으로 등록되고, 할 일은 나중에 나눌 수 있습니다.</p>}
+          </>
+        ) : <p className="text-sm text-fg-muted">적는 대로 제목, 기한, 담당자별 할 일이 여기에 나타납니다.</p>}
+      </div>
+    </form>
   );
 }

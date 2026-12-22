@@ -17,7 +17,7 @@ export const AX_ACTIONS: AxAction[] = [
     id: "research", label: "심층 리서치",
     what: "논문 · 특허 · 경쟁 제품 근거를 찾아 등급을 매깁니다",
     prompt: "이 과제의 핵심 기술에 대해 논문 · 특허 · 경쟁 제품 근거를 심층 조사해 근거 표와 리서치 보고서로 정리해줘. 과제 입력 자료함의 자료를 먼저 읽고, 특허 회피 포인트와 남은 의문점도 적어줘.",
-    where: "근거 매트릭스 · 세부 산출물",
+    where: "모은 근거 · 세부 산출물",
   },
   {
     id: "integrated", label: "HW · FW · ME 통합 설계",

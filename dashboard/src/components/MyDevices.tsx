@@ -6,13 +6,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { IconDevice, IconTeam } from "./icons/AxIcons";
-import { api, AUTO_ROUTE, fmtAgo, type ConnectQueue, type ConnectStatus } from "../api/client";
+import { api, fmtClock, AUTO_ROUTE, fmtAgo, type ConnectQueue, type ConnectStatus } from "../api/client";
 
 type Device = ConnectStatus["devices"][number];
 type Toast = (msg: string, kind?: "ok" | "err" | "info") => void;
 
 const PROVIDERS: { id: "codex" | "claude" | "agy"; label: string }[] = [{ id: "codex", label: "GPT" }, { id: "claude", label: "Claude" }, { id: "agy", label: "Gemini" }];
-const clock = (sec: number) => new Date(sec * 1000).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Seoul" });
 
 /** 서버의 자동 배정과 같은 순서: 켜짐 · 최신 Connect → 로그인된 구독 → 최근 작업 → 최근 접속 */
 export function nextDevice(data: ConnectStatus): Device | undefined {
@@ -95,7 +94,7 @@ export function MyDevicesPanel({ data, mobile, busy, change, toast }: {
           <button className="btn-ghost touch" disabled={!!acting} onClick={() => act("cancel:" + w.id, () => api.cancelQueued(w.id), "요청을 취소했습니다.")}>취소</button>
         </div>)}
         {teamOn && <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="min-w-0 flex-1 text-fg">팀 엔진으로 실행 중 · {clock(team!.active_until)}까지 · 오늘 {team!.used}/{team!.limit}회</span>
+          <span className="min-w-0 flex-1 text-fg">팀 엔진으로 실행 중 · {fmtClock(team!.active_until * 1000)}까지 · 오늘 {team!.used}/{team!.limit}회</span>
           <button className="btn-ghost touch" disabled={!!acting} onClick={() => act("off", () => api.teamEngineOff(), "다시 내 기기로 처리합니다.")}>내 기기로 되돌리기</button>
         </div>}
       </div> : null}

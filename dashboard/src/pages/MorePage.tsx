@@ -15,7 +15,7 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
   const row = "touch flex w-full items-center gap-3 px-4 py-3 text-left text-base text-fg-strong";
   return (
     <div>
-      <h1 className="px-4 pt-4 text-t2 text-fg-strong">더보기</h1>
+      <h1 className="sr-only">더보기</h1>
       <div className="border-b border-line px-4 py-4">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-md bg-surface-subtle text-base font-semibold text-fg">{(name || "?").slice(0, 1)}</span>
