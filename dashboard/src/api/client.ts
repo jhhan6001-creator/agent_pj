@@ -137,6 +137,8 @@ export interface ThumbState { thumb: ThumbImage | null; past: ThumbImage[]; can_
 export interface FieldChange {
   field: string; label: string; kind: "text" | "long" | "date" | "time" | "person" | "project" | "choice" | "list" | "image";
   before: string; after: string;
+  /** 고친 긴 글에서 달라진 말 (same 그대로 · del 지운 말 · add 새로 쓴 말). 목록에서는 달라진 곳 앞뒤만 온다 */
+  pieces?: ["same" | "del" | "add", string][];
 }
 export interface ChangeRow {
   id: number; at: string; project_id: string; project_name?: string; area: string; entity: string; entity_id: string;

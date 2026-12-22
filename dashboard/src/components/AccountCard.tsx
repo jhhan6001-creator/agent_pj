@@ -8,12 +8,13 @@ import { useAuth } from "../context/AuthContext";
 import { useAccount } from "../hooks/useAccount";
 import type { Route } from "../layouts/AppShell";
 import { whatText } from "../lib/changes";
+import { roleName } from "../lib/people";
 import { useTeamNow } from "../lib/teamNow";
 import { useSessionState } from "../lib/viewState";
 import { clockOf, whenText } from "../lib/when";
 import { AnchoredPopover } from "./AnchoredPopover";
 import MobileBottomSheet from "./MobileBottomSheet";
-import { AvatarStack, PersonAvatar, RoleBadge, roleName } from "./People";
+import { AvatarStack, PersonAvatar, RoleBadge } from "./People";
 
 type Go = (r: Route) => void;
 const LOGOUT = "/cdn-cgi/access/logout"; // Cloudflare Access: 이 대시보드의 로그인만 끝내고 로그인 화면으로 보낸다

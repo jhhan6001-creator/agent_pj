@@ -13,6 +13,7 @@ from core import change_log
 from core.api_server import create_app
 from core.change_log import ChangeLog, Entity, Field, acting, by_ai, by_person, derived, tracking
 from core.db_utils import connect as db_connect
+from core.text_diff import brief, word_diff
 
 from .conftest import make_engine
 
@@ -116,8 +117,9 @@ def test_project_settings_plan_and_collaboration(client):
     ok(client.post(f"/api/projects/{pid}/plan/comments", headers=P, json={"body": "검토 단계를 하나 더 넣어 주세요"}))
     said = last(client, "plan_comment", project_id=pid)
     assert (said["verb"], said["actor"]["name"], diff(said)) == ("남김", "박설계", {"의견": ("", "검토 단계를 하나 더 넣어 주세요")})
-    ok(client.post(f"/api/projects/{pid}/plan/lock", headers=L, json={}))
+    locked = ok(client.post(f"/api/projects/{pid}/plan/lock", headers=L, json={}))
     assert last(client, "plan", project_id=pid)["verb"] == "확정"
+    assert [r["locked_by_name"] for r in ok(client.get(f"/api/projects/{pid}/plan", headers=K))["plan"]["revisions"]] == ["한지호"], locked
     # 확정한 계획을 따라 자동으로 맞춘 달력 일정은 과제 목록에서 접고, 그 일정의 이력에서는 보인다
     assert not [r for r in rows(client, project_id=pid) if r["entity"] == "item"]
     auto = [r for r in rows(client, project_id=pid, auto=True) if r["entity"] == "item"]
@@ -155,10 +157,15 @@ def test_team_work_rules_permissions_and_accounts(client):
     done = last(client, "bottleneck")
     assert done["actor"]["name"] == "한지호" and diff(done)["상태"][1] == "해소됨" and diff(done)["해소 내용"] == ("", "대체품 확보")
 
-    u = ok(client.post("/api/urgent-tasks", headers=K, json={"title": "전시회 샘플 준비", "items": [{"title": "샘플 5개 조립"}]}))
+    u = ok(client.post("/api/urgent-tasks", headers=K, json={
+        "title": "전시회 샘플 준비", "items": [{"title": "샘플 5개 조립"}, {"title": "명함 주문"}]}))
     ok(client.patch(f"/api/urgent-tasks/{u['id']}/items/{u['items'][0]['id']}", headers=P, json={"status": "done"}))
     checked = rows(client, entity="urgent", entity_id=u["id"])[0]
     assert (checked["verb"], checked["actor"]["name"], checked["title"]) == ("완료", "박설계", "전시회 샘플 준비 › 샘플 5개 조립")
+    # 「모두 완료」 는 남은 항목만 그 사람이 끝낸 것으로 적는다. 먼저 끝낸 사람은 그대로 둔다
+    whole = ok(client.patch(f"/api/urgent-tasks/{u['id']}", headers=L, json={"status": "done", "complete_all_items": True}))
+    assert [(i["title"], i["done_by"], bool(i["done_at"])) for i in whole["items"]] == [
+        ("샘플 5개 조립", "박설계", True), ("명함 주문", "한지호", True)]
 
     rule = ok(client.post("/api/rules", headers=K, json={"domain": "hw", "rule_text": "LED 전류는 정격의 80% 이하로"}))
     ok(client.post(f"/api/rules/{rule['rule_id']}/approve", headers=L))
@@ -262,6 +269,53 @@ def test_list_pages_filters_and_full_text(client):
     assert {r["actor"]["email"] for r in rows(client, project_id=pid, actor=PARK)} == {PARK}
     assert {r["area"] for r in rows(client, project_id=pid, area="talk")} == {"talk"}
     assert client.get("/api/changes/999999", headers=L).status_code == 404
+
+
+def test_long_text_shows_only_the_words_that_changed(client):
+    """목록은 긴 글을 줄여 보내므로, 뒤쪽에서 바뀐 글이 그대로인 것처럼 보이면 안 된다."""
+    pid = new_room(client)
+    head = "합성 가설 문장입니다. " * 90
+    for tail in ("출력 2 W 로 시작", "출력 3 W 로 시작"):
+        project = client.engine.bb.get_project(pid)
+        with acting(LEAD, name="한지호"):
+            client.engine.bb.apply_charter_updates(project, {"core_hypothesis": head + tail})
+            client.engine.bb.save_project(project)
+    listed = last(client, "project", project_id=pid)
+    change = next(c for c in listed["changes"] if c["label"] == "핵심 가설")
+    kinds = [k for k, _ in change["pieces"]]
+    assert listed["cut"] and kinds == ["same", "del", "add", "same"] and sum(len(t) for _, t in change["pieces"]) < 200
+    assert [t.strip() for k, t in change["pieces"] if k != "same"] == ["2", "3"] and " … " in change["pieces"][0][1]
+    whole = next(c for c in ok(client.get(f"/api/changes/{listed['id']}", headers=K))["changes"] if c["label"] == "핵심 가설")
+    assert (whole["before"], whole["after"]) == (head + "출력 2 W 로 시작", head + "출력 3 W 로 시작")
+    assert "".join(t for k, t in whole["pieces"] if k != "del") == whole["after"]
+
+
+def _apply(before: str, after: str) -> tuple[str, list[tuple[str, str]]]:
+    pieces = word_diff(before, after)
+    return "".join(t for k, t in pieces if k != "del"), [(k, t.strip()) for k, t in pieces if k != "same"]
+
+
+def test_word_diff_is_exact_and_readable():
+    # 뒤에 이어 쓴 글: 앞 낱말이 지워진 것처럼 보이지 않는다
+    assert _apply("전원부 검토 완료", "전원부 검토 완료 후 발주") == ("전원부 검토 완료 후 발주", [("add", "후 발주")])
+    assert _apply("A 안과 B 안을 비교", "B 안을 비교") == ("B 안을 비교", [("del", "A 안과")])
+    assert _apply("줄 하나\n줄 둘", "줄 하나 줄 둘")[1] == []  # 줄바꿈만 다르면 바뀐 말이 없다
+    # 거의 새로 쓴 글은 섞지 않고 앞 글 · 뒤 글로 나눈다
+    assert [k for k, _ in word_diff("렌즈 수급이 늦어짐", "전시회 샘플 다섯 개를 먼저 조립한다")] == ["del", "add"]
+    # 멀리 떨어진 두 곳이 바뀌어도 그 사이가 지워지거나 새로 쓴 것으로 보이지 않는다
+    words = [f"낱말{i}" for i in range(1500)]
+    other = list(words)
+    other[3:3], other[1400] = ["끼운", "말"], "바꾼말"
+    text, changed = _apply(" ".join(words), " ".join(other))
+    assert text == " ".join(other) and changed == [("add", "끼운 말"), ("del", "낱말1398"), ("add", "바꾼말")]
+    short, hidden = brief(word_diff(" ".join(words), " ".join(other)))
+    assert hidden and [k for k, _ in short] == ["same", "add", "same", "del", "add", "same"] and sum(len(t) for _, t in short) < 400
+    # 통째로 바꾼 긴 글: 지운 말을 줄여 새 말이 함께 보인다
+    short, hidden = brief(word_diff("옛글 " * 400, "새글 " * 400))
+    assert hidden and [len(t) < 420 for _, t in short] == [True, True] and len(short[0][1]) < 100
+    started = time.perf_counter()
+    word_diff(" ".join(f"a{i % 7}" for i in range(4000)), " ".join(f"a{i % 5}" for i in range(4000)))
+    assert time.perf_counter() - started < 2
 
 
 def test_there_is_no_way_to_edit_or_delete_history(client):

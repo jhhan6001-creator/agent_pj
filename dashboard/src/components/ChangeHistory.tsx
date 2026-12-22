@@ -1,12 +1,12 @@
 // 4.28.0 변경 이력 (ADR 048): 누가 · 언제 · 무엇을 어떻게 바꿨는지 한 가지 모양으로 보여 준다.
 //  · 과제 하나(과제 화면의 「변경 이력」) · 팀 전체(HistoryPage) · 항목 하나(HistoryButton) 가 같은 목록을 쓴다
 //  · 이력은 고치거나 지울 수 없다. 기록이 없던 때의 일은 짐작해 채우지 않고 「기록 없음」 으로 둔다
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, ChevronDown, History } from "lucide-react";
 import { api, projectLabel, thumbUrl, type ChangePage, type ChangeQuery, type ChangeRow, type EarlierRow, type FieldChange, type TeamPerson } from "../api/client";
 import { useProject, useProjects } from "../context/ProjectsContext";
 import { useAccount } from "../hooks/useAccount";
-import { briefDiff, whatText, wordDiff } from "../lib/changes";
+import { whatText } from "../lib/changes";
 import { clockOf, dayOf, dayText, whenText } from "../lib/when";
 import { Disclosure, SkeletonRows } from "./motion";
 import { AiAvatar, PersonAvatar } from "./People";
@@ -50,18 +50,16 @@ function useChanges(query: ChangeQuery, tick: number) {
 
 const shown = (kind: FieldChange["kind"], v: string) => (kind === "date" ? dayText(v) : kind === "time" ? whenText(v) : v);
 
-/** 긴 글: 지운 말은 줄을 긋고 새로 쓴 말은 옅은 바탕을 깐다 */
-function LongText({ before, after, full }: { before: string; after: string; full: boolean }) {
-  const pieces = useMemo(() => {
-    const all = wordDiff(before, after);
-    return full ? all : briefDiff(all);
-  }, [before, after, full]);
-  const one = !before || !after; // 새로 쓰거나 지운 글은 통째로 보인다
+/** 긴 글: 지운 말은 줄을 긋고 새로 쓴 말은 옅은 바탕을 깐다. 새로 쓰거나 지운 글은 표시 없이 통째로 보인다 */
+function LongText({ c, full }: { c: FieldChange; full: boolean }) {
+  const box = `block whitespace-pre-wrap break-words ${full ? "" : "line-clamp-4"}`;
+  if (!c.pieces) return c.after ? <span className={box}>{c.after}</span> : <del className={`${box} text-fg-muted decoration-line-control`}>{c.before}</del>;
   return (
-    <span className={`block whitespace-pre-wrap break-words ${full ? "" : "line-clamp-4"}`}>
-      {pieces.map((p, i) => p.kind === "same" || (one && p.kind === "add") ? <span key={i}>{p.text}</span>
-        : p.kind === "del" ? <del key={i} className="text-fg-muted decoration-line-control">{p.text}</del>
-          : <ins key={i} className="bg-accent-soft font-medium text-fg-strong no-underline">{p.text}</ins>)}
+    <span className={box}>
+      {c.pieces.map(([kind, text], i) => kind === "same" ? <span key={i}>{text}</span>
+        : kind === "del" ? <del key={i} className="text-fg-muted decoration-line-control">{text}</del>
+          : <ins key={i} className="bg-accent-soft font-medium text-fg-strong no-underline">{text}</ins>)}
+      {c.pieces.every(([kind]) => kind === "same") && <span className="text-fg-muted"> (띄어쓰기 · 줄바꿈만 바뀜)</span>}
     </span>
   );
 }
@@ -79,7 +77,7 @@ function Change({ c, row, full }: { c: FieldChange; row: ChangeRow; full: boolea
       <dt className="w-[5.2rem] shrink-0 break-keep text-fg-muted">{c.label}</dt>
       <dd className="min-w-0 flex-1 text-fg">
         {c.kind === "image" ? <span className="flex items-center">{row.action === "update" && <><Picture id={row.project_id} sha={c.before} />{arrow}</>}<Picture id={row.project_id} sha={row.action === "delete" ? c.before : c.after} /></span>
-          : c.kind === "long" ? <LongText before={before} after={after} full={full} />
+          : c.kind === "long" ? <LongText c={c} full={full} />
             : row.action !== "update" ? <span className="break-words">{after || before}</span>
               : <span className="break-words"><del className="text-fg-muted decoration-line-control">{before || "없음"}</del>{arrow}<span className="font-medium text-fg-strong">{after || "비움"}</span></span>}
       </dd>
@@ -94,7 +92,8 @@ function Row({ row: listed, withProject, onOpen }: { row: ChangeRow; withProject
   const [whole, setWhole] = useState<ChangeRow | null>(null);
   const row = open && whole ? whole : listed;
   const { actor } = row;
-  const long = row.changes.some((c) => c.kind === "long" && c.before.length + c.after.length > LONG_TEXT) || row.summary.length > LONG_TEXT;
+  const size = (c: FieldChange) => (c.pieces ? c.pieces.reduce((n, [, text]) => n + text.length, 0) : c.before.length + c.after.length);
+  const long = row.changes.some((c) => c.kind === "long" && size(c) > LONG_TEXT) || row.summary.length > LONG_TEXT;
   const expandable = listed.cut || long || row.changes.length > FEW;
   const toggle = () => {
     setOpen(!open);

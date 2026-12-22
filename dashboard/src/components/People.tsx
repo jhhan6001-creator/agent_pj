@@ -3,22 +3,9 @@
 import { useEffect, useState } from "react";
 import { api, type MadeBy, type Person } from "../api/client";
 import { useAccount } from "../hooks/useAccount";
+import { initials, roleName } from "../lib/people";
 import { useTeamNow } from "../lib/teamNow";
 import { EngineGlyph } from "./AiSignals";
-
-export const roleName = (role?: string) => (role === "lead" ? "팀장" : role === "member" ? "팀원" : role || "");
-
-/** 동그라미에 넣을 글자. 한글 이름은 뒤 두 글자(한지호 → 지호), 영문은 머리글자. 직함이 붙어 있으면(한지호 책임) 이름만 본다 */
-export function initials(name: string, count: 1 | 2): string {
-  const words = name.trim().split(/[\s._-]+/).filter(Boolean);
-  if (!words.length) return "?";
-  if (/[가-힣]/.test(words[0])) {
-    const full = words[0].length > 1 ? words[0] : words.slice(0, 2).join("");
-    return count === 2 ? full.slice(-2) : full.slice(0, 1);
-  }
-  const letters = words.length > 1 ? words[0][0] + words[words.length - 1][0] : words[0].slice(0, 2);
-  return letters.slice(0, count).toUpperCase();
-}
 
 const rem = (px: number) => `${px / 15}rem`; // 글자 크기 「크게」 에서 함께 커진다
 
