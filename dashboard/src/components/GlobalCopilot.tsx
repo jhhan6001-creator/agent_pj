@@ -12,9 +12,12 @@ import { observeSuggestion } from "../lib/copilotTelemetry";
 //  · 드로어 상단 「📌 내 관심·지시사항」에서 상시 지시를 추가 · 끄기 · 삭제한다. 내부 계산 값은 화면에 쓰지 않는다 (한국어 배지만)
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Check, ArrowDown, ChevronDown, PanelRightClose, PanelRightOpen, Pin, Plus, Send, Square, Trash2, X } from "lucide-react";
-import { IconCopy, IconMail, IconNext, IconOpen } from "./icons/AxIcons";
+import { ArrowDown, Check, PanelRightClose, PanelRightOpen, Send, Square, Trash2 } from "lucide-react";
+import { IconAgent, IconCompare, IconCopy, IconNext, IconOpen, IconUpload } from "./icons/AxIcons";
 import ActionButton from "./ActionButton";
+import { EngineGlyph } from "./AiSignals";
+import { Fold } from "./motion";
+import { CloseButton, Word } from "./ui";
 import { copyText } from "../lib/clipboard";
 import { OpticalAperture } from "./fx";
 import {
@@ -37,8 +40,10 @@ import { GENERAL, useConversations } from "../hooks/useConversations";
 import { useFollowTail } from "../hooks/useFollowTail";
 import { chatToFront, currentProjectView, flashHighlight, onCopilotAsk, onOpenCopilot, onProactiveUpdate, openAiConnection, publishCopilotStatus, requestProjectTab, useRightSlot, VIEW_CHANGE_EVENT } from "../lib/copilotBus";
 import { setTelemetryView, startCopilotTelemetry } from "../lib/copilotTelemetry";
-import { TactileIcon } from "./fx/TactileIcon";
 import { ask, askEither, askValue } from "../lib/ask";
+import { useArmed } from "../hooks/useArmed";
+import { useBgJobs } from "../lib/bgJobs";
+import { offerWord } from "../lib/deskKinds";
 
 type Tone = "info" | "ok" | "err";
 interface Msg {
@@ -63,7 +68,8 @@ interface Msg {
   ms?: number;
 }
 
-const ICON_BTN = "press inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-fg-muted hover:bg-overlay/[0.06] hover:text-fg-strong pointer-coarse-44";
+/** 누르면 입력칸을 채우기만 하는 단추(질문 예시 · 이어 물을 말). 첫 화면의 명령 칩과 같은 모양이다 */
+const FILL = "chip press min-h-[36px] text-fg-secondary hover:text-fg-strong max-md:min-h-[44px]";
 const DOCK_KEY = "rdax.copilotDock";
 const TEASER_MS = 7000; // 4.2.0 말풍선은 7초 뒤 자연 페이드아웃
 const TEASER_FADE_MS = 600;
@@ -97,7 +103,7 @@ const allowTeaser = (on: boolean) => { try { if (on) localStorage.removeItem(TEA
 const PAGES = new Set(["home", "urgent", "calendar", "research", "improve", "models", "projects", "more", "office", "settings"]);
 let seq = 0;
 
-// 4.14.0 10.15 맥락 칩: 지금 보고 있는 화면 · 과제 탭(「Lead with the active property beside the item」)
+// 4.14.0 10.15 지금 보고 있는 화면 · 과제 탭(「Lead with the active property beside the item」)
 const PAGE_LABEL: Record<string, string> = { home: "현황 홈", projects: "과제", urgent: "긴급 · 단기업무", calendar: "일정 및 달력",
   research: "리서치 · 근거 DB", improve: "지식 · 기준 관리", models: "내 AI 연결", more: "더보기", office: "라이브 오피스", settings: "내 설정", project: "과제" };
 const TAB_LABEL: Record<string, string> = { brief: "개요 · 근거", plan: "과제 계획", spec: "목표 · 입력자료 · 산출물", ecad: "회로도", files: "세부 산출물", flow: "AI 분석 흐름도" };
@@ -174,6 +180,7 @@ export default function GlobalCopilot({
       }
     } finally { setUploading(false); }
   };
+  const { armed, twice } = useArmed<string>();
   const teaserTimer = useRef<number | undefined>(undefined);
   const fadeTimer = useRef<number | undefined>(undefined);
   const dismissedKeys = useRef<Set<string>>(new Set());
@@ -402,7 +409,7 @@ export default function GlobalCopilot({
     catch (e: any) { toast(e.message || "삭제하지 못했습니다.", "err"); }
   };
 
-  const tail = useFollowTail(logRef, msgs, scope, open);
+  const tail = useFollowTail(logRef, msgs, scope, open && msgs.length > 0); // 대화 전에는 첫 제안부터 읽는다(맨 아래로 내리지 않는다)
   const [spoken, setSpoken] = useState(""); // 낭독기에는 시작 · 완료 · 실패만 한 번씩
 
   // ------------------------------------------------------------ 화면 동작
@@ -734,6 +741,7 @@ export default function GlobalCopilot({
   const panelStyle = mobile ? { maxHeight: `${Math.min((vvh || 700) - 8, Math.max(320, Math.round((vvh || 700) * 0.86)))}px`, bottom: keyboardHeight } : undefined;
 
   const { mounted, state: presence } = usePresence(open, openedBy === "key" || isDocked ? 0 : mobile ? 500 : 140);
+  const context = routeName === "project" && viewTab && TAB_LABEL[viewTab] ? TAB_LABEL[viewTab] : PAGE_LABEL[routeName] ?? "현재 화면";
   const panel = mounted && (
     <div
       ref={dialogRef}
@@ -745,303 +753,230 @@ export default function GlobalCopilot({
       data-yield={yielded || undefined} inert={yielded || undefined}
       className={`copilot-panel glass-thick pointer-events-auto flex flex-col overflow-hidden border ${panelPos}`}
     >
-      <div className="border-b border-line py-2 pl-4 pr-2">
-        <div className="flex items-center gap-1">
-          <OpticalAperture size={19} state="focus" className="mr-1 shrink-0 text-accent-icon" />
+      <div className="cop-head">
+        <div>
+          <OpticalAperture size={20} state="focus" className="shrink-0 text-accent-icon" />
           {/* 모바일은 제목으로 들어온다(열자마자 키보드가 화면을 덮지 않게). PC 는 입력창으로 */}
-          <h2 className="min-w-0 flex-1 truncate text-t3 text-fg-strong outline-none" tabIndex={-1} data-autofocus={mobile ? "" : undefined} title={scopeName(scope)}>{scope ? scopeName(scope) : "AX 코파일럿"}</h2>
+          <h2 className="text-t3 text-fg-strong outline-none" tabIndex={-1} data-autofocus={mobile ? "" : undefined} title={scopeName(scope)}>{scope ? scopeName(scope) : "AX 코파일럿"}</h2>
           {!mobile && (
             <button type="button" onClick={toggleDock} aria-pressed={isDocked}
               title={isDocked ? "작은 카드로" : canDock ? "오른쪽에 고정" : "화면을 넓히면 고정할 수 있습니다"}
-              className={`${ICON_BTN} ${canDock ? "" : "opacity-50"}`} aria-label={isDocked ? "작은 카드로 보기" : canDock ? "오른쪽 패널로 고정" : "오른쪽 패널로 고정 · 화면을 넓히면 고정할 수 있습니다"}>
+              className={`btn-quiet is-icon ${canDock ? "" : "opacity-50"}`} aria-label={isDocked ? "작은 카드로 보기" : canDock ? "오른쪽 패널로 고정" : "오른쪽 패널로 고정 · 화면을 넓히면 고정할 수 있습니다"}>
               {isDocked ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
             </button>
           )}
-          <button type="button" onClick={() => setOpen(false)} className={ICON_BTN} aria-label="코파일럿 닫기" title="닫기 (Esc)">
-            <X className="h-4 w-4" />
-          </button>
+          <CloseButton onClick={() => setOpen(false)} label="코파일럿 닫기" title="닫기 (Esc)" className="" />
         </div>
-        <div className="flex items-center gap-2 pr-2">
-          <span className="chip min-w-0 truncate" data-tone="neutral" title={mobile ? "현재 화면을 보고 답합니다" : "현재 화면을 보고 답합니다 · Ctrl/⌘+K"}>
-            {PAGE_LABEL[routeName] ?? "현재 화면"}{routeName === "project" && viewTab && TAB_LABEL[viewTab] ? ` · ${TAB_LABEL[viewTab]}` : ""}
-          </span>
+        <div className="cop-sub">
+          <span title={mobile ? "현재 화면을 보고 답합니다" : "현재 화면을 보고 답합니다 · Ctrl/⌘+K"}>{context}</span>
+          {/* 4.2.0 상시 관심 지시. 설정에 가까운 일이라 대화 안이 아니라 머리에서 펼친다 (켜진 건수만) */}
+          <button type="button" className="btn-quiet" onClick={() => setDirOpen((v) => !v)} aria-expanded={dirOpen} aria-controls="cop-directives">
+            내 관심·지시사항{dirCount > 0 && <span className="num" aria-label={`${dirCount}건 켜짐`}>{dirCount}</span>}</button>
           {can("use_personal_llm") && (
-            <button type="button" className={`ml-auto shrink-0 rounded-md px-2 text-meta font-semibold text-accent-strong hover:bg-overlay/[0.05] ${mobile ? "min-h-[44px]" : "min-h-[28px]"}`}
-              onClick={() => { if (mobile) { setOpen(false); openAiConnection(); } else onGo({ page: "models" }); }}>연결 정보</button>
+            <button type="button" className="btn-quiet" onClick={() => { if (mobile) { setOpen(false); openAiConnection(); } else onGo({ page: "models" }); }}>연결 정보</button>
           )}
         </div>
       </div>
+      <Fold open={dirOpen} id="cop-directives" lazy>
+        <div className="cop-dirs" data-copilot-directives>
+          <p>「방수 칫솔 기구 건 우선 알려줘」처럼 적어 두면 관련 제안을 먼저 보여 드립니다. 대화에서 「앞으로 ~ 알려줘」라고 말해도 됩니다.</p>
+          <form className="talk-new" onSubmit={(e) => { e.preventDefault(); void addDirective(); }}>
+            <input className="input" value={dirText} maxLength={200} onChange={(e) => setDirText(e.target.value)} placeholder="늘 먼저 알고 싶은 일" aria-label="상시 관심 지시 추가" />
+            <button className="btn-ghost" disabled={dirBusy || !dirText.trim()}>추가</button>
+          </form>
+          {dirs.length > 0 && (
+            <ul>
+              {dirs.map((d) => (
+                <li key={d.id}>
+                  <button type="button" role="switch" aria-checked={d.active} aria-label={d.raw_text} className="switch" onClick={() => void toggleDirective(d)}><span className="switch-thumb" aria-hidden /></button>
+                  <span data-off={!d.active || undefined}>{d.raw_text}</span>
+                  {d.priority >= 2 && <small>우선</small>}
+                  <button type="button" onClick={twice(d.id, () => removeDirective(d))} aria-label={armed === d.id ? "한 번 더 누르면 지웁니다" : "지시 삭제"}
+                    className={`btn-quiet ${armed === d.id ? "is-armed" : "is-icon"}`}>{armed === d.id ? "한 번 더" : <Trash2 className="h-4 w-4" aria-hidden />}</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="cop-dirs-end">
+            <label><input type="checkbox" checked={teaserOn} onChange={(e) => { setTeaserOn(e.target.checked); allowTeaser(e.target.checked); if (!e.target.checked) hideTeaser(); }} />먼저 말 거는 제안 표시</label>
+            <button type="button" onClick={() => void forgetMemory()} className="btn-quiet">개인 기억 삭제</button>
+          </div>
+        </div>
+      </Fold>
       {expired && (
-        <div role="alert" className="flex items-center gap-2 border-b border-line bg-warn-tint px-4 py-2 text-xs text-warn">
-          <span className="min-w-0 flex-1">로그인 시간이 끝나 답을 받을 수 없습니다.</span>
-          <button type="button" className="btn-ghost shrink-0" onClick={() => window.location.reload()}>다시 로그인</button>
+        <div role="alert" className="cop-strip">
+          <Word tone="warn" shape="warn">다시 로그인 필요</Word><span>로그인 시간이 끝나 답을 받을 수 없습니다.</span>
+          <button type="button" className="btn-ghost" onClick={() => window.location.reload()}>다시 로그인</button>
         </div>
       )}
 
       {other !== null && (
-        <div className="flex items-center gap-2 border-b border-line bg-surface-subtle px-4 py-1 text-xs text-fg-secondary">
-          <span className="min-w-0 flex-1 truncate">{scope !== here ? `${scopeName(scope)} 대화를 보는 중` : `${scopeName(other)} 대화${chat.unread.includes(other) ? "에 새 답변" : chat.running.includes(other) ? "에서 답변을 받는 중" : ""}`}</span>
-          <button type="button" className="min-h-[32px] shrink-0 rounded-md px-2 font-semibold text-accent hover:bg-overlay/[0.05] max-md:min-h-[44px]"
-            onClick={() => setKeep(other === here ? null : other)}>{scope !== here ? "이 화면 대화로" : "이어 보기"}</button>
+        <div className="cop-strip">
+          <span className="truncate">{scope !== here ? `${scopeName(scope)} 대화를 보는 중` : `${scopeName(other)} 대화${chat.unread.includes(other) ? "에 새 답변" : chat.running.includes(other) ? "에서 답변을 받는 중" : ""}`}</span>
+          <button type="button" className="btn-quiet" onClick={() => setKeep(other === here ? null : other)}>{scope !== here ? "이 화면 대화로" : "이어 보기"}</button>
         </div>
       )}
       <p className="sr-only" role="status">{spoken}</p>
-      <div className="relative flex min-h-0 flex-1 flex-col">
-      <div ref={logRef} data-copilot-log className={`min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-3.5 ${
-        mobile || isDocked ? "" : "max-h-[54dvh]"}`}>
-        {mobile && canRun && (
-          <button type="button" onClick={() => { setOpen(false); openMobileAiComposer(projectId || undefined); }}
-            className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-accent-solid px-3 text-sm font-bold text-fg-on-accent press">
-            <OpticalAperture size={16} />
-            <span>{projectId ? "이 과제에 AI 지시" : "AI에게 지시 (과제 선택)"}</span>
-          </button>
-        )}
-
-        {/* 4.2.0 📌 내 관심·지시사항 — 기본 접힘 (켜진 건수만) */}
-        <div className="rounded-xl border border-line bg-overlay/[0.02]" data-copilot-directives>
-          <button type="button" onClick={() => setDirOpen((v) => !v)} aria-expanded={dirOpen}
-            className={`flex w-full items-center gap-2 px-3 text-left text-xs font-semibold text-fg hover:text-fg-strong ${mobile ? "min-h-[40px]" : "py-1.5"}`}>
-            <Pin className="h-3.5 w-3.5 text-accent-icon" aria-hidden="true" />
-            <span className="flex-1">내 관심·지시사항</span>
-            {dirCount > 0 && <span className="rounded-full bg-brand/20 px-1.5 text-meta font-bold text-accent">{dirCount}건</span>}
-            <ChevronDown className={`h-3.5 w-3.5 text-fg-muted transition-transform ${dirOpen ? "rotate-180" : ""}`} />
-          </button>
-          {dirOpen && (
-            <div className="space-y-1.5 border-t border-line px-3 py-2">
-              <div className="flex items-center gap-1.5">
-                <input
-                  className={`input min-w-0 flex-1 rounded-lg bg-overlay/[0.04] px-2 ${mobile ? "min-h-[40px] text-base" : "py-1 text-xs"}`}
-                  value={dirText}
-                  maxLength={200}
-                  onChange={(e) => setDirText(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void addDirective(); } }}
-                  placeholder="예: 방수 칫솔 기구 건 우선 알려줘"
-                  aria-label="상시 관심 지시 추가"
-                />
-                <button type="button" disabled={dirBusy || !dirText.trim()} onClick={() => void addDirective()}
-                  className={`inline-flex items-center gap-1 rounded-lg bg-brand/25 px-2 text-meta font-semibold text-accent hover:bg-brand/40 disabled:opacity-40 ${mobile ? "min-h-[40px]" : "py-1"}`}>
-                  <Plus className="h-3.5 w-3.5" />추가
-                </button>
-              </div>
-              {dirs.length === 0 ? (
-                <p className="text-meta text-fg-muted">"앞으로 ~ 알려줘"처럼 말하거나 여기에 적으면 관련 제안을 먼저 보여 드립니다.</p>
-              ) : dirs.map((d) => (
-                <div key={d.id} className="flex items-center gap-1.5">
-                  <span className={`min-w-0 flex-1 truncate text-meta ${d.active ? "text-fg-strong" : "text-fg-subtle line-through"}`} title={d.raw_text}>
-                    {d.priority >= 2 && <span className="mr-1 text-warn">우선</span>}{d.raw_text}
-                  </span>
-                  <button type="button" onClick={() => void toggleDirective(d)} aria-pressed={d.active}
-                    className="rounded-md border border-line px-1.5 py-0.5 text-meta text-fg-secondary hover:border-accent-line hover:text-accent">
-                    {d.active ? "켜짐" : "꺼짐"}
-                  </button>
-                  <button type="button" onClick={() => void removeDirective(d)} aria-label="지시 삭제"
-                    className="rounded p-0.5 text-fg-subtle hover:text-danger">
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <label className="inline-flex items-center gap-1.5 text-meta text-fg-secondary max-md:min-h-[44px]">
-                  <input type="checkbox" checked={teaserOn} onChange={(e) => { setTeaserOn(e.target.checked); allowTeaser(e.target.checked); if (!e.target.checked) hideTeaser(); }} />
-                  먼저 말 거는 제안 표시
-                </label>
-                <button type="button" onClick={() => void forgetMemory()} className="rounded px-1 text-meta text-fg-subtle hover:text-danger">
-                  개인 기억 삭제
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
+      <div className="cop-body">
+      <div ref={logRef} data-copilot-log className={`cop-log ${mobile || isDocked ? "" : "max-h-[54dvh]"}`}>
         {msgs.length === 0 && (
           <>
-            {greeting && (
-              <p className="rounded-xl rounded-tl-sm border border-line bg-overlay/[0.03] px-3 py-2 text-xs leading-relaxed text-fg">{greeting}</p>
+            {greeting && items.length > 0 && <h3 className="part-h">{greeting}</h3>}
+            {items.length === 0 ? (
+              <p className="cop-none">지금 화면에서 급하게 처리할 제안은 없습니다.</p>
+            ) : (
+              <ul className="cop-offers">
+                {items.map((item) => {
+                  const [tone, shape] = offerWord(item.badge);
+                  const wait = busyKey === item.key;
+                  return (
+                    <li key={item.key}>
+                      {item.impression_id && <SeenMarker id={item.impression_id} />}
+                      <div className="cop-offer-h">
+                        <Word tone={tone} shape={shape}>{item.badge || "제안"}</Word>
+                        {item.miss_probability != null && <small>기한을 넘길 가능성 <span className="num">{Math.round(100 * item.miss_probability)}%</span></small>}
+                        <CloseButton onClick={() => dismiss(item)} label="제안 숨기기" title="이 제안 잠시 숨기기" />
+                      </div>
+                      <p>{item.speech || item.title}</p>
+                      {(item.commitment?.personal?.applied || []).map((a) => (
+                        <div key={a.id} className="cop-why" data-copilot-why>
+                          <span title={a.text}>{a.effect === "overridden_by_deadline" ? "기한을 먼저 봤습니다" : "내 선호를 따랐습니다"} · {a.text}</span>
+                          <button type="button" onClick={() => void pausePreference(a.id)} className="btn-quiet">일시정지</button>
+                          <button type="button" onClick={() => void deletePreference(a.id)} className="btn-quiet">삭제</button>
+                        </div>
+                      ))}
+                      <div className="cop-acts">
+                        {item.commitment?.decision === "ask" ? item.commitment.options.map((opt) => (
+                          <button key={opt} type="button" disabled={wait} onClick={() => void answer(item, opt)} className="btn-ghost">{opt}</button>
+                        )) : (
+                          <>
+                            <button type="button" disabled={wait} onClick={() => execute(item)} className="btn-ghost">{wait ? "처리 중" : item.cta_label}<IconNext className="h-4 w-4" /></button>
+                            {item.commitment && (
+                              <>
+                                <button type="button" onClick={() => settle(item, "already_done")} className="btn-quiet">이미 처리함</button>
+                                <button type="button" onClick={() => settle(item, "later")} className="btn-quiet">나중에</button>
+                                <button type="button" onClick={() => settle(item, "morning")} className="btn-quiet">오전에</button>
+                              </>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="질문 예시">
+            <div className="cop-fill" role="group" aria-label="질문 예시">
               {(scope ? ["이 과제에서 지금 할 일 알려줘", "이 과제 관련 근거 자료 찾아줘"] : ["지연된 병목 알려줘", "이번 주 마감 정리해줘"]).map((q) => (
-                <button key={q} type="button" onClick={() => fill(q)} className="rounded-full border border-line px-3 py-1.5 text-xs text-fg-secondary hover:border-accent-line hover:text-accent max-md:min-h-[44px]">{q}</button>
+                <button key={q} type="button" onClick={() => fill(q)} className={FILL}>{q}</button>
               ))}
             </div>
-            {items.length === 0 ? (
-              <p className="py-3 text-center text-xs text-fg-muted">지금 화면에서 급하게 처리할 제안은 없습니다.</p>
-            ) : items.map((item) => (
-              <div key={item.key} className="rounded-xl border border-line bg-surface/90 p-3 transition-colors hover:border-accent-line/45">
-                {item.impression_id && <SeenMarker id={item.impression_id} />}
-                {item.miss_probability != null && <span className="text-xs text-warn">마감 초과 예상 확률 {Math.round(100*item.miss_probability)}%</span>}
-                <div className="flex items-start justify-between gap-2">
-                  <span className="rounded-md bg-brand/15 px-1.5 py-0.5 text-meta font-semibold text-accent">{item.badge || "제안"}</span>
-                  <button type="button" onClick={() => dismiss(item)} className="rounded p-0.5 text-fg-subtle hover:text-fg" title="이 제안 잠시 숨기기" aria-label="제안 숨기기">
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-fg-strong">{item.speech || item.title}</p>
-                {(item.commitment?.personal?.applied || []).map((a) => (
-                  <div key={a.id} className="mt-1 flex items-center gap-1.5 text-meta text-fg-muted" data-copilot-why>
-                    <span className="min-w-0 flex-1 truncate" title={a.text}>
-                      {a.effect === "overridden_by_deadline" ? "기한 우선 · " : "내 선호 적용 · "}{a.text}
-                    </span>
-                    <button type="button" onClick={() => void pausePreference(a.id)} className="rounded px-1 hover:text-fg-strong">일시정지</button>
-                    <button type="button" onClick={() => void deletePreference(a.id)} className="rounded px-1 hover:text-danger">삭제</button>
-                  </div>
-                ))}
-                {item.commitment?.decision === "ask" ? (
-                  <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1.5">
-                    {item.commitment.options.map((opt) => (
-                      <button key={opt} type="button" disabled={busyKey === item.key} onClick={() => void answer(item, opt)}
-                        className="rounded-lg bg-overlay/[0.06] px-2.5 py-1 text-xs text-fg-strong hover:bg-overlay/[0.12]">{opt}</button>
-                    ))}
-                  </div>
-                ) : (
-                <div className="mt-2.5 flex items-center justify-end gap-2">
-                  {item.commitment && (
-                    <>
-                      <button type="button" onClick={() => settle(item, "already_done")} className="rounded-lg px-2 py-1 text-xs text-fg-muted hover:text-fg-strong">이미 처리함</button>
-                      <button type="button" onClick={() => settle(item, "later")} className="rounded-lg px-2 py-1 text-xs text-fg-muted hover:text-fg-strong">나중에</button>
-                      <button type="button" onClick={() => settle(item, "morning")} className="rounded-lg px-2 py-1 text-xs text-fg-muted hover:text-fg-strong">오전에</button>
-                    </>
-                  )}
-                  <button type="button" disabled={busyKey === item.key} onClick={() => execute(item)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                      item.needs_mail ? "bg-warn-led/20 text-warn hover:bg-warn-led/30" : "bg-brand/25 text-accent hover:bg-brand/40"}`}>
-                    {item.needs_mail ? <IconMail className="h-3.5 w-3.5" /> : <IconNext className="h-3.5 w-3.5" />}
-                    <span>{busyKey === item.key ? "처리 중…" : item.cta_label}</span>
-                  </button>
-                </div>
-                )}
-              </div>
-            ))}
           </>
         )}
 
         {msgs.map((m) => m.role === "user" ? (
-          <p key={m.id} className="ml-8 rounded-xl rounded-br-sm bg-surface-sunken px-3 py-2 text-sm leading-relaxed text-fg-strong">{m.text}</p>
+          <p key={m.id} className="cop-mine rounded-xl rounded-br-sm bg-surface-sunken">{m.text}</p>
         ) : (
-          <div key={m.id} className="mr-2 space-y-2 py-1">
+          <div key={m.id} className="cop-said">
             {/* 움직이는 신호는 여기 하나: 보내면 조리개가 한 번 열리고, 다 받으면 한 번 닫힌다. 첫 글자가 오면 멈춘다 */}
-            <div className="flex items-start gap-2">
-              <OpticalAperture size={16} state={m.streaming ? "focus" : m.end === "done" ? "done" : "idle"} className="copilot-sign mt-1 shrink-0 text-accent-icon" />
-              <div className="min-w-0 flex-1">
-                {m.streaming && !m.text && <Waiting status={m.status} since={m.since ?? 0} />}
-                {m.text && <p className={`whitespace-pre-wrap text-sm leading-relaxed text-fg ${m.streaming ? "copilot-caret" : ""}`}>{m.text}</p>}
-                {m.streaming && m.text && m.status && <p className="mt-1 text-meta text-fg-muted">{m.status}</p>}
-              </div>
-            </div>
-            {m.end === "failed" && (
-              <div className="rounded-lg border border-danger-icon/40 px-3 py-2 text-xs text-fg-secondary" data-copilot-incomplete>
-                <p><b className="font-semibold text-danger">답변 미완료</b>{m.error ? ` · ${m.error}` : ""}</p>
-                <p className="mt-0.5">{m.jobs?.length ? "이 요청의 작업이 이미 시작됐습니다. 다시 보내면 한 번 더 실행될 수 있습니다." : "앞선 요청이 처리됐을 수 있으니 작업 상태를 먼저 확인하세요."}</p>
-                <div className="mt-1.5 flex flex-wrap gap-2">
-                  <button type="button" className="btn-ghost" onClick={() => openWork(m)}>작업 상태 보기</button>
-                  {m.question && <button type="button" className="btn-ghost" disabled={sending} onClick={() => void send(m.question)}>다시 시도</button>}
-                </div>
-              </div>
-            )}
-            {m.end === "stopped" && (
-              <p className="text-xs text-fg-muted" data-copilot-stopped>응답 수신 중지
-                {!!m.jobs?.length && <> · <button type="button" className="font-semibold text-accent underline-offset-2 hover:underline max-md:min-h-[44px]" onClick={() => openWork(m)}>작업 상태 보기</button></>}</p>
-            )}
-            {m.held?.map((a, i) => (
-              <button key={`held-${i}`} type="button" className="btn-ghost" onClick={() => runAction(a)}>
-                {a.type === "open_mail_draft" ? "메일 초안 열기" : a.type === "offer_command" ? "과제에 AI 지시로 보내기" : "안내한 화면 열기"}</button>
-            ))}
-            {m.confirms?.map((c, i) => (
-              <div key={i} className="rounded-lg border border-warn-icon/40 bg-warn-led/[0.06] px-2.5 py-2">
-                <p className="text-meta text-warn">{c.label}{c.description ? ` · ${c.description}` : ""}</p>
-                <div className="mt-1.5 flex justify-end">
-                  <button type="button" disabled={c.state === "busy" || c.state === "done"} onClick={() => confirm(m.id, i, c)}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-warn-led/25 px-2.5 text-xs font-semibold text-warn hover:bg-warn-led/35 disabled:opacity-60">
-                    <Check className="h-3.5 w-3.5" />
-                    {c.state === "done" ? "완료됨" : c.state === "busy" ? "처리 중…" : `확인 후 ${c.label}`}
-                  </button>
-                </div>
-              </div>
-            ))}
-            {m.jobs?.map((j) => (
-              <button key={j.job_id} type="button" onClick={() => j.project_id && navigate({ route: "project", project_id: j.project_id, tab: "flow" })}
-                className="card block w-full px-2.5 pb-1 pt-1.5 text-left text-xs text-fg hover:border-line-strong">
-                <span className="flex items-center gap-2">
-                  {/* 4.17.0 코파일럿이 맡긴 작업: 기획 에이전트 3D 아이콘(40px, 장식) */}
-                  <TactileIcon agent="planner" size={40} />
-                  <span className="led" data-tone="run" aria-hidden />
-                  <span className="min-w-0 flex-1 truncate">백그라운드 작업 · {j.title}</span>
-                  <span className="shrink-0 text-accent-strong">열기</span><IconNext className="h-3.5 w-3.5" />
-                </span>
-                {/* 4.14.0 10.15: 실행 중 작업 쓸기 선 */}
-                <span className="light-sweep mt-1.5 block" data-source="engine" data-state="run" aria-hidden />
-              </button>
-            ))}
-            {!!m.sources?.length && (
-              <div className="space-y-1 pt-0.5">
-                {m.sources.map((s, i) => (
-                  <div key={i}>
-                    {s.url ? (
-                      <a href={s.url} target="_blank" rel="noreferrer noopener"
-                        className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-accent-line/30 bg-brand/[0.08] px-2.5 py-1 text-xs font-medium text-accent hover:border-accent-line hover:bg-brand/15">
-                        <IconOpen className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">{s.title || s.url}</span>
-                      </a>
-                    ) : (
-                      <button type="button" onClick={() => s.link && navigate(s.link)}
-                        className="flex w-full items-center gap-1.5 rounded-lg border border-accent-line/35 bg-brand/[0.08] px-2.5 py-1.5 text-left text-xs font-semibold text-accent transition-colors hover:border-accent-line hover:bg-brand/15">
-                        <IconNext className="h-3.5 w-3.5 shrink-0" />
-                        <span className="min-w-0 flex-1 truncate">{s.title}</span>
-                        <span className="shrink-0 text-meta opacity-80">이동</span>
-                      </button>
-                    )}
+            <OpticalAperture size={18} state={m.streaming ? "focus" : m.end === "done" ? "done" : "idle"} className="copilot-sign text-accent-icon" />
+            <div>
+              {m.streaming && !m.text && <Waiting status={m.status} since={m.since ?? 0} />}
+              {m.text && <div className="cop-text">{m.text.trim().split(/\n{2,}/).map((t, i, all) => <p key={i} className={m.streaming && i === all.length - 1 ? "copilot-caret" : undefined}>{t}</p>)}</div>}
+              {m.streaming && m.text && m.status && <p className="cop-note">{m.status}</p>}
+              {m.end === "failed" && (
+                <div data-copilot-incomplete>
+                  <p className="cop-note"><Word tone="danger" shape="stop">답변 미완료</Word>{m.error && ` ${m.error}`}</p>
+                  <p className="cop-note">{m.jobs?.length ? "이 요청의 작업이 이미 시작됐습니다. 다시 보내면 한 번 더 실행될 수 있습니다." : "앞선 요청이 처리됐을 수 있으니 작업 상태를 먼저 확인하세요."}</p>
+                  <div className="cop-acts">
+                    <button type="button" className="btn-ghost" onClick={() => openWork(m)}>작업 상태 보기</button>
+                    {m.question && <button type="button" className="btn-ghost" disabled={sending} onClick={() => void send(m.question)}>다시 시도</button>}
                   </div>
-                ))}
-              </div>
-            )}
-            {!m.streaming && !!m.clarify?.options.length && (
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label={m.clarify.question || "선택지"} data-clarify>
-                {m.clarify.options.map((o, i) => (
-                  <button key={i} type="button" disabled={sending} onClick={() => { void sendRef.current(o.prompt); }}
-                    className={`rounded-full border border-accent-line/60 bg-brand/[0.06] px-3 text-meta font-semibold text-accent transition-colors hover:bg-brand/15 disabled:opacity-50 ${mobile ? "min-h-[40px]" : "py-1.5"}`}>
-                    {o.label}
-                  </button>
-                ))}
-              </div>
-            )}
-            {!m.streaming && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {m.followups?.map((f, i) => (
-                  <button key={i} type="button" onClick={() => followup(f)}
-                    className={`rounded-full border border-line px-2.5 text-meta text-fg hover:border-accent-line hover:text-accent ${mobile ? "min-h-[36px]" : "py-1"}`}>
-                    {f.label}
-                  </button>
-                ))}
-                {m.text && <ActionButton onAction={() => copy(m.text)} done="복사됨" icon={<IconCopy className="h-3.5 w-3.5" />}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2 text-meta text-fg-muted hover:text-fg ${mobile ? "min-h-[44px]" : "py-1"}`}>복사</ActionButton>}
-                {m.tier === "balanced" && <span className="text-meta text-fg-subtle">심층 분석 모델</span>}
-                {m.quick && <span className="text-meta text-fg-subtle">즉답 · 팀 공용 경량 모델{m.ms ? ` · ${(m.ms / 1000).toFixed(1)}초` : ""}</span>}
-                {canRun && m.id === msgs[msgs.length - 1]?.id && lastUser && m.text && (
-                  <button type="button" onClick={() => { const q = lastUser.text; void sendAsCommand(q); }}
-                    className={`ml-auto rounded-lg px-2 text-meta font-semibold text-accent hover:bg-brand/15 ${mobile ? "min-h-[36px]" : "py-1"}`}>
-                    과제에 AI 지시로 넘기기
-                  </button>
-                )}
-              </div>
-            )}
+                </div>
+              )}
+              {m.end === "stopped" && (
+                <div className="cop-acts" data-copilot-stopped><Word>응답 수신 중지</Word>
+                  {!!m.jobs?.length && <button type="button" className="btn-quiet" onClick={() => openWork(m)}>작업 상태 보기</button>}</div>
+              )}
+              {!!m.held?.length && (
+                <div className="cop-acts">
+                  {m.held.map((a, i) => (
+                    <button key={`held-${i}`} type="button" className="btn-ghost" onClick={() => runAction(a)}>
+                      {a.type === "open_mail_draft" ? "메일 초안 열기" : a.type === "offer_command" ? "과제에 AI 지시로 보내기" : "안내한 화면 열기"}</button>
+                  ))}
+                </div>
+              )}
+              {/* 기록을 바꾸는 일은 여기서 확인해야 실행된다. 확인할 것이 하나면 그 단추가 이 대화의 주 단추다 */}
+              {m.confirms?.map((c, i) => (
+                <div key={i} className="cop-ask">
+                  <p>{c.description || c.label}</p>
+                  {c.state === "done" ? <span><Word tone="accent" shape="ok">완료됨</Word> {c.label}</span> : (
+                    <button type="button" disabled={c.state === "busy"} onClick={() => confirm(m.id, i, c)} className={m.confirms?.length === 1 ? "btn-primary" : "btn-ghost"}>
+                      <Check className="h-4 w-4" aria-hidden />{c.state === "busy" ? "처리 중" : `확인 후 ${c.label}`}</button>
+                  )}
+                </div>
+              ))}
+              {m.jobs?.map((j) => <JobRow key={j.job_id} j={j} onOpen={j.project_id ? () => navigate({ route: "project", project_id: j.project_id, tab: "flow" }) : undefined} />)}
+              {!!m.sources?.length && (
+                <ul className="cop-src" aria-label="근거와 관련 화면">
+                  {m.sources.map((s, i) => (
+                    <li key={i}>
+                      {s.url
+                        ? <a href={s.url} target="_blank" rel="noreferrer noopener"><span>{s.title || s.url}</span><IconOpen className="h-4 w-4" /></a>
+                        : <button type="button" onClick={() => s.link && navigate(s.link)}><span>{s.title}</span><IconNext className="h-4 w-4" /></button>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!m.streaming && !!m.clarify?.options.length && (
+                <div className="cop-fill" role="group" aria-label={m.clarify.question || "선택지"} data-clarify>
+                  {m.clarify.options.map((o, i) => (
+                    <button key={i} type="button" disabled={sending} onClick={() => { void sendRef.current(o.prompt); }} className={`${FILL} border-accent-line/60 text-accent`}>{o.label}</button>
+                  ))}
+                </div>
+              )}
+              {!m.streaming && !!m.followups?.length && (
+                <div className="cop-fill" role="group" aria-label="이어 물을 말">
+                  {m.followups.map((f, i) => <button key={i} type="button" onClick={() => followup(f)} className={FILL}>{f.label}</button>)}
+                </div>
+              )}
+              {!m.streaming && m.text && (
+                <div className="cop-acts cop-end">
+                  <ActionButton onAction={() => copy(m.text)} done="복사됨" icon={<IconCopy className="h-4 w-4" />} className="btn-quiet">복사</ActionButton>
+                  {canRun && m.id === msgs[msgs.length - 1]?.id && lastUser && (
+                    <button type="button" onClick={() => { const q = lastUser.text; void sendAsCommand(q); }} className="btn-quiet">과제에 AI 지시로 넘기기</button>
+                  )}
+                  {(m.tier === "balanced" || m.quick) && <small>{m.quick ? `팀 공용 경량 모델${m.ms ? ` · ${(m.ms / 1000).toFixed(1)}초` : ""}` : "심층 분석 모델"}</small>}
+                </div>
+              )}
+            </div>
           </div>
         ))}
       </div>
       {tail.behind && <button type="button" onClick={tail.toEnd}
-        className="btn-ghost absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-surface"><ArrowDown className="h-4 w-4" aria-hidden />새 답변</button>}
+        className="btn-ghost absolute bottom-2 left-1/2 -translate-x-1/2"><ArrowDown className="h-4 w-4" aria-hidden />새 답변</button>}
       </div>
 
-      {projectId && can("view_artifacts") && (
-        <div className="flex flex-wrap items-center gap-2 px-3 py-1 text-xs text-fg-muted">
-          <label className="btn-ghost relative cursor-pointer focus-within:ring-2">
-            {uploading ? "자료 분석 중…" : "＋ 과제에 공유"}
-            <input className="sr-only" disabled={uploading || sending} type="file" multiple
-              accept=".png,.jpg,.jpeg,.pdf,.pptx,.csv,.xlsx,.txt,.md,.docx"
-              onChange={e => { void attach(Array.from(e.target.files || [])); e.target.value = ""; }} />
-          </label>
-          <button className="btn-ghost" disabled={sending || uploading} onClick={() => fill("측정값 비교")}>측정값 비교</button>
+      <div className="cop-foot" style={mobile ? { paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" } : undefined}>
+      {/* 글자를 치는 동안(휴대폰 키보드가 올라온 동안)에는 대화가 보이도록 접는다 */}
+      {!(mobile && keyboardHeight > 0) && (projectId && can("view_artifacts") || mobile && canRun) && (
+        <div className="cop-tools">
+          {mobile && canRun && (
+            <button type="button" className="btn-quiet is-sure" onClick={() => { setOpen(false); openMobileAiComposer(projectId || undefined); }}><IconAgent className="h-4 w-4" />{projectId ? "AI 지시" : "과제를 골라 AI 지시"}</button>
+          )}
+          {projectId && can("view_artifacts") && (
+            <>
+              <label className="btn-quiet relative cursor-pointer focus-within:ring-2" title="이 과제에 자료 공유" aria-disabled={uploading || sending || undefined}>
+                <IconUpload className="h-4 w-4" />{uploading ? "자료 분석 중" : "자료 공유"}
+                <input className="sr-only" disabled={uploading || sending} type="file" multiple
+                  accept=".png,.jpg,.jpeg,.pdf,.pptx,.csv,.xlsx,.txt,.md,.docx"
+                  onChange={e => { void attach(Array.from(e.target.files || [])); e.target.value = ""; }} />
+              </label>
+              <button type="button" className="btn-quiet" disabled={sending || uploading} onClick={() => fill("측정값 비교")}><IconCompare className="h-4 w-4" />측정값 비교</button>
+            </>
+          )}
         </div>
       )}
-      <div className="border-t border-line px-3 py-2.5" style={mobile ? { paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" } : undefined}>
       {/* 4.21.0 Leica 스타일 AI 커맨드 바(동심원 8px 전송 키캡 + 1줄 정렬 + Zero-Shift 도광선) */}
       <div className="optical-bar flex items-center gap-1.5 p-1">
         <span className="ml-2 flex shrink-0 items-center" aria-hidden>
@@ -1060,12 +995,12 @@ export default function GlobalCopilot({
         />
         {sending ? (
           <button type="button" onClick={stop} className={`btn-icon-metal ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="응답 중지">
-            <Square className="h-3.5 w-3.5" />
+            <Square className="h-4 w-4" />
           </button>
         ) : (
           <button type="button" disabled={uploading || !askText.trim()} onClick={() => void send()}
             className={`optical-push flex shrink-0 items-center justify-center ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="보내기">
-            <Send className="h-3.5 w-3.5" />
+            <Send className="h-4 w-4" />
           </button>
         )}
       </div>
@@ -1087,20 +1022,13 @@ export default function GlobalCopilot({
             {/* 4.2.0: 확신도 높은 개인 AI 제안만 말풍선 + [바로 실행]. 포커스를 가져가지 않고 7초 뒤 사라진다 */}
             {!open && teaser && topItem && (
               <div role="status" data-copilot-teaser onPointerEnter={holdTeaser} onPointerLeave={runTeaser} onFocus={holdTeaser} onBlur={runTeaser}
-                className={`flex max-w-[300px] items-center gap-2 rounded-2xl rounded-br-sm glass-thin border border-accent-line/40 px-3 py-2 text-xs text-fg-strong transition-opacity duration-sheet motion-reduce:transition-none ${
-                  teaserFading ? "opacity-0" : "opacity-100"}`}>
+                className={`cop-teaser glass-thin transition-opacity duration-sheet motion-reduce:transition-none ${teaserFading ? "opacity-0" : "opacity-100"}`}>
                 {topItem.impression_id && <SeenMarker id={topItem.impression_id} />}
-                <button type="button" onClick={() => { hideTeaser(); setOpenedBy("click"); setOpen(true); }}
-                  className="line-clamp-2 min-w-0 flex-1 text-left leading-snug hover:text-fg-strong">
-                  {teaserLine || topItem.speech || topItem.title}
+                <button type="button" onClick={() => { hideTeaser(); setOpenedBy("click"); setOpen(true); }}>{teaserLine || topItem.speech || topItem.title}</button>
+                <button type="button" disabled={busyKey === topItem.key} onClick={() => { const it = topItem; hideTeaser(); void execute(it); }} className="btn-ghost">
+                  {topItem.cta_label || "제안 실행"}<IconNext className="h-4 w-4" />
                 </button>
-                <button type="button" disabled={busyKey === topItem.key} onClick={() => { const it = topItem; hideTeaser(); void execute(it); }}
-                  className="btn-ghost min-h-[32px] shrink-0 px-2.5 text-meta font-semibold text-accent">
-                  <IconNext className="h-3.5 w-3.5" />{topItem.cta_label || "제안 실행"}
-                </button>
-                <button type="button" onClick={hideTeaser} className="shrink-0 text-fg-subtle hover:text-fg" aria-label="말풍선 닫기">
-                  <X className="h-3.5 w-3.5" />
-                </button>
+                <CloseButton onClick={hideTeaser} label="말풍선 닫기" className="" />
               </div>
             )}
             <button type="button" data-copilot-open onClick={() => { hideTeaser(); setOpenedBy("click"); if (yielded) chatToFront(); else { chatToFront(); setOpen((v) => !v); } }}
@@ -1121,6 +1049,21 @@ export default function GlobalCopilot({
   );
 }
 
+/** 대화에서 맡긴 작업 한 줄. 지금 상태는 작업함과 같은 저장소에서 읽는다. 빛은 실제로 도는 동안에만 지나간다 */
+function JobRow({ j, onOpen }: { j: CopilotJob; onOpen?: () => void }) {
+  const live = useBgJobs().find((x) => x.job_id === j.job_id);
+  const st = live?.status ?? "running";
+  return (
+    <button type="button" className="cop-job" disabled={!onOpen} onClick={onOpen}>
+      <EngineGlyph size={28} />
+      <span><b>{j.title}</b>{live?.message && st !== "running" && <small>{live.message}</small>}</span>
+      {st === "running" ? <Word tone="run" shape="run">진행 중</Word> : st === "failed" ? <Word tone="danger" shape="stop">실패</Word> : <Word tone="accent" shape="ok">끝남</Word>}
+      {onOpen && <IconNext className="h-4 w-4" />}
+      {st === "running" && <span className="light-sweep absolute inset-x-0 bottom-0" data-source={live?.source === "personal" ? "personal" : "engine"} data-state="run" aria-hidden />}
+    </button>
+  );
+}
+
 /** 첫 글자 전까지의 한 줄. 진행률을 지어내지 않고, 10초가 넘으면 기다리는 중임을 알린다 */
 function Waiting({ status, since }: { status?: string; since: number }) {
   const [long, setLong] = useState(false);
@@ -1128,7 +1071,7 @@ function Waiting({ status, since }: { status?: string; since: number }) {
     const t = window.setTimeout(() => setLong(true), Math.max(0, since + 10_000 - Date.now()));
     return () => window.clearTimeout(t);
   }, [since]);
-  return <p className="text-sm text-fg-muted" data-copilot-waiting>{long ? `아직 응답을 기다리고 있어요${status ? ` · ${status}` : ""}` : status || "응답 기다리는 중"}</p>;
+  return <p className="cop-text text-fg-muted" data-copilot-waiting>{long ? `아직 응답을 기다리고 있어요${status ? ` · ${status}` : ""}` : status || "응답 기다리는 중"}</p>;
 }
 
 function SeenMarker({id}: {id:string}) {

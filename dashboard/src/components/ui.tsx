@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { X } from "lucide-react";
 import { EMPTY_ART, type EmptyArtKind } from "./EmptyArt";
 import type { NodeStatus, Signal } from "../api/client";
 import { StatusMark, type MarkShape } from "./Glyphs";
@@ -26,6 +27,13 @@ export function SignalBadge({ signal }: { signal: Signal }) {
 /** 「3일 전 만듦 · 아직 사용 안 함」처럼 조각을 가운뎃점으로 잇는다. 좁은 화면에서 줄이 바뀌어도 조각 안에서는 끊기지 않는다 */
 export function Dots({ items }: { items: (ReactNode | false | null | undefined)[] }) {
   return <span className="dots">{items.filter(Boolean).map((it, i) => <span key={i}>{it}</span>)}</span>;
+}
+
+/** 창 · 시트 · 패널 · 제안을 닫는 단추. 어디서나 같은 자리(머리 오른쪽 끝) · 같은 크기 · 같은 반응이다. focus: 창이 열릴 때 첫 초점 */
+export function CloseButton({ onClick, label = "닫기", title, disabled, focus = false, className = "ml-auto" }: {
+  onClick: () => void; label?: string; title?: string; disabled?: boolean; focus?: boolean; className?: string;
+}) {
+  return <button type="button" className={`btn-quiet is-icon close-x ${className}`} onClick={onClick} aria-label={label} title={title} disabled={disabled} data-autofocus={focus ? "" : undefined}><X className="h-4 w-4" aria-hidden /></button>;
 }
 
 /** 4.30.0 상태 글자: 한 상태에 표시는 하나(모양 + 글자)뿐이다. 바탕 · 테두리 없이, 살펴야 할 상태에만 색이 붙는다 */

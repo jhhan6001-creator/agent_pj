@@ -167,7 +167,8 @@ def brief_reply(after: dict[str, Any], changes: list[dict[str, str]]) -> str:
     labels = ", ".join(c["label"] for c in changes)
     lines = [f"개요서를 고쳤습니다. 바뀐 항목: {labels}"]
     for c in changes[:5]:
-        v = _short(after.get(c["key"]))
+        value = after.get(c["key"])
+        v = _short(brief_text(c["key"], value) if c["key"] in ("total_weeks", "recommended_track") else value)  # 9 → 9주, 트랙 코드 → 이름
         if v:
             lines.append(f"• {c['label']}: {v}")
     qs = [str(q).strip() for q in (after.get("open_questions") or []) if str(q).strip()][:3]

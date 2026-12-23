@@ -223,7 +223,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
             Platform v{health.platform_version || health.version}{health.engine_version && ` · Engine v${health.engine_version}`}{health.mock && <span title="모의 LLM으로 실행 중"> · 모의</span>}</div>}
         </div>
       </aside>
-      <main className="min-w-0 flex-1 pb-16">{/* 아래 여백: 오른쪽 아래 AI 단추가 마지막 줄의 단추를 가리지 않게 */}
+      <main className="min-w-0 flex-1 pb-24">{/* 아래 여백: 오른쪽 아래 AI 단추가 마지막 줄의 단추를 가리지 않게 */}
         <SessionExpiredBanner />
         <AccountNotice />
         {me?.preview && (
