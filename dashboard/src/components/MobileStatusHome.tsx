@@ -338,7 +338,7 @@ export default function MobileStatusHome({
             </div>
 
             {topActions.length > 0 && (
-              <div className="space-y-1.5 rounded-xl border border-line bg-scrim/30 px-3 py-2.5">
+              <div className="space-y-1.5 rounded-xl border border-line bg-surface-subtle px-3 py-2.5">
                 <div className="text-meta font-semibold text-fg-muted">오늘 먼저 챙길 일</div>
                 {topActions.map((act, i) => (
                   <div key={`${act.ref_id}-${i}`} className="flex items-start gap-2 text-xs leading-snug text-fg">

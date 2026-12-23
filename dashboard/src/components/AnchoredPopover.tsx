@@ -40,7 +40,7 @@ export function AnchoredPopover({ anchor, open, onClose, label, width = 300, chi
 
   if (!mounted) return null;
   return createPortal(
-    <div ref={box} role="dialog" aria-label={label} tabIndex={-1} data-state={state} inert={state === "closed" || undefined}
+    <div ref={box} role="dialog" aria-label={label} tabIndex={-1} data-state={state} inert={!open || undefined}
       style={{ left: place.left, top: place.top, width, maxHeight: `calc(100dvh - ${place.top + EDGE}px)`, ["--popover-origin" as string]: `${place.origin}px top` }}
       className="popover fixed z-popover overflow-y-auto rounded-xl border border-line-strong bg-surface outline-none">
       {children}

@@ -186,7 +186,7 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
                     title={`결과: ${a.where}`}
                     className={`group rounded-lg border px-3 py-2 text-left text-xs transition-colors disabled:opacity-50 ${i < rec.length ? "border-accent-line/40 bg-brand/[0.06] hover:border-accent-line" : "border-line bg-surface hover:border-accent-line/50"}`}>
                     <span className="flex items-center justify-between gap-2 font-semibold text-fg-strong">
-                      {a.label}{i < rec.length && <span className="rounded-full bg-brand/15 px-1.5 text-meta font-medium text-accent">추천</span>}
+                      {a.label}{i < rec.length && <span className="shrink-0 whitespace-nowrap rounded-full bg-brand/15 px-1.5 text-meta font-medium text-accent">추천</span>}
                     </span>
                     <span className="mt-0.5 block text-fg-muted">{a.what}</span>
                     <span className="mt-0.5 block text-meta text-fg-subtle">결과 → {a.where}</span>
