@@ -228,7 +228,7 @@ export default function MobileStatusHome({
         summary={
           <>
             <span className="break-keep">{[cur ? cur.label : p.phase_label, dd ? `다음 일정 ${dd.label}` : ""].filter(Boolean).join(" · ")}</span>
-            {p.bottleneck_tag ? <Word tone={p.bottleneck_alert === "red" ? "danger" : "warn"} className="min-w-0 !whitespace-normal break-keep !shrink">{p.bottleneck_tag}</Word>
+            {p.bottleneck_tag ? <Word tone={p.bottleneck_alert === "red" ? "danger" : "warn"} className="min-w-0 !whitespace-normal break-keep !shrink">{dayWord(p.bottleneck_tag, true)}</Word>
               : issue && <span className="line-clamp-1 min-w-0 text-fg-muted">{clean(issue)}</span>}
           </>
         }

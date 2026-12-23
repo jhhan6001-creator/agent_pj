@@ -27,7 +27,7 @@ export function LastEditor({ project, size = 24 }: { project: Project; size?: nu
   if (!last) return null;
   const who = last.actor.name || "시스템";
   return (
-    <span className="inline-flex shrink-0" title={`${last.by_ai ? `AI (요청 ${who})` : who} · ${whatText(last)} · ${whenText(last.at)}`}>
+    <span className="inline-flex shrink-0" title={`${last.by_ai ? `AX (요청 ${who})` : who} · ${whatText(last)} · ${whenText(last.at)}`}>
       {last.by_ai || !last.actor.name ? <AiAvatar size={size} /> : <PersonAvatar name={who} size={size} me={!!me?.email && last.actor.email === me.email} />}
     </span>
   );
@@ -41,7 +41,7 @@ export function LastEdited({ project, onOpen, short = false }: { project: Projec
     <button type="button" onClick={onOpen} className="inline-flex items-center gap-1.5 rounded-md underline-offset-2 hover:underline max-md:min-h-[44px]">
       {!short && <span className="text-t5 text-fg-muted">마지막 수정</span>}
       <LastEditor project={project} />
-      <span>{last.by_ai ? "AI" : last.actor.name || "시스템"} <span className="text-fg-muted">{fmtAgo(last.at)}{short && " 수정"}</span></span>
+      <span>{last.by_ai ? "AX" : last.actor.name || "시스템"} <span className="text-fg-muted">{fmtAgo(last.at)}{short && " 수정"}</span></span>
     </button>
   );
 }

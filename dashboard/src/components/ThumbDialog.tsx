@@ -2,10 +2,11 @@
 //  · 보이는 부분만 정사각형으로 잘라 보낸다. 원본 파일과 촬영 위치 같은 사진 정보는 이 PC · 휴대폰을 떠나지 않는다.
 //  · 그림을 가장 작게 하면 전체가 들어오고 남는 곳은 흰색이다(가로로 긴 도면 · 화면 캡처).
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
-import { Camera, ImagePlus, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { api, thumbUrl, type ThumbState } from "../api/client";
 import { useProject, useProjects } from "../context/ProjectsContext";
 import { whenText } from "../lib/when";
+import { IconCamera, IconImage } from "./icons/AxIcons";
 import { ProjectThumb } from "./ProjectThumb";
 import { SheetDialog, useSheet } from "./SheetDialog";
 
@@ -186,7 +187,7 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
       : canEdit ? (
         <button type="button" onClick={() => picker.current?.click()}
           className="flex aspect-square w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-line-control bg-surface-subtle px-6 text-t4-sub text-fg-secondary hover:bg-surface-hover">
-          <ImagePlus className="h-7 w-7 text-accent-icon" strokeWidth={1.5} aria-hidden />
+          <IconImage className="h-7 w-7 text-accent-icon" strokeWidth={1.5} aria-hidden />
           {mobile ? "눌러서 사진 고르기" : "그림을 여기로 끌어 놓거나 눌러서 고르세요"}
         </button>
       ) : <div className="grid aspect-square w-full place-items-center rounded-xl border border-line bg-surface-subtle"><ProjectThumb id={projectId} size={120} className="border-transparent" /></div>;
@@ -224,9 +225,9 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
       {canEdit && (
         <div className="flex flex-wrap gap-2">
           <button type="button" data-autofocus className={thumb ? "btn-ghost" : "btn-primary"} disabled={busy} onClick={() => picker.current?.click()}>
-            <ImagePlus className="h-4 w-4" aria-hidden />{thumb ? "다른 그림 고르기" : "그림 고르기"}
+            <IconImage className="h-4 w-4" aria-hidden />{thumb ? "다른 그림 고르기" : "그림 고르기"}
           </button>
-          {mobile && <button type="button" className="btn-ghost" disabled={busy} onClick={() => camera.current?.click()}><Camera className="h-4 w-4" aria-hidden />사진 찍기</button>}
+          {mobile && <button type="button" className="btn-ghost" disabled={busy} onClick={() => camera.current?.click()}><IconCamera className="h-4 w-4" aria-hidden />사진 찍기</button>}
         </div>
       )}
       {canEdit && !mobile && <p className="text-t5 text-fg-muted">끌어 놓거나 Ctrl+V로 붙여 넣어도 됩니다.</p>}

@@ -112,7 +112,7 @@ function Comments({ items, onAdd, onResolve, onReact, onSeen, canEdit, placehold
         <div className="flex items-start gap-2">
           {isAi ? <AiAvatar size={24} /> : <PersonAvatar name={who} size={24} me={mineMsg} />}
           <div className="min-w-0 flex-1 break-keep pt-px">
-            <span className={`${isLeadMsg ? "font-semibold text-lead" : isAi ? "font-medium text-accent" : "font-medium text-fg-secondary"}`}>{isAi ? "AI" : who}</span>
+            <span className={`${isLeadMsg ? "font-semibold text-lead" : isAi ? "font-medium text-accent" : "font-medium text-fg-secondary"}`}>{isAi ? "AX" : who}</span>
             {isLeadMsg && <span className="ml-1.5 rounded border border-lead-line bg-lead-tint px-1.5 py-px text-meta text-lead">팀장</span>}
             {isNew && <span className="ml-1.5 rounded-full bg-accent-soft px-1.5 py-px text-meta font-semibold text-accent">새 의견</span>}
             <span className="ml-1.5 text-fg">{c.body}</span>

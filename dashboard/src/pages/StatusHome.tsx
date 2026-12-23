@@ -23,7 +23,7 @@ import StatStrip from "../components/StatStrip";
 import StatusBreakdown from "../components/StatusBreakdown";
 import { attentionItems, countByStatus, projectStatus, statusMeta, type ProjStatus } from "../lib/homeSignals";
 import {
-  api, fmtClock, fmtAgo, type AgentTelemetry, type BnList, type BusEvent, type ExecEvent, type PendingAction, type Project, type ProjectSegments, type Pulse8,
+  api, dayWord, fmtClock, fmtAgo, type AgentTelemetry, type BnList, type BusEvent, type ExecEvent, type PendingAction, type Project, type ProjectSegments, type Pulse8,
 } from "../api/client";
 import ActionRadarWidget from "../components/ActionRadarWidget";
 import BottleneckModal from "../components/BottleneckModal";
@@ -40,7 +40,7 @@ import { useAuth } from "../context/AuthContext";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileStatusHome, { type MobileHomeView } from "../components/MobileStatusHome";
 import { AnimatedNumber } from "../components/motion";
-import { TrackLabel } from "../components/Glyphs";
+import { StatusMark, TrackLabel } from "../components/Glyphs";
 import OnboardingCard, { OnboardingReopen } from "../components/OnboardingCard";
 import LiveOffice from "../components/LiveOffice";
 import DecisionDeck from "../components/DecisionDeck";
@@ -306,7 +306,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
         { key: "pending", label: "승인 · 보완", value: pending.length, unit: "건", onClick: () => setInspect("pending_actions"),
           note: gates ? `팀장 승인 ${gates}` : undefined, tone: "danger" },
         ...(can("view_milestones_meetings") ? [{ key: "bn", label: "병목 · 지연", value: bn?.summary.open ?? 0, unit: "건", onClick: () => setInspect("bottlenecks"),
-          note: bn?.summary.open ? `최장 D+${bn.summary.max_days}${bn.summary.escalated ? ` · 팀장 개입 ${bn.summary.escalated}` : ""}` : undefined,
+          note: bn?.summary.open ? `최장 ${dayWord(`D+${bn.summary.max_days}`, true)}${bn.summary.escalated ? ` · 팀장 개입 ${bn.summary.escalated}` : ""}` : undefined,
           tone: bn?.summary.alert ? "danger" as const : "warn" as const }] : []),
         { key: "runs", label: "진행 중인 AI 작업", value: runningN, unit: "건", onClick: () => setInspect("agent_runs") },
         { key: "ideas", label: "아이디어방", value: ideas.length, unit: "개", onClick: () => setInspect("idea_rooms") },
@@ -362,9 +362,9 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                         <button className="line-clamp-2 max-w-full break-keep text-left text-t3 font-semibold text-fg-strong hover:underline hover:underline-offset-4"
                           onClick={(e) => { e.stopPropagation(); onOpen(p.project_id); }}>{p.project_name}</button>
                         {p.bottleneck_tag && (
-                          <button className="chip max-w-full truncate" data-tone={p.bottleneck_alert === "red" ? "danger" : "warn"}
+                          <button className="word max-w-full text-left hover:underline hover:underline-offset-4" data-tone={p.bottleneck_alert === "red" ? "danger" : "warn"}
                             onClick={(e) => { e.stopPropagation(); setInspect("bottlenecks"); }} title="병목·지연 목록 보기">
-                            {p.bottleneck_tag}
+                            <StatusMark shape={p.bottleneck_alert === "red" ? "stop" : "warn"} /><span className="truncate">{dayWord(p.bottleneck_tag, true)}</span>
                           </button>
                         )}
                       </div>

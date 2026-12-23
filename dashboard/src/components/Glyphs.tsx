@@ -2,6 +2,7 @@
 // - StatusMark: 상태를 색만이 아니라 모양으로도 구분한다(R6). ● 정상·연결 / ▲ 주의 / ■ 정지·오류 / ○ 대기 / ◆ 실행 중
 // - TrackIcon·RoleIcon: 4.30.0 부터 단추 · 산출물과 같은 AX 아이콘을 쓴다(회로 = 칩, 펌웨어 = 괄호, 기구 = 너트). 짝은 lib/workIcons.ts 한 곳에 있다.
 //   1.6.1 가독성 팩의 옛 그림(assets/brand/icons/)은 16px 에서 선이 붙어 보여 화면에서는 더 쓰지 않는다.
+import { dayWord } from "../lib/dates";
 import { ROLE_ICON, TRACK_ICON } from "../lib/workIcons";
 
 export type MarkShape = "ok" | "warn" | "stop" | "idle" | "run";
@@ -82,5 +83,5 @@ export function ProjectMark({ signal, busy, hollow = false }: { signal?: string;
 /** 병목·지연 표시: 빨강(팀장 개입·예정일 초과)은 ■, 그 외는 ▲ */
 export function BottleneckMark({ red, title }: { red?: boolean; title?: string }) {
   return <StatusMark shape={red ? "stop" : "warn"} className={red ? "text-danger" : "text-warn"}
-    title={title || (red ? "병목 · 팀장 개입 필요" : "병목·지연")} />;
+    title={title ? dayWord(title, true) : (red ? "병목 · 팀장 개입 필요" : "병목·지연")} />;
 }

@@ -2,7 +2,8 @@ import SeoulClock from "../components/SeoulClock";
 // v0.91: 768px 미만이면 MobileAppShell(슬림 상단 헤더 + 하단 4탭 바 + 과제 전환 시트 + 빠른 입력 FAB)로 자동 분기
 // v0.85 좌측 사이드바(16rem) — "이지템 선행연구팀 AX" · 1px 헤어라인 분할 · 현황 홈/내 AI 연결은 전체 폭(bleed)
 // 4.19.0 메뉴 순서: 업무(현황 홈 … 지식·기준 관리) → 참여 과제(정식 과제 · 아이디어방) → 개인 설정(내 AI 연결 · 내 설정)
-// 4.29.0 내 계정과 접속 중인 사람은 로고 바로 아래(AccountCard). 하단: 내 AI 연결 상태 · 글자 크기와 시계 · 버전
+// 4.29.0 내 계정과 접속 중인 사람은 로고 바로 아래(AccountCard). 하단: 글자 크기와 시계 · 버전
+// 4.30.0 과제 목록이 가장 길게 보이게: 명판 한 줄, 과제 이름이 자리를 다 쓰고(코드는 과제 머리와 도움말), 내 AI 상태는 메뉴 줄 하나로
 import { useEffect, useState, type ReactNode } from "react";
 import { IconCalendar, IconConnect, IconHistory, IconHome, IconLock, IconResearch, IconSettings, IconUrgent } from "../components/icons/AxIcons";
 import { BrandNameplate, OpticalDial } from "../components/fx";
@@ -12,6 +13,7 @@ import { useAuth } from "../context/AuthContext";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
 import { AccountCard, AccountNotice } from "../components/AccountCard";
+import { Word, type WordTone } from "../components/ui";
 import { ProjectFace } from "../components/ProjectThumb";
 import MobileAppShell from "./MobileAppShell";
 import { BottleneckMark } from "../components/Glyphs";
@@ -45,11 +47,12 @@ export function useFontSize(): [string, (v: string) => void] {
   return [size, setSize];
 }
 
-/** 내 AI 연결 상태 한 줄. go 가 없으면 단추 안에 들어가는 글 줄이다(더보기) */
-export function WorkerStatus({ go }: { go?: () => void }) {
+/** 내 AI 연결 상태. 왼쪽 메뉴의 「내 AI 연결」 줄과 휴대폰 더보기가 같은 판정을 쓴다 */
+function useMyAi(enabled = true) {
   const [w, setW] = useState<MyWorker | null>(null);
   const [pc, setPc] = useState<ConnectStatus | null>(null);
   useEffect(() => {
+    if (!enabled) return;
     const load = () => {
       api.myWorker().then(setW).catch(() => setW(null));
       api.connectStatus().then(setPc).catch(() => setPc(null));
@@ -57,62 +60,60 @@ export function WorkerStatus({ go }: { go?: () => void }) {
     load();
     const t = window.setInterval(load, 20000);
     return () => window.clearInterval(t);
-  }, []);
+  }, [enabled]);
   if (!w) return null;
   // 1.8.0: 내 PC(Connect)를 쓰면 그 PC 상태와 GPT·Claude 응답 확인 결과를, 아니면 서버 구독 · 레거시 워커 상태를 보여 준다
   const selected = pc?.devices.find((d) => pc.route === "@auto" ? d.online && d.version === pc.version : d.id === pc.route);
   const pcOn = !!selected?.online;
   const hostedLabel = w.hosted?.active_label;
   const expired = (w.hosted?.expired ?? []).length > 0;
-  const on = pcOn || !!hostedLabel || w.online;
-  const text = pcOn ? `내 AI 연결됨 (내 PC)`
-    : selected ? "내 PC 꺼짐 · Connect 확인"
-    : hostedLabel ? `내 AI 연결됨 (${hostedLabel} 구독)`
-    : w.online ? `내 AI 연결됨 (PC 워커 · ${w.active_label || "구독"})`
-      : expired ? "내 AI 로그인 만료 · 재연결" : "내 AI 미연결";
-  const marks = pcOn ? (["codex", "claude", "agy"] as const).filter((k) => pc![`${k}_allowed`])
-    : hostedLabel ? [w.hosted?.active_engine || ""] : [];
-  const checkTitle = (k: string) => {
-    const c = pc?.checks?.[k as "codex" | "claude" | "agy"];
-    const name = k === "agy" ? "Gemini" : k === "claude" ? "Claude" : "GPT";
-    return !c ? `${name} · 응답 확인 전` : c.ok ? `${name} · 답변 확인됨` : `${name} · ${c.detail}`;
-  };
-  const tone = on ? "text-ok" : expired ? "text-warn" : "text-fg-muted";
-  const body = <>
-      <span className={`h-2 w-2 shrink-0 rounded-full ${on ? "bg-ok-led" : expired || selected ? "bg-warn-led" : "border border-line-control"}`} />
-      <span className="truncate">{text}</span>
-      {marks.length > 0 && <span className="ml-auto inline-flex shrink-0 items-center gap-1">
-        {marks.map((k) => <span key={k} className={`relative ${pcOn && !pc?.checks?.[k as "codex" | "claude" | "agy"]?.ok ? "opacity-50" : ""}`}>
-          <ProviderMark provider={k} size={16} title={pcOn ? checkTitle(k) : undefined} /></span>)}
-      </span>}
-  </>;
-  return go
-    ? <button onClick={go} title="내 AI 연결 열기" className={`flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-sm hover:bg-surface ${tone}`}>{body}</button>
-    : <span className={`mt-0.5 flex items-center gap-2 text-sm ${tone}`}>{body}</span>;
+  const [tone, word, text]: [WordTone, string, string] = pcOn ? ["accent", "연결됨", "내 AI 연결됨 (내 PC)"]
+    : selected ? ["warn", "PC 꺼짐", "내 PC 꺼짐 · Connect 확인"]
+    : hostedLabel ? ["accent", "연결됨", `내 AI 연결됨 (${hostedLabel} 구독)`]
+    : w.online ? ["accent", "연결됨", `내 AI 연결됨 (PC 워커 · ${w.active_label || "구독"})`]
+      : expired ? ["warn", "다시 로그인", "내 AI 로그인 만료 · 재연결"] : ["muted", "연결 전", "내 AI 미연결"];
+  const marks = (pcOn ? (["codex", "claude", "agy"] as const).filter((k) => pc![`${k}_allowed`]) : hostedLabel ? [w.hosted?.active_engine || ""] : [])
+    .map((k) => {
+      const c = pcOn ? pc?.checks?.[k as "codex" | "claude" | "agy"] : undefined;
+      const name = k === "agy" ? "Gemini" : k === "claude" ? "Claude" : "GPT";
+      return { k, faint: pcOn && !c?.ok, title: !pcOn ? undefined : !c ? `${name} · 응답 확인 전` : c.ok ? `${name} · 답변 확인됨` : `${name} · ${c.detail}` };
+    });
+  return { tone, word, text, marks };
 }
 
+const SHAPE: Partial<Record<WordTone, "ok" | "warn" | "idle">> = { accent: "ok", warn: "warn", muted: "idle" };
+
+/** 4.30.0: 왼쪽 메뉴에서는 「내 AI 연결」 줄 오른쪽에 붙는다. 이어졌으면 어떤 AI인지(로고), 아니면 무엇이 문제인지(말) 하나만 적는다 */
+export function WorkerStatus({ tail = false }: { tail?: boolean }) {
+  const ai = useMyAi();
+  if (!ai) return null;
+  const marks = ai.marks.length > 0 && <span className="inline-flex shrink-0 items-center gap-1">
+    {ai.marks.map((m) => <span key={m.k} className={m.faint ? "opacity-50" : undefined}><ProviderMark provider={m.k} size={16} title={m.title} /></span>)}</span>;
+  if (tail) return <span className="relative shrink-0" title={ai.text}><span className="sr-only">{ai.text}</span>
+    <span aria-hidden className="flex items-center">{marks || <Word tone={ai.tone} shape={SHAPE[ai.tone]}>{ai.word}</Word>}</span></span>;
+  return <span className="mt-0.5 flex items-center gap-2 text-sm"><Word tone={ai.tone} shape={SHAPE[ai.tone]} className="min-w-0 truncate">{ai.text}</Word>{marks && <span className="ml-auto">{marks}</span>}</span>;
+}
 
 function ProjectRow({ p, active, onClick, hollow = false }: { p: Project; active: boolean; onClick: () => void; hollow?: boolean }) {
   // 1.16.0 L4 하위 목록: 14px Regular · 대메뉴(15.5px SemiBold)보다 작고 옅게, 왼쪽 들여쓰기로 위계를 나눈다
   return (
     <a {...linkTo(routeToHash({ page: "project", id: p.project_id }), onClick)} data-nav-row={p.project_id}
-      title={p.channel_name || p.project_name} aria-current={active ? "page" : undefined}
+      title={[p.project_code, p.channel_name || p.project_name].filter(Boolean).join(" · ")} aria-current={active ? "page" : undefined}
       className={`group relative flex min-h-[2.4rem] w-full items-center gap-2 rounded-lg py-1 pl-2.5 pr-2 text-left text-t4-sub transition-colors duration-hover ${
         active ? "font-semibold text-fg-strong" : "text-fg-secondary hover:bg-overlay/[0.035] hover:text-fg-strong"}`}>
       <ProjectFace p={p} size={26} hollow={hollow} />
       <span className="line-clamp-2 min-w-0 flex-1 break-keep leading-snug">{p.project_name}</span>
       {!!p.bottleneck_count && <BottleneckMark red={p.bottleneck_alert === "red"} title={p.bottleneck_tag} />}
-      {p.project_code && <span className="num code-etch shrink-0 rounded-md px-1.5 font-mono text-meta text-fg-subtle max-lg:hidden">{p.project_code.replace(/^[A-Z]+-\d{2,4}-/, "")}</span>}
     </a>
   );
 }
 
-/** 1.16.0 L5 묶음 이름: 13px SemiBold · 넓은 자간 · 옅은 색 + 위쪽 구분선과 여백 + 둥근 개수 칩 */
+/** 1.16.0 L5 묶음 이름과 개수. 4.30.0: 하나도 없으면 개수 자리에 「없음」 이라고만 적는다(아래에 줄을 더 만들지 않는다) */
 function GroupLabel({ children, count, first = false }: { children: ReactNode; count: number; first?: boolean }) {
   return (
-    <div className={`flex items-center gap-2 px-2.5 pb-1.5 ${first ? "pt-1" : "mt-3 border-t border-line pt-3"}`}>
-      <span className="eyebrow">{children}</span>
-      <span className="num ml-auto rounded-full bg-overlay/[0.05] px-2 text-meta text-fg-muted">{count}</span>
+    <div className={`flex items-center gap-1.5 px-2.5 pb-1.5 text-t5 ${first ? "pt-0.5" : "mt-2.5 border-t border-line pt-3"}`}>
+      <span className="font-semibold text-fg-muted">{children}</span>
+      <span className="num text-fg-subtle">{count || "없음"}</span>
     </div>
   );
 }
@@ -165,14 +166,14 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
     const b = badge(r.page);
     return (
       <a key={label} {...linkTo(routeToHash(r), () => go(r))} data-nav-row={r.page} aria-current={on ? "page" : undefined}
-        className={`group relative flex min-h-[2.5rem] w-full items-center gap-3 rounded-lg px-3 text-t3 transition-colors duration-hover ${
+        className={`group relative flex min-h-[2.4rem] w-full items-center gap-3 rounded-lg px-3 text-t3 transition-colors duration-hover ${
           on ? "font-semibold text-fg-strong" : "font-medium text-fg-secondary hover:bg-overlay/[0.04] hover:text-fg-strong"}`}>
         <Icon className={`relative h-[18px] w-[18px] shrink-0 group-active:opacity-60 ${on ? "text-accent-icon" : "text-fg-muted group-hover:text-fg-secondary"}`} strokeWidth={1.75} aria-hidden />
         <span className="relative flex-1 text-left">{label}</span>
-        {/* 세 자리 폭을 미리 잡아 숫자가 바뀌어도 이름이 밀리지 않는다 */}
-        {b && <span title={b.title} className={`relative num min-w-[2.6rem] shrink-0 rounded-full px-1.5 text-center text-meta font-semibold ${
-          b.red ? "bg-danger-led/15 text-danger" : "bg-warn-led/15 text-warn"}`}>
+        {/* 이름 칸이 남는 폭을 모두 쓰므로 숫자 자릿수가 바뀌어도 이름이 밀리지 않는다 */}
+        {b && <span title={b.title} className={`nav-count num relative ${b.red ? "bg-danger-led/15 text-danger" : "bg-warn-led/15 text-warn"}`}>
           <span className="sr-only">{b.title}</span><span aria-hidden>{b.n > 99 ? "99+" : b.n}</span></span>}
+        {r.page === "models" && <WorkerStatus tail />}
         {lock && <IconLock className="relative h-3.5 w-3.5 shrink-0 text-fg-muted" aria-label="관리자 전용" />}
       </a>
     );
@@ -182,11 +183,10 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
     // 높이를 화면에 묶지 않는다: 묶으면 긴 화면을 내릴 때 메뉴와 내 계정이 함께 밀려 올라간다
     <div className="min-h-app flex bg-canvas text-fg">
       <aside className="app-sidebar h-app sticky top-0 flex w-[16.5rem] max-lg:w-[14rem] shrink-0 flex-col border-r border-line bg-sidebar">
-        {/* 4.26.0: 회사 로고를 맨 위에 크게(이전 14px 높이 · 명판 아래). 4.21.0 브랜드 명판: 브러시드 알루미늄 + 6날 조리개 + 하단 음각 그루브 */}
-        <div className="relative flex flex-col justify-center gap-2 px-3 pb-3 pt-3">
+        {/* 4.26.0: 회사 로고를 맨 위에 크게(이전 14px 높이 · 명판 아래). 4.21.0 브랜드 명판. 4.30.0: 한 줄 · AX 글자 표시 */}
+        <div className="flex flex-col gap-2.5 px-3 pb-2.5 pt-3">
           <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM" className="h-auto w-[200px] max-w-full" draggable={false} />
           <BrandNameplate onClick={() => go({ page: "home" })} />
-          <div className="brand-groove" aria-hidden />
         </div>
         <AccountCard go={go} connected={connected} />
         {/* 4.19.0 5장: 업무 → 참여 과제 → 개인 설정. 과제만 길어지면 가운데만 스크롤하고, 높이가 모자라면(낮은 창 · 확대) 셋이 한 스크롤 영역이 된다 */}
@@ -195,14 +195,12 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
             <NavGroup label="업무" active={rowKey} className="shrink-0 px-2.5 py-2">{work.filter((m) => m.show).map(menuRow)}</NavGroup>
             <div className="side-projects border-t border-line px-2.5 pb-2 pt-2.5">
               <GroupLabel count={active.length} first>정식 과제</GroupLabel>
-              {active.length === 0 && <div className="px-2.5 py-1 text-t4-sub text-fg-subtle">없음</div>}
               <NavGroup label="정식 과제" active={projectId} className="space-y-0.5">
                 {active.map((p) => (
                   <ProjectRow key={p.project_id} p={p} active={projectId === p.project_id} onClick={() => go({ page: "project", id: p.project_id })} />
                 ))}
               </NavGroup>
               <GroupLabel count={incubating.length}>아이디어방</GroupLabel>
-              {incubating.length === 0 && <div className="px-2.5 py-1 text-t4-sub text-fg-subtle">없음</div>}
               <NavGroup label="아이디어방" active={projectId} className="space-y-0.5">
                 {incubating.map((p) => (
                   <ProjectRow key={p.project_id} p={p} hollow active={projectId === p.project_id}
@@ -214,9 +212,8 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
           </div>
         </nav>
         <AiDock open={(id) => go({ page: "project", id })} office={() => go({ page: "office" })} />
-        {/* 하단 상태 독: 내 AI 연결 → 글자 크기 · 시계 → 버전 (4.29.0: 사용자 줄은 위 계정 칸으로) */}
-        <div className="space-y-2 border-t border-line px-3 py-2.5 text-sm">
-          {can("use_personal_llm") && <div className="rounded-xl border border-line bg-overlay/[0.03] px-1.5 py-0.5"><WorkerStatus go={() => go({ page: "models" })} /></div>}
+        {/* 하단: 글자 크기 · 시계 → 버전 (4.29.0: 사용자 줄은 위 계정 칸으로, 4.30.0: 내 AI 상태는 「내 AI 연결」 줄로) */}
+        <div className="space-y-1.5 border-t border-line px-3 py-2.5 text-sm">
           <div className="flex items-center gap-2 px-1">
             <span className="text-fg-muted max-lg:hidden" aria-hidden>글자</span>
             <SegChoice label="글자 크기" size="sm" value={font === "large" ? "large" : "base"} onChange={setFont} items={[{ id: "base", label: "기본" }, { id: "large", label: "크게" }]} />

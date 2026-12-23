@@ -19,10 +19,10 @@ const TOOL: Record<string, [name: string, use: string]> = {
   cadquery: ["CadQuery", "기구 STEP · STL 만들기"],
   skidl: ["SKiDL", "회로 연결표를 KiCad 회로도로 만들기"],
   iar_arm_92: ["IAR for Arm 9.2", "펌웨어를 가장 먼저 빌드하는 상용 도구"],
-  arm_none_eabi_gcc: ["Arm GNU Toolchain", "IAR이 없을 때 쓰는 펌웨어 빌드"],
+  arm_none_eabi_gcc: ["Arm GCC", "IAR이 없을 때 쓰는 펌웨어 빌드"],
   mingw_gcc: ["호스트 GCC", "펌웨어 상태 전이를 PC에서 검증"],
   ngspice: ["ngspice", "회로 시뮬레이션"],
-  py_sci_stack: ["Python 과학 계산", "전달함수 · 필터 · 열해석"],
+  py_sci_stack: ["Python 과학 계산 스택", "전달함수 · 필터 · 열해석"],
   ppt_renderer: ["PPT 렌더러", "슬라이드 그림 만들기 (PowerPoint · LibreOffice)"],
   kicad_cli: ["KiCad", "회로도 · 넷리스트"],
 };

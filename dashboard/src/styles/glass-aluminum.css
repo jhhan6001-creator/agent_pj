@@ -50,9 +50,9 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
-  padding: 12px;
+  padding: 7px 10px 7px 7px;
   border-radius: var(--radius-card);
   border: 1px solid rgb(var(--c-line-strong));
   background-image: var(--metal-plate);
@@ -87,8 +87,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
   border-radius: var(--radius-control);
   border: 1px solid rgb(var(--c-accent-strong) / 0.55);
@@ -103,29 +103,12 @@
 
 .brand-nameplate-title {
   display: block;
-  font-size: 1.3333rem;
+  font-size: 1.1333rem;
   font-weight: 700;
   line-height: 1.25;
   letter-spacing: -0.01em;
   color: rgb(var(--c-fg-strong));
   white-space: nowrap;
-}
-
-.brand-nameplate-sub {
-  display: block;
-  font-size: 0.8667rem;
-  font-weight: 500;
-  line-height: 1.35;
-  color: rgb(var(--c-fg-muted));
-  white-space: nowrap;
-}
-
-.brand-groove {
-  height: 1px;
-  width: 100%;
-  margin-top: 4px;
-  background-color: rgb(var(--c-line-strong));
-  box-shadow: 0 1px 0 0 rgb(var(--c-surface) / 0.85);
 }
 
 .brand-mobile-pill {

@@ -663,6 +663,8 @@ html[data-copilot-live] :is(.ai-dock, .ai-chip) .ai-glyph *, html[data-copilot-l
 .nav-mark::before { content: ""; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px; border-radius: 0 3px 3px 0; background: rgb(var(--c-accent-line)); }
 .nav-mark[data-move="slide"] { transition: transform var(--dur-tab) var(--ease-in-out); }
 .nav-mark[data-move="appear"] { animation: fade-in var(--dur-hover) var(--ease-out); }
+/* 4.30.0 메뉴 줄 끝의 개수: 두 자리까지 동그라미, 넘으면 옆으로만 늘어난다 */
+.nav-count { display: inline-grid; flex-shrink: 0; place-items: center; min-width: 1.4rem; height: 1.4rem; padding-inline: 0.4rem; border-radius: 999px; font-size: 0.8667rem; font-weight: 600; line-height: 1; }
 /* 높이가 모자라면(낮은 창 · 확대 · 큰 글자) 세 묶음을 한 스크롤 영역으로 합친다 */
 .side-groups { flex: 1 1 0%; min-height: 0; container: side / size; border-top: 1px solid rgb(var(--c-line)); }
 .side-groups-in { display: flex; flex-direction: column; height: 100%; }

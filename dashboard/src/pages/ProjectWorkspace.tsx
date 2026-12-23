@@ -9,14 +9,14 @@ import { ArrowLeft, Check, X } from "lucide-react";
 import { IconApprove, IconEdit, IconInfo, IconMore, IconOwner, IconRefresh } from "../components/icons/AxIcons";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileBottomSheet, { MemoSheet } from "../components/MobileBottomSheet";
-import { api, dday, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type MMItem, type PlanResponse, type Project, type ProjectPm, type TrackInfo } from "../api/client";
+import { api, dayWord, dday, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type MMItem, type PlanResponse, type Project, type ProjectPm, type TrackInfo } from "../api/client";
 import { BriefView, EvidenceTable, GradeCounts, TrackStepper } from "../components/Workspace";
 import { SchematicViewer } from "../components/ecad/SchematicViewer";
 import DesignBox from "../components/DesignBox";
 import FwBuildPanel from "../components/FwBuildPanel";
 import PartsAdvisor from "../components/PartsAdvisor";
 import { PageTabs, pageTabPanelProps } from "../components/PageTabs";
-import { Card, Empty } from "../components/ui";
+import { Card, Empty, Word } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import ExternalWorkBar from "../components/ExternalWorkBar";
 import PromoteModal from "../components/PromoteModal";
@@ -279,7 +279,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
                 {nextMs && (
                   <span className="break-keep">다음 일정 · {nextMs.title} <span className="mono text-fg-muted">{dday(nextMs.due_date)?.label ?? nextMs.due_date}</span></span>
                 )}
-                {project?.bottleneck_tag && <span className={`bn-tag ${project.bottleneck_alert === "red" ? "bn-tag-red" : ""}`}>{project.bottleneck_tag}</span>}
+                {project?.bottleneck_tag && <Word tone={project.bottleneck_alert === "red" ? "danger" : "warn"} shape={project.bottleneck_alert === "red" ? "stop" : "warn"} className="min-w-0 !shrink !whitespace-normal break-keep">{dayWord(project.bottleneck_tag, true)}</Word>}
               </div>
             )}
 
@@ -311,7 +311,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             )}
             {project?.channel_name && <span className="text-sm text-fg-muted">{project.channel_name}</span>}
             {info?.project_code && <span className="tag mono">{info.project_code}</span>}
-            {project?.bottleneck_tag && <span className="chip max-w-full truncate" data-tone={project.bottleneck_alert === "red" ? "danger" : "warn"}>{project.bottleneck_tag}</span>}
+            {project?.bottleneck_tag && <Word tone={project.bottleneck_alert === "red" ? "danger" : "warn"} shape={project.bottleneck_alert === "red" ? "stop" : "warn"} className="self-center">{dayWord(project.bottleneck_tag, true)}</Word>}
           </div>
           {incubating && <p className="page-d">의견과 자료를 모아 제안서로 키우는 아이디어방</p>}
           {/* 머리 3줄: 라벨 t5 fg-muted · 값 t4-sub fg */}
@@ -330,7 +330,12 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
                 <span className="font-medium text-fg">{pmName || "미지정"}</span>
               )}
             </span>
-            <span className="inline-flex items-center gap-1.5"><span className="text-t5 text-fg-muted">트랙</span>{incubating ? <span className="text-fg">미확정 (아이디어방)</span> : <TrackLabel className="text-fg" type={project?.track_type} name={flow?.track_name ?? project?.track_name} />}</span>
+            <span className="inline-flex items-center gap-1.5"><span className="text-t5 text-fg-muted">트랙</span>{incubating ? <span className="text-fg">미확정 (아이디어방)</span>
+              // 4.30.0: 팀장은 이 자리에서 바로 바꾼다. 탭 줄 오른쪽에 같은 이름을 한 번 더 적던 고르기 칸을 없앴다
+              : can("approve_gates") ? <span className="inline-block w-44"><select className="input" value={info?.track_type ?? ""} title="트랙 변경 (이후 실행부터 적용)" aria-label="트랙 변경"
+                  onChange={(e) => act(() => api.setTrack(projectId, e.target.value), "트랙을 바꿨습니다. 다음 실행부터 적용됩니다.")}>
+                  {tracks.map((t) => <option key={t.track_type} value={t.track_type}>{t.name}</option>)}</select></span>
+              : <TrackLabel className="text-fg" type={project?.track_type} name={flow?.track_name ?? project?.track_name} />}</span>
             {incubating && <span className="text-fg-muted">아이디어방 단계</span>}
             {project && <LastEdited project={project} onOpen={() => setSub("history")} />}
             {project?.release && <span className="inline-flex h-6 w-6 items-center justify-center rounded text-fg-subtle hover:text-fg" tabIndex={0} role="img"
@@ -409,12 +414,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       {/* 4.19.0: 휴대폰도 같은 탭(44px 이상, 방향키 · 낭독기 규칙 동일). 결과를 어디서 여는지 헷갈리는 두 탭은 한 줄로 알려 준다 */}
       <div className="space-y-2">
         <PageTabs label="과제 화면" idBase="ws" value={curSub} onChange={setSub} className={mobile ? "-mx-4 px-4" : "w-full"}
-          items={subs.filter((s) => s.show).map((s) => ({ id: s.id, label: s.label, title: s.hint, count: s.id === "plan" ? planUnread : 0 }))}
-          right={!mobile && !incubating && can("approve_gates") ? (
-            <select className="input w-48 py-1 text-xs" value={info?.track_type ?? ""} title="트랙 변경 (이후 실행부터 적용)" aria-label="트랙 변경"
-              onChange={(e) => act(() => api.setTrack(projectId, e.target.value), "트랙을 바꿨습니다. 다음 실행부터 적용됩니다.")}>
-              {tracks.map((t) => <option key={t.track_type} value={t.track_type}>{t.name}</option>)}
-            </select>) : undefined} />
+          items={subs.filter((s) => s.show).map((s) => ({ id: s.id, label: s.label, title: s.hint, count: s.id === "plan" ? planUnread : 0 }))} />
         {curHint && <p className="text-t5 text-fg-muted">{curHint}</p>}
       </div>
 

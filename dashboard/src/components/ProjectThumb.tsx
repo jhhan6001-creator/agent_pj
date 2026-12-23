@@ -2,7 +2,6 @@
 //  · 과제를 그리는 화면은 모두 이 조각만 쓴다 → 한 번 올리면 누구에게나, 어느 화면에서나 같은 그림이다.
 //  · 옆에 늘 과제 이름이 있으므로 그림은 장식이다(alt="" · aria-hidden).
 import { lazy, Suspense, useState, type ReactNode } from "react";
-import { FolderKanban, ImagePlus, Lightbulb } from "lucide-react";
 import { projectLabel, thumbUrl, type Project } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useProject } from "../context/ProjectsContext";
@@ -10,6 +9,7 @@ import { TACTILE_ICON_MIN, trackAssetKey } from "../lib/tactileAssets";
 import { ProjectAiMark } from "./AiSignals";
 import { TactileIcon } from "./fx/TactileIcon";
 import { TrackIcon } from "./Glyphs";
+import { IconIdea, IconImage, IconProjects } from "./icons/AxIcons";
 
 const ThumbDialog = lazy(() => import("./ThumbDialog"));
 
@@ -18,9 +18,9 @@ type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 /** 그림을 올리지 않은 과제의 기본 그림. 3D 트랙 아이콘은 40px 부터만 쓴다(그보다 작은 칸은 선 아이콘) */
 function DefaultArt({ project, size }: { project?: Project; size: number }) {
   const icon = Math.round(size * 0.55);
-  if (project?.lifecycle_stage === "IDEA") return <Lightbulb size={icon} strokeWidth={1.5} />;
+  if (project?.lifecycle_stage === "IDEA") return <IconIdea size={icon} strokeWidth={1.5} />;
   const track = trackAssetKey(project?.track_type, project?.track_name);
-  if (!track) return <FolderKanban size={icon} strokeWidth={1.5} />;
+  if (!track) return <IconProjects size={icon} strokeWidth={1.5} />;
   const art = Math.round(size * 0.84);
   return art >= TACTILE_ICON_MIN ? <TactileIcon track={track} size={art} /> : <TrackIcon type={track} size={icon} className="" />;
 }
@@ -83,7 +83,7 @@ export function ThumbButton({ id, size = 40, toast, className = "", children }: 
           <ProjectThumb id={id} size={size} />
           {canEdit && (
             <span aria-hidden="true" className="absolute -bottom-1.5 -right-1.5 grid h-6 w-6 place-items-center rounded-full border border-line-strong bg-surface text-fg-secondary shadow-e1">
-              <ImagePlus className="h-3.5 w-3.5" />
+              <IconImage className="h-3.5 w-3.5" />
             </span>
           )}
         </>}

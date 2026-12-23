@@ -5,6 +5,7 @@ import { api, type MadeBy, type Person } from "../api/client";
 import { useAccount } from "../hooks/useAccount";
 import { initials, roleName } from "../lib/people";
 import { useTeamNow } from "../lib/teamNow";
+import { AxMark } from "./fx/AxMark";
 
 const rem = (px: number) => `${px / 15}rem`; // 글자 크기 「크게」 에서 함께 커진다
 
@@ -39,11 +40,12 @@ export function AvatarStack({ people, size = 24, max = 4 }: { people: { email: s
   );
 }
 
-/** AI 가 한 일의 표시: 사람과 헷갈리지 않게 둥근 네모 */
+/** AI 가 한 일의 표시: 사람과 헷갈리지 않게 둥근 네모 + AX 표시. 옆에 적는 이름도 「AX」 다 */
 export function AiAvatar({ size = 32, className = "" }: { size?: number; className?: string }) {
   return (
     <span aria-hidden="true" style={{ width: rem(size), height: rem(size) }}
-      className={`inline-grid shrink-0 select-none place-items-center rounded-md border border-line-strong bg-surface text-aux font-semibold leading-none text-accent-strong before:content-['AI'] ${className}`} />
+      className={`inline-grid shrink-0 select-none place-items-center rounded-md border border-line-strong bg-surface text-fg-strong ${className}`}>
+      <AxMark size={Math.round(size * 0.62)} /></span>
   );
 }
 

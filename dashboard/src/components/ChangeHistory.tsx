@@ -2,13 +2,14 @@
 //  · 과제 하나(과제 화면의 「변경 이력」) · 팀 전체(HistoryPage) · 항목 하나(HistoryButton) 가 같은 목록을 쓴다
 //  · 이력은 고치거나 지울 수 없다. 기록이 없던 때의 일은 짐작해 채우지 않고 「기록 없음」 으로 둔다
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowRight, ChevronDown, History } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { api, projectLabel, thumbUrl, type ChangePage, type ChangeQuery, type ChangeRow, type EarlierRow, type FieldChange, type TeamPerson } from "../api/client";
 import { useProject, useProjects } from "../context/ProjectsContext";
 import { useAccount } from "../hooks/useAccount";
 import { whatText } from "../lib/changes";
 import { clockOf, dateText, dayOf, dayText, whenText } from "../lib/when";
 import { Disclosure, SkeletonRows } from "./motion";
+import { IconHistory, IconNext } from "./icons/AxIcons";
 import { AiAvatar, PersonAvatar } from "./People";
 import { ProjectThumb } from "./ProjectThumb";
 import { SheetDialog, useSheet } from "./SheetDialog";
@@ -71,7 +72,7 @@ function Picture({ id, sha }: { id: string; sha: string }) {
 
 function Change({ c, row, full }: { c: FieldChange; row: ChangeRow; full: boolean }) {
   const before = shown(c.kind, c.before), after = shown(c.kind, c.after);
-  const arrow = <ArrowRight className="mx-1.5 inline h-3.5 w-3.5 shrink-0 align-[-0.15em] text-fg-subtle" aria-label="에서" />;
+  const arrow = <IconNext className="mx-1.5 inline h-3.5 w-3.5 shrink-0 align-[-0.15em] text-fg-subtle" aria-label="에서" />;
   return (
     <div className="flex gap-2.5">
       <dt className="w-[5.2rem] shrink-0 break-keep text-fg-muted">{c.label}</dt>
@@ -106,7 +107,7 @@ function Row({ row: listed, withProject, onOpen }: { row: ChangeRow; withProject
       <span className="absolute left-0 top-0 bg-surface">{row.by_ai || !actor.name ? <AiAvatar size={32} /> : <PersonAvatar name={actor.name} size={32} me={!!me?.email && actor.email === me.email} />}</span>
       <div className="flex items-baseline gap-3">
         <p className="min-w-0 flex-1 break-keep text-t4 text-fg">
-          <b className="font-semibold text-fg-strong" title={actor.email || undefined}>{row.by_ai ? "AI" : actor.name || "시스템"}</b>
+          <b className="font-semibold text-fg-strong" title={actor.email || undefined}>{row.by_ai ? "AX" : actor.name || "시스템"}</b>
           {row.by_ai && actor.name && <span className="text-fg-muted"> 요청 {actor.name}</span>}
           <span className="mx-1.5 text-fg-disabled" aria-hidden="true">·</span>{whatText(row)}
         </p>
@@ -181,7 +182,7 @@ export function ChangeFilters({ page, actor, area, onActor, onArea, children }: 
             </button>
           );
         })}
-        <button type="button" aria-pressed={actor === "ai"} className={chip(actor === "ai")} onClick={() => onActor("ai")}><AiAvatar size={24} />AI가 바꾼 것</button>
+        <button type="button" aria-pressed={actor === "ai"} className={chip(actor === "ai")} onClick={() => onActor("ai")}><AiAvatar size={24} />AX가 바꾼 것</button>
       </div>
       <div className="flex gap-2 max-md:w-full">
         <select className="input h-9 w-44 min-w-0 py-0 text-sm max-md:h-11 max-md:flex-1" aria-label="종류로 거르기" value={area} onChange={(e) => onArea(e.target.value)}>
@@ -244,7 +245,7 @@ export function ProjectHistory({ projectId, tick }: { projectId: string; tick: n
       <dl className="grid gap-px overflow-hidden rounded-xl border border-line bg-line md:grid-cols-3">
         <Who label="만든 사람" person={project?.created_by} at={project?.created_at} />
         <Who label="담당" person={project?.owner} note={project?.owner ? "" : "아직 정하지 않음"} />
-        <Who label="마지막 수정" person={last?.actor && { ...last.actor, discipline: "" }} at={last?.at} note={last ? `${last.by_ai ? "AI · " : ""}${whatText(last)}` : ""} />
+        <Who label="마지막 수정" person={last?.actor && { ...last.actor, discipline: "" }} at={last?.at} note={last ? `${last.by_ai ? "AX · " : ""}${whatText(last)}` : ""} />
       </dl>
       <section className="card p-5 max-md:p-4" aria-label="변경 이력">
         <ChangeFilters page={page} actor={actor} area={area} onActor={setActor} onArea={setArea} />
@@ -274,7 +275,7 @@ export function HistoryButton({ entity, id, title, className = "btn-ghost", icon
     <>
       <button type="button" className={className} aria-haspopup="dialog" title={icon ? "변경 이력" : undefined}
         aria-label={icon ? `${title} 변경 이력` : undefined} onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
-        <History className="h-4 w-4" aria-hidden="true" />{!icon && "변경 이력"}
+        <IconHistory className="h-4 w-4" aria-hidden="true" />{!icon && "변경 이력"}
       </button>
       {open && <span className="contents" onClick={(e) => e.stopPropagation()}><HistoryDialog query={{ entity, entity_id: String(id) }} title={title} onClose={() => setOpen(false)} /></span>}
     </>

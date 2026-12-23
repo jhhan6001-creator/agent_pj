@@ -2,7 +2,7 @@
 //  · PC 는 사이드바 로고 바로 아래, 휴대폰은 머리줄 오른쪽 동그라미. 같은 내용을 창 · 시트로 나눠 보여 준다
 //  · 여기 보이는 이름이 변경 이력에 남는 이름이다. 팀원 목록에 없는 계정으로 들어왔으면 바로 알린다
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, ChevronsUpDown, Eye, History, LogOut, Settings, X } from "lucide-react";
+import { ChevronRight, ChevronsUpDown, Eye, LogOut, X } from "lucide-react";
 import type { TeamNowPerson } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useAccount, type Account } from "../hooks/useAccount";
@@ -13,6 +13,7 @@ import { useTeamNow } from "../lib/teamNow";
 import { useSessionState } from "../lib/viewState";
 import { clockOf, whenText } from "../lib/when";
 import { AnchoredPopover } from "./AnchoredPopover";
+import { IconHistory, IconSettings } from "./icons/AxIcons";
 import MobileBottomSheet from "./MobileBottomSheet";
 import { AvatarStack, PersonAvatar, RoleBadge } from "./People";
 
@@ -69,8 +70,8 @@ function AccountMenu({ go }: { go: Go }) {
   const icon = "h-[18px] w-[18px]";
   return (
     <div className="py-1.5">
-      {can("view_team_pulse") && <MenuRow icon={<History className={icon} />} onClick={() => go({ page: "history", by: "me" })}>내 작업 이력</MenuRow>}
-      <MenuRow icon={<Settings className={icon} />} onClick={() => go({ page: "settings" })}>내 설정</MenuRow>
+      {can("view_team_pulse") && <MenuRow icon={<IconHistory className={icon} />} onClick={() => go({ page: "history", by: "me" })}>내 작업 이력</MenuRow>}
+      <MenuRow icon={<IconSettings className={icon} />} onClick={() => go({ page: "settings" })}>내 설정</MenuRow>
       {me?.local && <MenuRow icon={<Eye className={icon} />} onClick={() => setPreview(me.preview ? null : "member")}>
         {me.preview ? "팀원 화면 미리보기 끝내기" : "팀원 화면 미리보기"}</MenuRow>}
       {account?.canLogout && <MenuRow icon={<LogOut className={icon} />} href={LOGOUT}>다른 계정으로 로그인</MenuRow>}
@@ -210,7 +211,7 @@ export function AccountPanel({ go }: { go: Go }) {
       </dl>
       <div className="flex w-full flex-wrap items-center gap-2 border-t border-line pt-4">
         <p className="min-w-0 flex-1 basis-64 break-keep text-t5 text-fg-muted">여기서 한 일은 이 이름으로 변경 이력에 남습니다. 이름과 역할은 팀장이 지식·기준 관리에서 바꿉니다.</p>
-        {can("view_team_pulse") && <button type="button" className="btn-ghost" onClick={() => go({ page: "history", by: "me" })}><History className="h-4 w-4" aria-hidden />내 작업 이력</button>}
+        {can("view_team_pulse") && <button type="button" className="btn-ghost" onClick={() => go({ page: "history", by: "me" })}><IconHistory className="h-4 w-4" aria-hidden />내 작업 이력</button>}
         {account.canLogout && <a className="btn-ghost" href={LOGOUT}><LogOut className="h-4 w-4" aria-hidden />다른 계정으로 로그인</a>}
       </div>
     </div>

@@ -1,8 +1,8 @@
 // 4.29.0 과제를 그림으로 보기 (ADR 049): 모든 과제를 같은 크기의 정사각형 그림으로 나란히 놓는다. 그림은 과제 썸네일이고 어느 화면에서나 같다
-import { ImagePlus } from "lucide-react";
 import { fmtAgo, type Project } from "../api/client";
 import { projectStatus, statusMeta } from "../lib/homeSignals";
 import { EngineGlyph } from "./AiSignals";
+import { IconImage } from "./icons/AxIcons";
 import { LastEditor } from "./ProjectPeople";
 import { ProjectThumb, ThumbButton } from "./ProjectThumb";
 import { Word } from "./ui";
@@ -31,7 +31,7 @@ export default function ProjectGallery({ projects, onOpen, toast }: {
             <ThumbButton id={p.project_id} toast={toast}
               className={`absolute right-2.5 top-2.5 grid h-9 w-9 place-items-center rounded-full border border-line-strong bg-surface text-fg-secondary shadow-e1 transition-opacity duration-hover hover:text-fg-strong focus-visible:opacity-100 ${
                 p.thumb ? "opacity-0 group-hover:opacity-100" : ""}`}>
-              <ImagePlus className="h-4 w-4" aria-hidden />
+              <IconImage className="h-4 w-4" aria-hidden />
             </ThumbButton>
           </li>
         );
