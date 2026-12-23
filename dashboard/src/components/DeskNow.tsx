@@ -17,6 +17,7 @@ import { useFlip } from "../lib/flip";
 import { Fold } from "./motion";
 import { revealElement } from "../lib/motion";
 import CollabCard from "./CollabCard";
+import { ProjectThumb, ProjectTag } from "./ProjectThumb";
 import { Word } from "./ui";
 import { taskIcon } from "../lib/workIcons";
 
@@ -158,12 +159,12 @@ function Row({ r, lead, mobile, armed, busy, onRun, onBrief, onPlan, onDisarm }:
   };
   const extra = rest.length > 0 || !!handoff || !!b;
   const title = f?.title ?? b?.title ?? "";
-  const home = f?.project_name || b?.project_name || "공통"; // 제목이 과제명으로 시작하면 위 줄에 또 적지 않는다
+  const home = f?.project_name || b?.project_name || "공통"; // 제목이 과제명으로 시작하면 위 줄에는 그림만 둔다(이름을 두 번 적지 않는다)
   const text = (
     <>
       <span className="flex min-w-0 items-center gap-2 text-t5 text-fg-muted">
         <Word tone={k.tone}>{k.label}</Word>
-        {!title.startsWith(home) && <span className="min-w-0 truncate">{home}</span>}
+        {!title.startsWith(home) ? <ProjectTag id={pid} name={home} /> : pid && <ProjectThumb id={pid} size={20} />}
         {due && due !== k.label && <span className={`num shrink-0 ${late ? "font-semibold text-danger" : ""}`}>{due}</span>}
       </span>
       <span className="trail-title mt-0.5 line-clamp-2 break-keep">{title}</span>

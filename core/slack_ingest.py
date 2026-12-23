@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlparse
 
+from .change_log import INDEXED, derived
+
 log = logging.getLogger("rdax.slack_ingest")
 
 _URL_RE = re.compile(r"https?://[^\s<>\"'|]+", re.I)
@@ -250,7 +252,8 @@ class SlackIngestService:
                         body = excerpt or cleaned_msg or "Slack 공유 엔지니어링 자료"
                         md_mirror.write_text(f"# {orig_name}\n\n- 공유자: {speaker or '팀원'}\n\n{body}\n", encoding="utf-8")
                         target_for_rag = md_mirror
-                    await self.engine.mcp.ingest_document(str(target_for_rag), "project", project_id)
+                    with derived(INDEXED):
+                        await self.engine.mcp.ingest_document(str(target_for_rag), "project", project_id)
                     rag_count += 1
                 except Exception:  # noqa: BLE001
                     log.debug("Slack 자료 RAG 색인 실패 (%s)", orig_name, exc_info=True)

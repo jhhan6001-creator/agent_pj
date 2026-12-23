@@ -23,6 +23,9 @@ import { useFlip } from "../lib/flip";
 import { authorName, bodyWithoutTitle, figures, groupCounts, groupName, shelves, subName, type Shelf } from "../lib/library";
 import { usePresence } from "../lib/motion";
 import { libraryIcon } from "../lib/workIcons";
+import { PersonTag, MadeByTag } from "../components/People";
+import { ProjectThumb } from "../components/ProjectThumb";
+import { HistoryButton } from "../components/ChangeHistory";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 type Doc = { id: string; text?: string; error?: string };
@@ -128,7 +131,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
               <div ref={flip.ref} className="shelf-wrap">
                 {byProject.map(([name, list]) => (
                   <section key={name}>
-                    {lockProject === undefined && <h3 className="px-5 pt-4 text-t5 font-semibold text-fg-muted">{name}</h3>}
+                    {lockProject === undefined && <h3 className="flex items-center gap-2 px-5 pb-1 pt-4 text-t5 font-semibold text-fg-secondary"><ProjectThumb id={list[0].item.project_id} size={24} /><span className="min-w-0 break-keep">{name}</span></h3>}
                     <ul className="shelf">
                       {list.map((r) => <Row key={r.item.artifact_id} row={r} openId={open?.artifact_id ?? ""} onOpen={(i) => setOpenId(i.artifact_id)} pick={picking ? pickOf(r.item.artifact_id) : null} />)}
                     </ul>
@@ -164,7 +167,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
   );
 }
 
-/** 종류 · 누가 · 언제 · 상태. 정상이면 색을 쓰지 않고, 보완이 필요하거나 팀장만 보는 것만 표시한다 */
+/** 종류 · 누가 · 언제 · 상태 · 시킨 사람. 정상이면 색을 쓰지 않고, 보완이 필요하거나 팀장만 보는 것만 표시한다 */
 function Meta({ item: i, full = false }: { item: LibraryItem; full?: boolean }) {
   return (
     <span className="shelf-meta">
@@ -173,6 +176,7 @@ function Meta({ item: i, full = false }: { item: LibraryItem; full?: boolean }) 
       <span className="num">{full ? fmtTime(i.created_at) : fmtDay(i.created_at)}</span>
       {full && i.artifact_type !== "detail" && <span className="num">v{i.version}</span>}
       {i.status === "rejected" ? <Word tone="warn" shape="warn">보완 필요</Word> : full && i.status === "approved" ? <span>승인됨</span> : full && i.status === "draft" ? <span>초안</span> : null}
+      {full ? (i.made_by ? <MadeByTag by={i.made_by} className="text-fg-secondary" /> : <span>만든 사람 기록 없음</span>) : <MadeByTag by={i.made_by} />}
       {i.visibility === "lead_only" && <Word tone="lead"><IconLock className="h-3.5 w-3.5" />팀장 전용</Word>}
     </span>
   );
@@ -244,13 +248,14 @@ function ReaderTools({ item, canManage, onVis, pick }: { item: LibraryItem; canM
         <button type="button" className={`btn-quiet ${item.file_url ? "" : "-ml-2"}`} disabled={pick.full && !pick.on} onClick={pick.toggle}
           title={pick.full && !pick.on ? `한 번에 ${MAX_SHARE}건까지 공유할 수 있습니다` : undefined}><IconShare className="h-4 w-4" />{pick.on ? "공유에서 빼기" : "공유에 담기"}</button>
       )}
+      <span className="ml-auto"><HistoryButton entity="artifact" id={item.artifact_id} title={item.title} className="btn-quiet" icon /></span>
       {canManage ? (
-        <label className="ml-auto flex items-center gap-2 text-sm text-fg-muted"><span className="max-md:sr-only">공개 범위</span>
+        <label className="flex items-center gap-2 text-sm text-fg-muted"><span className="max-md:sr-only">공개 범위</span>
           <select className="input w-auto" value={item.visibility} onChange={(e) => onVis(e.target.value)}>
             {Object.entries(VIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </label>
-      ) : <span className="ml-auto text-sm text-fg-muted">{VIS[item.visibility]}</span>}
+      ) : <span className="text-sm text-fg-muted">{VIS[item.visibility]}</span>}
     </div>
   );
 }
@@ -315,6 +320,7 @@ function Shares({ rows, fresh, toast, reload, mobile }: { rows: ShareRow[]; fres
             <div className="min-w-0 flex-1 py-1">
               <div className={`break-keep ${over(s) ? "text-fg-muted" : "font-medium text-fg-strong"}`}>{s.title}</div>
               <div className="shelf-meta">
+                {s.created_by && <span className="inline-flex items-center gap-1.5"><PersonTag email={s.created_by} className="text-fg-secondary" /><span className="num">{fmtDay(s.created_at)}</span></span>}
                 <span>산출물 {s.artifact_ids.length}건</span>
                 {s.removed_lines > 0 && <span>민감 {s.removed_lines}줄 제외</span>}
                 <span>{s.revoked ? "회수함" : s.expired ? "기간 끝남" : `${fmtDay(s.expires_at)}까지`}</span>

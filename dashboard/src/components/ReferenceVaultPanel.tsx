@@ -9,6 +9,7 @@ import ActionButton from "./ActionButton";
 import { Fold } from "./motion";
 import { Card, Dots, Empty, Word } from "./ui";
 import { useArmed } from "../hooks/useArmed";
+import { PersonTag } from "./People";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 /** 추출 결과. 다 읽었으면 아무 말도 하지 않는다 */
@@ -113,8 +114,8 @@ function Detail({ it, busy, toast, reload, onRevise }: { it: VaultItem; busy: bo
   };
   const notes = (item?.manifest?.notes ?? []) as string[];
   // 올린 일 · 공개 범위 · 철회가 모두 기록에 있다. 기록을 남기기 전 자료만 개정 목록으로 대신한다
-  const log: [string, string, string][] = item?.audit?.length ? item.audit.map((a) => [a.created_at, ACTION[a.action] ?? a.action, [a.actor, a.detail].filter(Boolean).join(" · ")])
-    : (item?.revisions ?? []).map((r) => [r.created_at, `개정 ${r.rev}`, r.uploaded_by]);
+  const log: { at: string; what: string; who: string; detail?: string }[] = item?.audit?.length ? item.audit.map((a) => ({ at: a.created_at, what: ACTION[a.action] ?? a.action, who: a.actor, detail: a.detail }))
+    : (item?.revisions ?? []).map((r) => ({ at: r.created_at, what: `개정 ${r.rev}`, who: r.uploaded_by }));
   return (
     <div className="roster-more">
       <dl className="facts">{facts(item ?? it).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
@@ -129,7 +130,7 @@ function Detail({ it, busy, toast, reload, onRevise }: { it: VaultItem; busy: bo
           <button className="btn-ghost" disabled={busy} onClick={onRevise}><IconUpload className="h-4 w-4" />새 개정 올리기</button>
         </span>
       </div>
-      {log.length > 0 && <div><h4 className="part-h">기록</h4><ul className="log">{log.map(([at, what, who], i) => <li key={i}><span className="num">{fmtTime(at)}</span><span>{what}</span><span>{who}</span></li>)}</ul></div>}
+      {log.length > 0 && <div><h4 className="part-h">기록</h4><ul className="log">{log.map((l, i) => <li key={i}><span className="num">{fmtTime(l.at)}</span><span>{l.what}</span><span className="flex min-w-0 flex-wrap items-center gap-x-2"><PersonTag email={l.who} className="text-fg-secondary" />{l.detail}</span></li>)}</ul></div>}
     </div>
   );
 }

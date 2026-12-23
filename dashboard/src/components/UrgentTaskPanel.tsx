@@ -21,7 +21,8 @@ import AdaptiveInspector from "./AdaptiveInspector";
 import { IconCopy, IconDigest, IconMail, IconOpen } from "./icons/AxIcons";
 import MailDraftModal, { type MailDraftInit } from "./MailDraftModal";
 import { SkeletonRows } from "./motion";
-import { useTeamPeople } from "./People";
+import { HistoryButton } from "./ChangeHistory";
+import { PersonTag, useTeamPeople } from "./People";
 import TaskRow, { TaskList } from "./TaskRow";
 import { Empty, Meter, PageHeader, Word } from "./ui";
 
@@ -188,7 +189,7 @@ function Meta({ task: t }: { task: UrgentTask }) {
   const slack = t.source === "slack" || !!t.slack_url;
   return (
     <span className="shelf-meta">
-      {t.requester_name && <span>{t.requester_name} 요청</span>}
+      {t.requester_name && <span className="inline-flex items-center gap-1.5"><PersonTag email={t.requester_email} name={t.requester_name} className="text-fg-secondary" />요청</span>}
       <span className="num">{fmtTime(t.created_at)}</span>
       {t.slack_url ? <a className="ev-link" href={t.slack_url} target="_blank" rel="noreferrer">Slack에서 보기<IconOpen className="h-3.5 w-3.5" /></a>
         : <span>{slack ? "Slack에서 등록" : t.source === "mobile" ? "휴대폰에서 등록" : "웹에서 등록"}</span>}
@@ -223,7 +224,7 @@ function TaskBody({ task: t, act, toast }: { task: UrgentTask; act: Actions; toa
                 <label className="todo-row">
                   <input type="checkbox" checked={on} onChange={() => act.toggle(t, i)} />
                   <span className="todo-text" data-done={on || undefined}>{i.title}</span>
-                  <span className="todo-who">{on ? <>{i.done_by || i.assignee_name}{i.done_at && <span className="num"> {fmtTime(i.done_at)}</span>}</> : i.assignee_name || "담당 없음"}</span>
+                  <span className="todo-who">{on ? <><PersonTag email={i.done_by ? "" : i.assignee_email} name={i.done_by || i.assignee_name} />{i.done_at && <span className="num"> {fmtTime(i.done_at)}</span>}</> : i.assignee_name ? <PersonTag email={i.assignee_email} name={i.assignee_name} /> : "담당 없음"}</span>
                 </label>
               </li>
             );
@@ -323,7 +324,8 @@ function TaskFoot({ task: t, act }: { task: UrgentTask; act: Actions }) {
         <button type="button" className={`btn-quiet ${armed === "finish" ? "is-sure" : ""}`} onClick={left > 0 ? twice("finish", () => act.finish(t)) : () => act.finish(t)}>
           <Check className="h-4 w-4" strokeWidth={1.75} />{armed === "finish" ? <span role="status">한 번 더 누르면 남은 {left}건도 완료</span> : "전체 완료"}</button>
       )}
-      <button type="button" className={`btn-quiet ml-auto ${mobile ? "" : "-mr-2"} ${armed === "remove" ? "is-armed" : ""}`} title="삭제" aria-label={armed === "remove" ? `${t.title} 삭제 확인` : `${t.title} 삭제`} onClick={twice("remove", () => act.remove(t))}>
+      <span className="ml-auto"><HistoryButton entity="urgent" id={t.id} title={t.title} className="btn-quiet" icon /></span>
+      <button type="button" className={`btn-quiet ${mobile ? "" : "-mr-2"} ${armed === "remove" ? "is-armed" : ""}`} title="삭제" aria-label={armed === "remove" ? `${t.title} 삭제 확인` : `${t.title} 삭제`} onClick={twice("remove", () => act.remove(t))}>
         <Trash2 className="h-4 w-4" strokeWidth={1.75} />{armed === "remove" && <span role="status">한 번 더 누르면 삭제</span>}</button>
     </div>
   );

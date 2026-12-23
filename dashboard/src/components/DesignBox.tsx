@@ -11,6 +11,7 @@ import { api, ApiError, fmtAgo, type DesignAlignCandidate, type DesignBoxData, t
 import { useAuth } from "../context/AuthContext";
 import { copyText } from "../lib/clipboard";
 import ActionButton from "./ActionButton";
+import { PersonTag } from "./People";
 import { SegTabs } from "./SegTabs";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
@@ -318,7 +319,7 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
             <form onSubmit={sendNote} className="space-y-2 rounded-xl border border-line p-3" aria-label="의견 남기기">
               <p className="font-semibold text-fg-strong">의견 {detail.comments.length}건</p>
               <ul className="space-y-1">{detail.comments.map((c, n) => <li key={c.id} className="text-fg-secondary">
-                <b className="text-fg-strong">의견 {n + 1} · {c.author_name || c.author}</b> {c.body} <span className="text-fg-muted">{fmtAgo(c.created_at)}</span></li>)}</ul>
+                <PersonTag email={c.author} name={c.author_name} className="font-semibold text-fg-strong" /> <b className="text-fg-strong">의견 {n + 1}</b> {c.body} <span className="text-fg-muted">{fmtAgo(c.created_at)}</span></li>)}</ul>
               <textarea className="input min-h-[4rem] w-full" value={note} onChange={(e) => setNote(e.target.value)}
                 placeholder={pin ? "고른 위치에 남길 의견" : picked ? "선택한 항목에 남길 의견" : "이 조합에 남길 의견"} aria-label="의견" />
               <button type="submit" className="btn-ghost" disabled={!note.trim() || busy}>의견 남기기</button>
@@ -327,8 +328,10 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
               <button type="button" className="btn-ghost" onClick={() => review("checked")}>검토 확인</button>
               <button type="button" className="btn-ghost" onClick={() => review("needs_change")}>수정 필요</button>
             </div>
-            {detail.reviews.length > 0 && <p className="text-fg-muted">
-              {detail.reviews.map((r) => `${r.reviewer} ${r.verdict === "checked" ? "확인" : "수정 필요"}`).join(" · ")}. 확인은 이 두 판본에만 해당합니다.</p>}
+            {detail.reviews.length > 0 && <div className="space-y-1 text-fg-muted">
+              {detail.reviews.map((r) => <p key={r.reviewer} className="flex items-center gap-1.5"><PersonTag email={r.reviewer} className="text-fg-secondary" />
+                <span className="shrink-0">{r.verdict === "checked" ? "확인" : "수정 필요"} · {fmtAgo(r.reviewed_at)}</span></p>)}
+              <p>확인은 이 두 판본에만 해당합니다.</p></div>}
             <RulesBox board={curBoard} rules={rules?.rules ?? detail.result.rules} setBy={rules?.set_by ?? ""} editable={ruleEditor}
               onSave={async (r) => { try { await api.setDesignRules(projectId, curBoard, r); load(); void openPair(detail.pair.id); toast("검사 기준을 저장했습니다.", "ok"); } catch (e: any) { setErr(e.message); } }} />
           </>}
@@ -344,6 +347,7 @@ function FileRow({ f, projectId, active, onUnits }: { f: DesignFile; projectId: 
     <li className={`rounded-lg border p-2 ${active ? "border-accent-line" : "border-line"}`}>
       <p className="font-semibold text-fg-strong">{f.kind_label} {f.revision}</p>
       <p className="break-all text-fg-secondary">{f.original_name}</p>
+      <p className="flex items-center gap-1.5 text-fg-muted"><PersonTag email={f.uploaded_by} className="text-fg-secondary" /><span className="shrink-0">{fmtAgo(f.uploaded_at)}</span></p>
       <p className="text-fg-muted">{f.format_label}{f.units ? ` · ${f.units}${f.units_source === "person" ? "(사람이 지정)" : ""}` : ""}
         {s.size_mm ? ` · ${s.size_mm[0]} × ${s.size_mm[1]} mm` : ""}{s.open_chains ? ` · 열린 윤곽 ${s.open_chains}` : ""}</p>
       {f.format === "dxf" && !f.units && s.size_if && <div className="mt-1 space-y-1">

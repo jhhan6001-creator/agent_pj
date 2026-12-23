@@ -19,11 +19,13 @@ import { Card, Empty, Word } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useArmed } from "../hooks/useArmed";
 import { DESK_KIND } from "../lib/deskKinds";
+import { roleName } from "../lib/people";
+import { PersonAvatar, PersonTag } from "../components/People";
+import { ProjectThumb } from "../components/ProjectThumb";
+import { useAccount } from "../hooks/useAccount";
 
 type Section = "quality" | "monitor" | "providers" | "rag" | "cost" | "access" | "vault" | "toolchain";
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
-const ROLE_LABEL: Record<string, string> = { lead: "팀장", member: "팀원" };
-const roleName = (r: string) => ROLE_LABEL[r] ?? r;
 /** 코파일럿 제안 종류: core/proactive_engine.py · core/next_actions.py 가 붙이는 type 그대로 */
 const SUGGESTION_LABEL: Record<string, string> = {
   spec_review: "입력물 검토", input_digest: "입력물 요약", brief_refine: "개요서 보완", stage_risk: "막힌 단계", stage_resume: "담당 단계 이어서", stage_prep: "담당 단계 준비",
@@ -156,7 +158,7 @@ function AccessPanel({ projects, toast, reloadProjects, testToggle }: { projects
         </label>)}>
         {pending.map((u, i) => (
           <div key={u.email} className="set-row">
-            <span>{u.display_name || u.email}<small>{u.display_name ? `${u.email} · ` : ""}{fmtTime(u.created_at)} 신청</small></span>
+            <span><PersonTag email={u.email} name={u.display_name || u.email} size={24} /><small>{u.display_name ? `${u.email} · ` : ""}{fmtTime(u.created_at)} 신청</small></span>
             <span className="flex items-center gap-2"><button className={i === 0 ? "btn-primary" : "btn-ghost"} onClick={() => void decide(u.email, true)}>승인</button><button className="btn-quiet" onClick={() => void decide(u.email, false)}>거절</button></span>
           </div>
         ))}
@@ -196,7 +198,7 @@ function AccessPanel({ projects, toast, reloadProjects, testToggle }: { projects
       <Card title="과제 공개 범위" right={testToggle}>
         {projects.length === 0 ? <Empty compact>과제가 없습니다.</Empty> : projects.map((p) => (
           <div key={p.project_id} className="set-row !py-2.5">
-            <span>{p.project_name}{p.channel_name && <small>{p.channel_name}</small>}</span>
+            <span className="flex items-center gap-3"><ProjectThumb id={p.project_id} size={32} /><span className="min-w-0">{p.project_name}{p.channel_name && <small>{p.channel_name}</small>}</span></span>
             <label className="flex cursor-pointer items-center gap-2.5 text-sm text-fg-muted">{p.is_private ? "팀장만 보기" : "팀 모두 보기"}
               <button role="switch" aria-checked={!!p.is_private} aria-label={`${p.project_name} 팀원에게 숨기기`} className="switch" onClick={() => void setPrivate(p, !p.is_private)}><span className="switch-thumb" aria-hidden /></button>
             </label>
@@ -220,6 +222,7 @@ const NEW_USER: UserDraft = { email: "", role: "member", discipline: "planner" }
 /** 팀원 목록: 읽는 줄에서는 글자만 보이고, 「편집」을 누른 줄만 그 자리에서 입력란이 열린다 */
 function TeamCard({ users, toast, reload }: { users: UsersPayload | null; toast: Toast; reload: () => Promise<boolean> }) {
   const [open, setOpen] = useState("");
+  const mine = useAccount()?.email;
   const rows = users?.users.filter((u) => u.account_status !== "pending") ?? [];
   const show = (key: string) => setOpen((v) => (v === key ? "" : key));
   /** 고친 칸만 보낸다: 그 사이 다른 관리자가 바꾼 값을 되돌리지 않는다 */
@@ -252,7 +255,7 @@ function TeamCard({ users, toast, reload }: { users: UsersPayload | null; toast:
           {rows.map((u) => (
             <li key={u.email} data-open={open === u.email || undefined}>
               <div className="roster-row">
-                <div><b>{u.display_name || u.email}</b><small>{u.email}</small></div>
+                <div className="flex items-center gap-3"><PersonAvatar name={u.display_name || u.email} size={32} me={u.email === mine} /><span className="min-w-0"><b>{u.display_name || u.email}</b><small>{u.email}</small></span></div>
                 <div>{(u.role !== "lead" || u.discipline !== "lead") && <span className="mr-2">{DISCIPLINE_LABEL[u.discipline] ?? u.discipline}</span>}{u.role === "lead" && <Word tone="lead" className="font-semibold">팀장</Word>}</div>
                 <div className="text-fg-muted">{u.slack_user_id ? <span className="num">Slack {u.slack_user_id}</span> : "Slack 연결 전"}{u.auth_origin === "slack_synced" && <small>Slack에서 가져옴</small>}</div>
                 <div>{!u.is_active && <Word shape="idle">{u.account_status === "rejected" ? "거절" : "정지"}</Word>}</div>
@@ -307,7 +310,7 @@ function ProfileRow({ p, onSave }: { p: WorkProfile; onSave: (note: string) => P
     ["제안 반응", weights.map(([k, v]) => `${suggestionName(k)} ${Number(v).toFixed(2)}`).join(" · ")]] as [string, string | undefined][]).filter(([, v]) => v);
   return (
     <li className="profile">
-      <p><b>{p.display_name || p.email}</b> <span>{DISCIPLINE_LABEL[p.discipline] ?? p.discipline} · {roleName(p.role)}</span></p>
+      <p className="flex items-center gap-2"><PersonTag email={p.email} name={p.display_name || p.email} size={24} className="text-base font-semibold text-fg-strong" /><span className="shrink-0">{DISCIPLINE_LABEL[p.discipline] ?? p.discipline} · {roleName(p.role)}</span></p>
       <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className={k === "제안 반응" ? "num" : undefined} title={k === "제안 반응" ? "1보다 크면 자주 실행하고 작으면 자주 넘긴 제안입니다" : undefined}>{v}</dd></div>)}</dl>
       <label className="block"><span className="label">코칭 메모 (AI의 다음 작업 제안과 브리핑에 반영)</span>
         <span className="flex items-end gap-2">

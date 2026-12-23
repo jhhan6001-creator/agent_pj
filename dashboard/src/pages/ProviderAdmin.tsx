@@ -9,6 +9,8 @@ import { Fold } from "../components/motion";
 import StatStrip from "../components/StatStrip";
 import { Card, Dots, Empty, Word } from "../components/ui";
 import { api, fmtNear, type HostedEngine, type LocalProvider, type ProviderOverview } from "../api/client";
+import { PersonAvatar } from "../components/People";
+import { useAccount } from "../hooks/useAccount";
 
 type Tool = HostedEngine | LocalProvider;
 type Member = ProviderOverview["members"][number];
@@ -55,6 +57,7 @@ export default function ProviderAdmin() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState("");
+  const mine = useAccount()?.email;
   const seq = useRef(0);
   const load = useCallback(async (): Promise<boolean> => {
     const current = ++seq.current;
@@ -105,7 +108,7 @@ export default function ProviderAdmin() {
               {filtered.map((m) => (
                 <tbody key={m.email} data-open={open === m.email || undefined}>
                   <tr>
-                    <th scope="row">{m.name}<small>{m.email}</small>{!m.eligible && <small>개인 AI 사용 권한 없음</small>}</th>
+                    <th scope="row"><span className="flex items-center gap-3"><PersonAvatar name={m.name} size={32} me={m.email === mine} /><span className="min-w-0">{m.name}<small>{m.email}</small>{!m.eligible && <small>개인 AI 사용 권한 없음</small>}</span></span></th>
                     {GROUPS.map((g) => {
                       const links = g.tools.map((t) => linkOf(m, t));
                       return <td key={g.name} data-label={g.name}><LinkWord link={(["ready", "expired", "none"] as Link[]).find((l) => links.includes(l)) ?? "blocked"} /></td>;

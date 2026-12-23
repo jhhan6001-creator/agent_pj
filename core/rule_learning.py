@@ -16,6 +16,7 @@ import logging
 import re
 from typing import Any, Optional
 
+from .change_log import by_ai, derived
 from .config import Settings
 from .llm_clients import LLMClientProtocol
 from .schemas import RuleCandidateLLM
@@ -85,7 +86,8 @@ class RuleLearner:
         if cand is None or not cand.reusable or not cand.rule_text.strip():
             return None
         try:
-            rule = self.telemetry.propose_rule(cand.domain, cand.rule_text, project_id, run_id)
+            with by_ai(), derived("AI 학습 제안"):
+                rule = self.telemetry.propose_rule(cand.domain, cand.rule_text, project_id, run_id)
         except Exception:  # noqa: BLE001
             log.warning("규칙 등록 실패", exc_info=True)
             return None

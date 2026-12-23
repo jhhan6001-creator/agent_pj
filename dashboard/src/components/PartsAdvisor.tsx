@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { IconCircuit, IconUpload } from "./icons/AxIcons";
 import { api, fmtAgo, type PartLibrarySummary, type PartPick, type PartRecommendation, type PartRole } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { PersonTag } from "./People";
 
 const FIELDS: [string, string, string][] = [
   ["vin_min_V", "입력 최저", "V"], ["vin_max_V", "입력 최고", "V"], ["led_count", "LED 직렬 수", "개"], ["vf_max_V", "LED Vf 최대", "V"],
@@ -76,7 +77,7 @@ export default function PartsAdvisor({ projectId, toast }: { projectId: string; 
     <section aria-label="부품 추천" className="space-y-3 text-sm">
       <h3 className="text-base font-semibold text-fg-strong">회로 모듈 부품 추천 · LED 정전류 구동</h3>
       <p className="text-fg-secondary">
-        팀 부품표 {lib ? `${lib.count}행(승인 ${lib.approved})` : "확인 중"}{lib?.uploaded_at ? ` · ${lib.uploaded_by} · ${fmtAgo(lib.uploaded_at)}` : ""}.
+        팀 부품표 {lib ? `${lib.count}행(승인 ${lib.approved})` : "확인 중"}{lib?.uploaded_at && <> · <PersonTag email={lib.uploaded_by} /> {fmtAgo(lib.uploaded_at)}</>}.
         품번은 이 표에서만 고르고, 채택 전까지 승인 BOM 은 바뀌지 않습니다.
       </p>
       {(can("manage_rules") || can("approve_gates")) && <label className="btn-ghost inline-flex cursor-pointer">

@@ -14,6 +14,7 @@ import { prefersReducedMotion } from "../lib/motion";
 import { toMs } from "../lib/motionMath";
 import { leave, settle, Velocity } from "../lib/spring";
 import { IconApprove } from "./icons/AxIcons";
+import { ProjectThumb, ProjectTag } from "./ProjectThumb";
 import { Empty, Word, clean } from "./ui";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
@@ -148,10 +149,10 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
                   {head(card)}
                   {x !== 0 && <span className="deck-act" data-armed={Math.abs(x) >= THROW || undefined} data-side={x > 0 ? "right" : "left"} style={{ opacity: Math.min(1, Math.abs(x) / THROW) }} aria-hidden>{labels(card)[x > 0 ? 1 : 0]}</span>}
                 </div>
-                <p className="mt-1 break-keep text-t2 text-fg-strong">{card.kind === "bn" ? card.b.title : card.a.project_name}</p>
+                <div className="mt-1 flex items-center gap-3">{card.kind !== "bn" && <ProjectThumb id={card.a.project_id} size={48} />}<p className="min-w-0 break-keep text-t2 text-fg-strong">{card.kind === "bn" ? card.b.title : card.a.project_name}</p></div>
                 {card.kind === "bn" ? (
                   <dl className="mt-3 grid grid-cols-[6.5rem_1fr] gap-y-1.5 text-t4-sub">
-                    <dt className="text-fg-muted">과제</dt><dd className="break-keep text-fg">{card.b.project_name || "공통"}</dd>
+                    <dt className="text-fg-muted">과제</dt><dd className="min-w-0 text-fg"><ProjectTag id={card.b.project_id} name={card.b.project_name || "공통"} /></dd>
                     {card.b.counterparty && <><dt className="text-fg-muted">관련 부서·업체</dt><dd className="break-keep text-fg">{card.b.counterparty}</dd></>}
                     <dt className="text-fg-muted">해소 예정일</dt><dd className={`num ${card.b.overdue ? "font-semibold text-danger" : "text-fg"}`}>{card.b.expected_resolve_date || "미정"}{card.b.overdue ? " (초과)" : ""}</dd>
                     {card.b.impact_summary && <><dt className="text-fg-muted">영향</dt><dd className="break-keep text-fg">{card.b.impact_summary}</dd></>}

@@ -3,6 +3,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { feedAiEvent, setBusyProjects } from "./lib/aiActivity";
 import { refreshKind, SOFT_REFRESH_MS } from "./lib/mobileToday";
+import { useTeamNowFeed } from "./lib/teamNow";
 import { useIsMobile } from "./hooks/useIsMobile";
 import { feedBgJob } from "./lib/bgJobs";
 import { emitProactiveUpdate } from "./lib/copilotBus";
@@ -19,12 +20,14 @@ const ScheduleCalendarPage = lazy(() => import("./pages/ScheduleCalendarPage"));
 const UrgentTasksPage = lazy(() => import("./pages/UrgentTasksPage"));
 const LiveOfficePage = lazy(() => import("./pages/LiveOfficePage"));
 const MySettingsPage = lazy(() => import("./pages/MySettingsPage"));
+const HistoryPage = lazy(() => import("./pages/HistoryPage"));
 const GlobalCopilot = lazy(() => import("./components/GlobalCopilot"));
 import { clean } from "./components/ui";
 import { arriveNav, initNav, pushNav, settle } from "./lib/viewState";
 import { PageEnter } from "./components/motion";
 import { BeamSlotProvider } from "./components/fx/BorderBeam";
 import { useAuth } from "./context/AuthContext";
+import { ProjectsProvider } from "./context/ProjectsContext";
 import MorePage from "./pages/MorePage";
 import { UndoProvider } from "./components/SwipeableRow";
 import { useMobileReconnect } from "./hooks/useMobileReconnect";
@@ -193,14 +196,18 @@ export default function App() {
     if (!me) return;
     if (route.page === "projects" && !isMobile) { go({ page: "home" }, true); return; }
     if ((route.page === "improve" && !isLead) || (route.page === "research" && !can("view_artifacts"))
+      || (route.page === "history" && !can("view_team_pulse"))
       || (route.page === "calendar" && !can("view_milestones_meetings"))) go({ page: "home" }, true);
   }, [me, route, isLead, can, go, isMobile]);
   useEffect(() => { if (me) { loadProjects(); setTick((t) => t + 1); } }, [me?.role, me?.preview, me?.permissions, loadProjects]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useTeamNowFeed(route.page === "project" ? route.id : "", !!me?.active); // 4.29.0 지금 누가 접속해 무엇을 보는지
 
   const project = route.page === "project" ? projects.find((p) => p.project_id === route.id) : undefined;
   const open = (projectId: string) => go({ page: "project", id: projectId });
 
   return (
+    <ProjectsProvider projects={projects} reload={loadProjects}>
     <UndoProvider onError={(m) => toast(m, "err")} onDone={bump}>
     <AppShell route={route} go={go} projects={projects} connected={connected} health={health} toast={toast} onChanged={bump}>
       {authError && <div className="mb-4 rounded-md border border-danger-icon/40 px-4 py-2 text-sm text-danger">{authError}</div>}
@@ -219,7 +226,8 @@ export default function App() {
       {route.page === "research" && <ResearchDbPage projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "models" && <MyAiConnectionPage toast={toast} />}
       {route.page === "more" && <MorePage go={go} connected={connected} health={health} />}
-      {route.page === "settings" && <MySettingsPage toast={toast} goModels={() => go({ page: "models" })} />}
+      {route.page === "settings" && <MySettingsPage toast={toast} go={go} />}
+      {route.page === "history" && <HistoryPage by={route.by} go={go} tick={tick} />}
       {route.page === "office" && <LiveOfficePage execs={execs} projects={projects} tick={tick} onOpen={open} toast={toast} />}
       {route.page === "improve" && <PipelineImprovePage projects={projects} tick={tick} toast={toast} reloadProjects={loadProjects} />}
       {route.page === "project" && (
@@ -241,5 +249,6 @@ export default function App() {
       </div>
     </AppShell>
     </UndoProvider>
+    </ProjectsProvider>
   );
 }

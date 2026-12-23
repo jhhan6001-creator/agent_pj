@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from .db_utils import connect as db_connect, retry_locked
+from .tracks import get_track
 
 ROLES = ("user", "ai", "system")
 KINDS = ("brief", "command", "result", "question", "gate", "error", "plan_sync", "note")
@@ -108,6 +109,29 @@ def brief_changes(before: dict[str, Any], after: dict[str, Any]) -> list[dict[st
         if json.dumps(a, ensure_ascii=False, sort_keys=True) != json.dumps(b, ensure_ascii=False, sort_keys=True):
             out.append({"key": key, "label": label})
     return out
+
+
+def brief_text(key: str, value: Any) -> str:
+    """개요서 항목 하나를 사람이 읽는 글로 (변경 이력의 앞 · 뒤 값)."""
+    if value in (None, "", [], {}):
+        return ""
+    if key == "total_weeks":
+        return f"{value}주"
+    if key == "recommended_track":
+        return get_track(value).name
+    if not isinstance(value, list):
+        return str(value)
+    lines = []
+    for v in value:
+        if not isinstance(v, dict):
+            lines.append(str(v))
+        elif key == "work_packages":
+            lines.append(f"{v.get('name', '')} · {v.get('start_week', '?')}주차부터 {v.get('duration_weeks', '?')}주"
+                         + (f" · {v['discipline']}" if v.get("discipline") else "")
+                         + (f" → {v['deliverable']}" if v.get("deliverable") else ""))
+        else:
+            lines.append(str(v.get("point") or v.get("name") or "") + (f" ({v['source']})" if v.get("source") else ""))
+    return "\n".join(f"- {x}" for x in lines)
 
 
 def plan_affected(changes: list[dict[str, str]]) -> bool:

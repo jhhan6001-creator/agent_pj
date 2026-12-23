@@ -16,8 +16,8 @@
 //  └ AGENT RUNTIME TELEMETRY (24h) │ TEAM PULSE (Slack 7일 스파크바)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useModalPresence } from "../lib/motion";
-import { X } from "lucide-react";
-import { IconBottleneck, IconIdea, IconNewProject, IconOpen } from "../components/icons/AxIcons";
+import { List, X } from "lucide-react";
+import { IconBottleneck, IconIdea, IconImage, IconNewProject, IconOpen } from "../components/icons/AxIcons";
 import AttentionList from "../components/AttentionList";
 import StatStrip from "../components/StatStrip";
 import StatusBreakdown from "../components/StatusBreakdown";
@@ -29,6 +29,9 @@ import ActionRadarWidget from "../components/ActionRadarWidget";
 import BottleneckModal from "../components/BottleneckModal";
 import AgentTelemetryPanel from "../components/AgentTelemetryPanel";
 import InspectorDrawer, { readInspect, writeInspect, type InspectKey } from "../components/InspectorDrawer";
+import ProjectGallery from "../components/ProjectGallery";
+import { LastEditor } from "../components/ProjectPeople";
+import { ProjectThumb } from "../components/ProjectThumb";
 import PromoteModal from "../components/PromoteModal";
 import SegmentedTrackBar from "../components/SegmentedTrackBar";
 import TeamPulseMatrix from "../components/TeamPulseMatrix";
@@ -37,7 +40,7 @@ import { useAuth } from "../context/AuthContext";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileStatusHome, { type MobileHomeView } from "../components/MobileStatusHome";
 import { AnimatedNumber } from "../components/motion";
-import { StatusMark, TrackLabel } from "../components/Glyphs";
+import { TrackLabel } from "../components/Glyphs";
 import OnboardingCard, { OnboardingReopen } from "../components/OnboardingCard";
 import LiveOffice from "../components/LiveOffice";
 import DecisionDeck from "../components/DecisionDeck";
@@ -104,6 +107,11 @@ function readHomeTab(): HomeTab {
   try { return localStorage.getItem(HOME_TAB_KEY) === "team" ? "team" : "desk"; } catch { return "desk"; }
 }
 function writeHomeTab(t: HomeTab) { try { localStorage.setItem(HOME_TAB_KEY, t); } catch { /* ignore */ } }
+type ProjectView = "list" | "grid";
+const PROJECT_VIEW_KEY = "rdax.projectView";
+function readProjectView(): ProjectView {
+  try { return localStorage.getItem(PROJECT_VIEW_KEY) === "grid" ? "grid" : "list"; } catch { return "list"; }
+}
 const TEAM_FILTERS_KEY = "rdax.teamFilters";
 function readTeamFilters(): { status: string; track: string } {
   try { const v = JSON.parse(sessionStorage.getItem(TEAM_FILTERS_KEY) || "{}"); return { status: String(v.status || ""), track: String(v.track || "") }; }
@@ -125,6 +133,8 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   const setHomeTab = (t: HomeTab) => { setHomeTabState(t); writeHomeTab(t); };
   const homeTabs = <SegTabs<HomeTab> label="첫 화면 보기" value={homeTab} onChange={setHomeTab} grow={mobile}
     items={[{ id: "desk", label: "내 업무 데스크" }, { id: "team", label: "팀 전체 현황" }]} />;
+  const [projectView, setProjectViewState] = useState<ProjectView>(() => readProjectView());
+  const setProjectView = (v: ProjectView) => { setProjectViewState(v); try { localStorage.setItem(PROJECT_VIEW_KEY, v); } catch { /* ignore */ } };
   const [inspect, setInspectState] = useState<InspectKey | null>(() => readInspect());
   const [segments, setSegments] = useState<ProjectSegments[]>([]);
   const [telemetry, setTelemetry] = useState<AgentTelemetry | null>(null);
@@ -318,6 +328,8 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                   {tracks.map((t) => <option key={t} value={t}>{t}</option>)}
                 </select>
               )}
+              <SegTabs<ProjectView> label="정식 과제 보기" size="sm" value={projectView} onChange={setProjectView}
+                items={[{ id: "list", label: <><List className="h-4 w-4" strokeWidth={1.75} aria-hidden />목록</> }, { id: "grid", label: <><IconImage className="h-4 w-4" />그림</> }]} />
             </div>
           </div>
         </div>
@@ -325,13 +337,13 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
           active.length === 0
             ? <Empty art="track" title="아직 정식 과제가 없습니다" action={can("run_commands") && <button type="button" className="btn-ghost" onClick={() => setKickoff(true)}><IconNewProject className="h-4 w-4" />새 과제 만들기</button>}>아이디어방에서 의견을 모아 발의하거나, 최종 산출물을 정하고 바로 시작하세요.</Empty>
             : <Empty art="search" compact action={<button type="button" className="btn-ghost" onClick={() => { pickStatus(""); setTrackFilter(""); }}>전체 과제 보기</button>}>조건에 맞는 과제가 없습니다.</Empty>
-        ) : (
+        ) : projectView === "grid" ? <ProjectGallery projects={shown} onOpen={onOpen} toast={toast} /> : (
           <table className="w-full table-fixed text-sm">
             <thead className="thead-band">
               <tr className="h-11 border-b border-line text-left">
                 <th className="eyebrow w-32 px-5 max-xl:hidden">코드</th><th className="eyebrow px-4">과제명</th>
                 <th className="eyebrow w-44 px-4 max-xl:w-36 2xl:w-48">트랙</th><th className="eyebrow w-[270px] px-4 max-xl:w-[200px] 2xl:w-[340px]">진행 세그먼트</th>
-                <th className="eyebrow w-36 px-4 2xl:w-40">상태</th><th className="eyebrow th-num w-24 px-5 max-xl:hidden">갱신</th>
+                <th className="eyebrow w-36 px-4 2xl:w-40">상태</th><th className="eyebrow th-num w-32 px-5 max-xl:hidden">마지막 수정</th>
               </tr>
             </thead>
             <tbody ref={rowsRef} className="divide-y divide-line">
@@ -344,8 +356,10 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                     <td className="mono truncate px-5 text-fg-subtle max-xl:hidden">{p.project_code || "-"}</td>
                     <td className="px-4" title={clean(p.latest_intent)}>
                       {/* 1.6.1 (R3): 병목 태그가 과제명을 밀어내 "L…"처럼 잘리던 문제 → 과제명 아래 줄로 내린다 */}
-                      <div className="flex min-w-0 flex-col items-start gap-1 py-1">
-                        <button className="max-w-full truncate text-left text-t3 font-semibold text-fg-strong hover:underline hover:underline-offset-4"
+                      <div className="flex min-w-0 items-center gap-3 py-1.5">
+                      <ProjectThumb id={p.project_id} size={40} />
+                      <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+                        <button className="line-clamp-2 max-w-full break-keep text-left text-t3 font-semibold text-fg-strong hover:underline hover:underline-offset-4"
                           onClick={(e) => { e.stopPropagation(); onOpen(p.project_id); }}>{p.project_name}</button>
                         {p.bottleneck_tag && (
                           <button className="chip max-w-full truncate" data-tone={p.bottleneck_alert === "red" ? "danger" : "warn"}
@@ -353,6 +367,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                             {p.bottleneck_tag}
                           </button>
                         )}
+                      </div>
                       </div>
                     </td>
                     <td className="px-4 text-fg-secondary"><TrackLabel type={p.track_type} name={p.track_name} /></td>
@@ -362,7 +377,9 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                     <td className="px-4">
                       {p.busy ? <Word tone="run"><EngineGlyph size={14} />{st.label}</Word> : <Word tone={st.tone} shape={st.shape}>{st.label}{s?.rejections ? <span className="num">{s.rejections}건</span> : null}</Word>}
                     </td>
-                    <td className="mono td-num px-5 text-fg-subtle max-xl:hidden">{fmtAgo(p.latest_run_updated_at || p.updated_at).replace(" 전", "")}</td>
+                    <td className="td-num px-5 text-fg-subtle max-xl:hidden">
+                      <span className="inline-flex items-center gap-2"><LastEditor project={p} /><span className="mono">{fmtAgo(p.last_change?.at || p.latest_run_updated_at || p.updated_at).replace(" 전", "")}</span></span>
+                    </td>
                   </tr>
                 );
               })}
@@ -377,12 +394,12 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
           <div className="divide-y divide-line">
             {ideas.map((p) => (
               <div key={p.project_id} className="drow hover-row">
-                <StatusMark shape="idle" className="text-fg-subtle" title="아이디어방" />
-                <button className="min-w-0 flex-1 truncate text-left text-t3 font-semibold text-fg-strong" onClick={() => onOpen(p.project_id)}>{p.project_name}</button>
+                <ProjectThumb id={p.project_id} size={32} />
+                <button className="line-clamp-2 min-w-0 flex-1 break-keep py-1 text-left text-t3 font-semibold text-fg-strong" onClick={() => onOpen(p.project_id)}>{p.project_name}</button>
                 <span className="w-64 shrink-0 truncate text-xs text-fg-muted">
                   {p.has_brief ? `개요서 · 추천 ${p.track_name}` : "자유 논의 중"}{p.channel_name ? ` · ${p.channel_name}` : ""}
                 </span>
-                <span className="mono td-num w-20 shrink-0 text-fg-subtle">{fmtAgo(p.updated_at).replace(" 전", "")}</span>
+                <span className="inline-flex w-24 shrink-0 items-center justify-end gap-2 text-fg-subtle"><LastEditor project={p} /><span className="mono td-num">{fmtAgo(p.last_change?.at || p.updated_at).replace(" 전", "")}</span></span>
                 {can("approve_gates") && (
                   <button className="btn-ghost shrink-0 px-2.5 py-1 text-xs" onClick={() => setPromoteId(p.project_id)} aria-label={`${p.project_name} 정식 프로젝트 발의`}>발의</button>
                 )}

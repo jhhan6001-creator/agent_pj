@@ -24,6 +24,7 @@ import type { InspectKey } from "./InspectorDrawer";
 import { useAuth } from "../context/AuthContext";
 import { TrackIcon } from "./Glyphs";
 import { EngineGlyph } from "./AiSignals";
+import { ProjectThumb, ProjectTag } from "./ProjectThumb";
 import { BorderBeam, MobileTactileCard } from "./fx";
 import { engineFor, personalFor, useAiActivity } from "../lib/aiActivity";
 import { briefKind, briefTitle } from "../lib/briefing";
@@ -216,6 +217,7 @@ export default function MobileStatusHome({
     const card = (
       <MobileTactileCard
         title={p.project_name}
+        media={<ProjectThumb id={p.project_id} size={48} />}
         statusBadge={<Word tone={st.tone} shape={st.key === "ok" ? undefined : st.shape}>{st.label}</Word>}
         kicker={
           <>
@@ -259,7 +261,7 @@ export default function MobileStatusHome({
             <Section id="ideas" title="아이디어방" count={ideas.length}
               action={onNewIdea && <button type="button" className="btn-quiet -mr-2 min-h-[44px]" onClick={onNewIdea}><IconIdea className="h-5 w-5" />새 아이디어방</button>}>
               {ideas.length === 0 ? <p className="m-empty">아직 아이디어방이 없습니다.</p> : ideas.map((p) => (
-                <MobileTactileCard key={p.project_id} title={p.project_name}
+                <MobileTactileCard key={p.project_id} title={p.project_name} media={<ProjectThumb id={p.project_id} size={48} />}
                   kicker={p.has_brief ? `개요서 · 추천 ${p.track_name || "트랙 검토"}` : "자유 논의 중"}
                   summary={p.channel_name ? `Slack #${p.channel_name.replace(/^#/, "")}` : undefined}
                   onPress={() => onOpen(p.project_id)} />
@@ -311,10 +313,10 @@ export default function MobileStatusHome({
               <BorderBeam />
               {runIds.slice(0, 4).map((pid) => (
                 <button key={pid} type="button" onClick={() => onOpen(pid)} className="m-hit press-card !items-center">
-                  <EngineGlyph size={22} />
+                  <ProjectThumb id={pid} size={32} />
                   <span className="m-body">
                     <span className="truncate text-t4 font-semibold text-fg-strong">{nameOf(pid)}</span>
-                    <span className="truncate text-t5 text-fg-muted">{stageOf(pid) || "AI가 처리 중"}</span>
+                    <span className="flex min-w-0 items-center gap-1.5 text-t5 text-fg-muted"><EngineGlyph size={14} /><span className="truncate">{stageOf(pid) || "AI가 처리 중"}</span></span>
                   </span>
                   <span className="m-end"><ChevronRight className="h-4 w-4" aria-hidden /></span>
                 </button>
@@ -329,7 +331,7 @@ export default function MobileStatusHome({
         {pendingShown.length > 0 && (
           <Section id="pending" title="승인 대기 · 확인 필요" count={pendingShown.length} hint={hintAt === "gate" ? "줄을 오른쪽으로 밀면 승인, 왼쪽으로 밀면 보완 요청입니다." : undefined}>
             {pendingShown.map((a) => pendingRow(a, (
-              <MobileTactileCard title={a.project_name}
+              <MobileTactileCard title={a.project_name} media={<ProjectThumb id={a.project_id} size={48} />}
                 statusBadge={<Word tone={a.kind === "gate" ? "danger" : "warn"} shape={a.kind === "gate" ? "stop" : "warn"}>{a.kind === "gate" ? "승인 대기" : "보완 필요"}</Word>}
                 kicker={a.label} summary={a.issue ? clean(a.issue) : undefined} onPress={() => onOpen(a.project_id)} />
             ), "gate"))}
@@ -345,7 +347,7 @@ export default function MobileStatusHome({
                 onLeft={canBn ? { label: "연기 · 사유", run: () => setPostpone({ kind: "bn", b }) } : undefined}>
                 <MobileTactileCard title={b.title}
                   statusBadge={<Word tone={b.alert === "red" ? "danger" : "warn"} shape={b.alert === "red" ? "stop" : "warn"}>{dayWord(b.d_label, true)}</Word>}
-                  kicker={`${b.project_name || "공통"} · ${b.category_label}`}
+                  kicker={<ProjectTag id={b.project_id} name={`${b.project_name || "공통"} · ${b.category_label}`} />}
                   summary={[b.counterparty && `대상 ${b.counterparty}`, b.expected_resolve_date && `해소 예정 ${fmtDay(b.expected_resolve_date)}${b.overdue ? " (초과)" : ""}`, b.impact_summary].filter(Boolean).join(" · ")}
                   onPress={() => setInspect("bottlenecks")} />
               </SwipeableRow>
@@ -364,7 +366,7 @@ export default function MobileStatusHome({
                   onLeft={msManage ? { label: "일정 연기", run: () => setPostpone({ kind: "ms", m }) } : undefined}>
                   <MobileTactileCard title={m.title}
                     statusBadge={dd && <Word tone={dd.n < 0 ? "danger" : dd.n <= 3 ? "warn" : "muted"}>{dd.label}</Word>}
-                    kicker={`${projects.find((p) => p.project_id === m.project_id)?.project_name || "공통"} · ${m.due_date}`}
+                    kicker={<><ProjectTag id={m.project_id} name={projects.find((p) => p.project_id === m.project_id)?.project_name || "공통"} /><span className="num shrink-0">{fmtDay(m.due_date)}</span></>}
                     onPress={() => m.project_id && onOpen(m.project_id)} />
                 </SwipeableRow>
               );

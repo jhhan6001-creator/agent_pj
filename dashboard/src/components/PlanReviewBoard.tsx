@@ -5,14 +5,15 @@
 //   확정 뒤에는 단계 진행 상태(대기 · 진행 · 막힘 · 완료)와 「단계 완료 · 다음 전환」으로 진행을 표시한다 (판본은 그대로).
 //   순서 바꾸기는 끌어 놓기 대신 ↑↓ 단추로 한다 (터치 · 키보드 · 화면 낭독기에서 같은 동작).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, AtSign, Check, CheckCheck, CornerDownRight, Plus, Send, Trash2, X } from "lucide-react";
-import { IconEdit, IconLock, IconMeeting } from "./icons/AxIcons";
+import { ArrowDown, ArrowUp, AtSign, Check, CheckCheck, Plus, Send, Trash2, X } from "lucide-react";
+import { IconEdit, IconLock } from "./icons/AxIcons";
 import { OpticalPrism } from "./fx";
 import {
   ApiError, api, DISCIPLINE_LABEL, fmtAgo, type CollabRequest, type PlanComment, type PlanResponse, type PlanStage, type PlanStageInput, type PlanStageStatus,
 } from "../api/client";
 import { Card, Empty } from "./ui";
-import { OwnerSelect, useTeamPeople } from "./People";
+import { HistoryButton } from "./ChangeHistory";
+import { PersonAvatar, AiAvatar, PersonTag, useTeamPeople, OwnerSelect } from "./People";
 import { useAuth } from "../context/AuthContext";
 import AiPulseBanner from "./AiPulseBanner";
 import PlanDiffList from "./PlanDiffList";
@@ -104,14 +105,13 @@ function Comments({ items, onAdd, onResolve, onReact, onSeen, canEdit, placehold
     const who = c.author_name || c.author_email.split("@")[0];
     return (
       <div key={c.id} data-comment-id={c.id} ref={isNew ? (el) => { if (el) observeSeen(el, c.id, onSeen); } : undefined}
-        className={`space-y-1 rounded-lg px-2.5 py-2 text-sm transition-colors ${isReply ? "ml-6" : ""} ${
+        className={`space-y-1 rounded-lg px-2.5 py-2 text-sm transition-colors ${isReply ? "ml-8" : ""} ${
           /* 4.14.0 10.3(T-20): 팀장 의견만 은은한 남색 칸, AI · 일반 의견은 바탕 없음. 왼쪽 띠는 없다(impeccable side-tab) */
           isLeadMsg ? "bg-lead-tint" : ""
         } ${c.resolved ? "opacity-60" : ""}`}>
         <div className="flex items-start gap-2">
-          {isReply ? <CornerDownRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden />
-            : <IconMeeting className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${isLeadMsg ? "text-lead/80" : "text-fg-subtle"}`} aria-hidden />}
-          <div className="min-w-0 flex-1 break-keep">
+          {isAi ? <AiAvatar size={24} /> : <PersonAvatar name={who} size={24} me={mineMsg} />}
+          <div className="min-w-0 flex-1 break-keep pt-px">
             <span className={`${isLeadMsg ? "font-semibold text-lead" : isAi ? "font-medium text-accent" : "font-medium text-fg-secondary"}`}>{isAi ? "AI" : who}</span>
             {isLeadMsg && <span className="ml-1.5 rounded border border-lead-line bg-lead-tint px-1.5 py-px text-meta text-lead">팀장</span>}
             {isNew && <span className="ml-1.5 rounded-full bg-accent-soft px-1.5 py-px text-meta font-semibold text-accent">새 의견</span>}
@@ -124,7 +124,7 @@ function Comments({ items, onAdd, onResolve, onReact, onSeen, canEdit, placehold
             </button>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 pl-5 text-meta">
+        <div className="flex flex-wrap items-center gap-1.5 pl-8 text-meta">
           {(Object.keys(REACT_LABEL) as ReactEmoji[]).map((em) => {
             const list = rx[em] || [];
             const mine = list.some((x) => x.email?.toLowerCase() === me);
@@ -167,7 +167,7 @@ function Comments({ items, onAdd, onResolve, onReact, onSeen, canEdit, placehold
           {renderItem(c, c.id, false)}
           {childrenOf(c.id).map((child) => renderItem(child, c.id, true))}
           {replyTo?.root === c.id && (
-            <div className="ml-6 flex gap-1.5">
+            <div className="ml-8 flex gap-1.5">
               <input autoFocus className="input h-8 flex-1 py-0 text-xs" value={replyText} maxLength={2000}
                 onChange={(e) => setReplyText(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) sendReply(); if (e.key === "Escape") setReplyTo(null); }}
@@ -334,12 +334,13 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
           <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
             <div className="flex gap-1.5"><dt className="shrink-0 text-fg-subtle">산출물</dt><dd className="min-w-0 break-keep text-fg-secondary">{s.stage_deliverable || "-"}</dd></div>
             <div className="flex gap-1.5"><dt className="shrink-0 text-fg-subtle">완료 기준</dt><dd className="min-w-0 break-keep text-fg-secondary">{s.handoff_criteria || "-"}</dd></div>
-            <div className="flex gap-1.5"><dt className="shrink-0 text-fg-subtle">담당</dt><dd className="min-w-0 text-fg-secondary">
-              {[s.discipline_label || DISCIPLINE_LABEL[s.owner_discipline], s.owner_name || (s.owner_email ? s.owner_email.split("@")[0] : "")].filter(Boolean).join(" · ") || "정하지 않음"}</dd></div>
+            <div className="flex gap-1.5"><dt className="shrink-0 text-fg-subtle">담당</dt><dd className="flex min-w-0 items-center gap-1.5 text-fg-secondary">
+              {s.owner_email ? <PersonTag email={s.owner_email} name={s.owner_name} /> : !s.owner_discipline && "정하지 않음"}
+              {s.owner_discipline && <span className="shrink-0">{s.discipline_label || DISCIPLINE_LABEL[s.owner_discipline]}</span>}</dd></div>
             <div className="flex gap-1.5"><dt className="shrink-0 text-fg-subtle">마감</dt><dd className="mono text-fg-secondary">{s.due_date || "-"}</dd></div>
           </dl>
-          {canEdit && (
-            <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {canEdit && <>
               <button className="btn-ghost px-2" disabled={busy} onClick={() => setEditing(s.stage_id)} aria-label={`${s.seq}단계 고치기`}><IconEdit className="h-4 w-4" />고치기</button>
               <button className="btn-ghost px-2" disabled={busy || i === 0} aria-label={`${s.seq}단계 위로`}
                 onClick={() => run(() => api.planMoveStage(projectId, s.stage_id, "up", base))}><ArrowUp className="h-4 w-4" /></button>
@@ -348,14 +349,15 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
               <button className="btn-ghost px-2" disabled={busy} aria-label={`${s.seq}단계 삭제`}
                 onClick={() => { if (window.confirm(`${s.seq}단계 「${s.title}」를 계획에서 뺄까요?${locked ? " 확정된 계획이라 다음 판본 개정 협의로 열립니다." : ""}`)) run(() => api.planDeleteStage(projectId, s.stage_id, base), "단계를 뺐습니다."); }}>
                 <Trash2 className="h-4 w-4" /></button>
-              {agreed && (
-                <select className="input ml-auto h-9 w-28 py-0 text-sm" aria-label={`${s.seq}단계 진행 상태`} value={s.status} disabled={busy}
-                  onChange={(e) => run(() => api.planProgress(projectId, s.stage_id, e.target.value as PlanStageStatus))}>
-                  {(Object.keys(STATUS_LABEL) as PlanStageStatus[]).map((k) => <option key={k} value={k}>{STATUS_LABEL[k]}</option>)}
-                </select>
-              )}
-            </div>
-          )}
+            </>}
+            <HistoryButton entity="plan_stage" id={s.stage_id} title={`${s.seq}단계 ${s.title}`} className="btn-ghost px-2" icon />
+            {canEdit && agreed && (
+              <select className="input ml-auto h-9 w-28 py-0 text-sm" aria-label={`${s.seq}단계 진행 상태`} value={s.status} disabled={busy}
+                onChange={(e) => run(() => api.planProgress(projectId, s.stage_id, e.target.value as PlanStageStatus))}>
+                {(Object.keys(STATUS_LABEL) as PlanStageStatus[]).map((k) => <option key={k} value={k}>{STATUS_LABEL[k]}</option>)}
+              </select>
+            )}
+          </div>
           {(canEdit || (byStage[s.stage_id]?.length ?? 0) > 0) && (
             <div className="border-t border-line pt-2">
               <Comments items={byStage[s.stage_id] ?? []} canEdit={canEdit} myEmail={myEmail} unread={unread} onSeen={onSeen}
@@ -377,7 +379,8 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
     <div className="space-y-5">
       <Card title="과제 계획" right={<span className="inline-flex flex-wrap items-center gap-2 text-t5 font-normal text-fg-muted">
         <span>v{plan.version} · {plan.status_label}{plan.origin_label ? ` · ${plan.origin_label}` : ""}{locked && plan.locked_at ? ` · ${plan.locked_by_name || plan.locked_by.split("@")[0]} ${fmtAgo(plan.locked_at)} 확정` : ""}</span>
-        {staleReviews > 0 && <span className="chip num" data-tone="warn">확정 뒤 의견 {staleReviews}건</span>}</span>}>
+        {staleReviews > 0 && <span className="chip num" data-tone="warn">확정 뒤 의견 {staleReviews}건</span>}
+        <HistoryButton entity="plan" id={plan.plan_id} title="과제 계획" className="btn-ghost h-8 px-2.5 py-0 text-sm" /></span>}>
         <div className="space-y-3 px-5 py-4">
           {editing === "header" ? (
             <div className="space-y-2.5">
@@ -553,7 +556,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
             {plan.revisions.map((r) => (
               <li key={r.version} className="flex items-center gap-3 py-2.5">
                 <span className="num text-fg">v{r.version}</span>
-                <span className="text-fg-muted">{r.locked_by.split("@")[0]} · {fmtAgo(r.locked_at)}</span>
+                <span className="inline-flex min-w-0 items-center gap-1.5 text-fg-muted"><PersonTag email={r.locked_by} name={r.locked_by_name} className="text-fg-secondary" /><span className="shrink-0">{fmtAgo(r.locked_at)} 확정</span></span>
                 <button className="btn-ghost ml-auto py-1 text-xs"
                   onClick={() => rev?.version === r.version ? setRev(null)
                     : api.planRevision(projectId, r.version).then((x) => setRev({ version: x.version, stages: x.plan.stages })).catch((e) => toast(e.message, "err"))}>

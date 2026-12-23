@@ -7,6 +7,7 @@ import { api, fmtAgo, type BusEvent, type Project, type RecentResult } from "../
 import { mergeResults, resultHeadline, resultTone, RECENT_RESULTS_MAX } from "../lib/mobileToday";
 import type { MarkShape } from "./Glyphs";
 import MobileBottomSheet from "./MobileBottomSheet";
+import { ProjectTag } from "./ProjectThumb";
 import { Word, clean, type WordTone } from "./ui";
 
 /** 작업함(BackgroundJobTray)과 같은 말 · 같은 색: 끝난 것은 조용히, 확인할 것은 청록, 실패는 빨강 */
@@ -50,7 +51,7 @@ export default function RecentAiResults({ projects, progress, onOpen, limit = 5 
                   <span className="line-clamp-2 min-w-0 flex-1 break-keep text-t4 font-semibold text-fg-strong">{clean(resultHeadline(r))}</span>
                   <Word tone={tone} shape={shape} className="mt-0.5">{t.label}</Word>
                 </span>
-                <span className="m-meta"><span className="min-w-0 truncate">{nameOf(r.project_id)}</span><span className="shrink-0">{fmtAgo(r.created_at)}</span></span>
+                <span className="m-meta"><ProjectTag id={r.project_id} name={nameOf(r.project_id)} /><span className="shrink-0">{fmtAgo(r.created_at)}</span></span>
               </span>
               <span className="m-end"><ChevronRight className="h-4 w-4" aria-hidden /></span>
             </button>

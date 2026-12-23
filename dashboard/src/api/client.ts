@@ -121,7 +121,43 @@ export interface Project {
   bottleneck_count?: number;
   bottleneck_tag?: string;
   bottleneck_alert?: "" | "amber" | "red";
+  // 4.29.0: 직접 올린 썸네일 · 담당(PM) · 만든 사람 · 마지막 수정 · 지금 AI 에게 일을 시킨 사람 (기록이 없으면 null)
+  thumb?: ThumbImage | null;
+  owner?: TeamPerson | null;
+  created_by?: TeamPerson | null;
+  created_at?: string;
+  last_change?: ChangeRow | null;
+  busy_by?: { email: string; name: string; role: string; since: string; title: string } | null;
 }
+
+// ---- 4.29.0 과제 썸네일 · 변경 이력 · 지금 누가 (서버 core/project_thumbs.py · change_routes.py)
+export interface TeamPerson { email: string; name: string; role: string; discipline: string }
+export interface ThumbImage { sha: string; /** 올린 사람 이름 */ by: string; at: string }
+export interface ThumbState { thumb: ThumbImage | null; past: ThumbImage[]; can_edit: boolean }
+export interface FieldChange {
+  field: string; label: string; kind: "text" | "long" | "date" | "time" | "person" | "project" | "choice" | "list" | "image";
+  before: string; after: string;
+  /** 고친 긴 글에서 달라진 말 (same 그대로 · del 지운 말 · add 새로 쓴 말). 목록에서는 달라진 곳 앞뒤만 온다 */
+  pieces?: ["same" | "del" | "add", string][];
+}
+export interface ChangeRow {
+  id: number; at: string; project_id: string; project_name?: string; area: string; entity: string; entity_id: string;
+  /** 무엇 (일정 · 과제 썸네일 …) */ label: string; /** 그 항목의 이름. 과제에 하나뿐인 항목은 빈 값 */ title: string;
+  action: string; verb: string; /** 그 사람이 쓴 말 */ summary: string; changes: FieldChange[]; /** 긴 값이 잘려 왔다 */ cut: boolean;
+  actor: { email: string; name: string; role: string }; via: string; by_ai: boolean; agent: string; /** 다른 자료를 따라 자동으로 맞춘 값 */ auto: string;
+}
+export interface ChangePage {
+  items: ChangeRow[]; /** 다음 쪽을 부를 번호 (0 = 끝) */ next: number;
+  people?: TeamPerson[]; areas?: Record<string, string>; vias?: Record<string, string>; started_at?: string;
+}
+export interface ChangeQuery { project_id?: string; entity?: string; entity_id?: string; actor?: string; area?: string; before?: number; limit?: number; auto?: boolean }
+export interface EarlierRow { id: number; at: string; name: string; email: string; text: string; via: string }
+export interface TeamNowPerson extends TeamPerson {
+  registered: boolean; me: boolean; online: boolean; last_at: string; project_id: string; project_name: string;
+  task: { project_id: string; project_name: string; title: string; since: string } | null; last_change: ChangeRow | null;
+}
+/** 산출물을 만든 사람. ai: AI 가 만들고 이 사람이 시켰다 */
+export interface MadeBy { email: string; name: string; ai: boolean }
 
 // Platform 1.7.0: 현황 홈 라이브 오피스 캐릭터 꾸미기 (이메일별 서버 저장)
 export type OfficePreset = "minimal" | "pixel" | "mascot" | "geometric";
@@ -360,6 +396,8 @@ export interface Artifact {
   version: number;
   author: { name: string };
   author_model: string;
+  /** 시킨 사람(AI 산출물) · 올린 사람. 이력을 남기기 전의 산출물은 null */
+  made_by?: MadeBy | null;
   status: string;
   summary: { headline: string; key_findings: string[]; key_metrics: Record<string, any>; open_risks: string[] };
   created_at: string;
@@ -609,6 +647,8 @@ export interface AuthMe {
   cf_access_required: boolean;
   roles: string[];
   labels: Record<string, string>;
+  /** 4.29.0: 이 화면에서 한 일이 남는 계정. member = 팀원 목록에 있는 계정 */
+  account?: { email: string; name: string; member: boolean };
 }
 
 export type StageStatus = "done" | "in_progress" | "conflict" | "waiting" | "todo";
@@ -773,6 +813,7 @@ export interface LibraryItem {
   artifact_id: string; project_id: string; project_name: string; artifact_type: string; version: number;
   status: string; title: string; key_metrics: Record<string, any>; author: string; created_at: string;
   sub_category: string; visibility: string; group: string; file_name: string; file_url: string | null;
+  made_by?: MadeBy | null;
 }
 export interface Library {
   items: LibraryItem[]; groups: Record<string, string>; counts: Record<string, number>; can_share: boolean; can_manage: boolean;
@@ -1043,7 +1084,7 @@ export interface ProjectPlan {
   plan_id: string; project_id: string; version: number; status: PlanStatus; status_label: string;
   deliverable_kind: DeliverableKind; kind_label: string; final_deliverable: string; definition_of_done: string; summary: string;
   locked_by: string; locked_by_name: string; locked_at: string; created_at: string; updated_at: string;
-  stages: PlanStage[]; comments: PlanComment[]; revisions: { version: number; locked_by: string; locked_at: string }[];
+  stages: PlanStage[]; comments: PlanComment[]; revisions: { version: number; locked_by: string; locked_by_name?: string; locked_at: string }[];
   open_comments: number; agreed: boolean;
   origin?: "" | "preset" | "ai"; origin_label?: string; // 3.5.0 단계 출처 (트랙 기본 틀 · AI 맞춤 초안)
 }
@@ -1229,7 +1270,34 @@ export const setIncludeTest = (on: boolean) => {
 };
 const testQ = () => `include_test=${includeTest()}`;
 
+/** 파일 하나 올리기 (같은 출처 쿠키 · 개발용 역할 머리글). 실패하면 서버가 쓴 안내를 그대로 던진다 */
+async function sendFile<T>(url: string, file: Blob, name: string): Promise<T> {
+  const fd = new FormData();
+  fd.append("file", file, name);
+  const headers: Record<string, string> = {};
+  if (devRole()) headers["X-Dev-Role"] = devRole();
+  const res = await fetch(`${API_BASE_URL}${url}`, { method: "POST", credentials: "same-origin", headers, body: fd });
+  if (res.ok) return res.json() as Promise<T>;
+  const raw = await res.text();
+  let msg = raw;
+  try { msg = JSON.parse(raw).detail || raw; } catch { /* 글 그대로 */ }
+  throw new Error(typeof msg === "string" && msg && !msg.startsWith("<") ? msg : `올리지 못했습니다 (${res.status}).`);
+}
+
 export const api = {
+  // ---- 4.29.0 과제 썸네일 · 변경 이력 · 지금 누가
+  thumb: (projectId: string) => req<ThumbState>("GET", `/api/projects/${enc(projectId)}/thumb`),
+  uploadThumb: (projectId: string, image: Blob) => sendFile<{ thumb: ThumbImage | null }>(`/api/projects/${enc(projectId)}/thumb`, image, "thumb.jpg"),
+  /** 전에 쓰던 그림으로 (빈 값 = 기본 그림) */
+  restoreThumb: (projectId: string, sha: string) => req<{ thumb: ThumbImage | null }>("POST", `/api/projects/${enc(projectId)}/thumb/use`, { sha }),
+  changes: (q: ChangeQuery) => {
+    const p = new URLSearchParams();
+    Object.entries(q).forEach(([k, v]) => { if (v) p.set(k, String(v)); });
+    return req<ChangePage>("GET", `/api/changes?${p}`);
+  },
+  change: (id: number) => req<ChangeRow>("GET", `/api/changes/${id}`),
+  earlierChanges: (projectId: string) => req<{ items: EarlierRow[] }>("GET", `/api/projects/${enc(projectId)}/changes/earlier`),
+  teamNow: (viewing: string) => req<{ people: TeamNowPerson[]; everyone: boolean }>("GET", `/api/team/now?viewing=${enc(viewing)}`),
   refinement: (project: string, artifact: string) =>
     req<RefinementLog>("GET", `/api/projects/${enc(project)}/artifacts/${enc(artifact)}/refinement`),
   health: () => req<Health>("GET", "/api/health"),
@@ -1757,6 +1825,10 @@ export const fmtAgo = (iso?: string | null) => {
   if (s < 86400) return `${Math.floor(s / 3600)}시간 전`;
   return `${Math.floor(s / 86400)}일 전`;
 };
+
+/** 4.29.0: 과제 썸네일 주소. 내용 번호(sha)가 들어 있어 바꾸면 모두가 새 그림을 받는다 */
+export const thumbUrl = (projectId: string, sha: string, size: "s" | "l" = "l") =>
+  `${API_BASE_URL}/api/projects/${encodeURIComponent(projectId)}/thumb/${sha}?size=${size}`;
 
 const WS_RETRY_MIN_MS = 3000;
 const WS_RETRY_MAX_MS = 30000;

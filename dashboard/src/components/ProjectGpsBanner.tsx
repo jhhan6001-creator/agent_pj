@@ -8,6 +8,7 @@ import { IconNext, IconPlan, IconStage } from "./icons/AxIcons";
 import { dday, fmtDay, type Flow, type PlanGps, type PlanGpsStage, type PlanResponse, type Project } from "../api/client";
 import { buildCourse, nextStep, stationAt, STATION_LABEL, type Course, type StageTab, type Station } from "../lib/course";
 import type { MarkShape } from "./Glyphs";
+import { PersonTag } from "./People";
 import { Word, type WordTone } from "./ui";
 
 const who = (s: PlanGpsStage | null) => {
@@ -57,7 +58,7 @@ function Reading({ course, s, here, pm, compact }: { course: Course; s: Station;
         <p className="course-state"><State of={s.state} mark /></p>
       </div>
       <dl className="course-facts">
-        {(plan || here) && <Fact name="담당">{owner || <span className={here ? "text-warn" : "text-fg-muted"}>{here ? "지정 필요" : "미정"}</span>}</Fact>}
+        {(plan || here) && <Fact name="담당">{s.owner && s.ownerEmail ? <PersonTag email={s.ownerEmail} name={s.owner} /> : owner || <span className={here ? "text-warn" : "text-fg-muted"}>{here ? "지정 필요" : "미정"}</span>}</Fact>}
         {plan && <Fact name="마감"><Due due={s.due} done={s.state === "done"} /></Fact>}
         {(s.out || (plan && !compact)) && <Fact name={here ? "이번 산출물" : "산출물"} wide>{s.out || <span className="text-fg-muted">아직 정하지 않았습니다</span>}</Fact>}
       </dl>

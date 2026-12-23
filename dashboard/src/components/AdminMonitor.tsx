@@ -21,6 +21,7 @@ import { Disclosure } from "./motion";
 import { SegChoice, SegTabs } from "./SegTabs";
 import StatStrip from "./StatStrip";
 import { Card, Dots, Empty, Word } from "./ui";
+import { PersonAvatar } from "./People";
 
 type Tab = "users" | "usage" | "data" | "under";
 export type AdminJump = "access" | "rag" | "cost" | "inbox";
@@ -161,7 +162,7 @@ function UsersTab({ toast }: { toast: Toast }) {
                   <tr key={u.email} className="hover-row">
                     <td className="py-3 pl-5 pr-3">
                       <div className="flex items-center gap-2.5">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-xs font-bold text-fg ring-1 ring-line" aria-hidden>{(u.display_name || u.email).slice(0, 1)}</span>
+                        <PersonAvatar name={u.display_name || u.email} size={32} me={self} />
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 font-semibold text-fg-strong"><span className="truncate">{u.display_name || u.email}</span>{u.is_designated_admin && <Word tone="lead">관리자</Word>}</div>
                           <div className="truncate text-xs text-fg-subtle" title={u.email}>{u.email}</div>

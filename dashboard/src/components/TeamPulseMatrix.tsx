@@ -2,10 +2,12 @@
 // (이력) v0.8 → Platform 1.18 팀원 활동 매트릭스 (Slack vs 대시보드/모바일 활동 명확 구분 + 출처별 필터)
 import { useState } from "react";
 import { DISCIPLINE_LABEL, fmtAgo, type Pulse8, type PulseMember } from "../api/client";
+import { PersonAvatar } from "./People";
 import { clean, Empty } from "./ui";
 import { SkeletonRows } from "./motion";
 import { RoleIcon, StatusMark } from "./Glyphs";
 import { SegTabs } from "./SegTabs";
+import { useAccount } from "../hooks/useAccount";
 
 const MARK: Record<string, { shape: "ok" | "warn" | "idle"; cls: string; label: string }> = {
   active: { shape: "ok", cls: "text-ok-icon", label: "활동 중" },
@@ -24,6 +26,7 @@ const HEAT = ["", "bg-accent-50", "bg-accent-100", "bg-accent-200", "bg-accent-3
 export default function TeamPulseMatrix({ pulse, onMember, limit = 8 }: {
   pulse: Pulse8 | null; onMember?: (m: PulseMember) => void; limit?: number;
 }) {
+  const mine = useAccount()?.email;
   const [srcFilter, setSrcFilter] = useState<"all" | "slack" | "dashboard">("all");
   const allMembers = pulse?.members ?? [];
   const filtered = allMembers.filter((m) => {
@@ -63,6 +66,7 @@ export default function TeamPulseMatrix({ pulse, onMember, limit = 8 }: {
                     <th scope="row" className="sticky left-0 z-sticky py-2 pl-5 pr-2 text-left font-normal">
                       <button type="button" onClick={() => onMember?.(m)} className="flex max-w-full items-center gap-2 text-left">
                         <StatusMark shape={mark.shape} className={mark.cls} live={m.status === "active"} title={mark.label} />
+                        <PersonAvatar name={m.name} size={28} me={!!m.email && m.email === mine} />
                         <span className="min-w-0">
                           <span className="block truncate font-medium text-fg-strong">{m.name}</span>
                           {m.discipline && <span className="flex items-center gap-1 text-xs text-fg-muted"><RoleIcon role={m.discipline} size={14} />{DISCIPLINE_LABEL[m.discipline] ?? m.discipline}</span>}

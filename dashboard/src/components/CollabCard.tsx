@@ -6,9 +6,10 @@
 // 브라우저 입력 창 대신 카드 안에서 기한 · 의견을 적는다.
 import { useRef, useState } from "react";
 import { Check, X } from "lucide-react";
-import { IconMeeting } from "./icons/AxIcons";
-import { api, fmtAgo, type CollabAction, type CollabRequest } from "../api/client";
+import { IconMeeting, IconNext } from "./icons/AxIcons";
+import { api, fmtDay, fmtAgo, type CollabAction, type CollabRequest } from "../api/client";
 import type { MarkShape } from "./Glyphs";
+import { PersonTag } from "./People";
 import { Word, type WordTone } from "./ui";
 
 type Tone = "info" | "ok" | "err";
@@ -117,8 +118,10 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
         {showProject && (onOpenProject
           ? <button type="button" className="text-xs text-fg-muted hover:text-fg-strong hover:underline" onClick={onOpenProject}>{c.project_name}</button>
           : <span className="text-xs text-fg-muted">{c.project_name}</span>)}
-        <span className="text-xs text-fg-muted">{c.requester_name} → <b className="font-semibold text-fg">@{c.assignee_name}</b></span>
-        {(confirmed || c.due_date) && <span className="num ml-auto text-xs text-fg-secondary">{confirmed ? `확정 기한 ${confirmed}` : `요청 기한 ${c.due_date}`}</span>}
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-fg-secondary">
+          <PersonTag email={c.requester_email} name={c.requester_name} /><IconNext className="h-3.5 w-3.5 shrink-0 text-fg-subtle" title="받는 사람" />
+          <PersonTag email={c.assignee_email} name={c.assignee_name} className="font-semibold text-fg" /></span>
+        {(confirmed || c.due_date) && <span className="num ml-auto text-xs text-fg-secondary">{confirmed ? `확정 기한 ${fmtDay(confirmed)}` : `요청 기한 ${fmtDay(c.due_date)}`}</span>}
       </div>
       <p className={`break-keep ${trail ? "trail-title" : "font-semibold text-fg-strong"}`}>{c.title}</p>
       {c.description && <p className="break-keep text-xs text-fg-muted">{c.description}</p>}
@@ -127,7 +130,7 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
           {c.waiting_on && c.waiting_on.toLowerCase() === me.toLowerCase() ? "내가 답할 차례입니다" : `${c.turn_text}${myTurn ? " · 내가 대신 답할 수 있습니다" : ""}`}
         </p>
       )}
-      {c.calendar_due && <p className="break-keep text-xs text-warn">달력에는 {c.calendar_due}로 옮겨져 있습니다. 합의한 기한은 {confirmed || "없음"} 그대로입니다.</p>}
+      {c.calendar_due && <p className="break-keep text-xs text-warn">달력에는 {fmtDay(c.calendar_due)}로 옮겨져 있습니다. 합의한 기한은 {confirmed ? fmtDay(confirmed) : "없음"} 그대로입니다.</p>}
       {unscheduled && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="chip" data-tone="warn">일정 반영 대기</span>
@@ -140,8 +143,8 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
         <ol className="space-y-0.5 border-t border-line pt-1.5 text-xs text-fg-muted">
           {c.responses.slice(-4).map((r) => (
             <li key={r.id} className="break-keep">
-              <span className="text-fg-secondary">{r.actor_name}</span> · {COLLAB_ACTION_LABEL[r.action] ?? r.action}
-              {r.proposed_due_date ? ` · 기한 ${r.proposed_due_date}` : ""}{r.note ? ` — ${r.note}` : ""}
+              <PersonTag email={r.actor_email} name={r.actor_name} className="text-fg-secondary" /> · {COLLAB_ACTION_LABEL[r.action] ?? r.action}
+              {r.proposed_due_date ? ` · 기한 ${fmtDay(r.proposed_due_date)}` : ""}{r.note ? ` · ${r.note}` : ""}
               <span className="ml-1 text-fg-subtle">{fmtAgo(r.created_at)}</span>
             </li>
           ))}

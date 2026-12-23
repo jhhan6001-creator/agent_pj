@@ -14,6 +14,12 @@ export const SCREENS = {
     { name: "team", hash: "home", steps: [{ click: "팀 전체 현황" }] },
     { name: "team-many", hash: "home", scenario: "team-many", steps: [{ click: "팀 전체 현황" }], must: [".bench-tick"] }, // 4.30.0: 과제 12건 · 다섯 상태
     { name: "team-empty", hash: "home", scenario: "empty", steps: [{ click: "팀 전체 현황" }], must: ["text=아직 정식 과제가 없습니다"] },
+    // 4.29.0 (ADR 049): 썸네일 · 변경 이력 · 내 계정
+    { name: "team-grid", hash: "home", steps: [{ click: "팀 전체 현황" }, { selector: "main button:has-text('그림')" }] },
+    { name: "account", hash: "home", steps: [{ selector: "aside button[aria-haspopup=dialog]", wait: 400 }] },
+    { name: "history", hash: "history" },
+    { name: "ws-history", hash: `p/${P}`, steps: [{ selector: `[role=tab]:has-text("변경 이력")` }] },
+    { name: "thumb", hash: `p/${P}`, steps: [{ selector: "main button[aria-label*='썸네일']", wait: 400 }] },
     { name: "ws-brief", hash: `p/${P}` },
     { name: "ws-plan", hash: `p/${P}`, steps: [{ selector: `[role=tab]:has-text("과제 계획")` }] },
     { name: "ws-spec", hash: `p/${P}`, steps: [{ selector: `[role=tab]:has-text("목표 · 입력자료 · 산출물")` }] },
@@ -50,6 +56,9 @@ export const SCREENS = {
     { name: "team", hash: "home", steps: [{ click: "팀 전체 현황" }], must: ["text=최근 AI 결과"] },
     { name: "team-many", hash: "home", scenario: "team-many", steps: [{ click: "팀 전체 현황" }] },
     { name: "projects", hash: "projects" },
+    { name: "account", hash: "home", steps: [{ selector: "header [aria-label^='내 계정']", wait: 700 }] },
+    { name: "history", hash: "history" },
+    { name: "ws-history", hash: `p/${P}`, steps: [{ selector: `[role=tab]:has-text("변경 이력")` }] },
     { name: "ws-brief", hash: `p/${P}` },
     { name: "ws-plan", hash: `p/${P}`, steps: [{ selector: `[role=tab]:has-text("과제 계획")` }] },
     { name: "ws-spec", hash: `p/${P}`, steps: [{ selector: `[role=tab]:has-text("목표 · 입력자료 · 산출물")` }] },

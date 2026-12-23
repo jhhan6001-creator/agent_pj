@@ -19,6 +19,8 @@ import { Card, Empty } from "../components/ui";
 import EngineeringStudio, { isLabSheet } from "../components/EngineeringStudio";
 import AiPulseBanner from "../components/AiPulseBanner";
 import { RevisionReviewButton } from "../components/RevisionReview";
+import { HistoryButton } from "../components/ChangeHistory";
+import { PersonTag, MadeByTag } from "../components/People";
 
 const DIFF_LABEL: Record<string, string> = { OK: "적합", WARNING: "주의", CONFLICT: "기준 초과" };
 /** 3.5.0: 파일 이름으로 입력물 분류 짐작 (분류를 「기타」로 두고 올렸을 때) */
@@ -159,9 +161,10 @@ function CharterEditor({ projectId, charter, toast, onSaved, tick }: {
           <button className="btn-ghost py-1" onClick={cancel}>취소</button>
           <button className="btn-primary py-1" onClick={save}><Save className="h-4 w-4" />{conflicts.length ? "내 입력으로 저장" : "저장 + Slack 알림"}</button>
         </>
-      ) : canEdit ? (
-        <button className="btn-ghost py-1" onClick={start}><IconEdit className="h-4 w-4" />수정</button>
-      ) : null}>
+      ) : <>
+        <HistoryButton entity="project" id={projectId} title="과제 핵심 목표 · 기준" className="btn-quiet" />
+        {canEdit && <button className="btn-ghost" onClick={start}><IconEdit className="h-4 w-4" />수정</button>}
+      </>}>
       <SlackDeliveryBar projectId={projectId} tick={tick + deliveryTick} toast={toast} />
       {edit && conflicts.length > 0 && (
         <div className="mx-4 mt-3 space-y-1.5 rounded-lg border border-warn-icon/50 bg-warn-tint/40 p-3 text-xs text-warn">
@@ -390,7 +393,8 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
                         </details>)}
                     {inp.memo && <p className="mt-0.5 text-fg-secondary">{inp.memo}</p>}
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-meta text-fg-subtle">
-                      <span>{inp.uploaded_by_name} · {Math.max(1, Math.round(inp.size_bytes / 1024))}KB · {fmtTime(inp.created_at)}</span>
+                      <PersonTag email={inp.uploaded_by} name={inp.uploaded_by_name} className="text-fg-secondary" />
+                      <span>{fmtTime(inp.created_at)} · {Math.max(1, Math.round(inp.size_bytes / 1024))}KB</span>
                       {inp.ai_status_label && (
                         <span className={`inline-flex items-center gap-1 rounded px-1.5 ${inp.ai_status === "indexing" ? "text-accent" : inp.ai_status === "failed" ? "text-danger" : inp.ai_status === "stored" ? "text-fg-muted" : "text-ok"}`}>
                           {inp.ai_status === "indexing" && <span className="led" data-tone="run" aria-hidden />}{inp.ai_status_label}
@@ -540,12 +544,17 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
                   <div className="line-clamp-2 text-xs text-fg-muted">{a.summary.headline}</div>
                   {a.prl && <div className="text-xs text-accent">PRL {a.prl.level}/5 {a.prl.next && `· 다음: ${a.prl.next}`}</div>}
                   <div className="mt-0.5 flex items-center gap-1 text-xs text-fg-muted">{a.status} · <ProviderMark provider={a.author_model || ""} size={14} />{a.author_model} · {fmtTime(a.created_at)}</div>
+                  <MadeByTag by={a.made_by} className="mt-0.5 text-xs text-fg-muted" />
                   {a.release && <div className="text-xs text-fg-muted" title={a.release.build || undefined}>등록 당시 Platform v{a.release.platform_version} · AX Engine v{a.release.engine_version}</div>}
                 </button>
               ))}
             </div>
             <div className="markdown max-h-[600px] overflow-y-auto p-5">
-              {shown && <RevisionReviewButton projectId={projectId} artifact={shown} all={bundle?.artifacts ?? []} toast={toast} />}
+              {shown && <div className="mb-3 flex flex-wrap items-center gap-2">
+                <MadeByTag by={shown.made_by} className="mr-auto text-sm text-fg-muted" />
+                <RevisionReviewButton projectId={projectId} artifact={shown} all={bundle?.artifacts ?? []} toast={toast} />
+                <HistoryButton entity="artifact" id={shown.artifact_id} title={`${shown.author.name} v${shown.version}`} className="btn-ghost text-sm" />
+              </div>}
               {shown && <RefinementHistory key={shown.artifact_id} project={projectId} item={shown} />}
               <EvidenceNotices notices={shown?.evidence_notices} />
               {shown ? <ClaimReport key={shown.artifact_id} projectId={projectId} artifactId={shown.artifact_id}

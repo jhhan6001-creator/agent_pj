@@ -34,12 +34,13 @@ import LastRunStrip, { LastRunText } from "../components/LastRunStrip";
 import RunHealthPanel from "../components/RunHealthPanel";
 import PlanReviewBoard from "../components/PlanReviewBoard";
 import ProjectDialogPanel from "../components/ProjectDialogPanel";
-import { OwnerSelect, useTeamPeople } from "../components/People";
-import { TactileIcon } from "../components/fx/TactileIcon";
-import { trackAssetKey } from "../lib/tactileAssets";
+import { useTeamPeople, OwnerSelect } from "../components/People";
+import { ProjectHistory } from "../components/ChangeHistory";
+import { ViewersNow, LastEdited } from "../components/ProjectPeople";
+import { ThumbButton } from "../components/ProjectThumb";
 
-type Sub = "brief" | "plan" | "spec" | "ecad" | "design" | "fw" | "files" | "flow";
-const SUBS: Sub[] = ["brief", "plan", "spec", "ecad", "design", "fw", "files", "flow"];
+type Sub = "brief" | "plan" | "spec" | "ecad" | "design" | "fw" | "files" | "flow" | "history";
+const SUBS: Sub[] = ["brief", "plan", "spec", "ecad", "design", "fw", "files", "flow", "history"];
 const asSub = (t: string): Sub | "" => (SUBS.includes(t as Sub) ? (t as Sub) : "");
 
 export default function ProjectWorkspace({ projectId, project, tick, progress, toast, reload }: {
@@ -104,6 +105,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   // 3.4.0: PM 지정 · 개요서 실시간 수정 & 인라인 응답 · 단계 재정리 연계
   const people = useTeamPeople(can("view_milestones_meetings"));
   const [pm, setPm] = useState<ProjectPm | null>(null);
+  const pmEmail = pm?.pm_email ?? project?.owner?.email ?? "", pmName = pm?.pm_name ?? project?.owner?.name; // 읽는 동안에는 과제 목록의 담당자(같은 사람)
   // 3.5.0: 과제 대화에서 AI가 개요서를 고치면 바뀐 항목을 왼쪽 개요서에 잠시 표시한다
   const [briefChanged, setBriefChanged] = useState<string[]>([]);
   const onBriefChanged = useCallback((keys: string[]) => {
@@ -203,6 +205,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     { id: "fw", label: "펌웨어 빌드", show: can("view_artifacts") && !incubating, hint: "소스 판본을 검증 빌드하는 곳" },
     { id: "files", label: "세부 산출물", show: can("view_artifacts") && (!incubating || !!project?.thread_ts), hint: "결과를 검토하는 곳" },
     { id: "flow", label: "AI 분석 흐름도", show: !incubating },
+    { id: "history", label: "변경 이력", show: true },
   ];
   const curSub = subs.find((s) => s.id === sub && s.show) ? sub : "brief";
   const curHint = subs.find((s) => s.id === curSub)?.hint;
@@ -228,7 +231,6 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       <ArrowLeft className="h-4 w-4" aria-hidden />오늘 할 일
     </button>
   );
-  const trackArt = incubating ? null : trackAssetKey(project?.track_type, flow?.track_name ?? project?.track_name);
   const pct = flow?.stages.length ? Math.round((flow.stages.filter((s) => s.status === "done").length / flow.stages.length) * 100) : 0;
 
   return (
@@ -237,7 +239,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         <header className="space-y-3">
           <div className="rounded-2xl border border-line bg-surface p-4 space-y-3">
             <div className="flex items-start justify-between gap-2">
-              {trackArt && <TactileIcon track={trackArt} size={44} />}
+              <ThumbButton id={projectId} size={48} toast={toast} />
               <div className="min-w-0 flex-1 space-y-1">
                 {editName === null ? (
                   <h1 className="break-keep text-[1.15rem] font-bold leading-snug text-fg-strong">
@@ -259,7 +261,6 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
                 )}
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-muted">
                   {incubating ? <span>아이디어방</span> : <TrackLabel className="text-fg" type={project?.track_type} name={flow?.track_name ?? project?.track_name} />}
-                  {project?.updated_at && <span>· {fmtAgo(project.updated_at)}</span>}
                 </div>
               </div>
               <button
@@ -271,6 +272,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
                 <IconMore className="h-4 w-4" />
               </button>
             </div>
+            {project && <div className="!mt-1 -mb-1 flex flex-wrap items-center gap-x-3 text-xs text-fg"><LastEdited short project={project} onOpen={() => setSub("history")} /><ViewersNow short projectId={projectId} /></div>}
 
             {(project?.bottleneck_tag || nextMs) && (
               <div className="flex flex-wrap items-center gap-2 text-xs text-fg-secondary">
@@ -284,14 +286,14 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             <div className={incubating ? "" : "border-t border-line pt-3"}>{gpsBar}</div>
             {/* 1.24.0: 화면별 AI 버튼은 화면 오른쪽 아래 「AI 지시」 버튼 하나로 모았다 (이 과제가 대상으로 잡힌다) */}
           </div>
-          {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} />}
+          {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} asker={project?.busy_by?.name} />}
         </header>
       ) : (
         <header className="space-y-3">
-          {back}
-          {/* 4.17.0 트랙 3D 아이콘(56px, 장식) + 머리 세 줄. 아이디어방은 트랙이 없어 아이콘 없이 */}
-          <div className="flex items-start gap-4">
-          {trackArt && <TactileIcon track={trackArt} size={56} className="mt-0.5" />}
+          <div className="flex items-center justify-between gap-4">{back}<ViewersNow projectId={projectId} /></div>
+          {/* 과제 썸네일(그림이 없으면 트랙 기본 그림) + 머리 세 줄 */}
+          <div className="flex items-start gap-5">
+          <ThumbButton id={projectId} size={72} toast={toast} className="mt-0.5" />
           <div className="min-w-0 flex-1 space-y-3">
           {/* 4.14.0 10.3 머리 1줄: 제목(연필은 hover · 초점 때만) + 코드 + 병목 칩 */}
           <div className="group flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -318,19 +320,19 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               <IconOwner className="h-4 w-4 text-fg-subtle" aria-hidden />
               <span className="text-t5 text-fg-muted">PM</span>
               {can("approve_gates") || can("edit_project_plans") ? (
-                <span className="inline-block w-36">
-                  <OwnerSelect value={pm?.pm_email || ""} people={people} label="과제 PM 지정" onChange={async (em) => {
+                <span className="inline-block w-32">
+                  <OwnerSelect value={pmEmail} people={people} label="과제 PM 지정" onChange={async (em) => {
                     try { const res = await api.setProjectPm(projectId, em); setPm(res); toast(res.pm_name ? `과제 PM을 ${res.pm_name}님으로 지정했습니다.` : "PM 지정을 해제했습니다.", "ok"); }
                     catch (e: any) { toast(e.message, "err"); }
                   }} />
                 </span>
               ) : (
-                <span className="font-medium text-fg">{pm?.pm_name || "미지정"}</span>
+                <span className="font-medium text-fg">{pmName || "미지정"}</span>
               )}
             </span>
             <span className="inline-flex items-center gap-1.5"><span className="text-t5 text-fg-muted">트랙</span>{incubating ? <span className="text-fg">미확정 (아이디어방)</span> : <TrackLabel className="text-fg" type={project?.track_type} name={flow?.track_name ?? project?.track_name} />}</span>
             {incubating && <span className="text-fg-muted">아이디어방 단계</span>}
-            {project?.updated_at && <span className="inline-flex items-center gap-1.5"><span className="text-t5 text-fg-muted">갱신</span>{fmtAgo(project.updated_at)}</span>}
+            {project && <LastEdited project={project} onOpen={() => setSub("history")} />}
             {project?.release && <span className="inline-flex h-6 w-6 items-center justify-center rounded text-fg-subtle hover:text-fg" tabIndex={0} role="img"
               title={`생성 당시 Platform v${project.release.platform_version} · AX Engine v${project.release.engine_version}${project.release.build ? ` · ${project.release.build}` : ""}`}
               aria-label={`생성 당시 Platform v${project.release.platform_version} · AX Engine v${project.release.engine_version}`}><IconInfo className="h-4 w-4" aria-hidden /></span>}
@@ -346,7 +348,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
           </div>
           </div>
           {gpsBar}
-          {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} />}
+          {working && <AiWorking projectId={projectId} title={working.title} events={progress} since={working.since} asker={project?.busy_by?.name} />}
         </header>
       )}
 
@@ -468,6 +470,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       {curSub === "design" && <DesignBox key={projectId} projectId={projectId} tick={tick} toast={toast} viewToken={designView} />}
       {curSub === "files" && <ArtifactLibrary projects={project ? [project] : []} lockProject={projectId} tick={tick} toast={toast} />}
       {curSub === "flow" && <LivePipeline projectId={projectId} project={project} tick={tick} progress={progress} toast={toast} />}
+      {curSub === "history" && <ProjectHistory key={projectId} projectId={projectId} tick={tick} />}
       </div>
 
       {thumbBar && (

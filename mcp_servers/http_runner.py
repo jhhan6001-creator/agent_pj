@@ -44,6 +44,25 @@ class LeadTokenMiddleware:
         await self.app(scope, receive, send)
 
 
+def track_requester(mcp: Any) -> None:
+    """Platform 4.29.0: 본체가 부른 도구는 요청한 사람 이름으로, 외부 AI 도구가 직접 부르면 「외부 AI 도구」 로 변경 이력을 남긴다."""
+    from fastmcp.server.middleware import Middleware
+
+    from core import change_log
+
+    change_log.set_process_via("mcp")
+
+    class Requester(Middleware):
+        async def on_call_tool(self, context: Any, call_next: Any) -> Any:
+            request = getattr(context.fastmcp_context, "request_context", None)
+            meta = getattr(request, "meta", None)
+            who = meta.get(change_log.META_KEY) if isinstance(meta, dict) else getattr(meta, change_log.META_KEY, None)
+            with change_log.incoming(who):
+                return await call_next(context)
+
+    mcp.add_middleware(Requester())
+
+
 def build_http_app(mcp: Any, token: str) -> Any:
     """FastMCP 서버 → `/mcp` 경로의 Streamable HTTP ASGI 앱 + 토큰 검사."""
     app = mcp.http_app(path="/mcp")
@@ -68,6 +87,7 @@ def serve(mcp: Any, default_port: int) -> None:
     parser.add_argument("--port", type=int, default=None)
     args, _ = parser.parse_known_args()
     _setup_stderr()
+    track_requester(mcp)
     if not args.http:
         mcp.run(show_banner=False)
         return

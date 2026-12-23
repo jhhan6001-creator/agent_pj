@@ -5,7 +5,7 @@ import type { Flow, PlanResponse, Project } from "../api/client";
 export type StageTab = "plan" | "spec" | "files" | "flow";
 /** 끝남 · 지금 · 승인 대기 · 보완 필요 · 막힘 · 남음 */
 export type StationState = "done" | "now" | "wait" | "fix" | "bad" | "todo";
-export interface Station { key: string; seq: number; label: string; state: StationState; owner: string; due: string; out: string; count: number }
+export interface Station { key: string; seq: number; label: string; state: StationState; owner: string; ownerEmail?: string; due: string; out: string; count: number }
 export interface Course {
   kind: "plan" | "track";
   stations: Station[];
@@ -30,7 +30,7 @@ export function buildCourse(flow: Flow | null, plan: PlanResponse | null, waitin
       stations: list.map((s, i) => ({
         key: s.stage_id, seq: i + 1, label: s.title,
         state: s.status === "done" ? "done" : s.status === "blocked" ? "bad" : i === at ? (waiting ? "wait" : "now") : "todo",
-        owner: s.owner_name || s.discipline_label || "", due: s.due_date, out: s.stage_deliverable, count: 0,
+        owner: s.owner_name || s.discipline_label || "", ownerEmail: s.owner_name ? s.owner_email : "", due: s.due_date, out: s.stage_deliverable, count: 0,
       })),
     };
   }

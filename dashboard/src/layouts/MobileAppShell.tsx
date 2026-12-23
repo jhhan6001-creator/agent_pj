@@ -13,10 +13,12 @@ import { useScrolled } from "../hooks/useScrolled";
 import BottleneckModal from "../components/BottleneckModal";
 import MobileBottomSheet from "../components/MobileBottomSheet";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
+import { AccountButton, AccountNotice } from "../components/AccountCard";
+import { ProjectFace } from "../components/ProjectThumb";
 import { backToHome, cameFrom } from "../lib/viewState";
 import type { Route, ShellProps } from "./AppShell";
 import { BottleneckMark } from "../components/Glyphs";
-import { AiHeaderChip, ProjectAiMark } from "../components/AiSignals";
+import { AiHeaderChip } from "../components/AiSignals";
 import { OpticalAperture } from "../components/fx";
 import { openCopilot, useCopilotStatus } from "../lib/copilotBus";
 import AiQuickSheet from "../components/AiQuickSheet";
@@ -25,7 +27,7 @@ import MobileAiCommandSheet, { useMobileAiTrigger, type QuickToolAction } from "
 
 const PAGE_TITLE: Record<string, string> = {
   home: "선행연구팀 AX", projects: "과제", urgent: "긴급 · 단기업무", calendar: "일정 및 달력", research: "리서치 · 근거 DB",
-  improve: "지식·기준 관리", models: "내 AI 연결", settings: "내 설정", office: "라이브 오피스", more: "더보기",
+  improve: "지식·기준 관리", models: "내 AI 연결", settings: "내 설정", office: "라이브 오피스", more: "더보기", history: "변경 이력",
 };
 
 function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
@@ -37,7 +39,7 @@ function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
     <button key={p.project_id} onClick={() => { onClose(); go({ page: "project", id: p.project_id }); }}
       className={`flex min-h-[54px] w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left press-card ${
         current === p.project_id ? "border border-accent-line/40 bg-brand/12" : "bg-overlay/[0.02] active:bg-overlay/[0.07]"}`}>
-      <ProjectAiMark p={p} hollow={hollow} />
+      <ProjectFace p={p} size={36} hollow={hollow} />
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 break-keep text-[0.95rem] font-medium leading-snug text-fg-strong">{p.project_name}</span>
         {p.project_code && <span className="mono mt-0.5 block text-meta text-fg-muted">{p.project_code}</span>}
@@ -143,7 +145,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
     { r: { page: "home" }, label: "오늘", icon: IconHome, show: true, on: route.page === "home" },
     { r: { page: "projects" }, label: "과제", icon: IconProjects, show: true, on: ["projects", "project", "urgent"].includes(route.page) },
     { r: { page: "calendar" }, label: "일정", icon: IconCalendar, show: can("view_milestones_meetings"), on: route.page === "calendar" },
-    { r: { page: "more" }, label: "더보기", icon: IconMore, show: true, on: ["more", "models", "improve", "research", "office", "settings"].includes(route.page) },
+    { r: { page: "more" }, label: "더보기", icon: IconMore, show: true, on: ["more", "models", "improve", "research", "office", "settings", "history"].includes(route.page) },
   ];
   const shown = tabs.filter((t) => t.show);
   const activeTabIdx = Math.max(0, shown.findIndex((x) => x.on));
@@ -186,11 +188,13 @@ export default function MobileAppShell({ route, go, projects, connected, health,
             <AiHeaderChip open={(id) => go({ page: "project", id })} />
             <CopilotButton connected={connected} />
             <AiQuickSheet compact hideTrigger connected={connected} mock={health?.mock} onOpenFull={() => go({ page: "models" })} />
+            <AccountButton go={go} />
           </div>
         </div>
       </header>
 
       <SessionExpiredBanner />
+      <AccountNotice />
       {me?.preview && (
         <div className="border-b border-line bg-surface px-4 py-2 text-xs text-fg-muted">팀원 권한 화면을 미리 보는 중입니다.</div>
       )}

@@ -1,32 +1,24 @@
-// v0.91/v0.92 모바일 [더보기] 탭 (1.24.0: 긴급·단기업무 · 리서치·근거 DB 추가) — 내 AI 연결(GPT · Gemini 구독 상태) · 글자 크기 · 지식·기준 관리(팀장) · 팀원 뷰 미리보기(팀장) 1열 리스트
+// v0.91/v0.92 모바일 [더보기] 탭 (1.24.0: 긴급·단기업무 · 리서치·근거 DB 추가) — 내 계정 · 변경 이력 · 내 AI 연결(GPT · Gemini 구독 상태) · 글자 크기 · 지식·기준 관리(팀장) 1열 리스트
 import { ChevronRight, Type } from "lucide-react";
-import { IconConnect, IconLock, IconResearch, IconSettings, IconUrgent, IconUser } from "../components/icons/AxIcons";
+import { IconConnect, IconHistory, IconLock, IconResearch, IconSettings, IconUrgent } from "../components/icons/AxIcons";
 import { OpticalDial } from "../components/fx";
 import type { Health } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { WorkerStatus, useFontSize, type Route } from "../layouts/AppShell";
 import { OnboardingReopen } from "../components/OnboardingCard";
 import { SegChoice } from "../components/SegTabs";
+import { AccountHead } from "../components/AccountCard";
 
 export default function MorePage({ go, connected, health }: { go: (r: Route) => void; connected: boolean; health: Health | null }) {
-  const { me, can, setPreview } = useAuth();
+  const { can } = useAuth();
   const [font, setFont] = useFontSize();
   const isLead = can("manage_rules") || can("manage_users_permissions");
-  const name = me?.display_name || (me?.local ? "이 PC" : me?.email || "");
   const row = "touch flex w-full items-center gap-3 px-4 py-3 text-left text-base text-fg-strong";
   return (
     <div>
       <h1 className="sr-only">더보기</h1>
-      <div className="border-b border-line px-4 py-4">
-        <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-md bg-surface-subtle text-base font-semibold text-fg">{(name || "?").slice(0, 1)}</span>
-          <div className="min-w-0">
-            <div className="truncate text-base font-semibold text-fg-strong">{name || "사용자"}</div>
-            <div className="text-xs text-fg-muted">{me?.role === "lead" ? "관리자" : me?.role === "member" ? "팀원" : me?.role}
-              {" · "}{connected ? "실시간 연결됨" : "재연결 중"}{health?.mock ? " · 모의 LLM" : ""}</div>
-          </div>
-        </div>
-      </div>
+      {/* 4.29.0: 누르면 접속 중인 사람 · 내 작업 이력 · 다른 계정으로 로그인 */}
+      <AccountHead go={go} connected={connected} />
       <div className="divide-y divide-line border-b border-line">
         {/* 1.24.0: 하단 탭에서 빠진 화면은 여기서 들어간다 */}
         <button className={row} onClick={() => go({ page: "urgent" })}>
@@ -35,6 +27,11 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
         {can("view_artifacts") && (
           <button className={row} onClick={() => go({ page: "research" })}>
             <IconResearch className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">리서치 · 근거 DB</span><ChevronRight className="h-4 w-4 text-fg-subtle" />
+          </button>
+        )}
+        {can("view_team_pulse") && (
+          <button className={row} onClick={() => go({ page: "history" })}>
+            <IconHistory className="h-5 w-5 shrink-0 text-fg-muted" /><span className="flex-1">변경 이력</span><ChevronRight className="h-4 w-4 text-fg-subtle" />
           </button>
         )}
         {can("use_personal_llm") && (
@@ -58,15 +55,10 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
             <IconLock className="h-3.5 w-3.5 text-fg-subtle" /><ChevronRight className="h-4 w-4 text-fg-subtle" />
           </button>
         )}
-        {me?.local && (
-          <button className={row} onClick={() => setPreview(me.preview ? null : "member")}>
-            <IconUser className="h-5 w-5 shrink-0 text-fg-muted" />
-            <span className="flex-1">{me.preview ? "팀원 뷰 미리보기 끝내기" : "팀원 뷰 미리보기"}</span>
-          </button>
-        )}
       </div>
       <div className="px-4 py-4 text-xs leading-relaxed text-fg-muted">
         <div className="mb-2"><OnboardingReopen /></div>
+        {health?.mock && <div className="mb-2">모의 LLM으로 실행 중</div>}
         이지템 선행연구팀 AX · 홈 화면에 추가하면 앱처럼 전체 화면으로 열립니다
         (iPhone: Safari 공유 버튼 → 홈 화면에 추가 · Android: Chrome ⋮ → 홈 화면에 추가).
       </div>

@@ -6,6 +6,7 @@ import { IconInfo, IconNext } from "./icons/AxIcons";
 import { fmtAgo } from "../api/client";
 import type { AttentionItem } from "../lib/homeSignals";
 import { StatusMark } from "./Glyphs";
+import { ProjectThumb } from "./ProjectThumb";
 
 export default function AttentionList({ items, loaded, criteria, onOpen, onBottlenecks }: {
   items: AttentionItem[]; loaded: boolean; criteria: string;
@@ -35,7 +36,7 @@ export default function AttentionList({ items, loaded, criteria, onOpen, onBottl
                 <StatusMark shape={it.shape} />{it.kind}
               </span>
               <div className="min-w-0 max-md:col-span-2 max-md:row-start-2">
-                <div className="text-sm font-medium text-fg-strong">{it.project_name || "과제 미지정"}</div>
+                <div className="flex items-center gap-2 text-sm font-medium text-fg-strong">{it.project_id && <ProjectThumb id={it.project_id} size={20} />}<span className="min-w-0 break-keep">{it.project_name || "과제 미지정"}</span></div>
                 <p className="mt-0.5 text-sm leading-relaxed text-fg-secondary">{it.reason}</p>
               </div>
               <div className="flex items-center gap-3 max-md:col-start-2 max-md:row-start-1">

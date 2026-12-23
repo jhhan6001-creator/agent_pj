@@ -8,6 +8,7 @@ import { ChevronDown, Send } from "lucide-react";
 import { IconAgent, IconMeeting, IconNext, IconPlan, IconReport, IconRisk, IconShield } from "./icons/AxIcons";
 import { OpticalAperture } from "./fx";
 import { api, fmtAgo, type BusEvent, type DialogItem, type PlanGps, type ProjectDialogResponse } from "../api/client";
+import { PersonTag } from "./People";
 import { Card } from "./ui";
 import AiPulseBanner from "./AiPulseBanner";
 import TaskRow, { TaskList } from "./TaskRow";
@@ -227,7 +228,7 @@ function Bubble({ m, open, onToggle, onAnswer, onOpenTab, onRetry }: {
     return (
       <div className="dialog-in ml-8 rounded-xl border border-line bg-overlay/[0.035] px-3 py-2 text-sm">
         <div className="mb-0.5 flex items-center gap-1.5 text-meta text-fg-subtle">
-          <span className="font-medium text-fg-secondary">{m.author_name || "나"}</span>
+          <PersonTag email={m.author_email} name={m.author_name || (m.author_email ? "" : "나")} className="font-medium text-fg-secondary" />
           <span>· {m.meta.answering ? "AI 질문에 답함" : KIND_LABEL[m.kind]}</span>
           <span className="ml-auto">{fmtAgo(m.created_at)}</span>
         </div>

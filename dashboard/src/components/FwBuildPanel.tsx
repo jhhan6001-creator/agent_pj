@@ -7,6 +7,7 @@ import { Loader2, Plus, Trash2 } from "lucide-react";
 import { IconApprove, IconBuild, IconDownload, IconDue, IconFail, IconPending, IconSkip, IconUnknown, IconUpload } from "./icons/AxIcons";
 import { api, fmtAgo, type FwBinding, type FwBoard, type FwHome, type FwRun, type FwStepStatus } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { PersonTag } from "./People";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 const STEP: Record<FwStepStatus, { label: string; cls: string; Icon: typeof IconApprove }> = {
@@ -105,7 +106,8 @@ export default function FwBuildPanel({ projectId, tick, toast }: { projectId: st
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <p className="font-semibold text-fg-strong">{s.revision}{s.origin === "change" ? " · 변경안" : ""}</p>
-                    <p className="text-fg-muted">{s.board} · C {s.c_files}개{s.has_tests ? " · PC 시험 코드 있음" : ""} · {fmtAgo(s.uploaded_at)}</p>
+                    <p className="text-fg-muted">{s.board} · C {s.c_files}개{s.has_tests ? " · PC 시험 코드 있음" : ""}</p>
+                    <p className="flex items-center gap-1.5 text-fg-muted"><PersonTag email={s.uploaded_by} className="text-fg-secondary" /><span className="shrink-0">{fmtAgo(s.uploaded_at)}</span></p>
                     {s.change && <p className="text-fg-secondary">{s.change.path} {s.change.hunks}곳 · {s.change.requirement_ids.join(", ")}</p>}
                   </div>
                   <button type="button" className="btn-primary press" disabled={busy || !home.boards.some((b) => b.board === s.board)}
@@ -241,7 +243,7 @@ function RunView({ run, projectId }: { run: FwRun; projectId: string }) {
       {t?.log_tail && <details><summary className="cursor-pointer text-fg-secondary">빌드 기록</summary><pre className="max-h-48 overflow-auto whitespace-pre-wrap text-fg-secondary">{t.log_tail}</pre></details>}
       {r?.error && <p className="text-danger">{r.error}</p>}
       {r?.bundle && <a className="btn-ghost inline-flex" href={api.fwBundleUrl(projectId, run.id)}><IconDownload className="h-4 w-4" aria-hidden />검토 묶음 받기{t?.status === "built" ? " (실행 파일 포함)" : " (실행 파일 없음)"}</a>}
-      <p className="text-fg-muted">{run.started_by} · {fmtAgo(run.started_at)}</p>
+      <p className="flex items-center gap-1.5 text-fg-muted"><PersonTag email={run.started_by} className="text-fg-secondary" /><span className="shrink-0">{fmtAgo(run.started_at)} 실행</span></p>
     </section>
   );
 }
