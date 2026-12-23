@@ -18,7 +18,7 @@ type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 const TOOL: Record<string, [name: string, use: string]> = {
   cadquery: ["CadQuery", "기구 STEP · STL 만들기"],
   skidl: ["SKiDL", "회로 연결표를 KiCad 회로도로 만들기"],
-  iar_arm_92: ["IAR Embedded Workbench 9.2", "펌웨어를 가장 먼저 빌드하는 상용 도구"],
+  iar_arm_92: ["IAR for Arm 9.2", "펌웨어를 가장 먼저 빌드하는 상용 도구"],
   arm_none_eabi_gcc: ["Arm GNU Toolchain", "IAR이 없을 때 쓰는 펌웨어 빌드"],
   mingw_gcc: ["호스트 GCC", "펌웨어 상태 전이를 PC에서 검증"],
   ngspice: ["ngspice", "회로 시뮬레이션"],

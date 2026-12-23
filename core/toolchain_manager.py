@@ -266,6 +266,10 @@ class ToolchainManager:
             raise ToolchainError("UNKNOWN_TOOL", f"매니페스트에 없는 툴: {tool_id}")
         return spec
 
+    def name(self, tool_id: str) -> str:
+        """사람이 읽는 도구 이름 (변경 이력에 남는 말)."""
+        return str(self.spec(tool_id).get("name") or tool_id)
+
     def tool_ids(self) -> list[str]:
         return list((self.manifest.get("tools") or {}).keys())
 
