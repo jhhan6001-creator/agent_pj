@@ -6,11 +6,11 @@ import { ChevronDown } from "lucide-react";
 import { api, projectLabel, thumbUrl, type ChangePage, type ChangeQuery, type ChangeRow, type EarlierRow, type FieldChange, type TeamPerson } from "../api/client";
 import { useProject, useProjects } from "../context/ProjectsContext";
 import { useAccount } from "../hooks/useAccount";
-import { whatText } from "../lib/changes";
+import { whatText, whoText } from "../lib/changes";
 import { clockOf, dateText, dayOf, dayText, whenText } from "../lib/when";
 import { Disclosure, SkeletonRows } from "./motion";
 import { IconHistory, IconNext } from "./icons/AxIcons";
-import { AiAvatar, PersonAvatar } from "./People";
+import { ActorAvatar, AiAvatar, PersonAvatar } from "./People";
 import { ProjectThumb } from "./ProjectThumb";
 import { SheetDialog, useSheet } from "./SheetDialog";
 import { Empty } from "./ui";
@@ -88,7 +88,6 @@ function Change({ c, row, full }: { c: FieldChange; row: ChangeRow; full: boolea
 }
 
 function Row({ row: listed, withProject, onOpen }: { row: ChangeRow; withProject: boolean; onOpen?: (projectId: string) => void }) {
-  const me = useAccount();
   const known = useProject(withProject ? listed.project_id : "");
   const [open, setOpen] = useState(false);
   const [whole, setWhole] = useState<ChangeRow | null>(null);
@@ -104,10 +103,10 @@ function Row({ row: listed, withProject, onOpen }: { row: ChangeRow; withProject
   const where = [VIA_TEXT[row.via], row.auto && `${row.auto}에 따라 자동으로`].filter(Boolean).join(" · ");
   return (
     <li className="relative pb-5 pl-12 last:pb-1">
-      <span className="absolute left-0 top-0 bg-surface">{row.by_ai || !actor.name ? <AiAvatar size={32} /> : <PersonAvatar name={actor.name} size={32} me={!!me?.email && actor.email === me.email} />}</span>
+      <span className="absolute left-0 top-0 bg-surface"><ActorAvatar row={row} /></span>
       <div className="flex items-baseline gap-3">
         <p className="min-w-0 flex-1 break-keep text-t4 text-fg">
-          <b className="font-semibold text-fg-strong" title={actor.email || undefined}>{row.by_ai ? "AX" : actor.name || "시스템"}</b>
+          <b className="font-semibold text-fg-strong" title={actor.email || undefined}>{whoText(row)}</b>
           {row.by_ai && actor.name && <span className="text-fg-muted"> 요청 {actor.name}</span>}
           <span className="mx-1.5 text-fg-disabled" aria-hidden="true">·</span>{whatText(row)}
         </p>

@@ -1,10 +1,9 @@
 // 4.29.0 과제와 사람 (ADR 049): 이 과제를 지금 함께 보는 사람과 마지막으로 고친 사람
 import { fmtAgo, type Project } from "../api/client";
-import { useAccount } from "../hooks/useAccount";
-import { whatText } from "../lib/changes";
+import { whatText, whoText } from "../lib/changes";
 import { useTeamNow } from "../lib/teamNow";
 import { whenText } from "../lib/when";
-import { AiAvatar, AvatarStack, PersonAvatar } from "./People";
+import { ActorAvatar, AvatarStack } from "./People";
 
 /** 나 말고 지금 이 과제를 보고 있는 사람. 없으면 아무것도 그리지 않는다. short: 좁은 자리에서 두 명부터 이름 대신 인원만 */
 export function ViewersNow({ projectId, short = false }: { projectId: string; short?: boolean }) {
@@ -22,13 +21,12 @@ export function ViewersNow({ projectId, short = false }: { projectId: string; sh
 
 /** 마지막으로 고친 사람의 얼굴 자리. AI 가 고쳤으면 AI 표시 */
 export function LastEditor({ project, size = 24 }: { project: Project; size?: number }) {
-  const me = useAccount();
   const last = project.last_change;
   if (!last) return null;
-  const who = last.actor.name || "시스템";
+  const asked = last.by_ai && last.actor.name ? ` (요청 ${last.actor.name})` : "";
   return (
-    <span className="inline-flex shrink-0" title={`${last.by_ai ? `AX (요청 ${who})` : who} · ${whatText(last)} · ${whenText(last.at)}`}>
-      {last.by_ai || !last.actor.name ? <AiAvatar size={size} /> : <PersonAvatar name={who} size={size} me={!!me?.email && last.actor.email === me.email} />}
+    <span className="inline-flex shrink-0" title={`${whoText(last)}${asked} · ${whatText(last)} · ${whenText(last.at)}`}>
+      <ActorAvatar row={last} size={size} />
     </span>
   );
 }
@@ -41,7 +39,7 @@ export function LastEdited({ project, onOpen, short = false }: { project: Projec
     <button type="button" onClick={onOpen} className="inline-flex items-center gap-1.5 rounded-md underline-offset-2 hover:underline max-md:min-h-[44px]">
       {!short && <span className="text-t5 text-fg-muted">마지막 수정</span>}
       <LastEditor project={project} />
-      <span>{last.by_ai ? "AX" : last.actor.name || "시스템"} <span className="text-fg-muted">{fmtAgo(last.at)}{short && " 수정"}</span></span>
+      <span>{whoText(last)} <span className="text-fg-muted">{fmtAgo(last.at)}{short && " 수정"}</span></span>
     </button>
   );
 }

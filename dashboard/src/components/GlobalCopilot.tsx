@@ -10,7 +10,6 @@ import { observeSuggestion } from "../lib/copilotTelemetry";
 //  · 화면 · 탭이 바뀌면 결정론 목록(L2)을 즉시 보여 주고, 개인 PC 경량 추론(L3)이 끝나 WS 로 오면 같은 화면일 때만 제자리 승격한다
 //  · 확신도 0.75 이상이고 입력 중이 아닐 때만 말풍선 + [바로 실행] (7초 뒤 사라짐, 포커스를 가져가지 않음). 0.5~0.75 는 배지만
 //  · 드로어 상단 「📌 내 관심·지시사항」에서 상시 지시를 추가 · 끄기 · 삭제한다. 내부 계산 값은 화면에 쓰지 않는다 (한국어 배지만)
-import { SpeechCtor } from "./FieldCapture";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Check, ArrowDown, ChevronDown, PanelRightClose, PanelRightOpen, Pin, Plus, Send, Square, Trash2, X } from "lucide-react";
@@ -156,21 +155,6 @@ export default function GlobalCopilot({
   const [prevScope, setPrevScope] = useState<string | null>(null);
   const [mailInit, setMailInit] = useState<MailDraftInit | null>(null);
   const [uploading, setUploading] = useState(false);
-  const speech = useRef<{abort: () => void} | null>(null);
-  const [listening, setListening] = useState(false);
-  useEffect(() => () => { speech.current?.abort(); }, [open, projectId]);
-  const dictate = () => {
-    const Rec = SpeechCtor();
-    if (!Rec) return;
-    if (listening) { speech.current?.abort(); return; }
-    const rec = new Rec();
-    speech.current = rec;
-    rec.lang = "ko-KR";
-    rec.onresult = e => setAskText(v => (v + " " + e.results[0][0].transcript).trim());
-    rec.onerror = (e: any) => { if (e.error !== "aborted") toast("브라우저 받아쓰기와 마이크 권한을 확인해 주세요.", "err"); };
-    rec.onend = () => setListening(false);
-    try { rec.start(); setListening(true); } catch { setListening(false); }
-  };
   const attach = async (files: File[]) => {
     if (!files.length || uploading || !projectId) return;
     let vision = false;
@@ -809,7 +793,7 @@ export default function GlobalCopilot({
           <button type="button" onClick={() => { setOpen(false); openMobileAiComposer(projectId || undefined); }}
             className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-accent-solid px-3 text-sm font-bold text-fg-on-accent press">
             <OpticalAperture size={16} />
-            <span>{projectId ? "이 과제에 AI 지시 (음성 가능)" : "AI에게 지시 (과제 선택 · 음성 가능)"}</span>
+            <span>{projectId ? "이 과제에 AI 지시" : "AI에게 지시 (과제 선택)"}</span>
           </button>
         )}
 
@@ -1046,8 +1030,8 @@ export default function GlobalCopilot({
         className="btn-ghost absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-surface"><ArrowDown className="h-4 w-4" aria-hidden />새 답변</button>}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 px-3 py-1 text-xs text-fg-muted">
-        {projectId && can("view_artifacts") && <>
+      {projectId && can("view_artifacts") && (
+        <div className="flex flex-wrap items-center gap-2 px-3 py-1 text-xs text-fg-muted">
           <label className="btn-ghost relative cursor-pointer focus-within:ring-2">
             {uploading ? "자료 분석 중…" : "＋ 과제에 공유"}
             <input className="sr-only" disabled={uploading || sending} type="file" multiple
@@ -1055,9 +1039,8 @@ export default function GlobalCopilot({
               onChange={e => { void attach(Array.from(e.target.files || [])); e.target.value = ""; }} />
           </label>
           <button className="btn-ghost" disabled={sending || uploading} onClick={() => fill("측정값 비교")}>측정값 비교</button>
-        </>}
-        {SpeechCtor() && <button className="btn-ghost" onClick={dictate}>{listening ? "듣는 중 · 취소" : "받아쓰기"}</button>}
-      </div>
+        </div>
+      )}
       <div className="border-t border-line px-3 py-2.5" style={mobile ? { paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" } : undefined}>
       {/* 4.21.0 Leica 스타일 AI 커맨드 바(동심원 8px 전송 키캡 + 1줄 정렬 + Zero-Shift 도광선) */}
       <div className="optical-bar flex items-center gap-1.5 p-1">

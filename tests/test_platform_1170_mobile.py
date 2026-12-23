@@ -19,11 +19,15 @@ def test_mobile_header_removes_redundant_clock_and_unifies_chip():
     assert "MobileAiCommandSheet" in shell
 
 
-def test_mobile_ai_composer_has_keyboard_dock_voice_and_chips():
+def test_mobile_ai_composer_has_keyboard_dock_and_chips_without_dictation():
     composer = read("components/MobileAiCommandSheet.tsx")
     assert "useVisualViewport" in composer
     assert "keyboardHeight" in composer
-    assert "SpeechRecognition" in composer
+    assert "SpeechRecognition" not in composer
+    assert "말로 입력" not in composer
+    copilot = read("components/GlobalCopilot.tsx")
+    assert "SpeechCtor" not in copilot
+    assert "받아쓰기" not in copilot
     assert "PROMPT_CHIPS" in composer
     assert "text-[16px]" in composer  # iOS Safari 자동 확대 방지
     assert "api.command(" in composer

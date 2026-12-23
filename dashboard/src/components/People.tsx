@@ -1,11 +1,12 @@
 // Platform 1.9.0: 달력 · 연간 보기의 담당자 · 작성자 표시와 담당자 고르기
 // Platform 4.29.0: 사람을 늘 같은 모양으로 — 동그란 얼굴 자리(이름 두 글자) + 이름. 나는 짙은 바탕, AI 는 둥근 네모
 import { useEffect, useState } from "react";
-import { api, type MadeBy, type Person } from "../api/client";
+import { api, type ChangeRow, type MadeBy, type Person } from "../api/client";
 import { useAccount } from "../hooks/useAccount";
 import { initials, roleName } from "../lib/people";
 import { useTeamNow } from "../lib/teamNow";
 import { AxMark } from "./fx/AxMark";
+import { IconSettings } from "./icons/AxIcons";
 
 const rem = (px: number) => `${px / 15}rem`; // 글자 크기 「크게」 에서 함께 커진다
 
@@ -46,6 +47,17 @@ export function AiAvatar({ size = 32, className = "" }: { size?: number; classNa
     <span aria-hidden="true" style={{ width: rem(size), height: rem(size) }}
       className={`inline-grid shrink-0 select-none place-items-center rounded-md border border-line-strong bg-surface text-fg-strong ${className}`}>
       <AxMark size={Math.round(size * 0.62)} /></span>
+  );
+}
+
+/** 이력 한 줄을 만든 쪽의 표시: 사람 · AI · 둘 다 아니면(예약된 정리) 시스템. 이름은 whoText() 로 옆에 쓴다 */
+export function ActorAvatar({ row, size = 32 }: { row: Pick<ChangeRow, "actor" | "by_ai" | "via">; size?: number }) {
+  const mine = useAccount()?.email;
+  if (row.by_ai) return <AiAvatar size={size} />;
+  if (row.actor.name || row.via === "slack") return <PersonAvatar name={row.actor.name} size={size} me={!!mine && row.actor.email === mine} />;
+  return (
+    <span aria-hidden="true" style={{ width: rem(size), height: rem(size) }}
+      className="inline-grid shrink-0 place-items-center rounded-md border border-line-strong bg-surface text-fg-muted"><IconSettings className="h-1/2 w-1/2" /></span>
   );
 }
 
