@@ -1,6 +1,6 @@
 // Platform 1.16.0 모바일 전용 AI 지시·분석 컴포저 ("집에서 AI 바로 돌리기")
 //  - useVisualViewport() 로 iOS Safari · Android Chrome 가상 키보드 높이를 추적해 전송 바를 키보드 바로 위에 밀착
-//  - 16px 자동 확장 멀티라인 textarea (iOS 자동 확대 방지) + 1탭 R&D 프롬프트 스타터 칩 + 한국어 음성→프롬프트 직결
+//  - 16px 자동 확장 멀티라인 textarea (iOS 자동 확대 방지) + 1탭 R&D 프롬프트 스타터 칩
 //  - 대상 과제 가로 스크롤 알약 선택 (정식 과제 · 아이디어방 · 새 과제 시작) + 실패 시 입력 글 보존 & 즉시 재시도
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Drawer } from "vaul";
@@ -11,12 +11,10 @@ import {
   Camera,
   Eraser,
   Lightbulb,
-  Mic,
   NotebookPen,
   RefreshCw,
   Search,
   Send,
-  Square,
   Wrench,
   X,
   Zap,
@@ -39,24 +37,6 @@ export function openMobileAiComposer(projectId?: string, prompt?: string) {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent<MobileAiTriggerDetail>(OPEN_EVENT, { detail: { projectId, prompt } }));
 }
-
-type SpeechRec = {
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  onresult: ((e: any) => void) | null;
-  onend: (() => void) | null;
-  onerror: ((e: any) => void) | null;
-};
-
-const getSpeechCtor = (): (new () => SpeechRec) | null => {
-  if (typeof window === "undefined") return null;
-  const w = window as any;
-  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
-};
 
 const PROMPT_CHIPS: { label: string; text: string; icon: LucideIcon }[] = [
   { icon: Zap, label: "3줄 현황 요약", text: "현재 진행 단계, 핵심 리스크, 다음 액션을 3줄로 요약해줘." },
@@ -94,11 +74,8 @@ export default function MobileAiCommandSheet({
   const [prompt, setPrompt] = useState(initialPrompt);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
-  const [recording, setRecording] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const speechRef = useRef<SpeechRec | null>(null);
-  const speechSupported = useMemo(() => !!getSpeechCtor(), []);
 
   const selectable = useMemo(() => {
     const alive = projects.filter((p) => p.lifecycle_stage !== "ARCHIVED");
@@ -113,11 +90,7 @@ export default function MobileAiCommandSheet({
 
   // 시트 오픈 시 초기 대상 과제 / 프롬프트 동기화
   useEffect(() => {
-    if (!open) {
-      speechRef.current?.abort();
-      setRecording(false);
-      return;
-    }
+    if (!open) return;
     setErrorMsg("");
     if (initialProjectId) {
       setTargetId(initialProjectId);
@@ -144,52 +117,6 @@ export default function MobileAiCommandSheet({
     };
   }, [open]);
 
-  const toggleVoice = () => {
-    if (recording) {
-      speechRef.current?.stop();
-      setRecording(false);
-      return;
-    }
-    const Ctor = getSpeechCtor();
-    if (!Ctor) {
-      toast("이 브라우저는 음성 받아쓰기를 지원하지 않습니다. 키보드 마이크를 사용해 주세요.", "info");
-      return;
-    }
-    const rec = new Ctor();
-    rec.lang = "ko-KR";
-    rec.interimResults = true;
-    rec.continuous = true;
-    let base = prompt.trim() ? `${prompt.trim()} ` : "";
-    rec.onresult = (e: any) => {
-      let finalChunk = "";
-      let interimChunk = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const text = e.results[i][0].transcript;
-        if (e.results[i].isFinal) finalChunk += text;
-        else interimChunk += text;
-      }
-      if (finalChunk) base += finalChunk;
-      setPrompt((base + interimChunk).trim());
-    };
-    rec.onerror = (e: any) => {
-      toast(e?.error === "not-allowed" ? "마이크 권한을 허용해 주세요." : "음성 인식 중 오류가 발생했습니다.", "err");
-      setRecording(false);
-    };
-    rec.onend = () => setRecording(false);
-    speechRef.current = rec;
-    try {
-      rec.start();
-      try {
-        navigator.vibrate?.(10);
-      } catch {
-        // ignore
-      }
-      setRecording(true);
-    } catch {
-      setRecording(false);
-    }
-  };
-
   const applyChip = (text: string) => {
     try {
       navigator.vibrate?.(6);
@@ -203,10 +130,6 @@ export default function MobileAiCommandSheet({
   const submit = async () => {
     const body = prompt.trim();
     if (!body || busy) return;
-    if (recording) {
-      speechRef.current?.stop();
-      setRecording(false);
-    }
     setBusy(true);
     setErrorMsg("");
     try {
@@ -456,27 +379,11 @@ export default function MobileAiCommandSheet({
 
           {/* 키보드 바로 위에 밀착되는 하단 전송 바 */}
           <div
-            className="flex shrink-0 items-center gap-2 border-t border-line bg-canvas/95 px-4 pt-2.5"
+            className="flex shrink-0 border-t border-line bg-canvas/95 px-4 pt-2.5"
             style={{
               paddingBottom: keyboardHeight > 0 ? "0.65rem" : "calc(0.75rem + var(--safe-bottom))",
             }}
           >
-            {speechSupported && (
-              <button
-                type="button"
-                onClick={toggleVoice}
-                aria-pressed={recording}
-                aria-label={recording ? "음성 인식 멈추기" : "말로 지시 입력"}
-                className={`inline-flex min-h-[46px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-sm font-medium transition press ${
-                  recording
-                    ? "border-danger-icon/70 bg-danger-led/15 text-danger"
-                    : "border-line-strong bg-overlay/[0.04] text-fg"
-                }`}
-              >
-                {recording ? <Square className="h-4 w-4 fill-current" /> : <Mic className="h-4 w-4 text-accent" />}
-                <span>{recording ? "듣는 중…" : "말로 입력"}</span>
-              </button>
-            )}
             <button
               type="button"
               disabled={busy || !prompt.trim()}
