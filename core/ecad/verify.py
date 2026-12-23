@@ -155,7 +155,7 @@ def sync_graph(db, project, aid, t, checks):
             graph.add_edge(project,a,rel,b,note=note)
 
 
-def build(ir, out, parts, kicad=None, spice=None):
+def build(ir, out, parts, kicad=None, spice=None, skidl_python=None):
     out.mkdir(parents=True,exist_ok=True)
     from .model import CircuitIRLLM
     ir = CircuitIRLLM.model_validate(ir).canonical()
@@ -181,7 +181,7 @@ def build(ir, out, parts, kicad=None, spice=None):
     kc = {"status":"indeterminate","reason":"부품·핀·넷 보완 필요","issues":[]}
     if not v1:
         try:
-            kc = compile_kicad(t,ir,kicad,out)
+            kc = compile_kicad(t,ir,kicad,out,skidl_python)
         except (ValueError,OSError,KeyError,StopIteration) as e:
             kc["reason"] = str(e)[:220]
             kc["issues"].append("KiCad 생성 실패")
@@ -235,7 +235,8 @@ def add_ecad(artifact, model, settings):
         return (manager.detect(key).paths or {}).get(key)
     try:
         ir = model.canonical()
-        result = build(ir,out,PartsLookup.configured(settings),exe("kicad_cli"),exe("ngspice"))
+        result = build(ir,out,PartsLookup.configured(settings),exe("kicad_cli"),exe("ngspice"),
+                       (manager.detect("skidl").paths or {}).get("skidl_python"))
         data = result["ecad"]
         artifact.verification.update(result)
         if (out/"schematic.png").is_file():

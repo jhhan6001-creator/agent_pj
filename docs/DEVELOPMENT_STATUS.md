@@ -1,5 +1,15 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.28.0 · Engine 4.10.1 · 공학 툴체인을 서버 PC에 한 번에 설치 · Claude Code · 7a6965f 기반 · claude/project-thread-nayzrk
+
+[ADR 048](adr/048-server-toolchain-one-button.md). `core/toolchain_manager.py`(`ToolchainInstaller`), `core/toolchain_manifest.json`, 새 `core/toolchain_locks/`, `core/api_server.py`, `ToolchainPanel.tsx`, `core/ecad/compile_kicad.py`(SKiDL 전용 환경), `core/fw_verifier.py`(Windows GCC의 libubsan 부재). DB · Connect 변경 없음.
+
+자동: 전체 pytest 1,083건 통과 · 16건 건너뜀(새 시험 13건), `npm run build` 통과 · dist 갱신, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과. 합성 자료와 실제 Chromium으로 설치 전 · 설치 중 화면(1440px)을 확인했다.
+
+실제 도구(Linux 작업 환경): 고정한 주소에서 파일을 받아 해시를 대조했다. Windows용 GCC 2종 · ngspice는 Wine에서 실행했고, KiCad 10.0.9는 Wine에서 조용히 설치된 뒤 예상 경로에서 실행됐다. CadQuery · SKiDL은 잠금 파일로 Linux에 설치했다. 같은 판본의 Linux용 Arm GCC와 CadQuery로 기존 실빌드 · 기구 시험이 통과했고, 합성 회로의 SKiDL → KiCad 회로도 → 넷리스트 왕복이 일치했다(예제의 ERC 지적 3건은 남음).
+
+미검증: 실제 Windows 서버에서의 설치(백신 · 경로 길이 · 디스크), Windows에서 CadQuery · SKiDL 설치, IAR 감지, 휴대폰 화면. 다음 행동: 배포 뒤 관리자 「공학 툴체인」에서 「서버에 모두 설치」를 누르고, 끝나면 같은 화면의 「점검」으로 펌웨어 빌드를 확인한다.
+
 ## Platform 4.27.0 · Connect 0.13.0 · 코딩 프로그램 한 번에 설치 · Claude Code · 16b8421 기반 · claude/project-thread-q5sts6
 
 「내 AI 연결」에서 버튼 한 번, PC 승인 한 번으로 없는 공식 프로그램을 모두 설치하고 로그인까지 잇는다. `core/connect_jobs.py`(`install-all`, `Job.batch`), `connect/windows/Connect.cs`(`InstallBatch`, 설치 실패 표시 해제), `MyAiConnectionPage.tsx`. 4.25.0(#110) · 4.26.0(#111)을 병합한 위에 올렸다. Engine 4.10.0 유지.

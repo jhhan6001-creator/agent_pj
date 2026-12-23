@@ -670,6 +670,15 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 await proactive.start(try_run_proactive=_connect_proactive, events=getattr(engine, "events", None))
             except Exception:  # noqa: BLE001
                 log.warning("능동형 코파일럿 워커 시작 실패", exc_info=True)
+        installer = getattr(app_.state, "toolchain_installer", None)
+        if installer is not None and not settings.is_test_env and not settings.mock_llm \
+                and installer.manager.policy()["auto_provision_open_tools"]:
+            # 4.28.0: 팀장이 자동 채우기를 켜 두었을 때만. KiCad 처럼 클릭이 필요한 도구는 빠진다.
+            try:
+                missing = await asyncio.to_thread(installer.missing, approved=False)
+                installer.start(missing, approved=False)
+            except Exception:  # noqa: BLE001
+                log.warning("공학 툴체인 자동 채우기 시작 실패", exc_info=True)
         try:
             if mcp_lifespan is not None:
                 async with mcp_lifespan(app_):
@@ -1971,10 +1980,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                           for h in hits]}
 
     # ---- 🔒 코어 PR 3: 공학 툴체인 (팀장 전용: role == lead AND manage_users_permissions 이중 확인)
-    from .toolchain_manager import ToolchainError, ToolchainManager
+    from .toolchain_manager import ToolchainError, ToolchainInstaller, ToolchainManager
 
     toolchains = ToolchainManager(settings.data_dir / "toolchains")
     app.state.toolchains = toolchains
+    toolchain_installer = app.state.toolchain_installer = ToolchainInstaller(toolchains)
     from .fw_build import install as install_fw_build  # 4.23.0: 펌웨어 검증 빌드 한 묶음
     install_fw_build(app, engine, ensure_visible=ensure_visible, who=lambda r: request_user(r.state) or "local", audit=audit,
                      manager=toolchains)
@@ -1992,7 +2002,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     async def toolchain_status(request: Request, probe: bool = False) -> dict[str, Any]:
         toolchain_admin(request)
         tools = await asyncio.to_thread(toolchains.status_all, probe)
-        return {"tools": tools, "policy": toolchains.policy(),
+        return {"tools": tools, "policy": toolchains.policy(), "job": toolchain_installer.snapshot(),
                 "flash_tools_denied": list(toolchains.manifest.get("flash_tools_denied") or [])}
 
     @app.post("/api/admin/toolchains/check")
@@ -2030,12 +2040,26 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     @app.post("/api/admin/toolchains/{tool_id}/install")
     async def toolchain_install(tool_id: str, request: Request) -> dict[str, Any]:
+        """서버 PC 에 설치를 시작한다. 큰 파일이라 응답은 바로 돌려주고 진행은 GET 의 job 으로 본다."""
         toolchain_admin(request)
         try:
-            res = await asyncio.to_thread(toolchains.install, tool_id, approved=True)
+            await asyncio.to_thread(toolchains.check_installable, tool_id, approved=True)
         except ToolchainError as exc:
             raise _tool_error(exc) from exc
-        audit(request, "공학 툴체인 설치", "", f"{tool_id} · {res.get('version')}")
+        res = toolchain_installer.start([tool_id], approved=True)
+        if not res["started"]:
+            raise HTTPException(409, {"code": "INSTALL_RUNNING", "message": "다른 설치가 진행 중입니다. 끝난 뒤 다시 누르세요."})
+        audit(request, "공학 툴체인 설치", "", tool_id)
+        return res
+
+    @app.post("/api/admin/toolchains/install-all")
+    async def toolchain_install_all(request: Request) -> dict[str, Any]:
+        """서버 PC 에 없는 무료 도구를 모두 차례로 설치한다. 팀원 PC 에는 아무것도 설치하지 않는다."""
+        toolchain_admin(request)
+        missing = await asyncio.to_thread(toolchain_installer.missing, approved=True)
+        res = toolchain_installer.start(missing, approved=True)
+        if res["started"]:
+            audit(request, "공학 툴체인 모두 설치", "", ", ".join(missing))
         return res
 
     # ---- 🔒 관리자 모드: 권한 · 팀원 매핑 · 과제 비공개

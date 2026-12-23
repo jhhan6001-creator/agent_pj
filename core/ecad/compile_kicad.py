@@ -35,8 +35,9 @@ def _tables(ir, root, major):
         (root / f"{kind}-lib-table").write_text(f"({kind}_lib_table\n" + "\n".join(entries)+"\n)",encoding="utf-8")
 
 
-def compile_kicad(topo, ir, exe, out):
-    if not exe or not importlib.util.find_spec("skidl"):
+def compile_kicad(topo, ir, exe, out, python=None):
+    """python: SKiDL 전용 가상환경의 실행 파일. 없으면 서버 환경에 설치된 SKiDL 을 쓴다."""
+    if not exe or not (python or importlib.util.find_spec("skidl")):
         return {"status":"skipped", "reason":"KiCad 또는 SKiDL 미설치", "issues":[]}
     for c in ir["components"]:
         if not all(re.fullmatch(r"[A-Za-z0-9_+-]+:[A-Za-z0-9_+.,~-]+", c[f]) for f in ("symbol","footprint")):
@@ -49,7 +50,7 @@ def compile_kicad(topo, ir, exe, out):
         if major not in ("8","9","10") or not env.get(f"KICAD{major}_SYMBOL_DIR"):
             return {"status":"skipped","reason":"KiCad 기호 라이브러리 필요","issues":[]}
         (tmp/"circuit.json").write_text(json.dumps(ir), encoding="utf-8")
-        run([sys.executable, str(Path(__file__).with_name("skidl_worker.py").resolve()),major],tmp,extra=env)
+        run([python or sys.executable, str(Path(__file__).with_name("skidl_worker.py").resolve()),major],tmp,extra=env)
         if (tmp/"missing.json").exists():
             return {"status":"fail","issues":["기호 핀 불일치 " + (tmp/"missing.json").read_text()[:300]],"missing":True}
         _tables(ir,tmp,major)

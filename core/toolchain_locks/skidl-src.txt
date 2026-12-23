@@ -1,0 +1,7 @@
+# 소스 배포만 있는 패키지. skidl.txt 를 먼저 설치한 뒤 --no-build-isolation 으로 설치한다.
+hierplace==1.1.0 \
+    --hash=sha256:1386717bb9e6759d9b319013d6edd0f568b717f834e29d9d804ab5cc4c0d0ad0
+kinet2pcb==1.1.4 \
+    --hash=sha256:9374a09ba58f64895b5e47c972b20315d624e06eec48925df26a308e2746f661
+skidl==3.0.0 \
+    --hash=sha256:265f2b188a87c4e7190a46e08ac76e8e010b00232aef5093f5d801e062885b0e

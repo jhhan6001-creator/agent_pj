@@ -47,3 +47,4 @@
 | [045 설계함 · PCB와 하우징 평면 정합 · 공유 보기](045-design-box-planar-fit.md) | 시험 적용 |
 | [046 펌웨어 검증 빌드 한 묶음](046-fw-verify-build-bundle.md) | 시험 적용 |
 | [047 회로 모듈 부품 추천 · LED 정전류 구동](047-led-driver-part-recommendation.md) | 시험 적용 |
+| [048 공학 툴체인은 서버 PC 한 곳에 버튼 한 번으로](048-server-toolchain-one-button.md) | 시험 적용 |
