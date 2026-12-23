@@ -607,7 +607,7 @@ def client(settings):
         yield c
 
 
-def test_toolchain_api_lead_only(client, settings):
+def test_toolchain_api_lead_only(client, settings, monkeypatch):
     for method, url in (("get", "/api/admin/toolchains"), ("post", "/api/admin/toolchains/check"),
                         ("put", "/api/admin/toolchains/policy"), ("post", "/api/admin/toolchains/ngspice/install"),
                         ("put", "/api/admin/toolchains/ngspice/pin")):
@@ -620,6 +620,8 @@ def test_toolchain_api_lead_only(client, settings):
     assert "openocd" in r.json()["flash_tools_denied"]
     r = client.post("/api/admin/toolchains/iar_arm_92/install", headers=LEAD_H, json={})
     assert r.status_code == 400 and r.json()["detail"]["code"] == "COMMERCIAL_TOOL"
+    # 4.28.0: Windows 주소는 매니페스트에 고정돼 있다. 고정값이 없는 플랫폼에서는 계속 거부한다.
+    monkeypatch.setattr("core.toolchain_manager.platform_key", lambda: "linux")
     r = client.post("/api/admin/toolchains/arm_none_eabi_gcc/install", headers=LEAD_H, json={})
     assert r.status_code == 400 and r.json()["detail"]["code"] == "NOT_PINNED"
     r = client.put("/api/admin/toolchains/arm_none_eabi_gcc/pin", headers=LEAD_H,

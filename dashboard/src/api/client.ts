@@ -575,10 +575,17 @@ export interface Me { email: string | null; local: boolean; cf_access_required: 
 export interface ToolchainTool {
   tool_id: string; status: "ok" | "tool_required"; source: string; license: string; license_open: boolean;
   auto_install: boolean; version: string; pinned: boolean; install_hint: string; detected_version: string;
-  paths: Record<string, string> | null;
+  paths: Record<string, string> | null; optional: boolean; installable: boolean; pin_editable: boolean;
 }
+// 4.28.0: 서버 PC 설치 진행 상태
+export interface ToolchainJobItem {
+  tool_id: string; status: "queued" | "running" | "done" | "failed";
+  step: string; done: number; total: number; message: string;
+}
+export interface ToolchainJob { running: boolean; started_at: number; finished_at: number | null; items: ToolchainJobItem[] }
 export interface ToolchainOverview {
   tools: ToolchainTool[]; policy: { auto_provision_open_tools: boolean }; flash_tools_denied: string[];
+  job: ToolchainJob | null;
 }
 export interface ToolchainCheck {
   status: string; code?: string; message?: string; missing_tool_id?: string; install_hint?: string;
@@ -1793,7 +1800,8 @@ export const api = {
   // 코어 PR 3: 공학 툴체인 (팀장 전용). 설치는 고정된 공식 주소 + SHA256 일치 시에만, 보드 플래시 도구는 대상 아님
   toolchains: (probe = false) => req<ToolchainOverview>("GET", `/api/admin/toolchains?probe=${probe ? "true" : "false"}`),
   toolchainCheck: () => req<ToolchainCheck>("POST", "/api/admin/toolchains/check", {}),
-  toolchainInstall: (toolId: string) => req<{ status: string; version: string; path: string }>("POST", `/api/admin/toolchains/${enc(toolId)}/install`, {}),
+  toolchainInstall: (toolId: string) => req<{ started: boolean; job: ToolchainJob | null }>("POST", `/api/admin/toolchains/${enc(toolId)}/install`, {}),
+  toolchainInstallAll: () => req<{ started: boolean; job: ToolchainJob | null }>("POST", "/api/admin/toolchains/install-all", {}),
   toolchainPin: (toolId: string, body: { url: string; sha256: string; archive?: string; version?: string }) =>
     req<{ url: string; sha256: string; archive: string; version: string }>("PUT", `/api/admin/toolchains/${enc(toolId)}/pin`, body),
   toolchainPolicy: (auto_provision_open_tools: boolean) =>
