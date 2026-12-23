@@ -1,5 +1,13 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.28.1 · 브랜드와 AI 비서 입력 정리 · Codex · 6d51c91 기반 · codex/mobile-brand-copilot
+
+왼쪽 사이드바의 「선행연구팀 AX」에서 은색 배경, 테두리와 그림자를 제거했다. PC·모바일 코파일럿과 모바일 AI 지시 시트에서 받아쓰기를 제거하고 시트의 전송 버튼을 전체 폭으로 배치했다.
+
+검증: `npm ci`, `npm run build`, 디자인 검사 2종, 관련 pytest 29건 통과. 모바일 컴포저의 기존 받아쓰기 테스트는 새 동작에 맞췄다. 합성 자료로 Chromium 320·390·430px 모바일과 1440px 데스크톱을 밝은·어두운 테마에서 확인했다. 홈과 모바일 하단 탭의 가로 넘침, 로고와 상단 버튼의 겹침, 받아쓰기 표시, 텍스트 입력과 모의 전송을 확인했다.
+
+계정 사진은 기존 로그인 식별자와 연결해 추가할 수 있다. 팀 현황에 표시하려면 해당 화면의 조회 권한을 따르는 별도의 사용자 프로필 사진이 필요하다. 미검증: 실제 iPhone Safari·Android Chrome과 운영 화면. 배포 뒤 실제 기기에서 키보드를 띄우고 시트 하단의 전송 버튼을 확인한다.
+
 ## Platform 4.28.0 · Engine 4.10.1 · 공학 툴체인을 서버 PC에 한 번에 설치 · Claude Code · 7a6965f 기반 · claude/project-thread-nayzrk
 
 [ADR 048](adr/048-server-toolchain-one-button.md). `core/toolchain_manager.py`(`ToolchainInstaller`), `core/toolchain_manifest.json`, 새 `core/toolchain_locks/`, `core/api_server.py`, `ToolchainPanel.tsx`, `core/ecad/compile_kicad.py`(SKiDL 전용 환경), `core/fw_verifier.py`(Windows GCC의 libubsan 부재). DB · Connect 변경 없음.

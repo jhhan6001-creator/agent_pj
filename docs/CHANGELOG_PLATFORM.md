@@ -1,5 +1,10 @@
 # RD-AX Platform 변경 이력
 
+## 4.28.1 · 왼쪽 상단 브랜드와 AI 비서 입력 정리
+
+- 왼쪽 상단 「선행연구팀 AX」에서 은색 배경과 테두리를 제거했다. 로고와 현황 홈 이동은 유지했다.
+- PC와 모바일 AI 비서에서 받아쓰기를 제거했다. 모바일 AI 지시 시트의 실행 버튼은 하단 전체 폭을 사용한다.
+
 ## 4.28.0 · Claude Code · 공학 툴체인을 서버 PC에 한 번에 설치
 
 [Engine 4.10.1](CHANGELOG_ENGINE.md), Connect 0.13.0 유지. DB 변경 없음. 결정은 [ADR 048](adr/048-server-toolchain-one-button.md).
