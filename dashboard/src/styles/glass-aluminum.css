@@ -44,42 +44,21 @@
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
-   2. 「선행연구팀 AX」 아노다이징 알루미늄 · 붕규산 유리 명판 (BrandNameplate)
+   2. 「선행연구팀 AX」 사이드바 브랜드 (BrandNameplate)
    ════════════════════════════════════════════════════════════════════════════ */
 .brand-nameplate {
-  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 12px;
-  border-radius: var(--radius-card);
-  border: 1px solid rgb(var(--c-line-strong));
-  background-image: var(--metal-plate);
-  box-shadow: var(--shadow-nameplate);
-  overflow: hidden;
-  transition: border-color var(--dur-hover) var(--ease-out), transform var(--dur-press-out) var(--ease-out), box-shadow var(--dur-press-out) var(--ease-out);
+  padding: 6px 4px;
 }
-.brand-nameplate::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  border-radius: inherit;
-  background-image: var(--metal-plate-hover);
-  box-shadow: inset 0 1px 0 0 rgb(var(--c-surface) / 0.96);
-  opacity: 0;
-  transition: opacity var(--dur-hover) var(--ease-out);
-}
-.brand-nameplate > * { position: relative; z-index: 1; }
+
 @media (hover: hover) and (pointer: fine) {
-  .brand-nameplate:hover { border-color: rgb(var(--c-accent-line) / 0.55); }
-  .brand-nameplate:hover::before { opacity: 1; }
-}
-.brand-nameplate:active {
-  transform: scale(0.985) translateY(1px);
-  box-shadow: var(--shadow-micro-btn-press);
-  transition-duration: var(--dur-press-in);
+  .brand-nameplate:hover .brand-nameplate-title {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 .brand-nameplate-emblem {
@@ -96,11 +75,6 @@
   color: rgb(var(--c-fg-on-accent));
   box-shadow: var(--shadow-keycap-primary);
 }
-.brand-nameplate-emblem-sm {
-  width: 24px;
-  height: 24px;
-}
-
 .brand-nameplate-title {
   display: block;
   font-size: 1.3333rem;
@@ -126,18 +100,6 @@
   margin-top: 4px;
   background-color: rgb(var(--c-line-strong));
   box-shadow: 0 1px 0 0 rgb(var(--c-surface) / 0.85);
-}
-
-.brand-mobile-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 4px 12px 4px 4px;
-  border-radius: var(--radius-control);
-  border: 1px solid rgb(var(--c-line-strong));
-  background-image: var(--metal-plate);
-  box-shadow: var(--shadow-micro-btn);
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -452,8 +414,6 @@ html[data-hidden] .light-sweep::after {
 @media (prefers-reduced-motion: reduce) {
   .seg-cell::after,
   .light-sweep::after,
-  .brand-nameplate,
-  .brand-nameplate::before,
   .btn-primary,
   .btn-ghost,
   .btn-danger,
@@ -465,8 +425,6 @@ html[data-hidden] .light-sweep::after {
 }
 
 @media (forced-colors: active), (prefers-contrast: more) {
-  .brand-nameplate,
-  .brand-mobile-pill,
   .btn-primary,
   .btn-ghost,
   .btn-danger,
@@ -480,8 +438,7 @@ html[data-hidden] .light-sweep::after {
   }
   .seg-cell[data-status="in_progress"]::after,
   .light-sweep::before,
-  .meter > i::after,
-  .brand-nameplate::before {
+  .meter > i::after {
     display: none;
   }
 }

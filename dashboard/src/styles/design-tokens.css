@@ -168,8 +168,6 @@
   --c-well: 228 233 239;              /* #E4E9EF CNC 밀링 음각 우물 */
   --metal-sidebar: linear-gradient(180deg, rgb(var(--c-sidebar-top)) 0%, rgb(var(--c-sidebar)) 54%, rgb(var(--c-sidebar-top)) 100%);
   --metal-surface: linear-gradient(180deg, rgb(var(--c-surface)) 0%, rgb(var(--c-surface-subtle)) 100%);
-  --metal-plate: linear-gradient(160deg, rgb(var(--c-surface)) 0%, rgb(var(--c-sidebar)) 58%, rgb(var(--c-sidebar-top)) 100%);
-  --metal-plate-hover: linear-gradient(160deg, rgb(var(--c-surface)) 0%, rgb(var(--c-accent-25)) 56%, rgb(var(--c-sidebar)) 100%);
   --metal-btn-primary: linear-gradient(180deg, rgb(var(--c-accent-700)) 0%, rgb(var(--c-accent-800)) 100%);
   --metal-btn-primary-hover: linear-gradient(180deg, rgb(var(--c-accent-800)) 0%, rgb(var(--c-accent-900)) 100%);
   --metal-btn-primary-press: linear-gradient(180deg, rgb(var(--c-accent-900)) 0%, rgb(var(--c-accent-800)) 100%);
@@ -195,11 +193,6 @@
   --bar-telemetry-personal: linear-gradient(90deg, rgb(var(--c-personal-led) / 0) 0%, rgb(var(--c-personal) / 0.36) 38%, rgb(var(--c-personal-led) / 0.96) 78%, rgb(var(--c-personal-tint)) 96%, rgb(var(--c-personal-led) / 0) 100%);
   --bar-seg-sheen: linear-gradient(105deg, rgb(255 255 255 / 0) 20%, rgb(255 255 255 / 0.42) 50%, rgb(255 255 255 / 0) 80%);
   --bar-tube-gloss: linear-gradient(180deg, rgb(255 255 255 / 0.48) 0%, rgb(255 255 255 / 0.08) 42%, rgb(var(--c-overlay) / 0.08) 100%);
-  --shadow-nameplate:
-    inset 0 1px 0 0 rgb(255 255 255 / 0.96),
-    inset 0 -1px 0 0 rgb(var(--c-overlay) / 0.09),
-    0 1px 2px 0 rgb(var(--c-overlay) / 0.08),
-    0 6px 14px -8px rgb(var(--c-overlay) / 0.16);
   --shadow-micro-btn:
     inset 0 1px 0 0 rgb(255 255 255 / 0.95),
     inset 0 -1px 0 0 rgb(var(--c-overlay) / 0.08),

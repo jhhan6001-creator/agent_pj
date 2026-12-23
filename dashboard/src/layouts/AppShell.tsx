@@ -181,7 +181,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
     // 높이를 화면에 묶지 않는다: 묶으면 긴 화면을 내릴 때 메뉴와 내 계정이 함께 밀려 올라간다
     <div className="min-h-app flex bg-canvas text-fg">
       <aside className="app-sidebar h-app sticky top-0 flex w-[16.5rem] max-lg:w-[14rem] shrink-0 flex-col border-r border-line bg-sidebar">
-        {/* 4.26.0: 회사 로고를 맨 위에 크게(이전 14px 높이 · 명판 아래). 4.21.0 브랜드 명판: 브러시드 알루미늄 + 6날 조리개 + 하단 음각 그루브 */}
+        {/* 4.26.0: 회사 로고를 맨 위에 크게(이전 14px 높이 · 명판 아래). */}
         <div className="relative flex flex-col justify-center gap-2 px-3 pb-3 pt-3">
           <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM" className="h-auto w-[200px] max-w-full" draggable={false} />
           <BrandNameplate onClick={() => go({ page: "home" })} />
