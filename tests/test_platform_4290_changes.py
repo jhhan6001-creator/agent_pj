@@ -197,6 +197,27 @@ def test_team_work_rules_permissions_and_accounts(client):
     assert not {"permission", "user"} & {r["entity"] for r in rows(client, K)}
 
 
+def test_server_tool_installs_say_who_and_which_tool_by_name(client, monkeypatch):
+    """서버 PC 설치 단추(4.28.0): 누른 사람과 도구 이름이 남는다. 새로 시작한 설치가 없으면 남기지 않는다."""
+    tools, installer = client.app.state.toolchains, client.app.state.toolchain_installer
+    assert all(tools.name(t) != t or t == "ngspice" for t in tools.tool_ids())  # 이력에 아이디가 그대로 보이지 않는다
+    missing = ["ngspice", "kicad_cli"]
+    monkeypatch.setattr(installer, "missing", lambda *, approved: missing)
+    monkeypatch.setattr(installer, "start", lambda ids, *, approved: {"started": bool(ids), "job": None})
+    monkeypatch.setattr(tools, "check_installable", lambda tool_id, *, approved: {})
+    ok(client.post("/api/admin/toolchains/install-all", headers=L, json={}))
+    missing = []
+    assert ok(client.post("/api/admin/toolchains/install-all", headers=L, json={}))["started"] is False
+    ok(client.post("/api/admin/toolchains/arm_none_eabi_gcc/install", headers=L, json={}))
+    ok(client.put("/api/admin/toolchains/policy", headers=L, json={"auto_provision_open_tools": True}))
+    seen = [r for r in rows(client) if r["entity"] == "toolchain"]
+    assert [(r["title"], r["verb"], r["summary"], diff(r)) for r in seen] == [
+        ("", "수정", "", {"자동 채우기": ("끔", "켬")}), ("Arm GCC", "설치 시작", "", {}),
+        ("", "서버에 모두 설치 시작", "ngspice · KiCad", {})]
+    assert {r["actor"]["name"] for r in seen} == {"한지호"}
+    assert not [r for r in rows(client, K) if r["entity"] == "toolchain"]  # 팀장만 보는 화면의 이력은 팀장만 본다
+
+
 def test_notes_ideas_and_files(client):
     pid = new_room(client)
     ok(client.post(f"/api/projects/{pid}/notes", headers=_headers(KIM, IPHONE), json={"text": "배율 50배가 적당", "post_to_slack": False}))

@@ -2048,8 +2048,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         before = toolchains.policy()["auto_provision_open_tools"]
         res = toolchains.set_policy(bool(body.get("auto_provision_open_tools")))
         audit(request, "공학 툴체인 자동 설치 정책 변경", "", str(res["auto_provision_open_tools"]))
-        team_change("toolchain", "공학 도구", "", change_log.switched(
-            "자동 설치", before, res["auto_provision_open_tools"], ("끔", "켬")))
+        team_change("toolchain", "공학 툴체인", "", change_log.switched(
+            "자동 채우기", before, res["auto_provision_open_tools"], ("끔", "켬")))
         return res
 
     @app.put("/api/admin/toolchains/{tool_id}/pin")
@@ -2061,7 +2061,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         except ToolchainError as exc:
             raise _tool_error(exc) from exc
         audit(request, "공학 툴체인 배포 주소 고정", "", f"{tool_id} · {res['sha256'][:12]}")
-        team_change("toolchain", "공학 도구", tool_id, verb="설치 파일 고정", summary=f"확인 값 {res['sha256'][:12]}")
+        team_change("toolchain", "공학 툴체인", toolchains.name(tool_id), verb="배포 주소 고정",
+                    summary=f"확인 값 {res['sha256'][:12]}")
         return res
 
     @app.post("/api/admin/toolchains/{tool_id}/install")
@@ -2076,7 +2077,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not res["started"]:
             raise HTTPException(409, {"code": "INSTALL_RUNNING", "message": "다른 설치가 진행 중입니다. 끝난 뒤 다시 누르세요."})
         audit(request, "공학 툴체인 설치", "", tool_id)
-        team_change("toolchain", "공학 도구", tool_id, verb="설치 시작")
+        team_change("toolchain", "공학 툴체인", toolchains.name(tool_id), verb="설치 시작")
         return res
 
     @app.post("/api/admin/toolchains/install-all")
@@ -2087,7 +2088,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         res = toolchain_installer.start(missing, approved=True)
         if res["started"]:
             audit(request, "공학 툴체인 모두 설치", "", ", ".join(missing))
-            team_change("toolchain", "공학 도구", "서버에 모두 설치", verb="시작", summary=", ".join(missing))
+            team_change("toolchain", "공학 툴체인", "", verb="서버에 모두 설치 시작",
+                        summary=" · ".join(map(toolchain_installer.manager.name, missing)))
         return res
 
     # ---- 🔒 관리자 모드: 권한 · 팀원 매핑 · 과제 비공개
