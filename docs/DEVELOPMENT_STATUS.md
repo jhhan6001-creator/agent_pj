@@ -1,5 +1,15 @@
 # RD-AX 개발 현황과 인수인계
 
+## Platform 4.29.0 · Engine 4.10.2 · 변경 이력 · 내 계정과 접속 중인 사람 · 과제 썸네일 · Claude Code · 7a6965f 기반 · claude/project-thread-d0y3ec
+
+팀장 요청 3건(과제 썸네일 직접 올리기, 누가 했는지와 수정 이력 남기기, 내 계정이 잘 보이게). [ADR 049](adr/049-change-history-accounts-thumbnails.md). 번호 4.28.0 · 4.10.1 · ADR 048은 PR 113(공학 툴체인)이 쓴다. 새 모듈 `core/change_log.py` · `core/change_routes.py` · `core/project_thumbs.py` · `core/text_diff.py`, 새 표 `change_log` · `project_thumbs`, `pipeline_runs`에 시킨 사람 열 2개. 저장소마다 고치기 전 · 뒤 값을 같은 거래에서 적고, 행위자는 대시보드 · Slack · MCP 입구에서 한 번만 정한다. 화면은 `AccountCard` · `ChangeHistory` · `HistoryPage` · `People` · `ProjectThumb` · `ThumbDialog` · `ProjectGallery`. Connect 0.13.0 유지.
+
+새 저장 주소를 만들면 `tests/test_platform_4290_changes.py`의 `RECORDED` 또는 `NOT_RECORDED`에 넣어야 시험이 통과한다. 사람 이름은 `People.tsx`, 과제 그림은 `ProjectThumb.tsx`만 쓴다.
+
+자동: 전체 pytest 1,108건 통과 · 16건 건너뜀(새 시험 38건), `npm run build`(tsc 포함) 통과 · dist 갱신, `design-lint --strict` 0건, `lint:impeccable -- --strict` 통과. 화면 조작 검사 188건 통과 · 2건 실패(「press」 「chat」, 바꾸기 전 화면에서도 같다), axe 위반 174건으로 기존과 같다. 합성 자료를 넣은 시험 서버와 실제 Chromium으로 그림 올리기 → 다른 사람 화면에 같은 그림 → 이전 그림으로 되돌리기, 이력 거르기, 계정 창, 미등록 안내를 PC 1440 · 1366px, 큰 글자, 휴대폰 390px에서 확인했다.
+
+미검증: 운영 자료와 실제 계정, 실제 Cloudflare Access 로그아웃 뒤 다른 계정으로 들어오기, 실제 Slack 사용자의 버튼 · 글이 이름으로 남는지, 따로 도는 MCP 서버가 있는 Windows 서버 PC, 휴대폰 카메라와 HEIC 사진, 두 사람의 실제 동시 사용, 화면 낭독기. 다음 행동: 배포 뒤 과제 하나에 그림을 올려 다른 팀원 화면에서 확인하고, Slack에서 병목 하나를 올려 「변경 이력」에 이름이 남는지 본다. 팀장이 평소와 다른 이메일로 들어오면 「미등록」이 뜨는지도 확인한다.
+
 ## Platform 4.27.0 · Connect 0.13.0 · 코딩 프로그램 한 번에 설치 · Claude Code · 16b8421 기반 · claude/project-thread-q5sts6
 
 「내 AI 연결」에서 버튼 한 번, PC 승인 한 번으로 없는 공식 프로그램을 모두 설치하고 로그인까지 잇는다. `core/connect_jobs.py`(`install-all`, `Job.batch`), `connect/windows/Connect.cs`(`InstallBatch`, 설치 실패 표시 해제), `MyAiConnectionPage.tsx`. 4.25.0(#110) · 4.26.0(#111)을 병합한 위에 올렸다. Engine 4.10.0 유지.

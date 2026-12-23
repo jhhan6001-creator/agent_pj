@@ -150,7 +150,7 @@ class MCPGateway:
     async def call(self, server: str, tool: str, args: dict[str, Any]) -> Any:
         client = self._client(server)
         extra: dict[str, Any] = {}
-        if "meta" in inspect.signature(client.call_tool).parameters:  # 4.28.0: 요청한 사람 (옛 fastmcp 에는 없다)
+        if "meta" in inspect.signature(client.call_tool).parameters:  # 4.29.0: 요청한 사람 (옛 fastmcp 에는 없다)
             extra["meta"] = {change_log.META_KEY: change_log.outgoing()}
         try:
             async with client:

@@ -117,7 +117,7 @@ class SystemMonitor:
             self._conn.executescript(_SESSION_SCHEMA)
         # 메모리 실시간 캐시: {(email, device_kind): {"last_mono": float, "last_iso": str, "path": str, "ip": str, "ua": str, "pending_hits": int}}
         self._live: dict[tuple[str, str], dict[str, Any]] = {}
-        self._viewing: dict[str, tuple[str, float]] = {}  # 이메일 → 보고 있는 과제 (Platform 4.28.0, 메모리에만)
+        self._viewing: dict[str, tuple[str, float]] = {}  # 이메일 → 보고 있는 과제 (Platform 4.29.0, 메모리에만)
 
     def close(self) -> None:
         self._conn.close()
@@ -203,7 +203,7 @@ class SystemMonitor:
             self._viewing[email] = (project_id, time.monotonic())
 
     def present(self, *, window_s: int = PRESENCE_SECONDS) -> dict[str, dict[str, str]]:
-        """Platform 4.28.0: 지금 대시보드를 켜 둔 사람 → 마지막 시각 · 보고 있는 과제. 기기 · IP 는 넘기지 않는다."""
+        """Platform 4.29.0: 지금 대시보드를 켜 둔 사람 → 마지막 시각 · 보고 있는 과제. 기기 · IP 는 넘기지 않는다."""
         now, since = time.monotonic(), _now_utc() - timedelta(seconds=window_s)
         out: dict[str, dict[str, str]] = {}
         with self._lock:

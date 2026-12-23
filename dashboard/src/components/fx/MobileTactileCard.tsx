@@ -3,7 +3,7 @@ import React, { useState } from "react";
 export interface MobileTactileCardProps {
   /** 과제/항목 제목 — 1줄 말줄임 대신 최대 2줄 keep-all로 잘림 방지 */
   title: string;
-  /** 제목 왼쪽 그림 (4.28.0 과제 썸네일) */
+  /** 제목 왼쪽 그림 (4.29.0 과제 썸네일) */
   media?: React.ReactNode;
   /** 제목 위 또는 옆에 표시되는 트랙·상태 보조 칩 */
   kicker?: React.ReactNode;

@@ -2,7 +2,7 @@ import SeoulClock from "../components/SeoulClock";
 // v0.91: 768px 미만이면 MobileAppShell(슬림 상단 헤더 + 하단 4탭 바 + 과제 전환 시트 + 빠른 입력 FAB)로 자동 분기
 // v0.85 좌측 사이드바(16rem) — "이지템 선행연구팀 AX" · 1px 헤어라인 분할 · 현황 홈/내 AI 연결은 전체 폭(bleed)
 // 4.19.0 메뉴 순서: 업무(현황 홈 … 지식·기준 관리) → 참여 과제(정식 과제 · 아이디어방) → 개인 설정(내 AI 연결 · 내 설정)
-// 4.28.0 내 계정과 접속 중인 사람은 로고 바로 아래(AccountCard). 하단: 내 AI 연결 상태 · 글자 크기와 시계 · 버전
+// 4.29.0 내 계정과 접속 중인 사람은 로고 바로 아래(AccountCard). 하단: 내 AI 연결 상태 · 글자 크기와 시계 · 버전
 import { useEffect, useState, type ReactNode } from "react";
 import { CalendarDays, Database, History, Home, Lock, Plug, Zap, Settings } from "lucide-react";
 import { BrandNameplate, OpticalDial } from "../components/fx";
@@ -21,7 +21,7 @@ import { NavGroup, linkTo } from "../components/NavGroup";
 // 1.24.0: projects = 모바일 「과제」 탭 (데스크톱에서는 현황 홈으로 넘긴다)
 export type Route = { page: "home" } | { page: "projects" } | { page: "urgent" } | { page: "calendar" } | { page: "research" } | { page: "improve" } | { page: "models" }
   | { page: "more" } | { page: "office" } | { page: "settings" } | { page: "project"; id: string }
-  /** 4.28.0 팀 전체 변경 이력. by: 한 사람만 (이메일 · 나는 "me" · AI 가 바꾼 것은 "ai") */ | { page: "history"; by?: string };
+  /** 4.29.0 팀 전체 변경 이력. by: 한 사람만 (이메일 · 나는 "me" · AI 가 바꾼 것은 "ai") */ | { page: "history"; by?: string };
 
 export const routeToHash = (r: Route) => (r.page === "project" ? `p/${encodeURIComponent(r.id)}`
   : r.page === "history" && r.by ? `history?by=${encodeURIComponent(r.by)}` : r.page);
@@ -213,7 +213,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
           </div>
         </nav>
         <AiDock open={(id) => go({ page: "project", id })} office={() => go({ page: "office" })} />
-        {/* 하단 상태 독: 내 AI 연결 → 글자 크기 · 시계 → 버전 (4.28.0: 사용자 줄은 위 계정 칸으로) */}
+        {/* 하단 상태 독: 내 AI 연결 → 글자 크기 · 시계 → 버전 (4.29.0: 사용자 줄은 위 계정 칸으로) */}
         <div className="space-y-2 border-t border-line px-3 py-2.5 text-sm">
           {can("use_personal_llm") && <div className="rounded-xl border border-line bg-overlay/[0.03] px-1.5 py-0.5"><WorkerStatus go={() => go({ page: "models" })} /></div>}
           <div className="flex items-center gap-2 px-1">

@@ -15,7 +15,7 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
   return (
     <div>
       <h1 className="px-4 pt-4 text-t2 text-fg-strong">더보기</h1>
-      {/* 4.28.0: 누르면 접속 중인 사람 · 내 작업 이력 · 다른 계정으로 로그인 */}
+      {/* 4.29.0: 누르면 접속 중인 사람 · 내 작업 이력 · 다른 계정으로 로그인 */}
       <AccountHead go={go} connected={connected} />
       <div className="divide-y divide-line border-b border-line">
         {/* 1.24.0: 하단 탭에서 빠진 화면은 여기서 들어간다 */}

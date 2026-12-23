@@ -1,4 +1,4 @@
-// 4.28.0 누른 단추 바로 아래에 여는 작은 창 (PC). 바깥을 누르거나 Esc 로 닫히고 초점은 단추로 돌아간다
+// 4.29.0 누른 단추 바로 아래에 여는 작은 창 (PC). 바깥을 누르거나 Esc 로 닫히고 초점은 단추로 돌아간다
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useDialogFocus } from "../hooks/useDialogFocus";

@@ -1,4 +1,4 @@
-// 4.28.0 같은 내용을 PC 에서는 가운데 창으로, 휴대폰에서는 아래 시트로 여는 틀
+// 4.29.0 같은 내용을 PC 에서는 가운데 창으로, 휴대폰에서는 아래 시트로 여는 틀
 import { useRef, type HTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";

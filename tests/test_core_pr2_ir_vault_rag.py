@@ -309,7 +309,7 @@ async def test_single_writer_serializes_qdrant_mutations(settings, tmp_path):
 
 
 async def test_single_writer_stops_when_the_server_stops():
-    """4.28.0: 색인 중에 취소되면 끝난다. 취소를 삼키면 서버를 다시 켤 때 꺼지지 않고 멈춘다."""
+    """4.29.0: 색인 중에 취소되면 끝난다. 취소를 삼키면 서버를 다시 켤 때 꺼지지 않고 멈춘다."""
     from mcp_servers.rag_server import QdrantWriter
 
     writer, started = QdrantWriter(), threading.Event()
@@ -322,7 +322,7 @@ async def test_single_writer_stops_when_the_server_stops():
 
 
 def test_agents_can_read_the_index_at_the_same_time(tmp_path):
-    """4.28.0: 여러 에이전트가 동시에 찾아도 「지식창고 검색 실패」 가 나지 않는다 (연결 하나를 잠그고 읽는다)."""
+    """4.29.0: 여러 에이전트가 동시에 찾아도 「지식창고 검색 실패」 가 나지 않는다 (연결 하나를 잠그고 읽는다)."""
     fts = FtsIndex(tmp_path / "f.db")
     try:
         src = fts.register_source(content_sha256="d" * 64, original_filename="syn.md", doc_id="d1", tier="project", project_id=P)

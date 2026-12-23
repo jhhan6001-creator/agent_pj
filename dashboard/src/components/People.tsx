@@ -1,5 +1,5 @@
 // Platform 1.9.0: 달력 · 연간 보기의 담당자 · 작성자 표시와 담당자 고르기
-// Platform 4.28.0: 사람을 늘 같은 모양으로 — 동그란 얼굴 자리(이름 두 글자) + 이름. 나는 짙은 바탕, AI 는 둥근 네모
+// Platform 4.29.0: 사람을 늘 같은 모양으로 — 동그란 얼굴 자리(이름 두 글자) + 이름. 나는 짙은 바탕, AI 는 둥근 네모
 import { useEffect, useState } from "react";
 import { api, type MadeBy, type Person } from "../api/client";
 import { useAccount } from "../hooks/useAccount";

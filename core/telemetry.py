@@ -165,7 +165,7 @@ class Telemetry:
         migrate(self.db_path)
         with self._lock, self._conn:  # v0.8: billed_to (팀 공용 키 'team' / 팀원 개인 키 이메일)
             ensure_billed_to(self._conn)
-            # Platform 4.28.0: 이 실행을 시킨 사람. 이전 실행은 빈 값(기록 없음)으로 둔다
+            # Platform 4.29.0: 이 실행을 시킨 사람. 이전 실행은 빈 값(기록 없음)으로 둔다
             have = {r[1] for r in self._conn.execute("PRAGMA table_info(pipeline_runs)")}
             for col in ("requested_by", "requested_name"):
                 if col not in have:

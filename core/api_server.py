@@ -752,7 +752,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not ctx.active and path not in {"/api/auth/me", "/api/auth/signup", "/api/health"}:
             raise HTTPException(403, "관리자 승인이 필요한 계정입니다.")
         set_requester(resolved_id, ctx.slack_user_id)
-        # 4.28.0 변경 이력의 행위자. 낮은 권한 미리보기 중에도 실제 계정(팀장)으로 남긴다
+        # 4.29.0 변경 이력의 행위자. 낮은 권한 미리보기 중에도 실제 계정(팀장)으로 남긴다
         change_log.set_who(resolved_id, name="" if ctx.local else ctx.display_name, role="lead" if ctx.preview else ctx.role,
                            via=_web_source(request), slack_user_id=ctx.slack_user_id)
 
@@ -942,7 +942,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         me = identity(ctx)
         return {**ctx.to_dict(), "account_status": state, "cf_access_required": settings.require_cf_access, "roles": rbac.store.roles(),
                 "labels": PERMISSION_LABELS,
-                # 4.28.0 계정 표시: 이 화면에서 한 일이 남는 이름과 계정. member=팀원 목록이나 LEAD_EMAILS 에 있는 계정
+                # 4.29.0 계정 표시: 이 화면에서 한 일이 남는 이름과 계정. member=팀원 목록이나 LEAD_EMAILS 에 있는 계정
                 "account": {"email": me, "name": who_name(request), "member": bool(me) and (me in settings.lead_emails or ops.get_user(me) is not None)}}
 
     # ------------------------------------------------------------ 관제
@@ -1274,7 +1274,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         from .tool_roundtrip import file_id as pc_file_id
         for a in reversed(arts):
             items.append({**a.model_dump(mode="json"), "is_latest": a.artifact_id in latest_ids,
-                          "made_by": makers.get(a.artifact_id),  # 4.28.0: 시킨 사람 (이력 이전 산출물은 None)
+                          "made_by": makers.get(a.artifact_id),  # 4.29.0: 시킨 사람 (이력 이전 산출물은 None)
                           "prl": readiness(a.artifact_type, a.verification),
                           "refinement_enabled": settings.refine_loop == "on",
                           **meta.get(a.artifact_id, {"sub_category": "", "visibility": "team"}),
@@ -2273,10 +2273,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return email
 
     install_ui_prefs_routes(app, settings.db_path, ui_owner)
-    from .change_routes import install_change_routes  # 4.28.0: 변경 이력 · 지금 누가
+    from .change_routes import install_change_routes  # 4.29.0: 변경 이력 · 지금 누가
     with_people = install_change_routes(app, engine, ensure_visible=ensure_visible, project_filter=project_filter,
                                         project_names=lambda: project_names(), identity=identity, lead_only_ids=lead_only_ids)
-    from .project_thumbs import install as install_project_thumbs  # 4.28.0: 과제 썸네일
+    from .project_thumbs import install as install_project_thumbs  # 4.29.0: 과제 썸네일
     project_thumbs = install_project_thumbs(app, engine, ensure_visible=ensure_visible, project_or_404=project_or_404,
                                             identity=identity, audit=audit)
 

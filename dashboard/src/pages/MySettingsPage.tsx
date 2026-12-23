@@ -1,6 +1,6 @@
 // Platform 3.5.0 · 내 설정: 업무 도중이 아니라 미리 해 두는 개인 설정을 한곳에 모은다.
 //   회사 메일(이카운트) 계정 연결 · 서명 · 주소록을 먼저 맞춰 두면, 메일 초안 창에서는 쓰기만 하면 된다.
-//   4.28.0: 맨 위에 「내 계정」 — 지금 어느 계정으로 들어와 있는지 · 역할 · 팀원 등록 여부 (ADR 048)
+//   4.29.0: 맨 위에 「내 계정」 — 지금 어느 계정으로 들어와 있는지 · 역할 · 팀원 등록 여부 (ADR 049)
 //   개인 AI 구독(ChatGPT · Claude) 연결은 「내 AI 연결」 화면 그대로 두고 여기서 바로 갈 수 있게 한다.
 import { useEffect, useState } from "react";
 import { ArrowRight, Mail, Plug, Type, UserRound } from "lucide-react";

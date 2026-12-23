@@ -106,7 +106,7 @@ def _parse_iso(value: str) -> Optional[datetime]:
 
 ITEM_AUTHOR_COLUMNS = ("owner_email", "created_by", "updated_by", "updated_at", "notes_by", "notes_at")
 
-# ---------------------------------------------------------------- Platform 4.28.0: 변경 이력에 남길 항목 (core/change_log.py)
+# ---------------------------------------------------------------- Platform 4.29.0: 변경 이력에 남길 항목 (core/change_log.py)
 ITEM = Entity("item", "일정", "schedule", "milestones_and_meetings", (
     Field("title", "제목"), Field("item_type", "구분", "choice", {"meeting": "미팅", "milestone": "마일스톤"}),
     Field("due_date", "날짜", "date"),

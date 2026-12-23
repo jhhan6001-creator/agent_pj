@@ -377,7 +377,7 @@ class Engine:
         from .ops_store import OpsStore
 
         self.ops = OpsStore(settings.db_path)
-        self.changes = ChangeLog(settings.db_path)  # Platform 4.28.0: 변경 이력 (누가 · 언제 · 무엇을)
+        self.changes = ChangeLog(settings.db_path)  # Platform 4.29.0: 변경 이력 (누가 · 언제 · 무엇을)
         self.runner.rules_fn = lambda agent_id: self.telemetry.rules_prompt(domains_for_agent(agent_id))
         # v0.62: 리뷰어도 산출물 작성 에이전트의 직군 규칙 + general 규칙 (근거 많은 순 최대 12건)
         self.reviewer.rules_fn = lambda agent_id="": self.telemetry.rules_prompt(

@@ -12,7 +12,7 @@ export const SCREENS = {
     { name: "desk-denied", hash: "home", scenario: "denied", must: ["[aria-label='내 업무 데스크']"], expect: ["403"] },
     { name: "desk-slow", hash: "home", scenario: "slow", must: ["text=불러오는 중입니다"] },
     { name: "team", hash: "home", steps: [{ click: "팀 전체 현황" }] },
-    // 4.28.0 (ADR 048): 썸네일 · 변경 이력 · 내 계정
+    // 4.29.0 (ADR 049): 썸네일 · 변경 이력 · 내 계정
     { name: "team-grid", hash: "home", steps: [{ click: "팀 전체 현황" }, { selector: "main button:has-text('그림')" }] },
     { name: "account", hash: "home", steps: [{ selector: "aside button[aria-haspopup=dialog]", wait: 400 }] },
     { name: "history", hash: "history" },

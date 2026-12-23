@@ -3,7 +3,7 @@
 // v0.8: 상단 [내 AI용 컨텍스트 복사] · [외부 작업 결과 붙여넣기 & 커밋], 아이디어방은 [정식 프로젝트 발의] 모달
 // 아이디어방(IDEA)이면 개요서 + [정식 과제 발의] 패널, 정식 과제면 트랙 변경 · 모범 과제 등록 (팀장)
 // 3.1.0: 모든 탭 맨 위에 과제 GPS 바 + 「과제 계획」 탭 (합의형 맞춤 계획). 계획이 없는 과제는 트랙 스테퍼 · 개요서 그대로
-// 4.28.0: 머리에 과제 썸네일(누르면 바꾸기) · 마지막으로 고친 사람 · 함께 보는 사람, 「변경 이력」 탭 (ADR 048)
+// 4.29.0: 머리에 과제 썸네일(누르면 바꾸기) · 마지막으로 고친 사람 · 함께 보는 사람, 「변경 이력」 탭 (ADR 049)
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Check, CheckCircle2, ChevronDown, Info, MoreHorizontal, Pencil, RefreshCw, UserCheck, X } from "lucide-react";
 import { useIsMobile } from "../hooks/useIsMobile";

@@ -45,7 +45,7 @@ class LeadTokenMiddleware:
 
 
 def track_requester(mcp: Any) -> None:
-    """Platform 4.28.0: 본체가 부른 도구는 요청한 사람 이름으로, 외부 AI 도구가 직접 부르면 「외부 AI 도구」 로 변경 이력을 남긴다."""
+    """Platform 4.29.0: 본체가 부른 도구는 요청한 사람 이름으로, 외부 AI 도구가 직접 부르면 「외부 AI 도구」 로 변경 이력을 남긴다."""
     from fastmcp.server.middleware import Middleware
 
     from core import change_log

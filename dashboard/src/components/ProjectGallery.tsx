@@ -1,4 +1,4 @@
-// 4.28.0 과제를 그림으로 보기 (ADR 048): 모든 과제를 같은 크기의 정사각형 그림으로 나란히 놓는다. 그림은 과제 썸네일이고 어느 화면에서나 같다
+// 4.29.0 과제를 그림으로 보기 (ADR 049): 모든 과제를 같은 크기의 정사각형 그림으로 나란히 놓는다. 그림은 과제 썸네일이고 어느 화면에서나 같다
 import { ImagePlus } from "lucide-react";
 import { fmtAgo, type Project } from "../api/client";
 import { projectStatus, statusMeta } from "../lib/homeSignals";

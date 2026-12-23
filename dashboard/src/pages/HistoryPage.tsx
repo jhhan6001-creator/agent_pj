@@ -1,4 +1,4 @@
-// 4.28.0 팀 전체 변경 이력 (ADR 048): 누가 무엇을 바꿨는지 과제를 가로질러 보고, 옆에서 지금 누가 무엇을 하는지 함께 본다
+// 4.29.0 팀 전체 변경 이력 (ADR 049): 누가 무엇을 바꿨는지 과제를 가로질러 보고, 옆에서 지금 누가 무엇을 하는지 함께 본다
 import { useState } from "react";
 import type { ChangePage } from "../api/client";
 import { TeamNowList } from "../components/AccountCard";

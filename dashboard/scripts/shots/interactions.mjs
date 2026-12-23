@@ -578,7 +578,7 @@ const checks = {
     ok("이력에서 해결 내용을 본다", /다른 업체 견적/.test(await h.innerText()) && /7일 걸림/.test(await h.innerText()), await h.innerText());
     await home.ctx.close();
   },
-  /** 4.28.0 (ADR 048): 내 계정 · 접속 중인 사람 · 과제 썸네일 · 변경 이력 */
+  /** 4.29.0 (ADR 049): 내 계정 · 접속 중인 사람 · 과제 썸네일 · 변경 이력 */
   async "people"(ok) {
     const { ctx, page, errors } = await open(PC, { hash: "p/P-SYN-001" });
     const side = page.locator("aside.app-sidebar"), me = side.getByRole("button", { name: /김도윤/ });

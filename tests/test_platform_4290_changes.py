@@ -1,4 +1,4 @@
-"""Platform 4.28.0: 변경 이력 — 누가 · 언제 · 무엇을 어떻게 바꿨는지 (ADR 048). 자료는 모두 합성이다."""
+"""Platform 4.29.0: 변경 이력 — 누가 · 언제 · 무엇을 어떻게 바꿨는지 (ADR 049). 자료는 모두 합성이다."""
 from __future__ import annotations
 
 import json
@@ -148,6 +148,17 @@ def test_project_settings_plan_and_collaboration(client):
     removed, added = [r for r in rows(client, project_id=pid) if r["entity"] == "input"]
     assert (added["verb"], added["title"], added["actor"]["name"]) == ("올림", "치수표.txt", "박설계")
     assert (removed["verb"], removed["actor"]["name"]) == ("삭제", "한지호")
+
+
+def test_goal_values_read_as_the_screen_says_them(client):
+    """핵심 목표를 고치면 이력에도 활동 기록에도 화면에 쓰인 말로 남는다 (proto_budget_krw 같은 코드가 아니다)."""
+    pid = ok(client.post("/api/projects/kickoff", headers=L, json={
+        "name": "LED 마스크", "final_deliverable": "시제품 1대", "deliverable_kind": "tangible"}))["project_id"]
+    ok(client.put(f"/api/projects/{pid}/charter", headers=L, json={"proto_budget_krw": 12000000, "target_demo_weeks": 10}))
+    row = last(client, "project", project_id=pid)
+    assert row["actor"]["name"] == "한지호" and set(diff(row)) == {"시제품 예산", "시연 목표"}, diff(row)
+    said = next(a["summary"] for a in client.engine.ops.list_activity(project_ids={pid}) if "핵심 목표" in a["summary"])
+    assert "시제품 예산" in said and "proto_budget_krw" not in said
 
 
 def test_team_work_rules_permissions_and_accounts(client):

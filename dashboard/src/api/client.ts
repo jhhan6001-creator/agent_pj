@@ -121,7 +121,7 @@ export interface Project {
   bottleneck_count?: number;
   bottleneck_tag?: string;
   bottleneck_alert?: "" | "amber" | "red";
-  // 4.28.0: 직접 올린 썸네일 · 담당(PM) · 만든 사람 · 마지막 수정 · 지금 AI 에게 일을 시킨 사람 (기록이 없으면 null)
+  // 4.29.0: 직접 올린 썸네일 · 담당(PM) · 만든 사람 · 마지막 수정 · 지금 AI 에게 일을 시킨 사람 (기록이 없으면 null)
   thumb?: ThumbImage | null;
   owner?: TeamPerson | null;
   created_by?: TeamPerson | null;
@@ -130,7 +130,7 @@ export interface Project {
   busy_by?: { email: string; name: string; role: string; since: string; title: string } | null;
 }
 
-// ---- 4.28.0 과제 썸네일 · 변경 이력 · 지금 누가 (서버 core/project_thumbs.py · change_routes.py)
+// ---- 4.29.0 과제 썸네일 · 변경 이력 · 지금 누가 (서버 core/project_thumbs.py · change_routes.py)
 export interface TeamPerson { email: string; name: string; role: string; discipline: string }
 export interface ThumbImage { sha: string; /** 올린 사람 이름 */ by: string; at: string }
 export interface ThumbState { thumb: ThumbImage | null; past: ThumbImage[]; can_edit: boolean }
@@ -640,7 +640,7 @@ export interface AuthMe {
   cf_access_required: boolean;
   roles: string[];
   labels: Record<string, string>;
-  /** 4.28.0: 이 화면에서 한 일이 남는 계정. member = 팀원 목록에 있는 계정 */
+  /** 4.29.0: 이 화면에서 한 일이 남는 계정. member = 팀원 목록에 있는 계정 */
   account?: { email: string; name: string; member: boolean };
 }
 
@@ -1278,7 +1278,7 @@ async function sendFile<T>(url: string, file: Blob, name: string): Promise<T> {
 }
 
 export const api = {
-  // ---- 4.28.0 과제 썸네일 · 변경 이력 · 지금 누가
+  // ---- 4.29.0 과제 썸네일 · 변경 이력 · 지금 누가
   thumb: (projectId: string) => req<ThumbState>("GET", `/api/projects/${enc(projectId)}/thumb`),
   uploadThumb: (projectId: string, image: Blob) => sendFile<{ thumb: ThumbImage | null }>(`/api/projects/${enc(projectId)}/thumb`, image, "thumb.jpg"),
   /** 전에 쓰던 그림으로 (빈 값 = 기본 그림) */
@@ -1818,7 +1818,7 @@ export const fmtAgo = (iso?: string | null) => {
   return `${Math.floor(s / 86400)}일 전`;
 };
 
-/** 4.28.0: 과제 썸네일 주소. 내용 번호(sha)가 들어 있어 바꾸면 모두가 새 그림을 받는다 */
+/** 4.29.0: 과제 썸네일 주소. 내용 번호(sha)가 들어 있어 바꾸면 모두가 새 그림을 받는다 */
 export const thumbUrl = (projectId: string, sha: string, size: "s" | "l" = "l") =>
   `${API_BASE_URL}/api/projects/${encodeURIComponent(projectId)}/thumb/${sha}?size=${size}`;
 

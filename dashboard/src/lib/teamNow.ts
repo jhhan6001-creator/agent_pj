@@ -1,4 +1,4 @@
-// 4.28.0 지금 누가 (서버 GET /api/team/now): 접속해 있는 사람 · 보고 있는 과제 · AI 에게 시킨 작업을 한 번만 받아 여러 화면이 함께 쓴다.
+// 4.29.0 지금 누가 (서버 GET /api/team/now): 접속해 있는 사람 · 보고 있는 과제 · AI 에게 시킨 작업을 한 번만 받아 여러 화면이 함께 쓴다.
 //  화면을 보고 있는 동안만 45초마다 묻고, 다른 과제로 옮기면 바로 묻는다(서버는 150초 동안 소식이 없으면 나간 것으로 본다).
 import { useEffect, useSyncExternalStore } from "react";
 import { api, type TeamNowPerson } from "../api/client";

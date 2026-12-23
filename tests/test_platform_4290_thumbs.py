@@ -1,4 +1,4 @@
-"""Platform 4.28.0: 과제 썸네일 — 직접 올린 그림이 모두에게 같은 모양으로 보이고, 누가 바꿨는지 남는다 (ADR 048). 그림은 모두 합성이다."""
+"""Platform 4.29.0: 과제 썸네일 — 직접 올린 그림이 모두에게 같은 모양으로 보이고, 누가 바꿨는지 남는다 (ADR 049). 그림은 모두 합성이다."""
 from __future__ import annotations
 
 import io
@@ -7,7 +7,7 @@ from PIL import Image
 
 from core.project_thumbs import LARGE, SMALL
 
-from .test_platform_4280_changes import K, KIM, L, LEAD, P, PARK, client, last, new_room, ok, rows  # noqa: F401 (client 는 fixture)
+from .test_platform_4290_changes import K, KIM, L, LEAD, P, PARK, client, last, new_room, ok, rows  # noqa: F401 (client 는 fixture)
 
 
 def picture(size=(1200, 900), color=(20, 120, 130), fmt="PNG", mode="RGB", **save) -> bytes:

@@ -200,7 +200,7 @@ export default function App() {
   }, [me, route, isLead, can, go, isMobile]);
   useEffect(() => { if (me) { loadProjects(); setTick((t) => t + 1); } }, [me?.role, me?.preview, me?.permissions, loadProjects]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useTeamNowFeed(route.page === "project" ? route.id : "", !!me?.active); // 4.28.0 지금 누가 접속해 무엇을 보는지
+  useTeamNowFeed(route.page === "project" ? route.id : "", !!me?.active); // 4.29.0 지금 누가 접속해 무엇을 보는지
 
   const project = route.page === "project" ? projects.find((p) => p.project_id === route.id) : undefined;
   const open = (projectId: string) => go({ page: "project", id: projectId });

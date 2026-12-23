@@ -1,4 +1,4 @@
-// 4.28.0 기록 시각을 서울 시각으로 읽기 쉽게 쓴다. 이력 · 썸네일 · 사람 표시가 모두 이 말을 쓴다 (순수 함수, node 로 바로 시험)
+// 4.29.0 기록 시각을 서울 시각으로 읽기 쉽게 쓴다. 이력 · 썸네일 · 사람 표시가 모두 이 말을 쓴다 (순수 함수, node 로 바로 시험)
 const SEOUL = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Seoul", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
 });

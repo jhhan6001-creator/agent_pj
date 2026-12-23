@@ -306,7 +306,7 @@ class SlackAdapter:
             user_id = context.get("user_id")
             if not self.engine.ops.slack_allowed(user_id or ""):
                 return BoltResponse(status=200, body="")
-            set_who(via="slack", slack_user_id=user_id or "")  # 4.28.0 변경 이력의 행위자 (버튼 · 글 · 이모지를 누른 사람)
+            set_who(via="slack", slack_user_id=user_id or "")  # 4.29.0 변경 이력의 행위자 (버튼 · 글 · 이모지를 누른 사람)
             return await next()
 
         self._dedup = _Dedup()

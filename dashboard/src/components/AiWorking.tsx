@@ -38,7 +38,7 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
   /** 처음부터 알고 있는 실행 주체 (서버가 내 AI 단계를 보내면 그쪽이 우선) */
   source?: "engine" | "personal";
   /** 다른 팀원의 개인 AI 작업이면 그 이름 (그 사람의 PC 단계는 본인 화면에만 오므로 여기서는 이름만 보인다) */
-  who?: string; /** 4.28.0: 이 작업을 시킨 사람 */ asker?: string; className?: string;
+  who?: string; /** 4.29.0: 이 작업을 시킨 사람 */ asker?: string; className?: string;
 }) {
   const act = useAiActivity();
   const mine = who ? undefined : personalFor(act, projectId);

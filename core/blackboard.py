@@ -133,7 +133,7 @@ def is_test_source(source_file: str, project_id: str = "") -> bool:
     return bool(project_id) and is_test_project(project_id, use_env=False)
 
 
-# ---------------------------------------------------------------- Platform 4.28.0: 변경 이력에 남길 항목 (core/change_log.py)
+# ---------------------------------------------------------------- Platform 4.29.0: 변경 이력에 남길 항목 (core/change_log.py)
 _KPIS = "charter.success_kpis"
 
 
