@@ -4,17 +4,18 @@
 //  · 이달 첫날(또는 이전 달 칸 · 달력 위 · 왼쪽 바깥)에 머물면 이전 달로 넘긴다.
 //  넘긴 뒤에도 시작 날짜는 그대로 두고 선택을 이어 간다. 놓으면 onDone(start, end) — end 는 다음 날(미포함).
 //  한 번 클릭(움직임 6px 미만)은 건드리지 않아 기존 「날짜 클릭 → 등록 창」이 그대로 동작한다.
-//  1.11.0: 주간 보기(timeGridWeek)에서도 같은 끌기를 쓴다. 날짜 열(시간 칸 · 종일 칸)을 따라가고, 가장자리에 머물면 다음 · 이전 주로.
+//  1.11.0: 주간 보기에서도 같은 끌기를 쓴다. 날짜 열(시간 칸 · 종일 칸)을 따라가고, 가장자리에 머물면 다음 · 이전 주로.
+//  4.30.0: 시각이 있는 일정이 없는 주는 시간표 대신 하루가 한 칸인 주간(dayGridWeek)으로 그린다. 끌기는 같다
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type FullCalendar from "@fullcalendar/react";
+import { addDays } from "../lib/calendar";
 
 export const DWELL_MS = 700;
 const MOVE_PX = 6;
 const ymd = (d: Date) => d.toLocaleDateString("sv-SE");
-export const addDays = (d: string, n: number) => { const t = new Date(d + "T00:00:00"); t.setDate(t.getDate() + n); return ymd(t); };
 
 export interface SpanDrag { start: string; last: string; x: number; y: number; edge: "next" | "prev" | null; unit: "달" | "주" }
-const VIEWS = ["dayGridMonth", "timeGridWeek"];
+const VIEWS = ["dayGridMonth", "dayGridWeek", "timeGridWeek"];
 const CELL = "td.fc-daygrid-day[data-date], td.fc-timegrid-col[data-date], th.fc-col-header-cell[data-date]";
 
 /** 마우스 위치 → 이 달 기준 가장자리 판정 (순수 함수 · 테스트용으로 분리) */
@@ -76,7 +77,7 @@ export function useMonthSpanDrag(cal: RefObject<FullCalendar | null>, box: RefOb
       const s = hovered && hovered < anchor ? hovered : anchor;
       const l = hovered && hovered > anchor ? hovered : anchor;
       if (moved) api()?.select({ start: s, end: addDays(l, 1), allDay: true });
-      setDrag(moved ? { start: s, last: l, x: px, y: py, edge, unit: api()?.view.type === "timeGridWeek" ? "주" : "달" } : null);
+      setDrag(moved ? { start: s, last: l, x: px, y: py, edge, unit: api()?.view.type === "dayGridMonth" ? "달" : "주" } : null);
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(paint); };
     const clearDwell = () => { if (timer) window.clearTimeout(timer); timer = 0; };

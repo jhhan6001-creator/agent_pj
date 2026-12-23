@@ -17,16 +17,18 @@ def read(rel: str) -> str:
 
 # ① 달력 빗금 예외: 감싸개 속성 + 빗금 규칙 앞 사유 주석
 def test_calendar_stripes_exception():
+    # 4.30.0 (ADR 050): 병목 빗금을 걷었다. 「색만으로 말하지 않는다」는 규칙은 그대로이고, 무늬 대신 모양(▲ ■)과 글자(「7일째」)가 맡는다.
+    #  빗금이 사라졌으므로 빗금 예외 표시도 화면에서 함께 없어야 한다
     page = read("pages/ScheduleCalendarPage.tsx")
-    assert 'data-impeccable-ignore="repeating-stripes-gradient"' in page
+    assert "repeating-stripes-gradient" not in page
     css = read("index.css")
-    note = "/* taste roster 「conflicts by texture and text」: 병목은 색이 아니라 무늬와 글자로 */"
+    note = "/* taste roster 「conflicts by texture and text」: 병목은 색이 아니라 모양(▲ ■)과 글자(7일째)로"
     assert note in css
     assert css.index(note) < css.index(".fc .ev-bottleneck {")
     # 10.4: 왼쪽 3px 띠 · 오늘 번짐 막대 · 등장 애니메이션(M-12) 없음, 오늘 날짜는 accent-solid 원
     fc = css[css.index("4.15.0 10.4 FullCalendar"):]
     fc = fc[: fc.index("/* 1.0.3")]
-    assert "border-left-width: 3px" not in fc
+    assert "border-left-width: 3px" not in fc and "repeating-linear-gradient" not in fc
     assert ".fc-daygrid-day-frame::before" not in fc
     assert "rise 320ms" not in fc and ".fc .fc-event:hover" not in fc
     assert "background: rgb(var(--c-accent-solid)); color: rgb(var(--c-fg-on-accent))" in fc

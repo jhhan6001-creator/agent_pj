@@ -83,14 +83,14 @@ export function Card({ title, icon, right, children, className = "" }: {
 
 /** 4.13.0: 페이지 머리 — 제목(t1) + 설명 한 줄 + 오른쪽 동작. 제목 위 라벨 · 배경 그림 · 제목 옆 막대 없음(6.5 · 9.8). padded는 페이지 머리 여백만 */
 export function PageHeader({ title, desc, right, padded = false }: {
-  title: ReactNode; desc: ReactNode; right?: ReactNode; padded?: boolean;
+  title: ReactNode; desc?: ReactNode; right?: ReactNode; padded?: boolean;
 }) {
   return (
-    <header className={`flex flex-wrap items-end gap-3 max-md:flex-col max-md:items-stretch ${padded ? "px-7 pb-5 pt-6 max-md:px-4 max-md:py-4" : "pb-1"}`}>
+    <header className={`flex flex-wrap items-end gap-3 max-md:flex-col max-md:items-stretch ${padded ? "px-7 pb-5 pt-6 max-md:px-4 max-md:py-4" : "pb-1"} ${desc || right ? "" : "max-md:sr-only"}`}>
       <div className="min-w-0 flex-1">
         {/* 4.30.0: 휴대폰은 머리줄에 같은 제목이 있으니 화면에는 한 번만 적는다(낭독기에는 남긴다) */}
         <h1 className="page-t max-md:sr-only">{title}</h1>
-        <p className="page-d md:mt-1.5">{desc}</p>
+        {desc && <p className="page-d md:mt-1.5">{desc}</p>}
       </div>
       {right && <div className="flex shrink-0 flex-wrap items-center gap-2">{right}</div>}
     </header>

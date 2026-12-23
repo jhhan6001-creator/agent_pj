@@ -4,11 +4,11 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { enterInspector, useCopilotStatus } from "../lib/copilotBus";
 import { usePresence } from "../lib/motion";
-import { X } from "lucide-react";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileBottomSheet from "./MobileBottomSheet";
+import { CloseButton } from "./ui";
 
-export default function AdaptiveInspector({ open, onClose, title, kicker, children, footer, label = "상세 인스펙터", bodyClass = "divide-y divide-line", returnFocus }: {
+export default function AdaptiveInspector({ open, onClose, label = "상세 인스펙터", bodyClass = "divide-y divide-line", returnFocus, ...now }: {
   open: boolean; onClose: () => void; title: ReactNode; kicker?: ReactNode; children: ReactNode; footer?: ReactNode;
   label?: string; bodyClass?: string;
   /** 닫을 때 초점을 돌려줄 곳을 직접 정한다(흐름도 노드처럼 마우스로 눌러도 초점을 받지 않는 요소). 없으면 연 요소 */
@@ -55,6 +55,11 @@ export default function AdaptiveInspector({ open, onClose, title, kicker, childr
     return () => window.removeEventListener("keydown", onKey);
   }, [open, mobile, onClose]);
 
+  // 4.30.0: 닫히는 200ms 동안 글이 먼저 비지 않게 마지막 내용을 들고 나간다
+  const held = useRef(now);
+  if (open) held.current = now;
+  const { title, kicker, children, footer } = mobile ? now : held.current;
+
   if (mobile) {
     return (
       <MobileBottomSheet snap open={open} onClose={onClose} title={title} kicker={kicker}
@@ -67,18 +72,17 @@ export default function AdaptiveInspector({ open, onClose, title, kicker, childr
   return (
     <aside role="dialog" aria-label={label} ref={panel} tabIndex={-1} data-state={state} inert={state === "closed" || undefined}
       className="inspector fixed bottom-0 right-0 top-0 z-dock flex w-[480px] max-w-full flex-col border-l border-line-inspect bg-surface shadow-float outline-none lg:w-[480px] md:w-[420px]">
-      <div className="flex min-h-[3.2rem] shrink-0 items-center gap-2 border-b border-line px-4">
-        <div className="min-w-0 py-1.5">
-          <span className="block truncate text-base font-semibold text-fg-strong">{title}</span>
-          {kicker && <span className="block truncate text-t5 text-fg-muted">{kicker}</span>}
+      {/* 4.30.0: 제목은 자르지 않는다. 길면 두세 줄로 접히고 단추는 첫 줄에 머문다 */}
+      <div className="flex shrink-0 items-start gap-2 border-b border-line py-2.5 pl-5 pr-3">
+        <div className="min-w-0 flex-1 py-1">
+          <h3 className="t-section break-keep [overflow-wrap:anywhere]"><span>{title}</span></h3>
+          {kicker && <div className="mt-0.5 text-sm text-fg-muted">{kicker}</div>}
         </div>
-        {chat.open && <button type="button" className="ml-auto shrink-0 rounded-md px-2 py-1.5 text-sm font-medium text-accent hover:bg-surface-subtle" onClick={onClose}>대화로 돌아가기</button>}
-        <button className={`${chat.open ? "" : "ml-auto"} rounded-md p-2 text-fg-muted hover:bg-surface-subtle hover:text-fg`} onClick={onClose} aria-label="닫기 (Esc)">
-          <X className="h-4 w-4" />
-        </button>
+        {chat.open && <button type="button" className="btn-quiet shrink-0" onClick={onClose}>대화로 돌아가기</button>}
+        <CloseButton label="닫기 (Esc)" onClick={onClose} className="shrink-0" />
       </div>
       <div className={`min-h-0 flex-1 overflow-y-auto ${bodyClass}`}>{children}</div>
-      {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3">{footer}</div>}
+      {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
     </aside>
   );
 }

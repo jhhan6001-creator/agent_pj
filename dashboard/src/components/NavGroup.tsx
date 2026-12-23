@@ -22,10 +22,12 @@ export function NavGroup({ label, active, children, className = "" }: {
       if (!to) { m.dataset.move = "still"; m.style.opacity = "0"; return; }
       m.dataset.move = move;
       m.style.opacity = "1";
-      m.style.left = `${to.offsetLeft}px`;
-      m.style.width = `${to.offsetWidth}px`;
-      m.style.height = `${to.offsetHeight}px`;
-      m.style.transform = `translateY(${to.offsetTop}px)`;
+      // 4.30.0: offsetTop 은 정수로 깎여 반 픽셀(여백 0.5rem = 7.5px)이 어긋난다. 실제 자리를 그대로 옮긴다
+      const from = b.getBoundingClientRect(), at = to.getBoundingClientRect();
+      m.style.left = `${at.left - from.left}px`;
+      m.style.width = `${at.width}px`;
+      m.style.height = `${at.height}px`;
+      m.style.transform = `translateY(${at.top - from.top}px)`;
     };
     const was = prev.current;
     prev.current = active;

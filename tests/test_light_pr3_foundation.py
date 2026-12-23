@@ -43,7 +43,7 @@ def test_light_css_imported_after_index():
 # ② 모든 규칙 선택자가 밝은 판 범위로 시작(4.16.0: 밝은 판이 기본이라 :root:not([data-theme="dark"]))
 def test_light_css_rules_scoped_to_light():
     sels = _rules(read("styles/light.css"))
-    assert len(sels) > 30
+    assert len(sels) > 20  # 규칙을 실제로 읽었는지 보는 하한. 4.30.0에서 달력 규칙을 index.css 한 곳으로 모아 36개 → 29개로 줄었다
     for sel in sels:
         for part in sel.split(","):
             assert part.strip().startswith(':root:not([data-theme="dark"])'), part

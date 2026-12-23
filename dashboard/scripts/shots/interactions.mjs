@@ -75,6 +75,8 @@ const checks = {
     await page.waitForTimeout(260);
     ok("행 위치에 정확히 놓인다", (await mark("업무")).off === 0, JSON.stringify(await mark("업무")));
     ok("글자 위치는 그대로", (await lefts()) === l0);
+    // 화면 묶음은 처음 열 때 받아 온다. 제목이 그려진 뒤에 초점이 옮겨 가는지 본다
+    await page.waitForFunction(() => document.activeElement?.tagName === "H1", null, { timeout: 3000 }).catch(() => undefined);
     ok("새 화면 제목에 초점", (await active(page)).startsWith("H1:긴급"), await active(page));
     await link(/현황 홈/).click();
     await link(/지식/).click();
@@ -118,8 +120,8 @@ const checks = {
     }
     const { ctx, page } = await open(PC, { hash: "calendar" });
     await page.getByLabel("과제 필터").selectOption("P-SYN-001");
-    await page.locator(".fc-next-button").click();
-    const t = await page.locator(".fc-toolbar-title").innerText();
+    await page.getByRole("button", { name: "다음 달" }).click();
+    const t = await page.locator(".cal-title").innerText();
     const reqs = [];
     page.on("request", (r) => reqs.push(r.url()));
     await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: /일정 및 달력/ }).click();
@@ -128,8 +130,8 @@ const checks = {
     await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: /VCSEL/ }).click();
     await page.locator("[data-stage-line]").waitFor();
     await page.goBack();
-    await page.locator(".fc-toolbar-title").waitFor();
-    ok("달력 기준일과 필터 유지", (await page.locator(".fc-toolbar-title").innerText()) === t && (await page.getByLabel("과제 필터").inputValue()) === "P-SYN-001");
+    await page.locator(".cal-title").waitFor();
+    ok("달력 기준일과 필터 유지", (await page.locator(".cal-title").innerText()) === t && (await page.getByLabel("과제 필터").inputValue()) === "P-SYN-001");
     await ctx.close();
   },
   async "tabs"(ok) {

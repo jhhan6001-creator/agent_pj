@@ -1434,3 +1434,236 @@ small[data-tuck] { display: none; }
   .view-stage { height: 16rem; }
   .view-stage[data-kind="sim"] { height: 26rem; }
 }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   23. 일정 및 달력 (pages/ScheduleCalendarPage.tsx · Agenda · AnnualGanttView · RangeSummary)
+       한 판 안에 네 보기. 머리줄(기간 · 옮기기 · 보기) → 표시 줄(범례가 곧 거르기) → 가는 선으로 나눈 본문
+       달력 표 자체의 규칙은 index.css 「FullCalendar」
+   ════════════════════════════════════════════════════════════════════════════ */
+.cal-top { display: flex; align-items: center; gap: 1rem; padding: 0.9rem 1.25rem 0.7rem; }
+.cal-title { font-size: 1.4667rem; line-height: 1.4; font-weight: 650; letter-spacing: -0.015em; white-space: nowrap; color: rgb(var(--c-fg-strong)); }
+/* 기간을 넘겨도 옆 단추가 밀리지 않게 보기마다 가장 긴 제목만큼 자리를 둔다 */
+.cal[data-view="month"] .cal-title, .cal[data-view="list"] .cal-title { min-width: 9.6rem; }
+.cal[data-view="week"] .cal-title { min-width: 13.4rem; }
+.cal[data-view="annual"] .cal-title { min-width: 5.4rem; }
+.cal-top > [role="tablist"] { margin-left: auto; }
+.cal-step { display: inline-flex; flex-shrink: 0; border: 1px solid rgb(var(--c-line-strong)); border-radius: var(--radius-control); background-color: rgb(var(--c-surface)); }
+.cal-step > button { display: grid; place-items: center; min-width: 2.2667rem; height: 2.2667rem; font-size: 0.9333rem; font-weight: 500; color: rgb(var(--c-fg-secondary)); transition: background-color var(--dur-hover) ease; }
+.cal-step > button:first-child { border-radius: 7px 0 0 7px; } .cal-step > button:last-child { border-radius: 0 7px 7px 0; }
+.cal-step > button:nth-child(2) { padding: 0 0.85rem; border-inline: 1px solid rgb(var(--c-line)); color: rgb(var(--c-fg)); }
+.cal-step > button[aria-disabled] { color: rgb(var(--c-fg-subtle)); cursor: default; }
+.cal-step > button:not([aria-disabled]):active { background-color: rgb(var(--c-surface-press)); }
+@media (hover: hover) and (pointer: fine) { .cal-step > button:not([aria-disabled]):hover:not(:active) { background-color: rgb(var(--c-surface-hover)); color: rgb(var(--c-fg-strong)); } }
+
+.cal-tools { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem 1.5rem; flex-wrap: wrap; padding: 0 1.25rem 0.8rem; }
+.cal-layers { display: flex; margin-left: -0.65rem; }
+.cal-layers > button { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.2667rem; padding: 0 0.65rem; border-radius: var(--radius-control); font-size: 0.9333rem; color: rgb(var(--c-fg)); transition: background-color var(--dur-hover) ease, color var(--dur-hover) ease; }
+.cal-layers > button > b { font-weight: 500; color: rgb(var(--c-fg-muted)); }
+.cal-layers > button[aria-pressed="false"] { color: rgb(var(--c-fg-subtle)); text-decoration: line-through; text-decoration-color: rgb(var(--c-line-control)); }
+.cal-layers > button[aria-pressed="false"] > b { color: rgb(var(--c-fg-subtle)); }
+.cal-layers > button:active { background-color: rgb(var(--c-surface-press)); }
+@media (hover: hover) and (pointer: fine) { .cal-layers > button:hover:not(:active) { background-color: rgb(var(--c-surface-hover)); } }
+.cal-side { display: flex; align-items: center; gap: 0.5rem; }
+.cal-side > .input { width: 10rem; } .cal-side > .input[data-w="wide"] { width: 15rem; }
+
+/* 표시: ◆ 마일스톤 · ● 미팅 · ▲ ■ 병목 · ✓ 끝난 일. 글 첫 줄의 가운데에 선다 */
+.ev-mark { display: grid; place-items: center; width: 0.6667rem; height: 1.4em; color: rgb(var(--c-fg-secondary)); }
+.ev-mark[data-tone="accent"] { color: rgb(var(--c-accent-icon)); }
+.ev-mark[data-tone="warn"] { color: rgb(var(--c-warn-icon)); }
+.ev-mark[data-tone="danger"] { color: rgb(var(--c-danger-icon)); }
+.ev-mark[data-tone="muted"] { color: rgb(var(--c-fg-subtle)); }
+/* 가운뎃점은 앞말 끝에 붙인다. 줄이 바뀌어도 새 줄이 점으로 시작하지 않는다 */
+.cal-ev-meta > :not(:last-child)::after { content: "\a0·"; font-weight: 400; color: rgb(var(--c-fg-subtle)); }
+.cal-ev-meta > b { font-weight: 600; color: rgb(var(--c-fg-secondary)); }
+.cal-ev-meta > b[data-tone="warn"] { color: rgb(var(--c-warn)); }
+.cal-ev-meta > b[data-tone="danger"] { color: rgb(var(--c-danger)); }
+.cal-ev-tag { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: start; gap: 0.4rem; margin-top: 0.3rem; font-size: 0.8667rem; line-height: 20px; color: rgb(var(--c-fg-secondary)); }
+.cal-ev-tag > span:only-child { grid-column: 1 / -1; }
+
+/* 가장 급한 병목 한 줄 · 불러오지 못했을 때의 한 줄 */
+.cal-line { display: flex; align-items: center; gap: 0.75rem; min-height: 2.9333rem; padding: 0.3rem 0.6rem 0.3rem 1.25rem; border-top: 1px solid rgb(var(--c-line)); font-size: 0.9333rem; line-height: 1.5; }
+.cal-line-text { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: baseline; gap: 0 0.75rem; min-width: 0; }
+.cal-line-text > b { font-weight: 600; word-break: keep-all; overflow-wrap: anywhere; color: rgb(var(--c-fg-strong)); }
+.cal-line .dots, .cal-line-sub { font-size: 0.8667rem; color: rgb(var(--c-fg-muted)); }
+.cal-line-sub { flex: 1 1 0; min-width: 0; }
+
+.cal-grid { border-top: 1px solid rgb(var(--c-line)); }
+.cal-grid .fc-scrollgrid-section-body table tr:last-child > :first-child { border-bottom-left-radius: calc(var(--radius-section) - 1px); }
+.cal-grid .fc-scrollgrid-section-body table tr:last-child > :last-child { border-bottom-right-radius: calc(var(--radius-section) - 1px); }
+/* 한 주 보기: 요일 옆에 날짜를 크게, 칸은 길게 */
+.cal-wd { display: flex; align-items: center; gap: 0.35rem; font-size: 0.8667rem; color: rgb(var(--c-fg-muted)); }
+.cal-wd > b { display: grid; place-items: center; min-width: 2rem; height: 2rem; border-radius: 999px; font-size: 1.2rem; font-weight: 600; color: rgb(var(--c-fg-strong)); }
+.fc .fc-day-today .cal-wd > b { background-color: rgb(var(--c-accent-solid)); font-size: 1.0667rem; color: rgb(var(--c-fg-on-accent)); }
+.cal[data-view="week"] .fc-daygrid-day-frame { min-height: 22rem; padding-top: 0.35rem; }
+.cal[data-view="week"] .fc-daygrid-event { padding-block: 0.4rem; }
+.cal[data-view="week"] .fc-daygrid-day-top { min-height: 0; }
+.cal[data-view="week"] .cal-add { top: auto; bottom: 0.55rem; }
+
+/* 휴대폰: 고른 날의 일정 */
+.cal-day { container: agenda / inline-size; border-top: 1px solid rgb(var(--c-line-strong)); }
+.cal-day > h3 { display: flex; align-items: center; gap: 0.5rem; padding: 0.75rem 1rem 0.35rem; font-size: 1rem; font-weight: 650; color: rgb(var(--c-fg-strong)); }
+.cal-day > p { padding: 0.15rem 1rem 1rem; font-size: 0.9333rem; color: rgb(var(--c-fg-muted)); }
+.cal-day > ul > li + li { border-top: 1px solid rgb(var(--c-line)); }
+.cal-day .agenda-row { padding-left: 1rem; }
+
+/* 목록: 왼쪽 눈금이 날짜, 오른쪽이 그날의 줄 */
+.agenda { container: agenda / inline-size; }
+.agenda > section { display: grid; grid-template-columns: 6.4rem minmax(0, 1fr); border-top: 1px solid rgb(var(--c-line)); }
+.agenda h3 { display: flex; align-items: center; align-self: start; gap: 0.4rem; padding: 0.5rem 0 0.5rem 0.95rem; font-size: 0.8667rem; font-weight: 500; color: rgb(var(--c-fg-muted)); }
+.agenda h3 > b { display: grid; place-items: center; min-width: 2.2rem; height: 2.2rem; font-size: 1.2667rem; font-weight: 650; letter-spacing: -0.01em; color: rgb(var(--c-fg-strong)); }
+.agenda > section[data-today] > h3 { font-weight: 600; color: rgb(var(--c-accent)); }
+.agenda > section[data-today] > h3 > b { border-radius: 50%; background-color: rgb(var(--c-accent-solid)); font-size: 1.0667rem; color: rgb(var(--c-fg-on-accent)); }
+.agenda > section > p { padding: 0.85rem 0; font-size: 0.9333rem; line-height: 1.5; color: rgb(var(--c-fg-muted)); }
+.agenda h3.agenda-lead { padding: 0.9rem 0 0.75rem 1.25rem; line-height: 1.4; color: rgb(var(--c-fg-secondary)); }
+.agenda li + li { border-top: 1px solid rgb(var(--c-line)); }
+.agenda-row { display: grid; grid-template-columns: 0.6667rem minmax(12rem, 1fr) minmax(0, 17rem) 6rem 8.5rem; align-items: start; gap: 0 0.85rem; width: 100%; padding: 0.8rem 1.25rem 0.8rem 0; font-size: 1rem; line-height: 1.45; text-align: left; transition: background-color var(--dur-hover) ease; }
+.agenda-title { font-weight: 600; word-break: keep-all; overflow-wrap: anywhere; color: rgb(var(--c-fg-strong)); }
+.agenda-meta { display: contents; }
+.agenda-tag { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: start; gap: 0.45rem; min-width: 0; padding-top: 0.1rem; font-size: 0.9333rem; line-height: 20px; word-break: keep-all; color: rgb(var(--c-fg-secondary)); }
+.agenda-tag > span:only-child { grid-column: 1 / -1; }
+.agenda-end { display: grid; justify-items: end; padding-top: 0.05rem; text-align: right; }
+.agenda-end > small { font-size: 0.8667rem; line-height: 1.5; color: rgb(var(--c-fg-muted)); }
+.agenda-row[data-done] .agenda-title { font-weight: 500; color: rgb(var(--c-fg-muted)); }
+.agenda-row[data-done] .agenda-tag { color: rgb(var(--c-fg-muted)); }
+.agenda-row:active { background-color: rgb(var(--c-surface-press)); }
+.agenda-row:focus-visible, .year-row:focus-visible, .range-row:focus-visible { outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .agenda-row:hover:not(:active) { background-color: rgb(var(--c-surface-hover)); } }
+/* 좁은 자리(휴대폰 · 기간 요약): 과제와 담당이 제목 아래로 내려간다 */
+@container agenda (max-width: 46rem) {
+  .agenda > section { grid-template-columns: 4.6rem minmax(0, 1fr); }
+  .agenda h3 { flex-direction: column; gap: 0; padding: 0.55rem 0 0.55rem 0.35rem; line-height: 1.3; }
+  .agenda h3.agenda-lead { grid-column: 1 / -1; align-items: flex-start; padding: 0.75rem 1rem 0; }
+  .agenda h3.agenda-lead + ul { grid-column: 1 / -1; padding-left: 1rem; }
+  .agenda-row { grid-template-columns: 0.6667rem minmax(0, 1fr) auto; gap: 0 0.65rem; padding-right: 1rem; }
+  .agenda-meta { display: flex; grid-column: 2 / -1; grid-row: 2; flex-wrap: wrap; gap: 0.1rem 0.9rem; padding-top: 0.2rem; }
+  .agenda-tag { display: inline-grid; grid-template-columns: 20px auto; font-size: 0.8667rem; color: rgb(var(--c-fg-muted)); }
+  .agenda-tag:not(:has(> * + *)):has(> span:empty) { display: none; }
+  .agenda-end { grid-column: 3; grid-row: 1; }
+}
+
+/* 일정 상세 · 과제 일정 상세 */
+.cal-detail { display: grid; gap: 1.1rem; padding: 1rem 1.25rem 1.5rem; }
+.cal-detail .facts { display: grid; gap: 0.35rem; }
+.cal-detail .facts > div { align-items: baseline; grid-template-columns: 7rem minmax(0, 1fr); }
+.cal-detail .facts small { font-size: 0.8667rem; color: rgb(var(--c-fg-muted)); }
+.cal-detail .facts .input { max-width: 15rem; }
+.cal-detail > section { padding-top: 0.75rem; border-top: 1px solid rgb(var(--c-line)); }
+.cal-detail > section > header { display: flex; align-items: center; justify-content: space-between; min-height: 2.4rem; margin-right: -0.65rem; }
+.cal-detail h3 { display: flex; align-items: center; gap: 0.4rem; font-size: 1rem; font-weight: 650; color: rgb(var(--c-fg-strong)); }
+.cal-memo { font-size: 0.9333rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; color: rgb(var(--c-fg)); }
+.cal-memo[data-none] { color: rgb(var(--c-fg-muted)); }
+.cal-by { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.35rem; font-size: 0.8667rem; color: rgb(var(--c-fg-muted)); }
+.cal-clash { font-size: 0.9333rem; line-height: 1.6; color: rgb(var(--c-fg-secondary)); }
+.cal-link { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 24px; text-align: left; font-weight: 600; line-height: 1.45; word-break: keep-all; color: rgb(var(--c-accent)); }
+@media (hover: hover) and (pointer: fine) { .cal-link:hover > span { text-decoration: underline; text-underline-offset: 3px; } }
+
+/* 연간: 모든 과제의 경로가 같은 한 해 눈금 위에 놓인다. 홈 · 빛 · 광점은 과제 머리의 경로(1절)와 같다 */
+.year { --name: 24rem; border-top: 1px solid rgb(var(--c-line)); }
+.year-axis, .year-row, .year-lines { display: grid; grid-template-columns: var(--name) minmax(0, 1fr); }
+.year-axis { position: sticky; top: 0; z-index: 1; height: 3.2rem; border-bottom: 1px solid rgb(var(--c-line)); background-color: rgb(var(--c-surface)); font-size: 0.8667rem; color: rgb(var(--c-fg-muted)); }
+.year-axis > .year-name { display: block; align-self: end; padding-bottom: 0.35rem; }
+.year-plane { position: relative; display: block; margin-right: 1.25rem; }
+.year-axis .year-plane > span { position: absolute; bottom: 0; height: 1.65rem; padding-left: 0.35rem; border-left: 1px solid rgb(var(--c-line)); }
+.year-axis .year-plane > span[data-q] { border-left-color: rgb(var(--c-line-inspect)); font-weight: 500; color: rgb(var(--c-fg-secondary)); }
+.year-axis .year-plane > b { position: absolute; top: 0.2rem; translate: -50% 0; font-size: 0.8667rem; line-height: 1.5; font-weight: 600; white-space: nowrap; color: rgb(var(--c-accent)); }
+.year-axis .year-plane > b[data-end] { translate: calc(-100% + 0.35rem) 0; }
+.year-body { position: relative; }
+.year-lines { position: absolute; inset: 0; pointer-events: none; }
+.year-lines > .year-plane { grid-column: 2; }
+.year-lines i { position: absolute; inset-block: 0; width: 1px; background-color: rgb(var(--c-line) / 0.7); }
+.year-lines i[data-q] { background-color: rgb(var(--c-line-strong)); }
+.year-lines i[data-now] { background-color: rgb(var(--c-accent-icon)); }
+.year-pick { position: absolute; inset-block: 0; border-inline: 1px solid rgb(var(--c-accent-line)); background-color: rgb(var(--c-accent-soft) / 0.7); }
+.year-body > ul > li + li { border-top: 1px solid rgb(var(--c-line)); }
+.year-row { width: 100%; padding: 0.85rem 0; text-align: left; }
+.year-name { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: start; gap: 0 0.75rem; padding: 0 1.5rem 0 1.25rem; }
+.year-title { display: block; font-size: 1rem; line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; color: rgb(var(--c-fg-strong)); }
+.year-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; margin-top: 0.1rem; font-size: 0.8667rem; line-height: 1.5; color: rgb(var(--c-fg-muted)); }
+.year-pct { font-size: 1.2rem; line-height: 1.2; font-weight: 650; letter-spacing: -0.01em; color: rgb(var(--c-fg-strong)); }
+.year-rail { position: relative; display: block; height: 1.4rem; }
+.year-rail > * { position: absolute; }
+.year-bar, .year-lit, .year-stuck { top: calc(50% - 2px); height: 4px; border-radius: 2px; }
+.year-bar { background-color: rgb(var(--c-well)); box-shadow: var(--shadow-groove); }
+.year-bar[data-est] { top: calc(50% - 1px); height: 0; border-top: 2px dashed rgb(var(--c-line-control)); border-radius: 0; background: none; box-shadow: none; }
+.year-bar[data-from], .year-lit[data-from] { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.year-bar[data-on] { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.year-lit { background: var(--light-course); } .year-lit[data-done] { background: rgb(var(--c-accent-700)); }
+.year-stuck { background-color: rgb(var(--c-warn-icon)); box-shadow: 0 0 0 1.5px rgb(var(--c-surface)); } .year-stuck[data-tone="danger"] { background-color: rgb(var(--c-danger-icon)); }
+.year-stop { display: block; top: 50%; width: 9px; height: 9px; translate: -50% -50%; rotate: 45deg; border-radius: 1.5px; background-color: rgb(var(--c-surface)); box-shadow: inset 0 0 0 1.5px rgb(var(--c-line-control)), 0 0 0 1.5px rgb(var(--c-surface)); }
+.year-stop[data-state="done"] { background-color: rgb(var(--c-accent-700)); box-shadow: 0 0 0 1.5px rgb(var(--c-surface)); }
+.year-stop[data-state="late"] { background-color: rgb(var(--c-danger-icon)); box-shadow: 0 0 0 1.5px rgb(var(--c-surface)); }
+.year-stop[data-state="next"] { box-shadow: inset 0 0 0 2px rgb(var(--c-accent-icon)), 0 0 0 1.5px rgb(var(--c-surface)); }
+.year-light { top: 50%; width: 12px; height: 12px; translate: -50% -50%; border-radius: 50%; background-color: rgb(var(--c-accent-led)); box-shadow: var(--light-point); }
+.year-light[data-tone="warn"] { background-color: rgb(var(--c-warn-led)); box-shadow: var(--light-point-warn); }
+.year-light[data-tone="danger"] { border-radius: 3.5px; background-color: rgb(var(--c-danger-led)); box-shadow: var(--light-point-danger); }
+/* 막대 아래 글: 가리키는 자리에서 시작하고, 오른쪽에 가까우면 왼쪽으로 뻗는다. 달 선이 글자를 가로지르지 않게 바탕을 둔다 */
+.year-label { position: relative; display: flex; font-size: 0.8667rem; line-height: 1.6; color: rgb(var(--c-fg-secondary)); }
+.year-label > span { padding-inline: 0.15rem; background-color: rgb(var(--c-surface)); word-break: keep-all; }
+.year-label[data-right] { justify-content: flex-end; text-align: right; }
+.year-label b { font-weight: 600; color: rgb(var(--c-fg)); }
+.year-label em { font-style: normal; font-weight: 600; color: rgb(var(--c-fg-muted)); }
+.year-label em[data-tone="warn"] { color: rgb(var(--c-warn)); } .year-label em[data-tone="danger"] { color: rgb(var(--c-danger)); }
+.year-label .ev-mark { display: inline-grid; vertical-align: top; height: 1.6em; }
+@media (hover: hover) and (pointer: fine) { .year-row:hover .year-title { color: rgb(var(--c-accent)); } }
+.year-row:active .year-title, .year-row[data-on] .year-title { color: rgb(var(--c-accent)); }
+.year-key { display: flex; flex-wrap: wrap; gap: 0.25rem 1.4rem; padding: 0.75rem 1.25rem 0.85rem; border-top: 1px solid rgb(var(--c-line)); font-size: 0.8667rem; color: rgb(var(--c-fg-muted)); }
+.year-key > li { display: inline-flex; align-items: center; gap: 0.5rem; }
+.year-key-rail { display: block; width: 1.8rem; height: 4px; border-radius: 2px; background-color: rgb(var(--c-well)); box-shadow: var(--shadow-groove); }
+.year-key-rail[data-lit] { background: var(--light-course); box-shadow: none; }
+.year-key-rail[data-est] { height: 0; border-top: 2px dashed rgb(var(--c-line-control)); border-radius: 0; background: none; box-shadow: none; }
+.year-key-rail[data-stuck] { background-color: rgb(var(--c-warn-icon)); box-shadow: none; }
+.year-key .year-stop { translate: none; margin-inline: 0.15rem; }
+/* 과제 일정 상세의 마일스톤 · 병목 */
+.year-list > li { display: grid; grid-template-columns: 0.6667rem minmax(0, 1fr) auto 5rem; align-items: start; gap: 0 0.65rem; padding: 0.45rem 0; font-size: 0.9333rem; line-height: 1.5; color: rgb(var(--c-fg)); }
+.year-list > li + li { border-top: 1px solid rgb(var(--c-line)); }
+.year-list > li > span:nth-child(2) { word-break: keep-all; overflow-wrap: anywhere; }
+.year-list small { font-size: 0.8667rem; line-height: 1.6; color: rgb(var(--c-fg-muted)); }
+.year-list .word { justify-self: end; }
+.year-list > li[data-done] { color: rgb(var(--c-fg-muted)); }
+
+/* 끌어서 고른 기간의 요약 */
+.range { display: flex; flex-direction: column; max-height: min(520px, 80vh); }
+.range > header { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.75rem 0.6rem 0.7rem 1rem; }
+.range > header > div { flex: 1 1 0; }
+.range h2 { padding-top: 0.2rem; font-size: 1.1333rem; line-height: 1.45; font-weight: 650; word-break: keep-all; color: rgb(var(--c-fg-strong)); }
+.range > header p { font-size: 0.8667rem; line-height: 1.6; color: rgb(var(--c-fg-muted)); }
+.range-body { min-height: 0; overflow-y: auto; }
+.range-body > section { padding-bottom: 0.35rem; border-top: 1px solid rgb(var(--c-line-strong)); }
+.range-body > section > h3 { padding: 0.75rem 1rem 0.15rem; font-size: 0.8667rem; font-weight: 600; color: rgb(var(--c-fg-secondary)); }
+.range-none { padding: 0.75rem 1rem 1rem; border-top: 1px solid rgb(var(--c-line)); font-size: 0.9333rem; color: rgb(var(--c-fg-muted)); }
+.range-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: start; gap: 0 0.75rem; width: 100%; padding: 0.55rem 1rem; text-align: left; transition: background-color var(--dur-hover) ease; }
+.range-row b { display: block; font-size: 0.9333rem; line-height: 1.5; font-weight: 600; word-break: keep-all; color: rgb(var(--c-fg-strong)); }
+.range-row small { font-size: 0.8667rem; line-height: 1.5; color: rgb(var(--c-fg-muted)); }
+.range-row:active { background-color: rgb(var(--c-surface-press)); }
+@media (hover: hover) and (pointer: fine) { .range-row:hover:not(:active) { background-color: rgb(var(--c-surface-hover)); } }
+
+@media (max-width: 1100px) { .year { --name: 19rem; } .cal-side > .input { width: 8.6rem; } .cal-side > .input[data-w="wide"] { width: 11rem; } }
+@media (max-width: 767px) {
+  .cal-top { flex-wrap: wrap; gap: 0.7rem 0.5rem; padding: 0.75rem 1rem 0.35rem; }
+  .cal-top > [role="tablist"] { order: -1; flex: 1 0 100%; margin: 0; }
+  .cal .cal-title { flex: 1 1 0; min-width: 0; font-size: 1.25rem; }
+  .cal-step > button { min-width: 44px; height: 44px; }
+  .cal-tools { flex-wrap: nowrap; gap: 0.25rem; padding: 0 0.35rem 0.35rem 1rem; }
+  .cal-layers > button { min-height: 44px; padding: 0 0.5rem; } .cal-layers { margin-left: -0.5rem; }
+  .cal-side { flex-shrink: 0; gap: 0; } .cal-side > .btn-quiet { width: 44px; min-height: 44px; }
+  .cal-side > .btn-quiet[data-on] { color: rgb(var(--c-accent)); }
+  .cal-filters { display: grid; gap: 0.5rem; padding: 0 1rem 0.75rem; }
+  .cal-line { align-items: flex-start; padding: 0.6rem 0.35rem 0.6rem 1rem; } .cal-line > .btn-quiet { margin-block: -0.6rem; min-height: 44px; }
+  .cal-detail { padding-inline: 1rem; } .cal-detail .facts .input { max-width: none; }
+  .cal[data-view="annual"] .cal-tools { flex-wrap: wrap; padding-right: 1rem; }
+  .cal[data-view="annual"] .cal-tools > .seg-bar { width: 100%; }
+  .cal[data-view="annual"] .cal-side { flex: 1 0 100%; gap: 0.5rem; } .cal[data-view="annual"] .cal-side > .input { flex: 1 1 0; width: auto; min-width: 0; }
+  /* 연간: 이름 아래에 한 해가 화면 폭 그대로. 눈금은 넉 달에 하나 */
+  .year-axis, .year-row { grid-template-columns: minmax(0, 1fr); }
+  .year-axis { position: static; height: 2.9rem; } .year-axis > .year-name, .year-lines { display: none; }
+  .year-plane { margin-inline: 1rem; }
+  .year-axis .year-plane > span:not([data-q]) { display: none; }
+  .year-row { row-gap: 0.35rem; padding: 0.75rem 0; } .year-name { padding-inline: 1rem; }
+  .year-rail::after { content: ""; position: absolute; top: 0.1rem; bottom: 0.1rem; left: calc(var(--now) * 1%); width: 1px; background-color: rgb(var(--c-accent-icon)); }
+  .year-key { padding-inline: 1rem; }
+  .range { max-height: 70vh; }
+}
+@media (forced-colors: active) {
+  .year-bar, .year-lit, .year-stuck, .year-stop, .year-light, .year-key-rail { forced-color-adjust: none; background: CanvasText; box-shadow: none; }
+  .year-bar { background: GrayText; } .year-lit { background: Highlight; }
+}
