@@ -18,16 +18,25 @@ import { AvatarStack, PersonAvatar, RoleBadge } from "./People";
 
 type Go = (r: Route) => void;
 const LOGOUT = "/cdn-cgi/access/logout"; // Cloudflare Access: 이 대시보드의 로그인만 끝내고 로그인 화면으로 보낸다
+const relogin = () => window.location.reload(); // 로그인이 끊겼으면 새로 고칠 때 로그인 화면으로 간다
 
 /** 내 역할. 팀원 목록에 없는 계정이면 역할 대신 그 사실을 알린다 */
 function MyBadge({ account }: { account: Account }) {
   return account.member ? <RoleBadge role={account.role} /> : <span className="shrink-0 rounded-md bg-warn-tint px-1.5 text-aux font-semibold text-warn">미등록</span>;
 }
 
-/** 이름 · 역할 · 이메일. end: 이름 줄 오른쪽 끝 (이메일이 칸 끝까지 보이게 아래 줄은 비워 둔다) */
+/** 이름 · 역할 · 이메일. end: 이름 줄 오른쪽 끝 (이메일이 칸 끝까지 보이게 아래 줄은 비워 둔다). 로그인을 확인하지 못했으면 그 사실을 적는다 */
 function Identity({ size, end }: { size: number; end?: ReactNode }) {
   const account = useAccount();
-  if (!account) return null;
+  if (!account) return (
+    <>
+      <PersonAvatar name="?" size={size} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-t3 font-semibold text-fg-strong">로그인 확인 안 됨</span>
+        <span className="block truncate text-aux text-warn">눌러서 다시 로그인</span>
+      </span>
+    </>
+  );
   return (
     <>
       <PersonAvatar name={account.name} size={size} me />
@@ -109,6 +118,7 @@ export function TeamNowList({ go }: { go: Go }) {
 
 /** PC 사이드바: 내 계정 + 접속 중인 사람 */
 export function AccountCard({ go, connected }: { go: Go; connected: boolean }) {
+  const account = useAccount();
   const { people, everyone } = useTeamNow();
   const [open, setOpen] = useState<"" | "account" | "team">("");
   const close = useCallback(() => setOpen(""), []);
@@ -117,8 +127,8 @@ export function AccountCard({ go, connected }: { go: Go; connected: boolean }) {
   const online = people.filter((p) => p.online);
   return (
     <section aria-label="내 계정과 접속 중인 사람" className="mx-3 mb-3 rounded-xl border border-line bg-surface">
-      <button ref={mine} type="button" aria-haspopup="dialog" aria-expanded={open === "account"} onClick={() => setOpen(open === "account" ? "" : "account")}
-        className="flex w-full items-center gap-2.5 rounded-t-xl py-1.5 pl-2.5 pr-2 text-left hover:bg-surface-hover">
+      <button ref={mine} type="button" className="flex w-full items-center gap-2.5 rounded-t-xl py-1.5 pl-2.5 pr-2 text-left hover:bg-surface-hover"
+        {...(account ? { "aria-haspopup": "dialog", "aria-expanded": open === "account", onClick: () => setOpen(open === "account" ? "" : "account") } : { onClick: relogin })}>
         <Identity size={38} end={<ChevronsUpDown className="ml-auto h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden="true" />} />
       </button>
       <button ref={team} type="button" aria-haspopup="dialog" aria-expanded={open === "team"} disabled={!everyone || !people.length}
@@ -140,15 +150,15 @@ export function AccountButton({ go, children, className = "touch-icon relative s
   const { everyone } = useTeamNow();
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
-  if (!account) return null;
   const jump: Go = (r) => { close(); go(r); };
+  const label = account ? `내 계정 · ${account.name} ${roleName(account.role)}` : "로그인 확인 안 됨 · 다시 로그인";
   return (
     <>
-      <button type="button" className={className} aria-haspopup="dialog" aria-label={children ? undefined : `내 계정 · ${account.name} ${roleName(account.role)}`}
-        onClick={() => setOpen(true)}>
+      <button type="button" className={className} aria-label={children ? undefined : label}
+        {...(account ? { "aria-haspopup": "dialog", onClick: () => setOpen(true) } : { onClick: relogin })}>
         {children ?? <>
-          <PersonAvatar name={account.name} size={32} me />
-          {!account.member && <span className="led absolute right-1 top-1" data-tone="warn" aria-hidden="true" />}
+          <PersonAvatar name={account?.name ?? "?"} size={32} me={!!account} />
+          {!account?.member && <span className="led absolute right-1 top-1" data-tone="warn" aria-hidden="true" />}
         </>}
       </button>
       <MobileBottomSheet open={open} onClose={close} title="내 계정">

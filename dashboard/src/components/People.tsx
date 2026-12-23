@@ -8,15 +8,14 @@ import { useTeamNow } from "../lib/teamNow";
 
 const rem = (px: number) => `${px / 15}rem`; // 글자 크기 「크게」 에서 함께 커진다
 
-/** 사람 표시. 옆에 이름을 함께 쓴다(그래서 화면 낭독기에는 읽히지 않는다). online: 초록 점 */
+/** 사람 표시. 옆에 이름을 함께 쓴다. 두 글자는 그림으로만 그려서 화면 낭독기에도, 이름을 복사할 때도 끼어들지 않는다. online: 초록 점 */
 export function PersonAvatar({ name, size = 32, me = false, online = false, className = "" }: {
   name: string; size?: number; me?: boolean; online?: boolean; className?: string;
 }) {
   return (
-    <span aria-hidden="true" style={{ width: rem(size), height: rem(size) }}
-      className={`relative inline-grid shrink-0 select-none place-items-center rounded-full border text-aux font-semibold leading-none ${
+    <span aria-hidden="true" data-initials={initials(name, size >= 32 ? 2 : 1)} style={{ width: rem(size), height: rem(size) }}
+      className={`relative inline-grid shrink-0 select-none place-items-center rounded-full border text-aux font-semibold leading-none before:content-[attr(data-initials)] ${
         me ? "border-fg bg-fg text-surface" : "border-line-strong bg-surface text-fg-secondary"} ${className}`}>
-      {initials(name, size >= 32 ? 2 : 1)}
       {online && <span className="absolute -bottom-px -right-px h-2.5 w-2.5 rounded-full border-2 border-surface bg-ok-led" />}
     </span>
   );
@@ -44,7 +43,7 @@ export function AvatarStack({ people, size = 24, max = 4 }: { people: { email: s
 export function AiAvatar({ size = 32, className = "" }: { size?: number; className?: string }) {
   return (
     <span aria-hidden="true" style={{ width: rem(size), height: rem(size) }}
-      className={`inline-grid shrink-0 select-none place-items-center rounded-md border border-line-strong bg-surface text-aux font-semibold leading-none text-accent-strong ${className}`}>AI</span>
+      className={`inline-grid shrink-0 select-none place-items-center rounded-md border border-line-strong bg-surface text-aux font-semibold leading-none text-accent-strong before:content-['AI'] ${className}`} />
   );
 }
 

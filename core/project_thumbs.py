@@ -130,7 +130,7 @@ def install(app: Any, engine: Any, *, ensure_visible: Callable, project_or_404: 
         """계획을 고칠 수 있는 팀원, 또는 이 과제의 담당 · 만든 사람."""
         me = identity(ctx)
         made_by = (engine.ops.project_owners().get(project_id) or {}).get("created_by")
-        return ctx.can("edit_project_plans") or me in (engine.collab.pm_emails().get(project_id), made_by)
+        return ctx.can("edit_project_plans") or bool(me) and me in (engine.collab.pm_emails().get(project_id), made_by)
 
     def editor(request: Request, project_id: str) -> str:
         ctx = ensure_visible(request, project_id)
