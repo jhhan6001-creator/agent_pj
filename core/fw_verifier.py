@@ -317,7 +317,7 @@ def generate_board_c(bindings: list[dict], pin_states: dict[str, str]) -> str:
 
 # ---------------------------------------------------------------------- BMC 실행
 def run_bmc(si_source: str, *, gcc: Optional[str], auto_resume_policy: str = "unknown",
-            workdir: Path | None = None, timeout_s: float = 30.0, sanitize: bool = True) -> dict:
+            workdir: Path | None = None, timeout_s: float = 30.0, sanitize: bool = True, trap: bool = False) -> dict:
     """호스트 GCC 로 BMC 를 컴파일 · 실행한다. gcc 가 없으면 tool_required."""
     if not gcc:
         return {"status": "tool_required", "missing_tool_id": "mingw_gcc"}
@@ -332,10 +332,15 @@ def run_bmc(si_source: str, *, gcc: Optional[str], auto_resume_policy: str = "un
     flags = ["-std=c99", "-Wall", "-Wextra", "-Werror", "-O1", "-DRDAX_HOST_SIM"]
     if sanitize:
         flags += ["-fsanitize=undefined", "-fno-sanitize-recover=undefined"]
+        if trap:  # Windows 용 GCC 에는 libubsan 이 없다. 위반 시 즉시 중단하는 방식은 라이브러리 없이 같은 검사를 한다.
+            flags.append("-fsanitize-trap=undefined")
     cmd = [gcc, *flags, "-I", str(base / "User"), str(base / "Tests" / "bmc_req07.c"),
            str(base / "User" / "safety_interlock.c"), "-o", str(exe)]
     t0 = time.perf_counter()
     comp = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s)
+    if comp.returncode != 0 and sanitize and not trap and "ubsan" in (comp.stderr or ""):
+        return run_bmc(si_source, gcc=gcc, auto_resume_policy=auto_resume_policy, workdir=base,
+                       timeout_s=timeout_s, trap=True)
     if comp.returncode != 0 and sanitize and "sanitize" in (comp.stderr or ""):
         return run_bmc(si_source, gcc=gcc, auto_resume_policy=auto_resume_policy, workdir=base,
                        timeout_s=timeout_s, sanitize=False)
