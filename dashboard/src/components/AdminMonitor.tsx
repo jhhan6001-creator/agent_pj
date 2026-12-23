@@ -22,6 +22,7 @@ import { SegChoice, SegTabs } from "./SegTabs";
 import StatStrip from "./StatStrip";
 import { Card, Dots, Empty, Word } from "./ui";
 import { PersonAvatar } from "./People";
+import { sizeText } from "../lib/library";
 
 type Tab = "users" | "usage" | "data" | "under";
 export type AdminJump = "access" | "rag" | "cost" | "inbox";
@@ -48,8 +49,6 @@ const STORE_COLORS = ["var(--chart-4cat-1)", "var(--chart-4cat-2)", "var(--chart
 const GRID = "var(--chart-grid)";
 const RING = "rgb(var(--c-surface))";
 const TICK = { fill: "var(--chart-tick)", fontSize: 13, fontVariantNumeric: "tabular-nums" };
-const bytes = (n: number) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(2)} GB` : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB`
-  : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
 const tok = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(n));
 
 /** 불러오는 중 · 실패(다시 시도) */
@@ -347,12 +346,12 @@ function DataTab({ toast, canRun }: { toast: Toast; canRun: boolean }) {
     <div className="space-y-5">
       <Card title="로컬 저장소" right={<Updated at={at} />}>
         <div className="px-5 pb-5 pt-4 max-md:px-4">
-          <p className="fig"><b>{bytes(st.total_managed_bytes)}</b><span>이 서버 PC에 쌓인 자료</span></p>
-          <div className="mt-2.5"><Split label="저장소별 용량" parts={stores.map(([name, n], i) => ({ key: name, name, value: n, text: bytes(n), color: STORE_COLORS[i] }))} /></div>
+          <p className="fig"><b>{sizeText(st.total_managed_bytes)}</b><span>이 서버 PC에 쌓인 자료</span></p>
+          <div className="mt-2.5"><Split label="저장소별 용량" parts={stores.map(([name, n], i) => ({ key: name, name, value: n, text: sizeText(n), color: STORE_COLORS[i] }))} /></div>
         </div>
         <div className="cells border-t border-line">
           <section>
-            <CellHead right={bytes(mm.total_bytes)}>산출물 파일</CellHead>
+            <CellHead right={sizeText(mm.total_bytes)}>산출물 파일</CellHead>
             <Ledger label="산출물 파일 수" items={ASSETS.map(({ key, label, icon: Icon }) => ({ key, name: label, value: mm.counts[key] ?? 0, icon: <Icon size={16} aria-hidden /> }))} />
           </section>
           <section>

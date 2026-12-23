@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getDocument, GlobalWorkerOptions, TextLayer } from "pdfjs-dist";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { CloseButton } from "./ui";
 import "./PdfAnchorViewer.css";
 
 GlobalWorkerOptions.workerSrc = worker;
@@ -54,10 +55,9 @@ export default function PdfAnchorViewer({docId, page, sha, bbox, onClose}: Props
     return () => {active = false; modal.close(); pane.replaceChildren(); void source.destroy();};
   }, [docId, page, sha, bbox]);
   return createPortal(<dialog aria-label="근거 PDF" ref={dialog} onCancel={onClose}
-    className="m-auto w-[96vw] max-w-5xl rounded-xl bg-surface text-fg-strong backdrop:bg-scrim/70">
-    <header className="flex items-center justify-between p-3"><b>원문 · {page}쪽</b>
-      <button className="btn-ghost" onClick={onClose}>닫기</button></header>
-    {message && <p role="status" className="p-3">{message}</p>}
+    className="m-auto w-[96vw] max-w-5xl rounded-2xl bg-surface text-fg-strong shadow-e3 backdrop:bg-scrim/70">
+    <header className="flex items-center justify-between border-b border-line py-2 pl-5 pr-2"><b className="text-t3">근거 원문 <span className="num font-normal text-fg-muted">{page}쪽</span></b><CloseButton onClick={onClose} /></header>
+    {message && <p role="status" className="px-5 py-4 text-sm text-fg-muted">{message}</p>}
     <div className="max-h-[78vh] overflow-auto"><div className="relative mx-auto" ref={surface}/></div>
   </dialog>, document.body);
 }

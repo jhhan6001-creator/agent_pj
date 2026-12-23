@@ -42,12 +42,54 @@ export function groupCounts(rows: Shelf[]): { id: string; n: number }[] {
   return [...new Set([...Object.keys(GROUP_NAME), ...Object.keys(n)])].filter((g) => n[g]).map((g) => ({ id: g, n: n[g] }));
 }
 
+/** 산출물 종류. 서버의 이름표(core/blackboard.py ARTIFACT_TYPE_LABELS)와 같다 */
+const TYPE_NAME: Record<string, string> = {
+  research: "리서치", business: "사업성", prd: "기획 (PRD)", hw: "회로", fw: "펌웨어", me: "기구", wbs: "일정 (WBS)", ppt: "PPT", detail: "세부 자료",
+};
+export const typeName = (t?: string | null) => (t ? TYPE_NAME[t] ?? t : "");
+
+export const sizeText = (n: number) => (n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(2)} GB` : n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024).toLocaleString("ko-KR")} KB` : `${n} B`);
+
+/** 2,000만원 · 1억 2,345만원. 만 원 아래 자리가 있으면 줄이지 않고 모두 쓴다 */
+export function won(n: number): string {
+  const v = Math.round(n);
+  if (Math.abs(v) < 10_000 || v % 10_000) return `${v.toLocaleString("ko-KR")}원`;
+  const man = Math.abs(v) / 10_000;
+  const eok = Math.floor(man / 10_000);
+  const rest = man % 10_000;
+  return `${v < 0 ? "-" : ""}${[eok && `${eok.toLocaleString("ko-KR")}억`, rest && `${rest.toLocaleString("ko-KR")}만`].filter(Boolean).join(" ")}원`;
+}
+
+/** 엔진이 붙이는 수치 이름 → 화면에 쓰는 이름과 단위 */
+const METRIC: Record<string, [name: string, unit: string]> = {
+  est_proto_cost_krw: ["예상 시제품 비용", "원"], 총_주차: ["총 기간", "주"], total_weeks: ["총 기간", "주"], slide_count: ["슬라이드", "장"], 슬라이드_수: ["슬라이드", "장"],
+  sim_efficiency_pct: ["모의 효율", "%"], evidence_A: ["A등급 근거", "건"], evidence_B: ["B등급 근거", "건"], evidence_C: ["C등급 근거", "건"],
+};
+const UNIT = /^(.+?)(?:_|\s*\()(℃|°C|%|[mk]?W|[mk]?V|[mµu]?A|[kM]?Hz|[mcnµu]?m|m?g|kg|mAh|Wh|Ω|dB|dBm|m?J\/cm²|m?W\/cm²|ms|rpm|lx|kPa|초|분|시간|일|주|개월|회|건|장|개|만원|원)\)?$/;
+/** 「표면 온도_℃」 처럼 이름 뒤에 붙은 단위를 떼어 낸다 */
+export function metricName(key: string): { name: string; unit: string } {
+  const known = METRIC[key];
+  if (known) return { name: known[0], unit: known[1] };
+  const m = UNIT.exec(key.trim());
+  return { name: (m ? m[1] : key).replace(/_/g, " ").trim(), unit: m ? m[2].replace("℃", "°C").replace(/^u(?=m|A)/, "µ") : "" };
+}
+/** 수에는 천 단위 쉼표와 단위를 붙이고, 글로 적은 값은 적힌 그대로 둔다. 우리말 단위와 % 는 붙여 쓰고 기호 단위는 한 칸 띈다 */
+export function metricText(value: unknown, unit = ""): string {
+  const text = String(value ?? "").trim();
+  const n = typeof value === "number" ? value : /^[-+]?\d[\d,]*(\.\d+)?$/.test(text) ? Number(text.replace(/,/g, "")) : NaN;
+  if (!Number.isFinite(n)) return text.replace("℃", "°C").replace(/^([-+]?\d[\d,.]*)\s+(%|초|분|시간|일|주|개월|회|건|장|개|원)$/, "$1$2");
+  if (unit === "원") return won(n);
+  return `${n.toLocaleString("ko-KR", { maximumFractionDigits: 6 })}${/^[a-zµΩ°]/i.test(unit) ? " " : ""}${unit}`;
+}
+
 export interface Figure { name: string; value: string }
+/** 화면에 수치로 보이지 않는 값: 파일 경로와 그림을 만든 기록 */
+const HIDDEN = /_path$|^(sim_status|sim_model_id|sim_figure_kind|schematic_status)$/;
 /** 대표 수치: 경로와 묶음 값은 뺀다(core/revision_review.py 와 같은 규칙) */
 export function figures(metrics: Record<string, unknown> | null | undefined, max = Infinity): Figure[] {
   return Object.entries(metrics ?? {})
-    .filter(([k, v]) => !k.endsWith("_path") && (typeof v === "number" || (typeof v === "string" && v.trim() !== "")))
-    .map(([k, v]) => ({ name: k.replace(/_/g, " "), value: String(v).trim() })).slice(0, max);
+    .filter(([k, v]) => !HIDDEN.test(k) && (typeof v === "number" || (typeof v === "string" && v.trim() !== "")))
+    .map(([k, v]) => { const { name, unit } = metricName(k); return { name, value: metricText(v, unit) }; }).slice(0, max);
 }
 
 /** 본문 첫 제목이 머리에 적힌 제목과 같으면 뺀다(같은 말을 두 번 쓰지 않는다) */

@@ -67,8 +67,8 @@ function Reading({ course, s, here, pm, compact }: { course: Course; s: Station;
 }
 
 export default function ProjectGpsBanner({ flow, data, project, pmName = "", busy = false, incubating = false, mobile = false, converting = false, canApprove = false, canArtifacts = false,
-  onOpenPlan, onConvert, onOpen, onStation }: {
-  flow: Flow | null; data: PlanResponse | null; project?: Project; pmName?: string; busy?: boolean; incubating?: boolean; mobile?: boolean; converting?: boolean;
+  onOpenPlan, onConvert, onOpen, onStation, quiet = false }: {
+  flow: Flow | null; data: PlanResponse | null; project?: Project; pmName?: string; busy?: boolean; incubating?: boolean; mobile?: boolean; converting?: boolean; /** 같은 화면에 승인 단추가 따로 있으면 머리 단추는 채우지 않는다 */ quiet?: boolean;
   canApprove?: boolean; canArtifacts?: boolean;
   onOpenPlan: () => void; onConvert: () => void; onOpen: (t: StageTab) => void; onStation: (key: string, kind: Course["kind"]) => void;
 }) {
@@ -103,7 +103,7 @@ export default function ProjectGpsBanner({ flow, data, project, pmName = "", bus
   );
   const nextBtn = mobile && probe !== null && probe !== at
     ? probe < n ? button("이 단계 열기", () => onStation(stations[probe].key, kind)) : goal && button(goal.act, goal.run)
-    : next && button(next.label, () => onOpen(next.tab), next.urgent, `다음 행동: ${next.label}`);
+    : next && button(next.label, () => onOpen(next.tab), next.urgent && !quiet, `다음 행동: ${next.label}`);
 
   const slide = (e: PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "mouse" || !drag.current) return;

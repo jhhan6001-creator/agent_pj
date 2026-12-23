@@ -361,7 +361,8 @@ def _norm(text: str) -> str:
 
 
 def spec_diff(charter: Any, cards: dict[str, Any], authors: dict[str, str]) -> dict[str, Any]:
-    """PoCCharter 목표치 vs 에이전트 SummaryCard.key_metrics 비교 (OK | WARNING | CONFLICT)."""
+    """PoCCharter 목표치 vs 에이전트 SummaryCard.key_metrics 비교 (OK | WARNING | CONFLICT).
+    ratio(추정 ÷ 목표)는 둘 다 수로 읽힐 때만 채운다. 화면은 이 값으로 모든 목표를 한 기준선에 맞춰 그린다."""
     rows: list[dict[str, Any]] = []
     others: list[dict[str, Any]] = []
     budget = charter.proto_budget_krw
@@ -371,9 +372,9 @@ def spec_diff(charter: Any, cards: dict[str, Any], authors: dict[str, str]) -> d
         for name, value in (card.key_metrics or {}).items():
             num = parse_number(value)
             row = {"artifact_type": art_type, "agent": authors.get(art_type, art_type), "metric": name,
-                   "estimate": value, "target": None, "target_label": "", "status": "OK", "note": ""}
+                   "estimate": value, "target": None, "target_label": "", "status": "OK", "note": "", "ratio": None}
             if budget and _COST.search(name) and num is not None and num >= 1000:
-                row.update(target=budget, target_label="시제품 예산(원)")
+                row.update(target=budget, target_label="시제품 예산(원)", ratio=round(num / budget, 4))
                 if num > budget * 1.3:
                     row.update(status="CONFLICT", note=f"예산 {num / budget * 100 - 100:.0f}% 초과")
                 elif num > budget:
@@ -381,7 +382,7 @@ def spec_diff(charter: Any, cards: dict[str, Any], authors: dict[str, str]) -> d
                 rows.append(row)
                 continue
             if weeks and _WEEKS.search(name) and num is not None and 0 < num < 520:
-                row.update(target=weeks, target_label="시연 목표(주)")
+                row.update(target=weeks, target_label="시연 목표(주)", ratio=round(num / weeks, 4))
                 if num > weeks * 1.25:
                     row.update(status="CONFLICT", note=f"{num - weeks:.0f}주 지연")
                 elif num > weeks:
@@ -394,6 +395,8 @@ def spec_diff(charter: Any, cards: dict[str, Any], authors: dict[str, str]) -> d
                 row.update(target=target, target_label=f"KPI: {kpi_key}")
                 tnum = parse_number(target)
                 if tnum is not None and num is not None:
+                    if tnum > 0 and num >= 0:
+                        row["ratio"] = round(num / tnum, 4)
                     if tnum and abs(num - tnum) / abs(tnum) > 0.2:
                         row.update(status="WARNING", note="목표와 20% 이상 차이 (방향 확인 필요)")
                 elif str(target).strip() != str(value).strip():

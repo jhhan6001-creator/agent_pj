@@ -60,8 +60,10 @@ export function nextStep({ flow, plan, project, busy, canApprove, canArtifacts }
   const done = !!g?.all_done || (!g && flow.stages.length > 0 && flow.stages.every((s) => s.status === "done"));
   const waiting = project?.signal === "gate_waiting";
   const review: StageTab = canArtifacts ? "files" : "flow";
+  /* 승인할 것은 목표와 견줘 보고 같은 화면에서 답한다 */
+  const judge: StageTab = canArtifacts ? "spec" : "flow";
   const urgent = waiting || cur?.status === "blocked";
-  const [label, tab]: [string, StageTab] = waiting ? [canApprove ? "승인할 결과 검토" : "팀장 승인을 기다리는 중", review]
+  const [label, tab]: [string, StageTab] = waiting ? [canApprove ? "승인할 결과 검토" : "팀장 승인을 기다리는 중", judge]
     : busy ? ["AI 결과를 기다리는 중", "flow"]
     : cur?.status === "blocked" ? ["막힌 이유 확인", "plan"]
     : done ? ["완료한 결과 보기", review]

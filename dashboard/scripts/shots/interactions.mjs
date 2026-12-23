@@ -380,7 +380,7 @@ const checks = {
     await page.waitForTimeout(250);
     await log.evaluate((e) => { e.scrollTop = 60; });
     await page.waitForTimeout(80);
-    await page.locator("main .group").filter({ hasText: /^정식 과제/ }).first().click({ timeout: 4000 });
+    await page.getByRole("button", { name: /진행 중인 AI 작업/ }).first().click({ timeout: 4000 }); // 4.30.0: 상세창은 숫자 띠에서 연다
     await page.waitForTimeout(400);
     ok("상세창이 열리면 대화는 비킨다", (await page.locator(".inspector").count()) === 1 && !(await panel.isVisible()));
     await page.getByRole("button", { name: "대화로 돌아가기" }).click({ timeout: 3000 });
@@ -396,7 +396,7 @@ const checks = {
     let up = false;
     await ctx.route("**/mcad/v1/*", (r) => (!up ? r.fulfill({ status: 500, body: "" }) : r.request().url().endsWith("json") ? r.fulfill({ json: { checks: [] } }) : r.fulfill({ body: boxGlb() })));
     await page.reload();
-    await page.getByRole("button", { name: /산출물|스펙|설계/ }).or(page.getByRole("tab", { name: /산출물|스펙|설계/ })).first().click();
+    await page.getByRole("tab", { name: "목표 · 입력자료 · 산출물" }).click();
     const again = page.getByRole("button", { name: "다시 열기" });
     await again.waitFor({ timeout: 8000 });
     ok("열지 못하면 파일 이름과 내려받기를 남긴다", (await page.getByRole("link", { name: /assembly\.glb/ }).count()) === 1);

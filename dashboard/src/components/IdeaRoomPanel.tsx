@@ -28,13 +28,13 @@ import { PersonalGlyph, providerName } from "./AiSignals";
 import { buildIdeaTimeline, lineDiff, stamp as tlStamp, type TimelineEntry } from "../lib/ideaTimeline";
 import { SegTabs } from "./SegTabs";
 import { ask } from "../lib/ask";
+import { sizeText } from "../lib/library";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 const MAX_FILES = 6;
 const MAX_BYTES = 15 * 1024 * 1024;
 const ACCEPT = ".png,.jpg,.jpeg,.gif,.webp,.pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.hwp,.hwpx,.txt,.md,.csv";
 const PROVIDER: Record<string, string> = { codex: "GPT", claude: "Claude" };
-const kb = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
 const readAsDataUrl = (f: File) => new Promise<string>((ok, bad) => {
   const r = new FileReader();
   r.onload = () => ok(String(r.result));
@@ -205,7 +205,7 @@ function Composer({ projectId, room, toast, onDone }: { projectId: string; room:
           {files.map((f, i) => (
             <li key={i + f.name} className="tag max-w-full">
               {f.type.startsWith("image/") ? <IconImage className="h-3.5 w-3.5" /> : <IconReport className="h-3.5 w-3.5" />}
-              <span className="max-w-[12rem] truncate">{f.name}</span><span className="text-fg-subtle">{kb(f.size)}</span>
+              <span className="max-w-[12rem] truncate">{f.name}</span><span className="text-fg-subtle">{sizeText(f.size)}</span>
               <button aria-label={`${f.name} 빼기`} className="text-fg-muted hover:text-fg-strong" onClick={() => setFiles(files.filter((_, j) => j !== i))}><X className="h-3.5 w-3.5" /></button>
             </li>
           ))}
@@ -302,7 +302,7 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload, isNew, v
             <ul className="flex flex-wrap gap-1.5">
               {docs.map((f) => (
                 <li key={f.stored}><a href={f.url} className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs text-fg-secondary hover:border-line-strong">
-                  <IconReport className="h-3.5 w-3.5" /><span className="max-w-[14rem] truncate">{f.name}</span><span className="text-fg-subtle">{kb(f.bytes)}</span></a></li>
+                  <IconReport className="h-3.5 w-3.5" /><span className="max-w-[14rem] truncate">{f.name}</span><span className="text-fg-subtle">{sizeText(f.bytes)}</span></a></li>
               ))}
             </ul>
           )}

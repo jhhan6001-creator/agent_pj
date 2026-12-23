@@ -1,0 +1,678 @@
+{
+ "_comment": "「목표 · 입력자료 · 산출물」 탭: 목표보다 많은 비용 · 늦은 일정 · 읽는 중인 자료 · 승인 대기 · 회로도와 시뮬레이터가 있는 합성 과제",
+ "routes": [
+  {
+   "path": "^/api/projects/P-SYN-001/spec-diff$",
+   "body": {
+    "charter": {
+     "core_hypothesis": "정전류로 구동하면 표면 온도 41 °C를 넘기지 않고 10분 동안 연속 조사할 수 있다.",
+     "proto_budget_krw": 20000000,
+     "target_demo_weeks": 10,
+     "regulatory_boundary": "의료기기 표시를 쓰지 않는 미용기기 범위. 눈 직접 조사 금지 문구를 넣는다.",
+     "success_kpis": {
+      "표면 온도_℃": 41,
+      "광출력 균일도_%": 85,
+      "연속 구동_분": 10,
+      "안전 규격": "IEC 60335-2-113"
+     }
+    },
+    "rows": [
+     {
+      "artifact_type": "wbs",
+      "agent": "PMO",
+      "metric": "est_proto_cost_krw",
+      "estimate": 18600000,
+      "target": 20000000,
+      "target_label": "시제품 예산(원)",
+      "status": "OK",
+      "note": "",
+      "ratio": 0.93
+     },
+     {
+      "artifact_type": "hw",
+      "agent": "HW Eng",
+      "metric": "est_proto_cost_krw",
+      "estimate": 23400000,
+      "target": 20000000,
+      "target_label": "시제품 예산(원)",
+      "status": "WARNING",
+      "note": "예산 17% 초과 (허용 30% 이내)",
+      "ratio": 1.17
+     },
+     {
+      "artifact_type": "wbs",
+      "agent": "PMO",
+      "metric": "총_주차",
+      "estimate": "14",
+      "target": 10,
+      "target_label": "시연 목표(주)",
+      "status": "CONFLICT",
+      "note": "4주 지연",
+      "ratio": 1.4
+     },
+     {
+      "artifact_type": "me",
+      "agent": "ME Eng",
+      "metric": "표면 온도_℃",
+      "estimate": 39.6,
+      "target": 41,
+      "target_label": "KPI: 표면 온도_℃",
+      "status": "OK",
+      "note": "",
+      "ratio": 0.9659
+     },
+     {
+      "artifact_type": "hw",
+      "agent": "HW Eng",
+      "metric": "광출력 균일도_%",
+      "estimate": 82,
+      "target": 85,
+      "target_label": "KPI: 광출력 균일도_%",
+      "status": "OK",
+      "note": "",
+      "ratio": 0.9647
+     },
+     {
+      "artifact_type": "fw",
+      "agent": "FW Eng",
+      "metric": "연속 구동_분",
+      "estimate": 6,
+      "target": 10,
+      "target_label": "KPI: 연속 구동_분",
+      "status": "WARNING",
+      "note": "목표와 20% 이상 차이 (방향 확인 필요)",
+      "ratio": 0.6
+     }
+    ],
+    "other_metrics": [
+     {
+      "artifact_type": "hw",
+      "agent": "HW Eng",
+      "metric": "구동 전류",
+      "estimate": "1.2 A",
+      "target": null,
+      "target_label": "",
+      "status": "OK",
+      "note": "",
+      "ratio": null
+     },
+     {
+      "artifact_type": "hw",
+      "agent": "HW Eng",
+      "metric": "예상 효율",
+      "estimate": "91 %",
+      "target": null,
+      "target_label": "",
+      "status": "OK",
+      "note": "",
+      "ratio": null
+     },
+     {
+      "artifact_type": "me",
+      "agent": "ME Eng",
+      "metric": "하우징 두께",
+      "estimate": "1.2 mm",
+      "target": null,
+      "target_label": "",
+      "status": "OK",
+      "note": "",
+      "ratio": null
+     },
+     {
+      "artifact_type": "hw",
+      "agent": "HW Eng",
+      "metric": "schematic_svg_path",
+      "estimate": "/w/x.svg",
+      "target": null,
+      "target_label": "",
+      "status": "OK",
+      "note": "",
+      "ratio": null
+     },
+     {
+      "artifact_type": "research",
+      "agent": "Researcher",
+      "metric": "evidence_A",
+      "estimate": 4,
+      "target": null,
+      "target_label": "",
+      "status": "OK",
+      "note": "",
+      "ratio": null
+     },
+     {
+      "artifact_type": "research",
+      "agent": "Researcher",
+      "metric": "evidence_B",
+      "estimate": 7,
+      "target": null,
+      "target_label": "",
+      "status": "OK",
+      "note": "",
+      "ratio": null
+     },
+     {
+      "artifact_type": "research",
+      "agent": "Researcher",
+      "metric": "evidence_C",
+      "estimate": 3,
+      "target": null,
+      "target_label": "",
+      "status": "OK",
+      "note": "",
+      "ratio": null
+     },
+     {
+      "artifact_type": "ppt",
+      "agent": "PPT Builder",
+      "metric": "slide_count",
+      "estimate": 5,
+      "target": null,
+      "target_label": "",
+      "status": "OK",
+      "note": "",
+      "ratio": null
+     }
+    ],
+    "summary": {
+     "OK": 3,
+     "WARNING": 2,
+     "CONFLICT": 1
+    }
+   }
+  },
+  {
+   "path": "^/api/projects/P-SYN-001/artifacts$",
+   "body": {
+    "artifacts": [
+     {
+      "artifact_id": "art_syn_ppt_v2",
+      "artifact_type": "ppt",
+      "version": 2,
+      "author": {
+       "id": "ppt",
+       "name": "PPT Builder",
+       "role": "ai_agent"
+      },
+      "author_model": "claude-sonnet",
+      "status": "verified",
+      "made_by": {
+       "email": "doyun.kim@example.test",
+       "name": "김도윤",
+       "ai": true
+      },
+      "summary": {
+       "headline": "정전류 구동 벤치탑 결과 보고 (5장)",
+       "key_findings": [],
+       "key_metrics": {
+        "slide_count": 5
+       },
+       "open_risks": []
+      },
+      "created_at": "2026-12-20T07:40:00+00:00",
+      "is_latest": true,
+      "content": "# 결과 보고\n\n발표 자료 본문입니다.\n",
+      "sub_category": "",
+      "visibility": "team",
+      "evidence_notices": [],
+      "prl": null,
+      "release": {
+       "platform_version": "4.29.0",
+       "engine_version": "4.10.2",
+       "build": "syn"
+      }
+     },
+     {
+      "artifact_id": "art_syn_pmo_v2",
+      "artifact_type": "wbs",
+      "version": 2,
+      "author": {
+       "id": "wbs",
+       "name": "PMO",
+       "role": "ai_agent"
+      },
+      "author_model": "claude-sonnet",
+      "status": "verified",
+      "made_by": {
+       "email": "doyun.kim@example.test",
+       "name": "김도윤",
+       "ai": true
+      },
+      "summary": {
+       "headline": "12주 안에 시연하는 3단계 일정, 예산 1,860만원",
+       "key_findings": [],
+       "key_metrics": {
+        "총_주차": "12",
+        "est_proto_cost_krw": 18600000
+       },
+       "open_risks": []
+      },
+      "created_at": "2026-12-20T06:10:00+00:00",
+      "is_latest": true,
+      "content": "# 12주 일정\n\n## 단계\n\n| 단계 | 기간 | 결과물 |\n|---|---|---|\n| 벤치탑 | 1~4주 | 구동 파형 |\n| 목업 | 5~9주 | 목업 2세트 |\n| 검증 | 10~12주 | 판정 보고서 |\n\n## 먼저 풀어야 하는 일\n\n- 드라이버 IC 샘플 납기 2주\n",
+      "sub_category": "",
+      "visibility": "team",
+      "evidence_notices": [],
+      "prl": null,
+      "release": {
+       "platform_version": "4.29.0",
+       "engine_version": "4.10.2",
+       "build": "syn"
+      }
+     },
+     {
+      "artifact_id": "art_syn_hw_v3",
+      "artifact_type": "hw",
+      "version": 3,
+      "author": {
+       "id": "hw",
+       "name": "HW Eng",
+       "role": "ai_agent"
+      },
+      "author_model": "gpt-5.5",
+      "status": "verified",
+      "made_by": {
+       "email": "doyun.kim@example.test",
+       "name": "김도윤",
+       "ai": true
+      },
+      "summary": {
+       "headline": "정전류 벅 구동 회로와 과열 차단 조건",
+       "key_findings": [],
+       "key_metrics": {
+        "est_proto_cost_krw": 23400000,
+        "광출력 균일도_%": 82,
+        "구동 전류": "1.2 A",
+        "예상 효율": "91 %",
+        "schematic_svg_path": "/w/x.svg",
+        "schematic_status": "complete"
+       },
+       "open_risks": []
+      },
+      "created_at": "2026-12-20T05:00:00+00:00",
+      "is_latest": true,
+      "content": "# 정전류 벅 구동 회로와 과열 차단 조건\n\n## 선택한 방식\n\n입력 3.0~4.2 V에서 1.2 A까지 흘리는 정전류 벅 구동을 골랐습니다. 선형 구동보다 예상 효율이 18 %p 높아 헤드 온도 상승을 줄일 수 있습니다.\n\n## 차단 조건\n\n1. 헤드 서미스터가 41 °C에 닿으면 출력을 절반으로 낮춥니다.\n2. 43 °C에 닿으면 구동을 끄고 다시 켤 때까지 기다립니다.\n3. 전류가 1.4 A를 넘으면 10 µs 안에 끕니다.\n\n## 부품\n\n| 기호 | 부품 | 값 |\n|---|---|---|\n| U1 | 벅 드라이버 | 1.2 MHz |\n| L1 | 인덕터 | 1.0 µH |\n| NTC1 | 서미스터 | 10 kΩ |\n",
+      "sub_category": "",
+      "visibility": "team",
+      "evidence_notices": [
+       {
+        "kind": "value_changed",
+        "text": "「열 시험 12월」의 표면 온도가 38.9 °C에서 39.6 °C로 정정됐습니다.",
+        "names": [
+         "열 시험 12월"
+        ]
+       }
+      ],
+      "prl": {
+       "level": 3,
+       "next": "실제 보드 파형 측정"
+      },
+      "release": {
+       "platform_version": "4.29.0",
+       "engine_version": "4.10.2",
+       "build": "syn"
+      },
+      "assumptions": [
+       {
+        "statement": "주변 온도",
+        "value": "25",
+        "unit": "°C",
+        "owner": "이수민",
+        "source": "estimate",
+        "confidence": "중간"
+       }
+      ]
+     },
+     {
+      "artifact_id": "art_syn_fw_v1",
+      "artifact_type": "fw",
+      "version": 1,
+      "author": {
+       "id": "fw",
+       "name": "FW Eng",
+       "role": "ai_agent"
+      },
+      "author_model": "claude-sonnet",
+      "status": "rejected",
+      "made_by": {
+       "email": "doyun.kim@example.test",
+       "name": "김도윤",
+       "ai": true
+      },
+      "summary": {
+       "headline": "온도 제한과 연속 구동 제어 흐름",
+       "key_findings": [],
+       "key_metrics": {
+        "연속 구동_분": 6
+       },
+       "open_risks": []
+      },
+      "created_at": "2026-12-19T08:20:00+00:00",
+      "is_latest": true,
+      "content": "# 제어 흐름\n\n## 상태\n\n- 대기\n- 구동\n- 감속\n- 차단\n",
+      "sub_category": "",
+      "visibility": "team",
+      "evidence_notices": [],
+      "prl": null,
+      "release": {
+       "platform_version": "4.29.0",
+       "engine_version": "4.10.2",
+       "build": "syn"
+      }
+     },
+     {
+      "artifact_id": "art_syn_me_v2",
+      "artifact_type": "me",
+      "version": 2,
+      "author": {
+       "id": "me",
+       "name": "ME Eng",
+       "role": "ai_agent"
+      },
+      "author_model": "claude-sonnet",
+      "status": "verified",
+      "made_by": {
+       "email": "doyun.kim@example.test",
+       "name": "김도윤",
+       "ai": true
+      },
+      "summary": {
+       "headline": "헤드 하우징과 알루미늄 방열 심재",
+       "key_findings": [],
+       "key_metrics": {
+        "표면 온도_℃": 39.6,
+        "하우징 두께": "1.2 mm"
+       },
+       "open_risks": []
+      },
+      "created_at": "2026-12-19T03:00:00+00:00",
+      "is_latest": true,
+      "content": "# 헤드 하우징\n\n## 구조\n\n본문\n",
+      "sub_category": "",
+      "visibility": "team",
+      "evidence_notices": [],
+      "prl": null,
+      "release": {
+       "platform_version": "4.29.0",
+       "engine_version": "4.10.2",
+       "build": "syn"
+      }
+     },
+     {
+      "artifact_id": "art_syn_res_v1",
+      "artifact_type": "research",
+      "version": 1,
+      "author": {
+       "id": "research",
+       "name": "Researcher",
+       "role": "ai_agent"
+      },
+      "author_model": "claude-sonnet",
+      "status": "verified",
+      "made_by": {
+       "email": "doyun.kim@example.test",
+       "name": "김도윤",
+       "ai": true
+      },
+      "summary": {
+       "headline": "VCSEL 저출력 조사와 탄력 개선 근거",
+       "key_findings": [],
+       "key_metrics": {
+        "evidence_A": 4,
+        "evidence_B": 7,
+        "evidence_C": 3
+       },
+       "open_risks": []
+      },
+      "created_at": "2026-12-16T02:00:00+00:00",
+      "is_latest": true,
+      "content": "# 근거\n\n본문\n",
+      "sub_category": "",
+      "visibility": "lead_only",
+      "evidence_notices": [],
+      "prl": null,
+      "release": {
+       "platform_version": "4.29.0",
+       "engine_version": "4.10.2",
+       "build": "syn"
+      }
+     }
+    ],
+    "files": [
+     {
+      "name": "art_syn_ppt_v2.pptx",
+      "kind": "pptx",
+      "size": 2411520,
+      "url": "#",
+      "modified": 1797742800,
+      "pc_file_id": "pc_pptx"
+     },
+     {
+      "name": "art_syn_pmo_v2_wbs.xlsx",
+      "kind": "xlsx",
+      "size": 48640,
+      "url": "#",
+      "modified": 1797737400,
+      "pc_file_id": "pc_xlsx"
+     },
+     {
+      "name": "art_syn_hw_v3_schematic.svg",
+      "kind": "svg",
+      "size": 18432,
+      "url": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%201290%20520%22%20width%3D%221290%22%20height%3D%22520%22%20font-family%3D%22Pretendard%2C%20sans-serif%22%3E%3Crect%20x%3D%2240%22%20y%3D%22150%22%20width%3D%22190%22%20height%3D%2284%22%20rx%3D%226%22%20fill%3D%22%23fff%22%20stroke%3D%22%2337434C%22%20stroke-width%3D%222%22/%3E%3Ctext%20x%3D%22135.0%22%20y%3D%22186%22%20font-size%3D%2219%22%20font-weight%3D%22600%22%20text-anchor%3D%22middle%22%20fill%3D%22%2317212B%22%3E%EB%B0%B0%ED%84%B0%EB%A6%AC%3C/text%3E%3Ctext%20x%3D%22135.0%22%20y%3D%22212%22%20font-size%3D%2216%22%20text-anchor%3D%22middle%22%20fill%3D%22%235B6770%22%3E3.0~4.2%20V%3C/text%3E%3Crect%20x%3D%22300%22%20y%3D%22150%22%20width%3D%22190%22%20height%3D%2284%22%20rx%3D%226%22%20fill%3D%22%23fff%22%20stroke%3D%22%2337434C%22%20stroke-width%3D%222%22/%3E%3Ctext%20x%3D%22395.0%22%20y%3D%22186%22%20font-size%3D%2219%22%20font-weight%3D%22600%22%20text-anchor%3D%22middle%22%20fill%3D%22%2317212B%22%3E%EB%B3%B4%ED%98%B8%20%ED%9A%8C%EB%A1%9C%3C/text%3E%3Ctext%20x%3D%22395.0%22%20y%3D%22212%22%20font-size%3D%2216%22%20text-anchor%3D%22middle%22%20fill%3D%22%235B6770%22%3EF1%20%C2%B7%20Q1%3C/text%3E%3Crect%20x%3D%22560%22%20y%3D%22150%22%20width%3D%22190%22%20height%3D%2284%22%20rx%3D%226%22%20fill%3D%22%23fff%22%20stroke%3D%22%2337434C%22%20stroke-width%3D%222%22/%3E%3Ctext%20x%3D%22655.0%22%20y%3D%22186%22%20font-size%3D%2219%22%20font-weight%3D%22600%22%20text-anchor%3D%22middle%22%20fill%3D%22%2317212B%22%3E%EB%B2%85%20%EB%93%9C%EB%9D%BC%EC%9D%B4%EB%B2%84%3C/text%3E%3Ctext%20x%3D%22655.0%22%20y%3D%22212%22%20font-size%3D%2216%22%20text-anchor%3D%22middle%22%20fill%3D%22%235B6770%22%3EU1%201.2%20MHz%3C/text%3E%3Crect%20x%3D%22820%22%20y%3D%22150%22%20width%3D%22190%22%20height%3D%2284%22%20rx%3D%226%22%20fill%3D%22%23fff%22%20stroke%3D%22%2337434C%22%20stroke-width%3D%222%22/%3E%3Ctext%20x%3D%22915.0%22%20y%3D%22186%22%20font-size%3D%2219%22%20font-weight%3D%22600%22%20text-anchor%3D%22middle%22%20fill%3D%22%2317212B%22%3E%EC%9D%B8%EB%8D%95%ED%84%B0%3C/text%3E%3Ctext%20x%3D%22915.0%22%20y%3D%22212%22%20font-size%3D%2216%22%20text-anchor%3D%22middle%22%20fill%3D%22%235B6770%22%3EL1%201.0%20%C2%B5H%3C/text%3E%3Crect%20x%3D%221060%22%20y%3D%22150%22%20width%3D%22190%22%20height%3D%2284%22%20rx%3D%226%22%20fill%3D%22%23fff%22%20stroke%3D%22%2337434C%22%20stroke-width%3D%222%22/%3E%3Ctext%20x%3D%221155.0%22%20y%3D%22186%22%20font-size%3D%2219%22%20font-weight%3D%22600%22%20text-anchor%3D%22middle%22%20fill%3D%22%2317212B%22%3EVCSEL%20%EC%96%B4%EB%A0%88%EC%9D%B4%3C/text%3E%3Ctext%20x%3D%221155.0%22%20y%3D%22212%22%20font-size%3D%2216%22%20text-anchor%3D%22middle%22%20fill%3D%22%235B6770%22%3E1.2%20A%3C/text%3E%3Crect%20x%3D%22560%22%20y%3D%22360%22%20width%3D%22190%22%20height%3D%2284%22%20rx%3D%226%22%20fill%3D%22%23fff%22%20stroke%3D%22%2337434C%22%20stroke-width%3D%222%22/%3E%3Ctext%20x%3D%22655.0%22%20y%3D%22396%22%20font-size%3D%2219%22%20font-weight%3D%22600%22%20text-anchor%3D%22middle%22%20fill%3D%22%2317212B%22%3EMCU%3C/text%3E%3Ctext%20x%3D%22655.0%22%20y%3D%22422%22%20font-size%3D%2216%22%20text-anchor%3D%22middle%22%20fill%3D%22%235B6770%22%3EGD32F310%3C/text%3E%3Crect%20x%3D%22820%22%20y%3D%22360%22%20width%3D%22190%22%20height%3D%2284%22%20rx%3D%226%22%20fill%3D%22%23fff%22%20stroke%3D%22%2337434C%22%20stroke-width%3D%222%22/%3E%3Ctext%20x%3D%22915.0%22%20y%3D%22396%22%20font-size%3D%2219%22%20font-weight%3D%22600%22%20text-anchor%3D%22middle%22%20fill%3D%22%2317212B%22%3E%EC%98%A8%EB%8F%84%20%EA%B0%90%EC%A7%80%3C/text%3E%3Ctext%20x%3D%22915.0%22%20y%3D%22422%22%20font-size%3D%2216%22%20text-anchor%3D%22middle%22%20fill%3D%22%235B6770%22%3ENTC1%2010%20k%CE%A9%3C/text%3E%3Cpath%20d%3D%22M230%20192H300%22%20fill%3D%22none%22%20stroke%3D%22%230C959C%22%20stroke-width%3D%222.5%22/%3E%3Cpath%20d%3D%22M490%20192H560%22%20fill%3D%22none%22%20stroke%3D%22%230C959C%22%20stroke-width%3D%222.5%22/%3E%3Cpath%20d%3D%22M750%20192H820%22%20fill%3D%22none%22%20stroke%3D%22%230C959C%22%20stroke-width%3D%222.5%22/%3E%3Cpath%20d%3D%22M1010%20192H1060%22%20fill%3D%22none%22%20stroke%3D%22%230C959C%22%20stroke-width%3D%222.5%22/%3E%3Cpath%20d%3D%22M655%20360V234%22%20fill%3D%22none%22%20stroke%3D%22%230C959C%22%20stroke-width%3D%222.5%22/%3E%3Cpath%20d%3D%22M820%20402H750%22%20fill%3D%22none%22%20stroke%3D%22%230C959C%22%20stroke-width%3D%222.5%22/%3E%3Cpath%20d%3D%22M1155%20234V402H1010%22%20fill%3D%22none%22%20stroke%3D%22%230C959C%22%20stroke-width%3D%222.5%22/%3E%3C/svg%3E",
+      "modified": 1797733200,
+      "pc_file_id": null
+     },
+     {
+      "name": "art_syn_hw_v3_simulator.html",
+      "kind": "html",
+      "size": 66560,
+      "url": "data:text/html,%3C%21doctype%20html%3E%3Cmeta%20charset%3Dutf-8%3E%3Cstyle%3Ebody%7Bfont%3A15px%20Pretendard%2Csans-serif%3Bmargin%3A24px%3Bcolor%3A%2317212B%7Dinput%7Bwidth%3A260px%7Doutput%7Bfont-weight%3A700%7D%3C/style%3E%3Ch3%3E%ED%91%9C%EB%A9%B4%20%EC%98%A8%EB%8F%84%20%EB%AA%A8%EC%9D%98%3C/h3%3E%3Cp%3E%3Clabel%3E%EA%B5%AC%EB%8F%99%20%EC%A0%84%EB%A5%98%20%3Cinput%20type%3Drange%20min%3D0.4%20max%3D1.6%20step%3D0.1%20value%3D1.2%20oninput%3D%22o.value%3D%2824.8%2BMath.pow%28this.value%2C2%29%2A10.3%29.toFixed%281%29%22%3E%3C/label%3E%20%3Coutput%20id%3Do%3E39.6%3C/output%3E%20%C2%B0C%3C/p%3E",
+      "modified": 1797733200,
+      "pc_file_id": null
+     },
+     {
+      "name": "art_syn_hw_v3_lab_setup.xlsx",
+      "kind": "xlsx",
+      "size": 21504,
+      "url": "#",
+      "modified": 1797733200,
+      "pc_file_id": "pc_xlsx"
+     }
+    ],
+    "slides": [
+     {
+      "slide_no": 1,
+      "title": "정전류 구동으로 10분 연속 조사 가능",
+      "image_url": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%201280%20720%22%20width%3D%221280%22%20height%3D%22720%22%20font-family%3D%22Pretendard%2C%20sans-serif%22%3E%3Crect%20width%3D%221280%22%20height%3D%22720%22%20fill%3D%22%23fff%22/%3E%3Crect%20x%3D%2280%22%20y%3D%2270%22%20width%3D%2244%22%20height%3D%226%22%20fill%3D%22%230C959C%22/%3E%3Ctext%20x%3D%2280%22%20y%3D%22140%22%20font-size%3D%2242%22%20font-weight%3D%22700%22%20fill%3D%22%2317212B%22%3E%EC%A0%95%EC%A0%84%EB%A5%98%20%EA%B5%AC%EB%8F%99%EC%9C%BC%EB%A1%9C%2010%EB%B6%84%20%EC%97%B0%EC%86%8D%20%EC%A1%B0%EC%82%AC%20%EA%B0%80%EB%8A%A5%3C/text%3E%3Ccircle%20cx%3D%2292%22%20cy%3D%22252%22%20r%3D%225%22%20fill%3D%22%230C959C%22/%3E%3Ctext%20x%3D%22112%22%20y%3D%22260%22%20font-size%3D%2225%22%20fill%3D%22%2337434C%22%3E%EC%B6%9C%EB%A0%A5%2012%20mW%2C%20%ED%91%9C%EB%A9%B4%2039.6%20%C2%B0C%EC%97%90%EC%84%9C%20%EC%95%88%EC%A0%95%3C/text%3E%3Ccircle%20cx%3D%2292%22%20cy%3D%22314%22%20r%3D%225%22%20fill%3D%22%230C959C%22/%3E%3Ctext%20x%3D%22112%22%20y%3D%22322%22%20font-size%3D%2225%22%20fill%3D%22%2337434C%22%3E%EA%B8%B0%EC%A4%80%2041%20%C2%B0C%20%EC%9D%B4%ED%95%98%EB%A5%BC%208%EB%B6%84%20%EB%92%A4%EB%B6%80%ED%84%B0%20%EC%9C%A0%EC%A7%80%3C/text%3E%3Ccircle%20cx%3D%2292%22%20cy%3D%22376%22%20r%3D%225%22%20fill%3D%22%230C959C%22/%3E%3Ctext%20x%3D%22112%22%20y%3D%22384%22%20font-size%3D%2225%22%20fill%3D%22%2337434C%22%3E%ED%97%A4%EB%93%9C%20%EC%A4%91%EC%95%99%EA%B3%BC%20%EA%B0%80%EC%9E%A5%EC%9E%90%EB%A6%AC%20%EC%B0%A8%EC%9D%B4%201.7%20%C2%B0C%3C/text%3E%3Crect%20x%3D%22800%22%20y%3D%22440%22%20width%3D%2244%22%20height%3D%22120%22%20rx%3D%224%22%20fill%3D%22%23A3E9EE%22/%3E%3Ctext%20x%3D%22822%22%20y%3D%22592%22%20font-size%3D%2219%22%20text-anchor%3D%22middle%22%20fill%3D%22%235B6770%22%3E6%20mW%3C/text%3E%3Crect%20x%3D%22892%22%20y%3D%22390%22%20width%3D%2244%22%20height%3D%22170%22%20rx%3D%224%22%20fill%3D%22%2372D7DD%22/%3E%3Ctext%20x%3D%22914%22%20y%3D%22592%22%20font-size%3D%2219%22%20text-anchor%3D%22middle%22%20fill%3D%22%235B6770%22%3E8%20mW%3C/text%3E%3Crect%20x%3D%22984%22%20y%3D%22336%22%20width%3D%2244%22%20height%3D%22224%22%20rx%3D%224%22%20fill%3D%22%2346C6CE%22/%3E%3Ctext%20x%3D%221006%22%20y%3D%22592%22%20font-size%3D%2219%22%20text-anchor%3D%22middle%22%20fill%3D%22%235B6770%22%3E10%20mW%3C/text%3E%3Crect%20x%3D%221076%22%20y%3D%22278%22%20width%3D%2244%22%20height%3D%22282%22%20rx%3D%224%22%20fill%3D%22%230C959C%22/%3E%3Ctext%20x%3D%221098%22%20y%3D%22592%22%20font-size%3D%2219%22%20text-anchor%3D%22middle%22%20fill%3D%22%235B6770%22%3E12%20mW%3C/text%3E%3Ctext%20x%3D%221200%22%20y%3D%22676%22%20font-size%3D%2218%22%20text-anchor%3D%22end%22%20fill%3D%22%237B8791%22%3E1%3C/text%3E%3C/svg%3E",
+      "notes": "예상 질문: 주변 온도 35 °C에서는 어떤가\n답: 다음 주 같은 조건으로 반복 시험합니다. 지금은 24.8 °C 결과입니다."
+     },
+     {
+      "slide_no": 2,
+      "title": "회로 방식 비교와 선택 이유",
+      "image_url": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%201280%20720%22%20width%3D%221280%22%20height%3D%22720%22%20font-family%3D%22Pretendard%2C%20sans-serif%22%3E%3Crect%20width%3D%221280%22%20height%3D%22720%22%20fill%3D%22%23fff%22/%3E%3Crect%20x%3D%2280%22%20y%3D%2270%22%20width%3D%2244%22%20height%3D%226%22%20fill%3D%22%230C959C%22/%3E%3Ctext%20x%3D%2280%22%20y%3D%22140%22%20font-size%3D%2242%22%20font-weight%3D%22700%22%20fill%3D%22%2317212B%22%3E%ED%9A%8C%EB%A1%9C%20%EB%B0%A9%EC%8B%9D%20%EB%B9%84%EA%B5%90%EC%99%80%20%EC%84%A0%ED%83%9D%20%EC%9D%B4%EC%9C%A0%3C/text%3E%3Ccircle%20cx%3D%2292%22%20cy%3D%22252%22%20r%3D%225%22%20fill%3D%22%230C959C%22/%3E%3Ctext%20x%3D%22112%22%20y%3D%22260%22%20font-size%3D%2225%22%20fill%3D%22%2337434C%22%3E%EB%B2%85%20%EA%B5%AC%EB%8F%99%20%ED%9A%A8%EC%9C%A8%2091%20%25%2C%20%EC%84%A0%ED%98%95%20%EA%B5%AC%EB%8F%99%2073%20%25%3C/text%3E%3Ccircle%20cx%3D%2292%22%20cy%3D%22314%22%20r%3D%225%22%20fill%3D%22%230C959C%22/%3E%3Ctext%20x%3D%22112%22%20y%3D%22322%22%20font-size%3D%2225%22%20fill%3D%22%2337434C%22%3E%EC%9D%B8%EB%8D%95%ED%84%B0%20%EB%86%92%EC%9D%B4%202.0%20mm%20%EC%9D%B4%ED%95%98%20%EC%A1%B0%EA%B1%B4%20%ED%99%95%EC%9D%B8%20%ED%95%84%EC%9A%94%3C/text%3E%3Ctext%20x%3D%221200%22%20y%3D%22676%22%20font-size%3D%2218%22%20text-anchor%3D%22end%22%20fill%3D%22%237B8791%22%3E2%3C/text%3E%3C/svg%3E",
+      "notes": ""
+     },
+     {
+      "slide_no": 3,
+      "title": "하우징 구조와 방열 경로",
+      "image_url": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%201280%20720%22%20width%3D%221280%22%20height%3D%22720%22%20font-family%3D%22Pretendard%2C%20sans-serif%22%3E%3Crect%20width%3D%221280%22%20height%3D%22720%22%20fill%3D%22%23fff%22/%3E%3Crect%20x%3D%2280%22%20y%3D%2270%22%20width%3D%2244%22%20height%3D%226%22%20fill%3D%22%230C959C%22/%3E%3Ctext%20x%3D%2280%22%20y%3D%22140%22%20font-size%3D%2242%22%20font-weight%3D%22700%22%20fill%3D%22%2317212B%22%3E%ED%95%98%EC%9A%B0%EC%A7%95%20%EA%B5%AC%EC%A1%B0%EC%99%80%20%EB%B0%A9%EC%97%B4%20%EA%B2%BD%EB%A1%9C%3C/text%3E%3Ccircle%20cx%3D%2292%22%20cy%3D%22252%22%20r%3D%225%22%20fill%3D%22%230C959C%22/%3E%3Ctext%20x%3D%22112%22%20y%3D%22260%22%20font-size%3D%2225%22%20fill%3D%22%2337434C%22%3E%EC%95%8C%EB%A3%A8%EB%AF%B8%EB%8A%84%20%EC%8B%AC%EC%9E%AC%EB%A5%BC%20%ED%97%A4%EB%93%9C%20%EC%95%88%EC%AA%BD%EC%97%90%20%EB%B0%B0%EC%B9%98%3C/text%3E%3Ccircle%20cx%3D%2292%22%20cy%3D%22314%22%20r%3D%225%22%20fill%3D%22%230C959C%22/%3E%3Ctext%20x%3D%22112%22%20y%3D%22322%22%20font-size%3D%2225%22%20fill%3D%22%2337434C%22%3E%EC%9C%A0%EB%A6%AC%EC%84%AC%EC%9C%A0%20%EB%B3%B4%EA%B0%95%20%ED%95%98%EC%9A%B0%EC%A7%95%EA%B3%BC%200.15%20mm%20%EA%B0%84%EA%B2%A9%3C/text%3E%3Ctext%20x%3D%221200%22%20y%3D%22676%22%20font-size%3D%2218%22%20text-anchor%3D%22end%22%20fill%3D%22%237B8791%22%3E3%3C/text%3E%3C/svg%3E",
+      "notes": "단면 사진은 시제품 2호기 기준입니다."
+     },
+     {
+      "slide_no": 4,
+      "title": "시제품 예산과 남은 일정",
+      "image_url": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%201280%20720%22%20width%3D%221280%22%20height%3D%22720%22%20font-family%3D%22Pretendard%2C%20sans-serif%22%3E%3Crect%20width%3D%221280%22%20height%3D%22720%22%20fill%3D%22%23fff%22/%3E%3Crect%20x%3D%2280%22%20y%3D%2270%22%20width%3D%2244%22%20height%3D%226%22%20fill%3D%22%230C959C%22/%3E%3Ctext%20x%3D%2280%22%20y%3D%22140%22%20font-size%3D%2242%22%20font-weight%3D%22700%22%20fill%3D%22%2317212B%22%3E%EC%8B%9C%EC%A0%9C%ED%92%88%20%EC%98%88%EC%82%B0%EA%B3%BC%20%EB%82%A8%EC%9D%80%20%EC%9D%BC%EC%A0%95%3C/text%3E%3Ccircle%20cx%3D%2292%22%20cy%3D%22252%22%20r%3D%225%22%20fill%3D%22%230C959C%22/%3E%3Ctext%20x%3D%22112%22%20y%3D%22260%22%20font-size%3D%2225%22%20fill%3D%22%2337434C%22%3E%EC%98%88%EC%83%81%20%EB%B9%84%EC%9A%A9%202%2C340%EB%A7%8C%EC%9B%90%2C%20%EC%98%88%EC%82%B0%EB%B3%B4%EB%8B%A4%2017%20%25%20%EB%A7%8E%EC%9D%8C%3C/text%3E%3Ccircle%20cx%3D%2292%22%20cy%3D%22314%22%20r%3D%225%22%20fill%3D%22%230C959C%22/%3E%3Ctext%20x%3D%22112%22%20y%3D%22322%22%20font-size%3D%2225%22%20fill%3D%22%2337434C%22%3E%EC%8B%9C%EC%97%B0%EA%B9%8C%EC%A7%80%2012%EC%A3%BC%2C%20%EB%AA%A9%ED%91%9C%EB%B3%B4%EB%8B%A4%202%EC%A3%BC%20%EB%8A%A6%EC%9D%8C%3C/text%3E%3Ctext%20x%3D%221200%22%20y%3D%22676%22%20font-size%3D%2218%22%20text-anchor%3D%22end%22%20fill%3D%22%237B8791%22%3E4%3C/text%3E%3C/svg%3E",
+      "notes": ""
+     },
+     {
+      "slide_no": 5,
+      "title": "요청 사항",
+      "image_url": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%201280%20720%22%20width%3D%221280%22%20height%3D%22720%22%20font-family%3D%22Pretendard%2C%20sans-serif%22%3E%3Crect%20width%3D%221280%22%20height%3D%22720%22%20fill%3D%22%23fff%22/%3E%3Crect%20x%3D%2280%22%20y%3D%2270%22%20width%3D%2244%22%20height%3D%226%22%20fill%3D%22%230C959C%22/%3E%3Ctext%20x%3D%2280%22%20y%3D%22140%22%20font-size%3D%2242%22%20font-weight%3D%22700%22%20fill%3D%22%2317212B%22%3E%EC%9A%94%EC%B2%AD%20%EC%82%AC%ED%95%AD%3C/text%3E%3Ccircle%20cx%3D%2292%22%20cy%3D%22252%22%20r%3D%225%22%20fill%3D%22%230C959C%22/%3E%3Ctext%20x%3D%22112%22%20y%3D%22260%22%20font-size%3D%2225%22%20fill%3D%22%2337434C%22%3E%EB%93%9C%EB%9D%BC%EC%9D%B4%EB%B2%84%20IC%20%EC%83%98%ED%94%8C%2020%EA%B0%9C%20%EA%B5%AC%EB%A7%A4%20%EC%8A%B9%EC%9D%B8%3C/text%3E%3Ccircle%20cx%3D%2292%22%20cy%3D%22314%22%20r%3D%225%22%20fill%3D%22%230C959C%22/%3E%3Ctext%20x%3D%22112%22%20y%3D%22322%22%20font-size%3D%2225%22%20fill%3D%22%2337434C%22%3E%EC%97%B4%20%EC%8B%9C%ED%97%98%20%EC%9E%A5%EB%B9%84%201%EC%A3%BC%20%EC%82%AC%EC%9A%A9%3C/text%3E%3Ctext%20x%3D%221200%22%20y%3D%22676%22%20font-size%3D%2218%22%20text-anchor%3D%22end%22%20fill%3D%22%237B8791%22%3E5%3C/text%3E%3C/svg%3E",
+      "notes": ""
+     }
+    ],
+    "pptx": {
+     "name": "art_syn_ppt_v2.pptx",
+     "kind": "pptx",
+     "size": 2411520,
+     "url": "#",
+     "modified": 1797742800,
+     "pc_file_id": "pc_pptx"
+    },
+    "xlsx": {
+     "name": "art_syn_pmo_v2_wbs.xlsx",
+     "kind": "xlsx",
+     "size": 48640,
+     "url": "#",
+     "modified": 1797737400,
+     "pc_file_id": "pc_xlsx"
+    },
+    "deck_ref": {
+     "artifact_id": "art_syn_ppt_v2",
+     "version": 2
+    },
+    "changed_slides": [
+     3,
+     4
+    ],
+    "gate": {
+     "kind": "ppt_approval",
+     "thread_id": "syn",
+     "awaiting_feedback": false,
+     "escalations": []
+    }
+   }
+  },
+  {
+   "path": "^/api/projects/P-SYN-001/inputs$",
+   "body": {
+    "items": [
+     {
+      "id": "in1",
+      "project_id": "P-SYN-001",
+      "category": "test_data",
+      "category_label": "시험 · 측정 데이터",
+      "original_name": "열시험_12월_헤드.csv",
+      "stored_path": "",
+      "url_path": "#",
+      "size_bytes": 88064,
+      "memo": "주변 24.8 °C, 1초 간격",
+      "uploaded_by": "sumin.lee@example.test",
+      "uploaded_by_name": "이수민",
+      "created_at": "2026-12-20T09:10:00+09:00",
+      "ai_status": "indexing",
+      "ai_status_label": "AI가 읽는 중"
+     },
+     {
+      "id": "in2",
+      "project_id": "P-SYN-001",
+      "category": "circuit",
+      "category_label": "회로도 · BOM",
+      "original_name": "VCSEL_driver_v3_BOM.xlsx",
+      "stored_path": "",
+      "url_path": "#",
+      "size_bytes": 45056,
+      "memo": "",
+      "uploaded_by": "sumin.lee@example.test",
+      "uploaded_by_name": "이수민",
+      "created_at": "2026-12-19T15:20:00+09:00",
+      "ai_status": "stored",
+      "ai_status_label": "보관 · 근거 표 연결",
+      "material": {
+       "status": "read",
+       "range": "BOM!A1:F24",
+       "excerpt": "U1 벅 드라이버 1개\nL1 1.0 µH 인덕터 1개",
+       "measurements": {
+        "부품 수": {
+         "cell": "F2",
+         "value": "24"
+        },
+        "예상 단가": {
+         "cell": "F24",
+         "value": "31,200원"
+        }
+       }
+      }
+     },
+     {
+      "id": "in3",
+      "project_id": "P-SYN-001",
+      "category": "mechanical",
+      "category_label": "기구물 · 사진",
+      "original_name": "헤드_시제품_2호기_단면.jpg",
+      "stored_path": "",
+      "url_path": "#",
+      "size_bytes": 3145728,
+      "memo": "",
+      "uploaded_by": "seojun.park@example.test",
+      "uploaded_by_name": "박서준",
+      "created_at": "2026-12-18T11:00:00+09:00",
+      "ai_status": "stored",
+      "ai_status_label": "보관 · 근거 표 연결"
+     },
+     {
+      "id": "in4",
+      "project_id": "P-SYN-001",
+      "category": "paper",
+      "category_label": "논문 · 특허 · 근거",
+      "original_name": "저출력 VCSEL 조사와 피부 탄력 개선 효과에 대한 12주 무작위 대조 연구.pdf",
+      "stored_path": "",
+      "url_path": "#",
+      "size_bytes": 5242880,
+      "memo": "",
+      "uploaded_by": "harin.jung@example.test",
+      "uploaded_by_name": "정하린",
+      "created_at": "2026-12-16T10:00:00+09:00",
+      "ai_status": "indexed",
+      "ai_status_label": "AI 지식창고 등록"
+     },
+     {
+      "id": "in5",
+      "project_id": "P-SYN-001",
+      "category": "drawing",
+      "category_label": "설계도 · CAD · 스펙",
+      "original_name": "하우징_외곽_R4.dxf",
+      "stored_path": "",
+      "url_path": "#",
+      "size_bytes": 220160,
+      "memo": "",
+      "uploaded_by": "seojun.park@example.test",
+      "uploaded_by_name": "박서준",
+      "created_at": "2026-12-15T17:40:00+09:00",
+      "ai_status": "failed",
+      "ai_status_label": "AI 읽기 실패 · 파일은 보관"
+     }
+    ]
+   }
+  },
+  {
+   "path": "^/api/projects/P-SYN-001/notifications$",
+   "body": {
+    "items": []
+   }
+  },
+  {
+   "path": "^/api/projects/P-SYN-001/files/revisions$",
+   "body": [
+    {
+     "revision": "a1b2c3d4e5",
+     "name": "art_syn_pmo_v2_wbs.xlsx",
+     "diff": {
+      "bytes_delta": 1284,
+      "changed_pages": [
+       "일정"
+      ],
+      "candidates": [
+       {
+        "node": "T2.2 기간",
+        "before": 5,
+        "after": 4
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,4 +1,4 @@
-// v0.91 모바일: 팀장 승인 대기 상태면 하단 엄지 영역(Thumb Zone)에 [보완 요청] / [승인 확정] 50:50 고정 바
+// v0.91 모바일: 팀장 승인 대기 상태면 하단 엄지 영역(Thumb Zone)에 [보완 요청] / [승인] 50:50 고정 바
 // v0.8 과제 워크스페이스 — 트랙 스테퍼 + 단계별 상세 (개요·근거 / 스펙·산출물 / 산출물 목록 / 에이전트 흐름도)
 // v0.8: 상단 [내 AI용 컨텍스트 복사] · [외부 작업 결과 붙여넣기 & 커밋], 아이디어방은 [정식 프로젝트 발의] 모달
 // 아이디어방(IDEA)이면 개요서 + [정식 과제 발의] 패널, 정식 과제면 트랙 변경 · 모범 과제 등록 (팀장)
@@ -9,7 +9,7 @@ import { ArrowLeft, Check, X } from "lucide-react";
 import { IconApprove, IconEdit, IconInfo, IconMore, IconOwner, IconRefresh } from "../components/icons/AxIcons";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileBottomSheet, { MemoSheet } from "../components/MobileBottomSheet";
-import { api, dayWord, dday, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type MMItem, type PlanResponse, type Project, type ProjectPm, type TrackInfo } from "../api/client";
+import { api, dayWord, dday, fmtAgo, fmtDay, type BriefInfo, type BusEvent, type Evidence, type Flow, type MMItem, type PlanResponse, type Project, type ProjectPm, type TrackInfo } from "../api/client";
 import { BriefView, EvidenceTable, GradeCounts, TrackStepper } from "../components/Workspace";
 import { SchematicViewer } from "../components/ecad/SchematicViewer";
 import DesignBox from "../components/DesignBox";
@@ -28,6 +28,8 @@ import AiWorking from "../components/AiWorking";
 import IdeaRoomPanel from "../components/IdeaRoomPanel";
 import SegmentedTrackBar from "../components/SegmentedTrackBar";
 import { backToHome, useEntryState } from "../lib/viewState";
+import { gateText } from "../lib/studio";
+import { revealElement } from "../lib/motion";
 import { flashHighlight, PROJECT_TAB_EVENT, reportProjectView, takePendingTab, type ProjectTabDetail } from "../lib/copilotBus";
 import ProjectGpsBanner from "../components/ProjectGpsBanner";
 import LastRunStrip, { LastRunText } from "../components/LastRunStrip";
@@ -189,9 +191,6 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     try { setPlanRes(await api.planConvert(projectId)); setSub("plan"); toast("맞춤 계획으로 옮겼습니다. 최종 산출물과 단계를 고친 뒤 확정하세요.", "ok"); }
     catch (e: any) { toast(e.message, "err"); } finally { setConverting(false); }
   };
-  const gpsBar = <ProjectGpsBanner flow={flow} data={planRes} project={project} pmName={pm?.pm_name} busy={busy} incubating={incubating} mobile={mobile} converting={converting}
-    canApprove={can("approve_gates")} canArtifacts={can("view_artifacts")} onOpenPlan={() => setSub("plan")} onConvert={convertPlan} onOpen={setSub}
-    onStation={(key, kind) => { if (kind !== "plan") return chooseStage(key); setSub("plan"); flashHighlight(`plan-stage-${key}`); }} />;
 
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     try { await fn(); toast(ok, "ok"); reload(); load(); } catch (e: any) { toast(e.message, "err"); }
@@ -208,11 +207,15 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     { id: "history", label: "변경 이력", show: true },
   ];
   const curSub = subs.find((s) => s.id === sub && s.show) ? sub : "brief";
-  const curHint = subs.find((s) => s.id === curSub)?.hint;
   const planUnread = planRes?.unread_ids?.length ?? 0;
   const gateKind = project?.gate_kind ?? "";
   const thumbBar = mobile && can("approve_gates") && !incubating && !busy && (project?.signal === "gate_waiting" || ["ppt_approval", "escalation"].includes(gateKind))
     && gateKind !== "stage_input";
+  /** 이미 그 탭이면 본문으로 데려간다: 눌러도 아무 일이 없는 단추를 두지 않는다 */
+  const openTab = (t: Sub) => (t === curSub ? revealElement(document.getElementById(pageTabPanelProps("ws", t).id), "start") : setSub(t));
+  const gpsBar = <ProjectGpsBanner flow={flow} data={planRes} project={project} pmName={pm?.pm_name} busy={busy} incubating={incubating} mobile={mobile} converting={converting}
+    canApprove={can("approve_gates")} canArtifacts={can("view_artifacts")} onOpenPlan={() => setSub("plan")} onConvert={convertPlan} onOpen={openTab} quiet={thumbBar || curSub === "spec"}
+    onStation={(key, kind) => { if (kind !== "plan") return chooseStage(key); setSub("plan"); flashHighlight(`plan-stage-${key}`); }} />;
   const writeBrief = () => {
     setJob({ title: "AI가 개요서를 쓰는 중", since: Date.now() });
     act(() => api.regenerateBrief(projectId), "개요서를 만들기 시작했습니다.");
@@ -277,7 +280,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             {(project?.bottleneck_tag || nextMs) && (
               <div className="flex flex-wrap items-center gap-2 text-xs text-fg-secondary">
                 {nextMs && (
-                  <span className="break-keep">다음 일정 · {nextMs.title} <span className="mono text-fg-muted">{dday(nextMs.due_date)?.label ?? nextMs.due_date}</span></span>
+                  <span className="break-keep">다음 일정 · {nextMs.title} <span className="num text-fg-muted">{dday(nextMs.due_date)?.label ?? fmtDay(nextMs.due_date)}</span></span>
                 )}
                 {project?.bottleneck_tag && <Word tone={project.bottleneck_alert === "red" ? "danger" : "warn"} shape={project.bottleneck_alert === "red" ? "stop" : "warn"} className="min-w-0 !shrink !whitespace-normal break-keep">{dayWord(project.bottleneck_tag, true)}</Word>}
               </div>
@@ -365,7 +368,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             <>
               <RunHealthPanel projectId={projectId} health={flow.health} canRun={can("run_commands")} toast={toast}
                 onOpenFiles={can("view_artifacts") ? () => setSub("files") : undefined} onStarted={() => { setSub("flow"); load(); reload(); }} />
-              {pptGate && <button className="btn-primary" disabled={busy || gateBusy} onClick={approveNow}>검토 후 PPT 생성 승인</button>}
+              {pptGate && (mobile || curSub !== "spec") && <button className="btn-primary" disabled={busy || gateBusy} onClick={approveNow}>검토 후 PPT 생성 승인</button>}
               {flow.design_ready && canDesign && (
                 <div className="space-y-2 border-t border-line pt-3">
                   <p>확정 기술 → 구동·충전 회로와 MCU 선정 → 펌웨어 → 검증 계획</p>
@@ -412,11 +415,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       )}
 
       {/* 4.19.0: 휴대폰도 같은 탭(44px 이상, 방향키 · 낭독기 규칙 동일). 결과를 어디서 여는지 헷갈리는 두 탭은 한 줄로 알려 준다 */}
-      <div className="space-y-2">
-        <PageTabs label="과제 화면" idBase="ws" value={curSub} onChange={setSub} className={mobile ? "-mx-4 px-4" : "w-full"}
-          items={subs.filter((s) => s.show).map((s) => ({ id: s.id, label: s.label, title: s.hint, count: s.id === "plan" ? planUnread : 0 }))} />
-        {curHint && <p className="text-t5 text-fg-muted">{curHint}</p>}
-      </div>
+      <PageTabs label="과제 화면" idBase="ws" value={curSub} onChange={setSub} className={mobile ? "-mx-4 px-4" : "w-full"}
+        items={subs.filter((s) => s.show).map((s) => ({ id: s.id, label: s.label, title: s.hint, count: s.id === "plan" ? planUnread : 0 }))} />
 
       <div {...pageTabPanelProps("ws", curSub)} className="space-y-5 focus:outline-none">
 
@@ -463,7 +463,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         onDone={() => { reload(); load(); }} />}
       {curSub === "plan" && <PlanReviewBoard projectId={projectId} data={planRes} onData={setPlanRes} toast={toast}
         onConvert={convertPlan} converting={converting} pmEmail={pm?.pm_email || ""} tick={tick} />}
-      {curSub === "spec" && <ArtifactStudio projectId={projectId} project={project} tick={tick} toast={toast} />}
+      {curSub === "spec" && <ArtifactStudio projectId={projectId} busy={busy} tick={tick} toast={toast} />}
       {curSub === "ecad" && <SchematicViewer key={projectId} projectId={projectId} tick={tick} />}
       {curSub === "ecad" && <PartsAdvisor key={`parts-${projectId}`} projectId={projectId} toast={toast} />}
       {curSub === "fw" && <FwBuildPanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}
@@ -476,12 +476,10 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       {thumbBar && (
         <div className="glass-thin fixed inset-x-0 z-dock border-t border-line px-3 py-2" style={{ bottom: "var(--tabbar-h)" }}
           ref={(el) => { if (el) document.documentElement.dataset.thumbbar = "1"; else delete document.documentElement.dataset.thumbbar; }}>
-          <div className="mb-1.5 truncate text-xs text-danger">
-            {gateKind === "escalation" ? "기술 검토 2회 보완 필요 · 팀장 승인 필요" : "기술 검토 완료 · 결과 PPT 생성 팀장 승인 대기"}
-          </div>
+          <p className="mb-1.5 text-t5 text-fg-secondary"><Word tone="danger" shape="stop" className="mr-1.5">승인 대기</Word>{gateText(gateKind)}</p>
           <div className="grid grid-cols-2 gap-2">
             <button className="btn-ghost justify-center" disabled={gateBusy} onClick={() => setReviseOpen(true)}><IconEdit className="h-4 w-4" />보완 요청</button>
-            <button className="btn-primary justify-center" disabled={gateBusy} onClick={approveNow}><IconApprove className="h-4 w-4" />승인 확정</button>
+            <button className="btn-primary justify-center" disabled={gateBusy} onClick={approveNow}><IconApprove className="h-4 w-4" />승인</button>
           </div>
         </div>
       )}

@@ -1,51 +1,66 @@
-import { useState } from "react";
+// 산출물이 기대는 가정과 AX 가 스스로 고쳐 본 기록. 4.30.0: 읽는 칸 맨 위에 접어 두고 필요할 때 하나씩 편다(ADR 050)
+import { useEffect, useState } from "react";
 import { api, type Artifact, type RefinementLog } from "../api/client";
+import { Disclosure } from "./motion";
+import { Dots, Word } from "./ui";
 
-const reasons: Record<string, string> = {
-  converged: "주요 지적 해결", max_rounds: "회차 한도", budget: "검토 예산 소진",
-  no_progress: "개선 정체", two_strike: "같은 문제 반복", needs_human: "담당자 확인 필요",
+const REASON: Record<string, string> = {
+  converged: "주요 지적 해결", max_rounds: "정한 횟수까지 고침", budget: "검토 예산 소진", no_progress: "더 나아지지 않아 멈춤", two_strike: "같은 문제 반복", needs_human: "담당자 확인 필요",
 };
 
 export function RefinementHistory({ project, item }: { project: string; item: Artifact }) {
+  const assumed = item.assumptions ?? [];
+  if (!item.same_family_review && !assumed.length && !item.refinement_enabled) return null;
+  return (
+    <div className="reader-notes">
+      {item.same_family_review && <p><Word tone="warn" shape="warn">신뢰 낮음</Word> 만든 모델과 같은 계열의 모델이 검토했습니다.</p>}
+      {assumed.length > 0 && (
+        <Disclosure summary={<>확인할 가정 <span className="num">{assumed.length}건</span></>}>
+          <dl className="facts pb-2 pl-5">
+            {assumed.map((a, i) => (
+              <div key={i}><dt>{a.statement}</dt>
+                <dd>{a.value} {a.unit} <span className="text-fg-muted"><Dots items={[a.source === "estimate" ? "추정값" : a.source, a.confidence && `신뢰도 ${a.confidence}`, a.owner || "담당 미정"]} /></span></dd></div>
+            ))}
+          </dl>
+        </Disclosure>
+      )}
+      {item.refinement_enabled && <Disclosure lazy summary="AX가 고쳐 본 기록"><Rounds project={project} id={item.artifact_id} /></Disclosure>}
+    </div>
+  );
+}
+
+/** 펼칠 때 불러온다 */
+function Rounds({ project, id }: { project: string; id: string }) {
   const [log, setLog] = useState<RefinementLog>();
   const [error, setError] = useState(false);
-  return <div className="not-prose mb-3 space-y-2 text-sm text-fg-secondary">
-    {item.same_family_review && <p className="text-warn">같은 계열 검토(신뢰 낮음)</p>}
-    {!!item.assumptions?.length && <details>
-      <summary className="cursor-pointer">가정 장부 · {item.assumptions.length}건</summary>
-      {item.assumptions.map((a, idx) => <div key={idx} className="my-2 border-l border-line pl-3">
-        {a.statement} {a.value} {a.unit}
-        <div className="text-xs text-fg-muted">{a.source === "estimate" ? "추정 · 확인 필요" : a.source}
-          {" · 신뢰도 "}{a.confidence} · {a.owner || "담당 미정"}</div>
-      </div>)}
-    </details>}
-    {item.refinement_enabled && <details onToggle={e => {
-      if (e.currentTarget.open) {
-        setError(false);
-        api.refinement(project, item.artifact_id).then(setLog).catch(() => setError(true));
-      }
-    }}>
-      <summary className="cursor-pointer">다듬기 기록</summary>
-      {error ? "기록을 불러오지 못했습니다." : !log ? "불러오는 중…" :
-        <div className="my-2 space-y-2">
-          <p>내 오늘 사용량 {log.used} / {log.limit}회</p>
-          {!log.rounds.length && <p>검토 기록이 없습니다.</p>}
-          {log.rounds.map((r, idx) => <section key={idx} className="rounded-lg border border-line p-3">
-            <strong>{r.round_no}회 · {reasons[r.stop_reason] || "수정 요청"}</strong>
-            {r.verifier.map(v => <div key={v.verifier} className="text-xs text-fg-muted">
-              {v.verifier} · {v.status} {v.reason}
-              {v.findings.map((f, n) => <p key={n}>{f.detail}</p>)}
-            </div>)}
-            {r.issues.map(i => <div className="mt-2" key={i.issue_id}>
-              <p>{i.severity} · {i.claim}</p>
-              <p className="text-xs text-fg-muted">수정안 · {i.fix}</p>
-              {r.responses.filter(x => x.issue_id === i.issue_id).map(x =>
-                <p key={x.issue_id}>응답 · {x.action} {x.rebuttal}</p>)}
-              {r.rulings.filter(x => x.issue_id === i.issue_id).map(x =>
-                <p key={x.issue_id}>판정 · {x.ruling} {x.reason}</p>)}
-            </div>)}
-          </section>)}
-        </div>}
-    </details>}
-  </div>;
+  const [again, setAgain] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    setError(false);
+    api.refinement(project, id).then((r) => { if (alive) setLog(r); }).catch(() => { if (alive) setError(true); });
+    return () => { alive = false; };
+  }, [project, id, again]);
+  if (error) return <p className="pb-2 pl-5 text-fg-muted">기록을 불러오지 못했습니다. <button type="button" className="font-medium text-accent" onClick={() => setAgain((n) => n + 1)}>다시 불러오기</button></p>;
+  if (!log) return <p className="pb-2 pl-5 text-fg-muted">불러오는 중입니다.</p>;
+  return (
+    <div className="pb-3 pl-5">
+      <p className="num text-fg-muted">{log.rounds.length ? `${log.rounds.length}번 고쳤습니다. ` : "아직 고친 기록이 없습니다. "}오늘 내 사용량 {log.used} / {log.limit}회</p>
+      <ol className="rounds">
+        {log.rounds.map((r, i) => (
+          <li key={i}>
+            <b className="num">{r.round_no}회</b> <span>{REASON[r.stop_reason] || "보완 요청"}</span>
+            {r.verifier.map((v) => <p key={v.verifier}>{v.verifier} {v.status} {v.reason}{v.findings.map((f, n) => <span key={n} className="block">{f.detail}</span>)}</p>)}
+            {r.issues.map((x) => (
+              <dl key={x.issue_id} className="facts">
+                <div><dt>지적</dt><dd>{x.claim} <span className="text-fg-muted">{x.severity}</span></dd></div>
+                <div><dt>고칠 방법</dt><dd>{x.fix}</dd></div>
+                {r.responses.filter((y) => y.issue_id === x.issue_id).map((y, n) => <div key={`a${n}`}><dt>답</dt><dd>{y.action} {y.rebuttal}</dd></div>)}
+                {r.rulings.filter((y) => y.issue_id === x.issue_id).map((y, n) => <div key={`r${n}`}><dt>판정</dt><dd>{y.ruling} {y.reason}</dd></div>)}
+              </dl>
+            ))}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
 }

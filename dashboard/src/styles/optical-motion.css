@@ -182,7 +182,7 @@
   }
 }
 .optical-push:not(:disabled):active {
-  transform: scale(0.94);
+  transform: translateY(1px);
   box-shadow: var(--shadow-keycap-primary-press);
 }
 .optical-push:disabled {

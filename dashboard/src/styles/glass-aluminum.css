@@ -113,7 +113,7 @@
 :root:not([data-theme="dark"]) .btn-primary:not(:disabled):active {
   background-image: var(--metal-btn-primary-press);
   box-shadow: var(--shadow-keycap-primary-press);
-  transform: translateY(1px) scale(0.97);
+  transform: translateY(1px); /* 금속 키처럼 내려앉는다. 줄어들지 않아 가장자리를 눌러도 클릭 면적이 그대로다 */
   transition-duration: var(--dur-press-in);
 }
 
@@ -134,7 +134,7 @@
 :root:not([data-theme="dark"]) .btn-ghost:not(:disabled):active {
   background-image: var(--metal-btn-secondary-press);
   box-shadow: var(--shadow-keycap-secondary-press);
-  transform: translateY(1px) scale(0.97);
+  transform: translateY(1px);
   transition-duration: var(--dur-press-in);
 }
 
@@ -146,7 +146,7 @@
 }
 :root:not([data-theme="dark"]) .btn-danger:not(:disabled):active {
   box-shadow: var(--shadow-micro-btn-press);
-  transform: translateY(1px) scale(0.97);
+  transform: translateY(1px);
   transition-duration: var(--dur-press-in);
 }
 
@@ -168,7 +168,7 @@
 :root:not([data-theme="dark"]) a.chip:not([data-tone]):active {
   background-image: var(--metal-chip-press);
   box-shadow: var(--shadow-micro-btn-press);
-  transform: translateY(1px) scale(0.96);
+  transform: translateY(1px);
   transition-duration: var(--dur-press-in);
 }
 
@@ -196,7 +196,7 @@
 .btn-icon-metal:not(:disabled):active {
   background-image: var(--metal-btn-secondary-press);
   box-shadow: var(--shadow-micro-btn-press);
-  transform: translateY(1px) scale(0.94);
+  transform: translateY(1px);
   transition-duration: var(--dur-press-in);
 }
 

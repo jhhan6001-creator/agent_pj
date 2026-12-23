@@ -47,7 +47,7 @@ export const AX_ACTIONS: AxAction[] = [
     id: "report", label: "보고서 · 발표 PPT 초안",
     what: "지금까지의 결과를 보고서와 발표 자료로 묶습니다",
     prompt: "지금까지의 개요 · 근거 · 설계안을 묶어 경영진 보고용 보고서와 발표 PPT 초안을 만들어줘.",
-    where: "PPT 슬라이드 뷰어 · 세부 산출물",
+    where: "목표 · 입력자료 · 산출물 탭",
   },
 ];
 

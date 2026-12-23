@@ -22,7 +22,7 @@ export default function TaskRow({ id, title, detail, meta, cta, disabled = false
       {cta ? (
         <div className="task-row">{body}<button type="button" className="btn-ghost task-end" disabled={disabled} onClick={onRun}>{cta}<IconNext className="h-4 w-4" /></button></div>
       ) : (
-        <button type="button" className="task-row" disabled={disabled} onClick={onRun}>{body}<span className="task-end task-meta">{meta}<IconNext className="h-4 w-4" /></span></button>
+        <button type="button" className="task-row" data-bare={meta ? undefined : ""} disabled={disabled} onClick={onRun}>{body}<span className="task-end task-meta">{meta}<IconNext className="h-4 w-4" /></span></button>
       )}
     </li>
   );

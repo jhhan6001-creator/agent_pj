@@ -633,7 +633,7 @@ html[data-copilot-dock] .studio-bar { right: 420px; padding-right: 1.25rem; } /*
 .copilot-fab-aside { margin-right: 420px; }
 @media (min-width: 1024px) { .copilot-fab-aside { margin-right: 480px; } }
 .copilot-panel[data-yield] { visibility: hidden; }
-html[data-copilot-live] :is(.ai-dock, .ai-chip) .ai-glyph *, html[data-copilot-live] .copilot-panel .light-sweep::after { animation-play-state: paused !important; }
+html[data-copilot-live] .ai-glyph *, html[data-copilot-live] .copilot-panel .light-sweep::after { animation-play-state: paused !important; }
 .copilot-caret::after { content: "▍"; margin-left: 1px; color: rgb(var(--c-accent-icon)); animation: none; } /* 4.13.0 M-14: 흘러나오는 동안만, 깜빡임 없음 */
 
 /* 4.19.0 새 첫 화면: 본문 안쪽이 실제로 960px 이상일 때만 두 열(코파일럿 고정 · 글자 확대에도 같은 기준) */

@@ -1,289 +1,63 @@
-import { PcFiles } from "../components/PcFiles";
-// 탭 3: 목표 · 입력자료 · 산출물 — 과제 핵심 목표 편집 + 목표 대비 결과 표 + PPT 슬라이드 보기 + 산출물 원문 + 승인 버튼 (3.5.0: 화면 말은 쉬운 말로)
-import { RefinementHistory } from "../components/RefinementHistory";
-import { ProviderMark } from "../components/ProviderMark";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ClaimReport } from "../components/ClaimBadge";
-import { ChevronLeft, ChevronRight, Save, Trash2 } from "lucide-react";
-import { IconApprove, IconCompare, IconDownload, IconEdit, IconReport, IconSheet, IconSlides, IconTarget, IconUpload } from "../components/icons/AxIcons";
-import { OpticalPrism } from "../components/fx";
+// 탭 3: 목표 · 입력자료 · 산출물. 4.30.0(ADR 050)부터 두 단이다.
+//   위: 「과제 목표」(산출물의 추정값을 목표선 하나에 맞춘 비교판)와 「입력자료」(놓는 칸)
+//   아래: 「산출물」. 왼쪽은 고르는 색인(문서 한 줄 아래에 그 문서의 회로도 · 시뮬레이터 · 실험 시트 · 3D 모델), 오른쪽은 고른 것 하나를 읽는 칸.
+//   좁은 폭에서는 읽는 칸이 옆 창 · 바텀 시트로 열린다. 발표 슬라이드만 제자리에 남는다(옆으로 넘기는 손짓이 시트와 부딪히지 않게)
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
 import {
-  api, ApiError, fmtKrw, fmtTime, type ArtifactBundle, type Charter, type CharterConflictItem, type EvidenceNotice,
-  type Project, type ProjectInputItem, type SpecDiff,
+  api, ApiError, fmtDay, fmtTime, type Artifact, type ArtifactBundle, type Charter, type CharterConflictItem, type EvidenceNotice,
+  type Slide, type SpecDiff,
 } from "../api/client";
-import SlackDeliveryBar from "../components/SlackDeliveryBar";
-import { useIsMobile } from "../hooks/useIsMobile";
-import MobileSlideViewer from "../components/MobileSlideViewer";
-import { useAuth } from "../context/AuthContext";
-import { Card, Empty } from "../components/ui";
-import EngineeringStudio, { isLabSheet } from "../components/EngineeringStudio";
-import AiPulseBanner from "../components/AiPulseBanner";
-import { RevisionReviewButton } from "../components/RevisionReview";
+import AdaptiveInspector from "../components/AdaptiveInspector";
+import { KindMark } from "../components/AgentMark";
 import { HistoryButton } from "../components/ChangeHistory";
-import { PersonTag, MadeByTag } from "../components/People";
-import { ask } from "../lib/ask";
+import { ClaimReport } from "../components/ClaimBadge";
+import EngineeringStudio from "../components/EngineeringStudio";
+import { IconApprove, IconDownload, IconEdit, IconOpen, IconSheet, IconSlides } from "../components/icons/AxIcons";
+import InputShelf from "../components/InputShelf";
+import MobileSlideViewer from "../components/MobileSlideViewer";
+import { Disclosure, SkeletonRows } from "../components/motion";
+import { PcFiles } from "../components/PcFiles";
+import { MadeByTag } from "../components/People";
+import { ProviderMark } from "../components/ProviderMark";
+import { RefinementHistory } from "../components/RefinementHistory";
+import { RevisionReviewButton } from "../components/RevisionReview";
+import { SegTabs } from "../components/SegTabs";
+import SlackDeliveryBar from "../components/SlackDeliveryBar";
+import TaskRow, { TaskList } from "../components/TaskRow";
+import { Card, Empty, Word, type WordTone } from "../components/ui";
+import { useAuth } from "../context/AuthContext";
+import { useIsMobile, useMedia } from "../hooks/useIsMobile";
+import { axById } from "../lib/axSupport";
+import { requestProjectTab } from "../lib/copilotBus";
+import { goals, goalSpan, kpiRecord, kpiRows, type Estimate, type KpiRow } from "../lib/goals";
+import { bodyWithoutTitle, figures, metricName, metricText, sizeText, typeName, won } from "../lib/library";
+import { revealElement } from "../lib/motion";
+import { fileLabel, gateText, isLabSheet, PART_NAME, studioRows, type Part, type StudioRow } from "../lib/studio";
+import { PART_ICON, typeIcon } from "../lib/workIcons";
 
-const DIFF_LABEL: Record<string, string> = { OK: "적합", WARNING: "주의", CONFLICT: "기준 초과" };
-/** 3.5.0: 파일 이름으로 입력물 분류 짐작 (분류를 「기타」로 두고 올렸을 때) */
-export function guessInputCategory(name: string): string {
-  const n = name.toLowerCase();
-  if (/\.(sch|brd|kicad_sch|kicad_pcb|dsn|pcbdoc|schdoc)$/.test(n) || /(회로|schematic|bom|pcb)/.test(n)) return "circuit";
-  if (/\.(step|stp|stl|igs|iges|dwg|dxf|sldprt|sldasm|x_t)$/.test(n) || /(도면|drawing|cad|스펙|spec)/.test(n)) return "drawing";
-  if (/\.(jpg|jpeg|png|heic|webp|gif)$/.test(n) || /(기구|사진|photo)/.test(n)) return "mechanical";
-  if (/\.(csv|xlsx|xls)$/.test(n) || /(시험|측정|test|data)/.test(n)) return "test_data";
-  if (/\.(pdf)$/.test(n) || /(논문|특허|paper|patent)/.test(n)) return "paper";
-  return "other";
-}
+type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
+interface Props { projectId: string; busy: boolean; tick: number; toast: Toast }
 
-const INPUT_CATS: [string, string][] = [
-  ["circuit", "회로도 · BOM"],
-  ["mechanical", "기구물 · 사진"],
-  ["drawing", "설계도 · CAD · 스펙"],
-  ["paper", "논문 · 특허 · 근거"],
-  ["test_data", "시험 · 측정 데이터"],
-  ["other", "기타 참고 자료"],
-];
-
-interface Props {
-  projectId: string;
-  project?: Project;
-  tick: number;
-  toast: (t: string, tone?: "info" | "ok" | "err") => void;
-}
-
-const DIFF_CLS = {
-  OK: "border-ok-icon/60 bg-ok-tint text-ok",
-  WARNING: "border-warn-icon/60 bg-warn-tint text-warn",
-  CONFLICT: "border-danger-icon bg-danger-tint text-danger",
-};
-
-type CharterForm = { hyp: string; budget: string; weeks: string; reg: string; kpis: string };
-const CHARTER_LABEL: Record<string, string> = {
-  core_hypothesis: "핵심 가설", proto_budget_krw: "시제품 예산", target_demo_weeks: "시연 목표",
-  regulatory_boundary: "규제 경계", success_kpis: "성공 KPI",
-};
-const kpiText = (k: Record<string, any> | null | undefined) => Object.entries(k ?? {}).map(([a, b]) => `${a}=${b}`).join("\n");
-const formOf = (c: Charter): CharterForm => ({
-  hyp: c.core_hypothesis ?? "", budget: c.proto_budget_krw?.toString() ?? "", weeks: c.target_demo_weeks?.toString() ?? "",
-  reg: c.regulatory_boundary ?? "", kpis: kpiText(c.success_kpis),
-});
-const showVal = (field: string, v: any) => {
-  if (v === null || v === undefined || v === "") return "-";
-  if (field === "proto_budget_krw" && typeof v === "number") return fmtKrw(v);
-  if (field === "target_demo_weeks") return `${v}주`;
-  if (field === "success_kpis") return kpiText(v).replace(/\n/g, ", ") || "-";
-  return String(v);
-};
-
-function CharterEditor({ projectId, charter, toast, onSaved, tick }: {
-  projectId: string; charter: Charter; toast: Props["toast"]; onSaved: () => void; tick: number;
-}) {
-  const canEdit = useAuth().can("approve_gates");
-  const [edit, setEdit] = useState(false);
-  // 1.21: 편집을 시작한 시점의 헌장(base). 실시간 갱신이 와도 입력 중인 값은 덮어쓰지 않는다
-  const [base, setBase] = useState<Charter | null>(null);
-  const [form, setForm] = useState<CharterForm>(formOf(charter));
-  const [conflicts, setConflicts] = useState<CharterConflictItem[]>([]);
-  const [deliveryTick, setDeliveryTick] = useState(0);
-
-  const start = () => {
-    setBase(charter);
-    setForm(formOf(charter));
-    setConflicts([]);
-    setEdit(true);
-  };
-  const cancel = () => {
-    setEdit(false);
-    setBase(null);
-    setConflicts([]);
-  };
-  const changedOutside = !!base && edit && JSON.stringify(base) !== JSON.stringify(charter);
-
-  const save = async () => {
-    if (!base) return;
-    const kpis: Record<string, string | number> = {};
-    for (const line of form.kpis.split("\n")) {
-      const [k, ...rest] = line.split("=");
-      if (!k?.trim()) continue;
-      const v = rest.join("=").trim();
-      kpis[k.trim()] = v !== "" && !isNaN(Number(v)) ? Number(v) : v;
-    }
-    const next: Partial<Charter> = {
-      core_hypothesis: form.hyp,
-      proto_budget_krw: form.budget ? Number(form.budget.replace(/,/g, "")) : null,
-      target_demo_weeks: form.weeks ? Number(form.weeks) : null,
-      regulatory_boundary: form.reg,
-      success_kpis: kpis,
-    };
-    // 내가 바꾼 항목만 보낸다 → 다른 사람이 같은 시각에 다른 항목을 저장해도 서로 지우지 않는다
-    const mine = Object.fromEntries(Object.entries(next).filter(
-      ([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify((base as any)[k] ?? null))) as Partial<Charter>;
-    if (Object.keys(mine).length === 0) {
-      toast("변경된 항목이 없습니다.", "ok");
-      cancel();
-      return;
-    }
-    try {
-      const res = await api.putCharter(projectId, mine, base);
-      const n = Object.keys(res.changed).length;
-      const st = res.slack_delivery?.status;
-      if (st === "failed") {
-        toast(`헌장 ${n}개 항목을 저장했습니다. Slack 알림은 전송하지 못했습니다.`, "err");
-        setDeliveryTick((x) => x + 1);
-      } else {
-        toast(n ? `헌장 ${n}개 항목을 저장했습니다${st === "sent" ? " (Slack 알림 전송)" : ""}.` : "변경된 항목이 없습니다.", "ok");
-      }
-      cancel();
-      onSaved();
-    } catch (e: any) {
-      if (e instanceof ApiError && e.status === 409 && e.detail?.conflicts) {
-        // 같은 항목을 다른 사람이 먼저 저장 → 현재 값 / 내 입력을 나란히 보여 주고, 다시 저장하면 내 입력으로 확정
-        setConflicts(e.detail.conflicts as CharterConflictItem[]);
-        setBase(e.detail.charter as Charter);
-        toast("다른 사람이 같은 항목을 먼저 저장했습니다. 현재 값과 내 입력을 확인해 주세요.", "err");
-        return;
-      }
-      toast(`헌장 저장 실패: ${e.message}`, "err");
-    }
-  };
-
-  const useCurrent = (c: CharterConflictItem) => {
-    const f = formOf({ ...charter, [c.field]: c.current } as Charter);
-    const key = ({ core_hypothesis: "hyp", proto_budget_krw: "budget", target_demo_weeks: "weeks",
-      regulatory_boundary: "reg", success_kpis: "kpis" } as Record<string, keyof CharterForm>)[c.field];
-    if (key) setForm((x) => ({ ...x, [key]: f[key] }));
-    setConflicts((xs) => xs.filter((x) => x.field !== c.field));
-  };
-
-  return (
-    <Card title="과제 핵심 목표 · 기준" icon={<IconTarget className="h-4 w-4 text-fg-muted" />}
-      right={edit ? (
-        <>
-          <button className="btn-ghost py-1" onClick={cancel}>취소</button>
-          <button className="btn-primary py-1" onClick={save}><Save className="h-4 w-4" />{conflicts.length ? "내 입력으로 저장" : "저장 + Slack 알림"}</button>
-        </>
-      ) : <>
-        <HistoryButton entity="project" id={projectId} title="과제 핵심 목표 · 기준" className="btn-quiet" />
-        {canEdit && <button className="btn-ghost" onClick={start}><IconEdit className="h-4 w-4" />수정</button>}
-      </>}>
-      <SlackDeliveryBar projectId={projectId} tick={tick + deliveryTick} toast={toast} />
-      {edit && conflicts.length > 0 && (
-        <div className="mx-4 mt-3 space-y-1.5 rounded-lg border border-warn-icon/50 bg-warn-tint/40 p-3 text-xs text-warn">
-          <div className="font-medium">같은 항목을 다른 사람이 먼저 저장했습니다.</div>
-          {conflicts.map((c) => (
-            <div key={c.field} className="flex flex-wrap items-center gap-2">
-              <span className="w-20 shrink-0 text-warn">{CHARTER_LABEL[c.field] ?? c.field}</span>
-              <span>현재 값 <b>{showVal(c.field, c.current)}</b></span>
-              <span>· 내 입력 <b>{showVal(c.field, c.mine)}</b></span>
-              <button className="btn-ghost py-0.5 text-xs" onClick={() => useCurrent(c)}>현재 값 유지</button>
-            </div>
-          ))}
-        </div>
-      )}
-      {edit && changedOutside && conflicts.length === 0 && (
-        <div className="mx-4 mt-3 text-xs text-fg-muted">편집 중 다른 사람이 헌장을 저장했습니다. 저장 시 내가 바꾼 항목만 반영하고, 같은 항목이면 비교 화면을 보여 드립니다.</div>
-      )}
-      {edit ? (
-        <div className="grid gap-3 p-4 md:grid-cols-2">
-          <div className="md:col-span-2"><label className="label">핵심 가설</label>
-            <textarea className="input h-16" value={form.hyp} onChange={(e) => setForm({ ...form, hyp: e.target.value })} /></div>
-          <div><label className="label">시제품 예산 (원)</label>
-            <input className="input" value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} placeholder="20000000" /></div>
-          <div><label className="label">시연 목표 (주)</label>
-            <input className="input" value={form.weeks} onChange={(e) => setForm({ ...form, weeks: e.target.value })} placeholder="8" /></div>
-          <div><label className="label">성공 KPI (한 줄에 이름=값)</label>
-            <textarea className="input h-20 font-mono text-xs" value={form.kpis} onChange={(e) => setForm({ ...form, kpis: e.target.value })} placeholder={"피부온도_℃=42\n탄력개선_%=10"} /></div>
-          <div><label className="label">규제 경계</label>
-            <textarea className="input h-20" value={form.reg} onChange={(e) => setForm({ ...form, reg: e.target.value })} /></div>
-        </div>
-      ) : (
-        <div className="grid gap-3 p-4 text-sm md:grid-cols-4">
-          <div className="md:col-span-4"><div className="label">핵심 가설</div><div className="text-fg">{charter.core_hypothesis || "-"}</div></div>
-          <div><div className="label">시제품 예산</div><div className="text-lg font-semibold text-fg-strong">{charter.proto_budget_krw ? fmtKrw(charter.proto_budget_krw) : "-"}</div></div>
-          <div><div className="label">시연 목표</div><div className="text-lg font-semibold text-fg-strong">{charter.target_demo_weeks ? `${charter.target_demo_weeks}주` : "-"}</div></div>
-          <div><div className="label">성공 KPI</div>
-            <div className="space-y-0.5 text-xs text-fg-secondary">{Object.entries(charter.success_kpis ?? {}).map(([k, v]) => <div key={k}>{k}: {String(v)}</div>)}{Object.keys(charter.success_kpis ?? {}).length === 0 && "-"}</div></div>
-          <div><div className="label">규제 경계</div><div className="text-xs text-fg-secondary">{charter.regulatory_boundary}</div></div>
-        </div>
-      )}
-    </Card>
-  );
-}
-
-function EvidenceNotices({ notices }: { notices?: EvidenceNotice[] }) {
-  if (!notices?.length) return null;
-  return (
-    <div className="mb-3 space-y-1 rounded-lg border border-line-strong bg-surface/60 p-2.5 text-xs text-fg-secondary not-prose">
-      {notices.map((n, i) => (
-        <div key={i} className={n.kind === "value_changed" ? "text-warn" : ""}
-          title={n.names?.join(", ")}>
-          {n.kind === "value_changed" ? "인용 근거 " : ""}{n.text}
-        </div>
-      ))}
-      <div className="text-fg-subtle">원문은 작성 당시 그대로입니다.</div>
-    </div>
-  );
-}
-
-export default function ArtifactStudio({ projectId, project, tick, toast }: Props) {
+export default function ArtifactStudio({ projectId, busy, tick, toast }: Props) {
   const { can } = useAuth();
-  const canGate = can("approve_gates");
   const mobile = useIsMobile();
-  const [diff, setDiff] = useState<SpecDiff | null>(null);
-  const [bundle, setBundle] = useState<ArtifactBundle | null>(null);
-  // 1.16.0: 실험 셋팅 시트(*_lab_setup.xlsx)가 WBS 다운로드 단추에 잡히지 않게 WBS 만 고른다
-  const wbs = bundle?.files.find((f) => f.kind === "xlsx" && !isLabSheet(f)) ?? null;
+  const split = useMedia("(min-width: 1280px)"); // 색인과 읽는 칸이 나란히 놓이는 폭
+  const [diff, setDiff] = useState<SpecDiff>();
+  const [bundle, setBundle] = useState<ArtifactBundle>();
+  const [error, setError] = useState("");
+  const [openId, setOpenId] = useState("");
   const [slide, setSlide] = useState(0);
-  const [openArt, setOpenArt] = useState<string>("");
-  const [feedback, setFeedback] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [inputs, setInputs] = useState<ProjectInputItem[]>([]);
-  const [inCat, setInCat] = useState("circuit");
-  const [inMemo, setInMemo] = useState("");
-  const [uploading, setUploading] = useState(false);
-  const [aiStarting, setAiStarting] = useState("");
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  const loadInputs = useCallback(() => {
-    if (!projectId) return;
-    api.projectInputs(projectId).then((r) => setInputs(r.items || [])).catch(() => undefined);
-  }, [projectId]);
-
-  // 3.5.0: 여러 파일 한 번에 · 끌어다 놓기. 파일 종류로 분류를 짐작하되 고른 분류가 「기타」가 아니면 그것을 쓴다
-  const handleUploadInputs = async (files: File[]) => {
-    if (!files.length) return;
-    setUploading(true);
-    let ok = 0;
-    try {
-      for (const file of files) {
-        try {
-          await api.uploadProjectInput(projectId, file, inCat === "other" ? guessInputCategory(file.name) : inCat, inMemo.trim());
-          ok += 1;
-        } catch (e: any) { toast(`'${file.name}': ${e.message}`, "err"); }
-      }
-      if (ok) {
-        setInMemo("");
-        toast(ok === 1 ? `'${files[0].name}'을 과제 자료함에 올렸습니다. PDF · PPT · 글 파일은 AI가 읽고 리서치 · 설계에 씁니다.`
-          : `${ok}개 파일을 과제 자료함에 올렸습니다.`, "ok");
-      }
-      loadInputs();
-    } finally { setUploading(false); }
-  };
-  const [dragOver, setDragOver] = useState(false);
-
-  const triggerStageAi = async (label: string, prompt: string) => {
-    setAiStarting(label);
-    try {
-      await api.command(projectId, prompt);
-      toast(`${label} 작업을 시작했습니다. 완료되면 이 화면에 산출물이 자동으로 나타납니다.`, "ok");
-    } catch (e: any) { toast(e.message, "err"); } finally { setAiStarting(""); }
-  };
+  const [editing, setEditing] = useState(false);
+  const shelf = useRef<HTMLElement>(null);
+  const deck = useRef<HTMLElement>(null);
 
   const load = useCallback(async () => {
     if (!projectId) return;
+    void api.specDiff(projectId).then(setDiff).catch(() => undefined);
     try {
-      const [d, b] = await Promise.all([api.specDiff(projectId), api.artifacts(projectId)]);
-      setDiff(d);
+      const b = await api.artifacts(projectId);
+      setError("");
       setBundle((prev) => {
         // 1.22.0: 새 PPT 판본이 들어오면 바뀐 첫 장부터 보여준다
         if (b.deck_ref && prev?.deck_ref?.artifact_id !== b.deck_ref.artifact_id && b.changed_slides?.length) {
@@ -292,322 +66,480 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
         }
         return b;
       });
-    } catch (e) {
-      console.warn(e);
-    }
+    } catch (e: any) { setError(e.message); }
   }, [projectId]);
-  useEffect(() => {
-    setSlide(0);
-    setOpenArt("");
-  }, [projectId]);
-  useEffect(() => {
-    load();
-    loadInputs();
-  }, [load, loadInputs, tick]);
+  useEffect(() => { setSlide(0); setOpenId(""); }, [projectId]);
+  useEffect(() => { void load(); }, [load, tick]);
 
+  const { rows, rest } = useMemo(() => studioRows(bundle ?? { artifacts: [], files: [] }), [bundle]);
   if (!projectId) return <Empty>과제를 선택하세요.</Empty>;
 
-  const gate = bundle?.gate;
-  const canApprove = !!gate && gate.kind !== "stage_input" && !project?.busy;
   const slides = bundle?.slides ?? [];
-  const cur = slides[Math.min(slide, slides.length - 1)];
-  const latest = (bundle?.artifacts ?? []).filter((a) => a.is_latest);
-  const shown = latest.find((a) => a.artifact_id === openArt) ?? latest[0];
+  const loose = slides.length > 0 && !rows.some((r) => r.art.artifact_type === "ppt"); // 문서 없이 슬라이드만 있는 예전 과제
+  // 고른 것은 판 번호가 아니라 종류로 기억한다: 새 판이 들어와도 보던 자리가 그대로 새 판으로 바뀐다
+  const picks: Pick[] = [
+    ...rows.flatMap((r): Pick[] => [{ id: r.art.artifact_type, art: r.art }, ...r.parts.map((part) => ({ id: part.id, art: r.art, part }))]),
+    ...rest.map((part) => ({ id: part.id, part })), ...(loose ? [{ id: "slides" }] : []),
+  ];
+  const cur = picks.find((p) => p.id === openId) ?? (split ? picks[0] : undefined);
+  const isDeck = (p?: Pick) => slides.length > 0 && !p?.part && (p?.id === "ppt" || p?.id === "slides");
+  const open = (id: string, from?: "goal") => {
+    if (!split && isDeck({ id })) return revealElement(deck.current, "start");
+    setOpenId(id);
+    if (from && split) revealElement(shelf.current, "start");
+  };
+  // 1.16.0: 실험 셋팅 시트(*_lab_setup.xlsx)가 일정 내려받기에 잡히지 않게 일정 엑셀만 고른다
+  const wbs = bundle?.files.find((f) => f.kind === "xlsx" && !isLabSheet(f));
+  const gate = bundle?.gate;
+  const bar = !!gate && !mobile && can("approve_gates") && !busy;
+  const slideDeck = isDeck(split ? cur : { id: "slides" }) && !mobile
+    && <SlideDeck slides={slides} index={slide} onIndex={setSlide} changed={bundle?.changed_slides ?? []} />;
+  const doc = (p: Pick) => p.art && <DocText projectId={projectId} art={p.art} />;
+  const body = cur && (cur.part ? <PartView key={cur.id} part={cur.part} /> : split && isDeck(cur) ? (
+    <>{slideDeck}{cur.art?.content && <Disclosure lazy className="slides-more" summary="슬라이드 글로 보기">{doc(cur)}</Disclosure>}</>
+  ) : doc(cur));
+  const foot = cur?.art && !cur.part && <DocTools projectId={projectId} art={cur.art} all={bundle?.artifacts ?? []} toast={toast} />;
 
-  const approve = async () => {
+  return (
+    <div className={`studio ${bar ? "pb-24" : ""}`}>
+      <div className="studio-top">
+        {diff ? <GoalCard projectId={projectId} diff={diff} tick={tick} toast={toast} onSaved={load} onEditing={setEditing} onOpen={(type) => open(type, "goal")} canOpen={(type) => picks.some((p) => p.id === type)} />
+          : <Card title="과제 목표"><SkeletonRows rows={4} cols={[3, 9, 3]} className="shelf-skel" /></Card>}
+        <InputShelf projectId={projectId} tick={tick} toast={toast} />
+      </div>
+
+      <section ref={shelf} className="card archive" aria-label="산출물">
+        <div className="sec-h">
+          <h2>산출물</h2>{rows.length > 0 && <span className="sec-n">{rows.length}건</span>}
+          {busy && <Word tone="run" shape="run" className="ml-2">AX가 만드는 중</Word>}
+          <span className="-mr-2 ml-auto flex">
+            {bundle?.pptx && <a className="btn-quiet" href={bundle.pptx.url} download title={bundle.pptx.name}><IconDownload className="h-4 w-4" />PPT 받기</a>}
+            {wbs && <a className="btn-quiet" href={wbs.url} download title={wbs.name}><IconSheet className="h-4 w-4" />일정 엑셀 받기</a>}
+          </span>
+        </div>
+        {!bundle ? (error ? <Empty art="offline" title="산출물을 불러오지 못했습니다" action={<button type="button" className="btn-ghost" onClick={() => void load()}>다시 불러오기</button>}>{error}</Empty>
+          : <SkeletonRows rows={4} cols={[2.2, 14, 4]} className="shelf-skel" />)
+          : picks.length === 0 ? <FirstTasks projectId={projectId} busy={busy} toast={toast} /> : (
+            <div className="archive-body studio-body">
+              <div className="min-w-0">
+                <ul className="shelf">{rows.map((r) => <DocRow key={r.art.artifact_type} row={r} openId={cur?.id ?? ""} onOpen={open} />)}</ul>
+                {(rest.length > 0 || loose) && (
+                  <section>
+                    {rows.length > 0 && <h3 className="studio-rest">문서와 이어지지 않은 파일</h3>}
+                    <ul className="shelf">
+                      {rest.map((p) => <PlainRow key={p.id} on={cur?.id === p.id} icon={PART_ICON[p.kind]} title={PART_NAME[p.kind]} meta={<span className="break-all">{p.files[0].name}</span>} onOpen={() => open(p.id)} />)}
+                      {loose && <PlainRow on={cur?.id === "slides"} icon={IconSlides} title="발표 슬라이드" meta={<span className="num">{slides.length}장</span>} onOpen={() => open("slides")} />}
+                    </ul>
+                  </section>
+                )}
+              </div>
+              {split && cur && (
+                <div className="archive-read">
+                  <article className="reader" aria-label="산출물 읽기">
+                    <header className="reader-head">
+                      <KindMark icon={iconOf(cur)} size={36} />
+                      <div className="min-w-0 flex-1"><h3>{titleOf(cur)}</h3><PickMeta p={cur} /></div>
+                    </header>
+                    <div className="reader-body" tabIndex={0} role="region" aria-label={`${titleOf(cur)} 본문`}>{body}</div>
+                    {foot && <footer className="reader-foot">{foot}</footer>}
+                  </article>
+                </div>
+              )}
+            </div>
+          )}
+      </section>
+
+      {!split && slides.length > 0 && (
+        <section ref={deck} className="card" aria-label="발표 슬라이드">
+          <div className="sec-h"><h2>발표 슬라이드</h2></div>
+          {mobile ? <div className="px-4 pb-4"><MobileSlideViewer projectId={projectId} slides={slides} toast={toast} canMemo={can("view_artifacts")} deckRef={bundle?.deck_ref} changedSlides={bundle?.changed_slides} /></div> : slideDeck}
+        </section>
+      )}
+      {!split && (
+        <AdaptiveInspector open={!!cur} onClose={() => setOpenId("")} label="산출물 읽기" title={cur ? titleOf(cur) : ""} kicker={cur && <PickMeta p={cur} />} bodyClass="" footer={foot || undefined}>{body}</AdaptiveInspector>
+      )}
+      <PcFiles key={projectId} pid={projectId} files={bundle?.files ?? []} />
+      {/* 휴대폰의 승인 · 보완 요청은 과제 화면의 엄지 영역 바(ProjectWorkspace)가 맡는다 */}
+      {bar && <ApprovalBar key={gate.thread_id} projectId={projectId} kind={gate.kind} quiet={editing} toast={toast} />}
+    </div>
+  );
+}
+
+// ── 색인 ────────────────────────────────────────────────────────────────────
+interface Pick { id: string; art?: Artifact; part?: Part }
+const iconOf = (p: Pick) => (p.part ? PART_ICON[p.part.kind] : p.art ? typeIcon(p.art.artifact_type) : IconSlides);
+const titleOf = (p: Pick) => (p.part ? PART_NAME[p.part.kind] : p.art ? p.art.summary.headline || typeName(p.art.artifact_type) : "발표 슬라이드");
+
+function DocRow({ row: { art, parts }, openId, onOpen }: { row: StudioRow; openId: string; onOpen: (id: string) => void }) {
+  const on = openId === art.artifact_type;
+  return (
+    <li aria-current={on ? "true" : undefined} className={on ? "bg-accent-softer" : ""}>
+      <button type="button" className="shelf-open" onClick={() => onOpen(art.artifact_type)}>
+        <KindMark icon={typeIcon(art.artifact_type)} size={34} lit={on} />
+        <span className="min-w-0">
+          <span className="shelf-title">{titleOf({ id: "", art })}{on && <span className="sr-only"> (선택됨)</span>}</span>
+          <span className="shelf-meta">
+            <span>{typeName(art.artifact_type)}</span><span className="num">v{art.version}</span><span className="num">{fmtDay(art.created_at)}</span>
+            {art.status === "rejected" && <Word tone="warn" shape="warn">보완 필요</Word>}
+            {!!art.evidence_notices?.some((n) => n.kind === "value_changed") && <Word tone="warn" shape="warn">인용 근거 정정</Word>}
+            <MadeByTag by={art.made_by} />
+          </span>
+        </span>
+      </button>
+      {parts.length > 0 && (
+        <div className="shelf-old studio-parts">
+          {parts.map((p) => {
+            const Icon = PART_ICON[p.kind];
+            return <button key={p.id} type="button" aria-current={openId === p.id ? "true" : undefined} onClick={() => onOpen(p.id)}><Icon className="h-4 w-4" />{PART_NAME[p.kind]}{openId === p.id && <span className="sr-only"> (선택됨)</span>}</button>;
+          })}
+        </div>
+      )}
+    </li>
+  );
+}
+function PlainRow({ on, icon, title, meta, onOpen }: { on: boolean; icon: typeof IconSlides; title: string; meta: ReactNode; onOpen: () => void }) {
+  return (
+    <li aria-current={on ? "true" : undefined} className={on ? "bg-accent-softer" : ""}>
+      <button type="button" className="shelf-open" onClick={onOpen}><KindMark icon={icon} size={34} lit={on} /><span className="min-w-0"><span className="shelf-title">{title}</span><span className="shelf-meta">{meta}</span></span></button>
+    </li>
+  );
+}
+
+// ── 읽는 칸 ─────────────────────────────────────────────────────────────────
+function PickMeta({ p }: { p: Pick }) {
+  const f = p.part?.files[0];
+  return (
+    <span className="shelf-meta">
+      {p.art && <span>{typeName(p.art.artifact_type)}</span>}
+      {f ? <><span className="num">{fmtTime(new Date(f.modified * 1000).toISOString())}</span><span className="num">{sizeText(f.size)}</span></> : p.art && (
+        <>
+          <span className="num">v{p.art.version}</span><span className="num">{fmtTime(p.art.created_at)}</span>
+          {p.art.status === "rejected" ? <Word tone="warn" shape="warn">보완 필요</Word> : p.art.status === "approved" ? <span>승인됨</span> : p.art.status === "draft" ? <span>초안</span> : null}
+          <MadeByTag by={p.art.made_by} className="text-fg-secondary" />
+        </>
+      )}
+    </span>
+  );
+}
+
+function DocText({ projectId, art }: { projectId: string; art: Artifact }) {
+  const figs = art.artifact_type === "ppt" ? [] : figures(art.summary.key_metrics);
+  return (
+    <>
+      {figs.length > 0 && <dl className="figs">{figs.map((f) => <div key={f.name}><dt>{f.name}</dt><dd data-long={f.value.length > 14 || undefined}>{f.value}</dd></div>)}</dl>}
+      <Readiness prl={art.prl} />
+      <RefinementHistory key={art.artifact_id} project={projectId} item={art} />
+      <EvidenceNotices notices={art.evidence_notices} />
+      {art.content?.trim() ? (
+        <div className="markdown reader-text text-sm"><ClaimReport key={art.artifact_id} projectId={projectId} artifactId={art.artifact_id} content={bodyWithoutTitle(art.content, art.summary.headline)} /></div>
+      ) : <Empty art="artifacts" compact>본문이 없는 산출물입니다.</Empty>}
+    </>
+  );
+}
+/** 실무 준비 단계(core/prl.py 0~5). 다음에 채울 것 하나를 함께 말한다 */
+function Readiness({ prl }: { prl: Artifact["prl"] }) {
+  if (!prl) return null;
+  return (
+    <div className="reader-notes"><p>실무 준비 <span className="item-ticks" aria-hidden>{[1, 2, 3, 4, 5].map((n) => <i key={n} data-on={n <= prl.level || undefined} />)}</span> <b className="num">{prl.level} / 5</b>{prl.next && <span className="text-fg-muted">다음은 {prl.next}</span>}</p></div>
+  );
+}
+function EvidenceNotices({ notices }: { notices?: EvidenceNotice[] }) {
+  if (!notices?.length) return null;
+  return (
+    <div className="reader-notes">
+      {notices.map((n, i) => (
+        <p key={i} title={n.names?.join(", ")}>{n.kind === "value_changed" ? <Word tone="warn" shape="warn">인용 근거 정정</Word> : <Word tone="accent" shape="idle">새 근거</Word>}<span>{n.text}</span></p>
+      ))}
+      <p className="text-fg-muted">본문은 작성 당시 그대로입니다.</p>
+    </div>
+  );
+}
+function DocTools({ projectId, art, all, toast }: { projectId: string; art: Artifact; all: Artifact[]; toast: Toast }) {
+  return (
+    <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1">
+      <RevisionReviewButton projectId={projectId} artifact={art} all={all} toast={toast} />
+      <HistoryButton entity="artifact" id={art.artifact_id} title={titleOf({ id: "", art })} className="btn-quiet -ml-2" />
+      <span className="studio-made">
+        {art.author_model && <span><ProviderMark provider={art.author_model} size={14} />{art.author_model}</span>}
+        {art.release && <span title={art.release.build || undefined}>Platform v{art.release.platform_version} · AX Engine v{art.release.engine_version}</span>}
+      </span>
+    </div>
+  );
+}
+
+/** 회로도 · 시뮬레이터 · 실험 시트 · 3D 모델. 같은 종류의 파일이 여럿이면 판을 고른다(3D 모델은 뷰어 안에서 고른다) */
+function PartView({ part: { kind, files } }: { part: Part }) {
+  const [url, setUrl] = useState("");
+  const f = files.find((x) => x.url === url) ?? files[0];
+  const many = files.length > 1 && kind !== "model";
+  return (
+    <div className="part-view">
+      {many && <SegTabs className="mx-5 mb-3 max-md:mx-4" size="sm" label={`${PART_NAME[kind]} 판`} value={f.url} onChange={setUrl} items={files.map((x) => ({ id: x.url, label: <span className="num">{fileLabel(x, files)}</span> }))} />}
+      <EngineeringStudio kind={kind} file={f} all={files} />
+      {kind !== "model" && (
+        <p className="view-files">{kind === "lab"
+          ? <a className="btn-ghost" href={f.url} download title={f.name}><IconDownload className="h-4 w-4" />엑셀 받기</a>
+          : <a className="btn-ghost" href={f.url} target="_blank" rel="noreferrer" title={f.name}><IconOpen className="h-4 w-4" />새 창에서 열기</a>}</p>
+      )}
+    </div>
+  );
+}
+
+/** 넓은 화면의 슬라이드. 그림 위에는 아무것도 얹지 않는다: 넘기는 단추와 제목은 바로 아래 한 줄에 있다 */
+function SlideDeck({ slides, index, onIndex, changed }: { slides: Slide[]; index: number; onIndex: (i: number) => void; changed: number[] }) {
+  const i = Math.min(index, slides.length - 1);
+  const cur = slides[i];
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = strip.current, el = row?.children[i] as HTMLElement | undefined;
+    if (row && el) row.scrollTo({ left: el.offsetLeft - (row.clientWidth - el.clientWidth) / 2 });
+  }, [i]);
+  const go = (n: number) => onIndex(Math.max(0, Math.min(slides.length - 1, n)));
+  const onKeyDown = (e: KeyboardEvent) => {
+    const to = ({ ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: slides.length - 1 } as Record<string, number>)[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    go(to);
+  };
+  const tag = (n: number, cls = "") => changed.includes(n) && <span className={`rounded bg-warn-tint px-1 text-meta text-warn ${cls}`} title="앞 판과 달라진 장">변경</span>;
+  return (
+    <div className="slides" role="group" aria-roledescription="슬라이드" aria-label="발표 슬라이드" onKeyDown={onKeyDown}>
+      <div className="slides-stage" tabIndex={0} aria-label={`${cur.slide_no}번 슬라이드. 좌우 방향키로 넘깁니다`}>
+        {cur.image_url ? <img src={cur.image_url} alt={`${cur.slide_no}번 슬라이드 ${cur.title}`} /> : (
+          <div className="slides-text"><b>{cur.title}</b><ul>{(cur.bullets ?? []).map((b, n) => <li key={n}>{b}</li>)}</ul></div>
+        )}
+      </div>
+      <div className="slides-line">
+        <button type="button" className="btn-quiet is-icon" aria-label="이전 슬라이드" disabled={i <= 0} onClick={() => go(i - 1)}><ChevronLeft className="h-5 w-5" strokeWidth={1.75} /></button>
+        <b className="num" aria-live="polite">{i + 1} / {slides.length}</b>
+        <button type="button" className="btn-quiet is-icon" aria-label="다음 슬라이드" disabled={i >= slides.length - 1} onClick={() => go(i + 1)}><ChevronRight className="h-5 w-5" strokeWidth={1.75} /></button>
+        <span className="min-w-0 break-keep">{cur.title}</span>{tag(cur.slide_no)}
+      </div>
+      <div ref={strip} className="slides-strip no-scrollbar">
+        {slides.map((s, n) => (
+          <button key={s.slide_no} type="button" aria-label={`${s.slide_no}번 슬라이드 ${s.title}`} aria-current={n === i ? "true" : undefined} onClick={() => go(n)}>
+            {s.image_url ? <img src={s.image_url} alt="" loading="lazy" /> : <span className="num">{s.slide_no}</span>}{tag(s.slide_no, "absolute right-0 top-0")}
+          </button>
+        ))}
+      </div>
+      {!cur.image_url && <p className="view-note">서버에 슬라이드 그림을 만드는 도구가 없어 글로 보여 줍니다.</p>}
+      {cur.notes && <div className="slides-notes"><h4>발표 노트 · 예상 질문</h4><p>{cur.notes}</p></div>}
+    </div>
+  );
+}
+
+// ── 산출물이 아직 없을 때 ───────────────────────────────────────────────────
+function FirstTasks({ projectId, busy, toast }: { projectId: string; busy: boolean; toast: Toast }) {
+  const [asked, setAsked] = useState(false);
+  const run = async (label: string, prompt: string) => {
+    setAsked(true);
+    try { await api.command(projectId, prompt); toast(`「${label}」 작업을 맡겼습니다. 끝나면 이 자리에 나타납니다.`, "ok"); }
+    catch (e: any) { toast(e.message, "err"); } finally { setAsked(false); }
+  };
+  return (
+    <>
+      <Empty art="artifacts" title="아직 산출물이 없습니다">AX에게 일을 맡기면 보고서 · 회로도 · 시뮬레이터 · 발표 자료가 이 자리에 쌓입니다. 입력자료를 먼저 올려 두면 그 자료를 근거로 씁니다.</Empty>
+      <div className="studio-first">
+        <TaskList label="먼저 맡길 일">
+          {["research", "integrated", "report"].map((id) => { const a = axById(id)!; return <TaskRow key={id} id={id} title={a.label} detail={a.what} disabled={busy || asked} onRun={() => void run(a.label, a.prompt)} />; })}
+        </TaskList>
+      </div>
+    </>
+  );
+}
+
+// ── 승인 ────────────────────────────────────────────────────────────────────
+/** 승인을 기다릴 때만 아래에 뜬다. quiet: 목표를 고치는 동안에는 채운 단추가 둘이 되지 않게 승인을 윤곽선으로 낮춘다 */
+function ApprovalBar({ projectId, kind, quiet, toast }: { projectId: string; kind: string; quiet: boolean; toast: Toast }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const act = async (fn: () => Promise<{ slack_delivery?: { status: string } }>, done: string, fail: string) => {
     setBusy(true);
     try {
-      const r = await api.approve(projectId);
-      toast(`승인했습니다${r.slack_delivery?.status === "queued" ? ". Slack 스레드 알림을 보내는 중입니다" : ""}. 다음 단계를 실행합니다.`, "ok");
+      const r = await fn();
+      toast(`${done}${r.slack_delivery?.status === "queued" ? " Slack 스레드에도 알립니다." : ""}`, "ok");
+      setText("");
+    } catch (e: any) { toast(`${fail} ${e.message}`, "err"); } finally { setBusy(false); }
+  };
+  return (
+    <div role="region" aria-label="승인" className="studio-bar glass-thin fixed inset-x-0 bottom-0 z-sticky border-t border-line px-5 py-3 md:left-[14rem] md:pr-20 lg:left-[16.5rem]">{/* 메뉴를 덮지 않고, 오른쪽 아래 AI 단추 자리를 비운다 */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="mr-auto text-sm text-fg-secondary"><Word tone="danger" shape="stop" className="mr-2">{kind === "stage_input" ? "답 필요" : "승인 대기"}</Word>{gateText(kind)}</p>
+        {kind === "stage_input" ? <button type="button" className={quiet ? "btn-ghost" : "btn-primary"} onClick={() => requestProjectTab(projectId, "brief")}>과제 대화에서 답하기</button> : (
+          <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void act(() => api.revise(projectId, text.trim()), "보완 요청을 보냈습니다. AX가 다시 작업합니다.", "보완 요청을 보내지 못했습니다."); }}>
+            <input className="input w-72" aria-label="보완할 점" placeholder="보완할 점 (예: 예산을 1,500만원으로)" value={text} onChange={(e) => setText(e.target.value)} />
+            <button type="submit" className="btn-ghost" disabled={busy || !text.trim()}><IconEdit className="h-4 w-4" />보완 요청</button>
+            <button type="button" className={quiet ? "btn-ghost" : "btn-primary"} disabled={busy} title="승인하면 다음 단계를 실행하고 Slack 스레드에 알립니다"
+              onClick={() => void act(() => api.approve(projectId), "승인했습니다. 다음 단계를 실행합니다.", "승인하지 못했습니다.")}><IconApprove className="h-4 w-4" />승인</button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── 과제 목표 ───────────────────────────────────────────────────────────────
+const CHARTER_LABEL: Record<string, string> = {
+  core_hypothesis: "핵심 가설", proto_budget_krw: "시제품 예산", target_demo_weeks: "시연 목표", success_kpis: "성공 KPI", regulatory_boundary: "규제 경계",
+};
+const VERDICT: Record<Estimate["status"], [text: string, tone: WordTone, shape?: "warn" | "stop"]> = {
+  OK: ["적합", "muted"], WARNING: ["주의", "warn", "warn"], CONFLICT: ["기준 초과", "danger", "stop"],
+};
+interface CharterForm { hyp: string; budget: string; weeks: string; reg: string; kpis: KpiRow[] }
+const FIELD: Record<string, keyof CharterForm> = { core_hypothesis: "hyp", proto_budget_krw: "budget", target_demo_weeks: "weeks", regulatory_boundary: "reg", success_kpis: "kpis" };
+const formOf = (c: Charter): CharterForm => ({
+  hyp: c.core_hypothesis ?? "", budget: c.proto_budget_krw?.toString() ?? "", weeks: c.target_demo_weeks?.toString() ?? "", reg: c.regulatory_boundary ?? "", kpis: kpiRows(c.success_kpis),
+});
+const digits = (s: string) => Number(s.replace(/[,\s]/g, ""));
+const charterOf = (f: CharterForm): Charter => ({
+  core_hypothesis: f.hyp, proto_budget_krw: f.budget.trim() ? digits(f.budget) : null, target_demo_weeks: f.weeks.trim() ? digits(f.weeks) : null, regulatory_boundary: f.reg, success_kpis: kpiRecord(f.kpis),
+});
+const showVal = (field: string, v: any): string => {
+  if (v === null || v === undefined || v === "") return "비어 있음";
+  if (field === "proto_budget_krw") return won(Number(v));
+  if (field === "target_demo_weeks") return `${v}주`;
+  if (field === "success_kpis") return Object.entries(v).map(([k, x]) => { const { name, unit } = metricName(k); return `${name} ${metricText(x, unit)}`; }).join(", ") || "비어 있음";
+  return String(v);
+};
+
+function GoalCard({ projectId, diff, tick, toast, onSaved, onOpen, canOpen, onEditing }: {
+  projectId: string; diff: SpecDiff; tick: number; toast: Toast; onSaved: () => void; onOpen: (type: string) => void; canOpen: (type: string) => boolean; onEditing: (v: boolean) => void;
+}) {
+  const canEdit = useAuth().can("approve_gates");
+  const [edit, setEditState] = useState(false);
+  const [deliveryTick, setDeliveryTick] = useState(0);
+  const setEdit = (v: boolean) => { setEditState(v); onEditing(v); };
+  const c = diff.charter;
+  const list = goals(diff);
+  const span = goalSpan(list);
+  const started = list.some((g) => g.estimates.length > 0);
+  const empty = !c.core_hypothesis && !c.regulatory_boundary && !list.length;
+  return (
+    <section className="card goal-card" aria-label="과제 목표">
+      <div className="sec-h">
+        <h2>과제 목표</h2>
+        <span className="-mr-2 ml-auto flex items-center">
+          <HistoryButton entity="project" id={projectId} title="과제 목표" className="btn-quiet" icon />
+          {canEdit && !edit && <button type="button" className="btn-quiet" onClick={() => setEdit(true)}><IconEdit className="h-4 w-4" />수정</button>}
+        </span>
+      </div>
+      <SlackDeliveryBar projectId={projectId} tick={tick + deliveryTick} toast={toast} />
+      {edit ? <GoalForm projectId={projectId} charter={c} toast={toast} onClose={() => setEdit(false)} onSaved={(failed) => { if (failed) setDeliveryTick((n) => n + 1); setEdit(false); onSaved(); }} /> : empty ? (
+        <Empty compact title="아직 정한 목표가 없습니다" action={canEdit && <button type="button" className="btn-ghost" onClick={() => setEdit(true)}>목표 정하기</button>}>예산과 기간, 성공 기준을 적어 두면 산출물의 추정값을 여기서 바로 견줍니다.</Empty>
+      ) : (
+        <>
+          {c.core_hypothesis && <p className="goal-thesis"><span>핵심 가설</span>{c.core_hypothesis}</p>}
+          <div className="goal-board" style={{ "--goal": `${100 / span}%` } as CSSProperties}>
+            {/* 견줄 추정값이 하나도 없으면 빈 눈금을 늘어놓지 않고 목표만 적는다 */}
+            {started && <div className="goal goal-axis" aria-hidden><span /><div className="goal-est"><span /><span className="goal-bar"><em>목표</em></span><span /></div></div>}
+            {!started && list.map((g) => <div key={g.key} className="goal" data-text><div className="goal-name"><b>{g.name}</b></div><p className="num">{g.target}</p></div>)}
+            {started && list.map((g) => (
+              <div key={g.key} className="goal" role="group" aria-label={`${g.name}, 목표 ${g.target}`}>
+                <div className="goal-name"><b>{g.name}</b><span>목표 {g.target}</span></div>
+                <div>
+                  {g.estimates.length === 0 && <div className="goal-est" data-none><span className="goal-value">추정 전</span>{g.scale && <span className="goal-bar" aria-hidden />}</div>}
+                  {g.estimates.map((e) => {
+                    const [text, tone, shape] = VERDICT[e.status];
+                    return (
+                      <div key={e.key} className="goal-est" data-status={e.status}>
+                        <div className="goal-value"><b>{e.text}</b>{canOpen(e.type) ? <button type="button" title="이 값이 나온 산출물 열기" onClick={() => onOpen(e.type)}>{typeName(e.type)}</button> : <span>{typeName(e.type)}</span>}</div>
+                        <GoalBar e={e} span={span} scale={g.scale} />
+                        <div className="goal-state"><Word tone={tone} shape={shape}>{text}</Word>{e.note && <small>{e.note}</small>}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+            {c.regulatory_boundary && <div className="goal" data-text><div className="goal-name"><b>규제 경계</b></div><p>{c.regulatory_boundary}</p></div>}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+/** 추정 ÷ 목표. 목표까지는 한 색으로 차고, 넘친 만큼만 판정 색을 입는다. 모자란 KPI 는 목표까지 점선으로 남은 거리를 보인다 */
+function GoalBar({ e, span, scale }: { e: Estimate; span: number; scale: boolean }) {
+  if (e.ratio === null) return <span className={scale ? "goal-bar" : ""} aria-hidden />;
+  return (
+    <span className="goal-bar" role="img" aria-label={`목표의 ${Math.round(e.ratio * 100)}%`} data-side={e.ratio > 1 ? "over" : e.status !== "OK" ? "short" : undefined}
+      style={{ "--to": `${(Math.min(e.ratio, span) / span) * 100}%` } as CSSProperties}><i /><i /></span>
+  );
+}
+
+function GoalForm({ projectId, charter, toast, onClose, onSaved }: { projectId: string; charter: Charter; toast: Toast; onClose: () => void; onSaved: (slackFailed: boolean) => void }) {
+  // 1.21: 고치기 시작한 시점의 목표(base). 실시간 갱신이 와도 입력 중인 값은 덮어쓰지 않는다
+  const [base, setBase] = useState(charter);
+  const [form, setForm] = useState(() => formOf(charter));
+  const [conflicts, setConflicts] = useState<CharterConflictItem[]>([]);
+  const [busy, setBusy] = useState(false);
+  const set = (part: Partial<CharterForm>) => setForm((f) => ({ ...f, ...part }));
+  const setKpi = (i: number, part: Partial<KpiRow>) => set({ kpis: form.kpis.map((k, n) => (n === i ? { ...k, ...part } : k)) });
+  const bad = (s: string) => s.trim() !== "" && !(digits(s) > 0);
+  const changedOutside = JSON.stringify(base) !== JSON.stringify(charter);
+
+  const save = async () => {
+    // 내가 바꾼 항목만 보낸다 → 다른 사람이 같은 시각에 다른 항목을 저장해도 서로 지우지 않는다
+    const mine = Object.fromEntries(Object.entries(charterOf(form)).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify((base as any)[k] ?? null))) as Partial<Charter>;
+    if (Object.keys(mine).length === 0) { toast("바뀐 항목이 없습니다."); return onClose(); }
+    setBusy(true);
+    try {
+      const res = await api.putCharter(projectId, mine, base);
+      const n = Object.keys(res.changed).length;
+      const slack = res.slack_delivery?.status;
+      if (n) toast(`과제 목표 ${n}개 항목을 저장했습니다.${slack === "failed" ? " Slack 알림은 보내지 못했습니다." : slack === "sent" ? " Slack에도 알렸습니다." : ""}`, slack === "failed" ? "err" : "ok");
+      onSaved(slack === "failed");
     } catch (e: any) {
-      toast(`승인 실패: ${e.message}`, "err");
-    } finally {
       setBusy(false);
+      if (e instanceof ApiError && e.status === 409 && e.detail?.conflicts) {
+        // 같은 항목을 다른 사람이 먼저 저장 → 현재 값 / 내 입력을 나란히 보여 주고, 다시 저장하면 내 입력으로 확정
+        setConflicts(e.detail.conflicts as CharterConflictItem[]);
+        setBase(e.detail.charter as Charter);
+        return;
+      }
+      toast(`과제 목표를 저장하지 못했습니다. ${e.message}`, "err");
     }
   };
-  const revise = async () => {
-    if (!feedback.trim()) return;
-    setBusy(true);
-    try {
-      await api.revise(projectId, feedback.trim());
-      toast("수정 요청을 보냈습니다. 에이전트가 다시 작업합니다.", "ok");
-      setFeedback("");
-    } catch (e: any) {
-      toast(`수정 요청 실패: ${e.message}`, "err");
-    } finally {
-      setBusy(false);
-    }
+  const keepCurrent = (x: CharterConflictItem) => {
+    const key = FIELD[x.field];
+    if (key) set({ [key]: formOf({ ...charter, [x.field]: x.current } as Charter)[key] });
+    setConflicts((xs) => xs.filter((y) => y.field !== x.field));
   };
 
   return (
-    <div className={`space-y-5 ${mobile ? "" : "pb-24"}`}>
-      {(aiStarting || project?.busy) && <AiPulseBanner title={aiStarting ? `${aiStarting} 실행을 요청하는 중` : "AI가 이 과제 산출물을 만드는 중"}
-        detail="AI 에이전트가 과제 목표와 입력 자료를 읽고 산출물을 만들고 있습니다. 끝나면 아래 산출물 원문에 바로 나타납니다." />}
-
-      {/* Engine 3.4.0: 과제 입력물 통합 함 (회로도 · 기구물 사진 · 설계도 · 논문 근거) */}
-      <Card
-        title="과제 입력 자료함 (회로도 · 기구물 사진 · 설계도 · 논문·근거)"
-        icon={<IconUpload className="h-4 w-4 text-accent-icon" />}
-        right={<span className="text-xs font-normal text-fg-muted">총 {inputs.length}건 · AI 설계·리서치 시 자동 참조</span>}
-      >
-        <div className="space-y-3 p-4 text-sm">
-          <div className={`grid gap-2 rounded-xl border border-dashed p-3 transition-colors md:grid-cols-[170px_1fr_auto] ${dragOver ? "border-accent-line bg-brand/[0.08]" : "border-accent-line/35 bg-brand/[0.03]"}`}
-            onDragOver={(e) => { e.preventDefault(); setDragOver(true); }} onDragLeave={() => setDragOver(false)}
-            onDrop={(e) => { e.preventDefault(); setDragOver(false); handleUploadInputs(Array.from(e.dataTransfer.files || [])); }}>
-            <select className="input h-9 text-xs" value={inCat} onChange={(e) => setInCat(e.target.value)} aria-label="자료 분류">
-              {INPUT_CATS.map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}
-            </select>
-            <input className="input h-9 text-xs" value={inMemo} onChange={(e) => setInMemo(e.target.value)}
-              placeholder="자료 설명 메모 (예: 은사 전극 통전 기구 초안 도면 v1 / 항균 시험 논문 PDF)" />
-            <button type="button" className="btn-primary h-9 text-xs" disabled={uploading} onClick={() => fileRef.current?.click()}>
-              <IconUpload className="h-3.5 w-3.5" />{uploading ? "올리는 중…" : "자료 올리기"}
-            </button>
-            <input ref={fileRef} type="file" multiple className="sr-only" onChange={(e) => {
-              handleUploadInputs(Array.from(e.target.files || []));
-              e.target.value = "";
-            }} />
-            <p className="text-meta text-fg-subtle md:col-span-3">여러 파일을 한 번에 고르거나 이 칸에 끌어다 놓으세요 (25MB 이하). 분류를 「기타」로 두면 파일 종류로 알아서 나눕니다.</p>
-          </div>
-          {inputs.length === 0 ? (
-            <p className="text-xs text-fg-muted">
-              내가 만든 회로도, 기구물 사진, 3D 도면, 논문 PDF, 시험 CSV를 올려두면 과제 자료로 통합 관리되고 AI가 설계·검토할 때 근거로 바로 활용합니다.
-            </p>
-          ) : (
-            <ul className="grid gap-2 md:grid-cols-2">
-              {inputs.map((inp) => (
-                <li key={inp.id} className="flex items-start gap-2.5 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs">
-                  <IconReport className="mt-0.5 h-4 w-4 shrink-0 text-accent-icon" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded bg-brand/15 px-1.5 py-0.5 text-meta font-semibold text-accent">{inp.category_label}</span>
-                      <a href={inp.url_path} target="_blank" rel="noreferrer" className="truncate font-semibold text-fg-strong hover:underline">
-                        {inp.original_name}
-                      </a>
-                    </div>
-                    {inp.material && (inp.material.status === "unread"
-                      ? <p className="text-warn">원본 보관 · 내용 판독 불가</p>
-                      : <details className="mt-1 break-words text-fg-secondary">
-                          <summary className="cursor-pointer text-accent">자동 추출 · 미확정 {inp.material.range}</summary>
-                          {Object.entries(inp.material.measurements).map(([label, v]) =>
-                            <div key={label}>{label} {v.value} · {v.cell}</div>)}
-                          <p className="whitespace-pre-wrap">{inp.material.excerpt}</p>
-                        </details>)}
-                    {inp.memo && <p className="mt-0.5 text-fg-secondary">{inp.memo}</p>}
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-meta text-fg-subtle">
-                      <PersonTag email={inp.uploaded_by} name={inp.uploaded_by_name} className="text-fg-secondary" />
-                      <span>{fmtTime(inp.created_at)} · {Math.max(1, Math.round(inp.size_bytes / 1024))}KB</span>
-                      {inp.ai_status_label && (
-                        <span className={`inline-flex items-center gap-1 rounded px-1.5 ${inp.ai_status === "indexing" ? "text-accent" : inp.ai_status === "failed" ? "text-danger" : inp.ai_status === "stored" ? "text-fg-muted" : "text-ok"}`}>
-                          {inp.ai_status === "indexing" && <span className="led" data-tone="run" aria-hidden />}{inp.ai_status_label}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <button type="button" className="text-fg-subtle hover:text-danger" aria-label="입력물 삭제" onClick={async () => {
-                    if (!(await ask({ title: `「${inp.original_name}」 자료를 삭제할까요?`, body: "이 과제의 입력자료 목록과 AI가 읽는 근거에서 빠집니다.", ok: "삭제", danger: true }))) return;
-                    try { await api.deleteProjectInput(projectId, inp.id); loadInputs(); }
-                    catch (e: any) { toast(e.message, "err"); }
-                  }}><Trash2 className="h-3.5 w-3.5" /></button>
-                </li>
-              ))}
-            </ul>
-          )}
+    <form className="goal-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      {conflicts.length > 0 ? (
+        <div className="goal-clash" role="alert">
+          <Word tone="warn" shape="warn">다른 사람이 같은 항목을 먼저 저장했습니다</Word>
+          {conflicts.map((x) => (
+            <div key={x.field}>
+              <dl className="facts"><div><dt>{CHARTER_LABEL[x.field] ?? x.field}, 현재 값</dt><dd>{showVal(x.field, x.current)}</dd></div><div><dt>내 입력</dt><dd>{showVal(x.field, x.mine)}</dd></div></dl>
+              <button type="button" className="btn-ghost" onClick={() => keepCurrent(x)}>현재 값 유지</button>
+            </div>
+          ))}
         </div>
-      </Card>
-
-      {/* 산출물 아직 없을 때: 생성 시점 안내 & 원클릭 적극 서포팅 바 */}
-      {latest.length === 0 && (
-        <Card title="AI 산출물은 언제 만들어지나요? · 바로 시작하기" icon={<OpticalPrism size={16} state={project?.busy || aiStarting ? "thinking" : "idle"} className="text-accent-icon" />}>
-          <div className="space-y-3 p-4 text-sm">
-            <p className="text-xs leading-relaxed text-fg-secondary">
-              산출물(리서치 보고서 · 회로/기구/펌웨어 설계안 · BOM · 결과 발표 PPT)은 아래 버튼을 눌러 <b>개발 단계 AI를 실행</b>하면 자동으로 이곳에 생성되어 쌓입니다.
-              위 <b>입력 자료함</b>에 참고 자료를 먼저 올려두면 훨씬 정확한 설계안이 나옵니다.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn-primary text-xs" disabled={!!project?.busy || !!aiStarting}
-                onClick={() => triggerStageAi("심층 리서치", "이 과제의 핵심 기술, 문헌 근거, 특허 회피 포인트를 심층 리서치해서 보고서로 정리해줘.")}>
-                <OpticalPrism size={14} />1. 심층 리서치 시작
-              </button>
-              <button type="button" className="btn-ghost text-xs border-accent-line/40 text-accent" disabled={!!project?.busy || !!aiStarting}
-                onClick={() => triggerStageAi("HW·FW·ME 통합 설계", "과제 개요와 입력 자료를 바탕으로 HW(전력·회로·BOM), ME(기구·소재·방열), FW(제어·안전 인터락) 통합 구현 설계 청사진을 작성해줘.")}>
-                <OpticalPrism size={14} />2. HW · FW · ME 통합 설계 시작
-              </button>
-              <button type="button" className="btn-ghost text-xs" disabled={!!project?.busy || !!aiStarting}
-                onClick={() => triggerStageAi("발표 PPT 초안", "지금까지의 과제 개요, 리서치, 설계 내용을 정리해 경영진 보고용 제안서 및 PPT 초안을 작성해줘.")}>
-                <IconSlides className="h-3.5 w-3.5" />3. 보고서 · PPT 초안 만들기
-              </button>
-            </div>
+      ) : changedOutside && <p className="text-sm text-fg-muted">고치는 사이 다른 사람이 목표를 저장했습니다. 저장하면 내가 바꾼 항목만 반영하고, 같은 항목이면 두 값을 견주어 보여 드립니다.</p>}
+      <label className="goal-wide"><span className="label">핵심 가설</span><textarea className="input" rows={2} value={form.hyp} onChange={(e) => set({ hyp: e.target.value })} placeholder="무엇을 하면 무엇이 달라지는지 한 문장으로" /></label>
+      <label><span className="label">시제품 예산</span><span className="goal-unit"><input className="input num" inputMode="numeric" value={form.budget} onChange={(e) => set({ budget: e.target.value })} placeholder="20000000" aria-invalid={bad(form.budget) || undefined} /><span>원</span></span>
+        <small>{bad(form.budget) ? "숫자로 적어 주세요" : form.budget.trim() ? won(digits(form.budget)) : "정하지 않으면 견주지 않습니다"}</small></label>
+      <label><span className="label">시연 목표</span><span className="goal-unit"><input className="input num" inputMode="numeric" value={form.weeks} onChange={(e) => set({ weeks: e.target.value })} placeholder="10" aria-invalid={bad(form.weeks) || undefined} /><span>주</span></span>
+        <small>{bad(form.weeks) ? "숫자로 적어 주세요" : "시작부터 시연까지"}</small></label>
+      <fieldset className="goal-wide goal-kpis">
+        <legend className="label">성공 KPI</legend>
+        {form.kpis.map((k, i) => (
+          <div key={i}>
+            <input className="input" aria-label={`${i + 1}번 지표 이름`} placeholder="예: 표면 온도" value={k.name} onChange={(e) => setKpi(i, { name: e.target.value })} />
+            <input className="input num" aria-label={`${k.name || `${i + 1}번 지표`} 목표값`} placeholder="41" value={k.value} onChange={(e) => setKpi(i, { value: e.target.value })} />
+            <input className="input" aria-label={`${k.name || `${i + 1}번 지표`} 단위`} placeholder="단위" value={k.unit} onChange={(e) => setKpi(i, { unit: e.target.value })} />
+            <button type="button" className="btn-quiet is-icon" title="지표 빼기" aria-label={`${k.name || `${i + 1}번 지표`} 빼기`} onClick={() => set({ kpis: form.kpis.filter((_, n) => n !== i) })}><Trash2 className="h-4 w-4" strokeWidth={1.75} /></button>
           </div>
-        </Card>
-      )}
-
-      {diff && <CharterEditor projectId={projectId} charter={diff.charter} toast={toast} onSaved={load} tick={tick} />}
-
-      <div className="grid gap-5 2xl:grid-cols-2">
-        <Card title="목표 대비 현재 검토 수치 비교" icon={<IconCompare className="h-4 w-4 text-fg-muted" />}
-          right={diff && (
-            <div className="flex gap-1.5 text-xs font-normal">
-              {(["OK", "WARNING", "CONFLICT"] as const).map((s) => (
-                <span key={s} className={`rounded-full border px-2 ${DIFF_CLS[s]}`}>{DIFF_LABEL[s]} {diff.summary[s] ?? 0}</span>
-              ))}
-            </div>
-          )}>
-          {!diff || (diff.rows.length === 0 && diff.other_metrics.length === 0) ? (
-            <Empty>위에서 리서치·설계 AI를 실행해 산출물이 생기면, 목표 수치와 추정치를 여기서 자동 비교합니다.</Empty>
-          ) : (
-            <div className="max-h-[520px] overflow-auto">
-              <table className="w-full max-md:min-w-[36rem]">
-                <thead className="sticky top-0 bg-surface">
-                  <tr><th className="th">담당 에이전트</th><th className="th">검토 항목</th><th className="th">현재 추정치</th><th className="th">목표 기준</th><th className="th">판정</th></tr>
-                </thead>
-                <tbody>
-                  {diff.rows.map((r, i) => (
-                    <tr key={i} className={`border-t border-line ${r.status === "CONFLICT" ? "bg-danger-tint/30" : ""}`}>
-                      <td className="td text-xs text-fg-muted">{r.agent}</td>
-                      <td className="td text-xs">{r.metric}</td>
-                      <td className="td font-mono text-xs">{typeof r.estimate === "number" && r.estimate >= 10000 ? fmtKrw(r.estimate) : String(r.estimate)}</td>
-                      <td className="td text-xs"><div className="text-fg-muted">{r.target_label}</div>
-                        <div className="font-mono">{typeof r.target === "number" && r.target >= 10000 ? fmtKrw(r.target) : String(r.target)}</div></td>
-                      <td className="td"><span className={`rounded border px-1.5 py-0.5 text-xs font-semibold ${DIFF_CLS[r.status]}`}>{DIFF_LABEL[r.status] || r.status}</span>
-                        {r.note && <div className="mt-0.5 text-xs text-fg-muted">{r.note}</div>}</td>
-                    </tr>
-                  ))}
-                  {diff.other_metrics.map((r, i) => (
-                    <tr key={`o${i}`} className="border-t border-line/50 text-fg-muted">
-                      <td className="td text-xs">{r.agent}</td>
-                      <td className="td text-xs">{r.metric}</td>
-                      <td className="td font-mono text-xs">{String(r.estimate)}</td>
-                      <td className="td text-xs text-fg-muted">목표 기준 미지정</td>
-                      <td className="td text-xs text-fg-muted">참고</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
-
-        <Card title="PPT 슬라이드 뷰어" icon={<IconSlides className="h-4 w-4 text-fg-muted" />}
-          right={slides.length > 0 && <span className="text-xs font-normal text-fg-muted">{Math.min(slide, slides.length - 1) + 1} / {slides.length}</span>}>
-          {slides.length === 0 || !cur ? (
-            <Empty>결과 PPT가 만들어지면 슬라이드 그림을 여기서 바로 넘겨 볼 수 있습니다. PPT는 「3. 보고서 · PPT 초안 만들기」를 누르거나 기술 검토 뒤 팀장이 승인하면 만들어집니다.</Empty>
-          ) : mobile ? (
-            <div className="p-3"><MobileSlideViewer projectId={projectId} slides={slides} toast={toast} canMemo={can("view_artifacts")} deckRef={bundle?.deck_ref} changedSlides={bundle?.changed_slides} /></div>
-          ) : (
-            <div className="p-4">
-              <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-canvas">
-                {cur.image_url ? (
-                  <img src={cur.image_url} alt={`slide ${cur.slide_no}`} className="h-full w-full object-contain" />
-                ) : (
-                  <div className="p-6 text-center">
-                    <div className="text-lg font-semibold text-fg-strong">{cur.title}</div>
-                    <ul className="mt-3 space-y-1 text-sm text-fg-secondary">{(cur.bullets ?? []).map((b, i) => <li key={i}>• {b}</li>)}</ul>
-                    <div className="mt-4 text-xs text-fg-muted">(이 PC 에서는 슬라이드 이미지 렌더링이 없어 텍스트로 표시합니다)</div>
-                  </div>
-                )}
-                <button aria-label="이전 슬라이드" className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-surface/80 p-1.5 hover:bg-surface-subtle disabled:opacity-30"
-                  disabled={slide <= 0} onClick={() => setSlide((s) => s - 1)}><ChevronLeft className="h-5 w-5" /></button>
-                <button aria-label="다음 슬라이드" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-surface/80 p-1.5 hover:bg-surface-subtle disabled:opacity-30"
-                  disabled={slide >= slides.length - 1} onClick={() => setSlide((s) => s + 1)}><ChevronRight className="h-5 w-5" /></button>
-              </div>
-              <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1">
-                {slides.map((s, i) => (
-                  <button key={i} onClick={() => setSlide(i)} title={bundle?.changed_slides?.includes(s.slide_no) ? "직전 판본 대비 바뀐 장" : undefined}
-                    className={`relative h-12 w-20 shrink-0 overflow-hidden rounded border ${i === slide ? "border-line-control" : bundle?.changed_slides?.includes(s.slide_no) ? "border-warn-icon/70" : "border-line-strong"} bg-canvas text-xs text-fg-muted`}>
-                    {s.image_url ? <img src={s.image_url} className="h-full w-full object-cover" /> : s.slide_no}
-                    {bundle?.changed_slides?.includes(s.slide_no) && <span className="absolute left-0 top-0 bg-warn-tint px-1 text-meta text-warn">변경</span>}
-                  </button>
-                ))}
-              </div>
-              <div className="mt-3">
-                <div className="label">발표 노트 / 예상 Q&A</div>
-                <div className="min-h-12 whitespace-pre-wrap rounded-lg bg-canvas p-3 text-sm text-fg-secondary">{cur.notes || "(노트 없음)"}</div>
-              </div>
-            </div>
-          )}
-        </Card>
-      </div>
-
-      {/* 1.16.0 Engine 2.4 공학 스튜디오: 회로도 줌 뷰어 · 웹 시뮬레이터 미리보기 · 실험 셋팅 시트 */}
-      <EngineeringStudio files={bundle?.files ?? []} />
-      <PcFiles key={projectId} pid={projectId} files={bundle?.files ?? []} />
-
-      <Card title="산출물 원문" icon={<IconReport className="h-4 w-4 text-fg-muted" />}>
-        {latest.length === 0 ? (
-          <Empty art="artifacts">아직 검증된 산출물이 없습니다.</Empty>
-        ) : (
-          <div className="grid md:grid-cols-[260px_1fr]">
-            <div className="max-h-[600px] overflow-y-auto border-r border-line p-2">
-              {latest.map((a) => (
-                <button key={a.artifact_id} onClick={() => setOpenArt(a.artifact_id)}
-                  className={`mb-1 w-full rounded-lg px-3 py-2 text-left text-sm ${shown?.artifact_id === a.artifact_id ? "bg-surface/40 text-fg-strong" : "hover:bg-surface-subtle"}`}>
-                  <div className="font-medium">{a.author.name} <span className="text-xs text-fg-muted">v{a.version}</span></div>
-                  <div className="line-clamp-2 text-xs text-fg-muted">{a.summary.headline}</div>
-                  {a.prl && <div className="text-xs text-accent">PRL {a.prl.level}/5 {a.prl.next && `· 다음: ${a.prl.next}`}</div>}
-                  <div className="mt-0.5 flex items-center gap-1 text-xs text-fg-muted">{a.status} · <ProviderMark provider={a.author_model || ""} size={14} />{a.author_model} · {fmtTime(a.created_at)}</div>
-                  <MadeByTag by={a.made_by} className="mt-0.5 text-xs text-fg-muted" />
-                  {a.release && <div className="text-xs text-fg-muted" title={a.release.build || undefined}>등록 당시 Platform v{a.release.platform_version} · AX Engine v{a.release.engine_version}</div>}
-                </button>
-              ))}
-            </div>
-            <div className="markdown max-h-[600px] overflow-y-auto p-5">
-              {shown && <div className="mb-3 flex flex-wrap items-center gap-2">
-                <MadeByTag by={shown.made_by} className="mr-auto text-sm text-fg-muted" />
-                <RevisionReviewButton projectId={projectId} artifact={shown} all={bundle?.artifacts ?? []} toast={toast} />
-                <HistoryButton entity="artifact" id={shown.artifact_id} title={`${shown.author.name} v${shown.version}`} className="btn-ghost text-sm" />
-              </div>}
-              {shown && <RefinementHistory key={shown.artifact_id} project={projectId} item={shown} />}
-              <EvidenceNotices notices={shown?.evidence_notices} />
-              {shown ? <ClaimReport key={shown.artifact_id} projectId={projectId} artifactId={shown.artifact_id}
-                content={shown.content || "(원문 없음)"} /> : "(원문 없음)"}
-            </div>
-          </div>
-        )}
-      </Card>
-
-      {/* v0.91 모바일: 승인/보완은 과제 화면 하단 엄지 영역 바(ProjectWorkspace)에서, 여기서는 다운로드만 */}
-      {mobile ? (
-        <div className="grid grid-cols-2 gap-2">
-          <a className={`btn-ghost justify-center ${bundle?.pptx ? "" : "pointer-events-none opacity-40"}`} href={bundle?.pptx?.url ?? "#"} download>
-            <IconDownload className="h-4 w-4" /> PPTX
-          </a>
-          <a className={`btn-ghost justify-center ${wbs ? "" : "pointer-events-none opacity-40"}`} href={wbs?.url ?? "#"} download>
-            <IconSheet className="h-4 w-4" /> WBS XLSX
-          </a>
-        </div>
-      ) : (
-      <div className="studio-bar glass-thin fixed inset-x-0 bottom-0 z-sticky border-t border-line px-5 py-3 md:left-[14rem] md:pr-20 lg:left-[16.5rem]">{/* 메뉴를 덮지 않고, 오른쪽 아래 AI 단추 자리를 비운다 */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="text-sm">
-            {gate ? (
-              <span className="text-danger">
-                {gate.kind === "ppt_approval" ? "기술 검토 완료 · 결과 PPT 생성 팀장 승인 대기" : gate.kind === "escalation" ? "기술 검토 2회 보완 필요 · 팀장 승인 필요" : "입력 대기"}
-              </span>
-            ) : (
-              <span className="text-fg-muted">대기 중인 승인 요청 없음</span>
-            )}
-          </div>
-          {canGate && <>
-          <button className="btn-ok" disabled={!canApprove || busy} onClick={approve}>
-            <IconApprove className="h-4 w-4" /> 승인 및 Slack 전송
-          </button>
-          <input className="input w-80" placeholder="수정 요청 피드백 (예: 예산 1500만원으로 줄여줘)" value={feedback}
-            onChange={(e) => setFeedback(e.target.value)} disabled={!canApprove} />
-          <button className="btn-ghost" disabled={!canApprove || busy || !feedback.trim()} onClick={revise}>
-            <IconEdit className="h-4 w-4" /> 수정 요청
-          </button>
-          </>}
-          <div className="ml-auto flex gap-2">
-            <a className={`btn-ghost ${bundle?.pptx ? "" : "pointer-events-none opacity-40"}`} href={bundle?.pptx?.url ?? "#"} download>
-              <IconDownload className="h-4 w-4" /> PPTX 다운로드
-            </a>
-            <a className={`btn-ghost ${wbs ? "" : "pointer-events-none opacity-40"}`} href={wbs?.url ?? "#"} download>
-              <IconSheet className="h-4 w-4" /> WBS XLSX 다운로드
-            </a>
-          </div>
-        </div>
-      </div>
-      )}
-    </div>
+        ))}
+        <button type="button" className="btn-quiet -ml-2" onClick={() => set({ kpis: [...form.kpis, { name: "", value: "", unit: "" }] })}><Plus className="h-4 w-4" />지표 추가</button>
+      </fieldset>
+      <label className="goal-wide"><span className="label">규제 경계</span><textarea className="input" rows={2} value={form.reg} onChange={(e) => set({ reg: e.target.value })} placeholder="지켜야 할 규격, 쓰지 않을 표현" /></label>
+      <div className="goal-wide goal-end"><small>저장하면 과제 Slack 스레드에 알립니다</small>
+        <button type="button" className="btn-ghost" onClick={onClose}>취소</button>
+        <button type="submit" className="btn-primary" disabled={busy || bad(form.budget) || bad(form.weeks)}>{conflicts.length ? "내 입력으로 저장" : "저장"}</button></div>
+    </form>
   );
 }

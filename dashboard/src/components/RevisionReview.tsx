@@ -27,7 +27,7 @@ export function RevisionReviewButton({ projectId, artifact, all, toast }: {
   if (artifact.artifact_type === "detail" || !all.some((a) => a.artifact_type === artifact.artifact_type && a.version < artifact.version)) return null;
   return (
     <>
-      <button type="button" className="btn-ghost press mb-3" onClick={() => setOpen(true)}><IconCompare className="h-4 w-4" aria-hidden />변경점 검토</button>
+      <button type="button" className="btn-ghost" onClick={() => setOpen(true)}><IconCompare className="h-4 w-4" aria-hidden />변경점 검토</button>
       {open && <RevisionReview projectId={projectId} artifactId={artifact.artifact_id} onClose={() => setOpen(false)} toast={toast} />}
     </>
   );

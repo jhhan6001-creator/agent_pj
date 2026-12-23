@@ -29,10 +29,7 @@ function SlidePane({ s, onZoom, full }: { s: Slide; onZoom: (zoomed: boolean) =>
           </TransformComponent>
         </TransformWrapper>
       ) : (
-        <div className="p-5 text-center">
-          <div className="text-base font-semibold text-fg-strong">{s.title}</div>
-          <ul className="mt-2 space-y-1 text-sm text-fg-secondary">{(s.bullets ?? []).map((b, i) => <li key={i}>• {b}</li>)}</ul>
-        </div>
+        <div className="slides-text"><b>{s.title}</b><ul>{(s.bullets ?? []).map((b, i) => <li key={i}>{b}</li>)}</ul></div>
       )}
     </div>
   );
@@ -77,8 +74,8 @@ export default function MobileSlideViewer({ projectId, slides, toast, canMemo = 
   return (
     <div className={wrap}>
       <div className={`flex items-center gap-2 ${full ? "h-12 px-2" : "pb-2"}`}>
-        <span className="mono rounded-md bg-surface px-2 py-1 text-sm text-fg-strong" aria-live="polite">{idx + 1} / {slides.length}</span>
-        <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">{zoomed ? "확대 중 · 두 번 탭하면 원래 크기" : "좌우로 넘기기 · 두 손가락 확대 · 두 번 탭 2배"}</span>
+        <b className={`num shrink-0 font-semibold ${full ? "rounded-md bg-surface px-2 py-1" : ""} text-fg-strong`} aria-live="polite">{idx + 1} / {slides.length}</b>
+        <span className={`min-w-0 flex-1 text-t5 ${full ? "text-fg-disabled" : "text-fg-muted"}`}>{zoomed ? "두 번 누르면 원래 크기로" : "옆으로 넘기고 두 손가락으로 확대"}</span>
         <button className="touch-icon rounded-md text-fg-secondary" aria-label={full ? "크게 보기 닫기" : "크게 보기"} onClick={() => setFull((f) => !f)}>
           {full ? <X className="h-5 w-5" /> : <Maximize2 className="h-4 w-4" />}
         </button>
@@ -89,37 +86,32 @@ export default function MobileSlideViewer({ projectId, slides, toast, canMemo = 
         {slides.map((s) => <SlidePane key={s.slide_no} s={s} onZoom={onZoom} full={full} />)}
       </div>
       {!full && changedSlides.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
-          <span>{deckRef ? `v${deckRef.version} ` : ""}바뀐 장</span>
+        <div className="mt-1 flex flex-wrap items-center gap-1 text-t5 text-fg-muted">
+          <span className="mr-1">{deckRef ? `v${deckRef.version}에서 ` : ""}바뀐 장</span>
           {changedSlides.map((n) => {
             const i = slides.findIndex((s) => s.slide_no === n);
             return i < 0 ? null : (
               <button key={n} type="button" onClick={() => jump(i)}
-                className={`mono rounded-md px-1.5 py-0.5 ${i === idx ? "bg-brand/25 text-accent" : "bg-surface text-fg"}`}>#{n}</button>
+                className="btn-quiet num" aria-current={i === idx ? "true" : undefined}>{n}번</button>
             );
           })}
         </div>
       )}
-      {!full && (
-        <div className="mt-2">
-          <div className="label">발표 노트 / 예상 Q&A</div>
-          <div className="min-h-12 whitespace-pre-wrap bg-canvas p-3 text-sm text-fg-secondary">{cur.notes || "(노트 없음)"}</div>
-        </div>
-      )}
+      {!full && cur.notes && <div className="slides-notes"><h4>발표 노트 · 예상 질문</h4><p>{cur.notes}</p></div>}
       {canMemo && (
         <div className={full ? "pb-safe px-3 pt-2" : "mt-3"}>
           <button className="btn-ghost w-full justify-center" onClick={() => setMemo(true)}>
-            <IconComment className="h-4 w-4" />이 슬라이드 보완 메모 <span className="mono text-fg-muted">#{cur.slide_no}</span>
+            <IconComment className="h-4 w-4" />이 슬라이드 보완 메모 <span className="num text-fg-muted">{cur.slide_no}번</span>
           </button>
         </div>
       )}
       <MemoSheet open={memo} onClose={() => setMemo(false)} kicker={`슬라이드 ${cur.slide_no}`} title="이 슬라이드 보완 메모"
-        placeholder="예: 3번 표의 출력 단위를 W 로 통일, 파형 캡처 해상도 높여 주세요" submitLabel="Slack · Blackboard 에 등록"
+        placeholder="예: 3번 표의 출력 단위를 W 로 통일, 파형 캡처 해상도 높여 주세요" submitLabel="과제 기록과 Slack에 남기기"
         onSubmit={async (t) => {
           try {
             const r = await api.slideFeedback(projectId, cur.slide_no, t, { artifact_id: deckRef?.artifact_id, slide_title: cur.title });
             if (r.stale) {
-              toast(`메모는 v${deckRef?.version ?? ""} 기준으로 보존했습니다. 판본이 바뀌어 ${r.suggested_slide_no ? `해당 장은 현재 #${r.suggested_slide_no}입니다` : "현재 판본에서 해당 장을 찾지 못했습니다"}.`, "info");
+              toast(`메모는 v${deckRef?.version ?? ""} 기준으로 보존했습니다. 판본이 바뀌어 ${r.suggested_slide_no ? `같은 장이 지금은 ${r.suggested_slide_no}번입니다` : "현재 판본에서 해당 장을 찾지 못했습니다"}.`, "info");
             } else toast(`슬라이드 ${cur.slide_no} 보완 메모를 등록했습니다${r.slack ? " · Slack 스레드에도 남겼습니다" : ""}.`, "ok");
             setMemo(false);
           } catch (e: any) { toast(e.message, "err"); }

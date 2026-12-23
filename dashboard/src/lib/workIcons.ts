@@ -1,6 +1,7 @@
 // Platform 4.30.0 · 일의 종류 → 그림 (ADR 050). 같은 일은 어느 화면에서나 같은 그림이다: 여기 한 곳에서만 짝을 정한다.
 //  조리개 · 프리즘 · 다이얼은 여기에 없다. 조리개는 코파일럿이 답할 때, 프리즘은 AI 초안을 만들 때, 다이얼은 기준을 고칠 때만 쓴다.
-import { IconBottleneck, IconCalendar, IconCircuit, IconCompare, IconDesign, IconDigest, IconEdit, IconFiles, IconFirmware, IconFlow, IconMail, IconMaterial, IconMechanical, IconMeeting, IconNext, IconOwner, IconPatent, IconPlan, IconPrototype, IconReport, IconResearch, IconShield, IconSlides, IconStrategy, IconTeam, IconTest, IconToday, type AxIconType } from "../components/icons/AxIcons";
+import type { PartKind } from "./studio";
+import { IconBottleneck, IconCalendar, IconCamera, IconCircuit, IconCompare, IconDesign, IconDigest, IconEdit, IconFiles, IconFirmware, IconFlow, IconKnowledge, IconMail, IconMaterial, IconMechanical, IconMeeting, IconNext, IconOwner, IconParts, IconPatent, IconPlan, IconPrototype, IconReport, IconResearch, IconSheet, IconShield, IconSimulator, IconSlides, IconStrategy, IconTeam, IconTest, IconToday, type AxIconType } from "../components/icons/AxIcons";
 
 /** 과제 트랙 */
 export const TRACK_ICON: Record<string, AxIconType> = {
@@ -14,6 +15,19 @@ export const LIBRARY_ICON: Record<string, AxIconType> = {
   all: IconFiles, test: IconTest, circuit: IconCircuit, firmware: IconFirmware, mechanical: IconMechanical, planning: IconSlides, meeting: IconMeeting, other: IconReport,
 };
 export const libraryIcon = (group?: string | null): AxIconType => LIBRARY_ICON[group ?? ""] ?? IconReport;
+
+/** 산출물 종류(산출물 탭 · core/blackboard.py ARTIFACT_TYPE_LABELS) */
+const TYPE_ICON: Record<string, AxIconType> = {
+  research: IconResearch, business: IconStrategy, prd: IconPlan, hw: IconCircuit, fw: IconFirmware, me: IconMechanical, wbs: IconCalendar, ppt: IconSlides,
+};
+export const typeIcon = (type?: string | null): AxIconType => TYPE_ICON[type ?? ""] ?? IconReport;
+/** 산출물에 딸린 볼거리(lib/studio) */
+export const PART_ICON: Record<PartKind, AxIconType> = { schematic: IconCircuit, sim: IconSimulator, lab: IconSheet, model: IconParts };
+/** 입력자료 분류(lib/inputs) */
+const INPUT_ICON: Record<string, AxIconType> = {
+  circuit: IconCircuit, mechanical: IconCamera, drawing: IconDesign, paper: IconKnowledge, test_data: IconTest,
+};
+export const inputIcon = (category?: string | null): AxIconType => INPUT_ICON[category ?? ""] ?? IconFiles;
 
 /** AI 에이전트. 하위 에이전트는 상위로 묶는다(라이브 오피스 officeAgentOf 와 같은 규칙) */
 const AGENT_RULES: [RegExp, AxIconType][] = [
