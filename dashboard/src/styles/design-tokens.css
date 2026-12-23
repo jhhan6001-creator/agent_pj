@@ -80,10 +80,10 @@
   --c-warn-tint: 255 245 234;      /* #FFF5EA */
   --c-danger: 175 48 42;           /* #AF302A 6.40 / 5.86 */
   --c-danger-icon: 208 61 53;      /* #D03D35 4.77 */
-  /* 단계 레일(4.29.0, 9.18 칸 막대를 바꿈): 지나온 길 · 지금 자리의 빛 · 승인 대기 · 막힘 · 남은 홈 */
+  /* 단계 레일(4.30.0, 9.18 칸 막대를 바꿈): 지나온 길 · 지금 자리의 빛 · 승인 대기 · 막힘 · 남은 홈 */
   --c-seg-done: 12 149 156;        /* #0C959C */
   --c-seg-run: var(--c-accent-led);
-  --c-seg-wait: var(--c-danger-icon); /* 4.29.0 과제 상태와 같은 뜻으로: 승인 대기 · 막힘 = 멈춤 */
+  --c-seg-wait: var(--c-danger-icon); /* 4.30.0 과제 상태와 같은 뜻으로: 승인 대기 · 막힘 = 멈춤 */
   --c-seg-bad: var(--c-warn-icon);    /*   보완 필요 = 고치면서 갈 수 있음 */
   --c-seg-todo: var(--c-well);
   --c-danger-led: 233 79 69;       /* #E94F45 */
@@ -187,9 +187,9 @@
     radial-gradient(50% 60% at 94% 0%, rgb(var(--c-personal-tint) / 0.9) 0%, rgb(255 255 255 / 0) 70%),
     linear-gradient(180deg, rgb(var(--c-surface)) 0%, rgb(var(--c-surface-subtle)) 100%);
   --bar-track-ticks: repeating-linear-gradient(90deg, rgb(var(--c-overlay) / 0.08) 0 1px, transparent 1px 16px);
-  /* 4.29.0 확인란 · 단일 선택의 표시(styles/instruments.css 11) */
+  /* 4.30.0 확인란 · 단일 선택의 표시(styles/instruments.css 11) */
   --tick-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.75 8.4 2.9 2.9 5.6-6.2'/%3E%3C/svg%3E");
-  /* 4.29.0 펼침 · 고르기 화살표도 아이콘과 같은 1.75 선이다(브라우저 기본 모양을 쓰지 않는다) */
+  /* 4.30.0 펼침 · 고르기 화살표도 아이콘과 같은 1.75 선이다(브라우저 기본 모양을 쓰지 않는다) */
   --chevron-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
   --chevron-select: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235C646F' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --bar-meter-ticks: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), rgb(var(--c-overlay) / 0.14) calc(25% - 1px) 25%);
@@ -217,7 +217,7 @@
   --tactile-tex-aluminum: url("/assets/rdax-tactile-assets-v1/textures/tex_brushed_aluminum_linear.webp");
   --light-guide-beam: linear-gradient(90deg, rgb(1 178 186 / 0) 0%, rgb(1 178 186 / 0.92) 50%, rgb(1 178 186 / 0) 100%);
   --light-glint-sweep: linear-gradient(112deg, rgb(255 255 255 / 0) 28%, rgb(255 255 255 / 0.55) 48%, rgb(205 242 244 / 0.35) 54%, rgb(255 255 255 / 0) 72%);
-  /* 4.29.0 계기 「광점 하나」(ADR 049): 판에 파인 홈 · 지나온 빛 · 지금 자리의 광점 */
+  /* 4.30.0 계기 「광점 하나」(ADR 050): 판에 파인 홈 · 지나온 빛 · 지금 자리의 광점 */
   --shadow-groove: inset 0 1px 1.5px 0 rgb(var(--c-overlay) / 0.16), 0 1px 0 0 rgb(255 255 255 / 0.9);
   --shadow-groove-v: inset 1px 0 1.5px 0 rgb(var(--c-overlay) / 0.14); /* 세로 홈(할 일의 길) */
   --light-course: linear-gradient(90deg, rgb(var(--c-accent-700)) 0%, rgb(var(--c-accent-600)) 55%, rgb(var(--c-accent-500)) 100%);
@@ -311,7 +311,7 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --ease-exit: cubic-bezier(0.3, 0, 1, 1); /* 4.29.0 나갈 때만: 머뭇거리지 않고 빠져나간다(들어올 때는 --ease-out) */
+  --ease-exit: cubic-bezier(0.3, 0, 1, 1); /* 4.30.0 나갈 때만: 머뭇거리지 않고 빠져나간다(들어올 때는 --ease-out) */
   --dur-fast: 150ms;
   --dur-press: 160ms;
   --dur-hover: 150ms;
@@ -343,9 +343,9 @@
   --dur-wave: 1.35s;         /* 4.18.0 연산 중 오실로스코프 위상 흐름 */
   --dur-rotor: 4.8s;         /* 4.18.0 연산 중 조리개 베젤 저속 회전 */
   --ease-shutter: cubic-bezier(0.16, 1, 0.3, 1);
-  --dur-move: 280ms;         /* 4.29.0 자리 바꿈(거르기 · 정렬 · 단계 넘김): 눈이 따라갈 수 있는 가장 짧은 시간 */
-  --dur-ack: 200ms;          /* 4.29.0 단추의 답: 체크가 그려지는 시간 */
-  --delay-ack: 60ms;         /* 4.29.0 앞 글자가 빠진 다음 체크를 그린다 */
+  --dur-move: 280ms;         /* 4.30.0 자리 바꿈(거르기 · 정렬 · 단계 넘김): 눈이 따라갈 수 있는 가장 짧은 시간 */
+  --dur-ack: 200ms;          /* 4.30.0 단추의 답: 체크가 그려지는 시간 */
+  --delay-ack: 60ms;         /* 4.30.0 앞 글자가 빠진 다음 체크를 그린다 */
   --dur-instant: 0s;
   --move-menu: 4px;
   --move-panel: 16px;

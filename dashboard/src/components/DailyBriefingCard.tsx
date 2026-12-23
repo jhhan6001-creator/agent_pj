@@ -1,6 +1,6 @@
 // Platform 1.16.0 · Engine 2.5 「오늘 할 일 · 일정 비서」 (GET /api/me/daily-briefing · POST /api/me/intent/capture)
 //  읽는 순서: 오늘 할 일 수(긴급업무 · 지연 · 오늘 마감 · 승인 대기 · 병목 · 이번 주) → 최우선 5건(종류 + 무엇 + 어느 과제) → 한 줄 빠른 등록
-//  4.29.0 (ADR 049): 모두 0이면 숫자 상자를 늘어놓지 않고 한 문장으로 말한다. 값이 있을 때만 수치 띠로 보인다.
+//  4.30.0 (ADR 050): 모두 0이면 숫자 상자를 늘어놓지 않고 한 문장으로 말한다. 값이 있을 때만 수치 띠로 보인다.
 //  종류는 색만이 아니라 글자로도 쓴다(긴급업무 · 지연 · 오늘 · 승인 · 병목 · 예정). 긴급업무는 긴급업무 화면으로 간다. 등록 결과는 몇 건이 어떤 날짜로 들어갔는지 그대로 알린다.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";

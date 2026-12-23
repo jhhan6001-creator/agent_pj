@@ -1,4 +1,4 @@
-// Platform 4.29.0 · 일의 종류 → 그림 (ADR 049). 같은 일은 어느 화면에서나 같은 그림이다: 여기 한 곳에서만 짝을 정한다.
+// Platform 4.30.0 · 일의 종류 → 그림 (ADR 050). 같은 일은 어느 화면에서나 같은 그림이다: 여기 한 곳에서만 짝을 정한다.
 //  조리개 · 프리즘 · 다이얼은 여기에 없다. 조리개는 코파일럿이 답할 때, 프리즘은 AI 초안을 만들 때, 다이얼은 기준을 고칠 때만 쓴다.
 import { IconBottleneck, IconCalendar, IconCircuit, IconCompare, IconDesign, IconDigest, IconEdit, IconFiles, IconFirmware, IconFlow, IconMail, IconMaterial, IconMechanical, IconMeeting, IconNext, IconOwner, IconPatent, IconPlan, IconPrototype, IconReport, IconResearch, IconShield, IconSlides, IconStrategy, IconTeam, IconTest, IconToday, type AxIconType } from "../components/icons/AxIcons";
 

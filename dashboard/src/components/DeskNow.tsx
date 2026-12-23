@@ -2,7 +2,7 @@
 //  · 할 일을 명령 입력보다 먼저, 한 번씩만 보여 준다. 첫 행에만 채운 단추 하나를 둔다
 //  · 읽는 중에 새 소식이 와도 행을 옮기지 않는다. 「변경 n건 반영」을 눌러야 순서가 바뀐다
 //  · 본문 안쪽이 960px 이상일 때만 두 열(65:35). AI 작업함은 확인할 결과 · 실패가 있으면 오른쪽 맨 위
-//  4.29.0 (ADR 049): 할 일은 위에서 아래로 한 줄의 길이다. 광점은 첫 일에만 놓이고, 처리하면 다음 일이 그 자리로 올라온다(useFlip).
+//  4.30.0 (ADR 050): 할 일은 위에서 아래로 한 줄의 길이다. 광점은 첫 일에만 놓이고, 처리하면 다음 일이 그 자리로 올라온다(useFlip).
 //    종류는 바탕 없는 글자로, 두 번째 줄부터의 단추는 조용하게. 휴대폰은 줄 전체를 눌러 연다
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronRight, Loader2 } from "lucide-react";

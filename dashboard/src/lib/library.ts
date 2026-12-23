@@ -1,4 +1,4 @@
-// Platform 4.29.0 · 산출물 보관함의 이름 · 묶음 · 대표 수치 (순수 함수). 분류 규칙의 원본은 core/ops_store.py · mcp_servers/artifact_curator_server.py 다
+// Platform 4.30.0 · 산출물 보관함의 이름 · 묶음 · 대표 수치 (순수 함수). 분류 규칙의 원본은 core/ops_store.py · mcp_servers/artifact_curator_server.py 다
 import type { LibraryItem } from "../api/client";
 
 /** 분류 순서. 산출물이 있는 분류만 거르기 칸에 나온다 */

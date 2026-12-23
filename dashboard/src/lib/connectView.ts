@@ -34,7 +34,7 @@ export function loggedInOn(pc: ConnectStatus, device: Device, provider: LocalPro
   return !!(device.accounts?.[provider]?.logged_in ?? device.logins?.[provider] ?? (last?.logged_in && last.device === device.id));
 }
 
-/** 4.29.0: 지금 이 PC로 쓸 수 있는 구독만 순위대로(허용 · 로그인 · 사용 켜짐). 첫째가 다음 요청을 맡고 둘째가 그다음이다.
+/** 4.30.0: 지금 이 PC로 쓸 수 있는 구독만 순위대로(허용 · 로그인 · 사용 켜짐). 첫째가 다음 요청을 맡고 둘째가 그다음이다.
  *  서버(core/connect_jobs.py ranked)와 같은 규칙이다: Gemini 의 남은 한도가 10% 아래면 맨 뒤로 간다.
  *  작업 계열이 맞는 구독을 먼저 쓰는 것은 요청마다 달라 여기서 말하지 않는다 */
 export function usableProviders(pc: ConnectStatus | null, device: Device | undefined, order: LocalProvider[]): LocalProvider[] {

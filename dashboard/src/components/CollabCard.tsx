@@ -36,7 +36,7 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
   c: CollabRequest;
   /** 4.14.0: 패널 안 행(테두리 상자 없음, 데스크 10.1) */
   row?: boolean;
-  /** 4.29.0: 「지금 할 일」의 길 위에 놓인 줄(광점 · 점은 instruments.css 8절) */
+  /** 4.30.0: 「지금 할 일」의 길 위에 놓인 줄(광점 · 점은 instruments.css 8절) */
   trail?: boolean;
   /** 4.19.0: 「지금 할 일」의 첫 행이 아니면 채운 단추를 쓰지 않는다 */
   quiet?: boolean;

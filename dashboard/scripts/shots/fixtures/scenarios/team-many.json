@@ -1,5 +1,5 @@
 {
- "_comment": "4.29.0 팀 전체 현황: 정식 과제 12건(상태 다섯 가지) · 아이디어방 2건 · 오늘 할 일. 모두 합성 자료",
+ "_comment": "4.30.0 팀 전체 현황: 정식 과제 12건(상태 다섯 가지) · 아이디어방 2건 · 오늘 할 일. 모두 합성 자료",
  "routes": [
   {"path": "^/api/projects$", "body": [
     {"project_id": "P-SYN-101", "project_name": "VCSEL 피부 리프팅 모듈 광출력 균일도 개선", "project_code": "EZ-SYN-01", "phase": "hw", "phase_label": "회로 설계", "signal": "ok", "gate_kind": "", "charter": {"core_hypothesis": "합성 가설 문장", "success_kpis": {}, "proto_budget_krw": null, "target_demo_weeks": null, "regulatory_boundary": ""}, "latest_intent": "", "latest_run_id": "", "latest_run_status": "running", "thread_id": "", "issues": [], "updated_at": "2026-12-21T08:12:00+09:00", "busy": true, "lifecycle_stage": "ACTIVE", "track_type": "circuit_device", "track_name": "회로·소자 검증형", "has_brief": true, "bottleneck_count": 1, "bottleneck_tag": "병목 1건 (드라이버 IC 납기 D+2)", "bottleneck_alert": "amber"},

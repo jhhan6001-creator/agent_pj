@@ -1,4 +1,4 @@
-// Platform 1.16.0 → 4.29.0 휴대폰 목록의 한 줄 (ADR 049)
+// Platform 1.16.0 → 4.30.0 휴대폰 목록의 한 줄 (ADR 050)
 //  상태마다 카드를 칠하던 것을 한 상자(.m-list) 안의 줄로 바꿨다. 상태는 오른쪽 위 글자 하나가 말한다.
 //  왼쪽은 그림 자리(media), 오른쪽 44px 는 언제나 같은 자리다: 누르면 열리는 줄은 >, 밀 수 있는 줄은 ⋯(SwipeableRow)
 import type { ReactNode } from "react";

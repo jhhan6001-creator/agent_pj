@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { EMPTY_ART, type EmptyArtKind } from "./EmptyArt";
 import type { NodeStatus, Signal } from "../api/client";
 import { StatusMark, type MarkShape } from "./Glyphs";
-import { SpotlightCard } from "./fx/SpotlightCard";
 
 /** 상태 색은 data-tone 한 이름으로 고른다(9.3). 클래스 문자열은 지금 모양을 위한 것 */
 export type Tone = "ok" | "run" | "warn" | "danger" | "personal" | "neutral";
@@ -29,7 +28,7 @@ export function Dots({ items }: { items: (ReactNode | false | null | undefined)[
   return <span className="dots">{items.filter(Boolean).map((it, i) => <span key={i}>{it}</span>)}</span>;
 }
 
-/** 4.29.0 상태 글자: 한 상태에 표시는 하나(모양 + 글자)뿐이다. 바탕 · 테두리 없이, 살펴야 할 상태에만 색이 붙는다 */
+/** 4.30.0 상태 글자: 한 상태에 표시는 하나(모양 + 글자)뿐이다. 바탕 · 테두리 없이, 살펴야 할 상태에만 색이 붙는다 */
 export type WordTone = "muted" | "neutral" | "accent" | "run" | "warn" | "danger" | "lead";
 export function Word({ tone = "muted", shape, children, className = "" }: { tone?: WordTone; shape?: MarkShape; children: ReactNode; className?: string }) {
   return <span className={`word ${className}`} data-tone={tone}>{shape && <StatusMark shape={shape} />}{children}</span>;
@@ -81,7 +80,7 @@ export function PageHeader({ title, desc, right, padded = false }: {
   return (
     <header className={`flex flex-wrap items-end gap-3 max-md:flex-col max-md:items-stretch ${padded ? "px-7 pb-5 pt-6 max-md:px-4 max-md:py-4" : "pb-1"}`}>
       <div className="min-w-0 flex-1">
-        {/* 4.29.0: 휴대폰은 머리줄에 같은 제목이 있으니 화면에는 한 번만 적는다(낭독기에는 남긴다) */}
+        {/* 4.30.0: 휴대폰은 머리줄에 같은 제목이 있으니 화면에는 한 번만 적는다(낭독기에는 남긴다) */}
         <h1 className="page-t max-md:sr-only">{title}</h1>
         <p className="page-d md:mt-1.5">{desc}</p>
       </div>
@@ -100,7 +99,7 @@ export function SectionHead({ title, desc, right, icon }: { title: ReactNode; de
   );
 }
 
-/** 빈 화면 한 가지 모양(4.29.0): 그림 → (제목) → 무엇이 비었고 어떻게 채우는지 한 문장 → 바로 할 수 있는 단추.
+/** 빈 화면 한 가지 모양(4.30.0): 그림 → (제목) → 무엇이 비었고 어떻게 채우는지 한 문장 → 바로 할 수 있는 단추.
  *  art 는 선화 12종(EmptyArt.tsx). compact 는 카드 안처럼 낮은 자리 */
 export function Empty({ children, art, title, action, compact = false }: {
   children: ReactNode; art?: EmptyArtKind; title?: ReactNode; action?: ReactNode; compact?: boolean;
@@ -116,22 +115,6 @@ export function Empty({ children, art, title, action, compact = false }: {
   );
 }
 
-/** v0.61: 처음 쓰는 사람을 위한 빈 화면 안내 (v0.7: 카드 안 카드 금지 → 테두리 없는 안내 블록) */
-export function GuideCard({ title, children, icon = null }: { title: ReactNode; children?: ReactNode; icon?: ReactNode }) {
-  return (
-    <div className="mx-auto my-6 max-w-xl px-5 py-4 text-sm text-fg">
-      <div className="flex items-start gap-3">
-        {icon && <div className="mt-0.5 leading-none text-fg-muted">{icon}</div>}
-        <div>
-          <div className="font-semibold text-fg-strong">{title}</div>
-          {children && <div className="readable mt-1.5 space-y-1 text-sm text-fg-muted">{children}</div>}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** 1.16.0: KPI 벤토 타일 — 라벨(13px) + 큰 모노 숫자 + 보조 줄. 마우스를 올리면 따라오는 Teal 광채(SpotlightCard) */
 /** 4.14.0 상태등(9.3 · M-08): 정적인 점. 색만으로 말하지 않도록 label 은 화면 읽기용 글자 */
 export type LedTone = "ok" | "run" | "warn" | "danger" | "personal" | "off";
 export function Led({ tone, label, className = "" }: { tone: LedTone; label?: string; className?: string }) {
@@ -160,34 +143,12 @@ export function Meter({ value, max = 100, label, className = "", showOver = true
   );
 }
 
-/** 4.13.0: 카드 위 2px 그라데이션 띠 대신 머리의 상태 표시 + 글자, 경계는 상태색 40%(12.4 그라데이션 표) */
-export function AlertMark({ alert }: { alert: "danger" | "warn" }) {
-  return (
-    <span className={`ml-1.5 inline-flex items-center gap-1 text-xs font-medium ${alert === "danger" ? "text-danger" : "text-warn"}`}>
-      <StatusMark shape={alert === "danger" ? "stop" : "warn"} />{alert === "danger" ? "위험" : "주의"}
-    </span>
-  );
-}
-export const alertBorder = (alert?: "danger" | "warn") => alert === "danger" ? "!border-danger-icon/40" : alert === "warn" ? "!border-warn-icon/40" : "";
-
-export function Kpi({ label, value, sub, tone = "text-fg-strong", onClick, alert }: {
-  label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: string; icon?: ReactNode; onClick?: () => void; alert?: "danger" | "warn";
-}) {
-  return (
-    <SpotlightCard onClick={onClick} className={`px-5 py-4 ${alertBorder(alert)}`}>
-      <div className="flex items-center text-sm font-medium text-fg-muted">{label}{alert && <AlertMark alert={alert} />}</div>
-      <div className={`metric mt-1.5 text-t6-kpi ${tone}`}>{value}</div>
-      {sub && <div className="mt-1 text-xs text-fg-muted">{sub}</div>}
-    </SpotlightCard>
-  );
-}
-
 /** v0.7: 외부 메시지(Slack 진행 문구 등)에 섞인 OS 이모지를 화면에서 제거 */
 const EMOJI = /[\p{Extended_Pictographic}\u23F9\u23F8\u23FA][\uFE0F\u200D]*\s?/gu;
 export const clean = (t?: string | null) => (t ?? "").replace(EMOJI, "").trim();
 
 /** v0.7: 근거 등급 표시 (A/B/C) */
 export function GradeMark({ grade }: { grade: string }) {
-  // 4.29.0(ADR 049): 등급은 상태가 아니라 차례다. 상태 색(호박 · 빨강)을 쓰지 않고 채움 → 옅은 채움 → 테두리로 무게만 나타낸다
+  // 4.30.0(ADR 050): 등급은 상태가 아니라 차례다. 상태 색(호박 · 빨강)을 쓰지 않고 채움 → 옅은 채움 → 테두리로 무게만 나타낸다
   return <span className="grade-mark num" data-grade={grade} title={`${grade}등급`} aria-label={`${grade}등급`} role="img">{grade}</span>;
 }

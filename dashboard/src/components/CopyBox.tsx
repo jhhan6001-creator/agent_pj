@@ -1,4 +1,4 @@
-// Platform 4.29.0 · 복사할 글 한 칸: 명령 · 코드 · 설정 조각. 한 줄이면 글과 단추가 나란하고, 여러 줄이면 단추가 머리에 선다
+// Platform 4.30.0 · 복사할 글 한 칸: 명령 · 코드 · 설정 조각. 한 줄이면 글과 단추가 나란하고, 여러 줄이면 단추가 머리에 선다
 import { IconCopy } from "./icons/AxIcons";
 import ActionButton from "./ActionButton";
 import { copyText } from "../lib/clipboard";

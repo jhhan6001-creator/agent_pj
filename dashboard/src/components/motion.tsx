@@ -1,7 +1,7 @@
 // Platform 1.0.2 · 모션 공통 컴포넌트 (헤어라인 톤 유지: 글로우·그라데이션 대신 1px 선과 명도 변화로만 반응)
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
-import { useChangePulse } from "../lib/motion";
+import { useChangePulse, usePresence } from "../lib/motion";
 
 /** 숫자 표시. 1.14.0: 숫자를 굴리지 않고 바로 최종값을 그리며, 값이 바뀐 순간에만 한 번 밝아진다.
  *  문자열("-" 등)은 그대로 보여 준다 */
@@ -51,11 +51,13 @@ export function Disclosure({ summary, children, className = "", defaultOpen = fa
   );
 }
 
-/** 4.29.0 펼침만. 여는 단추가 다른 곳에 있을 때(목록의 「다른 작업」) Disclosure 와 같은 움직임을 쓴다 */
-export function Fold({ open, id, children }: { open: boolean; id?: string; children: ReactNode }) {
+/** 4.30.0 펼침만. 여는 단추가 다른 곳에 있을 때(목록의 「다른 작업」) Disclosure 와 같은 움직임을 쓴다.
+ *  lazy 는 펼칠 때 내용을 만들고 접히는 움직임이 끝난 뒤 치운다(줄마다 입력란이 딸린 긴 목록) */
+export function Fold({ open, id, lazy = false, children }: { open: boolean; id?: string; lazy?: boolean; children: ReactNode }) {
+  const { mounted } = usePresence(open, 220);
   return (
     <div id={id} className="disclose" data-state={open ? "open" : "closed"} inert={!open || undefined}>
-      <div className="disclose-inner"><div className="disclose-body">{children}</div></div>
+      <div className="disclose-inner"><div className="disclose-body">{lazy && !mounted ? null : children}</div></div>
     </div>
   );
 }

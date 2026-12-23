@@ -11,7 +11,7 @@ import { quantDelta, quantText, UNMEASURED } from "../lib/measure";
 
 const STEP_TONE: Record<StageStatus, { num: string; label: string; hint: string }> = {
   // 4.14.0 10.3: 완료 = accent-solid 원 + 흰 체크 · 현재 = 흰 원 + 2px run 고리 + 이름 600 · 남은 단계 = 우물 원 + 옅은 숫자 (색 + 글자로 함께 알림)
-  // 4.29.0: 고리 색을 과제 상태(homeSignals.PROJ_STATUS)와 맞췄다. 승인 대기 = 빨강(멈춤) · 보완 필요 = 호박(고치는 중)
+  // 4.30.0: 고리 색을 과제 상태(homeSignals.PROJ_STATUS)와 맞췄다. 승인 대기 = 빨강(멈춤) · 보완 필요 = 호박(고치는 중)
   done: { num: "bg-accent-solid text-fg-on-accent", label: "text-fg", hint: "완료" },
   in_progress: { num: "border-2 border-run-icon bg-surface text-fg-strong", label: "font-semibold text-fg-strong", hint: "진행 중" },
   conflict: { num: "border-2 border-warn-icon bg-surface text-warn", label: "font-semibold text-warn", hint: "보완 필요 (근거 부족 · 스펙 충돌 · 설계 재검토)" },
@@ -19,7 +19,7 @@ const STEP_TONE: Record<StageStatus, { num: string; label: string; hint: string 
   todo: { num: "bg-surface-sunken text-fg-subtle", label: "text-fg-muted", hint: "대기 전" },
 };
 
-/** 트랙 맞춤형 컴팩트 스테퍼 (트랙에서 빠진 기구/목업 단계는 아예 표시하지 않는다). 4.29.0 시트에서는 세로 목록 */
+/** 트랙 맞춤형 컴팩트 스테퍼 (트랙에서 빠진 기구/목업 단계는 아예 표시하지 않는다). 4.30.0 시트에서는 세로 목록 */
 export function TrackStepper({ flow, selected, onSelect, vertical = false }: { flow: Flow | null; selected?: string; onSelect?: (key: string) => void; vertical?: boolean }) {
   if (!flow) return <div className="h-10" />;
   if (vertical) return (
@@ -201,7 +201,7 @@ export function GradeCounts({ items }: { items: Evidence[] }) {
 
 const STEP = 80; // 한 번에 그리는 줄 수. 나머지는 「더 보기」로 잇는다
 
-/** 4.29.0(ADR 049): 표 여섯 칸을 네 칸으로. 주장이 가장 크고 값이 그다음, 질문 · 과제는 주장 아래 한 줄로 내려온다(과제 이름을 자르지 않는다).
+/** 4.30.0(ADR 050): 표 여섯 칸을 네 칸으로. 주장이 가장 크고 값이 그다음, 질문 · 과제는 주장 아래 한 줄로 내려온다(과제 이름을 자르지 않는다).
  *  정정본이 나온 이전 값은 지우지 않고 맨 아래에 기록으로 남긴다 */
 export function EvidenceTable({ items, showProject = false, onOpenProject, onDecide, reveal = "" }: {
   items: Evidence[]; showProject?: boolean; onOpenProject?: (id: string) => void;

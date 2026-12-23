@@ -47,7 +47,7 @@ const HL_CLASS = "copilot-hl";
 const HL_MS = 2000;
 const HL_EVENT = "rdax:hl";
 
-/** 4.29.0: 코파일럿이 짚은 줄(data-hl)을 「색인 + 읽는 칸」 화면이 스스로 연다 */
+/** 4.30.0: 코파일럿이 짚은 줄(data-hl)을 「색인 + 읽는 칸」 화면이 스스로 연다 */
 export function useHighlighted(onHit: (id: string) => void): void {
   const cb = useRef(onHit);
   cb.current = onHit;

@@ -898,7 +898,7 @@ function LoginSteps({ provider, device, job, toast, reload, onCancel }: {
   );
 }
 
-/** 4.29.0 「구독 연결」 탭: 연결 길 하나. 내 PC → 구독을 쓰는 순서대로 → 지금 누가 요청을 맡는지 */
+/** 4.30.0 「구독 연결」 탭: 연결 길 하나. 내 PC → 구독을 쓰는 순서대로 → 지금 누가 요청을 맡는지 */
 function SubscriptionHub({ toast, revision, onOpenPc, onOpenAdv }: { toast: Toast; revision: number; onOpenPc: () => void; onOpenAdv: () => void }) {
   const mobile = useIsMobile();
   const [c, setC] = useState<AiConnection | null>(null);

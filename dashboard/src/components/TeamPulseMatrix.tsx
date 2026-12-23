@@ -1,4 +1,4 @@
-// Platform 4.29.0 (ADR 049): 칸 안에 건수를 쓰고 색 눈금은 팀 전체가 같다. 출처 거르기는 공통 분할 선택, 표는 가로로 밀지 않아도 한눈에 들어온다.
+// Platform 4.30.0 (ADR 050): 칸 안에 건수를 쓰고 색 눈금은 팀 전체가 같다. 출처 거르기는 공통 분할 선택, 표는 가로로 밀지 않아도 한눈에 들어온다.
 // (이력) v0.8 → Platform 1.18 팀원 활동 매트릭스 (Slack vs 대시보드/모바일 활동 명확 구분 + 출처별 필터)
 import { useState } from "react";
 import { DISCIPLINE_LABEL, fmtAgo, type Pulse8, type PulseMember } from "../api/client";

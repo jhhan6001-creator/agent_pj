@@ -1,4 +1,4 @@
-// Platform 4.29.0 · 긴급 · 단기업무를 읽기 좋게 나누는 계산 (ADR 049). 화면(components/UrgentTaskPanel.tsx)과 시험이 함께 쓴다
+// Platform 4.30.0 · 긴급 · 단기업무를 읽기 좋게 나누는 계산 (ADR 050). 화면(components/UrgentTaskPanel.tsx)과 시험이 함께 쓴다
 import type { UrgentTask, UrgentTaskItem } from "../api/client";
 
 export type UrgentBand = "overdue" | "week" | "later" | "none" | "done";

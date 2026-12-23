@@ -1,31 +1,50 @@
 // v0.6 팀장 전용 관리자 모드
-// 1. RAG DB 카테고리 현황 맵 & 정화 콘솔   2. API 비용·토큰 관제   3. 팀원 매핑 & 동적 권한 설정 (+ 과제 비공개)
-import { useEffect, useState } from "react";
-import { Eye, Plus, Save, Trash2 } from "lucide-react";
-import { IconKey, IconKnowledge, IconRefresh, IconUser } from "../components/icons/AxIcons";
-import { api, fmtTime, DISCIPLINE_LABEL, includeTest, setIncludeTest, type AdminUser, type Project, type WorkProfile } from "../api/client";
+//  4.30.0 (ADR 050): 구역마다 같은 틀(제목 → 숫자 띠 → 가는 선으로 나눈 줄)이고, 고치는 일은 그 줄 안에서 펼쳐진다. 채운 단추는 지금 할 일(가입 승인)에만 둔다
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { ChevronDown, Eye, Plus, Save, Trash2 } from "lucide-react";
+import { IconRefresh } from "../components/icons/AxIcons";
+import { api, fmtDay, fmtTime, DISCIPLINE_LABEL, includeTest, setIncludeTest, type AdminUser, type Project, type WorkProfile } from "../api/client";
 import ActionButton from "../components/ActionButton";
 import ProviderAdmin from "./ProviderAdmin";
 import CostPanel from "../components/CostPanel";
 import RagCategoryMap from "../components/RagCategoryMap";
 import AdminMonitor from "../components/AdminMonitor";
+import MiniBars from "../components/MiniBars";
 import ReferenceVaultPanel from "../components/ReferenceVaultPanel";
+import StatStrip from "../components/StatStrip";
 import ToolchainPanel from "../components/ToolchainPanel";
+import { Fold } from "../components/motion";
 import { SubNav } from "../components/SubNav";
-import { Card, Empty } from "../components/ui";
+import { Card, Empty, Word } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { useArmed } from "../hooks/useArmed";
+import { DESK_KIND } from "../lib/deskKinds";
 
 type Section = "quality" | "monitor" | "providers" | "rag" | "cost" | "access" | "vault" | "toolchain";
+type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
+const ROLE_LABEL: Record<string, string> = { lead: "팀장", member: "팀원" };
+const roleName = (r: string) => ROLE_LABEL[r] ?? r;
+/** 코파일럿 제안 종류: core/proactive_engine.py · core/next_actions.py 가 붙이는 type 그대로 */
+const SUGGESTION_LABEL: Record<string, string> = {
+  spec_review: "입력물 검토", input_digest: "입력물 요약", brief_refine: "개요서 보완", stage_risk: "막힌 단계", stage_resume: "담당 단계 이어서", stage_prep: "담당 단계 준비",
+  idea_draft_update: "아이디어방 초안", slack_evidence_sync: "Slack 근거 정리", research_apply: "리서치 반영", urgent_summary: "긴급업무 요약", urgent_due: "긴급업무 마감",
+  mail_draft: "메일 초안", bottleneck_mail: "병목 확인 메일", collab_reply: "협조 요청 답", gate_approval: "승인 대기", directive_watch: "지켜보기로 한 일",
+};
+/** 업무 성향(core/work_profiles.py)의 코드값 */
+const CHANNEL_LABEL: Record<string, string> = { slack_first: "Slack", dashboard_first: "대시보드 · 모바일", balanced: "Slack과 대시보드를 고르게" };
+const RHYTHM_LABEL: Record<string, string> = { proactive: "마감 전에 먼저 끝냄", deadline_sensitive: "외부 병목이 잦아 일정을 미리 확인", standard: "일정대로 진행" };
+/** 「desk_…」 는 첫 화면 할 일에서 나온 반응이다 */
+const suggestionName = (k: string) => SUGGESTION_LABEL[k] ?? (k.startsWith("desk_") ? `첫 화면 ${DESK_KIND[k.slice(5)]?.label ?? "할 일"}` : k);
 
-export default function AdminConsole({ tick, projects, toast, reloadProjects }: {
-  tick: number; projects: Project[]; toast: (t: string, tone?: "info" | "ok" | "err") => void; reloadProjects: () => void;
+export default function AdminConsole({ tick, projects, toast, reloadProjects, openInbox }: {
+  tick: number; projects: Project[]; toast: Toast; reloadProjects: () => void; /** 저활용 진단에서 개선 대기함으로 건너간다 */ openInbox: () => void;
 }) {
   const { can, me } = useAuth();
   const sections: { id: Section; label: string; show: boolean; locked?: boolean }[] = [
     // 1.16.0 Engine 2.6 통합 관제 (계정 · 접속 / 공용 API 비용 / 로컬 DB · 자산 / 저활용 진단)
     { id: "monitor", label: "시스템 관제", show: can("manage_users_permissions") },
     { id: "quality", label: "코파일럿 품질", show: can("manage_users_permissions") },
-    { id: "rag", label: "RAG DB 맵 · 정화", show: can("view_rag_map") },
+    { id: "rag", label: "지식창고", show: can("view_rag_map") },
     { id: "cost", label: "API 비용 · 토큰", show: can("view_api_costs") },
     { id: "providers", label: "AI 연결 현황", show: can("manage_users_permissions") },
     { id: "access", label: "팀원 · 권한 설정", show: can("manage_users_permissions") },
@@ -37,50 +56,43 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects }: 
   const visible = sections.filter((s) => s.show);
   const [sec, setSec] = useState<Section>(visible[0]?.id ?? "rag");
   const [withTest, setWithTest] = useState(includeTest()); // v0.62
-  if (visible.length === 0) return <Card><Empty>관리자 권한이 없습니다.</Empty></Card>;
+  if (visible.length === 0) return <Card><Empty art="locked">관리자 권한이 없습니다.</Empty></Card>;
   const cur = visible.some((s) => s.id === sec) ? sec : visible[0].id;
+  // 시험 자료는 과제 목록과 지식창고에만 섞이므로 그 두 자리에서만 켜고 끈다
+  const testToggle = (
+    <label className="flex cursor-pointer items-center gap-2 text-sm font-normal text-fg-secondary"
+      title="v03_test · pc_mock · rf-demo.* 같은 시험 자료를 과제 목록과 지식창고에 함께 보여 줍니다 (이 브라우저에만 적용)">
+      <input type="checkbox" checked={withTest} onChange={(e) => { setIncludeTest(e.target.checked); setWithTest(e.target.checked); reloadProjects(); }} />
+      시험 자료 포함
+    </label>
+  );
 
   return (
     // 4.15.0 10.10: 세 겹 분할 선택 대신 장소(PageTabs) · 장소(SubNav) · 보기(SegTabs)
-    <div className="flex gap-6 max-lg:flex-col">
+    <div className="flex gap-6 max-lg:flex-col max-lg:gap-4">
       <SubNav label="관리자 콘솔 구역" value={cur} onChange={setSec}
         items={visible.map((s) => ({ id: s.id, label: s.label, locked: s.locked }))} />
-      <div className="min-w-0 flex-1 space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="ml-auto flex cursor-pointer items-center gap-2 px-3 text-xs text-fg-muted"
-          title="v03_test · pc_mock · rf-demo.* 같은 테스트/목업 데이터를 과제 목록과 RAG 맵에 함께 보여줍니다 (이 브라우저에만 적용)">
-          <input type="checkbox" checked={withTest} onChange={(e) => {
-            setIncludeTest(e.target.checked);
-            setWithTest(e.target.checked);
-            reloadProjects();
-          }} />
-          [테스트 항목 포함]
-        </label>
-      </div>
-      {cur === "monitor" && <AdminMonitor projects={projects} toast={toast} go={(j) => setSec(j)} />}
-      {cur === "quality" && <CopilotQuality />}
-      {cur === "rag" && <RagCategoryMap key={String(withTest)} tick={tick} projects={projects} toast={toast} />}
-      {cur === "cost" && <CostPanel tick={tick} projects={projects} />}
-      {cur === "providers" && <ProviderAdmin />}
-      {cur === "vault" && <ReferenceVaultPanel toast={toast} />}
-      {cur === "toolchain" && <ToolchainPanel toast={toast} />}
-      {cur === "access" && <AccessPanel projects={projects} toast={toast} reloadProjects={reloadProjects} />}
+      <div className="min-w-0 flex-1">
+        {cur === "monitor" && <AdminMonitor projects={projects} toast={toast} go={(j) => (j === "inbox" ? openInbox() : setSec(j))} />}
+        {cur === "quality" && <CopilotQuality />}
+        {cur === "rag" && <RagCategoryMap key={String(withTest)} tick={tick} projects={projects} toast={toast} extra={testToggle} />}
+        {cur === "cost" && <CostPanel tick={tick} projects={projects} />}
+        {cur === "providers" && <ProviderAdmin />}
+        {cur === "vault" && <ReferenceVaultPanel toast={toast} />}
+        {cur === "toolchain" && <ToolchainPanel toast={toast} />}
+        {cur === "access" && <AccessPanel projects={projects} toast={toast} reloadProjects={reloadProjects} testToggle={testToggle} />}
       </div>
     </div>
   );
 }
 
-function AccessPanel({ projects, toast, reloadProjects }: {
-  projects: Project[]; toast: (t: string, tone?: "info" | "ok" | "err") => void; reloadProjects: () => void;
-}) {
+type UsersPayload = Awaited<ReturnType<typeof api.users>>;
+
+function AccessPanel({ projects, toast, reloadProjects, testToggle }: { projects: Project[]; toast: Toast; reloadProjects: () => void; testToggle: ReactNode }) {
   const { reload: reloadAuth, setPreview, me } = useAuth();
   const [perms, setPerms] = useState<{ roles: Record<string, Record<string, boolean>>; labels: Record<string, string>; locked: string[][]; saved_path: string } | null>(null);
-  const [users, setUsers] = useState<Awaited<ReturnType<typeof api.users>> | null>(null);
-  const [draft, setDraft] = useState<Partial<AdminUser> & { email: string }>({ email: "", role: "member", discipline: "planner" });
-  const [edits, setEdits] = useState<Record<string, Partial<AdminUser>>>({});
+  const [users, setUsers] = useState<UsersPayload | null>(null);
   const [profiles, setProfiles] = useState<{ items: WorkProfile[]; profiles_dir: string } | null>(null);
-  const [noteEdits, setNoteEdits] = useState<Record<string, string>>({});
-  const [refreshingProfiles, setRefreshingProfiles] = useState(false);
 
   /** 권한 · 팀원 · 업무 성향을 함께 다시 읽는다. 권한이나 팀원을 못 읽으면 false */
   const load = async (): Promise<boolean> => {
@@ -94,316 +106,250 @@ function AccessPanel({ projects, toast, reloadProjects }: {
   };
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const refreshProfiles = async () => {
-    setRefreshingProfiles(true);
+  const refreshProfiles = async (): Promise<boolean> => {
     try {
       const r = await api.refreshWorkProfiles();
       setProfiles((prev) => ({ items: r.items, profiles_dir: prev?.profiles_dir ?? "workspace/_profiles" }));
-      toast(`팀원 업무 성향 메모리 ${r.count}명 최신화 완료 (팀장 PC 로컬 저장)`, "ok");
-    } catch (e: any) { toast(e.message, "err"); }
-    finally { setRefreshingProfiles(false); }
+      return true;
+    } catch (e: any) { toast(e.message, "err"); return false; }
   };
-
-  const saveLeadNote = async (email: string) => {
+  const saveLeadNote = async (email: string, note: string): Promise<boolean> => {
     try {
-      const note = noteEdits[email] ?? "";
       const updated = await api.saveWorkProfileNotes(email, note);
       setProfiles((prev) => prev ? { ...prev, items: prev.items.map((p) => p.email === email ? updated : p) } : prev);
-      setNoteEdits((prev) => { const n = { ...prev }; delete n[email]; return n; });
-      toast(`${email} 팀장 코칭 메모 저장 (제안 정확도에 즉시 반영)`, "ok");
-    } catch (e: any) { toast(e.message, "err"); }
+      return true;
+    } catch (e: any) { toast(e.message, "err"); return false; }
   };
-
   const toggle = async (role: string, key: string, val: boolean) => {
     try {
       const r = await api.putPermissions({ [role]: { [key]: val } });
       setPerms((p) => (p ? { ...p, roles: r.roles } : p));
-      toast(`${role} · ${perms?.labels[key]} → ${val ? "공개" : "차단"} (즉시 반영)`, "ok");
       reloadAuth();
     } catch (e: any) { toast(e.message, "err"); }
   };
-  const saveUser = async (email: string, body: Partial<AdminUser>) => {
-    if (body.is_active === false && !window.confirm(email + " 계정을 정지하고 등록된 PC와 토큰을 해제할까요?")) return;
-    try { await api.putUser(email, body); toast(`${email} 저장`, "ok"); setEdits((e) => { const n = { ...e }; delete n[email]; return n; }); load(); }
-    catch (e: any) { toast(e.message, "err"); }
-  };
-  const delUser = async (email: string) => {
-    if (!window.confirm(`${email} 매핑을 삭제할까요? 승인제가 꺼져 있으면 기본 역할로 다시 접근할 수 있습니다.`)) return;
-    try { await api.deleteUser(email); load(); } catch (e: any) { toast(e.message, "err"); }
-  };
   const setPrivate = async (p: Project, v: boolean) => {
-    try { await api.setPrivate(p.project_id, v); toast(`${p.project_name}: ${v ? "비공개" : "공개"}`, "ok"); reloadProjects(); }
-    catch (e: any) { toast(e.message, "err"); }
+    try { await api.setPrivate(p.project_id, v); reloadProjects(); } catch (e: any) { toast(e.message, "err"); }
   };
-
-  const pending = users?.users.filter(u => u.account_status === "pending") ?? [];
+  const setApproval = async (on: boolean) => {
+    if (!window.confirm(on
+      ? "미등록 사용자의 접근을 차단합니다. 기존 팀원의 이메일과 Slack ID를 등록했나요?"
+      : "미등록 이메일에 다시 기본 역할을 부여하고 미등록 Slack 사용자의 접근을 허용할까요?")) return;
+    try { await api.setApproval(on); void load(); } catch (e: any) { toast(e.message, "err"); }
+  };
   const decide = async (email: string, approve: boolean) => {
     if (!window.confirm(email + (approve ? " 계정을 팀원으로 승인할까요?" : " 가입을 거절할까요?"))) return;
     try {
       if (approve) await api.approveSignup(email);
       else await api.rejectSignup(email);
-      load();
+      void load();
     } catch (e: any) { toast(e.message, "err"); }
   };
-  const keys = perms ? Object.keys(perms.labels) : [];
+  const pending = users?.users.filter((u) => u.account_status === "pending") ?? [];
   const roles = perms ? Object.keys(perms.roles) : [];
   const locked = (r: string, k: string) => !!perms?.locked.some(([lr, lk]) => lr === r && lk === k);
 
   return (
-    <div className="grid gap-5 2xl:grid-cols-2">
-      {users && <div className="2xl:col-span-2">
-        <Card title="가입 승인" icon={<IconUser className="h-4 w-4 text-accent-icon" />}>
-          <div className="space-y-3 p-4 text-sm">
-            <div className="flex flex-wrap items-center gap-3">
-              <strong>승인제 {users.approval_required ? "사용 중" : "꺼짐"}</strong>
-              <span>대기 {pending.length}명 · 활성 {users.users.filter(u => u.is_active).length}명</span>
-              <button className="btn-ghost ml-auto" onClick={async () => {
-                try {
-                  const r = await api.syncSlackMembers();
-                  toast(r.ok ? `Slack 팀원 동기화 완료 (신규 ${r.added}명 · 갱신 ${r.updated}명)` : (r.message || "Slack 미연결"), r.ok ? "ok" : "info");
-                  load();
-                } catch (e: any) { toast(e.message, "err"); }
-              }}>Slack 팀원 동기화</button>
-              <ActionButton icon={<IconRefresh className="h-4 w-4" />} done="갱신됨" onAction={load}>새로고침</ActionButton>
-              <button className="btn-primary" onClick={async () => {
-                if (!window.confirm(users.approval_required
-                  ? "미등록 이메일에 다시 기본 역할을 부여하고 미등록 Slack 사용자의 접근을 허용할까요?"
-                  : "미등록 사용자의 접근을 차단합니다. 기존 팀원의 이메일과 Slack ID를 등록했나요?")) return;
-                try { await api.setApproval(!users.approval_required); load(); }
-                catch (e: any) { toast(e.message, "err"); }
-              }}>{users.approval_required ? "승인제 끄기" : "승인제 켜기"}</button>
-            </div>
-            <p className="text-xs text-fg-muted">회사 로그인과 팀원 매핑을 먼저 확인하세요. 승인하면 팀원으로 시작합니다. Slack은 아래에서 ID를 등록한 뒤 사용할 수 있습니다.</p>
-            {pending.map(u => <div key={u.email} className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
-              <span>{u.email}</span><span className="text-xs text-fg-muted">{fmtTime(u.created_at)}</span>
-              <button className="btn-primary ml-auto" onClick={() => decide(u.email, true)}>팀원 승인</button>
-              <button className="btn-danger" onClick={() => decide(u.email, false)}>거절</button>
-            </div>)}
+    <div className="space-y-5">
+      <Card title={<>가입 승인 {pending.length > 0 && <span className="sec-n num">{pending.length}</span>}</>} right={users && (
+        <label className="flex cursor-pointer items-center gap-2 text-sm font-normal text-fg-secondary">가입 승인제
+          <button role="switch" aria-checked={users.approval_required} aria-label="가입 승인제" className="switch" onClick={() => void setApproval(!users.approval_required)}><span className="switch-thumb" aria-hidden /></button>
+        </label>)}>
+        {pending.map((u, i) => (
+          <div key={u.email} className="set-row">
+            <span>{u.display_name || u.email}<small>{u.display_name ? `${u.email} · ` : ""}{fmtTime(u.created_at)} 신청</small></span>
+            <span className="flex items-center gap-2"><button className={i === 0 ? "btn-primary" : "btn-ghost"} onClick={() => void decide(u.email, true)}>승인</button><button className="btn-quiet" onClick={() => void decide(u.email, false)}>거절</button></span>
           </div>
-        </Card>
-      </div>}
-      <Card title="역할별 세부 권한 (토글하면 즉시 반영)" icon={<IconKey className="h-4 w-4 text-warn" />}
-        right={me?.local && (
-          <button className="btn-ghost py-0.5 text-xs font-normal" onClick={() => setPreview("member")} title="이 PC 에서 팀원 권한 화면으로 전환해 확인">
-            <Eye className="h-3.5 w-3.5" />팀원 화면 미리보기
-          </button>
-        )}>
-        {!perms ? <Empty>불러오는 중…</Empty> : (
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead><tr><th className="th">항목</th>{roles.map((r) => <th key={r} className="th text-center">{r === "lead" ? "팀장(lead)" : r === "member" ? "팀원(member)" : r}</th>)}</tr></thead>
-              <tbody>
-                {keys.map((k) => (
-                  <tr key={k} className="border-t border-line">
-                    <td className="td"><div className="text-fg">{perms.labels[k]}</div><div className="font-mono text-xs text-fg-muted">{k}</div></td>
-                    {roles.map((r) => {
-                      const on = !!perms.roles[r]?.[k];
-                      const lk = locked(r, k);
-                      return (
-                        <td key={r} className="td text-center">
-                          <button role="switch" aria-checked={on} aria-label={`${r} ${perms.labels[k]}`} disabled={lk}
-                            onClick={() => toggle(r, k, !on)} title={lk ? "관리자 모드 잠김 방지를 위해 고정" : ""}
-                            className="switch align-middle">
-                            <span className="switch-thumb" aria-hidden />
-                          </button>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="px-4 py-2 text-xs text-fg-muted">저장 위치: {perms.saved_path} (기본값은 config/permissions.json). 코드 수정·재시작 없이 바로 적용됩니다.</p>
-          </div>
-        )}
+        ))}
+        <p className={`px-5 py-3 text-sm text-fg-muted max-md:px-4 ${pending.length ? "border-t border-line" : ""}`}>
+          {!users ? "불러오는 중입니다." : pending.length ? "승인하면 팀원 역할로 시작합니다. Slack은 아래 팀원 목록에서 ID를 등록한 뒤 쓸 수 있습니다."
+            : users.approval_required ? "기다리는 신청이 없습니다. 새로 로그인한 사람은 여기에서 승인한 뒤 들어올 수 있습니다." : `승인제가 꺼져 있어 새로 로그인한 사람은 바로 「${roleName(users.default_role)}」 역할로 들어옵니다.`}</p>
       </Card>
 
-      <div className="space-y-5">
-        <Card title="팀원 매핑 (이메일 Slack ID 직군 역할)" icon={<IconUser className="h-4 w-4 text-warn" />}>
-          {!users ? <Empty>불러오는 중…</Empty> : (
-            <div className="space-y-3 p-4">
-              <div className="grid gap-2 md:grid-cols-[1.4fr_1fr_1fr_90px_100px_auto]">
-                <input className="input" placeholder="이메일 (Cloudflare 로그인)" value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} />
-                <input className="input" placeholder="Slack ID (U0123…)" value={draft.slack_user_id ?? ""} onChange={(e) => setDraft({ ...draft, slack_user_id: e.target.value })} />
-                <input className="input" placeholder="표시 이름" value={draft.display_name ?? ""} onChange={(e) => setDraft({ ...draft, display_name: e.target.value })} />
-                <select className="input" value={draft.discipline} onChange={(e) => setDraft({ ...draft, discipline: e.target.value })}>
-                  {Object.entries(DISCIPLINE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
-                <select className="input" value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value })}>
-                  {users.roles.map((r) => <option key={r} value={r}>{r}</option>)}
-                </select>
-                <button className="btn-primary" disabled={!draft.email.includes("@")}
-                  onClick={() => { const { email, ...rest } = draft; saveUser(email, rest).then(() => setDraft({ email: "", role: "member", discipline: "planner" })); }}>
-                  <Plus className="h-4 w-4" />추가
-                </button>
-              </div>
-              {users.users.length === 0 ? <Empty>등록된 팀원이 없습니다. {users.approval_required ? "신규 사용자는 승인 후 이용할 수 있습니다." : "미등록 이메일의 기본 역할은 " + users.default_role + "입니다."}</Empty> : (
-                <table className="w-full">
-                  <thead><tr><th className="th">이메일</th><th className="th">Slack ID</th><th className="th">이름</th><th className="th">직군</th><th className="th">역할</th><th className="th">활성</th><th className="th" /></tr></thead>
-                  <tbody>
-                    {users.users.filter(u => u.account_status !== "pending").map((u) => {
-                      const e = { ...u, ...edits[u.email] };
-                      const set = (patch: Partial<AdminUser>) => setEdits((x) => ({ ...x, [u.email]: { ...x[u.email], ...patch } }));
-                      return (
-                        <tr key={u.email} className="border-t border-line">
-                          <td className="td text-xs">
-                            <div>{u.email}</div>
-                            {u.auth_origin === "slack_synced" && <span className="tag mt-0.5">Slack 자동 권한</span>}
-                          </td>
-                          <td className="td"><input className="input py-0.5 text-xs" value={e.slack_user_id} onChange={(ev) => set({ slack_user_id: ev.target.value })} /></td>
-                          <td className="td"><input className="input py-0.5 text-xs" value={e.display_name} onChange={(ev) => set({ display_name: ev.target.value })} /></td>
-                          <td className="td"><select className="input py-0.5 text-xs" value={e.discipline} onChange={(ev) => set({ discipline: ev.target.value })}>
-                            {Object.entries(DISCIPLINE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
-                          <td className="td"><select className="input py-0.5 text-xs" value={e.role} onChange={(ev) => set({ role: ev.target.value })}>
-                            {users.roles.map((r) => <option key={r} value={r}>{r}</option>)}</select></td>
-                          <td className="td"><label className="flex items-center gap-1 whitespace-nowrap text-xs">{e.is_active ? "활성" : u.account_status === "rejected" ? "거절" : "정지"}<input type="checkbox" className="h-4 w-4 accent-accent-solid" checked={e.is_active} onChange={(ev) => set({ is_active: ev.target.checked })} /></label></td>
-                          <td className="td"><div className="flex gap-1">
-                            <button className="btn-ghost py-0.5 text-xs" disabled={!edits[u.email]} onClick={() => saveUser(u.email, edits[u.email])}><Save className="h-3.5 w-3.5" /></button>
-                            <button className="text-fg-muted hover:text-danger" onClick={() => delUser(u.email)}><Trash2 className="h-4 w-4" /></button>
-                          </div></td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              )}
-              {users.lead_emails.length > 0 && <p className="text-xs text-fg-muted">.env LEAD_EMAILS (표에 없어도 팀장): {users.lead_emails.join(", ")}</p>}
-            </div>
-          )}
-        </Card>
+      <TeamCard users={users} toast={toast} reload={load} />
 
-        <Card title="과제 공개 범위" icon={<IconKey className="h-4 w-4 text-warn" />}>
-          {projects.length === 0 ? <Empty>과제가 없습니다.</Empty> : (
-            <ul className="divide-y divide-line">
-              {projects.map((p) => (
-                <li key={p.project_id} className="flex items-center gap-3 px-4 py-2 text-sm">
-                  <span className="min-w-0 flex-1 truncate text-fg">{p.project_name} {p.channel_name && <span className="text-xs text-fg-muted">{p.channel_name}</span>}</span>
-                  <label className="flex items-center gap-2 text-xs text-fg-muted">
-                    <input type="checkbox" className="h-4 w-4 accent-warn-icon" checked={!!p.is_private} onChange={(e) => setPrivate(p, e.target.checked)} />
-                    비공개 (팀원 숨김)
-                  </label>
-                </li>
+      <Card title="역할별 권한" right={me?.local && (
+        <button className="btn-ghost" onClick={() => setPreview("member")} title="이 PC에서 팀원 권한 화면으로 바꿔 확인합니다"><Eye className="h-4 w-4" />팀원 화면 미리보기</button>)}>
+        {!perms ? <Empty compact>불러오는 중입니다.</Empty> : (
+          <table className="perm-table">
+            <thead><tr><th scope="col">할 수 있는 일</th>{roles.map((r) => <th key={r} scope="col">{roleName(r)}</th>)}</tr></thead>
+            <tbody>
+              {Object.entries(perms.labels).map(([k, label]) => (
+                <tr key={k}>
+                  <th scope="row" title={k}>{label}</th>
+                  {roles.map((r) => {
+                    const on = !!perms.roles[r]?.[k], lk = locked(r, k);
+                    return (
+                      <td key={r}>
+                        <button role="switch" aria-checked={on} aria-label={`${roleName(r)} · ${label}`} disabled={lk} onClick={() => void toggle(r, k, !on)}
+                          title={lk ? "관리자 화면을 잃지 않도록 켜 둔 채 고정합니다" : undefined} className="switch"><span className="switch-thumb" aria-hidden /></button>
+                      </td>
+                    );
+                  })}
+                </tr>
               ))}
-            </ul>
-          )}
-        </Card>
-      </div>
+            </tbody>
+          </table>
+        )}
+        {perms && <p className="border-t border-line px-5 py-2.5 text-xs text-fg-muted max-md:px-4">누르는 즉시 모든 화면에 적용됩니다. 저장 위치는 {perms.saved_path} 입니다.</p>}
+      </Card>
+
+      <Card title="과제 공개 범위" right={testToggle}>
+        {projects.length === 0 ? <Empty compact>과제가 없습니다.</Empty> : projects.map((p) => (
+          <div key={p.project_id} className="set-row !py-2.5">
+            <span>{p.project_name}{p.channel_name && <small>{p.channel_name}</small>}</span>
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-fg-muted">{p.is_private ? "팀장만 보기" : "팀 모두 보기"}
+              <button role="switch" aria-checked={!!p.is_private} aria-label={`${p.project_name} 팀원에게 숨기기`} className="switch" onClick={() => void setPrivate(p, !p.is_private)}><span className="switch-thumb" aria-hidden /></button>
+            </label>
+          </div>
+        ))}
+      </Card>
 
       {/* Engine 2.8: 팀장 PC 로컬 전용 개인별 업무 성향 메모리 */}
-      <div className="2xl:col-span-2">
-        <Card
-          title="업무 성향 메모리 (팀장 PC 로컬 전용)"
-          icon={<IconKnowledge className="h-4 w-4 text-accent-icon" />}
-          right={
-            <button className="btn-primary py-1 text-xs" disabled={refreshingProfiles} onClick={refreshProfiles}>
-              <IconRefresh className={`h-3.5 w-3.5 ${refreshingProfiles ? "animate-spin motion-reduce:animate-none" : ""}`} />
-              {refreshingProfiles ? "분석 중…" : "전체 팀원 메모리 최신화"}
-            </button>
-          }
-        >
-          <div className="space-y-3 p-4">
-            <p className="text-xs text-fg-muted">
-              객관적 업무 활동(선호 채널 · 강점 · 반복 병목 패턴 · 제안 실행/무시 가중치)만 팀장 PC 로컬 DB와{" "}
-              <code className="font-mono text-fg-secondary">{profiles?.profiles_dir ?? "workspace/_profiles"}</code>에 누적합니다.
-              개인 성격 평가는 기록하지 않으며, 관리자 외에는 열람할 수 없습니다.
-            </p>
-            {!profiles || profiles.items.length === 0 ? (
-              <Empty>누적된 업무 성향 메모리가 없습니다. 우측 [전체 팀원 메모리 최신화] 버튼을 눌러 첫 스냅샷을 생성하세요.</Empty>
-            ) : (
-              <div className="grid gap-3 md:grid-cols-2">
-                {profiles.items.map((p) => {
-                  const noteVal = noteEdits[p.email] !== undefined ? noteEdits[p.email] : (p.lead_notes || "");
-                  const dirty = noteEdits[p.email] !== undefined && noteEdits[p.email] !== (p.lead_notes || "");
-                  const weights = Object.entries(p.action_weights || {});
-                  return (
-                    <div key={p.email} className="rounded-xl border border-line bg-surface-1/60 p-3.5 space-y-2.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <strong className="text-sm text-fg-strong">{p.display_name || p.email}</strong>
-                        <span className="rounded bg-overlay/5 px-1.5 py-0.5 text-meta text-fg-secondary">
-                          {DISCIPLINE_LABEL[p.discipline] ?? p.discipline} · {p.role}
-                        </span>
-                        <span className="ml-auto font-mono text-meta text-fg-muted">{p.email}</span>
-                      </div>
+      <Card title="업무 성향 메모리" right={<ActionButton icon={<IconRefresh className="h-4 w-4" />} done="갱신됨" onAction={refreshProfiles}>모두 새로 정리</ActionButton>}>
+        <p className="px-5 pb-1 pt-3 text-sm text-fg-muted max-md:px-4">자주 쓰는 채널 · 잘하는 일 · 반복되는 병목처럼 일한 기록만 이 PC의 <code>{profiles?.profiles_dir ?? "workspace/_profiles"}</code> 에 모읍니다. 성격은 적지 않고 관리자만 볼 수 있습니다.</p>
+        {!profiles || profiles.items.length === 0 ? <Empty compact>아직 모은 기록이 없습니다. 「모두 새로 정리」를 누르면 지금까지의 활동으로 처음 정리합니다.</Empty>
+          : <ul className="divide-y divide-line px-5 max-md:px-4">{profiles.items.map((p) => <ProfileRow key={p.email} p={p} onSave={(note) => saveLeadNote(p.email, note)} />)}</ul>}
+      </Card>
+    </div>
+  );
+}
 
-                      <div className="flex flex-wrap gap-1.5 text-meta">
-                        <span className="chip" data-tone="accent">
-                          선호 채널: {p.preferred_channel || "balanced"}
-                        </span>
-                        {p.work_rhythm && (
-                          <span className="rounded-md border border-line bg-overlay/5 px-2 py-0.5 text-fg-secondary">
-                            {p.work_rhythm}
-                          </span>
-                        )}
-                      </div>
+type UserDraft = Partial<AdminUser> & { email: string };
+const NEW_USER: UserDraft = { email: "", role: "member", discipline: "planner" };
 
-                      {p.strengths?.length > 0 && (
-                        <div className="text-xs text-fg-secondary">
-                          <span className="text-fg-muted">강점: </span>
-                          {p.strengths.join(" · ")}
-                        </div>
-                      )}
-                      {p.bottleneck_patterns?.length > 0 && (
-                        <div className="text-xs text-warn/90">
-                          <span className="text-fg-muted">반복 병목: </span>
-                          {p.bottleneck_patterns.join(" · ")}
-                        </div>
-                      )}
-                      {weights.length > 0 && (
-                        <div className="flex flex-wrap gap-1 text-meta">
-                          <span className="text-fg-muted">제안 가중치:</span>
-                          {weights.map(([k, v]) => (
-                            <span key={k} className="rounded bg-overlay/5 px-1.5 py-0.5 font-mono text-fg-secondary">
-                              {k}: {Number(v).toFixed(2)}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      <div className="space-y-1.5 pt-1 border-t border-line/60">
-                        <label className="block text-meta text-fg-muted">
-                          팀장 코칭 지침 메모 (AI 다음 작업 제안·브리핑에 반영)
-                        </label>
-                        <div className="flex gap-2">
-                          <textarea
-                            rows={2}
-                            className="input flex-1 text-xs"
-                            placeholder="예: 회로 리뷰 시 열해석 수치와 BOM 단가를 먼저 요약해서 제안할 것"
-                            value={noteVal}
-                            onChange={(ev) => setNoteEdits((prev) => ({ ...prev, [p.email]: ev.target.value }))}
-                          />
-                          <button
-                            className="btn-primary self-end py-1.5 text-xs"
-                            disabled={!dirty}
-                            onClick={() => saveLeadNote(p.email)}
-                          >
-                            <Save className="h-3.5 w-3.5" />저장
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+/** 팀원 목록: 읽는 줄에서는 글자만 보이고, 「편집」을 누른 줄만 그 자리에서 입력란이 열린다 */
+function TeamCard({ users, toast, reload }: { users: UsersPayload | null; toast: Toast; reload: () => Promise<boolean> }) {
+  const [open, setOpen] = useState("");
+  const rows = users?.users.filter((u) => u.account_status !== "pending") ?? [];
+  const show = (key: string) => setOpen((v) => (v === key ? "" : key));
+  /** 고친 칸만 보낸다: 그 사이 다른 관리자가 바꾼 값을 되돌리지 않는다 */
+  const save = async (email: string, changed: Partial<AdminUser>) => {
+    if (changed.is_active === false && !window.confirm(`${email} 계정을 정지하고 등록된 PC와 토큰을 해제할까요?`)) return;
+    try { await api.putUser(email, changed); setOpen(""); await reload(); toast(`저장했습니다: ${email}`, "ok"); }
+    catch (e: any) { toast(e.message, "err"); }
+  };
+  const remove = async (email: string) => {
+    try { await api.deleteUser(email); setOpen(""); await reload(); toast(`팀원 목록에서 뺐습니다: ${email}`, "ok"); } catch (e: any) { toast(e.message, "err"); }
+  };
+  const sync = async (): Promise<boolean> => {
+    try {
+      const r = await api.syncSlackMembers();
+      toast(r.ok ? `Slack 팀원 ${r.added}명을 새로 넣고 ${r.updated}명을 고쳤습니다.` : (r.message || "Slack이 연결되어 있지 않습니다."), r.ok ? "ok" : "info");
+      await reload();
+      return !!r.ok;
+    } catch (e: any) { toast(e.message, "err"); return false; }
+  };
+  return (
+    <Card title={<>팀원 {rows.length > 0 && <span className="sec-n num">{rows.length}</span>}</>} right={<>
+      <ActionButton className="btn-quiet" done="맞춤" onAction={sync}>Slack 팀원과 맞추기</ActionButton>
+      <button className="btn-ghost" aria-expanded={open === "new"} onClick={() => show("new")}><Plus className="h-4 w-4" />팀원 추가</button>
+    </>}>
+      {users && <Fold open={open === "new"} lazy><div className="border-b border-line pt-4"><UserForm from={NEW_USER} isNew roles={users.roles} onSave={save} onCancel={() => setOpen("")} /></div></Fold>}
+      {!users ? <Empty compact>불러오는 중입니다.</Empty> : rows.length === 0 ? (
+        <Empty art="team" compact>{users.approval_required ? "등록된 팀원이 없습니다. 새 사용자는 승인한 뒤 들어올 수 있습니다." : `등록된 팀원이 없습니다. 등록하지 않은 이메일은 「${roleName(users.default_role)}」 역할로 들어옵니다.`}</Empty>
+      ) : (
+        <ul className="roster" style={{ "--cols": "minmax(0,1.5fr) minmax(0,0.9fr) minmax(0,1.1fr) 4.2rem auto" } as CSSProperties}>
+          {rows.map((u) => (
+            <li key={u.email} data-open={open === u.email || undefined}>
+              <div className="roster-row">
+                <div><b>{u.display_name || u.email}</b><small>{u.email}</small></div>
+                <div>{(u.role !== "lead" || u.discipline !== "lead") && <span className="mr-2">{DISCIPLINE_LABEL[u.discipline] ?? u.discipline}</span>}{u.role === "lead" && <Word tone="lead" className="font-semibold">팀장</Word>}</div>
+                <div className="text-fg-muted">{u.slack_user_id ? <span className="num">Slack {u.slack_user_id}</span> : "Slack 연결 전"}{u.auth_origin === "slack_synced" && <small>Slack에서 가져옴</small>}</div>
+                <div>{!u.is_active && <Word shape="idle">{u.account_status === "rejected" ? "거절" : "정지"}</Word>}</div>
+                <button className="btn-quiet" aria-expanded={open === u.email} aria-label={`${u.display_name || u.email} 편집`} onClick={() => show(u.email)}>편집<ChevronDown className="roster-turn h-4 w-4" aria-hidden /></button>
               </div>
-            )}
-          </div>
-        </Card>
+              <Fold open={open === u.email} lazy><UserForm from={u} roles={users.roles} onSave={save} onRemove={() => remove(u.email)} onCancel={() => setOpen("")} /></Fold>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!!users?.lead_emails.length && <p className="border-t border-line px-5 py-2.5 text-xs text-fg-muted max-md:px-4">.env 의 LEAD_EMAILS 에 적은 사람은 목록에 없어도 팀장입니다: {users.lead_emails.join(", ")}</p>}
+    </Card>
+  );
+}
+
+function UserForm({ from, isNew = false, roles, onSave, onRemove, onCancel }: {
+  from: UserDraft; isNew?: boolean; roles: string[]; onSave: (email: string, changed: Partial<AdminUser>) => Promise<void>; onRemove?: () => void; onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState<UserDraft>({ ...from });
+  const { armed, twice } = useArmed<"remove">();
+  const set = (patch: Partial<AdminUser>) => setDraft((d) => ({ ...d, ...patch }));
+  const { email, ...now } = draft;
+  const changed: Partial<AdminUser> = isNew ? now : Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== from[k as keyof UserDraft]));
+  return (
+    <div className="roster-form">
+      {isNew && <label className="block"><span className="label">회사 이메일</span><input className="input" type="email" value={email} onChange={(e) => set({ email: e.target.value })} /></label>}
+      <label className="block"><span className="label">이름</span><input className="input" value={draft.display_name ?? ""} onChange={(e) => set({ display_name: e.target.value })} /></label>
+      <label className="block"><span className="label">Slack ID</span><input className="input" placeholder="U0123ABC" value={draft.slack_user_id ?? ""} onChange={(e) => set({ slack_user_id: e.target.value })} /></label>
+      <label className="block"><span className="label">직군</span><select className="input" value={draft.discipline} onChange={(e) => set({ discipline: e.target.value })}>{Object.entries(DISCIPLINE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+      <label className="block"><span className="label">역할</span><select className="input" value={draft.role} onChange={(e) => set({ role: e.target.value })}>{roles.map((r) => <option key={r} value={r}>{roleName(r)}</option>)}</select></label>
+      <div className="roster-end">
+        {!isNew && (
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-fg-secondary">
+            <button role="switch" aria-checked={!!draft.is_active} aria-label="계정 사용" className="switch" onClick={() => set({ is_active: !draft.is_active })}><span className="switch-thumb" aria-hidden /></button>{draft.is_active ? "계정 사용 중" : "계정 정지"}
+          </label>
+        )}
+        <span>
+          {onRemove && <button className={`btn-quiet ${armed ? "is-armed" : ""}`} title="승인제가 꺼져 있으면 기본 역할로 다시 들어올 수 있습니다" onClick={twice("remove", onRemove)}><Trash2 className="h-4 w-4" />{armed ? "한 번 더 누르면 빠집니다" : "목록에서 빼기"}</button>}
+          <button className="btn-quiet" onClick={onCancel}>취소</button>
+          <button className="btn-primary" disabled={!email.includes("@") || Object.keys(changed).length === 0} onClick={() => void onSave(email.trim(), changed)}><Save className="h-4 w-4" />{isNew ? "추가" : "저장"}</button>
+        </span>
       </div>
     </div>
   );
 }
 
+function ProfileRow({ p, onSave }: { p: WorkProfile; onSave: (note: string) => Promise<boolean> }) {
+  const [note, setNote] = useState(p.lead_notes || "");
+  const weights = Object.entries(p.action_weights || {}).sort((a, b) => b[1] - a[1]);
+  const facts = ([["주로 쓰는 곳", CHANNEL_LABEL[p.preferred_channel] ?? p.preferred_channel], ["일하는 방식", RHYTHM_LABEL[p.work_rhythm] ?? p.work_rhythm],
+    ["잘하는 일", p.strengths?.join(" · ")], ["반복된 병목", p.bottleneck_patterns?.join(" · ")],
+    ["제안 반응", weights.map(([k, v]) => `${suggestionName(k)} ${Number(v).toFixed(2)}`).join(" · ")]] as [string, string | undefined][]).filter(([, v]) => v);
+  return (
+    <li className="profile">
+      <p><b>{p.display_name || p.email}</b> <span>{DISCIPLINE_LABEL[p.discipline] ?? p.discipline} · {roleName(p.role)}</span></p>
+      <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className={k === "제안 반응" ? "num" : undefined} title={k === "제안 반응" ? "1보다 크면 자주 실행하고 작으면 자주 넘긴 제안입니다" : undefined}>{v}</dd></div>)}</dl>
+      <label className="block"><span className="label">코칭 메모 (AI의 다음 작업 제안과 브리핑에 반영)</span>
+        <span className="flex items-end gap-2">
+          <textarea rows={2} className="input flex-1 text-sm" placeholder="예: 회로 리뷰는 열해석 수치와 BOM 단가를 먼저 보여 줄 것" value={note} onChange={(e) => setNote(e.target.value)} />
+          <ActionButton icon={<Save className="h-4 w-4" />} done="저장됨" disabled={note === (p.lead_notes || "")} onAction={() => onSave(note)}>저장</ActionButton>
+        </span></label>
+    </li>
+  );
+}
+
 function CopilotQuality() {
-  const [data,setData] = useState<Awaited<ReturnType<typeof api.copilotQuality>>>();
-  const [error,setError] = useState(false);
+  const [data, setData] = useState<Awaited<ReturnType<typeof api.copilotQuality>>>();
+  const [error, setError] = useState(false);
   useEffect(() => { api.copilotQuality().then(setData).catch(() => setError(true)); }, []);
-  return <Card title="코파일럿 품질">
-    {!data ? <Empty>{error ? "기록을 불러오지 못했습니다." : "집계 중…"}</Empty> :
-      <div className="space-y-3 overflow-x-auto p-4 text-sm">
-        <p>팀 전체 알림 수 · {data.pushes.map(x => x.day+" "+x.n+"건").join(" / ") || "기록 없음"}</p>
-        <p>기한을 넘긴 고객 약속이 추천에서 빠진 횟수 · {data.rows.reduce((n,r)=>n+r.missed,0)}회</p>
-        <p>최근 학습 · {data.models[0] ? data.models[0].trained_at.slice(0,10)+(data.models[0].model_id==="rejected"?" 기존 모델 유지":" 새 모델 적용") : "자료 수집 중"}</p>
-        <table className="w-full text-right tabular-nums"><thead><tr><th className="text-left">종류</th><th>위치</th><th>노출</th><th>24시간 내 실행</th><th>본 뒤 무응답</th></tr></thead>
-        <tbody>{data.rows.map(r=><tr key={r.cand_type+r.position} className="border-t border-line"><td className="py-2 text-left">{r.cand_type}</td><td>{r.position || "알림"}</td><td>{r.n}</td><td>{r.executed}%</td><td>{r.ignored}%</td></tr>)}</tbody></table>
-      </div>}
-  </Card>;
+  if (!data) return <Card title="코파일럿 품질">{error ? <Empty art="offline" compact>기록을 불러오지 못했습니다. 새로 고침(F5)하면 다시 읽습니다.</Empty> : <Empty compact>불러오는 중입니다.</Empty>}</Card>;
+  // 최근 7일을 빠짐없이 세운다. 알리지 않은 날은 빈 칸으로 남는다(서버는 알린 날만 준다)
+  const pushes = Array.from({ length: 7 }, (_, i) => new Date(Date.now() - (6 - i) * 864e5).toISOString().slice(0, 10)).map((day) => ({ day, n: data.pushes.find((p) => p.day === day)?.n ?? 0 }));
+  const missed = data.rows.reduce((n, r) => n + r.missed, 0), shown = data.rows.reduce((n, r) => n + r.n, 0);
+  const model = data.models[0];
+  const place = (position: number) => (position ? `${position}번째` : "먼저 알림");
+  return (
+    <Card title="코파일럿 품질">
+      <StatStrip band label="코파일럿 품질" items={[
+        { key: "shown", label: "보여 준 제안", value: shown, unit: "건" },
+        { key: "push", label: "먼저 알린 횟수", value: pushes.reduce((n, p) => n + p.n, 0), unit: "건",
+          note: <MiniBars className="w-16" values={pushes.map((p) => p.n)} label={`날짜별 알림 ${pushes.map((p) => `${fmtDay(p.day)} ${p.n}건`).join(", ")}`} titleOf={(i) => `${fmtDay(pushes[i].day)} ${pushes[i].n}건`} /> },
+        { key: "missed", label: "놓친 고객 약속", value: missed, unit: "건", note: missed ? "첫 제안에서 빠짐" : undefined, tone: "warn", title: "기한을 넘겼는데 첫 번째 제안에 올리지 않은 고객 약속입니다" },
+        { key: "model", label: "최근 학습", value: model ? fmtDay(model.trained_at) : "", note: model ? (model.model_id === "rejected" ? "더 낫지 않아 기존 모델 유지" : "새 모델 적용") : "자료를 모으는 중" },
+      ]} />
+      {data.rows.length === 0 ? <Empty compact>아직 보여 준 제안이 없습니다.</Empty> : (
+        <div className="overflow-x-auto border-t border-line">
+          <table className="w-full text-sm">
+            <thead className="thead-band"><tr className="border-b border-line"><th scope="col" className="th !pl-5">제안</th><th scope="col" className="th" data-tucked>보인 자리</th><th scope="col" className="th th-num" data-tucked>보인 횟수</th><th scope="col" className="th th-num">24시간 안에 실행</th><th scope="col" className="th th-num !pr-5">보고 지나침</th></tr></thead>
+            <tbody className="divide-y divide-line">
+              {data.rows.map((r) => (
+                <tr key={r.cand_type + r.position}><td className="td !pl-5 text-fg max-md:!pl-4">{suggestionName(r.cand_type)}<small className="num" data-tuck>{place(r.position)} · {r.n}번 보임</small></td><td className="td text-fg-muted" data-tucked>{place(r.position)}</td>
+                  <td className="td td-num" data-tucked>{r.n}</td><td className="td td-num"><b className="font-semibold text-fg-strong">{r.executed}%</b></td><td className="td td-num !pr-5 text-fg-secondary">{r.ignored}%</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
 }

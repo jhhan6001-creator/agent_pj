@@ -9,7 +9,7 @@ export function isMobileNow(): boolean {
   return query(MOBILE_QUERY)?.matches ?? false;
 }
 
-/** 4.29.0: 폭 조건 하나를 지켜본다(화면을 돌리거나 창을 줄이면 바로 바뀐다) */
+/** 4.30.0: 폭 조건 하나를 지켜본다(화면을 돌리거나 창을 줄이면 바로 바뀐다) */
 export function useMedia(q: string): boolean {
   const [hit, setHit] = useState(() => query(q)?.matches ?? false);
   useEffect(() => {

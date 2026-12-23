@@ -3,7 +3,7 @@
 // v0.8: 상단 [내 AI용 컨텍스트 복사] · [외부 작업 결과 붙여넣기 & 커밋], 아이디어방은 [정식 프로젝트 발의] 모달
 // 아이디어방(IDEA)이면 개요서 + [정식 과제 발의] 패널, 정식 과제면 트랙 변경 · 모범 과제 등록 (팀장)
 // 3.1.0: 모든 탭 맨 위에 과제 GPS 바 + 「과제 계획」 탭 (합의형 맞춤 계획). 계획이 없는 과제는 트랙 단계 · 개요서 그대로
-// 4.29.0 (ADR 049): 머리에서 진행을 다섯 번 되풀이하던 것(한 줄 요약 · 신호 · GPS 바 · 스테퍼 · 작업 GPS)을 계기판 하나와 「최근 AI 작업」 한 줄로 줄였다
+// 4.30.0 (ADR 050): 머리에서 진행을 다섯 번 되풀이하던 것(한 줄 요약 · 신호 · GPS 바 · 스테퍼 · 작업 GPS)을 계기판 하나와 「최근 AI 작업」 한 줄로 줄였다
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Check, X } from "lucide-react";
 import { IconApprove, IconEdit, IconInfo, IconMore, IconOwner, IconRefresh } from "../components/icons/AxIcons";

@@ -55,7 +55,7 @@ def test_status_home_reading_order_and_shared_status_function():
     sig = read("lib/homeSignals.ts")
     assert "export function attentionItems" in sig and "export function projectStatus" in sig
     chart = read("components/StatusBreakdown.tsx")
-    # 4.29.0(ADR 049): 가로 막대 → 과제 눈금. 눈금도 표와 같은 함수로 세고, 상태 이름은 누르는 단추, 건수는 글로도 읽힌다
+    # 4.30.0(ADR 050): 가로 막대 → 과제 눈금. 눈금도 표와 같은 함수로 세고, 상태 이름은 누르는 단추, 건수는 글로도 읽힌다
     assert "projectStatus(p) === r.key" in chart and "aria-pressed={on}" in chart and "onClick={() => onOpen(p.project_id)}" in chart
     assert "recharts" not in chart and 'className="sr-only"' in chart
 

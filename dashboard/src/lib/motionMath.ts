@@ -1,4 +1,4 @@
-// Platform 4.29.0 · 움직임 계산 (ADR 049). 순수 함수만 둔다(node 로 바로 시험한다). 화면에 거는 일은 lib/spring.ts · lib/flip.ts
+// Platform 4.30.0 · 움직임 계산 (ADR 050). 순수 함수만 둔다(node 로 바로 시험한다). 화면에 거는 일은 lib/spring.ts · lib/flip.ts
 /** "280ms" · "0.28s" → 280 — 순수 함수 */
 export function toMs(v: string): number {
   const n = parseFloat(v);

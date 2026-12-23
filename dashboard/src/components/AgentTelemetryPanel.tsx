@@ -1,4 +1,4 @@
-// Platform 4.29.0 (ADR 049): 줄마다 에이전트 표시 · 24시간 활동 막대(모든 줄이 같은 눈금) · 상태 · 경과. 시간 말은 한글로 쓴다.
+// Platform 4.30.0 (ADR 050): 줄마다 에이전트 표시 · 24시간 활동 막대(모든 줄이 같은 눈금) · 상태 · 경과. 시간 말은 한글로 쓴다.
 // (이력) v0.8 에이전트 가동 텔레메트리 — 행마다 상태(RUN/IDLE/ERR) · 라이브 경과 타이머 · 최근 24시간 1시간 단위 24칸
 import { useEffect, useState } from "react";
 import { fmtAgo, type AgentRow, type AgentTelemetry } from "../api/client";

@@ -287,6 +287,13 @@ button.cal-ev { width: 100%; text-align: left; }
   table.m-cards td { padding: 0.2rem 0; text-align: left; white-space: normal; }
   table.m-cards td[data-label]::before { content: attr(data-label); display: block; font-size: 0.8667rem; color: var(--color-text-subtle); }
   table.m-cards td:empty { display: none; }
+  /* 4.30.0 사람 표: 이름과 단추가 첫 줄, 나머지는 「이름표 | 값」 한 줄씩 */
+  table.m-people tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 0.5rem; }
+  table.m-people td { width: auto; grid-column: 1 / -1; }
+  table.m-people td:first-child { grid-column: 1; }
+  table.m-people td:last-child { grid-column: 2; grid-row: 1; }
+  table.m-people td[data-label] { display: grid; grid-template-columns: 6.4rem minmax(0, 1fr); }
+  table.m-people td[data-label] > * { grid-column: 2; }
   .drow, .trow { min-height: 3.6rem; }
   .markdown pre, .markdown table { max-width: 100%; }
   .markdown table { display: block; overflow-x: auto; }

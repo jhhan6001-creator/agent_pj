@@ -1,5 +1,5 @@
 // Platform 3.4.0 · 개인 설정 내 회사 메일(이카운트) 사전 동기화 · 서명 자동 불러오기 · 주소록 통합 관리
-//   4.29.0: 연결 화면들과 같은 단계 모양(Steps). 지금 할 단계 하나만 채운 단추를 갖는다
+//   4.30.0: 연결 화면들과 같은 단계 모양(Steps). 지금 할 단계 하나만 채운 단추를 갖는다
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { IconRefresh, IconUpload } from "./icons/AxIcons";

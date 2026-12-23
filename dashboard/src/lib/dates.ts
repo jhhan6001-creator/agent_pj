@@ -1,4 +1,4 @@
-// Platform 4.29.0 · 날짜 · 시각을 적는 한 곳 (ADR 049). 화면마다 다르던 8가지 표기를 하나로 맞춘다
+// Platform 4.30.0 · 날짜 · 시각을 적는 한 곳 (ADR 050). 화면마다 다르던 8가지 표기를 하나로 맞춘다
 //  서울 시각 · 24시간제: 「12/22」 「10:20」 「12/22 10:20」, 해가 다르면 「2025/12/22」. 다른 파일에서 잘라 붙이거나 toLocaleString 으로 만들지 않는다
 const KST = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Seoul", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
@@ -24,7 +24,7 @@ export const fmtTime = (w: When, seconds = false) => (w && kst(w) ? `${fmtDay(w)
 /** 가까운 시각: 오늘이면 「10:40」, 다른 날이면 「12/24 09:00」. 곧 바뀌는 값(한도 초기화)처럼 오늘인지가 중요한 자리에서만 쓴다 */
 export const fmtNear = (w: When, now: When = Date.now()) => (w && fmtDay(w) === fmtDay(now) ? fmtClock(w) : fmtTime(w));
 
-/** 4.29.0: 「D+5」는 마감에서는 5일 지났다, 병목(held)에서는 생긴 지 5일이라는 뜻이라 글로 나눠 적는다. 앞으로 남은 날은 D-3 그대로 */
+/** 4.30.0: 「D+5」는 마감에서는 5일 지났다, 병목(held)에서는 생긴 지 5일이라는 뜻이라 글로 나눠 적는다. 앞으로 남은 날은 D-3 그대로 */
 export const dayWord = (label: string, held = false) =>
   (label || "").replace(/D-Day/g, "오늘 마감").replace(/D\+(\d+)/g, (_, n: string) => (!held ? `${n}일 지남` : n === "0" ? "오늘 생김" : `${n}일째`));
 

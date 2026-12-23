@@ -1,7 +1,7 @@
 // v0.6: 필요 미팅 & 이번 주 작은 마일스톤 보드
 // 상단: 필요 미팅 (AI 감지 안건 + 참석 직군 + 핵심 쟁점 3줄)
 // 하단: 작은 마일스톤 체크리스트 (마감 · 직군 · 완료율)
-// 4.29.0 (ADR 049): 붉은 카드 대신 줄로 놓고 선으로만 나눈다. 색은 기한이 지났거나 가까운 날짜 글자에만 쓴다.
+// 4.30.0 (ADR 050): 붉은 카드 대신 줄로 놓고 선으로만 나눈다. 색은 기한이 지났거나 가까운 날짜 글자에만 쓴다.
 import { useEffect, useState } from "react";
 import { Check, Plus, X } from "lucide-react";
 import { IconDue, IconMeeting } from "./icons/AxIcons";

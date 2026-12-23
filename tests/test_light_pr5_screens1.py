@@ -36,7 +36,7 @@ def test_page_tabs_and_subnav_keyboard():
     assert "export function Led" in ui and "export function Meter" in ui
 
 
-# ② 진행 막대 9.18 → 4.29.0 「작은 레일」(ADR 049): 규칙은 styles/instruments.css 로 옮겼다. 확인하는 내용은 같다 —
+# ② 진행 막대 9.18 → 4.30.0 「작은 레일」(ADR 050): 규칙은 styles/instruments.css 로 옮겼다. 확인하는 내용은 같다 —
 #    지금 칸은 크기로, 승인 대기와 보완 필요는 색과 함께 모양으로 알리고, 들어올 때 차오르는 움직임은 없다
 def test_segmented_track_bar_9_18():
     t = read("components/SegmentedTrackBar.tsx")

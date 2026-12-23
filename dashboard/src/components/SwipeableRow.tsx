@@ -1,8 +1,8 @@
-// v0.91 → Platform 1.16.0 → 4.29.0 목록 줄을 좌우로 밀어 처리하기
+// v0.91 → Platform 1.16.0 → 4.30.0 목록 줄을 좌우로 밀어 처리하기
 //  - 72px 넘게 밀면 실행 · 세로 스크롤로 시작하면 가로 밀기 잠금 (touch-action: pan-y)
 //  - 오른쪽으로 밀기 = onRight (청록: 승인 · 해소 · 완료) · 왼쪽으로 밀기 = onLeft (잉크: 보완 요청 · 연기)
 //  - 되돌리기 어려운 처리는 useUndo().schedule() 로 5초 [실행 취소] 뒤에 서버에 확정
-//  - 4.29.0 (ADR 049): 놓으면 밀던 속도를 이어받아 제자리로 돌아온다(lib/spring.ts). 처리하면 밀던 쪽으로 빠져나가고 아래 줄이 올라온다.
+//  - 4.30.0 (ADR 050): 놓으면 밀던 속도를 이어받아 제자리로 돌아온다(lib/spring.ts). 처리하면 밀던 쪽으로 빠져나가고 아래 줄이 올라온다.
 //    밀기가 없는 화면(키보드 · 마우스)에서는 오른쪽 ⋯ 를 누르면 같은 동작이 줄 아래에 펼쳐진다
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";

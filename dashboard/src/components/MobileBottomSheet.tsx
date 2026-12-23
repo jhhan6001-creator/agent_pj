@@ -44,7 +44,7 @@ export default function MobileBottomSheet({ open, onClose, title, kicker, childr
         <Drawer.Content aria-describedby={undefined} style={dockStyle}
           className={`fixed inset-x-0 bottom-0 z-modal flex flex-col glass-thick rounded-t-2xl border-t border-line-strong outline-none transition-[bottom] duration-hover ease-drawer ${
             snap ? "h-full" : "max-h-[92dvh]"}`}>
-          {/* 4.29.0: snap 이면 시트의 보이는 높이(55% 또는 92%)에 맞춘 칸 안에 머리 · 본문 · 단추를 담는다. 머리 높이가 달라도 아래 단추가 화면 밖으로 밀리지 않는다 */}
+          {/* 4.30.0: snap 이면 시트의 보이는 높이(55% 또는 92%)에 맞춘 칸 안에 머리 · 본문 · 단추를 담는다. 머리 높이가 달라도 아래 단추가 화면 밖으로 밀리지 않는다 */}
           <div className={`flex min-h-0 flex-col ${snap ? "shrink-0" : "flex-1"}`} style={snap ? { height: `${frac * 100}dvh` } : undefined}>
           <div className="flex shrink-0 justify-center pb-1 pt-2.5">
             <Drawer.Handle className="!h-1 !w-11 !rounded-full !bg-line-control/80" />

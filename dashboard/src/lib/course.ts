@@ -1,4 +1,4 @@
-// Platform 4.29.0 · 과제 진행 경로 (ADR 049): 단계 · 광점의 자리 · 다음 행동을 한 곳에서 정한다 (순수 함수, node 로 시험)
+// Platform 4.30.0 · 과제 진행 경로 (ADR 050): 단계 · 광점의 자리 · 다음 행동을 한 곳에서 정한다 (순수 함수, node 로 시험)
 //  확정된 맞춤 계획이 있으면 그 단계가 경로이고, 없으면 트랙 단계가 경로다. 화면은 components/ProjectGpsBanner.tsx.
 import type { Flow, PlanResponse, Project } from "../api/client";
 

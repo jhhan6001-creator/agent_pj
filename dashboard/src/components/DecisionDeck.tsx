@@ -2,7 +2,7 @@
 //  - 엄지 영역 하단 버튼 [보완 요청]/[승인] (병목은 [팀장 개입]/[해소]) 또는 좌우 스와이프
 //  - 되돌리기 어려운 처리는 5초 [실행 취소] 토스트 뒤에 서버에 확정 + 미세 진동(navigator.vibrate(10))
 //  - 화면 끝 24px 에서 시작한 몸짓과 대각선 이동은 받지 않는다(iOS 뒤로가기 · 세로 스크롤 우선)
-//  - 4.29.0 (ADR 049): 뒤에 남은 장의 가장자리가 보인다. 밀거나 단추를 누르면 카드가 그쪽으로 빠지고 다음 장이 올라온다.
+//  - 4.30.0 (ADR 050): 뒤에 남은 장의 가장자리가 보인다. 밀거나 단추를 누르면 카드가 그쪽으로 빠지고 다음 장이 올라온다.
 //    손을 놓았는데 모자라면 밀던 속도를 이어받아 제자리로 돌아온다. 여는 단추는 휴대폰 현황의 채운 단추 하나다
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, dayWord, type BnList, type Bottleneck, type PendingAction } from "../api/client";

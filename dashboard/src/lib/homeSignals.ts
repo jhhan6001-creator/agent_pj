@@ -7,7 +7,7 @@ import { dayWord } from "./dates";
 
 export type ProjStatus = "gate" | "review" | "stopped" | "running" | "ok";
 
-/** 화면 표시 순서 = 주의가 필요한 순서. 색의 뜻은 어디서나 같다(4.29.0, ADR 049):
+/** 화면 표시 순서 = 주의가 필요한 순서. 색의 뜻은 어디서나 같다(4.30.0, ADR 050):
  *  빨강 ■ = 사람이 풀 때까지 멈춰 있다(승인 대기 · 실행 멈춤 · 막힘) / 호박 ▲ = 고치면서 갈 수 있다(보완 필요 · 오늘 마감) / 초록 ◆ = AI가 일하는 중.
  *  정상은 색을 쓰지 않는다 */
 export const PROJ_STATUS: { key: ProjStatus; label: string; shape: MarkShape; tone: WordTone }[] = [

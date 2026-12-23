@@ -1,21 +1,60 @@
-import { EmptySearchResult } from "../components/EmptyArt";
+// 관리자: 팀원별 AI 연결 현황과 허용 (AX Connect 0.4 ~)
+//  4.30.0 (ADR 050): 먼저 한 줄에 한 사람씩 「누가 무엇을 쓸 수 있나」를 훑고, 줄을 열면 그 자리에서 허용 · 설치 · 서버 · PC별 확인을 본다.
+//   표시는 내 AI 연결과 같다: 쓸 수 있음 = 청록 ●, 연결 전 = 빈 고리, 다시 로그인 = 호박 ▲
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { IconRefresh } from "../components/icons/AxIcons";
 import ActionButton from "../components/ActionButton";
-import { api, fmtTime, type HostedEngine, type ProviderOverview } from "../api/client";
+import { Fold } from "../components/motion";
+import StatStrip from "../components/StatStrip";
+import { Card, Dots, Empty, Word } from "../components/ui";
+import { api, fmtNear, type HostedEngine, type LocalProvider, type ProviderOverview } from "../api/client";
 
-const tools = { codex: "GPT · Codex", gemini: "Gemini CLI", agy: "Gemini · Antigravity", claude: "Claude" };
-const labels: Record<string, string> = {
-  authenticated: "인증 확인", installed: "설치 확인 · 인증 미확인", unknown: "인증 확인 실패",
-  not_found: "찾지 못함", connected: "연결됨", disconnected: "미연결", expired: "재인증 필요",
-};
-const when = (seconds: number) => fmtTime(seconds * 1000);
+type Tool = HostedEngine | LocalProvider;
+type Member = ProviderOverview["members"][number];
+type Device = Member["devices"][number];
+const TOOLS: { id: Tool; name: string; hosted?: boolean; local?: boolean }[] = [
+  { id: "codex", name: "GPT · Codex", hosted: true, local: true }, { id: "claude", name: "Claude", local: true },
+  { id: "agy", name: "Gemini · Antigravity", local: true }, { id: "gemini", name: "Gemini CLI", hosted: true },
+];
+const nameOf = (t: Tool) => TOOLS.find((x) => x.id === t)!.name;
+/** 훑어보는 줄에서는 구독 셋으로 줄인다(제미나이는 두 도구 가운데 되는 쪽) */
+const GROUPS: { name: string; tools: Tool[] }[] = [{ name: "GPT", tools: ["codex"] }, { name: "Claude", tools: ["claude"] }, { name: "Gemini", tools: ["agy", "gemini"] }];
+const when = (seconds: number) => fmtNear(new Date(seconds * 1000).toISOString());
+
+type Link = "ready" | "expired" | "none" | "blocked";
+function linkOf(m: Member, t: Tool): Link {
+  if (!m.eligible || !m.policy[t]) return "blocked";
+  const host = m.hosted.find((h) => h.engine === t);
+  if (host?.status === "connected" || m.devices.some((d) => d.reports[t]?.status === "authenticated")) return "ready";
+  return host?.status === "expired" ? "expired" : "none";
+}
+function LinkWord({ link }: { link: Link }) {
+  if (link === "ready") return <Word tone="accent" shape="ok">연결됨</Word>;
+  if (link === "expired") return <Word tone="warn" shape="warn">다시 로그인</Word>;
+  return <Word shape={link === "none" ? "idle" : undefined}>{link === "none" ? "연결 전" : "사용 안 함"}</Word>;
+}
+/** PC가 알려 온 확인 결과 */
+function Report({ r }: { r?: { status: string; checked: number } }) {
+  if (!r) return <Word>보고 없음</Word>;
+  const word = r.status === "authenticated" ? <Word tone="accent" shape="ok">로그인됨</Word> : r.status === "installed" ? <Word shape="idle">설치만 확인</Word>
+    : r.status === "not_found" ? <Word shape="idle">설치 안 됨</Word> : <Word tone="warn" shape="warn">확인 못 함</Word>;
+  return <>{word}<small className="num">{when(r.checked)}</small></>;
+}
+function Hosted({ m, t }: { m: Member; t: Tool }) {
+  const h = m.hosted.find((x) => x.engine === t);
+  if (!h) return <span className="text-fg-subtle">없음</span>;
+  const at = h.last_used_at || h.last_verified_at;
+  return <>{!h.installed ? <Word shape="idle">설치 안 됨</Word> : <LinkWord link={h.status === "connected" ? "ready" : h.status === "expired" ? "expired" : "none"} />}
+    {at && <small className="num">{fmtNear(at)} {h.last_used_at ? "응답" : "확인"}</small>}</>;
+}
 
 export default function ProviderAdmin() {
   const [data, setData] = useState<ProviderOverview>();
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [open, setOpen] = useState("");
   const seq = useRef(0);
   const load = useCallback(async (): Promise<boolean> => {
     const current = ++seq.current;
@@ -23,88 +62,95 @@ export default function ProviderAdmin() {
       const next = await api.providerOverview();
       if (current === seq.current) { setData(next); setError(""); }
       return true;
-    } catch (e) {
-      if (current === seq.current) { setData(undefined); setError(String(e)); }
+    } catch (e: any) {
+      if (current === seq.current) { setData(undefined); setError(e.message || String(e)); }
       return false;
     }
   }, []);
   useEffect(() => {
-    load();
+    void load();
     const timer = window.setInterval(load, 30000);
     return () => { seq.current++; window.clearInterval(timer); };
   }, [load]);
 
-  async function change(email: string, provider: HostedEngine | "claude" | "agy", allowed: boolean, install?: boolean) {
-    if (!window.confirm(email + " · " + tools[provider] + (install == null ? " 개인 구독 사용을 " : " PC 승인 후 설치를 ") +
+  async function change(email: string, provider: Tool, allowed: boolean, install?: boolean) {
+    if (!window.confirm(email + " · " + nameOf(provider) + (install == null ? " 개인 구독 사용을 " : " PC 승인 후 설치를 ") +
       ((install ?? allowed) ? "허용할까요?" : "차단할까요? 실행 중인 작업은 계속됩니다."))) return;
     setSaving(true);
     try { await api.setSubscription(email, provider, allowed, install); await load(); }
-    catch (e) { setError(String(e)); }
+    catch (e: any) { setError(e.message || String(e)); }
     finally { setSaving(false); }
   }
 
   const members = data?.members ?? [];
-  const filtered = members.filter(m => (m.name + " " + m.email).toLowerCase().includes(query.trim().toLowerCase()));
-  const devices = members.flatMap(m => m.devices);
-  return <section className="space-y-4 text-sm">
-    <div className="flex flex-wrap items-center gap-3">
-      <h2 className="text-lg font-semibold">팀원별 AI 연결</h2>
-      {data && <span className="text-fg-muted">활성 {members.length}명 · PC {devices.filter(d => d.online).length}/{devices.length}대 온라인 · 서버 구독 {data.hosted_enabled ? "켜짐" : "꺼짐"}</span>}
-      <input aria-label="팀원 검색" className="input ml-auto max-w-xs" placeholder="이름 또는 이메일" value={query} onChange={e => setQuery(e.target.value)} />
-      <ActionButton icon={<IconRefresh className="h-4 w-4" />} done="갱신됨" onAction={load}>새로고침</ActionButton>
+  const filtered = members.filter((m) => `${m.name} ${m.email}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const devices = members.flatMap((m) => m.devices);
+  const ready = members.filter((m) => TOOLS.some((t) => linkOf(m, t.id) === "ready")).length;
+  return (
+    <Card title="팀원별 AI 연결" right={<>
+      <input aria-label="팀원 검색" className="input w-44 text-sm" placeholder="이름 또는 이메일" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <ActionButton icon={<IconRefresh className="h-4 w-4" />} done="갱신됨" onAction={load}>새로 고침</ActionButton>
+    </>}>
+      {error && data && <p role="alert" className="border-b border-line px-5 py-2.5 text-sm text-danger max-md:px-4">{error}</p>}
+      {!data ? <Empty compact art={error ? "offline" : undefined} title={error ? "연결 현황을 읽지 못했습니다" : undefined}>{error || "불러오는 중입니다."}</Empty> : <>
+        <StatStrip label="팀 AI 연결" band items={[
+          { key: "ready", label: "구독을 연결한 팀원", value: ready, unit: "명", note: `사용 중인 계정 ${members.length}명 가운데` },
+          { key: "pc", label: "지금 켜진 PC", value: devices.filter((d) => d.online).length, unit: "대", note: `등록 ${devices.length}대 가운데` },
+          { key: "host", label: "서버에서 구독 쓰기", value: data.hosted_enabled ? "켜짐" : "꺼짐" },
+        ]} />
+        {!filtered.length ? <Empty art="search" compact>{members.length ? "찾는 이름이나 이메일이 없습니다." : "등록된 팀원이 없습니다."}</Empty> : (
+          <div className="m-table-wrap border-t border-line">
+            <table className="links">
+              <thead><tr><th scope="col">팀원</th>{GROUPS.map((g) => <th key={g.name} scope="col">{g.name}</th>)}<th scope="col">켜진 PC</th><th><span className="sr-only">자세히</span></th></tr></thead>
+              {filtered.map((m) => (
+                <tbody key={m.email} data-open={open === m.email || undefined}>
+                  <tr>
+                    <th scope="row">{m.name}<small>{m.email}</small>{!m.eligible && <small>개인 AI 사용 권한 없음</small>}</th>
+                    {GROUPS.map((g) => {
+                      const links = g.tools.map((t) => linkOf(m, t));
+                      return <td key={g.name} data-label={g.name}><LinkWord link={(["ready", "expired", "none"] as Link[]).find((l) => links.includes(l)) ?? "blocked"} /></td>;
+                    })}
+                    <td className="num text-fg-muted" data-label="켜진 PC">{m.devices.length ? `${m.devices.filter((d) => d.online).length} / ${m.devices.length}대` : "등록 전"}</td>
+                    <td><button className="btn-quiet" aria-expanded={open === m.email} aria-label={`${m.name} 연결 자세히`} onClick={() => setOpen(open === m.email ? "" : m.email)}>자세히<ChevronDown className="roster-turn h-4 w-4" aria-hidden /></button></td>
+                  </tr>
+                  <tr className="links-more"><td colSpan={GROUPS.length + 3}><Fold open={open === m.email} lazy><MemberDetail m={m} version={data.version} saving={saving} change={change} /></Fold></td></tr>
+                </tbody>
+              ))}
+            </table>
+          </div>
+        )}
+        <p className="border-t border-line px-5 py-3 text-xs leading-relaxed text-fg-muted max-md:px-4">
+          허용은 Connect · 서버 구독 · 기존 워커에 함께 적용되고, API 키와 비용 규칙은 따로 정합니다. PC 상태는 그 PC가 마지막으로 알려 온 기록입니다. 팀원의 계정 이메일 · 요금제 · 남은 한도는 본인 화면에만 보입니다.
+        </p>
+      </>}
+    </Card>
+  );
+}
+
+/** 한 사람의 도구 넷 × (허용 · PC에 설치 · 서버 · PC마다). 휴대폰에서는 옆으로 밀어 본다 */
+function MemberDetail({ m, version, saving, change }: { m: Member; version: string; saving: boolean; change: (email: string, t: Tool, allowed: boolean, install?: boolean) => Promise<void> }) {
+  const head = (d: Device) => (
+    <>{d.hostname}<small>{d.online ? <Word tone="accent" shape="ok">켜짐</Word> : <Dots items={["꺼짐", `${when(d.seen)} 마지막 접속`]} />}</small>
+      <small className="num">Connect {d.version}{d.version !== version && <Word tone="warn" shape="warn" className="ml-2">업데이트 필요</Word>}</small></>
+  );
+  return (
+    <div className="link-grid">
+      <table>
+        <thead><tr><th scope="col">{m.enabled ? "" : <Word>서버 구독 먼저 쓰기 꺼짐</Word>}</th><th scope="col">개인 구독 사용</th><th scope="col">PC에 설치</th><th scope="col">서버</th>{m.devices.map((d, i) => <th key={i} scope="col">{head(d)}</th>)}</tr></thead>
+        <tbody>
+          {TOOLS.map((t) => (
+            <tr key={t.id}>
+              <th scope="row">{t.name}</th>
+              <td><button role="switch" aria-checked={m.policy[t.id]} aria-label={`${m.name} ${t.name} 개인 구독 사용 허용`} disabled={saving || !m.eligible} className="switch" onClick={() => void change(m.email, t.id, !m.policy[t.id])}><span className="switch-thumb" aria-hidden /></button></td>
+              <td>{t.local ? <button role="switch" aria-checked={!!m.install?.[t.id as LocalProvider]} aria-label={`${m.name} ${t.name} PC 승인 후 설치 허용`} title="그 PC에서 승인하면 공식 프로그램을 설치합니다" disabled={saving || !m.eligible || !m.policy[t.id]}
+                className="switch" onClick={() => void change(m.email, t.id, m.policy[t.id], !m.install?.[t.id as LocalProvider])}><span className="switch-thumb" aria-hidden /></button> : <span className="text-fg-subtle">없음</span>}</td>
+              <td><Hosted m={m} t={t.id} /></td>
+              {m.devices.map((d, i) => <td key={i}><Report r={d.reports[t.id]} />{t.id === "codex" && d.last_success && <small className="num">{when(d.last_success)} 응답</small>}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!m.devices.length && <p className="cell-note">등록한 PC가 없습니다. 팀원이 「내 AI 연결」에서 Connect를 설치하면 여기에 PC가 나타납니다.</p>}
     </div>
-    <p className="text-xs leading-relaxed text-fg-muted">개인 구독 권한은 Connect, 서버 구독, 기존 워커에 적용됩니다. 개인·팀 API 키와 비용 대체 규칙은 별도입니다.
-      PC 상태는 팀원이 공유한 시점의 기록입니다. 요금제와 잔여 한도는 미확인입니다. 팀원의 Claude · GPT 계정 이메일과 요금제는 본인 화면에만 보이고 여기에는 나오지 않습니다.</p>
-    {error && <p role="alert" className="text-warn">{error}</p>}
-    {!data && !error && <p>연결 현황 확인 중…</p>}
-    {data && !filtered.length && <div className="text-center"><EmptySearchResult />표시할 팀원이 없습니다.</div>}
-    {filtered.map(m => <article key={m.email} className="overflow-hidden rounded-lg border border-line">
-      <header className="flex flex-wrap items-center gap-3 bg-overlay/5 px-4 py-3">
-        <strong>{m.name}</strong><span className="break-all text-fg-muted">{m.email}</span>
-        {!m.eligible && <span className="text-warn">역할 권한 제한</span>}
-        {!m.enabled && <span className="text-warn">서버 구독 우선 사용 꺼짐</span>}
-        <div className="ml-auto flex flex-wrap gap-4">
-          {(["codex", "claude", "agy", "gemini"] as const).map(p => <label key={p} className="flex items-center gap-2">
-            <input type="checkbox" disabled={saving || !m.eligible} className="h-4 w-4 accent-accent-solid"
-              checked={m.policy[p]} onChange={e => change(m.email, p, e.target.checked)} />
-            {tools[p]} 허용
-          </label>)}
-        </div>
-        <div className="ml-auto flex flex-wrap gap-4 text-xs text-fg-secondary">
-          {(["codex","claude","agy"] as const).map(p => <label key={p} className="flex items-center gap-2">
-            <input type="checkbox" disabled={saving || !m.eligible || !m.policy[p]} className="h-4 w-4 accent-accent-solid"
-              checked={!!m.install?.[p]} onChange={e => change(m.email, p, m.policy[p], e.target.checked)} />
-            {tools[p]} PC 승인 후 설치
-          </label>)}
-        </div>
-      </header>
-      <div className="space-y-3 p-4">
-        <div className="flex flex-wrap gap-4 text-xs text-fg-muted"><strong>서버</strong>
-          {m.hosted.map(h => <span key={h.engine}>{tools[h.engine]} · {h.installed ? labels[h.status] || "미확인" : "미설치"}
-            {h.last_verified_at && " · 확인 " + fmtTime(h.last_verified_at)}
-            {h.last_used_at && " · 최근 성공 " + fmtTime(h.last_used_at)}</span>)}
-        </div>
-        {!m.devices.length && <p className="text-fg-muted">등록된 PC 없음</p>}
-        {m.devices.map((d, i) => <div key={i} className="space-y-2 border-t border-line pt-3">
-          <div className="flex flex-wrap items-baseline gap-3">
-            <strong>{d.hostname}</strong>
-            <span className={d.online ? "text-ok" : "text-fg-muted"}>{d.online ? "온라인" : "오프라인"}</span>
-            <span className="text-xs text-fg-muted">v{d.version} · 마지막 접속 {when(d.seen)}</span>
-            {d.version !== data?.version && <span className="text-xs text-warn">업데이트 필요</span>}
-            {d.last_success && <span className="text-xs">Codex 최근 성공 {when(d.last_success)}</span>}
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            {Object.entries(tools).map(([key, name]) => {
-              const r = d.reports[key];
-              return <div key={key} className="space-y-1 rounded bg-overlay/5 px-3 py-2 text-xs">
-                <strong>{name}</strong>
-                <p className={r?.status === "authenticated" ? "text-ok" : "text-fg-muted"}>{r ? labels[r.status] : "미보고"}</p>
-                {r && <p className="text-fg-muted">{when(r.checked)}</p>}
-              </div>;
-            })}
-          </div>
-        </div>)}
-      </div>
-    </article>)}
-  </section>;
+  );
 }

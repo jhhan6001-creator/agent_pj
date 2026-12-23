@@ -2,7 +2,7 @@
 //   표시기(알약) 하나를 줄 전체 폭으로 깔고 활성 탭 자리만 clip-path: inset() 으로 잘라 보인다. 전환은 clip-path 와 글자색만
 //   (레이아웃 애니메이션 없음). 글자 굵기는 모든 탭 같게 고정해 선택할 때 뒤 탭이 밀리지 않는다. 모션 감소면 즉시 옮겨 간다.
 //   키보드: ←/→ 로 다음 탭, Home/End 로 처음/끝 (WAI-ARIA tabs 패턴, 선택은 자동)
-//   4.29.0 SegChoice: 화면을 바꾸는 것이 아니라 값 하나를 고르는 자리(글자 크기 · 앱 고르기 · 일정 종류). 생김새와 키보드는 같고 뜻만 radio 다
+//   4.30.0 SegChoice: 화면을 바꾸는 것이 아니라 값 하나를 고르는 자리(글자 크기 · 앱 고르기 · 일정 종류). 생김새와 키보드는 같고 뜻만 radio 다
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 export interface SegItem<T extends string> { id: T; label: ReactNode; badge?: ReactNode; title?: string; disabled?: boolean }

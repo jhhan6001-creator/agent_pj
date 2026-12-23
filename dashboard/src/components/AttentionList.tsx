@@ -1,7 +1,7 @@
 // Platform 1.14.0 현황 홈 첫 구역 「지금 확인할 항목」
 //  읽는 순서: 무엇(종류 · 모양 + 글자) → 어느 과제 → 왜(이유 원문, 말줄임 없이) → 언제 → 할 수 있는 일(버튼 하나)
 //  색만으로 구분하지 않는다: 모양(■ 정지 · ▲ 주의)과 종류 글자가 함께 간다.
-//  4.29.0 (ADR 049): 한 상태에 표시는 하나만. 상태등 · 칩 바탕을 빼고 모양과 글자에만 색을 쓴다.
+//  4.30.0 (ADR 050): 한 상태에 표시는 하나만. 상태등 · 칩 바탕을 빼고 모양과 글자에만 색을 쓴다.
 import { IconInfo, IconNext } from "./icons/AxIcons";
 import { fmtAgo } from "../api/client";
 import type { AttentionItem } from "../lib/homeSignals";

@@ -2,7 +2,7 @@
 //  · 코파일럿 · 데스크 · 과제 지시로 시켜 둔 조사 · 보고서 · PPT 작업을 진행 중 먼저 보여 준다 (본인 작업만)
 //  · 실시간: 서버의 bg_job 이벤트(요청자 본인 화면에만) → lib/bgJobs 저장소. 끝나면 App 이 알림을 띄운다
 //  · 결과 열기: 그 과제 「결과 파일 또는 관련」 탭으로 바로 간다
-//  4.29.0 (ADR 049): 상태는 오른쪽 글자 하나로만 말한다(확인 필요 · 진행 중 · 실패 · 확인함). 아이콘 옆의 작은 상태 그림은 뺐다
+//  4.30.0 (ADR 050): 상태는 오른쪽 글자 하나로만 말한다(확인 필요 · 진행 중 · 실패 · 확인함). 아이콘 옆의 작은 상태 그림은 뺐다
 import { ChevronRight } from "lucide-react";
 import type { BackgroundJob } from "../api/client";
 import { JOB_KIND_LABEL, useBgJobs } from "../lib/bgJobs";

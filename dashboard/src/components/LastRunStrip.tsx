@@ -1,4 +1,4 @@
-// Platform 4.29.0 · 「최근 AI 작업」 한 줄 (ADR 049): 무엇을 시켰고 어떻게 끝났는지만 적는다.
+// Platform 4.30.0 · 「최근 AI 작업」 한 줄 (ADR 050): 무엇을 시켰고 어떻게 끝났는지만 적는다.
 //  탈이 났거나 사람이 이어 갈 일(children)이 있을 때만 판으로 떠오른다. 휴대폰은 한 줄 전체가 단추이고 자세한 내용은 시트에서 본다.
 import type { ReactNode } from "react";
 import { fmtAgo, type Flow } from "../api/client";

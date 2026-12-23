@@ -1,4 +1,4 @@
-// Platform 4.29.0 · 손가락을 놓은 뒤의 움직임 (ADR 049). 스프링은 몸짓에만 쓴다: 밀던 속도를 이어받아 제자리로 돌아온다.
+// Platform 4.30.0 · 손가락을 놓은 뒤의 움직임 (ADR 050). 스프링은 몸짓에만 쓴다: 밀던 속도를 이어받아 제자리로 돌아온다.
 //  단추 · 창 · 목록처럼 몸짓이 아닌 움직임은 정해진 시간과 곡선(design-tokens.css)을 쓴다.
 import { motionToken } from "./flip";
 import { prefersReducedMotion } from "./motion";

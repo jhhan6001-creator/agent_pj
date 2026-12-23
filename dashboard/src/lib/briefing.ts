@@ -1,4 +1,4 @@
-// Platform 4.29.0 · 「오늘 할 일」(GET /api/me/daily-briefing)의 종류와 글을 사람이 읽는 말로 바꾼다.
+// Platform 4.30.0 · 「오늘 할 일」(GET /api/me/daily-briefing)의 종류와 글을 사람이 읽는 말로 바꾼다.
 //  PC 카드(DailyBriefingCard)와 휴대폰 요약(MobileStatusHome)이 같은 말 · 같은 색을 쓴다. 상태 색은 homeSignals.PROJ_STATUS 와 같다
 import type { MarkShape } from "../components/Glyphs";
 import type { WordTone } from "../components/ui";

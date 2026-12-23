@@ -65,7 +65,7 @@ def test_admin_console_three_levels():
     assert "<SubNav" in console and "<SegTabs" not in console
     assert "(팀장 전용)" not in console and "locked: true" in console
     sub = read("components/SubNav.tsx")
-    assert "<IconLock" in sub and "팀장 전용" in sub  # 4.29.0: AX 아이콘
+    assert "<IconLock" in sub and "팀장 전용" in sub  # 4.30.0: AX 아이콘
     mon = read("components/AdminMonitor.tsx")
     assert "<SegTabs" in mon  # 관제 보기 · 기간은 분할 선택 유지
     assert "<ChartTable" in mon and "마지막 갱신" in read("components/AdminMonitor.tsx")
@@ -94,7 +94,7 @@ def test_t21_flow_selected_edge():
 def test_urgent_one_header_and_groups():
     panel = read("components/UrgentTaskPanel.tsx")
     assert "단기 · 긴급 분배 보드" not in panel
-    groups = read("lib/urgent.ts")  # 4.29.0(ADR 049): 기한 순서로 묶는 셈은 화면 밖 순수 함수로 옮겼다
+    groups = read("lib/urgent.ts")  # 4.30.0(ADR 050): 기한 순서로 묶는 셈은 화면 밖 순수 함수로 옮겼다
     for g in ('"지난 기한"', '"이번 주"', '"기한 없음"'):
         assert g in groups, g
     assert "bands(" in panel and 'from "../lib/urgent"' in panel
@@ -110,7 +110,7 @@ def test_urgent_one_header_and_groups():
 def test_research_tabs_and_grade_counts():
     page = read("pages/ResearchDbPage.tsx")
     assert "<PageTabs" in page and "<Kpi" not in page
-    # 4.29.0(ADR 049): 등급 셈과 거르기는 근거 눈금(EvidenceBench)이 함께 한다
+    # 4.30.0(ADR 050): 등급 셈과 거르기는 근거 눈금(EvidenceBench)이 함께 한다
     assert "<EvidenceBench" in page and 'aria-label="근거 등급"' in read("components/EvidenceBench.tsx") and "sticky top-0" in page
     ws = read("components/Workspace.tsx")
     assert '"opacity-60"' not in ws and "출처 미확인" in ws
@@ -132,7 +132,7 @@ def test_my_ai_connection_layers():
     assert "<PageTabs" in page and "<SubNav" in page
     assert "shadow-[inset_0_-2px_0_#01B2BA]" not in page
     assert "AX 작업은 지금" in page and "다음: " in page
-    # 4.29.0: 만료는 위쪽 띠 대신 그 구독의 줄에서 알린다(호박 ▲ + 다시 로그인 필요, 줄이 스스로 펼쳐진다)
+    # 4.30.0: 만료는 위쪽 띠 대신 그 구독의 줄에서 알린다(호박 ▲ + 다시 로그인 필요, 줄이 스스로 펼쳐진다)
     assert 'if (p.status === "expired") return ["warn", "다시 로그인 필요"];' in page
     assert 'const open = h.live || (want ?? p.status === "expired");' in page and "다시 연결" in page
     assert "이 PC에서 AX 작업이 멈춥니다" in page

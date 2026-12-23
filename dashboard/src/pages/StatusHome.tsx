@@ -1,4 +1,4 @@
-// Platform 4.29.0 (ADR 049): 팀 보기의 KPI 카드 6장 · 가로 막대 → 수치 띠(StatStrip) 한 줄과 「정식 과제」 머리의 과제 눈금(StatusBreakdown).
+// Platform 4.30.0 (ADR 050): 팀 보기의 KPI 카드 6장 · 가로 막대 → 수치 띠(StatStrip) 한 줄과 「정식 과제」 머리의 과제 눈금(StatusBreakdown).
 //   거르기를 누르면 남는 줄이 제자리로 미끄러진다(lib/flip.ts). 갱신 시각은 머리 한 곳에만 쓴다.
 // Platform 1.15.0: 상태 막대 → 표 거르기 — 고른 막대 · 단추 · 표 머리에 같은 Teal 선과 체크. 표 제목에 조건과 건수를 쓰고
 //   (화면 낭독기에는 한 번 알림), 거르기를 풀면 고르기 전 스크롤 위치와 누른 단추로 돌아간다. 거르기는 이미 받은 목록을
@@ -51,7 +51,7 @@ import { requestProjectTab } from "../lib/copilotBus";
 import { useDeskLayout } from "../lib/deskLayout";
 import { useFlip } from "../lib/flip";
 
-/** 4.29.0 「정식 과제」 머리: 제목과 이 화면의 가장 큰 숫자 하나. 누르면 오른쪽에 목록이 열린다 */
+/** 4.30.0 「정식 과제」 머리: 제목과 이 화면의 가장 큰 숫자 하나. 누르면 오른쪽에 목록이 열린다 */
 function KpiCell({ label, value, onClick }: { label: string; value: number; onClick: () => void }) {
   return (
     <div className="bench-lead">
@@ -145,7 +145,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
   const setInspect = useCallback((k: InspectKey | null) => { setInspectState(k); writeInspect(k); }, []);
-  const { ref: rowsRef, capture } = useFlip<HTMLTableSectionElement>(); // 4.29.0: 거를 때만 줄이 새 자리로 미끄러진다
+  const { ref: rowsRef, capture } = useFlip<HTMLTableSectionElement>(); // 4.30.0: 거를 때만 줄이 새 자리로 미끄러진다
   // 1.15.0: 거르기 전 위치(스크롤 · 누른 단추)를 기억했다가 풀 때 돌려준다
   const before = useRef<{ y: number; el: HTMLElement | null } | null>(null);
   const pickStatus = useCallback((k: ProjStatus | "", from?: HTMLElement | null) => {

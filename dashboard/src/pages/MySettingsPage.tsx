@@ -21,7 +21,7 @@ export default function MySettingsPage({ toast, goModels }: { toast: Toast; goMo
   const [layout, setLayout] = useDeskLayout();
   const [font, setFont] = useFontSize();
   // 4.16.0 밝은 화면 전환: 시험용 테마 스위치는 지웠다(결정 1 권장안 A). 어두운 판은 주소 뒤 ?theme=dark 로만 연다
-  // 4.15.0 10.9: 목차는 데스크톱 왼쪽 SubNav(현재 구역 aria-current, 스크롤 위치로 갱신). 4.29.0: 휴대폰은 구역이 이어져 있어 목차를 두지 않는다
+  // 4.15.0 10.9: 목차는 데스크톱 왼쪽 SubNav(현재 구역 aria-current, 스크롤 위치로 갱신). 4.30.0: 휴대폰은 구역이 이어져 있어 목차를 두지 않는다
   const [here, setHere] = useState<"mail" | "view">("mail");
   useEffect(() => {
     const els = ["settings-mail", "settings-view"].map((id) => document.getElementById(id)).filter(Boolean) as HTMLElement[];

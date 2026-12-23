@@ -1,180 +1,135 @@
 // 코어 PR 2: 사내 기준 자료실 (팀장 전용)
-// 4개 범주 카드(IAR 기준 ZIP · 회로 모음 · 실험 템플릿 · PPT 템플릿) · 업로드 · 공개 범위(팀원 읽기 전용) · 철회
-// 업로드 파일은 로컬에서만 구조를 추출하며 외부 AI 로 보내지 않는다. 초기 상태는 비어 있다.
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Eye, EyeOff, Trash2 } from "lucide-react";
+//  업로드 파일은 이 PC 안에서만 구조를 추출하며 외부 AI 로 보내지 않는다. 처음에는 비어 있다.
+//  4.30.0 (ADR 050): 갈래 넷을 위에서 아래로 놓고, 자료 한 줄을 열면 그 자리에서 추출 내용 · 공개 범위 · 새 개정 · 철회를 다룬다
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ChevronDown, Trash2 } from "lucide-react";
 import { IconDownload, IconLock, IconRefresh, IconUpload } from "./icons/AxIcons";
-import { api, fmtTime, type VaultCategory, type VaultItem } from "../api/client";
-import { Card, Empty } from "./ui";
+import { api, fmtDay, fmtTime, type VaultCategory, type VaultItem } from "../api/client";
+import ActionButton from "./ActionButton";
+import { Fold } from "./motion";
+import { Card, Dots, Empty, Word } from "./ui";
+import { useArmed } from "../hooks/useArmed";
 
-export default function ReferenceVaultPanel({ toast }: { toast: (t: string, tone?: "info" | "ok" | "err") => void }) {
+type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
+/** 추출 결과. 다 읽었으면 아무 말도 하지 않는다 */
+const EXTRACT: Record<string, string> = { partial: "일부만 읽음", failed: "읽지 못함", pending: "읽는 중" };
+const ACTION: Record<string, string> = { upload: "처음 올림", upload_revision: "새 개정", visibility: "공개 범위 변경", revoke: "철회" };
+const extractWord = (s: string) => (s === "extracted" ? null : <Word tone={s === "pending" ? "muted" : "warn"} shape={s === "pending" ? "idle" : "warn"}>{EXTRACT[s] ?? s}</Word>);
+
+export default function ReferenceVaultPanel({ toast }: { toast: Toast }) {
   const [cats, setCats] = useState<VaultCategory[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState<VaultItem | null>(null);
-
-  const load = useCallback(() => {
-    setBusy(true);
-    api.vaultList().then((r) => setCats(r.categories)).catch((e) => toast(e.message, "err")).finally(() => setBusy(false));
+  const load = useCallback(async (): Promise<boolean> => {
+    try { setCats((await api.vaultList()).categories); return true; } catch (e: any) { toast(e.message, "err"); return false; }
   }, [toast]);
-  useEffect(() => { load(); }, [load]);
-
-  const openItem = async (id: string) => {
-    try { setOpen(await api.vaultItem(id)); } catch (e: any) { toast(e.message, "err"); }
-  };
-  const toggleShare = async (it: VaultItem) => {
-    const next = it.visibility === "lead_only" ? "team_readonly" : "lead_only";
-    try {
-      await api.vaultSetVisibility(it.vault_id, next);
-      toast(next === "team_readonly" ? `${it.title}: 팀원 읽기 전용 공개` : `${it.title}: 팀장 전용으로 환원`, "ok");
-      load();
-      if (open?.vault_id === it.vault_id) openItem(it.vault_id);
-    } catch (e: any) { toast(e.message, "err"); }
-  };
-  const revoke = async (it: VaultItem) => {
-    if (!window.confirm(`「${it.title}」을(를) 철회합니다. 검색 색인이 즉시 삭제되며 되돌릴 수 없습니다.`)) return;
-    try {
-      await api.vaultRevoke(it.vault_id);
-      toast(`${it.title}: 철회 완료`, "ok");
-      if (open?.vault_id === it.vault_id) setOpen(null);
-      load();
-    } catch (e: any) { toast(e.message, "err"); }
-  };
-
+  useEffect(() => { void load(); }, [load]);
   return (
-    <div className="space-y-4">
-      <Card title={<span className="flex items-center gap-2">사내 기준 자료실 <span className="chip" data-tone="lead"><IconLock className="h-3.5 w-3.5" aria-hidden />팀장 전용</span></span>}
-        right={<button className="btn-ghost" onClick={load} disabled={busy}><IconRefresh className="h-4 w-4" /></button>}>
-        <p className="mb-3 text-xs text-fg-muted">
-          <span className="mr-2 inline-flex items-center gap-1 rounded bg-warn-tint px-1.5 py-0.5 text-warn"><IconLock className="h-3 w-3" aria-hidden />외부 AI 미전송</span>
-          업로드 자료는 로컬에서 구조만 추출해 색인한다. 팀원 화면 · 에이전트 프롬프트에는 노출되지 않는다.
-        </p>
-        {!cats ? <Empty>불러오는 중</Empty> : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {cats.map((c) => <CategoryCard key={c.category} cat={c} toast={toast} reload={load}
-              onOpen={openItem} onToggle={toggleShare} onRevoke={revoke} />)}
-          </div>
-        )}
-      </Card>
-      {open && <ItemDetail item={open} onClose={() => setOpen(null)} />}
-    </div>
-  );
-}
-
-function CategoryCard({ cat, toast, reload, onOpen, onToggle, onRevoke }: {
-  cat: VaultCategory; toast: (t: string, tone?: "info" | "ok" | "err") => void; reload: () => void;
-  onOpen: (id: string) => void; onToggle: (it: VaultItem) => void; onRevoke: (it: VaultItem) => void;
-}) {
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [title, setTitle] = useState("");
-  const [uploading, setUploading] = useState(false);
-  const [target, setTarget] = useState("");
-
-  const pick = (vaultId = "") => { setTarget(vaultId); fileRef.current?.click(); };
-  const onFile = async (f: File | undefined) => {
-    if (!f) return;
-    setUploading(true);
-    try {
-      const it = await api.vaultUpload(cat.category, f, title || f.name, "", target);
-      toast(`${it.title}: rev ${it.current_rev} 등록 (${it.extraction_status})`, "ok");
-      setTitle("");
-      reload();
-    } catch (e: any) { toast(e.message, "err"); }
-    finally {
-      setUploading(false);
-      if (fileRef.current) fileRef.current.value = "";
-    }
-  };
-
-  return (
-    <div className="rounded-lg border border-line p-3">
-      <div className="flex items-center gap-2">
-        <h4 className="text-sm font-semibold text-fg-strong">{cat.label}</h4>
-        <span className="text-xs text-fg-subtle">{cat.accepts.join(" · ")}</span>
-      </div>
-      <p className="mt-1 text-xs text-fg-muted">{cat.guide}</p>
-      <div className="mt-2 flex gap-2">
-        <input className="input flex-1 text-xs" placeholder="자료 제목 (비우면 파일명)" value={title}
-          onChange={(e) => setTitle(e.target.value)} />
-        <button className="btn-primary text-xs" disabled={uploading} onClick={() => pick()}>
-          <IconUpload className="h-3.5 w-3.5" /> {uploading ? "업로드 중" : "업로드"}
-        </button>
-        <input ref={fileRef} type="file" hidden accept={cat.accepts.join(",")} onChange={(e) => onFile(e.target.files?.[0])} />
-      </div>
-      {cat.empty ? <p className="mt-3 text-xs text-fg-subtle">등록된 자료 없음</p> : (
-        <ul className="mt-3 space-y-1.5">
-          {cat.items.map((it) => (
-            <li key={it.vault_id} className="flex items-center gap-2 text-xs">
-              <button className="truncate text-left text-fg hover:underline" onClick={() => onOpen(it.vault_id)}>
-                {it.title}
-              </button>
-              <span className="text-fg-subtle">rev {it.current_rev}</span>
-              {it.visibility === "team_readonly" &&
-                <span className="chip" data-tone="neutral">팀원 읽기 전용</span>}
-              {it.extraction_status !== "extracted" &&
-                <span className="rounded bg-warn-led/15 px-1 text-warn">추출 {it.extraction_status}</span>}
-              <span className="ml-auto flex items-center gap-1.5">
-                <button title="새 개정 업로드" className="text-fg-muted hover:text-fg-strong" onClick={() => pick(it.vault_id)}>
-                  <IconUpload className="h-3.5 w-3.5" />
-                </button>
-                <a title="원본 다운로드" className="text-fg-muted hover:text-fg-strong" href={api.vaultDownloadUrl(it.vault_id)}>
-                  <IconDownload className="h-3.5 w-3.5" />
-                </a>
-                <button title={it.visibility === "lead_only" ? "팀원 읽기 전용으로 공개" : "팀장 전용으로 환원"}
-                  className="text-fg-muted hover:text-fg-strong" onClick={() => onToggle(it)}>
-                  {it.visibility === "lead_only" ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-                </button>
-                <button title="철회" className="text-fg-muted hover:text-danger" onClick={() => onRevoke(it)}>
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function ItemDetail({ item, onClose }: { item: VaultItem; onClose: () => void }) {
-  const m = item.manifest || {};
-  const summary: [string, string][] = [];
-  if (Array.isArray(m.projects)) {
-    for (const p of m.projects) {
-      for (const [cfg, c] of Object.entries<any>(p.per_config || {})) {
-        summary.push([`${p.path} · ${cfg}`, `디바이스 ${c.device || "미확인"} · 매크로 ${(c.defines || []).length}개 · ICF ${c.linker_icf || "없음"}`]);
-      }
-    }
-  }
-  if (Array.isArray(m.refdes)) summary.push(["부품 기호", `${m.refdes.length}개`]);
-  if (Array.isArray(m.nets)) summary.push(["넷", `${m.nets.length}개`]);
-  if (Array.isArray(m.sheets)) for (const s of m.sheets) summary.push([`시트 ${s.name}`, (s.headers || []).map((h: any) => h.text).join(", ")]);
-  if (Array.isArray(m.fonts)) summary.push(["글꼴", m.fonts.join(", ") || "없음"]);
-  return (
-    <Card title={`${item.title} · rev ${item.current_rev}`}
-      right={<button className="btn-ghost text-xs" onClick={onClose}>닫기</button>}>
-      <dl className="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-1 text-xs">
-        <dt className="text-fg-subtle">원본 파일</dt><dd className="text-fg">{item.original_filename}</dd>
-        <dt className="text-fg-subtle">SHA-256</dt><dd className="font-mono text-fg-muted">{item.sha256.slice(0, 16)}…</dd>
-        <dt className="text-fg-subtle">추출 상태</dt><dd className="text-fg">{item.extraction_status}</dd>
-        {summary.map(([k, v]) => <FragmentRow key={k} k={k} v={v} />)}
-      </dl>
-      {(m.notes || []).length > 0 && <p className="mt-2 text-xs text-warn">{(m.notes as string[]).join(" · ")}</p>}
-      {item.revisions && (
-        <div className="mt-3 text-xs">
-          <p className="mb-1 text-fg-subtle">개정 이력</p>
-          {item.revisions.map((r) => <p key={r.rev} className="text-fg-muted">rev {r.rev} · {r.uploaded_by} · {fmtTime(r.created_at)}</p>)}
-        </div>
-      )}
-      {item.audit && (
-        <div className="mt-3 text-xs">
-          <p className="mb-1 text-fg-subtle">감사 기록</p>
-          {item.audit.map((a, i) => <p key={i} className="text-fg-muted">{fmtTime(a.created_at)} · {a.action} · {a.actor} · {a.detail}</p>)}
-        </div>
-      )}
+    <Card title={<span className="flex items-center gap-2.5">사내 기준 자료실 <Word tone="lead" className="font-semibold"><IconLock className="h-4 w-4" aria-hidden />팀장 전용</Word></span>}
+      right={<ActionButton icon={<IconRefresh className="h-4 w-4" />} done="갱신됨" onAction={load}>새로 고침</ActionButton>}>
+      <p className="px-5 pb-1 pt-3 text-sm text-fg-muted max-md:px-4">올린 자료는 이 PC 안에서만 구조를 읽어 색인합니다. 외부 AI와 에이전트 프롬프트로는 보내지 않고, 팀원에게는 읽기를 열어 준 자료만 보입니다.</p>
+      {!cats ? <Empty compact>불러오는 중입니다.</Empty> : cats.map((c) => <Category key={c.category} cat={c} toast={toast} reload={load} />)}
     </Card>
   );
 }
 
-function FragmentRow({ k, v }: { k: string; v: string }) {
-  return (<><dt className="text-fg-subtle">{k}</dt><dd className="text-fg">{v}</dd></>);
+function Category({ cat, toast, reload }: { cat: VaultCategory; toast: Toast; reload: () => Promise<boolean> }) {
+  const file = useRef<HTMLInputElement>(null);
+  const [adding, setAdding] = useState(false);
+  const [title, setTitle] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [target, setTarget] = useState("");
+  const [open, setOpen] = useState("");
+  const pick = (vaultId = "") => { setTarget(vaultId); file.current?.click(); };
+  const onFile = async (f: File | undefined) => {
+    if (!f) return;
+    setBusy(true);
+    try {
+      const it = await api.vaultUpload(cat.category, f, (target ? "" : title) || f.name, "", target);
+      toast(it.extraction_status === "extracted" ? `올렸습니다: ${it.title} (개정 ${it.current_rev})` : `올렸지만 ${EXTRACT[it.extraction_status] ?? it.extraction_status}: ${it.title}`, it.extraction_status === "extracted" ? "ok" : "info");
+      setTitle(""); setAdding(false);
+      void reload();
+    } catch (e: any) { toast(e.message, "err"); }
+    finally { setBusy(false); if (file.current) file.current.value = ""; }
+  };
+  return (
+    <section className="vault">
+      <header>
+        <div className="min-w-0"><h3>{cat.label}</h3><p>{cat.guide}</p></div>
+        <button className="btn-ghost" aria-expanded={adding} disabled={busy} onClick={() => setAdding(!adding)}><IconUpload className="h-4 w-4" />{busy ? "올리는 중" : "올리기"}</button>
+      </header>
+      <Fold open={adding}>
+        <div className="flex flex-wrap items-end gap-2 px-5 pb-4 max-md:px-4">
+          <label className="block min-w-[14rem] flex-1"><span className="label">자료 이름</span><input className="input" placeholder="비워 두면 파일 이름을 씁니다" value={title} onChange={(e) => setTitle(e.target.value)} /></label>
+          <button className="btn-primary" disabled={busy} onClick={() => pick()}>파일 고르기</button>
+          <span className="w-full text-xs text-fg-muted">받는 형식: {cat.accepts.join(" · ")}</span>
+        </div>
+      </Fold>
+      <input ref={file} type="file" hidden accept={cat.accepts.join(",")} onChange={(e) => void onFile(e.target.files?.[0])} />
+      {cat.items.length > 0 && (
+        <ul className="roster" style={{ "--cols": "minmax(0,1fr) auto auto" } as CSSProperties}>
+          {cat.items.map((it) => (
+            <li key={it.vault_id} data-open={open === it.vault_id || undefined}>
+              <div className="roster-row">
+                <div><b>{it.title}</b><small className="num"><Dots items={[`개정 ${it.current_rev}`, `${fmtDay(it.updated_at)} 갱신`]} /></small></div>
+                <div className="flex flex-wrap items-center gap-x-4 md:justify-end">{extractWord(it.extraction_status)}<span className="text-fg-muted">{it.visibility === "team_readonly" ? "팀원도 읽음" : "팀장만"}</span></div>
+                <button className="btn-quiet" aria-expanded={open === it.vault_id} aria-label={`${it.title} 자세히`} onClick={() => setOpen(open === it.vault_id ? "" : it.vault_id)}>자세히<ChevronDown className="roster-turn h-4 w-4" aria-hidden /></button>
+              </div>
+              <Fold open={open === it.vault_id} lazy><Detail it={it} busy={busy} toast={toast} reload={reload} onRevise={() => pick(it.vault_id)} /></Fold>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** 추출해 둔 구조를 이름 · 값 줄로 */
+function facts(it: VaultItem): [string, ReactNode][] {
+  const m = it.manifest || {};
+  const out: [string, ReactNode][] = [["원본 파일", it.original_filename], ["SHA-256", <code key="sha">{it.sha256.slice(0, 16)}</code>]];
+  for (const p of Array.isArray(m.projects) ? m.projects : []) {
+    for (const [cfg, c] of Object.entries<any>(p.per_config || {})) out.push([`${p.path} · ${cfg}`, `디바이스 ${c.device || "미확인"} · 매크로 ${(c.defines || []).length}개 · ICF ${c.linker_icf || "없음"}`]);
+  }
+  if (Array.isArray(m.refdes)) out.push(["부품 기호", `${m.refdes.length}개`]);
+  if (Array.isArray(m.nets)) out.push(["넷", `${m.nets.length}개`]);
+  for (const s of Array.isArray(m.sheets) ? m.sheets : []) out.push([`시트 ${s.name}`, (s.headers || []).map((h: any) => h.text).join(", ")]);
+  if (Array.isArray(m.fonts)) out.push(["글꼴", m.fonts.join(", ") || "없음"]);
+  return out;
+}
+
+function Detail({ it, busy, toast, reload, onRevise }: { it: VaultItem; busy: boolean; toast: Toast; reload: () => Promise<boolean>; onRevise: () => void }) {
+  const [item, setItem] = useState<VaultItem | null>(null);
+  const { armed, twice } = useArmed<"revoke">();
+  useEffect(() => {
+    let alive = true;
+    api.vaultItem(it.vault_id).then((r) => { if (alive) setItem(r); }).catch((e) => toast(e.message, "err"));
+    return () => { alive = false; };
+  }, [it.vault_id, it.current_rev, it.visibility, toast]);
+  const team = it.visibility === "team_readonly";
+  const share = async () => {
+    try { await api.vaultSetVisibility(it.vault_id, team ? "lead_only" : "team_readonly"); await reload(); } catch (e: any) { toast(e.message, "err"); }
+  };
+  const revoke = async () => {
+    try { await api.vaultRevoke(it.vault_id); toast(`철회했습니다: ${it.title}`, "ok"); await reload(); } catch (e: any) { toast(e.message, "err"); }
+  };
+  const notes = (item?.manifest?.notes ?? []) as string[];
+  // 올린 일 · 공개 범위 · 철회가 모두 기록에 있다. 기록을 남기기 전 자료만 개정 목록으로 대신한다
+  const log: [string, string, string][] = item?.audit?.length ? item.audit.map((a) => [a.created_at, ACTION[a.action] ?? a.action, [a.actor, a.detail].filter(Boolean).join(" · ")])
+    : (item?.revisions ?? []).map((r) => [r.created_at, `개정 ${r.rev}`, r.uploaded_by]);
+  return (
+    <div className="roster-more">
+      <dl className="facts">{facts(item ?? it).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      {notes.length > 0 && <p className="text-sm text-warn">{notes.join(" · ")}</p>}
+      <div className="roster-end !mt-0">
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-fg-secondary">
+          <button role="switch" aria-checked={team} aria-label={`${it.title} 팀원도 읽기`} className="switch" onClick={() => void share()}><span className="switch-thumb" aria-hidden /></button>팀원도 읽을 수 있게 하기
+        </label>
+        <span>
+          <button className={`btn-quiet ${armed ? "is-armed" : ""}`} title="검색 색인이 바로 지워지고 되돌릴 수 없습니다" onClick={twice("revoke", revoke)}><Trash2 className="h-4 w-4" />{armed ? "한 번 더 누르면 철회" : "철회"}</button>
+          <a className="btn-quiet" href={api.vaultDownloadUrl(it.vault_id)}><IconDownload className="h-4 w-4" />원본 받기</a>
+          <button className="btn-ghost" disabled={busy} onClick={onRevise}><IconUpload className="h-4 w-4" />새 개정 올리기</button>
+        </span>
+      </div>
+      {log.length > 0 && <div><h4 className="part-h">기록</h4><ul className="log">{log.map(([at, what, who], i) => <li key={i}><span className="num">{fmtTime(at)}</span><span>{what}</span><span>{who}</span></li>)}</ul></div>}
+    </div>
+  );
 }

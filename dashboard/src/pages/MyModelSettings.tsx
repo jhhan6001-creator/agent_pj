@@ -1,7 +1,7 @@
 // 내 AI 연결 · 고급 설정 (Platform 1.8.0 에서 쉽게 다시 정리)
 //  PersonalKeys : 개인 API 키(OpenAI/Gemini/OpenRouter — v0.92 부터 Anthropic 제외). 암호화 저장, 끝 4자리만 표시, [연결 테스트]
 //  McpConnect   : 내 AI 앱(Codex · Claude Code · Antigravity …)에서 이지템 AX 를 쓰는 연결. 앱 고르기 → 연결 만들기 → 붙여 넣기 3단계
-//  4.29.0 (ADR 049): 「구독 연결」과 같은 줄(RouteStop) · 같은 단계 모양(Steps). 이미 등록한 것이 먼저 보이고, 설정은 그 줄에서 펼친다
+//  4.30.0 (ADR 050): 「구독 연결」과 같은 줄(RouteStop) · 같은 단계 모양(Steps). 이미 등록한 것이 먼저 보이고, 설정은 그 줄에서 펼친다
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 import { IconKey, IconRisk } from "../components/icons/AxIcons";

@@ -3,7 +3,7 @@
 //  ├ 아이소메트릭 연구실(SVG): 5개 구역으로 캐릭터가 부드럽게 이동, 머리 위 말풍선에 현재 작업 1줄
 //  └ 미니 라이브 피드 3줄 · 캐릭터 클릭 → 해당 에이전트 실행 기록
 //  모바일(767px 이하): 컴팩트 캐릭터 스트립. prefers-reduced-motion 이면 이동·호흡 모션 없이 최종 위치만 그린다.
-//  4.29.0 (ADR 049): 쉬는 자리를 반 칸씩 어긋나게 놓고, 이름은 일하는 캐릭터에만 단다. 쉬는 캐릭터는 손을 대거나 고르면 이름이 나온다
+//  4.30.0 (ADR 050): 쉬는 자리를 반 칸씩 어긋나게 놓고, 이름은 일하는 캐릭터에만 단다. 쉬는 캐릭터는 손을 대거나 고르면 이름이 나온다
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactElement, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Palette, X } from "lucide-react";
 import { api, type ExecEvent, type OfficePreset, type Project } from "../api/client";
