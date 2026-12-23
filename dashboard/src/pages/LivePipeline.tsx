@@ -22,6 +22,7 @@ import RunHealthPanel from "../components/RunHealthPanel";
 import AdaptiveInspector from "../components/AdaptiveInspector";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useTheme } from "../lib/theme";
+import { ask } from "../lib/ask";
 
 type AgentNode = Node<FlowNodeData & { changed?: string }, "agent">;
 
@@ -243,7 +244,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
   // v0.61: [작업 중단] / [이 단계부터 재시도]
   const [busyBtn, setBusyBtn] = useState(false);
   const stopRun = async () => {
-    if (!window.confirm("실행 중인 에이전트를 멈출까요? 이미 끝난 단계 결과는 남습니다.")) return;
+    if (!(await ask({ title: "실행 중인 에이전트를 멈출까요?", body: "이미 끝난 단계 결과는 남습니다.", ok: "작업 중단", no: "계속 실행", danger: true }))) return;
     setBusyBtn(true);
     try {
       const r = await api.cancelRun(projectId);

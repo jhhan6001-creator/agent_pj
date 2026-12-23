@@ -21,6 +21,7 @@ import AiPulseBanner from "../components/AiPulseBanner";
 import { RevisionReviewButton } from "../components/RevisionReview";
 import { HistoryButton } from "../components/ChangeHistory";
 import { PersonTag, MadeByTag } from "../components/People";
+import { ask } from "../lib/ask";
 
 const DIFF_LABEL: Record<string, string> = { OK: "적합", WARNING: "주의", CONFLICT: "기준 초과" };
 /** 3.5.0: 파일 이름으로 입력물 분류 짐작 (분류를 「기타」로 두고 올렸을 때) */
@@ -403,7 +404,7 @@ export default function ArtifactStudio({ projectId, project, tick, toast }: Prop
                     </div>
                   </div>
                   <button type="button" className="text-fg-subtle hover:text-danger" aria-label="입력물 삭제" onClick={async () => {
-                    if (!window.confirm(`'${inp.original_name}' 자료를 삭제할까요?`)) return;
+                    if (!(await ask({ title: `「${inp.original_name}」 자료를 삭제할까요?`, body: "이 과제의 입력자료 목록과 AI가 읽는 근거에서 빠집니다.", ok: "삭제", danger: true }))) return;
                     try { await api.deleteProjectInput(projectId, inp.id); loadInputs(); }
                     catch (e: any) { toast(e.message, "err"); }
                   }}><Trash2 className="h-3.5 w-3.5" /></button>

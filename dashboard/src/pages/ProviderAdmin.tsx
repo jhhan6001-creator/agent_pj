@@ -11,6 +11,7 @@ import { Card, Dots, Empty, Word } from "../components/ui";
 import { api, fmtNear, type HostedEngine, type LocalProvider, type ProviderOverview } from "../api/client";
 import { PersonAvatar } from "../components/People";
 import { useAccount } from "../hooks/useAccount";
+import { ask } from "../lib/ask";
 
 type Tool = HostedEngine | LocalProvider;
 type Member = ProviderOverview["members"][number];
@@ -77,8 +78,9 @@ export default function ProviderAdmin() {
   }, [load]);
 
   async function change(email: string, provider: Tool, allowed: boolean, install?: boolean) {
-    if (!window.confirm(email + " · " + nameOf(provider) + (install == null ? " 개인 구독 사용을 " : " PC 승인 후 설치를 ") +
-      ((install ?? allowed) ? "허용할까요?" : "차단할까요? 실행 중인 작업은 계속됩니다."))) return;
+    const on = install ?? allowed;
+    if (!(await ask({ title: `${nameOf(provider)} ${install == null ? "개인 구독 사용을" : "PC 승인 후 설치를"} ${on ? "허용" : "차단"}할까요?`,
+      body: on ? email : `${email}\n실행 중인 작업은 계속됩니다.`, ok: on ? "허용" : "차단", danger: !on }))) return;
     setSaving(true);
     try { await api.setSubscription(email, provider, allowed, install); await load(); }
     catch (e: any) { setError(e.message || String(e)); }

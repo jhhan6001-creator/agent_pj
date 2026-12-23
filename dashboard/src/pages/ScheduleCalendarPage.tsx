@@ -30,9 +30,10 @@ import RangeSummary from "../components/RangeSummary";
 import { addDays, useMonthSpanDrag } from "../hooks/useMonthSpanDrag";
 import { HistoryButton } from "../components/ChangeHistory";
 import { PersonTag, personName, useTeamPeople, OwnerSelect } from "../components/People";
-import { whenText } from "../lib/when";
+import { dateText, whenText } from "../lib/when";
 import { ProjectThumb } from "../components/ProjectThumb";
 import { useDialogFocus } from "../hooks/useDialogFocus";
+import { ask } from "../lib/ask";
 
 type Layer = "milestone" | "meeting" | "bottleneck";
 type CalView = "dayGridMonth" | "timeGridWeek" | "listWeek" | "annual";
@@ -243,7 +244,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         toast(`협조 요청으로 합의한 기한(${now})이라 옮기지 않았습니다. 과제 계획의 협조 요청에서 ${c.assignee_name}님과 조율해 주세요.`, "info");
         return;
       }
-      if (!window.confirm(`합의한 기한 ${now}은 그대로 두고, ${to}로 바꾸자고 요청자에게 제안할까요?`)) return;
+      if (!(await ask({ title: `기한을 ${dateText(to)}로 바꾸자고 제안할까요?`, body: `요청자가 답할 때까지 합의한 기한 ${dateText(now)}을 유지합니다.`, ok: "제안 보내기" }))) return;
       try {
         await api.respondCollab(c.id, { action: "propose", proposed_due_date: to, expected_version: c.version });
         toast(`${to}로 조율을 제안했습니다. 답이 올 때까지 ${now} 기한을 유지합니다.`, "ok");

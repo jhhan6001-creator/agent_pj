@@ -23,6 +23,7 @@ import { roleName } from "../lib/people";
 import { PersonAvatar, PersonTag } from "../components/People";
 import { ProjectThumb } from "../components/ProjectThumb";
 import { useAccount } from "../hooks/useAccount";
+import { ask } from "../lib/ask";
 
 type Section = "quality" | "monitor" | "providers" | "rag" | "cost" | "access" | "vault" | "toolchain";
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
@@ -133,13 +134,13 @@ function AccessPanel({ projects, toast, reloadProjects, testToggle }: { projects
     try { await api.setPrivate(p.project_id, v); reloadProjects(); } catch (e: any) { toast(e.message, "err"); }
   };
   const setApproval = async (on: boolean) => {
-    if (!window.confirm(on
-      ? "미등록 사용자의 접근을 차단합니다. 기존 팀원의 이메일과 Slack ID를 등록했나요?"
-      : "미등록 이메일에 다시 기본 역할을 부여하고 미등록 Slack 사용자의 접근을 허용할까요?")) return;
+    if (!(await ask(on
+      ? { title: "가입 승인제를 켤까요?", body: "등록하지 않은 사용자는 들어올 수 없게 됩니다. 기존 팀원의 이메일과 Slack ID를 먼저 등록했는지 확인하세요.", ok: "승인제 켜기", danger: true }
+      : { title: "가입 승인제를 끌까요?", body: "등록하지 않은 이메일에 다시 기본 역할을 주고, 등록하지 않은 Slack 사용자의 접근도 허용합니다.", ok: "승인제 끄기", danger: true }))) return;
     try { await api.setApproval(on); void load(); } catch (e: any) { toast(e.message, "err"); }
   };
   const decide = async (email: string, approve: boolean) => {
-    if (!window.confirm(email + (approve ? " 계정을 팀원으로 승인할까요?" : " 가입을 거절할까요?"))) return;
+    if (!(await ask({ title: approve ? "이 계정을 팀원으로 승인할까요?" : "이 가입 신청을 거절할까요?", body: email, ok: approve ? "승인" : "거절", danger: !approve }))) return;
     try {
       if (approve) await api.approveSignup(email);
       else await api.rejectSignup(email);
@@ -227,7 +228,7 @@ function TeamCard({ users, toast, reload }: { users: UsersPayload | null; toast:
   const show = (key: string) => setOpen((v) => (v === key ? "" : key));
   /** 고친 칸만 보낸다: 그 사이 다른 관리자가 바꾼 값을 되돌리지 않는다 */
   const save = async (email: string, changed: Partial<AdminUser>) => {
-    if (changed.is_active === false && !window.confirm(`${email} 계정을 정지하고 등록된 PC와 토큰을 해제할까요?`)) return;
+    if (changed.is_active === false && !(await ask({ title: "이 계정을 정지할까요?", body: `${email}\n등록된 PC와 토큰이 모두 해제됩니다. 산출물과 기록은 남습니다.`, ok: "계정 정지", danger: true }))) return;
     try { await api.putUser(email, changed); setOpen(""); await reload(); toast(`저장했습니다: ${email}`, "ok"); }
     catch (e: any) { toast(e.message, "err"); }
   };

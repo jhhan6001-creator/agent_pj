@@ -30,6 +30,7 @@ import { useAuth } from "./context/AuthContext";
 import { ProjectsProvider } from "./context/ProjectsContext";
 import MorePage from "./pages/MorePage";
 import { UndoProvider } from "./components/SwipeableRow";
+import AskHost from "./components/AskHost";
 import { useMobileReconnect } from "./hooks/useMobileReconnect";
 
 export interface Toast { id: number; text: string; tone: "info" | "ok" | "err"; leaving?: boolean }
@@ -248,6 +249,7 @@ export default function App() {
         {toasts.map((t) => <ToastItem key={t.id} t={t} onDismiss={() => dismissToast(t.id)} />)}
       </div>
     </AppShell>
+    <AskHost />
     </UndoProvider>
     </ProjectsProvider>
   );

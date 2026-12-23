@@ -7,6 +7,7 @@ import { api, ApiError, type MailAccount, type MailAttachment, type MailContact,
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import { addressOf, externalOf, splitRecipients } from "../lib/recipients";
 import RecipientInput, { type RecipientHandle } from "./RecipientInput";
+import { type Ask, ask } from "../lib/ask";
 
 export interface MailDraftInit {
   context_type?: string;
@@ -225,14 +226,11 @@ export default function MailDraftModal({
     const named = (v: string) => splitRecipients(v).map((t) => { const a = addressOf(t), n = people.get(a)?.name; return n ? `${n} <${a}>` : t; });
     const outside = externalOf(splitRecipients(`${who.to},${who.cc}`).map(addressOf), domains,
       new Set([...people.values()].filter((p) => p.member).map((p) => p.email)));
-    const lines = [
-      `받는 사람: ${named(who.to).join(", ")}`,
-      who.cc.trim() ? `참조: ${named(who.cc).join(", ")}` : "",
-      outside.length ? `외부 수신자 ${outside.length}명: ${outside.join(", ")}` : "",
-      `제목: ${subject}`,
-      `첨부 ${names.length}건${names.length ? `: ${names.join(", ")}` : ""}`,
-    ].filter(Boolean);
-    if (!window.confirm(`${lines.join("\n")}\n\n이 내용으로 실제 회사 메일을 발송할까요?`)) return;
+    const facts: Ask["facts"] = [["받는 사람", named(who.to).join(", ")]];
+    if (who.cc.trim()) facts.push(["참조", named(who.cc).join(", ")]);
+    if (outside.length) facts.push([`외부 ${outside.length}명`, outside.join(", "), "warn"]);
+    facts.push(["제목", subject || "제목 없음"], [`첨부 ${names.length}건`, names.join(", ") || "없음"]);
+    if (!(await ask({ title: "이 내용으로 회사 메일을 보낼까요?", facts, ok: "메일 보내기" }))) return;
     setBusy(true);
     try {
       const cur = await syncEdits(who.to, who.cc);

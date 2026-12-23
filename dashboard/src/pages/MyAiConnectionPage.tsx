@@ -20,6 +20,7 @@ import { useFlip } from "../lib/flip";
 import { LimitMeters, RouteStop, type StopState } from "../components/ConnectRoute";
 import { MyDevicesPanel } from "../components/MyDevices";
 import { Disclosure, SkeletonRows } from "../components/motion";
+import { ask } from "../lib/ask";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 const ENGINE_SHORT: Record<string, string> = { codex: "GPT (Codex)", gemini: "Gemini" };
@@ -92,7 +93,7 @@ function useHostedLogin(engine: HostedEngine, toast: Toast, onChanged: () => voi
     catch (e: any) { toast(e.message, "err"); } finally { setBusy(""); }
   };
   const disconnect = async () => {
-    if (!window.confirm(`${CARD_TITLE[engine]} 연결을 해제할까요? 서버에 저장된 내 로그인 정보가 삭제됩니다.`)) return;
+    if (!(await ask({ title: `${CARD_TITLE[engine]} 연결을 해제할까요?`, body: "서버에 저장된 내 로그인 정보가 삭제됩니다.", ok: "연결 해제", danger: true }))) return;
     setBusy("off");
     try { await api.aiAuthDisconnect(engine); toast("연결을 해제하고 로그인 정보를 삭제했습니다.", "ok"); onChanged(); }
     catch (e: any) { toast(e.message, "err"); } finally { setBusy(""); }
@@ -379,9 +380,9 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
           : d.version === data.version || data.route === d.id ? <>
             <label className="flex items-center gap-2 py-1 text-t4 text-fg-strong">
               <input type="checkbox" checked={data.route === d.id} disabled={mobile || busy || ((!d.online || none) && data.route !== d.id)}
-                onChange={e => {
+                onChange={async e => {
                   const enabled = e.target.checked;
-                  if (!enabled && !window.confirm("PC 사용을 해제하면 기존 서버 설정에 따라 API 요금이 발생할 수 있습니다. 해제할까요?")) return;
+                  if (!enabled && !(await ask({ title: "AX 텍스트 작업에 이 PC를 쓰지 않을까요?", body: "기존 서버 설정에 따라 API 요금이 생길 수 있습니다.", ok: "사용 끄기", danger: true }))) return;
                   change(async () => { await api.routeConnect(enabled ? d.id : ""); });
                 }} />
               AX 텍스트 작업에 이 PC 사용
@@ -392,8 +393,8 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
             : `PC 트레이 아이콘 메뉴에서 ‘업데이트 확인’을 누르면 v${data.version}으로 자동 업데이트됩니다.`}</p>}
         <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-3">
           <p className="part-note">등록은 {fmtDay(new Date(d.expires * 1000).toISOString())}에 만료됩니다.</p>
-          {!mobile && <button className="btn-danger ml-auto" disabled={busy} onClick={() => {
-            if (window.confirm(d.hostname + "의 등록과 Connect 연결 기록을 초기화할까요? 다시 연결하려면 새 코드가 필요합니다."))
+          {!mobile && <button className="btn-danger ml-auto" disabled={busy} onClick={async () => {
+            if (await ask({ title: `${d.hostname} 등록을 해제할까요?`, body: "Connect 연결 기록을 초기화합니다. 다시 연결하려면 새 코드가 필요합니다.", ok: "등록 해제", danger: true }))
               change(async () => { await api.forgetDevice(d.id); toast("등록을 해제했습니다. 해당 PC가 서버에 접속하면 저장된 연결 정보가 초기화됩니다.", "ok"); });
           }}>등록 해제</button>}
         </div>
@@ -433,8 +434,8 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
         : error && <p role="alert" className="flex flex-wrap items-center gap-2 text-t4 text-warn">{error === SESSION_EXPIRED ? EXPIRED_KEEP_TEXT : `${error} (PC 연결은 서버에 그대로 유지됩니다)`} <button className="btn-ghost" onClick={refresh}>다시 확인</button></p>}
       {data?.route_requires_pc && <div className="flex flex-wrap items-center gap-2 text-t4 text-warn">
         <p>기존 PC의 등록이 해제되었습니다. 개인 구독으로 AX 작업을 하려면 PC를 다시 연결하세요.</p>
-        {!mobile && <button className="btn-ghost" disabled={busy} onClick={() => {
-          if (window.confirm("개인 PC 사용을 끄면 기존 설정에 따라 API 요금이 발생할 수 있습니다. 계속할까요?"))
+        {!mobile && <button className="btn-ghost" disabled={busy} onClick={async () => {
+          if (await ask({ title: "개인 PC 사용을 끌까요?", body: "기존 설정에 따라 API 요금이 생길 수 있습니다.", ok: "사용 끄기", danger: true }))
             change(async () => { await api.routeConnect(""); });
         }}>개인 PC 사용 끄기</button>}
       </div>}
@@ -700,7 +701,7 @@ function ProviderStop({ provider, rank, lead, onPath, solo, pc, toast, reload, l
   const local = device?.accounts?.[provider];
   const acct = device && local ? {...local, device: device.id, hostname: device.hostname} : latest;
   const allowed = pc[`${provider}_allowed`];
-  const ask = device?.approval?.[provider] ?? provider === "agy";
+  const eachTime = device?.approval?.[provider] ?? provider === "agy";
   const installAllowed = pc?.install_allowed?.[provider];
   const install = () => device && act("install", () => api.installProvider(device.id, provider, mobile), "PC의 설치 요청을 확인하세요.");
   const mine = device?.job && (device.job.provider === provider || device.job.batch?.includes(provider)) ? device.job : null;
@@ -727,10 +728,10 @@ function ProviderStop({ provider, rank, lead, onPath, solo, pc, toast, reload, l
   }, loggedIn ? `${b.label} 사용을 켰습니다.` : `${b.label} 로그인 주소를 준비합니다. 잠시만 기다리세요.`);
   const refreshAcct = () => device && act("status", () => api.connectAccount(device.id, provider, "status"), `PC에서 ${b.label} 계정을 다시 읽습니다.`);
   const recheck = () => device && act("check", () => api.checkConnect(device.id, provider), "PC의 RD-AX Connect 창에서 ‘확인 실행’을 눌러 승인하세요.");
-  const stopUse = () => {
-    if (!window.confirm(pc?.route === AUTO_ROUTE
-      ? `내 기기 자동 배정을 끄고 AX 작업에 내 PC를 쓰지 않을까요? 각 PC의 ${b.cli} 로그인은 그대로 남습니다.`
-      : `이 PC에서 AX 작업이 멈춥니다. 모든 구독에서 이 PC 사용이 꺼지고, PC의 ${b.cli} 로그인은 그대로 남습니다. 계속할까요?`)) return;
+  const stopUse = async () => {
+    if (!(await ask(pc?.route === AUTO_ROUTE
+      ? { title: "AX 작업에 내 PC를 쓰지 않을까요?", body: `내 기기 자동 배정이 꺼집니다. 각 PC의 ${b.cli} 로그인은 그대로 남습니다.`, ok: "사용 끄기", danger: true }
+      : { title: "이 PC 사용을 끌까요?", body: `이 PC에서 AX 작업이 멈춥니다. 모든 구독에서 이 PC 사용이 꺼지고, PC의 ${b.cli} 로그인은 그대로 남습니다.`, ok: "사용 끄기", danger: true }))) return;
     act("off", () => api.routeConnect(""));
   };
 
@@ -779,8 +780,8 @@ function ProviderStop({ provider, rank, lead, onPath, solo, pc, toast, reload, l
         <ModelPicker provider={provider} pc={pc} toast={toast} onSaved={reload} />
         {on && <div className="border-t border-line pt-3">
           <label className="flex items-center gap-2 text-t4 text-fg-strong">
-            <input type="checkbox" checked={ask} disabled={!!busy || mobile}
-              onChange={() => act("approval", () => api.providerApproval(device.id, provider, !ask))} />
+            <input type="checkbox" checked={eachTime} disabled={!!busy || mobile}
+              onChange={() => act("approval", () => api.providerApproval(device.id, provider, !eachTime))} />
             {b.label} 작업 매번 승인
           </label>
           <p className="part-note mt-1">PC에서 매번 승인으로 설정하면 구독 설정과 관계없이 승인해야 합니다.</p>

@@ -7,6 +7,7 @@ import { api, fmtTime, type Project, type Rule } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { Empty, SectionHead } from "./ui";
 import { SegChoice } from "./SegTabs";
+import { ask } from "../lib/ask";
 
 const DOMAINS = ["general", "hw", "fw", "me", "regulatory"];
 export const DOMAIN_LABEL: Record<string, string> = { general: "공통", hw: "회로(HW)", fw: "펌웨어(FW)", me: "기구(ME)", regulatory: "인증·규제" };
@@ -52,7 +53,7 @@ function RuleRow({ r, projName, onDone, toast }: { r: Rule; projName: (id: strin
           <button aria-label={r.status === "approved" ? "적용 중지(보관)" : "보류(보관)"} className="rounded-md p-1.5 text-fg-muted hover:bg-surface-subtle hover:text-danger" title={r.status === "approved" ? "적용 중지(보관)" : "보류(보관)"}
             onClick={() => act(() => api.rejectRule(r.rule_id), r.status === "approved" ? "적용을 멈추고 보관했습니다." : "보류(보관)했습니다.")}><X className="h-4 w-4" /></button>
           <button aria-label="삭제" className="rounded-md p-1.5 text-fg-muted hover:bg-surface-subtle hover:text-danger" title="삭제"
-            onClick={() => { if (window.confirm("이 기준을 완전히 삭제할까요?")) act(() => api.deleteRule(r.rule_id), "삭제했습니다."); }}><Trash2 className="h-4 w-4" /></button>
+            onClick={async () => { if (await ask({ title: "이 기준을 완전히 삭제할까요?", body: r.rule_text, ok: "삭제", danger: true })) act(() => api.deleteRule(r.rule_id), "삭제했습니다."); }}><Trash2 className="h-4 w-4" /></button>
         </div>
       )}
     </li>

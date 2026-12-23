@@ -27,6 +27,7 @@ import PhotoLightbox from "./PhotoLightbox";
 import { PersonalGlyph, providerName } from "./AiSignals";
 import { buildIdeaTimeline, lineDiff, stamp as tlStamp, type TimelineEntry } from "../lib/ideaTimeline";
 import { SegTabs } from "./SegTabs";
+import { ask } from "../lib/ask";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 const MAX_FILES = 6;
@@ -279,7 +280,7 @@ function NoteItem({ n, projectId, progress, canModerate, toast, reload, isNew, v
             {!!versions?.length && <span>{versions.map((v) => `v${v}`).join(" · ")} 초안 요청에 보냄</span>}
             {(n.mine || canModerate) && (
               <button className="ml-auto text-fg-subtle hover:text-danger" aria-label="의견 지우기"
-                onClick={(e) => { e.stopPropagation(); window.confirm("팀 의견 기록에서 이 글을 삭제할까요?") && act(() => api.deleteIdeaNote(projectId, n.id), "지웠습니다."); }}>
+                onClick={async (e) => { e.stopPropagation(); if (await ask({ title: "이 의견을 삭제할까요?", body: "팀 의견 기록에서 사라집니다. 이미 만든 초안은 그대로 남습니다.", ok: "삭제", danger: true })) act(() => api.deleteIdeaNote(projectId, n.id), "지웠습니다."); }}>
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             )}

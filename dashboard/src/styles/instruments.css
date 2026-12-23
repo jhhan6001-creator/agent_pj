@@ -962,3 +962,21 @@ small[data-tuck] { display: none; }
   .gauge-bar > b { forced-color-adjust: none; background-color: CanvasText; }
   .split-bar > i, .key { forced-color-adjust: none; }
 }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   19. 묻는 창 (components/AskHost.tsx): 물음 한 줄 · 생기는 일 · 두 단추. 그림도 닫기 표시도 없다
+   ════════════════════════════════════════════════════════════════════════════ */
+.ask { width: min(29rem, 100%); }
+.ask-t { padding: 1.35rem 1.5rem 0; font-size: 1.1333rem; line-height: 1.5; font-weight: 650; word-break: keep-all; overflow-wrap: anywhere; color: rgb(var(--c-fg-strong)); }
+.ask-body { display: grid; gap: 0.85rem; padding: 0.5rem 1.5rem 0; font-size: 1rem; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; color: rgb(var(--c-fg-secondary)); }
+.ask-body > p { white-space: pre-line; }
+.ask-facts { margin-top: 0.25rem; border-block: 1px solid rgb(var(--c-line)); padding-block: 0.5rem; }
+.ask-facts > div { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 0 0.75rem; font-size: 0.9333rem; line-height: 1.8; }
+.ask-facts dt { color: rgb(var(--c-fg-muted)); }
+.ask-facts dd { color: rgb(var(--c-fg-strong)); }
+.ask-acts { display: flex; justify-content: flex-end; gap: 0.5rem; padding: 1.35rem 1.5rem 1.25rem; }
+@media (max-width: 767px) {
+  .ask-body { padding: 0.9rem 1rem 0; }
+  .ask-acts { padding: 1rem 1rem calc(0.9rem + var(--safe-bottom)); }
+  .ask-acts > * { flex: 1 1 0; min-height: 48px; }
+}

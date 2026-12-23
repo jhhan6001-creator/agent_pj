@@ -13,6 +13,7 @@ import { copyText } from "../lib/clipboard";
 import ActionButton from "./ActionButton";
 import { PersonTag } from "./People";
 import { SegTabs } from "./SegTabs";
+import { askValue } from "../lib/ask";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 type View = { cx: number; cy: number; zoom: number };
@@ -164,7 +165,7 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
     try {
       const r = await api.shareDesignView(projectId, detail.pair.id, { center: [v.cx, v.cy], zoom: v.zoom, item_id: picked || undefined });
       const url = `${location.origin}${location.pathname}${r.path}`;
-      if (!(await copyText(url))) { window.prompt("공유 링크", url); return false; }
+      if (!(await copyText(url))) { await askValue({ title: "링크를 자동으로 복사하지 못했습니다", body: "아래 주소를 직접 복사해 보내 주세요.", field: { label: "공유 링크", value: url, readOnly: true }, ok: "닫기", no: "취소" }); return false; }
       toast("받는 사람도 이 과제를 볼 권한이 있어야 링크가 열립니다.", "info");
       return true;
     } catch (e: any) { setErr(e.message); return false; }

@@ -11,6 +11,7 @@ import { api, fmtDay, fmtAgo, type CollabAction, type CollabRequest } from "../a
 import type { MarkShape } from "./Glyphs";
 import { PersonTag } from "./People";
 import { Word, type WordTone } from "./ui";
+import { ask } from "../lib/ask";
 
 type Tone = "info" | "ok" | "err";
 
@@ -197,7 +198,7 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
           )}
           {isRequesterSide && !isAssignee && ["pending", "discussing", "accepted"].includes(c.status) && (
             <button type="button" className="btn-ghost py-1 text-xs text-fg-muted" disabled={busy}
-              onClick={() => { if (window.confirm(`「${c.title}」 협조 요청을 취소할까요? 일정에 올라간 항목도 내려갑니다.`)) respond("cancel", {}, "협조 요청을 취소했습니다."); }}>
+              onClick={async () => { if (await ask({ title: `「${c.title}」 협조 요청을 취소할까요?`, body: "받는 사람 일정에 올라간 항목도 함께 내려갑니다.", ok: "요청 취소", no: "그대로 두기", danger: true })) respond("cancel", {}, "협조 요청을 취소했습니다."); }}>
               요청 취소</button>
           )}
           {participant && (

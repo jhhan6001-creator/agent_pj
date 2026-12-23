@@ -9,6 +9,7 @@ import AdminConsole from "./AdminConsole";
 import { SegTabs } from "../components/SegTabs";
 import StatStrip, { type Stat } from "../components/StatStrip";
 import { PageTabs, pageTabPanelProps } from "../components/PageTabs";
+import { ask } from "../lib/ask";
 
 type Sec = "inbox" | "ops";
 const BUCKETS: { id: string; label: string; hint: string }[] = [
@@ -109,9 +110,9 @@ export default function PipelineImprovePage({ projects, tick, toast, reloadProje
                     <small><Dots items={[names[imp.project_id] ?? "과제", imp.source.startsWith("review") ? "기술 검토에서 보완 필요" : "사람이 고친 내용", fmtAgo(imp.created_at)]} /></small>
                   </div>
                   <div className="find-acts">
-                    <button data-approve className="btn-ghost" onClick={() => {
+                    <button data-approve className="btn-ghost" onClick={async () => {
                       // 되돌리기 API가 없으므로 확인 문구에 그 사실을 적는다(10.10)
-                      if (!window.confirm(`이 개선안을 기준에 반영합니다. 반영 후 되돌릴 수 없음.\n\n${imp.symptom}`)) return;
+                      if (!(await ask({ title: "이 개선안을 기준에 반영할까요?", body: `${imp.symptom}\n반영 후 되돌릴 수 없음.`, ok: "승인 및 반영" }))) return;
                       focusAt.current = idx; void act(() => api.approveImprovement(imp.id), "반영했습니다");
                     }}>승인 및 반영</button>
                     <button className="btn-quiet" onClick={() => { focusAt.current = idx; void act(() => api.dismissImprovement(imp.id), "넘겼습니다"); }}>넘기기</button>

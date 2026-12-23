@@ -11,6 +11,7 @@ import { ProviderMark } from "./ProviderMark";
 import { RouteStop } from "./ConnectRoute";
 import { Dots, Word } from "./ui";
 import { api, fmtClock, AUTO_ROUTE, fmtAgo, type ConnectQueue, type ConnectStatus } from "../api/client";
+import { ask } from "../lib/ask";
 
 type Device = ConnectStatus["devices"][number];
 type Toast = (msg: string, kind?: "ok" | "err" | "info") => void;
@@ -90,7 +91,7 @@ export function MyDevicesPanel({ data, mobile, busy, change, toast, add, detail,
         {queue!.items.map((w) => <div key={w.id} className="flex flex-wrap items-center gap-2 text-t4">
           <Word tone="run" shape="run" className="min-w-0 flex-1 max-sm:basis-full">켜진 내 기기를 기다리는 요청 · {Math.max(1, Math.round(w.waited_s / 60))}분째</Word>
           {w.team_ok && <button className="btn-ghost touch" disabled={!!acting || !team || (!teamOn && team.left <= 0)}
-            onClick={() => window.confirm(`이 요청과 앞으로 30분 동안의 내 에이전트 작업을 팀 엔진(팀 비용)으로 실행할까요? 오늘 ${team?.left ?? 0}회 남았습니다.`)
+            onClick={async () => (await ask({ title: "팀 엔진으로 실행할까요?", body: `이 요청과 앞으로 30분 동안의 내 에이전트 작업이 팀 비용으로 돕니다. 오늘 ${team?.left ?? 0}회 남았습니다.`, ok: "팀 엔진으로 실행" }))
               && act("team:" + w.id, () => api.teamEngine(w.id), "팀 엔진으로 실행합니다.")}>
             {acting === "team:" + w.id ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <IconTeam className="h-4 w-4" aria-hidden />}팀 엔진으로 실행</button>}
           <button className="btn-ghost touch" disabled={!!acting} onClick={() => act("cancel:" + w.id, () => api.cancelQueued(w.id), "요청을 취소했습니다.")}>취소</button>

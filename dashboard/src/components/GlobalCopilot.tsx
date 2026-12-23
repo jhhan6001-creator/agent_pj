@@ -39,6 +39,7 @@ import { useFollowTail } from "../hooks/useFollowTail";
 import { chatToFront, currentProjectView, flashHighlight, onCopilotAsk, onOpenCopilot, onProactiveUpdate, openAiConnection, publishCopilotStatus, requestProjectTab, useRightSlot, VIEW_CHANGE_EVENT } from "../lib/copilotBus";
 import { setTelemetryView, startCopilotTelemetry } from "../lib/copilotTelemetry";
 import { TactileIcon } from "./fx/TactileIcon";
+import { ask, askEither, askValue } from "../lib/ask";
 
 type Tone = "info" | "ok" | "err";
 interface Msg {
@@ -172,8 +173,12 @@ export default function GlobalCopilot({
   };
   const attach = async (files: File[]) => {
     if (!files.length || uploading || !projectId) return;
-    const vision = canRun && files.some(f => /[.](png|jpe?g)$/i.test(f.name))
-      && window.confirm("이미지를 설정된 Vision 모델에 보내 분석할까요? API 비용이 발생할 수 있습니다. 취소하면 원본만 과제에 공유합니다.");
+    let vision = false;
+    if (canRun && files.some(f => /[.](png|jpe?g)$/i.test(f.name))) {
+      const how = await askEither({ title: "AI가 이미지를 읽게 할까요?", body: "설정된 Vision 모델에 보내며 API 비용이 생길 수 있습니다. 원본은 어느 쪽이든 과제에 공유됩니다.", ok: "읽고 공유", no: "원본만 공유" });
+      if (!how) return;
+      vision = how === "ok";
+    }
     setUploading(true);
     try {
       for (const file of files) {
@@ -408,7 +413,7 @@ export default function GlobalCopilot({
     catch (e: any) { toast(e.message || "삭제하지 못했습니다.", "err"); }
   };
   const forgetMemory = async () => {
-    if (!window.confirm("개인 학습 기록(화면 행동 · 제안 반응 기록 · 학습된 순서 · 상시 지시)을 모두 삭제합니다. 과제 자료는 남습니다. 계속하시겠습니까?")) return;
+    if (!(await ask({ title: "개인 학습 기록을 모두 지울까요?", body: "화면 행동 · 제안에 답한 기록 · 학습된 순서 · 상시 지시가 사라집니다. 과제 자료는 남습니다.", ok: "모두 지우기", danger: true }))) return;
     try { await api.forgetCopilotMemory(false); toast("개인 기억을 삭제했습니다.", "ok"); loadDirectives(); load(); }
     catch (e: any) { toast(e.message || "삭제하지 못했습니다.", "err"); }
   };
@@ -493,13 +498,10 @@ export default function GlobalCopilot({
     if (!c) return;
     let value: number | undefined;
     if (option.includes("입력")) {
-      const raw = window.prompt("확인된 수량을 숫자로 입력하십시오.", "");
+      const raw = await askValue({ title: "확인된 수량을 적어 주세요", ok: "기록",
+        field: { label: "수량", number: true, placeholder: "예: 120", problem: (v) => (/^\d+$/.test(v) ? "" : "0 이상의 정수로 적어 주세요.") } });
       if (raw === null) return;
-      value = Number.parseInt(raw.trim(), 10);
-      if (!Number.isFinite(value) || value < 0) {
-        toast("수량은 0 이상의 정수로 입력하십시오.", "err");
-        return;
-      }
+      value = Number.parseInt(raw, 10);
     }
     setBusyKey(item.key);
     try {

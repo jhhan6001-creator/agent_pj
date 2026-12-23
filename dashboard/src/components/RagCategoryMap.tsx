@@ -12,6 +12,7 @@ import StatStrip from "./StatStrip";
 import { Card, Dots, Empty, Word } from "./ui";
 import { useAuth } from "../context/AuthContext";
 import { useMedia } from "../hooks/useIsMobile";
+import { ask } from "../lib/ask";
 
 const TIERS = ["company", "project", "domain"] as const;
 
@@ -45,7 +46,7 @@ export default function RagCategoryMap({ tick, projects, toast, extra }: {
     catch (e: any) { toast(e.message, "err"); }
   };
   const remove = async (d: RagCatalogDoc) => {
-    if (!window.confirm(`'${d.source_file}' 를 영구 삭제할까요?\n벡터 · 카탈로그 · 적재 기록이 모두 지워지며 되돌릴 수 없습니다.`)) return;
+    if (!(await ask({ title: `「${d.source_file}」을 영구 삭제할까요?`, body: "벡터 · 카탈로그 · 적재 기록이 모두 지워지며 되돌릴 수 없습니다. 검색에서만 빼려면 「AI 검색에 사용」을 끄세요.", ok: "영구 삭제", danger: true }))) return;
     try { const r = await api.ragAction(d.doc_id, "delete_permanent"); toast(`영구 삭제했습니다: ${d.source_file} (조각 ${r.deleted_chunks}개)`, "ok"); setOpenId(""); void load(false); }
     catch (e: any) { toast(e.message, "err"); }
   };
