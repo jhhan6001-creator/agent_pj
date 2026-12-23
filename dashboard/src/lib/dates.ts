@@ -28,6 +28,12 @@ export const fmtNear = (w: When, now: When = Date.now()) => (w && fmtDay(w) === 
 export const dayWord = (label: string, held = false) =>
   (label || "").replace(/D-Day/g, "오늘 마감").replace(/D\+(\d+)/g, (_, n: string) => (!held ? `${n}일 지남` : n === "0" ? "오늘 생김" : `${n}일째`));
 
+/** 걸린 시간: 「42초」 「1분 12초」 「1시간 3분」 「2일」. 1시간까지는 초를 함께 보여 움직이고 있음을 알 수 있다 */
+export const spanText = (sec: number) => {
+  const s = Math.max(0, Math.floor(sec));
+  return s < 60 ? `${s}초` : s < 3600 ? `${Math.floor(s / 60)}분 ${s % 60}초` : s < 86400 ? `${Math.floor(s / 3600)}시간 ${Math.floor((s % 3600) / 60)}분` : `${Math.floor(s / 86400)}일`;
+};
+
 /** 마감일까지 남은 날: 「3일 지남」 · 「오늘 마감」 · 「D-2」 */
 export const dday = (due: string) => {
   if (!due) return null;

@@ -6,7 +6,7 @@
 //  4.30.0 (ADR 050): 쉬는 자리를 반 칸씩 어긋나게 놓고, 이름은 일하는 캐릭터에만 단다. 쉬는 캐릭터는 손을 대거나 고르면 이름이 나온다
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactElement, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Palette, X } from "lucide-react";
-import { api, type ExecEvent, type OfficePreset, type Project } from "../api/client";
+import { api, fmtClock, type ExecEvent, type OfficePreset, type Project } from "../api/client";
 import { useUiPrefs } from "../hooks/useUiPrefs";
 import { StatusMark, type MarkShape } from "./Glyphs";
 import MobileBottomSheet from "./MobileBottomSheet";
@@ -180,8 +180,6 @@ const OfficeScene = memo(function OfficeScene({ P }: { P: OfficePalette }) {
   );
 });
 
-const p2 = (n: number) => String(n).padStart(2, "0");
-const hhmmss = (iso_: string) => { const d = new Date(iso_); return isNaN(d.getTime()) ? "--:--:--" : `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
 const short = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
 
 /** 말풍선 (HTML · 글자는 화면 픽셀로 또렷하게) */
@@ -298,7 +296,7 @@ function AgentLog({ id, events, names, onOpen }: { id: string; events: Ev[]; nam
       {rows.map((e) => (
         <li key={e.id} className="px-4 py-2">
           <div className="flex flex-wrap items-center gap-x-2 text-xs text-fg-muted">
-            <span className="mono whitespace-nowrap">{hhmmss(e.created_at)}</span><span className="whitespace-nowrap">{e.agent_id} · {e.status}</span>
+            <span className="mono whitespace-nowrap">{fmtClock(e.created_at, true)}</span><span className="whitespace-nowrap">{e.agent_id} · {e.status}</span>
             {e.project_id && onOpen && <button className="ml-auto max-w-full truncate text-fg-secondary hover:underline" onClick={() => onOpen(e.project_id)}>{names[e.project_id] || "제목 미정 과제"}</button>}
           </div>
           <div className="mt-0.5 break-words text-fg">{e.message || "-"}</div>
@@ -463,7 +461,7 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
               {feed.length ? feed.map((e) => {
                 const a = OFFICE_AGENTS.find((x) => x.id === officeAgentOf(e.agent_id))!;
                 return (
-                  <div key={e.id} className="truncate"><span className="num mr-2 text-fg-subtle">{hhmmss(e.created_at)}</span>
+                  <div key={e.id} className="truncate"><span className="num mr-2 text-fg-subtle">{fmtClock(e.created_at, true)}</span>
                     <button type="button" className="mr-1.5 font-semibold text-fg hover:underline" onClick={() => setSel(a.id)}>{prefs.agents[a.id]?.nickname || a.label}</button>{e.message}</div>
                 );
               }) : <div>아직 실행 기록이 없습니다. 과제를 지시하면 캐릭터가 해당 구역으로 이동합니다.</div>}

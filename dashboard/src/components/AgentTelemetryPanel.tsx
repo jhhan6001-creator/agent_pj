@@ -2,6 +2,7 @@
 // (이력) v0.8 에이전트 가동 텔레메트리 — 행마다 상태(RUN/IDLE/ERR) · 라이브 경과 타이머 · 최근 24시간 1시간 단위 24칸
 import { useEffect, useState } from "react";
 import { fmtAgo, type AgentRow, type AgentTelemetry } from "../api/client";
+import { spanText } from "../lib/dates";
 import AgentMark from "./AgentMark";
 import MiniBars from "./MiniBars";
 import { SkeletonRows } from "./motion";
@@ -14,15 +15,8 @@ const AGENT_KO: Record<string, string> = {
   researcher: "리서치 총괄", engineering: "회로·펌웨어·기구", reviewer: "기술 검토", ppt: "보고서(PPT) 작성", router: "작업 배분·일정",
 };
 
-/** 실행이 얼마나 이어지고 있는지. 1시간까지는 초를 함께 보여 움직이고 있음을 알 수 있다 */
-export function elapsed(fromIso: string, now: number) {
-  if (!fromIso) return "-";
-  const s = Math.max(0, Math.floor((now - new Date(fromIso).getTime()) / 1000));
-  if (s < 60) return `${s}초`;
-  if (s < 3600) return `${Math.floor(s / 60)}분 ${String(s % 60).padStart(2, "0")}초`;
-  if (s < 86400) return `${Math.floor(s / 3600)}시간 ${Math.floor((s % 3600) / 60)}분`;
-  return `${Math.floor(s / 86400)}일`;
-}
+/** 실행이 얼마나 이어지고 있는지 */
+export const elapsed = (fromIso: string, now: number) => (fromIso ? spanText((now - new Date(fromIso).getTime()) / 1000) : "");
 
 export default function AgentTelemetryPanel({ data, onRow }: { data: AgentTelemetry | null; onRow?: (r: AgentRow) => void }) {
   const [now, setNow] = useState(Date.now());

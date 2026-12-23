@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Check } from "lucide-react";
 import type { BusEvent } from "../api/client";
 import { engineFor, personalFor, useAiActivity } from "../lib/aiActivity";
+import { spanText } from "../lib/dates";
 import { ENGINE_INK, EngineGlyph, PERSONAL_INK, PersonalGlyph, providerName } from "./AiSignals";
 import { ProviderMark, providerKey } from "./ProviderMark";
 import { useOffscreenPause } from "../hooks/useOffscreenPause";
@@ -30,8 +31,6 @@ export function sourceLabel({ personal, who = "", provider = "", agent = "" }: {
   if (personal) return who ? `${who}님의 개인 AI` : `내 AI${provider ? ` · ${providerName(provider)}` : ""}`;
   return `AX 코어 엔진${agent ? ` · ${agent} 담당` : ""}`;
 }
-
-const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 
 export default function AiWorking({ projectId, title, events, since, hint, source = "engine", who = "", asker = "", className = "" }: {
   projectId: string; title: string; events: BusEvent[]; since: number; hint?: string;
@@ -70,13 +69,12 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
   // PC가 이미 실행 중이면 「승인하세요」 안내는 지난 말이므로 뺀다
   const tidy = (t: string) => (mine && !wait ? t.replace(/\s*·\s*PC 알림에서 실행을 승인하세요/, "") : t);
   return (
-    <div role="status" aria-live="polite"
-      className={`ai-working border border-line bg-surface ${className}`}>
+    <div className={`ai-working border border-line bg-surface ${className}`}>
       <div className="flex items-center gap-3 px-4 py-3">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center" aria-hidden>
           {personal ? <PersonalGlyph size={28} state={mine?.state ?? "running"} /> : <EngineGlyph size={28} agentColor={eng?.color} />}
         </span>
-        <div className="min-w-0 flex-1">
+        <div role="status" className="min-w-0 flex-1">{/* 경과 시간은 1초마다 바뀌어 읽는 구역 밖에 둔다 */}
           <div className="ai-src max-w-full" style={{ color: personal ? PERSONAL_INK : ENGINE_INK }}>
             {logo && <ProviderMark provider={logo} size={14} />}
             <span className="truncate">{srcLabel}</span>
@@ -86,7 +84,7 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
           <div className={`truncate text-sm font-semibold ${wait ? "text-warn" : "text-fg-strong"}`}>{shown}</div>
           <div className={`text-xs ${wait ? "text-warn/90" : "truncate text-fg-muted"}`}>{tidy(sub)}</div>
         </div>
-        <span className="mono shrink-0 text-xs tabular-nums text-fg-muted" aria-label={`${elapsed}초 경과`}>{mmss(elapsed)}</span>
+        <span className="num shrink-0 text-t5 text-fg-muted">{spanText(elapsed)}</span>
       </div>
       {steps.length > 1 && (
         <ol className="space-y-1 border-t border-line px-4 py-2 text-xs">

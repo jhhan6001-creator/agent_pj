@@ -191,7 +191,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   };
   const gpsBar = <ProjectGpsBanner flow={flow} data={planRes} project={project} pmName={pm?.pm_name} busy={busy} incubating={incubating} mobile={mobile} converting={converting}
     canApprove={can("approve_gates")} canArtifacts={can("view_artifacts")} onOpenPlan={() => setSub("plan")} onConvert={convertPlan} onOpen={setSub}
-    onStation={(key, kind) => (kind === "plan" ? setSub("plan") : chooseStage(key))} />;
+    onStation={(key, kind) => { if (kind !== "plan") return chooseStage(key); setSub("plan"); flashHighlight(`plan-stage-${key}`); }} />;
 
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     try { await fn(); toast(ok, "ok"); reload(); load(); } catch (e: any) { toast(e.message, "err"); }

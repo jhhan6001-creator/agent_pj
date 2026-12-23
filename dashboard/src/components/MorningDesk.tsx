@@ -302,7 +302,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
       </div>
       <ul className="divide-y divide-line">
         {collabs.map((c) => (
-          <CollabCard key={c.id} c={c} me={me} showProject row onOpenProject={() => openPlan(c.project_id)}
+          <CollabCard key={c.id} c={c} me={me} showProject onOpenProject={() => openPlan(c.project_id)}
             onChanged={() => load()} toast={toast} />
         ))}
       </ul>

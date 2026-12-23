@@ -554,6 +554,42 @@ const checks = {
     ok("모션 감소: 위치 이동이 즉시 끝난다", (await plane.evaluate((e) => parseFloat(getComputedStyle(e).transitionDuration))) <= 0.001);
     await ctx.close();
   },
+  /* 4.30.0 과제 계획: 줄을 펼쳐 고치고, 되돌리기 어려운 일은 AX 확인 창이 묻는다 */
+  async "plan-board"(ok) {
+    for (const size of [PC, PHONE]) {
+      const w = size.width;
+      const { ctx, page, errors } = await open(size, { hash: "p/P-SYN-001", scenario: "plan-review" });
+      const sent = [];
+      page.on("request", (r) => { if (r.method() !== "GET" && /\/plan(\/|$)/.test(r.url()) && !/read/.test(r.url())) sent.push(`${r.method()} ${r.url().split("/plan").pop()}`); });
+      await page.getByRole("tab", { name: /과제 계획/ }).click();
+      const stop = (n) => page.locator(".plan-course .stop").nth(n), headOf = (n) => stop(n).locator(".plan-head");
+      await headOf(0).waitFor({ timeout: 8000 });
+      const isOpen = async (n) => (await headOf(n).getAttribute("aria-expanded")) === "true";
+      ok(`${w}: 첫 단계와 새 의견이 달린 단계만 펼쳐 둔다`, (await isOpen(0)) && !(await isOpen(1)) && (await isOpen(2)) && !(await isOpen(3)));
+      ok(`${w}: 닫힌 줄에서도 목표 · 산출물을 읽는다`, /정전류 스위칭[\s\S]*비교표와 추천안/.test(await stop(1).innerText()));
+      ok(`${w}: 채운 단추는 하나(반영할 의견이 있으면 재정리)`, (await page.locator(".plan-wrap .btn-primary:visible").allInnerTexts()).join() === "AI에게 의견 반영해 계획 재정리", (await page.locator(".plan-wrap .btn-primary:visible").allInnerTexts()).join());
+      await headOf(1).click();
+      await page.getByRole("button", { name: "2단계 고치기" }).click();
+      ok(`${w}: 고치기는 그 줄에서 열리고 첫 칸에 초점이 간다`, (await page.evaluate(() => document.activeElement?.value)) === "구동 방식 비교");
+      ok(`${w}: 고치는 동안 채운 단추는 저장 하나`, (await page.locator(".plan-wrap .btn-primary:visible").allInnerTexts()).join().trim() === "저장");
+      await stop(1).getByRole("button", { name: "취소" }).click();
+      const drop = page.getByRole("button", { name: "1단계 빼기" });
+      await drop.click();
+      const dlg = page.getByRole("alertdialog").or(page.getByRole("dialog", { name: /계획에서 뺄까요/ })).last();
+      await dlg.waitFor({ timeout: 3000 });
+      await page.waitForTimeout(350);
+      ok(`${w}: 지우는 물음은 「그대로 두기」에 초점을 둔다`, /그대로 두기/.test(await active(page)), await active(page));
+      await page.keyboard.press("Escape");
+      await dlg.waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+      ok(`${w}: Esc 로 닫으면 아무것도 보내지 않고 눌렀던 단추로 돌아온다`, !sent.length && /1단계 빼기/.test(await active(page)), `${sent.join()} ${await active(page)}`);
+      await drop.click();
+      await dlg.getByRole("button", { name: "단계 빼기" }).click();
+      await page.waitForTimeout(300);
+      ok(`${w}: 단계 빼기를 누르면 한 번 보낸다`, sent.length === 1 && /^DELETE \/stages\/st_r1/.test(sent[0]), sent.join());
+      ok(`${w}: 가로 넘침 · 오류 없음`, !errors.length && (await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), errors[0]);
+      await ctx.close();
+    }
+  },
   async "plan-diff"(ok) {
     const { ctx, page, errors } = await open(PC, { hash: "p/P-SYN-001", scenario: "flow42" });
     await page.getByRole("tab", { name: /과제 계획/ }).click();
@@ -562,7 +598,7 @@ const checks = {
     const d = page.locator("[data-plan-diff]");
     await d.waitFor();
     const s = await d.innerText();
-    ok("달라진 단계만 담당 · 기한을 비교한다", /시제품 검증/.test(s) && /박서준[\s\S]*이수민/.test(s) && /2027-01-08[\s\S]*2027-01-15/.test(s) && !/요구 조건 정리/.test(s), s);
+    ok("달라진 단계만 담당 · 기한을 비교한다", /시제품 검증/.test(s) && /박서준[\s\S]*이수민/.test(s) && /1월 8일[\s\S]*1월 15일/.test(s) && !/요구 조건 정리/.test(s), s);
     await t.click();
     ok("끄면 전체 단계로 돌아온다", (await d.count()) === 0 && (await page.getByText("요구 조건 정리").count()) > 0);
     ok("오류 없음", !errors.length, errors[0]);

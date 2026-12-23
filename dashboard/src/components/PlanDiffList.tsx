@@ -2,9 +2,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type PlanStage } from "../api/client";
 import { planDiff, type DiffStage } from "../lib/planDiff";
+import { dateText } from "../lib/when";
+import { Word } from "./ui";
 
-const TONE = { added: "accent", removed: "danger", changed: "warn" } as const;
+// 달라졌다는 것은 문제가 아니다: 새 단계만 청록으로, 빠진 단계는 흐리게 적는다(빨강 · 호박은 멈춤 · 확인에만 쓴다)
+const TONE = { added: "accent", removed: "muted", changed: "neutral" } as const;
 const NAME = { added: "새 단계", removed: "빠진 단계", changed: "달라짐" };
+/** 기한은 저장된 날짜(2026-12-24)로 오므로 읽는 말로 바꾼다. 「기한 없음」 같은 글은 그대로 둔다 */
+const said = (label: string, v: string) => (label === "기한" ? dateText(v) : v) || "없음";
 
 export default function PlanDiffList({ projectId, version, stages, people }: {
   projectId: string; version: number; stages: PlanStage[]; people: { email: string; name: string }[];
@@ -20,30 +25,28 @@ export default function PlanDiffList({ projectId, version, stages, people }: {
   }, [projectId, version, again]);
   const d = useMemo(() => old && planDiff(old, stages, Object.fromEntries(people.map((p) => [p.email.toLowerCase(), p.name]))), [old, stages, people]);
 
-  if (err) return <p role="alert" className="text-sm text-danger">{err} <button type="button" className="btn-ghost ml-2" onClick={() => setAgain(again + 1)}>다시 불러오기</button></p>;
-  if (!d) return <p role="status" className="text-sm text-fg-muted">v{version} 계획을 불러오는 중입니다.</p>;
+  if (err) return <p role="alert" className="text-t4 text-danger">{err} <button type="button" className="btn-ghost ml-2" onClick={() => setAgain(again + 1)}>다시 불러오기</button></p>;
+  if (!d) return <p role="status" className="text-t4 text-fg-muted">v{version} 계획을 불러오는 중입니다.</p>;
   return (
     <section aria-label={`v${version} 대비 달라진 단계`} data-plan-diff>
-      {!d.rows.length && <p className="text-sm text-fg-secondary">v{version}과 달라진 단계가 없습니다.</p>}
-      <ul className="divide-y divide-line">
+      {!d.rows.length && <p className="text-t4 text-fg-secondary">v{version}과 달라진 단계가 없습니다.</p>}
+      <ul className="plan-diff">
         {d.rows.map((r) => (
-          <li key={r.key} className="py-3 first:pt-0">
-            <p className="flex flex-wrap items-center gap-2 font-semibold text-fg-strong">{r.title}<span className="chip" data-tone={TONE[r.change]}>{NAME[r.change]}</span></p>
+          <li key={r.key}>
+            <p className="plan-name"><b className="trail-title">{r.title}</b><Word tone={TONE[r.change]}>{NAME[r.change]}</Word></p>
             {r.rows.length > 0 && (
-              <table className="mt-1.5 w-full table-fixed text-left text-sm">
-                <thead className="text-fg-muted"><tr><th scope="col" className="w-24 font-medium">항목</th><th scope="col" className="font-medium">v{version}</th><th scope="col" className="font-medium">지금</th></tr></thead>
+              <table>
+                <thead><tr><th scope="col">항목</th><th scope="col">v{version}</th><th scope="col">지금</th></tr></thead>
                 <tbody>{r.rows.map((x) => (
-                  <tr key={x.label} className="align-top"><th scope="row" className="py-1 font-normal text-fg-muted">{x.label}</th>
-                    <td className="break-words py-1 pr-3 text-fg-secondary">{x.before || "없음"}</td>
-                    <td className="break-words py-1 font-semibold text-fg-strong">{x.after || "없음"}</td></tr>
+                  <tr key={x.label}><th scope="row">{x.label}</th><td>{said(x.label, x.before)}</td><td>{said(x.label, x.after)}</td></tr>
                 ))}</tbody>
               </table>
             )}
-            {r.others.length > 0 && <p className="mt-1 text-sm text-fg-muted">{r.rows.length ? "그 밖에 " : ""}{r.others.join(", ")} 내용이 달라졌습니다.</p>}
+            {r.others.length > 0 && <p className="plan-sub">{r.rows.length ? "그 밖에 " : ""}{r.others.join(", ")} 내용이 달라졌습니다.</p>}
           </li>
         ))}
       </ul>
-      {d.byTitle && d.rows.length > 0 && <p className="mt-2 break-keep text-sm text-fg-muted">이 판본은 단계 이름으로 맞춰 비교했습니다. 이름을 고친 단계는 새 단계와 빠진 단계로 나뉘어 보일 수 있습니다.</p>}
+      {d.byTitle && d.rows.length > 0 && <p className="plan-sub mt-2">이 판본은 단계 이름으로 맞춰 비교했습니다. 이름을 고친 단계는 새 단계와 빠진 단계로 나뉘어 보일 수 있습니다.</p>}
     </section>
   );
 }

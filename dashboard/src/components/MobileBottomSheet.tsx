@@ -18,6 +18,13 @@ export default function MobileBottomSheet({ open, onClose, title, kicker, childr
   const [active, setActive] = useState<number | string | null>(SHEET_SNAPS[0]);
   const { height: vvh, keyboardHeight } = useVisualViewport(open && keyboardDock);
 
+  // 4.30.0: 열리면 초점이 시트 안으로 들어가고, 닫히면 연 단추로 돌아간다(vaul 은 초점을 옮기지 않는다).
+  //  글자 칸으로는 돌려보내지 않는다. 닫자마자 가상 키보드가 다시 올라온다
+  const opener = useRef<Element | null>(null);
+  const was = useRef(false);
+  if (open && !was.current) opener.current = document.activeElement;
+  was.current = open;
+
   useEffect(() => { if (open) setActive(SHEET_SNAPS[0]); }, [open]);
   // 1.7.0: 열려 있는 동안 html.sheet-open → body overscroll 잠금 + 당겨서 새로고침 중지 (시트 여러 개면 개수로 센다)
   useEffect(() => {
@@ -42,6 +49,14 @@ export default function MobileBottomSheet({ open, onClose, title, kicker, childr
       <Drawer.Portal>
         <Drawer.Overlay className="scrim fixed inset-0 z-scrim bg-scrim/65" />
         <Drawer.Content aria-describedby={undefined} style={dockStyle}
+          onOpenAutoFocus={(e) => {
+            const box = e.currentTarget as HTMLElement;
+            (box.querySelector<HTMLElement>("[data-autofocus]") ?? box).focus({ preventScroll: true });
+          }}
+          onCloseAutoFocus={() => {
+            const el = opener.current, now = document.activeElement;
+            if (el instanceof HTMLElement && el.isConnected && !el.matches("input, textarea, select") && (!now || now === document.body)) el.focus({ preventScroll: true });
+          }}
           className={`fixed inset-x-0 bottom-0 z-modal flex flex-col glass-thick rounded-t-2xl border-t border-line-strong outline-none transition-[bottom] duration-hover ease-drawer ${
             snap ? "h-full" : "max-h-[92dvh]"}`}>
           {/* 4.30.0: snap 이면 시트의 보이는 높이(55% 또는 92%)에 맞춘 칸 안에 머리 · 본문 · 단추를 담는다. 머리 높이가 달라도 아래 단추가 화면 밖으로 밀리지 않는다 */}
