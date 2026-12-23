@@ -17,6 +17,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+from . import change_log
+from .change_log import Entity, Field, tracking
 from .db_utils import connect as db_connect, retry_locked
 
 EVENT_STATUSES = ("queued", "running", "reviewing", "rejected", "passed", "escalated", "waiting", "failed",
@@ -26,6 +28,12 @@ RULE_STATUSES = ("proposed", "approved", "archived")
 RULE_STATUS_ALIASES = {"pending": "proposed"}  # v0.62: 옛 이름(pending) 도 받아 준다
 RULE_PROMPT_LIMIT = 12
 RULE_SIMILARITY = 0.82  # 같은 domain 안에서 이 이상 비슷하면 같은 규칙으로 보고 evidence_count 만 올린다
+
+RULE = Entity("rule", "설계 · 검토 기준", "team", "learned_rules", (
+    Field("rule_text", "내용", "long"),
+    Field("domain", "분야", "choice", {"general": "공통", "hw": "회로", "fw": "펌웨어", "me": "기구", "regulatory": "규제"}),
+    Field("status", "상태", "choice", {"proposed": "승인 대기", "pending": "승인 대기", "approved": "적용 중", "archived": "보관"})),
+    pk="rule_id", title="rule_text", project="")
 
 
 def normalize_rule_status(status: Optional[str]) -> Optional[str]:
@@ -157,6 +165,11 @@ class Telemetry:
         migrate(self.db_path)
         with self._lock, self._conn:  # v0.8: billed_to (팀 공용 키 'team' / 팀원 개인 키 이메일)
             ensure_billed_to(self._conn)
+            # Platform 4.29.0: 이 실행을 시킨 사람. 이전 실행은 빈 값(기록 없음)으로 둔다
+            have = {r[1] for r in self._conn.execute("PRAGMA table_info(pipeline_runs)")}
+            for col in ("requested_by", "requested_name"):
+                if col not in have:
+                    self._conn.execute(f"ALTER TABLE pipeline_runs ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
 
     def close(self) -> None:
         self._conn.close()
@@ -226,11 +239,12 @@ class Telemetry:
     def start_run(self, project_id: str, thread_id: str, plan: dict[str, Any]) -> str:
         run_id = f"run_{_now().strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:6]}"
         with self._lock, self._conn:
+            who, _agent = change_log.resolve_who(self._conn)
             self._conn.execute(
-                "INSERT INTO pipeline_runs(run_id, project_id, thread_id, playbook_id, intent, plan_json, status, started_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, 'running', ?)",
+                "INSERT INTO pipeline_runs(run_id, project_id, thread_id, playbook_id, intent, plan_json, status, started_at, "
+                "requested_by, requested_name) VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)",
                 (run_id, project_id, thread_id or "", plan.get("playbook_id") or "", plan.get("intent_summary") or "",
-                 json.dumps(plan, ensure_ascii=False, default=str), _now_iso()),
+                 json.dumps(plan, ensure_ascii=False, default=str), _now_iso(), who.email, who.name),
             )
         return run_id
 
@@ -409,7 +423,7 @@ class Telemetry:
         rule = {"rule_id": f"rule_{uuid.uuid4().hex[:10]}", "domain": domain, "rule_text": text[:1000],
                 "source_project_id": source_project_id or "", "status": status, "created_at": _now_iso(),
                 "evidence_count": max(1, int(evidence_count)), "source_run_id": source_run_id or ""}
-        with self._lock, self._conn:
+        with self._lock, self._conn, tracking(self._conn, RULE.at(rule["rule_id"])):
             self._conn.execute(
                 "INSERT INTO learned_rules(rule_id, domain, rule_text, source_project_id, status, created_at, "
                 "evidence_count, source_run_id) VALUES (:rule_id, :domain, :rule_text, :source_project_id, :status, "
@@ -475,7 +489,7 @@ class Telemetry:
             if not rule_text.strip():
                 raise ValueError("기준 내용이 비어 있습니다.")
             sets["rule_text"] = rule_text.strip()
-        with self._lock, self._conn:
+        with self._lock, self._conn, tracking(self._conn, RULE.at(rule_id)):
             if sets:
                 cur = self._conn.execute(f"UPDATE learned_rules SET {', '.join(k + ' = ?' for k in sets)} WHERE rule_id = ?",
                                          (*sets.values(), rule_id))
@@ -484,15 +498,17 @@ class Telemetry:
             row = self._conn.execute("SELECT * FROM learned_rules WHERE rule_id = ?", (rule_id,)).fetchone()
         return dict(row) if row else None
 
+    @retry_locked
     def delete_rule(self, rule_id: str) -> bool:
-        with self._lock, self._conn:
+        with self._lock, self._conn, tracking(self._conn, RULE.at(rule_id)):
             return self._conn.execute("DELETE FROM learned_rules WHERE rule_id = ?", (rule_id,)).rowcount > 0
 
+    @retry_locked
     def set_rule_status(self, rule_id: str, status: str) -> Optional[dict[str, Any]]:
         status = normalize_rule_status(status) or ""
         if status not in RULE_STATUSES:
             raise ValueError(f"status 는 {RULE_STATUSES} 중 하나여야 합니다.")
-        with self._lock, self._conn:
+        with self._lock, self._conn, tracking(self._conn, RULE.at(rule_id)):
             cur = self._conn.execute("UPDATE learned_rules SET status = ? WHERE rule_id = ?", (status, rule_id))
             if cur.rowcount == 0:
                 return None

@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
+from .change_log import Entity, Field, Target, derived, size_text, tracking
 from .db_utils import connect as db_connect, db_transaction, retry_locked
 
 log = logging.getLogger("rdax.collab")
@@ -48,6 +49,16 @@ SCHEDULE_LABELS = {"": "", "pending": "일정 반영 대기", "synced": "일정 
 _ITEM_STATUS = {"pending": "in_progress", "discussing": "in_progress", "accepted": "in_progress",
                 "declined": "dismissed", "cancelled": "dismissed", "done": "done"}
 COLLAB_ACTIONS = ("accept", "propose", "decline", "agree", "counter", "cancel", "done", "comment")
+COLLAB_VERBS = {"accept": "수락", "propose": "조율 제안", "decline": "거절", "agree": "제안 동의", "counter": "다시 제안",
+                "cancel": "요청 취소", "done": "완료", "comment": "의견"}
+
+COLLAB = Entity("collab", "협조 요청", "work", "collab_requests", (
+    Field("title", "제목"), Field("description", "내용", "long"), Field("assignee_email", "받는 사람", "person"),
+    Field("due_date", "요청 기한", "date"), Field("confirmed_due", "합의한 기한", "date"),
+    Field("status", "상태", "choice", COLLAB_STATUS_LABELS, first="pending")))
+INPUT = Entity("input", "과제 입력자료", "file", "project_inputs", (
+    Field("category", "구분", "choice", INPUT_CATEGORIES, first="other"), Field("memo", "메모", "long"),
+    Field("size_bytes", "크기", read=size_text)), title="original_name", made="올림")
 
 
 def _valid_date(value: str) -> str:
@@ -225,9 +236,10 @@ class CollabAndInputsStore:
         return dict(row) if row else None
 
     @retry_locked
-    def _exec(self, sql: str, args: Any = ()) -> int:
+    def _exec(self, sql: str, args: Any = (), change: Optional[Target] = None) -> int:
+        """change: 변경 이력에 남길 행 (바꾸기 전 · 뒤 값을 같은 거래에 적는다)."""
         params = args if isinstance(args, dict) else tuple(args)
-        with self._lock, self._conn:
+        with self._lock, self._conn, tracking(self._conn, change):
             return self._conn.execute(sql, params).rowcount
 
     # ------------------------------------------------------------------ 1. 프로젝트 PM 지정
@@ -246,6 +258,12 @@ class CollabAndInputsStore:
             return {"project_id": project_id, "pm_email": em, "pm_name": (u or {}).get("display_name") or em.split("@")[0],
                     "assigned_by": owner.get("owner_set_by", ""), "updated_at": owner.get("owner_set_at", "")}
         return row or {"project_id": project_id, "pm_email": "", "pm_name": "", "assigned_by": "", "updated_at": ""}
+
+    def pm_emails(self) -> dict[str, str]:
+        """과제 → 담당(PM) 이메일. get_pm 과 같은 순서로 고른다 (과제 목록에서 한 번에)."""
+        owners = {pid: (o.get("owner_email") or "").lower() for pid, o in self.engine.ops.project_owners().items()}
+        return {**owners, **{r["project_id"]: r["pm_email"] for r in self._rows(
+            "SELECT project_id, pm_email FROM project_pms WHERE pm_email <> ''")}}
 
     def set_pm(self, project_id: str, pm_email: str, *, assigned_by: str = "") -> dict[str, Any]:
         em = (pm_email or "").strip().lower()
@@ -438,7 +456,7 @@ class CollabAndInputsStore:
 
     @retry_locked
     def _insert_collab(self, values: tuple[Any, ...], first: dict[str, Any]) -> None:
-        with db_transaction(self._conn, self._lock) as conn:
+        with db_transaction(self._conn, self._lock) as conn, tracking(conn, COLLAB.at(values[0], verb="보냄")):
             conn.execute(
                 "INSERT INTO collab_requests(id, project_id, stage_id, requester_email, requester_name, assignee_email, "
                 "assignee_name, title, description, due_date, status, created_at, updated_at) "
@@ -530,26 +548,27 @@ class CollabAndInputsStore:
                 raise CollabConflict(self._hydrate_collab(cur))
             if status not in allowed:
                 raise ValueError(f"지금 상태({COLLAB_STATUS_LABELS.get(status, status)})에서는 할 수 없는 응답입니다.")
-            proposal = self._open_proposal(self._responses(req_id))
-            self._add_response(conn, req_id, response)
-            if act == "comment":  # 의견은 상태도 번호도 바꾸지 않아 다른 사람의 수락을 막지 않는다
-                conn.execute("UPDATE collab_requests SET updated_at=? WHERE id=?", (response["created_at"], req_id))
-                return False
-            new_status = {"accept": "accepted", "propose": "discussing", "decline": "declined", "agree": "accepted",
-                          "counter": "pending", "cancel": "cancelled", "done": "done"}[act]
-            due = cur["due_date"]
-            if act == "agree":  # 받는 사람이 이번 조율에서 제안한 마지막 기한으로 확정
-                due = proposal or due
-            elif act == "counter" and response["proposed_due_date"]:
-                due = response["proposed_due_date"]  # 요청자가 다시 제안한 기한이 새 요청 기한
-            confirmed = due if new_status == "accepted" else cur["confirmed_due"]
-            # 합의한 기한이 바뀌거나 끝난 요청만 일정을 다시 맞춘다. 조율 중에는 합의한 기한이 달력에 그대로 남는다.
-            touch = new_status == "accepted" or (act in ("cancel", "decline", "done") and
-                                                 (cur["linked_milestone_id"] or cur["schedule_state"] == "pending"))
-            conn.execute(
-                "UPDATE collab_requests SET status=?, due_date=?, confirmed_due=?, schedule_state=?, version=version+1, "
-                "updated_at=? WHERE id=?",
-                (new_status, due, confirmed, "pending" if touch else cur["schedule_state"], response["created_at"], req_id))
+            with tracking(conn, COLLAB.at(req_id, verb=COLLAB_VERBS[act], summary=response["note"])):
+                proposal = self._open_proposal(self._responses(req_id))
+                self._add_response(conn, req_id, response)
+                if act == "comment":  # 의견은 상태도 번호도 바꾸지 않아 다른 사람의 수락을 막지 않는다
+                    conn.execute("UPDATE collab_requests SET updated_at=? WHERE id=?", (response["created_at"], req_id))
+                    return False
+                new_status = {"accept": "accepted", "propose": "discussing", "decline": "declined", "agree": "accepted",
+                              "counter": "pending", "cancel": "cancelled", "done": "done"}[act]
+                due = cur["due_date"]
+                if act == "agree":  # 받는 사람이 이번 조율에서 제안한 마지막 기한으로 확정
+                    due = proposal or due
+                elif act == "counter" and response["proposed_due_date"]:
+                    due = response["proposed_due_date"]  # 요청자가 다시 제안한 기한이 새 요청 기한
+                confirmed = due if new_status == "accepted" else cur["confirmed_due"]
+                # 합의한 기한이 바뀌거나 끝난 요청만 일정을 다시 맞춘다. 조율 중에는 합의한 기한이 달력에 그대로 남는다.
+                touch = new_status == "accepted" or (act in ("cancel", "decline", "done") and
+                                                     (cur["linked_milestone_id"] or cur["schedule_state"] == "pending"))
+                conn.execute(
+                    "UPDATE collab_requests SET status=?, due_date=?, confirmed_due=?, schedule_state=?, version=version+1, "
+                    "updated_at=? WHERE id=?",
+                    (new_status, due, confirmed, "pending" if touch else cur["schedule_state"], response["created_at"], req_id))
         return False
 
     def sync_schedule(self, req_id: str) -> bool:
@@ -563,12 +582,13 @@ class CollabAndInputsStore:
         try:
             if want_status == "in_progress" or self._linked_item(item_id):
                 u = self.engine.ops.get_user(cur["assignee_email"])
-                self.engine.ops.upsert_item(
-                    item_type="milestone", item_id=item_id, project_id=cur["project_id"],
-                    title=f"[협업] {cur['title']}", due_date=cur["confirmed_due"], status=want_status,
-                    owner_discipline=(u or {}).get("discipline") or "", owner_email=cur["assignee_email"],
-                    agenda_or_notes=f"협조 요청 · 요청: {cur['requester_name']}" + (f" · {cur['description'][:180]}" if cur["description"] else ""),
-                    source="collab", actor=cur["requester_email"])
+                with derived("협조 요청에 맞춤"):
+                    self.engine.ops.upsert_item(
+                        item_type="milestone", item_id=item_id, project_id=cur["project_id"],
+                        title=f"[협업] {cur['title']}", due_date=cur["confirmed_due"], status=want_status,
+                        owner_discipline=(u or {}).get("discipline") or "", owner_email=cur["assignee_email"],
+                        agenda_or_notes=f"협조 요청 · 요청: {cur['requester_name']}" + (f" · {cur['description'][:180]}" if cur["description"] else ""),
+                        source="collab", actor=cur["requester_email"])
                 got = self._linked_item(item_id)
                 if not got or (got["due_date"], got["owner_email"].lower(), got["status"]) != (
                         cur["confirmed_due"], cur["assignee_email"].lower(), want_status):
@@ -717,6 +737,7 @@ class CollabAndInputsStore:
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (iid, project_id, cat, original_name[:200], str(dest), url_path, len(content),
              (memo or "").strip()[:600], up_em, up_nm, now, self.initial_ai_status(safe_name)),
+            INPUT.at(iid),
         )
         try:  # 개요서 · 에이전트가 저장 이름 대신 원래 이름을 보도록 (Slack 첨부와 같은 표)
             self.engine.ops.record_upload(stored_name=stored_name, original_name=original_name[:200],
@@ -758,6 +779,6 @@ class CollabAndInputsStore:
             Path(row["stored_path"]).unlink(missing_ok=True)
         except OSError:
             pass
-        with self._lock, self._conn:
+        with self._lock, self._conn, tracking(self._conn, INPUT.at(input_id)):
             self._conn.execute("DELETE FROM project_materials WHERE source_id=? AND project_id=?", (input_id, project_id))
             return self._conn.execute("DELETE FROM project_inputs WHERE id=? AND project_id=?", (input_id, project_id)).rowcount > 0

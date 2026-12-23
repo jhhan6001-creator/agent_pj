@@ -7,8 +7,10 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import threading
 import time
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -304,6 +306,31 @@ async def test_single_writer_serializes_qdrant_mutations(settings, tmp_path):
         assert rag._writer.max_inflight == 1 and rag._writer.completed >= 4
     finally:
         rag.close()
+
+
+async def test_single_writer_stops_when_the_server_stops():
+    """4.29.0: 색인 중에 취소되면 끝난다. 취소를 삼키면 서버를 다시 켤 때 꺼지지 않고 멈춘다."""
+    from mcp_servers.rag_server import QdrantWriter
+
+    writer, started = QdrantWriter(), threading.Event()
+    waiting = asyncio.create_task(writer.submit(lambda: (started.set(), time.sleep(0.2))))
+    await asyncio.to_thread(started.wait, 5)
+    actor = writer._task
+    actor.cancel()
+    await asyncio.wait({actor, waiting}, timeout=3)
+    assert actor.cancelled() and waiting.cancelled()
+
+
+def test_agents_can_read_the_index_at_the_same_time(tmp_path):
+    """4.29.0: 여러 에이전트가 동시에 찾아도 「지식창고 검색 실패」 가 나지 않는다 (연결 하나를 잠그고 읽는다)."""
+    fts = FtsIndex(tmp_path / "f.db")
+    try:
+        src = fts.register_source(content_sha256="d" * 64, original_filename="syn.md", doc_id="d1", tier="project", project_id=P)
+        fts.index_chunks(src["source_id"], [{"chunk_id": "k1", "body": "합성 노트"}])
+        with ThreadPoolExecutor(8) as pool:
+            assert all(len(got) == 1 for got in pool.map(lambda _i: fts.sources_for_doc("d1"), range(3000)))
+    finally:
+        fts.close()
 
 
 # ================================================================== 7. 자료실 합성 파일

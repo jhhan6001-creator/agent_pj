@@ -23,6 +23,9 @@
 | 라이브 오피스 · 개인 화면 설정 | [설정 API](../core/ui_prefs.py), [오피스 화면](../dashboard/src/components/LiveOffice.tsx), 실행 이벤트 `/ws/events`, [ADR 012](adr/012-mobile-connect-and-ui-prefs.md) |
 | 연간 간트 | [데이터](../core/annual_plan.py), [화면](../dashboard/src/components/AnnualGanttView.tsx), 마일스톤·병목 저장소 |
 | 모바일 PC 연결 보호 | [표시 상태](../dashboard/src/lib/connectView.ts), [퀵 시트](../dashboard/src/components/AiQuickSheet.tsx), 내 AI 연결 화면 |
+| 변경 이력 | [기록](../core/change_log.py)(저장소가 같은 거래에서 적는다), [조회](../core/change_routes.py), [화면](../dashboard/src/components/ChangeHistory.tsx). 저장 주소를 더하면 [시험](../tests/test_platform_4290_changes.py)의 목록에 적는다. [ADR 049](adr/049-change-history-accounts-thumbnails.md) |
+| 내 계정 · 접속 중인 사람 | [계정 칸](../dashboard/src/components/AccountCard.tsx), [사람 표시](../dashboard/src/components/People.tsx), [접속 상태](../core/system_monitor.py) |
+| 과제 썸네일 | [저장과 권한](../core/project_thumbs.py), [표시](../dashboard/src/components/ProjectThumb.tsx), [올리기](../dashboard/src/components/ThumbDialog.tsx) |
 | 배포 | [CI 워크플로](../.github/workflows/rdax-ci-deploy.yml), dashboard/dist, Windows 서버 실행 리비전 |
 
 main의 검증된 최신 커밋을 워크플로가 production에 게시한다. Windows 호스트의 실제 반영 여부는 실행 중인 서비스의 버전·빌드와 시작 로그로 확인한다.

@@ -15,6 +15,7 @@ import httpx
 from slack_sdk.errors import SlackApiError
 
 from core.blackboard import safe_name, safe_upload_name
+from core.change_log import INDEXED, derived
 from .slack_spark import escape, team_summary
 
 LOG = logging.getLogger("rdax.slack.bridge")
@@ -103,7 +104,8 @@ class SlackBridge:
                 else:
                     text = f"# {name}\n\nSlack 공유 파일입니다. 본문 분석을 지원하지 않는 파일 형식입니다."
                 source.write_text(text, encoding="utf-8")
-            return await self.engine.mcp.ingest_document(str(source), "project", project_id)
+            with derived(INDEXED):
+                return await self.engine.mcp.ingest_document(str(source), "project", project_id)
         except Exception:
             LOG.warning("Slack 팀 자료의 RAG 적재 실패 (%s)", project_id, exc_info=True)
             return {}

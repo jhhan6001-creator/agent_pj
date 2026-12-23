@@ -34,8 +34,9 @@ from mcp_servers.blackboard_server import BlackboardService
 from mcp_servers.meeting_milestone_server import MeetingMilestoneService
 from core.rag_admin import RagAdminService
 
+from . import change_log
 from .versions import CURRENT, PLATFORM
-from .blackboard import safe_name
+from .blackboard import CHARTER_LABELS, safe_name
 from .project_names import display_name, looks_like_id
 from .connect_devices import install_connect_routes
 from .action_policy import feature_mode as commitment_mode
@@ -49,12 +50,12 @@ from .ui_prefs import install_ui_prefs_routes
 from .config import PROJECT_ROOT
 from .db_utils import is_test_env
 from .mcp_client import SERVERS, port_open, server_port
-from .ops_store import LIBRARY_GROUPS, OpsStore, library_group
+from .ops_store import LIBRARY_GROUPS, ROLE_LABELS, OpsStore, library_group
 from .rbac import LOCKED as RBAC_LOCKED, PERMISSION_LABELS, RBAC, UserContext
 from .fts_index import Viewer as SearchViewer
 from .reference_vault import ReferenceVault, VaultError
 from .security import (CloudflareAccessMiddleware, RateLimiter, audit_log, build_verifier, limiter_key,
-                       request_user, user_label)
+                       request_user)
 from .collab_requests import CollabConflict
 from .run_recovery import run_health, run_request
 from .engine import CharterConflict, PptTargetMismatch, changed_slide_numbers, check_ppt_target, friendly_error, load_deck, Engine, EngineResult, format_result
@@ -558,7 +559,7 @@ def flow_stages(project: Any, artifacts: list[Any], meta: dict[str, dict[str, st
 
 
 WEB_ACTIVITY = {
-    "승인": "approve", "수정 요청": "override", "지시": "command", "헌장 수정": "override",
+    "승인": "approve", "수정 요청": "override", "지시": "command", "과제 핵심 목표 수정": "override",
     "에이전트 재실행": "override", "새 계획 실행": "command", "작업 중단": "override", "실패 단계부터 재시도": "override",
     "외부 작업 커밋": "file_upload", "병목 보고": "message", "병목 해소": "approve",
     "정식 과제 발의": "approve", "아이디어방 생성": "message", "아이디어방 메모": "message",
@@ -579,11 +580,6 @@ def strip_costs(ev: dict[str, Any]) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------- 앱
-def _web_actor_name(request: Request) -> str:
-    email = request_user(request.state)
-    return f"{email}(대시보드)" if email and email != "local" else "팀장(대시보드)"
-
-
 def _static_url(engine: Engine, path: Path) -> Optional[str]:
     try:
         rel = path.resolve().relative_to(engine.settings.workspace_dir.resolve())
@@ -734,6 +730,13 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     def ctx_of(request: Request) -> UserContext:
         return rbac.context(request)
 
+    def who_name(request: Request) -> str:
+        """기록과 Slack 알림에 쓰는 이름. 등록 전 계정은 다른 사람으로 오해하지 않게 이메일을 그대로 쓴다."""
+        ctx = ctx_of(request)
+        if ctx.local:  # 서버 PC 에서 바로 연 화면은 LEAD_EMAILS 의 팀장으로 일한다
+            return (ops.get_user(identity(ctx)) or {}).get("display_name") or "팀장"
+        return (ctx.display_name if ctx.registered else ctx.email) or "이름 없음"
+
     async def bind_requester(request: HTTPConnection) -> None:
         """v0.8: 대시보드에서 시작한 실행은 그 팀원의 개인 키(BYOK)를 먼저 쓴다.
         async 의존성은 엔드포인트와 같은 작업에서 돌기 때문에 contextvar 가 이후 spawn 한 작업까지 전달된다."""
@@ -758,6 +761,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not ctx.active and path not in {"/api/auth/me", "/api/auth/signup", "/api/health"}:
             raise HTTPException(403, "관리자 승인이 필요한 계정입니다.")
         set_requester(resolved_id, ctx.slack_user_id)
+        # 4.29.0 변경 이력의 행위자. 낮은 권한 미리보기 중에도 실제 계정(팀장)으로 남긴다
+        change_log.set_who(resolved_id, name="" if ctx.local else ctx.display_name, role="lead" if ctx.preview else ctx.role,
+                           via=_web_source(request), slack_user_id=ctx.slack_user_id)
 
     app.router.dependencies.append(Depends(bind_requester))
 
@@ -793,7 +799,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(429, f"요청이 너무 많습니다. {retry}초 후 다시 시도하세요. "
                                      f"(분당 {limiter.limit}회 제한)")
 
-    def _web_source(request: Request) -> str:
+    def _web_source(request: HTTPConnection) -> str:
         ua = request.headers.get("user-agent", "")
         return "mobile" if _MOBILE_UA_RE.search(ua) else "dashboard"
 
@@ -801,7 +807,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         who = request_user(request.state) or "unknown"
         audit_log.info("%s | %s | %s | %s", who, action, project_id, detail)
         engine.events.broadcast({"type": "audit", "project_id": project_id, "user": who, "action": action,
-                                 "message": f"{who}: {action}" + (f" ({detail})" if detail else "")})
+                                 "message": f"{who_name(request)}: {action}" + (f" ({detail})" if detail else "")})
         kind = WEB_ACTIVITY.get(action)
         if kind:  # Engine 2.7: 대시보드/모바일 활동을 Slack 활동과 구분해 Team Pulse에 기록
             try:
@@ -942,8 +948,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         ctx = ctx_of(request)
         state = "active" if ctx.active else (
             ops.access_state(ctx.email) if ctx.registered else "unregistered" if ctx.email else "login")
+        me = identity(ctx)
         return {**ctx.to_dict(), "account_status": state, "cf_access_required": settings.require_cf_access, "roles": rbac.store.roles(),
-                "labels": PERMISSION_LABELS}
+                "labels": PERMISSION_LABELS,
+                # 4.29.0 계정 표시: 이 화면에서 한 일이 남는 이름과 계정. member=팀원 목록이나 LEAD_EMAILS 에 있는 계정
+                "account": {"email": me, "name": who_name(request), "member": bool(me) and (me in settings.lead_emails or ops.get_user(me) is not None)}}
 
     # ------------------------------------------------------------ 관제
     @app.get("/api/health")
@@ -978,6 +987,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         metas = engine.ax.all_project_meta()  # v0.7
         names = engine.ax.names("channel")  # v0.63: Slack 채널 이름 캐시
         open_bn = engine.bottlenecks.open_by_project()  # v0.85: 병목 인라인 태그
+        thumbs = project_thumbs()
         for p in out:
             bn = open_bn.get(p["project_id"], [])
             p["bottleneck_count"] = len(bn)
@@ -995,7 +1005,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             p["busy"] = engine.is_busy(p["project_id"])
             p["active_run_id"] = engine.active_run(p["project_id"])  # v0.61: 중단 버튼 대상
             p["is_private"] = p["project_id"] in private
-        return out
+            p["thumb"] = thumbs.get(p["project_id"])
+        return with_people(request, out)
 
     @app.get("/api/projects/{project_id}")
     async def project_detail(project_id: str, request: Request) -> dict[str, Any]:
@@ -1025,12 +1036,12 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             thread_id = gate["thread_id"]  # 입력 대기 중인 스레드로 이어서
         event = IncomingEvent(event_id=f"web_{project_id}_{time.time_ns()}", project_id=project_id,
                               thread_id=thread_id, source="web",
-                              actor=Actor(id="web_lead", name=_web_actor_name(request), role="lead"),
+                              actor=engine.requester_actor(),
                               message=message)
         audit(request, audit_kind, project_id, message[:80])
         wctx = ctx_of(request)
         dialog_add(project_id, "user", "command", message, email=identity(wctx),
-                   name=wctx.display_name or _web_actor_name(request),
+                   name=who_name(request),
                    meta={"answering": bool(gate.get("awaiting_feedback") or gate.get("kind") == "stage_input")})
         job = engine.bgjobs.start(owner=identity(wctx), project_id=project_id,
                                   title=job_title or message[:60], kind=job_kind, thread_id=thread_id,
@@ -1062,7 +1073,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         title = "회로·펌웨어 설계 및 검증 계획"
         job = engine.bgjobs.start(owner=identity(ctx), project_id=project_id, title=title, thread_id=tid)
         dialog_add(project_id, "user", "command", f"기술 확정 · 설계 실행 — {technology}",
-                   email=identity(ctx), name=ctx.display_name or _web_actor_name(request),
+                   email=identity(ctx), name=who_name(request),
                    meta={"research_id": basis.artifact_id})
         design_pending.add(project_id)
 
@@ -1266,11 +1277,13 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not ctx.can("view_lead_only_artifacts"):
             arts = [a for a in arts if meta.get(a.artifact_id, {}).get("visibility") != "lead_only"]
         latest_ids = set(project.latest_artifacts.values())
+        makers = engine.changes.makers("artifact", project_id)
         items = []
         from .prl import readiness
         from .tool_roundtrip import file_id as pc_file_id
         for a in reversed(arts):
             items.append({**a.model_dump(mode="json"), "is_latest": a.artifact_id in latest_ids,
+                          "made_by": makers.get(a.artifact_id),  # 4.29.0: 시킨 사람 (이력 이전 산출물은 None)
                           "prl": readiness(a.artifact_type, a.verification),
                           "refinement_enabled": settings.refine_loop == "on",
                           **meta.get(a.artifact_id, {"sub_category": "", "visibility": "team"}),
@@ -1390,10 +1403,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         gate = pending_gate(project_id)
         thread_id = gate.get("thread_id", "")
         slack = slack_for(project_id, thread_id)
-        who = user_label(request.state)
+        who = who_name(request)
         audit(request, "승인", project_id, str(gate.get("kind", "")))
 
-        notice = (engine.outbox.create(project_id, thread_id, f"🖥️ {who} 대시보드에서 승인했습니다",
+        notice = (engine.outbox.create(project_id, thread_id, f"🖥️ {who}님이 대시보드에서 승인했습니다",
                                        kind="gate_approve", summary="승인 알림", created_by=who)
                   if slack is not None else None)
 
@@ -1421,11 +1434,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not body.feedback.strip():
             raise HTTPException(400, "수정 피드백을 입력해 주세요.")
         slack = slack_for(project_id, thread_id)
-        who = user_label(request.state)
+        who = who_name(request)
         audit(request, "수정 요청", project_id, body.feedback[:80])
 
         notice = (engine.outbox.create(project_id, thread_id,
-                                       f"🖥️ {who} 대시보드에서 수정을 요청했습니다.\n> {body.feedback}",
+                                       f"🖥️ {who}님이 대시보드에서 수정을 요청했습니다.\n> {body.feedback}",
                                        kind="gate_revise", summary="수정 요청 알림", created_by=who)
                   if slack is not None else None)
 
@@ -1461,13 +1474,13 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         thread_id = gate.get("thread_id") or (run["thread_id"] if run else "")
         slack = slack_for(project_id, thread_id) if changed else None
         if changed:
-            audit(request, "헌장 수정", project_id, ", ".join(changed))
+            audit(request, "과제 핵심 목표 수정", project_id, ", ".join(CHARTER_LABELS.get(k, k) for k in changed))
         delivery: Optional[dict[str, Any]] = None
         if slack is not None:
-            shown = "\n".join(f"• {k}: {before.get(k)} → {v}" for k, v in changed.items())
+            shown = "\n".join(f"• {CHARTER_LABELS.get(k, k)}: {before.get(k) or '없음'} → {v or '비움'}" for k, v in changed.items())
             delivery = await deliver_notice(
-                project_id, thread_id, f"🖥️ {user_label(request.state)} 대시보드에서 과제 핵심 목표를 수정했습니다.\n{shown}",
-                kind="charter", summary="헌장 수정 알림", who=user_label(request.state), slack=slack)
+                project_id, thread_id, f"🖥️ {who_name(request)}님이 대시보드에서 과제 핵심 목표를 수정했습니다.\n{shown}",
+                kind="charter", summary="과제 핵심 목표 수정 알림", who=who_name(request), slack=slack)
         # 1.21: 저장 결과와 Slack 전달 결과를 따로 알린다 (전송 실패 시 slack_notified=false)
         return {"charter": after, "changed": changed, "saved": True,
                 "slack_notified": bool(delivery and delivery["status"] == "sent"),
@@ -1749,6 +1762,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         visible = project_filter(ctx)
         pids = [project_id] if project_id else [p["project_id"] for p in service.list_active_projects()]
         names = project_names()
+        makers = engine.changes.makers("artifact", project_id)
         items: list[dict[str, Any]] = []
         for pid in pids:
             if not visible(pid):
@@ -1764,7 +1778,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
                 items.append({"artifact_id": a.artifact_id, "project_id": pid, "project_name": names.get(pid, pid),
                               "artifact_type": a.artifact_type, "version": a.version, "status": a.status,
                               "title": a.summary.headline, "key_metrics": a.summary.key_metrics,
-                              "author": a.author.name, "created_at": a.created_at.isoformat(),
+                              "author": a.author.name, "made_by": makers.get(a.artifact_id), "created_at": a.created_at.isoformat(),
                               "sub_category": m["sub_category"], "visibility": m["visibility"], "group": g,
                               "file_name": Path(a.content_path).name,
                               "file_url": _static_url(engine, Path(a.content_path)) if a.artifact_type == "detail" else None})
@@ -1995,6 +2009,14 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(403, "권한이 없습니다.")
         return ctx
 
+    def team_change(entity: str, label: str, title: str, changes: Optional[list[dict[str, Any]]] = None, *,
+                    verb: str = "수정", summary: str = "", perm: str = "manage_users_permissions") -> None:
+        """파일이나 다른 저장소에 있는 팀 설정을 바꾼 일 (표에 있는 설정은 저장소가 적는다).
+        changes 가 빈 목록이면 실제로 바뀐 값이 없는 저장이므로 남기지 않는다. perm: 이 이력을 볼 수 있는 권한."""
+        if changes is None or changes:
+            engine.changes.record(area="team", entity=entity, label=label, title=title, action="update", verb=verb,
+                                  summary=summary, changes=changes or (), need=perm)
+
     def _tool_error(exc: ToolchainError) -> HTTPException:
         return HTTPException(404 if exc.code == "UNKNOWN_TOOL" else 400, {"code": exc.code, "message": str(exc)})
 
@@ -2023,8 +2045,11 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     @app.put("/api/admin/toolchains/policy")
     async def toolchain_policy(body: dict[str, Any], request: Request) -> dict[str, Any]:
         toolchain_admin(request)
+        before = toolchains.policy()["auto_provision_open_tools"]
         res = toolchains.set_policy(bool(body.get("auto_provision_open_tools")))
         audit(request, "공학 툴체인 자동 설치 정책 변경", "", str(res["auto_provision_open_tools"]))
+        team_change("toolchain", "공학 툴체인", "", change_log.switched(
+            "자동 채우기", before, res["auto_provision_open_tools"], ("끔", "켬")))
         return res
 
     @app.put("/api/admin/toolchains/{tool_id}/pin")
@@ -2036,6 +2061,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         except ToolchainError as exc:
             raise _tool_error(exc) from exc
         audit(request, "공학 툴체인 배포 주소 고정", "", f"{tool_id} · {res['sha256'][:12]}")
+        team_change("toolchain", "공학 툴체인", toolchains.name(tool_id), verb="배포 주소 고정",
+                    summary=f"확인 값 {res['sha256'][:12]}")
         return res
 
     @app.post("/api/admin/toolchains/{tool_id}/install")
@@ -2050,6 +2077,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not res["started"]:
             raise HTTPException(409, {"code": "INSTALL_RUNNING", "message": "다른 설치가 진행 중입니다. 끝난 뒤 다시 누르세요."})
         audit(request, "공학 툴체인 설치", "", tool_id)
+        team_change("toolchain", "공학 툴체인", toolchains.name(tool_id), verb="설치 시작")
         return res
 
     @app.post("/api/admin/toolchains/install-all")
@@ -2060,6 +2088,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         res = toolchain_installer.start(missing, approved=True)
         if res["started"]:
             audit(request, "공학 툴체인 모두 설치", "", ", ".join(missing))
+            team_change("toolchain", "공학 툴체인", "", verb="서버에 모두 설치 시작",
+                        summary=" · ".join(map(toolchain_installer.manager.name, missing)))
         return res
 
     # ---- 🔒 관리자 모드: 권한 · 팀원 매핑 · 과제 비공개
@@ -2070,11 +2100,16 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
     @app.put("/api/admin/permissions", dependencies=[Depends(need("manage_users_permissions"))])
     async def put_permissions(body: dict[str, dict[str, bool]], request: Request) -> dict[str, Any]:
+        before = {r: dict(p) for r, p in rbac.store.load().items()}
         try:
             roles = rbac.store.update(body)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         audit(request, "권한 설정 변경", "", ", ".join(f"{r}.{k}={v}" for r, d in body.items() for k, v in d.items())[:200])
+        for role, perms in roles.items():
+            old = before.get(role, {})
+            team_change("permission", "권한", ROLE_LABELS.get(role, role), [
+                c for k, on in perms.items() for c in change_log.switched(PERMISSION_LABELS[k], old.get(k), on, key=k)])
         engine.events.broadcast({"type": "permissions", "message": "권한 설정이 바뀌었습니다."})
         return {"roles": roles, "labels": PERMISSION_LABELS}
 
@@ -2214,6 +2249,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         def _resolve(email: str) -> Optional[dict[str, Any]]:
             user = mcp_user(email)
             set_requester(email, user.get("slack_user_id", "") if user else "")
+            change_log.set_who(email, name=user["display_name"], role=user["role"], via="mcp", slack_user_id=user["slack_user_id"])
             return user
 
         from .mcp_gateway import MCPDispatch
@@ -2264,6 +2300,12 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         return email
 
     install_ui_prefs_routes(app, settings.db_path, ui_owner)
+    from .change_routes import install_change_routes  # 4.29.0: 변경 이력 · 지금 누가
+    with_people = install_change_routes(app, engine, ensure_visible=ensure_visible, project_filter=project_filter,
+                                        project_names=lambda: project_names(), identity=identity, lead_only_ids=lead_only_ids)
+    from .project_thumbs import install as install_project_thumbs  # 4.29.0: 과제 썸네일
+    project_thumbs = install_project_thumbs(app, engine, ensure_visible=ensure_visible, project_or_404=project_or_404,
+                                            identity=identity, audit=audit)
 
     def mcp_url() -> str:
         if settings.public_mcp_url:
@@ -2933,6 +2975,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(401, "유효한 개인 워커 토큰이 필요합니다.")
         if not await bridge.member(user["slack_user_id"]):
             raise HTTPException(403, "Slack 팀 채널 멤버십을 확인할 수 없습니다.")
+        change_log.set_who(user["email"], role=user.get("role") or "", via="pc", slack_user_id=user["slack_user_id"])
         return bridge, user
 
     @app.post(f"{WORKER_BRIDGE_PREFIX}upload-dropzone")
@@ -3052,14 +3095,14 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         meta = engine.ax.project_meta(project_id)
         if meta["lifecycle_stage"] == "ACTIVE" and meta["project_code"]:
             raise HTTPException(409, f"이미 정식 과제입니다 ({meta['project_code']}).")
-        who = user_label(request.state)
+        who = who_name(request)
         audit(request, "정식 과제 발의", project_id, body.track_type)
         thread_id = f"web_{int(time.time())}"
         n = app.state.notifier
         starter = getattr(n, "start_thread", None) if n is not None else None
         if starter is not None and slack_for(project_id, "thread"):
             try:  # Slack 채널에 발의 알림을 올리고 그 스레드에서 이어서 진행
-                thread_id = await starter(project_id, f"✅ {who} 대시보드에서 정식 과제를 발의했습니다.")
+                thread_id = await starter(project_id, f"✅ {who}님이 대시보드에서 정식 과제를 발의했습니다.")
             except Exception:  # noqa: BLE001
                 log.warning("Slack 발의 알림 실패", exc_info=True)
         spawn(run_job(project_id, thread_id, "정식 과제 발의",
@@ -3076,15 +3119,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         if not name:
             raise HTTPException(400, "아이디어방 이름을 입력하세요.")
         pid = f"web_idea_{int(time.time() * 1000):x}"
-        engine.bb.get_project(pid, name)
-        engine.ax.set_lifecycle(pid, "IDEA")
+        engine.bb.get_project(pid, name, stage="IDEA")
         if body.note.strip():
-            ctx = ctx_of(request)
             engine.bb.log_event(IncomingEvent(event_id=f"web_{pid}_0", project_id=pid, thread_id="web_idea", source="web",
-                                              actor=Actor(id=f"web_{identity(ctx) or 'local'}",
-                                                          name=ctx.display_name or identity(ctx) or "대시보드",
-                                                          role="lead" if ctx.role == "lead" else "planner"),
-                                              message=body.note.strip()[:4000]))
+                                              actor=engine.requester_actor(), message=body.note.strip()[:4000]))
         audit(request, "아이디어방 생성", pid, name)
         engine.events.broadcast({"type": "project", "project_id": pid, "message": "아이디어방 생성"})
         return {"project_id": pid, "project_name": name, "lifecycle_stage": "IDEA"}
@@ -3177,17 +3215,14 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(400, "최종 산출물 구분은 유형 또는 무형이어야 합니다.")
         p = plans_or_503()
         pid = f"web_idea_{int(time.time() * 1000):x}"
-        engine.bb.get_project(pid, name)
-        engine.ax.set_lifecycle(pid, "IDEA")
+        engine.bb.get_project(pid, name, stage="IDEA")
         note = "\n".join(x for x in (
             f"[과제 킥오프] 목적: {body.purpose.strip()}" if body.purpose.strip() else "[과제 킥오프]",
             f"최종 산출물({'유형' if body.deliverable_kind == 'tangible' else '무형'}): {final}",
             f"희망 완료일: {body.target_date.strip()}" if body.target_date.strip() else "",
             f"참고 자료: {body.references.strip()}" if body.references.strip() else "") if x)
         engine.bb.log_event(IncomingEvent(event_id=f"web_{pid}_0", project_id=pid, thread_id="web_idea", source="web",
-                                          actor=Actor(id=f"web_{identity(ctx) or 'local'}", name=ctx.display_name or "팀원",
-                                                      role="lead" if ctx.role == "lead" else "planner"),
-                                          message=note[:4000]))
+                                          actor=engine.requester_actor(), message=note[:4000]))
         plan = plan_call(p.store.create, pid, deliverable_kind=body.deliverable_kind, final_deliverable=final)
         audit(request, "과제 킥오프", pid, f"{name} · {final[:60]}")
         engine.events.broadcast({"type": "project", "project_id": pid, "message": "새 과제 킥오프"})
@@ -3455,8 +3490,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         who = ctx.display_name or identity(ctx) or "대시보드"
         engine.bb.log_event(IncomingEvent(
             event_id=f"web_{tag}_{int(time.time() * 1000):x}", project_id=project_id, thread_id=f"web_{tag}", source="web",
-            actor=Actor(id=f"web_{identity(ctx) or 'local'}", name=who, role="lead" if ctx.role == "lead" else "planner"),
-            message=text))
+            actor=engine.requester_actor(), message=text))
         # Platform 1.22.0: 팀 활동은 호출부의 audit()가 실제 입력 출처(모바일/웹)로 1건만 기록한다.
         # (기존에는 여기서 출처 'slack' 메시지로 1건 더 남아 Slack 공유로 오인되었다)
         engine.events.broadcast({"type": "project", "project_id": project_id, "message": text[:120]})
@@ -3489,6 +3523,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(403, "메모를 남길 권한이 없습니다.")
         _, who = _web_note(request, project_id, body.text, "memo")
         audit(request, "아이디어방 메모", project_id, body.text[:60])
+        engine.changes.record(area="talk", entity="memo", label="메모", project_id=project_id, verb="남김", summary=body.text)
         slack = await _note_to_slack(project_id, f"📝 {who} 모바일 메모\n> {body.text.strip()[:1500]}") if body.post_to_slack else False
         return {"ok": True, "slack": slack}
 
@@ -3538,6 +3573,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             except Exception:  # noqa: BLE001
                 log.debug("업로드 파일명 기록 실패", exc_info=True)
             audit(request, "현장 사진 업로드", project_id, original)
+            engine.changes.record(area="file", entity="photo", label="현장 사진", project_id=project_id, entity_id=stored,
+                                  title=original, verb="올림", summary=caption)
             slack = (await _note_to_slack(project_id, f"📷 {who} 현장 사진: {caption or original}\n(대시보드 과제 입력 자료: {stored})")
                      if body.post_to_slack else False)
         except BaseException:
@@ -3572,6 +3609,9 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         text = f"[슬라이드 {slide_no} 보완 메모{ident}] {(body.text or '').strip()}"
         _, who = _web_note(request, project_id, text if (body.text or "").strip() else "", f"slide{slide_no}")
         audit(request, "슬라이드 보완 메모", project_id, f"#{slide_no} {body.text[:50]}")
+        engine.changes.record(area="talk", entity="slide_note", label="발표자료 보완 메모", project_id=project_id,
+                              entity_id=base_id or (cur_ppt.artifact_id if cur_ppt else ""), verb="남김", summary=body.text,
+                              title=f"{slide_no}번 슬라이드" + (f" · {title}" if title else ""), need="view_artifacts")
         slack = await _note_to_slack(project_id, f"🖼️ {who} · 결과 PPT *슬라이드 {slide_no}*{ident} 보완 메모\n> {body.text.strip()[:1500]}") \
             if body.post_to_slack else False
         return {"ok": True, "slide_no": slide_no, "slack": slack, "stale": stale, "suggested_slide_no": suggested,
@@ -3664,7 +3704,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         ensure_visible(request, rv["project_id"])
         decision = str(body.get("decision") or "")
         try:
-            out = engine.ax.decide_evidence_revision(revision_id, decision, user_label(request.state))
+            out = engine.ax.decide_evidence_revision(revision_id, decision, who_name(request))
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         audit(request, "자료 정정 확정" if decision == "correction" else "별도 측정 확정", rv["project_id"],
@@ -3759,6 +3799,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
 
         res = await run_engine_benchmark(engine)
         audit(request, "엔진 벤치마크 실행", res["project_id"], f"{res['total_score']}/{res['max_score']}")
+        team_change("benchmark", "엔진 벤치마크", "", verb="실행", summary=f"{res['total_score']} / {res['max_score']}점",
+                    perm="manage_rules")
         return res
 
     @app.get("/api/admin/benchmark/history", dependencies=[Depends(need("manage_rules"))])
@@ -3983,7 +4025,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             raise HTTPException(403, "비활성화된 계정입니다.")
         src = _web_source(request)
         req_email = identity(ctx)
-        req_name = ctx.display_name or _web_actor_name(request)
+        req_name = who_name(request)
         raw_text = str(body.get("raw_text") or "").strip()
         if raw_text and not body.get("title"):
             task = engine.urgent.create_from_text(
@@ -4046,7 +4088,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         ctx = ctx_of(request)
         if not ctx.active:
             raise HTTPException(403, "비활성화된 계정입니다.")
-        actor = ctx.display_name or _web_actor_name(request)
+        actor = who_name(request)
         updated = engine.urgent.toggle_item(task_id, item_id, actor=actor, status=body.get("status"))
         if not updated:
             raise HTTPException(404, "항목을 찾을 수 없습니다.")
@@ -4550,6 +4592,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         notes = str(body.get("lead_notes") or "")
         prof = engine.work_profiles.update_lead_notes(email, notes)
         audit(request, "팀장 업무 지침 메모 저장", "", email)
+        team_change("guidance", "업무 지침 메모", engine.changes.name_of(email))
         return prof
 
     def _require_mail() -> Any:
@@ -4908,7 +4951,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             if engine.mcp is None:
                 status = "text"
             else:
-                res = await engine.mcp.ingest_document(path, "project", project_id, "general")
+                with change_log.derived(change_log.INDEXED):
+                    res = await engine.mcp.ingest_document(path, "project", project_id, "general")
                 status = "failed" if (isinstance(res, dict) and res.get("error")) else "indexed"
         except Exception:  # noqa: BLE001
             log.warning("과제 입력물 지식창고 등록 실패 (%s)", item.get("original_name"), exc_info=True)

@@ -9,11 +9,13 @@ from typing import Literal
 from fastapi import Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, StrictBool
 
+from .change_log import switched
 from .db_utils import connect
 from . import connect_status as cs
 from .versions import CONNECT
 
 Provider = Literal["codex", "gemini", "claude", "agy"]
+PROVIDER_NAMES = {"codex": "GPT", "claude": "Claude", "agy": "Gemini", "gemini": "Gemini (서버)"}
 
 
 class Report(BaseModel):
@@ -69,12 +71,18 @@ def install_provider_admin(app, engine, need, identify, audit, eligible, offline
             raise HTTPException(404, "등록된 팀원이 아닙니다.")
         if provider == "agy" and (body.allowed or body.install) and os.getenv("RDAX_AGY_TERMS_CONFIRMED") != "1":
             raise HTTPException(409, "Antigravity 약관 검토와 서버 설정이 필요합니다.")
+        before = prefs.allowed(email, provider), prefs.install_policy(email).get(provider)
         if body.install is not None:
             if provider == "gemini":
                 raise HTTPException(400, "서버용 Gemini CLI는 PC 설치 대상이 아닙니다.")
             prefs.set_install(email, provider, body.install)
         prefs.set_allowed(email, provider, body.allowed)
         audit(request, "개인 구독 권한 변경", "", f"{email} {provider} allowed={body.allowed} install={body.install}")
+        changes = [*switched("사용", before[0], prefs.allowed(email, provider)),
+                   *switched("PC 자동 설치", before[1], prefs.install_policy(email).get(provider))]
+        if changes:
+            engine.changes.record(area="team", entity="ai_access", label="개인 AI 권한", action="update", changes=changes,
+                                  title=f"{engine.changes.name_of(email)} · {PROVIDER_NAMES[provider]}", need="manage_users_permissions")
         return {"allowed": body.allowed}
 
     @app.get("/api/admin/providers", dependencies=admin)

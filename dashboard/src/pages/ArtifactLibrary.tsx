@@ -6,9 +6,13 @@ import { Copy, ExternalLink, FileText, Library as LibIcon, Link2, Lock, Trash2 }
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { api, fmtTime, type Library, type LibraryItem, type Project, type ShareRow } from "../api/client";
+import { HistoryButton } from "../components/ChangeHistory";
+import { MadeByTag, PersonTag } from "../components/People";
+import { ProjectThumb } from "../components/ProjectThumb";
 import { SegTabs } from "../components/SegTabs";
 import { Card, Empty } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { whenText } from "../lib/when";
 
 const GROUP_ORDER = ["all", "test", "circuit", "firmware", "mechanical", "planning", "meeting", "other"];
 const VIS: Record<string, { label: string; cls: string }> = {
@@ -85,7 +89,8 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
             <div className="divide-y divide-line">
               {byProject.map(([name, list]) => (
                 <section key={name} className="px-4 py-3">
-                  <h3 className="mb-1 text-t5 font-semibold text-fg-muted">{name} · <span className="num">{list.length}</span>건</h3>
+                  <h3 className="mb-1.5 flex items-center gap-2 text-t5 font-semibold text-fg-secondary">
+                    <ProjectThumb id={list[0].project_id} size={24} /><span className="min-w-0 break-keep">{name}</span><span className="num shrink-0 font-normal text-fg-muted">{list.length}건</span></h3>
                   {/* 4.15.0 10.3 directory: 이름 · 종류 · 판 · 갱신 색인 행, 고른 행은 글자와 색 둘 다로 표시 */}
                   <ul className="divide-y divide-line">
                     {list.map((i) => (
@@ -98,6 +103,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
                         <FileText className="h-4 w-4 shrink-0 text-fg-subtle" />
                         <button className={`min-w-0 flex-1 truncate text-left text-fg-strong hover:underline ${preview?.item.artifact_id === i.artifact_id ? "font-semibold" : ""}`} onClick={() => open(i)}>
                           {i.title}{preview?.item.artifact_id === i.artifact_id && <span className="sr-only"> (선택됨)</span>}</button>
+                        <MadeByTag by={i.made_by} className="hidden w-32 shrink-0 text-xs text-fg-muted md:inline-flex" />
                         <span className="tag hidden md:inline-flex">{i.sub_category}</span>
                         {lib.can_manage ? (
                           <select className="input h-8 w-auto px-2 py-0 text-xs" value={i.visibility}
@@ -133,7 +139,11 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
       <div className="space-y-4">
         {preview && (
           <Card title={preview.item.title} icon={<FileText className="h-4 w-4 text-fg-muted" />}
-            right={<button className="text-xs font-normal text-fg-muted hover:text-fg" onClick={() => setPreview(null)}>닫기</button>}>
+            right={<><HistoryButton entity="artifact" id={preview.item.artifact_id} title={preview.item.title} className="btn-ghost h-8 px-2 py-0 text-sm" icon />
+              <button className="btn-ghost h-8 px-2.5 py-0 text-sm" onClick={() => setPreview(null)}>닫기</button></>}>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-4 py-2 text-xs text-fg-muted">
+              {preview.item.made_by ? <MadeByTag by={preview.item.made_by} className="text-fg-secondary" /> : <span>만든 사람 기록 없음</span>}
+              <span className="num">{whenText(preview.item.created_at)}</span></p>
             <div className="markdown max-h-[520px] overflow-y-auto px-4 py-2 text-sm">
               <ReactMarkdown remarkPlugins={[remarkGfm]}
                 urlTransform={(u) => (preview.item.file_url && !/^(https?:|data:|\/)/.test(u) ? preview.item.file_url.replace(/[^/]+$/, encodeURIComponent(u)) : u)}>
@@ -158,8 +168,8 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
                           onClick={() => api.revokeShare(s.token).then(() => { toast("공유 링크를 회수했습니다.", "ok"); loadShares(); })}><Trash2 className="h-4 w-4" /></button>
                       </>}
                     </div>
-                    <div className="text-xs text-fg-muted">
-                      {s.artifact_ids.length}건 · 민감 {s.removed_lines}줄 제외 · {s.revoked ? "회수됨" : s.expired ? "만료" : `${fmtTime(s.expires_at).slice(0, 6)} 까지`}
+                    <div className="mt-0.5 text-xs text-fg-muted">
+                      {s.created_by && <><PersonTag email={s.created_by} className="text-fg-secondary" /> {whenText(s.created_at)} · </>}{s.artifact_ids.length}건 · 민감 {s.removed_lines}줄 제외 · {s.revoked ? "회수됨" : s.expired ? "만료" : `${fmtTime(s.expires_at).slice(0, 6)} 까지`}
                     </div>
                   </li>
                 ))}

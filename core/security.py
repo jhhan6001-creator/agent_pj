@@ -175,12 +175,6 @@ def request_user(state: Any) -> Optional[str]:
     return getattr(state, "user_email", None)
 
 
-def user_label(state: Any) -> str:
-    """Slack 감사 로그용 표시 이름."""
-    email = request_user(state)
-    return f"{email}님이" if email and email != LOCAL_USER else "팀장님이"
-
-
 def limiter_key(state: Any) -> str:
     email = request_user(state)
     if email and email != LOCAL_USER:

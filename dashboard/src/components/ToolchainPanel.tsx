@@ -129,7 +129,7 @@ export default function ToolchainPanel({ toast }: { toast: Toast }) {
                     <div>{TOOL_LABEL[t.tool_id] ?? t.tool_id}</div>
                     {t.status !== "ok" && !t.installable && t.install_hint && <div className="mt-1 text-xs text-fg-subtle">{t.install_hint}</div>}
                   </td>
-                  <td className="pr-3">
+                  <td className="min-w-[7rem] pr-3">
                     {jobOf(t.tool_id) && (jobOf(t.tool_id)!.status !== "done" && t.status !== "ok")
                       ? <span className={jobOf(t.tool_id)!.status === "failed" ? "text-danger" : "text-fg-secondary"}>{progressText(jobOf(t.tool_id)!)}</span>
                       : t.status === "ok"
