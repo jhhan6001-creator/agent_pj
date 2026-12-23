@@ -17,7 +17,7 @@ HW 엔지니어는 부품과 기호, 핀, 넷, 자극 및 측정 조건을 `rdax
 
 ## 운영 점검
 
-1. 서버 Python 환경에서 `python -m pip install -r requirements-ecad.txt`로 SKiDL을 준비한다. KiCad 10과 기호 라이브러리를 권장한다. KiCad 9 또는 8도 탐색한다. Windows의 KiCad 설치는 관리자 승인 버튼에서만 시작한다. ngspice 44 배포본의 URL과 SHA256은 운영자가 확인 후 고정해야 자동 설치할 수 있다.
+1. 서버 Python 환경에서 `python -m pip install -r requirements-ecad.txt`로 SKiDL을 준비한다. KiCad 10과 기호 라이브러리를 권장한다. KiCad 9 또는 8도 탐색한다. Windows의 KiCad 설치는 관리자 승인 버튼에서만 시작한다. ngspice 44 배포본의 URL과 SHA256은 운영자가 확인 후 고정해야 자동 설치할 수 있다. (4.28.0부터 SKiDL · KiCad · ngspice는 [048](048-server-toolchain-one-button.md)의 「서버에 모두 설치」로 준비한다.)
 2. `python -m pytest -q tests/test_engine_450_ecad.py tests/test_engine_450_ecad_kicad.py`를 실행한다. 도구가 빠진 시험은 건너뛰므로 실행 건수와 skip 사유를 함께 확인한다.
 3. 시범 과제의 회로 탭에서 ZIP을 내려받아 새 폴더에 풀고 `board.kicad_pro`를 연다. 기호, 풋프린트, 핀 번호, NC 표시, 라벨 중첩을 대조한다. ERC를 다시 돌리고 `erc.json`과 비교한다. `kicad-cli sch export netlist -o check.net board.kicad_sch` 결과의 넷·핀별 연결이 `board.net`과 일치해야 한다.
 4. 회로도를 Connect로 열어 저항 하나를 수정하고 업로드를 승인한다. 수정본 비교에서 승인 전후 후보 및 기존 부품표의 상태를 확인한다. 단일 파일 비교만 지원하며 외부 시트와 임의 경로 참조는 생략한다. PCB의 DRC 및 기판 단독 STEP·GLB 내보내기 확인은 기구물과의 간섭 검사를 보장하지 않는다.

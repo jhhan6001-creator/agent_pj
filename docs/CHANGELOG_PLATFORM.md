@@ -1,5 +1,16 @@
 # RD-AX Platform 변경 이력
 
+## 4.28.0 · Claude Code · 공학 툴체인을 서버 PC에 한 번에 설치
+
+[Engine 4.10.1](CHANGELOG_ENGINE.md), Connect 0.13.0 유지. DB 변경 없음. 결정은 [ADR 048](adr/048-server-toolchain-one-button.md).
+
+- 관리자 「공학 툴체인」의 「서버에 모두 설치」: 없는 무료 도구 6종(Arm GCC · 호스트 GCC · ngspice · CadQuery · SKiDL · KiCad)을 서버 PC에 차례로 설치한다. 하나가 실패해도 나머지는 계속하고 이유를 표에 보인다. 팀원 PC에는 설치하지 않는다.
+- 배포 주소와 SHA256을 매니페스트에 고정했다. 팀장이 직접 넣은 값이 있으면 그 값이 우선한다.
+- 설치는 서버 백그라운드에서 돌고 화면은 진행률을 읽는다. 이전에는 요청 하나가 설치가 끝날 때까지 기다려 큰 파일에서 끊길 수 있었다.
+- KiCad는 winget 대신 해시를 확인한 공식 설치 파일을 서버 계정 전용으로 설치한다. 관리자 권한 창이 뜨지 않는다.
+- 「서버가 켜질 때 빠진 도구를 자동으로 채우기」(기본 꺼짐, KiCad 제외). 이전의 「빌드 직전 자동 설치」 설정은 저장만 되고 동작하지 않았다.
+- `POST /api/admin/toolchains/install-all` 추가. `POST …/{tool_id}/install`은 이제 바로 `started`를 돌려주고 진행은 `GET /api/admin/toolchains`의 `job`으로 본다. 새 의존성 `py7zr`.
+
 ## 4.27.0 · Claude Code · 코딩 프로그램 한 번에 설치하고 연결
 
 Engine 4.10.0 유지, [Connect 0.13.0](CHANGELOG_CONNECT.md). DB 변경 없음.

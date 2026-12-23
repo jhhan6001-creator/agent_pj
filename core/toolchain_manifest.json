@@ -1,15 +1,73 @@
 {
   "schema": "rdax.toolchain_manifest/1",
-  "note": "자동 설치 대상은 상용 개발에 쓸 수 있는 오픈 라이선스 툴로 한정한다. url · sha256 은 공식 배포처에서 팀장이 직접 확인한 값만 고정한다(toolchain_pins.json). 값이 비어 있으면 설치를 거부한다.",
-  "flash_tools_denied": ["openocd", "st-link", "st-flash", "jlink", "jlinkexe", "gd-link", "gdlink", "pyocd", "stm32_programmer_cli"],
+  "note": "자동 설치 대상은 상용 개발에 쓸 수 있는 오픈 라이선스 툴로 한정한다. 값의 출처는 pin_source 에 적는다. 팀장이 고정한 값(toolchain_pins.json)이 있으면 그 값이 우선한다. url · sha256 이 비어 있으면 설치를 거부한다.",
+  "flash_tools_denied": [
+    "openocd",
+    "st-link",
+    "st-flash",
+    "jlink",
+    "jlinkexe",
+    "gd-link",
+    "gdlink",
+    "pyocd",
+    "stm32_programmer_cli"
+  ],
   "tools": {
     "cadquery": {
       "role": "기구 STEP · STL · GLB 생성 전용 Python 가상환경",
       "license": "CadQuery Apache-2.0 · OCCT LGPL-2.1 with exception",
-      "license_open": true, "auto_install": false,
-      "version": "2.6.1", "env_dir": "RDAX_CAD_VENV",
-      "executables": {"cad_python": ["Scripts/python.exe", "bin/python"]},
-      "install_hint": "별도 가상환경에 cadquery==2.6.1 설치 후 RDAX_CAD_VENV를 해당 환경 루트로 설정하세요."
+      "license_open": true,
+      "auto_install": true,
+      "version": "2.6.1",
+      "env_dir": "RDAX_CAD_VENV",
+      "executables": {
+        "cad_python": [
+          "Scripts/python.exe",
+          "bin/python"
+        ]
+      },
+      "install_hint": "관리자 「공학 툴체인」에서 「서버에 모두 설치」를 누르면 서버 PC에 설치된다.",
+      "need_mb": 3000,
+      "python_env": {
+        "python": [
+          "3.11",
+          "3.12"
+        ],
+        "locks": [
+          "cadquery.txt"
+        ],
+        "source_locks": [],
+        "verify_import": "cadquery"
+      }
+    },
+    "skidl": {
+      "role": "회로 연결표 → KiCad 회로도 생성 전용 Python 가상환경",
+      "license": "MIT",
+      "license_open": true,
+      "auto_install": true,
+      "version": "3.0.0",
+      "env_dir": "RDAX_SKIDL_VENV",
+      "executables": {
+        "skidl_python": [
+          "Scripts/python.exe",
+          "bin/python"
+        ]
+      },
+      "python_env": {
+        "python": [
+          "3.11",
+          "3.12"
+        ],
+        "locks": [
+          "skidl.txt"
+        ],
+        "source_locks": [
+          "skidl-src.txt"
+        ],
+        "verify_import": "skidl"
+      },
+      "need_mb": 800,
+      "install_hint": "관리자 「공학 툴체인」에서 「서버에 모두 설치」를 누르면 서버 PC에 설치된다."
     },
     "iar_arm_92": {
       "role": "1순위 GD32F310 IAR 9.2 빌드 + .hex (iarbuild · ielftool)",
@@ -18,8 +76,19 @@
       "auto_install": false,
       "version": "9.2",
       "env_dir": "RDAX_IAR_DIR",
-      "default_dirs": ["C:\\Program Files\\IAR Systems\\Embedded Workbench 9.2\\common\\bin"],
-      "executables": {"iarbuild": ["iarbuild.exe", "iarbuild"], "ielftool": ["ielftool.exe", "ielftool"]},
+      "default_dirs": [
+        "C:\\Program Files\\IAR Systems\\Embedded Workbench 9.2\\common\\bin"
+      ],
+      "executables": {
+        "iarbuild": [
+          "iarbuild.exe",
+          "iarbuild"
+        ],
+        "ielftool": [
+          "ielftool.exe",
+          "ielftool"
+        ]
+      },
       "install_hint": "상용 툴이라 자동 설치하지 않는다. 서버 PC 에 IAR 9.2 를 설치하고 RDAX_IAR_DIR 에 common\\bin 경로를 지정한다."
     },
     "arm_none_eabi_gcc": {
@@ -27,42 +96,121 @@
       "license": "GPLv3 + GCC Runtime Library Exception",
       "license_open": true,
       "auto_install": true,
-      "version": "14.3.rel1",
+      "version": "15.2.1-1.1",
       "env_dir": "RDAX_ARM_GCC_DIR",
-      "executables": {"gcc": ["arm-none-eabi-gcc", "arm-none-eabi-gcc.exe"], "objcopy": ["arm-none-eabi-objcopy", "arm-none-eabi-objcopy.exe"], "size": ["arm-none-eabi-size", "arm-none-eabi-size.exe"], "nm": ["arm-none-eabi-nm", "arm-none-eabi-nm.exe"]},
-      "verify_args": ["--version"],
-      "allowed_hosts": ["developer.arm.com", "armkeil.blob.core.windows.net"],
-      "download_page": "https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads",
-      "artifacts": {"win32": {"url": null, "sha256": null, "archive": "zip"}, "linux": {"url": null, "sha256": null, "archive": "tar.xz"}},
-      "install_hint": "Arm GNU Toolchain 공식 배포 페이지에서 arm-none-eabi 배포본 주소와 .sha256asc 값을 확인해 고정한 뒤 [설치]를 누른다."
+      "executables": {
+        "gcc": [
+          "arm-none-eabi-gcc",
+          "arm-none-eabi-gcc.exe"
+        ],
+        "objcopy": [
+          "arm-none-eabi-objcopy",
+          "arm-none-eabi-objcopy.exe"
+        ],
+        "size": [
+          "arm-none-eabi-size",
+          "arm-none-eabi-size.exe"
+        ],
+        "nm": [
+          "arm-none-eabi-nm",
+          "arm-none-eabi-nm.exe"
+        ]
+      },
+      "verify_args": [
+        "--version"
+      ],
+      "allowed_hosts": [
+        "developer.arm.com",
+        "armkeil.blob.core.windows.net",
+        "github.com"
+      ],
+      "download_page": "https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases",
+      "artifacts": {
+        "win32": {
+          "url": "https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases/download/v15.2.1-1.1/xpack-arm-none-eabi-gcc-15.2.1-1.1-win32-x64.zip",
+          "sha256": "bae6a3d1667697ce750c3b13d6d26d80973ecedc2cc87bf04869e83447fd93ea",
+          "archive": "zip",
+          "version": "15.2.1-1.1"
+        },
+        "linux": {
+          "url": null,
+          "sha256": null,
+          "archive": "tar.xz"
+        }
+      },
+      "install_hint": "관리자 「공학 툴체인」에서 「서버에 모두 설치」를 누르면 서버 PC에 설치된다.",
+      "strip_top": true,
+      "need_mb": 2500,
+      "pin_source": "npm @xpack-dev-tools/arm-none-eabi-gcc 의 win32-x64 sha256 과 실제 받은 파일 대조(2026-12-23)"
     },
     "mingw_gcc": {
       "role": "호스트 C99 상태기계 전수 모델 체커(BMC/CEGAR)",
       "license": "GPLv3 + MinGW-w64 ZPL",
       "license_open": true,
       "auto_install": true,
-      "version": "14.2",
+      "version": "15.2.0-1",
       "env_dir": "RDAX_HOST_GCC_DIR",
-      "executables": {"gcc": ["gcc", "gcc.exe"]},
-      "verify_args": ["--version"],
-      "allowed_hosts": ["github.com", "objects.githubusercontent.com"],
-      "download_page": "https://winlibs.com/",
-      "artifacts": {"win32": {"url": null, "sha256": null, "archive": "zip"}},
-      "install_hint": "WinLibs 또는 w64devkit 공식 릴리스의 주소와 SHA256 을 고정한 뒤 설치한다. 서버 PC 에 MinGW64 가 이미 있으면 PATH 감지로 충분하다."
+      "executables": {
+        "gcc": [
+          "gcc",
+          "gcc.exe"
+        ]
+      },
+      "verify_args": [
+        "--version"
+      ],
+      "allowed_hosts": [
+        "github.com",
+        "objects.githubusercontent.com"
+      ],
+      "download_page": "https://github.com/xpack-dev-tools/gcc-xpack/releases",
+      "artifacts": {
+        "win32": {
+          "url": "https://github.com/xpack-dev-tools/gcc-xpack/releases/download/v15.2.0-1/xpack-gcc-15.2.0-1-win32-x64.zip",
+          "sha256": "be18e491c8da564f0b923d29ca0ffc8927f4a51c883d5827a8eb9c3d5386c5b0",
+          "archive": "zip",
+          "version": "15.2.0-1"
+        }
+      },
+      "install_hint": "관리자 「공학 툴체인」에서 「서버에 모두 설치」를 누르면 서버 PC에 설치된다.",
+      "strip_top": true,
+      "need_mb": 1500,
+      "pin_source": "npm @xpack-dev-tools/gcc 의 win32-x64 sha256 과 실제 받은 파일 대조(2026-12-23)"
     },
     "ngspice": {
       "role": "회로 과도/AC SPICE 시뮬레이터 (.cir → CSV)",
       "license": "BSD 3-Clause",
       "license_open": true,
       "auto_install": true,
-      "version": "44",
+      "version": "47",
       "env_dir": "RDAX_NGSPICE_DIR",
-      "executables": {"ngspice": ["ngspice_con.exe", "ngspice", "ngspice.exe"]},
-      "verify_args": ["-v"],
-      "allowed_hosts": ["sourceforge.net", "downloads.sourceforge.net"],
+      "executables": {
+        "ngspice": [
+          "ngspice_con.exe",
+          "ngspice",
+          "ngspice.exe"
+        ]
+      },
+      "verify_args": [
+        "-v"
+      ],
+      "allowed_hosts": [
+        "sourceforge.net",
+        "downloads.sourceforge.net"
+      ],
       "download_page": "https://ngspice.sourceforge.io/download.html",
-      "artifacts": {"win32": {"url": null, "sha256": null, "archive": "zip"}},
-      "install_hint": "ngspice 공식 Windows 64-bit 배포본 주소와 SHA256 을 고정한 뒤 설치한다."
+      "artifacts": {
+        "win32": {
+          "url": "https://downloads.sourceforge.net/project/ngspice/ng-spice-rework/old-releases/47/ngspice-47_64.7z",
+          "sha256": "59225971bd68cdd1199443649aa4615a9e6d684933f205ab49006a3942518f5a",
+          "archive": "7z",
+          "version": "47"
+        }
+      },
+      "install_hint": "관리자 「공학 툴체인」에서 「서버에 모두 설치」를 누르면 서버 PC에 설치된다.",
+      "strip_top": true,
+      "need_mb": 200,
+      "pin_source": "SourceForge 공식 목록의 MD5 와 대조한 파일에서 계산한 sha256(2026-12-23)"
     },
     "py_sci_stack": {
       "role": "scipy · sympy (전달함수 · 필터 · 열해석 정밀 해)",
@@ -70,8 +218,12 @@
       "license_open": true,
       "auto_install": false,
       "version": "scipy 1.14 / sympy 1.13",
-      "python_modules": ["scipy", "sympy"],
-      "install_hint": "해시 고정 요구사항 파일(--require-hashes)이 준비되기 전에는 자동 설치하지 않는다. 서버 .venv 에 수동 설치 후 [점검]으로 감지한다."
+      "python_modules": [
+        "scipy",
+        "sympy"
+      ],
+      "install_hint": "지금 이 도구를 쓰는 기능이 없어 설치하지 않아도 된다.",
+      "optional": true
     },
     "ppt_renderer": {
       "role": "PPTX → 슬라이드 PNG 렌더",
@@ -79,8 +231,19 @@
       "license_open": true,
       "auto_install": false,
       "version": "-",
-      "executables": {"powerpnt": ["POWERPNT.EXE"], "soffice": ["soffice", "soffice.exe"]},
-      "default_dirs": ["C:\\Program Files\\Microsoft Office\\root\\Office16", "C:\\Program Files\\LibreOffice\\program"],
+      "executables": {
+        "powerpnt": [
+          "POWERPNT.EXE"
+        ],
+        "soffice": [
+          "soffice",
+          "soffice.exe"
+        ]
+      },
+      "default_dirs": [
+        "C:\\Program Files\\Microsoft Office\\root\\Office16",
+        "C:\\Program Files\\LibreOffice\\program"
+      ],
       "any_of": true,
       "install_hint": "PowerPoint 가 없으면 팀장 승인 후 winget install TheDocumentFoundation.LibreOffice 로 설치한다."
     },
@@ -89,12 +252,43 @@
       "license": "GPLv3",
       "license_open": true,
       "auto_install": true,
-      "verify_args": ["version"],
+      "verify_args": [
+        "version"
+      ],
       "env_dir": "RDAX_KICAD_DIR",
-      "version": "10",
-      "executables": {"kicad_cli": ["kicad-cli", "kicad-cli.exe"]},
-      "default_dirs": ["C:\\Program Files\\KiCad\\10.0\\bin", "C:\\Program Files\\KiCad\\9.0\\bin", "C:\\Program Files\\KiCad\\8.0\\bin"],
-      "install_hint": "필요 시 팀장 승인 후 winget 으로 KiCad 를 설치한다."
+      "version": "10.0.9",
+      "executables": {
+        "kicad_cli": [
+          "kicad-cli",
+          "kicad-cli.exe"
+        ]
+      },
+      "default_dirs": [
+        "%LOCALAPPDATA%\\Programs\\KiCad\\10.0\\bin",
+        "C:\\Program Files\\KiCad\\10.0\\bin",
+        "C:\\Program Files\\KiCad\\9.0\\bin",
+        "C:\\Program Files\\KiCad\\8.0\\bin"
+      ],
+      "install_hint": "관리자 「공학 툴체인」에서 「서버에 모두 설치」를 누르면 서버 PC에 설치된다.",
+      "need_mb": 9000,
+      "needs_approval": true,
+      "allowed_hosts": [
+        "github.com"
+      ],
+      "download_page": "https://www.kicad.org/download/windows/",
+      "installer_args": [
+        "/S",
+        "/currentuser"
+      ],
+      "artifacts": {
+        "win32": {
+          "url": "https://github.com/KiCad/kicad-source-mirror/releases/download/10.0.9/kicad-10.0.9-x86_64.exe",
+          "sha256": "57fbbddd41a2a5b9d12d7c650bb159033d508396088582be2e79ac9c1286130a",
+          "archive": "exe",
+          "version": "10.0.9"
+        }
+      },
+      "pin_source": "winget-pkgs KiCad.KiCad 10.0.9 의 InstallerSha256 과 실제 받은 파일 대조(2026-12-23)"
     }
   }
 }

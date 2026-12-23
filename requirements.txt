@@ -33,6 +33,8 @@ tenacity>=8.2.0
 cryptography>=42.0
 # v0.92: Gemini 브라우저 연결(로그인 코드 입력)용 가상 터미널 — Windows 서버 PC 에서만 설치
 pywinpty>=2.0; sys_platform == "win32"
+# v4.28: 공학 툴체인 설치(ngspice 공식 배포본이 7z)
+py7zr>=0.22
 # 개발/테스트
 pytest>=8.0
 pytest-asyncio>=0.23
