@@ -138,7 +138,7 @@ def test_project_settings_plan_and_collaboration(client):
     ok(client.post(f"/api/collab-requests/{ask['id']}/respond", headers=P, json={
         "action": "propose", "note": "12/30 이면 가능합니다", "proposed_due_date": "2026-12-30", "request_id": "r1"}))
     reply, first = [r for r in rows(client, project_id=pid) if r["entity"] == "collab"]
-    assert (first["verb"], first["actor"]["name"], diff(first)["받는 사람"][1]) == ("요청", "김연구", "박설계")
+    assert (first["verb"], first["actor"]["name"], diff(first)["받는 사람"][1]) == ("보냄", "김연구", "박설계")
     assert (reply["verb"], reply["actor"]["name"], reply["summary"]) == ("조율 제안", "박설계", "12/30 이면 가능합니다")
 
     up = ok(client.post(f"/api/projects/{pid}/inputs", headers=P, files={"file": ("치수표.txt", b"width 32", "text/plain")},

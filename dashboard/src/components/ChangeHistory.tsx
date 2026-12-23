@@ -7,7 +7,7 @@ import { api, projectLabel, thumbUrl, type ChangePage, type ChangeQuery, type Ch
 import { useProject, useProjects } from "../context/ProjectsContext";
 import { useAccount } from "../hooks/useAccount";
 import { whatText } from "../lib/changes";
-import { clockOf, dayOf, dayText, whenText } from "../lib/when";
+import { clockOf, dateText, dayOf, dayText, whenText } from "../lib/when";
 import { Disclosure, SkeletonRows } from "./motion";
 import { AiAvatar, PersonAvatar } from "./People";
 import { ProjectThumb } from "./ProjectThumb";
@@ -48,7 +48,7 @@ function useChanges(query: ChangeQuery, tick: number) {
   return { page, error: got.key === key ? got.error : "", more, adding };
 }
 
-const shown = (kind: FieldChange["kind"], v: string) => (kind === "date" ? dayText(v) : kind === "time" ? whenText(v) : v);
+const shown = (kind: FieldChange["kind"], v: string) => (kind === "date" ? dateText(v) : kind === "time" && dayOf(v) ? `${dateText(dayOf(v))} ${clockOf(v)}` : v);
 
 /** 긴 글: 지운 말은 줄을 긋고 새로 쓴 말은 옅은 바탕을 깐다. 새로 쓰거나 지운 글은 표시 없이 통째로 보인다 */
 function LongText({ c, full }: { c: FieldChange; full: boolean }) {

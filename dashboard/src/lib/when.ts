@@ -18,14 +18,17 @@ export const dayOf = (at: string | number): string => seoul(at)?.day ?? "";
 /** 서울 시각 "14:20" */
 export const clockOf = (at: string | number): string => seoul(at)?.time ?? "";
 
-/** "2026-12-22" → 오늘 · 어제 · 12월 20일 (일) · 2025년 12월 20일 (토) */
-export function dayText(day: string, now = Date.now()): string {
+/** "2026-12-20" → 12월 20일 (일) · 2025년 12월 20일 (토). 바뀐 값처럼 나중에 읽어도 같은 말이어야 하는 자리에 쓴다 */
+export function dateText(day: string, now = Date.now()): string {
   const [y, m, d] = day.split("-").map(Number);
   if (!y || !m || !d) return day;
-  if (day === dayOf(now)) return "오늘";
-  if (day === dayOf(now - DAY_MS)) return "어제";
   const text = `${m}월 ${d}일 (${WEEK[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]})`;
   return day.slice(0, 4) === dayOf(now).slice(0, 4) ? text : `${y}년 ${text}`;
+}
+
+/** "2026-12-22" → 오늘 · 어제 · 그 밖은 dateText */
+export function dayText(day: string, now = Date.now()): string {
+  return day === dayOf(now) ? "오늘" : day === dayOf(now - DAY_MS) ? "어제" : dateText(day, now);
 }
 
 /** 오늘 14:20 · 어제 09:05 · 12월 20일 (일) 14:20 */

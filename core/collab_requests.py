@@ -456,7 +456,7 @@ class CollabAndInputsStore:
 
     @retry_locked
     def _insert_collab(self, values: tuple[Any, ...], first: dict[str, Any]) -> None:
-        with db_transaction(self._conn, self._lock) as conn, tracking(conn, COLLAB.at(values[0], verb="요청")):
+        with db_transaction(self._conn, self._lock) as conn, tracking(conn, COLLAB.at(values[0], verb="보냄")):
             conn.execute(
                 "INSERT INTO collab_requests(id, project_id, stage_id, requester_email, requester_name, assignee_email, "
                 "assignee_name, title, description, due_date, status, created_at, updated_at) "

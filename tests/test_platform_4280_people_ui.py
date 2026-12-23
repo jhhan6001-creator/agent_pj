@@ -45,6 +45,8 @@ def test_times_are_read_in_seoul():
     now = "Date.parse('2026-12-23T01:00:00Z')"  # 서울 12월 23일 10:00
     assert run_ts("when.ts", "whenText", f"{json.dumps(at)}.map((x) => whenText(x, {now}))") == [
         "오늘 00:30", "어제 23:59", "12월 20일 (일) 14:20", "2025년 12월 20일 (토) 14:20", "언젠가", ""]
+    # 이력에 남은 날짜 값은 언제 읽어도 같은 말이다 (오늘 · 어제로 바꾸지 않는다)
+    assert run_ts("when.ts", "dateText", f"['2026-12-23', '2026-12-22'].map((d) => dateText(d, {now}))") == ["12월 23일 (수)", "12월 22일 (화)"]
 
 
 @needs_node
