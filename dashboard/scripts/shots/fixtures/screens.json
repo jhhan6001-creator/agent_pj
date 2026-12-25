@@ -1,6 +1,7 @@
 {
   "_comment": "4.19.0 화면별 합성 응답. 모의 서버(MockLLM, 빈 임시 DB)에 지어낸 과제 · 사람을 넣고 받은 실제 응답 모양이다. 운영 자료를 넣지 않는다.",
   "routes": [
+    {"path": "^/api/parts/library$", "body": {"count": 0, "by_category": {"driver_ic": 0, "inductor": 0, "sense_resistor": 0}, "approved": 0, "uploaded_by": "", "uploaded_at": "", "source_name": "", "categories": {}}},
     {"path": "^/api/projects/P-SYN-004/idea$", "body": {"notes": [], "drafts": [], "my_llm": {"ready": false, "reason": "no_pc", "label": "내 AI 연결에서 PC와 GPT · Claude 구독을 먼저 연결하세요."}, "me": "doyun.kim@example.test", "attachments": {"notes": 0, "files": 0, "unread": []}, "can_moderate": true}},
     {"path": "^/api/projects/[^/]+/idea$", "body": {"notes": [], "drafts": [], "my_llm": {"ready": false, "reason": "no_pc", "label": "내 AI 연결에서 PC와 GPT · Claude 구독을 먼저 연결하세요."}, "me": "doyun.kim@example.test", "attachments": {"notes": 0, "files": 0, "unread": []}, "can_moderate": true}},
     {"path": "^/api/projects/[^/]+/dialog$", "body": {"items": [], "awaiting": null, "busy": false, "brief_running": false}},

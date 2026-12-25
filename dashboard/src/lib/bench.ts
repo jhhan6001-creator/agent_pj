@@ -358,15 +358,64 @@ export function pinSummary(b: Pick<FwBoard, "bindings">): { ok: boolean; text: s
 export const byteText = (b: number) => (b < 1024 ? `${b.toLocaleString("ko-KR")} B` : `${Number((b / 1024).toFixed(1)).toLocaleString("ko-KR")} KB`);
 
 // ── 부품 추천 ────────────────────────────────────────────────────────────────
-export const ROLE_NAME: Record<string, string> = { driver_ic: "구동 IC", inductor: "인덕터", sense_resistor: "전류 감지 저항" };
+export type RoleKey = "driver_ic" | "inductor" | "sense_resistor";
+export const ROLE_NAME: Record<RoleKey, string> = { driver_ic: "구동 IC", inductor: "인덕터", sense_resistor: "전류 감지 저항" };
+
+export interface PartField { key: string; name: string; /** 칸 안에 붙는 단위. 없으면 글 칸이다 */ unit?: string; need?: boolean; hint?: string }
+/** 조건 칸을 뜻으로 묶는다. 위의 두 묶음은 꼭 필요하고, 아래 세 묶음은 적은 만큼만 본다 */
+export const PART_GROUPS: { name: string; fields: PartField[] }[] = [
+  { name: "전원", fields: [{ key: "vin_min_V", name: "최저 입력", unit: "V", need: true }, { key: "vin_max_V", name: "최고 입력", unit: "V", need: true }] },
+  { name: "LED", fields: [{ key: "led_count", name: "직렬 수", unit: "개", need: true }, { key: "i_led_A", name: "목표 전류", unit: "A", need: true },
+    { key: "vf_max_V", name: "Vf 최대", unit: "V", need: true }, { key: "vf_min_V", name: "Vf 최소", unit: "V" }] },
+  { name: "회로 조건", fields: [{ key: "fsw_kHz", name: "스위칭 주파수", unit: "kHz" }, { key: "vref_V", name: "감지 기준 전압", unit: "V", hint: "IC 값" }] },
+  { name: "제약", fields: [{ key: "max_height_mm", name: "허용 높이", unit: "mm" }, { key: "footprints", name: "허용 풋프린트", hint: "쉼표로 구분" }] },
+  { name: "지금 쓰는 부품", fields: [{ key: "inductor", name: "인덕터 품번" }, { key: "sense_resistor", name: "감지 저항 품번" }] },
+];
+const PART_FIELDS = PART_GROUPS.flatMap((g) => g.fields);
+const amount = (v?: string) => (/^\d*\.?\d+$/.test((v ?? "").trim()) ? Number(v) : NaN);
+
+/** 조건 칸의 잘못: 칸 → 한마디. 숫자 칸은 0보다 큰 수만 받고, 아래위가 뒤바뀐 값은 고칠 칸에서 말한다 */
+export function partErrors(form: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const f of PART_FIELDS) {
+    const v = (form[f.key] ?? "").trim();
+    if (!v) { if (f.need) out[f.key] = "값이 필요합니다"; continue; }
+    if (f.unit && !(amount(v) > 0)) out[f.key] = "0보다 큰 숫자로 적어 주세요";
+    else if (f.key === "led_count" && !Number.isInteger(amount(v))) out[f.key] = "정수로 적어 주세요";
+    else if (f.key === "vin_max_V" && amount(form.vin_min_V) > amount(v)) out[f.key] = "최저 입력보다 낮습니다";
+    else if (f.key === "vf_min_V" && amount(v) > amount(form.vf_max_V)) out[f.key] = "Vf 최대보다 높습니다";
+  }
+  return out;
+}
+/** 조건 칸 → 보낼 값. 빈 칸은 빼고 보낸다 */
+export function partBody(form: Record<string, string>) {
+  const text = (k: string) => (form[k] ?? "").trim();
+  return {
+    ...Object.fromEntries(PART_FIELDS.filter((f) => f.unit && text(f.key)).map((f) => [f.key, amount(text(f.key))])),
+    footprints: text("footprints").split(",").map((s) => s.trim()).filter(Boolean),
+    current: { inductor: text("inductor"), sense_resistor: text("sense_resistor") },
+  };
+}
+/** 적지 않아 기본값으로 계산한 것. 가정은 결과 옆에 늘 적는다 */
+const ASSUMED: Record<string, (v: number) => string> = {
+  ripple_ratio: (v) => `전류 리플 ${pct(v)}`, isat_margin: (v) => `포화 전류 여유 ${pct(v)}`, resistor_derating: (v) => `저항 정격의 ${pct(v)}까지 사용`,
+  headroom_V: (v) => `제어 여유 ${v}\u00a0V`, current_tol_pct: (v) => `전류 오차 ±${v}%`,
+};
+const pct = (v: number) => `${Number((v * 100).toFixed(1))}%`;
+export function assumedText(req: Record<string, any>): string {
+  const used = ((req.defaults_used ?? []) as string[]).filter((k) => ASSUMED[k] && Number.isFinite(req[k])).map((k) => ASSUMED[k](req[k]));
+  return [...(req.vf_min_V === null ? ["LED Vf 최소는 최대와 같게"] : []), ...used].join(", ");
+}
+
 export interface PickRow { part: PartPick; place: "pick" | "alt" | "need" | "out"; tag: string; now: boolean }
-/** 후보를 한 표의 줄로: 권장 → 대안 → 자료 필요 → 제외. 지금 쓰는 부품은 어느 자리에 있든 표시가 붙는다 */
+/** 후보를 한 표의 줄로: 권장 → 대안 → 자료 필요 → 제외. 뒤의 두 묶음은 지금 쓰는 부품, 걸린 조건이 적은(조금 모자란) 후보 순이다 */
 export function pickRows(r: PartRole): PickRow[] {
   const now = r.current?.mpn;
   const row = (part: PartPick, at: PickRow["place"], tag: string): PickRow => ({ part, place: at, tag, now: part.mpn === now });
+  const near = (list: PartPick[]) => list.map((p) => ({ p, n: p.mpn === now ? -1 : p.checks.filter((c) => c.status !== "pass").length })).sort((a, b) => a.n - b.n).map((x) => x.p);
   return [
     ...(r.recommended ? [row(r.recommended, "pick", "권장")] : []), ...r.alternatives.map((p, i) => row(p, "alt", `대안 ${i + 1}`)),
-    ...r.need_data.map((p) => row(p, "need", "자료 필요")), ...r.excluded.map((p) => row(p, "out", "제외")),
+    ...near(r.need_data).map((p) => row(p, "need", "자료 필요")), ...near(r.excluded).map((p) => row(p, "out", "제외")),
   ];
 }
 /** 표의 열: 후보마다 본 조건을 처음 나온 차례로. 단종 · 사용 금지는 조건이 아니라 품번 옆의 말이다 */
@@ -377,15 +426,15 @@ export function pickCols(rows: PickRow[]): { name: string; need: string }[] {
 }
 
 export interface VoltRow { key: string; name: string; from: number; to: number; text: string }
-/** 입력 전압과 LED 직렬열 전압을 한 축에 세운다. 두 막대가 떨어져 있는지 겹치는지가 구동 방식을 가른다. 채운 값만큼만 그린다 */
+/** 입력 전압과 LED 직렬 전압을 한 축에 세운다. 두 막대가 떨어져 있는지 겹치는지가 구동 방식을 가른다. 채운 값만큼만 그린다 */
 export function voltRows(form: Record<string, string>): { rows: VoltRow[]; max: number } {
-  const n = (k: string) => { const v = parseFloat(form[k] ?? ""); return Number.isFinite(v) && v > 0 ? v : null; };
+  const n = (k: string) => { const v = amount(form[k]); return v > 0 ? v : null; };
   const t = (v: number) => Number(v.toFixed(2)).toString();
   const rows: VoltRow[] = [];
   const add = (key: string, name: string, a: number | null, b: number | null) => {
     if (a === null && b === null) return;
     const from = Math.min(a ?? b!, b ?? a!), to = Math.max(a ?? b!, b ?? a!);
-    rows.push({ key, name, from, to, text: from === to ? `${t(to)} V` : `${t(from)} ~ ${t(to)} V` });
+    rows.push({ key, name, from, to, text: from === to ? `${t(to)}\u00a0V` : `${t(from)} ~ ${t(to)}\u00a0V` });
   };
   add("vin", "입력 전압", n("vin_min_V"), n("vin_max_V"));
   const count = n("led_count"), hi = n("vf_max_V"), lo = n("vf_min_V") ?? hi;

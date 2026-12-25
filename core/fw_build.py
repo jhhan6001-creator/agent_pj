@@ -100,7 +100,7 @@ def unpack_source(data: bytes, dest: Path) -> list[dict[str, Any]]:
     try:
         zf = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile as exc:
-        raise ValueError("zip 파일이 아닙니다. 프로젝트 폴더를 zip 으로 묶어 올려 주세요.") from exc
+        raise ValueError("zip 파일이 아닙니다. 프로젝트 폴더를 zip으로 묶어 올려 주세요.") from exc
     with zf:
         infos = [i for i in zf.infolist() if not i.is_dir()]
         if len(infos) > MAX_FILES:
@@ -296,7 +296,7 @@ class FwStore:
             raise
         if not any(f["path"].startswith("User/") and f["path"].endswith(".c") for f in files):
             shutil.rmtree(tmp.parent, ignore_errors=True)
-            raise ValueError("User 폴더의 C 소스를 찾지 못했습니다. GD32 프로젝트 폴더(User/ 포함)를 zip 으로 올려 주세요.")
+            raise ValueError("User 폴더의 C 소스를 찾지 못했습니다. GD32 프로젝트 폴더(User/ 포함)를 zip으로 올려 주세요.")
         return self._add_source(project_id, board, revision.strip(), files, tmp, "upload", "", None, name, who)
 
     @retry_locked
@@ -482,7 +482,7 @@ def execute(store: FwStore, manager: Any, project_id: str, rid: str) -> dict[str
                                                    if ch else "올린 소스를 그대로 빌드합니다."))
         # PC 시험
         if not src.get("has_tests"):
-            mark("pc_test", "skipped", "tests/test_*.c 가 없어 PC 시험을 하지 않았습니다.")
+            mark("pc_test", "skipped", "tests/test_*.c가 없어 PC 시험을 하지 않았습니다.")
             result["pc"] = {"status": "no_tests"}
         elif not board.get("pc_tests_allowed"):
             mark("pc_test", "skipped", "PC 시험 실행이 허용되지 않았습니다. 팀장이 보드 설정에서 허용하면 실행합니다.")
@@ -668,7 +668,7 @@ def install(app: Any, engine: Any, *, ensure_visible: Callable[..., Any], who: C
             raise HTTPException(404, "소스 판본을 찾을 수 없습니다.")
         board = store.board(project_id, src["board"])
         if not board:
-            raise HTTPException(400, f"「{src['board']}」 보드의 MCU 와 핀 연결표를 먼저 정해 주세요.")
+            raise HTTPException(400, f"「{src['board']}」 보드의 MCU와 핀 연결표를 먼저 정해 주세요.")
         tools = await asyncio.to_thread(tool_state, manager)
         key = run_key(src, board, {k: v["status"] for k, v in tools.items()})
         run, new = store.start(project_id, sid, key, who(request))

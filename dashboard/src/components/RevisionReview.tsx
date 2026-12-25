@@ -9,6 +9,7 @@ import { useDialogFocus } from "../hooks/useDialogFocus";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useModalPresence } from "../lib/motion";
 import { nextUnread, viewOf } from "../lib/revisionView";
+import { statusName } from "../lib/studio";
 
 const PdfAnchorViewer = lazy(() => import("./PdfAnchorViewer"));
 type Side = "before" | "after";
@@ -16,8 +17,7 @@ type Size = { w: number; h: number };
 const SIDE: Record<Side, string> = { before: "이전", after: "제안" };
 const KIND = { part: "부품", claim: "근거", metric: "수치" };
 const CHANGE = { added: "추가", removed: "삭제", changed: "변경" };
-const STATUS: Record<string, string> = { draft: "초안", verified: "검증됨", approved: "승인됨", rejected: "반려" };
-const label = (m: RevisionMeta) => `v${m.version} · ${STATUS[m.status] ?? m.status}`;
+const label = (m: RevisionMeta) => `v${m.version} · ${statusName(m.status)}`;
 
 /** 같은 종류의 이전 판본이 있을 때만 보인다. 「세부 문서」는 서로 다른 문서가 번호를 나눠 써서 비교하지 않는다 */
 export function RevisionReviewButton({ projectId, artifact, all, toast }: {
