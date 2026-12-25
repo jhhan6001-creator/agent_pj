@@ -464,7 +464,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       {curSub === "plan" && <PlanReviewBoard projectId={projectId} data={planRes} onData={setPlanRes} toast={toast}
         onConvert={convertPlan} converting={converting} pmEmail={pm?.pm_email || ""} tick={tick} />}
       {curSub === "spec" && <ArtifactStudio projectId={projectId} busy={busy} tick={tick} toast={toast} />}
-      {curSub === "ecad" && <SchematicViewer key={projectId} projectId={projectId} tick={tick} />}
+      {curSub === "ecad" && <SchematicViewer key={projectId} projectId={projectId} tick={tick} toast={toast} />}
       {curSub === "ecad" && <PartsAdvisor key={`parts-${projectId}`} projectId={projectId} toast={toast} />}
       {curSub === "fw" && <FwBuildPanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}
       {curSub === "design" && <DesignBox key={projectId} projectId={projectId} tick={tick} toast={toast} viewToken={designView} />}

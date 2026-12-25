@@ -1,176 +1,151 @@
 // Platform 4.22.0 · 설계함(계획안 5 · 6장, ADR 045): PCB · 하우징 파일을 올리고 같은 화면에서 겹쳐 본다
-//  · 왼쪽: 설계 파일과 판본, 가운데: 겹쳐 보기(원본 선분 · 호를 그대로 그림), 오른쪽: 지금 볼 항목과 다음 조치
+//  4.30.0 (ADR 050): 판본 띠 두 줄 → 도면 무대 | 판정 → 올린 파일. 어느 PCB 와 어느 하우징이든 골라 겹칠 수 있다.
 //  · 판정은 서버가 원본 곡선으로 계산한다. 화면의 그림은 위치 확인용이며 합격을 정하지 않는다.
-//  · 상태는 글자 · 아이콘 · 색을 함께 쓴다. 움직임 효과는 쓰지 않는다(자동 회전 · 미끄러짐 없음).
+//  · 겹치기 전에 정할 것(단위 · 방향)과 빠진 도면은 무대가 놓일 자리에서 묻는다. 답하면 그 자리에 도면이 겹쳐진다.
 //  · 공유 링크는 보기 상태만 담고, 받는 사람이 열 때 서버가 과제 권한을 다시 확인한다.
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
-import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
-import { IconAlign, IconApprove, IconComment, IconFail, IconShare, IconSkip, IconUnknown, IconUpload } from "./icons/AxIcons";
-import { api, ApiError, fmtAgo, type DesignAlignCandidate, type DesignBoxData, type DesignFile, type DesignItem, type DesignPairDetail,
-  type DesignPrim, type DesignRules, type DesignStatus } from "../api/client";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type Ref } from "react";
+import { ChevronDown, X } from "lucide-react";
+import { api, ApiError, fmtNear, type DesignBoxData, type DesignComment, type DesignFile, type DesignMove, type DesignPairDetail, type DesignRules } from "../api/client";
 import { useAuth } from "../context/AuthContext";
-import { copyText } from "../lib/clipboard";
-import ActionButton from "./ActionButton";
-import { PersonTag } from "./People";
-import { SegTabs } from "./SegTabs";
+import { useAccount } from "../hooks/useAccount";
+import { useMedia } from "../hooks/useIsMobile";
 import { askValue } from "../lib/ask";
+import { fitState, fitSummary, isCheck, mmText, place, pointName, signed, spotKey, spotState, turnText, type Align, type State } from "../lib/bench";
+import { copyText } from "../lib/clipboard";
+import { sizeText } from "../lib/library";
+import { prefersReducedMotion } from "../lib/motion";
+import ActionButton from "./ActionButton";
+import { StageAsk, TurnAsk, UnitsAsk } from "./design/DesignAsk";
+import DesignUpload from "./design/DesignUpload";
+import FitList from "./design/FitList";
+import PlaneStage, { type PlaneHandle, type Pt, type Spot, type View } from "./design/PlaneStage";
+import { IconAlign, IconDownload, IconShare, IconUpload } from "./icons/AxIcons";
+import { Fold, SkeletonRows } from "./motion";
+import { PersonAvatar, PersonTag } from "./People";
+import { SegChoice } from "./SegTabs";
+import { Empty, Word } from "./ui";
+import VersionStrip from "./VersionStrip";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
-type View = { cx: number; cy: number; zoom: number };
-const STATUS_CLS: Record<DesignStatus, string> = { pass: "text-ok", fail: "text-danger", undetermined: "text-warn", na: "text-fg-muted" };
-const STATUS_ICON: Record<DesignStatus, typeof IconApprove> = { pass: IconApprove, fail: IconFail, undetermined: IconUnknown, na: IconSkip };
+type Kind = "pcb" | "mech";
 const RULE_FIELDS: [keyof DesignRules, string][] = [
   ["min_edge_clearance_mm", "외곽 최소 간격"], ["hole_offset_max_mm", "홀 허용 편차"], ["assembly_tol_mm", "조립 위치 공차"], ["housing_tol_mm", "하우징 공차"],
 ];
-const mm = (v?: number | null) => (v === null || v === undefined ? "미등록" : `${v} mm`);
-
-function StatusMark({ status, label }: { status: DesignStatus; label: string }) {
-  const Icon = STATUS_ICON[status];
-  return <span className={`inline-flex shrink-0 items-center gap-1 font-semibold ${STATUS_CLS[status]}`}><Icon className="h-4 w-4" aria-hidden />{label}</span>;
-}
-
-/** CAD 좌표(위가 +y) → 화면 좌표(아래가 +y) */
-const P = (p: [number, number]) => `${p[0]} ${-p[1]}`;
-function pathOf(prims: DesignPrim[]): string {
-  if (!prims.length) return "";
-  let d = `M ${P(prims[0].a)}`;
-  for (const p of prims) {
-    if (p.t === "l") d += ` L ${P(p.b)}`;
-    else if (Math.abs(Math.abs(p.sweep) - 360) < 1e-6) {
-      const mid: [number, number] = [2 * p.c[0] - p.a[0], 2 * p.c[1] - p.a[1]];
-      d += ` A ${p.r} ${p.r} 0 0 ${p.sweep > 0 ? 0 : 1} ${P(mid)} A ${p.r} ${p.r} 0 0 ${p.sweep > 0 ? 0 : 1} ${P(p.b)}`;
-    } else d += ` A ${p.r} ${p.r} 0 ${Math.abs(p.sweep) > 180 ? 1 : 0} ${p.sweep > 0 ? 0 : 1} ${P(p.b)}`;
-  }
-  return d;
-}
-
-function bounds(d?: DesignPairDetail | null): [number, number, number, number] | null {
-  const pts: [number, number][] = [];
-  const g = d?.result.geometry;
-  const add = (ps: DesignPrim[]) => ps.forEach((p) => { pts.push(p.a, p.b); if (p.t === "a") pts.push([p.c[0] - p.r, p.c[1] - p.r], [p.c[0] + p.r, p.c[1] + p.r]); });
-  g?.housing?.loops.forEach(add);
-  g?.housing?.circles.forEach((c) => pts.push([c.c[0] - c.r, c.c[1] - c.r], [c.c[0] + c.r, c.c[1] + c.r]));
-  if (g?.pcb) { add(g.pcb.outline); g.pcb.loops.forEach(add); }
-  if (!pts.length) return null;
-  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-}
+const noUnits = (f?: DesignFile) => !!f && f.format === "dxf" && !f.units;
+const sizeOf = (f: DesignFile) => (f.summary.size_mm ? `${f.summary.size_mm[0]} × ${f.summary.size_mm[1]} mm` : f.format === "step" ? "3D 모델" : "단위 없음");
 
 export default function DesignBox({ projectId, tick, toast, viewToken }: { projectId: string; tick: number; toast: Toast; viewToken?: string }) {
   const { can } = useAuth();
+  const me = useAccount()?.email;
+  const wide = useMedia("(min-width: 1280px)");
   const [data, setData] = useState<DesignBoxData | null>(null);
-  const [pairId, setPairId] = useState("");
+  const [sel, setSel] = useState({ board: "", pcb: "", mech: "" });
   const [detail, setDetail] = useState<DesignPairDetail | null>(null);
   const [picked, setPicked] = useState("");
-  const [view, setView] = useState<View | null>(null);
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [kind, setKind] = useState<"pcb" | "mech">("pcb");
-  const [board, setBoard] = useState("");
-  const [revision, setRevision] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+  const [move, setMove] = useState<{ key: string; name: string; from: Pt; to: Pt } | null>(null);
+  const [openNote, setOpenNote] = useState("");
+  const [shared, setShared] = useState<{ pair: string; view: View | null; item: string } | null>(null);
+  const [form, setForm] = useState<Kind | "">("");
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [placing, setPlacing] = useState(false);
-  const [pin, setPin] = useState<[number, number] | null>(null);
-  const [note, setNote] = useState("");
-  const svg = useRef<SVGSVGElement>(null);
-  const shared = useRef("");
+  const [pin, setPin] = useState<Pt | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const stage = useRef<PlaneHandle>(null);
+  const stageBox = useRef<HTMLDivElement>(null);
+  const say = useRef<HTMLTextAreaElement>(null);
+  const token = useRef("");
 
-  const load = useCallback(() => {
-    api.designBox(projectId).then((d) => {
-      setData(d);
-      setPairId((cur) => (cur && d.pairs.some((p) => p.id === cur) ? cur : d.pairs[0]?.id || ""));
-      setBoard((b) => b || d.files[0]?.board || "");
-    }).catch((e) => setErr(e.message));
+  const load = useCallback(async () => {
+    try { setData(await api.designBox(projectId)); setErr(""); } catch (e) { setErr((e as Error).message); }
   }, [projectId]);
-  useEffect(load, [load, tick]);
+  useEffect(() => { void load(); }, [load, tick]);
 
-  const openPair = useCallback(async (id: string) => {
-    if (!id) { setDetail(null); return; }
-    try { setDetail(await api.designPair(projectId, id)); setErr(""); } catch (e: any) { setErr(e.message); }
-  }, [projectId]);
-  useEffect(() => { void openPair(pairId); }, [openPair, pairId, tick]);
+  // 고른 적이 없으면 공유받은 조합, 그다음은 가장 최근에 만든 조합에서 시작한다
+  const files = data?.files ?? [], pairs = data?.pairs ?? [];
+  const boards = [...new Set(files.map((f) => f.board))];
+  const boardOf = (id?: string) => files.find((f) => f.id === id)?.board ?? "";
+  const lead = pairs.find((p) => p.id === shared?.pair) ?? pairs[0];
+  const board = sel.board || boardOf(lead?.pcb_id) || boards[0] || "";
+  const here = files.filter((f) => f.board === board), pcbs = here.filter((f) => f.kind === "pcb"), mechs = here.filter((f) => f.kind === "mech");
+  const recent = lead && boardOf(lead.pcb_id) === board ? lead : pairs.find((p) => boardOf(p.pcb_id) === board);
+  const pcb = pcbs.find((f) => f.id === sel.pcb) ?? pcbs.find((f) => f.id === recent?.pcb_id) ?? pcbs[0];
+  const mech = mechs.find((f) => f.id === sel.mech) ?? mechs.find((f) => f.id === recent?.mech_id) ?? mechs[0];
+  const pair = pcb && mech ? pairs.find((p) => p.pcb_id === pcb.id && p.mech_id === mech.id) : undefined;
+
+  const pairId = pair?.id ?? "";
+  useEffect(() => {
+    if (!pairId) { setDetail(null); return; }
+    let on = true;
+    api.designPair(projectId, pairId).then((d) => { if (on) setDetail(d); }).catch((e) => { if (on) setErr(e.message); });
+    return () => { on = false; };
+  }, [projectId, pairId, tick]);
 
   // 공유 링크로 들어온 경우: 서버가 권한을 확인한 뒤 같은 조합 · 같은 위치에서 시작한다
   useEffect(() => {
-    if (!viewToken || shared.current === viewToken) return;
-    shared.current = viewToken;
+    if (!viewToken || token.current === viewToken) return;
+    token.current = viewToken;
     api.designView(viewToken).then((v) => {
       if (v.project_id !== projectId) return;
-      if (v.pair_id) setPairId(v.pair_id);
-      if (v.state.center && v.state.zoom) setView({ cx: v.state.center[0], cy: v.state.center[1], zoom: v.state.zoom });
-      if (v.state.item_id) setPicked(v.state.item_id);
+      setShared({ pair: v.pair_id, item: v.state.item_id ?? "", view: v.state.center && v.state.zoom ? { cx: v.state.center[0], cy: v.state.center[1], zoom: v.state.zoom } : null });
     }).catch((e) => setErr(e instanceof ApiError && e.status === 403 ? "이 공유 보기를 열 권한이 없습니다." : e.message));
   }, [viewToken, projectId]);
-
-  const box = useMemo(() => bounds(detail), [detail]);
-  const fit = useMemo<View | null>(() => (box ? { cx: (box[0] + box[2]) / 2, cy: (box[1] + box[3]) / 2, zoom: 1 } : null), [box]);
-  const v = view ?? fit;
-  const span = box ? Math.max(box[2] - box[0], box[3] - box[1], 1) * 1.08 : 100;
-  const w = v ? span / v.zoom : span;
-  const viewBox = v ? `${v.cx - w / 2} ${-v.cy - w * 0.32} ${w} ${w * 0.64}` : "0 0 100 64";
-  const stroke = w / 500;
-
   const items = detail?.result.items ?? [];
-  const pickedItem = items.find((i) => i.id === picked);
-  const focus = (it: DesignItem) => {
-    setPicked(it.id);
-    if (it.at) setView({ cx: it.at[0], cy: it.at[1], zoom: 8 });
-  };
-  const zoomBy = (f: number) => v && setView({ ...v, zoom: Math.min(200, Math.max(0.5, v.zoom * f)) });
+  useEffect(() => {
+    const it = shared?.item && detail?.pair.id === shared.pair ? detail.result.items.find((i) => i.id === shared.item) : undefined;
+    if (it) setPicked(spotKey(it));
+  }, [shared, detail]);
 
-  const upload = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!file || busy) return;
-    setBusy(true); setErr("");
-    try {
-      const r = await api.uploadDesignFile(projectId, file, kind, board, revision);
-      toast(r.file.duplicate ? `같은 내용의 판본 ${r.file.revision}이 이미 있어 그 결과를 엽니다.` : `${r.file.kind_label} ${r.file.revision}을 올렸습니다.`, "ok");
-      if (r.pair) { setPairId(r.pair.pair.id); setDetail(r.pair); setView(null); setPicked(""); }
-      setFile(null); setRevision("");
-      load();
-    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
-  };
-
-  const setUnits = async (f: DesignFile, units: string) => {
-    try { await api.setDesignUnits(projectId, f.id, units); load(); void openPair(pairId); } catch (e: any) { setErr(e.message); }
-  };
-
-  const choose = async (c: DesignAlignCandidate | null) => {
-    if (!detail) return;
-    try { setDetail(await api.setDesignAlignment(projectId, detail.pair.id, c)); setView(null); } catch (e: any) { setErr(e.message); }
-  };
-
-  const onCanvas = (e: MouseEvent<SVGSVGElement>) => {
-    if (!placing || !svg.current) return;
-    const m = svg.current.getScreenCTM();
-    if (!m) return;
-    const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
-    setPin([Math.round(pt.x * 1000) / 1000, Math.round(-pt.y * 1000) / 1000]);
-    setPlacing(false);
-  };
-  const sendNote = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!detail || !note.trim() || busy) return;
+  const clear = () => { setMove(null); setOpenNote(""); setPin(null); setPlacing(false); };
+  /** 판본을 바꾼다. 처음 만나는 두 판본이면 조합을 만들어 검사까지 받는다. 고른 자리는 같은 이름으로 이어서 본다 */
+  const choose = async (kind: Kind, id: string) => {
+    const next = { board, pcb: pcb?.id ?? "", mech: mech?.id ?? "", [kind]: id };
+    setSel(next); clear();
+    if (!next.pcb || !next.mech || pairs.some((p) => p.pcb_id === next.pcb && p.mech_id === next.mech)) return;
     setBusy(true);
-    try {
-      const at = pin ?? pickedItem?.at ?? undefined;
-      const r = await api.addDesignComment(projectId, detail.pair.id, { body: note.trim(), x: at?.[0], y: at?.[1], item_id: picked,
-        request_id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` });
-      setDetail({ ...detail, comments: r.comments }); setNote(""); setPin(null);
-    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    try { setDetail(await api.makeDesignPair(projectId, next.pcb, next.mech)); await load(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  const goBoard = (b: string) => { setSel({ board: b, pcb: "", mech: "" }); setPicked(""); setForm(""); clear(); };
+
+  const show = () => { if (!wide) stageBox.current?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" }); };
+  const focus = (a: Pt, b: Pt = a) => { stage.current?.focus([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]); show(); };
+  const pick = (key: string) => {
+    setMove(null); setOpenNote("");
+    if (key === picked) { setPicked(""); return; }
+    setPicked(key);
+    const it = items.find((i) => spotKey(i) === key);
+    if (it?.at) focus(it.at, it.to ?? it.at);
+  };
+  const openComment = (id: string) => {
+    const c = detail?.comments.find((x) => x.id === id);
+    setOpenNote(id); setMove(null);
+    if (c && c.x !== null && c.y !== null) focus([c.x, c.y]);
   };
 
+  const uploaded = ({ file, pair: made }: { file: DesignFile; pair: DesignPairDetail | null }) => {
+    toast(file.duplicate ? `같은 내용의 판본 ${file.revision}이 이미 있어 그 결과를 엽니다.` : `${file.kind_label} ${file.revision}을 올렸습니다.`, "ok");
+    setErr(""); setForm(""); setPicked(""); clear();
+    setSel(made ? { board: file.board, pcb: made.pair.pcb_id, mech: made.pair.mech_id } : { board: file.board, pcb: file.kind === "pcb" ? file.id : "", mech: file.kind === "mech" ? file.id : "" });
+    if (made) setDetail(made);
+    void load();
+  };
+  const setUnits = async (f: DesignFile, units: string) => {
+    try { await api.setDesignUnits(projectId, f.id, units); await load(); if (pairId) setDetail(await api.designPair(projectId, pairId)); } catch (e) { setErr((e as Error).message); }
+  };
+  const align = async (c: Parameters<typeof api.setDesignAlignment>[2]) => {
+    try { setDetail(await api.setDesignAlignment(projectId, pairId, c)); await load(); } catch (e) { setErr((e as Error).message); }
+  };
   const share = async (): Promise<boolean> => {
-    if (!detail || !v) return false;
+    if (!detail) return false;
     try {
-      const r = await api.shareDesignView(projectId, detail.pair.id, { center: [v.cx, v.cy], zoom: v.zoom, item_id: picked || undefined });
+      const v = stage.current?.view(), it = items.find((i) => spotKey(i) === picked);
+      const r = await api.shareDesignView(projectId, detail.pair.id, { ...(v && { center: [v.cx, v.cy], zoom: v.zoom }), item_id: it?.id });
       const url = `${location.origin}${location.pathname}${r.path}`;
       if (!(await copyText(url))) { await askValue({ title: "링크를 자동으로 복사하지 못했습니다", body: "아래 주소를 직접 복사해 보내 주세요.", field: { label: "공유 링크", value: url, readOnly: true }, ok: "닫기", no: "취소" }); return false; }
       toast("받는 사람도 이 과제를 볼 권한이 있어야 링크가 열립니다.", "info");
       return true;
-    } catch (e: any) { setErr(e.message); return false; }
+    } catch (e) { setErr((e as Error).message); return false; }
   };
-
   const review = async (verdict: "checked" | "needs_change") => {
     const ins = detail?.result.inputs;
     if (!detail || !ins) return;
@@ -178,228 +153,198 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
       const r = await api.reviewDesignPair(projectId, detail.pair.id, ins.pcb.sha256, ins.mech.sha256, verdict);
       setDetail({ ...detail, reviews: r.reviews });
       toast(verdict === "checked" ? "검토 확인을 남겼습니다. 산출물 승인은 따로 진행해 주세요." : "수정 필요로 남겼습니다.", "ok");
-    } catch (e: any) {
-      if (e instanceof ApiError && e.status === 409) void openPair(detail.pair.id);
-      setErr(e.message);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) setDetail(await api.designPair(projectId, detail.pair.id));
+      setErr((e as Error).message);
     }
   };
 
-  if (!data) return <p role={err ? "alert" : "status"} className="text-sm text-fg-muted">{err || "설계함을 불러오는 중입니다."}</p>;
-  const fileOf = (id: string) => data.files.find((f) => f.id === id);
-  const boards = [...new Set(data.files.map((f) => f.board))];
-  const g = detail?.result.geometry;
-  const al = detail?.result.alignment;
-  const curBoard = detail ? fileOf(detail.pair.pcb_id)?.board ?? "" : boards[0] ?? "";
-  const rules = data.rules[curBoard];
-  const ruleEditor = can("manage_rules") || can("approve_gates");
-
-  return (
-    <div className="space-y-4 text-sm">
-      <form onSubmit={upload} className="flex flex-wrap items-end gap-3 rounded-xl border border-line p-4" aria-label="설계 파일 올리기">
-        <SegTabs label="파일 종류" size="sm" value={kind} onChange={setKind} items={[{ id: "pcb", label: "PCB" }, { id: "mech", label: "하우징 · 기구" }]} />
-        <label className="flex min-w-[12rem] flex-1 flex-col gap-1">
-          <span className="text-fg-secondary">보드 이름</span>
-          <input className="input" value={board} onChange={(e) => setBoard(e.target.value)} placeholder="예: 제어 보드 B" list="design-boards" />
-          <datalist id="design-boards">{boards.map((b) => <option key={b} value={b} />)}</datalist>
-        </label>
-        <label className="flex w-28 flex-col gap-1">
-          <span className="text-fg-secondary">판본</span>
-          <input className="input" value={revision} onChange={(e) => setRevision(e.target.value)} placeholder="자동" />
-        </label>
-        <label className="flex min-w-[14rem] flex-1 flex-col gap-1">
-          <span className="text-fg-secondary">DXF 외곽 · 홀 도면 또는 STEP</span>
-          <input className="input" type="file" accept=".dxf,.step,.stp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-        </label>
-        <button type="submit" className="btn-primary press" disabled={!file || busy}><IconUpload className="h-4 w-4" aria-hidden />설계함에 올리기</button>
-        <p className="basis-full text-fg-muted">같은 보드의 상대 파일이 있으면 자동으로 겹쳐 검사합니다. 같은 내용을 다시 올리면 기존 판본을 엽니다.</p>
-      </form>
-      {err && <p role="alert" className="rounded-lg bg-danger-tint px-3 py-2 text-danger">{err}</p>}
-
-      <div className="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)_20rem]">
-        <section aria-label="설계 파일" className="space-y-3">
-          <h3 className="font-semibold text-fg-strong">설계 파일</h3>
-          {!data.files.length && <p className="text-fg-muted">아직 올린 파일이 없습니다. PCB 외곽 DXF 와 하우징 DXF 를 올리면 바로 겹쳐 봅니다.</p>}
-          {boards.map((b) => (
-            <div key={b} className="space-y-2">
-              <p className="font-semibold text-fg-secondary">{b}</p>
-              <ul className="space-y-2">
-                {data.files.filter((f) => f.board === b).map((f) => <FileRow key={f.id} f={f} projectId={projectId} onUnits={setUnits}
-                  active={!!detail && (detail.pair.pcb_id === f.id || detail.pair.mech_id === f.id)} />)}
-              </ul>
-            </div>
-          ))}
-          {data.pairs.length > 0 && (
-            <label className="flex flex-col gap-1">
-              <span className="text-fg-secondary">검토 조합</span>
-              <select className="input" value={pairId} onChange={(e) => { setPairId(e.target.value); setView(null); setPicked(""); }}>
-                {data.pairs.map((p) => <option key={p.id} value={p.id}>
-                  {fileOf(p.pcb_id)?.revision} × {fileOf(p.mech_id)?.revision} · {p.verdict_label || "검사 전"}</option>)}
-              </select>
-            </label>
-          )}
-        </section>
-
-        <section aria-label="겹쳐 보기" className="min-w-0 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-fg-secondary">
-              {detail ? <>PCB {fileOf(detail.pair.pcb_id)?.revision} × 하우징 {fileOf(detail.pair.mech_id)?.revision}</> : "겹쳐 볼 조합이 없습니다"}
-            </p>
-            <div className="flex flex-wrap gap-1">
-              <button type="button" className="btn-ghost" onClick={() => zoomBy(0.6)} aria-label="축소" disabled={!v}><ZoomOut className="h-4 w-4" aria-hidden /></button>
-              <button type="button" className="btn-ghost" onClick={() => zoomBy(1.6)} aria-label="확대" disabled={!v}><ZoomIn className="h-4 w-4" aria-hidden /></button>
-              <button type="button" className="btn-ghost" onClick={() => setView(null)} disabled={!v}><Maximize2 className="h-4 w-4" aria-hidden />전체</button>
-              <button type="button" className="btn-ghost" onClick={() => setPlacing((p) => !p)} disabled={!detail} aria-pressed={placing}>
-                <IconComment className="h-4 w-4" aria-hidden />{placing ? "도면을 눌러 위치 지정" : "위치에 의견"}</button>
-              <ActionButton icon={<IconShare className="h-4 w-4" />} done="링크 복사됨" disabled={!detail} onAction={share}>보기 공유</ActionButton>
-            </div>
-          </div>
-          <div className={`relative overflow-hidden rounded-lg border border-line bg-surface ${placing ? "cursor-crosshair" : ""}`}>
-            {g && (g.housing || g.pcb) ? (
-              <svg ref={svg} viewBox={viewBox} className="block h-[44dvh] min-h-[16rem] w-full" role="img" onClick={onCanvas}
-                aria-label="PCB 와 하우징을 겹친 평면도. 오른쪽 목록에서 항목을 고르면 그 위치로 이동합니다.">
-                <g fill="none" strokeWidth={stroke} vectorEffect="non-scaling-stroke">
-                  <g className="text-fg-subtle" stroke="currentColor">
-                    {g.housing?.loops.map((l, i) => <path key={i} d={pathOf(l)} vectorEffect="non-scaling-stroke" />)}
-                    {g.housing?.circles.map((c, i) => <circle key={i} cx={c.c[0]} cy={-c.c[1]} r={c.r} vectorEffect="non-scaling-stroke" />)}
-                  </g>
-                  {g.pcb && <g className="text-accent" stroke="currentColor">
-                    <path d={pathOf(g.pcb.outline)} strokeWidth={stroke * 2} vectorEffect="non-scaling-stroke" />
-                    {g.pcb.loops.map((l, i) => <path key={i} d={pathOf(l)} vectorEffect="non-scaling-stroke" />)}
-                    {g.pcb.holes.map((c, i) => <circle key={i} cx={c.c[0]} cy={-c.c[1]} r={c.r} strokeDasharray={`${stroke * 4} ${stroke * 3}`} />)}
-                  </g>}
-                </g>
-                {items.filter((it) => it.at && it.status !== "pass").map((it) => (
-                  <g key={it.id} className={STATUS_CLS[it.status]} onClick={(e) => { e.stopPropagation(); focus(it); }}>
-                    <circle cx={it.at![0]} cy={-it.at![1]} r={w / 60} fill="none" stroke="currentColor" strokeWidth={it.id === picked ? stroke * 3 : stroke * 1.5} />
-                    <text x={it.at![0] + w / 50} y={-it.at![1] - w / 60} fontSize={w / 40} fill="currentColor" fontWeight={600}>{it.no}</text>
-                  </g>
-                ))}
-                {detail?.comments.filter((c) => c.x !== null && c.y !== null).map((c, n) => (
-                  <g key={c.id} className="text-fg-strong"><rect x={c.x! - w / 120} y={-c.y! - w / 120} width={w / 60} height={w / 60} fill="currentColor" />
-                    <text x={c.x! + w / 80} y={-c.y! + w / 50} fontSize={w / 45} fill="currentColor">의견 {n + 1}</text></g>
-                ))}
-                {pin && <g className="text-accent"><rect x={pin[0] - w / 120} y={-pin[1] - w / 120} width={w / 60} height={w / 60} fill="currentColor" /></g>}
-              </svg>
-            ) : <p className="flex h-[30dvh] items-center justify-center p-4 text-center text-fg-muted">
-              {detail ? "평면 도면이 없어 겹쳐 보기를 그리지 않았습니다. 오른쪽에서 이유를 확인해 주세요." : "같은 보드 이름으로 PCB 와 하우징 파일을 하나씩 올려 주세요."}</p>}
-          </div>
-          <p className="text-fg-muted">파란 선은 PCB(점선은 홀), 회색 선은 하우징입니다. 번호는 오른쪽 목록과 같습니다. 그림은 위치 확인용이며 판정은 원본 곡선으로 계산합니다.</p>
-          {detail && <Moves title="PCB 이전 판본 대비" diff={detail.pcb_diff} />}
-        </section>
-
-        <aside aria-label="지금 볼 항목" className="space-y-3">
-          {!detail ? <p className="text-fg-muted">검토 조합을 고르면 결과가 여기에 보입니다.</p> : <>
-            <div className="rounded-xl border border-line p-3">
-              <StatusMark status={detail.result.verdict} label={detail.result.verdict_label} />
-              <p className="mt-1 text-fg-strong">{detail.result.summary}</p>
-              {detail.result.reused && <p className="text-fg-muted">입력과 기준이 같아 이전 계산을 다시 보여 줍니다.</p>}
-            </div>
-            {al?.status === "ambiguous" && <div className="rounded-xl border border-warn-icon p-3">
-              <p className="font-semibold text-warn">방향 확인 필요</p>
-              <p className="text-fg-secondary">{al.reason}</p>
-              <div className="mt-2 flex flex-wrap gap-2">{al.candidates.map((c) => <button key={c.index} type="button" className="btn-ghost" onClick={() => choose(c)}>
-                {Math.round(c.rotation_deg)}° 회전{c.mirror ? " · 뒤집음" : ""}</button>)}</div>
-            </div>}
-            {al?.how === "chosen" && <button type="button" className="btn-ghost" onClick={() => choose(null)}>
-              <IconAlign className="h-4 w-4" aria-hidden />고른 방향 지우고 자동 정렬</button>}
-            <ol className="space-y-2">
-              {items.map((it) => (
-                <li key={it.id} className={`rounded-lg border p-2 ${it.id === picked ? "border-accent-line" : "border-line"}`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="font-semibold text-fg-strong">{it.no}. {it.title}</p>
-                    <StatusMark status={it.status} label={it.status_label} />
-                  </div>
-                  <p className="text-fg-secondary">{it.detail}</p>
-                  {it.value_mm !== undefined && <p className="text-fg-muted">
-                    측정 {it.value_mm} mm{it.dx_mm !== undefined && ` (X ${it.dx_mm}, Y ${it.dy_mm})`}{it.worst_mm !== undefined && ` · 최악 ${it.worst_mm} mm`}
-                    {it.limit_mm !== undefined && ` · 기준 ${mm(it.limit_mm)}`}</p>}
-                  {it.at && <button type="button" className="btn-ghost mt-1" onClick={() => focus(it)}>위치 보기</button>}
-                </li>
-              ))}
-            </ol>
-            <form onSubmit={sendNote} className="space-y-2 rounded-xl border border-line p-3" aria-label="의견 남기기">
-              <p className="font-semibold text-fg-strong">의견 {detail.comments.length}건</p>
-              <ul className="space-y-1">{detail.comments.map((c, n) => <li key={c.id} className="text-fg-secondary">
-                <PersonTag email={c.author} name={c.author_name} className="font-semibold text-fg-strong" /> <b className="text-fg-strong">의견 {n + 1}</b> {c.body} <span className="text-fg-muted">{fmtAgo(c.created_at)}</span></li>)}</ul>
-              <textarea className="input min-h-[4rem] w-full" value={note} onChange={(e) => setNote(e.target.value)}
-                placeholder={pin ? "고른 위치에 남길 의견" : picked ? "선택한 항목에 남길 의견" : "이 조합에 남길 의견"} aria-label="의견" />
-              <button type="submit" className="btn-ghost" disabled={!note.trim() || busy}>의견 남기기</button>
-            </form>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn-ghost" onClick={() => review("checked")}>검토 확인</button>
-              <button type="button" className="btn-ghost" onClick={() => review("needs_change")}>수정 필요</button>
-            </div>
-            {detail.reviews.length > 0 && <div className="space-y-1 text-fg-muted">
-              {detail.reviews.map((r) => <p key={r.reviewer} className="flex items-center gap-1.5"><PersonTag email={r.reviewer} className="text-fg-secondary" />
-                <span className="shrink-0">{r.verdict === "checked" ? "확인" : "수정 필요"} · {fmtAgo(r.reviewed_at)}</span></p>)}
-              <p>확인은 이 두 판본에만 해당합니다.</p></div>}
-            <RulesBox board={curBoard} rules={rules?.rules ?? detail.result.rules} setBy={rules?.set_by ?? ""} editable={ruleEditor}
-              onSave={async (r) => { try { await api.setDesignRules(projectId, curBoard, r); load(); void openPair(detail.pair.id); toast("검사 기준을 저장했습니다.", "ok"); } catch (e: any) { setErr(e.message); } }} />
-          </>}
-        </aside>
-      </div>
-    </div>
+  if (!data) return (
+    <section className="card" role={err ? "alert" : "status"} aria-label="설계함을 불러오는 중입니다">
+      {err ? <Empty art="offline" title="설계함을 불러오지 못했습니다" action={<button type="button" className="btn-ghost" onClick={() => void load()}>다시 불러오기</button>}>{err}</Empty> : <SkeletonRows rows={5} cols={[4, 16, 6]} />}
+    </section>
   );
-}
 
-function FileRow({ f, projectId, active, onUnits }: { f: DesignFile; projectId: string; active: boolean; onUnits: (f: DesignFile, u: string) => void }) {
-  const s = f.summary;
+  const res = detail?.result, turn = res?.alignment, ready = !busy && detail?.pair.id === pairId;
+  const step = [pcb, mech].find((f) => f?.format === "step"), blank = [pcb, mech].find(noUnits), missing: Kind | "" = !pcb ? "pcb" : !mech ? "mech" : "";
+  const plan = !!res && !!(res.geometry.pcb || res.geometry.housing) && turn?.status !== "ambiguous";
+  const spots: Spot[] = items.filter((i) => i.at).map((i) => ({
+    id: spotKey(i), at: i.at!, to: i.to ?? i.at!, name: i.kind === "outline" ? "간격" : isCheck(i) ? pointName(i.title) : "확인할 곳",
+    value: i.value_mm === undefined ? "" : mmText(i.value_mm), state: spotState(i), gap: i.kind === "outline",
+  }));
+  const mark = (f: DesignFile, kind: Kind): State | undefined => {
+    if ((kind === "pcb" ? pcbs : mechs).length < 2) return undefined;
+    if (noUnits(f)) return { tone: "warn", shape: "warn", text: "단위 확인 필요" };
+    return fitState(pairs.find((p) => (kind === "pcb" ? p.pcb_id === f.id && p.mech_id === mech?.id : p.mech_id === f.id && p.pcb_id === pcb?.id))?.verdict);
+  };
+  const strip = (kind: Kind, name: string, list: DesignFile[], cur?: DesignFile) => (cur ? (
+    <VersionStrip label={name} value={cur.id} busy={busy} onChange={(id) => void choose(kind, id)} items={list.map((f) => ({ id: f.id, name: f.revision, state: mark(f, kind) }))}
+      note={<><span className="num">{sizeOf(cur)}</span><PersonTag email={cur.uploaded_by} /><span className="num">{fmtNear(cur.uploaded_at)}</span></>} />
+  ) : (
+    <div className="versions"><span className="versions-name">{name}</span><span className="versions-none">아직 없음</span></div>
+  ));
+  const open = form || (files.length ? "" : "pcb");
+  const upload = (kind: Kind, text: string) => <button type="button" className="btn-ghost" onClick={() => setForm(kind)}><IconUpload className="h-4 w-4" />{text}</button>;
+  const rules = data.rules[board], editor = can("manage_rules") || can("approve_gates");
+  const mine = detail?.reviews.find((r) => r.reviewer === me);
+  const sure = !open && !mine && ready && plan; // 채운 단추는 한 화면에 하나: 올리는 중이거나 이미 검토했으면 비운다
+
   return (
-    <li className={`rounded-lg border p-2 ${active ? "border-accent-line" : "border-line"}`}>
-      <p className="font-semibold text-fg-strong">{f.kind_label} {f.revision}</p>
-      <p className="break-all text-fg-secondary">{f.original_name}</p>
-      <p className="flex items-center gap-1.5 text-fg-muted"><PersonTag email={f.uploaded_by} className="text-fg-secondary" /><span className="shrink-0">{fmtAgo(f.uploaded_at)}</span></p>
-      <p className="text-fg-muted">{f.format_label}{f.units ? ` · ${f.units}${f.units_source === "person" ? "(사람이 지정)" : ""}` : ""}
-        {s.size_mm ? ` · ${s.size_mm[0]} × ${s.size_mm[1]} mm` : ""}{s.open_chains ? ` · 열린 윤곽 ${s.open_chains}` : ""}</p>
-      {f.format === "dxf" && !f.units && s.size_if && <div className="mt-1 space-y-1">
-        <p className="text-warn">단위가 파일에 없습니다. 크기를 보고 골라 주세요.</p>
-        <div className="flex flex-wrap gap-1">
-          <button type="button" className="btn-ghost" onClick={() => onUnits(f, "mm")}>mm: {s.size_if.mm[0]} × {s.size_if.mm[1]}</button>
-          <button type="button" className="btn-ghost" onClick={() => onUnits(f, "inch")}>inch: {s.size_if.inch[0]} × {s.size_if.inch[1]} mm</button>
+    <div className="bench">
+      <section className="card" aria-label="PCB와 하우징 겹쳐 보기">
+        <div className="sec-h bench-top">
+          <h2>PCB와 하우징 겹쳐 보기</h2>
+          {boards.length === 1 && <span className="sec-n">{board}</span>}
+          {boards.length > 1 && boards.length < 4 && <SegChoice className="ml-2" size="sm" label="보드" value={board} onChange={goBoard} items={boards.map((b) => ({ id: b, label: b }))} />}
+          {boards.length > 3 && <select className="input w-auto" aria-label="보드" value={board} onChange={(e) => goBoard(e.target.value)}>{boards.map((b) => <option key={b}>{b}</option>)}</select>}
+          <div className="sec-acts">
+            {plan && <ActionButton className="btn-quiet" icon={<IconShare className="h-4 w-4" />} done="링크 복사됨" onAction={share}>보기 공유</ActionButton>}
+            {files.length > 0 && <button type="button" className="btn-ghost" aria-expanded={!!open} onClick={() => setForm(open ? "" : missing || "pcb")}><IconUpload className="h-4 w-4" />{open ? "올리기 닫기" : "파일 올리기"}</button>}
+          </div>
         </div>
-      </div>}
-      {f.format === "step" && <p className="text-fg-muted">솔리드 {s.solids ?? 0}개 · {s.check}</p>}
-      <a className="text-accent underline" href={api.designRawUrl(projectId, f.id)}>원본 받기</a>
-    </li>
-  );
-}
-
-function Moves({ title, diff }: { title: string; diff: DesignPairDetail["pcb_diff"] }) {
-  if (!diff) return null;
-  if (!diff.comparable) return <p className="text-fg-muted">{title}: {diff.base ?? "이전 판본"}와 비교할 수 없습니다(평면 도면 · 단위 필요).</p>;
-  return (
-    <div className="rounded-lg border border-line p-2">
-      <p className="font-semibold text-fg-strong">{title} ({diff.base})</p>
-      {!diff.moves.length ? <p className="text-fg-muted">홀 위치 변화 없음</p> : <ul>{diff.moves.map((m, i) => <li key={i} className="text-fg-secondary">
-        {m.change === "moved" ? `홀 ${m.hole}: X ${m.dx_mm} · Y ${m.dy_mm} mm 이동` : m.change === "added" ? `홀 ${m.hole} 추가` : "이전 홀 1개 삭제"}
-        {` (${m.at[0]}, ${m.at[1]})`}</li>)}</ul>}
+        {err && <p role="alert" className="bench-err">{err}</p>}
+        <Fold open={!!open} lazy><DesignUpload key={`${board}:${open}`} projectId={projectId} boards={boards} kind={open || "pcb"} board={board} onDone={uploaded} onError={setErr} /></Fold>
+        {!files.length ? <Empty art="artifacts" title="올린 설계 파일이 아직 없습니다">PCB 외곽 DXF와 하우징 DXF를 같은 보드 이름으로 올리면 바로 겹쳐서 홀과 간격을 잽니다.</Empty> : <>
+          <div className="versions-row">{strip("pcb", "PCB", pcbs, pcb)}{strip("mech", "하우징", mechs, mech)}</div>
+          <div className="bench-body" data-one={!plan || undefined}>
+            <div className="bench-main" ref={stageBox} aria-busy={!ready || undefined}>
+              {missing ? <StageAsk title={`${missing === "pcb" ? "PCB" : "하우징"} 도면이 아직 없습니다`} action={upload(missing, missing === "pcb" ? "PCB 올리기" : "하우징 올리기")}><p>「{board}」 이름으로 {missing === "pcb" ? "PCB 외곽" : "하우징"} DXF를 올리면 바로 겹쳐 봅니다.</p></StageAsk>
+                : step ? <StageAsk title={`${step.kind_label} ${step.revision}은 3D 모델이라 평면으로 겹칠 수 없습니다`} action={upload(step.kind, "외곽 DXF 올리기")}><p>같은 부품의 외곽 DXF를 올리면 홀과 간격을 잽니다. 3D 모델은 보관하고 나눠 볼 수 있습니다.</p></StageAsk>
+                : blank ? <UnitsAsk key={blank.id} file={blank} other={blank === pcb ? mech : pcb} onPick={(u) => setUnits(blank, u)} />
+                : !res ? <SkeletonRows rows={6} cols={[4, 16, 6]} />
+                : turn?.status === "ambiguous" ? <TurnAsk result={res} onPick={align} />
+                : !plan ? <StageAsk title="겹쳐 볼 도면이 없습니다"><p>{items[0]?.detail}</p></StageAsk>
+                : <>
+                  <PlaneStage key={`${detail!.pair.mech_id}:${shared?.pair ?? ""}`} ref={stage} geometry={res.geometry} label={`PCB ${pcb!.revision}과 하우징 ${mech!.revision}을 겹친 평면도`}
+                    start={shared?.pair === detail!.pair.id ? shared.view : null} spots={spots} picked={picked} onPick={pick} comments={detail!.comments} openComment={openNote} onComment={openComment}
+                    ghost={move} pin={pin} placing={placing} onPlacing={setPlacing} onPlace={(p) => { setPin(p); setPlacing(false); say.current?.focus(); }} />
+                  <div className="plane-legend"><span><i data-k="pcb" />PCB {pcb!.revision}</span><span><i data-k="wall" />하우징 {mech!.revision}</span>
+                    <p>{turn?.how === "chosen" ? `사람이 고른 방향(${turnText(turn as Align)})으로 맞췄습니다.` : turn?.status === "ok" ? turn.note || `홀 ${turn.reference_holes}개를 기준으로 맞췄습니다.` : ""} 판정은 원본 곡선으로 계산하며, 높이와 3D 간섭은 검사하지 않습니다.</p>
+                    {turn?.how === "chosen" && <button type="button" className="btn-quiet" onClick={() => void align(null)}><IconAlign className="h-4 w-4" />방향 다시 고르기</button>}</div>
+                </>}
+            </div>
+            {res && plan && <aside className="bench-side" aria-label="판정">
+              <div className="fit-head"><Word {...fitState(res.verdict)}>{fitState(res.verdict).text}</Word><p>{fitSummary(res.verdict, items)}</p>
+                {!rules?.set_by && editor && !rulesOpen && <button type="button" className="btn-ghost" onClick={() => setRulesOpen(true)}>검사 기준 등록</button>}</div>
+              <FitList items={items} picked={picked} onPick={pick} />
+              <Moves name={pcb!.revision} diff={detail!.pcb_diff} turn={turn as Align} on={move?.key} onPick={(m) => { setMove(m); if (m) { setPicked(""); focus(m.from, m.to); } }} />
+              <Moves name={mech!.revision} diff={detail!.mech_diff} on={move?.key} onPick={(m) => { setMove(m); if (m) { setPicked(""); focus(m.from, m.to); } }} />
+              <Rules key={board} rules={rules?.rules ?? res.rules} by={rules?.set_by ?? ""} editable={editor} open={rulesOpen} onOpen={setRulesOpen}
+                onSave={async (r) => { try { await api.setDesignRules(projectId, board, r); await load(); setDetail(await api.designPair(projectId, pairId)); return true; } catch (e) { setErr((e as Error).message); return false; } }} />
+              <section className="side-part">
+                <div className="side-h"><h3>검토</h3><span>이 두 판본에만 해당합니다</span></div>
+                {detail!.reviews.length > 0 && <ul className="design-seen">{detail!.reviews.map((r) => <li key={r.reviewer}><PersonTag email={r.reviewer} />{r.verdict === "checked" ? <Word tone="neutral">확인함</Word> : <Word tone="warn" shape="warn">수정 필요</Word>}<span className="num">{fmtNear(r.reviewed_at)}</span></li>)}</ul>}
+                <div className="design-acts">
+                  <button type="button" className={sure && res.verdict !== "fail" ? "btn-primary" : "btn-ghost"} disabled={!ready} onClick={() => void review("checked")}>검토 확인</button>
+                  <button type="button" className={sure && res.verdict === "fail" ? "btn-primary" : "btn-ghost"} disabled={!ready} onClick={() => void review("needs_change")}>수정 필요</button>
+                </div>
+              </section>
+            </aside>}
+            {detail && plan && <Talk key={detail.pair.id} ref={say} detail={detail} ready={ready} picked={picked} pin={pin} onUnpin={() => setPin(null)} onOpen={openComment} open={openNote}
+                onSend={async (body) => {
+                  const it = items.find((i) => spotKey(i) === picked), at = pin ?? it?.at ?? undefined;
+                  const r = await api.addDesignComment(projectId, detail.pair.id, { body, x: at?.[0], y: at?.[1], item_id: it?.id, request_id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}` });
+                  setDetail({ ...detail, comments: r.comments }); setPin(null);
+                }} onError={setErr} />}
+          </div>
+        </>}
+      </section>
+      {here.length > 0 && <Files files={here} board={boards.length > 1 ? board : ""} projectId={projectId} raw={can("view_artifacts")} />}
     </div>
   );
 }
 
-function RulesBox({ board, rules, setBy, editable, onSave }: {
-  board: string; rules: DesignRules; setBy: string; editable: boolean; onSave: (r: Partial<DesignRules>) => void;
+/** 이 조합의 의견. 도면에서 고른 자리나 찍은 자리에 붙고, 줄에서 다시 그 자리로 간다 */
+function Talk({ ref, detail, ready, picked, pin, onUnpin, onSend, onOpen, open, onError }: {
+  ref: Ref<HTMLTextAreaElement>; detail: DesignPairDetail; ready: boolean; picked: string; pin: Pt | null; onUnpin: () => void; onSend: (body: string) => Promise<void>; onOpen: (id: string) => void; open: string; onError: (m: string) => void;
 }) {
-  const [draft, setDraft] = useState<Record<string, string>>({});
-  useEffect(() => { setDraft({}); }, [board, rules]);
-  const val = (k: keyof DesignRules) => draft[k] ?? (rules[k] === null || rules[k] === undefined ? "" : String(rules[k]));
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const at = pin ? "도면에 찍은 자리" : picked;
+  const send = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!text.trim() || busy || !ready) return;
+    setBusy(true);
+    try { await onSend(text.trim()); setText(""); } catch (x) { onError((x as Error).message); } finally { setBusy(false); }
+  };
+  const where = (c: DesignComment) => { const it = detail.result.items.find((i) => i.id === c.item_id); return it ? spotKey(it) : "찍은 자리"; };
   return (
-    <details className="rounded-xl border border-line p-3">
-      <summary className="cursor-pointer font-semibold text-fg-strong">검사 기준 · {board}</summary>
-      <p className="mt-1 text-fg-muted">{setBy ? `${setBy} 등록${rules.source ? ` · 출처 ${rules.source}` : ""}` : "기준 미등록: 값만 보이고 적합 판정은 보류합니다."}</p>
-      <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
-        {RULE_FIELDS.map(([k, label]) => <div key={k} className="contents">
-          <dt className="text-fg-secondary">{label}</dt>
-          <dd>{editable ? <input className="input w-24" inputMode="decimal" aria-label={`${label}(mm)`} value={val(k)}
-            onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} /> : mm(rules[k] as number | null)}</dd>
-        </div>)}
-      </dl>
-      {editable && <div className="mt-2 space-y-2">
-        <input className="input w-full" aria-label="기준 출처" placeholder="출처(예: 사내 공차 규정 3.2)" value={draft.source ?? rules.source ?? ""}
-          onChange={(e) => setDraft({ ...draft, source: e.target.value })} />
-        <button type="button" className="btn-ghost" onClick={() => onSave(Object.fromEntries(
-          [...RULE_FIELDS.map(([k]) => [k, val(k) === "" ? null : Number(val(k))]), ["source", draft.source ?? rules.source ?? ""]]) as Partial<DesignRules>)}>기준 저장</button>
-      </div>}
-    </details>
+    <section className="side-part bench-talk" aria-label="의견">
+      <div className="side-h"><h3>의견</h3>{detail.comments.length > 0 && <span className="num">{detail.comments.length}건</span>}</div>
+      <ul className="talk">{detail.comments.map((c) => (
+        <li key={c.id} className="talk-item" data-on={c.id === open || undefined}>
+          <PersonAvatar name={c.author_name} size={24} />
+          <div><p className="talk-by"><b>{c.author_name}</b><span className="num">{fmtNear(c.created_at)}</span>{c.x !== null && <button type="button" className="link" onClick={() => onOpen(c.id)}>{where(c)} 보기</button>}</p>
+            <p className="talk-body">{c.body}</p></div>
+        </li>
+      ))}</ul>
+      <form className="design-say" onSubmit={send}>
+        <textarea ref={ref} className="input" rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="의견" placeholder={at ? `${at}에 남길 의견` : "이 조합에 남길 의견"} />
+        <div>{pin && <button type="button" className="btn-quiet" onClick={onUnpin}>찍은 자리 빼기<X className="h-3.5 w-3.5" strokeWidth={1.75} /></button>}<button type="submit" className="btn-ghost" disabled={!text.trim() || busy || !ready}>의견 남기기</button></div>
+      </form>
+    </section>
+  );
+}
+
+/** 이전 판본에서 옮긴 홀. 누르면 도면에 예전 자리가 점선으로 겹친다 */
+function Moves({ name, diff, turn, on, onPick }: { name: string; diff: DesignPairDetail["pcb_diff"]; turn?: Align; on?: string; onPick: (m: { key: string; name: string; from: Pt; to: Pt } | null) => void }) {
+  if (!diff) return null;
+  const spot = (m: DesignMove, i: number) => {
+    const was: Pt = [m.at[0] - (m.dx_mm ?? 0), m.at[1] - (m.dy_mm ?? 0)];
+    return { key: `${name}:${i}`, name: `${diff.base ?? "이전 판본"} 자리`, from: turn ? place(was, turn) : was, to: turn ? place(m.at, turn) : m.at };
+  };
+  const text = (m: DesignMove) => (m.change === "moved" ? [m.dx_mm && `X ${signed(m.dx_mm)}`, m.dy_mm && `Y ${signed(m.dy_mm)}`].filter(Boolean).join(", ") + "\u00a0mm" : m.change === "added" ? "새로 생김" : "없어짐");
+  return (
+    <section className="side-part">
+      <div className="side-h"><h3>{diff.base ?? "이전 판본"}에서 바뀐 곳</h3></div>
+      {!diff.comparable ? <p className="part-note">단위가 있는 평면 도면끼리만 견줄 수 있습니다.</p>
+        : !diff.moves.length ? <p className="part-note">홀 위치가 같습니다.</p>
+        : <ul className="moves">{diff.moves.map((m, i) => { const s = spot(m, i); return (
+          <li key={s.key}><button type="button" aria-pressed={on === s.key} onClick={() => onPick(on === s.key ? null : s)}><b>{m.hole ? `홀 ${m.hole}` : "이전 홀"}</b><span className="num">{text(m)}</span></button></li>
+        ); })}</ul>}
+    </section>
+  );
+}
+
+function Rules({ rules, by, editable, open, onOpen, onSave }: { rules: DesignRules; by: string; editable: boolean; open: boolean; onOpen: (o: boolean) => void; onSave: (r: Partial<DesignRules>) => Promise<boolean> }) {
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const val = (k: keyof DesignRules) => draft[k] ?? (rules[k] === null || rules[k] === undefined ? "" : String(rules[k]));
+  const save = async () => {
+    const ok = await onSave(Object.fromEntries([...RULE_FIELDS.map(([k]) => [k, val(k).trim() === "" ? null : Number(val(k))]), ["source", draft.source ?? rules.source ?? ""]]) as Partial<DesignRules>);
+    if (ok) setDraft({});
+    return ok;
+  };
+  const bad = RULE_FIELDS.some(([k]) => val(k).trim() !== "" && !(Number(val(k)) >= 0));
+  return (
+    <section className="side-part">
+      <button type="button" className="side-h side-open" aria-expanded={open} onClick={() => onOpen(!open)}><h3>검사 기준</h3><span>{by ? rules.source || "출처 없음" : "등록 전"}</span><ChevronDown className="roster-turn h-4 w-4" aria-hidden /></button>
+      <Fold open={open} lazy>
+        <dl className="rule-list">{RULE_FIELDS.map(([k, label]) => (
+          <div key={k}><dt>{label}</dt><dd>{editable ? <span className="goal-unit"><input className="input num" inputMode="decimal" aria-label={`${label}(mm)`} aria-invalid={(val(k).trim() !== "" && !(Number(val(k)) >= 0)) || undefined} value={val(k)} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} /><span>mm</span></span> : val(k) ? mmText(Number(val(k))) : "없음"}</dd></div>
+        ))}</dl>
+        {editable && <label className="rule-from"><span className="label">출처</span><input className="input" placeholder="예: 사내 조립 공차 규정 3.2" value={draft.source ?? rules.source ?? ""} onChange={(e) => setDraft({ ...draft, source: e.target.value })} /></label>}
+        <div className="rule-end">{by && <PersonTag email={by} />}{editable && <ActionButton done="저장됨" disabled={bad} onAction={save}>기준 저장</ActionButton>}</div>
+      </Fold>
+    </section>
+  );
+}
+
+function Files({ files, board, projectId, raw }: { files: DesignFile[]; board: string; projectId: string; raw: boolean }) {
+  return (
+    <section className="card" aria-label="올린 설계 파일">
+      <div className="sec-h"><h2>올린 파일</h2><span className="sec-n">{board && `${board} · `}{files.length}개</span></div>
+      <div className="m-table-wrap"><table className="m-cards m-pack bench-table design-files">
+        <thead className="thead-band"><tr><th className="th">판본</th><th className="th">파일</th><th className="th">크기</th><th className="th">올린 사람</th>{raw && <th className="th"><span className="sr-only">원본</span></th>}</tr></thead>
+        <tbody>{files.map((f) => (
+          <tr key={f.id}>
+            <td className="td"><b className="num">{f.revision}</b><small>{f.kind_label}</small></td>
+            <td className="td" data-label="파일">{f.original_name}<small>{f.format_label}, {sizeText(f.size)}</small></td>
+            <td className="td num" data-label="크기" data-head>{f.summary.size_mm ? sizeOf(f) : <i>{sizeOf(f)}</i>}{f.units_source === "person" && <small>단위는 사람이 정함</small>}</td>
+            <td className="td" data-label="올린 사람"><PersonTag email={f.uploaded_by} /><small className="num">{fmtNear(f.uploaded_at)}</small></td>
+            {raw && <td className="td td-num" data-end><a className="btn-quiet" href={api.designRawUrl(projectId, f.id)}><IconDownload className="h-4 w-4" />원본 받기</a></td>}
+          </tr>
+        ))}</tbody>
+      </table></div>
+    </section>
   );
 }

@@ -297,6 +297,7 @@ p, li, dd { text-wrap: pretty; }
   /* Platform 1.16.0 모바일 전용: 부드러운 카드 라운드 · 네이티브 터치 눌림 · FAB 글로우 */
   .card { border-radius: 1rem; border-color: rgb(var(--c-line)); background-color: rgb(var(--c-surface)); }
   .card-h { border-top-left-radius: 1rem; border-top-right-radius: 1rem; min-height: 3.1rem; padding-inline: 1rem; font-size: 1rem; }
+  .sec-h { padding-inline: 1rem; } /* 4.30.0: 제목 글자가 본문과 같은 줄에서 시작한다 */
   /* 4.19.0: 과제 화면 하단 승인 바가 떠 있으면 본문 마지막 줄 아래에 탭바 + 승인 바 높이를 함께 비운다 */
   html[data-thumbbar] .pb-tabbar { padding-bottom: calc(var(--tabbar-h) + 5.5rem); }
 }

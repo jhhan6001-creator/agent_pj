@@ -50,3 +50,7 @@ const GATE: Record<string, string> = {
   ppt_approval: "기술 검토가 끝났습니다. 승인하면 결과 PPT를 만듭니다", escalation: "기술 검토에서 두 번 보완했지만 지적이 남았습니다", stage_input: "AX가 다음 단계에 필요한 답을 기다립니다",
 };
 export const gateText = (kind: string) => GATE[kind] ?? "승인을 기다리는 작업이 있습니다";
+
+/** 산출물 판본의 상태. 회로 탭의 판본 띠와 변경점 검토가 같은 말을 쓴다 */
+const STATUS_NAME: Record<string, string> = { draft: "초안", verified: "검증됨", approved: "승인됨", rejected: "보완 필요" };
+export const statusName = (s: string) => STATUS_NAME[s] ?? s;

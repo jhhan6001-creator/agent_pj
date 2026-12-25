@@ -1,31 +1,52 @@
+// 시뮬레이션 결과. 4.30.0 (ADR 050): 항목마다 계산한 값과 기준을 나란히 놓고, 넘긴 값에만 색을 쓴다
+import { checkState, simName } from "../../lib/bench";
+import { metricText } from "../../lib/library";
+import { IconDownload } from "../icons/AxIcons";
+import { Word } from "../ui";
+
 export type Simulation = {
   id: string; status: string; reason?: string; image?: string;
   measures: { metric: string; value: number | null; unit: string; verdict: string; requirement?: string }[];
 };
 
-export function CheckStatus({ value }: { value: string }) {
-  switch (value.toLowerCase()) {
-    case "pass": return <span className="text-ok">PASS</span>;
-    case "fail": return <span className="text-danger">FAIL</span>;
-    case "skipped": return <span className="text-fg-muted">미실행</span>;
-    default: return <span className="text-warn">판정 불가</span>;
-  }
-}
-
 export function SimResultPanel({ cases, url }: { cases: Simulation[]; url: (name: string) => string }) {
   if (!cases.length) return null;
-  return <section className="rounded-xl border border-line p-4">
-    <h3 className="mb-2 font-semibold">시뮬레이션 · 실측 전</h3>
-    {cases.map(c => <div key={c.id} className="mt-3 border-t border-line pt-3">
-      <p className="mb-2">{c.id} · <CheckStatus value={c.status} /> {c.reason}</p>
-      {c.measures.map(m => <div key={m.metric} className="flex flex-wrap gap-4 py-1 tabular-nums">
-        <span>{m.metric} {m.requirement}</span>
-        <span>{m.value ?? "—"} {m.unit}</span><CheckStatus value={m.verdict} />
-      </div>)}
-      {c.image && <figure className="mt-3">
-        <img loading="lazy" className="w-full max-w-3xl rounded-lg" alt={c.id + " 시뮬레이션 파형"} src={url(c.image)} />
-        <figcaption className="mt-2"><a className="text-accent" href={url("sim_" + c.id + ".csv")}>파형 CSV 받기</a></figcaption>
-      </figure>}
-    </div>)}
-  </section>;
+  return (
+    <section className="card" aria-label="시뮬레이션">
+      <div className="sec-h"><h2>시뮬레이션</h2><span className="sec-note">계산한 값입니다. 실제로 잰 값이 아닙니다.</span></div>
+      {cases.map((c) => {
+        const s = checkState(c.status);
+        return (
+          <div key={c.id} className="sim-case" data-plain={!c.image || undefined}>
+            <div className="min-w-0">
+              <p className="sim-h"><b title={c.id}>{simName(c.id)}</b><Word tone={s.tone} shape={s.shape}>{s.text}</Word></p>
+              {c.reason && <p className="sim-why">{c.reason}</p>}
+              {c.measures.length > 0 && (
+                <table className="sim-table">
+                  <thead><tr><th>항목</th><th>계산값</th><th>기준</th><th>판정</th></tr></thead>
+                  <tbody>{c.measures.map((m) => {
+                    const v = checkState(m.verdict);
+                    return (
+                      <tr key={m.metric}>
+                        <th scope="row" title={m.metric}>{simName(m.metric)}</th>
+                        <td className="num"><b>{m.value === null ? "값 없음" : metricText(m.value, m.unit)}</b></td>
+                        <td className="num">{m.requirement || "기준 없음"}</td>
+                        <td><Word tone={v.tone} shape={v.shape}>{v.text}</Word></td>
+                      </tr>
+                    );
+                  })}</tbody>
+                </table>
+              )}
+            </div>
+            {c.image && (
+              <figure>
+                <img loading="lazy" alt={`${simName(c.id)} 시뮬레이션 파형`} src={url(c.image)} />
+                <figcaption><a className="btn-quiet" href={url(`sim_${c.id}.csv`)}><IconDownload className="h-4 w-4" />파형 CSV 받기</a></figcaption>
+              </figure>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
 }

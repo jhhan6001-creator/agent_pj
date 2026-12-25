@@ -762,7 +762,7 @@
       "version": 2,
       "author": {
        "id": "hw_eng",
-       "name": "회로 설계 AI",
+       "name": "HW Eng",
        "role": "ai_agent",
        "is_human": true
       },
@@ -1081,7 +1081,7 @@
       "version": 1,
       "author": {
        "id": "hw_eng",
-       "name": "회로 설계 AI",
+       "name": "HW Eng",
        "role": "ai_agent",
        "is_human": true
       },
@@ -1114,7 +1114,7 @@
      "artifact_id": "art_syn_hw_v2",
      "version": 2,
      "status": "verified",
-     "author": "회로 설계 AI",
+     "author": "HW Eng",
      "created_at": "2026-12-20T05:00:00+00:00",
      "headline": "보호 소자를 더한 정전류 구동 회로"
     },
@@ -1123,7 +1123,7 @@
       "artifact_id": "art_syn_hw_v1",
       "version": 1,
       "status": "approved",
-      "author": "회로 설계 AI",
+      "author": "HW Eng",
       "created_at": "2026-12-20T05:00:00+00:00",
       "headline": "정전류 구동 회로 초안"
      }
@@ -1132,7 +1132,7 @@
      "artifact_id": "art_syn_hw_v1",
      "version": 1,
      "status": "approved",
-     "author": "회로 설계 AI",
+     "author": "HW Eng",
      "created_at": "2026-12-20T05:00:00+00:00",
      "headline": "정전류 구동 회로 초안"
     },

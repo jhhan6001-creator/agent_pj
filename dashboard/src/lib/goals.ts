@@ -37,7 +37,5 @@ export function kpiRecord(rows: KpiRow[]): Record<string, string | number> {
 }
 
 /** 눈금 끝이 목표의 몇 배인가. 모든 줄이 같은 값을 쓰므로 목표선이 한 줄로 이어진다. 2.5배를 넘는 추정은 끝에 붙는다 */
-export function goalSpan(list: Goal[]): number {
-  const top = Math.max(0, ...list.flatMap((g) => g.estimates.map((e) => e.ratio ?? 0)));
-  return Math.min(2.5, Math.max(1.5, top * 1.06));
-}
+export const axisSpan = (top: number) => Math.min(2.5, Math.max(1.5, top * 1.06));
+export const goalSpan = (list: Goal[]) => axisSpan(Math.max(0, ...list.flatMap((g) => g.estimates.map((e) => e.ratio ?? 0))));

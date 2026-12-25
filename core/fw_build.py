@@ -606,8 +606,10 @@ def install(app: Any, engine: Any, *, ensure_visible: Callable[..., Any], who: C
     async def fw_home(project_id: str, request: Request) -> dict[str, Any]:
         need_view(request, project_id)
         tools = await asyncio.to_thread(tool_state, manager)
+        parts = load_catalog().get("parts") or {}
         return {"boards": store.boards(project_id), "sources": store.sources(project_id), "runs": store.runs(project_id),
-                "parts": sorted(load_catalog().get("parts") or {}), "functions": list(FUNCTIONS),
+                "parts": sorted(parts), "functions": list(FUNCTIONS),
+                "part_memory": {k: {"flash_kb": v.get("flash_kb"), "ram_kb": v.get("ram_kb")} for k, v in parts.items()},
                 "tools": {k: v["status"] for k, v in tools.items()}}
 
     @app.put("/api/projects/{project_id}/fw/boards")

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api, type ChangeRow, type MadeBy, type Person } from "../api/client";
 import { useAccount } from "../hooks/useAccount";
+import { authorName } from "../lib/library";
 import { initials, roleName } from "../lib/people";
 import { useTeamNow } from "../lib/teamNow";
 import { AxMark } from "./fx/AxMark";
@@ -77,6 +78,13 @@ export function PersonTag({ email = "", name = "", size = 20, className = "" }: 
 }
 
 /** 산출물을 만든 사람. AI 가 만들었으면 시킨 사람을 「요청 OOO」 로 적는다 */
+/** 산출물 한 판을 만든 쪽: 시킨 사람을 알면 그 사람, 이력을 남기기 전의 산출물이면 적힌 이름(AI 가 쓴 것은 AX) */
+export function AuthorTag({ by, name }: { by?: MadeBy | null; name?: string }) {
+  if (by) return <MadeByTag by={by} />;
+  const who = authorName(name);
+  return who === "AX" ? <span className="inline-flex items-center gap-1.5"><AiAvatar size={20} />AX</span> : <PersonTag name={who} />;
+}
+
 export function MadeByTag({ by, className = "" }: { by?: MadeBy | null; className?: string }) {
   if (!by) return null;
   return (

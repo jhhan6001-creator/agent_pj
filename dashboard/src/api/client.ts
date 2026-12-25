@@ -363,10 +363,12 @@ export interface FwRun { id: string; board: string; source_id: string; status: "
     target: { status: string; code?: string; verification_badge?: string; flash_bytes?: number; ram_bytes?: number; flash_delta_bytes?: number | null;
       ram_delta_bytes?: number | null; memory_fits?: boolean; log_tail?: string; files?: Record<string, { name: string; sha256: string; bytes: number }> };
     bench: { status: string }; bundle?: { name: string; entries: string[] }; error?: string } }
-export interface FwHome { boards: FwBoard[]; sources: FwSource[]; runs: FwRun[]; parts: string[]; functions: string[]; tools: Record<string, string> }
-// Platform 4.24.0: 회로 모듈 부품 추천
+export interface FwHome { boards: FwBoard[]; sources: FwSource[]; runs: FwRun[]; parts: string[]; functions: string[]; tools: Record<string, string>;
+  part_memory?: Record<string, { flash_kb: number | null; ram_kb: number | null }> }
+// Platform 4.24.0: 회로 모듈 부품 추천. 4.30.0: 표에 적을 값(text) · 요구(need) · 덧붙일 말(note)이 따로 온다
+export interface PartCheck { name: string; status: "pass" | "fail" | "need_data"; detail: string; text?: string; need?: string; note?: string }
 export interface PartPick { mpn: string; manufacturer: string; approval: string; approval_label: string; status: "fit" | "excluded" | "need_data";
-  reasons: string[]; checks: { name: string; status: string; detail: string }[]; loss_W: number | null; footprint: string; height_mm: number | null;
+  reasons: string[]; checks: PartCheck[]; loss_W: number | null; footprint: string; height_mm: number | null;
   supply: { price_krw: number | null; price_qty: number | null; stock: number | null; lead_weeks: number | null; checked_at: string };
   evidence: { datasheet: string; page: number | null } }
 export interface PartRole { recommended: PartPick | null; alternatives: PartPick[]; excluded: PartPick[]; need_data: PartPick[]; empty: boolean;
