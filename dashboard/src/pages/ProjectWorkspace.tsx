@@ -6,9 +6,10 @@
 // 4.30.0 (ADR 050): 머리에서 진행을 다섯 번 되풀이하던 것(한 줄 요약 · 신호 · GPS 바 · 스테퍼 · 작업 GPS)을 계기판 하나와 「최근 AI 작업」 한 줄로 줄였다
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, X } from "lucide-react";
-import { IconApprove, IconEdit, IconInfo, IconMore, IconOpen, IconOwner, IconRefresh } from "../components/icons/AxIcons";
+import { IconApprove, IconComment, IconEdit, IconInfo, IconMore, IconOpen, IconOwner, IconRefresh } from "../components/icons/AxIcons";
 import { useIsMobile } from "../hooks/useIsMobile";
-import MobileBottomSheet, { MemoSheet } from "../components/MobileBottomSheet";
+import { AnswerSheet, ReviseSheet } from "../components/GateSheets";
+import MobileBottomSheet from "../components/MobileBottomSheet";
 import { api, dayWord, fmtAgo, type BriefInfo, type BusEvent, type Evidence, type Flow, type MMItem, type PlanResponse, type Project, type ProjectPm, type TrackInfo } from "../api/client";
 import { BriefView, EvidenceTable, GradeCounts, TrackStepper } from "../components/Workspace";
 import { SchematicViewer } from "../components/ecad/SchematicViewer";
@@ -17,6 +18,7 @@ import FwBuildPanel from "../components/FwBuildPanel";
 import PartsAdvisor from "../components/PartsAdvisor";
 import { PageTabs, pageTabPanelProps } from "../components/PageTabs";
 import { Card, DueWord, Empty, Word } from "../components/ui";
+import LoadState, { NotFresh } from "../components/LoadState";
 import { useAuth } from "../context/AuthContext";
 import ExternalWorkBar from "../components/ExternalWorkBar";
 import PromoteModal from "../components/PromoteModal";
@@ -29,7 +31,7 @@ import IdeaRoomPanel, { IdeaCourse, type IdeaSpot } from "../components/IdeaRoom
 import { useIdeaRoom } from "../hooks/useIdeaRoom";
 import SegmentedTrackBar from "../components/SegmentedTrackBar";
 import { backToHome, useEntryState } from "../lib/viewState";
-import { gateText } from "../lib/studio";
+import { gateText, gateWord, needsAnswer } from "../lib/gate";
 import { revealElement } from "../lib/motion";
 import { flashHighlight, PROJECT_TAB_EVENT, reportProjectView, takePendingTab, type ProjectTabDetail } from "../lib/copilotBus";
 import ProjectGpsBanner from "../components/ProjectGpsBanner";
@@ -54,8 +56,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const [flow, setFlow] = useState<Flow | null>(null);
   const [info, setInfo] = useState<BriefInfo | null>(null);
   const [tracks, setTracks] = useState<TrackInfo[]>([]);
-  const [evError, setEvError] = useState(false);
-  const [evs, setEvs] = useState<Evidence[]>([]);
+  const [evs, setEvs] = useState<Evidence[] | null>(null);
+  const [lost, setLost] = useState<{ flow?: string; brief?: string; plan?: string; ev?: string }>({}); // 읽지 못한 부분과 그 이유
   const [designView, setDesignView] = useState("");
   // 3.0.0: 코파일럿이 「이 과제 ○○ 탭 열어줘」로 연 경우 그 탭으로 시작한다
   useEffect(() => {
@@ -85,11 +87,10 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   }, [projectId]);
   useEffect(() => { reportProjectView(projectId, sub); }, [projectId, sub]);
   const [lessons, setLessons] = useState("");
-  const [err, setErr] = useState("");
   const [promoting, setPromoting] = useState(false);
   const [ideaGo, setIdeaGo] = useState<{ at: IdeaSpot; say?: string } | null>(null); // 머리의 계기판 · 개요서의 질문에서 아이디어방의 그 자리로
   const mobile = useIsMobile();
-  const [reviseOpen, setReviseOpen] = useState(false);
+  const [sheet, setSheet] = useState<"" | "revise" | "answer">(""); // 휴대폰에서 멈춘 과제를 잇는 시트
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const [mobileStepsOpen, setMobileStepsOpen] = useState(false);
   const [gateBusy, setGateBusy] = useState(false);
@@ -130,18 +131,24 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   useEffect(() => { if (!job) return; const t = window.setTimeout(() => setJob(null), 10 * 60 * 1000); return () => window.clearTimeout(t); }, [job]);
 
   const load = useCallback(() => {
-    api.flow(projectId).then((f) => { setFlow(f); setErr(""); }).catch((e) => setErr(e.message));
-    api.brief(projectId).then(setInfo).catch(() => undefined);
-    api.plan(projectId).then(setPlanRes).catch(() => setPlanRes(null));
-    api.projectPm(projectId).then(setPm).catch(() => undefined);
-    if (can("view_artifacts")) api.evidences({ project_id: projectId }).then((r) => { setEvs(r.items); setEvError(false); }).catch(() => setEvError(true));
+    /** 부분마다 따로 읽는다. 못 읽은 부분만 lost 에 이유를 적고, 이미 보이던 값은 지우지 않는다 */
+    const read = <T,>(part: keyof typeof lost, ask: Promise<T>, put: (d: T) => void) => {
+      const why = (say: string) => setLost((l) => ((l[part] ?? "") === say ? l : { ...l, [part]: say }));
+      return ask.then((d) => { put(d); why(""); }).catch((e) => why(e.message));
+    };
+    const jobs: Promise<unknown>[] = [
+      read("flow", api.flow(projectId), setFlow), read("brief", api.brief(projectId), setInfo), read("plan", api.plan(projectId), setPlanRes),
+      api.projectPm(projectId).then(setPm).catch(() => undefined),
+    ];
+    if (can("view_artifacts")) jobs.push(read("ev", api.evidences({ project_id: projectId }), (r) => setEvs(r.items)));
     if (mobile && can("view_milestones_meetings")) {
-      api.milestones(projectId, false).then((r) => setNextMs(
+      jobs.push(api.milestones(projectId, false).then((r) => setNextMs(
         r.milestones.filter((m) => m.status !== "done" && m.due_date).sort((a, b) => a.due_date.localeCompare(b.due_date))[0] ?? null,
-      )).catch(() => undefined);
+      )).catch(() => undefined));
     }
+    return Promise.all(jobs);
   }, [projectId, can, mobile]);
-  useEffect(() => { load(); }, [load, tick, project?.busy]);
+  useEffect(() => { void load(); }, [load, tick, project?.busy]);
   useEffect(() => { api.tracks().then(setTracks).catch(() => undefined); }, []);
 
   const busy = flow?.busy ?? project?.busy ?? false;
@@ -181,8 +188,10 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     const io = new IntersectionObserver(([e]) => { root.dataset.titleSeen = e.isIntersecting ? "1" : ""; }, { rootMargin: "-56px 0px 0px" });
     io.observe(el);
     return () => { io.disconnect(); delete root.dataset.titleSeen; };
-  }, [mobile, editName === null, !flow && !!err]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (err && !flow) return <Card><Empty art="offline" title="과제를 불러오지 못했습니다" action={<button type="button" className="btn-ghost" onClick={load}>다시 불러오기</button>}>{err}</Empty></Card>;
+  }, [mobile, editName === null, !flow && !!lost.flow]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (lost.flow && !flow) return <LoadState whole what="과제를" lost={lost.flow} retry={load} />;
+  /** 보이는 값은 있는데 새로 읽지 못한 까닭 */
+  const behind = (flow && lost.flow) || (info && lost.brief) || (planRes && lost.plan) || "";
   const name = info?.project_name || project?.project_name || "과제";
   // 4.30.0: 실행 알림은 시킨 일을 제목으로 쓴다. PC 에서는 이 알림이 「최근 AI 작업」 줄의 자리를 대신해 같은 일을 두 번 적지 않는다
   const doing = flow?.last_run_status === "running" ? flow.last_intent : "";
@@ -201,10 +210,9 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
     } catch (e: any) { toast(e.message, "err"); } finally { setStarting(false); }
   };
   const canDesign = can("approve_gates") && can("run_commands");
-  const pptGate = flow?.gate_kind === "ppt_approval" && can("approve_gates");
   const unhealthy = !!flow?.health && (flow.health.damaged || flow.health.failed.length > 0);
   const designing = !!flow?.design_ready && canDesign && !busy;
-  const attention = unhealthy || pptGate || designing; // 사람이 이어 갈 일이 있을 때만 「최근 AI 작업」 줄이 판으로 떠오른다
+  const attention = unhealthy || designing; // 사람이 이어 갈 일이 있을 때만 「최근 AI 작업」 줄이 판으로 떠오른다
   const saveName = async () => {
     const v = (editName ?? "").trim();
     if (!v) return;
@@ -223,16 +231,18 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   };
   const brief = info?.brief && Object.keys(info.brief).length ? info.brief : null;
   const planUnread = planRes?.unread_ids?.length ?? 0;
-  const gateKind = project?.gate_kind ?? "";
-  const thumbBar = mobile && can("approve_gates") && !incubating && !busy && (project?.signal === "gate_waiting" || ["ppt_approval", "escalation"].includes(gateKind))
-    && gateKind !== "stage_input";
+  /* 멈춘 과제를 잇는 일. 휴대폰은 아래 엄지 자리에서, PC 는 승인할 것은 목표 탭에서 · 물은 것은 과제 대화에서 한다 */
+  const gateKind = flow?.gate_kind || project?.gate_kind || "", asked = needsAnswer(gateKind);
+  const thumbBar = mobile && !incubating && !busy && (asked ? can("run_commands") : can("approve_gates") && (!!gateKind || project?.signal === "gate_waiting"));
+  const refreshAll = () => { reload(); load(); };
+  const answerNow = () => { if (mobile) setSheet("answer"); else { setSub("brief"); flashHighlight("dialog-answer"); } };
   /** 이미 그 탭이면 본문으로 데려간다: 눌러도 아무 일이 없는 단추를 두지 않는다 */
   const openTab = (t: Sub) => (t === curSub ? revealElement(document.getElementById(pageTabPanelProps("ws", t).id), "start") : setSub(t));
   const track = tracks.find((t) => t.track_type === info?.brief?.recommended_track)?.name;
   const goIdea = (at: IdeaSpot, say?: string) => { setSub("brief"); setIdeaGo({ at, say }); };
   const gpsBar = incubating ? <IdeaCourse data={idea} mobile={mobile} busy={busy} track={track} onGo={goIdea} onPromote={can("approve_gates") ? () => setPromoting(true) : undefined} />
     : <ProjectGpsBanner flow={flow} data={planRes} project={project} pmName={pm?.pm_name} busy={busy} mobile={mobile} converting={converting}
-    canApprove={can("approve_gates")} canArtifacts={can("view_artifacts")} onOpenPlan={() => setSub("plan")} onConvert={convertPlan} onOpen={openTab} quiet={thumbBar || curSub === "spec"}
+    canApprove={can("approve_gates")} canAnswer={can("run_commands")} canArtifacts={can("view_artifacts")} onOpenPlan={() => setSub("plan")} onConvert={convertPlan} onOpen={(t) => (t === "brief" ? answerNow() : openTab(t))} quiet={thumbBar || curSub === "spec"}
     onStation={(key, kind) => { if (kind !== "plan") return chooseStage(key); setSub("plan"); flashHighlight(`plan-stage-${key}`); }} />;
   const writeBrief = () => {
     setJob({ title: "AI가 개요서를 쓰는 중", since: Date.now() });
@@ -289,6 +299,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             {project && <div className="ws-seen"><LastEdited short project={project} onOpen={() => setSub("history")} /><ViewersNow short projectId={projectId} /></div>}
             {nextMs && <p className="ws-note"><span>다음 일정</span><b>{nextMs.title}</b><DueWord due={nextMs.due_date} /></p>}
             {project?.bottleneck_tag && <p className="ws-note"><Word tone={project.bottleneck_alert === "red" ? "danger" : "warn"} shape={project.bottleneck_alert === "red" ? "stop" : "warn"} className="!whitespace-normal">{dayWord(project.bottleneck_tag, true)}</Word></p>}
+            {behind && <p className="ws-note"><NotFresh lost={behind} /></p>}
             <div className="ws-course">{gpsBar}</div>
             {/* 1.24.0: 화면별 AI 버튼은 화면 오른쪽 아래 「AI 지시」 버튼 하나로 모았다 (이 과제가 대상으로 잡힌다) */}
           </div>
@@ -328,11 +339,12 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               {pmPick ? <span className="inline-block w-32">{pmPick}</span> : <span className="font-medium text-fg">{pmName || "미지정"}</span>}
             </span>
             {/* 4.30.0: 팀장은 이 자리에서 바로 바꾼다. 탭 줄 오른쪽에 같은 이름을 한 번 더 적던 고르기 칸을 없앴다. 아이디어방의 트랙은 등록할 때 정한다 */}
-            {!incubating && <span className="inline-flex items-center gap-1.5"><span className="text-t5 text-fg-muted">트랙</span>{can("approve_gates") ? <span className="inline-block w-44"><select className="input" value={info?.track_type ?? ""} title="트랙 변경 (이후 실행부터 적용)" aria-label="트랙 변경"
+            {!incubating && <span className="inline-flex items-center gap-1.5"><span className="text-t5 text-fg-muted">트랙</span>{can("approve_gates") && tracks.length > 0 ? <span className="inline-block w-44"><select className="input" value={info?.track_type ?? ""} title="트랙 변경 (이후 실행부터 적용)" aria-label="트랙 변경"
                   onChange={(e) => act(() => api.setTrack(projectId, e.target.value), "트랙을 바꿨습니다. 다음 실행부터 적용됩니다.")}>
                   {tracks.map((t) => <option key={t.track_type} value={t.track_type}>{t.name}</option>)}</select></span>
               : <TrackLabel className="text-fg" type={project?.track_type} name={flow?.track_name ?? project?.track_name} />}</span>}
             {project && <LastEdited project={project} onOpen={() => setSub("history")} />}
+            <NotFresh lost={behind} />
             {project?.release && <span className="inline-flex h-6 w-6 items-center justify-center rounded text-fg-subtle hover:text-fg" tabIndex={0} role="img"
               title={`생성 당시 Platform v${project.release.platform_version} · AX Engine v${project.release.engine_version}${project.release.build ? ` · ${project.release.build}` : ""}`}
               aria-label={`생성 당시 Platform v${project.release.platform_version} · AX Engine v${project.release.engine_version}`}><IconInfo className="h-4 w-4" aria-hidden /></span>}
@@ -355,7 +367,6 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             <>
               <RunHealthPanel projectId={projectId} health={flow.health} canRun={can("run_commands")} toast={toast}
                 onOpenFiles={can("view_artifacts") ? () => setSub("files") : undefined} onStarted={() => { setSub("flow"); load(); reload(); }} />
-              {pptGate && (mobile || curSub !== "spec") && <button className="btn-primary" disabled={busy || gateBusy} onClick={approveNow}>검토 후 PPT 생성 승인</button>}
               {designing && (
                 <div className="run-design">
                   <label className="label" htmlFor="ws-technology">확정한 기술과 조건</label>
@@ -387,6 +398,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
                   {incubating && can("run_commands") && <button type="button" className="btn-quiet" title="모인 의견과 자료로 개요서를 다시 씁니다" disabled={!!busy} onClick={writeBrief}><IconRefresh className="h-4 w-4" />다시 쓰기</button>}</div>}
               </div>
               {brief ? <BriefView brief={brief} tracks={tracks} changed={briefChanged} onAnswer={incubating ? (q) => goIdea("compose", q) : undefined} />
+                : !info ? <LoadState what="개요서를" lost={lost.brief} retry={load} rows={4} cols={[6, 22]} />
                 : <Empty compact={incubating} art={incubating ? undefined : "artifacts"} title="아직 개요서가 없습니다"
                     action={can("run_commands") && <button type="button" className="btn-ghost" disabled={!!busy} onClick={writeBrief}><IconEdit className="h-4 w-4" />개요서 만들기</button>}>
                     {incubating ? "모인 의견과 자료에서 목적, 필요한 것, 일정, 추천 트랙을 한 장으로 정리합니다." : "모인 대화와 자료를 읽어 목적 · 대상 · 최종 결과물을 정리합니다."}</Empty>}
@@ -410,8 +422,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             </div>
           </div>
           {can("view_artifacts") && !incubating && (
-            <Card title="모은 근거" right={!evError && evs.length > 0 && <GradeCounts items={evs} />}>
-              {evError ? <Empty compact art="offline" title="근거를 불러오지 못했습니다" action={<button type="button" className="btn-ghost" onClick={load}>다시 불러오기</button>}>잠시 뒤 다시 시도해 주세요.</Empty> : <EvidenceTable items={evs} onDecide={(id, d) => act(() => api.decideEvidenceRevision(id, d),
+            <Card title="모은 근거" right={!!evs?.length && <><NotFresh lost={lost.ev ?? ""} /><GradeCounts items={evs} /></>}>
+              {!evs ? <LoadState what="근거를" lost={lost.ev} retry={load} /> : <EvidenceTable items={evs} onDecide={(id, d) => act(() => api.decideEvidenceRevision(id, d),
                 d === "correction" ? "이전 결과의 정정으로 표시했습니다. 인용한 보고서에 값 변경을 알립니다." : "별도 측정으로 표시했습니다. 두 자료를 모두 유지합니다.")} />}
             </Card>
           )}
@@ -420,7 +432,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       )}
       {promoting && <PromoteModal projectId={projectId} onClose={() => setPromoting(false)} toast={toast}
         onDone={() => { reload(); load(); }} />}
-      {curSub === "plan" && <PlanReviewBoard projectId={projectId} data={planRes} onData={setPlanRes} toast={toast}
+      {curSub === "plan" && <PlanReviewBoard projectId={projectId} data={planRes} lost={lost.plan} reload={load} onData={setPlanRes} toast={toast}
         onConvert={convertPlan} converting={converting} pmEmail={pm?.pm_email || ""} tick={tick} />}
       {curSub === "spec" && <ArtifactStudio projectId={projectId} busy={busy} tick={tick} toast={toast} />}
       {curSub === "ecad" && <SchematicViewer key={projectId} projectId={projectId} tick={tick} toast={toast} />}
@@ -435,19 +447,17 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       {thumbBar && (
         <div className="glass-thin fixed inset-x-0 z-dock border-t border-line px-3 py-2" style={{ bottom: "var(--tabbar-h)" }}
           ref={(el) => { if (el) document.documentElement.dataset.thumbbar = "1"; else delete document.documentElement.dataset.thumbbar; }}>
-          <p className="mb-1.5 text-t5 text-fg-secondary"><Word tone="danger" shape="stop" className="mr-1.5">승인 대기</Word>{gateText(gateKind)}</p>
-          <div className="grid grid-cols-2 gap-2">
-            <button className="btn-ghost justify-center" disabled={gateBusy} onClick={() => setReviseOpen(true)}><IconEdit className="h-4 w-4" />보완 요청</button>
-            <button className="btn-primary justify-center" disabled={gateBusy} onClick={approveNow}><IconApprove className="h-4 w-4" />승인</button>
-          </div>
+          <p className="mb-1.5 text-t5 text-fg-secondary"><Word tone="danger" shape="stop" className="mr-1.5">{gateWord(gateKind)}</Word>{gateText(gateKind)}</p>
+          {asked ? <button className="btn-primary w-full justify-center" onClick={() => setSheet("answer")}><IconComment className="h-4 w-4" />질문에 답하기</button> : (
+            <div className="grid grid-cols-2 gap-2">
+              <button className="btn-ghost justify-center" disabled={gateBusy} onClick={() => setSheet("revise")}><IconEdit className="h-4 w-4" />보완 요청</button>
+              <button className="btn-primary justify-center" disabled={gateBusy} onClick={approveNow}><IconApprove className="h-4 w-4" />승인</button>
+            </div>
+          )}
         </div>
       )}
-      <MemoSheet open={reviseOpen} onClose={() => setReviseOpen(false)} title="보완 요청" kicker={name}
-        placeholder="무엇을 보완할지 적어 주세요 (예: 예산 1,500만원으로 줄여서 다시)" submitLabel="보완 요청 보내기"
-        onSubmit={async (t) => {
-          try { await api.revise(projectId, t); toast("보완 요청을 보냈습니다. 에이전트가 다시 작업합니다.", "ok"); setReviseOpen(false); reload(); load(); }
-          catch (e: any) { toast(e.message, "err"); }
-        }} />
+      <ReviseSheet project={sheet === "revise" ? { project_id: projectId, project_name: name } : null} onClose={() => setSheet("")} onSent={refreshAll} toast={toast} />
+      <AnswerSheet project={sheet === "answer" ? { project_id: projectId, project_name: name } : null} onClose={() => setSheet("")} onSent={refreshAll} toast={toast} readOnly={!can("run_commands")} />
 
       {/* 모바일 전용: AI 산출물 단계와 최근 지시 */}
       {mobile && flow && (

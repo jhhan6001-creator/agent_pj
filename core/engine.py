@@ -27,6 +27,7 @@ from .blackboard import CHARTER_LABELS, Blackboard, artifact_label, safe_name
 from .change_log import ChangeLog, Who, by_ai, change, derived, now_iso, set_who
 from .config import Settings
 from .event_bus import EventBus
+from .gates import GATES
 from .context_packer import TwoStrikeBreaker, signature_from_review
 from .llm_clients import (LLMClient, LLMClientProtocol, MockLLMClient, Requester, current_requester, set_requester,
                           system_api_scope, system_scope)
@@ -124,8 +125,6 @@ def write_qa_report(pptx_path: Path, res: dict[str, Any]) -> str:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return str(path)
 
-
-GATE_LABELS = {"ppt_approval": "제안 내용", "escalation": "리뷰 반려 산출물"}  # 변경 이력의 「무엇을 승인했는지」
 
 # v0.62 → v1.0: EngineResult.kind → projects.latest_run_status
 LATEST_STATUS = {"gate": "waiting_approval", "completed": "completed", "error": "failed", "blocked": "failed",
@@ -1665,7 +1664,7 @@ class Engine:
             return EngineResult("info", "✏️ 수정 조건이나 피드백을 이 스레드에 입력해 주세요.", project_id, thread_id, gate=gate)
 
         verb = "승인" if action == "approve" else "수정 요청"
-        self.changes.record(entity="gate", label=GATE_LABELS.get(gate["kind"], "승인 요청"), project_id=project_id,
+        self.changes.record(entity="gate", label=GATES.get(gate["kind"], {}).get("what", "승인 요청"), project_id=project_id,
                             entity_id=str(gate.get("run_id") or ""), title=plan.intent_summary, verb=verb,
                             summary=feedback or "")
         # 게이트 해제
@@ -2026,7 +2025,7 @@ class Engine:
         who = ", ".join(AGENT_SPECS[e["agent_id"]].display_name for e in escalations)
         arts = [a for a in (self.bb.get_artifact(e["artifact_id"]) for e in escalations) if a]
         return EngineResult(
-            "gate", f"⚠️ [ESCALATE] {who} 산출물이 리뷰에서 2회 이상 반려되었습니다. 팀장님 판단이 필요합니다.",
+            "gate", f"⚠️ [승인 대기] {who} 산출물: {GATES['escalation']['why']}. 이대로 다음 단계를 진행할지 정해 주세요.",
             project_id, thread_id, plan=plan, artifacts=arts,
             reviews=[o.review for o in outcomes if o.review], gate=gate, usage=usage,
         )

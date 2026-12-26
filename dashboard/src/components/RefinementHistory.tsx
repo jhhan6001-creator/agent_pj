@@ -1,6 +1,7 @@
 // 산출물이 기대는 가정과 AX 가 스스로 고쳐 본 기록. 4.30.0: 읽는 칸 맨 위에 접어 두고 필요할 때 하나씩 편다(ADR 050)
-import { useEffect, useState } from "react";
-import { api, type Artifact, type RefinementLog } from "../api/client";
+import { api, type Artifact } from "../api/client";
+import useLoad from "../hooks/useLoad";
+import LoadState from "./LoadState";
 import { Disclosure } from "./motion";
 import { Dots, Word } from "./ui";
 
@@ -31,17 +32,8 @@ export function RefinementHistory({ project, item }: { project: string; item: Ar
 
 /** 펼칠 때 불러온다 */
 function Rounds({ project, id }: { project: string; id: string }) {
-  const [log, setLog] = useState<RefinementLog>();
-  const [error, setError] = useState(false);
-  const [again, setAgain] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    setError(false);
-    api.refinement(project, id).then((r) => { if (alive) setLog(r); }).catch(() => { if (alive) setError(true); });
-    return () => { alive = false; };
-  }, [project, id, again]);
-  if (error) return <p className="pb-2 pl-5 text-fg-muted">기록을 불러오지 못했습니다. <button type="button" className="font-medium text-accent" onClick={() => setAgain((n) => n + 1)}>다시 불러오기</button></p>;
-  if (!log) return <p className="pb-2 pl-5 text-fg-muted">불러오는 중입니다.</p>;
+  const { data: log, lost, load } = useLoad(() => api.refinement(project, id), [project, id]);
+  if (!log) return <LoadState what="고쳐 본 기록을" lost={lost} retry={load} rows={2} cols={[4, 16]} />;
   return (
     <div className="pb-3 pl-5">
       <p className="num text-fg-muted">{log.rounds.length ? `${log.rounds.length}번 고쳤습니다. ` : "아직 고친 기록이 없습니다. "}오늘 내 사용량 {log.used} / {log.limit}회</p>

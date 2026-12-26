@@ -10,6 +10,7 @@ import { BrandNameplate, OpticalDial } from "../components/fx";
 import { api, type ConnectStatus, type Health, type MyWorker, type Project } from "../api/client";
 import { ProviderMark } from "../components/ProviderMark";
 import { useAuth } from "../context/AuthContext";
+import { useProjects } from "../context/ProjectsContext";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
 import { AccountCard, AccountNotice } from "../components/AccountCard";
@@ -108,12 +109,13 @@ function ProjectRow({ p, active, onClick, hollow = false }: { p: Project; active
   );
 }
 
-/** 1.16.0 L5 묶음 이름과 개수. 4.30.0: 하나도 없으면 개수 자리에 「없음」 이라고만 적는다(아래에 줄을 더 만들지 않는다) */
+/** 1.16.0 L5 묶음 이름과 개수. 4.30.0: 하나도 없으면 개수 자리에 「없음」 이라고만 적는다(아래에 줄을 더 만들지 않는다). 목록을 받기 전에는 비워 둔다 */
 function GroupLabel({ children, count, first = false }: { children: ReactNode; count: number; first?: boolean }) {
+  const { ready } = useProjects();
   return (
     <div className={`flex items-center gap-1.5 px-2.5 pb-1.5 text-t5 ${first ? "pt-0.5" : "mt-2.5 border-t border-line pt-3"}`}>
       <span className="font-semibold text-fg-muted">{children}</span>
-      <span className="num text-fg-subtle">{count || "없음"}</span>
+      <span className="num text-fg-subtle">{count || (ready ? "없음" : "")}</span>
     </div>
   );
 }
@@ -156,7 +158,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
   const bnN = projects.reduce((n, p) => n + (p.bottleneck_count || 0), 0);
   const bnRed = projects.some((p) => p.bottleneck_alert === "red");
   const badge = (page: Route["page"]) => {
-    if (page === "home" && gateN) return { n: gateN, red: true, title: `팀장 승인 대기 ${gateN}건` };
+    if (page === "home" && gateN) return { n: gateN, red: true, title: `승인 대기 ${gateN}건` };
     if (page === "calendar" && bnN) return { n: bnN, red: bnRed, title: `열린 병목·지연 ${bnN}건` };
     return null;
   };

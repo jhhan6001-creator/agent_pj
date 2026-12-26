@@ -2,6 +2,7 @@
 //   키보드는 SegTabs 와 같다: ←/→ 다음 탭, Home/End 처음/끝(WAI-ARIA tabs, 선택은 자동).
 //   탭 패널은 id `${idBase}-panel` 로 aria-labelledby 를 잇는다(panelProps).
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useRowScroll } from "../hooks/useRowScroll";
 import { prefersReducedMotion } from "../lib/motion";
 
 export interface PageTabItem<T extends string> { id: T; label: ReactNode; count?: number; title?: string; disabled?: boolean }
@@ -32,18 +33,13 @@ export function PageTabs<T extends string>({ items, value, onChange, label, idBa
     prev.current = value;
     const changed = was !== null && was !== value;
     place(changed && !prefersReducedMotion() && Math.abs(ids.indexOf(was) - ids.indexOf(value)) === 1);
-    // 잘린 탭은 가장 가까운 가장자리까지만 가로로 민다(세로 스크롤은 건드리지 않는다)
-    const to = row.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (to && row.scrollWidth > row.clientWidth) {
-      const l = to.offsetLeft, r = l + to.offsetWidth;
-      if (l < row.scrollLeft) row.scrollLeft = l; else if (r > row.scrollLeft + row.clientWidth) row.scrollLeft = r - row.clientWidth;
-    }
     let w = row.scrollWidth + row.clientWidth;
     const ro = new ResizeObserver(() => { const n = row.scrollWidth + row.clientWidth; if (n !== w) { w = n; place(false); } });
     ro.observe(row);
     Array.from(row.children).forEach((c) => ro.observe(c));
     return () => ro.disconnect();
   }, [value, order]);
+  useRowScroll(ref, value, items.length);
   const move = (dir: number | "home" | "end") => {
     const live = items.filter((i) => !i.disabled);
     const idx = live.findIndex((i) => i.id === value);

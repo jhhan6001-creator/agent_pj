@@ -1,25 +1,25 @@
-// Platform 4.30.0 · 「오늘 할 일」(GET /api/me/daily-briefing)의 종류와 글을 사람이 읽는 말로 바꾼다.
-//  PC 카드(DailyBriefingCard)와 휴대폰 요약(MobileStatusHome)이 같은 말 · 같은 색을 쓴다. 상태 색은 homeSignals.PROJ_STATUS 와 같다
+// Platform 4.30.0 · 「오늘 할 일」(GET /api/me/daily-briefing)의 한 줄을 화면의 자리로 나눈다: 상태 글자 · 할 일 · 과제 · 날.
+//  PC 카드(DailyBriefingCard)와 휴대폰 요약(MobileStatusHome)이 같은 말을 쓰고, 종류 이름과 색은 내 업무 데스크(deskKinds)와 같다
+import type { BriefingAction, DailyBriefing } from "../api/client";
 import type { MarkShape } from "../components/Glyphs";
 import type { WordTone } from "../components/ui";
-import { dayWord } from "./dates";
+import { deskState } from "./deskKinds";
+import { gateWhat } from "./gate";
 
-export interface BriefKind { label: string; tone: WordTone; shape: MarkShape }
-const KIND: Record<string, BriefKind> = {
-  P0_URGENT: { label: "긴급업무", tone: "danger", shape: "stop" },
-  P0_OVERDUE: { label: "지연", tone: "danger", shape: "stop" },
-  P1_TODAY: { label: "오늘 마감", tone: "warn", shape: "warn" },
-  P1_GATE: { label: "승인 대기", tone: "danger", shape: "stop" },
-  P2_BOTTLENECK: { label: "병목", tone: "warn", shape: "warn" },
-  P3_UPCOMING: { label: "예정", tone: "muted", shape: "idle" },
+const KIND: Record<string, string> = {
+  P0_URGENT: "urgent", P0_OVERDUE: "overdue", P1_TODAY: "due_today", P1_GATE: "gate", P2_BOTTLENECK: "bottleneck", P3_UPCOMING: "upcoming",
 };
-export const briefKind = (priority: string): BriefKind => KIND[priority] ?? KIND.P3_UPCOMING;
+const SHAPE: Partial<Record<WordTone, MarkShape>> = { danger: "stop", warn: "warn" };
 
-const GATE: Record<string, string> = { ppt_approval: "결과 PPT 생성 승인", escalation: "팀장 판단", approval: "승인" };
 /** 「[병목 D+3] 지그 지연」 → 「지그 지연」, 끝의 (ppt_approval) 은 사람이 읽는 말로 */
-export const briefTitle = (l: string) => l.replace(/^\[[^\]]*\]\s*/, "").replace(/\s*\(([a-z_]+)\)$/, (_, k) => ` · ${GATE[k] ?? "승인"}`);
-/** 종류(긴급업무 · 병목)는 따로 쓰므로 날짜만 남긴다: 「[병목 D+3] …」 → 「3일째」, 「[D+2] …」 → 「2일 지남」 */
-export const briefTag = (l: string) => {
-  const tag = l.match(/^\[([^\]]*)\]/)?.[1] ?? "";
-  return dayWord(tag.replace(/^(#긴급업무|병목)\s*/, ""), tag.startsWith("병목"));
-};
+const titleOf = (l: string) => l.replace(/^\[[^\]]*\]\s*/, "").replace(/\s*\(([a-z_]+)\)$/, (_, k) => ` · ${gateWhat(k)}`);
+
+export interface BriefLine { label: string; tone: WordTone; shape: MarkShape; title: string; /** 제목이 이미 과제명으로 시작하면 빈 글 */ project: string; day: string }
+export function briefLine(a: Pick<BriefingAction, "priority" | "label" | "project" | "ref_id">, held: Pick<DailyBriefing["bottlenecks"][number], "id" | "alert">[] = []): BriefLine {
+  const kind = KIND[a.priority] ?? "upcoming", title = titleOf(a.label);
+  const s = deskState(kind, a.label.match(/^\[([^\]]*)\]/)?.[1], held.find((b) => String(b.id) === String(a.ref_id))?.alert, a.label.match(/\(([a-z_]+)\)$/)?.[1]);
+  return {
+    label: s.label, tone: s.tone === "neutral" ? "muted" : s.tone, shape: SHAPE[s.tone] ?? "idle",
+    title, project: kind === "urgent" || title.startsWith(a.project) ? "" : a.project, day: s.day,
+  };
+}

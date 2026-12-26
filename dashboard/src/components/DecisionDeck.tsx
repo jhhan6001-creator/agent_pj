@@ -7,13 +7,17 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, dayWord, type BnList, type Bottleneck, type PendingAction } from "../api/client";
 import { useAuth } from "../context/AuthContext";
-import MobileBottomSheet, { MemoSheet } from "./MobileBottomSheet";
+import { ReviseSheet } from "./GateSheets";
+import MobileBottomSheet from "./MobileBottomSheet";
 import { SWIPE_THRESHOLD, dampen, lockAxis, startsAtEdge, useUndo } from "./SwipeableRow";
 import { motionToken } from "../lib/flip";
 import { prefersReducedMotion } from "../lib/motion";
 import { toMs } from "../lib/motionMath";
+import { requestProjectTab } from "../lib/copilotBus";
+import { pendingTab, pendingWhy } from "../lib/homeSignals";
 import { leave, settle, Velocity } from "../lib/spring";
 import { IconApprove } from "./icons/AxIcons";
+import { PendingWord } from "./ListRows";
 import { ProjectThumb, ProjectTag } from "./ProjectThumb";
 import { Empty, Word, clean } from "./ui";
 
@@ -23,7 +27,7 @@ export type DeckCard =
   | { key: string; kind: "review"; a: PendingAction }
   | { key: string; kind: "bn"; b: Bottleneck };
 
-/** 판단함 카드 순서: 팀장 승인 → 빨간 병목 → 보완 필요 → 그 밖의 병목(예정일 초과 · 경보만) — 순수 함수 */
+/** 판단함 카드 순서: 승인 대기 → 빨간 병목 → 보완 필요 → 그 밖의 병목(예정일 초과 · 경보만) — 순수 함수 */
 export function deckCards(pending: PendingAction[], bn: Bottleneck[], canGate: boolean, canBn: boolean): DeckCard[] {
   const gates = pending.filter((a) => a.kind === "gate" && a.can_approve && canGate).map((a) => ({ key: `approve:${a.project_id}`, kind: "gate" as const, a }));
   const reviews = pending.filter((a) => a.kind !== "gate").map((a) => ({ key: `review:${a.project_id}`, kind: "review" as const, a }));
@@ -68,6 +72,7 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
   }, [card?.key, open]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!all.length) return null;
 
+  const openPending = (a: PendingAction) => { setOpen(false); requestProjectTab(a.project_id, pendingTab(a)); onOpen(a.project_id); };
   const next = (c: DeckCard) => setSkipped((s) => [...s, c.key]);
   const right = (c: DeckCard) => {
     vibrate();
@@ -79,7 +84,7 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
       await api.resolveBottleneck(c.b.id, "모바일 판단함에서 해소 처리");
       toast("병목을 해소 처리했습니다.", "ok");
     });
-    else { setOpen(false); onOpen(c.a.project_id); }
+    else openPending(c.a);
   };
   const left = (c: DeckCard) => {
     vibrate();
@@ -122,8 +127,7 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
     if (go && card) decide(card, x > 0 ? 1 : -1, x); else back(vel.current.at(e.timeStamp));
   };
 
-  const head = (c: DeckCard) => c.kind === "gate" ? <Word tone="danger" shape="stop">팀장 승인 대기</Word>
-    : c.kind === "review" ? <Word tone="warn" shape="warn">보완 필요</Word>
+  const head = (c: DeckCard) => c.kind !== "bn" ? <PendingWord a={c.a} />
       : <Word tone={c.b.alert === "red" ? "danger" : "warn"} shape={c.b.alert === "red" ? "stop" : "warn"}>병목 {dayWord(c.b.d_label, true)}</Word>;
 
   return (
@@ -159,9 +163,9 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
                   </dl>
                 ) : (
                   <>
-                    <p className="mt-1 text-t4 text-fg-secondary">{card.a.label}</p>
+                    {pendingWhy(card.a) && <p className="mt-1 break-keep text-t4 text-fg-secondary">{pendingWhy(card.a)}</p>}
                     {card.a.issue && <p className="mt-2 break-keep text-t4-sub text-fg-muted">{clean(card.a.issue)}</p>}
-                    <button type="button" className="btn-quiet -ml-2.5 mt-2 min-h-[44px]" onClick={() => { setOpen(false); onOpen(card.a.project_id); }}>과제 열어 자세히 보기</button>
+                    <button type="button" className="btn-quiet -ml-2.5 mt-2 min-h-[44px]" onClick={() => openPending(card.a)}>과제 열어 자세히 보기</button>
                   </>
                 )}
               </div>
@@ -177,13 +181,8 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
           </Empty>
         )}
       </MobileBottomSheet>
-      <MemoSheet open={!!revise} onClose={() => setRevise(null)} nested title="보완 요청" kicker={revise?.project_name}
-        placeholder="무엇을 보완해야 하는지 적어 주세요 (AI가 이 메모로 다시 작성합니다)" submitLabel="보완 요청 보내기"
-        onSubmit={async (text) => {
-          if (!revise) return;
-          try { await api.revise(revise.project_id, text); toast("보완 요청을 보냈습니다.", "ok"); setSkipped((s) => [...s, `approve:${revise.project_id}`]); setRevise(null); reload(); }
-          catch (e: any) { toast(e.message, "err"); }
-        }} />
+      <ReviseSheet project={revise} onClose={() => setRevise(null)} nested toast={toast}
+        onSent={() => { if (revise) setSkipped((s) => [...s, `approve:${revise.project_id}`]); reload(); }} />
     </>
   );
 }

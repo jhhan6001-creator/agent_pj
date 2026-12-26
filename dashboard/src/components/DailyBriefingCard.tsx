@@ -1,29 +1,26 @@
 // Platform 1.16.0 · Engine 2.5 「오늘 할 일 · 일정 비서」 (GET /api/me/daily-briefing · POST /api/me/intent/capture)
 //  읽는 순서: 오늘 할 일 수(긴급업무 · 지연 · 오늘 마감 · 승인 대기 · 병목 · 이번 주) → 최우선 5건(종류 + 무엇 + 어느 과제) → 한 줄 빠른 등록
 //  4.30.0 (ADR 050): 모두 0이면 숫자 상자를 늘어놓지 않고 한 문장으로 말한다. 값이 있을 때만 수치 띠로 보인다.
-//  종류는 색만이 아니라 글자로도 쓴다(긴급업무 · 지연 · 오늘 · 승인 · 병목 · 예정). 긴급업무는 긴급업무 화면으로 간다. 등록 결과는 몇 건이 어떤 날짜로 들어갔는지 그대로 알린다.
+//  상태는 색만이 아니라 글자로도 쓴다(긴급업무 · 2일 지남 · 오늘 마감 · 승인 대기 · 병목 · D-2). 긴급업무는 긴급업무 화면으로 간다. 등록 결과는 몇 건이 어떤 날짜로 들어갔는지 그대로 알린다.
 //  줄은 다른 판과 같다: 구분선으로 나누고, 할 일과 과제 이름은 두 줄까지 보인다
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { IconCalendar, IconNext } from "./icons/AxIcons";
-import { api, fmtDay, type BriefingAction, type DailyBriefing } from "../api/client";
+import { api, fmtDay, type BriefingAction } from "../api/client";
+import useLoad from "../hooks/useLoad";
+import LoadState from "./LoadState";
 import StatStrip, { type Stat } from "./StatStrip";
-import { briefKind, briefTag, briefTitle } from "../lib/briefing";
+import { briefLine } from "../lib/briefing";
 import { dateText } from "../lib/when";
 import { Empty, Word } from "./ui";
 
 export default function DailyBriefingCard({ tick, onOpen, onUrgent, toast, onCaptured }: {
   tick: number; onOpen: (projectId: string) => void; onUrgent?: () => void; toast: (t: string, tone?: "info" | "ok" | "err") => void; onCaptured?: () => void;
 }) {
-  const [b, setB] = useState<DailyBriefing | null>(null);
-  const [err, setErr] = useState("");
+  const { data: b, lost, load } = useLoad(() => api.dailyBriefing(), [], tick);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState("");
-  const load = useCallback(() => {
-    api.dailyBriefing().then((r) => { setB(r); setErr(""); }).catch((e) => setErr(e.message || "불러오지 못했습니다."));
-  }, []);
-  useEffect(() => { load(); }, [load, tick]);
 
   const projectOf = (a: BriefingAction): string => {
     if (!b) return "";
@@ -45,7 +42,7 @@ export default function DailyBriefingCard({ tick, onOpen, onUrgent, toast, onCap
         setResult(`${r.created_count}건 등록: ${what}`);
         toast(`일정 ${r.created_count}건을 내 할 일에 넣었습니다.`, "ok");
         setText("");
-        load(); onCaptured?.();
+        void load(); onCaptured?.();
       } else {
         setResult("날짜나 할 일을 찾지 못했습니다. 「금요일까지 방열 시험 결과 정리」처럼 날짜와 할 일을 함께 적어 주세요.");
       }
@@ -69,11 +66,7 @@ export default function DailyBriefingCard({ tick, onOpen, onUrgent, toast, onCap
         <h2 id="brief-h">오늘 할 일</h2>
         {b && <span className="sec-n num">{fmtDay(b.date)}</span>}
       </div>
-      {err ? (
-        <p className="relative px-5 py-5 text-sm text-fg-muted" role="status">오늘 할 일을 불러오지 못했습니다. {err}</p>
-      ) : !b ? (
-        <p className="relative px-5 py-5 text-sm text-fg-muted" role="status">오늘 할 일을 불러오는 중입니다.</p>
-      ) : (
+      {!b ? <LoadState what="오늘 할 일을" lost={lost} retry={load} cols={[5, 18]} /> : (
         <>
           {!clear && <div className="px-5 pt-3.5"><StatStrip dense items={stats} label="오늘 할 일 수" /></div>}
           {actions.length === 0 ? (
@@ -81,20 +74,17 @@ export default function DailyBriefingCard({ tick, onOpen, onUrgent, toast, onCap
           ) : (
             <ol className={`divide-y divide-line ${clear ? "" : "mt-3.5 border-t border-line"}`} aria-label="오늘 최우선 처리 항목">
               {actions.map((a, i) => {
-                const k = briefKind(a.priority);
+                const k = briefLine(a, b.bottlenecks), more = [k.project, k.day].filter(Boolean).join(" · ");
                 const pid = projectOf(a);
-                const go = a.priority === "P0_URGENT" ? onUrgent : pid ? () => onOpen(pid) : undefined;
-                // 종류 칸이 이미 말한 것(긴급업무 · 오늘 마감 · 승인)은 되풀이하지 않는다
-                const t = briefTag(a.label);
-                const about = [a.priority === "P0_URGENT" ? "" : a.project, /오늘 마감|승인/.test(t) ? "" : t].filter(Boolean).join(" · ");
+                const go = a.priority === "P0_URGENT" ? onUrgent : pid ? () => onOpen(pid) : () => { location.hash = "calendar"; }; // 과제에 속하지 않은 일정은 달력에서 본다
                 return (
                   <li key={`${a.priority}-${a.ref_id}-${i}`}>
                     <button disabled={!go} onClick={go}
                       className="hover-row group grid w-full grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-3 px-5 py-2.5 text-left disabled:cursor-default">
                       <Word tone={k.tone} shape={k.shape} className="w-fit">{k.label}</Word>
                       <span className="min-w-0">
-                        <span className="line-clamp-2 break-keep text-sm font-medium text-fg-strong">{briefTitle(a.label)}</span>
-                        {about && <span className="line-clamp-2 break-keep text-xs text-fg-muted">{about}</span>}
+                        <span className="line-clamp-2 break-keep text-sm font-medium text-fg-strong">{k.title}</span>
+                        {more && <span className="line-clamp-2 break-keep text-xs text-fg-muted">{more}</span>}
                       </span>
                       {go && <IconNext className="h-4 w-4 text-fg-subtle group-hover:text-fg" aria-hidden />}
                     </button>

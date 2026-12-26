@@ -1,19 +1,23 @@
 // 4.29.0 변경 이력 (ADR 049): 누가 · 언제 · 무엇을 어떻게 바꿨는지 한 가지 모양으로 보여 준다.
 //  · 과제 하나(과제 화면의 「변경 이력」) · 팀 전체(HistoryPage) · 항목 하나(HistoryButton) 가 같은 목록을 쓴다
 //  · 이력은 고치거나 지울 수 없다. 기록이 없던 때의 일은 짐작해 채우지 않고 「기록 없음」 으로 둔다
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { api, pickLabel, projectLabel, thumbUrl, type ChangePage, type ChangeQuery, type ChangeRow, type EarlierRow, type FieldChange, type TeamPerson } from "../api/client";
+import { api, pickLabel, projectLabel, thumbUrl, type ChangePage, type ChangeQuery, type ChangeRow, type FieldChange, type TeamPerson } from "../api/client";
 import { useProject, useProjects } from "../context/ProjectsContext";
 import { useAccount } from "../hooks/useAccount";
+import useLoad from "../hooks/useLoad";
+import { useRowScroll } from "../hooks/useRowScroll";
 import { whatText, whoText } from "../lib/changes";
+import { tie } from "../lib/text";
 import { clockOf, dateText, dayOf, dayText, whenText } from "../lib/when";
-import { Disclosure, SkeletonRows } from "./motion";
 import { IconHistory, IconNext } from "./icons/AxIcons";
+import LoadState, { LoadFail, NotFresh } from "./LoadState";
+import { Disclosure } from "./motion";
 import { ActorAvatar, AiAvatar, PersonAvatar } from "./People";
 import { ProjectThumb } from "./ProjectThumb";
 import { SheetDialog, useSheet } from "./SheetDialog";
-import { Empty } from "./ui";
+import { Empty, Word } from "./ui";
 
 const FEW = 3;          // 처음에 보이는 바뀐 항목 수
 const isLong = (text: string) => text.length > 220 || text.split("\n").length > 5; // 긴 글은 몇 줄만 먼저 보인다
@@ -22,31 +26,36 @@ const VIA_TEXT: Record<string, string> = { mobile: "휴대폰에서", slack: "Sl
 /** 조건에 맞는 이력. 다시 불러와도 펼친 아래쪽은 그대로 두고 새 줄만 위에 얹는다 (한 번 적힌 줄은 바뀌지 않는다) */
 function useChanges(query: ChangeQuery, tick: number) {
   const key = JSON.stringify(query);
-  const [got, setGot] = useState<{ key: string; page: ChangePage | null; error: string }>({ key: "", page: null, error: "" });
+  /** error: 첫 쪽을 읽지 못한 이유. cut: 그 아래를 더 읽지 못한 이유 */
+  const [got, setGot] = useState<{ key: string; page: ChangePage | null; error: string; cut: string }>({ key: "", page: null, error: "", cut: "" });
   const [adding, setAdding] = useState(false);
-  useEffect(() => {
-    let live = true;
-    api.changes(JSON.parse(key)).then((first) => {
-      if (live) setGot((old) => {
+  const seq = useRef(0);
+  const load = useCallback(async () => {
+    const mine = ++seq.current; // 늦게 온 옛 답이 새 답을 덮지 않게
+    try {
+      const first = await api.changes(JSON.parse(key));
+      if (mine === seq.current) setGot((old) => {
         const seen = old.key === key ? old.page : null;
         const fresh = seen ? first.items.filter((r) => r.id > (seen.items[0]?.id ?? 0)) : [];
         const joined = seen && (fresh.length < first.items.length || !first.next);
-        return { key, error: "", page: joined ? { ...first, items: [...fresh, ...seen.items], next: seen.next } : first };
+        return { key, error: "", cut: "", page: joined ? { ...first, items: [...fresh, ...seen.items], next: seen.next } : first };
       });
-    }).catch((e) => { if (live) setGot((old) => ({ key, page: old.key === key ? old.page : null, error: (e as Error).message })); });
-    return () => { live = false; };
-  }, [key, tick]);
+    } catch (e) {
+      if (mine === seq.current) setGot((old) => ({ key, cut: "", page: old.key === key ? old.page : null, error: (e as Error).message }));
+    }
+  }, [key]);
+  useEffect(() => { void load(); return () => { seq.current++; }; }, [load, tick]);
   const page = got.key === key ? got.page : null;
   const more = async () => {
     if (!page?.next || adding) return;
     setAdding(true);
     try {
       const next = await api.changes({ ...query, before: page.next });
-      setGot((old) => (old.key === key && old.page ? { ...old, page: { ...old.page, items: [...old.page.items, ...next.items], next: next.next } } : old));
-    } catch (e) { setGot((old) => ({ ...old, error: (e as Error).message })); }
+      setGot((old) => (old.key === key && old.page ? { ...old, cut: "", page: { ...old.page, items: [...old.page.items, ...next.items], next: next.next } } : old));
+    } catch (e) { setGot((old) => (old.key === key ? { ...old, cut: (e as Error).message } : old)); }
     setAdding(false);
   };
-  return { page, error: got.key === key ? got.error : "", more, adding };
+  return { page, error: got.key === key ? got.error : "", cut: got.key === key ? got.cut : "", more, adding, load };
 }
 
 const shown = (kind: FieldChange["kind"], v: string) => (kind === "date" ? dateText(v) : kind === "time" && dayOf(v) ? `${dateText(dayOf(v))} ${clockOf(v)}` : v);
@@ -71,7 +80,8 @@ function Picture({ id, sha }: { id: string; sha: string }) {
 }
 
 function Change({ c, row, full }: { c: FieldChange; row: ChangeRow; full: boolean }) {
-  const before = shown(c.kind, c.before), after = shown(c.kind, c.after);
+  const before = tie(shown(c.kind, c.before)), after = tie(shown(c.kind, c.after));
+  const whole = c.kind === "date" || c.kind === "time" ? "whitespace-nowrap" : ""; // 날짜 하나가 두 줄로 갈라지지 않게
   const arrow = <IconNext className="mx-1.5 inline h-3.5 w-3.5 shrink-0 align-[-0.15em] text-fg-subtle" aria-label="에서" />;
   return (
     <div className="flex gap-2.5">
@@ -80,8 +90,8 @@ function Change({ c, row, full }: { c: FieldChange; row: ChangeRow; full: boolea
         {c.kind === "image" ? <span className="flex items-center">{row.action === "update" && <><Picture id={row.project_id} sha={c.before} />{arrow}</>}<Picture id={row.project_id} sha={row.action === "delete" ? c.before : c.after} /></span>
           : c.kind === "long" ? <LongText c={c} full={full} />
             : row.action !== "update" ? <span className="break-words">{after || before}</span>
-              : <span className="break-words">{before ? <del className="text-fg-muted decoration-line-control">{before}</del> : <span className="text-fg-muted">없음</span>}
-                {arrow}<span className="font-medium text-fg-strong">{after || "없음"}</span></span>}
+              : <span className="break-words">{before ? <del className={`text-fg-muted decoration-line-control ${whole}`}>{before}</del> : <span className="text-fg-muted">없음</span>}
+                {arrow}<span className={`font-medium text-fg-strong ${whole}`}>{after || "없음"}</span></span>}
       </dd>
     </div>
   );
@@ -91,6 +101,7 @@ function Row({ row: listed, withProject, onOpen }: { row: ChangeRow; withProject
   const known = useProject(withProject ? listed.project_id : "");
   const [open, setOpen] = useState(false);
   const [whole, setWhole] = useState<ChangeRow | null>(null);
+  const [short, setShort] = useState(false); // 줄여 받은 글의 나머지를 읽지 못했다
   const row = open && whole ? whole : listed;
   const { actor } = row;
   const text = (c: FieldChange) => (c.pieces ? c.pieces.map(([, t]) => t).join("") : c.before + c.after);
@@ -98,7 +109,7 @@ function Row({ row: listed, withProject, onOpen }: { row: ChangeRow; withProject
   const full = open || !expandable;
   const toggle = () => {
     setOpen(!open);
-    if (!open && listed.cut && !whole) api.change(listed.id).then(setWhole).catch(() => undefined);
+    if (!open && listed.cut && !whole) api.change(listed.id).then((r) => { setWhole(r); setShort(false); }).catch(() => setShort(true));
   };
   const where = [VIA_TEXT[row.via], row.auto && `${row.auto}에 따라 자동으로`].filter(Boolean).join(" · ");
   return (
@@ -119,11 +130,12 @@ function Row({ row: listed, withProject, onOpen }: { row: ChangeRow; withProject
       {(expandable || where || known) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-aux text-fg-muted">
           {known && (
-            <button type="button" className="inline-flex min-w-0 items-center gap-1.5 rounded-md text-left text-fg-secondary hover:text-fg-strong" onClick={() => onOpen?.(known.project_id)}>
+            <button type="button" className="inline-flex min-h-6 min-w-0 items-center gap-1.5 rounded-md text-left text-fg-secondary hover:text-fg-strong" onClick={() => onOpen?.(known.project_id)}>
               <ProjectThumb id={known.project_id} size={20} /><span className="break-keep">{projectLabel(known)}</span>
             </button>
           )}
           {where && <span>{where}</span>}
+          {open && short && !whole && <span role="alert"><Word tone="warn" shape="warn">나머지 글을 불러오지 못했습니다</Word></span>}
           {expandable && (
             <button type="button" aria-expanded={open} onClick={toggle} className="inline-flex items-center gap-1 rounded-md font-medium text-accent hover:text-accent-strong">
               {open ? "접기" : row.changes.length > FEW ? `모두 보기 (${row.changes.length})` : "전체 보기"}
@@ -141,13 +153,14 @@ export function ChangeList({ query, tick = 0, withProject = false, onOpen, onPag
   query: ChangeQuery; tick?: number; /** 줄마다 과제 이름 (팀 전체) */ withProject?: boolean; onOpen?: (projectId: string) => void;
   /** 첫 쪽에 딸려 온 거르기 목록 */ onPage?: (page: ChangePage) => void; /** 끝까지 본 뒤 아래에 붙일 것 */ end?: ReactNode;
 }) {
-  const { page, error, more, adding } = useChanges(query, tick);
+  const { page, error, cut, more, adding, load } = useChanges(query, tick);
   useEffect(() => { if (page?.people) onPage?.(page); }, [page, onPage]);
-  if (!page) return error ? <p role="alert" className="py-4 text-t4 text-danger">{error}</p> : <SkeletonRows rows={5} cols={[2, 20, 3]} />;
+  if (!page) return <LoadState what="이력을" lost={error} retry={load} rows={5} cols={[2, 20, 3]} />;
   const days = new Map<string, ChangeRow[]>();
   for (const r of page.items) days.set(dayOf(r.at), [...(days.get(dayOf(r.at)) ?? []), r]);
   return (
     <div>
+      {error && <p className="pb-3"><NotFresh lost={error} /></p>}
       {!days.size && <Empty>아직 남은 기록이 없습니다. 이제부터 바뀌는 내용이 누가 바꿨는지와 함께 여기에 남습니다.</Empty>}
       {[...days].map(([day, rows]) => (
         <section key={day} aria-label={dayText(day)} className="mb-2">
@@ -155,7 +168,7 @@ export function ChangeList({ query, tick = 0, withProject = false, onOpen, onPag
           <ol className="change-line relative">{rows.map((r) => <Row key={r.id} row={r} withProject={withProject} onOpen={onOpen} />)}</ol>
         </section>
       ))}
-      {error && <p role="alert" className="py-2 text-t4 text-danger">{error}</p>}
+      {cut && <LoadFail className="!border-0 !px-0">{cut}</LoadFail>}
       {page.next ? <button type="button" className="btn-ghost w-full justify-center" disabled={adding} onClick={more}>{adding ? "불러오는 중" : "이전 기록 더 보기"}</button> : end}
     </div>
   );
@@ -167,11 +180,13 @@ export function ChangeFilters({ page, actor, area, onActor, onArea, children }: 
 }) {
   const me = useAccount();
   const people = [...(page?.people ?? [])].sort((a, b) => Number(b.email === me?.email) - Number(a.email === me?.email));
+  const row = useRef<HTMLDivElement>(null);
+  useRowScroll(row, actor, people.length); // 휴대폰에서는 옆으로 민다. 더 있는 쪽 끝이 흐려진다
   const chip = (on: boolean) => `inline-flex min-h-[2.2rem] shrink-0 items-center gap-1.5 rounded-full border py-0.5 pl-1.5 pr-3 text-t4 max-md:min-h-[44px] ${
     on ? "border-accent-line bg-accent-soft font-semibold text-accent-strong" : "border-line bg-surface text-fg-secondary hover:bg-surface-hover"}`;
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
-      <div role="group" aria-label="사람으로 거르기" className="flex max-w-full gap-1.5 overflow-x-auto pb-0.5">
+      <div ref={row} role="group" aria-label="사람으로 거르기" className="row-scroll flex max-w-full gap-1.5 max-md:overflow-x-auto max-md:pb-0.5 md:flex-wrap">
         <button type="button" aria-pressed={!actor} className={`${chip(!actor)} pl-3`} onClick={() => onActor("")}>모든 사람</button>
         {people.map((p) => {
           const value = p.email === me?.email ? "me" : p.email;
@@ -196,9 +211,10 @@ export function ChangeFilters({ page, actor, area, onActor, onArea, children }: 
 
 /** 이력 기능 전에 남아 있던 활동 요약. 바뀐 값은 남아 있지 않다 */
 function Earlier({ projectId }: { projectId: string }) {
-  const [rows, setRows] = useState<EarlierRow[] | null>(null);
-  useEffect(() => { api.earlierChanges(projectId).then((r) => setRows(r.items)).catch(() => setRows([])); }, [projectId]);
-  if (!rows?.length) return null;
+  const { data, lost, load } = useLoad(() => api.earlierChanges(projectId), [projectId]);
+  if (lost && !data) return <LoadFail className="mt-2 !px-0" word="이전 활동 기록을 불러오지 못했습니다" retry={load}>{lost}</LoadFail>;
+  const rows = data?.items ?? [];
+  if (!rows.length) return null;
   return (
     <Disclosure className="mt-2 border-t border-line pt-3 text-t4 text-fg-secondary" summary={`이전 활동 기록 ${rows.length}건`}>
       <p className="py-1 text-aux text-fg-muted">변경 이력을 남기기 전의 활동 요약입니다. 바뀐 값은 남아 있지 않습니다.</p>

@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type IdeaRoom } from "../api/client";
 
-export interface IdeaData { room: IdeaRoom | null; /** 마지막으로 읽지 못했다. room 이 남아 있으면 그 전 내용이다 */ failed: boolean; load: () => void }
+export interface IdeaData { room: IdeaRoom | null; /** 마지막으로 읽지 못한 이유. room 이 남아 있으면 그 전 내용이다 */ lost: string; load: () => Promise<void> }
 
 /** 빠진 칸이 있어도 화면이 멈추지 않게 채운다. 목록 자체가 없으면 받지 못한 것으로 본다 */
 function whole(r: IdeaRoom): IdeaRoom {
-  if (!Array.isArray(r?.notes) || !Array.isArray(r.drafts)) throw new Error("의견 목록이 없습니다.");
+  if (!Array.isArray(r?.notes) || !Array.isArray(r.drafts)) throw new Error("서버 답에 의견 목록이 없습니다.");
   return {
     ...r,
     notes: r.notes.map((n) => ({ ...n, files: n.files ?? [], body: n.body ?? "" })),
@@ -17,16 +17,20 @@ function whole(r: IdeaRoom): IdeaRoom {
 }
 
 export function useIdeaRoom(projectId: string, tick: number, enabled: boolean): IdeaData {
-  const [st, setSt] = useState<{ id: string; room: IdeaRoom | null; failed: boolean }>({ id: projectId, room: null, failed: false });
+  const [st, setSt] = useState<{ id: string; room: IdeaRoom | null; lost: string }>({ id: projectId, room: null, lost: "" });
   const seq = useRef(0);
-  const load = useCallback(() => {
+  const load = useCallback(async () => {
     const mine = ++seq.current;
-    api.ideaRoom(projectId).then(whole).then((room) => { if (mine === seq.current) setSt({ id: projectId, room, failed: false }); })
-      .catch(() => { if (mine === seq.current) setSt((s) => ({ id: projectId, room: s.id === projectId ? s.room : null, failed: true })); });
+    try {
+      const room = whole(await api.ideaRoom(projectId));
+      if (mine === seq.current) setSt({ id: projectId, room, lost: "" });
+    } catch (e: any) {
+      if (mine === seq.current) setSt((s) => ({ id: projectId, room: s.id === projectId ? s.room : null, lost: e.message }));
+    }
   }, [projectId]);
-  useEffect(() => { if (enabled) load(); }, [load, tick, enabled]);
+  useEffect(() => { if (enabled) void load(); }, [load, tick, enabled]);
   const room = st.id === projectId ? st.room : null;
   const busy = enabled && !!room && (room.notes.some((n) => n.status === "running") || room.drafts.some((d) => d.status === "running"));
   useEffect(() => { if (!busy) return; const t = window.setInterval(load, 5000); return () => window.clearInterval(t); }, [busy, load]);
-  return { room, failed: st.id === projectId && st.failed, load };
+  return { room, lost: st.id === projectId ? st.lost : "", load };
 }

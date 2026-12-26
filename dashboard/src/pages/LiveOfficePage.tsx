@@ -42,8 +42,8 @@ export default function LiveOfficePage({ execs, projects, tick, onOpen, toast }:
               <li key={`e${e.project_id}`} className="drow">
                 <EngineGlyph size={26} agentColor={e.color} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-t4 font-semibold text-fg-strong">{e.name || nameOf(e.project_id)}</p>
-                  <p className="truncate text-t5 text-fg-muted">AX 코어 엔진{e.agent ? ` · ${e.agent} 담당` : ""}{e.message ? ` · ${e.message}` : ""}</p>
+                  <p className="break-keep text-t4 font-semibold text-fg-strong">{e.name || nameOf(e.project_id)}</p>
+                  <p className="line-clamp-2 break-keep text-t5 text-fg-muted">AX 코어 엔진{e.agent ? ` · ${e.agent} 담당` : ""}{e.message ? ` · ${e.message}` : ""}</p>
                 </div>
                 <button type="button" className="btn-quiet shrink-0" onClick={() => openFlow(e.project_id)}><IconFlow className="h-4 w-4" aria-hidden />흐름도 보기</button>
               </li>
@@ -52,8 +52,8 @@ export default function LiveOfficePage({ execs, projects, tick, onOpen, toast }:
               <li key={`p${p.job}`} className="drow">
                 <PersonalGlyph size={26} state={p.state} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-t4 font-semibold text-fg-strong">{p.project_id ? nameOf(p.project_id) : "내 AI 작업"}</p>
-                  <p className={`truncate text-t5 ${p.state === "failed" ? "text-danger" : p.state === "approval" || p.state === "queued" ? "text-warn" : "text-fg-muted"}`}>내 AI · {personalText(p)}</p>
+                  <p className="break-keep text-t4 font-semibold text-fg-strong">{p.project_id ? nameOf(p.project_id) : "내 AI 작업"}</p>
+                  <p className={`line-clamp-2 break-keep text-t5 ${p.state === "failed" ? "text-danger" : p.state === "approval" || p.state === "queued" ? "text-warn" : "text-fg-muted"}`}>내 AI · {personalText(p)}</p>
                 </div>
                 {p.project_id && <button type="button" className="btn-quiet shrink-0" onClick={() => openFlow(p.project_id)}>과제 열기<IconNext className="h-4 w-4" aria-hidden /></button>}
               </li>

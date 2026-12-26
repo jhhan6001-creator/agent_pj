@@ -3,7 +3,8 @@
 //   · 경로의 끝(깃발)은 최종 산출물이다. 맞춤 계획이 없는 과제는 트랙 단계가 경로이고, 그 끝에서 「맞춤 계획으로 전환」할 수 있다
 import { IconPlan, IconStage } from "./icons/AxIcons";
 import { dday, fmtDay, type Flow, type PlanGps, type PlanGpsStage, type PlanResponse, type Project } from "../api/client";
-import { buildCourse, nextStep, type Course, type StageTab, type Station } from "../lib/course";
+import { buildCourse, isWaiting, nextStep, type Course, type StageTab, type Station } from "../lib/course";
+import { gateWord, needsAnswer } from "../lib/gate";
 import CourseView, { Fact, type CourseGoal } from "./CourseView";
 import { PersonTag } from "./People";
 
@@ -43,15 +44,15 @@ function StationFacts({ s, plan, here, pm, compact }: { s: Station; plan: boolea
   );
 }
 
-export default function ProjectGpsBanner({ flow, data, project, pmName = "", busy = false, mobile = false, converting = false, canApprove = false, canArtifacts = false,
+export default function ProjectGpsBanner({ flow, data, project, pmName = "", busy = false, mobile = false, converting = false, canApprove = false, canAnswer = false, canArtifacts = false,
   onOpenPlan, onConvert, onOpen, onStation, quiet = false }: {
   flow: Flow | null; data: PlanResponse | null; project?: Project; pmName?: string; busy?: boolean; mobile?: boolean; converting?: boolean; /** 같은 화면에 승인 단추가 따로 있으면 머리 단추는 채우지 않는다 */ quiet?: boolean;
-  canApprove?: boolean; canArtifacts?: boolean;
+  canApprove?: boolean; canAnswer?: boolean; canArtifacts?: boolean;
   onOpenPlan: () => void; onConvert: () => void; onOpen: (t: StageTab) => void; onStation: (key: string, kind: Course["kind"]) => void;
 }) {
   const plan = data?.plan ?? null;
   const gps = data?.gps?.agreed ? data.gps : null;
-  const course = buildCourse(flow, data, project?.signal === "gate_waiting");
+  const course = buildCourse(flow, data, isWaiting(project));
   if (!course) return <div className="course-wait" role="status">현재 단계를 불러오는 중입니다.</div>;
 
   const { stations, at, kind } = course;
@@ -60,12 +61,13 @@ export default function ProjectGpsBanner({ flow, data, project, pmName = "", bus
   /* 경로의 끝: 최종 산출물(누르면 계획) 또는 맞춤 계획으로 전환 */
   const goal: CourseGoal | null = plan ? { icon: IconStage, title: plan.final_deliverable || "최종 산출물 미기재", sub: `최종 산출물 · ${planNote}`, act: "과제 계획 열기", run: onOpenPlan }
     : canConvert ? { icon: IconPlan, title: converting ? "옮기는 중" : "맞춤 계획으로 전환", sub: "단계 · 담당 · 완료 기준을 이 과제에 맞게", act: "맞춤 계획으로 전환", run: onConvert } : null;
-  const next = nextStep({ flow, plan: data, project, busy, canApprove, canArtifacts });
+  const step = nextStep({ flow, plan: data, project, busy, canApprove, canAnswer, canArtifacts });
+  const next = mobile && quiet && needsAnswer(project?.gate_kind) ? null : step; // 휴대폰은 아래 엄지 자리의 「질문에 답하기」 하나만 둔다
 
   return (
     <CourseView kind={kind} gps={gps ? "agreed" : plan ? "draft" : "track"} label={gps ? `과제 GPS: ${gpsLine(gps)}` : "과제 진행 단계"} at={at} goal={goal} mobile={mobile} disabled={converting}
       stops={stations.map((s, i) => ({
-        key: s.key, label: s.label, state: s.state,
+        key: s.key, label: s.label, state: s.state, word: s.state === "wait" ? gateWord(project?.gate_kind) : undefined,
         sub: kind === "plan" ? s.due && <span className="num">{fmtDay(s.due)}</span> : s.count > 0 && <span className="num">산출물 {s.count}건</span>,
         facts: <StationFacts s={s} plan={kind === "plan"} here={i === at} pm={pmName} compact={mobile} />,
         say: [s.owner && `담당 ${s.owner}`, s.due && `마감 ${fmtDay(s.due)}`, s.out],

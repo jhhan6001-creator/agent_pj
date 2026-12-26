@@ -7,16 +7,18 @@ import { api, fmtDay, fmtTime, DISCIPLINE_LABEL, includeTest, setIncludeTest, ty
 import ActionButton from "../components/ActionButton";
 import ProviderAdmin from "./ProviderAdmin";
 import CostPanel from "../components/CostPanel";
+import LoadState from "../components/LoadState";
 import RagCategoryMap from "../components/RagCategoryMap";
 import AdminMonitor from "../components/AdminMonitor";
 import MiniBars from "../components/MiniBars";
 import ReferenceVaultPanel from "../components/ReferenceVaultPanel";
 import StatStrip from "../components/StatStrip";
 import ToolchainPanel from "../components/ToolchainPanel";
-import { Fold } from "../components/motion";
+import { Fold, SkeletonRows } from "../components/motion";
 import { SubNav } from "../components/SubNav";
-import { Card, Empty, Word } from "../components/ui";
+import { Card, Empty, Soft, Word } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { useProjects } from "../context/ProjectsContext";
 import { useArmed } from "../hooks/useArmed";
 import { DESK_KIND } from "../lib/deskKinds";
 import { roleName } from "../lib/people";
@@ -29,7 +31,7 @@ type Section = "quality" | "monitor" | "providers" | "rag" | "cost" | "access" |
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 /** 코파일럿 제안 종류: core/proactive_engine.py · core/next_actions.py 가 붙이는 type 그대로 */
 const SUGGESTION_LABEL: Record<string, string> = {
-  spec_review: "입력물 검토", input_digest: "입력물 요약", brief_refine: "개요서 보완", stage_risk: "막힌 단계", stage_resume: "담당 단계 이어서", stage_prep: "담당 단계 준비",
+  spec_review: "입력자료 검토", input_digest: "입력자료 요약", brief_refine: "개요서 보완", stage_risk: "막힌 단계", stage_resume: "담당 단계 이어서", stage_prep: "담당 단계 준비",
   idea_draft_update: "아이디어방 초안", slack_evidence_sync: "Slack 근거 정리", research_apply: "리서치 반영", urgent_summary: "긴급업무 요약", urgent_due: "긴급업무 마감",
   mail_draft: "메일 초안", bottleneck_mail: "병목 확인 메일", collab_reply: "협조 요청 답", gate_approval: "승인 대기", directive_watch: "지켜보기로 한 일",
 };
@@ -72,7 +74,7 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects, op
 
   return (
     // 4.15.0 10.10: 세 겹 분할 선택 대신 장소(PageTabs) · 장소(SubNav) · 보기(SegTabs)
-    <div className="flex gap-6 max-lg:flex-col max-lg:gap-4">
+    <div className="with-subnav">
       <SubNav label="관리자 콘솔 구역" value={cur} onChange={setSec}
         items={visible.map((s) => ({ id: s.id, label: s.label, locked: s.locked }))} />
       <div className="min-w-0 flex-1">
@@ -80,7 +82,7 @@ export default function AdminConsole({ tick, projects, toast, reloadProjects, op
         {cur === "quality" && <CopilotQuality />}
         {cur === "rag" && <RagCategoryMap key={String(withTest)} tick={tick} projects={projects} toast={toast} extra={testToggle} />}
         {cur === "cost" && <CostPanel tick={tick} projects={projects} />}
-        {cur === "providers" && <ProviderAdmin />}
+        {cur === "providers" && <ProviderAdmin toast={toast} />}
         {cur === "vault" && <ReferenceVaultPanel toast={toast} />}
         {cur === "toolchain" && <ToolchainPanel toast={toast} />}
         {cur === "access" && <AccessPanel projects={projects} toast={toast} reloadProjects={reloadProjects} testToggle={testToggle} />}
@@ -93,19 +95,21 @@ type UsersPayload = Awaited<ReturnType<typeof api.users>>;
 
 function AccessPanel({ projects, toast, reloadProjects, testToggle }: { projects: Project[]; toast: Toast; reloadProjects: () => void; testToggle: ReactNode }) {
   const { reload: reloadAuth, setPreview, me } = useAuth();
+  const { ready } = useProjects();
   const [perms, setPerms] = useState<{ roles: Record<string, Record<string, boolean>>; labels: Record<string, string>; locked: string[][]; saved_path: string } | null>(null);
   const [users, setUsers] = useState<UsersPayload | null>(null);
   const [profiles, setProfiles] = useState<{ items: WorkProfile[]; profiles_dir: string } | null>(null);
+  const [lost, setLost] = useState("");
 
-  /** 권한 · 팀원 · 업무 성향을 함께 다시 읽는다. 권한이나 팀원을 못 읽으면 false */
+  /** 권한 · 팀원 · 업무 성향을 함께 다시 읽는다. 하나라도 못 읽으면 false: 비어 있는 판은 그 자리에서, 보던 판은 알림으로 말한다 */
   const load = async (): Promise<boolean> => {
-    const failed = (e: any) => { toast(e.message, "err"); return false; };
-    const [perm, team] = await Promise.all([
-      api.permissions().then((r) => { setPerms(r); return true; }).catch(failed),
-      api.users().then((r) => { setUsers(r); return true; }).catch(failed),
-      api.workProfiles().then(setProfiles).catch(() => {}),
-    ]);
-    return perm && team;
+    let why = "";
+    const failed = (e: any) => { why = e.message; };
+    setLost("");
+    await Promise.all([api.permissions().then(setPerms).catch(failed), api.users().then(setUsers).catch(failed), api.workProfiles().then(setProfiles).catch(failed)]);
+    setLost(why);
+    if (why && users) toast(why, "err");
+    return !why;
   };
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -151,9 +155,10 @@ function AccessPanel({ projects, toast, reloadProjects, testToggle }: { projects
   const roles = perms ? Object.keys(perms.roles) : [];
   const locked = (r: string, k: string) => !!perms?.locked.some(([lr, lk]) => lr === r && lk === k);
 
+  if (lost && !users && !perms) return <Card title="팀원 · 권한 설정"><LoadState what="팀원과 권한을" lost={lost} retry={load} /></Card>; // 모두 못 읽었으면 한 번만 말한다
   return (
     <div className="space-y-5">
-      <Card title={<>가입 승인 {pending.length > 0 && <span className="sec-n num">{pending.length}</span>}</>} right={users && (
+      {(users || !lost) && <Card title={<>가입 승인 {pending.length > 0 && <span className="sec-n num">{pending.length}</span>}</>} right={users && (
         <label className="flex cursor-pointer items-center gap-2 text-sm font-normal text-fg-secondary">가입 승인제
           <button role="switch" aria-checked={users.approval_required} aria-label="가입 승인제" className="switch" onClick={() => void setApproval(!users.approval_required)}><span className="switch-thumb" aria-hidden /></button>
         </label>)}>
@@ -163,16 +168,16 @@ function AccessPanel({ projects, toast, reloadProjects, testToggle }: { projects
             <span className="flex items-center gap-2"><button className={i === 0 ? "btn-primary" : "btn-ghost"} onClick={() => void decide(u.email, true)}>승인</button><button className="btn-quiet" onClick={() => void decide(u.email, false)}>거절</button></span>
           </div>
         ))}
-        <p className={`px-5 py-3 text-sm text-fg-muted max-md:px-4 ${pending.length ? "border-t border-line" : ""}`}>
-          {!users ? "불러오는 중입니다." : pending.length ? "승인하면 팀원 역할로 시작합니다. Slack은 아래 팀원 목록에서 ID를 등록한 뒤 쓸 수 있습니다."
-            : users.approval_required ? "기다리는 신청이 없습니다. 새로 로그인한 사람은 여기에서 승인한 뒤 들어올 수 있습니다." : `승인제가 꺼져 있어 새로 로그인한 사람은 바로 「${roleName(users.default_role)}」 역할로 들어옵니다.`}</p>
-      </Card>
+        {!users ? <LoadState what="가입 신청을" retry={load} rows={1} /> : <p className={`px-5 py-3 text-sm text-fg-muted max-md:px-4 ${pending.length ? "border-t border-line" : ""}`}>
+          {pending.length ? "승인하면 팀원 역할로 시작합니다. Slack은 아래 팀원 목록에서 ID를 등록한 뒤 쓸 수 있습니다."
+            : users.approval_required ? "기다리는 신청이 없습니다. 새로 로그인한 사람은 여기에서 승인한 뒤 들어올 수 있습니다." : `승인제가 꺼져 있어 새로 로그인한 사람은 바로 「${roleName(users.default_role)}」 역할로 들어옵니다.`}</p>}
+      </Card>}
 
-      <TeamCard users={users} toast={toast} reload={load} />
+      <TeamCard users={users} lost={lost} toast={toast} reload={load} />
 
       <Card title="역할별 권한" right={me?.local && (
         <button className="btn-ghost" onClick={() => setPreview("member")} title="이 PC에서 팀원 권한 화면으로 바꿔 확인합니다"><Eye className="h-4 w-4" />팀원 화면 미리보기</button>)}>
-        {!perms ? <Empty compact>불러오는 중입니다.</Empty> : (
+        {!perms ? <LoadState what="역할별 권한을" lost={lost} retry={load} rows={5} cols={[14, 3, 3]} /> : (
           <table className="perm-table">
             <thead><tr><th scope="col">할 수 있는 일</th>{roles.map((r) => <th key={r} scope="col">{roleName(r)}</th>)}</tr></thead>
             <tbody>
@@ -197,7 +202,7 @@ function AccessPanel({ projects, toast, reloadProjects, testToggle }: { projects
       </Card>
 
       <Card title="과제 공개 범위" right={testToggle}>
-        {projects.length === 0 ? <Empty compact>과제가 없습니다.</Empty> : projects.map((p) => (
+        {projects.length === 0 ? ready ? <Empty compact>과제가 없습니다.</Empty> : <SkeletonRows rows={2} cols={[2, 16]} /> : projects.map((p) => (
           <div key={p.project_id} className="set-row !py-2.5">
             <span className="flex items-center gap-3"><ProjectThumb id={p.project_id} size={32} /><span className="min-w-0">{p.project_name}{p.channel_name && <small>{p.channel_name}</small>}</span></span>
             <label className="flex cursor-pointer items-center gap-2.5 text-sm text-fg-muted">{p.is_private ? "팀장만 보기" : "팀 모두 보기"}
@@ -210,7 +215,7 @@ function AccessPanel({ projects, toast, reloadProjects, testToggle }: { projects
       {/* Engine 2.8: 팀장 PC 로컬 전용 개인별 업무 성향 메모리 */}
       <Card title="업무 성향 메모리" right={<ActionButton icon={<IconRefresh className="h-4 w-4" />} done="갱신됨" onAction={refreshProfiles}>모두 새로 정리</ActionButton>}>
         <p className="px-5 pb-1 pt-3 text-sm text-fg-muted max-md:px-4">자주 쓰는 채널 · 잘하는 일 · 반복되는 병목처럼 일한 기록만 이 PC의 <code>{profiles?.profiles_dir ?? "workspace/_profiles"}</code> 에 모읍니다. 성격은 적지 않고 관리자만 볼 수 있습니다.</p>
-        {!profiles || profiles.items.length === 0 ? <Empty compact>아직 모은 기록이 없습니다. 「모두 새로 정리」를 누르면 지금까지의 활동으로 처음 정리합니다.</Empty>
+        {!profiles ? <LoadState what="업무 성향 기록을" lost={lost} retry={load} rows={2} /> : profiles.items.length === 0 ? <Empty compact>아직 모은 기록이 없습니다. 「모두 새로 정리」를 누르면 지금까지의 활동으로 처음 정리합니다.</Empty>
           : <ul className="divide-y divide-line px-5 max-md:px-4">{profiles.items.map((p) => <ProfileRow key={p.email} p={p} onSave={(note) => saveLeadNote(p.email, note)} />)}</ul>}
       </Card>
     </div>
@@ -221,7 +226,7 @@ type UserDraft = Partial<AdminUser> & { email: string };
 const NEW_USER: UserDraft = { email: "", role: "member", discipline: "planner" };
 
 /** 팀원 목록: 읽는 줄에서는 글자만 보이고, 「편집」을 누른 줄만 그 자리에서 입력란이 열린다 */
-function TeamCard({ users, toast, reload }: { users: UsersPayload | null; toast: Toast; reload: () => Promise<boolean> }) {
+function TeamCard({ users, lost, toast, reload }: { users: UsersPayload | null; lost: string; toast: Toast; reload: () => Promise<boolean> }) {
   const [open, setOpen] = useState("");
   const mine = useAccount()?.email;
   const rows = users?.users.filter((u) => u.account_status !== "pending") ?? [];
@@ -249,14 +254,14 @@ function TeamCard({ users, toast, reload }: { users: UsersPayload | null; toast:
       <button className="btn-ghost" aria-expanded={open === "new"} onClick={() => show("new")}><Plus className="h-4 w-4" />팀원 추가</button>
     </>}>
       {users && <Fold open={open === "new"} lazy><div className="border-b border-line pt-4"><UserForm from={NEW_USER} isNew roles={users.roles} onSave={save} onCancel={() => setOpen("")} /></div></Fold>}
-      {!users ? <Empty compact>불러오는 중입니다.</Empty> : rows.length === 0 ? (
+      {!users ? <LoadState what="팀원 목록을" lost={lost} retry={reload} rows={5} cols={[2.4, 14, 6, 8]} /> : rows.length === 0 ? (
         <Empty art="team" compact>{users.approval_required ? "등록된 팀원이 없습니다. 새 사용자는 승인한 뒤 들어올 수 있습니다." : `등록된 팀원이 없습니다. 등록하지 않은 이메일은 「${roleName(users.default_role)}」 역할로 들어옵니다.`}</Empty>
       ) : (
         <ul className="roster" style={{ "--cols": "minmax(0,1.5fr) minmax(0,0.9fr) minmax(0,1.1fr) 4.2rem auto" } as CSSProperties}>
           {rows.map((u) => (
             <li key={u.email} data-open={open === u.email || undefined}>
               <div className="roster-row">
-                <div className="flex items-center gap-3"><PersonAvatar name={u.display_name || u.email} size={32} me={u.email === mine} /><span className="min-w-0"><b>{u.display_name || u.email}</b><small>{u.email}</small></span></div>
+                <div className="flex items-center gap-3"><PersonAvatar name={u.display_name || u.email} size={32} me={u.email === mine} /><span className="min-w-0"><b>{u.display_name || <Soft>{u.email}</Soft>}</b><small><Soft>{u.email}</Soft></small></span></div>
                 <div>{(u.role !== "lead" || u.discipline !== "lead") && <span className="mr-2">{DISCIPLINE_LABEL[u.discipline] ?? u.discipline}</span>}{u.role === "lead" && <Word tone="lead" className="font-semibold">팀장</Word>}</div>
                 <div className="text-fg-muted">{u.slack_user_id ? <span className="num">Slack {u.slack_user_id}</span> : "Slack 연결 전"}{u.auth_origin === "slack_synced" && <small>Slack에서 가져옴</small>}</div>
                 <div>{!u.is_active && <Word shape="idle">{u.account_status === "rejected" ? "거절" : "정지"}</Word>}</div>
@@ -324,9 +329,10 @@ function ProfileRow({ p, onSave }: { p: WorkProfile; onSave: (note: string) => P
 
 function CopilotQuality() {
   const [data, setData] = useState<Awaited<ReturnType<typeof api.copilotQuality>>>();
-  const [error, setError] = useState(false);
-  useEffect(() => { api.copilotQuality().then(setData).catch(() => setError(true)); }, []);
-  if (!data) return <Card title="코파일럿 품질">{error ? <Empty art="offline" compact>기록을 불러오지 못했습니다. 새로 고침(F5)하면 다시 읽습니다.</Empty> : <Empty compact>불러오는 중입니다.</Empty>}</Card>;
+  const [lost, setLost] = useState("");
+  const load = () => { setLost(""); api.copilotQuality().then(setData).catch((e) => setLost(e.message)); };
+  useEffect(load, []);
+  if (!data) return <Card title="코파일럿 품질"><LoadState what="코파일럿 기록을" lost={lost} retry={load} rows={4} /></Card>;
   // 최근 7일을 빠짐없이 세운다. 알리지 않은 날은 빈 칸으로 남는다(서버는 알린 날만 준다)
   const pushes = Array.from({ length: 7 }, (_, i) => new Date(Date.now() - (6 - i) * 864e5).toISOString().slice(0, 10)).map((day) => ({ day, n: data.pushes.find((p) => p.day === day)?.n ?? 0 }));
   const missed = data.rows.reduce((n, r) => n + r.missed, 0), shown = data.rows.reduce((n, r) => n + r.n, 0);

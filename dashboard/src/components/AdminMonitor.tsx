@@ -5,7 +5,7 @@
 //  ④ 저활용 진단  GET /api/admin/monitor/underutilized — 활용률 자 하나 · 권고 줄
 //  서버 응답을 그대로 그리며 계산은 표시용(비율 · 정렬)만 한다. 견주는 그림은 가로 막대뿐이고(Gauges.tsx) 숫자에는 색을 넣지 않는다:
 //  살펴야 할 때만 뒤따르는 말에 상태 색이 붙는다. 공용 API = 청록, 개인 구독 = 파랑은 계열을 가르는 색이다.
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Area, AreaChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Loader2, Play } from "lucide-react";
 import { IconCircuit, IconImage, IconKnowledge, IconMeeting, IconNext, IconRefresh, IconReport, IconRisk, IconSheet, IconSimulator, IconSlides, IconStorage, IconTeam, IconTest, IconUsage } from "./icons/AxIcons";
@@ -13,14 +13,16 @@ import { OFFICE_AGENTS, officeAgentOf } from "./office/agents";
 import { api, fmtAgo, fmtClock, fmtDay, fmtUsd, type MonitorUser, type Project } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useArmed } from "../hooks/useArmed";
+import useLoad from "../hooks/useLoad";
 import ActionButton from "./ActionButton";
 import ChartTip from "./ChartTip";
 import { ChartTable } from "./ChartTable";
 import { Bars, Gauge, Ledger, Scale, Split, type BarItem } from "./Gauges";
+import LoadState, { NotFresh } from "./LoadState";
 import { Disclosure } from "./motion";
 import { SegChoice, SegTabs } from "./SegTabs";
 import StatStrip from "./StatStrip";
-import { Card, Dots, Empty, Word } from "./ui";
+import { Card, Dots, Empty, Soft, Word } from "./ui";
 import { PersonAvatar } from "./People";
 import { sizeText } from "../lib/library";
 
@@ -51,31 +53,12 @@ const RING = "rgb(var(--c-surface))";
 const TICK = { fill: "var(--chart-tick)", fontSize: 13, fontVariantNumeric: "tabular-nums" };
 const tok = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(n));
 
-/** 불러오는 중 · 실패(다시 시도) */
-function Loading({ err, retry, what }: { err: string; retry: () => void; what: string }) {
-  return (
-    <Card>
-      {err
-        ? <Empty art="offline" compact title={`${what}을 읽지 못했습니다`} action={<button className="btn-ghost" onClick={retry}><IconRefresh className="h-4 w-4" />다시 시도</button>}>{err}</Empty>
-        : <p className="flex items-center gap-2 px-5 py-6 text-sm text-fg-muted" role="status"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />{what}을 불러오는 중입니다.</p>}
-    </Card>
-  );
-}
-
-function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
-  const [data, setData] = useState<T | null>(null);
-  const [err, setErr] = useState("");
-  const [at, setAt] = useState<Date | null>(null);
-  /** 다시 불러온 결과를 돌려준다(새로 고침 단추가 끝남을 보여 줄지 정한다) */
-  const load = useCallback((): Promise<boolean> => fn().then((d) => { setData(d); setErr(""); setAt(new Date()); return true; })
-    .catch((e) => { setErr(e.message || "오류"); return false; }), deps); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { void load(); }, [load]);
-  return { data, err, load, at };
-}
+/** 탭을 처음 열어 아직 그릴 값이 없을 때 */
+const Waiting = ({ what, lost, retry }: { what: string; lost: string; retry: () => unknown }) => <Card><LoadState what={what} lost={lost} retry={retry} rows={5} cols={[10, 18, 6]} /></Card>;
 
 // 4.15.0 10.10 telemetry 「Date updates」: 차트 오른쪽 위 마지막 갱신 시각
-function Updated({ at }: { at: Date | null }) {
-  return at ? <span className="num text-xs font-normal text-fg-subtle">마지막 갱신 {fmtClock(at)}</span> : null;
+function Updated({ at, lost }: { at: Date | null; lost: string }) {
+  return lost ? <NotFresh lost={lost} /> : at ? <span className="num text-xs font-normal text-fg-subtle">마지막 갱신 {fmtClock(at)}</span> : null;
 }
 
 const CellHead = ({ children, right }: { children: ReactNode; right?: ReactNode }) => <h4 className="cell-h">{children}{right && <span>{right}</span>}</h4>;
@@ -118,18 +101,19 @@ function Presence({ u }: { u: MonitorUser }) {
 
 function UsersTab({ toast }: { toast: Toast }) {
   const { me } = useAuth();
-  const { data, err, load } = useLoad(() => api.monitorUsers(), []);
+  const { data, lost, load } = useLoad(() => api.monitorUsers());
   const [busy, setBusy] = useState("");
   const act = async (key: string, fn: () => Promise<unknown>, ok: string) => {
     setBusy(key);
     try { await fn(); toast(ok, "ok"); void load(); } catch (e: any) { toast(e.message, "err"); } finally { setBusy(""); }
   };
-  if (!data) return <Loading err={err} retry={load} what="접속 현황" />;
+  if (!data) return <Waiting what="접속 현황을" lost={lost} retry={load} />;
   const s = data.summary;
   const pol = data.access_policy;
   const rows = [...data.users].sort((a, b) => rowOrder(a) - rowOrder(b) || (b.last_web_seen_at || "").localeCompare(a.last_web_seen_at || ""));
   return (
     <Card title="팀원별 접속 · 기기" right={<>
+      <NotFresh lost={lost} />
       <label className="flex cursor-pointer items-center gap-2 text-sm font-normal text-fg-secondary">가입 승인제
         <button role="switch" aria-checked={pol.approval_required} aria-label="가입 승인제" disabled={busy === "policy"} className="switch"
           onClick={() => act("policy", () => api.setApproval(!pol.approval_required), pol.approval_required ? "가입 승인제를 껐습니다. 새 가입은 바로 활성이 됩니다." : "가입 승인제를 켰습니다. 새 가입은 승인한 뒤 사용할 수 있습니다.")}>
@@ -163,8 +147,8 @@ function UsersTab({ toast }: { toast: Toast }) {
                       <div className="flex items-center gap-2.5">
                         <PersonAvatar name={u.display_name || u.email} size={32} me={self} />
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2 font-semibold text-fg-strong"><span className="truncate">{u.display_name || u.email}</span>{u.is_designated_admin && <Word tone="lead">관리자</Word>}</div>
-                          <div className="truncate text-xs text-fg-subtle" title={u.email}>{u.email}</div>
+                          <div className="flex flex-wrap items-baseline gap-x-2 font-semibold text-fg-strong">{u.display_name || <Soft>{u.email}</Soft>}{u.is_designated_admin && <Word tone="lead">관리자</Word>}</div>
+                          {u.display_name && <div className="text-xs text-fg-muted"><Soft>{u.email}</Soft></div>}
                         </div>
                       </div>
                     </td>
@@ -218,7 +202,7 @@ const lonePoint = (rows: CostDay[], key: "shared_cost_usd" | "personal_cost_usd"
 
 function UsageTab({ projects }: { projects: Project[] }) {
   const [days, setDays] = useState("30");
-  const { data, err, load, at } = useLoad(() => api.monitorApiUsage(Number(days)), [days]);
+  const { data, lost, load, at } = useLoad(() => api.monitorApiUsage(Number(days)), [days]);
   // 「Separate gaps and zero」: 기록이 없는 날은 null 로 두어 선을 끊는다(0으로 그리지 않음)
   const series = useMemo(() => {
     const rows = data?.daily_series ?? [];
@@ -234,7 +218,7 @@ function UsageTab({ projects }: { projects: Project[] }) {
     }
     return out;
   }, [data]);
-  if (!data) return <Loading err={err} retry={load} what="공용 API 사용량" />;
+  if (!data) return <Waiting what="공용 API 사용량을" lost={lost} retry={load} />;
   const bg = data.budget_guard, today = data.today_shared, own = data.period_personal_offload, shared = data.period_shared;
   const limit = bg.daily_cost_limit_usd, used = bg.daily_budget_used_pct;
   const over = bg.is_blocked || used >= 100;
@@ -277,7 +261,7 @@ function UsageTab({ projects }: { projects: Project[] }) {
         </div>
       </Card>
 
-      <Card title="일자별 비용" right={<Updated at={at} />}>
+      <Card title="일자별 비용" right={<Updated at={at} lost={lost} />}>
         {series.length === 0 ? <Empty compact>이 기간에 기록된 호출이 없습니다.</Empty> : <>
           <p className="legend px-5 pt-3 max-md:px-4"><span><i className="key" data-line style={{ backgroundColor: TEAL }} aria-hidden />공용 API</span>
             <span><i className="key" data-line style={{ backgroundColor: PERSONAL }} aria-hidden />개인 구독을 API 값으로 환산</span></p>
@@ -334,9 +318,9 @@ const BENCH_ITEMS: [key: string, label: string, max: number][] = [
 const BENCH_GOAL = 80;
 
 function DataTab({ toast, canRun }: { toast: Toast; canRun: boolean }) {
-  const { data, err, load, at } = useLoad(() => api.monitorOverview(30), []);
+  const { data, lost, load, at } = useLoad(() => api.monitorOverview(30));
   const { armed, running, start } = useEngineRuns(toast, load);
-  if (!data) return <Loading err={err} retry={load} what="저장소 현황" />;
+  if (!data) return <Waiting what="저장소 현황을" lost={lost} retry={load} />;
   const st = data.storage, kp = data.knowledge_pipeline, mm = data.multimodal_assets, latest = data.benchmark.latest;
   const stores = [["작업 공간 (산출물)", st.workspace_bytes], ["지식창고 원문", st.knowledge_base_bytes], ["벡터 저장소 (Qdrant)", st.qdrant_bytes], ["blackboard.db (SQLite)", st.sqlite_bytes]] as [string, number][];
   const hist = [...data.benchmark.history].reverse().map((b) => ({ t: fmtDay(b.timestamp), score: b.total_score, v: b.engine_version }));
@@ -344,7 +328,7 @@ function DataTab({ toast, canRun }: { toast: Toast; canRun: boolean }) {
   const items = BENCH_ITEMS.filter(([k]) => typeof scores[k] === "number");
   return (
     <div className="space-y-5">
-      <Card title="로컬 저장소" right={<Updated at={at} />}>
+      <Card title="로컬 저장소" right={<Updated at={at} lost={lost} />}>
         <div className="px-5 pb-5 pt-4 max-md:px-4">
           <p className="fig"><b>{sizeText(st.total_managed_bytes)}</b><span>이 서버 PC에 쌓인 자료</span></p>
           <div className="mt-2.5"><Split label="저장소별 용량" parts={stores.map(([name, n], i) => ({ key: name, name, value: n, text: sizeText(n), color: STORE_COLORS[i] }))} /></div>
@@ -439,9 +423,9 @@ function readable(evidence: string): string {
 const LOW = 40;
 
 function UnderTab({ toast, go, setTab, canRun }: { toast: Toast; go: (j: AdminJump) => void; setTab: (t: Tab) => void; canRun: boolean }) {
-  const { data, err, load, at } = useLoad(() => api.monitorUnderutilized(30), []);
+  const { data, lost, load, at } = useLoad(() => api.monitorUnderutilized(30));
   const { armed, running, start } = useEngineRuns(toast, load);
-  if (!data) return <Loading err={err} retry={load} what="활용 진단" />;
+  if (!data) return <Waiting what="활용 진단을" lost={lost} retry={load} />;
   const sb = data.utilization_scoreboard;
   const rates = [["일한 에이전트", sb.agent_coverage_pct], ["활동한 팀원", sb.active_member_ratio_pct], ["인용된 문서", sb.rag_hit_coverage_pct], ["그림이 붙은 산출물", sb.studio_visual_ratio_pct]] as [string, number][];
   const open = (to: Tab | AdminJump) => (to === "access" || to === "rag" || to === "cost" || to === "inbox" ? go(to) : setTab(to));
@@ -451,7 +435,7 @@ function UnderTab({ toast, go, setTab, canRun }: { toast: Toast; go: (j: AdminJu
         <div className="px-5 py-4 max-md:px-4"><Scale label="활용률" items={rates.map(([name, pct]) => ({ key: name, name, pct, low: pct < LOW }))} /></div>
         <p className="border-t border-line px-5 py-2.5 text-xs text-fg-muted max-md:px-4">공학 온톨로지는 {sb.ontology_populated ? "채워져 있어 부품을 바꿀 때 영향을 함께 찾습니다." : "아직 비어 있습니다. 회로 과제를 한 번 실행하면 부품과 관계가 쌓입니다."}</p>
       </Card>
-      <Card title={<>진단과 권고 <span className="sec-n num">{data.recommendations.length}</span></>} right={<Updated at={at} />}>
+      <Card title={<>진단과 권고 <span className="sec-n num">{data.recommendations.length}</span></>} right={<Updated at={at} lost={lost} />}>
         {data.recommendations.length === 0 ? <Empty art="done" compact>덜 쓰이는 곳이 없습니다.</Empty> : (
           <ul className="finds">
             {data.recommendations.map((f) => {

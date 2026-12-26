@@ -12,6 +12,7 @@ import { useIsMobile } from "../hooks/useIsMobile";
 import { useUiPrefs } from "../hooks/useUiPrefs";
 import { StatusMark, type MarkShape } from "./Glyphs";
 import { eventWords, stepState } from "../lib/runView";
+import { tie } from "../lib/text";
 import { dayOf, dayText } from "../lib/when";
 import { CloseButton, Empty, Word } from "./ui";
 import MobileBottomSheet from "./MobileBottomSheet";
@@ -461,8 +462,8 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
               {feed.length ? feed.map((e) => {
                 const a = OFFICE_AGENTS.find((x) => x.id === officeAgentOf(e.agent_id))!, { state, more } = eventWords(e);
                 return (
-                  <div key={e.id} className="truncate"><span className="num mr-2 text-fg-subtle">{fmtClock(e.created_at, true)}</span>
-                    <button type="button" className="mr-1.5 font-semibold text-fg hover:underline" onClick={() => setSel(a.id)}>{prefs.agents[a.id]?.nickname || a.label}</button><Word tone={state.tone} shape={state.shape}>{state.text}</Word>{more && ` · ${more}`}</div>
+                  <div key={e.id} className="line-clamp-2 break-keep md:truncate"><span className="num mr-2 text-fg-subtle">{fmtClock(e.created_at, true)}</span>
+                    <button type="button" className="mr-1.5 font-semibold text-fg hover:underline" onClick={() => setSel(a.id)}>{prefs.agents[a.id]?.nickname || a.label}</button><Word tone={state.tone} shape={state.shape}>{state.text}</Word>{more && ` · ${tie(more)}`}</div>
                 );
               }) : <div>아직 실행 기록이 없습니다. 과제를 지시하면 캐릭터가 해당 구역으로 이동합니다.</div>}
             </div>

@@ -3,12 +3,15 @@
 //  · 그림을 가장 작게 하면 전체가 들어오고 남는 곳은 흰색이다(가로로 긴 도면 · 화면 캡처).
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { RotateCcw } from "lucide-react";
-import { api, thumbUrl, type ThumbState } from "../api/client";
+import { api, thumbUrl } from "../api/client";
 import { useProject, useProjects } from "../context/ProjectsContext";
+import useLoad from "../hooks/useLoad";
 import { whenText } from "../lib/when";
 import { IconCamera, IconImage } from "./icons/AxIcons";
 import { ProjectThumb } from "./ProjectThumb";
+import { LoadFail, STALE } from "./LoadState";
 import { SheetDialog, useSheet } from "./SheetDialog";
+import { Word } from "./ui";
 
 /** 칸 가운데에 놓인 그림 위치(그림 픽셀) · 크기 1 = 짧은 변이 칸에 꽉 참 */
 interface View { x: number; y: number; zoom: number }
@@ -126,7 +129,8 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
   const { reload } = useProjects();
   const project = useProject(projectId);
   const sha = project?.thumb?.sha ?? "";
-  const [info, setInfo] = useState<ThumbState | null>(null);
+  // 다른 팀원이 방금 바꾼 그림도 바로 보인다 (목록의 sha 가 바뀌면 다시 받는다)
+  const { data: info, lost, load } = useLoad(() => api.thumb(projectId), [projectId], sha);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [view, setView] = useState<View>({ x: 0, y: 0, zoom: 1 });
   const [busy, setBusy] = useState(false);
@@ -135,8 +139,6 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
   const picker = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
 
-  // 다른 팀원이 방금 바꾼 그림도 바로 보인다 (목록의 sha 가 바뀌면 다시 받는다)
-  useEffect(() => { api.thumb(projectId).then(setInfo).catch((e) => setError(e.message)); }, [projectId, sha]);
   useEffect(() => () => { if (img) URL.revokeObjectURL(img.src); }, [img]);
 
   const canEdit = !!info?.can_edit;
@@ -220,7 +222,7 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
     <>
       <div className="space-y-0.5 text-t4-sub">
         <p className="break-keep font-semibold text-fg-strong">{project.project_name}</p>
-        <p className="text-t5 text-fg-muted">{!info ? "불러오는 중" : thumb ? `${thumb.by} 올림 · ${whenText(thumb.at)}` : "아직 올린 그림이 없어 기본 그림을 씁니다"}</p>
+        <p className="text-t5 text-fg-muted">{!info ? (lost ? "누가 올린 그림인지 확인하지 못했습니다" : "불러오는 중") : thumb ? `${thumb.by} 올림 · ${whenText(thumb.at)}` : "아직 올린 그림이 없어 기본 그림을 씁니다"}</p>
       </div>
       {canEdit && (
         <div className="flex flex-wrap gap-2">
@@ -261,6 +263,7 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
 
   return (
     <SheetDialog sheet={sheet} title="과제 썸네일" width={640} backdrop={drop} locked={busy} note="한 번 올리면 모든 팀원이 같은 그림을 봅니다" footer={foot}>
+      {lost && <LoadFail word={info ? STALE : "썸네일을 불러오지 못했습니다"} retry={load}>{lost}</LoadFail>}
       <div className="px-5 py-5 max-md:px-4 max-md:py-4">
         <div className="grid gap-5 md:grid-cols-[17rem_minmax(0,1fr)]">
           <div className="relative mx-auto w-full max-w-[17rem]">
@@ -269,7 +272,7 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
           </div>
           <div className="flex min-w-0 flex-col items-start gap-4">{side}</div>
         </div>
-        {error && <p role="alert" className="mt-4 text-t4-sub text-danger">{error}</p>}
+        {error && <p role="alert" className="mt-4 text-t4-sub text-fg-secondary"><Word tone="danger" shape="stop" className="mr-2">바꾸지 못했습니다</Word>{error}</p>}
         <input ref={picker} type="file" accept={FILES} className="hidden" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ""; }} />
         <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ""; }} />
       </div>

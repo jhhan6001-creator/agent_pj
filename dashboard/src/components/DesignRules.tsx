@@ -10,9 +10,11 @@ import { ask } from "../lib/ask";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useFlip } from "../lib/flip";
 import { RULE_FIELDS, ruleField, ruleLabel, shelveRules, type RuleField } from "../lib/rules";
+import { tie } from "../lib/text";
 import { ROLE_ICON } from "../lib/workIcons";
 import { KindMark } from "./AgentMark";
-import { Disclosure, Fold, SkeletonRows } from "./motion";
+import LoadState from "./LoadState";
+import { Disclosure, Fold } from "./motion";
 import { ProjectTag } from "./ProjectThumb";
 import { SegChoice } from "./SegTabs";
 import { Dots, Empty } from "./ui";
@@ -28,7 +30,7 @@ function RuleText({ r, projects, field = false }: { r: Rule; projects: Project[]
   const n = r.evidence_count ?? 1;
   return (
     <div className="min-w-0 flex-1">
-      <p>{r.rule_text}</p>
+      <p>{tie(r.rule_text)}</p>
       <small><Dots items={[field && ruleLabel(r.domain), n > 1 && `같은 지적 ${n}번`, from && <ProjectTag id={from.project_id} name={from.project_name} />, fmtDay(r.created_at)]} /></small>
     </div>
   );
@@ -100,7 +102,7 @@ export default function DesignRules({ tick, projects, toast }: { tick: number; p
   const mobile = useIsMobile();
   const lead = can("manage_rules");
   const [rules, setRules] = useState<Rule[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [lost, setLost] = useState("");
   const [field, setField] = useState<RuleField | "">("");
   const [open, setOpen] = useState("");
   const [busy, setBusy] = useState("");
@@ -109,7 +111,7 @@ export default function DesignRules({ tick, projects, toast }: { tick: number; p
   const opener = useRef<HTMLButtonElement | null>(null);
 
   const load = useCallback((before?: () => void) => api.rules()
-    .then((r) => { before?.(); setRules(Array.isArray(r) ? r : []); setFailed(false); }).catch(() => setFailed(true)), []);
+    .then((r) => { before?.(); setRules(Array.isArray(r) ? r : []); setLost(""); }).catch((e) => setLost(e.message)), []);
   useEffect(() => { void load(); }, [load, tick]);
   useEffect(() => { if (!fresh) return; const id = window.setTimeout(() => setFresh(""), 1200); return () => window.clearTimeout(id); }, [fresh]);
 
@@ -132,9 +134,7 @@ export default function DesignRules({ tick, projects, toast }: { tick: number; p
   };
   const close = () => { setOpen(""); requestAnimationFrame(() => opener.current?.focus()); };
 
-  if (!rules) return failed
-    ? <section className="card"><Empty art="offline" title="기준을 불러오지 못했습니다" action={<button type="button" className="btn-ghost" onClick={() => void load()}>다시 불러오기</button>}>잠시 뒤 다시 시도하세요.</Empty></section>
-    : <section className="card" role="status" aria-label="기준을 불러오는 중입니다"><SkeletonRows rows={6} cols={[6, 24, 8]} /></section>;
+  if (!rules) return <LoadState whole what="기준을" lost={lost} retry={() => load()} rows={6} cols={[6, 24, 8]} />;
 
   const { waiting, groups, total, kept } = shelveRules(rules);
   const shown = groups.filter((g) => g.rules.length > 0 && (!field || g.id === field));

@@ -1,13 +1,14 @@
 // 코어 PR 2: 사내 기준 자료실 (팀장 전용)
 //  업로드 파일은 이 PC 안에서만 구조를 추출하며 외부 AI 로 보내지 않는다. 처음에는 비어 있다.
 //  4.30.0 (ADR 050): 갈래 넷을 위에서 아래로 놓고, 자료 한 줄을 열면 그 자리에서 추출 내용 · 공개 범위 · 새 개정 · 철회를 다룬다
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, Trash2 } from "lucide-react";
 import { IconDownload, IconLock, IconRefresh, IconUpload } from "./icons/AxIcons";
 import { api, fmtDay, fmtTime, type VaultCategory, type VaultItem } from "../api/client";
 import ActionButton from "./ActionButton";
+import LoadState, { LoadFail } from "./LoadState";
 import { Fold } from "./motion";
-import { Card, Dots, Empty, Word } from "./ui";
+import { Card, Dots, Word } from "./ui";
 import { useArmed } from "../hooks/useArmed";
 import { PersonTag } from "./People";
 
@@ -19,15 +20,18 @@ const extractWord = (s: string) => (s === "extracted" ? null : <Word tone={s ===
 
 export default function ReferenceVaultPanel({ toast }: { toast: Toast }) {
   const [cats, setCats] = useState<VaultCategory[] | null>(null);
-  const load = useCallback(async (): Promise<boolean> => {
-    try { setCats((await api.vaultList()).categories); return true; } catch (e: any) { toast(e.message, "err"); return false; }
-  }, [toast]);
-  useEffect(() => { void load(); }, [load]);
+  const [lost, setLost] = useState("");
+  const load = async (): Promise<boolean> => {
+    setLost("");
+    try { setCats((await api.vaultList()).categories); return true; }
+    catch (e: any) { if (cats) toast(e.message, "err"); else setLost(e.message); return false; } // 보던 목록이 있으면 그대로 두고 알리기만 한다
+  };
+  useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Card title={<span className="flex items-center gap-2.5">사내 기준 자료실 <Word tone="lead" className="font-semibold"><IconLock className="h-4 w-4" aria-hidden />팀장 전용</Word></span>}
       right={<ActionButton icon={<IconRefresh className="h-4 w-4" />} done="갱신됨" onAction={load}>새로 고침</ActionButton>}>
       <p className="px-5 pb-1 pt-3 text-sm text-fg-muted max-md:px-4">올린 자료는 이 PC 안에서만 구조를 읽어 색인합니다. 외부 AI와 에이전트 프롬프트로는 보내지 않고, 팀원에게는 읽기를 열어 준 자료만 보입니다.</p>
-      {!cats ? <Empty compact>불러오는 중입니다.</Empty> : cats.map((c) => <Category key={c.category} cat={c} toast={toast} reload={load} />)}
+      {!cats ? <LoadState what="기준 자료 목록을" lost={lost} retry={load} cols={[14, 6, 4]} /> : cats.map((c) => <Category key={c.category} cat={c} toast={toast} reload={load} />)}
     </Card>
   );
 }
@@ -99,12 +103,15 @@ function facts(it: VaultItem): [string, ReactNode][] {
 
 function Detail({ it, busy, toast, reload, onRevise }: { it: VaultItem; busy: boolean; toast: Toast; reload: () => Promise<boolean>; onRevise: () => void }) {
   const [item, setItem] = useState<VaultItem | null>(null);
+  const [lost, setLost] = useState("");
+  const [again, setAgain] = useState(0);
   const { armed, twice } = useArmed<"revoke">();
   useEffect(() => {
     let alive = true;
-    api.vaultItem(it.vault_id).then((r) => { if (alive) setItem(r); }).catch((e) => toast(e.message, "err"));
+    setLost("");
+    api.vaultItem(it.vault_id).then((r) => { if (alive) setItem(r); }).catch((e) => { if (alive) setLost(e.message); });
     return () => { alive = false; };
-  }, [it.vault_id, it.current_rev, it.visibility, toast]);
+  }, [it.vault_id, it.current_rev, it.visibility, again]);
   const team = it.visibility === "team_readonly";
   const share = async () => {
     try { await api.vaultSetVisibility(it.vault_id, team ? "lead_only" : "team_readonly"); await reload(); } catch (e: any) { toast(e.message, "err"); }
@@ -120,6 +127,7 @@ function Detail({ it, busy, toast, reload, onRevise }: { it: VaultItem; busy: bo
     <div className="roster-more">
       <dl className="facts">{facts(item ?? it).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       {notes.length > 0 && <p className="text-sm text-warn">{notes.join(" · ")}</p>}
+      {lost && <LoadFail word="추출 내용과 기록을 불러오지 못했습니다" retry={() => setAgain(again + 1)}>{lost}</LoadFail>}
       <div className="roster-end !mt-0">
         <label className="flex cursor-pointer items-center gap-2 text-sm text-fg-secondary">
           <button role="switch" aria-checked={team} aria-label={`${it.title} 팀원도 읽기`} className="switch" onClick={() => void share()}><span className="switch-thumb" aria-hidden /></button>팀원도 읽을 수 있게 하기

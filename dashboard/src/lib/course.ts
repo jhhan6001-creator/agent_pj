@@ -1,8 +1,9 @@
 // Platform 4.30.0 · 과제 진행 경로 (ADR 050): 단계 · 광점의 자리 · 다음 행동을 한 곳에서 정한다 (순수 함수, node 로 시험)
 //  확정된 맞춤 계획이 있으면 그 단계가 경로이고, 없으면 트랙 단계가 경로다. 화면은 components/ProjectGpsBanner.tsx.
 import type { Flow, PlanResponse, Project } from "../api/client";
+import { gateAct, gateTab, needsAnswer } from "./gate";
 
-export type StageTab = "plan" | "spec" | "files" | "flow";
+export type StageTab = "brief" | "plan" | "spec" | "files" | "flow";
 /** 끝남 · 지금 · 승인 대기 · 보완 필요 · 막힘 · 남음 */
 export type StationState = "done" | "now" | "wait" | "fix" | "bad" | "todo";
 export interface Station { key: string; seq: number; label: string; state: StationState; owner: string; ownerEmail?: string; due: string; out: string; count: number }
@@ -42,7 +43,7 @@ export function buildCourse(flow: Flow | null, plan: PlanResponse | null, waitin
     stations: flow.stages.map((s, i) => {
       const st = TRACK_STATE[s.status] ?? "todo";
       return {
-        key: s.key, seq: i + 1, label: s.label, state: i === at && st === "todo" ? "now" : st, owner: "", due: "", count: s.artifact_count,
+        key: s.key, seq: i + 1, label: s.label, state: i === at && waiting ? "wait" : i === at && st === "todo" ? "now" : st, owner: "", due: "", count: s.artifact_count,
         out: s.artifact_count ? [s.artifacts[0]?.title, `산출물 ${s.artifact_count}건`].filter(Boolean).join(" · ") : "",
       };
     }),
@@ -50,20 +51,21 @@ export function buildCourse(flow: Flow | null, plan: PlanResponse | null, waitin
 }
 
 export interface NextStep { label: string; tab: StageTab; urgent: boolean }
-/** 지금 단계에서 사람이 할 일 하나 */
-export function nextStep({ flow, plan, project, busy, canApprove, canArtifacts }: {
-  flow: Flow | null; plan: PlanResponse | null; project?: Project; busy: boolean; canApprove: boolean; canArtifacts: boolean;
+/** 사람이 정하거나 답할 때까지 멈춘 과제 */
+export const isWaiting = (p?: Pick<Project, "signal" | "gate_kind">) => p?.signal === "gate_waiting" || needsAnswer(p?.gate_kind);
+
+/** 지금 단계에서 사람이 할 일 하나. 내가 풀 수 있는 일일 때만 눈에 띄게(urgent) 한다 */
+export function nextStep({ flow, plan, project, busy, canApprove, canAnswer, canArtifacts }: {
+  flow: Flow | null; plan: PlanResponse | null; project?: Project; busy: boolean; canApprove: boolean; canAnswer: boolean; canArtifacts: boolean;
 }): NextStep | null {
   if (!flow) return null;
   const g = plan?.gps?.agreed ? plan.gps : null;
   const cur = g?.current ?? null;
   const done = !!g?.all_done || (!g && flow.stages.length > 0 && flow.stages.every((s) => s.status === "done"));
-  const waiting = project?.signal === "gate_waiting";
+  const gate = project?.gate_kind, asked = needsAnswer(gate), waiting = isWaiting(project), mine = asked ? canAnswer : canApprove;
   const review: StageTab = canArtifacts ? "files" : "flow";
-  /* 승인할 것은 목표와 견줘 보고 같은 화면에서 답한다 */
-  const judge: StageTab = canArtifacts ? "spec" : "flow";
-  const urgent = waiting || cur?.status === "blocked";
-  const [label, tab]: [string, StageTab] = waiting ? [canApprove ? "승인할 결과 검토" : "팀장 승인을 기다리는 중", judge]
+  const urgent = waiting ? mine : cur?.status === "blocked";
+  const [label, tab]: [string, StageTab] = waiting ? [mine ? gateAct(gate) : asked ? "답변을 기다리는 중" : "팀장 승인을 기다리는 중", gateTab(gate, canArtifacts)]
     : busy ? ["AI 결과를 기다리는 중", "flow"]
     : cur?.status === "blocked" ? ["막힌 이유 확인", "plan"]
     : done ? ["완료한 결과 보기", review]

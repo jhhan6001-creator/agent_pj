@@ -35,7 +35,7 @@ import { useDockFit } from "../hooks/useDockFit";
 import { useSessionExpired } from "../lib/apiClient";
 import { useAuth } from "../context/AuthContext";
 import { openMobileAiComposer } from "./MobileAiCommandSheet";
-import { markAccepted } from "../lib/aiActivity";
+import { markAccepted, resultLine } from "../lib/aiActivity";
 import { GENERAL, useConversations } from "../hooks/useConversations";
 import { useFollowTail } from "../hooks/useFollowTail";
 import { chatToFront, currentProjectView, flashHighlight, onCopilotAsk, onOpenCopilot, onProactiveUpdate, openAiConnection, publishCopilotStatus, requestProjectTab, useRightSlot, VIEW_CHANGE_EVENT } from "../lib/copilotBus";
@@ -43,7 +43,7 @@ import { setTelemetryView, startCopilotTelemetry } from "../lib/copilotTelemetry
 import { ask, askEither, askValue } from "../lib/ask";
 import { useArmed } from "../hooks/useArmed";
 import { useBgJobs } from "../lib/bgJobs";
-import { offerWord } from "../lib/deskKinds";
+import { offerText, offerWord } from "../lib/deskKinds";
 
 type Tone = "info" | "ok" | "err";
 interface Msg {
@@ -556,7 +556,7 @@ export default function GlobalCopilot({
         }
       } else if (item.action_kind === "open_project") {
         const pid = String(item.payload?.project_id || item.project_id || "");
-        if (pid) navigate({ route: "project", project_id: pid });
+        if (pid) navigate({ route: "project", project_id: pid, tab: item.payload?.tab, highlight_id: item.payload?.highlight_id }); // 권한 일이 있는 자리까지 연다
       } else if (item.action_kind === "open_route" && item.payload?.route) {
         navigate({ route: String(item.payload.route) });
       } else if (item.action_kind === "open_bottlenecks") {
@@ -827,17 +827,17 @@ export default function GlobalCopilot({
             ) : (
               <ul className="cop-offers">
                 {items.map((item) => {
-                  const [tone, shape] = offerWord(item.badge);
+                  const [tone, shape] = offerWord(item.badge, item.reason), [title, why] = offerText(item);
                   const wait = busyKey === item.key;
                   return (
                     <li key={item.key}>
                       {item.impression_id && <SeenMarker id={item.impression_id} />}
                       <div className="cop-offer-h">
-                        <Word tone={tone} shape={shape}>{item.badge || "제안"}</Word>
+                        <Word tone={tone} shape={shape}>{item.badge?.replace(/^#/, "") || "제안"}</Word>
                         {item.miss_probability != null && <small>기한을 넘길 가능성 <span className="num">{Math.round(100 * item.miss_probability)}%</span></small>}
                         <CloseButton onClick={() => dismiss(item)} label="제안 숨기기" title="이 제안 잠시 숨기기" />
                       </div>
-                      <p>{item.speech || item.title}</p>
+                      <p>{title}{why && <small>{why}</small>}</p>
                       {(item.commitment?.personal?.applied || []).map((a) => (
                         <div key={a.id} className="cop-why" data-copilot-why>
                           <span title={a.text}>{a.effect === "overridden_by_deadline" ? "기한을 먼저 봤습니다" : "내 선호를 따랐습니다"} · {a.text}</span>
@@ -1056,7 +1056,7 @@ function JobRow({ j, onOpen }: { j: CopilotJob; onOpen?: () => void }) {
   return (
     <button type="button" className="cop-job" disabled={!onOpen} onClick={onOpen}>
       <EngineGlyph size={28} />
-      <span><b>{j.title}</b>{live?.message && st !== "running" && <small>{live.message}</small>}</span>
+      <span><b>{j.title}</b>{live?.message && st !== "running" && <small>{resultLine(live)}</small>}</span>
       {st === "running" ? <Word tone="run" shape="run">진행 중</Word> : st === "failed" ? <Word tone="danger" shape="stop">실패</Word> : <Word tone="accent" shape="ok">끝남</Word>}
       {onOpen && <IconNext className="h-4 w-4" />}
       {st === "running" && <span className="light-sweep absolute inset-x-0 bottom-0" data-source={live?.source === "personal" ? "personal" : "engine"} data-state="run" aria-hidden />}

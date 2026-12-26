@@ -1,13 +1,19 @@
 // Platform 4.30.0 · 좁은 자리의 목록 줄 (ADR 050). 휴대폰 목록과 오른쪽 상세 창이 같은 줄을 쓴다.
 //  그림 → 이름 · 상태 → 무엇에 관한 것인지 → 지금 알아야 할 내용. 오른쪽 끝에는 여는 표시(>)나 그 자리에서 할 일(단추) 하나만 온다
 import type { ReactNode } from "react";
-import { dayWord, fmtDay, type Bottleneck, type Project, type ProjectSegments } from "../api/client";
-import { projectStatus, statusMeta } from "../lib/homeSignals";
+import { dayWord, fmtDay, type Bottleneck, type PendingAction, type Project, type ProjectSegments } from "../api/client";
+import { pendingState, projectStatus, statusMeta } from "../lib/homeSignals";
 import { MobileTactileCard } from "./fx";
 import { TrackIcon } from "./Glyphs";
 import { ProjectTag, ProjectThumb } from "./ProjectThumb";
 import SegmentedTrackBar from "./SegmentedTrackBar";
 import { clean, Dots, Word } from "./ui";
+
+/** 승인 대기 · 답변 대기 · 보완 필요. 휴대폰 목록 · 판단함 · 오른쪽 상세 창이 같은 글자와 색을 쓴다 */
+export function PendingWord({ a }: { a: Pick<PendingAction, "kind" | "gate_kind"> }) {
+  const s = pendingState(a);
+  return <Word tone={s.tone} shape={s.shape}>{s.label}</Word>;
+}
 
 /** 정식 과제 한 줄. next: 다음 일정까지 남은 날(「D-2」) */
 export function ProjectRow({ p, seg, next = "", size = 48, onOpen }: {

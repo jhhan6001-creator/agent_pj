@@ -10,8 +10,9 @@ import { IconDownload, IconRefresh, IconTest } from "./icons/AxIcons";
 import { api, type ToolchainCheck, type ToolchainJobItem, type ToolchainOverview, type ToolchainTool } from "../api/client";
 import ActionButton from "./ActionButton";
 import { Ledger } from "./Gauges";
+import LoadState from "./LoadState";
 import { Fold } from "./motion";
-import { Card, Empty, Word } from "./ui";
+import { Card, Word } from "./ui";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 
@@ -39,7 +40,12 @@ export default function ToolchainPanel({ toast }: { toast: Toast }) {
   const [open, setOpen] = useState("");
   const [check, setCheck] = useState<ToolchainCheck | null>(null);
 
-  const load = async (probe = false): Promise<boolean> => { try { setData(await api.toolchains(probe)); return true; } catch (e: any) { toast(e.message, "err"); return false; } };
+  const [lost, setLost] = useState("");
+  const load = async (probe = false): Promise<boolean> => {
+    setLost("");
+    try { setData(await api.toolchains(probe)); return true; }
+    catch (e: any) { if (data) toast(e.message, "err"); else setLost(e.message); return false; }
+  };
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 설치는 서버에서 계속된다. 화면을 닫았다 열어도 이어서 보인다
@@ -71,7 +77,7 @@ export default function ToolchainPanel({ toast }: { toast: Toast }) {
     await load();
   });
 
-  if (!data) return <Card title="공학 툴체인"><Empty compact>불러오는 중입니다.</Empty></Card>;
+  if (!data) return <Card title="공학 툴체인"><LoadState what="서버에 설치된 도구를" lost={lost} retry={load} rows={6} cols={[10, 6, 5]} /></Card>;
   const auto = data.policy.auto_provision_open_tools;
   const missing = data.tools.filter((t) => t.status !== "ok" && t.installable).length;
   return (

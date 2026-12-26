@@ -6,8 +6,10 @@ import { ChevronDown, Plus } from "lucide-react";
 import { api, fmtDay, type GoldenCase, type Project, type TrackInfo } from "../api/client";
 import { useArmed } from "../hooks/useArmed";
 import { againstPlan } from "../lib/rules";
+import { tie } from "../lib/text";
 import { TrackLabel } from "./Glyphs";
-import { Fold, SkeletonRows } from "./motion";
+import LoadState from "./LoadState";
+import { Fold } from "./motion";
 import { ProjectThumb } from "./ProjectThumb";
 import { Empty } from "./ui";
 import WorkWeeks, { weeksOf } from "./WorkWeeks";
@@ -33,7 +35,7 @@ function CaseRow({ g, track, top, manage, onOpen, onRemove }: {
           <span><b className="num">{g.actual_duration_days}</b>일{note && <small>{note}</small>}</span>
           <span className="weeks-bar" style={{ "--from": "0%", "--wide": `${(g.actual_duration_days / top) * 100}%` } as CSSProperties} aria-hidden><i />{weeks > 0 && <b style={{ left: `${(weeks * 7 / top) * 100}%` }} />}</span>
         </span>
-        <span className="case-lesson">{g.key_lessons || <span className="text-fg-subtle">적어 둔 시사점이 없습니다</span>}</span>
+        <span className="case-lesson">{g.key_lessons ? tie(g.key_lessons) : <span className="text-fg-subtle">적어 둔 시사점이 없습니다</span>}</span>
         <ChevronDown className="roster-turn h-4 w-4 text-fg-subtle" strokeWidth={1.75} aria-hidden />
       </button>
       <Fold open={open} id={`case-${g.id}`} lazy>
@@ -79,12 +81,12 @@ function AddCase({ projects, taken, onAdd, onClose }: { projects: Project[]; tak
 
 export default function ReferenceCases({ tick, projects, onOpen, toast }: { tick: number; projects: Project[]; onOpen: (id: string) => void; toast: Toast }) {
   const [items, setItems] = useState<GoldenCase[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [lost, setLost] = useState("");
   const [canManage, setCanManage] = useState(false);
   const [adding, setAdding] = useState(false);
   const [tracks, setTracks] = useState<TrackInfo[]>([]);
   const load = useCallback(() => api.goldenPublic()
-    .then((d) => { setItems(d.items ?? []); setCanManage(!!d.can_manage); setFailed(false); }).catch(() => setFailed(true)), []);
+    .then((d) => { setItems(d.items ?? []); setCanManage(!!d.can_manage); setLost(""); }).catch((e) => setLost(e.message)), []);
   useEffect(() => { void load(); }, [load, tick]);
   useEffect(() => { api.tracks().then((t) => setTracks(Array.isArray(t) ? t : [])).catch(() => undefined); }, []);
   const act = async (run: () => Promise<unknown>, ok: string) => {
@@ -95,9 +97,7 @@ export default function ReferenceCases({ tick, projects, onOpen, toast }: { tick
   const top = useMemo(() => Math.max(1, ...(items ?? []).flatMap((g) => [g.actual_duration_days, (g.brief?.total_weeks ?? 0) * 7])), [items]);
   const planned = !!items?.some((g) => g.brief?.total_weeks);
 
-  if (!items) return failed
-    ? <section className="card"><Empty art="offline" title="표준 레퍼런스 과제를 불러오지 못했습니다" action={<button type="button" className="btn-ghost" onClick={() => void load()}>다시 불러오기</button>}>잠시 뒤 다시 시도하세요.</Empty></section>
-    : <section className="card" role="status" aria-label="표준 레퍼런스 과제를 불러오는 중입니다"><SkeletonRows rows={3} cols={[3, 14, 14, 20]} /></section>;
+  if (!items) return <LoadState whole what="표준 레퍼런스 과제를" lost={lost} retry={load} rows={3} cols={[3, 14, 14, 20]} />;
   return (
     <section className="card" aria-labelledby="cases-h">
       <div className="sec-h">

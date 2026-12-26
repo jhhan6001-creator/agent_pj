@@ -19,6 +19,7 @@ import ActionButton from "./ActionButton";
 import { useArmed } from "../hooks/useArmed";
 import AdaptiveInspector from "./AdaptiveInspector";
 import { IconCopy, IconDigest, IconMail, IconOpen } from "./icons/AxIcons";
+import LoadState, { NotFresh } from "./LoadState";
 import MailDraftModal, { type MailDraftInit } from "./MailDraftModal";
 import { SkeletonRows } from "./motion";
 import { HistoryButton } from "./ChangeHistory";
@@ -52,8 +53,7 @@ export default function UrgentTaskPanel({ tick, toast, onChanged }: { tick: numb
   const seen = useRef("");
   seen.current = open?.id ?? "";
 
-  const load = useCallback(() => {
-    api.urgentTasks(showDone).then((res) => {
+  const load = useCallback(() => api.urgentTasks(showDone).then((res) => {
       // 보고 있던 일이 방금 끝났으면 목록에서 사라져도 잠깐 남겨 둔다
       setTasks((prev) => {
         const held = prev?.find((t) => t.id === seen.current && t.status === "done");
@@ -61,9 +61,8 @@ export default function UrgentTaskPanel({ tick, toast, onChanged }: { tick: numb
       });
       if (res.channel_name) setChannel(res.channel_name);
       setErr("");
-    }).catch((e) => setErr(e.message));
-  }, [showDone]);
-  useEffect(() => { load(); }, [load, tick]);
+    }).catch((e) => setErr(e.message)), [showDone]);
+  useEffect(() => { void load(); }, [load, tick]);
 
   const pick = (id: string) => {
     if (tasks?.some((t) => t.status === "done" && t.id !== id) && !showDone) { flip.capture(); setTasks((prev) => prev?.filter((t) => t.status !== "done" || t.id === id) ?? prev); }
@@ -111,6 +110,7 @@ export default function UrgentTaskPanel({ tick, toast, onChanged }: { tick: numb
       <PageHeader padded title={<span id="urgent-h">긴급 · 단기업무</span>}
         desc={<>급한 일을 나눠 맡기고, 끝난 일과 자료를 모아 1페이지로 정리합니다. Slack <span className="whitespace-nowrap">{channel}</span> 채널과 함께 바뀝니다.</>}
         right={<>
+          {tasks && <NotFresh lost={err} />}
           <label className="mr-2 inline-flex min-h-[2.4rem] cursor-pointer items-center gap-2 text-sm text-fg-secondary">
             <input type="checkbox" checked={showDone} onChange={(e) => { flip.capture(); setShowDone(e.target.checked); }} />완료 포함</label>
           {creating ? <button type="button" className="btn-ghost" onClick={() => setCreating(false)}><X className="h-4 w-4" />닫기</button>
@@ -119,7 +119,7 @@ export default function UrgentTaskPanel({ tick, toast, onChanged }: { tick: numb
       <div className="page-wrap !space-y-5 !pt-0">
         {creating && <Composer channel={channel} toast={toast} onMade={made} />}
         {err && !tasks ? (
-          <div className="card"><Empty art="offline" title="긴급업무를 불러오지 못했습니다" action={<button className="btn-ghost" onClick={load}>다시 불러오기</button>}>{err}</Empty></div>
+          <LoadState whole what="긴급업무를" lost={err} retry={load} />
         ) : tasks?.length === 0 ? (!creating && (
           <div className="card"><Empty art="done" title="진행 중인 #긴급업무가 없습니다">Slack {channel} 채널에 적거나 여기에서 등록하면 기한과 담당자별 할 일로 나뉩니다.</Empty></div>
         )) : (

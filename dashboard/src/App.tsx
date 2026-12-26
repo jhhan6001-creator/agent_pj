@@ -1,7 +1,7 @@
 // v0.91: 모바일(<768px) 자동 전환 · 복귀 자동 재동기화 · 5초 실행 취소 · Cloudflare 세션 만료 배너
 // v0.85 이지템 선행연구팀 AX — 현황 홈(드릴다운 인스펙터) · 일정 및 달력 · 과제 워크스페이스 · 리서치·근거 DB · 지식·기준 관리 · 내 AI 연결
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { feedAiEvent, setBusyProjects } from "./lib/aiActivity";
+import { feedAiEvent, resultLine, setBusyProjects } from "./lib/aiActivity";
 import { refreshKind, SOFT_REFRESH_MS } from "./lib/mobileToday";
 import { useTeamNowFeed } from "./lib/teamNow";
 import { useIsMobile } from "./hooks/useIsMobile";
@@ -24,6 +24,7 @@ const MySettingsPage = lazy(() => import("./pages/MySettingsPage"));
 const HistoryPage = lazy(() => import("./pages/HistoryPage"));
 const GlobalCopilot = lazy(() => import("./components/GlobalCopilot"));
 import { Word, clean } from "./components/ui";
+import { Retry } from "./components/LoadState";
 import { arriveNav, initNav, pushNav, settle } from "./lib/viewState";
 import { PageEnter } from "./components/motion";
 import { BeamSlotProvider } from "./components/fx/BorderBeam";
@@ -70,6 +71,7 @@ export default function App() {
   const expired = useSessionExpired();
   const [route, setRoute] = useState<Route>(() => hashToRoute(location.hash));
   const [projects, setProjects] = useState<Project[]>([]);
+  const [list, setList] = useState({ ready: false, lost: "" });
   const [health, setHealth] = useState<Health | null>(null);
   const [tick, setTick] = useState(0);
   const [progress, setProgress] = useState<BusEvent[]>([]);
@@ -95,9 +97,9 @@ export default function App() {
 
   const loadProjects = useCallback(async () => {
     try {
-      setProjects(await api.projects());
-    } catch (e) {
-      console.warn(e);
+      setProjects(await api.projects()); setList({ ready: true, lost: "" });
+    } catch (e: any) {
+      console.warn(e); setList((l) => ({ ...l, lost: l.ready ? "" : e.message })); // 보던 목록이 있으면 그대로 둔다
     }
   }, []);
 
@@ -130,7 +132,7 @@ export default function App() {
       setProgress((p) => [...p.slice(-199), { ...e, created_at: e.created_at || new Date().toISOString() }]);
     }
     if (e.type === "result") {
-      toast(`${nameOf(e.project_id)}: ${e.message ?? ""}`, ["error", "blocked", "cancelled"].includes(e.kind ?? "") ? "err" : "ok");
+      toast(`${nameOf(e.project_id)}: ${resultLine(e)}`, ["error", "blocked", "cancelled"].includes(e.kind ?? "") ? "err" : "ok"); // 첫 줄만. 전문은 과제 대화와 최근 AI 결과에 있다
     }
     if (e.type === "cost_limit") toast(e.message ?? "일일 비용 한도 초과", "err");
     // 3.5.0: 나에게만 온 알림 (협조 요청 차례 · AI 계획 재정리 실패 등) — 서버가 본인에게만 보낸다
@@ -210,12 +212,15 @@ export default function App() {
   const open = (projectId: string) => go({ page: "project", id: projectId });
 
   return (
-    <ProjectsProvider projects={projects} reload={loadProjects}>
+    <ProjectsProvider projects={projects} {...list} reload={loadProjects}>
     <UndoProvider onError={(m) => toast(m, "err")} onDone={bump}>
     <AppShell route={route} go={go} projects={projects} connected={connected} health={health} toast={toast} onChanged={bump}>
       {authError && !expired && ( // 로그인 만료는 위 띠가 이미 알린다
         <div role="alert" className="load-note"><Word tone="warn" shape="warn">계정을 확인하지 못했습니다</Word><span>{authError}</span>
           <button type="button" className="btn-ghost" onClick={() => void reloadAuth()}>다시 확인</button></div>
+      )}
+      {list.lost && !authError && !expired && (
+        <div role="alert" className="load-note"><Word tone="warn" shape="warn">과제 목록을 불러오지 못했습니다</Word><span>{list.lost}</span><Retry go={loadProjects} /></div>
       )}
       <PageEnter k={route.page === "project" ? `p/${route.id}` : route.page}>
       <BeamSlotProvider>

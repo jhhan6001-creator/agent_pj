@@ -13,11 +13,12 @@ import { BoardForm, PinTable } from "./fw/FwBoard";
 import { ChangeFacts, Fixes, Proofs, RunTrail } from "./fw/FwResult";
 import FwSourceForm from "./fw/FwSourceForm";
 import { IconBuild, IconDownload, IconEdit, IconUpload } from "./icons/AxIcons";
-import { Disclosure, Fold, SkeletonRows } from "./motion";
+import LoadState from "./LoadState";
+import { Disclosure, Fold } from "./motion";
 import { PersonTag } from "./People";
 import { SegChoice } from "./SegTabs";
 import { Step, Steps } from "./Steps";
-import { Empty, Word } from "./ui";
+import { Word } from "./ui";
 import VersionStrip from "./VersionStrip";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
@@ -83,11 +84,7 @@ export default function FwBuildPanel({ projectId, tick, toast }: { projectId: st
   };
   const goBoard = (b: string) => { setSel({ board: b, source: "", run: "" }); setForm(false); setEditing(false); setAdding(false); };
 
-  if (!home) return (
-    <section className="card" role={err ? "alert" : "status"} aria-label="펌웨어 빌드 자료를 불러오는 중입니다">
-      {err ? <Empty art="offline" title="펌웨어 빌드 자료를 불러오지 못했습니다" action={<button type="button" className="btn-ghost" onClick={() => void load()}>다시 불러오기</button>}>{err}</Empty> : <SkeletonRows rows={5} cols={[4, 16, 6]} />}
-    </section>
-  );
+  if (!home) return <LoadState whole what="펌웨어 빌드 자료를" lost={err} retry={load} rows={5} cols={[4, 16, 6]} />;
 
   const setup = adding || !board || !source; // 보드와 소스가 다 있어야 빌드할 수 있다
   const pins = board ? pinSummary(board) : null;

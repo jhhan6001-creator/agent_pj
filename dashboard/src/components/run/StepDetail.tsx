@@ -2,7 +2,7 @@
 //  PC 는 오른쪽 패널, 휴대폰은 단계 목록의 그 줄 아래에서 같은 내용을 연다. 엔진 내부 이름(작업 번호 · 영문 직군)은 적지 않는다.
 import type { ReactNode } from "react";
 import { fmtClock, type Pipeline } from "../../api/client";
-import { agentWords, cleanStep } from "../../lib/aiActivity";
+import { stepText } from "../../lib/aiActivity";
 import { figures } from "../../lib/library";
 import { issueName, laneTime, modelName, runRows, stepState, type Lane, type RunRow, type RunStep } from "../../lib/runView";
 import { spanText, tookText } from "../../lib/dates";
@@ -15,7 +15,7 @@ export const ModelTag = ({ model }: { model: string }) => (model ? <span classNa
 
 interface Issue { severity?: string; category?: string; description?: string; fix_instruction?: string }
 const Part = ({ title, children }: { title: string; children: ReactNode }) => <section className="part"><h4 className="part-h">{title}</h4>{children}</section>;
-const words = (t: unknown) => agentWords(cleanStep(String(t ?? "")));
+const words = (t: unknown) => stepText(String(t ?? ""));
 
 export default function StepDetail({ p, steps, step, lane, latest, onPick }: {
   p: Pipeline; steps: RunStep[]; step: RunStep; lane?: Lane; latest: boolean; /** 앞뒤 단계로 옮겨 간다 */ onPick: (id: string) => void;

@@ -235,6 +235,10 @@
   --fade-from-left: linear-gradient(90deg, transparent, #000 42%);
   /* 4.30.0 스크롤 목록의 아래 끝을 녹인다(사이드바 과제 목록). 끝 여백 1.5rem 과 같은 높이 */
   --fade-to-bottom: linear-gradient(#000 calc(100% - 1.5rem), transparent);
+  /* 4.30.0 옆으로 넘치는 줄(탭 · 값 고르기)에서 더 있는 쪽 끝을 녹인다. 폭은 hooks/useRowScroll.ts 의 EDGE 와 같다 */
+  --fade-edge-start: linear-gradient(90deg, transparent, #000 28px);
+  --fade-edge-end: linear-gradient(270deg, transparent, #000 28px);
+  --fade-edge-both: linear-gradient(90deg, transparent, #000 28px calc(100% - 28px), transparent);
   --light-studio:
     radial-gradient(62% 70% at 14% -6%, rgb(205 242 244 / 0.85) 0%, rgb(229 248 249 / 0.45) 36%, rgb(255 255 255 / 0) 72%),
     radial-gradient(46% 52% at 92% 6%, rgb(241 246 254 / 0.9) 0%, rgb(255 255 255 / 0) 70%),

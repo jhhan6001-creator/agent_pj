@@ -23,6 +23,7 @@ import BottleneckModal from "../components/BottleneckModal";
 import { SegTabs } from "../components/SegTabs";
 import { Dots, Empty, PageHeader, Word } from "../components/ui";
 import { Fold, SkeletonRows } from "../components/motion";
+import { LoadFail, STALE } from "../components/LoadState";
 import { useAuth } from "../context/AuthContext";
 import AnnualGanttView from "../components/AnnualGanttView";
 import RangeSummary from "../components/RangeSummary";
@@ -83,16 +84,17 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   const { start, end } = gridOf(unit, cursor);
   const key = view === "annual" ? "" : `${start}|${end}|${pid}`;
   const [feed, setFeed] = useState<{ key: string; data: CalFeed } | null>(null);
-  const [failed, setFailed] = useState("");
+  const [bad, setBad] = useState<{ key: string; why: string } | null>(null);
+  const failed = bad?.key === key ? bad.why : "";
   const wanted = useRef(key);
   wanted.current = key;
-  const load = useCallback(() => {
+  const load = useCallback(async () => {
     if (!key) return;
-    api.calendar(start, end, ALL_LAYERS, pid)
-      .then((data) => { if (wanted.current === key) { setFeed({ key, data }); setFailed(""); } })
-      .catch((e) => { if (wanted.current === key) setFailed(e.message); });
+    const here = () => wanted.current === key; // 읽는 사이 다른 기간으로 옮기지 않았다
+    try { const data = await api.calendar(start, end, ALL_LAYERS, pid); if (here()) { setFeed({ key, data }); setBad(null); } }
+    catch (e: any) { if (here()) { setFeed((f) => (f?.key === key ? f : null)); setBad({ key, why: e.message }); } } // 다른 기간 · 과제의 일정을 이 기간인 척 두지 않는다
   }, [key, start, end, pid]);
-  useEffect(() => { load(); }, [load, tick]);
+  useEffect(() => { void load(); }, [load, tick]);
   useEffect(() => { localStorage.setItem(LAYER_KEY, JSON.stringify(layers)); }, [layers]);
   const ready = feed?.key === key;
   const events = useMemo(() => feed?.data.events ?? [], [feed]);
@@ -226,7 +228,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
   const count = (l: Layer) => shown.filter((e) => e.extendedProps.kind === l && e.start.slice(0, 10) < period.end && (e.end ? addDays(e.end.slice(0, 10), -1) : e.start.slice(0, 10)) >= period.start).length;
   const sp = sel?.extendedProps;
   const dayEvents = dayPick ? sortDay(visible.filter((e) => inDay(e, cursor))) : [];
-  const nothing = !ready ? <SkeletonRows rows={6} cols={[3, 18, 8]} /> : (
+  const nothing = !ready ? !failed && <SkeletonRows rows={6} cols={[3, 18, 8]} /> : (
     <Empty art="schedule" compact title={visible.length || !shown.length ? "이 기간에는 일정이 없습니다" : "켜 둔 종류의 일정이 없습니다"}
       action={canAdd ? <button type="button" className="btn-ghost" onClick={() => addOn(atToday ? today : period.start)}><Plus className="h-4 w-4" />{canPlan ? "일정 등록" : "병목 보고"}</button> : undefined}>
       {pid || owner ? "고른 과제 · 담당의 일정만 보고 있습니다." : "마일스톤과 미팅, 병목이 날짜 순서로 모입니다."}</Empty>);
@@ -288,8 +290,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         </div>
         {mobile && <Fold id="cal-filters" open={filterOpen}><div className="cal-filters">{filters}</div></Fold>}
 
-        {failed && <div className="cal-line" role="alert"><Word tone="warn" shape="warn">새로 불러오지 못했습니다</Word><span className="cal-line-sub">{failed}</span>
-          <button type="button" className="btn-quiet" onClick={load}>다시 불러오기</button></div>}
+        {failed && <LoadFail word={ready ? STALE : "일정을 불러오지 못했습니다"} retry={load}>{failed}</LoadFail>}
         {worst && !(view === "list" && worst.start.slice(0, 10) < period.start) && (() => { const s = eventState(worst, today), w = worst.extendedProps; return (
           <div className="cal-line">
             <Word tone={s.tone} shape={s.shape === "check" ? undefined : s.shape}>{s.word}</Word>
@@ -313,8 +314,8 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
         </div> : <Agenda events={visible} period={period} today={today} people={people} onOpen={openEvent} hide={hide} empty={nothing} />}
         {dayPick && (
           <section className="cal-day" aria-label={`${dateText(cursor)} 일정`}>
-            <h3 aria-live="polite">{dateText(cursor)}{cursor === today && <Word tone="accent">오늘</Word>}<span className="sec-n num">{dayEvents.length}</span></h3>
-            {dayEvents.length === 0 ? <p>{ready ? "이날은 일정이 없습니다." : "불러오는 중입니다."}</p>
+            <h3 aria-live="polite">{dateText(cursor)}{cursor === today && <Word tone="accent">오늘</Word>}{ready && <span className="sec-n num">{dayEvents.length}</span>}</h3>
+            {dayEvents.length === 0 ? <p>{ready ? "이날은 일정이 없습니다." : failed ? "일정을 읽지 못해 이날 일정을 알 수 없습니다." : "불러오는 중입니다."}</p>
               : <ul>{dayEvents.map((e) => <li key={e.id}><AgendaRow e={e} today={today} people={people} onOpen={openEvent} hide={hide} /></li>)}</ul>}
           </section>
         )}

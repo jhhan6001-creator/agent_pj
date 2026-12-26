@@ -1,8 +1,10 @@
 // v0.85 지식·기준 관리 (팀장 전용, 구 '파이프라인 개선'): 품질 추세 · 네 갈래 개선 대기함 · 관제 · 자료 · 비용 · 권한
 //   설계·검토 기준 · 표준 레퍼런스 과제는 공용 '리서치·근거 DB' 하위 탭으로 이동 (팀원 열람·제안 가능)
 //  4.30.0 (ADR 050): 품질은 숫자 띠 한 줄, 대기함은 무게가 같은 줄이라 줄마다 채운 단추를 두지 않는다
-import { useCallback, useEffect, useRef, useState } from "react";
-import { api, fmtAgo, type ImproveKpis, type Improvement, type Project } from "../api/client";
+import { useEffect, useRef, useState } from "react";
+import { api, fmtAgo, type Improvement, type Project } from "../api/client";
+import useLoad from "../hooks/useLoad";
+import LoadState from "../components/LoadState";
 import { Card, Dots, Empty, PageHeader } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import AdminConsole from "./AdminConsole";
@@ -39,9 +41,10 @@ export default function PipelineImprovePage({ projects, tick, toast, reloadProje
   const { can } = useAuth();
   const [sec, setSec] = useState<Sec>("inbox");
   const [bucket, setBucket] = useState("RETRIEVAL");
-  const [items, setItems] = useState<Improvement[] | null>(null);
-  const [counts, setCounts] = useState<Record<string, number>>({});
-  const [kpis, setKpis] = useState<ImproveKpis | null>(null);
+  const seen = can("manage_rules");
+  const box = useLoad(() => (seen ? api.improvements("proposed", bucket) : Promise.resolve({ items: [], counts: {} })), [bucket, seen], tick);
+  const quality = useLoad(() => (seen ? api.improveKpis(30) : Promise.resolve(null)), [seen], tick);
+  const items = box.stale ? null : box.data?.items ?? null, counts: Record<string, number> = box.data?.counts ?? {}, kpis = quality.data;
   // 10.10 audit 「Apply only the choice. Update open counts」: 처리한 뒤 같은 자리의 다음 행에 초점
   const listRef = useRef<HTMLUListElement>(null);
   const focusAt = useRef<number | null>(null);
@@ -53,18 +56,11 @@ export default function PipelineImprovePage({ projects, tick, toast, reloadProje
   }, [items]);
   const names = Object.fromEntries(projects.map((p) => [p.project_id, p.project_name]));
 
-  const load = useCallback(() => {
-    if (!can("manage_rules")) return;
-    api.improvements("proposed", bucket).then((r) => { setItems(r.items); setCounts(r.counts); }).catch(() => undefined);
-    api.improveKpis(30).then(setKpis).catch(() => undefined);
-  }, [bucket, can]);
-  useEffect(() => { load(); }, [load, tick]);
-
   const act = async (fn: () => Promise<any>, ok: string) => {
     try {
       const r = await fn();
       toast(r?.applied?.length ? `${ok}: ${r.applied.join(" / ")}` : ok, "ok");
-      load();
+      void box.load(); void quality.load();
     } catch (e: any) { toast(e.message, "err"); }
   };
   const secs: { id: Sec; label: string; show: boolean }[] = [
@@ -82,6 +78,7 @@ export default function PipelineImprovePage({ projects, tick, toast, reloadProje
       <PageTabs label="지식·기준 관리 구역" idBase="kb" value={cur} onChange={setSec}
         items={secs.filter((s) => s.show).map((s) => ({ id: s.id, label: s.label }))} />
       <div {...pageTabPanelProps("kb", cur)} className="space-y-5 focus:outline-none">
+      {cur === "inbox" && !kpis && <Card title="지난 30일 품질"><LoadState what="품질 기록을" lost={quality.lost} retry={quality.load} rows={1} cols={[10, 10, 10]} /></Card>}
       {cur === "inbox" && kpis && (
         <Card title={`지난 ${kpis.days}일 품질`}>
           <StatStrip label={`지난 ${kpis.days}일 품질`} band items={[
@@ -100,7 +97,7 @@ export default function PipelineImprovePage({ projects, tick, toast, reloadProje
               items={BUCKETS.map((b) => ({ id: b.id, label: b.label, title: b.hint, badge: <span className="num text-fg-muted">{counts[b.id] ?? 0}</span> }))} />
             <p className="min-w-0 flex-1 basis-80 text-sm text-fg-muted">{BUCKETS.find((b) => b.id === bucket)?.hint}</p>
           </div>
-          {!items ? <Empty compact>불러오는 중입니다.</Empty> : items.length === 0 ? <Empty art="done" compact>이 갈래에 기다리는 개선안이 없습니다.</Empty> : (
+          {!items ? <LoadState what="개선안을" lost={box.lost} retry={box.load} cols={[20, 8]} /> : items.length === 0 ? <Empty art="done" compact>이 갈래에 기다리는 개선안이 없습니다.</Empty> : (
             <ul ref={listRef} className="finds" data-plain>
               {items.map((imp, idx) => (
                 <li key={imp.id}>

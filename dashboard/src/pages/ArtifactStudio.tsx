@@ -15,8 +15,9 @@ import { ClaimReport } from "../components/ClaimBadge";
 import EngineeringStudio from "../components/EngineeringStudio";
 import { IconApprove, IconDownload, IconEdit, IconOpen, IconSheet, IconSlides } from "../components/icons/AxIcons";
 import InputShelf from "../components/InputShelf";
+import LoadState, { NotFresh } from "../components/LoadState";
 import MobileSlideViewer from "../components/MobileSlideViewer";
-import { Disclosure, SkeletonRows } from "../components/motion";
+import { Disclosure } from "../components/motion";
 import { PcFiles } from "../components/PcFiles";
 import { MadeByTag } from "../components/People";
 import { ProviderMark } from "../components/ProviderMark";
@@ -29,11 +30,13 @@ import { Card, Empty, Word, type WordTone } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useIsMobile, useMedia } from "../hooks/useIsMobile";
 import { axById } from "../lib/axSupport";
-import { requestProjectTab } from "../lib/copilotBus";
+import { flashHighlight, requestProjectTab } from "../lib/copilotBus";
 import { goals, goalSpan, kpiRecord, kpiRows, type Estimate, type KpiRow } from "../lib/goals";
 import { bodyWithoutTitle, figures, metricName, metricText, sizeText, typeName, won } from "../lib/library";
 import { revealElement } from "../lib/motion";
-import { fileLabel, gateText, isLabSheet, PART_NAME, studioRows, type Part, type StudioRow } from "../lib/studio";
+import { gateText, gateWord, needsAnswer } from "../lib/gate";
+import { fileLabel, isLabSheet, PART_NAME, studioRows, type Part, type StudioRow } from "../lib/studio";
+import { tie } from "../lib/text";
 import { PART_ICON, typeIcon } from "../lib/workIcons";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
@@ -44,6 +47,7 @@ export default function ArtifactStudio({ projectId, busy, tick, toast }: Props) 
   const mobile = useIsMobile();
   const split = useMedia("(min-width: 1280px)"); // 색인과 읽는 칸이 나란히 놓이는 폭
   const [diff, setDiff] = useState<SpecDiff>();
+  const [diffLost, setDiffLost] = useState("");
   const [bundle, setBundle] = useState<ArtifactBundle>();
   const [error, setError] = useState("");
   const [openId, setOpenId] = useState("");
@@ -54,7 +58,7 @@ export default function ArtifactStudio({ projectId, busy, tick, toast }: Props) 
 
   const load = useCallback(async () => {
     if (!projectId) return;
-    void api.specDiff(projectId).then(setDiff).catch(() => undefined);
+    const goal = api.specDiff(projectId).then((d) => { setDiff(d); setDiffLost(""); }).catch((e) => setDiffLost(e.message));
     try {
       const b = await api.artifacts(projectId);
       setError("");
@@ -67,6 +71,7 @@ export default function ArtifactStudio({ projectId, busy, tick, toast }: Props) 
         return b;
       });
     } catch (e: any) { setError(e.message); }
+    await goal;
   }, [projectId]);
   useEffect(() => { setSlide(0); setOpenId(""); }, [projectId]);
   useEffect(() => { void load(); }, [load, tick]);
@@ -103,8 +108,8 @@ export default function ArtifactStudio({ projectId, busy, tick, toast }: Props) 
   return (
     <div className={`studio ${bar ? "pb-24" : ""}`}>
       <div className="studio-top">
-        {diff ? <GoalCard projectId={projectId} diff={diff} tick={tick} toast={toast} onSaved={load} onEditing={setEditing} onOpen={(type) => open(type, "goal")} canOpen={(type) => picks.some((p) => p.id === type)} />
-          : <Card title="과제 목표"><SkeletonRows rows={4} cols={[3, 9, 3]} className="shelf-skel" /></Card>}
+        {diff ? <GoalCard projectId={projectId} diff={diff} lost={diffLost} tick={tick} toast={toast} onSaved={load} onEditing={setEditing} onOpen={(type) => open(type, "goal")} canOpen={(type) => picks.some((p) => p.id === type)} />
+          : <Card title="과제 목표"><LoadState what="과제 목표를" lost={diffLost} retry={load} rows={4} cols={[3, 9, 3]} skel="shelf-skel" /></Card>}
         <InputShelf projectId={projectId} tick={tick} toast={toast} />
       </div>
 
@@ -112,13 +117,13 @@ export default function ArtifactStudio({ projectId, busy, tick, toast }: Props) 
         <div className="sec-h">
           <h2>산출물</h2>{rows.length > 0 && <span className="sec-n">{rows.length}건</span>}
           {busy && <Word tone="run" shape="run" className="ml-2">AX가 만드는 중</Word>}
-          <span className="-mr-2 ml-auto flex">
+          <span className="-mr-2 ml-auto flex items-center">
+            {bundle && <NotFresh lost={error} />}
             {bundle?.pptx && <a className="btn-quiet" href={bundle.pptx.url} download title={bundle.pptx.name}><IconDownload className="h-4 w-4" />PPT 받기</a>}
             {wbs && <a className="btn-quiet" href={wbs.url} download title={wbs.name}><IconSheet className="h-4 w-4" />일정 엑셀 받기</a>}
           </span>
         </div>
-        {!bundle ? (error ? <Empty art="offline" title="산출물을 불러오지 못했습니다" action={<button type="button" className="btn-ghost" onClick={() => void load()}>다시 불러오기</button>}>{error}</Empty>
-          : <SkeletonRows rows={4} cols={[2.2, 14, 4]} className="shelf-skel" />)
+        {!bundle ? <LoadState what="산출물을" lost={error} retry={load} rows={4} cols={[2.2, 14, 4]} skel="shelf-skel" />
           : picks.length === 0 ? <FirstTasks projectId={projectId} busy={busy} toast={toast} /> : (
             <div className="archive-body studio-body">
               <div className="min-w-0">
@@ -168,7 +173,7 @@ export default function ArtifactStudio({ projectId, busy, tick, toast }: Props) 
 // ── 색인 ────────────────────────────────────────────────────────────────────
 interface Pick { id: string; art?: Artifact; part?: Part }
 const iconOf = (p: Pick) => (p.part ? PART_ICON[p.part.kind] : p.art ? typeIcon(p.art.artifact_type) : IconSlides);
-const titleOf = (p: Pick) => (p.part ? PART_NAME[p.part.kind] : p.art ? p.art.summary.headline || typeName(p.art.artifact_type) : "발표 슬라이드");
+const titleOf = (p: Pick) => (p.part ? PART_NAME[p.part.kind] : p.art ? tie(p.art.summary.headline || typeName(p.art.artifact_type)) : "발표 슬라이드");
 
 function DocRow({ row: { art, parts }, openId, onOpen }: { row: StudioRow; openId: string; onOpen: (id: string) => void }) {
   const on = openId === art.artifact_type;
@@ -364,8 +369,8 @@ function ApprovalBar({ projectId, kind, quiet, toast }: { projectId: string; kin
   return (
     <div role="region" aria-label="승인" className="studio-bar glass-thin fixed inset-x-0 bottom-0 z-sticky border-t border-line px-5 py-3 md:left-[14rem] md:pr-20 lg:left-[16.5rem]">{/* 메뉴를 덮지 않고, 오른쪽 아래 AI 단추 자리를 비운다 */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <p className="mr-auto text-sm text-fg-secondary"><Word tone="danger" shape="stop" className="mr-2">{kind === "stage_input" ? "답 필요" : "승인 대기"}</Word>{gateText(kind)}</p>
-        {kind === "stage_input" ? <button type="button" className={quiet ? "btn-ghost" : "btn-primary"} onClick={() => requestProjectTab(projectId, "brief")}>과제 대화에서 답하기</button> : (
+        <p className="mr-auto text-sm text-fg-secondary"><Word tone="danger" shape="stop" className="mr-2">{gateWord(kind)}</Word>{gateText(kind)}</p>
+        {needsAnswer(kind) ? <button type="button" className={quiet ? "btn-ghost" : "btn-primary"} onClick={() => { requestProjectTab(projectId, "brief"); flashHighlight("dialog-answer"); }}>과제 대화에서 답하기</button> : (
           <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void act(() => api.revise(projectId, text.trim()), "보완 요청을 보냈습니다. AX가 다시 작업합니다.", "보완 요청을 보내지 못했습니다."); }}>
             <input className="input w-72" aria-label="보완할 점" placeholder="보완할 점 (예: 예산을 1,500만원으로)" value={text} onChange={(e) => setText(e.target.value)} />
             <button type="submit" className="btn-ghost" disabled={busy || !text.trim()}><IconEdit className="h-4 w-4" />보완 요청</button>
@@ -402,8 +407,8 @@ const showVal = (field: string, v: any): string => {
   return String(v);
 };
 
-function GoalCard({ projectId, diff, tick, toast, onSaved, onOpen, canOpen, onEditing }: {
-  projectId: string; diff: SpecDiff; tick: number; toast: Toast; onSaved: () => void; onOpen: (type: string) => void; canOpen: (type: string) => boolean; onEditing: (v: boolean) => void;
+function GoalCard({ projectId, diff, lost, tick, toast, onSaved, onOpen, canOpen, onEditing }: {
+  projectId: string; diff: SpecDiff; /** 새로 읽지 못한 이유 */ lost: string; tick: number; toast: Toast; onSaved: () => void; onOpen: (type: string) => void; canOpen: (type: string) => boolean; onEditing: (v: boolean) => void;
 }) {
   const canEdit = useAuth().can("approve_gates");
   const [edit, setEditState] = useState(false);
@@ -419,6 +424,7 @@ function GoalCard({ projectId, diff, tick, toast, onSaved, onOpen, canOpen, onEd
       <div className="sec-h">
         <h2>과제 목표</h2>
         <span className="-mr-2 ml-auto flex items-center">
+          <NotFresh lost={lost} />
           <HistoryButton entity="project" id={projectId} title="과제 목표" className="btn-quiet" icon />
           {canEdit && !edit && <button type="button" className="btn-quiet" onClick={() => setEdit(true)}><IconEdit className="h-4 w-4" />수정</button>}
         </span>
@@ -428,7 +434,7 @@ function GoalCard({ projectId, diff, tick, toast, onSaved, onOpen, canOpen, onEd
         <Empty compact title="아직 정한 목표가 없습니다" action={canEdit && <button type="button" className="btn-ghost" onClick={() => setEdit(true)}>목표 정하기</button>}>예산과 기간, 성공 기준을 적어 두면 산출물의 추정값을 여기서 바로 견줍니다.</Empty>
       ) : (
         <>
-          {c.core_hypothesis && <p className="goal-thesis"><span>핵심 가설</span>{c.core_hypothesis}</p>}
+          {c.core_hypothesis && <p className="goal-thesis"><span>핵심 가설</span>{tie(c.core_hypothesis)}</p>}
           <div className="goal-board" style={{ "--goal": `${100 / span}%` } as CSSProperties}>
             {/* 견줄 추정값이 하나도 없으면 빈 눈금을 늘어놓지 않고 목표만 적는다 */}
             {started && <div className="goal goal-axis" aria-hidden><span /><div className="goal-est"><span /><span className="goal-bar"><em>목표</em></span><span /></div></div>}
@@ -451,7 +457,7 @@ function GoalCard({ projectId, diff, tick, toast, onSaved, onOpen, canOpen, onEd
                 </div>
               </div>
             ))}
-            {c.regulatory_boundary && <div className="goal" data-text><div className="goal-name"><b>규제 경계</b></div><p>{c.regulatory_boundary}</p></div>}
+            {c.regulatory_boundary && <div className="goal" data-text><div className="goal-name"><b>규제 경계</b></div><p>{tie(c.regulatory_boundary)}</p></div>}
           </div>
         </>
       )}

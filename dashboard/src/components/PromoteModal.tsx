@@ -8,9 +8,9 @@ import { whenText } from "../lib/when";
 import AiPulseBanner from "./AiPulseBanner";
 import { OpticalPrism } from "./fx";
 import { TactileIcon } from "./fx/TactileIcon";
-import { SkeletonRows } from "./motion";
+import LoadState from "./LoadState";
 import { SheetDialog, useSheet } from "./SheetDialog";
-import { Empty, Word } from "./ui";
+import { Word } from "./ui";
 
 const list = (v?: string[]) => (v ?? []).join(", ");
 const split = (v: string) => v.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
@@ -40,11 +40,10 @@ export default function PromoteModal({ projectId, onClose, toast, onDone }: {
       background: b.background || "", evidence: evText(b), tech: list(b.core_technologies), materials: list(b.materials_parts),
       weeks: b.total_weeks || 8, research: true });
   };
-  const load = useCallback(() => {
-    setLost("");
-    api.promoteDraft(projectId).then((x) => (Array.isArray(x?.tracks) ? fill(x) : setLost("트랙 목록을 받지 못했습니다."))).catch((e) => setLost(e.message || "응답이 없습니다."));
-  }, [projectId]);
-  useEffect(load, [load]);
+  const load = useCallback(() => api.promoteDraft(projectId)
+    .then((x) => { if (Array.isArray(x?.tracks)) { fill(x); setLost(""); } else setLost("트랙 목록을 받지 못했습니다."); })
+    .catch((e) => setLost(e.message || "응답이 없습니다.")), [projectId]);
+  useEffect(() => { void load(); }, [load]);
 
   const draft = async () => {
     setBusy("draft"); setSince(Date.now());
@@ -77,9 +76,7 @@ export default function PromoteModal({ projectId, onClose, toast, onDone }: {
         <button type="button" className="btn-ghost" onClick={sheet.close} disabled={!!busy}>취소</button>
         <button type="button" className={blank ? "btn-ghost" : "btn-primary"} disabled={!!busy || !d || !f.track || !f.title.trim()} onClick={() => void submit()}>{busy === "submit" ? "등록 중" : "정식 프로젝트 등록"}</button>
       </>}>
-      {lost ? (
-        <Empty art="broken" title="불러오지 못했습니다" action={<button type="button" className="btn-ghost" onClick={load}>다시 불러오기</button>}>{lost}</Empty>
-      ) : !d ? <div className="px-5 py-2 max-md:px-4"><SkeletonRows rows={6} cols={[40, 60]} /></div> : (
+      {lost || !d ? <div className="py-2"><LoadState what="등록할 내용을" lost={lost} retry={load} rows={6} cols={[40, 60]} /></div> : (
         <>
           {busy === "draft"
             ? <AiPulseBanner className="plan-ai" since={since} title="초안을 쓰고 있습니다" detail="아이디어방의 대화와 첨부 파일을 읽는 중입니다. 30초에서 1분쯤 걸립니다." />

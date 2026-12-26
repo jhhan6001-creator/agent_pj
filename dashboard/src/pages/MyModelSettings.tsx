@@ -2,18 +2,20 @@
 //  PersonalKeys : 개인 API 키(OpenAI/Gemini/OpenRouter — v0.92 부터 Anthropic 제외). 암호화 저장, 끝 4자리만 표시, [연결 테스트]
 //  McpConnect   : 내 AI 앱(Codex · Claude Code · Antigravity …)에서 이지템 AX 를 쓰는 연결. 앱 고르기 → 연결 만들기 → 붙여 넣기 3단계
 //  4.30.0 (ADR 050): 「구독 연결」과 같은 줄(RouteStop) · 같은 단계 모양(Steps). 이미 등록한 것이 먼저 보이고, 설정은 그 줄에서 펼친다
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 import { IconKey, IconRisk } from "../components/icons/AxIcons";
-import { api, fmtAgo, type Credential, type MyLLM, type MyMCP, type Snippet } from "../api/client";
+import { api, fmtAgo, type Credential, type Snippet } from "../api/client";
 import { RouteStop, type StopState } from "../components/ConnectRoute";
 import CopyBox from "../components/CopyBox";
-import { Disclosure, Fold, SkeletonRows } from "../components/motion";
+import LoadState, { NotFresh } from "../components/LoadState";
+import { Disclosure, Fold } from "../components/motion";
 import { ProviderMark, providerKey } from "../components/ProviderMark";
 import { SegChoice } from "../components/SegTabs";
 import { Step, Steps } from "../components/Steps";
 import { Dots, Empty } from "../components/ui";
 import { useArmed } from "../hooks/useArmed";
+import useLoad from "../hooks/useLoad";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 
@@ -88,13 +90,10 @@ function KeyRow({ c, toast, reload }: { c: Credential; toast: Toast; reload: () 
 }
 
 export function PersonalKeys({ toast }: { toast: Toast }) {
-  const [llm, setLlm] = useState<MyLLM | null>(null);
-  const [err, setErr] = useState("");
+  const { data: llm, lost, load } = useLoad(() => api.myLLM());
   const [form, setForm] = useState({ provider: "openai", api_key: "", preferred_model: "" });
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState<boolean | null>(null);
-  const load = useCallback(() => { api.myLLM().then((d) => { setLlm(d); setErr(""); }).catch((e) => setErr(e.message)); }, []);
-  useEffect(() => { load(); }, [load]);
 
   const keys = llm?.credentials ?? [];
   const free = (llm?.providers ?? []).filter((p) => !keys.some((c) => c.provider === p.id)); // 이미 등록한 곳은 그 줄에서 바꾼다
@@ -114,11 +113,11 @@ export function PersonalKeys({ toast }: { toast: Toast }) {
     <article className="panel" aria-labelledby="adv-keys">
       <header className="route-head">
         <h2 id="adv-keys" className="t-section">내 API 키 {keys.length > 0 && <span className="sec-n num">{keys.length}개</span>}</h2>
+        {llm && <NotFresh lost={lost} />}
         {keys.length > 0 && free.length > 0 && <button type="button" className="btn-ghost" aria-expanded={open} aria-controls="adv-key-new" onClick={() => setAdding(!open)}>{open ? "닫기" : "키 추가"}</button>}
         <p className="route-now">PC를 쓰지 않는 서버 작업이 <b>내 계정 요금</b>으로 처리됩니다.{llm && <span className="num"> 오늘 ${llm.today_personal_usd.toFixed(2)} 사용</span>}</p>
       </header>
-      {err && <p role="alert" className="flex flex-wrap items-center gap-2 border-t border-line px-5 py-4 text-t4 text-warn max-md:px-4">{err}<button type="button" className="btn-ghost touch" onClick={load}>다시 확인</button></p>}
-      {!llm && !err && <SkeletonRows rows={2} cols={[2.4, 12, 6, 6]} />}
+      {!llm && <LoadState what="등록한 키를" lost={lost} retry={load} rows={2} cols={[2.4, 12, 6, 6]} />}
       {llm && !llm.vault_ok && <p className="border-t border-line px-5 py-3 text-t4 text-danger max-md:px-4">암호화 보관소를 열지 못했습니다. 관리자에게 doctor 실행을 요청하세요.</p>}
 
       {keys.length > 0 && <div className="trail route" data-flat="plain"><section><ul aria-label="등록한 키">
@@ -160,15 +159,12 @@ const APP_NOTE: Record<string, string> = {
 const APP_MARK: Record<string, string> = { codex: "gpt", claude_code: "claude", gemini_cli: "gemini", antigravity: "antigravity" };
 
 export function McpConnect({ toast }: { toast: Toast }) {
-  const [mcp, setMcp] = useState<MyMCP | null>(null);
-  const [err, setErr] = useState("");
+  const { data: mcp, lost, load } = useLoad(() => api.myMCP());
   const [app, setApp] = useState("codex");
   const [fresh, setFresh] = useState<{ token: string; snippets: Snippet[] } | null>(null);
   const [copied, setCopied] = useState("");
   const [busy, setBusy] = useState(false);
   const { armed, twice } = useArmed<string>();
-  const load = useCallback(() => { api.myMCP().then((d) => { setMcp(d); setErr(""); }).catch((e) => setErr(e.message)); }, []);
-  useEffect(() => { load(); }, [load]);
 
   const apps = mcp?.snippets ?? [];
   const chosen = apps.find((s) => s.client === app) ?? apps[0];
@@ -193,10 +189,10 @@ export function McpConnect({ toast }: { toast: Toast }) {
       <article className="panel" aria-labelledby="adv-mcp">
         <header className="route-head">
           <h2 id="adv-mcp" className="t-section">내 AI 앱에서 AX 쓰기</h2>
+          {mcp && <NotFresh lost={lost} />}
           <p className="route-now">이미 쓰는 AI 앱에서 <b>“이지템 AX 과제 목록 보여줘”</b>처럼 말하면 과제 개요서 · 산출물 · 지식창고를 읽고 결과를 팀 대시보드에 올립니다. 요금은 그 앱의 내 구독에서 나갑니다.</p>
         </header>
-        {err && !mcp && <p role="alert" className="flex flex-wrap items-center gap-2 border-t border-line px-5 py-4 text-t4 text-warn max-md:px-4">{err}<button type="button" className="btn-ghost touch" onClick={load}>다시 확인</button></p>}
-        {!mcp && !err && <SkeletonRows rows={3} cols={[2.4, 14, 10]} />}
+        {!mcp && <LoadState what="연결 정보를" lost={lost} retry={load} rows={3} cols={[2.4, 14, 10]} />}
         {mcp && (!mcp.enabled || !mcp.public) && <p className={`flex items-start gap-2 border-t border-line px-5 py-3 text-t4 max-md:px-4 ${mcp.enabled ? "text-warn" : "text-danger"}`}>
           <IconRisk className="mt-0.5 h-4 w-4 shrink-0" />{mcp.enabled ? "외부 주소가 아직 없어 서버 PC에서만 연결됩니다(관리자 설정 PUBLIC_MCP_URL)." : "서버의 MCP 연결이 꺼져 있습니다. 관리자에게 알려 주세요."}</p>}
         {mcp && <div className="route-steps border-t border-line">

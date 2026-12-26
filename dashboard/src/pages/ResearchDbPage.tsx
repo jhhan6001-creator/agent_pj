@@ -1,16 +1,17 @@
 // v0.85 리서치 · 근거 DB — 공용 하위 탭: 문헌·자료 | 설계·검토 기준 | 표준 레퍼런스 과제
 //   문헌·자료: 리서치 에이전트가 모으고 확인한 문헌 · 특허 · 데이터시트 · 사내 자료. 4.30.0: 근거 눈금(A등급 · B등급 · C등급 · 정정 확인 · 출처 미확인)으로 거른다
 //   설계·검토 기준 · 표준 레퍼런스 과제: 팀원 전원 열람·제안, 최종 확정/삭제는 팀장
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { X } from "lucide-react";
 import { useEntryState } from "../lib/viewState";
 import { IconResearch } from "../components/icons/AxIcons";
 import { api, pickLabel, type Evidence, type Project } from "../api/client";
+import useLoad from "../hooks/useLoad";
 import EvidenceBench from "../components/EvidenceBench";
 import DesignRules from "../components/DesignRules";
 import ReferenceCases from "../components/ReferenceCases";
 import { EvidenceTable, SOURCE_LABEL } from "../components/Workspace";
-import { SkeletonRows } from "../components/motion";
+import LoadState, { NotFresh } from "../components/LoadState";
 import { Empty, PageHeader } from "../components/ui";
 import { PageTabs, pageTabPanelProps } from "../components/PageTabs";
 import { flashHighlight } from "../lib/copilotBus";
@@ -60,14 +61,11 @@ function EvidenceTab({ projects, tick, onOpen, toast }: {
   const [stype, setStype] = useEntryState<string>("ev.type", "");
   const [q, setQ] = useState("");
   const [qInput, setQInput] = useState("");
-  const [items, setItems] = useState<Evidence[] | null>(null);
-  const [err, setErr] = useState("");
   const [reveal, setReveal] = useState("");
   const flip = useFlip<HTMLDivElement>();
 
-  const load = () => api.evidences({ project_id: pid, source_type: stype, q, limit: ROWS })
-    .then((d) => { setItems(d.items); setErr(""); }).catch((e) => setErr(e.message));
-  useEffect(() => { void load(); }, [pid, stype, q, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { data, lost, load } = useLoad(() => api.evidences({ project_id: pid, source_type: stype, q, limit: ROWS }), [pid, stype, q], tick);
+  const items = data?.items ?? null;
 
   const groups = useMemo(() => groupEvidence(items ?? []), [items]);
   const group = EVIDENCE_GROUPS.find((g) => g.id === picked && (groups[g.id].length > 0 || !items));
@@ -78,7 +76,7 @@ function EvidenceTab({ projects, tick, onOpen, toast }: {
   const pick = (g: string) => { flip.capture(); setReveal(""); setPicked(g); };
   const narrowed = !!(pid || stype || q);
   const clear = () => { setPid(""); setStype(""); setQ(""); setQInput(""); };
-  const blank = !!items && !items.length && !narrowed && !err; // 하나도 없을 때는 셀 것도 거를 것도 없다
+  const blank = !!items && !items.length && !narrowed; // 하나도 없을 때는 셀 것도 거를 것도 없다
 
   // 1.21: 같은 이름 자료 — 이전 결과 정정 / 별도 측정
   const decide = async (id: string, d: "correction" | "separate") => {
@@ -101,6 +99,7 @@ function EvidenceTab({ projects, tick, onOpen, toast }: {
           </div>
           <EvidenceBench groups={groups} loaded={!!items} filter={group?.id ?? ""} onFilter={pick} onOpen={open} />
           <div className="bench-tools">
+            {items && <NotFresh lost={lost} />}
             <span className={group ? "num text-sm text-fg-muted" : "sr-only"} role="status">{group ? `${group.name} ${rows.length}건만 보는 중` : `근거 ${rows.length}건`}</span>
             {group && <button type="button" className="btn-ghost" onClick={() => pick("")}>전체 보기<X className="h-4 w-4" aria-hidden /></button>}
           </div>
@@ -123,8 +122,7 @@ function EvidenceTab({ projects, tick, onOpen, toast }: {
         </div>
       </div>
       </>}
-      {err ? <Empty art="offline" title="근거를 불러오지 못했습니다" action={<button type="button" className="btn-ghost" onClick={load}>다시 불러오기</button>}>{err}</Empty>
-        : !items ? <SkeletonRows rows={6} cols={[2, 20, 6, 10]} />
+      {!items ? <LoadState what="근거를" lost={lost} retry={load} rows={6} cols={[2, 20, 6, 10]} />
         : narrowed && !rows.length && !old.length ? (
           <Empty art="search" title="조건에 맞는 근거가 없습니다" action={<button type="button" className="btn-ghost" onClick={clear}>조건 지우기</button>}>
             {groups.open.length > 0 ? `출처 미확인 ${groups.open.length}건은 위 「출처 미확인」에서 볼 수 있습니다.` : "과제나 출처 종류를 바꿔 보세요."}

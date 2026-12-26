@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 
 from .daily_assistant import KST
+from .gates import gate_words
 from .plan_architect import MILESTONE_MARK
 
 
@@ -13,7 +14,7 @@ def priorities(engine, email, can, visible, names, focus, upcoming, mine, today)
     cards = []
     projects = set(mine)
 
-    def add(kind, pid, title, reason, level, ref, tab="brief", highlight="", due=""):
+    def add(kind, pid, title, reason, level, ref, tab="brief", highlight="", due="", alert="", gate=""):
         if pid and (not visible(pid) or pid not in names):
             return
         key = "desk:" + today + ":" + sha256(f"{pid}|{kind}|{ref}|{due}|{title}".encode()).hexdigest()[:24]
@@ -21,7 +22,8 @@ def priorities(engine, email, can, visible, names, focus, upcoming, mine, today)
             return
         score = (level, kind not in ("gate", "stage_blocked"), due or "9999", -weights.get("desk_" + kind, 1), pid not in recent, title)
         cards.append((score, dict(key=key, kind=kind, project_id=pid, project_name=names.get(pid, ""),
-                                  title=title, reason=reason, tab=tab, highlight=highlight, level=level)))
+                                  title=title, reason=reason, tab=tab, highlight=highlight, level=level, alert=alert,
+                                  gate_kind=gate)))
 
     for c in focus:
         pid, k, due = c["project_id"], c["kind"], c["due_date"]
@@ -37,7 +39,8 @@ def priorities(engine, email, can, visible, names, focus, upcoming, mine, today)
         if due:
             reason = c["d_label"] + " · " + reason
         add(k, pid, c["title"], reason, level, ref.get("task_id") or c["id"],
-            "plan" if anchor else "brief", anchor, due)
+            "plan" if anchor else gate_words(ref.get("gate_kind", ""))["tab"] if k == "gate" else "brief", anchor, due,
+            ref.get("alert", ""), ref.get("gate_kind", ""))
 
     if can("view_milestones_meetings"):
         linked = {c["ref"].get("item_id") for c in focus}

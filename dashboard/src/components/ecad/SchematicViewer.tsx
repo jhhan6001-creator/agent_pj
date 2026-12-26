@@ -1,14 +1,15 @@
 // Platform 4.10.0 · 회로 탭. 4.30.0 (ADR 050): 판본 띠 → 도면 | 검사 → 부품표 · 시뮬레이션
 //  검사는 막는 것부터 읽는다. 부품을 가리키는 지적을 누르면 부품표의 그 줄이 켜진다. 통과한 검사는 한 줄로 접는다.
 //  사용자가 받아 여는 파일(KiCad · 엑셀 · CSV)은 만들어진 자리 옆에 둔다.
-import { useEffect, useMemo, useState } from "react";
-import { api, fmtNear, type Artifact, type ArtifactBundle } from "../../api/client";
+import { useMemo, useState } from "react";
+import { api, fmtNear, type Artifact } from "../../api/client";
+import useLoad from "../../hooks/useLoad";
 import { checkName, checkState, SEVERITY, sortChecks, sortFindings, targetName, targetPart, type CircuitCheck, type State } from "../../lib/bench";
 import { flashHighlight } from "../../lib/copilotBus";
 import { statusName } from "../../lib/studio";
 import { StatusMark } from "../Glyphs";
 import { IconDownload } from "../icons/AxIcons";
-import { SkeletonRows } from "../motion";
+import LoadState, { NotFresh } from "../LoadState";
 import { PcFiles } from "../PcFiles";
 import { AuthorTag } from "../People";
 import { RevisionReviewButton } from "../RevisionReview";
@@ -34,27 +35,19 @@ function versionState(e: Ecad): State {
 }
 
 export function SchematicViewer({ projectId, tick, toast }: { projectId: string; tick: number; toast?: Toast }) {
-  const [bundle, setBundle] = useState<ArtifactBundle>();
   const [chosen, setChosen] = useState("");
   const [sheet, setSheet] = useState("");
-  const [failed, setFailed] = useState(false);
-  const [again, setAgain] = useState(0);
-  useEffect(() => {
-    let active = true;
-    api.artifacts(projectId).then((data) => { if (active) { setBundle(data); setFailed(false); } }).catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
-  }, [projectId, tick, again]);
+  const { data: bundle, lost, load } = useLoad(() => api.artifacts(projectId), [projectId], tick);
 
   const versions = ((bundle?.artifacts ?? []) as Board[]).filter((a) => a.artifact_type === "hw" && a.verification?.ecad);
   const current = versions.find((a) => a.artifact_id === chosen) ?? versions[0];
   const info = current?.verification?.ecad;
   const refs = useMemo(() => new Set((info?.bom ?? []).map((r) => r.refdes)), [info]);
 
-  if (!bundle && !failed) return <section className="card" role="status" aria-label="회로 자료를 불러오는 중입니다"><SkeletonRows rows={5} cols={[4, 16, 6]} /></section>;
+  if (!bundle) return <LoadState whole what="회로 자료를" lost={lost} retry={load} rows={5} cols={[4, 16, 6]} />;
   if (!info || !current) return (
     <section className="card">
-      {failed && !bundle ? <Empty art="offline" title="회로 자료를 불러오지 못했습니다" action={<button type="button" className="btn-ghost" onClick={() => setAgain((n) => n + 1)}>다시 불러오기</button>}>잠시 뒤 다시 시도해 주세요.</Empty>
-        : <Empty art="artifacts" title="회로 설계 자료가 아직 없습니다">HW 설계를 AX에게 맡기면 회로도와 부품표, 검사 결과가 여기에 모입니다. 예전 회로도는 「목표 · 입력자료 · 산출물」에 있습니다.</Empty>}
+      <Empty art="artifacts" title="회로 설계 자료가 아직 없습니다">HW 설계를 AX에게 맡기면 회로도와 부품표, 검사 결과가 여기에 모입니다. 예전 회로도는 「목표 · 입력자료 · 산출물」에 있습니다.</Empty>
     </section>
   );
 
@@ -67,6 +60,7 @@ export function SchematicViewer({ projectId, tick, toast }: { projectId: string;
         <div className="sec-h">
           <h2>회로도</h2>
           <div className="sec-acts">
+            <NotFresh lost={lost} />
             {info.files?.includes("board.zip") && <a className="btn-quiet" href={url("board.zip")}><IconDownload className="h-4 w-4" />{info.files.includes("board.kicad_sch") ? "KiCad 프로젝트 받기" : "회로 자료 받기"}</a>}
             <RevisionReviewButton projectId={projectId} artifact={current} all={versions} toast={toast} />
           </div>

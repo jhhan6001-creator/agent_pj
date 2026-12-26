@@ -7,11 +7,11 @@ import { Check, Plus } from "lucide-react";
 import { api, dday, fmtDay, type Milestones, type MMItem, type Project } from "../api/client";
 import { RoleTag } from "./Glyphs";
 import { IconMeeting } from "./icons/AxIcons";
-import { SkeletonRows } from "./motion";
+import LoadState, { NotFresh } from "./LoadState";
 import NewItemModal from "./NewItemModal";
 import { PersonTag } from "./People";
 import { ProjectTag } from "./ProjectThumb";
-import { DueWord, Empty } from "./ui";
+import { DueWord } from "./ui";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 type Settled = Record<string, "done" | "dismissed">;
@@ -66,11 +66,10 @@ export default function ActionRadarWidget({ projects, tick, toast }: { projects:
     catch (e: any) { put(before); toast(e.message, "err"); }
   };
 
-  if (err && !data) return <section className="panel"><Empty art="offline" action={<button type="button" className="btn-ghost" onClick={() => void load()}>다시 불러오기</button>}>미팅과 마일스톤을 불러오지 못했습니다.</Empty></section>;
-  if (!data) return <div className="panel overflow-hidden"><SkeletonRows rows={3} cols={[1.4, 16, 8]} /></div>;
+  if (!data) return <section className="panel"><LoadState what="미팅과 마일스톤을" lost={err} retry={load} cols={[1.4, 16, 8]} /></section>;
 
   const manage = !!data.can_manage;
-  const name = (id: string) => (id ? projects.find((p) => p.project_id === id)?.project_name ?? "과제" : "공통 일정");
+  const name = (id: string) => (id ? projects.find((p) => p.project_id === id)?.project_name ?? "과제" : "공통");
   const open = data.meetings.filter((m) => !settled[m.id]).length;
   const { done = 0, total = 0 } = data.progress ?? {};
   const facts = (m: MMItem, extra?: ReactNode) => (
@@ -83,8 +82,8 @@ export default function ActionRadarWidget({ projects, tick, toast }: { projects:
   );
 
   return (
-    <div className="grid items-start gap-5 xl:grid-cols-2">
-      <Part id="need-meet" title="필요 미팅" count={`${open}건`} none="지금 필요한 미팅이 없습니다."
+    <div className="grid gap-5 xl:grid-cols-2">
+      <Part id="need-meet" title="필요 미팅" count={`${open}건`} acts={err && <NotFresh lost={err} />} none="지금 필요한 미팅이 없습니다."
         rows={data.meetings.map((m) => {
           const end = settled[m.id];
           const notes = (m.agenda_or_notes || "").split("\n").map((l) => l.replace(/^[-•·]\s*/, "").trim()).filter(Boolean).slice(0, 3);

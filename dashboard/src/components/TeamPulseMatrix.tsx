@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { DISCIPLINE_LABEL, fmtAgo, type Pulse8, type PulseMember } from "../api/client";
 import { PersonAvatar } from "./People";
-import { clean, Empty } from "./ui";
-import { SkeletonRows } from "./motion";
+import { clean, Dots, Empty } from "./ui";
+import LoadState from "./LoadState";
 import { RoleIcon, StatusMark } from "./Glyphs";
 import { SegTabs } from "./SegTabs";
 import { useAccount } from "../hooks/useAccount";
@@ -20,8 +20,8 @@ export const SOURCE_KO: Record<string, string> = { slack: "Slack", mobile: "모�
 // 4.14.0 10.2(roster): 7일 활동량을 순차 색(accent-50 → 300, 4단계)으로. 0은 점, 받은 적 없는 날은 —
 const HEAT = ["", "bg-accent-50", "bg-accent-100", "bg-accent-200", "bg-accent-300"];
 
-export default function TeamPulseMatrix({ pulse, onMember, limit = 8 }: {
-  pulse: Pulse8 | null; onMember?: (m: PulseMember) => void; limit?: number;
+export default function TeamPulseMatrix({ pulse, onMember, limit = 8, lost, retry = () => undefined }: {
+  pulse: Pulse8 | null; onMember?: (m: PulseMember) => void; limit?: number; lost?: string; retry?: () => unknown;
 }) {
   const mine = useAccount()?.email;
   const [srcFilter, setSrcFilter] = useState<"all" | "slack" | "dashboard">("all");
@@ -82,9 +82,9 @@ export default function TeamPulseMatrix({ pulse, onMember, limit = 8 }: {
                       );
                     })}
                     <td className="py-2 pl-3 pr-5">
-                      <span className="block truncate text-fg-secondary">{clean(m.last_summary) || "-"}</span>
-                      <span className="num block truncate text-xs text-fg-muted">
-                        {m.last_at ? `${SOURCE_KO[m.last_source || "slack"] ?? "대시보드"} · ${fmtAgo(m.last_at)}` : "기록 없음"}{(m.byok_providers?.length ?? 0) > 0 && " · 개인 API 키"}</span>
+                      {m.last_summary && <span className="heat-say block truncate text-fg-secondary">{clean(m.last_summary)}</span>}
+                      <span className="num block text-xs text-fg-muted">
+                        <Dots items={[m.last_at ? SOURCE_KO[m.last_source || "slack"] ?? "대시보드" : "기록 없음", m.last_at && fmtAgo(m.last_at), (m.byok_providers?.length ?? 0) > 0 && "개인 API 키"]} /></span>
                     </td>
                   </tr>
                 );
@@ -93,7 +93,7 @@ export default function TeamPulseMatrix({ pulse, onMember, limit = 8 }: {
           </table>
         </div>
       ) : pulse ? <Empty art="team" compact>{srcFilter === "all" ? "최근 7일 활동 기록이 없습니다." : "이 출처의 활동 기록이 없습니다."}</Empty>
-        : <SkeletonRows rows={4} cols={[6, 2.6, 16, 3]} />}
+        : <LoadState what="팀원 활동을" lost={lost} retry={retry} rows={4} cols={[6, 2.6, 16, 3]} />}
     </section>
   );
 }

@@ -14,6 +14,7 @@ import {
   type MMItem, type PendingAction, type Project, type ProjectSegments,
 } from "../api/client";
 import MobileBottomSheet, { MemoSheet } from "./MobileBottomSheet";
+import { ReviseSheet } from "./GateSheets";
 import PullToRefresh from "./PullToRefresh";
 import SwipeableRow, { useUndo } from "./SwipeableRow";
 import RecentAiResults from "./RecentAiResults";
@@ -21,13 +22,18 @@ import StatStrip from "./StatStrip";
 import { DueWord, Word, clean } from "./ui";
 import type { InspectKey } from "./InspectorDrawer";
 import { useAuth } from "../context/AuthContext";
-import { BottleneckRow, IdeaRow, ProjectRow } from "./ListRows";
+import { useProjects } from "../context/ProjectsContext";
+import { LoadFail } from "./LoadState";
+import { SkeletonRows } from "./motion";
+import { BottleneckRow, IdeaRow, PendingWord, ProjectRow } from "./ListRows";
 import { EngineGlyph } from "./AiSignals";
 import { ProjectThumb, ProjectTag } from "./ProjectThumb";
 import { BorderBeam, MobileTactileCard } from "./fx";
 import { engineFor, personalFor, useAiActivity } from "../lib/aiActivity";
-import { briefKind, briefTitle } from "../lib/briefing";
+import { briefLine } from "../lib/briefing";
 import { useFlip } from "../lib/flip";
+import { requestProjectTab } from "../lib/copilotBus";
+import { missing, pendingTab, pendingWhy, type HomeLost } from "../lib/homeSignals";
 import { stageLabel, todayOrder } from "../lib/mobileToday";
 import { dateText, dayOf } from "../lib/when";
 
@@ -53,36 +59,41 @@ function Section({ id, title, count, action, hint, children }: { id: string; tit
 }
 
 export default function MobileStatusHome({
-  projects, segments, pending, bn, telemetry, progress, tick: _tick = 0, setInspect, onOpen, toast, refresh, top,
+  projects, segments, pending, bn, telemetry, progress, tick: _tick = 0, setInspect, onOpen, toast, lost, refresh, top,
   view = "today", onView, onNewIdea,
 }: {
   projects: Project[]; segments: ProjectSegments[]; pending: PendingAction[]; bn: BnList | null; telemetry: AgentTelemetry | null;
   progress: BusEvent[]; tick?: number; setInspect: (k: InspectKey | null) => void; onOpen: (id: string) => void;
-  toast: (t: string, tone?: "info" | "ok" | "err") => void; refresh: () => Promise<void> | void;
+  toast: (t: string, tone?: "info" | "ok" | "err") => void; /** 한 번도 못 받은 자료와 이유 */ lost: HomeLost; refresh: () => Promise<void> | void;
   top?: ReactNode; view?: MobileHomeView; onView?: (v: MobileHomeView | "urgent") => void;
   /** 4.25.0: 새 아이디어방 만들기 권한이 있을 때만 넘어온다 */ onNewIdea?: () => void;
 }) {
   const { me, can } = useAuth();
+  const { ready, lost: listLost } = useProjects();
   const undo = useUndo();
   const flip = useFlip<HTMLDivElement>();
   const ai = useAiActivity();
   const [ms, setMs] = useState<MMItem[]>([]);
   const [msManage, setMsManage] = useState(false);
+  const [msLost, setMsLost] = useState("");
   const [briefing, setBriefing] = useState<DailyBriefing | null>(null);
+  const [briefLost, setBriefLost] = useState("");
   const [revise, setRevise] = useState<PendingAction | null>(null);
   const [postpone, setPostpone] = useState<{ kind: "bn"; b: Bottleneck } | { kind: "ms"; m: MMItem } | null>(null);
   const [reason, setReason] = useState<Bottleneck | null>(null);
 
-  const loadMs = useCallback(() => {
+  const loadMs = useCallback(async () => {
     if (!can("view_milestones_meetings")) return;
-    api.milestones("", false).then((r) => { setMs(r.milestones); setMsManage(r.can_manage); }).catch(() => undefined);
+    try { const r = await api.milestones("", false); setMs(r.milestones); setMsManage(r.can_manage); setMsLost(""); } catch (e: any) { setMsLost(e.message); }
   }, [can]);
-  const loadBriefing = useCallback(() => {
-    api.dailyBriefing().then(setBriefing).catch(() => undefined);
+  const loadBriefing = useCallback(async () => {
+    try { setBriefing(await api.dailyBriefing()); setBriefLost(""); } catch (e: any) { setBriefLost(e.message); }
   }, []);
 
-  useEffect(() => { loadMs(); }, [loadMs, projects]);
-  useEffect(() => { if (view === "today") loadBriefing(); }, [loadBriefing, view, projects.length, pending.length]);
+  useEffect(() => { void loadMs(); }, [loadMs, projects]);
+  useEffect(() => { if (view === "today") void loadBriefing(); }, [loadBriefing, view, projects.length, pending.length]);
+  const again = async () => { await Promise.all([refresh(), loadMs(), loadBriefing()]); };
+  const gone = missing({ ...lost, brief: briefing ? "" : briefLost, ms: ms.length ? "" : msLost }, ["pending", "bn", "runs", "brief", "ms"]);
 
   const active = projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE");
   const ideas = projects.filter((p) => p.lifecycle_stage === "IDEA");
@@ -147,13 +158,7 @@ export default function MobileStatusHome({
 
   const sheetsBlock = (
     <>
-        <MemoSheet open={!!revise} onClose={() => setRevise(null)} title={revise ? `보완 요청 · ${revise.project_name}` : "보완 요청"}
-          placeholder="무엇을 보완할지 적어 주세요 (예: 예산 1,500만원으로 줄여서 다시)" submitLabel="보완 요청 보내기"
-          onSubmit={async (t) => {
-            if (!revise) return;
-            try { await api.revise(revise.project_id, t); toast("보완 요청을 보냈습니다. 에이전트가 다시 작업합니다.", "ok"); setRevise(null); await refresh(); }
-            catch (e: any) { toast(e.message, "err"); }
-          }} />
+        <ReviseSheet project={revise} onClose={() => setRevise(null)} onSent={refresh} toast={toast} />
 
         <MobileBottomSheet open={!!postpone} onClose={() => setPostpone(null)}
           title={postpone?.kind === "bn" ? "해소 예정일 연기" : "일정 연기"} kicker={postpone?.kind === "bn" ? postpone.b.title : postpone?.m.title}>
@@ -225,13 +230,14 @@ export default function MobileStatusHome({
             </button>
           </div>
 
-          <Section id="active" title="진행 중인 과제" count={active.length} hint={gateRow && active.length ? "승인 대기 과제는 오른쪽으로 밀면 승인, 왼쪽으로 밀면 보완 요청입니다." : undefined}>
+          {!ready && !listLost && <div className="m-list"><SkeletonRows rows={5} cols={[3.2, 14]} /></div>}
+          {ready && <Section id="active" title="진행 중인 과제" count={active.length} hint={gateRow && active.length ? "승인 대기 과제는 오른쪽으로 밀면 승인, 왼쪽으로 밀면 보완 요청입니다." : undefined}>
             {active.length === 0
               ? <p className="m-empty">진행 중인 과제가 없습니다. 아이디어방에서 개요서가 정리되면 정식 과제로 등록하세요.</p>
               : todayOrder(active, active.length).map(projectRow)}
-          </Section>
+          </Section>}
 
-          {(ideas.length > 0 || onNewIdea) && (
+          {ready && (ideas.length > 0 || onNewIdea) && (
             <Section id="ideas" title="아이디어방" count={ideas.length}
               action={onNewIdea && <button type="button" className="btn-quiet -mr-2 min-h-[44px]" onClick={onNewIdea}><IconIdea className="h-5 w-5" />새 아이디어방</button>}>
               {ideas.length === 0 ? <p className="m-empty">아직 아이디어방이 없습니다.</p> : ideas.map((p) => (
@@ -246,27 +252,27 @@ export default function MobileStatusHome({
   }
 
   return (
-    <PullToRefresh onRefresh={async () => { await refresh(); loadMs(); loadBriefing(); }}>
+    <PullToRefresh onRefresh={again}>
       <div ref={flip.ref} className="space-y-6 px-3.5 pb-4 pt-3">
         {/* 요약: 수치 3개 → 오늘 먼저 챙길 일 → 판단함 단추(있을 때만, 이 화면의 채운 단추 하나) */}
         <section className="light-studio px-4 pb-4 pt-3.5">
           <h1 className="break-keep text-t3 text-fg-strong">{greetingName}님, 오늘 현황</h1>
           <p className="text-t5 text-fg-muted">{dateText(briefing?.date || dayOf(Date.now()))}</p>
           <StatStrip dense className="mt-3" label="팀 현황 수" items={[
-            { key: "active", label: "진행 과제", value: active.length, onClick: () => onView?.("projects") },
-            { key: "urgent", label: "승인·병목", value: urgentCount, onClick: () => setInspect(pendingShown.length ? "pending_actions" : "bottlenecks") },
-            { key: "ideas", label: "아이디어", value: ideas.length, onClick: () => onView?.("projects") },
+            { key: "active", label: "진행 과제", value: ready ? active.length : "", onClick: () => onView?.("projects") },
+            { key: "urgent", label: "승인·병목", value: lost.pending || lost.bn ? "" : urgentCount, onClick: () => setInspect(pendingShown.length ? "pending_actions" : "bottlenecks") },
+            { key: "ideas", label: "아이디어", value: ready ? ideas.length : "", onClick: () => onView?.("projects") },
           ]} />
           {topActions.length > 0 && (
             <div className="mt-3 border-t border-line pt-3">
               <h2 className="text-t5 font-semibold text-fg-muted">오늘 먼저 챙길 일</h2>
               <ul className="mt-1.5 space-y-1.5">
                 {topActions.map((act, i) => {
-                  const k = briefKind(act.priority);
+                  const k = briefLine(act);
                   return (
                     <li key={`${act.ref_id}-${i}`} className="grid grid-cols-[5.4rem_minmax(0,1fr)] items-baseline gap-2">
                       <Word tone={k.tone} shape={k.shape}>{k.label}</Word>
-                      <span className="line-clamp-2 break-keep text-t4-sub text-fg">{briefTitle(act.label)}</span>
+                      <span className="line-clamp-2 break-keep text-t4-sub text-fg">{k.title}{k.day && <span className="text-fg-muted"> · {k.day}</span>}</span>
                     </li>
                   );
                 })}
@@ -275,6 +281,7 @@ export default function MobileStatusHome({
           )}
           {top}
         </section>
+        {gone && <div className="m-list"><LoadFail retry={again}>{gone}</LoadFail></div>}
 
         {/* AI 진행 단계: 접수 → 내 기기 대기 · 실행 승인 → 실행 중 (실행 중인 것이 있을 때만) */}
         {runIds.length > 0 && (
@@ -303,8 +310,9 @@ export default function MobileStatusHome({
           <Section id="pending" title="승인 대기 · 확인 필요" count={pendingShown.length} hint={hintAt === "gate" ? "줄을 오른쪽으로 밀면 승인, 왼쪽으로 밀면 보완 요청입니다." : undefined}>
             {pendingShown.map((a) => pendingRow(a, (
               <MobileTactileCard title={a.project_name} media={<ProjectThumb id={a.project_id} size={48} />}
-                statusBadge={<Word tone={a.kind === "gate" ? "danger" : "warn"} shape={a.kind === "gate" ? "stop" : "warn"}>{a.kind === "gate" ? "승인 대기" : "보완 필요"}</Word>}
-                kicker={a.label} summary={a.issue ? clean(a.issue) : undefined} onPress={() => onOpen(a.project_id)} />
+                statusBadge={<PendingWord a={a} />}
+                kicker={pendingWhy(a)} summary={a.issue ? clean(a.issue) : undefined}
+                onPress={() => { requestProjectTab(a.project_id, pendingTab(a)); onOpen(a.project_id); }} />
             ), "gate"))}
           </Section>
         )}
@@ -331,7 +339,7 @@ export default function MobileStatusHome({
                 onLeft={msManage ? { label: "일정 연기", run: () => setPostpone({ kind: "ms", m }) } : undefined}>
                 <MobileTactileCard title={m.title}
                   statusBadge={<DueWord due={m.due_date} />}
-                  kicker={<><ProjectTag id={m.project_id} name={projects.find((p) => p.project_id === m.project_id)?.project_name || "공통"} /><span className="num shrink-0">{fmtDay(m.due_date)}</span></>}
+                  kicker={<><ProjectTag id={m.project_id} name={m.project_id ? nameOf(m.project_id) : "공통"} /><span className="num shrink-0">{fmtDay(m.due_date)}</span></>}
                   onPress={() => m.project_id && onOpen(m.project_id)} />
               </SwipeableRow>
             ))}
@@ -339,10 +347,10 @@ export default function MobileStatusHome({
         )}
 
         {/* 내 과제 · 먼저 볼 3건 */}
-        <Section id="mine" title="내 과제" count={active.length}>
+        {ready && <Section id="mine" title="내 과제" count={active.length}>
           {active.length === 0 ? <p className="m-empty">진행 중인 과제가 없습니다.</p> : myTop.map(projectRow)}
           <button type="button" onClick={() => onView?.("projects")} className="m-more">과제 전체 보기 <ChevronRight className="h-4 w-4" aria-hidden /></button>
-        </Section>
+        </Section>}
       </div>
       {sheetsBlock}
     </PullToRefresh>

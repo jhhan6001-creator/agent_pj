@@ -4,6 +4,7 @@
 //   키보드: ←/→ 로 다음 탭, Home/End 로 처음/끝 (WAI-ARIA tabs 패턴, 선택은 자동)
 //   4.30.0 SegChoice: 화면을 바꾸는 것이 아니라 값 하나를 고르는 자리(글자 크기 · 앱 고르기 · 일정 종류). 생김새와 키보드는 같고 뜻만 radio 다
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useRowScroll } from "../hooks/useRowScroll";
 
 export interface SegItem<T extends string> { id: T; label: ReactNode; badge?: ReactNode; title?: string; disabled?: boolean }
 interface SegProps<T extends string> {
@@ -31,9 +32,10 @@ function useIndicator(value: string, count: number) {
   return { rowRef, indicator: clip && <span aria-hidden className="seg-indicator-wrap"><span className="seg-indicator" style={{ clipPath: clip }} /></span> };
 }
 
-/** ←/→(값 고르기는 ↑/↓ 도) · Home · End. 옮긴 자리가 곧 고른 자리이고 초점도 따라간다 */
+/** ←/→(값 고르기는 ↑/↓ 도) · Home · End. 옮긴 자리가 곧 고른 자리이고 초점도 따라간다. 넘치면 고른 것이 보이게 민다 */
 function useSegKeys<T extends string>({ items, value, onChange }: SegProps<T>, vertical = false) {
   const ref = useRef<HTMLDivElement>(null);
+  useRowScroll(ref, value, items.length);
   const move = (dir: number | "home" | "end") => {
     const live = items.filter((i) => !i.disabled);
     const idx = live.findIndex((i) => i.id === value);

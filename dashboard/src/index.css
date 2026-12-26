@@ -13,6 +13,10 @@ html, body, #root { height: 100%; }
 body { font-family: "Pretendard Variable", "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; /* tailwind fontFamily.sans 와 같은 목록 */ background: rgb(var(--c-canvas)); color: rgb(var(--c-fg)); font-size: 1rem; line-height: theme("lineHeight.reading"); letter-spacing: theme("letterSpacing.reading"); font-feature-settings: "tnum" 0;
   /* 1.14.0 한글은 어절 단위로 줄바꿈하고, 칸을 넘는 긴 URL · 식별자만 강제로 끊는다 */
   word-break: keep-all; overflow-wrap: anywhere; }
+/* 4.30.0: 단추 · 탭 · 상태 낱말 · 표 머리는 낱말 가운데에서 꺾이지 않는다. anywhere 는 한 글자 폭까지 줄어도 된다는 뜻이라
+   좁은 표에서 「승/인」처럼 글자가 세로로 섰다. 표 칸은 다른 길이 없을 때만 긴 주소를 끊는다 */
+.btn-primary, .btn-ghost, .btn-quiet, .btn-danger, .seg, .page-tab, .chip, .word, th, dt { overflow-wrap: normal; }
+td { overflow-wrap: break-word; }
 html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 h1, h2, h3 { text-wrap: balance; }
 p, li, dd { text-wrap: pretty; }
@@ -125,6 +129,9 @@ p, li, dd { text-wrap: pretty; }
   .switch-thumb { position: absolute; top: 1px; left: 1px; width: 1.0667rem; height: 1.0667rem; border-radius: 999px;
     background-color: rgb(var(--c-thumb)); box-shadow: var(--shadow-raised-pill); transition: transform var(--dur-tap) var(--ease-out); }
   .switch[aria-checked="true"] .switch-thumb { transform: translateX(1.0667rem); }
+  /* 4.30.0: 보이는 크기는 그대로, 누를 자리는 24px(손가락은 44px) */
+  .switch::after { content: ""; position: absolute; inset: -4px -3px; }
+  @media (pointer: coarse) { .switch::after { inset: -13px -6px; } }
   /* 페이지 공통 여백(데스크톱 px-7 py-6 · 모바일 px-4 py-4) + 구역 간격 */
   .page-wrap { @apply mx-auto w-full max-w-[1440px] space-y-6 px-7 py-6 max-md:space-y-4 max-md:px-4 max-md:py-4; }
 }
@@ -247,6 +254,9 @@ p, li, dd { text-wrap: pretty; }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
+/* 표와 사람 · 도구 줄의 자리. 안쪽 규칙은 이 폭(rows)을 보고 접힌다 */
+.m-table-wrap, .roster { --edge: 1.25rem; container: rows / inline-size; }
+
 @media (max-width: 767px) {
   html, body { overflow-x: hidden; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
   input, textarea, select, .input { font-size: 16px !important; }
@@ -255,13 +265,26 @@ p, li, dd { text-wrap: pretty; }
   .btn:active, .seg:active, .touch:active, .touch-icon:active { background-color: rgb(var(--c-surface-press)); }
   .page-t { font-size: 1.3333rem; line-height: 1.8rem; }
   /* 표는 페이지 전체가 아니라 자기 칸 안에서만 가로로 움직이게 */
+  .m-table-wrap, .roster { --edge: 1rem; }
   .m-table-wrap { overflow-x: auto; max-width: 100%; }
   .drow { flex-wrap: wrap; row-gap: 0.25rem; }
-  /* 1.6.1 (R11): 표를 카드로 — 머리글은 숨기고 칸마다 data-label 을 작은 제목으로 보여 준다 */
+  .drow, .trow { min-height: 3.6rem; }
+  .markdown pre, .markdown table { max-width: 100%; }
+  .markdown table { display: block; overflow-x: auto; }
+  img, svg, video, canvas { max-width: 100%; }
+  /* Platform 1.16.0 모바일 전용: 부드러운 카드 라운드 · 네이티브 터치 눌림 · FAB 글로우 */
+  .card { border-radius: 1rem; border-color: rgb(var(--c-line)); background-color: rgb(var(--c-surface)); }
+  .sec-h { min-height: 3.25rem; padding-inline: 1rem; } /* 4.30.0: 제목 글자가 본문과 같은 줄에서 시작한다 */
+  /* 4.19.0: 과제 화면 하단 승인 바가 떠 있으면 본문 마지막 줄 아래에 탭바 + 승인 바 높이를 함께 비운다 */
+  html[data-thumbbar] .pb-tabbar { padding-bottom: calc(var(--tabbar-h) + 5.5rem); }
+}
+/* 1.6.1 (R11): 표를 카드로. 머리글은 숨기고 칸마다 data-label 을 작은 제목으로 보여 준다.
+   4.30.0: 접는 기준은 화면이 아니라 표가 놓인 폭이다. 태블릿 세로와 반으로 나눈 창에서도 이름 · 이메일이 글자 중간에서 꺾이지 않는다 */
+@container rows (max-width: 46rem) {
   table.m-cards, table.m-cards tbody, table.m-cards tr, table.m-cards td { display: block; width: 100%; max-width: 100%; }
   table.m-cards { table-layout: auto; min-width: 0 !important; }
   table.m-cards thead { display: none; }
-  table.m-cards tr { padding: 0.75rem 1rem; border-bottom: 1px solid rgb(var(--c-line)); }
+  table.m-cards tr { padding: 0.75rem var(--edge); border-bottom: 1px solid rgb(var(--c-line)); }
   table.m-cards td { padding: 0.2rem 0; text-align: left; white-space: normal; }
   table.m-cards td[data-label]::before { content: attr(data-label); display: block; font-size: 0.8667rem; color: var(--color-text-subtle); }
   table.m-cards td:empty { display: none; }
@@ -272,15 +295,6 @@ p, li, dd { text-wrap: pretty; }
   table.m-people td:last-child { grid-column: 2; grid-row: 1; }
   table.m-people td[data-label] { display: grid; grid-template-columns: 6.4rem minmax(0, 1fr); }
   table.m-people td[data-label] > * { grid-column: 2; }
-  .drow, .trow { min-height: 3.6rem; }
-  .markdown pre, .markdown table { max-width: 100%; }
-  .markdown table { display: block; overflow-x: auto; }
-  img, svg, video, canvas { max-width: 100%; }
-  /* Platform 1.16.0 모바일 전용: 부드러운 카드 라운드 · 네이티브 터치 눌림 · FAB 글로우 */
-  .card { border-radius: 1rem; border-color: rgb(var(--c-line)); background-color: rgb(var(--c-surface)); }
-  .sec-h { min-height: 3.25rem; padding-inline: 1rem; } /* 4.30.0: 제목 글자가 본문과 같은 줄에서 시작한다 */
-  /* 4.19.0: 과제 화면 하단 승인 바가 떠 있으면 본문 마지막 줄 아래에 탭바 + 승인 바 높이를 함께 비운다 */
-  html[data-thumbbar] .pb-tabbar { padding-bottom: calc(var(--tabbar-h) + 5.5rem); }
 }
 
 /* vaul 바텀 시트 */
@@ -617,9 +631,14 @@ html[data-copilot-live] .ai-glyph *, html[data-copilot-live] .copilot-panel .lig
 @media (max-width: 767px) { .desk-next-cols { gap: 1rem; } }
 
 /* 4.14.0 페이지 탭(9.4): 밑줄형, 밑줄은 움직이지 않는다 */
-.page-tabs { display: flex; align-items: flex-end; gap: 0.75rem; border-bottom: 1px solid rgb(var(--c-line)); }
+.page-tabs { container: tabs / inline-size; display: flex; align-items: flex-end; gap: 0.75rem; border-bottom: 1px solid rgb(var(--c-line)); }
 .page-tabs-row { position: relative; display: flex; gap: 1.4667rem; overflow-x: auto; scrollbar-width: none; min-width: 0; }
 .page-tabs-row::-webkit-scrollbar { display: none; }
+@container tabs (max-width: 52rem) { .page-tabs-row { gap: 1.0667rem; } } /* 과제 탭 아홉 개가 1024px 에서도 한 줄에 선다 */
+/* 4.30.0: 옆에 더 있으면 그쪽 끝이 흐려진다(hooks/useRowScroll.ts) */
+:is(.page-tabs-row, .seg-bar, .row-scroll)[data-more="start"] { -webkit-mask-image: var(--fade-edge-start); mask-image: var(--fade-edge-start); }
+:is(.page-tabs-row, .seg-bar, .row-scroll)[data-more="end"] { -webkit-mask-image: var(--fade-edge-end); mask-image: var(--fade-edge-end); }
+:is(.page-tabs-row, .seg-bar, .row-scroll)[data-more="both"] { -webkit-mask-image: var(--fade-edge-both); mask-image: var(--fade-edge-both); }
 .page-tab { position: relative; display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; padding: 10px 0 11px;
   font-size: 0.9333rem; font-weight: 500; color: rgb(var(--c-fg-muted)); transition: color var(--dur-hover) ease; }
 .page-tab[aria-selected="true"] { font-weight: 600; color: rgb(var(--c-fg-strong)); }
@@ -644,7 +663,7 @@ html[data-copilot-live] .ai-glyph *, html[data-copilot-live] .copilot-panel .lig
 .side-groups-in { display: flex; flex-direction: column; height: 100%; }
 .side-projects { flex: 1 1 0%; min-height: 0; overflow-y: auto; -webkit-mask-image: var(--fade-to-bottom); mask-image: var(--fade-to-bottom); } /* 4.30.0: 아래에 과제가 더 있으면 끝이 흐려진다 */
 @container side (max-height: 28rem) {
-  .side-groups-in { overflow-y: auto; }
+  .side-groups-in { overflow-y: auto; padding-bottom: 1.5rem; -webkit-mask-image: var(--fade-to-bottom); mask-image: var(--fade-to-bottom); }
   .side-projects { flex: none; overflow: visible; -webkit-mask-image: none; mask-image: none; }
 }
 @media (hover: hover) and (pointer: fine) { .page-tab:not([aria-selected="true"]):hover { color: rgb(var(--c-fg)); } }

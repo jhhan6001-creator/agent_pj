@@ -20,6 +20,7 @@ import DesignUpload from "./design/DesignUpload";
 import FitList from "./design/FitList";
 import PlaneStage, { type PlaneHandle, type Pt, type Spot, type View } from "./design/PlaneStage";
 import { IconAlign, IconDownload, IconShare, IconUpload } from "./icons/AxIcons";
+import LoadState from "./LoadState";
 import { Fold, SkeletonRows } from "./motion";
 import { PersonAvatar, PersonTag } from "./People";
 import { SegChoice } from "./SegTabs";
@@ -159,11 +160,7 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
     }
   };
 
-  if (!data) return (
-    <section className="card" role={err ? "alert" : "status"} aria-label="설계함을 불러오는 중입니다">
-      {err ? <Empty art="offline" title="설계함을 불러오지 못했습니다" action={<button type="button" className="btn-ghost" onClick={() => void load()}>다시 불러오기</button>}>{err}</Empty> : <SkeletonRows rows={5} cols={[4, 16, 6]} />}
-    </section>
-  );
+  if (!data) return <LoadState whole what="설계함을" lost={err} retry={load} rows={5} cols={[4, 16, 6]} />;
 
   const res = detail?.result, turn = res?.alignment, ready = !busy && detail?.pair.id === pairId;
   const step = [pcb, mech].find((f) => f?.format === "step"), blank = [pcb, mech].find(noUnits), missing: Kind | "" = !pcb ? "pcb" : !mech ? "mech" : "";

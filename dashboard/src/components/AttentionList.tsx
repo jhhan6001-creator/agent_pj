@@ -6,12 +6,13 @@ import { IconInfo, IconNext } from "./icons/AxIcons";
 import { fmtAgo } from "../api/client";
 import type { AttentionItem } from "../lib/homeSignals";
 import { StatusMark } from "./Glyphs";
+import LoadState, { LoadFail } from "./LoadState";
 import { ProjectThumb } from "./ProjectThumb";
 import { Word } from "./ui";
 
-export default function AttentionList({ items, loaded, criteria, onOpen, onBottlenecks }: {
-  items: AttentionItem[]; loaded: boolean; criteria: string;
-  onOpen: (projectId: string) => void; onBottlenecks: () => void;
+export default function AttentionList({ items, loaded, lost = "", retry, criteria, onOpen, onBottlenecks }: {
+  items: AttentionItem[]; loaded: boolean; /** 못 받은 자료와 이유. 있으면 「없습니다」라고 말하지 않는다 */ lost?: string; retry: () => unknown; criteria: string;
+  onOpen: (projectId: string, tab?: string) => void; onBottlenecks: () => void;
 }) {
   const danger = items.filter((i) => i.severity === "danger").length;
   return (
@@ -19,13 +20,13 @@ export default function AttentionList({ items, loaded, criteria, onOpen, onBottl
     <section className="light-studio overflow-hidden" aria-labelledby="attn-h">
       <div className="sec-h">
         <h2 id="attn-h" className="t-section">지금 확인할 항목</h2>
-        {loaded && items.length > 0 && <span className="sec-n num">{items.length}건{danger > 0 && <b>긴급 {danger}</b>}</span>}
+        {loaded && items.length > 0 && <span className="sec-n num">{items.length}건{danger > 0 && <b>먼저 볼 것 {danger}</b>}</span>}
         <span className="ml-auto inline-flex h-8 w-8 items-center justify-center rounded-md text-fg-subtle hover:text-fg" title={criteria}
           tabIndex={0} role="img" aria-label={criteria}><IconInfo className="h-4 w-4" aria-hidden /></span>
       </div>
-      {!loaded ? (
-        <p className="px-5 py-5 text-sm text-fg-muted" role="status">확인할 항목을 불러오는 중입니다.</p>
-      ) : items.length === 0 ? (
+      {lost && items.length > 0 && <LoadFail word="일부를 불러오지 못했습니다" retry={retry}>{lost}</LoadFail>}
+      {items.length === 0 && (lost || !loaded) ? <LoadState what="확인할 항목을" lost={lost} retry={retry} rows={2} cols={[5, 20, 6]} />
+      : items.length === 0 ? (
         <p className="flex items-center gap-2 px-5 py-5 text-sm text-fg-secondary">
           <StatusMark shape="ok" className="text-ok" />지금 확인할 항목이 없습니다. 아래 진행 현황에서 과제별 상태를 볼 수 있습니다.
         </p>
@@ -41,9 +42,9 @@ export default function AttentionList({ items, loaded, criteria, onOpen, onBottl
               <div className="flex items-center gap-3 max-md:col-start-2 max-md:row-start-1">
                 {it.at && <time className="num whitespace-nowrap text-xs text-fg-muted" dateTime={it.at}>{fmtAgo(it.at)}</time>}
                 <button className="btn-ghost min-w-[7.4rem] whitespace-nowrap"
-                  onClick={() => (it.target === "bottlenecks" ? onBottlenecks() : onOpen(it.project_id))}
-                  aria-label={`${it.project_name} ${it.target === "bottlenecks" ? "병목 목록 보기" : "과제 열기"}`}>
-                  {it.target === "bottlenecks" ? "병목 보기" : it.kind === "팀장 승인" ? "검토하기" : "과제 열기"}<IconNext className="h-4 w-4" />
+                  onClick={() => (it.target === "bottlenecks" ? onBottlenecks() : onOpen(it.project_id, it.tab))}
+                  aria-label={`${it.project_name} ${it.act}`}>
+                  {it.act}<IconNext className="h-4 w-4" />
                 </button>
               </div>
             </li>

@@ -8,6 +8,7 @@ import { TrackLabel } from "./Glyphs";
 import { IconOpen } from "./icons/AxIcons";
 import { evidenceOrder, groupEvidence, replaced, unverified } from "../lib/evidence";
 import { quantDelta, quantText, UNMEASURED } from "../lib/measure";
+import { tie } from "../lib/text";
 import WorkWeeks, { weeksOf } from "./WorkWeeks";
 
 const STEP_TONE: Record<StageStatus, { num: string; label: string; hint: string }> = {
@@ -191,7 +192,7 @@ export function EvidenceTable({ items, showProject = false, onOpenProject, onDec
     return (
       <li key={e.id} data-hl={e.id} data-flip={e.id} data-old={replaced(e) || undefined}>
         <GradeMark grade={e.evidence_grade} />
-        <p className="ev-claim" data-open={unverified(e) || undefined}>{e.claim_summary}</p>
+        <p className="ev-claim" data-open={unverified(e) || undefined}>{tie(e.claim_summary)}</p>
         <div className="ev-more-of">
           <div className="shelf-meta">
             {unverified(e) && <Word tone="warn" shape="warn">출처 미확인</Word>}

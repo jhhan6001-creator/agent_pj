@@ -8,7 +8,7 @@ import { Step, Steps } from "../components/Steps";
 import { useArmed } from "../hooks/useArmed";
 import { PageTabs, pageTabPanelProps } from "../components/PageTabs";
 import { SubNav } from "../components/SubNav";
-import { Dots, Empty, PageHeader, Word } from "../components/ui";
+import { Dots, Empty, PageHeader, Soft, Word } from "../components/ui";
 import { McpConnect, PersonalKeys } from "./MyModelSettings";
 import { ProviderMark } from "../components/ProviderMark";
 import { StatusMark, type MarkShape } from "../components/Glyphs";
@@ -19,7 +19,10 @@ import { SESSION_EXPIRED, AUTO_ROUTE, fmtDay, fmtNear } from "../api/client";
 import { useFlip } from "../lib/flip";
 import { LimitMeters, RouteStop, type StopState } from "../components/ConnectRoute";
 import { MyDevicesPanel } from "../components/MyDevices";
-import { Disclosure, SkeletonRows } from "../components/motion";
+import { Disclosure } from "../components/motion";
+import LoadState, { LoadFail, NotFresh, STALE } from "../components/LoadState";
+import { sentence } from "../lib/dialogText";
+import useLoad from "../hooks/useLoad";
 import { ask } from "../lib/ask";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
@@ -195,6 +198,10 @@ function useConnectStatus(revision: number) {
   return { data, error, refresh };
 }
 
+/** 못 읽은 까닭 뒤에 늘 붙는 말: 화면이 못 읽었을 뿐 PC 연결은 살아 있다 */
+const KEEP = "PC 연결은 서버에 그대로 남아 있습니다.";
+const keepText = (why: string) => !why ? "" : !navigator.onLine ? `인터넷 연결이 끊겼습니다. ${KEEP}` : why === SESSION_EXPIRED ? EXPIRED_KEEP_TEXT : `${sentence(why)} ${KEEP}`;
+
 type Tab = "subs" | "pc" | "adv";
 const TAB_KEY = "rdax.aiTab";
 
@@ -207,7 +214,7 @@ export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
   return (
     <div className="min-h-app">
       <PageHeader padded title="내 AI 연결"
-        desc="개인 AI 구독(ChatGPT · Claude · Gemini)을 내 PC로 연결합니다. 회사 메일은 「내 설정」에서 연결합니다."
+        desc="ChatGPT · Claude · Gemini 개인 구독을 내 PC에 연결합니다. 회사 메일은 내 설정에서 연결합니다."
         right={mobile ? undefined : <button className="btn-ghost" onClick={() => setRevision(v => v + 1)}><IconRefresh className="h-4 w-4" />새로고침</button>} />
       <PageTabs label="내 AI 연결 메뉴" idBase="ai" value={tab} onChange={setTab} className="px-7 max-md:px-4"
         items={TABS} />
@@ -221,10 +228,8 @@ export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
 }
 
 function AdvancedSettings({ toast, revision }: { toast: Toast; revision: number }) {
-  const [c, setC] = useState<AiConnection | null>(null);
-  const [error, setError] = useState("");
-  const load = useCallback(() => { api.aiConnection().then((d) => { setC(d); setError(""); }).catch((e) => { setC(null); setError(e.message); }); }, []);
-  useEffect(() => { load(); const t = window.setInterval(load, 15000); return () => window.clearInterval(t); }, [load, revision]);
+  const { data: c, lost, load } = useLoad(() => api.aiConnection(), [], revision);
+  useEffect(() => { const t = window.setInterval(load, 15000); return () => window.clearInterval(t); }, [load]);
 
   const setEngine = async (engine: string) => {
     try { await api.putWorker({ preferred_engine: engine }); load(); toast(engine ? `기본 구독을 ${ENGINE_SHORT[engine]}로 정했습니다.` : "기본 구독을 자동 선택으로 바꿨습니다.", "ok"); }
@@ -241,7 +246,7 @@ function AdvancedSettings({ toast, revision }: { toast: Toast; revision: number 
   ];
 
   return (
-    <div className="flex gap-6 px-7 py-5 max-lg:flex-col max-lg:gap-4 max-md:px-4 max-md:py-4">
+    <div className="with-subnav px-7 py-5 max-md:px-4 max-md:py-4">
       <SubNav label="고급 설정" value={tab} onChange={setTab} items={TABS} />
       <div className="min-w-0 flex-1">
         {tab === "keys" && <PersonalKeys toast={toast} />}
@@ -250,13 +255,13 @@ function AdvancedSettings({ toast, revision }: { toast: Toast; revision: number 
           <article className="panel" aria-labelledby="hosted-engines">
             <header className="route-head">
               <h2 id="hosted-engines" className="t-section">서버에서 내 구독 쓰기</h2>
+              {c && <NotFresh lost={lost} />}
               {c && c.enabled && c.active_label && <Word tone="accent" shape="ok">{c.active_label} 구독 사용 가능</Word>}
               <p className="route-now">내 PC를 쓰지 않을 때만 서버가 내 ChatGPT · Gemini 로그인으로 처리하는 <b>이전 방식</b>입니다. 기본은 「구독 연결」의 내 PC 연결입니다.</p>
             </header>
             {c && !c.server_enabled && <p className="flex items-start gap-2 border-t border-line px-5 py-3 text-t4 text-warn max-md:px-4">
               <IconRisk className="mt-0.5 h-4 w-4 shrink-0 text-warn-icon" />서버에서 호스팅 연결이 꺼져 있습니다 (HOSTED_CLI_ENABLED=false).</p>}
-            {error && !c && <p role="alert" className="flex flex-wrap items-center gap-2 border-t border-line px-5 py-4 text-t4 text-warn max-md:px-4">{error}<button type="button" className="btn-ghost touch" onClick={load}>다시 확인</button></p>}
-            {!c && !error && <SkeletonRows rows={2} cols={[2.4, 12, 8, 6]} />}
+            {!c && <LoadState what="서버 구독 상태를" lost={lost} retry={load} rows={2} cols={[2.4, 12, 8, 6]} />}
             {c && (c.profiles.length
               ? <div className="trail route" data-flat="plain"><section><ul aria-label="서버 구독">{c.profiles.map((p) => <EngineRow key={p.engine} p={p} toast={toast} onChanged={load} />)}</ul></section></div>
               : <div className="border-t border-line"><Empty art="ai" compact>서버 구독을 쓸 수 없습니다.</Empty></div>)}
@@ -430,8 +435,8 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
   );
   return (
     <section className="space-y-4 px-7 py-5 max-md:px-4 max-md:py-4">
-      {error && !navigator.onLine ? <Empty art="offline" action={<button className="btn-ghost" onClick={refresh}>다시 확인</button>}>인터넷 연결이 끊겼습니다. PC 연결은 서버에 그대로 유지됩니다.</Empty>
-        : error && <p role="alert" className="flex flex-wrap items-center gap-2 text-t4 text-warn">{error === SESSION_EXPIRED ? EXPIRED_KEEP_TEXT : `${error} (PC 연결은 서버에 그대로 유지됩니다)`} <button className="btn-ghost" onClick={refresh}>다시 확인</button></p>}
+      {!data ? <LoadState whole what="내 PC 상태를" lost={keepText(error)} retry={refresh} rows={3} cols={[2.4, 10, 14, 6]} />
+        : error && <div className="panel"><LoadFail word={STALE} retry={refresh}>{keepText(error)}</LoadFail></div>}
       {data?.route_requires_pc && <div className="flex flex-wrap items-center gap-2 text-t4 text-warn">
         <p>기존 PC의 등록이 해제되었습니다. 개인 구독으로 AX 작업을 하려면 PC를 다시 연결하세요.</p>
         {!mobile && <button className="btn-ghost" disabled={busy} onClick={async () => {
@@ -442,7 +447,6 @@ function ConnectPanel({ toast, revision }: { toast: Toast; revision: number }) {
       {!mobile && data?.route && data.route !== AUTO_ROUTE && !data.devices.some(d => d.id === data.route) &&
         <button className="btn-ghost" onClick={() => change(async () => { await api.routeConnect(""); })}>등록이 만료된 PC 선택 해제</button>}
 
-      {!error && !data && <div className="panel"><SkeletonRows rows={3} cols={[2.4, 10, 14, 6]} /></div>}
       {data && data.devices.length === 0 && <article className="panel" aria-labelledby="pc-first">
         <header className="route-head"><h2 id="pc-first" className="t-section">내 PC 연결</h2>
           <p className="route-now">GPT · Claude · Gemini 구독은 PC의 RD-AX Connect로 씁니다. 창을 닫아도 트레이에서 연결을 유지합니다.</p></header>
@@ -833,7 +837,7 @@ function ProviderStop({ provider, rank, lead, onPath, solo, pc, toast, reload, l
     : checkJob.state === "pending" ? "PC의 RD-AX Connect 창에서 ‘확인 실행’을 눌러 승인하세요." : "PC에서 답변을 기다리는 중입니다.");
   const sub = checking ? <span role="status">{checking}</span>
     : checkFailed && loggedIn ? lastCheck.detail
-    : loggedIn ? [acct!.account || `${b.plan} 로그인 확인됨`, provider !== "agy" && planText(b.plan, acct!.plan)].filter(Boolean).join(" · ")
+    : loggedIn ? <Dots items={[<Soft key="who">{acct!.account || `${b.plan} 로그인 확인됨`}</Soft>, provider !== "agy" && planText(b.plan, acct!.plan)]} />
     : updateRequired ? "Antigravity CLI 1.5.22 이상으로 업데이트하세요." : b.sub;
   return (
     <RouteStop id={`route-${provider}`} lead={lead} onPath={onPath} mark={<ProviderMark provider={b.mark} size={26} />} name={b.label} rank={`${rank}순위`} sub={sub} state={state} word={word}
@@ -903,7 +907,7 @@ function LoginSteps({ provider, device, job, toast, reload, onCancel }: {
 function SubscriptionHub({ toast, revision, onOpenPc, onOpenAdv }: { toast: Toast; revision: number; onOpenPc: () => void; onOpenAdv: () => void }) {
   const mobile = useIsMobile();
   const [c, setC] = useState<AiConnection | null>(null);
-  const load = useCallback(() => { api.aiConnection().then(setC).catch(() => setC(null)); }, []);
+  const load = useCallback(() => { api.aiConnection().then(setC).catch(() => undefined); }, []); // 못 읽으면 보던 값을 둔다. 이 값은 예전 서버 로그인 안내에만 쓴다
   useEffect(() => { load(); const t = window.setInterval(load, 15000); return () => window.clearInterval(t); }, [load, revision]);
   const { data: pc, error, refresh } = useConnectStatus(revision);
   const reload = () => { load(); refresh(); };
@@ -935,7 +939,7 @@ function SubscriptionHub({ toast, revision, onOpenPc, onOpenAdv }: { toast: Toas
   // 연결할 구독이 둘 이상이면 차례로 이어 주는 한 단추(SetupAll), 하나면 그 줄의 단추가 이 화면의 주 단추다
   const waiting = pc && readyPc ? saved.filter((p) => pc[`${p}_allowed`] && !(p === "agy" && pc.agy_availability === "setup_required") && !loggedInOn(pc, readyPc, p)) : [];
   const now = !pc ? null : usable.length
-    ? <>AX 작업은 지금 <b>{BRAND[usable[0]].label}</b> · 내 PC({readyPc!.hostname})로 실행됩니다{usable[1] && <span> · 다음: {BRAND[usable[1]].label}</span>}</>
+    ? <Dots items={[<>AX 작업은 지금 <b>{BRAND[usable[0]].label}</b>로 실행됩니다</>, `내 PC ${readyPc!.hostname}`, usable[1] && `다음: ${BRAND[usable[1]].label}`]} />
     : !readyPc ? <>지금 응답할 수 있는 내 PC가 없습니다. 내 PC를 연결하거나 켜면 실제 실행 경로가 여기에 표시됩니다.</>
     : waiting.length < saved.length && saved.some((p) => loggedInOn(pc, readyPc, p)) ? <>PC에는 로그인되어 있지만 AX 작업에 아직 쓰지 않습니다. 쓸 구독의 줄에서 사용을 켜세요.</>
     : <>내 PC는 준비되었습니다. 구독을 하나 이상 연결하면 실제 실행 경로가 여기에 표시됩니다.</>;
@@ -944,6 +948,7 @@ function SubscriptionHub({ toast, revision, onOpenPc, onOpenAdv }: { toast: Toas
       <article className="panel">
         <header className="route-head">
           <h2 id="sub-hub" className="t-section">연결 경로</h2>
+          {pc && <NotFresh lost={keepText(error)} />}
           {!!pc?.devices.length && (draft
             ? <div className="flex gap-2">
                 <button type="button" className="btn-ghost" disabled={saving} onClick={() => { flip.capture(); setDraft(null); }}>취소</button>
@@ -954,8 +959,7 @@ function SubscriptionHub({ toast, revision, onOpenPc, onOpenAdv }: { toast: Toas
             ? <p className="route-now" aria-live="polite">다음 PC 요청부터 <b>{draft.map((p, k) => `${k + 1}순위 ${BRAND[p].label}`).join(" · ")}</b> 순서로 실행됩니다.</p>
             : now && <p className="route-now" aria-live="polite">{now}</p>}
         </header>
-        {error && !pc && <p role="alert" className="flex flex-wrap items-center gap-2 border-t border-line px-5 py-4 text-t4 text-warn">{error === SESSION_EXPIRED ? EXPIRED_KEEP_TEXT : error}<button className="btn-ghost touch" onClick={refresh}>다시 확인</button></p>}
-        {!error && !pc && <SkeletonRows rows={4} cols={[2.4, 10, 14, 6]} />}
+        {!pc && <LoadState what="연결 상태를" lost={keepText(error)} retry={refresh} rows={4} cols={[2.4, 10, 14, 6]} />}
         {pc && !draft && waiting.length > 1 && <SetupAll pc={pc} order={saved} toast={toast} refresh={refresh} />}
         {pc && <div className="trail route" ref={flip.ref}>
           <section><ol aria-label="요청이 지나는 순서">

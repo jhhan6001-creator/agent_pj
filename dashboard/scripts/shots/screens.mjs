@@ -5,6 +5,20 @@ const IDEA = "P-SYN-004"; // 발의 단계 과제(합성)
 const COPILOT_BTN = "[data-copilot-open], .mobile-ai-fab button";
 // 4.30.0: 지식·기준 관리 › 관제의 구역 (짧은 이름, 목차에 적힌 말)
 const ADMIN = [["quality", "코파일럿 품질"], ["monitor", "시스템 관제"], ["providers", "AI 연결 현황"], ["rag", "지식창고"], ["cost", "API 비용"], ["access", "팀원 · 권한 설정"], ["vault", "사내 기준 자료실"], ["toolchain", "공학 툴체인"]];
+const tab = (name) => ({ selector: `[role=tab]:has-text("${name}")`, wait: 700 });
+// 4.30.0: 공학 탭 세 개와 자료가 쌓였을 때의 화면. PC · 휴대폰이 같은 목록을 쓴다
+const FULL = [
+  { name: "ws-circuit", hash: `p/${P}`, scenario: "bench", steps: [tab("회로")], must: [".rig"] },
+  { name: "ws-design", hash: `p/${P}`, scenario: "bench", steps: [tab("설계함")], must: [".rig"] },
+  { name: "ws-firmware", hash: `p/${P}`, scenario: "bench", steps: [tab("펌웨어")], must: [".rig"] },
+  { name: "ws-stopped", hash: `p/${P}`, scenario: "flow42", must: ["[data-run-health]"] }, // 마지막 실행이 멈춘 과제
+  { name: "flow-stopped", hash: `p/${P}`, scenario: "flow42", steps: [tab("AI 분석 흐름도")], must: [".flow-stage, .flow-list"] },
+  { name: "plan-review", hash: `p/${P}`, scenario: "plan-review", steps: [tab("과제 계획")], must: [".plan-course"] },
+  { name: "studio-many", hash: `p/${P}`, scenario: "studio", steps: [tab("목표 · 입력자료 · 산출물")] },
+  { name: "idea-many", hash: `p/${IDEA}`, scenario: "idea", must: [".idea-doc"] },
+  { name: "rules", hash: "research/rules" },
+  { name: "reference", hash: "research/reference" },
+];
 export const SCREENS = {
   desktop: [
     { name: "desk", hash: "home" },
@@ -41,11 +55,12 @@ export const SCREENS = {
     { name: "cal-busy-annual", hash: "calendar", scenario: "calendar-busy", steps: [{ click: "연간" }] },
     { name: "drawer", hash: "calendar", steps: [{ selector: ".fc-event" }] },
     { name: "improve-inbox", hash: "improve", scenario: "admin" },
-    ...ADMIN.map(([name, label]) => ({ name: `admin-${name}`, hash: "improve", scenario: "admin", steps: [{ click: "관제" }, { click: label }] })),
+    ...ADMIN.map(([name, label]) => ({ name: `admin-${name}`, hash: "improve", scenario: "admin", steps: [{ click: "관제" }, { section: label }] })),
     { name: "models", hash: "models" },
     { name: "models-on", hash: "models", scenario: "connected" }, // 4.30.0: 내 PC와 구독이 이어진 상태
     { name: "settings", hash: "settings" },
-    { name: "office", hash: "office" },
+    { name: "office", hash: "office", scenario: "runs" },
+    ...FULL,
     { name: "login", hash: "home", session: false, expect: ["401"] },
     { name: "boot", hash: "", boot: true, expect: ["ERR_FAILED"] },
     { name: "copilot", hash: "home", steps: [{ press: "Control+k" }] },
@@ -82,7 +97,9 @@ export const SCREENS = {
     { name: "models", hash: "models" },
     { name: "models-on", hash: "models", scenario: "connected" },
     { name: "settings", hash: "settings" },
+    { name: "office", hash: "office", scenario: "runs" },
     { name: "more", hash: "more", must: ["text=내 AI 연결"] },
+    ...FULL,
     { name: "login", hash: "home", session: false, expect: ["401"] },
     { name: "boot", hash: "", boot: true, expect: ["ERR_FAILED"] },
     { name: "copilot", hash: "home", steps: [{ selector: COPILOT_BTN }] },
@@ -93,10 +110,12 @@ export const SCREENS = {
 
 // 곱하는 조건(밝은 판, 계획안 14.2)
 export const EXTRA = [
-  { label: "w1024", size: { width: 1024, height: 768 }, kind: "desktop", screens: ["desk", "ws-brief", "cal-month", "copilot"] },
-  { label: "w320", size: { width: 320, height: 640 }, kind: "mobile", screens: ["today", "ws-brief", "cal-list", "copilot"] },
+  // 4.30.0: 1920px 화면을 반으로 나눈 창(960px)을 더했다. 관리 표와 달력 칸이 여기서 가장 좁다
+  { label: "w960", size: { width: 960, height: 900 }, kind: "desktop", screens: ["desk", "team", "ws-brief", "ws-design", "ws-firmware", "cal-month", "cal-week", "cal-annual", "admin-monitor", "admin-providers", "admin-access", "settings"] },
+  { label: "w1024", size: { width: 1024, height: 768 }, kind: "desktop", screens: ["desk", "ws-brief", "cal-month", "copilot", "ws-circuit", "flow-stopped", "idea-many", "admin-toolchain"] },
+  { label: "w320", size: { width: 320, height: 640 }, kind: "mobile", screens: ["today", "ws-brief", "cal-list", "copilot", "ws-firmware", "idea-many", "rules", "account"] },
   { label: "zoom200", size: { width: 720, height: 450 }, scale: 2, kind: "desktop", screens: ["desk", "ws-brief", "cal-month", "models"] },
-  { label: "font-large", size: { width: 1440, height: 900 }, font: "large", kind: "desktop", screens: ["desk", "ws-brief", "cal-month", "models"] },
+  { label: "font-large", size: { width: 1440, height: 900 }, font: "large", kind: "desktop", screens: ["desk", "ws-brief", "cal-month", "models", "team", "ws-circuit", "flow-stopped"] },
   { label: "reduced-motion", size: { width: 1440, height: 900 }, reducedMotion: true, kind: "desktop", screens: ["desk", "copilot"] },
   { label: "reduced-transparency", size: { width: 1440, height: 900 }, reducedTransparency: true, kind: "desktop", screens: ["copilot", "modal"], mobileScreens: ["sheet"] },
   { label: "forced-colors", size: { width: 1440, height: 900 }, forcedColors: true, kind: "desktop", screens: ["desk", "ws-brief", "modal"] },

@@ -36,10 +36,10 @@ export function resultTone(kind: string): { tone: ResultTone; label: string } {
   return { tone: "ok", label: "완료" };
 }
 
-/** 앞의 이모지 · 꾸밈 기호를 걷어 낸 첫 줄 (카드 제목용) */
+/** 앞의 이모지 · [꼬리표] · 꾸밈 기호를 걷어 낸 첫 줄 (카드 제목용). 상태는 옆의 말이 알린다 */
 export function resultHeadline(r: Pick<RecentResult, "message" | "text">): string {
   const src = (r.message || r.text || "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
-  return src.replace(/^[^\p{L}\p{N}]+/u, "").trim() || "AI 작업이 끝났습니다";
+  return src.replace(/^[^\p{L}\p{N}[]+/u, "").replace(/^\[[^\]]{1,24}\]/, "").replace(/^[^\p{L}\p{N}]+/u, "").replace(/\*/g, "").trim() || "AI 작업이 끝났습니다";
 }
 
 export type PersonalStage = "queued" | "approval" | "running" | "done" | "failed" | "team";

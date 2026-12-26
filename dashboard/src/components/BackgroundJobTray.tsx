@@ -6,11 +6,11 @@
 //    그림은 다른 줄과 같은 선 그림(KindMark). 3D 그림은 홀로 서는 큰 자리에만 쓴다. 제목은 두 줄까지 보인다
 import { ChevronRight } from "lucide-react";
 import { fmtAgo, type BackgroundJob } from "../api/client";
+import { resultLine } from "../lib/aiActivity";
 import { JOB_KIND_LABEL, useBgJobs } from "../lib/bgJobs";
-import { requestProjectTab } from "../lib/copilotBus";
 import { jobsToCheck, markJobSeen, useJobsSeen } from "../lib/jobsSeen";
 import { taskIcon } from "../lib/workIcons";
-import { openCopilot } from "../lib/copilotBus";
+import { openCopilot, requestProjectTab } from "../lib/copilotBus";
 import { KindMark } from "./AgentMark";
 import { Word } from "./ui";
 
@@ -55,7 +55,7 @@ export default function BackgroundJobTray({ onOpen, limit = 6 }: {
                   <span className="line-clamp-2 break-keep text-t4 font-semibold text-fg-strong">{j.title}</span>
                   <span className="line-clamp-2 break-keep text-t5 text-fg-muted">
                     {JOB_KIND_LABEL[j.kind] ?? "AI 작업"} · {j.status === "running" ? `${fmtAgo(j.started_at)} 시작` : `${fmtAgo(j.finished_at)} ${j.status === "done" ? "완료" : "멈춤"}`}
-                    {j.status !== "running" && j.message ? ` · ${j.message}` : ""}
+                    {j.status !== "running" && j.message ? ` · ${resultLine(j)}` : ""}
                   </span>
                 </span>
                 {j.status === "running" ? <Word tone="run" shape="run">진행 중</Word>

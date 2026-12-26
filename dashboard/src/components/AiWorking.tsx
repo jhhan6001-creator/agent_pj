@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check } from "lucide-react";
 import type { BusEvent } from "../api/client";
-import { agentWords, cleanStep, engineFor, personalFor, useAiActivity } from "../lib/aiActivity";
+import { engineFor, personalFor, stepText, useAiActivity } from "../lib/aiActivity";
 import { spanText } from "../lib/dates";
 import { ENGINE_INK, EngineGlyph, PERSONAL_INK, PersonalGlyph, providerName } from "./AiSignals";
 import { ProviderMark, providerKey } from "./ProviderMark";
@@ -42,7 +42,7 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
     for (const e of events) {
       if (e.project_id !== projectId || e.type !== "progress") continue;
       if (e.created_at && Date.parse(e.created_at) < since - 2000) continue;
-      const s = agentWords(cleanStep(e.message));
+      const s = stepText(e.message);
       if (s && out[out.length - 1] !== s) out.push(s);
     }
     return out.slice(-4);

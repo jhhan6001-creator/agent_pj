@@ -1,11 +1,13 @@
 // 관리자 모드: LLM 비용 · 토큰 (v0.6: 'AX 두뇌' 탭에서 관리자 모드로 이동)
 //  4.30.0 (ADR 050): 숫자 띠 → 같은 날짜 자를 쓰는 두 그림(비용 · 토큰) → 어디에 썼나 표 셋.
 //   표의 막대는 모두 「기간 합계에서 차지하는 몫」이라 표가 달라도 길이를 서로 견줄 수 있다
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { api, fmtDay, fmtUsd, type Costs, type Project } from "../api/client";
+import { api, fmtDay, fmtUsd, type Project } from "../api/client";
+import useLoad from "../hooks/useLoad";
 import ChartTip from "./ChartTip";
 import { ChartTable } from "./ChartTable";
+import LoadState, { NotFresh } from "./LoadState";
 import { SegChoice } from "./SegTabs";
 import StatStrip from "./StatStrip";
 import { useTeamPeople } from "./People";
@@ -78,10 +80,8 @@ function SpendTable({ head, rows, total }: { head: string; rows: SpendRow[]; tot
 }
 
 export default function CostPanel({ tick, projects }: { tick: number; projects: Project[] }) {
-  const [costs, setCosts] = useState<Costs | null>(null);
-  const [failed, setFailed] = useState(false);
   const [days, setDays] = useState("30");
-  useEffect(() => { api.costs(Number(days)).then((c) => { setCosts(c); setFailed(false); }).catch(() => setFailed(true)); }, [days, tick]);
+  const { data: costs, lost, load } = useLoad(() => api.costs(Number(days)), [days], tick);
   const daily: Daily[] = useMemo(() => (costs?.daily ?? []).map((d) => ({ ...d, day: fmtDay(String(d.day)) })), [costs]);
   const shown = PROVIDERS.filter((p) => daily.some((d) => (d[`${p.key}_tokens`] ?? 0) > 0));
   const people = useTeamPeople(true);
@@ -90,8 +90,8 @@ export default function CostPanel({ tick, projects }: { tick: number; projects: 
   const models = costs?.by_model ?? [], payers = costs?.by_payer ?? [];
   const total = costs?.total_cost_usd ?? 0;
   return (
-    <Card title="API 비용 · 토큰" right={<SegChoice label="기간" size="sm" value={days} onChange={setDays} items={["7", "30", "90"].map((d) => ({ id: d, label: `${d}일` }))} />}>
-      {!costs ? <Empty compact art={failed ? "offline" : undefined}>{failed ? "비용 기록을 읽지 못했습니다. 기간을 다시 고르면 한 번 더 읽습니다." : "불러오는 중입니다."}</Empty>
+    <Card title="API 비용 · 토큰" right={<>{costs && <NotFresh lost={lost} />}<SegChoice label="기간" size="sm" value={days} onChange={setDays} items={["7", "30", "90"].map((d) => ({ id: d, label: `${d}일` }))} /></>}>
+      {!costs ? <LoadState what="비용 기록을" lost={lost} retry={load} rows={4} />
         : daily.length === 0 ? <Empty art="done" compact>이 기간에는 LLM 호출 기록이 없습니다.</Empty> : (
         <>
           <StatStrip label={`최근 ${days}일 비용과 호출`} band items={[

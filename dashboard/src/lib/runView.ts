@@ -4,7 +4,7 @@
 //    끝난 단계와 차례를 기다리는 단계에는 표시가 없다
 //  · 빛길(RunStage)은 앞뒤를, 시간 줄(RunLanes)은 걸린 시간을 그린다. 전체 작업량을 모르므로 몇 % 라는 수는 만들지 않는다
 import type { ExecEvent, Pipeline, RunInfo } from "../api/client";
-import { agentLabel, agentWords, cleanStep } from "./aiActivity";
+import { agentLabel, agentWords, cleanStep, stepText } from "./aiActivity";
 import { say, type State } from "./bench";
 import { tookText } from "./dates";
 
@@ -99,7 +99,7 @@ export function runSteps(p: Pipeline, latest: boolean): RunStep[] {
         : reused ? quiet("지난 결과 사용") : d.kind === "router" && d.status === "passed" ? quiet(`${tasks.length}단계로 나눔`) : stepState(d.status, { active, retry: retried(d.message) }),
       col: cols.indexOf(n.position.x), row: n.position.y / 120,
       begun: review ? passed === tasks.length : !["idle", "queued"].includes(d.status), done: review ? passed === tasks.length : d.status === "passed", reused,
-      note: d.kind === "router" ? routeNote(d.message) : ["running", "queued", "idle"].includes(d.status) || reused ? "" : agentWords(cleanStep(d.message)),
+      note: d.kind === "router" ? routeNote(d.message) : ["running", "queued", "idle"].includes(d.status) || reused ? "" : stepText(d.message),
       instruction: d.instruction ?? "",
       before: p.edges.filter((e) => e.target === n.id && shown.has(e.source)).map((e) => e.source), after: p.edges.filter((e) => e.source === n.id && shown.has(e.target)).map((e) => e.target),
     };
@@ -215,9 +215,9 @@ export function linkPath(a: Pick<RunStep, "col" | "row">, b: Pick<RunStep, "col"
  *  active = 그 실행이 아직 살아 있다, split = 일을 단계로 나눈 실행이다 */
 export function eventWords(e: Pick<ExecEvent, "agent_id" | "status" | "message"> & { data?: ExecEvent["data"] },
   { active = true, split = /^tier\d/.test(cleanStep(e.message)) }: { active?: boolean; split?: boolean } = {}): { state: State; more: string } {
-  const text = agentWords(cleanStep(e.message));
+  const text = stepText(e.message);
   if (e.agent_id === "router") return e.status === "failed" ? { state: say.stop("실패"), more: text } : { state: quiet(split ? "작업을 나눔" : "처리"), more: routeNote(e.message) };
-  if (e.agent_id === "human_gate") return e.status === "waiting" ? { state: active ? say.stop("승인 요청") : quiet("승인 요청"), more: agentWords(cleanStep(e.message.split("\n")[0])) } : { state: quiet("실행 완료"), more: "" };
+  if (e.agent_id === "human_gate") return e.status === "waiting" ? { state: active ? say.stop("승인 요청") : quiet("승인 요청"), more: stepText(e.message.split("\n")[0]) } : { state: quiet("실행 완료"), more: "" };
   if (e.agent_id === "reviewer") {
     const issues = (e.data?.issues ?? []).length, whose = /^(.+?) 리뷰:/.exec(text)?.[1];
     return { state: e.status === "rejected" ? say.care(issues ? `보완 요청 ${issues}건` : "보완 요청") : e.status === "escalated" ? say.stop("팀장 개입 필요") : quiet("검토 통과"), more: whose ? `${whose} 결과` : "" };

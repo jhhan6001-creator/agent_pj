@@ -2,11 +2,11 @@
 // (이력) v0.8 에이전트 가동 텔레메트리 — 행마다 상태(RUN/IDLE/ERR) · 라이브 경과 타이머 · 최근 24시간 1시간 단위 24칸
 import { useEffect, useState } from "react";
 import { fmtAgo, type AgentRow, type AgentTelemetry } from "../api/client";
-import { agentWords, cleanStep } from "../lib/aiActivity";
+import { stepText } from "../lib/aiActivity";
 import { spanText } from "../lib/dates";
 import AgentMark from "./AgentMark";
 import MiniBars from "./MiniBars";
-import { SkeletonRows } from "./motion";
+import LoadState from "./LoadState";
 import { StatusMark } from "./Glyphs";
 
 const STATE: Record<string, string> = { RUN: "text-run font-semibold", IDLE: "text-fg-muted", ERR: "text-danger font-semibold" };
@@ -19,7 +19,7 @@ const AGENT_KO: Record<string, string> = {
 /** 실행이 얼마나 이어지고 있는지 */
 export const elapsed = (fromIso: string, now: number) => (fromIso ? spanText((now - new Date(fromIso).getTime()) / 1000) : "");
 
-export default function AgentTelemetryPanel({ data, onRow }: { data: AgentTelemetry | null; onRow?: (r: AgentRow) => void }) {
+export default function AgentTelemetryPanel({ data, onRow, lost, retry = () => undefined }: { data: AgentTelemetry | null; onRow?: (r: AgentRow) => void; lost?: string; retry?: () => unknown }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
   const rows = data?.agents ?? [];
@@ -39,7 +39,7 @@ export default function AgentTelemetryPanel({ data, onRow }: { data: AgentTeleme
               const total = r.hours.reduce((a, b) => a + b, 0), errs = r.errors.reduce((a, b) => a + b, 0);
               return (
                 <button key={r.key} onClick={() => onRow?.(r)} className="run-row hover-row"
-                  title={`${r.label}${r.last_message ? ` · ${agentWords(cleanStep(r.last_message))}` : ` · 최근 ${hours}시간 실행 없음`}`}
+                  title={`${r.label}${r.last_message ? ` · ${stepText(r.last_message)}` : ` · 최근 ${hours}시간 실행 없음`}`}
                   aria-label={`${AGENT_KO[r.key] ?? r.label} ${STATE_KO[r.state] ?? r.state}, 최근 ${hours}시간 이벤트 ${total}건${errs ? `, 오류 ${errs}건` : ""}`}>
                   <AgentMark agent={r.key} running={r.state === "RUN"} />
                   <span className="truncate font-medium text-fg-strong">{AGENT_KO[r.key] ?? r.label}</span>
@@ -56,7 +56,7 @@ export default function AgentTelemetryPanel({ data, onRow }: { data: AgentTeleme
           <div className="run-row run-axis" aria-hidden><span>{hours}시간 전</span><span>지금</span></div>
         </>
       ) : data ? <div className="drow text-fg-muted">표시할 AI 분석 작업이 없습니다.</div>
-        : <SkeletonRows rows={5} cols={[7, 18, 2.5, 3]} />}
+        : <LoadState what="AI 작업 현황을" lost={lost} retry={retry} rows={5} cols={[7, 18, 2.5, 3]} />}
     </section>
   );
 }

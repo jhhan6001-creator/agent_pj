@@ -10,7 +10,8 @@ import { Check, Loader2, Send } from "lucide-react";
 import { IconApprove, IconCopy, IconNext, IconResearch, IconStage, IconToday } from "./icons/AxIcons";
 import ActionButton from "./ActionButton";
 import { copyText } from "../lib/clipboard";
-import { api, dayWord, type BriefItem, type DeskAction, type DeskFocusCard, type DeskProjectCard, type MorningDesk as Desk } from "../api/client";
+import { useAuth } from "../context/AuthContext";
+import { api, type BriefItem, type DeskAction, type DeskFocusCard, type DeskProjectCard, type MorningDesk as Desk } from "../api/client";
 import CollabCard from "./CollabCard";
 import { askCopilot, flashHighlight, openCopilot, requestProjectTab, useCopilotStatus } from "../lib/copilotBus";
 import { setBgJobs, useBgJobs } from "../lib/bgJobs";
@@ -19,9 +20,11 @@ import { BorderBeam, OpticalAperture, SpotlightCard } from "./fx";
 import { Disclosure } from "./motion";
 import { SegTabs } from "./SegTabs";
 import { Empty, Led } from "./ui";
+import { NotFresh, Retry } from "./LoadState";
 import { ProjectTagFor, ProjectThumb } from "./ProjectThumb";
-import { DESK_ICON, DESK_KIND, deskWhy, handoffTarget, overdueLabel } from "../lib/deskKinds";
+import { briefText, DESK_ICON, deskState, deskTitle, deskWhy, handoffTarget, overdueLabel } from "../lib/deskKinds";
 import { useDeskLayout } from "../lib/deskLayout";
+import { gateLead, gateTab } from "../lib/gate";
 import { taskIcon } from "../lib/workIcons";
 import DeskNow from "./DeskNow";
 
@@ -39,6 +42,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
   /** 4.19.0: 할 일이 없을 때 「참여 과제 보기」 (모바일은 과제 탭, 없으면 아래 과제 구역으로) */ onProjects?: () => void;
   toast: (t: string, tone?: Tone) => void;
 }) {
+  const { can } = useAuth();
   const [desk, setDesk] = useState<Desk | null>(null);
   const [err, setErr] = useState<{ text: string; denied: boolean } | null>(null);
   const [text, setText] = useState("");
@@ -48,12 +52,10 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
   const jobs = useBgJobs();
   const running = jobs.filter((j) => j.status === "running").length;
 
-  const load = useCallback(() => {
-    api.morningDesk()
-      .then((d) => { setDesk(d); setErr(null); setBgJobs(d.jobs); })
-      .catch((e) => setErr({ text: e.message || "잠시 뒤 다시 불러와 주세요.", denied: e?.status === 403 }));
-  }, []);
-  useEffect(() => { load(); }, [load, tick]);
+  const load = useCallback(() => api.morningDesk()
+    .then((d) => { setDesk(d); setErr(null); setBgJobs(d.jobs); })
+    .catch((e) => setErr({ text: e.message || "잠시 뒤 다시 불러와 주세요.", denied: e?.status === 403 })), []);
+  useEffect(() => { void load(); }, [load, tick]);
   useEffect(() => { const t = window.setInterval(load, 60000); return () => window.clearInterval(t); }, [load]);
 
   const [layout] = useDeskLayout();
@@ -77,7 +79,11 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
     if (a.kind === "open") {
       if (card.kind === "urgent") onUrgent?.();
       else if (card.kind === "collab_ask" || card.kind === "collab") openPlan(card.project_id);
-      else if (card.project_id) onOpen(card.project_id);
+      else if (card.project_id) {
+        // 승인할 것은 목표와 견줘 보는 탭에서, 물은 것은 과제 대화에서 답한다(과제 계기판의 다음 행동과 같은 자리)
+        if (card.kind === "gate") requestProjectTab(card.project_id, gateTab(card.ref?.gate_kind, can("view_artifacts")));
+        onOpen(card.project_id);
+      }
       return;
     }
     askCopilot(a.prompt);
@@ -97,7 +103,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
       <section aria-label="내 업무 데스크" className="panel" role="status">
         {err ? (
           <Empty art={err.denied ? "locked" : "offline"} title={err.denied ? "내 업무 데스크를 볼 권한이 없습니다" : "내 업무 데스크를 불러오지 못했습니다"}
-            action={<button type="button" className="btn-ghost" onClick={load}>다시 불러오기</button>}>
+            action={<Retry go={load} />}>
             {err.denied ? "팀장에게 권한을 요청한 뒤 다시 불러오세요." : err.text}
           </Empty>
         ) : (
@@ -126,6 +132,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
     } else if (item.kind === "urgent") onUrgent?.();
     else askCopilot(item.title + " 일정 확인해 줘");
   };
+  const behind = err ? (err.denied ? "내 업무 데스크를 볼 권한이 없습니다." : err.text) : ""; // 보던 데스크는 그대로인데 새로 읽지 못한 까닭
   const name = desk.user?.name || "";
   const greeting = greetingFor(new Date().getHours());
   const jobsRunning = Math.max(running, desk.jobs_running || 0);
@@ -134,7 +141,8 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
     { label: "진행 과제", value: desk.projects_total },
     { label: "AI 작업", value: jobsRunning },
   ];
-  const summary = deskWhy(brief?.items?.[0]?.reason);
+  const first = brief?.items?.[0];
+  const summary = first ? briefText(first.kind, first.reason) : "";
   const pad = mobile ? "p-4" : "p-6";
 
   // ---------------------------------------------------------------- 한 줄 명령 (두 배치가 함께 쓴다)
@@ -175,6 +183,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
         {name ? `${name}님, ` : ""}{greeting}
       </h1>
       {summary && <p className="mt-1 line-clamp-2 break-keep text-t4 text-fg-secondary">{summary}</p>}
+      {behind && <p className="mt-1"><NotFresh lost={behind} /></p>}
       <dl className="mt-4 flex divide-x divide-line" data-desk="pills">
         {stats.map((p) => (
           <div key={p.label} className="min-w-0 px-4 first:pl-0 last:pr-0">
@@ -212,7 +221,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
       {!brief.total && <p className="py-4 text-sm text-fg-muted">현재 표시할 우선 업무가 없습니다.</p>}
       <ul className="divide-y divide-line">
         {brief.items.map((item) => {
-          const why = deskWhy(item.reason);
+          const why = briefText(item.kind, item.reason);
           return (
           <li key={item.key} className="flex items-start gap-2 py-3">
             <button className="group flex min-w-0 flex-1 items-start gap-2 text-left" onClick={() => respond(item, "executed")}
@@ -326,7 +335,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
 
   if (layout === "next") {
     return (
-      <DeskNow desk={desk} err={!!err} mobile={mobile} me={me} armed={armed} busy={busy} running={jobsRunning}
+      <DeskNow desk={desk} err={behind} mobile={mobile} me={me} armed={armed} busy={busy} running={jobsRunning}
         onRun={run} onDisarm={() => setArmed("")} onPlan={openPlan} onBrief={respond} reload={load} toast={toast} onProjects={onProjects}
         command={<>{commandBar}{chips}</>} drafts={drafts} gps={desk.projects.length ? gps : null} tray={jobs.length ? tray : null} />
     );
@@ -354,12 +363,10 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
 function FocusCard({ c, armed, busy, onProject, onRun, onDisarm }: {
   c: DeskFocusCard; armed: boolean; busy: boolean; onProject: () => void; onRun: (a: DeskAction) => void; onDisarm: () => void;
 }) {
-  const k = DESK_KIND[c.kind] ?? DESK_KIND.stage;
+  const gate = c.ref?.gate_kind, k = deskState(c.kind, c.d_label, c.ref?.alert, gate);
   const ai = c.actions.filter((a) => a.kind !== "handoff");
   const handoff = c.actions.find((a) => a.kind === "handoff");
-  // 칩이 이미 말한 것(승인 대기 · 오늘 마감 · 병목)은 오른쪽 날짜와 이유 줄에서 되풀이하지 않는다
-  const day = dayWord(c.d_label, c.kind === "bottleneck");
-  const when = day === k.label ? "" : day.replace(/^병목\s*/, "");
+  // 칩이 이미 말한 것(승인 대기 · 2일 지남 · 병목)은 오른쪽 날짜와 이유 줄에서 되풀이하지 않는다
   const why = deskWhy(c.why);
   return (
     <li data-hl={c.id} className="py-4">
@@ -371,17 +378,17 @@ function FocusCard({ c, armed, busy, onProject, onRun, onDisarm }: {
             title="과제 계획으로 이동" aria-label={`${c.project_name} 과제 계획으로 이동`}>
             <ProjectTagFor id={c.project_id} name={c.project_name} title={c.title} />
           </button>
-        ) : <span className="min-w-0 truncate text-fg-muted">{c.project_name}</span>}
-        {when && <span className={`num ml-auto shrink-0 ${overdueLabel(c.d_label) ? "font-semibold text-danger" : "text-fg-secondary"}`}>{when}</span>}
+        ) : c.kind !== "urgent" && <span className="min-w-0 truncate text-fg-muted">{c.project_name}</span>}
+        {k.day && <span className={`num ml-auto shrink-0 ${overdueLabel(c.d_label) ? "font-semibold text-danger" : "text-fg-secondary"}`}>{k.day}</span>}
       </div>
       {/* 2줄: 제목 · 3줄: 이유 */}
-      <p className="mt-1.5 line-clamp-2 break-keep text-t3 text-fg-strong">{c.title}</p>
+      <p className="mt-1.5 line-clamp-2 break-keep text-t3 text-fg-strong">{deskTitle(c.title)}</p>
       {why && <p className="mt-0.5 line-clamp-2 break-keep text-t4-sub text-fg-muted">{why}</p>}
       {/* 4줄: 완료 시 → 다음 단계 */}
       {c.handoff && (
         <p className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-md bg-accent-soft px-2.5 py-1 text-xs text-accent" data-handoff>
           <IconNext className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          <span className="line-clamp-2 break-keep">{c.kind === "gate" ? "승인 시" : "완료 시"} {handoffTarget(c.handoff.text)}</span>
+          <span className="line-clamp-2 break-keep">{c.kind === "gate" ? gateLead(gate) : "완료 시"} {handoffTarget(c.handoff.text)}</span>
         </p>
       )}
       {/* 5줄: AI 버튼 + 단계 완료 · 다음 전환(두 번 눌러 확인) */}

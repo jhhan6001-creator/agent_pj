@@ -11,6 +11,7 @@ import "./styles/glass-aluminum.css"; // 4.21.0 브러시드 알루미늄 · 붕
 import "./styles/instruments.css"; // 4.30.0 계기: 과제 광학 레일 · 팀 현황 단계 띠 · 산출물 색인(ADR 050)
 import "./styles/motion-response.css"; // 4.30.0 광점 하나: 아이콘 · 단추 · 자리 바꿈 반응(ADR 050). 늘 맨 뒤
 import App from "./App";
+import PageBoundary from "./components/PageBoundary";
 import { AuthProvider } from "./context/AuthContext";
 
 // v0.85: 글자 크기 [기본 15px | 크게 17px] — 첫 화면부터 적용 (깜빡임 방지)
@@ -40,8 +41,10 @@ document.addEventListener("focusin", showFullText);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <AuthProvider>
-      <App />
-    </AuthProvider>
+    <PageBoundary page="app" whole>
+      <AuthProvider>
+        <App />
+      </AuthProvider>
+    </PageBoundary>
   </StrictMode>,
 );

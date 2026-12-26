@@ -8,17 +8,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Send } from "lucide-react";
 import { IconNext } from "./icons/AxIcons";
 import { api, fmtAgo, type BusEvent, type DialogItem, type PlanGps, type ProjectDialogResponse } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import { useAccount } from "../hooks/useAccount";
 import { AiAvatar, PersonAvatar } from "./People";
-import { Card, clean, Empty, Word } from "./ui";
+import { Card, Empty, Word } from "./ui";
 import { SegChoice } from "./SegTabs";
+import LoadState, { NotFresh } from "./LoadState";
 import AiPulseBanner from "./AiPulseBanner";
 import TaskRow, { TaskList } from "./TaskRow";
 import { AX_ACTIONS, axById, recommendAx } from "../lib/axSupport";
+import { resultText, stepText } from "../lib/aiActivity";
+import type { StageTab } from "../lib/course";
 import { splitBriefAnswer, turnsOf } from "../lib/dialogText";
+import { gateAct, gateTab, gateWord } from "../lib/gate";
 
 type Mode = "brief" | "command" | "answer";
-type Tab = "plan" | "spec" | "files" | "flow";
 
 const MODE_META: Record<Mode, { label: string; placeholder: string; hint: string }> = {
   brief: {
@@ -31,7 +35,7 @@ const MODE_META: Record<Mode, { label: string; placeholder: string; hint: string
     placeholder: "예: 회로 BOM과 전력 구조를 검토해서 위험 요소를 정리해줘",
     hint: "리서치 · 설계 · 검토 · 보고서처럼 산출물이 나오는 일을 맡깁니다. 진행 상황과 결과가 이 대화로 돌아옵니다.",
   },
-  answer: { label: "AI 질문에 답하기", placeholder: "AI가 물은 내용에 답해 주세요", hint: "" }, // 설명은 바로 위 「답을 기다립니다」 줄에 있다
+  answer: { label: "AI 질문에 답하기", placeholder: "AI가 물은 내용에 답해 주세요", hint: "" }, // 설명은 바로 위 「답변 대기」 줄에 있다
 };
 
 /** 지시 옆에 적는 말 (무엇을 시켰나) */
@@ -49,9 +53,11 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
   toast: (t: string, tone?: "info" | "ok" | "err") => void;
   /** AI가 개요서를 고쳤을 때 바뀐 항목 key (왼쪽 개요서 표시 · 다시 불러오기) */
   onBriefChanged: (keys: string[]) => void;
-  onOpenTab: (tab: Tab) => void;
+  onOpenTab: (tab: StageTab) => void;
 }) {
+  const { can } = useAuth();
   const [data, setData] = useState<ProjectDialogResponse | null>(null);
+  const [lost, setLost] = useState("");
   const [mode, setMode] = useState<Mode>("brief");
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -63,10 +69,8 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
   const seenBrief = useRef<string>("");
   const stick = useRef(true);
 
-  const load = useCallback(() => {
-    api.projectDialog(projectId, 40).then(setData).catch(() => undefined);
-  }, [projectId]);
-  useEffect(() => { load(); }, [load, tick]);
+  const load = useCallback(() => api.projectDialog(projectId, 40).then((d) => { setData(d); setLost(""); }).catch((e) => setLost(e.message)), [projectId]);
+  useEffect(() => { void load(); }, [load, tick]);
   useEffect(() => { setMode("brief"); setText(""); seenBrief.current = ""; stick.current = true; }, [projectId]);
 
   const items = data?.items ?? [];
@@ -96,7 +100,7 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
 
   const live = useMemo(() => {
     const mine = progress.filter((e) => e.project_id === projectId && (e.type === "progress" || e.type === "result"));
-    return (mine[mine.length - 1]?.message ?? "").replace(/^[^\p{L}\p{N}[(]+/u, "").slice(0, 140);
+    return stepText(mine[mine.length - 1]?.message).slice(0, 140);
   }, [progress, projectId]);
   const lastUser = [...items].reverse().find((m) => m.role === "user");
   const since = sentAt ?? (lastUser ? Date.parse(lastUser.created_at) : undefined);
@@ -111,7 +115,7 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
       if (how === "brief") await api.reviseBriefLive(projectId, q);
       else await api.command(projectId, q);
       setText("");
-      load();
+      void load();
     } catch (e: any) {
       toast(e.message, "err");
       setSentAt(null);
@@ -137,10 +141,11 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
   };
 
   return (
-    <Card title="과제 대화">
+    <Card title="과제 대화" right={data && lost && <NotFresh lost={lost} />}>
       <div ref={scroller} role="log" aria-label="과제 대화" tabIndex={0} className="dlg-log"
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
-        {items.length === 0 && !running && (
+        {!data && !running && <LoadState what="과제 대화를" lost={lost} retry={load} rows={2} cols={[2, 16]} />}
+        {data && items.length === 0 && !running && (
           <Empty compact title="고칠 점이나 맡길 일을 적어 보내세요">AI가 바로 시작합니다. 답과 결과, 되묻는 말이 여기에 차례로 남습니다.</Empty>
         )}
         {turns.map((t, i) => (
@@ -161,10 +166,10 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
       </div>
 
       {awaiting && (
-        <div className="dlg-wait">
-          <Word tone="danger" shape="stop">{awaiting.kind === "answer" ? "답을 기다립니다" : awaiting.label}</Word>
+        <div className="dlg-wait" data-hl="dialog-answer">
+          <Word tone="danger" shape="stop">{gateWord(awaiting.kind === "answer" ? "stage_input" : awaiting.gate_kind)}</Word>
           <span>{awaiting.hint}</span>
-          {awaiting.kind === "approve" && <button type="button" className="btn-ghost" onClick={() => onOpenTab("flow")}>승인 화면 열기<IconNext className="h-4 w-4" /></button>}
+          {awaiting.kind === "approve" && <button type="button" className="btn-ghost" onClick={() => onOpenTab(gateTab(awaiting.gate_kind, can("view_artifacts")))}>{gateAct(awaiting.gate_kind)}<IconNext className="h-4 w-4" /></button>}
         </div>
       )}
 
@@ -208,20 +213,19 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
 /** 한마디. 과제 계획의 의견과 같은 줄이다. 사람은 동그라미, AX 는 둥근 네모 */
 function Said({ m, now, open, onToggle, onAnswer, onRetry, onOpenTab }: {
   m: DialogItem; /** 아직 풀리지 않은 마지막 묶음 */ now: boolean; open: boolean; onToggle: () => void;
-  onAnswer?: () => void; onRetry?: () => void; onOpenTab: (t: Tab) => void;
+  onAnswer?: () => void; onRetry?: () => void; onOpenTab: (t: StageTab) => void;
 }) {
   const mine = useAccount()?.email;
   const user = m.role === "user";
   const name = m.author_name || m.author_email.split("@")[0] || "나";
-  const text = user ? m.text : clean(m.text);
+  const text = user ? m.text : resultText(m.text);
   const long = text.length > 520;
   const brief = m.kind === "brief" && !user ? splitBriefAnswer(m.text, m.meta.changes) : null;
   const files = m.meta.files ?? [];
   const waits = now && ["question", "gate", "error"].includes(m.kind);
-  const go = (tab: Tab, label: string) => <button type="button" className="btn-quiet" onClick={() => onOpenTab(tab)}>{label}<IconNext className="h-4 w-4" /></button>;
+  const go = (tab: StageTab, label: string) => <button type="button" className="btn-quiet" onClick={() => onOpenTab(tab)}>{label}<IconNext className="h-4 w-4" /></button>;
   const acts = user ? [] : [
     !!brief?.asks.length && now && onAnswer && <button key="a" type="button" className="btn-quiet" onClick={onAnswer}>아래에서 답하기</button>,
-    m.kind === "gate" && now && go("flow", "승인 화면 열기"),
     m.kind === "plan_sync" && go("plan", "과제 계획 보기"),
     m.kind === "result" && files.length > 0 && go("files", "세부 산출물 보기"),
     m.kind === "result" && !files.length && m.meta.engine_kind === "completed" && go("spec", "산출물 보기"),
@@ -234,9 +238,10 @@ function Said({ m, now, open, onToggle, onAnswer, onRetry, onOpenTab }: {
       <div className="min-w-0">
         <p className="talk-by">
           <b>{user ? name : "AX"}</b>
-          {(user || SAID[m.kind]) && <Word tone={waits ? "danger" : "muted"} shape={waits ? "stop" : undefined}>{user ? asked(m) : SAID[m.kind]}</Word>}
+          {(user || SAID[m.kind]) && <Word tone={waits ? "danger" : "muted"} shape={waits ? "stop" : undefined}>{user ? asked(m) : m.meta.mode === "first" ? "개요서를 씀" : SAID[m.kind]}</Word>}
           <span>{fmtAgo(m.created_at)}</span>
         </p>
+        {brief?.lead && <p className="talk-body">{brief.lead}</p>}
         {brief ? (
           <dl className="dlg-fields">
             {brief.rows.map((r) => <div key={r.label}><dt>{r.label}</dt><dd>{r.value}</dd></div>)}

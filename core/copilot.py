@@ -957,7 +957,7 @@ class Copilot:
                 pe = getattr(self.engine, "proactive_engine", None)
                 if pe is not None:
                     pe.enqueue(ctx.email, "directive_added")
-                text = "📌 상시 관심 지시로 등록해 두었어요."
+                text = "내 관심 지시로 등록했습니다."
             except ValueError as exc:
                 text = str(exc)
             yield {"event": "delta", "data": {"text": text}}

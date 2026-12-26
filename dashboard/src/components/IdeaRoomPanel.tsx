@@ -27,7 +27,8 @@ import { ask } from "../lib/ask";
 import { sizeText } from "../lib/library";
 import type { IdeaData } from "../hooks/useIdeaRoom";
 import CourseView, { Fact, type CourseNext } from "./CourseView";
-import { Disclosure, Fold, SkeletonRows } from "./motion";
+import LoadState, { LoadFail, STALE } from "./LoadState";
+import { Disclosure, Fold } from "./motion";
 import { PersonAvatar, PersonTag } from "./People";
 import { Empty, Word } from "./ui";
 import AiWorking from "./AiWorking";
@@ -74,8 +75,8 @@ const canceled = (e: { button: number; metaKey: boolean; ctrlKey: boolean; shift
 export function IdeaCourse({ data, mobile = false, busy = false, track = "", onGo, onPromote }: {
   data: IdeaData; mobile?: boolean; busy?: boolean; /** 개요서가 추천한 트랙 */ track?: string; onGo: (to: IdeaSpot) => void; /** 등록할 수 있는 사람에게만 */ onPromote?: () => void;
 }) {
-  const { room, failed } = data;
-  if (!room) return failed ? null : <div className="course-wait" role="status">진행 단계를 불러오는 중입니다.</div>;
+  const { room, lost } = data;
+  if (!room) return lost ? null : <div className="course-wait" role="status">진행 단계를 불러오는 중입니다.</div>;
   const p = ideaPath(room), n = room.notes.length, rest = room.notes.find((x) => x.status !== "done");
   const facts: ReactNode[] = [
     n ? <><Fact name="의견"><span className="num">{n}개</span></Fact><Fact name="참여"><span className="num">{p.people}명</span></Fact>
@@ -478,7 +479,7 @@ export default function IdeaRoomPanel({ projectId, data, progress, toast, archiv
   projectId: string; data: IdeaData; progress: BusEvent[]; toast: Toast; /** 정식 과제가 된 뒤의 기록 */ archived?: boolean;
   /** 머리의 계기판 · 개요서의 질문에서 가려는 자리. say 는 의견 칸에 미리 적을 글 */ go?: { at: IdeaSpot; say?: string } | null; onWent?: () => void;
 }) {
-  const { room, failed, load } = data;
+  const { room, lost, load } = data;
   const notes = useMemo(() => room?.notes ?? [], [room]);
   const path = useMemo(() => (room ? ideaPath(room) : null), [room]);
   const [pick, setPick] = useState<number | null>(null);
@@ -634,16 +635,15 @@ export default function IdeaRoomPanel({ projectId, data, progress, toast, archiv
   };
 
   if (!room || !path) {
-    if (archived) return null;
-    return failed ? <section className="card"><Empty art="offline" title="의견과 초안을 불러오지 못했습니다" action={<button type="button" className="btn-ghost" onClick={load}>다시 불러오기</button>}>적어 둔 의견은 서버에 그대로 있습니다.</Empty></section>
-      : <section className="card" role="status" aria-label="의견과 초안을 불러오는 중입니다"><SkeletonRows rows={4} cols={[2, 12]} className="shelf-skel" /></section>;
+    if (archived) return lost ? <section className="panel"><LoadFail word="아이디어방 기록을 불러오지 못했습니다" retry={load}>{lost}</LoadFail></section> : null;
+    return <LoadState whole what="의견과 초안을" lost={lost && `${lost} 적어 둔 의견은 서버에 그대로 있습니다.`} retry={load} rows={4} cols={[2, 12]} skel="shelf-skel" />;
   }
   if (archived && !room.notes.length && !room.drafts.length) return null;
   const active = pane || (path.latest ? "draft" : "notes");
   activeRef.current = active;
   const content = (
     <div className="space-y-4" data-archived={archived || undefined}>
-      {failed && <p className="idea-stale"><Word tone="warn" shape="warn">새 내용을 불러오지 못했습니다</Word><button type="button" className="btn-quiet" onClick={load}>다시 불러오기</button></p>}
+      {lost && <div className="panel"><LoadFail word={STALE} retry={load}>{lost}</LoadFail></div>}
       <p className="sr-only" role="status">{unread.length ? `새 의견 ${unread.length}개가 올라왔습니다.` : ""}{readyV ? ` 제안서 v${readyV} 초안이 완성됐습니다.` : ""}</p>
       {/* 4.15.0 10.7: 모바일 보기는 분할 선택 두 칸 */}
       <div className="xl:hidden">

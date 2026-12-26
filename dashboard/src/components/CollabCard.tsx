@@ -125,7 +125,7 @@ export default function CollabCard({ c, me, isLead = false, isPm = false, showPr
       <div className="collab-top">
         <Word tone={tone} shape={trail ? undefined : shape}>{c.status_label}</Word>
         {showProject && (onOpenProject
-          ? <button type="button" className="hover:text-fg-strong hover:underline" onClick={onOpenProject}>{c.project_name}</button>
+          ? <button type="button" className="min-h-6 hover:text-fg-strong hover:underline" onClick={onOpenProject}>{c.project_name}</button>
           : <span>{c.project_name}</span>)}
         {due && <span className="num ml-auto">{due}</span>}
       </div>

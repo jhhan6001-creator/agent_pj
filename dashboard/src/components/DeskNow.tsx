@@ -7,14 +7,16 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { IconNext } from "./icons/AxIcons";
-import { dayWord, type BriefItem, type DeskAction, type DeskFocusCard, type MorningDesk as Desk } from "../api/client";
+import { type BriefItem, type DeskAction, type DeskFocusCard, type MorningDesk as Desk } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useBgJobs } from "../lib/bgJobs";
-import { deskWhy, DESK_ICON, DESK_KIND, handoffTarget, overdueLabel } from "../lib/deskKinds";
+import { briefParts, deskTitle, deskWhy, DESK_ICON, deskState, handoffTarget, overdueLabel } from "../lib/deskKinds";
+import { gateAct, gateLead } from "../lib/gate";
 import { DESK_GROUP, deskGroup, deskRows, rowChanges, type DeskRow } from "../lib/deskRows";
 import { jobsToCheck, useJobsSeen } from "../lib/jobsSeen";
 import { useFlip } from "../lib/flip";
 import { Fold } from "./motion";
+import { NotFresh } from "./LoadState";
 import { revealElement } from "../lib/motion";
 import CollabCard from "./CollabCard";
 import { ProjectTagFor } from "./ProjectThumb";
@@ -23,11 +25,11 @@ import { taskIcon } from "../lib/workIcons";
 
 type Tone = "info" | "ok" | "err";
 
-const OPEN_LABEL: Record<string, string> = { gate: "판단할 자료 열기", urgent: "긴급업무 열기", collab_ask: "요청 확인하기", collab: "협업 내용 보기" };
+const OPEN_LABEL: Record<string, string> = { urgent: "긴급업무 열기", collab_ask: "요청 확인하기", collab: "협업 내용 보기" };
 const BRIEF_LABEL: Record<string, string> = { risk: "과제 계획 보기", revision: "바뀐 문서 보기", upcoming: "일정 확인하기" };
 
 export default function DeskNow({ desk, err, mobile, me, armed, busy, running, onRun, onDisarm, onPlan, onBrief, reload, toast, onProjects, command, drafts, gps, tray }: {
-  desk: Desk; err: boolean; mobile: boolean; me: string; armed: string; busy: string; running: number;
+  desk: Desk; /** 새로 읽지 못한 까닭 */ err: string; mobile: boolean; me: string; armed: string; busy: string; running: number;
   onRun: (c: DeskFocusCard, a: DeskAction) => void; onDisarm: () => void; onPlan: (pid: string) => void;
   onBrief: (b: BriefItem, outcome: "executed" | "dismissed") => void; reload: () => void;
   toast: (t: string, tone?: Tone) => void; onProjects?: () => void;
@@ -67,10 +69,8 @@ export default function DeskNow({ desk, err, mobile, me, armed, busy, running, o
       <div className="flex min-h-[36px] flex-wrap items-center gap-x-3 gap-y-1">
         <Title id="desk-now-h" className="text-t2 text-fg-strong">{rows.length ? <>지금 할 일 <span className="num">{total}</span>건</> : "지금 할 일"}</Title>
         {total > rows.length && <span className="text-t5 text-fg-muted">먼저 볼 {rows.length}건</span>}
-        {changes > 0 && (
-          <button type="button" className="btn-ghost ml-auto" onClick={refresh}>변경 <span className="num">{changes}</span>건 반영</button>
-        )}
-        {err && <span className="chip ml-auto" data-tone="warn" role="status">새로 불러오지 못했습니다 · 이전 내용</span>}
+        {(err || changes > 0) && <div className="sec-acts"><NotFresh lost={err} />
+          {changes > 0 && <button type="button" className="btn-ghost" onClick={refresh}>변경 <span className="num">{changes}</span>건 반영</button>}</div>}
       </div>
       {rows.length === 0 ? (
         <div className="py-4" data-desk="now-empty">
@@ -140,17 +140,16 @@ function Row({ r, lead, mobile, armed, busy, onRun, onBrief, onPlan, onDisarm }:
   const [more, setMore] = useState(false);
   const f = r.type === "focus" ? r.f : null;
   const b = r.type === "brief" ? r.b : null;
-  const k = f ? DESK_KIND[f.kind] ?? DESK_KIND.stage : b && DESK_KIND[b.kind] ? DESK_KIND[b.kind] : { label: b?.kind === "revision" ? "문서 정정" : b?.kind === "risk" ? "일정 확인" : "예정", tone: "neutral" as const };
   const pid = f?.project_id || b?.project_id || "";
-  const why = deskWhy(f ? f.why : b?.reason);
-  // 종류를 이미 적었으니 「병목 D+5」 는 「5일째」 만 남긴다. 마감이 지난 날만 붉다
-  const late = !!f && f.kind !== "bottleneck" && overdueLabel(f.d_label);
-  const due = f && f.d_label !== k.label ? dayWord(f.d_label.replace(`${k.label} `, ""), f.kind === "bottleneck") || (f.kind === "gate" ? "" : "기한 미정") : "";
+  // 할 일은 기한과 이유가 따로 오고, 브리핑은 「지연 D+2 · 이유」 한 줄로 온다. 두 가지를 같은 자리에 같은 말로 놓는다. 마감이 지난 날만 붉다
+  const { day, why } = f ? { day: f.d_label, why: deskWhy(f.why) } : briefParts(b?.reason);
+  const kind = f?.kind ?? b?.kind ?? "", gate = f ? f.ref?.gate_kind : b?.gate_kind, k = deskState(kind, day, f ? f.ref?.alert : b?.alert, gate);
+  const due = k.day || (f && !day && kind !== "gate" ? "기한 미정" : "");
   const common = !!f && !pid && f.kind !== "urgent"; // 과제에 속하지 않은 공통 일정
   const openAct = f?.actions.find((a) => a.kind === "open");
   const rest = (f?.actions ?? []).filter((a) => a.kind !== "open" && a.kind !== "handoff");
   const handoff = f?.actions.find((a) => a.kind === "handoff");
-  const label = common ? "일정 보기" : f ? OPEN_LABEL[f.kind] ?? openAct?.label ?? "과제 계획 보기" : BRIEF_LABEL[b!.kind] ?? "열기";
+  const label = common ? "일정 보기" : kind === "gate" ? gateAct(gate, !lead) : f ? OPEN_LABEL[f.kind] ?? openAct?.label ?? "과제 계획 보기" : BRIEF_LABEL[b!.kind] ?? "열기";
   const go = () => {
     if (b) onBrief("executed");
     else if (common) location.hash = "calendar";
@@ -158,17 +157,17 @@ function Row({ r, lead, mobile, armed, busy, onRun, onBrief, onPlan, onDisarm }:
     else onPlan(pid);
   };
   const extra = rest.length > 0 || !!handoff || !!b;
-  const title = f?.title ?? b?.title ?? "";
-  const home = f?.project_name || b?.project_name || "공통"; // 제목이 과제명으로 시작하면 위 줄에는 그림만 둔다(이름을 두 번 적지 않는다)
+  const title = deskTitle(f?.title ?? b?.title);
+  const home = kind === "urgent" ? "" : f?.project_name || b?.project_name || "공통"; // 제목이 과제명으로 시작하면 위 줄에는 그림만 두고, 긴급업무는 종류가 곧 소속이다
   const text = (
     <>
       <span className="flex min-w-0 items-center gap-2 text-t5 text-fg-muted">
         <Word tone={k.tone}>{k.label}</Word>
         <ProjectTagFor id={pid} name={home} title={title} />
-        {due && due !== k.label && <span className={`num shrink-0 ${late ? "font-semibold text-danger" : ""}`}>{due}</span>}
+        {due && <span className={`num shrink-0 ${kind !== "bottleneck" && overdueLabel(day) ? "font-semibold text-danger" : ""}`}>{due}</span>}
       </span>
       <span className="trail-title mt-0.5 line-clamp-2 break-keep">{title}</span>
-      {why && <span className={`mt-0.5 break-keep text-t4-sub text-fg-muted ${lead ? "line-clamp-2" : "line-clamp-1"}`}>{why}</span>}
+      {why && <span className={`mt-0.5 break-keep text-t4-sub text-fg-muted ${lead || mobile ? "line-clamp-2" : "line-clamp-1"}`}>{why}</span>}
     </>
   );
   const toggle = extra && (
@@ -182,7 +181,7 @@ function Row({ r, lead, mobile, armed, busy, onRun, onBrief, onPlan, onDisarm }:
       {f?.handoff && (
         <p className="mt-1.5 flex max-w-full items-start gap-1.5 text-t4-sub text-fg-secondary" data-handoff>
           <IconNext className="mt-0.5 h-4 w-4 shrink-0 text-accent-icon" aria-hidden />
-          <span className="min-w-0 break-keep"><span className="text-fg-muted">{f.kind === "gate" ? "승인 시" : "완료 시"}</span> {handoffTarget(f.handoff.text)}</span>
+          <span className="min-w-0 break-keep"><span className="text-fg-muted">{f.kind === "gate" ? gateLead(gate) : "완료 시"}</span> {handoffTarget(f.handoff.text)}</span>
         </p>
       )}
       {(lead || extra) && (

@@ -82,7 +82,7 @@ export function RoleTag({ role, className = "" }: { role?: string | null; classN
 export function ProjectMark({ signal, busy, hollow = false }: { signal?: string; busy?: boolean; hollow?: boolean }) {
   if (busy) return <StatusMark shape="run" live className="text-run" title="실행 중" />;
   if (hollow) return <StatusMark shape="idle" className="text-fg-subtle" title="아이디어방" />;
-  if (signal === "gate_waiting") return <StatusMark shape="stop" className="text-danger-icon" title="팀장 승인 대기" />;
+  if (signal === "gate_waiting") return <StatusMark shape="stop" className="text-danger-icon" title="승인 대기" />;
   if (signal === "review_rejected") return <StatusMark shape="warn" className="text-warn-icon" title="보완 필요" />;
   return <StatusMark shape="ok" className="text-fg-subtle" title="정상" />;
 }

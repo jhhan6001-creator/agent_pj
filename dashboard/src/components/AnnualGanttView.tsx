@@ -5,16 +5,17 @@
 //   · ◆ 마일스톤, ▲ ■ 열린 병목. 다음 마일스톤과 병목은 막대 아래에 글로 적어 가리키지 않아도 읽힌다
 //   · 상태 거르기는 개수가 적힌 단추 한 줄. 해를 옮기는 단추는 달력 머리에 있다
 //   · 휴대폰: 옆으로 밀지 않는다. 과제마다 이름 아래에 한 해가 화면 폭 그대로 들어간다
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouseEvent } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type MouseEvent as RMouseEvent } from "react";
 import { IconOpen } from "./icons/AxIcons";
-import { api, dayWord, fmtDay, type AnnualPlan, type AnnualRow, type ProjectSegments } from "../api/client";
+import { api, dayWord, fmtDay, type AnnualRow } from "../api/client";
+import useLoad from "../hooks/useLoad";
 import { addDays, barSpan, dayGap, dueState, fillEnd, fracDate, nextStop, openOf, rowState, yearFrac } from "../lib/calendar";
 import { bottleneckSpan } from "../lib/measure";
 import { dateText, whenText } from "../lib/when";
 import AdaptiveInspector from "./AdaptiveInspector";
 import { EventMark } from "./Agenda";
 import { TrackIcon } from "./Glyphs";
-import { SkeletonRows } from "./motion";
+import LoadState, { LoadFail, STALE } from "./LoadState";
 import { PersonTag, personName, useTeamPeople, OwnerSelect } from "./People";
 import { ProjectThumb } from "./ProjectThumb";
 import { SegChoice } from "./SegTabs";
@@ -30,10 +31,10 @@ const heldText = (b: Bn, today: string) => dayWord(`D+${Math.max(0, dayGap(b.sta
 const RowWord = ({ r }: { r: AnnualRow }) => { const s = rowState(r); return <Word tone={s.tone} shape={s.shape}>{s.word}</Word>; };
 
 /** 한 과제의 한 해. 자리는 모두 그 해 안의 비율(%)이라 폭이 바뀌어도 달 눈금과 어긋나지 않는다 */
-function YearRail({ r, year, today, pct }: { r: AnnualRow; year: number; today: string; pct: number }) {
-  const bar = barSpan(r.start, r.end, year), at = fillEnd(r.start, r.end, pct), next = nextStop(r), stuck = openOf(r), worst = stuck[0];
+function YearRail({ r, year, today, pct }: { r: AnnualRow; year: number; today: string; pct: number | null }) {
+  const bar = barSpan(r.start, r.end, year), at = pct === null ? "" : fillEnd(r.start, r.end, pct), next = nextStop(r), stuck = openOf(r), worst = stuck[0];
   const [y0, y1] = [`${year}-01-01`, `${year}-12-31`];
-  const lit = Math.max(0, yearFrac(at, year) * 100 - bar.left);
+  const lit = at ? Math.max(0, yearFrac(at, year) * 100 - bar.left) : 0;
   const inYear = (d: string) => d >= y0 && d <= y1;
   /** 자리가 오른쪽 절반이면 글을 왼쪽으로 뻗는다 */
   const label = (d: string) => { const f = yearFrac(d, year) * 100; return f > 55 ? { right: true, style: { paddingRight: `${100 - f}%` } } : { right: false, style: { paddingLeft: `${f}%` } }; };
@@ -60,9 +61,9 @@ export default function AnnualGanttView({ year, tick, onOpen, mobile, toast, onR
   year: number; tick: number; onOpen: (id: string) => void; mobile: boolean; toast: Toast;
   onRange?: (start: string, end: string, x: number, y: number) => void;
 }) {
-  const [plan, setPlan] = useState<AnnualPlan | null>(null);
-  const [failed, setFailed] = useState("");
-  const [segs, setSegs] = useState<ProjectSegments[]>([]);
+  const { data: plan, stale, lost: failed, load: readPlan } = useLoad(() => api.annual(year), [year], tick);
+  const { data: segs, load: readSegs } = useLoad(() => api.segments(), [], tick);
+  const load = () => Promise.all([readPlan(), readSegs()]);
   const [filter, setFilter] = useState<Filter>("all");
   const [track, setTrack] = useState("");
   const [owner, setOwnerFilter] = useState("");
@@ -72,23 +73,16 @@ export default function AnnualGanttView({ year, tick, onOpen, mobile, toast, onR
   const swallowClick = useRef(false);
   const team = useTeamPeople(!!plan?.can_edit);
   const who = (email?: string) => personName(plan?.people, email);
-  const wanted = useRef(year);
-  wanted.current = year;
-
-  const load = useCallback(() => {
-    api.annual(year).then((p) => { if (wanted.current === year) { setPlan(p); setFailed(""); } }).catch((e) => { if (wanted.current === year) setFailed(e.message); });
-    api.segments().then(setSegs).catch(() => undefined);
-  }, [year]);
-  useEffect(() => { load(); }, [load, tick]);
   const setOwner = async (pid: string, email: string) => {
     try { await api.setProjectOwner(pid, email); toast(email ? `과제 담당자를 ${who(email) || email.split("@")[0]}님으로 정했습니다.` : "과제 담당자를 비웠습니다.", "ok"); load(); }
     catch (e: any) { toast(e.message, "err"); }
   };
 
-  const ready = plan?.year === year;
+  const ready = !!plan && !stale;
   const all = ready ? plan.rows : [];
   const today = plan?.today ?? "";
-  const pct = (r: AnnualRow) => (r.status === "done" ? 100 : segs.find((s) => s.project_id === r.project_id)?.progress_pct ?? 0);
+  /** 진행률. 아직 읽지 못했으면 null: 0%라고 적지 않는다 */
+  const pct = (r: AnnualRow) => (r.status === "done" ? 100 : segs ? segs.find((s) => s.project_id === r.project_id)?.progress_pct ?? 0 : null);
   const tracks = useMemo(() => Array.from(new Set(all.map((r) => r.track_name).filter(Boolean))), [plan, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   const owners = useMemo(() => Array.from(new Set(all.map((r) => r.owner_email ?? "").filter(Boolean))).sort(), [plan, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   const pool = all.filter((r) => (!track || r.track_name === track) && (!owner || r.owner_email === owner));
@@ -132,7 +126,7 @@ export default function AnnualGanttView({ year, tick, onOpen, mobile, toast, onR
   /** 줄 하나를 말로: 막대는 보는 사람에게만 뜻이 있으므로 단추 이름에 같은 내용을 적는다 */
   const spoken = (r: AnnualRow) => {
     const next = nextStop(r), stuck = openOf(r);
-    return [r.project_name, r.status === "done" ? "완료" : stuck.length ? "병목 · 지연" : "진행 중", `${dateText(r.start)}부터 ${dateText(r.end)}까지${r.estimated ? "(종료일 추정)" : ""}`, `진행률 ${pct(r)}%`,
+    return [r.project_name, r.status === "done" ? "완료" : stuck.length ? "병목 · 지연" : "진행 중", `${dateText(r.start)}부터 ${dateText(r.end)}까지${r.estimated ? "(종료일 추정)" : ""}`, pct(r) !== null && `진행률 ${pct(r)}%`,
       next && `다음 마일스톤 ${dateText(next.date)} ${next.title}`, stuck[0] && `병목 ${stuck[0].title} ${heldText(stuck[0], today)}`].filter(Boolean).join(", ");
   };
 
@@ -150,9 +144,9 @@ export default function AnnualGanttView({ year, tick, onOpen, mobile, toast, onR
           </select>}
         </div>}
       </div>
-      {failed && <div className="cal-line" role="alert"><Word tone="warn" shape="warn">새로 불러오지 못했습니다</Word><span className="cal-line-sub">{failed}</span><button type="button" className="btn-quiet" onClick={load}>다시 불러오기</button></div>}
+      {failed && ready && <LoadFail word={STALE} retry={load}>{failed}</LoadFail>}
 
-      {!ready ? !failed && <SkeletonRows rows={5} cols={[14, 30, 4]} />
+      {!ready ? <LoadState what={`${year}년 일정을`} lost={failed} retry={load} rows={5} cols={[14, 30, 4]} />
         : rows.length === 0 ? <Empty art="schedule" compact title={all.length ? "조건에 맞는 과제가 없습니다" : `${year}년에 걸친 과제가 없습니다`}
             action={all.length ? <button type="button" className="btn-ghost" onClick={() => { setFilter("all"); setTrack(""); setOwnerFilter(""); }}>모두 보기</button> : undefined}>
             {all.length ? "거르기를 풀면 다른 과제가 보입니다." : "과제에 기록이나 마일스톤이 생기면 여기에 한 줄로 그려집니다."}</Empty>
@@ -179,7 +173,7 @@ export default function AnnualGanttView({ year, tick, onOpen, mobile, toast, onR
                       <span className="year-title break-keep">{r.project_name}</span>
                       <span className="year-sub"><RowWord r={r} />{r.owner_email && !owner && <span>{who(r.owner_email)}</span>}</span>
                     </span>
-                    <b className="year-pct num">{pct(r)}%</b>
+                    {pct(r) !== null && <b className="year-pct num">{pct(r)}%</b>}
                   </span>
                   <YearRail r={r} year={year} today={today} pct={pct(r)} />
                 </button>
@@ -202,7 +196,7 @@ export default function AnnualGanttView({ year, tick, onOpen, mobile, toast, onR
       )}
 
       <AdaptiveInspector open={!!sel} onClose={() => setSelId("")} label="과제 일정 상세" bodyClass="" title={sel?.project_name ?? ""}
-        kicker={sel ? <Dots items={[<RowWord r={sel} />, `진행률 ${pct(sel)}%`]} /> : ""}
+        kicker={sel ? <Dots items={[<RowWord r={sel} />, pct(sel) !== null && `진행률 ${pct(sel)}%`]} /> : ""}
         footer={sel ? <button className="btn-primary" onClick={() => { const id = sel.project_id; setSelId(""); onOpen(id); }}>과제 열기<IconOpen className="h-4 w-4" /></button> : undefined}>
         {sel && plan && (
           <div className="cal-detail">

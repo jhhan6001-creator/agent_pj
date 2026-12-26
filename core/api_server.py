@@ -60,6 +60,7 @@ from .collab_requests import CollabConflict
 from .run_recovery import run_health, run_request
 from .engine import CharterConflict, PptTargetMismatch, changed_slide_numbers, check_ppt_target, friendly_error, load_deck, Engine, EngineResult, format_result
 from .mail_client import MailAttachmentError
+from .gates import gate_question, gate_words
 from .notify_outbox import public as outbox_public
 from .llm_clients import set_requester
 from .bottlenecks import CATEGORY_LABELS as BN_CATEGORY_LABELS, _span_end as bn_span_end, inline_tag as bottleneck_inline_tag, parse_bottleneck_report
@@ -899,7 +900,8 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         dialog_add(project_id, "ai", result_kind(kind), text or f"{label} 완료",
                    meta={"engine_kind": kind, "label": label, "files": files, "run_id": getattr(result, "run_id", "")})
 
-    async def run_job(project_id: str, thread_id: str, label: str, fn: Any, job_id: str = "") -> None:
+    async def run_job(project_id: str, thread_id: str, label: str, fn: Any, job_id: str = "", told: Any = None) -> None:
+        """told(result) 를 주면 과제 대화에 결과 전문 대신 그 함수가 고른 말을 남긴다 (실패는 그대로 남긴다)."""
         slack = slack_for(project_id, thread_id)
         progress = slack.progress_for(project_id, thread_id) if slack else None
         try:
@@ -918,7 +920,10 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             target = next((f for f in outputs if f.suffix.lower() in {".pptx", ".pdf", ".xlsx", ".md", ".csv"}), None)
             engine.bgjobs.finish(job_id, ok=kind != "error", result_url=(_static_url(engine, target) or "") if target else "",
                                  message=str(getattr(result, "message", "") or "")[:300])
-        dialog_result(project_id, result, label)
+        if told is not None and getattr(result, "kind", "") != "error":
+            told(result)
+        else:
+            dialog_result(project_id, result, label)
         await finish(project_id, thread_id, result, slack)
 
     def project_or_404(project_id: str) -> Any:
@@ -2509,8 +2514,7 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
             if not visible(p["project_id"]) or p["signal"] == "ok":
                 continue
             kind = "gate" if p["signal"] == "gate_waiting" else "review"
-            label = {"ppt_approval": "결과 PPT 승인", "escalation": "에스컬레이션 판단", "stage_input": "조건 입력 대기",
-                     "final": "최종 승인"}.get(p["gate_kind"], "팀장 승인") if kind == "gate" else "리뷰어 반려 · 재작성"
+            label = gate_words(p["gate_kind"])["what"] if kind == "gate" else "기술 검토 보완"  # 4.30.0: 화면과 같은 이름
             out.append({"project_id": p["project_id"], "project_name": shown.get(p["project_id"], p["project_name"]), "kind": kind, "label": label,
                         "gate_kind": p["gate_kind"], "issue": (p["issues"] or [""])[0][:200],
                         "updated_at": p["latest_run_updated_at"] or p["updated_at"],
@@ -3077,12 +3081,22 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
     @app.post("/api/projects/{project_id}/brief/regenerate",
               dependencies=[Depends(need("run_commands")), Depends(rate_limited)])
     async def brief_regenerate(project_id: str, request: Request) -> dict[str, Any]:
+        from .project_dialog import brief_changes, brief_reply
+
         project_or_404(project_id)
         if engine.is_busy(project_id):
             raise HTTPException(409, "이 과제는 지금 실행 중입니다.")
         audit(request, "개요서 갱신", project_id)
+        before = dict(engine.ax.project_meta(project_id).get("brief") or {})
+
+        def told(result: Any) -> None:  # 전문은 개요서 자리에 이미 보인다. 대화에는 무엇이 바뀌었는지만 남긴다
+            after = dict(engine.ax.project_meta(project_id).get("brief") or {})
+            changes = brief_changes(before, after)
+            dialog_add(project_id, "ai", "brief", brief_reply(after, changes, told=False, first=not before),
+                       meta={"changes": changes, "engine_kind": result.kind, "mode": "" if before else "first"})
+
         spawn(run_job(project_id, f"web_{int(time.time())}", "개요서 갱신",
-                      lambda progress: engine.update_brief(project_id, f"web_{int(time.time())}", on_progress=progress)))
+                      lambda progress: engine.update_brief(project_id, f"web_{int(time.time())}", on_progress=progress), told=told))
         return {"status": "started"}
 
     @app.post("/api/projects/{project_id}/promote", dependencies=[Depends(need("approve_gates")), Depends(rate_limited)])
@@ -5071,12 +5085,12 @@ def create_app(engine: Engine, notifier: Optional[Notifier] = None) -> FastAPI:
         project = project_or_404(project_id)
         gate = project.pending_human_gate or {}
         awaiting = None
-        if gate.get("awaiting_feedback") or gate.get("kind") == "stage_input":
-            awaiting = {"kind": "answer", "label": "AI 질문에 답하기",
-                        "hint": "답을 적어 보내면 AI가 멈춘 단계부터 이어서 진행합니다."}
+        if gate_question(gate):  # 4.30.0: 무엇을 적으면 되는지까지 알린다(core/gates.py)
+            awaiting = {"kind": "answer", "label": "AI 질문에 답하기", "hint": gate_question(gate), "gate_kind": gate.get("kind")}
         elif gate.get("kind"):
-            awaiting = {"kind": "approve", "label": "승인 대기",
-                        "hint": "AI 분석 흐름도에서 승인하거나 보완 지시를 남겨 주세요.", "gate_kind": gate.get("kind")}
+            w = gate_words(gate["kind"])
+            awaiting = {"kind": "approve", "label": w["word"], "hint": f"{w['why']}. 결과를 보고 승인하거나 보완을 요청해 주세요.",
+                        "gate_kind": gate.get("kind")}
         dialog = getattr(engine, "dialog", None)
         items = dialog.list(project_id, limit) if dialog is not None else []
         if awaiting is None and items and items[-1]["role"] == "ai" and items[-1]["kind"] == "question":

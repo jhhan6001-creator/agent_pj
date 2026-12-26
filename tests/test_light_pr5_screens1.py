@@ -31,7 +31,8 @@ def test_page_tabs_and_subnav_keyboard():
     assert re.search(r'\.page-tab-bar\[data-slide="true"\] \{ transition: transform var\(--dur-tab\)', css)
     assert "prefersReducedMotion()" in pt and "=== 1)" in pt
     sub = read("components/SubNav.tsx")
-    assert "<select" in sub and "aria-current" in sub and "1024px" in sub
+    # 4.30.0 (ADR 050): 1024px 창에서 목록이 본문을 표 한 칸씩 꺾이게 좁혀, 목록은 1200px 부터 세우고 그 아래는 고르개로 접는다
+    assert "<select" in sub and "aria-current" in sub and "1200px" in sub
     ui = read("components/ui.tsx")
     assert "export function Led" in ui and "export function Meter" in ui
 

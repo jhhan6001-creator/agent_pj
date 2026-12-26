@@ -6,6 +6,8 @@
 import { useSyncExternalStore } from "react";
 import type { BusEvent } from "../api/client";
 import { OFFICE_AGENTS, officeAgentOf } from "../components/office/agents";
+import { resultHeadline } from "./mobileToday";
+import { clean, unslack } from "./text";
 
 export type PersonalState = "queued" | "approval" | "running" | "done" | "failed" | "team";
 export interface PersonalAct { job: string; project_id: string; state: PersonalState; provider: string; pc: string; auto: boolean; at: number }
@@ -41,6 +43,10 @@ export function cleanStep(msg = ""): string {
 /** 엔진 글에 섞인 에이전트의 영문 이름을 화면 이름으로 바꾼다: 「HW Eng 실패」 → 「회로 실패」 (순수 함수) */
 const EN_NAME = OFFICE_AGENTS.map((a) => [new RegExp(`\\b${a.en}\\b`, "g"), a.label] as const);
 export const agentWords = (text = ""): string => EN_NAME.reduce((t, [en, ko]) => t.replace(en, ko), text);
+/** 엔진이 보낸 글을 화면에 적는 세 가지: 진행 한 줄 · 결과의 첫 줄 · 결과 전문. 서버 글을 그대로 찍지 않는다 */
+export const stepText = (msg = ""): string => agentWords(cleanStep(msg));
+export const resultLine = (r: { message?: string; text?: string }): string => agentWords(clean(resultHeadline({ message: r.message ?? "", text: r.text ?? "" })));
+export const resultText = (msg = ""): string => agentWords(unslack(msg));
 
 /** 에이전트 ID → 그 에이전트 색 (엔진 표시의 궤도 점 색) */
 export function agentColor(agentId: string): string {

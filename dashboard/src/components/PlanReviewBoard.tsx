@@ -12,18 +12,20 @@ import { ArrowDown, ArrowUp, Check, ChevronDown, Plus, Send, ThumbsUp, Trash2 } 
 import { IconComment, IconEdit, IconLock, IconMeeting, IconStage } from "./icons/AxIcons";
 import { OpticalPrism } from "./fx";
 import {
-  ApiError, api, dday, DISCIPLINE_LABEL, fmtAgo, fmtDay, type CollabRequest, type PlanComment, type PlanResponse, type PlanStage, type PlanStageInput, type PlanStageStatus,
+  ApiError, api, dday, DISCIPLINE_LABEL, fmtAgo, fmtDay, type PlanComment, type PlanResponse, type PlanStage, type PlanStageInput, type PlanStageStatus,
 } from "../api/client";
 import { ask } from "../lib/ask";
 import { useHighlighted } from "../lib/copilotBus";
 import { useFlip } from "../lib/flip";
 import { dateText } from "../lib/when";
 import { Card, Empty, Word } from "./ui";
-import { Disclosure, Fold } from "./motion";
+import { Disclosure, Fold, SkeletonRows } from "./motion";
+import LoadState, { NotFresh } from "./LoadState";
 import { HistoryButton } from "./ChangeHistory";
 import { AiAvatar, OwnerSelect, PersonAvatar, PersonTag, useTeamPeople } from "./People";
 import { SegChoice } from "./SegTabs";
 import { useAuth } from "../context/AuthContext";
+import useLoad from "../hooks/useLoad";
 import AiPulseBanner from "./AiPulseBanner";
 import PlanDiffList from "./PlanDiffList";
 import CollabCard from "./CollabCard";
@@ -229,8 +231,9 @@ function Stage({ s, agreed, open, onToggle, talk, fresh, children }: {
   );
 }
 
-export default function PlanReviewBoard({ projectId, data, onData, toast, onConvert, converting = false, pmEmail = "", tick = 0 }: {
+export default function PlanReviewBoard({ projectId, data, lost, reload, onData, toast, onConvert, converting = false, pmEmail = "", tick = 0 }: {
   projectId: string; data: PlanResponse | null; onData: (d: PlanResponse) => void;
+  /** 계획을 읽지 못한 까닭과 다시 읽는 일은 과제 화면이 맡는다 */ lost?: string; reload: () => unknown;
   toast: (t: string, tone?: "info" | "ok" | "err") => void; onConvert: () => void; converting?: boolean;
   /** 과제 PM (협조 요청 카드에서 요청자 쪽 버튼을 보여 줄지) */
   pmEmail?: string;
@@ -262,7 +265,6 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
   }, [plan?.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
   useHighlighted((hit) => { if (hit.startsWith("plan-stage-")) setShut((cur) => ({ ...cur, [hit.slice(11)]: false })); });
 
-  const reload = useCallback(() => api.plan(projectId).then(onData).catch(() => undefined), [projectId, onData]);
   // 처음 연 순간의 「새 의견」 목록을 기억한다 — 읽음으로 바뀌어도 이번 화면에서는 표시를 남긴다.
   const [unread, setUnread] = useState<Set<string>>(new Set());
   useEffect(() => { setUnread(new Set()); setShut({}); }, [projectId]); // 아래 효과보다 먼저 와야 방금 받은 새 의견을 지우지 않는다
@@ -291,7 +293,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
     try { const r = await fn(); if (move) flip.capture(); onData(r); if (ok) toast(ok, "ok"); setEditing(""); return true; }
     catch (e: any) {
       toast(e.message, "err");
-      if (e instanceof ApiError && e.status === 409) reload(); // 다른 사람이 먼저 고쳤으면 최신으로
+      if (e instanceof ApiError && e.status === 409) void reload(); // 다른 사람이 먼저 고쳤으면 최신으로
       return false;
     } finally { setBusy(false); }
   };
@@ -319,7 +321,7 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
     void draft();
   };
 
-  if (!data) return <Card title="과제 계획"><Empty compact>과제 계획을 불러오는 중입니다.</Empty></Card>;
+  if (!data) return <Card title="과제 계획"><LoadState what="과제 계획을" lost={lost} retry={reload} rows={4} cols={[2, 20, 8]} /></Card>;
   if (!plan) {
     return (
       <Card title="과제 계획">
@@ -521,30 +523,30 @@ export default function PlanReviewBoard({ projectId, data, onData, toast, onConv
 function Collabs({ projectId, tick, canEdit, people, me, isLead, isPm, toast }: {
   projectId: string; tick: number; canEdit: boolean; people: Person[]; me: string; isLead: boolean; isPm: boolean; toast: (t: string, tone?: "info" | "ok" | "err") => void;
 }) {
-  const [items, setItems] = useState<CollabRequest[]>([]);
+  const { data, lost, load, put } = useLoad(() => api.projectCollabs(projectId).then((r) => r.items), [projectId], tick);
+  const items = data ?? [];
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [v, setV] = useState({ assignee_email: "", title: "", due_date: "", description: "" });
-  const load = useCallback(() => { api.projectCollabs(projectId).then((r) => setItems(r.items || [])).catch(() => undefined); }, [projectId]);
-  useEffect(() => { load(); }, [load, tick]);
   const send = async () => {
     setBusy(true);
     try {
       await api.createCollab(projectId, { ...v, title: v.title.trim(), description: v.description.trim() });
       setV({ assignee_email: v.assignee_email, title: "", due_date: "", description: "" }); setOpen(false);
       toast("협조 요청을 보냈습니다. 받은 사람에게 알림이 갔습니다.", "ok");
-      load();
+      void load();
     } catch (e: any) { toast(e.message, "err"); } finally { setBusy(false); }
   };
   return (
     <Card title={<>협조 요청 {items.length > 0 && <span className="sec-n num">{items.length}</span>}</>}
-      right={canEdit && <button type="button" className="btn-quiet" aria-expanded={open} onClick={() => setOpen(!open)}><IconMeeting className="h-4 w-4" />부탁하기</button>}>
+      right={(canEdit || (data && lost)) && <><NotFresh lost={data ? lost : ""} />
+        {canEdit && <button type="button" className="btn-quiet" aria-expanded={open} onClick={() => setOpen(!open)}><IconMeeting className="h-4 w-4" />부탁하기</button>}</>}>
       <Fold open={open} lazy>
         <div className="plan-part"><div className="plan-form">
           <label><span className="label">받을 팀원</span><OwnerSelect value={v.assignee_email} people={people} label="협조 받을 팀원" onChange={(e) => setV({ ...v, assignee_email: e })} /></label>
           <label><span className="label">부탁할 일</span><input className="input" value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} placeholder="예: 브러시 헤드 방수 도면 검토" /></label>
           <label><span className="label">기한</span><input type="date" className="input" value={v.due_date} onChange={(e) => setV({ ...v, due_date: e.target.value })} /></label>
-          <label><span className="label">배경 · 참고 (선택)</span><textarea className="input h-16" value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} /></label>
+          <label><span className="label">배경 · 참고 <span>선택</span></span><textarea className="input h-16" value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} /></label>
           <div className="plan-form-end">
             <button type="button" className="btn-quiet" onClick={() => setOpen(false)}>닫기</button>
             <button type="button" className="btn-primary" disabled={busy || !v.title.trim() || !v.assignee_email} onClick={send}><Send className="h-4 w-4" />협조 요청</button>
@@ -553,9 +555,10 @@ function Collabs({ projectId, tick, canEdit, people, me, isLead, isPm, toast }: 
       </Fold>
       {items.length ? (
         <ul className="divide-y divide-line px-5 max-md:px-4">
-          {items.map((c) => <CollabCard key={c.id} quiet c={c} me={me} isLead={isLead} isPm={isPm} toast={toast} onChanged={(n) => setItems((cur) => cur.map((x) => x.id === n.id ? n : x))} />)}
+          {items.map((c) => <CollabCard key={c.id} quiet c={c} me={me} isLead={isLead} isPm={isPm} toast={toast} onChanged={(n) => put(items.map((x) => x.id === n.id ? n : x))} />)}
         </ul>
-      ) : <p className="plan-part text-t4 text-fg-muted">팀원에게 할 일과 기한을 보내면 수락하거나 기한을 조율합니다. 합의되면 그 사람의 일정과 할 일에 올라갑니다.</p>}
+      ) : !data ? <LoadState what="협조 요청을" lost={lost} retry={load} rows={2} cols={[2, 16]} />
+        : <p className="plan-part text-t4 text-fg-muted">팀원에게 할 일과 기한을 보내면 수락하거나 기한을 조율합니다. 합의되면 그 사람의 일정과 할 일에 올라갑니다.</p>}
     </Card>
   );
 }
@@ -581,7 +584,7 @@ function Revisions({ projectId, items, toast }: {
               <ChevronDown className="roster-turn h-4 w-4" aria-hidden /></button>
             <Fold open={open === r.version} lazy>
               {stages[r.version] ? <ol>{stages[r.version].map((s, i) => <li key={i}><span className="num">{i + 1}</span><span>{s.title}{s.stage_deliverable && <small>{s.stage_deliverable}</small>}</span><span className="num">{s.due_date ? fmtDay(s.due_date) : "기한 없음"}</span></li>)}</ol>
-                : <p className="plan-part text-t5 text-fg-muted">불러오는 중입니다.</p>}
+                : <SkeletonRows rows={3} cols={[2, 18]} />}
             </Fold>
           </li>
         ))}

@@ -44,8 +44,8 @@ export default function MySettingsPage({ toast, go }: { toast: Toast; go: (r: Ro
     <div className="space-y-5">
       <PageHeader title="내 설정"
         desc="지금 로그인한 계정, 회사 메일(서명 · 주소록), 화면 보기 방식을 한곳에서 맞춥니다." />
-      <div className="flex gap-6">
-        <div className="sticky top-4 hidden self-start lg:block">
+      <div className="with-subnav">
+        <div className="subnav-index">
           <SubNav label="내 설정 목차" value={here} onChange={(v) => (v === "models" ? goModels() : jump(`settings-${v}`))} items={navItems} />
         </div>
         <div className="min-w-0 flex-1 space-y-5">

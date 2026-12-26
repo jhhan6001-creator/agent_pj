@@ -5,9 +5,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { IconRefresh } from "../components/icons/AxIcons";
 import ActionButton from "../components/ActionButton";
+import LoadState from "../components/LoadState";
 import { Fold } from "../components/motion";
 import StatStrip from "../components/StatStrip";
-import { Card, Dots, Empty, Word } from "../components/ui";
+import { Card, Dots, Empty, Soft, Word } from "../components/ui";
 import { api, fmtNear, type HostedEngine, type LocalProvider, type ProviderOverview } from "../api/client";
 import { PersonAvatar } from "../components/People";
 import { useAccount } from "../hooks/useAccount";
@@ -52,10 +53,10 @@ function Hosted({ m, t }: { m: Member; t: Tool }) {
     {at && <small className="num">{fmtNear(at)} {h.last_used_at ? "응답" : "확인"}</small>}</>;
 }
 
-export default function ProviderAdmin() {
+export default function ProviderAdmin({ toast }: { toast: (t: string, tone?: "info" | "ok" | "err") => void }) {
   const [data, setData] = useState<ProviderOverview>();
   const [query, setQuery] = useState("");
-  const [error, setError] = useState("");
+  const [lost, setLost] = useState("");
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState("");
   const mine = useAccount()?.email;
@@ -64,10 +65,10 @@ export default function ProviderAdmin() {
     const current = ++seq.current;
     try {
       const next = await api.providerOverview();
-      if (current === seq.current) { setData(next); setError(""); }
+      if (current === seq.current) { setData(next); setLost(""); }
       return true;
     } catch (e: any) {
-      if (current === seq.current) { setData(undefined); setError(e.message || String(e)); }
+      if (current === seq.current) { setData(undefined); setLost(e.message || String(e)); }
       return false;
     }
   }, []);
@@ -83,7 +84,7 @@ export default function ProviderAdmin() {
       body: on ? email : `${email}\n실행 중인 작업은 계속됩니다.`, ok: on ? "허용" : "차단", danger: !on }))) return;
     setSaving(true);
     try { await api.setSubscription(email, provider, allowed, install); await load(); }
-    catch (e: any) { setError(e.message || String(e)); }
+    catch (e: any) { toast(e.message || String(e), "err"); }
     finally { setSaving(false); }
   }
 
@@ -96,8 +97,7 @@ export default function ProviderAdmin() {
       <input aria-label="팀원 검색" className="input w-44 text-sm" placeholder="이름 또는 이메일" value={query} onChange={(e) => setQuery(e.target.value)} />
       <ActionButton icon={<IconRefresh className="h-4 w-4" />} done="갱신됨" onAction={load}>새로 고침</ActionButton>
     </>}>
-      {error && data && <p role="alert" className="border-b border-line px-5 py-2.5 text-sm text-danger max-md:px-4">{error}</p>}
-      {!data ? <Empty compact art={error ? "offline" : undefined} title={error ? "연결 현황을 읽지 못했습니다" : undefined}>{error || "불러오는 중입니다."}</Empty> : <>
+      {!data ? <LoadState what="연결 현황을" lost={lost} retry={load} rows={5} cols={[2.4, 10, 5, 5, 5]} /> : <>
         <StatStrip label="팀 AI 연결" band items={[
           { key: "ready", label: "구독을 연결한 팀원", value: ready, unit: "명", note: `사용 중인 계정 ${members.length}명 가운데` },
           { key: "pc", label: "지금 켜진 PC", value: devices.filter((d) => d.online).length, unit: "대", note: `등록 ${devices.length}대 가운데` },
@@ -110,7 +110,7 @@ export default function ProviderAdmin() {
               {filtered.map((m) => (
                 <tbody key={m.email} data-open={open === m.email || undefined}>
                   <tr>
-                    <th scope="row"><span className="flex items-center gap-3"><PersonAvatar name={m.name} size={32} me={m.email === mine} /><span className="min-w-0">{m.name}<small>{m.email}</small>{!m.eligible && <small>개인 AI 사용 권한 없음</small>}</span></span></th>
+                    <th scope="row"><span className="flex items-center gap-3"><PersonAvatar name={m.name} size={32} me={m.email === mine} /><span className="min-w-0">{m.name}<small><Soft>{m.email}</Soft></small>{!m.eligible && <small>개인 AI 사용 권한 없음</small>}</span></span></th>
                     {GROUPS.map((g) => {
                       const links = g.tools.map((t) => linkOf(m, t));
                       return <td key={g.name} data-label={g.name}><LinkWord link={(["ready", "expired", "none"] as Link[]).find((l) => links.includes(l)) ?? "blocked"} /></td>;

@@ -4,8 +4,9 @@
 import { Fragment, useMemo, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import type { CalEvent } from "../api/client";
-import { addDays, agenda, calTitle, eventState, glue, ownerOf, weekdayOf, type EventState, type Period } from "../lib/calendar";
+import { addDays, agenda, calTitle, eventState, ownerOf, weekdayOf, type EventState, type Period } from "../lib/calendar";
 import { fmtDay } from "../lib/dates";
+import { glue } from "../lib/text";
 import { dateText } from "../lib/when";
 import { StatusMark } from "./Glyphs";
 import { PersonAvatar, personName } from "./People";

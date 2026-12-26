@@ -127,6 +127,12 @@ export async function openScreen(ctx, baseUrl, screen, { freeze = true } = {}) {
   await page.evaluate(() => document.fonts.ready).catch(() => {});
   for (const step of screen.steps || []) {
     if (step.click) await page.getByText(step.click, { exact: false }).first().click({ timeout: 4000 }).catch(() => errors.push(`step click 실패: ${step.click}`));
+    // 4.30.0: 구역 목록(SubNav). 넓으면 세로 목록의 탭, 좁으면 고르기 하나다
+    if (step.section) {
+      const tab = page.locator(`[role=tab]:has-text("${step.section}")`).first(), pick = page.locator(`select:has(option:text("${step.section}"))`).first();
+      const go = async () => ((await tab.isVisible()) ? tab.click({ timeout: 4000 }) : pick.selectOption({ value: await pick.locator(`option:text("${step.section}")`).first().getAttribute("value") }, { timeout: 4000 }));
+      await go().catch(() => errors.push(`step section 실패: ${step.section}`));
+    }
     if (step.press) await page.keyboard.press(step.press);
     if (step.selector) await page.locator(step.selector).first().click({ timeout: 4000 }).catch(() => errors.push(`step selector 실패: ${step.selector}`));
     await page.waitForTimeout(step.wait ?? 150);

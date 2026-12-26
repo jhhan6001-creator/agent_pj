@@ -6,22 +6,25 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { api, fmtDay, fmtTime, type Library, type LibraryItem, type Project, type ShareRow } from "../api/client";
+import { api, fmtDay, fmtTime, type LibraryItem, type Project, type ShareRow } from "../api/client";
 import ActionButton from "../components/ActionButton";
 import { useArmed } from "../hooks/useArmed";
 import AdaptiveInspector from "../components/AdaptiveInspector";
 import { KindMark } from "../components/AgentMark";
 import { IconCopy, IconFiles, IconLock, IconOpen, IconShare } from "../components/icons/AxIcons";
+import LoadState, { NotFresh } from "../components/LoadState";
 import { SkeletonRows } from "../components/motion";
 import { SegTabs } from "../components/SegTabs";
 import { Empty, Word } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useIsMobile, useMedia } from "../hooks/useIsMobile";
+import useLoad from "../hooks/useLoad";
 import { copyText } from "../lib/clipboard";
 import { requestProjectTab, useHighlighted } from "../lib/copilotBus";
 import { useFlip } from "../lib/flip";
 import { authorName, bodyWithoutTitle, figures, groupCounts, groupName, shelves, subName, type Shelf } from "../lib/library";
 import { usePresence } from "../lib/motion";
+import { tie } from "../lib/text";
 import { libraryIcon } from "../lib/workIcons";
 import { PersonTag, MadeByTag } from "../components/People";
 import { ProjectThumb } from "../components/ProjectThumb";
@@ -44,8 +47,8 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
   const [group, setGroup] = useState("all");
   const [pidState, setPid] = useState("");
   const pid = lockProject ?? pidState;
-  const [lib, setLib] = useState<Library | null>(null);
-  const [err, setErr] = useState("");
+  const { data, stale, lost, load } = useLoad(() => api.library(pid, ""), [pid], tick);
+  const lib = stale ? null : data; // 다른 과제를 고르면 앞 과제의 목록을 남겨 두지 않는다
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [openId, setOpenId] = useState("");
@@ -54,9 +57,8 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
   const [fresh, setFresh] = useState("");
   const flip = useFlip<HTMLDivElement>();
 
-  const load = () => api.library(pid, "").then((l) => { setLib(l); setErr(""); }).catch((e) => setErr(e.message));
   const loadShares = () => { if (can("create_partial_share")) api.shares().then(setShares).catch(() => undefined); };
-  useEffect(() => { load(); loadShares(); }, [pid, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { loadShares(); }, [tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = useMemo(() => shelves(lib?.items ?? []), [lib]);
   const groups = useMemo(() => groupCounts(rows), [rows]);
@@ -71,11 +73,11 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
   // 나란히 놓이는 폭에서는 읽는 칸을 비워 두지 않는다: 고르기 전에는 가장 최근 산출물이 열려 있다
   const open = lib?.items.find((i) => i.artifact_id === openId) ?? (split ? rows[0]?.item : undefined) ?? null;
   const read = (i: LibraryItem) => {
-    setDoc({ id: i.artifact_id });
-    fetchDetail(i).then((text) => setDoc((d) => (d?.id === i.artifact_id ? { id: d.id, text } : d)))
+    setDoc((d) => (d?.id === i.artifact_id ? d : { id: i.artifact_id })); // 다시 부르는 동안 실패한 이유와 단추를 그대로 둔다
+    return fetchDetail(i).then((text) => setDoc((d) => (d?.id === i.artifact_id ? { id: d.id, text } : d)))
       .catch((e) => setDoc((d) => (d?.id === i.artifact_id ? { id: d.id, error: e.message } : d)));
   };
-  useEffect(() => { if (open && doc?.id !== open.artifact_id) read(open); }, [open?.artifact_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open && doc?.id !== open.artifact_id) void read(open); }, [open?.artifact_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useHighlighted((id) => { const i = lib?.items.find((x) => `artifact-${x.artifact_id}` === id); if (split && i) setOpenId(i.artifact_id); });
 
@@ -89,7 +91,6 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
     try { await api.setArtifactMeta(i.artifact_id, { visibility }); load(); } catch (e: any) { toast(e.message, "err"); }
   };
 
-  if (err && !lib) return <section className="card"><Empty art="offline" title="산출물을 불러오지 못했습니다" action={<button className="btn-ghost" onClick={load}>다시 불러오기</button>}>{err}</Empty></section>;
   if (lib && rows.length === 0) {
     return (
       <section className="card">
@@ -107,6 +108,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
       <section className="card archive" aria-label="세부 산출물">
         <div className="sec-h">
           <h2>세부 산출물</h2>{lib && <span className="sec-n">{rows.length}건</span>}
+          {lib && <NotFresh lost={lost} />}
           {lockProject === undefined && (
             <select className="input w-52 text-sm font-normal" aria-label="과제" value={pid} onChange={(e) => { setOpenId(""); setPid(e.target.value); }}>
               <option value="">전체 과제</option>
@@ -125,20 +127,18 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
               onClick={() => (picking ? stopPicking() : setPicking(true))}><IconShare className="h-4 w-4" />골라서 공유</button>
           )}
         </div>
-        <div className="archive-body">
+        {!lib ? <LoadState what="산출물을" lost={lost} retry={load} rows={5} cols={[2.2, 14, 4]} skel="shelf-skel" /> : <div className="archive-body">
           <div className="min-w-0">
-            {!lib ? <SkeletonRows rows={5} cols={[2.2, 14, 4]} className="shelf-skel" /> : (
-              <div ref={flip.ref} className="shelf-wrap">
-                {byProject.map(([name, list]) => (
-                  <section key={name}>
-                    {lockProject === undefined && <h3 className="flex items-center gap-2 px-5 pb-1 pt-4 text-t5 font-semibold text-fg-secondary"><ProjectThumb id={list[0].item.project_id} size={24} /><span className="min-w-0 break-keep">{name}</span></h3>}
-                    <ul className="shelf">
-                      {list.map((r) => <Row key={r.item.artifact_id} row={r} openId={open?.artifact_id ?? ""} onOpen={(i) => setOpenId(i.artifact_id)} pick={picking ? pickOf(r.item.artifact_id) : null} />)}
-                    </ul>
-                  </section>
-                ))}
-              </div>
-            )}
+            <div ref={flip.ref} className="shelf-wrap">
+              {byProject.map(([name, list]) => (
+                <section key={name}>
+                  {lockProject === undefined && <h3 className="flex items-center gap-2 px-5 pb-1 pt-4 text-t5 font-semibold text-fg-secondary"><ProjectThumb id={list[0].item.project_id} size={24} /><span className="min-w-0 break-keep">{name}</span></h3>}
+                  <ul className="shelf">
+                    {list.map((r) => <Row key={r.item.artifact_id} row={r} openId={open?.artifact_id ?? ""} onOpen={(i) => setOpenId(i.artifact_id)} pick={picking ? pickOf(r.item.artifact_id) : null} />)}
+                  </ul>
+                </section>
+              ))}
+            </div>
             {canShare && <ShareBar open={picking} picked={picked} stop={stopPicking} toast={toast} onMade={(token) => { setFresh(token); loadShares(); load(); }} />}
           </div>
           {split && (
@@ -155,7 +155,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
               ) : <SkeletonRows rows={6} cols={[3, 16]} />}
             </div>
           )}
-        </div>
+        </div>}
       </section>
       {!split && (
         <AdaptiveInspector open={!!open} onClose={() => setOpenId("")} label="산출물 읽기" title={open?.title ?? ""} kicker={open ? <Meta item={open} full /> : undefined} bodyClass="" footer={tools}>
@@ -194,7 +194,7 @@ function Row({ row: { item: i, older }, openId, onOpen, pick }: { row: Shelf; op
       {pick ? <span className="shelf-box"><input type="checkbox" checked={pick.on} disabled={pick.full && !pick.on} onChange={pick.toggle} /></span>
         : <KindMark icon={libraryIcon(i.group)} size={34} lit={on} />}
       <span className="min-w-0">
-        <span className="shelf-title">{i.title}{on && !pick && <span className="sr-only"> (선택됨)</span>}</span>
+        <span className="shelf-title">{tie(i.title)}{on && !pick && <span className="sr-only"> (선택됨)</span>}</span>
         <Meta item={i} />
       </span>
       {figs.length > 0 && (
@@ -222,14 +222,12 @@ function Row({ row: { item: i, older }, openId, onOpen, pick }: { row: Shelf; op
 }
 
 /** 대표 수치와 본문. 머리와 도구는 놓이는 자리(판 안 · 옆 창 · 시트)가 맡는다 */
-function Reader({ item, doc, retry }: { item: LibraryItem; doc: Doc | null; retry: () => void }) {
+function Reader({ item, doc, retry }: { item: LibraryItem; doc: Doc | null; retry: () => unknown }) {
   const figs = figures(item.key_metrics, 6);
   return (
     <>
       {figs.length > 0 && <dl className="figs">{figs.map((f) => <div key={f.name}><dt>{f.name}</dt><dd data-long={f.value.length > 14 || undefined}>{f.value}</dd></div>)}</dl>}
-      {doc?.error ? (
-        <Empty compact title="본문을 불러오지 못했습니다" action={<button className="btn-ghost" onClick={retry}>다시 불러오기</button>}>{doc.error}</Empty>
-      ) : doc?.text === undefined ? <SkeletonRows rows={6} cols={[3, 16]} /> : doc.text.trim() === "" ? (
+      {doc?.text === undefined ? <LoadState what="본문을" lost={doc?.error} retry={retry} rows={6} cols={[3, 16]} /> : doc.text.trim() === "" ? (
         <Empty art="artifacts" compact>본문 미리보기가 없는 파일입니다.{item.file_url ? " 아래 「파일 열기」로 확인해 주세요." : ""}</Empty>
       ) : (
         <div className="markdown reader-text text-sm">

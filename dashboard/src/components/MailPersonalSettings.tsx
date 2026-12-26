@@ -1,37 +1,36 @@
 // Platform 3.4.0 · 개인 설정 내 회사 메일(이카운트) 사전 동기화 · 서명 자동 불러오기 · 주소록 통합 관리
 //   4.30.0: 연결 화면들과 같은 단계 모양(Steps). 지금 할 단계 하나만 채운 단추를 갖는다
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { IconRefresh, IconUpload } from "./icons/AxIcons";
 import ActionButton from "./ActionButton";
-import { api, type MailAccount, type MailContact } from "../api/client";
+import { api } from "../api/client";
+import useLoad from "../hooks/useLoad";
+import LoadState, { LoadFail, NotFresh, STALE } from "./LoadState";
 import { Step, Steps } from "./Steps";
-import { Card, Word } from "./ui";
+import { Card, Soft, Word } from "./ui";
 
 const SHOWN = 40;
 
 export default function MailPersonalSettings({ toast }: { toast: (t: string, tone?: "info" | "ok" | "err") => void }) {
-  const [account, setAccount] = useState<MailAccount | null>(null);
   const [mailEmail, setMailEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mailStatus, setMailStatus] = useState("");
   const [signature, setSignature] = useState("");
-  const [contacts, setContacts] = useState<MailContact[]>([]);
   const [newName, setNewName] = useState("");
   const [newAddr, setNewAddr] = useState("");
   const [busy, setBusy] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const load = useCallback(() => {
-    api.mailAccount().then((a) => {
-      setAccount(a);
-      setMailEmail(a.mail_email || "");
-      setSignature(a.signature_text || "");
-    }).catch(() => undefined);
-    api.mailContacts().then((r) => setContacts(r.items || [])).catch(() => undefined);
-  }, []);
-
-  useEffect(() => { load(); }, [load]);
+  // 칸은 서버에서 읽었을 때만 채운다. 저장하고 받은 답을 넣을 때는(setAccount) 쓰던 서명을 건드리지 않는다
+  const { data: account, lost, load, put: setAccount } = useLoad(async () => {
+    const a = await api.mailAccount();
+    setMailEmail(a.mail_email || "");
+    setSignature(a.signature_text || "");
+    return a;
+  });
+  const { data: book, lost: noBook, load: readBook, put: setContacts } = useLoad(() => api.mailContacts().then((r) => r.items));
+  const contacts = book ?? [];
 
   const saveAccount = async () => {
     if (!mailEmail.includes("@")) { toast("올바른 회사 메일 주소를 입력해 주세요.", "err"); return; }
@@ -109,13 +108,13 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
   const removeContact = async (em: string) => {
     try {
       await api.deleteMailContact(em);
-      setContacts((list) => list.filter((c) => c.contact_email !== em));
+      setContacts(contacts.filter((c) => c.contact_email !== em));
     } catch (e: any) { toast(e.message, "err"); }
   };
 
   // 지금 할 단계 하나만 진하다: 계정 → 서명 → 주소록. 앞 단계가 끝나야 뒤 단계의 자동 불러오기를 쓸 수 있다
   const verified = !!account?.verified, signed = !!signature.trim();
-  const due = !verified ? 1 : !signed ? 2 : !contacts.length ? 3 : 0;
+  const due = !verified ? 1 : !signed ? 2 : book && !book.length ? 3 : 0;
   const at = (n: number, done: boolean) => (done ? "done" : due === n ? "now" : "wait") as "done" | "now" | "wait";
   const changed = signature !== (account?.signature_text || "");
   const spin = (on: boolean) => `h-4 w-4 ${on ? "animate-spin motion-reduce:animate-none" : ""}`;
@@ -123,9 +122,9 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
   return (
     <Card
       title="회사 메일"
-      right={account && (verified ? <Word tone="accent" shape="ok">연결됨</Word> : <Word shape="idle">연결 전</Word>)}
+      right={account && <><NotFresh lost={lost} />{verified ? <Word tone="accent" shape="ok">연결됨</Word> : <Word shape="idle">연결 전</Word>}</>}
     >
-      <div className="px-5 py-5 max-md:px-4">
+      {!account ? <LoadState what="회사 메일 상태를" lost={lost} retry={load} rows={3} cols={[2, 14, 10]} /> : <div className="px-5 py-5 max-md:px-4">
         <Steps label="회사 메일 준비">
           <Step n={1} title="계정 연결" note={verified ? account?.mail_email : undefined} state={at(1, verified)}>
             <p className="part-note">비밀번호는 암호화해 보관합니다. 저장할 때 이카운트에 실제로 로그인해 확인합니다.</p>
@@ -181,11 +180,12 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
               }} />
               {mailStatus && <span role="status" className="part-note">{mailStatus}</span>}
             </div>
+            {noBook && <LoadFail className="!border-0 !px-0 !py-0" word={book ? STALE : "주소록을 불러오지 못했습니다"} retry={readBook}>{noBook}</LoadFail>}
             {contacts.length > 0 && (
               <ul className="people-list" aria-label={`주소록 ${contacts.length}명`} tabIndex={contacts.length > 8 ? 0 : undefined}>
                 {contacts.slice(0, SHOWN).map((c) => (
                   <li key={c.contact_email}>
-                    <span className="min-w-0 flex-1">{c.display_name && <b>{c.display_name}</b>}<span>{c.contact_email}</span></span>
+                    <span className="min-w-0 flex-1">{c.display_name && <b>{c.display_name}</b>}<span><Soft>{c.contact_email}</Soft></span></span>
                     <button type="button" onClick={() => removeContact(c.contact_email)} aria-label={`${c.display_name || c.contact_email} 삭제`} title="주소록에서 삭제">
                       <Trash2 className="h-4 w-4" /></button>
                   </li>
@@ -200,7 +200,7 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
             </form>
           </Step>
         </Steps>
-      </div>
+      </div>}
     </Card>
   );
 }

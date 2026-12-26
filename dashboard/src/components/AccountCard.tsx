@@ -16,7 +16,7 @@ import { AnchoredPopover } from "./AnchoredPopover";
 import { IconHistory, IconSettings } from "./icons/AxIcons";
 import MobileBottomSheet from "./MobileBottomSheet";
 import { AvatarStack, PersonAvatar, RoleBadge } from "./People";
-import { CloseButton } from "./ui";
+import { CloseButton, Soft } from "./ui";
 
 type Go = (r: Route) => void;
 const LOGOUT = "/cdn-cgi/access/logout"; // Cloudflare Access: 이 대시보드의 로그인만 끝내고 로그인 화면으로 보낸다
@@ -27,7 +27,8 @@ function MyBadge({ account }: { account: Account }) {
   return account.member ? <RoleBadge role={account.role} /> : <span className="shrink-0 rounded-md bg-warn-tint px-1.5 text-aux font-semibold text-warn">미등록</span>;
 }
 
-/** 이름 · 역할 · 이메일. end: 이름 줄 오른쪽 끝 (이메일이 칸 끝까지 보이게 아래 줄은 비워 둔다). 로그인을 확인하지 못했으면 그 사실을 적는다 */
+/** 이름 · 역할 · 이메일. end: 이름 줄 오른쪽 끝 (이메일이 칸 끝까지 보이게 아래 줄은 비워 둔다). 이메일은 자르지 않고 @ 앞에서 꺾는다.
+ *  로그인을 확인하지 못했으면 그 사실을 적는다 */
 function Identity({ size, end }: { size: number; end?: ReactNode }) {
   const account = useAccount();
   if (!account) return (
@@ -48,8 +49,8 @@ function Identity({ size, end }: { size: number; end?: ReactNode }) {
           <MyBadge account={account} />
           {end}
         </span>
-        <span title={account.email || undefined} className={`block truncate text-aux ${account.member ? "text-fg-muted" : "text-warn"}`}>
-          {account.email || "로그인 없이 연 화면"}</span>
+        <span className={`block text-aux ${account.member ? "text-fg-muted" : "text-warn"}`}>
+          {account.email ? <Soft>{account.email}</Soft> : "로그인 없이 연 화면"}</span>
       </span>
     </>
   );
@@ -195,8 +196,8 @@ export function AccountPanel({ go }: { go: Go }) {
   const { can } = useAuth();
   const account = useAccount();
   if (!account) return null;
-  const rows = [
-    ["로그인 계정", account.email || "로그인 없이 연 화면", ""],
+  const rows: [string, ReactNode, string][] = [
+    ["로그인 계정", account.email ? <Soft>{account.email}</Soft> : "로그인 없이 연 화면", ""],
     ["역할", roleName(account.role), ""],
     ["팀원 등록", account.member ? "등록됨" : "팀원 목록에 없음", account.member ? "" : "text-warn"],
   ];
@@ -208,7 +209,7 @@ export function AccountPanel({ go }: { go: Go }) {
       </div>
       <dl className="grid min-w-0 flex-1 basis-64 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-t4">
         {rows.map(([label, value, tone]) => [
-          <dt key={label} className="text-fg-muted">{label}</dt>, <dd key={label + "v"} className={`break-all ${tone || "text-fg-strong"}`}>{value}</dd>])}
+          <dt key={label} className="text-fg-muted">{label}</dt>, <dd key={label + "v"} className={tone || "text-fg-strong"}>{value}</dd>])}
       </dl>
       <div className="flex w-full flex-wrap items-center gap-2 border-t border-line pt-4">
         <p className="min-w-0 flex-1 basis-64 break-keep text-t5 text-fg-muted">여기서 한 일은 이 이름으로 변경 이력에 남습니다. 이름과 역할은 팀장이 지식·기준 관리에서 바꿉니다.</p>
@@ -228,7 +229,7 @@ export function AccountNotice() {
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-warn-icon/40 bg-warn-tint px-7 py-2 text-t4 text-fg max-md:items-start max-md:px-4">
       <p className="min-w-0 flex-1 break-keep">
         {account.email
-          ? <><b className="break-all font-semibold">{account.email}</b> 계정은 팀원 목록에 없습니다. 하는 일이 이메일 이름으로만 남고 내 PC 연결을 쓸 수 없습니다. 등록된 계정으로 다시 로그인하거나 팀장에게 등록을 요청하세요.</>
+          ? <><b className="font-semibold"><Soft>{account.email}</Soft></b> 계정은 팀원 목록에 없습니다. 하는 일이 이메일 이름으로만 남고 내 PC 연결을 쓸 수 없습니다. 등록된 계정으로 다시 로그인하거나 팀장에게 등록을 요청하세요.</>
           : <>로그인 없이 연 화면입니다. 여기서 하는 일은 「{account.name}」 이름으로 남습니다. 내 이름으로 남기려면 회사 주소로 로그인해 여세요.</>}
       </p>
       <CloseButton label="안내 닫기" className="-mr-2 md:order-last" onClick={() => setHidden(account.email + "!")} />

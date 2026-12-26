@@ -11,42 +11,40 @@ import logging
 from typing import Any, Optional
 
 from .commitments import mail_candidate_plan
+from .gates import gate_offer
 
 log = logging.getLogger("rdax.next_actions")
 
 
-
-def _default_greeting(route: str, display_name: str, is_lead: bool, top_count: int) -> str:
+def default_greeting(display_name: str, is_lead: bool, top_count: int) -> str:
     who = f"{display_name}님" if display_name else ("팀장님" if is_lead else "담당자님")
-    if top_count == 0:
-        if route == "urgent":
-            return f"{who}, 현재 처리 대기 중인 긴급·단기업무가 깔끔하게 정리되어 있어요. 새 지시가 있으면 바로 말씀해 주세요."
-        if route == "project":
-            return f"{who}, 이 과제는 현재 별도 지연 없이 안정적이에요. 추가로 검토할 내용이 있으면 말씀해 주세요."
-        return f"{who}, 지금 당장 급한 항목은 없어요. 필요한 작업이나 메일 초안이 있으면 언제든 불러주세요."
-    by_route = {
-        "home": f"{who}, 지금 바로 챙기시면 좋은 {top_count}가지를 먼저 추려왔어요.",
-        "urgent": f"{who}, 긴급·단기업무 중 지금 마무리하거나 보고할 건을 찾았어요.",
-        "calendar": f"{who}, 다가오는 일정과 병목 중 먼저 짚어두면 좋은 항목이에요.",
-        "research": f"{who}, 새로 들어온 근거 자료를 설계에 반영할 타이밍이에요.",
-        "project": f"{who}, 이 과제에서 지금 바로 이어가면 좋은 다음 단계를 준비했어요.",
-        "improve": f"{who}, 시스템 관제와 팀원 업무 메모리에서 챙길 항목이에요.",
-        "models": f"{who}, AI 연결과 회사 메일 연동 상태를 함께 점검해 드릴게요.",
-    }
-    return by_route.get(route, by_route["home"])
+    return f"{who}, 먼저 볼 일 {top_count}건을 골랐습니다." if top_count else f"{who}, 지금 권할 일은 없습니다."
 
 
-def _default_speech(item: dict[str, Any], who: str) -> str:
-    kind = item.get("action_kind")
-    title = item.get("title", "")
-    reason = item.get("reason", "")
-    if kind == "open_mail_draft":
-        return f"{who}, {reason} 메일 초안을 바로 잡아드릴까요?"
-    if kind == "synthesize_urgent":
-        return f"{who}, {reason} 지금 1페이지 취합 요약으로 정리해 둘까요?"
-    if kind == "run_command":
-        return f"{who}, {reason} AI로 바로 반영해서 업데이트해 드릴까요?"
-    return f"{who}, {title} — {reason}"
+def default_speech(item: dict[str, Any], who: str) -> str:
+    """말풍선에 넣을 한마디. 목록은 title 과 reason 을 따로 보인다."""
+    ask = {"open_mail_draft": "메일 초안을 만들까요?", "synthesize_urgent": "한 쪽 요약으로 정리할까요?",
+           "run_command": "AI가 바로 반영할까요?"}.get(item.get("action_kind") or "", "")
+    head = "" if ask else f"{item.get('title', '')}. "
+    return f"{who}, {head}{item.get('reason', '')} {ask}".rstrip()
+
+
+def due_phrase(days: int) -> str:
+    """제안 이유에 적는 기한. 화면의 「2일 지남 · 오늘 마감 · D-2」 와 같은 뜻이다."""
+    if days < 0:
+        return f"기한이 {-days}일 지났습니다."
+    return f"마감까지 {days}일 남았습니다." if days else "오늘이 마감입니다."
+
+
+def urgent_progress(task: dict[str, Any]) -> str:
+    due, total = due_phrase(int(task["delta_days"])), task.get("total_count") or 0
+    return f"{due} 담당 항목 {total}개 가운데 {task.get('done_count') or 0}개가 끝났습니다." if total else due
+
+
+def bottleneck_reason(b: dict[str, Any]) -> str:
+    days = int(b.get("days_open") or 0)
+    return " ".join(([f"{days}일째 풀리지 않았습니다."] if days else [])
+                    + (["해소 예정일이 지났습니다."] if b.get("overdue") else []))
 
 
 class NextActionEngine:
@@ -106,7 +104,7 @@ class NextActionEngine:
                 "score": round(base_score * weight * route_boost, 2),
                 "weight": weight,
             }
-            item["speech"] = _default_speech(item, who)
+            item["speech"] = default_speech(item, who)
             candidates.append(item)
 
         # ------------------------------------------------------------------
@@ -120,7 +118,7 @@ class NextActionEngine:
                     add_candidate(
                         key=f"urg_synth:{tid}",
                         sugg_type="urgent_summary",
-                        title=f"#긴급업무 '{ut['title']}' 취합 요약 만들기",
+                        title=f"'{ut['title']}' 취합 요약 만들기",
                         reason=f"담당 항목 {ut['done_count']}/{ut['total_count']} 완료 · 첨부 {len(ut.get('files') or [])}건이 모였습니다.",
                         cta_label="1페이지 요약 생성",
                         action_kind="synthesize_urgent",
@@ -150,8 +148,8 @@ class NextActionEngine:
                     add_candidate(
                         key=f"urg_due:{tid}:{ut['done_count']}",
                         sugg_type="urgent_summary",
-                        title=f"마감 임박 #긴급업무 '{ut['title']}' 중간 취합",
-                        reason=f"마감 {ut.get('d_label') or ut.get('due_date')} · 현재 {ut['done_count']}/{ut['total_count']} 완료 상태입니다.",
+                        title=f"긴급업무 '{ut['title']}' 중간 취합",
+                        reason=urgent_progress(ut),
                         cta_label="중간 취합 요약",
                         action_kind="synthesize_urgent",
                         base_score=92.0,
@@ -174,7 +172,7 @@ class NextActionEngine:
                         key=f"bn_mail:{b['id']}:{b.get('days_open', 0) // 3}",
                         sugg_type="bottleneck_mail",
                         title=f"{cp}에 '{b['title']}' 일정 확인 메일 쓰기",
-                        reason=f"병목 {b.get('d_label', '')} 경과" + (" · 해소 예정일 초과" if b.get("overdue") else ""),
+                        reason=bottleneck_reason(b),
                         cta_label="확인 메일 초안",
                         action_kind="open_mail_draft",
                         base_score=90.0 if (is_lead or b.get("overdue")) else 78.0,
@@ -199,17 +197,18 @@ class NextActionEngine:
             stage = meta.get("lifecycle_stage", "ACTIVE")
 
             if p.pending_human_gate:
+                offer = gate_offer(p.project_name, p.pending_human_gate.get("kind", ""))
                 add_candidate(
                     key=f"gate:{pid}:{p.pending_human_gate.get('kind', '')}",
                     sugg_type="gate_approval",
-                    title=f"'{p.project_name}' 승인 대기 검토",
-                    reason="기술 검토 완료 또는 에스컬레이션으로 팀장 확인을 기다리고 있습니다.",
-                    cta_label="과제 열기",
+                    title=offer["title"],
+                    reason=offer["reason"],
+                    cta_label=offer["cta"],
                     action_kind="open_project",
                     base_score=95.0 if is_lead else 60.0,
-                    payload={"project_id": pid},
+                    payload={"project_id": pid, "tab": offer["tab"]},
                     pid=pid,
-                    badge="승인 대기",
+                    badge=offer["badge"],
                 )
 
             if stage == "ACTIVE":
@@ -248,7 +247,7 @@ class NextActionEngine:
                             key=f"idea_draft:{project_id}:{len(notes)}",
                             sugg_type="idea_draft_update",
                             title=f"아이디어 의견 {len(notes)}건으로 제안서 초안 정리",
-                            reason=f"팀 자유의견 {len(notes)}건이 쌓여 있습니다. 핵심 내용을 제안서 초안으로 묶을 수 있어요.",
+                            reason=f"팀 자유의견 {len(notes)}건이 쌓여 있습니다. 핵심 내용을 제안서 초안으로 묶을 수 있습니다.",
                             cta_label="제안서 초안 갱신",
                             action_kind="open_project",
                             base_score=89.0,
@@ -298,5 +297,5 @@ class NextActionEngine:
         if visible is not None:
             items = [i for i in items if not i.get("project_id") or visible(i["project_id"])]
         items = items[: max(1, min(limit, 8))]
-        greeting = _default_greeting(route_key, display_name, is_lead, len(items))
+        greeting = default_greeting(display_name, is_lead, len(items))
         return {"greeting": greeting, "route": route_key, "items": items, "llm_polished": False}

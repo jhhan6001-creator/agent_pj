@@ -7,6 +7,7 @@ import { Check, ZoomIn } from "lucide-react";
 import { IconCompare } from "./icons/AxIcons";
 import { AuthorTag } from "./People";
 import { SegChoice } from "./SegTabs";
+import LoadState from "./LoadState";
 import { SkeletonRows } from "./motion";
 import { CloseButton, Empty, Word } from "./ui";
 import { api, ApiError, fmtNear, type Artifact, type RevisionChange, type RevisionDiff, type RevisionEvidence, type RevisionMeta, type RevisionPos } from "../api/client";
@@ -94,7 +95,8 @@ function RevisionReview({ projectId, artifactId, onClose: closeNow, toast }: {
   useDialogFocus(box, { onEscape: onClose });
   const mobile = useIsMobile();
   const [base, setBase] = useState("");
-  const [d, setD] = useState<RevisionDiff | null>(null);
+  const [got, setGot] = useState<{ base: string; d: RevisionDiff } | null>(null);
+  const d = got?.base === base ? got.d : null; // 비교 대상을 바꾸면 앞 비교를 남겨 두지 않는다. 고르는 칸(got)은 그대로 있다
   const [read, setRead] = useState<string[]>([]);
   const [picked, setPicked] = useState("");
   const [mode, setMode] = useState<"both" | "one">("both");
@@ -109,12 +111,12 @@ function RevisionReview({ projectId, artifactId, onClose: closeNow, toast }: {
 
   const load = useCallback(async (want: string) => {
     const n = ++asked.current;
-    setErr("");
     try {
       const r = await api.revisionDiff(projectId, artifactId, want);
       if (n !== asked.current) return; // 비교 대상을 빠르게 바꾸면 마지막 것만 그린다
       const seen = r.read_keys ?? [], changes = r.changes ?? [];
-      setD({ ...r, changes, bases: r.bases ?? [] });
+      setGot({ base: want, d: { ...r, changes, bases: r.bases ?? [] } });
+      setErr("");
       setRead(seen);
       setPicked((cur) => (changes.some((c) => c.key === cur) ? cur : nextUnread(changes, seen, "") || changes[0]?.key || ""));
     } catch (e: any) { if (n === asked.current) setErr(e.message); }
@@ -175,12 +177,12 @@ function RevisionReview({ projectId, artifactId, onClose: closeNow, toast }: {
       <div ref={box} role="dialog" aria-modal="true" aria-labelledby="rev-h" data-state={presence} data-revision-review className="modal win rev">
         <header className="win-h">
           <h2 id="rev-h" className="t-section">변경점 검토</h2>
-          {d?.base && (
+          {got?.d.base && (
             <p className="rev-pair">
-              <select aria-label="비교할 이전 판본" className="input" value={base || d.base.artifact_id} onChange={(e) => setBase(e.target.value)}>
-                {d.bases.map((b) => <option key={b.artifact_id} value={b.artifact_id}>{label(b)}</option>)}
+              <select aria-label="비교할 이전 판본" className="input" value={base || got.d.base.artifact_id} onChange={(e) => { setErr(""); setBase(e.target.value); }}>
+                {got.d.bases.map((b) => <option key={b.artifact_id} value={b.artifact_id}>{label(b)}</option>)}
               </select>
-              <span>에서 {label(d.current)}</span>
+              <span>에서 {label(got.d.current)}</span>
             </p>
           )}
           <p className="rev-count" role="status">{d && d.changes.length > 0 && <>
@@ -190,7 +192,7 @@ function RevisionReview({ projectId, artifactId, onClose: closeNow, toast }: {
         </header>
 
         {!d ? (
-          err ? <div className="rev-none"><p role="alert"><Word tone="warn" shape="warn">두 판본을 불러오지 못했습니다</Word></p><p>{err}</p><button type="button" className="btn-ghost" onClick={() => void load(base)}>다시 불러오기</button></div>
+          err ? <div role="alert" className="flex flex-1 flex-col justify-center pb-10"><LoadState what="두 판본을" lost={err} retry={() => load(base)} /></div>
             : <div className="flex-1 px-5 py-4"><p role="status" className="part-note mb-3">두 판본을 비교하는 중입니다.</p><SkeletonRows rows={6} cols={[2, 14, 30]} /></div>
         ) : !d.changes.length ? (
           <div className="flex flex-1 flex-col justify-center pb-10">
@@ -198,7 +200,7 @@ function RevisionReview({ projectId, artifactId, onClose: closeNow, toast }: {
               title={!d.base ? "비교할 이전 판본이 없습니다" : Object.values(d.comparable ?? {}).some(Boolean) ? "비교한 항목에서 달라진 값이 없습니다" : "이 두 판본은 자동으로 비교할 수 없습니다"}>
               부품표와 연결, 원문에 묶인 근거, 핵심 수치를 비교합니다. 본문 문장의 차이는 산출물 원문에서 직접 확인해 주세요.
             </Empty>
-            <div className="mx-auto max-w-prose text-center"><Hidden n={d.hidden_claims} />{err && <p role="alert"><Word tone="danger" shape="stop">{err}</Word></p>}</div>
+            <div className="mx-auto max-w-prose text-center"><Hidden n={d.hidden_claims} /></div>
           </div>
         ) : (
           <div className="rev-body">

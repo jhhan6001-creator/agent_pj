@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { EMPTY_ART, type EmptyArtKind } from "./EmptyArt";
 import { dday } from "../lib/dates";
@@ -7,6 +7,11 @@ import { StatusMark, type MarkShape } from "./Glyphs";
 /** 「3일 전 만듦 · 아직 사용 안 함」처럼 조각을 가운뎃점으로 잇는다. 좁은 화면에서 줄이 바뀌어도 조각 안에서는 끊기지 않는다 */
 export function Dots({ items }: { items: (ReactNode | false | null | undefined)[] }) {
   return <span className="dots">{items.filter(Boolean).map((it, i) => <span key={i}>{it}</span>)}</span>;
+}
+
+/** 띄어쓰기 없는 긴 이름이 꺾일 자리를 정해 준다: 「HW/FW/ME」는 빗금 뒤, 이메일은 @ 앞. 자르거나 글자 가운데에서 꺾지 않는다 */
+export function Soft({ children }: { children: string }) {
+  return <>{children.replace(/\/(?=\S)/g, "/\n").replace(/@/g, "\n@").split("\n").map((t, i) => <Fragment key={i}>{i > 0 && <wbr />}{t}</Fragment>)}</>;
 }
 
 /** 창 · 시트 · 패널 · 제안을 닫는 단추. 어디서나 같은 자리(머리 오른쪽 끝) · 같은 크기 · 같은 반응이다. focus: 창이 열릴 때 첫 초점 */
@@ -106,9 +111,7 @@ export function Meter({ value, max = 100, label, className = "", showOver = true
   );
 }
 
-/** v0.7: 외부 메시지(Slack 진행 문구 등)에 섞인 OS 이모지를 화면에서 제거 */
-const EMOJI = /[\p{Extended_Pictographic}\u23F9\u23F8\u23FA][\uFE0F\u200D]*\s?/gu;
-export const clean = (t?: string | null) => (t ?? "").replace(EMOJI, "").trim();
+export { clean } from "../lib/text";
 
 /** v0.7: 근거 등급 표시 (A/B/C) */
 export function GradeMark({ grade }: { grade: string }) {

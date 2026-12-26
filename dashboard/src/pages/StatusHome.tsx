@@ -10,7 +10,7 @@
 // Platform 1.16.0: 헤어라인 직각 그리드 → 벤토(16px 구역 · 12px 카드 · gap-4/5). 첫 줄에 Engine 2.5 「오늘 할 일」을 더했다
 // (이력) v0.85 현황 홈 — 1px 헤어라인 직각 분할 그리드
 //  ┌ 헤더: 현황 홈 + 1줄 설명 ··················· [병목·지연 보고] [+ 새 아이디어방]
-//  ├ KPI 스트립 (클릭 → 우측 480px 인스펙터): 정식 과제 · 아이디어방 · 팀장 승인 대기 · 병목·지연 · AI 분석 작업 · 오늘 활동
+//  ├ KPI 스트립 (클릭 → 우측 480px 인스펙터): 정식 과제 · 아이디어방 · 승인 대기 · 병목·지연 · AI 분석 작업 · 오늘 활동
 //  ├ 정식 과제 52px 테이블: 과제명(+병목 인라인 태그) · 트랙 · 진행 단계 · 상태 (과제 코드는 과제 화면에서 본다)
 //  ├ 아이디어방 52px 테이블 + [정식 등록]
 //  └ AGENT RUNTIME TELEMETRY (24h) │ TEAM PULSE (Slack 7일 스파크바)
@@ -18,9 +18,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { List, Send, X } from "lucide-react";
 import { IconBottleneck, IconIdea, IconImage, IconNewProject, IconOpen } from "../components/icons/AxIcons";
 import AttentionList from "../components/AttentionList";
-import StatStrip from "../components/StatStrip";
+import StatStrip, { type Stat } from "../components/StatStrip";
 import StatusBreakdown from "../components/StatusBreakdown";
-import { attentionItems, countByStatus, projectStatus, statusMeta, type ProjStatus } from "../lib/homeSignals";
+import { attentionItems, countByStatus, missing, projectStatus, statusMeta, type HomeLost, type HomePart, type ProjStatus } from "../lib/homeSignals";
 import {
   api, dayWord, fmtClock, fmtAgo, type AgentTelemetry, type BnList, type BusEvent, type ExecEvent, type PendingAction, type Project, type ProjectSegments, type Pulse8,
 } from "../api/client";
@@ -36,9 +36,10 @@ import SegmentedTrackBar from "../components/SegmentedTrackBar";
 import TeamPulseMatrix from "../components/TeamPulseMatrix";
 import { Empty, PageHeader, Word, clean } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { useProjects } from "../context/ProjectsContext";
 import { useIsMobile } from "../hooks/useIsMobile";
 import MobileStatusHome, { type MobileHomeView } from "../components/MobileStatusHome";
-import { AnimatedNumber } from "../components/motion";
+import { AnimatedNumber, SkeletonRows } from "../components/motion";
 import { StatusMark, TrackLabel } from "../components/Glyphs";
 import OnboardingCard, { OnboardingReopen } from "../components/OnboardingCard";
 import LiveOffice from "../components/LiveOffice";
@@ -119,6 +120,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   /** 1.24.0: 모바일 「오늘」 · 「과제」 화면 */ mobileView?: MobileHomeView; onMobileView?: (v: MobileHomeView | "urgent") => void;
 }) {
   const { can } = useAuth();
+  const { ready, lost: listLost } = useProjects();
   const mobile = useIsMobile();
   // 3.2.0: 첫 화면 [내 업무 데스크](기본) | [팀 전체 현황] — 마지막 선택을 기억한다
   const [homeTab, setHomeTabState] = useState<HomeTab>(() => readHomeTab());
@@ -164,17 +166,29 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
       if (b.el?.isConnected) b.el.focus({ preventScroll: true });
     });
   }, [capture]);
-  const load = useCallback(() => {
-    Promise.allSettled([
-      api.segments().then(setSegments),
-      api.agentTelemetry(24).then(setTelemetry),
-      api.pendingActions().then(setPending),
+  // 4.30.0: 못 받은 자료를 「0건」이나 「없습니다」로 보이지 않게 이름과 이유를 들고 있는다. 한 번이라도 받은 자료는 다시 읽다 실패해도 보던 값을 둔다
+  const [lost, setLost] = useState<HomeLost>({});
+  const had = useRef(new Set<HomePart>());
+  const load = useCallback(async () => {
+    const asks: [HomePart, Promise<void> | null][] = [
+      ["segments", api.segments().then(setSegments)],
+      ["runs", api.agentTelemetry(24).then(setTelemetry)],
+      ["pending", api.pendingActions().then(setPending)],
       // 1.24.0: 모바일은 팀 활동 표를 보여 주지 않으므로 팀 활동 집계를 받지 않는다
-      can("view_team_pulse") && !mobile ? api.pulse(7).then(setPulse) : null,
-      can("view_milestones_meetings") ? api.bottlenecks().then(setBn) : null,
-    ]).then((r) => { if (r.some((x) => x.status === "fulfilled")) setUpdatedAt(new Date()); });
+      ["pulse", can("view_team_pulse") && !mobile ? api.pulse(7).then(setPulse) : null],
+      ["bn", can("view_milestones_meetings") ? api.bottlenecks().then(setBn) : null],
+    ];
+    const got = await Promise.allSettled(asks.map(([, ask]) => ask));
+    const why: HomeLost = {};
+    got.forEach((r, i) => {
+      const part = asks[i][0];
+      if (r.status === "fulfilled") had.current.add(part);
+      else if (!had.current.has(part)) why[part] = r.reason?.message || "서버가 답하지 않습니다.";
+    });
+    setLost(why);
+    if (got.some((r) => r.status === "fulfilled")) setUpdatedAt(new Date());
   }, [can, mobile]);
-  useEffect(() => { load(); }, [load, tick]);
+  useEffect(() => { void load(); }, [load, tick]);
   useEffect(() => { const t = window.setInterval(load, 30000); return () => window.clearInterval(t); }, [load]);
 
   const active = projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE");
@@ -194,10 +208,14 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   // 4.19.0: 진행 중 과제가 없는 새 사용자에게만 시작 안내를 위에 펼친다. 목록을 다 불러오기 전에는 판단하지 않는다
   const [layout] = useDeskLayout();
   const next = layout === "next";
-  const newcomer = !!updatedAt && active.length === 0;
+  const newcomer = ready && active.length === 0;
   const todayActs = (pulse?.members ?? []).reduce((n, m) => n + (m.today_count || 0), 0);
   const gates = pending.filter((p) => p.kind === "gate").length;
   const runningN = telemetry?.running.length ?? projects.filter((p) => p.busy).length;
+
+  /** 수치 띠 한 칸. 아직 못 받은 값은 0이 아니라 빈칸이다 */
+  const figure = (part: HomePart, n: number, note?: string, tone?: "danger" | "warn"): Pick<Stat, "value" | "note" | "tone"> =>
+    lost[part] ? { value: "", note: "불러오지 못했습니다", tone: "warn" } : { value: updatedAt ? n : "", note: updatedAt ? note : undefined, tone };
 
   const start = async () => {
     if (!msg.trim()) return;
@@ -240,7 +258,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
         {/* 1.24.0: 라이브 오피스 · 팀 활동은 데스크톱에서만. 모바일은 오늘(현황) · 과제 두 화면 */}
         <MobileStatusHome projects={projects} segments={segments} pending={pending} bn={bn} telemetry={telemetry}
           progress={progress} tick={tick} setInspect={setInspect} onOpen={onOpen} toast={toast}
-          refresh={async () => { reload(); load(); }} view={mobileView} onView={onMobileView}
+          lost={lost} refresh={async () => { await Promise.all([reload(), load()]); }} view={mobileView} onView={onMobileView}
           onNewIdea={can("create_ideas") ? () => setNewIdea(true) : undefined}
           top={mobileView === "today" ? <DecisionDeck pending={pending} bn={bn} toast={toast} onOpen={onOpen} reload={() => { reload(); load(); }} /> : undefined} />
         {modals}
@@ -289,23 +307,26 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
 
       {/* 1.16.0 첫 벤토 줄: 팀 전체 「지금 확인할 항목」 + 나에게 온 「오늘 할 일」(Engine 2.5) */}
       <div className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-        <AttentionList items={attention} loaded={!!updatedAt} onOpen={onOpen} onBottlenecks={() => setInspect("bottlenecks")}
-          criteria={`기준: 팀장 승인 대기 · 빨간 병목 · 실행이 멈춘 과제 · 보완 요청 · 해소 예정일이 지났거나 주의 표시된 병목${can("view_milestones_meetings") ? "" : " (병목은 일정 보기 권한이 있어야 보입니다)"}`} />
+        <AttentionList items={attention} loaded={!!updatedAt} lost={missing(lost, ["pending", "bn"])} retry={load}
+          onOpen={(id, tab) => { if (tab) requestProjectTab(id, tab); onOpen(id); }} onBottlenecks={() => setInspect("bottlenecks")}
+          criteria={`기준: 승인 대기 · 빨간 병목 · 실행이 멈춘 과제 · 보완 요청 · 해소 예정일이 지났거나 주의 표시된 병목${can("view_milestones_meetings") ? "" : " (병목은 일정 보기 권한이 있어야 보입니다)"}`} />
         <DailyBriefingCard tick={tick} onOpen={onOpen} onUrgent={() => onMobileView?.("urgent")} toast={toast} onCaptured={() => { reload(); load(); }} />
       </div>
 
       <StatStrip label="팀 현황 수치" items={[
-        { key: "pending", label: "승인 · 보완", value: pending.length, unit: "건", onClick: () => setInspect("pending_actions"),
-          note: gates ? `팀장 승인 ${gates}` : undefined, tone: "danger" },
-        ...(can("view_milestones_meetings") ? [{ key: "bn", label: "병목 · 지연", value: bn?.summary.open ?? 0, unit: "건", onClick: () => setInspect("bottlenecks"),
-          note: bn?.summary.open ? `최장 ${dayWord(`D+${bn.summary.max_days}`, true)}${bn.summary.escalated ? ` · 팀장 개입 ${bn.summary.escalated}` : ""}` : undefined,
-          tone: bn?.summary.alert ? "danger" as const : "warn" as const }] : []),
-        { key: "runs", label: "진행 중인 AI 작업", value: runningN, unit: "건", onClick: () => setInspect("agent_runs") },
-        { key: "ideas", label: "아이디어방", value: ideas.length, unit: "개", onClick: () => setInspect("idea_rooms") },
-        ...(can("view_team_pulse") ? [{ key: "acts", label: "오늘 팀 활동", value: todayActs, unit: "건", note: "Slack · 대시보드" }] : []),
+        { key: "pending", label: "승인 · 보완", unit: "건", onClick: () => setInspect("pending_actions"),
+          ...figure("pending", pending.length, gates ? `승인 대기 ${gates}` : undefined, "danger") },
+        ...(can("view_milestones_meetings") ? [{ key: "bn", label: "병목 · 지연", unit: "건", onClick: () => setInspect("bottlenecks"),
+          ...figure("bn", bn?.summary.open ?? 0, bn?.summary.open ? `최장 ${dayWord(`D+${bn.summary.max_days}`, true)}${bn.summary.escalated ? ` · 팀장 개입 ${bn.summary.escalated}` : ""}` : undefined,
+            bn?.summary.alert ? "danger" : "warn") }] : []),
+        { key: "runs", label: "진행 중인 AI 작업", unit: "건", onClick: () => setInspect("agent_runs"), ...figure("runs", runningN) },
+        { key: "ideas", label: "아이디어방", value: ready ? ideas.length : "", unit: "개", onClick: () => setInspect("idea_rooms") },
+        ...(can("view_team_pulse") ? [{ key: "acts", label: "오늘 팀 활동", unit: "건", ...figure("pulse", todayActs, "Slack · 대시보드") }] : []),
       ]} />
 
-      <section className="panel overflow-hidden" aria-labelledby="proj-h">
+      {/* 목록이 아직 없을 때: 기다리는 동안은 회색 줄, 못 받았으면 화면 맨 위 줄이 이미 말하고 있다 */}
+      {!ready && !listLost && <div className="panel overflow-hidden"><SkeletonRows rows={4} cols={[2.7, 18, 8, 6]} /></div>}
+      {ready && <section className="panel overflow-hidden" aria-labelledby="proj-h">
         <div className="bench-head">
           <div className="bench-grid">
             <KpiCell label="정식 과제" value={active.length} onClick={() => setInspect("active_projects")} />
@@ -353,7 +374,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                         <button className="line-clamp-2 max-w-full break-keep text-left text-t3 font-semibold text-fg-strong hover:underline hover:underline-offset-4"
                           onClick={(e) => { e.stopPropagation(); onOpen(p.project_id); }}>{p.project_name}</button>
                         {p.bottleneck_tag && (
-                          <button className="word max-w-full text-left hover:underline hover:underline-offset-4" data-tone={p.bottleneck_alert === "red" ? "danger" : "warn"}
+                          <button className="word min-h-6 max-w-full text-left hover:underline hover:underline-offset-4" data-tone={p.bottleneck_alert === "red" ? "danger" : "warn"}
                             onClick={(e) => { e.stopPropagation(); setInspect("bottlenecks"); }} title="병목·지연 목록 보기">
                             <StatusMark shape={p.bottleneck_alert === "red" ? "stop" : "warn"} /><span className="truncate">{dayWord(p.bottleneck_tag, true)}</span>
                           </button>
@@ -377,7 +398,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
             </tbody>
           </table>
         )}
-      </section>
+      </section>}
 
       {ideas.length > 0 && (
         <section className="panel overflow-hidden">
@@ -402,10 +423,10 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
 
       <div className="grid gap-5 xl:grid-cols-2">
         <div className="panel overflow-hidden">
-          <AgentTelemetryPanel data={telemetry} onRow={() => setInspect("agent_runs")} />
+          <AgentTelemetryPanel data={telemetry} lost={lost.runs} retry={load} onRow={() => setInspect("agent_runs")} />
         </div>
         <div className="panel overflow-hidden">
-          {can("view_team_pulse") ? <TeamPulseMatrix pulse={pulse} onMember={(m) => setInspect(`member:${m.key}`)} />
+          {can("view_team_pulse") ? <TeamPulseMatrix pulse={pulse} lost={lost.pulse} retry={load} onMember={(m) => setInspect(`member:${m.key}`)} />
             : <Empty art="locked">팀원 활동 보기 권한이 없습니다. 팀장에게 요청하세요.</Empty>}
         </div>
       </div>

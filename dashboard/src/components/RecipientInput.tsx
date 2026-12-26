@@ -7,7 +7,7 @@ import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } f
 import { X } from "lucide-react";
 import { api, type MailPerson } from "../api/client";
 import { addRecipient, addressOf, splitRecipients } from "../lib/recipients";
-import { Word } from "./ui";
+import { Soft, Word } from "./ui";
 
 export interface RecipientHandle {
   /** 쓰던 글을 정리한다. 주소면 칸에 넣고, 이름이면 초점을 돌려주고 false */
@@ -165,7 +165,7 @@ export default forwardRef<RecipientHandle, {
                 onMouseDown={(e) => e.preventDefault()} onClick={() => pick(p)}>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-fg-strong">{p.name || p.email}</span>
-                  <span className="block break-all text-t5 text-fg-muted">{p.email}</span>
+                  <span className="block text-t5 text-fg-muted"><Soft>{p.email}</Soft></span>
                 </span>
                 {p.team && <span className="shrink-0 text-t5 text-fg-muted">{p.team}</span>}
                 {p.external && <Word tone="warn">외부</Word>}

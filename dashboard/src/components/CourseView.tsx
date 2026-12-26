@@ -6,7 +6,7 @@ import { useRef, useState, type CSSProperties, type PointerEvent, type ReactNode
 import { IconNext, type AxIconType } from "./icons/AxIcons";
 import { stationAt, STATION_LABEL, type StationState } from "../lib/course";
 import type { MarkShape } from "./Glyphs";
-import { Word, type WordTone } from "./ui";
+import { Soft, Word, type WordTone } from "./ui";
 
 export interface CourseStop {
   key: string; label: string; state: StationState;
@@ -94,7 +94,7 @@ export default function CourseView({ kind, gps = kind, label, stops, at, goal, e
                 aria-label={[`${i + 1}단계 ${s.label}`, s.word ?? STATION_LABEL[s.state], ...(s.say ?? [])].filter(Boolean).join(", ")}
                 onClick={() => (mobile ? setProbe(i === at ? null : i) : onStop(i))}>
                 <span className="course-dot" aria-hidden />
-                <span className="course-label">{s.label}</span>
+                <span className="course-label"><Soft>{s.label}</Soft></span>
                 <span className="course-sub">{ALERT[s.state] ? <State s={s} /> : s.sub}</span>
               </button>
             </li>

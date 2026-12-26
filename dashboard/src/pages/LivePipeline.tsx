@@ -12,7 +12,8 @@ import AgentMark from "../components/AgentMark";
 import { TactileIcon } from "../components/fx/TactileIcon";
 import { Fact } from "../components/CourseView";
 import { IconRefresh } from "../components/icons/AxIcons";
-import { Disclosure, Fold, SkeletonRows } from "../components/motion";
+import LoadState, { LoadFail, STALE } from "../components/LoadState";
+import { Disclosure, Fold } from "../components/motion";
 import { PersonTag } from "../components/People";
 import RunHealthPanel from "../components/RunHealthPanel";
 import RunLanes, { LaneTrack } from "../components/run/RunLanes";
@@ -25,7 +26,7 @@ import { useIsMobile } from "../hooks/useIsMobile";
 import { askStop } from "../lib/ask";
 import { spanText, tookText } from "../lib/dates";
 import { runEnd, runLinks, runPlain, runRows, runState, runSteps, runTiming, runTitle, runTokens, stepNow, type RunStep } from "../lib/runView";
-import { gateText } from "../lib/studio";
+import { gateText } from "../lib/gate";
 import { agentAssetKey } from "../lib/tactileAssets";
 
 export default function LivePipeline({ projectId, project, tick, toast }: {
@@ -38,13 +39,13 @@ export default function LivePipeline({ projectId, project, tick, toast }: {
   const [runId, setRunId] = useState("");
   const [sel, setSel] = useState("");
   const [probe, setProbe] = useState("");
-  const [lost, setLost] = useState(false);
+  const [lost, setLost] = useState("");
   const [busyBtn, setBusyBtn] = useState(false);
   const openedFrom = useRef<HTMLElement | null>(null);
 
   const load = useCallback(async () => {
     if (!projectId) return;
-    try { setData(await api.pipeline(projectId, runId || undefined)); setLost(false); } catch { setLost(true); }
+    try { setData(await api.pipeline(projectId, runId || undefined)); setLost(""); } catch (e: any) { setLost(e.message || "서버가 답하지 않습니다."); }
   }, [projectId, runId]);
   useEffect(() => { setRunId(""); setSel(""); setData(null); }, [projectId]);
   useEffect(() => { load(); }, [load, tick]);
@@ -90,12 +91,7 @@ export default function LivePipeline({ projectId, project, tick, toast }: {
   const rerun = (s: RunStep) => run && act(async () => { await api.rerun(projectId, run.run_id, s.id); setRunId(""); return `${s.name} 단계를 다시 실행합니다.`; }, "다시 실행하지 못했습니다");
   const pick = (id: string, from?: HTMLElement) => { if (from) openedFrom.current = from; setSel((was) => (was === id && from ? "" : id)); };
 
-  if (!data) return (
-    <section className="card">
-      {lost ? <Empty art="offline" title="실행 기록을 불러오지 못했습니다" action={<button type="button" className="btn-ghost" onClick={load}>다시 불러오기</button>}>잠시 뒤 다시 시도해 주세요.</Empty>
-        : <div role="status" aria-label="실행 기록을 불러오는 중입니다"><SkeletonRows rows={5} cols={[4, 16, 6]} /></div>}
-    </section>
-  );
+  if (!data) return <LoadState whole what="실행 기록을" lost={lost} retry={load} rows={5} cols={[4, 16, 6]} />;
   if (!run) return <section className="card"><Empty art="flow" title="아직 실행한 작업이 없습니다">과제에 지시하면 AX가 일을 단계로 나누고, 단계마다 걸린 시간과 결과가 여기에 이어집니다.</Empty></section>;
 
   const state = runState(run.status, latest, !!project?.busy), health = data.health;
@@ -114,7 +110,10 @@ export default function LivePipeline({ projectId, project, tick, toast }: {
       <VersionStrip label="실행" noun="실행" max={4} compact={mobile} value={runId} onChange={(id) => { setRunId(id); setSel(""); }}
         items={runs.map((r, i) => ({ id: i === 0 ? "" : r.run_id, name: fmtNear(r.started_at), state: runs.length > 1 ? runState(r.status, i === 0, !!project?.busy) : null }))}
         note={!mobile && who && <span className="flow-who">요청 {who}</span>} />
-      {project?.busy && canRun && latest && <button type="button" className="btn-ghost" onClick={stopRun} disabled={busyBtn}><Square aria-hidden className="h-3.5 w-3.5 fill-current" />작업 중단</button>}
+      {project?.busy && canRun && latest && <span className="flow-stopper">
+        {/* 다시 실행을 누른 직후처럼 화면의 실행은 끝났고 새 실행은 아직 단계가 없을 때, 무엇을 멈추는 단추인지 적는다 */}
+        {state.tone !== "run" && run.status !== "running" && <Word tone="run" shape="run">새 작업 준비 중</Word>}
+        <button type="button" className="btn-ghost" onClick={stopRun} disabled={busyBtn}><Square aria-hidden className="h-3.5 w-3.5 fill-current" />작업 중단</button></span>}
     </div>
   );
   const facts = (
@@ -145,14 +144,10 @@ export default function LivePipeline({ projectId, project, tick, toast }: {
   );
   /** 멈춘 실행에서 할 수 있는 일. 상태는 바로 위 눈금판에 있고, 가장 최근 실행의 까닭은 탭 위에 이미 있다 */
   const why = [!latest && state.tone === "danger" && bad?.note && `${bad.name}: ${bad.note}`, ended && `${ended}.`, canRetry && "통과한 단계는 그대로 두고 멈춘 단계부터 다시 합니다."].filter(Boolean).join(" ");
-  const notice = (why || lost) && !health?.damaged && (
+  const notice = lost ? <LoadFail word={STALE} retry={load}>조금 전에 읽은 기록입니다. {lost}</LoadFail> : why && !health?.damaged && (
     <div className="dlg-wait">
-      {lost ? <><Word tone="warn" shape="warn">불러오지 못했습니다</Word><span>조금 전에 읽은 기록입니다.</span><button type="button" className="btn-ghost" onClick={load}>다시 불러오기</button></> : (
-        <>
-          <span>{why}</span>
-          {canRetry && <button type="button" className="btn-primary" onClick={retry} disabled={busyBtn}><IconRefresh className="h-4 w-4" />이 단계부터 재시도</button>}
-        </>
-      )}
+      <span>{why}</span>
+      {canRetry && <button type="button" className="btn-primary" onClick={retry} disabled={busyBtn}><IconRefresh className="h-4 w-4" />이 단계부터 재시도</button>}
     </div>
   );
   const damaged = health?.damaged && !latest && <div className="flow-damaged"><RunHealthPanel projectId={projectId} health={health} canRun={canRun} toast={toast} onStarted={() => setRunId("")} /></div>;

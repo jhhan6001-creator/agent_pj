@@ -3,10 +3,11 @@
 // v0.91: 모바일(<768px)에서는 바텀 시트(55% 요약 / 92% 전체)로 열린다
 // 4.30.0 (ADR 050): 휴대폰 목록과 같은 줄(ListRows)을 쓴다. 줄을 누르면 과제가 열리고, 오른쪽 단추는 그 자리에서 처리한다.
 //  같은 무게의 줄이 이어지므로 채운 단추를 두지 않는다. 승인 · 중단은 무슨 일이 생기는지 한 번 묻는다.
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import AdaptiveInspector from "./AdaptiveInspector";
 import { useIsMobile } from "../hooks/useIsMobile";
+import useLoad from "../hooks/useLoad";
 import {
   api, DISCIPLINE_LABEL, fmtAgo, fmtClock, fmtNear, type AgentTelemetry, type BnList, type Bottleneck, type BusEvent, type MemberDetail, type PendingAction,
   type Project, type ProjectSegments,
@@ -14,14 +15,18 @@ import {
 import BottleneckModal from "./BottleneckModal";
 import { useAccount } from "../hooks/useAccount";
 import { useAuth } from "../context/AuthContext";
-import { agentLabel } from "../lib/aiActivity";
+import { agentLabel, stepText } from "../lib/aiActivity";
 import { ask, askStop } from "../lib/ask";
+import { gateText, gateWhat } from "../lib/gate";
+import { requestProjectTab } from "../lib/copilotBus";
+import { pendingTab, pendingWhy } from "../lib/homeSignals";
 import { elapsed } from "./AgentTelemetryPanel";
+import LoadState, { LoadFail, STALE } from "./LoadState";
 import MiniBars from "./MiniBars";
 import { SOURCE_KO } from "./TeamPulseMatrix";
 import { clean, Dots, Empty, Word } from "./ui";
 import { MobileTactileCard } from "./fx";
-import { BottleneckRow, IdeaRow, ProjectRow } from "./ListRows";
+import { BottleneckRow, IdeaRow, PendingWord, ProjectRow } from "./ListRows";
 import { PersonAvatar } from "./People";
 import { ProjectTag, ProjectThumb } from "./ProjectThumb";
 import StatStrip from "./StatStrip";
@@ -47,37 +52,37 @@ const PROVIDER: Record<string, string> = { anthropic: "Claude", openai: "OpenAI"
 /** 4.20.0: 해결한 병목은 활성 목록에서 빠지고 여기에서만 본다. 펼칠 때 불러온다 */
 function ResolvedBottlenecks({ open: openCount, onOpen }: { open: number; onOpen: (projectId: string) => void }) {
   const [show, setShow] = useState(false);
-  const [items, setItems] = useState<Bottleneck[] | null>(null);
-  const [err, setErr] = useState("");
-  const [again, setAgain] = useState(0);
-  useEffect(() => { // 하나를 해소하면(openCount 변화) 이력도 다시 읽는다
-    if (!show) return;
-    let live = true;
-    setErr("");
-    api.bottlenecks("", "resolved").then((r) => { if (live) setItems([...(r.items ?? [])].sort((a, b) => b.resolved_at.localeCompare(a.resolved_at))); })
-      .catch((e) => { if (live) setErr(e.message); });
-    return () => { live = false; };
-  }, [show, openCount, again]);
   return (
     <section className="solved" data-bn-history>
       <button type="button" className="btn-quiet" aria-expanded={show} onClick={() => setShow(!show)}>
         <ChevronDown className="roster-turn h-4 w-4" aria-hidden />{show ? "해결 이력 닫기" : "해결 이력 보기"}</button>
-      {show && (err ? <p role="alert" className="solved-none"><Word tone="warn" shape="warn">불러오지 못했습니다</Word><button type="button" className="btn-quiet" onClick={() => setAgain(again + 1)}>다시 불러오기</button></p>
-        : !items ? <p role="status" className="solved-none">불러오는 중입니다.</p>
-          : !items.length ? <p className="solved-none">해결한 병목이 아직 없습니다.</p> : (
-            <ul className="m-rows">
-              {items.map((b) => (
-                <li key={b.id}>
-                  <b>{b.title}</b>
-                  {b.resolution_note && <p>{b.resolution_note}</p>}
-                  <small><Dots items={[
-                    b.project_id ? <button type="button" className="hover:underline" onClick={() => onOpen(b.project_id)}><ProjectTag id={b.project_id} name={b.project_name || "공통"} size={16} /></button> : "공통",
-                    b.resolved_at && `${fmtAgo(b.resolved_at)} 해결`, `${b.days_open}일 걸림`]} /></small>
-                </li>
-              ))}
-            </ul>
-          ))}
+      {show && <ResolvedList changed={openCount} onOpen={onOpen} />}
     </section>
+  );
+}
+
+/** changed: 하나를 해소하면 남은 수가 바뀌고 이력도 다시 읽는다 */
+function ResolvedList({ changed, onOpen }: { changed: number; onOpen: (projectId: string) => void }) {
+  const { data: items, lost, load } = useLoad(
+    () => api.bottlenecks("", "resolved").then((r) => [...r.items].sort((a, b) => b.resolved_at.localeCompare(a.resolved_at))), [], changed);
+  if (!items) return <LoadState what="해결 이력을" lost={lost} retry={load} rows={2} cols={[16]} />;
+  return (
+    <>
+      {lost && <LoadFail word={STALE} retry={load}>{lost}</LoadFail>}
+      {!items.length ? <p className="solved-none">해결한 병목이 아직 없습니다.</p> : (
+        <ul className="m-rows">
+          {items.map((b) => (
+            <li key={b.id}>
+              <b>{b.title}</b>
+              {b.resolution_note && <p>{b.resolution_note}</p>}
+              <small><Dots items={[
+                b.project_id ? <button type="button" className="hover:underline" onClick={() => onOpen(b.project_id)}><ProjectTag id={b.project_id} name={b.project_name || "공통"} size={16} /></button> : "공통",
+                b.resolved_at && `${fmtAgo(b.resolved_at)} 해결`, `${b.days_open}일 걸림`]} /></small>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 
@@ -127,18 +132,13 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
   const { can } = useAuth();
   const mine = useAccount()?.email;
   const mobile = useIsMobile();
-  const [member, setMember] = useState<MemberDetail | null>(null);
-  const [lost, setLost] = useState("");
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState("");
   const [bnModal, setBnModal] = useState<(Partial<Bottleneck> & { mode?: "create" | "resolve" }) | null>(null);
   const memberKey = inspect?.startsWith("member:") ? inspect.slice(7) : "";
 
-  const loadMember = useCallback(() => {
-    setMember(null); setLost("");
-    if (memberKey) api.member(memberKey).then(setMember).catch((e) => setLost(e.message));
-  }, [memberKey]);
-  useEffect(loadMember, [loadMember]);
+  const person = useLoad<MemberDetail | null>(async () => (memberKey ? api.member(memberKey) : null), [memberKey]);
+  const member = person.stale ? null : person.data; // 다른 사람을 고르면 앞 사람의 기록을 남겨 두지 않는다
   useEffect(() => {
     if (inspect !== "agent_runs") return;
     const t = window.setInterval(() => setNow(Date.now()), 1000);
@@ -151,7 +151,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
     try { await fn(); toast(ok, "ok"); reload(); } catch (e: any) { toast(e.message, "err"); } finally { setBusy(""); }
   };
   const approve = async (a: PendingAction) => {
-    if (await ask({ title: "이 결과를 승인할까요?", facts: [["과제", a.project_name], ["승인할 내용", a.label]], body: "승인하면 AX가 다음 단계를 이어서 실행합니다.", ok: "승인" }))
+    if (await ask({ title: "이 결과를 승인할까요?", facts: [["과제", a.project_name], ["승인할 내용", gateWhat(a.gate_kind)]], body: `${gateText(a.gate_kind)}.`, ok: "승인" }))
       await act(a.project_id, () => api.approve(a.project_id), "승인했습니다. 다음 단계를 이어서 실행합니다.");
   };
   const stop = async (pid: string, name: string) => {
@@ -186,10 +186,10 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
       <div className="m-rows">
         {pending.map((a) => (
           <MobileTactileCard key={a.project_id} title={a.project_name} media={<ProjectThumb id={a.project_id} size={40} />}
-            statusBadge={<Word tone={a.kind === "gate" ? "danger" : "warn"} shape={a.kind === "gate" ? "stop" : "warn"}>{a.kind === "gate" ? "승인 대기" : "보완 필요"}</Word>}
-            kicker={a.label} summary={a.issue ? clean(a.issue) : undefined}
-            action={a.can_approve && <button type="button" className="btn-ghost" disabled={!!busy} aria-label={`${a.project_name} ${a.label}`} onClick={() => approve(a)}>승인</button>}
-            onPress={() => onOpen(a.project_id)} />
+            statusBadge={<PendingWord a={a} />}
+            kicker={pendingWhy(a)} summary={a.issue ? clean(a.issue) : undefined}
+            action={a.can_approve && <button type="button" className="btn-ghost" disabled={!!busy} aria-label={`${a.project_name} ${gateWhat(a.gate_kind)} 승인`} onClick={() => approve(a)}>승인</button>}
+            onPress={() => { requestProjectTab(a.project_id, pendingTab(a)); onOpen(a.project_id); }} />
         ))}
       </div>
     );
@@ -227,7 +227,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
               return (
                 <MobileTactileCard key={r.run_id} title={r.project_name} media={<ProjectThumb id={r.project_id} size={40} />}
                   statusBadge={<Word tone="run" shape="run" className="num">{elapsed(from, now) || "실행 중"}</Word>}
-                  summary={clean(last?.message) || "엔진이 단계를 진행하고 있습니다."}
+                  summary={stepText(last?.message) || "엔진이 단계를 진행하고 있습니다."}
                   action={can("run_commands") && <button type="button" className="btn-ghost" disabled={!!busy} aria-label={`${r.project_name} 작업 중단`} onClick={() => stop(r.project_id, r.project_name)}>중단</button>}
                   onPress={() => onOpen(r.project_id)} />
               );
@@ -239,7 +239,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
           {log.length === 0 ? <p className="part-note">아직 들어온 기록이 없습니다. 내 PC에서 실행한 작업의 진행도 여기에 쌓입니다.</p> : (
             <ol className="log">
               {log.map((e, i) => (
-                <li key={i}><time className="num" dateTime={e.created_at}>{fmtClock(e.created_at, true)}</time><span>{agentLabel(e.agent_id ?? "") || "AX"}</span><span>{clean(e.message)}</span></li>
+                <li key={i}><time className="num" dateTime={e.created_at}>{fmtClock(e.created_at, true)}</time><span>{agentLabel(e.agent_id ?? "") || "AX"}</span><span>{stepText(e.message)}</span></li>
               ))}
             </ol>
           )}
@@ -249,8 +249,7 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
   } else if (memberKey) {
     name = member?.name || "팀원";
     kicker = member && <Dots items={[DISCIPLINE_LABEL[member.discipline] ?? member.discipline, member.last_at ? `마지막 활동 ${fmtNear(member.last_at)}` : "활동 기록 없음"]} />;
-    body = lost ? <Empty compact art="offline" title="팀원 정보를 불러오지 못했습니다" action={<button type="button" className="btn-ghost" onClick={loadMember}>다시 불러오기</button>}>{lost}</Empty>
-      : !member ? <p className="part part-note" role="status">불러오는 중입니다.</p> : <MemberView m={member} />;
+    body = member ? <MemberView m={member} /> : <LoadState what="팀원 정보를" lost={person.lost} retry={person.load} rows={5} cols={[8, 20]} />;
   }
   const title = memberKey && member
     ? <span className="inline-flex items-center gap-2.5"><PersonAvatar name={name} size={32} me={!!member?.email && member.email === mine} />{name}</span>

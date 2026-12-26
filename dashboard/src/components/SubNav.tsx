@@ -1,22 +1,13 @@
 // Platform 4.14.0 · 세 번째 단계 구역 목록(계획안 10.0 · 9.4 「탭 안에 또 탭을 두지 않는다」).
-//   데스크톱 ≥1024px: 왼쪽 220px 세로 목록(aria-current), 그보다 좁으면 <select> 하나.
+//   PC ≥1200px: 왼쪽 220px 세로 목록(aria-current), 그보다 좁으면 <select> 하나.
+//   4.30.0: 1024px 에서는 목록 옆 자리가 480px 뿐이라 관리 표의 이름이 한 글자씩 꺾였다. 목록과 본문은 .with-subnav 가 함께 접는다
 //   세로 목록도 탭과 같은 키보드 규칙(↑/↓ · ←/→ · Home · End)을 쓴다.
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
+import { useMedia } from "../hooks/useIsMobile";
 import { IconLock } from "./icons/AxIcons";
 
-const WIDE = "(min-width: 1024px)";
-function useWide() {
-  const get = () => typeof window !== "undefined" && !!window.matchMedia?.(WIDE).matches;
-  const [wide, setWide] = useState(get);
-  useEffect(() => {
-    const mq = window.matchMedia?.(WIDE);
-    if (!mq) return;
-    const on = () => setWide(mq.matches);
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
-  return wide;
-}
+/** styles/instruments.css 의 .with-subnav 와 같은 값 */
+const WIDE = "(min-width: 1200px)";
 
 // locked: 팀장 전용 구역. 이름 뒤 Lock 14px + sr-only 「팀장 전용」(10.10)
 // 4.30.0: 구역 이름은 글자만 쓴다. 그림은 왼쪽 큰 메뉴와 단추의 일이다
@@ -25,13 +16,13 @@ export interface SubNavItem<T extends string> { id: T; label: string; count?: nu
 export function SubNav<T extends string>({ items, value, onChange, label, className = "" }: {
   items: SubNavItem<T>[]; value: T; onChange: (v: T) => void; label: string; className?: string;
 }) {
-  const narrow = !useWide();
+  const narrow = !useMedia(WIDE);
   const ref = useRef<HTMLDivElement>(null);
   if (narrow) {
     return (
       <label className={`block ${className}`}>
         <span className="sr-only">{label}</span>
-        <select className="input w-full" value={value} onChange={(e) => onChange(e.target.value as T)} aria-label={label}>
+        <select className="input w-full md:max-w-[22rem]" value={value} onChange={(e) => onChange(e.target.value as T)} aria-label={label}>
           {items.map((it) => <option key={it.id} value={it.id}>{it.label}{it.locked ? " (팀장 전용)" : ""}{it.count ? ` (${it.count})` : ""}</option>)}
         </select>
       </label>

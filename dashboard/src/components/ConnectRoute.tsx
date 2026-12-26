@@ -5,6 +5,7 @@ import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { fmtNear } from "../api/client";
 import type { UsageLimit } from "../lib/connectView";
+import { glue } from "../lib/text";
 import type { MarkShape } from "./Glyphs";
 import { Fold } from "./motion";
 import { Word, type WordTone } from "./ui";
@@ -31,7 +32,7 @@ export function RouteStop({ id, lead = false, onPath = false, mark, name, rank, 
           <span className="route-mark">{handle ?? mark}</span>
           <div className="route-name">
             <h3>{name}{rank && <span className="num">{rank}</span>}</h3>
-            {sub && <p>{sub}</p>}
+            {sub && <p>{typeof sub === "string" ? glue(sub) : sub}</p>}
           </div>
           {meters && <div className="route-meters">{meters}</div>}
           <Word tone={s.tone} shape={s.shape} className="route-state">{word}</Word>

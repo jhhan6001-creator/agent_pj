@@ -10,6 +10,7 @@ import { type Ask, ask } from "../lib/ask";
 import { sizeText } from "../lib/library";
 import { addressOf, externalOf, splitRecipients } from "../lib/recipients";
 import AiPulseBanner from "./AiPulseBanner";
+import { LoadFail } from "./LoadState";
 import { Fold, SkeletonRows } from "./motion";
 import RecipientInput, { type RecipientHandle } from "./RecipientInput";
 import { SheetDialog, useSheet } from "./SheetDialog";
@@ -38,6 +39,7 @@ export default function MailDraftModal({ open, init, onClose, toast }: { open: b
 function MailDialog({ init, onClose, toast }: { init: MailDraftInit | null; onClose: () => void; toast: Toast }) {
   const sheet = useSheet(onClose);
   const [account, setAccount] = useState<MailAccount | null>(null);
+  const [unread, setUnread] = useState(""); // 메일 연결을 확인하지 못한 까닭
   const [link, setLink] = useState(false);
   const [mailEmail, setMailEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -76,8 +78,9 @@ function MailDialog({ init, onClose, toast }: { init: MailDraftInit | null; onCl
     } catch (e: any) { setFailed(e.message || "응답이 없습니다."); } finally { setBusy(""); }
   };
 
+  const readAccount = () => api.mailAccount().then((acc) => { setAccount(acc); setMailEmail(acc.mail_email || ""); setUnread(""); }).catch((e) => setUnread(e.message));
   useEffect(() => {
-    api.mailAccount().then((acc) => { setAccount(acc); setMailEmail(acc.mail_email || ""); }).catch(() => undefined);
+    void readAccount();
     if (init) void write(false);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -197,13 +200,14 @@ function MailDialog({ init, onClose, toast }: { init: MailDraftInit | null; onCl
   return (
     <SheetDialog sheet={sheet} title="회사 메일" kicker={account?.verified && account.mail_email ? `보내는 주소 ${account.mail_email}` : undefined} width={720}
       locked={busy === "send" || busy === "save"}
-      note={account && !account.configured ? "회사 메일을 연결하면 보낼 수 있습니다" : blocked.length ? `보낼 수 없는 첨부 ${blocked.length}건을 빼면 보낼 수 있습니다` : "보내기 전에 받는 사람과 첨부를 다시 보여 드립니다"}
+      note={unread ? "메일 연결을 확인하면 보낼 수 있습니다" : account && !account.configured ? "회사 메일을 연결하면 보낼 수 있습니다" : blocked.length ? `보낼 수 없는 첨부 ${blocked.length}건을 빼면 보낼 수 있습니다` : "보내기 전에 받는 사람과 첨부를 다시 보여 드립니다"}
       footer={<>
         <button type="button" className="btn-ghost" disabled={busy === "send" || busy === "save"} onClick={sheet.close}>닫기</button>
         <button type="button" className="btn-ghost" disabled={off || !account?.verified} onClick={() => void saveToImap()}><IconDownload className="h-4 w-4" />{busy === "save" ? "저장 중" : "임시보관함에 저장"}</button>
         <button type="button" className={link ? "btn-ghost" : "btn-primary"} disabled={off || !account?.configured || blocked.length > 0} onClick={() => void sendNow()}><Send className="h-4 w-4" aria-hidden />{busy === "send" ? "보내는 중" : "확인 후 발송"}</button>
       </>}>
       {/* 3.5.0: 계정 · 서명 · 주소록은 「내 설정」에서 미리 맞춰 두는 것이 기본. 여기서는 급할 때만 연결한다 */}
+      {unread && <LoadFail word="메일 연결을 확인하지 못했습니다" retry={readAccount}>{unread}</LoadFail>}
       {account && !account.verified && (
         <div className="win-lead" data-open={link || undefined}>
           <p>{account.configured && account.last_test_ok === false ? <><Word tone="warn" shape="warn">연결 확인 실패</Word><span>{account.last_error}</span></>

@@ -1,8 +1,10 @@
 // Platform 4.20.0 · 계획 검토 「달라진 단계만」: 고른 확정 판본과 지금 계획의 담당 · 기한 · 선행 단계 비교(읽기 전용)
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { api, type PlanStage } from "../api/client";
-import { planDiff, type DiffStage } from "../lib/planDiff";
+import useLoad from "../hooks/useLoad";
+import { planDiff } from "../lib/planDiff";
 import { dateText } from "../lib/when";
+import LoadState from "./LoadState";
 import { Word } from "./ui";
 
 // 달라졌다는 것은 문제가 아니다: 새 단계만 청록으로, 빠진 단계는 흐리게 적는다(빨강 · 호박은 멈춤 · 확인에만 쓴다)
@@ -14,19 +16,11 @@ const said = (label: string, v: string) => (label === "기한" ? dateText(v) : v
 export default function PlanDiffList({ projectId, version, stages, people }: {
   projectId: string; version: number; stages: PlanStage[]; people: { email: string; name: string }[];
 }) {
-  const [old, setOld] = useState<DiffStage[] | null>(null);
-  const [err, setErr] = useState("");
-  const [again, setAgain] = useState(0);
-  useEffect(() => {
-    let live = true;
-    setOld(null); setErr("");
-    api.planRevision(projectId, version).then((r) => { if (live) setOld(r.plan.stages); }).catch((e) => { if (live) setErr(e.message); });
-    return () => { live = false; };
-  }, [projectId, version, again]);
+  const { data, stale, lost, load } = useLoad(() => api.planRevision(projectId, version).then((r) => r.plan.stages), [projectId, version]);
+  const old = stale ? null : data;
   const d = useMemo(() => old && planDiff(old, stages, Object.fromEntries(people.map((p) => [p.email.toLowerCase(), p.name]))), [old, stages, people]);
 
-  if (err) return <p role="alert" className="text-t4 text-danger">{err} <button type="button" className="btn-ghost ml-2" onClick={() => setAgain(again + 1)}>다시 불러오기</button></p>;
-  if (!d) return <p role="status" className="text-t4 text-fg-muted">v{version} 계획을 불러오는 중입니다.</p>;
+  if (!d) return <LoadState what={`v${version} 계획을`} lost={lost} retry={load} rows={2} cols={[14, 8]} />;
   return (
     <section aria-label={`v${version} 대비 달라진 단계`} data-plan-diff>
       {!d.rows.length && <p className="text-t4 text-fg-secondary">v{version}과 달라진 단계가 없습니다.</p>}

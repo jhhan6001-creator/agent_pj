@@ -1,17 +1,19 @@
 // v0.6 지식창고(RAG) 현황과 정화
 //  4.30.0 (ADR 050): 위 = 어디에 얼마나 있나(사내 공용 · 과제 · 직군, 세 칸이 같은 자로 견준다), 아래 = 고른 분류의 색인과 읽는 칸.
 //   검색에서 빼기 · 다시 넣기는 되돌릴 수 있으므로 스위치 하나, 되돌릴 수 없는 영구 삭제만 확인을 받는다 (1.7.0 용어: 격리 → 검색 제외)
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Save, Trash2 } from "lucide-react";
 import { IconRefresh } from "./icons/AxIcons";
-import { api, DISCIPLINE_LABEL, fmtDay, fmtTime, type Project, type RagCatalogDoc, type RagChunk, type RagStats } from "../api/client";
+import { api, DISCIPLINE_LABEL, fmtDay, fmtTime, type Project, type RagCatalogDoc, type RagChunk } from "../api/client";
 import ActionButton from "./ActionButton";
 import AdaptiveInspector from "./AdaptiveInspector";
 import { Bars } from "./Gauges";
+import LoadState, { NotFresh } from "./LoadState";
 import StatStrip from "./StatStrip";
 import { Card, CloseButton, Dots, Empty, Word } from "./ui";
 import { useAuth } from "../context/AuthContext";
 import { useMedia } from "../hooks/useIsMobile";
+import useLoad from "../hooks/useLoad";
 import { ask } from "../lib/ask";
 
 const TIERS = ["company", "project", "domain"] as const;
@@ -21,23 +23,16 @@ export default function RagCategoryMap({ tick, projects, toast, extra }: {
 }) {
   const { can } = useAuth();
   const split = useMedia("(min-width: 1280px)");
-  const [stats, setStats] = useState<RagStats | null>(null);
-  const [err, setErr] = useState("");
   const [sel, setSel] = useState<{ tier: string; category: string } | null>(null);
-  const [docs, setDocs] = useState<RagCatalogDoc[] | null>(null);
   const [openId, setOpenId] = useState("");
-
-  const load = useCallback(async (sync = true): Promise<boolean> => {
-    try { setStats(await api.ragStats(sync)); setErr(""); return true; } catch (e: any) { setErr(e.message); return false; }
-  }, []);
-  useEffect(() => { void load(true); }, [load]);
-  useEffect(() => { if (tick) void load(false); }, [tick, load]);
-  const loadDocs = useCallback(() => {
-    if (sel) api.ragCatalog(sel.tier, sel.category).then(setDocs).catch((e) => toast(e.message, "err"));
-  }, [sel, toast]);
-  useEffect(() => { loadDocs(); }, [loadDocs, stats]);
+  // 처음 열 때와 「Qdrant 동기화」만 저장소를 훑는다. 실시간 알림과 고친 뒤에는 기록만 다시 읽는다
+  const full = useRef(true);
+  const { data: stats, lost, load: reload } = useLoad(() => { const sync = full.current; full.current = false; return api.ragStats(sync); }, [], tick);
+  const load = (sync: boolean) => { full.current = sync; return reload(); };
+  const shelf = useLoad<RagCatalogDoc[]>(() => (sel ? api.ragCatalog(sel.tier, sel.category) : Promise.resolve([])), [sel?.tier ?? "", sel?.category ?? ""], stats);
+  const docs = shelf.stale ? null : shelf.data;
   const pick = (tier: string, category: string) => {
-    setOpenId(""); setDocs(null);
+    setOpenId("");
     setSel(sel?.tier === tier && sel.category === category ? null : { tier, category });
   };
 
@@ -74,8 +69,8 @@ export default function RagCategoryMap({ tick, projects, toast, extra }: {
 
   return (
     <div className="space-y-5">
-      <Card title="지식창고" right={<>{extra}<ActionButton icon={<IconRefresh className="h-4 w-4" />} done="맞춤" onAction={() => load(true)}>Qdrant 동기화</ActionButton></>}>
-        {err ? <Empty art="offline" compact title="지식창고를 읽지 못했습니다">{err}</Empty> : !stats ? <Empty compact>불러오는 중입니다.</Empty> : stats.total.docs === 0 ? (
+      <Card title="지식창고" right={<>{stats && <NotFresh lost={lost} />}{extra}<ActionButton icon={<IconRefresh className="h-4 w-4" />} done="맞춤" onAction={() => load(true)}>Qdrant 동기화</ActionButton></>}>
+        {!stats ? <LoadState what="지식창고를" lost={lost} retry={() => load(true)} rows={4} cols={[8, 16, 4]} /> : stats.total.docs === 0 ? (
           <Empty art="artifacts" title="아직 지식창고에 문서가 없습니다">
             Slack 과제 채널에 PDF · PPTX를 올리고 <code>@AI팀장</code> 을 부르면 자동으로 들어옵니다. 사내 공용 자료는 <code>python scripts/ingest_company_kb.py</code> 로 한 번에 넣습니다.
             {stats.sync?.error && <span className="block text-danger">RAG 서버에 연결하지 못했습니다: {stats.sync.error}</span>}
@@ -111,7 +106,7 @@ export default function RagCategoryMap({ tick, projects, toast, extra }: {
       {sel && stats && (
         <Card className="archive" title={<>{stats.tier_labels[sel.tier]} · {stats.categories[sel.category] ?? sel.category} {docs && <span className="sec-n num">{docs.length}</span>}</>}
           right={<CloseButton label="문서 목록 닫기" className="-mr-2" onClick={() => { setSel(null); setOpenId(""); }} />}>
-          {!docs ? <Empty compact>불러오는 중입니다.</Empty> : docs.length === 0 ? <Empty compact>이 분류에는 문서가 없습니다.</Empty> : (
+          {!docs ? <LoadState what="문서 목록을" lost={shelf.lost} retry={shelf.load} cols={[16, 4]} /> : docs.length === 0 ? <Empty compact>이 분류에는 문서가 없습니다.</Empty> : (
             <div className="archive-body">
               <ul className="shelf min-w-0">
                 {docs.map((d) => (
@@ -147,20 +142,14 @@ export default function RagCategoryMap({ tick, projects, toast, extra }: {
 
 /** 문서 하나를 나눈 조각들. 잘못 읽힌 글자는 그 자리에서 고치고, 저장하면 그 조각만 다시 색인한다 */
 function Chunks({ doc, editable, toast }: { doc: RagCatalogDoc; editable: boolean; toast: (t: string, tone?: "info" | "ok" | "err") => void }) {
-  const [chunks, setChunks] = useState<RagChunk[] | null>(null);
+  const { data: chunks, lost, load } = useLoad(() => api.ragChunks(doc.doc_id), [doc.doc_id]);
   const [edit, setEdit] = useState<Record<string, string>>({});
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    api.ragChunks(doc.doc_id).then((c) => { if (alive.current) setChunks(c); }).catch((e) => { toast(e.message, "err"); if (alive.current) setChunks([]); });
-    return () => { alive.current = false; };
-  }, [doc.doc_id, toast]);
   const drop = (id: string) => setEdit((e) => { const n = { ...e }; delete n[id]; return n; });
   const save = async (c: RagChunk): Promise<boolean> => {
-    try { await api.ragUpdateChunk(doc.doc_id, c.chunk_id, edit[c.chunk_id]); setChunks(await api.ragChunks(doc.doc_id)); drop(c.chunk_id); return true; }
+    try { await api.ragUpdateChunk(doc.doc_id, c.chunk_id, edit[c.chunk_id]); if (await load()) drop(c.chunk_id); return true; } // 다시 읽지 못했으면 고친 글을 그대로 보여 준다
     catch (e: any) { toast(e.message, "err"); return false; }
   };
-  if (!chunks) return <Empty compact>불러오는 중입니다.</Empty>;
+  if (!chunks) return <LoadState what="문서 조각을" lost={lost} retry={load} cols={[12]} />;
   if (!chunks.length) return <Empty compact>읽을 조각이 없습니다.</Empty>;
   return (
     <ul className="divide-y divide-line px-5 max-md:px-4">

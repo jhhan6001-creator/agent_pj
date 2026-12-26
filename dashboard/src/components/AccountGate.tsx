@@ -9,7 +9,7 @@ import ActionButton from "./ActionButton";
 import { AxMark } from "./fx/AxMark";
 import { IconRefresh } from "./icons/AxIcons";
 import { Step, Steps } from "./Steps";
-import { Word } from "./ui";
+import { Soft, Word } from "./ui";
 
 /** 상태 → 제목과 지금 걸음(1 로그인 · 2 가입 요청 · 3 관리자 승인 · 0 걸음 없음) */
 const GATE: Record<string, { title: string; at: 0 | 1 | 2 | 3 }> = {
@@ -65,13 +65,13 @@ export default function AccountGate({ me, reload }: { me: AuthMe; /** 다시 묻
         <h1 id="gate-title">{title}</h1>
         {at === 0 ? (
           <div className="gate-stop">
-            <p><Word tone="danger" shape="stop">정지</Word>{me.email && <span className="break-all">{me.email}</span>}</p>
+            <p><Word tone="danger" shape="stop">정지</Word>{me.email && <span><Soft>{me.email}</Soft></span>}</p>
             <p>관리자에게 문의하세요. 남긴 기록과 산출물은 그대로 보관됩니다.</p>
           </div>
         ) : (
           <Steps label="가입 차례">
             <Step n={1} title="회사 계정으로 로그인" state={step(1)}>
-              {at === 1 ? <p>회사 주소로 다시 들어와 회사 이메일로 로그인하세요.</p> : me.email && <p className="break-all">{me.email}</p>}
+              {at === 1 ? <p>회사 주소로 다시 들어와 회사 이메일로 로그인하세요.</p> : me.email && <p><Soft>{me.email}</Soft></p>}
             </Step>
             <Step n={2} title="가입 요청" state={step(2)}>
               {at === 2 && <><p>요청하면 관리자의 승인 대기 목록에 올라갑니다.</p>
