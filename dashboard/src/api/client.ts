@@ -1204,7 +1204,7 @@ export const DISCIPLINE_COLOR: Record<string, string> = {
   fw: "border-line-strong text-fg-secondary", me: "border-line-strong text-fg-secondary",
 };
 
-export const SESSION_EXPIRED = "로그인 세션이 만료되었거나 연결이 끊겼습니다. 새로고침(F5) 후 다시 시도하세요.";
+export const SESSION_EXPIRED = "로그인 세션이 만료되었거나 연결이 끊겼습니다. 화면을 새로 고친 뒤 다시 시도하세요.";
 
 // v0.6: 팀장이 이 PC 에서 '팀원 화면 미리보기'를 켜면 X-Dev-Role 헤더를 붙인다 (서버는 이 PC 직접 접속일 때만 인정)
 export const DEV_ROLE_KEY = "rdax.devRole";

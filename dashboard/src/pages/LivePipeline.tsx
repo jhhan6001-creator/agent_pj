@@ -6,6 +6,7 @@
 //  흐름도 · 단계 목록 · 노드 상세가 같은 선택(sel)을 쓴다. 실시간 갱신은 노드 데이터만 바꾸고 확대율 · 위치 · 열린 상세는 그대로 둔다.
 //  전체 작업량을 모르므로 진행률(%)은 만들지 않는다. 쓰이지 않던 미니맵과 끌어도 저장되지 않던 노드 끌기는 뺐다.
 // 탭 2: 실시간 에이전트 흐름도 — React Flow DAG (Router → Squad A/B/C → Reviewer → Human Gate) + 노드 상세 패널
+import { askStop } from "../lib/ask";
 import { useAuth } from "../context/AuthContext";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -22,7 +23,6 @@ import RunHealthPanel from "../components/RunHealthPanel";
 import AdaptiveInspector from "../components/AdaptiveInspector";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useTheme } from "../lib/theme";
-import { ask } from "../lib/ask";
 
 type AgentNode = Node<FlowNodeData & { changed?: string }, "agent">;
 
@@ -244,7 +244,7 @@ export default function LivePipeline({ projectId, project, tick, progress, toast
   // v0.61: [작업 중단] / [이 단계부터 재시도]
   const [busyBtn, setBusyBtn] = useState(false);
   const stopRun = async () => {
-    if (!(await ask({ title: "실행 중인 에이전트를 멈출까요?", body: "이미 끝난 단계 결과는 남습니다.", ok: "작업 중단", no: "계속 실행", danger: true }))) return;
+    if (!(await askStop())) return;
     setBusyBtn(true);
     try {
       const r = await api.cancelRun(projectId);

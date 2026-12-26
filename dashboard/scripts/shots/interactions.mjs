@@ -646,6 +646,7 @@ const checks = {
     await page.getByRole("tab", { name: "변경 이력" }).click();
     const list = page.locator("main");
     await list.getByText("구동 전류 측정표 정리").first().waitFor();
+    await list.getByText(/^이전 활동 기록/).waitFor(); // 따로 부르는 묶음이라 늦게 붙는다
     const text = await list.innerText();
     ok("이력에 사람 · 앞뒤 값 · AI 를 시킨 사람이 보인다", /이수민/.test(text) && /12월 19일[\s\S]*12월 21일/.test(text) && /AI[\s\S]*요청 김도윤/.test(text), text);
     ok("이력 이전의 활동은 이름을 지어내지 않는다", /기록 없음/.test(text), text.slice(-200));

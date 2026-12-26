@@ -31,6 +31,8 @@ function put<T>(a: Ask, map: (r: Answer, value: string) => T): Promise<T> {
 
 /** 하겠다고 답했을 때만 true */
 export const ask = (a: Ask): Promise<boolean> => put(a, (r) => r === "ok");
+/** 실행 중인 AI 작업 멈추기. 흐름도와 현황판 상세 창이 같은 말로 묻는다 */
+export const askStop = (project = "") => ask({ title: "실행 중인 AI 작업을 멈출까요?", facts: project ? [["과제", project]] : undefined, body: "이미 끝난 단계 결과는 남습니다.", ok: "작업 중단", no: "계속 실행", danger: true });
 /** 두 쪽이 서로 다른 일일 때: 닫으면 null */
 export const askEither = (a: Ask & { no: string }): Promise<"ok" | "no" | null> => put(a, (r) => (r === "close" ? null : r));
 /** 값 하나를 적어야 하는 물음: 하지 않으면 null */

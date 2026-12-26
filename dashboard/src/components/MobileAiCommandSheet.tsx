@@ -1,18 +1,26 @@
-// Platform 1.16.0 모바일 전용 AI 지시·분석 컴포저 ("집에서 AI 바로 돌리기")
-//  - useVisualViewport() 로 iOS Safari · Android Chrome 가상 키보드 높이를 추적해 전송 바를 키보드 바로 위에 밀착
-//  - 16px 자동 확장 멀티라인 textarea (iOS 자동 확대 방지) + 1탭 R&D 프롬프트 스타터 칩
-//  - 대상 과제 가로 스크롤 알약 선택 (정식 과제 · 아이디어방 · 새 과제 시작) + 실패 시 입력 글 보존 & 즉시 재시도
+// Platform 1.16.0 휴대폰에서 AI에게 여러 줄로 지시하는 시트 (머리줄 「AI 비서」의 「AI 지시」가 연다)
+//  - useVisualViewport() 로 가상 키보드 높이를 좇아 보내기 단추가 키보드 바로 위에 붙는다(MobileBottomSheet keyboardDock)
+//  - 16px 글자 칸(iOS 자동 확대 방지), 보내지 못해도 쓴 글은 남는다
+// 4.30.0 (ADR 050): 순서를 「어느 과제에 → 무엇을 → 보내기」 하나로 줄였다.
+//  - 과제는 썸네일과 온전한 이름 한 줄로 보이고, 누르면 휴대폰의 고르기 목록이 열린다. 옆으로 밀어 찾던 알약 줄은 이름이 잘려 뺐다
+//  - 틀은 다른 시트와 같은 MobileBottomSheet 다. 초점이 안으로 들어갔다가 연 단추로 돌아온다
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Drawer } from "vaul";
-import { Eraser, Send, X } from "lucide-react";
-import { IconCalendar, IconCamera, IconCircuit, IconDigest, IconIdea, IconRefresh, IconResearch, IconRisk, IconSlides, type AxIconType } from "./icons/AxIcons";
-import { OpticalAperture } from "./fx";
-import { ProjectTag } from "./ProjectThumb";
-import { api, type Project } from "../api/client";
+import { ChevronDown, Send } from "lucide-react";
+import { IconCalendar, IconCamera, IconCircuit, IconDigest, IconIdea, IconNewProject, IconResearch, IconRisk, IconSlides, type AxIconType } from "./icons/AxIcons";
+import { ProjectThumb } from "./ProjectThumb";
+import MobileBottomSheet from "./MobileBottomSheet";
+import { SegChoice } from "./SegTabs";
+import { Word } from "./ui";
+import { api, type Perm, type Project } from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import { markAccepted } from "../lib/aiActivity";
+import { sentence } from "../lib/dialogText";
+import { projectStatus, statusMeta } from "../lib/homeSignals";
 import { useVisualViewport } from "../hooks/useVisualViewport";
 
 const OPEN_EVENT = "rdax:open-mobile-ai";
+const NEW = "__new";
+const MAX = 3000;
 
 export interface MobileAiTriggerDetail {
   projectId?: string;
@@ -25,6 +33,7 @@ export function openMobileAiComposer(projectId?: string, prompt?: string) {
   window.dispatchEvent(new CustomEvent<MobileAiTriggerDetail>(OPEN_EVENT, { detail: { projectId, prompt } }));
 }
 
+/** 누르면 글자 칸에 들어가는 예시. 보내지는 않는다 */
 const PROMPT_CHIPS: { label: string; text: string; icon: AxIconType }[] = [
   { icon: IconDigest, label: "3줄 현황 요약", text: "현재 진행 단계, 핵심 리스크, 다음 액션을 3줄로 요약해줘." },
   { icon: IconCircuit, label: "회로·설계 대안", text: "현재 설계의 병목 포인트를 점검하고 현실적인 토폴로지·구현 대안 2가지를 비교해줘." },
@@ -34,17 +43,26 @@ const PROMPT_CHIPS: { label: string; text: string; icon: AxIconType }[] = [
 ];
 
 export type QuickToolAction = "photo" | "bottleneck" | "idea" | "milestone";
+const TOOLS: { id: QuickToolAction; label: string; icon: AxIconType; perm?: Perm }[] = [
+  { id: "photo", label: "실험 사진", icon: IconCamera },
+  { id: "bottleneck", label: "병목 보고", icon: IconRisk, perm: "report_bottlenecks" },
+  { id: "idea", label: "아이디어 메모", icon: IconIdea },
+  { id: "milestone", label: "일정 추가", icon: IconCalendar, perm: "manage_milestones_meetings" },
+];
 
-export default function MobileAiCommandSheet({
-  open,
-  onClose,
-  projects,
-  initialProjectId = "",
-  initialPrompt = "",
-  toast,
-  onSent,
-  onQuickTool,
-}: {
+const nameOf = (p: Project) => p.project_name || "제목 미정 과제";
+const buzz = (ms: number | number[]) => { try { navigator.vibrate?.(ms); } catch { /* 지원 안 함 */ } };
+
+/** 고른 과제의 지금 상태 한 줄. 지시를 보내기 전에 알아야 할 것만 적는다 */
+function TargetNote({ p }: { p: Project | null }) {
+  if (!p) return <small>첫 지시로 과제를 새로 만듭니다</small>;
+  const s = statusMeta(projectStatus(p));
+  if (s.key === "running") return <small><Word tone={s.tone} shape={s.shape}>{s.label}</Word> 끝난 뒤에 보낼 수 있습니다</small>;
+  if (p.lifecycle_stage === "IDEA") return <small>아이디어방</small>;
+  return <small>{s.key === "ok" ? p.phase_label : <Word tone={s.tone} shape={s.shape}>{s.label}</Word>}</small>;
+}
+
+export default function MobileAiCommandSheet({ open, onClose, projects, initialProjectId = "", initialPrompt = "", toast, onSent, onQuickTool }: {
   open: boolean;
   onClose: () => void;
   projects: Project[];
@@ -55,63 +73,45 @@ export default function MobileAiCommandSheet({
   onSent: (projectId?: string, isNew?: boolean) => void;
   onQuickTool?: (tool: QuickToolAction) => void;
 }) {
-  const { height: vvh, keyboardHeight, isKeyboardOpen } = useVisualViewport(open);
-  const [targetId, setTargetId] = useState<string>(initialProjectId || "__new");
+  const { can } = useAuth();
+  const { keyboardHeight } = useVisualViewport(open);
+  const [targetId, setTargetId] = useState<string>(initialProjectId || NEW);
   const [ideaAction, setIdeaAction] = useState<"note" | "draft">("note");
   const [prompt, setPrompt] = useState(initialPrompt);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const area = useRef<HTMLTextAreaElement>(null);
 
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  const selectable = useMemo(() => {
-    const alive = projects.filter((p) => p.lifecycle_stage !== "ARCHIVED");
-    return [...alive].sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || "")).slice(0, 12);
+  // 최근에 바뀐 과제가 위로 온다
+  const { active, ideas } = useMemo(() => {
+    const alive = projects.filter((p) => p.lifecycle_stage !== "ARCHIVED").sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
+    return { active: alive.filter((p) => p.lifecycle_stage !== "IDEA"), ideas: alive.filter((p) => p.lifecycle_stage === "IDEA") };
   }, [projects]);
+  const target = [...active, ...ideas].find((p) => p.project_id === targetId) ?? null;
+  const isNew = targetId === NEW;
+  const isIdea = target?.lifecycle_stage === "IDEA";
 
-  const selectedProject = useMemo(
-    () => selectable.find((p) => p.project_id === targetId) ?? null,
-    [selectable, targetId]
-  );
-  const isIdea = selectedProject?.lifecycle_stage === "IDEA";
-
-  // 시트 오픈 시 초기 대상 과제 / 프롬프트 동기화
+  // 열릴 때 부른 화면의 과제와 글을 받는다
   useEffect(() => {
     if (!open) return;
     setErrorMsg("");
-    if (initialProjectId) {
-      setTargetId(initialProjectId);
-    } else if (selectable.length > 0 && targetId === "__new") {
-      setTargetId(selectable[0].project_id);
-    }
+    if (initialProjectId) setTargetId(initialProjectId);
+    else if (isNew && active.length + ideas.length) setTargetId((active[0] ?? ideas[0]).project_id);
     if (initialPrompt) setPrompt(initialPrompt);
   }, [open, initialProjectId, initialPrompt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // textarea 자동 높이 확장 (88px ~ 184px)
+  // 쓰는 만큼 자란다 (세 줄 ~ 184px)
   useEffect(() => {
-    const el = textareaRef.current;
+    const el = area.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.max(88, Math.min(184, el.scrollHeight))}px`;
+    el.style.height = `${Math.max(96, Math.min(184, el.scrollHeight))}px`;
   }, [prompt, open]);
 
-  // sheet-open 클래스 동기화 (PullToRefresh 충돌 방지)
-  useEffect(() => {
-    if (!open) return;
-    document.documentElement.classList.add("sheet-open");
-    return () => {
-      document.documentElement.classList.remove("sheet-open");
-    };
-  }, [open]);
-
   const applyChip = (text: string) => {
-    try {
-      navigator.vibrate?.(6);
-    } catch {
-      // ignore
-    }
+    buzz(6);
     setPrompt((prev) => (prev.trim() ? `${prev.trim()}\n${text}` : text));
-    requestAnimationFrame(() => textareaRef.current?.focus());
+    requestAnimationFrame(() => area.current?.focus());
   };
 
   const submit = async () => {
@@ -122,267 +122,92 @@ export default function MobileAiCommandSheet({
     try {
       let openPid = targetId;
       let aiStarted = true; // 1.24.0: AI 가 실제로 일을 시작하는 전송이면 바로 「접수」 표시
-      const isNew = targetId === "__new";
       if (isNew) {
-        const newId = `web_${Date.now().toString(36)}`;
-        await api.command(newId, body);
-        openPid = newId;
-        toast("새 AI 분석 지시를 접수했습니다.", "ok");
+        openPid = `web_${Date.now().toString(36)}`;
+        await api.command(openPid, body);
+        toast("새 과제를 열고 지시를 접수했습니다.", "ok");
+      } else if (isIdea && ideaAction === "draft") {
+        await api.ideaDraft(targetId, body);
+        toast("제안서 초안 수정을 접수했습니다.", "ok");
       } else if (isIdea) {
-        if (ideaAction === "draft") {
-          await api.ideaDraft(targetId, body);
-          toast("제안서 초안 수정을 접수했습니다.", "ok");
-        } else {
-          const r = await api.addIdeaNote(targetId, { text: body, files: [] });
-          aiStarted = !!r.digesting;
-          toast(r.digesting ? "의견을 올렸습니다 · 내 AI가 정리합니다." : "아이디어방에 의견을 올렸습니다.", "ok");
-        }
+        const r = await api.addIdeaNote(targetId, { text: body, files: [] });
+        aiStarted = !!r.digesting;
+        toast(r.digesting ? "의견을 올렸습니다. 내 AI가 정리합니다." : "아이디어방에 의견을 올렸습니다.", "ok");
       } else {
         await api.command(targetId, body);
-        toast(`'${selectedProject?.project_name || "과제"}' 지시를 접수했습니다. 진행 단계는 오늘 화면에서 볼 수 있습니다.`, "ok");
+        toast(`「${target ? nameOf(target) : "과제"}」 지시를 접수했습니다. 진행 단계는 오늘 화면에서 볼 수 있습니다.`, "ok");
       }
       if (aiStarted && openPid) markAccepted(openPid);
-      try {
-        navigator.vibrate?.([10, 28, 10]);
-      } catch {
-        // ignore
-      }
+      buzz([10, 28, 10]);
       setPrompt("");
       onClose();
       onSent(openPid, isNew);
     } catch (e: any) {
-      const msg = e?.message || "전송하지 못했습니다. 작성한 글은 그대로 유지됩니다.";
-      setErrorMsg(msg);
-      toast(msg, "err");
+      setErrorMsg(sentence(e?.message || "서버에 닿지 못했습니다"));
     } finally {
       setBusy(false);
     }
   };
 
-  const maxSheetHeight = Math.max(320, Math.min(vvh - 12, Math.round(vvh * 0.92)));
+  const run = isNew ? "새 과제로 지시 보내기" : !isIdea ? "AI 지시 보내기" : ideaAction === "draft" ? "수정 요청 보내기" : "의견 올리기";
+  const tools = TOOLS.filter((t) => !t.perm || can(t.perm));
 
   return (
-    <Drawer.Root
-      open={open}
-      onOpenChange={(o) => {
-        if (!o) onClose();
-      }}
-      noBodyStyles
-      repositionInputs={false}
-    >
-      <Drawer.Portal>
-        <Drawer.Overlay className="scrim fixed inset-0 z-scrim bg-scrim/65" />
-        <Drawer.Content
-          aria-describedby={undefined}
-          style={{
-            maxHeight: `${maxSheetHeight}px`,
-            bottom: keyboardHeight > 0 ? `${keyboardHeight}px` : "0px",
-          }}
-          className="fixed inset-x-0 z-modal flex flex-col glass-thick rounded-t-2xl border-t border-accent-line/35 outline-none transition-[bottom] duration-hover ease-drawer"
-        >
-          {/* 드래그 핸들(윗모서리 반사는 glass-thick의 --glass-edge) */}
-          <div className="flex shrink-0 justify-center pb-1 pt-2.5">
-            <Drawer.Handle className="!h-1 !w-11 !rounded-full !bg-line-control/80" />
+    <MobileBottomSheet open={open} onClose={onClose} title="AI 지시" keyboardDock locked={busy}
+      footer={<div className="win-f"><button type="button" className="btn-primary" disabled={busy || !prompt.trim()} onClick={submit}>
+        <Send className="h-4 w-4" aria-hidden />{busy ? "보내는 중…" : errorMsg ? "다시 보내기" : run}</button></div>}>
+      <div className="cmd">
+        <label className="cmd-to">
+          {target ? <ProjectThumb id={target.project_id} size={40} /> : <span className="cmd-new" aria-hidden><IconNewProject size={20} /></span>}
+          <span><b>{isNew ? "새 과제" : target ? nameOf(target) : "과제를 고르세요"}</b><TargetNote p={target} /></span>
+          <ChevronDown className="h-5 w-5" aria-hidden />
+          <select aria-label="지시할 과제" value={targetId} disabled={busy} onChange={(e) => { setTargetId(e.target.value); setErrorMsg(""); }}>
+            <option value={NEW}>새 과제로 시작</option>
+            {active.length > 0 && <optgroup label="정식 과제">{active.map((p) => <option key={p.project_id} value={p.project_id}>{nameOf(p)}</option>)}</optgroup>}
+            {ideas.length > 0 && <optgroup label="아이디어방">{ideas.map((p) => <option key={p.project_id} value={p.project_id}>{nameOf(p)}</option>)}</optgroup>}
+          </select>
+        </label>
+
+        {isIdea && <SegChoice label="아이디어방에 할 일" grow value={ideaAction} onChange={setIdeaAction}
+          items={[{ id: "note", label: "의견 올리기" }, { id: "draft", label: "제안서 고치기" }]} />}
+
+        <div className="light-edge ask-box" data-state={busy ? "responding" : undefined}>
+          <textarea ref={area} value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} maxLength={MAX} readOnly={busy}
+            aria-label={isIdea ? "아이디어방에 보낼 글" : "AI 지시 내용"} className="text-[16px]"
+            placeholder={isNew ? "새로 검토할 주제나 요청\n예: 핸드헬드 RF 기기의 배터리 구동 전력 회로를 비교해줘"
+              : isIdea ? (ideaAction === "draft" ? "제안서에서 고칠 곳과 방향" : "떠오른 의견이나 참고할 내용")
+                : "이 과제에서 AI가 할 일\n예: GaN 증폭기 변경안으로 회로 블록도를 고쳐줘"} />
+          <div className="ask-box-end">
+            <span className="num">{prompt.length.toLocaleString("ko-KR")} / {MAX.toLocaleString("ko-KR")}</span>
+            {prompt.length > 0 && !busy && <button type="button" className="btn-quiet" onClick={() => { setPrompt(""); area.current?.focus(); }}>지우기</button>}
           </div>
+        </div>
 
-          {/* 헤더 */}
-          <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 pb-2.5 pt-1">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-solid text-fg-on-accent">
-              <OpticalAperture size={16} state="focus" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <Drawer.Title className="text-[1.02rem] font-bold leading-tight text-fg-strong">
-                AI에게 바로 지시하기
-              </Drawer.Title>
-              <p className="text-meta text-fg-muted">
-                집에서도 모바일로 분석 · 보완 · 아이디어 정리를 실행합니다
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="닫기"
-              className="touch-icon rounded-full text-fg-muted active:bg-overlay/[0.08]"
-            >
-              <X className="h-5 w-5" />
-            </button>
+        {errorMsg && <p role="alert" className="cmd-fail"><Word tone="danger" shape="stop">보내지 못했습니다</Word><span>{errorMsg} 쓴 글은 그대로 있습니다.</span></p>}
+
+        {!isIdea && (
+          <div className="cop-fill" role="group" aria-label="지시 예시">
+            {PROMPT_CHIPS.map((c) => (
+              <button key={c.label} type="button" disabled={busy} onClick={() => applyChip(c.text)} className="chip press min-h-[44px] text-fg-secondary">
+                <c.icon className="h-4 w-4" aria-hidden />{c.label}
+              </button>
+            ))}
           </div>
+        )}
+      </div>
 
-          {/* 스크롤 본문 */}
-          <div className="sheet-scroll min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
-            {/* 대상 과제 1탭 선택 알약 */}
-            <div>
-              <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-fg-muted">
-                <span>대상 과제 선택</span>
-                {isIdea && (
-                  <div className="inline-flex rounded-full border border-line bg-overlay/[0.04] p-0.5 text-meta">
-                    <button
-                      type="button"
-                      onClick={() => setIdeaAction("note")}
-                      className={`rounded-full px-2.5 py-0.5 transition-colors ${
-                        ideaAction === "note" ? "bg-accent-solid font-semibold text-fg-on-accent" : "text-fg-muted"
-                      }`}
-                    >
-                      의견+정리
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIdeaAction("draft")}
-                      className={`rounded-full px-2.5 py-0.5 transition-colors ${
-                        ideaAction === "draft" ? "bg-accent-solid font-semibold text-fg-on-accent" : "text-fg-muted"
-                      }`}
-                    >
-                      초안 수정
-                    </button>
-                  </div>
-                )}
-              </div>
-              <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
-                <button
-                  type="button"
-                  onClick={() => setTargetId("__new")}
-                  className={`min-h-[36px] shrink-0 rounded-full border px-3 text-xs font-medium transition press ${
-                    targetId === "__new"
-                      ? "border-accent-line bg-brand/20 text-accent"
-                      : "border-line bg-overlay/[0.03] text-fg-secondary"
-                  }`}
-                >
-                  + 새 과제 시작
-                </button>
-                {selectable.map((p) => {
-                  const active = targetId === p.project_id;
-                  return (
-                    <button
-                      key={p.project_id}
-                      type="button"
-                      onClick={() => setTargetId(p.project_id)}
-                      className={`inline-flex min-h-[36px] max-w-[14rem] shrink-0 items-center rounded-full border px-3 text-xs font-medium transition press ${
-                        active
-                          ? "border-accent-line bg-brand/20 text-accent"
-                          : "border-line bg-overlay/[0.03] text-fg-secondary"
-                      }`}
-                    >
-                      <ProjectTag id={p.project_id} name={p.project_name} />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 1탭 R&D 프롬프트 스타터 칩 */}
-            <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
-              {PROMPT_CHIPS.map((chip) => (
-                <button
-                  key={chip.label}
-                  type="button"
-                  onClick={() => applyChip(chip.text)}
-                  className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-xl border border-line bg-surface-subtle px-3 text-xs font-medium text-fg press active:border-accent-line/50"
-                >
-                  <chip.icon className="h-3.5 w-3.5 text-accent-icon" aria-hidden />{chip.label}
-                </button>
-              ))}
-            </div>
-
-            {/* 실패 시 보존 알림 + 다시 시도 */}
-            {errorMsg && (
-              <div
-                role="alert"
-                className="flex items-center gap-2 rounded-xl border border-danger-icon/40 bg-danger-tint/35 px-3 py-2 text-xs text-danger"
-              >
-                <span className="min-w-0 flex-1 break-keep">{errorMsg}</span>
-                <button
-                  type="button"
-                  onClick={submit}
-                  disabled={busy}
-                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg bg-danger-led/20 px-2.5 font-semibold text-danger"
-                >
-                  <IconRefresh className="h-3.5 w-3.5" />
-                  다시 시도
-                </button>
-              </div>
-            )}
-
-            {/* 자동 확장 16px 멀티라인 입력창 · 4.14.0 10.13 가장자리 빛(light-edge) */}
-            <div className="light-edge relative p-3" data-state={busy ? "responding" : undefined}>
-              <textarea
-                ref={textareaRef}
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                rows={3}
-                maxLength={3000}
-                placeholder={
-                  targetId === "__new"
-                    ? "새로 검토할 R&D 주제나 요청을 편하게 적어 주세요.\n예: 핸드헬드 RF 디바이스 배터리 구동 전력 토폴로지 비교해줘"
-                    : isIdea
-                      ? "아이디어 보완 의견이나 제안서 수정 요청을 적어 주세요."
-                      : "이 과제에서 AI가 바로 돌릴 작업을 적어 주세요.\n예: GaN 증폭기 변경안으로 회로 블록도와 시뮬레이션 업데이트해줘"
-                }
-                aria-label="AI 지시 내용"
-                className="w-full resize-none bg-transparent text-[16px] leading-[1.55] text-fg-strong placeholder:text-fg-subtle focus:outline-none"
-              />
-              {prompt.length > 0 && (
-                <div className="mt-1 flex items-center justify-between text-meta text-fg-subtle">
-                  <span>{prompt.length} / 3000</span>
-                  <button
-                    type="button"
-                    onClick={() => setPrompt("")}
-                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-fg-muted active:bg-overlay/[0.06]"
-                  >
-                    <Eraser className="h-3 w-3" />
-                    지우기
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* 키보드가 닫혀 있을 때만 보조 빠른 입력 도구 노출 */}
-            {!isKeyboardOpen && onQuickTool && (
-              <div className="grid grid-cols-4 gap-2 pt-1">
-                {(
-                  [
-                    { id: "photo", label: "실험 사진", icon: IconCamera },
-                    { id: "bottleneck", label: "병목 보고", icon: IconRisk },
-                    { id: "idea", label: "아이디어", icon: IconIdea },
-                    { id: "milestone", label: "일정 추가", icon: IconCalendar },
-                  ] as const
-                ).map(({ id, label, icon: Icon }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onQuickTool(id);
-                    }}
-                    className="flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-xl border border-line bg-overlay/[0.03] text-meta font-medium text-fg-secondary press active:bg-overlay/[0.08]"
-                  >
-                    <Icon className="h-4 w-4 text-fg-muted" />
-                    <span>{label}</span>
-                  </button>
-                ))}
-              </div>
-            )}
+      {/* 키보드가 올라오면 접는다. AI를 거치지 않고 바로 남기는 네 가지 */}
+      {keyboardHeight === 0 && onQuickTool && tools.length > 0 && (
+        <section className="cmd-tools" aria-labelledby="cmd-tools">
+          <h3 id="cmd-tools">AI 없이 바로 남기기</h3>
+          <div>
+            {tools.map(({ id, label, icon: Icon }) => (
+              <button key={id} type="button" disabled={busy} onClick={() => { onClose(); onQuickTool(id); }}><Icon size={20} aria-hidden />{label}</button>
+            ))}
           </div>
-
-          {/* 키보드 바로 위에 밀착되는 하단 전송 바 */}
-          <div
-            className="flex shrink-0 border-t border-line bg-canvas/95 px-4 pt-2.5"
-            style={{
-              paddingBottom: keyboardHeight > 0 ? "0.65rem" : "calc(0.75rem + var(--safe-bottom))",
-            }}
-          >
-            <button
-              type="button"
-              disabled={busy || !prompt.trim()}
-              onClick={submit}
-              className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-accent-solid px-4 text-[0.95rem] font-bold text-fg-on-accent press disabled:opacity-40"
-            >
-              <Send className="h-4 w-4" />
-              <span>{busy ? "전송 중…" : targetId === "__new" ? "새 AI 분석 시작" : "AI 바로 실행"}</span>
-            </button>
-          </div>
-        </Drawer.Content>
-      </Drawer.Portal>
-    </Drawer.Root>
+        </section>
+      )}
+    </MobileBottomSheet>
   );
 }
 

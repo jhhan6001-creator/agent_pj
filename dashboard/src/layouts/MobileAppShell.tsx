@@ -14,10 +14,12 @@ import BottleneckModal from "../components/BottleneckModal";
 import MobileBottomSheet from "../components/MobileBottomSheet";
 import { SessionExpiredBanner } from "../components/SessionExpiredBanner";
 import { AccountButton, AccountNotice } from "../components/AccountCard";
-import { ProjectFace } from "../components/ProjectThumb";
+import { ProjectThumb } from "../components/ProjectThumb";
+import { projectStatus, statusMeta } from "../lib/homeSignals";
+import { dayWord } from "../lib/dates";
+import { Word } from "../components/ui";
 import { backToHome, cameFrom } from "../lib/viewState";
 import type { Route, ShellProps } from "./AppShell";
-import { BottleneckMark } from "../components/Glyphs";
 import { AiHeaderChip } from "../components/AiSignals";
 import { OpticalAperture } from "../components/fx";
 import { openCopilot, useCopilotStatus } from "../lib/copilotBus";
@@ -30,35 +32,32 @@ const PAGE_TITLE: Record<string, string> = {
   improve: "지식·기준 관리", models: "내 AI 연결", settings: "내 설정", office: "라이브 오피스", more: "더보기", history: "변경 이력",
 };
 
+/** 과제와 아이디어방을 오가는 목록. 이름 아래 한 줄은 지금 눈여겨볼 상태이고, 없으면 진행 단계다 */
 function ProjectSwitchSheet({ open, onClose, projects, current, go }: {
   open: boolean; onClose: () => void; projects: Project[]; current: string; go: (r: Route) => void;
 }) {
-  const active = projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE");
-  const ideas = projects.filter((p) => p.lifecycle_stage === "IDEA");
-  const row = (p: Project, hollow = false) => (
-    <button key={p.project_id} onClick={() => { onClose(); go({ page: "project", id: p.project_id }); }}
-      className={`flex min-h-[54px] w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left press-card ${
-        current === p.project_id ? "border border-accent-line/40 bg-brand/12" : "bg-overlay/[0.02] active:bg-overlay/[0.07]"}`}>
-      <ProjectFace p={p} size={36} hollow={hollow} />
-      <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 break-keep text-[0.95rem] font-medium leading-snug text-fg-strong">{p.project_name}</span>
-        {p.project_code && <span className="mono mt-0.5 block text-meta text-fg-muted">{p.project_code}</span>}
-      </span>
-      {!!p.bottleneck_count && <BottleneckMark red={p.bottleneck_alert === "red"} title={p.bottleneck_tag} />}
-    </button>
+  const state = (p: Project) => {
+    const s = statusMeta(projectStatus(p));
+    if (s.key !== "ok") return <Word tone={s.tone} shape={s.shape}>{s.label}</Word>;
+    if (p.bottleneck_count) return <Word tone={p.bottleneck_alert === "red" ? "danger" : "warn"} shape={p.bottleneck_alert === "red" ? "stop" : "warn"}>{dayWord(p.bottleneck_tag || `병목 ${p.bottleneck_count}건`, true)}</Word>;
+    return p.phase_label;
+  };
+  const list = (label: string, items: Project[], none: string, idea = false) => (
+    <section className="to-part" aria-label={label}>
+      <h3>{label} <span className="num">{items.length || "없음"}</span></h3>
+      {items.length ? items.map((p) => (
+        <button key={p.project_id} type="button" aria-current={current === p.project_id ? "page" : undefined}
+          onClick={() => { onClose(); go({ page: "project", id: p.project_id }); }}>
+          <ProjectThumb id={p.project_id} size={40} />
+          <span><b>{p.project_name}</b>{!idea && <small>{state(p)}</small>}</span>
+        </button>
+      )) : <p>{none}</p>}
+    </section>
   );
   return (
-    <MobileBottomSheet open={open} onClose={onClose} title="과제 · 아이디어방 전환" kicker="빠른 이동">
-      <div className="space-y-4 px-4 py-3">
-        <div>
-          <div className="mb-2 text-xs font-semibold text-fg-muted">진행 중인 과제 ({active.length})</div>
-          <div className="space-y-1.5">{active.length ? active.map((p) => row(p)) : <div className="py-2 text-sm text-fg-muted">진행 중인 과제가 없습니다.</div>}</div>
-        </div>
-        <div>
-          <div className="mb-2 text-xs font-semibold text-fg-muted">아이디어방 ({ideas.length})</div>
-          <div className="space-y-1.5 pb-2">{ideas.length ? ideas.map((p) => row(p, true)) : <div className="py-2 text-sm text-fg-muted">아이디어방이 없습니다.</div>}</div>
-        </div>
-      </div>
+    <MobileBottomSheet open={open} onClose={onClose} title="과제 · 아이디어방 전환">
+      {list("정식 과제", projects.filter((p) => (p.lifecycle_stage ?? "ACTIVE") === "ACTIVE"), "진행 중인 과제가 없습니다.")}
+      {list("아이디어방", projects.filter((p) => p.lifecycle_stage === "IDEA"), "아이디어방이 없습니다.", true)}
     </MobileBottomSheet>
   );
 }
@@ -253,33 +252,36 @@ export default function MobileAppShell({ route, go, projects, connected, health,
 
       {/* 보조 빠른 입력 시트들 (사진 · 병목 · 아이디어 · 마일스톤) */}
       <MobileBottomSheet open={mode === "idea"} onClose={closeQuick} title="아이디어방 메모" keyboardDock
-        footer={<div className="grid grid-cols-2 gap-2.5"><button className="btn-ghost justify-center rounded-xl" onClick={closeQuick}>취소</button>
-          <button className="btn-primary justify-center rounded-xl font-semibold" disabled={busy || !pid || !text.trim()} onClick={saveIdea}>저장</button></div>}>
-        <div className="space-y-3 px-4 py-3">
-          <label className="block"><span className="label">아이디어방</span>
-            <select className="input rounded-xl" value={pid} onChange={(e) => setPid(e.target.value)}>
+        locked={busy}
+        footer={<div className="win-f"><button className="btn-ghost" disabled={busy} onClick={closeQuick}>취소</button>
+          <button className="btn-primary" disabled={busy || !pid || !text.trim()} onClick={saveIdea}>{busy ? "저장 중…" : "저장"}</button></div>}>
+        <div className="win-form">
+          <label className="wide"><span className="label">아이디어방</span>
+            <select className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
               <option value="">선택하세요</option>
               {ideas.map((p) => <option key={p.project_id} value={p.project_id}>{p.project_name}</option>)}
               {can("create_ideas") && <option value="__new">+ 새 아이디어방 열기 (첫 줄이 이름)</option>}
             </select></label>
-          <textarea className="input h-32 rounded-xl bg-canvas p-3" value={text} onChange={(e) => setText(e.target.value)}
-            placeholder="떠오른 아이디어 · 참고 자료 · 질문 (Slack 과제 채널에도 남습니다)" />
+          <label className="wide"><span className="label">메모</span>
+            <textarea className="input h-32" value={text} onChange={(e) => setText(e.target.value)} placeholder="떠오른 아이디어, 참고 자료, 질문" /></label>
+          <p className="wide">Slack 과제 채널에도 남습니다.</p>
         </div>
       </MobileBottomSheet>
       <MobileBottomSheet open={mode === "milestone"} onClose={closeQuick} title="마일스톤 추가" keyboardDock
-        footer={<div className="grid grid-cols-2 gap-2.5"><button className="btn-ghost justify-center rounded-xl" onClick={closeQuick}>취소</button>
-          <button className="btn-primary justify-center rounded-xl font-semibold" disabled={busy || !titleText.trim() || !due}
-            onClick={() => runQuick(() => api.createItem({ item_type: "milestone", title: titleText.trim(), project_id: pid, due_date: due }), "마일스톤을 추가했습니다.")}>추가</button></div>}>
-        <div className="space-y-3 px-4 py-3">
-          <label className="block"><span className="label">과제</span>
-            <select className="input rounded-xl" value={pid} onChange={(e) => setPid(e.target.value)}>
+        locked={busy}
+        footer={<div className="win-f"><button className="btn-ghost" disabled={busy} onClick={closeQuick}>취소</button>
+          <button className="btn-primary" disabled={busy || !titleText.trim() || !due}
+            onClick={() => runQuick(() => api.createItem({ item_type: "milestone", title: titleText.trim(), project_id: pid, due_date: due }), "마일스톤을 추가했습니다.")}>{busy ? "추가 중…" : "추가"}</button></div>}>
+        <div className="win-form">
+          <label className="wide"><span className="label">과제</span>
+            <select className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
               <option value="">공통 일정 (과제 없음)</option>
               {projects.filter((p) => p.lifecycle_stage !== "IDEA").map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
             </select></label>
-          <label className="block"><span className="label">제목</span>
-            <input className="input rounded-xl" value={titleText} onChange={(e) => setTitleText(e.target.value)} placeholder="예: 1차 목업 조립 완료" /></label>
-          <label className="block"><span className="label">날짜</span>
-            <input type="date" className="input rounded-xl" value={due} onChange={(e) => setDue(e.target.value)} /></label>
+          <label className="wide"><span className="label">제목</span>
+            <input className="input" value={titleText} onChange={(e) => setTitleText(e.target.value)} placeholder="예: 1차 목업 조립 완료" /></label>
+          <label className="wide"><span className="label">날짜</span>
+            <input type="date" className="input" value={due} onChange={(e) => setDue(e.target.value)} /></label>
         </div>
       </MobileBottomSheet>
       {bn && toast && <BottleneckModal projects={projects} toast={toast} onClose={() => { setBn(false); setBnInit(undefined); }} initial={bnInit}

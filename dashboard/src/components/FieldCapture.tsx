@@ -3,11 +3,12 @@
 //    사진은 폰에서 긴 변 1600px JPEG 로 줄여 보낸다. 지식창고(RAG) 자동 등록은 유료 이미지 분석이 필요해 하지 않는다.
 //  - [10초 음성 메모]: 브라우저 음성 인식으로 받아 적고, 규칙 기반(모델 호출 없음)으로 병목 보고 / 아이디어방 메모로 정리
 import { useEffect, useRef, useState } from "react";
-import { Square } from "lucide-react";
+import { Square, X } from "lucide-react";
 import { IconCamera, IconVoice } from "./icons/AxIcons";
 import { api, type Bottleneck, type Project, projectLabel } from "../api/client";
 import MobileBottomSheet from "./MobileBottomSheet";
 import { SegChoice } from "./SegTabs";
+import { Word } from "./ui";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
 
@@ -45,7 +46,7 @@ async function shrinkPhoto(file: File, max = 1600): Promise<string> {
 function ProjectSelect({ value, onChange, projects, ideasOnly = false }: { value: string; onChange: (v: string) => void; projects: Project[]; ideasOnly?: boolean }) {
   const list = ideasOnly ? projects.filter((p) => p.lifecycle_stage === "IDEA") : projects.filter((p) => p.lifecycle_stage !== "ARCHIVED");
   return (
-    <label className="block"><span className="label">{ideasOnly ? "아이디어방" : "과제 (스레드에 첨부)"}</span>
+    <label className="wide"><span className="label">{ideasOnly ? "아이디어방" : "과제"}</span>
       <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">선택하세요</option>
         {list.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
@@ -83,7 +84,6 @@ export function FieldCapture({ open, onClose, projects, toast, onDone, defaultPr
     }
   };
   const pending = photos.filter((x) => x.state === "ready" || x.state === "fail");
-  const target = projects.find((x) => x.project_id === pid);
   const send = async () => {
     if (!pid || !pending.length) return;
     setBusy(true);
@@ -100,43 +100,46 @@ export function FieldCapture({ open, onClose, projects, toast, onDone, defaultPr
       }
     }
     setBusy(false);
-    if (fail) { toast(`사진 ${ok}장 저장 · ${fail}장 실패. 실패한 사진만 다시 보낼 수 있습니다.`, "err"); if (ok) onDone(); return; }
+    // 실패는 시트 안에서 사진마다 말하고 단추가 「남은 n장 다시 보내기」로 바뀐다. 같은 말을 알림으로 겹쳐 띄우지 않는다
+    if (fail) { if (ok) onDone(); return; }
     toast(`사진 ${ok}장을 과제에 첨부했습니다${slack ? " · Slack 스레드에도 알렸습니다" : ""}.`, "ok");
     onClose(); onDone();
   };
   const anyFail = photos.some((x) => x.state === "fail");
   return (
-    <MobileBottomSheet open={open} onClose={onClose} title="실험 사진·파형 올리기"
-      footer={<div className="grid grid-cols-2 gap-2"><button className="btn-ghost justify-center" onClick={onClose}>{photos.some((x) => x.state === "ok") ? "닫기" : "취소"}</button>
-        <button className="btn-primary justify-center" disabled={busy || !pid || !pending.length} onClick={send}>
-          {busy ? "올리는 중…" : anyFail ? `실패한 ${pending.length}장 다시 보내기` : "첨부"}</button></div>}>
-      <div className="space-y-3 px-4 py-3">
-        <fieldset disabled={busy}><ProjectSelect value={pid} onChange={setPid} projects={projects} /></fieldset>
-        <label className="btn-ghost touch w-full cursor-pointer justify-center py-3 text-base">
-          <IconCamera className="h-5 w-5" />{photos.length ? "사진 더 찍기 · 추가" : "카메라로 찍기 · 사진 선택"}
-          <input type="file" accept="image/*" capture="environment" multiple className="sr-only" onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
-        </label>
-        {photos.length > 0 && (
-          <ul className="grid grid-cols-3 gap-2" aria-label="첨부할 사진">
-            {photos.map((x) => (
-              <li key={x.id} className="relative">
-                <img src={x.data} alt={`${x.name} 미리보기`} className="h-24 w-full border border-line object-cover" />
-                <span className={`absolute inset-x-0 bottom-0 px-1 py-0.5 text-center text-meta ${x.state === "ok" ? "bg-ok-tint/80 text-ok" : x.state === "fail" ? "bg-danger-tint/80 text-danger" : x.state === "sending" ? "bg-surface/80 text-fg" : "bg-surface/70 text-fg-secondary"}`}
-                  title={x.error || ""}>
-                  {x.state === "ok" ? "저장됨" : x.state === "fail" ? "실패" : x.state === "sending" ? "전송 중" : "대기"}
-                </span>
-                {x.state !== "ok" && x.state !== "sending" && (
-                  <button type="button" aria-label={`${x.name} 빼기`} className="absolute right-0 top-0 bg-surface/80 px-1 text-xs text-fg"
-                    onClick={() => setPhotos((list) => list.filter((y) => y.id !== x.id))}>×</button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        <textarea className="input h-20" value={caption} onChange={(e) => setCaption(e.target.value)} maxLength={500}
-          placeholder="무엇을 찍었는지 (예: 2차 시제품 RF 출력 파형, 3 W · 1 MHz)" />
-        <p className="text-xs text-fg-muted">{target ? `첨부 대상: ${projectLabel(target)}` : "과제를 선택하세요"} · 과제 자료에 저장 · 스레드에 알림</p>
-      </div>
+    <MobileBottomSheet open={open} onClose={onClose} title="실험 사진 올리기" locked={busy}
+      footer={<div className="win-f">
+        {!!photos.length && !pid && <p className="win-note">올릴 과제를 골라 주세요</p>}
+        <button className="btn-ghost" disabled={busy} onClick={onClose}>{photos.some((x) => x.state === "ok") ? "닫기" : "취소"}</button>
+        <button className="btn-primary" disabled={busy || !pid || !pending.length} onClick={send}>
+          {busy ? "올리는 중…" : anyFail ? `남은 ${pending.length}장 다시 보내기` : pending.length ? `${pending.length}장 올리기` : "올리기"}</button></div>}>
+      <fieldset disabled={busy} className="win-form">
+        <ProjectSelect value={pid} onChange={setPid} projects={projects} />
+        <div className="wide">
+          {photos.length > 0 && (
+            <ul className="shots" aria-label="올릴 사진">
+              {photos.map((x) => (
+                <li key={x.id}>
+                  <img src={x.data} alt={`${x.name} 미리보기`} />
+                  <div>
+                    {x.state === "fail" ? <Word tone="danger" shape="stop">실패</Word> : x.state === "ok" ? <Word shape="ok">저장됨</Word> : x.state === "sending" ? <Word>보내는 중…</Word> : <span />}
+                    {x.state !== "ok" && x.state !== "sending" && <button type="button" className="btn-quiet is-icon pointer-coarse-44" aria-label={`${x.name} 빼기`}
+                      onClick={() => setPhotos((list) => list.filter((y) => y.id !== x.id))}><X className="h-4 w-4" /></button>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {anyFail && <p role="alert" className="mb-2">{photos.find((x) => x.state === "fail" && x.error)?.error || "보내지 못했습니다."} 실패한 사진만 다시 보냅니다.</p>}
+          <label className="btn-ghost w-full cursor-pointer justify-center focus-within:ring-2">
+            <IconCamera className="h-5 w-5" aria-hidden />{photos.length ? "사진 더 고르기" : "찍거나 사진 고르기"}
+            <input type="file" accept="image/*" capture="environment" multiple className="sr-only" onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
+          </label>
+        </div>
+        <label className="wide"><span className="label">설명<span>선택</span></span>
+          <textarea className="input h-20" value={caption} onChange={(e) => setCaption(e.target.value)} maxLength={500} placeholder="예: 2차 시제품 RF 출력 파형, 3 W · 1 MHz" /></label>
+        <p className="wide">과제 자료에 저장되고 Slack 과제 스레드에도 알립니다.</p>
+      </fieldset>
     </MobileBottomSheet>
   );
 }
@@ -215,30 +218,30 @@ export function VoiceMemo({ open, onClose, projects, toast, onDone, onBottleneck
   };
 
   return (
-    <MobileBottomSheet open={open} onClose={onClose} title="10초 음성 메모"
-      footer={<div className="grid grid-cols-2 gap-2"><button className="btn-ghost justify-center" onClick={onClose}>취소</button>
-        <button className="btn-primary justify-center" disabled={busy || rec || !text.trim() || (kind === "idea" && !pid)} onClick={submit}>
+    <MobileBottomSheet open={open} onClose={onClose} title="10초 음성 메모" locked={busy}
+      footer={<div className="win-f"><button className="btn-ghost" disabled={busy} onClick={onClose}>취소</button>
+        <button className="btn-primary" disabled={busy || rec || !text.trim() || (kind === "idea" && !pid)} onClick={submit}>
           {kind === "bottleneck" ? "병목 보고로 정리" : "메모 저장"}</button></div>}>
-      <div className="space-y-3 px-4 py-3">
+      <div className="win-form">
         {supported ? (
-          <button className={`touch flex w-full items-center justify-center gap-2 rounded-md border py-4 text-base ${rec ? "border-danger-icon text-danger" : "border-line-strong text-fg-strong"}`}
-            onClick={rec ? stop : startRec} aria-pressed={rec}>
-            {rec ? <><Square className="h-5 w-5" />멈추기 <span className="mono text-sm text-fg-muted">{left}s</span></> : <><IconVoice className="h-5 w-5" />누르고 10초 동안 말하기</>}
+          <button className="btn-ghost wide justify-center" onClick={rec ? stop : startRec} aria-pressed={rec}>
+            {rec ? <><Square className="h-5 w-5" />멈추기 <span className="num text-fg-muted">{left}초</span></> : <><IconVoice className="h-5 w-5" />누르고 10초 동안 말하기</>}
           </button>
-        ) : <p className="text-sm text-warn">이 브라우저는 음성 인식을 지원하지 않습니다. 키보드의 마이크(받아쓰기) 버튼으로 입력하세요.</p>}
-        <textarea className="input h-28" value={text} onChange={(e) => setText(e.target.value)}
-          placeholder="예: 기구개발팀 도면 회신이 늦어서 2차 목업 조립이 다음 주 화요일로 밀릴 것 같아요" />
+        ) : <p className="wide">이 브라우저는 음성 인식을 지원하지 않습니다. 키보드의 받아쓰기 단추로 입력하세요.</p>}
+        <label className="wide"><span className="label">메모</span>
+          <textarea className="input h-28" value={text} onChange={(e) => setText(e.target.value)}
+            placeholder="예: 기구개발팀 도면 회신이 늦어서 2차 목업 조립이 다음 주 화요일로 밀릴 것 같아요" /></label>
         {text.trim() && (
           <>
-            <SegChoice label="정리 방식" grow value={kind} onChange={(k) => { manual.current = true; setKind(k); setPid(""); }}
+            <SegChoice className="wide" label="정리 방식" grow value={kind} onChange={(k) => { manual.current = true; setKind(k); setPid(""); }}
               items={[{ id: "bottleneck", label: "병목 보고" }, { id: "idea", label: "아이디어방 메모" }]} />
             <ProjectSelect value={pid} onChange={setPid} projects={projects} ideasOnly={kind === "idea"} />
-            <p className="text-xs text-fg-muted">{kind === "bottleneck"
+            <p className="wide">{kind === "bottleneck"
               ? "사유 · 관련 부서 · 해소 예정일을 문장에서 찾아 병목 보고 양식에 채웁니다. 확인 후 등록하세요."
               : "말한 내용을 그대로 아이디어방 메모로 남기고 Slack 과제 채널에도 알립니다."} 정리는 규칙 기반이라 AI 요금이 들지 않습니다.</p>
           </>
         )}
-        {supported && <p className="text-xs text-fg-subtle">음성 인식은 폰 · 브라우저가 제공하는 받아쓰기 서비스를 사용합니다.</p>}
+        {supported && <p className="wide">음성 인식은 폰 · 브라우저가 제공하는 받아쓰기 서비스를 사용합니다.</p>}
       </div>
     </MobileBottomSheet>
   );

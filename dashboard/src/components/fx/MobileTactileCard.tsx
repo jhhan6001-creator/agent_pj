@@ -17,17 +17,19 @@ export interface MobileTactileCardProps {
   track?: ReactNode;
   /** 왼쪽 그림 자리 */
   media?: ReactNode;
+  /** 오른쪽 끝에서 바로 할 일(단추 하나). 있으면 여는 표시(>) 자리를 쓴다 */
+  action?: ReactNode;
   onPress?: () => void;
   className?: string;
 }
 
-export function MobileTactileCard({ title, kicker, statusBadge, summary, track, media, onPress, className = "" }: MobileTactileCardProps) {
+export function MobileTactileCard({ title, kicker, statusBadge, summary, track, media, action, onPress, className = "" }: MobileTactileCardProps) {
   const tap = () => {
     try { navigator.vibrate?.(6); } catch { /* 진동을 막은 브라우저 */ }
     onPress?.();
   };
   return (
-    <article className={`m-card ${className}`}>
+    <article className={`m-card ${className}`} data-act={action ? "" : undefined}>
       <div className={`m-hit ${onPress ? "press-card cursor-pointer" : ""}`}
         {...(onPress ? {
           role: "button", tabIndex: 0, onClick: tap,
@@ -43,8 +45,9 @@ export function MobileTactileCard({ title, kicker, statusBadge, summary, track, 
           {summary && <div className={typeof summary === "string" ? "m-sum line-clamp-2 break-keep" : "m-sum flex flex-wrap items-baseline gap-x-2"}>{summary}</div>}
           {track}
         </div>
-        {onPress && <span className="m-end" aria-hidden><ChevronRight className="h-4 w-4" /></span>}
+        {onPress && !action && <span className="m-end" aria-hidden><ChevronRight className="h-4 w-4" /></span>}
       </div>
+      {action && <div className="m-act">{action}</div>}
     </article>
   );
 }

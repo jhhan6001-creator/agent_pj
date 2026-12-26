@@ -14,11 +14,8 @@ const MARK: Record<string, { shape: "ok" | "warn" | "idle"; cls: string; label: 
   today: { shape: "ok", cls: "text-fg-subtle", label: "오늘 활동" },
   idle: { shape: "idle", cls: "text-fg-subtle", label: "오늘 활동 없음" },
 };
-const SOURCE_KO: Record<string, string> = { slack: "Slack", mobile: "모바일", ai_engine: "AI", dashboard: "대시보드" };
-
-export function SourceBadge({ source }: { source?: string }) {
-  return <span className="tag shrink-0">{SOURCE_KO[source || "slack"] ?? "대시보드"}</span>;
-}
+/** 활동이 들어온 곳 */
+export const SOURCE_KO: Record<string, string> = { slack: "Slack", mobile: "모바일", ai_engine: "AI", dashboard: "대시보드" };
 
 // 4.14.0 10.2(roster): 7일 활동량을 순차 색(accent-50 → 300, 4단계)으로. 0은 점, 받은 적 없는 날은 —
 const HEAT = ["", "bg-accent-50", "bg-accent-100", "bg-accent-200", "bg-accent-300"];

@@ -10,26 +10,24 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { ChevronRight } from "lucide-react";
 import { IconIdea, IconRevise, IconUrgent } from "./icons/AxIcons";
 import {
-  api, dayWord, fmtDay, dday, type AgentTelemetry, type BnList, type Bottleneck, type BusEvent, type DailyBriefing,
+  api, fmtDay, dday, type AgentTelemetry, type BnList, type Bottleneck, type BusEvent, type DailyBriefing,
   type MMItem, type PendingAction, type Project, type ProjectSegments,
 } from "../api/client";
 import MobileBottomSheet, { MemoSheet } from "./MobileBottomSheet";
 import PullToRefresh from "./PullToRefresh";
 import SwipeableRow, { useUndo } from "./SwipeableRow";
 import RecentAiResults from "./RecentAiResults";
-import SegmentedTrackBar from "./SegmentedTrackBar";
 import StatStrip from "./StatStrip";
 import { DueWord, Word, clean } from "./ui";
 import type { InspectKey } from "./InspectorDrawer";
 import { useAuth } from "../context/AuthContext";
-import { TrackIcon } from "./Glyphs";
+import { BottleneckRow, IdeaRow, ProjectRow } from "./ListRows";
 import { EngineGlyph } from "./AiSignals";
 import { ProjectThumb, ProjectTag } from "./ProjectThumb";
 import { BorderBeam, MobileTactileCard } from "./fx";
 import { engineFor, personalFor, useAiActivity } from "../lib/aiActivity";
 import { briefKind, briefTitle } from "../lib/briefing";
 import { useFlip } from "../lib/flip";
-import { projectStatus, statusMeta } from "../lib/homeSignals";
 import { stageLabel, todayOrder } from "../lib/mobileToday";
 
 export type MobileHomeView = "today" | "projects";
@@ -207,35 +205,9 @@ export default function MobileStatusHome({
   );
 
   const projectRow = (p: Project) => {
-    const s = segOf(p.project_id);
-    const cur = s?.segments[s.current_index];
-    const st = statusMeta(projectStatus(p));
     const due = nextDue(p.project_id);
-    const dd = due ? dday(due.due_date) : null;
     const pa = pending.find((a) => a.project_id === p.project_id);
-    const issue = (p.issues ?? [])[0];
-    const card = (
-      <MobileTactileCard
-        title={p.project_name}
-        media={<ProjectThumb id={p.project_id} size={48} />}
-        statusBadge={<Word tone={st.tone} shape={st.key === "ok" ? undefined : st.shape}>{st.label}</Word>}
-        kicker={
-          <>
-            {p.track_name && <span className="inline-flex min-w-0 items-center gap-1"><TrackIcon type={p.track_type} name={p.track_name} size={16} /><span className="truncate">{p.track_name}</span></span>}
-            {p.project_code && <span className="mono text-fg-subtle">{p.project_code}</span>}
-          </>
-        }
-        summary={
-          <>
-            <span className="break-keep">{[cur ? cur.label : p.phase_label, dd ? `다음 일정 ${dd.label}` : ""].filter(Boolean).join(" · ")}</span>
-            {p.bottleneck_tag ? <Word tone={p.bottleneck_alert === "red" ? "danger" : "warn"} className="min-w-0 !whitespace-normal break-keep !shrink">{dayWord(p.bottleneck_tag, true)}</Word>
-              : issue && <span className="line-clamp-1 min-w-0 text-fg-muted">{clean(issue)}</span>}
-          </>
-        }
-        track={s && s.segments.length > 0 ? <SegmentedTrackBar fluid segments={s.segments} pct={s.progress_pct} /> : undefined}
-        onPress={() => onOpen(p.project_id)}
-      />
-    );
+    const card = <ProjectRow p={p} seg={segOf(p.project_id)} next={due ? dday(due.due_date)?.label : ""} onOpen={() => onOpen(p.project_id)} />;
     return pa && !undo.pending(`approve:${pa.project_id}`) ? pendingRow(pa, card, "p") : <div key={p.project_id} data-flip={`p:${p.project_id}`}>{card}</div>;
   };
 
@@ -261,10 +233,7 @@ export default function MobileStatusHome({
             <Section id="ideas" title="아이디어방" count={ideas.length}
               action={onNewIdea && <button type="button" className="btn-quiet -mr-2 min-h-[44px]" onClick={onNewIdea}><IconIdea className="h-5 w-5" />새 아이디어방</button>}>
               {ideas.length === 0 ? <p className="m-empty">아직 아이디어방이 없습니다.</p> : ideas.map((p) => (
-                <MobileTactileCard key={p.project_id} title={p.project_name} media={<ProjectThumb id={p.project_id} size={48} />}
-                  kicker={p.has_brief ? `개요서 · 추천 ${p.track_name || "트랙 검토"}` : "자유 논의 중"}
-                  summary={p.channel_name ? `Slack #${p.channel_name.replace(/^#/, "")}` : undefined}
-                  onPress={() => onOpen(p.project_id)} />
+                <IdeaRow key={p.project_id} p={p} onOpen={() => onOpen(p.project_id)} />
               ))}
             </Section>
           )}
@@ -345,11 +314,7 @@ export default function MobileStatusHome({
               <SwipeableRow key={b.id} flipId={`bn:${b.id}`}
                 onRight={canBn ? { label: "해소", exits: true, run: () => resolveBn(b) } : undefined}
                 onLeft={canBn ? { label: "연기 · 사유", run: () => setPostpone({ kind: "bn", b }) } : undefined}>
-                <MobileTactileCard title={b.title}
-                  statusBadge={<Word tone={b.alert === "red" ? "danger" : "warn"} shape={b.alert === "red" ? "stop" : "warn"}>{dayWord(b.d_label, true)}</Word>}
-                  kicker={<ProjectTag id={b.project_id} name={`${b.project_name || "공통"} · ${b.category_label}`} />}
-                  summary={[b.counterparty && `대상 ${b.counterparty}`, b.expected_resolve_date && `해소 예정 ${fmtDay(b.expected_resolve_date)}${b.overdue ? " (초과)" : ""}`, b.impact_summary].filter(Boolean).join(" · ")}
-                  onPress={() => setInspect("bottlenecks")} />
+                <BottleneckRow b={b} onOpen={() => setInspect("bottlenecks")} />
               </SwipeableRow>
             ))}
           </Section>

@@ -114,13 +114,14 @@ export function MemoSheet({ open, onClose, title, kicker, placeholder, submitLab
   };
   return (
     <MobileBottomSheet open={open} onClose={onClose} title={title} kicker={kicker} nested={nested} keyboardDock
-      footer={<div className="grid grid-cols-2 gap-2.5">
-        <button className="btn-ghost justify-center rounded-xl" onClick={onClose}>취소</button>
-        <button className="btn-primary justify-center rounded-xl font-semibold" disabled={!text.trim() || busy} onClick={send}>{busy ? "보내는 중…" : submitLabel}</button>
+      locked={busy}
+      footer={<div className="win-f">
+        <button className="btn-ghost" disabled={busy} onClick={onClose}>취소</button>
+        <button className="btn-primary" disabled={!text.trim() || busy} onClick={send}>{busy ? "보내는 중…" : submitLabel}</button>
       </div>}>
       <div className="space-y-3 px-4 py-3">
         {extra}
-        <textarea ref={areaRef} className="input min-h-[104px] rounded-xl bg-canvas p-3 text-[16px] leading-relaxed"
+        <textarea ref={areaRef} className="input min-h-[104px] text-[16px] leading-relaxed" aria-label={typeof title === "string" ? title : "메모"} readOnly={busy}
           autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} />
       </div>
     </MobileBottomSheet>
