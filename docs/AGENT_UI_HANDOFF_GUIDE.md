@@ -1,5 +1,7 @@
 # RD-AX UI/UX 개편 에이전트 핸드오프 & GitHub 에셋·스킬 다운로드 가이드
 
+> **지난 기록이다(2026-12-15, Platform 1.16 기준).** 아래의 어두운 그림 · 네온 배지 · `AmbientBackdrop` · `AgentSignatureBadge`와 `motion` 설치 안내는 더 유효하지 않다. 화면을 고칠 때는 [DESIGN.md](../dashboard/DESIGN.md) · [ADR 041](adr/041-light-theme-optical-bench.md) · [ADR 050](adr/050-one-light-point.md) · [그림 목록](../dashboard/public/brand/ASSET_CATALOG.md)을 따른다.
+
 > **대상**: 프론트엔드 UI/UX 개편을 수행하는 모든 코딩 에이전트 (Claude Code · Codex · Cursor · Antigravity)
 > **목표**: 이 저장소(`main`)에 사전 준비된 **RD-AX Design Asset Pack v2.0**과 외부 GitHub 디자인 스킬·라이브러리(`jakubkrehel/skills`, `react-bits`, `magicui`, `motion`, `tremor`)를 빠르게 내려받아 [UI/UX 개편 마스터 프롬프트](./UI_UX_DESIGN_OVERHAUL_PROMPT.md)를 즉시 실행한다.
 

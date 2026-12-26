@@ -1,47 +1,25 @@
-# RD-AX Design Asset Pack v2.0 카탈로그 (`dashboard/public/brand/` & `src/components/fx/`)
+# 대시보드 그림 파일 목록
 
-프론트엔드 디자인 개편(Platform 2.0) 시 바로 가져다 쓸 수 있도록 사전 제작·최적화 완료된 에셋 목록입니다.
+화면 안의 아이콘 · 표시는 파일이 아니라 부품으로 그린다. 이 폴더의 파일은 브라우저 · 휴대폰 · 공유 링크처럼 부품을 쓸 수 없는 곳과, 문서 · 슬라이드에 넣을 때 쓴다. 모두 `scripts/brand/build_brand_assets.mjs`가 만든다(손으로 고치지 않는다). 쓰는 규칙은 저장소의 `assets/brand/README.md`에 있다.
 
-## 1. 고해상도 비주얼 아트워크 (`.webp` 경량 우선 · `.png` 폴백)
+| 파일 | 쓰는 곳 |
+|---|---|
+| `/favicon.svg`, `/favicon.ico` | 브라우저 탭. AX 판 |
+| `/icon-192.png`, `/icon-512.png`, `/icon-maskable-512.png`, `/apple-touch-icon.png` | 휴대폰 홈 화면 아이콘. 회사 기호 |
+| `/splash/*.png` | iOS 시작 화면. 첫 로딩의 로고와 크기 · 자리가 같다 |
+| `/og-image.png` | 공유 링크 미리보기 (1200×630) |
+| `/brand/easytem-logo-horizontal-color.svg` | 회사 로고(왼쪽 메뉴 · 로그인 · 휴대폰 상단) |
+| `/brand/easytem-logo-horizontal-darkbg.svg`, `-mono-white.svg`, `/brand/easytem-symbol-square-*.svg` | 회사 로고 · 기호의 다른 판(문서용) |
+| `/brand/gemini.svg` | 연결 대상 표시(내 AI 연결) |
+| `/brand/agents/<에이전트>.svg` (8) | researcher · strategist · planner · hw_eng · fw_eng · me_eng · pmo_wbs · ppt_builder |
+| `/brand/tracks/<트랙>.svg` (5) | integrated_poc · circuit_device · fw_algorithm · material_me · tech_patent_study |
+| `/assets/rdax-tactile-assets-v1/` | 40px 이상으로 홀로 서는 3D 아이콘과 질감(ADR 042). 목록은 그 폴더의 `manifest.json` |
 
-| 에셋 경로 (웹 URL) | 해상도 / WebP 크기 | 용도 및 배치 가이드 |
-|---|---|---|
+화면에서 쓰는 부품:
 
-## 2. 엔지니어링 텍스처 · 패턴 SVG
-
-| 에셋 경로 | 크기 | 용도 |
-|---|---|---|
-
-## 3. 8대 전문 에이전트 시그니처 듀얼톤 SVG 배지 (`/brand/agents/`)
-
-| 에이전트 ID | 파일 | 포인트 컬러 |
-|---|---|---|
-| `researcher` | `/brand/agents/researcher.svg` | Cyan `#22D3EE` (문헌·탐색) |
-| `strategist` | `/brand/agents/strategist.svg` | Indigo `#818CF8` (전략·규제) |
-| `planner` | `/brand/agents/planner.svg` | Violet `#A78BFA` (PoC 기획) |
-| `hw_eng` | `/brand/agents/hw_eng.svg` | EASYTEM Teal `#01B2BA` (회로·파형) |
-| `fw_eng` | `/brand/agents/fw_eng.svg` | Emerald `#34D399` (MCU·제어) |
-| `me_eng` | `/brand/agents/me_eng.svg` | Amber `#FBBF24` (기구·열·소재) |
-| `pmo_wbs` | `/brand/agents/pmo_wbs.svg` | Sky `#38BDF8` (일정·WBS) |
-| `ppt_builder` | `/brand/agents/ppt_builder.svg` | Rose `#FB7185` (보고·시각화) |
-
-## 4. 5대 과제 트랙 아이콘 SVG (`/brand/tracks/`)
-- `/brand/tracks/integrated_poc.svg`
-- `/brand/tracks/circuit_device.svg`
-- `/brand/tracks/fw_algorithm.svg`
-- `/brand/tracks/material_me.svg`
-- `/brand/tracks/tech_patent_study.svg`
-
-## 5. 즉시 임포트 가능한 FX 컴포넌트 팩 (`dashboard/src/components/fx/`)
-외부 라이브러리 없이 React 19 + Tailwind CSS로 즉시 동작하며 `prefers-reduced-motion`을 자동 준수합니다.
-
-```tsx
-import {
-  SpotlightCard,       // 마우스 추적 미세 Teal 광채 카드 (KPI, 관제 카드, AI 연결 카드)
-  BorderBeam,          // 실행 중 AI 카드 / 연결 완료 카드 전용 1px 회전 빛줄기
-  AgentSignatureBadge, // 8대 전문 에이전트 듀얼톤 배지
-  TrackSignatureIcon,  // 5대 트랙 아이콘
-} from "../components/fx";
-```
-
-> 4.16.1 (밝은 테마 PR-8): 어두운 판 전용 그림 `auth-bg-v2` · `hero-mesh-dark` · `studio-hardware-hero` · `blueprint-dot-grid` · `noise-texture` · `easytem-symbol-ondark`는 지웠다.
+| 부품 | 쓰는 곳 |
+|---|---|
+| `components/icons/AxIcons.tsx` | 단추 · 메뉴 · 표의 아이콘 한 벌 |
+| `components/AgentMark.tsx` (`AgentMark`, `KindMark`) | 줄 안의 에이전트 · 산출물 종류(20 ~ 40px) |
+| `components/fx/AxMark.tsx` | AX 표시 |
+| `components/fx/OpticalEmblems.tsx` | 조리개(코파일럿) · 프리즘(AI 초안) · 다이얼(기준) |

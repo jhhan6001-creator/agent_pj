@@ -148,7 +148,11 @@ export const IconMeeting = make("meeting", <>
   <path d="M11.25 10.25h5.5" /><S x={7.75} y={10.25} />
 </>);
 export const IconPlan = make("plan", <><path d="M3.25 5.75h8.5M7.75 12h8.5M12.25 18.25h3.25" /><S x={19.25} y={18.25} r={1.75} /></>);
-export const IconStrategy = make("strategy", <><circle cx="12" cy="12" r="8.75" /><path d="m15.75 8.25-2.4 5.1-5.1 2.4 2.4-5.1 5.1-2.4Z" /></>);
+// 나침반은 가리키는 쪽 바늘이 광점이다
+export const IconStrategy = make("strategy", <>
+  <circle cx="12" cy="12" r="8.75" /><path d="m15.75 8.25-2.4 5.1-5.1 2.4 2.4-5.1 5.1-2.4Z" />
+  <path className="axi-s" d="m15.75 8.25-2.4 5.1-2.7-2.7 5.1-2.4Z" fill="currentColor" stroke="none" />
+</>);
 export const IconMaterial = make("material", <>
   <path d="m12 3.25 8.75 4.5L12 12.25l-8.75-4.5L12 3.25Z" /><path d="m3.25 12.25 8.75 4.5 8.75-4.5" /><S x={12} y={20.25} r={1.5} to={[0, -1]} />
 </>);
@@ -156,7 +160,7 @@ export const IconPrototype = make("prototype", <>
   <path d="M8.5 5.75A2.75 2.75 0 0 1 11.25 3h1.5a2.75 2.75 0 0 1 2.75 2.75v3.5l-.9 9.4a2.6 2.6 0 0 1-5.2 0l-.9-9.4v-3.5Z" /><path d="M8.5 8.5h7" /><S x={12} y={13} />
 </>);
 export const IconPatent = make("patent", <>
-  <path d="M10 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l4.5 4.5v1.75" /><path d="M8.75 8.25h3M8.75 12.25h1" /><circle cx="15.75" cy="15.75" r="3.75" /><path d="m18.6 18.6 2.4 2.4" />
+  <path d="M10 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l4.5 4.5v1.75" /><path d="M8.75 8.25h3M8.75 12.25h1" /><circle cx="15.75" cy="15.75" r="3.75" /><path d="m18.6 18.6 2.4 2.4" /><S x={15.75} y={15.75} r={1.25} />
 </>);
 export const IconFiles = make("files", <>
   <path d="M8.25 6.75V5.25a2 2 0 0 1 2-2h5L20 8v8a2 2 0 0 1-2 2h-1.5" /><path d="M6 7h6.5L16.5 11v7.75a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z" /><S x={8.25} y={16.5} r={1.5} />
