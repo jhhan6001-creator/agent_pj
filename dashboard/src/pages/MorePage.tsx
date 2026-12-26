@@ -5,7 +5,6 @@ import { OpticalDial } from "../components/fx";
 import type { Health } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { WorkerStatus, useFontSize, type Route } from "../layouts/AppShell";
-import { OnboardingReopen } from "../components/OnboardingCard";
 import { SegChoice } from "../components/SegTabs";
 import { AccountHead } from "../components/AccountCard";
 
@@ -57,10 +56,8 @@ export default function MorePage({ go, connected, health }: { go: (r: Route) => 
         )}
       </div>
       <div className="px-4 py-4 text-xs leading-relaxed text-fg-muted">
-        <div className="mb-2"><OnboardingReopen /></div>
         {health?.mock && <div className="mb-2">모의 LLM으로 실행 중</div>}
-        이지템 선행연구팀 AX · 홈 화면에 추가하면 앱처럼 전체 화면으로 열립니다
-        (iPhone: Safari 공유 버튼 → 홈 화면에 추가 · Android: Chrome ⋮ → 홈 화면에 추가).
+        휴대폰 홈 화면에 추가하면 앱처럼 전체 화면으로 열립니다. iPhone은 Safari의 공유 단추에서, Android는 Chrome 메뉴(⋮)에서 「홈 화면에 추가」를 누르세요.
       </div>
     </div>
   );

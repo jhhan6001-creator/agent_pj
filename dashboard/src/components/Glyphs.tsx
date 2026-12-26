@@ -2,6 +2,7 @@
 // - StatusMark: 상태를 색만이 아니라 모양으로도 구분한다(R6). ● 정상·연결 / ▲ 주의 / ■ 정지·오류 / ○ 대기 / ◆ 실행 중
 // - TrackIcon·RoleIcon: 4.30.0 부터 단추 · 산출물과 같은 AX 아이콘을 쓴다(회로 = 칩, 펌웨어 = 괄호, 기구 = 너트). 짝은 lib/workIcons.ts 한 곳에 있다.
 //   1.6.1 가독성 팩의 옛 그림(assets/brand/icons/)은 16px 에서 선이 붙어 보여 화면에서는 더 쓰지 않는다.
+import { DISCIPLINE_LABEL } from "../api/client";
 import { dayWord } from "../lib/dates";
 import { ROLE_ICON, TRACK_ICON } from "../lib/workIcons";
 
@@ -32,7 +33,7 @@ export const markLabel = (s: MarkShape) => SHAPE_LABEL[s];
 
 /** 트랙 이름(한글)만 아는 화면을 위해 이름으로도 찾는다 */
 const TRACK_BY_NAME: [RegExp, string][] = [
-  [/회로|소자/, "circuit_device"], [/펌웨어|알고리즘/, "fw_algorithm"], [/소재|기구|공정/, "material_me"],
+  [/회로|소자|하드웨어/, "circuit_device"], [/펌웨어|알고리즘/, "fw_algorithm"], [/소재|기구|공정/, "material_me"],
   [/통합|프로토타입/, "integrated_poc"], [/선행기술|특허/, "tech_patent_study"],
 ];
 export function trackKey(trackType?: string | null, trackName?: string | null) {
@@ -69,6 +70,12 @@ export function RoleIcon({ role, size = 16, className = "text-fg-muted" }: { rol
   if (!key) return null;
   const Icon = ROLE_ICON[key];
   return <Icon size={size} className={className} />;
+}
+
+/** 직군 한 마디: 그림과 이름. 상태가 아니라서 색도 테두리도 없다 */
+export function RoleTag({ role, className = "" }: { role?: string | null; className?: string }) {
+  if (!role) return null;
+  return <span className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sm text-fg-muted ${className}`}><RoleIcon role={role} size={16} />{DISCIPLINE_LABEL[role] ?? role}</span>;
 }
 
 /** 과제 목록의 상태 기호: 실행 중 ◆ · 승인 대기 ■ · 보완 필요 ▲ · 정상 ● · 아이디어방 ○ */

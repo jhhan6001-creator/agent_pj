@@ -1,6 +1,6 @@
 // v0.7 과제 워크스페이스 공용 부품: 트랙 스테퍼 · 프로젝트 개요서 · 근거 목록
-import { DISCIPLINE_LABEL, projectLabel } from "../api/client";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { projectLabel } from "../api/client";
+import { useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import type { Brief, Evidence, Flow, StageStatus, TrackInfo } from "../api/client";
 import { Dots, Empty, GradeMark, Word } from "./ui";
@@ -8,6 +8,7 @@ import { TrackLabel } from "./Glyphs";
 import { IconOpen } from "./icons/AxIcons";
 import { evidenceOrder, groupEvidence, replaced, unverified } from "../lib/evidence";
 import { quantDelta, quantText, UNMEASURED } from "../lib/measure";
+import WorkWeeks, { weeksOf } from "./WorkWeeks";
 
 const STEP_TONE: Record<StageStatus, { num: string; label: string; hint: string }> = {
   // 4.14.0 10.3: 완료 = accent-solid 원 + 흰 체크 · 현재 = 흰 원 + 2px run 고리 + 이름 600 · 남은 단계 = 우물 원 + 옅은 숫자 (색 + 글자로 함께 알림)
@@ -74,17 +75,12 @@ function BriefPart({ title, note, changed = false, wide = false, children }: { t
 const Row = ({ name, children }: { name: string; children: ReactNode }) => (children ? <div><dt>{name}</dt><dd>{children}</dd></div> : null);
 const listed = (items?: string[]) => (items?.length ? <Dots items={items} /> : null);
 
-/** 개요서의 직군은 "HW" "기획" "공통" 처럼 섞여 온다 */
-const FIELD: Record<string, string> = { ...DISCIPLINE_LABEL, common: "공통" };
-const fieldName = (d?: string) => (d ? FIELD[d.trim().toLowerCase()] ?? d : "");
-
 /** 프로젝트 개요서: 목적과 최종 산출물 → 팀이 더 정할 것 → 근거 · 필요한 것 · 일정 · 트랙
  *  3.5.0: changed = 방금 AI가 고친 항목 key → 해당 구역에 「방금 바뀜」 표시. 목적 · 최종 산출물도 보여 준다.
  *  4.30.0: 결론(무엇을 만드나)과 사람이 정할 것을 앞에 두고, 회색 이름표 상자와 0~4 번호를 뺐다. onAnswer 가 있으면 질문을 눌러 의견으로 답한다 */
 export function BriefView({ brief, tracks, changed = [], onAnswer }: { brief: Brief; tracks: TrackInfo[]; changed?: string[]; onAnswer?: (question: string) => void }) {
   const rec = tracks.find((t) => t.track_type === brief.recommended_track);
-  const works = (brief.work_packages ?? []).map((w) => { const from = Math.max(1, w.start_week ?? 1); return { ...w, from, to: from + Math.max(1, w.duration_weeks ?? 1) - 1 }; });
-  const weeks = Math.max(brief.total_weeks ?? 0, ...works.map((w) => w.to), 1);
+  const plan = weeksOf(brief.work_packages, brief.total_weeks);
   const hit = (...keys: string[]) => keys.some((k) => changed.includes(k));
   const asks = brief.open_questions ?? [], sources = brief.evidence ?? [];
   return (
@@ -118,17 +114,8 @@ export function BriefView({ brief, tracks, changed = [], onAnswer }: { brief: Br
           <dl className="facts"><Row name="핵심 기술">{listed(brief.core_technologies)}</Row><Row name="재료와 부품">{listed(brief.materials_parts)}</Row><Row name="계측 장비">{listed(brief.equipment)}</Row></dl>
         </BriefPart>
       )}
-      {works.length > 0 && (
-        <BriefPart wide title="작업과 일정" note={`모두 ${weeks}주`} changed={hit("work_packages", "total_weeks")}>
-          <ul className="brief-works">
-            {works.map((w, i) => (
-              <li key={i} className="grid grid-cols-1 items-center gap-1.5 sm:grid-cols-[minmax(160px,1fr)_2fr] sm:gap-6">
-                <div><p>{w.name}</p><small><span className="num">{w.from === w.to ? `${w.from}주` : `${w.from} ~ ${w.to}주`}</span>{w.discipline && <span>{fieldName(w.discipline)}</span>}{w.deliverable && <span>{w.deliverable}</span>}</small></div>
-                <span className="weeks-bar" style={{ "--from": `${((w.from - 1) / weeks) * 100}%`, "--wide": `${((w.to - w.from + 1) / weeks) * 100}%` } as CSSProperties} aria-hidden><i /></span>
-              </li>
-            ))}
-          </ul>
-        </BriefPart>
+      {plan.works.length > 0 && (
+        <BriefPart wide title="작업과 일정" note={`모두 ${plan.weeks}주`} changed={hit("work_packages", "total_weeks")}><WorkWeeks {...plan} /></BriefPart>
       )}
       <BriefPart wide title="추천 트랙" changed={hit("recommended_track", "track_reason", "skippable")}>
         <p className="brief-track"><TrackLabel type={brief.recommended_track} name={rec?.name ?? brief.recommended_track} /></p>
@@ -198,7 +185,7 @@ export function EvidenceTable({ items, showProject = false, onOpenProject, onDec
   const [limit, setLimit] = useState(STEP);
   const { live, old } = evidenceOrder(items);
   const upto = Math.max(limit, live.findIndex((e) => e.id === reveal) + 1); // 눈금에서 고른 줄은 늘 그려져 있다
-  if (!items.length) return <Empty art="search" title="모은 근거가 없습니다">정식 발의 뒤 심층리서치가 끝나면 채워집니다.</Empty>;
+  if (!items.length) return <Empty art="search" title="모은 근거가 없습니다">정식 과제로 등록한 뒤 심층리서치가 끝나면 채워집니다.</Empty>;
   const row = (e: Evidence) => {
     const value = e.quantitative_data?.trim();
     return (

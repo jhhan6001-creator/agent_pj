@@ -6,9 +6,10 @@ import { ChevronRight } from "lucide-react";
 import { api, fmtAgo, type BusEvent, type Project, type RecentResult } from "../api/client";
 import { mergeResults, resultHeadline, resultTone, RECENT_RESULTS_MAX } from "../lib/mobileToday";
 import type { MarkShape } from "./Glyphs";
+import { IconFiles } from "./icons/AxIcons";
 import MobileBottomSheet from "./MobileBottomSheet";
 import { ProjectTag } from "./ProjectThumb";
-import { Word, clean, type WordTone } from "./ui";
+import { Dots, Word, clean, type WordTone } from "./ui";
 
 /** 작업함(BackgroundJobTray)과 같은 말 · 같은 색: 끝난 것은 조용히, 확인할 것은 청록, 실패는 빨강 */
 const WORD: Record<ReturnType<typeof resultTone>["tone"], [WordTone, MarkShape?]> = { ok: ["muted"], wait: ["accent", "ok"], err: ["danger", "stop"] };
@@ -62,25 +63,13 @@ export default function RecentAiResults({ projects, progress, onOpen, limit = 5 
 
       <MobileBottomSheet open={!!sel} onClose={() => setSel(null)} snap
         title={sel ? clean(resultHeadline(sel)) : "AI 결과"}
-        kicker={sel ? `${nameOf(sel.project_id)} · ${resultTone(sel.kind).label} · ${fmtAgo(sel.created_at)}` : undefined}>
+        kicker={sel ? <Dots items={[<ProjectTag key="p" id={sel.project_id} name={nameOf(sel.project_id)} />, resultTone(sel.kind).label, fmtAgo(sel.created_at)]} /> : undefined}
+        footer={sel?.project_id ? <div className="win-f"><button type="button" className="btn-primary" onClick={() => { const pid = sel.project_id; setSel(null); onOpen(pid); }}>과제 열기</button></div> : undefined}>
         {sel && (
-          <div className="space-y-3 px-4 py-4">
-            <div className="whitespace-pre-wrap break-keep text-sm leading-relaxed text-fg">
-              {clean(sel.text || sel.message) || "본문이 없습니다."}
-            </div>
-            {sel.truncated && <p className="text-meta text-fg-subtle">본문이 길어 앞부분만 보입니다. 전체는 과제 화면에서 확인하세요.</p>}
-            {sel.files.length > 0 && (
-              <ul className="space-y-1 text-xs text-fg-muted">
-                {sel.files.map((f) => <li key={f} className="truncate">· {f}</li>)}
-              </ul>
-            )}
-            {sel.project_id && (
-              <button type="button" className="btn-primary w-full justify-center rounded-xl"
-                onClick={() => { const pid = sel.project_id; setSel(null); onOpen(pid); }}>
-                과제 열기
-              </button>
-            )}
-            <div className="pb-safe" />
+          <div className="space-y-4 px-4 py-4">
+            <div className="whitespace-pre-wrap break-keep text-t4 leading-relaxed text-fg">{clean(sel.text || sel.message) || "본문이 없습니다."}</div>
+            {sel.truncated && <p className="part-note">본문이 길어 앞부분만 보입니다. 전체는 과제 화면에 있습니다.</p>}
+            {sel.files.length > 0 && <ul className="win-files" aria-label="만든 파일">{sel.files.map((f) => <li key={f}><IconFiles size={18} /><p>{f}</p></li>)}</ul>}
           </div>
         )}
       </MobileBottomSheet>

@@ -99,7 +99,7 @@ export function RoleTable({ role, r, formula, asked }: { role: RoleKey; r: PartR
         {asked && !r.current && all.length > 0 && <Word tone="warn" shape="warn">부품표에 「{asked}」 품번이 없어 비교하지 못했습니다</Word>}
       </div>
       {rows.length > 0 && <div className="m-table-wrap">
-        <table className="m-cards bench-table pick-table">
+        <table className="m-cards rig-table pick-table">
           <caption className="sr-only">{ROLE_NAME[role]} 후보 {all.length}개</caption>
           <thead className="thead-band"><tr>
             <th className="th" scope="col">판정</th><th className="th" scope="col">품번</th>

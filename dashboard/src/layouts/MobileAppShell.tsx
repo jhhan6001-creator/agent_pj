@@ -70,7 +70,7 @@ function CopilotButton({ connected }: { connected: boolean }) {
       aria-label={`AI 비서 열기${s.count ? ` · 제안 ${s.count}건` : ""}${s.answers ? ` · 새 답변 ${s.answers}건` : ""}${connected ? "" : " · 서버 재연결 중"}`}
       className="btn-ghost relative inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-accent-strong">
       <OpticalAperture size={18} strokeWidth={1.75} state={s.sending ? "focus" : "idle"} />
-      <span className="whitespace-nowrap">AI 비서</span>
+      <span className="whitespace-nowrap max-[359px]:hidden">AI 비서</span>
       {s.count > 0 && <span className="num min-w-[1.35rem] rounded-full bg-warn-tint px-1 text-center text-meta font-bold text-warn" aria-hidden>{s.count > 9 ? "9+" : s.count}</span>}
       {s.answers > 0 && <span className="led" data-tone="ok" title="새 답변" aria-hidden />}
       {!connected && <span className="led" data-tone="warn" title="재연결 중" aria-hidden />}
@@ -177,11 +177,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           ) : (
             <div className="min-w-0 flex-1 pr-1">
               {/* 4.30.0: 과제 화면은 큰 제목이 보이는 동안 이 자리를 비운다(ProjectWorkspace 의 data-title-seen). 같은 이름을 두 번 적지 않는다 */}
-              <span className={`topbar-title block break-keep font-bold text-fg-strong ${
-                projectId ? "line-clamp-2 text-[0.95rem] leading-[1.26]" : "truncate text-[1.06rem] leading-tight"
-              }`}>
-                {title}
-              </span>
+              <span className={`topbar-title line-clamp-2 break-keep font-bold text-fg-strong ${projectId ? "text-[0.95rem] leading-[1.26]" : "text-[1.06rem] leading-tight [text-wrap:balance]"}`}>{title}</span>
             </div>
           )}
           <div className="flex shrink-0 items-center gap-1.5 pr-1">

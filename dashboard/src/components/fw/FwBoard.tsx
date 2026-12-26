@@ -13,7 +13,7 @@ const digital = (f: string) => ["gpio_in", "gpio_out", "exti"].includes(f);
 
 export function PinTable({ board }: { board: FwBoard }) {
   return (
-    <div className="m-table-wrap"><table className="m-cards m-pack bench-table">
+    <div className="m-table-wrap"><table className="m-cards m-pack rig-table">
       <caption className="sr-only">{board.board} 핀 연결표</caption>
       <thead><tr>{["신호", "핀", "기능", "자원", "활성 레벨", "회로도 대조"].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
       <tbody>{board.bindings.map((b) => (

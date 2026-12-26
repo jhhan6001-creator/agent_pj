@@ -116,7 +116,7 @@ const LogList = ({ rows }: { rows: RunRow[] }) => (
 /** 실행 전체의 기록 표 */
 export function RunLog({ rows }: { rows: RunRow[] }) {
   return (
-    <div className="m-table-wrap"><table className="m-cards m-pack bench-table flow-table">
+    <div className="m-table-wrap"><table className="m-cards m-pack rig-table flow-table">
       <thead><tr className="thead-band"><th className="th">시각</th><th className="th">단계</th><th className="th">한 일</th><th className="th">AI 모델</th><th className="th th-num">토큰</th></tr></thead>
       <tbody>{rows.map((r) => (
         <tr key={r.id}>

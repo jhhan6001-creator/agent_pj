@@ -23,7 +23,7 @@ export default function FwSourceForm({ projectId, board, base, onDone, onError }
     catch (x) { onError((x as Error).message); } finally { setBusy(false); }
   };
   return (
-    <form className="bench-form" onSubmit={send} aria-label="소스 올리기">
+    <form className="rig-form" onSubmit={send} aria-label="소스 올리기">
       {base && <div className="wide"><span className="label">만드는 방법</span><SegChoice label="만드는 방법" value={how} onChange={setHow} items={[{ id: "zip", label: "프로젝트 zip" }, { id: "change", label: "변경안 적용" }]} /></div>}
       {change ? (
         <label className="wide"><span className="label">변경안 (Codex 응답)</span><textarea className="input mono" rows={6} value={raw} onChange={(e) => setRaw(e.target.value)} placeholder={SAMPLE} spellCheck={false} /></label>

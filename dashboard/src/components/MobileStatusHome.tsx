@@ -29,6 +29,7 @@ import { engineFor, personalFor, useAiActivity } from "../lib/aiActivity";
 import { briefKind, briefTitle } from "../lib/briefing";
 import { useFlip } from "../lib/flip";
 import { stageLabel, todayOrder } from "../lib/mobileToday";
+import { dateText, dayOf } from "../lib/when";
 
 export type MobileHomeView = "today" | "projects";
 
@@ -126,17 +127,17 @@ export default function MobileStatusHome({
     toast("마일스톤을 완료 처리했습니다.", "ok");
     loadMs();
   });
+  const postponeFrom = (postpone?.kind === "bn" ? postpone.b.expected_resolve_date : postpone?.m.due_date) || "";
   const doPostpone = async (n: number) => {
     if (!postpone) return;
+    const to = addDays(postponeFrom, n);
     try {
       if (postpone.kind === "bn") {
-        const to = addDays(postpone.b.expected_resolve_date || "", n);
         await api.updateBottleneck(postpone.b.id, { expected_resolve_date: to });
-        toast(`해소 예정일을 ${to} 로 미뤘습니다.`, "ok");
+        toast(`해소 예정일을 ${fmtDay(to)}로 미뤘습니다.`, "ok");
       } else {
-        const to = addDays(postpone.m.due_date, n);
         await api.updateItem(postpone.m.id, { due_date: to });
-        toast(`'${postpone.m.title}' 일정을 ${to} 로 미뤘습니다.`, "ok");
+        toast(`'${postpone.m.title}' 일정을 ${fmtDay(to)}로 미뤘습니다.`, "ok");
         loadMs();
       }
       setPostpone(null);
@@ -155,18 +156,19 @@ export default function MobileStatusHome({
           }} />
 
         <MobileBottomSheet open={!!postpone} onClose={() => setPostpone(null)}
-          title={postpone?.kind === "bn" ? `연기 · ${postpone.b.title}` : postpone ? `일정 연기 · ${postpone.m.title}` : "연기"}>
+          title={postpone?.kind === "bn" ? "해소 예정일 연기" : "일정 연기"} kicker={postpone?.kind === "bn" ? postpone.b.title : postpone?.m.title}>
           <div className="space-y-3 px-4 py-4">
-            <div className="text-sm text-fg-muted">
-              {postpone?.kind === "bn" ? `현재 해소 예정일: ${postpone.b.expected_resolve_date || "미정"}` : postpone ? `현재 날짜: ${postpone.m.due_date}` : ""}
-            </div>
+            <p className="flex flex-wrap items-baseline gap-x-2 text-t4 text-fg-muted">
+              <span>지금 {postponeFrom ? <b className="num font-semibold text-fg-strong">{fmtDay(postponeFrom)}</b> : "정한 날 없음"}</span>{postponeFrom && <DueWord due={postponeFrom} />}
+            </p>
             <div className="grid grid-cols-2 gap-2.5">
-              <button className="btn-ghost justify-center rounded-xl" onClick={() => doPostpone(3)}>+3일</button>
-              <button className="btn-ghost justify-center rounded-xl" onClick={() => doPostpone(7)}>+7일</button>
+              {[3, 7].map((n) => (
+                <button key={n} type="button" className="btn-ghost" onClick={() => doPostpone(n)}>{n}일 뒤로<span className="num font-normal text-fg-muted">{fmtDay(addDays(postponeFrom, n))}</span></button>
+              ))}
             </div>
             {postpone?.kind === "bn" && (
-              <button className="btn-ghost w-full justify-center rounded-xl" onClick={() => { const b = postpone.b; setPostpone(null); setReason(b); }}>
-                지연 사유 업데이트
+              <button type="button" className="btn-quiet w-full" onClick={() => { const b = postpone.b; setPostpone(null); setReason(b); }}>
+                지연 사유만 적기
               </button>
             )}
             <div className="pb-safe" />
@@ -225,7 +227,7 @@ export default function MobileStatusHome({
 
           <Section id="active" title="진행 중인 과제" count={active.length} hint={gateRow && active.length ? "승인 대기 과제는 오른쪽으로 밀면 승인, 왼쪽으로 밀면 보완 요청입니다." : undefined}>
             {active.length === 0
-              ? <p className="m-empty">진행 중인 과제가 없습니다. 아이디어방에서 개요서가 정리되면 정식 과제로 발의하세요.</p>
+              ? <p className="m-empty">진행 중인 과제가 없습니다. 아이디어방에서 개요서가 정리되면 정식 과제로 등록하세요.</p>
               : todayOrder(active, active.length).map(projectRow)}
           </Section>
 
@@ -249,7 +251,7 @@ export default function MobileStatusHome({
         {/* 요약: 수치 3개 → 오늘 먼저 챙길 일 → 판단함 단추(있을 때만, 이 화면의 채운 단추 하나) */}
         <section className="light-studio px-4 pb-4 pt-3.5">
           <h1 className="break-keep text-t3 text-fg-strong">{greetingName}님, 오늘 현황</h1>
-          <p className="text-t5 text-fg-muted">{briefing?.date || "오늘"}</p>
+          <p className="text-t5 text-fg-muted">{dateText(briefing?.date || dayOf(Date.now()))}</p>
           <StatStrip dense className="mt-3" label="팀 현황 수" items={[
             { key: "active", label: "진행 과제", value: active.length, onClick: () => onView?.("projects") },
             { key: "urgent", label: "승인·병목", value: urgentCount, onClick: () => setInspect(pendingShown.length ? "pending_actions" : "bottlenecks") },

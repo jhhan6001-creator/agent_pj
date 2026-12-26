@@ -11,11 +11,11 @@
 // (이력) v0.85 현황 홈 — 1px 헤어라인 직각 분할 그리드
 //  ┌ 헤더: 현황 홈 + 1줄 설명 ··················· [병목·지연 보고] [+ 새 아이디어방]
 //  ├ KPI 스트립 (클릭 → 우측 480px 인스펙터): 정식 과제 · 아이디어방 · 팀장 승인 대기 · 병목·지연 · AI 분석 작업 · 오늘 활동
-//  ├ 정식 과제 52px 테이블: 코드 · 과제명(+병목 인라인 태그) · 트랙 · 진행 세그먼트 · 상태
-//  ├ 아이디어방 52px 테이블 + [정식 프로젝트 발의]
+//  ├ 정식 과제 52px 테이블: 과제명(+병목 인라인 태그) · 트랙 · 진행 단계 · 상태 (과제 코드는 과제 화면에서 본다)
+//  ├ 아이디어방 52px 테이블 + [정식 등록]
 //  └ AGENT RUNTIME TELEMETRY (24h) │ TEAM PULSE (Slack 7일 스파크바)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { List, X } from "lucide-react";
+import { List, Send, X } from "lucide-react";
 import { IconBottleneck, IconIdea, IconImage, IconNewProject, IconOpen } from "../components/icons/AxIcons";
 import AttentionList from "../components/AttentionList";
 import StatStrip from "../components/StatStrip";
@@ -44,6 +44,7 @@ import OnboardingCard, { OnboardingReopen } from "../components/OnboardingCard";
 import LiveOffice from "../components/LiveOffice";
 import DecisionDeck from "../components/DecisionDeck";
 import { EngineGlyph } from "../components/AiSignals";
+import { OpticalPrism } from "../components/fx";
 import DailyBriefingCard from "../components/DailyBriefingCard";
 import MorningDesk from "../components/MorningDesk";
 import { SegTabs } from "../components/SegTabs";
@@ -326,15 +327,15 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
         </div>
         {shown.length === 0 ? (
           active.length === 0
-            ? <Empty art="track" title="아직 정식 과제가 없습니다" action={can("run_commands") && <button type="button" className="btn-ghost" onClick={() => setKickoff(true)}><IconNewProject className="h-4 w-4" />새 과제 만들기</button>}>아이디어방에서 의견을 모아 발의하거나, 최종 산출물을 정하고 바로 시작하세요.</Empty>
+            ? <Empty art="track" title="아직 정식 과제가 없습니다" action={can("run_commands") && <button type="button" className="btn-ghost" onClick={() => setKickoff(true)}><IconNewProject className="h-4 w-4" />새 과제 만들기</button>}>아이디어방에서 의견을 모아 정식 과제로 등록하거나, 최종 산출물을 정하고 바로 시작하세요.</Empty>
             : <Empty art="search" compact action={<button type="button" className="btn-ghost" onClick={() => { pickStatus(""); setTrackFilter(""); }}>전체 과제 보기</button>}>조건에 맞는 과제가 없습니다.</Empty>
         ) : projectView === "grid" ? <ProjectGallery projects={shown} onOpen={onOpen} toast={toast} /> : (
           <table className="w-full table-fixed text-sm">
             <thead className="thead-band">
               <tr className="h-11 border-b border-line text-left">
-                <th className="eyebrow w-32 px-5 max-xl:hidden">코드</th><th className="eyebrow px-4">과제명</th>
-                <th className="eyebrow w-44 px-4 max-xl:w-36 2xl:w-48">트랙</th><th className="eyebrow w-[270px] px-4 max-xl:w-[200px] 2xl:w-[340px]">진행 세그먼트</th>
-                <th className="eyebrow w-36 px-4 2xl:w-40">상태</th><th className="eyebrow th-num w-32 px-5 max-xl:hidden">마지막 수정</th>
+                <th className="eyebrow px-5">과제명</th>
+                <th className="eyebrow w-44 px-4 max-xl:w-36 2xl:w-48">트랙</th><th className="eyebrow w-[270px] px-4 max-xl:w-[200px] 2xl:w-[340px]">진행 단계</th>
+                <th className="eyebrow w-36 px-4 2xl:w-40">상태</th><th className="eyebrow th-num w-36 px-5 max-xl:hidden">마지막 수정</th>
               </tr>
             </thead>
             <tbody ref={rowsRef} className="divide-y divide-line">
@@ -344,8 +345,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                 const st = statusMeta(projectStatus(p));
                 return (
                   <tr key={p.project_id} data-flip={p.project_id} className="trow cursor-pointer" onClick={() => onOpen(p.project_id)}>
-                    <td className="mono truncate px-5 text-fg-subtle max-xl:hidden">{p.project_code || "-"}</td>
-                    <td className="px-4" title={clean(p.latest_intent)}>
+                    <td className="px-5" title={clean(p.latest_intent)}>
                       {/* 1.6.1 (R3): 병목 태그가 과제명을 밀어내 "L…"처럼 잘리던 문제 → 과제명 아래 줄로 내린다 */}
                       <div className="flex min-w-0 items-center gap-3 py-1.5">
                       <ProjectThumb id={p.project_id} size={40} />
@@ -369,7 +369,7 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                       {p.busy ? <Word tone="run"><EngineGlyph size={14} />{st.label}</Word> : <Word tone={st.tone} shape={st.shape}>{st.label}{s?.rejections ? <span className="num">{s.rejections}건</span> : null}</Word>}
                     </td>
                     <td className="td-num px-5 text-fg-subtle max-xl:hidden">
-                      <span className="inline-flex items-center gap-2"><LastEditor project={p} /><span className="mono">{fmtAgo(p.last_change?.at || p.latest_run_updated_at || p.updated_at).replace(" 전", "")}</span></span>
+                      <span className="inline-flex items-center gap-2"><LastEditor project={p} /><span className="num whitespace-nowrap">{fmtAgo(p.last_change?.at || p.latest_run_updated_at || p.updated_at)}</span></span>
                     </td>
                   </tr>
                 );
@@ -390,9 +390,9 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                 <span className="w-64 shrink-0 truncate text-xs text-fg-muted">
                   {p.has_brief ? `개요서 · 추천 ${p.track_name}` : "자유 논의 중"}{p.channel_name ? ` · ${p.channel_name}` : ""}
                 </span>
-                <span className="inline-flex w-24 shrink-0 items-center justify-end gap-2 text-fg-subtle"><LastEditor project={p} /><span className="mono td-num">{fmtAgo(p.last_change?.at || p.updated_at).replace(" 전", "")}</span></span>
+                <span className="inline-flex w-28 shrink-0 items-center justify-end gap-2 text-fg-subtle"><LastEditor project={p} /><span className="num whitespace-nowrap text-sm">{fmtAgo(p.last_change?.at || p.updated_at)}</span></span>
                 {can("approve_gates") && (
-                  <button className="btn-ghost shrink-0 px-2.5 py-1 text-xs" onClick={() => setPromoteId(p.project_id)} aria-label={`${p.project_name} 정식 프로젝트 발의`}>발의</button>
+                  <button className="btn-ghost shrink-0" onClick={() => setPromoteId(p.project_id)} aria-label={`${p.project_name} 정식 프로젝트 등록`} title="정식 프로젝트 등록">정식 등록</button>
                 )}
               </div>
             ))}
@@ -415,18 +415,17 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
       </div>
 
       {can("view_milestones_meetings") && (
-        <div className="panel overflow-hidden [&_.card]:rounded-none [&_.card]:border-0 [&_.card]:shadow-none">
-          <ActionRadarWidget projectId="" projects={projects} tick={tick} toast={toast} />
-        </div>
+        <ActionRadarWidget projects={projects} tick={tick} toast={toast} />
       )}
 
       {can("run_commands") && (
-        <div className="panel flex min-h-[3.8rem] items-center gap-3 px-5 py-3">
-          <span className="eyebrow shrink-0">웹 지시</span>
-          <input className="input h-9 flex-1 py-0" placeholder="Slack 없이 새 과제 지시 (예: 저출력 RF 리프팅 디바이스 시제품 제안서 만들어줘)"
-            value={msg} onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") start(); }} aria-label="웹 지시" />
-          <button className="btn-primary h-9 py-0" disabled={!msg.trim()} onClick={start}>지시</button>
-        </div>
+        // 4.30.0: 데스크의 한 줄 명령과 같은 막대. 산출물을 만드는 일이라 표시는 프리즘이다
+        <form className="optical-bar flex h-12 items-center gap-2.5 pl-3.5 pr-1.5" onSubmit={(e) => { e.preventDefault(); void start(); }}>
+          <OpticalPrism size={19} className="shrink-0 text-accent-icon" />
+          <input className="h-full min-w-0 flex-1 bg-transparent text-sm text-fg-strong outline-none placeholder:text-fg-subtle" value={msg} onChange={(e) => setMsg(e.target.value)}
+            aria-label="한 줄로 새 과제 시작하기" placeholder="한 줄로 새 과제 시작하기 (예: 저출력 RF 리프팅 디바이스 시제품 제안서 만들어줘)" />
+          <button className="optical-push inline-flex h-9 w-9 shrink-0 items-center justify-center" disabled={!msg.trim()} aria-label="새 과제로 지시 보내기" title="새 과제로 지시 보내기"><Send className="h-4 w-4" aria-hidden /></button>
+        </form>
       )}
 
       </>)}

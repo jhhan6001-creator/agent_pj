@@ -110,9 +110,11 @@ def test_dialogs_return_focus():
     assert "onOpenAutoFocus" in phone and "onCloseAutoFocus" in phone
     for rel in ("components/MailDraftModal.tsx", "components/PromoteModal.tsx", "components/BottleneckModal.tsx",
                 "components/CharacterCustomizer.tsx", "components/ExternalWorkBar.tsx", "components/NewProjectKickoffModal.tsx",
-                "components/PlanPreviewDialog.tsx", "components/ThumbDialog.tsx", "pages/ScheduleCalendarPage.tsx", "pages/StatusHome.tsx"):
+                "components/PlanPreviewDialog.tsx", "components/ThumbDialog.tsx", "components/NewItemModal.tsx", "pages/StatusHome.tsx"):
         s = read(rel)
         assert "<SheetDialog" in s and "useSheet(" in s, rel
+    # 일정 등록 창은 달력과 첫 화면이 같은 것을 쓴다
+    assert "<NewItemModal" in read("pages/ScheduleCalendarPage.tsx") and "<NewItemModal" in read("components/ActionRadarWidget.tsx")
     # 화면을 거의 다 쓰는 도구와 코파일럿은 자기 자리를 갖되 같은 초점 규칙을 쓴다
     for rel in ("components/GlobalCopilot.tsx", "components/PhotoLightbox.tsx", "components/RevisionReview.tsx"):
         s = read(rel)

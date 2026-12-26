@@ -30,10 +30,10 @@
 
 /* ── 3.1 질감 오버레이: ::after 한 겹(누르기 통과, 부모 반경 따름) ─────────────────── */
 /* 질감을 얹는 곳. 이미 ::after 를 쓰는 장치(포인터 광원 · 가장자리 빛 · KPI 밑줄)는 뺀다 */
-:where(.light-studio, .panel, .card, .app-sidebar, .glass, .glass-thick, .bg-surface-sunken, .seg-row):where(:not(.light-spot, .light-edge, .kpi-cell, .no-texture)) {
+:where(.light-studio, .panel, .card, .app-sidebar, .glass, .glass-thick, .bg-surface-sunken, .seg-row):where(:not(.light-spot, .light-edge, .no-texture)) {
   position: relative;
 }
-:where(.light-studio, .panel, .card, .app-sidebar, .glass, .glass-thick, .bg-surface-sunken, .seg-row):where(:not(.light-spot, .light-edge, .kpi-cell, .no-texture))::after {
+:where(.light-studio, .panel, .card, .app-sidebar, .glass, .glass-thick, .bg-surface-sunken, .seg-row):where(:not(.light-spot, .light-edge, .no-texture))::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   background-image: var(--tactile-tex); background-size: var(--tactile-tex-size); background-repeat: repeat;
   opacity: var(--tactile-tex-opacity); mix-blend-mode: var(--tactile-tex-blend, multiply);
@@ -129,7 +129,7 @@
 @media (forced-colors: active), (prefers-contrast: more) {
   .light-studio, .card, .seg-bar { border-image: none; }
   .btn-primary::before, .btn-ghost::before { display: none; }
-  :where(.light-studio, .panel, .card, .app-sidebar, .glass, .glass-thick, .bg-surface-sunken, .seg-row):where(:not(.light-spot, .light-edge, .kpi-cell, .no-texture))::after,
+  :where(.light-studio, .panel, .card, .app-sidebar, .glass, .glass-thick, .bg-surface-sunken, .seg-row):where(:not(.light-spot, .light-edge, .no-texture))::after,
   .btn-primary.no-9slice::after { display: none; }
 }
 @media (forced-colors: active) {

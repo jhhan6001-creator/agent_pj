@@ -231,6 +231,8 @@
   --light-spot: rgb(1 178 186 / 0.075);
   --light-edge: rgb(12 149 156 / 0.55);
   --light-led-halo: 0 0 0 3px rgb(205 242 244);
+  /* 4.30.0 그림의 왼쪽 가장자리를 바탕에 녹인다(계정 확인 화면) */
+  --fade-from-left: linear-gradient(90deg, transparent, #000 42%);
   --light-studio:
     radial-gradient(62% 70% at 14% -6%, rgb(205 242 244 / 0.85) 0%, rgb(229 248 249 / 0.45) 36%, rgb(255 255 255 / 0) 72%),
     radial-gradient(46% 52% at 92% 6%, rgb(241 246 254 / 0.9) 0%, rgb(255 255 255 / 0) 70%),
@@ -250,7 +252,6 @@
   --illust-dim: #C9D1D8;
   --illust-accent: #0C959C;
   --illust-alert: #D03D35;
-  --illust-guide: #A3ADB7;
   /* 이름에 테마가 박힌 옛 고정값의 밝은 판(12.5). 새 코드는 --c-* 를 쓴다 */
   --brand-primary: #0C959C;         /* accent-600: 선 · 표시(흰 바탕 3.62:1) */
   --brand-primary-dark: #097C82;

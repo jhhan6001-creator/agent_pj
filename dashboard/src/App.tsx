@@ -5,6 +5,7 @@ import { feedAiEvent, setBusyProjects } from "./lib/aiActivity";
 import { refreshKind, SOFT_REFRESH_MS } from "./lib/mobileToday";
 import { useTeamNowFeed } from "./lib/teamNow";
 import { useIsMobile } from "./hooks/useIsMobile";
+import { useSessionExpired } from "./lib/apiClient";
 import { feedBgJob } from "./lib/bgJobs";
 import { emitProactiveUpdate } from "./lib/copilotBus";
 import { api, useEventStream, type BusEvent, type ExecEvent, type Health, type Project } from "./api/client";
@@ -22,7 +23,7 @@ const LiveOfficePage = lazy(() => import("./pages/LiveOfficePage"));
 const MySettingsPage = lazy(() => import("./pages/MySettingsPage"));
 const HistoryPage = lazy(() => import("./pages/HistoryPage"));
 const GlobalCopilot = lazy(() => import("./components/GlobalCopilot"));
-import { clean } from "./components/ui";
+import { Word, clean } from "./components/ui";
 import { arriveNav, initNav, pushNav, settle } from "./lib/viewState";
 import { PageEnter } from "./components/motion";
 import { BeamSlotProvider } from "./components/fx/BorderBeam";
@@ -66,6 +67,7 @@ function ToastItem({ t, onDismiss }: { t: Toast; onDismiss: () => void }) {
 
 export default function App() {
   const { me, can, error: authError, reload: reloadAuth } = useAuth();
+  const expired = useSessionExpired();
   const [route, setRoute] = useState<Route>(() => hashToRoute(location.hash));
   const [projects, setProjects] = useState<Project[]>([]);
   const [health, setHealth] = useState<Health | null>(null);
@@ -211,12 +213,14 @@ export default function App() {
     <ProjectsProvider projects={projects} reload={loadProjects}>
     <UndoProvider onError={(m) => toast(m, "err")} onDone={bump}>
     <AppShell route={route} go={go} projects={projects} connected={connected} health={health} toast={toast} onChanged={bump}>
-      {authError && <div className="mb-4 rounded-md border border-danger-icon/40 px-4 py-2 text-sm text-danger">{authError}</div>}
-      {me && !me.active && <div className="mb-4 rounded-md border border-danger-icon/40 px-4 py-2 text-sm text-danger">비활성화된 계정입니다. 팀장에게 문의하세요.</div>}
+      {authError && !expired && ( // 로그인 만료는 위 띠가 이미 알린다
+        <div role="alert" className="load-note"><Word tone="warn" shape="warn">계정을 확인하지 못했습니다</Word><span>{authError}</span>
+          <button type="button" className="btn-ghost" onClick={() => void reloadAuth()}>다시 확인</button></div>
+      )}
       <PageEnter k={route.page === "project" ? `p/${route.id}` : route.page}>
       <BeamSlotProvider>
       <PageBoundary page={route.page === "project" ? `p/${route.id}` : route.page}>
-      <Suspense fallback={<div className="px-4 py-10 text-center text-sm text-fg-muted" role="status" data-page-loading>화면을 불러오는 중입니다.</div>}>
+      <Suspense fallback={<div className="page-wait" role="status" data-page-loading>화면을 불러오는 중입니다.</div>}>
       {(route.page === "home" || (route.page === "projects" && isMobile)) && (
         <StatusHome projects={projects} tick={tick} progress={progress} execs={execs} onOpen={open} toast={toast} reload={loadProjects}
           mobileView={route.page === "projects" ? "projects" : "today"}

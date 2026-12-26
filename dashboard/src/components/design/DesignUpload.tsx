@@ -21,7 +21,7 @@ export default function DesignUpload({ projectId, boards, kind: first, board: he
     catch (x) { onError((x as Error).message); } finally { setBusy(false); }
   };
   return (
-    <form className="bench-form" onSubmit={send} aria-label="설계 파일 올리기">
+    <form className="rig-form" onSubmit={send} aria-label="설계 파일 올리기">
       <div><span className="label">파일 종류</span><SegChoice label="파일 종류" value={kind} onChange={setKind} items={[{ id: "pcb", label: "PCB" }, { id: "mech", label: "하우징 · 기구" }]} /></div>
       <label><span className="label">보드 이름</span><input className="input" value={board} onChange={(e) => setBoard(e.target.value)} placeholder="예: 제어 보드 B" list={list} />
         <datalist id={list}>{boards.map((b) => <option key={b} value={b} />)}</datalist></label>

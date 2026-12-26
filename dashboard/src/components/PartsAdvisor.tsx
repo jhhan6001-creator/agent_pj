@@ -54,14 +54,14 @@ export default function PartsAdvisor({ projectId, toast }: { projectId: string; 
   const got = res?.got, empty = lib?.count === 0;
 
   return (
-    <div className="bench">
+    <div className="rig">
       <section className="card" aria-label="부품 추천">
         <div className="sec-h"><h2>부품 추천</h2><span className="sec-note">LED 정전류 구동</span>
           {keeper && lib && <div className="sec-acts"><button type="button" className={empty ? "btn-ghost" : "btn-quiet"} aria-expanded={open} onClick={() => setOpen(!open)}><IconUpload className="h-4 w-4" />{empty ? "부품표 올리기" : "부품표 교체"}</button></div>}
         </div>
-        {err && <p role="alert" className="bench-err">{err}</p>}
+        {err && <p role="alert" className="rig-err">{err}</p>}
         <Fold open={open} lazy>
-          <div className="bench-form">
+          <div className="rig-form">
             <div className="wide"><FilePick label="팀 부품표" accept=".csv" file={file} onPick={setFile} disabled={sending} hint="category와 mpn 열이 있는 CSV를 끌어다 놓으세요" /></div>
             {!!lib?.skipped?.length && <div className="wide part-skipped"><Word tone="warn" shape="warn">{lib.skipped.length}행을 건너뛰었습니다</Word><ul>{lib.skipped.slice(0, 5).map((s) => <li key={s}>{s}</li>)}</ul></div>}
             <div className="wide goal-end"><small>모든 과제가 함께 쓰는 표입니다. {empty ? "" : "올리면 지금 표 전체를 바꿉니다."}</small><button type="button" className="btn-primary" disabled={!file || sending} onClick={() => void replace()}>{sending ? "올리는 중" : empty ? "부품표 올리기" : "이 표로 교체"}</button></div>
@@ -72,12 +72,12 @@ export default function PartsAdvisor({ projectId, toast }: { projectId: string; 
           {empty ? <Word tone="warn" shape="warn">아직 올린 표가 없습니다</Word> : <b className="versions-chip">{lib.source_name || "팀 부품표"}</b>}
           <div className="shelf-meta versions-note">{empty ? <span>필요한 정격만 계산합니다</span> : <><span className="num">{lib.count.toLocaleString("ko-KR")}행</span>{lib.approved ? <span className="num">사내 승인 {lib.approved.toLocaleString("ko-KR")}행</span> : <span><Word tone="warn" shape="warn">사내 승인 부품 없음</Word></span>}
             {lib.uploaded_by && <PersonTag email={lib.uploaded_by} />}{lib.uploaded_at && <span className="num">{fmtNear(lib.uploaded_at)}</span>}</>}</div></div></div>}
-        <div className="bench-body">
-          <div className="bench-main">
+        <div className="rig-body">
+          <div className="rig-main">
             <PartForm form={form} onChange={(f) => setRaw(JSON.stringify(f))} onRun={() => void run()} busy={busy} primary={(!res || stale) && !open} action={res ? "다시 추천받기" : "부품 추천받기"}
               note={!form.fsw_kHz?.trim() ? "스위칭 주파수를 비우면 인덕터는 고르지 않습니다" : "품번은 팀 부품표에서만 고릅니다"} />
           </div>
-          <aside className="bench-side" aria-label="구동 방식과 전압 범위">
+          <aside className="rig-side" aria-label="구동 방식과 전압 범위">
             {got && <div className="side-part topo"><div className="side-h"><h3>구동 방식</h3></div><b>{got.topology.label}</b><p>{got.topology.reason}</p></div>}
             <div className="side-part"><div className="side-h"><h3>전압 범위</h3></div><VoltPlot form={form} /></div>
           </aside>

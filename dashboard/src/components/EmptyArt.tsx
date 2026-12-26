@@ -7,12 +7,12 @@ import type { ReactNode, SVGProps } from "react";
 
 // 4.12.3: 색은 테마 변수(design-tokens.css --illust-*, 9.11)
 const BASE = "var(--illust-color)";
-const DIM = "var(--illust-dim)";
+export const DIM = "var(--illust-dim)";
 const TEAL = "var(--illust-accent)";
 const CORAL = "var(--illust-alert)";
 
 export interface ArtProps { /** 그림 폭(px). 높이는 3/4 */ size?: number }
-function Art({ label, size = 128, children }: ArtProps & { label: string; children: ReactNode }) {
+export function Art({ label, size = 128, children }: ArtProps & { label: string; children: ReactNode }) {
   return (
     <svg viewBox="0 0 160 120" width={size} height={size * 0.75} role="img" aria-label={label} className="art-draw mx-auto block h-auto max-w-[45vw]"
       fill="none" stroke={BASE} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
@@ -22,11 +22,11 @@ function Art({ label, size = 128, children }: ArtProps & { label: string; childr
 }
 // 실선만 pathLength=1 (그리기 애니메이션용). 점선에 주면 점선 간격까지 길이 1 기준으로 바뀌어 실선이 된다
 const len = (dash: unknown) => (dash === undefined ? { pathLength: 1 } : {});
-const P = (props: SVGProps<SVGPathElement>) => <path {...len(props.strokeDasharray)} {...props} />;
+export const P = (props: SVGProps<SVGPathElement>) => <path {...len(props.strokeDasharray)} {...props} />;
 const C = (props: SVGProps<SVGCircleElement>) => <circle {...len(props.strokeDasharray)} {...props} />;
-const R = (props: SVGProps<SVGRectElement>) => <rect {...len(props.strokeDasharray)} {...props} />;
+export const R = (props: SVGProps<SVGRectElement>) => <rect {...len(props.strokeDasharray)} {...props} />;
 /** 광점: 점 하나와 둘레의 옅은 빛 */
-const Light = ({ x, y, alert = false }: { x: number; y: number; alert?: boolean }) => (
+export const Light = ({ x, y, alert = false }: { x: number; y: number; alert?: boolean }) => (
   <g className="art-dot" stroke="none" fill={alert ? CORAL : TEAL}><circle cx={x} cy={y} r={9} opacity={0.16} /><circle cx={x} cy={y} r={4.5} /></g>
 );
 
@@ -135,23 +135,13 @@ export const EmptySearchResult = (a: ArtProps) => (
   </Art>
 );
 
-/** #21 가입 승인 대기 — 모래시계 */
-export const EmptyPendingApproval = (a: ArtProps) => (
-  <Art label="승인 대기 모래시계" {...a}>
+/** 미뤄 둔 판단 — 모래시계 */
+export const EmptyPending = (a: ArtProps) => (
+  <Art label="모래시계" {...a}>
     <P d="M56 20h48M56 100h48" />
     <P d="M62 20c0 24 14 30 14 40S62 76 62 100" /><P d="M98 20c0 24-14 30-14 40s14 16 14 40" />
     <P d="M70 34h20" stroke={DIM} /><P d="M80 64v8" stroke={DIM} strokeDasharray="1.5 4" />
     <Light x={80} y={86} />
-  </Art>
-);
-
-/** #22 계정 정지·거절 — 멈춤 */
-export const EmptyAccountSuspended = (a: ArtProps) => (
-  <Art label="일시 정지" {...a}>
-    <P d="M98.4 34.8A31 31 0 1 0 110.6 55.7" />
-    <P d="M72 48v24M88 48v24" />
-    <P d="M34 60h6M120 60h6" stroke={DIM} />
-    <Light x={106.8} y={44.5} alert />
   </Art>
 );
 
@@ -168,6 +158,6 @@ export const EmptyBrokenPage = (a: ArtProps) => (
 export const EMPTY_ART = {
   track: EmptyTrackRail, flow: EmptyFlowNodes, artifacts: EmptyArtifacts, team: EmptyTeamActivity, schedule: EmptySchedule,
   done: EmptyNoSuggestions, ai: EmptyAiDisconnected, locked: EmptyNoPermission, offline: EmptyOffline, search: EmptySearchResult,
-  pending: EmptyPendingApproval, suspended: EmptyAccountSuspended, broken: EmptyBrokenPage,
+  pending: EmptyPending, broken: EmptyBrokenPage,
 } as const;
 export type EmptyArtKind = keyof typeof EMPTY_ART;

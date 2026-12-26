@@ -14,7 +14,7 @@
 .axi { overflow: visible; --axi-lit: rgb(var(--c-accent-icon)); }
 /* 이미 상태 색을 쓰는 곳 · 색 바탕 위에서는 그 색을 따른다 */
 .axi:is(.text-danger, .text-danger-icon, .text-warn, .text-warn-icon, .text-run, .text-run-icon, .text-personal, .text-lead),
-:is(.btn-danger, .btn-ok, .text-danger, .text-warn) .axi { --axi-lit: currentColor; }
+:is(.btn-danger, .text-danger, .text-warn) .axi { --axi-lit: currentColor; }
 :is(.btn-primary, .optical-push) .axi { --axi-lit: rgb(var(--c-accent-200)); }
 
 .axi-s, .axi-m { transition: translate var(--dur-press-out) var(--ease-out), fill var(--dur-fast) var(--ease-out); }

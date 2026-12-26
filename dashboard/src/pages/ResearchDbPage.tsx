@@ -20,8 +20,8 @@ import { useFlip } from "../lib/flip";
 type Tab = "docs" | "rules" | "reference";
 const TABS: { id: Tab; label: string; desc: string }[] = [
   { id: "docs", label: "문헌·자료", desc: "AI가 모으고 등급을 매긴 근거" },
-  { id: "rules", label: "설계·검토 기준", desc: "팀 설계 제약 · 체크리스트" },
-  { id: "reference", label: "표준 레퍼런스 과제", desc: "완료 과제 기준선" },
+  { id: "rules", label: "설계·검토 기준", desc: "AI가 분석하고 검토할 때 지키는 팀의 기준" },
+  { id: "reference", label: "표준 레퍼런스 과제", desc: "새 과제의 일정을 잡을 때 견주는 끝난 과제" },
 ];
 const tabFromHash = (): Tab => {
   const sub = location.hash.replace(/^#research\/?/, "");
@@ -78,6 +78,7 @@ function EvidenceTab({ projects, tick, onOpen, toast }: {
   const pick = (g: string) => { flip.capture(); setReveal(""); setPicked(g); };
   const narrowed = !!(pid || stype || q);
   const clear = () => { setPid(""); setStype(""); setQ(""); setQInput(""); };
+  const blank = !!items && !items.length && !narrowed && !err; // 하나도 없을 때는 셀 것도 거를 것도 없다
 
   // 1.21: 같은 이름 자료 — 이전 결과 정정 / 별도 측정
   const decide = async (id: string, d: "correction" | "separate") => {
@@ -91,6 +92,7 @@ function EvidenceTab({ projects, tick, onOpen, toast }: {
   };
   return (
     <section className="card" aria-labelledby="ev-h">
+      {blank ? <h2 id="ev-h" className="sr-only">모은 근거</h2> : <>
       <div className="bench-head">
         <div className="bench-grid">
           <div className="bench-lead">
@@ -120,6 +122,7 @@ function EvidenceTab({ projects, tick, onOpen, toast }: {
             onBlur={() => setQ(qInput.trim())} />
         </div>
       </div>
+      </>}
       {err ? <Empty art="offline" title="근거를 불러오지 못했습니다" action={<button type="button" className="btn-ghost" onClick={load}>다시 불러오기</button>}>{err}</Empty>
         : !items ? <SkeletonRows rows={6} cols={[2, 20, 6, 10]} />
         : narrowed && !rows.length && !old.length ? (

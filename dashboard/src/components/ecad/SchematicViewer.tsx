@@ -62,7 +62,7 @@ export function SchematicViewer({ projectId, tick, toast }: { projectId: string;
   const sheets = info.images ?? [];
   const shown = sheets.includes(sheet) ? sheet : sheets[0];
   return (
-    <div className="bench">
+    <div className="rig">
       <section className="card" aria-label="회로도">
         <div className="sec-h">
           <h2>회로도</h2>
@@ -75,8 +75,8 @@ export function SchematicViewer({ projectId, tick, toast }: { projectId: string;
           <VersionStrip label="판본" value={current.artifact_id} onChange={setChosen} items={versions.map((a) => ({ id: a.artifact_id, name: `v${a.version}`, state: versionState(a.verification!.ecad!) }))}
             note={<><span>{statusName(current.status)}</span><AuthorTag by={current.made_by} name={current.author.name} /><span className="num">{fmtNear(current.created_at)}</span></>} />
         </div>
-        <div className="bench-body">
-          <div className="bench-main">
+        <div className="rig-body">
+          <div className="rig-main">
             {sheets.length > 1 && <SegTabs className="mx-5 mb-3 max-md:mx-4" size="sm" label="회로도 장" value={shown} onChange={setSheet} items={sheets.map((s, i) => ({ id: s, label: <span className="num">{i + 1}번 장</span>, title: s }))} />}
             {shown ? (
               <SheetStage key={current.artifact_id + shown} label="회로도">
@@ -101,7 +101,7 @@ function Checks({ checks, refs }: { checks: CircuitCheck[]; refs: Set<string> })
   const quiet = sorted.filter((c) => c.status.toLowerCase() === "pass" && !c.findings.length && !c.reason);
   const open = sorted.filter((c) => !quiet.includes(c));
   return (
-    <aside className="bench-side" aria-label="설계 검사">
+    <aside className="rig-side" aria-label="설계 검사">
       <div className="side-h"><h3>설계 검사</h3><span>제작 승인 전</span></div>
       <ul className="checks">
         {open.map((c) => {

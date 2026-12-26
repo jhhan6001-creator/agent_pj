@@ -165,7 +165,8 @@ def test_deferred_from_pr5():
 
 # 10.14 로그인 카드
 def test_login_card_studio():
-    auth = read("context/AuthContext.tsx")
-    assert "auth-card light-studio" in auth
+    # 4.30.0 (ADR 050): 카드 그림은 AccountGate 가 맡고, AuthContext 는 계정 상태만 판정한다
+    gate, auth = read("components/AccountGate.tsx"), read("context/AuthContext.tsx")
+    assert "auth-card light-studio" in gate and "<AccountGate" in auth
     light = read("styles/light.css")
     assert re.search(r'\.auth-bg \{[^}]*background-image: none', light)

@@ -18,7 +18,7 @@ import BackgroundJobTray from "./BackgroundJobTray";
 import { BorderBeam, OpticalAperture, SpotlightCard } from "./fx";
 import { Disclosure } from "./motion";
 import { SegTabs } from "./SegTabs";
-import { Led } from "./ui";
+import { Empty, Led } from "./ui";
 import { ProjectThumb, ProjectTag } from "./ProjectThumb";
 import { DESK_ICON, DESK_KIND, handoffTarget, overdueLabel } from "../lib/deskKinds";
 import { useDeskLayout } from "../lib/deskLayout";
@@ -40,7 +40,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
   toast: (t: string, tone?: Tone) => void;
 }) {
   const [desk, setDesk] = useState<Desk | null>(null);
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState<{ text: string; denied: boolean } | null>(null);
   const [text, setText] = useState("");
   const [weekly, setWeekly] = useState(false);
   const [armed, setArmed] = useState(""); // 「단계 완료 · 다음 전환」 두 번째 누름 대기 중인 카드
@@ -50,8 +50,8 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
 
   const load = useCallback(() => {
     api.morningDesk()
-      .then((d) => { setDesk(d); setErr(""); setBgJobs(d.jobs); })
-      .catch((e) => setErr(e.message || "내 업무 데스크를 불러오지 못했습니다."));
+      .then((d) => { setDesk(d); setErr(null); setBgJobs(d.jobs); })
+      .catch((e) => setErr({ text: e.message || "잠시 뒤 다시 불러와 주세요.", denied: e?.status === 403 }));
   }, []);
   useEffect(() => { load(); }, [load, tick]);
   useEffect(() => { const t = window.setInterval(load, 60000); return () => window.clearInterval(t); }, [load]);
@@ -94,12 +94,14 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
 
   if (!desk) {
     return (
-      <section aria-label="내 업무 데스크" className="panel px-5 py-6 text-sm text-fg-muted" role="status">
+      <section aria-label="내 업무 데스크" className="panel" role="status">
         {err ? (
-          <span className="flex flex-wrap items-center gap-3"><span>{err}</span>
-            <button type="button" className="btn-ghost" onClick={load}>다시 불러오기</button></span>
+          <Empty art={err.denied ? "locked" : "offline"} title={err.denied ? "내 업무 데스크를 볼 권한이 없습니다" : "내 업무 데스크를 불러오지 못했습니다"}
+            action={<button type="button" className="btn-ghost" onClick={load}>다시 불러오기</button>}>
+            {err.denied ? "팀장에게 권한을 요청한 뒤 다시 불러오세요." : err.text}
+          </Empty>
         ) : (
-          <div className="space-y-3" aria-busy="true">
+          <div className="space-y-3 px-5 py-6" aria-busy="true">
             <span className="skel block h-5 w-44" />
             <span className="skel block h-10 w-full" />
             <span className="skel block h-10 w-3/4" />
@@ -190,7 +192,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
       <Disclosure className="border-t border-line pt-2 text-xs text-fg-muted" summary="일일·주간 업무 초안">
         <SegTabs size="sm" className="mt-2" label="업무 초안 기간" value={weekly ? "week" : "today"}
           onChange={(v) => setWeekly(v === "week")} items={[{ id: "today", label: "오늘 할 일" }, { id: "week", label: "최근 7일" }]} />
-        <pre className="my-2 whitespace-pre-wrap break-words rounded-lg bg-surface-subtle p-3 font-sans text-t4 leading-relaxed text-fg">{weekly ? brief.weekly : brief.draft}</pre>
+        <pre className="raw my-2" data-prose tabIndex={0} aria-label="업무 초안 본문">{weekly ? brief.weekly : brief.draft}</pre>
         <ActionButton done="복사됨" icon={<IconCopy className="h-4 w-4" />} onAction={async () => {
           const ok = await copyText(weekly ? brief.weekly : brief.draft);
           if (!ok) toast("초안 내용을 선택해 복사해 주세요.", "info");
@@ -317,7 +319,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
 
   if (layout === "next") {
     return (
-      <DeskNow desk={desk} err={err} mobile={mobile} me={me} armed={armed} busy={busy} running={jobsRunning}
+      <DeskNow desk={desk} err={!!err} mobile={mobile} me={me} armed={armed} busy={busy} running={jobsRunning}
         onRun={run} onDisarm={() => setArmed("")} onPlan={openPlan} onBrief={respond} reload={load} toast={toast} onProjects={onProjects}
         command={<>{commandBar}{chips}</>} drafts={drafts} gps={desk.projects.length ? gps : null} tray={jobs.length ? tray : null} />
     );

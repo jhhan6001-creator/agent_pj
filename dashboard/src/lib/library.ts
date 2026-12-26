@@ -48,7 +48,9 @@ const TYPE_NAME: Record<string, string> = {
 };
 export const typeName = (t?: string | null) => (t ? TYPE_NAME[t] ?? t : "");
 
-export const sizeText = (n: number) => (n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(2)} GB` : n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024).toLocaleString("ko-KR")} KB` : `${n} B`);
+const NB = "\u00a0"; // 숫자와 단위가 줄 끝에서 갈라지지 않게
+/** 파일 크기: 12 KB · 1.4 MB */
+export const sizeText = (n: number) => (n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(2)}${NB}GB` : n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)}${NB}MB` : n >= 1024 ? `${Math.round(n / 1024).toLocaleString("ko-KR")}${NB}KB` : `${n}${NB}B`);
 
 /** 2,000만원 · 1억 2,345만원. 만 원 아래 자리가 있으면 줄이지 않고 모두 쓴다 */
 export function won(n: number): string {

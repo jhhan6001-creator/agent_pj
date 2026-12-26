@@ -61,21 +61,17 @@ p, li, dd { text-wrap: pretty; }
   /* L5 묶음 이름 · 표 머리 · 폼 라벨 13px SemiBold 넓은 자간 · 낮은 명도 */
   .eyebrow { @apply text-t5 font-medium text-fg-subtle; } /* 4.13.0 표 머리 · dt · 묶음 이름 라벨만(6.5), 자간 0 */
   /* L6 숫자 (JetBrains Mono · tabular) */
-  .metric { @apply font-mono font-bold tabular-nums text-fg-strong; }
   .card-h { @apply flex min-h-[3.6rem] flex-wrap items-center gap-2 border-b px-5 py-2 text-t2 font-bold text-fg-strong; border-color: var(--border-subtle); }
   .card-h > span:first-of-type, .sec-h > h2 { @apply text-t2 font-bold; }
   .sec-h { @apply flex min-h-[3.6rem] flex-wrap items-center gap-2 border-b px-5 py-2 text-t2 font-bold text-fg-strong; border-color: var(--border-subtle); }
   .sec-d { @apply border-b px-5 py-2 text-sm leading-relaxed text-fg-muted; border-color: var(--border-subtle); }
   .drow { @apply flex min-h-[3.4667rem] items-center gap-3 px-5 py-1.5 text-sm leading-relaxed text-fg; }
   .mono { @apply font-mono text-xs; font-variant-numeric: tabular-nums; }
-  .kpi-cell { @apply flex h-[6.4rem] flex-col justify-center border-r border-line px-5 text-left transition hover:bg-surface; }
-  .kpi-num { @apply font-mono text-3xl font-semibold tabular-nums text-fg-strong; }
   .trow { height: var(--trow-h, 3.8667rem); }
   /* 버튼 8px · 주 버튼은 Teal 그라데이션(어두운 글자 대비 8:1), 마우스를 올리면 작은 글로우 */
   .btn { min-height: 2.4rem; @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-40; }
   .btn-primary { @apply btn font-semibold text-fg-on-accent; background-color: rgb(var(--btn-primary-bg, var(--c-brand))); }
   .btn-primary:not(:disabled):hover { background-color: rgb(var(--btn-primary-hover-bg, var(--c-brand))); box-shadow: var(--btn-primary-hover-shadow, inset 0 1px 0 rgb(var(--c-overlay) / 0.25)); filter: var(--btn-primary-hover-filter, brightness(1.06)); }
-  .btn-ok { @apply btn bg-fg-strong text-surface hover:bg-fg; }
   .btn-danger { @apply btn border border-danger-icon/40 text-danger hover:bg-danger-tint/40; }
   /* 고스트 = 반투명 유리 버튼 */
   .btn-ghost { @apply btn border text-fg hover:bg-surface-subtle; border-color: var(--border-default); background-color: var(--btn-ghost-bg, rgb(var(--c-overlay) / 0.025)); }
@@ -417,11 +413,7 @@ p, li, dd { text-wrap: pretty; }
 .led[data-tone="off"] { background: transparent; box-shadow: inset 0 0 0 1.5px rgb(var(--c-fg-subtle)); }
 
 /* 행·셀 반응: 호버 명도 · 클릭 순간 살짝 눌림 */
-.drow, .trow, .kpi-cell { transition: background-color var(--t-fast) var(--ease-out); }
-.kpi-cell { position: relative; }
-.kpi-cell::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--brand-primary);
-  transform: scaleX(0); transform-origin: left; transition: transform var(--t-base) var(--ease-out); }
-button.kpi-cell:hover::after, button.kpi-cell:focus-visible::after { transform: scaleX(1); }
+.drow, .trow { transition: background-color var(--t-fast) var(--ease-out); }
 /* 4.13.0 M-13: 누름은 두 가지(.97 단추 · .985 넓은 면) 160ms. 모션 감소에서도 피드백은 남긴다(즉시 적용 · 즉시 복귀) */
 .press, .btn { transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-hover) ease, border-color var(--dur-hover) ease, color var(--dur-hover) ease, box-shadow var(--dur-hover) ease; }
 .press:not(:disabled):active, .btn:not(:disabled):active { transform: scale(0.97); }

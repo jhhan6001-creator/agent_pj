@@ -742,8 +742,8 @@ function ProviderStop({ provider, rank, lead, onPath, solo, pc, toast, reload, l
     : job && ["failed", "decline"].includes(job.state) && (job.kind !== "install" || !acct?.installed) ? ["warn", "확인 필요"]
     : loginWaiting ? ["busy", "로그인 중"] : checkJob ? ["busy", "응답 확인 중"]
     : checkFailed ? ["warn", "응답 확인 실패"]
-    : on ? (lastCheck?.ok ? ["done", "연결 완료"] : ["warn", "응답 미확인"])
-    : loggedIn ? ["warn", "사용 꺼짐"] : ["off", acct?.installed === false ? "설치 안 됨" : acct?.installed ? "로그인 필요" : "미연결"];
+    : on ? (lastCheck?.ok ? ["done", "연결됨"] : ["warn", "응답 미확인"])
+    : loggedIn ? ["warn", "사용 꺼짐"] : ["off", acct?.installed === false ? "설치 안 됨" : acct?.installed ? "로그인 필요" : "연결 전"];
   const limits = loggedIn ? usageLimits(provider, local?.usage) : [];
   const spin = (kind: string) => busy === kind && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />;
   const updateRequired = latest?.device === device?.id && latest?.method === "update_required";

@@ -24,17 +24,18 @@ export default function SegmentedTrackBar({ segments, pct, note, compact = false
 }) {
   if (!segments.length) return <span className="text-fg-muted">-</span>;
   const cur = currentSegment(segments);
-  return (
+  const rail = (
     <div className={`flex min-w-0 items-center gap-3 ${fluid ? "w-full" : ""}`}>
-      <div className={`seg-wrap ${fluid ? "min-w-0 flex-1" : compact ? "w-24" : "w-36"}`} data-done={segments.every((s) => s.status === "done") || undefined} role="img"
+      <div className={`seg-wrap min-w-0 ${fluid ? "flex-1" : compact ? "w-24" : "w-36"}`} data-done={segments.every((s) => s.status === "done") || undefined} role="img"
         aria-label={segments.map((s) => `${s.label} ${LABEL[s.status] ?? s.status}`).join(", ")}>
         {segments.map((s, i) => (
           <div key={s.key} title={segmentTip(s)} className="seg-cell"
             data-status={STATUSES.has(s.status) ? s.status : "todo"} data-current={i === cur || undefined} />
         ))}
       </div>
-      {pct !== undefined && <span className="num w-9 text-right text-fg-secondary"><AnimatedNumber value={pct} />%</span>}
-      {note && <span className="truncate text-xs text-fg-muted">{note}</span>}
+      {pct !== undefined && <span className="num min-w-9 shrink-0 text-right text-fg-secondary"><AnimatedNumber value={pct} />%</span>}
     </div>
   );
+  // 지금 단계 이름은 레일 아래 한 줄: 옆에 두면 좁은 표에서 「설…」만 남는다
+  return note ? <div className="min-w-0">{rail}<p className="break-keep text-xs leading-snug text-fg-muted">{note}</p></div> : rail;
 }

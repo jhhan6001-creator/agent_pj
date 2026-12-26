@@ -71,7 +71,7 @@ function useMyAi(enabled = true) {
     : selected ? ["warn", "PC 꺼짐", "내 PC 꺼짐 · Connect 확인"]
     : hostedLabel ? ["accent", "연결됨", `내 AI 연결됨 (${hostedLabel} 구독)`]
     : w.online ? ["accent", "연결됨", `내 AI 연결됨 (PC 워커 · ${w.active_label || "구독"})`]
-      : expired ? ["warn", "다시 로그인", "내 AI 로그인 만료 · 재연결"] : ["muted", "연결 전", "내 AI 미연결"];
+      : expired ? ["warn", "다시 로그인", "내 AI 로그인 만료 · 재연결"] : ["muted", "연결 전", "내 AI 연결 전"];
   const marks = (pcOn ? (["codex", "claude", "agy"] as const).filter((k) => pc![`${k}_allowed`]) : hostedLabel ? [w.hosted?.active_engine || ""] : [])
     .map((k) => {
       const c = pcOn ? pc?.checks?.[k as "codex" | "claude" | "agy"] : undefined;

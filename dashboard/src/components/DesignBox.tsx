@@ -190,9 +190,9 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
   const sure = !open && !mine && ready && plan; // 채운 단추는 한 화면에 하나: 올리는 중이거나 이미 검토했으면 비운다
 
   return (
-    <div className="bench">
+    <div className="rig">
       <section className="card" aria-label="PCB와 하우징 겹쳐 보기">
-        <div className="sec-h bench-top">
+        <div className="sec-h rig-top">
           <h2>PCB와 하우징 겹쳐 보기</h2>
           {boards.length === 1 && <span className="sec-n">{board}</span>}
           {boards.length > 1 && boards.length < 4 && <SegChoice className="ml-2" size="sm" label="보드" value={board} onChange={goBoard} items={boards.map((b) => ({ id: b, label: b }))} />}
@@ -202,12 +202,12 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
             {files.length > 0 && <button type="button" className="btn-ghost" aria-expanded={!!open} onClick={() => setForm(open ? "" : missing || "pcb")}><IconUpload className="h-4 w-4" />{open ? "올리기 닫기" : "파일 올리기"}</button>}
           </div>
         </div>
-        {err && <p role="alert" className="bench-err">{err}</p>}
+        {err && <p role="alert" className="rig-err">{err}</p>}
         <Fold open={!!open} lazy><DesignUpload key={`${board}:${open}`} projectId={projectId} boards={boards} kind={open || "pcb"} board={board} onDone={uploaded} onError={setErr} /></Fold>
         {!files.length ? <Empty art="artifacts" title="올린 설계 파일이 아직 없습니다">PCB 외곽 DXF와 하우징 DXF를 같은 보드 이름으로 올리면 바로 겹쳐서 홀과 간격을 잽니다.</Empty> : <>
           <div className="versions-row">{strip("pcb", "PCB", pcbs, pcb)}{strip("mech", "하우징", mechs, mech)}</div>
-          <div className="bench-body" data-one={!plan || undefined}>
-            <div className="bench-main" ref={stageBox} aria-busy={!ready || undefined}>
+          <div className="rig-body" data-one={!plan || undefined}>
+            <div className="rig-main" ref={stageBox} aria-busy={!ready || undefined}>
               {missing ? <StageAsk title={`${missing === "pcb" ? "PCB" : "하우징"} 도면이 아직 없습니다`} action={upload(missing, missing === "pcb" ? "PCB 올리기" : "하우징 올리기")}><p>「{board}」 이름으로 {missing === "pcb" ? "PCB 외곽" : "하우징"} DXF를 올리면 바로 겹쳐 봅니다.</p></StageAsk>
                 : step ? <StageAsk title={`${step.kind_label} ${step.revision}은 3D 모델이라 평면으로 겹칠 수 없습니다`} action={upload(step.kind, "외곽 DXF 올리기")}><p>같은 부품의 외곽 DXF를 올리면 홀과 간격을 잽니다. 3D 모델은 보관하고 나눠 볼 수 있습니다.</p></StageAsk>
                 : blank ? <UnitsAsk key={blank.id} file={blank} other={blank === pcb ? mech : pcb} onPick={(u) => setUnits(blank, u)} />
@@ -223,7 +223,7 @@ export default function DesignBox({ projectId, tick, toast, viewToken }: { proje
                     {turn?.how === "chosen" && <button type="button" className="btn-quiet" onClick={() => void align(null)}><IconAlign className="h-4 w-4" />방향 다시 고르기</button>}</div>
                 </>}
             </div>
-            {res && plan && <aside className="bench-side" aria-label="판정">
+            {res && plan && <aside className="rig-side" aria-label="판정">
               <div className="fit-head"><Word {...fitState(res.verdict)}>{fitState(res.verdict).text}</Word><p>{fitSummary(res.verdict, items)}</p>
                 {!rules?.set_by && editor && !rulesOpen && <button type="button" className="btn-ghost" onClick={() => setRulesOpen(true)}>검사 기준 등록</button>}</div>
               <FitList items={items} picked={picked} onPick={pick} />
@@ -269,7 +269,7 @@ function Talk({ ref, detail, ready, picked, pin, onUnpin, onSend, onOpen, open, 
   };
   const where = (c: DesignComment) => { const it = detail.result.items.find((i) => i.id === c.item_id); return it ? spotKey(it) : "찍은 자리"; };
   return (
-    <section className="side-part bench-talk" aria-label="의견">
+    <section className="side-part rig-talk" aria-label="의견">
       <div className="side-h"><h3>의견</h3>{detail.comments.length > 0 && <span className="num">{detail.comments.length}건</span>}</div>
       <ul className="talk">{detail.comments.map((c) => (
         <li key={c.id} className="talk-item" data-on={c.id === open || undefined}>
@@ -333,7 +333,7 @@ function Files({ files, board, projectId, raw }: { files: DesignFile[]; board: s
   return (
     <section className="card" aria-label="올린 설계 파일">
       <div className="sec-h"><h2>올린 파일</h2><span className="sec-n">{board && `${board} · `}{files.length}개</span></div>
-      <div className="m-table-wrap"><table className="m-cards m-pack bench-table design-files">
+      <div className="m-table-wrap"><table className="m-cards m-pack rig-table design-files">
         <thead className="thead-band"><tr><th className="th">판본</th><th className="th">파일</th><th className="th">크기</th><th className="th">올린 사람</th>{raw && <th className="th"><span className="sr-only">원본</span></th>}</tr></thead>
         <tbody>{files.map((f) => (
           <tr key={f.id}>

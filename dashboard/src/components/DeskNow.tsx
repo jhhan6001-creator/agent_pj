@@ -27,7 +27,7 @@ const OPEN_LABEL: Record<string, string> = { gate: "판단할 자료 열기", ur
 const BRIEF_LABEL: Record<string, string> = { risk: "과제 계획 보기", revision: "바뀐 문서 보기", upcoming: "일정 확인하기" };
 
 export default function DeskNow({ desk, err, mobile, me, armed, busy, running, onRun, onDisarm, onPlan, onBrief, reload, toast, onProjects, command, drafts, gps, tray }: {
-  desk: Desk; err: string; mobile: boolean; me: string; armed: string; busy: string; running: number;
+  desk: Desk; err: boolean; mobile: boolean; me: string; armed: string; busy: string; running: number;
   onRun: (c: DeskFocusCard, a: DeskAction) => void; onDisarm: () => void; onPlan: (pid: string) => void;
   onBrief: (b: BriefItem, outcome: "executed" | "dismissed") => void; reload: () => void;
   toast: (t: string, tone?: Tone) => void; onProjects?: () => void;

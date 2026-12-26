@@ -1198,11 +1198,6 @@ export interface MorningDesk {
 }
 
 export const DISCIPLINE_LABEL: Record<string, string> = { lead: "팀장", planner: "기획", hw: "회로", fw: "펌웨어", me: "기구" };
-export const DISCIPLINE_COLOR: Record<string, string> = {
-  // v0.7: 직군 색 배지 대신 단색 (Anti-Slop)
-  lead: "border-line-control text-fg", planner: "border-line-strong text-fg-secondary", hw: "border-line-strong text-fg-secondary",
-  fw: "border-line-strong text-fg-secondary", me: "border-line-strong text-fg-secondary",
-};
 
 export const SESSION_EXPIRED = "로그인 세션이 만료되었거나 연결이 끊겼습니다. 화면을 새로 고친 뒤 다시 시도하세요.";
 

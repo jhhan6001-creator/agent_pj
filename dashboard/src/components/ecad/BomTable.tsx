@@ -16,7 +16,7 @@ export function BomTable({ rows, url }: { rows: BomRow[]; url: string }) {
         <div className="sec-acts"><a className="btn-quiet" href={url}><IconSheet className="h-4 w-4" />엑셀 받기</a></div>
       </div>
       <div className="m-table-wrap">
-        <table className="m-cards m-pack bench-table">
+        <table className="m-cards m-pack rig-table">
           <thead className="thead-band"><tr>
             <th className="th">부품</th><th className="th">값</th><th className="th">품번</th><th className="th">풋프린트</th><th className="th">공급</th><th className="th th-num">재고</th>
           </tr></thead>

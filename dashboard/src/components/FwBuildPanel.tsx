@@ -101,18 +101,18 @@ export default function FwBuildPanel({ projectId, tick, toast }: { projectId: st
     onSave={saveBoard} onCancel={adding && names.length ? () => setAdding(false) : editing ? () => setEditing(false) : undefined} />;
 
   return (
-    <div className="bench">
+    <div className="rig">
       <section className="card" aria-label="펌웨어 검증 빌드">
-        <div className="sec-h bench-top">
+        <div className="sec-h rig-top">
           <h2>펌웨어 검증 빌드</h2>
           {names.length === 1 && !adding && <span className="sec-n">{name}</span>}
           {names.length > 1 && names.length < 4 && !adding && <SegChoice className="ml-2" size="sm" label="보드" value={name} onChange={goBoard} items={names.map((b) => ({ id: b, label: b }))} />}
           {names.length > 3 && !adding && <select className="input w-auto" aria-label="보드" value={name} onChange={(e) => goBoard(e.target.value)}>{names.map((b) => <option key={b}>{b}</option>)}</select>}
           {!setup && <div className="sec-acts"><button type="button" className="btn-ghost" aria-expanded={form} onClick={() => setForm(!form)}><IconUpload className="h-4 w-4" />{form ? "올리기 닫기" : "소스 올리기"}</button></div>}
         </div>
-        {err && <p role="alert" className="bench-err">{err}</p>}
+        {err && <p role="alert" className="rig-err">{err}</p>}
         {setup ? (
-          <div className="bench-setup"><Steps label="검증 빌드를 시작하는 차례">
+          <div className="rig-setup"><Steps label="검증 빌드를 시작하는 차례">
             <Step n={1} title="보드 설정" note={board && !adding ? `${board.mcu_part}, ${pins!.text}` : "MCU 형번과 핀 연결표"} state={board && !adding ? "done" : "now"}>{(!board || adding) && boardForm(undefined)}</Step>
             <Step n={2} title="소스 올리기" note={!adding && source ? source.revision : ""} state={adding || !board ? (source && !adding ? "done" : "wait") : "now"}>{board && !adding && !source && <FwSourceForm projectId={projectId} board={name} onDone={made} onError={setErr} />}</Step>
             <Step n={3} title="이 판본 빌드" state="wait"><p className="sec-note">기준 고정부터 검토 묶음까지 한 번에 진행합니다.</p></Step>
@@ -125,9 +125,9 @@ export default function FwBuildPanel({ projectId, tick, toast }: { projectId: st
             <div className="versions"><span className="versions-name">대상</span><b className="versions-chip num">{board.mcu_part}</b>
               <div className="shelf-meta versions-note"><span>{pins!.ok ? pins!.text : <Word tone="warn" shape="warn">{pins!.text}</Word>}</span>{board.pc_tests_allowed ? <span className="versions-by">PC 시험 허용 {board.pc_tests_by && <PersonTag email={board.pc_tests_by} />}</span> : <span>PC 시험 허용 전</span>}</div></div>
           </div>
-          {lack && <p className="bench-care"><Word tone="warn" shape="warn">서버에 {lack}가 없습니다</Word><span>지식·기준 관리의 「공학 툴체인」에서 설치하면 이어서 빌드할 수 있습니다.</span></p>}
-          <div className="bench-body" data-one={!run || undefined}>
-            <div className="bench-main">
+          {lack && <p className="rig-care"><Word tone="warn" shape="warn">서버에 {lack}가 없습니다</Word><span>지식·기준 관리의 「공학 툴체인」에서 설치하면 이어서 빌드할 수 있습니다.</span></p>}
+          <div className="rig-body" data-one={!run || undefined}>
+            <div className="rig-main">
               <div className="run-head">
                 <div><h3>{going ? <span className="word" data-tone="run"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />{state.text}</span> : <Word {...state}>{state.text}</Word>}</h3><p role="status">{runLine(run)}</p>
                   {stale && move === "build" && <p className="run-stale"><Word tone="warn" shape="warn">이 결과 뒤에 보드 설정이 바뀌었습니다</Word></p>}</div>
@@ -144,7 +144,7 @@ export default function FwBuildPanel({ projectId, tick, toast }: { projectId: st
               <ChangeFacts source={source} from={sources.find((s) => s.id === source.parent_id)?.revision} />
               {t?.log_tail && <Disclosure key={run!.id} className="side-part run-part run-log" defaultOpen={t.status === "build_failed"} summary={<h3>빌드 기록</h3>}><pre className="raw">{t.log_tail}</pre></Disclosure>}
             </div>
-            {run && <aside className="bench-side" aria-label="진행한 단계와 실행 기록">
+            {run && <aside className="rig-side" aria-label="진행한 단계와 실행 기록">
               <div className="side-part">
                 <div className="side-h"><h3>진행한 단계</h3></div>
                 <RunTrail run={run} />
@@ -164,7 +164,7 @@ export default function FwBuildPanel({ projectId, tick, toast }: { projectId: st
             {!editing && <button type="button" className="btn-ghost" onClick={() => setEditing(true)}><IconEdit className="h-4 w-4" />고치기</button>}</div></div>
         {editing ? boardForm() : <>
           <PinTable board={board} />
-          <p className="bench-foot shelf-meta"><span>마지막 저장</span><PersonTag email={board.set_by} /><span className="num">{fmtNear(board.set_at)}</span></p>
+          <p className="rig-foot shelf-meta"><span>마지막 저장</span><PersonTag email={board.set_by} /><span className="num">{fmtNear(board.set_at)}</span></p>
         </>}
       </section>}
     </div>

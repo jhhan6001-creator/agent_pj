@@ -169,14 +169,17 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
 
 /** 종류 · 누가 · 언제 · 상태 · 시킨 사람. 정상이면 색을 쓰지 않고, 보완이 필요하거나 팀장만 보는 것만 표시한다 */
 function Meta({ item: i, full = false }: { item: LibraryItem; full?: boolean }) {
+  const author = authorName(i.author);
+  const uploaded = !!i.made_by && !i.made_by.ai; // 직접 올린 자료는 끝의 「○○ 올림」이 그 사람이다. 이름을 두 번 적지 않는다
   return (
     <span className="shelf-meta">
       <span>{subName(i.sub_category)}</span>
-      {i.author && <span>{authorName(i.author)}</span>}
+      {author && !uploaded && <span>{author}</span>}
       <span className="num">{full ? fmtTime(i.created_at) : fmtDay(i.created_at)}</span>
       {full && i.artifact_type !== "detail" && <span className="num">v{i.version}</span>}
       {i.status === "rejected" ? <Word tone="warn" shape="warn">보완 필요</Word> : full && i.status === "approved" ? <span>승인됨</span> : full && i.status === "draft" ? <span>초안</span> : null}
-      {full ? (i.made_by ? <MadeByTag by={i.made_by} className="text-fg-secondary" /> : <span>만든 사람 기록 없음</span>) : <MadeByTag by={i.made_by} />}
+      <MadeByTag by={i.made_by} className={full ? "text-fg-secondary" : ""} />
+      {full && !i.made_by && (!author || author === "AX") && <span>만든 사람 기록 없음</span>}
       {i.visibility === "lead_only" && <Word tone="lead"><IconLock className="h-3.5 w-3.5" />팀장 전용</Word>}
     </span>
   );
