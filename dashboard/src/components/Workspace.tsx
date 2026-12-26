@@ -1,9 +1,9 @@
 // v0.7 과제 워크스페이스 공용 부품: 트랙 스테퍼 · 프로젝트 개요서 · 근거 목록
-import { projectLabel } from "../api/client";
-import { useState, type ReactNode } from "react";
+import { DISCIPLINE_LABEL, projectLabel } from "../api/client";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import type { Brief, Evidence, Flow, StageStatus, TrackInfo } from "../api/client";
-import { Empty, GradeMark, Word } from "./ui";
+import { Dots, Empty, GradeMark, Word } from "./ui";
 import { TrackLabel } from "./Glyphs";
 import { IconOpen } from "./icons/AxIcons";
 import { evidenceOrder, groupEvidence, replaced, unverified } from "../lib/evidence";
@@ -60,94 +60,82 @@ export function TrackStepper({ flow, selected, onSelect, vertical = false }: { f
   );
 }
 
-function Section({ n, title, children, changed = false }: { n: number; title: string; children: ReactNode; changed?: boolean }) {
+/** 개요서의 한 구역: 제목 하나와 여백으로만 나눈다 */
+function BriefPart({ title, note, changed = false, wide = false, children }: { title: string; note?: ReactNode; changed?: boolean; /** 넓은 판에서 두 칸을 다 쓴다 */ wide?: boolean; children: ReactNode }) {
   return (
-    <section className={`border-t border-line py-4 first:border-t-0 first:pt-0 ${changed ? "brief-changed" : ""}`}>
-      <h3 className="mb-2 flex items-baseline gap-2 text-xs font-semibold text-fg">
-        <span className="num text-fg-muted">{n}.</span>{title}
-        {changed && <span className="rounded-full border border-accent-line/40 bg-brand/10 px-1.5 text-meta font-medium text-accent">방금 바뀜</span>}
-      </h3>
-      <div className="space-y-2 text-sm text-fg-secondary">{children}</div>
+    <section className={`part ${changed ? "brief-changed" : ""}`} data-wide={wide || undefined}>
+      <h3 className="part-h brief-h">{title}{note && <span className="num">{note}</span>}{changed && <Word tone="accent" shape="ok">방금 바뀜</Word>}</h3>
+      {children}
     </section>
   );
 }
 
-function Chips({ label, items }: { label: string; items?: string[] }) {
-  if (!items?.length) return null;
-  return (
-    <div className="flex flex-wrap items-baseline gap-1.5">
-      <span className="w-20 shrink-0 text-xs text-fg-muted">{label}</span>
-      {items.map((x, i) => <span key={i} className="tag">{x}</span>)}
-    </div>
-  );
-}
+/** 이름과 값. 값이 없으면 줄을 만들지 않는다 */
+const Row = ({ name, children }: { name: string; children: ReactNode }) => (children ? <div><dt>{name}</dt><dd>{children}</dd></div> : null);
+const listed = (items?: string[]) => (items?.length ? <Dots items={items} /> : null);
 
-/** 프로젝트 개요서 (목적 · 최종 산출물 / 필요성·배경·문헌근거 / 기술·재료·장비 / 작업·일정 / 추천 트랙)
- *  3.5.0: changed = 방금 AI가 고친 항목 key → 해당 구역에 「방금 바뀜」 표시. 목적 · 최종 산출물도 보여 준다. */
-export function BriefView({ brief, tracks, changed = [] }: { brief: Brief; tracks: TrackInfo[]; changed?: string[] }) {
+/** 개요서의 직군은 "HW" "기획" "공통" 처럼 섞여 온다 */
+const FIELD: Record<string, string> = { ...DISCIPLINE_LABEL, common: "공통" };
+const fieldName = (d?: string) => (d ? FIELD[d.trim().toLowerCase()] ?? d : "");
+
+/** 프로젝트 개요서: 목적과 최종 산출물 → 팀이 더 정할 것 → 근거 · 필요한 것 · 일정 · 트랙
+ *  3.5.0: changed = 방금 AI가 고친 항목 key → 해당 구역에 「방금 바뀜」 표시. 목적 · 최종 산출물도 보여 준다.
+ *  4.30.0: 결론(무엇을 만드나)과 사람이 정할 것을 앞에 두고, 회색 이름표 상자와 0~4 번호를 뺐다. onAnswer 가 있으면 질문을 눌러 의견으로 답한다 */
+export function BriefView({ brief, tracks, changed = [], onAnswer }: { brief: Brief; tracks: TrackInfo[]; changed?: string[]; onAnswer?: (question: string) => void }) {
   const rec = tracks.find((t) => t.track_type === brief.recommended_track);
-  const weeks = Math.max(brief.total_weeks ?? 0, ...(brief.work_packages ?? []).map((w) => (w.start_week ?? 1) + (w.duration_weeks ?? 1) - 1), 1);
+  const works = (brief.work_packages ?? []).map((w) => { const from = Math.max(1, w.start_week ?? 1); return { ...w, from, to: from + Math.max(1, w.duration_weeks ?? 1) - 1 }; });
+  const weeks = Math.max(brief.total_weeks ?? 0, ...works.map((w) => w.to), 1);
   const hit = (...keys: string[]) => keys.some((k) => changed.includes(k));
+  const asks = brief.open_questions ?? [], sources = brief.evidence ?? [];
   return (
-    <div>
+    <div className="brief"><div>
       {(brief.purpose || brief.final_deliverable) && (
-        <Section n={0} title="목적 · 최종 산출물" changed={hit("purpose", "final_deliverable", "title")}>
-          {brief.purpose && <p><span className="text-fg-muted">목적 </span>{brief.purpose}</p>}
-          {brief.final_deliverable && <p><span className="text-fg-muted">최종 산출물 </span>{brief.final_deliverable}</p>}
-        </Section>
+        <section className={`part brief-lead ${hit("purpose", "final_deliverable", "title") ? "brief-changed" : ""}`} aria-label="목적과 최종 산출물">
+          {brief.purpose && <p>{brief.purpose}</p>}
+          <dl className="facts"><Row name="최종 산출물">{brief.final_deliverable}</Row></dl>
+          {hit("purpose", "final_deliverable", "title") && <Word tone="accent" shape="ok">방금 바뀜</Word>}
+        </section>
       )}
-      <Section n={1} title="과제 필요성 · 배경 · 1차 문헌 근거" changed={hit("necessity", "background", "evidence")}>
-        {brief.necessity && <p><span className="text-fg-muted">필요성 </span>{brief.necessity}</p>}
-        {brief.background && <p><span className="text-fg-muted">배경 </span>{brief.background}</p>}
-        {!!brief.evidence?.length && (
-          <ul className="space-y-1 pt-1">
-            {brief.evidence.map((e, i) => (
-              <li key={i} className="flex gap-2 text-xs">
-                <span className="num w-5 shrink-0 text-fg-muted">{i + 1}</span>
-                <span className="flex-1">{e.point}{e.source && <span className="ml-1.5 text-fg-muted">({e.source})</span>}</span>
+      {asks.length > 0 && (
+        <BriefPart title="팀이 더 정할 것" note={`${asks.length}가지`} changed={hit("open_questions")}>
+          <ul className="brief-asks">
+            {asks.map((q, i) => <li key={i}>{onAnswer ? <button type="button" title="이 질문에 의견으로 답하기" onClick={() => onAnswer(q)}><span>{q}</span><b>의견 적기</b></button> : <p>{q}</p>}</li>)}
+          </ul>
+        </BriefPart>
+      )}
+      {(brief.necessity || brief.background) && (
+        <BriefPart title="필요성과 배경" changed={hit("necessity", "background")}>
+          <dl className="facts"><Row name="필요성">{brief.necessity}</Row><Row name="배경">{brief.background}</Row></dl>
+        </BriefPart>
+      )}
+      {sources.length > 0 && (
+        <BriefPart title="문헌 근거" note={`${sources.length}건`} changed={hit("evidence")}>
+          <ul className="brief-sources">{sources.map((e, i) => <li key={i}><p>{e.point}</p>{e.source && <small>{e.source}</small>}</li>)}</ul>
+        </BriefPart>
+      )}
+      {!!(brief.core_technologies?.length || brief.materials_parts?.length || brief.equipment?.length) && (
+        <BriefPart title="필요한 것" changed={hit("core_technologies", "materials_parts", "equipment")}>
+          <dl className="facts"><Row name="핵심 기술">{listed(brief.core_technologies)}</Row><Row name="재료와 부품">{listed(brief.materials_parts)}</Row><Row name="계측 장비">{listed(brief.equipment)}</Row></dl>
+        </BriefPart>
+      )}
+      {works.length > 0 && (
+        <BriefPart wide title="작업과 일정" note={`모두 ${weeks}주`} changed={hit("work_packages", "total_weeks")}>
+          <ul className="brief-works">
+            {works.map((w, i) => (
+              <li key={i} className="grid grid-cols-1 items-center gap-1.5 sm:grid-cols-[minmax(160px,1fr)_2fr] sm:gap-6">
+                <div><p>{w.name}</p><small><span className="num">{w.from === w.to ? `${w.from}주` : `${w.from} ~ ${w.to}주`}</span>{w.discipline && <span>{fieldName(w.discipline)}</span>}{w.deliverable && <span>{w.deliverable}</span>}</small></div>
+                <span className="weeks-bar" style={{ "--from": `${((w.from - 1) / weeks) * 100}%`, "--wide": `${((w.to - w.from + 1) / weeks) * 100}%` } as CSSProperties} aria-hidden><i /></span>
               </li>
             ))}
           </ul>
-        )}
-      </Section>
-      <Section n={2} title="필요 핵심 기술 · 재료/부품 · 계측장비" changed={hit("core_technologies", "materials_parts", "equipment")}>
-        <Chips label="핵심 기술" items={brief.core_technologies} />
-        <Chips label="재료/부품" items={brief.materials_parts} />
-        <Chips label="계측장비" items={brief.equipment} />
-      </Section>
-      <Section n={3} title={`세부 수행 작업 & 개략 일정 (총 ${brief.total_weeks ?? "?"}주)`} changed={hit("work_packages", "total_weeks")}>
-        <div className="space-y-1">
-          {(brief.work_packages ?? []).map((w, i) => {
-            const start = Math.max(1, w.start_week ?? 1);
-            const dur = Math.max(1, w.duration_weeks ?? 1);
-            return (
-              <div key={i} className="grid grid-cols-1 items-center gap-1.5 text-xs sm:grid-cols-[minmax(160px,1fr)_2fr] sm:gap-3">
-                <div className="break-keep text-fg sm:truncate" title={w.deliverable}>
-                  {w.name} {w.discipline && <span className="text-fg-muted">· {w.discipline}</span>}
-                </div>
-                <div className="relative h-4 rounded-full bg-surface-subtle sm:rounded">
-                  <div className="absolute top-0 h-4 rounded-full bg-brand/60 sm:rounded sm:bg-fg-subtle/70"
-                    style={{ left: `${((start - 1) / weeks) * 100}%`, width: `${(dur / weeks) * 100}%` }} />
-                  <span className="num absolute right-1.5 top-0 text-meta leading-4 text-fg-secondary">W{start}–{start + dur - 1}</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </Section>
-      <Section n={4} title="추천 과제 트랙" changed={hit("recommended_track", "track_reason", "skippable", "open_questions")}>
-        <p className="text-fg-strong"><TrackLabel type={brief.recommended_track} name={rec?.name ?? brief.recommended_track} /></p>
-        {rec && <p className="text-xs text-fg-muted">단계: {rec.stages.map((s) => s.label).join(" → ")}</p>}
-        {brief.track_reason && <p className="text-xs">{brief.track_reason}</p>}
-        {!!brief.skippable?.length && <p className="text-xs text-fg-muted">생략 가능: {brief.skippable.join(", ")}</p>}
-        {!!brief.open_questions?.length && (
-          <div className="pt-2">
-            <div className="text-xs text-fg-muted">팀이 더 정할 것</div>
-            <ul className="mt-1 list-disc pl-5 text-xs">{brief.open_questions.map((q, i) => <li key={i}>{q}</li>)}</ul>
-          </div>
-        )}
-      </Section>
-    </div>
+        </BriefPart>
+      )}
+      <BriefPart wide title="추천 트랙" changed={hit("recommended_track", "track_reason", "skippable")}>
+        <p className="brief-track"><TrackLabel type={brief.recommended_track} name={rec?.name ?? brief.recommended_track} /></p>
+        {brief.track_reason && <p className="part-note">{brief.track_reason}</p>}
+        <dl className="facts"><Row name="단계">{listed(rec?.stages.map((s) => s.label))}</Row><Row name="건너뛸 수 있는 것">{listed(brief.skippable)}</Row></dl>
+      </BriefPart>
+    </div></div>
   );
 }
 

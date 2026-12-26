@@ -19,7 +19,7 @@ import SwipeableRow, { useUndo } from "./SwipeableRow";
 import RecentAiResults from "./RecentAiResults";
 import SegmentedTrackBar from "./SegmentedTrackBar";
 import StatStrip from "./StatStrip";
-import { Word, clean } from "./ui";
+import { DueWord, Word, clean } from "./ui";
 import type { InspectKey } from "./InspectorDrawer";
 import { useAuth } from "../context/AuthContext";
 import { TrackIcon } from "./Glyphs";
@@ -358,19 +358,16 @@ export default function MobileStatusHome({
         {/* 다가오는 마일스톤 */}
         {showMs && (
           <Section id="ms" title="다가오는 마일스톤" count={msItems.length} hint={hintAt === "ms" ? "줄을 오른쪽으로 밀면 완료, 왼쪽으로 밀면 연기입니다." : undefined}>
-            {msItems.map((m) => {
-              const dd = dday(m.due_date);
-              return (
-                <SwipeableRow key={m.id} flipId={`ms:${m.id}`}
-                  onRight={msManage ? { label: "완료", exits: true, run: () => doneMs(m) } : undefined}
-                  onLeft={msManage ? { label: "일정 연기", run: () => setPostpone({ kind: "ms", m }) } : undefined}>
-                  <MobileTactileCard title={m.title}
-                    statusBadge={dd && <Word tone={dd.n < 0 ? "danger" : dd.n <= 3 ? "warn" : "muted"}>{dd.label}</Word>}
-                    kicker={<><ProjectTag id={m.project_id} name={projects.find((p) => p.project_id === m.project_id)?.project_name || "공통"} /><span className="num shrink-0">{fmtDay(m.due_date)}</span></>}
-                    onPress={() => m.project_id && onOpen(m.project_id)} />
-                </SwipeableRow>
-              );
-            })}
+            {msItems.map((m) => (
+              <SwipeableRow key={m.id} flipId={`ms:${m.id}`}
+                onRight={msManage ? { label: "완료", exits: true, run: () => doneMs(m) } : undefined}
+                onLeft={msManage ? { label: "일정 연기", run: () => setPostpone({ kind: "ms", m }) } : undefined}>
+                <MobileTactileCard title={m.title}
+                  statusBadge={<DueWord due={m.due_date} />}
+                  kicker={<><ProjectTag id={m.project_id} name={projects.find((p) => p.project_id === m.project_id)?.project_name || "공통"} /><span className="num shrink-0">{fmtDay(m.due_date)}</span></>}
+                  onPress={() => m.project_id && onOpen(m.project_id)} />
+              </SwipeableRow>
+            ))}
           </Section>
         )}
 

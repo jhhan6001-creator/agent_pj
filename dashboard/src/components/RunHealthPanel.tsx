@@ -1,8 +1,10 @@
 // Platform 4.20.0 · 작업 GPS 안의 「멈춘 실행」 안내: 실패 직군 → 원인 → 남은 결과 → 가능한 다음 행동
 //  판정(손상 여부 · 재시도 가능 여부 · 남은 결과)은 서버가 한다. 화면은 받은 값만 그린다.
+// Platform 4.30.0 (ADR 050): 탈 난 것만 표시를 단다. 멀쩡히 남은 결과에는 「검증 통과」 칩을 붙이지 않는다.
 import { useState } from "react";
 import { type RunHealth } from "../api/client";
 import { Disclosure } from "./motion";
+import { Word } from "./ui";
 import PlanPreviewDialog from "./PlanPreviewDialog";
 
 const SOURCE: Record<string, string> = {
@@ -19,32 +21,17 @@ export default function RunHealthPanel({ projectId, health, canRun, onOpenFiles,
   if (!health || (!health.damaged && !health.failed.length)) return null;
   const { failed, preserved, damaged, request } = health;
   return (
-    <div className="space-y-2" data-run-health={damaged ? "damaged" : "failed"}>
-      {failed.map((f) => (
-        <p key={f.task_id || f.agent_id} className="break-keep">
-          <span className="font-semibold text-danger">{f.label} 실패</span>
-          {f.reason && <span className="text-fg-secondary"> · {f.reason}</span>}
-        </p>
-      ))}
+    <div className="halt" data-run-health={damaged ? "damaged" : "failed"}>
+      {failed.map((f) => <p key={f.task_id || f.agent_id}><Word tone="danger" shape="stop">{f.label} 실패</Word>{f.reason && <span>{f.reason}</span>}</p>)}
+      {health.retry_blocked && <p><b>{health.retry_blocked}</b></p>}
       {preserved.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="text-t5 text-fg-muted">남아 있는 결과</span>
-          {preserved.map((p) => (
-            <span key={p.task_id} className="inline-flex max-w-full items-center gap-1.5">
-              <span className="truncate" title={p.title || undefined}>{p.label}{p.title ? ` · ${p.title}` : ""}</span>
-              <span className="chip shrink-0" data-tone={p.needs_check ? "warn" : "ok"}>{p.needs_check ? "통과 · 원문 대조 필요" : "검증 통과"}</span>
-            </span>
-          ))}
-          {onOpenFiles && <button type="button" className="btn-ghost py-1 text-xs" onClick={onOpenFiles}>결과 보기</button>}
-        </div>
+        <div className="halt-left"><h3>남아 있는 결과</h3>
+          <ul>{preserved.map((p) => <li key={p.task_id}><span>{p.label}</span>{p.title && <span>{p.title}</span>}{p.needs_check && <Word tone="warn" shape="warn">원문 대조 필요</Word>}</li>)}</ul>
+          {onOpenFiles && <button type="button" className="btn-quiet" onClick={onOpenFiles}>결과 보기</button>}</div>
       )}
-      {health.retry_blocked && <p className="break-keep font-medium text-fg-strong">{health.retry_blocked}</p>}
       {damaged && request && (
         <Disclosure summary="입력 원문 확인">
-          <div className="rounded-lg border border-line bg-surface-subtle p-3">
-            <p className="text-t5 text-fg-muted">{SOURCE[request.source] ?? SOURCE[""]}</p>
-            {request.text && <p className="mt-1 whitespace-pre-wrap break-words text-fg">{request.text}</p>}
-          </div>
+          <div className="halt-source"><p>{SOURCE[request.source] ?? SOURCE[""]}</p>{request.text && <blockquote>{request.text}</blockquote>}</div>
         </Disclosure>
       )}
       {canRun && health.can_preview && <button type="button" className="btn-primary" onClick={() => setPreview(true)}>새 계획 미리보기</button>}

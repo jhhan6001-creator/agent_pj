@@ -24,6 +24,9 @@ export function splitBriefAnswer(text: string, changes: { label: string }[] = []
   return { rows, more: changes.map((c) => c.label).filter((l) => !said.has(l)), asks };
 }
 
+/** 뒤에 다른 문장을 이어 붙일 글. 서버가 보낸 이유는 마침표가 있을 때도 없을 때도 있다 */
+export const sentence = (text: string) => { const t = text.trim(); return !t || /[.!?…]$/.test(t) ? t : `${t}.`; };
+
 /** 지시 하나와 그에 딸린 답을 한 묶음으로. 앞에 지시가 없는 답은 저희끼리 한 묶음이 된다 */
 export function turnsOf<T extends { role: string }>(items: T[]): T[][] {
   const out: T[][] = [];

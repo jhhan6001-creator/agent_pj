@@ -4,9 +4,9 @@
 // 4.30.0 (ADR 050): 붉은 카드 대신 줄로 놓고 선으로만 나눈다. 색은 기한이 지났거나 가까운 날짜 글자에만 쓴다.
 import { useEffect, useState } from "react";
 import { Check, Plus } from "lucide-react";
-import { IconDue, IconMeeting } from "./icons/AxIcons";
-import { api, dday, type Milestones, type MMItem, type Project } from "../api/client";
-import { Card, CloseButton, Empty } from "./ui";
+import { IconMeeting } from "./icons/AxIcons";
+import { api, type Milestones, type MMItem, type Project } from "../api/client";
+import { Card, CloseButton, DueWord, Empty } from "./ui";
 import { DisciplineBadge } from "./TeamPulseWidget";
 import { SegTabs } from "./SegTabs";
 
@@ -118,15 +118,13 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
 }
 
 function MilestoneRow({ m, name, manage, onDone }: { m: MMItem; name: string; manage: boolean; onDone: () => void }) {
-  const d = dday(m.due_date);
-  const tone = !d || d.n > 2 ? "text-fg-muted" : d.n < 0 ? "font-semibold text-danger" : "font-semibold text-warn";
   return (
     <li className="flex min-h-[2.9333rem] items-center gap-3 py-1.5 text-sm">
       <button disabled={!manage} onClick={onDone} aria-label={`${m.title} 완료로 표시`} title={manage ? "완료로 표시" : "팀장만 변경할 수 있습니다"} className="tick-box"><Check className="h-3.5 w-3.5" aria-hidden /></button>
       <span className="min-w-0 flex-1 text-t4 text-fg">{m.title}</span>
       <DisciplineBadge d={m.owner_discipline} />
       <span className="max-w-[16rem] truncate text-fg-muted max-md:hidden" title={name}>{name}{m.source !== "manual" ? ` · ${SOURCE[m.source]}` : ""}</span>
-      <span className={`num inline-flex w-20 shrink-0 items-center justify-end gap-1 ${tone}`}>{d ? <><IconDue className="h-4 w-4" />{d.label}</> : "마감 없음"}</span>
+      <span className="inline-flex w-20 shrink-0 justify-end text-fg-muted">{m.due_date ? <DueWord due={m.due_date} /> : "마감 없음"}</span>
     </li>
   );
 }

@@ -114,7 +114,7 @@ const checks = {
       ok(`${w}: 돌아오면 같은 스크롤`, Math.abs(y2 - y1) < 3 && y1 > 0, `${y0} ${y1} ${y2}`);
       ok(`${w}: 돌아오면 누른 행에 초점`, (await active(page)).includes("과제 계획 보기"), await active(page));
       await page.goForward();
-      await page.waitForTimeout(500);
+      await page.getByRole("tab", { selected: true, name: "과제 계획" }).waitFor({ timeout: 4000 }).catch(() => {});
       ok(`${w}: 앞으로 가면 떠날 때 탭`, (await page.getByRole("tab", { selected: true }).first().innerText()).includes("과제 계획"));
       await ctx.close();
     }
@@ -669,6 +669,77 @@ const checks = {
     await sheet.waitFor({ state: "hidden", timeout: 2000 }).catch(() => {});
     ok("휴대폰: 사람을 누르면 창이 닫히고 그 사람의 이력으로 간다", !(await sheet.count()) && /#history\?by=sumin\.lee/.test(phone.page.url()), phone.page.url());
     ok("휴대폰 오류 없음", !phone.errors.length, phone.errors[0]);
+    await phone.ctx.close();
+  },
+  /** 4.30.0 (ADR 050): 아이디어방. 제안서의 인용과 의견을 오가고, 적던 글은 잃지 않는다 */
+  async "idea"(ok) {
+    const { ctx, page, errors } = await open(PC, { hash: "p/P-SYN-004", scenario: "idea", init: () => localStorage.setItem("rdax.idea.seen.P-SYN-004", "3") });
+    const doc = page.locator(".idea-doc"), note = (n) => page.locator(`#opinion-${n}`), ask = page.getByRole("textbox", { name: "제안서 수정 요청" });
+    const inside = (sel) => page.evaluate((s) => !!document.activeElement?.closest(s), sel);
+    await doc.waitFor({ timeout: 8000 });
+    const pill = page.getByRole("button", { name: "새 의견 2개 보기" });
+    ok("다녀간 뒤 올라온 남의 의견만 새 의견으로 센다", (await pill.count()) === 1 && (await page.getByText("새 의견", { exact: true }).count()) === 2);
+    await pill.click();
+    await page.waitForTimeout(500);
+    ok("누르면 첫 새 의견이 펼쳐지고 알림은 사라진다", (await note(4).locator(".opinion-head").getAttribute("aria-expanded")) === "true" && !(await pill.count()) && (await inside("#opinion-4")));
+    await doc.scrollIntoViewIfNeeded();
+    const cite = doc.locator('[data-cite="2"]').first();
+    await cite.scrollIntoViewIfNeeded();
+    const y0 = (await doc.boundingBox()).y;
+    await cite.click();
+    await page.waitForTimeout(600);
+    const seen = await note(2).boundingBox();
+    ok("인용을 누르면 읽던 제안서는 그대로 있고 의견만 그 자리로 간다", Math.abs((await doc.boundingBox()).y - y0) < 1 && (await inside("#opinion-2")) && seen.y >= 0 && seen.y < PC.height - 100, `${y0} ${seen.y}`);
+    await note(2).getByRole("button", { name: "v2 본문에서 보기" }).click();
+    await page.waitForTimeout(400);
+    ok("의견에서 본문의 인용으로 돌아온다", await page.evaluate(() => document.activeElement?.getAttribute("data-cite") === "2"), await active(page));
+
+    const words = "두께 조건을 표로 바꿔 줘";
+    await ask.fill(words);
+    await page.getByRole("radiogroup", { name: "제안서" }).getByRole("radio", { name: "v1" }).click();
+    ok("옛 판을 볼 때는 고쳐 쓰기를 최신 판으로 안내한다", (await page.getByRole("article", { name: "제안서 v1" }).count()) === 1 && !(await ask.count()));
+    await page.locator(".dlg-wait").getByRole("button", { name: "v2 보기" }).click();
+    ok("최신 판으로 돌아오면 적던 글이 남아 있다", (await ask.inputValue()) === words);
+    await page.getByRole("tab", { name: "과제 계획" }).click();
+    await page.getByRole("tab", { name: /개요/ }).click();
+    ok("다른 탭에 다녀와도 적던 글이 남고, 브라우저 저장소에는 두지 않는다", (await ask.inputValue()) === words
+      && !(await page.evaluate((w) => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes(w), words)));
+    await ctx.route(/\/idea\/drafts$/, (r) => r.fulfill({ status: 409, json: { detail: "다른 분이 먼저 고쳐 썼습니다" } }));
+    await ask.press("Enter");
+    const alert = page.getByRole("alert").filter({ hasText: "초안을 쓰지 못했습니다" });
+    await alert.waitFor({ timeout: 4000 }).catch(() => {});
+    ok("요청이 실패하면 이유를 말하고 적은 글을 되살린다", (await alert.count()) === 1 && (await ask.inputValue()) === words, await ask.inputValue());
+
+    await page.locator(".brief-asks").getByRole("button").first().click();
+    await page.waitForTimeout(400);
+    ok("개요서의 정할 것을 누르면 의견 칸에 질문이 적힌다", (await inside(".idea-compose")) && /니켈 용출 허용 기준/.test(await page.evaluate(() => document.activeElement?.value ?? "")), await active(page));
+    const one = note(1).locator(".opinion-head");
+    if ((await one.getAttribute("aria-expanded")) !== "true") await one.click();
+    const photo = note(1).locator(".opinion-photos a").first();
+    await photo.click();
+    const box = page.getByRole("dialog", { name: /사진 크게 보기/ });
+    await box.waitFor();
+    await page.keyboard.press("ArrowRight");
+    ok("사진은 ← → 로 넘긴다", /2 \/ 2/.test(await box.innerText()), await box.innerText());
+    await page.keyboard.press("Escape");
+    await box.waitFor({ state: "detached", timeout: 2000 }).catch(() => {});
+    ok("Esc 로 닫으면 누른 사진으로 돌아온다", !(await box.count()) && (await photo.evaluate((e) => e === document.activeElement)), await active(page));
+    ok("오류 없음", !errors.length, errors[0]);
+    await ctx.close();
+
+    const phone = await open(PHONE, { hash: "p/P-SYN-004", scenario: "idea" });
+    const p = phone.page, title = p.locator(".topbar-title");
+    await p.locator(".idea-doc").waitFor({ timeout: 8000 });
+    const hidden = () => title.evaluate((e) => getComputedStyle(e).visibility === "hidden");
+    ok("휴대폰: 큰 제목이 보이는 동안 위쪽 작은 제목은 비켜 있다", await hidden());
+    await p.locator('.idea-doc [data-cite="2"]').first().scrollIntoViewIfNeeded();
+    await p.waitForTimeout(400);
+    ok("휴대폰: 내려가면 위쪽 제목이 나온다", !(await hidden()));
+    await p.locator('.idea-doc [data-cite="2"]').first().click();
+    await p.waitForTimeout(600);
+    const at = await p.locator("#opinion-2").boundingBox();
+    ok("휴대폰: 인용을 누르면 의견 탭의 그 의견으로 간다", (await p.getByRole("tab", { name: /자유의견/ }).getAttribute("aria-selected")) === "true" && at && at.y >= 0 && at.y < PHONE.height - 160, JSON.stringify(at));
+    ok("휴대폰: 가로 넘침 · 오류 없음", !phone.errors.length && (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), phone.errors[0]);
     await phone.ctx.close();
   },
   async "overflow"(ok) {

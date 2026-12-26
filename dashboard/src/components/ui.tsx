@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { EMPTY_ART, type EmptyArtKind } from "./EmptyArt";
 import type { NodeStatus, Signal } from "../api/client";
+import { dday } from "../lib/dates";
 import { StatusMark, type MarkShape } from "./Glyphs";
 
 /** 상태 색은 data-tone 한 이름으로 고른다(9.3). 클래스 문자열은 지금 모양을 위한 것 */
@@ -40,6 +41,12 @@ export function CloseButton({ onClick, label = "닫기", title, disabled, focus 
 export type WordTone = "muted" | "neutral" | "accent" | "run" | "warn" | "danger" | "lead";
 export function Word({ tone = "muted", shape, children, className = "" }: { tone?: WordTone; shape?: MarkShape; children: ReactNode; className?: string }) {
   return <span className={`word ${className}`} data-tone={tone}>{shape && <StatusMark shape={shape} />}{children}</span>;
+}
+
+/** 남은 날 「D-3」 · 「오늘 마감」 · 「2일 지남」. 색은 오늘(호박)과 지난 기한(빨강)에만 */
+export function DueWord({ due, className = "" }: { due: string; className?: string }) {
+  const d = dday(due);
+  return d ? <Word tone={d.n < 0 ? "danger" : d.n === 0 ? "warn" : "muted"} className={`num ${className}`}>{d.label}</Word> : null;
 }
 
 export const STATUS_META: Record<NodeStatus, { label: string; cls: string; tone: Tone }> = {

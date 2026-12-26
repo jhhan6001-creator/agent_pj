@@ -122,7 +122,8 @@ def test_research_tabs_and_grade_counts():
 def test_idea_room_stepper_and_light():
     idea = read("components/IdeaRoomPanel.tsx")
     assert "bg-ink-900" not in idea and "bg-overlay/[0.08]" not in idea
-    assert 'aria-current={i === cur ? "step" : undefined}' in idea
+    # 4.30.0(ADR 050): 진행 단계는 과제 계기판과 같은 레일(CourseView)이 그린다
+    assert "<CourseView" in idea and 'aria-current={i === at ? "step" : undefined}' in read("components/CourseView.tsx")
     assert "light-edge" in idea and 'data-source="personal"' in idea
     assert "glass-thin" in idea and "새 의견 {unread.length}개 보기" in idea
     assert 'label="아이디어방 보기"' in idea and "<SegTabs" in idea

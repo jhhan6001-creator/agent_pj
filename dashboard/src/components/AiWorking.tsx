@@ -82,7 +82,7 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
             {wait && <span className="shrink-0 rounded border border-warn-icon/40 bg-warn-led/10 px-1.5 text-meta font-semibold text-warn">대기</span>}
           </div>
           <div className={`truncate text-sm font-semibold ${wait ? "text-warn" : "text-fg-strong"}`}>{shown}</div>
-          <div className={`text-xs ${wait ? "text-warn/90" : "truncate text-fg-muted"}`}>{tidy(sub)}</div>
+          <div className={`break-keep text-xs ${wait ? "text-warn/90" : "line-clamp-2 text-fg-muted"}`}>{tidy(sub)}</div>
         </div>
         <span className="num shrink-0 text-t5 text-fg-muted">{spanText(elapsed)}</span>
       </div>
