@@ -10,21 +10,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check } from "lucide-react";
 import type { BusEvent } from "../api/client";
-import { engineFor, personalFor, useAiActivity } from "../lib/aiActivity";
+import { agentWords, cleanStep, engineFor, personalFor, useAiActivity } from "../lib/aiActivity";
 import { spanText } from "../lib/dates";
 import { ENGINE_INK, EngineGlyph, PERSONAL_INK, PersonalGlyph, providerName } from "./AiSignals";
 import { ProviderMark, providerKey } from "./ProviderMark";
 import { useOffscreenPause } from "../hooks/useOffscreenPause";
-
-/** 진행 메시지에서 이모지 · [태그] 를 걷어 사람이 읽는 문장만 남긴다 (순수 함수) */
-export function cleanStep(msg = ""): string {
-  return msg
-    .replace(/^[\p{Extended_Pictographic}️‍\s]+/u, "")
-    .replace(/^\[[^\]]{1,24}\]\s*/, "")
-    .replace(/\*/g, "")
-    .replace(/\.{3}$|…$/, "")
-    .trim();
-}
 
 /** 출처 한 줄 (순수 함수) — PC 이름 없이 「내 AI · GPT」 / 「홍길동님의 개인 AI」 / 「AX 코어 엔진 · 분석 담당」 */
 export function sourceLabel({ personal, who = "", provider = "", agent = "" }: { personal: boolean; who?: string; provider?: string; agent?: string }): string {
@@ -52,7 +42,7 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
     for (const e of events) {
       if (e.project_id !== projectId || e.type !== "progress") continue;
       if (e.created_at && Date.parse(e.created_at) < since - 2000) continue;
-      const s = cleanStep(e.message);
+      const s = agentWords(cleanStep(e.message));
       if (s && out[out.length - 1] !== s) out.push(s);
     }
     return out.slice(-4);

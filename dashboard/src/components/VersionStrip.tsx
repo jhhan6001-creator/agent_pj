@@ -18,23 +18,26 @@ const Mark = ({ state }: { state?: State | null }) => (state ? (
   </>
 ) : null);
 
-interface PickProps { label: string; items: VersionItem[]; value: string; onChange: (id: string) => void; max?: number }
+interface PickProps {
+  label: string; items: VersionItem[]; value: string; onChange: (id: string) => void; max?: number;
+  /** 띠에 늘어선 것을 부르는 말 */ noun?: string; /** 이름이 긴 띠(실행 시각)는 휴대폰에서 고르기 한 칸으로 모은다 */ compact?: boolean;
+}
 
 /** 판본 고르기: 새것 몇 개는 바로 누르고, 나머지는 고르기 한 칸에 모은다 */
-export function VersionPick({ label, items, value, onChange, max = 5 }: PickProps) {
-  const shown = items.slice(0, max), older = items.slice(max);
+export function VersionPick({ label, items, value, onChange, max = 5, noun = "판본", compact = false }: PickProps) {
+  const shown = compact && items.length > 1 ? [] : items.slice(0, max), older = items.slice(shown.length);
   const old = older.some((i) => i.id === value);
   return (
     <div className="versions-pick">
       {items.length === 1 ? (
         <span className="versions-one"><b className="num">{items[0].name}</b>{items[0].state?.shape && <Word tone={items[0].state.tone} shape={items[0].state.shape}>{items[0].state.text}</Word>}</span>
-      ) : (
-        <SegChoice size="sm" label={`${label} 판본`} value={value} onChange={onChange}
+      ) : shown.length > 0 && (
+        <SegChoice size="sm" label={noun === label ? label : `${label} ${noun}`} value={value} onChange={onChange}
           items={shown.map((i) => ({ id: i.id, label: <span className="num">{i.name}</span>, badge: <Mark state={i.state} />, title: i.state?.text }))} />
       )}
       {older.length > 0 && (
-        <select className="input versions-old" aria-label={`${label} 이전 판본`} data-on={old || undefined} value={old ? value : ""} onChange={(e) => onChange(e.target.value)}>
-          <option value="" disabled>이전 판본 {older.length}개</option>
+        <select className="input versions-old" aria-label={!shown.length ? label : noun === label ? `이전 ${noun}` : `${label} 이전 ${noun}`} data-on={old || undefined} value={old ? value : ""} onChange={(e) => onChange(e.target.value)}>
+          {shown.length > 0 && <option value="" disabled>이전 {noun} {older.length}개</option>}
           {older.map((i) => <option key={i.id} value={i.id}>{i.name}{i.state?.text ? ` (${i.state.text})` : ""}</option>)}
         </select>
       )}

@@ -225,7 +225,7 @@ export function VoiceMemo({ open, onClose, projects, toast, onDone, onBottleneck
       <div className="win-form">
         {supported ? (
           <button className="btn-ghost wide justify-center" onClick={rec ? stop : startRec} aria-pressed={rec}>
-            {rec ? <><Square className="h-5 w-5" />멈추기 <span className="num text-fg-muted">{left}초</span></> : <><IconVoice className="h-5 w-5" />누르고 10초 동안 말하기</>}
+            {rec ? <><Square aria-hidden className="h-4 w-4 fill-current" />멈추기 <span className="num text-fg-muted">{left}초</span></> : <><IconVoice className="h-5 w-5" />누르고 10초 동안 말하기</>}
           </button>
         ) : <p className="wide">이 브라우저는 음성 인식을 지원하지 않습니다. 키보드의 받아쓰기 단추로 입력하세요.</p>}
         <label className="wide"><span className="label">메모</span>

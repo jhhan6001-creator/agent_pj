@@ -995,7 +995,7 @@ export default function GlobalCopilot({
         />
         {sending ? (
           <button type="button" onClick={stop} className={`btn-icon-metal ${mobile ? "h-11 w-11" : "h-9 w-9"}`} aria-label="응답 중지">
-            <Square className="h-4 w-4" />
+            <Square aria-hidden className="h-3.5 w-3.5 fill-current" />
           </button>
         ) : (
           <button type="button" disabled={uploading || !askText.trim()} onClick={() => void send()}

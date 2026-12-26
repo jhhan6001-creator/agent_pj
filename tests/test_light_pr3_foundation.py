@@ -43,7 +43,7 @@ def test_light_css_imported_after_index():
 # ② 모든 규칙 선택자가 밝은 판 범위로 시작(4.16.0: 밝은 판이 기본이라 :root:not([data-theme="dark"]))
 def test_light_css_rules_scoped_to_light():
     sels = _rules(read("styles/light.css"))
-    assert len(sels) > 20  # 규칙을 실제로 읽었는지 보는 하한. 4.30.0에서 달력 규칙을 index.css 한 곳으로 모아 36개 → 29개로 줄었다
+    assert len(sels) > 15  # 규칙을 실제로 읽었는지 보는 하한. 4.30.0에서 달력 규칙을 index.css 한 곳으로 모으고 흐름도 라이브러리 규칙을 없애 36개 → 20개로 줄었다
     for sel in sels:
         for part in sel.split(","):
             assert part.strip().startswith(':root:not([data-theme="dark"])'), part
@@ -107,8 +107,10 @@ def test_shell_light_assets():
 
 # 상태 표지는 tone 필드로(9.3)
 def test_status_meta_tone():
+    # 4.30.0(ADR 050): 알약 · 신호 배지 두 벌을 지우고 상태 글자(Word) 하나로 모았다. 어느 상태가 어느 색인지는 화면별 말 목록이 정하고, 고르는 이름은 그대로 data-tone 이다
     ui = read("components/ui.tsx")
-    assert 'export type Tone = "ok" | "run" | "warn" | "danger" | "personal" | "neutral";' in ui
-    assert ui.count("tone: \"") >= 14
-    assert "data-tone={m.tone}" in ui and "sky-" not in ui
+    assert 'export type WordTone = "muted" | "neutral" | "accent" | "run" | "warn" | "danger" | "lead";' in ui
+    assert "data-tone={tone}" in ui and "sky-" not in ui
+    assert "STATUS_META" not in ui and "SIGNAL_META" not in ui
+    assert read("lib/homeSignals.ts").count("tone: \"") >= 5 and "export const say" in read("lib/bench.ts")
     assert '.chip[data-tone="ok"]' in read("index.css")

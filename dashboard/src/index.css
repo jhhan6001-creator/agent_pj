@@ -151,7 +151,6 @@ p, li, dd { text-wrap: pretty; }
 .markdown pre { @apply my-2 overflow-x-auto rounded-lg bg-canvas p-3; }
 .markdown blockquote { @apply my-2.5 border-l border-line-strong pl-3.5 text-fg-secondary; }
 
-.react-flow__attribution { display: none; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: rgb(var(--scrollbar-thumb, var(--c-line-inspect))); border-radius: 8px; }
 ::-webkit-scrollbar-thumb:hover { background: rgb(var(--scrollbar-thumb-hover, var(--c-line-inspect))); }
@@ -233,9 +232,6 @@ p, li, dd { text-wrap: pretty; }
 .cal-daypick .fc-daygrid-more-link { margin: 0; padding: 0; width: 100%; text-align: center; font-size: 0.8667rem; color: rgb(var(--c-fg-muted)); }
 .cal-daypick .fc .fc-daygrid-day.cal-picked { background-color: rgb(var(--c-accent-soft)); box-shadow: inset 0 0 0 1.5px rgb(var(--c-accent-icon)); }
 @media (prefers-reduced-motion: reduce) { .cal-add { transition: none; } }
-/* v0.85: 흐름도 라이브러리 기본 글자(10~12px)도 13px 이상으로 */
-.react-flow__edge-text { font-size: 0.9333rem; }
-.react-flow__node-input, .react-flow__node-default, .react-flow__node-output, .react-flow__node-group { font-size: 0.9333rem; }
 
 /* ================================================================ v0.91 모바일 (< 768px) · PWA
    PC(≥768px) 화면은 v0.85 규칙(52px 행 · 13px 최소) 그대로 두고, 아래 규칙은 768px 미만에서만 적용한다.
@@ -476,11 +472,19 @@ button.kpi-cell:hover::after, button.kpi-cell:focus-visible::after { transform: 
   min-width: 24px; min-height: 24px; /* 4.15.0 10.12: axe target-size 24px */
   padding: 0; background: none; border: 0; cursor: pointer; outline: none; }
 .office-hit:focus-visible { outline: 2px solid rgb(var(--c-brand)); outline-offset: 1px; }
+/* 글자 크기는 그림판 단위(1 = 화면 1.12px). 휴대폰은 그림이 절반으로 줄어 글자만 되돌려 키우고, 캐릭터 이름은 말풍선이 말한다 */
+.office-sign, .office-name { font-size: 11.7px; /* design-lint-disable-line L13: 그림판 단위라 화면에서는 13px */ }
+.office-sign:is([data-zone="review"], [data-zone="lounge"], [data-zone="lab"]), .office-name { dominant-baseline: hanging; }
+@container (max-width: 520px) {
+  .office-sign { font-size: 22px; }
+  .office-name { display: none; }
+  .office-sign[data-zone="review"] { translate: 0 42px; }
+}
 .office-name { paint-order: stroke; stroke: rgb(var(--c-surface)); stroke-width: 3px; stroke-linejoin: round; transition: opacity var(--dur-hover) ease; }
 .office-name[data-rest] { opacity: 0; } .office-hit:is(:hover, :focus-visible) .office-name { opacity: 1; }
 .office-agent:has(.office-hit:is(:hover, :focus-visible)) { z-index: 999 !important; /* design-lint-disable-line L15: 오피스 그림판 안 국소 층. 손을 댄 캐릭터를 맨 앞에 세운다 */ }
 .office-bubble { position: absolute; left: 0; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; max-width: 150px; border-radius: 6px;
-  white-space: nowrap; padding: 2px 7px; font-size: clamp(10px, calc(10.5 * var(--u)), 12.5px); line-height: 1.45; color: rgb(var(--c-fg));
+  white-space: nowrap; padding: 2px 7px; font-size: 13px; line-height: 1.45; color: rgb(var(--c-fg));
   background: rgb(var(--c-surface-raised)); border: 1px solid rgb(var(--c-line-strong)); box-shadow: var(--shadow-e1); pointer-events: none; }
 .office-bubble::after { content: ""; position: absolute; left: var(--tail, 50%); bottom: -5px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg);
   background: rgb(var(--c-surface-raised)); border-right: 1px solid rgb(var(--c-line-strong)); border-bottom: 1px solid rgb(var(--c-line-strong)); }
@@ -586,10 +590,9 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
 .pick { transition: background-color var(--dur-fast) var(--ease-enter), box-shadow var(--dur-fast) var(--ease-enter), color var(--dur-fast) var(--ease-enter); }
 .pick[aria-pressed="true"] { box-shadow: inset 2px 0 0 var(--color-focus), 0 0 0 1px rgb(var(--c-brand) / 0.45); }
 
-/* 흐름도: 바뀐 노드는 아이콘 · 상태 이름만 한 번 밝아진다(같은 사건이 다시 와도 재생하지 않음) */
+/* 흐름도: 바뀐 단계는 상태 글자만 한 번 밝아진다(같은 사건이 다시 와도 재생하지 않음) */
 @keyframes node-changed { 0% { opacity: 0.35; } 100% { opacity: 1; } }
 .node-changed { animation: node-changed var(--dur-changed-in) var(--ease-enter) both; }
-.react-flow__edge-path { transition: stroke var(--dur-fast) var(--ease-enter), stroke-width var(--dur-fast) var(--ease-enter), opacity var(--dur-fast) var(--ease-enter); }
 
 /* 4.20.0 판본 비교: 고른 변경 위치로 두 판의 그림이 함께 움직인다(200ms). 고른 표시는 테두리로 한 번만 강조(220ms).
    상자 이름 크기에 맞춰 그림을 넣어 표시와 그림이 같은 비율로 놓인다. 모션 감소는 위 전역 규칙이 즉시 최종 상태로 만든다 */

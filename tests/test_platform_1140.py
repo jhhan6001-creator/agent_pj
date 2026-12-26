@@ -68,7 +68,9 @@ def test_idea_room_never_claims_reflection():
 
 
 def test_pipeline_and_connect_layers():
+    # 4.30.0(ADR 050): 끌고 확대하는 캔버스와 따로 있던 단계 목록을 「빛길 + 걸린 시간」으로 합쳤다. 도표 라이브러리도 뺐다
     flow = read("pages/LivePipeline.tsx")
-    assert "function StepList" in flow and "MiniMap" not in flow and "nodesDraggable={false}" in flow
+    assert "<RunStage" in flow and "<RunLanes" in flow and "MiniMap" not in flow
+    assert "@xyflow" not in (SRC.parent / "package.json").read_text(encoding="utf-8") and "xyflow" not in read("main.tsx")
     ai = read("pages/MyAiConnectionPage.tsx")
     assert "export function connectLayers" in ai and "계정 연결은 그대로입니다" in ai

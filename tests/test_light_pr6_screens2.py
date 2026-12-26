@@ -84,12 +84,13 @@ def test_cost_panel_chart_vars():
 
 # ⑥ T-21 흐름도 고른 단계 연결선
 def test_t21_flow_selected_edge():
-    flow = read("pages/LivePipeline.tsx")
-    assert 'stroke: "var(--chart-team)", strokeWidth: 2' in flow
-    assert "<Background" not in flow and "colorMode={theme}" in flow
-    # 10.11: 단계 띠 · 실패 노드 넓힘 · 「다음」 · 모바일 다음 단계
-    assert "완료 {g.done} / {g.total}" in flow and 'w-[280px]' in flow and "이 단계부터 재시도" in flow
-    assert "다음: " in flow and "다음 단계" in flow
+    # 4.30.0(ADR 050): 캔버스 대신 빛길. 고른 단계의 이웃한 길만 진해지고 나머지는 물러난다
+    flow, stage, css = read("pages/LivePipeline.tsx"), read("components/run/RunStage.tsx"), read("styles/instruments.css")
+    assert 'className="flow-near" data-lit={p.lit || undefined}' in stage and ".flow-near[data-lit] { stroke: var(--chart-team); }" in css
+    assert ".flow-stage[data-look] .flow-lines > path:not(.flow-near) { opacity: 0.4; }" in css
+    assert "<Background" not in flow and "ReactFlow" not in flow
+    # 10.11: 멈춘 까닭 옆의 재시도 · 휴대폰은 목록 안에서 펼치고 「다음 단계」로 넘어간다
+    assert "이 단계부터 재시도" in flow and "다음 단계" in flow
 
 
 # 10.5 긴급 · 단기업무

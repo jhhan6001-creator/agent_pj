@@ -96,8 +96,12 @@ def test_dark_state_text_final_values():
 
 
 def test_status_pill_tone_survives_codemod():
-    """StatusPill 이 클래스 문자열로 상태 색을 고르던 정규식이 새 이름을 본다(옛 색 이름 판별 금지)."""
+    """단계 상태의 색을 클래스 문자열로 판별하지 않는다(옛 색 이름 판별 금지)."""
     ui = (DASH / "src" / "components" / "ui.tsx").read_text(encoding="utf-8")
-    # 4.12.3(PR-3)부터는 클래스 문자열 대신 STATUS_META 의 tone 필드로 고른다
-    assert 'm.tone === "danger" ? "stop"' in ui and 'm.tone === "warn" ? "warn"' in ui and 'm.tone === "ok" ? "ok"' in ui
-    assert "/rose/.test" not in ui and "/emerald/.test" not in ui
+    # 4.30.0(ADR 050): StatusPill 은 지웠다. 멈춤 · 보완 · 작업 중의 표시와 색은 lib/bench 의 say 한 곳에서 고른다
+    say = (DASH / "src" / "lib" / "bench.ts").read_text(encoding="utf-8")
+    assert 'tone: "danger", shape: "stop"' in say and 'tone: "warn", shape: "warn"' in say and 'tone: "run", shape: "run"' in say
+    run = (DASH / "src" / "lib" / "runView.ts").read_text(encoding="utf-8")
+    assert 'case "failed": return say.stop(' in run and 'case "rejected": return say.care(' in run and "say.live(" in run
+    for src in (ui, say, run):
+        assert "/rose/.test" not in src and "/emerald/.test" not in src

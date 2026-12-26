@@ -34,6 +34,9 @@ export const spanText = (sec: number) => {
   return s < 60 ? `${s}초` : s < 3600 ? `${Math.floor(s / 60)}분 ${s % 60}초` : s < 86400 ? `${Math.floor(s / 3600)}시간 ${Math.floor((s % 3600) / 60)}분` : `${Math.floor(s / 86400)}일`;
 };
 
+/** 끝난 일에 걸린 시간: 멈춘 수라서 0초 · 0분은 적지 않는다(「2분 0초」 → 「2분」) */
+export const tookText = (sec: number) => spanText(sec).replace(/ 0[초분]$/, "");
+
 /** 마감일까지 남은 날: 「3일 지남」 · 「오늘 마감」 · 「D-2」 */
 export const dday = (due: string) => {
   if (!due) return null;

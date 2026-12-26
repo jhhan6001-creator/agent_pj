@@ -176,9 +176,6 @@ export interface AnnualRow {
 }
 export interface AnnualPlan { year: number; today: string; rows: AnnualRow[]; summary: { total: number; active: number; done: number; delayed: number }; people?: Record<string, string>; can_edit?: boolean }
 
-// v0.61: 실패·중단·비용 차단된 실행은 [이 단계부터 재시도] 가능
-export const RETRYABLE_RUN = ["error", "cancelled", "blocked", "interrupted", "failed"];
-
 export interface ExecEvent {
   type: "execution";
   id: number;
@@ -243,6 +240,9 @@ export interface RunInfo {
   started_at: string;
   finished_at: string | null;
   plan?: any;
+  /** 4.29.0: 이 실행을 시킨 사람 */
+  requested_by?: string;
+  requested_name?: string;
 }
 
 export interface FlowNodeData {

@@ -29,6 +29,19 @@ export function agentLabel(agentId: string): string {
   return OFFICE_AGENTS.find((a) => a.id === id)?.label ?? "";
 }
 
+/** 엔진이 보내는 진행 메시지에서 앞의 이모지 · [태그] · 마침 기호를 떼고 본문만 남긴다 (순수 함수) */
+export function cleanStep(msg = ""): string {
+  return msg
+    .replace(/^[\p{Extended_Pictographic}️‍\s]+/u, "")
+    .replace(/^\[[^\]]{1,24}\]\s*/, "")
+    .replace(/\*/g, "")
+    .replace(/\.{3}$|…$/, "")
+    .trim();
+}
+/** 엔진 글에 섞인 에이전트의 영문 이름을 화면 이름으로 바꾼다: 「HW Eng 실패」 → 「회로 실패」 (순수 함수) */
+const EN_NAME = OFFICE_AGENTS.map((a) => [new RegExp(`\\b${a.en}\\b`, "g"), a.label] as const);
+export const agentWords = (text = ""): string => EN_NAME.reduce((t, [en, ko]) => t.replace(en, ko), text);
+
 /** 에이전트 ID → 그 에이전트 색 (엔진 표시의 궤도 점 색) */
 export function agentColor(agentId: string): string {
   const id = officeAgentOf(agentId);

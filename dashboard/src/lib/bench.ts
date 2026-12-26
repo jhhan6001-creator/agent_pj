@@ -11,6 +11,8 @@ const stop = (text: string): State => ({ tone: "danger", shape: "stop", text });
 const care = (text: string): State => ({ tone: "warn", shape: "warn", text });
 const rest = (text: string): State => ({ tone: "muted", shape: "idle", text });
 const live = (text: string): State => ({ tone: "run", shape: "run", text });
+/** 상태를 만드는 다섯 가지 말투. AI 실행 기록(lib/runView.ts)도 같은 뜻으로 쓴다 */
+export const say = { plain, stop, care, rest, live };
 
 // ── 회로 ────────────────────────────────────────────────────────────────────
 export interface CircuitFinding { code?: string; severity: string; target: string; detail: string }

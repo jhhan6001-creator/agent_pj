@@ -67,15 +67,7 @@
 /* ── 달력 끌기 표시(9.9 어두운 툴팁 규격). 달력 표 · 일정은 index.css 한 곳에서 정한다(4.30.0) ── */
 :root:not([data-theme="dark"]) .span-drag-tip { background: rgb(var(--c-overlay) / 0.94); color: rgb(var(--c-thumb)); border-color: transparent; border-radius: 6px; box-shadow: var(--shadow-e2); }
 
-/* ── 흐름도 React Flow(9.14) · 차트(9.12) ─────────────────────────────────── */
-:root:not([data-theme="dark"]) .react-flow__controls { box-shadow: var(--shadow-e2); }
-:root:not([data-theme="dark"]) .react-flow__controls-button { background: rgb(var(--c-surface)); border-bottom-color: rgb(var(--c-line)); fill: rgb(var(--c-fg-muted)); }
-:root:not([data-theme="dark"]) .react-flow__controls-button:hover { background: rgb(var(--c-surface-hover)); }
-:root:not([data-theme="dark"]) .react-flow__edge-path { stroke: rgb(var(--c-line-strong)); }
-:root:not([data-theme="dark"]) .react-flow__edge.animated .react-flow__edge-path,
-:root:not([data-theme="dark"]) .react-flow__edge.selected .react-flow__edge-path { stroke: rgb(var(--c-accent-line)); }
-:root:not([data-theme="dark"]) .react-flow__edge-textbg { fill: rgb(var(--c-surface)); }
-:root:not([data-theme="dark"]) .react-flow__edge-text { fill: rgb(var(--c-fg-muted)); }
+/* ── 차트(9.12) ───────────────────────────────────────────────────────────── */
 :root:not([data-theme="dark"]) .recharts-cartesian-axis-tick-value { font-variant-numeric: tabular-nums; }
 
 /* ── 바뀜 · 표시 · 진행(M-11 · 9.18) ──────────────────────────────────────── */

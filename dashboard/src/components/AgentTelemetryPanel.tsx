@@ -2,6 +2,7 @@
 // (이력) v0.8 에이전트 가동 텔레메트리 — 행마다 상태(RUN/IDLE/ERR) · 라이브 경과 타이머 · 최근 24시간 1시간 단위 24칸
 import { useEffect, useState } from "react";
 import { fmtAgo, type AgentRow, type AgentTelemetry } from "../api/client";
+import { agentWords, cleanStep } from "../lib/aiActivity";
 import { spanText } from "../lib/dates";
 import AgentMark from "./AgentMark";
 import MiniBars from "./MiniBars";
@@ -38,7 +39,7 @@ export default function AgentTelemetryPanel({ data, onRow }: { data: AgentTeleme
               const total = r.hours.reduce((a, b) => a + b, 0), errs = r.errors.reduce((a, b) => a + b, 0);
               return (
                 <button key={r.key} onClick={() => onRow?.(r)} className="run-row hover-row"
-                  title={`${r.label}${r.last_message ? ` · ${r.last_message}` : ` · 최근 ${hours}시간 실행 없음`}`}
+                  title={`${r.label}${r.last_message ? ` · ${agentWords(cleanStep(r.last_message))}` : ` · 최근 ${hours}시간 실행 없음`}`}
                   aria-label={`${AGENT_KO[r.key] ?? r.label} ${STATE_KO[r.state] ?? r.state}, 최근 ${hours}시간 이벤트 ${total}건${errs ? `, 오류 ${errs}건` : ""}`}>
                   <AgentMark agent={r.key} running={r.state === "RUN"} />
                   <span className="truncate font-medium text-fg-strong">{AGENT_KO[r.key] ?? r.label}</span>

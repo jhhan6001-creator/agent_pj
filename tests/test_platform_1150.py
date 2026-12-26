@@ -56,5 +56,8 @@ def test_draft_request_flow():
 def test_pipeline_error_detail():
     flow = read("pages/LivePipeline.tsx")
     assert "node-changed" in flow and "prevStatus" in flow  # 바뀐 노드만, 같은 상태 반복은 재생하지 않음
-    assert 'stroke: "var(--chart-team)", strokeWidth: 2' in flow  # 고른 단계의 연결선(4.15.0 T-21, 9.14)
-    assert "<AdaptiveInspector" in flow and 'openedFrom.current === "list"' in flow
+    # 4.30.0(ADR 050): 고른 단계의 이웃한 길만 진해진다. 지나온 길은 청록, 아직 가지 않은 길은 진한 회색
+    css = read("styles/instruments.css")
+    assert ".flow-lines > .flow-near[data-lit] { stroke: var(--chart-team); }" in css
+    assert ".flow-lines > .flow-near { stroke: rgb(var(--c-line-control)); stroke-width: 3; }" in css
+    assert "<AdaptiveInspector" in flow and "returnFocus={() => openedFrom.current}" in flow  # 닫으면 누른 단계로 돌아간다

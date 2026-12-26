@@ -3,6 +3,7 @@
 // Platform 4.30.0 (ADR 050): 탈 난 것만 표시를 단다. 멀쩡히 남은 결과에는 「검증 통과」 칩을 붙이지 않는다.
 import { useState } from "react";
 import { type RunHealth } from "../api/client";
+import { agentLabel, agentWords } from "../lib/aiActivity";
 import { Disclosure } from "./motion";
 import { Word } from "./ui";
 import PlanPreviewDialog from "./PlanPreviewDialog";
@@ -22,11 +23,11 @@ export default function RunHealthPanel({ projectId, health, canRun, onOpenFiles,
   const { failed, preserved, damaged, request } = health;
   return (
     <div className="halt" data-run-health={damaged ? "damaged" : "failed"}>
-      {failed.map((f) => <p key={f.task_id || f.agent_id}><Word tone="danger" shape="stop">{f.label} 실패</Word>{f.reason && <span>{f.reason}</span>}</p>)}
+      {failed.map((f) => <p key={f.task_id || f.agent_id}><Word tone="danger" shape="stop">{agentLabel(f.agent_id) || f.label} 실패</Word>{f.reason && <span>{f.reason}</span>}</p>)}
       {health.retry_blocked && <p><b>{health.retry_blocked}</b></p>}
       {preserved.length > 0 && (
         <div className="halt-left"><h3>남아 있는 결과</h3>
-          <ul>{preserved.map((p) => <li key={p.task_id}><span>{p.label}</span>{p.title && <span>{p.title}</span>}{p.needs_check && <Word tone="warn" shape="warn">원문 대조 필요</Word>}</li>)}</ul>
+          <ul>{preserved.map((p) => <li key={p.task_id}><span>{agentWords(p.label)}</span>{p.title && <span>{p.title}</span>}{p.needs_check && <Word tone="warn" shape="warn">원문 대조 필요</Word>}</li>)}</ul>
           {onOpenFiles && <button type="button" className="btn-quiet" onClick={onOpenFiles}>결과 보기</button>}</div>
       )}
       {damaged && request && (

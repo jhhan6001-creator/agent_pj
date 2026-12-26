@@ -1,29 +1,8 @@
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { EMPTY_ART, type EmptyArtKind } from "./EmptyArt";
-import type { NodeStatus, Signal } from "../api/client";
 import { dday } from "../lib/dates";
 import { StatusMark, type MarkShape } from "./Glyphs";
-
-/** 상태 색은 data-tone 한 이름으로 고른다(9.3). 클래스 문자열은 지금 모양을 위한 것 */
-export type Tone = "ok" | "run" | "warn" | "danger" | "personal" | "neutral";
-
-export const SIGNAL_META: Record<Signal, { label: string; dot: string; text: string; ring: string; shape: MarkShape; mark: string; tone: Tone }> = {
-  ok: { label: "정상", dot: "bg-ok-led", text: "text-fg-secondary", ring: "", shape: "ok", mark: "text-ok-icon", tone: "ok" },
-  review_rejected: { label: "보완 필요", dot: "bg-warn-led", text: "text-warn/90", ring: "", shape: "warn", mark: "text-warn-icon", tone: "warn" },
-  gate_waiting: { label: "팀장 승인 대기", dot: "bg-danger-led", text: "text-danger/90", ring: "", shape: "stop", mark: "text-danger-icon", tone: "danger" },
-};
-
-/** v0.7: 알약 배지 대신 점 + 텍스트 (Anti-Slop) */
-export function SignalBadge({ signal }: { signal: Signal }) {
-  const m = SIGNAL_META[signal] ?? SIGNAL_META.ok;
-  return (
-    <span data-tone={m.tone} className={`status-mark inline-flex items-center gap-1.5 text-xs ${m.text}`}>
-      <StatusMark shape={m.shape} className={m.mark} />
-      {m.label}
-    </span>
-  );
-}
 
 /** 「3일 전 만듦 · 아직 사용 안 함」처럼 조각을 가운뎃점으로 잇는다. 좁은 화면에서 줄이 바뀌어도 조각 안에서는 끊기지 않는다 */
 export function Dots({ items }: { items: (ReactNode | false | null | undefined)[] }) {
@@ -37,7 +16,8 @@ export function CloseButton({ onClick, label = "닫기", title, disabled, focus 
   return <button type="button" className={`btn-quiet is-icon close-x ${className}`} onClick={onClick} aria-label={label} title={title} disabled={disabled} data-autofocus={focus ? "" : undefined}><X className="h-4 w-4" aria-hidden /></button>;
 }
 
-/** 4.30.0 상태 글자: 한 상태에 표시는 하나(모양 + 글자)뿐이다. 바탕 · 테두리 없이, 살펴야 할 상태에만 색이 붙는다 */
+/** 4.30.0 상태 글자: 한 상태에 표시는 하나(모양 + 글자)뿐이다. 바탕 · 테두리 없이, 살펴야 할 상태에만 색이 붙는다.
+ *  색은 data-tone 한 이름으로 고른다. 어느 상태가 어느 색인지는 lib/homeSignals(과제) · lib/runView(AI 단계) · lib/bench(검사)가 정한다 */
 export type WordTone = "muted" | "neutral" | "accent" | "run" | "warn" | "danger" | "lead";
 export function Word({ tone = "muted", shape, children, className = "" }: { tone?: WordTone; shape?: MarkShape; children: ReactNode; className?: string }) {
   return <span className={`word ${className}`} data-tone={tone}>{shape && <StatusMark shape={shape} />}{children}</span>;
@@ -47,28 +27,6 @@ export function Word({ tone = "muted", shape, children, className = "" }: { tone
 export function DueWord({ due, className = "" }: { due: string; className?: string }) {
   const d = dday(due);
   return d ? <Word tone={d.n < 0 ? "danger" : d.n === 0 ? "warn" : "muted"} className={`num ${className}`}>{d.label}</Word> : null;
-}
-
-export const STATUS_META: Record<NodeStatus, { label: string; cls: string; tone: Tone }> = {
-  idle: { label: "대기 전", cls: "border-line-strong bg-surface/90 text-fg-muted", tone: "neutral" },
-  queued: { label: "대기", cls: "border-line-strong bg-surface text-fg-secondary", tone: "neutral" },
-  running: { label: "실행 중", cls: "border-accent-line/70 bg-surface text-fg-strong", tone: "run" },
-  reviewing: { label: "기술 검토 중", cls: "border-accent-line/70 bg-surface text-fg-strong", tone: "run" },
-  rejected: { label: "보완 필요", cls: "border-warn-icon bg-warn-tint text-warn", tone: "warn" },
-  passed: { label: "기술 검토 완료", cls: "border-ok-icon bg-ok-tint text-ok", tone: "ok" },
-  escalated: { label: "에스컬레이션", cls: "border-danger-icon bg-danger-tint text-danger", tone: "danger" },
-  waiting: { label: "승인 대기", cls: "border-danger-icon bg-danger-tint text-danger", tone: "danger" },
-  failed: { label: "오류", cls: "border-danger-icon bg-danger-tint text-danger", tone: "danger" },
-  cancelled: { label: "중단됨", cls: "border-line-control bg-surface text-fg-secondary", tone: "neutral" },
-  blocked: { label: "비용 차단", cls: "border-warn-icon/40 bg-warn-tint text-warn", tone: "warn" },
-};
-
-export function StatusPill({ status }: { status: NodeStatus }) {
-  const m = STATUS_META[status] ?? STATUS_META.idle;
-  // 4.12.3: 클래스 문자열 대신 tone 필드로 고른다(9.3)
-  const text = m.tone === "danger" ? "text-danger/90" : m.tone === "warn" ? "text-warn/90" : m.tone === "ok" ? "text-ok/90" : "text-fg-muted";
-  const shape: MarkShape = m.tone === "danger" ? "stop" : m.tone === "warn" ? "warn" : m.tone === "ok" ? "ok" : m.tone === "run" ? "run" : "idle";
-  return <span data-tone={m.tone} className={`status-mark inline-flex items-center gap-1.5 text-xs ${text}`}><StatusMark shape={shape} />{m.label}</span>;
 }
 
 export function Card({ title, icon, right, children, className = "" }: {

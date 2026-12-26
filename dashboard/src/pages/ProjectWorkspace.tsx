@@ -424,7 +424,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
       {curSub === "fw" && <FwBuildPanel key={projectId} projectId={projectId} tick={tick} toast={toast} />}
       {curSub === "design" && <DesignBox key={projectId} projectId={projectId} tick={tick} toast={toast} viewToken={designView} />}
       {curSub === "files" && <ArtifactLibrary projects={project ? [project] : []} lockProject={projectId} tick={tick} toast={toast} />}
-      {curSub === "flow" && <LivePipeline projectId={projectId} project={project} tick={tick} progress={progress} toast={toast} />}
+      {curSub === "flow" && <LivePipeline projectId={projectId} project={project} tick={tick} toast={toast} />}
       {curSub === "history" && <ProjectHistory key={projectId} projectId={projectId} tick={tick} />}
       </div>
 
