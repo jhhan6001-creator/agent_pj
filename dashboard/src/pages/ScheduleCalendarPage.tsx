@@ -5,7 +5,6 @@
 //   · 일정마다 두르던 상자와 병목 빗금을 걷었다. 병목은 모양(▲ ■)과 「7일째」로, 기한이 지난 마일스톤은 「2일 지남」으로 읽는다
 //   · 빈 날짜를 끌면 그 기간의 요약(RangeSummary), 마일스톤을 끌면 날짜 옮기기
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useModalPresence } from "../lib/motion";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
@@ -22,7 +21,7 @@ import { useSessionState } from "../lib/viewState";
 import { api, fmtDay, type Bottleneck, type CalEvent, type CalFeed, type Project, projectLabel } from "../api/client";
 import BottleneckModal from "../components/BottleneckModal";
 import { SegChoice, SegTabs } from "../components/SegTabs";
-import { CloseButton, Dots, Empty, PageHeader, Word } from "../components/ui";
+import { Dots, Empty, PageHeader, Word } from "../components/ui";
 import { Fold, SkeletonRows } from "../components/motion";
 import { useAuth } from "../context/AuthContext";
 import AnnualGanttView from "../components/AnnualGanttView";
@@ -34,7 +33,7 @@ import { flashHighlight } from "../lib/copilotBus";
 import { addDays, calTitle, dayGap, eventRank, eventState, gridOf, inDay, isDay, isUrgent, openBottlenecks, ownerOf, periodOf, periodText, shiftPeriod, sortDay, weekdayOf, within, type CalView, type Unit } from "../lib/calendar";
 import { dateText, dayOf, whenText } from "../lib/when";
 import { ProjectThumb } from "../components/ProjectThumb";
-import { useDialogFocus } from "../hooks/useDialogFocus";
+import { SheetDialog, useSheet } from "../components/SheetDialog";
 import { ask } from "../lib/ask";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
@@ -56,13 +55,11 @@ const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
   <div><dt>{name}</dt><dd>{children || <span className="text-fg-muted">기록 없음</span>}</dd></div>
 );
 
-function NewItemModal({ date, pid: pid0, projects, onClose: closeNow, onDone, onBottleneck, toast }: {
+function NewItemModal({ date, pid: pid0, projects, onClose, onDone, onBottleneck, toast }: {
   date: string; pid: string; projects: Project[]; onClose: () => void; onDone: () => void; onBottleneck?: () => void; toast: Toast;
 }) {
-  const { state: presence, close: onClose } = useModalPresence(closeNow); // 4.13.0 M-06: 닫힘 전환 180ms
+  const sheet = useSheet(onClose);
   const [kind, setKind] = useState<"milestone" | "meeting">("milestone");
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogFocus(dialogRef, { onEscape: onClose });
   const [title, setTitle] = useState("");
   const [pid, setPid] = useState(pid0);
   const [due, setDue] = useState(date);
@@ -75,38 +72,29 @@ function NewItemModal({ date, pid: pid0, projects, onClose: closeNow, onDone, on
     catch (e: any) { toast(e.message, "err"); setBusy(false); }
   };
   return (
-    <div data-state={presence} className="scrim fixed inset-0 z-modal flex items-center justify-center bg-scrim/60 p-6 max-md:p-3" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="일정 등록" data-state={presence} className="modal w-[520px] max-w-full border border-line-inspect bg-surface">
-        <header className="flex min-h-[3.4667rem] items-center border-b border-line pl-5 pr-3">
-          <h2 className="t-section">{due ? `${dateText(due)}에 등록` : "일정 등록"}</h2>
-          <CloseButton onClick={onClose} />
-        </header>
-        <div className="space-y-3 px-5 py-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <SegChoice label="일정 종류" value={kind} onChange={setKind} items={[{ id: "milestone", label: "마일스톤" }, { id: "meeting", label: "미팅 · 리뷰" }]} />
-            {onBottleneck && <button type="button" className="btn-quiet ml-auto" onClick={onBottleneck}><IconBottleneck className="h-4 w-4" />병목 보고로 바꾸기</button>}
-          </div>
-          <label className="block"><span className="label">제목</span>
-            <input autoFocus className="input" value={title} onChange={(e) => setTitle(e.target.value)}
-              placeholder={kind === "milestone" ? "예: 1차 목업 조립 완료" : "예: 기구·회로 인터페이스 협의"} /></label>
-          <label className="block"><span className="label">과제</span>
-            <select className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
-              <option value="">공통 일정 (과제 없음)</option>
-              {projects.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
-            </select></label>
-          <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
-            <label className="block"><span className="label">날짜</span>
-              <input type="date" className="input" value={due} onChange={(e) => setDue(e.target.value)} /></label>
-            <label className="block"><span className="label">담당자</span>
-              <OwnerSelect value={owner} onChange={setOwner} people={people} /></label>
-          </div>
+    <SheetDialog sheet={sheet} title={due ? `${dateText(due)}에 등록` : "일정 등록"} width={520} locked={busy} footer={<>
+      <button type="button" className="btn-ghost" disabled={busy} onClick={sheet.close}>취소</button>
+      <button type="button" className="btn-primary" disabled={!title.trim() || !due || busy} onClick={() => void save()}>{busy ? "등록 중" : "등록"}</button>
+    </>}>
+      <div className="win-form">
+        <div className="wide flex flex-wrap items-center justify-between gap-2">
+          <SegChoice label="일정 종류" value={kind} onChange={setKind} items={[{ id: "milestone", label: "마일스톤" }, { id: "meeting", label: "미팅 · 리뷰" }]} />
+          {onBottleneck && <button type="button" className="btn-quiet" onClick={onBottleneck}><IconBottleneck className="h-4 w-4" />병목 보고로 바꾸기</button>}
         </div>
-        <footer className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
-          <button className="btn-ghost" onClick={onClose}>취소</button>
-          <button className="btn-primary" disabled={!title.trim() || !due || busy} onClick={save}>등록</button>
-        </footer>
+        <label className="wide"><span className="label">제목</span>
+          <input data-autofocus className="input" value={title} onChange={(e) => setTitle(e.target.value)}
+            placeholder={kind === "milestone" ? "예: 1차 목업 조립 완료" : "예: 기구 · 회로 인터페이스 협의"} /></label>
+        <label className="wide"><span className="label">과제</span>
+          <select className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
+            <option value="">공통 일정 (과제 없음)</option>
+            {projects.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
+          </select></label>
+        <label><span className="label">날짜</span>
+          <input type="date" className="input" value={due} onChange={(e) => setDue(e.target.value)} /></label>
+        <label><span className="label">담당자</span>
+          <OwnerSelect value={owner} onChange={setOwner} people={people} /></label>
       </div>
-    </div>
+    </SheetDialog>
   );
 }
 

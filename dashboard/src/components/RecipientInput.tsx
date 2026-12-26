@@ -7,6 +7,7 @@ import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } f
 import { X } from "lucide-react";
 import { api, type MailPerson } from "../api/client";
 import { addRecipient, addressOf, splitRecipients } from "../lib/recipients";
+import { Word } from "./ui";
 
 export interface RecipientHandle {
   /** 쓰던 글을 정리한다. 주소면 칸에 넣고, 이름이면 초점을 돌려주고 false */
@@ -15,10 +16,10 @@ export interface RecipientHandle {
 type State = "idle" | "loading" | "ready" | "failed";
 
 export default forwardRef<RecipientHandle, {
-  label: string; value: string; onChange: (v: string) => void; otherLabel: string; otherValue: string;
+  label: string; /** 비워 둬도 되는 칸 */ optional?: boolean; value: string; onChange: (v: string) => void; otherLabel: string; otherValue: string;
   people: Map<string, MailPerson>; onPeople: (list: MailPerson[], domains: string[]) => void;
   startQuery?: string; placeholder?: string; onSync?: () => void; syncing?: boolean; synced?: number;
-}>(function RecipientInput({ label, value, onChange, otherLabel, otherValue, people, onPeople, startQuery = "", placeholder, onSync, syncing, synced = 0 }, ref) {
+}>(function RecipientInput({ label, optional = false, value, onChange, otherLabel, otherValue, people, onPeople, startQuery = "", placeholder, onSync, syncing, synced = 0 }, ref) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
@@ -29,7 +30,7 @@ export default forwardRef<RecipientHandle, {
   const [book, setBook] = useState(true); // 내 주소록을 한 번이라도 가져왔는지
   const [state, setState] = useState<State>("idle");
   const [note, setNote] = useState("");
-  const tokens = splitRecipients(value);
+  const tokens = splitRecipients(value ?? "");
 
   // 코파일럿이 이름만 넘겼으면(동명이인) 고를 목록을 바로 연다
   useEffect(() => { if (startQuery) { setText(startQuery); setOpen(true); input.current?.focus({ preventScroll: true }); } }, [startQuery]);
@@ -42,8 +43,9 @@ export default forwardRef<RecipientHandle, {
     const t = window.setTimeout(() => {
       api.mailRecipients(text.trim()).then((r) => {
         if (mine !== seq.current) return;
-        setItems(r.items); setBook(r.synced); setState("ready");
-        onPeople(r.items, r.org_domains);
+        const got = r.items ?? [];
+        setItems(got); setBook(!!r.synced); setState("ready");
+        onPeople(got, r.org_domains ?? []);
       }).catch(() => { if (mine === seq.current) { setItems([]); setState("failed"); } });
     }, text.trim() ? 150 : 0);
     return () => { window.clearTimeout(t); seq.current += 1; };
@@ -123,13 +125,13 @@ export default forwardRef<RecipientHandle, {
 
   return (
     <div className="relative" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) { setOpen(false); if (addressOf(text)) takeTyped(text); } }}>
-      <label className="label" htmlFor={id}>{label}</label>
-      <div className="recipient-box input flex min-h-[2.5rem] flex-wrap items-center gap-1.5 rounded-xl py-1.5" onMouseDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); input.current?.focus(); } }}>
+      <label className="label" htmlFor={id}>{label}{optional && <span>선택</span>}</label>
+      <div className="recipient-box input flex min-h-[2.5rem] flex-wrap items-center gap-1.5 py-1.5" onMouseDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); input.current?.focus(); } }}>
         {tokens.map((t) => {
           const addr = addressOf(t);
           const p = people.get(addr);
           return (
-            <span key={t} className="chip max-w-full text-t5" data-tone={addr ? "neutral" : "warn"} title={addr || t}>
+            <span key={t} className="chip min-h-[2rem] max-w-full text-t5" data-tone={addr ? "neutral" : "warn"} title={addr || t}>
               <span className="truncate">{addr ? (p?.name ? `${p.name} · ${addr}` : t) : `${t} · 확인 필요`}</span>
               <button type="button" className="press -mr-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-surface-hover pointer-coarse-44" aria-label={`${p?.name || t} 빼기`}
                 onClick={() => { onChange(tokens.filter((x) => x !== t).join(", ")); setNote(""); input.current?.focus(); }}>
@@ -140,7 +142,7 @@ export default forwardRef<RecipientHandle, {
         })}
         <input ref={input} id={id} role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list" autoComplete="off"
           aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined} aria-describedby={`${id}-note`}
-          className="min-w-[9rem] flex-1 bg-transparent py-0.5 text-sm text-fg-strong outline-none placeholder:text-fg-subtle"
+          className="min-w-[5rem] flex-1 bg-transparent py-0.5 text-sm text-fg-strong outline-none placeholder:text-fg-subtle"
           data-autofocus={startQuery ? "" : undefined} value={text} placeholder={tokens.length ? "" : placeholder}
           onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onKeyDown={onKeyDown}
           onChange={(e) => { setNote(""); setOpen(true); setText(e.target.value); }}
@@ -151,7 +153,7 @@ export default forwardRef<RecipientHandle, {
       </div>
       <p id={`${id}-note`} role="status" className={note ? "mt-1 text-t5 text-warn" : "sr-only"}>{note}</p>
       {open && (
-        <div className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-xl border border-line-strong bg-surface shadow-e3" data-recipient-list>
+        <div className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-lg border border-line-strong bg-surface shadow-e3" data-recipient-list>
           <div className="flex items-center justify-between gap-2 px-3 pt-2 text-t5 text-fg-muted">
             <span>{text.trim() ? "팀원 · 내 주소록" : "최근 연락처"}</span>
             {state === "loading" && <span role="status">찾는 중</span>}
@@ -165,8 +167,8 @@ export default forwardRef<RecipientHandle, {
                   <span className="block truncate text-sm font-medium text-fg-strong">{p.name || p.email}</span>
                   <span className="block break-all text-t5 text-fg-muted">{p.email}</span>
                 </span>
-                {p.team && <span className="chip shrink-0" data-tone="neutral">{p.team}</span>}
-                {p.external && <span className="chip shrink-0" data-tone="warn">외부</span>}
+                {p.team && <span className="shrink-0 text-t5 text-fg-muted">{p.team}</span>}
+                {p.external && <Word tone="warn">외부</Word>}
               </li>
             ))}
           </ul>
@@ -174,7 +176,7 @@ export default forwardRef<RecipientHandle, {
             <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2 text-t5 text-fg-secondary">
               <span className="min-w-0 flex-1 break-keep">{message}</span>
               {!book && onSync && state === "ready" && (
-                <button type="button" className="btn-ghost py-1 text-xs" disabled={syncing} onMouseDown={(e) => e.preventDefault()} onClick={onSync}>
+                <button type="button" className="btn-quiet" disabled={syncing} onMouseDown={(e) => e.preventDefault()} onClick={onSync}>
                   {syncing ? "동기화 중" : "주소록 동기화"}</button>
               )}
             </div>

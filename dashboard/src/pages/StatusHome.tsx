@@ -15,7 +15,6 @@
 //  ├ 아이디어방 52px 테이블 + [정식 프로젝트 발의]
 //  └ AGENT RUNTIME TELEMETRY (24h) │ TEAM PULSE (Slack 7일 스파크바)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useModalPresence } from "../lib/motion";
 import { List, X } from "lucide-react";
 import { IconBottleneck, IconIdea, IconImage, IconNewProject, IconOpen } from "../components/icons/AxIcons";
 import AttentionList from "../components/AttentionList";
@@ -48,7 +47,7 @@ import { EngineGlyph } from "../components/AiSignals";
 import DailyBriefingCard from "../components/DailyBriefingCard";
 import MorningDesk from "../components/MorningDesk";
 import { SegTabs } from "../components/SegTabs";
-import { useDialogFocus } from "../hooks/useDialogFocus";
+import { SheetDialog, useSheet } from "../components/SheetDialog";
 import NewProjectKickoffModal from "../components/NewProjectKickoffModal";
 import { requestProjectTab } from "../lib/copilotBus";
 import { useDeskLayout } from "../lib/deskLayout";
@@ -66,38 +65,30 @@ function KpiCell({ label, value, onClick }: { label: string; value: number; onCl
   );
 }
 
-function NewIdeaModal({ onClose: closeNow, onCreated, toast }: {
+function NewIdeaModal({ onClose, onCreated, toast }: {
   onClose: () => void; onCreated: (id: string) => void; toast: (t: string, tone?: "info" | "ok" | "err") => void;
 }) {
-  const { state: presence, close: onClose } = useModalPresence(closeNow); // 4.13.0 M-06: 닫힘 전환 180ms
+  const sheet = useSheet(onClose);
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useDialogFocus(dialogRef, { onEscape: onClose });
+  const [busy, setBusy] = useState(false);
   const save = async () => {
+    setBusy(true);
     try { const r = await api.newIdea(name.trim(), note.trim()); toast("아이디어방을 열었습니다.", "ok"); onCreated(r.project_id); }
-    catch (e: any) { toast(e.message, "err"); }
+    catch (e: any) { toast(e.message, "err"); setBusy(false); }
   };
   return (
-    <div data-state={presence} className="scrim fixed inset-0 z-modal flex items-center justify-center bg-scrim/60 p-6" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="새 아이디어방" data-state={presence} className="modal w-[520px] max-w-full overflow-hidden rounded-2xl border border-line bg-surface-raised">
-        <div className="flex h-14 items-center border-b border-line px-5">
-          <span className="t-card">새 아이디어방</span>
-          <button className="ml-auto rounded-lg p-1.5 text-fg-muted hover:bg-overlay/[0.06]" onClick={onClose} aria-label="닫기"><X className="h-4 w-4" /></button>
-        </div>
-        <div className="space-y-3 px-5 py-4">
-          <label className="block"><span className="label">이름</span>
-            <input autoFocus className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 실리콘 접착 신소재 검토" /></label>
-          <label className="block"><span className="label">첫 메모 (선택)</span>
-            <textarea className="input h-24" value={note} onChange={(e) => setNote(e.target.value)} placeholder="배경 · 떠오른 아이디어 · 참고 자료" /></label>
-          <div className="text-xs text-fg-muted">의견과 자료를 모아 제안서로 키웁니다.</div>
-        </div>
-        <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
-          <button className="btn-ghost" onClick={onClose}>취소</button>
-          <button className="btn-primary" disabled={!name.trim()} onClick={save}>열기</button>
-        </div>
+    <SheetDialog sheet={sheet} title="새 아이디어방" width={520} locked={busy} note="의견과 자료를 모아 제안서로 키웁니다" footer={<>
+      <button type="button" className="btn-ghost" disabled={busy} onClick={sheet.close}>취소</button>
+      <button type="button" className="btn-primary" disabled={!name.trim() || busy} onClick={() => void save()}>{busy ? "여는 중" : "열기"}</button>
+    </>}>
+      <div className="win-form">
+        <label className="wide"><span className="label">이름</span>
+          <input data-autofocus className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 실리콘 접착 신소재 검토" /></label>
+        <label className="wide"><span className="label">첫 메모<span>선택</span></span>
+          <textarea className="input h-28" value={note} onChange={(e) => setNote(e.target.value)} placeholder="배경, 떠오른 아이디어, 참고 자료" /></label>
       </div>
-    </div>
+    </SheetDialog>
   );
 }
 

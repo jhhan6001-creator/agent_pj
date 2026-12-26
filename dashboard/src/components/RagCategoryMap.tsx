@@ -2,14 +2,14 @@
 //  4.30.0 (ADR 050): 위 = 어디에 얼마나 있나(사내 공용 · 과제 · 직군, 세 칸이 같은 자로 견준다), 아래 = 고른 분류의 색인과 읽는 칸.
 //   검색에서 빼기 · 다시 넣기는 되돌릴 수 있으므로 스위치 하나, 되돌릴 수 없는 영구 삭제만 확인을 받는다 (1.7.0 용어: 격리 → 검색 제외)
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Save, Trash2, X } from "lucide-react";
+import { Save, Trash2 } from "lucide-react";
 import { IconRefresh } from "./icons/AxIcons";
 import { api, DISCIPLINE_LABEL, fmtDay, fmtTime, type Project, type RagCatalogDoc, type RagChunk, type RagStats } from "../api/client";
 import ActionButton from "./ActionButton";
 import AdaptiveInspector from "./AdaptiveInspector";
 import { Bars } from "./Gauges";
 import StatStrip from "./StatStrip";
-import { Card, Dots, Empty, Word } from "./ui";
+import { Card, CloseButton, Dots, Empty, Word } from "./ui";
 import { useAuth } from "../context/AuthContext";
 import { useMedia } from "../hooks/useIsMobile";
 import { ask } from "../lib/ask";
@@ -110,7 +110,7 @@ export default function RagCategoryMap({ tick, projects, toast, extra }: {
 
       {sel && stats && (
         <Card className="archive" title={<>{stats.tier_labels[sel.tier]} · {stats.categories[sel.category] ?? sel.category} {docs && <span className="sec-n num">{docs.length}</span>}</>}
-          right={<button className="btn-quiet !px-2" aria-label="문서 목록 닫기" onClick={() => { setSel(null); setOpenId(""); }}><X className="h-4 w-4" /></button>}>
+          right={<CloseButton label="문서 목록 닫기" className="-mr-2" onClick={() => { setSel(null); setOpenId(""); }} />}>
           {!docs ? <Empty compact>불러오는 중입니다.</Empty> : docs.length === 0 ? <Empty compact>이 분류에는 문서가 없습니다.</Empty> : (
             <div className="archive-body">
               <ul className="shelf min-w-0">

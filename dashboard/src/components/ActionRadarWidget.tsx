@@ -3,10 +3,10 @@
 // 하단: 작은 마일스톤 체크리스트 (마감 · 직군 · 완료율)
 // 4.30.0 (ADR 050): 붉은 카드 대신 줄로 놓고 선으로만 나눈다. 색은 기한이 지났거나 가까운 날짜 글자에만 쓴다.
 import { useEffect, useState } from "react";
-import { Check, Plus, X } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { IconDue, IconMeeting } from "./icons/AxIcons";
 import { api, dday, type Milestones, type MMItem, type Project } from "../api/client";
-import { Card, Empty } from "./ui";
+import { Card, CloseButton, Empty } from "./ui";
 import { DisciplineBadge } from "./TeamPulseWidget";
 import { SegTabs } from "./SegTabs";
 
@@ -62,7 +62,7 @@ export default function ActionRadarWidget({ projectId, projects, tick, toast }: 
               <input className="input" placeholder="12/15 또는 D-3" value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} />
               <div className="flex gap-1">
                 <button className="btn-primary" onClick={save}>저장</button>
-                <button aria-label="입력 닫기" className="btn-ghost" onClick={() => setForm(null)}><X className="h-4 w-4" /></button>
+                <CloseButton label="입력 닫기" className="" onClick={() => setForm(null)} />
               </div>
             </div>
           )}

@@ -4,16 +4,17 @@
 //  - 제목 line-clamp-2 break-keep (1줄 강제 말줄임 방지)
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Drawer } from "vaul";
-import { X } from "lucide-react";
 import { useVisualViewport } from "../hooks/useVisualViewport";
+import { CloseButton } from "./ui";
 
 export const SHEET_SNAPS = [0.55, 0.92];
 let sheetCount = 0;
 
-export default function MobileBottomSheet({ open, onClose, title, kicker, children, footer, snap = false, nested = false, keyboardDock = false }: {
+export default function MobileBottomSheet({ open, onClose, title, kicker, children, footer, snap = false, nested = false, keyboardDock = false, locked = false }: {
   open: boolean; onClose: () => void; title: ReactNode; kicker?: ReactNode; children: ReactNode; footer?: ReactNode;
   /** true 면 [0.55, 0.92] 두 단계 스냅 */ snap?: boolean; nested?: boolean;
   /** true 면 가상 키보드 높이에 맞춰 시트 하단을 키보드 위에 밀착 */ keyboardDock?: boolean;
+  /** 저장 · 전송 중: 끌어내리거나 바탕을 눌러도 닫히지 않는다 */ locked?: boolean;
 }) {
   const [active, setActive] = useState<number | string | null>(SHEET_SNAPS[0]);
   const { height: vvh, keyboardHeight } = useVisualViewport(open && keyboardDock);
@@ -45,7 +46,7 @@ export default function MobileBottomSheet({ open, onClose, title, kicker, childr
     : undefined;
 
   return (
-    <Root open={open} onOpenChange={(o) => { if (!o) onClose(); }} noBodyStyles repositionInputs={!snap && !keyboardDock} {...(snapProps as object)}>
+    <Root open={open} onOpenChange={(o) => { if (!o) onClose(); }} noBodyStyles dismissible={!locked} repositionInputs={!snap && !keyboardDock} {...(snapProps as object)}>
       <Drawer.Portal>
         <Drawer.Overlay className="scrim fixed inset-0 z-scrim bg-scrim/65" />
         <Drawer.Content aria-describedby={undefined} style={dockStyle}
@@ -53,6 +54,7 @@ export default function MobileBottomSheet({ open, onClose, title, kicker, childr
             const box = e.currentTarget as HTMLElement;
             (box.querySelector<HTMLElement>("[data-autofocus]") ?? box).focus({ preventScroll: true });
           }}
+          onEscapeKeyDown={(e) => { if (document.activeElement?.matches('[role="combobox"][aria-expanded="true"]')) e.preventDefault(); }} // 펼친 목록이 있으면 Esc 는 그 목록만 닫는다
           onCloseAutoFocus={() => {
             const el = opener.current, now = document.activeElement;
             if (el instanceof HTMLElement && el.isConnected && !el.matches("input, textarea, select") && (!now || now === document.body)) el.focus({ preventScroll: true });
@@ -69,7 +71,7 @@ export default function MobileBottomSheet({ open, onClose, title, kicker, childr
               <Drawer.Title className="line-clamp-2 break-keep text-[1rem] font-semibold leading-snug text-fg-strong">{title}</Drawer.Title>
               {kicker && <div className="mt-0.5 text-t5 text-fg-muted">{kicker}</div>}
             </div>
-            <button className="touch-icon rounded-full text-fg-muted active:bg-overlay/[0.08]" onClick={onClose} aria-label="닫기"><X className="h-5 w-5" /></button>
+            <CloseButton onClick={onClose} disabled={locked} className="shrink-0" />
           </div>
           <div className="sheet-scroll min-h-0 flex-1 overflow-y-auto">
             {children}

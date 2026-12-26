@@ -104,11 +104,19 @@ def test_spotlight_card_split_info_and_action():
 def test_dialogs_return_focus():
     hook = read("hooks/useDialogFocus.ts")
     assert "opener.focus({ preventScroll: true })" in hook and "[data-autofocus]" in hook and 'e.key !== "Tab"' in hook
+    # 4.30.0 (ADR 050): 입력 창은 SheetDialog 한 틀을 쓴다. 초점 규칙은 그 틀(PC)과 MobileBottomSheet(휴대폰)가 맡고, 창마다 따로 만들지 않는다
+    frame, phone = read("components/SheetDialog.tsx"), read("components/MobileBottomSheet.tsx")
+    assert "useDialogFocus(box" in frame and "ref={box}" in frame and 'role="dialog"' in frame and 'aria-modal="true"' in frame
+    assert "onOpenAutoFocus" in phone and "onCloseAutoFocus" in phone
     for rel in ("components/MailDraftModal.tsx", "components/PromoteModal.tsx", "components/BottleneckModal.tsx",
-                "components/CharacterCustomizer.tsx", "components/ExternalWorkBar.tsx", "components/GlobalCopilot.tsx",
-                "components/PhotoLightbox.tsx", "pages/ScheduleCalendarPage.tsx", "pages/StatusHome.tsx"):
+                "components/CharacterCustomizer.tsx", "components/ExternalWorkBar.tsx", "components/NewProjectKickoffModal.tsx",
+                "components/PlanPreviewDialog.tsx", "components/ThumbDialog.tsx", "pages/ScheduleCalendarPage.tsx", "pages/StatusHome.tsx"):
         s = read(rel)
-        assert "useDialogFocus(" in s and ("ref={dialogRef}" in s or "ref={ref}" in s), rel
+        assert "<SheetDialog" in s and "useSheet(" in s, rel
+    # 화면을 거의 다 쓰는 도구와 코파일럿은 자기 자리를 갖되 같은 초점 규칙을 쓴다
+    for rel in ("components/GlobalCopilot.tsx", "components/PhotoLightbox.tsx", "components/RevisionReview.tsx"):
+        s = read(rel)
+        assert "useDialogFocus(" in s and any(r in s for r in ("ref={dialogRef}", "ref={ref}", "ref={box}")), rel
 
 
 def test_ai_working_source_without_pc_name():

@@ -5,10 +5,11 @@
 //  모바일(767px 이하): 컴팩트 캐릭터 스트립. prefers-reduced-motion 이면 이동·호흡 모션 없이 최종 위치만 그린다.
 //  4.30.0 (ADR 050): 쉬는 자리를 반 칸씩 어긋나게 놓고, 이름은 일하는 캐릭터에만 단다. 쉬는 캐릭터는 손을 대거나 고르면 이름이 나온다
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactElement, type RefObject } from "react";
-import { ChevronDown, ChevronUp, Palette, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Palette } from "lucide-react";
 import { api, fmtClock, type ExecEvent, type OfficePreset, type Project } from "../api/client";
 import { useUiPrefs } from "../hooks/useUiPrefs";
 import { StatusMark, type MarkShape } from "./Glyphs";
+import { CloseButton } from "./ui";
 import MobileBottomSheet from "./MobileBottomSheet";
 import CharacterCustomizer from "./CharacterCustomizer";
 import Character from "./office/Character";
@@ -403,8 +404,8 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
       <div className="flex min-h-[3rem] items-center gap-2 border-b border-line px-4">
         <StateMark s={live[sel].state} />
         <span className="font-semibold text-fg-strong">{prefs.agents[sel]?.nickname || selMeta.label}</span>
-        <span className="text-xs text-fg-muted">{selMeta.en} · {STATE_LABEL[live[sel].state]}</span>
-        {!mobile && <button className="touch-icon ml-auto text-fg-muted" onClick={() => setSel("")} aria-label="닫기"><X className="h-4 w-4" /></button>}
+        <span className="text-aux text-fg-muted">{STATE_LABEL[live[sel].state]}</span>
+        {!mobile && <CloseButton className="-mr-2 ml-auto" onClick={() => setSel("")} />}
       </div>
       <AgentLog id={sel} events={events} names={names} onOpen={onOpen} />
     </>
@@ -473,7 +474,7 @@ export default function LiveOffice({ execs, projects, tick, mobile = false, onOp
       {mobile && <MobileBottomSheet open={!!sel} onClose={() => setSel("")} title={selMeta ? (prefs.agents[sel]?.nickname || selMeta.label) : ""} kicker="실행 기록">
         {selMeta && <AgentLog id={sel} events={events} names={names} onOpen={(pid) => { setSel(""); onOpen?.(pid); }} />}
       </MobileBottomSheet>}
-      <CharacterCustomizer open={custom} onClose={() => setCustom(false)} mobile={mobile} toast={toast} />
+      <CharacterCustomizer open={custom} onClose={() => setCustom(false)} toast={toast} />
     </section>
   );
 }

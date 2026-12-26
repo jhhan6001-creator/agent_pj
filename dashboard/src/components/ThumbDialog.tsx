@@ -253,19 +253,14 @@ export default function ThumbDialog({ projectId, onClose: closeNow, toast }: {
   );
 
   const foot = img ? (
-    <div className="flex items-center justify-end gap-2 max-md:grid max-md:grid-cols-2">
-      <button type="button" className="btn-ghost justify-center" disabled={busy} onClick={() => setImg(null)}>취소</button>
-      <button type="button" className="btn-primary justify-center" disabled={busy} onClick={save}>{busy ? "올리는 중" : "이 그림으로 저장"}</button>
-    </div>
+    <>
+      <button type="button" className="btn-ghost" disabled={busy} onClick={() => setImg(null)}>취소</button>
+      <button type="button" className="btn-primary" disabled={busy} onClick={save}>{busy ? "올리는 중" : "이 그림으로 저장"}</button>
+    </>
   ) : null;
 
   return (
-    <SheetDialog sheet={sheet} title="과제 썸네일" width={640} backdrop={drop} sheetFooter={foot} footer={(
-      <div className="flex min-h-[2.4rem] items-center justify-between gap-4">
-        <p className="text-t5 text-fg-muted">한 번 올리면 모든 팀원이 같은 그림을 봅니다.</p>
-        {foot}
-      </div>
-    )}>
+    <SheetDialog sheet={sheet} title="과제 썸네일" width={640} backdrop={drop} locked={busy} note="한 번 올리면 모든 팀원이 같은 그림을 봅니다" footer={foot}>
       <div className="px-5 py-5 max-md:px-4 max-md:py-4">
         <div className="grid gap-5 md:grid-cols-[17rem_minmax(0,1fr)]">
           <div className="relative mx-auto w-full max-w-[17rem]">

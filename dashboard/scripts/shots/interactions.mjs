@@ -518,16 +518,16 @@ const checks = {
       ok(`${w}: 도면에서 고르면 목록과 설명이 따라온다`, (await list.nth(1).getAttribute("aria-current")) === "true" && (await dlg.locator('[data-change="R1"]').count()) === 1);
       ok(`${w}: 이전 값과 제안 값`, /100 mOhm[\s\S]*150 mOhm/.test(await dlg.locator('[data-change="R1"] table').innerText()));
       if (pc) {
-        await dlg.getByRole("button", { name: "한 장씩" }).click();
+        await dlg.getByRole("radio", { name: "한 장씩" }).click();
         const y = () => dlg.locator("[data-change]").evaluate((e) => Math.round(e.getBoundingClientRect().top));
         const y0 = await y(), hold = dlg.getByRole("button", { name: "누르고 이전 판 보기" });
         await hold.hover(); await page.mouse.down(); await page.waitForTimeout(80);
         ok("누르는 동안만 이전 판", (await dlg.locator("figure").getAttribute("data-side")) === "before" && (await y()) === y0, `${y0} ${await y()}`);
         await page.mouse.up(); await page.waitForTimeout(80);
         ok("떼면 제안 판, 설명 자리는 그대로", (await dlg.locator("figure").getAttribute("data-side")) === "after" && (await y()) === y0);
-        await dlg.getByRole("button", { name: "이전", exact: true }).click();
+        await dlg.getByRole("radio", { name: "이전", exact: true }).click();
         ok("누르고 있기 어려우면 단추로 바꾼다", (await dlg.locator("figure").getAttribute("data-side")) === "before");
-        await dlg.getByRole("button", { name: "나란히" }).click();
+        await dlg.getByRole("radio", { name: "나란히" }).click();
       } else {
         const fig = await dlg.locator("figure").last().boundingBox(), btn = await dlg.getByRole("button", { name: "확인 후 다음" }).first().boundingBox();
         ok("휴대폰은 도면 바로 아래에서 확인한다", btn.y > fig.y + fig.height && btn.y - fig.y - fig.height < 90, `${fig.y + fig.height} ${btn.y}`);

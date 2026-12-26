@@ -2,7 +2,7 @@
 //  · PC 는 사이드바 로고 바로 아래, 휴대폰은 머리줄 오른쪽 동그라미. 같은 내용을 창 · 시트로 나눠 보여 준다
 //  · 여기 보이는 이름이 변경 이력에 남는 이름이다. 팀원 목록에 없는 계정으로 들어왔으면 바로 알린다
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, ChevronsUpDown, Eye, LogOut, X } from "lucide-react";
+import { ChevronRight, ChevronsUpDown, Eye, LogOut } from "lucide-react";
 import type { TeamNowPerson } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useAccount, type Account } from "../hooks/useAccount";
@@ -16,6 +16,7 @@ import { AnchoredPopover } from "./AnchoredPopover";
 import { IconHistory, IconSettings } from "./icons/AxIcons";
 import MobileBottomSheet from "./MobileBottomSheet";
 import { AvatarStack, PersonAvatar, RoleBadge } from "./People";
+import { CloseButton } from "./ui";
 
 type Go = (r: Route) => void;
 const LOGOUT = "/cdn-cgi/access/logout"; // Cloudflare Access: 이 대시보드의 로그인만 끝내고 로그인 화면으로 보낸다
@@ -230,8 +231,7 @@ export function AccountNotice() {
           ? <><b className="break-all font-semibold">{account.email}</b> 계정은 팀원 목록에 없습니다. 하는 일이 이메일 이름으로만 남고 내 PC 연결을 쓸 수 없습니다. 등록된 계정으로 다시 로그인하거나 팀장에게 등록을 요청하세요.</>
           : <>로그인 없이 연 화면입니다. 여기서 하는 일은 「{account.name}」 이름으로 남습니다. 내 이름으로 남기려면 회사 주소로 로그인해 여세요.</>}
       </p>
-      <button type="button" className="touch-icon -mr-2 shrink-0 rounded-md p-1.5 text-fg-muted hover:text-fg-strong md:order-last" aria-label="안내 닫기" onClick={() => setHidden(account.email + "!")}>
-        <X className="h-4 w-4" /></button>
+      <CloseButton label="안내 닫기" className="-mr-2 md:order-last" onClick={() => setHidden(account.email + "!")} />
       {account.canLogout && <span className="shrink-0 max-md:w-full max-md:pb-1"><a href={LOGOUT} className="btn-ghost">다른 계정으로 로그인</a></span>}
     </div>
   );

@@ -520,7 +520,7 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
 }
 
 /* 1.11.0 AI 작업 진행 표시 (AiWorking) */
-.ai-working { position: relative; overflow: hidden; animation: rise 240ms var(--ease-out, ease-out) both; }
+.ai-working { position: relative; overflow: hidden; border-radius: var(--radius-card); animation: rise 240ms var(--ease-out, ease-out) both; }
 .ai-shimmer { color: rgb(var(--c-fg-strong)); }
 
 /* Platform 1.12.0 · 어떤 AI가 도는가 (AiSignals.tsx) — 엔진: 궤도 회전 · 내 AI: PC → 대시보드 신호 · 승인 대기: 호박색 깜빡임 */
@@ -613,7 +613,8 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
 /* 4.12.3 M-11: 「바뀜」 표시는 바탕 한 번(행) · 글자색 한 번(숫자) · 코파일럿이 가리킨 곳의 윤곽 */
 .copilot-hl { outline: 2px solid rgb(var(--c-accent-line)); outline-offset: 2px; border-radius: 0.75rem; animation: copilot-hl 1.2s var(--ease-out); }
 @keyframes copilot-hl { 0% { box-shadow: 0 0 0 4px rgb(var(--c-accent-soft)); } 100% { box-shadow: 0 0 0 0 rgb(var(--c-accent-soft) / 0); } } /* 4.14.0 10.15: 1.2초 고리 */
-@media (pointer: coarse) { .pointer-coarse-44 { height: 44px; width: 44px; } }
+/* 4.30.0: 보이는 크기는 그대로 두고 누르는 자리만 44px 로 넓힌다 (이름표 안의 빼기 단추가 줄을 밀어 올리지 않게) */
+@media (pointer: coarse) { .pointer-coarse-44 { position: relative; } .pointer-coarse-44::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; translate: -50% -50%; } }
 html[data-copilot-dock] #root { padding-right: 420px; }
 html[data-copilot-dock] .studio-bar { right: 420px; padding-right: 1.25rem; } /* 4.19.0: 고정할 폭이 되는지는 useDockFit 한 곳에서 판정한다 */
 /* 4.19.0 7장: 답변 옆 표시만 움직인다. 완료는 한 번 닫힘(동심원 없음), 열려 있는 동안 사이드바 점멸과 작업 쓸기는 멈춘다 */

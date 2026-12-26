@@ -183,8 +183,10 @@ def test_dashboard_drops_external_chat_buttons_and_adds_ai_indicator():
     research = (src / "pages" / "ResearchDbPage.tsx").read_text(encoding="utf-8")
     grades = (src / "lib" / "evidence.ts").read_text(encoding="utf-8")  # 4.30.0: 등급 이름은 근거 눈금 한 곳에만 적는다
     assert "\"Grade " not in research + grades and '"A등급"' in grades and 'from "../lib/evidence"' in research
+    # 4.30.0 (ADR 050): 문서 맨 위에 그리는 일은 모든 창이 함께 쓰는 SheetDialog 가 맡는다 (사무실 그림에 가리지 않게)
     cc = (src / "components" / "CharacterCustomizer.tsx").read_text(encoding="utf-8")
-    assert "createPortal" in cc
+    frame = (src / "components" / "SheetDialog.tsx").read_text(encoding="utf-8")
+    assert "<SheetDialog" in cc and "createPortal(" in frame and "document.body" in frame
 
 
 def test_revision_uses_team_history_and_rejects_stale_edit(client):

@@ -49,6 +49,13 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
     } finally { setBusy(""); }
   };
 
+  /** 저장해 둔 비밀번호로 다시 로그인해 본다 */
+  const recheck = async () => {
+    setBusy("test");
+    try { await api.testMailAccount(); setAccount(await api.mailAccount()); }
+    catch (e: any) { toast(e.message, "err"); } finally { setBusy(""); }
+  };
+
   const syncContacts = async () => {
     setBusy("contacts");
     try {
@@ -128,7 +135,12 @@ export default function MailPersonalSettings({ toast }: { toast: (t: string, ton
               <button type="submit" className={`${verified ? "btn-ghost" : "btn-primary"} touch max-md:w-full`} disabled={busy === "auth"}>
                 {busy === "auth" ? "로그인 확인 중…" : "연결 검증 후 저장"}</button>
             </form>
-            {account?.last_error && !verified && <p className="text-t4 text-danger">{account.last_error}</p>}
+            {account?.configured && !verified && account.last_error && (
+              <div className="flex flex-wrap items-center gap-x-2.5">
+                <Word tone="warn" shape="warn">연결 확인 실패</Word><span className="part-note min-w-0 break-words">{account.last_error}</span>
+                <button type="button" className="btn-quiet" disabled={!!busy} onClick={() => void recheck()}>{busy === "test" ? "확인 중" : "다시 확인"}</button>
+              </div>
+            )}
             <details className="part-note">
               <summary>메일 서버 주소</summary>
               <p className="mt-1">받기 {account?.imap_host || "wmbox2.ecount.com"}:{account?.imap_port || 993} (IMAP · SSL)<br />
