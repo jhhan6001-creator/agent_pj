@@ -1,7 +1,7 @@
 // Platform 4.14.0 · 세 번째 단계 구역 목록(계획안 10.0 · 9.4 「탭 안에 또 탭을 두지 않는다」).
 //   데스크톱 ≥1024px: 왼쪽 220px 세로 목록(aria-current), 그보다 좁으면 <select> 하나.
 //   세로 목록도 탭과 같은 키보드 규칙(↑/↓ · ←/→ · Home · End)을 쓴다.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconLock } from "./icons/AxIcons";
 
 const WIDE = "(min-width: 1024px)";
@@ -19,7 +19,8 @@ function useWide() {
 }
 
 // locked: 팀장 전용 구역. 이름 뒤 Lock 14px + sr-only 「팀장 전용」(10.10)
-export interface SubNavItem<T extends string> { id: T; label: string; icon?: ReactNode; count?: number; locked?: boolean }
+// 4.30.0: 구역 이름은 글자만 쓴다. 그림은 왼쪽 큰 메뉴와 단추의 일이다
+export interface SubNavItem<T extends string> { id: T; label: string; count?: number; locked?: boolean }
 
 export function SubNav<T extends string>({ items, value, onChange, label, className = "" }: {
   items: SubNavItem<T>[]; value: T; onChange: (v: T) => void; label: string; className?: string;
@@ -59,7 +60,6 @@ export function SubNav<T extends string>({ items, value, onChange, label, classN
               data-id={it.id} onClick={() => onChange(it.id)}
               className={`flex min-h-[2.25rem] items-center gap-2 rounded-lg px-3 text-left text-sm transition-colors duration-hover ${
                 on ? "bg-surface font-semibold text-fg-strong shadow-raised-pill" : "text-fg-muted hover:bg-surface-hover hover:text-fg"}`}>
-              {it.icon && <span className={on ? "text-accent-icon" : "text-fg-subtle"}>{it.icon}</span>}
               <span className="min-w-0 flex-1 truncate">{it.label}{it.locked && <><IconLock className="ml-1.5 inline h-3.5 w-3.5 align-[-2px] text-fg-subtle" aria-hidden="true" /><span className="sr-only"> 팀장 전용</span></>}</span>
               {!!it.count && <span className="num text-xs text-fg-muted">{it.count}</span>}
             </button>

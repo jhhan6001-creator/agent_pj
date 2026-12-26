@@ -193,7 +193,7 @@ function DesktopShell({ route, go, projects, connected, health, children }: Shel
         <nav aria-label="주 메뉴" className="side-groups">
           <div className="side-groups-in">
             <NavGroup label="업무" active={rowKey} className="shrink-0 px-2.5 py-2">{work.filter((m) => m.show).map(menuRow)}</NavGroup>
-            <div className="side-projects border-t border-line px-2.5 pb-2 pt-2.5">
+            <div className="side-projects border-t border-line px-2.5 pb-6 pt-2.5">
               <GroupLabel count={active.length} first>정식 과제</GroupLabel>
               <NavGroup label="정식 과제" active={projectId} className="space-y-0.5">
                 {active.map((p) => (

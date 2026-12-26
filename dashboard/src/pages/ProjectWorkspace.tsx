@@ -184,7 +184,9 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   }, [mobile, editName === null, !flow && !!err]); // eslint-disable-line react-hooks/exhaustive-deps
   if (err && !flow) return <Card><Empty art="offline" title="과제를 불러오지 못했습니다" action={<button type="button" className="btn-ghost" onClick={load}>다시 불러오기</button>}>{err}</Empty></Card>;
   const name = info?.project_name || project?.project_name || "과제";
-  const working = busy ? { title: job?.title || "AI가 이 과제를 처리하는 중", since: Date.parse(flow?.running_since || "") || job?.since || observed || Date.now() } : job;
+  // 4.30.0: 실행 알림은 시킨 일을 제목으로 쓴다. PC 에서는 이 알림이 「최근 AI 작업」 줄의 자리를 대신해 같은 일을 두 번 적지 않는다
+  const doing = flow?.last_run_status === "running" ? flow.last_intent : "";
+  const working = busy ? { title: job?.title || doing || "AI가 이 과제를 처리하는 중", since: Date.parse(flow?.running_since || "") || job?.since || observed || Date.now() } : job;
   const chooseStage = (key: string) => {
     setSelectedStep(key);
     setSub(key === "ideation" ? "brief" : key === "verify" ? "plan" : can("view_artifacts") ? "files" : "flow");
@@ -201,6 +203,8 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
   const canDesign = can("approve_gates") && can("run_commands");
   const pptGate = flow?.gate_kind === "ppt_approval" && can("approve_gates");
   const unhealthy = !!flow?.health && (flow.health.damaged || flow.health.failed.length > 0);
+  const designing = !!flow?.design_ready && canDesign && !busy;
+  const attention = unhealthy || pptGate || designing; // 사람이 이어 갈 일이 있을 때만 「최근 AI 작업」 줄이 판으로 떠오른다
   const saveName = async () => {
     const v = (editName ?? "").trim();
     if (!v) return;
@@ -343,16 +347,16 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         </header>
       )}
 
-      {!incubating && flow && (
+      {!incubating && flow && (mobile || !working || attention) && (
         <LastRunStrip flow={flow} busy={busy} compact={mobile} onHistory={() => setSub("flow")} onSteps={() => setMobileStepsOpen(true)}
           note={canDesign && !flow.design_ready ? flow.design_reason : ""}
           track={planRes?.gps?.agreed && <SegmentedTrackBar fluid pct={pct} segments={flow.stages.map((st) => ({ key: st.key, label: st.label, status: st.status, artifact_count: st.artifact_count, rejections: 0, reject_reason: "" }))} />}>
-          {unhealthy || pptGate || (flow.design_ready && canDesign) ? (
+          {attention ? (
             <>
               <RunHealthPanel projectId={projectId} health={flow.health} canRun={can("run_commands")} toast={toast}
                 onOpenFiles={can("view_artifacts") ? () => setSub("files") : undefined} onStarted={() => { setSub("flow"); load(); reload(); }} />
               {pptGate && (mobile || curSub !== "spec") && <button className="btn-primary" disabled={busy || gateBusy} onClick={approveNow}>검토 후 PPT 생성 승인</button>}
-              {flow.design_ready && canDesign && (
+              {designing && (
                 <div className="run-design">
                   <label className="label" htmlFor="ws-technology">확정한 기술과 조건</label>
                   <div className="flex flex-wrap gap-2">

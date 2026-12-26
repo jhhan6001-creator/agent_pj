@@ -8,6 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Square } from "lucide-react";
 import { api, fmtNear, type Pipeline, type Project } from "../api/client";
 import AdaptiveInspector from "../components/AdaptiveInspector";
+import AgentMark from "../components/AgentMark";
+import { TactileIcon } from "../components/fx/TactileIcon";
 import { Fact } from "../components/CourseView";
 import { IconRefresh } from "../components/icons/AxIcons";
 import { Disclosure, Fold, SkeletonRows } from "../components/motion";
@@ -24,6 +26,7 @@ import { askStop } from "../lib/ask";
 import { spanText, tookText } from "../lib/dates";
 import { runEnd, runLinks, runPlain, runRows, runState, runSteps, runTiming, runTitle, runTokens, stepNow, type RunStep } from "../lib/runView";
 import { gateText } from "../lib/studio";
+import { agentAssetKey } from "../lib/tactileAssets";
 
 export default function LivePipeline({ projectId, project, tick, toast }: {
   projectId: string; project?: Project; tick: number; toast: (t: string, tone?: "info" | "ok" | "err") => void;
@@ -201,12 +204,19 @@ export default function LivePipeline({ projectId, project, tick, toast }: {
       </section>
       {tasks.length > 0 ? <RunLanes steps={steps} timing={timing} start={run.started_at} sel={sel} onPick={pick}>{log}</RunLanes> : log && <section className="card">{log}</section>}
       <AdaptiveInspector open={!!picked} onClose={() => setSel("")} label="단계 상세" bodyClass="" returnFocus={() => openedFrom.current}
+        art={picked && stepArt(picked)}
         title={picked?.name ?? ""} kicker={picked && <span className="shelf-meta"><Word tone={picked.state.tone} shape={picked.state.shape}>{picked.state.text}</Word>{times[picked.id] && <span className="num">{times[picked.id]}</span>}</span>}
         footer={picked && rerunBtn(picked) && <>{project?.busy && <p className="mr-auto self-center text-sm text-fg-muted">지금 도는 작업이 끝난 뒤에 할 수 있습니다</p>}{rerunBtn(picked)}</>}>
         {picked && detail(picked)}
       </AdaptiveInspector>
     </div>
   );
+}
+
+/** 상세 패널 머리에 홀로 서는 그림: 전문 에이전트는 3D 그림, 작업 배분 · 기술 검토 · 팀장 승인은 흐름도와 같은 표 */
+function stepArt(s: RunStep) {
+  const key = agentAssetKey(s.agent);
+  return key ? <TactileIcon agent={key} size={56} /> : <AgentMark agent={s.agent} size={40} />;
 }
 
 /** 단계를 훑을 때 눈금판에 적는 한 줄: 끝난 단계는 결과, 멈춘 단계는 까닭, 남은 단계는 할 일 */

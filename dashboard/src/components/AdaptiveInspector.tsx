@@ -10,6 +10,8 @@ import { CloseButton } from "./ui";
 
 export default function AdaptiveInspector({ open, onClose, label = "상세 인스펙터", bodyClass = "divide-y divide-line", returnFocus, ...now }: {
   open: boolean; onClose: () => void; title: ReactNode; kicker?: ReactNode; children: ReactNode; footer?: ReactNode;
+  /** PC 패널 머리 왼쪽에 홀로 서는 그림(3D 아이콘 56px). 휴대폰 시트에는 그리지 않는다 */
+  art?: ReactNode;
   label?: string; bodyClass?: string;
   /** 닫을 때 초점을 돌려줄 곳을 직접 정한다(흐름도 노드처럼 마우스로 눌러도 초점을 받지 않는 요소). 없으면 연 요소 */
   returnFocus?: () => HTMLElement | null;
@@ -58,7 +60,7 @@ export default function AdaptiveInspector({ open, onClose, label = "상세 인�
   // 4.30.0: 닫히는 200ms 동안 글이 먼저 비지 않게 마지막 내용을 들고 나간다
   const held = useRef(now);
   if (open) held.current = now;
-  const { title, kicker, children, footer } = mobile ? now : held.current;
+  const { title, kicker, children, footer, art } = mobile ? now : held.current;
 
   if (mobile) {
     return (
@@ -74,7 +76,8 @@ export default function AdaptiveInspector({ open, onClose, label = "상세 인�
       className="inspector fixed bottom-0 right-0 top-0 z-dock flex w-[480px] max-w-full flex-col border-l border-line-inspect bg-surface shadow-float outline-none lg:w-[480px] md:w-[420px]">
       {/* 4.30.0: 제목은 자르지 않는다. 길면 두세 줄로 접히고 단추는 첫 줄에 머문다 */}
       <div className="flex shrink-0 items-start gap-2 border-b border-line py-2.5 pl-5 pr-3">
-        <div className="min-w-0 flex-1 py-1">
+        {art && <span className="mr-2 grid h-14 w-14 shrink-0 place-items-center">{art}</span>}
+        <div className={`min-w-0 flex-1 py-1 ${art ? "self-center" : ""}`}>
           <h3 className="t-section break-keep [overflow-wrap:anywhere]"><span>{title}</span></h3>
           {kicker && <div className="mt-0.5 text-sm text-fg-muted">{kicker}</div>}
         </div>

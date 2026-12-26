@@ -29,16 +29,16 @@ export function DueWord({ due, className = "" }: { due: string; className?: stri
   return d ? <Word tone={d.n < 0 ? "danger" : d.n === 0 ? "warn" : "muted"} className={`num ${className}`}>{d.label}</Word> : null;
 }
 
-export function Card({ title, icon, right, children, className = "" }: {
-  title?: ReactNode; icon?: ReactNode; right?: ReactNode; children: ReactNode; className?: string;
+/** 제목 줄이 있는 판. 4.30.0: 제목 줄은 모든 구역이 .sec-h 하나를 쓴다(제목 앞 그림 없음, 낭독기에는 h2) */
+export function Card({ title, right, children, className = "" }: {
+  title?: ReactNode; right?: ReactNode; children: ReactNode; className?: string;
 }) {
   return (
     <section className={`card ${className}`}>
       {title !== undefined && (
-        <div className="card-h">
-          {icon}
-          <span>{title}</span>
-          <div className="ml-auto flex items-center gap-2">{right}</div>
+        <div className="sec-h">
+          <h2>{title}</h2>
+          {right && <div className="sec-acts">{right}</div>}
         </div>
       )}
       {children}
@@ -59,16 +59,6 @@ export function PageHeader({ title, desc, right, padded = false }: {
       </div>
       {right && <div className="flex shrink-0 flex-wrap items-center gap-2">{right}</div>}
     </header>
-  );
-}
-
-/** 1.16.0: 구역 제목(L2 19px Bold) + 1줄 설명 */
-export function SectionHead({ title, desc, right, icon }: { title: ReactNode; desc?: ReactNode; right?: ReactNode; icon?: ReactNode }) {
-  return (
-    <>
-      <div className="sec-h">{icon}{title}{right && <div className="ml-auto flex items-center gap-2 text-sm font-normal">{right}</div>}</div>
-      {desc && <div className="sec-d">{desc}</div>}
-    </>
   );
 }
 

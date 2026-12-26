@@ -48,7 +48,7 @@
     "lifecycle_stage": "ACTIVE",
     "project_code": "",
     "design_ready": false,
-    "design_reason": "검토를 통과한 심층리서치가 필요합니다. AI 분석 흐름도에서 실패 단계를 확인하세요.",
+    "design_reason": "심층리서치를 먼저 마치면 기술을 확정하고 설계를 시작할 수 있습니다.",
     "recent_done": [],
     "project_id": "P-SYN-001",
     "project_name": "VCSEL 피부 리프팅 모듈",

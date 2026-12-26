@@ -3,8 +3,6 @@
 //   4.29.0: 맨 위에 「내 계정」 — 지금 어느 계정으로 들어와 있는지 · 역할 · 팀원 등록 여부 (ADR 049)
 //   개인 AI 구독(ChatGPT · Claude) 연결은 「내 AI 연결」 화면 그대로 두고 여기서 바로 갈 수 있게 한다.
 import { useEffect, useState } from "react";
-import { Type } from "lucide-react";
-import { IconConnect, IconMail, IconUser } from "../components/icons/AxIcons";
 import { SegChoice } from "../components/SegTabs";
 import { SubNav } from "../components/SubNav";
 import { Card, PageHeader } from "../components/ui";
@@ -37,10 +35,10 @@ export default function MySettingsPage({ toast, go }: { toast: Toast; go: (r: Ro
     return () => io.disconnect();
   }, []);
   const navItems = [
-    { id: "account" as const, label: "내 계정", icon: <IconUser className="h-4 w-4" /> },
-    { id: "mail" as const, label: "회사 메일", icon: <IconMail className="h-4 w-4" /> },
-    { id: "view" as const, label: "화면", icon: <Type className="h-4 w-4" /> },
-    ...(can("use_personal_llm") ? [{ id: "models" as const, label: "내 AI 연결", icon: <IconConnect className="h-4 w-4" /> }] : []),
+    { id: "account" as const, label: "내 계정" },
+    { id: "mail" as const, label: "회사 메일" },
+    { id: "view" as const, label: "화면" },
+    ...(can("use_personal_llm") ? [{ id: "models" as const, label: "내 AI 연결" }] : []),
   ];
   return (
     <div className="space-y-5">

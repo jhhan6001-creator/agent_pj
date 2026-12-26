@@ -1,6 +1,6 @@
 // Platform 4.30.0 · 일정 등록 창 (ADR 050). 달력에서 고른 날짜와, 팀 전체 현황의 「작은 마일스톤」이 같은 창을 연다
 import { useState } from "react";
-import { api, projectLabel, type Project } from "../api/client";
+import { api, pickLabel, type Project } from "../api/client";
 import { dateText } from "../lib/when";
 import { IconBottleneck } from "./icons/AxIcons";
 import { OwnerSelect, useTeamPeople } from "./People";
@@ -41,7 +41,7 @@ export default function NewItemModal({ date, pid: pid0, projects, onClose, onDon
         <label className="wide"><span className="label">과제</span>
           <select className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
             <option value="">공통 일정 (과제 없음)</option>
-            {projects.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
+            {projects.map((p) => <option key={p.project_id} value={p.project_id}>{pickLabel(p, projects)}</option>)}
           </select></label>
         <label><span className="label">날짜</span>
           <input type="date" className="input" value={due} onChange={(e) => setDue(e.target.value)} /></label>

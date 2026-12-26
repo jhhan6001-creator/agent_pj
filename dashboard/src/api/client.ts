@@ -1807,13 +1807,14 @@ export const api = {
     req<{ auto_provision_open_tools: boolean }>("PUT", "/api/admin/toolchains/policy", { auto_provision_open_tools }),
 };
 
-/** "10분 전" 같은 상대 시간 */
-/** 1.11.0: 과제 선택 목록 · 표에 쓰는 이름. 한글 이름을 먼저, 과제 코드는 뒤 괄호에 */
-export function projectLabel(p: { project_name?: string; project_code?: string }): string {
-  const name = p.project_name || "제목 미정 과제";
-  return p.project_code ? `${name} (${p.project_code})` : name;
-}
+type Named = { project_name?: string; project_code?: string };
+/** 과제를 부르는 이름. 4.30.0: 과제 코드는 과제 화면의 머리줄에만 쓰고 목록 · 이력 · 근거에는 이름만 적는다 */
+export const projectLabel = (p: Named): string => p.project_name || "제목 미정 과제";
+/** 고르는 목록의 이름. 같은 이름이 둘 이상일 때만 과제 코드를 붙여 가른다 */
+export const pickLabel = (p: Named, all: Named[]): string =>
+  p.project_code && all.some((x) => x !== p && projectLabel(x) === projectLabel(p)) ? `${projectLabel(p)} (${p.project_code})` : projectLabel(p);
 
+/** "10분 전" 같은 상대 시간 */
 export const fmtAgo = (iso?: string | null) => {
   if (!iso) return "기록 없음";
   const t = new Date(iso).getTime();

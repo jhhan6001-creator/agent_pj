@@ -46,7 +46,7 @@ p, li, dd { text-wrap: pretty; }
   @media (hover: hover) and (pointer: fine) {
     .tile-link:hover { border-color: rgb(var(--c-line-strong)); background-color: rgb(var(--c-surface-hover)); }
   }
-  .card-h, .sec-h, h1, h2, h3 { @apply tracking-heading leading-heading; }
+  .sec-h, h1, h2, h3 { @apply tracking-heading leading-heading; }
   .btn, .input { @apply shadow-control; }
   .btn-ghost:hover { border-color: var(--border-strong); }
 
@@ -61,10 +61,8 @@ p, li, dd { text-wrap: pretty; }
   /* L5 묶음 이름 · 표 머리 · 폼 라벨 13px SemiBold 넓은 자간 · 낮은 명도 */
   .eyebrow { @apply text-t5 font-medium text-fg-subtle; } /* 4.13.0 표 머리 · dt · 묶음 이름 라벨만(6.5), 자간 0 */
   /* L6 숫자 (JetBrains Mono · tabular) */
-  .card-h { @apply flex min-h-[3.6rem] flex-wrap items-center gap-2 border-b px-5 py-2 text-t2 font-bold text-fg-strong; border-color: var(--border-subtle); }
-  .card-h > span:first-of-type, .sec-h > h2 { @apply text-t2 font-bold; }
+  .sec-h > h2 { @apply text-t2 font-bold; }
   .sec-h { @apply flex min-h-[3.6rem] flex-wrap items-center gap-2 border-b px-5 py-2 text-t2 font-bold text-fg-strong; border-color: var(--border-subtle); }
-  .sec-d { @apply border-b px-5 py-2 text-sm leading-relaxed text-fg-muted; border-color: var(--border-subtle); }
   .drow { @apply flex min-h-[3.4667rem] items-center gap-3 px-5 py-1.5 text-sm leading-relaxed text-fg; }
   .mono { @apply font-mono text-xs; font-variant-numeric: tabular-nums; }
   .trow { height: var(--trow-h, 3.8667rem); }
@@ -280,8 +278,7 @@ p, li, dd { text-wrap: pretty; }
   img, svg, video, canvas { max-width: 100%; }
   /* Platform 1.16.0 모바일 전용: 부드러운 카드 라운드 · 네이티브 터치 눌림 · FAB 글로우 */
   .card { border-radius: 1rem; border-color: rgb(var(--c-line)); background-color: rgb(var(--c-surface)); }
-  .card-h { border-top-left-radius: 1rem; border-top-right-radius: 1rem; min-height: 3.1rem; padding-inline: 1rem; font-size: 1rem; }
-  .sec-h { padding-inline: 1rem; } /* 4.30.0: 제목 글자가 본문과 같은 줄에서 시작한다 */
+  .sec-h { min-height: 3.25rem; padding-inline: 1rem; } /* 4.30.0: 제목 글자가 본문과 같은 줄에서 시작한다 */
   /* 4.19.0: 과제 화면 하단 승인 바가 떠 있으면 본문 마지막 줄 아래에 탭바 + 승인 바 높이를 함께 비운다 */
   html[data-thumbbar] .pb-tabbar { padding-bottom: calc(var(--tabbar-h) + 5.5rem); }
 }
@@ -645,10 +642,10 @@ html[data-copilot-live] .ai-glyph *, html[data-copilot-live] .copilot-panel .lig
 /* 높이가 모자라면(낮은 창 · 확대 · 큰 글자) 세 묶음을 한 스크롤 영역으로 합친다 */
 .side-groups { flex: 1 1 0%; min-height: 0; container: side / size; border-top: 1px solid rgb(var(--c-line)); }
 .side-groups-in { display: flex; flex-direction: column; height: 100%; }
-.side-projects { flex: 1 1 0%; min-height: 0; overflow-y: auto; }
+.side-projects { flex: 1 1 0%; min-height: 0; overflow-y: auto; -webkit-mask-image: var(--fade-to-bottom); mask-image: var(--fade-to-bottom); } /* 4.30.0: 아래에 과제가 더 있으면 끝이 흐려진다 */
 @container side (max-height: 28rem) {
   .side-groups-in { overflow-y: auto; }
-  .side-projects { flex: none; overflow: visible; }
+  .side-projects { flex: none; overflow: visible; -webkit-mask-image: none; mask-image: none; }
 }
 @media (hover: hover) and (pointer: fine) { .page-tab:not([aria-selected="true"]):hover { color: rgb(var(--c-fg)); } }
 .page-tab:disabled { color: rgb(var(--c-fg-disabled)); }

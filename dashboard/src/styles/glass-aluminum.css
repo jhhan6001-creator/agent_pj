@@ -31,7 +31,10 @@
   box-shadow: var(--shadow-studio-card);
 }
 
-:root:not([data-theme="dark"]) .panel {
+/* 4.30.0 (ADR 050): 구역 판은 클래스 이름(.panel · .card)과 상관없이 한 모양이다(테두리 · 바탕 · 모서리 16px). 판 안에 든 .card 만 평평한 안쪽 칸으로 남는다 */
+:root:not([data-theme="dark"]) :is(.panel, .card:where(:not(:is(.panel, .card, .light-studio, .glass, .glass-thin, .glass-thick) *))) {
+  border-image: none;
+  border-radius: var(--radius-section);
   background-image: var(--metal-surface);
   border-color: rgb(var(--c-line-strong) / 0.85);
   box-shadow: var(--glass-rim-highlight), var(--shadow-e1);

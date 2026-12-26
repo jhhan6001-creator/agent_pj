@@ -1257,7 +1257,9 @@ class Engine:
         if self.bb.get_project(pid).pending_human_gate:
             return None, "먼저 대기 중인 검토 또는 답변을 처리하세요."
         research = next((a for a in reversed(self.bb.list_artifacts(pid)) if a.artifact_type == "research"), None)
-        if not research or research.status not in ("verified", "approved"):
+        if not research:  # 4.30.0: 한 번도 돌리지 않은 과제에 「실패 단계를 확인하세요」라고 하지 않는다
+            return None, "심층리서치를 먼저 마치면 기술을 확정하고 설계를 시작할 수 있습니다."
+        if research.status not in ("verified", "approved"):
             return None, "검토를 통과한 심층리서치가 필요합니다. AI 분석 흐름도에서 실패 단계를 확인하세요."
         return research, ""
 

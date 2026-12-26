@@ -7,7 +7,7 @@
 import { useCallback, useState } from "react";
 import { ChevronLeft, Menu } from "lucide-react";
 import { IconCalendar, IconHome, IconMore, IconProjects } from "../components/icons/AxIcons";
-import { api, type Bottleneck, type Project, projectLabel } from "../api/client";
+import { api, pickLabel, type Bottleneck, type Project } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useScrolled } from "../hooks/useScrolled";
 import BottleneckModal from "../components/BottleneckModal";
@@ -71,9 +71,10 @@ function CopilotButton({ connected }: { connected: boolean }) {
       className="btn-ghost relative inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-accent-strong">
       <OpticalAperture size={18} strokeWidth={1.75} state={s.sending ? "focus" : "idle"} />
       <span className="whitespace-nowrap max-[359px]:hidden">AI 비서</span>
-      {s.count > 0 && <span className="num min-w-[1.35rem] rounded-full bg-warn-tint px-1 text-center text-meta font-bold text-warn" aria-hidden>{s.count > 9 ? "9+" : s.count}</span>}
-      {s.answers > 0 && <span className="led" data-tone="ok" title="새 답변" aria-hidden />}
-      {!connected && <span className="led" data-tone="warn" title="재연결 중" aria-hidden />}
+      {/* 4.30.0: 개수와 새 답변은 모서리에 얹는다. 단추 폭이 바뀌지 않아 옆의 로고가 줄어들지 않는다 */}
+      {s.count > 0 && <span className="num absolute -right-1 -top-1 min-w-[1.35rem] rounded-full bg-accent-soft px-1 text-center text-meta font-bold text-accent-strong ring-1 ring-inset ring-accent-line/40" aria-hidden>{s.count > 9 ? "9+" : s.count}</span>}
+      {s.answers > 0 && <span className="led absolute -bottom-0.5 -right-0.5" data-tone="ok" title="새 답변" aria-hidden />}
+      {!connected && <span className="led absolute -bottom-0.5 -left-0.5" data-tone="warn" title="재연결 중" aria-hidden />}
     </button>
   );
 }
@@ -158,7 +159,8 @@ export default function MobileAppShell({ route, go, projects, connected, health,
       {/* 슬림 3요소 헤더: SeoulClock 제거 · 상태 칩 통합으로 제목 가용 폭 극대화 */}
       <header data-scrolled={scrolled || undefined} className="topbar glass-thin pt-safe sticky top-0 z-sticky">
         <div className="flex min-h-[3.35rem] items-center gap-2 px-2 py-1">
-          {backToProjects ? (
+          {/* 4.30.0: 첫 화면은 로고에서 시작한다. 과제 전환은 바로 아래 「과제」 탭이 맡고, AI가 일할 때도 로고 크기가 그대로다 */}
+          {route.page === "home" ? null : backToProjects ? (
             <button className="touch-icon shrink-0 rounded-xl text-fg active:bg-overlay/[0.08]"
               aria-label={fromToday ? "오늘 할 일로 돌아가기" : "과제 목록으로"} onClick={() => (fromToday ? backToHome() : go({ page: "projects" }))}>
               <ChevronLeft className="h-5 w-5" />
@@ -170,9 +172,9 @@ export default function MobileAppShell({ route, go, projects, connected, health,
             </button>
           )}
           {route.page === "home" ? (
-            <div className="flex min-w-0 flex-1 items-center gap-1.5 pr-1">
+            <div className="flex min-w-0 flex-1 items-center pl-2">
               {/* 4.26.0: 좁은 머리줄에서는 잘리던 명판 대신 회사 로고를 크게 */}
-              <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM 선행연구팀 AX" className="h-auto w-[148px] min-w-0" draggable={false} />
+              <img src="/brand/easytem-logo-horizontal-color.svg" alt="EASYTEM 선행연구팀 AX" className="h-auto w-[132px] shrink-0 min-[375px]:w-[144px]" draggable={false} />
             </div>
           ) : (
             <div className="min-w-0 flex-1 pr-1">
@@ -272,7 +274,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           <label className="wide"><span className="label">과제</span>
             <select className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
               <option value="">공통 일정 (과제 없음)</option>
-              {projects.filter((p) => p.lifecycle_stage !== "IDEA").map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
+              {projects.filter((p) => p.lifecycle_stage !== "IDEA").map((p) => <option key={p.project_id} value={p.project_id}>{pickLabel(p, projects)}</option>)}
             </select></label>
           <label className="wide"><span className="label">제목</span>
             <input className="input" value={titleText} onChange={(e) => setTitleText(e.target.value)} placeholder="예: 1차 목업 조립 완료" /></label>

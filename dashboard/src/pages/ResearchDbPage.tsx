@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
 import { useEntryState } from "../lib/viewState";
 import { IconResearch } from "../components/icons/AxIcons";
-import { api, type Evidence, type Project, projectLabel } from "../api/client";
+import { api, pickLabel, type Evidence, type Project } from "../api/client";
 import EvidenceBench from "../components/EvidenceBench";
 import DesignRules from "../components/DesignRules";
 import ReferenceCases from "../components/ReferenceCases";
@@ -109,7 +109,7 @@ function EvidenceTab({ projects, tick, onOpen, toast }: {
       <div className="ev-filter md:sticky top-0 z-sticky">
         <select className="input" value={pid} onChange={(e) => setPid(e.target.value)} aria-label="과제 필터">
           <option value="">전체 과제</option>
-          {projects.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
+          {projects.map((p) => <option key={p.project_id} value={p.project_id}>{pickLabel(p, projects)}</option>)}
         </select>
         <select className="input" value={stype} onChange={(e) => setStype(e.target.value)} aria-label="출처 종류">
           <option value="">모든 출처</option>

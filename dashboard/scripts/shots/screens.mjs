@@ -86,7 +86,7 @@ export const SCREENS = {
     { name: "login", hash: "home", session: false, expect: ["401"] },
     { name: "boot", hash: "", boot: true, expect: ["ERR_FAILED"] },
     { name: "copilot", hash: "home", steps: [{ selector: COPILOT_BTN }] },
-    { name: "command", hash: "home", steps: [{ selector: COPILOT_BTN }, { click: "AI에게 지시" }] },
+    { name: "command", hash: "home", steps: [{ selector: COPILOT_BTN }, { click: "과제를 골라 AI 지시" }] },
     { name: "sheet", hash: "calendar", steps: [{ selector: ".agenda-row" }] },
   ],
 };

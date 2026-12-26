@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Square, X } from "lucide-react";
 import { IconCamera, IconVoice } from "./icons/AxIcons";
-import { api, type Bottleneck, type Project, projectLabel } from "../api/client";
+import { api, pickLabel, type Bottleneck, type Project } from "../api/client";
 import MobileBottomSheet from "./MobileBottomSheet";
 import { SegChoice } from "./SegTabs";
 import { Word } from "./ui";
@@ -49,7 +49,7 @@ function ProjectSelect({ value, onChange, projects, ideasOnly = false }: { value
     <label className="wide"><span className="label">{ideasOnly ? "아이디어방" : "과제"}</span>
       <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">선택하세요</option>
-        {list.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
+        {list.map((p) => <option key={p.project_id} value={p.project_id}>{pickLabel(p, projects)}</option>)}
       </select></label>
   );
 }

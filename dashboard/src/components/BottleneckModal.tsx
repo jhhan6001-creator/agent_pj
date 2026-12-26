@@ -5,7 +5,7 @@
 import { useState, type ChangeEvent } from "react";
 import { IconBring } from "./icons/AxIcons";
 import { dateText } from "../lib/when";
-import { api, dayWord, type BnCategory, type Bottleneck, type Project, projectLabel } from "../api/client";
+import { api, pickLabel, dayWord, type BnCategory, type Bottleneck, type Project } from "../api/client";
 import { SheetDialog, useSheet } from "./SheetDialog";
 import { Dots, Word } from "./ui";
 
@@ -105,7 +105,7 @@ export default function BottleneckModal({ projects, initial, onClose, onSaved, t
           <label className="wide"><span className="label">과제</span>
             <select className="input" value={f.project_id} onChange={set("project_id")}>
               <option value="">과제 선택</option>
-              {active.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
+              {active.map((p) => <option key={p.project_id} value={p.project_id}>{pickLabel(p, projects)}</option>)}
             </select></label>
           <label><span className="label">분류</span>
             <select className="input" value={f.category} onChange={set("category")}>

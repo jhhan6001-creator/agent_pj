@@ -6,6 +6,20 @@ import { navKind } from "../lib/viewState";
 import { prefersReducedMotion } from "../lib/motion";
 
 const ROW = "[data-nav-row]";
+/** 목록 아래 흐려지는 자리(.side-projects 의 --fade-to-bottom) */
+const FADE = 24;
+
+/** 4.30.0: 이 묶음이 들어 있는 굴리는 목록. 화면 전체는 고르지 않는다 */
+function listOf(box: HTMLElement): HTMLElement | null {
+  for (let p = box.parentElement; p && p.tagName !== "ASIDE"; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return p;
+  return null;
+}
+/** 고른 줄이 목록 밖(또는 끝의 흐려지는 자리)에 가려져 있으면 그만큼만 굴린다 */
+function reveal(row: HTMLElement, list: HTMLElement) {
+  const r = row.getBoundingClientRect(), v = list.getBoundingClientRect();
+  if (r.top < v.top) list.scrollTop -= v.top - r.top + 8;
+  else if (r.bottom > v.bottom - FADE) list.scrollTop += r.bottom - v.bottom + FADE;
+}
 
 export function NavGroup({ label, active, children, className = "" }: {
   label: string; /** 이 묶음에서 고른 행의 키. 없으면 빈 문자열 */ active: string; children: ReactNode; className?: string;
@@ -16,6 +30,10 @@ export function NavGroup({ label, active, children, className = "" }: {
 
   useLayoutEffect(() => {
     const b = box.current!, m = mark.current!;
+    const list = listOf(b);
+    let follow = true; // 고른 줄이 보이게 맞춘다. 사람이 목록을 만지면(굴리기 · 누르기 · 자판) 더는 건드리지 않는다
+    const HANDS = ["wheel", "touchstart", "pointerdown", "keydown"], hands = () => { follow = false; };
+    HANDS.forEach((k) => list?.addEventListener(k, hands, { passive: true }));
     const place = (move: "slide" | "appear" | "still") => {
       const rows = Array.from(b.querySelectorAll<HTMLElement>(ROW));
       const to = rows.find((r) => r.dataset.navRow === active);
@@ -28,6 +46,7 @@ export function NavGroup({ label, active, children, className = "" }: {
       m.style.width = `${at.width}px`;
       m.style.height = `${at.height}px`;
       m.style.transform = `translateY(${at.top - from.top}px)`;
+      if (list && follow) reveal(to, list);
     };
     const was = prev.current;
     prev.current = active;
@@ -39,14 +58,16 @@ export function NavGroup({ label, active, children, className = "" }: {
       const gap = j < 0 ? Infinity : Math.abs(m.getBoundingClientRect().top - rows[j].getBoundingClientRect().top);
       place(i >= 0 && j >= 0 && Math.abs(i - j) === 1 && gap <= rows[j].offsetHeight * 1.75 ? "slide" : "appear");
     }
-    let w = b.offsetWidth, h = b.offsetHeight;
+    const size = () => [b.offsetWidth, b.offsetHeight, list?.clientHeight, list?.scrollHeight].join();
+    let last = size();
     const ro = new ResizeObserver(() => {
-      if (b.offsetWidth === w && b.offsetHeight === h) return; // 관찰을 시작할 때 한 번 오는 알림
-      w = b.offsetWidth; h = b.offsetHeight;
+      if (size() === last) return; // 관찰을 시작할 때 한 번 오는 알림
+      last = size();
       place("still");
     });
     ro.observe(b);
-    return () => ro.disconnect();
+    if (list) [list, ...list.children].forEach((x) => ro.observe(x)); // 아래 「지금 일하는 AI」 칸이 생기면 목록이 짧아지고, 윗묶음이 길어지면 이 줄이 밀려난다
+    return () => { ro.disconnect(); HANDS.forEach((k) => list?.removeEventListener(k, hands)); };
   }, [active]);
 
   return (

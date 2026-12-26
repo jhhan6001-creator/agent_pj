@@ -51,6 +51,12 @@ export function ProjectTag({ id, name, size = 20, className = "" }: { id: string
   );
 }
 
+/** 할 일 줄의 과제 표시. 제목이 이미 과제 이름으로 시작하면 그림만 두고 이름을 두 번 적지 않는다 */
+export function ProjectTagFor({ id, name, title }: { id: string; name: string; title: string }) {
+  if (!title.startsWith(name)) return <ProjectTag id={id} name={name} />;
+  return id ? <ProjectThumb id={id} size={20} /> : null;
+}
+
 /** 과제 목록(사이드바 · 휴대폰 전환 창): 썸네일 모서리에 지금 상태 표시(정상 · 주의 · 정지 · 대기 · 실행 중)를 얹는다 */
 export function ProjectFace({ p, size, hollow = false }: { p: Project; size: number; hollow?: boolean }) {
   return (

@@ -16,8 +16,6 @@
   --tactile-tex-frosted: url("/assets/rdax-tactile-assets-v1/textures/tex_optical_frosted_glass.webp");
   --tactile-tex-grain: url("/assets/rdax-tactile-assets-v1/textures/tex_sunken_micro_grain.webp");
   --tactile-tex-keycap: url("/assets/rdax-tactile-assets-v1/textures/tex_teal_anodized_keycap.webp"); /* 9-Slice 를 못 쓰는 주 단추 보조(.btn-primary.no-9slice) */
-  --tactile-9s-hero: url("/assets/rdax-tactile-assets-v1/ui/panel_studio_hero_9slice.webp");
-  --tactile-9s-card: url("/assets/rdax-tactile-assets-v1/ui/panel_card_bench_9slice.webp");
   --tactile-9s-seg: url("/assets/rdax-tactile-assets-v1/ui/seg_track_sunken_9slice.webp");
   --tactile-btn-primary: url("/assets/rdax-tactile-assets-v1/ui/btn_primary_rest.webp");
   --tactile-btn-primary-hover: url("/assets/rdax-tactile-assets-v1/ui/btn_primary_hover.webp");
@@ -43,17 +41,8 @@
 :where(.glass, .glass-thick) { --tactile-tex: var(--tactile-tex-frosted); --tactile-tex-opacity: 0.05; --tactile-tex-blend: normal; }
 :where(.bg-surface-sunken, .seg-row) { --tactile-tex: var(--tactile-tex-grain); --tactile-tex-opacity: 0.05; --tactile-tex-blend: multiply; }
 
-/* ── 3.2 9-Slice 패널: 요소 자신의 1px 경계 위에 그린다(fill 이 바탕을 덮고, 글자 · 자식은 그 위) ───────── */
-/* 홈 첫 패널 · 로그인 카드(스튜디오) */
-.light-studio:where(:not([class*="bg-"], .no-9slice)) {
-  border-image: var(--tactile-9s-hero) 48 fill / 24px / 8px stretch;
-  box-shadow: none;
-}
-/* 표준 벤치 카드. 패널 · 카드 · 유리 안에 들어간 카드는 판을 겹치지 않는다(평평한 안쪽 칸으로 둔다) */
-.card:where(:not([class*="bg-"], [class*="border-"], [class*="shadow-"], [class*="rounded-"], .no-9slice)):where(:not(:is(.panel, .card, .light-studio, .glass, .glass-thin, .glass-thick) *)) {
-  border-image: var(--tactile-9s-card) 36 fill / 18px / 6px stretch;
-  box-shadow: none;
-}
+/* ── 3.2 9-Slice: 요소 자신의 1px 경계 위에 그린다(fill 이 바탕을 덮고, 글자 · 자식은 그 위) ─────────
+   4.30.0: 구역 판(.light-studio · .panel · .card)은 그림 대신 glass-aluminum.css 의 한 가지 판을 쓴다 */
 /* 분할 선택 트랙(SegTabs 의 우물). 표시기 알약 · 단추는 트랙 안 .seg-row 위에 그대로 */
 .seg-bar:where(:not([class*="bg-"], .no-9slice)) {
   border-image: var(--tactile-9s-seg) 24 fill / 12px / 3px stretch;
@@ -127,7 +116,7 @@
 
 /* ── 강제 색 모드 · 대비 높임: 그림 · 질감을 끄고 기존 경계선으로 ──────────────────────────────────────── */
 @media (forced-colors: active), (prefers-contrast: more) {
-  .light-studio, .card, .seg-bar { border-image: none; }
+  .seg-bar { border-image: none; }
   .btn-primary::before, .btn-ghost::before { display: none; }
   :where(.light-studio, .panel, .card, .app-sidebar, .glass, .glass-thick, .bg-surface-sunken, .seg-row):where(:not(.light-spot, .light-edge, .no-texture))::after,
   .btn-primary.no-9slice::after { display: none; }

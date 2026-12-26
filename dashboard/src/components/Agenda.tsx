@@ -4,7 +4,7 @@
 import { Fragment, useMemo, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import type { CalEvent } from "../api/client";
-import { addDays, agenda, calTitle, eventState, ownerOf, weekdayOf, type EventState, type Period } from "../lib/calendar";
+import { addDays, agenda, calTitle, eventState, glue, ownerOf, weekdayOf, type EventState, type Period } from "../lib/calendar";
 import { fmtDay } from "../lib/dates";
 import { dateText } from "../lib/when";
 import { StatusMark } from "./Glyphs";
@@ -24,7 +24,7 @@ export function EventFace({ e, today, people, time, rich = false, hide = {} }: {
   e: CalEvent; today: string; people: Names; time?: string; /** 한 주 보기: 얼굴과 과제 그림까지 */ rich?: boolean; hide?: { project?: boolean; owner?: boolean };
 }) {
   const p = e.extendedProps, s = eventState(e, today);
-  const who = hide.owner ? "" : personName(people, ownerOf(e)), project = hide.project ? "" : p.project_name;
+  const who = hide.owner ? "" : personName(people, ownerOf(e)), project = hide.project ? "" : glue(p.project_name || "");
   const word = s.shape === "check" ? "" : s.word;
   return (
     <span className="cal-ev" data-done={s.shape === "check" || undefined}>
@@ -55,7 +55,7 @@ export function AgendaRow({ e, today, people, onOpen, hide = {} }: {
       <EventMark state={s} />
       <span className="agenda-title"><span className="sr-only">{KIND_LABEL[p.kind]} </span>{calTitle(e.title)}</span>
       <span className="agenda-meta">
-        <span className="agenda-tag">{!hide.project && p.project_id && <ProjectThumb id={p.project_id} size={20} />}<span>{hide.project ? "" : p.project_name}</span></span>
+        <span className="agenda-tag">{!hide.project && p.project_id && <ProjectThumb id={p.project_id} size={20} />}<span>{hide.project ? "" : glue(p.project_name || "")}</span></span>
         <span className="agenda-tag">{who && <PersonAvatar name={who} size={20} />}<span>{who}</span></span>
       </span>
       <span className="agenda-end">

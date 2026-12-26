@@ -2,32 +2,22 @@
 //  · 코파일럿 · 데스크 · 과제 지시로 시켜 둔 조사 · 보고서 · PPT 작업을 진행 중 먼저 보여 준다 (본인 작업만)
 //  · 실시간: 서버의 bg_job 이벤트(요청자 본인 화면에만) → lib/bgJobs 저장소. 끝나면 App 이 알림을 띄운다
 //  · 결과 열기: 그 과제 「결과 파일 또는 관련」 탭으로 바로 간다
-//  4.30.0 (ADR 050): 상태는 오른쪽 글자 하나로만 말한다(확인 필요 · 진행 중 · 실패 · 확인함). 아이콘 옆의 작은 상태 그림은 뺐다
+//  4.30.0 (ADR 050): 상태는 오른쪽 글자 하나로만 말한다(확인 필요 · 진행 중 · 실패 · 확인함). 아이콘 옆의 작은 상태 그림은 뺐다.
+//    그림은 다른 줄과 같은 선 그림(KindMark). 3D 그림은 홀로 서는 큰 자리에만 쓴다. 제목은 두 줄까지 보인다
 import { ChevronRight } from "lucide-react";
-import type { BackgroundJob } from "../api/client";
+import { fmtAgo, type BackgroundJob } from "../api/client";
 import { JOB_KIND_LABEL, useBgJobs } from "../lib/bgJobs";
 import { requestProjectTab } from "../lib/copilotBus";
 import { jobsToCheck, markJobSeen, useJobsSeen } from "../lib/jobsSeen";
-import { jobAgentKey } from "../lib/tactileAssets";
+import { taskIcon } from "../lib/workIcons";
 import { openCopilot } from "../lib/copilotBus";
-import { TactileIcon } from "./fx/TactileIcon";
+import { KindMark } from "./AgentMark";
 import { Word } from "./ui";
 
-function since(iso: string): string {
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return "";
-  const min = Math.max(0, Math.round((Date.now() - t) / 60000));
-  if (min < 1) return "방금";
-  if (min < 60) return `${min}분 전`;
-  const h = Math.round(min / 60);
-  return h < 24 ? `${h}시간 전` : `${Math.round(h / 24)}일 전`;
-}
-
-export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }: {
-  onOpen: (projectId: string) => void; mobile?: boolean; limit?: number;
+export default function BackgroundJobTray({ onOpen, limit = 6 }: {
+  onOpen: (projectId: string) => void; limit?: number;
 }) {
   const jobs = useBgJobs();
-  const shown = jobs;
   const running = jobs.filter((j) => j.status === "running").length;
   const seen = useJobsSeen();
   const toCheck = jobsToCheck(jobs, seen);
@@ -44,28 +34,27 @@ export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }:
     onOpen(j.project_id);
   };
   return (
-    <div className={`panel ${mobile ? "p-4" : "p-5"}`} data-desk="jobs" aria-live="polite">
-      <div className="mb-1.5 flex items-baseline gap-2">
-        <h2 className="text-t3 text-fg-strong">내 백그라운드 AI 작업함</h2>
+    <div className="panel overflow-hidden" data-desk="jobs" aria-live="polite">
+      <div className="sec-h">
+        <h2>내 백그라운드 AI 작업함</h2>
         <span className="sec-n num">{[toCheck ? `확인 필요 ${toCheck}건` : "", running ? `진행 중 ${running}건` : ""].filter(Boolean).join(" · ") || (jobs.length ? `${jobs.length}건` : "")}</span>
       </div>
-      {shown.length === 0 ? (
-        <div className="space-y-3">
+      {jobs.length === 0 ? (
+        <div className="space-y-3 px-5 py-4 max-md:px-4">
           <p className="text-sm text-fg-muted">코파일럿이나 위 버튼으로 시킨 조사 · 보고서 · PPT 작업이 여기에 모입니다.</p>
           <button type="button" className="btn-ghost" onClick={openCopilot}>코파일럿에 작업 맡기기</button>
         </div>
       ) : (
         <ul style={{ maxHeight: limit * 72, overflowY: "auto" }} className="divide-y divide-line">
-          {shown.map((j) => (
+          {jobs.map((j) => (
             <li key={j.job_id}>
               <button type="button" disabled={!j.project_id} onClick={() => open(j)}
-                className="flex w-full items-center gap-3 py-2.5 text-left disabled:cursor-default">
-                {/* 4.17.0 맡은 에이전트 3D 아이콘(40px, 장식). 상태는 오른쪽 글자가 말한다 */}
-                <TactileIcon agent={jobAgentKey(j.kind)} size={40} />
+                className="hover-row flex w-full items-center gap-3 px-5 py-3 text-left disabled:cursor-default max-md:px-4">
+                <KindMark icon={taskIcon(j.kind)} size={36} lit={j.status === "running" ? "run" : false} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-t4 font-semibold text-fg-strong">{j.title}</span>
-                  <span className="block truncate text-t5 text-fg-muted">
-                    {JOB_KIND_LABEL[j.kind] ?? "AI 작업"} · {j.status === "running" ? `${since(j.started_at)} 시작` : `${since(j.finished_at)} ${j.status === "done" ? "완료" : "멈춤"}`}
+                  <span className="line-clamp-2 break-keep text-t4 font-semibold text-fg-strong">{j.title}</span>
+                  <span className="line-clamp-2 break-keep text-t5 text-fg-muted">
+                    {JOB_KIND_LABEL[j.kind] ?? "AI 작업"} · {j.status === "running" ? `${fmtAgo(j.started_at)} 시작` : `${fmtAgo(j.finished_at)} ${j.status === "done" ? "완료" : "멈춤"}`}
                     {j.status !== "running" && j.message ? ` · ${j.message}` : ""}
                   </span>
                 </span>
@@ -75,7 +64,7 @@ export default function BackgroundJobTray({ onOpen, mobile = false, limit = 6 }:
                 {j.project_id && <ChevronRight className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden />}
               </button>
               {/* 4.14.0 10.1: 실행 중 항목 아래 쓸기 선(엔진 청록 · 내 AI 파랑) */}
-              {j.status === "running" && <div className="light-sweep mb-2" data-source={j.source === "personal" ? "personal" : "engine"} data-state="run" aria-hidden />}
+              {j.status === "running" && <div className="light-sweep mx-5 mb-2 max-md:mx-4" data-source={j.source === "personal" ? "personal" : "engine"} data-state="run" aria-hidden />}
             </li>
           ))}
         </ul>

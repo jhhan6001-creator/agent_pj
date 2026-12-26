@@ -2,12 +2,14 @@
 //  읽는 순서: 오늘 할 일 수(긴급업무 · 지연 · 오늘 마감 · 승인 대기 · 병목 · 이번 주) → 최우선 5건(종류 + 무엇 + 어느 과제) → 한 줄 빠른 등록
 //  4.30.0 (ADR 050): 모두 0이면 숫자 상자를 늘어놓지 않고 한 문장으로 말한다. 값이 있을 때만 수치 띠로 보인다.
 //  종류는 색만이 아니라 글자로도 쓴다(긴급업무 · 지연 · 오늘 · 승인 · 병목 · 예정). 긴급업무는 긴급업무 화면으로 간다. 등록 결과는 몇 건이 어떤 날짜로 들어갔는지 그대로 알린다.
+//  줄은 다른 판과 같다: 구분선으로 나누고, 할 일과 과제 이름은 두 줄까지 보인다
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
-import { IconCalendar, IconNext, IconToday } from "./icons/AxIcons";
+import { IconCalendar, IconNext } from "./icons/AxIcons";
 import { api, fmtDay, type BriefingAction, type DailyBriefing } from "../api/client";
 import StatStrip, { type Stat } from "./StatStrip";
 import { briefKind, briefTag, briefTitle } from "../lib/briefing";
+import { dateText } from "../lib/when";
 import { Empty, Word } from "./ui";
 
 export default function DailyBriefingCard({ tick, onOpen, onUrgent, toast, onCaptured }: {
@@ -39,7 +41,7 @@ export default function DailyBriefingCard({ tick, onOpen, onUrgent, toast, onCap
     try {
       const r = await api.captureIntent(t);
       if (r.created_count > 0) {
-        const what = r.items.map((i) => `${i.title}${i.due_date ? ` (${i.due_date})` : ""}`).join(", ");
+        const what = r.items.map((i) => `${i.title}${i.due_date ? ` ${dateText(i.due_date)}` : ""}`).join(" · ");
         setResult(`${r.created_count}건 등록: ${what}`);
         toast(`일정 ${r.created_count}건을 내 할 일에 넣었습니다.`, "ok");
         setText("");
@@ -63,11 +65,9 @@ export default function DailyBriefingCard({ tick, onOpen, onUrgent, toast, onCap
 
   return (
     <section className="panel relative flex flex-col overflow-hidden" aria-labelledby="brief-h">
-      <div className="relative flex flex-wrap items-center gap-2 border-b border-line px-5 py-3.5">
-        <IconToday size={18} className="text-accent-icon" />
-        <h2 id="brief-h" className="t-section">오늘 할 일</h2>
+      <div className="sec-h">
+        <h2 id="brief-h">오늘 할 일</h2>
         {b && <span className="sec-n num">{fmtDay(b.date)}</span>}
-        <span className="ml-auto text-sm text-fg-subtle">AX 일정 비서</span>
       </div>
       {err ? (
         <p className="relative px-5 py-5 text-sm text-fg-muted" role="status">오늘 할 일을 불러오지 못했습니다. {err}</p>
@@ -79,20 +79,22 @@ export default function DailyBriefingCard({ tick, onOpen, onUrgent, toast, onCap
           {actions.length === 0 ? (
             <div className="grid flex-1 place-items-center px-5 py-5"><Empty art="done" compact>오늘 급하게 처리할 마감이나 열린 병목이 없습니다.</Empty></div>
           ) : (
-            <ol className="relative mt-3 space-y-1 px-3 pb-2" aria-label="오늘 최우선 처리 항목">
+            <ol className={`divide-y divide-line ${clear ? "" : "mt-3.5 border-t border-line"}`} aria-label="오늘 최우선 처리 항목">
               {actions.map((a, i) => {
                 const k = briefKind(a.priority);
                 const pid = projectOf(a);
                 const go = a.priority === "P0_URGENT" ? onUrgent : pid ? () => onOpen(pid) : undefined;
+                // 종류 칸이 이미 말한 것(긴급업무 · 오늘 마감 · 승인)은 되풀이하지 않는다
                 const t = briefTag(a.label);
+                const about = [a.priority === "P0_URGENT" ? "" : a.project, /오늘 마감|승인/.test(t) ? "" : t].filter(Boolean).join(" · ");
                 return (
                   <li key={`${a.priority}-${a.ref_id}-${i}`}>
                     <button disabled={!go} onClick={go}
-                      className="group grid w-full grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-overlay/[0.04] disabled:cursor-default disabled:hover:bg-transparent">
+                      className="hover-row group grid w-full grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-3 px-5 py-2.5 text-left disabled:cursor-default">
                       <Word tone={k.tone} shape={k.shape} className="w-fit">{k.label}</Word>
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium text-fg-strong">{briefTitle(a.label)}</span>
-                        <span className="block truncate text-xs text-fg-muted">{a.project}{t && !/오늘 마감|승인/.test(t) ? ` · ${t}` : ""}</span>
+                        <span className="line-clamp-2 break-keep text-sm font-medium text-fg-strong">{briefTitle(a.label)}</span>
+                        {about && <span className="line-clamp-2 break-keep text-xs text-fg-muted">{about}</span>}
                       </span>
                       {go && <IconNext className="h-4 w-4 text-fg-subtle group-hover:text-fg" aria-hidden />}
                     </button>

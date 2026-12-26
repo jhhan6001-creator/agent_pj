@@ -6,7 +6,7 @@
 // 4.30.0 (ADR 050): 색 상자 대신 과제 계획의 의견과 같은 줄(.talk)로 쓴다. 지시 하나와 그 답이 한 묶음이고, 색은 지금 사람을 기다리는 말에만 붙는다.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Send } from "lucide-react";
-import { IconMeeting, IconNext } from "./icons/AxIcons";
+import { IconNext } from "./icons/AxIcons";
 import { api, fmtAgo, type BusEvent, type DialogItem, type PlanGps, type ProjectDialogResponse } from "../api/client";
 import { useAccount } from "../hooks/useAccount";
 import { AiAvatar, PersonAvatar } from "./People";
@@ -137,7 +137,7 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
   };
 
   return (
-    <Card title="과제 대화" icon={<IconMeeting className="h-4 w-4 text-accent-icon" />}>
+    <Card title="과제 대화">
       <div ref={scroller} role="log" aria-label="과제 대화" tabIndex={0} className="dlg-log"
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
         {items.length === 0 && !running && (

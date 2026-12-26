@@ -286,7 +286,7 @@ export default function MobileStatusHome({
                 <button key={pid} type="button" onClick={() => onOpen(pid)} className="m-hit press-card !items-center">
                   <ProjectThumb id={pid} size={32} />
                   <span className="m-body">
-                    <span className="truncate text-t4 font-semibold text-fg-strong">{nameOf(pid)}</span>
+                    <span className="line-clamp-2 break-keep text-t4 font-semibold text-fg-strong">{nameOf(pid)}</span>
                     <span className="flex min-w-0 items-center gap-1.5 text-t5 text-fg-muted"><EngineGlyph size={14} /><span className="truncate">{stageOf(pid) || "AI가 처리 중"}</span></span>
                   </span>
                   <span className="m-end"><ChevronRight className="h-4 w-4" aria-hidden /></span>

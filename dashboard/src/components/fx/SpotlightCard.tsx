@@ -4,6 +4,7 @@
 //  · 조작 카드(onClick 있음): 포인터 광원 두 겹(면 240px · 테두리 160px), 들림 없음, 누름 .press-card(.985 · 160ms).
 //    좌표 변수는 카드가 아니라 빛 레이어에 직접 쓴다(자식 스타일을 다시 계산하지 않게). 정밀 포인터 · 모션 감소 아님일 때만 추적.
 //  · disabled: 광원·들림·클릭 모두 끔(aria-disabled). active: 선택 상태를 테두리로 유지.
+//  · row(4.30.0): 판 안의 한 줄. 테두리 · 둥근 모서리 · 그림자를 빼서 상자 안에 상자를 만들지 않는다. 포인터 광원만 남는다.
 //  · 키보드: Enter는 누를 때 1회, Space는 뗄 때 1회. 길게 눌러 생기는 반복 입력은 무시.
 //  · prefers-reduced-motion: 추적 광원과 들림을 끄고 테두리 변화만 남긴다.
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
@@ -14,6 +15,7 @@ export interface SpotlightCardProps {
   spotlightColor?: string;
   active?: boolean;
   disabled?: boolean;
+  row?: boolean;
   onClick?: () => void;
 }
 
@@ -23,6 +25,7 @@ export function SpotlightCard({
   spotlightColor = "var(--light-spot)",
   active = false,
   disabled = false,
+  row = false,
   onClick,
 }: SpotlightCardProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -71,7 +74,9 @@ export function SpotlightCard({
     : active
       ? "border-accent-line bg-accent-softer shadow-e1"
       : "border-line bg-surface shadow-e1";
-  const motion = interactive
+  const motion = row
+    ? interactive ? "cursor-pointer transition-colors duration-hover hover:bg-overlay/[0.025] active:bg-overlay/[0.05]" : ""
+    : interactive
     ? "press-card cursor-pointer transition-[border-color,background-color,box-shadow] duration-hover ease-[ease] hover:border-line-strong hover:shadow-e2"
     : "transition-[border-color,background-color] duration-hover ease-[ease]";
 
@@ -88,7 +93,7 @@ export function SpotlightCard({
       onKeyDown={interactive ? onKeyDown : undefined}
       onKeyUp={interactive ? onKeyUp : undefined}
       style={baseStyle}
-      className={`group relative overflow-hidden rounded-xl border ${tone} ${motion} ${className}`}
+      className={`group relative overflow-hidden ${row ? "" : `rounded-xl border ${tone}`} ${motion} ${className}`}
     >
       {interactive && (
         <div ref={layer} aria-hidden className="light-spot pointer-events-none absolute inset-0 rounded-[inherit] opacity-0 transition-opacity duration-hover group-hover:opacity-100 motion-reduce:hidden" />

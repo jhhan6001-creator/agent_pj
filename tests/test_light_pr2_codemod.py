@@ -66,10 +66,12 @@ def test_pr2_hand_fixes():
     shell = (src / "layouts" / "AppShell.tsx").read_text(encoding="utf-8")
     assert "border-r border-line bg-sidebar" in shell and "theme(colors." not in shell
     gc = (src / "components" / "GlobalCopilot.tsx").read_text(encoding="utf-8")
-    assert "bg-warn-tint px-1 text-meta font-bold text-warn ring-1 ring-inset ring-warn-icon/30" in gc
+    # 4.30.0 (ADR 050): 제안 개수는 경고가 아니라 새로 온 것이라 호박 대신 청록 배지
+    assert "bg-accent-soft px-1 text-meta font-bold text-accent-strong ring-1 ring-inset ring-accent-line/40" in gc
     assert "text-zinc-950" not in gc
     studio = (src / "pages" / "ArtifactStudio.tsx").read_text(encoding="utf-8")
-    assert "text-black" not in studio and "bg-warn-tint px-1 text-meta text-warn" in studio
+    # 4.30.0 (ADR 050): 달라진 장은 주의할 일이 아니라 바뀐 자리라 청록(변경점 검토의 표시와 같은 색)
+    assert "text-black" not in studio and "bg-accent-soft px-1 text-meta text-accent-strong" in studio
     for rel in ("components/AiQuickSheet.tsx", "components/SessionExpiredBanner.tsx"):
         t = (src / rel).read_text(encoding="utf-8")
         assert "bg-[#1A0B0E]" not in t and "bg-danger-tint" in t, rel

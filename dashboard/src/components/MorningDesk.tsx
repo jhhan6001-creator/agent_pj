@@ -19,8 +19,8 @@ import { BorderBeam, OpticalAperture, SpotlightCard } from "./fx";
 import { Disclosure } from "./motion";
 import { SegTabs } from "./SegTabs";
 import { Empty, Led } from "./ui";
-import { ProjectThumb, ProjectTag } from "./ProjectThumb";
-import { DESK_ICON, DESK_KIND, handoffTarget, overdueLabel } from "../lib/deskKinds";
+import { ProjectTagFor, ProjectThumb } from "./ProjectThumb";
+import { DESK_ICON, DESK_KIND, deskWhy, handoffTarget, overdueLabel } from "../lib/deskKinds";
 import { useDeskLayout } from "../lib/deskLayout";
 import { taskIcon } from "../lib/workIcons";
 import DeskNow from "./DeskNow";
@@ -134,7 +134,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
     { label: "진행 과제", value: desk.projects_total },
     { label: "AI 작업", value: jobsRunning },
   ];
-  const summary = brief?.items?.[0]?.reason || "";
+  const summary = deskWhy(brief?.items?.[0]?.reason);
   const pad = mobile ? "p-4" : "p-6";
 
   // ---------------------------------------------------------------- 한 줄 명령 (두 배치가 함께 쓴다)
@@ -203,30 +203,35 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
 
   // ---------------------------------------------------------------- 오늘 먼저 볼 일 (서버 순위 그대로)
   const briefPanel = brief ? (
-    <section className={`panel ${mobile ? "p-4" : "p-5"}`} aria-labelledby="desk-brief-h" data-desk="brief">
-      <div className="mb-1 flex items-baseline justify-between gap-2">
-        <h2 id="desk-brief-h" className="text-t3 text-fg-strong">{desk.is_lead ? "팀 판단과 오늘의 우선순위" : "오늘 먼저 볼 일"}</h2>
-        <span className="num text-t5 text-fg-muted">{brief.total}건</span>
+    <section className="panel overflow-hidden" aria-labelledby="desk-brief-h" data-desk="brief">
+      <div className="sec-h">
+        <h2 id="desk-brief-h">{desk.is_lead ? "팀 판단과 오늘의 우선순위" : "오늘 먼저 볼 일"}</h2>
+        <span className="sec-n num">{brief.total}건</span>
       </div>
-      {!brief.total && <p className="py-2 text-sm text-fg-muted">현재 표시할 우선 업무가 없습니다.</p>}
+      <div className="px-5 max-md:px-4">
+      {!brief.total && <p className="py-4 text-sm text-fg-muted">현재 표시할 우선 업무가 없습니다.</p>}
       <ul className="divide-y divide-line">
-        {brief.items.map((item) => (
+        {brief.items.map((item) => {
+          const why = deskWhy(item.reason);
+          return (
           <li key={item.key} className="flex items-start gap-2 py-3">
             <button className="group flex min-w-0 flex-1 items-start gap-2 text-left" onClick={() => respond(item, "executed")}
               title={item.project_id ? "과제로 이동" : undefined}>
               <span className="mt-1.5 w-2 shrink-0">{item.level === 0 && <Led tone="danger" label="급함" />}</span>
               <span className="min-w-0 flex-1">
-                <ProjectTag id={item.project_id || ""} name={item.project_name || "공통"} className="text-t5 text-fg-muted" />
-                <span className="block truncate text-t4 font-semibold text-fg-strong group-hover:text-accent-strong">{item.title}</span>
-                {item.reason && <span className="mt-0.5 line-clamp-2 break-words text-t4-sub text-fg-secondary">{item.reason}</span>}
+                <span className="flex min-h-5 text-t5 text-fg-muted"><ProjectTagFor id={item.project_id || ""} name={item.project_name || "공통"} title={item.title} /></span>
+                <span className="mt-0.5 line-clamp-2 break-keep text-t4 font-semibold text-fg-strong group-hover:text-accent-strong">{item.title}</span>
+                {why && <span className="mt-0.5 line-clamp-2 break-words text-t4-sub text-fg-secondary">{why}</span>}
               </span>
             </button>
             <button className="shrink-0 rounded-md px-2 py-1 text-xs text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label={item.title + " 오늘 숨기기"}
               onClick={() => respond(item, "dismissed")}>오늘 숨김</button>
           </li>
-        ))}
+          );
+        })}
       </ul>
-      {drafts}
+      {drafts && <div className="pb-3">{drafts}</div>}
+      </div>
     </section>
   ) : null;
 
@@ -235,15 +240,15 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
 
   // ---------------------------------------------------------------- 오늘의 집중 TASK
   const focus = (
-    <section className={`panel ${mobile ? "p-4" : "p-5"}`} data-desk="focus" aria-labelledby="desk-focus-h">
-      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="desk-focus-h" className="text-t3 text-fg-strong">오늘의 집중 TASK</h2>
-        <span className="num text-t5 text-fg-muted">
+    <section className="panel overflow-hidden" data-desk="focus" aria-labelledby="desk-focus-h">
+      <div className="sec-h">
+        <h2 id="desk-focus-h">오늘의 집중 TASK</h2>
+        <span className="sec-n num">
           {desk.focus_total > desk.focus.length ? `${desk.focus_total}건 중 먼저 볼 ${desk.focus.length}건` : `${desk.focus.length}건`}
         </span>
       </div>
       {desk.focus.length === 0 ? (
-        <div className="mt-2 rounded-xl bg-surface-subtle px-4 py-5" data-desk="focus-empty">
+        <div className="px-5 py-5 max-md:px-4" data-desk="focus-empty">
           <p className="flex items-center gap-2 font-semibold text-fg-strong">
             <IconApprove className="h-5 w-5 shrink-0 text-accent-icon" aria-hidden />오늘의 집중 TASK를 모두 확인했습니다
           </p>
@@ -258,7 +263,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
           </div>
         </div>
       ) : (
-        <ol className="divide-y divide-line">
+        <ol className="divide-y divide-line px-5 max-md:px-4">
           {desk.focus.map((c) => <FocusCard key={c.id} c={c} armed={armed === c.id} busy={busy === c.id}
             onProject={() => openPlan(c.project_id)} onRun={(a) => run(c, a)} onDisarm={() => setArmed("")} />)}
         </ol>
@@ -268,17 +273,17 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
 
   // ---------------------------------------------------------------- 참여 과제 GPS + AI 작업함
   const gps = (
-    <section className={`panel ${mobile ? "p-4" : "p-5"}`} data-desk="projects" aria-labelledby="desk-gps-h">
-      <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 id="desk-gps-h" className="text-t3 text-fg-strong">참여 과제 GPS</h2>
+    <section className="panel overflow-hidden" data-desk="projects" aria-labelledby="desk-gps-h">
+      <div className="sec-h">
+        <h2 id="desk-gps-h">참여 과제 GPS</h2>
         {desk.projects_total > desk.projects.length && (
-          <span className="num text-t5 text-fg-muted">{desk.projects_total}개 중 {desk.projects.length}개</span>
+          <span className="sec-n num">{desk.projects_total}개 중 {desk.projects.length}개</span>
         )}
       </div>
       {desk.projects.length === 0 ? (
-        <p className="text-sm text-fg-muted">담당 단계나 담당 과제가 아직 없습니다.</p>
+        <p className="px-5 py-4 text-sm text-fg-muted max-md:px-4">담당 단계나 담당 과제가 아직 없습니다.</p>
       ) : (
-        <div className="space-y-2.5">
+        <div className="divide-y divide-line">
           {desk.projects.map((p) => <GpsCard key={p.project_id} p={p} onOpen={() => openPlan(p.project_id)} />)}
         </div>
       )}
@@ -287,7 +292,7 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
 
   const tray = (
     <div className="relative overflow-hidden rounded-2xl" data-desk="jobs-wrap">
-      <BackgroundJobTray onOpen={onOpen} mobile={mobile} />
+      <BackgroundJobTray onOpen={onOpen} />
       {jobsRunning > 0 && <BorderBeam />}
     </div>
   );
@@ -296,12 +301,13 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
   const me = (desk.user?.email || "").toLowerCase();
   const waiting = desk.collab_waiting ?? [];
   const collabBox = collabs.length + waiting.length > 0 ? (
-    <section className={`panel ${mobile ? "p-4" : "p-5"}`} data-desk="collabs" aria-labelledby="desk-collab-h">
-      <div className="mb-1 flex flex-wrap items-center gap-2">
-        <h2 id="desk-collab-h" className="text-t3 text-fg-strong">내 답이 필요한 협조 요청</h2>
-        <span className="chip num" data-tone="accent">{collabs.length}</span>
-        <span className="ml-auto text-t5 text-fg-muted">합의되면 일정 · 할 일에 등록</span>
+    <section className="panel overflow-hidden" data-desk="collabs" aria-labelledby="desk-collab-h">
+      <div className="sec-h">
+        <h2 id="desk-collab-h">내 답이 필요한 협조 요청</h2>
+        <span className="sec-n num">{collabs.length}건</span>
+        <span className="sec-note ml-auto">합의되면 일정 · 할 일에 등록</span>
       </div>
+      <div className="px-5 max-md:px-4">
       <ul className="divide-y divide-line">
         {collabs.map((c) => (
           <CollabCard key={c.id} c={c} me={me} showProject onOpenProject={() => openPlan(c.project_id)}
@@ -309,11 +315,12 @@ export default function MorningDesk({ tick, mobile = false, onOpen, onUrgent, on
         ))}
       </ul>
       {waiting.length > 0 && (
-        <div className="border-t border-line pt-2 text-sm">
+        <div className="border-t border-line pb-3 pt-2 text-sm">
           <h3 className="text-t5 font-semibold text-fg-muted">상대 답변 대기 <span className="num">{waiting.length}</span></h3>
           {waiting.map((c) => <p key={c.id} className="break-keep py-1"><span className="text-fg-strong">{c.title}</span> <span className="text-fg-muted">{c.turn_text}</span></p>)}
         </div>
       )}
+      </div>
     </section>
   ) : null;
 
@@ -350,6 +357,10 @@ function FocusCard({ c, armed, busy, onProject, onRun, onDisarm }: {
   const k = DESK_KIND[c.kind] ?? DESK_KIND.stage;
   const ai = c.actions.filter((a) => a.kind !== "handoff");
   const handoff = c.actions.find((a) => a.kind === "handoff");
+  // 칩이 이미 말한 것(승인 대기 · 오늘 마감 · 병목)은 오른쪽 날짜와 이유 줄에서 되풀이하지 않는다
+  const day = dayWord(c.d_label, c.kind === "bottleneck");
+  const when = day === k.label ? "" : day.replace(/^병목\s*/, "");
+  const why = deskWhy(c.why);
   return (
     <li data-hl={c.id} className="py-4">
       {/* 1줄: 종류 칩 · 과제 · D-day */}
@@ -357,20 +368,20 @@ function FocusCard({ c, armed, busy, onProject, onRun, onDisarm }: {
         <span className="chip shrink-0" data-tone={k.tone}>{k.label}</span>
         {c.project_id ? (
           <button type="button" className="min-w-0 truncate text-fg-muted underline-offset-2 hover:text-fg hover:underline" onClick={onProject}
-            title="과제 계획으로 이동">
-            <ProjectTag id={c.project_id} name={c.project_name} />
+            title="과제 계획으로 이동" aria-label={`${c.project_name} 과제 계획으로 이동`}>
+            <ProjectTagFor id={c.project_id} name={c.project_name} title={c.title} />
           </button>
         ) : <span className="min-w-0 truncate text-fg-muted">{c.project_name}</span>}
-        <span className={`num ml-auto shrink-0 ${overdueLabel(c.d_label) ? "font-semibold text-danger" : "text-fg-secondary"}`}>{dayWord(c.d_label, c.kind === "bottleneck")}</span>
+        {when && <span className={`num ml-auto shrink-0 ${overdueLabel(c.d_label) ? "font-semibold text-danger" : "text-fg-secondary"}`}>{when}</span>}
       </div>
       {/* 2줄: 제목 · 3줄: 이유 */}
       <p className="mt-1.5 line-clamp-2 break-keep text-t3 text-fg-strong">{c.title}</p>
-      {c.why && <p className="mt-0.5 line-clamp-2 break-keep text-t4-sub text-fg-muted">{c.why}</p>}
+      {why && <p className="mt-0.5 line-clamp-2 break-keep text-t4-sub text-fg-muted">{why}</p>}
       {/* 4줄: 완료 시 → 다음 단계 */}
       {c.handoff && (
         <p className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-md bg-accent-soft px-2.5 py-1 text-xs text-accent" data-handoff>
           <IconNext className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          <span className="truncate">{c.kind === "gate" ? "승인 시" : "완료 시"} → {handoffTarget(c.handoff.text)}</span>
+          <span className="line-clamp-2 break-keep">{c.kind === "gate" ? "승인 시" : "완료 시"} {handoffTarget(c.handoff.text)}</span>
         </p>
       )}
       {/* 5줄: AI 버튼 + 단계 완료 · 다음 전환(두 번 눌러 확인) */}
@@ -405,7 +416,7 @@ function GpsCard({ p, onOpen }: { p: DeskProjectCard; onOpen: () => void }) {
   const mine = stages.filter((s) => s.mine).map((s) => s.seq);
   const pct = p.has_plan && p.total ? Math.round(((p.done || 0) / p.total) * 100) : 0;
   return (
-    <SpotlightCard onClick={onOpen} className="px-4 py-3">
+    <SpotlightCard row onClick={onOpen} className="px-5 py-4 max-md:px-4">
       <div className="flex w-full items-start gap-3">
       <ProjectThumb id={p.project_id} size={48} className="mt-0.5" />
       <div data-gps-card={p.project_id} className="flex min-w-0 flex-1 flex-col gap-1.5 text-left">

@@ -1037,7 +1037,7 @@ export default function GlobalCopilot({
               <OpticalAperture size={22} state={open || anySending ? "focus" : "idle"} />
               {answers > 0 && <span className="led absolute bottom-0.5 right-0.5" data-tone="ok" title="새 답변" aria-hidden />}
               {badgeCount > 0 && (
-                <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-warn-tint px-1 text-meta font-bold text-warn ring-1 ring-inset ring-warn-icon/30">{badgeCount}</span>
+                <span className="num absolute -right-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-accent-soft px-1 text-meta font-bold text-accent-strong ring-1 ring-inset ring-accent-line/40">{badgeCount}</span>
               )}
             </button>
           </div>

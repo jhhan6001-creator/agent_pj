@@ -45,15 +45,3 @@ export function trackAssetKey(trackType?: string | null, trackName?: string | nu
   const k = trackKey(trackType, trackName);
   return k && TRACK_SET.has(k) ? (k as TrackAssetKey) : null;
 }
-
-/** 백그라운드 AI 작업 종류 → 맡는 에이전트 아이콘. 조사는 리서치, 보고서는 전략, PPT는 PPT, 계획 · 지시는 기획, 긴급업무는 일정 · WBS */
-export const JOB_KIND_AGENT: Record<string, AgentAssetKey> = {
-  research: "researcher",
-  report: "strategist",
-  ppt: "ppt_builder",
-  plan: "planner",
-  command: "planner",
-  urgent: "pmo_wbs",
-  other: "planner",
-};
-export const jobAgentKey = (kind?: string | null): AgentAssetKey => JOB_KIND_AGENT[kind || "other"] ?? "planner";

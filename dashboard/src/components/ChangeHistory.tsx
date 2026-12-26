@@ -3,7 +3,7 @@
 //  · 이력은 고치거나 지울 수 없다. 기록이 없던 때의 일은 짐작해 채우지 않고 「기록 없음」 으로 둔다
 import { useEffect, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { api, projectLabel, thumbUrl, type ChangePage, type ChangeQuery, type ChangeRow, type EarlierRow, type FieldChange, type TeamPerson } from "../api/client";
+import { api, pickLabel, projectLabel, thumbUrl, type ChangePage, type ChangeQuery, type ChangeRow, type EarlierRow, type FieldChange, type TeamPerson } from "../api/client";
 import { useProject, useProjects } from "../context/ProjectsContext";
 import { useAccount } from "../hooks/useAccount";
 import { whatText, whoText } from "../lib/changes";
@@ -287,7 +287,7 @@ export function ProjectSelect({ value, onChange }: { value: string; onChange: (i
   return (
     <select className="input h-9 w-64 min-w-0 py-0 text-sm max-md:h-11 max-md:flex-1" aria-label="과제로 거르기" value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">모든 과제</option>
-      {projects.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
+      {projects.map((p) => <option key={p.project_id} value={p.project_id}>{pickLabel(p, projects)}</option>)}
     </select>
   );
 }

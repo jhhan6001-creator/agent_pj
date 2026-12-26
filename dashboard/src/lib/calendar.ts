@@ -55,7 +55,9 @@ export const weekdayOf = (d: string) => WEEKDAYS[new Date(utc(d)).getUTCDay()];
 /* ── 일정 하나 ─────────────────────────────────────────────────────────────── */
 
 /** 병목 제목 끝의 「D+7」, 긴급업무 제목 앞의 머리표는 같은 줄에 따로 적으므로 뺀다 */
-export const calTitle = (t: string) => t.replace(/^\[#긴급업무\]\s*/, "").replace(/ D\+\d+$/, "");
+export const calTitle = (t: string) => glue(t.replace(/^\[#긴급업무\]\s*/, "").replace(/ D\+\d+$/, ""));
+/** 좁은 칸에서 접힐 때 가운뎃점이 다음 줄 맨 앞에 오지 않게 앞말에 붙인다 */
+export const glue = (t: string) => t.replace(/ · /g, "\u00a0· ");
 export const isUrgent = (e: CalEvent) => e.id.startsWith("urg:");
 export const ownerOf = (e: CalEvent): string => {
   const p = e.extendedProps;

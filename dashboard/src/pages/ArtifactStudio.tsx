@@ -301,7 +301,7 @@ function SlideDeck({ slides, index, onIndex, changed }: { slides: Slide[]; index
     e.preventDefault();
     go(to);
   };
-  const tag = (n: number, cls = "") => changed.includes(n) && <span className={`rounded bg-warn-tint px-1 text-meta text-warn ${cls}`} title="앞 판과 달라진 장">변경</span>;
+  const tag = (n: number, cls = "") => changed.includes(n) && <span className={`rounded bg-accent-soft px-1 text-meta text-accent-strong ${cls}`} title="앞 판과 달라진 장">변경</span>;
   return (
     <div className="slides" role="group" aria-roledescription="슬라이드" aria-label="발표 슬라이드" onKeyDown={onKeyDown}>
       <div className="slides-stage" tabIndex={0} aria-label={`${cur.slide_no}번 슬라이드. 좌우 방향키로 넘깁니다`}>

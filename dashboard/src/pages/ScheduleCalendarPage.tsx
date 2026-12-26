@@ -18,7 +18,7 @@ import AdaptiveInspector from "../components/AdaptiveInspector";
 import { Agenda, AgendaRow, EventFace, EventMark, KIND_LABEL } from "../components/Agenda";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useSessionState } from "../lib/viewState";
-import { api, fmtDay, type Bottleneck, type CalEvent, type CalFeed, type Project, projectLabel } from "../api/client";
+import { api, pickLabel, fmtDay, type Bottleneck, type CalEvent, type CalFeed, type Project } from "../api/client";
 import BottleneckModal from "../components/BottleneckModal";
 import { SegTabs } from "../components/SegTabs";
 import { Dots, Empty, PageHeader, Word } from "../components/ui";
@@ -235,7 +235,7 @@ export default function ScheduleCalendarPage({ projects, tick, onOpen, toast }: 
     <>
       <select className="input" data-w="wide" value={pid} onChange={(e) => setPid(e.target.value)} aria-label="과제 필터">
         <option value="">전체 과제</option>
-        {projects.map((p) => <option key={p.project_id} value={p.project_id}>{projectLabel(p)}</option>)}
+        {projects.map((p) => <option key={p.project_id} value={p.project_id}>{pickLabel(p, projects)}</option>)}
       </select>
       <select className="input" value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="담당 필터">
         <option value="">전체 담당</option>

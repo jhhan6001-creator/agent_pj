@@ -7,6 +7,7 @@ import { fmtAgo } from "../api/client";
 import type { AttentionItem } from "../lib/homeSignals";
 import { StatusMark } from "./Glyphs";
 import { ProjectThumb } from "./ProjectThumb";
+import { Word } from "./ui";
 
 export default function AttentionList({ items, loaded, criteria, onOpen, onBottlenecks }: {
   items: AttentionItem[]; loaded: boolean; criteria: string;
@@ -32,16 +33,14 @@ export default function AttentionList({ items, loaded, criteria, onOpen, onBottl
         <ul className="divide-y divide-line">
           {items.map((it) => (
             <li key={it.key} className="hover-row grid grid-cols-[6.75rem_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 px-5 py-3.5 max-md:grid-cols-[minmax(0,1fr)_auto]">
-              <span className={`inline-flex items-center gap-1.5 text-sm font-semibold ${it.severity === "danger" ? "text-danger" : "text-warn"}`}>
-                <StatusMark shape={it.shape} />{it.kind}
-              </span>
+              <Word tone={it.severity} shape={it.shape} className="min-h-6">{it.kind}</Word>
               <div className="min-w-0 max-md:col-span-2 max-md:row-start-2">
                 <div className="flex items-center gap-2 text-sm font-medium text-fg-strong">{it.project_id && <ProjectThumb id={it.project_id} size={20} />}<span className="min-w-0 break-keep">{it.project_name || "과제 미지정"}</span></div>
                 <p className="mt-0.5 text-sm leading-relaxed text-fg-secondary">{it.reason}</p>
               </div>
               <div className="flex items-center gap-3 max-md:col-start-2 max-md:row-start-1">
                 {it.at && <time className="num whitespace-nowrap text-xs text-fg-muted" dateTime={it.at}>{fmtAgo(it.at)}</time>}
-                <button className="btn-ghost whitespace-nowrap"
+                <button className="btn-ghost min-w-[7.4rem] whitespace-nowrap"
                   onClick={() => (it.target === "bottlenecks" ? onBottlenecks() : onOpen(it.project_id))}
                   aria-label={`${it.project_name} ${it.target === "bottlenecks" ? "병목 목록 보기" : "과제 열기"}`}>
                   {it.target === "bottlenecks" ? "병목 보기" : it.kind === "팀장 승인" ? "검토하기" : "과제 열기"}<IconNext className="h-4 w-4" />

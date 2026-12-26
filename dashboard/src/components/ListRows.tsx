@@ -50,7 +50,7 @@ export function BottleneckRow({ b, action, onOpen }: { b: Bottleneck; action?: R
   return (
     <MobileTactileCard title={b.title}
       statusBadge={<Word tone={red ? "danger" : "warn"} shape={red ? "stop" : "warn"}>{dayWord(b.d_label, true)}</Word>}
-      kicker={<ProjectTag id={b.project_id} name={`${b.project_name || "공통"} · ${b.category_label}`} />}
+      kicker={<><ProjectTag id={b.project_id} name={b.project_name || "공통"} /><span className="shrink-0">{b.category_label}</span></>}
       summary={
         <>
           <Dots items={[

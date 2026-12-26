@@ -17,7 +17,7 @@ import { useFlip } from "../lib/flip";
 import { Fold } from "./motion";
 import { revealElement } from "../lib/motion";
 import CollabCard from "./CollabCard";
-import { ProjectThumb, ProjectTag } from "./ProjectThumb";
+import { ProjectTagFor } from "./ProjectThumb";
 import { Word } from "./ui";
 import { taskIcon } from "../lib/workIcons";
 
@@ -164,7 +164,7 @@ function Row({ r, lead, mobile, armed, busy, onRun, onBrief, onPlan, onDisarm }:
     <>
       <span className="flex min-w-0 items-center gap-2 text-t5 text-fg-muted">
         <Word tone={k.tone}>{k.label}</Word>
-        {!title.startsWith(home) ? <ProjectTag id={pid} name={home} /> : pid && <ProjectThumb id={pid} size={20} />}
+        <ProjectTagFor id={pid} name={home} title={title} />
         {due && due !== k.label && <span className={`num shrink-0 ${late ? "font-semibold text-danger" : ""}`}>{due}</span>}
       </span>
       <span className="trail-title mt-0.5 line-clamp-2 break-keep">{title}</span>

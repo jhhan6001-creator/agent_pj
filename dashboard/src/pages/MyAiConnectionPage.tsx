@@ -207,7 +207,7 @@ export default function MyAiConnectionPage({ toast }: { toast: Toast }) {
   return (
     <div className="min-h-app">
       <PageHeader padded title="내 AI 연결"
-        desc="개인 AI 구독(ChatGPT · Claude · Gemini)을 내 PC로 연결합니다. 회사 메일 · 서명 · 주소록은 「내 설정」에서 미리 연결합니다."
+        desc="개인 AI 구독(ChatGPT · Claude · Gemini)을 내 PC로 연결합니다. 회사 메일은 「내 설정」에서 연결합니다."
         right={mobile ? undefined : <button className="btn-ghost" onClick={() => setRevision(v => v + 1)}><IconRefresh className="h-4 w-4" />새로고침</button>} />
       <PageTabs label="내 AI 연결 메뉴" idBase="ai" value={tab} onChange={setTab} className="px-7 max-md:px-4"
         items={TABS} />
