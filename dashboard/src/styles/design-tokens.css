@@ -302,6 +302,11 @@
   --radius-card: 12px;
   --radius-control: 8px;
   --radius-chip: 6px;
+  /* 4.30.0 (ADR 050): 반경은 이 여덟 가지뿐이다. 트랙 10 = 안쪽 7 + 여백 3, 막대 · 눈금 · ■ 같은 가는 표시는 2, 둥근 것은 999 */
+  --radius-track: 10px;
+  --radius-thumb: 7px;
+  --radius-mark: 2px;
+  --radius-round: 999px;
 
   /* 1.16.0 절제된 그라데이션 · 글로우 — PR-4(슬롭 제거)에서 지운다 */
   --brand-teal: #01B2BA;

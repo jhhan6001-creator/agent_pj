@@ -6,7 +6,7 @@ from collections import defaultdict
 
 import pytest
 
-from .screen_code import css_rules, needs_node, read, sources
+from .screen_code import DASH, css_rules, needs_node, read, sources
 
 STYLES = ("index.css", "styles/design-tokens.css", "styles/light.css", "styles/tactile.css", "styles/optical-motion.css",
           "styles/glass-aluminum.css", "styles/instruments.css", "styles/motion-response.css")
@@ -114,6 +114,26 @@ def test_panels_and_figures_have_one_look():
     assert len(box) == 1 and box[0]["set"]["border-radius"] == "var(--radius-section)" and box[0]["set"]["border-image"] == "none"
     fold = {s for r in css_rules("styles/instruments.css") if "grid-template-columns" in r["set"] for s in r["selectors"] if re.search(r"\.(?:stats|figs)\b[^ >]*$", s)}
     assert fold == {":is(.stats, .figs)", '.stats[data-n="3"]:not([data-dense])'}  # 뒤엣것은 휴대폰에서 세 칸을 세 줄로 세울 때
+
+
+@needs_node
+def test_sizes_and_corners_stay_on_the_scale(code):
+    """글자 크기와 모서리 반경은 DESIGN.md 에 적은 단계만 쓴다. 한때 글자는 15가지, 반경은 19가지까지 늘어나 화면마다 제목 크기가 달랐다."""
+    doc = (DASH / "DESIGN.md").read_text(encoding="utf-8")
+    steps = set(re.findall(r'fontSize: "([\d.]+rem)"', doc))
+    corners = set(re.findall(r'"(\d+px)"', doc.split("\nrounded:\n")[1].split("\nspacing:")[0]))
+    assert len(steps) == 8 and len(corners) == 8
+    assert set(re.findall(r"--radius-\w+: (\d+px);", read("styles/design-tokens.css"))) == corners
+    stray = []
+    for sheet in STYLES:
+        for rule in css_rules(sheet):
+            size = rule["set"].get("font-size", "1rem")
+            used = [v for prop, value in rule["set"].items() if prop.endswith("radius") for v in value.split()]
+            if (size.endswith("rem") and size not in steps) or any(re.fullmatch(r"[\d.]+(?:px|rem)", v) and v not in corners for v in used):
+                stray.append(f"{sheet}:{rule['line']}")
+    assert stray == []
+    raw = {size for text in code.values() for size in re.findall(r"\btext-\[([\d.]+(?:px|rem))\]", text)}
+    assert raw <= {"16px"}  # iOS 가 화면을 확대하지 않는 입력칸 크기
 
 
 @needs_node

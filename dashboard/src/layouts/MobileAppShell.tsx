@@ -179,7 +179,7 @@ export default function MobileAppShell({ route, go, projects, connected, health,
           ) : (
             <div className="min-w-0 flex-1 pr-1">
               {/* 4.30.0: 과제 화면은 큰 제목이 보이는 동안 이 자리를 비운다(ProjectWorkspace 의 data-title-seen). 같은 이름을 두 번 적지 않는다 */}
-              <span className={`topbar-title line-clamp-2 break-keep font-bold text-fg-strong ${projectId ? "text-[0.95rem] leading-[1.26]" : "text-[1.06rem] leading-tight [text-wrap:balance]"}`}>{title}</span>
+              <span className={`topbar-title line-clamp-2 break-keep font-bold text-fg-strong ${projectId ? "text-t4-sub leading-[1.26]" : "text-t3 leading-tight [text-wrap:balance]"}`}>{title}</span>
             </div>
           )}
           <div className="flex shrink-0 items-center gap-1.5 pr-1">

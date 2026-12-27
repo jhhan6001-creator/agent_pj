@@ -68,7 +68,7 @@ export default function MobileBottomSheet({ open, onClose, title, kicker, childr
           </div>
           <div className="flex min-h-[3.1rem] shrink-0 items-center gap-2 border-b border-line py-1.5 pl-4 pr-1.5">
             <div className="min-w-0 flex-1">
-              <Drawer.Title className="line-clamp-2 break-keep text-[1rem] font-semibold leading-snug text-fg-strong">{title}</Drawer.Title>
+              <Drawer.Title className="line-clamp-2 break-keep text-t4 font-semibold leading-snug text-fg-strong">{title}</Drawer.Title>
               {kicker && <div className="mt-0.5 text-t5 text-fg-muted">{kicker}</div>}
             </div>
             <CloseButton onClick={onClose} disabled={locked} className="shrink-0" />

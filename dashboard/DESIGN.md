@@ -94,8 +94,12 @@ typography:
 rounded:
   section: "16px"
   card: "12px"
+  track: "10px"
   control: "8px"
+  thumb: "7px"
   chip: "6px"
+  mark: "2px"
+  round: "999px"
 spacing:
   unit: "4px"
   panel: "20px"

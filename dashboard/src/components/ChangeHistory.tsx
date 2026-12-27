@@ -88,7 +88,7 @@ function Change({ c, row, full }: { c: FieldChange; row: ChangeRow; full: boolea
     <div className="flex gap-2.5">
       <dt className="w-[5.2rem] shrink-0 break-keep text-fg-muted">{c.label}</dt>
       <dd className="min-w-0 flex-1 text-fg">
-        {c.kind === "image" ? <span className="flex items-center">{row.action === "update" && <><Picture id={row.project_id} sha={c.before} />{arrow}</>}<Picture id={row.project_id} sha={row.action === "delete" ? c.before : c.after} /></span>
+        {c.kind === "image" ? <span className="flex flex-wrap items-center gap-y-1.5">{row.action === "update" && <><Picture id={row.project_id} sha={c.before} />{arrow}</>}<Picture id={row.project_id} sha={row.action === "delete" ? c.before : c.after} /></span>
           : c.kind === "long" ? <LongText c={c} full={full} />
             : row.action !== "update" ? <span className="break-words">{after || before}</span>
               : <span className="break-words">{before ? <del className={`text-fg-muted decoration-line-control ${whole}`}>{before}</del> : <span className="text-fg-muted">없음</span>}

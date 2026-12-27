@@ -224,7 +224,7 @@ p, li, dd { text-wrap: pretty; }
 .cal-daypick .fc-daygrid-day-frame { min-height: 4rem; }
 .cal-daypick .fc-col-header-cell-cushion { padding-inline: 0; text-align: center; }
 .cal-daypick .fc-daygrid-day-number { justify-content: center; padding-inline: 0; }
-.cal-daypick .fc-daygrid-event.fc-event { height: 5px; min-height: 0; margin: 0 5px 3px; padding: 0; border-radius: 2.5px; background-color: rgb(var(--c-accent-icon)); }
+.cal-daypick .fc-daygrid-event.fc-event { height: 5px; min-height: 0; margin: 0 5px 3px; padding: 0; border-radius: var(--radius-mark); background-color: rgb(var(--c-accent-icon)); }
 .cal-daypick .fc-daygrid-event.fc-event.ev-tone-neutral { background-color: rgb(var(--c-fg-secondary)); }
 .cal-daypick .fc-daygrid-event.fc-event.ev-tone-warn { background-color: rgb(var(--c-warn-icon)); }
 .cal-daypick .fc-daygrid-event.fc-event.ev-tone-danger { background-color: rgb(var(--c-danger-icon)); }
@@ -273,7 +273,7 @@ p, li, dd { text-wrap: pretty; }
   .markdown table { display: block; overflow-x: auto; }
   img, svg, video, canvas { max-width: 100%; }
   /* Platform 1.16.0 모바일 전용: 부드러운 카드 라운드 · 네이티브 터치 눌림 · FAB 글로우 */
-  .card { border-radius: 1rem; border-color: rgb(var(--c-line)); background-color: rgb(var(--c-surface)); }
+  .card { border-radius: var(--radius-section); border-color: rgb(var(--c-line)); background-color: rgb(var(--c-surface)); }
   .sec-h { min-height: 3.25rem; padding-inline: 1rem; } /* 4.30.0: 제목 글자가 본문과 같은 줄에서 시작한다 */
   /* 4.19.0: 과제 화면 하단 승인 바가 떠 있으면 본문 마지막 줄 아래에 탭바 + 승인 바 높이를 함께 비운다 */
   html[data-thumbbar] .pb-tabbar { padding-bottom: calc(var(--tabbar-h) + 5.5rem); }
@@ -503,9 +503,9 @@ p, li, dd { text-wrap: pretty; }
 .office-paused *, .office-paused *::after { animation-play-state: paused !important; }
 /* Platform 1.8.1 달력 여러 달 끌기: 끄는 동안 글자 선택 금지 · 포인터 옆 기간 표시 · 가장자리 대기 막대 */
 html.cal-span-dragging, html.cal-span-dragging * { user-select: none !important; cursor: col-resize; }
-.span-drag-tip { position: fixed; z-index: theme("zIndex.popover"); pointer-events: none; padding: 4px 8px; font-size: 13px; line-height: 1.5;
+.span-drag-tip { position: fixed; z-index: theme("zIndex.popover"); pointer-events: none; padding: 4px 8px; font-size: 0.8667rem; line-height: 1.5;
   background: rgb(var(--c-surface-raised)); border: 1px solid rgb(var(--c-line-strong)); box-shadow: var(--shadow-e2); white-space: nowrap; }
-.span-drag-edge { display: block; position: relative; margin-top: 2px; padding-bottom: 3px; font-size: 13px; color: rgb(var(--c-accent-icon)); }
+.span-drag-edge { display: block; position: relative; margin-top: 2px; padding-bottom: 3px; font-size: 0.8667rem; color: rgb(var(--c-accent-icon)); }
 .span-drag-edge::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: rgb(var(--c-accent-icon));
   transform-origin: left; animation: span-dwell 700ms linear both; }
 @keyframes span-dwell { from { transform: scaleX(0); } to { transform: scaleX(1); } }
@@ -609,7 +609,7 @@ html.sheet-open, html.sheet-open body { overscroll-behavior-y: contain; }
 
 /* 3.0.0 전역 코파일럿: 이동 뒤 대상 항목 2초 강조 (data-hl) · 도킹 패널 자리 확보 */
 /* 4.12.3 M-11: 「바뀜」 표시는 바탕 한 번(행) · 글자색 한 번(숫자) · 코파일럿이 가리킨 곳의 윤곽 */
-.copilot-hl { outline: 2px solid rgb(var(--c-accent-line)); outline-offset: 2px; border-radius: 0.75rem; animation: copilot-hl 1.2s var(--ease-out); }
+.copilot-hl { outline: 2px solid rgb(var(--c-accent-line)); outline-offset: 2px; border-radius: var(--radius-card); animation: copilot-hl 1.2s var(--ease-out); }
 @keyframes copilot-hl { 0% { box-shadow: 0 0 0 4px rgb(var(--c-accent-soft)); } 100% { box-shadow: 0 0 0 0 rgb(var(--c-accent-soft) / 0); } } /* 4.14.0 10.15: 1.2초 고리 */
 /* 4.30.0: 보이는 크기는 그대로 두고 누르는 자리만 44px 로 넓힌다 (이름표 안의 빼기 단추가 줄을 밀어 올리지 않게) */
 @media (pointer: coarse) { .pointer-coarse-44 { position: relative; } .pointer-coarse-44::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; translate: -50% -50%; } }
@@ -653,7 +653,7 @@ html[data-copilot-live] .ai-glyph *, html[data-copilot-live] .copilot-panel .lig
 
 /* 4.19.0 5장 사이드바: 선택 배경 하나(NavGroup) + 왼쪽 3px 선. 클릭을 가로채지 않는다 */
 .nav-mark { position: absolute; left: 0; top: 0; border-radius: 8px; opacity: 0; pointer-events: none; }
-.nav-mark::before { content: ""; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px; border-radius: 0 3px 3px 0; background: rgb(var(--c-accent-line)); }
+.nav-mark::before { content: ""; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px; border-radius: 0 var(--radius-mark) var(--radius-mark) 0; background: rgb(var(--c-accent-line)); }
 .nav-mark[data-move="slide"] { transition: transform var(--dur-tab) var(--ease-in-out); }
 .nav-mark[data-move="appear"] { animation: fade-in var(--dur-hover) var(--ease-out); }
 /* 4.30.0 메뉴 줄 끝의 개수: 두 자리까지 동그라미, 넘으면 옆으로만 늘어난다 */

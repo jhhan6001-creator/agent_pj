@@ -48,7 +48,7 @@ def test_segmented_track_bar_9_18():
     here = re.search(r"\.seg-cell\[data-current\]::after \{[^}]*width: (\d+)px; height: \1px", css)
     assert int(here[1]) > int(rest[1])
     assert '.seg-cell[data-status="conflict"]::after { background-color: rgb(var(--c-seg-bad))' in css
-    assert re.search(r'\.seg-cell:is\(\[data-status="waiting"\], \[data-status="blocked"\]\)::after \{ border-radius: 1\.5px; background-color: rgb\(var\(--c-seg-wait\)\)', css)
+    assert re.search(r'\.seg-cell:is\(\[data-status="waiting"\], \[data-status="blocked"\]\)::after \{ border-radius: var\(--radius-mark\); background-color: rgb\(var\(--c-seg-wait\)\)', css)
     assert "fill-x" not in css and "fill-x" not in read("index.css")
     assert "infinite" not in css and "@keyframes" not in css
     tokens = read("styles/design-tokens.css")
