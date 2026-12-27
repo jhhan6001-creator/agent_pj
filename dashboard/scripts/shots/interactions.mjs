@@ -94,6 +94,16 @@ const active = (page, max = 30) => page.evaluate((n) => {
   const a = document.activeElement;
   return !a || a === document.body ? "body" : a.hasAttribute("data-copilot-open") ? "copilot-open" : `${a.tagName}:${(a.getAttribute("aria-label") || a.textContent || "").trim().slice(0, n)}`;
 }, max);
+/** 정한 시간을 기다린 뒤, 아직 움직이는 것이 있으면 멈출 때까지 더 기다린다. 바쁜 PC 에서 움직이는 중간을 재지 않는다. 끝없이 도는 표시는 세지 않는다 */
+const rest = async (page, ms) => {
+  await page.waitForTimeout(ms);
+  await page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === "running" && a.effect?.getComputedTiming().endTime < 5000), null, { polling: 30, timeout: 2000 }).catch(() => {});
+};
+/** 창이 화면에서 빠질 때까지 기다린다. 초점은 빠진 다음 박자에 돌아오므로 어디든 설 때까지 함께 기다린다 */
+const gone = async (box) => {
+  await box.waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
+  await box.page().waitForFunction(() => document.activeElement !== document.body, null, { timeout: 1000 }).catch(() => {});
+};
 const PANEL = ".copilot-panel";
 const HAS_FILL = 'textarea[aria-label="코파일럿에게 보낼 말"]';
 
@@ -113,7 +123,7 @@ const checks = {
     const l0 = await lefts();
     await link(/긴급/).click();
     ok("바로 옆 행은 미끄러진다", (await mark("업무")).move === "slide");
-    await page.waitForTimeout(260);
+    await rest(page, 260);
     ok("행 위치에 정확히 놓인다", (await mark("업무")).off === 0, JSON.stringify(await mark("업무")));
     ok("글자 위치는 그대로", (await lefts()) === l0);
     // 화면 묶음은 처음 열 때 받아 온다. 제목이 그려진 뒤에 초점이 옮겨 가는지 본다
@@ -127,7 +137,7 @@ const checks = {
     ok("선택은 한 곳", (await page.locator("nav [aria-current=page]").count()) === 1);
     ok("장식은 클릭을 가로채지 않는다", (await mark("업무")).hits === "none");
     for (const n of [/현황 홈/, /긴급/, /일정/, /리서치/]) await link(n).click({ noWaitAfter: true });
-    await page.waitForTimeout(700);
+    await rest(page, 700);
     ok("빠르게 눌러도 마지막 화면", (await page.evaluate(() => location.hash)) === "#research" && (await mark("업무")).off === 0);
     ok("오류 없음", !errors.length, errors[0]);
     await ctx.close();
@@ -141,18 +151,18 @@ const checks = {
       await go.waitFor();
       await go.scrollIntoViewIfNeeded();
       await page.evaluate(() => { window.scrollBy(0, 90); if (!scrollY) document.body.scrollTop += 90; });
-      await page.waitForTimeout(200);
+      await rest(page, 200);
       const y0 = await page.evaluate(() => Math.round(Math.max(scrollY, document.body.scrollTop)));
       await go.focus();
       const y1 = await page.evaluate(() => Math.round(Math.max(scrollY, document.body.scrollTop)));
       await go.press("Enter");
       await page.locator("[data-stage-line]").first().waitFor();
-      await page.waitForTimeout(500);
+      await rest(page, 500);
       ok(`${w}: 과제는 맨 위에서 제목 초점`, (await page.evaluate(() => Math.max(scrollY, document.body.scrollTop))) === 0 && (await active(page)).startsWith("H1:"), await active(page));
       const tab = () => page.getByRole("tablist", { name: "과제 화면" }).locator("[aria-selected=true]").innerText();
       ok(`${w}: 단추가 말한 탭이 열린다`, (await tab()).includes("과제 계획"), await tab()); // 4.30.0: 과제 화면을 처음 불러오는 순간에도
       if (w > 768) await page.getByRole("button", { name: "오늘 할 일" }).click(); else await page.getByLabel("오늘 할 일로 돌아가기").click();
-      await page.waitForTimeout(900);
+      await rest(page, 900);
       const y2 = await page.evaluate(() => Math.round(Math.max(scrollY, document.body.scrollTop)));
       ok(`${w}: 돌아오면 같은 스크롤`, Math.abs(y2 - y1) < 3 && y1 > 0, `${y0} ${y1} ${y2}`);
       ok(`${w}: 돌아오면 누른 행에 초점`, (await active(page, 200)).includes("과제 계획 보기"), await active(page, 200));
@@ -168,7 +178,7 @@ const checks = {
     const reqs = [];
     page.on("request", (r) => reqs.push(r.url()));
     await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: /일정 및 달력/ }).click();
-    await page.waitForTimeout(300);
+    await rest(page, 300);
     ok("같은 메뉴를 다시 눌러도 달력을 다시 조회하지 않는다", !reqs.some((u) => /calendar/.test(u)), reqs[0]);
     await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: /VCSEL/ }).click();
     await page.locator("[data-stage-line]").waitFor();
@@ -187,10 +197,10 @@ const checks = {
         return { slide: l.querySelector(".page-tab-bar").dataset.slide, off: Math.round(Math.abs(m.left - t.left) + Math.abs(m.width - t.width)), seen: t.left >= b.left - 1 && t.right <= b.right + 1 }; });
       await list.getByRole("tab").nth(1).click();
       ok(`${w}: 옆 탭은 밑줄이 이동`, (await bar()).slide === "true");
-      await page.waitForTimeout(260);
+      await rest(page, 60);
       ok(`${w}: 밑줄 폭과 자리 일치`, (await bar()).off <= 1, JSON.stringify(await bar()));
       await list.getByRole("tab").nth(1).press("End");
-      await page.waitForTimeout(100);
+      await rest(page, 100);
       ok(`${w}: 먼 탭은 바로 놓이고 잘리지 않는다`, (await bar()).slide === "false" && (await bar()).seen && (await bar()).off <= 1, JSON.stringify(await bar()));
       ok(`${w}: 탭과 패널 연결`, await page.evaluate(() => { const t = document.querySelector('[role=tablist][aria-label="과제 화면"] [aria-selected=true]'); return document.getElementById(t.getAttribute("aria-controls"))?.getAttribute("aria-labelledby") === t.id; }));
       if (w < 768) ok("휴대폰 탭 높이 44 이상", (await list.getByRole("tab").evaluateAll((n) => Math.min(...n.map((x) => x.offsetHeight)))) >= 44);
@@ -203,7 +213,7 @@ const checks = {
     const r = await b.boundingBox();
     await page.mouse.move(r.x + 1, r.y + r.height / 2);
     await page.mouse.down();
-    await page.waitForTimeout(200);
+    await rest(page, 200);
     const d = await b.boundingBox();
     ok("누르는 동안 클릭 면적이 그대로", Math.abs(d.width - r.width) < 0.1 && Math.abs(d.height - r.height) < 0.1);
     await page.mouse.up();
@@ -215,11 +225,11 @@ const checks = {
     const sink = async (page, sel) => {
       const el = page.locator(`${sel} >> visible=true`).first();
       await el.evaluate((n) => n.scrollIntoView({ block: "center" }));
-      await page.waitForTimeout(100);
+      await rest(page, 100);
       const a = await el.boundingBox();
       await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
       await page.mouse.down();
-      await page.waitForTimeout(240);
+      await rest(page, 60);
       const c = await el.boundingBox();
       await page.mouse.move(1, 1); // 밖에서 손을 떼 실행하지 않는다
       await page.mouse.up();
@@ -246,20 +256,20 @@ const checks = {
     await label("엔진 실행 중").click();
     ok("다른 상태로 바로 갈아탄다", (await rows()) === (await count("엔진 실행 중")));
     await label("엔진 실행 중").click();
-    await page.waitForTimeout(150);
+    await rest(page, 150);
     ok("다시 누르면 모두 보인다", (await rows()) === all);
     ok("초점은 마지막에 누른 단추에 남는다", /엔진 실행 중/.test(await active(page)), await active(page));
     ok("위 한 줄도 손을 댄 상태를 말한다", /^엔진 실행 중/.test(await read()), await read());
     await label("보완 필요").click();
     await page.getByRole("button", { name: "전체 보기" }).click();
     await page.mouse.move(700, 5);
-    await page.waitForTimeout(150);
+    await rest(page, 150);
     ok("전체 보기를 누르면 걸렀던 단추로 돌아온다", /보완 필요/.test(await active(page)) && (await rows()) === all, await active(page));
     ok("손을 떼면 한 줄은 다시 전체를 말한다", /확인이 필요합니다/.test(await read()), await read());
     await label("보완 필요").click();
     await page.reload();
     await page.getByRole("button", { name: "전체 보기" }).click();
-    await page.waitForTimeout(150);
+    await rest(page, 150);
     ok("거른 채 다시 들어와서 풀어도 초점을 잃지 않는다", /보완 필요/.test(await active(page)), await active(page));
     await label("정상").focus();
     await page.keyboard.press("Shift+Tab");
@@ -288,22 +298,22 @@ const checks = {
       await page.getByRole("button", { name: /오늘의 판단함/ }).click();
       const card = page.locator(".deck-card"), title = () => card.locator("p").first().innerText(), step = () => page.locator("[data-vaul-drawer] .num").first().innerText();
       await card.waitFor();
-      await page.waitForTimeout(700);
+      await rest(page, 700);
       const cut = await page.evaluate(() => { const s = document.querySelector(".sheet-scroll"); return s.scrollHeight - s.clientHeight; });
       ok(`${name}: 카드와 안내가 잘리지 않는다`, cut <= 0, `${cut}px 가려짐`);
       const first = await title(), at = await step();
       await page.getByRole("button", { name: "승인", exact: true }).click();
-      await page.waitForTimeout(600);
+      await rest(page, 600);
       ok(`${name}: 판단하면 다음 장이 올라온다`, (await title()) !== first && (await step()) !== at, `${await step()} ${await title()}`);
       await page.getByRole("button", { name: "실행 취소" }).click();
-      await page.waitForTimeout(400);
+      await rest(page, 400);
       await page.clock.runFor(6000);
       ok(`${name}: 되돌리면 그 장이 돌아오고 서버로 가지 않는다`, (await title()) === first && (await step()) === at && !sent.length, `${await title()} ${sent.length}건`);
       await page.getByRole("button", { name: "승인", exact: true }).click();
-      await page.waitForTimeout(600);
+      await rest(page, 600);
       const early = sent.length;
       await page.clock.runFor(6000);
-      await page.waitForTimeout(200);
+      await rest(page, 200);
       ok(`${name}: 5초 안에 되돌리지 않으면 한 번만 보낸다`, early === 0 && sent.join() === "POST", `${early} / ${sent.join()}`);
       ok(`${name}: 오류 없음`, !errors.length, errors[0]);
       await ctx.close();
@@ -337,7 +347,7 @@ const checks = {
     ok("출처 미확인은 골랐을 때만 목록에 나온다", kept.length === said.at(-1) && !kept.some((x) => shown.includes(x)), `${kept}`);
     await label.last().click();
     await ticks.nth(9).click();
-    await page.waitForTimeout(700);
+    await rest(page, 700);
     const hit = await page.locator("[data-hl^=ev_].copilot-hl").boundingBox({ timeout: 1000 }).catch(() => null);
     ok("눈금을 누르면 그 근거의 줄이 보이는 곳에서 켜진다", !!hit && hit.y >= 0 && hit.y + hit.height <= PC.height, JSON.stringify(hit));
     await label.first().focus();
@@ -352,14 +362,14 @@ const checks = {
     const { ctx, page } = await open({ width: 1280, height: 560 });
     const last = page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: /내 설정/ });
     await last.focus();
-    await page.waitForTimeout(100);
+    await rest(page, 100);
     ok("낮은 창에서도 마지막 메뉴에 닿는다", await last.evaluate((n) => { const r = n.getBoundingClientRect(); return n.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }));
     await ctx.close();
   },
   async "phone-focus"(ok) {
     const { ctx, page } = await open(PHONE);
     await page.locator("[data-copilot-open]").click();
-    await page.waitForTimeout(650);
+    await rest(page, 650);
     ok("열면 제목에 초점(키보드를 띄우지 않음)", (await active(page)).startsWith("H2:"), await active(page));
     for (let i = 0; i < 25; i++) await page.keyboard.press("Tab");
     ok("Tab 이 시트 안에서 돈다", await page.evaluate((s) => !!document.activeElement?.closest(s), PANEL));
@@ -381,7 +391,7 @@ const checks = {
         await page.waitForTimeout(30);
       }
       await page.evaluate(() => document.querySelector("[data-copilot-open]")?.click());
-      await page.waitForTimeout(700);
+      await rest(page, 700);
       ok(`${size.width}: 20번 여닫은 뒤 열린 상태 유지`, (await page.locator(PANEL).getAttribute("data-state").catch(() => "")) === "open");
       ok(`${size.width}: 창은 하나, 오류 없음`, (await page.locator(PANEL).count()) === 1 && !errors.length, errors[0]);
       await ctx.close();
@@ -391,7 +401,7 @@ const checks = {
     for (const [w, font] of [[1024], [1279], [1280], [1366], [1440], [1440, "large"], [1920]]) {
       const { ctx, page } = await open({ width: w, height: 900 }, { font, init: () => localStorage.setItem("rdax.copilotDock", "1") });
       await page.locator("[data-copilot-open]").click();
-      await page.waitForTimeout(250);
+      await rest(page, 250);
       const r = await page.evaluate(() => {
         const p = document.querySelector(".copilot-panel"); const m = document.querySelector("main").getBoundingClientRect(); const b = p.getBoundingClientRect();
         return { mode: p.dataset.mode, pad: getComputedStyle(document.getElementById("root")).paddingRight, body: Math.round(m.width - 64), overlap: p.dataset.mode === "dock" && m.right > b.left + 1, inView: b.left >= 0 && b.right <= innerWidth + 1 && b.top >= 0 };
@@ -413,12 +423,12 @@ const checks = {
     const t = await page.locator(HAS_FILL).evaluate((x) => [x.value, x.selectionStart, x.selectionEnd, document.activeElement === x].join("|"));
     ok("다시 눌러도 초안 · 선택 범위 유지", t === "측정 조건 비교|0|2|true", t);
     await page.keyboard.press("Escape");
-    await page.waitForTimeout(250);
+    await rest(page, 250);
     ok("Esc 로 닫힌다", (await page.locator(PANEL).count()) === 0);
     await page.getByRole("button", { name: "병목·지연 보고" }).first().click();
-    await page.waitForTimeout(300);
+    await rest(page, 300);
     await page.keyboard.press("Control+k");
-    await page.waitForTimeout(200);
+    await rest(page, 200);
     ok("다른 확인창이 열려 있으면 가로채지 않는다", (await page.locator(PANEL).count()) === 0);
     await ctx.close();
   },
@@ -435,7 +445,7 @@ const checks = {
     desk.focus.reverse(); desk.focus.pop();
     await ctx.route("**/api/me/morning-desk", (r) => r.fulfill({ json: desk }));
     await page.clock.runFor(61000);
-    await page.waitForTimeout(400);
+    await rest(page, 400);
     ok("새 소식이 와도 읽던 행이 그대로", (await titles()) === before);
     const btn = now.getByRole("button", { name: /변경\s*\d+\s*건 반영/ });
     ok("변경 건수 단추를 보인다", (await btn.count()) === 1);
@@ -462,17 +472,17 @@ const checks = {
     const box = page.locator(HAS_FILL);
     await page.locator("[data-copilot-open]").click();
     await page.getByRole("group", { name: "질문 예시" }).getByRole("button").first().click();
-    await page.waitForTimeout(100);
+    await rest(page, 100);
     ok("예시는 채우기만 한다", (await box.inputValue()).length > 3 && !chats.length);
     await box.fill("내가 쓰던 글");
     await page.getByRole("group", { name: "질문 예시" }).getByRole("button").first().click();
     ok("쓰던 글을 지우지 않는다", (await box.inputValue()).startsWith("내가 쓰던 글\n"), await box.inputValue());
     await page.keyboard.press("Escape");
-    await page.waitForTimeout(250);
+    await rest(page, 250);
     const home = page.locator('[data-desk="now"] input, [data-desk="now"] textarea').first();
     await home.fill("이번 주 마감 알려줘");
     await home.press("Enter");
-    await page.waitForTimeout(400);
+    await rest(page, 400);
     ok("직접 쓴 문장은 한 번 보낸다", chats.length === 1 && chats[0].message === "이번 주 마감 알려줘", JSON.stringify(chats));
     ok("쓰던 초안은 남아 있다", (await box.inputValue()).startsWith("내가 쓰던 글"));
     await ctx.close();
@@ -487,7 +497,7 @@ const checks = {
     await page.locator("[data-copilot-open]").click();
     await box.fill("측정 조건 정리");
     await box.evaluate((t) => { for (let i = 0; i < 2; i++) t.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
-    await page.waitForTimeout(150);
+    await rest(page, 150);
     ok("연타해도 요청은 하나", (await n()) === 1, String(await n()));
     ok("첫 글자 전 문구", /응답 기다리는 중/.test(await log.innerText()));
     const moving = () => panel.evaluate((p) => { const own = new Set(); document.getAnimations().forEach((a) => { const t = a.effect?.target; if (a.playState === "running" && a.effect.getTiming().iterations === Infinity && t?.checkVisibility?.()) own.add(t.closest?.("svg,.ai-glyph,.light-sweep,.copilot-caret") ?? t); }); return [...own].map((x) => String(x.className?.baseVal ?? x.className)); });
@@ -495,7 +505,7 @@ const checks = {
     ok("10초가 넘으면 기다린다고 알린다", /아직 응답을 기다리는 중입니다/.test(await log.innerText()), await log.innerText());
     await emit(0, "status", { text: "자료 찾는 중…", session_id: "cp_a" });
     await emit(0, "delta", { text: "가나다라 ".repeat(400) });
-    await page.waitForTimeout(150);
+    await rest(page, 150);
     const end = () => log.evaluate((e) => Math.round(e.scrollHeight - e.scrollTop - e.clientHeight));
     ok("바닥에서는 답을 따라간다", (await end()) <= 2, String(await end()));
     const m = await moving();
@@ -503,7 +513,7 @@ const checks = {
     await log.evaluate((e) => { e.scrollTop = 40; });
     await page.waitForTimeout(80);
     await emit(0, "delta", { text: "추가 ".repeat(300) });
-    await page.waitForTimeout(150);
+    await rest(page, 150);
     ok("위로 읽으면 줄이 그대로", (await log.evaluate((e) => e.scrollTop)) === 40);
     await page.getByRole("button", { name: "새 답변", exact: true }).click();
     ok("새 답변 단추는 끝으로", (await end()) <= 2 && (await page.getByRole("button", { name: "새 답변", exact: true }).count()) === 0);
@@ -513,38 +523,38 @@ const checks = {
     ok("다른 과제에는 초안 · 이력이 섞이지 않는다", (await box.inputValue()) === "" && !(await log.innerText()).includes("측정 조건 정리"));
     await box.fill("둘째 질문");
     await box.press("Enter");
-    await page.waitForTimeout(120);
+    await rest(page, 120);
     const b = await body(1);
     ok("보낸 과제 · 이력이 정확하다", (await n()) === 2 && b.view_context.project_id === "P-SYN-002" && !b.history?.length && !b.session_id, JSON.stringify(b));
     await emit(0, "client_action", { type: "navigate", route: "calendar" });
     await emit(0, "done", { elapsed_ms: 1200, session_id: "cp_a", sources: [], followups: [] });
     await page.evaluate(() => window.__chat[0].close());
-    await page.waitForTimeout(250);
+    await rest(page, 250);
     ok("앞 대화의 화면 이동이 끼어들지 않는다", (await page.evaluate(() => location.hash)) === "#p/P-SYN-002");
     ok("새 답변 도착을 한 줄로 알린다", (await panel.getByText(/대화에 새 답변/).count()) === 1);
     await page.getByRole("button", { name: "중지", exact: true }).or(page.getByRole("button", { name: /중지/ })).first().click();
-    await page.waitForTimeout(200);
+    await rest(page, 200);
     ok("중지하면 수신 중지로 표시", (await page.locator("[data-copilot-stopped]").count()) === 1 && (await page.evaluate(() => window.__chat[1].aborted)));
     await go("p/P-SYN-001");
     ok("돌아오면 초안이 그대로", (await box.inputValue()) === "A 초안", await box.inputValue());
     ok("안내한 화면은 단추로 남는다", (await page.getByRole("button", { name: "안내한 화면 열기" }).count()) === 1);
 
     await box.press("Enter");
-    await page.waitForTimeout(120);
+    await rest(page, 120);
     ok("이어 물으면 같은 대화", (await body(2)).session_id === "cp_a" && (await body(2)).history.length >= 1, JSON.stringify(await body(2)));
     await emit(2, "delta", { text: "부분 답변입니다" });
     await panel.getByRole("button", { name: "코파일럿 닫기" }).click();
-    await page.waitForTimeout(250);
+    await rest(page, 250);
     ok("닫아도 요청을 끊지 않는다", !(await page.evaluate(() => window.__chat[2].aborted)));
     await page.evaluate(() => window.__chat[2].close());
-    await page.waitForTimeout(150);
+    await rest(page, 150);
     ok("닫힌 동안 온 결과를 단추에 표시", /새 답변 1건/.test((await page.locator("[data-copilot-open]").getAttribute("aria-label")) ?? ""));
     await page.locator("[data-copilot-open]").click();
-    await page.waitForTimeout(250);
+    await rest(page, 250);
     ok("끊긴 답은 부분을 남기고 미완료로 표시", /부분 답변입니다/.test(await log.innerText()) && (await page.locator("[data-copilot-incomplete]").count()) === 1);
     ok("저절로 다시 보내지 않는다", (await n()) === 3);
     await page.getByRole("button", { name: "다시 시도" }).click();
-    await page.waitForTimeout(120);
+    await rest(page, 120);
     ok("다시 시도는 같은 질문 한 번", (await n()) === 4 && (await body(3)).message === "A 초안");
 
     ok("오류 없음", !errors.length, errors[0]);
@@ -556,17 +566,17 @@ const checks = {
     await page.locator("[data-copilot-open]").click();
     await box.fill("병목 정리");
     await box.press("Enter");
-    await page.waitForTimeout(150);
+    await rest(page, 150);
     await page.evaluate(() => { const c = window.__chat[0]; c.push("delta", { text: "긴 답 ".repeat(700) }); c.push("done", { elapsed_ms: 900, sources: [], followups: [] }); c.close(); });
     await box.fill("이어 쓸 말");
-    await page.waitForTimeout(250);
+    await rest(page, 250);
     await log.evaluate((e) => { e.scrollTop = 60; });
     await page.waitForTimeout(80);
     await page.getByRole("button", { name: /진행 중인 AI 작업/ }).first().click({ timeout: 4000 }); // 4.30.0: 상세창은 숫자 띠에서 연다
-    await page.waitForTimeout(400);
+    await rest(page, 400);
     ok("상세창이 열리면 대화는 비킨다", (await page.locator(".inspector").count()) === 1 && !(await panel.isVisible()));
     await page.getByRole("button", { name: "대화로 돌아가기" }).click({ timeout: 3000 });
-    await page.waitForTimeout(400);
+    await rest(page, 400);
     ok("돌아오면 위치 · 초안 유지", (await panel.isVisible()) && (await log.evaluate((e) => e.scrollTop)) === 60 && (await box.inputValue()) === "이어 쓸 말", String(await log.evaluate((e) => e.scrollTop)));
     ok("오류 없음", !errors.length, errors[0]);
     await ctx.close();
@@ -605,9 +615,9 @@ const checks = {
       const dlg = page.getByRole("dialog", { name: "새 계획 미리보기" });
       ok(`${w}: 원문과 실행 위치 · 비용을 먼저 보인다`, /보호 회로/.test(await dlg.locator("textarea").inputValue()) && /개인 구독/.test(await dlg.innerText()));
       ok(`${w}: 미리보기 전에는 실행 단추가 없다`, (await dlg.getByRole("button", { name: "이 계획으로 실행" }).count()) === 0);
-      await page.waitForTimeout(300);
+      await rest(page, 300);
       await page.keyboard.press("Escape");
-      await dlg.waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+      await gone(dlg);
       ok(`${w}: 닫으면 누른 단추로 돌아온다`, (await active(page)).includes("새 계획 미리보기"), await active(page));
       ok(`${w}: 오류 없음`, !errors.length, errors[0]);
       await ctx.close();
@@ -620,7 +630,7 @@ const checks = {
       await page.locator("[data-copilot-open]").first().click();
       await page.locator(HAS_FILL).fill("민호님께 메일 써줘");
       await page.locator(HAS_FILL).press("Enter");
-      await page.waitForTimeout(150);
+      await rest(page, 150);
       await page.evaluate(() => { window.__chat[0].push("client_action", { type: "open_mail_draft", init: { instruction: "합성 요청" } }); window.__chat[0].push("done", { sources: [], followups: [] }); window.__chat[0].close(); });
       const to = page.getByRole("combobox", { name: "받는 사람" });
       await to.waitFor({ timeout: 5000 });
@@ -659,7 +669,7 @@ const checks = {
       const wait = page.locator("li").filter({ hasText: "전극 시료 준비" }).last();
       ok(`${w}: 일정에 못 올린 합의는 완료라고 하지 않는다`, (await wait.getByRole("button", { name: /일정 다시 등록/ }).count()) === 1 && !/일정에 올렸|등록했습니다/.test(await wait.innerText()), await wait.innerText());
       await wait.getByRole("button", { name: /일정 다시 등록/ }).click();
-      await page.waitForTimeout(200);
+      await rest(page, 200);
       ok(`${w}: 일정만 다시 등록한다`, sent.length === 1 && sent[0][0] === "schedule", JSON.stringify(sent));
       ok(`${w}: 오류 없음`, !errors.length, errors[0]);
       await ctx.close();
@@ -677,7 +687,7 @@ const checks = {
       const dlg = page.getByRole("dialog", { name: "변경점 검토" });
       const list = dlg.getByRole("list", { name: "바뀐 항목" }).getByRole("button");
       await list.first().waitFor({ timeout: 5000 });
-      await page.waitForTimeout(500);
+      await rest(page, 500);
       ok(`${w}: 바뀐 항목만 번호로 보인다`, (await list.count()) === 4, String(await list.count()));
       ok(`${w}: 두 판이 함께 보인다`, (await dlg.locator("figure").count()) === 2);
       const tops = await dlg.locator("figure").evaluateAll((n) => n.map((x) => Math.round(x.getBoundingClientRect().top)));
@@ -693,7 +703,7 @@ const checks = {
       });
       ok(`${w}: 표시가 부품 상자와 겹친다`, off < 1.5, String(off));
       await dlg.getByRole("button", { name: "변경 위치 확대" }).click(); // 전체 도면에서 다른 표시를 누른다
-      await page.waitForTimeout(300);
+      await rest(page, 300);
       await dlg.locator('[data-side=after] [data-mark="R1"]').click();
       ok(`${w}: 도면에서 고르면 목록과 설명이 따라온다`, (await list.nth(1).getAttribute("aria-current")) === "true" && (await dlg.locator('[data-change="R1"]').count()) === 1);
       ok(`${w}: 이전 값과 제안 값`, /100 mOhm[\s\S]*150 mOhm/.test(await dlg.locator('[data-change="R1"] table').innerText()));
@@ -713,17 +723,20 @@ const checks = {
         ok("휴대폰은 도면 바로 아래에서 확인한다", btn.y > fig.y + fig.height && btn.y - fig.y - fig.height < 90, `${fig.y + fig.height} ${btn.y}`);
       }
       const next = dlg.getByRole("button", { name: "확인 후 다음" }).last();
-      await next.click(); await page.waitForTimeout(80);
+      // PC 는 글쇠로만 누른다: 저장하는 동안 단추가 잠겨도 누른 자리를 잃지 않아야 이어서 누를 수 있다
+      if (pc) await next.focus();
+      const press = async () => { await (pc ? page.keyboard.press("Enter") : next.click()); await next.click({ trial: true }); await rest(page, 100); };
+      await press();
       ok(`${w}: 확인하면 다음 미확인 항목`, (await list.nth(2).getAttribute("aria-current")) === "true");
       const claim = await dlg.locator("[data-change]").innerText();
       ok(`${w}: 위치 없는 근거는 문서와 쪽만 알린다`, /이전 근거 4쪽 열기/.test(claim) && /정확한 위치 정보는 없습니다/.test(claim), claim);
-      await next.click(); await page.waitForTimeout(80); await next.click(); await page.waitForTimeout(80);
+      await press(); await press();
       ok(`${w}: 한 바퀴 돌아 남은 항목으로`, (await list.nth(0).getAttribute("aria-current")) === "true");
-      await next.click(); await page.waitForTimeout(120);
+      await press();
       ok(`${w}: 모두 확인해도 승인은 아니다`, /확인 4 \/ 4/.test((await dlg.innerText()).replace(/\s+/g, " ")) && /승인이 아닙니다/.test(await dlg.innerText()));
       ok(`${w}: 가로 넘침 없음`, await dlg.evaluate((e) => e.scrollWidth <= e.clientWidth + 1));
       await page.keyboard.press("Escape");
-      await dlg.waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+      await gone(dlg);
       ok(`${w}: 닫으면 연 단추로 돌아온다`, (await active(page)).includes("변경점 검토"), await active(page));
       ok(`${w}: 오류 없음`, !errors.length, errors[0]);
       await ctx.close();
@@ -751,10 +764,10 @@ const checks = {
       await doc.getByRole("button", { name }).click();
       const top = page.getByRole("dialog", { name });
       await top.waitFor({ timeout: 5000 });
-      await page.waitForTimeout(700);
+      await rest(page, 700);
       const b = await top.boundingBox();
       ok(`「${name}」이 화면 안에 온전히 선다`, b.y >= 0 && b.y + b.height <= PHONE.height + 1, JSON.stringify(b));
-      if (name === "변경 이력") { await page.keyboard.press("Escape"); await page.waitForTimeout(700); }
+      if (name === "변경 이력") { await page.keyboard.press("Escape"); await rest(page, 700); }
     }
     const rev = page.getByRole("dialog", { name: "변경점 검토" }), three = await names();
     await rev.getByRole("list", { name: "바뀐 항목" }).getByRole("button").nth(2).click();
@@ -763,12 +776,12 @@ const checks = {
     await paper.locator("canvas").waitFor({ timeout: 8000 });
     ok("근거 원문에 자리를 표시한다", await paper.locator("canvas + div + div").evaluate((m) => m.getBoundingClientRect().width > 40));
     await paper.getByRole("button", { name: "닫기" }).click({ timeout: 3000 }).catch(() => {});
-    await page.waitForTimeout(300);
+    await rest(page, 300);
     ok("시트 위의 원문도 닫기 단추로 닫힌다", (await names()) === three, `${await names()} / ${three}`);
     if (!(await paper.count())) await evidence.click();
     await paper.waitFor({ timeout: 3000 });
     const steps = [];
-    for (let i = 0; i < 3; i++) { await page.keyboard.press("Escape"); await page.waitForTimeout(700); steps.push(`${await names()} | ${(await active(page)).trim().slice(0, 40)}`); }
+    for (const top of [paper, rev, doc]) { await page.keyboard.press("Escape"); await gone(top); steps.push(`${await names()} | ${(await active(page)).trim().slice(0, 40)}`); }
     ok("Esc 한 번에 맨 위의 것 하나만 닫고 연 단추로 돌아온다", steps[0].startsWith(`${three} |`) && /근거 4쪽 열기/.test(steps[0]) && /변경점 검토$/.test(steps[1]) && steps[2].startsWith(" |") && /정전류 구동 회로/.test(steps[2]), steps.join(" → "));
     ok("오류 없음", !errors.length, errors[0]);
     await ctx.close();
@@ -796,14 +809,14 @@ const checks = {
       await drop.click();
       const dlg = page.getByRole("alertdialog").or(page.getByRole("dialog", { name: /계획에서 뺄까요/ })).last();
       await dlg.waitFor({ timeout: 3000 });
-      await page.waitForTimeout(350);
+      await rest(page, 350);
       ok(`${w}: 지우는 물음은 「그대로 두기」에 초점을 둔다`, /그대로 두기/.test(await active(page)), await active(page));
       await page.keyboard.press("Escape");
-      await dlg.waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+      await gone(dlg);
       ok(`${w}: Esc 로 닫으면 아무것도 보내지 않고 눌렀던 단추로 돌아온다`, !sent.length && /1단계 빼기/.test(await active(page)), `${sent.join()} ${await active(page)}`);
       await drop.click();
       await dlg.getByRole("button", { name: "단계 빼기" }).click();
-      await page.waitForTimeout(300);
+      await rest(page, 300);
       ok(`${w}: 단계 빼기를 누르면 한 번 보낸다`, sent.length === 1 && /^DELETE \/stages\/st_r1/.test(sent[0]), sent.join());
       ok(`${w}: 가로 넘침 · 오류 없음`, !errors.length && (await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), errors[0]);
       await ctx.close();
@@ -833,13 +846,79 @@ const checks = {
     ok("이력에서 해결 내용을 본다", /다른 업체 견적/.test(await h.innerText()) && /7일 걸림/.test(await h.innerText()), await h.innerText());
     await home.ctx.close();
   },
+  /** 4.30.0 (lib/keepFocus.ts): 글쇠로 누른 단추가 잠기거나 사라져도 누르던 자리를 잃지 않는다 */
+  async "keys"(ok) {
+    const press = async (page, el) => { await el.focus(); await page.keyboard.press("Enter"); await rest(page, 300); return active(page); };
+    const home = await open(PC);
+    ok("펼치면 펼친 것의 제목으로", (await press(home.page, home.page.getByRole("button", { name: "빠른 시작 펼치기" }))) === "H2:빠른 시작", await active(home.page));
+    await home.page.getByRole("button", { name: "다시 보지 않기" }).focus();
+    for (let i = 0; i < 6; i++) { await home.page.keyboard.down("Enter"); await home.page.waitForTimeout(80); } // 두 번째부터는 누르고 있는 글쇠다
+    await home.page.keyboard.up("Enter");
+    await rest(home.page, 200);
+    const heir = home.page.locator(":focus");
+    ok("줄과 함께 사라지면 가까운 단추로 옮기고, 누르고 있던 글쇠가 그 단추까지 누르지는 않는다", (await heir.count()) === 1 && (await heir.getAttribute("aria-expanded")) !== "true" && !(await home.page.locator("[role=dialog]:visible, dialog[open]").count()), await active(home.page));
+    await home.page.keyboard.press("Control+k");
+    await home.page.locator(PANEL).waitFor();
+    await rest(home.page, 250);
+    ok("코파일럿을 고정해도 그 단추에 남는다", /작은 카드로 보기/.test(await press(home.page, home.page.getByRole("button", { name: "오른쪽 패널로 고정" }))), await active(home.page));
+    await home.page.keyboard.press("Enter");
+    await rest(home.page, 300);
+    ok("이어서 누르면 다시 작은 카드가 된다", /오른쪽 패널로 고정/.test(await active(home.page)) && (await home.page.locator(PANEL).getAttribute("data-mode")) === "card", await active(home.page));
+    ok("오류 없음", !home.errors.length, home.errors[0]);
+    await home.ctx.close();
+
+    const moved = FIX("scenarios/plan-review", "^/api/projects/P-SYN-001/plan$");
+    const [a, b] = moved.plan.stages;
+    moved.plan.stages.splice(0, 2, { ...b, seq: 1 }, { ...a, seq: 2 });
+    moved.plan.updated_at = "2026-12-21T00:20:00+00:00";
+    let sent = 0;
+    const ws = await open(PC, { hash: "p/P-SYN-001", scenario: "plan-review", routes: { "/plan/stages/[^/]+/move$": () => { sent++; return moved; } } });
+    const page = ws.page;
+    await page.getByRole("tab", { name: /과제 계획/ }).click();
+    await page.locator(".plan-head").nth(1).click();
+    ok("단계를 맨 위로 올리면 초점이 줄을 따라간다", (await press(page, page.getByRole("button", { name: "2단계 위로" }))) === "BUTTON:1단계 위로" && sent === 1, `${sent} ${await active(page)}`);
+    await page.keyboard.press("Enter");
+    await rest(page, 200);
+    ok("맨 위에서 한 번 더 눌러도 보내지 않고 자리도 지킨다", sent === 1 && (await active(page)) === "BUTTON:1단계 위로" && (await page.locator(":focus").getAttribute("aria-disabled")) === "true", `${sent} ${await active(page)}`);
+    await page.getByRole("tab", { name: /목표 · 입력자료 · 산출물/ }).click();
+    const edit = page.locator(".goal-card").getByRole("button", { name: "수정" }), cancel = page.locator(".goal-form").getByRole("button", { name: "취소" });
+    await edit.waitFor();
+    ok("고치기를 누르면 첫 칸으로", /^TEXTAREA/.test(await press(page, edit)), await active(page));
+    ok("취소하면 눌렀던 단추로 돌아온다", (await press(page, cancel)) === "BUTTON:수정", await active(page));
+    await edit.click();
+    await cancel.click();
+    await rest(page, 300);
+    ok("마우스로 누를 때는 초점을 옮기지 않는다", (await active(page)) === "body" && !(await page.locator(":focus-visible").count()), await active(page));
+    ok("오류 없음", !ws.errors.length, ws.errors[0]);
+    await ws.ctx.close();
+
+    const room = await open(PC, { hash: "p/P-SYN-004", scenario: "idea" });
+    const text = room.page.getByRole("textbox", { name: "자유의견" });
+    await text.fill("합성 의견 한 줄");
+    ok("의견을 올리면 비워진 글자 칸으로", /^TEXTAREA:자유의견/.test(await press(room.page, room.page.getByRole("button", { name: "의견 올리기" }))) && (await text.inputValue()) === "", await active(room.page));
+    ok("오류 없음", !room.errors.length, room.errors[0]);
+    await room.ctx.close();
+
+    const list = FIX("screens", "^/api/rules$"), asked = list.filter((r) => r.status === "proposed");
+    let left = list;
+    const rules = await open(PC, { hash: "research/rules", routes: { "/api/rules$": () => left, "/api/rules/[^/]+/(approve|reject)$": (r) => { const id = r.url().split("/").at(-2); left = left.map((x) => (x.rule_id === id ? { ...x, status: /approve$/.test(r.url()) ? "approved" : "archived" } : x)); return { ok: true }; } } });
+    const yes = rules.page.locator(".rule-wait").getByRole("button", { name: "확정" });
+    await yes.first().waitFor({ timeout: 8000 });
+    const next = await press(rules.page, yes.first());
+    ok("제안을 확정하면 다음 제안의 같은 단추로", next === "BUTTON:확정" && (await yes.count()) === asked.length - 1, `${next} ${await yes.count()}`);
+    await press(rules.page, rules.page.locator(".rule-wait [aria-expanded=false]").first());
+    const last = await press(rules.page, rules.page.getByRole("button", { name: "보관", exact: true }));
+    ok("같은 단추가 없으면 저장 · 확정 · 삭제가 아닌 가까운 단추로", /^(BUTTON|SUMMARY|A):/.test(last) && !/(확정|보관|저장|삭제|취소)$/.test(last), last);
+    ok("오류 없음", !rules.errors.length, rules.errors[0]);
+    await rules.ctx.close();
+  },
   /** 4.29.0 (ADR 049): 내 계정 · 접속 중인 사람 · 과제 썸네일 · 변경 이력 */
   async "people"(ok) {
     const { ctx, page, errors } = await open(PC, { hash: "p/P-SYN-001" });
     const side = page.locator("aside.app-sidebar"), me = side.getByRole("button", { name: /김도윤/ });
     const dialog = (name) => page.getByRole("dialog", { name });
     await page.evaluate(() => scrollTo(0, 700));
-    await page.waitForTimeout(200);
+    await rest(page, 200);
     ok("긴 화면을 내려도 메뉴와 내 계정이 남는다", (await page.evaluate(() => scrollY)) > 0 && (await side.boundingBox()).y === 0);
     await me.focus();
     await page.keyboard.press("Enter");
@@ -898,19 +977,24 @@ const checks = {
     const pill = page.getByRole("button", { name: "새 의견 2개 보기" });
     ok("다녀간 뒤 올라온 남의 의견만 새 의견으로 센다", (await pill.count()) === 1 && (await page.getByText("새 의견", { exact: true }).count()) === 2);
     await pill.click();
-    await page.waitForTimeout(500);
+    await rest(page, 500);
     ok("누르면 첫 새 의견이 펼쳐지고 알림은 사라진다", (await note(4).locator(".opinion-head").getAttribute("aria-expanded")) === "true" && !(await pill.count()) && (await inside("#opinion-4")));
     await doc.scrollIntoViewIfNeeded();
     const cite = doc.locator('[data-cite="2"]').first();
     await cite.scrollIntoViewIfNeeded();
     const y0 = (await doc.boundingBox()).y;
     await cite.click();
-    await page.waitForTimeout(600);
+    await rest(page, 600);
     const seen = await note(2).boundingBox();
     ok("인용을 누르면 읽던 제안서는 그대로 있고 의견만 그 자리로 간다", Math.abs((await doc.boundingBox()).y - y0) < 1 && (await inside("#opinion-2")) && seen.y >= 0 && seen.y < PC.height - 100, `${y0} ${seen.y}`);
     await note(2).getByRole("button", { name: "v2 본문에서 보기" }).click();
-    await page.waitForTimeout(400);
+    await rest(page, 400);
     ok("의견에서 본문의 인용으로 돌아온다", await page.evaluate(() => document.activeElement?.getAttribute("data-cite") === "2"), await active(page));
+    let reads = 0;
+    page.on("request", (r) => { if (/\/idea$/.test(r.url())) reads++; });
+    await page.clock.runFor(5100); // 정리 중인 의견이 있으면 5초마다 다시 읽는다
+    await rest(page, 200);
+    ok("그사이 새로 읽어도 인용에 선 초점이 그대로고, Tab 순서에도 남는다", reads > 0 && (await page.evaluate(() => document.activeElement?.getAttribute("data-cite") === "2" && document.activeElement.tabIndex === 0)), `${reads} ${await active(page)}`);
 
     const words = "두께 조건을 표로 바꿔 줘";
     await ask.fill(words);
@@ -929,7 +1013,7 @@ const checks = {
     ok("요청이 실패하면 이유를 말하고 적은 글을 되살린다", (await alert.count()) === 1 && (await ask.inputValue()) === words, await ask.inputValue());
 
     await page.locator(".brief-asks").getByRole("button").first().click();
-    await page.waitForTimeout(400);
+    await rest(page, 400);
     ok("개요서의 정할 것을 누르면 의견 칸에 질문이 적힌다", (await inside(".idea-compose")) && /니켈 용출 허용 기준/.test(await page.evaluate(() => document.activeElement?.value ?? "")), await active(page));
     const one = note(1).locator(".opinion-head");
     if ((await one.getAttribute("aria-expanded")) !== "true") await one.click();
@@ -940,7 +1024,7 @@ const checks = {
     await page.keyboard.press("ArrowRight");
     ok("사진은 ← → 로 넘긴다", /2 \/ 2/.test(await box.innerText()), await box.innerText());
     await page.keyboard.press("Escape");
-    await box.waitFor({ state: "detached", timeout: 2000 }).catch(() => {});
+    await gone(box);
     ok("Esc 로 닫으면 누른 사진으로 돌아온다", !(await box.count()) && (await photo.evaluate((e) => e === document.activeElement)), await active(page));
     ok("오류 없음", !errors.length, errors[0]);
     await ctx.close();
@@ -951,10 +1035,10 @@ const checks = {
     const hidden = () => title.evaluate((e) => getComputedStyle(e).visibility === "hidden");
     ok("휴대폰: 큰 제목이 보이는 동안 위쪽 작은 제목은 비켜 있다", await hidden());
     await p.locator('.idea-doc [data-cite="2"]').first().scrollIntoViewIfNeeded();
-    await p.waitForTimeout(400);
+    await rest(p, 400);
     ok("휴대폰: 내려가면 위쪽 제목이 나온다", !(await hidden()));
     await p.locator('.idea-doc [data-cite="2"]').first().click();
-    await p.waitForTimeout(600);
+    await rest(p, 600);
     const at = await p.locator("#opinion-2").boundingBox();
     ok("휴대폰: 인용을 누르면 의견 탭의 그 의견으로 간다", (await p.getByRole("tab", { name: /자유의견/ }).getAttribute("aria-selected")) === "true" && at && at.y >= 0 && at.y < PHONE.height - 160, JSON.stringify(at));
     ok("휴대폰: 가로 넘침 · 오류 없음", !phone.errors.length && (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), phone.errors[0]);
@@ -970,14 +1054,14 @@ const checks = {
       await row.waitFor({ timeout: 8000 });
       await note.fill("방열판 두께를 표로");
       await row.click();
-      await page.waitForTimeout(600);
+      await rest(page, 600);
       if (w >= 1280) {
         ok(`${w}: 고른 산출물을 같은 화면에서 읽고 승인 바도 남는다`, name.test(await page.getByRole("article", { name: "산출물 읽기" }).innerText()) && (await bar.isVisible()));
       } else {
         const side = page.getByRole("dialog").filter({ hasText: name });
         ok(`${w}: 읽는 칸이 옆에서 열리고 승인 바는 비켜 있다`, (await side.count()) === 1 && !(await bar.isVisible()), `${await side.count()} ${await bar.isVisible()}`);
         await page.keyboard.press("Escape");
-        await side.waitFor({ state: "detached", timeout: 2000 }).catch(() => {});
+        await gone(side);
         ok(`${w}: 닫으면 누른 줄로 돌아오고, 적던 보완 글이 그대로 있다`, (await row.evaluate((e) => e === document.activeElement)) && (await bar.isVisible()) && (await note.inputValue()) === "방열판 두께를 표로", await active(page));
       }
       ok(`${w}: 오류 없음`, !errors.length, errors[0]);
@@ -998,12 +1082,12 @@ const checks = {
     await go.first().waitFor({ timeout: 8000 });
     ok("「승인」이 아니라 「답변 대기」로 부른다", (await page.getByText("답변 대기", { exact: true }).count()) > 0 && !(await page.getByText("승인할 결과 검토").count()));
     await go.first().click();
-    await page.waitForTimeout(700);
+    await rest(page, 700);
     const box = page.locator('[data-hl="dialog-answer"]').locator("xpath=ancestor::*[self::section or self::div][.//textarea][1]").locator("textarea");
     ok("누르면 물은 말과 답하는 칸이 보인다", (await box.count()) === 1 && (await box.isVisible()) && (await page.getByText("예산 · 일정 조건을 적어 주세요.").first().isVisible()));
     await box.fill("예산 500만원, 6주");
     await box.press("Enter");
-    await page.waitForTimeout(500);
+    await rest(page, 500);
     ok("Enter 로 답을 보내고 칸을 비운다", sent.length === 1 && JSON.stringify(sent[0]).includes("예산 500만원, 6주") && (await box.inputValue()) === "", JSON.stringify(sent));
     ok("오류 없음", !errors.length, errors[0]);
     await ctx.close();
@@ -1019,15 +1103,15 @@ const checks = {
     await again.focus();
     const n = calls;
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(500);
+    await rest(page, 500);
     ok("다시 불러오기가 또 실패해도 단추와 초점이 그대로다", calls > n && (await again.evaluate((e) => e === document.activeElement)), await active(page));
     state = 0;
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(500);
+    await rest(page, 500);
     ok("모양이 다른 답도 빈 목록이 아니라 실패로 다룬다", (await again.count()) === 1 && !errors.length, errors[0]);
     state = 200;
     await page.keyboard.press("Enter");
-    await page.waitForTimeout(700);
+    await rest(page, 700);
     ok("읽고 나면 내용이 나오고 실패 알림은 사라진다", !(await again.count()) && /이수민/.test(await main.innerText()));
     await ctx.close();
   },
@@ -1040,7 +1124,7 @@ const checks = {
     ok("제안에는 상태가 이름표로 붙고 제목에 되풀이하지 않는다", ((await panel.innerText()).match(/승인 대기/g) || []).length === 1, await panel.innerText());
     await panel.getByRole("button", { name: "검토하기" }).click();
     await page.waitForFunction(() => location.hash.startsWith("#p/P-SYN-002"), null, { timeout: 4000 }).catch(() => {});
-    await page.waitForTimeout(600);
+    await rest(page, 600);
     ok("승인 제안은 목표와 견주는 탭을 연다", (await page.getByRole("tab", { name: "목표 · 입력자료 · 산출물" }).getAttribute("aria-selected")) === "true", page.url());
     ok("오류 없음", !errors.length, errors[0]);
     await ctx.close();
@@ -1052,7 +1136,7 @@ const checks = {
       const bad = [];
       for (const h of ["home", "p/P-SYN-001", "p/P-SYN-004", "calendar", "urgent", "models", "settings"]) {
         await page.evaluate((x) => { location.hash = x; }, h);
-        await page.waitForTimeout(500);
+        await rest(page, 500);
         for (const t of await page.evaluate(tornLines)) bad.push(`${h}: ${t}`);
       }
       ok(`${w}${font ? " 큰 글자" : ""}: 줄이 바르게 바뀐다`, !bad.length, bad.slice(0, 4).join(" / "));
@@ -1083,7 +1167,7 @@ const checks = {
       const bad = [];
       for (const h of screens) {
         await page.evaluate((x) => { location.hash = x; }, h);
-        await page.waitForTimeout(500);
+        await rest(page, 500);
         for (const t of await page.evaluate(unsaidWords)) bad.push(`${h}: ${t}`);
       }
       ok(`${size.width}: 보이는 말과 읽어 주는 이름이 같다`, !bad.length, [...new Set(bad)].slice(0, 5).join(" / "));
@@ -1102,7 +1186,7 @@ const checks = {
       await o.page.locator(PANEL).getByRole("button", { name: "연결 정보" }).click();
       const sheet = o.page.getByRole("dialog", { name: "내 AI 연결" });
       await sheet.waitFor({ timeout: 4000 });
-      await o.page.waitForTimeout(700);
+      await rest(o.page, 700);
       return { ...o, sheet, text: (await sheet.innerText()).replace(/\s+/g, " ") };
     };
     const a = await show();
@@ -1110,12 +1194,12 @@ const checks = {
     ok("코파일럿은 닫히고 시트만 남는다", (await a.page.locator(PANEL).count()) === 0);
     ok("내 PC와 구독이 연결 화면과 같은 순서로 선다", (await a.sheet.locator(".route-name h3").allInnerTexts()).map((t) => t.split(/\s/)[0]).join() === "SYN-PC,GPT,Claude,Gemini", (await a.sheet.locator(".route-name h3").allInnerTexts()).join());
     await a.page.keyboard.press("Escape");
-    await a.sheet.waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
+    await gone(a.sheet);
     ok("닫으면 초점이 코파일럿 단추로 간다", (await active(a.page)) === "copilot-open", await active(a.page));
     await a.page.locator("[data-copilot-open]").click();
     await a.page.locator(PANEL).getByRole("button", { name: "연결 정보" }).click();
     await a.sheet.getByRole("button", { name: "내 AI 연결 열기" }).click();
-    await a.page.waitForTimeout(700);
+    await gone(a.sheet);
     ok("전체 화면으로 이어진다", (await a.page.evaluate(() => location.hash)).includes("models") && (await a.sheet.count()) === 0, await a.page.evaluate(() => location.hash));
     ok("새 화면의 제목에서 읽기 시작한다", /^H1:/.test(await active(a.page)), await active(a.page));
     ok("오류 없음", !a.errors.length, a.errors[0]);
@@ -1136,10 +1220,10 @@ const checks = {
     await sheet.waitFor({ timeout: 4000 }).catch(() => {});
     ok("그림을 눌러 가장 가까운 캐릭터를 고른다", (await sheet.innerText().catch(() => "")).includes(name), `${name} · ${await sheet.innerText().catch(() => "창 없음")}`);
     await page.keyboard.press("Escape");
-    await sheet.waitFor({ state: "detached", timeout: 4000 }).catch(() => {});
+    await gone(sheet);
     const s = await page.locator(".office-stage").boundingBox();
     await page.touchscreen.tap(s.x + 8, s.y + 8);
-    await page.waitForTimeout(400);
+    await rest(page, 400);
     ok("먼 곳을 누르면 아무도 고르지 않는다", (await sheet.count()) === 0);
     await hit.focus();
     await page.keyboard.press("Enter");
@@ -1158,7 +1242,7 @@ const checks = {
       const bad = [];
       for (const h of ["home", "calendar", "p/P-SYN-001", "history", "settings", "models"]) {
         await page.evaluate((x) => { location.hash = x; }, h);
-        await page.waitForTimeout(450);
+        await rest(page, 450);
         const o = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         if (o > 0) bad.push(`${h}+${o}`);
       }

@@ -283,10 +283,10 @@ button.bench-num:focus-visible .stat-open { opacity: 1; }
 
 /* 조용한 단추(DESIGN.md button-quiet): 곁가지 일. 바탕도 테두리도 없고 손을 대면 자리가 드러난다 */
 .btn-quiet { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 2.4rem; padding: 0 0.65rem; border-radius: var(--radius-control); font-size: 0.9333rem; font-weight: 500; white-space: nowrap; color: rgb(var(--c-fg-muted)); transition: color var(--dur-hover) ease, background-color var(--dur-hover) ease; }
-.btn-quiet:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-quiet:is(:disabled, [aria-disabled="true"]) { opacity: 0.4; cursor: not-allowed; }
 .btn-quiet.is-icon { width: 2.4rem; padding: 0; }
-.btn-quiet:not(:disabled):active { background-color: rgb(var(--c-surface-press)); color: rgb(var(--c-fg-strong)); }
-@media (hover: hover) and (pointer: fine) { .btn-quiet:not(:disabled):hover:not(:active) { background-color: rgb(var(--c-surface-hover)); color: rgb(var(--c-fg-strong)); } }
+.btn-quiet:not(:disabled, [aria-disabled="true"]):active { background-color: rgb(var(--c-surface-press)); color: rgb(var(--c-fg-strong)); }
+@media (hover: hover) and (pointer: fine) { .btn-quiet:not(:disabled, [aria-disabled="true"]):hover:not(:active) { background-color: rgb(var(--c-surface-hover)); color: rgb(var(--c-fg-strong)); } }
 
 /* 청록 글자는 어두운 바닥에서 한 단계 짙어진다. 흰 판 위에서는 5.0:1 이지만 손을 댄 줄(4.3:1)과 사이드바(4.2:1)에서는 기준(4.5:1)에 못 미친다 */
 .ai-dock { --c-accent: var(--c-accent-800); }

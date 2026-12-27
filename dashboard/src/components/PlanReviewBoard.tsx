@@ -372,10 +372,11 @@ export default function PlanReviewBoard({ projectId, data, lost, reload, onData,
               <span className="plan-acts">
                 {canEdit && <>
                   <button type="button" className="btn-quiet" disabled={busy} aria-label={`${name} 고치기`} onClick={() => setEditing(s.stage_id)}><IconEdit className="h-4 w-4" />고치기</button>
-                  <button type="button" className="btn-quiet is-icon" disabled={busy || i === 0} aria-label={`${name} 위로`} title="위로"
-                    onClick={() => run(() => api.planMoveStage(projectId, s.stage_id, "up", base), undefined, true)}><ArrowUp className="h-4 w-4" /></button>
-                  <button type="button" className="btn-quiet is-icon" disabled={busy || i === lastMove} aria-label={`${name} 아래로`} title="아래로"
-                    onClick={() => run(() => api.planMoveStage(projectId, s.stage_id, "down", base), undefined, true)}><ArrowDown className="h-4 w-4" /></button>
+                  {/* 끝에 닿은 쪽은 잠그지 않고 누를 수 없다고만 알린다. 잠그면 맨 위로 올린 순간 누르던 자리를 잃는다 */}
+                  {([["up", "위로", i === 0, ArrowUp], ["down", "아래로", i === lastMove, ArrowDown]] as const).map(([to, label, end, Arrow]) => (
+                    <button key={to} type="button" className="btn-quiet is-icon" disabled={busy} aria-disabled={end || undefined} aria-label={`${name} ${label}`} title={label}
+                      onClick={() => { if (!end) void run(() => api.planMoveStage(projectId, s.stage_id, to, base), undefined, true); }}><Arrow className="h-4 w-4" /></button>
+                  ))}
                 </>}
                 <HistoryButton entity="plan_stage" id={s.stage_id} title={`${name} ${s.title}`} className="btn-quiet is-icon" icon />
                 {canEdit && <button type="button" className="btn-quiet is-icon" disabled={busy} aria-label={`${name} 빼기`} title="빼기"

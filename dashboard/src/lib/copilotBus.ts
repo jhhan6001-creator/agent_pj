@@ -3,7 +3,7 @@
 //  · 화면은 지금 보고 있는 하위 탭 · 선택 항목을 알려 준다 (코파일럿 view_context)
 //  · 이동 뒤 data-hl 표식이 붙은 요소를 2초간 강조한다
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { prefersReducedMotion } from "./motion";
+import { prefersReducedMotion, takeFocus } from "./motion";
 
 export const PROJECT_TAB_EVENT = "rdax:project-tab";
 export interface ProjectTabDetail { projectId: string; tab: string }
@@ -61,10 +61,11 @@ export function useHighlighted(onHit: (id: string) => void): void {
   }, []);
 }
 
-/** data-hl="id" 요소가 나타날 때까지 잠깐 기다렸다가 스크롤하고 2초간 강조한다 */
+/** data-hl="id" 요소가 나타날 때까지 잠깐 기다렸다가 스크롤하고 2초간 강조한다. 누른 단추가 화면과 함께 사라졌으면 초점도 그리로 옮긴다 */
 export function flashHighlight(id: string, waitMs = 3500): void {
   if (!id || typeof document === "undefined") return;
   const started = Date.now();
+  const from = document.activeElement;
   const sel = `[data-hl="${id.replace(/["\\]/g, "")}"]`;
   const tryOnce = () => {
     const el = document.querySelector<HTMLElement>(sel);
@@ -73,6 +74,7 @@ export function flashHighlight(id: string, waitMs = 3500): void {
       el.classList.add(HL_CLASS);
       window.setTimeout(() => el.classList.remove(HL_CLASS), HL_MS);
       document.dispatchEvent(new CustomEvent<string>(HL_EVENT, { detail: id }));
+      if (from && !from.isConnected) takeFocus(el);
       return;
     }
     if (Date.now() - started < waitMs) window.setTimeout(tryOnce, 150);

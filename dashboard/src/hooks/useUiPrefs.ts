@@ -6,7 +6,7 @@ const DEFAULT: UiPrefs = { preset: "minimal", office_collapsed: false, agents: {
 let cache: UiPrefs | null = null;
 let loading: Promise<void> | null = null;
 const subs = new Set<(p: UiPrefs) => void>();
-const emit = (p: UiPrefs) => { cache = p; subs.forEach((f) => f(p)); };
+const emit = (p: Partial<UiPrefs>) => { const next = { ...DEFAULT, ...p }; cache = next; subs.forEach((f) => f(next)); };
 
 export function useUiPrefs() {
   const [prefs, setPrefs] = useState<UiPrefs>(cache ?? DEFAULT);
@@ -15,7 +15,7 @@ export function useUiPrefs() {
     const f = (p: UiPrefs) => { setPrefs(p); setReady(true); };
     subs.add(f);
     if (!cache && !loading) {
-      loading = api.uiPrefs().then(emit).catch(() => emit({ ...DEFAULT })).finally(() => { loading = null; });
+      loading = api.uiPrefs().then(emit).catch(() => emit(DEFAULT)).finally(() => { loading = null; });
     } else if (cache) f(cache);
     return () => { subs.delete(f); };
   }, []);

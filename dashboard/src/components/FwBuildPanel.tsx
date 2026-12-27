@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Plus } from "lucide-react";
 import { api, fmtNear, type FwHome, type FwRun, type FwSource } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { focusFirstField } from "../hooks/useDialogFocus";
 import { fwMove, pinSummary, runLine, runState } from "../lib/bench";
 import { revealElement } from "../lib/motion";
 import { BoardForm, PinTable } from "./fw/FwBoard";
@@ -35,6 +36,8 @@ export default function FwBuildPanel({ projectId, tick, toast }: { projectId: st
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const boardCard = useRef<HTMLElement>(null);
+  const rig = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (editing || adding) focusFirstField(rig.current?.querySelector<HTMLElement>(".board-form") ?? null); }, [editing, adding]);
 
   const load = useCallback(async () => {
     try { setHome(await api.fwHome(projectId)); setErr(""); } catch (e) { setErr((e as Error).message); }
@@ -98,7 +101,7 @@ export default function FwBuildPanel({ projectId, tick, toast }: { projectId: st
     onSave={saveBoard} onCancel={adding && names.length ? () => setAdding(false) : editing ? () => setEditing(false) : undefined} />;
 
   return (
-    <div className="rig">
+    <div ref={rig} className="rig">
       <section className="card" aria-label="펌웨어 검증 빌드">
         <div className="sec-h rig-top">
           <h2>펌웨어 검증 빌드</h2>

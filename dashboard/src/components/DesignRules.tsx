@@ -115,16 +115,11 @@ export default function DesignRules({ tick, projects, toast }: { tick: number; p
   useEffect(() => { void load(); }, [load, tick]);
   useEffect(() => { if (!fresh) return; const id = window.setTimeout(() => setFresh(""), 1200); return () => window.clearTimeout(id); }, [fresh]);
 
-  /** 누른 일이 끝나면 줄이 새 자리로 미끄러지고 그 줄이 잠깐 밝아진다. 누르던 단추가 사라지면 초점은 다음 제안이나 그 줄로 간다 */
+  /** 누른 일이 끝나면 줄이 새 자리로 미끄러지고 그 줄이 잠깐 밝아진다 */
   const act = async (r: Rule, run: () => Promise<unknown>, ok: string) => {
     setBusy(r.rule_id);
     try {
       await run(); await load(flip.capture); setOpen(""); setFresh(r.rule_id); toast(ok, "ok");
-      window.setTimeout(() => {
-        const root = flip.ref.current, now = document.activeElement;
-        if (!root || (now && now !== document.body && now.isConnected && !now.closest("[inert]"))) return;
-        (root.querySelector<HTMLElement>(".rule-wait .rule-acts > .btn-ghost") ?? root.querySelector<HTMLElement>(`[data-flip="${r.rule_id}"] [aria-expanded]`))?.focus({ preventScroll: true });
-      }, 260);
     } catch (e: any) { toast(e.message, "err"); } finally { setBusy(""); }
   };
   const approve = (r: Rule) => act(r, () => api.approveRule(r.rule_id), r.status === "archived" ? "다시 쓰는 기준으로 돌렸습니다." : "팀 기준으로 확정했습니다. 다음 AI 분석부터 지킵니다.");

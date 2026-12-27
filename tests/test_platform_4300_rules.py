@@ -34,7 +34,10 @@ def _where(code: dict[str, str], pattern: str) -> set[str]:
     ("답을 못 받은 그림", r'art="offline"', {"components/LoadState.tsx"}),
     ("브라우저 기본 물음창", r"window\.(?:confirm|prompt|alert)\(", set()),
     ("걷어 낸 도식 도구", r"@xyflow|reactflow", set()),
-    ("창 바탕(화면 위에 겹치는 판)", r'role="dialog"', {
+    ("초점 되돌리기", r"document\.activeElement", {
+        "lib/keepFocus.ts", "hooks/useDialogFocus.ts", "lib/viewState.ts", "lib/copilotBus.ts",  # 누른 단추 · 창 · 화면 이동 · 짚어 준 자리
+        "components/AdaptiveInspector.tsx", "components/MobileBottomSheet.tsx", "components/GlobalCopilot.tsx"}),
+    ("창 바탕(화면 위에 겹치는 판)", r'(?<!\[)role="dialog"', {
         "components/SheetDialog.tsx",                                       # 입력 창 · 묻는 창
         "components/RevisionReview.tsx", "components/RangeSummary.tsx",      # 화면 전체 검토 · 기간 요약
         "components/AdaptiveInspector.tsx", "components/AnchoredPopover.tsx",  # 오른쪽 상세 · 단추 옆 작은 판
@@ -195,6 +198,18 @@ def test_chosen_things_stay_visible_in_high_contrast():
 
 
 @needs_node
+def test_keyboard_users_keep_their_place(code):
+    """누른 단추가 잠기거나 사라져도 다음 Enter 가 듣는다. 조작은 `shots:interactions`의 keys 묶음이 확인한다"""
+    assert re.search(r"^keepFocus\(\);$", code["main.tsx"], re.M)
+    keep = code["lib/keepFocus.ts"]
+    assert all(word in keep for word in ("저장", "취소", "삭제", "확정", "승인", "보내기")) and ".btn-primary" in keep  # 이어받지 않는 단추
+    assert "settling()" in keep  # 화면을 옮기는 중에는 끼어들지 않는다
+    # 마크다운에 끼운 단추는 한 번 정한 부품이라야 새로 읽을 때마다 다시 태어나지 않는다
+    assert not _where(code, r"useMemo<Components>|components=\{\{")
+    # 단추에 초점을 옮긴다고 Tab 순서에서 빼지 않는다
+    assert "el.tabIndex < 0" in code["lib/motion.ts"]
+
+
 def test_text_stays_readable_on_every_floor():
     """글자색은 놓이는 바닥마다 4.5:1 을 넘는다(WCAG 1.4.3). 청록(accent)은 밝은 바닥에서만 넘으므로, 더 어두운 바닥에서 한 단계 진하게 바꾸는 규칙이 함께 있다.
     금속 바탕 위의 실제 글자는 dashboard/scripts/shots/contrast.mjs 가 화면에서 잰다."""

@@ -19,7 +19,7 @@ import { useAuth } from "../context/AuthContext";
 import { useIsMobile, useMedia } from "../hooks/useIsMobile";
 import useLoad from "../hooks/useLoad";
 import { copyText } from "../lib/clipboard";
-import { requestProjectTab, useHighlighted } from "../lib/copilotBus";
+import { flashHighlight, requestProjectTab, useHighlighted } from "../lib/copilotBus";
 import { useFlip } from "../lib/flip";
 import { authorName, bodyWithoutTitle, figures, groupCounts, groupName, shelves, subName, type Shelf } from "../lib/library";
 import { usePresence } from "../lib/motion";
@@ -91,7 +91,7 @@ export default function ArtifactLibrary({ projects, tick, toast, lockProject }: 
   if (lib && rows.length === 0) {
     return (
       <section className="card">
-        <Empty art="artifacts" title="아직 산출물이 없습니다" action={lockProject && !mobile && can("run_commands") && <button className="btn-ghost" onClick={() => requestProjectTab(lockProject, "brief")}>AX에게 맡길 작업 보기</button>}>
+        <Empty art="artifacts" title="아직 산출물이 없습니다" action={lockProject && !mobile && can("run_commands") && <button className="btn-ghost" onClick={() => { requestProjectTab(lockProject, "brief"); flashHighlight("ax-tasks"); }}>AX에게 맡길 작업 보기</button>}>
           조사 · 설계 · 검토 결과가 나오면 여기에 모입니다. 계측 CSV로 만든 시험 리포트도 자동으로 등록됩니다.
         </Empty>
       </section>

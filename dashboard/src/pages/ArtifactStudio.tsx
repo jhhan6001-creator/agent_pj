@@ -29,6 +29,7 @@ import SlackDeliveryBar from "../components/SlackDeliveryBar";
 import TaskRow, { TaskList } from "../components/TaskRow";
 import { Card, Empty, Word, type WordTone } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { focusFirstField } from "../hooks/useDialogFocus";
 import { useIsMobile, useMedia } from "../hooks/useIsMobile";
 import { axById } from "../lib/axSupport";
 import { flashHighlight, requestProjectTab } from "../lib/copilotBus";
@@ -426,13 +427,15 @@ function GoalCard({ projectId, diff, lost, tick, toast, onSaved, onOpen, canOpen
   const [edit, setEditState] = useState(false);
   const [deliveryTick, setDeliveryTick] = useState(0);
   const setEdit = (v: boolean) => { setEditState(v); onEditing(v); };
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => { if (edit) focusFirstField(card.current); }, [edit]);
   const c = diff.charter;
   const list = goals(diff);
   const span = goalSpan(list);
   const started = list.some((g) => g.estimates.length > 0);
   const empty = !c.core_hypothesis && !c.regulatory_boundary && !list.length;
   return (
-    <section className="card goal-card" aria-label="과제 목표">
+    <section ref={card} className="card goal-card" aria-label="과제 목표">
       <div className="sec-h">
         <h2>과제 목표</h2>
         <span className="-mr-2 ml-auto flex items-center">

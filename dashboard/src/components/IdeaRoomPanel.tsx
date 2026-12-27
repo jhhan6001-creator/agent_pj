@@ -11,7 +11,7 @@
 // Platform 4.30.0 (ADR 050): 진행 단계는 과제 계기판과 같은 레일(IdeaCourse)로 과제 머리에 놓인다. 본문의 [의견 #번호] 는 「최유나 의견」 이름표가 되어
 //  누르면 읽던 글은 그대로 두고 오른쪽 의견만 그 자리로 간다. 넓은 화면의 의견 칸은 글을 읽는 동안 옆에 머문다.
 //  다녀간 뒤 올라온 의견은 「새 의견」으로 보인다(마지막으로 본 번호만 이 브라우저에 남긴다).
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import type { Components } from "react-markdown";
 import { ArrowDown, ChevronDown, Paperclip, Send, Trash2, X } from "lucide-react";
 import { IconImage, IconRefresh, IconReport, IconStage } from "./icons/AxIcons";
@@ -321,6 +321,17 @@ function UnreadFiles({ room, onJump }: { room: IdeaRoom; onJump: (id: number) =>
   );
 }
 
+/** 본문의 「최유나 의견」 이름표가 읽는 의견들. 그리는 부품은 늘 같은 하나라, 새 의견이 와도 초점이 선 이름표를 새로 끼우지 않는다 */
+const Cites = createContext<{ notes: IdeaNote[]; onJump: (id: number) => void }>({ notes: [], onJump: () => {} });
+function Cite({ href = "", children }: { href?: string; children?: ReactNode }) {
+  const { notes, onJump } = useContext(Cites);
+  const id = Number(/^#opinion-(\d+)$/.exec(href)?.[1] ?? 0);
+  if (!id) return <a href={href} target="_blank" rel="noreferrer">{children}</a>;
+  const n = notes.find((x) => x.id === id);
+  return n ? <button type="button" className="idea-cite" data-cite={id} title={noteLead(n).slice(0, 120)} onClick={() => onJump(id)}>{citeName(id, notes)}</button> : <span className="idea-cite" data-gone>{citeName(id, notes)}</span>;
+}
+const MARKS: Components = { a: Cite };
+
 function DraftPane({ projectId, room, path, shown, cited, onPick, primary, progress, toast, reload, onJump, onReady }: {
   projectId: string; room: IdeaRoom; path: IdeaPath; /** 보고 있는 판 */ shown?: IdeaDraft; cited: number[]; onPick: (id: number | null) => void; /** 이 화면에서 채운 단추인가 */ primary: boolean;
   progress: BusEvent[]; toast: Toast; reload: () => void; onJump: (id: number) => void;
@@ -375,14 +386,7 @@ function DraftPane({ projectId, room, path, shown, cited, onPick, primary, progr
   const prev = shown && done.find((d) => (d.version ?? 0) < (shown.version ?? 0));
   const diff = useMemo(() => (prev && shown ? lineDiff(prev.content_md, shown.content_md) : null), [prev, shown]);
   const body = useMemo(() => withCites(shown?.content_md ?? "", notes), [shown, notes]);
-  const marks = useMemo<Components>(() => ({
-    a: ({ href = "", children }) => {
-      const id = Number(/^#opinion-(\d+)$/.exec(href)?.[1] ?? 0);
-      if (!id) return <a href={href} target="_blank" rel="noreferrer">{children}</a>;
-      const n = notes.find((x) => x.id === id);
-      return n ? <button type="button" className="idea-cite" data-cite={id} title={noteLead(n).slice(0, 120)} onClick={() => onJump(id)}>{citeName(id, notes)}</button> : <span className="idea-cite" data-gone>{citeName(id, notes)}</span>;
-    },
-  }), [notes, onJump]);
+  const cites = useMemo(() => ({ notes, onJump }), [notes, onJump]);
   const turns = [...done].reverse(), talk = turns.length > 1 || !!turns[0]?.feedback, hidden = older ? 0 : Math.max(0, turns.length - 4);
   const old = !!shown && shown.id !== done[0]?.id;
   const toAsk = () => { if (old) onPick(null); requestAnimationFrame(() => { revealElement(area.current ?? document.getElementById(`draft-ask-${projectId}`)); }); };
@@ -415,7 +419,7 @@ function DraftPane({ projectId, room, path, shown, cited, onPick, primary, progr
             <Relations room={room} shown={shown} cited={cited} onJump={onJump} />
             {(!!shown.excluded_files?.length || !!shown.analyzed_after) && <p className="text-fg-muted">{!!shown.excluded_files?.length && <span className="num">그때 읽지 못해 뺀 자료 {shown.excluded_files.length}건</span>}{!!shown.analyzed_after && <Word tone="warn" shape="warn">그 뒤에 읽은 자료 {shown.analyzed_after}건</Word>}</p>}
           </div>
-          <article className="markdown reader-text idea-doc" aria-label={`제안서 v${shown.version}`}><Markdown components={marks}>{body}</Markdown></article>
+          <article className="markdown reader-text idea-doc" aria-label={`제안서 v${shown.version}`}><Cites.Provider value={cites}><Markdown components={MARKS}>{body}</Markdown></Cites.Provider></article>
         </>
       ) : running ? <div className="dlg-ask">{working}</div> : (
         <>

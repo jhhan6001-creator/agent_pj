@@ -193,7 +193,7 @@ export default function ProjectDialogPanel({ projectId, tick, progress, busy, ca
             </div>
             <p>{running && mode !== "answer" ? "AI가 작업을 끝내면 이어서 보낼 수 있습니다. " : ""}{meta.hint} Enter로 보내고 Shift+Enter로 줄을 바꿉니다.</p>
           </div>
-          <div className="dlg-tasks">
+          <div className="dlg-tasks" data-hl="ax-tasks">
             <div className="flex items-center justify-between gap-2">
               <h3 className="part-h">{cur ? <>지금 {cur.seq}단계 「{cur.title}」에 맞는 AX 작업</> : "AX에게 맡길 수 있는 작업"}</h3>
               <button type="button" className="btn-quiet" aria-expanded={moreAx} onClick={() => setMoreAx((v) => !v)}>

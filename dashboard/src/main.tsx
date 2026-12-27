@@ -12,6 +12,7 @@ import "./styles/instruments.css"; // 4.30.0 계기: 과제 광학 레일 · 팀
 import "./styles/motion-response.css"; // 4.30.0 광점 하나: 아이콘 · 단추 · 자리 바꿈 반응(ADR 050). 늘 맨 뒤
 import App from "./App";
 import PageBoundary from "./components/PageBoundary";
+import { keepFocus } from "./lib/keepFocus";
 import { AuthProvider } from "./context/AuthContext";
 
 // v0.85: 글자 크기 [기본 15px | 크게 17px] — 첫 화면부터 적용 (깜빡임 방지)
@@ -38,6 +39,7 @@ const showFullText = (e: Event) => {
 };
 document.addEventListener("mouseover", showFullText, { passive: true });
 document.addEventListener("focusin", showFullText);
+keepFocus();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

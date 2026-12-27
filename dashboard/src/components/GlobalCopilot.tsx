@@ -216,13 +216,15 @@ export default function GlobalCopilot({
 
   // 고정을 켜고 끌 때 본문 폭이 바뀌어도 읽던 줄을 같은 높이에 둔다
   const anchor = useRef<{ el: Element; top: number } | null>(null);
+  const dockBtn = useRef<HTMLButtonElement>(null);
+  const dockAgain = useRef(false); // 카드와 패널은 다른 자리에 새로 그려진다. 누른 단추에 초점을 이어 준다
   const holdLine = () => {
     const main = document.querySelector("main")?.getBoundingClientRect();
     const el = main && window.scrollY > 0 ? document.elementFromPoint(main.left + 60, 140) : null;
     anchor.current = el ? { el, top: el.getBoundingClientRect().top } : null;
   };
   const toggleDock = () => {
-    if (canDock) holdLine();
+    if (canDock) { holdLine(); dockAgain.current = true; }
     else toast("화면을 넓히면 고정할 수 있습니다. 넓어지면 자동으로 고정합니다.", "info");
     setDocked((v) => (canDock ? !v : true));
   };
@@ -234,6 +236,7 @@ export default function GlobalCopilot({
     const a = anchor.current;
     anchor.current = null;
     if (a?.el.isConnected) window.scrollBy(0, a.el.getBoundingClientRect().top - a.top);
+    if (dockAgain.current) { dockAgain.current = false; dockBtn.current?.focus({ preventScroll: true }); }
     return () => { delete document.documentElement.dataset.copilotDock; };
   }, [docked, isDocked, open]);
 
@@ -770,7 +773,7 @@ export default function GlobalCopilot({
           {/* 모바일은 제목으로 들어온다(열자마자 키보드가 화면을 덮지 않게). PC 는 입력창으로 */}
           <h2 className="text-t3 text-fg-strong outline-none" tabIndex={-1} data-autofocus={mobile ? "" : undefined} title={scopeName(scope)}>{scope ? scopeName(scope) : "AX 코파일럿"}</h2>
           {!mobile && (
-            <button type="button" onClick={toggleDock} aria-pressed={isDocked}
+            <button ref={dockBtn} type="button" onClick={toggleDock} aria-pressed={isDocked}
               title={isDocked ? "작은 카드로" : canDock ? "오른쪽에 고정" : "화면을 넓히면 고정할 수 있습니다"}
               className={`btn-quiet is-icon ${canDock ? "" : "opacity-50"}`} aria-label={isDocked ? "작은 카드로 보기" : canDock ? "오른쪽 패널로 고정" : "오른쪽 패널로 고정 · 화면을 넓히면 고정할 수 있습니다"}>
               {isDocked ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}

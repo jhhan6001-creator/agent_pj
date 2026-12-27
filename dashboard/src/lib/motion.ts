@@ -69,7 +69,12 @@ export const stagger = (i: number, step = 28, max = 8) => ({ animationDelay: `${
 export function revealElement(el: HTMLElement | null, block: ScrollLogicalPosition = "center") {
   if (!el) return;
   el.scrollIntoView({ block, behavior: prefersReducedMotion() ? "auto" : "smooth" });
-  if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
+  takeFocus(el);
+}
+
+/** 글이나 줄에도 초점을 둔다. 단추 · 글자 칸은 Tab 순서에 그대로 남는다 */
+export function takeFocus(el: HTMLElement) {
+  if (el.tabIndex < 0 && !el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
   el.focus({ preventScroll: true });
 }
 
