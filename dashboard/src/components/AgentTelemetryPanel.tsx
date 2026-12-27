@@ -1,7 +1,7 @@
 // Platform 4.30.0 (ADR 050): 줄마다 에이전트 표시 · 24시간 활동 막대(모든 줄이 같은 눈금) · 상태 · 경과. 시간 말은 한글로 쓴다.
 // (이력) v0.8 에이전트 가동 텔레메트리 — 행마다 상태(RUN/IDLE/ERR) · 라이브 경과 타이머 · 최근 24시간 1시간 단위 24칸
-import { useEffect, useState } from "react";
 import { fmtAgo, type AgentRow, type AgentTelemetry } from "../api/client";
+import { useSecond } from "../hooks/useSecond";
 import { failText } from "../lib/aiActivity";
 import { spanText } from "../lib/dates";
 import { named } from "../lib/text";
@@ -21,8 +21,7 @@ const AGENT_KO: Record<string, string> = {
 export const elapsed = (fromIso: string, now: number) => (fromIso ? spanText((now - new Date(fromIso).getTime()) / 1000) : "");
 
 export default function AgentTelemetryPanel({ data, onRow, lost, retry = () => undefined }: { data: AgentTelemetry | null; onRow?: (r: AgentRow) => void; lost?: string; retry?: () => unknown }) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
+  const now = useSecond(!!data?.running.length);
   const rows = data?.agents ?? [];
   const hours = data?.hours ?? 24;
   const max = Math.max(1, ...rows.flatMap((r) => r.hours));

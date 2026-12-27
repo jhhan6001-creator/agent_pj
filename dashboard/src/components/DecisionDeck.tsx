@@ -137,7 +137,7 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
           <IconApprove className="h-5 w-5" aria-hidden /><span>오늘의 판단함 <span className="num">{due.length}</span>건 보기</span>
         </button>
       )}
-      <MobileBottomSheet open={open} onClose={() => setOpen(false)} title="오늘의 판단함" snap
+      <MobileBottomSheet open={open} onClose={() => setOpen(false)} title="오늘의 판단함" snap={32.5}
         kicker={card ? <span className="num">{all.length - cards.length + 1} / {all.length}</span> : undefined}
         footer={card ? (
           <div className="grid grid-cols-2 gap-2">
@@ -170,7 +170,8 @@ export default function DecisionDeck({ pending, bn, toast, onOpen, reload }: {
                 )}
               </div>
             </div>
-            <p className="mt-3 text-balance break-keep text-center text-t5 text-fg-muted">카드를 오른쪽으로 밀면 {labels(card)[1]}, 왼쪽으로 밀면 {labels(card)[0]}. 처리한 뒤 5초 안에 되돌릴 수 있습니다.</p>
+            <p className="mt-3 text-balance break-keep text-center text-t5 text-fg-muted">
+              <span className="block">카드를 오른쪽으로 밀면 {labels(card)[1]}, 왼쪽으로 밀면 {labels(card)[0]}.</span> <span className="block">처리한 뒤 5초 안에 되돌릴 수 있습니다.</span></p>
           </div>
         ) : (
           <Empty art={due.length ? "pending" : "done"} title={due.length ? "끝까지 살펴봤습니다" : "오늘 판단할 일을 모두 마쳤습니다"}

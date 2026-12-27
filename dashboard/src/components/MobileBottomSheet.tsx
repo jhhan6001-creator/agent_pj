@@ -9,26 +9,33 @@ import { useVisualViewport } from "../hooks/useVisualViewport";
 import { CloseButton } from "./ui";
 
 export const SHEET_SNAPS = [0.55, 0.92];
+/** 처음 높이. 주소창이 떠 있는 작은 화면에서는 55% 가 담을 것보다 낮아, 적어도 rem 만큼은 열린다 */
+const firstSnap = (rem: number) => Math.min(SHEET_SNAPS[1], Math.max(SHEET_SNAPS[0], rem * parseFloat(getComputedStyle(document.documentElement).fontSize) / window.innerHeight));
 let sheetCount = 0;
 
-export default function MobileBottomSheet({ open, onClose, title, kicker, children, footer, snap = false, nested = false, keyboardDock = false, locked = false, fallback }: {
+export default function MobileBottomSheet({ open, onClose, title, kicker, children, footer, snap = false, tall = false, nested = false, keyboardDock = false, locked = false, fallback }: {
   open: boolean; onClose: () => void; title: ReactNode; kicker?: ReactNode; children: ReactNode; footer?: ReactNode;
-  /** true 면 [0.55, 0.92] 두 단계 스냅 */ snap?: boolean; nested?: boolean;
+  /** true 면 [0.55, 0.92] 두 단계 스냅. 숫자면 처음 높이가 적어도 그만큼(rem)이다 */ snap?: boolean | number; nested?: boolean;
+  /** 안에서 고르는 동안 시트가 들썩이지 않게 처음부터 끝까지 같은 높이(92%)로 선다 */ tall?: boolean;
   /** true 면 가상 키보드 높이에 맞춰 시트 하단을 키보드 위에 밀착 */ keyboardDock?: boolean;
   /** 저장 · 전송 중: 끌어내리거나 바탕을 눌러도 닫히지 않는다 */ locked?: boolean;
   /** 연 단추가 시트와 함께 사라지는 경우 대신 돌아갈 단추의 선택자. 없으면 화면 제목(useDialogFocus 와 같은 규칙) */ fallback?: string;
 }) {
-  const [active, setActive] = useState<number | string | null>(SHEET_SNAPS[0]);
+  const snaps = useRef(SHEET_SNAPS); // vaul 은 배열이 바뀌면 다시 자리를 잡으므로, 열 때 한 번만 정한다
+  const [active, setActive] = useState<number | string | null>(null); // null 이면 처음 높이
   const { height: vvh, keyboardHeight } = useVisualViewport(open && keyboardDock);
 
   // 4.30.0: 열리면 초점이 시트 안으로 들어가고, 닫히면 연 단추로 돌아간다(vaul 은 초점을 옮기지 않는다).
   //  글자 칸으로는 돌려보내지 않는다. 닫자마자 가상 키보드가 다시 올라온다
   const opener = useRef<Element | null>(null);
   const was = useRef(false);
-  if (open && !was.current) opener.current = document.activeElement;
+  if (open && !was.current) {
+    opener.current = document.activeElement;
+    snaps.current = typeof snap === "number" ? [firstSnap(snap), SHEET_SNAPS[1]] : SHEET_SNAPS;
+  }
   was.current = open;
 
-  useEffect(() => { if (open) setActive(SHEET_SNAPS[0]); }, [open]);
+  useEffect(() => { if (open) setActive(null); }, [open]);
   // 1.7.0: 열려 있는 동안 html.sheet-open → body overscroll 잠금 + 당겨서 새로고침 중지 (시트 여러 개면 개수로 센다)
   useEffect(() => {
     if (!open) return;
@@ -37,9 +44,9 @@ export default function MobileBottomSheet({ open, onClose, title, kicker, childr
     return () => { sheetCount = Math.max(0, sheetCount - 1); if (!sheetCount) document.documentElement.classList.remove("sheet-open"); };
   }, [open]);
 
-  const frac = typeof active === "number" ? active : SHEET_SNAPS[0];
+  const frac = typeof active === "number" ? active : snaps.current[0];
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
-  const snapProps = snap ? { snapPoints: SHEET_SNAPS, activeSnapPoint: active, setActiveSnapPoint: setActive, fadeFromIndex: 0 } : {};
+  const snapProps = snap ? { snapPoints: snaps.current, activeSnapPoint: frac, setActiveSnapPoint: setActive, fadeFromIndex: 0 } : {};
   const dockStyle = keyboardDock
     ? {
         maxHeight: `${Math.max(300, Math.min(vvh - 12, Math.round(vvh * 0.92)))}px`,
@@ -56,7 +63,8 @@ export default function MobileBottomSheet({ open, onClose, title, kicker, childr
             const box = e.currentTarget as HTMLElement;
             (box.querySelector<HTMLElement>("[data-autofocus]") ?? box).focus({ preventScroll: true });
           }}
-          onEscapeKeyDown={(e) => { if (document.activeElement?.matches('[role="combobox"][aria-expanded="true"]')) e.preventDefault(); }} // 펼친 목록이 있으면 Esc 는 그 목록만 닫는다
+          onPointerDownOutside={(e) => { if ((e.target as Element).closest(".notes")) e.preventDefault(); }} // 시트 위에 뜬 알림 · 「실행 취소」를 눌러도 시트는 그대로다
+          onEscapeKeyDown={(e) => { if (document.activeElement?.matches('[role="combobox"][aria-expanded="true"]') || document.querySelector("dialog[open]")) e.preventDefault(); }} // 펼친 목록이나 그 위의 원문 창이 있으면 Esc 는 그것만 닫는다
           onCloseAutoFocus={() => {
             const el = opener.current, now = document.activeElement;
             if (now && now !== document.body) return; // 다음 화면이나 다른 창이 이미 초점을 잡았다
@@ -65,8 +73,8 @@ export default function MobileBottomSheet({ open, onClose, title, kicker, childr
             else if (!back.matches("input, textarea, select")) back.focus({ preventScroll: true });
           }}
           className={`fixed inset-x-0 bottom-0 z-modal flex flex-col glass-thick rounded-t-2xl border-t border-line-strong outline-none transition-[bottom] duration-hover ease-drawer ${
-            snap ? "h-full" : "max-h-[92dvh]"}`}>
-          {/* 4.30.0: snap 이면 시트의 보이는 높이(55% 또는 92%)에 맞춘 칸 안에 머리 · 본문 · 단추를 담는다. 머리 높이가 달라도 아래 단추가 화면 밖으로 밀리지 않는다 */}
+            snap ? "h-full" : tall ? "h-[92dvh]" : "max-h-[92dvh]"}`}>
+          {/* 4.30.0: snap 이면 시트의 보이는 높이(처음 높이 또는 92%)에 맞춘 칸 안에 머리 · 본문 · 단추를 담는다. 머리 높이가 달라도 아래 단추가 화면 밖으로 밀리지 않는다 */}
           <div className={`flex min-h-0 flex-col ${snap ? "shrink-0" : "flex-1"}`} style={snap ? { height: `${frac * 100}dvh` } : undefined}>
           <div className="flex shrink-0 justify-center pb-1 pt-2.5">
             <Drawer.Handle className="!h-1 !w-11 !rounded-full !bg-line-control/80" />

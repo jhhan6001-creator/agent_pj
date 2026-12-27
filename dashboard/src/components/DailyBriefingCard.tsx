@@ -11,6 +11,7 @@ import useLoad from "../hooks/useLoad";
 import LoadState from "./LoadState";
 import StatStrip, { type Stat } from "./StatStrip";
 import { briefLine } from "../lib/briefing";
+import { glue } from "../lib/text";
 import { dateText } from "../lib/when";
 import { Empty, Word } from "./ui";
 
@@ -83,7 +84,7 @@ export default function DailyBriefingCard({ tick, onOpen, onUrgent, toast, onCap
                       className="hover-row group grid w-full grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-3 px-5 py-2.5 text-left disabled:cursor-default">
                       <Word tone={k.tone} shape={k.shape} className="w-fit">{k.label}</Word>
                       <span className="min-w-0">
-                        <span className="line-clamp-2 break-keep text-sm font-medium text-fg-strong">{k.title}</span>
+                        <span className="line-clamp-2 break-keep text-sm font-medium text-fg-strong">{glue(k.title)}</span>
                         {more && <span className="line-clamp-2 break-keep text-xs text-fg-muted">{more}</span>}
                       </span>
                       {go && <IconNext className="h-4 w-4 text-fg-subtle group-hover:text-fg" aria-hidden />}

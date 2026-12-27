@@ -233,6 +233,85 @@ const checks = {
       await w.ctx.close();
     }
   },
+  /** 4.30.0: 과제 눈금. 상태 이름을 누르면 표가 걸러지고, 다른 상태로 갈아탔다가 풀어도 마지막에 누른 단추에 머문다 */
+  async "gauge"(ok) {
+    const { ctx, page, errors } = await open(PC, { scenario: "team-many" });
+    await page.getByText("팀 전체 현황").first().click();
+    const label = (t) => page.locator(".bench-label", { hasText: t }), read = () => page.locator(".bench-read").innerText();
+    const count = async (t) => Number(await label(t).locator("b").innerText()), rows = () => page.locator("tbody tr[data-flip]").count();
+    await label("보완 필요").waitFor({ timeout: 8000 });
+    const all = await rows();
+    await label("보완 필요").click();
+    ok("누른 상태만 남는다", (await rows()) === (await count("보완 필요")) && (await rows()) < all, `${await rows()} / ${all}`);
+    await label("엔진 실행 중").click();
+    ok("다른 상태로 바로 갈아탄다", (await rows()) === (await count("엔진 실행 중")));
+    await label("엔진 실행 중").click();
+    await page.waitForTimeout(150);
+    ok("다시 누르면 모두 보인다", (await rows()) === all);
+    ok("초점은 마지막에 누른 단추에 남는다", /엔진 실행 중/.test(await active(page)), await active(page));
+    ok("위 한 줄도 손을 댄 상태를 말한다", /^엔진 실행 중/.test(await read()), await read());
+    await label("보완 필요").click();
+    await page.getByRole("button", { name: "전체 보기" }).click();
+    await page.mouse.move(700, 5);
+    await page.waitForTimeout(150);
+    ok("전체 보기를 누르면 걸렀던 단추로 돌아온다", /보완 필요/.test(await active(page)) && (await rows()) === all, await active(page));
+    ok("손을 떼면 한 줄은 다시 전체를 말한다", /확인이 필요합니다/.test(await read()), await read());
+    await label("보완 필요").click();
+    await page.reload();
+    await page.getByRole("button", { name: "전체 보기" }).click();
+    await page.waitForTimeout(150);
+    ok("거른 채 다시 들어와서 풀어도 초점을 잃지 않는다", /보완 필요/.test(await active(page)), await active(page));
+    await label("정상").focus();
+    await page.keyboard.press("Shift+Tab");
+    ok("글쇠로 옮겨 다니면 한 줄이 따라온다", /^엔진 실행 중/.test(await read()), await read());
+    ok("오류 없음", !errors.length, errors[0]);
+    await ctx.close();
+  },
+  /** 휴대폰 판단함: 주소창이 떠 있는 낮은 화면에서도 카드와 안내가 다 보이고, 판단은 5초 뒤에만 서버로 간다 */
+  async "deck"(ok) {
+    for (const [height, font] of [[844, ""], [664, ""], [664, "large"]]) {
+      const name = `${height}${font && " 큰 글자"}`, sent = [];
+      const { ctx, page, errors } = await open({ width: 390, height }, { font, scenario: "team-many", routes: { "/gate/approve$": (r) => { sent.push(r.method()); return { ok: true }; } } });
+      await page.getByText("팀 전체 현황").first().click();
+      await page.getByRole("button", { name: /오늘의 판단함/ }).click();
+      const card = page.locator(".deck-card"), title = () => card.locator("p").first().innerText(), step = () => page.locator("[data-vaul-drawer] .num").first().innerText();
+      await card.waitFor();
+      await page.waitForTimeout(700);
+      const cut = await page.evaluate(() => { const s = document.querySelector(".sheet-scroll"); return s.scrollHeight - s.clientHeight; });
+      ok(`${name}: 카드와 안내가 잘리지 않는다`, cut <= 0, `${cut}px 가려짐`);
+      const first = await title(), at = await step();
+      await page.getByRole("button", { name: "승인", exact: true }).click();
+      await page.waitForTimeout(600);
+      ok(`${name}: 판단하면 다음 장이 올라온다`, (await title()) !== first && (await step()) !== at, `${await step()} ${await title()}`);
+      await page.getByRole("button", { name: "실행 취소" }).click();
+      await page.waitForTimeout(400);
+      await page.clock.runFor(6000);
+      ok(`${name}: 되돌리면 그 장이 돌아오고 서버로 가지 않는다`, (await title()) === first && (await step()) === at && !sent.length, `${await title()} ${sent.length}건`);
+      await page.getByRole("button", { name: "승인", exact: true }).click();
+      await page.waitForTimeout(600);
+      const early = sent.length;
+      await page.clock.runFor(6000);
+      await page.waitForTimeout(200);
+      ok(`${name}: 5초 안에 되돌리지 않으면 한 번만 보낸다`, early === 0 && sent.join() === "POST", `${early} / ${sent.join()}`);
+      ok(`${name}: 오류 없음`, !errors.length, errors[0]);
+      await ctx.close();
+    }
+  },
+  /** 4.30.0: 한 실행의 지난 시간을 두 곳에서 보여도 늘 같은 초다(부품마다 따로 재던 때는 1초씩 어긋났다) */
+  async "clock"(ok) {
+    const { ctx, page } = await open(PC, { hash: "p/P-SYN-001", scenario: "runs" });
+    await page.getByRole("tab", { name: "AI 분석 흐름도" }).click();
+    const fact = page.locator("dl > div", { has: page.getByText("지난 시간", { exact: true }) }).first();
+    await fact.waitFor({ timeout: 8000 });
+    const seen = [];
+    for (let i = 0; i < 6; i++) {
+      await page.clock.runFor(1000);
+      seen.push(await page.evaluate(() => [document.querySelector(".ai-working .num:last-child")?.textContent, [...document.querySelectorAll("dl > div")].find((d) => d.querySelector("dt")?.textContent === "지난 시간")?.querySelector("dd")?.textContent]));
+    }
+    ok("위 작업 줄과 실행 기록이 같은 시간을 말한다", seen.every(([a, b]) => a && a === b), JSON.stringify(seen));
+    ok("한 초씩 나아간다", new Set(seen.map(([a]) => a)).size === seen.length, seen.map(([a]) => a).join(" · "));
+    await ctx.close();
+  },
   /** 4.30.0: 근거 눈금. 눈금 하나가 근거 하나이고, 누르면 그 줄로 간다 */
   async "evidence"(ok) {
     const { ctx, page, errors } = await open(PC, { hash: "research", scenario: "results" });
@@ -643,6 +722,43 @@ const checks = {
     const plane = page.locator("[data-side=after] .rev-plane");
     await plane.waitFor();
     ok("모션 감소: 위치 이동이 즉시 끝난다", (await plane.evaluate((e) => parseFloat(getComputedStyle(e).transitionDuration))) <= 0.001);
+    await ctx.close();
+  },
+  /* 4.30.0 휴대폰 시트 위에 여는 창: 화면 안에 온전히 서고, Esc 와 닫기는 맨 위의 것 하나만 닫는다 */
+  async "layers"(ok) {
+    const { ctx, page, errors } = await open(PHONE, { hash: "p/P-SYN-001", scenario: "flow42" });
+    const pages = [3, 4, 5, 6]; // 빈 쪽 네 장짜리 PDF. 상호 참조표가 없어도 PDF.js 가 다시 만든다
+    const pdf = ["%PDF-1.4", "1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj", `2 0 obj<</Type/Pages/Count 4/Kids[${pages.map((n) => `${n} 0 R`).join(" ")}]>>endobj`,
+      ...pages.map((n) => `${n} 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj`), "trailer<</Root 1 0 R>>"].join("\n");
+    await ctx.route(/\/api\/docs\/[^/]+\/pdf/, (r) => r.fulfill({ status: 200, contentType: "application/pdf", body: pdf }));
+    const names = () => page.evaluate(() => [...document.querySelectorAll('[role="dialog"][data-state="open"], dialog[open]')].map((d) => d.getAttribute("aria-label") || d.querySelector("h2")?.textContent).join(" > "));
+    await page.getByRole("tab", { name: "목표 · 입력자료 · 산출물" }).click();
+    await page.locator(".shelf").getByRole("button", { name: /정전류 구동 회로/ }).first().click();
+    const doc = page.getByRole("dialog", { name: /정전류 구동 회로/ });
+    for (const name of ["변경 이력", "변경점 검토"]) {
+      await doc.getByRole("button", { name }).click();
+      const top = page.getByRole("dialog", { name });
+      await top.waitFor({ timeout: 5000 });
+      await page.waitForTimeout(700);
+      const b = await top.boundingBox();
+      ok(`「${name}」이 화면 안에 온전히 선다`, b.y >= 0 && b.y + b.height <= PHONE.height + 1, JSON.stringify(b));
+      if (name === "변경 이력") { await page.keyboard.press("Escape"); await page.waitForTimeout(700); }
+    }
+    const rev = page.getByRole("dialog", { name: "변경점 검토" }), three = await names();
+    await rev.getByRole("list", { name: "바뀐 항목" }).getByRole("button").nth(2).click();
+    const evidence = rev.getByRole("button", { name: /근거 4쪽 열기/ }), paper = page.locator("dialog[open]");
+    await evidence.click();
+    await paper.locator("canvas").waitFor({ timeout: 8000 });
+    ok("근거 원문에 자리를 표시한다", await paper.locator("canvas + div + div").evaluate((m) => m.getBoundingClientRect().width > 40));
+    await paper.getByRole("button", { name: "닫기" }).click({ timeout: 3000 }).catch(() => {});
+    await page.waitForTimeout(300);
+    ok("시트 위의 원문도 닫기 단추로 닫힌다", (await names()) === three, `${await names()} / ${three}`);
+    if (!(await paper.count())) await evidence.click();
+    await paper.waitFor({ timeout: 3000 });
+    const steps = [];
+    for (let i = 0; i < 3; i++) { await page.keyboard.press("Escape"); await page.waitForTimeout(700); steps.push(`${await names()} | ${(await active(page)).trim().slice(0, 40)}`); }
+    ok("Esc 한 번에 맨 위의 것 하나만 닫고 연 단추로 돌아온다", steps[0].startsWith(`${three} |`) && /근거 4쪽 열기/.test(steps[0]) && /변경점 검토$/.test(steps[1]) && steps[2].startsWith(" |") && /정전류 구동 회로/.test(steps[2]), steps.join(" → "));
+    ok("오류 없음", !errors.length, errors[0]);
     await ctx.close();
   },
   /* 4.30.0 과제 계획: 줄을 펼쳐 고치고, 되돌리기 어려운 일은 AX 확인 창이 묻는다 */

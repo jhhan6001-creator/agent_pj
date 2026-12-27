@@ -7,7 +7,7 @@
 //  내 PC에서 실행 승인을 기다리면 제목 · 막대가 호박색으로 바뀌고 무엇을 눌러야 하는지 적는다.
 // 1.23.0: 출처 표시에서 PC 이름을 뺀다(「내 AI · GPT」 + 제공자 로고). 출처 색은 상태와 따로 유지하고,
 //  상태는 제목·막대·「대기」 표시로만 알린다. 움직이는 효과는 아래 막대 하나뿐이며 대기 중에는 멈춘다.
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Check } from "lucide-react";
 import type { BusEvent } from "../api/client";
 import { engineFor, personalFor, stepText, useAiActivity } from "../lib/aiActivity";
@@ -15,6 +15,7 @@ import { spanText } from "../lib/dates";
 import { ENGINE_INK, EngineGlyph, PERSONAL_INK, PersonalGlyph, providerName } from "./AiSignals";
 import { ProviderMark, providerKey } from "./ProviderMark";
 import { useOffscreenPause } from "../hooks/useOffscreenPause";
+import { useSecond } from "../hooks/useSecond";
 
 /** 출처 한 줄 (순수 함수) — PC 이름 없이 「내 AI · GPT」 / 「홍길동님의 개인 AI」 / 「AX 코어 엔진 · 분석 담당」 */
 export function sourceLabel({ personal, who = "", provider = "", agent = "" }: { personal: boolean; who?: string; provider?: string; agent?: string }): string {
@@ -35,8 +36,7 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
   const personal = !!mine || source === "personal";
   const queued = mine?.state === "queued";
   const wait = mine?.state === "approval" || queued;
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
+  const now = useSecond();
   const steps = useMemo(() => {
     const out: string[] = [];
     for (const e of events) {
@@ -47,7 +47,6 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
     }
     return out.slice(-4);
   }, [events, projectId, since]);
-  const elapsed = Math.max(0, Math.round((now - since) / 1000));
   const current = steps[steps.length - 1];
   // 출처: 누구의 AI인지와 어떤 모델인지만. 기기(PC) 이름은 화면에 드러내지 않는다.
   const srcLabel = sourceLabel({ personal, who, provider: mine?.provider, agent: eng?.agent });
@@ -74,7 +73,7 @@ export default function AiWorking({ projectId, title, events, since, hint, sourc
           <div className={`truncate text-sm font-semibold ${wait ? "text-warn" : "text-fg-strong"}`}>{shown}</div>
           <div className={`break-keep text-xs ${wait ? "text-warn/90" : "line-clamp-2 text-fg-muted"}`}>{tidy(sub)}</div>
         </div>
-        <span className="num shrink-0 text-t5 text-fg-muted">{spanText(elapsed)}</span>
+        <span className="num shrink-0 text-t5 text-fg-muted">{spanText((now - since) / 1000)}</span>
       </div>
       {steps.length > 1 && (
         <ol className="space-y-1 border-t border-line px-4 py-2 text-xs">

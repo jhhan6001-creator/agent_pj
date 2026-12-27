@@ -1,16 +1,17 @@
 // Platform 4.30.0 「근거 눈금」 (ADR 050): 눈금 하나가 근거 하나다. 등급이 높을수록 길고 짙어서, 색을 못 보아도 무게가 어디에 실렸는지 읽힌다.
 //  - 첫 화면 「과제 눈금」과 같은 자리 · 같은 조작이다: 눈금에 손을 대면 그 주장과 값이 위 한 줄에 나오고, 누르면 목록의 그 줄로 간다
 //  - 이름은 단추다: 그 묶음만 남기고 다시 누르면 풀린다. 눈금 · 숫자 · 목록 줄 수는 같은 함수(lib/evidence)로 센다
-import { useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { Check } from "lucide-react";
 import type { Evidence } from "../api/client";
+import { useProbe } from "../hooks/useProbe";
 import { EVIDENCE_GROUPS, tickUnit, type EvidenceGroup } from "../lib/evidence";
 
 export default function EvidenceBench({ groups, loaded, filter, onFilter, onOpen }: {
   groups: Record<EvidenceGroup, Evidence[]>; loaded: boolean; filter: EvidenceGroup | "";
   onFilter: (g: EvidenceGroup | "") => void; onOpen: (e: Evidence) => void;
 }) {
-  const [probe, setProbe] = useState<{ group: EvidenceGroup; e?: Evidence } | null>(null);
+  const { probe, setProbe, hold } = useProbe<{ group: EvidenceGroup; e?: Evidence }>((a, b) => a.group === b.group && a.e?.id === b.e?.id);
   // 등급 셋은 0건이어도 자리를 지키고, 사람이 볼 묶음은 있을 때만 나온다
   const shown = EVIDENCE_GROUPS.filter((g) => ["A", "B", "C"].includes(g.id) || groups[g.id].length > 0);
   const total = shown.reduce((n, g) => n + groups[g.id].length, 0);
@@ -39,7 +40,7 @@ export default function EvidenceBench({ groups, loaded, filter, onFilter, onOpen
                 )) : Array.from({ length: n }, (_, i) => <i key={i} className="bench-tick" />)}
               </div>
               <button type="button" aria-pressed={on} className="bench-label" title={g.what} onClick={() => onFilter(on ? "" : g.id)}
-                onPointerEnter={() => setProbe({ group: g.id })} onFocus={() => setProbe({ group: g.id })} onBlur={() => setProbe(null)}>
+                {...hold({ group: g.id })}>
                 <span className="bench-mark" data-zero={!rows.length || undefined}>{on ? <Check aria-hidden className="h-3 w-3" /> : <i className="bench-key" />}</span>
                 <span>{g.name}</span><b className="num">{loaded ? rows.length : ""}</b>
               </button>

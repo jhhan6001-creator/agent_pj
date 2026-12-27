@@ -20,14 +20,16 @@ function SlidePane({ s, onZoom, full }: { s: Slide; onZoom: (zoomed: boolean) =>
   const [bad, setBad] = useState(false); // 그림 파일을 못 읽었다: 확대할 것이 없으므로 글로 보여 준다
   const ref = useRef<ReactZoomPanPinchRef>(null);
   useEffect(() => { onZoom(scale > 1.02); }, [scale, onZoom]);
+  const src = bad ? null : s.image_url;
   return (
-    <div className={`flex w-full shrink-0 snap-center snap-always items-center justify-center ${full ? "h-full" : "aspect-video"} bg-canvas`}>
-      {s.image_url && !bad ? (
+    // design-lint-disable-next-line L01: 크게 볼 때는 그림 둘레도 위아래 띠와 같은 검정. 글로 보여 주는 장은 밝은 바탕을 지킨다
+    <div className={`flex w-full shrink-0 snap-center snap-always items-center justify-center ${full ? "h-full" : "aspect-video"} ${full && src ? "bg-black" : "bg-canvas"}`}>
+      {src ? (
         <TransformWrapper ref={ref} minScale={1} maxScale={5} initialScale={1} centerOnInit
           doubleClick={{ mode: "toggle", step: 0.7 }} panning={{ disabled: scale <= 1.02, velocityDisabled: true }}
           onTransform={(_, st) => setScale(st.scale)} wheel={{ disabled: true }}>
           <TransformComponent wrapperStyle={{ width: "100%", height: "100%" }} contentStyle={{ width: "100%", height: "100%" }}>
-            <img src={s.image_url} alt={`슬라이드 ${s.slide_no}`} draggable={false} className="h-full w-full select-none object-contain" onError={() => setBad(true)} />
+            <img src={src} alt={`슬라이드 ${s.slide_no}`} draggable={false} className="h-full w-full select-none object-contain" onError={() => setBad(true)} />
           </TransformComponent>
         </TransformWrapper>
       ) : (
@@ -78,7 +80,7 @@ export default function MobileSlideViewer({ projectId, slides, toast, canMemo = 
       <div className={`flex items-center gap-2 ${full ? "h-12 px-2" : "pb-2"}`}>
         <b className={`num shrink-0 font-semibold ${full ? "rounded-md bg-surface px-2 py-1" : ""} text-fg-strong`} aria-live="polite">{idx + 1} / {slides.length}</b>
         <span className={`min-w-0 flex-1 text-t5 ${full ? "text-fg-disabled" : "text-fg-muted"}`}>{zoomed ? "두 번 누르면 원래 크기로" : "옆으로 넘기고 두 손가락으로 확대"}</span>
-        <button className="touch-icon rounded-md text-fg-secondary" aria-label={full ? "크게 보기 닫기" : "크게 보기"} onClick={() => setFull((f) => !f)}>
+        <button className={`touch-icon rounded-md ${full ? "text-surface" : "text-fg-secondary"}`} aria-label={full ? "크게 보기 닫기" : "크게 보기"} onClick={() => setFull((f) => !f)}>
           {full ? <X className="h-5 w-5" /> : <Maximize2 className="h-4 w-4" />}
         </button>
       </div>

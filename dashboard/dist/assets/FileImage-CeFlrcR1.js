@@ -1,1 +1,0 @@
-import{r as i,j as r,W as o}from"./index-BFswHBgE.js";function x({src:e,lost:a="그림을 불러오지 못했습니다",...n}){const[s,t]=i.useState("");return s!==e?r.jsx("img",{...n,src:e,onError:()=>t(e)}):typeof a=="string"?r.jsx("span",{className:"img-lost",children:r.jsx(o,{tone:"warn",shape:"warn",children:a})}):r.jsx(r.Fragment,{children:a})}export{x as F};

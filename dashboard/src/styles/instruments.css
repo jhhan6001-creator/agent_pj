@@ -154,6 +154,7 @@ button.task-row:not(:disabled):active { background-color: rgb(var(--c-surface-pr
 .stat-note[data-tone="warn"] { font-weight: 600; color: rgb(var(--c-warn)); }
 .stats > li[data-zero] .stat-value { font-weight: 500; color: rgb(var(--c-fg-subtle)); }
 .stat-open { flex-shrink: 0; opacity: 0; transition: opacity var(--dur-hover) ease; }
+@media (hover: none) { .stat-open { display: none; } } /* 손가락에는 나타날 일이 없으니 자리도 비우지 않는다: 좁은 칸의 이름이 한 줄에 선다 */
 button.stat { border-radius: var(--radius-control); transition: background-color var(--dur-hover) ease; }
 button.stat:focus-visible { outline-offset: -2px; }
 button.stat:focus-visible .stat-open { opacity: 1; }
@@ -413,6 +414,8 @@ button.bench-num:focus-visible .stat-open { opacity: 1; }
 .m-more:active { background-color: rgb(var(--c-surface-press)); }
 .m-hint { padding: 0.45rem 0.25rem 0; font-size: 0.8667rem; line-height: 1.5; word-break: keep-all; color: rgb(var(--c-fg-muted)); }
 
+/* 알림과 「실행 취소」: 휴대폰 시트가 열려 있으면 화면의 나머지는 눌리지 않는데, 그 위에 뜨는 이 둘은 눌려야 한다(MobileBottomSheet 도 이곳을 누를 때는 닫히지 않는다) */
+.notes > * { pointer-events: auto; }
 /* 5초 실행 취소: 아래 선이 남은 시간만큼 줄어든다 */
 .undo { position: relative; display: flex; align-items: center; gap: 0.75rem; overflow: hidden; min-height: 52px; padding: 0 0.35rem 0 1rem; border: 1px solid rgb(var(--c-line-strong)); border-radius: var(--radius-card); font-size: 0.9333rem; font-weight: 600; color: rgb(var(--c-fg-strong)); }
 .undo .btn-quiet { color: rgb(var(--c-accent)); }
@@ -2269,17 +2272,15 @@ small[data-tuck] { display: none; }
   .look-stage { padding: 0.75rem; border-right: 0; border-bottom: 1px solid rgb(var(--c-line)); }
   .look-dot { width: 44px; height: 44px; }
   .win-files > li { min-height: 44px; }
-  .rev { height: 96dvh; border-width: 1px 0 0; border-radius: var(--radius-section) var(--radius-section) 0 0; }
-  .rev > .win-h { flex-wrap: wrap; gap: 0 0.5rem; padding: 0.4rem 0.5rem 0.6rem 1rem; }
-  .rev-pair { order: 1; flex: 1 0 100%; }
-  .rev-body { display: flex; flex-direction: column; }
-  .rev-index { display: flex; flex-shrink: 0; overflow: auto hidden; border-right: 0; border-bottom: 1px solid rgb(var(--c-line)); }
+  .rev-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.1rem 0.75rem; padding: 0.3rem 0 0.25rem; }
+  .rev-body { display: block; }
+  .rev-index { position: sticky; top: 0; z-index: 1; display: flex; overflow: auto hidden; border-right: 0; border-bottom: 1px solid rgb(var(--c-line)); background-color: rgb(var(--c-surface-raised)); }
   .rev-index > li { flex: 0 0 auto; }
   .rev-index > li + li { border-top: 0; border-left: 1px solid rgb(var(--c-line)); }
   .rev-index .shelf-open { grid-template-columns: auto auto auto; align-items: center; min-height: 44px; padding: 0.5rem 1rem; }
   .rev-index .shelf-title { max-width: 12rem; -webkit-line-clamp: 1; }
   .rev-index .shelf-meta { display: none; }
-  .rev-reader { flex: 1 1 0; padding: 0.6rem 1rem 1.25rem; }
+  .rev-reader { padding: 0.6rem 1rem 1.25rem; overflow: visible; }
   .rev-table th:first-child { width: 5rem; }
   .photo { border-radius: var(--radius-card); }
   .photo > .win-h { flex-wrap: wrap; gap: 0; padding: 0.3rem 0.35rem 0 1rem; }

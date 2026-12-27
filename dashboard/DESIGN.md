@@ -359,7 +359,7 @@ Pretendard Variable 한 가족. 코드 · ID · 파일 이름만 JetBrains Mono.
 
 ### 창 · 시트 · 알림
 
-- 창은 `SheetDialog` 하나이고 휴대폰에서는 아래 시트(`MobileBottomSheet`)가 된다. 시트의 고정된 아랫줄에는 누를 것만 둔다. 닫으면 누른 자리로 초점이 돌아간다.
+- 창은 `SheetDialog` 하나이고 휴대폰에서는 아래 시트(`MobileBottomSheet`)가 된다. 시트의 고정된 아랫줄에는 누를 것만 둔다. 닫으면 누른 자리로 초점이 돌아간다. 시트 위에 연 것도 시트이고, Esc와 닫기는 맨 위의 것 하나만 닫는다.
 - 오른쪽 상세는 `AdaptiveInspector`, 단추 옆 작은 판은 `AnchoredPopover`.
 - 기다림과 알림은 한 줄(`.dlg-wait`): 상태 말 · 까닭 · 할 수 있는 일 하나.
 

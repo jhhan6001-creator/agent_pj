@@ -194,7 +194,7 @@ export function UndoProvider({ children, onError, onDone }: {
     <UndoCtx.Provider value={value}>
       {children}
       {items.length > 0 && (
-        <div className="fixed inset-x-3 z-toast flex flex-col gap-2 md:inset-x-auto md:right-4 md:w-96"
+        <div className="notes fixed inset-x-3 z-toast flex flex-col gap-2 md:inset-x-auto md:right-4 md:w-96"
           style={{ bottom: "calc(var(--tabbar-h) + 0.75rem)" }} role="status">
           {items.map((it) => {
             const leftMs = Math.max(0, it.until - Date.now());

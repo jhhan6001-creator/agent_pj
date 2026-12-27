@@ -153,17 +153,19 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
   // 1.15.0: 거르기 전 위치(스크롤 · 누른 단추)를 기억했다가 풀 때 돌려준다
   const before = useRef<{ y: number; el: HTMLElement | null } | null>(null);
   const pickStatus = useCallback((k: ProjStatus | "", from?: HTMLElement | null) => {
+    const b = before.current;
     if (k) {
-      if (!before.current) before.current = { y: window.scrollY, el: from ?? null };
+      // 4.30.0: 자리는 거르기 전 것, 단추는 마지막에 누른 것. 다른 상태로 갈아탄 뒤 풀면 초점이 처음 단추로 건너뛰었다
+      before.current = { y: b?.y ?? window.scrollY, el: from ?? b?.el ?? null };
       capture(); setStatusFilter(k);
       return;
     }
-    const b = before.current;
+    const back = from ?? b?.el ?? document.querySelector<HTMLElement>("[data-pick][aria-pressed=true]"); // 끝의 것은 지난번에 거른 채 다시 들어왔을 때
     before.current = null;
     capture(); setStatusFilter("");
-    if (b) requestAnimationFrame(() => {
-      window.scrollTo({ top: b.y });
-      if (b.el?.isConnected) b.el.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      if (b) window.scrollTo({ top: b.y });
+      if (back?.isConnected) back.focus({ preventScroll: true });
     });
   }, [capture]);
   // 4.30.0: 못 받은 자료를 「0건」이나 「없습니다」로 보이지 않게 이름과 이유를 들고 있는다. 한 번이라도 받은 자료는 다시 읽다 실패해도 보던 값을 둔다

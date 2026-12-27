@@ -26,12 +26,16 @@ function faintText(hover) {
   const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
   const light = (c) => [0.2126, 0.7152, 0.0722].reduce((sum, k, i) => { const v = c[i] / 255; return sum + k * (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); }, 0);
   const ratio = (a, b) => { const [hi, lo] = [light(a), light(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
-  /** 글자 뒤에 올 수 있는 바탕색들. 글자를 실제로 덮는 조상만 센다(1px 선에 매달린 눈금 글자의 바탕은 그 선이 아니다) */
-  const grounds = (el, at) => {
+  /** 글자 뒤에 올 수 있는 바탕색들. 글자를 실제로 덮는 조상만 센다(1px 선에 매달린 눈금 글자의 바탕은 그 선이 아니다).
+      아직 내려 보지 않아 스크롤 칸 밖에 있는 글자는, 칸 안으로 끌어왔을 때의 자리에서 잰다 */
+  const grounds = (el, { x, y }) => {
     const chain = [];
     for (let e = el; e; e = e.parentElement) {
       const b = e.getBoundingClientRect();
-      if (e === el || (b.left <= at.x && at.x <= b.right && b.top <= at.y && at.y <= b.bottom)) chain.unshift(e);
+      const under = b.left <= x && x <= b.right && b.top <= y && y <= b.bottom;
+      const scrolls = !under && /auto|scroll/.test(getComputedStyle(e).overflow);
+      if (scrolls) { x = Math.min(b.right, Math.max(b.left, x)); y = Math.min(b.bottom, Math.max(b.top, y)); }
+      if (e === el || under || scrolls) chain.unshift(e);
     }
     let set = [[255, 255, 255, 1]];
     for (const e of chain) {

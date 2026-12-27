@@ -254,7 +254,7 @@ export default function App() {
         <GlobalCopilot route={route} nameOf={nameOf} tick={tick} onOpenProject={open} onGo={go} onRefresh={bump} toast={toast} />
       </Suspense>
 
-      <div className="fixed inset-x-3 z-toast flex flex-col gap-2 max-md:!bottom-[calc(var(--tabbar-h)+0.75rem)] md:inset-x-auto md:bottom-4 md:right-4 md:w-96">
+      <div className="notes fixed inset-x-3 z-toast flex flex-col gap-2 max-md:!bottom-[calc(var(--tabbar-h)+0.75rem)] md:inset-x-auto md:bottom-4 md:right-4 md:w-96">
         {toasts.map((t) => <ToastItem key={t.id} t={t} onDismiss={() => dismissToast(t.id)} />)}
       </div>
     </AppShell>

@@ -6,6 +6,7 @@ const COPILOT_BTN = "[data-copilot-open], .mobile-ai-fab button";
 // 4.30.0: 지식·기준 관리 › 관제의 구역 (짧은 이름, 목차에 적힌 말)
 const ADMIN = [["quality", "코파일럿 품질"], ["monitor", "시스템 관제"], ["providers", "AI 연결 현황"], ["rag", "지식창고"], ["cost", "API 비용"], ["access", "팀원 · 권한 설정"], ["vault", "사내 기준 자료실"], ["toolchain", "공학 툴체인"]];
 const tab = (name) => ({ selector: `[role=tab]:has-text("${name}")`, wait: 700 });
+const DOC = [tab("목표 · 입력자료 · 산출물"), { selector: ".shelf button:has-text('정전류 구동 회로')", wait: 700 }]; // 휴대폰: 산출물을 시트로 연다
 // 4.30.0: 공학 탭 세 개와 자료가 쌓였을 때의 화면. PC · 휴대폰이 같은 목록을 쓴다
 const FULL = [
   { name: "ws-circuit", hash: `p/${P}`, scenario: "bench", steps: [tab("회로")], must: [".rig"] },
@@ -65,6 +66,7 @@ export const SCREENS = {
     { name: "boot", hash: "", boot: true, expect: ["ERR_FAILED"] },
     { name: "copilot", hash: "home", steps: [{ press: "Control+k" }] },
     { name: "modal", hash: "home", steps: [{ click: "새 과제" }] },
+    { name: "review", hash: `p/${P}`, scenario: "flow42", steps: [tab("회로"), { click: "변경점 검토", wait: 700 }], must: [".rev-index"] },
   ],
   mobile: [
     { name: "today", hash: "home" },
@@ -105,6 +107,11 @@ export const SCREENS = {
     { name: "copilot", hash: "home", steps: [{ selector: COPILOT_BTN }] },
     { name: "command", hash: "home", steps: [{ selector: COPILOT_BTN }, { click: "과제를 골라 AI 지시" }] },
     { name: "sheet", hash: "calendar", steps: [{ selector: ".agenda-row" }] },
+    // 4.30.0: 시트와 그 위에 겹쳐 여는 것들
+    { name: "deck", hash: "home", scenario: "team-many", steps: [{ click: "팀 전체 현황" }, { selector: "button:has-text('오늘의 판단함')", wait: 700 }], must: [".deck-card"] },
+    { name: "doc", hash: `p/${P}`, scenario: "flow42", steps: DOC, must: [".sheet-scroll"] },
+    { name: "review", hash: `p/${P}`, scenario: "flow42", steps: [...DOC, { click: "변경점 검토", wait: 900 }], must: [".rev-index"] },
+    { name: "slides-full", hash: `p/${P}`, scenario: "studio", steps: [tab("목표 · 입력자료 · 산출물"), { selector: "[aria-label='크게 보기']", wait: 400 }], must: ["[aria-label='크게 보기 닫기']"] },
   ],
 };
 

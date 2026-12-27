@@ -3,10 +3,11 @@
 // 「AI가 지금 무엇을 하는지」를 보여 준다. 모션 감소 설정이면 움직임 없이 같은 정보만 보인다.
 // 4.30.0 (ADR 050): AiWorking 과 같은 틀을 쓴다. 움직이는 것은 아래 도광선 하나이고, 끝난 단계는 체크 · 지금 단계는 굵은 글자다.
 //  경과 시간은 1초마다 바뀌므로 화면 낭독기가 읽는 구역(role=status) 밖에 둔다.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Check } from "lucide-react";
 import { spanText } from "../lib/dates";
 import { useOffscreenPause } from "../hooks/useOffscreenPause";
+import { useSecond } from "../hooks/useSecond";
 import { EngineGlyph } from "./AiSignals";
 
 export default function AiPulseBanner({ title, detail = "", live = "", since, steps, className = "" }: {
@@ -22,11 +23,7 @@ export default function AiPulseBanner({ title, detail = "", live = "", since, st
 }) {
   const [start] = useState(() => since ?? Date.now());
   const sweepRef = useOffscreenPause<HTMLDivElement>();
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(t);
-  }, []);
+  const now = useSecond();
   return (
     <div className={`ai-working border border-line bg-surface ${className}`}>
       <div className="flex items-start gap-3 px-4 py-3">
@@ -40,7 +37,7 @@ export default function AiPulseBanner({ title, detail = "", live = "", since, st
             </ol>
           )}
         </div>
-        <span className="num shrink-0 text-t5 text-fg-muted">{spanText(Math.floor((now - (since ?? start)) / 1000))}</span>
+        <span className="num shrink-0 text-t5 text-fg-muted">{spanText((now - (since ?? start)) / 1000)}</span>
       </div>
       <div ref={sweepRef} className="light-sweep absolute inset-x-0 bottom-0" data-source="engine" data-state="run" aria-hidden />
     </div>

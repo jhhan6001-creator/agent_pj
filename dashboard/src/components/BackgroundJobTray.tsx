@@ -9,6 +9,7 @@ import { fmtAgo, type BackgroundJob } from "../api/client";
 import { resultLine } from "../lib/aiActivity";
 import { JOB_KIND_LABEL, useBgJobs } from "../lib/bgJobs";
 import { jobsToCheck, markJobSeen, useJobsSeen } from "../lib/jobsSeen";
+import { knit } from "../lib/text";
 import { taskIcon } from "../lib/workIcons";
 import { openCopilot, requestProjectTab } from "../lib/copilotBus";
 import { KindMark } from "./AgentMark";
@@ -54,8 +55,9 @@ export default function BackgroundJobTray({ onOpen, limit = 6 }: {
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 break-keep text-t4 font-semibold text-fg-strong">{j.title}</span>
                   <span className="line-clamp-2 break-keep text-t5 text-fg-muted">
-                    {JOB_KIND_LABEL[j.kind] ?? "AI 작업"} · {j.status === "running" ? `${fmtAgo(j.started_at)} 시작` : `${fmtAgo(j.finished_at)} ${j.status === "done" ? "완료" : "멈춤"}`}
-                    {j.status !== "running" && j.message ? ` · ${resultLine(j)}` : ""}
+                    {knit([JOB_KIND_LABEL[j.kind] ?? "AI 작업",
+                      j.status === "running" ? `${fmtAgo(j.started_at)} 시작` : `${fmtAgo(j.finished_at)} ${j.status === "done" ? "완료" : "멈춤"}`,
+                      j.status !== "running" && j.message && resultLine(j)].filter(Boolean).join(" · "))}
                   </span>
                 </span>
                 {j.status === "running" ? <Word tone="run" shape="run">진행 중</Word>

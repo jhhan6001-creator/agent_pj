@@ -223,6 +223,7 @@ p, li, dd { text-wrap: pretty; }
 .cal-daypick .fc-daygrid-event.fc-event.ev-tone-danger { background-color: rgb(var(--c-danger-icon)); }
 .cal-daypick .fc-daygrid-event.fc-event.ev-tone-muted { background-color: rgb(var(--c-line-inspect)); }
 .cal-daypick .fc-daygrid-event, .cal-daypick .fc-daygrid-more-link { pointer-events: none; }
+.cal-daypick .fc .fc-daygrid-day-bottom { margin: 0; } /* 큰 글자 · 320px 에서도 「3건 더」가 칸 안에 다 들어간다 */
 .cal-daypick .fc-daygrid-more-link { margin: 0; padding: 0; width: 100%; text-align: center; font-size: 0.8667rem; color: rgb(var(--c-fg-muted)); }
 .cal-daypick .fc .fc-daygrid-day.cal-picked { background-color: rgb(var(--c-accent-soft)); box-shadow: inset 0 0 0 1.5px rgb(var(--c-accent-icon)); }
 @media (prefers-reduced-motion: reduce) { .cal-add { transition: none; } }

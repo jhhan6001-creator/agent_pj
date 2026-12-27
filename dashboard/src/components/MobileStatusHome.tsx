@@ -35,6 +35,7 @@ import { useFlip } from "../lib/flip";
 import { requestProjectTab } from "../lib/copilotBus";
 import { missing, pendingTab, pendingWhy, type HomeLost } from "../lib/homeSignals";
 import { stageLabel, todayOrder } from "../lib/mobileToday";
+import { glue } from "../lib/text";
 import { dateText, dayOf } from "../lib/when";
 
 export type MobileHomeView = "today" | "projects";
@@ -272,7 +273,7 @@ export default function MobileStatusHome({
                   return (
                     <li key={`${act.ref_id}-${i}`} className="grid grid-cols-[5.4rem_minmax(0,1fr)] items-baseline gap-2">
                       <Word tone={k.tone} shape={k.shape}>{k.label}</Word>
-                      <span className="line-clamp-2 break-keep text-t4-sub text-fg">{k.title}{k.day && <span className="text-fg-muted"> · {k.day}</span>}</span>
+                      <span className="line-clamp-2 break-keep text-t4-sub text-fg">{glue(k.title)}{k.day && <span className="text-fg-muted">{glue(` · ${k.day}`)}</span>}</span>
                     </li>
                   );
                 })}

@@ -40,6 +40,8 @@ def _where(code: dict[str, str], pattern: str) -> set[str]:
         "components/AdaptiveInspector.tsx", "components/AnchoredPopover.tsx",  # 오른쪽 상세 · 단추 옆 작은 판
         "components/PhotoLightbox.tsx", "components/GlobalCopilot.tsx"}),
     ("휴대폰 시트", r"\bDrawer\.Root\b", {"components/MobileBottomSheet.tsx"}),
+    ("1초마다 도는 시계", r"set(?:Interval|Timeout)\([^\n]*, 1000\)", set()),  # 지난 시간은 hooks/useSecond.ts 하나로 읽는다
+    ("훑어 읽는 눈금판", r"\[probe, set\w+\]", {"hooks/useProbe.ts"}),
 ])
 def test_one_part_does_one_job(code, what, pattern, home):
     assert _where(code, pattern) == home, what
@@ -81,6 +83,16 @@ def test_failed_reload_keeps_what_was_on_screen():
     body = hook[hook.index("const load = useCallback"):hook.index("useEffect(() =>")]
     before = body[:body.index("await read()")]
     assert "setBad(" not in before and "setGot(" not in before
+
+
+def test_undo_can_be_pressed_over_a_sheet(code):
+    """휴대폰 시트가 열려 있으면 화면의 나머지는 눌리지 않는다. 그 위에 뜨는 알림과 「실행 취소」는 눌려야 하고, 눌러도 시트가 닫히지 않는다."""
+    floating = {name: re.findall(r'className="([^"]*\bz-toast\b[^"]*)"', text) for name, text in code.items()}
+    found = {name: rows for name, rows in floating.items() if rows}
+    assert set(found) == {"App.tsx", "components/SwipeableRow.tsx"}
+    assert all("notes" in row.split() for rows in found.values() for row in rows)
+    assert re.search(r"^\.notes > \* \{ pointer-events: auto; \}", read("styles/instruments.css"), re.M)
+    assert re.search(r'onPointerDownOutside=\{[^\n]*closest\("\.notes"\)\) e\.preventDefault\(\)', code["components/MobileBottomSheet.tsx"])
 
 
 def test_typed_text_stays_out_of_the_browser(code):

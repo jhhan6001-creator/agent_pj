@@ -3,7 +3,7 @@
 // v0.91: 모바일(<768px)에서는 바텀 시트(55% 요약 / 92% 전체)로 열린다
 // 4.30.0 (ADR 050): 휴대폰 목록과 같은 줄(ListRows)을 쓴다. 줄을 누르면 과제가 열리고, 오른쪽 단추는 그 자리에서 처리한다.
 //  같은 무게의 줄이 이어지므로 채운 단추를 두지 않는다. 승인 · 중단은 무슨 일이 생기는지 한 번 묻는다.
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import AdaptiveInspector from "./AdaptiveInspector";
 import { useIsMobile } from "../hooks/useIsMobile";
@@ -14,6 +14,7 @@ import {
 } from "../api/client";
 import BottleneckModal from "./BottleneckModal";
 import { useAccount } from "../hooks/useAccount";
+import { useSecond } from "../hooks/useSecond";
 import { useAuth } from "../context/AuthContext";
 import { useProjects } from "../context/ProjectsContext";
 import { agentLabel, stepText } from "../lib/aiActivity";
@@ -134,18 +135,13 @@ export default function InspectorDrawer({ inspect, onClose, projects, segments, 
   const list = useProjects();
   const mine = useAccount()?.email;
   const mobile = useIsMobile();
-  const [now, setNow] = useState(Date.now());
+  const now = useSecond(inspect === "agent_runs");
   const [busy, setBusy] = useState("");
   const [bnModal, setBnModal] = useState<(Partial<Bottleneck> & { mode?: "create" | "resolve" }) | null>(null);
   const memberKey = inspect?.startsWith("member:") ? inspect.slice(7) : "";
 
   const person = useLoad<MemberDetail | null>(async () => (memberKey ? api.member(memberKey) : null), [memberKey]);
   const member = person.stale ? null : person.data; // 다른 사람을 고르면 앞 사람의 기록을 남겨 두지 않는다
-  useEffect(() => {
-    if (inspect !== "agent_runs") return;
-    const t = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(t);
-  }, [inspect]);
 
   // 닫히는 동안에도 마지막 내용이 보이도록 창은 늘 그린다(AdaptiveInspector 가 들고 있는다)
   const act = async (key: string, fn: () => Promise<unknown>, ok: string) => {

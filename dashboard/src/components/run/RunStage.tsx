@@ -2,7 +2,8 @@
 //  · 끌고 확대하는 빈 캔버스 대신 우리 계기의 홈과 빛으로 그린다. 확대가 없으니 단계 이름은 늘 읽히는 크기다
 //  · 단계에 마우스나 초점을 대면 위 눈금판이 그 단계로 바뀌고, 누르면 오른쪽에 자세한 내용이 열린다
 //  · 움직임은 일이 생긴 순간에만 있다(빛이 다음 단계로 이어질 때 · 단계 상태가 바뀔 때). 계속 도는 효과는 위쪽 작업 표시 하나뿐이다
-import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import type { useProbe } from "../../hooks/useProbe";
 import { linkPath, type Link, type RunStep } from "../../lib/runView";
 import AgentMark from "../AgentMark";
 import { Word } from "../ui";
@@ -10,10 +11,10 @@ import { Word } from "../ui";
 /** 한 줄의 높이 · 첫 줄 표의 가운데 · 이름표가 끝나는 곳(rem), 표의 크기(px) */
 const ROW = 6.8, TOP = 3, LABEL = 4.6, MARK = 40;
 
-export default function RunStage({ steps, links, times, sel, probe, changed, onProbe, onPick }: {
+export default function RunStage({ steps, links, times, sel, look: { probe, hold, drop }, changed, onPick }: {
   steps: RunStep[]; links: Link[]; /** 단계마다 걸린 시간 */ times: Record<string, string>;
-  sel: string; probe: string; /** 상태가 막 바뀐 단계 */ changed: Record<string, string>;
-  onProbe: (id: string) => void; onPick: (id: string, from: HTMLElement) => void;
+  sel: string; /** 훑어 읽는 단계 */ look: ReturnType<typeof useProbe<string>>; /** 상태가 막 바뀐 단계 */ changed: Record<string, string>;
+  onPick: (id: string, from: HTMLElement) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, rem: 16 });
@@ -51,8 +52,7 @@ export default function RunStage({ steps, links, times, sel, probe, changed, onP
             return (
               <li key={s.id} style={{ "--col": s.col, "--at": s.row } as CSSProperties} data-far={(!!look && look !== s.id && !beside.has(s.id)) || undefined}>
                 <button type="button" className="flow-stop" data-step={s.id} aria-pressed={on} data-tone={s.state.tone} data-done={s.done || undefined} data-wait={(!s.begun && s.state.tone === "muted") || undefined}
-                  onPointerEnter={(e: PointerEvent) => { if (e.pointerType === "mouse") onProbe(s.id); }} onPointerLeave={() => onProbe("")}
-                  onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) onProbe(s.id); }} onBlur={() => onProbe("")}
+                  {...hold(s.id)} onPointerLeave={() => drop(s.id)}
                   onClick={(e) => onPick(s.id, e.currentTarget)}>
                   <AgentMark agent={s.agent} size={MARK} running={s.state.tone === "run"} />
                   <b>{s.name}</b>

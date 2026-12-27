@@ -3,9 +3,9 @@
 //  - 상태 이름은 단추다: 누르면 아래 표가 그 상태로 걸러지고, 다시 누르면 풀린다(키보드 · 터치 동일). 같은 내용의 표가 바로 아래에 있다.
 //  - 눈금 수와 표의 행 수는 같은 함수(projectStatus)로 센다. 0건은 홈만 남기고, 아직 못 불러온 상태는 숫자를 비운다.
 // (이력) 1.14.0 가로 막대 → 1.15.0 고른 상태 표시 · 막대 두께 14px
-import { useState } from "react";
 import { Check } from "lucide-react";
 import { fmtAgo, type Project } from "../api/client";
+import { useProbe } from "../hooks/useProbe";
 import { projectStatus, statusMeta, type countByStatus, type ProjStatus } from "../lib/homeSignals";
 import { StatusMark } from "./Glyphs";
 import { Word } from "./ui";
@@ -16,7 +16,7 @@ export default function StatusBreakdown({ rows, projects, loaded, filter, onFilt
   rows: ReturnType<typeof countByStatus>; projects: Project[]; loaded: boolean; filter: ProjStatus | "";
   onFilter: (k: ProjStatus | "", from?: HTMLElement | null) => void; onOpen: (projectId: string) => void;
 }) {
-  const [probe, setProbe] = useState<{ key: ProjStatus; pid?: string } | null>(null);
+  const { probe, setProbe, hold } = useProbe<{ key: ProjStatus; pid?: string }>((a, b) => a.key === b.key && a.pid === b.pid);
   const look = rows.filter((r) => NEEDS_LOOK.includes(r.key)).reduce((n, r) => n + r.count, 0);
   const hit = probe?.pid ? projects.find((p) => p.project_id === probe.pid) : undefined;
   const seen = probe ? statusMeta(probe.key) : null;
@@ -43,7 +43,7 @@ export default function StatusBreakdown({ rows, projects, loaded, filter, onFilt
                 ))}
               </div>
               <button type="button" aria-pressed={on} data-pick={r.key} className="bench-label" onClick={(e) => onFilter(on ? "" : r.key, e.currentTarget)}
-                onPointerEnter={() => setProbe({ key: r.key })} onFocus={() => setProbe({ key: r.key })} onBlur={() => setProbe(null)}>
+                {...hold({ key: r.key })}>
                 {/* 고르면 표시 자리에 체크가 온다(글자 폭이 그대로라 옆 묶음이 밀리지 않는다) */}
                 <span className="bench-mark" data-zero={!r.count || undefined}>{on ? <Check aria-hidden className="h-3 w-3" /> : <StatusMark shape={r.shape} />}</span>
                 <span>{r.label}</span><b className="num">{loaded ? r.count : ""}</b>

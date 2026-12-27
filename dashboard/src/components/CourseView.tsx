@@ -2,7 +2,8 @@
 //   과제 계기판(ProjectGpsBanner)과 아이디어방(IdeaRoomPanel 의 IdeaCourse)이 같은 그림을 쓴다. 여기는 그리기와 손의 움직임만 맡고, 무엇을 적을지는 부르는 쪽이 정한다.
 //   · 단계에 마우스 · 초점 · 손가락을 대면 위 눈금판이 그 단계 값으로 바뀐다. 떼면 지금 단계로 돌아온다. 누르면 그 단계를 연다
 //   · 눈금판은 모든 단계 값을 같은 칸에 겹쳐 두어 높이가 바뀌지 않는다(훑는 동안 레일이 움직이지 않는다)
-import { useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useRef, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useProbe } from "../hooks/useProbe";
 import { IconNext, type AxIconType } from "./icons/AxIcons";
 import { stationAt, STATION_LABEL, type StationState } from "../lib/course";
 import { named } from "../lib/text";
@@ -44,7 +45,7 @@ export default function CourseView({ kind, gps = kind, label, stops, at, goal, e
   /** 경로의 끝을 읽는 눈금판 */ end: { title: string; state?: ReactNode; facts?: ReactNode };
   mobile?: boolean; disabled?: boolean; next?: CourseNext | null | false; onStop: (index: number) => void;
 }) {
-  const [probe, setProbe] = useState<number | null>(null);
+  const { probe, setProbe, hold: read } = useProbe<number>();
   const drag = useRef(false);
   const n = stops.length;
   const cols = n + (goal ? (mobile ? 0.6 : 1.3) : 0);
@@ -63,11 +64,7 @@ export default function CourseView({ kind, gps = kind, label, stops, at, goal, e
     if (i !== shown) { setProbe(i); try { navigator.vibrate?.(5); } catch { /* 지원하지 않는 기기 */ } }
   };
   const drop = () => { drag.current = false; };
-  const hold = (i: number) => ({
-    onPointerEnter: (e: PointerEvent) => { if (e.pointerType === "mouse") setProbe(i); },
-    onFocus: (e: { currentTarget: HTMLElement }) => { if (e.currentTarget.matches(":focus-visible")) setProbe(i); },
-    onBlur: () => { if (!mobile) setProbe(null); },
-  });
+  const hold = (i: number) => ({ ...read(i), ...(mobile && { onBlur: undefined }) }); // 휴대폰은 고른 단계를 아래 단추로 여는 동안 붙들고 있는다
 
   return (
     <section className="course" data-stage-line data-gps={gps} data-compact={mobile || undefined} data-goal={!!goal || undefined} data-done={at === n || undefined} aria-label={label}

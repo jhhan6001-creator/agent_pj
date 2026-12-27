@@ -23,6 +23,8 @@ import { Empty, Word } from "../components/ui";
 import VersionStrip from "../components/VersionStrip";
 import { useAuth } from "../context/AuthContext";
 import { useIsMobile } from "../hooks/useIsMobile";
+import { useProbe } from "../hooks/useProbe";
+import { useSecond } from "../hooks/useSecond";
 import { askStop } from "../lib/ask";
 import { spanText, tookText } from "../lib/dates";
 import { runEnd, runLinks, runPlain, runRows, runState, runSteps, runTiming, runTitle, runTokens, stepNow, type RunStep } from "../lib/runView";
@@ -38,7 +40,7 @@ export default function LivePipeline({ projectId, project, tick, toast }: {
   /** 빈 값 = 새 실행을 따라간다 */
   const [runId, setRunId] = useState("");
   const [sel, setSel] = useState("");
-  const [probe, setProbe] = useState("");
+  const look = useProbe<string>(), probe = look.probe;
   const [lost, setLost] = useState("");
   const [busyBtn, setBusyBtn] = useState(false);
   const openedFrom = useRef<HTMLElement | null>(null);
@@ -53,13 +55,7 @@ export default function LivePipeline({ projectId, project, tick, toast }: {
   const run = data?.run ?? null, runs = data?.runs ?? [];
   const latest = !run || !runs.length || runs[0].run_id === run.run_id;
   const alive = run?.status === "running";
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    setNow(Date.now());
-    if (!alive) return;
-    const t = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(t);
-  }, [alive, data]);
+  const now = useSecond(alive);
 
   // 1.15.0: 단계 상태가 바뀐 순간만 기록한다. 실행 · 과제가 바뀌면 처음 그리는 것이라 표시하지 않는다
   const prevStatus = useRef<{ key: string; map: Map<string, string> }>({ key: "", map: new Map() });
@@ -195,7 +191,7 @@ export default function LivePipeline({ projectId, project, tick, toast }: {
     <div className="space-y-5">
       <section className="card flow" aria-label="AI 분석 흐름도">
         {strip}{read}{notice}{damaged}{plain}
-        {tasks.length > 0 && <RunStage steps={steps} links={links} times={times} sel={sel} probe={probe} changed={changed} onProbe={setProbe} onPick={pick} />}
+        {tasks.length > 0 && <RunStage steps={steps} links={links} times={times} sel={sel} look={look} changed={changed} onPick={pick} />}
       </section>
       {tasks.length > 0 ? <RunLanes steps={steps} timing={timing} start={run.started_at} sel={sel} onPick={pick}>{log}</RunLanes> : log && <section className="card">{log}</section>}
       <AdaptiveInspector open={!!picked} onClose={() => setSel("")} label="단계 상세" bodyClass="" returnFocus={() => openedFrom.current}
