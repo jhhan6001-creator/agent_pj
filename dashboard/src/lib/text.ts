@@ -5,6 +5,9 @@ export const glue = (t: string) => t.replace(/ · /g, "\u00a0· ");
 export const tie = (t: string) =>
   t.replace(/(\d) +(?=(?:°C|℃|[µμ]?(?:m|g|s|A|V|W|F|H|Ω)|[mk](?:m|g|s|A|V|W|F|Ω|L|Hz|Pa|Ah|Wh|cd)|[np](?:m|s|A|F|H)|cm|[MG]?Hz|MΩ|MPa|dB|Ah|Wh|J|N|K|L|lx|lm|sr|rpm|%)(?![A-Za-z0-9]))/g, "$1\u00a0");
 
+/** 화면에 찍는 글 한 줄: 위의 둘을 함께 한다 */
+export const knit = (t: string) => glue(tie(t));
+
 /** 서버 글에 섞인 그림 글자(이모지)를 뗀다. 상태는 옆의 도형과 말이 알린다 */
 const PICTO = /[\p{Extended_Pictographic}\u23F9\u23F8\u23FA][\uFE0F\u200D]*\s?/gu;
 export const clean = (t?: string | null) => (t ?? "").replace(PICTO, "").trim();

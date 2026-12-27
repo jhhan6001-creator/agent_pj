@@ -304,7 +304,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             </div>
             {project && <div className="ws-seen"><LastEdited short project={project} onOpen={() => setSub("history")} /><ViewersNow short projectId={projectId} /></div>}
             {nextMs && <p className="ws-note"><span>다음 일정</span><b>{nextMs.title}</b><DueWord due={nextMs.due_date} /></p>}
-            {project?.bottleneck_tag && <p className="ws-note"><Word tone={project.bottleneck_alert === "red" ? "danger" : "warn"} shape={project.bottleneck_alert === "red" ? "stop" : "warn"} className="!whitespace-normal">{dayWord(project.bottleneck_tag, true)}</Word></p>}
+            {project?.bottleneck_tag && <p className="ws-note"><Word tone={project.bottleneck_alert === "red" ? "danger" : "warn"} shape={project.bottleneck_alert === "red" ? "stop" : "warn"} wrap>{dayWord(project.bottleneck_tag, true)}</Word></p>}
             {behind && <p className="ws-note"><NotFresh lost={behind} /></p>}
             {gpsBar && <div className="ws-course">{gpsBar}</div>}
             {/* 1.24.0: 화면별 AI 버튼은 화면 오른쪽 아래 「AI 지시」 버튼 하나로 모았다 (이 과제가 대상으로 잡힌다) */}
@@ -313,7 +313,13 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
         </header>
       ) : (
         <header className="space-y-3">
-          <div className="flex items-center justify-between gap-4">{back}<ViewersNow projectId={projectId} /></div>
+          {/* 과제 전체에 하는 일은 늘 오른쪽 위에 있다. 사실 줄 끝에 두면 좁은 창에서 혼자 한 줄을 차지했다 */}
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">{back}
+            <div className="-my-1.5 ml-auto flex flex-wrap items-center justify-end gap-x-4">
+              <ViewersNow projectId={projectId} />
+              {!incubating && <ExternalWorkBar projectId={projectId} toast={toast} onCommitted={() => { reload(); load(); }} />}
+            </div>
+          </div>
           {/* 과제 썸네일(그림이 없으면 트랙 기본 그림) + 머리 세 줄 */}
           <div className="flex items-start gap-5">
           <ThumbButton id={projectId} size={72} toast={toast} className="mt-0.5" />
@@ -334,7 +340,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
             )}
             {project?.channel_name && <span className="text-sm text-fg-muted">{project.channel_name}</span>}
             {info?.project_code && <span className="tag mono">{info.project_code}</span>}
-            {project?.bottleneck_tag && <Word tone={project.bottleneck_alert === "red" ? "danger" : "warn"} shape={project.bottleneck_alert === "red" ? "stop" : "warn"} className="self-center">{dayWord(project.bottleneck_tag, true)}</Word>}
+            {project?.bottleneck_tag && <Word tone={project.bottleneck_alert === "red" ? "danger" : "warn"} shape={project.bottleneck_alert === "red" ? "stop" : "warn"} wrap className="self-center">{dayWord(project.bottleneck_tag, true)}</Word>}
           </div>
           {incubating && <p className="page-d">의견과 자료를 모아 제안서로 키우는 아이디어방</p>}
           {/* 머리 3줄: 라벨 t5 fg-muted · 값 t4-sub fg */}
@@ -356,7 +362,6 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
               aria-label={`생성 당시 Platform v${project.release.platform_version} · AX Engine v${project.release.engine_version}`}><IconInfo className="h-4 w-4" aria-hidden /></span>}
             {slackUrl && <a className="text-sm text-fg-muted underline-offset-2 hover:text-fg hover:underline" target="_blank" rel="noreferrer" href={slackUrl}>Slack 스레드</a>}
             {canvasUrl && <a className="text-sm text-fg-muted underline-offset-2 hover:text-fg hover:underline" target="_blank" rel="noreferrer" href={canvasUrl}>Slack Canvas</a>}
-            {!incubating && <div className="ml-auto"><ExternalWorkBar projectId={projectId} toast={toast} onCommitted={() => { reload(); load(); }} /></div>}
           </div>
           </div>
           </div>
@@ -371,7 +376,7 @@ export default function ProjectWorkspace({ projectId, project, tick, progress, t
           track={planRes?.gps?.agreed && <SegmentedTrackBar fluid pct={pct} segments={flow.stages.map((st) => ({ key: st.key, label: st.label, status: st.status, artifact_count: st.artifact_count, rejections: 0, reject_reason: "" }))} />}>
           {attention ? (
             <>
-              <RunHealthPanel projectId={projectId} health={flow.health} canRun={can("run_commands")} toast={toast}
+              <RunHealthPanel projectId={projectId} health={flow.health} canRun={can("run_commands")} quiet={curSub === "plan"} toast={toast}
                 onOpenFiles={can("view_artifacts") ? () => setSub("files") : undefined} onStarted={() => { setSub("flow"); load(); reload(); }} />
               {designing && (
                 <div className="run-design">

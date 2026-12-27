@@ -91,7 +91,7 @@ export function MyDevicesPanel({ data, mobile, busy, change, toast, add, detail,
       {!queue && lost && <LoadFail word="기다리는 요청을 불러오지 못했습니다" retry={load}>{lost}</LoadFail>}
       {(queue?.items.length || teamOn) ? <div className="space-y-2 border-t border-line px-5 py-3 max-md:px-4" aria-live="polite">
         {queue!.items.map((w) => <div key={w.id} className="flex flex-wrap items-center gap-2 text-t4">
-          <Word tone="run" shape="run" className="min-w-0 flex-1 max-sm:basis-full">켜진 내 기기를 기다리는 요청 · {Math.max(1, Math.round(w.waited_s / 60))}분째</Word>
+          <Word tone="run" shape="run" wrap className="flex-1 max-sm:basis-full">켜진 내 기기를 기다리는 요청 · {Math.max(1, Math.round(w.waited_s / 60))}분째</Word>
           {w.team_ok && <button className="btn-ghost touch" disabled={!!acting || !team || (!teamOn && team.left <= 0)}
             onClick={async () => (await ask({ title: "팀 엔진으로 실행할까요?", body: `이 요청과 앞으로 30분 동안의 내 에이전트 작업이 팀 비용으로 돕니다. 오늘 ${team?.left ?? 0}회 남았습니다.`, ok: "팀 엔진으로 실행" }))
               && act("team:" + w.id, () => api.teamEngine(w.id), "팀 엔진으로 실행합니다.")}>

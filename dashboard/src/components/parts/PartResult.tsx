@@ -3,6 +3,7 @@
 import { useState, type CSSProperties } from "react";
 import { fmtDay, type PartPick, type PartRecommendation, type PartRole } from "../../api/client";
 import { ROLE_NAME, assumedText, countText, pickCols, pickRows, voltRows, type PickRow, type RoleKey } from "../../lib/bench";
+import { knit } from "../../lib/text";
 import { Word } from "../ui";
 
 const ROLES: RoleKey[] = ["driver_ic", "inductor", "sense_resistor"];
@@ -67,8 +68,8 @@ function Row({ row, cols, loss }: { row: PickRow; cols: ReturnType<typeof pickCo
         const at = v?.status === "fail" ? "out" : v?.status === "need_data" ? "need" : undefined;
         return (
           <td key={c.name} className="td" data-label={c.name} data-ask={c.need} data-bad={at}>
-            {!v ? <i>해당 없음</i> : at === "need" ? <Word tone="warn" shape="warn">값 없음</Word> : at === "out" ? <Word tone="danger" shape="stop">{v.text || "없음"}</Word> : <span className="num">{v.text}</span>}
-            {v?.note && <small>{v.note}</small>}
+            {!v ? <i>해당 없음</i> : at === "need" ? <Word tone="warn" shape="warn">값 없음</Word> : at === "out" ? <Word tone="danger" shape="stop">{knit(v.text || "없음")}</Word> : <span className="num">{knit(v.text ?? "")}</span>}
+            {v?.note && <small>{knit(v.note)}</small>}
           </td>
         );
       })}
@@ -93,10 +94,10 @@ export function RoleTable({ role, r, formula, asked }: { role: RoleKey; r: PartR
     <section className="role" aria-label={ROLE_NAME[role]}>
       <div className="role-h">
         <h3>{ROLE_NAME[role]}</h3>
-        {r.empty && r.detail && <Word tone="warn" shape="warn">{r.detail.replace(/\.$/, "")}</Word>}
-        {swap && (same ? <p>지금 쓰는 부품이 그대로 권장입니다.</p> : <p><span>지금 {r.current!.mpn}에서 바꾸면 {r.impact!.replaceable ? <b>그대로 대체할 수 있습니다.</b> : <Word tone="warn" shape="warn">{r.impact!.work.join(", ")}</Word>}</span>
+        {r.empty && r.detail && <Word tone="warn" shape="warn" wrap>{knit(r.detail.replace(/\.$/, ""))}</Word>}
+        {swap && (same ? <p>지금 쓰는 부품이 그대로 권장입니다.</p> : <p><span>지금 {r.current!.mpn}에서 바꾸면 {r.impact!.replaceable ? <b>그대로 대체할 수 있습니다.</b> : <Word tone="warn" shape="warn" wrap>{r.impact!.work.join(", ")}</Word>}</span>
           {d !== undefined && <span>직류 저항 손실 {d === 0 ? "같음" : `${mW(Math.abs(d))} ${d > 0 ? "늘어남" : "줄어듦"}`}</span>}</p>)}
-        {asked && !r.current && all.length > 0 && <Word tone="warn" shape="warn">부품표에 「{asked}」 품번이 없어 비교하지 못했습니다</Word>}
+        {asked && !r.current && all.length > 0 && <Word tone="warn" shape="warn" wrap>부품표에 「{asked}」 품번이 없어 비교하지 못했습니다</Word>}
       </div>
       {rows.length > 0 && <div className="m-table-wrap">
         <table className="m-cards rig-table pick-table">

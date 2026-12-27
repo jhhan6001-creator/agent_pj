@@ -10,6 +10,7 @@ import LoadState, { LoadFail } from "./LoadState";
 import { Fold } from "./motion";
 import { Card, Dots, Word } from "./ui";
 import { useArmed } from "../hooks/useArmed";
+import useLoad from "../hooks/useLoad";
 import { PersonTag } from "./People";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
@@ -22,8 +23,7 @@ export default function ReferenceVaultPanel({ toast }: { toast: Toast }) {
   const [cats, setCats] = useState<VaultCategory[] | null>(null);
   const [lost, setLost] = useState("");
   const load = async (): Promise<boolean> => {
-    setLost("");
-    try { setCats((await api.vaultList()).categories); return true; }
+    try { setCats((await api.vaultList()).categories); setLost(""); return true; }
     catch (e: any) { if (cats) toast(e.message, "err"); else setLost(e.message); return false; } // 보던 목록이 있으면 그대로 두고 알리기만 한다
   };
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -102,16 +102,8 @@ function facts(it: VaultItem): [string, ReactNode][] {
 }
 
 function Detail({ it, busy, toast, reload, onRevise }: { it: VaultItem; busy: boolean; toast: Toast; reload: () => Promise<boolean>; onRevise: () => void }) {
-  const [item, setItem] = useState<VaultItem | null>(null);
-  const [lost, setLost] = useState("");
-  const [again, setAgain] = useState(0);
+  const { data: item, lost, load } = useLoad(() => api.vaultItem(it.vault_id), [it.vault_id, it.current_rev, it.visibility]);
   const { armed, twice } = useArmed<"revoke">();
-  useEffect(() => {
-    let alive = true;
-    setLost("");
-    api.vaultItem(it.vault_id).then((r) => { if (alive) setItem(r); }).catch((e) => { if (alive) setLost(e.message); });
-    return () => { alive = false; };
-  }, [it.vault_id, it.current_rev, it.visibility, again]);
   const team = it.visibility === "team_readonly";
   const share = async () => {
     try { await api.vaultSetVisibility(it.vault_id, team ? "lead_only" : "team_readonly"); await reload(); } catch (e: any) { toast(e.message, "err"); }
@@ -127,7 +119,7 @@ function Detail({ it, busy, toast, reload, onRevise }: { it: VaultItem; busy: bo
     <div className="roster-more">
       <dl className="facts">{facts(item ?? it).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       {notes.length > 0 && <p className="text-sm text-warn">{notes.join(" · ")}</p>}
-      {lost && <LoadFail word="추출 내용과 기록을 불러오지 못했습니다" retry={() => setAgain(again + 1)}>{lost}</LoadFail>}
+      {lost && <LoadFail word="추출 내용과 기록을 불러오지 못했습니다" retry={load}>{lost}</LoadFail>}
       <div className="roster-end !mt-0">
         <label className="flex cursor-pointer items-center gap-2 text-sm text-fg-secondary">
           <button role="switch" aria-checked={team} aria-label={`${it.title} 팀원도 읽기`} className="switch" onClick={() => void share()}><span className="switch-thumb" aria-hidden /></button>팀원도 읽을 수 있게 하기

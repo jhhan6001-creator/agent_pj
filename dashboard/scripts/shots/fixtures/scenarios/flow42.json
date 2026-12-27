@@ -1333,7 +1333,22 @@
       },
       "content_path": "",
       "created_at": "2026-12-20T05:00:00+00:00",
-      "content": "# 합성 회로 검토\n\n정전류 구동 회로의 합성 본문입니다."
+      "content": "# 합성 회로 검토\n\n정전류 구동 회로의 합성 본문입니다.",
+      "is_latest": true,
+      "made_by": {
+       "email": "doyun.kim@example.test",
+       "name": "김도윤",
+       "ai": true
+      },
+      "prl": {
+       "level": 0,
+       "next": "블록 구성 필요"
+      },
+      "refinement_enabled": false,
+      "sub_category": "",
+      "visibility": "team",
+      "file_url": null,
+      "evidence_notices": []
      },
      {
       "verification": {
@@ -1652,7 +1667,22 @@
       },
       "content_path": "",
       "created_at": "2026-12-20T05:00:00+00:00",
-      "content": "# 합성 회로 검토\n\n정전류 구동 회로의 합성 본문입니다."
+      "content": null,
+      "is_latest": false,
+      "made_by": {
+       "email": "sumin.lee@example.test",
+       "name": "이수민",
+       "ai": true
+      },
+      "prl": {
+       "level": 0,
+       "next": "블록 구성 필요"
+      },
+      "refinement_enabled": false,
+      "sub_category": "",
+      "visibility": "team",
+      "file_url": null,
+      "evidence_notices": []
      }
     ],
     "files": [],

@@ -24,6 +24,7 @@ const MySettingsPage = lazy(() => import("./pages/MySettingsPage"));
 const HistoryPage = lazy(() => import("./pages/HistoryPage"));
 const GlobalCopilot = lazy(() => import("./components/GlobalCopilot"));
 import { Word, clean } from "./components/ui";
+import { StatusMark } from "./components/Glyphs";
 import { Retry } from "./components/LoadState";
 import { arriveNav, initNav, pushNav, settle } from "./lib/viewState";
 import { PageEnter } from "./components/motion";
@@ -58,8 +59,7 @@ function ToastItem({ t, onDismiss }: { t: Toast; onDismiss: () => void }) {
     <div role="status" onClick={onDismiss} title="누르면 닫힙니다" data-mounted={mounted} data-leaving={!!t.leaving}
       className={`toast glass-thick relative cursor-pointer overflow-hidden rounded-lg border px-4 py-2.5 text-sm ${
         t.tone === "err" ? "border-danger-icon/40 text-danger" : "border-line-strong text-fg-strong"}`}>
-      {t.tone === "ok" && <span className="led mr-2 translate-y-[-1px]" data-tone="ok" aria-hidden />}
-      {t.tone === "err" && <span className="led mr-2 translate-y-[-1px]" data-tone="danger" aria-hidden />}
+      {(t.tone === "ok" || t.tone === "err") && <StatusMark shape={t.tone === "ok" ? "ok" : "stop"} className={`mr-2 inline-block align-[0.05em] ${t.tone === "ok" ? "text-accent-icon" : "text-danger-icon"}`} />}
       {t.text}
       <span className="toast-bar" style={{ ["--toast-ms" as string]: `${TOAST_MS}ms` }} />
     </div>

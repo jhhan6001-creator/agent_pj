@@ -72,7 +72,7 @@ export const targetPart = (t: string, refs: Set<string>): string | null => (refs
 
 const UNIT_MARK: Record<string, string> = { uh: "µH", nh: "nH", mh: "mH", uf: "µF", nf: "nF", pf: "pF", ohm: "Ω", kohm: "kΩ", mohm: "mΩ", megohm: "MΩ" };
 /** 부품 값: 자료에 적힌 uH · ohm 을 기호로 바꾼다. 이름만 적힌 값(「SS34」)은 그대로 둔다 */
-export const partValue = (value: string, unit: string) => [value, UNIT_MARK[unit.toLowerCase()] ?? unit].filter(Boolean).join(" ");
+export const partValue = (value: string, unit: string) => [value, UNIT_MARK[unit.toLowerCase()] ?? unit].filter(Boolean).join("\u00a0");
 
 export function supplyState(r: { lifecycle?: string; exists?: boolean }): State {
   const life = (r.lifecycle ?? "").trim().toLowerCase();

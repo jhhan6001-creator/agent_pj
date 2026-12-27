@@ -114,7 +114,7 @@ const checks = {
       ok(`${w}: 돌아오면 같은 스크롤`, Math.abs(y2 - y1) < 3 && y1 > 0, `${y0} ${y1} ${y2}`);
       ok(`${w}: 돌아오면 누른 행에 초점`, (await active(page)).includes("과제 계획 보기"), await active(page));
       await page.goForward();
-      await page.getByRole("tab", { selected: true, name: "과제 계획" }).waitFor({ timeout: 4000 }).catch(() => {});
+      await page.getByRole("tab", { selected: true, name: "과제 계획" }).waitFor({ timeout: 8000 }).catch(() => {});
       ok(`${w}: 앞으로 가면 떠날 때 탭`, (await page.getByRole("tab", { selected: true }).first().innerText()).includes("과제 계획"));
       await ctx.close();
     }

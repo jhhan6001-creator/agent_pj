@@ -5,6 +5,7 @@ import { ChevronDown } from "lucide-react";
 import type { DesignItem } from "../../api/client";
 import { fitNote, fitRatio, fitText, isCheck, pointName, pointSize, spotKey, spotState } from "../../lib/bench";
 import { axisSpan } from "../../lib/goals";
+import { knit } from "../../lib/text";
 import { StatusMark } from "../Glyphs";
 import { Fold } from "../motion";
 import { Word } from "../ui";
@@ -30,7 +31,7 @@ export default function FitList({ items, picked, onPick }: { items: DesignItem[]
       )}
       {fine.length > 0 && <Fold open={open} lazy><ul>{fine.map(row)}</ul></Fold>}
       {rest.length > 0 && (
-        <ul className="fit-rest">{rest.map((it) => <li key={it.id}><Word tone="warn" shape="warn">{it.title}</Word><p>{it.detail}</p></li>)}</ul>
+        <ul className="fit-rest">{rest.map((it) => <li key={it.id}><Word tone="warn" shape="warn" wrap>{it.title}</Word><p>{knit(it.detail)}</p></li>)}</ul>
       )}
     </div>
   );

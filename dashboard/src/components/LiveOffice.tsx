@@ -460,7 +460,7 @@ export default function LiveOffice({ execs, projects, tick, onOpen, toast }: {
                 ))}
               </div>
             </div>
-            <div className="border-t border-line px-5 py-2.5 text-t5 leading-6 text-fg-muted" aria-live="off" aria-label="라이브 피드">
+            <div className="border-t border-line px-5 py-2.5 text-t5 leading-6 text-fg-muted max-md:px-4" aria-live="off" aria-label="라이브 피드">
               {feed.length ? feed.map((e) => {
                 const a = OFFICE_AGENTS.find((x) => x.id === officeAgentOf(e.agent_id))!, { state, more } = eventWords(e);
                 return (

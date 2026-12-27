@@ -4,6 +4,7 @@
 import type { CSSProperties } from "react";
 import type { FwRun, FwSource } from "../../api/client";
 import { badgeParts, byteText, fwFixes, pinWarnings, proofsOf, sizeChange, stepNote, stepStates, type State } from "../../lib/bench";
+import { knit } from "../../lib/text";
 import { Dots, Word } from "../ui";
 
 type Memory = { flash_kb: number | null; ram_kb: number | null };
@@ -27,7 +28,7 @@ export function Proofs({ run, memory }: { run?: FwRun; memory?: Memory }) {
               {sizeChange(t) && <p className="proof-why">{sizeChange(t)}</p>}
               <p className="proof-why"><Dots items={badgeParts(t.verification_badge)} /></p>
             </>
-          ) : <><p className="proof-state"><Word tone={p.state.tone}>{p.state.text}</Word></p>{p.why && <p className="proof-why">{p.why}</p>}</>}
+          ) : <><p className="proof-state"><Word tone={p.state.tone}>{p.state.text}</Word></p>{p.why && <p className="proof-why">{knit(p.why)}</p>}</>}
         </li>
       ))}
     </ol>
@@ -52,9 +53,9 @@ export function Fixes({ run }: { run: FwRun }) {
     <section className="side-part run-part" aria-label="고칠 것과 확인할 것">
       {fixes.length > 0 && <>
         <div className="side-h"><h3>고칠 것</h3><span className="num">{fixes.length}건</span></div>
-        <ul className="run-fixes">{fixes.map((f) => <li key={f.key}><b className="num">{f.name}</b><p>{f.text}</p>{f.out && <pre className="raw">{f.out}</pre>}</li>)}</ul>
+        <ul className="run-fixes">{fixes.map((f) => <li key={f.key}><b className="num">{f.name}</b><p>{knit(f.text)}</p>{f.out && <pre className="raw">{f.out}</pre>}</li>)}</ul>
       </>}
-      {notes.map((n) => <p key={n} className="run-note"><Word tone="warn" shape="warn"><span className="sr-only">확인할 것</span></Word><span>{n}</span></p>)}
+      {notes.map((n) => <p key={n} className="run-note"><Word tone="warn" shape="warn"><span className="sr-only">확인할 것</span></Word><span>{knit(n)}</span></p>)}
     </section>
   );
 }
@@ -82,7 +83,7 @@ export function RunTrail({ run }: { run: FwRun }) {
         return (
           <li key={s.key} className="stop" aria-current={at.tone === "run" ? "step" : undefined}>
             <i className="trail-dot" data-tone={dot(at)} aria-hidden />
-            <div className="trail-row"><p><b>{s.label}</b>{at.text === "끝남" ? <span className="sr-only">끝남</span> : <Word tone={at.tone}>{at.text}</Word>}</p>{note && <p>{note}</p>}</div>
+            <div className="trail-row"><p><b>{s.label}</b>{at.text === "끝남" ? <span className="sr-only">끝남</span> : <Word tone={at.tone}>{at.text}</Word>}</p>{note && <p>{knit(note)}</p>}</div>
           </li>
         );
       })}

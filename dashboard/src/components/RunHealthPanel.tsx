@@ -14,8 +14,8 @@ const SOURCE: Record<string, string> = {
   "": "남아 있는 원문을 찾지 못했습니다. 새 계획을 만들 때 지시를 다시 적어 주세요.",
 };
 
-export default function RunHealthPanel({ projectId, health, canRun, onOpenFiles, onStarted, toast }: {
-  projectId: string; health?: RunHealth; canRun: boolean; onOpenFiles?: () => void; onStarted: () => void;
+export default function RunHealthPanel({ projectId, health, canRun, quiet = false, onOpenFiles, onStarted, toast }: {
+  projectId: string; health?: RunHealth; canRun: boolean; /** 같은 화면에 더 앞선 단추가 있다(계획 탭의 「프로세스 확정」) */ quiet?: boolean; onOpenFiles?: () => void; onStarted: () => void;
   toast: (t: string, tone?: "info" | "ok" | "err") => void;
 }) {
   const [preview, setPreview] = useState(false);
@@ -36,7 +36,7 @@ export default function RunHealthPanel({ projectId, health, canRun, onOpenFiles,
         </Disclosure>
       )}
       {!canRun && (health.can_preview || health.can_retry) && <p>AI 작업을 맡길 수 있는 팀원이 다시 실행하면 이어집니다.</p>}
-      {canRun && health.can_preview && <button type="button" className="btn-primary" onClick={() => setPreview(true)}>새 계획 미리보기</button>}
+      {canRun && health.can_preview && <button type="button" className={quiet ? "btn-ghost" : "btn-primary"} onClick={() => setPreview(true)}>새 계획 미리보기</button>}
       {preview && <PlanPreviewDialog projectId={projectId} health={health} sourceNote={SOURCE[request?.source ?? ""]}
         onClose={() => setPreview(false)} onStarted={onStarted} toast={toast} />}
     </div>

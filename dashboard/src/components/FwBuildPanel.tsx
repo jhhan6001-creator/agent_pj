@@ -127,7 +127,7 @@ export default function FwBuildPanel({ projectId, tick, toast }: { projectId: st
             <div className="rig-main">
               <div className="run-head">
                 <div><h3>{going ? <span className="word" data-tone="run"><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />{state.text}</span> : <Word {...state}>{state.text}</Word>}</h3><p role="status">{runLine(run)}</p>
-                  {stale && move === "build" && <p className="run-stale"><Word tone="warn" shape="warn">이 결과 뒤에 보드 설정이 바뀌었습니다</Word></p>}</div>
+                  {stale && move === "build" && <p className="run-stale"><Word tone="warn" shape="warn" wrap>이 결과 뒤에 보드 설정이 바뀌었습니다</Word></p>}</div>
                 {!going && <div className="run-acts"><div>
                   {(move === "build" || move === "tool") && build(run ? "다시 빌드" : "이 판본 빌드", strong)}
                   {move === "source" && <>{t?.status === "build_failed" && build("다시 빌드", "btn-quiet")}<button type="button" className={strong} onClick={() => setForm(true)}><IconUpload className="h-4 w-4" />고친 소스 올리기</button></>}

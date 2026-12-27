@@ -16,6 +16,7 @@ import { AuthorTag } from "../People";
 import { RevisionReviewButton } from "../RevisionReview";
 import { SegTabs } from "../SegTabs";
 import SheetStage, { STAGE_NOTE } from "../SheetStage";
+import { knit } from "../../lib/text";
 import { Empty, Word } from "../ui";
 import VersionStrip from "../VersionStrip";
 import { BomTable, type BomRow } from "./BomTable";
@@ -104,7 +105,7 @@ function Checks({ checks, refs }: { checks: CircuitCheck[]; refs: Set<string> })
           return (
             <li key={c.verifier}>
               <p className="checks-h"><b>{checkName(c.verifier)}</b><Word tone={s.tone} shape={s.shape}>{s.text}</Word></p>
-              {c.reason && <p>{c.reason}</p>}
+              {c.reason && <p>{knit(c.reason)}</p>}
               {c.findings.length > 0 && (
                 <ul>
                   {sortFindings(c.findings).map((f, i) => {
@@ -112,7 +113,7 @@ function Checks({ checks, refs }: { checks: CircuitCheck[]; refs: Set<string> })
                     return (
                       <li key={i}>
                         <span className="word" data-tone={sev.tone}>{loud && <StatusMark shape={sev.shape!} title={sev.text} />}</span>
-                        <span>{part ? <button type="button" className="link" title={`부품표에서 ${part} 보기`} onClick={() => flashHighlight(`bom-${part}`)}>{f.target}</button> : <b>{targetName(f.target)}</b>} {f.detail}</span>
+                        <span>{part ? <button type="button" className="link" title={`부품표에서 ${part} 보기`} onClick={() => flashHighlight(`bom-${part}`)}>{f.target}</button> : <b>{targetName(f.target)}</b>} {knit(f.detail)}</span>
                       </li>
                     );
                   })}

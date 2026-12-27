@@ -75,13 +75,13 @@ export function metricName(key: string): { name: string; unit: string } {
   const m = UNIT.exec(key.trim());
   return { name: (m ? m[1] : key).replace(/_/g, " ").trim(), unit: m ? m[2].replace("℃", "°C").replace(/^u(?=m|A)/, "µ") : "" };
 }
-/** 수에는 천 단위 쉼표와 단위를 붙이고, 글로 적은 값은 적힌 그대로 둔다. 우리말 단위와 % 는 붙여 쓰고 기호 단위는 한 칸 띈다 */
+/** 수에는 천 단위 쉼표와 단위를 붙이고, 글로 적은 값은 적힌 그대로 둔다. 우리말 단위와 % 는 붙여 쓰고 기호 단위는 한 칸 띈다(그 칸에서 줄이 갈라지지 않는다) */
 export function metricText(value: unknown, unit = ""): string {
   const text = String(value ?? "").trim();
   const n = typeof value === "number" ? value : /^[-+]?\d[\d,]*(\.\d+)?$/.test(text) ? Number(text.replace(/,/g, "")) : NaN;
   if (!Number.isFinite(n)) return text.replace("℃", "°C").replace(/^([-+]?\d[\d,.]*)\s+(%|초|분|시간|일|주|개월|회|건|장|개|원)$/, "$1$2");
   if (unit === "원") return won(n);
-  return `${n.toLocaleString("ko-KR", { maximumFractionDigits: 6 })}${/^[a-zµΩ°]/i.test(unit) ? " " : ""}${unit}`;
+  return `${n.toLocaleString("ko-KR", { maximumFractionDigits: 6 })}${/^[a-zµΩ°]/i.test(unit) ? "\u00a0" : ""}${unit}`;
 }
 
 export interface Figure { name: string; value: string }

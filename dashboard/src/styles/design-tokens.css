@@ -28,6 +28,7 @@
   --c-line-control: 132 141 151;   /* #848D97 3.37 / 3.16 (WCAG 1.4.11) */
   --c-overlay: 17 25 34;           /* 잉크색 막 */
   --c-scrim: 17 25 34;             /* 모달 뒤 28% + blur 2px */
+  --scrim-blur: 2px;
 
   /* 글자: 한 가지 근흑 잉크 */
   --c-fg-strong: 17 25 34;         /* #111922 17.71 / 16.60 */
@@ -381,7 +382,7 @@
 /* 접근성 설정 (밝은 판에서만 값이 달라진다) */
 @media (prefers-reduced-transparency: reduce) {
   :root { --glass-thin: rgb(255 255 255); --glass-thick: rgb(255 255 255); }
-  :root { --glass-blur: 0px; --glass-blur-thick: 0px; }
+  :root { --glass-blur: 0px; --glass-blur-thick: 0px; --scrim-blur: 0px; }
 }
 @media (prefers-contrast: more) {
   :root { --c-line: 203 210 217; --c-fg-muted: 59 67 78; --c-fg-subtle: 92 100 111; --c-line-control: 100 109 120; }

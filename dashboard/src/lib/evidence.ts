@@ -39,5 +39,5 @@ export function evidenceOrder<T extends Row>(items: T[]): { live: T[]; old: T[] 
   return { live: [...items.filter(needsDecision), ...items.filter((e) => !replaced(e) && !needsDecision(e))], old: items.filter(replaced) };
 }
 
-/** 눈금 하나가 나타내는 건수. 근거가 아주 많으면 묶어서 세운다(눈금이 뭉개지지 않게) */
-export const tickUnit = (total: number, max = 240) => Math.max(1, Math.ceil(total / max));
+/** 눈금 하나가 나타내는 건수. 백 개를 넘으면 묶어서 세운다: 좁은 창에서도 눈금이 뭉개지지 않고, 하나씩 짚을 수 있을 때만 하나가 한 건이다 */
+export const tickUnit = (total: number, max = 100) => Math.max(1, Math.ceil(total / max));

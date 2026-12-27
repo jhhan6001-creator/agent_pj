@@ -31,7 +31,7 @@ export function ProjectRow({ p, seg, next = "", size = 48, onOpen }: {
       summary={
         <>
           <span className="break-keep">{[now ? now.label : p.phase_label, next && `다음 일정 ${next.replace(" 마감", "")}`].filter(Boolean).join(" · ")}</span>
-          {p.bottleneck_tag ? <Word tone={p.bottleneck_alert === "red" ? "danger" : "warn"} className="min-w-0 !whitespace-normal break-keep !shrink">{dayWord(p.bottleneck_tag, true)}</Word>
+          {p.bottleneck_tag ? <Word tone={p.bottleneck_alert === "red" ? "danger" : "warn"} shape={p.bottleneck_alert === "red" ? "stop" : "warn"} wrap>{dayWord(p.bottleneck_tag, true)}</Word>
             : issue && <span className="line-clamp-1 min-w-0 text-fg-muted">{issue}</span>}
         </>
       }

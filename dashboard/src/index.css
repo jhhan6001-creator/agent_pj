@@ -267,7 +267,7 @@ p, li, dd { text-wrap: pretty; }
   /* 표는 페이지 전체가 아니라 자기 칸 안에서만 가로로 움직이게 */
   .m-table-wrap, .roster { --edge: 1rem; }
   .m-table-wrap { overflow-x: auto; max-width: 100%; }
-  .drow { flex-wrap: wrap; row-gap: 0.25rem; }
+  .drow { flex-wrap: wrap; row-gap: 0.25rem; padding-inline: 1rem; }
   .drow, .trow { min-height: 3.6rem; }
   .markdown pre, .markdown table { max-width: 100%; }
   .markdown table { display: block; overflow-x: auto; }
@@ -319,7 +319,7 @@ p, li, dd { text-wrap: pretty; }
 .modal { transform-origin: center; transition: opacity var(--dur-modal-out) var(--ease-out), transform var(--dur-modal-out) var(--ease-out); box-shadow: var(--shadow-e4); }
 .modal[data-state="open"] { transition-duration: var(--dur-modal-in); }
 .modal[data-state="closed"] { opacity: 0; transform: scale(0.96); }
-.scrim { -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); /* design-lint-disable-line L08: 7.3 시트 뒷배경 흐림 2px */ transition: opacity var(--dur-modal-out) var(--ease-out); }
+.scrim { -webkit-backdrop-filter: blur(var(--scrim-blur)); backdrop-filter: blur(var(--scrim-blur)); /* design-lint-disable-line L08: 7.3 시트 뒷배경 흐림 2px */ transition: opacity var(--dur-modal-out) var(--ease-out); }
 .scrim[data-state="open"] { transition-duration: var(--dur-modal-in); }
 .scrim[data-state="closed"] { opacity: 0; }
 /* 팝오버: 누른 것 쪽에서(--popover-origin) */

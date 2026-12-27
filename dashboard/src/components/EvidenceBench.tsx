@@ -1,7 +1,7 @@
 // Platform 4.30.0 「근거 눈금」 (ADR 050): 눈금 하나가 근거 하나다. 등급이 높을수록 길고 짙어서, 색을 못 보아도 무게가 어디에 실렸는지 읽힌다.
 //  - 첫 화면 「과제 눈금」과 같은 자리 · 같은 조작이다: 눈금에 손을 대면 그 주장과 값이 위 한 줄에 나오고, 누르면 목록의 그 줄로 간다
 //  - 이름은 단추다: 그 묶음만 남기고 다시 누르면 풀린다. 눈금 · 숫자 · 목록 줄 수는 같은 함수(lib/evidence)로 센다
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { Check } from "lucide-react";
 import type { Evidence } from "../api/client";
 import { EVIDENCE_GROUPS, tickUnit, type EvidenceGroup } from "../lib/evidence";
@@ -29,14 +29,14 @@ export default function EvidenceBench({ groups, loaded, filter, onFilter, onOpen
       {loaded && <p className="sr-only">근거 {total}건: {shown.map((g) => `${g.name} ${groups[g.id].length}건`).join(", ")}</p>}
       <ul aria-label="근거 등급" className="bench-groups">
         {shown.map((g) => {
-          const on = filter === g.id, rows = groups[g.id];
+          const on = filter === g.id, rows = groups[g.id], n = Math.ceil(rows.length / unit);
           return (
-            <li key={g.id} data-status={g.id} data-on={on || undefined} data-dim={(filter && !on) || undefined}>
+            <li key={g.id} style={{ "--n": n } as CSSProperties} data-status={g.id} data-on={on || undefined} data-dim={(filter && !on) || undefined}>
               <div className="bench-ticks" aria-hidden>
                 {unit === 1 ? rows.map((e) => (
                   <button key={e.id} type="button" tabIndex={-1} className="bench-tick" data-hit={probe?.e?.id === e.id || undefined}
                     onPointerEnter={() => setProbe({ group: g.id, e })} onClick={() => onOpen(e)} />
-                )) : Array.from({ length: Math.ceil(rows.length / unit) }, (_, i) => <i key={i} className="bench-tick" />)}
+                )) : Array.from({ length: n }, (_, i) => <i key={i} className="bench-tick" />)}
               </div>
               <button type="button" aria-pressed={on} className="bench-label" title={g.what} onClick={() => onFilter(on ? "" : g.id)}
                 onPointerEnter={() => setProbe({ group: g.id })} onFocus={() => setProbe({ group: g.id })} onBlur={() => setProbe(null)}>

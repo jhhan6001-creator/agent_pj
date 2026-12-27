@@ -12,6 +12,7 @@ import ActionButton from "./ActionButton";
 import { Ledger } from "./Gauges";
 import LoadState from "./LoadState";
 import { Fold } from "./motion";
+import { knit } from "../lib/text";
 import { Card, Word } from "./ui";
 
 type Toast = (t: string, tone?: "info" | "ok" | "err") => void;
@@ -42,8 +43,7 @@ export default function ToolchainPanel({ toast }: { toast: Toast }) {
 
   const [lost, setLost] = useState("");
   const load = async (probe = false): Promise<boolean> => {
-    setLost("");
-    try { setData(await api.toolchains(probe)); return true; }
+    try { setData(await api.toolchains(probe)); setLost(""); return true; }
     catch (e: any) { if (data) toast(e.message, "err"); else setLost(e.message); return false; }
   };
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -104,7 +104,7 @@ export default function ToolchainPanel({ toast }: { toast: Toast }) {
             return (
               <li key={t.tool_id} data-open={open === t.tool_id || undefined}>
                 <div className="roster-row">
-                  <div><b>{nameOf(t.tool_id)}</b><small>{item?.status === "failed" ? item.message : TOOL[t.tool_id]?.[1]}</small></div>
+                  <div><b>{nameOf(t.tool_id)}</b><small>{item?.status === "failed" ? item.message : knit(TOOL[t.tool_id]?.[1] ?? "")}</small></div>
                   <div data-tucked={!ok || undefined}><span className="num">{ok && (t.detected_version || t.version)}</span><small>{t.license}</small></div>
                   <div>{item ? <Progress item={item} /> : ok ? <Word tone="accent" shape="ok">설치됨</Word> : t.optional ? <Word shape="idle">선택</Word> : <Word tone="warn" shape="warn">필요</Word>}{ok && t.source && <small>{FOUND[t.source] ?? t.source}</small>}</div>
                   <div className="text-right">{label && <button className="btn-quiet" aria-expanded={open === t.tool_id} aria-label={`${nameOf(t.tool_id)} ${label}`} onClick={() => setOpen(open === t.tool_id ? "" : t.tool_id)}>{label}<ChevronDown className="roster-turn h-4 w-4" aria-hidden /></button>}</div>

@@ -4,7 +4,7 @@ import type { AnnualRow, CalEvent } from "../api/client";
 import type { MarkShape } from "../components/Glyphs";
 import type { WordTone } from "../components/ui";
 import { dayWord } from "./dates";
-import { glue } from "./text";
+import { knit } from "./text";
 
 export type CalView = "month" | "week" | "list" | "annual";
 export type Unit = "week" | "month" | "year";
@@ -56,7 +56,7 @@ export const weekdayOf = (d: string) => WEEKDAYS[new Date(utc(d)).getUTCDay()];
 /* ── 일정 하나 ─────────────────────────────────────────────────────────────── */
 
 /** 병목 제목 끝의 「D+7」, 긴급업무 제목 앞의 머리표는 같은 줄에 따로 적으므로 뺀다 */
-export const calTitle = (t: string) => glue(t.replace(/^\[#긴급업무\]\s*/, "").replace(/ D\+\d+$/, ""));
+export const calTitle = (t: string) => knit(t.replace(/^\[#긴급업무\]\s*/, "").replace(/ D\+\d+$/, ""));
 export const isUrgent = (e: CalEvent) => e.id.startsWith("urg:");
 export const ownerOf = (e: CalEvent): string => {
   const p = e.extendedProps;

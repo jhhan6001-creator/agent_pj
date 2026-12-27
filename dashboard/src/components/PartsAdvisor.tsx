@@ -11,6 +11,7 @@ import { useSessionState } from "../lib/viewState";
 import FilePick from "./FilePick";
 import { IconUpload } from "./icons/AxIcons";
 import { Fold } from "./motion";
+import { knit } from "../lib/text";
 import PartForm from "./parts/PartForm";
 import { Assumptions, PickCells, ROLE_ORDER, RoleTable, VoltPlot } from "./parts/PartResult";
 import { PersonTag } from "./People";
@@ -78,7 +79,7 @@ export default function PartsAdvisor({ projectId, toast }: { projectId: string; 
               note={!form.fsw_kHz?.trim() ? "스위칭 주파수를 비우면 인덕터는 고르지 않습니다" : "품번은 팀 부품표에서만 고릅니다"} />
           </div>
           <aside className="rig-side" aria-label="구동 방식과 전압 범위">
-            {got && <div className="side-part topo"><div className="side-h"><h3>구동 방식</h3></div><b>{got.topology.label}</b><p>{got.topology.reason}</p></div>}
+            {got && <div className="side-part topo"><div className="side-h"><h3>구동 방식</h3></div><b>{got.topology.label}</b><p>{knit(got.topology.reason)}</p></div>}
             <div className="side-part"><div className="side-h"><h3>전압 범위</h3></div><VoltPlot form={form} /></div>
           </aside>
         </div>

@@ -167,7 +167,7 @@ export default function ArtifactStudio({ projectId, busy, tick, toast }: Props) 
       )}
       <PcFiles key={projectId} pid={projectId} files={bundle?.files ?? []} />
       {/* 휴대폰의 승인 · 보완 요청은 과제 화면의 엄지 영역 바(ProjectWorkspace)가 맡는다 */}
-      {bar && <ApprovalBar key={gate.thread_id} projectId={projectId} kind={gate.kind} quiet={editing} toast={toast} />}
+      {bar && <ApprovalBar key={gate.thread_id} projectId={projectId} kind={gate.kind} quiet={editing} aside={!split && !!cur} toast={toast} />}
     </div>
   );
 }
@@ -365,8 +365,9 @@ function FirstTasks({ projectId, busy, toast }: { projectId: string; busy: boole
 }
 
 // ── 승인 ────────────────────────────────────────────────────────────────────
-/** 승인을 기다릴 때만 아래에 뜬다. quiet: 목표를 고치는 동안에는 채운 단추가 둘이 되지 않게 승인을 윤곽선으로 낮춘다 */
-function ApprovalBar({ projectId, kind, quiet, toast }: { projectId: string; kind: string; quiet: boolean; toast: Toast }) {
+/** 승인을 기다릴 때만 아래에 뜬다. quiet: 목표를 고치는 동안에는 채운 단추가 둘이 되지 않게 승인을 윤곽선으로 낮춘다.
+    aside: 좁은 창에서 읽는 칸이 옆에서 열려 있는 동안에는 반쯤 가려지므로 물러난다(쓰던 글은 그대로 남는다) */
+function ApprovalBar({ projectId, kind, quiet, aside, toast }: { projectId: string; kind: string; quiet: boolean; aside: boolean; toast: Toast }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const act = async (fn: () => Promise<{ slack_delivery?: { status: string } }>, done: string, fail: string) => {
@@ -378,7 +379,7 @@ function ApprovalBar({ projectId, kind, quiet, toast }: { projectId: string; kin
     } catch (e: any) { toast(`${fail} ${e.message}`, "err"); } finally { setBusy(false); }
   };
   return (
-    <div role="region" aria-label="승인" className="studio-bar glass-thin fixed inset-x-0 bottom-0 z-sticky border-t border-line px-5 py-3 md:left-[14rem] md:pr-20 lg:left-[16.5rem]">{/* 메뉴를 덮지 않고, 오른쪽 아래 AI 단추 자리를 비운다 */}
+    <div role="region" aria-label="승인" hidden={aside} className="studio-bar glass-thin fixed inset-x-0 bottom-0 z-sticky border-t border-line px-5 py-3 md:left-[14rem] md:pr-20 lg:left-[16.5rem]">{/* 메뉴를 덮지 않고, 오른쪽 아래 AI 단추 자리를 비운다 */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className="mr-auto text-sm text-fg-secondary"><Word tone="danger" shape="stop" className="mr-2">{gateWord(kind)}</Word>{gateText(kind)}</p>
         {needsAnswer(kind) ? <button type="button" className={quiet ? "btn-ghost" : "btn-primary"} onClick={() => { requestProjectTab(projectId, "brief"); flashHighlight("dialog-answer"); }}>과제 대화에서 답하기</button> : (

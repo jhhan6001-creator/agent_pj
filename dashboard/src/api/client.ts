@@ -1484,7 +1484,7 @@ export const api = {
   putPermissions: (changes: Record<string, Record<string, boolean>>) =>
     req<{ roles: Record<string, Record<string, boolean>> }>("PUT", "/api/admin/permissions", changes),
   providerOverview: () => req<ProviderOverview>("GET", "/api/admin/providers"),
-  vaultList: () => req<{ categories: VaultCategory[]; total: number }>("GET", "/api/admin/reference-vault"),
+  vaultList: () => load<{ categories: VaultCategory[]; total: number }>("/api/admin/reference-vault", "categories"),
   vaultItem: (vaultId: string) => req<VaultItem>("GET", `/api/admin/reference-vault/${enc(vaultId)}`),
   vaultSetVisibility: (vaultId: string, visibility: "lead_only" | "team_readonly") =>
     req<VaultItem>("PUT", `/api/admin/reference-vault/${enc(vaultId)}/visibility`, { visibility }),
@@ -1683,7 +1683,7 @@ export const api = {
     req<{ status: string }>("POST", `/api/projects/${enc(projectId)}/promote`, body),
   // Engine 2.7 / Platform 1.18: Slack 팀원 동기화 & `#긴급업무` 양방향 관리 API
   syncSlackMembers: () => req<{ ok: boolean; slack_connected: boolean; added: number; updated: number; total_synced: number; message?: string }>("POST", "/api/admin/slack/sync-members", {}),
-  urgentTasks: (includeDone = false) => req<UrgentTaskList>("GET", `/api/urgent-tasks?include_done=${includeDone}`),
+  urgentTasks: (includeDone = false) => load<UrgentTaskList>(`/api/urgent-tasks?include_done=${includeDone}`, "items"),
   parseUrgentTask: (text: string) => req<UrgentParsed>("POST", "/api/urgent-tasks/parse", { text }),
   createUrgentTask: (body: { raw_text?: string; title?: string; description?: string; due_date?: string; priority?: string; items?: Partial<UrgentTaskItem>[] }) =>
     req<UrgentTask>("POST", "/api/urgent-tasks", body),

@@ -374,9 +374,9 @@ export default function StatusHome({ projects, tick, progress, execs = [], onOpe
                         <button className="line-clamp-2 max-w-full break-keep text-left text-t3 font-semibold text-fg-strong hover:underline hover:underline-offset-4"
                           onClick={(e) => { e.stopPropagation(); onOpen(p.project_id); }}>{p.project_name}</button>
                         {p.bottleneck_tag && (
-                          <button className="word min-h-6 max-w-full text-left hover:underline hover:underline-offset-4" data-tone={p.bottleneck_alert === "red" ? "danger" : "warn"}
+                          <button className="word max-w-full py-[3px] text-left hover:underline hover:underline-offset-4" data-wrap data-tone={p.bottleneck_alert === "red" ? "danger" : "warn"}
                             onClick={(e) => { e.stopPropagation(); setInspect("bottlenecks"); }} title="병목·지연 목록 보기">
-                            <StatusMark shape={p.bottleneck_alert === "red" ? "stop" : "warn"} /><span className="truncate">{dayWord(p.bottleneck_tag, true)}</span>
+                            <StatusMark shape={p.bottleneck_alert === "red" ? "stop" : "warn"} /><span className="min-w-0">{dayWord(p.bottleneck_tag, true)}</span>
                           </button>
                         )}
                       </div>

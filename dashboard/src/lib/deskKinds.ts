@@ -4,6 +4,7 @@ import type { MarkShape } from "../components/Glyphs";
 import type { WordTone } from "../components/ui";
 import { dayWord, dday } from "./dates";
 import { gateWord } from "./gate";
+import { knit } from "./text";
 
 // 4.14.0 종류 칩(data-tone). 4.30.0 (ADR 050): 색의 뜻은 homeSignals.ts 와 같다. 사람이 풀 때까지 멈춘 일(승인 대기 · 막힘), 팀이 정한 긴급업무, 지난 기한은 danger,
 //   오늘 마감과 병목은 warn, 내 단계 · 협업은 neutral. 첫 일의 광점(청록)은 「지금 볼 자리」일 뿐 상태가 아니다
@@ -45,10 +46,10 @@ export function handoffTarget(text: string): string {
 const SAID = new Set(["기한이 지났습니다", "오늘 마감", "열린 병목", "내 담당 TASK", "#긴급업무 내 담당"]);
 export const deskWhy = (why = "") => {
   const t = why.trim().replace(/^막힘\s*—\s*/, "");
-  return SAID.has(t) ? "" : t;
+  return SAID.has(t) ? "" : knit(t);
 };
 /** 종류 칸이 이미 「협조 요청」 · 「맡은 협업」 · 「승인 대기」라고 말하므로 제목의 같은 말은 뗀다 */
-export const deskTitle = (title = "") => title.replace(/^\[(협조 요청|협업)\]\s*/, "").replace(/ (승인|답변|판단) 대기$/, "");
+export const deskTitle = (title = "") => knit(title.replace(/^\[(협조 요청|협업)\]\s*/, "").replace(/ (승인|답변|판단) 대기$/, ""));
 
 /** 브리핑 이유는 기한을 앞에 붙여 온다(「지연 D+2 · 기한이 지났습니다」 「2026-12-22 마감 · 다음 단계 일정 확인」). 기한 이름표와 이유로 나눈다 */
 export function briefParts(reason = ""): { day: string; why: string } {

@@ -20,6 +20,7 @@ import { Card, Empty, Soft, Word } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
 import { useProjects } from "../context/ProjectsContext";
 import { useArmed } from "../hooks/useArmed";
+import useLoad from "../hooks/useLoad";
 import { DESK_KIND } from "../lib/deskKinds";
 import { roleName } from "../lib/people";
 import { PersonAvatar, PersonTag } from "../components/People";
@@ -105,7 +106,6 @@ function AccessPanel({ projects, toast, reloadProjects, testToggle }: { projects
   const load = async (): Promise<boolean> => {
     let why = "";
     const failed = (e: any) => { why = e.message; };
-    setLost("");
     await Promise.all([api.permissions().then(setPerms).catch(failed), api.users().then(setUsers).catch(failed), api.workProfiles().then(setProfiles).catch(failed)]);
     setLost(why);
     if (why && users) toast(why, "err");
@@ -328,10 +328,7 @@ function ProfileRow({ p, onSave }: { p: WorkProfile; onSave: (note: string) => P
 }
 
 function CopilotQuality() {
-  const [data, setData] = useState<Awaited<ReturnType<typeof api.copilotQuality>>>();
-  const [lost, setLost] = useState("");
-  const load = () => { setLost(""); api.copilotQuality().then(setData).catch((e) => setLost(e.message)); };
-  useEffect(load, []);
+  const { data, lost, load } = useLoad(api.copilotQuality);
   if (!data) return <Card title="코파일럿 품질"><LoadState what="코파일럿 기록을" lost={lost} retry={load} rows={4} /></Card>;
   // 최근 7일을 빠짐없이 세운다. 알리지 않은 날은 빈 칸으로 남는다(서버는 알린 날만 준다)
   const pushes = Array.from({ length: 7 }, (_, i) => new Date(Date.now() - (6 - i) * 864e5).toISOString().slice(0, 10)).map((day) => ({ day, n: data.pushes.find((p) => p.day === day)?.n ?? 0 }));

@@ -547,7 +547,7 @@ function ModelPicker({ provider, pc, toast, onSaved }: { provider: "codex" | "cl
         <select className="input touch" disabled={saving} value={cur.model} onChange={(e) => save(e.target.value, cur.effort)}>
           {opts.models[provider].map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
         </select></label>
-      <label className="block"><span className="label">노력 정도 <span className="font-normal text-fg-subtle">(높을수록 꼼꼼 · 느림 · 사용량 많음)</span></span>
+      <label className="block"><span className="label">노력 정도 <span>높을수록 꼼꼼하지만 느리고 사용량이 많습니다</span></span>
         <select className="input touch" disabled={saving} value={cur.effort} onChange={(e) => save(cur.model, e.target.value)}>
           {efforts.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
         </select></label>

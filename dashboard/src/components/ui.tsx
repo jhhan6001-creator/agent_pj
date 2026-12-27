@@ -2,7 +2,11 @@ import { Fragment, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { EMPTY_ART, type EmptyArtKind } from "./EmptyArt";
 import { dday } from "../lib/dates";
+import { knit } from "../lib/text";
 import { StatusMark, type MarkShape } from "./Glyphs";
+
+/** 문장이면 줄이 바뀌는 자리를 다듬는다 */
+const line = (t: ReactNode) => (typeof t === "string" ? knit(t) : t);
 
 /** 「3일 전 만듦 · 아직 사용 안 함」처럼 조각을 가운뎃점으로 잇는다. 좁은 화면에서 줄이 바뀌어도 조각 안에서는 끊기지 않는다 */
 export function Dots({ items }: { items: (ReactNode | false | null | undefined)[] }) {
@@ -22,10 +26,11 @@ export function CloseButton({ onClick, label = "닫기", title, disabled, focus 
 }
 
 /** 4.30.0 상태 글자: 한 상태에 표시는 하나(모양 + 글자)뿐이다. 바탕 · 테두리 없이, 살펴야 할 상태에만 색이 붙는다.
- *  색은 data-tone 한 이름으로 고른다. 어느 상태가 어느 색인지는 lib/homeSignals(과제) · lib/runView(AI 단계) · lib/bench(검사)가 정한다 */
+ *  색은 data-tone 한 이름으로 고른다. 어느 상태가 어느 색인지는 lib/homeSignals(과제) · lib/runView(AI 단계) · lib/bench(검사)가 정한다.
+ *  wrap: 좁은 칸에서 줄을 바꿔도 되는 긴 말. 표시는 첫 줄에 선다 */
 export type WordTone = "muted" | "neutral" | "accent" | "run" | "warn" | "danger" | "lead";
-export function Word({ tone = "muted", shape, children, className = "" }: { tone?: WordTone; shape?: MarkShape; children: ReactNode; className?: string }) {
-  return <span className={`word ${className}`} data-tone={tone}>{shape && <StatusMark shape={shape} />}{children}</span>;
+export function Word({ tone = "muted", shape, wrap = false, children, className = "" }: { tone?: WordTone; shape?: MarkShape; wrap?: boolean; children: ReactNode; className?: string }) {
+  return <span className={`word ${className}`} data-tone={tone} data-wrap={wrap || undefined}>{shape && <StatusMark shape={shape} />}{children}</span>;
 }
 
 /** 남은 날 「D-3」 · 「오늘 마감」 · 「2일 지남」. 색은 오늘(호박)과 지난 기한(빨강)에만 */
@@ -60,7 +65,7 @@ export function PageHeader({ title, desc, right, padded = false }: {
       <div className="min-w-0 flex-1">
         {/* 4.30.0: 휴대폰은 머리줄에 같은 제목이 있으니 화면에는 한 번만 적는다(낭독기에는 남긴다) */}
         <h1 className="page-t max-md:sr-only">{title}</h1>
-        {desc && <p className="page-d md:mt-1.5">{desc}</p>}
+        {desc && <p className="page-d md:mt-1.5">{line(desc)}</p>}
       </div>
       {right && <div className="flex shrink-0 flex-wrap items-center gap-2">{right}</div>}
     </header>
@@ -76,8 +81,8 @@ export function Empty({ children, art, title, action, compact = false }: {
   return (
     <div className="empty" data-compact={compact || undefined}>
       {Art && <Art size={compact ? 96 : 128} />}
-      {title && <p className="empty-t">{title}</p>}
-      <div className="empty-d">{children}</div>
+      {title && <p className="empty-t">{line(title)}</p>}
+      <div className="empty-d">{line(children)}</div>
       {action && <div className="empty-a">{action}</div>}
     </div>
   );
